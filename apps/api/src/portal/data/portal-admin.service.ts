@@ -46,7 +46,7 @@ export interface PortalActor {
   userId: number;
 }
 
-async function audit(conn: TenantConn, actor: PortalActor, model: string, recordId: number, action: 'create' | 'update' | 'delete', changes: Changes): Promise<void> {
+async function audit(conn: TenantConn, actor: PortalActor, model: string, recordId: number | null, action: 'create' | 'update' | 'delete', changes: Changes): Promise<void> {
   await conn.insert(auditLog).values({ userId: actor.userId, model, recordId, action, changes, ip: maybeCtx()?.ip ?? null });
 }
 
@@ -115,8 +115,23 @@ export function settingsWiden(row: SettingsValues, next: SettingsValues): boolea
 }
 
 /**
+ * The portal switched off: every identity's token_version + 1 (access tokens die at their next call, older families can
+ * never refresh) and every live session revoked (refresh dies now) — in the caller's transaction, with an audit row
+ * like the staff's «إنهاء جميع الجلسات» (A6's portal-staff.service.ts endAll).
+ */
+async function endEverySession(tx: TenantConn, actor: PortalActor): Promise<void> {
+  const now = new Date();
+  const r = await tx.execute(sql`update portal_identities set token_version = token_version + 1, updated_at = ${now}::timestamptz`);
+  await tx.execute(sql`update portal_sessions set revoked_at = ${now}::timestamptz where revoked_at is null`);
+  await audit(tx, actor, 'portal-identity', null, 'update', { allSessions: ['live', 'ended'], identities: [null, r.rowCount ?? 0], reason: [null, 'portal_off'] });
+}
+
+/**
  * PUT settings: any subset. Switching ON (false → true) needs the CURRENT processor notice accepted (409
- * portal_processor_notice_required; the DB check `enabled → accepted` backs it). Nothing changed → no write, no audit.
+ * portal_processor_notice_required; the DB check `enabled → accepted` backs it). Switching OFF (true → false) ends every
+ * device of every number in the same transaction (Phase 4 final follow-up Q3: every identity's token_version + 1 and
+ * every live session revoked, as «إنهاء جميع الجلسات» does), so switching on again signs nobody back in; the platform
+ * taking the portal away from the center (its `portal` setting) is only a pause. Nothing changed → no write, no audit.
  * In a `read_only` center (the route is @AllowReadOnly) only a change that narrows is saved — the portal off, a switch
  * off, fewer statuses or sections, a lower cap —; one that opens anything wider is 402 subscription_read_only, as the
  * subscription gate answers every other write there (review R2: the guardians keep reading in read_only, so the center
@@ -156,6 +171,7 @@ export async function saveSettings(
         updated_at = now(), updated_by = ${actor.userId}
       where id = 1`);
     await audit(tx, actor, 'portal-settings', 1, 'update', changes);
+    if (row.enabled && !next.enabled) await endEverySession(tx, actor);
     if ('enabled' in changes) markSiteDirtyAfterCommit(tenantId, 'portal');
     return settingsDto(tx, e);
   });

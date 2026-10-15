@@ -86,14 +86,16 @@ describe.skipIf(!s.up)('every closed state: 404 portal_disabled on every guardia
     await expectOpen(s.a);
   });
 
-  it('listed but switched off by the center: closed; the staff\'s settings exist (available, not enabled); on again → the same token works', async () => {
+  it('listed but switched off by the center: closed; the staff\'s settings exist (available, not enabled); on again → the old token is refused, a new one works (Q3)', async () => {
     const token = await s.portalToken(s.a, PH.guardianA);
     expect((await staffPut(s.a, { enabled: false })).status).toBe(200);
     await expectClosed(s.a, 'switched off');
     expect((await boot(s.a)).portal).toEqual({ available: true, enabled: false });
     expect((await s.call('GET', API.portalAdmin.settings, { center: s.a, token: await s.staffToken(s.a, 'admin') })).body).toMatchObject({ available: true, enabled: false });
     expect((await staffPut(s.a, { enabled: true })).status).toBe(200);
-    expect((await s.call('GET', '/api/portal/children', { center: s.a, token })).status).toBe(200);
+    // switching off ended every session (the final follow-up's Q3): that token is over, a new sign-in goes on
+    expect((await s.call('GET', '/api/portal/children', { center: s.a, token })).body).toMatchObject({ code: 'token_revoked' });
+    expect((await s.call('GET', '/api/portal/children', { center: s.a, token: await s.portalToken(s.a, PH.guardianA) })).status).toBe(200);
   });
 
   it('the processor notice not accepted: switching on is refused (409), the portal stays closed; only the owner accepts it', async () => {

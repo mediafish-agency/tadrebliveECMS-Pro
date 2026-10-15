@@ -173,13 +173,19 @@ describe.skipIf(!w.up)('portal-admin: settings and the processor notice', () => 
     await as('admin', 'PUT', '/api/portal-admin/settings', { allowedStatuses: ['active'], smsFallback: false, dailyOtpCap: 50, sections: { attendance: true, marks: true, results: true, exams: true, schedule: true, lms: true } });
   });
 
-  it('switching off: guardians are closed out at their next call; the DB check holds even past the API', async (t) => {
+  it('switching off: guardians are closed out at their next call — and signed out (Q3); the DB check holds even past the API', async (t) => {
     need(t);
     expect(await portalSees('guardianA', S.A1)).toBe(true);
+    const before = await w.portal('guardianA');
     expect((await as('admin', 'PUT', '/api/portal-admin/settings', { enabled: false })).json).toMatchObject({ enabled: false });
-    expect((await w.call('GET', '/api/portal/children', { token: await w.portal('guardianA') })).code).toBe('portal_disabled');
+    expect((await w.call('GET', '/api/portal/children', { token: before })).code).toBe('portal_disabled');
     await expect(w.db.execute(sql`update portal_settings set enabled = true, processor_notice_version = null`)).rejects.toThrow();
+    // every device ended with the switch: no live session, every identity one version on, audited
+    expect((await w.db.execute(sql`select count(*)::int as n from portal_sessions where revoked_at is null`)).rows[0]).toEqual({ n: 0 });
+    expect((await auditRows('portal-identity')).at(-1)).toMatchObject({ userId: w.users.admin, action: 'update', changes: { allSessions: ['live', 'ended'], reason: [null, 'portal_off'] } });
     expect((await as('admin', 'PUT', '/api/portal-admin/settings', { enabled: true })).status).toBe(200);
+    // on again: the old token is refused; a new sign-in sees as before
+    expect((await w.call('GET', '/api/portal/children', { token: before })).code).toBe('token_revoked');
     expect(await portalSees('guardianA', S.A1)).toBe(true);
   });
 });

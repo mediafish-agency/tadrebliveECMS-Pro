@@ -307,12 +307,15 @@ export async function openWorld(o: { seed?: boolean; http?: boolean } = {}): Pro
   const world: World = {
     up: true, db, pool, users, seed, base,
     async portal(phone, opts = {}) {
-      const familyId = `fam-${phone}.v0`;
+      // at the identity's CURRENT token_version (a switch-off bumps every identity's: Phase 4 final follow-up Q3), with a
+      // live family of that version
+      const current = Number(((await db.execute(sql`select token_version as v from portal_identities where id = ${seed.identities[phone]}`)).rows[0] as { v: number } | undefined)?.v ?? 0);
+      const familyId = `fam-${phone}.v${current}`;
       await db.execute(sql`
         insert into portal_sessions (identity_id, token_hash, family_id, expires_at)
         values (${seed.identities[phone]}, ${`world-${familyId}`}, ${familyId}, now() + interval '60 days')
         on conflict (token_hash) do nothing`);
-      return portalTokens.sign(1, { identityId: seed.identities[phone], tokenVersion: opts.tokenVersion ?? 0, familyId });
+      return portalTokens.sign(1, { identityId: seed.identities[phone], tokenVersion: opts.tokenVersion ?? current, familyId });
     },
     staff: (user) => staffTokens.signAccess(users[user], 0, 't:1'),
     async call(method, path, opts = {}) {
