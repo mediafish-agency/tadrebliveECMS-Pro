@@ -84,7 +84,12 @@ const STEP_BLOCK: Record<WaStepKey, string> = { creds: 'wa-creds', webhook: 'wa-
               <strong>{{ 'whatsapp.paused.title' | transloco }}</strong>
               @if (s.pausedAt) { <span class="since">{{ 'whatsapp.paused.since' | transloco: { when: (s.pausedAt | appDate: 'datetime') } }}</span> }
               <p>{{ 'whatsapp.paused.reason.' + s.pausedReason | transloco }}</p>
+              <p class="fix-line"><tui-icon icon="@tui.wrench" />{{ 'whatsapp.paused.fix.' + s.pausedReason | transloco }}</p>
               <p class="muted">{{ 'whatsapp.paused.fallback' | transloco }}</p>
+              @if (s.pausedReason === 'token_invalid' && s.hasToken) {
+                <button tuiButton type="button" size="s" appearance="secondary" iconStart="@tui.key-round" class="fix" (click)="change('token')"
+                        [attr.data-testid]="TID.paused + '-token'">{{ 'whatsapp.creds.changeToken' | transloco }}</button>
+              }
               <button tuiButton type="button" size="s" appearance="secondary-destructive" iconStart="@tui.unplug" (click)="disconnect()"
                       [loading]="store.isBusy('disconnect')" [disabled]="!!store.busy() && !store.isBusy('disconnect')"
                       [attr.data-testid]="TID.disconnect + '-paused'">{{ 'whatsapp.disconnect.action' | transloco }}</button>
@@ -376,12 +381,14 @@ const STEP_BLOCK: Record<WaStepKey, string> = { creds: 'wa-creds', webhook: 'wa-
   styles: `
     .loading { padding-block: var(--ecms-space-6); }
     .grow { flex: 1; min-inline-size: 0; }
-    .paused { margin-block-end: var(--ecms-space-4);
+    .notice.paused { margin-block-end: var(--ecms-space-4);
       strong { display: block; font-weight: 600; }
       .since { display: block; font: var(--ecms-font-caption); opacity: .85; }
       p { margin: var(--ecms-space-1) 0 0; color: var(--ecms-text); }
       p.muted { color: var(--ecms-text-2); font: var(--ecms-font-caption); }
-      button { margin-block-start: var(--ecms-space-2); } }
+      button { margin-block-start: var(--ecms-space-2); }
+      .fix { margin-inline-end: var(--ecms-space-2); }
+      .fix-line { display: flex; align-items: flex-start; gap: 6px; font-weight: 600; tui-icon { font-size: 16px; flex: none; margin-block-start: 3px; } } }
     .wa-form { display: flex; flex-direction: column; gap: var(--ecms-space-5); }
     .block { display: flex; flex-direction: column; gap: var(--ecms-space-3); min-inline-size: 0; scroll-margin-block-start: var(--ecms-space-6); }
     .block + .block { padding-block-start: var(--ecms-space-5); border-block-start: 1px solid var(--ecms-border); }
@@ -487,7 +494,7 @@ export class WhatsappBusinessSection {
   protected readonly processorNotice = WHATSAPP_PROCESSOR_NOTICE;
   protected readonly connAppearance = CONN_APPEARANCE;
   protected readonly idFields = ['phoneNumberId', 'wabaId', 'appId'] as const;
-  protected readonly needKeys = ['notice', 'token', 'phone'] as const;
+  protected readonly needKeys = ['notice', 'token', 'phone', 'registered'] as const;
   protected readonly autoRows = [
     { toggle: 'autoAbsence', delay: 'autoAbsenceDelayMin' },
     { toggle: 'autoResults', delay: 'autoResultsDelayMin' },
@@ -590,7 +597,11 @@ export class WhatsappBusinessSection {
 
   protected change(field: 'token' | 'appSecret'): void {
     (field === 'token' ? this.changingToken : this.changingSecret).set(true);
-    afterNextRender(() => (field === 'token' ? this.tokenInput() : this.secretInput())?.nativeElement.focus(), { injector: this.injector });
+    afterNextRender(() => {
+      const input = (field === 'token' ? this.tokenInput() : this.secretInput())?.nativeElement;
+      input?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      input?.focus({ preventScroll: true });
+    }, { injector: this.injector });
   }
 
   protected keep(field: 'token' | 'appSecret'): void {
@@ -669,6 +680,9 @@ export class WhatsappBusinessSection {
           return;
         case 'not_configured':
           this.toast.error(null, 'whatsapp.section.notConfigured');
+          return;
+        case 'unregistered':
+          this.toast.error(null, 'whatsapp.section.unregistered');
           return;
         case 'invalid':
           this.toast.error(null, 'whatsapp.section.invalid');

@@ -10,14 +10,19 @@
     "saved": "Saved",
     "invalid": "Check the highlighted fields, then save again.",
     "noticeRequired": "The center owner must accept the data processing notice before WhatsApp Business is enabled.",
-    "notConfigured": "Save the connection details first."
+    "notConfigured": "Save the connection details first.",
+    "unregistered": "Register the number on WhatsApp Business first (“Register the number”), then enable it."
   },
   "paused": {
     "title": "Direct sending through WhatsApp Business is paused",
     "since": "since {{when}}",
     "reason": {
-      "token_invalid": "Meta refused the access token: it expired or was revoked. Enter a new access token, then press “Save”.",
-      "account_locked": "Meta restricted the WhatsApp Business account. Check the account in WhatsApp Manager, then press “Test connection”."
+      "token_invalid": "Meta refused the access token: it expired or was revoked.",
+      "account_locked": "Meta restricted the WhatsApp Business account."
+    },
+    "fix": {
+      "token_invalid": "Update the access token, then press “Save”.",
+      "account_locked": "Check the WhatsApp Business account in Meta, then press “Test connection”."
     },
     "fallback": "Messages now open in WhatsApp as they did before the connection, and verification codes come from the central number."
   },
@@ -210,7 +215,8 @@
     "needs": {
       "notice": "Accept the data processing notice",
       "token": "Save the access token",
-      "phone": "Save the phone number ID"
+      "phone": "Save the phone number ID",
+      "registered": "Register the number"
     },
     "confirmOnTitle": "Enable WhatsApp Business?",
     "confirmOnMessage": "The center’s messages will be sent directly from its own number once their templates are approved, with delivered and read statuses.",

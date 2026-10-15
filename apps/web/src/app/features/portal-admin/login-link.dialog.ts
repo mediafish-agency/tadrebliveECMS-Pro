@@ -73,7 +73,8 @@ export const loginLinkKey = (studentId: number, phone: string): string => `porta
                data-wa-send="link" [attr.data-testid]="TID.portalAdmin.linkWhatsapp + '-open'">{{ wt('whatsapp.link.open') }}</a>
           }
           @if (!notSent()) {
-            <button tuiButton type="button" appearance="accent" iconStart="@tui.message-circle" [loading]="sending()" (click)="sendDirect()" data-wa-send="api"
+            <button tuiButton type="button" [appearance]="wa.chip(waKey()) ? 'secondary' : 'accent'" iconStart="@tui.message-circle" [loading]="sending()"
+                    (click)="sendDirect()" data-wa-send="api"
                     [attr.data-testid]="TID.portalAdmin.linkWhatsapp">{{ wt('whatsapp.link.send') }}</button>
           }
         } @else if (link.waHref) {

@@ -30,7 +30,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Browser, type BrowserContext, type Page, type Route } from '@playwright/test';
 import {
-  API, DEFAULT_PORTAL_SETTINGS, PORTAL_PROCESSOR_NOTICE, TID, WA_PATHS, WA_SEND_KINDS, WA_TID, WHATSAPP_PROCESSOR_NOTICE, reminderKey, waAllLink,
+  API, DEFAULT_PORTAL_SETTINGS, and, cairoToday, PORTAL_PROCESSOR_NOTICE, TID, WA_PATHS, WA_SEND_KINDS, WA_TID, WHATSAPP_PROCESSOR_NOTICE, reminderKey, waAllLink,
   type AbsenceReminderRow, type PortalLinkedPhone, type PortalStudentAccessDto, type ReminderSendRequest, type WaBootFlags, type WaMessageStatus,
   type WaSettingsDto, type WaTemplateDto, type WhatsappPlatformSetting,
 } from '@ecms/shared';
@@ -212,7 +212,8 @@ async function handleSettings(route: Route, m: WaMock): Promise<void> {
     const creds = ['phoneNumberId', 'wabaId', 'appId', 'token', 'appSecret'].some((k) => k in b);
     if (creds && b['token'] === BAD_TOKEN) return refuse(route, 422, 'wa_test_failed', { code: 'wa_token_invalid', checks: { token: false } });
     if (b['enabled'] === true && m.s.notice.version !== m.s.notice.current) return refuse(route, 409, 'wa_notice_required');
-    if (b['enabled'] === true && !(m.s.configured || creds)) return refuse(route, 409, 'wa_not_configured');
+    if (b['enabled'] === true && !(m.s.configured || creds)) return refuse(route, 409, 'wa_not_configured', { missing: ['token', 'phoneNumberId'] });
+    if (b['enabled'] === true && m.s.registered !== true) return refuse(route, 409, 'wa_phone_unregistered');
     const { token, appSecret, ...rest } = b;
     m.s = { ...m.s, ...(rest as Partial<WaSettingsDto>) };
     if (creds) {
@@ -227,7 +228,10 @@ async function handleSettings(route: Route, m: WaMock): Promise<void> {
     return s();
   }
   if (path === WA_PATHS.settings && method === 'DELETE') {
-    m.s = { ...notConnected(), notice: m.s.notice };
+    // M1: the credentials, the route and the templates go; the notice and the toggles stay
+    const { otpEnabled, autoAbsence, autoAbsenceDelayMin, autoResults, autoResultsDelayMin, autoExams, autoToStudents, chatEnabled, readReceipts, dailyCap, notice } = m.s;
+    m.s = { ...notConnected(), otpEnabled, autoAbsence, autoAbsenceDelayMin, autoResults, autoResultsDelayMin, autoExams, autoToStudents, chatEnabled, readReceipts, dailyCap, notice };
+    m.templates = [];
     return route.fulfill({ status: 204 });
   }
   if (path === WA_PATHS.test && method === 'POST') {
@@ -419,6 +423,7 @@ test.describe('A. the staff screens (the stand-in API)', () => {
     await expect(section.locator('li[data-step][data-done="true"]')).toHaveCount(0);
     await expect(page.getByTestId(WA_TID.enable)).toBeDisabled();
     await expect(page.getByTestId(`${WA_TID.enable}-needs`)).toContainText('قبول إشعار معالجة البيانات');
+    await expect(page.getByTestId(`${WA_TID.enable}-needs`)).toContainText('تسجيل الرقم');
     await expect(page.getByTestId(WA_TID.test)).toBeDisabled();
     await shot(page, 'section-new-1440');
 
@@ -534,6 +539,8 @@ test.describe('A. the staff screens (the stand-in API)', () => {
     await expect(banner).toHaveAttribute('data-reason', 'token_invalid');
     await expect(banner).toContainText('توقف الإرسال المباشر عبر واتساب للأعمال');
     await expect(banner).toContainText('رفضت Meta رمز الوصول');
+    await expect(banner).toContainText('حدّث رمز الوصول');
+    await expect(page.getByTestId(`${WA_TID.paused}-token`)).toBeVisible();
     await shot(page, 'section-paused-390');
     await page.setViewportSize(WIDE);
     await shot(page, 'section-paused-1440');
@@ -644,6 +651,54 @@ test.describe('A. the staff screens (the stand-in API)', () => {
     await expect(dialog.getByTestId(TID.portalAdmin.linkUrl)).not.toHaveText(firstUrl!);
     expect(await noSideScroll(page)).toBe(true);
     await shot(page, 'login-link-sent-390');
+    expect(w.errors).toEqual([]);
+    await done(ctx);
+  });
+
+  test('the attendance sheet: a saved absence and saved marks send through the center\'s number; the compact chips', async ({ browser }) => {
+    // a real session of today with one absence and one present student with marks (the API's own fixtures)
+    const today = cairoToday();
+    const grade = (await centerApi.search('grade', { order: 'sequence asc', limit: 1, fields: ['id'] })).records[0]!;
+    const plan = (await centerApi.search('payment-plan', { domain: ['type', '=', 'monthly'], limit: 1, fields: ['id'] })).records[0]!;
+    const subject = await centerApi.post<{ id: number }>(API.m('subject'), { nameAr: 'الفيزياء' });
+    const teacher = await centerApi.post<{ id: number }>(API.m('teacher'), { nameAr: 'سامح فؤاد', title: 'mr' });
+    const daily = [0, 1, 2, 3, 4, 5, 6].map((day) => ({ day, start: '16:00', end: '18:00' }));
+    const group = await centerApi.post<{ id: number }>(API.m('group'), {
+      name: 'فيزياء الثالث الثانوي', subjectId: subject.id, teacherId: teacher.id, gradeId: grade.id, defaultPlanId: plan.id, capacity: 20, startDate: today, schedule: daily,
+    });
+    const present = await centerApi.post<{ id: number }>(API.m('student'), { nameAr: 'نور الدين سامي', gradeId: grade.id, guardianPhone: uniqueMobile().local, phone: uniqueMobile().local });
+    await centerApi.post(API.groups.enroll(group.id), { studentIds: [studentId, present.id] });
+    const sessions = await centerApi.search<{ date: string }>('session', { domain: and(['groupId', '=', group.id], ['date', '=', today]), fields: ['date'], limit: 1 });
+    const sessionId = sessions.records[0]!.id;
+    await centerApi.put(API.attendance.save(sessionId), { marks: [{ studentId, status: 'absent' }, { studentId: present.id, status: 'present', recitation: 8 }] });
+
+    const m = activeMock();
+    const { page, ctx, w } = await staffPage(browser, 'owner', m);
+    await installStream(ctx, m);
+    await page.goto(`${center.url}/attendance/${sessionId}`);
+    const absenceBtn = page.getByTestId(TID.attendance.whatsapp(studentId));
+    await expect(absenceBtn).toHaveAttribute('data-wa-send', 'api');
+    await absenceBtn.click();
+    const absenceChip = page.getByTestId(WA_TID.status(reminderKey('absence', studentId, sessionId)));
+    await expect(absenceChip).toHaveAttribute('data-wa-state', /accepted|pending/);
+    await expect(absenceBtn).toHaveAttribute('data-sent', 'yes');
+    const toGuardian = page.getByTestId(TID.attendance.resultGuardian(present.id));
+    await expect(toGuardian).toHaveAttribute('data-wa-send', 'api');
+    await toGuardian.click();
+    await expect(page.getByTestId(WA_TID.status(reminderKey('result', present.id, sessionId)))).toBeVisible();
+    expect(sends(m).map((c) => `${c.body['kind']}:${c.body['studentId']}`)).toEqual([`absence:${studentId}`, `result:${present.id}`]);
+    expect(sends(m).every((c) => !('message' in c.body) && !('phone' in c.body))).toBe(true);
+    expect(logs(m)).toEqual([]);
+    // the stream moves the absence's chip
+    const first = [...m.delivery.entries()][0]!;
+    m.stream.push({ messageId: first[1].messageId, logId: first[0], status: 'read' });
+    await expect(absenceChip).toHaveAttribute('data-wa-state', 'read', { timeout: 20_000 });
+    await shot(page, 'attendance-api-1440');
+    await page.setViewportSize(PHONE);
+    await page.reload();
+    await expect(absenceChip).toBeVisible();
+    expect(await noSideScroll(page)).toBe(true);
+    await shot(page, 'attendance-api-390');
     expect(w.errors).toEqual([]);
     await done(ctx);
   });

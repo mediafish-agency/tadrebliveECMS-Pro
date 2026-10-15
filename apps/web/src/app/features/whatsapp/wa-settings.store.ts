@@ -9,7 +9,7 @@ import {
 } from './wa-settings.model';
 
 /** What a save did: saved; nothing to send; refused here (invalid fields, the activation lock) or the server's test failed. */
-export type WaSaveOutcome = 'saved' | 'unchanged' | 'invalid' | 'notice_required' | 'not_configured' | 'test_failed';
+export type WaSaveOutcome = 'saved' | 'unchanged' | 'invalid' | 'notice_required' | 'not_configured' | 'unregistered' | 'test_failed';
 
 /** The section's actions: one at a time (a second click while one runs does nothing). */
 export type WaAction = 'save' | 'test' | 'register' | 'webhook' | 'rotate' | 'accept' | 'submit' | 'sync' | 'disconnect';
@@ -57,7 +57,7 @@ export class WaSettingsStore {
   });
   readonly needs = computed(() => {
     const s = this.settings();
-    return s ? enableNeeds(s) : { notice: false, token: false, phone: false };
+    return s ? enableNeeds(s) : { notice: false, token: false, phone: false, registered: false };
   });
   readonly canEnable = computed(() => {
     const s = this.settings();
@@ -121,6 +121,7 @@ export class WaSettingsStore {
       const n = enableNeeds(s);
       if (!n.notice) return 'notice_required';
       if (!n.token || !n.phone) return 'not_configured';
+      if (!n.registered) return 'unregistered';
     }
     return this.run('save', async () => {
       try {
@@ -131,9 +132,9 @@ export class WaSettingsStore {
         return 'saved';
       } catch (e) {
         const code = codeOf(e);
-        if (code === 'wa_notice_required' || code === 'wa_notice_outdated' || code === 'wa_not_configured') {
+        if (code === 'wa_notice_required' || code === 'wa_notice_outdated' || code === 'wa_not_configured' || code === 'wa_phone_unregistered') {
           await this.refresh();
-          return code === 'wa_not_configured' ? 'not_configured' : 'notice_required';
+          return code === 'wa_not_configured' ? 'not_configured' : code === 'wa_phone_unregistered' ? 'unregistered' : 'notice_required';
         }
         const failed = hasCredentials(body) ? testFailure(e) : null;
         if (failed) {
@@ -202,7 +203,14 @@ export class WaSettingsStore {
     const s = this.settings();
     if (!s) return null;
     return this.run('accept', async () => {
-      const next = await firstValueFrom(this.api.acceptNotice(s.notice.current));
+      let next: WaSettingsDto;
+      try {
+        next = await firstValueFrom(this.api.acceptNotice(s.notice.current));
+      } catch (e) {
+        // a new version was published meanwhile (409 wa_notice_outdated): show it, the toast says why
+        if (codeOf(e) === 'wa_notice_outdated') await this.refresh();
+        throw e;
+      }
       this.settings.set(next);
       if (bootMoved(s, next)) await this.app.load();
       return next;

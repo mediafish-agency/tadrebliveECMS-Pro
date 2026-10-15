@@ -118,15 +118,22 @@ export function noticeState(s: WaSettingsDto): WaNoticeState {
   return v >= s.notice.current ? 'accepted' : 'outdated';
 }
 
-/** What «تفعيل واتساب للأعمال» waits for (true = done): the CURRENT notice, a saved token, a saved phone number id. */
+/**
+ * What «تفعيل واتساب للأعمال» waits for (true = done): the CURRENT notice, a saved token, a saved phone number id, and
+ * the number registered on the Cloud API (M1 refuses enabling an unregistered one: 409 wa_phone_unregistered).
+ */
 export interface WaEnableNeeds {
   notice: boolean;
   token: boolean;
   phone: boolean;
+  registered: boolean;
 }
 
 export function enableNeeds(s: WaSettingsDto): WaEnableNeeds {
-  return { notice: noticeState(s) === 'accepted', token: s.configured && s.hasToken, phone: s.configured && !!s.phoneNumberId };
+  return {
+    notice: noticeState(s) === 'accepted', token: s.configured && s.hasToken, phone: s.configured && !!s.phoneNumberId,
+    registered: s.configured && s.registered === true,
+  };
 }
 
 /** The switch can be turned ON (an enabled connection can always be turned off). */

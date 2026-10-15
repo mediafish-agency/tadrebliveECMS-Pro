@@ -118,10 +118,12 @@ describe('the processor notice and the activation lock', () => {
     expect(noticeState(accepted({ notice: { version: 1, current: 2, acceptedAt: null, acceptedBy: null } }))).toBe('outdated');
   });
 
-  it('«تفعيل» waits for the notice AND a saved token AND a saved phone number id', () => {
-    expect(enableNeeds(dto())).toEqual({ notice: false, token: false, phone: false });
+  it('«تفعيل» waits for the notice AND a saved token AND a saved phone number id AND the number registered', () => {
+    expect(enableNeeds(dto())).toEqual({ notice: false, token: false, phone: false, registered: false });
     expect(canEnable(connected())).toBe(false);
-    expect(enableNeeds(accepted({ configured: false, hasToken: false, phoneNumberId: null }))).toEqual({ notice: true, token: false, phone: false });
+    expect(enableNeeds(accepted({ configured: false, hasToken: false, phoneNumberId: null }))).toEqual({ notice: true, token: false, phone: false, registered: false });
+    expect(enableNeeds(accepted({ registered: false }))).toEqual({ notice: true, token: true, phone: true, registered: false });
+    expect(canEnable(accepted({ registered: null }))).toBe(false);
     expect(canEnable(accepted({ hasToken: false }))).toBe(false);
     expect(canEnable(accepted({ phoneNumberId: null }))).toBe(false);
     expect(canEnable(accepted({ notice: { version: 1, current: 2, acceptedAt: null, acceptedBy: null } }))).toBe(false);
@@ -259,6 +261,34 @@ describe('WaSettingsStore: load and the activation gate', () => {
     expect(await h2.store.save({ ...settingsForm(noPhone), enabled: true })).toBe('not_configured');
     expect(h2.calls).toHaveLength(2);
     expect(h2.app.load).not.toHaveBeenCalled();
+
+    const h3 = harness();
+    const unregistered = accepted({ registered: false });
+    await h3.loaded(unregistered);
+    expect(await h3.store.save({ ...settingsForm(unregistered), enabled: true })).toBe('unregistered');
+    expect(h3.calls).toHaveLength(2);
+  });
+
+  it('the API\'s 409 wa_phone_unregistered reloads and says so; a notice published meanwhile is shown on accept', async () => {
+    const h = harness();
+    await h.loaded(accepted());
+    const saved = h.store.save({ ...settingsForm(accepted()), enabled: true });
+    h.fail(2, 409, 'wa_phone_unregistered');
+    await h.tick();
+    expect(h.calls[3]).toMatchObject({ method: 'GET', url: WA_PATHS.settings });
+    h.answer(3, accepted({ registered: false }));
+    expect(await saved).toBe('unregistered');
+    expect(h.store.needs().registered).toBe(false);
+
+    const h2 = harness();
+    await h2.loaded(connected());
+    const acc = h2.store.acceptNotice();
+    h2.fail(2, 409, 'wa_notice_outdated', { current: 2 });
+    await h2.tick();
+    expect(h2.calls[3]).toMatchObject({ method: 'GET', url: WA_PATHS.settings });
+    h2.answer(3, connected({ notice: { version: null, current: 2, acceptedAt: null, acceptedBy: null } }));
+    await expect(acc).rejects.toMatchObject({ status: 409 });
+    expect(h2.store.settings()!.notice.current).toBe(2);
   });
 
   it('accept (the current version) → the lock opens → «تفعيل» is sent and the boot reloads', async () => {

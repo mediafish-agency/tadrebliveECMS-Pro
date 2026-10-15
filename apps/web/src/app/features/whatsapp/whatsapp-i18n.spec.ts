@@ -60,7 +60,7 @@ describe('the whatsapp i18n scope', () => {
     const have = new Set(keys(ar));
     const dynamic = [
       ...['notConfigured', 'off', 'on', 'paused'].map((k) => `state.${k}`),
-      ...WA_PAUSE_REASONS.map((r) => `paused.reason.${r}`),
+      ...WA_PAUSE_REASONS.flatMap((r) => [`paused.reason.${r}`, `paused.fix.${r}`]),
       ...['creds', 'webhook', 'templates', 'notice', 'enable', 'done', 'todo'].map((k) => `steps.${k}`),
       ...WA_HELP_STEPS.map((s) => `help.${s}`),
       ...['phoneNumberId', 'wabaId', 'appId'].flatMap((f) => [`creds.${f}`, `creds.${f}Hint`]),
@@ -70,7 +70,7 @@ describe('the whatsapp i18n scope', () => {
       ...WA_TEMPLATE_KINDS.map((k) => `templates.kind.${k}`),
       ...['ar', 'en'].map((l) => `templates.lang.${l}`),
       ...WA_TEMPLATE_CATEGORIES.map((c) => `templates.category.${c}`),
-      ...['notice', 'token', 'phone'].map((n) => `enable.needs.${n}`),
+      ...['notice', 'token', 'phone', 'registered'].map((n) => `enable.needs.${n}`),
       ...['autoAbsence', 'autoResults', 'autoExams'].map((t) => `options.${t}`),
       ...[...WA_MESSAGE_STATUSES, 'opted_out'].map((s) => `send.status.${s}`),
     ];
@@ -99,7 +99,7 @@ describe('the whatsapp i18n scope', () => {
       'إشعار معالجة البيانات', 'قبول الإشعار', 'يقبله مالك المركز', 'تفعيل واتساب للأعمال', 'توقف الإرسال المباشر عبر واتساب للأعمال', 'إلغاء الربط',
       'الإرسال التلقائي', 'الحد اليومي للرسائل المباشرة', 'المرسلة اليوم', 'تقييم الجودة', 'حد المراسلة', 'إشعارات القراءة', 'محادثات واتساب',
       'في قائمة الإرسال', 'قيد الإرسال', 'تم الإرسال', 'تم التسليم', 'تمت القراءة', 'تعذّر الإرسال', 'إعادة الإرسال', 'إرسال مرة أخرى', 'الإرسال المباشر',
-      'طلب صاحب هذا الرقم إيقاف الرسائل', 'رقم المحمول',
+      'طلب صاحب هذا الرقم إيقاف الرسائل', 'رقم المحمول', 'حدّث رمز الوصول', 'راجع حساب واتساب للأعمال في Meta',
     ]) expect(text, term).toContain(term);
     for (const avoid of [
       'التوكن', 'السيكرت', 'الويب هوك', 'التمبلت', 'واتساب بيزنس', 'الشات', 'الإنبوكس', 'الكواليتي', 'التير', 'بندنج', 'أبروفد', 'موقوف', 'الجوال', 'الموبايل',
