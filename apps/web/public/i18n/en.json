@@ -117,7 +117,8 @@
     "billingPayments": "Subscription payments",
     "billingRevenue": "Revenue",
     "billingAging": "AR aging",
-    "billingReconciliation": "Reconciliation with Odoo"
+    "billingReconciliation": "Reconciliation with Odoo",
+    "chat": "WhatsApp chats"
   },
   "shell": {
     "navigation": "Main navigation",
@@ -473,6 +474,24 @@
       },
       "unknown": {
         "title": "New notification"
+      },
+      "whatsapp": {
+        "paused": {
+          "title": "Direct sending through WhatsApp Business stopped",
+          "body": "Meta refused the connection details; messages open in WhatsApp for now. Check the WhatsApp Business settings."
+        },
+        "template_rejected": {
+          "title": "Meta rejected a message template",
+          "body": "Template: {{name}}. Its messages open in WhatsApp until it is approved."
+        },
+        "cap_reached": {
+          "title": "The daily limit of direct messages was reached",
+          "body": "Daily limit: {{cap}}. The rest of today’s messages open in WhatsApp."
+        },
+        "quality_low": {
+          "title": "The quality rating of the WhatsApp Business number dropped",
+          "body": "Meta’s current rating: {{quality}}. Review the messages sent and avoid repeating them."
+        }
       }
     }
   }

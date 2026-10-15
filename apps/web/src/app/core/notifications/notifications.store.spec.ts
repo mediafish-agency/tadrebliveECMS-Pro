@@ -662,3 +662,29 @@ describe('NotifEngine: stop', () => {
     expect(h.fetches[1]!.headers['Last-Event-ID']).toBeUndefined();
   });
 });
+
+describe('NotifEngine: the Phase 5 events (chat, wa_status)', () => {
+  it('passes the inbox\'s chat hints and the send chips\' statuses on, touching nothing else; a malformed one is dropped', async () => {
+    const h = harness();
+    const chats: unknown[] = [];
+    const statuses: unknown[] = [];
+    h.engine.chat$.subscribe((e) => chats.push(e));
+    h.engine.waStatus$.subscribe((e) => statuses.push(e));
+    h.engine.start();
+    await flush();
+    h.last().event('hello', { unread: 2, lastId: 12 });
+    await flush();
+    h.last().event('chat', { c: 4, k: 'message', extra: 'ignored' });
+    h.last().event('chat', { c: 'x' });
+    h.last().event('wa_status', { messageId: 7, logId: 3, status: 'delivered' });
+    h.last().event('wa_status', { messageId: 8, status: 'read' });
+    h.last().event('wa_status', { status: 'read' });
+    await flush();
+    expect(chats).toEqual([{ c: 4, k: 'message' }]);
+    expect(statuses).toEqual([{ messageId: 7, logId: 3, status: 'delivered' }, { messageId: 8, logId: null, status: 'read' }]);
+    expect(h.engine.unread()).toBe(2);
+    expect(h.engine.connection()).toBe('live');
+    expect(h.deps.onLive).not.toHaveBeenCalled();
+    h.engine.stop();
+  });
+});

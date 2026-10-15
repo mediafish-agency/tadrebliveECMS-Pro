@@ -1,7 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { HttpClient, type HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
-import { API, type AccessMode, type BootResponse, type L, type PortalAuthConfig, type PortalBootFlags, type TenantPublicInfo } from '@ecms/shared';
+import { API, type AccessMode, type BootResponse, type L, type PortalAuthConfig, type PortalBootFlags, type TenantPublicInfo, type WaBootFlags } from '@ecms/shared';
 import { PORTAL_PATH } from '../http/public-link';
 
 /** Why the host could not be booted. Values double as i18n keys under `errors.`. */
@@ -39,6 +39,18 @@ export class AppContext {
     const p = b?.kind === 'tenant' ? b.portal : undefined;
     return { available: p?.available === true, enabled: p?.available === true && p.enabled === true };
   });
+  /**
+   * The center's WhatsApp Business (BootResponse.whatsapp, Phase 5): null while the platform has not made it available
+   * (the platform host, before boot, every center not listed) — then the staff app shows nothing of it (no settings
+   * section, no permissions in the roles editor, no «محادثات واتساب» menu) and every message goes through wa.me. Else
+   * `active`, `paused`, `chat` (the inbox menu) and the send mode of each kind (waSendMode).
+   */
+  readonly whatsapp = computed<WaBootFlags | null>(() => {
+    const b = this.boot();
+    return b?.kind === 'tenant' && b.whatsapp?.available === true ? b.whatsapp : null;
+  });
+  /** The media CDN origin while the server stores media on Spaces (BootResponse.mediaBase; mediaHref), else null. */
+  readonly mediaBase = computed<string | null>(() => this.boot()?.mediaBase ?? null);
   /** Boot error code (see BootErrorCode) or null when the host resolved fine. */
   readonly error = signal<string | null>(null);
 

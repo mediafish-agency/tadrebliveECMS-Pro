@@ -74,7 +74,8 @@
       "roles": "Roles & permissions",
       "announcements": "Announcements",
       "lms": "LMS",
-      "portal": "Student & guardian portal"
+      "portal": "Student & guardian portal",
+      "whatsapp-business": "WhatsApp Business"
     },
     "hints": {
       "identity": "Center name and logo",
@@ -88,7 +89,8 @@
       "roles": "What each role can do",
       "announcements": "Send a notice to the center's users",
       "lms": "Automatic subscriptions to LMS courses",
-      "portal": "Guardians and students follow attendance and marks"
+      "portal": "Guardians and students follow attendance and marks",
+      "whatsapp-business": "Connect the center’s number, direct sending and chats"
     },
     "nameAr": "Center name (Arabic)",
     "nameEn": "Center name (English)",

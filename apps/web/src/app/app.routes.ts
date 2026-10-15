@@ -25,6 +25,7 @@ import { unsavedChangesGuard } from './engine/form/pending-changes';
  * paywall block and outside every staff shell — no staff guard, no staff session (SESSION_FREE_PATH), no staff chunk on
  * its path. Staff link to it with ABSOLUTE URLs (`https://<host>/portal/…`, full page loads): under the `/admin` base a
  * router link would make `/admin/portal`.
+ * Phase 5 seam (wa-0): `chat` → CHAT_ROUTES (W2's WhatsApp inbox, center hosts, inside the shell, lazy).
  */
 export const routes: Routes = [
   // DEV-ONLY design system showcase (docs/DESIGN.md); not linked anywhere, and no route at all in a production build.
@@ -88,6 +89,9 @@ export const routes: Routes = [
       { path: 'settings/center/:section', loadComponent: () => import('./features/settings/center-settings.page').then((m) => m.CenterSettingsPage) },
       // «اشتراك المركز»: the one subscription route (center hosts; the page is the owner's)
       { path: 'subscription', canMatch: [centerHostOnly], loadComponent: () => import('./features/subscription/subscription.page').then((m) => m.SubscriptionPage) },
+      // «محادثات واتساب» (Phase 5): the WhatsApp inbox, a lazy seam W2 fills (features/chat/chat.routes.ts; open only while the
+      // center's inbox is on and for canReadChat users)
+      { path: 'chat', canMatch: [centerHostOnly], loadChildren: () => import('./features/chat/chat.routes').then((m) => m.CHAT_ROUTES) },
       // «الموقع الإلكتروني» (Phase 3): the center's website builder, a lazy seam W5 fills (features/website/website.routes.ts)
       { path: 'settings/website', canMatch: [centerHostOnly], loadChildren: () => import('./features/website/website.routes').then((m) => m.WEBSITE_ROUTES) },
       // the platform console's pages (platform host only): the CMS editor, then everything else W1 adds
