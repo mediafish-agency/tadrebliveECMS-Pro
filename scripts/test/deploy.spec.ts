@@ -560,6 +560,35 @@ createServer((req, res) => {
     expect(ok.out).toContain(`uploaded media: FILES_DIR=${join(dir, 'files')}`);
   });
 
+  it('pre-flight with MEDIA_STORAGE=spaces (Phase 5, §12.4): what is wrong with FILES_DIR is a warning — uploads go to the bucket', async () => {
+    const ro = join(dir, 'files-ro-spaces');
+    mkdirSync(ro, { recursive: true });
+    chmodSync(ro, 0o555);
+    try {
+      for (const [files, why] of [
+        [null, 'sets no absolute FILES_DIR'], [join(dir, 'no-such-dir'), `FILES_DIR=${join(dir, 'no-such-dir')} does not exist`], [ro, `FILES_DIR=${ro} is not writable by nobody`],
+      ] as const) {
+        writeFileSync(join(vps, 'api.env'), `${ENV({ files })}MEDIA_STORAGE=spaces\n`);
+        const r = await run(['--skip-build']);
+        expect(r.status, r.out).toBe(0);
+        expect(r.out).toContain(`WARN: ${why.startsWith('FILES_DIR') ? '' : 'this release stores uploaded media, but '}`);
+        expect(r.out).toContain(why);
+        expect(r.out).toContain('— MEDIA_STORAGE=spaces: uploads go to the bucket, the deploy goes on');
+        expect(r.out).toContain('uploaded media: the bucket (MEDIA_STORAGE=spaces)');
+        expect(r.out).not.toContain('REFUSED');
+      }
+      // local storage (said or by default) keeps refusing
+      writeFileSync(join(vps, 'api.env'), `${ENV({ files: ro })}MEDIA_STORAGE=local\n`);
+      const r = await run(['--skip-build']);
+      expect(r.status).toBe(1);
+      expect(r.out).toContain(`REFUSED: FILES_DIR=${ro} is not writable by nobody`);
+      expect(r.out).not.toContain('→ upload');
+    } finally {
+      chmodSync(ro, 0o755);
+      writeFileSync(join(vps, 'api.env'), ENV());
+    }
+  });
+
   it('pre-flight: refused while the nightly backup runs (its locks hold up migrations), or SITE_SERVES=1 without the unit', async () => {
     const count = releases().length;
     const live = current();

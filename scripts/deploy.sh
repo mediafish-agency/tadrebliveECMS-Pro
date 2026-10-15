@@ -16,7 +16,8 @@
 # (api/dist/core/media) while api.env has no absolute FILES_DIR that exists and the app's user can write (the API may
 # write only /var/lib/ecms: docs/OPS.md §12.4), or while a directory under it (the platform's p/, a center's t<id>/,
 # two levels deep) is not writable by the app's user or not readable by Caddy's (CADDY_USER, when it exists): Caddy
-# serves /files/* from there.
+# serves /files/* from there. With MEDIA_STORAGE=spaces in api.env (Phase 5: uploads go to the media bucket) those
+# FILES_DIR checks only warn.
 # The upload goes to releases/.upload-<ts> and becomes releases/<ts> only once complete: a cut-short upload is never a
 # release (`--rollback` picks among releases/<ts>, and refuses one without VERSION, api/dist/main.js or web/index.html).
 # Everything on the VPS runs as one script that bash reads whole first and that ignores SIGHUP / SIGPIPE: a dropped
@@ -205,21 +206,33 @@ if [ "$MODE" = preflight ]; then
   # and which goes with the next deploy. A path, no secret: printed.
   if [ "$NEED_FILES" = 1 ]; then
     FILES=$(sed -n 's/^FILES_DIR=//p' "$API_ENV" 2>/dev/null | tail -1 | tr -d "\r\"'")
+    # Phase 5 (docs/OPS.md §12.4): with MEDIA_STORAGE=spaces the API writes uploads to the bucket; FILES_DIR only serves
+    # what is still on disk (until media-migrate --prune-local, and Caddy's 302 to the CDN covers a miss), so what is
+    # wrong there is a warning, never a refusal
+    STORAGE=$(sed -n 's/^MEDIA_STORAGE=//p' "$API_ENV" 2>/dev/null | tail -1 | tr -d "\r\"' ")
+    media_fail() {
+      if [ "$STORAGE" = spaces ]; then echo "WARN: ${1%: nothing changed} — MEDIA_STORAGE=spaces: uploads go to the bucket, the deploy goes on"; return 0; fi
+      echo "REFUSED: $1"; exit 1
+    }
+    FILES_OK=1
     case $FILES in
-      /*) [ -d "$FILES" ] || { echo "REFUSED: FILES_DIR=$FILES does not exist: create it as docs/OPS.md §12.4 says: nothing changed"; exit 1; }
-          sudo -u "$RUN_AS" test -w "$FILES" || { echo "REFUSED: FILES_DIR=$FILES is not writable by $RUN_AS (docs/OPS.md §12.4): nothing changed"; exit 1; } ;;
-      *) echo "REFUSED: this release stores uploaded media, but $API_ENV sets no absolute FILES_DIR (production: FILES_DIR=/var/lib/ecms/files, docs/OPS.md §12.4): nothing changed"; exit 1 ;;
+      /*) [ -d "$FILES" ] || { media_fail "FILES_DIR=$FILES does not exist: create it as docs/OPS.md §12.4 says: nothing changed"; FILES_OK=0; }
+          [ "$FILES_OK" = 0 ] || sudo -u "$RUN_AS" test -w "$FILES" || media_fail "FILES_DIR=$FILES is not writable by $RUN_AS (docs/OPS.md §12.4): nothing changed" ;;
+      *) media_fail "this release stores uploaded media, but $API_ENV sets no absolute FILES_DIR (production: FILES_DIR=/var/lib/ecms/files, docs/OPS.md §12.4): nothing changed"; FILES_OK=0 ;;
     esac
     # what lies under it: the platform's p/<aa>/ and each center's t<id>/<aa>/ (docs/SAAS-DESIGN.md §6). The API writes
     # new files into them (a directory restored or created as root would refuse every upload of that center), Caddy
     # reads them for /files/* (one it cannot enter is a 404 for every image there)
-    bad=$(sudo -u "$RUN_AS" find "$FILES" -mindepth 1 -maxdepth 2 -type d ! -writable -print -quit 2>/dev/null)
-    [ -z "$bad" ] || { echo "REFUSED: $bad (under FILES_DIR) is not writable by $RUN_AS: chown -R $RUN_AS it (docs/OPS.md §12.4): nothing changed"; exit 1; }
-    if id "$CADDY_USER" >/dev/null 2>&1; then
-      bad=$(sudo -u "$CADDY_USER" find "$FILES" -type d \( ! -readable -o ! -executable \) -print -quit 2>/dev/null)
-      [ -z "$bad" ] || { echo "REFUSED: $bad (under FILES_DIR) cannot be read by $CADDY_USER, which serves /files/* (docs/OPS.md §12.4): nothing changed"; exit 1; }
+    if [ "$FILES_OK" = 1 ]; then
+      bad=$(sudo -u "$RUN_AS" find "$FILES" -mindepth 1 -maxdepth 2 -type d ! -writable -print -quit 2>/dev/null)
+      [ -z "$bad" ] || media_fail "$bad (under FILES_DIR) is not writable by $RUN_AS: chown -R $RUN_AS it (docs/OPS.md §12.4): nothing changed"
+      if id "$CADDY_USER" >/dev/null 2>&1; then
+        bad=$(sudo -u "$CADDY_USER" find "$FILES" -type d \( ! -readable -o ! -executable \) -print -quit 2>/dev/null)
+        [ -z "$bad" ] || media_fail "$bad (under FILES_DIR) cannot be read by $CADDY_USER, which serves /files/* (docs/OPS.md §12.4): nothing changed"
+      fi
     fi
-    echo "uploaded media: FILES_DIR=$FILES"
+    if [ "$STORAGE" = spaces ]; then echo "uploaded media: the bucket (MEDIA_STORAGE=spaces); FILES_DIR=${FILES:-unset}"
+    else echo "uploaded media: FILES_DIR=$FILES"; fi
   fi
   exit 0
 fi
