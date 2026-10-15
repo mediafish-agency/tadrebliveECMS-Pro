@@ -12,7 +12,8 @@
  *     record location.hash; the boot's own call is test 6), the token reaches no request URL or Referer (only the link POST's body) and no line of
  *     the door's access log; the history keeps no copy;
  *  4. @iphone — the same link flow in WebKit with the iPhone 13 profile, through every tab and «الأجهزة»;
- *  5. Q4-B2 (expected to fail): a link whose `#` was percent-encoded on the way never puts its token in the door's log;
+ *  5. Q4-B2 (fixed in the final follow-up): a link whose `#` was percent-encoded on the way never puts its token in the
+ *     door's log (Caddy's log_skip on /portal/login, every spelling) and the page is noindex;
  *  6. Q4-B3 (expected to fail): the fragment leaves the address bar before ANY request (today: after the boot's).
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -272,14 +273,19 @@ test.describe('the portal on the door, against the real API', () => {
     expect(calls.filter((c) => c.hash !== '').map((c) => c.url)).toEqual([]);
   });
 
-  test('5. Q4-B2: a link whose # was percent-encoded on the way never puts its token in the door\'s access log', async ({ browser }) => {
+  test('5. Q4-B2 (fixed): a link whose # was percent-encoded on the way never puts its token in the door\'s access log', async ({ browser }) => {
     test.skip(!onDoorProject());
-    test.fail(true, 'Q4-B2 (open): Caddy logs /portal paths (no log_skip), and redactPath does not match %23t=');
     const { token } = await issueLink(kids.a2, guardian.e164);
     const { page, ctx } = await freshPage(browser, { viewport: PHONE, platform: t.platformUrl });
     const before = doorAccessLog().length;
-    await page.goto(`${open.url}/portal/login%23t=${token}`);
-    await page.waitForTimeout(800);
+    for (const path of [`/portal/login%23t=${token}`, `/portal/login%3Ft%3D${token}`, `/Portal/Login%23t%3D${token}`]) {
+      const res = await page.goto(`${open.url}${path}`);
+      expect(res?.headers()['x-robots-tag']).toBe('noindex, nofollow');
+      await page.waitForTimeout(800);
+    }
+    // a marker after them: the log was written meanwhile
+    await page.goto(`${open.url}/portal/devices?q4-b2-marker`);
+    await expect.poll(() => doorAccessLog().slice(before).includes('q4-b2-marker')).toBe(true);
     await ctx.close();
     expect(doorAccessLog().slice(before).includes(token)).toBe(false);
   });

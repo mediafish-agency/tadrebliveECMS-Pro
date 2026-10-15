@@ -18,8 +18,8 @@
 
 # Draft previews (docs/SAAS-DESIGN.md §1.4 item 7): the API renders /__preview/<token> through site-kit with its own
 # sandbox CSP, X-Frame-Options SAMEORIGIN and noindex. The platform host from Phase 1; center hosts from Phase 3 (the
-# builder's iframe runs on the center host), in both center states. The student portal (/portal/*, Phase 4) gets the same noindex and
-# log_skip rules when it is routed.
+# builder's iframe runs on the center host), in both center states. The student portal's pages (/portal/*, Phase 4) get
+# their noindex and log_skip rules on every host in common.caddy `(common)`.
 (preview) {
 	# the token is the key to an unpublished draft: never indexed (`?`: the API's own X-Robots-Tag wins), never in the
 	# access log
