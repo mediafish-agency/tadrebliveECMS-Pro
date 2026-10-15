@@ -330,6 +330,19 @@ describe('WaSendService: «إرسال» through the center\'s number', () => {
     expect(yes.posts[0]!.body.clientKey).not.toBe(yes.posts[1]!.body.clientKey);
     expect(yes.open).not.toHaveBeenCalled();
 
+    // while the question is open the message is busy: a second tap does not ask twice
+    const open = harness();
+    let answer!: (v: boolean) => void;
+    open.confirm.ask.mockImplementationOnce(() => new Promise<boolean>((r) => { answer = r; }));
+    open.replies.push(() => throwError(() => conflict('wa_recently_sent')));
+    const asking = open.wa.send(item(), vi.fn());
+    await new Promise((r) => setTimeout(r, 0));
+    expect(open.wa.busy('absence:7:42')).toBe(true);
+    expect(await open.wa.send(item(), vi.fn())).toBe('busy');
+    answer(false);
+    expect(await asking).toBe('declined');
+    expect(open.wa.busy('absence:7:42')).toBe(false);
+
     const no = harness({ confirm: false });
     no.replies.push(() => throwError(() => conflict('wa_recently_sent')));
     const log = vi.fn();

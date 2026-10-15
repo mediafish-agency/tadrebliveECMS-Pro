@@ -196,10 +196,17 @@ export class WaSendService {
       return 'opted_out';
     }
     const message = f.sentAt ? this.i18n.t('whatsapp.send.recentAt', { time: this.date.transform(f.sentAt, 'time') }) : this.i18n.l(WA_ERRORS.wa_recently_sent.message);
-    const again = await this.confirm.ask({
-      title: this.i18n.t('whatsapp.send.recentTitle'), message, confirmText: this.i18n.t('whatsapp.send.again'), icon: 'message-circle',
-      confirmTestId: 'wa-send-again',
-    });
+    // the button stays busy while the question is open (a second tap would ask twice)
+    this.setBusy(item.key, true);
+    let again = false;
+    try {
+      again = await this.confirm.ask({
+        title: this.i18n.t('whatsapp.send.recentTitle'), message, confirmText: this.i18n.t('whatsapp.send.again'), icon: 'message-circle',
+        confirmTestId: 'wa-send-again',
+      });
+    } finally {
+      this.setBusy(item.key, false);
+    }
     return again ? this.send(item, fallback, { force: true }) : 'declined';
   }
 
