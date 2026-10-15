@@ -10,7 +10,7 @@ import type { PortalAuthConfig, PortalWebManifest } from '@ecms/shared';
 import type { Response } from 'express';
 import { PortalPublic } from '../auth/decorators.js';
 import { OtpService } from '../commerce/otp/otp.service.js';
-import { ctx, tdb } from '../core/tenancy/tenant-context.js';
+import { ctx, currentTenant, tdb } from '../core/tenancy/tenant-context.js';
 import { portalAuthConfig, portalCenter, portalTheme } from './portal-config.js';
 import { portalError } from './portal-http.js';
 import { loadPortalSettings } from './portal-state.js';
@@ -26,7 +26,7 @@ export class PortalPublicController {
   async config(): Promise<PortalAuthConfig> {
     const settings = await loadPortalSettings(tdb());
     if (!settings) throw portalError('portal_disabled');
-    return portalAuthConfig(tdb(), ctx().tenant, settings, this.otp.deliveryAvailable());
+    return portalAuthConfig(tdb(), ctx().tenant, settings, await this.otp.deliveryAvailableFor(currentTenant().id));
   }
 
   @PortalPublic()

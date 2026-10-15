@@ -15,6 +15,17 @@ POST    /api/auth/totp/disable  any  TotpController.disable
 POST    /api/auth/totp/recovery-codes  any  TotpController.recoveryCodes
 POST    /api/auth/totp/setup  any  TotpController.setup
 GET     /api/boot  any  public  BootController.boot
+GET     /api/chat/conversations  tenant  can=chat:read  wa="chat"  ChatController.list
+DELETE  /api/chat/conversations/:id  tenant  can=whatsapp:manage  access="read_only"  wa="chat"  ChatController.remove
+GET     /api/chat/conversations/:id  tenant  can=chat:read  wa="chat"  ChatController.conversation
+PATCH   /api/chat/conversations/:id  tenant  can=chat:reply  access="read_only"  wa="chat"  ChatController.patch
+POST    /api/chat/conversations/:id/media  tenant  can=chat:reply  access="read_only"  wa="chat"  ChatController.upload
+GET     /api/chat/conversations/:id/messages  tenant  can=chat:read  wa="chat"  ChatController.messages
+POST    /api/chat/conversations/:id/messages  tenant  can=chat:reply  access="read_only"  wa="chat"  ChatController.send
+POST    /api/chat/conversations/:id/read  tenant  can=chat:reply  access="read_only"  wa="chat"  ChatController.read
+GET     /api/chat/media/:id  tenant  can=chat:read  wa="chat"  ChatController.media
+POST    /api/chat/start  tenant  can=chat:reply  access="read_only"  wa="chat"  ChatController.start
+GET     /api/chat/templates  tenant  can=chat:read  wa="chat"  ChatController.templates
 GET     /api/dashboard  tenant  DashboardController.get
 POST    /api/exams  tenant  can=exam:create  ExamsController.create
 DELETE  /api/exams/:id/publish  tenant  can=exam:update  ExamsController.unpublish
@@ -193,14 +204,18 @@ GET     /api/public/signup/slug  platform  public  SignupController.slug
 POST    /api/public/signup/start  platform  public  SignupController.start
 POST    /api/public/site/inquiries  tenant  public  SiteInquiryController.create
 POST    /api/public/site/inquiries/form  tenant  public  SiteInquiryController.form
+GET     /api/public/wa/hook/:key  any  public  WaHookController.verify
+POST    /api/public/wa/hook/:key  any  public  WaHookController.receive
 POST    /api/refunds  tenant  can=payment:refund  RefundsController.refund
 POST    /api/refunds/:id/void  tenant  can=payment:refund  RefundsController.void
 GET     /api/refunds/:id/voucher  tenant  RefundsController.voucher
 POST    /api/refunds/preview  tenant  can=payment:refund  access="read"  RefundsController.preview
 GET     /api/reminders/absences  tenant  can=reminder:send  RemindersController.absences
+GET     /api/reminders/delivery  tenant  WaSendController.delivery
 GET     /api/reminders/dues  tenant  can=reminder:send  RemindersController.dues
 GET     /api/reminders/history  tenant  RemindersController.history
 POST    /api/reminders/log  tenant  access="read_only"  RemindersController.log
+POST    /api/reminders/send  tenant  access="read_only"  WaSendController.send
 PUT     /api/sessions/:sessionId/attendance  tenant  can=attendance:mark  AttendanceController.save
 DELETE  /api/sessions/:sessionId/attendance/:studentId  tenant  can=attendance:mark  AttendanceController.removeGuest
 PATCH   /api/sessions/:sessionId/attendance/:studentId/marks  tenant  can=attendance:mark  AttendanceController.studentMarks
@@ -262,4 +277,15 @@ GET     /api/website/status  tenant  can=site:edit  WebsiteController.status
 GET     /api/website/teachers  tenant  can=site:edit  WebsiteController.teachers
 GET     /api/website/teachers/:id  tenant  can=site:edit  WebsiteController.teacher
 PUT     /api/website/teachers/:id  tenant  can=site:edit  WebsiteController.saveTeacher
+DELETE  /api/whatsapp/settings  tenant  can=whatsapp:manage  access="read_only"  wa="manage"  WaSettingsController.disconnect
+GET     /api/whatsapp/settings  tenant  can=whatsapp:manage  wa="manage"  WaSettingsController.get
+PUT     /api/whatsapp/settings  tenant  can=whatsapp:manage  access="read_only"  wa="manage"  WaSettingsController.save
+POST    /api/whatsapp/settings/accept-notice  tenant  can=whatsapp:manage  wa="manage"  WaSettingsController.acceptNotice
+POST    /api/whatsapp/settings/register  tenant  can=whatsapp:manage  wa="manage"  WaSettingsController.register
+POST    /api/whatsapp/settings/rotate-hook  tenant  can=whatsapp:manage  access="read_only"  wa="manage"  WaSettingsController.rotateHook
+POST    /api/whatsapp/settings/test  tenant  can=whatsapp:manage  wa="manage"  WaSettingsController.test
+POST    /api/whatsapp/settings/webhook  tenant  can=whatsapp:manage  wa="manage"  WaSettingsController.webhook
+GET     /api/whatsapp/templates  tenant  can=whatsapp:manage  wa="manage"  WaTemplatesController.list
+POST    /api/whatsapp/templates/submit  tenant  can=whatsapp:manage  wa="manage"  WaTemplatesController.submit
+POST    /api/whatsapp/templates/sync  tenant  can=whatsapp:manage  access="read_only"  wa="manage"  WaTemplatesController.sync
 GET     /internal/tls-ask  any  public  TlsAskController.ask

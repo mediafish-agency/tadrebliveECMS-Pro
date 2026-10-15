@@ -12,7 +12,8 @@
  * consumed by the first successful verification.
  */
 import { randomUUID } from 'node:crypto';
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import { OTP_LIMITS, cairoToday, type Lang, type OtpChallengeInfo, type OtpChannel, type OtpPrefer, type OtpPurpose } from '@ecms/shared';
 import { eq, sql } from 'drizzle-orm';
 import { runInPlatformTx } from '../../core/tenancy/tenant-context.js';
@@ -24,6 +25,7 @@ import { ipHash, otpCodeHmac, phoneHash, sameHex } from '../common/keys.js';
 import { saasError } from '../common/messages.js';
 import { OdooService } from '../odoo/odoo.service.js';
 import { getSetting, platformConn } from '../settings/platform-settings.js';
+import { OTP_CENTER_ROUTE, type OtpCenterRoute } from './otp-center-route.js';
 import { deliverOtp, otpDeliveryAvailable, type OtpDeliveryResult } from './otp-delivery.js';
 import {
   CHALLENGE_RESEND_WINDOW_SEC, budgetOf, generateOtpCode, ipGroupOf, otpSendDecision, renderSmsText, resendWaitSec, verifyBlock,
@@ -115,12 +117,38 @@ async function countSends(tx: PlatformConn, purpose: OtpPurpose, ph: string, ih:
 @Injectable()
 export class OtpService {
   private readonly log = new Logger('Otp');
+  /** OTP_CENTER_ROUTE (Phase 5, M2's provider), found once; null without it */
+  private centerRouteRef: OtpCenterRoute | null | undefined;
 
-  constructor(private readonly odoo: OdooService) {}
+  constructor(private readonly odoo: OdooService, @Optional() private readonly moduleRef?: ModuleRef) {}
 
-  /** Codes can be delivered right now (OTP_DELIVERY and the Odoo bridge). */
+  /** Codes can be delivered right now through the CENTRAL route (OTP_DELIVERY and the Odoo bridge). */
   deliveryAvailable(): boolean {
     return otpDeliveryAvailable(this.odoo);
+  }
+
+  /**
+   * A center's portal codes can be delivered right now: the central route, or the center's own WhatsApp Business number
+   * (OTP_CENTER_ROUTE.ready). Without the Phase 5 provider it is exactly deliveryAvailable(). Never throws: a failing
+   * readiness check reads as "no center route".
+   */
+  async deliveryAvailableFor(tenantId: number): Promise<boolean> {
+    if (this.deliveryAvailable()) return true;
+    const route = this.centerRoute();
+    if (!route) return false;
+    return route.ready(tenantId).catch(() => false);
+  }
+
+  /** The Phase 5 center route provider (M2), or null. */
+  centerRoute(): OtpCenterRoute | null {
+    if (this.centerRouteRef === undefined) {
+      try {
+        this.centerRouteRef = this.moduleRef?.get<OtpCenterRoute>(OTP_CENTER_ROUTE, { strict: false }) ?? null;
+      } catch {
+        this.centerRouteRef = null;
+      }
+    }
+    return this.centerRouteRef;
   }
 
   /** A new challenge and its first send. Throws otp_rate_limited / otp_budget_exhausted (nothing stored then). */

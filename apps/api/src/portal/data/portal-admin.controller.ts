@@ -92,11 +92,12 @@ export class PortalAdminController {
   @Get('students/:id')
   async student(@Param('id', ParseIntPipe) id: number): Promise<PortalStudentAccessDto> {
     const u = accessManager();
+    const otpAvailable = await this.otp.deliveryAvailableFor(currentTenant().id);
     // one connection for the panel's reads (and one snapshot)
     return runInTx(async (tx) => {
       const settings = await loadPortalSettings(tx);
       if (!settings) throw new Error('portal_settings: the singleton is missing');
-      return studentAccess(tx, id, settings, { otpAvailable: this.otp.deliveryAvailable(), canManage: canManagePortal(u) });
+      return studentAccess(tx, id, settings, { otpAvailable, canManage: canManagePortal(u) });
     });
   }
 
@@ -147,6 +148,6 @@ export class PortalAdminController {
   /** The platform's per-center OTP budget, the delivery state and the request's host (the settings DTO). */
   private async env(): Promise<PortalSettingsEnv> {
     const otp = await getSetting('otp');
-    return { platformOtpCap: otp.budgets.portalPerCenterDaily, otpAvailable: this.otp.deliveryAvailable(), host: ctx().host };
+    return { platformOtpCap: otp.budgets.portalPerCenterDaily, otpAvailable: await this.otp.deliveryAvailableFor(currentTenant().id), host: ctx().host };
   }
 }

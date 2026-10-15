@@ -53,7 +53,14 @@ export interface StreamSee {
   attendance: boolean;
   /** a teacher-limited user's teacher id (only their own sessions count); null = not limited */
   teacherId: number | null;
+  /** Phase 5: canReadChat — the inbox's `chat` events and the «المحادثات» badge (never a teacher-limited user) */
+  chat?: boolean;
+  /** Phase 5: may send WhatsApp messages (reminder:send or result:send) — the `wa_status` events of the send chips */
+  waStatus?: boolean;
 }
+
+/** The stream events that are not notifications: sent with broadcast() / toUser() (Phase 5). */
+export type LiveEventName = 'chat' | 'wa_status';
 
 /**
  * Which badge counts may have changed: `money` (what students owe), `attendance` = sessions of these teachers
@@ -62,19 +69,22 @@ export interface StreamSee {
 export interface BadgeHint {
   money?: boolean;
   attendance?: true | readonly (number | null)[];
+  /** Phase 5: the inbox's unread count («المحادثات») */
+  chat?: boolean;
 }
 
 export function mergeBadgeHints(a: BadgeHint | null, b: BadgeHint): BadgeHint {
   if (!a) return { ...b };
   const att = a.attendance === true || b.attendance === true ? true
     : a.attendance || b.attendance ? [...new Set([...(a.attendance || []), ...(b.attendance || [])])] : undefined;
-  return { ...(a.money || b.money ? { money: true } : {}), ...(att ? { attendance: att } : {}) };
+  return { ...(a.money || b.money ? { money: true } : {}), ...(att ? { attendance: att } : {}), ...(a.chat || b.chat ? { chat: true } : {}) };
 }
 
 /** Does a stream's user see a badge this hint is about? */
 export function wantsHint(see: StreamSee | undefined, hint: BadgeHint): boolean {
   if (!see) return true;
   if (hint.money && see.money) return true;
+  if (hint.chat && see.chat) return true;
   if (!hint.attendance || !see.attendance) return false;
   return see.teacherId === null || hint.attendance === true || hint.attendance.includes(see.teacherId);
 }
@@ -260,6 +270,23 @@ export class NotificationHub {
     if (!t || !deliveries.length) return;
     for (const d of deliveries) {
       for (const s of t.users.get(d.userId) ?? []) this.send(s, 'notification', { item: d.item }, d.item.id);
+    }
+  }
+
+  /**
+   * Phase 5: a live event that is not a notification (`chat` — C1, `wa_status` — M1 / M2) to every stream of the center
+   * whose user may see it: by default `chat` goes to StreamSee.chat streams, `wa_status` to StreamSee.waStatus streams
+   * (a stream opened without `see` gets neither); `to` overrides the filter. Never stored, never replayed.
+   */
+  broadcast<K extends LiveEventName>(tenantId: number, event: K, data: NotifStreamPayloads[K], to?: (see: StreamSee) => boolean): void {
+    const allowed = to ?? ((see: StreamSee) => (event === 'chat' ? see.chat === true : see.waStatus === true));
+    for (const s of this.streams(tenantId)) if (s.see && allowed(s.see)) this.send(s, event, data);
+  }
+
+  /** Phase 5: a live event to one user's streams (e.g. the sender's `wa_status`); the same visibility rule as broadcast(). */
+  toUser<K extends LiveEventName>(tenantId: number, userId: number, event: K, data: NotifStreamPayloads[K]): void {
+    for (const s of this.streams(tenantId, userId)) {
+      if (s.see && (event === 'chat' ? s.see.chat === true : s.see.waStatus === true)) this.send(s, event, data);
     }
   }
 

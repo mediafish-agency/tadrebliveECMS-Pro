@@ -13,7 +13,7 @@
 import { Controller, Get, Logger, Req, Res } from '@nestjs/common';
 import { SkipThrottle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
-import { canSeeBalances, isTeacherLimited, userCan, type L } from '@ecms/shared';
+import { canReadChat, canSeeBalances, canSendReminders, canSendResults, isTeacherLimited, userCan, type L } from '@ecms/shared';
 import { bearerToken } from '../../auth/guards/jwt-auth.guard.js';
 import { ACCESS_TTL_SEC, TokenService } from '../../auth/token.service.js';
 import { apiError } from '../../core/http/errors.js';
@@ -50,7 +50,11 @@ export class NotificationsStreamController {
     const expiresAt = (token ? this.tokens.expiresAt(token) : null) ?? Date.now() + ACCESS_TTL_SEC * 1000;
     const hub = notificationHub();
 
-    const see = { money: canSeeBalances(user), attendance: userCan(user, 'attendance:mark'), teacherId: isTeacherLimited(user) ? (user.teacherId ?? -1) : null };
+    const see = {
+      money: canSeeBalances(user), attendance: userCan(user, 'attendance:mark'), teacherId: isTeacherLimited(user) ? (user.teacherId ?? -1) : null,
+      // Phase 5: the inbox's events (never a teacher-limited user) and the send chips' statuses
+      chat: canReadChat(user), waStatus: canSendReminders(user) || canSendResults(user),
+    };
     const opened = hub.open({ tenant, userId: user.id, tokenVersion: user.tokenVersion, expiresAt, sink: res, see });
     if (!opened.ok) {
       // a full center / process: try again in a minute (polling meanwhile); shutting down: like `bye shutdown`

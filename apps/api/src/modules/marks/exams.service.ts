@@ -23,6 +23,7 @@ import { one, pgArray, rows, toIso } from '../billing/sql.js';
 import { hasTwoDecimals, type CreateExamsInput, type SaveExamResultsInput } from './exams.schemas.js';
 import { resultsPublicUrl } from './results-link.js';
 import { membersOn } from './roster.js';
+import { runWaAutoHook } from '../../whatsapp/contracts.js';
 
 export interface Actor {
   userId: number | null;
@@ -304,6 +305,8 @@ export async function setExamPublished(
       userId: actor.userId, model: 'exam', recordId: examId, action: 'update', ip: actor.ip,
       changes: { publishedAt: [was, toIso(r!.publishedAt)], publishedBy: [x.publishedBy, r!.publishedBy] },
     });
+    // Phase 5 seam (whatsapp/contracts.ts; a no-op until M2 registers its automatic sends)
+    if (publish) await runWaAutoHook('onExamPublished', tx, { examId, userId: actor.userId });
   }
   const now = await one<{ publishedAt: Date | string | null; publishedBy: string | null }>(tx, sql`
     select x.published_at as "publishedAt", u.name as "publishedBy" from exams x left join users u on u.id = x.published_by where x.id = ${examId}`);

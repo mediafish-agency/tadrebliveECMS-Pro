@@ -4,7 +4,7 @@
  */
 import { sql, type SQL } from 'drizzle-orm';
 import {
-  NOTIF_LIMITS, cairoToday, canSeeBalances, isTeacherLimited, userCan,
+  NOTIF_LIMITS, cairoToday, canReadChat, canSeeBalances, isTeacherLimited, userCan,
   type NavBadges, type NotifCategory, type NotificationItem, type NotificationPage, type NotificationPoll,
 } from '@ecms/shared';
 import type { AuthUser } from '../../core/tenancy/tenant-context.js';
@@ -15,6 +15,7 @@ import { ensureTodayOnce } from '../groups/sessions.js';
 import { TEACHER_LIMITED_SQL } from './audience.js';
 import { cachedBadge } from './badge-cache.js';
 import { toItem } from './deliver.js';
+import { chatUnreadBadge } from '../../whatsapp/contracts.js';
 
 type ItemRow = Parameters<typeof toItem>[0];
 
@@ -159,6 +160,11 @@ export async function navBadges(conn: TenantConn, tenantId: number, user: AuthUs
   if (userCan(user, 'site-inquiry:read') && !isTeacherLimited(user)) {
     out.inquiriesNew = await cachedBadge(tenantId, 'inquiries', async () =>
       (await one<{ n: number }>(conn, sql`select count(*)::int as n from site_inquiries where status = 'new'`))?.n ?? 0);
+  }
+  // «المحادثات» (Phase 5, C1's count through whatsapp/contracts.ts; null — no badge, no query — until C1 registers it)
+  if (canReadChat(user)) {
+    const chat = await chatUnreadBadge(conn, tenantId);
+    if (chat !== null) out.chatUnread = chat;
   }
   return out;
 }

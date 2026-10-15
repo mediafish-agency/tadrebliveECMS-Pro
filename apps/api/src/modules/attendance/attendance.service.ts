@@ -20,6 +20,7 @@ import { ensureSessionsForDate } from '../groups/sessions.js';
 import { notify, notifyBadges } from '../notifications/bus.js';
 import { guestsJoined } from '../notifications/events.js';
 import { membersOn } from '../marks/roster.js';
+import { runWaAutoHook } from '../../whatsapp/contracts.js';
 import { classifyGuests, parallelSessions, studentArchived, studentInactive, studentNotFound } from './guests.js';
 import { sessionCoverage, suggestLessonNo } from './lessons.js';
 import { sessionCards, teacherFilter, toCard } from './session-cards.js';
@@ -384,7 +385,18 @@ async function saveLocked(
   const attended = new Set(saved.filter((m) => m.status === 'present' || m.status === 'late').map((m) => m.studentId));
   await notify(guestsJoined(s, newGuests.filter((id) => attended.has(id)), userId));
   notifyBadges({ attendance: [s.groupTeacherId, s.teacherId] });
+  // Phase 5 seams (whatsapp/contracts.ts; no-ops until M2 registers its automatic sends): the sheet's save, and marks
+  if (markTaken) await runWaAutoHook('onAttendanceSaved', tx, { sessionId: s.id, studentIds: saved.map((r) => r.studentId), userId });
+  const marked = marksChangedFor(marks, marksRejected, [...saved, ...kept]);
+  if (marked.length) await runWaAutoHook('onMarksSaved', tx, { sessionId: s.id, studentIds: marked, userId });
   return { saved: saved.length, charged, rejected, marksRejected, savedMarks, kept: kept.map(toKept) };
+}
+
+/** The students whose recitation / homework a save sent and did not refuse (the automatic results' seam). */
+function marksChangedFor(marks: readonly AttendanceMark[], refused: readonly MarkRejected[], rows: readonly StoredMarks[]): number[] {
+  const stored = new Set(rows.map((r) => r.studentId));
+  return [...new Set(marks.filter((m) => stored.has(m.studentId) && MARK_FIELDS.some((f) => m[f] !== undefined
+    && !refused.some((r) => r.studentId === m.studentId && r.field === f))).map((m) => m.studentId))];
 }
 
 /** The row of one student on a session as the check-in and the marks PATCH answer with it. */
@@ -482,5 +494,7 @@ export async function saveStudentMarks(
     return { marks: NO_MARKS(studentId), marksRejected };
   }
   const { marksRejected, savedMarks } = await applySessionMarks(tx, s.id, [mark], [row]);
+  // Phase 5 seam (whatsapp/contracts.ts; a no-op until M2 registers its automatic sends)
+  if (marksChangedFor([mark], marksRejected, [row]).length) await runWaAutoHook('onMarksSaved', tx, { sessionId: s.id, studentIds: [studentId], userId: null });
   return { marks: savedMarks[0] ?? toSaved(row), marksRejected };
 }

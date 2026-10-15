@@ -87,3 +87,22 @@ export const PortalApi = (opts: { notice?: boolean } = {}) =>
     : SetMetadata(PORTAL_GATE, 'session' satisfies PortalGate);
 /** /api/portal-admin/*: staff routes that exist only while the portal is available to the center. */
 export const PortalStaff = () => SetMetadata(PORTAL_GATE, 'staff' satisfies PortalGate);
+
+/*
+ * «واتساب للأعمال» and «المحادثات» (Phase 5, wa-0; docs/CONTRACTS.md «Phase 5 — step 0 wa-0»). One metadata key, read by
+ * the global WaGateGuard (whatsapp/wa-gate.guard.ts, right after PortalAuthGuard) — staff routes (the staff token and
+ * @Can as on every route) that exist only while:
+ *   manage  @WaManage()  /api/whatsapp/*: the platform made WhatsApp Business AVAILABLE to the center (platform setting
+ *                         `whatsapp`), else 404 `wa_unavailable`;
+ *   chat    @ChatApi()   /api/chat/*: the inbox is ON — available + the processor notice + enabled + `chat_enabled`
+ *                         (it stays on while Meta paused the connection: reading and assigning go on), else 404
+ *                         `chat_disabled`.
+ * The route inventory (test/auth/route-inventory.spec.ts) checks every route under those prefixes carries its gate. The
+ * public webhook (/api/public/wa/hook/*) and API.reminders.send / delivery carry none (M2 answers 409 wa_use_link).
+ */
+export const WA_GATE = 'ecms:wa';
+export type WaGate = 'manage' | 'chat';
+/** /api/whatsapp/*: only while the platform made WhatsApp Business available to the center. */
+export const WaManage = () => SetMetadata(WA_GATE, 'manage' satisfies WaGate);
+/** /api/chat/*: only while the center's inbox is on. */
+export const ChatApi = () => SetMetadata(WA_GATE, 'chat' satisfies WaGate);
