@@ -12,7 +12,10 @@
  *    scale) and a daily SHARE of the center's budget, OTP_LIMITS.perIpPerDayPortal (10) a Cairo day, delivered or not
  *    (Q1: one network cannot spend a center's whole budget), refused like an exhausted budget;
  *  - per purpose and Cairo day: `platform_settings.otp.budgets` (the portal's per center); an alert at alertAtPct and a
- *    hard stop at 100 %, so portal traffic can never starve signups;
+ *    hard stop at 100 %, so portal traffic can never starve signups. Phase 5 (M2): a portal code delivered through the
+ *    CENTER's own WhatsApp Business number (`otp_challenges.route = 'center'`) costs the platform nothing — the platform's
+ *    per-center budget counts the central route's codes only, while the center's own `daily_otp_cap` counts every code
+ *    of the center whatever its route (and every per-phone / per-ip limit applies to both);
  *  - TTL (`otp.ttlSec`, 5 min), 5 attempts per code, 60 s between sends of one challenge, and a challenge may be re-sent
  *    only during its first CHALLENGE_RESEND_WINDOW_SEC (sends are counted per challenge creation time).
  */
@@ -38,7 +41,12 @@ export interface OtpSendCounts {
   ipToday?: number;
   /** sends of this purpose today (Cairo day; the portal: of this center) */
   purposeToday: number;
+  /** the portal: today's sends of this center through the CENTRAL route (route <> 'center'); else = purposeToday */
+  purposeTodayCentral?: number;
 }
+
+/** Who delivers a code: the central Odoo number, or the center's own WhatsApp Business number (portal only, Phase 5). */
+export type OtpRoute = 'central' | 'center';
 
 export type OtpSendDecision =
   | { ok: true; /** this send reaches the alert share of the budget */ budgetAlert: boolean }
@@ -53,29 +61,57 @@ export const ipGroupOf = (purpose: OtpPurpose): OtpPurpose[] => (purpose === 'po
 
 /**
  * The daily budget of a purpose (`portal_login` per center). `cap` (the portal: the center's own
- * `portal_settings.daily_otp_cap`) can only lower it: the platform's per-center budget stays the ceiling.
+ * `portal_settings.daily_otp_cap`) can only lower it: the platform's per-center budget stays the ceiling — of the
+ * CENTRAL route's codes; a code through the center's own number (`route` 'center') is bounded by the center's cap alone.
  */
-export function budgetOf(purpose: OtpPurpose, otp: PlatformSettings['otp'], cap?: number | null): number {
+export function budgetOf(purpose: OtpPurpose, otp: PlatformSettings['otp'], cap?: number | null, route: OtpRoute = 'central'): number {
   if (purpose === 'signup') return otp.budgets.signup;
   if (purpose === 'find_center') return otp.budgets.find_center;
   const platform = otp.budgets.portalPerCenterDaily;
-  return cap === undefined || cap === null ? platform : Math.max(0, Math.min(platform, Math.floor(cap)));
+  if (cap === undefined || cap === null) return platform;
+  const own = Math.max(0, Math.floor(cap));
+  return route === 'center' ? own : Math.min(platform, own);
 }
 
+/** The portal's budget checks for one send: the center's own cap over every route, the platform's over the central one. */
+function portalBudgets(c: OtpSendCounts, otp: PlatformSettings['otp'], cap: number | null | undefined, route: OtpRoute): { used: number; budget: number }[] {
+  const out: { used: number; budget: number }[] = [];
+  if (cap !== undefined && cap !== null) out.push({ used: c.purposeToday, budget: Math.max(0, Math.floor(cap)) });
+  if (route !== 'center') out.push({ used: c.purposeTodayCentral ?? c.purposeToday, budget: otp.budgets.portalPerCenterDaily });
+  // the center route without a cap of its own: the platform's number still bounds it
+  if (!out.length) out.push({ used: c.purposeToday, budget: otp.budgets.portalPerCenterDaily });
+  return out;
+}
+
+const alertCrossed = (used: number, budget: number, pct: number): boolean => {
+  const threshold = Math.max(1, Math.ceil((budget * pct) / 100));
+  return used < threshold && used + 1 >= threshold;
+};
+
 /**
- * May one more code be sent? The phone and ip limits first, then the budget (`cap`: see budgetOf), then — the portal
- * only — the address's share of the center's budget, answered exactly like the budget (one refusal, whoever asks).
+ * May one more code be sent? The phone and ip limits first, then the budget (`cap`, `route`: see budgetOf), then — the
+ * portal only — the address's share of the center's budget, answered exactly like the budget (one refusal, whoever asks).
  */
-export function otpSendDecision(purpose: OtpPurpose, c: OtpSendCounts, otp: PlatformSettings['otp'], cap?: number | null): OtpSendDecision {
+export function otpSendDecision(
+  purpose: OtpPurpose, c: OtpSendCounts, otp: PlatformSettings['otp'], cap?: number | null, route: OtpRoute = 'central',
+): OtpSendDecision {
   if (c.phone15m >= OTP_LIMITS.perPhonePer15Min || c.phoneDay >= OTP_LIMITS.perPhonePerDay) return { ok: false, code: 'otp_rate_limited' };
   if (purpose === 'portal_login' && (c.phoneDayAll ?? c.phoneDay) >= OTP_LIMITS.perPhonePerDayPortal) return { ok: false, code: 'otp_rate_limited' };
   if (c.ipHour >= perIpPerHour(purpose)) return { ok: false, code: 'otp_rate_limited' };
-  const budget = budgetOf(purpose, otp, cap);
-  if (c.purposeToday >= budget) return { ok: false, code: 'otp_budget_exhausted' };
+  const budgets = purpose === 'portal_login' ? portalBudgets(c, otp, cap, route) : [{ used: c.purposeToday, budget: budgetOf(purpose, otp, cap) }];
+  if (budgets.some((b) => b.used >= b.budget)) return { ok: false, code: 'otp_budget_exhausted' };
   if (purpose === 'portal_login' && (c.ipToday ?? 0) >= OTP_LIMITS.perIpPerDayPortal) return { ok: false, code: 'otp_budget_exhausted', ipShare: true };
-  const threshold = Math.max(1, Math.ceil((budget * otp.alertAtPct) / 100));
-  // only the send that crosses the threshold raises the alert (once per purpose and day)
-  return { ok: true, budgetAlert: c.purposeToday < threshold && c.purposeToday + 1 >= threshold };
+  // only the send that crosses the threshold of the tightest budget raises the alert (once per purpose and day)
+  const tightest = budgets.reduce((a, b) => (b.budget < a.budget ? b : a));
+  return { ok: true, budgetAlert: alertCrossed(tightest.used, tightest.budget, otp.alertAtPct) };
+}
+
+/**
+ * May a center-route send that Meta REFUSED fall back to the central route (the same code, the same run)? Only while
+ * the platform's per-center budget of central codes has room (the fallback is a central code).
+ */
+export function centralFallbackAllowed(c: OtpSendCounts, otp: PlatformSettings['otp']): boolean {
+  return (c.purposeTodayCentral ?? c.purposeToday) < otp.budgets.portalPerCenterDaily;
 }
 
 /** Seconds until a challenge may be re-sent (0 = now). */

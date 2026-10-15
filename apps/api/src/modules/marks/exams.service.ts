@@ -24,6 +24,7 @@ import { hasTwoDecimals, type CreateExamsInput, type SaveExamResultsInput } from
 import { resultsPublicUrl } from './results-link.js';
 import { membersOn } from './roster.js';
 import { runWaAutoHook } from '../../whatsapp/contracts.js';
+import { sentOk } from '../reminders/reminders.service.js';
 
 export interface Actor {
   userId: number | null;
@@ -165,8 +166,8 @@ export async function examSheet(
         (select a.status from attendance a join class_sessions s on s.id = a.session_id
           where a.student_id = st.id and a.session_id in (select id from day) order by s.start_time, s.id limit 1) as attendance,
         r.score, coalesce(r.absent, false) as absent, r.note, st.results_token as "resultsToken",
-        (select max(l.sent_at) from reminder_log l where l.kind = 'exam' and l.student_id = st.id and l.ref->>'examId' = ${String(examId)}) as "sentExam",
-        (select max(l.sent_at) from reminder_log l where l.kind = 'exam_student' and l.student_id = st.id and l.ref->>'examId' = ${String(examId)}) as "sentExamStudent"
+        (select max(l.sent_at) from reminder_log l where l.kind = 'exam' and l.student_id = st.id and l.ref->>'examId' = ${String(examId)} and ${sentOk('l')}) as "sentExam",
+        (select max(l.sent_at) from reminder_log l where l.kind = 'exam_student' and l.student_id = st.id and l.ref->>'examId' = ${String(examId)} and ${sentOk('l')}) as "sentExamStudent"
       from ids
       join students st on st.id = ids.student_id
       left join members m on m.student_id = st.id

@@ -4,7 +4,9 @@
  *    resolver): 32 random bytes (base64url, PORTAL_LINK_TOKEN_RE), only their sha256 stored, 24 hours, one use, and
  *    one live link per phone (a new one ends the phone's earlier unused ones); the URL
  *    is ABSOLUTE on the request's own center host with the token in the fragment (portalLoginUrl), with a WhatsApp
- *    message ready for the existing wa.me flow (and the panel's QR code). The fallback while codes cannot be sent;
+ *    message ready for the existing wa.me flow (and the panel's QR code). The fallback while codes cannot be sent.
+ *    Phase 5 (M2): with `send` the link also goes out through the center's own WhatsApp Business number while the
+ *    `portal_link` kind is `api` (whatsapp/send/wa-portal-link.ts) — `sent` = that message, null = not sent (wa.me);
  *  - the live sessions of the phones of a student; ending one identity's sessions, or every portal session of the
  *    center: `token_version` + 1 (access tokens die at their next call) and every family revoked (refresh dies now).
  *    Ending a phone–student PAIR is A7's block «منع الوصول» (portal_blocks: the resolver drops the pair at once).
@@ -20,10 +22,11 @@ import { eq, sql } from 'drizzle-orm';
 import { hashToken } from '../../auth/refresh-tokens.js';
 import { env, isProd } from '../../config/env.js';
 import { publicUrl } from '../../core/tenancy/host.js';
-import { ctx, currentUser, maybeCtx, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
+import { ctx, currentTenant, currentUser, maybeCtx, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
 import { auditLog, portalIdentities, portalLoginLinks } from '../../db/tenant.schema.js';
 import type { TenantConn } from '../../db/types.js';
 import { loadCenter, rows } from '../../modules/billing/sql.js';
+import { sendPortalLink } from '../../whatsapp/send/wa-portal-link.js';
 import { portalError } from '../portal-http.js';
 import { PortalAuthService } from './portal-auth.service.js';
 
@@ -57,8 +60,11 @@ const audit = (conn: TenantConn, model: string, recordId: number | null, changes
 export class PortalStaffService {
   constructor(private readonly auth: PortalAuthService) {}
 
-  /** POST links: 422 portal_phone_not_linked unless the phone sees the student now. */
-  async issueLink(studentId: number, phoneE164: string): Promise<PortalLoginLinkResponse> {
+  /**
+   * POST links: 422 portal_phone_not_linked unless the phone sees the student now. `send` (Phase 5): also send it through
+   * the center's WhatsApp Business number when the `portal_link` kind is `api` (`sent`; null = use `message` with wa.me).
+   */
+  async issueLink(studentId: number, phoneE164: string, opts: { send?: boolean } = {}): Promise<PortalLoginLinkResponse> {
     const conn = tdb();
     const settings = await this.auth.settings(conn);
     const links = await this.auth.links(conn, phoneE164, settings);
@@ -66,7 +72,7 @@ export class PortalStaffService {
     const token = randomBytes(32).toString('base64url');
     const now = new Date();
     const expiresAt = new Date(now.getTime() + PORTAL_LIMITS.loginLinkTtlHours * 3_600_000);
-    await runInTx(async (tx) => {
+    const linkId = await runInTx(async (tx) => {
       // one live link per phone: a new one ends the phone's earlier unused links (a lost message stops working)
       await tx.execute(sql`
         update portal_login_links set expires_at = ${now}::timestamptz
@@ -75,12 +81,18 @@ export class PortalStaffService {
         tokenHash: hashToken(token), phoneE164, studentId, createdBy: currentUser().id, createdAt: now, expiresAt,
       }).returning({ id: portalLoginLinks.id });
       await audit(tx, 'portal-login-link', row!.id, { studentId: [null, studentId], expiresAt: [null, expiresAt.toISOString()] }, 'create');
+      return row!.id;
     });
     const url = portalLoginUrl(publicUrl(ctx().host, isProd(), env().DEV_WEB_PORT), token);
     const lang = await this.messageLang(conn, phoneE164);
     const center = await loadCenter(conn);
     const name = (lang === 'en' ? center.nameEn : null) || center.nameAr || ctx().tenant?.nameAr || '';
-    return { url, expiresAt: expiresAt.toISOString(), message: portalLinkMessage(lang, name, url) };
+    const message = portalLinkMessage(lang, name, url);
+    if (!opts.send) return { url, expiresAt: expiresAt.toISOString(), message };
+    const sent = await sendPortalLink(conn, currentTenant(), {
+      linkId, studentId, phoneE164, url, centerAr: center.nameAr || ctx().tenant?.nameAr || '', message, userId: currentUser().id,
+    });
+    return { url, expiresAt: expiresAt.toISOString(), message, sent };
   }
 
   /** GET sessions?studentId=: the live sessions of every phone on the student's record (guardian, own, contacts). */

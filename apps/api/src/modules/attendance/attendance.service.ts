@@ -21,6 +21,7 @@ import { notify, notifyBadges } from '../notifications/bus.js';
 import { guestsJoined } from '../notifications/events.js';
 import { membersOn } from '../marks/roster.js';
 import { runWaAutoHook } from '../../whatsapp/contracts.js';
+import { sentOk } from '../reminders/reminders.service.js';
 import { classifyGuests, parallelSessions, studentArchived, studentInactive, studentNotFound } from './guests.js';
 import { sessionCoverage, suggestLessonNo } from './lessons.js';
 import { sessionCards, teacherFilter, toCard } from './session-cards.js';
@@ -92,6 +93,7 @@ export async function attendanceSheet(
           select jsonb_object_agg(x.kind, x.sent_at) from (
             select r.kind, max(r.sent_at) as sent_at from reminder_log r
             where r.student_id = st.id and r.kind = any(${pgArray(logKinds)}::text[]) and r.ref->>'sessionId' = ${String(sessionId)}
+              and ${sentOk('r')}
             group by r.kind
           ) x)` : sql`null`} as sent
       from ids
