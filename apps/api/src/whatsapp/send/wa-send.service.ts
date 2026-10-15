@@ -105,7 +105,8 @@ export async function sendReminder(input: SendReminderInput, a: SendActor): Prom
   if (!student) throw apiError(404, 'student_not_found', { ar: 'هذا الطالب غير موجود', en: 'Student not found' });
   const ref = await reminderRef(conn, input, a.teacherId);
 
-  const [state, approved] = await Promise.all([waReady(conn, a.tenant), approvedKinds(conn)]);
+  const state = await waReady(conn, a.tenant);
+  const approved = await approvedKinds(conn);
   if (!apiReady(state, approved, input.kind)) throw waError('wa_use_link', { kind: input.kind });
 
   const msg = await reminderMessage(conn, a.tenant, input.kind, input.studentId, ref);

@@ -38,7 +38,8 @@ export const maskLoginToken = (text: string): string => text.replace(/#t=[A-Za-z
 
 /** Send the login link (see the file comment): the message and its status, or null (not sent: wa.me). */
 export async function sendPortalLink(conn: TenantConn, tenant: TenantRecord, i: PortalLinkSend): Promise<NonNullable<PortalLoginLinkResponse['sent']> | null> {
-  const [state, approved] = await Promise.all([waReady(conn, tenant), approvedKinds(conn)]);
+  const state = await waReady(conn, tenant);
+  const approved = await approvedKinds(conn);
   if (!apiReady(state, approved, 'portal_link') || state.capLeft <= 0) return null;
   if (await optedOut(conn, i.phoneE164)) return null;
   if ((await capUsed(conn, state)) >= state.dailyCap) return null;

@@ -33,7 +33,7 @@ import { sql } from 'drizzle-orm';
 import { REMINDER_KINDS, WA_LIMITS, cairoToday, type ReminderKind, type ReminderRef } from '@ecms/shared';
 import { maybeCtx } from '../../core/tenancy/tenant-context.js';
 import type { TenantConn, TenantRecord } from '../../db/types.js';
-import { one, pgArray, rows } from '../../modules/billing/sql.js';
+import { loadCenter, one, pgArray, rows, type CenterRow } from '../../modules/billing/sql.js';
 import { reminderRef, sentOk } from '../../modules/reminders/reminders.service.js';
 import type { WaAttendanceSavedEvent, WaAutoHooks, WaExamPublishedEvent, WaMarksSavedEvent } from '../contracts.js';
 import { waOutbox, waReady, type WaReadiness } from '../core/index.js';
@@ -126,6 +126,8 @@ interface QueueCtx {
   tenant: TenantRecord;
   state: WaReadiness;
   approved: Set<string>;
+  /** center_settings, read once per save */
+  center: CenterRow;
 }
 
 /** The hooks' context, or null (off: nothing to do). The tenant is the request's (the saves run in one). */
@@ -136,7 +138,7 @@ async function queueCtx(tx: TenantConn): Promise<QueueCtx | null> {
   if (!tenant) return null;
   const state = await waReady(tx, tenant);
   if (!state.active || state.locked || state.capLeft <= 0) return null;
-  return { s, tenant, state, approved: await approvedKinds(tx) };
+  return { s, tenant, state, approved: await approvedKinds(tx), center: await loadCenter(tx) };
 }
 
 const kindReady = (q: QueueCtx, kind: ReminderKind): boolean => autoKindOn(q.s, kind) && apiReady(q.state, q.approved, kind);
@@ -147,7 +149,7 @@ type QueueOutcome = 'queued' | 'pushed' | 'exists' | 'no_number' | 'opted_out' |
 async function queueOne(
   tx: TenantConn, q: QueueCtx, kind: ReminderKind, studentId: number, ref: ReminderRef, refId: number, delayMin: number, push: boolean,
 ): Promise<QueueOutcome> {
-  const msg = await reminderMessage(tx, q.tenant, kind, studentId, ref);
+  const msg = await reminderMessage(tx, q.tenant, kind, studentId, ref, q.center);
   if (!msg) return 'gone';
   const phone = autoPhone(msg, q.s);
   if (!phone) return 'no_number';
@@ -227,8 +229,8 @@ export const waAutoHookImpl: WaAutoHooks = { onAttendanceSaved, onMarksSaved, on
 interface AutoRow {
   id: number;
   phone: string;
-  messageId: number;
-  studentId: number;
+  messageId: number | null;
+  studentId: number | null;
   ref: { kind?: string; sessionId?: number; examId?: number };
 }
 
@@ -246,10 +248,13 @@ const isReminderKind = (k: unknown): k is ReminderKind => typeof k === 'string' 
 /** Why a queued automatic send must not go now, or null (valid: re-rendered and logged). */
 async function recheck(db: TenantConn, tenant: TenantRecord, s: AutoSettings | null, state: WaReadiness, approved: Set<string>, row: AutoRow): Promise<string | null> {
   const kind = row.ref.kind;
-  if (!isReminderKind(kind) || kind === 'due') return 'invalid';
+  // no message row any more (or not an automatic reminder): never sent unchecked
+  if (!row.messageId || !row.studentId || !isReminderKind(kind) || kind === 'due') return 'invalid';
   if (!s || !autoKindOn(s, kind)) return 'auto_off';
   if (!apiReady(state, approved, kind)) return 'template_not_approved';
-  const about: ReminderRef = SESSION_KINDS.includes(kind) ? { sessionId: Number(row.ref.sessionId) } : { examId: Number(row.ref.examId) };
+  const refId = Number(SESSION_KINDS.includes(kind) ? row.ref.sessionId : row.ref.examId);
+  if (!Number.isSafeInteger(refId) || refId <= 0) return 'invalid';
+  const about: ReminderRef = SESSION_KINDS.includes(kind) ? { sessionId: refId } : { examId: refId };
   // reminderRef: still absent and not covered / the session not cancelled / the marks / the exam published with a score
   const ref = await reminderRef(db, { kind, studentId: row.studentId, ref: about }, null);
   if (await alreadySent(db, kind, row.studentId, ref, row.messageId)) return 'already_sent';
@@ -290,8 +295,8 @@ export async function waAutoPreSend(db: TenantConn, tenant: TenantRecord): Promi
   const out: AutoCheckResult = { checked: 0, released: 0, skipped: {}, postponed: 0 };
   const horizon = sql`now() + make_interval(secs => ${AUTO_CHECK_HORIZON_SEC})`;
   const due = await rows<AutoRow>(db, sql`
-    select o.id, o.phone_e164 as phone, o.message_id as "messageId", o.student_id as "studentId", m.ref
-    from wa_outbox o join wa_messages m on m.id = o.message_id
+    select o.id, o.phone_e164 as phone, o.message_id as "messageId", o.student_id as "studentId", coalesce(m.ref, '{}'::jsonb) as ref
+    from wa_outbox o left join wa_messages m on m.id = o.message_id
     where o.status = 'queued' and o.source = 'auto' and o.lock_token is null and o.due_at <= ${horizon}
     order by o.due_at, o.id limit ${AUTO_CHECK_BATCH}`);
   if (!due.length) return out;

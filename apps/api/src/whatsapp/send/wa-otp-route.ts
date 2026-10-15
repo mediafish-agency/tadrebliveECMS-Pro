@@ -6,7 +6,8 @@
  *                             unlocked center + the connection ACTIVE (the notice, enabled, not paused) + `otp_enabled` +
  *                             the saved token opens + the `otp` AUTHENTICATION template of the current set APPROVED in
  *                             Arabic. Cached WA_LIMITS.otpReadinessCacheSec per center (yes and no alike), dropped by
- *                             invalidate() — M1 calls it on every connection / template change and on a pause.
+ *                             invalidate() on every connection / template change and on a pause (onWaConfigChanged:
+ *                             M1's module calls it through the token, and the provider listens itself).
  *   resolve(tenantId, lang, resend?)  the sender (the template in `lang` when that language is approved, else Arabic), or
  *                             null: not ready, or `resend` of a challenge one of whose earlier center sends Meta failed
  *                             later (M1's processor marks wa_otp_sends `failed` by its wamid) or refused → the central
@@ -19,7 +20,7 @@
  *                               ambiguous (the answer was lost) → left `pending` → neither: NO fallback (never two codes).
  * The code lives only in the Graph request; it is never stored, logged or put in an error.
  */
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { eq, sql } from 'drizzle-orm';
 import { WA_LIMITS, WA_TEMPLATE_SET, otpSendKey, otpTemplateMessage, type Lang } from '@ecms/shared';
@@ -32,7 +33,7 @@ import { tenants } from '../../db/platform.schema.js';
 import { guardPoolClients, tenantPools } from '../../db/tenant-pools.js';
 import * as tenantSchema from '../../db/tenant.schema.js';
 import type { TenantConn, TenantDb, TenantRecord } from '../../db/types.js';
-import { centerCredentials, waSendNow } from '../core/index.js';
+import { centerCredentials, onWaConfigChanged, waSendNow } from '../core/index.js';
 import { waAvailable, waState } from '../wa-state.js';
 
 const log = new Logger('WaOtpRoute');
@@ -79,8 +80,19 @@ export async function withCenterConn<T>(t: Pick<TenantRecord, 'id' | 'dbName'>, 
 }
 
 @Injectable()
-export class WaOtpCenterRoute implements OtpCenterRoute {
+export class WaOtpCenterRoute implements OtpCenterRoute, OnModuleInit, OnModuleDestroy {
   private readonly cache = new Map<number, { at: number; r: Readiness }>();
+  private off: (() => void) | null = null;
+
+  /** Its own listener too (M1's WaCoreModule also calls invalidate() through the token): never a stale route for a minute. */
+  onModuleInit(): void {
+    this.off = onWaConfigChanged((tenantId) => this.invalidate(tenantId));
+  }
+
+  onModuleDestroy(): void {
+    this.off?.();
+    this.off = null;
+  }
 
   async ready(tenantId: number): Promise<boolean> {
     return (await this.readiness(tenantId)).ok;

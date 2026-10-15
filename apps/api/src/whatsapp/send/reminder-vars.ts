@@ -15,7 +15,7 @@ import {
   reminderRecipients, resultReminderVars, type MarkValue, type ReminderKind, type ReminderPhoneSource, type ReminderRef,
 } from '@ecms/shared';
 import type { TenantConn, TenantRecord } from '../../db/types.js';
-import { loadCenter, one } from '../../modules/billing/sql.js';
+import { loadCenter, one, type CenterRow } from '../../modules/billing/sql.js';
 import { resultsPublicUrl } from '../../modules/marks/results-link.js';
 
 export interface ReminderMessage {
@@ -49,19 +49,19 @@ const PHONES = sql`st.guardian_phone as "guardianPhone", st.phone as "studentPho
 const mark = (score: number | null, max: number | null): MarkValue | null => (score === null || max === null ? null : { score, max });
 
 /** The center's template of the kind and its name (center_settings; the tenant's Arabic name when empty). */
-async function centerOf(conn: TenantConn, tenant: Pick<TenantRecord, 'nameAr'>, kind: ReminderKind): Promise<Pick<ReminderMessage, 'centerTemplate' | 'center'>> {
-  const c = await loadCenter(conn);
+function centerOf(c: CenterRow, tenant: Pick<TenantRecord, 'nameAr'>, kind: ReminderKind): Pick<ReminderMessage, 'centerTemplate' | 'center'> {
   return { centerTemplate: c[REMINDER_TEMPLATE_FIELD[kind]] ?? null, center: c.nameAr || tenant.nameAr || '' };
 }
 
 /**
  * The message of `kind` about `ref` for one student (see the file comment), or null when the student / session / exam row
- * is gone. `tenant` gives the results link's host (resultsPublicUrl) and the center name's fallback.
+ * is gone. `tenant` gives the results link's host (resultsPublicUrl) and the center name's fallback; `centerRow` saves the
+ * center_settings read when the caller builds many messages at once (an automatic send's batch).
  */
 export async function reminderMessage(
-  conn: TenantConn, tenant: Pick<TenantRecord, 'slug' | 'nameAr'>, kind: ReminderKind, studentId: number, ref: ReminderRef,
+  conn: TenantConn, tenant: Pick<TenantRecord, 'slug' | 'nameAr'>, kind: ReminderKind, studentId: number, ref: ReminderRef, centerRow?: CenterRow,
 ): Promise<ReminderMessage | null> {
-  const center = await centerOf(conn, tenant, kind);
+  const center = centerOf(centerRow ?? await loadCenter(conn), tenant, kind);
   switch (kind) {
     case 'absence': {
       if (!ref.sessionId) return null;
