@@ -2230,7 +2230,7 @@ message is today's wa.me link + `POST /api/reminders/log`; portal codes go throu
   `/api/chat` write (messages, media, PATCH, read, start, DELETE), `PUT /api/whatsapp/settings` (**in read_only M1 saves
   only a NARROWING**: enabled false, a toggle off, a lower cap — anything else 402 `subscription_read_only`, the portal
   settings' rule), `DELETE /api/whatsapp/settings`, `POST …/rotate-hook`, `POST /api/whatsapp/templates/sync`.
-- **Route inventory** — the snapshot lists the 24 new routes; `route-inventory.spec.ts` «WhatsApp Business and the inbox
+- **Route inventory** — the snapshot lists the 26 new routes; `route-inventory.spec.ts` «WhatsApp Business and the inbox
   (Phase 5)» enforces: every `/api/whatsapp/*` is @WaManage + @Can(whatsapp:manage); every `/api/chat/*` @ChatApi + @Can
   (chat:read for every GET, chat:reply or whatsapp:manage for writes, writes @AllowReadOnly, only DELETE whatsapp:manage);
   the webhook public on any host with no gate; no WA gate elsewhere; send / delivery ungated with no class permission.
@@ -2312,7 +2312,23 @@ message is today's wa.me link + `POST /api/reminders/log`; portal codes go throu
 12. **`MEDIA_STORAGE=spaces` is refused** (a clear error at the first media access) until S1's `createSpacesStore`.
 
 ### Gates (wa-0, 2026-10-15)
-(see the bottom of this section — filled in after the runs)
+Typechecks clean (shared, api, api site, web app, web site, e2e). Vitest on fresh throw-away `wa0f` databases
+(`--maxWorkers=6`, CADDY_BIN set): 392 files (+1 skipped), **4177 passed / 14 skipped / 0 failed**; no load flake met (the
+first full run, on `wa0` databases, found two real failures fixed in 4ca5f3c: platform migration 0002's spec lists the
+settings added without a migration — now `whatsapp` too —, and a reserved slug used as a host in a new spec). The
+migration spec 8 / 8. **`npm run migrate`** (`migrate.js --all`) on a throw-away platform at 0007 with a center provisioned
+by the PRODUCTION code (int ed51cbf = 1ce5fd1 + docs) at 0014: 0008 and 0015 applied (admin +3, secretary +2 permissions,
+`wa_settings` OFF, `otp_challenges.route`), the rerun a no-op (9 / 16 migrations, unchanged); dropped. Production ng build:
+initial **986.13 kB** (+1.86 over 984.27: the menu item, the navCan rules, AppContext's two signals, the stream's two
+events, `API.reminders.send / delivery` and the three permissions' labels; the inbox and the settings section are lazy).
+e2e on this worktree's ports (API 3360, web 4360, site 3460, fake Odoo 3560, door 4460): `chromium` (dev server) full,
+pos, kiosk, receipt, marks **5 / 5**; the whole `front-door` project (center_site, `E2E_PORTAL_API=1`) **87 passed / 2
+skipped** (center-site-seed without E2E_CENTER_SITE_SEED; portal-qa's WebKit test runs in its own config). Browser
+through the door (a temporary spec, not committed), 1440 and 390, 0 console errors, 0 third-party requests: with the
+platform setting empty no «محادثات واتساب», `/chat` → home, no «واتساب للأعمال» section, no WhatsApp permission in the
+roles editor; listed + enabled + `chat_enabled`: the menu item, `/chat` and `/chat/:id` (W2's placeholder), the section
+(W1's placeholder), the permissions. A live API spot check: a center's boot unchanged (no `whatsapp`, no `mediaBase`), the
+webhook 501 on any host with its key logged as `:token`. Every database made for these runs was dropped.
 
 ### Phase 5 work-package ownership (exclusive; everything else read-only)
 | WP | Owns | Notes |
