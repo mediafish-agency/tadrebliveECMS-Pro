@@ -1965,8 +1965,10 @@ user, never the front desk: 403 `forbidden`), **`@AllowReadOnly()`** (it only ta
 access-decisions spec lists it, the route inventory snapshot has it). Body `PortalEraseRequest` `{phone, reason, block?,
 contacts?}` — strict (an unknown key is 422 `validation`), `phone` any Egyptian mobile format → E.164 (a landline 422),
 `reason` trimmed `PORTAL_LIMITS.eraseReasonMin` (3) – `reasonMax` (200), `block` default false, `contacts` default true.
-For that number at this center it deletes, in ONE tenant transaction (the identity row `FOR UPDATE`, then
-`lockIdentitySessions()` — a sign-in's order; a refresh waiting on the lock finds its row gone):
+For that number at this center it deletes, in ONE tenant transaction (the identity row `FOR NO KEY UPDATE`, then
+`lockIdentitySessions()` — a sign-in's order; NO KEY UPDATE so a refresh already holding the session lock can still
+insert its successor, whose FK takes KEY SHARE — `FOR UPDATE` deadlocked there, 409, proven by the race spec; a refresh
+arriving later waits on the lock and finds its row gone):
 - with `block`: a `portal_blocks` row (the reason, the actor) on every student the RECORD links the number to —
   `students.guardian_phone`, `students.phone`, `portal_contacts` — whatever the settings say now; `on conflict do
   nothing` (an existing stop is kept and not counted); each new one audited `portal-block` create (masked);
