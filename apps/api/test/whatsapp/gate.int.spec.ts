@@ -9,7 +9,8 @@
  * wa_unavailable, every /api/chat/* 404 chat_disabled, the boot has no `whatsapp` and no `mediaBase`. Then the gate's
  * steps (available → the settings routes exist for whatsapp:manage; the inbox only once enabled + notice + chat_enabled,
  * and still while paused), the permissions (never a teacher, the front desk reads and replies, the notice is the
- * owner's), the access modes, the public webhook on any host, the one-click send's own guard, and the boot flags.
+ * owner's), the access modes, the public webhook on any host, the one-click send's own guard, and the boot flags. Since
+ * the integration every handler is the WP's real one: M1's REACHED, C1's CHAT_REACHED, M2's send / delivery answers.
  */
 import { ADMIN_DB as _adminDb } from '../portal/admin-db.js';
 import { openPortalWorld, tenantRecord } from '../portal/fixtures.js';
@@ -71,7 +72,7 @@ const CHAT: [string, string][] = [
   ['GET', '/api/chat/media/1'],
 ];
 
-/** Valid bodies, so a 501 means the skeleton was reached (the zod pipes run before the body). */
+/** Valid bodies, so each route reaches its handler's own answer (the zod pipes run before the body). */
 const BODIES: Record<string, unknown> = {
   'PUT /api/whatsapp/settings': { dailyCap: 500 }, 'POST /api/whatsapp/settings/test': {}, 'POST /api/whatsapp/settings/register': { pin: '123456' },
   'POST /api/whatsapp/settings/accept-notice': { version: 1 }, 'POST /api/chat/conversations/1/messages': { text: 'السلام عليكم', clientKey: 'k'.repeat(16) },
@@ -80,6 +81,18 @@ const BODIES: Record<string, unknown> = {
 const body = (m: string, p: string) => BODIES[`${m} ${p}`];
 /** M1 implemented /api/whatsapp/*: the handler was reached = an answer of its own (no credentials yet: 409 wa_not_configured), never the gate's 404 or a 403. */
 const REACHED = [200, 204, 409];
+/**
+ * C1 implemented /api/chat/*: each handler's own answer (conversation 1 and media 1 do not exist; the upload carries no
+ * multipart body; no `contact` template is approved) — never the gate's 404 chat_disabled, a 403 or a 501.
+ */
+const CHAT_REACHED: Record<string, { status: number; code: string | null }> = {
+  'GET /api/chat/conversations': { status: 200, code: null }, 'GET /api/chat/conversations/1': { status: 404, code: 'chat_not_found' },
+  'GET /api/chat/conversations/1/messages': { status: 404, code: 'chat_not_found' }, 'POST /api/chat/conversations/1/messages': { status: 404, code: 'chat_not_found' },
+  'POST /api/chat/conversations/1/media': { status: 422, code: 'validation' }, 'PATCH /api/chat/conversations/1': { status: 404, code: 'chat_not_found' },
+  'POST /api/chat/conversations/1/read': { status: 404, code: 'chat_not_found' }, 'POST /api/chat/start': { status: 409, code: 'wa_template_not_approved' },
+  'DELETE /api/chat/conversations/1': { status: 404, code: 'chat_not_found' }, 'GET /api/chat/templates': { status: 200, code: null },
+  'GET /api/chat/media/1': { status: 404, code: 'chat_media_not_found' },
+};
 
 const setWhatsapp = async (listed: boolean, s: { enabled?: boolean; chat?: boolean; paused?: boolean } = {}) => {
   await putSetting('whatsapp', { allCenters: false, tenantIds: listed ? [1] : [] }, platformDb());
@@ -198,8 +211,8 @@ describe.skipIf(!world.up)('the inbox: on only once enabled + the notice + chat_
     for (const [m, p] of CHAT) {
       const key = `${m} ${p}`;
       const manage = m === 'DELETE';
-      for (const who of ['owner', 'admin'] as const) expect(await call(m, p, { token: await staff(who), body: body(m, p) }), `${key} ${who}`).toMatchObject({ status: 501 });
-      expect(await call(m, p, { token: await staff('secretary'), body: body(m, p) }), `${key} secretary`).toMatchObject({ status: manage ? 403 : 501 });
+      for (const who of ['owner', 'admin'] as const) expect(await call(m, p, { token: await staff(who), body: body(m, p) }), `${key} ${who}`).toEqual(CHAT_REACHED[key]);
+      expect(await call(m, p, { token: await staff('secretary'), body: body(m, p) }), `${key} secretary`).toMatchObject(manage ? { status: 403 } : CHAT_REACHED[key]!);
       for (const who of ['teacher', 'accountant'] as const) expect(await call(m, p, { token: await staff(who), body: body(m, p) }), `${key} ${who}`).toMatchObject({ status: 403 });
     }
   });
@@ -208,8 +221,9 @@ describe.skipIf(!world.up)('the inbox: on only once enabled + the notice + chat_
     need(t);
     await setWhatsapp(true, { enabled: true, chat: true, paused: true });
     const token = await staff('admin');
-    expect(await call('GET', '/api/chat/conversations', { token })).toMatchObject({ status: 501 });
-    expect(await call('POST', '/api/chat/conversations/1/messages', { host: 'readonly', token, body: body('POST', '/api/chat/conversations/1/messages') })).toMatchObject({ status: 501 });
+    expect(await call('GET', '/api/chat/conversations', { token })).toEqual(CHAT_REACHED['GET /api/chat/conversations']);
+    expect(await call('POST', '/api/chat/conversations/1/messages', { host: 'readonly', token, body: body('POST', '/api/chat/conversations/1/messages') }))
+      .toEqual(CHAT_REACHED['POST /api/chat/conversations/1/messages']);
     expect(await call('GET', '/api/chat/conversations', { host: 'locked', token })).toMatchObject({ status: 402 });
     const b = await boot();
     expect(b.whatsapp).toEqual({ available: true, active: false, paused: true, chat: true, kinds: waAllLink() });
@@ -248,18 +262,19 @@ describe.skipIf(!world.up)('the webhook and the one-click send', () => {
     await platformDb().execute(sql`delete from tenants where id = ${tid}`);
   });
 
-  it('POST /api/reminders/send guards itself like /log: the kind\'s rule first, then the skeleton; open in read_only; delivery the history\'s rule', async (t) => {
+  it('POST /api/reminders/send guards itself like /log: the kind\'s rule first, then the reference (M2); open in read_only; delivery the history\'s rule', async (t) => {
     need(t);
     const send = (kind: string) => ({ kind, studentId: world.studentId, ref: kind === 'due' ? {} : { sessionId: 1 }, clientKey: 'c'.repeat(20) });
-    expect(await call('POST', '/api/reminders/send', { token: await staff('admin'), body: send('absence') })).toMatchObject({ status: 501 });
-    expect(await call('POST', '/api/reminders/send', { host: 'readonly', token: await staff('admin'), body: send('absence') })).toMatchObject({ status: 501 });
+    // past the guards the reference is checked exactly as /log does (there is no session 1 here)
+    expect(await call('POST', '/api/reminders/send', { token: await staff('admin'), body: send('absence') })).toMatchObject({ status: 404, code: 'session_not_found' });
+    expect(await call('POST', '/api/reminders/send', { host: 'readonly', token: await staff('admin'), body: send('absence') })).toMatchObject({ status: 404, code: 'session_not_found' });
     // a teacher sends absences from their sheets, never money due
-    expect(await call('POST', '/api/reminders/send', { token: await staff('teacher'), body: send('absence') })).toMatchObject({ status: 501 });
+    expect(await call('POST', '/api/reminders/send', { token: await staff('teacher'), body: send('absence') })).toMatchObject({ status: 404, code: 'session_not_found' });
     expect(await call('POST', '/api/reminders/send', { token: await staff('teacher'), body: send('due') })).toMatchObject({ status: 403, code: 'forbidden' });
     // never the client's text
     expect(await call('POST', '/api/reminders/send', { token: await staff('admin'), body: { ...send('absence'), message: 'نص' } })).toMatchObject({ status: 422 });
     expect(await call('POST', '/api/reminders/send', { body: send('absence') })).toMatchObject({ status: 401 });
-    expect(await call('GET', '/api/reminders/delivery?logIds=1,2', { token: await staff('secretary') })).toMatchObject({ status: 501 });
+    expect(await call('GET', '/api/reminders/delivery?logIds=1,2', { token: await staff('secretary') })).toMatchObject({ status: 200 });
     expect(await call('GET', '/api/reminders/delivery?logIds=x', { token: await staff('secretary') })).toMatchObject({ status: 422 });
   });
 });
