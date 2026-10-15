@@ -1796,6 +1796,59 @@ the owner accepts the processor notice and switches the portal on → the staff 
 child left) then the other → the guardian is signed out with «لم يعد هذا الرقم مرتبطًا بأي طالب…»; no horizontal
 scroll; console errors only the two answers the run asked for on purpose (the other family's 404, the cut-off's 401).
 
+### Phase 4 independent review (`saas-p4-review`, from `saas-p4-int` 9637b7c)
+
+Contract changes made by the review's fixes (each with its failing test first, `apps/api/test/portal/review/**`):
+- **R1 — a phone's code allowance is per center for the portal** (`commerce/otp/otp.service.ts countSends`): the
+  per-phone windows (3 / 15 min, 6 / day) of a `portal_login` send count the portal's sends of THIS center only;
+  signup and find-center count their own two purposes together, never the portal's. Before, six public requests on any
+  open portal (any number, no code needed) locked that number out of codes for 24 h on every center AND on signup /
+  «find my center». A6's limits spec now expects the other center to count its own. **Q4: `qa/abuse.int.spec.ts`
+  («the 4th refused … on the other center») must expect 200 on the other center.**
+- **R2 — a read_only center can still take access away**: `@AllowReadOnly` on `POST /api/portal-admin/blocks`,
+  `DELETE /api/portal-admin/contacts/:id`, `DELETE /api/portal-admin/sessions`, `DELETE /api/portal-admin/sessions/
+  :identityId` and `PUT /api/portal-admin/settings`, which in read_only saves only a change that narrows
+  (`settingsWiden`: anything that opens — switching on, a sign-in way, a status, a section, money, SMS, a higher cap —
+  is 402 `subscription_read_only`). What gives access (a contact, an unblock, a login link, the processor notice) stays
+  402. Before, the guardians kept reading in read_only while the center had no way at all to stop them.
+- **R3 — names are text**: `renderPortalNotice` and the login link's WhatsApp message (`portalLinkMessage`) insert the
+  center's name (and the URL) verbatim — `$&` / `$'` in a name were read as replacement patterns, and a name holding
+  `{{url}}` took the link's place.
+
+Checked and found sound (no change): token isolation both ways (audience `p:` / `t:` / `platform`, HS256 pinned, `fam`
+live-family check after logout / revocation / the cap), refresh rotation and the two-tab race (benign within the grace),
+no family fixation (every sign-in is a new family; `__Host-` cookie, SameSite=Strict, host-only), CSRF on every cookie
+POST (`X-ECMS` + Origin: null / foreign / missing-with-header cases; no CORS anywhere), link tokens (256 bits, sha256, one
+use under a row lock, bound to the issuing student, per-center tables), IDOR on every `/api/portal/student/:id/*` and
+`/api/portal-admin` route (forged / foreign / huge / negative ids → 404 / 422, never 500), the whitelist DTOs and error
+bodies, the resolver's combinations (E.164 everywhere, landlines never, blocks, statuses, archive, delete mid-session),
+retention (live families kept, the R23 race guarded; 300 k rows purged in 8.7 s on day one, 0.1 s after), X-Forwarded-For
+spoofing through the door (Caddy replaces it: one ip hash for any spoofed value), the web side (Angular escaping only,
+the `#t=` token gone before any request, internal-only return-to, no service worker), migration 0014 (idempotent, grants,
+`allow_students` off) and **the previous release (142aede) on a center migrated to 0014**: boot, login, students CRUD, a
+group, enrolment, sessions, attendance, an archive and a role save — all 2xx, portal rows kept.
+
+Open product questions (no change made): (1) the center's daily code budget counts undelivered codes, so ONE IP with 50
+made-up numbers (≈ 5 minutes under the in-memory throttle) leaves the center's guardians without codes for the rest of
+the Cairo day (proven; login links still work) — count only delivered codes (a weak, day-bounded oracle: the request
+that reaches exhaustion follows a linked number), add a per-IP daily share, or accept; (2) within one center six requests
+(any IP, no code) still stop a number's codes for 24 h, two requests and ten wrong codes lock it for an hour — accept
+(staff login links are the way back) or count per (number, ip); (3) switching the portal off (or the platform un-listing
+the center) pauses sessions, it does not end them: switched on again, every device signed in within 60 days is back —
+bump every identity's `token_version` on switch-off?; (4) R22 keeps every row of a live family (one row per page load:
+~2 rows a guardian a day, never purged while the guardian keeps coming) — purge a live family's rows once expired?;
+(5) the per-IP code limit (60 / hour) is platform-wide for the portal: carrier NAT at platform scale may need it per
+center; (6) `/api/boot` tells an anonymous visitor `portal.available` (the pilot list) — harmless today.
+
+Gates (review, 2026-10-15): typechecks clean (shared, api, api site, web app, web site, e2e; `apps/web/tsconfig.spec.json`
+has the same pre-existing node-types errors as 9637b7c). Vitest on fresh `p4r` databases (`--maxWorkers=6`, CADDY_BIN
+set): 373 files, **3979 passed / 14 skipped / 0 failed** (script specs with the real Caddy 145 passed / 3 skipped). Door
+project (`center_site`, `E2E_PORTAL_API=1`, OTP_DELIVERY=log + the fake Odoo): two full runs each met load flakes in
+specs outside the portal's code — run 1: 72 passed / 1 skipped / 2 failed (the no-JS lead form's 400, the console's
+`page.goto` timeout) / 6 not run; run 2: 75 passed / 1 skipped / 1 failed (admin-console role homes: Playwright
+`Network.getResponseBody`) / 4 not run — every one green alone (portal-admin + portal + marketing + center-site-builder
+26/26, admin-console 7/7). Production build: initial 983.75 kB (unchanged).
+
 ### Phase 4 work-package ownership (exclusive; everything else read-only)
 | WP | Owns | Notes |
 |---|---|---|
