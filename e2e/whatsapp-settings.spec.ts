@@ -738,6 +738,13 @@ test.describe('A. the staff screens (the stand-in API)', () => {
 
 test.describe('B. the real API and the fake Meta Graph (E2E_WA_API=1; for the integrator)', () => {
   test.skip(!REAL, 'needs M1 / M2 merged and the API on WA_GRAPH_URL = the fake Meta Graph (apps/api/test/fakes/fake-meta-graph.ts)');
+  // leave nothing behind: the connection goes (its route frees the fake's number for the next part B) and the center
+  // leaves the platform's list (the console test of the next run expects only its own center there)
+  test.afterAll(async () => {
+    if (!REAL || !center) return;
+    await centerApi.raw('DELETE', WA_PATHS.settings).catch(() => undefined);
+    await setPlatformSetting<WhatsappPlatformSetting>(await ownerApi(t), 'whatsapp', (v) => ({ ...v, tenantIds: v.tenantIds.filter((id) => id !== center.tenantId) }));
+  });
 
   test('connect the fake account, receiving, approved templates, the notice, «تفعيل», then one absence reaches «تم التسليم»', async ({ browser }) => {
     const owner = await ownerApi(t);
