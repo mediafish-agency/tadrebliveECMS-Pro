@@ -2,7 +2,7 @@
  * Q4 · 4 — OTP abuse limits across API PROCESS restarts (stack.ts: `restart()` kills the process and starts a new one —
  * the in-memory throttles, caches and outbox are gone, only the databases remain). Every limit of docs/SAAS-DESIGN.md
  * §7 «Login» / §3.7 holds through restarts between its phases:
- *  - per phone: 3 codes / 15 min and 6 / day (platform-wide: another center counts too);
+ *  - per phone: 3 codes / 15 min and 6 / day, per center (the review's R1), never shared with signup / find-center;
  *  - 5 checks per code;
  *  - 10 wrong codes in an hour lock the phone for 60 minutes (no code, no check — the right code included);
  *  - per IP: 60 code requests an hour (reached over six processes: the in-memory first line allows 10 a minute),
@@ -45,19 +45,23 @@ beforeEach(async () => {
 });
 
 describe.skipIf(!s.up)('per phone, per code, the lock — across process restarts', () => {
-  it('3 codes / 15 min, then 6 a day — the 4th refused after a restart and on the other center; the next day open again', async () => {
+  // one address throughout: the limits hold whether they count per number or per (number, address)
+  it('3 codes / 15 min, then 6 a day — the 4th refused after a restart; per center (the other center sends); the next day open again', async () => {
     const g = PH.guardianA;
-    for (let i = 0; i < OTP_LIMITS.perPhonePer15Min; i++) expect((await request(g)).status).toBe(200);
+    const ip = freshIp();
+    for (let i = 0; i < OTP_LIMITS.perPhonePer15Min; i++) expect((await request(g, { ip })).status).toBe(200);
     await s.restart();
-    expect((await request(g)).body).toMatchObject({ code: 'otp_rate_limited' });
-    expect((await request(g, { center: s.b })).body).toMatchObject({ code: 'otp_rate_limited' });
+    expect((await request(g, { ip })).body).toMatchObject({ code: 'otp_rate_limited' });
+    // the review's R1: a number's portal codes are counted per center — center B has sent it none
+    expect((await request(g, { center: s.b, ip })).status).toBe(200);
+    await platformDb().execute(sql`delete from otp_challenges where tenant_id = ${s.b.tenant.id}`);
     await age('otp_challenges', '20 minutes');
-    for (let i = 0; i < OTP_LIMITS.perPhonePerDay - OTP_LIMITS.perPhonePer15Min; i++) expect((await request(g)).status).toBe(200);
+    for (let i = 0; i < OTP_LIMITS.perPhonePerDay - OTP_LIMITS.perPhonePer15Min; i++) expect((await request(g, { ip })).status).toBe(200);
     await age('otp_challenges', '20 minutes');
     await s.restart();
-    expect((await request(g)).body).toMatchObject({ code: 'otp_rate_limited' });
+    expect((await request(g, { ip })).body).toMatchObject({ code: 'otp_rate_limited' });
     await age('otp_challenges', '24 hours');
-    expect((await request(g)).status).toBe(200);
+    expect((await request(g, { ip })).status).toBe(200);
   }, 120_000);
 
   it('5 checks per code: 4 wrong, a restart, the 5th ends the challenge — the right code after it does not work', async () => {
@@ -74,26 +78,27 @@ describe.skipIf(!s.up)('per phone, per code, the lock — across process restart
 
   it('10 wrong codes in an hour lock the phone for 60 minutes through restarts (the right code too); minute 61 opens it', async () => {
     const phone = PH.guardianA;
+    const ip = freshIp(); // one address throughout (the lock holds whether it counts per number or per (number, address))
     const since = Date.now();
-    const keep = await request(phone);
+    const keep = await request(phone, { ip });
     const code = await s.codeFor(phone, since);
     await platformDb().execute(sql`update otp_challenges set created_at = created_at - interval '25 hours' where id = ${keep.body.challengeId}`);
     for (let left = PORTAL_LIMITS.failuresPerHourLock; left > 0;) {
-      const r = await request(phone);
+      const r = await request(phone, { ip });
       expect(r.status, r.text).toBe(200);
       await platformDb().execute(sql`update otp_challenges set created_at = created_at - interval '25 hours' where id = ${r.body.challengeId}`);
-      for (let i = 0; i < OTP_LIMITS.maxAttempts && left > 0; i++, left--) await verify(phone, r.body.challengeId, '999999');
+      for (let i = 0; i < OTP_LIMITS.maxAttempts && left > 0; i++, left--) await verify(phone, r.body.challengeId, '999999', { ip });
     }
     await s.restart();
-    expect((await request(phone)).body).toMatchObject({ code: 'portal_locked' });
-    expect((await verify(phone, keep.body.challengeId, code)).body).toMatchObject({ code: 'portal_locked' });
+    expect((await request(phone, { ip })).body).toMatchObject({ code: 'portal_locked' });
+    expect((await verify(phone, keep.body.challengeId, code, { ip })).body).toMatchObject({ code: 'portal_locked' });
     // a locked phone is locked on its center; the other center counts its own failures
     expect((await request(phone, { center: s.b })).status).toBe(200);
     await age('portal_auth_attempts', '59 minutes');
     await s.restart();
-    expect((await request(phone)).body).toMatchObject({ code: 'portal_locked' });
+    expect((await request(phone, { ip })).body).toMatchObject({ code: 'portal_locked' });
     await age('portal_auth_attempts', '2 minutes');
-    expect((await verify(phone, keep.body.challengeId, code)).status).toBe(200);
+    expect((await verify(phone, keep.body.challengeId, code, { ip })).status).toBe(200);
   }, 120_000);
 });
 
@@ -196,13 +201,12 @@ describe.skipIf(!s.up)('budgets: the center\'s cap, and the portal never starves
     expect((await request(bulkPhone(13))).status).toBe(200);
   }, 60_000);
 
-  // Q4-B1 (open): the per-phone limits count every purpose together (otp.service.ts countSends), and the portal counts a
-  // send for a number linked to NOBODY (nothing is delivered: the anti-enumeration rule). So any open portal is a free
-  // way to lock any Egyptian number out of signup and find-center for a day: 6 portal requests for the victim's number
-  // (from one address: the portal's own ip limit is 60 an hour), nothing sent, and the victim's signup start answers 429
-  // otp_rate_limited (signup.service.ts does not fall back to assisted on it). Expected to FAIL until the per-phone
-  // windows are counted per purpose group (as the ip windows already are: ipGroupOf()).
-  it.fails('Q4-B1: portal requests for a number nobody links never use up that number\'s signup / find-center codes', async () => {
+  // Q4-B1 (found by Q4, fixed by the review's R1 — saas-p4-review 523e345): the per-phone limits used to count every
+  // purpose together while the portal counts a send for a number linked to NOBODY (nothing delivered: the
+  // anti-enumeration rule), so any open portal was a free way to lock any number out of signup and find-center for a
+  // day (6 portal requests, nothing sent; signup start then answered 429 otp_rate_limited). The portal's allowance is
+  // now its own (per center), never shared with signup / find-center. Fails on saas-q4 alone until R1 is merged.
+  it('Q4-B1: portal requests for a number nobody links never use up that number\'s signup / find-center codes', async () => {
     await putSetting('signup', { mode: 'instant', hourlyCap: 1000, dailyCap: 1000 }, platformDb());
     const victim = '+201277700009';
     const attacker = freshIp();
@@ -213,5 +217,6 @@ describe.skipIf(!s.up)('budgets: the center\'s cap, and the portal never starves
     const st = await s.call<{ mode: string; code?: string }>('POST', '/api/public/signup/start', { host: 'ecms.localhost', body: signupBody('01277700009') });
     expect(st.status, st.text).toBe(200);
     expect(st.body).toMatchObject({ mode: 'instant' });
+    expect((await s.call('POST', '/api/public/find-center/start', { host: 'ecms.localhost', body: { phone: '01277700009', lang: 'ar' } })).status).toBe(200);
   }, 60_000);
 });

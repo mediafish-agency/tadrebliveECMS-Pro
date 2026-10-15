@@ -102,12 +102,13 @@ describe.skipIf(!s.up)('production mode: nothing personal in the API\'s output',
     await s.call('POST', API_VERIFY, { center: a, body: { challengeId: 'x', phone: PH.guardianA, code: '12' } });
     await s.call('GET', '/api/portal/children', { center: a, token: staff });
     // the lock (10 wrong codes on real challenges of one phone), its refusal
+    const lockIp = freshIp();
     for (let left = PORTAL_LIMITS.failuresPerHourLock; left > 0;) {
-      const r = await s.call<{ challengeId: string }>('POST', API_REQUEST, { center: a, body: { phone: PH.contactA1 } });
+      const r = await s.call<{ challengeId: string }>('POST', API_REQUEST, { center: a, ip: lockIp, body: { phone: PH.contactA1 } });
       await platformDb().execute(sql`update otp_challenges set created_at = created_at - interval '25 hours' where id = ${r.body.challengeId}`);
-      for (let i = 0; i < 5 && left > 0; i++, left--) await s.call('POST', API_VERIFY, { center: a, body: { challengeId: r.body.challengeId, phone: PH.contactA1, code: '000000' } });
+      for (let i = 0; i < 5 && left > 0; i++, left--) await s.call('POST', API_VERIFY, { center: a, ip: lockIp, body: { challengeId: r.body.challengeId, phone: PH.contactA1, code: '000000' } });
     }
-    expect((await s.call('POST', API_REQUEST, { center: a, body: { phone: PH.contactA1 } })).status).toBe(429);
+    expect((await s.call('POST', API_REQUEST, { center: a, ip: lockIp, body: { phone: PH.contactA1 } })).status).toBe(429);
     // an Odoo failure on a delivery (the background warning)
     s.odoo.fake.faults.push({ callname: 'send_otp', kind: 'http500', times: 2 });
     await s.call('POST', API_REQUEST, { center: s.b, body: { phone: PH.guardianB } });

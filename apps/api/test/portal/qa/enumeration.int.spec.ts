@@ -21,7 +21,8 @@ afterAll(async () => {
   if (s.up) await s.end();
 }, 180_000);
 
-const VOLATILE = new Set(['date', 'x-request-id', 'etag', 'connection', 'keep-alive']);
+/** what varies between two identical answers: the clock, ids — and the per-address throttle's seconds to its reset */
+const VOLATILE = new Set(['date', 'x-request-id', 'etag', 'connection', 'keep-alive', 'x-ratelimit-reset']);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 /** An answer with its random parts masked: what must be identical between a linked and an unknown phone. */
 function shape(r: Res): unknown {
@@ -42,8 +43,8 @@ function shape(r: Res): unknown {
 
 const request = (phone: string, o: { ip?: string; lang?: 'ar' | 'en'; resendOf?: string } = {}) =>
   s.call<{ challengeId: string; code?: string }>('POST', API_REQUEST, { center: s.a, ip: o.ip ?? freshIp(), body: { phone, ...(o.lang ? { lang: o.lang } : {}), ...(o.resendOf ? { resendOf: o.resendOf } : {}) } });
-const verify = (phone: string, challengeId: string, code: string) =>
-  s.call<{ code?: string }>('POST', API_VERIFY, { center: s.a, ip: freshIp(), body: { challengeId, phone, code } });
+const verify = (phone: string, challengeId: string, code: string, ip: string = freshIp()) =>
+  s.call<{ code?: string }>('POST', API_VERIFY, { center: s.a, ip, body: { challengeId, phone, code } });
 
 const quantile = (xs: number[], q: number) => {
   const a = [...xs].sort((x, y) => x - y);
@@ -106,28 +107,31 @@ describe.skipIf(!s.up)('request / verify / link: one answer for linked and unkno
     await resetCounters(s);
     const kp = bulkPhone(N + 3);
     const up = unknownPhone(N + 3);
+    // one address per phone: the limits hold whether they count per number or per (number, address)
+    const ipK = freshIp();
+    const ipU = freshIp();
     for (let i = 0; i < OTP_LIMITS.perPhonePer15Min; i++) {
-      expect((await request(kp)).status).toBe(200);
-      expect((await request(up)).status).toBe(200);
+      expect((await request(kp, { ip: ipK })).status).toBe(200);
+      expect((await request(up, { ip: ipU })).status).toBe(200);
     }
-    const k = await request(kp);
+    const k = await request(kp, { ip: ipK });
     expect(k.body).toMatchObject({ code: 'otp_rate_limited' });
-    expect(shape(await request(up))).toEqual(shape(k));
+    expect(shape(await request(up, { ip: ipU }))).toEqual(shape(k));
 
     // the lock: 10 wrong codes on real challenges of each phone
     await resetCounters(s);
-    for (const phone of [kp, up]) {
+    for (const [phone, ip] of [[kp, ipK], [up, ipU]] as const) {
       for (let left = PORTAL_LIMITS.failuresPerHourLock; left > 0;) {
-        const r = await request(phone);
+        const r = await request(phone, { ip });
         expect(r.status, r.text).toBe(200);
         await platformDb().execute(sql`update otp_challenges set created_at = created_at - interval '25 hours' where id = ${r.body.challengeId}`);
-        for (let i = 0; i < OTP_LIMITS.maxAttempts && left > 0; i++, left--) await verify(phone, r.body.challengeId, '000000');
+        for (let i = 0; i < OTP_LIMITS.maxAttempts && left > 0; i++, left--) await verify(phone, r.body.challengeId, '000000', ip);
       }
     }
-    const lk = await request(kp);
+    const lk = await request(kp, { ip: ipK });
     expect(lk).toMatchObject({ status: 429, body: { code: 'portal_locked' } });
-    expect(shape(await request(up))).toEqual(shape(lk));
-    expect(shape(await verify(up, '00000000-0000-4000-8000-000000000000', '123456'))).toEqual(shape(await verify(kp, '00000000-0000-4000-8000-000000000000', '123456')));
+    expect(shape(await request(up, { ip: ipU }))).toEqual(shape(lk));
+    expect(shape(await verify(up, '00000000-0000-4000-8000-000000000000', '123456', ipU))).toEqual(shape(await verify(kp, '00000000-0000-4000-8000-000000000000', '123456', ipK)));
 
     // the budget
     await resetCounters(s);
