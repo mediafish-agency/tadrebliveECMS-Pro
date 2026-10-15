@@ -23,7 +23,7 @@ import { createHash } from 'node:crypto';
 import { Readable } from 'node:stream';
 import type { ReadableStream as WebReadableStream } from 'node:stream/web';
 import { AwsClient } from 'aws4fetch';
-import { env } from '../../config/env.js';
+import { env, type Env } from '../../config/env.js';
 import { assertObjectKey, PUBLIC_CACHE_CONTROL, type MediaVisibility, type ObjectBody, type ObjectHead, type ObjectStore, type PutOptions } from './object-store.js';
 
 /** The bucket prefix of each visibility (the CDN serves `files/`; `private/` is never public). */
@@ -158,8 +158,7 @@ function failureCode(e: unknown): string {
 }
 
 /** MEDIA_S3_* (env.ts checks them at boot when MEDIA_STORAGE=spaces); a clear error that names keys, never values. */
-export function spacesConfigFromEnv(): SpacesConfig {
-  const e = env();
+export function spacesConfigFromEnv(e: Pick<Env, 'MEDIA_S3_ENDPOINT' | 'MEDIA_S3_REGION' | 'MEDIA_S3_BUCKET' | 'MEDIA_S3_KEY' | 'MEDIA_S3_SECRET'> = env()): SpacesConfig {
   const missing = (['MEDIA_S3_ENDPOINT', 'MEDIA_S3_REGION', 'MEDIA_S3_BUCKET', 'MEDIA_S3_KEY', 'MEDIA_S3_SECRET'] as const).filter((k) => !e[k]);
   if (missing.length) throw new Error(`the Spaces media store needs ${missing.join(', ')} (docs/OPS.md §12.4)`);
   return { endpoint: e.MEDIA_S3_ENDPOINT!, region: e.MEDIA_S3_REGION!, bucket: e.MEDIA_S3_BUCKET!, key: e.MEDIA_S3_KEY!, secret: e.MEDIA_S3_SECRET! };
