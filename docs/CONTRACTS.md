@@ -2007,3 +2007,28 @@ on the student's record — corrected there) and that the number can sign in aga
 أيضًا» only for an extra number (otherwise `contacts: false` is sent — no hidden removal); then the counts
 (`eraseSummary`) and whether the number still sees a student. `StudentPortalStore.erase()` (one action at a time; the
 panel and sessions re-read), `PortalAdminApi.erase()`. Texts in `public/i18n/portal-admin/{ar,en}.json` `erase.*`.
+
+**Tests:** `apps/api/test/portal/erase.int.spec.ts` (A6's world: two real centers on a throw-away platform, real sign-ins
+by code and link, real devices and access log) — 10 tests: exactly the number's rows at this center and its
+`portal_login` challenges of this center (nothing of another number, of the same number at the other center, of signup
+codes, of the student records; the answer equals what was there, numbers only); the old access token 401 at its next
+call, the refresh cookie 401, a new sign-in a new identity whose token with the old family is 401 `token_revoked`;
+`block` (guardian + extra-number links, an existing stop not counted, audited masked, no link issuable after);
+`contacts: false` then a second erase; the race with a refresh holding the session lock (no deadlock; its successor
+deleted too); idempotent (zeros, an unknown number zeros); read_only allowed (a contact still 402); secretary / teacher /
+desk teacher / accountant 403, no token 401, a portal token refused, nothing deleted; the strict body (422); the
+accepted notice goes with the identity. Web: `features/portal-admin/erase.spec.ts` (13: who is offered it, the
+dialog's defaults / reason / body / counts, the store's flow, the dialog class's submit) and the i18n spec's
+erase texts; `e2e/portal-admin.spec.ts` A6 (stand-in, the owner at 390; the front desk has no item) and B3 (real API,
+390: the guardian's browser signed out at once, a new link signs the number in again).
+
+**Gates (2026-10-15):** typechecks clean (shared, api, api site, web app, web site, e2e). Vitest on fresh `er` databases
+(`--maxWorkers=6`, CADDY_BIN set): 386 files, **4087 passed / 14 skipped / 0 failed** (an earlier full run met one load
+flake outside the portal — `billing-saas/money-flow.int` «a period change before payment» (the cancel's `runNow` time
+budget → 503 `billing_unavailable`), green alone 3/3). Production build: initial **984.27 kB** (unchanged; the panel's
+lazy chunk carries the dialog). Door project (`center_site`, `E2E_PORTAL_API=1`): portal-admin 10/10 three times; portal
++ portal-admin together 18 passed / 1 failed — the site-header test's refresher wait ran past the 60 s test timeout,
+green in the three portal-admin runs.
+
+**Deploy:** no migration (tenant stays 0014, platform 0007), no env change; a normal `scripts/deploy.sh`. The action
+exists only where the portal is available (404 elsewhere) and only for managers.
