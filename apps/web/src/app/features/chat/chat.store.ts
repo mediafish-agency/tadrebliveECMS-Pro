@@ -589,18 +589,10 @@ export class ChatStore {
     }
   }
 
-  /**
-   * The menu's «محادثات واتساب» count after a read (the API's badge hint is debounced): the notifications store's
-   * refresh — `refreshBadges()` once the lead adds it (W2's contract request), until then its engine's own loader.
-   */
+  /** The menu's «محادثات واتساب» count after a read (the API's badge hint is debounced): the notifications store's refresh. */
   private refreshBadges(): void {
-    const n = this.notif as unknown as { refreshBadges?: () => unknown; engine?: { loadBadges?: () => unknown } };
-    try {
-      if (typeof n.refreshBadges === 'function') void n.refreshBadges();
-      else void n.engine?.loadBadges?.();
-    } catch {
-      // the debounced hint brings it anyway
-    }
+    // a failure: the debounced hint brings it anyway
+    this.notif.refreshBadges().catch(() => undefined);
   }
 
   /** A toast for a refused request — except the subscription gate's 402, which the HTTP interceptor already explains. */

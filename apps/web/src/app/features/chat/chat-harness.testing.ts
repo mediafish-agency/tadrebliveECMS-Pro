@@ -107,7 +107,7 @@ export function chatHarness(reply: (req: HttpRequest<unknown>) => Reply | Promis
       { provide: AppContext, useValue: { whatsapp: flags, tenant: signal({ nameAr: 'مركز النور', nameEn: null }) } },
       {
         provide: NotificationsStore,
-        useValue: { chat$: chat$.asObservable(), waStatus$: waStatus$.asObservable(), connection, engine: { loadBadges: () => void h.badgeLoads++ } },
+        useValue: { chat$: chat$.asObservable(), waStatus$: waStatus$.asObservable(), connection, refreshBadges: async () => void h.badgeLoads++ },
       },
       {
         provide: Toast,
