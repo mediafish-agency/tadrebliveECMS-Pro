@@ -15,8 +15,9 @@
  *  5. Q4-B2 (expected to fail): a link whose `#` was percent-encoded on the way never puts its token in the door's log;
  *  6. Q4-B3 (expected to fail): the fragment leaves the address bar before ANY request (today: after the boot's).
  */
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { devices, expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { API, PORTAL_PROCESSOR_NOTICE, TID, type PortalLoginLinkResponse } from '@ecms/shared';
+import { API, PORTAL_PRIVACY_NOTICE, PORTAL_PROCESSOR_NOTICE, TID, type PortalLoginLinkResponse } from '@ecms/shared';
 import { Api, doorAccessLog, freshPage, otpCode, ownerApi, provisionCenter, setPlatformSetting, target, uniqueMobile, watch, type DoorCenter, type Target, type Watch } from './helpers/door.js';
 
 test.describe.configure({ mode: 'serial' });
@@ -50,6 +51,14 @@ test.beforeAll(async ({}, info) => {
   kids.a1 = (await staff.post<{ id: number }>(API.m('student'), { nameAr: NAMES.a1, gradeId: grade.id, guardianPhone: guardian.local })).id;
   kids.a2 = (await staff.post<{ id: number }>(API.m('student'), { nameAr: NAMES.a2, gradeId: grade.id, guardianPhone: guardian.local })).id;
   kids.other = (await staff.post<{ id: number }>(API.m('student'), { nameAr: NAMES.other, gradeId: grade.id, guardianPhone: otherGuardian.local })).id;
+  // the Lighthouse run of the portal (scripts/test/lighthouse.mjs --portal) uses this center
+  if (info.project.name === 'portal-qa') {
+    mkdirSync(SHOTS, { recursive: true });
+    writeFileSync(`${SHOTS}/lighthouse-target.json`, JSON.stringify({
+      doorOrigin: open.url, slug: open.slug, tenantId: open.tenantId, ownerPhone: open.ownerPhone, ownerPassword: open.ownerPassword, studentId: kids.a1,
+      phone: guardian.e164, noticeVersion: PORTAL_PRIVACY_NOTICE.version,
+    }, null, 2));
+  }
   closedStaff = await Api.login(closed.url, closed.ownerPhone, closed.ownerPassword);
   kids.closedKid = (await closedStaff.post<{ id: number }>(API.m('student'), { nameAr: 'طالب مركز مغلق', guardianPhone: guardian.local })).id;
 });

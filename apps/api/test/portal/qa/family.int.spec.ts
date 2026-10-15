@@ -44,7 +44,7 @@ async function sweep(c: Center, token: string, extra: number[] = []): Promise<{ 
  * accounts, references, unpublished exams, results tokens, other families' names (`foreign`), any phone of the world
  * in any spelling (the user's own only masked), receipt links and tokens unless `money` (then only `ownReceipts`).
  */
-function clean(r: Res, o: { money: boolean; foreignNames: string[]; ownReceipts?: string[] }): string[] {
+function clean(r: Res<unknown>, o: { money: boolean; foreignNames: string[]; ownReceipts?: string[] }): string[] {
   const out: string[] = forbiddenPortalKeys(r.body, { money: o.money }).map((k) => `key ${k}`);
   const text = r.text;
   for (const c of [s.a, s.b]) {
@@ -268,8 +268,8 @@ describe.skipIf(!s.up)('money only with showMoney; a section switched off is gon
     const foreign = [...names(s.a, 'A3', 'A4', 'B1', 'C1'), ...allNames(s.b)];
     const off = await sweep(s.a, token);
     for (const [key, r] of [['children', off.children] as const, ...off.answers]) {
-      expect(clean(r as Res, { money: false, foreignNames: foreign }), key).toEqual([]);
-      expect(JSON.stringify((r as Res).body).match(/"(balance|receipts)"\s*:/), key).toBeNull();
+      expect(clean(r as Res<unknown>, { money: false, foreignNames: foreign }), key).toEqual([]);
+      expect(JSON.stringify((r as Res<unknown>).body).match(/"(balance|receipts)"\s*:/), key).toBeNull();
     }
     await settings(s.a, { showMoney: true });
     const on = await sweep(s.a, token);
