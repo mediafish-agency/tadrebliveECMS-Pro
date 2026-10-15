@@ -214,7 +214,7 @@ test.describe('A. the portal against the API mock', () => {
 
   test('a login link: the token leaves the address bar at once, signs in once, and never reaches a request URL', async ({ browser }) => {
     const token = linkToken('w6e2elink');
-    const { ctx, page, m, errors, requests } = await portal(browser, { linkTokens: [token], noticeAccepted: 1, theme: { key: 'fresh' } }, { width: 1440, height: 900 });
+    const { ctx, page, m, errors, requests } = await portal(browser, { linkTokens: [token], noticeAccepted: PORTAL_PRIVACY_NOTICE.version, theme: { key: 'fresh' } }, { width: 1440, height: 900 });
     await page.goto(`${origin}/portal/login#t=${token}`);
     await expect(page.getByTestId(TID.portal.child(101))).toBeVisible();
     expect(new URL(page.url()).hash).toBe('');
@@ -236,7 +236,7 @@ test.describe('A. the portal against the API mock', () => {
   });
 
   test('money shown: dues and receipts with absolute /r/ links; a reload keeps the session; a number that lost its students is signed out', async ({ browser }) => {
-    const { ctx, page, m, errors } = await portal(browser, { showMoney: true, noticeAccepted: 1 }, { width: 1440, height: 900 });
+    const { ctx, page, m, errors } = await portal(browser, { showMoney: true, noticeAccepted: PORTAL_PRIVACY_NOTICE.version }, { width: 1440, height: 900 });
     await page.goto(`${origin}/portal/login`);
     await signInWithCode(page, m);
     await page.getByTestId(TID.portal.child(101)).click();
@@ -260,7 +260,7 @@ test.describe('A. the portal against the API mock', () => {
   });
 
   test('sections the center switched off: no tab, no figure, no request; another family\'s student is «غير متاح»', async ({ browser }) => {
-    const { ctx, page, m, errors } = await portal(browser, { noticeAccepted: 1, sections: { attendance: false, lms: false } });
+    const { ctx, page, m, errors } = await portal(browser, { noticeAccepted: PORTAL_PRIVACY_NOTICE.version, sections: { attendance: false, lms: false } });
     await page.goto(`${origin}/portal/login`);
     await signInWithCode(page, m);
     await expect(page.getByTestId(TID.portal.child(101))).toBeVisible();
@@ -281,7 +281,7 @@ test.describe('A. the portal against the API mock', () => {
   });
 
   test('the head: the per-center manifest, the theme colour; English', async ({ browser }) => {
-    const { ctx, page, m, errors } = await portal(browser, { noticeAccepted: 1, theme: { key: 'fresh' } }, { width: 1440, height: 900 }, 'en');
+    const { ctx, page, m, errors } = await portal(browser, { noticeAccepted: PORTAL_PRIVACY_NOTICE.version, theme: { key: 'fresh' } }, { width: 1440, height: 900 }, 'en');
     await page.goto(`${origin}/portal/login`);
     await expect(page.getByTestId(TID.portal.phone)).toBeVisible();
     await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', API.portal.auth.manifest);

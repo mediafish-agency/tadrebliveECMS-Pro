@@ -767,8 +767,34 @@ test.describe('B. the real API and the fake Meta Graph (E2E_WA_API=1; for the in
     await page.getByTestId(WA_TID.save).click();
     await page.getByTestId(WA_TID.confirmEnable).click();
     await expect(page.getByTestId(`${WA_TID.section}-state`)).toHaveAttribute('data-conn', 'on');
-    // the one-click send itself needs a saved absence of this center (the attendance sheet): the integrator adds the
-    // session / mark fixtures of e2e/helpers/attendance.ts here and expects WA_TID.status(key) to reach «تم التسليم».
+
+    // a saved absence of today (the API's own fixtures, as the attendance sheet test of A), sent with one click from the
+    // sheet through the real M2 → M1's outbox → the fake Meta, whose signed status webhooks move the chip to «تم التسليم»
+    const today = cairoToday();
+    const grade = (await centerApi.search('grade', { order: 'sequence asc', limit: 1, fields: ['id'] })).records[0]!;
+    const plan = (await centerApi.search('payment-plan', { domain: ['type', '=', 'monthly'], limit: 1, fields: ['id'] })).records[0]!;
+    const subject = await centerApi.post<{ id: number }>(API.m('subject'), { nameAr: 'الكيمياء' });
+    const teacher = await centerApi.post<{ id: number }>(API.m('teacher'), { nameAr: 'هشام عادل', title: 'mr' });
+    const daily = [0, 1, 2, 3, 4, 5, 6].map((day) => ({ day, start: '19:00', end: '21:00' }));
+    const group = await centerApi.post<{ id: number }>(API.m('group'), {
+      name: 'كيمياء الثالث الثانوي', subjectId: subject.id, teacherId: teacher.id, gradeId: grade.id, defaultPlanId: plan.id, capacity: 20, startDate: today, schedule: daily,
+    });
+    await centerApi.post(API.groups.enroll(group.id), { studentIds: [studentId] });
+    const sessions = await centerApi.search<{ date: string }>('session', { domain: and(['groupId', '=', group.id], ['date', '=', today]), fields: ['date'], limit: 1 });
+    const sessionId = sessions.records[0]!.id;
+    await centerApi.put(API.attendance.save(sessionId), { marks: [{ studentId, status: 'absent' }] });
+    await page.goto(`${center.url}/attendance/${sessionId}`);
+    const absenceBtn = page.getByTestId(TID.attendance.whatsapp(studentId));
+    await expect(absenceBtn).toHaveAttribute('data-wa-send', 'api');
+    await absenceBtn.click();
+    const chip = page.getByTestId(WA_TID.status(reminderKey('absence', studentId, sessionId)));
+    await expect(chip).toHaveAttribute('data-wa-state', /pending|accepted|sent|delivered/);
+    await expect(chip).toHaveAttribute('data-wa-state', /delivered|read/, { timeout: 60_000 });
+    // after a reload the sheet's own lastWa brings the chip back (the tab's memory aside: another tab sees it too)
+    const other = await ctx.newPage();
+    await other.goto(`${center.url}/attendance/${sessionId}`);
+    await expect(other.getByTestId(WA_TID.status(reminderKey('absence', studentId, sessionId)))).toHaveAttribute('data-wa-state', /delivered|read/);
+    await other.close();
     expect(w.errors).toEqual([]);
     await done(ctx);
   });

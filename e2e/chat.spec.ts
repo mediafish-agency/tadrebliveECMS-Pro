@@ -21,8 +21,8 @@
  *     control URL in E2E_META_URL; FOR THE INTEGRATOR): connect, an inbound message appears live, the reply reaches
  *     «تم التسليم».
  *
- * Runs on the dev servers or the door (`target(info)`; under the door's production CSP a voice note / video is offered
- * as «تنزيل» — media-csp.ts); every test checks 0 console errors. Screenshots at 390 / 1440 go to E2E_SHOTS when set.
+ * Runs on the dev servers or the door (`target(info)`; the door's production CSP has `media-src 'self' blob:`, so a
+ * voice note / video plays from its blob there too — media-csp.ts); every test checks 0 console errors. Screenshots at 390 / 1440 go to E2E_SHOTS when set.
  */
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -220,6 +220,8 @@ async function handleChat(route: Route, w: ChatWorld): Promise<void> {
     return json(route, 200, { items, next: null });
   }
   if (method === 'GET' && path === CHAT_PATHS.templates) return json(route, 200, w.templates);
+  // «إسناد إلى» (C1's GET assignees, the integration): the user and the colleague the seeded list names, by name
+  if (method === 'GET' && path === CHAT_PATHS.assignees) return json(route, 200, [{ id: w.meId, name: 'أ. هالة سمير' }, { id: 77, name: 'أ. كريم فؤاد' }]);
   if (method === 'POST' && path === CHAT_PATHS.start) {
     const b = bodyOf(req) as { studentId: number; phone?: string };
     const id = 7;
@@ -425,9 +427,8 @@ test.describe('A. the inbox (the stand-in API)', () => {
     await expect(thread.getByTestId(W2.resend(12))).toBeVisible();
     await expect(thread.getByTestId(CHAT_TID.message(13))).toContainText('لم يُرسل (تم إلغاؤه تلقائيًا)');
     await expect(thread.getByTestId(W2.resend(13))).toHaveCount(0);
-    // a voice note: a player where the CSP lets blob: media play (the dev server), else «تنزيل» (the door's policy)
-    if (t.door) await expect(thread.getByTestId(W2.download(MEDIA.voice))).toBeVisible();
-    else await expect(thread.getByTestId(CHAT_TID.message(6)).locator('audio')).toHaveAttribute('src', /^blob:/);
+    // a voice note: a player from its blob — the dev server sends no CSP, the door production's (media-src 'self' blob:)
+    await expect(thread.getByTestId(CHAT_TID.message(6)).locator('audio')).toHaveAttribute('src', /^blob:/);
     // read on open (2 unread), the window line
     await expect.poll(() => calls(w, 'POST', CHAT_PATHS.read(1)).length).toBe(1);
     await expect(page.getByTestId(CHAT_TID.window)).toHaveAttribute('data-state', 'open');

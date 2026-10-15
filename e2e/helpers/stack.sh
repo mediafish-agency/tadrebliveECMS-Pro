@@ -20,6 +20,8 @@
 #   API port = PORT of apps/api/.env (3300); web dev port = DEV_WEB_PORT of apps/api/.env (4300)
 #   E2E_LINK_PORT          the port the API writes into the links it builds (the door's; the dev server's port for the
 #                          existing suites on `ng serve`, e.g. E2E_LINK_PORT=4300)
+#   E2E_WA_GRAPH_URL       the API's WA_GRAPH_URL (Phase 5: the fake Meta Graph, apps/api/test/fakes/fake-meta-graph.ts,
+#                          for the WhatsApp suites' part B); the API only — ecms-site runs in production mode (https only)
 # The API runs NODE_ENV=development: OTP_DELIVERY=log is refused in production, and the links it builds (the signup
 # handoff, receipt links) carry the door's port only in development. ecms-site runs NODE_ENV=production (Caddy serves
 # its assets; canonical URLs name https://<PLATFORM_HOST>). Needs a production web build made by the npm script, which
@@ -111,7 +113,7 @@ case "$CMD" in
     start fake-odoo "$ODOO_PORT" "$ROOT" node apps/api/test/fakes/fake-odoo-server.ts --port "$ODOO_PORT"
     start api "$API_PORT" "$ROOT/apps/api" env PLATFORM_DB="$DB" SITE_PORT="$SITE_PORT" SITE_DATABASE_URL="$API_SITE_DB_URL" FILES_DIR="$FILES" DEV_WEB_PORT="$LINK_PORT" \
       OTP_DELIVERY=log ODOO_API_URL="http://127.0.0.1:$ODOO_PORT/ecms/api/v1" ODOO_ENV=test ECMS_INSTANCE_ID=e2e \
-      node --env-file=.env dist/main.js
+      ${E2E_WA_GRAPH_URL:+WA_GRAPH_URL=$E2E_WA_GRAPH_URL} node --env-file=.env dist/main.js
     start site "$SITE_PORT" "$ROOT/apps/api" env NODE_ENV=production PLATFORM_DB="$DB" SITE_PORT="$SITE_PORT" SITE_DATABASE_URL="$SITE_DB_URL" FILES_DIR="$FILES" \
       WEB_DIST_DIR="$ROOT/apps/web/dist/web/browser" OTP_DELIVERY=off LMS_API_URL=https://lms.invalid/lms/api/developer \
       node --env-file=.env dist/site/main.js
