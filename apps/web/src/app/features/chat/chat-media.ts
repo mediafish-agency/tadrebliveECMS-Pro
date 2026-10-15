@@ -1,5 +1,5 @@
 import {
-  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, inject, input, output, signal,
+  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, input, output, signal, untracked,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { TranslocoPipe } from '@jsverse/transloco';
@@ -128,20 +128,32 @@ export class ChatMedia {
     return /pdf/.test(this.media().mime) ? '@tui.file-text' : '@tui.file';
   });
 
+  /** the media id the loading was set up for (a `pending` object becomes `stored` later: a `message` frame refetches it) */
+  private setupFor: number | null = null;
+
   constructor() {
     const destroyRef = inject(DestroyRef);
-    afterNextRender(() => {
+    effect(() => {
+      const m = this.media();
       const k = this.kind();
-      if (this.media().status !== 'stored' || k === 'document') return;
-      if (k === 'audio' || k === 'video') {
-        void blobMediaAllowed().then((ok) => {
-          this.players.set(ok);
-          if (ok && k === 'audio') this.whenVisible(destroyRef, () => void this.load());
-        });
-        return;
-      }
-      this.whenVisible(destroyRef, () => void this.load());
+      if (m.status !== 'stored' || this.setupFor === m.id) return;
+      untracked(() => {
+        this.setupFor = m.id;
+        afterNextRender(() => this.setup(k, destroyRef), { injector: this.injector });
+      });
     });
+  }
+
+  private setup(k: ChatMediaKind, destroyRef: DestroyRef): void {
+    if (k === 'document') return;
+    if (k === 'audio' || k === 'video') {
+      void blobMediaAllowed().then((ok) => {
+        this.players.set(ok);
+        if (ok && k === 'audio') this.whenVisible(destroyRef, () => void this.load());
+      });
+      return;
+    }
+    this.whenVisible(destroyRef, () => void this.load());
   }
 
   /** Runs `then` once the element is near the viewport (at once without IntersectionObserver). */

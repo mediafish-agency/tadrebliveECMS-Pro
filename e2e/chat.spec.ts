@@ -96,7 +96,7 @@ test.beforeAll(async ({}, info) => {
 
 const iso = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000).toISOString();
 const MEDIA = {
-  photo: 101, voice: 102, doc: 103, video: 104, sticker: 105,
+  photo: 101, voice: 102, doc: 103, video: 104, sticker: 105, later: 106,
 } as const;
 
 interface ChatWorld {
@@ -164,6 +164,8 @@ function seed(meId: number): ChatWorld {
       error: { code: 0, title: 'skipped:not_due' }, body: 'نتيجة حصة اليوم للطالب مريم خالد عبد الله: التسميع 9 من 10، الواجب 10 من 10.\nمع تحيات إدارة مركز النور، وتمنياتنا لكم بالتوفيق.', at: iso(20) }),
     m(14, { direction: 'out', status: 'sent', source: 'chat', sentBy: hala, body: 'تم استلام الصور، شكرًا.', at: iso(8) }),
     m(15, { direction: 'out', kind: 'reaction', reaction: { emoji: '❤️', messageId: 5 }, source: 'chat', status: 'sent', at: iso(7) }),
+    // a photo M1 has not downloaded from Meta yet (a `message` frame follows once it is stored)
+    m(16, { kind: 'image', media: { id: MEDIA.later, mime: 'image/png', bytes: null, filename: null, status: 'pending' }, at: iso(6) }),
   ];
   const t2: ChatMessageDto[] = [
     m(1, { body: 'مساء الخير، أرسلت لكم الإيصال.', at: iso(60 * 50) }),
@@ -235,8 +237,8 @@ async function handleChat(route: Route, w: ChatWorld): Promise<void> {
   const media = /^\/api\/chat\/media\/(\d+)$/.exec(path);
   if (method === 'GET' && media) {
     const id = Number(media[1]);
-    if (id === MEDIA.photo || id === MEDIA.sticker) {
-      const img = id === MEDIA.photo
+    if (id === MEDIA.photo || id === MEDIA.sticker || id === MEDIA.later) {
+      const img = id !== MEDIA.sticker
         ? png(480, 360, (x, y) => [40 + Math.round((x / 480) * 120), 90 + Math.round((y / 360) * 90), 150, 255])
         : png(128, 128, (x, y) => ((x - 64) ** 2 + (y - 64) ** 2 < 3600 ? [255, 196, 0, 255] : [0, 0, 0, 0]));
       return route.fulfill({ status: 200, contentType: 'image/png', body: img, headers: { 'X-Content-Type-Options': 'nosniff' } });
@@ -484,12 +486,17 @@ test.describe('A. the inbox (the stand-in API)', () => {
 
     // the stream: a new inbound message appears (and is read out); a tick moves
     const thread1 = w.threads.get(1)!;
+    await expect(thread.getByTestId(CHAT_TID.message(16))).toContainText('جارٍ تنزيل الملف…');
+    thread1.find((x) => x.id === 16)!.media = { id: MEDIA.later, mime: 'image/png', bytes: 182_000, filename: null, status: 'stored' };
     thread1.push({ ...thread1[1]!, id: 600, replyTo: null, body: 'جزاكم الله خيرًا.', at: new Date().toISOString() });
     w.convs[0]!.unread = 1;
     w.stream.push(chatFrame(1, 'message'), statusFrame(14, 'read'));
     await expect(thread.getByTestId(CHAT_TID.message(600))).toContainText('جزاكم الله خيرًا.', { timeout: 15_000 });
     await expect(page.locator('[aria-live="polite"]').filter({ hasText: 'رسالة جديدة: جزاكم الله خيرًا.' })).toHaveCount(1);
     await expect(thread.getByTestId(W2.tick(14))).toHaveAttribute('data-tick', 'read');
+    // the photo that was still downloading: stored now, it loads in place
+    await thread.getByTestId(W2.image(MEDIA.later)).scrollIntoViewIfNeeded();
+    await expect(thread.getByTestId(W2.image(MEDIA.later)).locator('img')).toHaveAttribute('src', /^blob:/);
 
     // the English UI reads left to right (a screenshot)
     if (SHOTS) {
