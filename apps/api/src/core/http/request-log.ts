@@ -11,13 +11,15 @@ const RID_RE = /^[A-Za-z0-9._-]{8,64}$/;
 
 /**
  * Paths that carry a secret in their next segment: a receipt's public link and a student's results link (web route
- * and API), and a CMS draft preview (`/__preview/<token>`, the editor's frame and the 24-hour share link).
+ * and API), a CMS draft preview (`/__preview/<token>`, the editor's frame and the 24-hour share link), and a center's
+ * WhatsApp Business webhook key (`/api/public/wa/hook/<key>`, Phase 5).
  */
-const SECRET_PATHS = /^(\/+[rs]|\/+__preview|\/+api\/+public\/+(?:receipts|results))\/+[^/?#]*/i;
+const SECRET_PATHS = /^(\/+[rs]|\/+__preview|\/+api\/+public\/+(?:receipts|results|wa\/+hook))\/+[^/?#]*/i;
 /** A signup's public id (`/api/public/signup/<id>/…`): it reads the signup's status, which carries the handoff link. */
 const SIGNUP_ID = /^(\/+api\/+public\/+signup)\/+(?!(?:start|slug)(?:[/?#]|$))[^/?#]+/i;
 /**
  * Token-bearing query / fragment parameters (`?token=`, `#handoff=` of the signup → center handoff, `access_token`…,
+ * Meta's webhook handshake `hub.verify_token` (Phase 5),
  * and `t` — the portal's login link `/portal/login#t=<token>`, Phase 4: a fragment never reaches a server, but a URL
  * copied into a log line, an error report or a Referer-like field would carry it). Also percent-encoded (Q4-B2: some
  * messaging apps and link wrappers encode a link's `#` on the way, and `/portal/login%23t=<token>` reaches the server as a
@@ -26,14 +28,14 @@ const SIGNUP_ID = /^(\/+api\/+public\/+signup)\/+(?!(?:start|slug)(?:[/?#]|$))[^
  */
 const PCT = '%(?:25)?';
 const SEP = `(?:[?&#;]|${PCT}(?:23|26|3B|3F))`;
-const NAME = `(?:token|access_token|handoff|key|sig|signature|t|${PCT}(?:74|54))`;
+const NAME = `(?:token|access_token|handoff|key|sig|signature|t|hub\\.verify_token|${PCT}(?:74|54))`;
 const EQ = `(?:=|${PCT}3D)`;
 const SECRET_PARAMS = new RegExp(`(${SEP}${NAME}${EQ})(?:(?!${PCT}(?:23|26|3B))[^&#;])*`, 'gi');
 
 /**
  * A request path (or originalUrl) safe to log: the token of a receipt link (`/r/<token>`,
- * `/api/public/receipts/<token>`), of a results link (`/s/<token>`, `/api/public/results/<token>`) or of a draft preview
- * (`/__preview/<token>`) becomes `:token`, a signup's public id `:id`, and the value of a token-bearing parameter
+ * `/api/public/receipts/<token>`), of a results link (`/s/<token>`, `/api/public/results/<token>`), of a draft preview
+ * (`/__preview/<token>`) or a webhook key (`/api/public/wa/hook/<key>`) becomes `:token`, a signup's public id `:id`, and the value of a token-bearing parameter
  * (`token`, `access_token`, `handoff`, `key`, `sig`, `signature`, the portal login link's `t`) `:token`; the rest (and the rest of the query) is
  * kept. Anyone holding such a link sees what it opens, so it never reaches the logs.
  */

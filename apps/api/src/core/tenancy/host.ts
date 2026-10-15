@@ -29,10 +29,18 @@ export function normalizeHost(raw: string | null | undefined): string | null {
  */
 const PUBLIC_PATHS: ReadonlySet<string> = new Set(['/api/public/health', '/api/public/collect', '/api/public/rum', '/api/public/billing/odoo-events']);
 
-/** Paths that skip tenant resolution entirely (health, beacons, Caddy's on-demand TLS ask under /internal). */
+/**
+ * Path PREFIXES served the same way: Meta's WhatsApp Business webhook of every center (Phase 5,
+ * `/api/public/wa/hook/<key>`; whatsapp.ts WA_HOOK_PATH_PREFIX) — on the platform host whatever the center's domain, its
+ * route found by the opaque key in the PLATFORM's wa_routes, so a locked / suspended center or a changed slug never
+ * loses an event (its controller is @AnyHost() @Public()).
+ */
+const PUBLIC_PREFIXES: readonly string[] = ['/api/public/wa/hook/'];
+
+/** Paths that skip tenant resolution entirely (health, beacons, webhooks, Caddy's on-demand TLS ask under /internal). */
 export function isPublicPath(path: string): boolean {
   const p = path.length > 1 ? path.replace(/\/+$/, '') : path;
-  return PUBLIC_PATHS.has(p) || p === '/internal' || p.startsWith('/internal/');
+  return PUBLIC_PATHS.has(p) || p === '/internal' || p.startsWith('/internal/') || PUBLIC_PREFIXES.some((x) => p.startsWith(x) && p.length > x.length);
 }
 
 /** Which context a request runs in, before any DB lookup. 'tenant' still needs the domain lookup. */
