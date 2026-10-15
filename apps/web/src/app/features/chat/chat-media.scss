@@ -1,0 +1,135 @@
+// A message's media: a photo (max 280 × 320, a tap opens it), a sticker (no bubble), players, a file tile.
+:host {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ecms-space-1);
+  max-inline-size: 100%;
+}
+
+.note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: var(--ecms-space-2) var(--ecms-space-3);
+  border-radius: var(--ecms-radius-m);
+  background: var(--ecms-surface-2);
+  color: var(--ecms-text-2);
+  font: var(--ecms-font-caption);
+  tui-icon { font-size: 16px; }
+}
+
+.photo {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ecms-radius-m);
+  background: var(--ecms-surface-2);
+  overflow: hidden;
+  cursor: zoom-in;
+  max-inline-size: min(280px, 100%);
+  &:disabled { cursor: default; }
+  &:focus-visible { outline: 2px solid var(--ecms-focus); outline-offset: 2px; }
+  img {
+    display: block;
+    max-inline-size: 100%;
+    max-block-size: 320px;
+    inline-size: auto;
+    block-size: auto;
+    object-fit: contain;
+  }
+}
+
+.ph {
+  display: grid;
+  place-items: center;
+  gap: 6px;
+  inline-size: 240px;
+  max-inline-size: 100%;
+  block-size: 180px;
+  color: var(--ecms-text-3);
+  font: var(--ecms-font-caption);
+  tui-icon { font-size: 28px; }
+  &.bad { color: var(--ecms-text-2); }
+}
+
+.sticker {
+  display: block;
+  img { display: block; inline-size: 128px; block-size: 128px; object-fit: contain; }
+  .ph { inline-size: 128px; block-size: 128px; }
+}
+
+.audio {
+  inline-size: 260px;
+  max-inline-size: 100%;
+  block-size: 40px;
+}
+
+.video {
+  display: block;
+  inline-size: 280px;
+  max-inline-size: 100%;
+  max-block-size: 360px;
+  border-radius: var(--ecms-radius-m);
+  background: var(--ecms-ink);
+}
+
+.video-tile {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: var(--ecms-space-2);
+  inline-size: 240px;
+  max-inline-size: 100%;
+  block-size: 150px;
+  border: 0;
+  border-radius: var(--ecms-radius-m);
+  background: var(--ecms-ink);
+  color: var(--ecms-on-ink);
+  cursor: pointer;
+  tui-icon { font-size: 36px; }
+  .meta { font: var(--ecms-font-caption); opacity: 0.85; }
+  &:focus-visible { outline: 2px solid var(--ecms-focus); outline-offset: 2px; }
+}
+
+.file {
+  display: flex;
+  align-items: center;
+  gap: var(--ecms-space-3);
+  inline-size: 280px;
+  max-inline-size: 100%;
+  box-sizing: border-box;
+  padding: var(--ecms-space-2) var(--ecms-space-3);
+  border-radius: var(--ecms-radius-m);
+  background: var(--ecms-surface);
+  box-shadow: var(--ecms-ring);
+}
+.file-ico {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 36px;
+  block-size: 36px;
+  border-radius: var(--ecms-radius-s);
+  background: var(--ecms-surface-2);
+  color: var(--ecms-text-2);
+  tui-icon { font-size: 20px; }
+}
+.file-text {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+}
+.file-name {
+  font-weight: 500;
+  overflow: clip visible;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-inline-size: 0;
+}
+.file-meta {
+  font: var(--ecms-font-caption);
+  color: var(--ecms-text-2);
+}

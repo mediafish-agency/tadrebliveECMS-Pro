@@ -15,11 +15,20 @@ export const chatOpenGuard: CanActivateFn = () => {
 
 /**
  * OWNER: W2 (web inbox). «محادثات واتساب» — mounted at `/chat` by app.routes.ts (center hosts, inside the staff shell,
- * lazy: the initial bundle carries none of it). wa-0's placeholder until W2's master-detail inbox lands:
- *   /chat       the conversation list (and the thread beside it on a wide screen)
- *   /chat/:id   one conversation (on a phone: its own page)
+ * lazy: the initial bundle carries none of it). The page (ChatPage) provides one ChatApi + ChatStore per visit (gone
+ * when the user leaves /chat) and keeps the conversation list; its outlet the thread:
+ *   /chat       the list (a wide screen: «اختر محادثة» beside it)
+ *   /chat/:id   one conversation (a wide screen: beside the list, with its details; a phone: its own page with «رجوع»)
+ *   /chat?student=<id>  opens «محادثة جديدة» for that student (a link other pages may use)
  */
 export const CHAT_ROUTES: Routes = [
-  { path: '', canActivate: [chatOpenGuard], loadComponent: () => import('./chat-placeholder.page').then((m) => m.ChatPlaceholderPage) },
-  { path: ':id', canActivate: [chatOpenGuard], loadComponent: () => import('./chat-placeholder.page').then((m) => m.ChatPlaceholderPage) },
+  {
+    path: '',
+    canActivate: [chatOpenGuard],
+    loadComponent: () => import('./chat.page').then((m) => m.ChatPage),
+    children: [
+      { path: '', pathMatch: 'full', loadComponent: () => import('./chat-pick').then((m) => m.ChatPickPane) },
+      { path: ':id', loadComponent: () => import('./chat-thread').then((m) => m.ChatThreadPane) },
+    ],
+  },
 ];

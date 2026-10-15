@@ -1,0 +1,117 @@
+<div class="pane">
+  <div class="tools">
+    <tui-textfield iconStart="@tui.search" class="search" [tuiTextfieldCleaner]="true">
+      <input tuiInput type="search" autocomplete="off" spellcheck="false" [value]="store.query()" (input)="onSearch($event)"
+             (keydown.escape)="clear()" [placeholder]="'chat.search.placeholder' | transloco"
+             [attr.aria-label]="'chat.search.label' | transloco" [attr.data-testid]="TID.search" />
+    </tui-textfield>
+    @if (tooShort()) { <p class="hint" role="status">{{ 'chat.search.min' | transloco }}</p> }
+    <div class="filters" role="radiogroup" [attr.aria-label]="'chat.filters.label' | transloco">
+      @for (f of filters; track f) {
+        <button tuiChip type="button" size="s" role="radio" class="chip" [attr.aria-checked]="f === store.filter()"
+                [appearance]="f === store.filter() ? 'primary' : 'neutral'" (click)="pick(f)" [attr.data-testid]="TID.filter(f)">
+          {{ ('chat.filters.' + f) | transloco }}
+        </button>
+      }
+    </div>
+  </div>
+
+  <div #scroller class="scroll" (scroll)="onScroll()">
+    @if (store.listState() === 'loading' && !store.list().length) {
+      <ul class="convs" [attr.aria-label]="'chat.list.loading' | transloco" aria-busy="true">
+        @for (i of skeletons; track i) {
+          <li class="conv skel" aria-hidden="true">
+            <span class="av-skel" [tuiSkeleton]="true"></span>
+            <span class="body"><span class="line" [tuiSkeleton]="true">— — — — — — — —</span><span class="line" [tuiSkeleton]="true">— — — — — — — — — — —</span></span>
+          </li>
+        }
+      </ul>
+    } @else if (store.listState() === 'failed') {
+      <div class="notice bad state" role="alert">
+        <tui-icon icon="@tui.cloud-off" />
+        <span class="grow">{{ 'chat.list.loadError' | transloco }}</span>
+        <button tuiButton type="button" appearance="secondary" size="xs" iconStart="@tui.refresh-cw" (click)="store.loadList()" [attr.data-testid]="TID2.retryList">
+          {{ 'common.retry' | transloco }}
+        </button>
+      </div>
+    } @else if (!store.list().length) {
+      <div [attr.data-testid]="TID2.empty">
+        @if (store.searching(); as q) {
+          <ecms-empty-state icon="search-x" [title]="'chat.list.noResults' | transloco" [message]="'chat.list.noResultsHint' | transloco: { q }" />
+        } @else {
+          <ecms-empty-state icon="messages-square" [title]="'chat.list.empty' | transloco" [message]="('chat.list.emptyHint.' + store.filter()) | transloco" />
+        }
+      </div>
+    } @else {
+      <ul class="convs" role="list" [attr.aria-label]="'chat.list.label' | transloco" [attr.aria-busy]="store.listState() === 'loading'"
+          (keydown)="onKey($event)" [attr.data-testid]="TID.list">
+        @for (c of store.list(); track c.id; let i = $index) {
+          <li>
+            <a #row class="conv" [routerLink]="['/chat', c.id]" [class.on]="c.id === store.selectedId()" [class.unread]="c.unread > 0"
+               [attr.aria-current]="c.id === store.selectedId() ? 'true' : null" [tabindex]="i === stop() ? 0 : -1" (focus)="onFocus(i)"
+               [attr.data-testid]="TID.item(c.id)">
+              @if (initialsOf(c); as ini) {
+                <span tuiAvatar size="m" class="av" aria-hidden="true">{{ ini }}</span>
+              } @else {
+                <span [tuiAvatar]="'@tui.user-round'" size="m" class="av" aria-hidden="true"></span>
+              }
+              <span class="body">
+                <span class="line">
+                  @if (name(c); as n) {
+                    <bdi class="name trunc">{{ n }}</bdi>
+                  } @else {
+                    <bdi class="name phone" dir="ltr">{{ c.phone | chatPhone }}</bdi>
+                  }
+                  <span class="time">{{ c.lastMessageAt | chatTime: 'list' }}</span>
+                </span>
+                <span class="line">
+                  <span class="preview">
+                    @if (previewKind(c); as k) {
+                      <i class="kind">{{ ('chat.msg.kind.' + k) | transloco }}</i>
+                    } @else if (previewText(c); as t) {
+                      <bdi class="trunc">{{ t }}</bdi>
+                    } @else {
+                      <i class="kind">{{ 'chat.list.noPreview' | transloco }}</i>
+                    }
+                  </span>
+                  @if (c.unread > 0) {
+                    <tui-badge-notification size="s" class="count" aria-hidden="true">{{ c.unread | chatCount }}</tui-badge-notification>
+                    <span class="sr-only">{{ 'chat.list.unread' | transloco: { n: c.unread } }}</span>
+                  }
+                </span>
+                @if (c.matches.length || c.assignedTo || c.optedOut || windowOpen(c) || c.status === 'closed') {
+                  <span class="tags">
+                    @if (windowOpen(c)) {
+                      <span class="dot" [attr.title]="'chat.list.windowOpen' | transloco"><span class="sr-only">{{ 'chat.list.windowOpen' | transloco }}</span></span>
+                    }
+                    @for (m of c.matches.slice(0, 2); track m.studentId) {
+                      <span class="match" [class.archived]="m.archived" [attr.title]="('chat.via.' + m.via) | transloco"><bdi class="trunc">{{ m.name }}</bdi></span>
+                    }
+                    @if (c.matches.length > 2) { <span class="match more">{{ 'chat.list.moreMatches' | transloco: { n: c.matches.length - 2 } }}</span> }
+                    @if (c.assignedTo; as a) {
+                      <span class="assignee" [attr.title]="'chat.list.assignedTo' | transloco: { name: a.name }">
+                        <tui-icon icon="@tui.user-round-check" aria-hidden="true" /><bdi class="trunc">{{ mine(c) ? ('chat.list.you' | transloco) : a.name }}</bdi>
+                      </span>
+                    }
+                    @if (c.optedOut) {
+                      <span class="flag" [attr.title]="'chat.list.optedOut' | transloco"><tui-icon icon="@tui.bell-off" aria-hidden="true" /><span class="sr-only">{{ 'chat.list.optedOut' | transloco }}</span></span>
+                    }
+                    @if (c.status === 'closed') { <span class="flag closed">{{ 'chat.list.closed' | transloco }}</span> }
+                  </span>
+                }
+              </span>
+            </a>
+          </li>
+        }
+      </ul>
+      @if (store.next()) {
+        <div class="more">
+          @if (store.listMore() === 'failed') { <p class="hint bad" role="alert">{{ 'chat.list.moreError' | transloco }}</p> }
+          <button tuiButton type="button" appearance="flat" size="s" [loading]="store.listMore() === 'loading'" (click)="store.loadMore()" [attr.data-testid]="TID2.more">
+            {{ 'chat.list.more' | transloco }}
+          </button>
+        </div>
+      }
+    }
+  </div>
+</div>
