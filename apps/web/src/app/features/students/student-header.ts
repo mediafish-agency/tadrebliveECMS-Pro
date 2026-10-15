@@ -1,9 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { TuiButton, TuiIcon } from '@taiga-ui/core';
 import { TuiAvatar, TuiSkeleton } from '@taiga-ui/kit';
 import { TranslocoDirective } from '@jsverse/transloco';
-import { STUDENT_STATUS, TID, canSeeBalances, type PermUser } from '@ecms/shared';
+import { CHAT_ROUTE, CHAT_TID, STUDENT_STATUS, TID, canReadChat, canSeeBalances, type PermUser } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
+import { AppContext } from '../../core/context/app-context';
 import { I18N_PIPES } from '../../core/i18n/pipes';
 import { FormStore } from '../../engine/form/form-store';
 import { StatusBadge } from '../../shared/ui/status-badge';
@@ -27,12 +29,13 @@ export function headerDue(user: PermUser | null | undefined, accountDue: number 
 }
 
 /**
- * Student form header: avatar initials, name, code, status badge, «طباعة بطاقة الطالب» (student:read; a new tab) and
- * stat chips (groups · attendance % · dues — dues only for users who may see balances).
+ * Student form header: avatar initials, name, code, status badge, «طباعة بطاقة الطالب» (student:read; a new tab),
+ * «محادثة واتساب» (Phase 5: the inbox's «محادثة جديدة» for this student — only while the center's inbox is on, for
+ * canReadChat users) and stat chips (groups · attendance % · dues — dues only for users who may see balances).
  */
 @Component({
   selector: 'ecms-student-header',
-  imports: [TuiAvatar, TuiButton, TuiIcon, TuiSkeleton, TranslocoDirective, StatusBadge, ...I18N_PIPES],
+  imports: [RouterLink, TuiAvatar, TuiButton, TuiIcon, TuiSkeleton, TranslocoDirective, StatusBadge, ...I18N_PIPES],
   template: `
     <div class="header" *transloco="let t">
       <div class="identity">
@@ -47,6 +50,10 @@ export function headerDue(user: PermUser | null | undefined, accountDue: number 
             @if (cardLink(); as href) {
               <a tuiButton appearance="flat" size="xs" iconStart="@tui.id-card" class="print-card" [href]="href" target="_blank" rel="noopener"
                  [attr.data-testid]="TID.cards.printStudent">{{ t('students.header.printCard') }}</a>
+            }
+            @if (chatStudent(); as sid) {
+              <a tuiButton appearance="flat" size="xs" iconStart="@tui.message-circle" class="print-card" [routerLink]="CHAT_ROUTE" [queryParams]="{ student: sid }"
+                 [attr.data-testid]="CHAT_TID.fromStudent">{{ t('students.header.chat') }}</a>
             }
           </div>
         </div>
@@ -127,9 +134,12 @@ export function headerDue(user: PermUser | null | undefined, accountDue: number 
 export class StudentHeader {
   private store = inject(FormStore);
   private auth = inject(AuthService);
+  private app = inject(AppContext);
   protected state = inject(StudentFormState);
   protected readonly statusOptions = STUDENT_STATUS;
   protected readonly TID = TID;
+  protected readonly CHAT_TID = CHAT_TID;
+  protected readonly CHAT_ROUTE = CHAT_ROUTE;
 
   private readonly record = computed(() => this.store.record());
   protected readonly loading = computed(() => this.store.loading() && !this.record());
@@ -141,6 +151,15 @@ export class StudentHeader {
   protected readonly groupsCount = computed(() => Number(this.record()?.['groupsCount'] ?? 0));
   /** null: no dues stat (the user may not see balances) */
   protected readonly due = computed(() => headerDue(this.auth.user(), this.state.balance()?.dueNow, this.record()?.['balanceDue']));
+  /**
+   * «محادثة واتساب» → /chat?student=<id> (the inbox opens «محادثة جديدة» for the student): only while the center's inbox
+   * is on (BootResponse.whatsapp.chat — absent for a center without WhatsApp Business) and for canReadChat users (never
+   * a teacher-limited one) — the inbox route's own rule (chat.routes.ts chatOpenGuard); null = no button.
+   */
+  protected readonly chatStudent = computed(() => {
+    const id = this.state.studentId();
+    return id && this.app.whatsapp()?.chat === true && canReadChat(this.auth.user()) ? id : null;
+  });
   /** «طباعة بطاقة الطالب»: the cards page of this student (student:read), in a new tab */
   protected readonly cardLink = computed(() => {
     const id = this.state.studentId();

@@ -21,9 +21,9 @@ import { ENV } from './e2e/helpers/env.js';
 const DOOR_ONLY = /\/(marketing|signup|find-center|admin-cms|links-regression|site-internal|center-site(?:-[a-z]+)?|portal-qa)\.spec\.ts$/;
 /**
  * Suites that run on both: the console, the /admin route move, the center website builder, the portal and Phase 5's
- * WhatsApp Business settings / sends need only the SPA and the API.
+ * WhatsApp Business settings / sends and the inbox need only the SPA and the API.
  */
-const BOTH = /\/(admin-console|route-move|website|portal|portal-admin|whatsapp-settings)\.spec\.ts$/;
+const BOTH = /\/(admin-console|route-move|website|portal|portal-admin|whatsapp-settings|chat)\.spec\.ts$/;
 
 const browser = { ...devices['Desktop Chrome'], locale: 'ar-EG', timezoneId: 'Africa/Cairo' };
 

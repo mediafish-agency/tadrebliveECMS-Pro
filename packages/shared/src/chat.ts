@@ -196,5 +196,7 @@ export const CHAT_TID = {
   thread: 'chat-thread', message: (id: number) => `chat-msg-${id}`, composer: 'chat-composer', send: 'chat-send', attach: 'chat-attach',
   window: 'chat-window', templatePicker: 'chat-template-picker', template: (kind: string) => `chat-template-${kind}`, assign: 'chat-assign',
   close: 'chat-close', reopen: 'chat-reopen', optOut: 'chat-opt-out', delete: 'chat-delete', match: (studentId: number) => `chat-match-${studentId}`,
-  start: 'chat-start', startPhone: 'chat-start-phone', placeholder: 'chat-placeholder', back: 'chat-back',
+  start: 'chat-start', startPhone: 'chat-start-phone', back: 'chat-back',
+  /** the student page's «محادثة واتساب» (→ /chat?student=<id>) */
+  fromStudent: 'chat-from-student',
 } as const;
