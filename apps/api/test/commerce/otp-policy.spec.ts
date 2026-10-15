@@ -45,6 +45,23 @@ describe('send limits and budgets', () => {
     expect(otpSendDecision('signup', { ...zero, ipHour: 19 }, OTP).ok).toBe(true);
     expect(otpSendDecision('signup', { ...zero, ipHour: 20 }, OTP)).toEqual({ ok: false, code: 'otp_rate_limited' });
     expect(otpSendDecision('portal_login', { ...zero, ipHour: 59 }, OTP).ok).toBe(true);
+    expect(otpSendDecision('portal_login', { ...zero, ipHour: 60 }, OTP)).toEqual({ ok: false, code: 'otp_rate_limited' });
+  });
+
+  it('the portal (Phase 4 final follow-up): per (number, address) under a per-number ceiling of 12 a day; an address\'s share of 10 a day answered like the budget', () => {
+    // phone15m / phoneDay count (number, address) there; phoneDayAll the number from any address
+    expect(otpSendDecision('portal_login', { ...zero, phone15m: 2, phoneDay: 5, phoneDayAll: 11 }, OTP)).toEqual({ ok: true, budgetAlert: false });
+    expect(otpSendDecision('portal_login', { ...zero, phoneDayAll: OTP_LIMITS.perPhonePerDayPortal }, OTP)).toEqual({ ok: false, code: 'otp_rate_limited' });
+    expect(otpSendDecision('portal_login', { ...zero, phoneDay: OTP_LIMITS.perPhonePerDay, phoneDayAll: 6 }, OTP)).toEqual({ ok: false, code: 'otp_rate_limited' });
+    // signup has no such ceiling (and no share): only its per-number windows
+    expect(otpSendDecision('signup', { ...zero, phoneDayAll: 50, ipToday: 50 }, OTP).ok).toBe(true);
+    expect(otpSendDecision('portal_login', { ...zero, ipToday: OTP_LIMITS.perIpPerDayPortal - 1 }, OTP).ok).toBe(true);
+    expect(otpSendDecision('portal_login', { ...zero, ipToday: OTP_LIMITS.perIpPerDayPortal }, OTP)).toEqual({ ok: false, code: 'otp_budget_exhausted', ipShare: true });
+    // the center's own budget first (its critical alert), then the share
+    expect(otpSendDecision('portal_login', { ...zero, ipToday: OTP_LIMITS.perIpPerDayPortal, purposeToday: 5 }, OTP, 5)).toEqual({ ok: false, code: 'otp_budget_exhausted' });
+    expect([OTP_LIMITS.perPhonePerDayPortal, OTP_LIMITS.perIpPerDayPortal]).toEqual([12, 10]);
+    // brute force: ≤ 12 codes × 5 checks a day per number and center
+    expect(OTP_LIMITS.perPhonePerDayPortal * OTP_LIMITS.maxAttempts).toBe(60);
   });
 
   it('per purpose and day: an alert once at 80 %, a hard stop at 100 % (the portal per center)', () => {

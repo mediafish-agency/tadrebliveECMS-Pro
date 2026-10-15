@@ -394,18 +394,21 @@ export async function resetCounters(w: World): Promise<void> {
 export const prtCookie = (value: string | null): string | null => (value ? `ecms_prt=${encodeURIComponent(value)}` : null);
 
 /**
- * `n` WRONG codes for a phone on real challenges of center `c` (5 per challenge: what counts toward a phone's lock). Each
- * challenge's creation is aged past a day right away, so the per-phone send limits never get in the way.
+ * `n` WRONG codes for a phone on real challenges of center `c` (5 per challenge: what counts toward a phone's lock), all
+ * from ONE address (`o.ip`, else a fresh one) — the lock is per (phone, address) since the Phase 4 final follow-up (Q2);
+ * returns that address. Each challenge's creation is aged past a day right away, so the send limits never get in the way.
  */
-export async function wrongCodes(w: World, phone: string, n: number, o: { center?: Center; ip?: string } = {}): Promise<void> {
+export async function wrongCodes(w: World, phone: string, n: number, o: { center?: Center; ip?: string } = {}): Promise<string> {
+  const ip = o.ip ?? freshIp();
   for (let left = n; left > 0;) {
-    const r = await w.call<{ challengeId: string; code?: string }>('POST', API_REQUEST, { center: o.center, body: { phone }, ...(o.ip ? { ip: o.ip } : {}) });
+    const r = await w.call<{ challengeId: string; code?: string }>('POST', API_REQUEST, { center: o.center, body: { phone }, ip });
     if (r.status !== 200) throw new Error(`request answered ${r.status} ${JSON.stringify(r.body)}`);
     await platformDb().execute(sql`update otp_challenges set created_at = created_at - interval '25 hours' where id = ${r.body.challengeId}`);
     const known = lastLoggedOtp(phone);
     const wrong = known === '000000' ? '000001' : '000000';
     for (let i = 0; i < 5 && left > 0; i++, left--) {
-      await w.call('POST', API_VERIFY, { center: o.center, body: { challengeId: r.body.challengeId, phone, code: wrong }, ...(o.ip ? { ip: o.ip } : {}) });
+      await w.call('POST', API_VERIFY, { center: o.center, body: { challengeId: r.body.challengeId, phone, code: wrong }, ip });
     }
   }
+  return ip;
 }

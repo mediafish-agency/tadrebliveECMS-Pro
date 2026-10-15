@@ -8,7 +8,7 @@
  * only (a linked and an unknown phone are still counted alike there: no enumeration), and signup / find-center count
  * their own two purposes together, as before, without the portal's.
  */
-import { API_REQUEST, PHONES, openWorld, resetCounters, sql, type Center, type World } from '../auth/world.js';
+import { API_REQUEST, PHONES, freshIp, openWorld, resetCounters, sql, type Center, type World } from '../auth/world.js';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { OtpService } from '../../../src/commerce/otp/otp.service.js';
 import { platformDb } from '../../../src/db/platform-db.js';
@@ -19,21 +19,25 @@ afterAll(async () => {
   if (w.up) await w.end();
 }, 120_000);
 
-const request = (c: Center, phone: string) => w.call<{ code?: string; challengeId?: string }>('POST', API_REQUEST, { center: c, body: { phone } });
+const request = (c: Center, phone: string, ip?: string) => w.call<{ code?: string; challengeId?: string }>('POST', API_REQUEST, { center: c, body: { phone }, ...(ip ? { ip } : {}) });
 const otp = () => w.app.get(OtpService, { strict: false });
 const signupCode = (phone: string) => otp().issue({ purpose: 'signup', phoneE164: phone, lang: 'ar', ip: '198.51.100.7', deliver: false });
 /** Age every challenge past the 15-minute window (the day window still holds them). */
 const past15Minutes = () => platformDb().execute(sql`update otp_challenges set created_at = created_at - interval '16 minutes'`);
 
-/** The phone's six codes of the day on center `c`; the seventh is refused there (the per-phone limit still holds). */
+/**
+ * The phone's six codes of the day on center `c` from ONE address; the seventh is refused there (the limit counts per
+ * phone and address since the Phase 4 final follow-up, Q2 — ../final/otp-limits.int.spec.ts has the per-phone ceiling).
+ */
 async function useUpPortalCodes(c: Center, phone: string): Promise<void> {
+  const ip = freshIp();
   for (let i = 0; i < 6; i++) {
     if (i === 3) await past15Minutes();
-    const r = await request(c, phone);
+    const r = await request(c, phone, ip);
     expect(r.status, JSON.stringify(r.body)).toBe(200);
   }
   await past15Minutes();
-  const seventh = await request(c, phone);
+  const seventh = await request(c, phone, ip);
   expect([seventh.status, seventh.body.code]).toEqual([429, 'otp_rate_limited']);
 }
 
@@ -66,8 +70,9 @@ describe.skipIf(!w.up)('R1 the per-phone code limits are per center for the port
 
   it('within one center a linked and an unknown phone are still limited alike (3 per 15 minutes)', async () => {
     for (const phone of [PHONES.G1, PHONES.NOBODY]) {
-      for (let i = 0; i < 3; i++) expect((await request(w.c1, phone)).status).toBe(200);
-      const fourth = await request(w.c1, phone);
+      const ip = freshIp();
+      for (let i = 0; i < 3; i++) expect((await request(w.c1, phone, ip)).status).toBe(200);
+      const fourth = await request(w.c1, phone, ip);
       expect([fourth.status, fourth.body.code]).toEqual([429, 'otp_rate_limited']);
     }
   });

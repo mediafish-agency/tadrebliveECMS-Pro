@@ -2,11 +2,14 @@
  * Q4 · 4 — OTP abuse limits across API PROCESS restarts (stack.ts: `restart()` kills the process and starts a new one —
  * the in-memory throttles, caches and outbox are gone, only the databases remain). Every limit of docs/SAAS-DESIGN.md
  * §7 «Login» / §3.7 holds through restarts between its phases:
- *  - per phone: 3 codes / 15 min and 6 / day, per center (the review's R1), never shared with signup / find-center;
+ *  - per phone: 3 codes / 15 min and 6 / day, per center (the review's R1) and per address (the final follow-up's Q2;
+ *    12 a day per phone from any address), never shared with signup / find-center;
  *  - 5 checks per code;
- *  - 10 wrong codes in an hour lock the phone for 60 minutes (no code, no check — the right code included);
- *  - per IP: 60 code requests an hour (reached over six processes: the in-memory first line allows 10 a minute),
- *    60 failed checks an hour, 30 login-link redemptions an hour;
+ *  - 10 wrong codes in an hour lock the phone on that address for 60 minutes (no code, no check — the right code
+ *    included);
+ *  - per IP and center: 10 codes a day (its share of the center's budget, Q1 — reached over two processes: the in-memory
+ *    first line allows 10 a minute) and 60 an hour (Q5); per IP: 60 failed checks an hour, 30 login-link redemptions an
+ *    hour;
  *  - the center's daily cap (`daily_otp_cap`), with its own ops alert; another center is not affected;
  *  - the portal budget never starves signup or find-center (the platform's per-purpose budgets), and the reverse.
  */
@@ -16,6 +19,7 @@ import {
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_PLATFORM_SETTINGS, OTP_LIMITS, PORTAL_LIMITS } from '@ecms/shared';
 import { issueFormToken } from '../../../src/commerce/common/form-guard.js';
+import { ipHash } from '../../../src/commerce/common/keys.js';
 import { putSetting } from '../../../src/commerce/settings/platform-settings.js';
 import { PORTAL_IP_FAILURES_PER_HOUR } from '../../../src/portal/auth/limits.js';
 
@@ -60,6 +64,8 @@ describe.skipIf(!s.up)('per phone, per code, the lock — across process restart
     await age('otp_challenges', '20 minutes');
     await s.restart();
     expect((await request(g, { ip })).body).toMatchObject({ code: 'otp_rate_limited' });
+    // per (number, address) since the final follow-up (Q2): the guardian on another network still gets a code
+    expect((await request(g)).status).toBe(200);
     await age('otp_challenges', '24 hours');
     expect((await request(g, { ip })).status).toBe(200);
   }, 120_000);
@@ -103,22 +109,36 @@ describe.skipIf(!s.up)('per phone, per code, the lock — across process restart
 });
 
 describe.skipIf(!s.up)('per IP — counted in the DB across six processes', () => {
-  it(`60 code requests an hour from one address: 6 × 10 over 6 processes, the 61st refused; another address goes on`, async () => {
+  it(`${OTP_LIMITS.perIpPerDayPortal} codes a day from one address on a center (its share of the budget, Q1), over two processes; the next refused like the budget; another address and the other center go on`, async () => {
     const ip = freshIp();
-    for (let phase = 0; phase < 6; phase++) {
-      for (let j = 0; j < 10; j++) {
+    for (let phase = 0; phase < 2; phase++) {
+      for (let j = 0; j < OTP_LIMITS.perIpPerDayPortal / 2; j++) {
         const r = await request(bulkPhone(phase * 10 + j), { ip });
         expect(r.status, `phase ${phase} #${j}: ${r.text}`).toBe(200);
       }
-      // the in-memory first line (10 a minute per host + ip) is now spent: a new process forgets it, the DB does not
-      expect((await request(bulkPhone(70), { ip })).status).toBe(429);
       await s.restart();
     }
     const r = await request(bulkPhone(71), { ip });
-    expect(r).toMatchObject({ status: 429, body: { code: 'otp_rate_limited' } });
+    expect(r).toMatchObject({ status: 503, body: { code: 'otp_budget_exhausted' } });
+    // the same answer for a number nobody links (no oracle)
+    expect((await request(unknownPhone(71), { ip })).body).toMatchObject({ code: 'otp_budget_exhausted' });
     expect((await request(bulkPhone(72))).status).toBe(200);
-    expect(OTP_LIMITS.perIpPerHourPortal).toBe(60);
+    expect((await request(bulkPhone(73), { ip, center: s.b })).status).toBe(200);
+    expect(OTP_LIMITS.perIpPerDayPortal).toBe(10);
   }, 180_000);
+
+  it(`${OTP_LIMITS.perIpPerHourPortal} codes an hour from one address, per center (Q5), across a restart`, async () => {
+    const ip = freshIp();
+    await platformDb().execute(sql`
+      insert into otp_challenges (purpose, tenant_id, phone_hash, code_hmac, expires_at, send_count, ip_hash, created_at, last_sent_at)
+      values ('portal_login', ${s.a.tenant.id}, 'synthetic', 'x', now() + interval '5 minutes', ${OTP_LIMITS.perIpPerHourPortal}, ${ipHash(ip, new Date())},
+        now() - interval '30 minutes', now() - interval '30 minutes')`);
+    expect((await request(bulkPhone(74), { ip })).body).toMatchObject({ code: 'otp_rate_limited' });
+    await s.restart();
+    expect((await request(bulkPhone(74), { ip })).body).toMatchObject({ code: 'otp_rate_limited' });
+    expect((await request(bulkPhone(74), { ip, center: s.b })).status).toBe(200);
+    expect(OTP_LIMITS.perIpPerHourPortal).toBe(60);
+  }, 60_000);
 
   it(`${PORTAL_IP_FAILURES_PER_HOUR} failed checks an hour from one address lock its checks (any phone, the right code too), across restarts`, async () => {
     const ip = freshIp();

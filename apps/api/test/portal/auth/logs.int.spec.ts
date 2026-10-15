@@ -96,8 +96,8 @@ describe.skipIf(!w.up)('production mode: no phone, code or token in any log line
       expect((await w.call('DELETE', `/api/portal-admin/sessions/${identityId}`, { token: await w.staffToken(w.c1, 'admin') })).status).toBe(204);
       expect((await w.call('GET', '/api/portal/me', { token: redeemed.body.accessToken })).status).toBe(401);
       // a lock, and the off mode's 503 (logged as an error by the global filter)
-      await wrongCodes(w, PHONES.G3, PORTAL_LIMITS.failuresPerHourLock);
-      expect((await w.call('POST', API_REQUEST, { body: { phone: PHONES.G3 } })).status).toBe(429);
+      const lockedIp = await wrongCodes(w, PHONES.G3, PORTAL_LIMITS.failuresPerHourLock);
+      expect((await w.call('POST', API_REQUEST, { body: { phone: PHONES.G3 }, ip: lockedIp })).status).toBe(429);
       setOtpDeliveryModeForTests('off');
       expect((await w.call('POST', API_REQUEST, { body: { phone: PHONES.G1 } })).status).toBe(503);
     });

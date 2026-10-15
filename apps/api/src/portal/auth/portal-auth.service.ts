@@ -72,7 +72,7 @@ export class PortalAuthService {
     const conn = tdb();
     const now = new Date();
     const ph = phoneHash(b.phone);
-    if (await phoneLockedUntil(conn, ph, now)) throw portalError('portal_locked');
+    if (await phoneLockedUntil(conn, ph, ip, now)) throw portalError('portal_locked');
     if (b.resendOf) {
       // a challenge of this center only (the OTP service checks its phone, purpose and state)
       const c = await this.otp.get(b.resendOf);
@@ -102,7 +102,7 @@ export class PortalAuthService {
     const conn = tdb();
     const now = new Date();
     const ph = phoneHash(b.phone);
-    if ((await phoneLockedUntil(conn, ph, now)) || (await ipVerifyLocked(conn, meta.ip, now))) throw portalError('portal_locked');
+    if ((await phoneLockedUntil(conn, ph, meta.ip, now)) || (await ipVerifyLocked(conn, meta.ip, now))) throw portalError('portal_locked');
     // A failure counts toward the PHONE's lock only when a code was really compared on a live challenge of this phone
     // (the brute-force signal); a made-up, foreign, used, expired or exhausted challenge counts for the ip only — so
     // locking someone else's phone needs real codes sent to it, never a stream of made-up ids.

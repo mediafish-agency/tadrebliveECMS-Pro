@@ -130,9 +130,9 @@ describe.skipIf(!w.up)('staff login links «رابط الدخول إلى الب�
   });
 
   it('a valid link still signs in a phone locked by failed codes (the center\'s way back in)', async () => {
-    await wrongCodes(w, PHONES.G3, PORTAL_LIMITS.failuresPerHourLock);
-    expect((await w.call('POST', '/api/portal/auth/request', { body: { phone: PHONES.G3 } })).body).toMatchObject({ code: 'portal_locked' });
-    expect((await linkSignIn(w, w.c1, w.c1.students.s3, PHONES.G3)).status).toBe(200);
+    const ip = await wrongCodes(w, PHONES.G3, PORTAL_LIMITS.failuresPerHourLock);
+    expect((await w.call('POST', '/api/portal/auth/request', { body: { phone: PHONES.G3 }, ip })).body).toMatchObject({ code: 'portal_locked' });
+    expect((await linkSignIn(w, w.c1, w.c1.students.s3, PHONES.G3, { ip })).status).toBe(200);
   });
 
   it('permissions: portal:access issues links (admin, secretary); never a teacher, an accountant, nor a teacher-limited user with the desk role', async () => {
