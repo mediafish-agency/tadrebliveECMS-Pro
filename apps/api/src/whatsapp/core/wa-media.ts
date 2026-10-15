@@ -123,6 +123,11 @@ export async function downloadWaMedia(db: TenantConn, tenant: { id: number; dbNa
   const row = await first<MediaRow>(db, sql`select id, conversation_id, meta_media_id, mime, filename, status, attempts, created_at from wa_media
     where id = ${mediaId} and direction = 'in'`);
   if (!row || row.status !== 'pending' || !row.meta_media_id) return 'skipped';
+  if (!/^\d{1,40}$/.test(row.meta_media_id)) {
+    // Meta's media ids are digits: anything else is never used as a Graph path
+    await db.execute(sql`update wa_media set status = 'blocked', error = 'bad_media_id', next_attempt_at = null where id = ${row.id}`);
+    return 'blocked';
+  }
   let c = creds;
   if (!c) {
     const r = await centerCredentials(db, tenant);

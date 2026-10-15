@@ -163,6 +163,41 @@ describe.skipIf(!w.up)('the webhook: signed deliveries', () => {
   });
 });
 
+describe.skipIf(!w.up)('the processor: the phone and the account', () => {
+  it('a quality drop refreshes the rating from Meta (one notification a day); a ban pauses (account_locked); an approved name is kept', async () => {
+    await connect(w);
+    const deliver = async (payload: unknown) => {
+      const n = (await events()).length;
+      await w.control('/__webhook', { payload });
+      await until(async () => (await events()).length === n + 1, 5000, 'the event');
+      return drainWaCenter(w.a.conn, w.a.tenant);
+    };
+    const n0 = (await events()).length;
+    await w.control('/__quality', { event: 'DOWNGRADE', quality: 'YELLOW', tier: 'TIER_250' });
+    await until(async () => (await events()).length === n0 + 1, 5000, 'the quality event');
+    await drainWaCenter(w.a.conn, w.a.tenant);
+    expect((await rowsOf(w.a, sql`select quality, tier from wa_settings`))[0]).toEqual({ quality: 'YELLOW', tier: 'TIER_250' });
+    await w.control('/__clock', { advanceMs: 1000 });
+    await w.control('/__quality', { event: 'FLAGGED', quality: 'YELLOW' });
+    await until(async () => (await events()).length === n0 + 2, 5000, 'the second quality event');
+    await drainWaCenter(w.a.conn, w.a.tenant);
+    expect(await rowsOf(w.a, sql`select kind, params from notifications`)).toEqual([{ kind: 'whatsapp.quality_low', params: { quality: 'YELLOW', tier: 'TIER_250' } }]);
+    const entry = (field: string, value: unknown) => ({ object: 'whatsapp_business_account', entry: [{ id: A.wabaId, changes: [{ field, value }] }] });
+    await deliver(entry('phone_number_name_update', { display_phone_number: '201000000001', decision: 'APPROVED', requested_verified_name: 'مركز النور الجديد' }));
+    expect((await rowsOf(w.a, sql`select verified_name from wa_settings`))[0].verified_name).toBe('مركز النور الجديد');
+    await deliver(entry('account_update', { event: 'DISABLED_UPDATE', ban_info: { waba_ban_state: 'REINSTATE' } }));
+    expect((await rowsOf(w.a, sql`select paused_reason from wa_settings`))[0].paused_reason).toBeNull();
+    await deliver(entry('account_update', { event: 'DISABLED_UPDATE', ban_info: { waba_ban_state: 'DISABLE' } }));
+    expect((await rowsOf(w.a, sql`select paused_reason from wa_settings`))[0].paused_reason).toBe('account_locked');
+    expect((await rowsOf(w.a, sql`select kind from notifications order by id`)).map((r) => r.kind)).toEqual(['whatsapp.quality_low', 'whatsapp.paused']);
+    // another WABA's account update never reaches this center
+    const n = (await events()).length;
+    await w.control('/__webhook', { payload: { object: 'whatsapp_business_account', entry: [{ id: '999999999999999', changes: [{ field: 'account_update', value: { event: 'DISABLED_UPDATE' } }] }] } });
+    await new Promise((r) => setTimeout(r, 100));
+    expect((await events()).length).toBe(n);
+  });
+});
+
 describe.skipIf(!w.up)('the processor: inbound of every type, statuses', () => {
   it('every inbound type maps onto the inbox rows; media rows wait for the download; «إيقاف» opts the number out', async () => {
     await connect(w);

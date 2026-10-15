@@ -180,7 +180,8 @@ async function applyPayload(tx: TenantConn, tenant: TenantRecord, payload: unkno
           break;
         case 'account_update': {
           const ban = str(obj(v['ban_info'])['waba_ban_state'], 40);
-          if (v['event'] === 'DISABLED_UPDATE' || ban === 'DISABLE' || ban === 'SCHEDULE_FOR_DISABLE') e.pause ??= 'account_locked';
+          // a ban (or one scheduled); a reinstatement does not pause (the probe un-pauses)
+          if (ban === 'DISABLE' || ban === 'SCHEDULE_FOR_DISABLE' || (v['event'] === 'DISABLED_UPDATE' && !ban)) e.pause ??= 'account_locked';
           break;
         }
         default:

@@ -313,6 +313,25 @@ describe.skipIf(!w.up)('direct sends and the wake-up', () => {
     expect(r.modes).toMatchObject({ absence: 'api', due: 'api', portal_link: 'api' });
   });
 
+  it('the 30 s sweep drains a center with an active route and due work (hasWaWork), and leaves an idle one', async () => {
+    const { WaSweepJob } = await import('../../../src/whatsapp/core/wa-sweep.job.js');
+    const { hasWaWork } = await import('../../../src/whatsapp/core/wa-drain.js');
+    const { latestSchemaVersion } = await import('../../../src/db/migrator.js');
+    const { platformDb } = await import('../../../src/db/platform-db.js');
+    await readyWithTemplates();
+    await platformDb().execute(sql`update tenants set schema_version = ${latestSchemaVersion('tenant')} where id in (${w.a.tenant.id}, ${w.b.tenant.id})`);
+    expect(await hasWaWork(w.a.conn)).toBe(false);
+    await queue({ key: 'rem:sweep' });
+    expect(await hasWaWork(w.a.conn)).toBe(true);
+    const job = new WaSweepJob();
+    expect(await job.tick()).toBe(1);
+    expect((await outbox())[0].status).toBe('sent');
+    // nothing left to do: the next full sweep drains nobody
+    await until(async () => (await eventsCount()) >= 12, 5000, 'the statuses');
+    await drain();
+    expect(await hasWaWork(w.a.conn)).toBe(false);
+  });
+
   it('the after-commit wake-up (250 ms for an interactive send) drains the center on its own', async () => {
     await readyWithTemplates();
     resetWaWakeForTests();
