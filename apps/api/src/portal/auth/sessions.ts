@@ -8,24 +8,55 @@
  *    when that row was issued (the device's latest refresh): «الأجهزة» shows both without reading revoked rows;
  *  - at most PORTAL_LIMITS.maxSessionsPerIdentity live families per identity: a new sign-in revokes the least recently
  *    used ones beyond it.
- * P1's retention must keep the revoked rows of a LIVE family (reuse detection looks them up), like the staff's.
+ * P1's retention keeps the revoked rows of a LIVE family for 30 days (reuse detection looks them up; an older one is
+ * purged and then presents as an unknown token: refused, the family untouched — docs/PORTAL.md R22).
+ *
+ * One identity's sessions change ONE AT A TIME (Phase 4 final follow-up Q7): a refresh (this store's find, which waits
+ * for the lock and then reads its row again), «تسجيل الخروج», «تسجيل الخروج من الأجهزة الأخرى», ending one device and a
+ * sign-in (with its 5-device cap) each take lockIdentitySessions() in their transaction. Without it a sign-out racing a
+ * refresh revoked the presented row but never saw the successor the refresh was inserting: that device stayed signed
+ * in. The staff's revocations and the switch-off bump token_version instead, which no in-flight refresh survives.
  */
 import { PORTAL_LIMITS, type Lang, type PortalSessionDto } from '@ecms/shared';
-import { and, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, eq, gt, isNull, sql, type SQL } from 'drizzle-orm';
 import type { RefreshSession, RefreshStore } from '../../auth/refresh-tokens.js';
 import { portalSessions } from '../../db/tenant.schema.js';
 import type { TenantConn } from '../../db/types.js';
 import { pgArray, rows } from '../../modules/billing/sql.js';
 import { deviceIpHash, deviceLabel, uaHash } from './device.js';
 
+/**
+ * The identity's session lock (a transaction-level advisory lock, released at commit / rollback). `conn` must be a
+ * transaction: outside one the lock would end with the statement.
+ */
+export async function lockIdentitySessions(conn: TenantConn, identityId: number): Promise<void> {
+  await conn.execute(sql`select pg_advisory_xact_lock(hashtext('portal_sessions'), ${identityId}::int)`);
+}
+
 export class PortalSessionStore implements RefreshStore {
-  constructor(private readonly db: TenantConn, private readonly lang: Lang, private readonly now: () => Date = () => new Date()) {}
+  /**
+   * `lock` (default): find() takes the found row's identity lock and reads the row again after the wait — every
+   * RefreshTokens call on this store (rotate, revoke) then runs alone among that identity's session changes. `conn` must
+   * be a transaction then. A sign-in revoking the browser's PREVIOUS session (maybe another identity's) passes false:
+   * it holds its own identity's lock, and two identities' locks are never taken in one transaction (no lock cycle).
+   */
+  constructor(
+    private readonly db: TenantConn, private readonly lang: Lang, private readonly now: () => Date = () => new Date(), private readonly lock: boolean = true,
+  ) {}
 
   async find(tokenHash: string): Promise<RefreshSession | null> {
+    const r = await this.row(eq(portalSessions.tokenHash, tokenHash));
+    if (!r || !this.lock) return r;
+    await lockIdentitySessions(this.db, r.subjectId);
+    // after the wait: a sign-out or a rotation of this identity may have committed meanwhile
+    return this.row(eq(portalSessions.id, r.id));
+  }
+
+  private async row(where: SQL): Promise<RefreshSession | null> {
     const [r] = await this.db.select({
       id: portalSessions.id, identityId: portalSessions.identityId, familyId: portalSessions.familyId, expiresAt: portalSessions.expiresAt,
       revokedAt: portalSessions.revokedAt,
-    }).from(portalSessions).where(eq(portalSessions.tokenHash, tokenHash)).limit(1);
+    }).from(portalSessions).where(where).limit(1);
     return r ? { id: r.id, subjectId: r.identityId, familyId: r.familyId, expiresAt: r.expiresAt, revokedAt: r.revokedAt } : null;
   }
 

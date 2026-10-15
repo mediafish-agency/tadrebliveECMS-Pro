@@ -33,7 +33,7 @@ import { loadPortalSettings } from '../portal-state.js';
 import { PortalTokens } from '../portal-token.js';
 import { identityAtSignIn, loadIdentity, portalMe } from './identities.js';
 import { ipLinkLocked, ipVerifyLocked, phoneLockedUntil, recordAttempt } from './limits.js';
-import { PortalSessionStore, enforceSessionCap } from './sessions.js';
+import { PortalSessionStore, enforceSessionCap, lockIdentitySessions } from './sessions.js';
 
 export interface PortalAuthResult {
   response: PortalAuthResponse;
@@ -205,9 +205,10 @@ export class PortalAuthService {
     return out;
   }
 
+  /** Ends this device's family — after any refresh of the identity in flight (its successor included: Q7). */
   async logout(token: string | null): Promise<void> {
     if (!token) return;
-    await this.refreshTokens(tdb(), new Date()).revoke(token);
+    await runInTx((tx) => this.refreshTokens(tx, new Date()).revoke(token));
   }
 
   /* ------------------------------------------------------------------ shared */
@@ -230,8 +231,9 @@ export class PortalAuthService {
     return s;
   }
 
-  private refreshTokens(conn: TenantConn, now: Date): RefreshTokens {
-    return new RefreshTokens(new PortalSessionStore(conn, ctx().lang, () => now), () => now, PORTAL_REFRESH_TTL_MS);
+  /** RefreshTokens over portal_sessions; `lock` (default): the identity's session lock (sessions.ts) — `conn` a transaction. */
+  private refreshTokens(conn: TenantConn, now: Date, lock = true): RefreshTokens {
+    return new RefreshTokens(new PortalSessionStore(conn, ctx().lang, () => now, lock), () => now, PORTAL_REFRESH_TTL_MS);
   }
 
   /**
@@ -247,7 +249,9 @@ export class PortalAuthService {
     if (linkStudentId !== null && !ids.includes(linkStudentId)) throw portalError('portal_link_invalid');
     const lang = ctx().lang;
     const identity = await identityAtSignIn(tx, phone, lang, now);
-    const rt = this.refreshTokens(tx, now);
+    // one at a time with this identity's refreshes and sign-outs: the cap below sees every live family (Q7)
+    await lockIdentitySessions(tx, identity.id);
+    const rt = this.refreshTokens(tx, now, false);
     if (priorRefresh) await rt.revoke(priorRefresh);
     const refresh = await rt.issue(identity.id, meta, newFamilyId(identity.tokenVersion));
     await enforceSessionCap(tx, identity.id, refresh.familyId, now);
