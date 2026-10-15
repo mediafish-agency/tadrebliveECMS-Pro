@@ -1,0 +1,80 @@
+// «محادثات واتساب»: the page fills the shell's main area (it scrolls inside its panes, never the page), one raised card
+// with the list and the thread (pos.page.scss's master-detail inside the shell). Tokens only (docs/DESIGN.md).
+:host {
+  display: block;
+  block-size: 100%;
+}
+
+.chat {
+  container: chat / inline-size;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ecms-space-3);
+  block-size: 100%;
+  max-inline-size: 1680px;
+  margin-inline: auto;
+  padding: var(--ecms-space-4) var(--ecms-space-5) var(--ecms-space-5);
+}
+
+.head {
+  flex: none;
+}
+
+.panes {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  display: grid;
+  grid-template-columns: minmax(300px, 360px) minmax(0, 1fr);
+  background: var(--ecms-surface);
+  border-radius: var(--ecms-radius-l);
+  box-shadow: var(--ecms-elevation-1);
+  overflow: hidden;
+}
+
+.list-pane {
+  min-block-size: 0;
+  min-inline-size: 0;
+  border-inline-end: 1px solid var(--ecms-border);
+}
+
+.thread-pane {
+  min-block-size: 0;
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+  // the routed pane (the outlet's sibling) grows itself (its :host is flex: 1)
+}
+
+// one pane at a time: the list, or the thread (with «رجوع»)
+@container chat (max-width: 719.98px) {
+  .panes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .chat.has-thread .list-pane,
+  .chat.has-thread .head,
+  .chat:not(.has-thread) .thread-pane {
+    display: none;
+  }
+}
+
+@media (max-width: 959.98px) {
+  .chat {
+    padding: var(--ecms-space-3) var(--ecms-space-4) var(--ecms-space-4);
+  }
+}
+
+// a phone: edge to edge (a messaging screen), the title row stays on the list
+@media (max-width: 599.98px) {
+  .chat {
+    padding: 0;
+    gap: 0;
+  }
+  .head {
+    padding: var(--ecms-space-3) var(--ecms-space-4) var(--ecms-space-2);
+  }
+  .panes {
+    border-radius: 0;
+    box-shadow: none;
+  }
+}

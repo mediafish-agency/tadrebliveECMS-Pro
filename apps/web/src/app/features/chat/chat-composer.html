@@ -1,0 +1,63 @@
+@if (mode().mode === 'readonly') {
+  <p class="notice muted line" role="note" [attr.data-testid]="TID2.readOnly">
+    <tui-icon icon="@tui.eye" />{{ 'chat.composer.readOnly' | transloco }}
+  </p>
+} @else {
+  <div class="composer" [attr.data-testid]="TID.composer">
+    @if (mode().paused) {
+      <p class="notice warn line" role="status" [attr.data-testid]="TID2.paused"><tui-icon icon="@tui.circle-pause" />{{ 'chat.composer.paused' | transloco }}</p>
+    }
+    @if (mode().mode === 'closed') {
+      <div class="closed" [attr.data-testid]="TID.window" data-state="closed">
+        <p class="notice warn line" role="status"><tui-icon icon="@tui.clock-alert" />{{ 'chat.composer.windowClosed' | transloco }}</p>
+        @if (optedOut()) { <p class="notice muted line"><tui-icon icon="@tui.bell-off" />{{ 'chat.composer.optedOut' | transloco }}</p> }
+        <button tuiButton type="button" appearance="accent" size="m" iconStart="@tui.file-text" class="pick"
+                [disabled]="!mode().templates" (click)="pickTemplate()" [attr.data-testid]="TID.templatePicker">
+          {{ 'chat.composer.pickTemplate' | transloco }}
+        </button>
+      </div>
+    } @else {
+      <p class="window" [attr.data-testid]="TID.window" data-state="open">
+        <span class="dot" aria-hidden="true"></span>{{ windowText() }}
+      </p>
+      @if (replyTo(); as r) {
+        <div class="reply-bar">
+          <span class="reply-text"><span class="reply-who">{{ 'chat.composer.replying' | transloco: { who: replyWho() } }}</span><bdi>{{ replyText() }}</bdi></span>
+          <button tuiIconButton type="button" appearance="flat" size="xs" iconStart="@tui.x" (click)="replyTo.set(null)" [attr.data-testid]="TID2.cancelReply">
+            {{ 'chat.composer.cancelReply' | transloco }}
+          </button>
+        </div>
+      }
+      @if (picked(); as p) {
+        <div class="file-chip" [attr.data-testid]="TID2.fileChip">
+          @if (p.preview) { <img class="thumb" [src]="p.preview" alt="" /> } @else { <tui-icon class="file-ico" icon="@tui.paperclip" /> }
+          <span class="file-text"><bdi class="file-name">{{ p.file.name }}</bdi><span class="file-size">{{ p.file.size | chatSize }}</span></span>
+          <button tuiIconButton type="button" appearance="flat" size="xs" iconStart="@tui.x" (click)="dropFile()" [attr.data-testid]="TID2.removeFile">
+            {{ 'chat.composer.removeFile' | transloco }}
+          </button>
+        </div>
+        @if (captionOff()) { <p class="hint">{{ 'chat.composer.noCaption' | transloco }}</p> }
+      }
+      @if (preparing()) { <p class="hint"><tui-loader size="xs" />{{ 'chat.composer.preparing' | transloco }}</p> }
+      @if (fileError(); as err) { <p class="hint bad" role="alert" [attr.data-testid]="TID2.composeError">{{ err }}</p> }
+      <div class="row">
+        <button tuiIconButton type="button" appearance="flat" size="m" iconStart="@tui.paperclip" class="attach" [disabled]="!mode().send || preparing()"
+                (click)="browse()" [attr.data-testid]="TID.attach">{{ 'chat.composer.attach' | transloco }}</button>
+        <input #picker type="file" class="sr-only" tabindex="-1" aria-hidden="true" [accept]="accept" (change)="onPick($event)" [attr.data-testid]="TID2.file" />
+        <tui-textfield class="field" tuiTextfieldSize="m">
+          <textarea #field tuiTextarea [min]="1" [max]="6" dir="auto" [ngModel]="text()" (ngModelChange)="text.set($event)"
+                    [placeholder]="(picked() ? 'chat.composer.captionPlaceholder' : 'chat.composer.placeholder') | transloco"
+                    [attr.aria-label]="'chat.composer.label' | transloco" [attr.aria-describedby]="'chat-compose-hint'"
+                    [attr.aria-invalid]="problem() === 'too_long'" (keydown)="onKey($event)" [attr.data-testid]="TID2.text"></textarea>
+        </tui-textfield>
+        <button tuiIconButton type="button" appearance="accent" size="m" iconStart="@tui.send-horizontal" class="send rtl-flip" [disabled]="!canSend()"
+                (click)="send()" [attr.data-testid]="TID.send">{{ 'chat.composer.send' | transloco }}</button>
+      </div>
+      <p class="foot">
+        <span id="chat-compose-hint" class="kbd">{{ 'chat.composer.hint' | transloco }}</span>
+        @if (problem() === 'too_long') { <span class="bad" role="alert">{{ 'chat.composer.tooLong' | transloco }}</span> }
+        @if (showCount()) { <span class="count" [class.bad]="problem() === 'too_long'">{{ countText() }}</span> }
+      </p>
+    }
+  </div>
+}
