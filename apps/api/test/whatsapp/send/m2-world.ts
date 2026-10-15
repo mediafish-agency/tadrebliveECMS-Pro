@@ -122,8 +122,10 @@ export function inCenter<T>(c: Center, fn: () => Promise<T>, o: { user?: AuthUse
 
 /** Connect the center over the API (M1's connect) and get the whole template set approved by the fake. */
 export async function approveTemplates(w: WaWorld, host: 'a' | 'b' = 'a'): Promise<void> {
-  await connect(w, host);
   const c = host === 'a' ? w.a : w.b;
+  // already connected and approved (a second call in one test): nothing to do
+  if (Number((await one(c, sql`select count(*)::int as n from wa_templates where status = 'approved'`)).n) >= 10) return;
+  await connect(w, host);
   const before = Number((await one(c, sql`select count(*)::int as n from wa_webhook_events`)).n);
   const r = await w.call('POST', '/api/whatsapp/templates/submit', { host, who: 'admin' });
   if (r.status !== 200) throw new Error(`templates submit ${r.status} ${r.text}`);
