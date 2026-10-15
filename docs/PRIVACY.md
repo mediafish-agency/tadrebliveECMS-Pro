@@ -193,6 +193,11 @@ When the request concerns data a center entered (a student, a guardian, a staff 
 to the center owner within **5 working days**, tell the requester we have done so, and help the center act on it
 (export, correction, deletion) on its instructions.
 
+The portal's data about one mobile number (its portal account, devices, access log, login links, sign-in attempts and
+code challenges, `docs/PORTAL.md` R18–R23 and R7) is erased by the center itself, at once, with «حذف بيانات البوابة لهذا
+الرقم» on the student's page (`docs/PORTAL.md` §10.1; the platform's `otp_challenges` rows of that number and center go
+too). Support has no erasure procedure of its own for it any more.
+
 ## 7. Sub-processors
 
 | Sub-processor | Service | Data | Location |

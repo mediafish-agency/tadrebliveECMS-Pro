@@ -1952,3 +1952,56 @@ blocks). `/api/portal` likewise — A6's `PortalMeController` (me, notice, sessi
 (children, student/:id/*) — and the lead's `PortalPublicController` with A6's `PortalAuthController` under `auth/`.
 Identities and sessions are A6's alone (A7 reads them for the panel); contacts, blocks, settings and the access log are
 A7's alone (A6 reads settings and asks the resolver). The site header link's files belong to W7 for that link only.
+
+## Portal erase action «حذف بيانات البوابة لهذا الرقم» (`saas-portal-erase`, after Phase 4 went live)
+
+From int 51c2b87 (= production 3de2f57 + docs). `docs/PORTAL.md` §10.1 is the center's procedure; §13 item 9 is closed.
+The Phase 4 ownership is free (the phase is merged); its patterns are kept.
+
+**API — `POST /api/portal-admin/erase`** (`PortalAdminController.erase`, body `PortalEraseSchema`, the work in
+`apps/api/src/portal/data/portal-erase.ts` `erasePortalPhone()`): `@PortalStaff()` (404 `portal_disabled` until the
+platform made the portal available), `@Can('portal:manage')` + `canManagePortal` (admin / owner; never a teacher-limited
+user, never the front desk: 403 `forbidden`), **`@AllowReadOnly()`** (it only takes access away: review R2's rule; the
+access-decisions spec lists it, the route inventory snapshot has it). Body `PortalEraseRequest` `{phone, reason, block?,
+contacts?}` — strict (an unknown key is 422 `validation`), `phone` any Egyptian mobile format → E.164 (a landline 422),
+`reason` trimmed `PORTAL_LIMITS.eraseReasonMin` (3) – `reasonMax` (200), `block` default false, `contacts` default true.
+For that number at this center it deletes, in ONE tenant transaction (the identity row `FOR UPDATE`, then
+`lockIdentitySessions()` — a sign-in's order; a refresh waiting on the lock finds its row gone):
+- with `block`: a `portal_blocks` row (the reason, the actor) on every student the RECORD links the number to —
+  `students.guardian_phone`, `students.phone`, `portal_contacts` — whatever the settings say now; `on conflict do
+  nothing` (an existing stop is kept and not counted); each new one audited `portal-block` create (masked);
+- with `contacts`: every `portal_contacts` row of the number (any student), each audited `portal-contact` delete;
+- the identity: its `portal_access_log` rows, its `portal_sessions` rows (every family, live or not), the identity row;
+- `portal_login_links` of the number; `portal_auth_attempts` with `phone_hash = phoneHash(number)`;
+- the PLATFORM part, `otp_challenges` where `purpose = 'portal_login' and tenant_id = <center> and phone_hash = …`, in
+  its own `runInPlatformTx`, committed inside the tenant transaction just before its commit: the audit row records its
+  count, and a platform failure rolls everything back. Should the tenant commit fail after it, only the codes are gone
+  (≤ 7 days of life anyway) and repeating the erase completes it;
+- one audit row `portal-erase` (record id = the erased identity's id, or null): `phone [masked, null]`, `reason`,
+  `options {block, contacts}`, `deleted {…counts}`, `blocks`, `linkedStudents`. No audit row ever holds the number.
+
+**Answer 200 `PortalEraseResult`** — counts only: `identities` (0 / 1), `devices` (refresh families), `sessions` (rows),
+`accessLog`, `loginLinks`, `attempts`, `codes` (platform), `contacts`, `blocks` (added), `linkedStudents` (students the
+number still sees by the live rule — `PORTAL_ACCESS_RESOLVER` — after the erase: > 0 = it can sign in again).
+Idempotent: a second call (or an unknown number) answers zeros, never 404. Never touched: student records, other
+numbers, the same number at another center, other OTP purposes. **Live access ends at once**: the access token's `sub`
+names a deleted identity → 401 `token_invalid` at its next call (the guard's identity read; the live-family check would
+refuse it too — a re-created identity carrying the old `fam` is 401 `token_revoked`, proven in the spec); the refresh
+cookie's row is gone → 401 `refresh_invalid`. A later sign-in is a new identity (the privacy notice again). Side effect
+by design: the number's sign-in limits at this center restart (their rows were deleted).
+
+**Shared:** `portal.ts` `PortalEraseRequest`, `PortalEraseResult`, **`PORTAL_ERASE_PATH`** (`/api/portal-admin/erase`) —
+NOT in `routes.ts`' `API` object (a comment there points to it): that object is in the staff app's initial bundle and
+this action is used by a lazy panel only; `PORTAL_LIMITS.eraseReasonMin`; `portal-schemas.ts` `PortalEraseSchema`;
+`TID.portalAdmin.{erase(i), eraseReason, eraseBlock, eraseContacts, eraseConfirm, eraseResult, eraseDone}`. No new error
+code (validation and the existing 403 / 402 / 404 cover it). **No migration** (every table indexed on what it is
+deleted by).
+
+**Web** (`features/portal-admin/**`): the number's menu on the «البوابة» panel gains «حذف بيانات البوابة لهذا الرقم»
+when `PortalStudentAccessDto.canManage` (`PhoneRow.canErase`); `erase.dialog.ts` (`PortalEraseDialog`) explains what goes
+(sign-ins, devices, login links, «سجل الاطلاع», attempts and codes), what stays (the student's data and the number stored
+on the student's record — corrected there) and that the number can sign in again while linked unless «منع الوصول
+أيضًا»; a required reason; «منع الوصول أيضًا» (pre-ticked for a `disabled` identity); «حذف الرقم من الأرقام الإضافية
+أيضًا» only for an extra number (otherwise `contacts: false` is sent — no hidden removal); then the counts
+(`eraseSummary`) and whether the number still sees a student. `StudentPortalStore.erase()` (one action at a time; the
+panel and sessions re-read), `PortalAdminApi.erase()`. Texts in `public/i18n/portal-admin/{ar,en}.json` `erase.*`.
