@@ -512,6 +512,24 @@ export const cmsRedirects = pgTable('cms_redirects', {
   check('cms_redirects_from_chk', sql`${t.fromPath} like '/%'`),
 ]);
 
+/**
+ * cms-sync's fingerprints (Phase 6 WP-C, migration drizzle/platform/0009_cms_sync.sql; cli/cms-sync.ts): one row per
+ * CMS item the sync wrote, or found untouched and equal to the seed. `key` = the item's natural key (a page's slug, a
+ * global's key, `<kind>/<slug>` of a post or category); `row_id` = the row it was taken of (null for a global); `hash` =
+ * sha256 of the item's synced state as stored right after. An item whose state still hashes to it was not changed since,
+ * so a later sync may update it even when an admin saved it unchanged. Never granted to ecms_site_ro.
+ */
+export const cmsSyncState = pgTable('cms_sync_state', {
+  kind: text().$type<'page' | 'global' | 'post' | 'category'>().notNull(),
+  key: text().notNull(),
+  rowId: integer(),
+  hash: text().notNull(),
+  syncedAt: ts().notNull().defaultNow(),
+}, (t) => [
+  primaryKey({ name: 'cms_sync_state_pk', columns: [t.kind, t.key] }),
+  check('cms_sync_state_kind_chk', sql`${t.kind} in ('page','global','post','category')`),
+]);
+
 /* ------------------------------------------------------------------ renderer, metrics, alerts */
 
 /** The renderer's cache epoch per scope ('platform'; 't:<id>' from Phase 3), bumped in the publishing transaction. */
