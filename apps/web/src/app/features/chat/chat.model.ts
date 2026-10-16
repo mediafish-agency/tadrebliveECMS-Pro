@@ -468,10 +468,13 @@ export function composerMode(can: ChatAbilities, windowOpen: boolean, optedOut: 
 /** The details panel's actions for this user and conversation. */
 export type ChatAction = 'assign' | 'close' | 'reopen' | 'optOut' | 'optIn' | 'delete';
 
-export function contextActions(can: ChatAbilities, c: Pick<ChatConversationDto, 'status' | 'optedOut'>): ChatAction[] {
+export function contextActions(can: ChatAbilities, c: Pick<ChatConversationDto, 'status' | 'optedOut'> & Partial<Pick<ChatConversationDto, 'optOutSource'>>): ChatAction[] {
   const out: ChatAction[] = [];
   if (can.reply) {
-    out.push('assign', c.status === 'closed' ? 'reopen' : 'close', c.optedOut ? 'optIn' : 'optOut');
+    out.push('assign', c.status === 'closed' ? 'reopen' : 'close');
+    // the number's own «إيقاف» / STOP is lifted by whatsapp:manage only (R5 Q4; the API answers 403 chat_optout_keyword)
+    if (!c.optedOut) out.push('optOut');
+    else if (c.optOutSource !== 'keyword' || can.manage) out.push('optIn');
   }
   if (can.manage) out.push('delete');
   return out;

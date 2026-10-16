@@ -168,6 +168,26 @@ describe.skipIf(!w.up)('compose', () => {
     expect(await send(id, { text: 'تم إيقاف الرسائل، شكرًا لك.' })).toMatchObject({ status: 200 });
   });
 
+  it('R5 Q4: the NUMBER\'s own opt-out (its keyword) is lifted only with whatsapp:manage (the owner, an admin) — 403 chat_optout_keyword for the front desk; a staff-set one any chat:reply holder lifts', async () => {
+    await chatOn(w);
+    const patch = (body: Record<string, unknown>, who: 'secretary' | 'admin' | 'owner') => w.call('PATCH', `/api/chat/conversations/${id}`, { who, body });
+    const { row } = await inbound(w, { from: P.s1, text: 'ايقاف' }); // without the hamza (Q3)
+    const id = row.conversation_id;
+    expect((await w.call('GET', `/api/chat/conversations/${id}`, { who: 'secretary' })).json).toMatchObject({ optedOut: true, optOutSource: 'keyword' });
+    expect(await patch({ optedOut: false }, 'secretary')).toMatchObject({ status: 403, json: { code: 'chat_optout_keyword' } });
+    expect(await rowsOf(w.a, sql`select source from wa_optouts where phone_e164 = ${P.s1}`)).toEqual([{ source: 'keyword' }]);
+    // asking again (true) is harmless for the front desk; the keyword's row stays the number's
+    expect((await patch({ optedOut: true }, 'secretary')).json).toMatchObject({ optedOut: true, optOutSource: 'keyword' });
+    expect((await patch({ optedOut: false }, 'owner')).json).toMatchObject({ optedOut: false, optOutSource: null });
+    // staff-set: the front desk sets and lifts it
+    expect((await patch({ optedOut: true }, 'secretary')).json).toMatchObject({ optedOut: true, optOutSource: 'staff' });
+    expect((await patch({ optedOut: false }, 'secretary')).json).toMatchObject({ optedOut: false, optOutSource: null });
+    // the number writes it again: an admin lifts it
+    await inbound(w, { from: P.s1, text: 'STOP' });
+    expect((await patch({ optedOut: false }, 'admin')).json).toMatchObject({ optedOut: false });
+    expect(await rowsOf(w.a, sql`select 1 from wa_optouts`)).toHaveLength(0);
+  });
+
   it('paused by Meta: 409 wa_paused (reading, assigning, closing still work); the daily cap spent: 409 wa_daily_cap', async () => {
     await chatOn(w);
     const { row } = await inbound(w, { from: P.s1, text: 'مرحبًا' });

@@ -18,7 +18,9 @@
  *            (waReady), never for an opted-out template.
  *   patch    assign (a chat:reply holder: an active user, the owner or holding chat:read + chat:reply, never a
  *            teacher-limited one — else 422 chat_assignee_invalid) / unassign, close / reopen, opt-out on / off
- *            (wa_optouts, source `staff`; audited with the number masked).
+ *            (wa_optouts, source `staff`; audited with the number masked). Lifting an opt-out the NUMBER asked for (its
+ *            keyword, source `keyword`) takes whatsapp:manage (the owner included) — 403 chat_optout_keyword otherwise;
+ *            a staff-set one any chat:reply holder (R5 Q4).
  *   read     unread = 0; when it was > 0 and the center turned read receipts on, Meta's read receipt of the last inbound
  *            message (best effort: never fails the call).
  *   remove   «حذف المحادثة» (whatsapp:manage): the private storage objects FIRST, each proven gone (head) — else 503
@@ -55,6 +57,8 @@ import { approvedTemplateName, contactTemplate, isChatTemplateKind } from './cha
 export interface ChatActor {
   userId: number;
   ip: string | null;
+  /** whatsapp:manage (the owner included): may lift an opt-out the number asked for itself (R5 Q4) */
+  manage?: boolean;
 }
 
 type Tenant = TenantRecord;
@@ -295,6 +299,11 @@ export async function patchConversation(conn: TenantConn, tenant: Tenant, actor:
     }
     if (body.optedOut !== undefined) {
       const masked = maskPortalPhone(cur.phone);
+      if (!body.optedOut && actor.manage !== true) {
+        // the number's own «إيقاف» / STOP: only whatsapp:manage lifts it; a staff-set one any chat:reply holder (R5 Q4)
+        const o = await one<{ source: string }>(tx, sql`select source from wa_optouts where phone_e164 = ${cur.phone} for update`);
+        if (o?.source === 'keyword') throw waError('chat_optout_keyword');
+      }
       const r = body.optedOut
         ? await tx.execute(sql`insert into wa_optouts (phone_e164, source, opted_out_by) values (${cur.phone}, 'staff', ${actor.userId}) on conflict (phone_e164) do nothing`)
         : await tx.execute(sql`delete from wa_optouts where phone_e164 = ${cur.phone}`);

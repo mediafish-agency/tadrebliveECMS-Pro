@@ -61,6 +61,11 @@ export interface ChatConversationDto {
   lastPreview: string | null;
   /** the number asked to stop messages (wa_optouts): reminders and automatic sends skip it */
   optedOut: boolean;
+  /**
+   * who stopped them: `keyword` = the number itself («إيقاف» / STOP: only whatsapp:manage — the owner included — lifts
+   * it), `staff` = «إيقاف الرسائل لهذا الرقم» (chat:reply lifts it); null while not opted out (R5 Q4)
+   */
+  optOutSource: 'keyword' | 'staff' | null;
   matches: ChatMatch[];
 }
 

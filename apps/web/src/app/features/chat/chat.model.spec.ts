@@ -45,6 +45,10 @@ describe('access: who reads, replies, deletes', () => {
     const admin = chatAbilities(user(['chat:read', 'chat:reply', 'whatsapp:manage']));
     expect(contextActions(desk, conv(1))).toEqual(['assign', 'close', 'optOut']);
     expect(contextActions(desk, conv(1, { status: 'closed', optedOut: true }))).toEqual(['assign', 'reopen', 'optIn']);
+    // R5 Q4: the number's own opt-out (its keyword) — only whatsapp:manage lifts it; a staff-set one the front desk too
+    expect(contextActions(desk, conv(1, { optedOut: true, optOutSource: 'keyword' }))).toEqual(['assign', 'close']);
+    expect(contextActions(desk, conv(1, { optedOut: true, optOutSource: 'staff' }))).toEqual(['assign', 'close', 'optIn']);
+    expect(contextActions(admin, conv(1, { optedOut: true, optOutSource: 'keyword' }))).toEqual(['assign', 'close', 'optIn', 'delete']);
     expect(contextActions(admin, conv(1))).toEqual(['assign', 'close', 'optOut', 'delete']);
     expect(contextActions({ read: true, reply: false, manage: true }, conv(1))).toEqual(['delete']);
   });

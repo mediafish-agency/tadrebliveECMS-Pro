@@ -120,25 +120,25 @@ function seed(meId: number): ChatWorld {
   const convs: ChatConversationDto[] = [
     {
       id: 1, phone: guardian.e164, profileName: 'أم مريم', status: 'open', assignedTo: me, unread: 2, lastMessageAt: iso(8), lastInboundAt: iso(20),
-      windowOpenUntil: new Date(Date.now() + 5 * 3600_000).toISOString(), lastPreview: 'تم استلام الصور، شكرًا.', optedOut: false, matches: [maryam],
+      windowOpenUntil: new Date(Date.now() + 5 * 3600_000).toISOString(), lastPreview: 'تم استلام الصور، شكرًا.', optedOut: false, optOutSource: null, matches: [maryam],
     },
     {
       id: 2, phone: '+201112223344', profileName: 'Ahmed Samir', status: 'open', assignedTo: null, unread: 0, lastMessageAt: iso(60 * 26), lastInboundAt: iso(60 * 50),
-      windowOpenUntil: null, lastPreview: '[document]', optedOut: false,
+      windowOpenUntil: null, lastPreview: '[document]', optedOut: false, optOutSource: null,
       matches: [{ studentId: 9101, name: 'أحمد سمير', code: 'S-0101', via: 'student', archived: false }, { studentId: 9102, name: 'عمر سمير', code: 'S-0102', via: 'guardian', archived: true }],
     },
     {
       id: 3, phone: '+201223334455', profileName: null, status: 'open', assignedTo: null, unread: 1, lastMessageAt: iso(40), lastInboundAt: iso(40),
-      windowOpenUntil: new Date(Date.now() + 23 * 3600_000).toISOString(), lastPreview: 'مساء الخير، ما مواعيد مجموعة الثالث الثانوي؟', optedOut: false, matches: [],
+      windowOpenUntil: new Date(Date.now() + 23 * 3600_000).toISOString(), lastPreview: 'مساء الخير، ما مواعيد مجموعة الثالث الثانوي؟', optedOut: false, optOutSource: null, matches: [],
     },
     {
       id: 4, phone: '+201554445566', profileName: 'Karim', status: 'open', assignedTo: { id: 77, name: 'أ. كريم فؤاد' }, unread: 0, lastMessageAt: iso(60 * 30),
-      lastInboundAt: iso(60 * 30), windowOpenUntil: null, lastPreview: 'إيقاف', optedOut: true,
+      lastInboundAt: iso(60 * 30), windowOpenUntil: null, lastPreview: 'إيقاف', optedOut: true, optOutSource: 'keyword',
       matches: [{ studentId: 9103, name: 'يوسف كريم', code: 'S-0103', via: 'guardian', archived: false }],
     },
     {
       id: 5, phone: '+201009998877', profileName: 'نادية', status: 'closed', assignedTo: null, unread: 0, lastMessageAt: iso(60 * 24 * 9), lastInboundAt: iso(60 * 24 * 9),
-      windowOpenUntil: null, lastPreview: 'شكرًا لكم', optedOut: false, matches: [],
+      windowOpenUntil: null, lastPreview: 'شكرًا لكم', optedOut: false, optOutSource: null, matches: [],
     },
   ];
   const m = (id: number, p: Partial<ChatMessageDto>): ChatMessageDto => ({
@@ -227,7 +227,7 @@ async function handleChat(route: Route, w: ChatWorld): Promise<void> {
     const id = 7;
     const c: ChatConversationDto = {
       id, phone: b.phone ?? guardian.e164, profileName: null, status: 'open', assignedTo: null, unread: 0, lastMessageAt: new Date().toISOString(), lastInboundAt: null,
-      windowOpenUntil: null, lastPreview: 'نود التواصل معكم', optedOut: false, matches: [{ studentId: b.studentId, name: 'مريم خالد عبد الله', code: 'S-0012', via: 'guardian', archived: false }],
+      windowOpenUntil: null, lastPreview: 'نود التواصل معكم', optedOut: false, optOutSource: null, matches: [{ studentId: b.studentId, name: 'مريم خالد عبد الله', code: 'S-0012', via: 'guardian', archived: false }],
     };
     w.convs = [c, ...w.convs.filter((x) => x.id !== id)];
     w.threads.set(id, [{
@@ -293,7 +293,10 @@ async function handleChat(route: Route, w: ChatWorld): Promise<void> {
     const b = bodyOf(req) as { assignTo?: number | null; status?: 'open' | 'closed'; optedOut?: boolean };
     if (b.assignTo !== undefined) c.assignedTo = b.assignTo === null ? null : { id: b.assignTo, name: b.assignTo === w.meId ? 'أ. هالة سمير' : 'مستخدم' };
     if (b.status) c.status = b.status;
-    if (b.optedOut !== undefined) c.optedOut = b.optedOut;
+    if (b.optedOut !== undefined) {
+      c.optedOut = b.optedOut;
+      c.optOutSource = b.optedOut ? (c.optOutSource ?? 'staff') : null;
+    }
     return json(route, 200, c);
   }
   if (!sub && method === 'DELETE') {

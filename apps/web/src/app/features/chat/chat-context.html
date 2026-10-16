@@ -69,6 +69,7 @@
         </div>
       </dl>
       @if (c.optedOut) { <p class="hint">{{ 'chat.context.optedOutHint' | transloco }}</p> }
+      @if (c.optedOut && c.optOutSource === 'keyword') { <p class="hint">{{ 'chat.context.optedOutByNumber' | transloco }}</p> }
     </section>
 
     @if (actions().length) {

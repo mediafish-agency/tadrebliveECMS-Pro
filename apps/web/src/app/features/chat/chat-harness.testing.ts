@@ -22,7 +22,7 @@ export function conv(id: number, patch: Partial<ChatConversationDto> = {}): Chat
   return {
     id, phone: `+2010000000${String(id).padStart(2, '0')}`, profileName: null, status: 'open', assignedTo: null, unread: 0,
     lastMessageAt: new Date(NOW.getTime() - id * 60_000).toISOString(), lastInboundAt: null, windowOpenUntil: null, lastPreview: null,
-    optedOut: false, matches: [], ...patch,
+    optedOut: false, optOutSource: null, matches: [], ...patch,
   };
 }
 

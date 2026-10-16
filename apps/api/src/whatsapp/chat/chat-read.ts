@@ -13,7 +13,8 @@
  *
  * CONVERSATION — ChatConversationDto: the full E.164 number (staff), the profile name, open / closed, the assignee
  * {id, name} (null when unassigned or the user no longer exists), unread, the times, `windowOpenUntil` (last inbound +
- * WA_LIMITS.windowHours while in the future, by the database clock), the short preview, `optedOut` (wa_optouts) and the
+ * WA_LIMITS.windowHours while in the future, by the database clock), the short preview, `optedOut` (wa_optouts) + who
+ * asked for it (`optOutSource`: the number's keyword or the staff) and the
  * live matches (chat-match.ts: {studentId, name, code, via, archived} ONLY — never a balance or a note).
  *
  * THREAD — ChatMessagesPage: the newest CHAT_LIMITS.messagesPage messages first (`before` = an id: the older page), each
@@ -49,6 +50,7 @@ export interface ConversationRow {
   lastInboundAt: Date | null;
   lastPreview: string | null;
   optedOut: boolean;
+  optOutSource: 'keyword' | 'staff' | null;
   windowUntil: Date | null;
   /** last_message_at in µs since the epoch (the cursor) */
   cur: string;
@@ -58,6 +60,7 @@ export interface ConversationRow {
 const CONVERSATION_COLUMNS = sql`c.id, c.phone_e164 as phone, c.profile_name as "profileName", c.status, c.assigned_to as "assignedTo",
   u.name as "assigneeName", c.unread, c.last_message_at as "lastMessageAt", c.last_inbound_at as "lastInboundAt", c.last_preview as "lastPreview",
   exists (select 1 from wa_optouts o where o.phone_e164 = c.phone_e164) as "optedOut",
+  (select o.source from wa_optouts o where o.phone_e164 = c.phone_e164) as "optOutSource",
   case when c.last_inbound_at > now() - make_interval(hours => ${WA_LIMITS.windowHours})
     then c.last_inbound_at + make_interval(hours => ${WA_LIMITS.windowHours}) end as "windowUntil",
   (extract(epoch from c.last_message_at) * 1000000)::bigint::text as cur`;
@@ -84,6 +87,7 @@ export async function conversationDtos(conn: TenantConn, list: readonly Conversa
     windowOpenUntil: toIso(r.windowUntil),
     lastPreview: r.lastPreview ?? null,
     optedOut: r.optedOut,
+    optOutSource: r.optedOut ? (r.optOutSource ?? null) : null,
     matches: matches.get(r.phone) ?? [],
   }));
 }

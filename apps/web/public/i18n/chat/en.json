@@ -216,6 +216,7 @@
     "windowClosed": "Closed",
     "messagesState": "Messages",
     "optedOutHint": "Reminders and automatic messages are not sent to it.",
+    "optedOutByNumber": "The number’s owner asked for this; only a WhatsApp Business manager or the center owner can lift it.",
     "allowed": "Allowed",
     "optOut": "Stop messages to this number",
     "optIn": "Allow messages again",

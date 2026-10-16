@@ -404,6 +404,8 @@ export const WA_ERRORS = {
   chat_media_not_found: { status: 404, message: { ar: 'الملف غير موجود.', en: 'File not found.' } },
   /** assignment to a user who may not reply (no chat:reply, teacher-limited, inactive) */
   chat_assignee_invalid: { status: 422, message: { ar: 'لا يمكن إسناد المحادثة إلى هذا المستخدم.', en: 'The conversation cannot be assigned to this user.' } },
+  /** lifting an opt-out the NUMBER asked for (its «إيقاف» / STOP) without whatsapp:manage (R5 Q4) */
+  chat_optout_keyword: { status: 403, message: { ar: 'صاحب الرقم هو من طلب إيقاف الرسائل، ولا يرفع هذا الإيقاف إلا مدير واتساب للأعمال أو مالك المركز.', en: 'The number’s owner asked to stop messages; only a WhatsApp Business manager or the center owner can lift this.' } },
 } as const satisfies Record<string, { status: number; message: L }>;
 export type WaErrorCode = keyof typeof WA_ERRORS;
 export const WA_ERROR_CODES = Object.keys(WA_ERRORS) as WaErrorCode[];

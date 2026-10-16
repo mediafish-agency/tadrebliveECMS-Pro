@@ -184,12 +184,12 @@ describe.skipIf(!w.up)('the conversation list', () => {
     const never = await conv({ phone: P.stranger, inboundAgo: null });
     await w.a.db.execute(sql`insert into wa_optouts (phone_e164, source) values (${P.s4g}, 'keyword')`);
     const a = (await w.call('GET', `/api/chat/conversations/${fresh}`)).json;
-    expect(Object.keys(a).sort()).toEqual(['assignedTo', 'id', 'lastInboundAt', 'lastMessageAt', 'lastPreview', 'matches', 'optedOut', 'phone', 'profileName', 'status', 'unread', 'windowOpenUntil'].sort());
-    expect(a).toMatchObject({ id: fresh, phone: P.s1, profileName: 'يوسف', status: 'open', unread: 2, optedOut: false, lastPreview: 'مرحبًا', assignedTo: null });
+    expect(Object.keys(a).sort()).toEqual(['assignedTo', 'id', 'lastInboundAt', 'lastMessageAt', 'lastPreview', 'matches', 'optOutSource', 'optedOut', 'phone', 'profileName', 'status', 'unread', 'windowOpenUntil'].sort());
+    expect(a).toMatchObject({ id: fresh, phone: P.s1, profileName: 'يوسف', status: 'open', unread: 2, optedOut: false, optOutSource: null, lastPreview: 'مرحبًا', assignedTo: null });
     const until = Date.parse(a.windowOpenUntil);
     expect(until - Date.parse(a.lastInboundAt)).toBe(24 * 3600_000);
     expect(until).toBeGreaterThan(Date.now());
-    expect((await w.call('GET', `/api/chat/conversations/${old}`)).json).toMatchObject({ windowOpenUntil: null, optedOut: true });
+    expect((await w.call('GET', `/api/chat/conversations/${old}`)).json).toMatchObject({ windowOpenUntil: null, optedOut: true, optOutSource: 'keyword' });
     expect((await w.call('GET', `/api/chat/conversations/${never}`)).json).toMatchObject({ windowOpenUntil: null, lastInboundAt: null });
     expect(await w.call('GET', '/api/chat/conversations/999999')).toMatchObject({ status: 404, json: { code: 'chat_not_found' } });
     expect(await w.call('GET', '/api/chat/conversations/abc')).toMatchObject({ status: 400 });

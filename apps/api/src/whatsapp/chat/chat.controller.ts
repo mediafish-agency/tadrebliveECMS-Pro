@@ -52,7 +52,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
 import {
-  ChatListQuerySchema, ChatMessagesQuerySchema, ChatPatchSchema, ChatSendSchema, ChatStartSchema, WA_ERRORS, WA_LIMITS,
+  ChatListQuerySchema, ChatMessagesQuerySchema, ChatPatchSchema, ChatSendSchema, ChatStartSchema, WA_ERRORS, WA_LIMITS, canManageWhatsApp,
   type ChatConversationDto, type ChatConversationPage, type ChatMessageDto, type ChatMessagesPage, type ChatTemplateOption, type ChatUserRef,
 } from '@ecms/shared';
 import type { Response } from 'express';
@@ -87,7 +87,7 @@ class ChatUploadLimitFilter implements ExceptionFilter {
   }
 }
 
-const actorOf = (u: AuthUser): ChatActor => ({ userId: u.id, ip: ctx().ip ?? null });
+const actorOf = (u: AuthUser): ChatActor => ({ userId: u.id, ip: ctx().ip ?? null, manage: canManageWhatsApp(u) });
 
 @ChatApi()
 @Controller('api/chat')

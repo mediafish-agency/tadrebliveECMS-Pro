@@ -107,7 +107,7 @@ describe.skipIf(!w.up)('who may use the inbox', () => {
     expect(await w.call('GET', '/api/chat/conversations', { who: null })).toMatchObject({ status: 401 });
   });
 
-  it('read_only: reads AND writes; billing_only: 402 on every route; the inbox off: 404 chat_disabled', async () => {
+  it('read_only: reads AND writes; billing_only: 402 on every route; the inbox off: 404 chat_disabled — but «حذف المحادثة» (R5 Q2: erasure always possible)', async () => {
     const { id, mediaId } = await scene();
     for (const r of routes(id, mediaId)) {
       const res = await hit(r, 'owner', 'locked');
@@ -117,11 +117,20 @@ describe.skipIf(!w.up)('who may use the inbox', () => {
       const res = await hit(r, 'admin', 'readonly');
       expect(res.status, `${r.m} ${r.p} read_only ${res.text.slice(0, 200)}`).toBe(r.manage ? 204 : 200);
     }
+    // a second conversation (with its stored image) to erase once the inbox is off
+    const { row: r2 } = await inbound(w, { from: P.s1, type: 'image', media: b64(JPEG), caption: 'صورة' });
+    const second = { id: r2.conversation_id as number, mediaId: r2.media_id as number };
+    expect((await rowsOf(w.a, sql`select status from wa_media where id = ${second.mediaId}`))[0].status).toBe('stored');
     await w.call('PUT', '/api/whatsapp/settings', { who: 'owner', body: { chatEnabled: false } });
-    for (const r of routes(id, mediaId)) {
+    for (const r of routes(second.id, second.mediaId)) {
+      if (r.manage) continue;
       const res = await hit(r, 'owner');
       expect(res, `${r.m} ${r.p} off`).toMatchObject({ status: 404, json: { code: 'chat_disabled' } });
     }
+    const erase = routes(second.id, second.mediaId).find((r) => r.manage)!;
+    expect((await hit(erase, 'secretary')).status, 'whatsapp:manage only').toBe(403);
+    expect((await hit(erase, 'owner')).status, 'erased with the inbox off').toBe(204);
+    expect(await rowsOf(w.a, sql`select id from wa_media where id = ${second.mediaId}`)).toEqual([]);
   });
 });
 
