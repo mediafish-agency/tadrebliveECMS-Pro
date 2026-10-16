@@ -364,3 +364,259 @@ describe.skipIf(!w.up)('3. «never sent unchecked» — adversarial', () => {
     expect(after.earlier, `due ${before.due} → ${after.due} (in ${Math.round(after.due_in)} s)`).toBe(false);
   });
 });
+
+/* ======================================================================== 2. double clicks and retried requests */
+
+describe.skipIf(!w.up)('2. a double click or a retried request sends ONE message and answers a real DTO', () => {
+  const inboxReady = async () => {
+    await approveTemplates(w, 'a', { chat: true });
+    const { row } = await inbound(w, { from: PH.guardian, text: 'السلام عليكم' });
+    return row.conversation_id as number;
+  };
+
+  it('POST /api/reminders/send: the same clientKey 5 times AT ONCE → one message, one log row, five equal answers', async () => {
+    await approveTemplates(w);
+    const a = await absent();
+    const key = clientKey();
+    const rs = await Promise.all(Array.from({ length: 5 }, () => w.call('POST', '/api/reminders/send', { who: 'admin', body: { ...a.body, clientKey: key } })));
+    expect(rs.map((r) => r.status)).toEqual([200, 200, 200, 200, 200]);
+    expect(new Set(rs.map((r) => `${r.json.logId}/${r.json.messageId}`)).size).toBe(1);
+    expect(rs.filter((r) => r.json.replayed === false)).toHaveLength(1);
+    await drain(A());
+    expect(await sentMessages()).toHaveLength(1);
+    expect(await rowsOf(A(), sql`select id from reminder_log`)).toHaveLength(1);
+  });
+
+  it('two DIFFERENT clientKeys for the same reminder at once (two tabs): one 200, one 409 wa_recently_sent; then `force` sends a second on purpose', async () => {
+    await approveTemplates(w);
+    const a = await absent();
+    const rs = await Promise.all([send(a.body), send(a.body)]);
+    expect(rs.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(rs.find((r) => r.status === 409)!.json.code).toBe('wa_recently_sent');
+    await drain(A());
+    expect(await sentMessages()).toHaveLength(1);
+    const forced = await send({ ...a.body, force: true });
+    expect(forced.status).toBe(200);
+    await sleep(10);
+    await drain(A());
+    expect(await sentMessages()).toHaveLength(2);
+  });
+
+  it('a clientKey reused for another student answers the FIRST send (replayed) — nothing goes to the second student', async () => {
+    await approveTemplates(w);
+    const [a1, a2] = [await absent(), await absent()];
+    const key = clientKey();
+    const first = await w.call('POST', '/api/reminders/send', { who: 'admin', body: { ...a1.body, clientKey: key } });
+    const second = await w.call('POST', '/api/reminders/send', { who: 'admin', body: { ...a2.body, clientKey: key } });
+    expect(second.json).toMatchObject({ replayed: true, logId: first.json.logId });
+    await drain(A());
+    expect((await sentMessages()).map((m) => m.to)).toEqual([a1.phone.slice(1)]);
+  });
+
+  it('chat text: the same clientKey 5 times AT ONCE → one message to Meta, five 200 answers each a full DTO of that message', async () => {
+    const conv = await inboxReady();
+    const key = clientKey();
+    const rs = await Promise.all(Array.from({ length: 5 }, () => w.call('POST', `/api/chat/conversations/${conv}/messages`, { who: 'secretary', body: { clientKey: key, text: 'رد واحد فقط' } })));
+    expect(rs.map((r) => r.status)).toEqual([200, 200, 200, 200, 200]);
+    expect(rs.map((r) => typeof r.json?.id)).toEqual(['number', 'number', 'number', 'number', 'number']);
+    expect(new Set(rs.map((r) => r.json.id)).size).toBe(1);
+    await drain(A());
+    expect((await sentMessages()).filter((m) => m.type === 'text')).toHaveLength(1);
+  });
+
+  it('chat start: the same clientKey 3 times at once → one `contact` template, three conversation DTOs', async () => {
+    await approveTemplates(w, 'a', { chat: true });
+    const key = clientKey();
+    const rs = await Promise.all(Array.from({ length: 3 }, () => w.call('POST', '/api/chat/start', { who: 'secretary', body: { clientKey: key, studentId: A().students.s3 } })));
+    expect(rs.map((r) => r.status)).toEqual([200, 200, 200]);
+    expect(new Set(rs.map((r) => r.json?.id)).size).toBe(1);
+    await drain(A());
+    expect((await sentMessages()).filter((m) => m.type === 'template')).toHaveLength(1);
+  });
+
+  it('Q5-S6: chat media: the same clientKey 3 times at once → one message, ONE stored copy and one Meta upload (no orphan file or media row)', async () => {
+    const conv = await inboxReady();
+    const key = clientKey();
+    const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]), Buffer.from('JFIF double click')]);
+    const up = () => {
+      const fd = new FormData();
+      fd.set('file', new Blob([new Uint8Array(jpeg)], { type: 'image/jpeg' }), 'واجب.jpg');
+      fd.set('clientKey', key);
+      return w.call('POST', `/api/chat/conversations/${conv}/media`, { who: 'secretary', raw: fd });
+    };
+    const rs = await Promise.all([up(), up(), up()]);
+    expect(rs.map((r) => r.status)).toEqual([200, 200, 200]);
+    expect(new Set(rs.map((r) => r.json?.id)).size).toBe(1);
+    await drain(A());
+    expect((await sentMessages()).filter((m) => m.type === 'image')).toHaveLength(1);
+    const media = await rowsOf(A(), sql`select m.id, (select count(*)::int from wa_messages x where x.media_id = m.id) as used from wa_media m where m.direction = 'out'`);
+    const uploads = (await w.control<any[]>('/__calls')).filter((c) => c.method === 'POST' && c.path.endsWith('/media')).length;
+    expect({ outMedia: media.length, unused: media.filter((m) => m.used === 0).length, uploads }, 'Q5-S6').toEqual({ outMedia: 1, unused: 0, uploads: 1 });
+  });
+});
+
+/* ======================================================================== 4. the daily cap */
+
+describe.skipIf(!w.up)('4. the daily cap', () => {
+  it('counts accepted + queued: /send refuses at the cap (409 wa_daily_cap); chat replies queued past it fail wa_daily_cap; ONE notification that Cairo day', async () => {
+    await approveTemplates(w, 'a', { chat: true });
+    await A().db.execute(sql`update wa_settings set daily_cap = 2`);
+    const r1 = await queuedReminder();
+    void r1;
+    await queuedReminder();
+    const third = await send((await absent()).body);
+    expect([third.status, third.json?.code, third.json?.details?.cap]).toEqual([409, 'wa_daily_cap', 2]);
+    await drain(A());
+    expect(await sentMessages()).toHaveLength(2);
+    // the inbox answers 409 once the cap is spent (accepted today); a reply queued just before the cap was reached fails
+    const { row } = await inbound(w, { from: PH.guardian, text: 'سؤال' });
+    const reply = await w.call('POST', `/api/chat/conversations/${row.conversation_id}/messages`, { who: 'secretary', body: { clientKey: clientKey(), text: 'رد' } });
+    expect([reply.status, reply.json?.code]).toEqual([409, 'wa_daily_cap']);
+    await A().db.execute(sql`update wa_settings set daily_cap = 3`);
+    const ok1 = await w.call('POST', `/api/chat/conversations/${row.conversation_id}/messages`, { who: 'secretary', body: { clientKey: clientKey(), text: 'رد ١' } });
+    const ok2 = await w.call('POST', `/api/chat/conversations/${row.conversation_id}/messages`, { who: 'secretary', body: { clientKey: clientKey(), text: 'رد ٢' } });
+    expect([ok1.status, ok2.status]).toEqual([200, 200]);
+    // two passes (the second reply to the same number waits for the pair spacing)
+    await drain(A());
+    await makeDue();
+    await drain(A());
+    expect(await sentMessages()).toHaveLength(3);
+    const rows = await outboxOf(A());
+    expect(rows.filter((x) => x.status === 'failed' && x.last_error === 'wa_daily_cap')).toHaveLength(1);
+    expect(await notifs('whatsapp.cap_reached')).toHaveLength(1);
+    // more refused rows the same day: still one notification
+    await A().db.execute(sql`update wa_settings set daily_cap = 4`);
+    await w.call('POST', `/api/chat/conversations/${row.conversation_id}/messages`, { who: 'secretary', body: { clientKey: clientKey(), text: 'رد ٣' } });
+    await w.call('POST', `/api/chat/conversations/${row.conversation_id}/messages`, { who: 'secretary', body: { clientKey: clientKey(), text: 'رد ٤' } });
+    for (let i = 0; i < 3; i++) {
+      await makeDue();
+      await drain(A());
+    }
+    expect((await outboxOf(A())).filter((x) => x.last_error === 'wa_daily_cap').length).toBeGreaterThanOrEqual(2);
+    expect(await notifs('whatsapp.cap_reached')).toHaveLength(1);
+  });
+
+  it('read receipts and center OTP codes never count; a 131047 switch counts its message once', async () => {
+    await approveTemplates(w, 'a', { chat: true, readReceipts: true } as never);
+    await A().db.execute(sql`update wa_settings set read_receipts = true, daily_cap = 100`);
+    const { row } = await inbound(w, { from: PH.guardian, text: 'مرحبًا' });
+    expect((await w.call('POST', `/api/chat/conversations/${row.conversation_id}/read`, { who: 'secretary' })).status).toBe(200);
+    expect(await waSentToday(A().conn)).toBe(0);
+    const r = await waSendNow(A().conn, A().tenant, { to: PH.s3g, payload: { type: 'template', template: otpTemplateMessage('123987', 'ar') }, opaque: 'otp:q5:1' });
+    expect(r.kind).toBe('accepted');
+    expect(await waSentToday(A().conn)).toBe(0);
+    // a reminder whose free text Meta refuses with 131047 (the window closed after all): the template goes instead, counted once
+    await w.control('/__env', { windowErrors: 'sync' });
+    await A().db.execute(sql`update wa_conversations set last_inbound_at = now() - interval '1 hour'`);
+    const g = await oneOf<{ guardian_phone: string }>(A(), sql`select guardian_phone from students where id = ${A().students.s1}`);
+    expect(g.guardian_phone).toBe(PH.guardian);
+    const sid = await addSession(A(), A().seed.g1);
+    await mark(A(), sid, A().students.s1, 'absent');
+    expect((await send({ kind: 'absence', studentId: A().students.s1, ref: { sessionId: sid } })).status).toBe(200);
+    await w.control('/__clock', { advanceMs: 25 * 3600_000 });
+    await drain(A());
+    await drain(A());
+    expect(await waSentToday(A().conn)).toBe(1);
+  });
+});
+
+/* ======================================================================== 6. 131047 */
+
+describe.skipIf(!w.up)('6. 131047 → the template exactly once', () => {
+  it('a duplicated failed webhook, then 131047 on the template itself: one template sent, then failed — never a loop', async () => {
+    await approveTemplates(w);
+    await w.control('/__env', { autoStatuses: false });
+    // the window open (an inbound), so the reminder goes as free text with the template as its alt
+    await inbound(w, { from: PH.guardian, text: 'شكرًا' });
+    const sid = await addSession(A(), A().seed.g1);
+    await mark(A(), sid, A().students.s1, 'absent');
+    const r = await send({ kind: 'absence', studentId: A().students.s1, ref: { sessionId: sid } });
+    expect(r.status).toBe(200);
+    await drain(A());
+    const [text] = await sentMessages();
+    expect(text.type).toBe('text');
+    // Meta: the free text failed (131047), delivered TWICE
+    const before = await eventsCount(A());
+    await w.control('/__status', { wamid: text.wamid, status: 'failed', errorCode: 131047, duplicate: true });
+    await statusWebhook(w, 'a', { wamid: text.wamid, status: 'failed', errorCode: 131047, opaque: text.opaque, to: text.to });
+    await settle(A(), before, 2);
+    await makeDue();
+    await drain(A());
+    const sent = await sentMessages();
+    expect(sent.map((m) => m.type)).toEqual(['text', 'template']);
+    // the template fails with 131047 too (it never should — a template opens the window): failed, nothing more
+    const before2 = await eventsCount(A());
+    await w.control('/__status', { wamid: sent[1].wamid, status: 'failed', errorCode: 131047 });
+    await settle(A(), before2, 1);
+    await makeDue();
+    await drain(A());
+    expect((await sentMessages()).length).toBe(2);
+    expect((await outboxOf(A()))[0]).toMatchObject({ m_status: 'failed' });
+  });
+});
+
+/* ======================================================================== 7. a pause from any Graph call */
+
+describe.skipIf(!w.up)('7. a pause (401 / 190 / 131031) from any call → once, ONE notification, every kind falls back', () => {
+  const paused = async () => (await rowsOf(A(), sql`select paused_reason from wa_settings`))[0].paused_reason as string | null;
+
+  for (const [label, trigger] of [
+    ['an outbox send', async () => {
+      await queuedReminder();
+      await w.control('/__faults', { path: '/messages', kind: 'error', code: 190, times: 1 });
+      await drain(A());
+    }],
+    ['a read receipt', async () => {
+      await A().db.execute(sql`update wa_settings set read_receipts = true, chat_enabled = true`);
+      const { row } = await inbound(w, { from: PH.guardian, text: 'مرحبًا' });
+      await w.control('/__faults', { path: '/messages', kind: 'error', code: 190, times: 1 });
+      await w.call('POST', `/api/chat/conversations/${row.conversation_id}/read`, { who: 'secretary' });
+    }],
+    ['a media download', async () => {
+      await w.control('/__faults', { path: '/', kind: 'error', code: 190, times: 1 });
+      const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from('JFIF pause')]);
+      const before = await eventsCount(A());
+      await w.control('/__inbound', { from: PH.guardian, type: 'image', media: jpeg.toString('base64'), mime: 'image/jpeg' });
+      await settle(A(), before, 1);
+    }],
+    ['the templates sync', async () => {
+      await w.control('/__faults', { path: 'message_templates', kind: 'error', code: 190, times: 1 });
+      await w.call('POST', '/api/whatsapp/templates/sync', { who: 'admin' });
+    }],
+    ['an account ban (131031 on a send)', async () => {
+      await queuedReminder();
+      await w.control('/__faults', { path: '/messages', kind: 'error', code: 131031, times: 1 });
+      await drain(A());
+    }],
+  ] as const) {
+    it(`${label}: paused once, one notification; the boot all \`link\`, /send 409 wa_use_link for every kind, chat 409 wa_paused, automatic rows kept (not sent)`, async () => {
+      await approveTemplates(w, 'a', { chat: true });
+      await trigger();
+      await drain(A());
+      expect(await paused(), label).not.toBeNull();
+      expect(await notifs('whatsapp.paused')).toHaveLength(1);
+      const boot = await w.call('GET', '/api/boot', { who: 'admin' });
+      expect(Object.values(boot.json.whatsapp.kinds)).toEqual(Object.values(boot.json.whatsapp.kinds).map(() => 'link'));
+      expect(boot.json.whatsapp).toMatchObject({ active: false, paused: true });
+      for (const kind of ['absence', 'due', 'result', 'exam'] as const) {
+        const r = await send({ kind, studentId: A().students.s1, ref: kind === 'absence' || kind === 'result' ? { sessionId: 1 } : kind === 'exam' ? { examId: 1 } : {} });
+        expect([kind, r.json?.code]).not.toEqual([kind, 'wa_daily_cap']);
+        if (r.status === 409) expect(r.json.code).toBe('wa_use_link');
+      }
+      const a = await absent();
+      const r = await send(a.body);
+      expect([r.status, r.json?.code]).toEqual([409, 'wa_use_link']);
+      const conv = (await rowsOf(A(), sql`select id from wa_conversations limit 1`))[0];
+      if (conv) {
+        const c = await w.call('POST', `/api/chat/conversations/${conv.id}/messages`, { who: 'secretary', body: { clientKey: clientKey(), text: 'x' } });
+        expect([c.status, c.json?.code]).toEqual([409, 'wa_paused']);
+      }
+      // the OTP route: not ready at once (the pause dropped the cached readiness)
+      await A().db.execute(sql`update wa_settings set otp_enabled = true`);
+      expect(await w.app.get(WaOtpCenterRoute, { strict: false }).ready(A().tenant.id)).toBe(false);
+      // a second refusal of the same episode: no second notification
+      await drain(A());
+      expect(await notifs('whatsapp.paused')).toHaveLength(1);
+    });
+  }
+});
