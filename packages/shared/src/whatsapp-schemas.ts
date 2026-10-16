@@ -60,6 +60,13 @@ export const WaSettingsWriteSchema = z.object({
 /** POST WA_PATHS.test (WaTestRequest). */
 export const WaTestSchema = z.object(credentials).strict();
 
+/**
+ * POST WA_PATHS.webhook (WaWebhookSetupRequest): `replace: true` only after the refusal `wa_app_webhook_in_use` was
+ * shown and confirmed («استبدال العنوان»): the app's webhook goes to ECMS instead of the other system. An empty body
+ * (or none) never replaces.
+ */
+export const WaWebhookSetupSchema = z.preprocess((v) => v ?? {}, z.object({ replace: z.boolean().optional() }).strict());
+
 /** POST WA_PATHS.register (WaRegisterRequest): the 6-digit two-step PIN. */
 export const WaRegisterSchema = z.object({ pin: z.string().regex(/^\d{6}$/, 'pin') }).strict();
 

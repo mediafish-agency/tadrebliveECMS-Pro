@@ -16,7 +16,7 @@
  */
 import { sql } from 'drizzle-orm';
 import {
-  WA_LIMITS, WHATSAPP_PROCESSOR_NOTICE, waHookUrl, type WaErrorCode, type WaQuality, type WaSettingsDto, type WaSettingsWrite, type WaTestRequest,
+  WA_HOOK_PATH_PREFIX, WA_LIMITS, WHATSAPP_PROCESSOR_NOTICE, waHookUrl, type WaErrorCode, type WaQuality, type WaSettingsDto, type WaSettingsWrite, type WaTestRequest,
   type WaTestResult, type WaWebhookSetupResult,
 } from '@ecms/shared';
 import { accessMessage } from '../../auth/subscription-access.js';
@@ -33,7 +33,7 @@ import { afterCommit } from '../../modules/notifications/bus.js';
 import { waAppSecretAad, waTokenAad } from '../contracts.js';
 import { waError } from '../wa-http.js';
 import { loadWaSettings, type WaSettingsRow } from '../wa-state.js';
-import { waGraph } from './graph.js';
+import { waGraph, type WaGraphError } from './graph.js';
 import { checkWaCredentials, toTestResult, type WaCandidate, type WaCheckOutcome } from './wa-check.js';
 import { loadRoute, newHookKey, newVerifyToken, openAppSecret, openToken, type WaRouteRow } from './wa-creds.js';
 import { waConfigChanged } from './wa-listeners.js';
@@ -348,30 +348,66 @@ async function usable(tenant: TenantRecord): Promise<{ s: WaSettingsRow; r: WaRo
   return { s, r: r!, token: tok.value, appSecret: sec.value };
 }
 
-/** POST WA_PATHS.webhook «ضبط الاستقبال تلقائيًا»: subscribe the app (the handshake hits our URL) and the WABA. */
-export async function setupWaWebhook(tenant: TenantRecord, actor: WaActor): Promise<WaWebhookSetupResult> {
+/** Is a callback URL one of OURS — the platform hook origin + WA_HOOK_PATH_PREFIX, any key (an older one after
+ * «تغيير الرابط», a re-run)? */
+export function isOurHookUrl(callback: string, origin = waHookOrigin()): boolean {
+  try {
+    const u = new URL(callback);
+    return u.origin === new URL(origin).origin && u.pathname.startsWith(WA_HOOK_PATH_PREFIX);
+  } catch {
+    return false;
+  }
+}
+
+/** The hostname of a callback URL (never its path or query); '-' when it is not a URL. */
+const hostOf = (callback: string): string => {
+  try {
+    return new URL(callback).hostname || '-';
+  } catch {
+    return '-';
+  }
+};
+
+/** A Graph refusal of the app's subscriptions (GET or POST) as the setup's code. */
+const subscriptionError = (e: WaGraphError): string =>
+  e.kind === 'transport' || (e.httpStatus ?? 0) >= 500 ? 'wa_graph_unavailable' : e.code === 190 ? 'wa_app_secret_invalid' : 'wa_test_failed';
+
+/**
+ * POST WA_PATHS.webhook «ضبط الاستقبال تلقائيًا»: subscribe the app (the handshake hits our URL) and the WABA. FIRST the
+ * app's current subscriptions (GET /{app}/subscriptions): an ACTIVE `whatsapp_business_account` one whose callback is
+ * not ours (another system: an Odoo, another platform) is never replaced without `replace: true` — the answer is
+ * `wa_app_webhook_in_use` with {host} (its hostname only). Another CENTER on the same app is refused at save already
+ * (`wa_app_in_use`). A replacement is audited with the host it replaced.
+ */
+export async function setupWaWebhook(tenant: TenantRecord, actor: WaActor, o: { replace?: boolean } = {}): Promise<WaWebhookSetupResult> {
   const { s, r, token, appSecret } = await usable(tenant);
   const url = waHookUrl(waHookOrigin(), r.hookKey);
   const g = waGraph();
-  const result = async (code: string): Promise<WaWebhookSetupResult> => {
+  const appAuth = { app: { appId: r.appId!, appSecret } };
+  const result = async (code: string, details?: { host: string }): Promise<WaWebhookSetupResult> => {
     const now = await loadRoute(platformDb(), tenant.id);
-    return { ok: code === 'ok', code, url, subscribedAt: toIso(now?.subscribedAt), verifiedAt: toIso(now?.verifiedAt) };
+    return { ok: code === 'ok', code, ...(details ? { details } : {}), url, subscribedAt: toIso(now?.subscribedAt), verifiedAt: toIso(now?.verifiedAt) };
   };
+  const current = await g.call<{ data?: { object?: unknown; callback_url?: unknown; active?: unknown }[] }>('GET', `${r.appId}/subscriptions`, { auth: appAuth });
+  if (!current.ok) return result(subscriptionError(current.error));
+  const foreign = (Array.isArray(current.data.data) ? current.data.data : []).find((x) =>
+    x && x.object === 'whatsapp_business_account' && x.active !== false && typeof x.callback_url === 'string' && x.callback_url && !isOurHookUrl(x.callback_url));
+  const replaced = foreign ? hostOf(foreign.callback_url as string) : null;
+  if (replaced && o.replace !== true) return result('wa_app_webhook_in_use', { host: replaced });
   const app = await g.call('POST', `${r.appId}/subscriptions`, {
-    auth: { app: { appId: r.appId!, appSecret } }, write: false,
+    auth: appAuth, write: false,
     json: { object: 'whatsapp_business_account', callback_url: url, verify_token: r.verifyToken, fields: WA_WEBHOOK_FIELDS.join(',') },
   });
-  if (!app.ok) {
-    const e = app.error;
-    return result(e.kind === 'transport' || (e.httpStatus ?? 0) >= 500 ? 'wa_graph_unavailable' : e.code === 190 ? 'wa_app_secret_invalid' : 'wa_test_failed');
-  }
+  if (!app.ok) return result(subscriptionError(app.error));
   const waba = await g.call('POST', `${s.wabaId}/subscribed_apps`, { auth: { token }, write: false });
   if (!waba.ok) {
     const e = waba.error;
     return result(e.kind === 'transport' || (e.httpStatus ?? 0) >= 500 ? 'wa_graph_unavailable' : e.pause === 'token_invalid' ? 'wa_token_invalid' : 'wa_test_failed');
   }
   await runInTx(async (tx) => {
-    await audit(tx, { userId: actor.userId, model: 'wa-settings', recordId: 1, action: 'update', changes: { webhookSubscribed: true }, ip: actor.ip });
+    await audit(tx, {
+      userId: actor.userId, model: 'wa-settings', recordId: 1, action: 'update', changes: { webhookSubscribed: true, ...(replaced ? { replacedHost: replaced } : {}) }, ip: actor.ip,
+    });
     await runInPlatformTx((ptx) => ptx.execute(sql`update wa_routes set subscribed_at = now(), updated_at = now() where tenant_id = ${tenant.id}`));
   });
   return result('ok');

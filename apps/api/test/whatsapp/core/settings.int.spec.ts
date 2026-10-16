@@ -214,6 +214,51 @@ describe.skipIf(!w.up)('settings: test, webhook, rotate, disconnect', () => {
     expect(acct.fields).toEqual(expect.arrayContaining(['messages', 'message_template_status_update', 'template_category_update']));
   });
 
+  it('«ضبط الاستقبال تلقائيًا» never takes over another system\'s webhook: wa_app_webhook_in_use with the host only; `replace: true` does (audited); ours (an older key, a re-run) and an inactive one pass', async () => {
+    await w.call('PUT', '/api/whatsapp/settings', { who: 'admin', body: credsA() });
+    const ODOO = 'https://odoo.example.com/whatsapp/webhook/8f3k2?db=production&token=secret-of-odoo';
+    const callback = async () => (await w.control<any[]>('/__accounts')).find((x) => x.phoneNumberId === A.phoneNumberId)!.callbackUrl as string | null;
+    // this test's setups only (the audit log outlives resetWa)
+    const seen = (await rowsOf(w.a, sql`select coalesce(max(id), 0)::int as id from audit_log`))[0].id as number;
+    const setups = async () => (await rowsOf(w.a, sql`select changes from audit_log where model = 'wa-settings' and changes ? 'webhookSubscribed' and id > ${seen} order by id`)).map((x) => x.changes);
+    await w.control('/__accounts', { phoneNumberId: A.phoneNumberId, callbackUrl: ODOO });
+    const refused = await w.call('POST', '/api/whatsapp/settings/webhook', { who: 'admin' });
+    expect(refused.status).toBe(200);
+    expect(refused.json).toMatchObject({ ok: false, code: 'wa_app_webhook_in_use', details: { host: 'odoo.example.com' } });
+    for (const part of ['/whatsapp/webhook', '8f3k2', 'db=production', 'secret-of-odoo']) expect(refused.text, part).not.toContain(part);
+    expect(await callback(), 'Odoo keeps its webhook').toBe(ODOO);
+    expect(await setups()).toEqual([]);
+    // an empty or a false `replace` never replaces; a malformed body is refused
+    expect((await w.call('POST', '/api/whatsapp/settings/webhook', { who: 'admin', body: { replace: false } })).json.code).toBe('wa_app_webhook_in_use');
+    expect((await w.call('POST', '/api/whatsapp/settings/webhook', { who: 'admin', body: { replace: 'yes' } })).status).toBeGreaterThanOrEqual(400);
+    expect(await callback()).toBe(ODOO);
+    // replaced on purpose (after the confirm): ours now, verified, audited with the host it replaced
+    const replaced = await w.call('POST', '/api/whatsapp/settings/webhook', { who: 'admin', body: { replace: true } });
+    expect(replaced.json).toMatchObject({ ok: true, code: 'ok', verifiedAt: expect.any(String) });
+    expect(await callback()).toBe(replaced.json.url);
+    expect(await setups()).toEqual([{ webhookSubscribed: true, replacedHost: 'odoo.example.com' }]);
+    // ours again (a re-run), and ours with an OLDER key after «تغيير الرابط»: no refusal, no replacedHost
+    expect((await w.call('POST', '/api/whatsapp/settings/webhook', { who: 'admin' })).json).toMatchObject({ ok: true });
+    await w.call('POST', '/api/whatsapp/settings/rotate-hook', { who: 'admin' });
+    expect((await w.call('POST', '/api/whatsapp/settings/webhook', { who: 'admin' })).json).toMatchObject({ ok: true });
+    // an inactive subscription of another system is not in use
+    await w.control('/__accounts', { phoneNumberId: A.phoneNumberId, callbackUrl: ODOO, callbackActive: false });
+    expect((await w.call('POST', '/api/whatsapp/settings/webhook', { who: 'admin' })).json).toMatchObject({ ok: true });
+    expect((await setups()).map((c) => c.replacedHost ?? null)).toEqual(['odoo.example.com', null, null, null]);
+  });
+
+  it('«ضبط الاستقبال تلقائيًا»: the subscriptions check failing keeps the mapping — 5xx → wa_graph_unavailable, 190 → wa_app_secret_invalid, else wa_test_failed; nothing subscribed', async () => {
+    await w.call('PUT', '/api/whatsapp/settings', { who: 'admin', body: credsA() });
+    for (const [fault, code] of [[{ kind: 'http500' }, 'wa_graph_unavailable'], [{ kind: 'error', code: 190 }, 'wa_app_secret_invalid'], [{ kind: 'error', code: 100 }, 'wa_test_failed']] as const) {
+      await w.control('/__faults', { path: '/subscriptions', times: 1, ...fault });
+      const r = await w.call('POST', '/api/whatsapp/settings/webhook', { who: 'admin' });
+      expect(r.json, code).toMatchObject({ ok: false, code });
+    }
+    const calls = (await w.control<any[]>('/__calls')).filter((c) => c.path.endsWith('/subscriptions'));
+    expect(calls.filter((c) => c.method === 'POST')).toEqual([]);
+    expect((await w.control<any[]>('/__accounts')).find((x) => x.phoneNumberId === A.phoneNumberId)!.callbackUrl).toBeNull();
+  });
+
   it('rotate-hook: a new key and verify token — the old URL is 404 at once; disconnect removes the credentials and the route', async () => {
     const before = await connect(w, 'a', { enable: false });
     const oldKey = String(before.webhook.url).split('/').pop();

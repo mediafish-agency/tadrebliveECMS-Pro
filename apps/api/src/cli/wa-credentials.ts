@@ -11,7 +11,10 @@
  *       center's database, the App Secret in the platform's route («حفظ»);
  *   … --tenant <slug> --status            the connection's public fields (waSettingsDto, viewer not the owner) and each
  *                                          template's kind / language / status / reason (listWaTemplates);
- *   … --tenant <slug> --setup-webhook     «ضبط الاستقبال تلقائيًا» (setupWaWebhook): Meta's app subscription + the WABA's;
+ *   … --tenant <slug> --setup-webhook     «ضبط الاستقبال تلقائيًا» (setupWaWebhook): Meta's app subscription + the WABA's —
+ *                                          an app whose webhook goes to ANOTHER system (an Odoo…) is refused
+ *                                          (`refused: wa_app_webhook_in_use {"host":…}`) unless `--replace-foreign` is
+ *                                          added (that system then stops receiving: only when you are sure);
  *   … --tenant <slug> --submit-templates  «إرسال القوالب للمراجعة» (submitWaTemplates), then the templates;
  *   … --tenant <slug> --sync-templates    «تحديث حالة القوالب» (syncWaTemplates, no audit row), then the templates.
  *
@@ -35,7 +38,7 @@ import { saveWaSettings, setupWaWebhook, waSettingsDto, type WaActor } from '../
 import { listWaTemplates, submitWaTemplates, syncWaTemplates } from '../whatsapp/core/wa-templates.service.js';
 import { runCli, UsageError } from './run.js';
 
-const USAGE = 'wa-credentials.js --tenant <slug> (--stdin < creds.txt | --status | --setup-webhook | --submit-templates | --sync-templates)';
+const USAGE = 'wa-credentials.js --tenant <slug> (--stdin < creds.txt | --status | --setup-webhook [--replace-foreign] | --submit-templates | --sync-templates)';
 const KEYS = ['phoneNumberId', 'wabaId', 'appId', 'token', 'appSecret'] as const;
 const MODES = ['stdin', 'status', 'setup-webhook', 'submit-templates', 'sync-templates'] as const;
 type Mode = (typeof MODES)[number];
@@ -126,13 +129,14 @@ export async function waCredentials(argv: string[], io: WaCredentialsIo = {}): P
   const { values } = parseArgs({
     args: argv, strict: true,
     options: {
-      tenant: { type: 'string' }, stdin: { type: 'boolean' }, status: { type: 'boolean' }, 'setup-webhook': { type: 'boolean' },
+      tenant: { type: 'string' }, stdin: { type: 'boolean' }, status: { type: 'boolean' }, 'setup-webhook': { type: 'boolean' }, 'replace-foreign': { type: 'boolean' },
       'submit-templates': { type: 'boolean' }, 'sync-templates': { type: 'boolean' },
     },
   });
   const modes = MODES.filter((m) => values[m] === true);
   if (modes.length !== 1) throw new UsageError(modes.length ? `choose ONE of --${modes.join(', --')}` : 'choose a mode: --stdin, --status, --setup-webhook, --submit-templates or --sync-templates');
   const mode: Mode = modes[0]!;
+  if (values['replace-foreign'] && mode !== 'setup-webhook') throw new UsageError('--replace-foreign goes with --setup-webhook only');
   if (!values.tenant) throw new UsageError('--tenant <slug> is required');
   const [tenant] = await platformDb().select().from(tenants).where(eq(tenants.slug, values.tenant));
   if (!tenant) throw new UsageError(`center '${values.tenant}' not found`);
@@ -144,7 +148,7 @@ export async function waCredentials(argv: string[], io: WaCredentialsIo = {}): P
     const db: TenantDb = drizzle({ client: pool, schema: tenantSchema, casing: 'snake_case' });
     const conn = db as unknown as TenantConn;
     const c: ReqCtx = { kind: 'tenant', tenant, db, platformDb: platformDb(), lang: 'en', host: '' };
-    const lines = await runWithContext(c, () => run(mode, tenant, conn, body));
+    const lines = await runWithContext(c, () => run(mode, tenant, conn, body, values['replace-foreign'] === true));
     if (typeof lines === 'string') {
       err(lines);
       return 1;
@@ -164,7 +168,7 @@ export async function waCredentials(argv: string[], io: WaCredentialsIo = {}): P
 }
 
 /** One mode in the center's context: its output lines, or a refusal line. */
-async function run(mode: Mode, tenant: TenantRecord, conn: TenantConn, body: Record<string, string> | null): Promise<string[] | string> {
+async function run(mode: Mode, tenant: TenantRecord, conn: TenantConn, body: Record<string, string> | null, replace: boolean): Promise<string[] | string> {
   switch (mode) {
     case 'stdin': {
       const d = await saveWaSettings(tenant, body!, OPS);
@@ -175,8 +179,8 @@ async function run(mode: Mode, tenant: TenantRecord, conn: TenantConn, body: Rec
     case 'status':
       return [...connectionLines(tenant.slug, await waSettingsDto(conn, tenant, { isOwner: false })), ...templateLines(await listWaTemplates(conn))];
     case 'setup-webhook': {
-      const r: WaWebhookSetupResult = await setupWaWebhook(tenant, OPS);
-      if (!r.ok) return `refused: ${r.code}`;
+      const r: WaWebhookSetupResult = await setupWaWebhook(tenant, OPS, { replace });
+      if (!r.ok) return `refused: ${r.code}${r.details ? ` ${JSON.stringify(r.details)}` : ''}`;
       return [webhookLine(r.url, r.verifiedAt, r.subscribedAt)];
     }
     case 'submit-templates':

@@ -261,10 +261,17 @@ export interface WaAcceptNoticeRequest {
 }
 
 /** POST API WA_PATHS.webhook «ضبط الاستقبال تلقائيًا»: subscribe the app (POST /{app}/subscriptions) and the WABA (POST /{waba}/subscribed_apps). */
+/** POST WA_PATHS.webhook: `replace` = take over an app whose webhook goes to another system (after the confirm). */
+export interface WaWebhookSetupRequest {
+  replace?: boolean;
+}
+
 export interface WaWebhookSetupResult {
   ok: boolean;
   /** 'ok' or a WaErrorCode */
   code: string;
+  /** `wa_app_webhook_in_use`: the host the app's webhook goes to now (the hostname only: never its path or query) */
+  details?: { host: string };
   /** the three below: M1 sends them with every answer of its own; a client also reads a bare {ok, code} */
   url?: string;
   subscribedAt?: string | null;
@@ -373,6 +380,14 @@ export const WA_ERRORS = {
   wa_register_failed: { status: 422, message: { ar: 'تعذّر تسجيل الرقم. تحقق من رمز PIN وحاول مرة أخرى.', en: 'The number could not be registered. Check the PIN and try again.' } },
   /** phone_number_id is already connected to another active center */
   wa_phone_in_use: { status: 409, message: { ar: 'هذا الرقم مربوط بمركز آخر.', en: 'This number is connected to another center.' } },
+  /**
+   * «ضبط الاستقبال تلقائيًا» found the app's webhook going to ANOTHER system (an Odoo, another platform): never replaced
+   * without `replace: true` after the confirm; details {host} fill `{host}` (the hostname only)
+   */
+  wa_app_webhook_in_use: { status: 409, message: {
+    ar: 'تطبيق Meta هذا يرسل إشعارات واتساب بالفعل إلى عنوان آخر ({host}). استبداله يوقف استقبال ذلك النظام. استخدم تطبيقًا مخصصًا للمركز، أو اضبط العنوان يدويًا إن كنت متأكدًا.',
+    en: 'This Meta app already sends its WhatsApp notifications to another address ({host}). Replacing it stops that system from receiving them. Use an app dedicated to the center, or set the address manually if you are sure.',
+  } },
   /** the Meta app (app_id) is already another active center's: one app has ONE webhook address, it would take theirs (R5 Q5) */
   wa_app_in_use: { status: 409, message: { ar: 'تطبيق Meta هذا مربوط بمركز آخر. أنشئ تطبيقًا خاصًا بمركزك على Meta واستخدم بياناته.', en: 'This Meta app is connected to another center. Create your center’s own app on Meta and use its details.' } },
   /** Meta did not answer (timeout, 5xx) */
@@ -423,7 +438,7 @@ export const WA_PATHS = {
   settings: '/api/whatsapp/settings',
   /** POST WaTestRequest (WaTestResult) */
   test: '/api/whatsapp/settings/test',
-  /** POST (WaWebhookSetupResult) «ضبط الاستقبال تلقائيًا» */
+  /** POST WaWebhookSetupRequest (WaWebhookSetupResult) «ضبط الاستقبال تلقائيًا» (another system's webhook: refused unless `replace`) */
   webhook: '/api/whatsapp/settings/webhook',
   /** POST (WaSettingsDto): a new hook key and verify token (the old URL stops at once) */
   rotateHook: '/api/whatsapp/settings/rotate-hook',

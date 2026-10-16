@@ -39,6 +39,9 @@
  *          `message_template_status_update` webhook; env.rejectTemplates[name] rejects with that reason instead;
  *          env.reclassify[name] then sends `template_category_update`.
  *   DELETE {waba}/message_templates?name= → {success: true}
+ *   GET    {app}/subscriptions?access_token=<appId>|<appSecret> → {data: [{object: 'whatsapp_business_account',
+ *          callback_url, active, fields}]} — none until a POST (or a test's /__accounts {callbackUrl, callbackActive}:
+ *          another system's webhook on the same app);
  *   POST   {app}/subscriptions?access_token=<appId>|<appSecret> {object, callback_url, verify_token, fields} → Meta's
  *          handshake first: GET callback_url?hub.mode=subscribe&hub.challenge=<n>&hub.verify_token=… must answer the
  *          challenge (else 400 code 2200 «Callback verification failed»); then {success: true}. GET → {data: [...]}.
@@ -82,6 +85,8 @@ export interface FakeMetaAccount {
   pin: string;
   registered: boolean;
   callbackUrl: string | null;
+  /** GET {app}/subscriptions' `active` of that callback (default true; a test sets false for a paused subscription) */
+  callbackActive?: boolean;
   verifyToken: string | null;
   fields: string[];
   /** POST {waba}/subscribed_apps happened */
@@ -428,7 +433,9 @@ export class FakeMeta {
       const [appId, secret] = appToken.split('|');
       const app = this.accountOf(target);
       if (!app || app.appId !== target || appId !== app.appId || secret !== app.appSecret) return [400, graphError(190, 'Invalid OAuth access token signature.')];
-      if (method === 'GET') return [200, { data: app.callbackUrl ? [{ object: 'whatsapp_business_account', callback_url: app.callbackUrl, active: true, fields: app.fields.map((name) => ({ name, version: 'v26.0' })) }] : [] }];
+      if (method === 'GET') {
+        return [200, { data: app.callbackUrl ? [{ object: 'whatsapp_business_account', callback_url: app.callbackUrl, active: app.callbackActive !== false, fields: app.fields.map((name) => ({ name, version: 'v26.0' })) }] : [] }];
+      }
       if (method === 'DELETE') {
         app.callbackUrl = null;
         return [200, { success: true }];
@@ -449,6 +456,7 @@ export class FakeMeta {
       }
       if (!ok) return [400, graphError(2200, 'Callback verification failed with the following errors: HTTP Status Code = 403')];
       app.callbackUrl = callback;
+      app.callbackActive = true;
       app.verifyToken = verify;
       app.fields = String(body['fields'] ?? 'messages').split(',').map((f) => f.trim()).filter(Boolean);
       return [200, { success: true }];
