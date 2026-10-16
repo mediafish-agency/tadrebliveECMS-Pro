@@ -956,9 +956,9 @@ replaced files kept 30 nights. Nothing changes for Phase 1 beyond `FILES_DIR` be
 #### Spaces + CDN for the media (Phase 5)
 
 With `MEDIA_STORAGE=spaces` the API writes every uploaded image (the platform's library, every center's, the logo's
-copy for its site) to its own bucket (`files/<rel>`, public-read, `Cache-Control: public, max-age=31536000, immutable`,
-Content-MD5) and the pages link them through the bucket's CDN; the inbox's files (Phase 5 WhatsApp) go to `private/…`
-(private: the CDN refuses them, only the API reads them). The database keeps the relative `/files/…` paths, so the
+copy for its site) to the bucket (`[<MEDIA_S3_PREFIX>/]files/<rel>`, public-read, `Cache-Control: public,
+max-age=31536000, immutable`, Content-MD5) and the pages link them through the bucket's CDN; the inbox's files (Phase 5
+WhatsApp) go to `[<MEDIA_S3_PREFIX>/]private/…` (private: the CDN refuses them, only the API reads them). The database keeps the relative `/files/…` paths, so the
 switch is a setting, both ways (docs/SITE.md §5.1). Code: `core/storage/spaces-store.ts` (aws4fetch, ≤ 4 uploads at
 once, a HEAD cache), the media CLIs `dist/cli/media-check.js` and `dist/cli/media-migrate.js`. A failed upload answers
 503 `media_storage_unavailable` (no row is written; the editor tries again); a Spaces outage leaves the CDN serving
@@ -1008,7 +1008,8 @@ folder `ecms/media`, beside the off-site backups' crypt remote (`ecms-offsite:` 
 
 - *The risk the owner accepted:* the API's key (`MEDIA_S3_KEY`) is the backups' key (or another key of that bucket:
   DO's keys are per bucket, never per folder), so whoever holds `api.env` could read, overwrite or delete the encrypted
-  backups (never decrypt them: the crypt passwords are not in `api.env`). What the code guarantees instead: the API's
+  backups (not decrypt them: the crypt passwords are in `rclone.conf`, not `api.env` — though the `ecms` user, which
+  runs the backups, reads both). What the code guarantees instead: the API's
   stores and the media CLIs never name a key outside `ecms/media/` (`core/storage/spaces-store.ts` refuses it before a
   request exists); the probes stay below it; the nightly mirror reads that folder only and no backup command names the
   crypt root (§6.2); the backups' objects are private (`acl = private`), so the CDN — enabled on the bucket for the
@@ -1016,13 +1017,15 @@ folder `ecms/media`, beside the off-site backups' crypt remote (`ecms-offsite:` 
 - *The runbook, in order:* 1. deploy the release with `MEDIA_S3_PREFIX` (media-setup.sh refuses a folder on an older
   release: its API would refuse `MEDIA_CDN_BASE` with a path at its next start); 2. the console: «Restrict File
   Listing» ON and the **CDN ENABLED** on the backups' bucket (TTL 1 day); 3. `bash scripts/ops/media-setup.sh
-  --shared-backup-bucket` (answers: `fra1`, the bucket, `ecms/media`, an empty line, the backups' key, their secret —
-  or the same six lines on standard input with `--from-stdin`): it requires that bucket (rclone.conf's
-  `[ecms-offsite]`), a folder that is not the crypt root `ecms` nor a folder around it nor crypt-shaped, and the
-  backups' secret with their key; `api.env` gets `MEDIA_S3_BUCKET=<bucket>`, `MEDIA_S3_PREFIX=ecms/media`,
+  --shared-backup-bucket` (answers: the bucket's region — `[spaces]`' endpoint —, the bucket, `ecms/media`, an empty
+  line, the backups' key, their secret — or the same six lines on standard input with `--from-stdin`): it requires that
+  bucket (rclone.conf's `[ecms-offsite]`) in that region, a folder that is not the crypt root `ecms` nor a folder
+  around it nor crypt-shaped, and the backups' secret with their key; `api.env` gets `MEDIA_S3_BUCKET=<bucket>`, `MEDIA_S3_PREFIX=ecms/media`,
   `MEDIA_CDN_BASE=https://<bucket>.<region>.cdn.digitaloceanspaces.com/ecms/media`; `caddy.env` gets
   `ECMS_MEDIA_ORIGIN=https://<bucket>.<region>.cdn.digitaloceanspaces.com` and `ECMS_MEDIA_CDN=…/ecms/media`;
-  `rclone.conf` is not changed; 4. the flip below, unchanged; its step 4 is `MEDIA_REMOTE=spaces:<bucket>/ecms/media`.
+  `rclone.conf` is not changed; 4. the flip below, unchanged; before its step 4 (`MEDIA_REMOTE=spaces:<bucket>/ecms/media`)
+  install this release's `deploy/ecms-backup.sh` as `/usr/local/bin/ecms-backup.sh` (§6.1: a hand-installed copy; the
+  one of before refuses a `MEDIA_REMOTE` with a folder — WARN, exit 1, nothing copied).
 - *Checks after the flip:* the bucket's `ecms/` holds `media/` plus the same encrypted names as before (DO console);
   `rclone --config /etc/ecms/rclone.conf lsf ecms-offsite:db/daily/` lists the nights as before; images link
   `https://<bucket>.<region>.cdn.digitaloceanspaces.com/ecms/media/files/…`.
