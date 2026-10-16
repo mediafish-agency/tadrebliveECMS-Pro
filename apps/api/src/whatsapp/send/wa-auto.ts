@@ -25,8 +25,10 @@
  * (wa.me or API, failed ones ignored), the same number, not opted out. Valid → re-rendered from the current data (the
  * window decides text or template again, M1's waOutbox.refresh) and its reminder_log row (channel `wa_api`, sent_by
  * null) written; invalid → cancelled with `skipped:<reason>` (M1's waOutbox.cancel: wa_outbox.last_error,
- * wa_messages.error_title). A row the pass could not check (a database error, the time budget) is pushed
- * AUTO_CHECK_POSTPONE_SEC later: never sent unchecked. While the center is
+ * wa_messages.error_title). A row the pass could not check (a database error, the time budget) is pushed to at least
+ * AUTO_CHECK_POSTPONE_SEC from now (never earlier than it was due). The result's `cleared` lists the valid rows: the
+ * drain's pass claims no other automatic row (a check that throws or finds the center unavailable clears none; a row
+ * queued during the pass waits for the next one) — never sent unchecked. While the center is
  * locked or WhatsApp inactive nothing is checked: M1's worker sends nothing then and expires them after 24 hours.
  */
 import { HttpException, Logger } from '@nestjs/common';
@@ -228,6 +230,8 @@ interface AutoRow {
 export interface AutoCheckResult {
   checked: number;
   released: number;
+  /** the rows released (valid): the only automatic rows the drain's pass may claim (M1's pre-send result) */
+  cleared: number[];
   /** by reason */
   skipped: Record<string, number>;
   postponed: number;
@@ -277,7 +281,7 @@ const errorCode = (e: HttpException): string => {
 
 /** The re-check of the center's automatic sends about to fall due (see the file comment). Never throws for one row. */
 export async function waAutoPreSend(db: TenantConn, tenant: TenantRecord): Promise<AutoCheckResult> {
-  const out: AutoCheckResult = { checked: 0, released: 0, skipped: {}, postponed: 0 };
+  const out: AutoCheckResult = { checked: 0, released: 0, cleared: [], skipped: {}, postponed: 0 };
   const horizon = sql`now() + make_interval(secs => ${AUTO_CHECK_HORIZON_SEC})`;
   const due = await rows<AutoRow>(db, sql`
     select o.id, o.phone_e164 as phone, o.message_id as "messageId", o.student_id as "studentId", coalesce(m.ref, '{}'::jsonb) as ref
@@ -310,10 +314,14 @@ export async function waAutoPreSend(db: TenantConn, tenant: TenantRecord): Promi
     if (reason) {
       await skip(db, row, reason);
       out.skipped[reason] = (out.skipped[reason] ?? 0) + 1;
-    } else out.released++;
+    } else {
+      out.released++;
+      out.cleared.push(row.id);
+    }
   }
-  // everything due soon that this pass did not check waits for the next pass: never sent unchecked
-  const rest = await db.execute(sql`update wa_outbox set due_at = now() + make_interval(secs => ${AUTO_CHECK_POSTPONE_SEC}), updated_at = now()
+  // everything due soon that this pass did not check waits for the next pass: never sent unchecked — and never SOONER
+  // than it was due (a row due after the postponement keeps its due time: Q5-S4)
+  const rest = await db.execute(sql`update wa_outbox set due_at = greatest(due_at, now() + make_interval(secs => ${AUTO_CHECK_POSTPONE_SEC})), updated_at = now()
     where status = 'queued' and source = 'auto' and lock_token is null and due_at <= ${horizon}
       and not (id = any(${pgArray(checked)}::int[]))`);
   out.postponed = rest.rowCount ?? 0;

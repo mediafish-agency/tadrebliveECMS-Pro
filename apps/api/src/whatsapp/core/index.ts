@@ -13,7 +13,7 @@
  */
 export { waGraph, WaGraphClient, type WaGraphError, type WaGraphResult } from './graph.js';
 export { byoCredentialsSource, centerCredentials, type CredsCheck } from './wa-creds.js';
-export { drainWaCenter, hasWaWork, registerWaPreSend, type WaDrainOptions, type WaDrainResult, type WaPreSend } from './wa-drain.js';
+export { drainWaCenter, hasWaWork, registerWaPreSend, type WaDrainOptions, type WaDrainResult, type WaPreSend, type WaPreSendResult } from './wa-drain.js';
 export {
   defaultInboundSink, inboundShape, isOptOutKeyword, registerWaInboundSink, storeInboundMessage, waInboundSink, type WaInboundMessage, type WaInboundSink,
   type WaInboundStored,

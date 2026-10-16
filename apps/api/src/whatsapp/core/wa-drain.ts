@@ -1,13 +1,16 @@
 /**
  * OWNER: M1. One pass of a center's WhatsApp worker — drainWaCenter(db, tenant), registered with wa-wake.ts:
  *   1. the stored webhook events (wa-processor.ts) — ALWAYS, whatever the center's state: inbound is kept;
- *   2. housekeeping: a `sending` row whose lease ran out (a crash mid-call) is in doubt; an in-doubt row older than
+ *   2. housekeeping: a `sending` row whose lease ran out (a crash mid-call) is in doubt; a QUEUED row still holding a
+ *      dead pass's claim (its lease ran out: the process died between the claim and the send) is freed, so the pre-send
+ *      check sees it (Q5-S1); an in-doubt row older than
  *      WA_LIMITS.inDoubtResolveMin becomes `failed_unknown` (its message failed); a queued row due more than 24 h ago
  *      expires (a locked center's automatic sends — WA_LIMITS.autoExpireHours — and anything a long pause held back);
  *   3. a paused connection is probed every WA_PAUSE_PROBE_MIN minutes (the connection test of the saved credentials);
  *   4. pending inbound media downloads (≤ 5 a pass) while the credentials work;
  *   5. the outbox — only while WhatsApp is ACTIVE (available + the notice + enabled + not paused) and the center may run
- *      jobs (status active, not billing_only): rows claimed SKIP LOCKED with a lease + a token, sent ONE AT A TIME
+ *      jobs (status active, not billing_only): rows claimed SKIP LOCKED with a lease + a token (an automatic row only
+ *      when this pass's pre-send check cleared it), sent ONE AT A TIME
  *      (serial per center), at most 10 a second (WA_MIN_SEND_GAP_MS), the pair spacing and the daily cap per row
  *      (wa-outbox.ts sendOutboxRow).
  * Budget: WA_DRAIN_BUDGET_MS / WA_DRAIN_MAX_SENDS per pass; the result says when the next row falls due (the idle
@@ -34,8 +37,15 @@ const log = new Logger('WaDrain');
 /**
  * A check run right before a center's sends, inside the drain (serial per center: no send of this pass is claimed before
  * it returns). M2 registers the automatic sends' re-check (whatsapp/send/wa-auto.ts waAutoPreSend); null = none.
+ * It resolves the ids of the AUTOMATIC rows (`source = 'auto'`) it cleared: the pass claims no other automatic row — a
+ * check that throws, finds the center unavailable, or did not see a row (queued during the pass, its budget spent) sends
+ * none of them (Q5-S2 / S3: never sent unchecked; the next pass checks them).
  */
-export type WaPreSend = (db: TenantConn, tenant: TenantRecord) => Promise<unknown>;
+export interface WaPreSendResult {
+  /** the automatic rows this check cleared to go now */
+  cleared: readonly number[];
+}
+export type WaPreSend = (db: TenantConn, tenant: TenantRecord) => Promise<WaPreSendResult | void>;
 let preSend: WaPreSend | null = null;
 /** Register (or clear) the pre-send check; returns the one it replaces. */
 export function registerWaPreSend(fn: WaPreSend | null): WaPreSend | null {
@@ -93,6 +103,9 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** The housekeeping of step 2; resolves {unknown, expired}. */
 async function housekeeping(db: TenantConn, tenantId: number): Promise<{ unknown: number; expired: number }> {
+  // a dead pass's claim on a row it never sent: freed, so this pass's pre-send check sees it (never sent unchecked)
+  await db.execute(sql`update wa_outbox set lease_until = null, lock_token = null
+    where status = 'queued' and lock_token is not null and lease_until < now()`);
   // the intent was written, the answer never came (a crash, a lease run out): in doubt — never resent blindly
   await db.execute(sql`update wa_outbox set status = 'in_doubt', lease_until = null, lock_token = null, updated_at = now(),
     last_error = coalesce(last_error, 'interrupted'), in_doubt_at = coalesce(in_doubt_at, now())
@@ -112,10 +125,12 @@ async function housekeeping(db: TenantConn, tenantId: number): Promise<{ unknown
   return { unknown: unknown.length, expired: expired.length };
 }
 
-async function claim(db: TenantConn, token: string): Promise<(OutboxRow & { due_at: Date })[]> {
+/** Claim the next due rows; an automatic row only when this pass's pre-send check cleared it (`autoCleared`). */
+async function claim(db: TenantConn, token: string, autoCleared: readonly number[]): Promise<(OutboxRow & { due_at: Date })[]> {
   const got = await all<OutboxRow & { due_at: Date }>(db, sql`
     update wa_outbox set lease_until = now() + make_interval(secs => ${WA_LIMITS.outboxLeaseSec}), lock_token = ${token}
     where id in (select id from wa_outbox where status = 'queued' and due_at <= now() and (lease_until is null or lease_until < now())
+        and (source <> 'auto' or id = any(${sql.param([...autoCleared])}::int[]))
       order by due_at, id limit ${CLAIM_BATCH} for update skip locked)
     returning id, idem_key, kind, source, phone_e164, conversation_id, message_id, payload, alt_payload, status, attempts, due_at`);
   return got.sort((a, b) => new Date(a.due_at).getTime() - new Date(b.due_at).getTime() || a.id - b.id);
@@ -203,10 +218,16 @@ export async function drainWaCenter(db: TenantConn, tenant: TenantRecord, o: WaD
     else if (!active) out.skipped = 'inactive';
     else if (locked) out.skipped = 'locked';
     if (sendable) {
+      // the automatic rows go only once checked by this pass (none without a pre-send check, none when it fails)
+      let autoCleared: readonly number[] = [];
       if (preSend) {
-        await preSend(db, tenant).catch((e: unknown) => log.warn({ msg: 'pre-send check failed', tenant: tenant.slug, err: e instanceof Error ? e.message.split('\n')[0] : String(e) }));
+        const r = await preSend(db, tenant).catch((e: unknown) => {
+          log.warn({ msg: 'pre-send check failed', tenant: tenant.slug, err: e instanceof Error ? e.message.split('\n')[0] : String(e) });
+          return undefined;
+        });
+        if (r && Array.isArray(r.cleared)) autoCleared = r.cleared.filter((id) => Number.isSafeInteger(id));
       }
-      await sendLoop(db, tenant, c.creds, c.settings.dailyCap, o, out);
+      await sendLoop(db, tenant, c.creds, c.settings.dailyCap, o, out, autoCleared);
     }
   }
   let next = out.paused ? WA_PAUSE_PROBE_MIN * 60_000 : await nextDueIn(db, sendable, mediaOk);
@@ -216,7 +237,9 @@ export async function drainWaCenter(db: TenantConn, tenant: TenantRecord, o: WaD
   return out;
 }
 
-async function sendLoop(db: TenantConn, tenant: TenantRecord, creds: SendContext['creds'], dailyCap: number, o: WaDrainOptions, out: WaDrainResult): Promise<void> {
+async function sendLoop(
+  db: TenantConn, tenant: TenantRecord, creds: SendContext['creds'], dailyCap: number, o: WaDrainOptions, out: WaDrainResult, autoCleared: readonly number[],
+): Promise<void> {
   const token = newLockToken();
   const ctx: SendContext = { db, tenant, creds, token: creds.token, sentToday: await waSentToday(db), dailyCap, paused: false, capNotified: false };
   const started = Date.now();
@@ -227,7 +250,7 @@ async function sendLoop(db: TenantConn, tenant: TenantRecord, creds: SendContext
   let lastCall = 0;
   const stop = () => ctx.paused || Date.now() - started >= budget || calls >= maxSends;
   outer: while (!stop()) {
-    const rows = await claim(db, token);
+    const rows = await claim(db, token, autoCleared);
     if (!rows.length) break;
     for (let i = 0; i < rows.length; i++) {
       if (stop()) {

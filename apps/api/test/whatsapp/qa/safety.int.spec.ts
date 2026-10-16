@@ -254,7 +254,7 @@ describe.skipIf(!w.up)('3. automatic sends are re-checked through the real seams
 });
 
 describe.skipIf(!w.up)('3. «never sent unchecked» — adversarial', () => {
-  it('Q5-S1: a crashed drain\'s claim (a queued row still holding a dead lock token, its lease run out) is sent WITHOUT the re-check — to a student re-marked present and to an opted-out number', async () => {
+  it('Q5-S1 (fixed): a crashed drain\'s claim (a queued row still holding a dead lock token, its lease run out) is freed and re-checked — never sent to a student re-marked present or to an opted-out number', async () => {
     const one = await autoAbsence();
     // a second automatic absence to another guardian, who then opts out by the keyword
     const sid2 = await addSession(A(), A().seed.g1, { lessonNo: 5 });
@@ -275,7 +275,7 @@ describe.skipIf(!w.up)('3. «never sent unchecked» — adversarial', () => {
     expect(await sentMessages()).toHaveLength(0);
   });
 
-  it('Q5-S2: the re-check failing AS A WHOLE (a database error on its batch read) lets the drain send the due automatic rows unchecked', async () => {
+  it('Q5-S2 (fixed): the re-check failing AS A WHOLE (a database error on its batch read) clears no automatic row — the drain sends none unchecked', async () => {
     const k = await autoAbsence();
     await saveSheet(A(), k.sessionId, [{ studentId: k.studentId, status: 'present' }]);
     await makeDue();
@@ -292,7 +292,7 @@ describe.skipIf(!w.up)('3. «never sent unchecked» — adversarial', () => {
     expect((await outboxOf(A()))[0]).toMatchObject({ status: 'cancelled', last_error: 'skipped:student_not_absent' });
   });
 
-  it('Q5-S2: …and the re-check\'s readiness read failing closed (waReady → «not available») returns «nothing goes out now» while the drain, which read it fine, sends the rows unchecked', async () => {
+  it('Q5-S2 (fixed): …and the re-check\'s readiness read failing closed (waReady → «not available») clears nothing — the drain, which read it fine, sends no automatic row', async () => {
     const k = await autoAbsence();
     await saveSheet(A(), k.sessionId, [{ studentId: k.studentId, status: 'present' }]);
     await makeDue();
@@ -325,7 +325,7 @@ describe.skipIf(!w.up)('3. «never sent unchecked» — adversarial', () => {
     expect(await rowsOf(A(), sql`select channel from reminder_log`)).toEqual([{ channel: 'wa_api' }]);
   });
 
-  it('Q5-S3: an automatic row queued (delay 0) DURING a long send pass is claimed by that pass without any re-check — a student re-marked present gets the absence alert', async () => {
+  it('Q5-S3 (fixed): an automatic row queued (delay 0) DURING a long send pass is not claimed by that pass (it was not checked) — a student re-marked present gets no absence alert', async () => {
     await approveTemplates(w);
     // a long pass: 11 one-click reminders (two claim batches) and a slow Meta
     for (let i = 0; i < 11; i++) await queuedReminder();
@@ -347,7 +347,7 @@ describe.skipIf(!w.up)('3. «never sent unchecked» — adversarial', () => {
     expect((await sentMessages()).filter((m) => m.to === auto.phone_e164.slice(1))).toHaveLength(0);
   });
 
-  it('Q5-S4: the re-check\'s postponement moves an UNCHECKED row\'s due time EARLIER (due in 85 s → in 60 s)', async () => {
+  it('Q5-S4 (fixed): the re-check\'s postponement never moves an UNCHECKED row\'s due time earlier (due in 85 s stays 85 s)', async () => {
     const k = await autoAbsence();
     // 500 automatic rows due now fill the re-check's batch (rows without a message: «invalid», cancelled at once)
     await A().db.execute(sql`insert into wa_outbox (idem_key, kind, source, phone_e164, payload, due_at)
