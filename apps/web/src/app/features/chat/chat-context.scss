@@ -1,0 +1,174 @@
+// The conversation's details: the contact, the students, the facts, the actions.
+:host {
+  display: block;
+}
+
+.ctx {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ecms-space-4);
+  padding: var(--ecms-space-4);
+}
+
+.ctx-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ecms-space-2);
+}
+.ctx-title {
+  flex: 1;
+  margin: 0;
+  font: var(--ecms-font-heading);
+}
+
+.who {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+}
+.av {
+  background: var(--ecms-ink);
+  color: var(--ecms-on-ink);
+  font-weight: 600;
+  margin-block-end: var(--ecms-space-1);
+}
+.name {
+  font: var(--ecms-font-heading);
+  overflow-wrap: anywhere;
+}
+.phone-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.phone {
+  unicode-bidi: isolate;
+  font-variant-numeric: tabular-nums;
+  color: var(--ecms-text-2);
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  &:empty { display: none; }
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  border-radius: var(--ecms-radius-pill);
+  background: var(--ecms-surface-2);
+  color: var(--ecms-text-2);
+  font: var(--ecms-font-caption);
+  line-height: 22px;
+  tui-icon { font-size: 13px; }
+  &.warn { background: var(--ecms-warn-bg); color: var(--ecms-warn); }
+}
+
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ecms-space-2);
+  padding-block-start: var(--ecms-space-3);
+  border-block-start: 1px solid var(--ecms-border);
+  h3 { margin: 0; font: var(--ecms-font-label); color: var(--ecms-text-2); }
+}
+
+.match {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ecms-space-2);
+  padding: var(--ecms-space-2) var(--ecms-space-3);
+  border-radius: var(--ecms-radius-m);
+  background: var(--ecms-surface-2);
+}
+.m-text {
+  flex: 1 1 140px;
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+}
+.m-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.m-sub {
+  font: var(--ecms-font-caption);
+  color: var(--ecms-text-2);
+}
+.archived {
+  color: var(--ecms-warn);
+}
+
+.unknown {
+  display: flex;
+  gap: var(--ecms-space-2);
+  padding: var(--ecms-space-3);
+  border-radius: var(--ecms-radius-m);
+  background: var(--ecms-surface-2);
+  color: var(--ecms-text);
+  tui-icon { font-size: 20px; color: var(--ecms-text-2); flex: none; }
+  > span { display: flex; flex-direction: column; gap: 2px; }
+}
+
+.hint {
+  margin: 0;
+  font: var(--ecms-font-caption);
+  color: var(--ecms-text-2);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ecms-space-3);
+  margin: 0;
+}
+.fact {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+  dt { font: var(--ecms-font-caption); color: var(--ecms-text-2); }
+  dd { margin: 0; display: flex; align-items: baseline; gap: 6px; min-inline-size: 0; overflow-wrap: anywhere; font: var(--ecms-font-body); font-weight: 500; }
+  dd.warn { color: var(--ecms-warn); }
+  &.wide { grid-column: 1 / -1; }
+}
+.you {
+  margin-inline-start: 4px;
+  color: var(--ecms-text-2);
+  font-weight: 400;
+}
+.dot {
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+  background: var(--ecms-muted);
+  flex: none;
+  align-self: center;
+  &.on { background: var(--ecms-ok); }
+}
+
+.actions {
+  .act { inline-size: 100%; justify-content: flex-start; }
+}
+
+.menu-hint {
+  margin: 4px 8px 6px;
+  max-inline-size: 260px;
+  font: var(--ecms-font-caption);
+  color: var(--ecms-text-2);
+}
+.opt-check {
+  margin-inline-start: auto;
+  font-size: 16px;
+}
+
+// a column on a wide page: no «إغلاق»
+@container chat (min-width: 1080px) {
+  .ctx-close { display: none; }
+}

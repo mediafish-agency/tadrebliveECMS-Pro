@@ -311,7 +311,7 @@ export class StudentPortalPanel {
         return;
       }
       await this.dialogs.open<void, LoginLinkDialogData>(PortalLoginLinkDialog, {
-        data: { link: view, masked: this.masked(r.phone), centerName: this.i18n.l(this.app.displayName()) },
+        data: { link: view, masked: this.masked(r.phone), centerName: this.i18n.l(this.app.displayName()), studentId: this.recordId() },
         label: this.i18n.t('portalAdmin.link.title'), size: 's', destroyRef: this.destroyRef,
       });
     } catch (e) {

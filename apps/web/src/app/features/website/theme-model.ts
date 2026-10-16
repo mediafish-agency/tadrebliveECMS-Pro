@@ -28,6 +28,13 @@ export function themeDraftOf(s: Pick<CenterSiteSettingsDto, 'themeKey' | 'tokens
 /** Picking another theme starts from its own colours, corners and font (the center may change them after). */
 export const pickTheme = (key: SiteThemeKey): ThemeDraft => ({ key, choice: themeDefaults(key) });
 
+/**
+ * «التصميم» is editable only once the saved settings are known: the draft follows them (a linkedSignal), so a colour
+ * typed or a theme picked while they were still loading was silently replaced when they arrived (the final follow-up's
+ * door gate: website.spec «the design…» lost its colour under load).
+ */
+export const themeEditable = (canEditSite: boolean, settings: object | null | undefined): boolean => canEditSite && !!settings;
+
 export const sameChoice = (a: ThemeDraft, b: ThemeDraft): boolean =>
   a.key === b.key && a.choice.primary.toUpperCase() === b.choice.primary.toUpperCase() && a.choice.accent.toUpperCase() === b.choice.accent.toUpperCase()
   && a.choice.radius === b.choice.radius && a.choice.fontPair === b.choice.fontPair;

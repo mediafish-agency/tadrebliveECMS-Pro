@@ -9,10 +9,12 @@ platform DPIA, retention).
   the Personal Data Protection Center ("PDPC"). Statements marked **[legal]** must be confirmed by a lawyer licensed in
   Egypt; statements marked **[owner]** need an owner decision. Nothing here is legal advice.
 - **Public texts** derived from this file: `docs/design/copy/legal/privacy.md` and `legal/cookies.md` (drafts).
-- **Extensions:** the student and guardian portal DPIA (`docs/PORTAL.md`, Phase 4) extends this document; center
-  websites (Phase 3) add the consent-stamp rules of §6 of the design.
+- **Extensions:** the student and guardian portal DPIA (`docs/PORTAL.md`, Phase 4) and the WhatsApp Business / inbox
+  DPIA (`docs/WHATSAPP.md`, Phase 5) extend this document; center websites (Phase 3) add the consent-stamp rules of §6 of
+  the design.
 - **Owners of the controls:** A1 (`commerce/retention.job.ts`, OTP, leads, analytics relay), S1 (consent banner,
-  `site.js`, CSP), A2 (CMS media), W1 (admin tooling for requests), I1 (backups, logs, hosting), O1 (Odoo addons).
+  `site.js`, CSP), A2 (CMS media), W1 (admin tooling for requests), I1 (backups, logs, hosting), O1 (Odoo addons);
+  Phase 5: P (`whatsapp/retention.ts`, the WhatsApp notice), S1 (the media bucket, CDN and its backup mirror).
 
 ## 1. Roles
 
@@ -21,6 +23,7 @@ platform DPIA, retention).
 | Visitors, leads, signups, OTP challenges, consent, analytics, platform admins, center owners as customers, billing customers | **Controller** | [Company legal name] |
 | Everything a center enters into its own tenant database: students (mostly minors), guardians, staff, payments, marks, attendance, WhatsApp send logs, LMS links | **Processor** on the center's instructions | The center |
 | Center websites' inquiries (Phase 3) and the portal's identities, devices, sign-in attempts, login links and access log (Phase 4, `docs/PORTAL.md` §1) | Processor | The center |
+| A center's own WhatsApp Business connection (Phase 5, `docs/WHATSAPP.md` §1): its messages, conversations, profile names, media files, statuses, send queue, Meta's raw events, opt-outs | Processor | The center (Meta is the center's own provider under its own contract, not a sub-processor of ours **[legal]**) |
 
 Consequences:
 - The terms of service carry a **data processing annex** (to be drafted **[legal]**) covering: processing only on
@@ -46,16 +49,20 @@ Consequences:
 | P10 | Consent record | Site visitors | `ecms_consent=v<ver>.<a><m>.<ts>` | Browser cookie | Remember and prove the choice | Legal obligation | — | 180 days |
 | P11 | Platform staff | Platform admins | name, email, phone, role, TOTP secret (sealed), recovery hashes, audit trail of actions | `platform_admins`, `platform_audit` | Access control and accountability | Contract (employment); legitimate interest | — | §3 R14 **[owner]** |
 | P12 | Rate limiting and abuse prevention | Anyone using public forms | `ip_hash` with a **daily-rotating salt** (HKDF from `ECMS_SECRET_KEY` and the Cairo date) | leads, signups, OTP tables | Limits counted in the DB | Legitimate interest | — | Unlinkable after the day; deleted with its row |
-| P13 | CMS media | People shown in site images, testimonial authors | images (metadata stripped on upload), alt text, testimonial name/role/governorate | `cms_media`, CMS pages | Marketing content | **Written consent** for testimonials and photos of people | Public | While published + consent record |
+| P13 | CMS media | People shown in site images, testimonial authors | images (metadata stripped on upload), alt text, testimonial name/role/governorate | `cms_media`, CMS pages; the files under `FILES_DIR`, or the media bucket (DigitalOcean Spaces, public-read `files/…`) behind its CDN once `MEDIA_STORAGE=spaces` | Marketing content | **Written consent** for testimonials and photos of people | Public (a deleted image may stay at the CDN edge up to 1 day) | While published + consent record; the off-site mirror 30 nights after deletion (R29) |
 | P14 | Server logs | Anyone | IP address, path (tokens redacted by `redactPath`), status, user agent; `/r/*`, `/s/*`, `/__preview/*` skipped in Caddy logs | Caddy logs, journald | Security, debugging | Legitimate interest | — | §3 R15 **[owner]** |
-| P15 | Backups | Everyone in the platform DB and every tenant DB | full dumps | VPS `/var/backups/ecms` (14 days); DigitalOcean Spaces, `rclone crypt` encrypted (30 daily + 12 monthly) | Recovery | Legitimate interest; security obligation | Hosting provider (encrypted at rest by us) | 14 days local; ≤ 12 months off-site |
+| P15 | Backups | Everyone in the platform DB and every tenant DB; people in the media files | full dumps; the media bucket mirrored (`media/current` + `media/changed/<day>`, Phase 5) | VPS `/var/backups/ecms` (14 days); DigitalOcean Spaces, `rclone crypt` encrypted (30 daily + 12 monthly; the media mirror's deletions 30 nights) | Recovery | Legitimate interest; security obligation | Hosting provider (encrypted at rest by us) | 14 days local; ≤ 12 months off-site; R29 |
 
 **Center data (processor).** Tenant databases hold students' and guardians' names, mobile numbers, national IDs (when
 entered), grades, attendance, marks, payments and refunds, results-link and receipt-link tokens, WhatsApp send logs and
 LMS account links. Things the platform does with it, on the center's behalf:
 - receipts `/r/:token` and results `/s/:token`: 128-bit tokens, whitelisted DTOs (no cashier, no phones), `noindex`,
   `no-referrer`, `no-store`, tokens redacted from logs, regenerable by the center;
-- WhatsApp messages are opened through `wa.me` on the staff member's own device; the platform sends nothing itself;
+- WhatsApp messages are opened through `wa.me` on the staff member's own device and the platform sends nothing itself —
+  unless the platform made WhatsApp Business available to the center and its owner connected the center's own number
+  (Phase 5, closed by default): then the platform sends and receives through the center's own Meta account, keeps the
+  conversations, profile names, private media files and statuses in the center's database / private storage for the
+  center, and purges them on schedule (R25–R28). Its DPIA, notice, minors, requests and transfers: `docs/WHATSAPP.md`;
 - the LMS integration sends the student's or guardian's mobile number and the course to the center's own tadreb.live
   LMS when the center enables it;
 - teachers and assistants never receive money fields (API-level filtering);
@@ -96,6 +103,11 @@ Implemented by `apps/api/src/commerce/retention.job.ts` (daily) unless noted. Ro
 | R22 | Portal devices (`portal_sessions`, refresh families) | A **dead** family's rows **7 days after it died** (last row revoked or expired); a live family keeps its live row and the rows superseded within 30 days (reuse detection), older ones go **[owner]** | daily center pass (`purgePortalData`) |
 | R23 | Portal identities (`portal_identities`: the number, the accepted notice version) | An active identity **12 months after its last sign-in**, once no device row, access-log row or login link refers to it; a disabled one is kept **[owner]** | daily center pass (`purgePortalData`) |
 | R24 | Portal extra numbers, access stops, settings and the processor notice acceptance | The center's records: not purged by time; extra numbers and stops go with the student's record | center action |
+| R25 | WhatsApp conversations «محادثات واتساب» (Phase 5; the center is the controller): messages, profile names, statuses, media rows and their **private files**, send-queue rows | **12 months after the conversation's last message** (owner's decision); the files are deleted first and checked gone, a file that cannot be removed keeps its conversation for the next day; a conversation with a send still queued waits; «حذف المحادثة» deletes one at once | daily center pass (`whatsapp/retention.ts` `purgeWhatsappData`); `docs/WHATSAPP.md` §6 |
+| R26 | Meta's raw webhook events (`wa_webhook_events`: the whole payload, numbers and message content) | **7 days after processing**; never processed, 7 days after receipt **[owner]** | daily center pass (`purgeWhatsappData`) |
+| R27 | The WhatsApp send queue (`wa_outbox`: the number, the request body) | Terminal rows **30 days after their last update**; a portal login token in a terminal row is masked (`#t=…`) after **24 hours**; live rows never **[owner]** | daily center pass (`purgeWhatsappData`) |
+| R28 | Portal-code sends from a center's own number (`wa_otp_sends`: no code, no number) | **7 days** **[owner]** | daily center pass (`purgeWhatsappData`) |
+| R29 | The media bucket's encrypted off-site mirror (Phase 5, `MEDIA_REMOTE`): public images and the inbox's private files | A file deleted from the bucket leaves `media/current` at the next nightly sync and stays in `media/changed/<day>` for **30 nights** **[owner]** | `ecms-backup.sh` (`OFFSITE_DAILY_KEEP`) |
 
 Deletion means removal from the live database; backup copies age out under R16 and are never restored selectively to
 revive deleted personal data. **[legal]** confirm that this backup window is acceptable.
@@ -131,6 +143,8 @@ revive deleted personal data. **[legal]** confirm that this backup window is acc
 | Assisted-signup password handling | Low / high | Only a scrypt hash is stored, NULLed at the end (R6); admins never see or send the password | Low |
 | Breach of backups | Low / critical | `rclone crypt` encryption off-site; local dumps root-only; quarterly restore drill | Low |
 | Over-retention | Medium / medium | Daily retention job (R1–R13); this schedule reviewed yearly | Low |
+| WhatsApp chats about minors read by the wrong staff, or kept too long (Phase 5) | Medium / high | Closed by default; three permissions never given to teachers; the 12-month purge with files first (R25–R28); `docs/WHATSAPP.md` §11 | Low–medium |
+| A deleted public image still served by the media CDN (Phase 5) | Medium / low | Edge TTL of 1 day; private files never pass through the CDN (private ACL); documented to centers | Low |
 | Platform staff over-access | Medium / high | Roles (`owner`, `sales`, `support`, `accounting`, `content`) with `@Can` on every endpoint; TOTP required for `owner` and `accounting` before billing goes live; every admin action in `platform_audit` | Low |
 | Cross-border transfers without a valid basis | Medium / high | See §5; analytics transfers only with consent; hosting region decision pending | **Open** until §5 is settled |
 
@@ -155,10 +169,15 @@ portal ship, and at least once a year. The portal's own assessment is `docs/PORT
 | SMS OTP | SMS provider (e& Egypt) | mobile number, SMS text with the code | Contract | Local |
 | Odoo (OTP bridge, invoicing) | [where `api.tadreb.live` / the live Odoo is hosted] | mobile number in memory; billing customers and invoices | Contract | DPA with the Odoo operator; confirm hosting location |
 | Fawry | Egypt | payment details (on Fawry's page) | Contract | Local |
-| Cloudflare | DNS only (no proxying) | none beyond DNS queries | — | Keep DNS-only (no CDN/proxy, a non-goal) |
+| Cloudflare | DNS only (no proxying) | none beyond DNS queries | — | Keep DNS-only (the media CDN is DigitalOcean's, below) |
+| Media bucket + CDN (Phase 5) | DigitalOcean Spaces in **the droplet's region** (e.g. `fra1`) **[owner: confirm]**; the CDN's edge worldwide | public site / CMS images (public-read, cached at the edge up to 1 day after deletion); the inbox's files as **private** objects (never through the CDN) | Same as hosting | One hosting decision (above) |
+| A center's own WhatsApp Business (Phase 5) | Meta, under the **center's** contract | the center's messages, files, profile names, statuses; portal codes when the center turns them on | The center's contract with Meta **[legal]** | `docs/WHATSAPP.md` §10 |
 
 The portal (Phase 4) adds no destination: its codes go through the same Odoo bridge to WhatsApp (and SMS only when the
-center allows it), and its data lives in the centers' databases on the same hosting (`docs/PORTAL.md` §8).
+center allows it), and its data lives in the centers' databases on the same hosting (`docs/PORTAL.md` §8). Phase 5 adds
+one path for those codes — the center's own WhatsApp Business number, when the center connected it and turned codes on
+(Meta under the center's contract; the Odoo bridge stays the fallback) — and the media bucket and its CDN above
+(`docs/WHATSAPP.md` §10).
 
 ## 6. Data-subject requests
 
@@ -198,11 +217,16 @@ code challenges, `docs/PORTAL.md` R18–R23 and R7) is erased by the center itse
 الرقم» on the student's page (`docs/PORTAL.md` §10.1; the platform's `otp_challenges` rows of that number and center go
 too). Support has no erasure procedure of its own for it any more.
 
+A center's WhatsApp conversation with one number (Phase 5: messages, files, statuses, send-queue rows) is deleted by the
+center itself, at once, with «حذف المحادثة» in «محادثات واتساب» (`docs/WHATSAPP.md` §8); the number's opt-out stays, and
+copies at Meta (the center's own account) and in the encrypted backups age out under their own rules (R16, R29).
+
 ## 7. Sub-processors
 
 | Sub-processor | Service | Data | Location |
 |---|---|---|---|
-| [Hosting provider — DigitalOcean today] | VPS, shared DB server, Spaces (encrypted backups, media) | all | [region] |
+| [Hosting provider — DigitalOcean today] | VPS, shared DB server, Spaces (the encrypted backups' bucket; the media bucket, Phase 5: public images and the inbox's private files) | all | [region]; the media bucket in the droplet's region **[owner: confirm]** |
+| DigitalOcean Spaces CDN (Phase 5, once `MEDIA_STORAGE=spaces`) | edge caching of **public** media (site and CMS images) | public images only; a deleted image may stay at the edge up to 1 day; private objects are refused by the CDN | worldwide edge |
 | The Company's Odoo | invoicing, OTP delivery bridge | billing customers, invoices; phones in memory | [location] |
 | e& Egypt (through Odoo) | SMS | mobile number, OTP text | Egypt |
 | Meta (WhatsApp Business, through Odoo) | WhatsApp OTP and notifications | mobile number, template params | outside Egypt |
@@ -211,6 +235,7 @@ too). Support has no erasure procedure of its own for it any more.
 | Meta (Conversions API) — consent only | ad measurement | events, `fbp`/`fbc` | outside Egypt |
 | Cloudflare | DNS | — | — |
 | tadreb.live LMS (per center, opt-in) | course enrollment | student/guardian mobile, course | [location] |
+| *Not a sub-processor:* Meta (WhatsApp Business Cloud API, **per center**, Phase 5) | the center's own WhatsApp Business number, under the **center's** contract with Meta; listed for transparency | the center's messages, files, profile names, statuses; portal codes when turned on | outside Egypt **[legal: confirm the qualification]** |
 
 Changes to this list are notified to centers per the processing annex **[legal]**.
 
@@ -227,6 +252,9 @@ Changes to this list are notified to centers per the processing annex **[legal]*
 - Roles and `@Can` on every platform endpoint (route-inventory test); TOTP for owner and accounting.
 - Audit: `platform_audit`, tenant `audit_log`, subscription events.
 - Backups: nightly dumps (14 days) and encrypted off-site copies (30 daily + 12 monthly); quarterly restore drill.
+- Media (Phase 5): public images in the media bucket behind its CDN (immutable, public-read); the inbox's files as private
+  objects (private ACL, refused by the CDN, read only through the API's authenticated proxy with `nosniff` + `sandbox`);
+  WhatsApp credentials sealed and write-only; webhooks HMAC-checked before any tenant DB (`docs/WHATSAPP.md` §7).
 
 ## 9. Personal data breach response
 
@@ -251,3 +279,6 @@ Changes to this list are notified to centers per the processing annex **[legal]*
 6. Close the portal's open items (`docs/PORTAL.md` §13) before the portal is made available beyond the pilot: the
    lawyer's review of its two notices, the processing annex, the default for students' own numbers, the transfer basis,
    and the proposed periods R22 and R23.
+7. Close WhatsApp Business's open items (`docs/WHATSAPP.md` §14) before it is made available beyond the pilot: the
+   lawyer's review of its processor notice and of Meta's role, the centers' basis for messaging minors, the media
+   bucket's region, the proposed periods R26–R29, and the production copy of the onboarding help article.

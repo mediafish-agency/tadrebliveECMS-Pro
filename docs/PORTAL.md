@@ -9,7 +9,9 @@ It **extends `docs/PRIVACY.md`** (the platform DPIA): the law, the definitions, 
 backup and log rules, the breach procedure and the sub-processor list there apply here unchanged; this file adds what
 the portal changes. Sources: `docs/SAAS-DESIGN.md` §7, `docs/CONTRACTS.md` «Phase 4 (portal) — step 0» (names and paths
 as built), `packages/shared/src/portal.ts` (the limits and the whitelisted DTOs), `packages/shared/src/portal-notices.ts`
-(the two notices, whose wording follows this file), `apps/api/src/portal/retention.ts` (the purge).
+(the two notices, whose wording follows this file), `apps/api/src/portal/retention.ts` (the purge). Phase 5 (a center's
+own WhatsApp Business number, `docs/WHATSAPP.md`) adds one delivery path for the codes and the login links (§6) and
+version 2 of both notices (§11).
 
 **What the portal is.** A read-only web app on the center's own host (`https://<center>/portal`) where a guardian, or a
 student when the center allows it, signs in with the mobile number the center recorded and sees that student's
@@ -34,6 +36,7 @@ stop, a login link, switching on or widening the settings) waits for the subscri
 | **The hosting provider** (DigitalOcean today: the app server, the shared database server, the encrypted backups) | Sub-processor | Stores everything (§8). |
 | **The Odoo operator** (the live Odoo that runs the OTP bridge, `send_otp`; operated by mediafish **[owner]: same legal entity as the ECMS operator or not**) | Sub-processor for **code delivery only**, under the Odoo DPA (`docs/SAAS-DESIGN.md` §10 Q6) **[legal]** | Receives a mobile number, the 6-digit code, the language and the purpose `portal_login` **in memory**, passes them to WhatsApp or SMS, keeps a masked delivery record (§9, R8). Never receives any student data or the center's name. |
 | **Meta** (WhatsApp Business, through Odoo) and **e& Egypt** (SMS, through Odoo, only when the center allows SMS) | Sub-processors of the Odoo operator | Carry the message that holds the code, under their own retention. |
+| **Meta through the center's own WhatsApp Business number** (Phase 5: only when the platform made WhatsApp Business available, the center connected its number, accepted that notice and turned «إرسال رموز التحقق إلى البوابة من رقم المركز» on, and the code template is approved) | **The center's own provider**, under the center's contract with Meta (not a sub-processor of the platform **[legal]**; `docs/WHATSAPP.md` §1) | Receives the number and the code (Meta's authentication template, Arabic or English), delivers it from the center's number, keeps it under its own retention. A send refused before Meta accepted it falls back, in the same request, to the Odoo bridge with the **same code**. ECMS keeps only `wa_otp_sends` (no code, no number; R28). |
 
 The center's acceptance of the processor notice (§11) is recorded in its database (version, time, the owner's user id)
 and the database refuses to switch the portal on without it. The notice summarizes the **data processing annex** of the
@@ -52,10 +55,10 @@ gives the basis we expect it to rely on **[legal]**.
 | PT1 | Showing a student's data | Students (mostly minors); teachers by display name | Only the whitelisted DTOs of `portal.ts`: the student's name, code and grade; attendance (date, time, group, subject, teacher's display name, status); session marks; published exam results; schedule; learning-platform statuses (never an account number); dues and receipt links **only with `showMoney`** | Read **live** from the center's database at each request; nothing is copied | Keep guardians (and students) informed of attendance and progress | The education service contract with the guardian; guardian consent for minors where the law requires it **[legal]** | The holders of the numbers linked to the student (§3) | Not stored by the portal |
 | PT2 | Portal identities | Whoever signs in (guardians, students, extra guardians) | Mobile number (E.164), status, `token_version`, the privacy notice version accepted and when, language, last sign-in, created / updated | `portal_identities` | Sign-in; proof that the notice was shown and accepted | Contract; legitimate interest (security); legal obligation (transparency) | The person (own number masked: `010****5678`); the center's staff with `portal:access` on the student's panel (numbers they already hold) | R23 |
 | PT3 | Devices (sessions) | Same | Identity id; the refresh token's sha256; the refresh family id; expiry, revocation; a coarse device label («Chrome على Android»: browser family and OS only); HMACs of the user agent and of the IP (daily salt); created / last used | `portal_sessions` | Keep a device signed in (60 days sliding), «الأجهزة», stolen-token detection | Contract; legitimate interest (security) | The person («الأجهزة»); staff (count and last use per number) | R22 |
-| PT4 | Code challenges | Anyone requesting a code | Phone HMAC (never the number), code HMAC, attempts, channel, delivery status, IP HMAC, center id | Platform `otp_challenges` | Verify that the person holds the number | Legitimate interest (security); contract | — | R7 (7 days) |
-| PT5 | Code delivery | Same | Number + code + language + purpose, **in memory**; Odoo keeps a masked number, channel, status, message id | Odoo bridge; WhatsApp / SMS | Deliver the code | Contract; legitimate interest | Odoo operator, Meta, e& | R8 |
+| PT4 | Code challenges | Anyone requesting a code | Phone HMAC (never the number), code HMAC, attempts, channel, delivery status, IP HMAC, center id, the route (`central` / `center`, Phase 5) | Platform `otp_challenges` | Verify that the person holds the number | Legitimate interest (security); contract | — | R7 (7 days) |
+| PT5 | Code delivery | Same | Number + code + language + purpose, **in memory**; Odoo keeps a masked number, channel, status, message id. **Center route** (Phase 5): number + code to Meta through the center's own account; ECMS keeps `wa_otp_sends` — the challenge id and try, language, Meta's message id, status — **no code, no number** | Odoo bridge; WhatsApp / SMS; or the center's WhatsApp Business number | Deliver the code | Contract; legitimate interest | Odoo operator, Meta, e&; or Meta under the center's contract | R8; R28 (7 days) |
 | PT6 | Sign-in attempts | Anyone trying to sign in | Kind (`otp_request`, `otp_verify`, `link`), phone HMAC (only on a failure that counts toward a phone, and on a success), IP HMAC, success, time | `portal_auth_attempts` | Lock brute force and abuse; counted in the database so limits survive restarts | Legitimate interest (security) | — | R20 |
-| PT7 | Login links «رابط الدخول إلى البوابة» | Guardians / students the staff invite | The token's sha256 (the token itself only in the link), the number, the issuing student page's id, the staff member, created / expires (24 h) / used; an audit entry | `portal_login_links`, the center's `audit_log` | Sign in without a code (no OTP, a locked-out guardian) | Contract | Staff who issue them | R21 |
+| PT7 | Login links «رابط الدخول إلى البوابة» | Guardians / students the staff invite | The token's sha256 (the token itself only in the link), the number, the issuing student page's id, the staff member, created / expires (24 h) / used; an audit entry. Sent from the center's own WhatsApp Business number when it is active (Phase 5, `send`): the stored message text masks the token (`#t=…`); only the send queue's request body holds it, masked 24 hours later | `portal_login_links`, the center's `audit_log`; Phase 5: `wa_messages` (masked), `wa_outbox` | Sign in without a code (no OTP, a locked-out guardian) | Contract | Staff who issue them | R21; R25 / R27 (`docs/WHATSAPP.md` §6) |
 | PT8 | The access log «سجل الاطلاع» | Whoever signs in; the students viewed | Identity id, student id, the page (`children`, `overview`, `attendance`, `marks`, `results`, `exams`, `schedule`, `lms`, `balance`, `receipts`), time — **never a number, an IP or a query** | `portal_access_log` | Accountability: who viewed which student's data and when (breach assessment, disputes, access requests) | Legitimate interest (security); the controller's accountability duty | Platform support on the center's instruction (no screen shows it) | R18 (180 days) |
 | PT9 | Extra numbers «رقم محمول إضافي» | Second guardians | Student id, number, relation («الأم»، «الأب»…), staff member, time (≤ 4 per student) | `portal_contacts` | Let another guardian sign in | The center's instruction (the guardians' request) | Staff with `portal:access` | R24 |
 | PT10 | Access stops «منع الوصول» | Numbers stopped from a student | Number, student id, reason, staff member, time | `portal_blocks` | Stop a number from seeing a student (custody, a wrong number, a guardian's request) | Legal obligation / legitimate interest (protecting the child) | Staff with `portal:access` | R24 |
@@ -146,7 +149,15 @@ Most students are under 18; the PDPL treats children's data as **sensitive data*
   A shared network (one Wi-Fi, carrier NAT) shares an address's limits: staff login links are the way in that never
   needs a code.
 - **Hashing.** Code and phone HMACs; sha256 of link and refresh tokens; HMACs of user agent and IP. Nothing that could
-  sign someone in is stored in clear.
+  sign someone in is stored in clear (Phase 5: a login link sent from the center's number is masked in the stored
+  message; the send queue's copy is masked once the link is dead, 24 hours).
+- **Code delivery (Phase 5).** The code goes by ONE route per request, chosen before any budget is spent: the center's
+  own WhatsApp Business number when it is ready (active, codes turned on, the code template approved; readiness cached
+  60 seconds), else the platform's Odoo bridge (WhatsApp, SMS when allowed). A center-route send refused before Meta
+  accepted it falls back in the same request to the bridge with the **same code**; an ambiguous one is not resent
+  blindly, and one Meta reports failed after accepting it is sent again through the bridge (M2). The
+  center route is exempt from the platform's per-center budget but keeps the center's `daily_otp_cap` and every
+  per-number and per-address limit. `otp_challenges.route` records which route carried it; no code is stored anywhere.
 - **Logs.** No number in any format, no code, no token in any log line (A6's production-mode spec); `redactPath` covers
   `t=`; `Cache-Control: no-store` and `X-Robots-Tag: noindex, nofollow` on every portal answer; the pages set
   `noindex` and `no-referrer`.
@@ -183,11 +194,13 @@ made available beyond the pilot, at every material change of what the portal sho
 | Hosting: the app server, the shared database server, the encrypted backups (Spaces) | **DigitalOcean — outside Egypt** (DigitalOcean has no data centre in Egypt) | Everything in §2 (backups encrypted by us) | The two servers sit in different private networks (`docs/PLAN.md` §1), so possibly in two regions; **the regions are not recorded anywhere in the repository** | **[owner]** read the three regions from the DigitalOcean console and record them in `docs/PRIVACY.md` §5; **[legal]** confirm the PDPL conditions (adequate protection; a licence or permit from the PDPC) and whether the centers' guardians must be told more than the notices say ("servers that may be outside Egypt") |
 | Code delivery: the Odoo bridge | Wherever the live Odoo is hosted **[owner]** | Number + code + language + purpose, in memory; a masked record kept | — | The Odoo DPA (or the same entity's policy if mediafish operates both **[owner]**) |
 | WhatsApp | Meta (outside Egypt) | Number and the message holding the code | Authentication template | Covered by the Odoo operator's WhatsApp Business setup **[legal]** |
+| WhatsApp from the center's own number (Phase 5) | Meta (outside Egypt), under the center's contract | Number and the code (authentication template); the login links the staff send | The center's own WhatsApp Business account | `docs/WHATSAPP.md` §10 **[legal]** |
 | SMS (only when the center allows it) | e& Egypt | Number and the SMS text | Local | — |
 
 Both notices say that the data is stored with a cloud provider whose servers may be outside Egypt, and that only the
 number and the code reach the messaging service (with the message's language and the purpose `portal_login`; never
-student data). A change of hosting region or provider is a change of sub-processor
+student data) — since version 2, that the code comes by WhatsApp from the center's own number or from the messaging
+service the platform uses. A change of hosting region or provider is a change of sub-processor
 (notify the centers per the annex) and, if the notices' statements change, a new notice version.
 
 ## 9. Retention
@@ -207,6 +220,7 @@ boundary (`apps/api/test/portal/retention.int.spec.ts`).
 | **R23** | Portal identities | An **active** identity is deleted once its last sign-in is **12 months** old **and** nothing refers to it any more: no device row at all (so never one with a live session), no access-log row (the access log keeps its full 180 days; the identity's cascade never shortens it), no login link for its number. A **disabled** identity is a center decision and is kept. Signing in again later creates a new identity and shows the notice again | Covers a full academic year away (a guardian returning next year keeps the record of the notice they accepted) **[owner]** |
 | **R24** | Extra numbers, access stops, portal settings and the processor notice acceptance | The center's own records: **never purged by time**; extra numbers and stops go with the student's record when it is deleted; settings live with the center | A stop that expired by itself would reopen a child's data to a number the center stopped |
 | R7 | Code challenges (platform) | 7 days | `docs/PRIVACY.md` |
+| R28 | Code sends from the center's own number (`wa_otp_sends`, Phase 5: no code, no number) | 7 days | `docs/WHATSAPP.md` §6 |
 | R8 | Odoo delivery records | 90 days **[owner]** | `docs/PRIVACY.md` |
 | R15, R16 | Server logs, backups | 30 days **[owner]**; backups age out within 12 months | `docs/PRIVACY.md` |
 
@@ -273,9 +287,10 @@ challenges were what counted them).
 
 ## 11. The processor notice
 
-«إشعار معالجة البيانات: بوابة الطلاب وأولياء الأمور» (`PORTAL_PROCESSOR_NOTICE`, version 1) is accepted by the center's
-**owner** in the portal settings before the portal can be switched on; the version, time and owner are recorded and a
-database check refuses `enabled` without an accepted version. It states, in Arabic and English:
+«إشعار معالجة البيانات: بوابة الطلاب وأولياء الأمور» (`PORTAL_PROCESSOR_NOTICE`, **version 2** since Phase 5; version 1
+kept word for word as `PORTAL_PROCESSOR_NOTICE_V1`) is accepted by the center's **owner** in the portal settings before
+the portal can be switched on; the version, time and owner are recorded and a database check refuses `enabled` without
+an accepted version. It states, in Arabic and English:
 
 1. **Roles and instructions:** by switching the portal on, the center instructs the platform to show its students' and
    guardians' data to them; the center is the controller, the platform the processor acting only on its instructions,
@@ -285,8 +300,10 @@ database check refuses `enabled` without an accepted version. It states, in Arab
    knowledge.
 3. **Requests:** the center answers them with the portal's tools (correct the number, stop access, sign out of every
    device); the platform helps with the rest.
-4. **Sub-processors and transfers:** only numbers and codes reach the messaging service (WhatsApp; SMS when enabled);
-   the code is never stored; hosting may be outside Egypt; backups are encrypted.
+4. **Sub-processors and transfers:** only numbers and codes are sent to deliver the codes — by WhatsApp from the center's
+   own number when the center connected it and turned codes on, otherwise (and when that send fails) through the
+   platform's messaging service (WhatsApp; SMS when enabled) — this is the paragraph version 2 changed; the code is never
+   stored; hosting may be outside Egypt; backups are encrypted.
 5. **Retention:** R18, R20–R24 as above.
 6. **The platform's duties:** confidentiality and security; breach notice without delay; information to show
    compliance; deletion or return at the end of the contract, per the terms of service.
@@ -300,11 +317,23 @@ and the settings section shows the new one for acceptance. For a material change
 data shown, a longer period) the platform also tells each owner of an open portal **[legal]: whether continued use may
 count as acceptance or the portal must pause until the owner accepts**.
 
-The **privacy notice** «إشعار الخصوصية» (`PORTAL_PRIVACY_NOTICE`, version 1) is shown at a number's first sign-in and
+The **privacy notice** «إشعار الخصوصية» (`PORTAL_PRIVACY_NOTICE`, **version 2** since Phase 5; version 1 kept word for word as `PORTAL_PRIVACY_NOTICE_V1`) is shown at a number's first sign-in and
 again after every new version: no student data is answered (403 `portal_notice_required`) until the current version is
 accepted, and the identity records the version and time. It tells the reader what is shown, which numbers see it, who
 the controller and the processor are and that hosting may be outside Egypt, how sign-in works and what reaches the
 messaging service, how long the portal keeps what, not to share codes or links, and that the center handles requests.
+
+**Version 2 (Phase 5, 2026-10-15).** Both notices changed **only their code-delivery paragraph** (the fourth): the code
+reaches the guardian «عبر واتساب من رقم المركز أو من خدمة الرسائل التي تستخدمها المنصة» (privacy notice); the center's
+own number when it is connected and turned on, else and on failure the platform's service (processor notice). Every
+other paragraph is version 1's, word for word (`apps/api/test/whatsapp/retention-notices.spec.ts` checks it). The
+decisions (P; `docs/WHATSAPP.md` §9):
+- **Privacy notice v2: asked again.** A recipient of the number and the code changed, which the notice describes, and
+  the cost is small (only the demo pilot's guardians had accepted v1). Nothing to deploy for it: at the next visit a
+  guardian who accepted v1 sees v2, and no student data is answered until it is accepted (403 `portal_notice_required`).
+- **Processor notice v2: not forced.** The center's own number is the center's choice under its own Meta contract (it
+  accepts «إشعار معالجة بيانات واتساب للأعمال» for it), not a new sub-processor of the platform: a portal already on keeps
+  running under v1; the settings section shows v2 for the owner to accept, and switching the portal on again needs v2.
 
 ## 12. Breaches
 
@@ -324,8 +353,9 @@ messaging service, how long the portal keeps what, not to share codes or links, 
 
 ## 13. Open items for the owner and the lawyer
 
-1. **[legal]** Review this DPIA, the two notices (`portal-notices.ts`, version 1) and the processor notice's place in the
-   terms; draft the **data processing annex** it completes. Any wording change after review is version 2.
+1. **[legal]** Review this DPIA, the two notices (`portal-notices.ts`, version 2 — version 1 is the text the pilot
+   accepted) and the processor notice's place in the terms; draft the **data processing annex** it completes. Any
+   wording change after review is version 3.
 2. **[legal]** The centers' legal basis for showing minors' data to guardians and to the students themselves; whether
    guardian consent must be collected and recorded beyond the center's confirmation.
 3. ~~**[owner] [legal]** The default of `allow_students`~~ — DECIDED: OFF in tenant migration 0014 (§4).
@@ -343,7 +373,11 @@ messaging service, how long the portal keeps what, not to share codes or links, 
 9. ~~**[owner]** A staff action to erase one number's portal data (§10)~~ — DONE: «حذف بيانات البوابة لهذا الرقم»
    (§10.1). Still open **[owner]**: a yearly «confirm the numbers» reminder (§7); **[legal]** whether the access log
    should survive an erasure until R18 as a security record (the action deletes it); at the next version of the
-   processor notice (after the lawyer's review), name the erase among the portal's tools in its §3 — version 1 stays
-   accurate («the platform helps with anything those tools do not cover»), so no new version is needed for it.
+   processor notice (after the lawyer's review: version 3), name the erase among the portal's tools in its §3 — versions
+   1 and 2 stay accurate («the platform helps with anything those tools do not cover»), so no new version is needed for
+   it (version 2 changed only the code-delivery paragraph).
 10. **[legal]** How a material change of the processor notice reaches centers whose portal is already on (§11).
 11. **[legal]** Whether a data protection officer is required (`docs/PRIVACY.md` §10).
+12. **[legal]** The code-delivery path through the center's own WhatsApp Business number (Phase 5): Meta's role under
+    the center's contract, and whether the privacy notice v2's wording («من رقم المركز أو من خدمة الرسائل التي تستخدمها
+    المنصة») tells guardians enough (`docs/WHATSAPP.md` §14).

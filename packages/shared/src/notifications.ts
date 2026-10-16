@@ -243,7 +243,8 @@ export interface NavBadges {
   inquiriesNew?: number;
   /**
    * «المحادثات» (Phase 5, C1's count through whatsapp/contracts.ts `chatUnreadBadge`): conversations with unread inbound
-   * messages (open or closed), for canReadChat users while the center's chat is on; absent otherwise.
+   * messages that are OPEN (closing one takes it off the count; an inbound message reopens it), for canReadChat users
+   * while the center's chat is on; absent otherwise.
    */
   chatUnread?: number;
 }

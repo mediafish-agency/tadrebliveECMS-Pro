@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CENTER_SITE_SETTINGS, SITE_THEMES, SITE_THEME_KEYS, type CenterSiteSettingsDto } from '@ecms/shared';
-import { checkDraft, contrastIssueKey, normalizeHex, pickTheme, previewTokens, radiusPx, sameChoice, starterAppliesTheme, themeDefaults, themeDraftOf } from './theme-model';
+import { checkDraft, contrastIssueKey, normalizeHex, pickTheme, previewTokens, radiusPx, sameChoice, starterAppliesTheme, themeDefaults, themeDraftOf, themeEditable } from './theme-model';
 
 const settings = (patch: Partial<CenterSiteSettingsDto> = {}) => ({ ...DEFAULT_CENTER_SITE_SETTINGS, draftRev: 1, updatedAt: '', ...patch }) as CenterSiteSettingsDto;
 
@@ -63,5 +63,15 @@ describe('«إنشاء موقع مبدئي» and the theme picked (Q3-B5; the se
     expect(starterAppliesTheme([page('archived')], false)).toBe(true);
     expect(starterAppliesTheme([page('draft')], false)).toBe(false);
     expect(starterAppliesTheme([page('draft')], true)).toBe(true);
+  });
+});
+
+describe('«التصميم» is editable only once the saved settings are known (the final follow-up)', () => {
+  it('site:edit AND the settings loaded — while they load, an edit would be replaced by them when they arrive', () => {
+    const settings = { ...DEFAULT_CENTER_SITE_SETTINGS } as unknown as CenterSiteSettingsDto;
+    expect(themeEditable(true, null)).toBe(false);
+    expect(themeEditable(true, undefined)).toBe(false);
+    expect(themeEditable(true, settings)).toBe(true);
+    expect(themeEditable(false, settings)).toBe(false);
   });
 });

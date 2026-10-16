@@ -622,6 +622,11 @@ export const reminderLog = pgTable('reminder_log', {
   sentAt: ts().notNull().defaultNow(),
   /** Phase 5 (0015): a `wa_api` row's message (its status); null for wa.me rows and once the conversation was purged */
   waMessageId: integer().references((): AnyPgColumn => waMessages.id, { onDelete: 'set null' }),
+  /**
+   * Phase 5 (0016, Q5-R4): the message's status copied when its row goes («حذف المحادثة», retention R25) — a send Meta
+   * refused stays «not sent» (sentOk) once wa_message_id is null; null while the message row exists, and for wa.me rows.
+   */
+  waStatus: text().$type<WaMessageStatus>(),
 }, (t) => [
   index('reminder_log_kind_student_sent_idx').on(t.kind, t.studentId, t.sentAt.desc()),
   index('reminder_log_wa_message_idx').on(t.waMessageId).where(sql`${t.waMessageId} is not null`),
@@ -1406,6 +1411,8 @@ export const waMessages = pgTable('wa_messages', {
   index('wa_messages_conversation_idx').on(t.conversationId, sql`${t.id} desc`),
   uniqueIndex('wa_messages_client_key_uq').on(t.clientKey).where(sql`${t.clientKey} is not null`),
   index('wa_messages_outbox_idx').on(t.outboxId).where(sql`${t.outboxId} is not null`),
+  /** 0016: deleting a wa_media row (retention, ON DELETE SET NULL) finds its messages without a scan */
+  index('wa_messages_media_idx').on(t.mediaId).where(sql`${t.mediaId} is not null`),
   check('wa_messages_direction_chk', sql`${t.direction} in ('in','out')`),
   check('wa_messages_kind_chk', waIn('"wa_messages"."kind"', ['text', 'image', 'document', 'audio', 'video', 'sticker', 'location', 'reaction', 'template', 'unsupported'])),
   check('wa_messages_status_chk', waIn('"wa_messages"."status"', ['received', 'pending', 'accepted', 'sent', 'delivered', 'read', 'failed'])),
@@ -1444,6 +1451,8 @@ export const waOutbox = pgTable('wa_outbox', {
 }, (t) => [
   index('wa_outbox_due_idx').on(t.dueAt).where(sql`${t.status} in ('queued','sending','in_doubt')`),
   index('wa_outbox_terminal_idx').on(t.updatedAt).where(sql`${t.status} in ('sent','failed','failed_unknown','cancelled','expired')`),
+  /** 0016: deleting a conversation (retention, ON DELETE CASCADE) finds its outbox rows without a scan */
+  index('wa_outbox_conversation_idx').on(t.conversationId).where(sql`${t.conversationId} is not null`),
   check('wa_outbox_status_chk', waIn('"wa_outbox"."status"', ['queued', 'sending', 'in_doubt', 'sent', 'failed', 'failed_unknown', 'cancelled', 'expired'])),
   check('wa_outbox_source_chk', waIn('"wa_outbox"."source"', ['inbound', 'chat', 'reminder', 'auto', 'portal_link', 'system'])),
   check('wa_outbox_attempts_chk', sql`${t.attempts} >= 0`),

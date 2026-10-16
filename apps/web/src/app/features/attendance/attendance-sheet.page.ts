@@ -1,7 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import {
   ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, input, signal,
-  viewChild, viewChildren,
+  untracked, viewChild, viewChildren,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
@@ -10,7 +10,7 @@ import { TuiButton, TuiHint, TuiIcon, TuiInput, TuiLabel, TuiLoader, TuiTextfiel
 import { TuiButtonLoading, TuiSkeleton, TuiTooltip } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import {
-  EFFECTIVE_ATTENDANCE_STATUS, MARK_FIELDS, REMINDER_KINDS, REMINDER_MESSAGE_MAX, REMINDER_TEMPLATE_FIELD, TID, canLogReminder, formatScore,
+  EFFECTIVE_ATTENDANCE_STATUS, MARK_FIELDS, REMINDER_KINDS, REMINDER_MESSAGE_MAX, REMINDER_TEMPLATE_FIELD, TID, WA_TID, canLogReminder, formatScore,
   toLatinDigits,
   type AttendanceSheetRow, type AttendanceStatus, type GuestCheckResponse, type MarkField, type ReminderKind,
 } from '@ecms/shared';
@@ -25,6 +25,9 @@ import { EmptyState } from '../../shared/ui/empty-state';
 import { BillingApi } from '../payments/billing-api';
 import { RemindersApi } from '../reminders/reminders-api';
 import { isSent, queueStatus, sheetMessageItems, withSent, type ReminderItem, type SentMark } from '../reminders/reminders.model';
+import { sheetLastWa } from '../whatsapp/wa-send.model';
+import { WaSendService } from '../whatsapp/wa-send.service';
+import { WaStatusChip } from '../whatsapp/wa-status-chip';
 import { AttendanceApi } from './attendance-api';
 import { apiErrorCode, httpStatus, scanCodeForms, type DisplayStatus } from './attendance-sheet.state';
 import { AttendanceSheetStore, STATUS_ORDER } from './attendance-sheet.store';
@@ -57,7 +60,7 @@ const isTypingTarget = (t: EventTarget | null): boolean =>
   selector: 'ecms-attendance-sheet',
   imports: [
     ReactiveFormsModule, RouterLink, TuiButton, TuiButtonLoading, TuiHint, TuiIcon, TuiInput, TuiLabel, TuiLoader, TuiTextfield, TuiSkeleton,
-    TuiTooltip, TranslocoDirective, EmptyState, ScoreBox, ...I18N_PIPES,
+    TuiTooltip, TranslocoDirective, EmptyState, ScoreBox, WaStatusChip, ...I18N_PIPES,
   ],
   providers: [provideTranslocoScope('attendance', 'reminders'), AttendanceSheetStore],
   templateUrl: './attendance-sheet.page.html',
@@ -71,6 +74,9 @@ export class AttendanceSheetPage {
   private i18n = inject(I18nService);
   private billing = inject(BillingApi);
   private reminders = inject(RemindersApi);
+  /** Phase 5: a kind in `api` mode is sent through the center's WhatsApp Business number (the plain wa.me link otherwise) */
+  protected readonly wa = inject(WaSendService);
+  protected readonly WA_TID = WA_TID;
   private toast = inject(Toast);
   private confirm = inject(ConfirmService);
   private app = inject(AppContext);
@@ -145,6 +151,13 @@ export class AttendanceSheetPage {
     effect(() => {
       const id = Number(this.sessionId());
       if (Number.isFinite(id) && id > 0) this.store.load(id);
+    });
+    // the statuses of the messages this tab sent through the center's number (nothing while WhatsApp is not available)
+    if (this.wa.available()) void this.wa.refresh();
+    // …and of those sent through it from another tab or device, or automatically (the rows' lastWa)
+    effect(() => {
+      const sheet = this.store.sheet();
+      if (sheet && this.wa.available()) untracked(() => this.wa.adopt(sheetLastWa(sheet.session.id, sheet.rows)));
     });
     afterNextRender(() => this.focusScan());
     // the lesson fields follow the saved number / title (a reload, another sheet, a save)
@@ -488,13 +501,15 @@ export class AttendanceSheetPage {
     const user = this.auth.user();
     const items = sheetMessageItems(this.store.rows(), { absent: this.store.savedAbsent(), results: this.store.savedResults() }, s, center,
       (kind) => canLogReminder(user, kind));
-    const sent = this.sent();
+    // what this sheet sent, and what this tab sent through the center's number (none while WhatsApp is not available)
+    const direct = this.wa.sentAt();
+    const sent = direct.size ? new Map([...[...direct].map(([k, at]) => [k, { at, logged: true }] as const), ...this.sent()]) : this.sent();
     return new Map([...items].map(([id, list]) => [id, withSent(list, sent)]));
   });
   /** every message in row order (the queue walks it) */
   readonly msgList = computed(() => [...this.msgItems().values()].flat());
-  /** «إرسال للتالي»: the next message not sent yet */
-  readonly queue = computed(() => queueStatus(this.msgList(), new Set()));
+  /** «إرسال للتالي»: the next message not sent yet (never one to a number that asked to stop messages) */
+  readonly queue = computed(() => queueStatus(this.msgList().filter((m) => !this.wa.isOptedOut(m.key)), new Set()));
   /** the blocked hint links to the student page (to add a mobile) / the WhatsApp templates (to shorten the text) */
   readonly canOpenStudent = computed(() => this.auth.can('student:read'));
   readonly canEditTemplates = computed(() => this.auth.can('settings:center'));
@@ -525,6 +540,17 @@ export class AttendanceSheetPage {
         this.toast.error({ message: this.i18n.t('attendance.sheet.whatsappNotLogged', { reason: this.toast.message(err) }) });
       },
     });
+  }
+
+  /**
+   * A message of a kind sent through the center's WhatsApp Business number (WaSendService, mode `api`): no tab opens,
+   * it is marked sent and its status chip follows; a refusal falls back to the wa.me link + logWhatsapp() exactly as
+   * before Phase 5 (except a number that asked to stop messages). `force`: «إعادة الإرسال» of a failed one.
+   */
+  protected async sendDirect(item: ReminderItem, force = false) {
+    if (!item.link || !item.phone || this.store.locked()) return;
+    const r = await this.wa.send(item, () => this.logWhatsapp(item), { force });
+    if (r === 'sent') this.sent.update((m) => new Map(m).set(item.key, { at: this.wa.delivery(item.key)?.at ?? new Date().toISOString(), logged: true }));
   }
 
   protected onBeforeUnload(e: BeforeUnloadEvent) {

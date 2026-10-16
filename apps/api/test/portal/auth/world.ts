@@ -34,7 +34,7 @@ const { APP_FILTER } = await import('@nestjs/core');
 const { ConsoleLogger } = await import('@nestjs/common');
 const { JwtService } = await import('@nestjs/jwt');
 const { Test } = await import('@nestjs/testing');
-const { DEFAULT_PLATFORM_SETTINGS, PORTAL_PRIVACY_NOTICE, SEEDED_ROLES } = await import('@ecms/shared');
+const { DEFAULT_PLATFORM_SETTINGS, PORTAL_PRIVACY_NOTICE, PORTAL_PROCESSOR_NOTICE, SEEDED_ROLES } = await import('@ecms/shared');
 const { AuthModule } = await import('../../../src/auth/auth.module.js');
 const { TokenService } = await import('../../../src/auth/token.service.js');
 const { putSetting } = await import('../../../src/commerce/settings/platform-settings.js');
@@ -182,7 +182,7 @@ async function mkCenter(n: number): Promise<Center> {
     s2: await student('ST00002', 'مريم أحمد', PHONES.G1, null),
     s3: await student('ST00003', 'عمر خالد', PHONES.G3, PHONES.ST3),
   };
-  await db.execute(sql`update portal_settings set processor_notice_version = 1, processor_notice_accepted_at = now(), enabled = true, daily_otp_cap = 5000, allow_students = true`);
+  await db.execute(sql`update portal_settings set processor_notice_version = ${PORTAL_PROCESSOR_NOTICE.version}, processor_notice_accepted_at = now(), enabled = true, daily_otp_cap = 5000, allow_students = true`);
   return { n, tenant: tenant!, host, db, pool, users, students };
 }
 

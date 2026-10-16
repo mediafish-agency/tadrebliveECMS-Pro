@@ -14,7 +14,7 @@
  */
 import type { L } from './i18n.js';
 import type { BadgeColor } from './model.js';
-import type { AttendanceStatus, ReminderKind } from './api.js';
+import type { AttendanceStatus, ReminderKind, ReminderLastWa } from './api.js';
 
 /* ------------------------------------------------------------------ limits */
 
@@ -317,6 +317,8 @@ export interface ExamSheetRow {
   resultsUrl: string | null;
   /** last 'exam' / 'exam_student' reminder about this exam (ISO timestamps) */
   lastSent: Partial<Record<ReminderKind, string>>;
+  /** Phase 5: per kind (as lastSent), the latest send through the center's WhatsApp Business number; absent = none */
+  lastWa?: Partial<Record<ReminderKind, ReminderLastWa>>;
 }
 
 /** GET API.exams.sheet(id) (exam:read; teacher scope → 404). */

@@ -265,10 +265,11 @@ export interface WaWebhookSetupResult {
   ok: boolean;
   /** 'ok' or a WaErrorCode */
   code: string;
-  url: string;
-  subscribedAt: string | null;
+  /** the three below: M1 sends them with every answer of its own; a client also reads a bare {ok, code} */
+  url?: string;
+  subscribedAt?: string | null;
   /** set once Meta's GET handshake hit the URL with the right verify token («تم التحقق») */
-  verifiedAt: string | null;
+  verifiedAt?: string | null;
 }
 
 /** One template of the center (`wa_templates`): what was submitted, Meta's status and its reason. */
@@ -372,6 +373,8 @@ export const WA_ERRORS = {
   wa_register_failed: { status: 422, message: { ar: 'تعذّر تسجيل الرقم. تحقق من رمز PIN وحاول مرة أخرى.', en: 'The number could not be registered. Check the PIN and try again.' } },
   /** phone_number_id is already connected to another active center */
   wa_phone_in_use: { status: 409, message: { ar: 'هذا الرقم مربوط بمركز آخر.', en: 'This number is connected to another center.' } },
+  /** the Meta app (app_id) is already another active center's: one app has ONE webhook address, it would take theirs (R5 Q5) */
+  wa_app_in_use: { status: 409, message: { ar: 'تطبيق Meta هذا مربوط بمركز آخر. أنشئ تطبيقًا خاصًا بمركزك على Meta واستخدم بياناته.', en: 'This Meta app is connected to another center. Create your center’s own app on Meta and use its details.' } },
   /** Meta did not answer (timeout, 5xx) */
   wa_graph_unavailable: { status: 503, message: { ar: 'تعذّر الاتصال بخوادم Meta الآن. حاول مرة أخرى بعد قليل.', en: 'Meta could not be reached right now. Please try again shortly.' } },
   /** enabling before the current processor notice is accepted */
@@ -403,6 +406,8 @@ export const WA_ERRORS = {
   chat_media_not_found: { status: 404, message: { ar: 'الملف غير موجود.', en: 'File not found.' } },
   /** assignment to a user who may not reply (no chat:reply, teacher-limited, inactive) */
   chat_assignee_invalid: { status: 422, message: { ar: 'لا يمكن إسناد المحادثة إلى هذا المستخدم.', en: 'The conversation cannot be assigned to this user.' } },
+  /** lifting an opt-out the NUMBER asked for (its «إيقاف» / STOP) without whatsapp:manage (R5 Q4) */
+  chat_optout_keyword: { status: 403, message: { ar: 'صاحب الرقم هو من طلب إيقاف الرسائل، ولا يرفع هذا الإيقاف إلا مدير واتساب للأعمال أو مالك المركز.', en: 'The number’s owner asked to stop messages; only a WhatsApp Business manager or the center owner can lift this.' } },
 } as const satisfies Record<string, { status: number; message: L }>;
 export type WaErrorCode = keyof typeof WA_ERRORS;
 export const WA_ERROR_CODES = Object.keys(WA_ERRORS) as WaErrorCode[];
@@ -456,8 +461,10 @@ export const WA_TID = {
   verifyToken: 'wa-verify-token', rotateHook: 'wa-rotate-hook', register: 'wa-register', disconnect: 'wa-disconnect', paused: 'wa-paused',
   templates: 'wa-templates', template: (kind: string) => `wa-template-${kind}`, templatesSubmit: 'wa-templates-submit', templatesSync: 'wa-templates-sync',
   toggle: (key: string) => `wa-toggle-${key}`, sentToday: 'wa-sent-today',
+  /** the confirmation dialogs' «تأكيد» buttons: «تفعيل» / «إيقاف», «إلغاء الربط», a new receiving link, «إرسال مرة أخرى» */
+  confirmEnable: 'wa-confirm-enable', disconnectOk: 'wa-disconnect-ok', rotateOk: 'wa-rotate-ok', sendAgain: 'wa-send-again',
   /** the send buttons' status chip (reminders, attendance sheet, exam messages, login link dialog) */
   status: (key: string) => `wa-status-${key}`,
   /** the platform console's availability section (key `whatsapp`) */
-  consoleSection: 'wa-console-section', consoleAll: 'wa-console-all', consoleTenants: 'wa-console-tenants',
+  consoleSection: 'wa-console-section', consoleAll: 'wa-console-all', consoleTenants: 'wa-console-tenants', consoleConfirm: 'wa-console-confirm',
 } as const;

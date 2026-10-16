@@ -1,0 +1,122 @@
+@if (c(); as c) {
+  <div class="ctx" [attr.data-testid]="TID2.context">
+    <header class="ctx-head">
+      <h2 class="ctx-title">{{ 'chat.context.title' | transloco }}</h2>
+      <button tuiIconButton type="button" appearance="flat" size="s" iconStart="@tui.x" class="ctx-close" (click)="closed.emit()" [attr.data-testid]="TID2.ctxClose">
+        {{ 'chat.context.close' | transloco }}
+      </button>
+    </header>
+
+    <section class="who">
+      @if (initials(); as ini) {
+        <span tuiAvatar size="l" class="av" aria-hidden="true">{{ ini }}</span>
+      } @else {
+        <span [tuiAvatar]="'@tui.user-round'" size="l" class="av" aria-hidden="true"></span>
+      }
+      @if (name(); as n) { <bdi class="name">{{ n }}</bdi> }
+      <span class="phone-row">
+        <bdi class="phone" dir="ltr">{{ c.phone | chatPhone }}</bdi>
+        <ecms-copy-button [value]="c.phone" />
+      </span>
+      <span class="chips">
+        @if (c.status === 'closed') { <span class="chip"><tui-icon icon="@tui.lock" />{{ 'chat.context.closed' | transloco }}</span> }
+        @if (c.optedOut) { <span class="chip warn"><tui-icon icon="@tui.bell-off" />{{ 'chat.thread.optedOut' | transloco }}</span> }
+      </span>
+    </section>
+
+    <section class="block">
+      <h3>{{ 'chat.context.students' | transloco }}</h3>
+      @for (m of c.matches; track m.studentId) {
+        <div class="match" [attr.data-testid]="TID.match(m.studentId)">
+          <span class="m-text">
+            <bdi class="m-name">{{ m.name }}</bdi>
+            <span class="m-sub">
+              {{ ('chat.viaLong.' + m.via) | transloco }}
+              @if (m.code) { · <bdi dir="ltr">{{ m.code }}</bdi> }
+              @if (m.archived) { · <span class="archived">{{ 'chat.context.archived' | transloco }}</span> }
+            </span>
+          </span>
+          <a tuiButton appearance="secondary" size="xs" iconStart="@tui.graduation-cap" [routerLink]="['/m/student', m.studentId]">{{ 'chat.context.openStudent' | transloco }}</a>
+        </div>
+      } @empty {
+        <div class="unknown">
+          <tui-icon icon="@tui.user-round-x" aria-hidden="true" />
+          <span><strong>{{ 'chat.context.unknown' | transloco }}</strong><span class="hint">{{ 'chat.context.unknownHint' | transloco }}</span></span>
+        </div>
+      }
+    </section>
+
+    <section class="block">
+      <dl class="facts">
+        <div class="fact wide">
+          <dt>{{ 'chat.context.window' | transloco }}</dt>
+          <dd><span class="dot" [class.on]="store.window().open" aria-hidden="true"></span><span>{{ windowText() }}</span></dd>
+        </div>
+        <div class="fact">
+          <dt>{{ 'chat.context.state' | transloco }}</dt>
+          <dd>{{ (c.status === 'closed' ? 'chat.context.closed' : 'chat.context.open') | transloco }}</dd>
+        </div>
+        <div class="fact">
+          <dt>{{ 'chat.context.assignee' | transloco }}</dt>
+          <dd>
+            @if (c.assignedTo; as a) { <bdi>{{ a.name }}</bdi>@if (isMe(a)) { <span class="you">{{ 'chat.context.you' | transloco }}</span> } }
+            @else { {{ 'chat.context.unassigned' | transloco }} }
+          </dd>
+        </div>
+        <div class="fact">
+          <dt>{{ 'chat.context.messagesState' | transloco }}</dt>
+          <dd [class.warn]="c.optedOut">{{ (c.optedOut ? 'chat.thread.optedOut' : 'chat.context.allowed') | transloco }}</dd>
+        </div>
+      </dl>
+      @if (c.optedOut) { <p class="hint">{{ 'chat.context.optedOutHint' | transloco }}</p> }
+      @if (c.optedOut && c.optOutSource === 'keyword') { <p class="hint">{{ 'chat.context.optedOutByNumber' | transloco }}</p> }
+    </section>
+
+    @if (actions().length) {
+      <section class="block actions">
+        <h3 class="sr-only">{{ 'chat.context.actions' | transloco }}</h3>
+        @if (has('assign')) {
+          <button tuiButton type="button" appearance="secondary" size="s" iconStart="@tui.user-round-plus" tuiChevron class="act"
+                  [tuiDropdown]="assignMenu" [tuiDropdownOpen]="assignOpen()" (tuiDropdownOpenChange)="openAssign($event)"
+                  [loading]="store.busy() === 'assign'" [attr.data-testid]="TID.assign">
+            {{ 'chat.context.assignTo' | transloco }}
+          </button>
+          <ng-template #assignMenu>
+            <tui-data-list [attr.aria-label]="'chat.context.assignTo' | transloco">
+              @for (u of store.assigneeOptions(); track u.id) {
+                <button tuiOption type="button" [class.on]="u.id === c.assignedTo?.id" (click)="assign(u.id)" [attr.data-testid]="TID2.assignee(u.id)">
+                  <bdi>{{ u.name }}</bdi>@if (isMe(u)) { <span class="you">{{ 'chat.context.you' | transloco }}</span> }
+                  @if (u.id === c.assignedTo?.id) { <tui-icon icon="@tui.check" class="opt-check" /> }
+                </button>
+              }
+              @if (c.assignedTo) {
+                <button tuiOption type="button" iconStart="@tui.user-round-x" (click)="assign(null)" [attr.data-testid]="TID2.assignee('none')">{{ 'chat.context.unassign' | transloco }}</button>
+              }
+              @if (!hasAssigneeList) { <p class="menu-hint">{{ 'chat.context.assignHint' | transloco }}</p> }
+            </tui-data-list>
+          </ng-template>
+        }
+        @if (has('close')) {
+            <button tuiButton type="button" appearance="secondary" size="s" iconStart="@tui.archive" class="act" [loading]="store.busy() === 'close'"
+                    [disabled]="!!store.busy()" (click)="setClosed(true)" [attr.data-testid]="TID.close">{{ 'chat.context.closeConversation' | transloco }}</button>
+        }
+        @if (has('reopen')) {
+            <button tuiButton type="button" appearance="secondary" size="s" iconStart="@tui.archive-restore" class="act" [loading]="store.busy() === 'reopen'"
+                    [disabled]="!!store.busy()" (click)="setClosed(false)" [attr.data-testid]="TID.reopen">{{ 'chat.context.reopen' | transloco }}</button>
+        }
+        @if (has('optIn')) {
+            <button tuiButton type="button" appearance="secondary" size="s" iconStart="@tui.bell-ring" class="act" [loading]="store.busy() === 'optOut'"
+                    [disabled]="!!store.busy()" (click)="optOut(false)" [attr.data-testid]="TID.optOut">{{ 'chat.context.optIn' | transloco }}</button>
+        }
+        @if (has('optOut')) {
+            <button tuiButton type="button" appearance="secondary" size="s" iconStart="@tui.bell-off" class="act" [loading]="store.busy() === 'optOut'"
+                    [disabled]="!!store.busy()" (click)="optOut(true)" [attr.data-testid]="TID.optOut">{{ 'chat.context.optOut' | transloco }}</button>
+        }
+        @if (has('delete')) {
+          <button tuiButton type="button" appearance="secondary-destructive" size="s" iconStart="@tui.trash-2" class="act" [loading]="store.busy() === 'delete'"
+                  [disabled]="!!store.busy()" (click)="remove()" [attr.data-testid]="TID.delete">{{ 'chat.context.delete' | transloco }}</button>
+        }
+      </section>
+    }
+  </div>
+}

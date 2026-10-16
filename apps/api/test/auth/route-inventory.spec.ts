@@ -18,8 +18,9 @@
  *      opens it); every `/api/portal-admin/*` route is @PortalStaff() + @Can(portal:manage | portal:access); no portal
  *      gate anywhere else; all on center hosts;
  *    - WhatsApp Business and the inbox (Phase 5, wa-0; auth/decorators.ts WA_GATE): every `/api/whatsapp/*` route is
- *      @WaManage() + @Can(whatsapp:manage); every `/api/chat/*` route is @ChatApi() + @Can(chat:read | chat:reply |
- *      whatsapp:manage), its writes @AllowReadOnly; no WhatsApp gate anywhere else; all on center hosts, never public;
+ *      @WaManage() + @Can(whatsapp:manage) («إلغاء الربط» @WaDisconnect()); every `/api/chat/*` route is @ChatApi()
+ *      («حذف المحادثة» @ChatErase()) + @Can(chat:read | chat:reply |
+ *      whatsapp:manage) — its reads chat:read but the assignees' list (chat:reply) —, its writes @AllowReadOnly; no WhatsApp gate anywhere else; all on center hosts, never public;
  *      the webhook `/api/public/wa/hook/:key` is the only public WhatsApp route (any host); API.reminders.send /
  *      delivery carry no gate (M2 answers 409 wa_use_link).
  */
@@ -203,18 +204,24 @@ describe('route inventory: WhatsApp Business and the inbox (Phase 5)', () => {
 
   it('finds the routes (sanity)', () => {
     expect(manage.length).toBe(11);
-    expect(chat.length).toBe(11);
+    expect(chat.length).toBe(12);
     expect(hook.map(routeKey)).toEqual(['GET /api/public/wa/hook/:key', 'POST /api/public/wa/hook/:key']);
   });
 
-  it('/api/whatsapp/* is @WaManage() + @Can(whatsapp:manage), never public, center hosts', () => {
-    expect(manage.filter((r) => r.wa !== 'manage' || r.isPublic || r.kind !== 'tenant' || r.can !== 'whatsapp:manage' || r.portal).map(routeKey)).toEqual([]);
+  it('/api/whatsapp/* is @WaManage() + @Can(whatsapp:manage), never public, center hosts — «إلغاء الربط» @WaDisconnect()', () => {
+    const gate = (r: (typeof all)[number]) => (routeKey(r) === 'DELETE /api/whatsapp/settings' ? 'disconnect' : 'manage');
+    expect(manage.filter((r) => r.wa !== gate(r) || r.isPublic || r.kind !== 'tenant' || r.can !== 'whatsapp:manage' || r.portal).map(routeKey)).toEqual([]);
+    expect(manage.filter((r) => r.wa === 'disconnect').map(routeKey)).toEqual(['DELETE /api/whatsapp/settings']);
   });
 
-  it('/api/chat/* is @ChatApi() + @Can(chat:read | chat:reply | whatsapp:manage); reads chat:read, writes open in read_only', () => {
-    expect(chat.filter((r) => r.wa !== 'chat' || r.isPublic || r.kind !== 'tenant' || !['chat:read', 'chat:reply', 'whatsapp:manage'].includes(r.can ?? '') || r.portal)
+  it('/api/chat/* is @ChatApi() + @Can(chat:read | chat:reply | whatsapp:manage); reads chat:read (the assignees chat:reply), writes open in read_only', () => {
+    // «حذف المحادثة» @ChatErase() (available, the inbox on or off: R5 Q2); every other route @ChatApi()
+    const gate = (r: (typeof all)[number]) => (routeKey(r) === 'DELETE /api/chat/conversations/:id' ? 'erase' : 'chat');
+    expect(chat.filter((r) => r.wa !== gate(r) || r.isPublic || r.kind !== 'tenant' || !['chat:read', 'chat:reply', 'whatsapp:manage'].includes(r.can ?? '') || r.portal)
       .map(routeKey)).toEqual([]);
-    expect(chat.filter((r) => r.method === 'GET' && r.can !== 'chat:read').map(routeKey)).toEqual([]);
+    // the «إسناد إلى» list is for those who may assign (PATCH: chat:reply)
+    expect(chat.filter((r) => r.method === 'GET' && r.can !== 'chat:read').map(routeKey)).toEqual(['GET /api/chat/assignees']);
+    expect(chat.find((r) => routeKey(r) === 'GET /api/chat/assignees')?.can).toBe('chat:reply');
     expect(chat.filter((r) => r.method !== 'GET' && r.access !== 'read_only').map(routeKey)).toEqual([]);
     expect(chat.filter((r) => r.can === 'whatsapp:manage').map(routeKey)).toEqual(['DELETE /api/chat/conversations/:id']);
   });

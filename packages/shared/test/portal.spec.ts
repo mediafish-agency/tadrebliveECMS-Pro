@@ -8,7 +8,7 @@ import {
   API, CENTER_SPA_ROOT_PATHS, DEFAULT_PLATFORM_SETTINGS, ROBOTS_DISALLOW, SITE_PATHS, matchesAnyPath, DEFAULT_PORTAL_SETTINGS, PORTAL_ERRORS, PORTAL_LIMITS, PORTAL_LINK_TOKEN_RE, PORTAL_PATHS, PORTAL_PRIVACY_NOTICE,
   PORTAL_PROCESSOR_NOTICE, PORTAL_SECTIONS, PortalLinkSchema, PortalOtpRequestSchema, PortalSettingsWriteSchema, SEEDED_ROLES, SPECIAL_PERMS,
   canManagePortal, canManagePortalAccess, forbiddenPortalKeys, hasPerm, maskPortalPhone, parsePlatformSetting, portalAudience, portalAvailableFor,
-  portalLoginUrl, portalSectionsView, renderPortalNotice, type PermUser,
+  portalLoginUrl, portalSectionsView, renderPortalNotice, maskPortalLoginToken, PORTAL_LOGIN_TOKEN_SCRUB_SQL, type PermUser,
 } from '../src/index.js';
 
 const role = (key: string) => SEEDED_ROLES.find((r) => r.key === key)!.permissions;
@@ -207,5 +207,32 @@ describe('portal: request validators', () => {
     expect(PortalSettingsWriteSchema.safeParse({ allowedStatuses: ['archived'] }).success).toBe(false);
     expect(PortalSettingsWriteSchema.safeParse({ processorNoticeVersion: 1 }).success).toBe(false);
     expect(PortalSettingsWriteSchema.safeParse({ sections: { attendance: false } }).success).toBe(false);
+  });
+});
+
+describe('portal: login tokens masked in kept text (Q5-R1 / R2)', () => {
+  const T = 'k3J9xQ2vT8mN4pR6wZ1aBcD5eF7gH9iJ0kL2mN4oP6q';
+  const base = 'https://amal.ecms.tadreb.live/portal/login';
+  it('every spelling the portal would read: the first or any &-parameter of the fragment, typed or encoded once / twice, any case', () => {
+    const forms = ['#t=', '#T=', '%23t=', '%23T=', '#t%3D', '%23t%3d', '#x=1&t=', '#&t=', '%23x=1%26t%3D', '%2523t%253D', '#x=1%2526t%253D'];
+    for (const f of forms) {
+      const masked = maskPortalLoginToken(`الرابط: ${base}${f}${T} شكرًا`);
+      expect(masked, f).not.toContain(T);
+      expect(masked, f).toMatch(/t(=|%3D|%253D)…/i);
+    }
+    // two tokens, punctuation, Arabic right after, a wrapper's query after the fragment
+    expect(maskPortalLoginToken(`(${base}#t=${T}). و ${base}#t=${T}شكرًا`)).toBe(`(${base}#t=…). و ${base}#t=…شكرًا`);
+    expect(maskPortalLoginToken(`https://wrap.example/r?u=${base}#t=${T}&utm_source=wa`)).toBe(`https://wrap.example/r?u=${base}#t=…&utm_source=wa`);
+  });
+  it('leaves text without a fragment parameter t alone (a video\'s ?t=120s, a hashtag)', () => {
+    for (const t of ['https://youtu.be/x?v=1&t=120s', '#واجب t=1', '#tag', 'a=b&t=c']) expect(maskPortalLoginToken(t)).toBe(t);
+  });
+  it('the database scrub\'s pattern masks at least what the text mask masks (POSIX-compatible: no lookaround, no lazy quantifier)', () => {
+    const re = new RegExp(PORTAL_LOGIN_TOKEN_SCRUB_SQL.pattern, 'gi');
+    for (const f of ['#t=', '%23T=', '#x=1&t=', '#&t=', '%23x=1%26t%3D', '%2523t%253D']) {
+      expect(`${base}${f}${T}`.replace(re, '$1t$2…'), f).not.toContain(T);
+    }
+    expect(PORTAL_LOGIN_TOKEN_SCRUB_SQL.pattern).not.toMatch(/\(\?[=!<]|\*\?|\+\?/);
+    expect(PORTAL_LOGIN_TOKEN_SCRUB_SQL.replacement).toBe('\\1t\\2…');
   });
 });

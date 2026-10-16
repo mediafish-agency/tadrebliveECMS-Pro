@@ -1,0 +1,116 @@
+<div class="wrap" [class.ctx-open]="ctxOpen()" [attr.data-testid]="TID.thread"
+     (dragover)="onDragOver($event)" (dragleave)="onDragLeave($event)" (drop)="onDrop($event)">
+  <div class="main">
+    @switch (store.threadState()) {
+      @case ('missing') {
+        <div class="center">
+          <ecms-empty-state icon="message-circle-x" [title]="'chat.thread.missing' | transloco" [message]="'chat.thread.missingHint' | transloco">
+            <a tuiButton appearance="secondary" size="s" routerLink="/chat">{{ 'chat.thread.back' | transloco }}</a>
+          </ecms-empty-state>
+        </div>
+      }
+      @default {
+        <header class="head">
+          <a tuiIconButton appearance="flat" size="s" iconStart="@tui.arrow-left" class="back rtl-flip" routerLink="/chat" [attr.data-testid]="TID.back">
+            {{ 'chat.thread.back' | transloco }}
+          </a>
+          @if (c(); as c) {
+            @if (initials(); as ini) {
+              <span tuiAvatar size="s" class="av" aria-hidden="true">{{ ini }}</span>
+            } @else {
+              <span [tuiAvatar]="'@tui.user-round'" size="s" class="av" aria-hidden="true"></span>
+            }
+            <div class="who">
+              <h2 class="name">
+                @if (name(); as n) { <bdi>{{ n }}</bdi> } @else { <bdi dir="ltr" class="phone">{{ c.phone | chatPhone }}</bdi> }
+              </h2>
+              <p class="sub">
+                @if (name()) { <bdi dir="ltr" class="phone">{{ c.phone | chatPhone }}</bdi> }
+                @for (m of c.matches.slice(0, 2); track m.studentId) { <span class="sep" aria-hidden="true">·</span><bdi>{{ m.name }}</bdi> }
+              </p>
+            </div>
+            <span class="chips">
+              @if (c.status === 'closed') { <span class="chip"><tui-icon icon="@tui.lock" />{{ 'chat.thread.closed' | transloco }}</span> }
+              @if (c.optedOut) { <span class="chip warn"><tui-icon icon="@tui.bell-off" />{{ 'chat.thread.optedOut' | transloco }}</span> }
+            </span>
+          } @else {
+            <span class="who"><span class="name-skel"></span></span>
+          }
+          <button #infoBtn tuiIconButton type="button" appearance="flat" size="s" iconStart="@tui.info" class="info" [disabled]="!c()" (click)="openContext()"
+                  [attr.aria-expanded]="ctxOpen()" [attr.data-testid]="TID2.info">{{ 'chat.thread.info' | transloco }}</button>
+        </header>
+
+        <div class="scroll-wrap">
+        <div #scroller class="scroller" (scroll)="onScroll()" [attr.aria-label]="'chat.thread.messages' | transloco" role="region" tabindex="0">
+          @if (store.threadState() === 'loading') {
+            <p class="state" role="status"><tui-loader size="s" />{{ 'chat.thread.loading' | transloco }}</p>
+          } @else if (store.threadState() === 'failed') {
+            <div class="notice bad state-box" role="alert">
+              <tui-icon icon="@tui.cloud-off" /><span class="grow">{{ 'chat.thread.loadError' | transloco }}</span>
+              <button tuiButton type="button" appearance="secondary" size="xs" iconStart="@tui.refresh-cw" (click)="store.open(store.selectedId()!)">{{ 'common.retry' | transloco }}</button>
+            </div>
+          } @else {
+            <div class="top">
+              @if (store.before() !== null) {
+                <button tuiButton type="button" appearance="flat" size="xs" [disabled]="store.olderState() === 'loading'" (click)="store.loadOlder()" [attr.data-testid]="TID2.older">
+                  @if (store.olderState() === 'loading') { <tui-loader size="xs" /> }
+                  {{ 'chat.thread.older' | transloco }}
+                </button>
+                @if (store.olderState() === 'failed') { <span class="bad">{{ 'chat.thread.olderError' | transloco }}</span> }
+              } @else if (store.messages().length) {
+                <span class="start">{{ 'chat.thread.start' | transloco }}</span>
+              }
+            </div>
+            @if (!store.messages().length && !store.openPending().length) {
+              <p class="state">{{ 'chat.thread.empty' | transloco }}</p>
+            }
+            @for (it of store.items(); track it.key) {
+              @switch (it.type) {
+                @case ('day') {
+                  <div class="day" role="separator"><span>{{ it.day | chatDay }}</span></div>
+                }
+                @case ('reaction') {
+                  <p class="orphan" [class.out]="it.m.direction === 'out'">{{ 'chat.msg.reactionOrphan' | transloco: { emoji: it.m.reaction?.emoji } }}</p>
+                }
+                @default {
+                  <ecms-chat-bubble [m]="it.m" [first]="it.first" [reactions]="it.reactions" [quote]="quoteOf(it.m)" [canResend]="resendable(it.m)"
+                                    [canReply]="canReply()" [attr.data-mid]="it.m.id" [class.flash]="flash() === it.m.id"
+                                    (resend)="store.resend(it.m)" (reply)="reply(it.m)" (jump)="jump($event)" (loaded)="onMediaLoaded()" />
+                }
+              }
+            }
+            @for (p of store.openPending(); track p.key) {
+              <ecms-chat-local-bubble [p]="p" (retry)="store.retry(p.key)" (discard)="store.discard(p.key)" />
+            }
+          }
+        </div>
+
+        @if (newCount() > 0) {
+          <button tuiButton type="button" appearance="accent" size="s" iconStart="@tui.arrow-down" class="pill" (click)="toBottom()" [attr.data-testid]="TID2.pill">
+            {{ 'chat.thread.newMessages' | transloco: { n: newCount() } }}
+          </button>
+        } @else if (!atBottom() && store.threadState() === 'ready') {
+          <button tuiIconButton type="button" appearance="secondary" size="s" iconStart="@tui.arrow-down" class="to-bottom" (click)="toBottom()" [attr.data-testid]="TID2.toBottom">
+            {{ 'chat.thread.toBottom' | transloco }}
+          </button>
+        }
+        </div>
+        <p class="sr-only" aria-live="polite" aria-atomic="true">{{ announce() }}</p>
+
+        @if (store.threadState() === 'ready') {
+          <ecms-chat-composer [(replyTo)]="replyTo" />
+        }
+        @if (dragging()) {
+          <div class="drop" aria-hidden="true"><tui-icon icon="@tui.file-up" /><span>{{ 'chat.composer.drop' | transloco }}</span></div>
+        }
+      }
+    }
+  </div>
+
+  @if (store.threadState() !== 'missing') {
+    @if (ctxOpen()) { <div class="ctx-backdrop" (click)="closeContext()" aria-hidden="true"></div> }
+    <aside #ctx class="ctx" [attr.aria-label]="'chat.context.title' | transloco">
+      <ecms-chat-context (closed)="closeContext()" />
+    </aside>
+  }
+</div>

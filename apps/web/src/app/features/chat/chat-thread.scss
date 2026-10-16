@@ -1,0 +1,277 @@
+// One conversation: [head | thread | composer] and the details. The page's width (container `chat`) decides:
+// ≥ 1080 px the details are a column, below a side sheet behind «بيانات المحادثة»; below 720 «رجوع» shows.
+:host {
+  display: flex;
+  flex: 1 1 auto;
+  min-block-size: 0;
+  min-inline-size: 0;
+}
+
+.wrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-block-size: 0;
+  min-inline-size: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.main {
+  position: relative;
+  min-block-size: 0;
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--ecms-canvas);
+}
+
+.center {
+  flex: 1;
+  display: grid;
+  place-items: center;
+}
+
+/* ---------------------------------------------------------------- head */
+.head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--ecms-space-3);
+  min-block-size: 60px;
+  box-sizing: border-box;
+  padding: var(--ecms-space-2) var(--ecms-space-4);
+  background: var(--ecms-surface);
+  border-block-end: 1px solid var(--ecms-border);
+}
+.back {
+  flex: none;
+}
+.av {
+  flex: none;
+  background: var(--ecms-ink);
+  color: var(--ecms-on-ink);
+  font-weight: 600;
+}
+.who {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+}
+.name {
+  margin: 0;
+  font: var(--ecms-font-heading);
+  overflow: clip visible;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sub {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  min-inline-size: 0;
+  font: var(--ecms-font-caption);
+  color: var(--ecms-text-2);
+  overflow: clip visible;
+  white-space: nowrap;
+  &:empty { display: none; }
+}
+.phone {
+  unicode-bidi: isolate;
+  font-variant-numeric: tabular-nums;
+}
+.name-skel {
+  display: block;
+  inline-size: 40%;
+  block-size: 14px;
+  border-radius: var(--ecms-radius-xs);
+  background: var(--ecms-surface-2);
+}
+.chips {
+  display: flex;
+  gap: 4px;
+  flex: none;
+  &:empty { display: none; }
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  border-radius: var(--ecms-radius-pill);
+  background: var(--ecms-surface-2);
+  color: var(--ecms-text-2);
+  font: var(--ecms-font-caption);
+  line-height: 22px;
+  tui-icon { font-size: 13px; }
+  &.warn { background: var(--ecms-warn-bg); color: var(--ecms-warn); }
+}
+.info {
+  flex: none;
+}
+
+/* ---------------------------------------------------------------- the thread */
+.scroll-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-block-size: 0;
+  display: flex;
+  flex-direction: column;
+}
+.scroller {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-block: var(--ecms-space-2) var(--ecms-space-4);
+  outline: none;
+  &:focus-visible { box-shadow: inset 0 0 0 2px var(--ecms-focus); }
+}
+.state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ecms-space-2);
+  margin: var(--ecms-space-5) var(--ecms-space-4);
+  color: var(--ecms-text-2);
+}
+.state-box {
+  margin: var(--ecms-space-4);
+  align-items: center;
+}
+.grow { flex: 1; }
+.top {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-block-size: 32px;
+  padding-block: var(--ecms-space-2);
+  font: var(--ecms-font-caption);
+  color: var(--ecms-text-3);
+  .bad { color: var(--ecms-bad); }
+}
+.start {
+  padding: 2px 10px;
+  border-radius: var(--ecms-radius-pill);
+  background: var(--ecms-surface-2);
+}
+
+.day {
+  display: flex;
+  justify-content: center;
+  margin-block: var(--ecms-space-3) var(--ecms-space-1);
+  pointer-events: none;
+  span {
+    padding: 2px 12px;
+    border-radius: var(--ecms-radius-pill);
+    background: var(--ecms-surface);
+    box-shadow: var(--ecms-elevation-1);
+    font: var(--ecms-font-caption);
+    font-weight: 500;
+    color: var(--ecms-text-2);
+  }
+}
+
+.orphan {
+  margin: var(--ecms-space-1) var(--ecms-space-4);
+  font: var(--ecms-font-caption);
+  color: var(--ecms-text-3);
+  &.out { text-align: end; }
+}
+
+ecms-chat-bubble.flash ::ng-deep .bubble {
+  box-shadow: 0 0 0 2px var(--ecms-focus);
+}
+
+.pill,
+.to-bottom {
+  position: absolute;
+  inset-block-end: var(--ecms-space-3);
+  z-index: 2;
+  box-shadow: var(--ecms-elevation-2);
+}
+.pill {
+  inset-inline: 0;
+  margin-inline: auto;
+  inline-size: fit-content;
+}
+.to-bottom {
+  inset-inline-end: var(--ecms-space-4);
+  border-radius: 50%;
+}
+
+.drop {
+  position: absolute;
+  inset: var(--ecms-space-2);
+  z-index: 4;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--ecms-space-2);
+  border: 2px dashed var(--ecms-signal);
+  border-radius: var(--ecms-radius-l);
+  background: var(--ecms-signal-soft);
+  color: var(--ecms-signal-ink);
+  font: var(--ecms-font-heading);
+  pointer-events: none;
+  tui-icon { font-size: 32px; }
+}
+
+/* ---------------------------------------------------------------- the details */
+.ctx {
+  display: none;
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  z-index: 6;
+  inline-size: min(360px, 100%);
+  overflow-y: auto;
+  background: var(--ecms-overlay);
+  box-shadow: var(--ecms-elevation-3);
+}
+.ctx-open .ctx {
+  display: block;
+}
+.ctx-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  background: rgb(20 20 20 / 32%);
+}
+
+@container chat (min-width: 1080px) {
+  .wrap {
+    grid-template-columns: minmax(0, 1fr) 300px;
+  }
+  .ctx {
+    display: block;
+    position: static;
+    inline-size: auto;
+    background: var(--ecms-surface);
+    box-shadow: none;
+    border-inline-start: 1px solid var(--ecms-border);
+  }
+  .info,
+  .ctx-backdrop {
+    display: none;
+  }
+}
+
+@container chat (min-width: 720px) {
+  .back {
+    display: none;
+  }
+}
+
+@media (max-width: 599.98px) {
+  .head {
+    padding-inline: var(--ecms-space-2) var(--ecms-space-3);
+    gap: var(--ecms-space-2);
+  }
+  .chips .chip {
+    font-size: 11px;
+    padding-inline: 6px;
+  }
+}

@@ -24,6 +24,9 @@ export const OPS_ALERT_KINDS = [
   // Phase 3: a center's website data no longer fits under the snapshot's cap (cms/center/refresher.ts; subject `t:<id>`):
   // what it hid still leaves the live site, its new courses / teachers wait
   'site_payload_full',
+  // Phase 5 (M1): a WhatsApp webhook delivery with a missing / bad signature on a center's hook (subject `tenant:<id>`;
+  // the first, then every 10th — wa_routes.forged_count keeps the total)
+  'whatsapp_webhook_forged',
 ] as const;
 export type OpsAlertKind = (typeof OPS_ALERT_KINDS)[number] | (string & {});
 export type OpsAlertSeverity = 'info' | 'warning' | 'critical';

@@ -234,8 +234,12 @@ async function seedCenter(db: TenantDb, key: 'a' | 'b', bulk: number): Promise<S
   const names = {
     A1: `سارة أحمد ${tag}`, A2: `يوسف أحمد ${tag}`, A3: `مريم أحمد ${tag}`, A4: `عمر أحمد ${tag}`, B1: `خالد محمود ${tag}`, C1: `ليلى حسن ${tag}`,
   };
+  const nidBase = Math.floor(Math.random() * 9e6);
+  let nidSeq = 0;
   const student = async (code: string, nameAr: string, v: { phone?: string | null; guardianPhone?: string | null; whatsapp?: string | null; status?: string; active?: boolean }) => {
-    const nid = `2900101${String(Math.floor(Math.random() * 1e7)).padStart(7, '0')}`;
+    // unique within the center (students_national_id_uq): a random block + a per-student counter (a random 7 digits per
+    // student met the birthday problem on the stack's ~100 students)
+    const nid = `2900101${String(nidBase + ++nidSeq).padStart(7, '0')}`;
     secrets.push(nid);
     return id(await x(sql`
       insert into students (code, name_ar, grade_id, phone, whatsapp, guardian_name, guardian_phone, guardian_relation, national_id, birthdate, address, notes, status, active)

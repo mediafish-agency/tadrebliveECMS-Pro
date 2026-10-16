@@ -682,6 +682,10 @@ export class NotificationsStore {
   remove(item: Pick<NotificationItem, 'id' | 'readAt'>): Promise<void> {
     return this.engine.remove(item);
   }
+  /** The menu's badges again, now (a screen that just changed a count, e.g. the inbox's read; the API's hint is debounced). */
+  refreshBadges(): Promise<void> {
+    return this.engine.loadBadges();
+  }
 
   /** Open an item: mark it read (in the background) and go to its link. */
   open(item: NotificationItem): void {

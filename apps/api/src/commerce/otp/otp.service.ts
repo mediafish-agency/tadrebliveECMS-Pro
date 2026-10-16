@@ -10,6 +10,15 @@
  *     transport retry of the same send is deduplicated by Odoo. The outcome is written back to the row.
  * The raw phone is never stored (phone_hash), nor the code (code_hmac); a code is compared in constant time and is
  * consumed by the first successful verification.
+ *
+ * Phase 5 (M2, docs/PHASE5-PLAN.md §A «OTP routing»): a `portal_login` code may go through the CENTER's own WhatsApp
+ * Business number — OTP_CENTER_ROUTE (whatsapp/send/wa-otp-route.ts) is resolved BEFORE step 1 (for every phone, linked or
+ * not: the same work, the same time), and step 1 records `otp_challenges.route`. A center-route code is exempt from the
+ * platform's per-center budget (it counts the central route's codes only); the center's own daily cap and every
+ * per-phone / per-ip limit count both routes. Step 2 then sends through the center's number; a send Meta REFUSED before
+ * accepting falls back, in the same run, to the central route with the SAME code (while the platform's budget of central
+ * codes has room) and the challenge's route becomes `central`; an ambiguous one (the answer was lost) never falls back.
+ * A resend after a later failure of the center's send (or a refusal) goes central. Signup and find-center are always central.
  */
 import { randomUUID } from 'node:crypto';
 import { Injectable, Logger, Optional } from '@nestjs/common';
@@ -25,11 +34,11 @@ import { ipHash, otpCodeHmac, phoneHash, sameHex } from '../common/keys.js';
 import { saasError } from '../common/messages.js';
 import { OdooService } from '../odoo/odoo.service.js';
 import { getSetting, platformConn } from '../settings/platform-settings.js';
-import { OTP_CENTER_ROUTE, type OtpCenterRoute } from './otp-center-route.js';
+import { OTP_CENTER_ROUTE, type OtpCenterRoute, type OtpCenterSender } from './otp-center-route.js';
 import { deliverOtp, otpDeliveryAvailable, type OtpDeliveryResult } from './otp-delivery.js';
 import {
-  CHALLENGE_RESEND_WINDOW_SEC, budgetOf, generateOtpCode, ipGroupOf, otpSendDecision, renderSmsText, resendWaitSec, verifyBlock,
-  type OtpSendCounts,
+  CHALLENGE_RESEND_WINDOW_SEC, budgetOf, centralFallbackAllowed, generateOtpCode, ipGroupOf, otpSendDecision, renderSmsText, resendWaitSec, verifyBlock,
+  type OtpRoute, type OtpSendCounts,
 } from './otp-policy.js';
 
 export interface OtpSendInput {
@@ -74,7 +83,7 @@ type Row = typeof otpChallenges.$inferSelect;
 /** The outcome of a send's first (transactional) step. */
 type SendStep =
   | { blocked: 'otp_invalid' | 'otp_expired' | 'otp_resend_too_soon' | 'otp_rate_limited' | 'otp_budget_exhausted'; retryAfterSec?: number; used?: number; ipShare?: true }
-  | { id: string; sendCount: number; budgetAlert: boolean; counts: OtpSendCounts };
+  | { id: string; sendCount: number; budgetAlert: boolean; counts: OtpSendCounts; route: OtpRoute; fallbackOk: boolean };
 
 /**
  * Σ send_count per window (one query; the windows are anchored on created_at, see otp-policy.ts). The PHONE windows
@@ -104,13 +113,14 @@ async function countSends(tx: PlatformConn, purpose: OtpPurpose, ph: string, ih:
         and created_at > ${now}::timestamptz - interval '1 hour'), 0)::int as "ipHour",
       coalesce(sum(send_count) filter (where ${portal}::boolean and ${ih}::text is not null and ip_hash = ${ih} and purpose = 'portal_login' ${sameTenant}
         and ${today}), 0)::int as "ipToday",
-      coalesce(sum(send_count) filter (where purpose = ${purpose} ${sameTenant} and ${today}), 0)::int as "purposeToday"
+      coalesce(sum(send_count) filter (where purpose = ${purpose} ${sameTenant} and ${today}), 0)::int as "purposeToday",
+      coalesce(sum(send_count) filter (where purpose = ${purpose} ${sameTenant} and ${today} and route <> 'center'), 0)::int as "purposeTodayCentral"
     from otp_challenges
     where created_at > ${now}::timestamptz - interval '1 day'`);
-  const row = r.rows[0] as { phone15m: number; phoneDay: number; phoneDayAll: number; ipHour: number; ipToday: number; purposeToday: number };
+  const row = r.rows[0] as { phone15m: number; phoneDay: number; phoneDayAll: number; ipHour: number; ipToday: number; purposeToday: number; purposeTodayCentral: number };
   return {
     phone15m: Number(row.phone15m), phoneDay: Number(row.phoneDay), phoneDayAll: Number(row.phoneDayAll), ipHour: Number(row.ipHour),
-    ipToday: Number(row.ipToday), purposeToday: Number(row.purposeToday),
+    ipToday: Number(row.ipToday), purposeToday: Number(row.purposeToday), purposeTodayCentral: Number(row.purposeTodayCentral),
   };
 }
 
@@ -199,6 +209,9 @@ export class OtpService {
     const code = generateOtpCode();
     const prefer: OtpPrefer = i.prefer ?? (i.purpose === 'portal_login' ? 'whatsapp_first' : resendOf ? 'whatsapp_only' : 'sms_first');
     const expiresAt = new Date(now.getTime() + otp.ttlSec * 1000);
+    // Phase 5: the center's own number, resolved BEFORE the budget step (never for signup / find-center)
+    const center = i.purpose === 'portal_login' && i.tenantId ? await this.resolveCenter(i.tenantId, i.lang, resendOf) : null;
+    const route: OtpRoute = center ? 'center' : 'central';
 
     const step = await runInPlatformTx(async (tx): Promise<SendStep> => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`otp:${ph}`}))`);
@@ -212,12 +225,12 @@ export class OtpService {
         existing = c;
       }
       const counts = await countSends(tx, i.purpose, ph, ih, i.tenantId ?? null, now);
-      const decision = otpSendDecision(i.purpose, counts, otp, i.budgetCap);
+      const decision = otpSendDecision(i.purpose, counts, otp, i.budgetCap, route);
       if (!decision.ok) return { blocked: decision.code, used: counts.purposeToday, ...(decision.ipShare ? { ipShare: true as const } : {}) };
       const id = existing?.id ?? i.id ?? randomUUID();
       const values = {
         codeHmac: otpCodeHmac(id, code), attempts: 0, expiresAt, lastSentAt: now, deliveryStatus: 'pending', channel: null as OtpChannel | null,
-        deliveryReason: null as string | null,
+        deliveryReason: null as string | null, route,
       };
       let sendCount: number;
       if (existing) {
@@ -229,7 +242,7 @@ export class OtpService {
           id, purpose: i.purpose, tenantId: i.tenantId ?? null, phoneHash: ph, ipHash: ih, maxAttempts: OTP_LIMITS.maxAttempts, sendCount, createdAt: now, ...values,
         });
       }
-      return { id, sendCount, budgetAlert: decision.budgetAlert, counts };
+      return { id, sendCount, budgetAlert: decision.budgetAlert, counts, route, fallbackOk: route === 'center' && centralFallbackAllowed(counts, otp) };
     });
 
     if ('blocked' in step) {
@@ -243,7 +256,7 @@ export class OtpService {
       throw saasError(step.blocked, step.retryAfterSec !== undefined ? { retryAfterSec: step.retryAfterSec } : undefined);
     }
     if (step.budgetAlert) {
-      await raiseOpsAlert({ kind: 'otp_budget', severity: 'warning', subject: otpBudgetSubject(i.purpose, i.tenantId), details: { day: cairoToday(now), used: step.counts.purposeToday + 1, budget: budgetOf(i.purpose, otp, i.budgetCap), alertAtPct: otp.alertAtPct } });
+      await raiseOpsAlert({ kind: 'otp_budget', severity: 'warning', subject: otpBudgetSubject(i.purpose, i.tenantId), details: { day: cairoToday(now), used: step.counts.purposeToday + 1, budget: budgetOf(i.purpose, otp, i.budgetCap, step.route), alertAtPct: otp.alertAtPct } });
     }
 
     const info: OtpChallengeInfo = { channel: null, resendAfterSec: OTP_LIMITS.resendCooldownSec, expiresInSec: otp.ttlSec };
@@ -252,12 +265,25 @@ export class OtpService {
       void this.record(step.id, { sent: false, channel: null, reason: 'not_sent', unavailable: false }, 'skipped');
       return { challengeId: step.id, info, delivery: null };
     }
+    const central = (): Promise<OtpDeliveryResult> => deliverOtp(this.odoo, {
+      challengeId: step.id, sendCount: step.sendCount, purpose: i.purpose, phoneE164: i.phoneE164, code, lang: i.lang, prefer,
+      isResend: step.sendCount > 1, smsText: renderSmsText(otp.smsTemplate, i.lang, code),
+    });
     const run = async (): Promise<OtpDeliveryResult> => {
-      const d = await deliverOtp(this.odoo, {
-        challengeId: step.id, sendCount: step.sendCount, purpose: i.purpose, phoneE164: i.phoneE164, code, lang: i.lang, prefer,
-        isResend: step.sendCount > 1, smsText: renderSmsText(otp.smsTemplate, i.lang, code),
-      });
-      await this.record(step.id, d, d.sent ? 'sent' : 'failed');
+      let d: OtpDeliveryResult;
+      let fellBack = false;
+      if (center) {
+        // the center's number; a refusal BEFORE Meta accepted it → the central route with the SAME code (same run)
+        const c = await center.send({ tenantId: i.tenantId!, challengeId: step.id, sendCount: step.sendCount, phoneE164: i.phoneE164, code, lang: i.lang })
+          .catch(() => ({ sent: false, channel: null, reason: 'wa_error', unavailable: false, refused: false }));
+        const { refused, ...res } = c;
+        d = res;
+        if (!c.sent && refused && step.fallbackOk && this.deliveryAvailable()) {
+          d = await central();
+          fellBack = true;
+        }
+      } else d = await central();
+      await this.record(step.id, d, d.sent ? 'sent' : 'failed', fellBack ? 'central' : undefined);
       if (!d.sent && !d.unavailable) await this.watchFailures(i.purpose);
       return d;
     };
@@ -269,9 +295,24 @@ export class OtpService {
     return { challengeId: step.id, info: { ...info, channel: delivery.sent ? delivery.channel : null }, delivery };
   }
 
-  /** The delivery outcome (after the send's transaction; a background delivery outlives its request: the pool). */
-  private async record(id: string, d: OtpDeliveryResult, status: string): Promise<void> {
-    await platformDb().update(otpChallenges).set({ deliveryStatus: status, channel: d.channel, deliveryReason: d.reason }).where(eq(otpChallenges.id, id))
+  /**
+   * The center route of a portal code (OTP_CENTER_ROUTE.resolve), or null: no provider, not ready, a resend after a failed
+   * center send. Never throws (a failure is the central route).
+   */
+  private async resolveCenter(tenantId: number, lang: Lang, resendOf: string | null): Promise<OtpCenterSender | null> {
+    const route = this.centerRoute();
+    if (!route) return null;
+    try {
+      // the resend's challenge: wa-otp-route.ts sends a resend after a refused / failed center send centrally
+      return await route.resolve(tenantId, lang, resendOf ? { challengeId: resendOf } : undefined);
+    } catch {
+      return null;
+    }
+  }
+
+  /** The delivery outcome (after the send's transaction; a background delivery outlives its request: the pool). `route`: a fallback changed it. */
+  private async record(id: string, d: OtpDeliveryResult, status: string, route?: OtpRoute): Promise<void> {
+    await platformDb().update(otpChallenges).set({ deliveryStatus: status, channel: d.channel, deliveryReason: d.reason, ...(route ? { route } : {}) }).where(eq(otpChallenges.id, id))
       .catch((e: unknown) => this.log.warn({ msg: 'otp delivery status not recorded', err: e instanceof Error ? e.message : String(e) }));
   }
 

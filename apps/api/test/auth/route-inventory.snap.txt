@@ -15,8 +15,9 @@ POST    /api/auth/totp/disable  any  TotpController.disable
 POST    /api/auth/totp/recovery-codes  any  TotpController.recoveryCodes
 POST    /api/auth/totp/setup  any  TotpController.setup
 GET     /api/boot  any  public  BootController.boot
+GET     /api/chat/assignees  tenant  can=chat:reply  wa="chat"  ChatController.assignees
 GET     /api/chat/conversations  tenant  can=chat:read  wa="chat"  ChatController.list
-DELETE  /api/chat/conversations/:id  tenant  can=whatsapp:manage  access="read_only"  wa="chat"  ChatController.remove
+DELETE  /api/chat/conversations/:id  tenant  can=whatsapp:manage  access="read_only"  wa="erase"  ChatController.remove
 GET     /api/chat/conversations/:id  tenant  can=chat:read  wa="chat"  ChatController.conversation
 PATCH   /api/chat/conversations/:id  tenant  can=chat:reply  access="read_only"  wa="chat"  ChatController.patch
 POST    /api/chat/conversations/:id/media  tenant  can=chat:reply  access="read_only"  wa="chat"  ChatController.upload
@@ -277,7 +278,7 @@ GET     /api/website/status  tenant  can=site:edit  WebsiteController.status
 GET     /api/website/teachers  tenant  can=site:edit  WebsiteController.teachers
 GET     /api/website/teachers/:id  tenant  can=site:edit  WebsiteController.teacher
 PUT     /api/website/teachers/:id  tenant  can=site:edit  WebsiteController.saveTeacher
-DELETE  /api/whatsapp/settings  tenant  can=whatsapp:manage  access="read_only"  wa="manage"  WaSettingsController.disconnect
+DELETE  /api/whatsapp/settings  tenant  can=whatsapp:manage  access="read_only"  wa="disconnect"  WaSettingsController.disconnect
 GET     /api/whatsapp/settings  tenant  can=whatsapp:manage  wa="manage"  WaSettingsController.get
 PUT     /api/whatsapp/settings  tenant  can=whatsapp:manage  access="read_only"  wa="manage"  WaSettingsController.save
 POST    /api/whatsapp/settings/accept-notice  tenant  can=whatsapp:manage  wa="manage"  WaSettingsController.acceptNotice

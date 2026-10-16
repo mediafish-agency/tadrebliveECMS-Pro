@@ -82,9 +82,10 @@
 	# The SPA's CSP. Phase 5 (docs/OPS.md §12.4): while the media live on Spaces, img-src also allows the media CDN's
 	# origin, ECMS_MEDIA_ORIGIN from /etc/caddy/caddy.env (scripts/ops/media-setup.sh writes a bare https origin; the
 	# value is pasted into this file when Caddy reads it, so it is never anything else). Unset or empty: the policy of
-	# before Phase 5, byte for byte. One of the two always applies (center.caddy's fail-open route repeats them).
+	# before Phase 5, byte for byte, but for `media-src 'self' blob:` (Phase 5, W2: the inbox plays voice notes and videos
+	# from blobs it fetched with the staff token). One of the two always applies (center.caddy's fail-open route repeats them).
 	@spaCspMedia expression `"{$ECMS_MEDIA_ORIGIN}" != ""`
-	header @spaCspMedia ?Content-Security-Policy "default-src 'self'; img-src 'self' data: blob: {$ECMS_MEDIA_ORIGIN}; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
+	header @spaCspMedia ?Content-Security-Policy "default-src 'self'; img-src 'self' data: blob: {$ECMS_MEDIA_ORIGIN}; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
 	@spaCspPlain expression `"{$ECMS_MEDIA_ORIGIN}" == ""`
-	header @spaCspPlain ?Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
+	header @spaCspPlain ?Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
 }
