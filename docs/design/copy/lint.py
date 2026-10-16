@@ -42,6 +42,8 @@ APP_RULES = [('app text: free trial → «الفترة التجريبية»', re
 # (file name, phrase on the line) → reason
 ALLOW = {
     ('*', 'الاشتراك الآن'): 'the subscribe button of the app (ARABIC-STYLE glossary: «الاشتراك الآن»)',
+    ('*', '«إلغاء الاشتراك»'): 'the cancel button of «اشتراك المركز» (apps/web/public/i18n/subscription: cancel.button), quoted as the app shows it',
+    ('*', '«الإبقاء على الاشتراك»'): 'the keep button of «اشتراك المركز» (apps/web/public/i18n/subscription: cancel.keep), quoted as the app shows it',
 }
 
 def lint(root):

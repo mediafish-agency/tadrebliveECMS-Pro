@@ -1,6 +1,6 @@
 /**
- * The help center and the blog as seeded (`cms_categories` + published `cms_posts`): the 12 help articles in 7
- * categories (docs/design/copy/help/README.md) and the 3 launch posts in 2 categories (blog-help-chrome.md), with their
+ * The help center and the blog as seeded (`cms_categories` + published `cms_posts`): the 16 help articles in 10
+ * categories (docs/design/copy/help/README.md) and the 6 blog posts in 2 categories (blog-help-chrome.md), with their
  * SEO by the deck's rule (docs/design/copy/seo.py): the title part is the post's `seoTitle` when it has one (a title
  * too long for « | ECMS Pro», which the renderer appends, or one that names the brand), otherwise its title; the
  * description is the excerpt.
@@ -23,8 +23,15 @@ export const SEED_CATEGORIES: SeedCategory[] = [
   { kind: 'help', slug: 'marks', sort: 5, icon: 'graduation-cap', name: l('الدرجات والنتائج', 'Marks and results'),
     description: l('التسميع والواجب، والاختبارات، ورابط النتائج.', 'Recitation and homework, exams and the results link.') },
   { kind: 'help', slug: 'messages', sort: 6, icon: 'message-circle', name: l('رسائل أولياء الأمور', 'Messages to parents'),
-    description: l('رسائل واتساب لأولياء الأمور ونصوصها.', 'WhatsApp messages to parents and their text.') },
-  { kind: 'help', slug: 'admin', sort: 7, icon: 'shield-check', name: l('الإدارة', 'Administration'),
+    description: l('رسائل واتساب لأولياء الأمور، وربط رقم المركز على واتساب للأعمال، ومحادثات واتساب.',
+      'WhatsApp messages to parents, connecting the center’s WhatsApp Business number, and WhatsApp chats.') },
+  { kind: 'help', slug: 'website', sort: 7, icon: 'globe', name: l('موقع المركز', 'Center website'),
+    description: l('إنشاء موقع المركز وتصميمه ونشره، وطلبات الالتحاق.', 'Building, designing and publishing your center’s website, and its inquiries.') },
+  { kind: 'help', slug: 'portal', sort: 8, icon: 'smartphone', name: l('بوابة الطلاب وأولياء الأمور', 'Student and guardian portal'),
+    description: l('تفعيل البوابة، ومن يدخلها، وما يظهر فيها، وروابط الدخول.', 'Turning the portal on, who signs in, what it shows and login links.') },
+  { kind: 'help', slug: 'subscription', sort: 9, icon: 'credit-card', name: l('اشتراك المركز', 'Center subscription'),
+    description: l('الدفع عبر فوري، والفواتير، والتجديد، والإلغاء.', 'Paying with Fawry, invoices, renewals and cancelling.') },
+  { kind: 'help', slug: 'admin', sort: 10, icon: 'shield-check', name: l('الإدارة', 'Administration'),
     description: l('المستخدمون والأدوار والصلاحيات، وربط المنصة التعليمية.', 'Users, roles and permissions, and the learning platform.') },
   { kind: 'blog', slug: 'news', sort: 1, icon: 'megaphone', name: l('أخبار ECMS Pro', 'ECMS Pro news'), description: noText() },
   { kind: 'blog', slug: 'guides', sort: 2, icon: 'book-open', name: l('أدلة عملية', 'Practical guides'), description: noText() },
@@ -51,11 +58,22 @@ export interface SeedPost {
 }
 
 /**
- * Newest first, as the site lists them: the launch post (featured) then the guides; the help articles in category
- * order, «إنشاء حسابك وتجهيز مركزك» featured («البداية من هنا»). seed.ts staggers `published_at` in this order.
+ * The blog newest first, as the site lists them: the Phase 6 posts (WhatsApp Business featured, then the center website
+ * and the guardian portal), then the launch post and the two launch guides.
+ */
+const BLOG_ORDER = ['whatsapp-business-for-centers', 'a-website-for-your-center', 'the-guardian-portal', 'ecms-pro-launch', 'front-desk-without-queues', 'a-message-after-every-session'];
+const blogRank = (slug: string): number => {
+  const i = BLOG_ORDER.indexOf(slug);
+  if (i < 0) throw new Error(`cms seed: blog post '${slug}' has no place in BLOG_ORDER`);
+  return i;
+};
+
+/**
+ * Newest first, as the site lists them (BLOG_ORDER, the first featured); the help articles in deck order, «إنشاء حسابك
+ * وتجهيز مركزك» featured («البداية من هنا»). seed.ts staggers `published_at` in this order.
  */
 export const SEED_POSTS: SeedPost[] = [
-  ...BLOG_POSTS.map((p, i): SeedPost => ({
+  ...[...BLOG_POSTS].sort((a, b) => blogRank(a.slug) - blogRank(b.slug)).map((p, i): SeedPost => ({
     kind: 'blog', slug: p.slug, category: p.category, title: p.title, excerpt: p.excerpt, body: p.body, author: p.author, tags: [...p.tags],
     seo: postSeo(p), featured: i === 0,
   })),
