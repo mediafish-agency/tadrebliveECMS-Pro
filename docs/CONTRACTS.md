@@ -2767,3 +2767,191 @@ timeouts under load, each green 3 / 3 alone.
    an admin can lift it, a portal code leaves from the center's number; (e) to stop the pilot: remove demo from the list
    (takes effect at once: wa.me + Odoo, the inbox badge gone) — «إلغاء الربط» is no longer needed first; it stays
    possible afterwards (`DELETE /api/whatsapp/settings`, whatsapp:manage) and frees the number and the app.
+
+## Phase 6 — WP-B content (as built; `mkt-b-content`, from int 270af68 + WP-A's contract b9c7a5c)
+
+The marketing site's and the help center's content (docs/PHASE6-MARKETING-PLAN.md «B — content»): the CMS seed
+(`apps/api/src/cms/seed/**`) and its mirror, the copy deck (`docs/design/copy/**`), kept equal by
+`apps/api/test/cms-seed/deck-sync.spec.ts`. No schema or contract change: the seed uses the contract commit as WP-A
+wrote it (the `chat`, `wa-status`, `center-site`, `portal` and `subscription` mock screens, the optional item `badge`,
+the `messages-square` and `user-round` icons). Production gets this content through WP-C's `cms-sync` (the seed itself
+only writes into an empty CMS). The help and blog bodies of the seed are generated from the deck's Markdown, line for
+line, so the two cannot drift.
+
+**Pages (26; 22 before).**
+- **Home** (`/`) — 13 sections, in order:
+  - hero: eyebrow «نظام إدارة المراكز التعليمية في مصر», and a lead naming the center's own WhatsApp number, the website and the portal;
+  - the trust bar: four facts;
+  - seven before/after pairs (two new: the chat inbox, the portal);
+  - the bento: 12 tiles, the four new features as small badged icon tiles; the desktop app and the center address left it;
+  - **«الجديد في ECMS Pro»** (`#new`): four rows with the `wa-status`, `chat`, `center-site` and `portal` mocks;
+  - **«لمن ECMS Pro؟»** (`#who`): owner, secretary / front desk, teacher, parent;
+  - the tour: 6 tabs, the five daily screens plus «محادثات واتساب»;
+  - **«بيانات مركزك في أمان»** (`#trust`);
+  - the steps: step 1 in its instant variant;
+  - the hidden placeholder testimonials;
+  - the teaser: 8 lines;
+  - the FAQ: 12 questions, incl. WhatsApp costs, the website, how parents follow, paying;
+  - the CTA band.
+  The announcement reads «واتساب للأعمال من رقم مركزك، ومحادثات واتساب.» and links to `/features/whatsapp-business`.
+- **Features:**
+  - **New pages:** `/features/whatsapp-business` and `/features/whatsapp-chat`.
+  - **Now full pages** (they were «قريبًا»): `/features/center-website` and `/features/portal`. Section ids are kept
+    (`fcenterwebsite*`, `fportal*`).
+  - **Updated:** `/features/reminders` (one-click API sends when connected, wa.me otherwise; automatic sends; a new
+    row; FAQ «هل تُرسل الرسائل تلقائيًا؟» answers «إن أردت») and `/features/marks` (direct and automatic sends).
+  - **The overview:** a «الجديد» group of four badged cards (two columns); only `desktop` remains «قريبًا».
+  - Each new feature page has a hero eyebrow «جديد» with its mock screen.
+- **Pricing:**
+  - «كل شيء مشمول»: nine groups of four lines; the WhatsApp Business, center website and portal groups are badged.
+  - The trial timeline has 5 steps. Step 5 is «يُغلق المركز» with no export: a locked center's owner reaches only «اشتراك المركز».
+  - The payment-methods band is shown: bank cards, Pay at Fawry, mobile wallets, myFawry.
+  - A new `mock-screen` (`subscription`, laptop).
+  - The FAQ has 14 questions, incl. the WhatsApp costs, the site / portal fee, invoices and who pays.
+- **About:** a sixth belief, «المركز يتكلم برقمه», and a sentence on the four new features.
+- **Demo:** two more items in «ماذا ستشاهد».
+- **Contact:** the lead invites WhatsApp and phone.
+- **Every CTA band** carries «أو تحدّث مع فريق المبيعات عبر واتساب.» → `https://wa.me/201125353363`.
+
+**Globals:**
+- `contact.phones = ['+201125353363']` and `contact.whatsapp = '+201125353363'`; no email, address or hours (owner decision 2026-10-16).
+- The footer «المنتج» column gains WhatsApp Business, the center website and the parent portal; «المساعدة» gains the
+  WhatsApp Business and the subscription guides.
+- `seo_defaults.description` names the center's own number.
+- `signup_texts.subheadline` is the instant variant (production signs up in instant mode since 2026-10-15).
+- Plan texts (`plans.ts`): two more «تشمل الباقة» lines. The seed fills them only into an EMPTY plan row, so production
+  needs them added in /admin.
+
+**Help center (16 articles, 10 categories; 12 / 7 before):**
+
+| # | Path | Article |
+|---|---|---|
+| 09 | `/help/messages/whatsapp-messages` (updated) | Direct sends from the center's number with their statuses, the fallbacks, automatic sends, the 24-hour text/template rule |
+| 12 | `/help/messages/whatsapp-business` (updated) | Any-app System User token, «ضبط الاستقبال تلقائيًا» with the «استبدال العنوان» confirm and `wa_app_not_subscribed`, rejected templates, «تفعيل» |
+| 13 | `/help/website/center-website` (new) | The website: starter site, the 4 designs, pages, teachers, courses, settings, turning it on and publishing, inquiries, own domain |
+| 14 | `/help/portal/portal` (new) | The portal: notice, who signs in, sections, codes, turning it on, what guardians see, the student's «البوابة» tab |
+| 15 | `/help/messages/whatsapp-chat` (new) | The inbox: who sees it, filters, replying, the reply window, templates, new conversation, assignment, opt-out, deletion |
+| 16 | `/help/subscription/subscription-and-payment` (new) | «اشتراك المركز»: checkout, billing details, the four Fawry methods, invoices, renewals, late payment, cancelling |
+
+New categories are `website` «موقع المركز», `portal` «بوابة الطلاب وأولياء الأمور» and `subscription` «اشتراك المركز».
+The `messages` description now covers WhatsApp Business and the chats.
+
+**Blog (6 posts; newest first, featured first):** `whatsapp-business-for-centers` (featured), `a-website-for-your-center`,
+`the-guardian-portal`, then the three launch posts (the launch post is no longer featured).
+
+**SEO:**
+- Every new and changed page and post is in `seo.md` (`seo.py`: 0 over the limits; Arabic lint clean).
+- Search terms used naturally:
+  - «نظام إدارة المراكز التعليمية» (home title);
+  - «برنامج إدارة المراكز التعليمية» (home description);
+  - «برنامج حضور وغياب الطلاب» (attendance title);
+  - «رسائل واتساب لأولياء الأمور» (WhatsApp Business title, home and overview descriptions).
+- **«برنامج إدارة السناتر»** appears only once, as a quoted search phrase in the WhatsApp blog post (lead-approved).
+  The style guide bans «السنتر», and `lint.py` / `arabic-lint.spec.ts` flag only the singular.
+- Fictitious names stay «مركز النور التعليمي» / `alnour`.
+
+**Specs changed deliberately:**
+- `seed-content.spec.ts`:
+  - the page list;
+  - the Fawry band is shown, with its four methods;
+  - the 5-step timeline;
+  - the sales WhatsApp line on every CTA band;
+  - «قريبًا» = the desktop page only, and nowhere else outside the overview;
+  - the four live features (mockup hero with its mock, «جديد», full blocks, a badged bento tile);
+  - the home blocks (13), the bento sizes `lmmlsssssslm`, the showcase mocks, «لمن» and the tour mocks;
+  - the owner's contact data;
+  - 6 posts / 16 articles.
+- `mock-fidelity.spec.ts`:
+  - The M1.1 block order is still asserted with Phase 6's three sections filtered out.
+  - The pricing blocks gain `mock-screen`; «كل شيء مشمول» has 9 × 4 lines.
+  - The groups `instantSignup`, `whatsapp` and most of `phase2` left the exception list, because those texts are
+    seeded now.
+  - A `phase6` group lists, with a reason each, every M1.1 text Phase 6 replaced:
+    - the announcement and the hero lead;
+    - pair 3;
+    - two trust facts;
+    - the desktop and center-address tiles;
+    - FAQ 2, where «the owner can always export» is untrue for a locked center;
+    - FAQ «كيف تصل الرسائل»;
+    - timeline step 5 «يُغلق الحساب … وتصدير البيانات»;
+    - the Fawry answer without «» around «اشتراك المركز».
+- `deck-sync.spec.ts` is unchanged. `lint.py` gained two ALLOW lines: the app's buttons «إلغاء الاشتراك» and
+  «الإبقاء على الاشتراك», quoted in help 16.
+
+**Claims checked (each one I was unsure of, and its source):**
+1. **WhatsApp costs.** The plan said «Meta bills the center for its conversations; ECMS adds nothing». `docs/WHATSAPP.md`
+   §1 and §13 say «the center … pays Meta for template messages», so the copy says «تحاسب Meta مركزك مباشرةً على رسائل
+   القوالب حسب أسعارها». «ECMS adds nothing» holds: the plan has one flat price with no per-message line; Odoo invoices
+   the plan period (docs/BILLING.md §1).
+2. **A direct send's text.** Inside the 24-hour window it is the center's own editable text; otherwise it is the
+   approved template (`whatsapp/send/wa-body.ts`).
+3. **Fallback to wa.me.** It happens while a kind's template is not approved, once the daily cap is reached, or while
+   sending is paused (`wa_use_link`, i18n `whatsapp.send.fellBack`). A re-send within 10 minutes asks first
+   (`wa_recently_sent`).
+4. **Automatic sends.** Absence on sheet save, marks on save, exams on publish, with a delay. They go to guardians
+   unless «إرسال الرسائل التلقائية إلى الطلاب أيضًا» is on, and the system checks before sending (i18n
+   `whatsapp.options.*`).
+5. **Portal codes from the center's number** fall back to the central number (`options.otpHint`). The «رابط الدخول إلى
+   البوابة» template may be rejected: production's was rejected INCORRECT_CATEGORY on 2026-10-16, and that kind stays
+   wa.me (AI_PROGRESS §6n).
+6. **A token from another app** is accepted. The configured app must already be subscribed to the WABA
+   (`wa_app_not_subscribed`). A foreign webhook is never replaced without the «استبدال العنوان» confirm
+   (`docs/WHATSAPP.md` §7; i18n `whatsapp.webhook.replace*`).
+7. **Chats.**
+   - Owner, «مدير المركز» and «السكرتير» only, never a teacher (`perms.ts` `chat:*`, `menu.ts`).
+   - Only `whatsapp:manage` (the owner, the administrator) lifts a number's own «إيقاف» or deletes a conversation.
+   - Media stays private; kept 12 months (R25).
+   - The English UI says “WhatsApp chats” (menu) and “WhatsApp conversations” (page title); the copy uses the menu's.
+8. **Center websites.**
+   - The theme names are «إشارة / أكاديمي / نضارة / هادئ», in English “Signal / Academic / Fresh / Minimal” (`site/themes.ts`).
+   - The page kinds come from `CENTER_PAGE_TITLES`.
+   - Seats show no numbers; photos need consent (`GUARDIAN_CONSENT_LABEL`, teacher photo consent).
+   - Inquiry statuses in English are “Enrolled” and “Spam” (`registry/site.ts`).
+   - The main domain is set in «إعدادات المركز» ← «النطاق» (`website.canonical.make`).
+   - Staff sign in at `/admin` once the site is live; the map loads on click.
+   - Center sites make no third-party request (Phase 3 QA).
+9. **Portal.**
+   - Closed by default.
+   - `allow_students` OFF and `show_money` OFF by default; default status «مستمر».
+   - The whitelist never shows numbers, national IDs or addresses.
+   - Links: 24 h and single use; at most 4 extra numbers (`PORTAL_LIMITS`).
+   - A corrected number loses access at its next call; the portal is read-only and can be added to the home screen
+     (`docs/PORTAL.md` §1–§5, i18n `portal*`).
+   - The platform's `portal` setting has listed every center since 2026-10-15.
+10. **Subscription.**
+    - Owner only; the four methods are Odoo's Fawry page (`docs/BILLING.md` §1).
+    - Trial reminders at 7 / 3 / 1 days (`reminder-plan.ts` TRIAL_MARKS).
+    - `DEFAULT_LIFECYCLE`: trial 14, grace 3 after a trial and 7 after a paid period, read-only 7, cancelled read-only
+      30, renewal invoice 7 / 14 days before the period ends.
+    - A paid period bought during the trial starts when the trial ends (i18n `subscription.notes.trial`).
+    - A locked center shows only «اشتراك المركز» (`core/layout/paywall-shell.ts`).
+11. **Trust.**
+    - One database per center, TLS, sealed secrets, and nightly backups with encrypted off-site copies
+      (`docs/PRIVACY.md` §8, `docs/OPS.md` §6; off-site on since 2026-10-08).
+    - Media on the CDN since 2026-10-16 (`docs/SITE.md` §5.1).
+    - Two-step verification is NOT claimed for centers: TOTP is for platform staff only.
+12. **Signup mode.** Production has been in instant mode since 2026-10-15 (AI_PROGRESS §6n). site-kit's `stepVisual`
+    shows the assisted picture in other modes; the step-1 text is the instant one.
+13. **Not claimed:**
+    - no customer count, testimonial, logo, Lighthouse score or delivery time;
+    - no «في دقيقتين» outside the signup subhead the deck already had for instant mode;
+    - the desktop app stays «قريبًا».
+
+**Gates (on mkt-b-content):**
+- `python3 docs/design/copy/lint.py` clean; `seo.py`: 0 over the limits; typechecks clean (shared, api).
+- cms-seed specs: 6 files, 121 passed.
+- Door e2e (`front-door`; API 3372, ecms-site 3472, fake Odoo 3572, door 4472; platform DB `ecms_platform_mkb`, the
+  name stack.sh requires): `marketing` + `links-regression` + `site-internal` 18 / 18.
+- `scripts/site-shots.mjs`:
+  - covered: the 24 new and changed paths × AR / EN at 390 / 1440, plus 360 / 768 / 1101;
+  - 0 overflow and 0 console errors;
+  - the only failures are WP-A's placeholder mock screens (`.ui.p6-ph`, text under 6 px), which are WP-A's next drawings.
+- The full vitest run is recorded in the report.
+
+**Owner items:**
+- (a) WhatsApp Business is listed for `demo` only. The site sells it as included, with «تواصل معنا ليُتاح لمركزك».
+  List more centers in /admin (`whatsapp`) once `docs/WHATSAPP.md` §14 allows.
+- (b) Add the two new «تشمل الباقة» lines to the production plan in /admin. `cms-sync` does not touch plans.
+- (c) If the lifecycle timers or the signup mode change, the timeline / FAQ / help 16 numbers and the step-1 text follow
+  them.
+- (d) A real testimonial or logo when one is approved; an email and working hours if wanted.
