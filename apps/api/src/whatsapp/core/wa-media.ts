@@ -49,13 +49,30 @@ function officeOf(table: Record<string, SniffedType>, declared: string | null, f
   return null;
 }
 
+/** The part folder each OOXML flavour keeps its document in. */
+const OOXML_DIR: Record<string, string> = { docx: 'word/', xlsx: 'xl/', pptx: 'ppt/' };
+
+/**
+ * A ZIP that really is that OOXML document (O6): its entry names (stored uncompressed in the local headers and the
+ * central directory) include `[Content_Types].xml` and the flavour's folder — any other ZIP (an archive, an APK, a JAR)
+ * renamed `.docx` is refused.
+ */
+function isOoxml(bytes: Buffer, t: SniffedType): boolean {
+  return bytes.includes('[Content_Types].xml', 0, 'latin1') && bytes.includes(OOXML_DIR[t.ext] ?? '\u0000', 0, 'latin1');
+}
+
+/** ISO-BMFF brands of still images (HEIF / HEIC / AVIF): never stored as a video — refused (not on the allow-list). */
+const IMAGE_BRANDS: ReadonlySet<string> = new Set(['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'hevm', 'hevs', 'mif1', 'msf1', 'avif', 'avis']);
+
 const starts = (b: Buffer, sig: number[], at = 0): boolean => b.length >= at + sig.length && sig.every((x, i) => b[at + i] === x);
 const ascii = (b: Buffer, s: string, at = 0): boolean => b.length >= at + s.length && b.toString('latin1', at, at + s.length) === s;
 
 /**
  * The type of `bytes` from their magic numbers, when it is on the allow-list (images jpeg / png / webp, pdf, office
  * documents, plain text, audio ogg / mp3 / aac / amr / m4a, video mp4 / 3gpp); null otherwise. The declared type and
- * the file name only choose among what the bytes allow (an office flavour, plain text).
+ * the file name only choose among what the bytes allow (an office flavour, plain text). A ZIP is an OOXML document only
+ * with `[Content_Types].xml` and the flavour's folder; an ISO-BMFF file with a still-image brand (HEIC / AVIF) is no
+ * video (O6).
  */
 export function sniffMedia(bytes: Buffer, declared?: string | null, filename?: string | null): SniffedType | null {
   const d = (declared ?? '').split(';')[0]!.trim().toLowerCase() || null;
@@ -69,11 +86,16 @@ export function sniffMedia(bytes: Buffer, declared?: string | null, filename?: s
   if (bytes.length > 2 && bytes[0] === 0xff && (bytes[1]! & 0xf6) === 0xf0) return { mime: 'audio/aac', ext: 'aac' };
   if (ascii(bytes, 'ftyp', 4)) {
     const brand = bytes.toString('latin1', 8, 12);
+    // a HEIF / AVIF photo (an iPhone's .heic sent as a document) is not a video (O6)
+    if (IMAGE_BRANDS.has(brand.toLowerCase())) return null;
     if (brand.startsWith('3gp')) return { mime: 'video/3gpp', ext: '3gp' };
     if (brand === 'M4A ') return { mime: 'audio/mp4', ext: 'm4a' };
     return { mime: 'video/mp4', ext: 'mp4' };
   }
-  if (starts(bytes, [0x50, 0x4b, 0x03, 0x04])) return officeOf(OOXML, d, filename ?? null);
+  if (starts(bytes, [0x50, 0x4b, 0x03, 0x04])) {
+    const t = officeOf(OOXML, d, filename ?? null);
+    return t && isOoxml(bytes, t) ? t : null;
+  }
   if (starts(bytes, [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])) return officeOf(OLE, d, filename ?? null);
   if (d === 'text/plain' || /\.txt$/i.test(filename ?? '')) {
     const head = bytes.subarray(0, 8192);
@@ -205,7 +227,16 @@ export async function downloadWaMedia(db: TenantConn, tenant: { id: number; dbNa
     log.warn({ msg: 'media not stored', tenant: tenant.id, media: row.id, err: e instanceof Error ? e.message : String(e) });
     return retry('storage');
   }
-  if (!(await done('stored', sql`, storage_key = ${key}, mime = ${type.mime}, bytes = ${bytes.length}, sha256 = ${sha}`))) {
+  let saved: boolean;
+  try {
+    saved = await done('stored', sql`, storage_key = ${key}, mime = ${type.mime}, bytes = ${bytes.length}, sha256 = ${sha}`);
+  } catch (e) {
+    // the row could not record it (a database error): the copy goes again — never an object without its row (O4);
+    // the row stays pending and the next pass downloads it again
+    await privateMedia().delete([key]).catch(() => undefined);
+    throw e;
+  }
+  if (!saved) {
     // the conversation was deleted while this downloaded (a «حذف المحادثة», retention): its rows are gone, so is the
     // copy just stored — no object is ever left without a row (nothing would delete it)
     await privateMedia().delete([key]);

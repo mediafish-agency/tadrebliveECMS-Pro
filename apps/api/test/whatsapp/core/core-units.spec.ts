@@ -152,8 +152,20 @@ describe('media: the URL allow-list and the sniffing', () => {
     expect(sniffMedia(b(0, 0, 0, 0x18, 'ftypmp42'))?.mime).toBe('video/mp4');
     expect(sniffMedia(b(0, 0, 0, 0x18, 'ftyp3gp5'))?.mime).toBe('video/3gpp');
     expect(sniffMedia(b(0, 0, 0, 0x18, 'ftypM4A '))?.mime).toBe('audio/mp4');
-    expect(sniffMedia(b('PK', 3, 4, 'x'), null, 'a.docx')?.ext).toBe('docx');
+    // O6: a ZIP is a docx / xlsx / pptx only with [Content_Types].xml and the flavour's folder (the premise «a ZIP named
+    // .docx is a docx» was the hole: an archive or an APK renamed .docx went through as a Word document)
+    const ooxml = (dir: string) => b('PK', 3, 4, 20, 0, '[Content_Types].xml', 'PK', 3, 4, `${dir}document.xml`, 'PK', 1, 2, '[Content_Types].xml');
+    expect(sniffMedia(ooxml('word/'), null, 'a.docx')?.ext).toBe('docx');
+    expect(sniffMedia(ooxml('xl/'), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'x')?.ext).toBe('xlsx');
+    expect(sniffMedia(ooxml('ppt/'), null, 'عرض.PPTX')?.ext).toBe('pptx');
+    expect(sniffMedia(b('PK', 3, 4, 'x'), null, 'a.docx')).toBeNull();
+    expect(sniffMedia(b('PK', 3, 4, 20, 0, 'AndroidManifest.xml classes.dex'), null, 'invoice.docx')).toBeNull();
+    expect(sniffMedia(ooxml('xl/'), null, 'a.docx'), 'a workbook named .docx').toBeNull();
+    expect(sniffMedia(ooxml('word/'), 'application/zip', 'a.zip')).toBeNull();
     expect(sniffMedia(b('PK', 3, 4, 'x'), 'application/zip', 'a.zip')).toBeNull();
+    // O6: a HEIC / AVIF photo (ISO-BMFF with a still-image brand) is no video — refused; real video brands stay
+    for (const brand of ['heic', 'heix', 'mif1', 'avif', 'avis', 'msf1']) expect(sniffMedia(b(0, 0, 0, 0x18, `ftyp${brand}`), 'video/mp4'), brand).toBeNull();
+    for (const brand of ['isom', 'mp41', 'avc1', 'qt  ']) expect(sniffMedia(b(0, 0, 0, 0x18, `ftyp${brand}`))?.mime, brand).toBe('video/mp4');
     expect(sniffMedia(b(0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1), 'application/vnd.ms-excel')?.ext).toBe('xls');
     expect(sniffMedia(Buffer.from('ملاحظات الواجب\n'), 'text/plain')?.mime).toBe('text/plain');
     expect(sniffMedia(b('MZ', 0x90, 0), 'application/pdf')).toBeNull();

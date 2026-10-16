@@ -135,6 +135,29 @@ describe.skipIf(!w.up)('a conversation deleted while its media is being stored (
     }
   });
 
+  it('O4 — in: the row cannot record the stored copy (a database error): the copy is removed again, the row stays pending for the next pass', async () => {
+    await connect(w);
+    const id = await inbound('image', JPEG, { mime: 'image/jpeg' });
+    await w.control('/__faults', { path: `/${id}`, kind: 'http500' });
+    await drainWaCenter(w.a.conn, w.a.tenant, { minGapMs: 0 });
+    const [m] = await media();
+    expect(m).toMatchObject({ status: 'pending' });
+    // while the bytes are being stored, the database starts refusing the row's update (a failing constraint)
+    const p = duringPut(() => w.a.db.execute(sql`alter table wa_media add constraint o4_refuse_stored check (status <> 'stored') not valid`));
+    try {
+      await expect(downloadWaMedia(w.a.conn, w.a.tenant, m.id)).rejects.toMatchObject({ cause: { code: '23514' } });
+      expect(p.keys).toHaveLength(1);
+      expect(existsSync(join(w.mediaDir, p.keys[0]!)), 'no object without its row').toBe(false);
+      expect(await media()).toMatchObject([{ id: m.id, status: 'pending', storage_key: null }]);
+    } finally {
+      p.spy.mockRestore();
+      await w.a.db.execute(sql`alter table wa_media drop constraint if exists o4_refuse_stored`);
+    }
+    // healthy again: the next try stores it
+    await w.a.db.execute(sql`update wa_media set next_attempt_at = now()`);
+    expect(await downloadWaMedia(w.a.conn, w.a.tenant, m.id)).toBe('stored');
+  });
+
   it('out: the upload stores the copy, cannot insert its row (the conversation is gone) and removes the copy again', async () => {
     await connect(w);
     const [conv] = await rowsOf(w.a, sql`insert into wa_conversations (phone_e164) values ('+201012345678') returning id`);
