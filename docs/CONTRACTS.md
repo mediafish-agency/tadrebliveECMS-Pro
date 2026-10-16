@@ -2767,3 +2767,53 @@ timeouts under load, each green 3 / 3 alone.
    an admin can lift it, a portal code leaves from the center's number; (e) to stop the pilot: remove demo from the list
    (takes effect at once: wa.me + Odoo, the inbox badge gone) — «إلغاء الربط» is no longer needed first; it stays
    possible afterwards (`DELETE /api/whatsapp/settings`, whatsapp:manage) and frees the number and the app.
+
+## Phase 6 — WP-C content shipping (`mkt-c-sync`, `cli/cms-sync.ts`)
+
+How the seed reaches a CMS that already has content (docs/PHASE6-MARKETING-PLAN.md «C — content shipping»; the
+runbook is docs/OPS.md §14).
+
+- **CLI:** `node --env-file=.env dist/cli/cms-sync.js [--dry-run (default) | --apply] [--only pages,globals,posts,categories]
+  [--archive-removed]`; exported `runCmsSync({ apply, only, archiveRemoved, seed?, db?, out? })` (the `seed` option is
+  the specs' way to swap the seed module: `defaultSyncSeed()` = `cms/seed/index.ts`'s `SEED_PAGES`, `seedGlobals()`,
+  `SEED_CATEGORIES`, `SEED_POSTS` and the plan texts) and `cmsSync(argv)`. Exit 0 / 1 (publish problems, a failed
+  item: nothing written) / 2 (usage).
+- **Keys:** page = slug (home / 404 / 500: their kind); global = key; post and category = `<kind>/<slug>`. WP-B may
+  change any content; a renamed slug is a `create` of the new item plus a `removed-from-seed` of the old one.
+- **Untouched** (may be updated): no user in `cms_pages.draft_updated_by`, any `cms_page_versions.published_by`,
+  `cms_posts.updated_by`, `cms_globals.draft_updated_by / published_by`, or an admin's platform_audit entry about the
+  item (`cms-post.*` / `cms-category.*` by `recordId`, `cms.page.*` / `cms.post.*` / `cms.category.*` by id,
+  `cms.global.*` by key) — OR the item's stored state hashes to its `cms_sync_state` fingerprint. A scheduled page or
+  post (`publish_at`) is never touched. A create is refused when a redirect starts at its address.
+- **Writes (one platform transaction, advisory lock 727102 = the seed's):** categories through the `cms-category`
+  hooks (beforeCreate / beforeUpdate / afterCreate / afterUpdate, as registry/write-ops.ts calls them); pages through
+  `PagesService.insertPage` (new), `saveDraft`, `publishNow(…, null, 'cms-sync')`; posts through the `cms-post` hooks
+  (new), `PostsService.writeDraft(…, null)`, `publishNow`; globals through `GlobalsService.save`, `publishInTx(…, null)`.
+  Then `checkPublishable` of every page and post written; any issue rolls back. Archive: `status = 'archived'` (pages,
+  posts: no console path exists) + `bumpSiteEpoch`, a category `active = false` through its hooks. The epoch bumps of the
+  transaction leave as ONE purge (site-purge.ts coalesces per transaction); the CLI waits for its answer (`sitePurgeStats`).
+  Audit: `cms.sync` `{only, archiveRemoved, counts, created, updated, archived, skipped, fingerprints, epoch, purge}` —
+  item keys, never content. The category hooks' own `cms.category.*` entries (no admin) follow their commit as always.
+  Nothing touches `site_refresh_queue` (the center websites' refresher; the platform CMS never fed it) or `plans`.
+- **Service exports (no behaviour change for the console):** `PagesService.insertPage(tx, input)` (create's body),
+  `PostsService.writeDraft(tx, post, input, by)` (saveDraft's body; the caller audits), `GlobalsService.publishInTx(tx,
+  key, draftRev, by)` (publish's body; the caller audits).
+- **Migration `drizzle/platform/0009_cms_sync.sql`** (expand-only, `CREATE TABLE IF NOT EXISTS`, a guarded `REVOKE ALL
+  … FROM ecms_site_ro`, no lock on an existing table): `cms_sync_state (kind text CHECK in page/global/post/category,
+  key text, row_id integer null, hash text, synced_at timestamptz default now(), PK (kind, key))` — `hash` = sha256 of
+  the canonical JSON (sorted keys) of the item's stored state right after the sync wrote it, or of an untouched item
+  equal to the seed (its baseline, recorded by `--apply`). The previous release never reads it: a rollback is the
+  symlink switch. Spec: `test/platform/migration-0009.int.spec.ts`.
+- **Plans** (`cms/seed/plans.ts`): billing data in `plans`, edited in `/admin/plans` with the prices: compared (the
+  run's `plans:` line), never written.
+- **Specs:** `test/cms/cms-sync.int.spec.ts` (16: dry run writes nothing — row counts and hashes —; baselines then a
+  no-op rerun; a changed seed → exactly those items, a new version, one purge with the committed epoch, audited; admins'
+  edits skipped with who / when; the fingerprint rule; schedules kept; new page + post + category linking each other;
+  a refused run writes nothing; archive rules and restore; `--only`; two syncs at once; plans; the CLI's arguments).
+- **The production-shape check (2026-10-17):** a platform DB migrated and seeded by the PRODUCTION code (`git archive
+  cfeec92`, its own build), then this branch's migrate (0009) → `--dry-run`: 56 / 56 `unchanged`, exit 0; a copy of the
+  seed with one page edited (features/center-website's hero) → `--dry-run` left every table byte-identical, `--apply`
+  updated exactly that page (version 2, note `cms-sync`, publisher none; 55 unchanged, 56 fingerprints), a rerun wrote
+  nothing (every table identical). NOTE: production was seeded on 2026-10-10 by an older seed (14 posts where cfeec92's
+  has 15: the help article `messages/whatsapp-business` was never published there), so its first `--dry-run` also lists
+  that article (`create`, or `update` if a draft row exists) and any page the seed changed since — all untouched.
