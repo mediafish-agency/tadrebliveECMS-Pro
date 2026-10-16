@@ -330,6 +330,10 @@ describe.skipIf(!RCLONE)('the shared bucket with a real rclone: crypt over <buck
       const plain = Object.keys(all).filter((k) => k.startsWith('ecms-backups/ecms/media/'));
       expect(plain.length).toBeGreaterThan(5);
       for (const k of plain) expect(now[k], k).toBe(all[k]);
+      // even a purge of the crypt root (which no backup command ever runs: it destroys every backup) skips the plain folder
+      rc('purge', 'ecms-offsite:');
+      expect(rc('lsf', '-R', '--files-only', 'ecms-offsite:').stdout.trim()).toBe('');
+      expect(tree(media)).toEqual(after);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
