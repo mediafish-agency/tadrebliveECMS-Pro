@@ -155,6 +155,28 @@ export interface UploadedFile {
   mimetype?: string | undefined;
 }
 
+/**
+ * The uploads of one (center, clientKey) in this process, one at a time (a double tap, a retry sent while the first is
+ * still uploading): the second waits, then finds the first's message (the replay) — ONE stored copy, ONE Meta upload
+ * (Q5-S6). The API is one process (deploy/systemd/ecms-api.service); across processes R5's discard below still leaves no
+ * stored copy without its row (at worst an unused upload at Meta, which Meta expires).
+ */
+const uploadLocks = new Map<string, Promise<void>>();
+async function oneUploadAtATime<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const prev = uploadLocks.get(key) ?? Promise.resolve();
+  let release!: () => void;
+  const mine = new Promise<void>((r) => (release = r));
+  const chain = prev.then(() => mine);
+  uploadLocks.set(key, chain);
+  await prev;
+  try {
+    return await fn();
+  } finally {
+    release();
+    if (uploadLocks.get(key) === chain) uploadLocks.delete(key);
+  }
+}
+
 /** POST conversations/:id/media (see the file comment). */
 export async function sendMedia(conn: TenantConn, tenant: Tenant, actor: ChatActor, id: number, file: UploadedFile | undefined, rawFields: unknown): Promise<ChatMessageDto> {
   const f = ChatUploadFieldsSchema.safeParse(rawFields ?? {});
@@ -163,7 +185,14 @@ export async function sendMedia(conn: TenantConn, tenant: Tenant, actor: ChatAct
     throw invalid(i?.path.join('.') || 'fields', i?.message ?? 'invalid');
   }
   const conv = await mustConversation(conn, id);
-  const again = await replay(conn, id, f.data.clientKey);
+  return oneUploadAtATime(`${tenant.id}:${f.data.clientKey}`, () => uploadOne(conn, tenant, actor, id, conv, file, f.data));
+}
+
+async function uploadOne(
+  conn: TenantConn, tenant: Tenant, actor: ChatActor, id: number, conv: ConversationRow, file: UploadedFile | undefined,
+  fields: { clientKey: string; caption?: string | undefined },
+): Promise<ChatMessageDto> {
+  const again = await replay(conn, id, fields.clientKey);
   if (again) return again;
   if (!file?.buffer) throw invalid('file', 'required');
   if (file.size > WA_LIMITS.mediaOutMaxBytes || file.buffer.length > WA_LIMITS.mediaOutMaxBytes) throw waError('wa_media_too_large', { max: WA_LIMITS.mediaOutMaxBytes });
@@ -172,7 +201,7 @@ export async function sendMedia(conn: TenantConn, tenant: Tenant, actor: ChatAct
   const filename = file.originalname ? file.originalname.slice(0, 200) : null;
   const up = await uploadWaMedia(conn, tenant, { conversationId: id, bytes: file.buffer, filename, declaredMime: file.mimetype ?? null });
   const kind = mediaKindOf(up.mime);
-  const caption = kind === 'audio' ? null : f.data.caption || null;
+  const caption = kind === 'audio' ? null : fields.caption || null;
   const part: Record<string, unknown> = { id: up.metaMediaId };
   if (caption) part['caption'] = caption;
   if (kind === 'document') part['filename'] = safeFilename(filename, up.mediaId, up.mime);
@@ -185,7 +214,7 @@ export async function sendMedia(conn: TenantConn, tenant: Tenant, actor: ChatAct
   try {
     q = await queue(conn, tenant, {
       phoneE164: conv.phone, kind, body: caption && maskPortalLoginToken(caption), payload: { type: kind, [kind]: part }, mediaId: up.mediaId,
-      clientKey: f.data.clientKey, sentBy: actor.userId,
+      clientKey: fields.clientKey, sentBy: actor.userId,
     });
   } catch (e) {
     await discard();
