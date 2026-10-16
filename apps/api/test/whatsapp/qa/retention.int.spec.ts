@@ -590,7 +590,7 @@ describe.skipIf(!w.up)('a portal login token is never kept usable by the inbox',
     }
   });
 
-  it('Q5-R2: a login link the portal itself accepts with another fragment parameter first (#x=1&t=…, #&t=…), and the same link encoded on the way (once or twice), are stored with a usable token', async () => {
+  it('Q5-R2 (fixed): a login link the portal itself accepts with another fragment parameter first (#x=1&t=…, #&t=…), and the same link encoded on the way (once or twice), are stored with the token masked', async () => {
     await ready('a');
     const { row } = await inbound(w, { from: PH.guardian, text: 'مرحبًا' });
     const conv = row.conversation_id as number;
@@ -612,7 +612,7 @@ describe.skipIf(!w.up)('a portal login token is never kept usable by the inbox',
     expect(Object.entries(used).filter(([, t]) => stored.includes(t)).map(([n]) => n)).toEqual([]);
   });
 
-  it('Q5-R5: an inbound location whose name / address carries a login link is shown with the token (the thread\'s location)', async () => {
+  it('Q5-R5 (fixed): an inbound location whose name / address carries a login link is stored and shown with the token masked (the thread\'s location)', async () => {
     await ready('a');
     const t = token();
     const u = token();

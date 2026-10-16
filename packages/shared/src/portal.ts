@@ -79,12 +79,33 @@ export const PORTAL_PATHS = {
  * origin (`https://<slug>.ecms.tadreb.live`, or the verified custom domain the staff member is on).
  */
 export const portalLoginUrl = (origin: string, token: string): string => `${origin.replace(/\/+$/, '')}${PORTAL_PATHS.login}#t=${encodeURIComponent(token)}`;
+/** How a login link's `#`, `&` and `=` may reach us: as typed, percent-encoded once (`%23`) or twice (`%2523`). */
+const LOGIN_FRAG = '#|%23|%2523';
+const LOGIN_AMP = '&|%26|%2526';
+const LOGIN_EQ = '=|%3D|%253D';
+/** A fragment as it may reach us: from its `#` (typed or encoded) to the next whitespace or `#`. */
+const LOGIN_FRAGMENT_RE = new RegExp(`(?:${LOGIN_FRAG})[^\\s#]*`, 'gi');
+const LOGIN_FRAGMENT_HEAD_RE = new RegExp(`^(?:${LOGIN_FRAG})`, 'i');
+/** A `t` parameter of a fragment's body: its first part or any `&`-part (the portal takes `t` from ANY part). */
+const LOGIN_PARAM_RE = new RegExp(`(^|${LOGIN_AMP})t(${LOGIN_EQ})[A-Za-z0-9_-]+`, 'gi');
 /**
- * Text a center KEEPS (Phase 5: the inbox's stored messages and their previews) never holds a usable login link: every
- * login token masked — `#t=<token>` → `#t=…`, also when the `#` (or the `=`) was percent-encoded on the way. What is
- * SENT to Meta keeps the link (the outbox payload; retention masks it there after 24 hours).
+ * Text a center KEEPS (Phase 5: the inbox's stored messages, their previews, an inbound location's name / address) never
+ * holds a usable login link: every login token masked — `#t=<token>` → `#t=…` — wherever the portal would find it: the
+ * fragment's first parameter or any `&`-parameter after it (`#x=1&t=…`, `#&t=…`), the `#`, `&` and `=` typed or
+ * percent-encoded once or twice on the way (`%23t%3D…`, `%23x=1%26t%3D…`, `%2523t%253D…`), any case. What is SENT to
+ * Meta keeps the link (the outbox payload; retention masks it there after 24 hours: PORTAL_LOGIN_TOKEN_SCRUB_SQL).
  */
-export const maskPortalLoginToken = (text: string): string => text.replace(/(#|%23)t(=|%3D)[A-Za-z0-9_-]+/gi, '$1t$2…');
+export const maskPortalLoginToken = (text: string): string =>
+  text.replace(LOGIN_FRAGMENT_RE, (frag) => {
+    const head = LOGIN_FRAGMENT_HEAD_RE.exec(frag)?.[0] ?? '';
+    return head + frag.slice(head.length).replace(LOGIN_PARAM_RE, '$1t$2…');
+  });
+/**
+ * The same tokens for a database scrub (a POSIX regular expression for Postgres `regexp_replace(…, 'gi')`, the
+ * replacement `\1t\2…`): a `t` parameter right after a fragment start or ANY `&` (typed or encoded) — a superset of
+ * maskPortalLoginToken (it also masks a `&t=` outside a fragment, harmless in a payload past its use). Retention R27.
+ */
+export const PORTAL_LOGIN_TOKEN_SCRUB_SQL = { pattern: `(${LOGIN_FRAG}|${LOGIN_AMP})t(${LOGIN_EQ})[A-Za-z0-9_-]+`, replacement: '\\1t\\2…' } as const;
 /** The fragment parameter of a login link. */
 export const PORTAL_LINK_FRAGMENT_PARAM = 't';
 /** A login link's token: 32 random bytes, base64url (43 characters). Only its sha256 is stored (portal_login_links.token_hash). */

@@ -10,7 +10,8 @@
  *                          worker was not running) 7 days after it was received: the processor ignores any message or
  *                          status older than WA_LIMITS.webhookMaxAgeDays (7) anyway, and a template / account update it
  *                          missed is read back by «تحديث الحالة» / «اختبار الاتصال»;
- *   R27 wa_outbox          the login token of a portal link (`#t=<token>`) in a TERMINAL row's payload / alt_payload is
+ *   R27 wa_outbox          the login token of a portal link (`#t=<token>`, in every spelling the stored text masks:
+ *                          @ecms/shared PORTAL_LOGIN_TOKEN_SCRUB_SQL, any case) in a TERMINAL row's payload / alt_payload is
  *                          masked (`#t=…`, the form M2 stores in wa_messages) once the row is older than the link's life
  *                          (PORTAL_LIMITS.loginLinkTtlHours, 24): a dead credential is never kept for the row's 30 days —
  *                          `updated_at` is left alone, so the 30-day clock does not move; terminal rows (sent, failed,
@@ -39,7 +40,7 @@
  * stop the others; the run then throws one error naming them (the daily pass logs it); what was deleted stays deleted.
  */
 import { performance } from 'node:perf_hooks';
-import { PORTAL_LIMITS, WA_LIMITS } from '@ecms/shared';
+import { PORTAL_LIMITS, PORTAL_LOGIN_TOKEN_SCRUB_SQL, WA_LIMITS } from '@ecms/shared';
 import { sql, type SQL } from 'drizzle-orm';
 import { assertObjectKey, privateMedia, privateWaPrefix, type ObjectStore } from '../core/storage/object-store.js';
 import type { TenantConn } from '../db/types.js';
@@ -114,9 +115,12 @@ type RowRule = Exclude<keyof WaPurgeCounts, 'conversations' | 'objects' | 'objec
 
 /** The terminal statuses of wa_outbox, written as the partial index wa_outbox_terminal_idx states them (so it is used). */
 const TERMINAL = sql.raw(`status in ('sent', 'failed', 'failed_unknown', 'cancelled', 'expired')`);
-/** A portal login token in a stored payload (portalLoginUrl's `#t=<token>`), and its masked form (M2's maskLoginToken). */
-const TOKEN_RE = '#t=[A-Za-z0-9_-]+';
-const TOKEN_MASK = '#t=…';
+/**
+ * A portal login token in a stored payload, in every spelling the stored text masks (maskPortalLoginToken: `#t=`, `#T=`,
+ * `%23t%3D`, `#x=1&t=`, twice encoded…), case-insensitive, and its masked form (`#t=…`): the shared pattern (Q5-R1).
+ */
+const TOKEN_RE = PORTAL_LOGIN_TOKEN_SCRUB_SQL.pattern;
+const TOKEN_MASK = PORTAL_LOGIN_TOKEN_SCRUB_SQL.replacement;
 
 const at = (d: Date): SQL => sql`${d.toISOString()}::timestamptz`;
 const ints = (v: readonly number[]): SQL => sql`${sql.param(v)}::int[]`;
@@ -156,11 +160,11 @@ function rowRules(now: Date): { key: RowRule; name: string; batch: (n: number) =
       // the jsonb text is rewritten: a token is base64url (no quote, no backslash), so the result is valid JSON
       key: 'scrubbed', name: 'wa_outbox (login tokens)',
       batch: (n) => sql`update wa_outbox set
-          payload = regexp_replace(payload::text, ${TOKEN_RE}, ${TOKEN_MASK}, 'g')::jsonb,
-          alt_payload = case when alt_payload is null then null else regexp_replace(alt_payload::text, ${TOKEN_RE}, ${TOKEN_MASK}, 'g')::jsonb end
+          payload = regexp_replace(payload::text, ${TOKEN_RE}, ${TOKEN_MASK}, 'gi')::jsonb,
+          alt_payload = case when alt_payload is null then null else regexp_replace(alt_payload::text, ${TOKEN_RE}, ${TOKEN_MASK}, 'gi')::jsonb end
         where id in (
           select id from wa_outbox where ${TERMINAL} and created_at < ${scrubBefore}
-            and (payload::text ~ ${TOKEN_RE} or coalesce(alt_payload::text, '') ~ ${TOKEN_RE})
+            and (payload::text ~* ${TOKEN_RE} or coalesce(alt_payload::text, '') ~* ${TOKEN_RE})
           order by id limit ${n})
           and ${TERMINAL}`,
     },

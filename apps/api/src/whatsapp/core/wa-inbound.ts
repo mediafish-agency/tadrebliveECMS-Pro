@@ -91,14 +91,19 @@ export function inboundShape(m: Pick<WaInboundMessage, 'type' | 'raw'>): {
   return { kind: 'unsupported', body: null, extra: { type: str(t, 40) ?? 'unknown' }, media: null };
 }
 
+/** `extra` with every text value's login token masked (maskPortalLoginToken). */
+const maskExtra = (e: Json): Json => Object.fromEntries(Object.entries(e).map(([k, v]) => [k, typeof v === 'string' ? maskPortalLoginToken(v) : v]));
+
 const previewOf = (kind: WaMessageKind, body: string | null): string => (body ? body.replace(/\s+/g, ' ').trim().slice(0, 120) : `[${kind}]`);
 
 /** The default sink (see the file comment). */
 export async function storeInboundMessage(tx: TenantConn, m: WaInboundMessage): Promise<WaInboundStored | null> {
   if (!/^\+[1-9]\d{6,14}$/.test(m.fromE164)) return null;
   const shape = inboundShape(m);
-  // a portal login link written back to the center (a guardian forwarding theirs) is never kept usable in the inbox
+  // a portal login link written back to the center (a guardian forwarding theirs) is never kept usable in the inbox —
+  // neither in the text nor in `extra` (a location's name / address: Q5-R5)
   const body = shape.body && maskPortalLoginToken(shape.body);
+  const extra = shape.extra && maskExtra(shape.extra);
   const conv = await first<{ id: number }>(tx, sql`
     insert into wa_conversations (phone_e164, wa_id, profile_name, status, last_message_at, last_inbound_at)
     values (${m.fromE164}, ${m.waId}, ${m.profileName}, 'open', ${m.at}, ${m.at})
@@ -118,7 +123,7 @@ export async function storeInboundMessage(tx: TenantConn, m: WaInboundMessage): 
   }
   const msg = await first<{ id: number }>(tx, sql`
     insert into wa_messages (conversation_id, wamid, direction, kind, body, media_id, context_wamid, extra, status, status_rank, status_at, source, created_at)
-    values (${conversationId}, ${m.wamid}, 'in', ${shape.kind}, ${body}, ${mediaId}, ${context}, ${shape.extra ? JSON.stringify(shape.extra) : null}::jsonb,
+    values (${conversationId}, ${m.wamid}, 'in', ${shape.kind}, ${body}, ${mediaId}, ${context}, ${extra ? JSON.stringify(extra) : null}::jsonb,
       'received', 0, ${m.at}, 'inbound', ${m.at})
     on conflict (wamid) do nothing returning id`);
   if (!msg) {
