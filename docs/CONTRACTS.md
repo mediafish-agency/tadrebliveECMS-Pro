@@ -2241,6 +2241,15 @@ message is today's wa.me link + `POST /api/reminders/log`; portal codes go throu
   developers.facebook.com/docs/graph-api/changelog/versions on 2026-10-15; v25.0 runs to 2028-07-29; a calendar entry
   before v26's end of life). Cross-checks: spaces needs every MEDIA_S3_* + MEDIA_CDN_BASE; https in production for the
   bucket, the CDN and the Graph URL. The keys may be written before the flip (media-setup.sh): local storage still boots.
+  **Addition (saas-media-prefix, 2026-10-16; the owner's decision to share the backups' bucket):** `MEDIA_S3_PREFIX`
+  (optional, default empty; `isMediaS3Prefix`: lowercase `[a-z0-9_-]` segments joined by `/`, no leading / trailing
+  slash, no `//`, no `.`, ≤ 100) — every SpacesStore key becomes `<prefix>/files/<rel>` | `<prefix>/private/<rel>`
+  (`SpacesStore.root` = `<prefix>/`, `.prefix` = root + `files/` | `private/`; unchanged without one), and no request
+  ever names a key outside it (`own()`: put / get / open / head / delete / DeleteObjects / list; a listing answer naming
+  another key is ignored); `MEDIA_CDN_BASE` may carry a path, which must equal `/<MEDIA_S3_PREFIX>` (none without one):
+  output stays `base + '/files/…'` (mediaHref), every CSP takes the bare origin (mediaOriginOf). Caddy:
+  `ECMS_MEDIA_ORIGIN` a bare origin, `ECMS_MEDIA_CDN` may end with the prefix's path. `MEDIA_REMOTE` (backup.env) may be
+  `<remote>:<bucket>/<prefix>`. docs/OPS.md §12.4 «The shared bucket».
 - **Dependency** — **`aws4fetch` 1.0.20** (exact; MIT; no dependencies; ESM; WebCrypto + fetch), in `apps/api`
   (release.sh installs it). The fake S3's spec signs with it.
 - Specs: `apps/api/test/whatsapp/{gate.int,auto-hooks.int,seams,migration-0015.int}.spec.ts`, `test/core/env.spec.ts`

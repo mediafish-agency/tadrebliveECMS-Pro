@@ -102,12 +102,15 @@ Code first, the Caddy change after it; the portal stays **closed** for every cen
 ### 2.4 Phase 5 media (Spaces + CDN), in order
 
 Independent of the WhatsApp release and first; each step its own run, with its way back. The full runbook is §12.4
-(«Spaces + CDN»): 1. deploy the release with `MEDIA_STORAGE` unset (= `local`: no change); 2. the owner creates the
-bucket, its CDN and a limited key, then runs `scripts/ops/media-setup.sh` until the probes pass; 3. `deploy-caddy.sh`
-(the SPA's CSP allows the CDN, a missing `/files/` file is a 302 to it) — before the flip; 4. `media-migrate.js --copy`
+(«Spaces + CDN»): 1. deploy the release with `MEDIA_STORAGE` unset (= `local`: no change) — for the shared bucket, a
+release that knows `MEDIA_S3_PREFIX` (saas-media-prefix; media-setup.sh refuses a folder before it); 2. the owner
+readies the bucket — **decided 2026-10-16: the backups' own bucket, the media in its folder `ecms/media`** («The shared
+bucket», §12.4) — with «Restrict File Listing» and the **CDN enabled** on it, then runs `scripts/ops/media-setup.sh
+--shared-backup-bucket` (or with `--from-stdin`) until the probes pass; 3. `deploy-caddy.sh` (the SPA's CSP allows the
+CDN, a missing `/files/` file is a 302 to `<cdn>/ecms/media/files/…`) — before the flip; 4. `media-migrate.js --copy`
 and `--verify`; 5. the flip (`MEDIA_STORAGE=spaces`, both processes restarted, `--copy` + `--verify` again for what
-was uploaded meanwhile, `--bump-epoch`) and its checks; 6. `MEDIA_REMOTE` for the nightly copy; 7. `--prune-local` after
-14 quiet days.
+was uploaded meanwhile, `--bump-epoch`) and its checks; 6. `MEDIA_REMOTE` (the folder: `spaces:<bucket>/ecms/media`)
+for the nightly copy; 7. `--prune-local` after 14 quiet days.
 
 ## 3. Release markers (`VERSION`)
 
@@ -588,8 +591,8 @@ nothing leaves the box unencrypted. The script checks the remote's type (`rclone
 | `db/monthly/<YYYY-MM>/` | the month's first night that reached the remote | newest 12 (`OFFSITE_MONTHLY_KEEP`) |
 | `files/current/` | `/var/lib/ecms/files` (`FILES_DIR`) mirrored, the whole tree: the platform's `p/` and every center's `t<id>/` | — |
 | `files/changed/<YYYY-MM-DD>/` | files deleted or replaced on the box that night | newest 30 |
-| `media/current/` | the media bucket (Phase 5, `MEDIA_REMOTE=media:<bucket>`): `files/` (the public images) and `private/` (the inbox's files), mirrored | — |
-| `media/changed/<YYYY-MM-DD>/` | objects deleted or replaced in the bucket that night | newest 30 |
+| `media/current/` | the media (Phase 5, `MEDIA_REMOTE=<remote>:<bucket>[/<prefix>]`: the bucket, or only its folder `MEDIA_S3_PREFIX`): `files/` (the public images) and `private/` (the inbox's files), mirrored | — |
+| `media/changed/<YYYY-MM-DD>/` | objects deleted or replaced in the media that night | newest 30 |
 
 Setup (on the VPS, once the owner has created the Spaces bucket and an access key):
 1. Install rclone from its release zip, checking `SHA256SUMS` (e.g. v1.68.2: `grep rclone-v1.68.2-linux-amd64.zip
@@ -630,15 +633,37 @@ volume mounted `nofail` that failed leaves an empty directory: WARN, exit 1). On
 `OFFSITE_MAX_DELETE` files (default 1000) out of `files/current`; more stops the sync (WARN, exit 1): check the box,
 then run it once with a higher value if the deletions are real.
 
-**The media bucket (Phase 5, §12.4):** with `MEDIA_REMOTE=media:<bucket>` in `/etc/ecms/backup.env` (the `[media]` s3
-remote `scripts/ops/media-setup.sh` writes into `rclone.conf`, with the media bucket's own limited key), the same run
-mirrors the bucket into `media/current/` of the encrypted remote, the night's deletions and replacements into
-`media/changed/<day>/` (30 nights), at most `OFFSITE_MAX_DELETE` deletions a night. The media key reads the bucket;
-only the backups' own key can write the encrypted copy, so a leaked or misused media key cannot destroy a backup. A
-bucket that lists nothing is left alone (the copy is kept); `MEDIA_REMOTE` without `OFFSITE_REMOTE`, not
-`<remote>:<bucket>`, naming a remote that is not s3, or a listing / sync that fails ends the run with exit 1. Restoring
-a public image: `rclone --config /etc/ecms/rclone.conf copyto ecms-offsite:media/current/files/<rel>
-/var/lib/ecms/files/<rel>` (as `ecms`), then `media-migrate.js --copy` puts it back public-read and immutable (§12.4).
+**The media (Phase 5, §12.4):** with `MEDIA_REMOTE` in `/etc/ecms/backup.env` — the value `scripts/ops/media-setup.sh`
+prints: `media:<bucket>` (the `[media]` s3 remote it writes into `rclone.conf`, with a media bucket's own limited key),
+or, in the shared bucket, `spaces:<bucket>/ecms/media` (the backups' own remote reads the media's folder) or
+`media:<bucket>/ecms/media` (another key of that bucket) — the same run mirrors the media into `media/current/` of the
+encrypted remote, the night's deletions and replacements into `media/changed/<day>/` (30 nights), at most
+`OFFSITE_MAX_DELETE` deletions a night. With a bucket of its own, the media key reads the bucket and only the backups'
+key can write the encrypted copy, so a leaked or misused media key cannot destroy a backup; in the shared bucket the
+API's key is the backups' (the risk the owner accepted, §12.4 «The shared bucket»). Media that list nothing are left
+alone (the copy is kept); `MEDIA_REMOTE` without `OFFSITE_REMOTE`, not `<remote>:<bucket>[/<prefix>]` (a prefix ending
+in `files` or `private` included: the folder is `MEDIA_S3_PREFIX`, which holds both), naming a remote that is not s3, or
+a listing / sync that fails ends the run with exit 1. Restoring a public image: `rclone --config /etc/ecms/rclone.conf
+copyto ecms-offsite:media/current/files/<rel> /var/lib/ecms/files/<rel>` (as `ecms`), then `media-migrate.js --copy`
+puts it back public-read and immutable (§12.4).
+
+**Never the backups into themselves (the shared bucket).** The crypt remote `ecms-offsite:` = `spaces:<bucket>/ecms`
+encrypts every file *and directory* name (`filename_encryption = standard`, `directory_name_encryption = true`): what
+lies directly under `<bucket>/ecms/` is `db`, `files` and `media` encrypted — 26 base32 characters each (`[0-9a-v]`,
+one AES block at least) — and the media's plain folder `ecms/media/` beside them. A plain name of fewer than 22
+characters can never be one of crypt's (base32 26+, base64 22+), so `media` never collides; through the crypt it is
+«Skipping undecryptable dir name» and never one of the remote's own. Verified with rclone v1.68.2 on 2026-10-16 (the
+pinned version of offsite-setup.sh), pinned by `scripts/test/media-backup.spec.ts` with a real rclone: two nights of
+backups leave `ecms/media/` byte for byte as it was, and the mirror copies exactly its objects (with the night's
+changes). The rules that keep it so: **no backup command ever names the crypt remote's root** (`ecms-offsite:` alone) —
+every rclone call of `ecms-backup.sh` (dumps, files, media, the prunes) and of `offsite-setup.sh` is below `db/`,
+`files/` or `media/` (through the crypt, a listing, sync, delete or even a purge of the root skips the names it cannot
+decrypt — verified: the plain folder survived a purge of the root, which destroyed every backup); and the media mirror
+reads the media's folder only: when `MEDIA_REMOTE`'s bucket is the one
+the crypt remote writes to (read from `rclone config show ecms-offsite`, its `remote =` line only), the bucket's root,
+the crypt root `ecms` or a folder around it, and a crypt-shaped name below it (22+ characters) are refused (WARN, exit
+1, nothing read). `offsite-setup.sh` rewrites `rclone.conf` whole (its `[spaces]` and `[ecms-offsite]`): after a run of
+it, run `media-setup.sh` again (it writes `[media]` back when one is used, and the media's key into `api.env`).
 
 ### 6.3 Restoring one center (incident)
 
@@ -725,7 +750,7 @@ placeholders. The file is `root:ecms 0640`; after a change, `systemctl restart e
 | `WEB_DIST_DIR`, `SITE_CACHE_MB` | ecms-site: the web build it serves `index.html`, `site.css` and `site.js` from (default: the release's), its HTML cache (64 MB) |
 | `ODOO_API_URL`, `ODOO_ENV`, `ECMS_INSTANCE_ID`, `OTP_DELIVERY`, `BILLING_KILL_SWITCH` | the Odoo channel (docs/ODOO-ECMS-API.md): unset / `off` until the live Odoo is ready; `OTP_DELIVERY=log` is refused in production |
 | `MEDIA_STORAGE` | `local` (default: uploads under `FILES_DIR`, served by Caddy) or `spaces` (the media bucket behind its CDN; needs every `MEDIA_S3_*` and `MEDIA_CDN_BASE`). Flipped only by the §12.4 runbook |
-| `MEDIA_S3_ENDPOINT`, `MEDIA_S3_REGION`, `MEDIA_S3_BUCKET`, `MEDIA_S3_KEY`, `MEDIA_S3_SECRET`, `MEDIA_CDN_BASE` | the media bucket (`https://<region>.digitaloceanspaces.com`), its limited key and its CDN (`https://<bucket>.<region>.cdn.digitaloceanspaces.com`); written by `scripts/ops/media-setup.sh` (never by hand into a chat or a file in the repository); https in production. Set with `MEDIA_STORAGE=local` they change nothing |
+| `MEDIA_S3_ENDPOINT`, `MEDIA_S3_REGION`, `MEDIA_S3_BUCKET`, `MEDIA_S3_PREFIX`, `MEDIA_S3_KEY`, `MEDIA_S3_SECRET`, `MEDIA_CDN_BASE` | the media bucket (`https://<region>.digitaloceanspaces.com`), the folder of it the media live in (`MEDIA_S3_PREFIX`, e.g. `ecms/media` in the backups' bucket; unset = the bucket's root), its key and its CDN (`https://<bucket>.<region>.cdn.digitaloceanspaces.com`, followed by `/<MEDIA_S3_PREFIX>` when one is set: checked at boot); written by `scripts/ops/media-setup.sh` (never by hand into a chat or a file in the repository); https in production. Set with `MEDIA_STORAGE=local` they change nothing |
 | `PRIVATE_MEDIA_DIR` | the inbox's private files with local storage (default `DATA_DIR/private-media`; never inside `FILES_DIR`) |
 
 **Rotating `ECMS_SECRET_KEY`** (docs/LMS.md): new key in `ECMS_SECRET_KEY`, old one in `ECMS_SECRET_KEYS_OLD`, restart;
@@ -931,30 +956,79 @@ replaced files kept 30 nights. Nothing changes for Phase 1 beyond `FILES_DIR` be
 #### Spaces + CDN for the media (Phase 5)
 
 With `MEDIA_STORAGE=spaces` the API writes every uploaded image (the platform's library, every center's, the logo's
-copy for its site) to its own bucket (`files/<rel>`, public-read, `Cache-Control: public, max-age=31536000, immutable`,
-Content-MD5) and the pages link them through the bucket's CDN; the inbox's files (Phase 5 WhatsApp) go to `private/…`
-(private: the CDN refuses them, only the API reads them). The database keeps the relative `/files/…` paths, so the
+copy for its site) to the bucket (`[<MEDIA_S3_PREFIX>/]files/<rel>`, public-read, `Cache-Control: public,
+max-age=31536000, immutable`, Content-MD5) and the pages link them through the bucket's CDN; the inbox's files (Phase 5
+WhatsApp) go to `[<MEDIA_S3_PREFIX>/]private/…` (private: the CDN refuses them, only the API reads them). The database keeps the relative `/files/…` paths, so the
 switch is a setting, both ways (docs/SITE.md §5.1). Code: `core/storage/spaces-store.ts` (aws4fetch, ≤ 4 uploads at
 once, a HEAD cache), the media CLIs `dist/cli/media-check.js` and `dist/cli/media-migrate.js`. A failed upload answers
 503 `media_storage_unavailable` (no row is written; the editor tries again); a Spaces outage leaves the CDN serving
 what it has. A deleted image may stay at the CDN's edge for up to a day (the edge TTL).
 
-**Before the script (the owner, in the DigitalOcean console):**
-1. Spaces → create a bucket **for the media only** (never the backups' bucket), in the droplet's region (e.g. `fra1`),
-   with **«Restrict File Listing»** on; enable its **CDN** with an edge cache TTL of **1 day** (the CDN hostname is
-   `<bucket>.<region>.cdn.digitaloceanspaces.com`; a custom `cdn.ecms.tadreb.live` is a later decision: DNS is on
-   Cloudflare, so the DO CDN would need an uploaded certificate renewed by hand).
-2. API → Spaces Keys → a key of type **Limited access** with **read / write / delete on that bucket only**.
+**Before the script (the owner, in the DigitalOcean console)** — one of two layouts:
+- *A bucket of its own:* 1. Spaces → create a bucket **for the media only**, in the droplet's region (e.g. `fra1`), with
+  **«Restrict File Listing»** on; enable its **CDN** with an edge cache TTL of **1 day** (the CDN hostname is
+  `<bucket>.<region>.cdn.digitaloceanspaces.com`; a custom `cdn.ecms.tadreb.live` is a later decision: DNS is on
+  Cloudflare, so the DO CDN would need an uploaded certificate renewed by hand). 2. API → Spaces Keys → a key of type
+  **Limited access** with **read / write / delete on that bucket only**. Then `bash scripts/ops/media-setup.sh`.
+- *The shared bucket — the owner's decision of 2026-10-16* (below): the backups' bucket itself, with **«Restrict File
+  Listing»** on and its **CDN ENABLED** (Spaces → the bucket → Settings → CDN, edge cache TTL 1 day): media-check's
+  CDN probe fails until it is. The backups' key (rclone.conf's `[spaces]`) serves. Then `bash scripts/ops/media-setup.sh
+  --shared-backup-bucket`.
 
-**The script (the owner, from his own terminal):** `bash scripts/ops/media-setup.sh` — asks the region, the bucket, the
-CDN hostname (the default is DO's), the key and the secret (hidden); sends them over the SSH connection's standard
-input only; on the VPS refuses the backups' key or bucket, backs up and writes `MEDIA_S3_*` + `MEDIA_CDN_BASE` into
-`/etc/ecms/api.env` (`MEDIA_STORAGE` untouched: nothing changes for anyone), the `[media]` remote into
-`/etc/ecms/rclone.conf`, `ECMS_MEDIA_ORIGIN` / `ECMS_MEDIA_CDN` into `/etc/caddy/caddy.env` (+ the unit's drop-in), and
-runs the probes (`media-check.js`: a public object through the CDN, 200 and immutable; a private one 403 at the CDN
-and anonymously; anonymous listing 403; the probes deleted). Fix what a ✗ line names in the console and run it again
+**The script (the owner, from his own terminal):** `bash scripts/ops/media-setup.sh [--shared-backup-bucket]` — asks the
+region, the bucket, the folder for the media (`MEDIA_S3_PREFIX`; empty = the bucket's root, required with
+`--shared-backup-bucket`), the CDN hostname (the default is DO's), the key and the secret (hidden); or, with
+`--from-stdin`, reads the same six answers from standard input, **one per line, in this order: region, bucket, folder,
+CDN hostname (an empty line = DO's), access key, secret** (no terminal needed; it refuses one, where the secret would
+show). It sends them over the SSH connection's standard input only (never an argument, never printed); on the VPS it
+refuses — without `--shared-backup-bucket` — the backups' key or bucket, backs up and writes `MEDIA_S3_*` (with
+`MEDIA_S3_PREFIX`) + `MEDIA_CDN_BASE` (`https://<cdn host>[/<folder>]`) into `/etc/ecms/api.env` (`MEDIA_STORAGE`
+untouched: nothing changes for anyone), the `[media]` remote into `/etc/ecms/rclone.conf` (not with the backups' own
+key: their `[spaces]` reads the folder then), `ECMS_MEDIA_ORIGIN` (the bare origin, the CSP's) / `ECMS_MEDIA_CDN` (with
+the folder, the `/files/` miss redirect's) into `/etc/caddy/caddy.env` (+ the unit's drop-in and a daemon-reload), runs
+the probes (`media-check.js`, below the folder: a public object through the CDN at `<base>/files/…`, 200 and immutable;
+a private one 403 at the CDN and anonymously; anonymous listing of the bucket and of the folder 403; the probes
+deleted) and prints the `MEDIA_REMOTE` for the nightly copy. Fix what a ✗ line names in the console and run it again
 (every step replaces what it wrote). The probes can be run at any time:
 `cd /srv/ecms/current/api && sudo -u ecms node --env-file=/etc/ecms/api.env dist/cli/media-check.js`.
+
+**The shared bucket (the owner's decision, 2026-10-16).** The media live in the backups' own bucket, in the plain
+folder `ecms/media`, beside the off-site backups' crypt remote (`ecms-offsite:` = `spaces:<bucket>/ecms`, §6.2):
+
+```text
+<bucket>/
+  ecms/                                  the crypt remote's root (offsite-setup.sh)
+    5lidke5fnjn7vn9g3461urss1c/…         db/      (encrypted names: 26 base32 characters each)
+    m17ln7atlqe7hbg1qm9nv2u9q0/…         files/
+    bg4t1718omi7drm2labbm0h39g/…         media/   (the nightly copy of the media, encrypted)
+    media/                               MEDIA_S3_PREFIX=ecms/media — plain, never a crypt name
+      files/<rel>                        public-read, immutable: https://<bucket>.<region>.cdn.digitaloceanspaces.com/ecms/media/files/<rel>
+      private/t<id>/wa/…                 private: the CDN and anonymous reads answer 403
+```
+
+- *The risk the owner accepted:* the API's key (`MEDIA_S3_KEY`) is the backups' key (or another key of that bucket:
+  DO's keys are per bucket, never per folder), so whoever holds `api.env` could read, overwrite or delete the encrypted
+  backups (not decrypt them: the crypt passwords are in `rclone.conf`, not `api.env` — though the `ecms` user, which
+  runs the backups, reads both). What the code guarantees instead: the API's
+  stores and the media CLIs never name a key outside `ecms/media/` (`core/storage/spaces-store.ts` refuses it before a
+  request exists); the probes stay below it; the nightly mirror reads that folder only and no backup command names the
+  crypt root (§6.2); the backups' objects are private (`acl = private`), so the CDN — enabled on the bucket for the
+  media — refuses them (403), and «Restrict File Listing» keeps the bucket's listing (their encrypted names) private.
+- *The runbook, in order:* 1. deploy the release with `MEDIA_S3_PREFIX` (media-setup.sh refuses a folder on an older
+  release: its API would refuse `MEDIA_CDN_BASE` with a path at its next start); 2. the console: «Restrict File
+  Listing» ON and the **CDN ENABLED** on the backups' bucket (TTL 1 day); 3. `bash scripts/ops/media-setup.sh
+  --shared-backup-bucket` (answers: the bucket's region — `[spaces]`' endpoint —, the bucket, `ecms/media`, an empty
+  line, the backups' key, their secret — or the same six lines on standard input with `--from-stdin`): it requires that
+  bucket (rclone.conf's `[ecms-offsite]`) in that region, a folder that is not the crypt root `ecms` nor a folder
+  around it nor crypt-shaped, and the backups' secret with their key; `api.env` gets `MEDIA_S3_BUCKET=<bucket>`, `MEDIA_S3_PREFIX=ecms/media`,
+  `MEDIA_CDN_BASE=https://<bucket>.<region>.cdn.digitaloceanspaces.com/ecms/media`; `caddy.env` gets
+  `ECMS_MEDIA_ORIGIN=https://<bucket>.<region>.cdn.digitaloceanspaces.com` and `ECMS_MEDIA_CDN=…/ecms/media`;
+  `rclone.conf` is not changed; 4. the flip below, unchanged; before its step 4 (`MEDIA_REMOTE=spaces:<bucket>/ecms/media`)
+  install this release's `deploy/ecms-backup.sh` as `/usr/local/bin/ecms-backup.sh` (§6.1: a hand-installed copy; the
+  one of before refuses a `MEDIA_REMOTE` with a folder — WARN, exit 1, nothing copied).
+- *Checks after the flip:* the bucket's `ecms/` holds `media/` plus the same encrypted names as before (DO console);
+  `rclone --config /etc/ecms/rclone.conf lsf ecms-offsite:db/daily/` lists the nights as before; images link
+  `https://<bucket>.<region>.cdn.digitaloceanspaces.com/ecms/media/files/…`.
 
 **The flip, in this order** (on the VPS, as root; every `media-migrate` line runs as
 `cd /srv/ecms/current/api && sudo -u ecms node --env-file=/etc/ecms/api.env dist/cli/media-migrate.js <mode>`; it runs at
@@ -962,7 +1036,8 @@ a lower priority, 4 transfers at a time, prints counts and the first errors only
 1. **Caddy first** (from the repository): `bash scripts/deploy-caddy.sh --dry-run`, then `bash scripts/deploy-caddy.sh`.
    Check: `curl -sI https://ecms.tadreb.live/admin/login | grep -i content-security-policy` names the CDN in `img-src`,
    and a stored name that is not on disk answers 302 to the CDN:
-   `curl -sI https://ecms.tadreb.live/files/p/00/$(printf '0%.0s' {1..64})-640.webp` (`Location: https://<cdn>/files/…`).
+   `curl -sI https://ecms.tadreb.live/files/p/00/$(printf '0%.0s' {1..64})-640.webp` (`Location: https://<cdn>/files/…`;
+   in the shared bucket `https://<cdn>/ecms/media/files/…`).
    If the CSP has no CDN, the reload did not see `/etc/caddy/caddy.env`: `systemctl daemon-reload && systemctl reload
    caddy` (a restart, in a quiet minute, if still not).
 2. **Copy:** `--dry-run` (what would go), `--copy` (idempotent: run it again after any failure), `--verify` (every file
@@ -972,12 +1047,13 @@ a lower priority, 4 transfers at a time, prints counts and the first errors only
    link it on the CDN, so it must go up now; from the restart on nothing new lands on disk), then `--bump-epoch`
    (ecms-site renders every page again within 15 s; its restart already dropped its cache). Check, in a
    real browser under the real CSP: a center's site and the platform's pages show their images from the CDN (DevTools →
-   Network: `…cdn.digitaloceanspaces.com/files/…`, 0 console errors), the og:image of a page
+   Network: `…cdn.digitaloceanspaces.com/files/…`, in the shared bucket `…/ecms/media/files/…`; 0 console errors), the og:image of a page
    (`curl -s https://demo.ecms.tadreb.live/ | grep og:image`) is the CDN's; an image uploaded in a builder shows at once
    through the CDN (its thumbnail's URL), and a deleted unused image is gone from the bucket (the CDN's edge may keep
    it a day; its old copy in `FILES_DIR` stays until you remove it: `--verify` then lists it as not in the bucket).
-4. **Backups:** `MEDIA_REMOTE=media:<bucket>` in `/etc/ecms/backup.env`; the next night's `journalctl -u ecms-backup`
-   shows `offsite ok media` (§6.2).
+4. **Backups:** `MEDIA_REMOTE` in `/etc/ecms/backup.env`, the value media-setup.sh printed (`media:<bucket>`; in the
+   shared bucket `spaces:<bucket>/ecms/media`: the folder only); the next night's `journalctl -u ecms-backup` shows
+   `offsite ok media` (§6.2).
 5. **After 14 quiet days:** `--prune-local --min-age-days 14` removes from `FILES_DIR` only the files whose very bytes
    the bucket has held for 14 days (it refuses while `MEDIA_STORAGE` is not `spaces`); a file the bucket lacks (deleted
    in a library since the flip, or never copied) is kept and counted — check it with `--verify` before removing it.

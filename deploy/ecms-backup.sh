@@ -14,13 +14,17 @@
 #   db/monthly/<YYYY-MM>/    the month's first copied night      (the newest OFFSITE_MONTHLY_KEEP kept, default 12)
 #   files/current/           FILES_DIR mirrored (uploads are written once; a file deleted or replaced on the box
 #   files/changed/<date>/    moves here first)                   (the newest OFFSITE_DAILY_KEEP nights kept)
-#   media/current/           the media bucket (Phase 5, MEDIA_REMOTE=media:<bucket>: the [media] s3 remote of
-#   media/changed/<date>/    scripts/ops/media-setup.sh) mirrored the same way (the newest OFFSITE_DAILY_KEEP nights kept)
+#   media/current/           the media (Phase 5, MEDIA_REMOTE=<remote>:<bucket>[/<prefix>], the s3 remote
+#   media/changed/<date>/    scripts/ops/media-setup.sh names) mirrored the same way (the newest OFFSITE_DAILY_KEEP nights kept)
 # The mirror never follows a FILES_DIR without a file, nor one that should be a mounted volume (FILES_VOLUME=1) and
-# is not, nor a media bucket that lists nothing; one night moves at most OFFSITE_MAX_DELETE files (default 1000) out of
-# files/current (and as many out of media/current), else that sync stops (exit 1). The media bucket is read with its
-# own limited key and copied into the backups' encrypted remote, which that key cannot reach: a misused media key can
-# never delete a backup. MEDIA_REMOTE set without OFFSITE_REMOTE, not `<remote>:<bucket>`, or not an s3 remote: exit 1.
+# is not, nor media that list nothing; one night moves at most OFFSITE_MAX_DELETE files (default 1000) out of
+# files/current (and as many out of media/current), else that sync stops (exit 1). The media are read from their bucket,
+# or from their folder only (`<prefix>`, MEDIA_S3_PREFIX) — never anything else of it: when the media live in a folder
+# of the backups' own bucket (media-setup.sh --shared-backup-bucket: `ecms/media` beside the crypt remote's encrypted
+# `ecms/<names>`), MEDIA_REMOTE must name that folder, never the bucket's root, the crypt root or a folder around it,
+# nor a name the crypt could have written: the backups are never copied into themselves. MEDIA_REMOTE set without
+# OFFSITE_REMOTE, not `<remote>:<bucket>[/<prefix>]`, not an s3 remote, or reading the backups: exit 1. No command here
+# names the crypt remote's root: every rclone call is below db/, files/ or media/ (scripts/test/media-backup.spec.ts).
 set -uo pipefail
 export LC_ALL=C.UTF-8
 
@@ -104,6 +108,27 @@ find "$BACKUP_ROOT" -mindepth 1 -maxdepth 1 -type d -name '20??-??-??' -mtime +"
 # ── Off-site copy (optional) ──
 # rclone with the dumps' niceness, 2 transfers at a time (it shares the box with the API)
 rcl() { nice -n 19 rclone --transfers 2 --checkers 4 --log-level NOTICE "$@"; }
+# The media mirror never reads the backups (it would copy them into themselves): when MEDIA_REMOTE's bucket ($1) is the
+# one the crypt remote writes to, its folder ($2) must hold no encrypted name — not the bucket's root, not the crypt root
+# nor a folder around it, not a name below the crypt root that rclone crypt could have written (crypt's names are 22
+# characters or more: base64 22+, base32 26+; `media` is 5). Prints why not and fails; the crypt's target is read from
+# `rclone config show` (its `remote =` line only: the passwords never leave awk).
+media_outside_backups() {
+  local bucket=$1 prefix=$2 target cbucket croot rel first
+  target=$(rclone config show "${OFFSITE_REMOTE%%:*}" 2>/dev/null | awk -F' *= *' '$1 == "remote" { print $2; exit }')
+  [ -n "$target" ] || { echo "cannot read where '${OFFSITE_REMOTE%%:*}' writes (rclone config show)"; return 1; }
+  target=${target#*:}; target=${target%/}
+  cbucket=${target%%/*}; croot=${target#"$cbucket"}; croot=${croot#/}
+  [ "$bucket" = "$cbucket" ] || return 0
+  [ -n "$prefix" ] || { echo "MEDIA_REMOTE reads the root of $bucket, the backups' own bucket: name the media's folder (<remote>:$bucket/<prefix>)"; return 1; }
+  if [ -z "$croot" ]; then rel=$prefix
+  elif [ "$prefix" = "$croot" ] || [[ $croot == "$prefix"/* ]]; then
+    echo "MEDIA_REMOTE's folder $bucket/$prefix holds the backups' encrypted remote ($bucket/$croot)"; return 1
+  elif [[ $prefix == "$croot"/* ]]; then rel=${prefix#"$croot"/}
+  else return 0; fi
+  first=${rel%%/*}
+  [ ${#first} -lt 22 ] || { echo "MEDIA_REMOTE's folder $bucket/$prefix could be one of the backups' encrypted names ('$first')"; return 1; }
+}
 # keep the newest $2 dated directories under remote path $1 (names sort by date)
 prune_remote() {
   local dir=$1 keep=$2 old
@@ -152,18 +177,26 @@ else
   else
     log "WARN: offsite: syncing $FILES_DIR failed (more than OFFSITE_MAX_DELETE=$OFFSITE_MAX_DELETE deletions stop it)"; FAIL=1
   fi
-  # the media bucket (Phase 5): read with the media key's own s3 remote, mirrored into the encrypted remote
+  # the media (Phase 5): their bucket, or their folder of it, read with an s3 remote, mirrored into the encrypted remote
   if [ -n "$MEDIA_REMOTE" ]; then
-    MREMOTE=${MEDIA_REMOTE%%:*}
-    if ! [[ "$MEDIA_REMOTE" =~ ^[A-Za-z0-9_-]+:[a-z0-9][a-z0-9-]{1,61}[a-z0-9]/?$ ]]; then
-      log "WARN: offsite: MEDIA_REMOTE='$MEDIA_REMOTE' is not <remote>:<bucket>; media skipped"; FAIL=1
+    MSRC=${MEDIA_REMOTE%/}
+    MREMOTE=${MSRC%%:*}
+    MPATH=${MSRC#*:}
+    MBUCKET=${MPATH%%/*}
+    MPREFIX=${MPATH#"$MBUCKET"}; MPREFIX=${MPREFIX#/}
+    # the folder is MEDIA_S3_PREFIX (it holds files/ and private/: both are copied), never one of the two alone
+    if ! [[ "$MEDIA_REMOTE" =~ ^[A-Za-z0-9_-]+:[a-z0-9][a-z0-9-]{1,61}[a-z0-9](/[a-z0-9_-]+)*/?$ ]] || [ ${#MPREFIX} -gt 100 ] ||
+       [[ /$MPREFIX == */files || /$MPREFIX == */private ]]; then
+      log "WARN: offsite: MEDIA_REMOTE='$MEDIA_REMOTE' is not <remote>:<bucket>[/<prefix>] (the prefix: MEDIA_S3_PREFIX); media skipped"; FAIL=1
     elif ! MTYPE=$(rclone listremotes --long 2>/dev/null | awk -v n="$MREMOTE:" '$1 == n { print $2 }') || [ "$MTYPE" != s3 ]; then
       log "WARN: offsite: '$MREMOTE' is not the media bucket's s3 remote (type '${MTYPE:-none}'); media skipped"; FAIL=1
-    elif ! MLIST=$(rcl lsf "${MEDIA_REMOTE%/}" --max-depth 1 2>/dev/null); then
+    elif ! WHY=$(media_outside_backups "$MBUCKET" "$MPREFIX"); then
+      log "WARN: offsite: $WHY: the backups would be copied into themselves; media skipped"; FAIL=1
+    elif ! MLIST=$(rcl lsf "$MSRC" --max-depth 1 2>/dev/null); then
       log "WARN: offsite: cannot list $MEDIA_REMOTE; media skipped"; FAIL=1
     elif [ -z "$MLIST" ]; then
       log "offsite: $MEDIA_REMOTE holds no object; media skipped (the copy is kept as it is)"
-    elif rcl sync "${MEDIA_REMOTE%/}" "${R}media/current" --backup-dir "${R}media/changed/$DAY" --max-delete "$OFFSITE_MAX_DELETE"; then
+    elif rcl sync "$MSRC" "${R}media/current" --backup-dir "${R}media/changed/$DAY" --max-delete "$OFFSITE_MAX_DELETE"; then
       log "offsite ok media"
       prune_remote "${R}media/changed" "$OFFSITE_DAILY_KEEP"
     else

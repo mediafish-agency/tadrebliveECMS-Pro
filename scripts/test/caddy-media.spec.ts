@@ -8,8 +8,10 @@
  *    API writes) that is not on disk imports `files_miss` — production (deploy/Caddyfile): 302 to ECMS_MEDIA_CDN/files/…
  *    remembered a day, or the plain uncached 404 without ECMS_MEDIA_CDN; the front door (deploy/local-caddy/Caddyfile):
  *    the same to its (fake) CDN, never remembered. A file on disk is served as before; any other name stays a 404.
- *  - The values reach the Caddyfile as text when Caddy reads it: only a bare http(s) origin is ever written
- *    (scripts/ops/media-setup.sh; run.sh refuses anything else).
+ *  - The values reach the Caddyfile as text when Caddy reads it: ECMS_MEDIA_ORIGIN is a bare http(s) origin (a CSP
+ *    source); ECMS_MEDIA_CDN an origin, optionally followed by the media prefix's path (MEDIA_S3_PREFIX: the media in a
+ *    folder of a shared bucket, `https://<cdn>/ecms/media` → the 302 goes to `…/ecms/media/files/p/…`), lowercase
+ *    segments only (scripts/ops/media-setup.sh writes them; run.sh refuses anything else).
  * Real Caddy (CADDY_BIN, else .tmp/caddy-bin/caddy): the production Caddyfile rewritten for plain http on local ports
  * (caddy-harness.ts), with and without the two variables, and the front door's own file in front of the fake CDN
  * (apps/api/test/fakes/fake-s3.ts).
@@ -85,8 +87,11 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy: the media CDN', () =>
   let dead: NetServer;
   let apiPort = 0;
   const procs: ChildProcess[] = [];
-  /** ports of the Caddys: production's file without / with the media variables, ecms-site down (the fail-open) */
-  const port = { plain: 0, cdn: 0, plainDown: 0, cdnDown: 0 };
+  /**
+   * ports of the Caddys: production's file without / with the media variables (and with the prefix's path in
+   * ECMS_MEDIA_CDN: the media in a folder of a shared bucket), ecms-site down (the fail-open)
+   */
+  const port = { plain: 0, cdn: 0, cdnPrefix: 0, plainDown: 0, cdnDown: 0 };
 
   beforeAll(async () => {
     const dir = mkdtempSync(join(tmpdir(), 'ecms-caddy-media-'));
@@ -120,6 +125,7 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy: the media CDN', () =>
     const media = { ECMS_MEDIA_ORIGIN: ORIGIN, ECMS_MEDIA_CDN: ORIGIN };
     await start('plain', {}, deadPort);
     await start('cdn', media, deadPort);
+    await start('cdnPrefix', { ECMS_MEDIA_ORIGIN: ORIGIN, ECMS_MEDIA_CDN: `${ORIGIN}/ecms/media` }, deadPort);
     await start('plainDown', {}, deadPort);
     await start('cdnDown', media, deadPort);
   }, 60_000);
@@ -179,6 +185,20 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy: the media CDN', () =>
     }
   });
 
+  it('ECMS_MEDIA_CDN with the prefix\'s path: a miss → 302 to <cdn>/ecms/media/files/…; the CSP keeps the bare origin; disk files as before', async () => {
+    for (const rel of MISSING) {
+      for (const host of ['ecms.localhost', 'nour.ecms.localhost', 'www.alnour.example']) {
+        const r = await get(port.cdnPrefix, host, `/files/${rel}`);
+        expect(r.status, rel).toBe(302);
+        expect(r.headers['location']).toBe(`${ORIGIN}/ecms/media/files/${rel}`);
+        expect(r.headers['cache-control']).toBe('public, max-age=86400');
+      }
+    }
+    expect((await get(port.cdnPrefix, 'ecms.localhost', `/files/${PLATFORM_FILE}`)).status).toBe(200);
+    expect((await get(port.cdnPrefix, 'ecms.localhost', '/files/p/ab/evil.svg')).status).toBe(404);
+    expect((await get(port.cdnPrefix, 'ecms.localhost', '/admin/login')).headers['content-security-policy']).toBe(spaCspWith(ORIGIN));
+  });
+
   it('/files/*: anything but a stored name stays the uncached 404 with the CDN on; a way out of the directory is no /files/ request at all', async () => {
     for (const path of ['/files/p/ab/missing-640.webp', '/files/p/ab/evil.svg', `/files/p/ab/${SHA}-640.webp.html`, '/files/p/ab/', '/files/p', `/files/x/ab/${SHA}-640.webp`, '/files/probe.svg',
       `/files/p/ab/${SHA}-640.gif`, '/files/p/00/missing-probe.webp']) {
@@ -198,6 +218,9 @@ describe.skipIf(!CADDY)('the front door (deploy/local-caddy/Caddyfile) in front 
   let s3: FakeS3Servers;
   let door: ChildProcess | null = null;
   let doorPort = 0;
+  /** a second door whose ECMS_MEDIA_CDN carries the prefix's path (the media in a folder of the bucket) */
+  let prefixDoor: ChildProcess | null = null;
+  let prefixDoorPort = 0;
   let dir = '';
   let web = '';
 
@@ -210,21 +233,28 @@ describe.skipIf(!CADDY)('the front door (deploy/local-caddy/Caddyfile) in front 
     writeFileSync(join(web, 'main-ABCDEFGH.js'), '/* */');
     mkdirSync(join(dir, 'files'));
     // the object as the API stores it on Spaces: files/<rel>, public-read
-    const bytes = Buffer.from('RIFF....WEBPVP8 in the bucket');
-    s3.fake.objects.set(`files/${MISSING[0]}`, {
-      key: `files/${MISSING[0]}`, acl: 'public-read', bytes, md5: '', contentType: 'image/webp', cacheControl: 'public, max-age=31536000, immutable', lastModified: new Date(),
-    });
-    doorPort = await freePort();
-    const env = caddyEnv(dir, {
-      ECMS_DOOR_PORT: String(doorPort), ECMS_API: `127.0.0.1:${await freePort()}`, ECMS_SITE: `127.0.0.1:${await freePort()}`, ECMS_WEB: web, ECMS_FILES: join(dir, 'files'),
-      ECMS_DOWNLOADS: dir, ECMS_STATIC: join(ROOT, 'deploy/caddy/static'), ECMS_ACCESS_LOG: join(dir, 'access.log'), ECMS_MEDIA_ORIGIN: s3.cdnBase, ECMS_MEDIA_CDN: s3.cdnBase,
-    });
-    door = spawn(CADDY!, ['run', '--config', join(ROOT, 'deploy/local-caddy/Caddyfile'), '--adapter', 'caddyfile'], { stdio: 'ignore', env });
-    await waitFor(async () => (await get(doorPort, 'ecms.localhost', '/files/x').catch(() => ({ status: 0 }))).status > 0);
+    for (const [key, text] of [[`files/${MISSING[0]}`, 'RIFF....WEBPVP8 in the bucket'], [`ecms/media/files/${MISSING[0]}`, 'RIFF....WEBPVP8 in the folder']] as const) {
+      s3.fake.objects.set(key, { key, acl: 'public-read', bytes: Buffer.from(text), md5: '', contentType: 'image/webp', cacheControl: 'public, max-age=31536000, immutable', lastModified: new Date() });
+    }
+    const startDoor = async (cdn: string): Promise<[ChildProcess, number]> => {
+      const p = await freePort();
+      const d = join(dir, `door-${p}`);
+      mkdirSync(d);
+      const env = caddyEnv(d, {
+        ECMS_DOOR_PORT: String(p), ECMS_API: `127.0.0.1:${await freePort()}`, ECMS_SITE: `127.0.0.1:${await freePort()}`, ECMS_WEB: web, ECMS_FILES: join(dir, 'files'),
+        ECMS_DOWNLOADS: dir, ECMS_STATIC: join(ROOT, 'deploy/caddy/static'), ECMS_ACCESS_LOG: join(d, 'access.log'), ECMS_MEDIA_ORIGIN: s3.cdnBase, ECMS_MEDIA_CDN: cdn,
+      });
+      const proc = spawn(CADDY!, ['run', '--config', join(ROOT, 'deploy/local-caddy/Caddyfile'), '--adapter', 'caddyfile'], { stdio: 'ignore', env });
+      await waitFor(async () => (await get(p, 'ecms.localhost', '/files/x').catch(() => ({ status: 0 }))).status > 0);
+      return [proc, p];
+    };
+    [door, doorPort] = await startDoor(s3.cdnBase);
+    [prefixDoor, prefixDoorPort] = await startDoor(`${s3.cdnBase}/ecms/media`);
   }, 30_000);
 
   afterAll(async () => {
     door?.kill('SIGTERM');
+    prefixDoor?.kill('SIGTERM');
     await s3?.close();
     if (dir) rmSync(dir, { recursive: true, force: true });
   });
@@ -241,19 +271,37 @@ describe.skipIf(!CADDY)('the front door (deploy/local-caddy/Caddyfile) in front 
     expect(spa.headers['content-security-policy']).toBe(spaCspWith(s3.cdnBase));
   });
 
-  it('run.sh takes a bare http(s) origin only (the value is pasted into the Caddyfile)', () => {
+  it('with the prefix\'s path in ECMS_MEDIA_CDN: a miss goes to <cdn>/ecms/media/files/…, which the fake CDN serves from the folder', async () => {
+    const r = await get(prefixDoorPort, 'nour.ecms.localhost', `/files/${MISSING[0]}`);
+    expect(r.status).toBe(302);
+    expect(r.headers['location']).toBe(`${s3.cdnBase}/ecms/media/files/${MISSING[0]}`);
+    const cdn = await fetch(r.headers['location']!);
+    expect(cdn.status).toBe(200);
+    expect(await cdn.text()).toBe('RIFF....WEBPVP8 in the folder');
+    expect((await get(prefixDoorPort, 'nour.ecms.localhost', '/admin/login')).headers['content-security-policy']).toBe(spaCspWith(s3.cdnBase));
+  });
+
+  it('run.sh: ECMS_MEDIA_ORIGIN a bare http(s) origin, ECMS_MEDIA_CDN one optionally with the prefix\'s path (the values are pasted into the Caddyfile)', () => {
     const run = (extra: Record<string, string>) => spawnSync('bash', [join(ROOT, 'deploy/local-caddy/run.sh'), '--validate'], {
       encoding: 'utf8', env: { ...caddyEnv(dir), CADDY_BIN: CADDY!, ECMS_DOOR_STATE: join(dir, 'state'), ECMS_WEB: web, ECMS_DOOR_PORT: '4999', ...extra },
     });
-    for (const bad of ['https://cdn.example/path', 'https://cdn.example" respond 200', 'javascript:alert(1)', 'https://a.example; img-src *']) {
+    for (const bad of ['https://cdn.example" respond 200', 'javascript:alert(1)', 'https://a.example; img-src *', 'https://cdn.example/', 'https://cdn.example/ecms/media/', 'https://cdn.example/ecms/../media',
+      'https://cdn.example/ecms//media', 'https://cdn.example/ecms/./media', 'https://cdn.example/Ecms/Media', 'https://cdn.example/ecms media', 'https://cdn.example/ecms"/media', 'https://cdn.example/{env.HOME}',
+      'https://cdn.example/ecms}', 'https://cdn.example/ecms/media?x=1', 'https://cdn.example/ecms/media#x', `https://cdn.example/${'a'.repeat(400)}`, 'https://cdn.example/ecms\nrespond 200']) {
       for (const v of ['ECMS_MEDIA_ORIGIN', 'ECMS_MEDIA_CDN']) {
         const r = run({ [v]: bad });
         expect(r.status, `${v}=${bad}`).not.toBe(0);
         expect(r.stderr, `${v}=${bad}`).toContain(`${v} must be an http(s) origin`);
       }
     }
+    // a path is the CDN's (the redirect) only: the CSP source stays an origin
+    const origin = run({ ECMS_MEDIA_ORIGIN: 'https://cdn.example/ecms/media' });
+    expect(origin.status).not.toBe(0);
+    expect(origin.stderr).toContain('ECMS_MEDIA_ORIGIN must be an http(s) origin');
     const ok = run({ ECMS_MEDIA_ORIGIN: 'http://127.0.0.1:3562', ECMS_MEDIA_CDN: 'http://127.0.0.1:3562' });
     expect(ok.status, ok.stderr + ok.stdout).toBe(0);
+    const prefixed = run({ ECMS_MEDIA_ORIGIN: 'https://ecms-backups.fra1.cdn.digitaloceanspaces.com', ECMS_MEDIA_CDN: 'https://ecms-backups.fra1.cdn.digitaloceanspaces.com/ecms/media' });
+    expect(prefixed.status, prefixed.stderr + prefixed.stdout).toBe(0);
     expect(spawnSync('bash', [join(ROOT, 'deploy/local-caddy/run.sh'), '--print-env'], { encoding: 'utf8', env: { ...caddyEnv(dir), ECMS_DOOR_STATE: join(dir, 'state'), ECMS_MEDIA_CDN: 'http://127.0.0.1:3562' } }).stdout)
       .toContain('ECMS_MEDIA_CDN=http://127.0.0.1:3562\n');
   });

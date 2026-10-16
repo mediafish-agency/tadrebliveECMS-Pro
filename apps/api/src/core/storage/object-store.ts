@@ -4,11 +4,12 @@
  * Two accessors, each an ObjectStore chosen by MEDIA_STORAGE (`local`, the default = today's behaviour, or `spaces`):
  *   publicMedia()   uploaded site / CMS media, served publicly. Keys are the paths below FILES_DIR that `/files/` serves
  *                   (`p/<aa>/<sha>-<w>.<ext>`, `t<id>/<aa>/…`): local → FILES_DIR/<key> (Caddy's file_server, exactly
- *                   as core/media/storage.ts writes today); spaces → bucket key `files/<key>`, public-read, immutable
- *                   caching, linked through MEDIA_CDN_BASE (`<base>/files/<key>` = cms.ts mediaHref of `/files/<key>`).
+ *                   as core/media/storage.ts writes today); spaces → bucket key `[<MEDIA_S3_PREFIX>/]files/<key>`,
+ *                   public-read, immutable caching, linked through MEDIA_CDN_BASE (`<base>/files/<key>` = cms.ts mediaHref
+ *                   of `/files/<key>`; the base carries the prefix's path).
  *   privateMedia()  the WhatsApp inbox's files (C1 / M1). Keys `t<tenantId>/wa/<…>`: local → PRIVATE_MEDIA_DIR (default
  *                   DATA_DIR/private-media; config/env.ts refuses it under FILES_DIR — never served by Caddy), files
- *                   0600 in 0700 directories; spaces → bucket key `private/<key>`, private ACL (the CDN refuses it), read
+ *                   0600 in 0700 directories; spaces → bucket key `[<prefix>/]private/<key>`, private ACL (the CDN refuses it), read
  *                   back only through the API's authenticated proxy.
  *
  * LocalStore keeps the bytes-on-disk contract of core/media/storage.ts byte for byte (S1 rewires writeMediaFile /
@@ -200,8 +201,9 @@ export const privateMedia = (): ObjectStore => store('private');
 export const privateWaPrefix = (tenantId: number): string => `t${tenantId}/wa/`;
 
 /**
- * The media CDN origin public paths are linked through (BootResponse.mediaBase, the renderer's mediaHref base): the
- * trimmed MEDIA_CDN_BASE while MEDIA_STORAGE=spaces, else null (paths stay same-origin: today's output).
+ * The media CDN base public paths are linked through (BootResponse.mediaBase, the renderer's mediaHref base): the
+ * trimmed MEDIA_CDN_BASE while MEDIA_STORAGE=spaces — the CDN's origin, plus `/<MEDIA_S3_PREFIX>` when one is set
+ * (config/env.ts checks that) —, else null (paths stay same-origin: today's output). A CSP takes its origin only.
  */
 export function mediaCdnBase(): string | null {
   if (mediaStorageKind() !== 'spaces') return null;
