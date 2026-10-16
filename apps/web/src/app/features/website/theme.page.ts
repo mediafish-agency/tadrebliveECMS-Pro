@@ -12,7 +12,7 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import { LabelPipe } from '../../core/i18n/pipes';
 import { AuthService } from '../../core/auth/auth.service';
 import { ThemePreview } from './theme-preview';
-import { checkDraft, contrastIssueKey, normalizeHex, pickTheme, radiusPx, sameChoice, themeDraftOf, type ThemeDraft } from './theme-model';
+import { checkDraft, contrastIssueKey, normalizeHex, pickTheme, radiusPx, sameChoice, themeDraftOf, themeEditable, type ThemeDraft } from './theme-model';
 import { websiteAccess } from './website-access';
 import { WebsiteStore } from './website.store';
 import { StaleNotice } from './website-ui';
@@ -180,7 +180,8 @@ export class WebsiteThemePage {
   protected readonly fontStacks = SITE_FONT_STACKS;
   protected readonly colorKeys: readonly ColorKey[] = ['primary', 'accent'];
 
-  protected readonly canEdit = computed(() => websiteAccess(this.auth.user()).edit);
+  /** site:edit, once the saved settings are loaded (themeEditable: an edit made before would be replaced by them) */
+  protected readonly canEdit = computed(() => themeEditable(websiteAccess(this.auth.user()).edit, this.store.settings()));
   /** what the settings hold now */
   private readonly savedDraft = computed(() => themeDraftOf(this.store.settings()));
   protected readonly saved = computed(() => (this.store.settings() ? this.savedDraft().key : null));
