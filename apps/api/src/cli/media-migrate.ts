@@ -4,7 +4,7 @@
  *   node --env-file=/etc/ecms/api.env dist/cli/media-migrate.js <mode>   (as `ecms`, from the release's api/ directory)
  *
  *   --dry-run                       what --copy would send: counts and bytes; nothing written
- *   --copy                          every stored media file of FILES_DIR to the bucket key `files/<rel>` (public-read,
+ *   --copy                          every stored media file of FILES_DIR to the bucket key `[<prefix>/]files/<rel>` (public-read,
  *                                   immutable): HEAD first (a copy whose ETag is the file's MD5 is kept), then PUT with
  *                                   Content-MD5, the answer's ETag checked; idempotent, run it again after a failure
  *   --verify                        every file is in the bucket with its MD5 and size (exit 1 otherwise)
@@ -12,7 +12,7 @@
  *                                   and the bucket has held the very same bytes (ETag = MD5, same size) for N days
  *                                   (default 14, from the object's Last-Modified): «14 quiet days» after --copy; a file
  *                                   the bucket lacks is kept and counted, one with other bytes there is an error
- *   --pull                          the way back (MEDIA_STORAGE=local again): every `files/<rel>` object missing or
+ *   --pull                          the way back (MEDIA_STORAGE=local again): every `[<prefix>/]files/<rel>` object missing or
  *                                   different on disk is downloaded, its MD5 checked, and written as the API writes (a
  *                                   temp file renamed into place, 0644 / 0755); nothing in the bucket is touched
  *   --bump-epoch                    bumps the platform site's epoch (site_state `platform`): ecms-site drops every
@@ -21,7 +21,10 @@
  * Only stored media names move (`p/<aa>/<sha256>-<w|og>.<ext>`, `t<id>/<aa>/<sha256>-<w|og|logo>.<ext>`, the API's
  * patterns): anything else in FILES_DIR or the bucket is counted and left alone. 4 transfers at a time, at a lower CPU
  * priority (the API shares the box). Prints counts, names and the first errors — never a key or the secret. Works
- * whatever MEDIA_STORAGE says (the copy runs before the flip, the pull after the way back), with MEDIA_S3_* set.
+ * whatever MEDIA_STORAGE says (the copy runs before the flip, the pull after the way back), with MEDIA_S3_* set. With
+ * MEDIA_S3_PREFIX (`<prefix>/` above; the media in a folder of a shared bucket) every HEAD, PUT, GET and listing stays
+ * below `<prefix>/files/` (core/storage/spaces-store.ts refuses any other key): the bucket's other objects — the
+ * backups' encrypted ones — are never listed, read, written or deleted.
  */
 import { createHash } from 'node:crypto';
 import { readFile, readdir, rm, stat } from 'node:fs/promises';
