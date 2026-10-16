@@ -126,10 +126,15 @@ Most students are minors; the PDPL treats their data as sensitive.
 - **Consent to receive messages** is the center's to collect and record (Meta's policy requires opt-in too). The
   platform does not record consents **[owner]: whether a «موافقة على رسائل واتساب» field on the student's record is
   wanted later**.
-- **Opt-out**: the exact keyword «إيقاف» or STOP from the number, or staff's «إيقاف الرسائل لهذا الرقم», records the
-  number in `wa_optouts`: from then on no reminder, no automatic send and no template goes to it (409 `wa_opted_out`; the
-  staff see why; one already queued is cancelled at send time); a reply in an open conversation is still possible (the person wrote first). «السماح بالرسائل مرة أخرى»
-  removes it. The list is never purged by time and outlives any conversation.
+- **Opt-out**: the keyword «إيقاف» or STOP from the number — the WHOLE message, trimmed, in any spelling (every alef /
+  hamza form: «ايقاف», «أيقاف», «إيقاف»; tashkeel, tatweel and invisible marks ignored; STOP in any case) — or staff's
+  «إيقاف الرسائل لهذا الرقم» records the number in `wa_optouts` (source `keyword` or `staff`): from then on no reminder,
+  no automatic send and no template goes to it (409 `wa_opted_out`; the staff see why and who asked; one already queued
+  is cancelled at send time); a reply in an open conversation is still possible (the person wrote first). «السماح
+  بالرسائل مرة أخرى» removes it — **the number's own request only by `whatsapp:manage`** (the owner, «مدير المركز»: 403
+  `chat_optout_keyword` for the front desk), a staff-set one by any `chat:reply` holder. The list is never purged by
+  time and outlives any conversation. **Portal sign-in codes** still reach an opted-out number from the center's number
+  (the person asked for the code; the portal's daily cap applies) — owner's decision (R5 Q1).
 - **Correct numbers**: the center confirms its numbers are correct (a wrong or recycled number receives a child's data:
   §11).
 - **Nothing more about the child** than today's wa.me texts: the server computes every message from the database (no
@@ -149,9 +154,9 @@ line naming them. Tested on a real database at every boundary, with the local st
 
 | Rule | Data | Kept | Why this long |
 |---|---|---|---|
-| **R25** | Conversations «محادثات واتساب» with their messages, media rows, send-queue rows and **files** | **12 months after the last message** of the conversation (owner's decision). The files go **first**: each private object is deleted, then checked gone, and only then its media row; the conversation row (cascading the messages and its outbox rows) only once none of its media rows holds a stored file. A file the store cannot remove keeps its conversation for the next day (logged). A conversation with a send still queued waits for it. A new message arriving during the purge keeps the conversation. `reminder_log` rows stay (the center's send history; their link to the message becomes empty) | A full academic year of context for a guardian's reply; the owner chose it |
+| **R25** | Conversations «محادثات واتساب» with their messages, media rows, send-queue rows and **files** | **12 months after the last message** of the conversation (owner's decision). The files go **first**: each private object is deleted, then checked gone, and only then its media row; the conversation row (cascading the messages and its outbox rows) only once none of its media rows holds a stored file. A file the store cannot remove keeps its conversation for the next day (logged). A conversation with a send still queued waits for it. A new message arriving during the purge keeps the conversation. `reminder_log` rows stay (the center's send history; their link to the message becomes empty, its last status is kept on the row first: a send Meta refused stays «not sent») | A full academic year of context for a guardian's reply; the owner chose it |
 | **R26** | Raw webhook events | **7 days after processing**; an event never processed (refused 5 times, or stored while the center's worker was not running), **7 days after it was received** | Long enough to investigate a delivery problem; the processor ignores a message or status older than 7 days anyway (Meta's replays), and a template / account update missed is read back by «تحديث حالة القوالب» / «اختبار الاتصال» |
-| **R27** | The send queue (`wa_outbox`) | Terminal rows (sent, failed, failed_unknown, cancelled, expired) **30 days after their last update**; a portal login token in a terminal row's request body is **masked** (`#t=…`) once the row is **24 hours** old (the link's life) without moving that clock; live rows (queued, sending, in doubt) never | A month to answer "this message never arrived" with the facts; a dead credential is never kept |
+| **R27** | The send queue (`wa_outbox`) | Terminal rows (sent, failed, failed_unknown, cancelled, expired) **30 days after their last update**; a portal login token in a terminal row's request body is **masked** (`#t=…`, in every spelling the stored text masks: `#t=`, `#T=`, `%23t%3D`, `#x=1&t=`, twice encoded) once the row is **24 hours** old (the link's life) without moving that clock; live rows (queued, sending, in doubt) never | A month to answer "this message never arrived" with the facts; a dead credential is never kept |
 | **R28** | Portal-code sends from the center's number (`wa_otp_sends`: no code, no number) | **7 days** | As the code challenges (R7) |
 | **R29** | The media bucket's off-site mirror (`ecms-backup.sh`, `MEDIA_REMOTE`) | A file deleted from the bucket stays in the encrypted mirror's `media/changed/<day>` for **30 nights** (it leaves `media/current` at the next nightly sync) | Recovery from a mistaken deletion; encrypted, with its own key |
 | — | Opt-outs, settings, templates | The center's records: **never purged by time** | A number that said «إيقاف» must stay stopped |
@@ -183,12 +188,17 @@ sooner than stated: within the notice as written.)
 - **Webhooks**: one opaque key per center in the URL (redacted to `:token` in the API's log), the HMAC
   (`X-Hub-Signature-256` over the raw body, App Secret) checked **before** any tenant database is touched; a forged
   delivery counts and raises an ops alert (`whatsapp_webhook_forged`); entries for another WABA or phone are dropped (no
-  cross-center injection); events deduplicated by `body_sha256`; messages / statuses older than 7 days ignored (replays);
-  the verify-token handshake in constant time.
+  cross-center injection); events deduplicated by `body_sha256`; messages / statuses older than 7 days ignored (replays),
+  and so is a template / account event whose entry time is older than 7 days or older than the state already stored (a
+  late «PAUSED» never undoes a later approval or sync); the verify-token handshake in constant time.
+- **One Meta app, one center**: a Meta app has ONE webhook address, so an app id another center's active connection
+  uses is refused (409 `wa_app_in_use`, once the credentials passed the test — no oracle without the app's secret): a
+  second center can never move the first one's events to its own hook. Like the number (409 `wa_phone_in_use`).
 - **Isolation**: one database per center; the platform setting gates every route (404 before any handler); teachers
   refused everywhere (§4); a center's private key prefix (`t<id>/wa/`) — the purge never deletes a key outside it.
 - **Media**: the type is **sniffed** against an allow-list (a declared type is never trusted: an executable sent as a PDF
-  is blocked), size caps, download only from Meta's hosts with the token, **private** storage (local 0600 files in 0700
+  is blocked; a ZIP is a Word / Excel / PowerPoint file only with `[Content_Types].xml` and its folder; a HEIC / AVIF
+  photo is refused, never stored as a video), size caps, download only from Meta's hosts with the token, **private** storage (local 0600 files in 0700
   directories never served by Caddy; Spaces `private/` objects with a private ACL — the CDN answers 403 — read only by the
   API's authenticated proxy), served with `nosniff` + `sandbox`.
 - **Sending**: the intent is written before the call, an ambiguous answer is never retried blindly (in doubt → resolved
@@ -197,8 +207,12 @@ sooner than stated: within the notice as written.)
   the queue cancels it, `wa_opted_out`).
 - **Pause**: a refused token (Graph 401 / OAuth 190) or a locked account (131031) pauses the connection at once, notifies
   the owner and managers, and every kind falls back to wa.me / the central code route.
-- **Login tokens**: masked in every stored text (`wa_messages.body`, the conversation preview); only the send queue's
-  request body holds one, masked 24 hours later (R27).
+- **Login tokens**: masked in every stored text (`wa_messages.body`, the conversation preview, an inbound location's name
+  / address) wherever the portal would read one — the fragment's first or any `&`-parameter, the `#`, `&` and `=` typed or
+  percent-encoded once or twice, any case (`@ecms/shared` `maskPortalLoginToken`); only the send queue's request body
+  holds one, masked 24 hours later (R27, the same rule in SQL).
+- **Live status frames** (`wa_status` on the notification stream): only to the inbox's readers and to the user who sent
+  the message — never a teacher, never another sender's chip.
 - **Infrastructure** (`docs/PRIVACY.md` §8): TLS, encrypted off-site backups (the media mirror included), strict CSP;
   the media CDN serves **public** images only (site and CMS media, cached at the edge up to 1 day after a deletion);
   route inventory and access-decision tests.
@@ -213,8 +227,8 @@ reaching the platform is forwarded within 5 working days). Deadlines and the req
 | **Information** | The center's own privacy notice to guardians (the platform's processor notice covers the center, not the guardian) **[legal]**: what the center must tell its contacts about WhatsApp, Meta and the inbox | A short text the center could reuse **[owner]** |
 | **Access / copy** | The conversation in «محادثات واتساب» (messages, files, statuses) | On written instruction, support exports one number's conversation (messages, statuses, file list; the files themselves) |
 | **Correction** | Correct the student's numbers on the student's page; a message already sent cannot be changed | — |
-| **Deletion** | **«حذف المحادثة»** (`whatsapp:manage`: «مدير المركز», the owner): the conversation's **files first**, then its messages, media rows and send-queue rows, audited with the number **masked** and the counts. The opt-out of the number stays (it is about the number). The center's `reminder_log` rows of the sends stay with the student's record (the send history; deleted with the student) **[legal]: whether a full erasure must reach them too**. The portal's data about the number is a separate action, «حذف بيانات البوابة لهذا الرقم» (`docs/PORTAL.md` §10.1) | None needed. Copies the action cannot reach: Meta's (the center's own account, Meta's retention), the phones', the encrypted backups (R16, R29) |
-| **Objection / stop messages** | The keyword «إيقاف» / STOP from the number, or «إيقاف الرسائل لهذا الرقم» | — |
+| **Deletion** | **«حذف المحادثة»** (`whatsapp:manage`: «مدير المركز», the owner; open while WhatsApp Business is available to the center **even with the inbox switched off** — erasure is always possible): the conversation's **files first**, each proven gone (else 503 `media_storage_unavailable` and **nothing** is deleted: try again), then its messages, media rows and send-queue rows, audited with the number **masked** and the counts. The opt-out of the number stays (it is about the number). The center's `reminder_log` rows of the sends stay with the student's record (the send history, each with its message's last status; deleted with the student) **[legal]: whether a full erasure must reach them too**. The portal's data about the number is a separate action, «حذف بيانات البوابة لهذا الرقم» (`docs/PORTAL.md` §10.1) | None needed. Copies the action cannot reach: Meta's (the center's own account, Meta's retention), the phones', the encrypted backups (R16, R29) |
+| **Objection / stop messages** | The keyword «إيقاف» / STOP from the number (any spelling, §5), or «إيقاف الرسائل لهذا الرقم»; the number's own request is lifted only by `whatsapp:manage` | — |
 | **Restriction** | Opt-out; close the conversation; switch the inbox or WhatsApp Business off | — |
 | **A minor's request, family disputes** | The center weighs the guardian's rights and the child's interest (§5) | — |
 
@@ -289,7 +303,7 @@ center's own number), so both portal notices changed **only their code-delivery 
 | **Forged or cross-center webhooks** | Medium / high | HMAC before any tenant DB, per-center key, WABA / phone matching, dedupe, replay window, forged counter + ops alert | Low |
 | **Malicious files** in the inbox (malware, HTML) | Medium / medium | Sniffed allow-list, size caps, private storage, `nosniff` + `sandbox`, documents as attachments, blobs in the web app | Low |
 | **Over-retention** of chats, events, queue | Medium / medium | The daily purge (§6), bounded, tested, files first; masking of login tokens | Low |
-| **Orphaned files** (a row deleted, its file left) | Low / medium | The purge deletes files before rows and checks them gone; a file that cannot be removed keeps its row; «حذف المحادثة» deletes files first too | Low |
+| **Orphaned files** (a row deleted, its file left) | Low / medium | The purge deletes files before rows and checks them gone; a file that cannot be removed keeps its row; «حذف المحادثة» deletes files first and checks them gone too (503, nothing deleted otherwise); a download or an upload whose row cannot be written removes its copy | Low |
 | **Meta's own processing** (retention, transfers, its use of metadata) | — | The center's contract with Meta; disclosed in the notice | Outside the platform's control **[legal]** |
 | **Messaging without consent / spam complaints** (quality drops, the number restricted) | Medium / medium | The center's duty (notice); opt-out keyword; daily cap; quality shown and notified; templates UTILITY only | Medium — the center's conduct |
 | **Duplicate or lost sends** | Medium / low | Outbox intent, in-doubt with no blind retry, opaque-callback reconciliation | Low |
@@ -304,7 +318,14 @@ material change (Embedded Signup, a new message kind, a longer period), and at l
 ## 12. Operations
 
 - **Making it available to a center**: the console's platform setting `whatsapp` (`{allCenters, tenantIds}`); removing a
-  center takes effect at once (wa.me + Odoo everywhere; inbound is still stored). The center then follows §13.
+  center takes effect at once (wa.me + Odoo everywhere, the inbox badge gone; inbound is still stored). The center then
+  follows §13. **Disconnecting first is no longer needed** before removing a center: an un-listed center that still
+  holds a connection (its route / saved credentials) may still «إلغاء الربط» — `DELETE /api/whatsapp/settings` answers
+  for it (whatsapp:manage) and frees its number and Meta app for another center; every other WhatsApp route answers 404
+  as before, and a center never connected gets 404 there too. Until it does, its number and app stay reserved
+  (`wa_phone_in_use` / `wa_app_in_use` for another center).
+- **One Meta app per center** (409 `wa_app_in_use`): a group of centers run by one agency creates one app per center
+  (§13 step 1), never one shared app.
 - **Retention runs** with the daily center pass; a failure is one warning line `daily hook <slug>: whatsapp retention:
   …` naming the rule. `wa_conversations: N storage object(s) could not be removed` means the media store did not delete
   (Spaces down, a permission): the rows stay and the next day retries; check `media-check.js` and the bucket key. A key
@@ -355,6 +376,10 @@ deck `docs/design/copy/help/12-whatsapp-business.md`). Its steps:
    «تفعيل المحادثات» for the inbox.
 10. **Test**: an absence message → «تم التسليم» / «تمت القراءة» → a reply reaches «محادثات واتساب».
 Then: what to do when direct sending pauses, and what «إلغاء الربط» deletes.
+
+**Not in the article yet** (the final follow-up's rule; the settings already say it when it happens): **one Meta app per
+center** — an app already connected to another center is refused («تطبيق Meta هذا مربوط بمركز آخر…», 409
+`wa_app_in_use`). **[owner]** add one line to step 1 at the next revision of the article (copy deck + CMS).
 
 **Production (the seed request).** The CMS seed runs only into an empty CMS (`cms/seed/seed.ts`), so the article does
 not reach production by itself. The content team (console role `content`) creates it once in «محتوى الموقع» → help
