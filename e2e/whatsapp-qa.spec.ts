@@ -70,8 +70,9 @@ test.beforeAll(async ({}, info) => {
 
 test.afterAll(async ({}, info) => {
   if (!info.project.name.startsWith('wa-qa') || !center) return;
-  // an un-listed center cannot disconnect (/api/whatsapp/** answers 404 wa_unavailable) and its route keeps the fake's
-  // number: listed again for the disconnect, then off the list (the next project / run connects that number)
+  // free the fake's number for the next project / run: since the final follow-up an un-listed center that still holds a
+  // connection may «إلغاء الربط» too (@WaDisconnect, gate.int.spec); listing it again first keeps this cleanup
+  // independent of that rule, then off the list
   const owner = await ownerApi(t);
   await setPlatformSetting<WhatsappPlatformSetting>(owner, 'whatsapp', (v) => ({ ...v, tenantIds: [...new Set([...v.tenantIds, center.tenantId])] })).catch(() => undefined);
   await centerApi.raw('DELETE', WA_PATHS.settings).catch(() => undefined);
