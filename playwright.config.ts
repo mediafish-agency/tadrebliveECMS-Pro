@@ -16,9 +16,11 @@ import { ENV } from './e2e/helpers/env.js';
  */
 /**
  * The suites that need the front door (marketing site, ecms-site, Caddy's rules; Phase 3's center-site*: ECMS_CENTER=center_site;
- * Phase 4's portal-qa: the real API behind the door — its WebKit test runs in e2e/portal-qa.config.ts's iPhone project).
+ * Phase 4's portal-qa: the real API behind the door — its WebKit test runs in e2e/portal-qa.config.ts's iPhone project;
+ * Phase 5's whatsapp-qa: the real API + the fake Meta behind the door — run by e2e/whatsapp-qa.config.ts (wa-qa /
+ * wa-qa-iphone; ECMS_DOOR_PORT, E2E_META_URL), its tests skip themselves in this config's projects).
  */
-const DOOR_ONLY = /\/(marketing|signup|find-center|admin-cms|links-regression|site-internal|center-site(?:-[a-z]+)?|portal-qa)\.spec\.ts$/;
+const DOOR_ONLY = /\/(marketing|signup|find-center|admin-cms|links-regression|site-internal|center-site(?:-[a-z]+)?|portal-qa|whatsapp-qa)\.spec\.ts$/;
 /**
  * Suites that run on both: the console, the /admin route move, the center website builder, the portal and Phase 5's
  * WhatsApp Business settings / sends and the inbox need only the SPA and the API.
