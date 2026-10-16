@@ -4,6 +4,8 @@
  * (BlogPosting image, the center's logo, a teacher's photo), the center's logo and favicon, the gallery's full images
  * — and the live CSP's img-src gains the CDN's origin (the preview's sandbox policy is unchanged). Without a base the
  * output is byte for byte the one without the field (the platform byte-identity spec pins it against the base commit).
+ * A base with the prefix's path (MEDIA_S3_PREFIX: the media in a folder of a shared bucket, `<cdn>/ecms/media`) links
+ * `<cdn>/ecms/media/files/…`, while every CSP allows the CDN's bare origin.
  */
 import { describe, expect, it } from 'vitest';
 import { absoluteMediaUrl, centerPagePath, mediaHref, newSection, type CenterSitePayload, type Lang } from '@ecms/shared';
@@ -33,6 +35,14 @@ describe('mediaHref / absoluteMediaUrl (the shared resolvers the renderers use)'
     for (const p of ['/api/public/center-logo', 'https://evil.example/x.webp', 'data:image/png;base64,AA', '/files/../x']) expect(mediaHref(p, CDN)).toBe(p);
     expect(absoluteMediaUrl('/files/p/ab/x-og.jpg', CDN, ORIGIN)).toBe(`${CDN}/files/p/ab/x-og.jpg`);
     expect(absoluteMediaUrl('/files/p/ab/x-og.jpg', null, `${ORIGIN}/`)).toBe(`${ORIGIN}/files/p/ab/x-og.jpg`);
+  });
+
+  it('a base with the prefix\'s path: <cdn>/<prefix>/files/…; the CSP source is its origin only', () => {
+    expect(mediaHref('/files/p/ab/x-640.webp', `${CDN}/ecms/media`)).toBe(`${CDN}/ecms/media/files/p/ab/x-640.webp`);
+    expect(mediaHref('/files/p/ab/x-640.webp', `${CDN}/ecms/media/`)).toBe(`${CDN}/ecms/media/files/p/ab/x-640.webp`);
+    expect(absoluteMediaUrl('/files/p/ab/x-og.jpg', `${CDN}/ecms/media`, ORIGIN)).toBe(`${CDN}/ecms/media/files/p/ab/x-og.jpg`);
+    expect(mediaOriginOf(`${CDN}/ecms/media`)).toBe(CDN);
+    expect(buildCsp('site', { mediaOrigin: `${CDN}/ecms/media` })).toBe(buildCsp('site', { mediaOrigin: CDN }));
   });
 });
 
@@ -74,6 +84,15 @@ describe('the platform site with a media CDN', () => {
     expect(imgSrc(r.headers)).toBe(`img-src 'self' data: ${CDN}`);
     // the allow-list still drops what is not an uploaded file
     expect(r.html).not.toContain('evil.example');
+  });
+
+  it('a base with the prefix\'s path (a folder of a shared bucket): every stored file below it, the CSP the bare origin', () => {
+    const r = renderPlatformPage(live(p, { mediaBase: `${CDN}/ecms/media` }));
+    const refs = filesRefs(r.html);
+    expect(refs.length).toBeGreaterThan(5);
+    for (const ref of refs) for (const part of ref.split(', ')) expect(part.startsWith(`${CDN}/ecms/media/files/`), ref).toBe(true);
+    expect(r.html).toContain(`<meta property="og:image" content="${CDN}/ecms/media/files/ab/abc-og.jpg">`);
+    expect(imgSrc(r.headers)).toBe(`img-src 'self' data: ${CDN}`);
   });
 
   it('without a base: the same bytes as before (field omitted, null or empty), same-origin paths, the CSP unchanged', () => {
@@ -144,6 +163,15 @@ describe('a center site with a media CDN', () => {
     const person = jsonLd(v.html).find((x) => x['@type'] === 'Person')!;
     expect(person['image']).toBe(`${CDN}/files/t7/site/about-1280.webp`);
     expect(imgSrc(v.headers)).toBe(`img-src 'self' data: ${CDN}`);
+  });
+
+  it('a base with the prefix\'s path: the logo, images and og:image below it; the CSP the bare origin', () => {
+    const s = site();
+    const r = render(s, 'home', 'ar', `${CDN}/ecms/media/`);
+    for (const ref of filesRefs(r.html)) for (const part of ref.split(', ')) expect(part.startsWith(`${CDN}/ecms/media/files/t7/`), ref).toBe(true);
+    expect(r.html).toContain(`<img class="brand-logo" src="${CDN}/ecms/media${s.center.logoUrl}"`);
+    expect(r.html).toContain(`<meta property="og:image" content="${CDN}/ecms/media/files/t7/site/hero-og.jpg">`);
+    expect(imgSrc(r.headers)).toBe(`img-src 'self' data: ${CDN}`);
   });
 
   it('without a base: byte for byte the render without the field; same-origin paths', () => {

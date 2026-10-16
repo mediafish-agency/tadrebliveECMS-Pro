@@ -6,7 +6,10 @@
  *    old enough, and nothing else; --pull brings back what the disk lacks, checks the MD5, writes as the API does,
  *    ignores any other key (no way out of FILES_DIR); usage errors;
  *  - media-check: every probe passes on a well-set bucket and cleans up; a CDN that does not serve, a bucket anyone can
- *    list, a CDN that serves private files and refused credentials each fail their line — never printing a secret.
+ *    list, a CDN that serves private files and refused credentials each fail their line — never printing a secret;
+ *  - with MEDIA_S3_PREFIX (the media in a folder of the backups' bucket): both CLIs work below `<prefix>/files/` (and
+ *    the probes below `<prefix>/private/`) only — the backups' objects and the bucket root's are never listed, read,
+ *    written or deleted; the CDN base must carry the prefix's path.
  */
 import '../core/test-env.js';
 import { createHash } from 'node:crypto';
@@ -197,12 +200,15 @@ describe('media-migrate', () => {
 
 /* ------------------------------------------------------------------ media-check */
 
-/** A front for the fake that changes some answers (`override` returns true when it answered) and passes the rest on. */
-async function front(override: (req: IncomingMessage, res: ServerResponse) => boolean): Promise<{ url: string; close: () => Promise<void> }> {
+/**
+ * A front for the fake that changes some answers (`override` returns true when it answered) and passes the rest on, to
+ * `upstream` (default: the fake's S3 port).
+ */
+async function front(override: (req: IncomingMessage, res: ServerResponse) => boolean, upstream?: string): Promise<{ url: string; close: () => Promise<void> }> {
   const server: Server = createServer((req, res) => {
     if (override(req, res)) return;
-    const up = new URL(req.url!.startsWith('/__cdn') ? s3.cdnBase : s3.endpoint);
-    const p = httpRequest({ host: up.hostname, port: up.port, path: req.url!.replace(/^\/__cdn/, ''), method: req.method, headers: req.headers }, (r) => {
+    const up = new URL(upstream ?? s3.endpoint);
+    const p = httpRequest({ host: up.hostname, port: up.port, path: req.url!, method: req.method, headers: req.headers }, (r) => {
       res.writeHead(r.statusCode ?? 502, r.headers);
       r.pipe(res);
     });
@@ -264,17 +270,18 @@ describe('media-check', () => {
   it('a bucket anyone can list, and a CDN that serves private files: both named', async () => {
     const open = await front((req, res) => {
       if (!req.headers.authorization && req.method === 'GET' && /\?list-type=2/.test(req.url ?? '')) return (res.writeHead(200, { 'content-type': 'application/xml' }).end('<ListBucketResult/>'), true);
-      if (req.url?.startsWith('/__cdn/private/')) return (res.writeHead(200).end('leak'), true);
       return false;
     });
+    const leaky = await front((req, res) => (req.url?.startsWith('/private/') ? (res.writeHead(200).end('leak'), true) : false), s3.cdnBase);
     try {
-      const r = await check({ config: { endpoint: open.url }, cdnBase: `${open.url}/__cdn` });
+      const r = await check({ config: { endpoint: open.url }, cdnBase: leaky.url });
       expect(r.code).toBe(1);
       expect(r.out).toContain('✗ an anonymous listing of the bucket is refused (403, «Restrict File Listing»): HTTP 200: anyone can list the bucket');
       expect(r.out).toContain('✗ the CDN refuses the private object (403): HTTP 200 (a private file must never be served)');
       expect(r.out).toContain('✓ the CDN serves it');
     } finally {
       await open.close();
+      await leaky.close();
     }
   });
 
@@ -289,5 +296,90 @@ describe('media-check', () => {
 
   it('MEDIA_CDN_BASE is required', async () => {
     await expect(mediaCheck([], { config: cfg, cdnBase: '', log: () => undefined })).rejects.toBeInstanceOf(UsageError);
+  });
+});
+
+/* ------------------------------------------------------------------ MEDIA_S3_PREFIX: a folder of the backups' bucket */
+
+describe('the media CLIs under MEDIA_S3_PREFIX (a folder of the backups\' bucket)', () => {
+  const PREFIX = 'ecms/media';
+  const pcfg = (): SpacesConfig => ({ ...cfg, prefix: PREFIX });
+  /** the bucket's other objects: the backups' (rclone crypt names) and stored media names at the bucket's root */
+  const OTHERS = [
+    'ecms/5lidke5fnjn7vn9g3461urss1c/2dts3h1dv8c17p747cv6nacn3c/pb7nadeoon62guhh50usm3n8tc', 'ecms/bg4t1718omi7drm2labbm0h39g/p12k133po7tnj0drdt56nohnsc/b2f3t0f1jt2rckv41m0348i3l4',
+    `files/${A}`, `files/${C}`, `private/t7/wa/ab/m.ogg`, `ecms/files/${B}`,
+  ];
+  const seedOthers = () => {
+    for (const key of OTHERS) {
+      s3.fake.objects.set(key, { key, acl: key.startsWith('files/') ? 'public-read' : 'private', bytes: Buffer.from(`other ${key}`), md5: md5(`other ${key}`), contentType: 'application/octet-stream', cacheControl: null, lastModified: new Date(Date.now() - 400 * DAY) });
+    }
+  };
+  const othersIntact = () => {
+    for (const key of OTHERS) expect(s3.fake.objects.get(key)?.bytes.toString(), key).toBe(`other ${key}`);
+  };
+  /** every signed request named a key, or listed a prefix, below the media folder */
+  const signedBelowPrefix = () => {
+    const signed = s3.fake.calls.filter((c) => c.signed);
+    expect(signed.length).toBeGreaterThan(0);
+    for (const c of signed) expect(c.op === 'list' ? c.prefix : c.key, JSON.stringify(c)).toMatch(/^ecms\/media\/(files|private)\//);
+  };
+
+  it('media-migrate --copy / --verify / --pull / --prune-local: below <prefix>/files/ only', async () => {
+    seedOthers();
+    for (const rel of [A, B]) put(rel);
+    const bucket = new SpacesStore('public', pcfg(), { retryMs: 5 });
+    const copy = await run(['--copy'], { bucket });
+    expect(copy.code, copy.out).toBe(0);
+    expect(copy.out).toContain('⇄ bucket ecms-media (ecms/media/files/…)');
+    expect(copy.out).toContain('copied 2');
+    expect(s3.fake.objectList('ecms/media/').map((o) => o.key).sort()).toEqual([`ecms/media/files/${A}`, `ecms/media/files/${B}`]);
+    expect((await run(['--verify'], { bucket })).out).toContain('verified 2 of 2: 0 missing, 0 different');
+    // the pull brings back the folder's stored names only — never the root's `files/<rel>`, never a backup
+    rmSync(join(root, A));
+    await bucket.put(C, bytesOf(C), { contentType: 'image/jpeg' });
+    const pulled = await run(['--pull'], { bucket });
+    expect(pulled.code, pulled.out).toBe(0);
+    expect(pulled.out).toContain('pulled 2');
+    expect(pulled.out).toContain('already on disk 1');
+    expect(pulled.out).toContain('other objects left alone: 0');
+    expect(readFileSync(join(root, C))).toEqual(bytesOf(C));
+    expect(readFileSync(join(root, A))).toEqual(bytesOf(A));
+    const prune = await run(['--prune-local'], { bucket, kind: 'spaces', now: Date.now() + 15 * DAY });
+    expect(prune.out).toContain('removed 3');
+    signedBelowPrefix();
+    othersIntact();
+  });
+
+  it('media-check: the probes below the prefix, the CDN at <base>/files/…, both anonymous listings refused; nothing else touched', async () => {
+    seedOthers();
+    const lines: string[] = [];
+    const code = await mediaCheck([], { config: pcfg(), cdnBase: `${s3.cdnBase}/${PREFIX}/`, log: (l) => lines.push(l), retryMs: 5 });
+    const out = lines.join('\n');
+    expect(code, out).toBe(0);
+    expect(lines[0]).toBe(`media check: bucket ecms-media under ecms/media/ at ${s3.endpoint}, CDN ${s3.cdnBase}/${PREFIX}`);
+    expect(out).toContain('✓ the CDN serves it (200, the same bytes, immutable)');
+    expect(out).toContain('✓ the CDN refuses the private object (403)');
+    expect(out).toContain('✓ an anonymous listing of the bucket is refused (403, «Restrict File Listing»)');
+    expect(out).toContain('✓ the key lists the bucket below ecms/media/');
+    expect(out).toContain('every check passed');
+    const puts = s3.fake.calls.filter((c) => c.op === 'put').map((c) => c.key);
+    expect(puts[0]).toMatch(/^ecms\/media\/files\/__media-check\/[0-9a-f]{16}\.txt$/);
+    expect(puts[1]).toMatch(/^ecms\/media\/private\/__media-check\/[0-9a-f]{16}\.txt$/);
+    // the CDN was asked at <base>/files/… and <base>/private/… (the base is the folder)
+    const cdn = s3.fake.calls.filter((c) => c.op === 'cdn').map((c) => c.key);
+    expect(cdn.some((k) => /^ecms\/media\/files\/__media-check\//.test(k))).toBe(true);
+    expect(cdn.some((k) => /^ecms\/media\/private\/__media-check\//.test(k))).toBe(true);
+    // the two anonymous listings: the bucket, and the folder
+    expect(s3.fake.calls.filter((c) => c.op === 'list' && !c.signed).map((c) => [c.prefix, c.status])).toEqual([['', 403], ['ecms/media/', 403]]);
+    signedBelowPrefix();
+    expect(s3.fake.objectList('ecms/media/')).toEqual([]);
+    othersIntact();
+  });
+
+  it('media-check refuses a CDN base whose path is not the prefix (the CDN serves a key at its own path)', async () => {
+    for (const [prefix, base] of [[PREFIX, s3.cdnBase], [PREFIX, `${s3.cdnBase}/ecms`], [PREFIX, `${s3.cdnBase}/ecms/media/files`], ['', `${s3.cdnBase}/ecms/media`]] as const) {
+      await expect(mediaCheck([], { config: { ...cfg, prefix }, cdnBase: base, log: () => undefined }), `${prefix} ${base}`).rejects.toThrow(/MEDIA_CDN_BASE must be the CDN's origin/);
+    }
+    expect(s3.fake.calls).toEqual([]);
   });
 });

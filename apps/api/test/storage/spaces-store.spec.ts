@@ -6,7 +6,10 @@
  *  - DELETE: one key; several in one DeleteObjects (an endpoint that answers one), else one DELETE each; best effort;
  *  - errors: refused credentials, 5xx (retried once), a timeout, a redirect — a SpacesError naming the operation, the
  *    key and the status, never the access key or the secret; a dropped answer after the PUT reached the bucket retried;
- *  - at most 4 PUTs at once in the process; keys checked (no `..`); ListObjectsV2 paged; the env's configuration.
+ *  - at most 4 PUTs at once in the process; keys checked (no `..`); ListObjectsV2 paged; the env's configuration;
+ *  - MEDIA_S3_PREFIX (the media in a folder of a shared bucket — the backups' one, beside their encrypted names): every
+ *    key below `<prefix>/files/` | `<prefix>/private/`, the CDN at `<cdn>/<prefix>/files/…`; no request ever names a key
+ *    outside the prefix (put, get, head, delete, list — and a listing answer naming one is ignored); a bad prefix refused.
  */
 import '../core/test-env.js';
 import { createHash } from 'node:crypto';
@@ -312,6 +315,134 @@ describe('SpacesStore: concurrency, listing, configuration', () => {
     expect(st).toMatchObject({ kind: 'spaces', visibility: 'public', prefix: 'files/', bucket: env.bucket });
     await st.put('p/ab/env.webp', Buffer.from('e'), { contentType: 'image/webp' });
     expect(s.fake.objectList()[0]!.key).toBe('files/p/ab/env.webp');
+  });
+});
+
+describe('SpacesStore under MEDIA_S3_PREFIX (a folder of a shared bucket)', () => {
+  const PREFIX = 'ecms/media';
+  /** the backups' objects beside the media: rclone crypt names (26 base32 characters a segment), and a key at the root */
+  const OTHERS = ['ecms/5lidke5fnjn7vn9g3461urss1c/2dts3h1dv8c17p747cv6nacn3c/pb7nadeoon62guhh50usm3n8tc', 'ecms/m17ln7atlqe7hbg1qm9nv2u9q0/p12k133po7tnj0drdt56nohnsc', 'files/p/ab/x-640.webp', 'ecms/mediax/files/p/ab/x-640.webp'];
+  const seedOthers = () => {
+    for (const key of OTHERS) {
+      s.fake.objects.set(key, { key, acl: key.startsWith('files/') ? 'public-read' : 'private', bytes: Buffer.from(`other ${key}`), md5: md5(`other ${key}`), contentType: 'application/octet-stream', cacheControl: null, lastModified: new Date() });
+    }
+  };
+  const othersIntact = () => {
+    for (const key of OTHERS) expect(s.fake.objects.get(key)?.bytes.toString(), key).toBe(`other ${key}`);
+  };
+  /**
+   * every request named a key (or listed a prefix) below the media folder — but a DeleteObjects POST (`?delete`, its
+   * keys in the body: own() checks each), which the fake has no answer for (it falls back to one DELETE each)
+   */
+  const allBelowPrefix = () => {
+    expect(s.fake.calls.length).toBeGreaterThan(0);
+    for (const c of s.fake.calls.filter((x) => x.method !== 'POST')) {
+      if (c.op === 'list') expect(c.prefix, JSON.stringify(c)).toMatch(/^ecms\/media\/(files|private)\//);
+      else expect(c.key, JSON.stringify(c)).toMatch(/^ecms\/media\/(files|private)\/./);
+    }
+  };
+
+  it('public: <prefix>/files/<key>, served by the CDN at <cdn>/<prefix>/files/<key>; private: <prefix>/private/<key>, refused there', async () => {
+    seedOthers();
+    const pub = store('public', { prefix: PREFIX });
+    const priv = store('private', { prefix: PREFIX });
+    expect(pub).toMatchObject({ root: 'ecms/media/', prefix: 'ecms/media/files/', bucket: env.bucket });
+    expect(priv).toMatchObject({ root: 'ecms/media/', prefix: 'ecms/media/private/' });
+    expect(pub.bucketKey('p/ab/x-640.webp')).toBe('ecms/media/files/p/ab/x-640.webp');
+    const bytes = Buffer.from('RIFF....WEBPVP8 in the folder');
+    await pub.put('p/ab/x-640.webp', bytes, { contentType: 'image/webp' });
+    await priv.put('t7/wa/ab/m.ogg', Buffer.from('voice'), { contentType: 'audio/ogg' });
+    expect(s.fake.objects.get('ecms/media/files/p/ab/x-640.webp')).toMatchObject({ acl: 'public-read', cacheControl: PUBLIC_CACHE_CONTROL, md5: md5(bytes) });
+    expect(s.fake.objects.get('ecms/media/private/t7/wa/ab/m.ogg')).toMatchObject({ acl: 'private' });
+    const cdn = await fetch(`${s.cdnBase}/${PREFIX}/files/p/ab/x-640.webp`);
+    expect(cdn.status).toBe(200);
+    expect(Buffer.from(await cdn.arrayBuffer())).toEqual(bytes);
+    expect((await fetch(`${s.cdnBase}/${PREFIX}/private/t7/wa/ab/m.ogg`)).status).toBe(403);
+    expect(await pub.get('p/ab/x-640.webp')).toEqual(bytes);
+    expect((await pub.headFresh('p/ab/x-640.webp'))!.etag).toBe(md5(bytes));
+    expect(await priv.get('t7/wa/ab/m.ogg')).toEqual(Buffer.from('voice'));
+    const o = await priv.open('t7/wa/ab/m.ogg');
+    expect(o?.bytes).toBe(5);
+    o!.body.destroy();
+    // the same name at the bucket's root (another object) is not this store's
+    const root = s.fake.objects.get('files/p/ab/x-640.webp')!;
+    expect(root.bytes.toString()).toBe('other files/p/ab/x-640.webp');
+    await pub.delete(['p/ab/x-640.webp']);
+    await priv.delete(['t7/wa/ab/m.ogg', 't7/wa/ab/none.ogg']);
+    expect(s.fake.objectList('ecms/media/')).toEqual([]);
+    othersIntact();
+    allBelowPrefix();
+  });
+
+  it('lists its own folder only: never the bucket\'s root, never a key a listing answer names outside it', async () => {
+    seedOthers();
+    const pub = store('public', { prefix: PREFIX });
+    for (const k of ['p/ab/1-640.webp', 'p/cd/2-640.webp']) await pub.put(k, Buffer.from(k), { contentType: 'image/webp' });
+    const all: string[] = [];
+    for await (const o of pub.list()) all.push(o.key);
+    expect(all).toEqual(['p/ab/1-640.webp', 'p/cd/2-640.webp']);
+    const some: string[] = [];
+    for await (const o of pub.list('p/cd/')) some.push(o.key);
+    expect(some).toEqual(['p/cd/2-640.webp']);
+    const priv: string[] = [];
+    for await (const o of store('private', { prefix: PREFIX }).list()) priv.push(o.key);
+    expect(priv).toEqual([]);
+    expect(s.fake.calls.filter((c) => c.op === 'list').map((c) => c.prefix)).toEqual(['ecms/media/files/', 'ecms/media/files/p/cd/', 'ecms/media/private/']);
+    allBelowPrefix();
+    othersIntact();
+    // an endpoint whose answer names keys outside the folder (the backups', the root's): ignored
+    const liar = createServer((_req, res) => res.writeHead(200, { 'content-type': 'application/xml' }).end(`<?xml version="1.0"?><ListBucketResult><IsTruncated>false</IsTruncated>${
+      [...OTHERS, 'ecms/media/private/t1/wa/x', 'ecms/media/files/p/ab/ok-640.webp'].map((k) => `<Contents><Key>${k}</Key><Size>1</Size><ETag>"${md5(k)}"</ETag></Contents>`).join('')}</ListBucketResult>`));
+    await new Promise<void>((r) => liar.listen(0, '127.0.0.1', r));
+    try {
+      const listed: string[] = [];
+      for await (const o of store('public', { prefix: PREFIX, endpoint: `http://127.0.0.1:${(liar.address() as { port: number }).port}` }).list()) listed.push(o.key);
+      expect(listed).toEqual(['p/ab/ok-640.webp']);
+    } finally {
+      await new Promise((r) => liar.close(r));
+    }
+  });
+
+  it('no request can name a key outside the folder: a key that would escape is refused before any request', async () => {
+    seedOthers();
+    const pub = store('public', { prefix: PREFIX });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      for (const bad of ['../../5lidke5fnjn7vn9g3461urss1c/x', '../private/t7/wa/x', 'p/../../../files/p/ab/x-640.webp', '/ecms/5lidke5fnjn7vn9g3461urss1c', './x', 'p/./x', 'p//x', '']) {
+        await expect(pub.put(bad, Buffer.from('x'), { contentType: 'image/webp' }), bad).rejects.toThrow(/bad key/);
+        await expect(pub.get(bad), bad).rejects.toThrow(/bad key/);
+        await expect(pub.head(bad), bad).rejects.toThrow(/bad key/);
+        await expect(pub.open(bad), bad).rejects.toThrow(/bad key/);
+        await pub.delete([bad, `${bad}/y`]);
+      }
+      for (const bad of ['../', '../../', '/ecms/']) await expect((async () => { for await (const _ of pub.list(bad)) void _; })(), bad).rejects.toThrow(/bad key/);
+      expect(warn).toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
+    // the guard under every request URL: a bucket key outside the store's own prefix never becomes a request
+    const url = (bk: string) => (pub as unknown as { url(bucketKey: string): string }).url(bk);
+    for (const outside of OTHERS.concat(['ecms/media/private/t7/wa/x', 'ecms/media/files/', 'ecms/media/files/../x', 'ecms/media/files/p//x', 'ecms/media/files/p\\x', 'ecms/media'])) {
+      expect(() => url(outside), outside).toThrow('object store: outside the prefix');
+    }
+    expect(url('ecms/media/files/p/ab/x-640.webp')).toBe(`${s.endpoint}/${env.bucket}/ecms/media/files/p/ab/x-640.webp`);
+    expect(s.fake.calls).toEqual([]);
+    othersIntact();
+  });
+
+  it('a prefix must be a plain folder: lowercase, no leading or trailing slash, no //, no ., at most 100 characters', async () => {
+    for (const bad of ['/ecms/media', 'ecms/media/', 'ecms//media', 'ecms/../x', '..', 'ecms/./media', 'Ecms/media', 'ecms media', 'ecms/me"dia', 'ecms\\media', `${'a'.repeat(96)}/bcde`]) {
+      expect(() => store('public', { prefix: bad }), bad).toThrow(/MEDIA_S3_PREFIX is not a prefix/);
+    }
+    for (const ok of ['ecms/media', 'media', 'a/b/c_d-e', `${'a'.repeat(95)}/bcde`]) expect(store('public', { prefix: ok }).root).toBe(`${ok}/`);
+    expect(store('public', { prefix: '' })).toMatchObject({ root: '', prefix: 'files/' });
+    const { parseEnv } = await import('../../src/config/env.js');
+    const e = parseEnv({ ...process.env, MEDIA_S3_ENDPOINT: s.endpoint, MEDIA_S3_REGION: env.region, MEDIA_S3_BUCKET: env.bucket, MEDIA_S3_PREFIX: PREFIX, MEDIA_S3_KEY: env.key, MEDIA_S3_SECRET: env.secret });
+    expect(spacesConfigFromEnv(e).prefix).toBe(PREFIX);
+    const st = new SpacesStore('private', spacesConfigFromEnv(e));
+    await st.put('t1/wa/x', Buffer.from('x'), { contentType: 'text/plain' });
+    expect(s.fake.objectList().map((o) => o.key)).toEqual(['ecms/media/private/t1/wa/x']);
+    expect(spacesConfigFromEnv(parseEnv({ ...process.env, MEDIA_S3_ENDPOINT: s.endpoint, MEDIA_S3_REGION: env.region, MEDIA_S3_BUCKET: env.bucket, MEDIA_S3_KEY: env.key, MEDIA_S3_SECRET: env.secret })).prefix).toBe('');
   });
 });
 

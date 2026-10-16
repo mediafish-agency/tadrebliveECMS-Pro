@@ -24,7 +24,7 @@
  * CONTROL API (JSON, on the S3 port):
  *   POST /__reset                 everything back to the start (objects, faults, calls; env kept)
  *   GET  /__objects[?prefix=]     [{key, acl, bytes, md5, contentType, cacheControl, lastModified}]
- *   GET  /__calls                 [{at, method, key, op, status, signed}] (no secret, no signature)
+ *   GET  /__calls                 [{at, method, key, op, status, signed, prefix (a listing's)}] (no secret, no signature)
  *   POST /__faults {op?, kind, times?, delayMs?}  op: put | get | head | delete | list | cdn (default: any);
  *                                 kind: http500 (S3 InternalError) | http503 (SlowDown) | timeout (held, then the socket closed) |
  *                                 drop (the socket closed at once; `applied: true` stores a PUT first)
@@ -69,6 +69,8 @@ export interface FakeS3Call {
   op: FakeS3Op;
   status: number;
   signed: boolean;
+  /** a listing's `prefix` parameter (op `list` only): what it asked to see */
+  prefix?: string;
 }
 
 export const FAKE_S3_DEFAULT_ENV: FakeS3Env = { bucket: 'ecms-media', region: 'fra1', key: 'FAKEKEY00000000000000', secret: 'fakesecret0000000000000000000000000000000' };
@@ -248,8 +250,9 @@ async function handleS3(fake: FakeS3, req: IncomingMessage, res: ServerResponse)
   const body = await readBody(req);
   const op: FakeS3Op = method === 'PUT' ? 'put' : method === 'DELETE' ? 'delete' : method === 'HEAD' ? 'head' : !key ? 'list' : 'get';
   const signed = typeof req.headers['authorization'] === 'string';
+  const listPrefix = op === 'list' ? (url.searchParams.get('prefix') ?? '') : undefined;
   const record = (status: number): void => {
-    fake.calls.push({ at: new Date(fake.now()).toISOString(), method, key, op, status, signed });
+    fake.calls.push({ at: new Date(fake.now()).toISOString(), method, key, op, status, signed, ...(listPrefix === undefined ? {} : { prefix: listPrefix }) });
   };
 
   if (bucket !== fake.env.bucket) {
