@@ -4,7 +4,7 @@
  * a `<figure>` that names what it shows; nothing inside is focusable. Static markup from screens.ts / bento.ts / steps.ts,
  * compacted once per language.
  */
-import type { BentoVisual, Lang, MockScreen, SignupMode, StepVisual } from '@ecms/shared';
+import type { BentoVisual, L, Lang, MockScreen, SignupMode, StepVisual } from '@ecms/shared';
 import { attrs, html, trusted, type SafeHtml } from '../html.js';
 import { t } from '../i18n.js';
 import { BARCODE, QR } from '../icons.js';
@@ -12,7 +12,7 @@ import { BENTO_DRAWINGS } from './bento.js';
 import {
   ACCOUNT_UI, ATTENDANCE_UI, CARD_UI, DASHBOARD_UI, KIOSK_UI, POS_UI, RECEIPT_UI, RESULTS_UI, SCREEN_LABELS, STAGE_TOAST, WHATSAPP_UI,
 } from './screens.js';
-import { CENTER_SITE_UI, CHAT_UI, P6_LABELS, PORTAL_UI, SUBSCRIPTION_UI, WA_STATUS_UI } from './screens-p6.js';
+import { CENTER_SITE_UI, CHAT_UI, P6_LABELS, PORTAL_CODE_UI, PORTAL_UI, STAGE_INBOX, SUBSCRIPTION_UI, WA_STATUS_UI, WA_TICKS_UI } from './screens-p6.js';
 import { OTP_DRAWING, SLUG_DRAWING } from './steps.js';
 
 /** The tadreb.live wordmark (CSS background `/brand/tadreb-live.png`). */
@@ -48,7 +48,11 @@ const card = (lang: Lang): SafeHtml => html`<div class="card-print tour-card">${
 
 type Frame = 'browser' | 'phone' | 'paper';
 
-const SCREENS: Record<MockScreen, { frame: Frame; path: string; ui: { ar: string; en: string }; label: { ar: string; en: string } }> = {
+/**
+ * Each screen: its frame, the browser bar's path, the drawing, what it shows and (Phase 6) an `aside`: a small card drawn
+ * beside a phone (the message's statuses, the portal's sign-in code), overlapping it on the start side.
+ */
+const SCREENS: Record<MockScreen, { frame: Frame; path: string; ui: L; label: L; aside?: L }> = {
   attendance: { frame: 'browser', path: '/attendance/2418', ui: ATTENDANCE_UI, label: SCREEN_LABELS.attendance },
   pos: { frame: 'browser', path: '/pos', ui: POS_UI, label: { ar: 'شاشة الاستقبال في ECMS Pro بعد مسح بطاقة طالب', en: 'The ECMS Pro reception screen after a card scan' } },
   receipt: { frame: 'paper', path: '', ui: RECEIPT_UI, label: { ar: 'إيصال حراري مطبوع من شاشة الاستقبال', en: 'A thermal receipt printed at the reception screen' } },
@@ -58,9 +62,9 @@ const SCREENS: Record<MockScreen, { frame: Frame; path: string; ui: { ar: string
   kiosk: { frame: 'browser', path: '/kiosk', ui: KIOSK_UI, label: SCREEN_LABELS.kiosk },
   'student-account': { frame: 'browser', path: '/m/student/142', ui: ACCOUNT_UI, label: SCREEN_LABELS.studentAccount },
   chat: { frame: 'browser', path: '/chat', ui: CHAT_UI, label: P6_LABELS.chat },
-  'wa-status': { frame: 'phone', path: '', ui: WA_STATUS_UI, label: P6_LABELS.waStatus },
+  'wa-status': { frame: 'phone', path: '', ui: WA_STATUS_UI, label: P6_LABELS.waStatus, aside: WA_TICKS_UI },
   'center-site': { frame: 'browser', path: '', ui: CENTER_SITE_UI, label: P6_LABELS.centerSite },
-  portal: { frame: 'phone', path: '', ui: PORTAL_UI, label: P6_LABELS.portal },
+  portal: { frame: 'phone', path: '', ui: PORTAL_UI, label: P6_LABELS.portal, aside: PORTAL_CODE_UI },
   subscription: { frame: 'browser', path: '/subscription', ui: SUBSCRIPTION_UI, label: P6_LABELS.subscription },
 };
 
@@ -82,6 +86,9 @@ export function screenArt(screen: MockScreen, lang: Lang, device: ScreenOpts['de
   const s = SCREENS[screen];
   const ui = pick(s.ui, lang, screen);
   if (device === 'none') return bare(ui);
+  if (s.frame === 'phone' && s.aside) {
+    return html`<div class="phone-set">${phone(ui)}<div class="p6-aside">${pick(s.aside, lang, `${screen}.aside`)}</div></div>`;
+  }
   const framed = s.frame === 'browser' ? browser(s.path, ui) : s.frame === 'phone' ? phone(ui) : paper(ui);
   return screen === 'kiosk' ? html`${framed}${card(lang)}` : framed;
 }
@@ -89,7 +96,8 @@ export function screenArt(screen: MockScreen, lang: Lang, device: ScreenOpts['de
 /** One mock screen in its frame, as a `<figure>` (the drawing `aria-hidden`, the figure named). */
 export function screenFigure(screen: MockScreen, lang: Lang, o: ScreenOpts = {}): SafeHtml {
   const frame = o.device === 'none' ? 'bare' : SCREENS[screen].frame;
-  const cls = ['mock-fig', `is-${frame}`, o.reveal === false ? null : 'reveal'].filter(Boolean).join(' ');
+  const cls = ['mock-fig', `is-${frame}`, o.device !== 'none' && SCREENS[screen].aside ? 'has-aside' : null, `m-${screen}`, o.reveal === false ? null : 'reveal']
+    .filter(Boolean).join(' ');
   const caption = o.caption ? html`<figcaption class="mock-caption">${o.caption}</figcaption>` : '';
   const label = o.caption ? null : (o.label || SCREENS[screen].label[lang]);
   return html`<figure${attrs({ class: cls, 'aria-label': label })}><div class="mock-art" aria-hidden="true">${screenArt(screen, lang, o.device)}</div>${caption}</figure>`;
@@ -97,14 +105,17 @@ export function screenFigure(screen: MockScreen, lang: Lang, o: ScreenOpts = {})
 
 /**
  * The hero's composed stage (`hero` split + `mock: 'pos'`, §9.6): the reception screen in a browser, the printed receipt
- * and the guardian's phone overlapping it, the check-in toast above; one simplified screen on phones (CSS).
+ * and the guardian's phone (the marks message from the center's own number) overlapping it, the check-in toast above,
+ * and (Phase 6) the guardian's reply arriving in «محادثات واتساب» under the phone, the marks message read (✓✓). Phones
+ * keep one simplified screen and the inbox card (CSS).
  */
 export function heroStage(lang: Lang): SafeHtml {
   const toast = html`<div class="toast" aria-hidden="true">${pick(STAGE_TOAST, lang, 'toast')}</div>`;
   const pos = html`<div class="device-browser" aria-hidden="true">${browserInner('/pos', pick(POS_UI, lang, 'pos'))}</div>`;
   const receipt = html`<div class="paper-receipt" aria-hidden="true">${pick(RECEIPT_UI, lang, 'receipt')}</div>`;
   const wa = html`<div class="device-phone" aria-hidden="true"><span class="notch"></span><div class="screen">${pick(WHATSAPP_UI, lang, 'whatsapp')}</div></div>`;
-  return html`<figure class="stage"><figcaption class="sr-only">${SCREEN_LABELS.stage[lang]}</figcaption>${toast}${pos}${receipt}${wa}</figure>`;
+  const inbox = html`<div class="stage-inbox" aria-hidden="true">${pick(STAGE_INBOX, lang, 'inbox')}</div>`;
+  return html`<figure class="stage"><figcaption class="sr-only">${SCREEN_LABELS.stage[lang]}</figcaption>${toast}${pos}${receipt}${wa}${inbox}</figure>`;
 }
 
 function browserInner(path: string, ui: SafeHtml): SafeHtml {
