@@ -300,8 +300,10 @@ describe.skipIf(!s.up)('the zero-change invariant on the real processes (develop
     const before = s.odoo.fake.deliveries.length;
     const req = await s.call('POST', '/api/portal/auth/request', { center: c, body: { phone: '01000000103' } });
     expect(req.status).toBe(200);
-    for (let i = 0; i < 100 && s.odoo.fake.deliveries.length === before; i++) await new Promise((r) => setTimeout(r, 50));
-    const route = ((await platformDb().execute(sql`select route from otp_challenges order by created_at desc limit 1`)).rows[0] as { route: string }).route;
+    // the portal delivers in the background (the same answer time for any phone): wait for the delivery and its record
+    const lastRoute = async () => ((await platformDb().execute(sql`select route, delivery_status from otp_challenges order by created_at desc limit 1`)).rows[0] as { route: string; delivery_status: string });
+    for (let i = 0; i < 100 && (s.odoo.fake.deliveries.length === before || (await lastRoute()).delivery_status === 'pending'); i++) await new Promise((r) => setTimeout(r, 50));
+    const route = (await lastRoute()).route;
     const viaOdoo = s.odoo.fake.deliveries.length - before;
 
     const after: Recording = new Map();
