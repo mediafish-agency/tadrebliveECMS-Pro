@@ -2702,8 +2702,8 @@ index it read at start; restarted, green. Environment, not code.)
 
 **Gates (2026-10-16, on saas-wa-int):** typechecks clean (shared, api, api site, web app, web site, e2e). Vitest on fresh
 throw-away `p5f` databases (`ecms_t_p5f*` for every ECMS_*_TEST_DB / ECMS_OPS_IMPORT_DB / ECMS_REMINDERS_TEST_DB, a migrated
-`ecms_platform_p5f`; the shared ecms_t_wa / ecms_t_a4 reset first; `--maxWorkers=6`, CADDY_BIN set): **439 files (438 + 1
-skipped), 4633 passed / 14 skipped / 0 failed, no `it.fails`**. An earlier full run met one load flake, green alone 3 / 3:
+`ecms_platform_p5f`; the shared ecms_t_wa / ecms_t_a4 reset first; `--maxWorkers=6`, CADDY_BIN set), on the final
+commit: **439 files (438 + 1 skipped), 4634 passed / 14 skipped / 0 failed, no `it.fails`**. An earlier full run met one load flake, green alone 3 / 3:
 `billing-saas/lifecycle/lifecycle-states.int` «monthly → yearly at the renewal» (the void delivered twice under load —
 B3's, untouched here). The QA folder `apps/api/test/whatsapp/qa/**` **8 files, 76 / 76** (17 were the filed bugs).
 Script specs on a real Caddy 2.11.7: **169 passed / 3 skipped** (no Caddy change in this follow-up). **`npm run migrate`
