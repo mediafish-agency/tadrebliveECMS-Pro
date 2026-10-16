@@ -248,28 +248,14 @@ export interface WaTestResult {
   scopes: string[];
   tokenExpiresAt: string | null;
   phone: { displayPhone: string; verifiedName: string | null; quality: WaQuality | null; tier: string | null; registered: boolean } | null;
-  /** `wa_token_other_app`: the apps' NAMES (never an id or a token), null when Meta did not say */
-  details?: WaTokenOtherAppDetails;
-}
-
-/** `wa_token_other_app`: the token's app and the given app, by name (null = not known). */
-export interface WaTokenOtherAppDetails {
-  tokenApp: string | null;
-  app: string | null;
-}
-
-/**
- * The text of `wa_token_other_app` with the apps' names when known («… لتطبيق آخر (tadreb.live) وليس لهذا التطبيق
- * (mediafish) …»); without them it is WA_ERRORS' own text.
- */
-export function waTokenOtherAppMessage(d: Partial<WaTokenOtherAppDetails> | null | undefined): L {
-  const tokenApp = d?.tokenApp?.trim() || null;
-  const app = d?.app?.trim() || null;
-  const fix = { ar: 'أنشئ رمزًا جديدًا لمستخدم النظام من إعدادات الأعمال، واختر هذا التطبيق نفسه عند إنشائه.', en: 'Generate a new token for the system user in Business settings, and choose this same app when you create it.' };
-  return {
-    ar: `رمز الوصول صادر لتطبيق آخر${tokenApp ? ` (${tokenApp})` : ''} وليس لهذا التطبيق${app ? ` (${app})` : ''}. ${fix.ar}`,
-    en: `The access token was issued for another app${tokenApp ? ` (${tokenApp})` : ''}, not for this app${app ? ` (${app})` : ''}. ${fix.en}`,
-  };
+  /**
+   * The token's app, as information (never a refusal: a System User token reaches every asset its system user holds,
+   * whichever app it was generated in): its NAME (never an id), whether it is the configured app — the webhook app,
+   * whose App Secret signs the notifications — and that app's name. Set once the token was inspected.
+   */
+  tokenApp?: string | null;
+  tokenAppMatches?: boolean;
+  app?: string | null;
 }
 
 /** POST API WA_PATHS.register (whatsapp:manage) «تسجيل الرقم»: the two-step PIN, used once and never stored. */
@@ -292,8 +278,11 @@ export interface WaWebhookSetupResult {
   ok: boolean;
   /** 'ok' or a WaErrorCode */
   code: string;
-  /** `wa_app_webhook_in_use`: the host the app's webhook goes to now (the hostname only: never its path or query) */
-  details?: { host: string };
+  /**
+   * `wa_app_webhook_in_use`: the host the app's webhook goes to now (the hostname only: never its path or query);
+   * `wa_app_not_subscribed`: the configured app's name (null when Meta did not say)
+   */
+  details?: { host?: string; app?: string | null };
   /** the three below: M1 sends them with every answer of its own; a client also reads a bare {ok, code} */
   url?: string;
   subscribedAt?: string | null;
@@ -396,14 +385,6 @@ export const WA_ERRORS = {
   wa_token_invalid: { status: 422, message: { ar: 'رمز الوصول غير صالح أو انتهت صلاحيته.', en: 'The access token is not valid or has expired.' } },
   wa_scopes_missing: { status: 422, message: { ar: 'رمز الوصول لا يملك صلاحيات إرسال الرسائل وإدارة الحساب.', en: 'The access token lacks the messaging and management permissions.' } },
   wa_app_secret_invalid: { status: 422, message: { ar: 'المفتاح السري للتطبيق غير صحيح.', en: 'The app secret is not correct.' } },
-  /**
-   * the App Secret is right, the token valid — but issued for ANOTHER Meta app (details {tokenApp, app}: names only;
-   * waTokenOtherAppMessage fills them)
-   */
-  wa_token_other_app: { status: 422, message: {
-    ar: 'رمز الوصول صادر لتطبيق آخر وليس لهذا التطبيق. أنشئ رمزًا جديدًا لمستخدم النظام من إعدادات الأعمال، واختر هذا التطبيق نفسه عند إنشائه.',
-    en: 'The access token was issued for another app, not for this app. Generate a new token for the system user in Business settings, and choose this same app when you create it.',
-  } },
   wa_phone_not_in_waba: { status: 422, message: { ar: 'معرّف الرقم لا يتبع حساب واتساب للأعمال المحدد.', en: 'This phone number ID does not belong to the given WhatsApp Business account.' } },
   /** the number is not registered on the Cloud API yet: «تسجيل الرقم» */
   wa_phone_unregistered: { status: 409, message: { ar: 'هذا الرقم غير مسجّل على واتساب للأعمال بعد. استخدم «تسجيل الرقم».', en: 'This number is not registered yet. Use “Register the number”.' } },
@@ -417,6 +398,15 @@ export const WA_ERRORS = {
   wa_app_webhook_in_use: { status: 409, message: {
     ar: 'تطبيق Meta هذا يرسل إشعارات واتساب بالفعل إلى عنوان آخر ({host}). استبداله يوقف استقبال ذلك النظام. استخدم تطبيقًا مخصصًا للمركز، أو اضبط العنوان يدويًا إن كنت متأكدًا.',
     en: 'This Meta app already sends its WhatsApp notifications to another address ({host}). Replacing it stops that system from receiving them. Use an app dedicated to the center, or set the address manually if you are sure.',
+  } },
+  /**
+   * «ضبط الاستقبال تلقائيًا» with a token of ANOTHER app: the configured app (the webhook app, details {app}: its name)
+   * is not subscribed to the WABA — its notifications would not arrive (a POST with this token would subscribe the
+   * token's app instead)
+   */
+  wa_app_not_subscribed: { status: 409, message: {
+    ar: 'التطبيق ({app}) غير مشترك في حساب واتساب للأعمال هذا، فلن تصل إشعاراته. اشترك به من إعداد واتساب في التطبيق نفسه، أو استخدم رمز وصول صادرًا من هذا التطبيق.',
+    en: 'The app ({app}) is not subscribed to this WhatsApp Business account, so its notifications will not arrive. Subscribe it from the WhatsApp setup of that app, or use an access token issued from this app.',
   } },
   /** the Meta app (app_id) is already another active center's: one app has ONE webhook address, it would take theirs (R5 Q5) */
   wa_app_in_use: { status: 409, message: { ar: 'تطبيق Meta هذا مربوط بمركز آخر. أنشئ تطبيقًا خاصًا بمركزك على Meta واستخدم بياناته.', en: 'This Meta app is connected to another center. Create your center’s own app on Meta and use its details.' } },

@@ -86,6 +86,8 @@
     "ok": "Connected to Meta",
     "failed": "Connection failed",
     "typed": "This tests the details as typed. Press “Save” to keep them.",
+    "tokenOtherApp": "The access token was issued by another app ({{tokenApp}}); it is used for sending, and the system receives notifications through the app ({{app}}).",
+    "unknownApp": "unknown",
     "checks": {
       "token": "Access token is valid",
       "scopes": "Required permissions",

@@ -4,7 +4,7 @@
  * mode, --tenant), and that NO output line — stdout or stderr, every mode — holds the token, the App Secret, the
  * webhook's hook key or its verify token (the URL is printed with `[key]`; only whether the route is verified).
  */
-import { ACCOUNT_B, connect, credsA, openWaWorld, resetWa, rowsOf, until, type WaWorld } from './wa-world.js';
+import { connect, credsA, openWaWorld, resetWa, rowsOf, until, type WaWorld } from './wa-world.js';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { WA_HOOK_PATH_PREFIX, WA_TEMPLATE_KINDS } from '@ecms/shared';
@@ -75,17 +75,19 @@ describe.skipIf(!w.up)('cli/wa-credentials', () => {
     await noSecretPrinted();
   });
 
-  it('--stdin with a token of ANOTHER Meta app: «refused: wa_token_other_app {…}» with the apps\' names only, exit 1', async () => {
-    await w.control('/__accounts', { phoneNumberId: A.phoneNumberId, appName: 'mediafish' });
-    await w.control('/__accounts', { phoneNumberId: ACCOUNT_B.phoneNumberId, appName: 'tadreb.live' });
-    const r = await cli(['--tenant', slug(), '--stdin'], JSON.stringify(credsA({ token: ACCOUNT_B.token })));
-    expect(r).toMatchObject({ code: 1, out: [] });
-    expect(r.err).toHaveLength(1);
-    expect(r.err[0]).toMatch(/^refused: wa_token_other_app \{/);
-    const details = JSON.parse(r.err[0]!.slice('refused: wa_token_other_app '.length));
-    expect(details).toMatchObject({ tokenApp: 'tadreb.live', app: 'mediafish', checks: { appSecret: true, token: false } });
-    for (const v of [ACCOUNT_B.appId, A.appId, ACCOUNT_B.token, A.token, A.appSecret]) expect(r.err[0]).not.toContain(v);
-    expect((await rowsOf(w.a, sql`select token_enc from wa_settings`))[0].token_enc).toBeNull();
+  it('a token of ANOTHER Meta app: --stdin seals it (exit 0); --setup-webhook refuses «wa_app_not_subscribed {"app":…}» (names only) until the configured app is subscribed to the WABA', async () => {
+    await w.control('/__accounts', { phoneNumberId: A.phoneNumberId, appName: 'mediafish', tokenAppId: '9990000000001', tokenAppName: 'tadreb.live' });
+    const saved = await cli(['--tenant', slug(), '--stdin'], JSON.stringify(credsA()));
+    expect(saved).toMatchObject({ code: 0, err: [] });
+    expect((await rowsOf(w.a, sql`select token_enc is not null as sealed from wa_settings`))[0].sealed).toBe(true);
+    const refused = await cli(['--tenant', slug(), '--setup-webhook']);
+    expect(refused).toMatchObject({ code: 1, out: [] });
+    expect(refused.err).toEqual(['refused: wa_app_not_subscribed {"app":"mediafish"}']);
+    await w.control('/__accounts', { phoneNumberId: A.phoneNumberId, subscribedAppIds: [A.appId] });
+    expect(await cli(['--tenant', slug(), '--setup-webhook'])).toMatchObject({ code: 0, err: [] });
+    // the refusal names the app, never an id; no line holds the token's app id, the token or the secret
+    for (const v of [A.appId, '9990000000001']) expect(refused.err[0]).not.toContain(v);
+    for (const v of ['9990000000001', A.token, A.appSecret]) expect(printed.join('\n')).not.toContain(v);
   });
 
   it('--status: the connection\'s public fields and every template (kind, language, status); never the hook key or the verify token', async () => {

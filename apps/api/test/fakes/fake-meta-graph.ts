@@ -48,7 +48,8 @@
  *   POST   {app}/subscriptions?access_token=<appId>|<appSecret> {object, callback_url, verify_token, fields} → Meta's
  *          handshake first: GET callback_url?hub.mode=subscribe&hub.challenge=<n>&hub.verify_token=… must answer the
  *          challenge (else 400 code 2200 «Callback verification failed»); then {success: true}. GET → {data: [...]}.
- *   POST|GET|DELETE {waba}/subscribed_apps (Bearer) → {success: true} / {data: [{whatsapp_business_api_data: {id}}]}.
+ *   POST|GET|DELETE {waba}/subscribed_apps (Bearer) → {success: true} / {data: [{whatsapp_business_api_data: {id, name}}]}
+ *          — a POST subscribes the app of the TOKEN making the call (its `tokenAppId`); a test sets `subscribedAppIds`.
  *
  * WEBHOOKS (Meta → the account's callback_url; `X-Hub-Signature-256: sha256=<hex HMAC-SHA256 of the raw body with the
  * app secret>`; JSON exactly as Meta's `whatsapp_business_account` object):
@@ -96,6 +97,15 @@ export interface FakeMetaAccount {
   fields: string[];
   /** POST {waba}/subscribed_apps happened */
   wabaSubscribed: boolean;
+  /**
+   * The app the account's token was GENERATED in (default: `appId`) — another one models a System User token of another
+   * app holding this account's assets: it reaches the phone and the WABA, its app-token inspection answers #100, its
+   * self-inspection names that app (`tokenAppName`).
+   */
+  tokenAppId?: string;
+  tokenAppName?: string;
+  /** the apps subscribed to the WABA (GET {waba}/subscribed_apps); default: [the token's app] once a POST happened */
+  subscribedAppIds?: string[];
   /** 131031: the business account is locked */
   locked: boolean;
 }
@@ -237,6 +247,12 @@ export class FakeMeta {
 
   wamid(): string {
     return `wamid.HBgM${randomBytes(12).toString('base64url')}${++this.seq}`;
+  }
+
+  /** The app a token was generated in, and its name. */
+  tokenAppOf(t: FakeMetaAccount): { id: string; name: string } {
+    const id = t.tokenAppId ?? t.appId;
+    return { id, name: t.tokenAppName ?? this.accounts.find((a) => a.appId === id)?.appName ?? 'ECMS fake app' };
   }
 
   accountByToken(token: string | null): FakeMetaAccount | null {
@@ -404,9 +420,9 @@ export class FakeMeta {
     if (seg[0] === 'debug_token' && method === 'GET') {
       const t = this.accountByToken(query.get('input_token'));
       const live = (x: FakeMetaAccount | null) => !!x && !x.tokenRevoked && (!x.tokenExpiresAt || x.tokenExpiresAt * 1000 > this.now());
-      const answer = (appOf: FakeMetaAccount, valid: boolean): [number, unknown] => [200, {
+      const answer = (appOf: { id: string; name: string }, valid: boolean): [number, unknown] => [200, {
         data: {
-          app_id: appOf.appId, type: 'SYSTEM_USER', application: appOf.appName ?? 'ECMS fake app', is_valid: valid, expires_at: t?.tokenExpiresAt ?? 0,
+          app_id: appOf.id, type: 'SYSTEM_USER', application: appOf.name, is_valid: valid, expires_at: t?.tokenExpiresAt ?? 0,
           scopes: valid ? t!.scopes : [], granular_scopes: valid ? t!.scopes.filter((s) => s.startsWith('whatsapp')).map((scope) => ({ scope, target_ids: [t!.wabaId] })) : [],
         },
       }];
@@ -414,27 +430,29 @@ export class FakeMeta {
         // a token inspecting itself (input_token = access_token): Meta answers for the token's OWN app
         if (!bearer || !account) return [400, graphError(190, 'Invalid OAuth access token - Cannot parse access token')];
         if (!t || t.token !== account.token) return [400, graphError(100, 'Invalid parameter: input_token must be the access token itself')];
-        return answer(t, live(t));
+        return answer(this.tokenAppOf(t), live(t));
       }
       const [appId, secret] = appToken.split('|');
       const app = appId ? this.accountOf(appId) : null;
       if (!app || app.appId !== appId || app.appSecret !== secret) return [400, graphError(190, 'Invalid OAuth access token signature.')];
       // a live token of ANOTHER app: Meta refuses to inspect it with this app's token (what production showed)
-      if (t && live(t) && t.appId !== app.appId) return [400, graphError(100, '(#100) The App_id in the input_token did not match the Viewing App')];
-      return answer(app, live(t) && t!.appId === app.appId);
+      if (t && live(t) && this.tokenAppOf(t).id !== app.appId) return [400, graphError(100, '(#100) The App_id in the input_token did not match the Viewing App')];
+      return answer({ id: app.appId, name: app.appName ?? 'ECMS fake app' }, live(t) && this.tokenAppOf(t!).id === app.appId);
     }
 
     // an app object: GET /{app}?fields=id,name with the app's own token (a wrong secret: 190) or a token of that app
-    if (!seg[1] && method === 'GET' && this.accounts.some((a) => a.appId === seg[0]) && !this.accounts.some((a) => a.phoneNumberId === seg[0] || a.wabaId === seg[0])) {
-      const app = this.accounts.find((a) => a.appId === seg[0])!;
+    const appIds = new Set(this.accounts.flatMap((a) => [a.appId, ...(a.tokenAppId ? [a.tokenAppId] : [])]));
+    if (!seg[1] && method === 'GET' && appIds.has(seg[0] ?? '') && !this.accounts.some((a) => a.phoneNumberId === seg[0] || a.wabaId === seg[0])) {
+      const app = this.accounts.find((a) => a.appId === seg[0]);
+      const appName = app?.appName ?? this.accounts.find((a) => a.tokenAppId === seg[0])?.tokenAppName ?? 'ECMS fake app';
       if (appToken.includes('|')) {
         const [appId, secret] = appToken.split('|');
-        if (appId !== app.appId || secret !== app.appSecret) return [400, graphError(190, 'Invalid OAuth access token signature.')];
+        if (!app || appId !== app.appId || secret !== app.appSecret) return [400, graphError(190, 'Invalid OAuth access token signature.')];
       } else {
         if (!bearer || !account || account.tokenRevoked) return [401, graphError(190, 'Error validating access token: The session has been invalidated.', { error_subcode: 460 })];
-        if (account.appId !== app.appId) return [400, graphError(100, 'Unsupported get request. Object does not exist or no permission.', { error_subcode: 33 })];
+        if (this.tokenAppOf(account).id !== seg[0]) return [400, graphError(100, 'Unsupported get request. Object does not exist or no permission.', { error_subcode: 33 })];
       }
-      return [200, { id: app.appId, name: app.appName ?? 'ECMS fake app' }];
+      return [200, { id: seg[0], name: appName }];
     }
     const target = seg[0] ?? '';
     const sub = seg[1] ?? '';
@@ -509,9 +527,21 @@ export class FakeMeta {
       return [200, { success: true }];
     }
     if (sub === 'subscribed_apps' && target === a.wabaId) {
-      if (method === 'POST') a.wabaSubscribed = true;
-      if (method === 'DELETE') a.wabaSubscribed = false;
-      if (method === 'GET') return [200, { data: a.wabaSubscribed ? [{ whatsapp_business_api_data: { id: a.appId, name: 'ECMS fake app' } }] : [] }];
+      // POST subscribes the app of the TOKEN making the call (as Meta does)
+      const mine = this.tokenAppOf(a).id;
+      const list = a.subscribedAppIds ?? (a.wabaSubscribed ? [mine] : []);
+      if (method === 'POST') {
+        a.wabaSubscribed = true;
+        a.subscribedAppIds = [...new Set([...list, mine])];
+      }
+      if (method === 'DELETE') {
+        a.wabaSubscribed = false;
+        a.subscribedAppIds = list.filter((x) => x !== mine);
+      }
+      if (method === 'GET') {
+        const nameOf = (id: string) => this.accounts.find((x) => x.appId === id)?.appName ?? this.accounts.find((x) => x.tokenAppId === id)?.tokenAppName ?? 'ECMS fake app';
+        return [200, { data: list.map((id) => ({ whatsapp_business_api_data: { id, name: nameOf(id) } })) }];
+      }
       return [200, { success: true }];
     }
     if (sub === 'media' && target === a.phoneNumberId && method === 'POST') {

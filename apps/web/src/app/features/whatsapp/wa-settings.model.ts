@@ -5,7 +5,7 @@
  * lock (notice + token + phone), the connection's state, the setup steps, the templates' rows and the test's answer.
  */
 import {
-  WA_ERRORS, WA_LIMITS, WA_SEND_KINDS, WA_TEMPLATE_KINDS, waTemplateDef, waTemplateLanguages, waTokenOtherAppMessage,
+  WA_ERRORS, WA_LIMITS, WA_SEND_KINDS, WA_TEMPLATE_KINDS, waTemplateDef, waTemplateLanguages,
   type ApiError, type L, type WaErrorCode, type WaSettingsDto, type WaSettingsWrite, type WaTemplateCategory, type WaTemplateDto, type WaTemplateKind, type WaTemplatesResponse,
   type WaTemplateStatus, type WaTestRequest, type WaTestResult,
 } from '@ecms/shared';
@@ -252,7 +252,7 @@ export const WA_TEST_CHECKS: readonly WaTestCheck[] = TEST_CHECKS;
 
 /** The check a refusal names (M1's 422 codes): the ones before it passed. */
 const CODE_CHECK: Readonly<Record<string, WaTestCheck>> = {
-  wa_token_invalid: 'token', wa_token_other_app: 'token', wa_scopes_missing: 'scopes', wa_app_secret_invalid: 'appSecret', wa_phone_not_in_waba: 'waba',
+  wa_token_invalid: 'token', wa_scopes_missing: 'scopes', wa_app_secret_invalid: 'appSecret', wa_phone_not_in_waba: 'waba',
 };
 /** Refusals of valid credentials (every check passed): the number, or the Meta app (R5 Q5), is another center's. */
 const CHECKS_PASSED: ReadonlySet<string> = new Set(['wa_phone_in_use', 'wa_app_in_use']);
@@ -276,19 +276,20 @@ export function testFailure(e: unknown): WaTestResult | null {
     return failed ? TEST_CHECKS.indexOf(k) < TEST_CHECKS.indexOf(failed) : false;
   };
   const checks = Object.fromEntries(TEST_CHECKS.map((k) => [k, passed(k)])) as WaTestResult['checks'];
-  // wa_token_other_app: the apps' names (never ids) — the message names them
-  const named = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
-  const details = 'tokenApp' in d || 'app' in d ? { details: { tokenApp: named(d['tokenApp']), app: named(d['app']) } } : {};
-  return { ok: false, code, checks, scopes: Array.isArray(d['scopes']) ? (d['scopes'] as string[]) : [], tokenExpiresAt: null, phone: null, ...details };
+  return { ok: false, code, checks, scopes: Array.isArray(d['scopes']) ? (d['scopes'] as string[]) : [], tokenExpiresAt: null, phone: null };
+}
+
+/** The text of a refused test or save: WA_ERRORS' own; null for a code this build does not know. */
+export function testFailureText(r: Pick<WaTestResult, 'code'>): L | null {
+  return r.code in WA_ERRORS ? WA_ERRORS[r.code as WaErrorCode].message : null;
 }
 
 /**
- * The text of a refused test or save: WA_ERRORS' own, except `wa_token_other_app`, which names the two apps when Meta
- * said them (waTokenOtherAppMessage); null for a code this build does not know.
+ * A passing test whose token was generated in ANOTHER Meta app (allowed: it sends fine): the two apps' names for the
+ * neutral information line — the token sends, the configured app receives the notifications. null otherwise.
  */
-export function testFailureText(r: Pick<WaTestResult, 'code' | 'details'>): L | null {
-  if (r.code === 'wa_token_other_app') return waTokenOtherAppMessage(r.details);
-  return r.code in WA_ERRORS ? WA_ERRORS[r.code as WaErrorCode].message : null;
+export function tokenAppInfo(r: Pick<WaTestResult, 'ok' | 'tokenApp' | 'tokenAppMatches' | 'app'>): { tokenApp: string | null; app: string | null } | null {
+  return r.ok && r.tokenAppMatches === false ? { tokenApp: r.tokenApp ?? null, app: r.app ?? null } : null;
 }
 
 /**

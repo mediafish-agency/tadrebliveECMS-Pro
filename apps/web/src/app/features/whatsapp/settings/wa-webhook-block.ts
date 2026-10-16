@@ -101,12 +101,15 @@ export class WaWebhookBlock {
   private toast = inject(Toast);
   private i18n = inject(I18nService);
 
-  /** the automatic setup's refusal (Meta's answer: WA_ERRORS' text; `{host}` = the other system's host) */
+  /** the automatic setup's refusal (Meta's answer: WA_ERRORS' text; `{host}` / `{app}` filled from its details) */
   protected readonly autoError = computed(() => {
     const r = this.store.webhookResult();
     if (!r || r.ok) return null;
     const code = r.code as WaErrorCode;
-    return code in WA_ERRORS ? this.i18n.l(WA_ERRORS[code].message).replace('{host}', r.details?.host ?? '-') : this.i18n.t('errors.generic');
+    if (!(code in WA_ERRORS)) return this.i18n.t('errors.generic');
+    // {host}: the other system's host; ({app}): the webhook app's name — left out when Meta did not say it
+    const app = r.details?.app;
+    return this.i18n.l(WA_ERRORS[code].message).replace('{host}', r.details?.host ?? '-').replace(/ ?\(\{app\}\)/, app ? ` (${app})` : '');
   });
 
   /** the app's webhook goes to ANOTHER system (wa_app_webhook_in_use): its host — «استبدال العنوان» is offered then only */
