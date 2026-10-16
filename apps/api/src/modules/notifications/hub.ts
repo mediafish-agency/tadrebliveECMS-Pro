@@ -276,11 +276,12 @@ export class NotificationHub {
   /**
    * Phase 5: a live event that is not a notification (`chat` — C1, `wa_status` — M1 / M2) to every stream of the center
    * whose user may see it: by default `chat` goes to StreamSee.chat streams, `wa_status` to StreamSee.waStatus streams
-   * (a stream opened without `see` gets neither); `to` overrides the filter. Never stored, never replayed.
+   * (a stream opened without `see` gets neither); `to` overrides the filter (it also gets the stream's user). Never
+   * stored, never replayed.
    */
-  broadcast<K extends LiveEventName>(tenantId: number, event: K, data: NotifStreamPayloads[K], to?: (see: StreamSee) => boolean): void {
+  broadcast<K extends LiveEventName>(tenantId: number, event: K, data: NotifStreamPayloads[K], to?: (see: StreamSee, userId: number) => boolean): void {
     const allowed = to ?? ((see: StreamSee) => (event === 'chat' ? see.chat === true : see.waStatus === true));
-    for (const s of this.streams(tenantId)) if (s.see && allowed(s.see)) this.send(s, event, data);
+    for (const s of this.streams(tenantId)) if (s.see && allowed(s.see, s.userId)) this.send(s, event, data);
   }
 
   /** Phase 5: a live event to one user's streams (e.g. the sender's `wa_status`); the same visibility rule as broadcast(). */

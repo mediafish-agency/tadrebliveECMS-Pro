@@ -252,10 +252,18 @@ const isOtp = (row: Pick<OutboxRow, 'payload'>): boolean => String((row.payload[
 /** Meta codes that no retry can fix (a wrong template, parameters, a number not on WhatsApp…). */
 const PERMANENT: ReadonlySet<number> = new Set([100, 131008, 131009, 131021, 131026, 131051, 131052, 131053, 132000, 132001, 132005, 132007, 132012, 132015, 132016, 133010, 135000]);
 
-/** The status Meta's answer gives the message, the logId of its reminder, the `wa_status` event. */
+/**
+ * The status Meta's answer gives the message, the logId of its reminder, the `wa_status` event — to the inbox's readers
+ * (StreamSee.chat: the thread's ticks; never a teacher-limited user) and to the user who SENT it (their chip), nobody
+ * else: another sender's or an automatic send's status is not a teacher's business (Q5-I1 / R5 Q6).
+ */
 export async function publishStatus(db: TenantConn, tenantId: number, messageId: number, conversationId: number | null, status: WaMessageStatus): Promise<void> {
-  const log = await first<{ id: number }>(db, sql`select id from reminder_log where wa_message_id = ${messageId} limit 1`).catch(() => undefined);
-  notificationHub().broadcast(tenantId, 'wa_status', { messageId, logId: log?.id ?? null, status });
+  const r = await first<{ logId: number | null; sentBy: number | null }>(db, sql`select
+      (select id from reminder_log where wa_message_id = ${messageId} limit 1) as "logId",
+      (select sent_by from wa_messages where id = ${messageId}) as "sentBy"`).catch(() => undefined);
+  const sentBy = r?.sentBy ?? null;
+  notificationHub().broadcast(tenantId, 'wa_status', { messageId, logId: r?.logId ?? null, status },
+    (see, userId) => (see.chat === true && see.teacherId === null) || (sentBy !== null && userId === sentBy && see.waStatus === true));
   if (conversationId) emitWaCoreEvents([{ type: 'status', tenantId, conversationId, messageId, status }]);
 }
 

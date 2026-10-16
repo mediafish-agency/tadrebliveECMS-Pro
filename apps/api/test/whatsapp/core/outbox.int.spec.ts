@@ -72,11 +72,15 @@ describe.skipIf(!w.up)('the outbox: sending', () => {
     expect(sent).toMatchObject({ wamid: m.wamid, opaque: `o:${q.outboxId}`, to: '201012345678', type: 'template' });
     expect(sent.body).toMatchObject({ messaging_product: 'whatsapp', recipient_type: 'individual' });
     const [log] = await rowsOf(w.a, sql`select id from reminder_log`);
-    expect(spy).toHaveBeenCalledWith(w.a.tenant.id, 'wa_status', { messageId: q.messageId, logId: log.id, status: 'accepted' });
+    expect(spy).toHaveBeenCalledWith(w.a.tenant.id, 'wa_status', { messageId: q.messageId, logId: log.id, status: 'accepted' }, expect.any(Function));
+    // who gets it (Q5-I1 / R5 Q6): the inbox's readers (never teacher-limited) and the sender — queued by no one here
+    const to = spy.mock.calls.find((c) => c[1] === 'wa_status')![3]!;
+    const see = (o: { chat?: boolean; waStatus?: boolean; teacherId?: number | null }) => ({ money: false, attendance: false, teacherId: null, ...o });
+    expect([to(see({ chat: true }), 9), to(see({ chat: true, waStatus: true, teacherId: 4 }), 9), to(see({ waStatus: true }), 9)]).toEqual([true, false, false]);
     await until(async () => (await eventsCount()) >= 12, 5000, 'sent + delivered');
     await drain();
     expect((await messages())[0].status).toBe('delivered');
-    expect(spy).toHaveBeenCalledWith(w.a.tenant.id, 'wa_status', { messageId: q.messageId, logId: log.id, status: 'delivered' });
+    expect(spy).toHaveBeenCalledWith(w.a.tenant.id, 'wa_status', { messageId: q.messageId, logId: log.id, status: 'delivered' }, expect.any(Function));
     spy.mockRestore();
     // the conversation exists for the number, the message is the reminder's
     expect(await rowsOf(w.a, sql`select phone_e164, last_preview from wa_conversations`)).toEqual([{ phone_e164: '+201012345678', last_preview: 'نص الرسالة' }]);
