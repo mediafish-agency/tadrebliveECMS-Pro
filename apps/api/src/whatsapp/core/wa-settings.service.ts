@@ -156,9 +156,10 @@ const missingOf = (c: WaCandidate): string[] => CRED_KEYS.filter((k) => !c[k]);
 
 /** The HTTP error of a failed test (the specific code; 503 when Meta was unreachable). */
 function testError(o: WaCheckOutcome): never {
-  const code = (['wa_token_invalid', 'wa_scopes_missing', 'wa_app_secret_invalid', 'wa_phone_not_in_waba', 'wa_graph_unavailable', 'wa_not_configured'] as const)
+  const code = (['wa_token_invalid', 'wa_token_other_app', 'wa_scopes_missing', 'wa_app_secret_invalid', 'wa_phone_not_in_waba', 'wa_graph_unavailable', 'wa_not_configured'] as const)
     .find((c) => c === o.code) ?? 'wa_test_failed';
-  throw waError(code as WaErrorCode, { code: o.code, checks: o.checks });
+  // wa_token_other_app: the apps' names (tokenApp, app) — never an id or a token
+  throw waError(code as WaErrorCode, { code: o.code, checks: o.checks, ...(o.details ? { tokenApp: o.details.tokenApp, app: o.details.app } : {}) });
 }
 
 /**

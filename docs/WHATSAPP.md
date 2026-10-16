@@ -184,7 +184,9 @@ sooner than stated: within the notice as written.)
   `cli/wa-reseal` re-seals both on a key rotation. The registration PIN is used once and never stored. The Graph URL and
   version come from the environment, never from a center's input.
 - **Test before seal**: credentials are tested with Meta (`debug_token` proves the App Secret and the two permissions;
-  the phone belongs to the WABA) before anything is stored.
+  the phone belongs to the WABA) before anything is stored. When Meta refuses the app's inspection of the token, the
+  test finds out why: a wrong App Secret (`wa_app_secret_invalid`) or a token issued for ANOTHER Meta app
+  (`wa_token_other_app`, naming both apps — never their ids — so the center generates the token for the right app).
 - **Webhooks**: one opaque key per center in the URL (redacted to `:token` in the API's log), the HMAC
   (`X-Hub-Signature-256` over the raw body, App Secret) checked **before** any tenant database is touched; a forged
   delivery counts and raises an ops alert (`whatsapp_webhook_forged`); entries for another WABA or phone are dropped (no
