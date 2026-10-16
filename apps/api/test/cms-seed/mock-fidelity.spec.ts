@@ -97,6 +97,9 @@ const NOT_SEEDED: Record<string, string[]> = {
     // pair 3: messages now go from the center's number (one tap or automatic) with ticks, not only «تُفتح بضغطة»
     'للغياب والمستحقات والدرجات، تُفتح لكل ولي أمر بضغطة، ويُسجَّل كل ما أُرسل حتى لا يتكرر دون قصد.',
     'For absences, dues and marks, opened for each parent in one tap. Every message sent is logged, so none goes out twice by mistake.',
+    // the trust bar keeps four facts (one row): the WhatsApp number and the website designs replaced these two
+    '6 رسائل جاهزة', 'للغياب والمستحقات والدرجات ونتائج الاختبارات، وتعدّل نصوصها بنفسك', '6 ready messages', 'For absences, dues, marks and exam results, with text you can edit',
+    'إيصال حراري', '80 مم أو 58 مم، ومعه رمز QR لعرضه على الهاتف', 'Thermal receipts', '80 mm or 58 mm, with a QR code to view them on a phone',
     // the desktop and center-address tiles left the bento (twelve tiles at most; four new features); both stay on /features
     'نافذة مستقلة لنظام مركزك على أجهزة الكمبيوتر، دون شريط المتصفح.', 'Your center’s system in its own window on your computers, without the browser bar.',
     'مركزك على رابطه الخاص وبقاعدة بيانات مستقلة، ويمكنك ربط نطاقك الخاص.', 'Your center on its own address with its own database, and you can connect your own domain.',

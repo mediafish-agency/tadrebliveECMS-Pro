@@ -38,7 +38,10 @@ const hero = section('homehero', 'hero', 'split', {
   ],
 }, { band: 'paper' });
 
-/** The trust bar: facts about the product, never invented customer counts (docs/DESIGN.md §9.13). */
+/**
+ * The trust bar: facts about the product, never invented customer counts (docs/DESIGN.md §9.13). Four, one row at 1440
+ * (Phase 6 swapped «6 رسائل جاهزة» and «إيصال حراري» for the WhatsApp number and the website designs).
+ */
 const trust = section('hometrust', 'stats', 'facts', {
   title: l('لماذا ECMS Pro', 'Why ECMS Pro'),
   items: [],
@@ -50,16 +53,8 @@ const trust = section('hometrust', 'stats', 'facts', {
       text: l('رسائل واتساب بحالة التسليم والقراءة، والردود في صندوق واحد', 'WhatsApp messages with delivered and read ticks, and replies in one inbox'),
     },
     {
-      title: l('6 رسائل جاهزة', '6 ready messages'),
-      text: l('للغياب والمستحقات والدرجات ونتائج الاختبارات، وتعدّل نصوصها بنفسك', 'For absences, dues, marks and exam results, with text you can edit'),
-    },
-    {
       title: l('4 تصاميم لموقعك', '4 website designs'),
       text: l('موقع لمركزك بالعربية والإنجليزية، تحرره بنفسك', 'A site for your center in Arabic and English, edited by you'),
-    },
-    {
-      title: l('إيصال حراري', 'Thermal receipts'),
-      text: l('80 مم أو 58 مم، ومعه رمز QR لعرضه على الهاتف', '80 mm or 58 mm, with a QR code to view them on a phone'),
     },
   ],
 }, { band: 'paper' });

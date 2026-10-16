@@ -57,8 +57,8 @@ const FEATURES: FeatureCopy[] = [
         'What if two devices take attendance at the same time?', 'Every change is saved on its own, and an old register never overwrites a check-in made at the door.'],
     ],
     tryName: ['الحضور والحضور الذاتي', 'attendance and self check-in'],
-    seo: ['الحضور والحضور الذاتي بالبطاقة', 'كشف حضور لكل حصة بأربع حالات واختصارات لوحة المفاتيح، وجهاز حضور ذاتي عند الباب يمسح عليه الطالب بطاقته.',
-      'Attendance and card self check-in', 'A register for every session with four statuses and keyboard shortcuts, and a self check-in device where students scan their own card.'],
+    seo: ['برنامج حضور وغياب الطلاب بالبطاقة', 'كشف حضور وغياب لكل حصة بأربع حالات واختصارات لوحة المفاتيح، وجهاز حضور ذاتي عند الباب يمسح عليه الطالب بطاقته.',
+      'Student attendance with card scans', 'A register for every session with four statuses and keyboard shortcuts, and a self check-in device where students scan their own card.'],
   },
   {
     slug: 'reception', key: 'reception', order: 2, mock: 'pos',
@@ -156,8 +156,8 @@ const FEATURES: FeatureCopy[] = [
         'Do teachers send dues reminders?', 'No. Teachers send absence and marks messages for their own groups only.'],
     ],
     tryName: ['رسائل التذكير والإشعارات', 'reminders and notifications'],
-    seo: ['رسائل التذكير والإشعارات', 'رسائل واتساب جاهزة لأولياء الأمور بالغياب والمستحقات تعدّل نصوصها بنفسك، وإشعارات فورية لفريق المركز.',
-      'Reminders and notifications', 'Ready WhatsApp messages to parents about absences and dues, with text you edit, and live notifications for your center’s team.'],
+    seo: ['رسائل تذكير واتساب بالغياب والمستحقات', 'رسائل واتساب جاهزة لأولياء الأمور بالغياب والمستحقات تعدّل نصوصها بنفسك، تُرسل من رقم مركزك إن ربطته، وإشعارات فورية لفريق المركز.',
+      'WhatsApp reminders for absences and dues', 'Ready WhatsApp messages to parents about absences and dues, with text you edit, sent from your own number once connected, and live team notifications.'],
   },
   {
     slug: 'whatsapp-business', key: 'wabusiness', order: 6, mock: 'wa-status', isNew: true,

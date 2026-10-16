@@ -65,9 +65,10 @@ features (WhatsApp Business, WhatsApp chats, the center website, the portal).
 | 1 | **قاعدة بيانات مستقلة** · لكل مركز، على رابطه الخاص | **A database of its own** · For every center, on its own address |
 | 2 | **14 يومًا مجانًا** · بكل المزايا ودون بيانات دفع | **14 days free** · Every feature, no payment details |
 | 3 | **من رقم مركزك** · رسائل واتساب بحالة التسليم والقراءة، والردود في صندوق واحد | **From your own number** · WhatsApp messages with delivered and read ticks, and replies in one inbox |
-| 4 | **6 رسائل جاهزة** · للغياب والمستحقات والدرجات ونتائج الاختبارات، وتعدّل نصوصها بنفسك | **6 ready messages** · For absences, dues, marks and exam results, with text you can edit |
-| 5 | **4 تصاميم لموقعك** · موقع لمركزك بالعربية والإنجليزية، تحرره بنفسك | **4 website designs** · A site for your center in Arabic and English, edited by you |
-| 6 | **إيصال حراري** · 80 مم أو 58 مم، ومعه رمز QR لعرضه على الهاتف | **Thermal receipts** · 80 mm or 58 mm, with a QR code to view them on a phone |
+| 4 | **4 تصاميم لموقعك** · موقع لمركزك بالعربية والإنجليزية، تحرره بنفسك | **4 website designs** · A site for your center in Arabic and English, edited by you |
+
+Four facts (one row at 1440). Phase 6 replaced the M1.1 facts «6 رسائل جاهزة» and «إيصال حراري» with the WhatsApp
+number and the website designs; both stay true and are told on the reminders and reception pages.
 
 ## Problem → solution
 
