@@ -14,7 +14,10 @@
  * GRAPH (every path under /vNN.0; errors are Graph's {error: {message, type, code, error_subcode?, error_data?, fbtrace_id}}):
  *   GET    debug_token?input_token=…&access_token=<appId>|<appSecret>  → {data: {app_id, type: 'SYSTEM_USER', is_valid,
  *          expires_at (0 = never), scopes, granular_scopes}} — a wrong app secret: 400 code 190; an unknown / revoked token:
- *          is_valid false.
+ *          is_valid false; a live token of ANOTHER app: 400 code 100 «The App_id in the input_token did not match the
+ *          Viewing App» (as Meta answers). With the token itself as access_token (self-inspection): its own app's data.
+ *   GET    {app}?fields=id,name  → {id, name: appName} with the app token (a wrong secret: 400 code 190) or a token of
+ *          that app (another app's token: 400 code 100).
  *   GET    {phone}?fields=…               → id, display_phone_number, verified_name, quality_rating, messaging_limit_tier,
  *                                          code_verification_status, platform_type (CLOUD_API once registered, else NOT_APPLICABLE)
  *   GET    {waba}/phone_numbers           → {data: [the account's phone]}
@@ -84,6 +87,8 @@ export interface FakeMetaAccount {
   tokenRevoked: boolean;
   pin: string;
   registered: boolean;
+  /** the app's name (GET /{app}?fields=name); default «ECMS fake app» */
+  appName?: string;
   callbackUrl: string | null;
   /** GET {app}/subscriptions' `active` of that callback (default true; a test sets false for a paused subscription) */
   callbackActive?: boolean;
@@ -397,17 +402,39 @@ export class FakeMeta {
 
     // debug_token
     if (seg[0] === 'debug_token' && method === 'GET') {
-      const [appId, secret] = appToken.split('|');
-      const app = appId ? this.accountOf(appId) : null;
-      if (!app || app.appId !== appId || app.appSecret !== secret) return [400, graphError(190, 'Invalid OAuth access token signature.')];
       const t = this.accountByToken(query.get('input_token'));
-      const valid = !!t && !t.tokenRevoked && t.appId === app.appId && (!t.tokenExpiresAt || t.tokenExpiresAt * 1000 > this.now());
-      return [200, {
+      const live = (x: FakeMetaAccount | null) => !!x && !x.tokenRevoked && (!x.tokenExpiresAt || x.tokenExpiresAt * 1000 > this.now());
+      const answer = (appOf: FakeMetaAccount, valid: boolean): [number, unknown] => [200, {
         data: {
-          app_id: app.appId, type: 'SYSTEM_USER', application: 'ECMS fake app', is_valid: valid, expires_at: t?.tokenExpiresAt ?? 0,
+          app_id: appOf.appId, type: 'SYSTEM_USER', application: appOf.appName ?? 'ECMS fake app', is_valid: valid, expires_at: t?.tokenExpiresAt ?? 0,
           scopes: valid ? t!.scopes : [], granular_scopes: valid ? t!.scopes.filter((s) => s.startsWith('whatsapp')).map((scope) => ({ scope, target_ids: [t!.wabaId] })) : [],
         },
       }];
+      if (!appToken.includes('|')) {
+        // a token inspecting itself (input_token = access_token): Meta answers for the token's OWN app
+        if (!bearer || !account) return [400, graphError(190, 'Invalid OAuth access token - Cannot parse access token')];
+        if (!t || t.token !== account.token) return [400, graphError(100, 'Invalid parameter: input_token must be the access token itself')];
+        return answer(t, live(t));
+      }
+      const [appId, secret] = appToken.split('|');
+      const app = appId ? this.accountOf(appId) : null;
+      if (!app || app.appId !== appId || app.appSecret !== secret) return [400, graphError(190, 'Invalid OAuth access token signature.')];
+      // a live token of ANOTHER app: Meta refuses to inspect it with this app's token (what production showed)
+      if (t && live(t) && t.appId !== app.appId) return [400, graphError(100, '(#100) The App_id in the input_token did not match the Viewing App')];
+      return answer(app, live(t) && t!.appId === app.appId);
+    }
+
+    // an app object: GET /{app}?fields=id,name with the app's own token (a wrong secret: 190) or a token of that app
+    if (!seg[1] && method === 'GET' && this.accounts.some((a) => a.appId === seg[0]) && !this.accounts.some((a) => a.phoneNumberId === seg[0] || a.wabaId === seg[0])) {
+      const app = this.accounts.find((a) => a.appId === seg[0])!;
+      if (appToken.includes('|')) {
+        const [appId, secret] = appToken.split('|');
+        if (appId !== app.appId || secret !== app.appSecret) return [400, graphError(190, 'Invalid OAuth access token signature.')];
+      } else {
+        if (!bearer || !account || account.tokenRevoked) return [401, graphError(190, 'Error validating access token: The session has been invalidated.', { error_subcode: 460 })];
+        if (account.appId !== app.appId) return [400, graphError(100, 'Unsupported get request. Object does not exist or no permission.', { error_subcode: 33 })];
+      }
+      return [200, { id: app.appId, name: app.appName ?? 'ECMS fake app' }];
     }
     const target = seg[0] ?? '';
     const sub = seg[1] ?? '';

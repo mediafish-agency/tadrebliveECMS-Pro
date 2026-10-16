@@ -248,6 +248,28 @@ export interface WaTestResult {
   scopes: string[];
   tokenExpiresAt: string | null;
   phone: { displayPhone: string; verifiedName: string | null; quality: WaQuality | null; tier: string | null; registered: boolean } | null;
+  /** `wa_token_other_app`: the apps' NAMES (never an id or a token), null when Meta did not say */
+  details?: WaTokenOtherAppDetails;
+}
+
+/** `wa_token_other_app`: the token's app and the given app, by name (null = not known). */
+export interface WaTokenOtherAppDetails {
+  tokenApp: string | null;
+  app: string | null;
+}
+
+/**
+ * The text of `wa_token_other_app` with the apps' names when known («… لتطبيق آخر (tadreb.live) وليس لهذا التطبيق
+ * (mediafish) …»); without them it is WA_ERRORS' own text.
+ */
+export function waTokenOtherAppMessage(d: Partial<WaTokenOtherAppDetails> | null | undefined): L {
+  const tokenApp = d?.tokenApp?.trim() || null;
+  const app = d?.app?.trim() || null;
+  const fix = { ar: 'أنشئ رمزًا جديدًا لمستخدم النظام من إعدادات الأعمال، واختر هذا التطبيق نفسه عند إنشائه.', en: 'Generate a new token for the system user in Business settings, and choose this same app when you create it.' };
+  return {
+    ar: `رمز الوصول صادر لتطبيق آخر${tokenApp ? ` (${tokenApp})` : ''} وليس لهذا التطبيق${app ? ` (${app})` : ''}. ${fix.ar}`,
+    en: `The access token was issued for another app${tokenApp ? ` (${tokenApp})` : ''}, not for this app${app ? ` (${app})` : ''}. ${fix.en}`,
+  };
 }
 
 /** POST API WA_PATHS.register (whatsapp:manage) «تسجيل الرقم»: the two-step PIN, used once and never stored. */
@@ -374,6 +396,14 @@ export const WA_ERRORS = {
   wa_token_invalid: { status: 422, message: { ar: 'رمز الوصول غير صالح أو انتهت صلاحيته.', en: 'The access token is not valid or has expired.' } },
   wa_scopes_missing: { status: 422, message: { ar: 'رمز الوصول لا يملك صلاحيات إرسال الرسائل وإدارة الحساب.', en: 'The access token lacks the messaging and management permissions.' } },
   wa_app_secret_invalid: { status: 422, message: { ar: 'المفتاح السري للتطبيق غير صحيح.', en: 'The app secret is not correct.' } },
+  /**
+   * the App Secret is right, the token valid — but issued for ANOTHER Meta app (details {tokenApp, app}: names only;
+   * waTokenOtherAppMessage fills them)
+   */
+  wa_token_other_app: { status: 422, message: {
+    ar: 'رمز الوصول صادر لتطبيق آخر وليس لهذا التطبيق. أنشئ رمزًا جديدًا لمستخدم النظام من إعدادات الأعمال، واختر هذا التطبيق نفسه عند إنشائه.',
+    en: 'The access token was issued for another app, not for this app. Generate a new token for the system user in Business settings, and choose this same app when you create it.',
+  } },
   wa_phone_not_in_waba: { status: 422, message: { ar: 'معرّف الرقم لا يتبع حساب واتساب للأعمال المحدد.', en: 'This phone number ID does not belong to the given WhatsApp Business account.' } },
   /** the number is not registered on the Cloud API yet: «تسجيل الرقم» */
   wa_phone_unregistered: { status: 409, message: { ar: 'هذا الرقم غير مسجّل على واتساب للأعمال بعد. استخدم «تسجيل الرقم».', en: 'This number is not registered yet. Use “Register the number”.' } },

@@ -80,6 +80,26 @@ describe.skipIf(!w.up)('settings: test-then-seal', () => {
     expect(partial).toMatchObject({ status: 409, json: { code: 'wa_not_configured', details: { missing: ['wabaId', 'appId', 'token', 'appSecret'] } } });
   });
 
+  it('a token of ANOTHER Meta app (production\'s case): 422 wa_token_other_app with the apps\' names — not «the app secret is wrong»; nothing sealed; the test says the same', async () => {
+    await w.control('/__accounts', { phoneNumberId: A.phoneNumberId, appName: 'mediafish' });
+    await w.control('/__accounts', { phoneNumberId: ACCOUNT_B.phoneNumberId, appName: 'tadreb.live' });
+    const body = credsA({ token: ACCOUNT_B.token });
+    const put = await w.call('PUT', '/api/whatsapp/settings', { who: 'admin', body });
+    expect(put.status).toBe(422);
+    expect(put.json).toMatchObject({
+      code: 'wa_token_other_app',
+      details: { code: 'wa_token_other_app', tokenApp: 'tadreb.live', app: 'mediafish', checks: { appSecret: true, token: false, scopes: false, phone: false, waba: false } },
+    });
+    for (const secret of [ACCOUNT_B.appId, A.appId, ACCOUNT_B.token, A.appSecret]) expect(put.text).not.toContain(secret);
+    expect((await rowsOf(w.a, sql`select token_enc from wa_settings`))[0].token_enc).toBeNull();
+    expect(await route(w.a.tenant.id)).toBeUndefined();
+    const test = await w.call('POST', '/api/whatsapp/settings/test', { who: 'admin', body });
+    expect(test.status).toBe(200);
+    expect(test.json).toMatchObject({ ok: false, code: 'wa_token_other_app', details: { tokenApp: 'tadreb.live', app: 'mediafish' }, checks: { appSecret: true, token: false } });
+    // a wrong secret is still a wrong secret
+    expect((await w.call('PUT', '/api/whatsapp/settings', { who: 'admin', body: credsA({ token: ACCOUNT_B.token, appSecret: 'f'.repeat(32) }) })).json.code).toBe('wa_app_secret_invalid');
+  });
+
   it('Meta unreachable: 503 wa_graph_unavailable, nothing stored', async () => {
     await w.control('/__faults', { path: 'debug_token', kind: 'http500' });
     expect(await w.call('PUT', '/api/whatsapp/settings', { who: 'admin', body: credsA() })).toMatchObject({ status: 503, json: { code: 'wa_graph_unavailable' } });

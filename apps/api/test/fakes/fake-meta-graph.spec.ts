@@ -99,6 +99,23 @@ describe('the fake Meta Graph: credentials', () => {
     expect((await graph('GET', A.phoneNumberId)).status).toBe(401);
   });
 
+  it('a token of ANOTHER app: the app token\'s debug_token answers 400 #100 (as Meta); the token inspects itself; GET /{app} with the app token (a wrong secret: 190) or a token of that app', async () => {
+    const OTHER = { phoneNumberId: '200000000000002', wabaId: '200000000000003', appId: '2000000000004', appSecret: 'b'.repeat(32), token: 'EAAotherAppToken0000000000000000000', appName: 'tadreb.live' };
+    await control('/__accounts', OTHER);
+    await control('/__accounts', { phoneNumberId: A.phoneNumberId, appName: 'mediafish' });
+    const viaApp = await fetch(`${meta.url}/${V}/debug_token?input_token=${OTHER.token}&access_token=${A.appId}|${A.appSecret}`);
+    expect(viaApp.status).toBe(400);
+    expect(((await viaApp.json()) as any).error).toMatchObject({ code: 100, message: '(#100) The App_id in the input_token did not match the Viewing App' });
+    const self = await fetch(`${meta.url}/${V}/debug_token?input_token=${OTHER.token}`, { headers: { authorization: `Bearer ${OTHER.token}` } }).then((r) => r.json()) as any;
+    expect(self.data).toMatchObject({ app_id: OTHER.appId, is_valid: true });
+    const app = await fetch(`${meta.url}/${V}/${A.appId}?fields=id,name&access_token=${A.appId}|${A.appSecret}`);
+    expect([app.status, await app.json()]).toEqual([200, { id: A.appId, name: 'mediafish' }]);
+    const badSecret = await fetch(`${meta.url}/${V}/${A.appId}?fields=id&access_token=${A.appId}|wrong`);
+    expect([badSecret.status, ((await badSecret.json()) as any).error.code]).toEqual([400, 190]);
+    expect(await fetch(`${meta.url}/${V}/${OTHER.appId}?fields=name`, { headers: { authorization: `Bearer ${OTHER.token}` } }).then((r) => r.json())).toEqual({ id: OTHER.appId, name: 'tadreb.live' });
+    expect((await fetch(`${meta.url}/${V}/${A.appId}?fields=name`, { headers: { authorization: `Bearer ${OTHER.token}` } })).status).toBe(400);
+  });
+
   it('the phone\'s fields, the WABA\'s numbers; another account\'s token opens nothing; the PIN registers once', async () => {
     const phone = await graph('GET', `${A.phoneNumberId}?fields=display_phone_number,verified_name,quality_rating,messaging_limit_tier,platform_type`);
     expect(phone.json).toMatchObject({ id: A.phoneNumberId, verified_name: A.verifiedName, quality_rating: 'GREEN', messaging_limit_tier: 'TIER_1K', platform_type: 'CLOUD_API' });
