@@ -205,6 +205,11 @@ describe('the test\'s answer', () => {
     const inUse = testFailure({ status: 409, error: { code: 'wa_phone_in_use' } })!;
     expect(Object.values(inUse.checks).every(Boolean)).toBe(true);
     expect(firstFailedCheck(inUse)).toBeNull();
+    // R5 Q5: the Meta app of another center — the same (the test passed; WA_ERRORS.wa_app_in_use says why)
+    const appInUse = testFailure({ status: 409, error: { code: 'wa_app_in_use' } })!;
+    expect(appInUse).toMatchObject({ ok: false, code: 'wa_app_in_use' });
+    expect(Object.values(appInUse.checks).every(Boolean)).toBe(true);
+    expect(firstFailedCheck(appInUse)).toBeNull();
     // nothing checked (a bare wa_test_failed): no check is blamed
     expect(firstFailedCheck(testFailure({ status: 422, error: { code: 'wa_test_failed' } })!)).toBeNull();
     expect(firstFailedCheck({ ...r!, ok: false, code: 'wa_graph_unavailable', checks: { token: false, scopes: false, appSecret: false, phone: false, waba: false } })).toBeNull();

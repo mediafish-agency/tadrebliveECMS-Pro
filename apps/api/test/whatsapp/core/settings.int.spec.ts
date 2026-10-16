@@ -110,6 +110,26 @@ describe.skipIf(!w.up)('settings: test-then-seal', () => {
     expect((await w.call('PUT', '/api/whatsapp/settings', { host: 'b', who: 'admin', body: credsB() })).status).toBe(200);
   });
 
+  it('R5 Q5: 409 wa_app_in_use — the Meta app of another center\'s active route (one app, one webhook address), only once the test passed; freed by «إلغاء الربط»', async () => {
+    // a second number + WABA + token under A's app (an agency's shared app)
+    const shared = { appId: A.appId, appSecret: A.appSecret, wabaId: '777000000000001', phoneNumberId: '777000000000002', token: 'EAAsharedAppSecondCenter000000000000', displayPhone: '+20 10 7777 0002' };
+    await w.control('/__accounts', shared);
+    expect((await w.call('PUT', '/api/whatsapp/settings', { who: 'admin', body: credsA() })).status).toBe(200);
+    const calls = (await w.control<unknown[]>('/__calls')).length;
+    const b = await w.call('PUT', '/api/whatsapp/settings', { host: 'b', who: 'admin', body: credsB({ appId: A.appId, appSecret: A.appSecret, wabaId: shared.wabaId, phoneNumberId: shared.phoneNumberId, token: shared.token }) });
+    expect(b).toMatchObject({ status: 409, json: { code: 'wa_app_in_use', message: { ar: expect.stringContaining('تطبيق Meta') } } });
+    expect((await w.control<unknown[]>('/__calls')).length, 'the test ran first (the App Secret proven)').toBeGreaterThan(calls);
+    expect(await route(w.b.tenant.id)).toBeUndefined();
+    expect((await w.call('GET', '/api/whatsapp/settings', { host: 'b', who: 'admin' })).json).toMatchObject({ hasToken: false, phoneNumberId: null });
+    // a wrong App Secret for that app: the test refuses first — nobody learns the app is in use without its secret
+    const wrong = await w.call('PUT', '/api/whatsapp/settings', { host: 'b', who: 'admin', body: credsB({ appId: A.appId, appSecret: 'f'.repeat(32), wabaId: shared.wabaId, phoneNumberId: shared.phoneNumberId, token: shared.token }) });
+    expect(wrong.json?.code).not.toBe('wa_app_in_use');
+    // A disconnects: the app is free for B
+    expect((await w.call('DELETE', '/api/whatsapp/settings', { who: 'admin' })).status).toBe(204);
+    expect((await w.call('PUT', '/api/whatsapp/settings', { host: 'b', who: 'admin', body: credsB({ appId: A.appId, appSecret: A.appSecret, wabaId: shared.wabaId, phoneNumberId: shared.phoneNumberId, token: shared.token }) })).status).toBe(200);
+    expect(await route(w.b.tenant.id)).toMatchObject({ app_id: A.appId });
+  });
+
   it('a later save keeps the sealed secrets (a toggle alone does not test); new credentials re-test and un-pause', async () => {
     await w.call('PUT', '/api/whatsapp/settings', { who: 'admin', body: credsA() });
     const callsBefore = (await w.control<unknown[]>('/__calls')).length;

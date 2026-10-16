@@ -254,12 +254,12 @@ export const WA_TEST_CHECKS: readonly WaTestCheck[] = TEST_CHECKS;
 const CODE_CHECK: Readonly<Record<string, WaTestCheck>> = {
   wa_token_invalid: 'token', wa_scopes_missing: 'scopes', wa_app_secret_invalid: 'appSecret', wa_phone_not_in_waba: 'waba',
 };
-/** Refusals of valid credentials (every check passed): the number is another center's. */
-const CHECKS_PASSED: ReadonlySet<string> = new Set(['wa_phone_in_use']);
+/** Refusals of valid credentials (every check passed): the number, or the Meta app (R5 Q5), is another center's. */
+const CHECKS_PASSED: ReadonlySet<string> = new Set(['wa_phone_in_use', 'wa_app_in_use']);
 
 /**
  * A refused test or save (4xx: 422 wa_test_failed with `details {code, checks}`, wa_token_invalid, wa_scopes_missing,
- * wa_app_secret_invalid, wa_phone_not_in_waba, 409 wa_phone_in_use) as a failed WaTestResult, so the section shows the
+ * wa_app_secret_invalid, wa_phone_not_in_waba, 409 wa_phone_in_use / wa_app_in_use) as a failed WaTestResult, so the section shows the
  * same check list; without `details.checks` they follow from the code. null for anything else (the toast says it).
  */
 export function testFailure(e: unknown): WaTestResult | null {

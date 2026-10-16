@@ -373,6 +373,8 @@ export const WA_ERRORS = {
   wa_register_failed: { status: 422, message: { ar: 'تعذّر تسجيل الرقم. تحقق من رمز PIN وحاول مرة أخرى.', en: 'The number could not be registered. Check the PIN and try again.' } },
   /** phone_number_id is already connected to another active center */
   wa_phone_in_use: { status: 409, message: { ar: 'هذا الرقم مربوط بمركز آخر.', en: 'This number is connected to another center.' } },
+  /** the Meta app (app_id) is already another active center's: one app has ONE webhook address, it would take theirs (R5 Q5) */
+  wa_app_in_use: { status: 409, message: { ar: 'تطبيق Meta هذا مربوط بمركز آخر. أنشئ تطبيقًا خاصًا بمركزك على Meta واستخدم بياناته.', en: 'This Meta app is connected to another center. Create your center’s own app on Meta and use its details.' } },
   /** Meta did not answer (timeout, 5xx) */
   wa_graph_unavailable: { status: 503, message: { ar: 'تعذّر الاتصال بخوادم Meta الآن. حاول مرة أخرى بعد قليل.', en: 'Meta could not be reached right now. Please try again shortly.' } },
   /** enabling before the current processor notice is accepted */

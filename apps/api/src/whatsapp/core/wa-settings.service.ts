@@ -7,7 +7,9 @@
  *   - the token is sealed in the center's wa_settings (AAD waTokenAad(db)), the App Secret + ids in the PLATFORM's
  *     wa_routes (AAD waAppSecretAad(tenantId)): ONE tenant transaction with the platform transaction committed inside it
  *     just before its own commit (the portal-erase pattern: a platform failure rolls everything back);
- *   - phone_number_id is unique among active routes (409 wa_phone_in_use, checked first and backed by the index);
+ *   - phone_number_id is unique among active routes (409 wa_phone_in_use, checked first and backed by the index); so is
+ *     the Meta app (409 wa_app_in_use, R5 Q5: one app has one webhook address — checked once the test passed, then
+ *     again under a per-app advisory lock in the platform transaction);
  *   - 503 wa_server_key_missing without ECMS_SECRET_KEY when something must be sealed;
  *   - a read_only center saves only a NARROWING (enabled off, a toggle off, a lower cap): anything else 402;
  *   - every change tells the listeners (OTP readiness, the webhook route cache) after the commit.
@@ -159,6 +161,17 @@ function testError(o: WaCheckOutcome): never {
   throw waError(code as WaErrorCode, { code: o.code, checks: o.checks });
 }
 
+/**
+ * 409 wa_app_in_use when another center's ACTIVE route uses the same Meta app (R5 Q5 / O1): an app has ONE webhook
+ * subscription (its callback URL), so a second center's «ضبط الاستقبال تلقائيًا» would move the first center's events to
+ * its own hook. Checked once the credentials passed the test (the App Secret proven: no oracle for an app id) and again
+ * under a lock in the platform transaction.
+ */
+async function assertAppFree(conn: Pick<ReturnType<typeof platformDb>, 'execute'>, tenantId: number, appId: string): Promise<void> {
+  const r = await conn.execute(sql`select 1 from wa_routes where app_id = ${appId} and status = 'active' and tenant_id <> ${tenantId} limit 1`);
+  if (r.rows.length) throw waError('wa_app_in_use');
+}
+
 /** 409 wa_phone_in_use when another center's ACTIVE route holds the number. */
 async function assertPhoneFree(tenantId: number, phoneNumberId: string): Promise<void> {
   const r = await platformDb().execute(sql`select 1 from wa_routes where phone_number_id = ${phoneNumberId} and status = 'active' and tenant_id <> ${tenantId} limit 1`);
@@ -214,6 +227,8 @@ export async function saveWaSettings(tenant: TenantRecord, body: WaSettingsWrite
     await assertPhoneFree(tenant.id, cand.phoneNumberId!);
     checked = await checkWaCredentials(cand);
     if (!checked.ok) testError(checked);
+    // after the test: only someone holding the app's own secret learns that another center uses it (no oracle)
+    await assertAppFree(platformDb(), tenant.id, cand.appId!);
     if (body.token !== undefined || cand.tokenNeedsReseal) tokenEnc = box.seal(cand.token!, waTokenAad(tenant.dbName));
     if (body.appSecret !== undefined || cand.secretNeedsReseal || !route) secretEnc = box.seal(cand.appSecret!, waAppSecretAad(tenant.id));
   }
@@ -258,6 +273,11 @@ export async function saveWaSettings(tenant: TenantRecord, body: WaSettingsWrite
     if (credsGiven) {
       // the platform part, committed inside the tenant transaction (a failure rolls both back)
       await runInPlatformTx(async (ptx) => {
+        // one app, one center: serialized per app id, then checked again (a concurrent save of the same app)
+        if (appId) {
+          await ptx.execute(sql`select pg_advisory_xact_lock(hashtext(${`ecms:wa_app:${appId}`}))`);
+          await assertAppFree(ptx, tenant.id, appId);
+        }
         try {
           if (route) {
             await ptx.execute(sql`update wa_routes set app_id = ${appId}, app_secret_enc = ${secretEnc}, waba_id = ${wabaId}, phone_number_id = ${phoneNumberId},

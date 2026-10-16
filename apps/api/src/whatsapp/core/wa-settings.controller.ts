@@ -9,8 +9,8 @@
  *                                  sealed only when it passes (422 wa_test_failed / wa_token_invalid / wa_scopes_missing /
  *                                  wa_app_secret_invalid / wa_phone_not_in_waba / 503 wa_graph_unavailable; nothing
  *                                  stored), 503 wa_server_key_missing without ECMS_SECRET_KEY, 409 wa_phone_in_use (the
- *                                  number of another active center). The token sealed in wa_settings (AAD
- *                                  waTokenAad(db)), the App Secret + ids in the platform's wa_routes (AAD
+ *                                  number of another active center), 409 wa_app_in_use (its Meta app: R5 Q5). The
+ *                                  token sealed in wa_settings (AAD waTokenAad(db)), the App Secret + ids in the platform's wa_routes (AAD
  *                                  waAppSecretAad(tenantId); the route + its hook key / verify token created on the first
  *                                  save). `enabled: true` → 409 wa_notice_required / wa_not_configured. A save with
  *                                  credentials or a passing test un-pauses. @AllowReadOnly: in a read_only center only a
