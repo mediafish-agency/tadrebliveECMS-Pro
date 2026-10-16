@@ -146,6 +146,10 @@
     "rotateTitle": "Change the callback URL?",
     "rotateMessage": "The current URL stops at once: statuses and replies do not arrive until receiving is set up again.",
     "rotated": "The callback URL changed. Press “Set up receiving automatically”.",
+    "replace": "Replace the address",
+    "replaceTitle": "Replace the callback address?",
+    "replaceMessage": "This Meta app now sends its WhatsApp notifications to {{host}}. If you replace the address, that system stops receiving them and they come here instead. Do it only if you are sure that system no longer needs them.",
+    "replaced": "The address was replaced and receiving is set up",
     "needsCreds": "Save the connection details first."
   },
   "templates": {

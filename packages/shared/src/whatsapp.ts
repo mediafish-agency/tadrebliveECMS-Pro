@@ -477,7 +477,7 @@ export const WA_TID = {
   templates: 'wa-templates', template: (kind: string) => `wa-template-${kind}`, templatesSubmit: 'wa-templates-submit', templatesSync: 'wa-templates-sync',
   toggle: (key: string) => `wa-toggle-${key}`, sentToday: 'wa-sent-today',
   /** the confirmation dialogs' «تأكيد» buttons: «تفعيل» / «إيقاف», «إلغاء الربط», a new receiving link, «إرسال مرة أخرى» */
-  confirmEnable: 'wa-confirm-enable', disconnectOk: 'wa-disconnect-ok', rotateOk: 'wa-rotate-ok', sendAgain: 'wa-send-again',
+  confirmEnable: 'wa-confirm-enable', disconnectOk: 'wa-disconnect-ok', rotateOk: 'wa-rotate-ok', webhookReplace: 'wa-webhook-replace', webhookReplaceOk: 'wa-webhook-replace-ok', sendAgain: 'wa-send-again',
   /** the send buttons' status chip (reminders, attendance sheet, exam messages, login link dialog) */
   status: (key: string) => `wa-status-${key}`,
   /** the platform console's availability section (key `whatsapp`) */

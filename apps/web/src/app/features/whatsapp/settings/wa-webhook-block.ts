@@ -14,7 +14,9 @@ import { WaSettingsStore } from '../wa-settings.store';
  * OWNER: W1 (Phase 5). «الاستقبال» (Meta's webhook): «رابط الاستقبال» and «رمز التحقق من الاستقبال» with copy buttons (the
  * manual setup), «ضبط الاستقبال تلقائيًا» (POST WA_PATHS.webhook: the app's subscription + the WABA's subscribed_apps),
  * the handshake «تم التحقق من رابط الاستقبال», the last event Meta delivered, and «تغيير الرابط» (asked first: the old
- * URL stops at once).
+ * URL stops at once). An app whose webhook goes to ANOTHER system (wa_app_webhook_in_use {host}) is never taken over by
+ * «ضبط الاستقبال تلقائيًا»: the refusal names the host, and «استبدال العنوان» (asked first, naming it) sends the setup
+ * again with `replace`. The manual URL / verify token stay as they are.
  */
 @Component({
   selector: 'ecms-wa-webhook-block',
@@ -60,7 +62,13 @@ import { WaSettingsStore } from '../wa-settings.store';
                   [loading]="store.isBusy('rotate')" (click)="rotate()" [attr.data-testid]="TID.rotateHook">{{ 'whatsapp.webhook.rotate' | transloco }}</button>
         </div>
         @if (autoError(); as e) {
-          <p class="notice bad" role="alert"><tui-icon icon="@tui.circle-alert" /><span>{{ e }}</span></p>
+          <p class="notice bad" role="alert" [attr.data-testid]="TID.webhookAuto + '-error'"><tui-icon icon="@tui.circle-alert" /><span>{{ e }}</span></p>
+          @if (foreignHost(); as host) {
+            <div class="actions">
+              <button tuiButton type="button" size="s" appearance="secondary" iconStart="@tui.repeat" [disabled]="!!store.busy()"
+                      [loading]="store.isBusy('webhook')" (click)="replace(host)" [attr.data-testid]="TID.webhookReplace">{{ 'whatsapp.webhook.replace' | transloco }}</button>
+            </div>
+          }
         }
         <p class="hint">{{ 'whatsapp.webhook.autoHint' | transloco }} {{ 'whatsapp.webhook.manual' | transloco }}</p>
       }
@@ -93,13 +101,34 @@ export class WaWebhookBlock {
   private toast = inject(Toast);
   private i18n = inject(I18nService);
 
-  /** the automatic setup's refusal (Meta's answer: WA_ERRORS' text) */
+  /** the automatic setup's refusal (Meta's answer: WA_ERRORS' text; `{host}` = the other system's host) */
   protected readonly autoError = computed(() => {
     const r = this.store.webhookResult();
     if (!r || r.ok) return null;
     const code = r.code as WaErrorCode;
-    return code in WA_ERRORS ? this.i18n.l(WA_ERRORS[code].message) : this.i18n.t('errors.generic');
+    return code in WA_ERRORS ? this.i18n.l(WA_ERRORS[code].message).replace('{host}', r.details?.host ?? '-') : this.i18n.t('errors.generic');
   });
+
+  /** the app's webhook goes to ANOTHER system (wa_app_webhook_in_use): its host — «استبدال العنوان» is offered then only */
+  protected readonly foreignHost = computed(() => {
+    const r = this.store.webhookResult();
+    return r && !r.ok && r.code === 'wa_app_webhook_in_use' ? (r.details?.host ?? '-') : null;
+  });
+
+  /** «استبدال العنوان»: asked first, naming the host that stops receiving; then the setup again with `replace` */
+  async replace(host: string): Promise<void> {
+    const ok = await this.confirm.ask({
+      title: this.i18n.t('whatsapp.webhook.replaceTitle'), message: this.i18n.t('whatsapp.webhook.replaceMessage', { host }),
+      confirmText: this.i18n.t('whatsapp.webhook.replace'), danger: true, icon: 'repeat', confirmTestId: WA_TID.webhookReplaceOk,
+    });
+    if (!ok) return;
+    try {
+      const r = await this.store.setupWebhook(true);
+      if (r?.ok) this.toast.success(this.i18n.t('whatsapp.webhook.replaced'));
+    } catch (e) {
+      this.toast.error(e);
+    }
+  }
 
   async auto(): Promise<void> {
     try {

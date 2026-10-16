@@ -10,10 +10,14 @@ import { Injector, runInInjectionContext } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Subject } from 'rxjs';
 import {
-  WA_LIMITS, WA_PATHS, WA_TEMPLATE_KINDS, WA_TEMPLATE_SET_VERSION, WaSettingsWriteSchema, WHATSAPP_PROCESSOR_NOTICE,
+  WA_ERRORS, WA_LIMITS, WA_PATHS, WA_TEMPLATE_KINDS, WA_TEMPLATE_SET_VERSION, WaSettingsWriteSchema, WHATSAPP_PROCESSOR_NOTICE,
   type WaSettingsDto, type WaTemplateDto, type WaTemplatesResponse, type WaTestResult,
 } from '@ecms/shared';
 import { AppContext } from '../../core/context/app-context';
+import { ConfirmService } from '../../core/feedback/confirm.dialog';
+import { Toast } from '../../core/feedback/toast.service';
+import { I18nService } from '../../core/i18n/i18n.service';
+import { WaWebhookBlock } from './settings/wa-webhook-block';
 import { WaSettingsApi } from './wa-settings-api';
 import {
   APP_SECRET_RE, META_ID_RE, TOKEN_RE, canEnable, canTest, connState, enableNeeds, firstFailedCheck, noticeState, sendTemplatesApproved, settingsForm,
@@ -489,5 +493,83 @@ describe('the console\'s availability (platform_settings.whatsapp)', () => {
     expect(waAvailabilityLosses({ allCenters: false, tenantIds: [1] }, { allCenters: true, tenantIds: [] })).toBe('none');
     expect(sameIds([2, 1], [1, 2])).toBe(true);
     expect(sameIds([1], [1, 2])).toBe(false);
+  });
+});
+
+describe('«الاستقبال»: an app whose webhook goes to ANOTHER system (wa_app_webhook_in_use)', () => {
+  /** The block over a real store and a hand-answered HttpClient; the confirm answers `yes`. */
+  function block(yes: boolean) {
+    const calls: { method: string; url: string; body?: unknown; res: Subject<unknown> }[] = [];
+    const req = (method: string) => vi.fn((url: string, body?: unknown) => {
+      const res = new Subject<unknown>();
+      calls.push({ method, url, body, res });
+      return res;
+    });
+    const http = { get: req('GET'), post: req('POST'), put: req('PUT'), delete: req('DELETE') };
+    const confirm = { ask: vi.fn(async () => yes) };
+    const toast = { success: vi.fn(), error: vi.fn() };
+    const i18n = { t: (k: string, p?: Record<string, unknown>) => (p ? `${k} ${JSON.stringify(p)}` : k), l: (x: { ar: string }) => x.ar };
+    const injector = Injector.create({
+      providers: [{ provide: HttpClient, useValue: http }, { provide: AppContext, useValue: { load: vi.fn(async () => undefined) } }, WaSettingsApi, WaSettingsStore,
+        { provide: ConfirmService, useValue: confirm }, { provide: Toast, useValue: toast }, { provide: I18nService, useValue: i18n }],
+    });
+    const store = injector.get(WaSettingsStore);
+    const b = runInInjectionContext(injector, () => new WaWebhookBlock()) as unknown as {
+      autoError(): string | null; foreignHost(): string | null; auto(): Promise<void>; replace(host: string): Promise<void>;
+    };
+    const answer = (i: number, body: unknown) => {
+      calls[i]!.res.next(body);
+      calls[i]!.res.complete();
+    };
+    return { store, b, calls, answer, confirm, toast, tick: () => new Promise((r) => setTimeout(r, 0)) };
+  }
+  const REFUSED = { ok: false, code: 'wa_app_webhook_in_use', details: { host: 'odoo.example.com' }, url: 'u', subscribedAt: null, verifiedAt: null };
+
+  async function refusedFirst(yes: boolean) {
+    const t = block(yes);
+    const load = t.store.load();
+    t.answer(0, connected());
+    t.answer(1, { setVersion: 1, templates: [] });
+    await load;
+    const auto = t.b.auto();
+    expect(t.calls[2]).toMatchObject({ method: 'POST', url: WA_PATHS.webhook, body: {} });
+    t.answer(2, REFUSED);
+    await t.tick();
+    t.answer(3, connected());
+    await auto;
+    return t;
+  }
+
+  it('the refusal names the host (WA_ERRORS\' text, {host} filled) and offers «استبدال العنوان» — no other refusal does', async () => {
+    const t = await refusedFirst(true);
+    expect(t.b.autoError()).toBe(WA_ERRORS.wa_app_webhook_in_use.message.ar.replace('{host}', 'odoo.example.com'));
+    expect(t.b.autoError()).toContain('odoo.example.com');
+    expect(t.b.foreignHost()).toBe('odoo.example.com');
+    expect(t.toast.success).not.toHaveBeenCalled();
+    t.store.webhookResult.set({ ok: false, code: 'wa_graph_unavailable' });
+    expect(t.b.foreignHost()).toBeNull();
+  });
+
+  it('«استبدال العنوان»: asked first, naming the host; confirmed → the setup again with replace: true, then done', async () => {
+    const t = await refusedFirst(true);
+    const r = t.b.replace('odoo.example.com');
+    await t.tick();
+    expect(t.confirm.ask).toHaveBeenCalledWith(expect.objectContaining({ message: 'whatsapp.webhook.replaceMessage {"host":"odoo.example.com"}', danger: true }));
+    expect(t.calls[4]).toMatchObject({ method: 'POST', url: WA_PATHS.webhook, body: { replace: true } });
+    t.answer(4, { ok: true, code: 'ok', url: 'u', subscribedAt: '2026-10-17T08:00:00Z', verifiedAt: '2026-10-17T08:00:01Z' });
+    await t.tick();
+    t.answer(5, connected({ webhook: { ...connected().webhook, verifiedAt: '2026-10-17T08:00:01Z' } }));
+    await r;
+    expect(t.toast.success).toHaveBeenCalledWith('whatsapp.webhook.replaced');
+    expect(t.b.autoError()).toBeNull();
+    expect(t.b.foreignHost()).toBeNull();
+  });
+
+  it('«استبدال العنوان» cancelled: nothing is sent', async () => {
+    const t = await refusedFirst(false);
+    await t.b.replace('odoo.example.com');
+    expect(t.confirm.ask).toHaveBeenCalledTimes(1);
+    expect(t.calls).toHaveLength(4);
+    expect(t.b.foreignHost()).toBe('odoo.example.com');
   });
 });

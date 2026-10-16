@@ -32,8 +32,9 @@ export class WaSettingsApi {
     return this.http.post<WaTestResult>(WA_PATHS.test, body);
   }
 
-  setupWebhook(): Observable<WaWebhookSetupResult> {
-    return this.http.post<WaWebhookSetupResult>(WA_PATHS.webhook, {});
+  /** `replace`: only after the refusal wa_app_webhook_in_use was confirmed («استبدال العنوان») */
+  setupWebhook(replace = false): Observable<WaWebhookSetupResult> {
+    return this.http.post<WaWebhookSetupResult>(WA_PATHS.webhook, replace ? { replace: true } : {});
   }
 
   rotateHook(): Observable<WaSettingsDto> {

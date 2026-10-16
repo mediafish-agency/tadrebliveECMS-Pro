@@ -178,10 +178,13 @@ export class WaSettingsStore {
     }, null);
   }
 
-  /** «ضبط الاستقبال تلقائيًا»: Meta's answer; the saved webhook state is read again either way. */
-  async setupWebhook(): Promise<WaWebhookSetupResult | null> {
+  /**
+   * «ضبط الاستقبال تلقائيًا»: Meta's answer; the saved webhook state is read again either way. `replace` takes over an
+   * app whose webhook goes to another system — only after the refusal wa_app_webhook_in_use and the confirm.
+   */
+  async setupWebhook(replace = false): Promise<WaWebhookSetupResult | null> {
     return this.run('webhook', async () => {
-      const r = await firstValueFrom(this.api.setupWebhook());
+      const r = await firstValueFrom(this.api.setupWebhook(replace));
       this.webhookResult.set(r);
       await this.refresh();
       return r;
