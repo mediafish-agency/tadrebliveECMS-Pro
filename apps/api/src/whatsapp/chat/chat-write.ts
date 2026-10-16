@@ -85,14 +85,14 @@ async function assertCanSend(conn: TenantConn, tenant: Tenant): Promise<void> {
 }
 
 /** Queue one chat send and emit after the commit; resolves the new message's DTO. */
-async function queue(conn: TenantConn, tenant: Tenant, i: Omit<WaQueueMessageInput, 'purpose' | 'idemKey' | 'interactive'> & { clientKey: string }, reopen = false): Promise<{ conversationId: number; messageId: number }> {
+async function queue(conn: TenantConn, tenant: Tenant, i: Omit<WaQueueMessageInput, 'purpose' | 'idemKey' | 'interactive'> & { clientKey: string }, reopen = false): Promise<{ conversationId: number; messageId: number; created: boolean }> {
   const r = await runInTx(async (tx) => {
     const q = await waOutbox.queueMessage(tx, { ...i, purpose: 'chat', idemKey: idemKey(i.clientKey), interactive: true }, tenant);
     if (reopen) await tx.execute(sql`update wa_conversations set status = 'open' where id = ${q.conversationId} and status <> 'open'`);
     return q;
   });
   emitChat(tenant.id, r.conversationId, 'message');
-  return { conversationId: r.conversationId, messageId: r.messageId };
+  return { conversationId: r.conversationId, messageId: r.messageId, created: r.created };
 }
 
 /** The message a reply quotes: one of this thread's that Meta knows (422 otherwise). */
@@ -176,18 +176,25 @@ export async function sendMedia(conn: TenantConn, tenant: Tenant, actor: ChatAct
   const part: Record<string, unknown> = { id: up.metaMediaId };
   if (caption) part['caption'] = caption;
   if (kind === 'document') part['filename'] = safeFilename(filename, up.mediaId, up.mime);
+  /** nothing queued with this upload: its stored copy and row go again (the object first) */
+  const discard = async () => {
+    await privateMedia().delete([up.storageKey]);
+    await conn.execute(sql`delete from wa_media w where w.id = ${up.mediaId} and not exists (select 1 from wa_messages m where m.media_id = w.id)`).catch(() => undefined);
+  };
+  let q: Awaited<ReturnType<typeof queue>>;
   try {
-    const q = await queue(conn, tenant, {
+    q = await queue(conn, tenant, {
       phoneE164: conv.phone, kind, body: caption && maskPortalLoginToken(caption), payload: { type: kind, [kind]: part }, mediaId: up.mediaId,
       clientKey: f.data.clientKey, sentBy: actor.userId,
     });
-    return (await messageById(conn, q.conversationId, q.messageId))!;
   } catch (e) {
-    // nothing queued: the stored copy and its row go again (the object first)
-    await privateMedia().delete([up.storageKey]);
-    await conn.execute(sql`delete from wa_media w where w.id = ${up.mediaId} and not exists (select 1 from wa_messages m where m.media_id = w.id)`).catch(() => undefined);
+    await discard();
     throw e;
   }
+  // the same clientKey won by a concurrent request (a double tap, a retry): ITS message is the answer, this copy is
+  // nobody's (R5: no stored file is ever left without the row that would delete it)
+  if (!q.created) await discard();
+  return (await messageById(conn, q.conversationId, q.messageId))!;
 }
 
 /* ------------------------------------------------------------------ start */
