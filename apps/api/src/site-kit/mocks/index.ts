@@ -12,6 +12,7 @@ import { BENTO_DRAWINGS } from './bento.js';
 import {
   ACCOUNT_UI, ATTENDANCE_UI, CARD_UI, DASHBOARD_UI, KIOSK_UI, POS_UI, RECEIPT_UI, RESULTS_UI, SCREEN_LABELS, STAGE_TOAST, WHATSAPP_UI,
 } from './screens.js';
+import { CENTER_SITE_UI, CHAT_UI, P6_LABELS, PORTAL_UI, SUBSCRIPTION_UI, WA_STATUS_UI } from './screens-p6.js';
 import { OTP_DRAWING, SLUG_DRAWING } from './steps.js';
 
 /** The tadreb.live wordmark (CSS background `/brand/tadreb-live.png`). */
@@ -56,6 +57,11 @@ const SCREENS: Record<MockScreen, { frame: Frame; path: string; ui: { ar: string
   kpis: { frame: 'browser', path: '', ui: DASHBOARD_UI, label: SCREEN_LABELS.kpis },
   kiosk: { frame: 'browser', path: '/kiosk', ui: KIOSK_UI, label: SCREEN_LABELS.kiosk },
   'student-account': { frame: 'browser', path: '/m/student/142', ui: ACCOUNT_UI, label: SCREEN_LABELS.studentAccount },
+  chat: { frame: 'browser', path: '/chat', ui: CHAT_UI, label: P6_LABELS.chat },
+  'wa-status': { frame: 'phone', path: '', ui: WA_STATUS_UI, label: P6_LABELS.waStatus },
+  'center-site': { frame: 'browser', path: '', ui: CENTER_SITE_UI, label: P6_LABELS.centerSite },
+  portal: { frame: 'phone', path: '', ui: PORTAL_UI, label: P6_LABELS.portal },
+  subscription: { frame: 'browser', path: '/subscription', ui: SUBSCRIPTION_UI, label: P6_LABELS.subscription },
 };
 
 /** What a mock screen shows, for its figure's accessible name. */
