@@ -2728,6 +2728,17 @@ whatsapp-qa's 7, which skip themselves outside its own config); **`npx playwrigh
 8 / 8** (door-setup, wa-qa × 6 in Chromium incl. the voice note and the video PLAYING under the production CSP and a
 double click sending one message, wa-qa-iphone in WebKit); `chromium` (dev server, the API's links on 4368) **full, pos,
 kiosk, receipt, marks 5 / 5**. Every database made for these runs was dropped.
+**Re-run on the merge with main** (`a2079f3` = main `b6e7762`, saas-media-prefix's `MEDIA_S3_PREFIX`; fresh `p5f`
+databases, `--maxWorkers=6`, CADDY_BIN set): typechecks clean; vitest on the merge **440 files (439 + 1 skipped), 4662 /
+15 / 0**, and on the final HEAD (+ the prefix spec, + `cli/wa-credentials`' modes and spec, 8 / 8) **442 files, 4672 / 15**
+with one load flake green alone 3 / 3 (`commerce/signup.int` «instant: complete … provisions», the starter pages read
+before they were written; untouched here); script specs **185 / 4**; `-c e2e/whatsapp-qa.config.ts` **8 / 8**. With
+`MEDIA_S3_PREFIX=ecms/media` set for the whatsapp + storage folders: 35 / 39 files green — the 4 others pin the bucket's
+ROOT layout by construction (a `MEDIA_CDN_BASE` without the prefix's path, which env() rightly refuses; the root
+configuration) — and the new `whatsapp/qa/spaces-prefix.int` (3 / 3) proves the inbox's files land at
+`ecms/media/private/t<id>/wa/…` and that «حذف المحادثة» (503 when refused) and retention R25 delete them there, the
+backups beside the folder untouched. The folder runs met `storage/media-epoch.int` / `media-parity.int` afterAll
+timeouts under load, each green 3 / 3 alone.
 
 **Production (the next deploy of int after this branch merges):**
 1. **Migrations:** tenant **0016_wa_indexes** — the two partial indexes (`IF NOT EXISTS`, SHARE on wa_messages /
