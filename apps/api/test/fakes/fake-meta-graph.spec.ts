@@ -122,6 +122,24 @@ describe('the fake Meta Graph: credentials', () => {
     expect((await graph('POST', `${A.wabaId}/subscribed_apps`)).json).toEqual({ success: true });
     expect((await graph('GET', `${A.wabaId}/subscribed_apps`)).json.data).toHaveLength(1);
   });
+
+  it('GET the app\'s subscriptions: none, ours after the POST, another system\'s (a test sets it), inactive, an error', async () => {
+    const list = async (secret = A.appSecret) => {
+      const r = await fetch(`${meta.url}/${V}/${A.appId}/subscriptions?access_token=${A.appId}|${secret}`);
+      return { status: r.status, json: (await r.json()) as Record<string, any> };
+    };
+    expect((await list()).json).toEqual({ data: [] });
+    await subscribe();
+    expect((await list()).json.data).toEqual([{ object: 'whatsapp_business_account', callback_url: hookUrl, active: true, fields: [{ name: 'messages', version: 'v26.0' }, { name: 'message_template_status_update', version: 'v26.0' }] }]);
+    await control('/__accounts', { phoneNumberId: A.phoneNumberId, callbackUrl: 'https://odoo.example.com/whatsapp/webhook/abc?db=prod' });
+    expect((await list()).json.data[0]).toMatchObject({ callback_url: 'https://odoo.example.com/whatsapp/webhook/abc?db=prod', active: true });
+    await control('/__accounts', { phoneNumberId: A.phoneNumberId, callbackActive: false });
+    expect((await list()).json.data[0]).toMatchObject({ active: false });
+    const wrong = await list('wrong');
+    expect([wrong.status, wrong.json.error.code]).toEqual([400, 190]);
+    await control('/__faults', { path: '/subscriptions', kind: 'http500' });
+    expect((await list()).status).toBe(500);
+  });
 });
 
 describe('the fake Meta Graph: templates', () => {

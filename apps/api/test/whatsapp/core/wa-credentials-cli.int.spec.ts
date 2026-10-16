@@ -114,6 +114,23 @@ describe.skipIf(!w.up)('cli/wa-credentials', () => {
     await noSecretPrinted();
   });
 
+  it('--setup-webhook never takes over another system\'s webhook (refused with its host only); --replace-foreign does, only with --setup-webhook', async () => {
+    await connect(w, 'a', { webhook: false, enable: false });
+    const ODOO = 'https://odoo.example.com/whatsapp/webhook/8f3k2?db=production';
+    await w.control('/__accounts', { phoneNumberId: A.phoneNumberId, callbackUrl: ODOO });
+    const refused = await cli(['--tenant', slug(), '--setup-webhook']);
+    expect(refused).toMatchObject({ code: 1, out: [] });
+    expect(refused.err).toEqual(['refused: wa_app_webhook_in_use {"host":"odoo.example.com"}']);
+    expect((await w.control<any[]>('/__accounts')).find((x) => x.phoneNumberId === A.phoneNumberId)!.callbackUrl).toBe(ODOO);
+    await expect(cli(['--tenant', slug(), '--status', '--replace-foreign'])).rejects.toThrow(/--replace-foreign goes with --setup-webhook only/);
+    const r = await cli(['--tenant', slug(), '--setup-webhook', '--replace-foreign']);
+    expect(r).toMatchObject({ code: 0, err: [] });
+    expect(r.out).toEqual([expect.stringMatching(/^webhook https?:\/\/\S+\[key\]: verified yes, subscribed yes$/)]);
+    const audits = await rowsOf(w.a, sql`select changes from audit_log where model = 'wa-settings' order by id desc limit 1`);
+    expect(audits[0].changes).toEqual({ webhookSubscribed: true, replacedHost: 'odoo.example.com' });
+    await noSecretPrinted();
+  });
+
   it('--submit-templates: the set goes to Meta, then the list (pending, approved by the webhooks); refused without credentials', async () => {
     const none = await cli(['--tenant', slug(), '--submit-templates']);
     expect(none).toMatchObject({ code: 1, out: [] });

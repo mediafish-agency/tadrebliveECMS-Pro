@@ -22,9 +22,12 @@
  *                                  frees its number).
  *   POST   settings/test           WaTestRequest → WaTestResult (debug_token: scopes, expiry, the App Secret proven;
  *                                  the phone's fields; the phone in the WABA). Throttled. Records last_test_*.
- *   POST   settings/webhook        WaWebhookSetupResult «ضبط الاستقبال تلقائيًا»: POST /{app}/subscriptions (the
- *                                  callback = waHookUrl(platform origin, key), the verify token) + POST
- *                                  /{waba}/subscribed_apps.
+ *   POST   settings/webhook        WaWebhookSetupRequest → WaWebhookSetupResult «ضبط الاستقبال تلقائيًا»: GET
+ *                                  /{app}/subscriptions first — an active whatsapp_business_account callback that is
+ *                                  not ours (another system's) answers {ok: false, code: wa_app_webhook_in_use,
+ *                                  details: {host}} unless `replace: true` (after the confirm) —, then POST
+ *                                  /{app}/subscriptions (the callback = waHookUrl(platform origin, key), the verify
+ *                                  token) + POST /{waba}/subscribed_apps.
  *   POST   settings/rotate-hook    WaSettingsDto: a new key and verify token (the old URL stops at once); @AllowReadOnly.
  *   POST   settings/register       WaRegisterRequest → WaSettingsDto «تسجيل الرقم» (POST /{phone}/register; the PIN is
  *                                  used once, never stored or logged). Throttled.
@@ -35,7 +38,7 @@
  */
 import { Body, Controller, Delete, Get, HttpCode, Post, Put } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { WaAcceptNoticeSchema, WaRegisterSchema, WaSettingsWriteSchema, WaTestSchema, type WaSettingsDto, type WaTestResult, type WaWebhookSetupResult } from '@ecms/shared';
+import { WaAcceptNoticeSchema, WaRegisterSchema, WaSettingsWriteSchema, WaTestSchema, WaWebhookSetupSchema, type WaSettingsDto, type WaTestResult, type WaWebhookSetupResult } from '@ecms/shared';
 import type { z } from 'zod';
 import { AllowReadOnly, Can, WaDisconnect, WaManage } from '../../auth/decorators.js';
 import { accessModeOf } from '../../auth/subscription-access.js';
@@ -92,9 +95,9 @@ export class WaSettingsController {
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('webhook')
   @HttpCode(200)
-  webhook(): Promise<WaWebhookSetupResult> {
+  webhook(@Body(new ZodPipe(WaWebhookSetupSchema)) body: z.infer<typeof WaWebhookSetupSchema>): Promise<WaWebhookSetupResult> {
     const u = assertWaManage();
-    return setupWaWebhook(currentTenant(), actorOf(u));
+    return setupWaWebhook(currentTenant(), actorOf(u), { replace: body.replace === true });
   }
 
   @Can('whatsapp:manage')
