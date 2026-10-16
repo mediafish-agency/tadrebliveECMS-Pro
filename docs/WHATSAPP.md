@@ -194,6 +194,11 @@ sooner than stated: within the notice as written.)
 - **One Meta app, one center**: a Meta app has ONE webhook address, so an app id another center's active connection
   uses is refused (409 `wa_app_in_use`, once the credentials passed the test — no oracle without the app's secret): a
   second center can never move the first one's events to its own hook. Like the number (409 `wa_phone_in_use`).
+- **Another system's webhook is never taken over**: «ضبط الاستقبال تلقائيًا» first reads the app's subscriptions
+  (`GET /{app}/subscriptions`); an ACTIVE `whatsapp_business_account` callback that is not ours (the platform hook
+  origin + `/api/public/wa/hook/`, any key) — an Odoo, another platform — answers `wa_app_webhook_in_use` with its host
+  only (never its path or query), and nothing is subscribed. «استبدال العنوان» (the settings, behind a confirm naming the
+  host; the CLI's `--setup-webhook --replace-foreign`) replaces it on purpose, audited with the host it replaced.
 - **Isolation**: one database per center; the platform setting gates every route (404 before any handler); teachers
   refused everywhere (§4); a center's private key prefix (`t<id>/wa/`) — the purge never deletes a key outside it.
 - **Media**: the type is **sniffed** against an allow-list (a declared type is never trusted: an executable sent as a PDF
@@ -363,7 +368,9 @@ deck `docs/design/copy/help/12-whatsapp-business.md`). Its steps:
    accepts the notice. Needed: a Meta business account (verified preferably), a number not on the WhatsApp phone apps, a
    payment method (Meta charges the center for template messages).
 1. **The app**: developers.facebook.com → «My Apps» → «Create App» → type «Business», linked to the center's business
-   account → add «WhatsApp» → «Set up» (creates / picks the WABA).
+   account → add «WhatsApp» → «Set up» (creates / picks the WABA). **An app dedicated to ECMS for this center** — never
+   the app another system such as Odoo already uses (an app has one receiving address: that system would stop
+   receiving), and one app per center (`wa_app_in_use`).
 2. **The number**: «API Setup» → «Add phone number» (display name reviewed by Meta, verify by code) → «Two-step
    verification» PIN (6 digits, kept for step 5) → the payment method.
 3. **System user and permanent token**: «Business settings» → «System users» → «Add» (Admin) → «Assign assets» (the app
@@ -381,9 +388,11 @@ deck `docs/design/copy/help/12-whatsapp-business.md`). Its steps:
 10. **Test**: an absence message → «تم التسليم» / «تمت القراءة» → a reply reaches «محادثات واتساب».
 Then: what to do when direct sending pauses, and what «إلغاء الربط» deletes.
 
-**Not in the article yet** (the final follow-up's rule; the settings already say it when it happens): **one Meta app per
-center** — an app already connected to another center is refused («تطبيق Meta هذا مربوط بمركز آخر…», 409
-`wa_app_in_use`). **[owner]** add one line to step 1 at the next revision of the article (copy deck + CMS).
+**A dedicated app** (step 1's note in the article since saas-wa-guard; it closes the open «one app per center» line):
+use a Meta app created for ECMS for this center, never the app another system such as Odoo already uses — «ضبط
+الاستقبال تلقائيًا» refuses to take its webhook over (`wa_app_webhook_in_use` {host}), and an app of another center is
+refused at save (`wa_app_in_use`). **[owner]** production's CMS is not empty: the content team updates the published
+article from the copy deck (step 1's note).
 
 **Production (the seed request).** The CMS seed runs only into an empty CMS (`cms/seed/seed.ts`), so the article does
 not reach production by itself. The content team (console role `content`) creates it once in «محتوى الموقع» → help
