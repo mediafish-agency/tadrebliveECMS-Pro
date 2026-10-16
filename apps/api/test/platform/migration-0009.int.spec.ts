@@ -91,7 +91,7 @@ describe.skipIf(!up)('platform migration 0009_cms_sync (integration)', () => {
     } finally {
       await admin.end();
     }
-  });
+  }, 60_000);
 
   it('creates cms_sync_state; reruns and a later migrate change nothing', async () => {
     expect(await q(`select 1 from information_schema.tables where table_name = $1`, [TABLE])).toHaveLength(0);

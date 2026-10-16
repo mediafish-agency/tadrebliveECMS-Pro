@@ -122,11 +122,12 @@ describe.skipIf(!cms.up)('cms-sync (integration, throw-away platform DB)', () =>
     registerCmsHooks();
   });
 
+  // dropping the database waits for other suites' load on the shared Postgres
   afterAll(async () => {
     await site?.close();
     await cms.end();
     removeTestFilesDir();
-  });
+  }, 60_000);
 
   const sync = (opts: Partial<CmsSyncOptions> = {}): Promise<CmsSyncOutcome> => {
     lines.length = 0;
