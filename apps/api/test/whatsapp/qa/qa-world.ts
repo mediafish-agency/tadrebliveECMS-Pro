@@ -334,7 +334,7 @@ export async function openQaWorld(o: { listed?: boolean } = {}): Promise<QaWorld
       if (opts.token) headers['authorization'] = `Bearer ${opts.token}`;
       else if (opts.who !== null) headers['authorization'] = `Bearer ${await token(opts.who ?? 'admin', host)}`;
       if (opts.body !== undefined || typeof opts.raw === 'string') headers['content-type'] ??= 'application/json';
-      const res = await fetch(base + path, { method, headers, body: (opts.raw as BodyInit | undefined) ?? (opts.body === undefined ? undefined : JSON.stringify(opts.body)) });
+      const res = await fetch(base + path, { method, headers, body: (opts.raw as RequestInit['body']) ?? (opts.body === undefined ? undefined : JSON.stringify(opts.body)) });
       const bytes = Buffer.from(await res.arrayBuffer());
       const text = bytes.toString('utf8');
       let json: any = null;
