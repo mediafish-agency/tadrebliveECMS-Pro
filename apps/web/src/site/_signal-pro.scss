@@ -187,6 +187,11 @@ main > section + section { content-visibility: auto; contain-intrinsic-size: aut
 }
 .tag-soon { background: var(--sp-info-bg); color: var(--sp-info); }
 .tag-ok { background: var(--sp-ok-bg); color: var(--sp-ok); }
+/* Phase 6 `badge`: «جديد» beside an item's title */
+.tag-new {
+  margin-inline-start: var(--sp-2); padding: 1px 9px; vertical-align: 0.15em;
+  font-size: 12px; font-weight: 600; background: var(--sp-signal-soft); color: var(--sp-signal-pressed);
+}
 
 .checks { display: grid; gap: var(--sp-3); padding: 0; list-style: none; }
 .checks li { position: relative; padding-inline-start: 30px; }

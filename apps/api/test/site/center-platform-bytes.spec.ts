@@ -7,16 +7,24 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { platformFingerprints } from './center-platform-renders.js';
 
-/** Recorded on 15ba05d (`git archive 15ba05d apps/api/src/site-kit apps/api/test/site/fixtures.ts`). */
+/**
+ * Recorded on 15ba05d (`git archive 15ba05d apps/api/src/site-kit apps/api/test/site/fixtures.ts`). Phase 6 step 0 added
+ * five mock screens, so the showcase's second page grew and a third one exists (`page-1`, `page-2`, re-recorded with
+ * the contract commit's site-kit); every other entry is still the base's.
+ */
 const BASE: Readonly<Record<string, string>> = {
   'page-0-ar': 'a44f338779d41813',
   'preview-0-ar': 'f628d29844d7e6dd',
   'page-0-en': '6d1ff3a1975a3674',
   'preview-0-en': 'd445a770db0dd47f',
-  'page-1-ar': 'ab4c2eac890d090b',
-  'preview-1-ar': 'd10862d8e89071fe',
-  'page-1-en': 'c83a621e7b819f3f',
-  'preview-1-en': 'e9923f7033b9f5c9',
+  'page-1-ar': '3ec845174d654029',
+  'preview-1-ar': '5e36f93f47b75851',
+  'page-1-en': 'c8db4d1d90891f00',
+  'preview-1-en': '01c0654f4e648f79',
+  'page-2-ar': '5c8f692f8718c980',
+  'preview-2-ar': 'a3e7ad2b733c2a87',
+  'page-2-en': 'dcf966d9ce8c9050',
+  'preview-2-en': '6ce783dbfd788ca6',
   'view-blog-index-ar': '0283e876af094d1d',
   'view-blog-index-en': '7f70a07fd2e9410e',
   'view-blog-tag-ar': 'd575188bd0dc4024',
