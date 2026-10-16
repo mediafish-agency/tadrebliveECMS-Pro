@@ -76,6 +76,29 @@ describe('env: Phase 5 keys (media storage, the Graph API)', () => {
     expect(issues({ MEDIA_S3_BUCKET: 'Bad_Bucket' })).toEqual(['MEDIA_S3_BUCKET']);
   });
 
+  it('MEDIA_S3_PREFIX: a plain folder; MEDIA_CDN_BASE carries it as its path (and has no path without it)', () => {
+    const shared = { ...SPACES, MEDIA_S3_BUCKET: 'ecms-backups', MEDIA_S3_PREFIX: 'ecms/media', MEDIA_CDN_BASE: 'https://ecms-backups.fra1.cdn.digitaloceanspaces.com/ecms/media' };
+    expect(issues(shared)).toEqual([]);
+    expect(parseEnv({ ...BASE, ...shared }).MEDIA_S3_PREFIX).toBe('ecms/media');
+    expect(issues({ ...shared, MEDIA_CDN_BASE: `${shared.MEDIA_CDN_BASE}/` })).toEqual([]);
+    expect(issues({ ...shared, NODE_ENV: 'production' })).toEqual([]);
+    expect(parseEnv({ ...BASE, ...SPACES, MEDIA_S3_PREFIX: '' }).MEDIA_S3_PREFIX).toBeUndefined();
+    for (const bad of ['/ecms/media', 'ecms/media/', 'ecms//media', 'ecms/../media', 'ecms/./media', '..', 'Ecms/Media', 'ecms media', 'ecms/me"dia', 'ecms\\media', 'ecms/{media}', `${'a'.repeat(101)}`]) {
+      expect(issues({ ...shared, MEDIA_S3_PREFIX: bad }), bad).toContain('MEDIA_S3_PREFIX');
+    }
+    expect(issues({ ...shared, MEDIA_S3_PREFIX: 'a'.repeat(100), MEDIA_CDN_BASE: `https://cdn.example/${'a'.repeat(100)}` })).toEqual([]);
+    // the base's path must be the prefix: the CDN serves a key at its own path
+    expect(issues({ ...shared, MEDIA_CDN_BASE: 'https://ecms-backups.fra1.cdn.digitaloceanspaces.com' })).toEqual(['MEDIA_CDN_BASE']);
+    expect(issues({ ...shared, MEDIA_CDN_BASE: 'https://ecms-backups.fra1.cdn.digitaloceanspaces.com/ecms' })).toEqual(['MEDIA_CDN_BASE']);
+    expect(issues({ ...shared, MEDIA_CDN_BASE: 'https://ecms-backups.fra1.cdn.digitaloceanspaces.com/ecms/media/files' })).toEqual(['MEDIA_CDN_BASE']);
+    expect(issues({ ...SPACES, MEDIA_CDN_BASE: 'https://ecms-media.fra1.cdn.digitaloceanspaces.com/ecms/media' })).toEqual(['MEDIA_CDN_BASE']);
+    for (const bad of ['https://cdn.example/ecms/../media', 'https://cdn.example/ecms//media', 'https://cdn.example/ecms/media?x=1', 'https://cdn.example/ecms/media#x', 'https://cdn.example/Ecms/media', 'https://cdn.example/ecms/me dia']) {
+      expect(issues({ ...shared, MEDIA_CDN_BASE: bad }), bad).toContain('MEDIA_CDN_BASE');
+    }
+    // the keys may be written before the flip with local storage: the same checks apply
+    expect(issues({ ...shared, MEDIA_STORAGE: 'local', MEDIA_CDN_BASE: 'https://cdn.example' })).toEqual(['MEDIA_CDN_BASE']);
+  });
+
   it('https in production for the bucket, the CDN and the Graph API; a version like v26.0', () => {
     const prod = { NODE_ENV: 'production' };
     expect(issues({ ...prod, ...SPACES })).toEqual([]);

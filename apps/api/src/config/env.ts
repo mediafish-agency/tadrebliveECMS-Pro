@@ -13,6 +13,15 @@ const flag = (fallback: boolean) => z.preprocess((v) => {
 /** base64 of exactly 32 bytes (`openssl rand -base64 32`). */
 export const isSecretKey = (v: string): boolean => /^[A-Za-z0-9+/_-]+={0,2}$/.test(v) && Buffer.from(v, 'base64').length === 32;
 
+/**
+ * MEDIA_S3_PREFIX: the folder of the bucket the media live under (`ecms/media`) — lowercase letters, digits, `_`, `-`
+ * and `/` between segments: no leading or trailing slash, no `//`, no `.` (so no `..`), at most 100 characters. The
+ * same rule in scripts/ops/media-setup.sh, deploy/ecms-backup.sh (MEDIA_REMOTE) and deploy/local-caddy/run.sh.
+ */
+export const isMediaS3Prefix = (v: string): boolean => v.length <= 100 && /^[a-z0-9_-]+(?:\/[a-z0-9_-]+)*$/.test(v);
+/** MEDIA_CDN_BASE: an http(s) origin, optionally followed by the prefix's path (`https://<cdn host>/ecms/media`). */
+const CDN_BASE_RE = /^https?:\/\/[^\s/]+(?:\/[a-z0-9_-]+)*\/?$/;
+
 const EnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   PORT: z.coerce.number().default(3000),
@@ -90,13 +99,25 @@ const EnvSchema = z.object({
   MEDIA_S3_ENDPOINT: optionalText.refine((v) => v === undefined || /^https?:\/\/[^\s/]+\/?$/.test(v), 'MEDIA_S3_ENDPOINT must be an http(s) origin'),
   /** the bucket's region, e.g. fra1 */
   MEDIA_S3_REGION: optionalText.refine((v) => v === undefined || /^[a-z0-9-]{2,32}$/.test(v), 'MEDIA_S3_REGION: lowercase letters, digits and -'),
-  /** the media bucket (its own: never the backups' bucket) */
+  /**
+   * the media bucket: its own, or the backups' one with MEDIA_S3_PREFIX (the owner's choice, docs/OPS.md §12.4: the media
+   * under `ecms/media/`, beside the backups' encrypted names)
+   */
   MEDIA_S3_BUCKET: optionalText.refine((v) => v === undefined || /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(v), 'MEDIA_S3_BUCKET is not a bucket name'),
-  /** a «Limited access» key with read / write / delete on that bucket only (scripts/ops/media-setup.sh writes both) */
+  /**
+   * the folder of the bucket every media key lives under (`ecms/media` → `ecms/media/files/<rel>`, `ecms/media/private/<rel>`);
+   * unset = the bucket's root (`files/…`, `private/…`). The stores never touch a key outside it (core/storage/spaces-store.ts).
+   */
+  MEDIA_S3_PREFIX: optionalText.refine((v) => v === undefined || isMediaS3Prefix(v), 'MEDIA_S3_PREFIX: lowercase letters, digits, _ - and / between them (no leading or trailing /, no //, no ., at most 100)'),
+  /** a key with read / write / delete on that bucket (scripts/ops/media-setup.sh writes both) */
   MEDIA_S3_KEY: optionalText,
   MEDIA_S3_SECRET: optionalText,
-  /** the CDN origin public media are linked through (BootResponse.mediaBase, the renderer's mediaHref), e.g. https://<bucket>.<region>.cdn.digitaloceanspaces.com */
-  MEDIA_CDN_BASE: optionalText.refine((v) => v === undefined || /^https?:\/\/[^\s/]+\/?$/.test(v), 'MEDIA_CDN_BASE must be an http(s) origin'),
+  /**
+   * where public media are linked (BootResponse.mediaBase, the renderer's mediaHref: `<base>/files/<rel>`): the CDN's
+   * origin, e.g. https://<bucket>.<region>.cdn.digitaloceanspaces.com, followed by `/<MEDIA_S3_PREFIX>` when one is set
+   * (the CDN serves every key at its own path). The CSPs allow its origin only (site-kit/csp.ts mediaOriginOf).
+   */
+  MEDIA_CDN_BASE: optionalText.refine((v) => v === undefined || CDN_BASE_RE.test(v), 'MEDIA_CDN_BASE must be an http(s) origin, optionally with the prefix path'),
   /** private media with local storage (the inbox's files; default DATA_DIR/private-media) — NEVER under FILES_DIR (Caddy serves that) */
   PRIVATE_MEDIA_DIR: optionalText,
   /** Meta's Graph API (the centers' WhatsApp Business). Fixed per deployment, never from tenant input; https in production */
@@ -123,6 +144,22 @@ const EnvSchema = z.object({
   if (e.MEDIA_STORAGE === 'spaces') {
     for (const key of ['MEDIA_S3_ENDPOINT', 'MEDIA_S3_REGION', 'MEDIA_S3_BUCKET', 'MEDIA_S3_KEY', 'MEDIA_S3_SECRET', 'MEDIA_CDN_BASE'] as const) {
       if (!e[key]) ctx.addIssue({ code: 'custom', path: [key], message: `MEDIA_STORAGE=spaces needs ${key}` });
+    }
+  }
+  // the CDN serves a key at its own path: the base's path is the prefix (`/ecms/media`), and nothing without one
+  if (e.MEDIA_CDN_BASE) {
+    let path: string | null = null;
+    try {
+      path = new URL(e.MEDIA_CDN_BASE).pathname.replace(/\/+$/, '');
+    } catch {
+      /* not a URL: its own refinement names it */
+    }
+    const want = e.MEDIA_S3_PREFIX ? `/${e.MEDIA_S3_PREFIX}` : '';
+    if (path !== null && path !== want) {
+      ctx.addIssue({
+        code: 'custom', path: ['MEDIA_CDN_BASE'],
+        message: want ? `MEDIA_CDN_BASE must end with ${want} (MEDIA_S3_PREFIX), e.g. https://<cdn host>${want}` : 'MEDIA_CDN_BASE has a path but MEDIA_S3_PREFIX is not set: the path must be the prefix',
+      });
     }
   }
   if (!!e.MEDIA_S3_KEY !== !!e.MEDIA_S3_SECRET) {

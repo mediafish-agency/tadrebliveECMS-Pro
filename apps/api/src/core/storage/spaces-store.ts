@@ -1,11 +1,15 @@
 /**
  * OWNER: S1 (storage + CDN). The `spaces` ObjectStore (object-store.ts): DigitalOcean Spaces over its S3 API, signed with
- * aws4fetch (SigV4; no SDK), `MEDIA_S3_{ENDPOINT,REGION,BUCKET,KEY,SECRET}`, path-style URLs
- * (`<endpoint>/<bucket>/<key>`).
- *   public  → bucket key `files/<key>`, `x-amz-acl: public-read`, Cache-Control PUBLIC_CACHE_CONTROL (immutable), served by
- *             the CDN at `MEDIA_CDN_BASE/files/<key>` (= @ecms/shared mediaHref of `/files/<key>`);
- *   private → bucket key `private/<key>`, `x-amz-acl: private` (the CDN and anonymous reads answer 403), read back only by
- *             the API with a signed request.
+ * aws4fetch (SigV4; no SDK), `MEDIA_S3_{ENDPOINT,REGION,BUCKET,PREFIX,KEY,SECRET}`, path-style URLs
+ * (`<endpoint>/<bucket>/<key>`). Every bucket key starts with `<MEDIA_S3_PREFIX>/` when a prefix is set (the media in a
+ * folder of a shared bucket, e.g. `ecms/media/` beside the backups' encrypted names; docs/OPS.md §12.4), nothing when not:
+ *   public  → bucket key `[<prefix>/]files/<key>`, `x-amz-acl: public-read`, Cache-Control PUBLIC_CACHE_CONTROL
+ *             (immutable), served by the CDN at `MEDIA_CDN_BASE/files/<key>` (= @ecms/shared mediaHref of `/files/<key>`;
+ *             the base carries the prefix's path: `https://<cdn host>/<prefix>`);
+ *   private → bucket key `[<prefix>/]private/<key>`, `x-amz-acl: private` (the CDN and anonymous reads answer 403), read
+ *             back only by the API with a signed request.
+ * A store NEVER builds a request for a key outside its own prefix: every object URL, listing and DeleteObjects key goes
+ * through `own()`, which refuses anything else (a key with `..`, an absolute one: assertObjectKey first).
  * Every PUT carries Content-MD5 (the bucket refuses a corrupted body) and its answer's ETag must be that MD5. At most
  * PUT_CONCURRENCY (4) uploads run at once in this process (the media services' writeMediaFiles, the CLIs); a failed
  * PUT throws (the media services answer 503 media_storage_unavailable, and write their rows only after the PUTs).
@@ -23,10 +27,10 @@ import { createHash } from 'node:crypto';
 import { Readable } from 'node:stream';
 import type { ReadableStream as WebReadableStream } from 'node:stream/web';
 import { AwsClient } from 'aws4fetch';
-import { env, type Env } from '../../config/env.js';
+import { env, isMediaS3Prefix, type Env } from '../../config/env.js';
 import { assertObjectKey, PUBLIC_CACHE_CONTROL, type MediaVisibility, type ObjectBody, type ObjectHead, type ObjectStore, type PutOptions } from './object-store.js';
 
-/** The bucket prefix of each visibility (the CDN serves `files/`; `private/` is never public). */
+/** The key prefix of each visibility below the store's root (the CDN serves `files/`; `private/` is never public). */
 export const SPACES_PREFIX: Readonly<Record<MediaVisibility, string>> = { public: 'files/', private: 'private/' };
 /** Uploads at once, per process (the plan's «≤ 4»: the 2 GB VPS, Spaces' per-bucket rate). */
 export const PUT_CONCURRENCY = 4;
@@ -36,6 +40,8 @@ export interface SpacesConfig {
   endpoint: string;
   region: string;
   bucket: string;
+  /** MEDIA_S3_PREFIX: the folder every key lives under (`ecms/media`; no leading or trailing slash); '' / absent = the root */
+  prefix?: string;
   key: string;
   secret: string;
 }
@@ -158,10 +164,21 @@ function failureCode(e: unknown): string {
 }
 
 /** MEDIA_S3_* (env.ts checks them at boot when MEDIA_STORAGE=spaces); a clear error that names keys, never values. */
-export function spacesConfigFromEnv(e: Pick<Env, 'MEDIA_S3_ENDPOINT' | 'MEDIA_S3_REGION' | 'MEDIA_S3_BUCKET' | 'MEDIA_S3_KEY' | 'MEDIA_S3_SECRET'> = env()): SpacesConfig {
+export function spacesConfigFromEnv(
+  e: Pick<Env, 'MEDIA_S3_ENDPOINT' | 'MEDIA_S3_REGION' | 'MEDIA_S3_BUCKET' | 'MEDIA_S3_PREFIX' | 'MEDIA_S3_KEY' | 'MEDIA_S3_SECRET'> = env(),
+): SpacesConfig {
   const missing = (['MEDIA_S3_ENDPOINT', 'MEDIA_S3_REGION', 'MEDIA_S3_BUCKET', 'MEDIA_S3_KEY', 'MEDIA_S3_SECRET'] as const).filter((k) => !e[k]);
   if (missing.length) throw new Error(`the Spaces media store needs ${missing.join(', ')} (docs/OPS.md §12.4)`);
-  return { endpoint: e.MEDIA_S3_ENDPOINT!, region: e.MEDIA_S3_REGION!, bucket: e.MEDIA_S3_BUCKET!, key: e.MEDIA_S3_KEY!, secret: e.MEDIA_S3_SECRET! };
+  return {
+    endpoint: e.MEDIA_S3_ENDPOINT!, region: e.MEDIA_S3_REGION!, bucket: e.MEDIA_S3_BUCKET!, prefix: e.MEDIA_S3_PREFIX ?? '', key: e.MEDIA_S3_KEY!, secret: e.MEDIA_S3_SECRET!,
+  };
+}
+
+/** The store root of a prefix: `ecms/media` → `ecms/media/`, '' → '' (the bucket's root). A bad prefix throws. */
+export function spacesRoot(prefix: string | undefined): string {
+  if (!prefix) return '';
+  if (!isMediaS3Prefix(prefix)) throw new Error('spaces: MEDIA_S3_PREFIX is not a prefix (lowercase letters, digits, _ - and / between them)');
+  return `${prefix}/`;
 }
 
 /* ------------------------------------------------------------------ the store */
@@ -171,6 +188,9 @@ const putSlots = new Limiter(PUT_CONCURRENCY);
 
 export class SpacesStore implements ObjectStore {
   readonly kind = 'spaces' as const;
+  /** the folder of the bucket this deployment's media live in: `<MEDIA_S3_PREFIX>/`, or '' (the bucket's root) */
+  readonly root: string;
+  /** this store's own key prefix: root + `files/` | `private/` — no request ever names a key outside it */
   readonly prefix: string;
   readonly bucket: string;
   /** the signer holds the key and the secret: never enumerable (no log line, inspection or JSON of a store shows them) */
@@ -180,7 +200,8 @@ export class SpacesStore implements ObjectStore {
   private readonly t: SpacesTimeouts;
 
   constructor(readonly visibility: MediaVisibility, cfg: SpacesConfig, timeouts: Partial<SpacesTimeouts> = {}) {
-    this.prefix = SPACES_PREFIX[visibility];
+    this.root = spacesRoot(cfg.prefix);
+    this.prefix = this.root + SPACES_PREFIX[visibility];
     this.bucket = cfg.bucket;
     // retries: 0 — aws4fetch would retry 10 times; this store retries once, itself, with a timeout per try
     Object.defineProperty(this, 'aws', {
@@ -190,14 +211,27 @@ export class SpacesStore implements ObjectStore {
     this.t = { ...DEFAULT_TIMEOUTS, ...timeouts };
   }
 
-  /** The bucket key of a store key (checked: relative, no `..`). */
+  /** The bucket key of a store key (checked: relative, no `..`; below this store's prefix). */
   bucketKey(key: string): string {
     assertObjectKey(key);
-    return this.prefix + key;
+    return this.own(this.prefix + key);
+  }
+
+  /**
+   * A bucket key this store may name in a request: below its own prefix (`[<MEDIA_S3_PREFIX>/]files/…` | `…private/…`),
+   * with no `.` / `..` / empty segment. Anything else throws before a request exists (the shared bucket's other
+   * objects — the backups — are never read, listed, written or deleted). `list` may name the prefix itself.
+   */
+  private own(bucketKey: string, o: { list?: boolean } = {}): string {
+    const below = bucketKey.startsWith(this.prefix) ? bucketKey.slice(this.prefix.length) : null;
+    const segments = below?.replace(/\/$/, '').split('/') ?? [];
+    const ok = below !== null && !bucketKey.includes('\\') && (below === '' ? !!o.list : segments.every((s) => s !== '' && s !== '.' && s !== '..'));
+    if (!ok) throw new Error('object store: outside the prefix');
+    return bucketKey;
   }
 
   private url(bucketKey: string): string {
-    return `${this.base}/${bucketKey.split('/').map(encodeURIComponent).join('/')}`;
+    return `${this.base}/${this.own(bucketKey).split('/').map(encodeURIComponent).join('/')}`;
   }
 
   /**
@@ -328,8 +362,8 @@ export class SpacesStore implements ObjectStore {
    * DeleteResult (then the caller deletes them one by one).
    */
   private async deleteBatch(bks: readonly string[]): Promise<[string, string][] | null> {
-    const body = Buffer.from(`<?xml version="1.0" encoding="UTF-8"?><Delete><Quiet>true</Quiet>${bks.map((k) => `<Object><Key>${xmlEsc(k)}</Key></Object>`).join('')}</Delete>`);
     try {
+      const body = Buffer.from(`<?xml version="1.0" encoding="UTF-8"?><Delete><Quiet>true</Quiet>${bks.map((k) => `<Object><Key>${xmlEsc(this.own(k))}</Key></Object>`).join('')}</Delete>`);
       const xml = await this.request('delete', `${bks.length} keys`, `${this.base}?delete`, {
         method: 'POST', headers: { 'content-type': 'application/xml', 'content-md5': md5(body, 'base64') }, body,
       }, [200], (res) => res.text());
@@ -344,14 +378,15 @@ export class SpacesStore implements ObjectStore {
     console.warn(JSON.stringify({ level: 'warn', msg: 'object not removed', store: `spaces:${this.visibility}`, key, err: e instanceof Error ? e.message : String(e) }));
   }
 
-  /** Every object below `prefix` (relative to the store's own prefix), in key order, 1000 a page. */
+  /** Every object below `prefix` (relative to the store's own prefix), in key order, 1000 a page; never outside it. */
   async *list(prefix = ''): AsyncGenerator<ListedObject> {
     if (prefix) assertObjectKey(prefix.replace(/\/$/, ''));
+    const below = this.own(this.prefix + prefix, { list: true });
     let token: string | null = null;
     do {
-      const q = new URLSearchParams({ 'list-type': '2', prefix: this.prefix + prefix, 'max-keys': '1000' });
+      const q = new URLSearchParams({ 'list-type': '2', prefix: below, 'max-keys': '1000' });
       if (token) q.set('continuation-token', token);
-      const xml = await this.request('list', this.prefix + prefix, `${this.base}?${q.toString()}`, { method: 'GET' }, [200], (res) => res.text());
+      const xml = await this.request('list', below, `${this.base}?${q.toString()}`, { method: 'GET' }, [200], (res) => res.text());
       for (const m of xml.matchAll(/<Contents>([\s\S]{0,8192}?)<\/Contents>/g)) {
         const k = tag(m[1]!, 'Key');
         if (!k || !k.startsWith(this.prefix)) continue;
