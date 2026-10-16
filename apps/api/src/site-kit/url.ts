@@ -51,6 +51,23 @@ export function splitLang(path: string): { lang: Lang; path: string } {
   return { lang: 'ar', path };
 }
 
+/**
+ * A phone number as wa.me / tel: digits (Phase 6, cms_globals.contact): `+20 11 2535 3363`, `01125353363` or
+ * `201125353363` → `201125353363`; null when it is not a plausible international number.
+ */
+export function phoneDigits(phone: string | null | undefined): string | null {
+  if (!phone) return null;
+  let digits = phone.replace(/[^\d]/g, '');
+  if (/^01[0125]\d{8}$/.test(digits)) digits = `2${digits}`;
+  return /^[1-9]\d{9,14}$/.test(digits) ? digits : null;
+}
+
+/** A phone number as people read it: `+20 11 2535 3363` for an Egyptian mobile, else `+<digits>`. */
+export function phoneDisplay(digits: string): string {
+  const eg = /^20(1[0125])(\d{4})(\d{4})$/.exec(digits);
+  return eg ? `+20 ${eg[1]} ${eg[2]} ${eg[3]}` : `+${digits}`;
+}
+
 /** `https://wa.me/<digits>?text=…` for the sales WhatsApp (brand.salesWhatsApp: digits only). */
 export function whatsAppUrl(digits: string | null | undefined, text?: string): string | null {
   if (!digits || !/^\d{10,15}$/.test(digits)) return null;
