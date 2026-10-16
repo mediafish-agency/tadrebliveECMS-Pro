@@ -12,7 +12,8 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { Logger } from '@nestjs/common';
 import { sql, type SQL } from 'drizzle-orm';
-import { WA_LIMITS } from '@ecms/shared';
+import { MEDIA_STORAGE_ERRORS, WA_LIMITS } from '@ecms/shared';
+import { tableError } from '../../core/http/errors.js';
 import { privateMedia, privateWaPrefix } from '../../core/storage/object-store.js';
 import type { TenantConn } from '../../db/types.js';
 import type { WaCredentials } from '../contracts.js';
@@ -245,7 +246,8 @@ export interface WaUploadResult {
 
 /**
  * Upload an outbound file (see the file comment): 413 wa_media_too_large, 415 wa_media_type, 409 wa_not_configured /
- * wa_paused, 503 wa_graph_unavailable (the stored copy is removed again). The caller then sends a message with
+ * wa_paused, 503 media_storage_unavailable (the private store refused the write), 503 wa_graph_unavailable (the stored
+ * copy is removed again). The caller then sends a message with
  * `{type, <type>: {id: metaMediaId, caption?, filename?}}` through the outbox.
  */
 export async function uploadWaMedia(db: TenantConn, tenant: { id: number; dbName: string }, input: WaUploadInput): Promise<WaUploadResult> {
@@ -256,7 +258,13 @@ export async function uploadWaMedia(db: TenantConn, tenant: { id: number; dbName
   if (!c.ok) throw waError(c.why === 'key_missing' ? 'wa_server_key_missing' : 'wa_not_configured');
   if (c.settings.pausedReason) throw waError('wa_paused');
   const key = waMediaKey(tenant.id, 'out', type.ext);
-  await privateMedia().put(key, input.bytes, { contentType: type.mime });
+  try {
+    await privateMedia().put(key, input.bytes, { contentType: type.mime });
+  } catch (e) {
+    // the bucket (or the disk) refused the write: nothing stored, nothing sent to Meta — like every other upload (Q5-M1)
+    log.warn({ msg: 'outbound media not stored', tenant: tenant.id, err: e instanceof Error ? e.message.split('\n')[0] : String(e) });
+    throw tableError(MEDIA_STORAGE_ERRORS, 'media_storage_unavailable');
+  }
   const form = new FormData();
   form.set('messaging_product', 'whatsapp');
   form.set('type', type.mime);
