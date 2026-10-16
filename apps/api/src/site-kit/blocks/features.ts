@@ -3,7 +3,9 @@
  *  - `feature-grid`: icon + title + text (+ checks, + a link); the /pricing «كل شيء مشمول» groups (`plain`) or cards;
  *  - `feature-bento`: the 12-column bento of tiles (l = 7, m = 5, s = 4 columns), each tile one link, a small picture at
  *    the bottom, «قريبًا» for an unreleased feature;
- *  - `feature-rows`: `pairs` (before → with, a red chevron between), `alternate` / `stacked` rows of copy + picture.
+ *  - `feature-rows`: `pairs` (before → with, a red chevron between), `alternate` / `stacked` rows of copy + picture; rows
+ *    without any picture are a grid of cards (`rows-text`).
+ *  Items may carry a `badge` (Phase 6: «جديد»), a small pill after the title.
  */
 import { html, type SafeHtml } from '../html.js';
 import { t, tl } from '../i18n.js';
@@ -47,10 +49,16 @@ export const renderFeatureBento: BlockRenderer<'feature-bento'> = ({ s, ctx, ban
         ? html`<div class="frame screen-art">${screenArt(it.mock, lang)}</div>`
         : it.media
           ? html`<div class="frame">${image(ctx, it.media, { sizes: '(max-width: 860px) 100vw, 600px' })}</div>`
-          : html`<span class="tile-icon">${icon(it.icon)}</span>`;
+          : null;
     const more = href ? html`<span class="more chev" aria-hidden="true"></span>` : '';
-    const inner = html`<div class="tile-text">${itemHeading(!!title, html`${numText(tl(it.title, lang))}${soon}`)}${text ? html`<p>${numText(text)}</p>` : ''}</div>${more}<div class="tile-visual" aria-hidden="true">${visual}</div>`;
-    const cls = `tile ${SPAN[it.size]} reveal`;
+    const heading = itemHeading(!!title, html`${numText(tl(it.title, lang))}${soon}`);
+    // a tile without a picture (Phase 6: the new features as small tiles): its icon leads, a large tone-on-tone copy of it
+    // fills the tile's corner; a badged one gets the accent wash
+    const inner = visual
+      ? html`<div class="tile-text">${heading}${text ? html`<p>${numText(text)}</p>` : ''}</div>${more}<div class="tile-visual" aria-hidden="true">${visual}</div>`
+      : html`<span class="tile-icon" aria-hidden="true">${icon(it.icon)}</span><div class="tile-text">${heading}${text ? html`<p>${numText(text)}</p>` : ''}</div>${more}<span class="tile-mark" aria-hidden="true">${icon(it.icon)}</span>`;
+    const badged = !it.soon && !!(it.badge && tl(it.badge, lang));
+    const cls = `tile ${SPAN[it.size]}${visual ? '' : ' tile-plain'}${badged ? ' is-new' : ''} reveal`;
     return href ? html`<a class="${cls}" href="${href}">${inner}</a>` : html`<div class="${cls}">${inner}</div>`;
   });
   return html`${sectionOpen(s.id, s.anchor, { band, labelledBy: title ? titleId(s.id) : null, spacing: s.design?.spacing })}<div class="wrap">${sectionHead(s.id, title, numText(tl(d.subtitle, lang)))}<div class="bento">${tiles}</div></div></section>`;
@@ -77,5 +85,7 @@ export const renderFeatureRows: BlockRenderer<'feature-rows'> = ({ s, ctx, band,
     const text = tl(it.text, lang);
     return html`<div class="row${picture ? '' : ' row-solo'}"><div class="row-copy">${itemHeading(!!title, html`${numText(tl(it.title, lang))}${badgePill(it.badge, lang)}`)}${text ? html`<p>${numText(text)}</p>` : ''}${checks(it.bullets, ctx)}${link.html ? html`<p>${link}</p>` : ''}</div>${picture}</div>`;
   });
-  return html`${open}<div class="wrap">${head}<div class="rows rows-${variant}">${rows}</div></div></section>`;
+  // rows without any picture (a feature page's details) read as a grid of cards rather than a long column of text
+  const text = items.every((it) => !it.mock && !it.media) ? ' rows-text' : '';
+  return html`${open}<div class="wrap">${head}<div class="rows rows-${variant}${text}">${rows}</div></div></section>`;
 };

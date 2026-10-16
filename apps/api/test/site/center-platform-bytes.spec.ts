@@ -8,45 +8,48 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { platformFingerprints } from './center-platform-renders.js';
 
 /**
- * Recorded on 15ba05d (`git archive 15ba05d apps/api/src/site-kit apps/api/test/site/fixtures.ts`). Phase 6 step 0 added
- * five mock screens, so the showcase's second page grew and a third one exists (`page-1`, `page-2`, re-recorded with
- * the contract commit's site-kit); every other entry is still the base's.
+ * Recorded on 15ba05d (`git archive 15ba05d apps/api/src/site-kit apps/api/test/site/fixtures.ts`), then re-recorded by
+ * Phase 6 (WP-A, the marketing launch), which changes the platform renderer on purpose: five new mock screens (the
+ * showcase grew a third page), the footer's contact line (the fixtures' globals have a phone, so every view changed),
+ * the WhatsApp button and the phones' CTA bar on the marketing pages, the hero's inbox card, the badges. Re-record with
+ * the branch's own site-kit whenever the platform's output changes deliberately; the center renderer must never move
+ * these.
  */
 const BASE: Readonly<Record<string, string>> = {
-  'page-0-ar': 'a44f338779d41813',
-  'preview-0-ar': 'f628d29844d7e6dd',
-  'page-0-en': '6d1ff3a1975a3674',
-  'preview-0-en': 'd445a770db0dd47f',
-  'page-1-ar': '3ec845174d654029',
-  'preview-1-ar': '5e36f93f47b75851',
-  'page-1-en': 'c8db4d1d90891f00',
-  'preview-1-en': '01c0654f4e648f79',
-  'page-2-ar': '5c8f692f8718c980',
-  'preview-2-ar': 'a3e7ad2b733c2a87',
-  'page-2-en': 'dcf966d9ce8c9050',
-  'preview-2-en': '6ce783dbfd788ca6',
-  'view-blog-index-ar': '0283e876af094d1d',
-  'view-blog-index-en': '7f70a07fd2e9410e',
-  'view-blog-tag-ar': 'd575188bd0dc4024',
-  'view-blog-tag-en': '97b22017e8f8d2e7',
-  'view-blog-post-ar': 'd7b2b60a29f4c976',
-  'view-blog-post-en': '2e8d06d9b5536f8c',
-  'view-help-hub-ar': '7dedd82c542f6dd7',
-  'view-help-hub-en': 'ed0cd8fc60f9fb18',
-  'view-help-category-ar': '05797b82d7d1a2ea',
-  'view-help-category-en': '6321c5232c2cebd1',
-  'view-help-article-ar': '1e11259aed4c9664',
-  'view-help-article-en': '9027b5c9bad60511',
-  'view-help-search-ar': 'd9c8d8eef20af150',
-  'view-help-search-en': '2c739ae71cbc9b50',
-  'view-signin-ar': 'ab5208b145fa6a4d',
-  'view-signin-en': 'dffdc433b93625a7',
-  'view-signin-find-ar': 'c53d9bfb250b2dc8',
-  'view-signin-find-en': '6c788a3f90591ccb',
-  'view-not-found-ar': 'e9e882a3b956a986',
-  'view-not-found-en': 'ab421222ad59fbc3',
-  'view-error-ar': '01c1160188a281a9',
-  'view-error-en': 'e6b81e1fabc2b8cd',
+  'page-0-ar': 'ec46a601adb9e539',
+  'preview-0-ar': '06c27ab858325987',
+  'page-0-en': 'fab95dd99ddc7f60',
+  'preview-0-en': 'e36d13e5ddea92c9',
+  'page-1-ar': 'f4bb4ecf665c3758',
+  'preview-1-ar': '3f6cbcb2e94a23e2',
+  'page-1-en': 'a7e91652e5fcf0aa',
+  'preview-1-en': '56c2ffbb8a23a883',
+  'page-2-ar': '0556584ac5e7ed6e',
+  'preview-2-ar': '3bf7573329433eab',
+  'page-2-en': '0324d0e1d4eb803b',
+  'preview-2-en': '9d714454b5617917',
+  'view-blog-index-ar': '9606a23da4b4526a',
+  'view-blog-index-en': 'b9433889abd5c7e7',
+  'view-blog-tag-ar': '460805f235f90ded',
+  'view-blog-tag-en': '90f444d6ea12e766',
+  'view-blog-post-ar': 'e1b62b7eb6eb0c32',
+  'view-blog-post-en': 'c3cc65d869d7bffe',
+  'view-help-hub-ar': 'c22aea0be72722c6',
+  'view-help-hub-en': '59faa12ec5508eca',
+  'view-help-category-ar': '3c5589b3abef048c',
+  'view-help-category-en': '801cb4232c4ff767',
+  'view-help-article-ar': '5a84c172c0ddbde5',
+  'view-help-article-en': '62d3a3f07ed5244b',
+  'view-help-search-ar': 'ec3445fa734b84d1',
+  'view-help-search-en': '3a5df9c5a3083e42',
+  'view-signin-ar': '3d2cd713a8251c0e',
+  'view-signin-en': '639305d58cfc8564',
+  'view-signin-find-ar': 'c064a99a4b6ca2f1',
+  'view-signin-find-en': '78e49d20f1ee5bb4',
+  'view-not-found-ar': 'eaa826e6bcf88e56',
+  'view-not-found-en': '853b6327d851cc9d',
+  'view-error-ar': '4544ce5e995d7cc8',
+  'view-error-en': 'aceccdde4475e3ad',
 };
 
 describe('the platform marketing renders are byte-identical to the base of S2', () => {

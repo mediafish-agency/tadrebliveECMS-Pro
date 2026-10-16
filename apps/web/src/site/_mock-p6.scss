@@ -201,7 +201,7 @@
 .mock-fig.has-aside .phone-set { inline-size: min(300px, 58%); margin-inline: auto 6%; }
 .mock-fig.has-aside .phone-set > .device-phone { inline-size: 100%; }
 /* the card overlaps only the phone's edge: it never hides the screen's own content */
-.mock-fig.has-aside .p6-aside { inline-size: 80%; inset-inline-start: -72%; }
+.mock-fig.has-aside .p6-aside { inline-size: 80%; inset-inline-start: -77%; }
 .mock-fig.m-wa-status .p6-aside { inset-block-end: 14%; }
 .mock-fig.m-portal .p6-aside { inset-block-start: 24%; }
 .stage .stage-inbox { position: absolute; z-index: 4; container-type: inline-size; inline-size: 38%; inset-block-end: 1%; inset-inline-start: 27%; border-radius: 14px; overflow: hidden; box-shadow: var(--sp-elev-3); }
@@ -220,8 +220,8 @@
   :is(.tour, .rows, .mock-block, .hero-grid > .mock-fig) .ui.subs { --subs-w: 52; --uh: var(--h-narrow, var(--h)); }
   :is(.tour, .rows, .mock-block, .hero-grid > .mock-fig) .ui.subs .sb-grid { grid-template-columns: minmax(0, 1fr); }
   :is(.tour, .rows, .mock-block, .hero-grid > .mock-fig) .ui.subs .sb-sub { display: none; }
-  .mock-fig.has-aside .phone-set { inline-size: 56%; margin-inline-end: 3%; }
-  .mock-fig.has-aside .p6-aside { inline-size: 82%; inset-inline-start: -68%; }
+  .mock-fig.has-aside .phone-set { inline-size: 54%; margin-inline-end: 2%; }
+  .mock-fig.has-aside .p6-aside { inline-size: 82%; inset-inline-start: -76%; }
 }
 @supports (color: rgb(from red r g b)) and (inline-size: calc(1px * tan(atan2(1cqi, 1px)))) {
   .ui.portal { --h: calc(var(--w) * 19 / 9); }
