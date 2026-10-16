@@ -17,10 +17,10 @@ export function configureApp(app: NestExpressApplication): NestExpressApplicatio
   // the portal's answers: no-store + noindex, errors included (portal-headers.ts, Phase 4)
   app.use(portalResponseHeaders);
   // Meta's WhatsApp webhook (Phase 5): its payloads can be up to 3 MB (a batch of up to 1000 updates), so its path
-  // alone parses up to 4 MB (R5; anything else stays at 1 MB) — with the raw bytes kept for the HMAC, as Nest's rawBody
-  // would. The signature is checked before anything is stored (wa-hook.service.ts).
-  app.use(WA_HOOK_PATH_PREFIX, express.json({
-    limit: '4mb', verify: (req: IncomingMessage & { rawBody?: Buffer }, _res, buf: Buffer) => { if (Buffer.isBuffer(buf)) req.rawBody = buf; },
+  // alone takes up to 4 MB (R5; anything else stays at 1 MB) — read as RAW bytes, never parsed before the HMAC is checked
+  // (wa-hook.service.ts parses them itself once the signature holds: a forged body costs no JSON parsing).
+  app.use(WA_HOOK_PATH_PREFIX, express.raw({
+    type: () => true, limit: '4mb', verify: (req: IncomingMessage & { rawBody?: Buffer }, _res, buf: Buffer) => { if (Buffer.isBuffer(buf)) req.rawBody = buf; },
   }));
   app.useBodyParser('json', { limit: '1mb' });
   app.enableShutdownHooks();
