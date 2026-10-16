@@ -208,6 +208,11 @@ describe('the webhook: signature, route filter, inbound shapes', () => {
     expect(inboundShape({ type: 'order', raw: {} })).toMatchObject({ kind: 'unsupported', extra: { type: 'order' } });
     expect(['إيقاف', ' STOP ', 'stop'].every(isOptOutKeyword)).toBe(true);
     expect(['إيقاف الرسائل', 'لا', ''].some(isOptOutKeyword)).toBe(false);
+    // R5 Q3: every alef / hamza form, tashkeel, tatweel, invisible marks, any case of STOP, trimmed
+    const spellings = ['ايقاف', 'أيقاف', 'إيقاف', 'آيقاف', 'إيقَاف', 'إيقــاف', '\u200fإيقاف\u200f', ' ايقاف\n', 'ايقاف\u00a0', 'ا\u06CCقاف',
+      'stop', 'Stop', 'sToP', '  STOP\t', 'ＳＴＯＰ'];
+    expect(spellings.filter((x) => !isOptOutKeyword(x))).toEqual([]);
+    expect(['ايقاف ارجوكم', 'إيقاف!', 'STOPPED', 'st op', 'وقف', 'ايقاف ايقاف'].filter(isOptOutKeyword)).toEqual([]);
     expect(templateKindOf('ecms_absence_v1')).toBe('absence');
     expect(templateKindOf('ecms_result_student_v2')).toBe('result_student');
     expect(templateKindOf('hello_world')).toBeNull();

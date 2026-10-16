@@ -51,10 +51,23 @@ export interface WaInboundSink {
 }
 
 const MEDIA_TYPES = new Set(['image', 'document', 'audio', 'video', 'sticker']);
-/** The opt-out keywords (the whole message, trimmed; STOP in any case). */
+/**
+ * Arabic as any keyboard types it (R5 Q3): compatibility forms folded (NFKC: presentation forms, full-width letters), no
+ * invisible marks (bidi controls, zero-width characters), no tashkeel or tatweel, every alef form (أ إ آ ٱ) → ا, ى / ی → ي.
+ */
+export const normalizeOptOutText = (s: string): string => s.normalize('NFKC')
+  .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\u061C\uFEFF]/g, '')
+  .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+  .replace(/[\u0622\u0623\u0625\u0671]/g, '\u0627')
+  .replace(/[\u0649\u06CC]/g, '\u064A')
+  .trim();
+/**
+ * The opt-out keywords: the WHOLE message, trimmed, is «إيقاف» in any of its spellings («ايقاف», «أيقاف», with
+ * tashkeel…: normalizeOptOutText) or STOP in any case («stop», « Stop »). Anything longer («إيقاف الرسائل») is a message.
+ */
 export const isOptOutKeyword = (text: string | null | undefined): boolean => {
-  const t = (text ?? '').trim();
-  return t === 'إيقاف' || t.toUpperCase() === 'STOP';
+  const t = normalizeOptOutText(text ?? '');
+  return t === 'ايقاف' || t.toUpperCase() === 'STOP';
 };
 
 const str = (v: unknown, max: number): string | null => (typeof v === 'string' && v.length ? v.slice(0, max) : null);
