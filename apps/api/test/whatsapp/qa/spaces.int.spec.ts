@@ -86,7 +86,7 @@ describe.skipIf(!w.up)('the inbox\'s media in the bucket (MEDIA_STORAGE=spaces)'
     expect(s3.fake.objectList('private/').map((o) => o.key)).toEqual([`private/${otherKey}`]);
   });
 
-  it('Q5-R3 (in the bucket): Spaces refusing the deletes — the conversation is reported deleted while its objects stay in the bucket, without a row', async () => {
+  it('Q5-R3 (fixed, in the bucket): Spaces refusing the deletes — 503, the conversation and its rows kept: never an object left without its row', async () => {
     await approveTemplates(w, 'a', { chat: true });
     const one = await inbound(w, { from: PH.guardian, type: 'image', media: JPEG.toString('base64'), mime: 'image/jpeg' });
     s3.fake.faults.push({ op: 'delete', kind: 'http500', times: 20 });

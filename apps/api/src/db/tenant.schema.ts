@@ -622,6 +622,11 @@ export const reminderLog = pgTable('reminder_log', {
   sentAt: ts().notNull().defaultNow(),
   /** Phase 5 (0015): a `wa_api` row's message (its status); null for wa.me rows and once the conversation was purged */
   waMessageId: integer().references((): AnyPgColumn => waMessages.id, { onDelete: 'set null' }),
+  /**
+   * Phase 5 (0016, Q5-R4): the message's status copied when its row goes («حذف المحادثة», retention R25) — a send Meta
+   * refused stays «not sent» (sentOk) once wa_message_id is null; null while the message row exists, and for wa.me rows.
+   */
+  waStatus: text().$type<WaMessageStatus>(),
 }, (t) => [
   index('reminder_log_kind_student_sent_idx').on(t.kind, t.studentId, t.sentAt.desc()),
   index('reminder_log_wa_message_idx').on(t.waMessageId).where(sql`${t.waMessageId} is not null`),

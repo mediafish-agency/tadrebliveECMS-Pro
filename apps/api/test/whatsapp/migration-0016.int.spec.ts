@@ -2,7 +2,8 @@
  * Tenant migration 0016_wa_indexes (integration, local docker Postgres on 5433, a throw-away database): a center at 0015
  * — production's state since wa-0 shipped — holding WhatsApp rows (a conversation, a media file, messages with and
  * without it, outbox rows with and without a conversation); 0016 adds wa_messages_media_idx and
- * wa_outbox_conversation_idx (both partial: NOT NULL only), keeps every row; run again — twice — it changes nothing; a
+ * wa_outbox_conversation_idx (both partial: NOT NULL only) and reminder_log.wa_status (Q5-R4: nullable, no default),
+ * keeps every row; run again — twice — it changes nothing; a
  * later `migrate` is a no-op; the cascades they serve (a media row deleted → its messages SET NULL, a conversation
  * deleted → its outbox rows gone) still hold. Skipped when the database is not reachable.
  */
@@ -91,8 +92,12 @@ describe.skipIf(!up)('tenant migration 0016_wa_indexes (integration)', () => {
       { tablename: 'wa_outbox', indexname: 'wa_outbox_conversation_idx', indexdef: 'CREATE INDEX wa_outbox_conversation_idx ON public.wa_outbox USING btree (conversation_id) WHERE (conversation_id IS NOT NULL)' },
     ]);
     expect(await counts()).toEqual(rows);
+    // Q5-R4: reminder_log.wa_status, nullable text without a default (catalog only), null on every existing row
+    const col = () => q(`select data_type, is_nullable, column_default from information_schema.columns where table_name = 'reminder_log' and column_name = 'wa_status'`);
+    expect(await col()).toEqual([{ data_type: 'text', is_nullable: 'YES', column_default: null }]);
     for (let i = 0; i < 2; i++) for (const s of MIGRATION) await q(s);
     expect(await indexes()).toEqual(first);
+    expect(await col()).toEqual([{ data_type: 'text', is_nullable: 'YES', column_default: null }]);
     await migrateDb(TENANT_DB, 'tenant'); // already applied: a no-op
     expect((await q(`select count(*)::int as n from drizzle.__drizzle_migrations`))[0]).toEqual({ n: journal().entries.length });
     expect(await indexes()).toEqual(first);

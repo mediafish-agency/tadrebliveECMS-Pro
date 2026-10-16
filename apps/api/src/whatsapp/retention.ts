@@ -29,7 +29,8 @@
  *                          conversation is purged keeps the conversation (the DELETE re-checks last_message_at); files
  *                          already removed stay removed (they were past the 12 months);
  *   —   wa_optouts, wa_settings, wa_templates: the center's own records, never purged by time («إيقاف الرسائل لهذا
- *       الرقم» must outlive any conversation); reminder_log rows stay (wa_message_id becomes null: the FK's SET NULL).
+ *       الرقم» must outlive any conversation); reminder_log rows stay (wa_message_id becomes null: the FK's SET NULL;
+ *       the message's status is kept in reminder_log.wa_status first, so a refused send stays «not sent»).
  * Bounded: rows go in batches (one short transaction a batch, local lock_timeout / statement_timeout: a batch that meets a
  * lock gives up instead of queueing), at most WA_RETENTION.maxBatches batches a rule, and the whole run stops at
  * WA_RETENTION.budgetMs; what is left is taken the next day (`done: false`). Conversations go WA_RETENTION.conversationBatch
@@ -44,6 +45,7 @@ import { PORTAL_LIMITS, PORTAL_LOGIN_TOKEN_SCRUB_SQL, WA_LIMITS } from '@ecms/sh
 import { sql, type SQL } from 'drizzle-orm';
 import { assertObjectKey, privateMedia, privateWaPrefix, type ObjectStore } from '../core/storage/object-store.js';
 import type { TenantConn } from '../db/types.js';
+import { keepWaStatusSql } from '../modules/reminders/reminders.service.js';
 
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
@@ -183,10 +185,11 @@ const reason = (e: unknown): string => {
   return cause instanceof Error ? cause.message : e instanceof Error ? e.message : String(e);
 };
 
-/** One statement in its own short transaction, with local lock / statement timeouts; the rows it changed. */
-async function runBatch(conn: TenantConn, statement: SQL): Promise<number> {
+/** One statement in its own short transaction (after `first`, when given), with local lock / statement timeouts; the rows it changed. */
+async function runBatch(conn: TenantConn, statement: SQL, first?: SQL): Promise<number> {
   return conn.transaction(async (tx) => {
     await tx.execute(sql`select set_config('lock_timeout', ${WA_RETENTION.lockTimeout}, true), set_config('statement_timeout', ${WA_RETENTION.statementTimeout}, true)`);
+    if (first) await tx.execute(first);
     return (await tx.execute(statement)).rowCount ?? 0;
   });
 }
@@ -287,9 +290,11 @@ async function purgeConversations(conn: TenantConn, tenantId: number, now: Date,
       }
     }
 
-    // every conversation of the batch that holds no stored object any more (and is still expired, with no live send)
+    // every conversation of the batch that holds no stored object any more (and is still expired, with no live send);
+    // their `wa_api` reminders keep the message's status first (a refused send stays «not sent»: Q5-R4)
     const n = await runBatch(conn, sql`delete from wa_conversations c where c.id = any(${ints(convs)}) and ${expired}
-      and not exists (select 1 from wa_media m where m.conversation_id = c.id and m.storage_key is not null)`);
+      and not exists (select 1 from wa_media m where m.conversation_id = c.id and m.storage_key is not null)`,
+    keepWaStatusSql(ints(convs)));
     result.conversations += n;
     if (tried > 0 && removed === 0 && n === 0) {
       result.done = false;

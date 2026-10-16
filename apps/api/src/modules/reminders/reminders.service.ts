@@ -23,11 +23,21 @@ const MAX_ROWS = 1000;
 
 /**
  * Phase 5 (M2): a reminder_log row counts as SENT unless it is a WhatsApp Business send (`wa_api`) whose message ended
- * `failed` (refused by Meta, cancelled, expired): the lists' «تم الإرسال» and lastSentAt ignore those. `alias` is the
+ * `failed` (refused by Meta, cancelled, expired) — also once that message row is gone (its status kept in
+ * reminder_log.wa_status: keepWaStatusSql): the lists' «تم الإرسال» and lastSentAt ignore those. `alias` is the
  * reminder_log alias of the query.
  */
 export const sentOk = (alias: string): SQL =>
-  sql.raw(`not exists (select 1 from wa_messages wm where wm.id = ${alias}.wa_message_id and wm.status = 'failed')`);
+  sql.raw(`not exists (select 1 from wa_messages wm where wm.id = ${alias}.wa_message_id and wm.status = 'failed')
+    and coalesce(${alias}.wa_status, '') <> 'failed'`);
+
+/**
+ * Before the messages of these conversations go («حذف المحادثة», retention R25: reminder_log.wa_message_id becomes null),
+ * their `wa_api` reminder rows keep the message's status (reminder_log.wa_status): a send Meta refused stays «not sent»
+ * for sentOk (Q5-R4). `conversationIds` = an int[] SQL expression.
+ */
+export const keepWaStatusSql = (conversationIds: SQL): SQL => sql`update reminder_log r set wa_status = m.status
+  from wa_messages m where m.id = r.wa_message_id and m.conversation_id = any(${conversationIds})`;
 
 /**
  * Phase 5 (W1's status chips for sends from another tab, device or the automatic sends): the LATEST `wa_api` send of

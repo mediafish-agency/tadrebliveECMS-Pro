@@ -21,21 +21,26 @@
  *            (wa_optouts, source `staff`; audited with the number masked).
  *   read     unread = 0; when it was > 0 and the center turned read receipts on, Meta's read receipt of the last inbound
  *            message (best effort: never fails the call).
- *   remove   «حذف المحادثة» (whatsapp:manage): the private storage objects FIRST, then the rows (messages, media, outbox:
- *            the cascade) — an object stored meanwhile is removed right after —, audited with the number masked and the
- *            counts. The opt-out of the number stays (it is about the number, not the thread).
+ *   remove   «حذف المحادثة» (whatsapp:manage): the private storage objects FIRST, each proven gone (head) — else 503
+ *            media_storage_unavailable and NOTHING deleted (Q5-R3) —, then the rows (messages, media, outbox: the
+ *            cascade; the `wa_api` reminders keep their message's status in reminder_log.wa_status, Q5-R4) — an object
+ *            stored meanwhile is removed right after —, audited with the number masked and the counts. The opt-out of
+ *            the number stays (it is about the number, not the thread).
  * After each commit: the `chat {c, k}` stream event (chat-live.ts) and, when unread / open changed, the badge hint.
  */
+import type { HttpException } from '@nestjs/common';
 import { sql, type SQL } from 'drizzle-orm';
 import {
   ChatUploadFieldsSchema, WA_LIMITS, maskPortalLoginToken, maskPortalPhone, type ChatConversationDto, type ChatEventKind, type ChatMessageDto,
   type ChatPatchRequest, type ChatSendRequest, type ChatStartRequest, type ChatUserRef, type WaMessageKind,
 } from '@ecms/shared';
+import { apiError } from '../../core/http/errors.js';
 import { privateMedia } from '../../core/storage/object-store.js';
 import { runInTx } from '../../core/tenancy/tenant-context.js';
 import type { TenantConn, TenantRecord } from '../../db/types.js';
 import { audit } from '../../modules/billing/ledger.js';
 import { one, pgArray, rows } from '../../modules/billing/sql.js';
+import { keepWaStatusSql } from '../../modules/reminders/reminders.service.js';
 import { TEACHER_LIMITED_SQL, expandPerms } from '../../modules/notifications/audience.js';
 import { sendWaReadReceipt, uploadWaMedia, waOutbox, waReady, type WaGraphMessage, type WaQueueMessageInput } from '../core/index.js';
 import { waError } from '../wa-http.js';
@@ -326,12 +331,38 @@ export async function markRead(conn: TenantConn, tenant: Tenant, id: number): Pr
   return getConversation(conn, id);
 }
 
+/**
+ * 503 media_storage_unavailable for «حذف المحادثة» when the private store did not remove every file (a permission error,
+ * a bucket refusing the deletes): nothing of the conversation is deleted — its rows still name every file (Q5-R3).
+ */
+const filesNotRemoved = (): HttpException => apiError(503, 'media_storage_unavailable', {
+  ar: 'تعذّر حذف ملفات المحادثة الآن، فلم تُحذف المحادثة. حاول مرة أخرى بعد قليل.',
+  en: 'The conversation’s files could not be removed right now, so the conversation was not deleted. Please try again shortly.',
+});
+
+/** Is each key's object gone from the store (head says so)? A store that does not answer has not proven it. */
+async function allGone(keys: readonly string[]): Promise<boolean> {
+  const store = privateMedia();
+  for (let i = 0; i < keys.length; i += 8) {
+    const heads = await Promise.all(keys.slice(i, i + 8).map((k) => store.head(k).then((h) => h === null, () => false)));
+    if (heads.includes(false)) return false;
+  }
+  return true;
+}
+
 /** DELETE conversations/:id (see the file comment). */
 export async function removeConversation(conn: TenantConn, tenant: Tenant, actor: ChatActor, id: number): Promise<void> {
   const conv = await mustConversation(conn, id);
   const before = await rows<{ key: string }>(conn, sql`select storage_key as key from wa_media where conversation_id = ${id} and storage_key is not null`);
-  await privateMedia().delete(before.map((r) => r.key));
+  const keys = before.map((r) => r.key);
+  // the files first, each proven gone (head) before any row goes: else 503 and everything kept (retention's rule)
+  if (keys.length) {
+    await privateMedia().delete(keys).catch(() => undefined);
+    if (!(await allGone(keys))) throw filesNotRemoved();
+  }
   const done = await runInTx(async (tx) => {
+    // a reminder sent through the API keeps its message's status (a refused send stays «not sent»: Q5-R4)
+    await tx.execute(keepWaStatusSql(sql`array[${id}]::int[]`));
     const media = await rows<{ key: string | null }>(tx, sql`delete from wa_media where conversation_id = ${id} returning storage_key as key`);
     const messages = await one<{ n: number }>(tx, sql`with d as (delete from wa_messages where conversation_id = ${id} returning 1) select count(*)::int as n from d`);
     const gone = await tx.execute(sql`delete from wa_conversations where id = ${id}`);

@@ -5584,6 +5584,12 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": false
+        },
+        "wa_status": {
+          "name": "wa_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
