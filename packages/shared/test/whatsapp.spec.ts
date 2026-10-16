@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   API, CHAT_PATHS, ChatPatchSchema, ChatSendSchema, ChatStartSchema, DEFAULT_PLATFORM_SETTINGS, FILES_PATH_PREFIX, NOTIF_KINDS, NOTIF_STREAM_EVENTS,
-  REMINDER_KINDS, ReminderDeliveryQuerySchema, ReminderSendSchema, SEEDED_ROLES, SPECIAL_PERMS, WA_ERRORS, WA_HOOK_KEY_RE, WA_HOOK_PATH_PREFIX, WA_LIMITS,
+  REMINDER_KINDS, ReminderDeliveryQuerySchema, ReminderSendSchema, SEEDED_ROLES, SPECIAL_PERMS, WA_ERRORS, waTokenOtherAppMessage, WA_HOOK_KEY_RE, WA_HOOK_PATH_PREFIX, WA_LIMITS,
   WA_PATHS, WA_SEND_KINDS, WA_STATUS_RANK, WA_TEMPLATE_KINDS, WA_TEMPLATE_SET, WA_TEMPLATE_SET_V1, WA_EMPTY_PARAM, WA_NO_MARK, WHATSAPP_PROCESSOR_NOTICE,
   WaSettingsWriteSchema, WaTestSchema, absenceReminderVars, absoluteMediaUrl, canManageWhatsApp, canReadChat, canReplyChat, dueReminderVars,
   examReminderVars, isUtilityTemplate, mediaHref, otpTemplateMessage, parsePlatformSetting, renderTemplateBody, renderWhatsappNotice,
@@ -169,6 +169,10 @@ describe('availability, modes, statuses', () => {
       expect(e.message.ar.length, code).toBeGreaterThan(5);
       expect(e.message.en.length, code).toBeGreaterThan(5);
     }
+    // wa_token_other_app: the named variant without names IS WA_ERRORS' text; names fill in, never an id
+    expect(waTokenOtherAppMessage(null)).toEqual(WA_ERRORS.wa_token_other_app.message);
+    expect(waTokenOtherAppMessage({ tokenApp: ' ', app: '' })).toEqual(WA_ERRORS.wa_token_other_app.message);
+    expect(waTokenOtherAppMessage({ tokenApp: 'tadreb.live', app: 'mediafish' }).ar).toMatch(/^رمز الوصول صادر لتطبيق آخر \(tadreb\.live\) وليس لهذا التطبيق \(mediafish\)\. /);
     expect(WA_LIMITS).toMatchObject({ windowHours: 24, dailyCapDefault: 1000, pairSpacingSec: 6, recentlySentMin: 10, outboxLeaseSec: 180, outboxMaxAttempts: 3, chatRetentionMonths: 12 });
     expect(WA_LIMITS.autoDelayMin).toEqual({ absence: 15, results: 30, exams: 5 });
   });

@@ -1,11 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiIcon } from '@taiga-ui/core';
-import { WA_ERRORS, WA_TID, type WaErrorCode, type WaQuality } from '@ecms/shared';
+import { WA_TID, type WaQuality } from '@ecms/shared';
 import { AppDatePipe, NumPipe } from '../../../core/i18n/pipes';
 import { I18nService } from '../../../core/i18n/i18n.service';
 import type { WaTestView } from '../wa-settings.store';
-import { WA_TEST_CHECKS, firstFailedCheck, tierCount, type WaTestCheck } from '../wa-settings.model';
+import { WA_TEST_CHECKS, firstFailedCheck, testFailureText, tierCount, type WaTestCheck } from '../wa-settings.model';
 
 const QUALITY_TONE: Record<WaQuality, string> = { GREEN: 'ok', YELLOW: 'warn', RED: 'bad', UNKNOWN: 'muted' };
 
@@ -103,10 +103,13 @@ export class WaTestResultView {
   protected readonly checks = WA_TEST_CHECKS;
   private i18n = inject(I18nService);
 
-  /** WA_ERRORS' text of the refusal (a code this build does not know: the generic «تعذّر الاتصال» headline only) */
+  /**
+   * WA_ERRORS' text of the refusal — `wa_token_other_app` names the two apps (testFailureText) — (a code this build does
+   * not know: the generic «تعذّر الاتصال» headline only)
+   */
   protected readonly why = computed(() => {
-    const code = this.view().result.code as WaErrorCode;
-    return code in WA_ERRORS ? this.i18n.l(WA_ERRORS[code].message) : '';
+    const t = testFailureText(this.view().result);
+    return t ? this.i18n.l(t) : '';
   });
   private readonly failed = computed(() => firstFailedCheck(this.view().result));
 

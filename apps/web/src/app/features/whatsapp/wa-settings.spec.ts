@@ -21,7 +21,7 @@ import { WaWebhookBlock } from './settings/wa-webhook-block';
 import { WaSettingsApi } from './wa-settings-api';
 import {
   APP_SECRET_RE, META_ID_RE, TOKEN_RE, canEnable, canTest, connState, enableNeeds, firstFailedCheck, noticeState, sendTemplatesApproved, settingsForm,
-  settingsProblems, settingsWrite, setupSteps, templateRows, templateSummary, testFailure, testRequest, tierCount,
+  settingsProblems, settingsWrite, setupSteps, templateRows, templateSummary, testFailure, testFailureText, testRequest, tierCount,
 } from './wa-settings.model';
 import { WaSettingsStore } from './wa-settings.store';
 
@@ -209,6 +209,21 @@ describe('the test\'s answer', () => {
     const inUse = testFailure({ status: 409, error: { code: 'wa_phone_in_use' } })!;
     expect(Object.values(inUse.checks).every(Boolean)).toBe(true);
     expect(firstFailedCheck(inUse)).toBeNull();
+    // a token of ANOTHER Meta app (production's case): the API's checks — «المفتاح السري للتطبيق» ✓, «رمز الوصول صالح» ✗ —
+    // and the apps' names in the message (never an id)
+    const otherApp = testFailure({ status: 422, error: { code: 'wa_token_other_app', details: {
+      code: 'wa_token_other_app', checks: { token: false, scopes: false, appSecret: true, phone: false, waba: false }, tokenApp: 'tadreb.live', app: 'mediafish',
+    } } })!;
+    expect(otherApp).toMatchObject({ ok: false, code: 'wa_token_other_app', checks: { appSecret: true, token: false }, details: { tokenApp: 'tadreb.live', app: 'mediafish' } });
+    expect(firstFailedCheck(otherApp)).toBe('token');
+    expect(testFailureText(otherApp)!.ar).toBe('رمز الوصول صادر لتطبيق آخر (tadreb.live) وليس لهذا التطبيق (mediafish). أنشئ رمزًا جديدًا لمستخدم النظام من إعدادات الأعمال، واختر هذا التطبيق نفسه عند إنشائه.');
+    expect(testFailureText(otherApp)!.en).toContain('another app (tadreb.live), not for this app (mediafish)');
+    // without the names (Meta did not say them): WA_ERRORS' own text; the test endpoint's answer (details on the result) the same
+    const unnamed = testFailure({ status: 422, error: { code: 'wa_token_other_app', details: { code: 'wa_token_other_app', tokenApp: null, app: null } } })!;
+    expect(testFailureText(unnamed)).toEqual(WA_ERRORS.wa_token_other_app.message);
+    expect(testFailureText({ code: 'wa_token_other_app', details: { tokenApp: null, app: 'mediafish' } })!.ar).toContain('وليس لهذا التطبيق (mediafish)');
+    expect(testFailureText({ code: 'wa_app_secret_invalid' })).toEqual(WA_ERRORS.wa_app_secret_invalid.message);
+    expect(testFailureText({ code: 'no_such_code' })).toBeNull();
     // R5 Q5: the Meta app of another center — the same (the test passed; WA_ERRORS.wa_app_in_use says why)
     const appInUse = testFailure({ status: 409, error: { code: 'wa_app_in_use' } })!;
     expect(appInUse).toMatchObject({ ok: false, code: 'wa_app_in_use' });
