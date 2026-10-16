@@ -11,9 +11,10 @@
  *           onWaConfigChanged (a save / pause / template change): the badge's cache dropped + a hint (the inbox may have
  *           been switched on or off).
  *   badge   NavBadges.chatUnread (registerChatUnreadBadge, whatsapp/contracts.ts): the OPEN conversations with unread
- *           inbound messages, while the center's inbox is on (wa-state.ts `chat`; else null = no badge). Cached 30 s per
- *           center with the other menu badges (badge-cache.ts cachedBadge, scope `chat`; −1 = the inbox is off), dropped
- *           with them by a badge hint.
+ *           inbound messages, while the center's inbox is on (wa-state.ts `chat`; else null = no badge). The platform's
+ *           list is read first on every call (un-listing takes the badge away at once, like the boot and the gates); the
+ *           rest is cached 30 s per center with the other menu badges (badge-cache.ts cachedBadge, scope `chat`; −1 =
+ *           the inbox is off), dropped with them by a badge hint and by any connection change.
  */
 import { sql } from 'drizzle-orm';
 import type { ChatEventKind } from '@ecms/shared';
@@ -24,7 +25,7 @@ import { afterCommit, notifyBadges } from '../../modules/notifications/bus.js';
 import { notificationHub } from '../../modules/notifications/hub.js';
 import type { ChatUnreadBadge } from '../contracts.js';
 import type { WaCoreEvent } from '../core/index.js';
-import { waState } from '../wa-state.js';
+import { waAvailable, waState } from '../wa-state.js';
 
 /** The `chat` event to the center's inbox readers, now (never throws). */
 export function emitChat(tenantId: number, c: number, k: ChatEventKind): void {
@@ -85,6 +86,8 @@ export async function countUnreadConversations(conn: TenantConn): Promise<number
 
 /** NavBadges.chatUnread (see the file comment). */
 export const chatUnreadBadge: ChatUnreadBadge = async (conn, tenantId) => {
+  // the platform's list first, never cached (one platform row, like the gates): un-listed → no badge at once (Q5-Z1)
+  if (!(await waAvailable(tenantId))) return null;
   const n = await cachedBadge(tenantId, 'chat', async () => {
     const st = await waState(conn, { id: tenantId }, { withKinds: false });
     return st.chat ? countUnreadConversations(conn) : -1;

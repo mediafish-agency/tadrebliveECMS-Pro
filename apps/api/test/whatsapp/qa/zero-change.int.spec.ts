@@ -334,7 +334,7 @@ describe.skipIf(!s.up)('the zero-change invariant on the real processes (develop
     badge.after = badgeGoneAfter;
   }, 600_000);
 
-  it('Q5-Z1: the inbox badge (NavBadges.chatUnread) is gone at once after un-listing, like the boot and the gates', () => {
+  it('Q5-Z1 (fixed): the inbox badge (NavBadges.chatUnread) is gone at once after un-listing, like the boot and the gates', () => {
     expect(badge.after, 'measured by the previous test').not.toBeUndefined();
     expect(badge.at, `chatUnread was still in /api/notifications/badges; gone after ${badge.after} ms (badge-cache.ts, 30 s)`).not.toBeNull();
   });
