@@ -2437,7 +2437,8 @@ them additively (with a spec) and reports it. `commerce/otp/otp-center-route.ts`
   templates submit / sync, the signed webhook (`X-Hub-Signature-256` with the route's App Secret, raw body, 7-day replay
   window, other-WABA entries dropped, the forged counter + ops alert kind `whatsapp_webhook_forged`). Ignored:
   `message_template_quality_update`. CLIs: `wa-reseal` (both seals to the current key, `--check`), `wa-credentials`
-  (stdin, test-then-seal).
+  (stdin, test-then-seal; since the final follow-up also `--status`, `--setup-webhook`, `--submit-templates`,
+  `--sync-templates`, and no hook key / verify token in its output).
 - M1 → M2: the processor marks `wa_otp_sends` failed by wamid on an async failure; `OTP_CENTER_ROUTE.invalidate()` is
   looked up lazily on every configuration change.
 - **Integration changes** (the lead): the pre-send hook, `refresh`, `cancel`'s reason (m2-contract-m1.diff, + a spec);

@@ -112,6 +112,17 @@ and `--verify`; 5. the flip (`MEDIA_STORAGE=spaces`, both processes restarted, `
 was uploaded meanwhile, `--bump-epoch`) and its checks; 6. `MEDIA_REMOTE` (the folder: `spaces:<bucket>/ecms/media`)
 for the nightly copy; 7. `--prune-local` after 14 quiet days.
 
+### 2.5 Phase 5 WhatsApp Business: connecting a center from the VPS (the demo pilot)
+
+After the platform lists the center (`whatsapp` setting), the ops lead may connect it without a staff session —
+`node --env-file=.env dist/cli/wa-credentials.js --tenant <slug>` with ONE mode: `--stdin < creds.txt` (phoneNumberId,
+wabaId, appId, token, appSecret as `key: value` lines: tested with Meta, then sealed; never on the command line),
+`--status` (the connection's public fields and every template's status), `--setup-webhook` («ضبط الاستقبال تلقائيًا»),
+`--submit-templates`, `--sync-templates`. Same services, audited by no user; a refusal prints `refused: <code>` and
+exits 1. It never prints the token, the App Secret, the hook key (the URL shows `[key]`) or the verify token — a manual
+webhook setup copies those from the center's settings screen. The notice stays the center owner's (the settings screen),
+then «تفعيل» there. The pilot's steps: `docs/CONTRACTS.md` «Phase 5 final follow-up», production note 5.
+
 ## 3. Release markers (`VERSION`)
 
 `scripts/release.sh` writes `.deploy/VERSION`:

@@ -332,6 +332,10 @@ material change (Embedded Signup, a new message kind, a longer period), and at l
   outside the center's prefix is logged (`media key outside the center prefix left alone`) and never deleted — investigate.
 - **A center asks for erasure** of one person: «حذف المحادثة» (and «حذف بيانات البوابة لهذا الرقم» for the portal); the
   answer to the person lists what remains outside our reach (§8).
+- **Connecting from the VPS** (the ops lead, no staff session; `docs/OPS.md` §2.5): `cli/wa-credentials --tenant <slug>`
+  with one of `--stdin` (credentials from stdin, tested then sealed), `--status`, `--setup-webhook`,
+  `--submit-templates`, `--sync-templates` — the settings screen's services, audited by no user; its output never holds
+  the token, the App Secret, the hook key (`[key]` in the URL) or the verify token.
 - **Key rotation** (`ECMS_SECRET_KEY`): `cli/wa-reseal --check`, then reseal (both seals) as in `docs/OPS.md`.
 - **Token revoked / account restricted**: the connection pauses by itself and notifies; the center fixes it in Meta and
   saves a new token or tests again (the help article's «إذا توقف الإرسال المباشر»).
