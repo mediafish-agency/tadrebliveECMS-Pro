@@ -17,7 +17,7 @@
  * Anything else is ignored. Messages / statuses older than WA_LIMITS.webhookMaxAgeDays are ignored (a replay).
  */
 import { Logger } from '@nestjs/common';
-import { sql } from 'drizzle-orm';
+import { sql, type SQL } from 'drizzle-orm';
 import {
   WA_LIMITS, WA_STATUS_RANK, WA_TEMPLATE_SET, cairoToday, type WaMessageStatus, type WaPauseReason, type WaQuality, type WaTemplateCategory,
   type WaTemplateKind, type WaTemplateStatus,
@@ -146,12 +146,30 @@ async function refreshPhone(db: TenantConn, tenant: TenantRecord): Promise<void>
 
 /* ------------------------------------------------------------------ one event */
 
+/**
+ * A template / account event carries no timestamp of its own, only its entry's `time` (Meta's seconds). O3: one older
+ * than WA_LIMITS.webhookMaxAgeDays (a redelivery after the event store forgot it: R26) is ignored like an old message;
+ * one older than the state already stored (by more than STALE_SLACK_SEC: Meta's and our clocks) is ignored too — a late
+ * PAUSED never undoes a later APPROVED or a sync. Without a `time` the event applies (nothing to judge it by).
+ */
+const STALE_SLACK_SEC = 60;
+const entryTimeMs = (entry: Json): number | null => {
+  const t = Number(entry['time']);
+  return Number.isFinite(t) && t > 0 ? t * 1000 : null;
+};
+/** SQL: is the stored `col` newer than the event (null time: never)? */
+const newerThan = (col: SQL, atMs: number | null): SQL =>
+  atMs === null ? sql`false` : sql`coalesce(${col} > to_timestamp(${atMs / 1000}) + make_interval(secs => ${STALE_SLACK_SEC}), false)`;
+
 async function applyPayload(tx: TenantConn, tenant: TenantRecord, payload: unknown, e: WaEffects, nowMs: number): Promise<void> {
   const oldest = nowMs - WA_LIMITS.webhookMaxAgeDays * 86_400_000;
   for (const entry of arr(obj(payload)['entry'])) {
+    const at = entryTimeMs(obj(entry));
+    const tooOld = at !== null && at < oldest;
     for (const change of arr(obj(entry)['changes'])) {
       const c = obj(change);
       const v = obj(c['value']);
+      if (tooOld && c['field'] !== 'messages') continue;
       switch (c['field']) {
         case 'messages': {
           const phoneNumberId = str(obj(v['metadata'])['phone_number_id'], 40) ?? '';
@@ -162,10 +180,10 @@ async function applyPayload(tx: TenantConn, tenant: TenantRecord, payload: unkno
           break;
         }
         case 'message_template_status_update':
-          await applyTemplateStatus(tx, v, e);
+          await applyTemplateStatus(tx, v, e, at);
           break;
         case 'template_category_update':
-          await applyTemplateCategory(tx, v, e);
+          await applyTemplateCategory(tx, v, e, at);
           break;
         case 'phone_number_quality_update': {
           const tier = str(v['current_limit'], 40);
@@ -180,8 +198,12 @@ async function applyPayload(tx: TenantConn, tenant: TenantRecord, payload: unkno
           break;
         case 'account_update': {
           const ban = str(obj(v['ban_info'])['waba_ban_state'], 40);
-          // a ban (or one scheduled); a reinstatement does not pause (the probe un-pauses)
-          if (ban === 'DISABLE' || ban === 'SCHEDULE_FOR_DISABLE' || (v['event'] === 'DISABLED_UPDATE' && !ban)) e.pause ??= 'account_locked';
+          // a ban (or one scheduled); a reinstatement does not pause (the probe un-pauses) — unless a passing connection
+          // test came after the event (the stored state is newer: O3)
+          if (ban === 'DISABLE' || ban === 'SCHEDULE_FOR_DISABLE' || (v['event'] === 'DISABLED_UPDATE' && !ban)) {
+            const later = await first<{ yes: boolean }>(tx, sql`select ${newerThan(sql`last_test_at`, at)} and coalesce(last_test_ok, false) as yes from wa_settings where id = 1`);
+            if (!later?.yes) e.pause ??= 'account_locked';
+          }
           break;
         }
         default:
@@ -281,7 +303,7 @@ export function templateKindOf(name: string): WaTemplateKind | null {
   return m && m[1]! in WA_TEMPLATE_SET ? (m[1] as WaTemplateKind) : null;
 }
 
-async function applyTemplateStatus(tx: TenantConn, v: Json, e: WaEffects): Promise<void> {
+async function applyTemplateStatus(tx: TenantConn, v: Json, e: WaEffects, at: number | null = null): Promise<void> {
   const name = str(v['message_template_name'], 512);
   const language = str(v['message_template_language'], 10);
   const status = TEMPLATE_STATUS[String(v['event'] ?? '')];
@@ -289,7 +311,7 @@ async function applyTemplateStatus(tx: TenantConn, v: Json, e: WaEffects): Promi
   const reason = status === 'rejected' && v['reason'] && v['reason'] !== 'NONE' ? str(v['reason'], 300) : null;
   const metaId = str(v['message_template_id'], 40);
   const r = await first<{ kind: WaTemplateKind; before: WaTemplateStatus; category: WaTemplateCategory; submitted: number | null }>(tx, sql`
-    with old as (select id, status from wa_templates where name = ${name} and language = ${language} for update)
+    with old as (select id, status from wa_templates where name = ${name} and language = ${language} and not ${newerThan(sql`updated_at`, at)} for update)
     update wa_templates t set status = ${status}, reason = ${reason}, meta_id = coalesce(${metaId === '0' ? null : metaId}, t.meta_id), updated_at = now()
     from old where t.id = old.id
     returning t.kind, old.status as before, t.category, (extract(epoch from t.submitted_at))::bigint as submitted`);
@@ -303,13 +325,13 @@ async function applyTemplateStatus(tx: TenantConn, v: Json, e: WaEffects): Promi
   }
 }
 
-async function applyTemplateCategory(tx: TenantConn, v: Json, e: WaEffects): Promise<void> {
+async function applyTemplateCategory(tx: TenantConn, v: Json, e: WaEffects, at: number | null = null): Promise<void> {
   const name = str(v['message_template_name'], 512);
   const language = str(v['message_template_language'], 10);
   const next = String(v['new_category'] ?? '').toUpperCase() as WaTemplateCategory;
   if (!name || !language || !['UTILITY', 'AUTHENTICATION', 'MARKETING'].includes(next)) return;
   const r = await first<{ kind: WaTemplateKind; category: WaTemplateCategory; before: WaTemplateCategory | null }>(tx, sql`
-    with old as (select id, category_changed_to from wa_templates where name = ${name} and language = ${language} for update)
+    with old as (select id, category_changed_to from wa_templates where name = ${name} and language = ${language} and not ${newerThan(sql`updated_at`, at)} for update)
     update wa_templates t set category_changed_to = case when t.category = ${next} then null else ${next} end, updated_at = now()
     from old where t.id = old.id returning t.kind, t.category, old.category_changed_to as before`);
   if (!r) return;

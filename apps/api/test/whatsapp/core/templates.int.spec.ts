@@ -11,6 +11,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { WA_TEMPLATE_KINDS, WA_TEMPLATE_SET } from '@ecms/shared';
 import { drainWaCenter } from '../../../src/whatsapp/core/wa-drain.js';
 import { onWaConfigChanged } from '../../../src/whatsapp/core/wa-listeners.js';
+import { FAKE_META_ACCOUNT as A } from '../../fakes/fake-meta-graph.js';
 
 const w: WaWorld = await openWaWorld();
 
@@ -86,6 +87,51 @@ describe.skipIf(!w.up)('templates', () => {
     const { waReady } = await import('../../../src/whatsapp/core/wa-send-direct.js');
     const r = await waReady(w.a.conn, w.a.tenant);
     expect(r.modes).toMatchObject({ absence: 'api', due: 'link' });
+  });
+
+  it('O3: a template / account event older than 7 days (a redelivery after the event store forgot it) or older than the stored state is ignored; a fresh one, or one without a time, applies', async () => {
+    await connect(w);
+    await w.call('POST', '/api/whatsapp/templates/submit', { who: 'admin' });
+    await until(async () => (await eventsCount()) === N, 8000, 'the approvals');
+    await drain();
+    const name = WA_TEMPLATE_SET.absence.name;
+    const status = async () => (await templates()).find((t) => t.kind === 'absence' && t.language === 'ar')!.status;
+    const paused = async () => (await rowsOf(w.a, sql`select paused_reason from wa_settings`))[0].paused_reason;
+    expect(await status()).toBe('approved');
+    const event = (timeSec: number | null, field: string, value: Record<string, unknown>) => ({
+      object: 'whatsapp_business_account', entry: [{ id: A.wabaId, ...(timeSec === null ? {} : { time: timeSec }), changes: [{ field, value }] }],
+    });
+    const tpl = (ev: string, t: number | null) => event(t, 'message_template_status_update', {
+      event: ev, message_template_id: 1, message_template_name: name, message_template_language: 'ar', reason: 'NONE', at: Math.random(),
+    });
+    const deliver = async (p: unknown, stored = true) => {
+      const n = await eventsCount();
+      expect((await w.control<{ status: number | null }>('/__webhook', { payload: p })).status).toBe(200);
+      if (stored) await until(async () => (await eventsCount()) === n + 1, 5000, 'the event stored');
+      else expect(await eventsCount(), 'the hook keeps nothing of it').toBe(n);
+      expect(await drain()).toMatchObject({ eventErrors: 0 });
+    };
+    const now = Math.floor(Date.now() / 1000);
+    await deliver(tpl('PAUSED', now - 8 * 86_400), false); // a redelivery after 7 days: dropped at the hook
+    expect(await status()).toBe('approved');
+    // …and the processor's own rule, for one stored before (the payload keeps its entry time)
+    await w.a.db.execute(sql`insert into wa_webhook_events (body_sha256, payload) values ('o3-old', ${JSON.stringify(tpl('PAUSED', now - 8 * 86_400))}::jsonb)`);
+    expect(await drain()).toMatchObject({ events: 1, eventErrors: 0 });
+    expect(await status()).toBe('approved');
+    await deliver(tpl('PAUSED', now - 600)); // older than the approval stored a moment ago
+    expect(await status()).toBe('approved');
+    await deliver(tpl('PAUSED', now + 1)); // fresh
+    expect(await status()).toBe('paused');
+    await deliver(tpl('APPROVED', null)); // no time: nothing to judge it by
+    expect(await status()).toBe('approved');
+    // the account: an old ban, or one older than a passing connection test, does not pause; a fresh one does
+    const ban = (t: number) => event(t, 'account_update', { event: 'DISABLED_UPDATE', ban_info: { waba_ban_state: 'DISABLE' }, at: Math.random() });
+    await deliver(ban(now - 8 * 86_400), false);
+    expect(await paused()).toBeNull();
+    await deliver(ban(now - 600));
+    expect(await paused()).toBeNull();
+    await deliver(ban(now + 1));
+    expect(await paused()).toBe('account_locked');
   });
 
   it('«تحديث الحالة» mirrors Meta without a webhook (a status change, a category change) and notifies once', async () => {

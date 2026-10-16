@@ -90,7 +90,9 @@ const isObj = (v: unknown): v is Json => !!v && typeof v === 'object' && !Array.
 
 /**
  * The body kept for a route: only entries of its WABA, only changes of its phone (a change without metadata — template,
- * account updates — is the WABA's), only messages / statuses newer than WA_LIMITS.webhookMaxAgeDays. null = nothing left.
+ * account updates — is the WABA's), only messages / statuses newer than WA_LIMITS.webhookMaxAgeDays, and only other
+ * changes whose entry `time` (kept) is not older than that (O3: a redelivery after the event store forgot it).
+ * null = nothing left.
  */
 export function filterForRoute(body: unknown, route: { wabaId: string | null; phoneNumberId: string | null }, nowMs = Date.now()): Json | null {
   if (!isObj(body) || body['object'] !== 'whatsapp_business_account' || !Array.isArray(body['entry'])) return null;
@@ -99,9 +101,13 @@ export function filterForRoute(body: unknown, route: { wabaId: string | null; ph
   const entries: Json[] = [];
   for (const e of body['entry']) {
     if (!isObj(e) || !route.wabaId || String(e['id'] ?? '') !== route.wabaId || !Array.isArray(e['changes'])) continue;
+    // the entry's own time (Meta's seconds): the only timestamp a template / account event has (O3)
+    const time = Number(e['time']);
+    const timed = Number.isFinite(time) && time > 0;
     const changes: Json[] = [];
     for (const c of e['changes']) {
       if (!isObj(c) || !isObj(c['value'])) continue;
+      if (c['field'] !== 'messages' && timed && time < oldest) continue;
       const v = { ...(c['value'] as Json) };
       const meta = v['metadata'];
       if (isObj(meta) && String(meta['phone_number_id'] ?? '') !== route.phoneNumberId) continue;
@@ -112,7 +118,7 @@ export function filterForRoute(body: unknown, route: { wabaId: string | null; ph
         && !(v['errors'] as unknown[] | undefined)?.length) continue;
       changes.push({ field: c['field'], value: v });
     }
-    if (changes.length) entries.push({ id: e['id'], changes });
+    if (changes.length) entries.push({ id: e['id'], ...(timed ? { time } : {}), changes });
   }
   return entries.length ? { object: 'whatsapp_business_account', entry: entries } : null;
 }
