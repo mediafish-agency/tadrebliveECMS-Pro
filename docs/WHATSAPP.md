@@ -184,9 +184,14 @@ sooner than stated: within the notice as written.)
   `cli/wa-reseal` re-seals both on a key rotation. The registration PIN is used once and never stored. The Graph URL and
   version come from the environment, never from a center's input.
 - **Test before seal**: credentials are tested with Meta (`debug_token` proves the App Secret and the two permissions;
-  the phone belongs to the WABA) before anything is stored. When Meta refuses the app's inspection of the token, the
-  test finds out why: a wrong App Secret (`wa_app_secret_invalid`) or a token issued for ANOTHER Meta app
-  (`wa_token_other_app`, naming both apps — never their ids — so the center generates the token for the right app).
+  the phone belongs to the WABA) before anything is stored. The token need NOT be generated in the configured app: a
+  System User token works for every asset its system user holds, whichever app issued it (Odoo's WhatsApp sends with
+  such tokens). When Meta refuses the app's inspection of such a token (#100), the test checks the App Secret on its own
+  (`wa_app_secret_invalid` only when IT is wrong) and lets the token inspect itself; it must be valid, carry the two
+  permissions and reach the phone and the WABA. The result names the token's app as information (never an id). Only
+  the webhook is the configured app's: its App Secret signs the notifications, and with a token of another app
+  «ضبط الاستقبال تلقائيًا» requires the configured app to be subscribed to the WABA already (`wa_app_not_subscribed`
+  {app} otherwise — a POST with that token would subscribe the token's app).
 - **Webhooks**: one opaque key per center in the URL (redacted to `:token` in the API's log), the HMAC
   (`X-Hub-Signature-256` over the raw body, App Secret) checked **before** any tenant database is touched; a forged
   delivery counts and raises an ops alert (`whatsapp_webhook_forged`); entries for another WABA or phone are dropped (no

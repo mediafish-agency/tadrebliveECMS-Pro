@@ -5,7 +5,7 @@ import { WA_TID, type WaQuality } from '@ecms/shared';
 import { AppDatePipe, NumPipe } from '../../../core/i18n/pipes';
 import { I18nService } from '../../../core/i18n/i18n.service';
 import type { WaTestView } from '../wa-settings.store';
-import { WA_TEST_CHECKS, firstFailedCheck, testFailureText, tierCount, type WaTestCheck } from '../wa-settings.model';
+import { WA_TEST_CHECKS, firstFailedCheck, testFailureText, tierCount, tokenAppInfo, type WaTestCheck } from '../wa-settings.model';
 
 const QUALITY_TONE: Record<WaQuality, string> = { GREEN: 'ok', YELLOW: 'warn', RED: 'bad', UNKNOWN: 'muted' };
 
@@ -29,6 +29,9 @@ const QUALITY_TONE: Record<WaQuality, string> = { GREEN: 'ok', YELLOW: 'warn', R
         </span>
       </p>
       @if (view().typed && r.ok) { <p class="typed"><tui-icon icon="@tui.info" />{{ 'whatsapp.test.typed' | transloco }}</p> }
+      @if (otherApp(); as a) {
+        <p class="typed" [attr.data-testid]="TID.testResult + '-token-app'"><tui-icon icon="@tui.info" />{{ 'whatsapp.test.tokenOtherApp' | transloco: a }}</p>
+      }
       <ul class="checks">
         @for (c of checks; track c) {
           @let st = checkState(c);
@@ -103,13 +106,18 @@ export class WaTestResultView {
   protected readonly checks = WA_TEST_CHECKS;
   private i18n = inject(I18nService);
 
-  /**
-   * WA_ERRORS' text of the refusal — `wa_token_other_app` names the two apps (testFailureText) — (a code this build does
-   * not know: the generic «تعذّر الاتصال» headline only)
-   */
+  /** WA_ERRORS' text of the refusal (a code this build does not know: the generic «تعذّر الاتصال» headline only) */
   protected readonly why = computed(() => {
     const t = testFailureText(this.view().result);
     return t ? this.i18n.l(t) : '';
+  });
+
+  /** a passing test with a token of ANOTHER app: the neutral information line's names (an unknown name: «غير معروف») */
+  protected readonly otherApp = computed(() => {
+    const a = tokenAppInfo(this.view().result);
+    if (!a) return null;
+    const unknown = this.i18n.t('whatsapp.test.unknownApp');
+    return { tokenApp: a.tokenApp ?? unknown, app: a.app ?? unknown };
   });
   private readonly failed = computed(() => firstFailedCheck(this.view().result));
 
