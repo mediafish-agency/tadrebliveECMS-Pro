@@ -4,10 +4,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { saasError } from '../../src/commerce/common/messages.js';
 import { AllExceptionsFilter } from '../../src/core/http/all-exceptions.filter.js';
-import { apiError } from '../../src/core/http/errors.js';
+import { MEDIA_STORAGE_ERRORS } from '@ecms/shared';
+import { apiError, tableError } from '../../src/core/http/errors.js';
 import { fieldFromPgDetail, mapError } from '../../src/core/http/error-mapping.js';
 import { attachRequestLog } from '../../src/core/http/request-log.js';
 import { portalError } from '../../src/portal/portal-http.js';
+import { waError } from '../../src/whatsapp/wa-http.js';
 
 const pgErr = (code: string, extra: Record<string, unknown> = {}) => Object.assign(new Error('db'), { code, severity: 'ERROR', ...extra });
 
@@ -90,6 +92,15 @@ describe('expected 503s: a state of the service, not a fault (Phase 4 final foll
     expect(mapError(apiError(503, 'secret_server_key_missing', { ar: 'x', en: 'x' }))).toMatchObject({ unexpected: true });
     expect(mapError(new TypeError('boom'))).toMatchObject({ unexpected: true });
     expect(mapError(saasError('otp_rate_limited')).expected ?? false).toBe(false);
+  });
+
+  it('Phase 5 (Q5-L1): Meta unreachable, no server key, the bucket refusing a write or a delete — expected states, not faults', () => {
+    for (const e of [waError('wa_graph_unavailable'), waError('wa_server_key_missing'), tableError(MEDIA_STORAGE_ERRORS, 'media_storage_unavailable'),
+      apiError(503, 'media_storage_unavailable', { ar: 'x', en: 'x' })]) {
+      expect(mapError(e)).toMatchObject({ unexpected: false, expected: true, body: { statusCode: 503 } });
+      const r = run(e);
+      expect([r.status, r.error.length, r.access]).toEqual([503, 0, 'warn']);
+    }
   });
 
   it('logged as a warning without a stack (no error line, no request id in the body); an unexpected 503 keeps its error + stack', () => {

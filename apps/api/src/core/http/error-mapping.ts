@@ -37,9 +37,14 @@ export interface MappedError {
 /**
  * 503s the API answers on purpose (Phase 4 final follow-up): verification codes switched off or Odoo down
  * (`portal_otp_unavailable` — «اطلب رابط الدخول من المركز»), a code budget spent for the day (`otp_budget_exhausted`, the
- * center's, the platform's or an address's share; its ops alert is the signal). Never logged as unexpected errors.
+ * center's, the platform's or an address's share; its ops alert is the signal); Phase 5 (Q5-L1): Meta unreachable
+ * (`wa_graph_unavailable`), no ECMS_SECRET_KEY to seal a token (`wa_server_key_missing`, the boot warns about it once), the
+ * bucket refusing a media write or a delete (`media_storage_unavailable`; its own warning names the store). Never logged
+ * as unexpected errors.
  */
-export const EXPECTED_UNAVAILABLE: ReadonlySet<string> = new Set(['portal_otp_unavailable', 'otp_budget_exhausted']);
+export const EXPECTED_UNAVAILABLE: ReadonlySet<string> = new Set([
+  'portal_otp_unavailable', 'otp_budget_exhausted', 'wa_graph_unavailable', 'wa_server_key_missing', 'media_storage_unavailable',
+]);
 
 interface PgLikeError {
   code: string;
