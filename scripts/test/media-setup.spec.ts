@@ -14,7 +14,7 @@
  * ECMS_MEDIA_CDN carry it, ECMS_MEDIA_ORIGIN stays the bare origin, a release without it refused. The shared bucket
  * (--shared-backup-bucket): the backups' bucket with a folder accepted (their key reused: rclone.conf unchanged; or
  * another key as [media]); without a folder, with the crypt root `ecms`, a folder around it or a crypt-shaped name,
- * another bucket, the backups' key with another secret: refused, nothing changed.
+ * another bucket or region, the backups' key with another secret: refused, nothing changed.
  */
 import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -44,7 +44,7 @@ const read = (rel: string) => (existsSync(p(rel)) ? readFileSync(p(rel), 'utf8')
 const log = (name: string) => (existsSync(join(dir, `${name}.log`)) ? readFileSync(join(dir, `${name}.log`), 'utf8') : '');
 
 const API_ENV = 'NODE_ENV=production\nFILES_DIR=/var/lib/ecms/files\nMEDIA_S3_KEY=OLDKEY\nMEDIA_CDN_BASE=https://old.example\n';
-const RCLONE = `[spaces]\ntype = s3\nprovider = DigitalOcean\naccess_key_id = ${BACKUP_KEY}\nsecret_access_key = ${BACKUP_SECRET}\nacl = private\n\n`
+const RCLONE = `[spaces]\ntype = s3\nprovider = DigitalOcean\naccess_key_id = ${BACKUP_KEY}\nsecret_access_key = ${BACKUP_SECRET}\nendpoint = fra1.digitaloceanspaces.com\nacl = private\n\n`
   + '[ecms-offsite]\ntype = crypt\nremote = spaces:ecms-backups/ecms\npassword = x\n\n[media]\ntype = s3\naccess_key_id = OLDMEDIAKEY\n';
 const CADDY_ENV = 'CF_API_TOKEN=cf-token-value\nECMS_MEDIA_ORIGIN=https://old.example\n';
 
@@ -317,13 +317,14 @@ describe('scripts/ops/media-setup.sh --shared-backup-bucket (the media in a fold
     nothingChanged();
   });
 
-  it('refused, nothing changed: the crypt root itself (ecms), a folder around it, a crypt-shaped name, another bucket, the backups\' key with another secret, no crypt remote', () => {
+  it('refused, nothing changed: the crypt root itself (ecms), a folder around it, a crypt-shaped name, another bucket or region, the backups\' key with another secret, no crypt remote', () => {
     const cases: [string[], string, string?][] = [
       [['fra1', 'ecms-backups', 'ecms', '', BACKUP_KEY, BACKUP_SECRET], "the folder ecms is (or holds) the backups' encrypted remote (ecms-backups/ecms): use a folder beside or inside it, e.g. ecms/media"],
       [['fra1', 'ecms-backups', 'ecms/5lidke5fnjn7vn9g3461urss1c', '', BACKUP_KEY, BACKUP_SECRET], "the folder's part '5lidke5fnjn7vn9g3461urss1c' could be one of the backups' encrypted names"],
       [['fra1', 'ecms-backups', 'ecms/abcdefghijklmnopqrstuv/media', '', BACKUP_KEY, BACKUP_SECRET], 'could be one of the backups\' encrypted names'],
       [['fra1', 'ecms-media', 'ecms/media', '', KEY, SECRET], "the backups' bucket is ecms-backups ([ecms-offsite]"],
       [['fra1', 'ecms-backups', 'ecms/media', '', BACKUP_KEY, SECRET], "this is the backups' key ([spaces]"],
+      [['ams3', 'ecms-backups', 'ecms/media', '', BACKUP_KEY, BACKUP_SECRET], "the backups' bucket is reached at fra1.digitaloceanspaces.com ([spaces]), not in region ams3"],
     ];
     for (const [answers, why] of cases) {
       const r = shared(answers);

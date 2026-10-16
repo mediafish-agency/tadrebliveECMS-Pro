@@ -144,6 +144,9 @@ if [ "$SHARED" = 1 ]; then
   [ -n "$CRYPT" ] || fail "--shared-backup-bucket: $RCLONE_CONF has no [ecms-offsite] crypt remote (the backups' bucket); nothing changed"
   [ "$BUCKET" = "$CRYPT_BUCKET" ] || fail "--shared-backup-bucket: the backups' bucket is $CRYPT_BUCKET ([ecms-offsite] in $RCLONE_CONF), not $BUCKET; nothing changed"
   [ -n "$PREFIX" ] || fail "--shared-backup-bucket needs a folder for the media; nothing changed"
+  CRYPT_ENDPOINT=$(section "$CRYPT_REMOTE" endpoint)
+  [ -z "$CRYPT_ENDPOINT" ] || [ "${CRYPT_ENDPOINT#https://}" = "$REGION.digitaloceanspaces.com" ] ||
+    fail "--shared-backup-bucket: the backups' bucket is reached at $CRYPT_ENDPOINT ([$CRYPT_REMOTE]), not in region $REGION; nothing changed"
   if [ -z "$CRYPT_ROOT" ]; then REL=$PREFIX
   elif [ "$PREFIX" = "$CRYPT_ROOT" ] || [[ $CRYPT_ROOT == "$PREFIX"/* ]]; then
     fail "the folder $PREFIX is (or holds) the backups' encrypted remote ($BUCKET/$CRYPT_ROOT): use a folder beside or inside it, e.g. $CRYPT_ROOT/media; nothing changed"
