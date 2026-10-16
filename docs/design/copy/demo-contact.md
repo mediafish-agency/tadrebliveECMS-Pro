@@ -12,7 +12,7 @@ Both pages post to `POST /api/public/leads` (JS fetch) or `/api/public/leads/for
 | h1 | احجز عرضًا توضيحيًا | Book a demo |
 | lead | خلال 30 دقيقة نعرض عليك النظام على بيانات مركز تجريبي، ونجيب عن أسئلتك، ونساعدك على تجهيز مركزك. العرض مجاني ودون أي التزام. | In 30 minutes we walk you through the system on a sample center, answer your questions and help you plan your setup. Free, with no commitment. |
 | what.title | ماذا ستشاهد | What you will see |
-| what.list | كشف الحضور والحضور الذاتي بالبطاقة / شاشة الاستقبال والتحصيل وطباعة الإيصال / خطط الدفع والأقساط والمتأخرات / الدرجات ورسائل واتساب لأولياء الأمور / استيراد طلابك من إكسل | Attendance and card self check-in / The reception screen, collecting and printing receipts / Payment plans, installments and overdue amounts / Marks and WhatsApp messages to parents / Importing your students from Excel |
+| what.list | كشف الحضور والحضور الذاتي بالبطاقة / شاشة الاستقبال والتحصيل وطباعة الإيصال / خطط الدفع والأقساط والمتأخرات / الدرجات ورسائل واتساب لأولياء الأمور / استيراد طلابك من إكسل / واتساب للأعمال ومحادثات واتساب / موقع المركز وبوابة أولياء الأمور | Attendance and card self check-in / The reception screen, collecting and printing receipts / Payment plans, installments and overdue amounts / Marks and WhatsApp messages to parents / Importing your students from Excel / WhatsApp Business and WhatsApp chats / The center website and the parent portal |
 | aside.whatsapp | تفضّل واتساب؟ راسلنا مباشرة | Prefer WhatsApp? Message us directly |
 | aside.trial | أو ابدأ تجربتك المجانية الآن | Or start your free trial now |
 
@@ -38,7 +38,7 @@ Both pages post to `POST /api/public/leads` (JS fetch) or `/api/public/leads/for
 | Key | AR | EN |
 |---|---|---|
 | h1 | تواصل معنا | Contact us |
-| lead | لسؤال عن النظام أو الأسعار أو اشتراك مركزك، اكتب لنا وسنرد عليك في أقرب وقت. | For a question about the system, pricing or your center’s subscription, write to us and we will reply as soon as we can. |
+| lead | لسؤال عن النظام أو الأسعار أو اشتراك مركزك، تواصل معنا عبر واتساب أو الهاتف، أو اكتب لنا وسنرد عليك في أقرب وقت. | For a question about the system, pricing or your center’s subscription, reach us on WhatsApp or by phone, or write to us and we will reply as soon as we can. |
 | channels.title | طرق أخرى للتواصل | Other ways to reach us |
 | channel.whatsapp | واتساب: {{whatsapp}} | WhatsApp: {{whatsapp}} |
 | channel.phone | الهاتف: {{phone}} | Phone: {{phone}} |
@@ -46,7 +46,9 @@ Both pages post to `POST /api/public/leads` (JS fetch) or `/api/public/leads/for
 | channel.hours | مواعيد العمل: من السبت إلى الخميس، من 10 ص إلى 6 م | Working hours: Saturday to Thursday, 10 AM to 6 PM |
 | support.note | إن كنت مستخدمًا لمركز قائم وتحتاج إلى مساعدة في النظام، فابدأ بمركز المساعدة، أو اطلب من مالك المركز التواصل معنا. | If you work at a center already using ECMS Pro and need help, start with the help center, or ask your center’s owner to contact us. |
 
-[للمراجعة: أرقام التواصل والبريد ومواعيد العمل.] [REVIEW: contact numbers, email and working hours.]
+The `contact` global holds the owner's decision of 2026-10-16: WhatsApp and phone **+20 11 25353363** (`+201125353363`);
+no email and no working hours are shown (`channel.email` and `channel.hours` stay out while their values are empty).
+Both can be added later in `/admin/content` → globals.
 
 ### Form
 

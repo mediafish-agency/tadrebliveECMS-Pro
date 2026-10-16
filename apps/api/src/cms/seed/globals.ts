@@ -3,15 +3,16 @@
  * announcement bar, the cookie banner, contact data, social links and the signup wizard's editable texts, in the shapes
  * of packages/shared/src/cms.ts. Copy: docs/design/copy/{home,consent,signup}.md (which mirror this file).
  *
- * Facts only the owner can give stay empty: the contact phones, WhatsApp number, email, address and working hours, and
- * the social accounts (ecms-site leaves out what is empty). Links to pages carry the page id once seed.ts has inserted
- * the pages (`pageId`, kept in step with slug changes by the CMS).
+ * Contact data is the owner's decision of 2026-10-16: the sales WhatsApp and phone +20 11 25353363 («tadreb.live»);
+ * no email and no working hours are shown, and the address and the social accounts stay empty until the owner gives
+ * them (ecms-site leaves out what is empty). Links to pages carry the page id once seed.ts has inserted the pages
+ * (`pageId`, kept in step with slug changes by the CMS).
  */
 import type {
   AnnouncementGlobal, CmsGlobalKey, CmsNavLink, ConsentTextsGlobal, ContactGlobal, FooterGlobal, NavGlobal, SeoDefaultsGlobal, SignupTextsGlobal,
   SocialGlobal,
 } from '@ecms/shared';
-import { START_TRIAL, l, noText } from './kit.js';
+import { SALES_WHATSAPP, START_TRIAL, l, noText } from './kit.js';
 
 /** A menu link; `page` is the slug of the page it opens (its id is filled in when the pages exist). */
 const navLink = (ar: string, en: string, href: string, pageIds: ReadonlyMap<string, number>, page?: string): CmsNavLink => ({
@@ -53,9 +54,11 @@ export function seedGlobals(pageIds: ReadonlyMap<string, number> = new Map()): S
           links: [
             nav('المزايا', 'Features', '/features', 'features'),
             nav('الأسعار', 'Pricing', '/pricing', 'pricing'),
+            nav('واتساب للأعمال', 'WhatsApp Business', '/features/whatsapp-business', 'features/whatsapp-business'),
+            nav('موقع المركز', 'Center website', '/features/center-website', 'features/center-website'),
+            nav('بوابة أولياء الأمور', 'Parent portal', '/features/portal', 'features/portal'),
             nav('شاشة الاستقبال', 'Reception screen', '/features/reception', 'features/reception'),
             nav('الحضور الذاتي', 'Self check-in', '/features/attendance', 'features/attendance'),
-            nav('الدرجات والنتائج', 'Marks and results', '/features/marks', 'features/marks'),
             nav('المنصة التعليمية', 'Learning platform', '/features/lms', 'features/lms'),
           ],
         },
@@ -73,6 +76,8 @@ export function seedGlobals(pageIds: ReadonlyMap<string, number> = new Map()): S
           links: [
             nav('مركز المساعدة', 'Help center', '/help'),
             nav('تجهيز شاشة الاستقبال', 'Setting up the reception screen', '/help/reception/set-up-reception-screen'),
+            nav('ربط رقم المركز على واتساب للأعمال', 'Connect your WhatsApp Business number', '/help/messages/whatsapp-business'),
+            nav('اشتراك المركز والدفع', 'Subscription and payment', '/help/subscription/subscription-and-payment'),
             nav('دخول', 'Sign in', '/signin'),
             nav('نسيت رابط مركزك؟', 'Forgot your center’s address?', '/signin?find=1'),
           ],
@@ -97,8 +102,8 @@ export function seedGlobals(pageIds: ReadonlyMap<string, number> = new Map()): S
     seo_defaults: {
       titleTemplate: l('{{page}} | {{site}}', '{{page}} | {{site}}'),
       description: l(
-        'سجّل الحضور بمسح البطاقة، وحصّل الرسوم واطبع الإيصال فورًا، وأرسل الدرجات إلى أولياء الأمور عبر واتساب. جرّب ECMS Pro مجانًا لمدة 14 يومًا.',
-        'Take attendance with a card scan, collect fees and print receipts on the spot, and send marks to parents on WhatsApp. Try ECMS Pro free for 14 days.',
+        'سجّل الحضور بمسح البطاقة، وحصّل الرسوم واطبع الإيصال فورًا، وأرسل الدرجات إلى أولياء الأمور من رقم مركزك على واتساب. جرّب ECMS Pro مجانًا 14 يومًا.',
+        'Take attendance with a card scan, collect fees and print receipts on the spot, and send marks to parents from your own WhatsApp number. Try it free for 14 days.',
       ),
       ogImageMediaId: null,
       verification: {},
@@ -106,8 +111,8 @@ export function seedGlobals(pageIds: ReadonlyMap<string, number> = new Map()): S
     // the ink bar above the home page's header (docs/DESIGN.md §9.3); the «جديد» tag is site-kit's
     announcement: {
       enabled: true,
-      text: l('شاشة الاستقبال والحضور الذاتي وبطاقات الطلاب.', 'The reception screen, self check-in and printed student cards.'),
-      link: { label: l('تعرّف عليها', 'See them'), href: '/#tour' },
+      text: l('واتساب للأعمال من رقم مركزك، ومحادثات واتساب.', 'WhatsApp Business from your center’s number, and WhatsApp chats.'),
+      link: { label: l('تعرّف عليها', 'See them'), href: '/features/whatsapp-business' },
       startsAt: null,
       endsAt: null,
     },
@@ -128,13 +133,12 @@ export function seedGlobals(pageIds: ReadonlyMap<string, number> = new Map()): S
       marketing: l('الإعلانات', 'Marketing'),
       settingsLink: l('إعدادات ملفات تعريف الارتباط', 'Cookie settings'),
     },
-    contact: { phones: [], whatsapp: null, email: null, address: noText(), hours: noText() },
+    contact: { phones: [SALES_WHATSAPP], whatsapp: SALES_WHATSAPP, email: null, address: noText(), hours: noText() },
     social: { facebook: null, instagram: null, youtube: null, linkedin: null, tiktok: null, x: null },
-    // production signs up in assisted mode: the assisted subhead; both success texts are kept
+    // production signs up in instant mode (since 2026-10-15): the instant subhead; both success texts are kept
     signup_texts: {
       headline: l('ابدأ تجربتك المجانية لمدة 14 يومًا', 'Start your 14-day free trial'),
-      subheadline: l('كل المزايا، دون بيانات دفع. أرسل طلبك ويتصل بك فريقنا لتفعيل مركزك.',
-        'Every feature, no payment details. Send your request and our team will call you to activate your center.'),
+      subheadline: l('كل المزايا، دون بيانات دفع. يستغرق التسجيل دقيقتين.', 'Every feature, no payment details. Signing up takes two minutes.'),
       termsLabel: l('أوافق على {{terms}}.', 'I agree to the {{terms}}.'),
       privacyLabel: l('أوافق على {{privacy}}.', 'I agree to the {{privacy}}.'),
       marketingLabel: l('أرغب في تلقي أخبار ECMS Pro وعروضه على رقم المحمول. (اختياري)', 'Send me ECMS Pro news and offers on my mobile. (optional)'),
