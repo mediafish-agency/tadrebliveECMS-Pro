@@ -20,8 +20,9 @@
 #                   default: production's, the word in deploy/Caddyfile's (centers) — the door mirrors what ships
 #   ECMS_MEDIA_ORIGIN  the media CDN's origin the SPA's CSP allows in img-src (empty: today's policy); production's comes
 #                   from /etc/caddy/caddy.env (scripts/ops/media-setup.sh)
-#   ECMS_MEDIA_CDN  where a stored media file missing from ECMS_FILES is redirected (empty: a 404); for a
-#                   MEDIA_STORAGE=spaces run, the fake CDN of apps/api/test/fakes/fake-s3.ts (http://127.0.0.1:<cdn port>)
+#   ECMS_MEDIA_CDN  where a stored media file missing from ECMS_FILES is redirected (empty: a 404): an origin, followed
+#                   by the media prefix's path with MEDIA_S3_PREFIX (MEDIA_CDN_BASE's value); for a MEDIA_STORAGE=spaces
+#                   run, the fake CDN of apps/api/test/fakes/fake-s3.ts (http://127.0.0.1:<cdn port>[/<prefix>])
 #   CADDY_BIN       the Caddy binary (.tmp/caddy-bin/caddy, the pinned one of docs/OPS.md §4.6; else `caddy` on PATH)
 #   ECMS_DOOR_STATE its pid file, logs and Caddy's own state (.tmp/front-door)
 set -euo pipefail
@@ -76,8 +77,11 @@ fail() { echo "front door: $*" >&2; exit 1; }
 for v in ECMS_API ECMS_SITE; do [[ ${!v} =~ ^[A-Za-z0-9.-]+:[0-9]+$ ]] || fail "$v must be host:port (got '${!v}')"; done
 [[ $ECMS_PLATFORM == platform_site || $ECMS_PLATFORM == platform_spa ]] || fail "ECMS_PLATFORM: platform_site or platform_spa"
 [[ $ECMS_CENTER == center_site || $ECMS_CENTER == center ]] || fail "ECMS_CENTER: center_site or center"
-# pasted into the Caddyfile as it is read: a bare origin only (no path, quote or space)
-for v in ECMS_MEDIA_ORIGIN ECMS_MEDIA_CDN; do [[ -z ${!v} || ${!v} =~ ^https?://[a-z0-9.-]+(:[0-9]{1,5})?$ ]] || fail "$v must be an http(s) origin (got '${!v}')"; done
+# pasted into the Caddyfile as it is read: ECMS_MEDIA_ORIGIN a bare origin (a CSP source); ECMS_MEDIA_CDN an origin,
+# optionally followed by the media prefix's path (lowercase segments: no quote, space, brace, dot, // or trailing /)
+[[ -z $ECMS_MEDIA_ORIGIN || $ECMS_MEDIA_ORIGIN =~ ^https?://[a-z0-9.-]+(:[0-9]{1,5})?$ ]] || fail "ECMS_MEDIA_ORIGIN must be an http(s) origin (got '$ECMS_MEDIA_ORIGIN')"
+[[ -z $ECMS_MEDIA_CDN || ( $ECMS_MEDIA_CDN =~ ^https?://[a-z0-9.-]+(:[0-9]{1,5})?(/[a-z0-9_-]+)*$ && ${#ECMS_MEDIA_CDN} -le 400 ) ]] ||
+  fail "ECMS_MEDIA_CDN must be an http(s) origin, optionally followed by the media prefix's path (got '$ECMS_MEDIA_CDN')"
 [[ -f $ECMS_WEB/index.html ]] || fail "no web build at $ECMS_WEB (cd apps/web && npx ng build --configuration production)"
 shopt -s nullglob; MAINS=("$ECMS_WEB"/main-*.js); shopt -u nullglob
 [[ ${#MAINS[@]} -gt 0 && ${MAINS[0]##*/} =~ ^main-[0-9A-Za-z_-]{8}\.js$ ]] || fail "$ECMS_WEB is not a production build (no main-<hash>.js)"

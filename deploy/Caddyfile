@@ -33,9 +33,10 @@ import caddy/center.caddy
 }
 
 # A stored media file that is not on disk (caddy/files.caddy imports this; docs/OPS.md §12.4): once the media live on
-# Spaces, a 302 to the media CDN, ECMS_MEDIA_CDN from /etc/caddy/caddy.env (scripts/ops/media-setup.sh writes a bare
-# https origin; {path} is the path below /files), remembered for a day; without ECMS_MEDIA_CDN the plain uncached 404
-# of before Phase 5.
+# Spaces, a 302 to the media CDN, ECMS_MEDIA_CDN from /etc/caddy/caddy.env (scripts/ops/media-setup.sh writes an https
+# origin, followed by the media prefix's path when the media live in a folder of the bucket: https://<cdn>/ecms/media;
+# {path} is the path below /files), remembered for a day; without ECMS_MEDIA_CDN the plain uncached 404 of before
+# Phase 5.
 (files_miss) {
 	@toMediaCdn expression `"{$ECMS_MEDIA_CDN}" != ""`
 	handle @toMediaCdn {
