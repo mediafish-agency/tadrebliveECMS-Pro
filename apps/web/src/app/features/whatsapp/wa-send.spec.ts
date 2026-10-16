@@ -272,8 +272,8 @@ describe('WaSendService: «إرسال» through the center\'s number', () => {
     }
   });
 
-  it('any other error (offline, 500, 422): that message falls back alone', async () => {
-    for (const err of [{ status: 0, error: null }, { status: 500, error: { code: 'internal' } }, { status: 422, error: { code: 'wa_no_number' } }]) {
+  it('any other refusal the API answered (500 internal, 422): that message falls back alone', async () => {
+    for (const err of [{ status: 500, error: { code: 'internal' } }, { status: 422, error: { code: 'wa_no_number' } }]) {
       const h = harness();
       h.replies.push(() => throwError(() => err));
       const log = vi.fn();
@@ -282,6 +282,44 @@ describe('WaSendService: «إرسال» through the center\'s number', () => {
       expect(h.wa.mode(item())).toBe('link');
       expect(h.wa.mode(item({ key: 'absence:8:42', studentId: 8 }))).toBe('api');
     }
+  });
+
+  // R5: an answer that never came (offline, a gateway timeout, a proxy's page) is NOT a refusal — the server may have
+  // queued the message; wa.me on top of it is a second message to the guardian, from a staff member's own phone
+  it('the answer was lost (offline / 504 / not the API\'s): the SAME clientKey is asked again; its replay is the send — no wa.me', async () => {
+    for (const lost of [{ status: 0, error: null }, { status: 504, error: '<html>Gateway Timeout</html>' }, { status: 502, error: null }]) {
+      const h = harness();
+      h.replies.push(() => throwError(() => lost));
+      h.replies.push(() => of({ logId: 9, messageId: 90, status: 'pending', replayed: true }));
+      const log = vi.fn();
+      expect(await h.wa.send(item(), log), JSON.stringify(lost)).toBe('sent');
+      expect(h.posts).toHaveLength(2);
+      expect(h.posts[1]!.body).toEqual(h.posts[0]!.body);
+      expect(log).not.toHaveBeenCalled();
+      expect(h.open).not.toHaveBeenCalled();
+      expect(h.wa.delivery('absence:7:42')).toMatchObject({ logId: 9, messageId: 90 });
+    }
+  });
+
+  it('lost twice: nothing opens and nothing is recorded (an error toast); the button still sends through the API', async () => {
+    const h = harness();
+    h.replies.push(() => throwError(() => ({ status: 0, error: null })));
+    h.replies.push(() => throwError(() => ({ status: 0, error: null })));
+    const log = vi.fn();
+    expect(await h.wa.send(item(), log)).toBe('blocked');
+    expect(h.posts).toHaveLength(2);
+    expect(log).not.toHaveBeenCalled();
+    expect(h.open).not.toHaveBeenCalled();
+    expect(h.toast.error).toHaveBeenCalledTimes(1);
+    expect(h.wa.busy('absence:7:42')).toBe(false);
+    expect(h.wa.mode(item())).toBe('api');
+    // the retry answered a refusal: handled like any refusal (here: the kind falls back)
+    const g = harness();
+    g.replies.push(() => throwError(() => ({ status: 0, error: null })));
+    g.replies.push(() => throwError(() => conflict('wa_use_link', { kind: 'absence' })));
+    const log2 = vi.fn();
+    expect(await g.wa.send(item(), log2)).toBe('link');
+    expect(log2).toHaveBeenCalledTimes(1);
   });
 
   it('a browser that keeps the new tab closed: nothing recorded, the button is the plain wa.me link for one more tap', async () => {
