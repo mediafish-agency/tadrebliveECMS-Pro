@@ -12,7 +12,9 @@
  *                             null: not ready, or `resend` of a challenge one of whose earlier center sends Meta failed
  *                             later (M1's processor marks wa_otp_sends `failed` by its wamid) or refused → the central
  *                             route this time.
- *   sender.send(...)          wa_otp_sends (idem_key `otp:<challenge>:<n>`, the language — NO code, NO phone) BEFORE the
+ *   sender.send(...)          the center's record read again (a center locked / suspended since the cached readiness:
+ *                             refused → the central route), then
+ *                             wa_otp_sends (idem_key `otp:<challenge>:<n>`, the language — NO code, NO phone) BEFORE the
  *                             Meta call, then M1's waSendNow (synchronous, never through the outbox):
  *                               accepted → `accepted` + the wamid → {sent: true, channel: 'whatsapp'};
  *                               refused before acceptance (nothing went out) → `refused` + Meta's code → {refused: true}:
@@ -159,11 +161,26 @@ export class WaOtpCenterRoute implements OtpCenterRoute, OnModuleInit, OnModuleD
     }
   }
 
+  /**
+   * The center's record NOW (the readiness is cached up to WA_LIMITS.otpReadinessCacheSec): a center locked
+   * (billing_only), suspended or gone since sends no code from its number — the central route instead (Q5-S5).
+   */
+  private async currentTenant(id: number): Promise<TenantRecord | null> {
+    const [t] = await platformDb().select().from(tenants).where(eq(tenants.id, id)).limit(1);
+    return t && t.status === 'active' && !skipsCenterJobs(t) ? t : null;
+  }
+
   /** One code through the center's number (see the file comment). Never throws. */
-  private async send(tenant: TenantRecord, language: 'ar' | 'en', req: OtpCenterSendRequest): Promise<OtpCenterSendResult> {
+  private async send(cached: TenantRecord, language: 'ar' | 'en', req: OtpCenterSendRequest): Promise<OtpCenterSendResult> {
     const refused = (reason: string): OtpCenterSendResult => ({ sent: false, channel: null, reason, unavailable: false, refused: true });
     const ambiguous = (reason: string): OtpCenterSendResult => ({ sent: false, channel: null, reason, unavailable: false, refused: false });
-    if (req.tenantId !== tenant.id) return refused('wa_wrong_center');
+    if (req.tenantId !== cached.id) return refused('wa_wrong_center');
+    // nothing went out yet: a refusal here is the central route with the same code
+    const tenant = await this.currentTenant(cached.id).catch(() => null);
+    if (!tenant) {
+      this.invalidate(cached.id);
+      return refused('wa_center_not_ready');
+    }
     const key = otpSendKey(req.challengeId, req.sendCount);
     let called = false;
     try {

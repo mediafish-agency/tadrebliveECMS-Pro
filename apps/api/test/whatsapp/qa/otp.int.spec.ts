@@ -113,7 +113,7 @@ describe.skipIf(!w.up)('portal codes through the center\'s number — the advers
     expect(await otpCalls()).toBe(calls);
   });
 
-  it('Q5-S5: the readiness cache says «ready» and the center is LOCKED (billing_only) since: its codes still leave from its number for up to 60 s (the cached tenant record)', async () => {
+  it('Q5-S5 (fixed): the readiness cache says «ready» and the center is LOCKED (billing_only) since: its next code goes through Odoo, nothing to Meta (the send re-reads the center)', async () => {
     await centerReady();
     expect((await challenge((await issue(phone())).challengeId)).route).toBe('center');
     const calls = await otpCalls();
