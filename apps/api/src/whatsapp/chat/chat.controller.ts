@@ -29,8 +29,11 @@
  *   POST   conversations/:id/read        → ChatConversationDto: unread = 0; Meta's read receipt when `read_receipts`.
  *   POST   start                         ChatStartRequest → ChatConversationDto: the `contact` template to one of the
  *                                        student's own numbers (422 wa_no_number otherwise), the conversation (re)opened.
- *   DELETE conversations/:id             204 «حذف المحادثة»: whatsapp:manage (assertWaManage), the storage objects first,
- *                                        audited with a masked number; @AllowReadOnly (it only takes away).
+ *   DELETE conversations/:id             204 «حذف المحادثة»: whatsapp:manage (assertWaManage), the storage objects first
+ *                                        (each proven gone, else 503 media_storage_unavailable and nothing deleted),
+ *                                        audited with a masked number; @AllowReadOnly (it only takes away); @ChatErase:
+ *                                        open while WhatsApp is available even with the inbox off (R5 Q2: erasure is
+ *                                        always possible).
  *   GET    templates                     ChatTemplateOption[]: the approved templates the composer may use (`contact`).
  *   GET    assignees                     ChatUserRef[] «إسناد إلى»: whom PATCH accepts as assignTo (isChatAssignee: the active
  *                                        owner + chat:read ∧ chat:reply holders, never teacher-limited), by name;
@@ -55,7 +58,7 @@ import {
 import type { Response } from 'express';
 import multer from 'multer';
 import type { z } from 'zod';
-import { AllowReadOnly, Can, ChatApi } from '../../auth/decorators.js';
+import { AllowReadOnly, Can, ChatApi, ChatErase } from '../../auth/decorators.js';
 import { ZodPipe } from '../../core/http/zod.pipe.js';
 import { ctx, currentTenant, tdb, type AuthUser } from '../../core/tenancy/tenant-context.js';
 import { assertChatRead, assertChatReply, assertWaManage } from '../wa-access.js';
@@ -162,6 +165,7 @@ export class ChatController {
   }
 
   @Can('whatsapp:manage')
+  @ChatErase()
   @AllowReadOnly()
   @Delete('conversations/:id')
   @HttpCode(204)

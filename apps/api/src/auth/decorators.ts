@@ -96,13 +96,23 @@ export const PortalStaff = () => SetMetadata(PORTAL_GATE, 'staff' satisfies Port
  *                         `whatsapp`), else 404 `wa_unavailable`;
  *   chat    @ChatApi()   /api/chat/*: the inbox is ON — available + the processor notice + enabled + `chat_enabled`
  *                         (it stays on while Meta paused the connection: reading and assigning go on), else 404
- *                         `chat_disabled`.
+ *                         `chat_disabled`;
+ *   two handler-level exceptions (the final follow-up):
+ *   disconnect @WaDisconnect()  DELETE /api/whatsapp/settings «إلغاء الربط»: available, OR a center the platform no
+ *                         longer lists that still holds a connection (a wa_routes row or saved credentials) — it can free
+ *                         its number; a center never connected answers 404 `wa_unavailable` as before;
+ *   erase   @ChatErase() DELETE /api/chat/conversations/:id «حذف المحادثة»: available (the inbox need not be on —
+ *                         erasure stays possible after «المحادثات» was switched off), else 404 `chat_disabled` (R5 Q2).
  * The route inventory (test/auth/route-inventory.spec.ts) checks every route under those prefixes carries its gate. The
  * public webhook (/api/public/wa/hook/*) and API.reminders.send / delivery carry none (M2 answers 409 wa_use_link).
  */
 export const WA_GATE = 'ecms:wa';
-export type WaGate = 'manage' | 'chat';
+export type WaGate = 'manage' | 'chat' | 'disconnect' | 'erase';
 /** /api/whatsapp/*: only while the platform made WhatsApp Business available to the center. */
 export const WaManage = () => SetMetadata(WA_GATE, 'manage' satisfies WaGate);
 /** /api/chat/*: only while the center's inbox is on. */
 export const ChatApi = () => SetMetadata(WA_GATE, 'chat' satisfies WaGate);
+/** DELETE /api/whatsapp/settings: available, or un-listed while still connected (see above). */
+export const WaDisconnect = () => SetMetadata(WA_GATE, 'disconnect' satisfies WaGate);
+/** DELETE /api/chat/conversations/:id: available, the inbox on or off (see above). */
+export const ChatErase = () => SetMetadata(WA_GATE, 'erase' satisfies WaGate);

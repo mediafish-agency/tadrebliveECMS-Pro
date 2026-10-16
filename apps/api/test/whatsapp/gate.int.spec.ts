@@ -245,6 +245,39 @@ describe.skipIf(!world.up)('the inbox: on only once enabled + the notice + chat_
   });
 });
 
+describe.skipIf(!world.up)('the final follow-up: «إلغاء الربط» once un-listed, «حذف المحادثة» with the inbox off', () => {
+  it('un-listed while still connected: DELETE /api/whatsapp/settings reaches «إلغاء الربط» (204, whatsapp:manage) and frees the number; every other route stays 404; never connected: 404 as before', async (t) => {
+    need(t);
+    await setWhatsapp(true, { enabled: true });
+    await setWhatsapp(false);
+    expect(await call('DELETE', '/api/whatsapp/settings', { token: await staff('secretary') })).toMatchObject({ status: 403 });
+    expect(await call('DELETE', '/api/whatsapp/settings', { token: await staff('teacher') })).toMatchObject({ status: 403 });
+    for (const [m, p] of MANAGE.filter(([m]) => m !== 'DELETE')) {
+      expect(await call(m, p, { token: await staff('owner'), body: body(m, p) }), `${m} ${p}`).toMatchObject({ status: 404, code: 'wa_unavailable' });
+    }
+    expect(await call('DELETE', '/api/whatsapp/settings', { token: await staff('owner') })).toEqual({ status: 204, code: null });
+    const [row] = (await world.db.execute(sql`select enabled, phone_number_id, token_enc from wa_settings where id = 1`)).rows;
+    expect(row).toEqual({ enabled: false, phone_number_id: null, token_enc: null });
+    // nothing left to free: the center is back to «never connected» — 404 like every other route
+    expect(await call('DELETE', '/api/whatsapp/settings', { token: await staff('owner') })).toMatchObject({ status: 404, code: 'wa_unavailable' });
+  });
+
+  it('«حذف المحادثة» while WhatsApp is available and the inbox OFF: the handler answers for whatsapp:manage (R5 Q2: erasure always possible); un-listed: 404 chat_disabled', async (t) => {
+    need(t);
+    const del = ['DELETE', '/api/chat/conversations/1'] as const;
+    for (const s of [{}, { enabled: true, chat: false }]) {
+      await setWhatsapp(true, s);
+      for (const who of ['owner', 'admin'] as const) expect(await call(...del, { token: await staff(who) }), `${who} ${JSON.stringify(s)}`).toEqual({ status: 404, code: 'chat_not_found' });
+      for (const who of ['secretary', 'teacher', 'accountant'] as const) expect(await call(...del, { token: await staff(who) }), who).toMatchObject({ status: 403 });
+      for (const [m, p] of CHAT.filter(([m]) => m !== 'DELETE')) {
+        expect(await call(m, p, { token: await staff('owner'), body: body(m, p) }), `${m} ${p}`).toMatchObject({ status: 404, code: 'chat_disabled' });
+      }
+    }
+    await setWhatsapp(false);
+    expect(await call(...del, { token: await staff('owner') })).toMatchObject({ status: 404, code: 'chat_disabled' });
+  });
+});
+
 describe.skipIf(!world.up)('the webhook and the one-click send', () => {
   it('the webhook is public on any host (platform, center, a locked one) and reaches its handler', async (t) => {
     need(t);

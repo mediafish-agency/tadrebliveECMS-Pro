@@ -17,7 +17,9 @@
  *                                  NARROWING is saved (enabled false, a toggle off, a lower cap) — anything else 402
  *                                  subscription_read_only (the portal settings' rule, review R2).
  *   DELETE settings                204 «إلغاء الربط»: the credentials, the route and the readiness cache go (conversations
- *                                  stay until retention); @AllowReadOnly (it only takes away).
+ *                                  stay until retention); @AllowReadOnly (it only takes away); @WaDisconnect: also once
+ *                                  the platform no longer lists the center, while it still holds a connection (it
+ *                                  frees its number).
  *   POST   settings/test           WaTestRequest → WaTestResult (debug_token: scopes, expiry, the App Secret proven;
  *                                  the phone's fields; the phone in the WABA). Throttled. Records last_test_*.
  *   POST   settings/webhook        WaWebhookSetupResult «ضبط الاستقبال تلقائيًا»: POST /{app}/subscriptions (the
@@ -35,7 +37,7 @@ import { Body, Controller, Delete, Get, HttpCode, Post, Put } from '@nestjs/comm
 import { Throttle } from '@nestjs/throttler';
 import { WaAcceptNoticeSchema, WaRegisterSchema, WaSettingsWriteSchema, WaTestSchema, type WaSettingsDto, type WaTestResult, type WaWebhookSetupResult } from '@ecms/shared';
 import type { z } from 'zod';
-import { AllowReadOnly, Can, WaManage } from '../../auth/decorators.js';
+import { AllowReadOnly, Can, WaDisconnect, WaManage } from '../../auth/decorators.js';
 import { accessModeOf } from '../../auth/subscription-access.js';
 import { ZodPipe } from '../../core/http/zod.pipe.js';
 import { ctx, currentTenant, tdb, type AuthUser } from '../../core/tenancy/tenant-context.js';
@@ -68,6 +70,7 @@ export class WaSettingsController {
   }
 
   @Can('whatsapp:manage')
+  @WaDisconnect()
   @AllowReadOnly()
   @Delete()
   @HttpCode(204)
