@@ -12,6 +12,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { WHATSAPP_PROCESSOR_NOTICE } from '@ecms/shared';
 import { createSecretBox, secretBox, setSecretBoxForTests } from '../../../src/core/crypto/secret-box.js';
 import { platformDb } from '../../../src/db/platform-db.js';
+import { drainWaCenter } from '../../../src/whatsapp/core/wa-drain.js';
 import { waAppSecretAad, waTokenAad } from '../../../src/whatsapp/contracts.js';
 import { FAKE_META_ACCOUNT as A } from '../../fakes/fake-meta-graph.js';
 
@@ -80,24 +81,44 @@ describe.skipIf(!w.up)('settings: test-then-seal', () => {
     expect(partial).toMatchObject({ status: 409, json: { code: 'wa_not_configured', details: { missing: ['wabaId', 'appId', 'token', 'appSecret'] } } });
   });
 
-  it('a token of ANOTHER Meta app (production\'s case): 422 wa_token_other_app with the apps\' names — not «the app secret is wrong»; nothing sealed; the test says the same', async () => {
-    await w.control('/__accounts', { phoneNumberId: A.phoneNumberId, appName: 'mediafish' });
-    await w.control('/__accounts', { phoneNumberId: ACCOUNT_B.phoneNumberId, appName: 'tadreb.live' });
-    const body = credsA({ token: ACCOUNT_B.token });
-    const put = await w.call('PUT', '/api/whatsapp/settings', { who: 'admin', body });
-    expect(put.status).toBe(422);
-    expect(put.json).toMatchObject({
-      code: 'wa_token_other_app',
-      details: { code: 'wa_token_other_app', tokenApp: 'tadreb.live', app: 'mediafish', checks: { appSecret: true, token: false, scopes: false, phone: false, waba: false } },
-    });
-    for (const secret of [ACCOUNT_B.appId, A.appId, ACCOUNT_B.token, A.appSecret]) expect(put.text).not.toContain(secret);
-    expect((await rowsOf(w.a, sql`select token_enc from wa_settings`))[0].token_enc).toBeNull();
-    expect(await route(w.a.tenant.id)).toBeUndefined();
-    const test = await w.call('POST', '/api/whatsapp/settings/test', { who: 'admin', body });
-    expect(test.status).toBe(200);
-    expect(test.json).toMatchObject({ ok: false, code: 'wa_token_other_app', details: { tokenApp: 'tadreb.live', app: 'mediafish' }, checks: { appSecret: true, token: false } });
+  it('a token of ANOTHER Meta app holding the center\'s assets (production\'s case) passes the test and is sealed — its app as information; no pause; the probe keeps it active', async () => {
+    await w.control('/__accounts', { phoneNumberId: A.phoneNumberId, appName: 'mediafish', tokenAppId: '9990000000001', tokenAppName: 'tadreb.live' });
+    const test = await w.call('POST', '/api/whatsapp/settings/test', { who: 'admin', body: credsA() });
+    expect(test.json).toMatchObject({ ok: true, code: 'ok', tokenApp: 'tadreb.live', tokenAppMatches: false, app: 'mediafish', checks: { token: true, appSecret: true, phone: true, waba: true } });
+    expect(test.text).not.toContain('9990000000001');
+    const put = await w.call('PUT', '/api/whatsapp/settings', { who: 'admin', body: credsA() });
+    expect(put.status, put.text).toBe(200);
+    expect(put.json).toMatchObject({ configured: true, hasToken: true, pausedReason: null, lastTest: { ok: true } });
+    expect((await rowsOf(w.a, sql`select token_enc is not null as sealed, paused_reason from wa_settings`))[0]).toEqual({ sealed: true, paused_reason: null });
+    // paused for another reason meanwhile: the probe re-tests with the same rule and resumes it
+    await w.a.db.execute(sql`update wa_settings set paused_reason = 'token_invalid', paused_at = now() - interval '1 hour' where id = 1`);
+    const d = await drainWaCenter(w.a.conn, w.a.tenant, { minGapMs: 0, probe: true });
+    expect(d.paused).toBe(false);
+    expect((await rowsOf(w.a, sql`select paused_reason, last_test_ok from wa_settings`))[0]).toEqual({ paused_reason: null, last_test_ok: true });
+    // a token of ANOTHER system user, without the center's assets: the phone check says so (not a token / secret error)
+    expect((await w.call('PUT', '/api/whatsapp/settings', { who: 'admin', body: credsA({ token: ACCOUNT_B.token }) })).json).toMatchObject({ code: 'wa_phone_not_in_waba' });
     // a wrong secret is still a wrong secret
-    expect((await w.call('PUT', '/api/whatsapp/settings', { who: 'admin', body: credsA({ token: ACCOUNT_B.token, appSecret: 'f'.repeat(32) }) })).json.code).toBe('wa_app_secret_invalid');
+    expect((await w.call('PUT', '/api/whatsapp/settings', { who: 'admin', body: credsA({ appSecret: 'f'.repeat(32) }) })).json.code).toBe('wa_app_secret_invalid');
+  });
+
+  it('«ضبط الاستقبال تلقائيًا» with a token of another app: the configured app subscribed to the WABA → ok, no POST subscribed_apps; not subscribed → wa_app_not_subscribed {app} (its name); the same-app path still POSTs', async () => {
+    await w.control('/__accounts', { phoneNumberId: A.phoneNumberId, appName: 'mediafish', tokenAppId: '9990000000001', tokenAppName: 'tadreb.live', subscribedAppIds: ['9990000000001'] });
+    await w.call('PUT', '/api/whatsapp/settings', { who: 'admin', body: credsA() });
+    const posts = async () => (await w.control<any[]>('/__calls')).filter((c) => c.method === 'POST' && c.path.endsWith('/subscribed_apps')).length;
+    const refused = await w.call('POST', '/api/whatsapp/settings/webhook', { who: 'admin' });
+    expect(refused.json).toMatchObject({ ok: false, code: 'wa_app_not_subscribed', details: { app: 'mediafish' }, subscribedAt: null });
+    expect(refused.text).not.toContain(A.appId);
+    expect(await posts(), 'a POST would subscribe the token\'s app, not the webhook app').toBe(0);
+    expect((await route(w.a.tenant.id))?.subscribed_at).toBeNull();
+    await w.control('/__accounts', { phoneNumberId: A.phoneNumberId, subscribedAppIds: ['9990000000001', A.appId] });
+    const ok = await w.call('POST', '/api/whatsapp/settings/webhook', { who: 'admin' });
+    expect(ok.json).toMatchObject({ ok: true, code: 'ok', subscribedAt: expect.any(String), verifiedAt: expect.any(String) });
+    expect(await posts()).toBe(0);
+    // the token of the configured app again: POST subscribed_apps as before
+    await w.control('/__accounts', { phoneNumberId: A.phoneNumberId, tokenAppId: A.appId, subscribedAppIds: [] });
+    expect((await w.call('POST', '/api/whatsapp/settings/webhook', { who: 'admin' })).json).toMatchObject({ ok: true });
+    expect(await posts()).toBe(1);
+    expect((await w.control<any[]>('/__accounts')).find((x) => x.phoneNumberId === A.phoneNumberId)!.subscribedAppIds).toEqual([A.appId]);
   });
 
   it('Meta unreachable: 503 wa_graph_unavailable, nothing stored', async () => {

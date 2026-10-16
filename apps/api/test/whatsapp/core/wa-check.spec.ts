@@ -1,14 +1,16 @@
 /**
- * wa-check.ts checkWaCredentials over a scripted Graph (no network): when Meta refuses step 1's debug_token (the app
- * token inspecting the token), which part is wrong is FOUND OUT — a wrong secret (GET /{app} refused), a token of
- * ANOTHER app (self-inspection: valid, another app_id → wa_token_other_app with the apps' NAMES only), an invalid token
- * (wa_token_invalid, the pause semantics), Meta down at each fallback (wa_graph_unavailable) — and the success path makes
- * no fallback call. Production's case: a token of the owner's «tadreb.live» app with the «mediafish» app's id + secret.
+ * wa-check.ts checkWaCredentials over a scripted Graph (no network). The token need NOT be of the configured app (a
+ * System User token reaches every asset its system user holds, whichever app it was generated in): the same-app path
+ * is one inspection call; when Meta refuses the app token's inspection (#100 for a token of another app), the App
+ * Secret is checked on its own (GET /{app}) and the token inspects itself — valid → the phone and WABA checks as ever,
+ * with the token's app as INFORMATION (tokenApp, tokenAppMatches, app: names only, never ids). Refusals: a wrong secret
+ * (wa_app_secret_invalid), an invalid token (wa_token_invalid, the pause semantics), missing scopes, Meta down at each
+ * call (wa_graph_unavailable). Production's case: a «tadreb.live» token with the «mediafish» app's id + secret.
  */
 import '../../core/test-env.js';
 import { afterAll, describe, expect, it } from 'vitest';
 import { WaGraphClient, setWaGraphFactoryForTests } from '../../../src/whatsapp/core/graph.js';
-import { checkWaCredentials, type WaCandidate } from '../../../src/whatsapp/core/wa-check.js';
+import { checkWaCredentials, toTestResult, type WaCandidate } from '../../../src/whatsapp/core/wa-check.js';
 
 const APP = '1111111111111';
 const OTHER_APP = '2222222222222';
@@ -22,7 +24,7 @@ const json = (status: number, body: unknown) => new Response(JSON.stringify(body
 const err = (status: number, code: number, message = 'refused') => json(status, { error: { message, type: 'OAuthException', code } });
 const MISMATCH = () => err(400, 100, '(#100) The App_id in the input_token did not match the Viewing App');
 
-type Route = 'debugApp' | 'debugSelf' | 'app' | 'tokenApp' | 'phone' | 'waba';
+type Route = 'debugApp' | 'debugSelf' | 'app' | 'phone' | 'waba';
 /** A scripted Graph: one answer per route (by path and auth); records the routes hit. */
 function graph(answers: Partial<Record<Route, () => Response>>) {
   const hits: Route[] = [];
@@ -31,13 +33,11 @@ function graph(answers: Partial<Record<Route, () => Response>>) {
     const bearer = new Headers(init?.headers).get('authorization');
     const appToken = url.searchParams.get('access_token');
     const path = url.pathname.replace(/^\/v\d+\.\d+\//, '');
-    const route: Route = path === 'debug_token' ? (appToken ? 'debugApp' : 'debugSelf')
-      : path === APP ? 'app' : path === OTHER_APP ? 'tokenApp' : path === PHONE ? 'phone' : 'waba';
+    const route: Route = path === 'debug_token' ? (appToken ? 'debugApp' : 'debugSelf') : path === APP ? 'app' : path === PHONE ? 'phone' : 'waba';
     hits.push(route);
     if (route === 'debugApp') expect(appToken).toBe(`${APP}|${SECRET}`);
     if (route === 'app') expect([appToken, url.searchParams.get('fields')]).toEqual([`${APP}|${SECRET}`, 'id,name']);
-    if (route === 'debugSelf' || route === 'tokenApp') expect([bearer, url.searchParams.get('access_token')]).toEqual([`Bearer ${TOKEN}`, null]);
-    if (route === 'debugSelf') expect(url.searchParams.get('input_token')).toBe(TOKEN);
+    if (route === 'debugSelf') expect([bearer, url.searchParams.get('access_token'), url.searchParams.get('input_token')]).toEqual([`Bearer ${TOKEN}`, null, TOKEN]);
     const a = answers[route];
     if (!a) throw new Error(`unexpected call ${route}`);
     return a();
@@ -48,60 +48,61 @@ function graph(answers: Partial<Record<Route, () => Response>>) {
 afterAll(() => setWaGraphFactoryForTests(null));
 
 const SCOPES = ['whatsapp_business_messaging', 'whatsapp_business_management'];
-const selfDebug = (appId: string, valid = true) => () => json(200, { data: { app_id: appId, is_valid: valid, expires_at: 0, scopes: SCOPES } });
+const debug = (appId: string, application: string, o: { valid?: boolean; scopes?: string[] } = {}) => () =>
+  json(200, { data: { app_id: appId, application, type: 'SYSTEM_USER', is_valid: o.valid ?? true, expires_at: 0, scopes: o.scopes ?? SCOPES } });
+const PHONE_OK = () => json(200, { id: PHONE, display_phone_number: '+20 10', platform_type: 'CLOUD_API' });
+const WABA_OK = () => json(200, { data: [{ id: PHONE }] });
 
-describe('checkWaCredentials: step 1 refused — which part is wrong', () => {
-  it('success: no fallback call at all', async () => {
-    const hits = graph({
-      debugApp: selfDebug(APP), phone: () => json(200, { id: PHONE, display_phone_number: '+20 10', platform_type: 'CLOUD_API' }),
-      waba: () => json(200, { data: [{ id: PHONE }] }),
-    });
-    expect(await checkWaCredentials(cand)).toMatchObject({ ok: true, code: 'ok' });
+describe('checkWaCredentials: any valid token, the configured app\'s secret', () => {
+  it('a token of the configured app: ONE inspection call, then the phone and the WABA; tokenAppMatches', async () => {
+    const hits = graph({ debugApp: debug(APP, 'mediafish'), phone: PHONE_OK, waba: WABA_OK });
+    const o = await checkWaCredentials(cand);
+    expect(o).toMatchObject({ ok: true, code: 'ok', tokenApp: 'mediafish', tokenAppMatches: true, app: 'mediafish', checks: { token: true, appSecret: true } });
     expect(hits).toEqual(['debugApp', 'phone', 'waba']);
+    expect(toTestResult(o)).toMatchObject({ tokenApp: 'mediafish', tokenAppMatches: true, app: 'mediafish' });
   });
 
-  it('a wrong App Secret: GET /{app} refused too (190, or any 4xx) → wa_app_secret_invalid, appSecret ✗', async () => {
+  it('a token of ANOTHER app (production\'s case) PASSES: the secret on its own, the token inspecting itself, the phone, the WABA — its app as information, names only', async () => {
+    const hits = graph({ debugApp: MISMATCH, app: () => json(200, { id: APP, name: 'mediafish' }), debugSelf: debug(OTHER_APP, 'tadreb.live'), phone: PHONE_OK, waba: WABA_OK });
+    const o = await checkWaCredentials(cand);
+    expect(o).toMatchObject({ ok: true, code: 'ok', pause: null, tokenApp: 'tadreb.live', tokenAppMatches: false, app: 'mediafish' });
+    expect(o.checks).toEqual({ token: true, scopes: true, appSecret: true, phone: true, waba: true });
+    expect(hits).toEqual(['debugApp', 'app', 'debugSelf', 'phone', 'waba']);
+    const r = toTestResult(o);
+    expect(r).toMatchObject({ ok: true, tokenApp: 'tadreb.live', tokenAppMatches: false, app: 'mediafish' });
+    expect(JSON.stringify(r)).not.toContain(OTHER_APP);
+    expect(JSON.stringify(r)).not.toContain(TOKEN);
+  });
+
+  it('…its scopes still count; it must still reach the phone and the WABA', async () => {
+    graph({ debugApp: MISMATCH, app: () => json(200, { id: APP, name: 'mediafish' }), debugSelf: debug(OTHER_APP, 'tadreb.live', { scopes: ['whatsapp_business_messaging'] }) });
+    expect(await checkWaCredentials(cand)).toMatchObject({ ok: false, code: 'wa_scopes_missing', checks: { token: true, appSecret: true, scopes: false } });
+    graph({ debugApp: MISMATCH, app: () => json(200, { id: APP, name: 'mediafish' }), debugSelf: debug(OTHER_APP, 'tadreb.live'), phone: () => err(400, 100) });
+    expect(await checkWaCredentials(cand)).toMatchObject({ ok: false, code: 'wa_phone_not_in_waba', checks: { token: true, phone: false } });
+  });
+
+  it('a wrong App Secret: GET /{app} refused too (190, or any 4xx) → wa_app_secret_invalid, appSecret ✗; the token not inspected', async () => {
     for (const refusal of [() => err(400, 190, 'Invalid OAuth access token signature.'), () => err(400, 100), () => err(403, 10)]) {
       const hits = graph({ debugApp: () => err(400, 190), app: refusal });
-      const o = await checkWaCredentials(cand);
-      expect(o).toMatchObject({ ok: false, code: 'wa_app_secret_invalid', checks: { appSecret: false, token: false }, pause: null });
-      expect(o.details).toBeUndefined();
+      expect(await checkWaCredentials(cand)).toMatchObject({ ok: false, code: 'wa_app_secret_invalid', checks: { appSecret: false, token: false }, pause: null });
       expect(hits).toEqual(['debugApp', 'app']);
     }
   });
 
-  it('a token of ANOTHER app (production\'s case): wa_token_other_app with both apps\' NAMES, appSecret ✓ and token ✗, no pause, the phone never asked', async () => {
-    const hits = graph({
-      debugApp: MISMATCH, app: () => json(200, { id: APP, name: 'mediafish' }), debugSelf: selfDebug(OTHER_APP),
-      tokenApp: () => json(200, { id: OTHER_APP, name: 'tadreb.live' }),
-    });
-    const o = await checkWaCredentials(cand);
-    expect(o).toMatchObject({ ok: false, code: 'wa_token_other_app', checks: { appSecret: true, token: false, scopes: false, phone: false, waba: false }, pause: null });
-    expect(o.details).toEqual({ tokenApp: 'tadreb.live', app: 'mediafish' });
-    expect(hits).toEqual(['debugApp', 'app', 'debugSelf', 'tokenApp']);
-    expect(JSON.stringify(o)).not.toContain(OTHER_APP);
-    expect(JSON.stringify(o)).not.toContain(TOKEN);
-  });
-
-  it('…without the names when Meta does not give them (the token cannot read its app; no name on the given one): null', async () => {
-    graph({ debugApp: MISMATCH, app: () => json(200, { id: APP }), debugSelf: selfDebug(OTHER_APP), tokenApp: () => err(400, 100) });
-    expect((await checkWaCredentials(cand)).details).toEqual({ tokenApp: null, app: null });
-    graph({ debugApp: MISMATCH, app: () => json(200, { id: APP, name: 'mediafish' }), debugSelf: selfDebug(OTHER_APP), tokenApp: () => err(503, 2) });
-    expect(await checkWaCredentials(cand)).toMatchObject({ code: 'wa_token_other_app', details: { tokenApp: null, app: 'mediafish' } });
-  });
-
-  it('the token invalid by itself (expired, revoked) or its self-inspection refused → wa_token_invalid with the pause semantics; appSecret ✓', async () => {
-    for (const debugSelf of [selfDebug(OTHER_APP, false), () => json(200, { data: { is_valid: true } }), () => err(400, 190, 'Error validating access token')]) {
+  it('the token invalid (by the app token, or by itself: invalid, no app, refused) → wa_token_invalid with the pause semantics', async () => {
+    graph({ debugApp: debug(APP, 'mediafish', { valid: false }) });
+    expect(await checkWaCredentials(cand)).toMatchObject({ ok: false, code: 'wa_token_invalid', pause: 'token_invalid', checks: { appSecret: true, token: false } });
+    for (const debugSelf of [debug(OTHER_APP, 'tadreb.live', { valid: false }), () => json(200, { data: { is_valid: true } }), () => err(400, 190, 'Error validating access token')]) {
       graph({ debugApp: () => err(400, 100), app: () => json(200, { id: APP, name: 'mediafish' }), debugSelf });
       expect(await checkWaCredentials(cand)).toMatchObject({ ok: false, code: 'wa_token_invalid', pause: 'token_invalid', checks: { appSecret: true, token: false } });
     }
   });
 
-  it('Meta down at each fallback → wa_graph_unavailable (step 1 itself down: no fallback)', async () => {
+  it('Meta down at each call → wa_graph_unavailable', async () => {
     let hits = graph({ debugApp: () => err(500, 1) });
     expect((await checkWaCredentials(cand)).code).toBe('wa_graph_unavailable');
     expect(hits).toEqual(['debugApp']);
-    hits = graph({ debugApp: MISMATCH, app: () => err(503, 2) });
+    graph({ debugApp: MISMATCH, app: () => err(503, 2) });
     expect(await checkWaCredentials(cand)).toMatchObject({ code: 'wa_graph_unavailable', checks: { appSecret: false } });
     hits = graph({ debugApp: MISMATCH, app: () => json(200, { id: APP, name: 'mediafish' }), debugSelf: () => err(502, 2) });
     expect(await checkWaCredentials(cand)).toMatchObject({ code: 'wa_graph_unavailable', checks: { appSecret: true } });

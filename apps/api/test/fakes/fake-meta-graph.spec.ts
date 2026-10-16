@@ -116,6 +116,23 @@ describe('the fake Meta Graph: credentials', () => {
     expect((await fetch(`${meta.url}/${V}/${A.appId}?fields=name`, { headers: { authorization: `Bearer ${OTHER.token}` } })).status).toBe(400);
   });
 
+  it('a System User token generated in ANOTHER app holding this account\'s assets: #100 to the app token, its own app by self-inspection, the phone and the WABA reachable; POST subscribed_apps subscribes the TOKEN\'s app; the list with / without the configured app', async () => {
+    await control('/__accounts', { phoneNumberId: A.phoneNumberId, appName: 'mediafish', tokenAppId: '9990000000001', tokenAppName: 'tadreb.live' });
+    const viaApp = await fetch(`${meta.url}/${V}/debug_token?input_token=${A.token}&access_token=${A.appId}|${A.appSecret}`);
+    expect([viaApp.status, ((await viaApp.json()) as any).error.code]).toEqual([400, 100]);
+    const self = await graph('GET', `debug_token?input_token=${A.token}`);
+    expect(self.json.data).toMatchObject({ app_id: '9990000000001', application: 'tadreb.live', is_valid: true });
+    expect((await graph('GET', `${A.phoneNumberId}?fields=id`)).status).toBe(200);
+    expect((await graph('GET', '9990000000001?fields=name')).json).toEqual({ id: '9990000000001', name: 'tadreb.live' });
+    expect((await graph('GET', `${A.wabaId}/subscribed_apps`)).json).toEqual({ data: [] });
+    await graph('POST', `${A.wabaId}/subscribed_apps`);
+    expect((await graph('GET', `${A.wabaId}/subscribed_apps`)).json.data).toEqual([{ whatsapp_business_api_data: { id: '9990000000001', name: 'tadreb.live' } }]);
+    await control('/__accounts', { phoneNumberId: A.phoneNumberId, subscribedAppIds: ['9990000000001', A.appId] });
+    expect((await graph('GET', `${A.wabaId}/subscribed_apps`)).json.data.map((x: any) => x.whatsapp_business_api_data)).toEqual([
+      { id: '9990000000001', name: 'tadreb.live' }, { id: A.appId, name: 'mediafish' },
+    ]);
+  });
+
   it('the phone\'s fields, the WABA\'s numbers; another account\'s token opens nothing; the PIN registers once', async () => {
     const phone = await graph('GET', `${A.phoneNumberId}?fields=display_phone_number,verified_name,quality_rating,messaging_limit_tier,platform_type`);
     expect(phone.json).toMatchObject({ id: A.phoneNumberId, verified_name: A.verifiedName, quality_rating: 'GREEN', messaging_limit_tier: 'TIER_1K', platform_type: 'CLOUD_API' });

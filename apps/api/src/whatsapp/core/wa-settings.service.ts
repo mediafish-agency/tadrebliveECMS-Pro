@@ -156,10 +156,9 @@ const missingOf = (c: WaCandidate): string[] => CRED_KEYS.filter((k) => !c[k]);
 
 /** The HTTP error of a failed test (the specific code; 503 when Meta was unreachable). */
 function testError(o: WaCheckOutcome): never {
-  const code = (['wa_token_invalid', 'wa_token_other_app', 'wa_scopes_missing', 'wa_app_secret_invalid', 'wa_phone_not_in_waba', 'wa_graph_unavailable', 'wa_not_configured'] as const)
+  const code = (['wa_token_invalid', 'wa_scopes_missing', 'wa_app_secret_invalid', 'wa_phone_not_in_waba', 'wa_graph_unavailable', 'wa_not_configured'] as const)
     .find((c) => c === o.code) ?? 'wa_test_failed';
-  // wa_token_other_app: the apps' names (tokenApp, app) — never an id or a token
-  throw waError(code as WaErrorCode, { code: o.code, checks: o.checks, ...(o.details ? { tokenApp: o.details.tokenApp, app: o.details.app } : {}) });
+  throw waError(code as WaErrorCode, { code: o.code, checks: o.checks });
 }
 
 /**
@@ -378,14 +377,17 @@ const subscriptionError = (e: WaGraphError): string =>
  * app's current subscriptions (GET /{app}/subscriptions): an ACTIVE `whatsapp_business_account` one whose callback is
  * not ours (another system: an Odoo, another platform) is never replaced without `replace: true` — the answer is
  * `wa_app_webhook_in_use` with {host} (its hostname only). Another CENTER on the same app is refused at save already
- * (`wa_app_in_use`). A replacement is audited with the host it replaced.
+ * (`wa_app_in_use`). A replacement is audited with the host it replaced. Then the WABA: with a token of the configured
+ * app, POST /{waba}/subscribed_apps (it subscribes the token's app); with a token of ANOTHER app (allowed: it sends
+ * fine), the configured app must already be in GET /{waba}/subscribed_apps — else `wa_app_not_subscribed` {app: its
+ * name}. «Subscribed» is recorded on success only.
  */
 export async function setupWaWebhook(tenant: TenantRecord, actor: WaActor, o: { replace?: boolean } = {}): Promise<WaWebhookSetupResult> {
   const { s, r, token, appSecret } = await usable(tenant);
   const url = waHookUrl(waHookOrigin(), r.hookKey);
   const g = waGraph();
   const appAuth = { app: { appId: r.appId!, appSecret } };
-  const result = async (code: string, details?: { host: string }): Promise<WaWebhookSetupResult> => {
+  const result = async (code: string, details?: { host?: string; app?: string | null }): Promise<WaWebhookSetupResult> => {
     const now = await loadRoute(platformDb(), tenant.id);
     return { ok: code === 'ok', code, ...(details ? { details } : {}), url, subscribedAt: toIso(now?.subscribedAt), verifiedAt: toIso(now?.verifiedAt) };
   };
@@ -400,10 +402,27 @@ export async function setupWaWebhook(tenant: TenantRecord, actor: WaActor, o: { 
     json: { object: 'whatsapp_business_account', callback_url: url, verify_token: r.verifyToken, fields: WA_WEBHOOK_FIELDS.join(',') },
   });
   if (!app.ok) return result(subscriptionError(app.error));
-  const waba = await g.call('POST', `${s.wabaId}/subscribed_apps`, { auth: { token }, write: false });
-  if (!waba.ok) {
-    const e = waba.error;
-    return result(e.kind === 'transport' || (e.httpStatus ?? 0) >= 500 ? 'wa_graph_unavailable' : e.pause === 'token_invalid' ? 'wa_token_invalid' : 'wa_test_failed');
+  // the WABA: POST /{waba}/subscribed_apps subscribes the app of the TOKEN making the call — right when that is the
+  // configured (webhook) app; a token of another app must find the configured app subscribed already (a POST would
+  // subscribe the token's app, whose notifications are signed with a secret we do not hold)
+  const wabaError = (e: WaGraphError): string =>
+    e.kind === 'transport' || (e.httpStatus ?? 0) >= 500 ? 'wa_graph_unavailable' : e.pause === 'token_invalid' ? 'wa_token_invalid' : 'wa_test_failed';
+  const self = await g.call<{ data?: { app_id?: unknown; is_valid?: unknown } }>('GET', 'debug_token', { auth: { token }, query: { input_token: token } });
+  if (!self.ok) return result(self.error.kind === 'transport' || (self.error.httpStatus ?? 0) >= 500 ? 'wa_graph_unavailable' : 'wa_token_invalid');
+  if (self.data.data?.is_valid !== true) return result('wa_token_invalid');
+  if (String(self.data.data?.app_id ?? '') === r.appId) {
+    const waba = await g.call('POST', `${s.wabaId}/subscribed_apps`, { auth: { token }, write: false });
+    if (!waba.ok) return result(wabaError(waba.error));
+  } else {
+    const list = await g.call<{ data?: { whatsapp_business_api_data?: { id?: unknown } }[] }>('GET', `${s.wabaId}/subscribed_apps`, { auth: { token } });
+    if (!list.ok) return result(wabaError(list.error));
+    const subscribed = (Array.isArray(list.data.data) ? list.data.data : []).some((x) => String(x?.whatsapp_business_api_data?.id ?? '') === r.appId);
+    if (!subscribed) {
+      // its name only (best effort), never its id
+      const named = await g.call<{ name?: unknown }>('GET', r.appId!, { auth: appAuth, query: { fields: 'name' } });
+      const appName = named.ok && typeof named.data.name === 'string' && named.data.name.trim() ? named.data.name.trim().slice(0, 120) : null;
+      return result('wa_app_not_subscribed', { app: appName });
+    }
   }
   await runInTx(async (tx) => {
     await audit(tx, {
