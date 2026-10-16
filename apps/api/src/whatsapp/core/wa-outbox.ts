@@ -241,7 +241,7 @@ export interface SendContext {
   capNotified: boolean;
 }
 
-export type SendOutcome = 'sent' | 'retry' | 'failed' | 'in_doubt' | 'deferred' | 'paused' | 'capped' | 'switched' | 'skipped';
+export type SendOutcome = 'sent' | 'retry' | 'failed' | 'in_doubt' | 'deferred' | 'paused' | 'capped' | 'switched' | 'skipped' | 'opted_out';
 
 /** Backoff of a definite, temporary failure (seconds), by the attempt that failed. */
 export const outboxBackoffSec = (attempt: number): number => [30, 120, 600][attempt - 1] ?? 600;
@@ -312,9 +312,23 @@ export function resetPairSpacingForTests(): void {
   lastPairCall.clear();
 }
 
+/**
+ * Does an opt-out (wa_optouts) stop this row? Every send ECMS starts (a reminder, an automatic send, a portal link, any
+ * template) — only a free-form chat reply (text / media inside the window) still answers a number that wrote to us
+ * (docs/WHATSAPP.md §5). Checked at SEND time too: a guardian's «إيقاف» while a send waits in the queue (a pause, a
+ * retry's backoff, the pair spacing, an automatic send's delay) stops it.
+ */
+export const optOutStops = (row: Pick<OutboxRow, 'source' | 'kind'>): boolean => !(row.source === 'chat' && row.kind !== 'template');
+
 /** One claimed row (see the file comment). `lockToken` is the drain's claim token. */
 export async function sendOutboxRow(c: SendContext, row: OutboxRow, lockToken: string): Promise<SendOutcome> {
   const { db, tenant } = c;
+  if (optOutStops(row) && (await first(db, sql`select 1 from wa_optouts where phone_e164 = ${row.phone_e164}`))) {
+    if (await write(db, row.id, lockToken, sql`status = 'cancelled', in_doubt_at = null, last_error = 'wa_opted_out'`)) {
+      await failMessage(db, tenant.id, row, null, 'wa_opted_out');
+    }
+    return 'opted_out';
+  }
   const wait = pairWaitSec(tenant.id, row.phone_e164);
   if (wait > 0) {
     await write(db, row.id, lockToken, sql`due_at = now() + make_interval(secs => ${wait})`);

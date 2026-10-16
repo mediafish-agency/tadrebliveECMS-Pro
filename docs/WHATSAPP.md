@@ -66,7 +66,7 @@ what we expect the center to rely on **[legal]** (§3).
 | WA10 | Staff actions | Staff | Assignment (`assigned_to`), sender (`sent_by`); the audit log of «حذف المحادثة» and of opt-outs (number **masked**, counts) | `wa_conversations`, `wa_messages`, `audit_log` | Accountability | Legitimate interest | The center's managers | With the conversation / the audit log |
 | WA11 | Templates | — (the center's business) | The template set's texts and Meta's review status; no personal data | `wa_templates` | Send outside the 24-hour window | Contract | `whatsapp:manage` holders | The center's records |
 | WA12 | Staff notifications | The center's owner and managers | `whatsapp.paused`, `template_rejected`, `cap_reached`, `quality_low` (no guardian data) | `notifications` | Keep the connection working | Legitimate interest | The owner and `whatsapp:manage` holders | The notifications' own rules |
-| WA13 | Server logs | Anyone | The webhook path with its key replaced by `:token` in the API log; `hub.verify_token` redacted; the WhatsApp log lines carry ids, slugs and error codes, not message text or numbers (Q to verify in production mode, as A6 did for the portal); **Caddy's access log still records the webhook path with its key** (no `log_skip` yet: §12) | journald, Caddy | Security, debugging | Legitimate interest | Platform operators | `docs/PRIVACY.md` R15 |
+| WA13 | Server logs | Anyone | The webhook path with its key replaced by `:token` in the API log; `hub.verify_token` redacted; the WhatsApp log lines carry ids, slugs and error codes, not message text or numbers (Q to verify in production mode, as A6 did for the portal); Caddy's access log skips the webhook path on every host (`deploy/caddy/api.caddy` `log_skip`) | journald, Caddy | Security, debugging | Legitimate interest | Platform operators | `docs/PRIVACY.md` R15 |
 
 **Data flows to Meta** (through the center's account): every outbound message and file, read receipts (only when the
 center turns `read_receipts` on; OFF by default), template submissions (no personal data), the credential and phone
@@ -112,7 +112,9 @@ The center is the controller and must establish the basis; these are the questio
   and operations, and look at conversations only at the center's written request or when the law requires it (the
   notice says so) **[owner]: write this into the support procedure**.
 - **Media** only through `GET /api/chat/media/:id` (`chat:read`), streamed with `X-Content-Type-Options: nosniff` and a
-  `sandbox` CSP, documents as attachments; the web app fetches them as blobs, so no token ever appears in a URL.
+  `sandbox` CSP, documents as attachments; the web app fetches them as blobs, so no token ever appears in a URL, and
+  saves a file («تنزيل») under the same safe name as the API's Content-Disposition — the sender's name with the
+  extension of the SNIFFED type (`@ecms/shared` chatSafeFilename; R5: `invoice.bat` holding a PDF saves as `invoice.pdf`).
 
 ## 5. Minors, consent and opt-out: the center's duties
 
@@ -126,7 +128,7 @@ Most students are minors; the PDPL treats their data as sensitive.
   wanted later**.
 - **Opt-out**: the exact keyword «إيقاف» or STOP from the number, or staff's «إيقاف الرسائل لهذا الرقم», records the
   number in `wa_optouts`: from then on no reminder, no automatic send and no template goes to it (409 `wa_opted_out`; the
-  staff see why); a reply in an open conversation is still possible (the person wrote first). «السماح بالرسائل مرة أخرى»
+  staff see why; one already queued is cancelled at send time); a reply in an open conversation is still possible (the person wrote first). «السماح بالرسائل مرة أخرى»
   removes it. The list is never purged by time and outlives any conversation.
 - **Correct numbers**: the center confirms its numbers are correct (a wrong or recycled number receives a child's data:
   §11).
@@ -191,7 +193,8 @@ sooner than stated: within the notice as written.)
   API's authenticated proxy), served with `nosniff` + `sandbox`.
 - **Sending**: the intent is written before the call, an ambiguous answer is never retried blindly (in doubt → resolved
   by Meta's status, else «إعادة الإرسال» by hand), pair spacing, a daily cap (past it: wa.me), opt-outs enforced on the
-  server.
+  server — when a send is queued AND again by the worker right before Meta's call (R5: a «إيقاف» while a send waits in
+  the queue cancels it, `wa_opted_out`).
 - **Pause**: a refused token (Graph 401 / OAuth 190) or a locked account (131031) pauses the connection at once, notifies
   the owner and managers, and every kind falls back to wa.me / the central code route.
 - **Login tokens**: masked in every stored text (`wa_messages.body`, the conversation preview); only the send queue's
@@ -312,9 +315,8 @@ material change (Embedded Signup, a new message kind, a longer period), and at l
 - **Token revoked / account restricted**: the connection pauses by itself and notifies; the center fixes it in Meta and
   saves a new token or tests again (the help article's «إذا توقف الإرسال المباشر»).
 - **Webhook URL leaked or abused**: the center presses «تغيير الرابط» (rotate the key), then «ضبط الاستقبال تلقائيًا».
-  The key alone cannot forge an event (the HMAC needs the App Secret), but it should not sit in logs: the plan's Caddy
-  `log_skip` for `/api/public/wa/hook/*` is not in `deploy/caddy` yet (the API's own log already redacts it) — a lead /
-  ops follow-up.
+  The key alone cannot forge an event (the HMAC needs the App Secret); it never sits in logs (the API's request log
+  writes `:token`, Caddy's `log_skip` drops the webhook's lines).
 - **Breach**: `docs/PRIVACY.md` §9; contain by removing the center from the platform setting (stops every send), the
   center revokes its token at Meta, rotate the hook key; assess with the outbox, the events (7 days) and the audit log;
   notify the center without delay.

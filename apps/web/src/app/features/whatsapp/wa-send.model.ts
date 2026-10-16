@@ -63,6 +63,20 @@ export function sendFailure(e: unknown): WaSendFailure {
   return { kind: 'link', scope: 'item', code };
 }
 
+/**
+ * R5: the send's answer never came — offline, a gateway's timeout or error page (no API error body): the server may have
+ * queued the message, so this is NOT a refusal. WaSendService asks again with the SAME clientKey (the server answers
+ * the first send, `replayed`) instead of opening wa.me on top of it (a second message, from a staff member's phone).
+ */
+export function sendOutcomeUnknown(e: unknown): boolean {
+  const err = e as { status?: unknown; error?: Partial<ApiError> | string | null } | null;
+  const body = err?.error;
+  const code = body && typeof body === 'object' && typeof body.code === 'string' ? body.code : null;
+  if (code) return false;
+  const status = typeof err?.status === 'number' ? err.status : 0;
+  return status === 0 || status >= 500;
+}
+
 /** Every send kind (a center-wide fallback sends them all to wa.me). */
 export const ALL_SEND_KINDS: readonly WaSendKind[] = WA_SEND_KINDS;
 

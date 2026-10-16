@@ -72,6 +72,8 @@ export interface WaDrainResult {
   deferred: number;
   switched: number;
   capped: number;
+  /** queued sends cancelled because the number opted out meanwhile (wa-outbox.ts optOutStops) */
+  optedOut: number;
   /** in-doubt rows that became failed_unknown this pass */
   unknown: number;
   expired: number;
@@ -171,7 +173,7 @@ async function probe(db: TenantConn, tenant: TenantRecord, pausedAt: Date | null
 /** One pass (see the file comment). Never throws for Meta / the network. */
 export async function drainWaCenter(db: TenantConn, tenant: TenantRecord, o: WaDrainOptions = {}): Promise<WaDrainResult> {
   const out: WaDrainResult = {
-    events: 0, eventErrors: 0, media: 0, sent: 0, failed: 0, retried: 0, inDoubt: 0, deferred: 0, switched: 0, capped: 0, unknown: 0, expired: 0,
+    events: 0, eventErrors: 0, media: 0, sent: 0, failed: 0, retried: 0, inDoubt: 0, deferred: 0, switched: 0, capped: 0, optedOut: 0, unknown: 0, expired: 0,
     paused: false, skipped: null, nextDueInMs: null,
   };
   const ev = await processWaEvents(db, tenant);
@@ -208,7 +210,7 @@ export async function drainWaCenter(db: TenantConn, tenant: TenantRecord, o: WaD
     }
   }
   let next = out.paused ? WA_PAUSE_PROBE_MIN * 60_000 : await nextDueIn(db, sendable, mediaOk);
-  const progressed = out.events + out.sent + out.failed + out.retried + out.inDoubt + out.switched + out.media + out.unknown + out.expired > 0;
+  const progressed = out.events + out.sent + out.failed + out.retried + out.inDoubt + out.switched + out.optedOut + out.media + out.unknown + out.expired > 0;
   if (next !== null && !progressed) next = Math.max(next, WA_NO_PROGRESS_MIN_MS);
   out.nextDueInMs = next;
   return out;
@@ -254,6 +256,7 @@ async function sendLoop(db: TenantConn, tenant: TenantRecord, creds: SendContext
       else if (r === 'deferred') out.deferred++;
       else if (r === 'switched') out.switched++;
       else if (r === 'capped') out.capped++;
+      else if (r === 'opted_out') out.optedOut++;
       if (ctx.paused) {
         out.paused = true;
         await release(db, token, rows.slice(i + 1).map((x) => x.id));

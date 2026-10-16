@@ -16,7 +16,7 @@ import { AppDatePipe } from '../../core/i18n/pipes';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { NotificationsStore } from '../../core/notifications/notifications.store';
 import {
-  ALL_SEND_KINDS, adoptLastWa, applyDelivery, deliveryBatches, newClientKey, newestDelivery, parseDeliveries, sendFailure, serializeDeliveries,
+  ALL_SEND_KINDS, adoptLastWa, applyDelivery, deliveryBatches, newClientKey, newestDelivery, parseDeliveries, sendFailure, sendOutcomeUnknown, serializeDeliveries,
   waMemoryKey, withStatus, type WaChipState, type WaDelivery, type WaSendItem,
 } from './wa-send.model';
 
@@ -140,16 +140,32 @@ export class WaSendService {
     this.setBusy(item.key, true);
     let res: ReminderSendResponse;
     try {
-      res = await firstValueFrom(this.http.post<ReminderSendResponse>(API.reminders.send, body));
+      res = await this.post(body);
     } catch (e) {
-      this.setBusy(item.key, false);
-      return this.refused(item, fallback, e);
+      if (!sendOutcomeUnknown(e)) {
+        this.setBusy(item.key, false);
+        return this.refused(item, fallback, e);
+      }
+      // the answer was lost (R5): the same clientKey again — the server answers the first send if it was queued
+      try {
+        res = await this.post(body);
+      } catch (again) {
+        this.setBusy(item.key, false);
+        if (!sendOutcomeUnknown(again)) return this.refused(item, fallback, again);
+        // still unknown: nothing opens (it may be on its way); a later tap meets the server's «recently sent» check
+        this.toast.error(again);
+        return 'blocked';
+      }
     }
     this.setBusy(item.key, false);
     this.optedOut.update((s) => without(s, item.key));
     // a new message replaces the last one of this key (a resend starts again at its own status)
     this.put(item.key, { logId: res.logId, messageId: res.messageId, status: res.status, at: new Date().toISOString(), errorCode: null });
     return 'sent';
+  }
+
+  private post(body: ReminderSendRequest): Promise<ReminderSendResponse> {
+    return firstValueFrom(this.http.post<ReminderSendResponse>(API.reminders.send, body));
   }
 
   /**

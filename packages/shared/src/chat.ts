@@ -80,6 +80,37 @@ export interface ChatMediaDto {
   status: 'pending' | 'stored' | 'failed' | 'too_large' | 'blocked';
 }
 
+/**
+ * The types the inbox stores (the API's sniffed allow-list, whatsapp/core/wa-media.ts sniffMedia) → their extension.
+ * Anything else is `bin`.
+ */
+export const CHAT_MEDIA_EXT: Readonly<Record<string, string>> = {
+  'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp',
+  'application/pdf': 'pdf', 'text/plain': 'txt',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx',
+  'application/msword': 'doc', 'application/vnd.ms-excel': 'xls', 'application/vnd.ms-powerpoint': 'ppt',
+  'audio/ogg': 'ogg', 'audio/amr': 'amr', 'audio/mpeg': 'mp3', 'audio/aac': 'aac', 'audio/mp4': 'm4a',
+  'video/mp4': 'mp4', 'video/3gpp': '3gp',
+};
+
+/**
+ * The name an inbox file is saved / sent under — the API's Content-Disposition, the document name Meta gets, AND the
+ * SPA's «تنزيل» (R5: the sender chooses the name Meta reports; `invoice.bat` holding a PDF must save as `invoice.pdf`):
+ * the last path segment, no control / quote / reserved / bidi character, ≤ 120 characters, ending with the extension of
+ * the SNIFFED type (`mime`); `media-<id>.<ext>` when nothing is left.
+ */
+export function chatSafeFilename(raw: string | null | undefined, id: number, mime: string): string {
+  const ext = CHAT_MEDIA_EXT[mime] ?? 'bin';
+  let base = String(raw ?? '').split(/[\\/]/).pop() ?? '';
+  // eslint-disable-next-line no-control-regex
+  base = base.normalize('NFC').replace(/[\u0000-\u001f\u007f-\u009f"';<>:*?|\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim();
+  base = base.replace(/^\.+/, '').replace(/\.[A-Za-z0-9]{1,8}$/, '').trim();
+  base = base.slice(0, 120 - ext.length - 1).trim();
+  return `${base || `media-${id}`}.${ext}`;
+}
+
 /** One message of a thread. */
 export interface ChatMessageDto {
   id: number;

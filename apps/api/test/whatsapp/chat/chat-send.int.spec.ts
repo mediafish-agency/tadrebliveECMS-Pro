@@ -212,6 +212,8 @@ describe.skipIf(!w.up)('start a conversation', () => {
     // a closed conversation is reopened; an opted-out number refused
     await w.a.db.execute(sql`update wa_conversations set status = 'closed' where id = ${r.json.id}`);
     expect((await w.call('POST', '/api/chat/start', { body: { studentId: w.a.students.s4, clientKey: key() } })).json).toMatchObject({ id: r.json.id, status: 'open' });
+    // sent before the opt-out below (R5: a send still queued when the number opts out is cancelled at send time)
+    await flush();
     await w.a.db.execute(sql`insert into wa_optouts (phone_e164, source) values (${P.s4g}, 'keyword')`);
     expect(await w.call('POST', '/api/chat/start', { body: { studentId: w.a.students.s4, clientKey: key() } })).toMatchObject({ status: 409, json: { code: 'wa_opted_out' } });
     await flush();

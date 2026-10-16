@@ -4,7 +4,7 @@ import {
 import { NgTemplateOutlet } from '@angular/common';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiIcon, TuiLoader } from '@taiga-ui/core';
-import type { ChatMediaDto } from '@ecms/shared';
+import { chatSafeFilename, type ChatMediaDto } from '@ecms/shared';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { EcmsDialogs } from '../../core/ui/dialogs';
 import { CHAT_PIPES } from './chat-format';
@@ -15,11 +15,13 @@ import { blobMediaAllowed } from './media-csp';
 
 export type ChatMediaKind = 'image' | 'sticker' | 'audio' | 'video' | 'document';
 
-/** The name a download gets when Meta sent none. */
+/**
+ * The name «تنزيل» saves a file under: the API's Content-Disposition rule (@ecms/shared chatSafeFilename) — the sender's
+ * name without its path / control / bidi characters, with the extension of the SNIFFED type (R5: `invoice.bat` holding a
+ * PDF saves as `invoice.pdf`, never as a script); `media-<id>.<ext>` when Meta sent no name.
+ */
 export function downloadName(media: Pick<ChatMediaDto, 'filename' | 'mime' | 'id'>): string {
-  if (media.filename?.trim()) return media.filename.trim();
-  const ext = /\/([a-z0-9.+-]+)/i.exec(media.mime)?.[1]?.replace(/^x-/, '').replace('jpeg', 'jpg').replace('mpeg', 'mp3').split('+')[0] ?? 'bin';
-  return `whatsapp-${media.id}.${ext}`;
+  return chatSafeFilename(media.filename, media.id, media.mime);
 }
 
 /**
@@ -86,7 +88,7 @@ export function downloadName(media: Pick<ChatMediaDto, 'filename' | 'mime' | 'id
         <span class="file-ico" aria-hidden="true"><tui-icon [icon]="fileIcon()" /></span>
         <span class="file-text">
           @if (media().filename) {
-            <bdi class="file-name">{{ media().filename }}</bdi>
+            <bdi class="file-name">{{ name() }}</bdi>
             <span class="file-meta">{{ ('chat.msg.kind.' + kind()) | transloco }}@if (media().bytes) { · {{ media().bytes | chatSize }} }</span>
           } @else {
             <span class="file-name">{{ ('chat.msg.kind.' + kind()) | transloco }}</span>
