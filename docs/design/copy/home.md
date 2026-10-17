@@ -169,6 +169,13 @@ Four cards (`feature-grid`, four columns): a one-line promise and four checks ea
 
 ## Product tour (6 tabs: the five daily screens and the WhatsApp inbox, second)
 
+**Phase 7 (P7-E):** when the media library holds the showcase's pictures, each tab shows the real screen instead of its
+mock — one tour per language, both anchored `#tour` (the Arabic one keeps the id `hometour`): the register
+(`feat.attendance.sheet-done`, with the `clip.absence-send` loop on the Arabic page), the chats (`feat.whatsapp-chat.inbox`,
+`clip.chat-reply`), the self check-in device (`feat.attendance.kiosk`), the student account (`feat.payments.student`), the
+results on a phone (`feat.marks.results-phone`, `clip.marks-results`) and the home page (`feat.dashboard.home`). The texts
+below do not change. The loops never play before the tour is on screen (preload none), so the hero keeps its LCP.
+
 | Key | AR | EN |
 |---|---|---|
 | h2 | جولة في النظام | Product tour |
@@ -318,4 +325,4 @@ and permissions (teachers never see money or chats), the nightly backups and the
 | copyright | © {{year}} ECMS Pro. جميع الحقوق محفوظة. | © {{year}} ECMS Pro. All rights reserved. |
 | legal entity line | [للمراجعة: الاسم القانوني للشركة · السجل التجاري رقم … · الرقم الضريبي …] | [REVIEW: legal name · commercial register no. … · tax ID …] |
 | powered | Powered by tadreb.live | Powered by tadreb.live |
-| staff link (small) | دخول فريق المنصة | Platform team sign-in |
+| staff link | — removed (Phase 7, P7-A): the platform team's console lives on its own host, `admin.ecms.tadreb.live`, and the marketing site never links it | — |

@@ -20,7 +20,7 @@ import { cmsCategories, cmsGlobals, cmsMedia, cmsPages, cmsPageVersions, cmsPost
 const up = await createTestPlatformDb();
 
 /** A page the block catalog refuses (a section id it does not accept): stands for seed content a later catalog outgrew. */
-const BROKEN: SeedPage = { ...SEED_PAGES[0]!, doc: { ...SEED_PAGES[0]!.doc, sections: [{ ...SEED_PAGES[0]!.doc.sections[0]!, id: 'x' }] } };
+const BROKEN: SeedPage = { ...SEED_PAGES[0]!, media: undefined, doc: { ...SEED_PAGES[0]!.doc, sections: [{ ...SEED_PAGES[0]!.doc.sections[0]!, id: 'x' }] } };
 
 describe.skipIf(!up)('CMS seed (integration, throw-away platform DB)', () => {
   afterAll(async () => {

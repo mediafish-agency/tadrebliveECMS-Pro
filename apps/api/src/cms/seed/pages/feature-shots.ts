@@ -23,8 +23,6 @@ export interface ShotRow {
   path?: string;
   /** a loop clip `clip.<name>` (Arabic page only): its still is the clip's own poster */
   clip?: string;
-  /** the loop's still is the row's own screenshot rather than the clip's poster (its last frame) */
-  stillIsShot?: boolean;
   title: Pair;
   text: Pair;
   bullets?: Pair[];
@@ -53,7 +51,7 @@ export const FEATURE_SHOTS: Readonly<Record<string, FeatureShots>> = {
       'The session register on a computer and a phone, the self check-in device at the door and the printed cards, as they look in ECMS Pro.'],
     rows: [
       {
-        shot: 'feat.attendance.sheet', device: 'desk', path: A('/attendance/412'),
+        shot: 'feat.attendance.sheet', device: 'desk', path: A('/attendance/412'), clip: 'clip.absence-send',
         title: ['الكشف أثناء الحصة', 'The register during the session'],
         text: ['أعلى الكشف عدد الحاضرين والمتأخرين والغائبين ومن لم يُسجَّل بعد. ولكل طالب الحالات الأربع وفوق كل حالة رقمها في لوحة المفاتيح، وبجوارها خانتا التسميع والواجب.',
           'The top of the register counts who is present, late, absent and not marked yet. Every student has the four statuses, each with its keyboard number, beside the recitation and homework boxes.'],
@@ -61,10 +59,11 @@ export const FEATURE_SHOTS: Readonly<Record<string, FeatureShots>> = {
           ['مسح البطاقة أو كتابة الكود في خانة واحدة.', 'Scan the card or type the code in one box.'],
           ['رقم الحصة وعنوان الدرس في رأس الكشف.', 'The lesson number and title at the top of the register.'],
           ['المستحق على الطالب بجوار اسمه لمن يرى المبالغ فقط.', 'What the student owes beside their name, only for users who see amounts.'],
+          ['رسالة الغياب إلى ولي الأمر بضغطة من الكشف نفسه.', 'The absence message to the parent in one tap from the register itself.'],
         ],
       },
       {
-        shot: 'feat.attendance.kiosk', device: 'desk', path: '/kiosk', clip: 'clip.kiosk-scan', stillIsShot: true,
+        shot: 'feat.attendance.kiosk', device: 'desk', path: '/kiosk',
         title: ['الحضور الذاتي عند الباب', 'Self check-in at the door'],
         text: ['يمسح الطالب بطاقته، فيرحّب به الجهاز باسمه ويسجّل حضوره في حصته الحالية، دون انتظار عند الاستقبال.',
           'The student scans their card: the device greets them by name and checks them in to their current session, with no queue at the front desk.'],

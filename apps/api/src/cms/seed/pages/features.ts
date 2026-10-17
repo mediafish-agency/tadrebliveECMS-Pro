@@ -392,7 +392,7 @@ function shotOf(m: SeedMedia, r: FeatureShots['rows'][number], lang: 'ar' | 'en'
   const still = m.ref(`${r.shot}.${r.device}.${lang}`);
   if (!still) return null;
   const loop = lang === 'ar' && r.clip ? m.ref(`${r.clip}.${r.device}.ar`) : null;
-  const poster = loop && !r.stillIsShot ? m.ref(`${r.clip}.poster.${r.device}.ar`) : null;
+  const poster = loop ? m.ref(`${r.clip}.poster.${r.device}.ar`) : null;
   return {
     media: (poster ?? still) as SiteMediaRef, clip: loop, frame: r.device === 'phone' ? 'phone' as const : 'browser' as const,
     framePath: r.device === 'phone' ? null : r.path || null,
