@@ -395,7 +395,7 @@ export function createSiteHandler(d: SiteServerDeps): (req: IncomingMessage, res
     if (rawPath === '/sitemap.xml') {
       return answer(req, res, `${keyHost}|sitemap|${snap.epoch}`, () => ({
         status: 200, headers: { 'Content-Type': 'application/xml; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': REVALIDATE },
-        body: sitemapXml(origin, sitemapEntries({ pages: snap.pages, posts: [...snap.posts.blog, ...snap.posts.help], categories: snap.posts.categories })),
+        body: sitemapXml(origin, sitemapEntries({ pages: snap.pages, posts: [...snap.posts.blog, ...snap.posts.help], categories: snap.posts.categories, media: snap.media }), d.mediaBase ?? null),
       }));
     }
     if (rawPath === '/.well-known/security.txt') {

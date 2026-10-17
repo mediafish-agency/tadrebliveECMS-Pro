@@ -10,7 +10,7 @@
  * with the «قريبًا» eyebrow and «أخبرني عند الإصدار» (the contact form), what to use until then, `cta-band`.
  */
 import type { L, MockScreen, SiteSection } from '@ecms/shared';
-import { BOOK_DEMO, NEW_BADGE, START_TRIAL, ctaBand, l, link, noText, pageHero, qa, section, seo } from '../kit.js';
+import { BOOK_DEMO, NEW_BADGE, NO_SHOT, START_TRIAL, ctaBand, l, link, noText, pageHero, qa, section, seo } from '../kit.js';
 import type { SeedPage } from '../types.js';
 
 type Pair = [string, string];
@@ -387,7 +387,7 @@ function featurePage(f: FeatureCopy): SeedPage {
   const rows = section(id('rows'), 'feature-rows', 'stacked', {
     title: noText(),
     subtitle: noText(),
-    items: f.rows.map(([ta, xa, te, xe]) => ({ title: l(ta, te), text: l(xa, xe), bullets: [], media: null, mock: null, link: null, before: noText() })),
+    items: f.rows.map(([ta, xa, te, xe]) => ({ title: l(ta, te), text: l(xa, xe), bullets: [], media: null, mock: null, link: null, before: noText(), ...NO_SHOT() })),
   }, { band: 'white' });
   const faq = section(id('faq'), 'faq', 'accordion', {
     title: l('الأسئلة الشائعة', 'Frequently asked questions'),

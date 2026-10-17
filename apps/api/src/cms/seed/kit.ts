@@ -30,6 +30,13 @@ export const SALES_WHATSAPP_LINE = (): SiteLink =>
 /** The «جديد» / “New” pill of an item (Phase 6 contract: feature-grid / bento / rows items, tour tabs). */
 export const NEW_BADGE = (): L => l('جديد', 'New');
 
+/**
+ * Phase 7 (docs/PHASE7-PLAN.md §C.4): the picture of a bento tile / feature row / tour tab without a real screenshot —
+ * no device frame, no address-bar path, no loop clip (the catalog's defaults). A real one sets `frame` ('browser' /
+ * 'phone'), `framePath` ('/attendance') and `clip` (`m.ref('<clip key>')`) with `media: m.ref('<still key>')`.
+ */
+export const NO_SHOT = () => ({ frame: 'none' as const, framePath: null, clip: null });
+
 /* ------------------------------------------------------------------ bands (docs/DESIGN.md §9.3) */
 
 /** paper (the hero and alternate bands), white, ink (at most two per page: the product tour and the CTA band) */

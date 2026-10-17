@@ -12,6 +12,7 @@
  */
 import { removeTestFilesDir } from './cms-test-env.js';
 import 'reflect-metadata';
+import { readFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
@@ -284,5 +285,29 @@ describe('media over HTTP', () => {
     expect(patched.json).toMatchObject({ alt: L('مربع أحمر', 'Red square') });
     expect((await call('DELETE', API.platform.cms.mediaItem(m.id))).status).toBe(204);
     expect((await call('DELETE', API.platform.cms.mediaItem(m.id))).status).toBe(404);
+  });
+
+  it('Phase 7 video: an MP4 with its poster (201), over 10 MB (413), a broken one (422), only `video` + `meta`, media:manage; ?kind=', async (t) => {
+    need(t);
+    const loop = readFileSync(new URL('../media/fixtures/video-loop.mp4', import.meta.url));
+    const send = (files: Record<string, Buffer | string>, perms = CONTENT) => {
+      const form = new FormData();
+      for (const [k, v] of Object.entries(files)) {
+        if (typeof v === 'string') form.append(k, v);
+        else form.append(k, new Blob([v]), `${k}.mp4`);
+      }
+      return call('POST', API.platform.cms.mediaVideo, { form, perms });
+    };
+    const poster = (await upload({ original: png(64, 36), meta: JSON.stringify({ alt: L('غلاف', 'Poster') }) })).json as unknown as CmsMediaDto;
+    const meta = JSON.stringify({ alt: L('مقطع', 'Clip'), posterMediaId: poster.id });
+    expect((await send({ video: loop, meta }, 'cms:edit')).status).toBe(403);
+    expect(await send({ video: Buffer.alloc(MEDIA_LIMITS.video.maxBytes + 10), meta })).toMatchObject({ status: 413, json: { code: 'cms_media_too_large', details: { maxBytes: MEDIA_LIMITS.video.maxBytes } } });
+    expect(await send({ video: loop.subarray(0, 900), meta })).toMatchObject({ status: 422, json: { code: 'cms_media_invalid', details: { field: 'video' } } });
+    expect(await send({ video: loop, original: png(5, 5), meta })).toMatchObject({ status: 422, json: { code: 'cms_media_invalid' } });
+    const ok = await send({ video: loop, meta });
+    expect(ok).toMatchObject({ status: 201, json: { kind: 'video', mime: 'video/mp4', posterMediaId: poster.id, durationMs: 1000 } });
+    const kinds = (await call('GET', `${API.platform.cms.media}?kind=video`)).json as unknown as CmsMediaDto[];
+    expect(kinds.map((x) => x.kind)).toEqual(kinds.map(() => 'video'));
+    expect(kinds.some((x) => x.id === (ok.json as unknown as CmsMediaDto).id)).toBe(true);
   });
 });

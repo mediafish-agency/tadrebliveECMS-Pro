@@ -149,6 +149,13 @@ const EnvSchema = z.object({
     (v) => v === undefined || v.split(',').map((s) => s.trim()).filter(Boolean).every((s) => /^[a-z][a-z0-9-]{2,30}$/.test(s)),
     'DEV_ALLOW_RESERVED_SLUGS: comma-separated center slugs',
   ),
+  /* ---- Phase 7 P7-C (media platform) */
+  /**
+   * where the seed's media files are (cli/cms-sync's media step, `--media-dir`; scripts/media-ship.sh fills
+   * /var/lib/ecms/seed-media on production). The fresh-DB seed (cms/seed/seed.ts) imports the manifest's media only when
+   * it is set.
+   */
+  CMS_SEED_MEDIA_DIR: optionalText,
 }).superRefine((e, ctx) => {
   if (e.NODE_ENV === 'production' && !e.LMS_API_URL.startsWith('https://')) {
     ctx.addIssue({ code: 'custom', path: ['LMS_API_URL'], message: 'LMS_API_URL must be https in production' });

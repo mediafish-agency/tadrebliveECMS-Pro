@@ -1,0 +1,52 @@
+/*
+ * Phase 7 (P7-C, docs/PHASE7-PLAN.md §C.3): real screenshots in the mock screens' devices (`.is-shot`: the picture fills
+ * the screen at its own aspect, nothing em-scaled), self-hosted video (`.vid`: the native player without JS; a loop's
+ * pause / play toggle, shown by site.js), Markdown figures (`.md-fig`) and the ad landing pages' bare header and minimal
+ * footer. Logical properties only (RTL / LTR alike).
+ */
+
+/* ---------------------------------------------------------------- real screenshots in a device */
+.is-shot .screen { aspect-ratio: auto; background: var(--sp-surface); }
+.is-shot .screen > :is(img, .vid) { display: block; inline-size: 100%; }
+.is-shot .screen img, .is-shot .screen video { display: block; inline-size: 100%; block-size: auto; border-radius: 0; box-shadow: none; }
+.device-phone.is-shot .screen { aspect-ratio: auto; }
+.shot { display: grid; justify-items: center; }
+.shot > .device-browser { inline-size: 100%; }
+.shot-phone > .device-phone { inline-size: min(320px, 82%); }
+.shot figcaption { margin-block-start: var(--sp-3); text-align: center; font-size: var(--sp-fs-caption); color: var(--sp-text-3); }
+.band-ink .shot figcaption { color: var(--sp-on-ink-2); }
+.row-img.shot img, .row-img.shot video { border-radius: 0; box-shadow: none; }
+.tile .frame.shot { box-shadow: none; overflow: visible; background: none; }
+
+/* ---------------------------------------------------------------- self-hosted video */
+.vid { position: relative; }
+.vid video { display: block; inline-size: 100%; block-size: auto; background: var(--sp-surface-2); }
+/* a loop's lazy still under its video (no poster attribute): the video covers it once it plays */
+.vid.has-still > .vid-still { display: block; inline-size: 100%; block-size: auto; }
+.vid.has-still > video { position: absolute; inset: 0; block-size: 100%; object-fit: cover; background: transparent; }
+.video-file > .vid video { border-radius: var(--sp-r-l); }
+.video-file.shot > .vid video, .is-shot .vid video { border-radius: 0; }
+.vid-toggle {
+  position: absolute; inset-block-end: 12px; inset-inline-end: 12px; display: grid; place-items: center; inline-size: 44px; block-size: 44px;
+  border: 0; border-radius: 50%; background: rgb(43 43 43 / 78%); color: #fff; cursor: pointer;
+}
+.vid-toggle .i { inline-size: 18px; block-size: 18px; }
+.vid-toggle .i + .i, .vid:not(.is-playing) .vid-toggle .i:first-child { display: none; }
+.vid:not(.is-playing) .vid-toggle .i + .i { display: block; }
+.tile.has-clip { grid-template-rows: auto 1fr; }
+.tile.has-clip .tile-link { color: inherit; text-decoration: none; }
+.tile.has-clip .tile-link:hover { text-decoration: underline; text-underline-offset: 4px; }
+
+/* ---------------------------------------------------------------- Markdown figures */
+.prose .md-fig { display: grid; justify-items: center; gap: var(--sp-3); margin-block: var(--sp-6); }
+.prose .md-fig > img { inline-size: 100%; }
+.prose .md-fig.shot-phone > .device-phone { inline-size: min(300px, 76%); }
+.prose .md-fig .is-shot img { border-radius: 0; box-shadow: none; }
+.prose .md-fig figcaption { text-align: center; font-size: var(--sp-fs-caption); color: var(--sp-text-3); max-inline-size: 60ch; }
+
+/* ---------------------------------------------------------------- ad landing pages: bare header, minimal footer */
+.site-header.is-bare .wrap { justify-content: space-between; }
+.site-header.is-bare .header-actions { display: flex; align-items: center; gap: var(--sp-3); }
+.site-footer.is-minimal .footer-legal { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 0 var(--sp-5); padding-block: var(--sp-5) 0; }
+.site-footer.is-minimal .footer-legal a { display: inline-flex; align-items: center; min-block-size: 44px; color: var(--sp-text-2); text-decoration: none; }
+.site-footer.is-minimal .footer-legal a:hover { color: var(--sp-ink); text-decoration: underline; text-underline-offset: 4px; }

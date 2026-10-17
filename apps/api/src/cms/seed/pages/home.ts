@@ -9,7 +9,7 @@
  * pricing teaser is bound to the plans (no price is written here). Every capability named here is live; the four Phase 5/3/4
  * features carry the «جديد» badge.
  */
-import { BOOK_DEMO, HIDDEN, MORE_QUESTIONS, NEW_BADGE, START_TRIAL, ctaBand, l, link, noText, qa, section, seo } from '../kit.js';
+import { BOOK_DEMO, HIDDEN, MORE_QUESTIONS, NEW_BADGE, NO_SHOT, START_TRIAL, ctaBand, l, link, noText, qa, section, seo } from '../kit.js';
 import type { BentoVisual, MockScreen } from '@ecms/shared';
 import type { SeedPage } from '../types.js';
 
@@ -60,7 +60,7 @@ const trust = section('hometrust', 'stats', 'facts', {
 }, { band: 'paper' });
 
 const pair = (beforeAr: string, titleAr: string, textAr: string, beforeEn: string, titleEn: string, textEn: string) => ({
-  title: l(titleAr, titleEn), text: l(textAr, textEn), bullets: [], media: null, mock: null, link: null, before: l(beforeAr, beforeEn),
+  title: l(titleAr, titleEn), text: l(textAr, textEn), bullets: [], media: null, mock: null, link: null, before: l(beforeAr, beforeEn), ...NO_SHOT(),
 });
 
 /** Problem → solution: «قبل ECMS Pro» (`before`) → «مع ECMS Pro» (`title` + `text`). */
@@ -101,7 +101,7 @@ type Tile = {
 /** A bento tile: the whole tile links to the feature page (its label is the tile's title). */
 const tile = (t: Tile) => ({
   icon: t.icon, title: l(...t.title), text: l(...t.text), media: null, mock: null, size: t.size,
-  link: { label: l(...t.title), href: t.href }, visual: t.visual, soon: false, ...(t.isNew ? { badge: NEW_BADGE() } : {}),
+  link: { label: l(...t.title), href: t.href }, visual: t.visual, soon: false, ...(t.isNew ? { badge: NEW_BADGE() } : {}), ...NO_SHOT(),
 });
 
 /**
@@ -189,7 +189,7 @@ const bento = section('homebento', 'feature-bento', 'default', {
 type Row = { mock: MockScreen; title: [string, string]; text: [string, string]; bullets: [string, string][]; more: [string, string, string] };
 const row = (r: Row) => ({
   title: l(...r.title), text: l(...r.text), bullets: r.bullets.map(([ar, en]) => l(ar, en)), media: null, mock: r.mock, link: link(...r.more),
-  before: noText(), badge: NEW_BADGE(),
+  before: noText(), badge: NEW_BADGE(), ...NO_SHOT(),
 });
 
 /** «الجديد في ECMS Pro»: the four features of Phases 3–5, each with its mock screen (the tour does not repeat them but chat). */
@@ -298,7 +298,7 @@ type Tab = {
 };
 const tab = (t: Tab) => ({
   label: l(...t.label), title: l(...t.title), text: l(...t.text), media: null, mock: t.mock, icon: t.icon,
-  bullets: t.bullets.map(([ar, en]) => l(ar, en)), link: link(...t.more), ...(t.isNew ? { badge: NEW_BADGE() } : {}),
+  bullets: t.bullets.map(([ar, en]) => l(ar, en)), link: link(...t.more), ...(t.isNew ? { badge: NEW_BADGE() } : {}), ...NO_SHOT(),
 });
 
 /** The ink band: six screens as they appear in the system (the five daily ones and the WhatsApp inbox; six is the limit). */

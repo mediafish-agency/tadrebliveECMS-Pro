@@ -3334,3 +3334,166 @@ initial **986.49 kB** (238.91 kB transferred) against 985.85 kB: +0.64 kB in the
 isConsole / siteOrigin / consoleOrigin signals, the `consoleOnly` guard on eight routes and the restore check; no new
 chunk. `codemod-lucide --check`: the same two pre-existing findings as int (`json-widget-validators.ts`,
 `public-link-icons.spec.ts`).
+
+## Phase 7 — P7-C (media platform; `p7-c-media`, from int 50b7975)
+
+docs/PHASE7-PLAN.md §C as built. The site's behaviour is docs/SITE.md §11; the runbook docs/OPS.md §14.1.
+
+**Contract commit `b25cd22`** (the showcase WP builds on it):
+- `apps/api/src/core/media/video.ts` `checkMediaVideo(buf: Buffer): MediaVideoCheck` — `{ ok: true, video: { mime:
+  'video/mp4', width, height, durationMs, audio, codec ('avc1.64001F'), profile, level }, bytes, removed[] } | { ok:
+  false, reason: 'type' | 'malformed' | 'layout' | 'tracks' | 'codec' | 'dimensions' | 'duration' | 'too_large' }`. Pure,
+  never throws; `bytes` has the input's size (metadata blanked in place), is idempotent, and `sha256(bytes)` is the item's
+  address. Rules: ftyp first with an ISO / MP4 brand (QuickTime-only refused); one moov before the first mdat; no
+  moof / mvex / sidx; exactly one avc1 / avc3 track, profile 66 / 77 / 100 (avcC and its SPS agree), level ≤ 42,
+  ≤ 1920 px on the longer side; at most one mp4a track, no other track; every dref self-contained, every chunk inside an
+  mdat; ≤ 120 s, ≤ 10 MB. Blanked: udta / meta / uuid / free payloads and every box of the track tree a browser does not
+  need (into `free` boxes of the same size), the creation / modification times of mvhd / tkhd / mdhd, the handler names,
+  the compressorname.
+- `apps/api/src/cms/seed/media/types.ts`: `SeedMediaItem` (exactly §C.5), `SeedMediaFile`, `SEED_MEDIA_KEY_RE`,
+  `SEED_MEDIA_FILE_RE`, `SEED_MEDIA_FILE_FIELDS`, `SEED_MEDIA_VIEWS`, `SeedMedia`, `SeedPageDoc`,
+  `seedManifestProblems(items)`; `manifest.ts`: `SEED_MEDIA: readonly SeedMediaItem[] = []`.
+- `@ecms/shared` cms.ts: `CMS_IMAGE_MIMES` / `CmsImageMime`, `CMS_VIDEO_MIMES` ('video/mp4'), `CMS_MEDIA_MIMES` (both),
+  `CMS_MEDIA_KINDS` / `CmsMediaKind`, `cmsMediaKindOf()`, source `cms_sync`, `MEDIA_LIMITS.video { maxBytes 10 MB,
+  maxDurationMs 120 000, loopMaxDurationMs 20 000, maxEdgePx 1920, maxLevel 42, profiles }`.
+- Added later (additions only): `SeedMedia.optional(key)` (an optional item such as `og.default`: null without being an
+  unknown key); `mediaKindOf()`, `CMS_MEDIA_VIDEO_FIELDS`, `CmsMediaVideoUploadMeta` in cms.ts.
+
+**Data — platform migration `0010_media`** (journal idx 10; P7-B's 0011 follows it, the lead merges the journal):
+`cms_media.kind` (text, default 'image'), `duration_ms`, `poster_media_id` → cms_media ON DELETE SET NULL; checks
+`cms_media_mime_chk` (+ video/mp4), `cms_media_source_chk` (+ cms_sync), `cms_media_kind_chk`, `cms_media_kind_mime_chk`
+((kind='image') = (mime like 'image/%')), `cms_media_video_chk` (a video and only a video has a positive duration; only
+a video has a poster, never itself); `cms_sync_state_kind_chk` (+ media). NOWAIT preamble on both tables, every check
+NOT VALID then validated, idempotent (a widened check is re-made only while it lacks the value). Spec
+`test/platform/migration-0010.int.spec.ts`; 0009's spec now probes a kind that stays refused ('plan').
+
+**API:**
+- `POST api/platform/cms/media/video` (media:manage, 10/min): multipart `video` (≤ 10 MB) + `meta` (JSON `{alt,
+  posterMediaId}`: a live IMAGE item) → `CmsMediaDto` kind video; 413 cms_media_too_large (details.maxBytes), 422
+  cms_media_invalid (details.field / reason: video.ts's reasons, `meta.posterMediaId`). The same video again is the
+  item already there (nothing written).
+- `GET api/platform/cms/media?kind=image|video`; `PATCH …/media/:id {posterMediaId}` (a video only; the center PATCH
+  schema is unchanged: `platformMediaPatchSchema`).
+- `CmsMediaDto` gains optional `kind`, `durationMs`, `posterMediaId` (absent = image: center rows); `CmsMediaVariant`
+  gains `audio`, `codec` (a video's one variant is its file `p/<aa>/<sha>-<w>.mp4`).
+- `MediaService.uploadVideo`, `prepareVideo` / `videoItem` / `imageItem` (`PreparedItem`), `importPrepared(p, meta,
+  source, tx, uid?) → { row, action: 'create' | 'revive' | 'existing' }` (the caller stores the files first).
+  `mediaUsage` counts a live video's poster (`media:<id>` source): a poster in use cannot be deleted.
+- Publish issue codes (`CmsPublishIssue.code`): `md_image_alt_missing`, `md_image_unknown` (not an exact stored variant
+  of a live library image), `media_kind` (`file` / `clip` hold a video, every other media field / cover / OG image an
+  image), `video_loop_long` (> 20 s), `video_loop_audio`; a file video needs a poster (`poster` required unless its item
+  has one); a clip without a still uses its video's poster (else `<item>.media` required); a click video needs its title
+  (`requiredWhen`). `MarkdownRef.alt`; `LinkContext.media` = `MediaInfo { …, kind, durationMs, posterMediaId, audio,
+  paths }` (`mediaInfoOf()`).
+- `isAllowedImageSrc` ends in .png / .jpg / .jpeg / .webp; `isAllowedVideoSrc` for .mp4.
+
+**Block fields (§C.4)** — all `.default()`ed, so stored documents stay valid and parse with the defaults:
+- `image`: `frame` ('none' | 'browser' | 'phone', default 'none'), `framePath` (`FRAME_PATH_RE`, **nullable, default
+  null** — decision: the inspector clears an optional language-neutral text to null, like blog-latest's tag; null / '' =
+  the host alone).
+- `video`: `source` ('youtube' | 'file', default 'youtube'), `file` (mediaRef | null), `playback` ('click' | 'loop',
+  default 'click'), `frame`, `framePath`. `youtubeId` is asked for only while source is YouTube, `file` + `playback` only
+  for a file, `title` only for a click video.
+- `feature-rows` items, `product-tour` tabs, `feature-bento` items: `frame`, `framePath`, `clip` (mediaRef | null; a loop
+  video, `media` its still and no-JS fallback). The mock screen, when chosen, still wins over both.
+- `BlockField.mediaKind?: 'image' | 'video'` (the picker), `BlockField.when` / `requiredWhen` (`{ key, values, absent }`:
+  a sibling's value) with `blockWhenHolds`, `blockFieldShown`, `blockFieldRequired`; missingRequired and the inspector
+  follow them.
+- Because a zod default makes the key required in the output type, the existing seed builders (home.ts pairs / tiles /
+  rows / tabs, features.ts rows — content files) spread `NO_SHOT()` (kit.ts): `frame: 'none', framePath: null, clip:
+  null`. Byte-neutral for the sync (both sides are compared parsed).
+- `newPageDoc(kind)`: a new `landing` page starts `seo.noindex = true` (`PagesService.insertPage`).
+
+**Seed media references (§C.5) — for the content WP:**
+- A page that uses the library: `{ slug, kind, …, ...withMedia((m) => ({ sections: [...], seo })) }` (`cms/seed/media/
+  resolve.ts`). **Decision:** `SeedPage.doc` stays the document WITHOUT media (`build(NO_SEED_MEDIA)`: what the tests
+  and a run without the manifest see) and `SeedPage.media` builds it with the ids — rather than the plan's union type,
+  which would have broken every `p.doc.sections` reader (≈ 40 in the cms-seed specs). `m.ref(key, alt?)` →
+  `{ mediaId }` (with `alt` overriding the library's for this use) or null (unknown key / not imported: the block keeps
+  its mock, or the picture is left out). `m.optional(key)` for an item that may be missing (the default share image).
+- A screenshot in a feature row: `{ …, mock: null, media: m.ref('feat.attendance.sheet.desk.ar'), frame: 'browser',
+  framePath: '/attendance/2418', clip: null }`; a phone shot: `frame: 'phone'`; a loop: `media: m.ref('<still key>'),
+  clip: m.ref('<clip key>')` — keep the HTML hero mock for the LCP, real shots below it.
+- Markdown (help / blog bodies, any text of a page document): `![alt](media:<key> "caption")`, `"browser: caption"` or
+  `"phone: caption"` for a frame, ALONE in its paragraph to be a figure. It resolves without the database to
+  `/files/p/<aa>/<sha>-<w>.webp` — the widest WebP ≤ 1280 of a desk shot, the 640 of a phone shot (`capture.view`
+  `*-phone`), else the original. The line of a reference to an unknown key, a video or an item that is not available is
+  dropped (a warning; `--apply` refuses unless `--allow-missing-media`).
+- Alt rules: every item has `alt.ar` and `alt.en` (the manifest check refuses it otherwise); a Markdown image needs its
+  own alt in each language's body (`md_image_alt_missing`); MSA (docs/ARABIC-STYLE.md), describing what the picture
+  shows («موظف الاستقبال يمسح بطاقة الطالب»), never «صورة …». A loop's still is decorative (`alt=""`): the clip's alt
+  (the video item's) names it.
+- Clips: ≤ 20 s, NO audio track (`-an`), H.264 high ≤ 4.1, 1280 px, faststart; a click video may be longer (≤ 120 s) and
+  needs a title. `seo_defaults.ogImageMediaId` is the manifest's `og.default` when it has one (globals.ts).
+
+**cms-sync (`cli/cms-sync.ts`):** `CmsSyncSeed.media?` (the manifest), `globals(pageIds, media)`; `--only media`,
+`--media-dir`, `--allow-missing-media`; `SyncItemType` + 'media', `SyncAction` + 'revive' | 'missing'; `SyncItem.media`
+(item, want {alt, posterMediaId}, prepared, id — a create's predicted from `cms_media_id_seq`). Fingerprint of a media
+item = canon({alt, posterMediaId}). Untouched = no admin `cms.media.*` audit about it and not uploaded by an admin
+(`source = 'upload'` with `created_by`), or its fingerprint. `cms/seed/media/load.ts loadSeedMedia(item, dir)` (verify
++ the server's checks), `cms/seed/seed.ts` `seedPageDoc` / `seedMarkdown` / `checkedSeedPages(pages, mediaContext)`;
+`seedCms({ mediaDir, media })` (the fresh seed imports the media only with `CMS_SEED_MEDIA_DIR`). env: `CMS_SEED_MEDIA_DIR`
+(config/env.ts, deploy/api.env.example: a P7-C block). `scripts/media-ship.sh` (OPS §14.1).
+
+**Renderer (`site-kit/**`):** `mocks/index.ts deviceFrame(kind, inner, path)`; `context.ts videoEl()`, `shotArt()`,
+`frameOf()`, `videoFile()`, `videoPoster()`, `ImageOpts.decorative`; `image()` never shows a video item.
+**Decision:** a LOOP draws its still as a lazy responsive `<img class="vid-still" alt="">` under the video and has NO
+`poster` attribute (the plan's markup has one): a poster is fetched at once and whole, and it moved the feature page's
+LCP past 2.0 s; a click video keeps `poster`. `CspNeeds.youtube` (renamed from `video`: `blocks/center/content.ts`
+follows) and `CspNeeds.videoFile` (`media-src 'self'` + the CDN, only there). `richtext.ts` options `figures` /
+`imageSet`, `MarkdownResult.firstImage` (the centers pass neither: their Markdown is unchanged). `jsonld.ts article()`,
+`videoObject()`, `isoDuration()`. `sitemap.ts`: `SitemapEntry.videos`, `sitemapEntries({ …, media })`,
+`sitemapXml(origin, entries, mediaBase)`. `layout.ts` `landingHeader()` / `landingFooter()` for page type `landing`.
+`seo.ts` `og:locale:alternate`. `api.ts`: BreadcrumbList for kind `feature`. i18n `clipPlay`, `clipPause`, `homeCrumb`,
+`featuresCrumb`; icon `pause`. CSS `apps/web/src/site/_phase7.scss`.
+`center-platform-bytes.spec` re-recorded: only `og:locale:alternate` and the help article's Article JSON-LD moved
+(stripping both from the new renders reproduces every previous hash; the 404 / 500 views never moved).
+
+**Editor (`shared/site-editor/**`, `features/admin/content/**`):** `MediaLibraryApi.list({ kind })`, `uploadVideo?`
+(platform adapter → `CmsApi.uploadVideo`); `video-prepare.ts` (`checkVideoFile`, `captureVideoFrame`, `durationText`);
+`MediaStore` kind-filtered lists, `uploadVideo(file, meta, frame?)` (the poster uploaded first as an image with the same
+alt / focal point), `posterOf`, `thumbOf`; `MediaLibrary` `kind` input (videos with the poster, «فيديو», m:ss);
+`openMediaPicker(injector, id, kind)`; `MediaField` `mediaKind`; the inspector hides `when` fields and marks
+`requiredWhen`; the editor's publish mirror knows `media_kind`, the file video's poster, the loop limits; the new-page
+dialog's landing hint; i18n cms (ar / en) video texts and the new issue codes.
+
+**Cross-WP edits (small hunks, for the lead's merge):**
+- `apps/web/src/site/site.js` (P7-B's): ONE separate function `videoLoops(IO)` after the IIFE, called at the IIFE's end
+  (`videoLoops(IO);`), plus one line in the header comment — keep both when merging P7-B's tags code.
+- `apps/api/src/site/store.ts` (P7-B's): `RawMedia` + `kind / durationMs / posterMediaId`, `mediaView` keeps video rows;
+  `site/db.ts` MEDIA_SQL selects them; `site/server.ts` the sitemap call passes `media` and the media base.
+- `site-kit/layout.ts` (P7-B adds the tags config): the landing header / footer functions and the `landing` switch in
+  `renderDocument`'s body line only.
+- `site-preview/preview.service.ts` (P7-A's): the media rows carry kind / duration / poster, a video's poster is loaded.
+- `deploy/caddy/files.caddy` (mp4 in both patterns), `common.caddy` / `center.caddy` (`media-src … {$ECMS_MEDIA_ORIGIN}`
+  in the `@spaCspMedia` lines only); `scripts/test/fixtures/caddy-harness.ts spaCspWith`, `scripts/test/caddy-media.spec.ts`
+  (the MP4 case) — P7-A owns the rest of Caddy and scripts/test.
+- `apps/api/test/auth/route-inventory.snap.txt`: + `POST /api/platform/cms/media/video` (P7-A re-records it too).
+- `cms/pages.service.ts`: `insertPage` uses `newPageDoc(kind)`; no YouTube poster capture for a file video.
+- Content files: `cms/seed/kit.ts` (`NO_SHOT`), `pages/home.ts` / `pages/features.ts` (the builders spread it),
+  `globals.ts` (`seedGlobals(pageIds, media)`, `og.default`).
+- Specs adjusted on purpose: `test/site/seo.spec` (CSP cases), `test/storage/site-render-cdn.spec` (the Markdown image is
+  a figure), `test/cms/cms-sync.int.spec` (`--only` message, `globals(ids, media)`), `test/platform/migration-0009`,
+  `packages/shared/test/site.spec` (`framePath` is a language-neutral text), `inspector-model.spec` (`blockFieldRequired`).
+
+**e2e:** `e2e/media.config.ts` (`channel: 'chrome'`: Playwright's Chromium cannot decode H.264) runs
+`e2e/site-media.spec.ts` and `e2e/admin-media-video.spec.ts` (both skip themselves in the main config):
+`ECMS_DOOR_PORT=<door> npx playwright test -c e2e/media.config.ts`. `e2e/helpers/media.ts` (API uploads, a published
+page). The admin spec signs in itself (Google Chrome drops a response body once the page navigated: helpers/auth.ts
+`loginAs` reads it after).
+
+**Gates (2026-10-17; ports API 3383, ecms-site 3483, fake Odoo 3583, door 4483; throw-away DBs `p7c_vt`,
+`ecms_platform_p7c`, `ecms_t_p7c_{a1,a3,a4,authz,wa}`, the specs' own `ecms_platform_t_*` / `ecms_platform_m0010_*`):**
+- Typechecks clean: shared, api (specs included), api site, web app, web site (site.js), e2e.
+- Vitest (`--maxWorkers=4`, other WPs on the same Postgres): 454 files, **4,801 passed / 15 skipped / 1 failed** — the
+  route-inventory snapshot (the new route; re-recorded: 16 / 16) — and one suite's afterAll hook timeout under load
+  (`center-site/starter.int.spec`, 2 / 2 alone). New specs: `media/video.spec` (15, the fuzz corpus: 16 hostile files +
+  6,000 seeded mutations), `cms-seed/media-manifest.spec` (6), `cms/publish-check-media.spec` (10),
+  `platform/migration-0010.int.spec` (3), `media/media.int.spec` +3, `cms/http.int.spec` +1, `site/phase7-media.spec` (14),
+  `cms/cms-sync-media.int.spec` (8), `cms-seed/seed-media.int.spec` (2), `scripts/test/caddy-media.spec` +1.
+- Door e2e (`front-door`, run with the stack's env — center-site restarts ecms-site with it): marketing,
+  links-regression, site-internal, admin-cms, center-site, website **47 / 47**. `-c e2e/media.config.ts`: **6 / 6**.
+- Lighthouse mobile (3 runs, medians): `/` 96–99, `/features/attendance` with a framed screenshot and a loop clip 95–99
+  (LCP 1.82–1.98 s, CLS 0), `/en/features/attendance` 95–99; TBT 0–250 ms there (one site.js-attributed long task on
+  every page; docs/SITE.md §11). axe: 0 violations (48 runs of `qa:axe --spa` + 8 on the media pages). site.css
+  +0.45 KB, site.js +0.4 KB gzipped.

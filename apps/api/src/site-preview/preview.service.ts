@@ -187,8 +187,12 @@ export class PreviewService {
     const mediaRows = ids.size
       ? await conn.select().from(cmsMedia).where(and(inArray(cmsMedia.id, [...ids]), isNull(cmsMedia.deletedAt)))
       : [];
+    // Phase 7 (P7-C): a video's own poster, which the document does not name
+    const posterIds = mediaRows.map((m) => m.posterMediaId).filter((id): id is number => !!id && !ids.has(id));
+    if (posterIds.length) mediaRows.push(...await conn.select().from(cmsMedia).where(and(inArray(cmsMedia.id, posterIds), isNull(cmsMedia.deletedAt))));
     const media = new Map<number, SiteMediaView>(mediaRows.map((m) => [m.id, {
       id: m.id, mime: m.mime, width: m.width, height: m.height, variants: m.variants, ogVariant: m.ogVariant ?? null, alt: m.alt, focal: m.focal ?? null,
+      kind: m.kind, durationMs: m.durationMs ?? null, posterMediaId: m.posterMediaId ?? null,
     }]));
 
     return {

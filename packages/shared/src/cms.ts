@@ -157,7 +157,14 @@ export interface CmsPublishIssue {
   /** dotted field path inside the section, e.g. 'items.2.title' */
   path: string;
   lang: 'ar' | 'en' | null;
-  code: 'required' | 'too_long' | 'alt_missing' | 'link_broken' | 'link_unsafe' | 'seo_title_long' | 'seo_description_long';
+  code:
+    | 'required' | 'too_long' | 'alt_missing' | 'link_broken' | 'link_unsafe' | 'seo_title_long' | 'seo_description_long'
+    /**
+     * Phase 7 (§C.2): a Markdown image without alt text in an offered language; a Markdown image path that is no stored
+     * variant of a library item; a media field holding the wrong kind of item (an image where a video goes, or the
+     * reverse); a loop longer than MEDIA_LIMITS.video.loopMaxDurationMs; a loop with an audio track
+     */
+    | 'md_image_alt_missing' | 'md_image_unknown' | 'media_kind' | 'video_loop_long' | 'video_loop_audio';
 }
 
 export interface CmsVersionDto {
@@ -353,11 +360,26 @@ export const isCmsRedirectCode = (c: unknown): c is CmsRedirectCode => (CMS_REDI
 
 /* ------------------------------------------------------------------ media */
 
-/** Uploads are PNG / JPEG / WebP only (no SVG); stored content-addressed under /files/p/<aa>/<sha256>-<w>.<ext>. */
-export const CMS_MEDIA_MIMES = ['image/png', 'image/jpeg', 'image/webp'] as const;
+/** Images are PNG / JPEG / WebP only (no SVG); stored content-addressed under /files/p/<aa>/<sha256>-<w>.<ext>. */
+export const CMS_IMAGE_MIMES = ['image/png', 'image/jpeg', 'image/webp'] as const;
+export type CmsImageMime = (typeof CMS_IMAGE_MIMES)[number];
+/**
+ * Phase 7 (docs/PHASE7-PLAN.md §C): videos are MP4 (H.264, optional AAC), the platform library only (centers keep
+ * images only), stored as `/files/p/<aa>/<sha256>-<w>.mp4` and checked by the API's core/media/video.ts.
+ */
+export const CMS_VIDEO_MIMES = ['video/mp4'] as const;
+export type CmsVideoMime = (typeof CMS_VIDEO_MIMES)[number];
+export const CMS_MEDIA_MIMES = [...CMS_IMAGE_MIMES, ...CMS_VIDEO_MIMES] as const;
 export type CmsMediaMime = (typeof CMS_MEDIA_MIMES)[number];
 
-export const CMS_MEDIA_SOURCES = ['upload', 'youtube_poster'] as const;
+/** `cms_media.kind` (platform migration 0010): `image` ⇔ an image/* mime; a `video` has a duration and may have a poster. */
+export const CMS_MEDIA_KINDS = ['image', 'video'] as const;
+export type CmsMediaKind = (typeof CMS_MEDIA_KINDS)[number];
+export const isCmsImageMime = (m: unknown): m is CmsImageMime => (CMS_IMAGE_MIMES as readonly unknown[]).includes(m);
+export const cmsMediaKindOf = (mime: CmsMediaMime): CmsMediaKind => (isCmsImageMime(mime) ? 'image' : 'video');
+
+/** `cms_sync` = written by cli/cms-sync's media step from the repo manifest (cms/seed/media/manifest.ts). */
+export const CMS_MEDIA_SOURCES = ['upload', 'youtube_poster', 'cms_sync'] as const;
 export type CmsMediaSource = (typeof CMS_MEDIA_SOURCES)[number];
 
 export const MEDIA_LIMITS = {
@@ -371,6 +393,20 @@ export const MEDIA_LIMITS = {
   maxVariantBytes: 2 * 1024 * 1024,
   /** a YouTube poster is fetched once from this host only (no redirects) */
   youtubePosterHost: 'i.ytimg.com',
+  /**
+   * Phase 7 videos (core/media/video.ts checkMediaVideo): an MP4 with `moov` before `mdat`, one H.264 track (baseline /
+   * main / high, level ≤ `maxLevel`, ≤ `maxEdgePx` on its longer side), an optional `mp4a` track, ≤ `maxDurationMs`
+   * and ≤ `maxBytes`. A `loop` (silent autoplay while visible) is ≤ `loopMaxDurationMs` and has no audio track.
+   */
+  video: {
+    maxBytes: 10 * 1024 * 1024,
+    maxDurationMs: 120_000,
+    loopMaxDurationMs: 20_000,
+    maxEdgePx: 1920,
+    /** level_idc: 42 = level 4.2 */
+    maxLevel: 42,
+    profiles: ['baseline', 'main', 'high'] as const,
+  },
 } as const;
 
 /** The public path prefix of uploaded files (Caddy file_server; never /media, which holds the app's fonts). */
@@ -417,6 +453,10 @@ export interface CmsMediaVariant {
   /** public path under FILES_PATH_PREFIX */
   path: string;
   mime?: CmsMediaMime;
+  /** Phase 7, a video's file: it has an audio track (a loop must not) */
+  audio?: boolean;
+  /** Phase 7, a video's file: the RFC 6381 codecs value (`avc1.64001F`), for `<source type>` */
+  codec?: string;
 }
 
 export interface CmsMediaDto {
@@ -436,7 +476,35 @@ export interface CmsMediaDto {
   createdAt: string;
   /** sections / posts that use it (deletion only when 0) */
   usage?: number;
+  /**
+   * Phase 7 (platform library only; absent = `image`, as every center item): an image, or an MP4 video whose one variant
+   * is its file and whose `posterMediaId` is an image item of the library (the `<video poster>`, the thumbnail)
+   */
+  kind?: CmsMediaKind;
+  /** a video's length (ms); null for an image */
+  durationMs?: number | null;
+  /** a video's poster (an image item); null for an image */
+  posterMediaId?: number | null;
 }
+
+/** POST API.platform.cms.mediaVideo (multipart: CMS_MEDIA_VIDEO_FIELDS.video + this JSON as `meta`). */
+export interface CmsMediaVideoUploadMeta {
+  /** what the video shows (its accessible name and the VideoObject description), both languages before publish */
+  alt: L;
+  /** an image item of the library: the frame the browser captured (MediaStore.uploadVideo), or any picture */
+  posterMediaId: number;
+}
+
+/** The multipart field names of POST API.platform.cms.mediaVideo (the server checks the file: core/media/video.ts). */
+export const CMS_MEDIA_VIDEO_FIELDS = {
+  /** the MP4 (≤ MEDIA_LIMITS.video.maxBytes) */
+  video: 'video',
+  /** CmsMediaVideoUploadMeta as JSON text */
+  meta: 'meta',
+} as const;
+
+/** The kind of a library row (`kind` absent = an image: center items and rows written before Phase 7). */
+export const mediaKindOf = (m: { kind?: CmsMediaKind | null; mime?: string }): CmsMediaKind => m.kind ?? (m.mime === 'video/mp4' ? 'video' : 'image');
 
 /** POST API.platform.cms.media (multipart: the variants + this JSON as `meta`). */
 export interface CmsMediaUploadMeta {

@@ -2,7 +2,9 @@
  * The document around a page (docs/DESIGN.md §9.3–9.5, §9.11): `<head>` (SEO, the one font preload, the hashed CSS and
  * the deferred site.js), the skip link, the announcement bar (home page only), the sticky header with its `<details>`
  * menu, `<main id="main">`, the footer, the consent banner and dialog (shown by site.js) and the two JSON data blocks
- * site.js reads (no inline script anywhere).
+ * site.js reads (no inline script anywhere). Phase 7 (P7-C, docs/PHASE7-PLAN.md §C.3): an ad landing page (`landing`)
+ * gets a bare header (the brand, the trial CTA, the language) and a minimal footer (the legal links, the cookie
+ * settings, the copyright): nothing leads the visitor away from its offer.
  */
 import { API, RUM_SAMPLE_RATE, SITE_CONFIG_SCRIPT_ID, type CmsNavLink, type L, type Lang, type SiteClientConfig } from '@ecms/shared';
 import { attrs, html, join, trusted, type SafeHtml } from './html.js';
@@ -91,6 +93,32 @@ function langSwitch(ctx: RenderCtx, other: string | null, cls: string): SafeHtml
 
 function brand(ctx: RenderCtx): SafeHtml {
   return html`<a class="brand" href="${langPath('/', ctx.lang)}" aria-label="${t('homeLabel', ctx.lang, { product: ctx.product, tagline: t('tagline', ctx.lang) })}">${MARK}<span class="brand-text"><span class="brand-name" dir="ltr">${ctx.product}</span> <span class="brand-tag">${t('tagline', ctx.lang)}</span></span></a>`;
+}
+
+/** Phase 7: the landing pages' bare header — the brand, the language switch and the trial CTA (no nav, no menu). */
+function landingHeader(ctx: RenderCtx, other: string | null): SafeHtml {
+  const cta = ctx.globals.nav?.cta ?? { label: CHROME.ctaTrial, href: '/signup' };
+  const label = tl(cta.label, ctx.lang);
+  const href = hrefOf(ctx, cta.href);
+  const btn = label && href ? html`<a class="btn btn-primary btn-s" href="${href}"><span>${numText(label)}</span></a>` : '';
+  return html`<header class="site-header is-bare"><div class="wrap">${brand(ctx)}<div class="header-actions">${langSwitch(ctx, other, 'btn btn-quiet btn-s lang-switch')}${btn}</div></div></header>`;
+}
+
+/** Phase 7: the landing pages' minimal footer — the legal links, the cookie settings and the copyright. */
+function landingFooter(ctx: RenderCtx, now: Date): SafeHtml {
+  const { lang } = ctx;
+  const legal = (ctx.globals.footer?.columns?.length ? ctx.globals.footer.columns : DEFAULT_FOOTER)
+    .flatMap((c) => c.links).filter((lk) => lk.href.startsWith('/legal/'));
+  const links = (legal.length ? legal : DEFAULT_FOOTER[DEFAULT_FOOTER.length - 1]!.links).flatMap((lk) => {
+    const label = tl(lk.label, lang);
+    const href = hrefOf(ctx, lk.href);
+    return label && href ? [html`<li><a href="${href}">${numText(label)}</a></li>`] : [];
+  });
+  const consentLabel = tl(ctx.globals.consentTexts?.settingsLink, lang) || t('cookieSettings', lang);
+  const year = CAIRO_YEAR.format(now);
+  const line = tl(ctx.globals.footer?.legalLine, lang);
+  const copyright = line ? numText(line.replace('{{year}}', year)) : html`© ${num(year)} ${ctx.product}. ${lang === 'ar' ? 'جميع الحقوق محفوظة.' : 'All rights reserved.'}`;
+  return html`<footer class="site-footer is-minimal"><div class="wrap"><nav aria-label="${t('footerNav', lang)}"><ul class="footer-legal" role="list">${links}<li><a href="${langPath('/legal/cookies', lang)}" data-consent-open>${consentLabel}</a></li></ul></nav><div class="footer-bottom"><span>${copyright}</span></div></div></footer>`;
 }
 
 function header(ctx: RenderCtx, other: string | null): SafeHtml {
@@ -239,7 +267,9 @@ export function renderDocument(d: DocumentInput, now: Date = new Date()): string
     // the editor's frame only: site.js talks to the editor (click-to-select, scroll restore)
     ...(ctx.preview ? { preview: true as const } : {}),
   };
-  const body = join([announcement(ctx, now), header(ctx, d.otherLangPath), html`<main id="main">${d.main}</main>`, footer(ctx, d.otherLangPath, now), dock(ctx, d.pageType), ctx.preview ? '' : consent(ctx)]);
+  const landing = d.pageType === 'landing';
+  const body = join([announcement(ctx, now), landing ? landingHeader(ctx, d.otherLangPath) : header(ctx, d.otherLangPath), html`<main id="main">${d.main}</main>`,
+    landing ? landingFooter(ctx, now) : footer(ctx, d.otherLangPath, now), dock(ctx, d.pageType), ctx.preview ? '' : consent(ctx)]);
   const sprite = spriteFor(body.html);
   const assets = d.assets ?? { css: '/site.css', js: '/site.js' };
   const font = assets.fonts?.[lang];

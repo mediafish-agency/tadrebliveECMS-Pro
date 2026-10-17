@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiHint, TuiInput, TuiLabel, TuiLoader, TuiTextfield } from '@taiga-ui/core';
 import { TuiBadge, TuiButtonLoading, TuiProgress } from '@taiga-ui/kit';
-import { TID, type CmsMediaDto, type L } from '@ecms/shared';
+import { TID, mediaKindOf, type CmsMediaDto, type CmsMediaKind, type L } from '@ecms/shared';
 import { AppContext } from '../../core/context/app-context';
 import { Toast } from '../../core/feedback/toast.service';
 import { ConfirmService } from '../../core/feedback/confirm.dialog';
@@ -15,14 +15,18 @@ import { apiCode } from './draft-saver';
 import { MEDIA_ACCEPT, MediaPrepareError } from './image-prepare';
 import { MediaEditDialog, type MediaEditData, type MediaEditResult } from './media-edit.dialog';
 import { SITE_EDITOR_API } from './editor-api';
-import { MediaStore, thumbSrc } from './media-store';
+import { MediaStore } from './media-store';
 import { LabelFor } from './label-for';
+import { VIDEO_ACCEPT, captureVideoFrame, durationText, isVideoFile } from './video-prepare';
 
 /**
  * The media library grid «مكتبة الوسائط» (docs/SAAS-DESIGN.md §5.3): search by alt text, upload (several files; each
  * gets its alt text and focal point, then is prepared in the browser and uploaded), «عرض المزيد», and per image its
  * size, usage count, edit (alt / focal point) and delete — only when nothing uses it (the API answers 409
  * cms_media_in_use otherwise). In `pick` mode a click chooses the image instead (the media picker dialog).
+ * Phase 7: the platform's library also holds MP4 videos (their poster is the thumbnail, a «فيديو» tag and the length
+ * beside it); an upload of an MP4 captures its poster from a frame first (video-prepare.ts). `kind` limits the grid and
+ * the upload to one kind (the picker of a field's mediaKind).
  */
 @Component({
   selector: 'ecms-media-library',
@@ -35,8 +39,8 @@ import { LabelFor } from './label-for';
       </tui-textfield>
       @if (canUpload()) {
         <label tuiButton appearance="accent" size="m" iconStart="@tui.upload" class="upload" [class.busy]="uploading()">
-          {{ (uploading() ? 'cms.media.uploading' : 'cms.media.upload') | transloco }}
-          <input type="file" multiple [accept]="accept" class="file" [disabled]="uploading()" [attr.data-testid]="TID.cms.mediaUpload"
+          {{ (uploading() ? 'cms.media.uploading' : kind() === 'video' ? 'cms.media.uploadVideo' : canVideo() ? 'cms.media.uploadAny' : 'cms.media.upload') | transloco }}
+          <input type="file" multiple [accept]="accept()" class="file" [disabled]="uploading()" [attr.data-testid]="TID.cms.mediaUpload"
                  (change)="onFiles($event)" />
         </label>
       }
@@ -62,14 +66,20 @@ import { LabelFor } from './label-for';
               @if (mode() === 'pick') {
                 <button type="button" class="thumb" [attr.aria-pressed]="selectedId() === m.id" (click)="pick.emit(m)">
                   <img [src]="thumb(m)" [alt]="altOf(m)" [style.object-position]="focalPos(m)" loading="lazy" decoding="async" />
+                  @if (isVideo(m)) { <span class="vid-tag" aria-hidden="true">▶ {{ length(m) }}</span> }
                 </button>
               } @else {
-                <div class="thumb"><img [src]="thumb(m)" [alt]="altOf(m)" [style.object-position]="focalPos(m)" loading="lazy" decoding="async" /></div>
+                <div class="thumb"><img [src]="thumb(m)" [alt]="altOf(m)" [style.object-position]="focalPos(m)" loading="lazy" decoding="async" />
+                  @if (isVideo(m)) { <span class="vid-tag" aria-hidden="true">▶ {{ length(m) }}</span> }</div>
               }
               <div class="meta">
                 <bdi class="alt" [class.missing]="!m.alt.ar.trim()">{{ altOf(m) || ('cms.media.noAlt' | transloco) }}</bdi>
                 <span class="info">
-                  <bdi dir="ltr">{{ m.width | num }}×{{ m.height | num }}</bdi>
+                  @if (isVideo(m)) {
+                    <span tuiBadge size="s" appearance="neutral">{{ 'cms.media.video' | transloco }} <bdi dir="ltr">{{ length(m) }}</bdi></span>
+                  } @else {
+                    <bdi dir="ltr">{{ m.width | num }}×{{ m.height | num }}</bdi>
+                  }
                   @if (m.usage !== undefined) {
                     <span tuiBadge size="s" [appearance]="m.usage ? 'info' : 'neutral'">{{ m.usage ? ('cms.media.usage' | transloco: { n: (m.usage | num) }) : ('cms.media.unused' | transloco) }}</span>
                   }
@@ -112,6 +122,8 @@ import { LabelFor } from './label-for';
     button.thumb { cursor: pointer; }
     button.thumb:focus-visible { outline: 2px solid var(--ecms-focus); outline-offset: -2px; }
     .thumb img { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; display: block; }
+    .vid-tag { position: absolute; inset-block-end: 4px; inset-inline-start: 4px; padding: 1px 6px; border-radius: var(--ecms-radius-s); direction: ltr;
+      background: rgb(0 0 0 / 66%); color: #fff; font: var(--ecms-font-caption); }
     .meta { display: flex; flex-direction: column; gap: 2px; padding: var(--ecms-space-2); min-inline-size: 0; }
     .alt { font: var(--ecms-font-caption); color: var(--ecms-text); overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
     .alt.missing { color: var(--ecms-warn); }
@@ -127,8 +139,9 @@ import { LabelFor } from './label-for';
 })
 export class MediaLibrary {
   protected readonly TID = TID;
-  protected readonly accept = MEDIA_ACCEPT;
   readonly mode = input<'manage' | 'pick'>('manage');
+  /** Phase 7: only this kind (the picker of a field's mediaKind); null = every item */
+  readonly kind = input<CmsMediaKind | null>(null);
   readonly selectedId = input<number | null>(null);
   /** media:manage — upload, edit and delete */
   readonly canUpload = input(true);
@@ -147,7 +160,12 @@ export class MediaLibrary {
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
 
   private readonly app = inject(AppContext);
-  protected readonly thumb = (m: CmsMediaDto) => thumbSrc(m, this.app.mediaBase()) ?? '';
+  protected readonly thumb = (m: CmsMediaDto) => this.store.thumbOf(m, this.app.mediaBase()) ?? '';
+  protected readonly isVideo = (m: CmsMediaDto) => mediaKindOf(m) === 'video';
+  protected readonly length = (m: CmsMediaDto) => durationText(m.durationMs);
+  /** the scope stores videos, and this grid may show them */
+  protected readonly canVideo = computed(() => this.store.canVideo && this.kind() !== 'image');
+  protected readonly accept = computed(() => (this.kind() === 'video' ? VIDEO_ACCEPT : this.canVideo() ? `${MEDIA_ACCEPT},${VIDEO_ACCEPT}` : MEDIA_ACCEPT));
   protected readonly altOf = (m: CmsMediaDto) => this.i18n.l(m.alt);
   /** the tile is cropped around the image's focal point, like the site's crops */
   protected readonly focalPos = (m: CmsMediaDto) => (m.focal ? `${Math.round(m.focal.x * 100)}% ${Math.round(m.focal.y * 100)}%` : null);
@@ -162,14 +180,18 @@ export class MediaLibrary {
   });
 
   constructor() {
-    void this.store.load();
     inject(DestroyRef).onDestroy(() => this.searchTimer && clearTimeout(this.searchTimer));
+  }
+
+  ngOnInit(): void {
+    // the grid of this kind (a reload when the store showed another one)
+    void this.store.load(this.store.query(), false, this.kind());
   }
 
   protected search(q: string): void {
     this.q.set(q);
     if (this.searchTimer) clearTimeout(this.searchTimer);
-    this.searchTimer = setTimeout(() => void this.store.load(q, true), 300);
+    this.searchTimer = setTimeout(() => void this.store.load(q, true, this.kind()), 300);
   }
 
   protected async onFiles(e: Event): Promise<void> {
@@ -190,6 +212,11 @@ export class MediaLibrary {
 
   /** Alt text + focal point first (the OG crop needs the point), then prepare and upload. */
   private async uploadOne(file: File): Promise<CmsMediaDto | null> {
+    if (isVideoFile(file)) return this.uploadVideoOne(file);
+    if (this.kind() === 'video') {
+      this.toast.error({ message: this.i18n.t('cms.media.prepare.video_type') });
+      return null;
+    }
     const src = URL.createObjectURL(file);
     try {
       const meta = await this.dialogs.open<MediaEditResult, MediaEditData>(MediaEditDialog, {
@@ -205,6 +232,36 @@ export class MediaLibrary {
       return null;
     } finally {
       URL.revokeObjectURL(src);
+    }
+  }
+
+  /**
+   * Phase 7: an MP4 — its poster frame captured first (shown in the alt-text dialog, the focal point for its share
+   * image), then the poster and the video uploaded (MediaStore.uploadVideo).
+   */
+  private async uploadVideoOne(file: File): Promise<CmsMediaDto | null> {
+    if (!this.canVideo()) {
+      this.toast.error({ message: this.i18n.t('cms.media.prepare.unsupported') });
+      return null;
+    }
+    let src: string | null = null;
+    try {
+      const frame = await captureVideoFrame(file);
+      src = URL.createObjectURL(frame);
+      const meta = await this.dialogs.open<MediaEditResult, MediaEditData>(MediaEditDialog, {
+        data: { src, alt: { ar: '', en: '' }, focal: null, upload: true }, label: this.i18n.t('cms.media.newVideoTitle', { name: file.name }), size: 'm', injector: this.injector,
+      });
+      if (!meta) return null;
+      const row = await this.store.uploadVideo(file, meta, frame);
+      this.toast.success(this.i18n.t('cms.media.uploadedVideo'));
+      return row;
+    } catch (err) {
+      if (err instanceof MediaPrepareError) this.toast.error({ message: this.i18n.t(`cms.media.prepare.${err.code}`) });
+      else if (apiCode(err) === 'cms_media_invalid' || apiCode(err) === 'cms_media_too_large') this.toast.error({ message: this.i18n.t('cms.media.prepare.video_refused') });
+      else this.toast.error(err);
+      return null;
+    } finally {
+      if (src) URL.revokeObjectURL(src);
     }
   }
 
