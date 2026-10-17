@@ -42,8 +42,8 @@ const LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
 export type DomainProblem = 'domain_invalid' | 'domain_reserved';
 
-/** A center's own domain: a real DNS name that is not ours (platform host / *.TENANT_BASE_DOMAIN). */
-export function customDomainProblem(raw: string, opts: { baseDomain: string; platformHost: string; allowLocalhost: boolean }): DomainProblem | null {
+/** A center's own domain: a real DNS name that is not ours (platform host, the console's host, *.TENANT_BASE_DOMAIN). */
+export function customDomainProblem(raw: string, opts: { baseDomain: string; platformHost: string; consoleHost?: string | null; allowLocalhost: boolean }): DomainProblem | null {
   const d = normalizeHost(raw);
   if (!d || d !== raw.trim().toLowerCase().replace(/\.+$/, '')) return 'domain_invalid';
   const labels = d.split('.');
@@ -53,6 +53,7 @@ export function customDomainProblem(raw: string, opts: { baseDomain: string; pla
   if (tld === 'localhost' && !opts.allowLocalhost) return 'domain_invalid';
   const base = opts.baseDomain.toLowerCase();
   if (d === opts.platformHost.toLowerCase() || d === base || d.endsWith(`.${base}`)) return 'domain_reserved';
+  if (opts.consoleHost && d === opts.consoleHost.toLowerCase()) return 'domain_reserved';
   return null;
 }
 

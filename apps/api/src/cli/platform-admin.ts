@@ -6,6 +6,11 @@
  * The last resort of «التحقق بخطوتين» (A4): turns the member's TOTP off (secret, recovery codes) and revokes every
  * session, for an owner who lost both the device and the recovery codes with no other owner to reset it in the console.
  * Audited in platform_audit (`staff.totp_reset`, `by: 'cli'`). The member signs in with the password and enrols again.
+ *
+ * node --env-file=.env dist/cli/platform-admin.js revoke-sessions [--before <ISO with zone>] [--dry-run]
+ * Phase 7 (the console's move to CONSOLE_HOST, docs/OPS.md): ends every console refresh session whose family began
+ * before the moment (default: now — every session), so a refresh cookie left on the old host can never refresh again
+ * (platform/revoke-sessions.ts). `--dry-run` only counts. Members sign in again; TOTP as usual.
  */
 import { parseArgs } from 'node:util';
 import { eq, sql } from 'drizzle-orm';
@@ -14,16 +19,18 @@ import { migratePlatform } from '../db/migrator.js';
 import { platformDb } from '../db/platform-db.js';
 import { platformAdmins, platformSessions } from '../db/platform.schema.js';
 import { resetTotpByEmail } from '../auth/totp.service.js';
+import { parseRevokeBefore, revokePlatformSessions } from '../platform/revoke-sessions.js';
 import { runCli, UsageError } from './run.js';
 
-const USAGE = 'platform-admin.js create --email <email> --name <name> [--password <pw>] | reset-totp --email <email>';
+const USAGE = 'platform-admin.js create --email <email> --name <name> [--password <pw>] | reset-totp --email <email> | revoke-sessions [--before <ISO>] [--dry-run]';
 
 runCli(USAGE, async () => {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { email: { type: 'string' }, name: { type: 'string' }, password: { type: 'string' } },
+    options: { email: { type: 'string' }, name: { type: 'string' }, password: { type: 'string' }, before: { type: 'string' }, 'dry-run': { type: 'boolean' } },
   });
   const command = positionals[0] === 'create-admin' ? 'create' : positionals[0];
+  if (command === 'revoke-sessions') return revokeSessions(values.before, values['dry-run'] === true);
   if (command !== 'create' && command !== 'reset-totp') throw new UsageError(`unknown command '${positionals[0] ?? ''}'`);
   const email = values.email?.trim().toLowerCase();
   if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new UsageError('--email is required and must be valid');
@@ -54,5 +61,13 @@ async function resetTotp(email: string): Promise<number> {
   const r = await resetTotpByEmail(platformDb(), email);
   if (!r) throw new UsageError(`no platform admin with the email ${email}`);
   console.log(`platform admin ${email}: two-step verification reset (${r.wasEnabled ? 'it was on' : 'it was off'}); every session revoked`);
+  return 0;
+}
+
+async function revokeSessions(rawBefore: string | undefined, dryRun: boolean): Promise<number> {
+  const before = rawBefore === undefined ? new Date() : parseRevokeBefore(rawBefore);
+  if (!before) throw new UsageError('--before takes an ISO 8601 time with its zone, at most 5 minutes ahead (e.g. 2026-10-20T09:30:00Z)');
+  const r = await revokePlatformSessions(platformDb(), before, { dryRun });
+  console.log(`${dryRun ? 'dry run: would revoke' : 'revoked'} ${r.sessions} console session row(s) in ${r.families} famil${r.families === 1 ? 'y' : 'ies'} begun before ${r.before}`);
   return 0;
 }

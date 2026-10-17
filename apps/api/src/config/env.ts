@@ -1,5 +1,7 @@
 import { resolve, sep } from 'node:path';
+import { RESERVED_SLUGS } from '@ecms/shared';
 import { z } from 'zod';
+import { normalizeHost } from '../core/tenancy/host.js';
 
 /** An empty value in an env file (`KEY=`) counts as not set. */
 const optionalText = z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? undefined : v), z.string().trim().optional());
@@ -130,6 +132,19 @@ const EnvSchema = z.object({
    * development only: a comma list of RESERVED_SLUGS the console may still provision (`alnour`: the showcase's
    * «مركز النور التعليمي», docs/PHASE7-PLAN.md §D). Ignored unless NODE_ENV=development; refused in production.
    */
+  /**
+   * The platform console's own host (`admin.ecms.tadreb.live`; the local door `admin.ecms.localhost`): the console API
+   * and SPA answer there, and the platform host keeps only the marketing site's endpoints (core/tenancy/host.ts
+   * classifyRequest surfaces). Unset = today's behaviour (the console under PLATFORM_HOST/admin): the code-level
+   * rollback. Must differ from PLATFORM_HOST; under TENANT_BASE_DOMAIN its label must be a reserved slug (never a center).
+   */
+  CONSOLE_HOST: optionalText.refine((v) => v === undefined || normalizeHost(v) === v.toLowerCase(), 'CONSOLE_HOST must be a host name (no scheme, port or path)')
+    .transform((v) => (v === undefined ? undefined : v.toLowerCase())),
+  /**
+   * The console move's transition flag (docs/PHASE7-PLAN.md R2): while true, PLATFORM_HOST still serves the console API
+   * as well (surface `both`), and ecms-site never emits a browser tag (consoleIsolated).
+   */
+  CONSOLE_ALSO_ON_PLATFORM: flag(false),
   DEV_ALLOW_RESERVED_SLUGS: optionalText.refine(
     (v) => v === undefined || v.split(',').map((s) => s.trim()).filter(Boolean).every((s) => /^[a-z][a-z0-9-]{2,30}$/.test(s)),
     'DEV_ALLOW_RESERVED_SLUGS: comma-separated center slugs',
@@ -181,6 +196,26 @@ const EnvSchema = z.object({
       if (v && !v.startsWith('https://')) ctx.addIssue({ code: 'custom', path: [key], message: `${key} must be https in production` });
     }
   }
+  // the console's own host (Phase 7 §A.1): never the platform host, never a center's address
+  if (e.CONSOLE_HOST) {
+    const consoleHost = e.CONSOLE_HOST;
+    const base = e.TENANT_BASE_DOMAIN.toLowerCase();
+    if (consoleHost === e.PLATFORM_HOST.toLowerCase()) {
+      ctx.addIssue({ code: 'custom', path: ['CONSOLE_HOST'], message: 'CONSOLE_HOST must differ from PLATFORM_HOST' });
+    } else if (consoleHost === base) {
+      ctx.addIssue({ code: 'custom', path: ['CONSOLE_HOST'], message: 'CONSOLE_HOST must not be TENANT_BASE_DOMAIN itself' });
+    } else if (consoleHost.endsWith(`.${base}`) && !RESERVED_SLUGS.includes(consoleHost.slice(0, -(base.length + 1)))) {
+      ctx.addIssue({
+        code: 'custom', path: ['CONSOLE_HOST'],
+        message: `CONSOLE_HOST under ${base} must be <a reserved slug>.${base} (RESERVED_SLUGS: a center can never take it), e.g. admin.${base}`,
+      });
+    }
+    const label = consoleHost.endsWith(`.${base}`) ? consoleHost.slice(0, -(base.length + 1)) : null;
+    if (label && e.DEV_ALLOW_RESERVED_SLUGS?.split(',').map((s) => s.trim()).includes(label)) {
+      ctx.addIssue({ code: 'custom', path: ['DEV_ALLOW_RESERVED_SLUGS'], message: `DEV_ALLOW_RESERVED_SLUGS must not list '${label}': CONSOLE_HOST's label` });
+    }
+  }
+  // CONSOLE_ALSO_ON_PLATFORM without CONSOLE_HOST is accepted on purpose: unsetting CONSOLE_HOST alone is the rollback
   if (e.NODE_ENV === 'production' && e.DEV_ALLOW_RESERVED_SLUGS) {
     ctx.addIssue({ code: 'custom', path: ['DEV_ALLOW_RESERVED_SLUGS'], message: 'DEV_ALLOW_RESERVED_SLUGS is development only: refused in production' });
   }

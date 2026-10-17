@@ -7,14 +7,17 @@ import 'reflect-metadata';
 import { RequestMethod } from '@nestjs/common';
 import { METHOD_METADATA, MODULE_METADATA, PATH_METADATA } from '@nestjs/common/constants.js';
 import { AppModule } from '../../src/app.module.js';
-import { ACCESS_TAG, IS_PUBLIC, PERMISSION, PORTAL_GATE, PORTAL_NOTICE, ROUTE_KIND, WA_GATE, type AccessTag, type PortalGate, type WaGate } from '../../src/auth/decorators.js';
+import { ACCESS_TAG, IS_PUBLIC, PERMISSION, PORTAL_GATE, PORTAL_NOTICE, ROUTE_KIND, SITE_SAFE, WA_GATE, type AccessTag, type PortalGate, type WaGate } from '../../src/auth/decorators.js';
+import type { RouteKind } from '../../src/core/tenancy/host.js';
 
 type Ctor = abstract new (...args: never[]) => unknown;
 
 export interface ScannedRoute {
   method: string;
   path: string;
-  kind: 'tenant' | 'platform' | 'any';
+  kind: RouteKind;
+  /** @SiteSafe() (Phase 7): an @AnyHost() route that also answers on the marketing host after the console moved */
+  siteSafe: boolean;
   isPublic: boolean;
   can: string | null;
   access: AccessTag | null;
@@ -79,7 +82,8 @@ function routesOf(cls: Ctor): ScannedRoute[] {
         out.push({
           method: RequestMethod[method] ?? String(method),
           path: joinPath(b, s),
-          kind: meta<'platform' | 'any'>(ROUTE_KIND, fn, cls) ?? 'tenant',
+          kind: meta<RouteKind>(ROUTE_KIND, fn, cls) ?? 'tenant',
+          siteSafe: meta<boolean>(SITE_SAFE, fn, cls) === true,
           isPublic: meta<boolean>(IS_PUBLIC, fn, cls) === true,
           can: meta<string>(PERMISSION, fn, cls) ?? null,
           access: meta<AccessTag>(ACCESS_TAG, fn, cls) ?? null,

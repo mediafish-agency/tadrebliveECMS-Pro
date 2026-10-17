@@ -17,7 +17,7 @@
 import { Injectable } from '@nestjs/common';
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import {
-  DEFAULT_PLATFORM_SETTINGS, SAAS_CURRENCY, SAAS_VAT_RATE, emptySeo, newSection, parsePageDoc, parsePlatformSetting, siteSeoSchema,
+  DEFAULT_PLATFORM_SETTINGS, SAAS_CURRENCY, SAAS_VAT_RATE, emptySeo, newSection, parsePageDoc, parsePlatformSetting, previewPath, siteSeoSchema,
   type CmsGlobalKey, type CmsPostKind, type L, type Lang, type PlatformSettingKey, type PlatformSettings, type SaasPlansResponse, type SaasPublicPlan,
   type SitePageDoc, type SiteSection,
 } from '@ecms/shared';
@@ -25,13 +25,22 @@ import { draftMeta } from '../cms/pages.service.js';
 import { storedPageDoc } from '../cms/schemas.js';
 import { CMS_GLOBAL_SCHEMAS } from '../cms/globals-schema.js';
 import { cmsPagePath, cmsPostPath, localizedPath } from '../cms/paths.js';
-import { env, isProd } from '../config/env.js';
-import { publicUrl } from '../core/tenancy/host.js';
+import { consoleOrigin, siteOrigin } from '../core/tenancy/console-host.js';
 import type { PlatformConn } from '../db/types.js';
 import { cmsCategories, cmsGlobals, cmsMedia, cmsPages, cmsPosts, platformSettings, saasPlanPrices, saasPlans } from '../db/platform.schema.js';
 import type { PreviewRenderInput, SiteGlobalsView, SiteMediaView, SitePageView, SitePostsView, SiteSettingsView } from '../site-kit/api.js';
 import { CATEGORIES_SQL, POSTS_SQL } from '../site/db.js';
 import { sitePostsView, type RawCategory, type RawPost } from '../site/store.js';
+
+/**
+ * Phase 7 (docs/PHASE7-PLAN.md §A.2): where a 24-hour share link («معاينة على الهاتف») of a platform draft points — the
+ * console's origin once it has a host of its own (`https://admin.ecms.tadreb.live/__preview/<token>`): a link made during
+ * the move's transition keeps working after the marketing host stops serving the preview. Without CONSOLE_HOST the
+ * same-origin path, as before. The rendered draft's canonical `origin` stays the marketing origin (assemble below).
+ */
+export function previewShareUrl(token: string, origin: string | null = consoleOrigin()): string {
+  return origin ? `${origin}${previewPath(token)}` : previewPath(token);
+}
 
 const GLOBAL_VIEW_KEYS: Record<keyof SiteGlobalsView, CmsGlobalKey> = {
   nav: 'nav', footer: 'footer', seoDefaults: 'seo_defaults', announcement: 'announcement', consentTexts: 'consent_texts', contact: 'contact', social: 'social',
@@ -184,7 +193,8 @@ export class PreviewService {
 
     return {
       preview: true, csp: 'preview', lang, path: localizedPath(path, lang),
-      origin: publicUrl(env().PLATFORM_HOST, isProd(), env().DEV_WEB_PORT),
+      // the marketing origin (canonical, hreflang), whichever host serves the preview (Phase 7: the console's)
+      origin: siteOrigin(),
       page,
       globals: globals as unknown as SiteGlobalsView,
       plans: await loadPublicPlans(conn),

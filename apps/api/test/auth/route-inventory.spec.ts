@@ -38,7 +38,7 @@ type Ctor = abstract new (...args: never[]) => unknown;
 interface Route {
   method: string;
   path: string;
-  kind: 'tenant' | 'platform' | 'any';
+  kind: 'tenant' | 'platform' | 'site' | 'any';
   isPublic: boolean;
   can: string | null;
   /** other `ecms:*` metadata, `key=value` */
@@ -104,7 +104,7 @@ function routesOf(cls: Ctor): Route[] {
         out.push({
           method: RequestMethod[method] ?? String(method),
           path: joinPath(b, s),
-          kind: meta<'platform' | 'any'>(ROUTE_KIND, fn, cls) ?? 'tenant',
+          kind: meta<'platform' | 'site' | 'any'>(ROUTE_KIND, fn, cls) ?? 'tenant',
           isPublic: meta<boolean>(IS_PUBLIC, fn, cls) === true,
           can: meta<string>(PERMISSION, fn, cls) ?? null,
           extra,

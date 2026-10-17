@@ -38,9 +38,12 @@ export class JwtAuthGuard implements CanActivate {
     const targets = [context.getHandler(), context.getClass()];
     if (this.reflector.getAllAndOverride<boolean>(IS_PUBLIC, targets)) return true;
     if (this.reflector.getAllAndOverride<PortalGate | undefined>(PORTAL_GATE, targets) === 'session') return true;
+    const c = ctx();
+    // Phase 7 (§A.2): the marketing host after the console moved never authenticates anyone — whatever a request
+    // carries, no platform session exists on that origin (route-kind already 404s every non-public route there)
+    if (c.kind === 'platform' && c.surface === 'site') throw new UnauthorizedException({ code: 'unauthenticated' });
     const token = bearerToken(context.switchToHttp().getRequest<Request>());
     if (!token) throw new UnauthorizedException({ code: 'unauthenticated' });
-    const c = ctx();
     const accounts = accountsFor(c);
     const claims = await this.tokens.verifyAccess(token, accounts.audience);
     const user = await cachedAuthUser(accounts, claims.userId);

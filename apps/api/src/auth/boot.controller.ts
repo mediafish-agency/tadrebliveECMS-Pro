@@ -14,6 +14,9 @@
  * the media CDN origin while MEDIA_STORAGE=spaces (core/storage/object-store.ts mediaCdnBase), absent with local storage.
  * The portal's `otp.available` asks OtpService.deliveryAvailableFor(center) (the central route, or — once M2 registers
  * OTP_CENTER_ROUTE — the center's own number).
+ * Phase 7 (docs/PHASE7-PLAN.md §A.2): `siteOrigin` / `consoleOrigin` on every host, and on the platform host its
+ * `surface` (console | site | both) — the SPA restores no session on `site` and sends its console routes to the console
+ * origin. Answered on the marketing host after the move too (@SiteSafe).
  */
 import { readFileSync } from 'node:fs';
 import { Controller, Get, Optional, Query } from '@nestjs/common';
@@ -22,9 +25,10 @@ import { SkipThrottle } from '@nestjs/throttler';
 import { renderableLogo, type BootResponse, type TenantPublicInfo } from '@ecms/shared';
 import { eq } from 'drizzle-orm';
 import { env } from '../config/env.js';
+import { consoleOrigin, siteOrigin } from '../core/tenancy/console-host.js';
 import { ctx } from '../core/tenancy/tenant-context.js';
 import { centerSettings, siteSettings } from '../db/tenant.schema.js';
-import { AnyHost, Public } from './decorators.js';
+import { AnyHost, Public, SiteSafe } from './decorators.js';
 import { OtpService } from '../commerce/otp/otp.service.js';
 import { mediaCdnBase } from '../core/storage/object-store.js';
 import { portalAuthConfig } from '../portal/portal-config.js';
@@ -48,13 +52,16 @@ export class BootController {
 
   @Public()
   @AnyHost()
+  @SiteSafe()
   @SkipThrottle()
   @Get('boot')
   async boot(@Query('portal') withPortal?: string): Promise<BootResponse> {
     const c = ctx();
     const mediaBase = mediaCdnBase();
-    const base = { platformHost: env().PLATFORM_HOST, version: VERSION, ...(mediaBase ? { mediaBase } : {}) };
-    if (c.kind !== 'tenant' || !c.tenant || !c.db) return { kind: 'platform', tenant: null, ...base };
+    // Phase 7: both origins on every host (a center's SPA links to the signup on the marketing origin)
+    const origins = { siteOrigin: siteOrigin(), consoleOrigin: consoleOrigin() };
+    const base = { platformHost: env().PLATFORM_HOST, version: VERSION, ...(mediaBase ? { mediaBase } : {}), ...origins };
+    if (c.kind !== 'tenant' || !c.tenant || !c.db) return { kind: 'platform', tenant: null, ...base, surface: c.surface ?? 'both' };
     const t = c.tenant;
     const [s] = await c.db.select({ nameAr: centerSettings.nameAr, nameEn: centerSettings.nameEn, logoUrl: centerSettings.logoUrl, brand: centerSettings.brand })
       .from(centerSettings).where(eq(centerSettings.id, 1)).limit(1);

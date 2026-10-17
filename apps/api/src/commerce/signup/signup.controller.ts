@@ -15,7 +15,7 @@ import {
 } from '@ecms/shared';
 import type { Request } from 'express';
 import { z } from 'zod';
-import { AnyHost, PlatformApi, Public } from '../../auth/decorators.js';
+import { AnyHost, Public, SiteApi, SiteSafe } from '../../auth/decorators.js';
 import { bearerToken } from '../../auth/guards/jwt-auth.guard.js';
 import { ZodPipe } from '../../core/http/zod.pipe.js';
 import { ctx } from '../../core/tenancy/tenant-context.js';
@@ -65,7 +65,8 @@ function publicIdOf(id: string): string {
   return id.toLowerCase();
 }
 
-@PlatformApi()
+// Phase 7 (§A.2): the marketing host only (never the console's)
+@SiteApi()
 @Public()
 @Controller('api/public/signup')
 export class SignupController {
@@ -139,8 +140,12 @@ export class SignupController {
   }
 }
 
-/** GET API.publicSite.formToken: a fresh time-trap token (FormTokenResponse), fetched when a form is shown. */
+/**
+ * GET API.publicSite.formToken: a fresh time-trap token (FormTokenResponse), fetched when a form is shown — the centers'
+ * sites and the marketing host (@SiteSafe: Phase 7).
+ */
 @AnyHost()
+@SiteSafe()
 @Public()
 @Controller('api/public/form-token')
 export class FormTokenController {

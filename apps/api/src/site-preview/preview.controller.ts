@@ -20,7 +20,7 @@ import { ModuleRef } from '@nestjs/core';
 import { eq } from 'drizzle-orm';
 import type { Response } from 'express';
 import { SITE_SCOPE_PLATFORM, previewPath, siteScopeForTenant, type CmsPreviewTokenResponse } from '@ecms/shared';
-import { AnyHost, Can, PlatformApi, Public } from '../auth/decorators.js';
+import { AnyHost, Can, PlatformApi, Public, SiteSafe } from '../auth/decorators.js';
 import { CENTER_PREVIEW_RENDERER, type CenterPreviewRenderer } from '../cms/center/contracts.js';
 import { CMS_ERRORS, cmsError } from '../cms/errors.js';
 import { mediaCdnBase } from '../core/storage/object-store.js';
@@ -29,7 +29,7 @@ import { cmsPages, cmsPosts } from '../db/platform.schema.js';
 import { platformAuditLog } from '../platform/audit.js';
 import { renderPreviewDocument } from '../site-kit/api.js';
 import { previewResponseHeaders } from './preview-headers.js';
-import { PreviewService } from './preview.service.js';
+import { PreviewService, previewShareUrl } from './preview.service.js';
 import { mintPreviewToken, previewKey, verifyPreviewToken, type PreviewTarget, type PreviewTokenKind } from './preview-token.js';
 
 /** Headers of every preview answer, the 404 page included (the seam sets the same on a rendered draft). */
@@ -91,11 +91,17 @@ export class PreviewTokenController {
     const { token, expiresAt } = mintPreviewToken({ scope: SITE_SCOPE_PLATFORM, target, id, kind }, new Date(), key);
     // a share link opens the draft to whoever holds it for 24 hours: who made one is recorded (never the token)
     if (kind === 'share') void platformAuditLog(`cms.${target}.share_link`, null, { [`${target}Id`]: id, expiresAt: expiresAt.toISOString() });
-    return { token, url: previewPath(token), expiresAt: expiresAt.toISOString() };
+    // the editor's frame stays same-origin (the editor only frames `/__preview/<token>`); a share link names the console
+    // origin once there is one (Phase 7, previewShareUrl)
+    return { token, url: kind === 'share' ? previewShareUrl(token) : previewPath(token), expiresAt: expiresAt.toISOString() };
   }
 }
 
+// Phase 7 (§A.4): @SiteSafe for ONE release — share links made on the marketing host (they last 24 h) keep working
+// there after the console moved; new ones are built on the console origin (preview.service.ts previewShareUrl). Then
+// drop @SiteSafe() together with Caddy's /__preview/* route of (platform_marketing).
 @AnyHost()
+@SiteSafe()
 @Public()
 @Controller('__preview')
 export class PreviewController {

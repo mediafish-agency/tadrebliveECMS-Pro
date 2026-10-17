@@ -19,7 +19,8 @@ describe('normalizeHost', () => {
 });
 
 describe('route kind classification', () => {
-  const P = 'ecms.tadreb.live';
+  const P = { platformHost: 'ecms.tadreb.live' };
+  const kindOf = (path: string, host: string | null) => classifyRequest(path, host, P).kind;
   it('public paths skip resolution', () => {
     expect(isPublicPath('/api/public/health')).toBe(true);
     expect(isPublicPath('/api/public/health/')).toBe(true);
@@ -30,22 +31,22 @@ describe('route kind classification', () => {
     expect(isPublicPath('/api/public/rum/')).toBe(true);
     expect(isPublicPath('/api/public/rumx')).toBe(false);
     expect(isPublicPath('/api/public/leads')).toBe(false); // leads are platform-host requests
-    expect(classifyRequest('/api/public/rum', 'demo.ecms.tadreb.live', P)).toBe('public');
+    expect(kindOf('/api/public/rum', 'demo.ecms.tadreb.live')).toBe('public');
     expect(isPublicPath('/internalx')).toBe(false);
-    expect(classifyRequest('/internal/tls-ask', '127.0.0.1', P)).toBe('public');
-    expect(classifyRequest('/api/public/health', 'demo.ecms.tadreb.live', P)).toBe('public');
+    expect(kindOf('/internal/tls-ask', '127.0.0.1')).toBe('public');
+    expect(kindOf('/api/public/health', 'demo.ecms.tadreb.live')).toBe('public');
     // Phase 2: Odoo's signed billing doorbell, on whatever host the Odoo client's Callback URL names
     expect(isPublicPath('/api/public/billing/odoo-events')).toBe(true);
-    expect(classifyRequest('/api/public/billing/odoo-events', '127.0.0.1', P)).toBe('public');
-    expect(classifyRequest('/api/public/billing/odoo-events', 'demo.ecms.tadreb.live', P)).toBe('public');
+    expect(kindOf('/api/public/billing/odoo-events', '127.0.0.1')).toBe('public');
+    expect(kindOf('/api/public/billing/odoo-events', 'demo.ecms.tadreb.live')).toBe('public');
     expect(isPublicPath('/api/public/billing')).toBe(false);
     expect(isPublicPath('/api/public/billing/odoo-events/x')).toBe(false);
   });
   it('platform host vs center hosts', () => {
-    expect(classifyRequest('/api/boot', 'ecms.tadreb.live', P)).toBe('platform');
-    expect(classifyRequest('/api/boot', 'demo.ecms.tadreb.live', P)).toBe('tenant');
-    expect(classifyRequest('/api/boot', 'center.example.com', P)).toBe('tenant');
-    expect(classifyRequest('/api/boot', null, P)).toBe('tenant');
+    expect(kindOf('/api/boot', 'ecms.tadreb.live')).toBe('platform');
+    expect(kindOf('/api/boot', 'demo.ecms.tadreb.live')).toBe('tenant');
+    expect(kindOf('/api/boot', 'center.example.com')).toBe('tenant');
+    expect(kindOf('/api/boot', null)).toBe('tenant');
   });
   it('language and loopback', () => {
     expect(langFromHeader('en')).toBe('en');

@@ -28,6 +28,44 @@ export const SPA_ROOT_PATHS = ['/admin', '/admin/*', '/signup', '/signup/*', '/s
  */
 export const LEGACY_CONSOLE_PATHS = ['/login', '/m/*', '/centers/*', '/settings/*', '/notifications*', '/attendance*', '/reminders*', '/lms', '/lms/*'] as const;
 
+/*
+ * Phase 7 (docs/PHASE7-PLAN.md §A.4): the console on its own host (CONSOLE_HOST, `admin.ecms.tadreb.live`). Caddy's
+ * `(platform_marketing)` (the platform host once the console moved) and `(platform_console)` route with these lists;
+ * scripts/test/caddy.spec.ts keeps them equal.
+ */
+
+/**
+ * The marketing host after the move: the only paths the SPA still answers there (the signup wizard and the desktop
+ * app's page; `/downloads` is the exact path only, the installers stay files). Never a console page.
+ */
+export const MARKETING_SPA_PATHS = ['/signup', '/signup/*', '/download', '/downloads'] as const;
+
+/**
+ * The marketing host after the move: the only API paths Caddy lets through (every other `/api/*` is a 404 at Caddy,
+ * before the API's own route-kind 404): the public endpoints (signup, leads, plans, find-center, the beacons, the
+ * webhooks) and the exact boot.
+ */
+export const MARKETING_API_PATHS = ['/api/public/*', '/api/boot'] as const;
+
+/**
+ * The marketing host after the move: the console's paths there — its old mount point and its legacy root paths — each a
+ * 308 to the console host (`/admin` → `<console>/`, `/admin/<x>` → `<console>/<x>`, a legacy path as it is, the query
+ * kept), clearing the old refresh cookie on the way.
+ */
+export const CONSOLE_MOVED_PATHS = ['/admin', '/admin/*', ...LEGACY_CONSOLE_PATHS] as const;
+
+/**
+ * The console URL a moved path answers with (`consoleOrigin` without a trailing slash; `url` = path + query), or null
+ * when `url` is not one of CONSOLE_MOVED_PATHS: `/admin` → `<console>/`, `/admin/m/x?q=1` → `<console>/m/x?q=1`,
+ * `/m/x?q=1` → `<console>/m/x?q=1`.
+ */
+export function consoleMovedRedirect(url: string, consoleOrigin: string): string | null {
+  const path = url.split(/[?#]/)[0] || '/';
+  if (!matchesAnyPath(CONSOLE_MOVED_PATHS, path)) return null;
+  if (path === '/admin') return `${consoleOrigin}/${url.slice('/admin'.length)}`;
+  return `${consoleOrigin}${path.startsWith('/admin/') ? url.slice('/admin'.length) : url}`;
+}
+
 /** Center hosts: the SPA routes that keep working at the root (they never become site pages). */
 export const CENTER_SPA_ROOT_PATHS = [
   '/admin', '/admin/*', '/login', '/subscription', '/m/*', '/pos', '/kiosk', '/r/*', '/s/*', '/print/*', '/portal', '/portal/*', '/download', '/downloads',

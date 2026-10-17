@@ -43,11 +43,73 @@ export function isPublicPath(path: string): boolean {
   return PUBLIC_PATHS.has(p) || p === '/internal' || p.startsWith('/internal/') || PUBLIC_PREFIXES.some((x) => p.startsWith(x) && p.length > x.length);
 }
 
-/** Which context a request runs in, before any DB lookup. 'tenant' still needs the domain lookup. */
-export function classifyRequest(path: string, host: string | null, platformHost: string): ContextKind {
-  if (isPublicPath(path)) return 'public';
-  if (host && host === platformHost.toLowerCase()) return 'platform';
-  return 'tenant';
+/**
+ * Which face of the platform a request reached (docs/PHASE7-PLAN.md §A.2): `console` = CONSOLE_HOST (the console API,
+ * never the marketing endpoints), `site` = PLATFORM_HOST once the console moved (the marketing site's endpoints only:
+ * no route there ever authenticates a platform user), `both` = PLATFORM_HOST while CONSOLE_HOST is unset or the
+ * transition flag is on (today's behaviour: the console and the marketing endpoints on one host).
+ */
+export type Surface = 'console' | 'site' | 'both';
+
+export interface RequestClass {
+  kind: ContextKind;
+  /** null for center hosts and public paths */
+  surface: Surface | null;
+}
+
+/** The hosts classifyRequest decides with (config/env.ts: PLATFORM_HOST, CONSOLE_HOST, CONSOLE_ALSO_ON_PLATFORM). */
+export interface PlatformHosts {
+  platformHost: string;
+  /** unset = the console stays on the platform host (today) */
+  consoleHost?: string | null;
+  /** the transition flag: the platform host serves the console API too */
+  consoleAlsoOnPlatform?: boolean;
+}
+
+/** The platform host's surface: `site` once the console has a host of its own and the transition flag is off. */
+export const platformSurface = (h: PlatformHosts): Surface => (h.consoleHost && !h.consoleAlsoOnPlatform ? 'site' : 'both');
+
+/**
+ * Which context a request runs in, before any DB lookup (`host` normalized). 'tenant' still needs the domain lookup.
+ *   public paths → public / null · CONSOLE_HOST → platform / console · PLATFORM_HOST → platform / site | both ·
+ *   anything else → tenant / null. CONSOLE_HOST is matched first: no center's domain can ever be the console's.
+ */
+export function classifyRequest(path: string, host: string | null, hosts: PlatformHosts): RequestClass {
+  if (isPublicPath(path)) return { kind: 'public', surface: null };
+  if (host) {
+    const consoleHost = hosts.consoleHost?.toLowerCase() || null;
+    if (consoleHost && host === consoleHost) return { kind: 'platform', surface: 'console' };
+    if (host === hosts.platformHost.toLowerCase()) return { kind: 'platform', surface: platformSurface({ ...hosts, consoleHost }) };
+  }
+  return { kind: 'tenant', surface: null };
+}
+
+/** A route's host kind (auth/decorators.ts ROUTE_KIND): default `tenant`, @PlatformApi, @SiteApi, @AnyHost. */
+export type RouteKind = 'tenant' | 'platform' | 'site' | 'any';
+
+/**
+ * The route-kind matrix (auth/guards/route-kind.guard.ts; a mismatch is a plain 404):
+ *
+ *   route           tenant   console   site                  both
+ *   default         ✓        404       404                   404
+ *   @PlatformApi    404      ✓         404                   ✓
+ *   @SiteApi        404      404       ✓                     ✓
+ *   @AnyHost        ✓        ✓         only with @SiteSafe   ✓
+ *
+ * A public path (kind `public`, no surface) answers @AnyHost routes only. A platform context without a surface (a
+ * context built by hand, never by the middleware) counts as `both`: today's behaviour.
+ */
+export function routeAnswers(route: RouteKind, siteSafe: boolean, kind: ContextKind | undefined, surface: Surface | null | undefined): boolean {
+  if (kind === 'public') return route === 'any';
+  if (kind === 'tenant') return route === 'tenant' || route === 'any';
+  if (kind !== 'platform') return false;
+  const s = surface ?? 'both';
+  switch (route) {
+    case 'tenant': return false;
+    case 'platform': return s === 'console' || s === 'both';
+    case 'site': return s === 'site' || s === 'both';
+    case 'any': return s !== 'site' || siteSafe;
+  }
 }
 
 /** 'en' when English is the client's first preference, else Arabic (primary language). */

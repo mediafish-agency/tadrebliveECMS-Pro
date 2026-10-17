@@ -5,6 +5,7 @@ import { hasPerm } from '@ecms/shared';
 import { platformDb } from '../../db/platform-db.js';
 import type { PlatformConn, PlatformDb, TenantConn, TenantDb, TenantRecord } from '../../db/types.js';
 import type { PortalPrincipal } from '../../portal/contracts.js';
+import type { Surface } from './host.js';
 
 export interface AuthUser {
   id: number;
@@ -23,6 +24,13 @@ export interface AuthUser {
  */
 export interface ReqCtx {
   kind: 'public' | 'platform' | 'tenant';
+  /**
+   * Phase 7 (core/tenancy/host.ts Surface): which face of the platform the request reached — `console` (CONSOLE_HOST),
+   * `site` (the platform host once the console moved: marketing endpoints only), `both` (the platform host before the
+   * move or during the transition); null on center hosts and public paths. Absent in contexts built by hand (jobs,
+   * tests): the route-kind matrix reads a platform context without one as `both`.
+   */
+  surface?: Surface | null;
   /** resolved center (kind === 'tenant') */
   tenant: TenantRecord | null;
   /** tenant pool handle (kind === 'tenant') */

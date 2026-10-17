@@ -11,7 +11,7 @@ import { Body, Controller, HttpCode, HttpException, Post, Req, Res } from '@nest
 import { Throttle } from '@nestjs/throttler';
 import type { LeadResponse } from '@ecms/shared';
 import type { Request, Response } from 'express';
-import { PlatformApi, Public } from '../../auth/decorators.js';
+import { Public, SiteApi } from '../../auth/decorators.js';
 import { ZodPipe } from '../../core/http/zod.pipe.js';
 import { assertSameSite, sameSiteOrigin } from '../common/request.js';
 import { SourcePathSchema } from '../common/schemas.js';
@@ -36,7 +36,8 @@ function fromForm(f: Record<string, unknown>): Record<string, unknown> {
   };
 }
 
-@PlatformApi()
+// Phase 7 (§A.2): the marketing host only (never the console's)
+@SiteApi()
 @Controller('api/public/leads')
 export class PublicLeadsController {
   constructor(private readonly leads: LeadsService) {}
