@@ -21,6 +21,9 @@
 /* ---------------------------------------------------------------- self-hosted video */
 .vid { position: relative; }
 .vid video { display: block; inline-size: 100%; block-size: auto; background: var(--sp-surface-2); }
+/* a loop's lazy still under its video (no poster attribute): the video covers it once it plays */
+.vid.has-still > .vid-still { display: block; inline-size: 100%; block-size: auto; }
+.vid.has-still > video { position: absolute; inset: 0; block-size: 100%; object-fit: cover; background: transparent; }
 .video-file > .vid video { border-radius: var(--sp-r-l); }
 .video-file.shot > .vid video, .is-shot .vid video { border-radius: 0; }
 .vid-toggle {

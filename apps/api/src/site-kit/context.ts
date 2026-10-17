@@ -170,6 +170,8 @@ export interface ImageOpts {
   /** above the fold: eager + fetchpriority=high (the hero) */
   priority?: boolean;
   cls?: string;
+  /** Phase 7: a picture something else names (a loop's still under its labelled video): `alt=""` */
+  decorative?: boolean;
 }
 
 /** An uploaded image (`cms_media`): srcset from its variants, intrinsic size, lazy by default; nothing when unknown. */
@@ -181,7 +183,7 @@ export function image(ctx: RenderCtx, ref: SiteMediaRef | null | undefined, o: I
   if (!variants.length) return html``;
   const src = mediaSrc(ctx, (variants.find((v) => v.w >= 1280) ?? variants[variants.length - 1]!).path);
   const srcset = variants.map((v) => `${mediaSrc(ctx, v.path)} ${v.w}w`).join(', ');
-  const alt = tl(ref.alt, ctx.lang) || tl(m.alt, ctx.lang);
+  const alt = o.decorative ? '' : tl(ref.alt, ctx.lang) || tl(m.alt, ctx.lang);
   return html`<img${attrs({
     class: o.cls ?? null, src, srcset, sizes: o.sizes ?? '(max-width: 1200px) 100vw, 1200px', width: m.width, height: m.height, alt,
     loading: o.priority ? null : 'lazy', fetchpriority: o.priority ? 'high' : null, decoding: 'async',
@@ -216,6 +218,8 @@ export interface VideoOpts {
   playback: VideoPlayback;
   /** the still: a block's poster, a row's image; else the video item's own poster */
   poster?: SiteMediaRef | null;
+  /** a loop's still: the `sizes` of its responsive image */
+  sizes?: string;
 }
 
 /**
@@ -224,6 +228,9 @@ export interface VideoOpts {
  * play but the poster); site.js (`data-play="loop"`) drops the controls of a loop, plays it only while it is at least
  * half on screen, never under reduced motion or Save-Data, and shows its pause / play toggle (WCAG 2.2.2). Always
  * muted (silent product clips); the page's CSP gains `media-src` (the media CDN's origin when it has one).
+ * A loop's still is a responsive, LAZY `<img class="vid-still">` under the video (its `srcset`, never fetched before it
+ * nears the screen) rather than a `poster` attribute, which every browser fetches at once, whole: below the fold a
+ * clip then costs the page's first paint nothing. A click-to-play video keeps its `poster`.
  */
 export function videoEl(ctx: RenderCtx, ref: SiteMediaRef | null | undefined, o: VideoOpts): SafeHtml {
   if (!ref) return html``;
@@ -231,9 +238,11 @@ export function videoEl(ctx: RenderCtx, ref: SiteMediaRef | null | undefined, o:
   const file = videoFile(m);
   if (!m || !file) return html``;
   ctx.needs.videoFile = true;
-  const poster = videoPoster(ctx, m, o.poster);
-  const alt = tl(ref.alt, ctx.lang) || tl(m.alt, ctx.lang);
   const loop = o.playback === 'loop';
+  const poster = loop ? null : videoPoster(ctx, m, o.poster);
+  const stillRef = o.poster ?? (m.posterMediaId ? { mediaId: m.posterMediaId } : null);
+  const still = loop && stillRef ? image(ctx, { mediaId: stillRef.mediaId }, { sizes: o.sizes, cls: 'vid-still', decorative: true }) : html``;
+  const alt = tl(ref.alt, ctx.lang) || tl(m.alt, ctx.lang);
   const type = file.codec && /^avc[13]\.[0-9A-F]{6}$/.test(file.codec) ? `video/mp4; codecs="${file.codec}"` : 'video/mp4';
   const video = html`<video${attrs({
     muted: true, playsinline: true, preload: 'none', poster: poster ? mediaSrc(ctx, poster.path) : null, width: m.width, height: m.height,
@@ -242,7 +251,7 @@ export function videoEl(ctx: RenderCtx, ref: SiteMediaRef | null | undefined, o:
   const toggle = loop
     ? html`<button type="button" class="vid-toggle" hidden${attrs({ 'aria-label': t('clipPause', ctx.lang), 'data-play-label': t('clipPlay', ctx.lang), 'data-pause-label': t('clipPause', ctx.lang) })}>${icon('pause')}${icon('play')}</button>`
     : '';
-  return html`<div class="vid${loop ? ' vid-loop' : ''}" data-video>${video}${toggle}</div>`;
+  return html`<div class="vid${loop ? ' vid-loop' : ''}${still.html ? ' has-still' : ''}" data-video>${still}${video}${toggle}</div>`;
 }
 
 /** A picture that may stand in a device frame and loop a clip (an image block, a feature row, a tour tab, a bento tile). */
@@ -261,7 +270,7 @@ export const frameOf = (it: Pick<ShotItem, 'frame'>): Exclude<SiteFrame, 'none'>
  * image; in its browser / phone frame when it has one. Empty when there is nothing to show.
  */
 export function shotArt(ctx: RenderCtx, it: ShotItem, o: ImageOpts = {}): SafeHtml {
-  const clip = it.clip ? videoEl(ctx, it.clip, { playback: 'loop', poster: it.media }) : html``;
+  const clip = it.clip ? videoEl(ctx, it.clip, { playback: 'loop', poster: it.media, sizes: o.sizes }) : html``;
   const picture = clip.html ? clip : image(ctx, it.media, o);
   if (!picture.html) return picture;
   const frame = frameOf(it);

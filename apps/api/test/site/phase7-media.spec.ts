@@ -58,7 +58,10 @@ describe('device frames and shots', () => {
     expect(shot).not.toContain('<video');
     const clip = render([rows({ media: { mediaId: 20 }, clip: { mediaId: 21 }, frame: 'phone' })]);
     expect(clip.html).toContain('<figure class="row-img shot shot-phone reveal"><div class="device-phone is-shot">');
-    expect(clip.html).toContain(`<video muted playsinline preload="none" poster="/files/p/aa/${sha('a')}-1280.webp" width="1280" height="800" controls data-play="loop" disableremoteplayback aria-label="مسح بطاقة الطالب"><source src="/files/p/bb/${sha('b')}-1280.mp4" type="video/mp4; codecs=&quot;avc1.64001F&quot;"></video>`);
+    // the loop's still: a lazy responsive image under the video (no poster attribute: nothing fetched at load)
+    expect(clip.html).toContain(`<div class="vid vid-loop has-still" data-video><img class="vid-still" src="/files/p/aa/${sha('a')}-1280.webp" srcset="/files/p/aa/${sha('a')}-640.webp 640w`);
+    expect(clip.html).toMatch(/<img class="vid-still" [^>]*alt="" [^>]*loading="lazy"/);
+    expect(clip.html).toContain(`<video muted playsinline preload="none" width="1280" height="800" controls data-play="loop" disableremoteplayback aria-label="مسح بطاقة الطالب"><source src="/files/p/bb/${sha('b')}-1280.mp4" type="video/mp4; codecs=&quot;avc1.64001F&quot;"></video>`);
     expect(clip.html).toContain('<button type="button" class="vid-toggle" hidden aria-label="إيقاف المقطع مؤقتًا" data-play-label="تشغيل المقطع" data-pause-label="إيقاف المقطع مؤقتًا">');
     expect(clip.headers['Content-Security-Policy']).toContain("media-src 'self'; font-src");
     const mock = render([rows({ media: { mediaId: 20 }, clip: { mediaId: 21 }, mock: 'attendance' })]);
@@ -67,8 +70,9 @@ describe('device frames and shots', () => {
   });
 
   it('a clip without a still uses its video’s own poster; a video id where an image goes shows nothing', () => {
-    expect(render([rows({ clip: { mediaId: 21 } })]).html).toContain(`poster="/files/p/aa/${sha('a')}-1280.webp"`);
-    expect(render([rows({ clip: { mediaId: 23 } })]).html).toMatch(/<video muted playsinline preload="none" width="1280"/);
+    expect(render([rows({ clip: { mediaId: 21 } })]).html).toContain(`<img class="vid-still" src="/files/p/aa/${sha('a')}-1280.webp"`);
+    const bare = render([rows({ clip: { mediaId: 23 } })]).html;
+    expect(bare).toContain('<div class="vid vid-loop" data-video><video muted playsinline preload="none" width="1280"');
     const wrong = render([rows({ media: { mediaId: 21 } })]);
     expect(wrong.html).not.toContain('.mp4');
     expect(wrong.html).toContain('rows-alternate');
@@ -114,7 +118,8 @@ describe('the video block', () => {
   it('a loop: the toggle, no VideoObject; a block poster wins over the item’s; a frame; the preview renders it too', () => {
     const r = render([video({ playback: 'loop', poster: { mediaId: 22 }, frame: 'browser', framePath: '/kiosk' })]);
     expect(r.html).toContain('<figure class="video video-file shot shot-browser"><div class="device-browser is-shot">');
-    expect(r.html).toContain(`poster="/files/p/cc/${sha('c')}-1280.webp"`);
+    expect(r.html).toContain(`<img class="vid-still" src="/files/p/cc/${sha('c')}-1280.webp"`);
+    expect(r.html).not.toContain('poster=');
     expect(r.html).toContain('data-play="loop"');
     expect(r.html).toContain('class="vid-toggle" hidden');
     expect(r.html).not.toContain('VideoObject');
