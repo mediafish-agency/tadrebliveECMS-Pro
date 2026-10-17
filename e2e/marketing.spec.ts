@@ -198,9 +198,12 @@ test.describe('consent and the first-party analytics relay', () => {
     await page.locator('[data-consent-banner] [data-consent="accept"]').click();
     expect((await collected).status()).toBe(204);
     // the beacon's body as the browser sent it (the request event carries it; a beacon's response object does not)
-    const sent = () => requestsTo(w, API.publicSite.collect).map((r) => JSON.parse(r.postData ?? '{}') as CollectBody);
+    const all = () => requestsTo(w, API.publicSite.collect).map((r) => JSON.parse(r.postData ?? '{}') as CollectBody);
+    // Phase 7: the product pages also send `view_content` (Meta / TikTok, marketing consent); the page views are counted here
+    const sent = () => all().filter((b) => b.event === 'page_view');
     await expect.poll(() => sent().length).toBe(1);
     expect(sent()[0]).toMatchObject({ event: 'page_view', page: '/en/pricing', consent: { analytics: true, marketing: true } });
+    await expect.poll(() => all().filter((b) => b.event === 'view_content').length).toBe(1);
     expect(await cookie(page, CONSENT_COOKIE)).toMatch(/^v1\.11\.\d+$/);
     const cid = await cookie(page, ANALYTICS_CID_COOKIE);
     expect(cid).toMatch(/^[0-9a-f]{16,64}$/);
