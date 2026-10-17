@@ -124,6 +124,16 @@ const EnvSchema = z.object({
   WA_GRAPH_URL: z.string().url().default('https://graph.facebook.com'),
   /** the pinned Graph API version (v26.0: released 2026-07-29, Meta's newest on 2026-10-15; a calendar entry before its end of life) */
   WA_GRAPH_VERSION: z.string().regex(/^v\d{2,3}\.0$/, 'WA_GRAPH_VERSION like v26.0').default('v26.0'),
+
+  /* ---- Phase 7 P7-A (docs/PHASE7-PLAN.md §0.1, §A.1); every key optional: without them the deployment behaves as before ---- */
+  /**
+   * development only: a comma list of RESERVED_SLUGS the console may still provision (`alnour`: the showcase's
+   * «مركز النور التعليمي», docs/PHASE7-PLAN.md §D). Ignored unless NODE_ENV=development; refused in production.
+   */
+  DEV_ALLOW_RESERVED_SLUGS: optionalText.refine(
+    (v) => v === undefined || v.split(',').map((s) => s.trim()).filter(Boolean).every((s) => /^[a-z][a-z0-9-]{2,30}$/.test(s)),
+    'DEV_ALLOW_RESERVED_SLUGS: comma-separated center slugs',
+  ),
 }).superRefine((e, ctx) => {
   if (e.NODE_ENV === 'production' && !e.LMS_API_URL.startsWith('https://')) {
     ctx.addIssue({ code: 'custom', path: ['LMS_API_URL'], message: 'LMS_API_URL must be https in production' });
@@ -170,6 +180,9 @@ const EnvSchema = z.object({
       const v = e[key];
       if (v && !v.startsWith('https://')) ctx.addIssue({ code: 'custom', path: [key], message: `${key} must be https in production` });
     }
+  }
+  if (e.NODE_ENV === 'production' && e.DEV_ALLOW_RESERVED_SLUGS) {
+    ctx.addIssue({ code: 'custom', path: ['DEV_ALLOW_RESERVED_SLUGS'], message: 'DEV_ALLOW_RESERVED_SLUGS is development only: refused in production' });
   }
   // the private media root is never served: never FILES_DIR itself, never inside it, and FILES_DIR never inside it
   const files = resolve(e.FILES_DIR);
