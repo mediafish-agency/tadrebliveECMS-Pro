@@ -8,7 +8,7 @@ import { cmsCategories, cmsGlobals, cmsMedia, cmsPages, cmsPosts, cmsRedirects }
 import type { PlatformConn } from '../db/types.js';
 import { issue, validationError } from '../registry/write/validator.js';
 import { blogTagPaths, bothLangPaths, cmsPagePath, cmsPostPath, helpCategoryPath, localizedPath, stripLangPrefix } from './paths.js';
-import type { LinkContext, MediaInfo } from './publish-check.js';
+import { mediaInfoOf, type LinkContext, type MediaInfo } from './publish-check.js';
 
 /** A post's public path (its category's slug looked up); null for a help article without a category. */
 export async function postPathOf(conn: PlatformConn, post: { kind: CmsPostKind; slug: string; categoryId: number | null }): Promise<string | null> {
@@ -51,7 +51,9 @@ export async function loadLinkContext(conn: PlatformConn, extraPaths: readonly s
   const categories = await conn.select({ slug: cmsCategories.slug }).from(cmsCategories)
     .where(and(eq(cmsCategories.kind, 'help'), eq(cmsCategories.active, true)));
   const redirects = await conn.select({ from: cmsRedirects.fromPath }).from(cmsRedirects);
-  const media = await conn.select({ id: cmsMedia.id, sha256: cmsMedia.sha256, alt: cmsMedia.alt }).from(cmsMedia).where(isNull(cmsMedia.deletedAt));
+  const media = await conn.select({
+    id: cmsMedia.id, sha256: cmsMedia.sha256, alt: cmsMedia.alt, kind: cmsMedia.kind, durationMs: cmsMedia.durationMs, posterMediaId: cmsMedia.posterMediaId, variants: cmsMedia.variants,
+  }).from(cmsMedia).where(isNull(cmsMedia.deletedAt));
   const paths = new Set<string>(extraPaths);
   for (const p of pages) {
     const path = cmsPagePath(p.kind as CmsPageKind, p.slug);
@@ -64,7 +66,7 @@ export async function loadLinkContext(conn: PlatformConn, extraPaths: readonly s
   }
   for (const c of categories) paths.add(helpCategoryPath(c.slug));
   for (const r of redirects) paths.add(stripLangPrefix(r.from));
-  return { paths, media: new Map<number, MediaInfo>(media.map((m) => [m.id, m])) };
+  return { paths, media: new Map<number, MediaInfo>(media.map((m) => [m.id, mediaInfoOf(m)])) };
 }
 
 /**

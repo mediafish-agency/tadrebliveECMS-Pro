@@ -8,6 +8,12 @@
  *   PATCH  /api/platform/cms/media/:id              (media:manage) CmsMediaUploadMeta → CmsMediaDto
  *   DELETE /api/platform/cms/media/:id              (media:manage) → 204; 409 cms_media_in_use
  *   POST   /api/platform/cms/media/youtube-poster   (cms:edit) {youtubeId} → CmsMediaDto (the captured poster)
+ *   POST   /api/platform/cms/media/video            Phase 7, multipart (media:manage): `video` (an MP4, ≤ 10 MB) + `meta`
+ *                                                    (JSON CmsMediaVideoUploadMeta: alt, posterMediaId) → CmsMediaDto
+ *                                                    (kind video); 413 cms_media_too_large, 422 cms_media_invalid with
+ *                                                    details.reason (video.ts: type / layout / codec / tracks /
+ *                                                    dimensions / duration / malformed; meta.posterMediaId)
+ *   GET    ?kind=image|video                       Phase 7: one kind only (the picker of a field's mediaKind)
  */
 import {
   type ArgumentsHost, BadRequestException, Body, Catch, Controller, Delete, type ExceptionFilter, Get, HttpCode, Param, ParseIntPipe, Patch,
@@ -18,20 +24,22 @@ import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
-import { MEDIA_LIMITS, YOUTUBE_ID_RE, type CmsMediaDto, type CmsYoutubePosterRequest } from '@ecms/shared';
+import { CMS_MEDIA_KINDS, CMS_MEDIA_VIDEO_FIELDS, MEDIA_LIMITS, YOUTUBE_ID_RE, type CmsMediaDto, type CmsMediaKind, type CmsYoutubePosterRequest } from '@ecms/shared';
 import { Can, PlatformApi } from '../../auth/decorators.js';
 import { CMS_ERRORS, cmsError } from '../../cms/errors.js';
 import { ZodPipe } from '../http/zod.pipe.js';
-import { MEDIA_FILE_FIELDS, MEDIA_UPLOAD_FIELDS, MediaService, mediaPatchSchema, type UploadedParts } from './media.service.js';
+import { MEDIA_FILE_FIELDS, MEDIA_UPLOAD_FIELDS, MediaService, platformMediaPatchSchema, type UploadedParts } from './media.service.js';
 
 /** Multer's limits surface as 413 / 400: answer them with the media codes. */
 @Catch(PayloadTooLargeException, BadRequestException)
 class UploadLimitFilter implements ExceptionFilter {
+  protected readonly maxBytes: number = MEDIA_LIMITS.maxVariantBytes;
+
   catch(e: PayloadTooLargeException | BadRequestException, host: ArgumentsHost): void {
     const res = host.switchToHttp().getResponse<Response>();
     if (e instanceof PayloadTooLargeException) {
       const err = CMS_ERRORS.cms_media_too_large;
-      res.status(err.status).json({ statusCode: err.status, code: 'cms_media_too_large', message: err.message, details: { maxBytes: MEDIA_LIMITS.maxVariantBytes } });
+      res.status(err.status).json({ statusCode: err.status, code: 'cms_media_too_large', message: err.message, details: { maxBytes: this.maxBytes } });
       return;
     }
     const body = e.getResponse();
@@ -43,6 +51,12 @@ class UploadLimitFilter implements ExceptionFilter {
     const err = CMS_ERRORS.cms_media_invalid;
     res.status(err.status).json({ statusCode: err.status, code: 'cms_media_invalid', message: err.message, details: { reason: 'multipart' } });
   }
+}
+
+/** The same answers for a video upload, with the video's limit. */
+@Catch(PayloadTooLargeException, BadRequestException)
+class VideoUploadLimitFilter extends UploadLimitFilter {
+  protected override readonly maxBytes: number = MEDIA_LIMITS.video.maxBytes;
 }
 
 const posterSchema: z.ZodType<CmsYoutubePosterRequest> = z.object({ youtubeId: z.string().regex(YOUTUBE_ID_RE) });
@@ -64,11 +78,24 @@ export class MediaController {
     return this.media.upload(files ?? {}, body?.[MEDIA_UPLOAD_FIELDS.meta]);
   }
 
+  @Post('video')
+  @Can('media:manage')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @UseFilters(VideoUploadLimitFilter)
+  @UseInterceptors(FileFieldsInterceptor([{ name: CMS_MEDIA_VIDEO_FIELDS.video, maxCount: 1 }], {
+    storage: multer.memoryStorage(),
+    limits: { fileSize: MEDIA_LIMITS.video.maxBytes, files: 1, fields: 1, fieldSize: 4096, parts: 2 },
+  }))
+  uploadVideo(@UploadedFiles() files: UploadedParts | undefined, @Body() body: Record<string, unknown> | undefined): Promise<CmsMediaDto> {
+    return this.media.uploadVideo(files ?? {}, body?.[CMS_MEDIA_VIDEO_FIELDS.meta]);
+  }
+
   @Get()
   @Can('cms:edit')
-  list(@Query('q') q?: string, @Query('before') before?: string): Promise<CmsMediaDto[]> {
+  list(@Query('q') q?: string, @Query('before') before?: string, @Query('kind') kind?: string): Promise<CmsMediaDto[]> {
     const b = before && /^\d{1,9}$/.test(before) ? Number(before) : undefined;
-    return this.media.list(typeof q === 'string' ? q : undefined, b);
+    const k = (CMS_MEDIA_KINDS as readonly string[]).includes(kind ?? '') ? (kind as CmsMediaKind) : undefined;
+    return this.media.list(typeof q === 'string' ? q : undefined, b, k);
   }
 
   @Post('youtube-poster')
@@ -81,8 +108,8 @@ export class MediaController {
 
   @Patch(':id')
   @Can('media:manage')
-  update(@Param('id', ParseIntPipe) id: number, @Body(new ZodPipe(mediaPatchSchema)) body: z.infer<typeof mediaPatchSchema>): Promise<CmsMediaDto> {
-    if (body.alt === undefined && body.focal === undefined) throw cmsError('cms_media_invalid', { reason: 'empty' });
+  update(@Param('id', ParseIntPipe) id: number, @Body(new ZodPipe(platformMediaPatchSchema)) body: z.infer<typeof platformMediaPatchSchema>): Promise<CmsMediaDto> {
+    if (body.alt === undefined && body.focal === undefined && body.posterMediaId === undefined) throw cmsError('cms_media_invalid', { reason: 'empty' });
     return this.media.update(id, body);
   }
 

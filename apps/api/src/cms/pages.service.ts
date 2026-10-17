@@ -175,8 +175,9 @@ export class PagesService {
     let tries = 0;
     for (const s of doc.sections) {
       if (s.type !== 'video') continue;
-      const data = s.data as { youtubeId: string | null; poster: { mediaId: number } | null };
-      if (!data.youtubeId || data.poster || !YOUTUBE_ID_RE.test(data.youtubeId)) continue;
+      const data = s.data as { youtubeId: string | null; poster: { mediaId: number } | null; source?: string };
+      // Phase 7: a file video (source 'file') has its own poster in the library; only a YouTube one is captured
+      if (data.source === 'file' || !data.youtubeId || data.poster || !YOUTUBE_ID_RE.test(data.youtubeId)) continue;
       if (++tries > MAX_POSTERS_PER_SAVE) break;
       const mediaId = await this.media.posterFor(data.youtubeId);
       if (mediaId) {

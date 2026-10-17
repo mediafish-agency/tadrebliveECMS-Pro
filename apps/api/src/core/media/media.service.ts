@@ -7,13 +7,20 @@
  * uses the item (page drafts and live versions, globals, posts' covers, SEO images, Markdown `/files/` images); a
  * deleted item's files are removed. Changing an item's alt text bumps the site epoch when the item is in use (the live
  * pages show it). YouTube posters (youtube.ts) are items of source `youtube_poster`.
+ *
+ * Phase 7 (docs/PHASE7-PLAN.md §C.2): MP4 videos (`kind` video, platform library only): one file checked by
+ * video.ts checkMediaVideo (H.264, moov first, ≤ 10 MB / 120 s, metadata blanked), stored as `p/<aa>/<sha>-<w>.mp4`, its
+ * duration and its poster (an image item the browser captured from a frame and uploaded first; the poster counts as a use
+ * of that image). cli/cms-sync's media step brings the repo manifest's files in through the same checks
+ * (prepareSeedImage / prepareSeedVideo) and importPrepared() inside its transaction (source `cms_sync`).
  */
 import { createHash } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { and, desc, eq, isNull, lt, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
-  CMS_MEDIA_UPLOAD_FIELDS, MEDIA_LIMITS, OG_IMAGE, lText, type CmsMediaDto, type CmsMediaMime, type CmsMediaSource, type CmsMediaUploadMeta, type CmsMediaVariant, type L,
+  CMS_MEDIA_UPLOAD_FIELDS, CMS_MEDIA_VIDEO_FIELDS, MEDIA_LIMITS, OG_IMAGE, lText,
+  type CmsMediaDto, type CmsMediaKind, type CmsMediaMime, type CmsMediaSource, type CmsMediaUploadMeta, type CmsMediaVariant, type CmsMediaVideoUploadMeta, type L,
 } from '@ecms/shared';
 import { cmsError } from '../../cms/errors.js';
 import { bumpSiteEpoch } from '../../cms/site-purge.js';
@@ -24,6 +31,7 @@ import { pgError } from '../../registry/write/pg-errors.js';
 import { maybeUser, pconn, runInPlatformTx } from '../tenancy/tenant-context.js';
 import { checkMediaImage, type SniffedImage } from './image.js';
 import { mediaPublicPath, mediaRelPath, relFromPublicPath, removeMediaFiles, writeMediaFiles } from './storage.js';
+import { checkMediaVideo, type SniffedVideo } from './video.js';
 import { posterFetch, youtubePosterUrl } from './youtube.js';
 
 /** Multipart field names of POST API.platform.cms.media (@ecms/shared CMS_MEDIA_UPLOAD_FIELDS). */
@@ -42,8 +50,12 @@ export const mediaMetaSchema = z.object({
   alt: lText(200).default(emptyL),
   focal: focalSchema.nullable().optional(),
 });
-/** PATCH API.platform.cms.mediaItem */
+/** PATCH API.platform.cms.mediaItem (and a center's API.website.mediaItem) */
 export const mediaPatchSchema = z.object({ alt: lText(200).optional(), focal: focalSchema.nullable().optional() });
+/** PATCH API.platform.cms.mediaItem, Phase 7: also a video's poster (the platform library only) */
+export const platformMediaPatchSchema = mediaPatchSchema.extend({ posterMediaId: z.number().int().positive().optional() });
+/** The `meta` field of POST API.platform.cms.mediaVideo. */
+export const videoMetaSchema = z.object({ alt: lText(200).default(emptyL), posterMediaId: z.number().int().positive() });
 
 type MediaRow = typeof cmsMedia.$inferSelect;
 
@@ -60,6 +72,47 @@ interface PreparedMedia {
   og: CmsMediaVariant | null;
   files: PreparedFile[];
 }
+
+/** A checked video, laid out like an image: its one file is its one variant. */
+export interface PreparedVideo {
+  sha256: string;
+  video: SniffedVideo;
+  bytes: number;
+  variant: CmsMediaVariant;
+  files: PreparedFile[];
+}
+
+/** What the library stores of a checked item, image or video (store / importPrepared). */
+export interface PreparedItem {
+  sha256: string;
+  kind: CmsMediaKind;
+  mime: CmsMediaMime;
+  width: number;
+  height: number;
+  bytes: number;
+  durationMs: number | null;
+  variants: CmsMediaVariant[];
+  og: CmsMediaVariant | null;
+  /** the files to write (content-addressed: writing them again is harmless) */
+  files: PreparedFile[];
+}
+
+/** The meta of a stored item: alt text, focal point (images), poster (videos). */
+export interface ItemMeta {
+  alt: L;
+  focal?: { x: number; y: number } | null;
+  posterMediaId?: number | null;
+}
+
+export const imageItem = (p: PreparedMedia): PreparedItem => ({
+  sha256: p.sha256, kind: 'image', mime: p.image.mime, width: p.image.width, height: p.image.height, bytes: p.bytes, durationMs: null,
+  variants: p.variants, og: p.og, files: p.files,
+});
+
+export const videoItem = (p: PreparedVideo): PreparedItem => ({
+  sha256: p.sha256, kind: 'video', mime: 'video/mp4', width: p.video.width, height: p.video.height, bytes: p.bytes, durationMs: p.video.durationMs,
+  variants: [p.variant], og: null, files: p.files,
+});
 
 const sha256Of = (b: Buffer): string => createHash('sha256').update(b).digest('hex');
 
@@ -128,25 +181,60 @@ export function prepareUpload(parts: UploadedParts): PreparedMedia {
   return { sha256: sha, image, bytes: original.bytes.length, variants, og, files };
 }
 
+/**
+ * Check an uploaded MP4 (POST …/media/video, the cms-sync media step): checkMediaVideo's bytes (metadata blanked) are
+ * what is stored, under the item's address = their sha256, as `p/<aa>/<sha>-<width>.mp4`.
+ */
+export function prepareVideo(raw: Buffer, field: string = CMS_MEDIA_VIDEO_FIELDS.video): PreparedVideo {
+  if (raw.length > MEDIA_LIMITS.video.maxBytes) throw cmsError('cms_media_too_large', { field, maxBytes: MEDIA_LIMITS.video.maxBytes });
+  const v = checkMediaVideo(raw);
+  if (!v.ok) throw invalid(field, v.reason);
+  const sha = sha256Of(v.bytes);
+  const rel = mediaRelPath(sha, v.video.width, 'video/mp4');
+  const variant: CmsMediaVariant = {
+    w: v.video.width, h: v.video.height, sha256: sha, bytes: v.bytes.length, path: mediaPublicPath(rel), mime: 'video/mp4', audio: v.video.audio, codec: v.video.codec,
+  };
+  return { sha256: sha, video: v.video, bytes: v.bytes.length, variant, files: [{ rel, bytes: v.bytes }] };
+}
+
+/** The multipart parts of POST …/media/video: exactly one `video` file. */
+export function prepareVideoUpload(parts: UploadedParts): PreparedVideo {
+  const list = parts[CMS_MEDIA_VIDEO_FIELDS.video];
+  if (!list?.length) throw invalid(CMS_MEDIA_VIDEO_FIELDS.video, 'required');
+  if (list.length > 1) throw invalid(CMS_MEDIA_VIDEO_FIELDS.video, 'duplicate');
+  return prepareVideo(list[0]!.buffer);
+}
+
+const metaJson = (raw: unknown): unknown => {
+  if (typeof raw !== 'string' || !raw.trim()) return {};
+  try {
+    return JSON.parse(raw);
+  } catch {
+    throw invalid(MEDIA_UPLOAD_FIELDS.meta, 'json');
+  }
+};
+
 /** Parse the multipart `meta` field (CmsMediaUploadMeta as JSON). */
 export function parseUploadMeta(raw: unknown): CmsMediaUploadMeta {
-  let value: unknown = {};
-  if (typeof raw === 'string' && raw.trim()) {
-    try {
-      value = JSON.parse(raw);
-    } catch {
-      throw invalid(MEDIA_UPLOAD_FIELDS.meta, 'json');
-    }
-  }
-  const r = mediaMetaSchema.safeParse(value);
+  const r = mediaMetaSchema.safeParse(metaJson(raw));
   if (!r.success) throw invalid(MEDIA_UPLOAD_FIELDS.meta, r.error.issues[0]?.path.join('.') || 'invalid');
   return { alt: r.data.alt, focal: r.data.focal ?? null };
 }
 
+/** Parse the `meta` field of a video upload (CmsMediaVideoUploadMeta as JSON: the alt text and the poster's id). */
+export function parseVideoMeta(raw: unknown): CmsMediaVideoUploadMeta {
+  const r = videoMetaSchema.safeParse(metaJson(raw));
+  if (!r.success) throw invalid(CMS_MEDIA_VIDEO_FIELDS.meta, r.error.issues[0]?.path.join('.') || 'invalid');
+  return { alt: r.data.alt, posterMediaId: r.data.posterMediaId };
+}
+
+/** A library row as the API answers it (a center's site_media rows have no kind / duration / poster: an image). */
 export function toMediaDto(row: MediaRow, usage?: number): CmsMediaDto {
+  const r = row as Partial<Pick<MediaRow, 'kind' | 'durationMs' | 'posterMediaId'>> & MediaRow;
   return {
     id: row.id, sha256: row.sha256, mime: row.mime, width: row.width, height: row.height, bytes: row.bytes, variants: row.variants,
     ogVariant: row.ogVariant ?? null, alt: row.alt, focal: row.focal ?? null, source: row.source, createdAt: row.createdAt.toISOString(),
+    kind: r.kind ?? 'image', durationMs: r.durationMs ?? null, posterMediaId: r.posterMediaId ?? null,
     ...(usage === undefined ? {} : { usage }),
   };
 }
@@ -157,8 +245,9 @@ const relsOf = (row: Pick<MediaRow, 'variants' | 'ogVariant'>): string[] =>
 
 /**
  * How many content items use each media item: a page (draft or live version), a global (draft or published), a post
- * (cover, SEO image, Markdown body). References are `mediaId` / `ogImageMediaId` anywhere in the JSON, a post's cover
- * and `/files/p/<aa>/<sha256>-…` paths in any text.
+ * (cover, SEO image, Markdown body) and (Phase 7) a live video whose poster it is. References are `mediaId` /
+ * `ogImageMediaId` anywhere in the JSON (a video block's `file`, an item's `clip` included), a post's cover,
+ * `/files/p/<aa>/<sha256>-…` paths in any text, and `cms_media.poster_media_id`.
  */
 export async function mediaUsage(conn: PlatformConn, ids?: readonly number[]): Promise<Map<number, number>> {
   const filter = ids ? sql`where u.id = any(${`{${ids.join(',')}}`}::int[])` : sql``;
@@ -173,6 +262,7 @@ export async function mediaUsage(conn: PlatformConn, ids?: readonly number[]): P
       select d.src, x #>> '{}' as mid from docs d cross join lateral jsonb_path_query(d.doc, 'lax $.**.mediaId') x
       union all select d.src, x #>> '{}' from docs d cross join lateral jsonb_path_query(d.doc, 'lax $.**.ogImageMediaId') x
       union all select 'post:' || c.id, c.cover_media_id::text from cms_posts c where c.cover_media_id is not null
+      union all select 'media:' || v.id, v.poster_media_id::text from cms_media v where v.poster_media_id is not null and v.deleted_at is null
       union all select d.src, m.id::text from docs d
         cross join lateral regexp_matches(d.doc::text, '/files/p/[0-9a-f]{2}/([0-9a-f]{64})-', 'g') as f(hit)
         join cms_media m on m.sha256 = f.hit[1]
@@ -195,11 +285,56 @@ export class MediaService {
   async upload(parts: UploadedParts, metaRaw: unknown): Promise<CmsMediaDto> {
     const prepared = prepareUpload(parts);
     const meta = parseUploadMeta(metaRaw);
-    const { dto, existing } = await this.store(prepared, meta, 'upload');
+    const { dto, existing } = await this.store(imageItem(prepared), meta, 'upload');
     void platformAuditLog('cms.media.upload', null, {
       mediaId: dto.id, mime: dto.mime, width: dto.width, height: dto.height, files: existing ? 0 : prepared.files.length, ...(existing ? { existing: true } : {}),
     });
     return dto;
+  }
+
+  /**
+   * POST API.platform.cms.mediaVideo: an MP4 and its meta (alt text, the poster: an image item of the library). The same
+   * video uploaded again is the item already there (its poster unchanged: PATCH sets another one).
+   */
+  async uploadVideo(parts: UploadedParts, metaRaw: unknown): Promise<CmsMediaDto> {
+    const prepared = prepareVideoUpload(parts);
+    const meta = parseVideoMeta(metaRaw);
+    await this.assertPoster(pconn(), meta.posterMediaId);
+    const { dto, existing } = await this.store(videoItem(prepared), meta, 'upload');
+    void platformAuditLog('cms.media.upload', null, {
+      mediaId: dto.id, mime: dto.mime, kind: 'video', width: dto.width, height: dto.height, durationMs: dto.durationMs, posterMediaId: dto.posterMediaId,
+      files: existing ? 0 : prepared.files.length, ...(existing ? { existing: true } : {}),
+    });
+    return dto;
+  }
+
+  /** A poster must be a live IMAGE item (422 cms_media_invalid `meta.posterMediaId`). */
+  private async assertPoster(conn: PlatformConn, id: number): Promise<void> {
+    const [poster] = await conn.select({ kind: cmsMedia.kind }).from(cmsMedia).where(and(eq(cmsMedia.id, id), isNull(cmsMedia.deletedAt)));
+    if (!poster || poster.kind !== 'image') throw invalid(CMS_MEDIA_VIDEO_FIELDS.meta, 'posterMediaId');
+  }
+
+  /**
+   * The row of a checked item inside `tx`: a new one, a deleted one revived with this content and meta, or the live one
+   * as it is (`existing`: nothing changes). The files must already be stored (the caller writes them first: they are
+   * content-addressed, so an orphan left by a rollback is harmless). Used by store() and by cli/cms-sync's media step
+   * (source `cms_sync`), which then re-writes the files of what it revived once its transaction committed (a console
+   * delete may have removed them in between).
+   */
+  async importPrepared(p: PreparedItem, meta: ItemMeta, source: CmsMediaSource, tx: PlatformConn, uid: number | null = null): Promise<{ row: MediaRow; action: 'create' | 'revive' | 'existing' }> {
+    const [existing] = await tx.select().from(cmsMedia).where(eq(cmsMedia.sha256, p.sha256)).for('update');
+    if (existing && !existing.deletedAt) return { row: existing, action: 'existing' };
+    const values = {
+      kind: p.kind, mime: p.mime, width: p.width, height: p.height, bytes: p.bytes, durationMs: p.durationMs, variants: p.variants, ogVariant: p.og,
+      alt: meta.alt, focal: p.kind === 'image' ? (meta.focal ?? null) : null, posterMediaId: p.kind === 'video' ? (meta.posterMediaId ?? null) : null,
+      source, createdBy: uid,
+    };
+    if (existing) {
+      const [row] = await tx.update(cmsMedia).set({ ...values, deletedAt: null, createdAt: sql`now()` }).where(eq(cmsMedia.id, existing.id)).returning();
+      return { row: row!, action: 'revive' };
+    }
+    const [row] = await tx.insert(cmsMedia).values({ sha256: p.sha256, ...values }).returning();
+    return { row: row!, action: 'create' };
   }
 
   /**
@@ -208,24 +343,14 @@ export class MediaService {
    * so writing a new upload's variants would swap what live pages show (and what browsers keep for a year) without a
    * publish.
    */
-  private async store(p: PreparedMedia, meta: CmsMediaUploadMeta, source: CmsMediaSource): Promise<{ dto: CmsMediaDto; existing: boolean }> {
+  private async store(p: PreparedItem, meta: ItemMeta, source: CmsMediaSource): Promise<{ dto: CmsMediaDto; existing: boolean }> {
     const [live] = await pconn().select().from(cmsMedia).where(and(eq(cmsMedia.sha256, p.sha256), isNull(cmsMedia.deletedAt)));
     if (live) return { dto: toMediaDto(live), existing: true };
     await writeMediaFiles(p.files);
     const uid = maybeUser()?.id ?? null;
     const save = () => runInPlatformTx(async (tx) => {
-      const [existing] = await tx.select().from(cmsMedia).where(eq(cmsMedia.sha256, p.sha256)).for('update');
-      if (existing && !existing.deletedAt) return { row: existing, revived: false };
-      const values = {
-        mime: p.image.mime, width: p.image.width, height: p.image.height, bytes: p.bytes, variants: p.variants, ogVariant: p.og,
-        alt: meta.alt, focal: meta.focal ?? null, source, createdBy: uid,
-      };
-      if (existing) {
-        const [row] = await tx.update(cmsMedia).set({ ...values, deletedAt: null, createdAt: sql`now()` }).where(eq(cmsMedia.id, existing.id)).returning();
-        return { row: row!, revived: true };
-      }
-      const [row] = await tx.insert(cmsMedia).values({ sha256: p.sha256, ...values }).returning();
-      return { row: row!, revived: false };
+      const r = await this.importPrepared(p, meta, source, tx, uid);
+      return { row: r.row, revived: r.action === 'revive' };
     });
     let out: { row: MediaRow; revived: boolean };
     try {
@@ -239,8 +364,8 @@ export class MediaService {
     return { dto: toMediaDto(out.row, out.revived ? 0 : undefined), existing: false };
   }
 
-  /** GET API.platform.cms.media?q=&before= : newest first, 60 at a time, with usage counts. */
-  async list(q?: string, before?: number): Promise<CmsMediaDto[]> {
+  /** GET API.platform.cms.media?q=&before=&kind= : newest first, 60 at a time, with usage counts (Phase 7: one kind). */
+  async list(q?: string, before?: number, kind?: CmsMediaKind): Promise<CmsMediaDto[]> {
     const conn = pconn();
     const term = q?.trim().slice(0, 80);
     const like = term ? `%${term.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null;
@@ -248,6 +373,7 @@ export class MediaService {
       .where(and(
         isNull(cmsMedia.deletedAt),
         before ? lt(cmsMedia.id, before) : undefined,
+        kind ? eq(cmsMedia.kind, kind) : undefined,
         like ? or(sql`${cmsMedia.alt} ->> 'ar' ilike ${like}`, sql`${cmsMedia.alt} ->> 'en' ilike ${like}`) : undefined,
       ))
       .orderBy(desc(cmsMedia.id)).limit(60);
@@ -255,11 +381,20 @@ export class MediaService {
     return rows.map((r) => toMediaDto(r, usage.get(r.id) ?? 0));
   }
 
-  /** PATCH API.platform.cms.mediaItem: alt text / focal point (live pages show them: epoch bump when in use). */
-  async update(id: number, patch: z.infer<typeof mediaPatchSchema>): Promise<CmsMediaDto> {
+  /** PATCH API.platform.cms.mediaItem: alt text / focal point / a video's poster (live pages show them: epoch bump when in use). */
+  async update(id: number, patch: z.infer<typeof platformMediaPatchSchema>): Promise<CmsMediaDto> {
     const dto = await runInPlatformTx(async (tx) => {
+      if (patch.posterMediaId !== undefined) {
+        const [self] = await tx.select({ kind: cmsMedia.kind }).from(cmsMedia).where(and(eq(cmsMedia.id, id), isNull(cmsMedia.deletedAt)));
+        if (!self) throw cmsError('cms_not_found');
+        if (self.kind !== 'video' || patch.posterMediaId === id) throw invalid('posterMediaId', 'invalid');
+        await this.assertPoster(tx, patch.posterMediaId);
+      }
       const [row] = await tx.update(cmsMedia)
-        .set({ ...(patch.alt ? { alt: patch.alt } : {}), ...(patch.focal !== undefined ? { focal: patch.focal } : {}) })
+        .set({
+          ...(patch.alt ? { alt: patch.alt } : {}), ...(patch.focal !== undefined ? { focal: patch.focal } : {}),
+          ...(patch.posterMediaId !== undefined ? { posterMediaId: patch.posterMediaId } : {}),
+        })
         .where(and(eq(cmsMedia.id, id), isNull(cmsMedia.deletedAt))).returning();
       if (!row) throw cmsError('cms_not_found');
       const usage = (await mediaUsage(tx, [id])).get(id) ?? 0;
@@ -323,7 +458,7 @@ export class MediaService {
     const sha = sha256Of(v.bytes);
     const main = variantOf(sha, v.image.width, 'image/jpeg', v.image, v.bytes);
     const { dto } = await this.store(
-      { sha256: sha, image: v.image, bytes: v.bytes.length, variants: [main.variant], og: null, files: [main.file] },
+      imageItem({ sha256: sha, image: v.image, bytes: v.bytes.length, variants: [main.variant], og: null, files: [main.file] }),
       { alt: emptyL(), focal: null }, 'youtube_poster',
     );
     remember(this.posters, youtubeId, dto.id);
