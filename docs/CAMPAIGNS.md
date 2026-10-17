@@ -96,8 +96,8 @@ browser window, a phone, the thermal receipt itself), with an MSA headline, one 
 - videos: H.264 High, 1080 × 1920 / 1080 × 1080 / 1920 × 1080, **30 fps constant, exactly 15.0 or 30.0 s, no audio
   track** (silent by the owner's decision; captions burnt in), yuv420p BT.709, faststart (moov before mdat), 1.5–6 MB
   each (Meta takes up to 4 GB, TikTok 500 MB);
-- the self check-in clip runs on the real clock (docs/SHOWCASE.md §4: the capture's late-evening hour): its camera
-  never leaves the band between the clock and the greeting's time line (`KIOSK_BOUNDS`).
+- the self check-in clip runs on the real clock (docs/SHOWCASE.md §4: the capture's late-evening hour): its clock and
+  the greeting's time line are hidden under the screen's own flat background (`KIOSK_MASKS`); nothing is redrawn.
 
 How the videos are made: the storyboard of `kit.ts` builds an HTML stage (`compose/video.html`: device frames, the
 camera's eased pan and zoom over the real clip or screenshot, the red ring, the captions) and `render.ts` steps it in
@@ -120,7 +120,7 @@ screenshots, moved by the camera (the clips exist in Arabic only).
 | website | ar | 15 s | 2.4: «موقع لمركزك، مشمول في الباقة» → 8.6: clip website-publish · «عدّل صفحات موقعك بنفسك» «ثم «نشر»، فيراه الزوار مباشرة» → 4: end card |
 | website | ar | 30 s | 2.5: «موقع لمركزك، مشمول في الباقة» → 11.5: clip website-publish · «عدّل صفحات موقعك بنفسك» «ثم «نشر»، فيراه الزوار مباشرة» → 4.5: feat.center-website.public · «المجموعات ومواعيدها والمدرسون» → 3.5: feat.center-website.public · «ونموذج تسجيل يصل إليك» → 3.5: feat.center-website.theme · «أربعة تصميمات جاهزة» → 4.5: end card |
 | trial | ar | 15 s | 2.2: «مركزك التعليمي في نظام واحد» → 4.8: clip dashboard · «الحضور والتحصيل والمتأخرات أمامك» → 4: clip marks-results · «والدرجات تصل إلى ولي الأمر» → 4: end card + price |
-| trial | ar | 30 s | 2.5: «مركزك التعليمي في نظام واحد» → 6.8: clip dashboard · «صورة مركزك اليوم في نظرة واحدة» «وكشف الحضور بضغطة» → 5.5: clip reception-collect · «التحصيل وطباعة الإيصال» → 6: clip marks-results · «الدرجات والنتائج لولي الأمر» → 4: feat.portal.student-phone · «وبوابة يدخلها برقم محموله» → 5.2: end card + price |
+| trial | ar | 30 s | 2.5: «مركزك التعليمي في نظام واحد» → 6.8: clip dashboard · «صورة مركزك اليوم في نظرة واحدة» «وكشف الحضور بضغطة» → 5.5: clip reception-collect · «التحصيل وطباعة الإيصال» → 6: clip marks-results · «الدرجات والنتائج لولي الأمر» → 4: feat.portal.student-phone · «وبوابة لولي الأمر برقم محموله» → 5.2: end card + price |
 | trial | en | 15 s | 2.2: «Your whole center in one system» → 4.6: feat.dashboard.home · «Attendance, payments and overdue fees at a glance» → 4.2: feat.marks.results-phone · «Marks and results on the parent’s phone» → 4: end card + price |
 | trial | en | 30 s | 2.5: «Your whole center in one system» → 6: feat.dashboard.home · «Your center today at a glance» «Collected this month and overdue fees» → 5.5: feat.reception.card · «Scan a card, collect, print the receipt» → 5: feat.marks.results-phone · «Marks and results for parents» → 6: feat.portal.student-phone · «And a portal they sign in to with their mobile» → 5: end card + price |
 <!-- /gen:storyboards -->

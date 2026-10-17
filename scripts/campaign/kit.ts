@@ -119,8 +119,8 @@ export interface Pic {
   cut?: Rect;
   /** a red ring around a part of the picture */
   ring?: Rect;
-  /** the camera never leaves this part of the picture (what lies outside must not show: a real-time clock) */
-  bounds?: Rect;
+  /** parts hidden under the picture's own flat background colour (never a change of what the product shows) */
+  masks?: { x: number; y: number; w: number; h: number; color: string }[];
   /** the English picture's own camera / ring when mirroring the Arabic one is not right */
   en?: { cam?: Cam; ring?: Rect; cut?: Rect; src?: string };
 }
@@ -238,9 +238,13 @@ const shot = (key: string, view: 'desk' | 'phone', device: Device = view === 'de
 
 /**
  * The self check-in clip runs on the real clock (docs/SHOWCASE.md §4): the capture's hour (late evening) shows in its
- * top bar and in the greeting's line. The camera keeps between the two: the card prompt, the check mark and the name.
+ * top bar and in the greeting's line. Both are hidden under the screen's own flat background (#f6f5f1): what remains
+ * is the card prompt, the check mark and the name.
  */
-const KIOSK_BOUNDS: Rect = { x: 0, y: 100, w: 1280, h: 494 };
+const KIOSK_MASKS: NonNullable<Pic['masks']> = [
+  { x: 0, y: 20, w: 330, h: 92, color: '#f6f5f1' },
+  { x: 0, y: 598, w: 1280, h: 120, color: '#f6f5f1' },
+];
 
 /** Arabic cuts: the real clips (Arabic UI). English cuts: the real English screenshots, moved by the camera. */
 export const CUTS: Cut[] = [
@@ -344,8 +348,8 @@ export const CUTS: Cut[] = [
     concept: 'attend', seconds: 15, langs: ['ar'], scenes: [
       { kind: 'hook', dur: 2.4, title: { ar: 'الحضور بمسح بطاقة الطالب', en: '' } },
       {
-        kind: 'pic', dur: 8.6, pic: { ...clip('kiosk-scan', 'desk'), bounds: KIOSK_BOUNDS }, from: 0.2,
-        cam: [{ cx: 640, cy: 346, z: 1.9 }, { cx: 640, cy: 346, z: 2.1 }],
+        kind: 'pic', dur: 8.6, pic: { ...clip('kiosk-scan', 'desk'), masks: KIOSK_MASKS }, from: 0.2,
+        cam: [{ cx: 640, cy: 390, z: 1.5 }, { cx: 640, cy: 400, z: 1.65 }],
         caps: [
           { at: 0, to: 4.2, text: { ar: 'عند الباب، يمسح الطالب بطاقته', en: '' } },
           { at: 4.2, text: { ar: 'فيُسجَّل حضوره في حصته', en: '' } },
@@ -358,8 +362,8 @@ export const CUTS: Cut[] = [
     concept: 'attend', seconds: 30, langs: ['ar'], scenes: [
       { kind: 'hook', dur: 2.5, title: { ar: 'الحضور بمسح بطاقة الطالب', en: '' }, sub: { ar: 'عند الباب، وفي كشف كل حصة', en: '' } },
       {
-        kind: 'pic', dur: 8, pic: { ...clip('kiosk-scan', 'desk'), bounds: KIOSK_BOUNDS }, from: 0.2,
-        cam: [{ cx: 640, cy: 346, z: 1.9 }, { cx: 640, cy: 346, z: 2.1 }],
+        kind: 'pic', dur: 8, pic: { ...clip('kiosk-scan', 'desk'), masks: KIOSK_MASKS }, from: 0.2,
+        cam: [{ cx: 640, cy: 390, z: 1.5 }, { cx: 640, cy: 400, z: 1.65 }],
         caps: [
           { at: 0, to: 4, text: { ar: 'جهاز حضور ذاتي عند الباب', en: '' } },
           { at: 4, text: { ar: 'يمسح الطالب بطاقته فيُسجَّل حضوره', en: '' } },
@@ -512,7 +516,7 @@ export const CUTS: Cut[] = [
       {
         kind: 'pic', dur: 4, pic: shot('feat.portal.student-phone', 'phone'),
         cam: [{ cx: 585, cy: 1266, z: 1 }, { cx: 585, cy: 1266, z: 1.06 }],
-        caps: [{ at: 0, text: { ar: 'وبوابة يدخلها برقم محموله', en: '' } }],
+        caps: [{ at: 0, text: { ar: 'وبوابة لولي الأمر برقم محموله', en: '' } }],
       },
       { kind: 'end', dur: 5.2, price: true },
     ],

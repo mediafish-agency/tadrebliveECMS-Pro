@@ -123,6 +123,12 @@
     el.style.height = px(height);
     const img = h('img', 'pic', screen);
     img.alt = '';
+    // masks: parts of the picture hidden under its own flat background (the kiosk's real-time clock)
+    const masks = (opts.masks || []).map((m) => {
+      const el = h('div', '', screen);
+      Object.assign(el.style, { position: 'absolute', background: m.color });
+      return { el, r: m };
+    });
     const ring = h('div', 'ring', screen);
     const dev = { el, height, width, screen, img, ringEl: ring, screenW, screenH, srcW, srcH };
     /** Show the source rect the camera frames (cut: the picture's own cut-out); ring in source px. */
@@ -132,9 +138,7 @@
         const c = cut || { x: 0, y: 0, w: srcW, h: srcH };
         x0 = c.x; y0 = c.y; cw = c.w; ch = c.h;
       } else {
-        // the camera stays inside `bounds` (a part of the picture that must never show, e.g. a real-time clock, lies
-        // outside them): a frame larger than the bounds zooms in until it fits
-        const B = opts.bounds || { x: 0, y: 0, w: srcW, h: srcH };
+        const B = { x: 0, y: 0, w: srcW, h: srcH };
         const z = cam ? cam.z : 1;
         cw = srcW / z;
         ch = cw * (screenH / screenW);
@@ -150,6 +154,12 @@
       img.style.height = px(srcH * s);
       img.style.left = px(-x0 * s);
       img.style.top = px(-y0 * s);
+      for (const m of masks) {
+        m.el.style.left = px((m.r.x - x0) * s);
+        m.el.style.top = px((m.r.y - y0) * s);
+        m.el.style.width = px(m.r.w * s);
+        m.el.style.height = px(m.r.h * s);
+      }
       if (ringRect) {
         const pad = 10;
         ring.style.left = px((ringRect.x - x0) * s - pad);
@@ -440,7 +450,7 @@
 
   /* ------------------------------------------------------------------ video */
   const STAGES = {
-    tall: { cap: { x: 64, y: 290, w: 876, h: 270, phys: true }, capFont: 56, dev: { x: 40, y: 600, w: 1000, h: 960, phys: true }, aspect: 1.3, phoneH: 900, title: 80, sub: 40, brand: 46, endTitle: 66, cta: 40, url: 34, price: 30, safeTitle: { x: 64, y: 290, w: 876, h: 950, phys: true } },
+    tall: { cap: { x: 64, y: 290, w: 876, h: 270, phys: true }, capFont: 56, dev: { x: 30, y: 590, w: 1020, h: 1040, phys: true }, aspect: 1.12, phoneH: 1020, title: 80, sub: 40, brand: 46, endTitle: 66, cta: 40, url: 34, price: 30, safeTitle: { x: 64, y: 290, w: 876, h: 950, phys: true } },
     square: { cap: { x: 60, y: 44, w: 960, h: 176 }, capFont: 46, dev: { x: 50, y: 236, w: 980, h: 810 }, aspect: 1.6, phoneH: 800, title: 70, sub: 34, brand: 40, endTitle: 58, cta: 34, url: 30, price: 26, safeTitle: { x: 60, y: 60, w: 960, h: 960 } },
     wide: { cap: { x: 72, y: 200, w: 620, h: 680 }, capFont: 56, dev: { x: 740, y: 70, w: 1110, h: 940 }, aspect: 1.6, phoneH: 930, title: 84, sub: 40, brand: 48, endTitle: 70, cta: 38, url: 34, price: 30, safeTitle: { x: 120, y: 80, w: 1680, h: 920 } },
   };
@@ -538,9 +548,9 @@
       let w = D.w;
       let hgt = clamp(Math.round(w * 0.05), 26, 46) + w / S.aspect;
       if (hgt > D.h) { w = (D.h - clamp(Math.round(w * 0.05), 26, 46)) * S.aspect; hgt = D.h; }
-      dev = device('browser', { width: w, aspect: S.aspect, srcW: size.w, srcH: size.h, bounds: pic.bounds });
+      dev = device('browser', { width: w, aspect: S.aspect, srcW: size.w, srcH: size.h, masks: pic.masks });
     } else if (pic.device === 'phone') {
-      dev = device('phone', { width: phoneW(Math.min(S.phoneH, D.h), size.w / size.h), srcW: size.w, srcH: size.h, bounds: pic.bounds });
+      dev = device('phone', { width: phoneW(Math.min(S.phoneH, D.h), size.w / size.h), srcW: size.w, srcH: size.h, masks: pic.masks });
     } else {
       const cut = g0.cut;
       const hgt = Math.min(S.phoneH, D.h);

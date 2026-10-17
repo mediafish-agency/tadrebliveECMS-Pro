@@ -13,7 +13,7 @@
  *  - `manifest.csv` / `manifest.json`: every file with its dimensions, duration, fps, codec, size, text share, the
  *    platforms it is for and the result of its spec check. Any failed check → exit 1.
  *
- *   npx tsx scripts/campaign/render.ts [--statics] [--videos] [--only <substring>] [--workers 4] [--guides] [--samples]
+ *   npx tsx scripts/campaign/render.ts [--statics] [--videos] [--only <substring>] [--workers 4] [--guides]
  *
  * Output: `.tmp/campaign/kit/{images,videos,logos}/…` (never committed), work files in `.tmp/campaign/work/`.
  */
@@ -37,7 +37,6 @@ const opt = (n: string, d: string) => { const i = argv.indexOf(n); return i >= 0
 const ONLY = opt('--only', '');
 const WORKERS = Number(opt('--workers', '4'));
 const GUIDES = flag('--guides');
-const SAMPLES = flag('--samples') || true;
 const doStatics = flag('--statics') || !flag('--videos');
 const doVideos = flag('--videos') || !flag('--statics');
 const pick = (name: string) => !ONLY || name.includes(ONLY);
@@ -251,7 +250,11 @@ async function renderVideo(browser: Browser, origin: string, c: Concept, lang: L
     const cdp = await page.context().newCDPSession(page);
     const n = Math.round(f.seconds * FPS);
     const safe = SAFE[f.stage];
-    const sampleAt = new Set([0.5, 2, ...cut.scenes.map((_, i) => cut.scenes.slice(0, i + 1).reduce((a, s) => a + s.dur, 0) - 0.6)].map((t) => Math.round(t * FPS)));
+    // checked (and kept for review): the middle and the end of every scene
+    const sampleAt = new Set(cut.scenes.flatMap((s, i) => {
+      const t0 = cut.scenes.slice(0, i).reduce((a, x) => a + x.dur, 0);
+      return [t0 + s.dur / 2, t0 + s.dur - 0.4];
+    }).map((t) => Math.round(t * FPS)));
     for (let i = 0; i < n; i++) {
       const t = i / FPS;
       await page.evaluate((tt) => (window as unknown as KitWindow).KIT.seek(tt), t);
@@ -261,10 +264,8 @@ async function renderVideo(browser: Browser, origin: string, c: Concept, lang: L
       if (sampleAt.has(i)) {
         const res = await page.evaluate((s) => (window as unknown as KitWindow).KIT.check(s), { lang, safe, maxLines: 3 });
         for (const p of res.problems) if (!problems.includes(p) && !p.includes('overlaps a device')) problems.push(`t=${t.toFixed(1)}s ${p}`);
-        if (SAMPLES) {
-          mkdirSync(resolve(SAMPLE_DIR, name.replace(/\.mp4$/, '')), { recursive: true });
-          writeFileSync(resolve(SAMPLE_DIR, name.replace(/\.mp4$/, ''), `t${t.toFixed(1).padStart(4, '0')}.jpg`), Buffer.from(shot.data, 'base64'));
-        }
+        mkdirSync(resolve(SAMPLE_DIR, name.replace(/\.mp4$/, '')), { recursive: true });
+        writeFileSync(resolve(SAMPLE_DIR, name.replace(/\.mp4$/, ''), `t${t.toFixed(1).padStart(4, '0')}.jpg`), Buffer.from(shot.data, 'base64'));
       }
     }
     await cdp.detach();
