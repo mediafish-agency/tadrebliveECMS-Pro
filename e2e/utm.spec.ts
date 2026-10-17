@@ -7,6 +7,9 @@
  *  3. the returning visitor (a new tab: the session's tags gone, the first touch kept);
  *  4. a signup carries the landing's tags: the /signup link is decorated and the wizard sends them.
  */
+import { execFileSync } from 'node:child_process';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { API, TID, type SignupMode } from '@ecms/shared';
 import { DOOR, freshPage, getPlatformSetting, ownerApi, setSignupMode, uniqueMobile, type Api } from './helpers/door.js';
@@ -18,6 +21,9 @@ let owner: Api;
 let signupBefore: SignupMode | null = null;
 
 test.beforeAll(async () => {
+  // every door request comes from 127.0.0.1: the leads of the suites before this one count against the API's DB-counted
+  // per-address limit (5 an hour) — move that history back, as door.setup.ts does
+  execFileSync('bash', [resolve(dirname(fileURLToPath(import.meta.url)), 'helpers/stack.sh'), 'reset-limits'], { encoding: 'utf8', timeout: 30_000 });
   owner = await ownerApi();
   signupBefore = (await getPlatformSetting<{ mode: SignupMode }>(owner, 'signup')).mode;
   await setSignupMode(owner, 'assisted');

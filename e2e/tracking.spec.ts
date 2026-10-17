@@ -16,6 +16,9 @@
  *  5. never a vendor script on /signup (the SPA), /signin, help, legal, a 404, a center host, the console or the preview
  *     — even with consent; and none at all with the master switch off.
  */
+import { execFileSync } from 'node:child_process';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { API, DEFAULT_PLATFORM_SETTINGS, type CmsGlobalDto, type CmsPreviewTokenResponse, type PlatformSettings } from '@ecms/shared';
 import { DOOR, freshPage, ownerApi, requestsTo, seeBeaconBodies, setPlatformSetting, uniqueMobile, type Api, type Watch } from './helpers/door.js';
@@ -94,6 +97,9 @@ async function siteShowsTags(page: Page, on: boolean): Promise<void> {
 }
 
 test.beforeAll(async () => {
+  // every door request comes from 127.0.0.1: the leads of the suites before this one count against the API's DB-counted
+  // per-address limit (5 an hour) — move that history back, as door.setup.ts does
+  execFileSync('bash', [resolve(dirname(fileURLToPath(import.meta.url)), 'helpers/stack.sh'), 'reset-limits'], { encoding: 'utf8', timeout: 30_000 });
   owner = await ownerApi();
   for (const [key, value] of [['ga4.api_secret', 'e2e-ga4-secret-p7b'], ['meta.capi_token', 'e2e-meta-token-p7b'], ['tiktok.events_token', 'e2e-tiktok-token-p7b']] as const) {
     await owner.put(API.platform.secret(key), { value });
