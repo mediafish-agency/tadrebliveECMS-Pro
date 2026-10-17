@@ -81,19 +81,25 @@ export class GlobalsService {
   /** POST API.platform.cms.globalPublish(key) {draftRev}: 422 cms_publish_invalid with `details.issues`. */
   async publish(key: CmsGlobalKey, draftRev: number): Promise<CmsPublishResponse> {
     const by = maybeUser()?.id ?? null;
-    const out = await runInPlatformTx(async (tx) => {
-      const [row] = await tx.select().from(cmsGlobals).where(eq(cmsGlobals.key, key)).for('update');
-      if ((row?.draftRev ?? 0) !== draftRev) throw cmsError('cms_stale_draft', { draftRev: row?.draftRev ?? 0 });
-      const value = validateGlobal(key, row ? row.draft : defaultGlobal(key));
-      const issues = globalIssues(key, value, await loadLinkContext(tx));
-      if (issues.length) throw cmsError('cms_publish_invalid', { issues });
-      const [saved] = await tx.insert(cmsGlobals).values({ key, draft: value, draftRev: 0, published: value, publishedAt: sql`now()`, publishedBy: by })
-        .onConflictDoUpdate({ target: cmsGlobals.key, set: { published: value, publishedAt: sql`now()`, publishedBy: by } })
-        .returning({ publishedAt: cmsGlobals.publishedAt });
-      const epoch = await bumpSiteEpoch(tx);
-      return { versionId: null, versionNo: null, publishedAt: saved!.publishedAt!.toISOString(), publishAt: null, epoch } satisfies CmsPublishResponse;
-    });
+    const out = await runInPlatformTx((tx) => this.publishInTx(tx, key, draftRev, by));
     void platformAuditLog('cms.global.publish', null, { key });
     return out;
+  }
+
+  /**
+   * Publish the global's draft inside the caller's transaction (the caller audits): the revision check, validation,
+   * publish issues (422), the live value, the epoch. Also cli/cms-sync.ts's way to publish a global.
+   */
+  async publishInTx(tx: PlatformConn, key: CmsGlobalKey, draftRev: number, by: number | null): Promise<CmsPublishResponse> {
+    const [row] = await tx.select().from(cmsGlobals).where(eq(cmsGlobals.key, key)).for('update');
+    if ((row?.draftRev ?? 0) !== draftRev) throw cmsError('cms_stale_draft', { draftRev: row?.draftRev ?? 0 });
+    const value = validateGlobal(key, row ? row.draft : defaultGlobal(key));
+    const issues = globalIssues(key, value, await loadLinkContext(tx));
+    if (issues.length) throw cmsError('cms_publish_invalid', { issues });
+    const [saved] = await tx.insert(cmsGlobals).values({ key, draft: value, draftRev: 0, published: value, publishedAt: sql`now()`, publishedBy: by })
+      .onConflictDoUpdate({ target: cmsGlobals.key, set: { published: value, publishedAt: sql`now()`, publishedBy: by } })
+      .returning({ publishedAt: cmsGlobals.publishedAt });
+    const epoch = await bumpSiteEpoch(tx);
+    return { versionId: null, versionNo: null, publishedAt: saved!.publishedAt!.toISOString(), publishAt: null, epoch } satisfies CmsPublishResponse;
   }
 }

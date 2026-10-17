@@ -131,23 +131,29 @@ export class PagesService {
 
   /** POST API.platform.cms.pages */
   async create(input: CreatePageInput): Promise<CmsPageDto> {
-    if (!isRoutablePageSlug(input.kind, input.slug)) throw cmsError('cms_slug_invalid', { slug: input.slug });
-    const id = await runInPlatformTx(async (tx) => {
-      if (SINGLETON_KINDS.includes(input.kind)) {
-        // one at a time per kind: two creates at once would both find none (no unique index says «one home page»)
-        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`cms_pages:${input.kind}`}))`);
-        const [other] = await tx.select({ id: cmsPages.id }).from(cmsPages).where(and(eq(cmsPages.kind, input.kind), ne(cmsPages.status, 'archived')));
-        if (other) throw cmsError('cms_slug_taken', { kind: input.kind });
-      }
-      await this.assertSlugFree(tx, input.slug, null);
-      const [row] = await tx.insert(cmsPages)
-        .values({ slug: input.slug, kind: input.kind, title: input.title, draft: emptyPageDoc(), draftUpdatedBy: uid() })
-        .returning({ id: cmsPages.id })
-        .catch(mapWriteError);
-      return row!.id;
-    });
+    const id = await runInPlatformTx((tx) => this.insertPage(tx, input));
     void platformAuditLog('cms.page.create', null, { pageId: id, slug: input.slug, kind: input.kind });
     return this.get(id);
+  }
+
+  /**
+   * The new page's row (an empty draft, never published), inside the caller's transaction; its id. Also cli/cms-sync.ts's
+   * way to create a page, so a synced page starts exactly as one made in the editor.
+   */
+  async insertPage(tx: PlatformConn, input: CreatePageInput): Promise<number> {
+    if (!isRoutablePageSlug(input.kind, input.slug)) throw cmsError('cms_slug_invalid', { slug: input.slug });
+    if (SINGLETON_KINDS.includes(input.kind)) {
+      // one at a time per kind: two creates at once would both find none (no unique index says «one home page»)
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`cms_pages:${input.kind}`}))`);
+      const [other] = await tx.select({ id: cmsPages.id }).from(cmsPages).where(and(eq(cmsPages.kind, input.kind), ne(cmsPages.status, 'archived')));
+      if (other) throw cmsError('cms_slug_taken', { kind: input.kind });
+    }
+    await this.assertSlugFree(tx, input.slug, null);
+    const [row] = await tx.insert(cmsPages)
+      .values({ slug: input.slug, kind: input.kind, title: input.title, draft: emptyPageDoc(), draftUpdatedBy: uid() })
+      .returning({ id: cmsPages.id })
+      .catch(mapWriteError);
+    return row!.id;
   }
 
   /** No other page has `slug`, as its address or as a change waiting in its draft. */

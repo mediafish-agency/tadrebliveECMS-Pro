@@ -69,34 +69,43 @@ export class PostsService {
       const [post] = await tx.select().from(cmsPosts).where(eq(cmsPosts.id, id)).for('update');
       if (!post) throw cmsError('cms_not_found');
       if (post.draftRev !== ifMatch) throw cmsError('cms_stale_draft', { draftRev: post.draftRev });
-      await assertCategory(tx, post.kind, input.categoryId);
-      if (input.coverMediaId) {
-        const [m] = await tx.select({ id: cmsMedia.id }).from(cmsMedia).where(and(eq(cmsMedia.id, input.coverMediaId), isNull(cmsMedia.deletedAt)));
-        if (!m) throw validationError([issue('coverMediaId', 'invalid_reference')]);
-      }
-      if (input.slug !== undefined && input.slug !== post.slug) {
-        const [clash] = await tx.select({ id: cmsPosts.id }).from(cmsPosts).where(and(eq(cmsPosts.kind, post.kind), eq(cmsPosts.slug, input.slug), ne(cmsPosts.id, id)));
-        if (clash) throw cmsError('cms_slug_taken', { slug: input.slug });
-      }
-      if (isPostLive(post)) {
-        await movePost(tx, post, { kind: post.kind, slug: input.slug ?? post.slug, categoryId: input.categoryId !== undefined ? input.categoryId : post.categoryId });
-      }
-      const [row] = await tx.update(cmsPosts)
-        .set({ ...input, draftRev: sql`${cmsPosts.draftRev} + 1`, updatedAt: sql`now()`, updatedBy: by })
-        .where(eq(cmsPosts.id, id))
-        .returning({ draftRev: cmsPosts.draftRev, updatedAt: cmsPosts.updatedAt })
-        .catch((e: unknown) => {
-          if (pgError(e)?.code === '23505') throw cmsError('cms_slug_taken', { slug: input.slug });
-          throw e;
-        });
-      // the live post shows every field but the Markdown draft
-      const liveFields = isPostLive(post) ? Object.keys(input).filter((k) => k !== 'bodyMd') : [];
-      if (liveFields.length) await bumpSiteEpoch(tx);
-      return { ...row!, liveFields };
+      return this.writeDraft(tx, post, input, by);
     });
     // a change the live site shows at once (no «نشر») is recorded like a publish
     if (out.liveFields.length) void platformAuditLog('cms.post.update_live', null, { postId: id, fields: out.liveFields });
     return { draftRev: out.draftRev, draftUpdatedAt: out.updatedAt.toISOString() };
+  }
+
+  /**
+   * Save the editor's fields of a post (inside the caller's transaction, the row locked and its revision checked):
+   * category, cover, slug checks, the 301s of a live post's new address, the epoch when the live post changed. Returns
+   * the live fields written (the caller audits them). Also cli/cms-sync.ts's way to write a post.
+   */
+  async writeDraft(tx: PlatformConn, post: PostRow, input: SavePostDraftInput, by: number | null): Promise<{ draftRev: number; updatedAt: Date; liveFields: string[] }> {
+    await assertCategory(tx, post.kind, input.categoryId);
+    if (input.coverMediaId) {
+      const [m] = await tx.select({ id: cmsMedia.id }).from(cmsMedia).where(and(eq(cmsMedia.id, input.coverMediaId), isNull(cmsMedia.deletedAt)));
+      if (!m) throw validationError([issue('coverMediaId', 'invalid_reference')]);
+    }
+    if (input.slug !== undefined && input.slug !== post.slug) {
+      const [clash] = await tx.select({ id: cmsPosts.id }).from(cmsPosts).where(and(eq(cmsPosts.kind, post.kind), eq(cmsPosts.slug, input.slug), ne(cmsPosts.id, post.id)));
+      if (clash) throw cmsError('cms_slug_taken', { slug: input.slug });
+    }
+    if (isPostLive(post)) {
+      await movePost(tx, post, { kind: post.kind, slug: input.slug ?? post.slug, categoryId: input.categoryId !== undefined ? input.categoryId : post.categoryId });
+    }
+    const [row] = await tx.update(cmsPosts)
+      .set({ ...input, draftRev: sql`${cmsPosts.draftRev} + 1`, updatedAt: sql`now()`, updatedBy: by })
+      .where(eq(cmsPosts.id, post.id))
+      .returning({ draftRev: cmsPosts.draftRev, updatedAt: cmsPosts.updatedAt })
+      .catch((e: unknown) => {
+        if (pgError(e)?.code === '23505') throw cmsError('cms_slug_taken', { slug: input.slug });
+        throw e;
+      });
+    // the live post shows every field but the Markdown draft
+    const liveFields = isPostLive(post) ? Object.keys(input).filter((k) => k !== 'bodyMd') : [];
+    if (liveFields.length) await bumpSiteEpoch(tx);
+    return { ...row!, liveFields };
   }
 
   /** POST API.platform.cms.postPublish */
