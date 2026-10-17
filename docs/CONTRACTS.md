@@ -3334,3 +3334,75 @@ initial **986.49 kB** (238.91 kB transferred) against 985.85 kB: +0.64 kB in the
 isConsole / siteOrigin / consoleOrigin signals, the `consoleOnly` guard on eight routes and the restore check; no new
 chunk. `codemod-lucide --check`: the same two pre-existing findings as int (`json-widget-validators.ts`,
 `public-link-icons.spec.ts`).
+
+## Phase 7 — P7-F campaign kit (as built; `p7-f-campaign`, from int 76502ac)
+
+docs/CAMPAIGNS.md is the owner's document (the kit, the copy, the keywords, the audiences, UTM, the plan, measurement,
+the launch checklist); this section is the contract.
+
+**Owned (new files only):** `scripts/campaign/**` (`kit.ts` the creative data, `copy.ts` the words and the plan,
+`render.ts`, `docs.ts`, `check.ts`, `zip.ts`, `run.sh`, `tsconfig.json`, `compose/{kit.css,kit.js,static.html,video.html}`),
+`scripts/test/campaign.spec.ts`, `docs/CAMPAIGNS.md`, `docs/campaigns/*.csv`. **No cross-WP edit; no dependency added**
+(Playwright 1.63 with `channel:'chrome'`, `@fontsource-variable/rubik`, ffmpeg; the ZIP writer is built in). No app,
+API, migration or deploy change: nothing ships. The binaries stay in `.tmp/campaign/` (ignored).
+
+**Inputs read, never written:** P7-D's showcase output — `.tmp/showcase/shots/<ar|en>-<desk|phone>/<key>.png` and
+`.tmp/showcase/clips/<name>.mp4` (`SHOWCASE_DIR`, else `<repo>/.tmp/showcase`, else `~/ecms-wt/s-p7d/.tmp/showcase`).
+Shot keys used: `feat.reminders.absences`, `feat.whatsapp-chat.{thread-phone,inbox}`, `feat.whatsapp-business.ticks`,
+`feat.attendance.{cards,sheet}`, `feat.reception.{card,receipt}`, `feat.payments.{student,overdue}`,
+`feat.center-website.{public,theme}`, `feat.portal.student-phone`, `feat.marks.results-phone`, `feat.dashboard.home`;
+clips `absence-send`, `chat-reply`, `kiosk-scan`, `dashboard`, `reception-collect`, `website-publish`, `marks-results`.
+A renamed key fails `render.ts` at its first step (the missing files are listed).
+
+**What other WPs' contracts this kit relies on** (a change there must update `copy.ts` / CAMPAIGNS.md):
+- P7-B: the console labels quoted in the launch checklist («المحتوى» → «الموافقة والتحليلات» → «التحليلات», the
+  vendor sections, «رمز الاختبار», «تحميل أدوات الإعلانات في المتصفح», `/health` → «تتبّع الإعلانات», the dashboard
+  card «حسب المصدر — آخر 30 يومًا» and its four columns); the event map (TikTok `Lead` / `Purchase`); the channel rule
+  (`utmChannel`: facebook / instagram → meta, google → google, tiktok → tiktok, click ids first); the kept query keys
+  (`TRACKING_QUERY_KEYS`: the five `utm_*` + gclid / gbraid / wbraid / fbclid / ttclid).
+- P7-A: the console on `https://admin.ecms.tadreb.live` (paths without `/admin`).
+- P7-E: the landing pages `/p/whatsapp-messages`, `/p/attendance-reception`, `/p/fees-receipts`, `/p/center-website`
+  and their English twins under `/en/p/…` (used by the English ads; if P7-E publishes no English landing, point those
+  ads at `/en` and `/en/pricing` in `copy.ts landing()`).
+
+**Decisions (recorded for the lead):**
+- **Video capture:** the brief named a CDP screencast; the renderer steps the composition in virtual time (1/30 s) and
+  grabs each frame with CDP `Page.captureScreenshot`, because a live `Page.startScreencast` drops and repeats frames
+  while Chrome decodes the clip frames under load. Every MP4 frame is exact and the run is repeatable; ~25 s of
+  rendering per 15 s of video with 5 workers.
+- **Clips as frames:** each clip is decoded once to 30 fps JPEG frames (`.tmp/campaign/work/clips/`), swapped per frame
+  in the stage — Chrome's seek on a long-GOP H.264 would decode from the last keyframe on every frame.
+- **The kiosk clip's real clock** (docs/SHOWCASE.md §4: the capture's late-evening hour) is hidden under the screen's
+  own flat background (`KIOSK_MASKS`): the clock and the greeting's time line. Nothing is redrawn or altered.
+- **English videos** (WhatsApp, all-in-one) are cut from the real English screenshots with the camera (the clips exist
+  in Arabic only); Arabic videos use the real clips.
+- **On-image text share** = the sum of the tight client rects of every overlay text line ÷ the picture, measured in the
+  page (Meta's / Google's ≤ 20% guidance); the screenshots' own interface text is not overlay. Kit: 6.3–12.5%.
+- **9:16 safe zone** = the union of Meta Reels / Stories and TikTok: top 270, bottom 670, left 64, right 140 px
+  (physical, whatever the language).
+- **UTM:** `utm_source=facebook` for every Meta ad (Advantage+ placements mix Facebook and Instagram in one ad set; the
+  split is Ads Manager's placement breakdown); `instagram` only for an Instagram-only ad set. `utm_content` carries
+  the feed asset's ratio. Names follow the convention so the platforms' macros (`{{campaign.name}}`, `{{ad.name}}`,
+  `__CAMPAIGN_NAME__`, `__CID_NAME__`) produce the values. The month token is `202611` (`CAMPAIGN_MONTH` regenerates).
+- **Budget:** planned 14,000 EGP of the 15,000 ceiling (platform daily overspend), 10% reserve in every phase; Meta
+  weeks 1–2 on Traffic (landing page views) then a new Leads campaign; TikTok's 10% spent at the account's minimum
+  ad-group budget as a lifetime burst, or carried to month 2 when it buys fewer than 3 days (TikTok's minimum is not
+  assumed). No CPA, CPL or result is assumed: the kill / scale rules use the owner's target T read from the console.
+- **CSVs:** UTF-8 with a BOM (Excel), RFC 4180 quoting, LF rows (the repository stores LF: `core.autocrlf=input`).
+
+**Gates (2026-10-18):**
+- `scripts/campaign/run.sh --workers 4` from a clean `.tmp/campaign`: **exit 0 in 14 min 24 s** — copy checks, CSVs and
+  CAMPAIGNS.md current, **90 files rendered, 0 failing** their spec, the kit check, the zip.
+- The kit: **60 images** (6 concepts × AR/EN × 1080², 1080 × 1350, 1080 × 1920, 1200 × 628, 1200²; 0.17–0.45 MB each;
+  on-image text 6.3–12.5%), **2 logos** (1200², 1200 × 300), **28 videos** (5 Arabic concepts + 2 English × 9:16 15 s,
+  9:16 30 s, 1:1 15 s, 16:9 30 s; H.264 High, yuv420p, 30/1 fps, exactly 15.000 / 30.000 s, no audio track,
+  faststart; 0.74–7.10 MB): 117.4 MB. `.tmp/campaign/ECMS-Pro-campaign-kit-2026-10-18.zip`: 148 entries, 200.7 MB
+  (meta 48 images + 28 videos, google 24 images + 7 videos + 2 logos, tiktok 12 images + 14 videos, the CSVs,
+  manifest.csv, CAMPAIGNS.md, README.txt); `unzip -t` and Python's `zipfile.testzip()` clean.
+- `check.ts`: 8 RSAs (120 headlines ≤ 30, 32 descriptions ≤ 90, all counted), 64 keywords, 53 negatives (none blocks
+  a keyword), 22 Meta ads, 9 TikTok ads, 39 ready URLs, the MSA lint and the claims guard over every visible text,
+  the budget (month 1 and month 2 project 13,984 EGP with every reserve spent, ceiling 15,000), the 10 CSVs in sync.
+- vitest `scripts/test/campaign.spec.ts` 7/7; `tsc -p scripts/campaign/tsconfig.json --noUnusedLocals
+  --noUnusedParameters` clean.
+- Looked at: every static (all 60 + logos) and the scene-middle / scene-end samples of all 28 videos
+  (`.tmp/campaign/work/samples/`).

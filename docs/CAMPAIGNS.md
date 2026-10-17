@@ -18,8 +18,8 @@ scripts/campaign/run.sh             # [--only <name part>] [--workers 4] [--no-v
 ```
 
 `run.sh` = the copy checks (`check.ts`) → the CSVs and the generated blocks are current (`docs.ts --check`) → the
-statics, logos and videos (`render.ts`) → the kit check (`check.ts --kit`) → the zip (`zip.ts`). About 10 minutes on
-this machine (the videos are most of it). It needs no database and no stack: only the showcase's output
+statics, logos and videos (`render.ts`) → the kit check (`check.ts --kit`) → the zip (`zip.ts`). About 15 minutes on
+this machine from a clean `.tmp/campaign` (the 62 pictures take seconds; the 28 videos the rest). It needs no database and no stack: only the showcase's output
 (`.tmp/showcase/{shots,clips}` here, else `~/ecms-wt/s-p7d/.tmp/showcase`, or `SHOWCASE_DIR`), Google Chrome
 (`/usr/bin/google-chrome`: Playwright's own Chromium cannot decode H.264) and ffmpeg ≥ 6 with libx264.
 
