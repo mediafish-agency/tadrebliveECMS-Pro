@@ -2949,8 +2949,12 @@ The `messages` description now covers WhatsApp Business and the chats.
 - The full vitest run is recorded in the report.
 
 **Owner items:**
-- (a) WhatsApp Business is listed for `demo` only. The site sells it as included, with «تواصل معنا ليُتاح لمركزك».
-  List more centers in /admin (`whatsapp`) once `docs/WHATSAPP.md` §14 allows.
+- (a) Production's `platform_settings` (read 2026-10-17): `whatsapp` and `portal` are both `{"allCenters": true}`, signup
+  is `instant`, and the lifecycle is exactly DEFAULT_LIFECYCLE. So the copy says that every center turns WhatsApp
+  Business and the portal on itself, in «إعدادات المركز» («واتساب للأعمال»: its own Meta app and number → «اختبار
+  الاتصال» → «حفظ» → «ضبط الاستقبال تلقائيًا» → «إرسال القوالب للمراجعة» → the owner accepts the notice → «تفعيل»).
+  Help in connecting is offered on the sales WhatsApp. The open legal items of `docs/WHATSAPP.md` §14 and
+  `docs/PORTAL.md` §13 remain the owner's.
 - (b) Add the two new «تشمل الباقة» lines to the production plan in /admin. `cms-sync` does not touch plans.
 - (c) If the lifecycle timers or the signup mode change, the timeline / FAQ / help 16 numbers and the step-1 text follow
   them.

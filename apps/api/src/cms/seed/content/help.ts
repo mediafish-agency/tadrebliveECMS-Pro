@@ -942,7 +942,7 @@ export const HELP_ARTICLES: readonly SeedArticle[] = [
       ar: md(
         'يرسل مركزك رسائله من رقمه الخاص على واتساب للأعمال مباشرةً، مع حالة الإرسال والتسليم والقراءة، ويستقبل ردود أولياء الأمور والطلاب في «محادثات واتساب». يربط المركز رقمه من خلال حسابه الخاص لدى Meta ويتعاقد معها مباشرةً، وتحاسبه Meta على رسائل القوالب حسب أسعارها. لا يضيف ECMS Pro أي رسوم على الرسائل.',
         '',
-        '> **قبل أن تبدأ:** يظهر قسم «واتساب للأعمال» في «إعدادات المركز» بعد أن تتيحه المنصة لمركزك، فتواصل مع الدعم الفني لإتاحته. يجري الربط مالك المركز أو مدير المركز، ويقبل مالك المركز وحده إشعار معالجة البيانات.',
+        '> **قبل أن تبدأ:** يربط مالك المركز أو مدير المركز الرقم بنفسه من «إعدادات المركز» ← «واتساب للأعمال»، ويقبل مالك المركز وحده إشعار معالجة البيانات. وإن احتجت مساعدة في الربط، فريقنا معك عبر [واتساب](https://wa.me/201125353363).',
         '',
         '### ما تحتاج إليه',
         '',
@@ -1030,7 +1030,7 @@ export const HELP_ARTICLES: readonly SeedArticle[] = [
       en: md(
         'Your center sends its messages from its own WhatsApp Business number directly, with sent, delivered and read statuses, and receives the replies of guardians and students in “WhatsApp chats”. The center connects its number through its own Meta account and contracts with Meta directly; Meta charges the center for template messages at its own prices. ECMS Pro adds no fee for messages.',
         '',
-        '> **Before you start:** the “WhatsApp Business” section appears in “Center settings” once the platform makes it available to your center, so contact support to have it enabled. The center’s owner or administrator connects the number; only the owner accepts the data processing notice.',
+        '> **Before you start:** the center’s owner or administrator connects the number themselves under “Center settings” → “WhatsApp Business”; only the owner accepts the data processing notice. If you need help connecting, our team is with you on [WhatsApp](https://wa.me/201125353363).',
         '',
         '### What you need',
         '',
@@ -1268,7 +1268,7 @@ export const HELP_ARTICLES: readonly SeedArticle[] = [
       ar: md(
         'بوابة الطلاب وأولياء الأمور صفحة على رابط مركزك، مثل `alnour.ecms.tadreb.live/portal`، يدخلها ولي الأمر برقم محموله المسجّل لدى المركز، فيرى بيانات أبنائه في المركز: الحضور، والتسميع والواجب، والاختبارات المنشورة، والنتائج، والمواعيد، والمنصة التعليمية، والمستحقات إن أردت. البوابة للاطلاع فقط: لا يمكن تعديل أي بيانات منها.',
         '',
-        '> **قبل أن تبدأ:** البوابة متوقفة لكل مركز حتى يفعّلها. يظهر قسم «بوابة الطلاب وأولياء الأمور» في «إعدادات المركز» بعد أن تتيحه المنصة لمركزك؛ وإن لم تجده فتواصل مع الدعم الفني. يعدّل الإعدادات من لديه صلاحية «إدارة بوابة الطلاب وأولياء الأمور»، ويقبل مالك المركز وحده إشعار معالجة البيانات.',
+        '> **قبل أن تبدأ:** البوابة متوقفة في كل مركز حتى يفعّلها بنفسه من «إعدادات المركز» ← «بوابة الطلاب وأولياء الأمور». يعدّل الإعدادات من لديه صلاحية «إدارة بوابة الطلاب وأولياء الأمور»، ويقبل مالك المركز وحده إشعار معالجة البيانات.',
         '',
         '### ١. اقبل إشعار معالجة البيانات',
         '',
@@ -1336,7 +1336,7 @@ export const HELP_ARTICLES: readonly SeedArticle[] = [
       en: md(
         'The student and guardian portal is a page on your center’s address, such as `alnour.ecms.tadreb.live/portal`, where a guardian signs in with the mobile number the center has on record and sees their children’s data at the center: attendance, recitation and homework, published exams, results, the schedule, the learning platform, and dues if you choose. The portal is read-only: no data can be changed from it.',
         '',
-        '> **Before you start:** the portal is off for every center until it turns it on. The “Student & guardian portal” section appears in “Center settings” once the platform makes it available to your center; if you cannot find it, contact support. Users with “Manage the student and guardian portal” change the settings; only the center’s owner accepts the data processing notice.',
+        '> **Before you start:** the portal is off at every center until the center turns it on itself under “Center settings” → “Student & guardian portal”. Users with “Manage the student and guardian portal” change the settings; only the center’s owner accepts the data processing notice.',
         '',
         '### 1. Accept the data processing notice',
         '',

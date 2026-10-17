@@ -11,7 +11,7 @@ excerpt_en: Guardians sign in with their mobile number to follow attendance, mar
 
 بوابة الطلاب وأولياء الأمور صفحة على رابط مركزك، مثل `alnour.ecms.tadreb.live/portal`، يدخلها ولي الأمر برقم محموله المسجّل لدى المركز، فيرى بيانات أبنائه في المركز: الحضور، والتسميع والواجب، والاختبارات المنشورة، والنتائج، والمواعيد، والمنصة التعليمية، والمستحقات إن أردت. البوابة للاطلاع فقط: لا يمكن تعديل أي بيانات منها.
 
-> **قبل أن تبدأ:** البوابة متوقفة لكل مركز حتى يفعّلها. يظهر قسم «بوابة الطلاب وأولياء الأمور» في «إعدادات المركز» بعد أن تتيحه المنصة لمركزك؛ وإن لم تجده فتواصل مع الدعم الفني. يعدّل الإعدادات من لديه صلاحية «إدارة بوابة الطلاب وأولياء الأمور»، ويقبل مالك المركز وحده إشعار معالجة البيانات.
+> **قبل أن تبدأ:** البوابة متوقفة في كل مركز حتى يفعّلها بنفسه من «إعدادات المركز» ← «بوابة الطلاب وأولياء الأمور». يعدّل الإعدادات من لديه صلاحية «إدارة بوابة الطلاب وأولياء الأمور»، ويقبل مالك المركز وحده إشعار معالجة البيانات.
 
 ### ١. اقبل إشعار معالجة البيانات
 
@@ -80,7 +80,7 @@ excerpt_en: Guardians sign in with their mobile number to follow attendance, mar
 
 The student and guardian portal is a page on your center’s address, such as `alnour.ecms.tadreb.live/portal`, where a guardian signs in with the mobile number the center has on record and sees their children’s data at the center: attendance, recitation and homework, published exams, results, the schedule, the learning platform, and dues if you choose. The portal is read-only: no data can be changed from it.
 
-> **Before you start:** the portal is off for every center until it turns it on. The “Student & guardian portal” section appears in “Center settings” once the platform makes it available to your center; if you cannot find it, contact support. Users with “Manage the student and guardian portal” change the settings; only the center’s owner accepts the data processing notice.
+> **Before you start:** the portal is off at every center until the center turns it on itself under “Center settings” → “Student & guardian portal”. Users with “Manage the student and guardian portal” change the settings; only the center’s owner accepts the data processing notice.
 
 ### 1. Accept the data processing notice
 

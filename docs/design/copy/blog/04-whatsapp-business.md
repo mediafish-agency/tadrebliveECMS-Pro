@@ -51,7 +51,7 @@ excerpt_en: Connect your center’s WhatsApp Business number: messages go out in
 
 ### كيف تبدأ
 
-تواصل معنا ليُتاح واتساب للأعمال لمركزك، ثم اتبع الدليل خطوة بخطوة في [ربط رقم المركز على واتساب للأعمال](/help/messages/whatsapp-business): التطبيق، والرقم، ورمز الوصول، ثم الاستقبال والقوالب والتفعيل. ولمعرفة طريقة الرد على أولياء الأمور، راجع [محادثات واتساب](/help/messages/whatsapp-chat).
+افتح «إعدادات المركز» ← «واتساب للأعمال»، واتبع الدليل خطوة بخطوة في [ربط رقم المركز على واتساب للأعمال](/help/messages/whatsapp-business): اربط تطبيق Meta الخاص بمركزك ورقمه، ثم «اختبار الاتصال» و«حفظ»، و«ضبط الاستقبال تلقائيًا»، و«إرسال القوالب للمراجعة»، ثم يقبل مالك المركز إشعار معالجة البيانات وتضغط «تفعيل». ولمعرفة طريقة الرد على أولياء الأمور، راجع [محادثات واتساب](/help/messages/whatsapp-chat). وإن احتجت مساعدة في الربط، فريقنا معك عبر [واتساب](https://wa.me/201125353363).
 
 ## English
 
@@ -93,4 +93,4 @@ Everything works as it does today: the tap opens a WhatsApp chat on the staff me
 
 ### How to start
 
-Contact us to have WhatsApp Business made available to your center, then follow the step-by-step guide [Connect your center’s WhatsApp Business number](/help/messages/whatsapp-business): the app, the number and the access token, then receiving, templates and activation. To see how your team answers parents, read [WhatsApp chats](/help/messages/whatsapp-chat).
+Open “Center settings” → “WhatsApp Business” and follow the step-by-step guide [Connect your center’s WhatsApp Business number](/help/messages/whatsapp-business): connect your center’s own Meta app and number, press “Test connection” and “Save”, then “Set up receiving automatically” and “Submit templates for review”; the center owner accepts the data processing notice, and you press “Enable”. To see how your team answers parents, read [WhatsApp chats](/help/messages/whatsapp-chat). If you need help connecting, our team is with you on [WhatsApp](https://wa.me/201125353363).

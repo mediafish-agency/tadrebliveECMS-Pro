@@ -11,7 +11,7 @@ excerpt_en: Step by step: the Meta account, the app, the number and a permanent 
 
 يرسل مركزك رسائله من رقمه الخاص على واتساب للأعمال مباشرةً، مع حالة الإرسال والتسليم والقراءة، ويستقبل ردود أولياء الأمور والطلاب في «محادثات واتساب». يربط المركز رقمه من خلال حسابه الخاص لدى Meta ويتعاقد معها مباشرةً، وتحاسبه Meta على رسائل القوالب حسب أسعارها. لا يضيف ECMS Pro أي رسوم على الرسائل.
 
-> **قبل أن تبدأ:** يظهر قسم «واتساب للأعمال» في «إعدادات المركز» بعد أن تتيحه المنصة لمركزك، فتواصل مع الدعم الفني لإتاحته. يجري الربط مالك المركز أو مدير المركز، ويقبل مالك المركز وحده إشعار معالجة البيانات.
+> **قبل أن تبدأ:** يربط مالك المركز أو مدير المركز الرقم بنفسه من «إعدادات المركز» ← «واتساب للأعمال»، ويقبل مالك المركز وحده إشعار معالجة البيانات. وإن احتجت مساعدة في الربط، فريقنا معك عبر [واتساب](https://wa.me/201125353363).
 
 ### ما تحتاج إليه
 
@@ -100,7 +100,7 @@ excerpt_en: Step by step: the Meta account, the app, the number and a permanent 
 
 Your center sends its messages from its own WhatsApp Business number directly, with sent, delivered and read statuses, and receives the replies of guardians and students in “WhatsApp chats”. The center connects its number through its own Meta account and contracts with Meta directly; Meta charges the center for template messages at its own prices. ECMS Pro adds no fee for messages.
 
-> **Before you start:** the “WhatsApp Business” section appears in “Center settings” once the platform makes it available to your center, so contact support to have it enabled. The center’s owner or administrator connects the number; only the owner accepts the data processing notice.
+> **Before you start:** the center’s owner or administrator connects the number themselves under “Center settings” → “WhatsApp Business”; only the owner accepts the data processing notice. If you need help connecting, our team is with you on [WhatsApp](https://wa.me/201125353363).
 
 ### What you need
 
