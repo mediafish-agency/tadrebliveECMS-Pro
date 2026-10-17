@@ -98,6 +98,7 @@ GET     /api/platform/cms/media  platform  can=cms:edit  MediaController.list
 POST    /api/platform/cms/media  platform  can=media:manage  MediaController.upload
 DELETE  /api/platform/cms/media/:id  platform  can=media:manage  MediaController.remove
 PATCH   /api/platform/cms/media/:id  platform  can=media:manage  MediaController.update
+POST    /api/platform/cms/media/video  platform  can=media:manage  MediaController.uploadVideo
 POST    /api/platform/cms/media/youtube-poster  platform  can=cms:edit  MediaController.poster
 GET     /api/platform/cms/pages  platform  can=cms:edit  CmsController.listPages
 POST    /api/platform/cms/pages  platform  can=cms:edit  CmsController.createPage
