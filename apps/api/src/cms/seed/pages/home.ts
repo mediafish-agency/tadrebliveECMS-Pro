@@ -381,8 +381,8 @@ const security = section('homesafe', 'feature-grid', 'cards', {
   columns: 3,
   items: [
     safe('database', ['قاعدة بيانات لكل مركز', 'A database for every center'], [
-      'بيانات مركزك في قاعدة بيانات خاصة به، منفصلة تمامًا عن المراكز الأخرى، وتصدّر أي قائمة منها في أي وقت.',
-      'Your center’s data lives in a database of its own, fully separate from other centers, and you can export any list at any time.',
+      'بيانات مركزك في قاعدة بيانات خاصة به، منفصلة تمامًا عن المراكز الأخرى، وتستطيع تصدير أي قائمة منها.',
+      'Your center’s data lives in a database of its own, fully separate from other centers, and you can export any list from it.',
     ]),
     safe('shield-check', ['لكل مستخدم ما يحتاجه فقط', 'Each user sees only what they need'], [
       'أدوار وصلاحيات لكل شاشة. المدرس لا يرى المبالغ، ولا يرى محادثات واتساب.',
@@ -478,8 +478,8 @@ const faq = section('homefaq', 'faq', 'two-columns', {
   items: [
     qa('هل أحتاج إلى بطاقة دفع لبدء التجربة؟', 'لا. تبدأ التجربة دون أي بيانات دفع، وتستمر 14 يومًا بكل المزايا. وعند انتهائها تختار الدفع الشهري أو السنوي.',
       'Do I need a payment card to start the trial?', 'No. The trial starts without any payment details and lasts 14 days with every feature. When it ends, you choose to pay monthly or yearly.'),
-    qa('ماذا يحدث لبياناتي بعد انتهاء التجربة؟', 'تبقى بياناتك كما هي. اشترك في أي وقت لتكمل العمل دون انقطاع. ولا نحذف بيانات أي مركز تلقائيًا.',
-      'What happens to my data after the trial?', 'It stays as it is. Subscribe at any time to carry on without interruption. We never delete a center’s data automatically.'),
+    qa('ماذا يحدث لبياناتي بعد انتهاء التجربة؟', 'تبقى بياناتك كما هي. اشترك قبل انتهاء مهلة السداد لتكمل العمل دون انقطاع، أو بعدها في أي وقت ليعود كل شيء كما كان. ولا تُحذف قاعدة بيانات أي مركز تلقائيًا.',
+      'What happens to my data after the trial?', 'It stays as it is. Subscribe before the grace period ends to carry on without interruption, or at any time after that to get everything back. A center’s database is never deleted automatically.'),
     qa('كيف تصل الرسائل إلى أولياء الأمور؟',
       'من رقم مركزك على واتساب للأعمال إذا ربطته: تُرسل الرسالة بضغطة أو تلقائيًا، وتظهر حالة التسليم والقراءة. وإن لم تربطه، يفتح النظام محادثة واتساب من جهاز الموظف والرسالة مكتوبة. وفي الحالتين يُسجَّل كل ما أُرسل حتى لا يتكرر.',
       'How do messages reach parents?',

@@ -117,8 +117,8 @@ export const PRICING_PAGE: SeedPage = {
           { icon: 'eye', visual: null, when: l('ثم 7 أيام', 'Then 7 days'), title: l('للقراءة فقط', 'Read-only'),
             text: l('تتصفح بياناتك وتصدّرها، دون إضافة أو تعديل.', 'You can browse and export your data, but not add or change anything.') },
           { icon: 'lock', visual: null, when: l('حتى تشترك', 'Until you subscribe'), title: l('يُغلق المركز', 'The center is locked'),
-            text: l('ويبقى بإمكان مالك المركز الدخول والدفع في أي وقت، وبياناتك محفوظة. لا نحذف بيانات أي مركز تلقائيًا.',
-              'The center owner can still sign in and pay at any time, and your data is kept. We never delete a center’s data automatically.') },
+            text: l('ويبقى بإمكان مالك المركز الدخول والدفع في أي وقت، وتبقى قاعدة بيانات مركزك محفوظة، فلا تُحذف تلقائيًا.',
+              'The center owner can still sign in and pay at any time, and your center’s database is kept: it is never deleted automatically.') },
         ],
       }, { band: 'paper' }),
       // online payment through Odoo's pay page with Fawry (docs/BILLING.md §1): the four methods

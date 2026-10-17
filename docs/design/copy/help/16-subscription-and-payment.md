@@ -51,7 +51,7 @@ excerpt_en: From “Subscribe now” to the invoice: the billing period, billing
 
 ### إذا تأخر الدفع
 
-يعمل مركزك بكل مزاياه خلال «مهلة السداد»: سبعة أيام بعد نهاية الفترة المدفوعة، وثلاثة أيام بعد نهاية الفترة التجريبية. بعدها يصبح المركز «للقراءة فقط» سبعة أيام: تعرض البيانات وتصدّرها دون تعديلها. ثم يُغلق المركز، ويبقى بإمكان مالك المركز الدخول إلى صفحة «اشتراك المركز» والدفع في أي وقت، فيعود كل شيء كما كان. بياناتك محفوظة، ولا نحذف بيانات أي مركز تلقائيًا.
+يعمل مركزك بكل مزاياه خلال «مهلة السداد»: سبعة أيام بعد نهاية الفترة المدفوعة، وثلاثة أيام بعد نهاية الفترة التجريبية. بعدها يصبح المركز «للقراءة فقط» سبعة أيام: تعرض البيانات وتصدّرها دون تعديلها. ثم يُغلق المركز، ويبقى بإمكان مالك المركز الدخول إلى صفحة «اشتراك المركز» والدفع في أي وقت، فيعود كل شيء كما كان. وتبقى قاعدة بيانات مركزك محفوظة، فلا تُحذف تلقائيًا.
 
 ### إلغاء اشتراك المركز
 
@@ -103,7 +103,7 @@ After paying you come back to the “Center subscription” page: “Confirming 
 
 ### If a payment is late
 
-Your center keeps every feature during the grace period: seven days after a paid period ends, and three days after the trial ends. Then the center becomes “Read-only” for seven days: you can view and export the data but not change it. Then the center is locked, and the center’s owner can still open the “Center subscription” page and pay at any time to restore everything. Your data is kept, and we never delete a center’s data automatically.
+Your center keeps every feature during the grace period: seven days after a paid period ends, and three days after the trial ends. Then the center becomes “Read-only” for seven days: you can view and export the data but not change it. Then the center is locked, and the center’s owner can still open the “Center subscription” page and pay at any time to restore everything. Your center’s database is kept: it is never deleted automatically.
 
 ### Cancelling the center’s subscription
 

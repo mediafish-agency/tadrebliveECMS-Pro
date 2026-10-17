@@ -41,8 +41,8 @@ export const ABOUT_PAGE: SeedPage = {
             'Parents are partners', 'Absence messages, session marks and exam results from the center’s own number, plus a results link and a portal parents follow on their phones.'),
           belief('message-circle', 'المركز يتكلم برقمه', 'رسائل أولياء الأمور تخرج من رقم المركز، وتعود ردودهم إلى صندوق واحد يراه فريقه، لا إلى هواتف الموظفين الشخصية.',
             'The center speaks with its own number', 'Messages to parents leave from the center’s number, and their replies come back to one inbox the team shares, not to the staff’s personal phones.'),
-          belief('database', 'بياناتك لك', 'قاعدة بيانات مستقلة لكل مركز، ونسخ احتياطية يومية، وتصدير لأي قائمة في أي وقت، ولا نحذف بيانات أي مركز تلقائيًا.',
-            'Your data is yours', 'A separate database for every center, daily backups, export of any list at any time, and we never delete a center’s data automatically.'),
+          belief('database', 'بياناتك لك', 'قاعدة بيانات مستقلة لكل مركز لا تُحذف تلقائيًا، ونسخ احتياطية يومية، وتصدير لأي قائمة.',
+            'Your data is yours', 'A separate database for every center, never deleted automatically, daily backups, and export of any list.'),
         ],
       }, { band: 'white' }),
       section('aboutwork', 'rich-text', 'narrow', {

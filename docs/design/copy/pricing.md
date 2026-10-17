@@ -74,7 +74,7 @@ Defaults from `docs/SAAS-DESIGN.md` §4 (editable lifecycle timers); the texts r
 | 2 | قبل نهايتها — نذكّرك — قبل انتهاء التجربة بسبعة أيام ثم بثلاثة ثم بيوم واحد، فتختار الدفع الشهري أو السنوي. | Before it ends — We remind you — Seven days, three days and one day before the trial ends, so you can choose monthly or yearly. |
 | 3 | بعد اليوم 14 — مهلة سداد 3 أيام — إن لم تشترك بعد، يعمل مركزك كالمعتاد ثلاثة أيام أخرى. | After day 14 — 3 days to pay — If you have not subscribed yet, your center works as usual for three more days. |
 | 4 | ثم 7 أيام — للقراءة فقط — تتصفح بياناتك وتصدّرها، دون إضافة أو تعديل. | Then 7 days — Read-only — You can browse and export your data, but not add or change anything. |
-| 5 | حتى تشترك — يُغلق المركز — ويبقى بإمكان مالك المركز الدخول والدفع في أي وقت، وبياناتك محفوظة. لا نحذف بيانات أي مركز تلقائيًا. | Until you subscribe — The center is locked — The center owner can still sign in and pay at any time, and your data is kept. We never delete a center’s data automatically. |
+| 5 | حتى تشترك — يُغلق المركز — ويبقى بإمكان مالك المركز الدخول والدفع في أي وقت، وتبقى قاعدة بيانات مركزك محفوظة، فلا تُحذف تلقائيًا. | Until you subscribe — The center is locked — The center owner can still sign in and pay at any time, and your center’s database is kept: it is never deleted automatically. |
 
 | Key | AR | EN |
 |---|---|---|

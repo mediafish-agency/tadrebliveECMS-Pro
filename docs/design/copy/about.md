@@ -25,7 +25,7 @@ beliefs, a `rich-text` «How we work», `cta-band`.
 | 3 | المال واضح ودقيق — لكل إيصال رقم، ولكل مبلغ أثر، ولا تُسجَّل الدفعة مرتين حتى لو انقطع الاتصال. والمدرس لا يرى المبالغ. | Money that is clear and exact — Every receipt has a number, every amount leaves a trace, and a payment is never recorded twice, even if the connection drops. Teachers never see the money. |
 | 4 | ولي الأمر شريك — رسالة الغياب، ودرجات الحصة، ونتيجة الاختبار من رقم المركز، ورابط نتائج وبوابة يتابع منهما ولي الأمر أبناءه على هاتفه. | Parents are partners — Absence messages, session marks and exam results from the center’s own number, plus a results link and a portal parents follow on their phones. |
 | 5 | المركز يتكلم برقمه — رسائل أولياء الأمور تخرج من رقم المركز، وتعود ردودهم إلى صندوق واحد يراه فريقه، لا إلى هواتف الموظفين الشخصية. | The center speaks with its own number — Messages to parents leave from the center’s number, and their replies come back to one inbox the team shares, not to the staff’s personal phones. |
-| 6 | بياناتك لك — قاعدة بيانات مستقلة لكل مركز، ونسخ احتياطية يومية، وتصدير لأي قائمة في أي وقت، ولا نحذف بيانات أي مركز تلقائيًا. | Your data is yours — A separate database for every center, daily backups, export of any list at any time, and we never delete a center’s data automatically. |
+| 6 | بياناتك لك — قاعدة بيانات مستقلة لكل مركز لا تُحذف تلقائيًا، ونسخ احتياطية يومية، وتصدير لأي قائمة. | Your data is yours — A separate database for every center, never deleted automatically, daily backups, and export of any list. |
 
 ## How we work
 
