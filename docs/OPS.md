@@ -1199,6 +1199,9 @@ node --env-file=.env dist/cli/cms-sync.js [--dry-run (default) | --apply] [--onl
    archive, and what it keeps because something still links to it), then `--apply --archive-removed`.
 
 **The way back:** the sync never deletes. A page's previous version is one «استعادة» away in `/admin/content` (then
-«نشر»); a whole run goes back with the platform database backup of step 1. A page an admin restored or edited is never
+«نشر»); a whole run goes back with the platform database backup of step 1 — **a last resort**: restoring the platform
+database also throws away every other platform write since the backup (signups, leads, subscriptions, invoices and
+payments, audit), so put pages back with «استعادة» and posts / globals by hand first, and restore the backup only with
+the owner, right after a failed run. A page an admin restored or edited is never
 overwritten by a later sync. Deleting a `cms_sync_state` row only makes the sync more careful (an item a user saved
 without changing it is then skipped).
