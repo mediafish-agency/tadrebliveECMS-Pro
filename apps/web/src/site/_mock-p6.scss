@@ -210,16 +210,21 @@
   .stage .stage-inbox { inline-size: 76%; inset-inline-start: auto; inset-inline-end: 4%; inset-block-end: 0; }
 }
 
-/* narrow frames: one column of each screen, at a legible size */
+/* narrow frames: one column of each screen, at a legible size — on phones, and in a feature page's two-column hero
+   just above its one-column breakpoint (the frame is ≈ 560px there) */
+@mixin p6-narrow($in) {
+  #{$in} .ui.chat { --chat-w: 52; --uh: var(--h-narrow, var(--h)); grid-template-columns: minmax(0, 1fr); }
+  #{$in} .ui.chat .chat-list { display: none; }
+  #{$in} .ui.csite { --csite-w: 52; --uh: var(--h-narrow, var(--h)); }
+  #{$in} .ui.csite :is(.cs-links, .cs-art, .cs-course:nth-child(n + 3), .cs-foot > span:nth-child(2)) { display: none; }
+  #{$in} .ui.csite :is(.cs-hero, .cs-courses) { grid-template-columns: minmax(0, 1fr); }
+  #{$in} .ui.subs { --subs-w: 52; --uh: var(--h-narrow, var(--h)); }
+  #{$in} .ui.subs .sb-grid { grid-template-columns: minmax(0, 1fr); }
+  #{$in} .ui.subs .sb-sub { display: none; }
+}
+@media (min-width: 1101px) and (max-width: 1240px) { @include p6-narrow('.hero-grid > .mock-fig'); }
 @media (max-width: 640px) {
-  :is(.tour, .rows, .mock-block, .hero-grid > .mock-fig) .ui.chat { --chat-w: 52; --uh: var(--h-narrow, var(--h)); grid-template-columns: minmax(0, 1fr); }
-  :is(.tour, .rows, .mock-block, .hero-grid > .mock-fig) .ui.chat .chat-list { display: none; }
-  :is(.tour, .rows, .mock-block, .hero-grid > .mock-fig) .ui.csite { --csite-w: 52; --uh: var(--h-narrow, var(--h)); }
-  :is(.tour, .rows, .mock-block, .hero-grid > .mock-fig) .ui.csite :is(.cs-links, .cs-art, .cs-course:nth-child(n + 3), .cs-foot > span:nth-child(2)) { display: none; }
-  :is(.tour, .rows, .mock-block, .hero-grid > .mock-fig) .ui.csite :is(.cs-hero, .cs-courses) { grid-template-columns: minmax(0, 1fr); }
-  :is(.tour, .rows, .mock-block, .hero-grid > .mock-fig) .ui.subs { --subs-w: 52; --uh: var(--h-narrow, var(--h)); }
-  :is(.tour, .rows, .mock-block, .hero-grid > .mock-fig) .ui.subs .sb-grid { grid-template-columns: minmax(0, 1fr); }
-  :is(.tour, .rows, .mock-block, .hero-grid > .mock-fig) .ui.subs .sb-sub { display: none; }
+  @include p6-narrow(':is(.tour, .rows, .mock-block, .hero-grid > .mock-fig)');
   /* phones: the phone at a legible size, its card under it (over the phone's empty foot), never beside it */
   .mock-fig.has-aside .phone-set { inline-size: min(300px, 76%); margin-inline: auto; }
   .mock-fig.has-aside .p6-aside { position: relative; inset: auto; inline-size: 88%; margin: -14% auto 0; }
