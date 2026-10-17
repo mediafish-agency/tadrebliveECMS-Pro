@@ -111,7 +111,7 @@
       } @else if (!sourcesAny()) {
         <p class="empty"><span class="empty-ico"><tui-icon icon="@tui.radar" /></span>{{ 'platform.dashboard.sources.empty' | transloco }}</p>
       } @else {
-        <div class="sources-wrap">
+        <div class="sources-wrap" tabindex="0" role="region" [attr.aria-label]="'platform.dashboard.sources.title' | transloco">
           <table class="sources">
             <thead>
               <tr>

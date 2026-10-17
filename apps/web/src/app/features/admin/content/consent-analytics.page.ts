@@ -93,7 +93,7 @@ export const VENDOR_SECTIONS: readonly VendorSection[] = [
   template: `
     <section class="page">
       <ecms-page-header [title]="'cms.consent.pageTitle' | transloco" [subtitle]="'cms.consent.pageSubtitle' | transloco" />
-      <tui-tabs class="tabs" [activeItemIndex]="tabs.indexOf(tab())" (activeItemIndexChange)="tab.set(tabs[$event]!)">
+      <tui-tabs class="tabs" role="tablist" [activeItemIndex]="tabs.indexOf(tab())" (activeItemIndexChange)="tab.set(tabs[$event]!)">
         @for (t of tabs; track t) {
           <button tuiTab type="button" role="tab" [attr.aria-selected]="tab() === t" [id]="'ca-tab-' + t" aria-controls="ca-panel">{{ ('cms.consent.tab.' + t) | transloco }}</button>
         }
