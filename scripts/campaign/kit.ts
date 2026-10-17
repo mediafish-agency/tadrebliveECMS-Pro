@@ -278,7 +278,7 @@ export const CUTS: Cut[] = [
       },
       {
         kind: 'pic', dur: 5.5, pic: shot('feat.reminders.absences', 'desk', 'browser', { ring: { x: 352, y: 664, w: 316, h: 62 }, en: { ring: { x: 2280, y: 664, w: 256, h: 62 } } }), ringAt: 2.2,
-        cam: [{ cx: 1500, cy: 900, z: 1.3 }, { cx: 1150, cy: 1000, z: 1.9 }],
+        cam: [{ cx: 1500, cy: 900, z: 1.3 }, { cx: 1060, cy: 1000, z: 1.9 }],
         caps: [
           { at: 0, to: 2.6, text: { ar: 'رسائل الغياب والمستحقات بضغطة', en: '' } },
           { at: 2.6, text: { ar: 'تم التسليم، تمت القراءة', en: '' } },
@@ -300,7 +300,7 @@ export const CUTS: Cut[] = [
       { kind: 'hook', dur: 2.4, title: { ar: '', en: 'Parents hear about an absence the same day' } },
       {
         kind: 'pic', dur: 4.4, pic: shot('feat.reminders.absences', 'desk', 'browser', { ring: { x: 352, y: 664, w: 316, h: 62 }, en: { ring: { x: 2280, y: 664, w: 256, h: 62 } } }), ringAt: 2.0,
-        cam: [{ cx: 1500, cy: 900, z: 1.3 }, { cx: 1150, cy: 1000, z: 1.9 }],
+        cam: [{ cx: 1500, cy: 900, z: 1.3 }, { cx: 1060, cy: 1000, z: 1.9 }],
         caps: [{ at: 0, text: { ar: '', en: 'Absence messages from your center’s number' } }],
       },
       {
@@ -316,7 +316,7 @@ export const CUTS: Cut[] = [
       { kind: 'hook', dur: 2.5, title: { ar: '', en: 'Parents hear about an absence the same day' }, sub: { ar: '', en: 'From your center’s own WhatsApp number' } },
       {
         kind: 'pic', dur: 6, pic: shot('feat.reminders.absences', 'desk', 'browser', { ring: { x: 352, y: 664, w: 316, h: 62 }, en: { ring: { x: 2280, y: 664, w: 256, h: 62 } } }), ringAt: 3.2,
-        cam: [{ cx: 1500, cy: 900, z: 1.25 }, { cx: 1150, cy: 1000, z: 1.9 }],
+        cam: [{ cx: 1500, cy: 900, z: 1.25 }, { cx: 1060, cy: 1000, z: 1.9 }],
         caps: [
           { at: 0, to: 3, text: { ar: '', en: 'Absence and fee messages in one tap' } },
           { at: 3, text: { ar: '', en: 'Delivered, then read' } },
