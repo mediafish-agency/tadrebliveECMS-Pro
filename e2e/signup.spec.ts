@@ -1,7 +1,7 @@
 /**
  * Self-signup through the front door (docs/SAAS-DESIGN.md §5.4, §9 Phase 1; docs/SALES.md):
  *  1. assisted (the live default until M1.3): the wizard in English → «طلبك وصل» → the request awaits approval in
- *     /admin/signups (the menu badge counts it; the dialog names the owner's language) → «اعتماد» provisions the center
+ *     the console's «طلبات التسجيل» (Phase 7: on the console's own host; the menu badge counts it; the dialog names the owner's language) → «اعتماد» provisions the center
  *     → the owner signs in on the new center in the signup's language → «ابدأ مركزك في خمس خطوات» on the home page;
  *  2. instant with OTP_DELIVERY=log (codes read from the fake Odoo's /__otp): the wizard in Arabic → the code →
  *     provisioning → «الدخول إلى مركزك» → the handoff lands the owner signed in on the center, the `#handoff=` fragment
@@ -97,12 +97,12 @@ test('assisted (default): the wizard → awaiting approval in /admin → «اع�
     await ctx.close();
   });
 
-  await test.step('/admin: the badge counts it; the dialog names English; «اعتماد» provisions the center', async () => {
+  await test.step('the console (Phase 7: its own host): the badge counts it; the dialog names English; «اعتماد» provisions the center', async () => {
     const { page, ctx, w } = await freshPage(browser);
     watches.push(w);
-    await signIn(page, `${DOOR.url}/admin`, DOOR.ownerEmail, DOOR.ownerPassword);
+    await signIn(page, DOOR.consoleUrl, DOOR.ownerEmail, DOOR.ownerPassword);
     await expect(page.getByTestId(TID.shell.navBadge('signups')).first()).toBeAttached();
-    await page.goto(`${DOOR.url}/admin/signups`);
+    await page.goto(`${DOOR.consoleUrl}/signups`);
     const row = page.getByTestId(TID.list.table).locator('tr', { hasText: slug }).first();
     await expect(row).toBeVisible();
     await row.click();

@@ -22,6 +22,10 @@
 #                          existing suites on `ng serve`, e.g. E2E_LINK_PORT=4300)
 #   E2E_WA_GRAPH_URL       the API's WA_GRAPH_URL (Phase 5: the fake Meta Graph, apps/api/test/fakes/fake-meta-graph.ts,
 #                          for the WhatsApp suites' part B); the API only — ecms-site runs in production mode (https only)
+#   E2E_CONSOLE_HOST       the console's own host (Phase 7, docs/PHASE7-PLAN.md §A: the API's CONSOLE_HOST; default
+#                          admin.ecms.localhost, the door's console block); `off` = no console host: the API as before Phase 7
+#                          and the door in platform_site (the console under /admin) — run the suites with the same value
+#   E2E_CONSOLE_ALSO_ON_PLATFORM  the API's transition flag (default false)
 # The API runs NODE_ENV=development: OTP_DELIVERY=log is refused in production, and the links it builds (the signup
 # handoff, receipt links) carry the door's port only in development. ecms-site runs NODE_ENV=production (Caddy serves
 # its assets; canonical URLs name https://<PLATFORM_HOST>). Needs a production web build made by the npm script, which
@@ -46,6 +50,9 @@ DB=${E2E_PLATFORM_DB:-ecms_platform_e2e}
 EMAIL=${E2E_PLATFORM_EMAIL:-admin@e2e.local}
 PASSWORD=${E2E_PLATFORM_PASSWORD:-E2e#Owner2026}
 FILES=$STATE/files
+CONSOLE=${E2E_CONSOLE_HOST:-admin.ecms.localhost}; [[ $CONSOLE == off ]] && CONSOLE=
+[[ -z $CONSOLE || $CONSOLE =~ ^[a-z0-9.-]+$ ]] || { echo "E2E_CONSOLE_HOST must be a host name or off"; exit 2; }
+ALSO=${E2E_CONSOLE_ALSO_ON_PLATFORM:-false}
 # ecms-site's DB URL: E2E_SITE_DATABASE_URL (the SELECT-only role ecms_site_ro, as production runs it), else empty = the
 # app's connection with read-only sessions (docs/SITE.md §2). The API reads SITE_DATABASE_URL only to know a site process
 # runs: without it cms/site-purge.ts sends no purge and a publish waits for ecms-site's 15 s poll, so the API always gets
@@ -101,8 +108,8 @@ create_db() {
 
 case "$CMD" in
   env)
-    printf 'E2E_PLATFORM_DB=%s\nAPI=127.0.0.1:%s\nSITE=127.0.0.1:%s\nODOO=127.0.0.1:%s\nDOOR=http://ecms.localhost:%s\nWEB_DEV=http://ecms.localhost:%s\nLINKS_PORT=%s\nE2E_PLATFORM_EMAIL=%s\n' \
-      "$DB" "$API_PORT" "$SITE_PORT" "$ODOO_PORT" "$DOOR_PORT" "$WEB_PORT" "$LINK_PORT" "$EMAIL" ;;
+    printf 'E2E_PLATFORM_DB=%s\nAPI=127.0.0.1:%s\nSITE=127.0.0.1:%s\nODOO=127.0.0.1:%s\nDOOR=http://ecms.localhost:%s\nCONSOLE=%s\nWEB_DEV=http://ecms.localhost:%s\nLINKS_PORT=%s\nE2E_PLATFORM_EMAIL=%s\n' \
+      "$DB" "$API_PORT" "$SITE_PORT" "$ODOO_PORT" "$DOOR_PORT" "${CONSOLE:+http://$CONSOLE:$DOOR_PORT}" "$WEB_PORT" "$LINK_PORT" "$EMAIL" ;;
   up)
     [[ -f $ROOT/apps/api/dist/main.js && -f $ROOT/apps/api/dist/site/main.js ]] || { echo "build the API first: npm run build:shared && npm run build:api"; exit 1; }
     [[ -f $ROOT/apps/web/dist/web/browser/assets/taiga-ui/icons/check.svg ]] \
@@ -113,12 +120,16 @@ case "$CMD" in
     start fake-odoo "$ODOO_PORT" "$ROOT" node apps/api/test/fakes/fake-odoo-server.ts --port "$ODOO_PORT"
     start api "$API_PORT" "$ROOT/apps/api" env PLATFORM_DB="$DB" SITE_PORT="$SITE_PORT" SITE_DATABASE_URL="$API_SITE_DB_URL" FILES_DIR="$FILES" DEV_WEB_PORT="$LINK_PORT" \
       OTP_DELIVERY=log ODOO_API_URL="http://127.0.0.1:$ODOO_PORT/ecms/api/v1" ODOO_ENV=test ECMS_INSTANCE_ID=e2e \
+      CONSOLE_HOST="$CONSOLE" CONSOLE_ALSO_ON_PLATFORM="$ALSO" \
       ${E2E_WA_GRAPH_URL:+WA_GRAPH_URL=$E2E_WA_GRAPH_URL} node --env-file=.env dist/main.js
     start site "$SITE_PORT" "$ROOT/apps/api" env NODE_ENV=production PLATFORM_DB="$DB" SITE_PORT="$SITE_PORT" SITE_DATABASE_URL="$SITE_DB_URL" FILES_DIR="$FILES" \
       WEB_DIST_DIR="$ROOT/apps/web/dist/web/browser" OTP_DELIVERY=off LMS_API_URL=https://lms.invalid/lms/api/developer \
       node --env-file=.env dist/site/main.js
     if port_open "$DOOR_PORT"; then echo "door: port $DOOR_PORT already answers (kept)"; else
+      # Phase 7: with a console host the door runs production's platform state (run.sh: platform_marketing), without one
+      # the console under /admin (platform_site); the console origin is the door's port on that host
       ECMS_DOOR_PORT=$DOOR_PORT ECMS_DOOR_STATE=$STATE/door ECMS_API=127.0.0.1:$API_PORT ECMS_SITE=127.0.0.1:$SITE_PORT ECMS_FILES=$FILES \
+        ECMS_PLATFORM=${ECMS_PLATFORM:-$([[ -n $CONSOLE ]] || echo platform_site)} ECMS_CONSOLE_ORIGIN=http://${CONSOLE:-admin.ecms.localhost}:$DOOR_PORT \
         bash "$ROOT/deploy/local-caddy/run.sh" --background
     fi
     bash "$0" status ;;
@@ -145,6 +156,10 @@ case "$CMD" in
     answers -H 'Host: ecms.localhost' "http://127.0.0.1:$SITE_PORT/" && echo "ecms-site   ok   127.0.0.1:$SITE_PORT" || { echo "ecms-site   DOWN 127.0.0.1:$SITE_PORT"; ok=1; }
     if curl -fsSI --max-time 2 -H 'Host: ecms.localhost' "http://127.0.0.1:$DOOR_PORT/" 2>/dev/null | grep -qi '^x-ecms-renderer: site'; then
       echo "front door  ok   http://ecms.localhost:$DOOR_PORT (X-ECMS-Renderer: site)"; else echo "front door  DOWN http://ecms.localhost:$DOOR_PORT"; ok=1; fi
+    if [[ -n $CONSOLE ]]; then
+      if curl -fsS --max-time 2 -H "Host: $CONSOLE" "http://127.0.0.1:$API_PORT/api/boot" 2>/dev/null | grep -q '"surface":"console"'; then
+        echo "console     ok   http://$CONSOLE:$DOOR_PORT (CONSOLE_HOST)"; else echo "console     DOWN http://$CONSOLE:$DOOR_PORT (the API does not boot it as the console)"; ok=1; fi
+    else echo "console     off  under http://ecms.localhost:$DOOR_PORT/admin (E2E_CONSOLE_HOST=off)"; fi
     answers "http://ecms.localhost:$WEB_PORT/" && echo "web dev     ok   http://ecms.localhost:$WEB_PORT" || echo "web dev     off  http://ecms.localhost:$WEB_PORT (e2e/helpers/stack.sh dev)"
     exit $ok ;;
   dev)

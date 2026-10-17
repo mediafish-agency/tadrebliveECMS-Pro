@@ -381,8 +381,8 @@ test.describe('A. the staff screens (the stand-in API)', () => {
     const owner = await ownerApi(t);
     await setPlatformSetting<WhatsappPlatformSetting>(owner, 'whatsapp', (v) => ({ ...v, allCenters: false, tenantIds: v.tenantIds.filter((id) => id !== center.tenantId) }));
     const { page, ctx, w } = await freshPage(browser, { platform: t.platformUrl });
-    await signInUi(page, `${t.platformUrl}/admin`, t.ownerEmail!, t.ownerPassword!);
-    await page.goto(`${t.platformUrl}/admin/settings/whatsapp`);
+    await signInUi(page, t.consoleUrl, t.ownerEmail!, t.ownerPassword!); // Phase 7: the console's host (t.consoleUrl)
+    await page.goto(`${t.consoleUrl}/settings/whatsapp`);
     const section = page.getByTestId(WA_TID.consoleSection);
     await expect(section).toBeVisible();
     await expect(section).toContainText('إتاحة واتساب للأعمال لمركز لا تفعّله');
