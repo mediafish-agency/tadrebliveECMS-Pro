@@ -7,7 +7,7 @@ weeks 3-4,google,p7_leads_intent_202611,"Search, Leads goal",Maximize clicks →
 weeks 3-4,google,p7_leads_brand_202611,"Search, Leads goal",Manual CPC,5,700,25,
 weeks 3-4,meta,p7_leads_owners_202611,Leads (website),Lead (generate_lead) — conversion location: website,30,4200,140,a NEW campaign with the traffic winners + the other concepts; the traffic campaign stops
 weeks 3-4,meta,p7_leads_retarget_202611,Leads (website),Lead,10,1400,45,M-R1…M-R5 in one ad set; starts when the pool shows ≥ 100 people
-weeks 3-4,tiktok,p7_traffic_owners_202611,Traffic,Landing page view,10,1400,45,the test: 4 videos 9:16 15 s; a 7–10 day lifetime budget if the account minimum is above the daily share
+weeks 3-4,tiktok,p7_traffic_owners_202611,Traffic,Landing page view,10,1400,45,"the test: 4 videos 9:16 15 s; TikTok sets a minimum daily budget per ad group (check it in the account): if the share is under it, spend the share at that minimum as a lifetime-budget burst, or carry it to month 2 when it buys fewer than 3 days"
 weeks 3-4,reserve,—,—,—,10,1400,0,kept for scaling a winner by the scale rule
 month 2,google,p7_leads_intent_202612,"Search, Leads goal",Maximize conversions (or tCPA = the target CPL once stable),35,4900,160,keep the converting ad groups; the others paused
 month 2,google,p7_leads_brand_202612,"Search, Leads goal",Manual CPC,5,700,25,

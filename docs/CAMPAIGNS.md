@@ -453,8 +453,9 @@ Google may spend up to 2× a day's budget but never more than 30.4× it in a mon
 - **Weeks 3–4:** a NEW Meta campaign on the Leads objective (website, the Lead event = the console's leads), the
   winning traffic ads + the website, portal and fees-video ads; the traffic campaign stops. Retargeting starts (pools
   ≥ 100). Google keeps the converting ad groups. **TikTok test**: Traffic → landing page views, the four 9:16 15 s
-  videos, 10% of the month. If the account's minimum daily budget is above that share, run it as a 7–10 day burst with
-  a lifetime budget of the same amount.
+  videos, 10% of the month. TikTok sets a minimum daily budget per ad group (check the current figure in the account):
+  when the 10% is below it, spend the share as a lifetime-budget burst at that minimum, and when the share buys fewer
+  than 3 days, carry it to month 2 and run the two months' share as one burst.
 - **Month 2:** Google moves to Maximize conversions once it holds ≥ 15 conversions in 30 days; Meta keeps the three
   best ads and adds one new creative a week; ONE 14-day test at a time inside 5%: the teachers audience, then the
   lookalike (source ≥ 100), then English; TikTok continues only if its cost per lead stayed ≤ 2× Meta's (else its share
@@ -538,8 +539,9 @@ gets an event twice.
 
 ### 9.4 TikTok
 
-- Events Manager → the pixel → **Test events** with the test code: PageView (`ttq.page`), ViewContent, Contact and Lead
-  from the browser and the Events API with the same `event_id`; CompleteRegistration and Purchase from the server only.
+- Events Manager → the pixel → **Test events** with the test code: ViewContent, Contact and Lead from the browser AND
+  the Events API with the same `event_id`; the page view from the browser only (`ttq.page()`); CompleteRegistration and
+  Purchase from the server only.
   Diagnostics shows the deduplication. TikTok's current names are used: Lead (was SubmitForm), Purchase (was
   CompletePayment).
 
