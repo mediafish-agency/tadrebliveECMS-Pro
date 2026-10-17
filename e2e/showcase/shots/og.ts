@@ -15,7 +15,7 @@ export const OG_SHOTS: Shot[] = [
   /* ---------------- the feature pages */
   og('og.feat.attendance', { role: 'owner', path: (k) => A(`/attendance/${k.facts.today['phys12']}`), wait: tid('att-scan'),
     alt: { ar: 'تسجيل الحضور من كشف الحصة', en: 'Taking attendance on the session register' } }),
-  og('og.feat.reception', { role: 'reception', path: '/pos', wait: tid('pos-page'), prepare: async (k) => { await posCard(k, k.actor('collect')); },
+  og('og.feat.reception', { role: 'reception', path: '/pos', wait: tid('pos-page'), prepare: async (k) => { await posCard(k, k.facts.students['overdueNotReminded']!); },
     alt: { ar: 'شاشة الاستقبال: التحصيل والإيصال من بطاقة الطالب', en: 'The reception screen: collecting and printing from the student’s card' } }),
   og('og.feat.payments', { role: 'owner', path: (k) => A(`/m/student/${k.actor('installments')}`), wait: tid('form-root'),
     prepare: async (k) => { await tab(k, 'خطة الدفع والمدفوعات', 'Plan & payments'); },

@@ -65,8 +65,8 @@ export const OG_SIZE = { width: 1200, height: 630 } as const;
 export const tid = (id: string): string => `[data-testid="${id}"]`;
 /** a staff path on the center (its app lives under /admin: the center has a website) */
 export const A = (p: string): string => `/admin${p === '/' ? '/' : p}`;
-/** a section of a settings page by its heading's id */
-export const block = (headingId: string): string => `section:has(#${headingId})`;
+/** the innermost section around a heading (a settings page's block; `section:has()` would also match the outer card) */
+export const block = (headingId: string): string => `xpath=//*[@id="${headingId}"]/ancestor::section[1]`;
 
 /** Clicks a tab (role=tab) by its label in the view's language. */
 export async function tab(k: ShotKit, ar: string, en: string): Promise<void> {

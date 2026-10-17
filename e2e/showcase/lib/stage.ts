@@ -14,8 +14,12 @@ export const VIEWS: readonly View[] = ['ar-desk', 'en-desk', 'ar-phone', 'en-pho
 export const langOf = (v: View): 'ar' | 'en' => (v.startsWith('ar') ? 'ar' : 'en');
 export const deviceOf = (v: View): 'desk' | 'phone' => (v.endsWith('desk') ? 'desk' : 'phone');
 
-/** who looks: a staff role of the center (or of a twin), a guardian in the portal, or nobody (a public page) */
-export type Role = 'owner' | 'secretary' | 'reception' | 'teacher' | 'kiosk' | 'trial-owner' | 'fawry-owner' | 'public';
+/**
+ * who looks: a staff role of the center (or of a twin), nobody (`public`: the center's site, the results page, a portal
+ * family of the feature shots), or `guardian` — a browser of its own for the portal's help steps, which meet the sign-in
+ * page and the privacy notice before any portal session exists
+ */
+export type Role = 'owner' | 'secretary' | 'reception' | 'teacher' | 'kiosk' | 'trial-owner' | 'fawry-owner' | 'public' | 'guardian';
 export type Host = 'center' | 'trial' | 'fawry' | 'platform';
 
 export function hostUrl(host: Host): string {

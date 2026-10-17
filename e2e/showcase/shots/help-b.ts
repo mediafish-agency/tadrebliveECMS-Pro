@@ -160,13 +160,13 @@ export const HELP_SHOTS_B: Shot[] = [
     alt: { ar: 'رمز التحقق: القنوات والحد اليومي', en: 'The verification code: channels and the daily cap' },
   },
   {
-    key: 'help.portal.step4', role: 'public', path: '/portal/login', views: PHONE, wait: tid('portal-phone'),
+    key: 'help.portal.step4', role: 'guardian', path: '/portal/login', views: PHONE, wait: tid('portal-phone'),
     prepare: async (k) => { await k.tid('portal-phone').fill((await portalFamily(k)).phone); await k.settle(); },
     highlights: [{ target: tid('portal-request-code'), step: 1 }],
     alt: { ar: 'ولي الأمر يُدخل رقم محموله ويضغط «إرسال الرمز»', en: 'A parent types their mobile number and presses Send code' },
   },
   {
-    key: 'help.portal.step5', role: 'public', path: '/portal/login', views: PHONE, wait: tid('portal-phone'),
+    key: 'help.portal.step5', role: 'guardian', path: '/portal/login', views: PHONE, wait: tid('portal-phone'),
     prepare: async (k) => {
       await k.tid('portal-phone').fill((await portalFamily(k)).phone);
       await k.tid('portal-request-code').click();
@@ -177,19 +177,19 @@ export const HELP_SHOTS_B: Shot[] = [
     alt: { ar: 'إدخال رمز التحقق الذي وصل على واتساب أو في رسالة نصية', en: 'Typing the verification code received on WhatsApp or by text message' },
   },
   {
-    key: 'help.portal.step6', role: 'public', path: '/portal/login', views: PHONE, wait: tid('portal-phone'),
+    key: 'help.portal.step6', role: 'guardian', path: '/portal/login', views: PHONE, wait: tid('portal-phone'),
     prepare: async (k) => { await portalByLink(k); },
     highlights: [{ target: tid('portal-notice-accept'), step: 3 }],
     alt: { ar: 'إشعار الخصوصية عند أول دخول، ثم «موافق»', en: 'The privacy notice at the first sign-in, then I agree' },
   },
   {
-    key: 'help.portal.step7', role: 'public', path: '/portal', views: PHONE, wait: tid('portal-shell'),
+    key: 'help.portal.step7', role: 'guardian', path: '/portal', views: PHONE, wait: tid('portal-shell'),
     prepare: async (k) => { await portalHome(k); },
     highlights: (k) => [{ target: tid(`portal-child-${k.actor('portal')}`), step: 4 }],
     alt: { ar: '«الطلاب»: أبناء ولي الأمر في المركز، ومنها تُفتح صفحة كل طالب', en: 'Students: the parent’s children at the center; each one opens their page' },
   },
   {
-    key: 'help.portal.step8', role: 'public', path: '/portal', views: PHONE, wait: tid('portal-shell'),
+    key: 'help.portal.step8', role: 'guardian', path: '/portal', views: PHONE, wait: tid('portal-shell'),
     prepare: async (k) => {
       const id = await portalHome(k);
       await k.tid(`portal-child-${id}`).click();

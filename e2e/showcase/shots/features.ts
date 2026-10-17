@@ -224,11 +224,11 @@ export const FEATURE_SHOTS: Shot[] = [
 
   /* ---------------------------------------------------------------- the center's website */
   {
-    key: 'feat.center-website.public', role: 'public', path: '/', views: ALL, wait: 'main',
+    key: 'feat.center-website.public', role: 'public', path: (k) => (k.lang === 'en' ? '/en' : '/'), views: ALL, wait: 'main',
     alt: { ar: 'موقع مركز النور التعليمي كما يراه الزوار، بتصميم «أكاديمي»', en: 'Al-Nour Learning Center’s website as visitors see it, in the «Academic» design' },
   },
   {
-    key: 'feat.center-website.courses', role: 'public', path: '/courses', views: DESK, wait: 'main',
+    key: 'feat.center-website.courses', role: 'public', path: (k) => (k.lang === 'en' ? '/en/courses' : '/courses'), views: DESK, wait: 'main',
     alt: { ar: 'صفحة المجموعات الدراسية على موقع المركز: المادة والصف والمدرس والمواعيد والرسوم', en: 'The courses page of the center’s site: subject, grade, teacher, schedule and fee' },
   },
   {
@@ -327,7 +327,7 @@ export const FEATURE_SHOTS: Shot[] = [
     alt: { ar: 'تصدير قائمة الطلاب إلى ملف إكسل بالأعمدة التي تختارها', en: 'Exporting the students list to an Excel file with the columns you choose' },
   },
   {
-    key: 'feat.import-export.students', role: 'owner', path: A('/m/student'), views: ALL, wait: tid('list-table'),
+    key: 'feat.import-export.students', role: 'owner', path: A('/m/student'), views: ALL, wait: '[data-testid="list-table"], ecms-mobile-cards',
     alt: { ar: 'قائمة الطلاب: الكود والصف ورقم المحمول والمستحق والحالة، مع البحث والتصفية', en: 'The students list: code, grade, mobile, amount due and status, with search and filters' },
   },
 
