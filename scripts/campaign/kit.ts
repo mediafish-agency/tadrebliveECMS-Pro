@@ -81,10 +81,10 @@ export interface VideoFormat {
 }
 
 export const VIDEO_FORMATS: VideoFormat[] = [
-  { id: '1080x1920_15s', w: 1080, h: 1920, ratio: '9x16', seconds: 15, stage: 'tall', platforms: ['meta', 'tiktok', 'google'], use: 'Reels and Stories (Meta), TikTok in-feed, YouTube Shorts later', maxBytes: 500 * MB, minS: 5, maxS: 60 },
-  { id: '1080x1920_30s', w: 1080, h: 1920, ratio: '9x16', seconds: 30, stage: 'tall', platforms: ['meta', 'tiktok', 'google'], use: 'TikTok in-feed, Reels (longer cut), YouTube Shorts later', maxBytes: 500 * MB, minS: 5, maxS: 60 },
-  { id: '1080x1080_15s', w: 1080, h: 1080, ratio: '1x1', seconds: 15, stage: 'square', platforms: ['meta', 'google'], use: 'Meta feed video 1:1; Google Demand Gen later', maxBytes: 4096 * MB, minS: 1, maxS: 241 * 60 },
-  { id: '1920x1080_30s', w: 1920, h: 1080, ratio: '16x9', seconds: 30, stage: 'wide', platforms: ['google', 'meta'], use: 'YouTube in-stream / Demand Gen later; Meta in-stream and the website', maxBytes: 4096 * MB, minS: 1, maxS: 241 * 60 },
+  { id: '1080x1920_15s', w: 1080, h: 1920, ratio: '9x16', seconds: 15, stage: 'tall', platforms: ['meta', 'tiktok'], use: 'Reels and Stories (Meta), TikTok in-feed; YouTube Shorts later', maxBytes: 500 * MB, minS: 5, maxS: 60 },
+  { id: '1080x1920_30s', w: 1080, h: 1920, ratio: '9x16', seconds: 30, stage: 'tall', platforms: ['tiktok', 'meta'], use: 'TikTok in-feed, Reels (the longer cut); YouTube Shorts later', maxBytes: 500 * MB, minS: 5, maxS: 60 },
+  { id: '1080x1080_15s', w: 1080, h: 1080, ratio: '1x1', seconds: 15, stage: 'square', platforms: ['meta'], use: 'Meta feed video 1:1; Google Demand Gen later', maxBytes: 4096 * MB, minS: 1, maxS: 241 * 60 },
+  { id: '1920x1080_30s', w: 1920, h: 1080, ratio: '16x9', seconds: 30, stage: 'wide', platforms: ['google', 'meta'], use: 'YouTube in-stream / Demand Gen later (upload to YouTube); Meta in-stream', maxBytes: 4096 * MB, minS: 1, maxS: 241 * 60 },
 ];
 
 /** H.264 High, 30 fps, yuv420p, no audio track (owner: silent with burnt-in captions), faststart. */
@@ -349,7 +349,7 @@ export const CUTS: Cut[] = [
       { kind: 'hook', dur: 2.4, title: { ar: 'الحضور بمسح بطاقة الطالب', en: '' } },
       {
         kind: 'pic', dur: 8.6, pic: { ...clip('kiosk-scan', 'desk'), masks: KIOSK_MASKS }, from: 0.2,
-        cam: [{ cx: 640, cy: 390, z: 1.5 }, { cx: 640, cy: 400, z: 1.65 }],
+        cam: [{ cx: 640, cy: 465, z: 1.72 }, { cx: 640, cy: 465, z: 1.85 }],
         caps: [
           { at: 0, to: 4.2, text: { ar: 'عند الباب، يمسح الطالب بطاقته', en: '' } },
           { at: 4.2, text: { ar: 'فيُسجَّل حضوره في حصته', en: '' } },
@@ -363,7 +363,7 @@ export const CUTS: Cut[] = [
       { kind: 'hook', dur: 2.5, title: { ar: 'الحضور بمسح بطاقة الطالب', en: '' }, sub: { ar: 'عند الباب، وفي كشف كل حصة', en: '' } },
       {
         kind: 'pic', dur: 8, pic: { ...clip('kiosk-scan', 'desk'), masks: KIOSK_MASKS }, from: 0.2,
-        cam: [{ cx: 640, cy: 390, z: 1.5 }, { cx: 640, cy: 400, z: 1.65 }],
+        cam: [{ cx: 640, cy: 465, z: 1.72 }, { cx: 640, cy: 465, z: 1.85 }],
         caps: [
           { at: 0, to: 4, text: { ar: 'جهاز حضور ذاتي عند الباب', en: '' } },
           { at: 4, text: { ar: 'يمسح الطالب بطاقته فيُسجَّل حضوره', en: '' } },

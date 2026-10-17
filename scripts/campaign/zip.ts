@@ -112,7 +112,8 @@ meta/     Facebook and Instagram (${line('meta')})
           meta-ads.csv: primary text, headline, description, CTA button, the assets and the final URL of every ad.
 google/   Google Ads (${line('google')})
           images 1200x628 and 1200x1200 and logos 1200x1200 / 1200x300: Search image and logo assets.
-          videos: for YouTube / Demand Gen later (upload them to YouTube first).
+          videos: 1920x1080 30 s for YouTube / Demand Gen later (upload them to YouTube first; YouTube Shorts and
+          Demand Gen can reuse the 9:16 and 1:1 files of meta/videos).
           google-rsa.csv (15 headlines ≤ 30, 4 descriptions ≤ 90 per ad group, counted), google-assets.csv,
           google-keywords.csv (Google Ads Editor format in the editor_format column), google-negatives.csv.
 tiktok/   TikTok (${line('tiktok')})

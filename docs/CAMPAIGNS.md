@@ -78,10 +78,10 @@ browser window, a phone, the thermal receipt itself), with an MSA headline, one 
 | image 1080x1920 | 1080 × 1920 | 9x16 | meta, tiktok | Stories and Reels 9:16 (Meta), TikTok image ads |
 | image 1200x628 | 1200 × 628 | 191x1 | google, meta | Google Search image assets and display 1.91:1; Meta link ads in the right column |
 | image 1200x1200 | 1200 × 1200 | 1x1 | google | Google Search image assets and display 1:1 |
-| video 1080x1920_15s | 1080 × 1920, 15 s | 9x16 | meta, tiktok, google | Reels and Stories (Meta), TikTok in-feed, YouTube Shorts later |
-| video 1080x1920_30s | 1080 × 1920, 30 s | 9x16 | meta, tiktok, google | TikTok in-feed, Reels (longer cut), YouTube Shorts later |
-| video 1080x1080_15s | 1080 × 1080, 15 s | 1x1 | meta, google | Meta feed video 1:1; Google Demand Gen later |
-| video 1920x1080_30s | 1920 × 1080, 30 s | 16x9 | google, meta | YouTube in-stream / Demand Gen later; Meta in-stream and the website |
+| video 1080x1920_15s | 1080 × 1920, 15 s | 9x16 | meta, tiktok | Reels and Stories (Meta), TikTok in-feed; YouTube Shorts later |
+| video 1080x1920_30s | 1080 × 1920, 30 s | 9x16 | tiktok, meta | TikTok in-feed, Reels (the longer cut); YouTube Shorts later |
+| video 1080x1080_15s | 1080 × 1080, 15 s | 1x1 | meta | Meta feed video 1:1; Google Demand Gen later |
+| video 1920x1080_30s | 1920 × 1080, 30 s | 16x9 | google, meta | YouTube in-stream / Demand Gen later (upload to YouTube); Meta in-stream |
 <!-- /gen:creatives -->
 
 **Specs the renderer enforces** (`render.ts`, recorded in `manifest.csv`; any failure stops `run.sh`):
@@ -94,8 +94,8 @@ browser window, a phone, the thermal receipt itself), with an MSA headline, one 
   bottom 670 px, 64 px on the left and 140 px on the right** (TikTok's buttons, whatever the language); pictures may
   run under them. Square and wide stages keep 48 px;
 - videos: H.264 High, 1080 × 1920 / 1080 × 1080 / 1920 × 1080, **30 fps constant, exactly 15.0 or 30.0 s, no audio
-  track** (silent by the owner's decision; captions burnt in), yuv420p BT.709, faststart (moov before mdat), 1.5–6 MB
-  each (Meta takes up to 4 GB, TikTok 500 MB);
+  track** (silent by the owner's decision; captions burnt in), yuv420p BT.709, faststart (moov before mdat), a few MB
+  each (`manifest.csv`; Meta takes up to 4 GB, TikTok 500 MB);
 - the self check-in clip runs on the real clock (docs/SHOWCASE.md §4: the capture's late-evening hour): its clock and
   the greeting's time line are hidden under the screen's own flat background (`KIOSK_MASKS`); nothing is redrawn.
 
