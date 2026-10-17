@@ -186,6 +186,7 @@ GET     /api/pos/summary  tenant  PosController.summary
 POST    /api/public/billing/odoo-events  any  public  OdooEventsController.receive
 GET     /api/public/center-logo  tenant  public  CenterLogoController.logo
 POST    /api/public/collect  any  public  PublicIntakeController.collect
+POST    /api/public/csp-report  any  public  PublicIntakeController.cspReport
 POST    /api/public/find-center/start  platform  public  FindCenterController.start
 POST    /api/public/find-center/verify  platform  public  FindCenterController.verify
 GET     /api/public/form-token  any  public  FormTokenController.issue

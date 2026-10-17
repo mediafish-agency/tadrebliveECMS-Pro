@@ -457,9 +457,10 @@
     });
   }
   if (consent) {
+    // a returning visitor's new ad click: Meta's click id first, so this page's events carry it
+    if (consent.marketing && landing['fbclid']) setCookie('_fbc', `fb.1.${Date.now()}.${landing['fbclid']}`, 90);
     tagsConsent();
     pageView();
-    if (consent.marketing && landing['fbclid'] && !getCookie('_fbc')) setCookie('_fbc', `fb.1.${Date.now()}.${landing['fbclid']}`, 90);
   }
 
   // a wa.me link is a «Contact» (Meta / TikTok; GA4 `whatsapp_click`, by gtag when it is loaded, else by the server)

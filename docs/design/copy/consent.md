@@ -51,6 +51,17 @@ publishes them (version 2) before R5 turns the tags on.
 |---|---|---|
 | link | إعدادات ملفات تعريف الارتباط | Cookie settings |
 
+## Version 1 (Phase 6; published until WP-E publishes version 2)
+
+The texts the CMS seed still publishes (`cms/seed/globals.ts`, version 1). Superseded by the tables above; kept here so
+the deck mirrors the seed (`deck-sync.spec.ts`) until WP-E moves the seed to version 2.
+
+| Key | AR | EN |
+|---|---|---|
+| body (v1) | نستخدم ملفات تعريف الارتباط الضرورية لتشغيل الموقع. وبموافقتك نستخدم أيضًا ملفات لقياس استخدام الموقع وتحسينه، وأخرى لقياس نتائج إعلاناتنا. يمكنك تغيير اختيارك في أي وقت. | We use essential cookies to run this site. With your consent we also use cookies to measure and improve how the site is used, and to measure our ads. You can change your choice at any time. |
+| analytics.text (v1) | تساعدنا على معرفة الصفحات التي تُزار وكيف يصل إلينا الزوار، لنحسّن الموقع. تُرسل من خوادمنا إلى Google Analytics دون أي برنامج من Google على الصفحة. | Help us see which pages are visited and how visitors find us, so we can improve the site. Sent from our servers to Google Analytics, with no Google code on the page. |
+| marketing.text (v1) | تساعدنا على قياس نتائج إعلاناتنا على فيسبوك وإنستجرام. تُرسل من خوادمنا إلى Meta دون أي برنامج من Meta على الصفحة. | Help us measure our ads on Facebook and Instagram. Sent from our servers to Meta, with no Meta code on the page. |
+
 ## Version note
 
 When the categories or the purposes change, raise `<ver>` so the banner asks again (version 2: the vendors are named).
