@@ -782,6 +782,23 @@
       "off": "Off",
       "log": "Server log (development)",
       "odoo": "Through Odoo"
+    },
+    "tracking": {
+      "title": "Ad tracking",
+      "since": "Counters since {{at}} (they restart with the server)",
+      "provider": "Provider",
+      "sent": "Accepted",
+      "failed": "Refused or unreachable",
+      "retried": "Retried",
+      "last": "Last answer",
+      "queue": "Waiting: {{pending}} · dropped (queue full): {{dropped}}",
+      "csp": "Content Security Policy reports: {{n}}",
+      "cspNone": "No reports",
+      "p": {
+        "ga4": "GA4",
+        "meta": "Meta",
+        "tiktok": "TikTok"
+      }
     }
   },
   "billing": {

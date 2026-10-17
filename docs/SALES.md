@@ -177,6 +177,16 @@ put in the message itself). It uses the find-center OTP budget and limits.
   signup contract does not carry yet: not sent in Phase 1.
 - Web Vitals (LCP, CLS, INP) from 20% of page views, without a cookie or an identifier, are stored as the daily p75 per
   page type (`web_vitals_daily`, 24 months) for the dashboard.
+- **Phase 7 (P7-B, docs/PHASE7-PLAN.md §B).** The relay also serves TikTok's Events API, sends `view_content` and
+  `contact` (a wa.me click), the lead's `generate_lead` (its id answered to the browser), `sign_up` at signup complete,
+  `trial_start` when the center is active and `purchase` (+ Meta Subscribe on the first paid invoice) for a PRODUCTION
+  invoice of a center that came from a signup, net of VAT. GA4 needs analytics consent, Meta and TikTok marketing
+  consent (with the sha256 of the phone / email only). The **browser tags** (Google tag, Meta Pixel, TikTok Pixel) load
+  only while `analytics.browserTags` is on, after consent, on the marketing pages only, once the console has its own
+  host and consent texts v2 are published — until the owner turns that switch on, the paragraph above stays true.
+  Settings: the same page, one section per vendor (id, switch, write-only key, test code, checklist); the leads and
+  signups lists gain «المصدر» and the campaign fields; the dashboard shows «حسب المصدر — آخر 30 يومًا»; /admin/health
+  counts what each provider took or refused and the tag pages' CSP reports.
 
 ## 9. Jobs and metrics
 
