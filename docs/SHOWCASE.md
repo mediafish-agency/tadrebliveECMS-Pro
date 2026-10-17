@@ -165,6 +165,10 @@ the same pictures — with these exceptions:
   when they are computed on the server.
 - **The kiosk's scan** (`feat.attendance.kiosk-ok`, the `kiosk-scan` clip) runs on the real clock: the device checks
   in by the server's time, so the shot carries the run's hour.
+- **Measured** (2026-10-17, two clean runs of `ar-desk` + `en-desk`, the same anchor): 310 of 327 PNGs byte-identical.
+  The 17 others differ only in: the notification badge, the signup's OTP digits (`help.create-your-center.step2`: a
+  new random code each run), the LMS's background sync times (`feat.lms.subscriptions`, `help.learning-platform.*`:
+  the sweeper runs on its own schedule after the seed) and the kiosk's real time.
 - **The notification counter** grows during a run (each collection, check-in or message notifies): a badge may differ
   between two shots of the same page, and between runs if the order of shots changes.
 - **Clips** are never byte-identical: a screencast's frame times follow the machine. `+bitexact` keeps the container
