@@ -53,11 +53,17 @@
   let metaOn = false;
   let tiktokOn = false;
 
+  // the page reports Trusted Types violations (report-only): our loader passes a policy that admits the three vendors'
+  // script hosts only
+  const VENDOR_SCRIPT = /^https:\/\/(www\.googletagmanager\.com\/gtag\/js|connect\.facebook\.net\/en_US\/fbevents\.js|analytics\.tiktok\.com\/i18n\/pixel\/events\.js)\?|^https:\/\/connect\.facebook\.net\/en_US\/fbevents\.js$/;
+  const tt = w['trustedTypes'];
+  const policy = tt && tt.createPolicy ? tt.createPolicy('ecms-tags', { createScriptURL: (/** @type {string} */ u) => (VENDOR_SCRIPT.test(u) ? u : '') }) : null;
+
   /** @param {string} src @param {() => void} [onload] @param {() => void} [onerror] */
   function script(src, onload, onerror) {
     const s = d.createElement('script');
     s.async = true;
-    s.src = src;
+    s.src = policy ? policy.createScriptURL(src) : src;
     if (onload) s.onload = onload;
     if (onerror) s.onerror = onerror;
     d.head.append(s);
