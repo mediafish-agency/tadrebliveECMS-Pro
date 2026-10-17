@@ -23,13 +23,14 @@ import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { basename, join, relative } from 'node:path';
 import {
-  CENTER_SPA_ROOT_PATHS, LEGACY_CONSOLE_PATHS, PLATFORM_SITE_PATHS, SITE_PATHS, SPA_ROOT_PATHS, legacyConsoleRedirect, matchesAnyPath,
+  CENTER_SPA_ROOT_PATHS, CONSOLE_MOVED_PATHS, LEGACY_CONSOLE_PATHS, MARKETING_API_PATHS, MARKETING_SPA_PATHS, PLATFORM_SITE_PATHS, SITE_PATHS, SPA_ROOT_PATHS,
+  consoleMovedRedirect, legacyConsoleRedirect, matchesAnyPath,
 } from '@ecms/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  CADDY, CADDYFILE, COMMITTED_CENTERS, LOCAL_CADDYFILE, PROD_LINE, ROOT, SNIPPETS, SNIPPET_DIR, SNIPPET_FILES, SPA_CSP, SPA_HEADER_MARKERS, adapt, caddyEnv, expectSpaHeadersAsRelease0, freePort, get,
-  hostRoutes, localCaddyfile as harnessCaddyfile, matcherPaths, runCaddy, sample, siteBlocks, snippet, spaRoutePaths, waitFor, withCenters, withoutRoutes,
-  writeConfDir, type Adapted, type CenterWord, type Running,
+  CADDY, CADDYFILE, COMMITTED_CENTERS, COMMITTED_PLATFORM, LOCAL_CADDYFILE, PROD_LINE, PROD_MARKETING_LINE, ROOT, SNIPPETS, SNIPPET_DIR, SNIPPET_FILES, SPA_CSP, SPA_HEADER_MARKERS,
+  adapt, caddyEnv, expectSpaHeadersAsRelease0, freePort, get, hasConsoleBlock, hostRoutes, localCaddyfile as harnessCaddyfile, matcherPaths, runCaddy, sample, siteBlocks,
+  snippet, spaRoutePaths, waitFor, withCenters, withPlatform, withoutConsoleBlock, withoutRoutes, writeConfDir, type Adapted, type CenterWord, type PlatformState, type Running,
 } from './fixtures/caddy-harness.js';
 
 const DEPLOY = join(ROOT, 'deploy');
@@ -79,11 +80,11 @@ describe('deploy/Caddyfile + deploy/caddy: static rules', () => {
 
   it('answers /__site/* with 404 first in every site block, in production, the wildcard file and the front door', () => {
     const blocks = siteBlocks(CADDYFILE);
-    expect([...blocks.keys()].sort()).toEqual(['ecms.tadreb.live', 'https://', 'www.ecms.tadreb.live']);
+    expect([...blocks.keys()].sort()).toEqual(['admin.ecms.tadreb.live', 'ecms.tadreb.live', 'https://', 'www.ecms.tadreb.live']);
     const wildcard = siteBlocks(SNIPPETS.get('wildcard-tls.caddy')!);
     expect([...wildcard.keys()]).toEqual(['*.ecms.tadreb.live']);
     const local = siteBlocks(LOCAL_CADDYFILE);
-    expect(local.size).toBe(3);
+    expect(local.size).toBe(4); // the platform, the console (Phase 7), www, the centers
     for (const [address, body] of [...blocks, ...wildcard, ...local]) expect(body.trimStart().startsWith('import site_internal\n'), address).toBe(true);
     expect(SNIPPETS.get('common.caddy')).toMatch(
       /\(site_internal\) \{\n\thandle \/__site\/\* \{\n\t\trespond 404\n\t\}\n\t@siteInternalAsSent expression `\{http\.request\.uri\.path\}\.matches\('\(\?i\)\(\^\|\/\)__site\(\/\|\$\)'\)`\n\thandle @siteInternalAsSent \{\n\t\trespond 404\n\t\}\n\}/,
@@ -138,9 +139,11 @@ describe('deploy/Caddyfile + deploy/caddy: static rules', () => {
       // only as a `?` default; the fallbacks set their own (error routes run without common.caddy's headers): the
       // platform's static page, the centers' fail-open to the SPA
       const fixed = src.match(/^\s*X-Frame-Options "DENY"$/gm) ?? [];
-      expect(fixed, file).toHaveLength(file === 'platform.caddy' || file === 'center.caddy' ? 1 : 0);
+      // platform.caddy: the static page's error route of platform_site and of platform_marketing (Phase 7)
+      expect(fixed, file).toHaveLength(file === 'platform.caddy' ? 2 : file === 'center.caddy' ? 1 : 0);
     }
     expect(snippet('platform_site')).toMatch(/handle_errors 502 503 504 \{[\s\S]*X-Frame-Options "DENY"[\s\S]*\}/);
+    expect(snippet('platform_marketing')).toMatch(/handle_errors 502 503 504 \{[\s\S]*X-Frame-Options "DENY"[\s\S]*\}/);
     expect(snippet('center_site')).toMatch(/handle_errors 502 503 504 \{[\s\S]*X-Frame-Options "DENY"[\s\S]*\}/);
     expect(snippet('robots_disallow')).toMatch(/handle \/robots\.txt \{[\s\S]*?User-agent: \*\n\s*Disallow: \/\n/);
   });
@@ -150,6 +153,36 @@ describe('deploy/Caddyfile + deploy/caddy: static rules', () => {
     expect(matcherPaths(snippet('platform_site'), 'legacyConsole')).toEqual([...LEGACY_CONSOLE_PATHS]);
     expect(snippet('platform_site')).toContain('redir * /admin{uri} 308');
     for (const p of LEGACY_CONSOLE_PATHS) expect(legacyConsoleRedirect(sample(p) + '?q=1')).toBe(`/admin${sample(p)}?q=1`);
+  });
+
+  it('Phase 7: the marketing host\'s lists are paths.ts\' MARKETING_SPA_PATHS, MARKETING_API_PATHS and CONSOLE_MOVED_PATHS', () => {
+    const m = snippet('platform_marketing');
+    expect(matcherPaths(m, 'marketingSpa')).toEqual([...MARKETING_SPA_PATHS]);
+    expect(matcherPaths(m, 'marketingApi')).toEqual([...MARKETING_API_PATHS]);
+    expect(matcherPaths(m, 'consoleMoved')).toEqual([...CONSOLE_MOVED_PATHS]);
+    // every moved path 308s to {args[6]} with the /admin prefix stripped, clearing the old refresh cookie (both names)
+    expect(m).toMatch(/handle @consoleMoved \{\n\t\theader \+Set-Cookie "__Host-ecms_rt=; Max-Age=0; Path=\/; Secure; HttpOnly; SameSite=Strict"\n\t\theader \+Set-Cookie "ecms_rt=; Max-Age=0; Path=\/; HttpOnly; SameSite=Strict"\n\t\theader Cache-Control "no-store"\n[^\n]*\n\t\troute \{\n\t\t\turi path_regexp \^\/admin\(\/\|\$\) \/\n\t\t\tredir \* \{args\[6\]\}\{uri\} 308\n\t\t\}\n\t\}/);
+    for (const p of CONSOLE_MOVED_PATHS) expect(consoleMovedRedirect(sample(p) + '?q=1', 'https://c'), p).toMatch(/^https:\/\/c\//);
+    // the SPA keeps no console path here, and none of its own paths is moved
+    for (const p of MARKETING_SPA_PATHS) expect(matchesAnyPath(CONSOLE_MOVED_PATHS, sample(p)), p).toBe(false);
+    expect(MARKETING_SPA_PATHS.every((p) => (SPA_ROOT_PATHS as readonly string[]).includes(p))).toBe(true);
+    expect(m).not.toContain('/subscription');
+    // no API but the allowlist: no (api) import, and the one /api/* handle answers 404 for the rest (and dot segments)
+    expect(m).not.toMatch(/import api /);
+    expect(m).toMatch(/handle \/api\/\* \{\n\t\t@apiDotSegment expression [^\n]+\n\t\thandle @apiDotSegment \{\n\t\t\theader Cache-Control "no-store"\n\t\t\trespond 404\n/);
+    expect(m).toMatch(/\t\thandle \{\n\t\t\theader Cache-Control "no-store"\n\t\t\trespond 404\n\t\t\}\n\t\}/);
+    expect(m).toContain('\t@swScript header Service-Worker script\n\thandle @swScript {\n\t\theader Cache-Control "no-store"\n\t\trespond 403\n');
+    expect(m).toContain('\t@signupPages path /signup*\n\theader @signupPages Cross-Origin-Opener-Policy "same-origin"\n');
+    // the console's own block: the SPA at the root, its old /admin paths stripped, noindex and COOP on every answer
+    const c = snippet('platform_console');
+    expect(c.startsWith('\tvars ecms_surface console\n')).toBe(true);
+    expect(matcherPaths(c, 'consoleOldBase')).toEqual(['/admin', '/admin/*']);
+    expect(c).toContain('\thandle @consoleOldBase {\n\t\troute {\n\t\t\turi path_regexp ^/admin(/|$) /\n\t\t\tredir * {uri} 308\n\t\t}\n\t}\n');
+    expect(c).toContain('\theader >X-Robots-Tag "noindex, nofollow"\n');
+    expect(c).toContain('\theader >Cross-Origin-Opener-Policy "same-origin"\n');
+    for (const want of ['import common', 'import api {args[0]}', 'import preview {args[0]}', 'import files {args[3]}', 'import robots_disallow', 'import spa {args[2]}']) {
+      expect(c, want).toContain(`\t${want}\n`);
+    }
   });
 
   it('the SPA\'s top-level routes never overlap the site paths (center SITE_PATHS, PLATFORM_SITE_PATHS); only `/` is shared', () => {
@@ -181,6 +214,8 @@ describe('deploy/Caddyfile + deploy/caddy: static rules', () => {
       expect(rules, file).not.toMatch(/127\.0\.0\.1|\/srv\/|\/var\/|\/etc\/|tadreb\.live/);
     }
     expect(CADDYFILE).toContain(`(prod) {\n\t${PROD_LINE}\n}`);
+    // Phase 7: the marketing state's arguments are production's six plus the console's origin
+    expect(CADDYFILE).toContain(`(prod_marketing) {\n\t${PROD_MARKETING_LINE}\n}`);
     const rules = SNIPPET_FILES.filter((f) => f !== 'wildcard-tls.caddy');
     expect(fileImports(CADDYFILE).sort()).toEqual(rules);
     expect(fileImports(LOCAL_CADDYFILE).sort()).toEqual(rules);
@@ -191,7 +226,18 @@ describe('deploy/Caddyfile + deploy/caddy: static rules', () => {
 
   it('the M1.0 switch is one word on the platform block, the center-site switch one word in (centers); the front door has no default upstream', () => {
     const platform = siteBlocks(CADDYFILE).get('ecms.tadreb.live')!;
-    expect(platform.match(/^\timport prod platform_(spa|site)$/gm)).toHaveLength(1);
+    // the platform's state: one import line (Phase 7 adds `import prod_marketing`, the console switch, docs/OPS.md §4.8)
+    expect(platform.match(/^\timport (prod platform_(spa|site)|prod_marketing)$/gm)).toHaveLength(1);
+    expect(platform.match(/^\timport /gm)).toHaveLength(3); // site_internal, the state, access_log
+    // the console's own block (Phase 7): its own certificate (no tls / on_demand), the console snippet
+    const consoleBlock = siteBlocks(CADDYFILE).get('admin.ecms.tadreb.live')!;
+    expect(consoleBlock).toBe('\timport site_internal\n\timport prod platform_console\n\timport access_log\n');
+    expect(hasConsoleBlock(CADDYFILE)).toBe(true);
+    expect(COMMITTED_PLATFORM).toBe('platform_marketing');
+    const local = siteBlocks(LOCAL_CADDYFILE);
+    expect(local.get('http://admin.ecms.localhost:{$ECMS_DOOR_PORT}')).toBe('\timport site_internal\n\timport local platform_console\n\timport access_log\n');
+    expect(local.get('http://ecms.localhost:{$ECMS_DOOR_PORT}')).toContain('\timport local_{$ECMS_PLATFORM:platform_marketing}\n');
+    expect(LOCAL_CADDYFILE).toContain('import platform_marketing {$ECMS_API} {$ECMS_SITE} {$ECMS_WEB} {$ECMS_FILES} {$ECMS_DOWNLOADS} {$ECMS_STATIC} {$ECMS_CONSOLE_ORIGIN}');
     // every center block takes its state from (centers), the wildcard one too: one word switches them all
     expect(siteBlocks(CADDYFILE).get('https://')).toContain('\timport centers\n');
     expect(siteBlocks(SNIPPETS.get('wildcard-tls.caddy')!).get('*.ecms.tadreb.live')).toContain('\timport centers\n');
@@ -248,7 +294,7 @@ function makeFixture(): Fixture {
 }
 
 /** The production Caddyfile for plain http on local ports, in front of the stand-ins and the fixture (caddy-harness.ts). */
-function localCaddyfile(src: string, o: { port: number; admin: number; api: number; site: number; fx: Fixture; dir: string; state?: 'platform_spa' | 'platform_site'; centers?: CenterWord }): string {
+function localCaddyfile(src: string, o: { port: number; admin: number; api: number; site: number; fx: Fixture; dir: string; state?: PlatformState; centers?: CenterWord; console?: boolean }): string {
   return harnessCaddyfile(src, { ...o, web: o.fx.web, files: o.fx.files, downloads: o.fx.downloads });
 }
 
@@ -269,10 +315,30 @@ interface StandIns {
    * index.html of another build (an ecms-site left on an older release)
    */
   center: { mode: 'spa' | 'published' | '503' | 'stale'; web: string };
+  /** what the API received (method, host, path as sent) */
+  apiSeen: { method: string; host: string; path: string }[];
+  /**
+   * Phase 7: how the API boots the console's host (admin.ecms.localhost): `console` (CONSOLE_HOST set), `none` (unset:
+   * an unknown center, 404) — deploy-caddy.sh's pre-flight asks it
+   */
+  consoleBoot: { mode: 'console' | 'none' };
 }
 async function standIns(): Promise<StandIns> {
-  const s = { siteSeen: [], siteHome: { status: 200 }, center: { mode: 'spa', web: '' } } as unknown as StandIns;
+  const s = { siteSeen: [], siteHome: { status: 200 }, center: { mode: 'spa', web: '' }, apiSeen: [], consoleBoot: { mode: 'console' } } as unknown as StandIns;
   s.api = createServer((req, res) => {
+    s.apiSeen.push({ method: req.method ?? '', host: req.headers.host ?? '', path: req.url ?? '' });
+    // the API's boot (apps/api/src/auth/boot.controller.ts) per host: the console's, the platform's, a center's
+    if (req.url?.split('?')[0] === '/api/boot') {
+      const host = (req.headers.host ?? '').split(':')[0];
+      if (host === 'admin.ecms.localhost') {
+        if (s.consoleBoot.mode === 'none') return void res.writeHead(404, { 'Content-Type': 'application/json' }).end('{"code":"tenant_not_found"}');
+        return void res.writeHead(200, { 'Content-Type': 'application/json' }).end('{"kind":"platform","surface":"console","tenant":null}');
+      }
+      if (host === 'ecms.localhost') return void res.writeHead(200, { 'Content-Type': 'application/json' }).end('{"kind":"platform","surface":"site","tenant":null}');
+    }
+    // helmet's own COOP, and a robots header of the API's own (the console block replaces both: exactly one value)
+    if (req.url === '/api/coop') res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+    if (req.url === '/api/robots-own') res.setHeader('X-Robots-Tag', 'all');
     if (req.url === '/api/csp-only') res.setHeader('Content-Security-Policy', "default-src 'none'");
     else if (req.url?.startsWith('/__preview/own')) res.setHeader('X-Robots-Tag', 'noindex');
     else if (!req.url?.startsWith('/__preview/')) res.setHeader('X-Frame-Options', 'SAMEORIGIN');
@@ -332,6 +398,7 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
   let spa: Running; // the platform before the M1.0 switch (platform_spa); the deploy-caddy rehearsal's "VPS"
   let site: Running; // the platform after it (platform_site)
   let down: Running; // both upstreams down
+  let mkt: Running; // Phase 7: the committed file as it ships — the marketing state and the console's own block
   // the same file with the centers in the other state (OTHER_CENTERS), in both M1.0 states
   let other: { spa: Running; site: Running };
   const running: ChildProcess[] = [];
@@ -346,7 +413,7 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
     fx = makeFixture();
     up = await standIns();
     up.center.web = fx.web;
-    const conf = async (name: string, state: 'platform_spa' | 'platform_site', api: number, sitePort: number, centers: CenterWord = COMMITTED_CENTERS) => {
+    const conf = async (name: string, state: PlatformState, api: number, sitePort: number, centers: CenterWord = COMMITTED_CENTERS) => {
       const [port, admin] = [await freePort(), await freePort()];
       const dir = join(fx.dir, name);
       const r = await runCaddy(dir, localCaddyfile(CADDYFILE, { port, admin, api, site: sitePort, fx, dir, state, centers }), port, admin, name === 'down' ? 'uidemo.ecms.localhost' : 'ecms.localhost');
@@ -356,6 +423,7 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
     spa = await conf('etc', 'platform_spa', up.apiPort, up.sitePort);
     site = await conf('site', 'platform_site', up.apiPort, up.sitePort);
     down = await conf('down', 'platform_site', await freePort(), await freePort());
+    mkt = await conf('marketing', 'platform_marketing', up.apiPort, up.sitePort);
     other = {
       spa: await conf(`spa-${OTHER_CENTERS}`, 'platform_spa', up.apiPort, up.sitePort, OTHER_CENTERS),
       site: await conf(`site-${OTHER_CENTERS}`, 'platform_site', up.apiPort, up.sitePort, OTHER_CENTERS),
@@ -374,8 +442,9 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
     // whichever states the file ships in (docs/OPS.md §4.2 and §4.7 flip them in a commit and run this spec), its Release 0
     // states are the comparison — the platform's platform_spa and the centers' `center`; the M1.0 state is probed below,
     // the center_site state against Release 0 in caddy-center-site.spec.ts
-    expect(CADDYFILE).toMatch(/^\timport prod platform_(spa|site)$/m);
-    const now = adapt(join(fx.dir, 'adapt-now'), withCenters(CADDYFILE.replace(/^\timport prod platform_site$/m, '\timport prod platform_spa'), 'center'));
+    expect(CADDYFILE).toMatch(/^\timport (prod platform_(spa|site)|prod_marketing)$/m);
+    // Phase 7: the console's own block is a host Release 0 never had (its own certificate too): the sets before R2 step 2
+    const now = adapt(join(fx.dir, 'adapt-now'), withCenters(withoutConsoleBlock(withPlatform(CADDYFILE, 'platform_spa')), 'center'));
     // (site_internal) gained a second rule, on the path as sent (common.caddy), and with it Caddy now sorts both first
     // among the host's handle blocks (Release 0 had /__site/* among the others; their paths never overlap): compared
     // apart from the rest, which keeps its order
@@ -439,14 +508,17 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
     expect(servers(now)).toEqual(servers(r0));
   });
 
-  it('validates as it ships, in both M1.0 states and both center-site states (log path aside, which only exists on the VPS)', () => {
-    for (const state of ['platform_spa', 'platform_site'] as const) {
+  it('validates as it ships, in every platform state, both center-site states, with and without the console block (log path aside, which only exists on the VPS)', () => {
+    for (const state of ['platform_spa', 'platform_site', 'platform_marketing'] as const) {
       for (const centers of ['center', 'center_site'] as const) {
-        const dir = join(fx.dir, `validate-${state}-${centers}`);
-        writeConfDir(dir, withCenters(CADDYFILE.replaceAll('/var/log/caddy/ecms.log', join(dir, 'validate.log'))
-          .replace(/^\timport prod platform_(spa|site)$/m, `\timport prod ${state}`), centers));
-        expect(readFileSync(join(dir, 'Caddyfile'), 'utf8')).toContain(`(centers) {\n\timport prod ${centers}\n}`);
-        expect(() => execFileSync(CADDY!, ['validate', '--config', join(dir, 'Caddyfile'), '--adapter', 'caddyfile'], { stdio: 'pipe', env: caddyEnv(dir) }), `${state} ${centers}`).not.toThrow();
+        // the marketing state never ships without the console's block (deploy-caddy.sh refuses it)
+        for (const withConsole of state === 'platform_marketing' ? [true] : [true, false]) {
+          const dir = join(fx.dir, `validate-${state}-${centers}-${withConsole}`);
+          const file = withPlatform(CADDYFILE.replaceAll('/var/log/caddy/ecms.log', join(dir, 'validate.log')), state);
+          writeConfDir(dir, withCenters(withConsole ? file : withoutConsoleBlock(file), centers));
+          expect(readFileSync(join(dir, 'Caddyfile'), 'utf8')).toContain(`(centers) {\n\timport prod ${centers}\n}`);
+          expect(() => execFileSync(CADDY!, ['validate', '--config', join(dir, 'Caddyfile'), '--adapter', 'caddyfile'], { stdio: 'pipe', env: caddyEnv(dir) }), `${state} ${centers} ${withConsole}`).not.toThrow();
+        }
       }
     }
   });
@@ -454,8 +526,8 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
   it('every host, both M1.0 states, both center-site states: /__site/* is 404 for GET and POST, and never reaches ecms-site', async () => {
     up.siteSeen.length = 0;
     // the platform, a center, www, a custom domain (the on-demand TLS block), IP literals, odd spellings of the platform
-    const hosts = ['ecms.localhost', 'uidemo.ecms.localhost', 'www.ecms.localhost', 'school.example.com', '127.0.0.1', '[::1]', 'ECMS.LOCALHOST', 'ecms.localhost.'];
-    for (const { r } of every()) {
+    const hosts = ['ecms.localhost', 'admin.ecms.localhost', 'uidemo.ecms.localhost', 'www.ecms.localhost', 'school.example.com', '127.0.0.1', '[::1]', 'ECMS.LOCALHOST', 'ecms.localhost.'];
+    for (const { r } of [...every(), { r: mkt }]) {
       for (const host of hosts) {
         for (const method of ['GET', 'POST', 'HEAD']) {
           for (const path of ['/__site/purge', '/__site/health', '/__SITE/purge', '/%5F%5Fsite/purge', '/%5f%5fsite/health', '//__site/purge', '/__site//purge',
@@ -783,6 +855,132 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
     expect((await get(down.port, 'ecms.localhost', '/admin/login')).body).toContain('<ecms-root>');
   }, 20_000);
 
+  // ── Phase 7 (docs/PHASE7-PLAN.md §A.4): the console on its own host, the platform as the marketing host ──
+
+  it('Phase 7, the console\'s own host: the SPA at the root, its old /admin paths 308 without the prefix, noindex and COOP exactly once', async () => {
+    const index = readFileSync(join(fx.web, 'index.html'));
+    for (const path of ['/', '/login', '/dashboard', '/m/tenant/5', '/content/pages', '/print/receipt/9', '/administrator', '/signup']) {
+      const res = await get(mkt.port, 'admin.ecms.localhost', path);
+      expect(res.status, path).toBe(200);
+      expect(res.raw.equals(index), path).toBe(true);
+      expect(res.headers['x-robots-tag'], path).toBe('noindex, nofollow');
+      expect(res.headers['cross-origin-opener-policy'], path).toBe('same-origin');
+      expect(res.headers['content-security-policy'], path).toBe(SPA_CSP);
+      expect(res.headers['x-frame-options'], path).toBe('DENY');
+      expect(res.headers['x-ecms-renderer'], path).toBeUndefined();
+    }
+    for (const [from, to] of [['/admin', '/'], ['/admin/', '/'], ['/admin?x=1', '/?x=1'], ['/admin/login', '/login'], ['/admin/m/tenant/5?tab=a&b=2', '/m/tenant/5?tab=a&b=2'],
+      ['/admin/content/pages', '/content/pages']] as const) {
+      const res = await get(mkt.port, 'admin.ecms.localhost', from);
+      expect(res.status, from).toBe(308);
+      expect(res.headers['location'], from).toBe(to);
+    }
+    // the API: every route of the console, the SSE stream, the preview, the media; the API's own headers replaced once
+    for (const path of ['/api/auth/login', '/api/platform/dashboard', '/api/m/tenant/search', '/api/notifications/stream', '/api/boot']) {
+      const res = await get(mkt.port, 'admin.ecms.localhost', path, 'POST');
+      expect(res.headers['x-robots-tag'], path).toBe('noindex, nofollow');
+      if (path !== '/api/boot') expect(res.body, path).toBe(`{"path":"${path}"}`);
+    }
+    expect((await get(mkt.port, 'admin.ecms.localhost', '/api/coop')).headers['cross-origin-opener-policy']).toBe('same-origin');
+    expect((await get(mkt.port, 'admin.ecms.localhost', '/api/robots-own')).headers['x-robots-tag']).toBe('noindex, nofollow');
+    expect((await get(mkt.port, 'admin.ecms.localhost', '/__preview/x')).body).toBe('{"path":"/__preview/x"}');
+    expect((await get(mkt.port, 'admin.ecms.localhost', '/files/p/ab/abc123-640.webp')).headers['content-type']).toBe('image/webp');
+    expect((await get(mkt.port, 'admin.ecms.localhost', '/robots.txt')).body).toBe('User-agent: *\nDisallow: /');
+    expect((await get(mkt.port, 'admin.ecms.localhost', '/main-44L3RM36.js')).headers['cache-control']).toBe('public, max-age=31536000, immutable');
+    expect((await get(mkt.port, 'admin.ecms.localhost', '/downloads/manifest.json')).status).toBe(204);
+  });
+
+  it('Phase 7, the marketing host: every console path 308s to the console origin, the query kept, the old refresh cookie cleared', async () => {
+    const samples = [...CONSOLE_MOVED_PATHS.map((p) => sample(p)), '/admin/', '/admin/m/tenant/5', '/settings/center/identity', '/notifications', '/attendance/5'];
+    for (const path of samples) {
+      const res = await get(mkt.port, 'ecms.localhost', `${path}?q=1&b=2`);
+      expect(res.status, path).toBe(308);
+      expect(res.headers['location'], path).toBe(consoleMovedRedirect(`${path}?q=1&b=2`, 'https://admin.ecms.localhost'));
+      expect(res.headers['set-cookie'], path).toEqual([
+        '__Host-ecms_rt=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Strict',
+        'ecms_rt=; Max-Age=0; Path=/; HttpOnly; SameSite=Strict',
+      ]);
+      expect(res.headers['cache-control'], path).toBe('no-store');
+    }
+    expect((await get(mkt.port, 'ecms.localhost', '/admin')).headers['location']).toBe('https://admin.ecms.localhost/');
+    expect((await get(mkt.port, 'ecms.localhost', '/admin/login')).headers['location']).toBe('https://admin.ecms.localhost/login');
+    // look-alikes are the site's: never a 308, never a cookie
+    for (const path of ['/administrator', '/adminx', '/loginx', '/subscription', '/print/receipt/1', '/r/x', '/']) {
+      const res = await get(mkt.port, 'ecms.localhost', path);
+      expect(res.status, path).toBe(200);
+      expect(res.headers['x-ecms-renderer'], path).toBe('site');
+      expect(res.headers['set-cookie'], path).toBeUndefined();
+    }
+  });
+
+  it('Phase 7, the marketing host: the SPA only for MARKETING_SPA_PATHS (COOP on /signup*), the marketing site everywhere else', async () => {
+    const index = readFileSync(join(fx.web, 'index.html'));
+    for (const p of MARKETING_SPA_PATHS) {
+      const res = await get(mkt.port, 'ecms.localhost', sample(p) + '?x=1');
+      expect(res.status, p).toBe(200);
+      expect(res.raw.equals(index), p).toBe(true);
+      expect(res.headers['cache-control'], p).toBe('no-cache');
+      expect(res.headers['content-security-policy'], p).toBe(SPA_CSP);
+      expect(res.headers['cross-origin-opener-policy'], p).toBe(p.startsWith('/signup') ? 'same-origin' : undefined);
+    }
+    for (const p of PLATFORM_SITE_PATHS) {
+      const res = await get(mkt.port, 'ecms.localhost', sample(p));
+      expect(res.headers['x-ecms-renderer'], p).toBe('site');
+      expect(res.headers['cross-origin-opener-policy'], p).toBeUndefined();
+    }
+    expect((await get(mkt.port, 'ecms.localhost', '/downloads/manifest.json')).status).toBe(204);
+    expect((await get(mkt.port, 'ecms.localhost', '/site.css?v=0a1b2c3d')).headers['cache-control']).toBe('public, max-age=31536000, immutable');
+    expect((await get(mkt.port, 'ecms.localhost', '/files/p/ab/abc123-640.webp')).status).toBe(200);
+    // the preview stays for one release (old share links), noindex
+    expect((await get(mkt.port, 'ecms.localhost', '/__preview/x')).headers['x-robots-tag']).toBe('noindex, nofollow');
+  });
+
+  it('Phase 7, the marketing host: only MARKETING_API_PATHS reach the API; every other /api/* — whatever its spelling — is Caddy\'s 404', async () => {
+    up.apiSeen.length = 0;
+    const refused: [string, string][] = [];
+    for (const method of ['GET', 'POST']) {
+      for (const path of ['/api/auth/login', '/api/auth/refresh', '/api/auth/logout', '/api/auth/me', '/api/auth/totp', '/api/platform/health', '/api/platform/dashboard',
+        '/api/m/tenant/search', '/api/m/tenant/1', '/api/settings/me', '/api/notifications/stream', '/api/website/pages', '/api/bootx', '/api/boot/x',
+        '/API/AUTH/LOGIN', '/Api/Platform/Health', '/api//platform/health', '/api/public/../auth/refresh', '/api/public/%2e%2e/auth/refresh', '/api/public/%2E%2E/platform/health',
+        '/api/public/x/../../platform/health', '/api/boot/../auth/me', '/api/public/./../auth/me', '/api/./auth/me', '/api/public/..%2fauth/refresh', '/api/public/health/..']) {
+        refused.push([method, path]);
+        const res = await get(mkt.port, 'ecms.localhost', path, method);
+        expect(res.status, `${method} ${path}`).toBe(404);
+        expect(res.body, `${method} ${path}`).toBe('');
+        expect(res.headers['cache-control'], `${method} ${path}`).toBe('no-store');
+      }
+    }
+    expect(up.apiSeen.filter((r) => r.host.startsWith('ecms.localhost')), 'nothing reached the API').toEqual([]);
+    // the allowlist: the public endpoints and the exact boot, as sent
+    for (const [method, path] of [['GET', '/api/boot'], ['GET', '/api/public/health'], ['GET', '/api/public/saas-plans'], ['POST', '/api/public/signup/start'],
+      ['POST', '/api/public/leads'], ['POST', '/api/public/collect'], ['POST', '/api/public/wa/hook/kkk'], ['GET', '/API/PUBLIC/health']] as const) {
+      const res = await get(mkt.port, 'ecms.localhost', path, method);
+      expect(res.status, `${method} ${path}`).toBe(200);
+    }
+    expect(up.apiSeen.map((r) => `${r.method} ${r.path}`)).toEqual([
+      'GET /api/boot', 'GET /api/public/health', 'GET /api/public/saas-plans', 'POST /api/public/signup/start', 'POST /api/public/leads', 'POST /api/public/collect',
+      'POST /api/public/wa/hook/kkk', 'GET /API/PUBLIC/health',
+    ]);
+    expect(refused.length).toBeGreaterThan(40);
+  });
+
+  it('Phase 7, the marketing host: a service worker\'s script request is a 403, whatever the path; plain requests as before', async () => {
+    for (const path of ['/site.js', '/main-44L3RM36.js', '/chunk-Bt0fa-qj.js', '/signup', '/', '/pricing', '/api/public/health', '/api/boot', '/boot/prefs.js', '/sw.js']) {
+      const res = await get(mkt.port, 'ecms.localhost', path, 'GET', { 'Service-Worker': 'script' });
+      expect(res.status, path).toBe(403);
+      expect(res.headers['content-type'] ?? '', path).not.toMatch(/javascript/);
+    }
+    expect((await get(mkt.port, 'ecms.localhost', '/site.js')).status).toBe(200);
+    expect((await get(mkt.port, 'ecms.localhost', '/site.js', 'GET', { 'Service-Worker': 'other' })).status).toBe(200);
+  });
+
+  it('Phase 7: the centers and www answer exactly as before (the console block and the marketing state touch only their hosts)', async () => {
+    const lines = (cfg: Adapted, host: string | null) => hostRoutes(cfg, host);
+    const now = adapt(join(fx.dir, 'adapt-p7-now'), CADDYFILE);
+    const before = adapt(join(fx.dir, 'adapt-p7-before'), withoutConsoleBlock(withPlatform(CADDYFILE, 'platform_site')));
+    for (const host of [null, 'www.ecms.tadreb.live']) expect(lines(now, host), String(host)).toEqual(lines(before, host));
+  });
+
   describe('scripts/deploy-caddy.sh, rehearsed against this Caddy', { timeout: 120_000 }, () => {
     let bin = '';
     let etc = '';
@@ -849,7 +1047,9 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
         env: {
           ...caddyEnv(etc), PATH: `${bin}:${process.env['PATH']}`, DEPLOY_HOST: 'test', CADDYFILE: join(ship, 'Caddyfile.ship'), CADDY_ETC: etc,
           PLATFORM_HOST: 'ecms.localhost', PROBE_CENTER: 'uidemo.ecms.localhost', PROBE_SCHEME: 'http', PROBE_PORT: String(spa.port),
-          RELEASE_DIR: release, SITE_UPSTREAM: `127.0.0.1:${up.sitePort}`, CADDY_ENV_FILE: join(fx.dir, 'caddy.env'), ...extra,
+          RELEASE_DIR: release, SITE_UPSTREAM: `127.0.0.1:${up.sitePort}`, CADDY_ENV_FILE: join(fx.dir, 'caddy.env'),
+          // Phase 7: the console's host, its API and the marketing state's 308 target (the harness's https://admin.ecms.localhost)
+          PROBE_CONSOLE: 'admin.ecms.localhost', API_UPSTREAM: `127.0.0.1:${up.apiPort}`, CONSOLE_ORIGIN: 'https://admin.ecms.localhost', ...extra,
         },
       });
       let stdout = '';
@@ -860,13 +1060,22 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
     }
     const deploy = (file: string, ...args: string[]) => run(file, args);
     const opts = () => ({ port: spa.port, admin: spa.admin, api: up.apiPort, site: up.sitePort, fx, dir: etc });
-    /** The committed file as it ships (its centers in COMMITTED_CENTERS), the platform before M1.0 … */
-    const good = () => localCaddyfile(CADDYFILE, { ...opts(), state: 'platform_spa' });
+    /**
+     * The committed file (its centers in COMMITTED_CENTERS) without the console's block (the sets before Phase 7's R2 step
+     * 2), the platform before M1.0 …
+     */
+    const good = () => localCaddyfile(CADDYFILE, { ...opts(), state: 'platform_spa', console: false });
     /** … and after it */
-    const m10 = () => localCaddyfile(CADDYFILE, { ...opts(), state: 'platform_site' });
+    const m10 = () => localCaddyfile(CADDYFILE, { ...opts(), state: 'platform_site', console: false });
     /** The center-site switch on / off (docs/OPS.md §4.7), from the committed file whatever it ships, the platform before or after M1.0. */
-    const centersOn = (state: 'platform_spa' | 'platform_site' = 'platform_site') => localCaddyfile(CADDYFILE, { ...opts(), state, centers: 'center_site' });
-    const centersOff = (state: 'platform_spa' | 'platform_site' = 'platform_site') => localCaddyfile(CADDYFILE, { ...opts(), state, centers: 'center' });
+    const centersOn = (state: 'platform_spa' | 'platform_site' = 'platform_site') => localCaddyfile(CADDYFILE, { ...opts(), state, centers: 'center_site', console: false });
+    const centersOff = (state: 'platform_spa' | 'platform_site' = 'platform_site') => localCaddyfile(CADDYFILE, { ...opts(), state, centers: 'center', console: false });
+    /** A rewritten (local) file without the console's block. */
+    const withoutConsoleBlockLocal = (src: string) => src.replace(/\n(?:#[^\n]*\n)*http:\/\/admin\.ecms\.localhost:\d+ \{\n[\s\S]*?\n\}\n/, '\n');
+    /** Phase 7, R2 step 2: the console's own block added, the platform as before (the console under /admin too) … */
+    const consoleAdded = () => localCaddyfile(CADDYFILE, { ...opts(), state: 'platform_site' });
+    /** … R2 step 3: the committed file as it ships — the marketing state */
+    const marketing = () => localCaddyfile(CADDYFILE, { ...opts() });
     /** The same rules in ONE file (the snippets inlined), as before the split: no caddy/ directory ships with it. */
     const singleFile = (src: string) => src.replace(/^import caddy\/(\S+)$/gm, (_l, f: string) => SNIPPETS.get(f)!);
     /**
@@ -1174,6 +1383,101 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
       expect(leftovers()).toHaveLength(1);
       expect(leftovers()[0]).toMatch(/^ship-\d{14}$/);
       clean();
+    });
+
+    /** The live release's VERSION with the Phase 7 marker (docs/OPS.md §3). */
+    const P7_VERSION = 'abc1234\nmarkers=admin-base-capable center-sites console-host\n';
+
+    it('Phase 7 pre-flight: the console block needs the console-host marker, the API at API_UPSTREAM booting that host as the console; the marketing state never ships without the block', async () => {
+      const before = live();
+      const version = join(release, 'VERSION');
+      try {
+        // the code first: the live release must carry console-host
+        writeFileSync(version, LIVE_VERSION);
+        let r = await deploy(consoleAdded());
+        expect(r.status).toBe(1);
+        expect(r.stdout).toMatch(/REFUSED: this set serves the console on its own host, but the live release \(\S+\/VERSION\) has no console-host marker: deploy the code first/);
+        writeFileSync(version, P7_VERSION);
+        // the set routes the API elsewhere than the address the pre-flight would ask
+        r = await run(consoleAdded(), [], { API_UPSTREAM: '127.0.0.1:1' });
+        expect(r.status).toBe(1);
+        expect(r.stdout).toContain('REFUSED: this set serves the console on its own host, but routes no API at 127.0.0.1:1 (API_UPSTREAM)');
+        // the API without CONSOLE_HOST: the console's host is an unknown center to it
+        up.consoleBoot.mode = 'none';
+        r = await deploy(consoleAdded());
+        expect(r.status).toBe(1);
+        expect(r.stdout).toContain(`REFUSED: this set serves the console on admin.ecms.localhost, but the API at 127.0.0.1:${up.apiPort} does not boot it as the console: set CONSOLE_HOST in /etc/ecms/api.env and restart ecms-api first`);
+        up.consoleBoot.mode = 'console';
+        // the marketing state without the console's block: the console would be unreachable
+        r = await deploy(withoutConsoleBlockLocal(marketing()));
+        expect(r.status).toBe(1);
+        expect(r.stdout).toContain('REFUSED: this set moves the console off ecms.localhost (platform_marketing) but has no console block (platform_console)');
+        // all well: a dry run passes the pre-flight
+        r = await run(consoleAdded(), ['--dry-run']);
+        expect(r.status, r.stdout + r.stderr).toBe(0);
+        expect(r.stdout).toContain('pre-flight: the API boots admin.ecms.localhost as the console');
+      } finally {
+        up.consoleBoot.mode = 'console';
+        writeFileSync(version, LIVE_VERSION);
+      }
+      expect(live()).toBe(before);
+      expect(calls()).toEqual([]);
+      expect(leftovers()).toEqual([]);
+    });
+
+    it('Phase 7, R2: step 2 adds the console block (both hosts serve the console), step 3 the marketing set (308s, the API allowlist); back again, Caddy first', async () => {
+      const version = join(release, 'VERSION');
+      writeFileSync(version, P7_VERSION);
+      const startSet = live();
+      try {
+        // step 2: the console's own block, the platform as before
+        const step2 = await deploy(consoleAdded());
+        expect(step2.status, step2.stdout + step2.stderr).toBe(0);
+        for (const probe of ['pre-flight: the API boots admin.ecms.localhost as the console', '✓ console /login (SPA, noindex)', '✓ console /admin/m/tenant → 308 /m/tenant',
+          '✓ console /api/boot (surface console)', '✓ platform /admin/login (SPA)', '✓ platform /m/tenant → 308 /admin/m/tenant', '✓ platform / (ecms-site)']) {
+          expect(step2.stdout).toContain(probe);
+        }
+        expect(step2.stdout).not.toContain('✗');
+        expect((await get(spa.port, 'admin.ecms.localhost', '/login')).headers['x-robots-tag']).toBe('noindex, nofollow');
+        expect((await get(spa.port, 'ecms.localhost', '/admin/login')).body).toContain('<ecms-root>');
+        const [step2Backup] = backups();
+        // step 3: the marketing set
+        const step3 = await deploy(marketing());
+        expect(step3.status, step3.stdout + step3.stderr).toBe(0);
+        for (const probe of ['✓ platform /admin/login → 308 https://admin.ecms.localhost/login (cookie cleared)', '✓ platform /signup (SPA, COOP same-origin)',
+          '✓ platform POST /api/auth/refresh → 404', '✓ platform /api/platform/health → 404', '✓ platform /api/boot (the API: allowlisted)',
+          '✓ platform /m/tenant → 308 https://admin.ecms.localhost/m/tenant', '✓ platform / (ecms-site)', '✓ console /login (SPA, noindex)', '✓ platform /api/public/health']) {
+          expect(step3.stdout).toContain(probe);
+        }
+        expect(step3.stdout).not.toContain('✗');
+        expect(step3.stdout).not.toContain('platform /admin/login (SPA)');
+        expect((await get(spa.port, 'ecms.localhost', '/admin/login')).status).toBe(308);
+        expect((await get(spa.port, 'ecms.localhost', '/api/auth/refresh', 'POST')).status).toBe(404);
+        // a later marketing set whose 308s lost their cookie clearing (a snippet edit): its probe fails, the live set is restored
+        const step3Live = live();
+        const noCookie = await run(marketing().replace('roll_keep 5', 'roll_keep 4'), [], {}, (d) => {
+          writeFileSync(join(d, 'platform.caddy'), readFileSync(join(d, 'platform.caddy'), 'utf8').replace(/\n\t\theader \+Set-Cookie "[^"]+"/g, ''));
+        });
+        expect(noCookie.status).toBe(1);
+        expect(noCookie.stdout).toMatch(/✗ platform \/admin\/login → 308 https:\/\/admin\.ecms\.localhost\/login \(cookie cleared\) \(Location 'https:\/\/admin\.ecms\.localhost\/login', cookie clearings 0\)/);
+        expect(noCookie.stdout).toContain('restored and reloaded');
+        expect(live()).toBe(step3Live);
+        expect((await get(spa.port, 'ecms.localhost', '/admin/login')).headers['set-cookie']).toBeDefined();
+        // back: step 3 → step 2 → before, Caddy first (the code stays); the backups name the sets they replaced
+        const backups3 = backups().filter((b) => readFileSync(join(etc, b), 'utf8') === consoleAdded());
+        expect(backups3.length).toBeGreaterThanOrEqual(1);
+        const toStep2 = await run('', ['--rollback', backups3[0]!]);
+        expect(toStep2.status, toStep2.stdout + toStep2.stderr).toBe(0);
+        expect(toStep2.stdout).toContain('✓ platform /admin/login (SPA)');
+        expect((await get(spa.port, 'ecms.localhost', '/admin/login')).body).toContain('<ecms-root>');
+        const toStart = await run('', ['--rollback', step2Backup!]);
+        expect(toStart.status, toStart.stdout + toStart.stderr).toBe(0);
+        expect(toStart.stdout).not.toContain('console /login');
+        expect(live()).toBe(startSet);
+      } finally {
+        writeFileSync(version, LIVE_VERSION);
+        clean();
+      }
     });
   });
 });

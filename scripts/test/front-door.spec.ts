@@ -6,7 +6,9 @@
  *     on every host, the legacy /m/tenant → 308 /admin/m/tenant, /downloads reaches the SPA; a center's `/` is the SPA
  *     (with ECMS_CENTER=center_site, Phase 3: ecms-site's fallback, the same bytes), its staff paths the SPA's, its
  *     /__preview/* the API's in both center states — plus the production CSP on the SPA's pages, the door's center state
- *     following production's switch, the Release 0 states (ECMS_PLATFORM=platform_spa, ECMS_CENTER=center), the centers'
+ *     following production's switch, Phase 7's console host (the default marketing state: the console's paths 308 to
+ *     admin.ecms.localhost, the API allowlist; ECMS_PLATFORM=platform_site keeps the console under /admin), the Release 0
+ *     states (ECMS_PLATFORM=platform_spa, ECMS_CENTER=center), the centers'
  *     fail-open with ecms-site down, and what run.sh refuses;
  *   - FRONT_DOOR=http://127.0.0.1:4400 (opt-in): the same contract checks against a front door already running in front
  *     of the real API, ecms-site and production build (FRONT_DOOR_CENTER: a center host without a published site,
@@ -27,6 +29,9 @@ const RUN = join(ROOT, 'deploy/local-caddy/run.sh');
 const PROD_CSP = /^\theader @spaCspPlain \?Content-Security-Policy "([^"]+)"$/m.exec(readFileSync(join(ROOT, 'deploy/caddy/common.caddy'), 'utf8'))![1]!;
 /** The centers' state production ships (deploy/Caddyfile's `(centers)`): the door's default. */
 const PROD_CENTERS = /^\(centers\) \{\n\timport prod (center_site|center)\n\}$/m.exec(readFileSync(join(ROOT, 'deploy/Caddyfile'), 'utf8'))![1] as 'center' | 'center_site';
+/** The platform state production ships (deploy/Caddyfile's platform block, Phase 7: `import prod_marketing`): the door's default. */
+type DoorPlatform = 'platform_marketing' | 'platform_site';
+const PROD_PLATFORM: DoorPlatform = /^\timport prod_marketing$/m.test(readFileSync(join(ROOT, 'deploy/Caddyfile'), 'utf8')) ? 'platform_marketing' : 'platform_site';
 
 function findCaddy(): string | null {
   const candidates = [process.env['CADDY_BIN'], join(ROOT, '.tmp/caddy-bin/caddy')].filter((c): c is string => !!c);
@@ -74,7 +79,7 @@ function get(base: string, host: string, path: string, method = 'GET'): Promise<
  * §1.2's contract checks, for a front door at `base` (hosts: ecms.localhost, `center` — a center without a published
  * site —, www.ecms.localhost) whose centers are in the `centers` state.
  */
-async function contract(base: string, center: string, centers: 'center' | 'center_site' = PROD_CENTERS): Promise<void> {
+async function contract(base: string, center: string, centers: 'center' | 'center_site' = PROD_CENTERS, platform: DoorPlatform = PROD_PLATFORM): Promise<void> {
   const home = await get(base, 'ecms.localhost', '/');
   expect(home.headers['x-ecms-renderer'], 'platform / is ecms-site').toBe('site');
   // every host: the platform, a center, www, a custom domain, an IP literal; also a path Caddy's matchers clean to `/`
@@ -83,17 +88,32 @@ async function contract(base: string, center: string, centers: 'center' | 'cente
       for (const path of ['/__site/purge', '/__site/health/..']) expect((await get(base, host, path, method)).status, `${method} ${host}${path}`).toBe(404);
     }
   }
+  const door = new URL(base).port;
   const legacy = await get(base, 'ecms.localhost', '/m/tenant');
   expect(legacy.status).toBe(308);
-  expect(legacy.headers['location']).toBe('/admin/m/tenant');
+  // Phase 7: the marketing state sends the console's paths to its own host (the door's console origin)
+  expect(legacy.headers['location']).toBe(platform === 'platform_marketing' ? `http://admin.ecms.localhost:${door}/m/tenant` : '/admin/m/tenant');
   const downloads = await get(base, 'ecms.localhost', '/downloads');
   expect(downloads.status).toBe(200);
   expect(downloads.body).toContain('<ecms-root');
-  // the SPA's pages carry the production CSP (ecms-site sends its own)
-  const admin = await get(base, 'ecms.localhost', '/admin/login');
+  // the SPA's pages carry the production CSP (ecms-site sends its own): the console's sign-in, on its host
+  const admin = platform === 'platform_marketing' ? await get(base, 'admin.ecms.localhost', '/login') : await get(base, 'ecms.localhost', '/admin/login');
   expect(admin.body).toContain('<ecms-root');
   expect(admin.headers['content-security-policy']).toBe(PROD_CSP);
   expect(admin.headers['x-frame-options']).toBe('DENY');
+  if (platform === 'platform_marketing') {
+    expect(admin.headers['x-robots-tag']).toBe('noindex, nofollow');
+    const moved = await get(base, 'ecms.localhost', '/admin/login');
+    expect(moved.status).toBe(308);
+    expect(moved.headers['location']).toBe(`http://admin.ecms.localhost:${door}/login`);
+    expect(moved.headers['set-cookie']).toEqual(expect.arrayContaining(['ecms_rt=; Max-Age=0; Path=/; HttpOnly; SameSite=Strict']));
+    // the marketing host's API allowlist: a console route is Caddy's 404 there
+    expect((await get(base, 'ecms.localhost', '/api/auth/refresh', 'POST')).status).toBe(404);
+    expect((await get(base, 'ecms.localhost', '/api/public/health')).body).toContain('"ok":true');
+    const signup = await get(base, 'ecms.localhost', '/signup');
+    expect(signup.body).toContain('<ecms-root');
+    expect(signup.headers['cross-origin-opener-policy']).toBe('same-origin');
+  }
   // a center without a published site: `/` is the SPA either way — Caddy's file, or ecms-site's fallback (its bytes)
   const centerHome = await get(base, center, '/');
   expect(centerHome.status).toBe(200);
@@ -191,6 +211,7 @@ describe.skipIf(!CADDY)('deploy/local-caddy: the front door against stand-ins', 
     expect(r.stderr).toContain("ECMS_API must be host:port (got 'localhost')");
     r = sh(['--validate'], { ECMS_PLATFORM: 'platform_x' });
     expect(r.status).toBe(1);
+    expect(r.stderr).toContain('ECMS_PLATFORM: platform_marketing, platform_site or platform_spa');
     r = sh(['--validate'], { ECMS_CENTER: 'center_x' });
     expect(r.status).toBe(1);
     expect(r.stderr).toContain('ECMS_CENTER: center_site or center');
@@ -198,10 +219,10 @@ describe.skipIf(!CADDY)('deploy/local-caddy: the front door against stand-ins', 
     expect(r.status, r.stdout + r.stderr).toBe(0);
   });
 
-  it('the M1.0 state (default): the contract checks of §1.2, www, the access log; --stop stops it', async () => {
+  it('the default (production\'s states): the contract checks of §1.2, www, the access log; --stop stops it', async () => {
     const r = sh(['--background']);
     expect(r.status, r.stdout + r.stderr).toBe(0);
-    expect(r.stdout).toContain('(platform_site)');
+    expect(r.stdout).toContain(`(${PROD_PLATFORM})`); // production's platform state (Phase 7: the marketing host)
     expect(r.stdout).toContain(`(${PROD_CENTERS})`); // production's center state
     await contract(base, 'uidemo.ecms.localhost');
     // a custom domain is a center like any slug host
@@ -255,6 +276,27 @@ describe.skipIf(!CADDY)('deploy/local-caddy: the front door against stand-ins', 
     expect(platform.body).not.toContain('<ecms-root');
     sh(['--stop']);
   }, 20_000);
+
+  it('ECMS_PLATFORM=platform_site: the console under /admin (CONSOLE_HOST unset, the R1 state), the console host\'s block beside it', async () => {
+    const r = sh(['--background'], { ECMS_PLATFORM: 'platform_site' });
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    expect(r.stdout).toContain('(platform_site)');
+    try {
+      await contract(base, 'uidemo.ecms.localhost', PROD_CENTERS, 'platform_site');
+      // the console's block is there either way (the API decides what that host is)
+      expect((await get(base, 'admin.ecms.localhost', '/login')).headers['x-robots-tag']).toBe('noindex, nofollow');
+    } finally {
+      sh(['--stop']);
+    }
+  });
+
+  it('refuses an ECMS_CONSOLE_ORIGIN that is not an http(s) origin (it is pasted into a 308)', () => {
+    for (const bad of ['admin.ecms.localhost', 'http://admin.ecms.localhost/x', 'http://a b', 'javascript:alert(1)']) {
+      const r = sh(['--validate'], { ECMS_CONSOLE_ORIGIN: bad });
+      expect(r.status, bad).toBe(1);
+      expect(r.stderr, bad).toContain('ECMS_CONSOLE_ORIGIN must be an http(s) origin');
+    }
+  });
 
   it('ECMS_PLATFORM=platform_spa: the Release 0 state (the SPA at the platform root, no 308)', async () => {
     const r = sh(['--background'], { ECMS_PLATFORM: 'platform_spa' });

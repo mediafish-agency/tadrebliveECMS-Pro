@@ -41,7 +41,7 @@ import { WindowLimiter } from '../../apps/api/src/site/limiter.js';
 import { createSiteHandler } from '../../apps/api/src/site/server.js';
 import { SiteStore, type SiteSource } from '../../apps/api/src/site/store.js';
 import {
-  CADDY, CADDYFILE, COMMITTED_CENTERS, LOCAL_CADDYFILE, ROOT, SNIPPETS, SPA_CSP, SPA_HEADER_MARKERS, adapt, cspOf, expectSpaHeadersAsRelease0, freePort, get, hostRoutes, localCaddyfile, matcherPaths, runCaddy,
+  CADDY, CADDYFILE, COMMITTED_CENTERS, COMMITTED_PLATFORM, LOCAL_CADDYFILE, ROOT, SNIPPETS, SPA_CSP, SPA_HEADER_MARKERS, adapt, cspOf, expectSpaHeadersAsRelease0, freePort, get, hostRoutes, localCaddyfile, matcherPaths, runCaddy,
   sample, siteBlocks, snippet, spaRoutePaths, waitFor, withCenters, withoutRoutes, type Reply,
 } from './fixtures/caddy-harness.js';
 
@@ -408,9 +408,12 @@ describe.skipIf(!CADDY)('center hosts on a real Caddy: center (the switch off) a
       expect(s.headers['x-forwarded-for']).toBe('127.0.0.1');
     }
     expect(apiSeen.map((s) => s.url).sort()).toEqual(['/__preview/probe', '/__preview/probe', '/api/probe', '/api/probe']);
-    // the platform host is untouched by the center switch (its own state: platform_site)
+    // the platform host is untouched by the center switch (its own state, as committed: Phase 7's marketing host, whose
+    // console paths 308 to the console's own host — the SPA under /admin in platform_site)
     expect((await get(caddy.on, 'ecms.localhost', '/')).headers['x-ecms-renderer']).toBe('site');
-    expect((await get(caddy.on, 'ecms.localhost', '/admin/login')).raw.equals(fx.index)).toBe(true);
+    const adminLogin = await get(caddy.on, 'ecms.localhost', '/admin/login');
+    if (COMMITTED_PLATFORM === 'platform_marketing') expect(adminLogin.headers['location']).toBe('https://admin.ecms.localhost/login');
+    else expect(adminLogin.raw.equals(fx.index)).toBe(true);
     expect((await get(caddy.on, 'ecms.localhost', '/m/tenant')).status).toBe(308);
   });
 

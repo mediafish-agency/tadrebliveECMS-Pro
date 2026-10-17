@@ -14,16 +14,24 @@
 # live release's VERSION to carry `admin-base-capable`; a set that routes the platform to ecms-site needs ecms-site to
 # answer `/` with 200 HTML first; a set that routes the centers' sites to ecms-site (center_site) needs the live release
 # to carry `center-sites` and ecms-site to answer a center's `/` with 200 HTML — the live release's index.html byte for
-# byte when that center has no published site; a set with wildcard TLS needs CF_API_TOKEN in Caddy's env file.
+# byte when that center has no published site; a set with wildcard TLS needs CF_API_TOKEN in Caddy's env file; a set
+# with the console's own block (Phase 7, platform_console: `"ecms_surface":"console"`) needs the live release to carry
+# `console-host` and the API to boot that host as the console (CONSOLE_HOST set in api.env, docs/OPS.md §4.8); a set
+# that moves the console off the platform host (platform_marketing) must carry the console's block too.
 # Probes: the health ones always (SPA, API, noindex, X-Frame-Options, immutable chunk); a feature's (/__site/* → 404,
 # robots.txt, www, /files/*, /__preview/*, the portal's noindex) only when the shipped set has its rule, so an older Caddyfile ships (or
 # rolls back) too; in the M1.0 state the platform's `/` must be ecms-site's (X-ECMS-Renderer: site), /site.css a
 # stylesheet and its old console paths 308 to /admin; in the center-site state a center's `/` and robots.txt must be
 # ecms-site's (its fallback: the live index.html byte for byte); a center's /__preview/* must be the API's whenever the
-# set routes it there (center_site, or a (center) snippet importing the preview).
+# set routes it there (center_site, or a (center) snippet importing the preview). Phase 7: with the console's block, its
+# /login is the SPA with noindex, its old /admin paths 308 without the prefix, its boot is the console's (the first
+# probe waits up to 60 s for the host's certificate); in the marketing state the platform's /admin/login 308s to the
+# console origin and clears the old refresh cookie, /signup carries COOP, and its /api/auth/refresh and
+# /api/platform/health are 404s (the API allowlist).
 # Env: DEPLOY_HOST (root@162.243.84.124), PLATFORM_HOST (ecms.tadreb.live), PROBE_CENTER (demo.ecms.tadreb.live: a live
-# center), CADDY_ETC (/etc/caddy), RELEASE_DIR (/srv/ecms/current), SITE_UPSTREAM (127.0.0.1:3001), CADDY_ENV_FILE
-# (/etc/caddy/caddy.env); CADDYFILE (deploy/Caddyfile; the caddy/ directory next to it ships with it), PROBE_SCHEME /
+# center), PROBE_CONSOLE (admin.<PLATFORM_HOST>: the console's own host), CONSOLE_ORIGIN (https://<PROBE_CONSOLE>: the
+# marketing state's 308 target), CADDY_ETC (/etc/caddy), RELEASE_DIR (/srv/ecms/current), SITE_UPSTREAM
+# (127.0.0.1:3001), API_UPSTREAM (127.0.0.1:3000), CADDY_ENV_FILE (/etc/caddy/caddy.env); CADDYFILE (deploy/Caddyfile; the caddy/ directory next to it ships with it), PROBE_SCHEME /
 # PROBE_PORT (https / 443) only for a local rehearsal (scripts/test/caddy.spec.ts). Rollback order: docs/OPS.md §5.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd); cd "$ROOT"
@@ -65,13 +73,15 @@ fi
 echo "→ validate$([[ $DRY == 1 ]] && echo ', pre-flight (dry run)' || echo ', pre-flight, back up, swap, reload, probe')"
 "${SSH[@]}" bash -s -- "$STAGE" "$ETC" "$TS" "$DRY" "${PLATFORM_HOST:-ecms.tadreb.live}" "${PROBE_CENTER:-demo.ecms.tadreb.live}" \
   "${PROBE_SCHEME:-https}" "${PROBE_PORT:-443}" "${RELEASE_DIR:-/srv/ecms/current}" "${SITE_UPSTREAM:-127.0.0.1:3001}" \
-  "${CADDY_ENV_FILE:-/etc/caddy/caddy.env}" <<'REMOTE'
+  "${CADDY_ENV_FILE:-/etc/caddy/caddy.env}" "${PROBE_CONSOLE:-admin.${PLATFORM_HOST:-ecms.tadreb.live}}" "${API_UPSTREAM:-127.0.0.1:3000}" \
+  "${CONSOLE_ORIGIN:-https://${PROBE_CONSOLE:-admin.${PLATFORM_HOST:-ecms.tadreb.live}}}" <<'REMOTE'
 set -uo pipefail
 # a dropped connection: no SIGHUP, and writes to the gone reader fail instead of killing the script
 trap '' HUP PIPE
 # one function, called on the last line: bash runs nothing before it has read all of it
 main() {
 STAGE=$1; ETC=$2; TS=$3; DRY=$4; PLATFORM=$5; CENTER=$6; SCHEME=$7; PORT=$8; RELEASE=$9; SITE=${10}; CADDY_ENV=${11}
+CONSOLE_HOST=${12}; API=${13}; CONSOLE_ORIGIN=${14}
 NEW=$STAGE/Caddyfile; NEW_SNIPS=$STAGE/caddy
 LIVE=$ETC/Caddyfile; LIVE_SNIPS=$ETC/caddy
 BAK=$ETC/Caddyfile.bak-$TS; BAK_SNIPS=$ETC/caddy.bak-$TS; LOG=$ETC/deploy-caddy-$TS.log
@@ -121,6 +131,10 @@ if [ "$CENTER_PREVIEW" = 0 ] && [ -f "$NEW_SNIPS/center.caddy" ] && awk '/^\(cen
 fi
 TO_SITE=0; { [ "$MARKED" = 1 ] || { [ "$DIALS" = 1 ] && [ "$CENTERS" = 0 ]; }; } && TO_SITE=1
 IDX=$RELEASE/web/index.html
+# Phase 7: the console's own block (platform_console) and the marketing state (platform_marketing) mark themselves
+CONSOLE=0; grep -qF '"ecms_surface":"console"' "$TMP/new.json" && CONSOLE=1
+MARKETING=0; grep -qF '"ecms_surface":"marketing"' "$TMP/new.json" && MARKETING=1
+API_DIALS=0; grep -qF "\"dial\":\"$API\"" "$TMP/new.json" && API_DIALS=1
 
 # ── pre-flight: nothing has changed yet ──
 if [ "$MARKED" = 1 ] && [ "$DIALS" = 0 ]; then
@@ -159,6 +173,24 @@ if [ "$CENTERS" = 1 ]; then
   else
     echo "pre-flight: ecms-site answers $CENTER/ (200 HTML: its published site)"
   fi
+fi
+# the console on its own host (Phase 7, docs/OPS.md §4.8): the code first (console-host), then the API booting that host
+# as the console (CONSOLE_HOST in api.env + a restart); the marketing state never ships without the console's block
+if [ "$MARKETING" = 1 ] && [ "$CONSOLE" = 0 ]; then
+  refuse "this set moves the console off $PLATFORM (platform_marketing) but has no console block (platform_console): the console would be unreachable"
+fi
+if [ "$CONSOLE" = 1 ]; then
+  if ! grep -Eqs '^markers=(.* )?console-host( |$)' "$RELEASE/VERSION"; then
+    refuse "this set serves the console on its own host, but the live release ($RELEASE/VERSION) has no console-host marker: deploy the code first (docs/OPS.md §4.8)"
+  fi
+  if [ "$API_DIALS" = 0 ]; then
+    refuse "this set serves the console on its own host, but routes no API at $API (API_UPSTREAM): the pre-flight would check another process"
+  fi
+  boot=$(curl -sS --max-time 10 -H "Host: $CONSOLE_HOST" "http://$API/api/boot" 2>/dev/null || true)
+  case $boot in
+    *'"surface":"console"'*) echo "pre-flight: the API boots $CONSOLE_HOST as the console" ;;
+    *) refuse "this set serves the console on $CONSOLE_HOST, but the API at $API does not boot it as the console: set CONSOLE_HOST in /etc/ecms/api.env and restart ecms-api first (docs/OPS.md §4.8)" ;;
+  esac
 fi
 if [ "$DRY" = 1 ]; then
   diff -ru --label "live/Caddyfile" --label "new/Caddyfile" "$LIVE" "$NEW" && echo "(Caddyfile: no difference from the live file)"
@@ -227,7 +259,17 @@ if [ "$TO_SITE" = 1 ]; then
 else
   s=$(fetch "$PLATFORM" /); check "platform /" 200 "$s"
 fi
-s=$(fetch "$PLATFORM" /admin/login); check "platform /admin/login (SPA)" 200 "$s" "not the SPA" "$(spa)"
+if [ "$MARKETING" = 1 ]; then
+  # Phase 7: the console's old mount point 308s to the console origin and clears the old refresh cookie
+  s=$(fetch "$PLATFORM" /admin/login); loc=$(header Location); ck=$(tr -d '\r' < "$H" | grep -ci '^set-cookie: __Host-ecms_rt=; Max-Age=0')
+  [ "$loc" = "$CONSOLE_ORIGIN/login" ] && [ "$ck" -ge 1 ]
+  check "platform /admin/login → 308 $CONSOLE_ORIGIN/login (cookie cleared)" 308 "$s" "Location '$loc', cookie clearings $ck" $?
+  # the SPA's pages left there (the signup wizard: COOP); its index names the hashed main bundle probed below
+  s=$(fetch "$PLATFORM" /signup); [ "$(spa)" = 0 ] && [ "$(header Cross-Origin-Opener-Policy)" = same-origin ]
+  check "platform /signup (SPA, COOP same-origin)" 200 "$s" "not the SPA, or COOP '$(header Cross-Origin-Opener-Policy)'" $?
+else
+  s=$(fetch "$PLATFORM" /admin/login); check "platform /admin/login (SPA)" 200 "$s" "not the SPA" "$(spa)"
+fi
 MAIN=$(grep -o 'main-[0-9A-Za-z_-]*\.js' "$B" | head -1)
 if [ "$TO_SITE" = 1 ]; then
   # the stylesheet every site page links (a file of the SPA's build, served by Caddy)
@@ -259,6 +301,24 @@ if [ "$REDIRECTS" = 1 ]; then
   s=$(fetch "$PLATFORM" "/m/tenant?q=1"); [ "$(header Location)" = "/admin/m/tenant?q=1" ]
   check "platform /m/tenant → 308 /admin/m/tenant" 308 "$s" "Location '$(header Location)'" $?
   s=$(fetch "$PLATFORM" /downloads); check "platform /downloads (SPA)" 200 "$s" "not the SPA" "$(spa)"
+fi
+# Phase 7: the console's own host (its certificate comes in the background after the reload: the first probe waits for
+# it, up to 60 s), and the marketing state's API allowlist and 308s
+if [ "$CONSOLE" = 1 ]; then
+  for i in $(seq 1 12); do s=$(fetch "$CONSOLE_HOST" /login); [ "$s" != 000 ] && break; sleep 5; done
+  [ "$(spa)" = 0 ] && [[ "$(header X-Robots-Tag)" == noindex* ]]
+  check "console /login (SPA, noindex)" 200 "$s" "not the SPA, or X-Robots-Tag '$(header X-Robots-Tag)'" $?
+  s=$(fetch "$CONSOLE_HOST" "/admin/m/tenant?q=1"); [ "$(header Location)" = "/m/tenant?q=1" ]
+  check "console /admin/m/tenant → 308 /m/tenant" 308 "$s" "Location '$(header Location)'" $?
+  s=$(fetch "$CONSOLE_HOST" /api/boot); check "console /api/boot (surface console)" 200 "$s" "not the console's boot" "$(has '"surface":"console"')"
+fi
+if [ "$MARKETING" = 1 ]; then
+  s=$(fetch "$PLATFORM" /api/auth/refresh POST); check "platform POST /api/auth/refresh → 404" 404 "$s"
+  s=$(fetch "$PLATFORM" /api/platform/health); check "platform /api/platform/health → 404" 404 "$s"
+  # the platform's own boot (surface site, or both while CONSOLE_ALSO_ON_PLATFORM is still on: R2 step 3)
+  s=$(fetch "$PLATFORM" /api/boot); check "platform /api/boot (the API: allowlisted)" 200 "$s" "not the platform's boot" "$(has '"kind":"platform"')"
+  s=$(fetch "$PLATFORM" "/m/tenant?q=1"); [ "$(header Location)" = "$CONSOLE_ORIGIN/m/tenant?q=1" ]
+  check "platform /m/tenant → 308 $CONSOLE_ORIGIN/m/tenant" 308 "$s" "Location '$(header Location)'" $?
 fi
 # features: only when the shipped set has them
 if feature '"path":["/__site/*"]' '/__site/*' 'import site_internal'; then

@@ -3,7 +3,8 @@
 # The marketing e2e suites run here (Q1's :4400 project); the existing specs stay on the dev server (:4300).
 #
 # Start it with deploy/local-caddy/run.sh, which sets every variable below from the worktree and checks them. Hosts:
-# ecms.localhost (platform), www.ecms.localhost, any other host = a center (<slug>.ecms.localhost, or a custom domain).
+# ecms.localhost (platform), admin.ecms.localhost (the console's own host, Phase 7), www.ecms.localhost, any other host =
+# a center (<slug>.ecms.localhost, or a custom domain).
 {
 	admin off
 	auto_https off
@@ -44,10 +45,30 @@ import ../caddy/center.caddy
 	}
 }
 
-# Platform host: the M1.0 state by default (ecms-site at the root); ECMS_PLATFORM=platform_spa runs the Release 0 one.
+# The platform host's states (ECMS_PLATFORM; run.sh defaults to the one deploy/Caddyfile's platform block ships):
+# platform_marketing (Phase 7: the console on admin.ecms.localhost, its paths here 308 to ECMS_CONSOLE_ORIGIN), platform_site
+# (M1.0: the console under /admin), platform_spa (Release 0).
+(local_platform_marketing) {
+	import platform_marketing {$ECMS_API} {$ECMS_SITE} {$ECMS_WEB} {$ECMS_FILES} {$ECMS_DOWNLOADS} {$ECMS_STATIC} {$ECMS_CONSOLE_ORIGIN}
+}
+(local_platform_site) {
+	import local platform_site
+}
+(local_platform_spa) {
+	import local platform_spa
+}
+
 http://ecms.localhost:{$ECMS_DOOR_PORT} {
 	import site_internal
-	import local {$ECMS_PLATFORM:platform_site}
+	import local_{$ECMS_PLATFORM:platform_marketing}
+	import access_log
+}
+
+# The console's own host (Phase 7): what the API serves there depends on its CONSOLE_HOST (e2e/helpers/stack.sh sets
+# admin.ecms.localhost unless E2E_CONSOLE_HOST=off; without it the API answers this host as an unknown center).
+http://admin.ecms.localhost:{$ECMS_DOOR_PORT} {
+	import site_internal
+	import local platform_console
 	import access_log
 }
 
