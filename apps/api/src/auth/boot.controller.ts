@@ -14,9 +14,10 @@
  * the media CDN origin while MEDIA_STORAGE=spaces (core/storage/object-store.ts mediaCdnBase), absent with local storage.
  * The portal's `otp.available` asks OtpService.deliveryAvailableFor(center) (the central route, or — once M2 registers
  * OTP_CENTER_ROUTE — the center's own number).
- * Phase 7 (docs/PHASE7-PLAN.md §A.2): `siteOrigin` / `consoleOrigin` on every host, and on the platform host its
- * `surface` (console | site | both) — the SPA restores no session on `site` and sends its console routes to the console
- * origin. Answered on the marketing host after the move too (@SiteSafe).
+ * Phase 7 (docs/PHASE7-PLAN.md §A.2): on the platform's hosts, once CONSOLE_HOST is set, `surface` (console | site |
+ * both), `siteOrigin` and `consoleOrigin` — the SPA restores no session on `site` and sends its console routes to the
+ * console origin. Without CONSOLE_HOST, and on center hosts always, the answer is exactly the one before. Answered on
+ * the marketing host after the move too (@SiteSafe).
  */
 import { readFileSync } from 'node:fs';
 import { Controller, Get, Optional, Query } from '@nestjs/common';
@@ -58,10 +59,14 @@ export class BootController {
   async boot(@Query('portal') withPortal?: string): Promise<BootResponse> {
     const c = ctx();
     const mediaBase = mediaCdnBase();
-    // Phase 7: both origins on every host (a center's SPA links to the signup on the marketing origin)
-    const origins = { siteOrigin: siteOrigin(), consoleOrigin: consoleOrigin() };
-    const base = { platformHost: env().PLATFORM_HOST, version: VERSION, ...(mediaBase ? { mediaBase } : {}), ...origins };
-    if (c.kind !== 'tenant' || !c.tenant || !c.db) return { kind: 'platform', tenant: null, ...base, surface: c.surface ?? 'both' };
+    const base = { platformHost: env().PLATFORM_HOST, version: VERSION, ...(mediaBase ? { mediaBase } : {}) };
+    if (c.kind !== 'tenant' || !c.tenant || !c.db) {
+      // Phase 7: the surface and both origins on the platform's hosts, only once the console has a host of its own —
+      // without CONSOLE_HOST the answer is byte for byte the one before (the SPA then reads `both` and its own origin)
+      const console = consoleOrigin();
+      const p7 = console ? { surface: c.surface ?? 'both', siteOrigin: siteOrigin(), consoleOrigin: console } : {};
+      return { kind: 'platform', tenant: null, ...base, ...p7 };
+    }
     const t = c.tenant;
     const [s] = await c.db.select({ nameAr: centerSettings.nameAr, nameEn: centerSettings.nameEn, logoUrl: centerSettings.logoUrl, brand: centerSettings.brand })
       .from(centerSettings).where(eq(centerSettings.id, 1)).limit(1);
