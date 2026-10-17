@@ -219,7 +219,9 @@ describe('the site’s own views', () => {
     expect(s).toContain('value="&quot;&gt;&lt;b&gt;"');
     expect(s).toContain('role="alert">لا يوجد مركز بهذا الرابط');
     expect(s).toContain('<span class="suffix" aria-hidden="true">.ecms.tadreb.live</span>');
-    expect(s).toContain('href="/admin/login"');
+    // Phase 7 (P7-A): no link to the platform team's sign-in — the console lives on its own host, never linked from here
+    expect(s).not.toContain('/admin/login');
+    expect(s).not.toContain('signin-staff');
     // its GET answers 302 to the center's own sign-in: browsers apply form-action to a form's redirects
     expect(view({ kind: 'signin', find: false, baseDomain: 'ecms.tadreb.live' }, { path: '/signin' }).headers['Content-Security-Policy'])
       .toBe(SITE_CSP.replace("form-action 'self'", "form-action 'self' https://*.ecms.tadreb.live"));

@@ -182,7 +182,7 @@ type Pane = 'edit' | 'preview';
                     </label>
                   }
                   @case ('seo') {
-                    <ecms-seo-panel [seo]="d.seo" [pageTitle]="d.title" [path]="path() || '/'" [origin]="origin" [readonly]="ro()" [titleTemplate]="seoDefaults()?.titleTemplate ?? null"
+                    <ecms-seo-panel [seo]="d.seo" [pageTitle]="d.title" [path]="path() || '/'" [origin]="siteOrigin()" [readonly]="ro()" [titleTemplate]="seoDefaults()?.titleTemplate ?? null"
                                     [fallbackDescription]="fallbackDescription(d.excerpt)"
                                     [fallbackOgImageId]="(kind() === 'blog' ? d.coverMediaId : null) ?? seoDefaults()?.ogImageMediaId ?? null"
                                     (seoChange)="state.patch({ seo: { ...d.seo, ...$event } })" />
@@ -295,6 +295,9 @@ export class CmsPostEditPage {
   protected readonly i18n = inject(I18nService);
   protected readonly access = injectCmsAccess();
   protected readonly ro = computed(() => !this.access.edit());
+  /** the public site's origin (the SEO preview): the marketing origin, whichever host the console runs on (Phase 7) */
+  protected readonly siteOrigin = this.app.siteOrigin;
+  /** where this host serves the draft preview: a share link's path resolves against it (a console share link comes absolute) */
   protected readonly origin = inject(DOCUMENT).location.origin;
 
   readonly state = new PostEditorState({

@@ -1,7 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { HttpClient, type HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
-import { API, type AccessMode, type BootResponse, type L, type PortalAuthConfig, type PortalBootFlags, type TenantPublicInfo, type WaBootFlags } from '@ecms/shared';
+import { API, type AccessMode, type BootResponse, type BootSurface, type L, type PortalAuthConfig, type PortalBootFlags, type TenantPublicInfo, type WaBootFlags } from '@ecms/shared';
 import { PORTAL_PATH } from '../http/public-link';
 
 /** Why the host could not be booted. Values double as i18n keys under `errors.`. */
@@ -17,6 +17,28 @@ export class AppContext {
   readonly boot = signal<BootResponse | null>(null);
   readonly kind = computed(() => this.boot()?.kind ?? 'tenant');
   readonly isPlatform = computed(() => this.kind() === 'platform');
+  /**
+   * Phase 7 (docs/PHASE7-PLAN.md §A.3): the platform host's face this page was booted on (BootResponse.surface) —
+   * `console` (the console's own host), `site` (the marketing host once the console moved: the signup wizard and the
+   * download page only, no session, every console route a full redirect to consoleOrigin()), `both` (the platform host
+   * before the move: today). null on center hosts and before boot.
+   */
+  readonly surface = computed<BootSurface | null>(() => {
+    const b = this.boot();
+    return b?.kind === 'platform' ? (b.surface ?? 'both') : null;
+  });
+  /** The platform console runs here: the platform host before the move, the console's own host after it — never the marketing host. */
+  readonly isConsole = computed(() => this.isPlatform() && this.surface() !== 'site');
+  /**
+   * The public site this host's editors edit: the marketing origin on the platform (BootResponse.siteOrigin — whichever
+   * host the console runs on), the center's own origin on a center host (its website). The SEO previews show it.
+   */
+  readonly siteOrigin = computed<string>(() => {
+    const b = this.boot();
+    return b?.kind === 'platform' && b.siteOrigin ? b.siteOrigin : location.origin;
+  });
+  /** The console's origin once it has a host of its own (BootResponse.consoleOrigin), else null (the console is under /admin). */
+  readonly consoleOrigin = computed<string | null>(() => this.boot()?.consoleOrigin ?? null);
   readonly tenant = computed<TenantPublicInfo | null>(() => this.boot()?.tenant ?? null);
   /**
    * The center's access mode «اشتراك المركز» (BootResponse.access): full, read_only (banner), billing_only (the minimal

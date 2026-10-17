@@ -229,7 +229,8 @@ function signin(ctx: RenderCtx, v: Extract<SiteView, { kind: 'signin' }>): View 
     required: t('signinRequired', lang), shape: t('signinShape', lang), not_found: t('signinNotFound', lang), rate: t('signinRate', lang), unavailable: t('signinUnavailable', lang),
   } as const;
   const error = v.error ? errors[v.error] : '';
-  // the form's answer is a 302 to https://<slug>.<base>/admin/login (development: http, the dev server's port)
+  // the form's answer is a 302 to https://<slug>.<base>/admin/login (development: http, the dev server's port). No link to
+  // the platform team's sign-in (Phase 7: the console lives on its own host, never linked from the marketing site)
   if (/^[a-z0-9.-]{1,253}$/i.test(v.baseDomain)) {
     ctx.needs.formRedirect = ctx.origin.startsWith('https:') ? `https://*.${v.baseDomain}` : `http://*.${v.baseDomain}:*`;
   }
@@ -240,7 +241,7 @@ function signin(ctx: RenderCtx, v: Extract<SiteView, { kind: 'signin' }>): View 
   })}><span class="suffix" aria-hidden="true">.${v.baseDomain}</span></span><p class="field-hint" id="${id}-hint">${t('signinHint', lang, { base: v.baseDomain })}</p>${
     error ? html`<p class="field-error" id="${id}-err" role="alert">${error}</p>` : ''}</div>`;
   const signup = hrefOf(ctx, '/signup') ?? '/signup';
-  const main = html`<section class="page-hero signin" aria-labelledby="page-title"><div class="wrap"><h1 id="page-title">${t('signinH1', lang)}</h1><p>${t('signinLead', lang)}</p><div class="form-card signin-card"><form class="signin-form" method="get" action="${langPath('/signin', lang)}" data-signin-form>${field}<button class="btn btn-primary btn-l" type="submit"><span>${t('signin', lang)}</span></button></form><p class="signin-links"><a class="link" href="${langPath('/signin', lang)}?find=1">${t('signinForgot', lang)}</a></p><p class="field-hint">${t('signinCustomDomain', lang)}</p></div><p class="signin-links"><a class="link" href="${signup}">${t('signinNoAccount', lang)}</a></p><p class="signin-staff"><a href="/admin/login">${t('signinStaff', lang)}</a></p></div></section>`;
+  const main = html`<section class="page-hero signin" aria-labelledby="page-title"><div class="wrap"><h1 id="page-title">${t('signinH1', lang)}</h1><p>${t('signinLead', lang)}</p><div class="form-card signin-card"><form class="signin-form" method="get" action="${langPath('/signin', lang)}" data-signin-form>${field}<button class="btn btn-primary btn-l" type="submit"><span>${t('signin', lang)}</span></button></form><p class="signin-links"><a class="link" href="${langPath('/signin', lang)}?find=1">${t('signinForgot', lang)}</a></p><p class="field-hint">${t('signinCustomDomain', lang)}</p></div><p class="signin-links"><a class="link" href="${signup}">${t('signinNoAccount', lang)}</a></p></div></section>`;
   return { main, seo: seo(ctx, '/signin', t('signinH1', lang), t('signinLead', lang)), pageType: 'signin', status: 200, otherLangPath: langPath('/signin', other(lang)) };
 }
 

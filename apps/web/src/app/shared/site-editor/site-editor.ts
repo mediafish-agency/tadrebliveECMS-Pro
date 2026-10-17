@@ -32,6 +32,7 @@ import { PreviewPane } from './preview-pane';
 import { changeSummary, issuePerLanguage, publishIssues } from './publish-check';
 import { PublishDialog, type PublishDialogData, type PublishDialogResult } from './publish.dialog';
 import { ShareDialog, type ShareDialogData } from './share.dialog';
+import { AppContext } from '../../core/context/app-context';
 
 type Pane = 'outline' | 'preview' | 'inspector';
 
@@ -124,7 +125,7 @@ type Pane = 'outline' | 'preview' | 'inspector';
                                (sectionSelect)="selectFromPreview($event)" (scrolled)="state.scrollY.set($event)" (link)="previewLink($event)" />
           </section>
           <aside class="col inspector" [attr.aria-label]="'cms.inspector.title' | transloco">
-            <ecms-inspector [state]="state" [readonly]="!access.edit" [origin]="origin" (close)="state.select(null)" />
+            <ecms-inspector [state]="state" [readonly]="!access.edit" [origin]="siteOrigin()" (close)="state.select(null)" />
           </aside>
         </div>
         @if (state.loading()) { <div class="busy"><tui-loader size="l" /></div> }
@@ -179,6 +180,9 @@ export class SiteEditor {
   private readonly confirm = inject(ConfirmService);
   private readonly media = inject(MediaStore);
   private readonly injector = inject(Injector);
+  /** the public site's origin (the inspector's SEO preview): the marketing origin on the console (Phase 7), the center's own on a center */
+  protected readonly siteOrigin = inject(AppContext).siteOrigin;
+  /** where this host serves the draft preview: a share link's path resolves against it (a console share link comes absolute) */
   protected readonly origin = inject(DOCUMENT).location.origin;
 
   readonly state = new PageEditorState({
