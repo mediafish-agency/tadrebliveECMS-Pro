@@ -10,7 +10,7 @@ import { tHtml, tl } from '../i18n.js';
 import { icon } from '../icons.js';
 import { screenFigure, stepVisual } from '../mocks/index.js';
 import { num, numText } from '../num.js';
-import { image, inlineLink, itemHeading, sectionHead, sectionOpen, titleId } from '../context.js';
+import { badgePill, image, inlineLink, itemHeading, sectionHead, sectionOpen, titleId } from '../context.js';
 import type { BlockRenderer } from './types.js';
 
 export const renderProductTour: BlockRenderer<'product-tour'> = ({ s, ctx, band }) => {
@@ -20,7 +20,7 @@ export const renderProductTour: BlockRenderer<'product-tour'> = ({ s, ctx, band 
   const tabs = d.tabs.filter((tab) => tl(tab.label, lang));
   const name = `tour-${s.id}`;
   const inputs = tabs.map((_, i) => html`<input type="radio" name="${name}" id="${name}-${i + 1}"${i === 0 ? html` checked` : ''}>`);
-  const labels = tabs.map((tab, i) => html`<label for="${name}-${i + 1}">${tab.icon ? icon(tab.icon) : ''}${numText(tl(tab.label, lang))}</label>`);
+  const labels = tabs.map((tab, i) => html`<label for="${name}-${i + 1}">${tab.icon ? icon(tab.icon) : ''}${numText(tl(tab.label, lang))}${badgePill(tab.badge, lang)}</label>`);
   const panels = tabs.map((tab) => {
     const heading = tl(tab.title, lang);
     const text = tl(tab.text, lang);

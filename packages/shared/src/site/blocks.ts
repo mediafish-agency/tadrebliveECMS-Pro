@@ -51,8 +51,13 @@ export const YOUTUBE_ID_RE = /^[A-Za-z0-9_-]{11}$/;
  * `pos` in a `hero` of variant `split` is the composed stage (the reception screen + the printed receipt + the guardian's
  * phone + the check-in toast); `kpis` is the home dashboard; `kiosk` is the self check-in device with the printed
  * student card; `student-account` is a student's dues and payments page.
+ * Phase 6 (docs/PHASE6-MARKETING-PLAN.md «Contract»): `chat` is the «محادثات واتساب» inbox; `wa-status` the guardian's
+ * phone with an absence message from the center's own number and its ticks; `center-site` a center's own website in a
+ * browser; `portal` the guardian portal on a phone; `subscription` the «اشتراك المركز» page with the Fawry methods.
  */
-export const MOCK_SCREENS = ['attendance', 'pos', 'receipt', 'results', 'whatsapp', 'kpis', 'kiosk', 'student-account'] as const;
+export const MOCK_SCREENS = [
+  'attendance', 'pos', 'receipt', 'results', 'whatsapp', 'kpis', 'kiosk', 'student-account', 'chat', 'wa-status', 'center-site', 'portal', 'subscription',
+] as const;
 export type MockScreen = (typeof MOCK_SCREENS)[number];
 export const MOCK_DEVICES = ['phone', 'laptop', 'none'] as const;
 /** The small pictures of the `feature-bento` tiles (§9.7), drawn by site-kit like the mock screens. */
@@ -151,6 +156,11 @@ const SUBTITLE = (max = 300) => f('subtitle', 'textarea', 'النص التمهي
 /* Fields added after p1-0 (docs/DESIGN.md §9.5.1) default when absent: data saved before them stays valid. */
 const noLink = () => siteLinkSchema.nullable().default(null);
 const noTexts = (max: number, items: number) => z.array(lText(max)).max(items).default(() => []);
+/**
+ * Phase 6: an item's small pill («جديد» / «New»); absent or empty = no pill. Optional rather than defaulted, so the
+ * documents and seed data written before it stay valid as they are (typed and parsed).
+ */
+const noBadge = () => lText(24).optional();
 
 const heroSchema = z.object({
   eyebrow: lText(60),
@@ -171,6 +181,7 @@ const featureItem = z.object({
   icon: siteIconSchema, title: lText(80), text: lText(240), link: siteLinkSchema.nullable(),
   /** the checks under the text (the /pricing «كل شيء مشمول» groups) */
   bullets: noTexts(80, 6),
+  badge: noBadge(),
 });
 const featureGridSchema = z.object({ title: lText(120), subtitle: lText(300), columns: z.union([z.literal(2), z.literal(3), z.literal(4)]), items: z.array(featureItem).max(12) });
 const featureBentoSchema = z.object({
@@ -186,6 +197,7 @@ const featureBentoSchema = z.object({
     visual: z.enum(BENTO_VISUALS).nullable().default(null),
     /** an unreleased feature: the neutral «قريبًا» tag, never a primary position */
     soon: z.boolean().default(false),
+    badge: noBadge(),
   })).max(12),
 });
 const featureRowsSchema = z.object({
@@ -195,6 +207,7 @@ const featureRowsSchema = z.object({
     title: lText(100), text: lText(500), bullets: z.array(lText(120)).max(6), media: siteMediaRefSchema.nullable(), mock: z.enum(MOCK_SCREENS).nullable(), link: siteLinkSchema.nullable(),
     /** `pairs`: the «قبل» side of the row (`title` + `text` are the «مع» side) */
     before: lText(160).default(emptyL),
+    badge: noBadge(),
   })).max(8),
 });
 const productTourSchema = z.object({
@@ -208,6 +221,7 @@ const productTourSchema = z.object({
     bullets: noTexts(120, 3),
     /** the panel's one «تفاصيل …» link */
     link: noLink(),
+    badge: noBadge(),
   })).max(6),
 });
 const stepsSchema = z.object({
@@ -296,9 +310,14 @@ const MEDIA = (key = 'media', ar = 'الصورة', en = 'Image', extra: Partial<
 const MOCK = f('mock', 'mock', 'شاشة توضيحية', 'Mock screen', {
   options: opts(['attendance', 'كشف الحضور', 'Attendance sheet'], ['pos', 'شاشة الاستقبال', 'Reception screen'], ['receipt', 'الإيصال الحراري', 'Thermal receipt'],
     ['results', 'بطاقة النتائج', 'Results card'], ['whatsapp', 'رسالة واتساب', 'WhatsApp message'], ['kpis', 'الصفحة الرئيسية ومؤشراتها', 'Home dashboard'],
-    ['kiosk', 'الحضور الذاتي وبطاقة الطالب', 'Self check-in and student card'], ['student-account', 'حساب الطالب', 'Student account']),
+    ['kiosk', 'الحضور الذاتي وبطاقة الطالب', 'Self check-in and student card'], ['student-account', 'حساب الطالب', 'Student account'],
+    ['chat', 'محادثات واتساب', 'WhatsApp chats'], ['wa-status', 'رسالة من رقم المركز وحالاتها', 'A message from the center’s number and its ticks'],
+    ['center-site', 'موقع المركز', 'The center’s website'], ['portal', 'بوابة الطالب وولي الأمر', 'The student and guardian portal'],
+    ['subscription', 'اشتراك المركز', 'The center’s subscription']),
 });
 const ICON = f('icon', 'icon', 'الأيقونة', 'Icon');
+/** Phase 6: the item's small pill (`badge`). */
+const BADGE = f('badge', 'text', 'شارة صغيرة', 'Badge', { max: 24, hint: l('مثل: جديد', 'e.g. New') });
 /** A list of bilingual lines (`L[]`): one bare text per element (`each` labels one line). */
 const LINES = (key: string, ar: string, en: string, each: [string, string], items: number, chars: number, extra: Partial<BlockField> = {}) =>
   f(key, 'list', ar, en, { max: items, scalar: true, item: [f('text', 'text', each[0], each[1], { required: true, max: chars })], ...extra });
@@ -352,7 +371,7 @@ export const SITE_BLOCKS = {
       f('columns', 'select', 'عدد الأعمدة', 'Columns', { options: opts(['2', '2', '2'], ['3', '3', '3'], ['4', '4', '4']) }),
       f('items', 'list', 'المزايا', 'Features', {
         max: 12,
-        item: [ICON, f('title', 'text', 'العنوان', 'Title', { required: true, max: 80 }), f('text', 'textarea', 'الوصف', 'Text', { max: 240 }), LINK('link', 'الرابط', 'Link'), BULLETS(6, 80)],
+        item: [ICON, f('title', 'text', 'العنوان', 'Title', { required: true, max: 80 }), f('text', 'textarea', 'الوصف', 'Text', { max: 240 }), LINK('link', 'الرابط', 'Link'), BULLETS(6, 80), BADGE],
       }),
     ],
     defaults: () => ({ title: emptyL(), subtitle: emptyL(), columns: 3 as const, items: [] }),
@@ -368,7 +387,7 @@ export const SITE_BLOCKS = {
         item: [ICON, f('title', 'text', 'العنوان', 'Title', { required: true, max: 80 }), f('text', 'textarea', 'الوصف', 'Text', { max: 240 }), MEDIA(), MOCK,
           f('size', 'select', 'الحجم', 'Size', { options: opts(['s', 'صغير', 'Small'], ['m', 'متوسط', 'Medium'], ['l', 'كبير', 'Large']) }),
           LINK('link', 'الرابط', 'Link', { hint: l('البطاقة كلها رابط واحد', 'The whole tile is one link') }), BENTO_VISUAL,
-          f('soon', 'toggle', 'قريبًا', 'Coming soon', { hint: l('ميزة لم تُطلق بعد: تظهر بعلامة «قريبًا»', 'An unreleased feature: shown with a “Coming soon” tag') })],
+          f('soon', 'toggle', 'قريبًا', 'Coming soon', { hint: l('ميزة لم تُطلق بعد: تظهر بعلامة «قريبًا»', 'An unreleased feature: shown with a “Coming soon” tag') }), BADGE],
       }),
     ],
     defaults: () => ({ title: emptyL(), subtitle: emptyL(), items: [] }),
@@ -385,7 +404,7 @@ export const SITE_BLOCKS = {
           BULLETS(6, 120, { variants: ['alternate', 'stacked'] }),
           MEDIA('media', 'الصورة', 'Image', { variants: ['alternate', 'stacked'] }), { ...MOCK, variants: ['alternate', 'stacked'] },
           LINK('link', 'الرابط', 'Link', { variants: ['alternate', 'stacked'] }),
-          f('before', 'textarea', 'قبل', 'Before', { required: true, max: 160, variants: ['pairs'], hint: l('الطريقة المعتادة اليوم؛ العنوان والوصف هما ما يتغيّر', 'The usual way today; the title and text are what changes') })],
+          f('before', 'textarea', 'قبل', 'Before', { required: true, max: 160, variants: ['pairs'], hint: l('الطريقة المعتادة اليوم؛ العنوان والوصف هما ما يتغيّر', 'The usual way today; the title and text are what changes') }), BADGE],
       }),
     ],
     defaults: () => ({ title: emptyL(), subtitle: emptyL(), items: [] }),
@@ -399,7 +418,7 @@ export const SITE_BLOCKS = {
       f('tabs', 'list', 'التبويبات', 'Tabs', {
         max: 6,
         item: [f('label', 'text', 'اسم التبويب', 'Tab label', { required: true, max: 40 }), ICON, f('title', 'text', 'العنوان', 'Title', { max: 100 }), f('text', 'textarea', 'الوصف', 'Text', { max: 300 }),
-          BULLETS(3, 120), LINK('link', 'الرابط', 'Link'), MEDIA(), MOCK],
+          BULLETS(3, 120), LINK('link', 'الرابط', 'Link'), MEDIA(), MOCK, BADGE],
       }),
     ],
     defaults: () => ({ title: emptyL(), subtitle: emptyL(), tabs: [] }),

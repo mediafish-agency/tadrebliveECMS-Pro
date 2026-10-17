@@ -596,7 +596,7 @@ export const SCREEN_LABELS = {
   studentAccount: { ar: 'صفحة حساب طالب: المستحق والرصيد والأقساط والمدفوعات', en: 'A student account page: dues, credit, installments and payments' },
   results: { ar: 'صفحة نتائج طالب على الهاتف', en: 'A student results page on a phone' },
   kpis: { ar: 'الصفحة الرئيسية لمركز في ECMS Pro', en: 'A center’s home page in ECMS Pro' },
-  stage: { ar: 'شاشة الاستقبال في ECMS Pro بعد مسح بطاقة طالب: تم تسجيل حضوره، ويظهر المبلغ المستحق ولوحة الأرقام للتحصيل، ومعها الإيصال الحراري المطبوع ورسالة الدرجات التي وصلت إلى ولي الأمر عبر واتساب.', en: 'The ECMS Pro reception screen after a student’s card was scanned: the student is checked in, the amount due and the keypad are ready, next to the printed thermal receipt and the marks message the parent received on WhatsApp.' },
+  stage: { ar: 'شاشة الاستقبال في ECMS Pro بعد مسح بطاقة طالب: تم تسجيل حضوره، ويظهر المبلغ المستحق ولوحة الأرقام للتحصيل، ومعها الإيصال الحراري المطبوع ورسالة الدرجات التي وصلت إلى ولي الأمر عبر واتساب من رقم المركز، ورد ولي الأمر في محادثات واتساب.', en: 'The ECMS Pro reception screen after a student’s card was scanned: the student is checked in, the amount due and the keypad are ready, next to the printed thermal receipt, the marks message the parent received on WhatsApp from the center’s own number, and the parent’s reply in the WhatsApp inbox.' },
   flow: { ar: 'من مسح البطاقة إلى رسالة ولي الأمر', en: 'From the card scan to the parent’s message' },
 } as const satisfies Record<string, L>;
 

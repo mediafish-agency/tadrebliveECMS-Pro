@@ -123,6 +123,13 @@ export const CHROME = {
   waSales: l('السلام عليكم، لديّ سؤال عن نظام ECMS Pro.', 'Hello, I have a question about ECMS Pro.'),
   waPrefer: l('تفضّل واتساب؟ راسلنا مباشرة', 'Prefer WhatsApp? Message us directly'),
   orTrial: l('أو ابدأ تجربتك المجانية الآن', 'Or start your free trial now'),
+  /* Phase 6: the sales contact (cms_globals.contact) — the floating WhatsApp button, the phones' CTA bar, the contact block */
+  waFab: l('تواصل عبر واتساب', 'Chat on WhatsApp'),
+  waFabText: l('مرحبًا، أريد معرفة المزيد عن ECMS Pro', 'Hello, I would like to know more about ECMS Pro'),
+  dock: l('تواصل سريع', 'Quick contact'),
+  whatsappShort: l('واتساب', 'WhatsApp'),
+  callUs: l('اتصل بنا', 'Call us'),
+  contactWays: l('طرق التواصل', 'Ways to reach us'),
 
   /* consent (docs/design/copy/consent.md; the editable texts are cms_globals.consent_texts) */
   consentRegion: l('موافقة ملفات تعريف الارتباط', 'Cookie consent'),

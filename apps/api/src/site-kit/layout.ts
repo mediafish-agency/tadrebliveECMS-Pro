@@ -15,7 +15,7 @@ import type { SitePageType } from './page-types.js';
 import { headSeo, type HeadSeo } from './seo.js';
 import { dirOf, hrefOf, type RenderCtx } from './context.js';
 import type { SiteAssetUrls } from './types.js';
-import { langPath, linkRel } from './url.js';
+import { langPath, linkRel, phoneDigits, phoneDisplay, whatsAppUrl } from './url.js';
 
 /** The app mark (brand/mark.svg's polygon): a logo, it never mirrors. */
 const MARK = trusted('<svg class="brand-mark" viewBox="-18 -24 559 559" aria-hidden="true" focusable="false"><polygon points="78,4 445,212 445,298 78,507 78,418 352,253 78,89" fill="#DC0022"/></svg>');
@@ -125,6 +125,51 @@ function announcement(ctx: RenderCtx, now: Date): SafeHtml {
     href && label ? html`<a class="link" href="${href}">${numText(label)}</a>` : ''}</div></div>`;
 }
 
+/* ------------------------------------------------------------------ the sales contact (Phase 6) */
+
+/**
+ * The page types that sell (Phase 6): they carry the floating «تواصل عبر واتساب» button and the phones' CTA bar. Never
+ * the form pages (/demo, /contact, /signin), the help center, the legal texts or the error pages.
+ */
+const MARKETING_PAGES: ReadonlySet<SitePageType> = new Set<SitePageType>(['home', 'features', 'feature', 'pricing', 'about', 'landing', 'page', 'blog', 'blog-tag', 'blog-post']);
+
+/** The sales WhatsApp of cms_globals.contact as a wa.me link with the prefilled greeting; null when it is not set. */
+export function salesWhatsApp(ctx: RenderCtx): string | null {
+  return whatsAppUrl(phoneDigits(ctx.globals.contact?.whatsapp), t('waFabText', ctx.lang));
+}
+
+/**
+ * The floating WhatsApp button (wider screens) and the CTA bar (phones: the trial CTA + WhatsApp), in one landmark after
+ * the footer. Marketing pages only, never on a page with a form, never in the editor's preview; a plain wa.me link (no
+ * script, no tracking). CSS hides both while the cookie banner shows and when printing.
+ */
+function dock(ctx: RenderCtx, pageType: SitePageType): SafeHtml {
+  if (ctx.preview || ctx.forms || !MARKETING_PAGES.has(pageType)) return html``;
+  const { lang } = ctx;
+  const wa = salesWhatsApp(ctx);
+  const cta = ctx.globals.nav?.cta ?? { label: CHROME.ctaTrial, href: '/signup' };
+  const label = tl(cta.label, lang);
+  const href = hrefOf(ctx, cta.href);
+  if (!wa && !(label && href)) return html``;
+  const waLabel = t('waFab', lang);
+  const fab = wa ? html`<a class="wa-fab" href="${wa}" rel="noopener" target="_blank">${icon('message-circle')}<span>${waLabel}</span></a>` : '';
+  const bar = html`<div class="cta-bar">${label && href ? html`<a class="btn btn-primary" href="${href}"><span>${numText(label)}</span></a>` : ''}${
+    wa ? html`<a class="btn btn-secondary cta-bar-wa" href="${wa}" rel="noopener" target="_blank" aria-label="${waLabel}">${icon('message-circle')}<span>${t('whatsappShort', lang)}</span></a>` : ''}</div>`;
+  return html`<aside class="dock${wa ? '' : ' no-wa'}" aria-label="${t('dock', lang)}">${fab}${bar}</aside>`;
+}
+
+/** The footer's contact line (cms_globals.contact): the phone and the WhatsApp, when set. */
+function footerContact(ctx: RenderCtx): SafeHtml {
+  const phone = phoneDigits(ctx.globals.contact?.phones?.[0]);
+  const wa = salesWhatsApp(ctx);
+  if (!phone && !wa) return html``;
+  const lines = [
+    phone ? html`<li><a href="tel:+${phone}">${icon('phone')}<bdi dir="ltr">${phoneDisplay(phone)}</bdi></a></li>` : '',
+    wa ? html`<li><a href="${wa}" rel="noopener" target="_blank">${icon('message-circle')}<span>${t('waFab', ctx.lang)}</span></a></li>` : '',
+  ];
+  return html`<ul class="footer-contact" role="list" aria-label="${t('contactWays', ctx.lang)}">${lines}</ul>`;
+}
+
 /* ------------------------------------------------------------------ footer */
 
 /** Built once (native ICU memory per instance, freed only by a GC: see blocks/data.ts CAIRO_DAY). */
@@ -156,7 +201,7 @@ function footer(ctx: RenderCtx, other: string | null, now: Date): SafeHtml {
   const langLink = other
     ? html`<a${attrs({ class: 'lang', href: other, lang: lang === 'ar' ? 'en' : 'ar', hreflang: lang === 'ar' ? 'en' : 'ar', dir: lang === 'ar' ? null : 'rtl' })}>${icon('languages')}${CHROME.langName[lang === 'ar' ? 'en' : 'ar']}</a>`
     : '';
-  return html`<footer class="site-footer"><div class="wrap"><div class="footer-grid"><div class="footer-about">${brand(ctx)}<p>${t('footerAbout', lang)}</p>${
+  return html`<footer class="site-footer"><div class="wrap"><div class="footer-grid"><div class="footer-about">${brand(ctx)}<p>${t('footerAbout', lang)}</p>${footerContact(ctx)}${
     social.length ? html`<ul class="social" role="list" aria-label="${t('social', lang)}">${social}</ul>` : ''}</div>${cols}</div><div class="footer-bottom"><span>${copyright}</span>${langLink}${powered}</div></div></footer>`;
 }
 
@@ -194,7 +239,7 @@ export function renderDocument(d: DocumentInput, now: Date = new Date()): string
     // the editor's frame only: site.js talks to the editor (click-to-select, scroll restore)
     ...(ctx.preview ? { preview: true as const } : {}),
   };
-  const body = join([announcement(ctx, now), header(ctx, d.otherLangPath), html`<main id="main">${d.main}</main>`, footer(ctx, d.otherLangPath, now), ctx.preview ? '' : consent(ctx)]);
+  const body = join([announcement(ctx, now), header(ctx, d.otherLangPath), html`<main id="main">${d.main}</main>`, footer(ctx, d.otherLangPath, now), dock(ctx, d.pageType), ctx.preview ? '' : consent(ctx)]);
   const sprite = spriteFor(body.html);
   const assets = d.assets ?? { css: '/site.css', js: '/site.js' };
   const font = assets.fonts?.[lang];

@@ -1,0 +1,184 @@
+// Phase 6 (the marketing launch, docs/PHASE6-MARKETING-PLAN.md «A — design & renderer»): the section rhythm (depth and
+// soft light on the bands, a stage under every framed screen), the small bento tiles without a picture, the badge pill on
+// ink, text-only feature rows as cards, the sales contact (the floating WhatsApp button, the phones' CTA bar, the contact
+// ways, the footer's line) and the reveal. Same tokens and rules as _signal-pro.scss: logical properties, red only for
+// the primary CTA, the chevron and the «جديد» pill. OWNER: Phase 6 WP-A.
+
+/* ---------------------------------------------------------------- light and depth on the bands */
+.hero {
+  background:
+    radial-gradient(52% 64% at 22% 42%, rgb(255 255 255 / 85%), transparent 72%),
+    radial-gradient(36% 46% at 96% 4%, rgb(220 0 34 / 5%), transparent 72%),
+    var(--sp-paper);
+}
+[dir='ltr'] .hero {
+  background:
+    radial-gradient(52% 64% at 78% 42%, rgb(255 255 255 / 85%), transparent 72%),
+    radial-gradient(36% 46% at 4% 4%, rgb(220 0 34 / 5%), transparent 72%),
+    var(--sp-paper);
+}
+.band-ink { background: radial-gradient(64% 52% at 50% 0%, rgb(255 255 255 / 7%), transparent 72%), var(--sp-ink); }
+.cta-band:not(.cta-light) { background: radial-gradient(46% 90% at 12% 10%, rgb(220 0 34 / 16%), transparent 70%), var(--sp-ink); }
+[dir='ltr'] .cta-band:not(.cta-light) { background: radial-gradient(46% 90% at 88% 10%, rgb(220 0 34 / 16%), transparent 70%), var(--sp-ink); }
+
+/* a feature page's hero screen sits on the home stage's dotted canvas */
+.hero-grid > .mock-fig { isolation: isolate; }
+.hero-grid > .mock-fig::before {
+  content: ''; position: absolute; z-index: -1; inset: -10% -8%; pointer-events: none;
+  background: radial-gradient(rgb(68 68 68 / 22%) 1px, transparent 1.4px) 0 0 / 18px 18px;
+  -webkit-mask: radial-gradient(closest-side, #000 30%, transparent); mask: radial-gradient(closest-side, #000 30%, transparent);
+}
+
+/* the stage under a framed screen in feature rows and the mock-screen block: a soft lit panel the device stands on (the
+   block's one column never grows past its container: the scaled screen's layout width is not its drawn width) */
+.mock-block { grid-template-columns: minmax(0, 1fr); }
+:is(.rows .row, .mock-block) > .mock-fig { isolation: isolate; padding: clamp(18px, 3.2vw, 44px); }
+:is(.rows .row, .mock-block) > .mock-fig::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; border-radius: var(--sp-r-2xl);
+  background: radial-gradient(90% 70% at 50% 0%, rgb(255 255 255 / 95%), transparent 75%), linear-gradient(165deg, #f8f7f4, #eeede8);
+  box-shadow: inset 0 0 0 1px var(--sp-line);
+}
+:is(.rows .row, .mock-block) > .mock-fig::after {
+  content: ''; position: absolute; inset: 0; z-index: -1; border-radius: var(--sp-r-2xl); pointer-events: none;
+  background: radial-gradient(rgb(68 68 68 / 16%) 1px, transparent 1.4px) 0 0 / 16px 16px;
+  -webkit-mask: radial-gradient(70% 70% at 50% 60%, #000, transparent); mask: radial-gradient(70% 70% at 50% 60%, #000, transparent);
+}
+.band-paper :is(.rows .row, .mock-block) > .mock-fig::before { background: radial-gradient(90% 70% at 50% 0%, #fff, transparent 75%), linear-gradient(165deg, #fff, #f6f5f2); }
+:is(.rows .row, .mock-block) > .mock-fig.is-phone { padding-block: clamp(24px, 3.6vw, 48px); }
+:is(.rows .row, .mock-block) > .mock-fig .mock-caption { padding-inline: var(--sp-4); }
+@media (min-width: 961px) {
+  .rows-alternate > .row:has(> .mock-fig.is-phone) { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+  /* an even row shows its picture first: its columns swap with it */
+  .rows-alternate > .row:nth-child(even):has(> .mock-fig) { grid-template-columns: minmax(0, 8.4fr) minmax(0, 3.6fr); }
+  .rows-alternate > .row:nth-child(even):has(> .mock-fig.is-phone) { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+}
+@media (max-width: 640px) { :is(.rows .row, .mock-block) > .mock-fig { padding: 14px; } :is(.rows .row, .mock-block) > .mock-fig::before, :is(.rows .row, .mock-block) > .mock-fig::after { border-radius: var(--sp-r-xl); } }
+
+/* feature rows without pictures (a feature page's details): cards, two to a row */
+.rows-text { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4); }
+.rows-text > .row { display: block; padding: clamp(24px, 2.6vw, 36px); border-radius: var(--sp-r-xl); background: var(--sp-surface); box-shadow: var(--sp-elev-1); }
+.band-white .rows-text > .row { background: var(--sp-paper); box-shadow: inset 0 0 0 1px var(--sp-line); }
+.rows-text > .row:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.rows-text .row-copy { gap: var(--sp-3); }
+.rows-text .row-copy :is(h2, h3) { display: flex; align-items: baseline; gap: 0.4em; font-size: var(--sp-fs-heading); }
+.rows-text .row-copy :is(h2, h3)::before {
+  content: ''; flex: none; inline-size: 0.42em; block-size: 0.62em; background: var(--sp-signal);
+  clip-path: polygon(0 0, 100% 41.4%, 100% 58.4%, 0 100%, 0 82.3%, 74.7% 49.5%, 0 16.9%);
+}
+[dir='rtl'] .rows-text .row-copy :is(h2, h3)::before { transform: scaleX(-1); }
+.rows-text .row-copy > p { font-size: var(--sp-fs-body); }
+@media (max-width: 720px) { .rows-text { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------------------------------------------------------------- bento: a small tile without a picture */
+.tile-plain { grid-template-rows: auto auto 1fr; gap: var(--sp-4); min-block-size: 200px; }
+.tile-plain .tile-icon { inline-size: 48px; block-size: 48px; border-radius: 14px; }
+.tile-plain .tile-icon svg { inline-size: 24px; block-size: 24px; }
+.tile-mark { position: absolute; z-index: 0; inset-block-end: -22px; inset-inline-end: -18px; color: var(--sp-ink); opacity: 0.05; pointer-events: none; rotate: -10deg; }
+[dir='rtl'] .tile-mark { rotate: 10deg; }
+.tile-mark svg { inline-size: 128px; block-size: 128px; stroke-width: 1.1; }
+.tile-plain > :is(.tile-icon, .tile-text) { position: relative; z-index: 1; }
+.tile-plain .tile-text { padding-inline-end: 16px; }
+@media (max-width: 640px) {
+  .tile-plain { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto; align-items: start; column-gap: var(--sp-4); min-block-size: 0; }
+  .tile-plain .tile-icon { inline-size: 44px; block-size: 44px; }
+}
+.tile.is-new {
+  background: radial-gradient(110% 90% at 0% 100%, rgb(220 0 34 / 7%), transparent 62%), var(--sp-surface);
+  box-shadow: 0 0 0 1px rgb(220 0 34 / 13%), 0 1px 2px rgb(24 24 24 / 4%), 0 2px 8px -4px rgb(24 24 24 / 6%);
+}
+[dir='ltr'] .tile.is-new { background: radial-gradient(110% 90% at 100% 100%, rgb(220 0 34 / 7%), transparent 62%), var(--sp-surface); }
+.tile.is-new:hover { box-shadow: 0 0 0 1px rgb(220 0 34 / 22%), var(--sp-elev-2); }
+.tile.is-new .tile-icon { background: var(--sp-signal-soft); color: var(--sp-signal-pressed); }
+.tile.is-new .tile-mark { color: var(--sp-signal); opacity: 0.07; }
+.tile :is(h2, h3) .tag-new { margin-inline-start: 0; }
+.band-ink .tile.is-new { background: var(--sp-ink-raised); box-shadow: 0 0 0 1px rgb(255 255 255 / 16%); }
+
+/* the badge on ink (the tour's tabs, a dark bento) */
+:is(.band-ink, .tour-tabs) .tag-new { background: var(--sp-signal); color: #fff; }
+.tour-tabs .tag-new { margin-inline-start: 2px; padding: 0 8px; font-size: 11.5px; line-height: 1.6; }
+
+/* ---------------------------------------------------------------- the sales contact */
+.contact-ways { display: grid; gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
+.contact-way {
+  display: flex; align-items: center; gap: var(--sp-4); min-block-size: 64px; padding: var(--sp-3) var(--sp-5) var(--sp-3) var(--sp-3);
+  border-radius: var(--sp-r-l); background: var(--sp-surface); box-shadow: var(--sp-elev-1); color: var(--sp-ink); text-decoration: none;
+  transition: box-shadow var(--sp-dur) var(--sp-ease);
+}
+.contact-way:hover { box-shadow: var(--sp-elev-2); }
+.cw-ico { display: grid; place-items: center; flex: none; inline-size: 44px; block-size: 44px; border-radius: 12px; background: var(--sp-surface-2); color: var(--sp-charcoal); }
+.contact-way[href^='https://wa.me/'] .cw-ico { background: var(--sp-ok-bg); color: var(--sp-ok); }
+.cw-text { display: grid; }
+.cw-k { font-size: var(--sp-fs-small); color: var(--sp-text-2); }
+.cw-v { font-size: 18px; font-weight: 600; letter-spacing: 0.01em; }
+/* the form pages: the form card closes the page hero on its paper; the contact ways side by side under it */
+.page-hero + .band-paper:not(.pricing-band) { padding-block-start: var(--sp-2); }
+.form-single .contact-ways { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.footer-contact { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.footer-contact a { display: inline-flex; align-items: center; gap: 8px; min-block-size: 40px; color: var(--sp-ink); font-weight: 500; text-decoration: none; }
+.footer-contact a:hover { text-decoration: underline; }
+.footer-contact svg { inline-size: 18px; block-size: 18px; color: var(--sp-text-3); }
+
+/* the floating «تواصل عبر واتساب» (wider screens) and the CTA bar (phones): never over the cookie banner, never printed */
+.dock { position: fixed; z-index: 80; inset-inline: 0; inset-block-end: 0; pointer-events: none; }
+.wa-fab {
+  position: absolute; inset-block-end: max(20px, env(safe-area-inset-bottom)); inset-inline-end: max(20px, env(safe-area-inset-right));
+  display: inline-flex; align-items: center; gap: 10px; min-block-size: 52px; padding-inline: 16px 22px; border-radius: var(--sp-r-pill);
+  background: var(--sp-ok); color: #fff; font-size: 15px; font-weight: 600; text-decoration: none; pointer-events: auto;
+  box-shadow: 0 14px 30px -12px rgb(24 121 78 / 60%), 0 2px 6px rgb(24 24 24 / 14%);
+  transition: translate var(--sp-dur) var(--sp-ease), background-color var(--sp-dur) var(--sp-ease);
+}
+.wa-fab:hover { background: #12643f; translate: 0 -2px; }
+.wa-fab svg { inline-size: 22px; block-size: 22px; stroke-width: 2; }
+.wa-fab:focus-visible { outline-color: var(--sp-ink); outline-offset: 3px; }
+.cta-bar { display: none; }
+body:has(.dock .wa-fab) .footer-bottom { padding-block-end: 88px; }
+@media (max-width: 640px) {
+  .wa-fab { display: none; }
+  .cta-bar {
+    display: flex; gap: var(--sp-2); padding: 10px var(--sp-gutter) max(10px, env(safe-area-inset-bottom)); pointer-events: auto;
+    background: rgb(255 255 255 / 94%); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+    box-shadow: 0 -1px 0 var(--sp-line), 0 -10px 28px -14px rgb(24 24 24 / 22%);
+    transition: translate 0.3s var(--sp-ease);
+  }
+  .cta-bar .btn { --h: 48px; font-size: 16px; }
+  .cta-bar .btn-primary { flex: 1; }
+  .cta-bar-wa { gap: 6px; padding-inline: 14px; color: var(--sp-ok); }
+  .cta-bar-wa svg { inline-size: 20px; block-size: 20px; }
+  .dock.at-top .cta-bar { translate: 0 110%; }
+  body:has(.dock) .footer-bottom { padding-block-end: 84px; }
+}
+body:has([data-consent-banner]:not([hidden])) .dock { display: none; }
+@media print { .dock { display: none !important; } }
+
+/* ---------------------------------------------------------------- motion
+   One story at load (the hero: the scan, the check-in toast, the printed receipt, then the guardian's reply arriving);
+   on scroll the screens rise into place. Chromium: scroll-driven, no script; elsewhere site.js adds `.rv` to what is still
+   below the fold and lifts it on approach. Without JS, or with reduced motion, everything is simply there. */
+@media (prefers-reduced-motion: no-preference) {
+  .stage .stage-inbox { animation: inbox-in 0.6s 2.6s var(--sp-ease) both; }
+  /* the phones' CTA bar slides in once the page has settled (site.js keeps it down while the hero's buttons show) */
+  .cta-bar { animation: bar-in 0.45s 0.8s var(--sp-ease) backwards; }
+  @keyframes bar-in { from { translate: 0 110%; } }
+  @keyframes inbox-in { from { opacity: 0; translate: 0 18px; scale: 0.96; } }
+  @supports (animation-timeline: view()) {
+    .mock-fig.reveal { animation-name: reveal-screen; animation-range: entry 5% entry 85%; }
+    @keyframes reveal-screen { from { opacity: 0; translate: 0 48px; scale: 0.97; } to { opacity: 1; translate: 0 0; scale: 1; } }
+  }
+  .reveal.rv { opacity: 0; translate: 0 32px; }
+  .reveal.rv-go { transition: opacity 0.7s var(--sp-ease), translate 0.7s var(--sp-ease); }
+}
+@media print { .reveal.rv { opacity: 1; translate: none; } }
+
+/* ---------------------------------------------------------------- pricing: one plan as a wide card (the price and the
+   CTA on the start side, what is included on the end side) */
+.plans-1 > .plan { background: linear-gradient(180deg, rgb(220 0 34 / 3.5%), transparent 160px), var(--sp-surface); }
+@media (min-width: 961px) {
+  .plans-1 { max-inline-size: 1040px; }
+  .plans-1 > .plan { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); column-gap: 0; align-items: start; padding: clamp(32px, 3.4vw, 48px); }
+  .plans-1 > .plan > * { grid-column: 1; padding-inline-end: clamp(32px, 4vw, 56px); }
+  .plans-1 > .plan > .divider { display: none; }
+  .plans-1 > .plan > :is(.includes-title, .checks) { grid-column: 2; padding-inline: clamp(32px, 4vw, 56px) 0; border-inline-start: 1px solid var(--sp-line); }
+  .plans-1 > .plan > .includes-title { grid-row: 1; align-self: stretch; padding-block-start: 6px; }
+  .plans-1 > .plan > .checks { grid-row: 2 / span 5; align-self: stretch; align-content: start; gap: var(--sp-4); margin-block-start: calc(-1 * var(--sp-5)); padding-block-start: var(--sp-4); }
+  .plans-1 > .plan .trial-line { justify-content: flex-start; }
+}

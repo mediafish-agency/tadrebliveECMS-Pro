@@ -14,7 +14,7 @@ import { attrs, html, join, type SafeHtml } from '../html.js';
 import { t, tl, type ChromeKey } from '../i18n.js';
 import { icon } from '../icons.js';
 import { numText } from '../num.js';
-import { langPath, linkRel, whatsAppUrl } from '../url.js';
+import { langPath, linkRel, phoneDigits, phoneDisplay, whatsAppUrl } from '../url.js';
 import { button, buttonPair, hrefOf, sectionHead, sectionOpen, titleId, type RenderCtx } from '../context.js';
 import type { BlockRenderer } from './types.js';
 
@@ -143,8 +143,18 @@ export const renderLeadForm: BlockRenderer<'lead-form'> = ({ s, ctx, band, varia
 <button class="btn btn-primary btn-l" type="submit" data-sending="${f('fSending')}"><span>${numText(tl(d.submitLabel, lang))}</span></button>
 </form>`;
 
-  const wa = whatsAppUrl(ctx.settings.brand.salesWhatsApp, t(demo ? 'waDemo' : 'waSales', lang));
-  const aside = html`<div class="form-aside">${wa ? html`<p><a class="link" href="${wa}" rel="noopener" target="_blank">${icon('message-circle')}<span>${f('waPrefer')}</span></a></p>` : ''}${
+  // the sales contact (Phase 6): cms_globals.contact's phone and WhatsApp, else the platform's sales WhatsApp
+  const waDigits = phoneDigits(ctx.globals.contact?.whatsapp) ?? ctx.settings.brand.salesWhatsApp;
+  const wa = whatsAppUrl(waDigits, t(demo ? 'waDemo' : 'waSales', lang));
+  const phone = phoneDigits(ctx.globals.contact?.phones?.[0]);
+  const way = (href: string, ico: string, label: string, value: string | null, external: boolean) => html`<li><a${attrs({
+    class: 'contact-way', href, rel: external ? 'noopener' : null, target: external ? '_blank' : null,
+  })}><span class="cw-ico">${icon(ico)}</span><span class="cw-text"><span class="cw-k">${label}</span>${value ? html`<bdi class="cw-v" dir="ltr">${value}</bdi>` : ''}</span></a></li>`;
+  const ways = [
+    wa ? way(wa, 'message-circle', f('waPrefer'), waDigits ? phoneDisplay(waDigits) : null, true) : '',
+    phone ? way(`tel:+${phone}`, 'phone', f('callUs'), phoneDisplay(phone), false) : '',
+  ];
+  const aside = html`<div class="form-aside">${phone || wa ? html`<ul class="contact-ways" role="list" aria-label="${f('contactWays')}">${ways}</ul>` : ''}${
     demo && ctx.settings.signupMode !== 'off' ? html`<p><a class="link" href="${hrefOf(ctx, '/signup') ?? '/signup'}">${f('orTrial')}</a></p>` : ''}</div>`;
   const id = titleId(s.id);
   const head = sectionHead(s.id, title, text ? numText(text) : '', { level: ctx.h1 ? 'h2' : 'h1' });

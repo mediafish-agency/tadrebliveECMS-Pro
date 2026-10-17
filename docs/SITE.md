@@ -11,8 +11,8 @@ and the approved M1.1 mock `docs/design/mock/**` (owner approval 2026-10-08); te
 | `site-kit` | `apps/api/src/site-kit/**` | Pure renderer (no Nest, no DB, no env, no I/O): CMS data in, a complete HTTP response out. Shared by ecms-site and the API's draft preview. |
 | The seam | `apps/api/src/site-kit/api.ts` | The only module other code imports: `renderPlatformPage()`, `renderPreviewDocument()`, `renderPlatformView()`, plus `sitePagePath()`, `deriveSiteKey()` and the closed page-type list `SITE_PAGE_TYPES` / `isSitePageType()` (below). |
 | `ecms-site` | `apps/api/src/site/**` → `dist/site/main.js` | A second Node process (systemd `ecms-site`, `SITE_PORT` on loopback). Reads only published platform data and answers every public URL of the platform host. |
-| Stylesheet | `apps/web/src/site/site.scss` → `browser/site.css` | Signal Pro (`--sp-*` tokens), the mock's `signal-pro.css` + `mock-screens.css` ported; self-hosted Rubik (`./media/rubik-*.woff2`, the SPA's files). The mock screens are laid out at 1em = 10px and scaled to their frames by CSS alone (DESIGN §9.6). ≈ 17.3 KB gzipped. |
-| Script | `apps/web/src/site/site.js` → `browser/site.js` | Consent, first-party analytics relay, Core Web Vitals, menu, forms, «نسيت رابط مركزك؟». `// @ts-check` (`npx tsc -p apps/web/tsconfig.site.json`). ≈ 5.4 KB gzipped. |
+| Stylesheet | `apps/web/src/site/site.scss` → `browser/site.css` | Signal Pro (`--sp-*` tokens), the mock's `signal-pro.css` + `mock-screens.css` ported; self-hosted Rubik (`./media/rubik-*.woff2`, the SPA's files). The mock screens are laid out at 1em = 10px and scaled to their frames by CSS alone (DESIGN §9.6). Phase 6 adds `_mock-p6.scss` (the five new screens) and `_phase6.scss` (rhythm, the dock, the reveal; §10). ≈ 22.1 KB gzipped. |
+| Script | `apps/web/src/site/site.js` → `browser/site.js` | Consent, first-party analytics relay, Core Web Vitals, menu, forms, «نسيت رابط مركزك؟»; Phase 6: the reveal's fallback and the phones' CTA bar (§10). `// @ts-check` (`npx tsc -p apps/web/tsconfig.site.json`). ≈ 8.0 KB gzipped. |
 
 The production web build writes `site.css` and `site.js` unhashed; ecms-site hashes both at boot and links
 `/site.css?v=<sha8>` / `/site.js?v=<sha8>` (Caddy serves them immutable). It also reads which Rubik subset each language
@@ -243,3 +243,65 @@ zstd gzip` on the ecms-site upstream): uncompressed, the home page's LCP under t
 - Chrome texts (everything around the CMS content) are `site-kit/i18n.ts`, copied from the copy deck; Arabic follows
   `docs/ARABIC-STYLE.md`.
 - Numbers always go through `num()` / `numText()` (`<bdi dir="ltr">`), never as a flex item.
+- A new mock screen: its drawing in `site-kit/mocks/screens*.ts` (AR and EN, `--w` / `--h` / `--h-narrow` measured: the
+  site-shots gate fails when content outgrows `--h`), its frame and label in `mocks/index.ts` `SCREENS`, its CSS in
+  `_mock-screens.scss` / `_mock-p6.scss`, its id in `MOCK_SCREENS` and the `mock` field options (the lead's contract).
+
+## 10. Phase 6: the marketing launch (WP-A, docs/PHASE6-MARKETING-PLAN.md)
+
+**The five new mock screens** (`site-kit/mocks/screens-p6.ts`, `_mock-p6.scss`; ids in `MOCK_SCREENS`). The live app's
+own texts (`apps/web/public/i18n/{chat,portal,subscription}`, the template set `packages/shared/src/whatsapp-templates.ts`,
+`blocks/center/i18n.ts`), fictitious data only («مركز النور التعليمي», «يوسف أحمد محمود», `alnour.ecms.tadreb.live`); the
+WhatsApp messages stay Arabic on the English pages (`lang="ar" dir="rtl"`), as the template set is Arabic.
+
+| id | Frame | What it draws | `--w` × `--h` (phones) |
+|---|---|---|---|
+| `chat` | browser `/chat` | «محادثات واتساب»: the list (filters, unread counts, the student each number belongs to, the reply-window dot) and the thread (the automatic absence notice read ✓✓, the guardian's reply, a staff answer, «نافذة الرد مفتوحة حتى …», the composer) | 100 × 51.3 (52: the thread only) |
+| `wa-status` | phone + card | the guardian's WhatsApp: the absence template from the center's business name and the reply; beside it a card of the same message as ECMS Pro records it: «تم الإرسال / تم التسليم / تمت القراءة» | 28 (phone ratio); card 25 × 16.6 |
+| `center-site` | browser (the center's host) | the center's own site in the «classic» theme (navy and gold): header, hero, courses, contact strip | 100 × 55.3 AR / 56.2 EN (52 × 71) |
+| `portal` | phone + card | the portal's overview: the student, the sections, the attendance rate, the last marks, the dues, the next session; beside it the sign-in code sent on WhatsApp | 28 (phone ratio); card 25 × 18.8 |
+| `subscription` | browser `/subscription` | «اشتراك المركز» active, the renewal invoice (EGP 1,140, VAT included), «الدفع الآن», the four Fawry methods | 100 × 46 AR / 43 EN (52 × 74.6 / 71.6) |
+
+A phone with a card (`.mock-fig.has-aside`): on wide frames the card stands beside the phone on its start side and
+overlaps only its edge; below 640px it goes under the phone, over its empty foot, so the phone keeps a legible size (the
+gate: no mock text rendered below 6px at 360–430, Chromium and WebKit). The hero stage (`hero` split + `pos`) gains the
+guardian's reply arriving in «محادثات واتساب» under the read marks message (`STAGE_INBOX`, `.stage-inbox`).
+
+**The badge.** `badge` (optional `L`, ≤ 24) on feature-grid / feature-bento / feature-rows items and product-tour tabs:
+`context.ts badgePill()` → `<span class="tag tag-new">` after the title (or the tab's label); absent or empty in a
+language = no pill; a «قريبًا» tile keeps its neutral tag and never shows the red pill. Red on ink (the tour's tabs).
+
+**The sales contact** (`cms_globals.contact`: `whatsapp`, `phones[0]`; `url.ts phoneDigits()` / `phoneDisplay()`):
+- **The dock** (`layout.ts dock()`): one `<aside class="dock" aria-label="تواصل سريع">` after the footer with the floating
+  «تواصل عبر واتساب» (wider than 640px) and, on phones, the CTA bar (the nav's trial CTA — the demo when signup is off —
+  + WhatsApp). Only on the page types that sell (`home, features, feature, pricing, about, landing, page, blog,
+  blog-tag, blog-post`), never on a page with a form (`ctx.forms`), never in the preview, and only the WhatsApp parts
+  when the global is set. Plain links: `https://wa.me/<digits>?text=<the prefilled greeting, AR / EN>`, `rel=noopener`,
+  `target=_blank`; no script, no tracking, no new origin (the CSP is unchanged). CSS hides it while the cookie banner
+  shows (`body:has([data-consent-banner]:not([hidden]))`) and in print; the footer's bottom row keeps clear of it.
+  site.js keeps the CTA bar down while the hero's own buttons are on screen (without JS it is simply there).
+- **The lead forms' aside**: WhatsApp first, then the phone (`tel:+…`), as cards; the WhatsApp falls back to
+  `platform_settings.brand.salesWhatsApp` when the global is empty.
+- **The footer**: the phone and the WhatsApp under the about text, when set.
+
+**Rhythm and layouts** (`_phase6.scss`): soft light on the hero (behind the stage) and the ink bands, a red glow on the
+CTA band; every framed screen in feature rows stands on a lit panel with the dotted canvas; an even alternate row swaps
+its columns with its picture (the screen keeps the wide column), phones take a 5 / 7 split; rows without any picture
+(`rows-text`, a feature page's details) are cards, two to a row, each title led by the red chevron; a bento tile without
+a picture (`tile-plain`) leads with its icon and keeps a large tone-on-tone copy of it in its corner, a badged one
+(`is-new`) a soft red wash and ring, and on phones it is one compact row; one plan on /pricing is a wide card (the price
+and the CTA on the start side, what is included on the end side); a feature page's hero screen sits on the dotted canvas.
+
+**Motion** (only under `prefers-reduced-motion: no-preference`): the hero's story at load (the scan, the check-in toast,
+the printed receipt, then the reply card at 2.6 s); on scroll the screens (`.mock-fig.reveal`) rise and fade in — CSS
+scroll-driven (`animation-timeline: view()`) where supported, no script; elsewhere site.js's IntersectionObserver adds
+`.rv` only to what is still below the fold and lifts it on approach. Text never fades (transform only), nothing visible
+ever disappears, and without JS everything is there.
+
+**Measured** (2026-10-17, local front door, the CMS seed plus the Phase 6 pieces; Lighthouse 13.5.0 mobile, 3 runs,
+medians): `/` and `/en` 99 / 100 / 100 / 100 (LCP 1.73 s, CLS 0, TBT 100 ms), `/pricing` and `/en/pricing`
+100 / 100 / 100 / 100, `/features/portal` 99, `/features/attendance` 99, `/en/features/portal` 100 (a11y, BP, SEO 100);
+HTML 21.5 KB (home) / 8.7 KB (pricing) gzipped; CSS 22.1 KB (+4.8 KB), JS 8.0 KB (+0.3 KB) gzipped. axe 4.12: 0
+violations of any impact on the 44 runs of `npm run qa:axe` and with the dock showing (`/`, `/pricing`, two feature
+pages, `/en`, `/en/pricing`, `/blog` at 390 and 1440). `scripts/site-shots.mjs --js` passes on 13 pages (Chromium 360 /
+390 / 768 / 1101 / 1440 with every tour tab, WebKit 375 / 390 / 430 / 768).
