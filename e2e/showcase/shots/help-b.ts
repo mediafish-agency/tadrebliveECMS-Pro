@@ -137,6 +137,7 @@ export const HELP_SHOTS_B: Shot[] = [
   },
   {
     key: 'help.center-website.step8', role: 'owner', path: A('/m/site-inquiry'), views: DESK, wait: tid('list-table'),
+    highlights: [{ target: tid('list-row-0'), step: 8 }],
     alt: { ar: '«طلبات الالتحاق» الواردة من نموذج الموقع', en: 'The inquiries sent through the site’s form' },
   },
 

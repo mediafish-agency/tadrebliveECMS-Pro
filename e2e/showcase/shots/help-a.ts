@@ -219,6 +219,7 @@ export const HELP_SHOTS_A: Shot[] = [
   },
   {
     key: 'help.take-attendance.step8', role: 'owner', path: (k) => A(`/attendance/${k.facts.sessions['cancelled']}`), views: DESK, wait: '.head',
+    highlights: [{ target: '.notice.bad', step: 8 }],
     alt: { ar: 'حصة ملغاة: لا يمكن تسجيل الحضور فيها', en: 'A cancelled session: attendance cannot be taken on it' },
   },
 
@@ -335,12 +336,14 @@ export const HELP_SHOTS_A: Shot[] = [
   },
   {
     key: 'help.plans-credit-refunds.step3', role: 'owner', path: (k) => A(`/m/student/${k.facts.students['sample']}`), views: DESK, wait: tid('form-root'),
-    prepare: async (k) => { await tab(k, 'خطة الدفع والمدفوعات', 'Plan & payments'); await k.tid('refund-open').click(); await k.tid('refund-dialog').waitFor(); await k.settle(); },
+    prepare: async (k) => { await tab(k, 'خطة الدفع والمدفوعات', 'Plan & payments'); await k.tid('refund-open').click(); await k.tid('refund-dialog').waitFor(); await k.tid('refund-max').waitFor({ timeout: 20_000 });
+      await k.page.locator('[data-testid^="refund-charge-"]').first().click(); await k.settle(); },
     alt: { ar: 'الاسترداد: اختيار البنود المدفوعة، وسحب الطالب عند الحاجة، و«الحد الأقصى للاسترداد»', en: 'A refund: pick the paid items, withdraw the student if needed, and the most that can be refunded' },
   },
   {
     key: 'help.plans-credit-refunds.step4', role: 'owner', path: (k) => `/print/refund/${k.facts.refundId}`, views: DESK, wait: tid('refund-voucher'),
     crop: { kind: 'selector', selector: tid('refund-voucher'), pad: 24 },
+    highlights: [{ target: tid('refund-voucher-no'), step: 5 }],
     alt: { ar: 'إيصال الاسترداد بعد الضغط على «طباعة إيصال الاسترداد»', en: 'The refund voucher, from Print refund voucher' },
   },
   {
@@ -373,6 +376,7 @@ export const HELP_SHOTS_A: Shot[] = [
   },
   {
     key: 'help.marks-exams-results.step5', role: 'public', path: (k) => `/s/${k.facts.resultsTokens[String(k.facts.students['star'])]}`, views: DESK, wait: tid('results-page'),
+    highlights: [{ target: '[data-testid^="results-exam-0-"]', step: 6 }],
     alt: { ar: 'صفحة النتائج كما يراها ولي الأمر من الرابط', en: 'The results page as a parent sees it from the link' },
   },
 
@@ -421,7 +425,8 @@ export const HELP_SHOTS_A: Shot[] = [
     alt: { ar: 'مستخدم جديد: الاسم واسم المستخدم ورقم المحمول والأدوار', en: 'A new user: name, username, mobile number and roles' },
   },
   {
-    key: 'help.users-and-roles.step3', role: 'owner', path: A('/settings/center/roles'), views: DESK, wait: 'main',
+    key: 'help.users-and-roles.step3', role: 'owner', path: A('/settings/center/roles'), views: DESK, wait: '.role-tabs',
+    highlights: [{ target: '.role-tabs', step: 3 }],
     alt: { ar: 'الأدوار الجاهزة وصلاحيات كل دور على كل شاشة', en: 'The ready-made roles and each role’s permissions on every screen' },
   },
   {

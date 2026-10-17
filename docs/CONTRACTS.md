@@ -3225,3 +3225,50 @@ renewal invoices 7 / 14 days before; every feature during the trial (no state ga
 - (d) The door's `center-site-builder` «live within 15 s» flake (Phase 5 met it too) failed once in the full run and once in
   three runs alone, on code the merge did not touch; no purge failure was recorded and the cause was not found. Not a
   launch blocker; worth a look at how fast a first «نشر الموقع» reaches ecms-site.
+
+## Phase 7 — P7-D showcase (as built; `p7-d-showcase`, from int 50b7975 + P7-A 7705ecf + P7-C b25cd22)
+
+docs/SHOWCASE.md is the how-to; this section is the contract.
+
+**Owned (new files only):** `scripts/showcase/**` (stack.sh, seed.ts, data/names.ts, lib/art.ts, encode.ts, prepare.ts,
+run.sh, tsconfig.json), `e2e/showcase/**` (showcase.config.ts, shots.ts, shots/*.ts, shots.spec.ts, clips.spec.ts,
+lib/{world,stage,present,shot-kit,screencast}.ts), `docs/SHOWCASE.md`, and the VALUES of
+`apps/api/src/cms/seed/media/manifest.ts` (P7-C's file and types; this WP only regenerates it).
+
+**Cherry-picked, not edited:** P7-A 7705ecf (`DEV_ALLOW_RESERVED_SLUGS`, used by the stack: `alnour` is provisioned
+through `POST /api/platform/tenants`), P7-C b25cd22 (`checkMediaVideo`, the manifest types, `seedManifestProblems`).
+**No cross-WP edit:** no file of another WP was changed (the helpers of `e2e/helpers/**` are imported as they are).
+
+**The stack** (`scripts/showcase/stack.sh`): API 3390, ecms-site 3490, fake Odoo 3590, door 4490, fake Meta 3690, fake
+LMS 3691; platform DB `ecms_platform_showcase`, centers `ecms_t_sc_*` (`TENANT_DB_PREFIX`); `ODOO_ENV=production` against
+the fake (the billing screens show no test-environment badge), LMS in production against the fake. The settings are
+fixed development values in `.tmp/showcase/stack/api.env`; ecms-site gets a production copy without the dev-only keys
+(its env refuses `DEV_ALLOW_RESERVED_SLUGS` and plain-http outside parties in production).
+
+**The seed** (`scripts/showcase/seed.ts`, HTTP only, mulberry32 seed 7, `--anchor`): see docs/SHOWCASE.md §2.2. Two
+choices the API imposed:
+- past sessions cannot be generated (`generateSessions` starts at today): they are created one by one with
+  `POST /api/m/session` (the console's «حصة جديدة»), then numbered with `PATCH /api/sessions/:id/lesson`;
+- the twins `nour-trial` / `nour-fawry` (same Arabic name, same logo) carry the flows that change a center for good or
+  need another state (the trial checkout, the Pay-at-Fawry reference, the starter pages, the import).
+
+**The capture's presentation** (`e2e/showcase/lib/present.ts`, browser-side only, never the server's data): door hosts
+→ `alnour.ecms.tadreb.live` / `ecms.tadreb.live`; one-time tokens in links (receipt QR, results, portal login, WhatsApp
+webhook path) and the webhook verify token → fixed look-alikes; the seed run's instants laid out over the anchor's
+morning (08:40 → 10:20), later ones = the scene's 10:30; the staff user's language = the view's; uploads (multipart)
+pass untouched.
+
+**The keys** (§C.5): `<shot>.<desk|phone>.<ar|en>`; `og.*` kept as is (ar-desk, 1200 × 630); clips
+`clip.<name>.<device>.ar` (video) + `clip.<name>.poster.<device>.ar` (image). Families: `feat.<feature slug>.*` (+
+`feat.dashboard.*`, `feat.subscription.*`), `help.<article slug>.step<n>` (01–16 slugs + `groups-and-schedules`,
+`notifications`, `dashboard`, `center-settings`), `og.default` / `og.feat.<slug>` / `og.help.<category>` /
+`og.landing.<slug>` (`whatsapp-messages`, `attendance-reception`, `fees-receipts`, `center-website`).
+
+**For P7-E (content):**
+- Help 13 «إنشاء موقع المركز ونشره» step ١ says «اضغط إنشاء موقع مبدئي»: a center now gets its starter pages as drafts
+  when it is provisioned, so the button shows only on a center with no page. `help.center-website.step1` shows the
+  starter DRAFTS of a new center instead; the article's step ١ needs rewording.
+- Help 12's in-app sections keep the article's numbers: `help.whatsapp-business.step5`–`step9`.
+- The guardian's portal steps (`help.portal.step4`–`step8`) exist on phones only (`.phone.ar` / `.phone.en`).
+- The LMS course names are the fake LMS's fixtures (PHY101, ALG101 …, instance «Demo Academy»).
+- Times on the pictures are the scene's (the morning of the anchor, before 10:30), except the kiosk's (real time).

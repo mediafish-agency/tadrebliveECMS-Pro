@@ -188,11 +188,13 @@ export const FEATURE_SHOTS: Shot[] = [
   {
     key: 'feat.whatsapp-business.templates', role: 'owner', path: A('/settings/center/whatsapp-business'), views: DESK, wait: tid('wa-section'),
     prepare: async (k) => { await scrollTo(k, '#wa-templates', 90); },
+    crop: { kind: 'selector', selector: '#wa-templates', pad: 28 },
     alt: { ar: 'قوالب الرسائل المعتمدة من Meta: الغياب والمستحقات والدرجات والاختبارات', en: 'The message templates approved by Meta: absences, fees, marks and exams' },
   },
   {
     key: 'feat.whatsapp-business.sending', role: 'owner', path: A('/settings/center/whatsapp-business'), views: DESK, wait: tid('wa-section'),
     prepare: async (k) => { await scrollTo(k, '#wa-enable', 90); },
+    crop: { kind: 'selector', selector: '#wa-enable', pad: 28 },
     alt: { ar: 'الإرسال التلقائي ورسائل البوابة والحد اليومي للرسائل المباشرة', en: 'Automatic sends, portal codes and the daily cap of direct messages' },
   },
   {

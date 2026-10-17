@@ -1,5 +1,5 @@
 /**
- * Captures every shot of e2e/showcase/shots.ts in this project's view (docs/SHOWCASE.md): the scene's frozen clock
+ * Captures every shot of e2e/showcase/shots.ts in this project's view (docs/SHOWCASE.md): the scene's clock
  * (the anchor day at 10:30, Cairo), reduced motion, toasts hidden, the network settled (scripts/dev/screens.mjs), the
  * hosts and tokens presented as production's (lib/present.ts), then a PNG per shot in .tmp/showcase/shots/<view>/ and
  * an index.json beside them (key, alt, size, errors). A shot whose page logs a console error fails.
@@ -60,7 +60,7 @@ test('shots', async ({ browser }, info) => {
         };
         stage.errors.length = 0;
         try {
-          if (shot.clock === 'real') await stage.ctx.clock.setFixedTime(new Date());
+          await stage.ctx.clock.setSystemTime(shot.clock === 'real' ? new Date() : sceneInstant(facts));
           if (shot.viewport) await stage.page.setViewportSize(shot.viewport);
           const path = typeof shot.path === 'function' ? shot.path(kit) : shot.path;
           await kit.go(path);
@@ -83,7 +83,6 @@ test('shots', async ({ browser }, info) => {
           await stage.page.screenshot({ path: resolve(OUT, 'failed', view, `${shot.key}.png`) }).catch(() => undefined);
         } finally {
           if (shot.after) await shot.after(kit).catch((e: unknown) => failures.push(`${shot.key} (after): ${String(e).split('\n')[0]}`));
-          if (shot.clock === 'real') await stage.ctx.clock.setFixedTime(sceneInstant(facts));
           if (shot.viewport && info.project.use.viewport) await stage.page.setViewportSize(info.project.use.viewport);
         }
       });

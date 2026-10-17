@@ -46,7 +46,9 @@ function lookAlike(kind: string, n: number, length: number): string {
 
 const DAY = 86_400_000;
 const ISO_TS = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}(?::?\d{2})?)$/;
-const TOKEN_LINK = /(\/(?:r|s)\/|\/portal\/login#t=)([A-Za-z0-9_-]{16,64})/g;
+const TOKEN_LINK = /(\/(?:r|s)\/|\/portal\/login#t=|\/api\/public\/wa\/hook\/)([A-Za-z0-9_-]{16,64})/g;
+/** secrets the settings pages show (WhatsApp's webhook verify token): fixed look-alikes too */
+const SECRET_KEYS = new Set(['verifyToken']);
 
 export interface Presenter {
   /** rewrite a JSON value (hosts, tokens, the seed's clock) */
@@ -76,7 +78,7 @@ export function presenter(facts: SeedFacts, lang: 'ar' | 'en'): Presenter {
   const str = (s: string, times: boolean): string => {
     let out = presentHosts(s).replace(TOKEN_LINK, (_, path: string, tok: string) => {
       let fake = tokens.get(tok);
-      if (!fake) tokens.set(tok, (fake = lookAlike(path.includes('portal') ? 'p' : path[1]!, tokens.size + 1, tok.length)));
+      if (!fake) tokens.set(tok, (fake = lookAlike(path.includes('portal') ? 'p' : path.includes('hook') ? 'h' : path[1]!, tokens.size + 1, tok.length)));
       return `${path}${fake}`;
     });
     if (times) out = time(out);
@@ -85,7 +87,9 @@ export function presenter(facts: SeedFacts, lang: 'ar' | 'en'): Presenter {
   const walk = (v: unknown, times: boolean): unknown => {
     if (typeof v === 'string') return str(v, times);
     if (Array.isArray(v)) return v.map((x) => walk(x, times));
-    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x, times)]));
+    if (v && typeof v === 'object') {
+      return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, SECRET_KEYS.has(k) && typeof x === 'string' && x.length >= 16 ? lookAlike(k, 1, x.length) : walk(x, times)]));
+    }
     return v;
   };
   return { value: (v, opts) => walk(v, opts?.times ?? true) };

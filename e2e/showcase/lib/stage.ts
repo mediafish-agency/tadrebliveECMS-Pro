@@ -1,5 +1,5 @@
 /**
- * The capture stage (docs/SHOWCASE.md): a signed-in browser context per role and view, the scene's frozen clock, the
+ * The capture stage (docs/SHOWCASE.md): a signed-in browser context per role and view, the scene's running clock, the
  * network settle of scripts/dev/screens.mjs, the step highlights (a red ring and its number) and the PNG capture.
  */
 import { mkdirSync } from 'node:fs';
@@ -58,7 +58,7 @@ export interface Stage {
 /** Errors a showcase page may log without being wrong: none, except the browser's own line for an aborted request. */
 const IGNORED = [/net::ERR_ABORTED/, /Failed to load resource: net::ERR_FAILED/];
 
-export async function openStage(browser: Browser, info: TestInfo, facts: SeedFacts, role: Role, opts: { clock?: 'fixed' | 'install' } = {}): Promise<Stage> {
+export async function openStage(browser: Browser, info: TestInfo, facts: SeedFacts, role: Role): Promise<Stage> {
   const view = info.project.metadata['view'] as View;
   const lang = langOf(view);
   const use = info.project.use;
@@ -68,8 +68,9 @@ export async function openStage(browser: Browser, info: TestInfo, facts: SeedFac
     colorScheme: 'light',
   });
   const presenter = await present(ctx, facts, lang);
-  if (opts.clock === 'install') await ctx.clock.install({ time: sceneInstant(facts) });
-  else await ctx.clock.setFixedTime(sceneInstant(facts));
+  // the scene's clock, RUNNING (a frozen Date.now would stall every debounce: RxJS reschedules until «now» moves);
+  // each shot sets it back to the scene's instant (shots.spec.ts), so the minutes shown stay 10:30
+  await ctx.clock.install({ time: sceneInstant(facts) });
   // no printing dialog, ever (the receipt and cards pages print on demand)
   await ctx.addInitScript(() => { window.print = () => undefined; });
   const page = await ctx.newPage();
