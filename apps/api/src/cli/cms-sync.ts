@@ -82,6 +82,7 @@ import {
   checkedSeedPages, loadSeedMedia, manifestByKey, resolveSeedMarkdownIn, seedGlobals, seedManifestProblems, seedMarkdown, seedMediaOf,
   type SeedCategory, type SeedMedia, type SeedMediaContext, type SeedMediaItem, type SeedMediaLoad, type SeedPage, type SeedPost,
 } from '../cms/seed/index.js';
+import { seedPostSeo } from '../cms/seed/posts.js';
 import { bumpSiteEpoch, purgeTarget, sitePurgeStats, type SitePurgeStats } from '../cms/site-purge.js';
 import { env } from '../config/env.js';
 import { MediaService, mediaUsage, type PreparedItem } from '../core/media/media.service.js';
@@ -786,7 +787,7 @@ function planPosts(c: PlanCtx, categoryPlan: readonly SyncItem[]): SyncItem[] {
     if (!seedCategories.has(category)) throw new Error(`cms seed: post '${key}' has no category '${p.category}'`);
     const body = { ar: seedMarkdown(p.body.ar, c.media), en: seedMarkdown(p.body.en, c.media) };
     const input = parsed(savePostDraftSchema, {
-      title: p.title, excerpt: p.excerpt, bodyMd: body, authorName: p.author, tags: p.tags, seo: p.seo, langs: ['ar', 'en'], featured: p.featured,
+      title: p.title, excerpt: p.excerpt, bodyMd: body, authorName: p.author, tags: p.tags, seo: seedPostSeo(p, c.media.media), langs: ['ar', 'en'], featured: p.featured,
     }, `post '${key}'`);
     const row = state.posts.find((r) => r.kind === p.kind && r.slug === p.slug);
     const path = cmsPostPath(p.kind, p.slug, p.category)!;

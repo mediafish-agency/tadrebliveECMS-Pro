@@ -13,8 +13,9 @@ import {
 } from '@ecms/shared';
 import {
   BLOG_POSTS, HELP_ARTICLES, LEGAL_DRAFT_NOTE, SEED_CATEGORIES, SEED_GLOBAL_KEYS, SEED_LEGAL_VERSION, SEED_PAGES, SEED_PLAN_FEATURES, SEED_PLAN_TAGLINE,
-  SEED_POSTS, checkedSeedPages, seedGlobals,
+  SEED_POSTS, checkedSeedPages, seedGlobals, seedMarkdown,
 } from '../../src/cms/seed/index.js';
+import { manifestLibrary } from './manifest-media.js';
 
 /** platform_settings.brand.productName: what seoTitle() appends */
 const BRAND = 'ECMS Pro';
@@ -268,10 +269,10 @@ describe('CMS seed: globals', () => {
 });
 
 describe('CMS seed: posts, categories, plan', () => {
-  it('6 blog posts and 16 help articles, each in an existing category of its kind', () => {
+  it('6 blog posts and 20 help articles, each in an existing category of its kind', () => {
     expect(BLOG_POSTS).toHaveLength(6);
-    expect(HELP_ARTICLES).toHaveLength(16);
-    expect(SEED_POSTS).toHaveLength(22);
+    expect(HELP_ARTICLES).toHaveLength(20);
+    expect(SEED_POSTS).toHaveLength(26);
     const cats = new Set(SEED_CATEGORIES.map((c) => `${c.kind}:${c.slug}`));
     expect(cats.size).toBe(SEED_CATEGORIES.length);
     for (const p of SEED_POSTS) {
@@ -303,17 +304,28 @@ describe('CMS seed: posts, categories, plan', () => {
   });
 
   it('Markdown bodies: no raw HTML block, links allowlisted and resolving, images only uploaded files, no review notes', () => {
+    const lib = manifestLibrary();
     for (const p of SEED_POSTS) {
       for (const lang of ['ar', 'en'] as const) {
-        const body = p.body[lang];
+        const source = p.body[lang];
+        // Phase 7: a figure names a manifest image of the article's own language, with alt text; resolved, an uploaded file
+        for (const m of source.matchAll(/!\[([^\]]*)\]\(media:([a-z0-9.-]+)(?:\s+"([^"]*)")?\)/g)) {
+          const item = lib.ctx.items.get(m[2]!);
+          expect(item?.kind, `${p.slug} ${lang}: ${m[2]}`).toBe('image');
+          expect(m[2]!.endsWith(`.${lang}`) || m[2]!.startsWith('og.'), `${p.slug} ${lang}: ${m[2]} is another language's picture`).toBe(true);
+          expect(m[1]!.trim().length, `${p.slug} ${lang}: ${m[2]} has no alt`).toBeGreaterThan(10);
+          expect((m[3] ?? '').replace(/^(browser|phone):/, '').trim().length, `${p.slug} ${lang}: ${m[2]} has no caption`).toBeGreaterThan(3);
+        }
+        const body = seedMarkdown(source, lib.ctx);
+        expect(body.split('\n').length, `${p.slug} ${lang}: a figure line was dropped`).toBe(source.split('\n').length);
         for (const h of hrefs(body)) {
           expect(isSafeHref(h), `${p.slug}: ${h}`).toBe(true);
           expect(resolves(h), `${p.slug}: ${h}`).toBe(true);
         }
-        for (const m of body.matchAll(/!\[[^\]]*\]\(([^)]+)\)/g)) expect(isAllowedImageSrc(m[1]), `${p.slug}: ${m[1]}`).toBe(true);
+        for (const m of body.matchAll(/!\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)) expect(isAllowedImageSrc(m[1]), `${p.slug}: ${m[1]}`).toBe(true);
         expect(body, p.slug).not.toMatch(/\[(للمراجعة|REVIEW)\b/);
         expect(body, p.slug).not.toMatch(/docs\/|\.md\b/); // no repository paths on the public site
-        expect(body.trim(), p.slug).toBe(body);
+        expect(source.trim(), p.slug).toBe(source);
       }
     }
   });

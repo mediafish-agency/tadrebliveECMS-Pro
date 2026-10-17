@@ -32,7 +32,7 @@ import type { PlatformDb } from '../../db/types.js';
 import { SEED_GLOBAL_KEYS, seedGlobals } from './globals.js';
 import { SEED_PAGES } from './pages/index.js';
 import { PLAN_TAGLINE_0002, SEED_PLAN_CODE, SEED_PLAN_FEATURES, SEED_PLAN_TAGLINE } from './plans.js';
-import { SEED_CATEGORIES, SEED_POSTS } from './posts.js';
+import { SEED_CATEGORIES, SEED_POSTS, seedPostSeo } from './posts.js';
 import { loadSeedMedia } from './media/load.js';
 import { SEED_MEDIA } from './media/manifest.js';
 import { NO_SEED_MEDIA, manifestByKey, resolveSeedMarkdown, resolveSeedMarkdownIn, seedMediaOf } from './media/resolve.js';
@@ -186,7 +186,7 @@ export async function seedCms(opts: { db?: PlatformDb; now?: Date; pages?: reado
     const rank = { blog: 0, help: 0 };
     const postRows = await tx.insert(cmsPosts).values(SEED_POSTS.map((p) => ({
       kind: p.kind, slug: p.slug, categoryId: categoryIds.get(`${p.kind}:${p.category}`) ?? null, title: p.title, excerpt: p.excerpt,
-      bodyMd: seedBody(p.body, mctx), bodyPublished: seedBody(p.body, mctx), authorName: p.author, tags: p.tags, seo: p.seo, langs: ['ar', 'en'], status: 'published' as const,
+      bodyMd: seedBody(p.body, mctx), bodyPublished: seedBody(p.body, mctx), authorName: p.author, tags: p.tags, seo: seedPostSeo(p, mctx.media), langs: ['ar', 'en'], status: 'published' as const,
       publishedAt: new Date(now.getTime() - 60_000 * rank[p.kind]++), featured: p.featured, createdAt: now, updatedAt: now,
     }))).onConflictDoNothing().returning({ id: cmsPosts.id });
 

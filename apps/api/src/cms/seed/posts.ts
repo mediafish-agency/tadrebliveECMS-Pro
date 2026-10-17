@@ -9,11 +9,12 @@ import type { CmsPostKind, L, SiteSeo } from '@ecms/shared';
 import { BLOG_POSTS } from './content/blog.js';
 import { HELP_ARTICLES } from './content/help.js';
 import { l, noText } from './kit.js';
+import type { SeedMedia } from './media/types.js';
 import type { SeedArticle, SeedCategory } from './types.js';
 
 export const SEED_CATEGORIES: SeedCategory[] = [
   { kind: 'help', slug: 'getting-started', sort: 1, icon: 'rocket', name: l('البدء', 'Getting started'),
-    description: l('إنشاء حسابك، وتجهيز بيانات المركز، واستيراد الطلاب.', 'Creating your account, setting up your center’s data and importing students.') },
+    description: l('إنشاء حسابك، والصفحة الرئيسية، والمجموعات ومواعيدها، واستيراد الطلاب.', 'Creating your account, the home page, groups and their schedules, and importing students.') },
   { kind: 'help', slug: 'attendance', sort: 2, icon: 'clipboard-check', name: l('الحضور', 'Attendance'),
     description: l('كشف الحصة، وجهاز الحضور الذاتي، وبطاقات الطلاب.', 'The session register, the self check-in device and student cards.') },
   { kind: 'help', slug: 'reception', sort: 3, icon: 'scan-line', name: l('الاستقبال والتحصيل', 'Front desk and payments'),
@@ -32,7 +33,7 @@ export const SEED_CATEGORIES: SeedCategory[] = [
   { kind: 'help', slug: 'subscription', sort: 9, icon: 'credit-card', name: l('اشتراك المركز', 'Center subscription'),
     description: l('الدفع عبر فوري، والفواتير، والتجديد، والإلغاء.', 'Paying with Fawry, invoices, renewals and cancelling.') },
   { kind: 'help', slug: 'admin', sort: 10, icon: 'shield-check', name: l('الإدارة', 'Administration'),
-    description: l('المستخدمون والأدوار والصلاحيات، وربط المنصة التعليمية.', 'Users, roles and permissions, and the learning platform.') },
+    description: l('إعدادات المركز، والمستخدمون والأدوار، والإشعارات والإعلانات، وربط المنصة التعليمية.', 'Center settings, users and roles, notifications and announcements, and the learning platform.') },
   { kind: 'blog', slug: 'news', sort: 1, icon: 'megaphone', name: l('أخبار ECMS Pro', 'ECMS Pro news'), description: noText() },
   { kind: 'blog', slug: 'guides', sort: 2, icon: 'book-open', name: l('أدلة عملية', 'Practical guides'), description: noText() },
 ];
@@ -55,7 +56,17 @@ export interface SeedPost {
   tags: string[];
   seo: SiteSeo;
   featured: boolean;
+  /**
+   * Phase 7 (P7-E): the manifest key of the post's share image — a help article its category's `og.help.<category>`, a
+   * blog post the `og.feat.<slug>` of its subject. `seo.ogImageMediaId` stays null in the static post; seedPostSeo() fills
+   * it from the media library (the fresh seed and cms-sync), null when the manifest has no such item.
+   */
+  ogKey?: string | null;
 }
+
+/** A seed post's SEO with its share image resolved from the media library (`ogKey`, optional). */
+export const seedPostSeo = (p: Pick<SeedPost, 'seo' | 'ogKey'>, media: SeedMedia): SiteSeo =>
+  (p.ogKey ? { ...p.seo, ogImageMediaId: media.optional(p.ogKey)?.mediaId ?? null } : p.seo);
 
 /**
  * The blog newest first, as the site lists them: the Phase 6 posts (WhatsApp Business featured, then the center website
@@ -72,13 +83,22 @@ const blogRank = (slug: string): number => {
  * Newest first, as the site lists them (BLOG_ORDER, the first featured); the help articles in deck order, «إنشاء حسابك
  * وتجهيز مركزك» featured («البداية من هنا»). seed.ts staggers `published_at` in this order.
  */
+/** Phase 7 (P7-E): each blog post's share image — the feature page picture of its subject (none: the site's default). */
+const BLOG_OG: Readonly<Record<string, string>> = {
+  'whatsapp-business-for-centers': 'og.feat.whatsapp-business',
+  'a-website-for-your-center': 'og.feat.center-website',
+  'the-guardian-portal': 'og.feat.portal',
+  'front-desk-without-queues': 'og.feat.reception',
+  'a-message-after-every-session': 'og.feat.marks',
+};
+
 export const SEED_POSTS: SeedPost[] = [
   ...[...BLOG_POSTS].sort((a, b) => blogRank(a.slug) - blogRank(b.slug)).map((p, i): SeedPost => ({
     kind: 'blog', slug: p.slug, category: p.category, title: p.title, excerpt: p.excerpt, body: p.body, author: p.author, tags: [...p.tags],
-    seo: postSeo(p), featured: i === 0,
+    seo: postSeo(p), featured: i === 0, ogKey: BLOG_OG[p.slug] ?? null,
   })),
   ...HELP_ARTICLES.map((a, i): SeedPost => ({
     kind: 'help', slug: a.slug, category: a.category, title: a.title, excerpt: a.excerpt, body: a.body, author: null, tags: [],
-    seo: postSeo(a), featured: i === 0,
+    seo: postSeo(a), featured: i === 0, ogKey: `og.help.${a.category}`,
   })),
 ];
