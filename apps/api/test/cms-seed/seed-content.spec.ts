@@ -13,7 +13,7 @@ import {
 } from '@ecms/shared';
 import {
   BLOG_POSTS, HELP_ARTICLES, LEGAL_DRAFT_NOTE, SEED_CATEGORIES, SEED_GLOBAL_KEYS, SEED_LEGAL_VERSION, SEED_PAGES, SEED_PLAN_FEATURES, SEED_PLAN_TAGLINE,
-  SEED_POSTS, checkedSeedPages, seedGlobals, seedMarkdown,
+  SEED_POSTS, checkedSeedPages, seedGlobals, seedMarkdown, seedPageDoc,
 } from '../../src/cms/seed/index.js';
 import { manifestLibrary } from './manifest-media.js';
 
@@ -217,6 +217,81 @@ describe('CMS seed: pages', () => {
       expect(body.ar.startsWith(LEGAL_DRAFT_NOTE.ar), p.slug).toBe(true);
       expect(body.en.startsWith(LEGAL_DRAFT_NOTE.en), p.slug).toBe(true);
       expect(p.legalVersion).toBe('1.0');
+    }
+  });
+});
+
+describe('CMS seed: the pages WITH the media (Phase 7, P7-E)', () => {
+  const lib = manifestLibrary();
+  const keyOf = new Map([...lib.ids].map(([k, id]) => [id, k]));
+  const withMedia = SEED_PAGES.filter((p) => p.media).map((p) => ({ p, doc: seedPageDoc(p, lib.ctx) }));
+  /** every media id of a value with the key it names */
+  const mediaKeys = (v: unknown): string[] => {
+    if (Array.isArray(v)) return v.flatMap(mediaKeys);
+    if (v && typeof v === 'object') {
+      const o = v as Record<string, unknown>;
+      const own = typeof o['mediaId'] === 'number' ? [keyOf.get(o['mediaId'] as number) ?? `#${String(o['mediaId'])}`] : [];
+      return [...own, ...Object.values(o).flatMap(mediaKeys)];
+    }
+    return [];
+  };
+
+  it('every page with media is valid, in its parsed form, with unique section ids', () => {
+    expect(withMedia.length).toBeGreaterThan(0);
+    for (const { p, doc } of withMedia) {
+      const r = parsePageDoc(doc);
+      expect(r.success, `${p.slug}: ${r.error?.message}`).toBe(true);
+      expect(r.data, p.slug).toEqual(doc);
+      const ids = doc.sections.map((x) => x.id);
+      expect(new Set(ids).size, p.slug).toBe(ids.length);
+    }
+    expect([...lib.unknown]).toEqual([]);
+  });
+
+  it('complete in both languages, links resolving, each language its own pictures', () => {
+    for (const { p, doc } of withMedia) {
+      for (const sec of doc.sections) {
+        for (const lang of ['ar', 'en'] as const) {
+          if (sec.hidden?.[lang]) continue;
+          expect(missingRequired(sec, lang), `${p.slug} ${sec.id} ${lang}`).toEqual([]);
+          // a section shown in one language only shows that language's screenshots (a loop clip exists in Arabic only)
+          if (sec.hidden?.[lang === 'ar' ? 'en' : 'ar']) {
+            for (const k of mediaKeys(sec.data)) expect(k.endsWith(`.${lang}`), `${p.slug} ${sec.id}: ${k}`).toBe(true);
+          }
+        }
+        for (const [path, t] of texts(sec.data)) expect(!!t.ar.trim(), `${p.slug} ${sec.id} ${path}`).toBe(!!t.en.trim());
+        for (const h of hrefs(sec.data)) expect(resolves(h), `${p.slug}: ${h}`).toBe(true);
+      }
+      // the share image is an og.* item
+      if (doc.seo.ogImageMediaId !== null) expect(keyOf.get(doc.seo.ogImageMediaId), p.slug).toMatch(/^og\./);
+    }
+  });
+
+  it('bands alternate and at most two ink bands, in each language', () => {
+    for (const { p, doc } of withMedia) {
+      for (const lang of ['ar', 'en'] as const) {
+        const bands = doc.sections.filter((x) => !x.hidden?.[lang])
+          .map((x) => (x.type === 'cta-band' ? 'ink' : x.design?.background === 'contrast' ? 'ink' : x.design?.background ?? 'default'));
+        expect(bands.filter((b) => b === 'ink').length, `${p.slug} ${lang}`).toBeLessThanOrEqual(2);
+        bands.forEach((b, i) => {
+          const closesHero = i === 1 && b === 'muted' && bands[0] === 'muted';
+          if (i > 0) expect(closesHero || b !== bands[i - 1], `${p.slug} ${lang}: ${bands.join(' ')}`).toBe(true);
+        });
+      }
+    }
+  });
+
+  it('the 13 live feature pages show real screens in both languages, and every feature page has its share image', () => {
+    const features = withMedia.filter(({ p }) => p.kind === 'feature');
+    expect(features.map(({ p }) => p.slug)).toHaveLength(14);
+    for (const { p, doc } of features) {
+      expect(keyOf.get(doc.seo.ogImageMediaId ?? -1), p.slug).toBe(`og.feat.${p.slug.slice('features/'.length)}`);
+      if (p.slug === 'features/desktop') continue;
+      for (const lang of ['ar', 'en'] as const) {
+        const shots = doc.sections.find((x) => x.type === 'feature-rows' && x.id.endsWith(`shots${lang}`)) as SiteSection<'feature-rows'> | undefined;
+        expect(shots?.data.items.length ?? 0, `${p.slug} ${lang}`).toBeGreaterThan(0);
+        for (const it of shots!.data.items) expect([it.frame, it.media !== null], `${p.slug} ${lang}`).toEqual([expect.stringMatching(/^(browser|phone)$/), true]);
+      }
     }
   });
 });

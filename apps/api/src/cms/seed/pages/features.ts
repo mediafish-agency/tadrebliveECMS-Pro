@@ -9,9 +9,12 @@
  * (`stacked`, four to six blocks), `faq` (two to four questions, FAQPage JSON-LD), `cta-band`. A «قريبًا» page: `hero`
  * with the «قريبًا» eyebrow and «أخبرني عند الإصدار» (the contact form), what to use until then, `cta-band`.
  */
-import type { L, MockScreen, SiteSection } from '@ecms/shared';
+import type { L, MockScreen, SiteMediaRef, SiteSection } from '@ecms/shared';
 import { BOOK_DEMO, NEW_BADGE, NO_SHOT, START_TRIAL, ctaBand, l, link, noText, pageHero, qa, section, seo } from '../kit.js';
+import { withMedia } from '../media/resolve.js';
+import type { SeedMedia } from '../media/types.js';
 import type { SeedPage } from '../types.js';
+import { FEATURE_SHOTS, type FeatureShots } from './feature-shots.js';
 
 type Pair = [string, string];
 
@@ -55,6 +58,8 @@ const FEATURES: FeatureCopy[] = [
         'Do I need a scanner?', 'No. You can type the code or tap the status; a scanner just makes it faster.'],
       ['ماذا لو سجّل جهازان الحضور في الوقت نفسه؟', 'يحفظ النظام كل تعديل على حدة، ولا يكتب كشف قديم فوق حضور سُجِّل عند الباب.',
         'What if two devices take attendance at the same time?', 'Every change is saved on its own, and an old register never overwrites a check-in made at the door.'],
+      ['هل يعمل الكشف على الهاتف؟', 'نعم. يعمل النظام في المتصفح على الكمبيوتر والهاتف، والكشف نفسه بحالاته الأربع وخانة الكود على الهاتف.',
+        'Does the register work on a phone?', 'Yes. The system runs in the browser on a computer or a phone, and the same register, with its four statuses and the code box, works on a phone.'],
     ],
     tryName: ['الحضور والحضور الذاتي', 'attendance and self check-in'],
     seo: ['برنامج حضور وغياب الطلاب بالبطاقة', 'كشف حضور وغياب لكل حصة بأربع حالات واختصارات لوحة المفاتيح، وجهاز حضور ذاتي عند الباب يمسح عليه الطالب بطاقته.',
@@ -81,6 +86,8 @@ const FEATURES: FeatureCopy[] = [
       ['ماذا لو انقطع الاتصال أثناء التحصيل؟', 'تحتفظ الشاشة بالعملية حتى تتأكد من تسجيلها، فلا تُسجَّل الدفعة مرتين.',
         'What if the connection drops while collecting?', 'The screen keeps the payment until it confirms it was recorded, so it is never recorded twice.'],
       ['هل يمكن إعادة طباعة إيصال؟', 'نعم، من الشاشة نفسها أو من صفحة الطالب.', 'Can I reprint a receipt?', 'Yes, from the reception screen or the student’s page.'],
+      ['هل أحتاج إلى طابعة حرارية؟', 'لا. يُطبع الإيصال على ورق A5 بطابعة عادية أيضًا، والطابعة الحرارية 80 مم أو 58 مم أسرع عند الاستقبال.',
+        'Do I need a thermal printer?', 'No. Receipts also print on A5 paper on an office printer; an 80 mm or 58 mm thermal printer is faster at the front desk.'],
     ],
     tryName: ['شاشة الاستقبال', 'the reception screen'],
     seo: ['شاشة الاستقبال والإيصال الحراري', 'امسح بطاقة الطالب، وحصّل بلوحة الأرقام، واطبع إيصالًا حراريًا مرقّمًا برمز QR، وراجع ملخص اليوم عند الإغلاق.',
@@ -229,8 +236,8 @@ const FEATURES: FeatureCopy[] = [
     lead: ['موقع عام لمركزك تنشئه من بيانات النظام وتحرره بنفسك: المجموعات ومواعيدها، والمدرسون، ونموذج يصل إليك طلبَ التحاق. بأربعة تصاميم جاهزة، على رابط مركزك أو نطاقك الخاص.',
       'A public site for your center that you build from the system’s data and edit yourself: courses and their schedules, teachers, and a form that reaches you as an inquiry. Four ready designs, on your center’s address or your own domain.'],
     rows: [
-      ['موقع مبدئي من بياناتك', 'اضغط «إنشاء موقع مبدئي» واختر تصميمًا، فتُنشأ مسودات الصفحات من اسم المركز وشعاره وعنوانه وأرقامه ومجموعاته ومدرسيه. لا يُنشر شيء قبل مراجعتك.',
-        'A starter site from your data', 'Press “Create a starter site” and pick a design: the pages are drafted from the center’s name, logo, address, phones, groups and teachers. Nothing is published before you review it.'],
+      ['موقع مبدئي من بياناتك', 'عند إنشاء مركزك تُنشأ مسودات صفحات موقعه من اسمه وشعاره وعنوانه وأرقامه، وتعرض أقسام المجموعات والمدرسين ما تنشره منها. لا يُنشر شيء قبل مراجعتك.',
+        'A starter site from your data', 'When your center is created, its site’s pages are drafted from its name, logo, address and phones, and the courses and teachers sections show what you publish of them. Nothing is published before you review it.'],
       ['أربعة تصاميم تناسب مركزك', 'إشارة، وأكاديمي، ونضارة، وهادئ. عدّل الألوان والخط وشكل الزوايا، ويتحقق النظام من أن النصوص تبقى واضحة ومقروءة.',
         'Four designs to suit your center', 'Signal, Academic, Fresh and Minimal. Adjust the colors, font and corners, and the system checks that text stays clear and readable.'],
       ['صفحات تحررها بنفسك', 'الرئيسية، والمجموعات الدراسية، والمدرسون، والمواعيد، وعن المركز، وتواصل معنا، والتسجيل، ومعرض الصور، والنتائج والإنجازات، والأخبار، وصفحات إضافية. بالعربية، ومعها نسخة إنجليزية إن أردت.',
@@ -377,28 +384,90 @@ const FEATURES: FeatureCopy[] = [
 
 const FEATURE_CTA_LEAD = (): L => l('تجربة مجانية لمدة 14 يومًا بكل المزايا، دون بيانات دفع.', 'A 14-day free trial with every feature, no payment details.');
 
+/** «من داخل النظام» / «كيف يعمل، خطوة بخطوة» (FEATURE_SHOTS): a section per language, hidden in the other one. */
+const HIDDEN_IN: Record<'ar' | 'en', { ar: boolean; en: boolean }> = { ar: { ar: false, en: true }, en: { ar: true, en: false } };
+
+/** The framed screenshot (and its loop on the Arabic page) of a row: null when the manifest has not got it. */
+function shotOf(m: SeedMedia, r: FeatureShots['rows'][number], lang: 'ar' | 'en') {
+  const still = m.ref(`${r.shot}.${r.device}.${lang}`);
+  if (!still) return null;
+  const loop = lang === 'ar' && r.clip ? m.ref(`${r.clip}.${r.device}.ar`) : null;
+  const poster = loop && !r.stillIsShot ? m.ref(`${r.clip}.poster.${r.device}.ar`) : null;
+  return {
+    media: (poster ?? still) as SiteMediaRef, clip: loop, frame: r.device === 'phone' ? 'phone' as const : 'browser' as const,
+    framePath: r.device === 'phone' ? null : r.path || null,
+  };
+}
+
+/** «3 و4. امسح…» → ['3 و4', 'امسح…'] */
+function stepLabel(label: string): [string, string] {
+  const m = /^([0-9][0-9 و–]*)\.\s+(.+)$/u.exec(label);
+  if (!m) throw new Error(`cms seed: a how-to tab label without its step number: '${label}'`);
+  return [m[1]!, m[2]!];
+}
+
+function shotSections(f: FeatureCopy, m: SeedMedia): { shots: SiteSection[]; how: SiteSection[] } {
+  const fs = FEATURE_SHOTS[f.slug];
+  if (!fs) return { shots: [], how: [] };
+  const shots = (['ar', 'en'] as const).flatMap((lang) => {
+    const items = fs.rows.flatMap((r) => {
+      const shot = shotOf(m, r, lang);
+      return shot ? [{ title: l(...r.title), text: l(...r.text), bullets: (r.bullets ?? []).map((b) => l(...b)), mock: null, link: null, before: noText(), ...shot }] : [];
+    });
+    return items.length ? [section(`f${f.key}shots${lang}`, 'feature-rows', 'alternate', {
+      title: l('من داخل النظام', 'Inside the system'), subtitle: l(...fs.subtitle), items,
+    }, { band: 'white', hidden: HIDDEN_IN[lang] })] : [];
+  });
+  const how = !fs.how ? [] : (['ar', 'en'] as const).flatMap((lang) => {
+    const h = fs.how!;
+    const tabs = h.steps.flatMap((st) => {
+      const media = m.ref(`${st.shot}.desk.${lang}`);
+      // the step's number (the red ring's) leads the panel's title, not the tab: a tab label is a flex box, and the
+      // number's <bdi> would stand apart from its dot
+      const [noAr, labelAr] = stepLabel(st.label[0]);
+      const [noEn, labelEn] = stepLabel(st.label[1]);
+      return media ? [{
+        label: l(labelAr, labelEn), title: l(`${noAr}. ${st.title[0]}`, `${noEn}. ${st.title[1]}`), text: l(...st.text), media, mock: null, icon: null, bullets: [],
+        link: link('الدليل الكامل خطوة بخطوة', 'The full step-by-step guide', h.href), frame: 'browser' as const, framePath: st.path || null, clip: null,
+      }] : [];
+    });
+    return tabs.length ? [section(`f${f.key}how${lang}`, 'product-tour', 'tabs', {
+      title: l('كيف يعمل، خطوة بخطوة', 'How it works, step by step'),
+      subtitle: l(`الخطوات الأولى من دليل «${h.guide[0]}» في مركز المساعدة، بأرقامها في الصور.`, `The first steps of the “${h.guide[1]}” guide in the help center, numbered as in the pictures.`),
+      tabs,
+    }, { band: 'ink', hidden: HIDDEN_IN[lang] })] : [];
+  });
+  return { shots, how };
+}
+
 function featurePage(f: FeatureCopy): SeedPage {
   const id = (s: string) => `f${f.key}${s}`;
   const title = l(...f.title);
-  const hero = section(id('hero'), 'hero', f.mock ? 'mockup' : 'centered', {
-    ...pageHero(title, l(...f.lead), START_TRIAL(), BOOK_DEMO(), f.isNew ? NEW_BADGE() : noText()),
-    mock: f.mock,
-  }, { band: 'paper' });
-  const rows = section(id('rows'), 'feature-rows', 'stacked', {
-    title: noText(),
-    subtitle: noText(),
-    items: f.rows.map(([ta, xa, te, xe]) => ({ title: l(ta, te), text: l(xa, xe), bullets: [], media: null, mock: null, link: null, before: noText(), ...NO_SHOT() })),
-  }, { band: 'white' });
-  const faq = section(id('faq'), 'faq', 'accordion', {
-    title: l('الأسئلة الشائعة', 'Frequently asked questions'),
-    items: f.faq.map(([qA, aA, qE, aE]) => qa(qA, aA, qE, aE)),
-    jsonLd: true,
-    more: null,
-  }, { band: 'paper' });
-  const cta = section(id('cta'), 'cta-band', 'contrast', ctaBand(
-    l(`جرّب ${f.tryName[0]} في مركزك`, `Try ${f.tryName[1]} at your center`),
-    FEATURE_CTA_LEAD(),
-  ));
+  const build = (m: SeedMedia) => {
+    const extra = shotSections(f, m);
+    const hero = section(id('hero'), 'hero', f.mock ? 'mockup' : 'centered', {
+      ...pageHero(title, l(...f.lead), START_TRIAL(), BOOK_DEMO(), f.isNew ? NEW_BADGE() : noText()),
+      mock: f.mock,
+    }, { band: 'paper' });
+    // Phase 7: with the real screens above them, the details are a titled grid of cards on paper (Phase 6: untitled, white)
+    const rows = section(id('rows'), 'feature-rows', 'stacked', {
+      title: extra.shots.length ? l('كل التفاصيل', 'Every detail') : noText(),
+      subtitle: noText(),
+      items: f.rows.map(([ta, xa, te, xe]) => ({ title: l(ta, te), text: l(xa, xe), bullets: [], media: null, mock: null, link: null, before: noText(), ...NO_SHOT() })),
+    }, { band: extra.shots.length ? 'paper' : 'white' });
+    const faq = section(id('faq'), 'faq', 'accordion', {
+      title: l('الأسئلة الشائعة', 'Frequently asked questions'),
+      items: f.faq.map(([qA, aA, qE, aE]) => qa(qA, aA, qE, aE)),
+      jsonLd: true,
+      more: null,
+    }, { band: extra.how.length || !extra.shots.length ? 'paper' : 'white' });
+    const cta = section(id('cta'), 'cta-band', 'contrast', ctaBand(
+      l(`جرّب ${f.tryName[0]} في مركزك`, `Try ${f.tryName[1]} at your center`),
+      FEATURE_CTA_LEAD(),
+    ));
+    const og = m.optional(`og.feat.${f.slug}`);
+    return { sections: [hero, ...extra.shots, rows, ...extra.how, faq, cta], seo: { ...seo(...f.seo), ogImageMediaId: og?.mediaId ?? null } };
+  };
   return {
     slug: `features/${f.slug}`,
     kind: 'feature',
@@ -406,7 +475,7 @@ function featurePage(f: FeatureCopy): SeedPage {
     nav: { header: false, footer: false, order: f.order },
     langs: ['ar', 'en'],
     legalVersion: null,
-    doc: { sections: [hero, rows, faq, cta], seo: seo(...f.seo) },
+    ...withMedia(build),
   };
 }
 
@@ -452,7 +521,7 @@ function soonPage(s: SoonCopy): SeedPage {
     nav: { header: false, footer: false, order: s.order },
     langs: ['ar', 'en'],
     legalVersion: null,
-    doc: { sections, seo: seo(...s.seo) },
+    ...withMedia((m) => ({ sections, seo: { ...seo(...s.seo), ogImageMediaId: m.optional(`og.feat.${s.slug}`)?.mediaId ?? null } })),
   };
 }
 

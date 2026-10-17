@@ -15,8 +15,9 @@ import { describe, expect, it } from 'vitest';
 import type { L } from '@ecms/shared';
 import {
   BLOG_POSTS, HELP_ARTICLES, LEGAL_TEXTS, SEED_CATEGORIES, SEED_GLOBAL_KEYS, SEED_PAGES, SEED_PLAN_FEATURES, SEED_PLAN_TAGLINE, SEED_POSTS,
-  legalBody, seedGlobals,
+  legalBody, seedGlobals, seedPageDoc,
 } from '../../src/cms/seed/index.js';
+import { manifestLibrary } from './manifest-media.js';
 
 const ROOT = resolve(__dirname, '../../../..');
 const COPY = join(ROOT, 'docs/design/copy');
@@ -154,7 +155,7 @@ function stringsOf(value: unknown, path = ''): [string, string][] {
     return Object.entries(value).flatMap(([k, v]) => {
       const p = path ? `${path}.${k}` : k;
       if (v && typeof v === 'object' && typeof (v as L).ar === 'string' && typeof (v as L).en === 'string') return [[`${p}.ar`, (v as L).ar], [`${p}.en`, (v as L).en]] as [string, string][];
-      if (['href', 'id', 'type', 'variant', 'anchor', 'icon', 'mock', 'visual', 'size', 'screen', 'device', 'form', 'kind', 'slug', 'category', 'file', 'defaultPeriod', 'width', 'background', 'spacing', 'hidden'].includes(k)) return [];
+      if (['href', 'id', 'type', 'variant', 'anchor', 'icon', 'mock', 'visual', 'size', 'screen', 'device', 'form', 'kind', 'slug', 'category', 'file', 'defaultPeriod', 'width', 'background', 'spacing', 'hidden', 'frame', 'framePath'].includes(k)) return [];
       return stringsOf(v, p);
     });
   }
@@ -171,6 +172,12 @@ describe('copy deck ↔ CMS seed: every other text', () => {
       seo: p.doc.seo,
       sections: p.doc.sections.filter((s) => !(p.kind === 'legal' && s.type === 'rich-text')),
     }));
+    expect(out).toEqual([]);
+  });
+
+  it('Phase 7: the texts a page shows only WITH the media (the real screens, the how-to tours)', () => {
+    const lib = manifestLibrary();
+    const out = SEED_PAGES.filter((p) => p.media).flatMap((p) => missing(p.slug, { sections: seedPageDoc(p, lib.ctx).sections }));
     expect(out).toEqual([]);
   });
 
