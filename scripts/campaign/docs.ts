@@ -1,6 +1,6 @@
 /**
  * Writes the kit's tables from copy.ts / kit.ts: docs/campaigns/*.csv (UTF-8 with a BOM, so Excel opens the Arabic
- * right; RFC 4180) and the generated blocks of docs/CAMPAIGNS.md (between `<!-- gen:<name> -->` and
+ * right; RFC 4180 quoting, LF rows) and the generated blocks of docs/CAMPAIGNS.md (between `<!-- gen:<name> -->` and
  * `<!-- /gen:<name> -->`). `--check` writes nothing and exits 1 when a file differs (scripts/test/campaign.spec.ts
  * runs the same comparison).
  *
@@ -22,7 +22,8 @@ export function csvCell(v: unknown): string {
 }
 
 export function toCsv(header: string[], rows: unknown[][]): string {
-  return `﻿${[header, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n')}\r\n`;
+  // a BOM so Excel reads UTF-8; LF rows (the repository stores text with LF: core.autocrlf=input)
+  return `\uFEFF${[header, ...rows].map((r) => r.map(csvCell).join(',')).join('\n')}\n`;
 }
 
 /** RFC 4180: quoted cells with "" escapes, CRLF or LF rows; the BOM dropped. Throws on a broken quote. */

@@ -1,0 +1,37 @@
+﻿kind,lang,text,chars,limit,line1,line1_chars,line2,line2_chars,final_url_path
+sitelink,ar,الأسعار,7,25,باقة واحدة بكل المزايا,22,شاملة ضريبة القيمة المضافة,26,/pricing
+sitelink,ar,رسائل واتساب,12,25,من رقم مركزك بضغطة واحدة,24,بحالة التسليم والقراءة,22,/p/whatsapp-messages
+sitelink,ar,الحضور والاستقبال,17,25,بمسح بطاقة الطالب,17,وجهاز حضور ذاتي عند الباب,25,/p/attendance-reception
+sitelink,ar,الرسوم والإيصالات,17,25,إيصال حراري برمز QR,19,الأقساط والمتأخرات لكل طالب,27,/p/fees-receipts
+sitelink,ar,موقع المركز,11,25,أربعة تصميمات جاهزة,19,مشمول في الباقة,15,/p/center-website
+sitelink,ar,احجز عرضًا توضيحيًا,19,25,اطلب عرضًا للنظام,17,ويتواصل معك فريقنا,18,/demo
+sitelink,en,Pricing,7,25,One plan with every feature,27,VAT included,12,/en/pricing
+sitelink,en,WhatsApp messages,17,25,From your center’s number,25,With delivered and read ticks,29,/en/p/whatsapp-messages
+sitelink,en,Attendance and reception,24,25,With a student card scan,24,And self check-in at the door,29,/en/p/attendance-reception
+sitelink,en,Book a demo,11,25,Ask for a walkthrough,21,Our team will contact you,25,/en/demo
+callout,ar,تجربة مجانية 14 يومًا,21,25,,,,,
+callout,ar,دون بيانات دفع,14,25,,,,,
+callout,ar,بالعربية والإنجليزية,20,25,,,,,
+callout,ar,يعمل في المتصفح,15,25,,,,,
+callout,ar,قاعدة بيانات لكل مركز,21,25,,,,,
+callout,ar,فاتورة بكل دفعة,15,25,,,,,
+callout,ar,لا رسوم على عدد الطلاب,22,25,,,,,
+callout,ar,الأسعار شاملة الضريبة,21,25,,,,,
+callout,en,14-day free trial,17,25,,,,,
+callout,en,No payment details,18,25,,,,,
+callout,en,Arabic and English,18,25,,,,,
+callout,en,Runs in the browser,19,25,,,,,
+callout,en,A database per center,21,25,,,,,
+callout,en,An invoice per payment,22,25,,,,,
+callout,en,No per-student fees,19,25,,,,,
+callout,en,Prices include VAT,18,25,,,,,
+snippet,ar,الحضور والحضور الذاتي,21,25,Service catalog / كتالوج الخدمات,32,,,
+snippet,ar,شاشة الاستقبال,14,25,Service catalog / كتالوج الخدمات,32,,,
+snippet,ar,المدفوعات والأقساط,18,25,Service catalog / كتالوج الخدمات,32,,,
+snippet,ar,الدرجات والنتائج,16,25,Service catalog / كتالوج الخدمات,32,,,
+snippet,ar,واتساب للأعمال,14,25,Service catalog / كتالوج الخدمات,32,,,
+snippet,ar,موقع المركز,11,25,Service catalog / كتالوج الخدمات,32,,,
+snippet,ar,بوابة أولياء الأمور,19,25,Service catalog / كتالوج الخدمات,32,,,
+price,ar,الباقة الاحترافية,17,25,"1,140 EGP / month",17,كل المزايا، شاملة الضريبة,25,/pricing
+price,ar,الاشتراك السنوي,15,25,"11,400 EGP / year",17,كل المزايا، شاملة الضريبة,25,/pricing
+business name,ar,ECMS Pro,8,25,,,,,

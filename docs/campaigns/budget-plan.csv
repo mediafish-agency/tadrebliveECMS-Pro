@@ -1,0 +1,18 @@
+﻿phase,platform,campaign,objective,optimizes_for,share_pct,monthly_egp,daily_egp,notes
+weeks 1-2,google,p7_leads_intent_202611,"Search, Leads goal",Maximize clicks with a max CPC cap (no conversions yet); primary conversions generate_lead + sign_up,40,5600,185,all AR ad groups + en-software; review search terms twice a week
+weeks 1-2,google,p7_leads_brand_202611,"Search, Leads goal",Manual CPC or Maximize clicks,5,700,25,brand only; cheap insurance
+weeks 1-2,meta,p7_traffic_owners_202611,Traffic,Landing page views,45,6300,205,"one ad set (M-A1), Advantage+ placements, 4 ads; builds the pixel and the retargeting pools"
+weeks 1-2,reserve,—,—,—,10,1400,0,unspent: covers platform overspend and the week-3 starts
+weeks 3-4,google,p7_leads_intent_202611,"Search, Leads goal",Maximize clicks → Maximize conversions once ≥ 15 conversions in 30 days,35,4900,160,pause keywords by the kill rules; budget to the ad groups that convert
+weeks 3-4,google,p7_leads_brand_202611,"Search, Leads goal",Manual CPC,5,700,25,
+weeks 3-4,meta,p7_leads_owners_202611,Leads (website),Lead (generate_lead) — conversion location: website,30,4200,140,a NEW campaign with the traffic winners + the other concepts; the traffic campaign stops
+weeks 3-4,meta,p7_leads_retarget_202611,Leads (website),Lead,10,1400,45,M-R1…M-R5 in one ad set; starts when the pool shows ≥ 100 people
+weeks 3-4,tiktok,p7_traffic_owners_202611,Traffic,Landing page view,10,1400,45,the test: 4 videos 9:16 15 s; a 7–10 day lifetime budget if the account minimum is above the daily share
+weeks 3-4,reserve,—,—,—,10,1400,0,kept for scaling a winner by the scale rule
+month 2,google,p7_leads_intent_202612,"Search, Leads goal",Maximize conversions (or tCPA = the target CPL once stable),35,4900,160,keep the converting ad groups; the others paused
+month 2,google,p7_leads_brand_202612,"Search, Leads goal",Manual CPC,5,700,25,
+month 2,meta,p7_leads_owners_202612,Leads (website),Lead,25,3500,115,the 3 best ads + 1 new creative a week
+month 2,meta,p7_leads_retarget_202612,Leads (website),Lead,10,1400,45,+ optional p7_contact_retarget (Click-to-WhatsApp) inside this share
+month 2,meta,p7_leads_teachers_202612 / p7_leads_lookalike_202612 / p7_leads_owners-en_202612,Leads (website),Lead,5,700,25,"ONE test at a time, 14 days each: teachers first, then the lookalike (source ≥ 100), then English"
+month 2,tiktok,p7_traffic_owners_202612,Traffic,Landing page view,10,1400,45,only if week 3–4 brought leads at ≤ 2× the Meta CPL; else 0 and the share goes to Meta
+month 2,reserve,—,—,—,10,1400,0,"to the winner by the scale rule, never above the ceiling"
