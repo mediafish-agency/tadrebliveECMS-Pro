@@ -100,6 +100,11 @@ export async function present(ctx: BrowserContext, facts: SeedFacts, lang: 'ar' 
   await ctx.route((url) => url.pathname.startsWith('/api/') && !url.pathname.endsWith('/notifications/stream'), async (route) => {
     const req = route.request();
     const path = new URL(req.url()).pathname;
+    // an upload passes as it is (its multipart body is the browser's own): only JSON answers are presented
+    if (/multipart\/form-data/i.test(req.headers()['content-type'] ?? '')) {
+      await route.continue();
+      return;
+    }
     if (path === '/api/settings/me' && req.method() === 'PATCH') {
       await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
       return;

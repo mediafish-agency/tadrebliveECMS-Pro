@@ -40,7 +40,7 @@ export interface Shot {
   prepare?: (k: ShotKit) => Promise<void>;
   /** undo what `prepare` changed (the next view starts from the same data) */
   after?: (k: ShotKit) => Promise<void>;
-  /** a selector that must be visible before the capture */
+  /** a selector that must be visible once the page is open (before `prepare`) */
   wait?: string;
   crop?: Crop | ((k: ShotKit) => Crop);
   highlights?: Highlight[] | ((k: ShotKit) => Highlight[]);

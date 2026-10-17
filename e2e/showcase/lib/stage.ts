@@ -130,16 +130,21 @@ export async function drawHighlights(page: Page, items: readonly Highlight[], la
     const box = await page.locator(h.target).first().boundingBox();
     if (!box) throw new Error(`highlight target not visible: ${h.target}`);
     const scroll = await page.evaluate(() => ({ x: window.scrollX, y: window.scrollY }));
-    await page.evaluate(({ box, scroll, h, ring, rtl }) => {
+    await page.evaluate(({ box, scroll: sc, h, ring, rtl }) => {
+      // the reception screen and the kiosk put tui-root in full screen (the top layer): the overlay goes inside it,
+      // pinned to the viewport; anywhere else it goes on the page itself
+      const host = document.fullscreenElement ?? document.body;
+      const fixed = host !== document.body;
+      const scroll = fixed ? { x: 0, y: 0 } : sc;
       const pad = h.pad ?? 6;
       const el = document.createElement('div');
       el.setAttribute('data-showcase', 'ring');
       Object.assign(el.style, {
-        position: 'absolute', left: `${box.x + scroll.x - pad}px`, top: `${box.y + scroll.y - pad}px`, width: `${box.width + pad * 2}px`,
+        position: fixed ? 'fixed' : 'absolute', left: `${box.x + scroll.x - pad}px`, top: `${box.y + scroll.y - pad}px`, width: `${box.width + pad * 2}px`,
         height: `${box.height + pad * 2}px`, border: `3px solid ${ring}`, borderRadius: '12px', boxShadow: '0 0 0 4px rgba(224,24,45,.18)',
         pointerEvents: 'none', zIndex: '2147483646', boxSizing: 'border-box',
       });
-      document.body.appendChild(el);
+      host.appendChild(el);
       if (h.step !== undefined) {
         const b = document.createElement('div');
         b.setAttribute('data-showcase', 'step');
@@ -147,11 +152,11 @@ export async function drawHighlights(page: Page, items: readonly Highlight[], la
         const size = 30;
         const x = rtl ? box.x + scroll.x + box.width + pad - size / 2 : box.x + scroll.x - pad - size / 2;
         Object.assign(b.style, {
-          position: 'absolute', left: `${x}px`, top: `${box.y + scroll.y - pad - size / 2}px`, width: `${size}px`, height: `${size}px`,
+          position: fixed ? 'fixed' : 'absolute', left: `${x}px`, top: `${box.y + scroll.y - pad - size / 2}px`, width: `${size}px`, height: `${size}px`,
           borderRadius: '50%', background: ring, color: '#fff', font: '700 16px/30px system-ui, sans-serif', textAlign: 'center',
           boxShadow: '0 2px 6px rgba(0,0,0,.25)', pointerEvents: 'none', zIndex: '2147483647', fontVariantNumeric: 'tabular-nums',
         });
-        document.body.appendChild(b);
+        host.appendChild(b);
       }
     }, { box, scroll, h, ring: RING, rtl: lang === 'ar' });
   }
@@ -163,11 +168,14 @@ export async function clearHighlights(page: Page): Promise<void> {
 
 export type Crop = { kind: 'viewport' } | { kind: 'full' } | { kind: 'selector'; selector: string; pad?: number; maxHeight?: number };
 
-/** Hidden in every capture: toasts and alerts, coach hints, the browser's caret (Playwright's `style`, outside the CSP). */
-export const HIDE_ALWAYS = ['tui-alert', 'tui-alerts', '.t-alert', '[data-testid="toast"]', 'tui-notification[role="alert"]'];
+/** Hidden in every capture: the toasts (Taiga's notification alerts) and the tooltips; the caret is hidden too (Playwright's `style`, outside the CSP). */
+export const HIDE_ALWAYS = ['tui-notification-alert', 'tui-hint'];
 
 export async function capture(stage: Stage, path: string, o: { crop?: Crop; hide?: readonly string[] }): Promise<void> {
   const { page } = stage;
+  // the pointer off the page: no hover state, no tooltip
+  await page.mouse.move(0, 0).catch(() => undefined);
+  await page.waitForTimeout(150);
   await presentDom(page);
   mkdirSync(dirname(path), { recursive: true });
   const style = `${[...HIDE_ALWAYS, ...(o.hide ?? [])].join(',')} { visibility: hidden !important; }

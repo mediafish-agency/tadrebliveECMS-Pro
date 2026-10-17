@@ -15,9 +15,11 @@ export async function scan(k: ShotKit, code: string, blur = true): Promise<void>
   await k.settle();
 }
 
-/** The reception screen with a student's card open (scanned by code). */
+/** The reception screen with a student's card open (the code typed in the search box, as a scanner does it). */
 export async function posCard(k: ShotKit, studentId: number): Promise<void> {
-  await scan(k, await studentCode(k, studentId));
+  const code = await studentCode(k, studentId);
+  await k.tid('pos-scan').fill(code);
+  await k.tid('pos-scan').press('Enter');
   await k.tid('pos-card').waitFor();
   await k.settle();
 }
@@ -41,6 +43,20 @@ export async function kioskCleanup(k: ShotKit): Promise<void> {
   const api = await k.owner();
   await api.raw('DELETE', `/api/m/session/${id}`);
   (k.stage as unknown as { tempSession?: number }).tempSession = undefined;
+}
+
+/** The portal's home for `studentId`'s guardian, signed in with a staff link (the privacy notice accepted). */
+export async function portalGuardianHome(k: ShotKit, studentId: number): Promise<number> {
+  if (await k.page.getByTestId(`portal-child-${studentId}`).isVisible().catch(() => false)) return studentId;
+  const api = await k.owner();
+  const s = await api.get<{ guardianPhone: string }>(`/api/m/student/${studentId}`);
+  const link = await api.post<{ url: string }>('/api/portal-admin/links', { studentId, phone: s.guardianPhone });
+  await k.page.goto(link.url.replace(/^https?:\/\/[^/]+/, CENTER_URL));
+  await k.page.locator(`[data-testid="portal-notice"], [data-testid="portal-child-${studentId}"]`).first().waitFor({ timeout: 30_000 });
+  if (await k.page.getByTestId('portal-notice').isVisible().catch(() => false)) await k.tid('portal-notice-accept').click();
+  await k.tid(`portal-child-${studentId}`).waitFor({ timeout: 30_000 });
+  await k.settle();
+  return studentId;
 }
 
 export const FEATURE_SHOTS: Shot[] = [
@@ -74,7 +90,7 @@ export const FEATURE_SHOTS: Shot[] = [
     alt: { ar: 'جهاز الحضور الذاتي عند مدخل المركز: «امسح بطاقتك»', en: 'The self check-in device at the center’s entrance: «Scan your card»' },
   },
   {
-    key: 'feat.attendance.kiosk-ok', role: 'kiosk', path: '/kiosk', views: DESK, wait: tid('kiosk-prompt'), clock: 'real',
+    key: 'feat.attendance.kiosk-ok', role: 'kiosk', path: '/kiosk', views: DESK, clock: 'real',
     prepare: async (k) => {
       await kioskSession(k);
       const code = await studentCode(k, k.actor('kiosk'));
@@ -241,6 +257,22 @@ export const FEATURE_SHOTS: Shot[] = [
     alt: { ar: 'تبويب «البوابة» في صفحة الطالب: أرقام المحمول المسموح لها ورابط الدخول', en: 'The Portal tab of a student page: the mobiles allowed in and the sign-in link' },
   },
 
+  {
+    key: 'feat.portal.home-phone', role: 'public', path: '/portal', views: PHONE, wait: 'body',
+    prepare: async (k) => { await portalGuardianHome(k, k.actor('portalFeat')); },
+    alt: { ar: 'البوابة على هاتف ولي الأمر: أبناؤه في المركز', en: 'The portal on a parent’s phone: their children at the center' },
+  },
+  {
+    key: 'feat.portal.student-phone', role: 'public', path: '/portal', views: PHONE, wait: 'body',
+    prepare: async (k) => {
+      const id = await portalGuardianHome(k, k.actor('portalFeat'));
+      await k.tid(`portal-child-${id}`).click();
+      await k.page.waitForURL(/\/portal\/s\//);
+      await k.settle();
+    },
+    alt: { ar: 'صفحة الطالب في البوابة: نسبة الحضور والحصة القادمة والدرجات والمستحقات', en: 'A student in the portal: attendance rate, next session, marks and dues' },
+  },
+
   /* ---------------------------------------------------------------- the subscription */
   {
     key: 'feat.subscription.active', role: 'owner', path: A('/subscription'), views: DESK, wait: tid('subscription-page'),
@@ -277,7 +309,7 @@ export const FEATURE_SHOTS: Shot[] = [
   },
   {
     key: 'feat.lms.subscriptions', role: 'owner', path: A('/lms/subscriptions'), views: DESK, wait: tid('lms-subscriptions-page'),
-    prepare: async (k) => { await k.tid('lms-summary-subscribed').click(); await k.settle(); },
+    prepare: async (k) => { await k.tid('lms-summary-live').click(); await k.settle(); },
     alt: { ar: 'اشتراكات المنصة: يشترك الطالب في دورته تلقائيًا عند سداد الشهر', en: 'Platform enrollments: a student is enrolled in the course automatically once the month is paid' },
   },
 

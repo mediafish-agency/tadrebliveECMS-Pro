@@ -64,8 +64,8 @@ test('shots', async ({ browser }, info) => {
           if (shot.viewport) await stage.page.setViewportSize(shot.viewport);
           const path = typeof shot.path === 'function' ? shot.path(kit) : shot.path;
           await kit.go(path);
-          if (shot.prepare) await shot.prepare(kit);
           if (shot.wait) await expect(stage.page.locator(shot.wait).first()).toBeVisible({ timeout: 30_000 });
+          if (shot.prepare) await shot.prepare(kit);
           if (!shot.now) {
             await settle(stage);
             await stage.page.waitForTimeout(400);

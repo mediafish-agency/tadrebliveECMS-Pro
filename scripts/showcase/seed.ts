@@ -408,7 +408,10 @@ async function main(): Promise<void> {
     marked++;
     facts.lastSession[s.group.key] = s.id;
   }
-  if (cancelled) await api.patch(API.record('session', cancelled.id), { state: 'cancelled', notes: 'اعتذار المدرس' });
+  if (cancelled) {
+    await api.patch(API.record('session', cancelled.id), { state: 'cancelled', notes: 'اعتذار المدرس' });
+    facts.sessions['cancelled'] = cancelled.id;
+  }
   console.log(`  ${marked} sheets saved; ${sessions.length} sessions`);
 
   /* ---------------- money */
@@ -551,7 +554,7 @@ async function main(): Promise<void> {
       reply: 'الحل صحيح، أحسنت. سيراجعه أ. أحمد سمير في الحصة.' },
     { k: sec3[13]!, msgs: [{ type: 'voice', media: WA_QA_MEDIA.voiceOgg.toString('base64'), mime: 'audio/ogg; codecs=opus', name: sec3[13]!.guardianName }],
       reply: 'تم، شكرًا لحضرتك. سنبلغ المدرس.' },
-    { k: kids.find((x) => x.grade === 'sec2')!, msgs: [{ type: 'document', media: pdf('Medical certificate').toString('base64'), mime: 'application/pdf', filename: 'شهادة طبية.pdf', caption: 'شهادة طبية عن غياب الأسبوع الماضي' }],
+    { k: kids.find((x) => x.grade === 'sec2')!, msgs: [{ type: 'document', media: pdf('Medical certificate').toString('base64'), mime: 'application/pdf', filename: 'شهادة طبية.pdf', caption: 'شهادة طبية عن غياب الأسبوع الماضي', name: kids.find((x) => x.grade === 'sec2')!.guardianName }],
       reply: 'تم الاستلام، وسُجّل الغياب بعذر. نتمنى له الشفاء.' },
   ];
   for (const w of writers) for (const m of w.msgs) await metaPost('/__inbound', { from: g(w.k), ...m });
@@ -578,6 +581,9 @@ async function main(): Promise<void> {
     await api.patch(CHAT_PATHS.conversation(optId), { optedOut: true });
   }
   facts.guardians = Object.fromEntries(writers.map((w, i) => [`c${i + 1}`, w.k.guardianPhone]));
+  // a conversation the center opened (a fees message) that no guardian answered: its reply window is closed
+  const quiet = convs.find((c) => !Object.values(facts.conversations).includes(c.id) && c.phone !== `+${g(optOut)}`);
+  if (quiet) facts.conversations['closed'] = quiet.id;
   await meta.dispose();
 
   /* ---------------- portal */
@@ -699,8 +705,12 @@ async function main(): Promise<void> {
     if (k) facts.students[key] = k.id!;
   });
   const runners = kids.filter((k) => k.groups.includes('phys12')).slice(11);
-  ['kiosk.ar-desk', 'kiosk.en-desk', 'kiosk.clip'].forEach((key, n) => { if (runners[n]) facts.students[key] = runners[n]!.id!; });
+  ['kiosk.ar-desk', 'kiosk.en-desk', 'kiosk.clip', 'absence.clip'].forEach((key, n) => { if (runners[n]) facts.students[key] = runners[n]!.id!; });
   facts.students['sample'] = sec3[0]!.id!;
+  // the portal's families: each view's guardian meets the privacy notice once (the help steps), the feature shots theirs
+  const elders = [kids[0]!, kids[3]!, kids[8]!, kids[13]!];
+  elders.push(kids[23]!);
+  ['portal.ar-phone', 'portal.en-phone', 'portalFeat.ar-phone', 'portalFeat.en-phone', 'portal.clip'].forEach((key, n) => { facts.students[key] = elders[n]!.id!; });
   facts.students['installments'] = kids.find((k) => k.plan === 'installments')!.id!;
 
   facts.clock = { start: seedStart, end: new Date().toISOString() };
