@@ -9,7 +9,13 @@ export { SEED_PAGES } from './pages/index.js';
 export { LEGAL_DRAFT_NOTE, SEED_LEGAL_VERSION, legalBody } from './pages/legal.js';
 export { PLAN_TAGLINE_0002, SEED_PLAN_CODE, SEED_PLAN_FEATURES, SEED_PLAN_TAGLINE } from './plans.js';
 export { SEED_CATEGORIES, SEED_POSTS, postSeo, type SeedPost } from './posts.js';
-export { checkedSeedPages, describeSeed, migratePlatformAndSeed, seedCms, SEED_VERSION_NOTE, type CmsSeedResult } from './seed.js';
+export {
+  checkedSeedPages, describeSeed, migratePlatformAndSeed, NO_MEDIA_CONTEXT, seedCms, seedMarkdown, seedPageDoc, SEED_VERSION_NOTE, type CmsSeedResult, type SeedMediaContext,
+} from './seed.js';
+export { SEED_MEDIA } from './media/manifest.js';
+export { DEFAULT_SEED_MEDIA_DIR, loadSeedMedia, type SeedMediaLoad } from './media/load.js';
+export { NO_SEED_MEDIA, manifestByKey, resolveSeedMarkdown, resolveSeedMarkdownIn, seedMediaKeysIn, seedMediaOf, seedMediaSrc, withMedia } from './media/resolve.js';
+export { SEED_MEDIA_KEY_RE, seedManifestProblems, type SeedMedia, type SeedMediaFile, type SeedMediaItem, type SeedPageDoc } from './media/types.js';
 export type { SeedArticle, SeedBlogPost, SeedCategory, SeedLegalText, SeedPage } from './types.js';
 export { BLOG_POSTS } from './content/blog.js';
 export { HELP_ARTICLES } from './content/help.js';

@@ -4,6 +4,7 @@
  * (packages/shared/src/site/blocks.ts), already in the form `parsePageDoc()` returns.
  */
 import type { CmsPageKind, CmsPageNav, CmsPostKind, L, SitePageDoc } from '@ecms/shared';
+import type { SeedMedia } from './media/types.js';
 
 /**
  * A marketing page. Its public path is `/` + `slug` (`/en/` + `slug` in English), except the home page (`/`) and the
@@ -18,7 +19,13 @@ export interface SeedPage {
   langs: ('ar' | 'en')[];
   /** legal pages: the version recorded with consents; the effective date is the published version's `published_at` */
   legalVersion: string | null;
+  /** the document as it is without any library media (what a run without the manifest's media writes) */
   doc: SitePageDoc;
+  /**
+   * Phase 7 (docs/PHASE7-PLAN.md §C.5): the document built with the library ids of the manifest's media (`m.ref(key)`);
+   * cms-sync and the fresh seed use it when present. Write both with `...withMedia((m) => ({ … }))` (media/resolve.ts).
+   */
+  media?: (m: SeedMedia) => SitePageDoc;
 }
 
 /** A blog or help category (`cms_categories`). */

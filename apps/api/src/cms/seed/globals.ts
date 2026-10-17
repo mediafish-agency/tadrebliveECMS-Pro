@@ -13,6 +13,8 @@ import type {
   SocialGlobal,
 } from '@ecms/shared';
 import { SALES_WHATSAPP, START_TRIAL, l, noText } from './kit.js';
+import { NO_SEED_MEDIA } from './media/resolve.js';
+import type { SeedMedia } from './media/types.js';
 
 /** A menu link; `page` is the slug of the page it opens (its id is filled in when the pages exist). */
 const navLink = (ar: string, en: string, href: string, pageIds: ReadonlyMap<string, number>, page?: string): CmsNavLink => ({
@@ -31,7 +33,11 @@ export interface SeedGlobals {
 }
 
 /** Every global, its draft and its published value alike. `pageIds`: page slug → `cms_pages.id`. */
-export function seedGlobals(pageIds: ReadonlyMap<string, number> = new Map()): SeedGlobals {
+/**
+ * `media` (Phase 7, P7-C): the library ids of the manifest's items (cms/seed/media) — the site's default share image is
+ * the item `og.default` when the manifest has it, else none.
+ */
+export function seedGlobals(pageIds: ReadonlyMap<string, number> = new Map(), media: SeedMedia = NO_SEED_MEDIA): SeedGlobals {
   const nav = (ar: string, en: string, href: string, page?: string) => navLink(ar, en, href, pageIds, page);
   return {
     // the header (docs/DESIGN.md §9.5): «دخول», the language switch and the menu button are site-kit's
@@ -105,7 +111,7 @@ export function seedGlobals(pageIds: ReadonlyMap<string, number> = new Map()): S
         'سجّل الحضور بمسح البطاقة، وحصّل الرسوم واطبع الإيصال فورًا، وأرسل الدرجات إلى أولياء الأمور من رقم مركزك على واتساب. جرّب ECMS Pro مجانًا 14 يومًا.',
         'Take attendance with a card scan, collect fees and print receipts on the spot, and send marks to parents from your own WhatsApp number. Try it free for 14 days.',
       ),
-      ogImageMediaId: null,
+      ogImageMediaId: media.optional('og.default')?.mediaId ?? null,
       verification: {},
     },
     // the ink bar above the home page's header (docs/DESIGN.md §9.3); the «جديد» tag is site-kit's

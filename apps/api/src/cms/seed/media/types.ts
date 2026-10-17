@@ -73,6 +73,11 @@ export interface SeedMedia {
    * --allow-missing-media.
    */
   ref(key: string, alt?: L): SiteMediaRef | null;
+  /**
+   * Like `ref`, for an OPTIONAL item (the site's default share image `og.default`): null when the manifest does not have
+   * it, never reported as an unknown key.
+   */
+  optional(key: string, alt?: L): SiteMediaRef | null;
 }
 
 /** A seed page's document: as it is, or built with the media library's ids. */

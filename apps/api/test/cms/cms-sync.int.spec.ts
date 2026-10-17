@@ -67,8 +67,8 @@ function seedOf(...muts: Mut[]): CmsSyncSeed {
   }
   return {
     ...base, pages: p, posts: s, categories: c,
-    globals: (ids) => {
-      const g = structuredClone(base.globals(ids)) as Record<string, unknown>;
+    globals: (ids, media) => {
+      const g = structuredClone(base.globals(ids, media)) as Record<string, unknown>;
       for (const m of muts) m.globals?.(g, ids);
       return g;
     },
@@ -472,7 +472,7 @@ describe.skipIf(!cms.up)('cms-sync (integration, throw-away platform DB)', () =>
     expect(typeof (await cmsSync([], { out: (l) => out.push(l) }))).toBe('number');
     expect(out[0]).toMatch(/: dry run \(nothing is written/);
     await expect(cmsSync(['--apply', '--dry-run'])).rejects.toBeInstanceOf(UsageError);
-    await expect(cmsSync(['--only', 'pages,menus'])).rejects.toThrow(/--only takes pages, globals, posts, categories \(not: menus\)/);
+    await expect(cmsSync(['--only', 'pages,menus'])).rejects.toThrow(/--only takes media, pages, globals, posts, categories \(not: menus\)/);
     await expect(cmsSync(['--force'])).rejects.toThrow();
   });
 });

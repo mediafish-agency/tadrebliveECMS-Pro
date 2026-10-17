@@ -124,6 +124,13 @@ const EnvSchema = z.object({
   WA_GRAPH_URL: z.string().url().default('https://graph.facebook.com'),
   /** the pinned Graph API version (v26.0: released 2026-07-29, Meta's newest on 2026-10-15; a calendar entry before its end of life) */
   WA_GRAPH_VERSION: z.string().regex(/^v\d{2,3}\.0$/, 'WA_GRAPH_VERSION like v26.0').default('v26.0'),
+  /* ---- Phase 7 P7-C (media platform) */
+  /**
+   * where the seed's media files are (cli/cms-sync's media step, `--media-dir`; scripts/media-ship.sh fills
+   * /var/lib/ecms/seed-media on production). The fresh-DB seed (cms/seed/seed.ts) imports the manifest's media only when
+   * it is set.
+   */
+  CMS_SEED_MEDIA_DIR: optionalText,
 }).superRefine((e, ctx) => {
   if (e.NODE_ENV === 'production' && !e.LMS_API_URL.startsWith('https://')) {
     ctx.addIssue({ code: 'custom', path: ['LMS_API_URL'], message: 'LMS_API_URL must be https in production' });
