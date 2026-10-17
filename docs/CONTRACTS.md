@@ -2816,6 +2816,7 @@ is «مركز النور التعليمي» (docs/ARABIC-STYLE.md avoids «ال�
 `contact.whatsapp` empty there is no WhatsApp button.
 
 **Gates (2026-10-17):** typechecks (shared, api, api site, web app, web site) clean; vitest on fresh DBs (PLATFORM_DB
-`mka_vt`; tenant test DBs `ecms_t_mka_*`, the specs' fixed prefix); door e2e marketing + site-internal + links-regression
+`mka_vt`; tenant test DBs `ecms_t_mka_*`, the specs' fixed prefix; `--maxWorkers=6`): 443 files, 4649 passed /
+71 skipped / 0 failed; door e2e marketing + site-internal + links-regression
 18/18 and admin-cms + signup + find-center 12/12 on `mka_e2e`; `qa:lighthouse` (4 pages × 3) and 3 feature pages: all
 budgets met; `qa:axe` 0 serious / critical on 44 runs; `scripts/site-shots.mjs --js` all checks passed.
