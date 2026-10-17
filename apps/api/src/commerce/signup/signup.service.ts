@@ -35,7 +35,7 @@ import type { PlatformConn, TenantRecord } from '../../db/types.js';
 import { platformAuditLog } from '../../platform/audit.js';
 import { TenantsService } from '../../platform/tenants.service.js';
 import { slugProblem } from '../../platform/validation.js';
-import { AnalyticsRelay } from '../analytics/relay.js';
+import { ServerEvents, type LiveRequest } from '../analytics/server-events.js';
 import { assertHuman, FORM_TOKEN_MIN_SEC } from '../common/form-guard.js';
 import { ipHash, phoneHash } from '../common/keys.js';
 import { saasError, TRIAL_USED_MESSAGE } from '../common/messages.js';
@@ -67,6 +67,10 @@ export interface StartInput {
   planCode?: string | null;
   period?: SaasPeriod | null;
   utm?: SignupRow['utm'];
+  /** Phase 7: the first touch (the controller keeps it only with the stored analytics consent) */
+  utmFirst?: SignupRow['utmFirst'];
+  /** Phase 7: the consent and the consented ad ids of this request (server-events.ts adContextOf; never an IP) */
+  adCtx?: SignupRow['adCtx'];
   cid?: string | null;
   lang: Lang;
   website?: string | null;
@@ -96,7 +100,7 @@ export class SignupService {
   constructor(
     private readonly otp: OtpService,
     private readonly tenantsService: TenantsService,
-    private readonly analytics: AnalyticsRelay,
+    private readonly events: ServerEvents,
   ) {}
 
   /* ------------------------------------------------------------------ step 1 «بياناتك» */
@@ -119,7 +123,7 @@ export class SignupService {
     const [row] = await runInPlatformTx((tx) => tx.insert(signups).values({
       publicId, status: 'started', phoneE164: i.phoneE164, ownerName: i.ownerName, planCode, periodPref: i.period ?? null,
       consents: { terms: i.consents.terms, privacy: i.consents.privacy, marketing: i.consents.marketing, versions: i.consents.versions ?? {}, at: now.toISOString() },
-      utm: i.utm ?? null, cid: i.cid ?? null, ipHash: ih, lang: i.lang,
+      utm: i.utm ?? null, utmFirst: i.utmFirst ?? null, adCtx: i.adCtx ?? null, cid: i.cid ?? null, ipHash: ih, lang: i.lang,
     }).returning());
 
     if (mode === 'instant') {
@@ -200,13 +204,23 @@ export class SignupService {
 
   /**
    * POST …/complete. Instant (status `verified`): needs the signup token, provisions the center now. Assisted (status
-   * `started`): stores the password hash and waits for an admin. A repeated call answers the current status.
+   * `started`): stores the password hash and waits for an admin. A repeated call answers the current status. Phase 7:
+   * an accepted complete (either mode) queues the server's `sign_up` (server-events.ts; the start's consent, narrowed by
+   * this request's cookie; `live` = this request, the only source of the IP address); a repeated call sends nothing.
    */
-  async complete(publicId: string, body: SignupCompleteRequest, bearer: string | null, now: Date = new Date()): Promise<SignupStatusResponse> {
+  async complete(publicId: string, body: SignupCompleteRequest, bearer: string | null, now: Date = new Date(), live: LiveRequest | null = null): Promise<SignupStatusResponse> {
     const s = await this.byPublicId(publicId);
     if (await getSetting('signup').then((x) => x.mode === 'off')) throw saasError('signup_closed');
-    if (s.status === 'verified') return this.completeInstant(s, body, bearer, now);
-    if (s.status === 'started') return this.completeAssisted(s, body, now);
+    if (s.status === 'verified') {
+      const r = await this.completeInstant(s, body, bearer, now);
+      this.events.signUp(s, live, now);
+      return r;
+    }
+    if (s.status === 'started') {
+      const r = await this.completeAssisted(s, body, now);
+      this.events.signUp(s, live, now);
+      return r;
+    }
     if ((s.status === 'provisioning' || s.status === 'done' || s.status === 'awaiting_approval') && s.slug === body.slug) return this.statusOf(s, null);
     throw saasError(s.status === 'expired' ? 'signup_expired' : 'signup_bad_state');
   }
@@ -522,13 +536,13 @@ export class SignupService {
     return false;
   }
 
-  /** provisioning / failed → done (once): password hash gone, the lead linked, the server-side sign_up event. */
+  /** provisioning / failed → done (once): password hash gone, the lead linked, the server-side trial_start event. */
   private async markDone(id: number, t: TenantRecord): Promise<boolean> {
     const [s] = await platformConn().update(signups).set({ status: 'done', ownerPasswordHash: null, slugReservedUntil: null, error: null, tenantId: t.id, updatedAt: new Date() })
       .where(and(eq(signups.id, id), inArray(signups.status, ['provisioning', 'failed']))).returning();
     if (!s) return false;
     if (s.leadId) await platformConn().update(leads).set({ tenantId: t.id, updatedAt: new Date() }).where(eq(leads.id, s.leadId));
-    this.analytics.signUp(s.cid, s.publicId);
+    this.events.trialStart(s);
     await visitorAudit('signup.done', t.id, { signupId: s.id });
     this.log.log({ msg: 'signup done', signupId: s.id, tenantId: t.id });
     return true;

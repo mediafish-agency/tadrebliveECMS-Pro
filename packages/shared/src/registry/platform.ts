@@ -53,6 +53,34 @@ export const STUDENTS_RANGE_OPTIONS: SelectionOption[] = [
   opt('400_1000', 'من 400 إلى 1000', '400–1,000'),
   opt('gt_1000', 'أكثر من 1000', 'Over 1,000'),
 ];
+/** «المصدر» (Phase 7, tracking.ts UTM_CHANNELS; the platform DB's ecms_utm_channel). Brand names stay in Latin. */
+export const UTM_CHANNEL_OPTIONS: SelectionOption[] = [
+  opt('google', 'Google', 'Google', 'info'),
+  opt('meta', 'Meta', 'Meta', 'info'),
+  opt('tiktok', 'TikTok', 'TikTok', 'info'),
+  opt('other', 'مصدر آخر', 'Other', 'muted'),
+  opt('direct', 'مباشر', 'Direct', 'muted'),
+];
+
+/**
+ * The campaign fields of a lead / signup (Phase 7, P7-B): computed from the row's `utm` / `utm_first` jsonb on the base
+ * alias `t`, read-only, filterable, groupable and exported.
+ */
+const utmKey = (key: string) => `nullif(btrim(t.utm ->> '${key}'), '')`;
+const CLICK_ID_SQL = `nullif(concat_ws(', ', ${['gclid', 'gbraid', 'wbraid', 'fbclid', 'ttclid'].map((k) => `case when coalesce(btrim(t.utm ->> '${k}'), '') <> '' then '${k}' end`).join(', ')}), '')`;
+const CAMPAIGN_FIELDS = {
+  channel: { type: 'selection', label: { ar: 'المصدر', en: 'Channel' }, options: UTM_CHANNEL_OPTIONS, sql: 'ecms_utm_channel(t.utm)', readonly: true, filter: true, groupBy: true, list: true, exp: true },
+  utmSource: { type: 'char', label: { ar: 'مصدر الحملة', en: 'UTM source' }, sql: utmKey('source'), readonly: true, filter: true, groupBy: true, list: 'optional', exp: true },
+  utmMedium: { type: 'char', label: { ar: 'وسيط الحملة', en: 'UTM medium' }, sql: utmKey('medium'), readonly: true, filter: true, groupBy: true, list: 'optional', exp: true },
+  utmCampaign: { type: 'char', label: { ar: 'الحملة', en: 'Campaign' }, sql: utmKey('campaign'), readonly: true, filter: true, groupBy: true, list: 'optional', exp: true },
+  utmContent: { type: 'char', label: { ar: 'محتوى الحملة', en: 'UTM content' }, sql: utmKey('content'), readonly: true, filter: true, groupBy: true, list: 'optional', exp: true },
+  clickIds: { type: 'char', label: { ar: 'معرّفات النقر', en: 'Click ids' }, sql: CLICK_ID_SQL, readonly: true, filter: true, groupBy: true, list: 'optional', exp: true },
+  firstChannel: {
+    type: 'selection', label: { ar: 'مصدر أول زيارة', en: 'First-touch channel' }, options: UTM_CHANNEL_OPTIONS,
+    sql: 'case when t.utm_first is null then null else ecms_utm_channel(t.utm_first) end', readonly: true, filter: true, groupBy: true, list: 'optional', exp: true,
+  },
+} satisfies ModelDef['fields'];
+
 export const SIGNUP_STATUS_OPTIONS: SelectionOption[] = [
   opt('started', 'بدأ التسجيل', 'Started', 'muted'),
   opt('otp_sent', 'تم إرسال الرمز', 'Code sent', 'info'),
@@ -356,6 +384,7 @@ export const leadModel: ModelDef = {
     tenantId: { type: 'many2one', label: { ar: 'المركز', en: 'Center' }, readonly: true, relation: { model: 'tenant', display: 'nameAr', importKeys: [] }, filter: true },
     signupId: { type: 'many2one', label: { ar: 'طلب التسجيل', en: 'Signup' }, readonly: true, relation: { model: 'signup', display: 'ownerName', importKeys: [] } },
     utm: { type: 'json', label: { ar: 'مصدر الزيارة', en: 'UTM' }, readonly: true },
+    ...CAMPAIGN_FIELDS,
     consent: { type: 'json', label: { ar: 'الموافقات', en: 'Consent' }, readonly: true },
     closedAt: { type: 'datetime', label: { ar: 'تاريخ الإغلاق', en: 'Closed on' }, readonly: true, filter: true },
     createdAt: CREATED_AT,
@@ -406,6 +435,8 @@ export const signupModel: ModelDef = {
     // the wizard's language = the owner's language in the new center (platform migration 0004; empty on older rows)
     lang: { type: 'selection', label: { ar: 'اللغة', en: 'Language' }, options: LANG_OPTIONS, readonly: true, filter: true, list: 'optional', exp: true },
     tenantId: { type: 'many2one', label: { ar: 'المركز', en: 'Center' }, readonly: true, relation: { model: 'tenant', display: 'nameAr', importKeys: [] }, filter: true, list: 'optional' },
+    utm: { type: 'json', label: { ar: 'مصدر الزيارة', en: 'UTM' }, readonly: true },
+    ...CAMPAIGN_FIELDS,
     error: { type: 'text', label: { ar: 'الخطأ', en: 'Error' }, readonly: true },
     createdAt: CREATED_AT,
   },

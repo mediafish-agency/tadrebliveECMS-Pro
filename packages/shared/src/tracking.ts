@@ -48,19 +48,19 @@ export interface TrackingEventSpec {
 }
 
 /**
- * The event map (docs/PHASE7-PLAN.md §B.2). TikTok's current names (2026-10, Events API v1.3 "standard events"):
- * `SubmitForm` (a form submitted; `Lead` is a separate lead-gen event), `CompleteRegistration`, `CompletePayment`
- * (the purchase event; `Purchase` is its newer alias in the pixel only) and `ViewContent` / `Contact`. One constant:
- * a rename is one line here.
+ * The event map (docs/PHASE7-PLAN.md §B.2). TikTok's names, checked 2026-10 («How to adopt TikTok's updated standard
+ * events», ads.tiktok.com help; the standard events page of 2026-04): `SubmitForm` is now called `Lead` and
+ * `CompletePayment` now `Purchase` — the old names still work, new pixels should use the new ones — plus
+ * `CompleteRegistration`, `ViewContent` and `Contact` unchanged. One constant: a rename is one line here.
  */
 export const TRACKING_EVENT_MAP: Readonly<Record<TrackingEvent, TrackingEventSpec>> = {
   page_view: { idPrefix: 'pv', browser: { gtag: 'page_view', meta: 'PageView', tiktok: 'page' }, server: { ga4: 'page_view', meta: 'PageView', tiktok: null }, ga4: 'without-gtag' },
   view_content: { idPrefix: 'vc', browser: { gtag: null, meta: 'ViewContent', tiktok: 'ViewContent' }, server: { ga4: null, meta: 'ViewContent', tiktok: 'ViewContent' }, ga4: 'never' },
   contact: { idPrefix: 'ct', browser: { gtag: 'whatsapp_click', meta: 'Contact', tiktok: 'Contact' }, server: { ga4: 'whatsapp_click', meta: 'Contact', tiktok: 'Contact' }, ga4: 'without-gtag' },
-  generate_lead: { idPrefix: 'ld', browser: { gtag: null, meta: 'Lead', tiktok: 'SubmitForm' }, server: { ga4: 'generate_lead', meta: 'Lead', tiktok: 'SubmitForm' }, ga4: 'always' },
+  generate_lead: { idPrefix: 'ld', browser: { gtag: null, meta: 'Lead', tiktok: 'Lead' }, server: { ga4: 'generate_lead', meta: 'Lead', tiktok: 'Lead' }, ga4: 'always' },
   sign_up: { idPrefix: 'su', browser: null, server: { ga4: 'sign_up', meta: 'CompleteRegistration', tiktok: 'CompleteRegistration' }, ga4: 'always' },
   trial_start: { idPrefix: 'tr', browser: null, server: { ga4: 'trial_start', meta: 'StartTrial', tiktok: null }, ga4: 'always' },
-  purchase: { idPrefix: 'pu', browser: null, server: { ga4: 'purchase', meta: 'Purchase', tiktok: 'CompletePayment' }, ga4: 'always' },
+  purchase: { idPrefix: 'pu', browser: null, server: { ga4: 'purchase', meta: 'Purchase', tiktok: 'Purchase' }, ga4: 'always' },
 };
 
 /** Meta's second event of a center's FIRST paid invoice (server only; its own id `sb.<hmac(subscription)>`). */

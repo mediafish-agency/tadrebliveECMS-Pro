@@ -124,6 +124,20 @@ const EnvSchema = z.object({
   WA_GRAPH_URL: z.string().url().default('https://graph.facebook.com'),
   /** the pinned Graph API version (v26.0: released 2026-07-29, Meta's newest on 2026-10-15; a calendar entry before its end of life) */
   WA_GRAPH_VERSION: z.string().regex(/^v\d{2,3}\.0$/, 'WA_GRAPH_VERSION like v26.0').default('v26.0'),
+  /* ---- Phase 7 P7-B (tracking; docs/PHASE7-PLAN.md §B.1). Meta's Conversions API reuses WA_GRAPH_URL / WA_GRAPH_VERSION. */
+  /** GA4 Measurement Protocol (https in production; a fake in tests) */
+  GA4_MP_URL: z.string().url().default('https://www.google-analytics.com/mp/collect'),
+  /** TikTok Events API v1.3 (https in production; a fake in tests) */
+  TIKTOK_EVENTS_URL: z.string().url().default('https://business-api.tiktok.com/open_api/v1.3/event/track/'),
+  /*
+   * ---- Phase 7 P7-A keys, as P7-B reads them (A.1's invariant: ecms-site emits browser tags only while CONSOLE_HOST is set
+   * and CONSOLE_ALSO_ON_PLATFORM is off). P7-A owns their full rules (CONSOLE_HOST ≠ PLATFORM_HOST, a reserved label);
+   * the lead merges the two blocks.
+   */
+  /** the console's own host (admin.ecms.tadreb.live); unset = the console still lives under /admin of PLATFORM_HOST */
+  CONSOLE_HOST: optionalText,
+  /** transition: the marketing host still serves the console API (no browser tags meanwhile) */
+  CONSOLE_ALSO_ON_PLATFORM: flag(false),
 }).superRefine((e, ctx) => {
   if (e.NODE_ENV === 'production' && !e.LMS_API_URL.startsWith('https://')) {
     ctx.addIssue({ code: 'custom', path: ['LMS_API_URL'], message: 'LMS_API_URL must be https in production' });
@@ -166,7 +180,7 @@ const EnvSchema = z.object({
     ctx.addIssue({ code: 'custom', path: [e.MEDIA_S3_KEY ? 'MEDIA_S3_SECRET' : 'MEDIA_S3_KEY'], message: 'MEDIA_S3_KEY and MEDIA_S3_SECRET go together' });
   }
   if (e.NODE_ENV === 'production') {
-    for (const key of ['MEDIA_S3_ENDPOINT', 'MEDIA_CDN_BASE', 'WA_GRAPH_URL'] as const) {
+    for (const key of ['MEDIA_S3_ENDPOINT', 'MEDIA_CDN_BASE', 'WA_GRAPH_URL', 'GA4_MP_URL', 'TIKTOK_EVENTS_URL'] as const) {
       const v = e[key];
       if (v && !v.startsWith('https://')) ctx.addIssue({ code: 'custom', path: [key], message: `${key} must be https in production` });
     }
@@ -198,3 +212,10 @@ export function env(): Env {
 /** Validate an env object without caching it (unit tests of the cross-checks). */
 export const parseEnv = (source: Record<string, string | undefined>): Env => EnvSchema.parse(source);
 export const isProd = () => env().NODE_ENV === 'production';
+
+/**
+ * Phase 7 A.1's invariant (P7-B): the marketing host may carry third-party tags only once the console lives on its own
+ * host (CONSOLE_HOST set) and the transition flag is off — so no console token or session ever shares a document, an
+ * origin or a cookie jar with a vendor script.
+ */
+export const consoleSeparated = (e: Pick<Env, 'CONSOLE_HOST' | 'CONSOLE_ALSO_ON_PLATFORM'> = env()): boolean => !!e.CONSOLE_HOST && !e.CONSOLE_ALSO_ON_PLATFORM;

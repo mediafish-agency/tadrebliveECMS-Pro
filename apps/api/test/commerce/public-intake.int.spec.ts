@@ -13,9 +13,11 @@ import { PLATFORM, centerHost, eventually, startHarness } from './harness.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq, sql } from 'drizzle-orm';
 import {
-  API, addDays, cairoToday, type FindCenterStartResponse, type FindCenterVerifyResponse, type OdooPingResult, type OdooTestOtpResponse,
+  API, DEFAULT_PLATFORM_SETTINGS, LEAD_EVENT_ID_RE, addDays, cairoToday, type FindCenterStartResponse, type FindCenterVerifyResponse, type OdooPingResult,
+  type OdooTestOtpResponse,
 } from '@ecms/shared';
-import { AnalyticsRelay, GA4_URL } from '../../src/commerce/analytics/relay.js';
+import { AnalyticsRelay } from '../../src/commerce/analytics/relay.js';
+import { GA4_MP_DEFAULT_URL as GA4_URL } from '../../src/commerce/analytics/providers/ga4.js';
 import { RumService } from '../../src/commerce/analytics/rum.js';
 import { issueFormToken } from '../../src/commerce/common/form-guard.js';
 import { MetricsService } from '../../src/commerce/metrics/metrics.service.js';
@@ -73,7 +75,7 @@ describe.skipIf(!h.up)('public intake and platform jobs (integration)', () => {
     it('JSON: stored with an E.164 phone, the consent stamped, a daily-salted ip hash; the privacy consent is required', async () => {
       const r = await h.call<{ ok: boolean }>('POST', API.publicSite.leads, { body: lead('01044400001') });
       expect(r.status).toBe(200);
-      expect(r.body).toEqual({ ok: true });
+      expect(r.body).toEqual({ ok: true, eventId: expect.stringMatching(LEAD_EVENT_ID_RE) });
       const [row] = await leadsOf('+201044400001');
       expect(row).toMatchObject({ kind: 'demo', status: 'new', governorate: 'giza', sourcePath: '/demo', lang: 'ar', utm: { source: 'google' } });
       expect(row!.number).toMatch(/^L-\d{6}$/);
@@ -203,7 +205,7 @@ describe.skipIf(!h.up)('public intake and platform jobs (integration)', () => {
     });
 
     beforeAll(async () => {
-      await putSetting('analytics', { ga4Id: 'G-TEST12345', pixelId: '1234567890', ga4Enabled: true, metaEnabled: true }, platformDb());
+      await putSetting('analytics', { ...DEFAULT_PLATFORM_SETTINGS.analytics, ga4Id: 'G-TEST12345', pixelId: '1234567890', ga4Enabled: true, metaEnabled: true }, platformDb());
       await writePlatformSecret('ga4.api_secret', 'ga4-secret-value', platformDb());
       await writePlatformSecret('meta.capi_token', 'meta-token-value', platformDb());
     });
@@ -218,19 +220,24 @@ describe.skipIf(!h.up)('public intake and platform jobs (integration)', () => {
       return r;
     };
 
-    it('without analytics consent nothing leaves; with it GA4 gets the event, Meta only with marketing consent', async () => {
+    it('GA4 gets the event with analytics consent, Meta with marketing consent (Phase 7: each its own bit)', async () => {
       const r = relay();
-      expect((await collect({ analytics: false, marketing: true })).status).toBe(204);
+      expect((await collect({ analytics: false, marketing: false })).status).toBe(204);
       await r.idle();
       expect(sent).toHaveLength(0);
+      // marketing only: Meta's PageView, never GA4 (and no analytics id at all)
+      await collect({ analytics: false, marketing: true });
+      await r.idle();
+      expect(sent.map((s) => s.url.split('?')[0])).toEqual(['https://graph.facebook.com/v26.0/1234567890/events']);
+      expect(JSON.stringify(sent[0]!.body)).not.toContain('external_id');
       await collect({ analytics: true, marketing: false });
       await r.idle();
-      expect(sent.map((s) => s.url.split('?')[0])).toEqual([GA4_URL]);
-      expect(sent[0]!.body).toMatchObject({ client_id: 'cid.abc123', events: [{ name: 'page_view' }] });
+      expect(sent.slice(1).map((s) => s.url.split('?')[0])).toEqual([GA4_URL]);
+      expect(sent[1]!.body).toMatchObject({ client_id: 'cid.abc123', events: [{ name: 'page_view' }] });
       await collect({ analytics: true, marketing: true });
       await r.idle();
-      expect(sent.slice(1).map((s) => s.url.split('?')[0])).toEqual([GA4_URL, 'https://graph.facebook.com/v21.0/1234567890/events']);
-      expect(sent[2]!.body).toMatchObject({ data: [{ event_name: 'PageView', user_data: { fbp: 'fb.1.123.456' } }] });
+      expect(sent.slice(2).map((s) => s.url.split('?')[0])).toEqual([GA4_URL, 'https://graph.facebook.com/v26.0/1234567890/events']);
+      expect(sent[3]!.body).toMatchObject({ data: [{ event_name: 'PageView', user_data: { fbp: 'fb.1.123.456' } }] });
     });
 
     it('any host, no tenant lookup: a center host (even an unknown one) answers 204 and never reaches a third party', async () => {

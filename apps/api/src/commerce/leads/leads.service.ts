@@ -8,7 +8,7 @@
  *    survive a restart (LEAD_LIMITS).
  */
 import { Injectable, UnprocessableEntityException } from '@nestjs/common';
-import { LEAD_LIMITS, PUBLIC_LEAD_KINDS, STUDENTS_RANGES, type LeadKind, type Lang, type SaasUtm, type StudentsRange } from '@ecms/shared';
+import { LEAD_LIMITS, PUBLIC_LEAD_KINDS, STUDENTS_RANGES, type LeadKind, type Lang, type SaasFirstTouch, type SaasUtm, type StudentsRange } from '@ecms/shared';
 import { eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { runInPlatformTx } from '../../core/tenancy/tenant-context.js';
@@ -18,7 +18,8 @@ import type { PlatformConn } from '../../db/types.js';
 import { assertHuman, honeypotFilled } from '../common/form-guard.js';
 import { ipHash } from '../common/keys.js';
 import { saasError } from '../common/messages.js';
-import { EgMobileSchema, GOVERNORATE_VALUES, LangSchema, SourcePathSchema, UtmSchema } from '../common/schemas.js';
+import { EgMobileSchema, FirstTouchSchema, GOVERNORATE_VALUES, LangSchema, SourcePathSchema, UtmSchema } from '../common/schemas.js';
+import { newLeadEventId } from '../analytics/event-ids.js';
 
 const optText = (max: number) => z.string().trim().max(max).nullish().transform((v) => v || null);
 
@@ -35,6 +36,8 @@ export const LeadSchema = z.object({
   preferredTime: optText(120),
   sourcePath: SourcePathSchema,
   utm: UtmSchema,
+  /** Phase 7: the first touch (`ecms_ft`); the controller keeps it only with the stored analytics consent */
+  utmFirst: FirstTouchSchema,
   lang: LangSchema,
   consent: z.object({ privacy: z.literal(true, { error: 'consent_required' }), marketing: z.boolean().default(false) }),
   website: z.string().max(200).nullish(),
@@ -54,6 +57,9 @@ export interface NewLead {
   preferredTime?: string | null;
   sourcePath?: string | null;
   utm?: SaasUtm | null;
+  /** Phase 7: the first touch (analytics consent only) and the generate_lead id */
+  utmFirst?: SaasFirstTouch | null;
+  eventId?: string | null;
   lang: Lang;
   consent: { privacy?: boolean; marketing?: boolean };
   ipHash?: string | null;
@@ -66,8 +72,8 @@ export async function insertLead(tx: PlatformConn, v: NewLead): Promise<{ id: nu
   const [row] = await tx.insert(leads).values({
     kind: v.kind, name: v.name, phoneE164: v.phoneE164, email: v.email ?? null, centerName: v.centerName ?? null, governorate: v.governorate ?? null,
     studentsRange: v.studentsRange ?? null, message: v.message ?? null, preferredTime: v.preferredTime ?? null, sourcePath: v.sourcePath ?? null,
-    utm: v.utm ?? null, lang: v.lang, consent: { ...v.consent, at: new Date().toISOString() }, ipHash: v.ipHash ?? null,
-    signupId: v.signupId ?? null, tenantId: v.tenantId ?? null,
+    utm: v.utm ?? null, utmFirst: v.utmFirst ?? null, eventId: v.eventId ?? null, lang: v.lang, consent: { ...v.consent, at: new Date().toISOString() },
+    ipHash: v.ipHash ?? null, signupId: v.signupId ?? null, tenantId: v.tenantId ?? null,
   }).returning({ id: leads.id, number: leads.number });
   return row!;
 }
@@ -101,10 +107,12 @@ export type LeadOutcome = 'stored' | 'ignored';
 export class LeadsService {
   /**
    * A public lead. 'ignored' = the honeypot was filled (answered like a success, nothing stored). Throws 422
-   * form_rejected (bad time trap) and 429 lead_rate_limited.
+   * form_rejected (bad time trap) and 429 lead_rate_limited. `eventId` = the lead's generate_lead id (Phase 7; an
+   * ignored lead gets one too, so a bot sees the same answer).
    */
-  async submit(input: LeadInput, ip: string | null, now: Date = new Date()): Promise<LeadOutcome> {
-    if (honeypotFilled(input.website)) return 'ignored';
+  async submit(input: LeadInput, ip: string | null, now: Date = new Date()): Promise<{ outcome: LeadOutcome; eventId: string }> {
+    const eventId = newLeadEventId();
+    if (honeypotFilled(input.website)) return { outcome: 'ignored', eventId };
     assertHuman(input, now);
     const ih = ipHash(ip, now);
     await runInPlatformTx(async (tx) => {
@@ -120,9 +128,9 @@ export class LeadsService {
       await insertLead(tx, {
         kind: input.kind, name: input.name, phoneE164: input.phone, email: input.email, centerName: input.centerName, governorate: input.governorate,
         studentsRange: input.studentsRange, message: input.message, preferredTime: input.preferredTime, sourcePath: input.sourcePath, utm: input.utm,
-        lang: input.lang, consent: { privacy: true, marketing: input.consent.marketing }, ipHash: ih,
+        utmFirst: input.utmFirst, eventId, lang: input.lang, consent: { privacy: true, marketing: input.consent.marketing }, ipHash: ih,
       });
     });
-    return 'stored';
+    return { outcome: 'stored', eventId };
   }
 }

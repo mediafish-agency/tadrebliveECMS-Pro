@@ -3,7 +3,9 @@
  * signup's PUBLIC id (uuid). The signup JWT travels as `Authorization: Bearer` (complete, and status for the handoff
  * link). Every route is throttled in memory on top of the DB-counted limits of the services; the POSTs refuse a
  * cross-site Origin (common/request.ts). The analytics cid of start is kept only when the visitor's `ecms_consent`
- * cookie holds the analytics consent (it feeds the server-side sign_up event).
+ * cookie holds the analytics consent (it feeds the server-side events). Phase 7: start also keeps the first touch
+ * (`utmFirst`, analytics consent only) and the request's ad context (`signups.ad_ctx`: the consent cookie and the ids it
+ * allows, never the IP); complete passes its own request, the only source of the IP of the server's `sign_up`.
  *   GET config · POST start · POST :id/otp/resend · POST :id/verify · POST :id/complete · GET :id/status · GET slug?s=[&id=] | ?name=[&nameEn=]
  * Also GET /api/public/form-token (the signed time trap of every public form; any host).
  */
@@ -20,8 +22,9 @@ import { bearerToken } from '../../auth/guards/jwt-auth.guard.js';
 import { ZodPipe } from '../../core/http/zod.pipe.js';
 import { ctx } from '../../core/tenancy/tenant-context.js';
 import { FORM_TOKEN_MAX_AGE_SEC, FORM_TOKEN_MIN_SEC, issueFormToken } from '../common/form-guard.js';
+import { adContextOf, liveRequest, ServerEvents } from '../analytics/server-events.js';
 import { assertSameSite, storedConsent } from '../common/request.js';
-import { EgMobileSchema, GOVERNORATE_VALUES, LangSchema, UtmSchema, idText } from '../common/schemas.js';
+import { EgMobileSchema, FirstTouchSchema, GOVERNORATE_VALUES, LangSchema, UtmSchema, idText } from '../common/schemas.js';
 import { SignupConfigService } from './signup-config.js';
 import { SignupService } from './signup.service.js';
 
@@ -37,6 +40,7 @@ export const SignupStartSchema = z.object({
   planCode: z.string().trim().regex(SAAS_PLAN_CODE_RE).nullish(),
   period: z.enum(SAAS_PERIODS).nullish(),
   utm: UtmSchema,
+  utmFirst: FirstTouchSchema,
   cid: idText(100),
   lang: LangSchema,
   website: z.string().max(200).nullish(),
@@ -69,7 +73,7 @@ function publicIdOf(id: string): string {
 @Public()
 @Controller('api/public/signup')
 export class SignupController {
-  constructor(private readonly signup: SignupService, private readonly signupConfig: SignupConfigService) {}
+  constructor(private readonly signup: SignupService, private readonly signupConfig: SignupConfigService, private readonly events: ServerEvents) {}
 
   /** GET API.saas.signup.config: the mode, the published texts, the legal versions, the sales WhatsApp. */
   @Throttle(T(60))
@@ -83,12 +87,14 @@ export class SignupController {
   @Post('start')
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
-  start(@Body(new ZodPipe(SignupStartSchema)) b: z.infer<typeof SignupStartSchema>, @Req() req: Request): Promise<SignupStartResponse> {
+  async start(@Body(new ZodPipe(SignupStartSchema)) b: z.infer<typeof SignupStartSchema>, @Req() req: Request): Promise<SignupStartResponse> {
     assertSameSite(req);
+    const analytics = !!storedConsent(req)?.analytics;
+    const live = liveRequest(req, await this.events.measurementId());
     return this.signup.start({
       ownerName: b.ownerName, phoneE164: b.phone, consents: { terms: true, privacy: true, marketing: b.consents.marketing, versions: b.consents.versions },
-      planCode: b.planCode ?? null, period: b.period ?? null, utm: b.utm, cid: storedConsent(req)?.analytics ? b.cid : null, lang: b.lang,
-      website: b.website, formToken: b.formToken,
+      planCode: b.planCode ?? null, period: b.period ?? null, utm: b.utm, utmFirst: analytics ? b.utmFirst : null, adCtx: adContextOf(live, null),
+      cid: analytics ? b.cid : null, lang: b.lang, website: b.website, formToken: b.formToken,
     }, req.ip ?? null);
   }
 
@@ -114,9 +120,9 @@ export class SignupController {
   @Post(':id/complete')
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
-  complete(@Param('id') id: string, @Body(new ZodPipe(SignupCompleteSchema)) b: z.infer<typeof SignupCompleteSchema>, @Req() req: Request): Promise<SignupStatusResponse> {
+  async complete(@Param('id') id: string, @Body(new ZodPipe(SignupCompleteSchema)) b: z.infer<typeof SignupCompleteSchema>, @Req() req: Request): Promise<SignupStatusResponse> {
     assertSameSite(req);
-    return this.signup.complete(publicIdOf(id), b, bearerToken(req));
+    return this.signup.complete(publicIdOf(id), b, bearerToken(req), new Date(), liveRequest(req, await this.events.measurementId()));
   }
 
   @Throttle(T(120))
