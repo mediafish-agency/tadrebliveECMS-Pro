@@ -15,10 +15,10 @@
  * A file whose structure does not parse is refused rather than passed through. Pure (unit-tested in test/media).
  */
 import { crc32 } from 'node:zlib';
-import type { CmsMediaMime } from '@ecms/shared';
+import type { CmsImageMime } from '@ecms/shared';
 
 export interface SniffedImage {
-  mime: CmsMediaMime;
+  mime: CmsImageMime;
   width: number;
   height: number;
 }
@@ -33,7 +33,7 @@ const u16le = (b: Uint8Array, at: number): number => b[at]! | (b[at + 1]! << 8);
 const u24le = (b: Uint8Array, at: number): number => b[at]! | (b[at + 1]! << 8) | (b[at + 2]! << 16);
 const u32le = (b: Uint8Array, at: number): number => (b[at]! | (b[at + 1]! << 8) | (b[at + 2]! << 16) | (b[at + 3]! << 24)) >>> 0;
 
-const sized = (mime: CmsMediaMime, width: number, height: number): SniffedImage | null =>
+const sized = (mime: CmsImageMime, width: number, height: number): SniffedImage | null =>
   width > 0 && height > 0 ? { mime, width, height } : null;
 
 /* ------------------------------------------------------------------ sniffing */
@@ -305,7 +305,7 @@ function stripWebp(b: Buffer): StripResult {
 }
 
 /** The image without its metadata (or why it was refused). `mime` is the sniffed type. */
-export function stripMetadata(buf: Buffer, mime: CmsMediaMime): StripResult {
+export function stripMetadata(buf: Buffer, mime: CmsImageMime): StripResult {
   if (mime === 'image/jpeg') return stripJpeg(buf);
   if (mime === 'image/png') return stripPng(buf);
   return stripWebp(buf);

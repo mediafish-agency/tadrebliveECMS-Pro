@@ -353,11 +353,26 @@ export const isCmsRedirectCode = (c: unknown): c is CmsRedirectCode => (CMS_REDI
 
 /* ------------------------------------------------------------------ media */
 
-/** Uploads are PNG / JPEG / WebP only (no SVG); stored content-addressed under /files/p/<aa>/<sha256>-<w>.<ext>. */
-export const CMS_MEDIA_MIMES = ['image/png', 'image/jpeg', 'image/webp'] as const;
+/** Images are PNG / JPEG / WebP only (no SVG); stored content-addressed under /files/p/<aa>/<sha256>-<w>.<ext>. */
+export const CMS_IMAGE_MIMES = ['image/png', 'image/jpeg', 'image/webp'] as const;
+export type CmsImageMime = (typeof CMS_IMAGE_MIMES)[number];
+/**
+ * Phase 7 (docs/PHASE7-PLAN.md §C): videos are MP4 (H.264, optional AAC), the platform library only (centers keep
+ * images only), stored as `/files/p/<aa>/<sha256>-<w>.mp4` and checked by the API's core/media/video.ts.
+ */
+export const CMS_VIDEO_MIMES = ['video/mp4'] as const;
+export type CmsVideoMime = (typeof CMS_VIDEO_MIMES)[number];
+export const CMS_MEDIA_MIMES = [...CMS_IMAGE_MIMES, ...CMS_VIDEO_MIMES] as const;
 export type CmsMediaMime = (typeof CMS_MEDIA_MIMES)[number];
 
-export const CMS_MEDIA_SOURCES = ['upload', 'youtube_poster'] as const;
+/** `cms_media.kind` (platform migration 0010): `image` ⇔ an image/* mime; a `video` has a duration and may have a poster. */
+export const CMS_MEDIA_KINDS = ['image', 'video'] as const;
+export type CmsMediaKind = (typeof CMS_MEDIA_KINDS)[number];
+export const isCmsImageMime = (m: unknown): m is CmsImageMime => (CMS_IMAGE_MIMES as readonly unknown[]).includes(m);
+export const cmsMediaKindOf = (mime: CmsMediaMime): CmsMediaKind => (isCmsImageMime(mime) ? 'image' : 'video');
+
+/** `cms_sync` = written by cli/cms-sync's media step from the repo manifest (cms/seed/media/manifest.ts). */
+export const CMS_MEDIA_SOURCES = ['upload', 'youtube_poster', 'cms_sync'] as const;
 export type CmsMediaSource = (typeof CMS_MEDIA_SOURCES)[number];
 
 export const MEDIA_LIMITS = {
@@ -371,6 +386,20 @@ export const MEDIA_LIMITS = {
   maxVariantBytes: 2 * 1024 * 1024,
   /** a YouTube poster is fetched once from this host only (no redirects) */
   youtubePosterHost: 'i.ytimg.com',
+  /**
+   * Phase 7 videos (core/media/video.ts checkMediaVideo): an MP4 with `moov` before `mdat`, one H.264 track (baseline /
+   * main / high, level ≤ `maxLevel`, ≤ `maxEdgePx` on its longer side), an optional `mp4a` track, ≤ `maxDurationMs`
+   * and ≤ `maxBytes`. A `loop` (silent autoplay while visible) is ≤ `loopMaxDurationMs` and has no audio track.
+   */
+  video: {
+    maxBytes: 10 * 1024 * 1024,
+    maxDurationMs: 120_000,
+    loopMaxDurationMs: 20_000,
+    maxEdgePx: 1920,
+    /** level_idc: 42 = level 4.2 */
+    maxLevel: 42,
+    profiles: ['baseline', 'main', 'high'] as const,
+  },
 } as const;
 
 /** The public path prefix of uploaded files (Caddy file_server; never /media, which holds the app's fonts). */
