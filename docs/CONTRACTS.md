@@ -2767,3 +2767,55 @@ timeouts under load, each green 3 / 3 alone.
    an admin can lift it, a portal code leaves from the center's number; (e) to stop the pilot: remove demo from the list
    (takes effect at once: wa.me + Odoo, the inbox badge gone) — «إلغاء الربط» is no longer needed first; it stays
    possible afterwards (`DELETE /api/whatsapp/settings`, whatsapp:manage) and frees the number and the app.
+
+## Phase 6 — WP-A (design & renderer; `mkt-a-design`, from int 270af68)
+
+The contract of docs/PHASE6-MARKETING-PLAN.md «Contract», as committed (`b9c7a5c contract(site): Phase 6 step 0`), and
+what WP-A built on it. The site's own behaviour is described in docs/SITE.md §10.
+
+**Shared (`packages/shared/src/site/blocks.ts`):**
+- `MOCK_SCREENS` += `chat`, `wa-status`, `center-site`, `portal`, `subscription`; the `mock` field options carry their
+  Arabic and English labels («محادثات واتساب»، «رسالة من رقم المركز وحالاتها»، «موقع المركز»، «بوابة الطلاب وأولياء
+  الأمور»، «اشتراك المركز»).
+- `badge: lText(24).optional()` on feature-grid items, feature-bento items, feature-rows items and product-tour tabs, with
+  an inspector field «شارة صغيرة» / “Badge” (hint «مثل: جديد»). **Deviation from the plan's wording, decided at step 0:**
+  `.optional()`, not `.default(emptyL)` like the earlier added fields — a zod default makes the key required in the
+  inferred output type, which would have broken every existing seed module's typecheck (WP-B's files). Absent or empty
+  means no pill; the editor's bilingual field already reads an absent value as empty.
+- `siteIconSchema` is a name rule (unchanged); the icons are drawn in `site-kit/icons.ts`: `messages-square` and
+  `user-round` added (the other eight of the plan were there), plus `paperclip` and `plus` for the inbox drawing. The
+  editor's suggested list (`apps/web/.../site-editor/icon-picker.ts`, not WP-A's) already offers `messages-square`; any
+  other name can be typed there.
+
+**Renderer (`apps/api/src/site-kit/**`, `apps/web/src/site/**`):**
+- The five screens (`mocks/screens-p6.ts`, `_mock-p6.scss`) and the hero stage's reply card; `wa-status` and `portal`
+  draw a card beside the phone (`.mock-fig.has-aside`). Figures gain the class `m-<screen>`.
+- `context.ts badgePill()`; `features.ts`: a bento tile without a picture renders `tile-plain` (icon first, a corner
+  copy of it), a badged one `is-new`; feature rows without any picture get `rows-text`.
+- `layout.ts`: `dock()` (the floating WhatsApp button + the phones' CTA bar, one `<aside class="dock">` after the
+  footer, marketing page types only, never with a form or in the preview) and the footer's contact line;
+  `salesWhatsApp(ctx)` exported.
+- `conversion.ts`: the lead forms' aside lists the WhatsApp and the phone of `cms_globals.contact` (`contact-ways`), the
+  WhatsApp falling back to `brand.salesWhatsApp`.
+- `url.ts`: `phoneDigits()` (`+20 11 2535 3363` / `01125353363` → `201125353363`), `phoneDisplay()`.
+- `i18n.ts`: `waFab`, `waFabText` («مرحبًا، أريد معرفة المزيد عن ECMS Pro»), `dock`, `whatsappShort`, `callUs`,
+  `contactWays`.
+- `site.js`: the reveal's IntersectionObserver fallback (only where `animation-timeline: view()` is missing, only for
+  what is below the fold, never under reduced motion) and the CTA bar's `at-top` state.
+- Unchanged: the CSP (no new origin; the wa.me targets are plain links), the cookies, the seam (`api.ts`), the page types.
+
+**Specs:** `apps/api/test/site/phase6.spec.ts` (each new screen in both languages and its frame, the Arabic messages on
+English pages, the badge in every block / absent / empty / escaped / «قريبًا» wins, `rows-text`, the dock's pages and
+targets, signup off, the contact block, the footer, the CSP); `blocks.spec.ts` walks `screens-p6.ts` too (54 drawings,
+each first child of a size container); `center-platform-bytes.spec.ts` re-recorded with this branch's site-kit (the
+platform's output changed on purpose; the center renderer still never moves it).
+
+**For WP-B (content):** small bento tiles may stay icon-only (`tile-plain`, badged `is-new`); the big pictures belong
+in `feature-rows` (`alternate`) or the tour; `wa-status` / `portal` are phones and take a 5 / 7 row; the example center
+is «مركز النور التعليمي» (docs/ARABIC-STYLE.md avoids «السنتر»). The contact globals drive the dock: with
+`contact.whatsapp` empty there is no WhatsApp button.
+
+**Gates (2026-10-17):** typechecks (shared, api, api site, web app, web site) clean; vitest on fresh DBs (PLATFORM_DB
+`mka_vt`; tenant test DBs `ecms_t_mka_*`, the specs' fixed prefix); door e2e marketing + site-internal + links-regression
+18/18 and admin-cms + signup + find-center 12/12 on `mka_e2e`; `qa:lighthouse` (4 pages × 3) and 3 feature pages: all
+budgets met; `qa:axe` 0 serious / critical on 44 runs; `scripts/site-shots.mjs --js` all checks passed.
