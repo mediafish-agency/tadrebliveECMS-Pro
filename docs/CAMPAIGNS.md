@@ -288,6 +288,8 @@ TikTok may offer music: leave the videos silent (owner decision) — the caption
 | wa-v30_9x16_v1 | p7_traffic_owners_202612 | month 2 | رسائل الغياب لأولياء الأمور من رقم مركزك، بحالة التسليم والقراءة. جرّبه مجانًا 14 يومًا. | 88 | whatsapp_ar_1080x1920_30s.mp4 |
 | site-v30_9x16_v1 | p7_traffic_owners_202612 | month 2 | موقع لمركزك تحرره بنفسك، مشمول في الباقة. جرّب ECMS Pro مجانًا 14 يومًا. | 72 | website_ar_1080x1920_30s.mp4 |
 | trial-v30_9x16_v1 | p7_traffic_owners_202612 | month 2 | مركزك التعليمي في نظام واحد: الحضور والتحصيل والدرجات وواتساب. 14 يومًا مجانًا. | 79 | trial_ar_1080x1920_30s.mp4 |
+| wa-v15-en_9x16_v1 | p7_traffic_owners-en_202612 | month 2 | Absence messages to parents from your center’s number, with read ticks. Free for 14 days. | 89 | whatsapp_en_1080x1920_15s.mp4 |
+| trial-v15-en_9x16_v1 | p7_traffic_owners-en_202612 | month 2 | Attendance, fees, marks and WhatsApp in one system. Try ECMS Pro free for 14 days. | 82 | trial_en_1080x1920_15s.mp4 |
 <!-- /gen:tiktok -->
 
 ## 5. Google Search keyword plan

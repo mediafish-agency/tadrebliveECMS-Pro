@@ -254,6 +254,11 @@ export const TIKTOK_ADS: TikTokAd[] = [
     name: adName(c, 'v30', 'ar'), campaign: campaignName('traffic', 'owners', MONTH2), phase: 'month 2', concept: c, lang: 'ar', kind: 'v30',
     text: TIKTOK_TEXT[c]!.ar!, cta: 'Learn more', asset: `${fileBase(c)}_ar_1080x1920_30s.mp4`,
   })),
+  // the English pair, only if Meta's English test (month 2) brought leads
+  ...(['wa', 'trial'] as const).map((c): TikTokAd => ({
+    name: adName(c, 'v15', 'en').replace('_1x1_', '_9x16_'), campaign: campaignName('traffic', 'owners-en', MONTH2), phase: 'month 2', concept: c, lang: 'en', kind: 'v15',
+    text: TIKTOK_TEXT[c]!.en!, cta: 'Learn more', asset: `${fileBase(c)}_en_1080x1920_15s.mp4`,
+  })),
 ];
 
 /* ------------------------------------------------------------------------------------------------ Google Search */
