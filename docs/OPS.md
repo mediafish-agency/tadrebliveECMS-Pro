@@ -123,13 +123,24 @@ exits 1. It never prints the token, the App Secret, the hook key (the URL shows 
 webhook setup copies those from the center's settings screen. The notice stays the center owner's (the settings screen),
 then «تفعيل» there. The pilot's steps: `docs/CONTRACTS.md` «Phase 5 final follow-up», production note 5.
 
+### 2.6 Phase 7: the console on its own host (`admin.ecms.tadreb.live`), in order
+
+R1 ships the code inert; R2 moves the console in four steps, each with its own backup and its own way back. The owner
+must be available for R2 (a sign-in with TOTP on the new host). The full runbook, commands and checks: §4.8.
+1. **R1 — code:** backup, `bash scripts/deploy.sh`. `VERSION` gains `console-host` (§3). `CONSOLE_HOST` stays unset, so
+   every host answers exactly as before (`apps/api/test/auth/route-surfaces.spec.ts` proves it route by route).
+2. **R2.1 — api.env:** `CONSOLE_HOST=admin.ecms.tadreb.live` and `CONSOLE_ALSO_ON_PLATFORM=true`, restart.
+3. **R2.2 — Caddy, add only:** the admin block, the platform still `platform_site` (the console on both hosts).
+4. **R2.3 — Caddy, the marketing set** (`deploy/Caddyfile` as committed): 308s, the API allowlist, cookie clearing, COOP.
+5. **R2.4 — the flag off**, restart, then `platform-admin.js revoke-sessions --before <R2.2's time>`.
+
 ## 3. Release markers (`VERSION`)
 
 `scripts/release.sh` writes `.deploy/VERSION`:
 
 ```text
 <commit>
-markers=admin-base-capable center-sites
+markers=admin-base-capable center-sites console-host
 ```
 
 Line 1 is the commit; `markers=` lists capabilities later tooling may rely on. A marker is never dropped: every later
@@ -139,6 +150,7 @@ release itself. Check what is live:
 ```bash
 ssh root@162.243.84.124 "grep -Eq '^markers=(.* )?admin-base-capable( |$)' /srv/ecms/current/VERSION && echo yes || echo no"
 ssh root@162.243.84.124 "grep -Eq '^markers=(.* )?center-sites( |$)' /srv/ecms/current/VERSION && echo yes || echo no"
+ssh root@162.243.84.124 "grep -Eq '^markers=(.* )?console-host( |$)' /srv/ecms/current/VERSION && echo yes || echo no"
 ```
 
 `admin-base-capable`: the web app runs under `/admin` as well as at the root (APP_BASE_HREF factory,
@@ -149,6 +161,11 @@ release has it, and from then on no rollback may go below it (§5).
 when the build has `api/dist/site-kit/blocks/center/`). Caddy's center-site state (§4.7) may go live only while the
 live release has it, and from then on no rollback may go below it (§5): an older release would turn every published
 site back into the SPA's sign-in page and lose the inquiry form.
+
+`console-host` (Phase 7): the API can serve the console on its own host (`CONSOLE_HOST`; `scripts/release.sh` stamps it
+when the build has `api/dist/core/tenancy/console-host.js` reading it). A Caddy set with the console's block
+(`platform_console`, §4.8) may go live only while the live release has it, and from then on no rollback may go below it
+(§5): an older API answers `admin.ecms.tadreb.live` as an unknown center, and the marketing host's `/admin` 308s there.
 
 ## 4. Caddy: `scripts/deploy-caddy.sh`
 
@@ -205,7 +222,7 @@ Manual rollback, if the script itself cannot run (on the VPS): `ls -t /etc/caddy
 ### 4.1 Files and snippets
 
 `deploy/Caddyfile` holds only what is production's: the global options, the host blocks, TLS, the upstream addresses
-and directories, the access log, and the two switches (the platform's state on its block, §4.2; the centers' in
+and directories, the access log, and the switches (the platform's state on its block, §4.2 and §4.8; the centers' in
 `(centers)`, §4.7). The rules are snippet files in `deploy/caddy/`, shared with the local front door
 (§4.6) so both run the same rules; on the VPS they live in `/etc/caddy/caddy/`.
 
@@ -215,7 +232,7 @@ and directories, the access log, and the two switches (the platform's state on i
 | `api.caddy` | `(api)` — `/api/*` (12 MB bodies) and the unbuffered SSE stream; `(preview)` — `/__preview/*` → the API, noindex, no access log; `/media/*` fonts with `Access-Control-Allow-Origin: *` (the sandboxed preview frame) | `api` every host; `preview` the platform and the centers (both center states: the builder's preview and share links work before the switch) |
 | `files.caddy` | `(files)` — `/files/*` from `FILES_DIR`: PNG / JPEG / WebP names only, immutable, `default-src 'none'; sandbox`, any miss a plain uncached 404 — except a stored media name (`p/…`, `t<id>/…`, the API's patterns), which imports `(files_miss)`: defined by the importing file (deploy/Caddyfile: a 302 to `ECMS_MEDIA_CDN` cached a day, else the 404; the door: its fake CDN), §12.4; `(downloads)` — `/downloads/*` as before | every host |
 | `spa.caddy` | `(spa)` — the SPA answers every path left (Release 0); `(spa_paths)` — `SPA_ROOT_PATHS` → `index.html`; `(assets)` — a file of the build (`@asset { file … ; not path */ /index.html }`), immutable when hashed or `?v=`; `(site_bundles)` — `/center.css?v=…` and `/site.js?v=…` immutable (the center sites' own bundles); `(robots_disallow)` | see the host snippets |
-| `platform.caddy` | `(platform_spa)` — Release 0's platform; `(platform_site)` — M1.0 (§4.2) | the platform host |
+| `platform.caddy` | `(platform_spa)` — Release 0's platform; `(platform_site)` — M1.0 (§4.2); Phase 7 (§4.8): `(platform_console)` — the console's own host, `(platform_marketing)` — the platform host once the console moved (7 arguments: the console's origin last) | the platform host; `admin.ecms.tadreb.live` |
 | `center.caddy` | `(center)` — Release 0's center, plus `/files/*` and `/__preview/*` → the API; `(center_site)` — Phase 3: the same plus `SITE_PATHS` → ecms-site with the fail-open to the SPA's `index.html` (§4.7) | `(centers)` in deploy/Caddyfile: `https://` (centers, custom domains) and the wildcard block |
 | `wildcard-tls.caddy` | the `*.ecms.tadreb.live` block with DNS-01 (§4.4) | not imported (off) |
 | `static/site-fallback.html` | the page Caddy answers (503) when ecms-site does not | `platform_site` |
@@ -439,8 +456,12 @@ deploy/local-caddy/run.sh --stop
 
 The icon sync copies `@taiga-ui/icons` into `apps/web/public/assets/taiga-ui/icons` (`npm run build -w @ecms/web` runs
 it as its `prebuild`); a bare `ng build` ships no icon, and every icon of the SPA is then a 404 at the door.
-Hosts: `ecms.localhost:4400` (platform), `www.ecms.localhost:4400`, `<slug>.ecms.localhost:4400` (any other host is a
-center, a custom domain too). `run.sh` reads `PORT`, `SITE_PORT` and `FILES_DIR` from `apps/api/.env` (nothing else),
+Hosts: `ecms.localhost:4400` (platform), `admin.ecms.localhost:4400` (the console's own host, Phase 7),
+`www.ecms.localhost:4400`, `<slug>.ecms.localhost:4400` (any other host is a center, a custom domain too). The platform
+runs the state `deploy/Caddyfile` ships (`ECMS_PLATFORM`: `platform_marketing` since Phase 7 — its console paths 308 to
+`ECMS_CONSOLE_ORIGIN`, default `http://admin.ecms.localhost:<port>`; `platform_site` keeps the console under `/admin`);
+`e2e/helpers/stack.sh` runs the API with `CONSOLE_HOST=admin.ecms.localhost` unless `E2E_CONSOLE_HOST=off`, and then
+the door in `platform_site` — the suites read the same variable (`e2e/helpers/door.ts` `DOOR.consoleUrl`). `run.sh` reads `PORT`, `SITE_PORT` and `FILES_DIR` from `apps/api/.env` (nothing else),
 refuses a dev build and an upstream that is not `host:port`, keeps Caddy's state and the access log in
 `.tmp/front-door/`; `ECMS_PLATFORM=platform_spa` runs the platform's Release 0 state; the centers run the state
 production ships (the word in `deploy/Caddyfile`'s `(centers)`, §4.7: `center_site` since 2026-10-11 — the door's own
@@ -524,6 +545,138 @@ specs' pin of the committed word (`caddy-center-site.spec.ts`, «the committed w
 from the file whatever it ships, and the links regression of step 3 passes in both. From the switch on,
 `scripts/deploy.sh` checks ecms-site's answer for a center on every deploy and refuses a rollback below `center-sites`.
 
+### 4.8 The console switch: the console on `admin.ecms.tadreb.live` (Phase 7)
+
+**Why:** the marketing origin `ecms.tadreb.live` will run consent-gated ad pixels (docs/PHASE7-PLAN.md §B). No script
+there may ever reach a platform-owner session, so the console leaves that origin: it runs at the root of its own host,
+`admin.ecms.tadreb.live` (the same build: an `admin-base-capable` release runs at `/` as under `/admin`). The refresh
+cookie `__Host-ecms_rt` is host-only, so on the new host it is scoped to `admin.`; the old one on `ecms.` is cleared by
+Caddy's 308s and made useless by `revoke-sessions`.
+
+**What the code does** (`apps/api/src/core/tenancy/host.ts`, docs/CONTRACTS.md «Phase 7 — P7-A»): `CONSOLE_HOST` (in
+`/etc/ecms/api.env`) is the console's surface — the console API, sign-in and the CMS preview answer there; with the
+transition flag `CONSOLE_ALSO_ON_PLATFORM=true` the platform host serves them too (surface `both`, as before the move);
+without the flag the platform host is the marketing surface (`site`): only the marketing endpoints, boot, the form
+token, health and (one release) the preview answer there — every other route is a 404, and any platform request there is
+a 401 before a token is read. Unset `CONSOLE_HOST` = exactly the behaviour before Phase 7 (the code-level rollback).
+
+**What Caddy does** (`deploy/caddy/platform.caddy`): `(platform_console)` on `admin.ecms.tadreb.live` — the API, the
+preview, the media, the SPA at the root, `X-Robots-Tag: noindex, nofollow` and `Cross-Origin-Opener-Policy:
+same-origin` on every answer, `/admin` and `/admin/*` 308 to the path without the prefix; marked `vars ecms_surface
+console` for the deploy floors. `(platform_marketing)` on `ecms.tadreb.live` — the marketing site as before, plus:
+the console's paths (`/admin`, `/admin/*` and the legacy ones, `CONSOLE_MOVED_PATHS`) 308 to
+`https://admin.ecms.tadreb.live<path without /admin>` with `Set-Cookie: __Host-ecms_rt=; Max-Age=0; …`; only
+`/api/public/*` and the exact `/api/boot` reach the API (any other `/api/*`, or a dot segment as sent, is Caddy's 404);
+COOP `same-origin` on `/signup*`; a `Service-Worker: script` request is a 403; `/subscription` is no SPA path any more.
+
+**The console switch** is the platform block's import line in `deploy/Caddyfile`:
+
+```text
+ecms.tadreb.live {
+	import site_internal
+	import prod_marketing          # Phase 7 (committed): the console on admin.ecms.tadreb.live only
+	import access_log              # (R2.2 ships the same file with `import prod platform_site` here)
+}
+admin.ecms.tadreb.live {
+	import site_internal
+	import prod platform_console
+	import access_log
+}
+```
+
+**Floors and probes.** `deploy-caddy.sh` refuses a set with the console's block unless the live release carries
+`console-host` and the API answers `curl -H 'Host: admin.ecms.tadreb.live' 127.0.0.1:3000/api/boot` with
+`"surface":"console"`; it refuses the marketing state without the console's block. After the reload it probes
+`admin./login` (the SPA, noindex; it waits up to 60 s for the new host's certificate), `admin./admin/m/tenant` → 308
+`/m/tenant`, `admin./api/boot` (`surface: console`); in the marketing state `ecms./admin/login` → 308
+`https://admin.ecms.tadreb.live/login` with the cookie cleared, `ecms./signup` (COOP), `POST ecms./api/auth/refresh`
+→ 404, `ecms./api/platform/health` → 404, `ecms./api/boot` (allowlisted), `ecms./m/tenant` → the console,
+`ecms./` → `X-ECMS-Renderer: site`. `scripts/deploy.sh`, while the live Caddy config carries
+`"ecms_surface":"console"`, refuses any release below `console-host` and, after every switch, checks that the API boots
+`admin.ecms.tadreb.live` as the console (else its automatic rollback).
+
+#### The R2 runbook
+
+Run from the workstation, in the repository at the commit that is live. `<ts>` = a timestamp the step prints. Before
+starting: the owner is available (TOTP), the live release has `console-host` (§3) and answers the platform host as
+before (`curl -s https://ecms.tadreb.live/api/boot | grep -o '"surface":"[a-z]*"'` → `"surface":"both"`), the VPS clock
+is UTC (`ssh root@162.243.84.124 date +%Z` → `UTC`).
+
+**R2.1 — the API serves the console on both hosts.**
+```bash
+ssh root@162.243.84.124 'systemctl start ecms-backup && journalctl -u ecms-backup -n 5 --no-pager'
+ssh root@162.243.84.124 'TS=$(date +%Y%m%d%H%M%S); cp -p /etc/ecms/api.env /etc/ecms/api.env.bak-$TS && echo "api.env.bak-$TS" &&
+  printf "CONSOLE_HOST=admin.ecms.tadreb.live\nCONSOLE_ALSO_ON_PLATFORM=true\n" >> /etc/ecms/api.env &&
+  systemctl restart ecms-api ecms-site && sleep 5 && systemctl is-active ecms-api ecms-site'
+ssh root@162.243.84.124 "curl -s -H 'Host: admin.ecms.tadreb.live' http://127.0.0.1:3000/api/boot | grep -o '\"surface\":\"[a-z]*\"';
+  curl -s -H 'Host: ecms.tadreb.live' http://127.0.0.1:3000/api/boot | grep -o '\"surface\":\"[a-z]*\"'"   # "console", then "both"
+curl -fsS https://ecms.tadreb.live/api/public/health
+```
+Check in a browser: `https://ecms.tadreb.live/admin/login` still signs in (nothing visible changed).
+*Back:* `ssh root@162.243.84.124 'cp -p /etc/ecms/api.env.bak-<ts> /etc/ecms/api.env && systemctl restart ecms-api ecms-site'`.
+
+**R2.2 — Caddy adds the console's block (the console on both hosts).** The committed file with the platform line still
+`platform_site`:
+```bash
+rm -rf .tmp/r2-step2 && mkdir -p .tmp/r2-step2 && cp -R deploy/caddy .tmp/r2-step2/caddy
+sed 's/^\timport prod_marketing$/\timport prod platform_site/' deploy/Caddyfile > .tmp/r2-step2/Caddyfile
+grep -cP '^\timport prod platform_site$' .tmp/r2-step2/Caddyfile       # 1
+CADDYFILE=.tmp/r2-step2/Caddyfile bash scripts/deploy-caddy.sh --dry-run   # pre-flight: "the API boots admin.ecms.tadreb.live as the console"
+CADDYFILE=.tmp/r2-step2/Caddyfile bash scripts/deploy-caddy.sh             # note "backup: /etc/caddy/Caddyfile.bak-<ts2>"
+```
+The diff: the admin block, `(prod_marketing)` (defined, unused) and `caddy/platform.caddy`'s two new snippets; nothing
+else. Probes: `✓ console /login (SPA, noindex)`, `✓ console /admin/m/tenant → 308 /m/tenant`, `✓ console /api/boot
+(surface console)`, and every probe of before (`✓ platform /admin/login (SPA)`). Record R2.2's time as ISO UTC
+(`Caddyfile.bak-<ts2>` → `YYYY-MM-DDTHH:MM:SSZ`): R2.4 needs it.
+Check (the owner, in a browser): `https://admin.ecms.tadreb.live/` → `/login`, sign in with the password and the TOTP
+code; the dashboard; «صفحات الموقع» → a page → the editor's preview; «مكتبة الوسائط» → an upload; «التحقق بخطوتين»;
+0 console errors. `https://ecms.tadreb.live/admin/login` still works.
+*Back:* `bash scripts/deploy-caddy.sh --rollback Caddyfile.bak-<ts2>`.
+
+**R2.3 — the marketing set** (`deploy/Caddyfile` as committed):
+```bash
+bash scripts/deploy-caddy.sh --dry-run    # the diff: the platform block's line → import prod_marketing (only)
+bash scripts/deploy-caddy.sh              # note "backup: /etc/caddy/Caddyfile.bak-<ts3>"
+curl -sI https://ecms.tadreb.live/admin/login | grep -iE '^(HTTP|location|set-cookie)'   # 308, https://admin.ecms.tadreb.live/login, __Host-ecms_rt=; Max-Age=0
+curl -s -o /dev/null -w '%{http_code}\n' -X POST https://ecms.tadreb.live/api/auth/refresh   # 404
+curl -s -o /dev/null -w '%{http_code}\n' https://ecms.tadreb.live/api/platform/health        # 404
+curl -sI https://ecms.tadreb.live/signup | grep -i cross-origin-opener-policy                # same-origin
+curl -s -o /dev/null -w '%{http_code}\n' -H 'Service-Worker: script' https://ecms.tadreb.live/site.js   # 403
+```
+Probes: `✓ platform /admin/login → 308 https://admin.ecms.tadreb.live/login (cookie cleared)`, `✓ platform /signup
+(SPA, COOP same-origin)`, `✓ platform POST /api/auth/refresh → 404`, `✓ platform /api/platform/health → 404`, `✓
+platform /api/boot (the API: allowlisted)`, `✓ platform / (ecms-site)`. Check in a browser under the real CSP: the
+marketing home, `/pricing`, `/signup` (its first step), `/download`, an old bookmark `/m/tenant` (→ the console), the
+console on its host; 0 console errors. Then commit nothing: the file shipped is the committed one.
+*Back:* `bash scripts/deploy-caddy.sh --rollback Caddyfile.bak-<ts3>` (= R2.2's set: the console on both hosts again).
+
+**R2.4 — the flag off; old sessions revoked.**
+```bash
+ssh root@162.243.84.124 'TS=$(date +%Y%m%d%H%M%S); cp -p /etc/ecms/api.env /etc/ecms/api.env.bak-$TS && echo "api.env.bak-$TS" &&
+  sed -i "/^CONSOLE_ALSO_ON_PLATFORM=/d" /etc/ecms/api.env && systemctl restart ecms-api ecms-site && sleep 5 && systemctl is-active ecms-api ecms-site'
+ssh root@162.243.84.124 "curl -s -H 'Host: ecms.tadreb.live' http://127.0.0.1:3000/api/boot | grep -o '\"surface\":\"[a-z]*\"'"   # "site"
+ssh root@162.243.84.124 'cd /srv/ecms/current/api && sudo -u ecms node --env-file=/etc/ecms/api.env dist/cli/platform-admin.js revoke-sessions --before <R2.2 ISO, e.g. 2026-10-20T09:30:00Z> --dry-run'
+ssh root@162.243.84.124 'cd /srv/ecms/current/api && sudo -u ecms node --env-file=/etc/ecms/api.env dist/cli/platform-admin.js revoke-sessions --before <the same ISO>'
+```
+`revoke-sessions` revokes every console session family begun before that moment (its later successors included) and
+audits it (`staff.sessions_revoked`); sessions begun on `admin.` after R2.2 stay. A session someone kept on `ecms.`
+between R2.2 and R2.3 is left too, but is useless: its cookie was cleared by the 308s and no auth route answers there.
+Check: the owner's console on `admin.` still works (a reload restores the session), `https://ecms.tadreb.live/` and
+`/signup` load with 0 console errors, `/api/public/health` answers.
+*Back:* `ssh root@162.243.84.124 'cp -p /etc/ecms/api.env.bak-<ts4> /etc/ecms/api.env && systemctl restart ecms-api ecms-site'`
+(the flag back: the API answers the console on `ecms.` again — Caddy still keeps it away until R2.3 is rolled back).
+Revoked sessions stay revoked: their owners sign in again.
+
+**The whole way back** (Caddy first, then the env; never the env alone while a console set is live — the console would
+be unreachable, and `scripts/deploy.sh` would refuse the next deploy's boot check):
+`bash scripts/deploy-caddy.sh --rollback Caddyfile.bak-<ts2>` (the set before R2: the console under `ecms./admin`
+again), then remove `CONSOLE_HOST` and `CONSOLE_ALSO_ON_PLATFORM` from `/etc/ecms/api.env` (backup first) and
+`systemctl restart ecms-api ecms-site`. In git: the platform line back to `import prod platform_site` and the admin
+block removed (the specs build every state from the committed file).
+
+**Not reversible by a rollback:** the revoked sessions (sign in again) and the certificate Caddy obtained for
+`admin.ecms.tadreb.live` (harmless).
+
 ## 5. Rollback order
 
 **Caddy first, then code.** Caddy routes to what the code serves (the `/admin` 308s need an `admin-base-capable`
@@ -560,14 +713,17 @@ back before the code they depend on.
    same floors (when the previous release is below one, the new one stays live: fix forward, or roll Caddy back first).
    ecms-site restarts right after the symlink switch, not after the API's health wait: until it restarts it hands out
    the previous release's `index.html` as the centers' fallback, whose chunks the new release no longer has (while it
-   restarts, Caddy's fail-open serves the new release's own).
+   restarts, Caddy's fail-open serves the new release's own). While it carries the console's block (Phase 7,
+   `"ecms_surface":"console"`), it refuses a release without `console-host` (§3), and after every switch it checks that
+   the API boots `admin.ecms.tadreb.live` as the console (`PROBE_CONSOLE`; `CONSOLE_HOST` in api.env), else it rolls back.
 4. **Features:** runtime switches without a deploy (`signup.mode`, `billing.enabled`, `enforcement`, …).
 5. **Caddy binary** (wildcard TLS, §4.4): `/usr/bin/caddy.standard` is the old binary; roll the configuration back
    first (a set that imports the wildcard file does not run on the standard build).
 
 By hand, only if `deploy.sh` cannot run: check the floors yourself
 (`curl -s localhost:2019/config/ | grep -c 'admin{http.request.uri}'` on the VPS: 0 = no redirects;
-`curl -s localhost:2019/config/ | grep -c '"ecms_upstream":"center"'`: 0 = the centers' sites are off; the release's
+`curl -s localhost:2019/config/ | grep -c '"ecms_upstream":"center"'`: 0 = the centers' sites are off;
+`curl -s localhost:2019/config/ | grep -c '"ecms_surface":"console"'`: 0 = no console block (Phase 7); the release's
 `VERSION` markers), then `ln -sfn /srv/ecms/releases/<ts> /srv/ecms/current && systemctl restart ecms-api` (and
 `systemctl restart ecms-site` when it is installed), then `curl -fsS https://ecms.tadreb.live/api/public/health`.
 
@@ -763,6 +919,9 @@ placeholders. The file is `root:ecms 0640`; after a change, `systemctl restart e
 | `MEDIA_STORAGE` | `local` (default: uploads under `FILES_DIR`, served by Caddy) or `spaces` (the media bucket behind its CDN; needs every `MEDIA_S3_*` and `MEDIA_CDN_BASE`). Flipped only by the §12.4 runbook |
 | `MEDIA_S3_ENDPOINT`, `MEDIA_S3_REGION`, `MEDIA_S3_BUCKET`, `MEDIA_S3_PREFIX`, `MEDIA_S3_KEY`, `MEDIA_S3_SECRET`, `MEDIA_CDN_BASE` | the media bucket (`https://<region>.digitaloceanspaces.com`), the folder of it the media live in (`MEDIA_S3_PREFIX`, e.g. `ecms/media` in the backups' bucket; unset = the bucket's root), its key and its CDN (`https://<bucket>.<region>.cdn.digitaloceanspaces.com`, followed by `/<MEDIA_S3_PREFIX>` when one is set: checked at boot); written by `scripts/ops/media-setup.sh` (never by hand into a chat or a file in the repository); https in production. Set with `MEDIA_STORAGE=local` they change nothing |
 | `PRIVATE_MEDIA_DIR` | the inbox's private files with local storage (default `DATA_DIR/private-media`; never inside `FILES_DIR`) |
+| `CONSOLE_HOST` | Phase 7 (§4.8): `admin.ecms.tadreb.live` — the console's own host; unset = the console under the platform's `/admin` (the code-level rollback). Never `PLATFORM_HOST`; under `TENANT_BASE_DOMAIN` its label must be a reserved slug |
+| `CONSOLE_ALSO_ON_PLATFORM` | Phase 7: the move's transition flag (R2.1–R2.3): the platform host serves the console API too; removed at R2.4 |
+| `DEV_ALLOW_RESERVED_SLUGS` | development only (refused in production): reserved slugs the console may provision (the showcase's `alnour`) |
 
 **Rotating `ECMS_SECRET_KEY`** (docs/LMS.md): new key in `ECMS_SECRET_KEY`, old one in `ECMS_SECRET_KEYS_OLD`, restart;
 `node dist/cli/lms-reseal.js --all` and `lms-reseal --platform` (the Odoo keys, the analytics tokens and the staff's
