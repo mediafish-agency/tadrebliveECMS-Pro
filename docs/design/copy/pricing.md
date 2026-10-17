@@ -90,7 +90,7 @@ only.
 | Key | AR | EN |
 |---|---|---|
 | h2 | ادفع بالطريقة التي تناسبك | Pay the way that suits you |
-| lead | تدفع من صفحة الدفع الآمنة عبر فوري، وتصلك فاتورة بكل دفعة. | You pay on Fawry’s secure payment page and get an invoice for every payment. |
+| lead | تدفع من صفحة الدفع الآمنة عبر فوري، وتصلك فاتورة بكل دفعة. | You pay on a secure payment page through Fawry and get an invoice for every payment. |
 | chip.cards | البطاقات البنكية | Bank cards |
 | chip.fawry | الدفع في منافذ فوري | Pay at any Fawry outlet |
 | chip.wallets | المحافظ الإلكترونية | Mobile wallets |
@@ -117,7 +117,7 @@ myFawry).
 | 4 | متى يبدأ اشتراك مركزي المدفوع؟ | إذا اشتركت أثناء التجربة يبدأ اشتراك مركزك المدفوع بعد نهايتها، فلا تخسر أي يوم منها. | When does my center’s paid subscription start? | If you subscribe during the trial, the paid period starts when the trial ends, so you lose none of it. |
 | 5 | هل يتجدد اشتراك المركز تلقائيًا؟ | لا نخصم أي مبلغ تلقائيًا. تصلك فاتورة التجديد قبل نهاية المدة بسبعة أيام إذا كان الدفع شهريًا، وبأربعة عشر يومًا إذا كان سنويًا، ومعها رابط الدفع. | Does my center’s subscription renew automatically? | We never charge you automatically. The renewal invoice reaches you seven days before a monthly period ends, or fourteen days before a yearly one, with a payment link. |
 | 6 | ماذا لو تأخرت في دفع التجديد؟ | يعمل مركزك كالمعتاد سبعة أيام بعد نهاية المدة، ثم يصبح للقراءة فقط، ولا يُغلق إلا بعد ذلك. ويستطيع مالك المركز الدفع في أي وقت ليعود كل شيء كما كان. | What if I pay the renewal late? | Your center works as usual for seven days after the period ends, then becomes read-only, and is closed only after that. The center owner can pay at any time to restore everything. |
-| 7 | هل يمكنني التحويل من الشهري إلى السنوي؟ | نعم، في أي وقت. يسري التغيير من التجديد التالي، دون حساب فروق عن المدة الحالية. | Can I switch from monthly to yearly? | Yes, at any time. The change applies from the next renewal, with no proration for the current period. |
+| 7 | هل يمكنني التحويل من الشهري إلى السنوي؟ | نعم، ويسري التغيير من التجديد التالي: عند صدور فاتورة التجديد اضغط «تغيير دورة الدفع إلى …» عليها، فتصدر فاتورة جديدة للدورة التي تختارها، دون حساب فروق عن المدة الحالية. | Can I switch from monthly to yearly? | Yes, from the next renewal: once the renewal invoice is issued, press “Change the billing period to …” on it, and a new invoice is issued for the period you choose, with no proration for the current period. |
 | 8 | كيف ألغي اشتراك مركزي؟ | يسري الإلغاء في نهاية المدة المدفوعة. بعدها تبقى بياناتك متاحة للعرض والتصدير ثلاثين يومًا. | How do I cancel? | Cancellation takes effect at the end of the paid period. After that your data stays available to view and export for thirty days. |
 | 9 | هل يمكن استرداد ما دفعته؟ | تشرح سياسة الاسترداد متى يحق لك استرداد ما دفعته وكيف تطلبه. | Can I get a refund? | The refund policy explains when you can get your money back and how to ask for it. |
 | 10 | هل يتغير السعر بعدد الطلاب أو المستخدمين؟ | لا. السعر ثابت لكل مركز، مهما كان عدد طلابه. | Does the price depend on students or users? | No. The price is flat per center, whatever its size. |

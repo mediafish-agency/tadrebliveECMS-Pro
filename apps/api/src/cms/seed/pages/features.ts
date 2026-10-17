@@ -214,8 +214,8 @@ const FEATURES: FeatureCopy[] = [
     faq: [
       ['هل تحتاج المحادثات إلى واتساب للأعمال؟', 'نعم. تعمل بعد ربط رقم مركزك على واتساب للأعمال وتفعيل المحادثات من إعداداته.',
         'Do the chats need WhatsApp Business?', 'Yes. They work once your center’s WhatsApp Business number is connected and conversations are turned on in its settings.'],
-      ['هل يرى المدرس المحادثات؟', 'لا. تظهر لمالك المركز ومدير المركز والسكرتير فقط، ولا تظهر لأي مدرس مهما كانت صلاحياته.',
-        'Can teachers see the chats?', 'No. They show to the center’s owner, its administrator and the secretary only, never to a teacher, whatever their permissions.'],
+      ['هل يرى المدرس المحادثات؟', 'لا. تظهر افتراضيًا لمالك المركز ومدير المركز والسكرتير، ولا تظهر لأي مدرس مهما كانت صلاحياته.',
+        'Can teachers see the chats?', 'No. By default they show to the center’s owner, its administrator and the secretary, and never to a teacher, whatever their permissions.'],
       ['هل تُدفع رسوم إضافية؟', 'لا، المحادثات مشمولة في الباقة. وتحاسب Meta مركزك على رسائل القوالب حسب أسعارها.',
         'Is there an extra fee?', 'No, the chats are included in the plan. Meta charges your center for template messages at its own prices.'],
     ],
@@ -320,7 +320,7 @@ const FEATURES: FeatureCopy[] = [
     faq: [
       ['كيف أضيف مستخدمًا؟', 'من «إعدادات المركز» ← «المستخدمون»؛ تظهر كلمة المرور مرة واحدة لترسلها إليه.',
         'How do I add a user?', 'From “Center settings” → “Users”; the password is shown once for you to send them.'],
-      ['هل يمكن إيقاف حساب مؤقتًا؟', 'نعم، بـ«إيقاف الحساب»، ثم «تفعيل الحساب» متى أردت.', 'Can I suspend an account?', 'Yes, with “Deactivate account”, and reactivate it whenever you like.'],
+      ['هل يمكن إيقاف حساب مؤقتًا؟', 'نعم، بـ«إيقاف الحساب»، ثم «تفعيل الحساب» متى أردت.', 'Can I suspend an account?', 'Yes, with “Disable account”, then “Enable account” whenever you like.'],
     ],
     tryName: ['الأدوار والصلاحيات', 'roles and permissions'],
     seo: ['الأدوار والصلاحيات', 'المالك ومدير المركز والسكرتير والمحاسب والمدرس والمساعد، ولكل دور صلاحياته. المدرس يرى مجموعاته فقط دون المبالغ.',

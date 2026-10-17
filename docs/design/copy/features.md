@@ -212,7 +212,7 @@ below are printed from the seed, so they stay in step).
 - **صور ومستندات ورسائل صوتية** — تصل الصور والمستندات والرسائل الصوتية والفيديو والموقع، وترسل صورة أو مستندًا مع تعليق. تُحفظ الملفات في مساحة خاصة لا يصل إليها إلا مستخدمو المركز المصرّح لهم.
 - **نافذة الرد والقوالب** — تبقى نافذة الرد مفتوحة 24 ساعة بعد آخر رسالة من ولي الأمر، وبعدها تتابع المحادثة بقالب اعتمدته Meta. وتبدأ محادثة جديدة مع أي طالب بقالب «بدء محادثة».
 - **إيقاف الرسائل وحذف المحادثة** — كلمة «إيقاف» من ولي الأمر توقف الرسائل إلى رقمه، ويمكن لفريقك إيقافها أيضًا. وتُحذف المحادثة بضغطة، أو تلقائيًا بعد 12 شهرًا من آخر رسالة.
-- **FAQ:** «هل تحتاج المحادثات إلى واتساب للأعمال؟» — نعم. تعمل بعد ربط رقم مركزك على واتساب للأعمال وتفعيل المحادثات من إعداداته. / «هل يرى المدرس المحادثات؟» — لا. تظهر لمالك المركز ومدير المركز والسكرتير فقط، ولا تظهر لأي مدرس مهما كانت صلاحياته. / «هل تُدفع رسوم إضافية؟» — لا، المحادثات مشمولة في الباقة. وتحاسب Meta مركزك على رسائل القوالب حسب أسعارها.
+- **FAQ:** «هل تحتاج المحادثات إلى واتساب للأعمال؟» — نعم. تعمل بعد ربط رقم مركزك على واتساب للأعمال وتفعيل المحادثات من إعداداته. / «هل يرى المدرس المحادثات؟» — لا. تظهر افتراضيًا لمالك المركز ومدير المركز والسكرتير، ولا تظهر لأي مدرس مهما كانت صلاحياته. / «هل تُدفع رسوم إضافية؟» — لا، المحادثات مشمولة في الباقة. وتحاسب Meta مركزك على رسائل القوالب حسب أسعارها.
 
 **EN**
 
@@ -226,7 +226,7 @@ below are printed from the seed, so they stay in step).
 - **Photos, documents and voice messages** — Photos, documents, voice messages, videos and locations arrive, and you can send a photo or a document with a caption. Files are kept in private storage that only the center’s authorized users can reach.
 - **The reply window and templates** — The reply window stays open for 24 hours after the parent’s last message; after that, the conversation continues with a template Meta approved. You start a new conversation with any student with the “Start a conversation” template.
 - **Stopping messages, deleting a chat** — The word “إيقاف” (stop) from a parent stops messages to their number, and your team can stop them too. A conversation is deleted in one tap, or automatically 12 months after its last message.
-- **FAQ:** “Do the chats need WhatsApp Business?” — Yes. They work once your center’s WhatsApp Business number is connected and conversations are turned on in its settings. / “Can teachers see the chats?” — No. They show to the center’s owner, its administrator and the secretary only, never to a teacher, whatever their permissions. / “Is there an extra fee?” — No, the chats are included in the plan. Meta charges your center for template messages at its own prices.
+- **FAQ:** “Do the chats need WhatsApp Business?” — Yes. They work once your center’s WhatsApp Business number is connected and conversations are turned on in its settings. / “Can teachers see the chats?” — No. By default they show to the center’s owner, its administrator and the secretary, and never to a teacher, whatever their permissions. / “Is there an extra fee?” — No, the chats are included in the plan. Meta charges your center for template messages at its own prices.
 
 ## 8. Center website (`/features/center-website`) — «جديد»
 
@@ -328,7 +328,7 @@ below are printed from the seed, so they stay in step).
 - **Permissions per screen** — View, add, edit, delete, import and export on every screen, plus special permissions such as collecting payments, refunds and sending messages. You can also create your own roles.
 - **Teachers see their own groups** — Teachers take attendance and enter marks for their groups, and never see dues or payments on any screen.
 - **An account per device** — A separate account for each reception screen, and a self check-in account that can open only the self check-in page.
-- **FAQ:** “How do I add a user?” — From “Center settings” → “Users”; the password is shown once for you to send them. / “Can I suspend an account?” — Yes, with “Deactivate account”, and reactivate it whenever you like.
+- **FAQ:** “How do I add a user?” — From “Center settings” → “Users”; the password is shown once for you to send them. / “Can I suspend an account?” — Yes, with “Disable account”, then “Enable account” whenever you like.
 
 ## 12. Import and export (`/features/import-export`)
 

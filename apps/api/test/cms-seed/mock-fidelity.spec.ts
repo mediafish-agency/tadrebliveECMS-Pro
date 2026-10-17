@@ -113,6 +113,9 @@ const NOT_SEEDED: Record<string, string[]> = {
     // in the read-only step only (paywall-shell.ts); the Fawry answer quotes the page as «اشتراك المركز»
     'يُغلق الحساب', 'ويبقى بإمكان مالك المركز الدخول والدفع وتصدير البيانات. لا نحذف بيانات أي مركز تلقائيًا.',
     'من صفحة اشتراك المركز يفتح لك رابط دفع آمن عبر فوري: ببطاقة بنكية، أو بمحفظة إلكترونية، أو برقم مرجعي تدفعه في أي منفذ من منافذ فوري أو من تطبيق myFawry.',
+    // pricing FAQ 7 (integration QA): the owner switches the billing period on the open renewal invoice
+    // («تغيير دورة الدفع إلى …», open-invoice.card.ts), not «في أي وقت»
+    'نعم، في أي وقت. يسري التغيير من التجديد التالي، دون حساب فروق عن المدة الحالية.',
   ],
 };
 const EXCEPTIONS = new Set(Object.values(NOT_SEEDED).flat());

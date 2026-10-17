@@ -124,7 +124,7 @@ export const PRICING_PAGE: SeedPage = {
       // online payment through Odoo's pay page with Fawry (docs/BILLING.md §1): the four methods
       section('pricingpay', 'pricing', 'payments', {
         title: l('ادفع بالطريقة التي تناسبك', 'Pay the way that suits you'),
-        subtitle: l('تدفع من صفحة الدفع الآمنة عبر فوري، وتصلك فاتورة بكل دفعة.', 'You pay on Fawry’s secure payment page and get an invoice for every payment.'),
+        subtitle: l('تدفع من صفحة الدفع الآمنة عبر فوري، وتصلك فاتورة بكل دفعة.', 'You pay on a secure payment page through Fawry and get an invoice for every payment.'),
         showToggle: false,
         defaultPeriod: 'month',
         planCodes: [],
@@ -160,8 +160,8 @@ export const PRICING_PAGE: SeedPage = {
             'Does my center’s subscription renew automatically?', 'We never charge you automatically. The renewal invoice reaches you seven days before a monthly period ends, or fourteen days before a yearly one, with a payment link.'),
           qa('ماذا لو تأخرت في دفع التجديد؟', 'يعمل مركزك كالمعتاد سبعة أيام بعد نهاية المدة، ثم يصبح للقراءة فقط، ولا يُغلق إلا بعد ذلك. ويستطيع مالك المركز الدفع في أي وقت ليعود كل شيء كما كان.',
             'What if I pay the renewal late?', 'Your center works as usual for seven days after the period ends, then becomes read-only, and is closed only after that. The center owner can pay at any time to restore everything.'),
-          qa('هل يمكنني التحويل من الشهري إلى السنوي؟', 'نعم، في أي وقت. يسري التغيير من التجديد التالي، دون حساب فروق عن المدة الحالية.',
-            'Can I switch from monthly to yearly?', 'Yes, at any time. The change applies from the next renewal, with no proration for the current period.'),
+          qa('هل يمكنني التحويل من الشهري إلى السنوي؟', 'نعم، ويسري التغيير من التجديد التالي: عند صدور فاتورة التجديد اضغط «تغيير دورة الدفع إلى …» عليها، فتصدر فاتورة جديدة للدورة التي تختارها، دون حساب فروق عن المدة الحالية.',
+            'Can I switch from monthly to yearly?', 'Yes, from the next renewal: once the renewal invoice is issued, press “Change the billing period to …” on it, and a new invoice is issued for the period you choose, with no proration for the current period.'),
           qa('كيف ألغي اشتراك مركزي؟', 'يسري الإلغاء في نهاية المدة المدفوعة. بعدها تبقى بياناتك متاحة للعرض والتصدير ثلاثين يومًا.',
             'How do I cancel?', 'Cancellation takes effect at the end of the paid period. After that your data stays available to view and export for thirty days.'),
           qa('هل يمكن استرداد ما دفعته؟', 'تشرح [سياسة الاسترداد](/legal/refund) متى يحق لك استرداد ما دفعته وكيف تطلبه.',

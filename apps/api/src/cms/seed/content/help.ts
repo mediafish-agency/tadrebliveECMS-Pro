@@ -791,7 +791,7 @@ export const HELP_ARTICLES: readonly SeedArticle[] = [
         '',
         '### Who can send',
         '',
-        '- Absence and fees messages: users with the “Send WhatsApp messages” permission.',
+        '- Absence and fees messages: users with the “Send WhatsApp reminders” permission.',
         '- Marks and results messages: users allowed to send results, and teachers for their own groups.',
         '- Teachers never see dues and never send fees messages.',
         '',
