@@ -1,8 +1,9 @@
 # Files Caddy serves straight from disk. {args[0]} = the directory.
 
 # Uploaded media (docs/SAAS-DESIGN.md §5.3, §8.3): content-addressed images under FILES_DIR (the API writes
-# p/<aa>/<sha256>-<w>.<ext>; Phase 3: t<tenantId>/…), on every host. Only PNG, JPEG and WebP names of letters, digits,
-# `_` and `-` (no dot file, no directory, no other type); a name never changes content, so a hit is immutable. A file
+# p/<aa>/<sha256>-<w>.<ext>; Phase 3: t<tenantId>/…), on every host. Only PNG, JPEG and WebP names (Phase 7, P7-C: and
+# the platform's MP4 videos, served with Range support by file_server) of letters, digits, `_` and `-` (no dot file, no
+# directory, no other type); a name never changes content, so a hit is immutable. A file
 # is never run or framed: `nosniff` (common.caddy) and a CSP of `default-src 'none'; sandbox`. A miss is a plain 404
 # that is not cached (an upload in flight shows up at its next request), never the SPA.
 # Phase 5 (docs/OPS.md §12.4): a stored media name (`p/<aa>/<sha256>-<w|og>.<ext>`, `t<id>/<aa>/<sha256>-<w|og|logo>.
@@ -15,14 +16,14 @@
 		root * {args[0]}
 		header Content-Security-Policy "default-src 'none'; sandbox"
 		@media {
-			path_regexp media ^/[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*\.(webp|jpe?g|png)$
+			path_regexp media ^/[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*\.(webp|jpe?g|png|mp4)$
 			file
 		}
 		handle @media {
 			header Cache-Control "public, max-age=31536000, immutable"
 			file_server
 		}
-		@mediaMiss path_regexp mediaMiss ^/(p|t[1-9][0-9]{0,9})/[0-9a-f]{2}/[0-9a-f]{64}-([1-9][0-9]{0,4}|og|logo)\.(webp|jpg|png)$
+		@mediaMiss path_regexp mediaMiss ^/(p|t[1-9][0-9]{0,9})/[0-9a-f]{2}/[0-9a-f]{64}-([1-9][0-9]{0,4}|og|logo)\.(webp|jpg|png|mp4)$
 		handle @mediaMiss {
 			import files_miss
 		}
