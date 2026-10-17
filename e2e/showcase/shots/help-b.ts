@@ -178,7 +178,7 @@ export const HELP_SHOTS_B: Shot[] = [
   },
   {
     key: 'help.portal.step6', role: 'guardian', path: '/portal/login', views: PHONE, wait: tid('portal-phone'),
-    prepare: async (k) => { await portalByLink(k); },
+    prepare: async (k) => { await portalByLink(k); await reveal(k, tid('portal-notice-accept'), 'center'); },
     highlights: [{ target: tid('portal-notice-accept'), step: 3 }],
     alt: { ar: 'إشعار الخصوصية عند أول دخول، ثم «موافق»', en: 'The privacy notice at the first sign-in, then I agree' },
   },

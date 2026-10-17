@@ -16,9 +16,9 @@ import { posCard } from './features.js';
 
 const VIEW_NO: Record<string, number> = { 'ar-desk': 1, 'en-desk': 2, 'ar-phone': 3, 'en-phone': 4 };
 
-/** The signup's first step, filled (a mobile of its own per view: 0100000 4<view><n>). */
-async function signupDetails(k: ShotKit): Promise<string> {
-  const phone = `010000040${VIEW_NO[k.view]}${String(Date.now() % 10)}`;
+/** The signup's first step, filled (a mobile of its own per view and step: 0100000 40<view><step>). */
+async function signupDetails(k: ShotKit, n = 1): Promise<string> {
+  const phone = `010000040${VIEW_NO[k.view]}${n}`;
   await k.tid('signup-owner-name').fill(k.t('محمد عبد الرحيم', 'Mohamed Abdelrahim'));
   await k.tid('signup-phone').fill(phone);
   await k.tid('signup-terms').check();
@@ -45,8 +45,8 @@ async function otpOf(phone: string, since: number): Promise<string> {
 }
 
 /** Steps 1 → 2 of the signup: details sent, the code screen. */
-async function signupToOtp(k: ShotKit): Promise<string> {
-  const phone = await signupDetails(k);
+async function signupToOtp(k: ShotKit, n: number): Promise<string> {
+  const phone = await signupDetails(k, n);
   const since = Date.now();
   await k.tid('signup-start').click();
   await k.tid('signup-otp').waitFor({ timeout: 30_000 });
@@ -119,14 +119,14 @@ export const HELP_SHOTS_A: Shot[] = [
   },
   {
     key: 'help.create-your-center.step2', role: 'public', host: 'platform', path: '/signup', views: DESK, wait: tid('signup-owner-name'),
-    prepare: async (k) => { const code = await signupToOtp(k); await k.tid('signup-otp').fill(code.slice(0, 5)); await k.settle(); },
+    prepare: async (k) => { const code = await signupToOtp(k, 2); await k.tid('signup-otp').fill(code.slice(0, 5)); await k.settle(); },
     highlights: [{ target: tid('signup-otp'), step: 2 }],
     alt: { ar: 'إدخال الرمز المكوّن من 6 أرقام الذي وصل في رسالة نصية', en: 'Typing the 6-digit code that arrived by text message' },
   },
   {
     key: 'help.create-your-center.step3', role: 'public', host: 'platform', path: '/signup', views: DESK, wait: tid('signup-owner-name'),
     prepare: async (k) => {
-      const code = await signupToOtp(k);
+      const code = await signupToOtp(k, 3);
       await k.tid('signup-otp').fill(code);
       await k.tid('signup-center-name-ar').waitFor({ timeout: 30_000 });
       await k.tid('signup-center-name-ar').fill('مركز الأمل التعليمي');

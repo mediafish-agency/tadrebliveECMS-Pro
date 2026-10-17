@@ -102,9 +102,9 @@ const CLIPS: Clip[] = [
       await beat(c.page, 900);
       await typeSlowly(c.page.locator(tid('chat-text')), 'وصلت الشهادة، شكرًا لحضرتك. نتمنى له الشفاء العاجل.', 45);
       await beat(c.page, 400);
-      await c.page.locator(tid('chat-text')).press('Enter');
-      await c.page.locator('[data-tick="delivered"], [data-tick="read"]').last().waitFor({ timeout: 30_000 });
-      await beat(c.page, 1000);
+      await pointAndClick(c.page, c.page.locator(tid('chat-send')));
+      await c.page.locator(tid('chat-thread')).getByText('وصلت الشهادة، شكرًا لحضرتك').waitFor({ timeout: 20_000 });
+      await beat(c.page, 2200);
     },
     alt: { ar: 'الرد على ولي أمر من «محادثات واتساب»: الرسالة تخرج من رقم المركز وتُسلَّم', en: 'Answering a parent from WhatsApp chats: the message leaves from the center’s number and is delivered' },
   },
@@ -116,7 +116,8 @@ const CLIPS: Clip[] = [
       const now = new Date();
       const hm = (d: Date) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
       const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(now);
-      await api.post('/api/m/session', { groupId: c.facts.groups['phys12'], date: today, startTime: hm(new Date(now.getTime() - 300_000)), endTime: hm(new Date(now.getTime() + 4_800_000)), kind: 'makeup' });
+      const end = hm(new Date(now.getTime() + 4_800_000)) < hm(now) ? '23:59' : hm(new Date(now.getTime() + 4_800_000));
+      await api.post('/api/m/session', { groupId: c.facts.groups['phys12'], date: today, startTime: hm(new Date(now.getTime() - 300_000)), endTime: end, kind: 'makeup' });
       await c.page.goto(`${CENTER_URL}/kiosk`);
       await c.page.locator(tid('kiosk-prompt')).waitFor();
     },
@@ -202,9 +203,11 @@ const CLIPS: Clip[] = [
       await beat(c.page, 700);
       await pointAndClick(c.page, c.page.locator(tid('cms-publish')));
       const now = c.page.locator(tid('cms-publish-now'));
-      if (await now.isVisible().catch(() => false)) { await beat(c.page, 600); await pointAndClick(c.page, now); }
-      await c.page.locator(tid('cms-status')).waitFor();
-      await beat(c.page, 1500);
+      await now.waitFor({ timeout: 15_000 });
+      await beat(c.page, 700);
+      await pointAndClick(c.page, now);
+      await now.waitFor({ state: 'hidden', timeout: 20_000 });
+      await beat(c.page, 1800);
     },
     alt: { ar: 'تعديل نص في صفحة الموقع الرئيسية ثم «نشر»: يظهر التعديل للزوار مباشرة', en: 'Editing a line of the site’s home page, then Publish: visitors see it at once' },
   },

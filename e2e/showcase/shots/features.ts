@@ -30,8 +30,10 @@ export async function kioskSession(k: ShotKit): Promise<number> {
   const now = new Date();
   const hm = (d: Date) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
   const start = new Date(now.getTime() - 5 * 60_000);
-  const end = new Date(now.getTime() + 80 * 60_000);
-  if (hm(end) < hm(start)) throw new Error('the kiosk shots need a session within one Cairo day: run them before 22:30');
+  // up to 80 minutes, never past the Cairo day's last minute (a session lies within one day)
+  let end = new Date(now.getTime() + 80 * 60_000);
+  if (hm(end) < hm(start)) end = new Date(Date.parse(`${new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(now)}T23:59:00+03:00`));
+  if (hm(end) <= hm(now)) throw new Error('the kiosk shots need a session around now within one Cairo day: not in the day\'s last minutes');
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(now);
   const s = await api.post<{ id: number }>('/api/m/session', { groupId: k.facts.groups['phys12'], date: today, startTime: hm(start), endTime: hm(end), kind: 'makeup' });
   (k.stage as unknown as { tempSession?: number }).tempSession = s.id;

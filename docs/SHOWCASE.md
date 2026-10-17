@@ -83,7 +83,9 @@ Views: `ar-desk`, `en-desk` (1440 × 900 CSS px at 2x), `ar-phone`, `en-phone` (
 Chrome user agent); Cairo time. `SHOWCASE_ONLY=feat.attendance,help.portal` limits a run to the keys that start so.
 
 For every shot (`e2e/showcase/shots.spec.ts`):
-- the page's clock is the **scene**: the anchor day at 10:30, Cairo (`clock.install`, then `setSystemTime` back to 10:30 before every shot: a running clock, so debounced screens still answer); reduced motion;
+- the page's clock is the **scene**: the anchor day at 10:30, Cairo (`clock.install`, then `setSystemTime` back to 10:30
+  before every shot: a running clock, so debounced screens still answer); a signed-in context is renewed after 8 minutes
+  (the access token lives 15); reduced motion;
 - signed in once per role and view (the staff user's saved language is replaced by the view's in the auth answers,
   nothing is saved);
 - the network is **settled** as `scripts/dev/screens.mjs` does (no request in flight for 500 ms; the notifications
@@ -98,8 +100,10 @@ For every shot (`e2e/showcase/shots.spec.ts`):
   - one-time tokens in links (`/r/…` receipts, so the receipt's **QR code** is re-rendered from a fixed link; `/s/…`
     results; `/portal/login#t=…`; the WhatsApp webhook path; the webhook verify token) → fixed look-alikes;
   - the seed's clock: everything the seed did «today» happened during its run (a minute of real time, any hour); those
-    instants are laid out over the anchor's morning (08:40 → 10:20, order kept; a day after them stays a day after,
-    for WhatsApp's reply window) and anything newer (made during the capture) reads as 10:30;
+    instants are laid out over the anchor's morning by the seed's step — step *i* from 08:40 + 6 *i* minutes (the
+    attendance ≈ 09:22, the desk's payments ≈ 09:28, WhatsApp ≈ 09:40, the website ≈ 09:52 …), plus the whole minutes
+    since the step began; a day after them stays a day after (WhatsApp's reply window); anything newer (made during
+    the capture) reads as 10:30;
 - the PNG (`page.screenshot`, device scale, animations off); a console error fails the shot.
 
 ### 2.4 The clips — `--project=clips`, then `npx tsx scripts/showcase/encode.ts`
@@ -152,8 +156,13 @@ the same pictures — with these exceptions:
 - **The server's «today».** The API and Postgres decide what is today, what is overdue and a session's phase by their
   own clock; the anchor should be the day of the capture (the seed warns otherwise). Another day = other dates
   everywhere, by design.
-- **Instants of the run.** present.ts maps the seed's instants onto the morning by their position in the run, rounded to
-  the minute: a step that took a little longer on one run can move a shown time by a minute.
+- **Instants of the run.** present.ts maps the seed's instants onto the morning by the step they belong to plus the
+  whole minutes since the step began: a step that runs longer than a minute on one run can move a shown time by a
+  minute.
+- **The order of the views.** The views share one center: a payment collected in `ar-desk` shows in `en-phone`'s
+  dashboard totals. A rerun in the same order (run.sh) gives the same totals; another order other totals.
+- **Server-computed «next» things** (the portal's next session, a dashboard's «live now») follow the server's real clock
+  when they are computed on the server.
 - **The kiosk's scan** (`feat.attendance.kiosk-ok`, the `kiosk-scan` clip) runs on the real clock: the device checks
   in by the server's time, so the shot carries the run's hour.
 - **The notification counter** grows during a run (each collection, check-in or message notifies): a badge may differ

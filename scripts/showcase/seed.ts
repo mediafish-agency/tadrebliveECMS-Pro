@@ -49,7 +49,12 @@ const l = (ar: string, en: string): L => ({ ar, en });
 const monthOf = (d: string) => `${d.slice(0, 7)}-01`;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let stepNo = 0;
-const step = (what: string) => console.log(`\n[${++stepNo}] ${what}`);
+/** when each step began (real time): lib/present.ts gives each step its own minutes of the anchor's morning */
+const stepTimes: string[] = [];
+const step = (what: string) => {
+  stepTimes.push(new Date().toISOString());
+  console.log(`\n[${++stepNo}] ${what}`);
+};
 
 /** the day the data starts: eight weeks before the anchor */
 const START = addDays(ANCHOR, -56);
@@ -699,11 +704,11 @@ async function main(): Promise<void> {
   }
 
   // the students the shots act on (one per view where a shot changes data: the desk's collection, the kiosk's scan)
-  const actors = kids.filter((k) => k.grade === 'sec3' && k.payPattern === 'oct_due' && !k.plan);
-  ['collect.ar-desk', 'collect.en-desk', 'collect.ar-phone', 'collect.en-phone', 'collect.clip'].forEach((key, n) => {
-    const k = actors[n % actors.length];
-    if (k) facts.students[key] = k.id!;
-  });
+  // students who owe this month and nobody else acts on: one per view of the desk's collection, and one for its clip
+  const taken = new Set(Object.values(facts.students));
+  const actors = kids.filter((k) => ['oct_due', 'sep_oct_due'].includes(k.payPattern) && !k.plan && !k.sibling && !taken.has(k.id!) && k.id !== leaver.id);
+  if (actors.length < 5) throw new Error(`only ${actors.length} students owe this month: the collection actors need 5`);
+  ['collect.ar-desk', 'collect.en-desk', 'collect.ar-phone', 'collect.en-phone', 'collect.clip'].forEach((key, n) => { facts.students[key] = actors[n]!.id!; });
   const runners = kids.filter((k) => k.groups.includes('phys12')).slice(11);
   ['kiosk.ar-desk', 'kiosk.en-desk', 'kiosk.clip', 'absence.clip'].forEach((key, n) => { if (runners[n]) facts.students[key] = runners[n]!.id!; });
   facts.students['sample'] = sec3[0]!.id!;
@@ -713,7 +718,7 @@ async function main(): Promise<void> {
   ['portal.ar-phone', 'portal.en-phone', 'portalFeat.ar-phone', 'portalFeat.en-phone', 'portal.clip'].forEach((key, n) => { facts.students[key] = elders[n]!.id!; });
   facts.students['installments'] = kids.find((k) => k.plan === 'installments')!.id!;
 
-  facts.clock = { start: seedStart, end: new Date().toISOString() };
+  facts.clock = { start: seedStart, end: new Date().toISOString(), steps: stepTimes };
   mkdirSync(OUT, { recursive: true });
   writeFileSync(resolve(OUT, 'seed.json'), JSON.stringify(facts, null, 2));
   await closeArt();

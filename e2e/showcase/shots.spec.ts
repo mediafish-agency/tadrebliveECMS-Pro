@@ -35,15 +35,22 @@ test('shots', async ({ browser }, info) => {
   test.skip(!shots.length, `no shot for ${view}`);
   const dir = resolve(OUT, 'shots', view);
   mkdirSync(dir, { recursive: true });
-  const stages = new Map<Role, Stage>();
+  const stages = new Map<Role, Stage & { opened?: number }>();
   let ownerApi: Api | null = null;
+  let ownerAt = 0;
+  /** a context is renewed after 8 minutes (the access token lives 15; a long-lived page also slows down) */
+  const FRESH_MS = 8 * 60_000;
   const records: ShotRecord[] = [];
   const failures: string[] = [];
   try {
     for (const shot of shots) {
       await test.step(shot.key, async () => {
         let stage = stages.get(shot.role);
-        if (!stage) stages.set(shot.role, (stage = await openStage(browser, info, facts, shot.role)));
+        if (stage && Date.now() - (stage.opened ?? 0) > FRESH_MS && shot.role !== 'guardian' && shot.role !== 'public') {
+          await stage.ctx.close().catch(() => undefined);
+          stage = undefined;
+        }
+        if (!stage) stages.set(shot.role, (stage = Object.assign(await openStage(browser, info, facts, shot.role), { opened: Date.now() })));
         const host: Host = shot.host ?? (shot.role === 'trial-owner' ? 'trial' : shot.role === 'fawry-owner' ? 'fawry' : 'center');
         const kit: ShotKit = {
           page: stage.page, stage, facts, view, lang, device: deviceOf(view),
@@ -55,7 +62,11 @@ test('shots', async ({ browser }, info) => {
           },
           settle: () => settle(stage!),
           tid: (id) => stage!.page.getByTestId(id),
-          owner: async () => (ownerApi ??= await Api.login(CENTER_URL, facts.users.owner.login, STAFF_PASSWORD)),
+          owner: async () => {
+            if (ownerApi && Date.now() - ownerAt > FRESH_MS) { await ownerApi.dispose(); ownerApi = null; }
+            if (!ownerApi) { ownerApi = await Api.login(CENTER_URL, facts.users.owner.login, STAFF_PASSWORD); ownerAt = Date.now(); }
+            return ownerApi;
+          },
           actor: (role) => facts.students[`${role}.${view}`] ?? facts.students[role] ?? 0,
         };
         stage.errors.length = 0;

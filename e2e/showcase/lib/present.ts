@@ -8,8 +8,9 @@
  *  - One-time tokens in links (`/r/<token>` receipts, `/s/<token>` results, `/portal/login#t=<token>`) become fixed
  *    look-alike tokens, numbered by first appearance: the receipt QR and the link texts render the same on every run.
  *  - The seed's clock: everything the seed did «today» happened during its run (a minute or two of real time, any hour).
- *    Those instants are laid out over the anchor day's morning (08:40 → 10:20, order kept), anything newer (made during
- *    the capture) reads as the scene's time (10:30). Timestamps outside the run (dates, period ends, expiries) are kept.
+ *    Those instants are laid out over the anchor day's morning by the seed's STEP (step i from 08:40 + 6 i minutes:
+ *    the attendance ~09:22, the payments ~09:28, WhatsApp ~09:40 …), anything newer (made during the capture) reads as
+ *    the scene's time (10:30). Timestamps outside the run (dates, period ends, expiries) are kept.
  *  - The staff user's saved language is the view's (the auth answers are rewritten; nothing is saved: PATCH
  *    /api/settings/me is answered locally), as scripts/dev/screens.mjs does.
  */
@@ -59,16 +60,28 @@ export function presenter(facts: SeedFacts, lang: 'ar' | 'en'): Presenter {
   const tokens = new Map<string, string>();
   const start = Date.parse(facts.clock.start) - 60_000;
   const end = Date.parse(facts.clock.end) + 1_000;
+  const steps = (facts.clock.steps ?? []).map((x) => Date.parse(x));
   const morning = Date.parse(`${facts.anchor}T08:40:00+03:00`);
-  const span = 100 * 60_000; // 08:40 → 10:20
+  const STEP_MIN = 6;
   const scene = Date.parse(`${facts.anchor}T${SCENE_TIME}:00+03:00`);
   void lang;
+  /**
+   * An instant of the seed's run → the anchor's morning: step i owns the minutes from 08:40 + 6 i on; inside a step the
+   * whole minutes since the step began are added (at most 5), so a rerun shows the same times unless a step's length
+   * crosses a minute.
+   */
+  const at = (t: number): number => {
+    let i = 0;
+    while (i + 1 < steps.length && steps[i + 1]! <= t) i++;
+    const from = steps[i] ?? start;
+    const within = Math.min(STEP_MIN - 1, Math.max(0, Math.floor((t - from) / 60_000)));
+    return morning + (i * STEP_MIN + within) * 60_000;
+  };
   const time = (s: string): string => {
     const m = ISO_TS.exec(s);
     if (!m) return s;
     const t = Date.parse(s.replace(' ', 'T').replace(/([+-]\d{2})$/, '$1:00'));
     if (!Number.isFinite(t) || t < start) return s;
-    const at = (x: number) => morning + Math.round(((x - start) / (end - start)) * span / 60_000) * 60_000;
     // a day after an instant of the run (the WhatsApp reply window): a day after its morning time
     if (t >= start + DAY && t <= end + DAY) return new Date(at(t - DAY) + DAY).toISOString();
     const now = Date.now();

@@ -85,8 +85,11 @@ export interface SeedFacts {
   guardians: Record<string, string>;
   site: { pages: { id: number; kind: string; path: string }[]; courses: string[]; teachers: string[] };
   invoiceRef: string | null;
-  /** the seed's run (real time): lib/present.ts lays these instants out on the anchor's morning, before the scene's time */
-  clock: { start: string; end: string };
+  /**
+   * the seed's run (real time) and when each of its steps began: lib/present.ts gives step i the anchor's morning from
+   * 08:40 + 6 i minutes on, so the times shown depend on the step, not on how long the run took
+   */
+  clock: { start: string; end: string; steps: string[] };
 }
 
 export function readFacts(): SeedFacts {
