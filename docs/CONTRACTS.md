@@ -3333,14 +3333,17 @@ must report no change).
   `ecms_ft` with analytics consent (removed on withdrawal), `/signup` links decorated on click. **No `generate_lead`
   beacon any more** (the server sends it). Size: 9.5 KB gzip minified (budget 15).
 - **`site-tags.js` (new, Angular global `site-tags`, inject false):** the vendors' bootstraps (no inline script);
-  1.8 KB gzip (budget 6).
+  1.8 KB gzip (budget 6). Both loaders assign `script.src` through a Trusted Types policy (`ecms-site`: only
+  `/site-tags.js?v=`; `ecms-tags`: only the three vendor script URLs), so the tag pages' report-only
+  `require-trusted-types-for 'script'` reports the vendors' own sinks, never ours.
 - **SPA:** `signup-context.ts` `readSessionUtm`, `readFirstTouch` (analytics consent only), the three click ids;
   `signup.store.ts` `init(query, cookies, storage = browserStorage())` → `utm = readUtm(query) ?? readSessionUtm()`,
   `utmFirst`. Console: `consent-analytics.page.ts` (master switch saved at once after a confirmation; four vendor
   sections with id, switch, write-only key, test code, checklist; the marketing-pages-only note), the dashboard card,
   the health section.
 - **Consent v2 texts:** `site-kit/i18n.ts` defaults and `docs/design/copy/consent.md` only (the deck). The published
-  CMS copy (`cms/seed`, cms-sync) and the legal texts are WP-E's / the lawyer's.
+  CMS copy (`cms/seed`, cms-sync) and the legal texts are WP-E's / the lawyer's. The deck keeps the seed's version 1
+  texts in a «Version 1» table so `deck-sync.spec` stays green until WP-E moves the seed to version 2 (then drop it).
 
 ### Cross-WP edits (small, separate hunks)
 - `commerce/commerce.module.ts` (A1's): `ServerEvents` provided and exported.
@@ -3371,3 +3374,23 @@ must report no change).
 - **TikTok `Lead` / `Purchase`** instead of `SubmitForm` / `CompletePayment` (TikTok's current names).
 - **Marketing-only consent** reaches Meta / TikTok (server and browser); GA4 still needs analytics consent.
 - **A wa.me click** counts only with consent; GA4 `whatsapp_click` by gtag when loaded, else by the server.
+
+### Gates (P7-B, 2026-10-17; door on :4482, `ecms_platform_p7b`)
+- **Typecheck:** shared + API (`npm run typecheck` equivalent), the SPA (`tsconfig.app.json`), the site scripts
+  (`tsconfig.site.json`), e2e — clean. (`tsconfig.spec.json` has 79 pre-existing errors in untouched specs: node types.)
+- **vitest (full, `--maxWorkers=4`, `GIT_CONFIG_*` safe.directory for the git specs):** 450 files passed, 1 skipped;
+  4790 tests passed, 15 skipped, **0 failed** (568 s).
+- **Door e2e:** marketing, links-regression, site-internal, signup, admin-console, **tracking (6)**, **utm (4)** —
+  38 passed together.
+- **Lighthouse mobile** (median of 3, simulated Slow 4G / 4× CPU): tags OFF (the repo script) `/` 98, `/pricing` 100
+  (a11y / BP / SEO 100); tags ON with the vendors stubbed (consent cookie in the profile, the vendor hosts mapped to a
+  local HTTPS stub; `.tmp/qa/lh-profile.mjs`) `/` 99, `/pricing` 99, BP 100, LCP 1.88 / 1.73 s, CLS 0. **Measured by
+  accident with the REAL vendor scripts** (the first try's resolver rules did not apply; fake ids, no personal data):
+  `/` 82, `/pricing` 77, BP 73 (third-party cookies, the vendors' console errors), TBT 0.7–1.1 s, LCP unchanged — the
+  owner should expect lab scores in that range once the tags are on (the tags load after `load` + idle, so LCP / CLS
+  hold).
+- **axe:** `scripts/test/axe.mjs --spa` 0 serious / critical on 48 runs; the changed console pages
+  (consent-analytics, dashboard, health; 390 / 1440) 0 serious but the shell's user-menu trigger
+  (`label-content-name-mismatch`, `core/layout/user-menu.ts`, pre-existing on every console page).
+- **Budgets:** site.js 9.3 KB gzip (15), site-tags.js 1.8 KB (6) — built bundles; `tracking-tags.spec` checks them.
+
