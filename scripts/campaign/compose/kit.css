@@ -1,0 +1,93 @@
+/* The campaign kit's compositions (scripts/campaign/render.ts): the site's identity (apps/web/src/site/_signal-pro.scss —
+   ink, paper, the one red), Rubik self-hosted from the repo's own @fontsource-variable/rubik (HarfBuzz shaping in
+   Chrome), RTL first with logical properties; every size in CSS px of the composition. */
+@import url('/fontsource/index.css');
+
+:root {
+  --ink: #2b2b2b;
+  --ink-2: #363636;
+  --charcoal: #444444;
+  --signal: #dc0022;
+  --paper: #f5f4f1;
+  --surface: #ffffff;
+  --surface-2: #f0efeb;
+  --text-2: #5c5c5a;
+  --on-ink: #ffffff;
+  --on-ink-2: #c9c9c6;
+  --line: rgba(68, 68, 68, 0.12);
+  --font: 'Rubik Variable', 'Rubik', system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: #000; overflow: hidden; }
+body { font-family: var(--font); -webkit-font-smoothing: antialiased; text-rendering: geometricPrecision; font-kerning: normal; }
+
+.canvas { position: relative; overflow: hidden; background: var(--paper); color: var(--ink); }
+.canvas.ink { background: var(--ink); color: var(--on-ink); }
+
+/* the backdrop: a soft light and the brand's chevron, very faint */
+.canvas .glow { position: absolute; inset: 0; pointer-events: none; }
+.canvas.paper .glow { background: radial-gradient(120% 70% at var(--glow-x, 85%) 0%, #ffffff 0%, rgba(255, 255, 255, 0) 60%), radial-gradient(90% 60% at var(--glow-x2, 10%) 100%, rgba(220, 0, 34, 0.07) 0%, rgba(220, 0, 34, 0) 70%); }
+.canvas.ink .glow { background: radial-gradient(110% 70% at var(--glow-x, 85%) 0%, #3d3d3d 0%, rgba(61, 61, 61, 0) 65%), radial-gradient(90% 60% at var(--glow-x2, 10%) 100%, rgba(220, 0, 34, 0.22) 0%, rgba(220, 0, 34, 0) 70%); }
+.canvas .chev { position: absolute; background: var(--signal); clip-path: polygon(0 0, 100% 41.4%, 100% 58.4%, 0 100%, 0 82.3%, 74.7% 49.5%, 0 16.9%); opacity: 0.06; pointer-events: none; }
+.canvas.ink .chev { opacity: 0.1; }
+[dir='rtl'] .chev { clip-path: polygon(100% 0, 0 41.4%, 0 58.4%, 100% 100%, 100% 82.3%, 25.3% 49.5%, 100% 16.9%) !important; }
+
+/* the brand lockup */
+.brand { position: absolute; display: flex; align-items: center; gap: 0.42em; font-weight: 700; letter-spacing: 0; white-space: nowrap; direction: ltr; }
+.brand .mark { inline-size: 0.78em; block-size: 1.05em; background: var(--signal); clip-path: polygon(0 0, 100% 41.4%, 100% 58.4%, 0 100%, 0 82.3%, 74.7% 49.5%, 0 16.9%); flex: none; }
+.brand .word { line-height: 1; }
+.brand .tag { font-weight: 400; font-size: 0.56em; opacity: 0.72; margin-inline-start: 0.5em; padding-inline-start: 0.75em; border-inline-start: 1px solid currentColor; line-height: 1.2; }
+[dir='rtl'] .brand .tag { direction: rtl; }
+
+/* the copy */
+.copy { position: absolute; }
+.copy h1 { font-weight: 700; letter-spacing: 0; text-wrap: balance; }
+.copy .benefit { font-weight: 400; color: var(--text-2); text-wrap: pretty; }
+.canvas.ink .copy .benefit { color: var(--on-ink-2); }
+.cta-row { display: flex; align-items: center; flex-wrap: wrap; column-gap: 0.9em; row-gap: 0.5em; }
+.cta { display: inline-flex; align-items: center; gap: 0.55em; background: var(--signal); color: #fff; font-weight: 600; border-radius: 999px; line-height: 1; white-space: nowrap; box-shadow: 0 0.4em 1.2em rgba(220, 0, 34, 0.28); }
+.cta .arrow { inline-size: 0.5em; block-size: 0.72em; background: #fff; clip-path: polygon(0 0, 100% 41.4%, 100% 58.4%, 0 100%, 0 82.3%, 74.7% 49.5%, 0 16.9%); flex: none; }
+[dir='rtl'] .cta .arrow { clip-path: polygon(100% 0, 0 41.4%, 0 58.4%, 100% 100%, 100% 82.3%, 25.3% 49.5%, 100% 16.9%); }
+.assure { color: var(--text-2); font-weight: 500; white-space: nowrap; }
+.canvas.ink .assure { color: var(--on-ink-2); }
+.chip { position: absolute; display: inline-flex; align-items: center; gap: 0.5em; background: var(--surface); color: var(--ink); font-weight: 600; border-radius: 0.7em; line-height: 1.25; box-shadow: 0 0.6em 1.6em rgba(0, 0, 0, 0.22); border: 2px solid var(--signal); white-space: nowrap; }
+.chip .dot { inline-size: 0.55em; block-size: 0.55em; border-radius: 50%; background: var(--signal); flex: none; }
+
+/* devices */
+.dev { position: absolute; }
+.dev .screen { position: relative; overflow: hidden; background: #fff; }
+.dev .screen img.pic { position: absolute; inset-block-start: 0; left: 0; max-width: none; display: block; }
+.dev-browser { background: var(--surface); border-radius: 18px; overflow: hidden; box-shadow: 0 30px 70px rgba(20, 20, 20, 0.22), 0 0 0 1px rgba(0, 0, 0, 0.06); }
+.ink .dev-browser { box-shadow: 0 34px 80px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.08); }
+.dev-browser .bar { display: flex; align-items: center; gap: 8px; padding-inline: 16px; background: var(--surface-2); border-block-end: 1px solid var(--line); direction: ltr; }
+.dev-browser .bar i { inline-size: 11px; block-size: 11px; border-radius: 50%; background: #d4d2cc; flex: none; }
+.dev-browser .bar .url { margin-inline: auto; padding: 0.28em 1.1em; background: var(--surface); border-radius: 999px; color: #6d6d6a; font-size: 13px; font-weight: 500; line-height: 1.2; }
+.dev-phone { background: #141414; border-radius: 15% / 7%; box-shadow: 0 30px 70px rgba(20, 20, 20, 0.3), inset 0 0 0 2px #2c2c2c; }
+.ink .dev-phone { box-shadow: 0 34px 80px rgba(0, 0, 0, 0.6), inset 0 0 0 2px #3a3a3a; }
+.dev-phone .screen { position: absolute; border-radius: 12% / 5.6%; }
+.dev-phone .island { position: absolute; inset-inline-start: 50%; transform: translateX(-50%); background: #0b0b0b; border-radius: 999px; z-index: 2; }
+[dir='rtl'] .dev-phone .island { transform: translateX(50%); }
+.dev-paper .screen { background: transparent; filter: drop-shadow(0 26px 40px rgba(0, 0, 0, 0.28)); overflow: visible; }
+.dev-paper .screen .clipbox { position: absolute; inset: 0; overflow: hidden; border-radius: 22px; }
+
+/* the red ring of the showcase (a step highlight) */
+.ring { position: absolute; border: 4px solid var(--signal); border-radius: 14px; box-shadow: 0 0 0 6px rgba(220, 0, 34, 0.18); pointer-events: none; opacity: 0; }
+.ring.on { opacity: 1; }
+
+/* captions (videos) */
+.cap { position: absolute; display: flex; align-items: center; justify-content: center; text-align: center; }
+.cap .box { display: inline-block; background: var(--surface); color: var(--ink); font-weight: 700; border-radius: 0.5em; line-height: 1.32; padding: 0.42em 0.8em 0.5em; box-shadow: 0 0.5em 1.4em rgba(0, 0, 0, 0.25); text-wrap: balance; }
+.ink .cap .box { background: var(--surface); color: var(--ink); }
+.cap .box .bar { display: block; inline-size: 2.2em; block-size: 0.16em; background: var(--signal); border-radius: 1em; margin: 0 auto 0.32em; }
+
+/* the hook and the end card (videos) */
+.title { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 0.5em; }
+.title h2 { font-weight: 700; line-height: 1.3; text-wrap: balance; }
+.title .sub { font-weight: 500; color: var(--text-2); }
+.ink .title .sub { color: var(--on-ink-2); }
+.title .url { font-weight: 600; direction: ltr; letter-spacing: 0.01em; }
+.title .price { font-weight: 500; border: 2px solid var(--signal); border-radius: 0.6em; padding: 0.35em 0.8em; }
+
+/* safe-zone guides (debug only: render.ts --guides) */
+.guide { position: absolute; border: 2px dashed rgba(0, 160, 255, 0.9); pointer-events: none; z-index: 99; }
