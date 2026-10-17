@@ -1,14 +1,26 @@
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import {
   HANDOFF_TTL_SEC, OTP_LIMITS,
-  type FoundCenter, type OtpChallengeInfo, type SaasErrorCode, type SaasPeriod, type SaasPlansResponse, type SaasPublicPlan, type SaasUtm,
+  type FoundCenter, type OtpChallengeInfo, type SaasErrorCode, type SaasPeriod, type SaasPlansResponse, type SaasPublicPlan, type SaasUtm, type SaasFirstTouch,
   type SignupCompleteRequest, type SignupStartResponse, type SignupStatusResponse, type StudentsRange,
 } from '@ecms/shared';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { type FormTokenResponse, SignupApi, type SignupConfig } from './signup-api';
-import { type QueryLike, readAnalyticsCid, readPlanChoice, readUtm } from './signup-context';
+import { type QueryLike, type StorageLike, readAnalyticsCid, readFirstTouch, readPlanChoice, readSessionUtm, readUtm } from './signup-context';
 import { SESSION_LOST_CODES, deliveryFailure, retryAfterSec, signupError, type SignupError } from './signup-errors';
 import { type SignupEvent, type SignupState, initialSignupState, signupReduce } from './signup.machine';
+
+/** The tab's storages (site.js's `ecms_utm` / `ecms_ft`); null where storage is off (never throws). */
+function browserStorage(): { session: StorageLike | null; local: StorageLike | null } {
+  const of = (get: () => Storage): StorageLike | null => {
+    try {
+      return get() ?? null;
+    } catch {
+      return null;
+    }
+  };
+  return { session: of(() => globalThis.sessionStorage), local: of(() => globalThis.localStorage) };
+}
 
 /** Step 1 as the visitor filled it. */
 export interface SignupDetails {
@@ -114,6 +126,7 @@ export class SignupStore {
 
   private choice: { planCode?: string; period?: SaasPeriod } = {};
   private utm: SaasUtm | undefined;
+  private utmFirst: SaasFirstTouch | undefined;
   private cid: string | null = null;
   /** the time trap of step 1 and when it arrived (this.now()) */
   private formToken: (FormTokenResponse & { at: number }) | null = null;
@@ -130,10 +143,14 @@ export class SignupStore {
     inject(DestroyRef).onDestroy(() => (this.destroyed = true));
   }
 
-  /** Read the arrival (`?plan=&period=`, `utm_*`, the analytics id) and load the config and the plans. */
-  async init(query: QueryLike, cookies: string): Promise<void> {
+  /**
+   * Read the arrival (`?plan=&period=`, `utm_*` — the URL's, else the tab session's — the analytics id and the first
+   * touch, both with analytics consent only) and load the config and the plans.
+   */
+  async init(query: QueryLike, cookies: string, storage: { session: StorageLike | null; local: StorageLike | null } = browserStorage()): Promise<void> {
     this.choice = readPlanChoice(query);
-    this.utm = readUtm(query);
+    this.utm = readUtm(query) ?? readSessionUtm(storage.session);
+    this.utmFirst = readFirstTouch(cookies, storage.local);
     this.cid = readAnalyticsCid(cookies);
     const [config] = await Promise.all([
       this.api.config().catch(() => null),
@@ -179,6 +196,7 @@ export class SignupStore {
           consents: { terms: d.terms, privacy: d.privacy, marketing: d.marketing, ...(cfg?.legalVersions ? { versions: { ...cfg.legalVersions } } : {}) },
           ...this.choice,
           ...(this.utm ? { utm: this.utm } : {}),
+          ...(this.utmFirst ? { utmFirst: this.utmFirst } : {}),
           cid: this.cid,
           lang: this.i18n.lang(),
           website: d.website,

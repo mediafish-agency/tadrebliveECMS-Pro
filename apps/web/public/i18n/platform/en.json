@@ -197,6 +197,17 @@
     },
     "secondLine": {
       "conversion_90d": "90 days: {{value}}"
+    },
+    "sources": {
+      "title": "By source — last 30 days",
+      "subtitle": "Leads and signups from each source, and what came of them",
+      "channel": "Source",
+      "leads": "Leads",
+      "signups": "Signups",
+      "centers": "Centers created",
+      "paying": "Paid",
+      "empty": "No leads or signups in this period",
+      "note": "The source comes from the visit link's campaign tags (utm) and click ids. «Centers created» and «Paid» count those signups."
     }
   },
   "subscription": {

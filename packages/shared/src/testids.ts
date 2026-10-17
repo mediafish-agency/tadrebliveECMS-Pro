@@ -365,6 +365,8 @@ export const TID = {
     staffCreate: 'admin-staff-create', staffRole: 'admin-staff-role',
     /* W1's pages (integration): dashboard */
     funnel: 'admin-funnel', leadsByStatus: 'admin-leads-by-status', webVitals: 'admin-web-vitals', series: 'admin-series',
+    /* Phase 7 (P7-B): «حسب المصدر — آخر 30 يومًا» */
+    sources: 'admin-sources',
     /* centers: the subscription panel */
     subscriptionState: 'admin-subscription-state', subscriptionMissing: 'subscription-missing', timeline: 'admin-subscription-timeline',
     overrideSubmit: 'admin-override-submit', overrideRefused: 'admin-override-refused',

@@ -1,4 +1,4 @@
-/* Type-checks the public sites' plain script (src/site/site.js, `// @ts-check`): `npx tsc -p tsconfig.site.json`. */
+/* Type-checks the public sites' plain scripts (src/site/site.js, site-tags.js; `// @ts-check`): `npx tsc -p tsconfig.site.json`. */
 {
   "compilerOptions": {
     "allowJs": true,
@@ -10,5 +10,5 @@
     "types": [],
     "skipLibCheck": true
   },
-  "files": ["src/site/site.js"]
+  "files": ["src/site/site.js", "src/site/site-tags.js"]
 }

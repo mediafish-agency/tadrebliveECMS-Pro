@@ -95,6 +95,11 @@ export const VIEW_CONTENT_PAGE_TYPES = ['pricing', 'features', 'feature', 'landi
  * published (a choice stored for version 1 is then asked again anyway).
  */
 export const TAGS_MIN_CONSENT_VERSION = 2;
+/**
+ * The version of the renderer's BUILT-IN consent texts (site-kit i18n.ts, used while `consent_texts` was never
+ * published): version 2 since Phase 7, whose texts name Google Analytics, Google Ads, Meta and TikTok.
+ */
+export const DEFAULT_CONSENT_TEXTS_VERSION = 2;
 /** The consent a signup recorded (`signups.ad_ctx`) counts for its server events this long after `created_at`. */
 export const TRACKING_CONSENT_MAX_DAYS = 180;
 

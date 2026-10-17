@@ -1,14 +1,17 @@
 /**
  * What the /signup wizard reads from the visitor's arrival and sends with step 1 (pure; signup-context.spec.ts):
- * the plan and period of the pricing CTA (`?plan=&period=`), the campaign tags (`utm_*`, `gclid`, `fbclid`) and the
- * first-party analytics id `_ecms_cid` — only while the visitor's consent cookie says analytics (the cookie itself is
- * set only with that consent and deleted when it is withdrawn; docs/SAAS-DESIGN.md §1.6).
+ * the plan and period of the pricing CTA (`?plan=&period=`), the campaign tags (`utm_*` and the click ids `gclid`,
+ * `fbclid`, `ttclid`, `gbraid`, `wbraid`) — the URL's, else the ones site.js kept for the tab's session
+ * (sessionStorage `ecms_utm`, Phase 7) — and the first-party analytics id `_ecms_cid` and the first touch (localStorage
+ * `ecms_ft`, Phase 7) — both only while the visitor's consent cookie says analytics (site.js sets them only with that
+ * consent and deletes them when it is withdrawn; docs/SAAS-DESIGN.md §1.6, docs/PHASE7-PLAN.md §B.5). Whatever comes
+ * from storage is visitor input: only the known keys, strings, control characters dropped, capped.
  * Also the links the wizard opens: a center's own sign-in link and the «الدخول إلى مركزك» handoff, both checked to
  * be a center of this platform before a full page load goes there.
  */
 import {
-  ANALYTICS_CID_COOKIE, CONSENT_COOKIE, RESERVED_SLUGS, SAAS_PERIODS, SAAS_PLAN_CODE_RE, SLUG_RE, normalizeEgMobile, e164ToLocal, parseConsentCookie,
-  type SaasPeriod, type SaasUtm,
+  ANALYTICS_CID_COOKIE, CONSENT_COOKIE, FIRST_TOUCH_KEY, RESERVED_SLUGS, SAAS_PERIODS, SAAS_PLAN_CODE_RE, SLUG_RE, UTM_SESSION_KEY, normalizeEgMobile, e164ToLocal,
+  parseConsentCookie, type SaasFirstTouch, type SaasPeriod, type SaasUtm,
 } from '@ecms/shared';
 
 /** Anything with `get(key)`: URLSearchParams, the router's ParamMap. */
@@ -28,18 +31,74 @@ export function readPlanChoice(q: QueryLike): { planCode?: string; period?: Saas
 
 const UTM_KEYS: Record<keyof SaasUtm, string> = {
   source: 'utm_source', medium: 'utm_medium', campaign: 'utm_campaign', term: 'utm_term', content: 'utm_content', gclid: 'gclid', fbclid: 'fbclid',
+  ttclid: 'ttclid', gbraid: 'gbraid', wbraid: 'wbraid',
 };
-/** The longest tag kept (the server trims again). */
+/** The longest tag kept (the server trims again); a click id may be longer. */
 export const UTM_VALUE_MAX = 200;
+export const CLICK_ID_MAX = 300;
+const maxOf = (key: keyof SaasUtm): number => (UTM_KEYS[key].startsWith('utm_') ? UTM_VALUE_MAX : CLICK_ID_MAX);
+const clean = (v: unknown, max: number): string => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max) : '');
 
 /** The campaign tags of the landing URL; undefined when there are none. Control characters are dropped. */
 export function readUtm(q: QueryLike): SaasUtm | undefined {
   const utm: SaasUtm = {};
   for (const [key, param] of Object.entries(UTM_KEYS) as [keyof SaasUtm, string][]) {
-    const v = (q.get(param) ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, UTM_VALUE_MAX);
+    const v = clean(q.get(param), maxOf(key));
     if (v) utm[key] = v;
   }
   return Object.keys(utm).length ? utm : undefined;
+}
+
+/** Anything with `getItem(key)`: sessionStorage, localStorage, a test double. */
+export interface StorageLike {
+  getItem(key: string): string | null;
+}
+
+/** The campaign keys of a stored record (site.js's `ecms_utm` / `ecms_ft`), validated key by key; undefined when none. */
+function storedUtm(raw: string | null | undefined): { utm: SaasUtm | undefined; rec: Record<string, unknown> | null } {
+  let rec: unknown = null;
+  try {
+    rec = raw ? JSON.parse(raw) : null;
+  } catch {
+    rec = null;
+  }
+  if (!rec || typeof rec !== 'object' || Array.isArray(rec)) return { utm: undefined, rec: null };
+  const r = rec as Record<string, unknown>;
+  const utm: SaasUtm = {};
+  for (const key of Object.keys(UTM_KEYS) as (keyof SaasUtm)[]) {
+    const v = clean(r[key], maxOf(key));
+    if (v) utm[key] = v;
+  }
+  return { utm: Object.keys(utm).length ? utm : undefined, rec: r };
+}
+
+/** The session's campaign tags site.js kept (sessionStorage `ecms_utm`); undefined when none (or storage is off). */
+export function readSessionUtm(storage: StorageLike | null | undefined): SaasUtm | undefined {
+  try {
+    return storedUtm(storage?.getItem(UTM_SESSION_KEY)).utm;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The first touch site.js kept (localStorage `ecms_ft`) — only while the consent cookie says analytics: its tags, the
+ * landing path and the ISO time it was kept; undefined otherwise.
+ */
+export function readFirstTouch(cookies: string, storage: StorageLike | null | undefined): SaasFirstTouch | undefined {
+  if (!parseConsentCookie(cookieValue(cookies, CONSENT_COOKIE))?.analytics) return undefined;
+  let raw: string | null | undefined = null;
+  try {
+    raw = storage?.getItem(FIRST_TOUCH_KEY);
+  } catch {
+    return undefined;
+  }
+  const { utm, rec } = storedUtm(raw);
+  if (!rec) return undefined;
+  const landing = typeof rec['landing'] === 'string' && /^\/(?!\/)[^\s?#]{0,299}$/.test(rec['landing']) ? rec['landing'] : undefined;
+  const at = typeof rec['at'] === 'string' && /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(rec['at']) ? rec['at'] : undefined;
+  const ft: SaasFirstTouch = { ...(utm ?? {}), ...(landing ? { landing } : {}), ...(at ? { at } : {}) };
+  return Object.keys(ft).length ? ft : undefined;
 }
 
 /** One cookie's value from `document.cookie`, or null. */

@@ -308,6 +308,7 @@ export function fallbackDashboard(i: FallbackInputs): PlatformDashboardDto {
     webVitals: { lcpMs: null, inpMs: null, cls: null, samples: 0 },
     series: [],
     alerts: sortAlerts(i.alerts),
+    sources: { days: 30, rows: [] },
     computedAt: i.now,
   };
 }

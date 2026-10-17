@@ -55,11 +55,11 @@ export const STUDENTS_RANGE_OPTIONS: SelectionOption[] = [
 ];
 /** «المصدر» (Phase 7, tracking.ts UTM_CHANNELS; the platform DB's ecms_utm_channel). Brand names stay in Latin. */
 export const UTM_CHANNEL_OPTIONS: SelectionOption[] = [
-  opt('google', 'Google', 'Google', 'info'),
-  opt('meta', 'Meta', 'Meta', 'info'),
-  opt('tiktok', 'TikTok', 'TikTok', 'info'),
-  opt('other', 'مصدر آخر', 'Other', 'muted'),
-  opt('direct', 'مباشر', 'Direct', 'muted'),
+  opt('google', 'Google', 'Google'),
+  opt('meta', 'Meta', 'Meta'),
+  opt('tiktok', 'TikTok', 'TikTok'),
+  opt('other', 'مصدر آخر', 'Other'),
+  opt('direct', 'مباشر', 'Direct'),
 ];
 
 /**

@@ -4,7 +4,10 @@
  * menu, `<main id="main">`, the footer, the consent banner and dialog (shown by site.js) and the two JSON data blocks
  * site.js reads (no inline script anywhere).
  */
-import { API, RUM_SAMPLE_RATE, SITE_CONFIG_SCRIPT_ID, type CmsNavLink, type L, type Lang, type SiteClientConfig } from '@ecms/shared';
+import {
+  API, DEFAULT_CONSENT_TEXTS_VERSION, RUM_SAMPLE_RATE, SITE_CONFIG_SCRIPT_ID, TAGS_MIN_CONSENT_VERSION, isTagPageType, type CmsNavLink, type L, type Lang,
+  type SiteClientConfig, type SiteTagsConfig,
+} from '@ecms/shared';
 import { attrs, html, join, trusted, type SafeHtml } from './html.js';
 import { CHROME, COUNTED, t, tl, type ChromeKey } from './i18n.js';
 import { icon, spriteFor } from './icons.js';
@@ -227,24 +230,48 @@ function consent(ctx: RenderCtx): SafeHtml {
   return html`${banner}${dialog}`;
 }
 
+/* ------------------------------------------------------------------ the browser tags (Phase 7, P7-B) */
+
+/**
+ * The browser tags of this page (SiteClientConfig.tags), or null: only a live page (never the preview) of a
+ * TAG_PAGE_TYPES type, while the settings carry tag ids (browserTags on, an enabled vendor, A.1's invariant — store.ts)
+ * and the consent texts name the vendors (TAGS_MIN_CONSENT_VERSION). Records the vendors in `ctx.needs.tags`, so the
+ * page's CSP allows exactly their origins (csp.ts TAG_ORIGINS) and gets the tag-page headers.
+ */
+export function tagsFor(ctx: RenderCtx, pageType: SitePageType, assets: SiteAssetUrls | undefined, consentVersion: number): SiteTagsConfig | null {
+  const ids = ctx.settings.tags;
+  if (ctx.preview || !ids || !isTagPageType(pageType) || consentVersion < TAGS_MIN_CONSENT_VERSION) return null;
+  const tags: SiteTagsConfig = { src: assets?.tagsJs ?? '/site-tags.js', ...(assets?.tagsJsIntegrity ? { integrity: assets.tagsJsIntegrity } : {}) };
+  if (ids.ga4) tags.ga4 = ids.ga4;
+  if (ids.gads) tags.gads = ids.gads;
+  if (ids.meta) tags.meta = ids.meta;
+  if (ids.tiktok) tags.tiktok = ids.tiktok;
+  if (!tags.ga4 && !tags.gads && !tags.meta && !tags.tiktok) return null;
+  ctx.needs.tags = { ga4: !!tags.ga4, gads: !!tags.gads, meta: !!tags.meta, tiktok: !!tags.tiktok };
+  return tags;
+}
+
 /* ------------------------------------------------------------------ the document */
 
 export function renderDocument(d: DocumentInput, now: Date = new Date()): string {
   const { ctx } = d;
   const { lang } = ctx;
+  const consentVersion = ctx.globals.consentTexts?.version ?? DEFAULT_CONSENT_TEXTS_VERSION;
+  const tags = tagsFor(ctx, d.pageType, d.assets, consentVersion);
   const config: SiteClientConfig = {
     // the preview (an opaque-origin sandbox in the editor) sends no beacon and asks no consent: it has no cookies
-    v: 1, lang, hostKind: 'platform', pageType: d.pageType, consent: { version: ctx.globals.consentTexts?.version ?? 1 },
+    v: 1, lang, hostKind: 'platform', pageType: d.pageType, consent: { version: consentVersion },
     collect: ctx.settings.collect && !ctx.preview, rumSample: ctx.preview ? 0 : RUM_SAMPLE_RATE,
     // the editor's frame only: site.js talks to the editor (click-to-select, scroll restore)
     ...(ctx.preview ? { preview: true as const } : {}),
+    ...(tags ? { tags } : {}),
   };
   const body = join([announcement(ctx, now), header(ctx, d.otherLangPath), html`<main id="main">${d.main}</main>`, footer(ctx, d.otherLangPath, now), dock(ctx, d.pageType), ctx.preview ? '' : consent(ctx)]);
   const sprite = spriteFor(body.html);
   const assets = d.assets ?? { css: '/site.css', js: '/site.js' };
   const font = assets.fonts?.[lang];
   const head = html`<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">${headSeo(ctx, d.seo)}<meta name="theme-color" content="#F5F4F1"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/svg+xml" href="/brand/mark.svg"><link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">${
-    font ? html`<link rel="preload" href="${font}" as="font" type="font/woff2" crossorigin>` : ''}<link rel="stylesheet" href="${assets.css}"><script src="${assets.js}" defer></script>${jsonLdScript([...(d.jsonLd ?? []), ...ctx.jsonLd])}`;
+    font ? html`<link rel="preload" href="${font}" as="font" type="font/woff2" crossorigin>` : ''}<link rel="stylesheet" href="${assets.css}"><script${attrs({ src: assets.js, defer: true, integrity: assets.jsIntegrity ?? null })}></script>${jsonLdScript([...(d.jsonLd ?? []), ...ctx.jsonLd])}`;
   const data = trusted(`<script type="application/json" id="${SITE_CONFIG_SCRIPT_ID}">${scriptJson(config)}</script><script type="application/json" id="ecms-site-texts">${
     scriptJson(clientTexts(lang))}</script><script type="application/json" id="ecms-site-api">${scriptJson(CLIENT_API)}</script>`);
   return `<!doctype html>\n<html lang="${lang}" dir="${dirOf(lang)}"><head>${head.html}</head><body>${sprite.html}<a class="skip-link" href="#main">${t('skip', lang)}</a>${body.html}${data.html}</body></html>`;

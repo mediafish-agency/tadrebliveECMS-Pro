@@ -49,6 +49,11 @@
                 "input": "src/site/site.js",
                 "bundleName": "site",
                 "inject": false
+              },
+              {
+                "input": "src/site/site-tags.js",
+                "bundleName": "site-tags",
+                "inject": false
               }
             ],
             "stylePreprocessorOptions": {

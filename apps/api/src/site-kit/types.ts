@@ -46,6 +46,21 @@ export interface SiteSettingsView {
   lifecycle: PlatformSettings['lifecycle'];
   /** server-side analytics configured and enabled (SiteClientConfig.collect); site.js still sends nothing before consent */
   collect: boolean;
+  /**
+   * Phase 7 (P7-B): the browser tags' public ids — present only while `analytics.browserTags` is on, at least one vendor
+   * is enabled with its id, and the console lives on its own host (ecms-site's env: CONSOLE_HOST set,
+   * CONSOLE_ALSO_ON_PLATFORM off). The renderer still emits them only on a TAG_PAGE_TYPES page of the live site whose
+   * consent texts name the vendors (TAGS_MIN_CONSENT_VERSION). Absent / null = no third-party script anywhere.
+   */
+  tags?: SiteTagIds | null;
+}
+
+/** The enabled vendors' public ids (tracking.ts SiteTagsConfig without the script). */
+export interface SiteTagIds {
+  ga4?: string;
+  gads?: string;
+  meta?: string;
+  tiktok?: string;
 }
 
 /** A media row a page references (block images, OG image, logos): variants, size and alt text. */
@@ -55,6 +70,11 @@ export type SiteMediaView = Pick<CmsMediaDto, 'id' | 'mime' | 'width' | 'height'
 export interface SiteAssetUrls {
   css: string;
   js: string;
+  /** Phase 7: site.js's SRI (`sha384-…`, its bytes as served); absent = no integrity attribute */
+  jsIntegrity?: string;
+  /** Phase 7: the browser tags' bootstrap `/site-tags.js?v=<sha8>` and its SRI (loaded by site.js after consent) */
+  tagsJs?: string;
+  tagsJsIntegrity?: string;
   /** the Rubik woff2 subset each language's page preloads (`/media/rubik-arabic-…woff2`), when known */
   fonts?: Partial<Record<Lang, string>>;
 }
