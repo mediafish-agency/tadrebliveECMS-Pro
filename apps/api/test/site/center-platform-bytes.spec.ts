@@ -11,15 +11,16 @@ import { platformFingerprints } from './center-platform-renders.js';
  * Recorded on 15ba05d (`git archive 15ba05d apps/api/src/site-kit apps/api/test/site/fixtures.ts`), then re-recorded by
  * Phase 6 (WP-A, the marketing launch), which changes the platform renderer on purpose: five new mock screens (the
  * showcase grew a third page), the footer's contact line (the fixtures' globals have a phone, so every view changed),
- * the WhatsApp button and the phones' CTA bar on the marketing pages, the hero's inbox card, the badges. Re-record with
+ * the WhatsApp button and the phones' CTA bar on the marketing pages, the hero's inbox card, the badges; then the
+ * integration QA: the plan card's monthly note «… التحويل إلى السنوي عند التجديد» (page 0, the only byte that moved). Re-record with
  * the branch's own site-kit whenever the platform's output changes deliberately; the center renderer must never move
  * these.
  */
 const BASE: Readonly<Record<string, string>> = {
-  'page-0-ar': 'ec46a601adb9e539',
-  'preview-0-ar': '06c27ab858325987',
-  'page-0-en': 'fab95dd99ddc7f60',
-  'preview-0-en': 'e36d13e5ddea92c9',
+  'page-0-ar': 'a4abb279e00751ca',
+  'preview-0-ar': '18a5a87e5d2f89c0',
+  'page-0-en': '8cb4e7e77f842ba4',
+  'preview-0-en': 'cedd43115059c4c3',
   'page-1-ar': 'b6945ad7981391e9',
   'preview-1-ar': 'e8254bb6942f1cae',
   'page-1-en': 'f70db62146640196',

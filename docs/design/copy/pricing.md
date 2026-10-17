@@ -31,7 +31,7 @@ the «جديد» badge.
 | tagline (editable) | كل مزايا ECMS Pro لمركزك | Every ECMS Pro feature for your center |
 | price.month | {{amount}} ج.م · شهريًا | EGP {{amount}} · a month |
 | price.year | {{amount}} ج.م · سنويًا | EGP {{amount}} · a year |
-| note.month | يُجدَّد كل شهر، ويمكنك التحويل إلى السنوي في أي وقت. | Renews every month; switch to yearly at any time. |
+| note.month | يُجدَّد كل شهر، ويمكنك التحويل إلى السنوي عند التجديد. | Renews every month; switch to yearly at renewal. |
 | note.year | يعادل {{perMonth}} ج.م شهريًا. التوفير: {{n}}% مقارنة بالدفع الشهري. | Works out at EGP {{perMonth}} a month. You save {{n}}% compared with monthly. |
 | vat | الأسعار شاملة ضريبة القيمة المضافة 14% | Prices include 14% VAT |
 | contact.price (no price yet) | تواصل معنا | Contact us |

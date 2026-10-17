@@ -56,7 +56,7 @@ export const CHROME = {
   saving: l('التوفير: {{n}}', 'Save {{n}}'),
   perMonth: l('شهريًا', 'a month'),
   perYear: l('سنويًا', 'a year'),
-  noteMonth: l('يُجدَّد كل شهر، ويمكنك التحويل إلى السنوي في أي وقت.', 'Renews every month; switch to yearly at any time.'),
+  noteMonth: l('يُجدَّد كل شهر، ويمكنك التحويل إلى السنوي عند التجديد.', 'Renews every month; switch to yearly at renewal.'),
   noteYear: l('يعادل {{perMonth}} شهريًا. التوفير: {{n}} مقارنة بالدفع الشهري.', 'Works out at {{perMonth}} a month. You save {{n}} compared with monthly.'),
   vat: l('الأسعار شاملة ضريبة القيمة المضافة {{n}}', 'Prices include {{n}} VAT'),
   contactPrice: l('تواصل معنا', 'Contact us'),
