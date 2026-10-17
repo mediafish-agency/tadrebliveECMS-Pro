@@ -1,7 +1,7 @@
 import '@angular/compiler';
 import { describe, expect, it } from 'vitest';
 import {
-  PAGE_BLOCK_TYPES, SITE_BLOCKS, SITE_BLOCK_TYPES, blockFieldApplies, missingRequired, newSection, parseSection,
+  PAGE_BLOCK_TYPES, SITE_BLOCKS, SITE_BLOCK_TYPES, blockFieldApplies, blockFieldRequired, missingRequired, newSection, parseSection,
   type BlockDef, type BlockField, type SiteSection,
 } from '@ecms/shared';
 import { getAt, setAt } from './doc-ops';
@@ -45,7 +45,7 @@ function filled(field: BlockField): unknown {
 
 function fillItem(list: BlockField): unknown {
   const item = newListItem(list) as Record<string, unknown>;
-  for (const f of list.item ?? []) if (f.required || controlOf(f) === 'list') item[f.key] = filled(f);
+  for (const f of list.item ?? []) if (blockFieldRequired(f, item) || controlOf(f) === 'list') item[f.key] = filled(f);
   return item;
 }
 
@@ -117,7 +117,7 @@ describe('inspector model — every block of the catalog', () => {
     for (const v of block.variants) {
       const section = { ...newSection(type, 'abc123'), variant: v.value } as SiteSection;
       let data = section.data as Record<string, unknown>;
-      for (const f of visibleFields(block.fields, v.value)) if (f.required || f.kind === 'list') data = setAt(data, [f.key], filled(f));
+      for (const f of visibleFields(block.fields, v.value)) if (blockFieldRequired(f, data) || f.kind === 'list') data = setAt(data, [f.key], filled(f));
       const full = { ...section, data } as SiteSection;
       expect(parseSection(full).success, `${type}/${v.value}`).toBe(true);
       expect(missingRequired(full, 'ar'), `${type}/${v.value} ar`).toEqual([]);

@@ -5,9 +5,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   BENTO_VISUALS, CENTER_SPA_ROOT_PATHS, LEGACY_CONSOLE_PATHS, MOCK_SCREENS, PAGE_BLOCK_TYPES, PLATFORM_SITE_PATHS, SITE_BLOCKS, SITE_BLOCK_TYPES,
-  SITE_PATHS, SITE_THEMES, SPA_ROOT_PATHS, STEP_VISUALS, blockFieldApplies, contrastRatio, emptyPageDoc, formatConsentCookie, isAllowedImageSrc,
-  isSafeHref, jsonBytes, legacyConsoleRedirect, matchesAnyPath, matchesPathPattern, meetsAA, missingRequired, newSection, newSectionId,
-  onColorFor, parseConsentCookie, parsePageDoc, parsePreviewFromFrame, parsePreviewToFrame, parseSection, previewPath, utf8Bytes,
+  SITE_PATHS, SITE_THEMES, SPA_ROOT_PATHS, STEP_VISUALS, blockFieldApplies, blockFieldShown, contrastRatio, emptyPageDoc, formatConsentCookie, isAllowedImageSrc,
+  isAllowedVideoSrc, isSafeHref, jsonBytes, legacyConsoleRedirect, matchesAnyPath, matchesPathPattern, meetsAA, missingRequired, newSection, newSectionId,
+  onColorFor, parseConsentCookie, parseFigureTitle, parsePageDoc, parsePreviewFromFrame, parsePreviewToFrame, parseSection, previewPath, utf8Bytes,
   type BlockDef, type BlockField,
 } from '../src/site/index.js';
 import { CMS_LIMITS, cmsRedirectFrom, cmsRevTag, isCmsRedirectCode, isSafeRedirectTo, parseCmsRevTag } from '../src/cms.js';
@@ -52,7 +52,8 @@ describe('block catalog', () => {
     const textKinds = new Set(['text', 'textarea', 'markdown']);
     for (const t of SITE_BLOCK_TYPES) {
       const walk = (fields: readonly BlockField[]) => fields.forEach((f) => {
-        if (textKinds.has(f.kind) && f.bilingual === false) expect(['name', 'tag'], `${t}.${f.key}`).toContain(f.key);
+        // language-neutral texts: a logo's name, a tag, and (Phase 7) a browser frame's address-bar path
+        if (textKinds.has(f.kind) && f.bilingual === false) expect(['name', 'tag', 'framePath'], `${t}.${f.key}`).toContain(f.key);
         if (f.item) walk(f.item);
       });
       walk(defOf(t).fields);
@@ -402,5 +403,73 @@ describe('registry JSON widgets', () => {
     for (const icon of ['check', 'badge-percent', 'a1', '', 'Check', '@tui.check', 'x'.repeat(41), 'a b']) {
       expect(PLAN_FEATURE_ICON_RE.test(icon), icon).toBe(siteIconSchema.safeParse(icon).success);
     }
+  });
+});
+
+describe('Phase 7 media fields (docs/PHASE7-PLAN.md §C.4) and Markdown figures', () => {
+  const doc = (section: unknown) => ({ sections: [section], seo: { title: { ar: '', en: '' }, description: { ar: '', en: '' }, ogImageMediaId: null, noindex: false } });
+  const l = (ar = '', en = '') => ({ ar, en });
+
+  it('documents stored before Phase 7 stay valid and parse with the defaults filled in', () => {
+    const rows = parseSection({
+      id: 'rows000001', type: 'feature-rows', variant: 'alternate',
+      data: { title: l('t'), items: [{ title: l('r'), text: l(), bullets: [], media: { mediaId: 3 }, mock: null, link: null }] },
+    });
+    expect(rows.success).toBe(true);
+    expect((rows.data!.data as { items: Record<string, unknown>[] }).items[0]).toMatchObject({ frame: 'none', framePath: null, clip: null });
+    const video = parseSection({ id: 'video00001', type: 'video', data: { youtubeId: 'dQw4w9WgXcQ', title: l('v', 'v'), poster: { mediaId: 4 } } });
+    expect(video.data!.data).toMatchObject({ source: 'youtube', file: null, playback: 'click', frame: 'none', framePath: null });
+    const image = parseSection({ id: 'image00001', type: 'image', data: { media: { mediaId: 3 }, caption: l(), width: 'content' } });
+    expect(image.data!.data).toMatchObject({ frame: 'none', framePath: null });
+    expect(parsePageDoc(doc({ id: 'tour000001', type: 'product-tour', data: { title: l(), subtitle: l(), tabs: [{ label: l('a'), title: l(), text: l(), media: null, mock: 'pos' }] } })).success).toBe(true);
+  });
+
+  it('the new fields refuse what they must: a bad frame, a path that is not one, a clip that is not a media reference', () => {
+    const base = { id: 'image00001', type: 'image', data: { media: { mediaId: 3 }, caption: l(), width: 'content' } };
+    expect(parseSection({ ...base, data: { ...base.data, frame: 'tablet' } }).success).toBe(false);
+    // (the path is text in the drawn address bar, never a link: the plan's pattern, '//x' included, is enough)
+    for (const p of ['attendance', '/a b', '/x?y=1', '/'.padEnd(82, 'a'), 'javascript:alert(1)']) {
+      expect(parseSection({ ...base, data: { ...base.data, frame: 'browser', framePath: p } }).success, p).toBe(false);
+    }
+    for (const p of ['', '/attendance', '/attendance/2418', '/m/student_1-2']) expect(parseSection({ ...base, data: { ...base.data, frame: 'browser', framePath: p } }).success, p).toBe(true);
+    const tile = { icon: 'check', title: l('t'), text: l(), media: null, mock: null, size: 's' };
+    expect(parseSection({ id: 'bento00001', type: 'feature-bento', data: { title: l(), subtitle: l(), items: [{ ...tile, clip: 'clip.mp4' }] } }).success).toBe(false);
+    expect(parseSection({ id: 'bento00001', type: 'feature-bento', data: { title: l(), subtitle: l(), items: [{ ...tile, clip: { mediaId: 9 } }] } }).success).toBe(true);
+    const video = { id: 'video00001', type: 'video', data: { youtubeId: null, title: l(), poster: null } };
+    expect(parseSection({ ...video, data: { ...video.data, source: 'vimeo' } }).success).toBe(false);
+    expect(parseSection({ ...video, data: { ...video.data, playback: 'autoplay' } }).success).toBe(false);
+  });
+
+  it('missingRequired follows the source and the playback: YouTube asks for its id, a file for its file, a click video for its title', () => {
+    const v = (data: Record<string, unknown>) => newSection('video', 'video00001') && { type: 'video' as const, data: { ...SITE_BLOCKS.video.defaults(), ...data } };
+    expect(missingRequired(v({}), 'ar')).toEqual(['youtubeId', 'title']);
+    expect(missingRequired(v({ source: 'file' }), 'ar')).toEqual(['file', 'title']);
+    expect(missingRequired(v({ source: 'file', playback: 'loop' }), 'ar')).toEqual(['file']);
+    expect(missingRequired(v({ source: 'file', playback: 'loop', file: { mediaId: 2 } }), 'en')).toEqual([]);
+    // a document saved before `source` existed is a YouTube video
+    const legacy = { type: 'video' as const, data: { youtubeId: null, title: l(), poster: null } as never };
+    expect(missingRequired(legacy, 'ar')).toEqual(['youtubeId', 'title']);
+    const framePath = SITE_BLOCKS.image.fields.find((f) => f.key === 'framePath')!;
+    expect(blockFieldShown(framePath, 'default', { frame: 'browser' })).toBe(true);
+    expect(blockFieldShown(framePath, 'default', { frame: 'phone' })).toBe(false);
+    expect(blockFieldShown(framePath, 'default', {})).toBe(false);
+    expect(SITE_BLOCKS['feature-rows'].fields.find((f) => f.key === 'items')!.item!.find((f) => f.key === 'clip')!.mediaKind).toBe('video');
+  });
+
+  it('isAllowedImageSrc accepts uploaded IMAGES only; isAllowedVideoSrc uploaded MP4s only', () => {
+    const sha = 'a'.repeat(64);
+    for (const ok of [`/files/p/aa/${sha}-640.webp`, `/files/p/aa/${sha}-1280.png`, `/files/p/aa/${sha}-og.jpg`, `/files/t7/aa/${sha}-logo.jpeg`]) expect(isAllowedImageSrc(ok), ok).toBe(true);
+    for (const bad of [`/files/p/aa/${sha}-1280.mp4`, `/files/p/aa/${sha}-1280`, '/files/x.svg', '/files/x.html', '/files/../x.png', '/files/x.png?y', 'media:feat.x']) expect(isAllowedImageSrc(bad), bad).toBe(false);
+    expect(isAllowedVideoSrc(`/files/p/aa/${sha}-1280.mp4`)).toBe(true);
+    for (const bad of [`/files/p/aa/${sha}-640.webp`, '/files/../a.mp4', 'https://cdn.example/a.mp4']) expect(isAllowedVideoSrc(bad), bad).toBe(false);
+  });
+
+  it('parseFigureTitle: a frame prefix, then the caption', () => {
+    expect(parseFigureTitle('browser: كشف الحضور')).toEqual({ frame: 'browser', caption: 'كشف الحضور' });
+    expect(parseFigureTitle('phone:The portal')).toEqual({ frame: 'phone', caption: 'The portal' });
+    expect(parseFigureTitle('phone:')).toEqual({ frame: 'phone', caption: '' });
+    expect(parseFigureTitle('A caption: with a colon')).toEqual({ frame: null, caption: 'A caption: with a colon' });
+    expect(parseFigureTitle('Browser: x')).toEqual({ frame: null, caption: 'Browser: x' });
+    expect(parseFigureTitle(undefined)).toEqual({ frame: null, caption: '' });
   });
 });

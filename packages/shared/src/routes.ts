@@ -313,7 +313,7 @@ export const API = {
       postPreviewToken: (id: number) => `/api/platform/cms/posts/${id}/preview-token`,
       /** POST (CmsPreviewTokenResponse): 24-hour link «معاينة على الهاتف» of a post (cms:edit) */
       postShareLink: (id: number) => `/api/platform/cms/posts/${id}/share-link`,
-      /** POST multipart CMS_MEDIA_UPLOAD_FIELDS (CmsMediaDto), GET ?q=&before= (CmsMediaDto[]) */
+      /** POST multipart CMS_MEDIA_UPLOAD_FIELDS (CmsMediaDto), GET ?q=&before=&kind=image|video (CmsMediaDto[]) */
       media: '/api/platform/cms/media',
       /** DELETE (204; 409 cms_media_in_use) / PATCH CmsMediaUploadMeta */
       mediaItem: (id: number) => `/api/platform/cms/media/${id}`,
@@ -322,6 +322,11 @@ export const API = {
        * 502 cms_poster_unavailable when YouTube has no JPEG for it — upload a poster instead)
        */
       youtubePoster: '/api/platform/cms/media/youtube-poster',
+      /**
+       * POST multipart CMS_MEDIA_VIDEO_FIELDS (media:manage): an MP4 + CmsMediaVideoUploadMeta → CmsMediaDto (kind
+       * video); 413 cms_media_too_large over MEDIA_LIMITS.video.maxBytes, 422 cms_media_invalid (details.reason) (Phase 7)
+       */
+      mediaVideo: '/api/platform/cms/media/video',
     },
     /** GET / PUT PlatformSettingDto (platform-settings.ts) */
     settings: (key: string) => `/api/platform/settings/${key}`,
