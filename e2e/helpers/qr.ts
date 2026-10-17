@@ -4,7 +4,7 @@
  * (the student card's QR and Code 128 barcode).
  */
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -14,7 +14,11 @@ const JSQR = createRequire(import.meta.url).resolve('jsqr/dist/jsQR.js');
 
 /** The text of the QR <img> at `img`: drawn on a white 480 px canvas without smoothing, read with jsQR (null: none). */
 export async function decodeQr(page: Page, img: Locator): Promise<string | null> {
-  await page.addScriptTag({ path: JSQR });
+  // evaluated through the DevTools protocol, not as a <script> tag: the production CSP behind the front door (no
+  // inline script) applies to the page, never to the test's own evaluation (Phase 7: the console's host runs it there)
+  if (!(await page.evaluate(() => typeof (window as unknown as { jsQR?: unknown }).jsQR === 'function'))) {
+    await page.evaluate(`(function () { ${readFileSync(JSQR, 'utf8')}\n}).call(window)`);
+  }
   return img.evaluate(async (el: HTMLImageElement) => {
     await el.decode();
     const size = 480;
