@@ -25,7 +25,10 @@
 #   E2E_CONSOLE_HOST       the console's own host (Phase 7, docs/PHASE7-PLAN.md §A: the API's CONSOLE_HOST; default
 #                          admin.ecms.localhost, the door's console block); `off` = no console host: the API as before Phase 7
 #                          and the door in platform_site (the console under /admin) — run the suites with the same value
-#   E2E_CONSOLE_ALSO_ON_PLATFORM  the API's transition flag (default false)
+#   E2E_CONSOLE_ALSO_ON_PLATFORM  the transition flag (default false); both keys go to the API AND ecms-site (Phase 7: the
+#                          browser-tag invariant consoleIsolated() is read in ecms-site)
+#   GA4_MP_URL, TIKTOK_EVENTS_URL, WA_GRAPH_URL  passed to the API as they are when set (P7-B's door specs point them
+#                          at fakes; unset = the API's defaults)
 # The API runs NODE_ENV=development: OTP_DELIVERY=log is refused in production, and the links it builds (the signup
 # handoff, receipt links) carry the door's port only in development. ecms-site runs NODE_ENV=production (Caddy serves
 # its assets; canonical URLs name https://<PLATFORM_HOST>). Needs a production web build made by the npm script, which
@@ -121,9 +124,11 @@ case "$CMD" in
     start api "$API_PORT" "$ROOT/apps/api" env PLATFORM_DB="$DB" SITE_PORT="$SITE_PORT" SITE_DATABASE_URL="$API_SITE_DB_URL" FILES_DIR="$FILES" DEV_WEB_PORT="$LINK_PORT" \
       OTP_DELIVERY=log ODOO_API_URL="http://127.0.0.1:$ODOO_PORT/ecms/api/v1" ODOO_ENV=test ECMS_INSTANCE_ID=e2e \
       CONSOLE_HOST="$CONSOLE" CONSOLE_ALSO_ON_PLATFORM="$ALSO" \
+      ${GA4_MP_URL:+GA4_MP_URL=$GA4_MP_URL} ${TIKTOK_EVENTS_URL:+TIKTOK_EVENTS_URL=$TIKTOK_EVENTS_URL} ${WA_GRAPH_URL:+WA_GRAPH_URL=$WA_GRAPH_URL} \
       ${E2E_WA_GRAPH_URL:+WA_GRAPH_URL=$E2E_WA_GRAPH_URL} node --env-file=.env dist/main.js
     start site "$SITE_PORT" "$ROOT/apps/api" env NODE_ENV=production PLATFORM_DB="$DB" SITE_PORT="$SITE_PORT" SITE_DATABASE_URL="$SITE_DB_URL" FILES_DIR="$FILES" \
       WEB_DIST_DIR="$ROOT/apps/web/dist/web/browser" OTP_DELIVERY=off LMS_API_URL=https://lms.invalid/lms/api/developer \
+      CONSOLE_HOST="$CONSOLE" CONSOLE_ALSO_ON_PLATFORM="$ALSO" \
       node --env-file=.env dist/site/main.js
     if port_open "$DOOR_PORT"; then echo "door: port $DOOR_PORT already answers (kept)"; else
       # Phase 7: with a console host the door runs production's platform state (run.sh: platform_marketing), without one

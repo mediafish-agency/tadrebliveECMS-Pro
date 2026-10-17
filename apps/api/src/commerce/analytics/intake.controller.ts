@@ -15,7 +15,7 @@ import { Throttle } from '@nestjs/throttler';
 import { COLLECT_EVENTS, RUM_LIMITS, RUM_METRICS, SITE_HOST_KINDS, isSitePageType, type SiteHostKind } from '@ecms/shared';
 import type { Request } from 'express';
 import { z } from 'zod';
-import { AnyHost, Public } from '../../auth/decorators.js';
+import { AnyHost, Public, SiteSafe } from '../../auth/decorators.js';
 import { env } from '../../config/env.js';
 import { ZodPipe } from '../../core/http/zod.pipe.js';
 import { normalizeHost } from '../../core/tenancy/host.js';
@@ -62,7 +62,10 @@ export const hostKindOf = (req: Request): SiteHostKind => (normalizeHost(req.hos
 
 const BEACON_THROTTLE = { default: { limit: 120, ttl: 60_000 } };
 
+// Phase 7 (§A.2): the beacons answer on the marketing host after the console moved too (collect and rum are public
+// paths already; P7-B's /csp-report rides on this)
 @AnyHost()
+@SiteSafe()
 @Public()
 @Controller('api/public')
 export class PublicIntakeController {
