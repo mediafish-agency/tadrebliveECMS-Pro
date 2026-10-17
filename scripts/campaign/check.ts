@@ -26,7 +26,7 @@ import { COMMON, CONCEPTS, CUTS, KIT, ROOT } from './kit.js';
 
 /* ------------------------------------------------------------------------------------------------ the visible texts */
 
-interface Text { where: string; lang: 'ar' | 'en'; text: string }
+export interface Text { where: string; lang: 'ar' | 'en'; text: string }
 
 export function visibleTexts(): Text[] {
   const t: Text[] = [];
@@ -70,8 +70,13 @@ const FORBIDDEN = [/#\s?1\b/i, /رقم\s?1/, /الأفضل/, /أفضل/, /الأ
 const NUMBERS = new Set(['14', '1,140', '11,400', '10', '80', '4']);
 
 export function languageProblems(): string[] {
+  return visibleTexts().flatMap(textProblems);
+}
+
+/** One visible text against the style guide and the claims rules. */
+export function textProblems(t: Text): string[] {
   const p: string[] = [];
-  for (const t of visibleTexts()) {
+  {
     if (t.lang === 'ar') {
       for (const w of COLLOQUIAL) if ((['مش', 'ده', 'دي', 'زي'].includes(w) ? bare(w) : word(w)).test(t.text)) p.push(`${t.where}: colloquial «${w}» in «${t.text}»`);
       for (const w of AVOID) if (word(w).test(t.text)) p.push(`${t.where}: «${w}» is an Avoid term (docs/ARABIC-STYLE.md) in «${t.text}»`);
