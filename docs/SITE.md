@@ -305,3 +305,87 @@ HTML 21.5 KB (home) / 8.7 KB (pricing) gzipped; CSS 22.1 KB (+4.8 KB), JS 8.0 KB
 violations of any impact on the 44 runs of `npm run qa:axe` and with the dock showing (`/`, `/pricing`, two feature
 pages, `/en`, `/en/pricing`, `/blog` at 390 and 1440). `scripts/site-shots.mjs --js` passes on 13 pages (Chromium 360 /
 390 / 768 / 1101 / 1440 with every tour tab, WebKit 375 / 390 / 430 / 768).
+
+## 11. Phase 7: the media platform (P7-C, docs/PHASE7-PLAN.md §C)
+
+Real screenshots, self-hosted product videos and Markdown figures; the ad landing pages' layout; the SEO additions. The
+contract is docs/CONTRACTS.md «Phase 7 — P7-C».
+
+**The library holds MP4 videos** (`cms_media.kind` video, platform migration 0010_media). A video is one checked file —
+`core/media/video.ts checkMediaVideo`: an ISO-BMFF MP4 with `ftyp` first and its `moov` before the first `mdat`, exactly
+one H.264 track (baseline / main / high, level ≤ 4.2, ≤ 1920 px), at most one AAC track, every chunk inside the file,
+≤ 120 s and ≤ 10 MB, its metadata (`udta` / `meta` / unknown boxes, creation times, handler and encoder names) blanked
+into same-size `free` boxes — stored as `/files/p/<aa>/<sha>-<w>.mp4` with its duration and its poster (an image item,
+counted as a use of that image). Caddy serves it as `video/mp4` with byte ranges, immutable, like every file
+(`files.caddy`); on Spaces the CDN does.
+
+**Frames** (`frame` none / browser / phone, `framePath` the browser bar's path after `alnour.ecms.tadreb.live`): an
+image block, a feature row, a tour tab or a bento tile shows a real screenshot in the mock screens' own device
+(`mocks/index.ts deviceFrame()`, class `is-shot`: the picture fills the screen at its own aspect, nothing em-scaled).
+The mock screen, when one is chosen, still wins.
+
+**Videos** (`context.ts videoEl()`):
+
+```html
+<div class="vid vid-loop has-still" data-video>
+  <img class="vid-still" src srcset sizes width height alt="" loading="lazy" decoding="async">   <!-- a loop's still -->
+  <video muted playsinline preload="none" width height controls data-play="loop" disableremoteplayback aria-label="…">
+    <source src="/files/p/…-1280.mp4" type='video/mp4; codecs="avc1.64001F"'></video>
+  <button type="button" class="vid-toggle" hidden aria-label="إيقاف المقطع مؤقتًا" data-play-label data-pause-label>…</button>
+</div>
+```
+
+- **Click-to-play** (`video` block, `source: 'file'`, `playback: 'click'`): the native player with its `poster`; nothing
+  is fetched before play but the poster; a `VideoObject` JSON-LD (name = title, description = alt, the poster, the MP4,
+  the duration, the page's publish time) and a video sitemap entry.
+- **Loop** (`playback: 'loop'`, every item `clip`): ≤ 20 s and silent (publish refuses otherwise). Its still is a LAZY
+  responsive image under the video (the item's `media`, else the video's poster), never a `poster` attribute — browsers
+  fetch a poster at once, whole, and on a feature page that cost the LCP. Without JS it is the native click-to-play
+  player over that still. site.js (`videoLoops()`, its own function at the end of the file) drops the controls, plays it
+  only while ≥ 50% of it is on screen, pauses it off screen and while the tab is hidden, never starts it under
+  `prefers-reduced-motion: reduce` or Save-Data, and shows its pause / play toggle (WCAG 2.2.2; the visitor's choice
+  wins over the visibility).
+- **CSP:** `media-src 'self'` (+ the media CDN's origin) only on a page that plays a file video (`CspNeeds.videoFile`);
+  `CspNeeds.youtube` (renamed from `video`) still adds the youtube-nocookie `frame-src` for the facade. Every other page's
+  policy is byte for byte Phase 6's. The SPA's CSP (`common.caddy` `@spaCspMedia`, the centers' fail-open copy) names the
+  CDN in `media-src` too: the console plays the library's videos.
+
+**Markdown figures** (`richtext.ts`, option `figures`: the rich-text block, blog posts and help articles; the centers'
+Markdown is unchanged): an image ALONE in its paragraph is a figure —
+
+```markdown
+![كشف الحضور بعد الحفظ](/files/p/ab/<sha>-1280.webp "browser: الكشف بعد الحفظ")
+```
+
+→ `<figure class="md-fig shot shot-browser"><div class="device-browser is-shot">…<img src srcset sizes width height
+loading=lazy decoding=async alt></div><figcaption>الكشف بعد الحفظ</figcaption></figure>`. The srcset is every variant of
+the library image the path names (`blocks/media.ts mediaSetOf`); a title `"phone: …"` frames it in the phone, a plain
+title is just the caption. An image inside a line of text stays an inline `<img>`. Only uploaded IMAGE files may be
+images (`isAllowedImageSrc` now ends in .png / .jpg / .webp); publish asks every Markdown image for alt text in each
+offered language (`md_image_alt_missing`) and for a stored variant of a library image (`md_image_unknown`).
+
+**Landing pages** (kind `landing`, page type `landing`): a bare header (the brand, the language switch, the trial CTA —
+no nav, no menu) and a minimal footer (the legal links, «إعدادات ملفات تعريف الارتباط», the copyright). A new landing
+page starts noindex (`newPageDoc('landing')`); the sitemap leaves out every noindex page, as before.
+
+**SEO:** `og:locale:alternate` on every page offered in both languages; `BreadcrumbList` on feature pages (الرئيسية ›
+المزايا › the page); `Article` on help articles (its image = the article's first figure, `MarkdownResult.firstImage`);
+`VideoObject` for click videos; the video sitemap (`video:video` entries, the namespace only when a page has one,
+through the CDN when the media live there); the default share image is `seo_defaults.ogImageMediaId` (the seed fills it
+from the manifest's `og.default`), a page's own `seo.ogImageMediaId` wins.
+
+**The ecms-site snapshot and the preview** read `kind`, `duration_ms` and `poster_media_id` (store.ts keeps video rows
+— an older ecms-site dropped them); the preview also loads every video's poster.
+
+**Measured** (2026-10-17, local front door, the e2e CMS seed with `/features/attendance` given a feature-rows section
+right under its hero: a framed 2560-px screenshot (WebP 640 / 1280 / 1920) and a 1280×720 6-s loop clip (787 KB) over its
+still, both in browser frames; Lighthouse 13.5.0 mobile, 3 runs, medians, several runs over the afternoon on a machine
+shared with three other agents): `/` 96–99 / 100 / 100 / 100 (LCP 1.88–1.90 s, CLS 0); `/features/attendance` 95–99 /
+100 / 100 / 100 (LCP 1.82–1.98 s with the lazy still — 2.03 s with a `poster` attribute —, CLS 0, TBT 0–188 ms);
+`/en/features/attendance` 95–99 (LCP 1.80–1.95 s, TBT 3–250 ms); `/features/reception` (no media) 99, TBT 100 ms. TBT is
+one long task Lighthouse attributes to site.js on EVERY page (≈ 400 ms simulated on reception, ≈ 490 ms with the
+shots: the page's first style and layout; rendering the loops without `controls`, or not running `videoLoops()`, did
+not change it), so a section of large framed pictures costs ≈ 75 ms of TBT; above the repo's 200 ms budget only in the
+English page's noisier runs. HTML 23.6 KB (home) / 8.7 KB gzipped; site.css 22.4 KB (+0.45 KB), site.js 8.4 KB
+(+0.4 KB) gzipped. axe 4.14: 0 violations of any impact on the 48 runs of `qa:axe --spa` and
+on the feature page with the shots, a page with a loop clip and a page with a click video (AR / EN, 390 / 1440).
