@@ -4,8 +4,8 @@
  * footer's line) and what stays unchanged (the CSP, no script, no third-party request).
  */
 import { describe, expect, it } from 'vitest';
-import { MOCK_SCREENS, SITE_BLOCKS, type SiteGlobalsView, type SiteSection, type SiteView } from '@ecms/shared';
-import { renderPlatformPage, renderPlatformView, renderPreviewDocument } from '../../src/site-kit/api.js';
+import { MOCK_SCREENS, SITE_BLOCKS, type SiteSection } from '@ecms/shared';
+import { renderPlatformPage, renderPlatformView, renderPreviewDocument, type SiteGlobalsView, type SiteView } from '../../src/site-kit/api.js';
 import { buildCsp } from '../../src/site-kit/csp.js';
 import { ICONS } from '../../src/site-kit/icons.js';
 import { phoneDigits, phoneDisplay } from '../../src/site-kit/url.js';
