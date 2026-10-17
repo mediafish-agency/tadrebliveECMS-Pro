@@ -7,7 +7,7 @@
  *     WebP), the WebP variants w640 / w1280 / w1920 and the 1200 × 630 JPEG Open Graph crop;
  *  2. every clip MP4 (.tmp/showcase/clips/encoded.json) goes through the API's `checkMediaVideo()` (its blanked bytes
  *     are the file shipped);
- *  3. each file is written once as `<sha256>.<ext>` to .tmp/showcase/out/;
+ *  3. each file is written once as `<sha256>.<ext>` to .tmp/showcase/out/ (files no item names any more are removed);
  *  4. each item's ADDRESS comes from the API's own checks (`checkMediaImage(original).bytes` / `checkMediaVideo(mp4)
  *     .bytes`, sha256), and `apps/api/src/cms/seed/media/manifest.ts` is written sorted by key, then validated with
  *     `seedManifestProblems()` (any problem: exit 1);
@@ -16,7 +16,7 @@
  *   npx tsx scripts/showcase/prepare.ts
  */
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import { build } from 'esbuild';
 import { chromium, type Page } from '@playwright/test';
@@ -198,6 +198,11 @@ async function main(): Promise<void> {
     const b = readFileSync(resolve(FILES, f.file));
     if (sha256(b) !== f.sha256 || b.length !== f.bytes) throw new Error(`${it.key}: ${f.file} does not match`);
   }
+  // the directory holds this manifest's files only (an earlier generation's leftovers would be shipped by mistake)
+  const named = new Set(items.flatMap((i) => i.files.map((f) => f.file)));
+  let pruned = 0;
+  for (const f of readdirSync(FILES)) if (!named.has(f)) { unlinkSync(resolve(FILES, f)); pruned++; }
+  if (pruned) console.log(`out/: ${pruned} file(s) of an earlier generation removed`);
   writeFileSync(MANIFEST, ts(items));
   writeFileSync(resolve(OUT, 'contact-sheet.html'), contactSheet(items));
   const bytes = items.flatMap((i) => i.files).reduce((a, f) => a + f.bytes, 0);
