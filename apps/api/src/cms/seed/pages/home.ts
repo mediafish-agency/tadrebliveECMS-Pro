@@ -401,8 +401,8 @@ const security = section('homesafe', 'feature-grid', 'cards', {
       'The center owner accepts a data processing notice before the portal or WhatsApp Business is turned on, and parents accept a privacy notice at their first sign-in.',
     ]),
     safe('zap', ['سريع ودون أدوات تتبع', 'Fast, with no trackers'], [
-      'صور المواقع من شبكة توصيل المحتوى (CDN)، ولا تحمّل مواقع المراكز ولا البوابة أي أدوات تتبع من جهات خارجية.',
-      'Site images come from a content delivery network (CDN), and center websites and the portal load no third-party trackers.',
+      'صور المواقع من شبكة توصيل المحتوى (CDN)، ولا تحمّل مواقع المراكز ولا البوابة أي أدوات تتبع، ولا تُحمَّل الخريطة أو الفيديو من Google إلا بعد الضغط عليهما.',
+      'Site images come from a content delivery network (CDN), and center websites and the portal load no trackers: a Google map or video loads only after a click.',
     ]),
   ],
 }, { band: 'white', anchor: 'trust' });
