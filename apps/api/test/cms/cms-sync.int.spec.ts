@@ -83,11 +83,12 @@ const ctaSecondary = (slug: string, href: string): Mut => ({
   pages: (l) => void (sectionOf(page(l, slug).doc, 'cta-band').data['secondary'] = { label: L2('اقرأ الدليل', 'Read the guide'), href }),
 });
 
-const NEW_PAGE = 'features/whatsapp-business';
-const NEW_CATEGORY: SeedCategory = { kind: 'help', slug: 'inbox', sort: 8, icon: 'inbox', name: L2('المحادثات', 'Inbox'), description: L2('صندوق المحادثات.', 'The inbox.') };
+// a page, a category and an article the real seed does not have (the seed's own features/whatsapp-business is Phase 6 content)
+const NEW_PAGE = 'features/class-reports';
+const NEW_CATEGORY: SeedCategory = { kind: 'help', slug: 'inbox', sort: 11, icon: 'inbox', name: L2('المحادثات', 'Inbox'), description: L2('صندوق المحادثات.', 'The inbox.') };
 const NEW_POST: SeedPost = {
   kind: 'help', slug: 'use-the-inbox', category: 'inbox', title: L2('استخدام صندوق المحادثات', 'Using the inbox'), excerpt: L2('الردود في مكان واحد.', 'Replies in one place.'),
-  body: L2('اقرأ [صفحة واتساب للأعمال](/features/whatsapp-business).', 'Read [the WhatsApp Business page](/features/whatsapp-business).'),
+  body: L2('اقرأ [صفحة تقارير الحصص](/features/class-reports).', 'Read [the class reports page](/features/class-reports).'),
   author: null, tags: [], featured: false,
   seo: { title: L2('استخدام صندوق المحادثات', 'Using the inbox'), description: L2('الردود في مكان واحد.', 'Replies in one place.'), ogImageMediaId: null, noindex: false },
 };
@@ -96,15 +97,15 @@ const newFeature: Mut = {
   pages: (l) => {
     const copy = structuredClone(page(l, 'features/lms'));
     copy.slug = NEW_PAGE;
-    copy.title = L2('واتساب للأعمال', 'WhatsApp Business');
-    copy.nav = { ...copy.nav, order: 13 };
+    copy.title = L2('تقارير الحصص', 'Class reports');
+    copy.nav = { ...copy.nav, order: 15 };
     l.push(copy);
   },
 };
 const newFeatureLinks = ctaSecondary(NEW_PAGE, '/help/inbox/use-the-inbox');
 const newHelp: Mut = { categories: (l) => void l.push(structuredClone(NEW_CATEGORY)), posts: (l) => void l.push(structuredClone(NEW_POST)) };
 const navLink: Mut = {
-  globals: (g, ids) => void (g['nav'] as NavGlobal).items.push({ label: L2('واتساب', 'WhatsApp'), href: `/${NEW_PAGE}`, pageId: ids.get(NEW_PAGE) ?? null }),
+  globals: (g, ids) => void (g['nav'] as NavGlobal).items.push({ label: L2('التقارير', 'Reports'), href: `/${NEW_PAGE}`, pageId: ids.get(NEW_PAGE) ?? null }),
 };
 
 /* ------------------------------------------------------------------ the spec */
@@ -210,7 +211,8 @@ describe.skipIf(!cms.up)('cms-sync (integration, throw-away platform DB)', () =>
     heroTitle('features/reminders', 'رسائل واتساب من رقم مركزك', 'WhatsApp messages from your center’s number'),
     { categories: (l) => void (l.find((c) => c.slug === 'messages')!.description = L2('رسائل واتساب من رقم المركز.', 'WhatsApp from the center’s number.')) },
     { posts: (l) => void (l.find((p) => p.slug === 'whatsapp-messages')!.body = L2('نص جديد للمقال.', 'The article’s new text.')) },
-    { globals: (g) => void (g['contact'] = { ...(g['contact'] as Data), whatsapp: '+201125353363', phones: ['+201125353363'] }) },
+    // the seed's contact already holds the sales WhatsApp (Phase 6): a second phone is the change
+    { globals: (g) => void (g['contact'] = { ...(g['contact'] as Data), phones: ['+201125353363', '+20225550000'] }) },
   ];
 
   it('a changed seed, dry run: the four changed items are planned as updates, nothing is written', async () => {
@@ -221,7 +223,7 @@ describe.skipIf(!cms.up)('cms-sync (integration, throw-away platform DB)', () =>
     expect(item(r, 'page', 'features/reminders').changes).toEqual(['sections ~fremindershero(title)']);
     expect(item(r, 'category', 'help/messages').changes).toEqual(['description']);
     expect(item(r, 'post', 'help/whatsapp-messages').changes).toEqual(['body(ar,en)']);
-    expect(item(r, 'global', 'contact').changes).toEqual(['phones (0 → 1 items)', 'whatsapp']);
+    expect(item(r, 'global', 'contact').changes).toEqual(['phones (1 → 2 items)']);
     expect(lines).toContain('  update            features/reminders: sections ~fremindershero(title)');
     expect(await snapshot()).toEqual(before);
   });
@@ -244,7 +246,7 @@ describe.skipIf(!cms.up)('cms-sync (integration, throw-away platform DB)', () =>
     // the post's body is live, the category and the global too
     expect(await postRow('help', 'whatsapp-messages')).toMatchObject({ bodyMd: L2('نص جديد للمقال.', 'The article’s new text.'), bodyPublished: L2('نص جديد للمقال.', 'The article’s new text.'), status: 'published', updatedBy: null });
     expect((await categoryRow('help', 'messages')).description).toEqual(L2('رسائل واتساب من رقم المركز.', 'WhatsApp from the center’s number.'));
-    expect(await globalRow('contact')).toMatchObject({ publishedBy: null, draftUpdatedBy: null, published: { whatsapp: '+201125353363', phones: ['+201125353363'] } });
+    expect(await globalRow('contact')).toMatchObject({ publishedBy: null, draftUpdatedBy: null, published: { whatsapp: '+201125353363', phones: ['+201125353363', '+20225550000'] } });
     // ONE purge, after the commit, with the epoch it left
     const after = await epoch();
     expect(after).toBeGreaterThan(e0);
@@ -348,13 +350,13 @@ describe.skipIf(!cms.up)('cms-sync (integration, throw-away platform DB)', () =>
     expect(actions(r)['create']).toHaveLength(3);
     expect(actions(r)['update']).toEqual(['global:nav']);
     const p = await pageRow(NEW_PAGE);
-    expect(p).toMatchObject({ kind: 'feature', status: 'published', draftUpdatedBy: null, title: L2('واتساب للأعمال', 'WhatsApp Business') });
+    expect(p).toMatchObject({ kind: 'feature', status: 'published', draftUpdatedBy: null, title: L2('تقارير الحصص', 'Class reports') });
     expect((await versionsOf(p.id)).map((v) => [v.versionNo, v.note, v.publishedBy])).toEqual([[1, 'cms-sync', null]]);
     const cat = await categoryRow('help', 'inbox');
     expect(cat).toMatchObject({ active: true, icon: 'inbox' });
     expect(await postRow('help', 'use-the-inbox')).toMatchObject({ status: 'published', categoryId: cat.id, bodyPublished: NEW_POST.body, updatedBy: null });
     const nav = (await globalRow('nav')).published as NavGlobal;
-    expect(nav.items.at(-1)).toEqual({ label: L2('واتساب', 'WhatsApp'), href: `/${NEW_PAGE}`, pageId: p.id });
+    expect(nav.items.at(-1)).toEqual({ label: L2('التقارير', 'Reports'), href: `/${NEW_PAGE}`, pageId: p.id });
     expect(await purgesSince(seen)).toHaveLength(1);
     expect((await syncAudits()).at(-1)!.details).toMatchObject({ created: ['category:help/inbox', `page:${NEW_PAGE}`, 'post:help/use-the-inbox'] });
     // and again: nothing to do
