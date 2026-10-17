@@ -32,7 +32,9 @@ post's `tags` hold its Arabic and its English tags; each language's pages show t
 | Category | AR | EN | Posts |
 |---|---|---|---|
 | `news` | أخبار ECMS Pro | ECMS Pro news | `ecms-pro-launch` |
-| `guides` | أدلة عملية | Practical guides | `front-desk-without-queues`, `a-message-after-every-session` |
+| `guides` | أدلة عملية | Practical guides | `whatsapp-business-for-centers` (featured), `a-website-for-your-center`, `the-guardian-portal`, `front-desk-without-queues`, `a-message-after-every-session` |
+
+The blog lists the Phase 6 posts first (newest; `posts.ts` BLOG_ORDER), the WhatsApp Business post featured.
 
 ## Tag page (`/blog/tag/:tag`)
 
@@ -98,7 +100,10 @@ Category leads (one line under the category name; the names and slugs are in `he
 | `reception` | شاشة الاستقبال، والطابعة الحرارية، وقارئ الرموز، والإيصالات. | The reception screen, the thermal printer, the scanner and receipts. |
 | `payments` | خطط الدفع، والمستحقات، والرصيد، والاسترداد. | Payment plans, dues, credit and refunds. |
 | `marks` | التسميع والواجب، والاختبارات، ورابط النتائج. | Recitation and homework, exams and the results link. |
-| `messages` | رسائل واتساب لأولياء الأمور ونصوصها. | WhatsApp messages to parents and their text. |
+| `messages` | رسائل واتساب لأولياء الأمور، وربط رقم المركز على واتساب للأعمال، ومحادثات واتساب. | WhatsApp messages to parents, connecting the center’s WhatsApp Business number, and WhatsApp chats. |
+| `website` | إنشاء موقع المركز وتصميمه ونشره، وطلبات الالتحاق. | Building, designing and publishing your center’s website, and its inquiries. |
+| `portal` | تفعيل البوابة، ومن يدخلها، وما يظهر فيها، وروابط الدخول. | Turning the portal on, who signs in, what it shows and login links. |
+| `subscription` | الدفع عبر فوري، والفواتير، والتجديد، والإلغاء. | Paying with Fawry, invoices, renewals and cancelling. |
 | `admin` | المستخدمون والأدوار والصلاحيات، وربط المنصة التعليمية. | Users, roles and permissions, and the learning platform. |
 
 ## Article page (`/help/:cat/:slug`)

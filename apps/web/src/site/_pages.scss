@@ -320,7 +320,9 @@
 .toc { position: sticky; inset-block-start: 104px; display: grid; gap: var(--sp-2); font-size: var(--sp-fs-small); }
 .toc-title { font-weight: 600; }
 .toc ol { display: grid; padding: 0; margin: 0; list-style: none; }
-.toc a { display: flex; align-items: center; min-block-size: 40px; color: var(--sp-text-2); text-decoration: none; }
+/* a block, not a flex box: a heading's number (<bdi>, num()) and the word after it stay one line of text — as flex items
+   the space between them was dropped («(24ساعة)», help 15) */
+.toc a { display: block; min-block-size: 40px; padding-block: 7px; color: var(--sp-text-2); text-decoration: none; }
 .toc a:hover { color: var(--sp-ink); text-decoration: underline; }
 @media (max-width: 1099px) { .toc { position: static; padding: var(--sp-4); border-radius: var(--sp-r-m); background: var(--sp-paper); } }
 .tags, .chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); padding: 0; list-style: none; }

@@ -1145,3 +1145,63 @@ scripts.
 
 ECMS's side stays off until then: `ODOO_API_URL` unset, `OTP_DELIVERY=off`, billing disabled in `platform_settings`
 (§10); M1.3 (§2.1 step 6) is the first step that turns any of it on.
+
+## 14. Updating the site's content (cms-sync)
+
+`migrate` writes the CMS seed (`apps/api/src/cms/seed/**`, mirrored in `docs/design/copy/**`) only into an EMPTY CMS:
+production's pages, globals, posts and categories were seeded once (2026-10-10). A later seed reaches production
+through `dist/cli/cms-sync.js` (Phase 6 WP-C; `docs/PHASE6-MARKETING-PLAN.md` «C — content shipping»):
+
+```
+node --env-file=.env dist/cli/cms-sync.js [--dry-run (default) | --apply] [--only pages,globals,posts,categories] [--archive-removed]
+```
+
+- **Matching:** a page by its slug (home, 404 and 500 by their kind), a global by its key, a post and a category by
+  section + slug (`help/<slug>`, `blog/<slug>`).
+- **The plan, per item:** `create` (missing: created and published) · `update` (differs and untouched: saved and
+  published, a new version) · `unchanged` · `skipped` (differs, but an admin edited it — who and when —, an admin
+  scheduled it, or its address is taken by a redirect, a page of another kind or an admin's pending slug; the line
+  says what the seed would change) · `removed-from-seed` (kept; `--archive-removed` archives it only when it is
+  untouched and nothing live links to it, a help category only when no live post is in it). Then the totals, the
+  publish issues if any, and whether the `standard` plan's texts still match `cms/seed/plans.ts`.
+- **Untouched** = no user ever saved or published it (`draft_updated_by` / `published_by` of the item and of every
+  page version, `updated_by` of a post, no platform_audit entry of an admin about it), **or** its stored state still
+  hashes to the fingerprint the sync recorded when it last wrote it (`cms_sync_state`, platform migration 0009). An
+  item an admin edited is never overwritten: it stays `skipped` until the admin's text equals the seed again, or until
+  someone decides to take the seed's (in `/admin/content`, by hand).
+- **`--dry-run`** (the default): one read-only transaction, nothing is written, no purge. The publish checks run on the
+  state the sync would leave; exit 1 when they find a problem (`--apply` would refuse it: fix the seed).
+- **`--apply`:** ONE platform transaction, with the console's own code — pages through the editor's save and «نشر»
+  (version note `cms-sync`, publisher none, the last 30 versions kept), posts and categories through their engine
+  hooks and the post editor's save, globals through their save and publish (with their checks). Pages and posts go live
+  together and are checked on the result; any problem rolls everything back («refused: …; nothing was written», exit
+  1). The site epoch moves (once per item written, in the same commit) and ecms-site gets ONE purge after the commit
+  («site purge: sent»; «failed» raises the `purge_failed` alert — the site still reloads within 15 s). Audited as
+  `cms.sync` (counts and item keys, no content). A run with nothing to do writes nothing; a rerun after an apply prints
+  every item `unchanged`. A failure leaves the CMS as it was: rerun it.
+- **Plans are not synced:** the plan's tagline, features and prices are billing data (`/admin/plans`); the run only
+  says whether they still match `cms/seed/plans.ts`.
+- **Exit codes:** 0 done (or nothing to do), 1 publish problems or a failed item (nothing written), 2 a usage error.
+  It never prints a secret.
+
+**On production** (after `scripts/deploy.sh` shipped the release with the new seed and migration 0009):
+
+1. Backup: `ssh root@162.243.84.124 'systemctl start ecms-backup && journalctl -u ecms-backup -n 30 --no-pager'`.
+2. The plan, read-only:
+   `ssh root@162.243.84.124 'cd /srv/ecms/current/api && sudo -u ecms node --env-file=/etc/ecms/api.env dist/cli/cms-sync.js --dry-run'`
+   — expect only `create`, `update` and `unchanged`, no `skipped` (nobody has edited production's content yet; a
+   `skipped` line names the admin: decide with the owner before going on), no publish issue, exit 0.
+3. Apply: the same with `--apply` — expect «applied in one transaction: … created, … updated», «site purge: sent»,
+   «audit: cms.sync».
+4. Check: `--dry-run` again prints every item `unchanged`; then the browser checks of the release (390 / 1440, AR + EN,
+   0 console errors).
+5. Removals only when the seed dropped something on purpose: `--dry-run --archive-removed` first (it says what it would
+   archive, and what it keeps because something still links to it), then `--apply --archive-removed`.
+
+**The way back:** the sync never deletes. A page's previous version is one «استعادة» away in `/admin/content` (then
+«نشر»); a whole run goes back with the platform database backup of step 1 — **a last resort**: restoring the platform
+database also throws away every other platform write since the backup (signups, leads, subscriptions, invoices and
+payments, audit), so put pages back with «استعادة» and posts / globals by hand first, and restore the backup only with
+the owner, right after a failed run. A page an admin restored or edited is never
+overwritten by a later sync. Deleting a `cms_sync_state` row only makes the sync more careful (an item a user saved
+without changing it is then skipped).

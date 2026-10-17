@@ -56,7 +56,7 @@ export const CHROME = {
   saving: l('التوفير: {{n}}', 'Save {{n}}'),
   perMonth: l('شهريًا', 'a month'),
   perYear: l('سنويًا', 'a year'),
-  noteMonth: l('يُجدَّد كل شهر، ويمكنك التحويل إلى السنوي في أي وقت.', 'Renews every month; switch to yearly at any time.'),
+  noteMonth: l('يُجدَّد كل شهر، ويمكنك التحويل إلى السنوي عند التجديد.', 'Renews every month; switch to yearly at renewal.'),
   noteYear: l('يعادل {{perMonth}} شهريًا. التوفير: {{n}} مقارنة بالدفع الشهري.', 'Works out at {{perMonth}} a month. You save {{n}} compared with monthly.'),
   vat: l('الأسعار شاملة ضريبة القيمة المضافة {{n}}', 'Prices include {{n}} VAT'),
   contactPrice: l('تواصل معنا', 'Contact us'),
@@ -123,6 +123,13 @@ export const CHROME = {
   waSales: l('السلام عليكم، لديّ سؤال عن نظام ECMS Pro.', 'Hello, I have a question about ECMS Pro.'),
   waPrefer: l('تفضّل واتساب؟ راسلنا مباشرة', 'Prefer WhatsApp? Message us directly'),
   orTrial: l('أو ابدأ تجربتك المجانية الآن', 'Or start your free trial now'),
+  /* Phase 6: the sales contact (cms_globals.contact) — the floating WhatsApp button, the phones' CTA bar, the contact block */
+  waFab: l('تواصل عبر واتساب', 'Chat on WhatsApp'),
+  waFabText: l('مرحبًا، أريد معرفة المزيد عن ECMS Pro', 'Hello, I would like to know more about ECMS Pro'),
+  dock: l('تواصل سريع', 'Quick contact'),
+  whatsappShort: l('واتساب', 'WhatsApp'),
+  callUs: l('اتصل بنا', 'Call us'),
+  contactWays: l('طرق التواصل', 'Ways to reach us'),
 
   /* consent (docs/design/copy/consent.md; the editable texts are cms_globals.consent_texts) */
   consentRegion: l('موافقة ملفات تعريف الارتباط', 'Cookie consent'),

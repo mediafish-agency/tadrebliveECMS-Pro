@@ -2,7 +2,8 @@
  * «من نحن» (`/about`), «احجز عرضًا توضيحيًا» (`/demo`) and «تواصل معنا» (`/contact`), with the copy of
  * docs/design/copy/about.md and demo-contact.md (which mirror this file). The forms are `lead-form` blocks (fields,
  * validation and the WhatsApp line are site-kit's, docs/SAAS-DESIGN.md §5.1); the contact channels come from the
- * `contact` global. The company facts (legal name, register, tax ID, address) are the owner's to add.
+ * `contact` global (the sales WhatsApp and phone, owner decision 2026-10-16; no email, no hours). The company facts
+ * (legal name, register, tax ID, address) are the owner's to add.
  */
 import { BOOK_DEMO, START_TRIAL, ctaBand, l, md, noText, pageHero, section, seo } from '../kit.js';
 import type { SeedPage } from '../types.js';
@@ -36,10 +37,12 @@ export const ABOUT_PAGE: SeedPage = {
             'Speed at the front desk', 'The busiest moments happen at the door. So a card scan is enough to check a student in, and a few seconds are enough to collect and print the receipt.'),
           belief('receipt-text', 'المال واضح ودقيق', 'لكل إيصال رقم، ولكل مبلغ أثر، ولا تُسجَّل الدفعة مرتين حتى لو انقطع الاتصال. والمدرس لا يرى المبالغ.',
             'Money that is clear and exact', 'Every receipt has a number, every amount leaves a trace, and a payment is never recorded twice, even if the connection drops. Teachers never see the money.'),
-          belief('users', 'ولي الأمر شريك', 'رسالة الغياب، ودرجات الحصة، ونتيجة الاختبار، ورابط نتائج يفتحه ولي الأمر على هاتفه.',
-            'Parents are partners', 'Absence messages, session marks, exam results and a results link parents open on their phones.'),
-          belief('database', 'بياناتك لك', 'قاعدة بيانات مستقلة لكل مركز، ونسخ احتياطية يومية، وتصدير لأي قائمة في أي وقت، ولا نحذف بيانات أي مركز تلقائيًا.',
-            'Your data is yours', 'A separate database for every center, daily backups, export of any list at any time, and we never delete a center’s data automatically.'),
+          belief('users', 'ولي الأمر شريك', 'رسالة الغياب، ودرجات الحصة، ونتيجة الاختبار من رقم المركز، ورابط نتائج وبوابة يتابع منهما ولي الأمر أبناءه على هاتفه.',
+            'Parents are partners', 'Absence messages, session marks and exam results from the center’s own number, plus a results link and a portal parents follow on their phones.'),
+          belief('message-circle', 'المركز يتكلم برقمه', 'رسائل أولياء الأمور تخرج من رقم المركز، وتعود ردودهم إلى صندوق واحد يراه فريقه، لا إلى هواتف الموظفين الشخصية.',
+            'The center speaks with its own number', 'Messages to parents leave from the center’s number, and their replies come back to one inbox the team shares, not to the staff’s personal phones.'),
+          belief('database', 'بياناتك لك', 'قاعدة بيانات مستقلة لكل مركز لا تُحذف تلقائيًا، ونسخ احتياطية يومية، وتصدير لأي قائمة.',
+            'Your data is yours', 'A separate database for every center, never deleted automatically, daily backups, and export of any list.'),
         ],
       }, { band: 'white' }),
       section('aboutwork', 'rich-text', 'narrow', {
@@ -50,6 +53,8 @@ export const ABOUT_PAGE: SeedPage = {
             'يعمل ECMS Pro اليوم في مراكز تعليمية في مصر، ومعظم ما فيه جاء من طلباتها: شاشة الاستقبال، والحضور الذاتي، والدرجات ورسائلها، والاسترداد. ونواصل إضافة ما يجعل يوم المركز أسهل.',
             '',
             'ECMS Pro من tadreb.live، ويرتبط بالمنصات التعليمية على tadreb.live، فيشترك الطالب في دورة الشهر تلقائيًا عند سداده.',
+            '',
+            'وأضفنا مؤخرًا واتساب للأعمال من رقم المركز، ومحادثات واتساب، وموقعًا لكل مركز، وبوابة لأولياء الأمور، وكلها مشمولة في الباقة نفسها.',
           ),
           md(
             '## Built with the centers that use it',
@@ -57,6 +62,8 @@ export const ABOUT_PAGE: SeedPage = {
             'ECMS Pro already runs in education centers in Egypt, and most of what is in it came from their requests: the reception screen, self check-in, marks and their messages, refunds. We keep adding what makes a center’s day easier.',
             '',
             'ECMS Pro is part of tadreb.live and connects to learning sites on tadreb.live, so a student is enrolled in the month’s course automatically once it is paid.',
+            '',
+            'We recently added WhatsApp Business from the center’s own number, WhatsApp chats, a website for every center and a portal for parents, all included in the same plan.',
           ),
         ),
       }, { band: 'paper' }),
@@ -69,9 +76,9 @@ export const ABOUT_PAGE: SeedPage = {
     ],
     seo: seo(
       'من نحن',
-      'صنعنا ECMS Pro للمراكز التعليمية في مصر: عربي أولًا، وسريع عند الاستقبال، وواضح في المال، وشريك لولي الأمر.',
+      'صنعنا ECMS Pro للمراكز التعليمية في مصر: عربي أولًا، وسريع عند الاستقبال، وواضح في المال، ويتواصل مع ولي الأمر من رقم المركز.',
       'About us',
-      'We built ECMS Pro for education centers in Egypt: Arabic first, fast at the front desk, clear about money, and a partner to parents.',
+      'We built ECMS Pro for education centers in Egypt: Arabic first, fast at the front desk, clear about money, and in touch with parents from the center’s number.',
     ),
   },
 };
@@ -110,6 +117,8 @@ export const DEMO_PAGE: SeedPage = {
           seeItem('banknote', 'خطط الدفع والأقساط والمتأخرات', 'Payment plans, installments and overdue amounts'),
           seeItem('message-circle', 'الدرجات ورسائل واتساب لأولياء الأمور', 'Marks and WhatsApp messages to parents'),
           seeItem('file-spreadsheet', 'استيراد طلابك من إكسل', 'Importing your students from Excel'),
+          seeItem('messages-square', 'واتساب للأعمال ومحادثات واتساب', 'WhatsApp Business and WhatsApp chats'),
+          seeItem('globe', 'موقع المركز وبوابة أولياء الأمور', 'The center website and the parent portal'),
         ],
       }, { band: 'white' }),
     ],
@@ -133,8 +142,8 @@ export const CONTACT_PAGE: SeedPage = {
     sections: [
       section('contacthero', 'hero', 'centered', pageHero(
         l('تواصل معنا', 'Contact us'),
-        l('لسؤال عن النظام أو الأسعار أو اشتراك مركزك، اكتب لنا وسنرد عليك في أقرب وقت.',
-          'For a question about the system, pricing or your center’s subscription, write to us and we will reply as soon as we can.'),
+        l('لسؤال عن النظام أو الأسعار أو اشتراك مركزك، تواصل معنا عبر واتساب أو الهاتف، أو اكتب لنا وسنرد عليك في أقرب وقت.',
+          'For a question about the system, pricing or your center’s subscription, reach us on WhatsApp or by phone, or write to us and we will reply as soon as we can.'),
       ), { band: 'paper' }),
       section('contactform', 'lead-form', 'card', {
         form: 'contact',

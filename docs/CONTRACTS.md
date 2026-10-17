@@ -2767,3 +2767,461 @@ timeouts under load, each green 3 / 3 alone.
    an admin can lift it, a portal code leaves from the center's number; (e) to stop the pilot: remove demo from the list
    (takes effect at once: wa.me + Odoo, the inbox badge gone) — «إلغاء الربط» is no longer needed first; it stays
    possible afterwards (`DELETE /api/whatsapp/settings`, whatsapp:manage) and frees the number and the app.
+
+## Phase 6 — WP-A (design & renderer; `mkt-a-design`, from int 270af68)
+
+The contract of docs/PHASE6-MARKETING-PLAN.md «Contract», as committed (`b9c7a5c contract(site): Phase 6 step 0`), and
+what WP-A built on it. The site's own behaviour is described in docs/SITE.md §10.
+
+**Shared (`packages/shared/src/site/blocks.ts`):**
+- `MOCK_SCREENS` += `chat`, `wa-status`, `center-site`, `portal`, `subscription`; the `mock` field options carry their
+  Arabic and English labels («محادثات واتساب»، «رسالة من رقم المركز وحالاتها»، «موقع المركز»، «بوابة الطلاب وأولياء
+  الأمور»، «اشتراك المركز»).
+- `badge: lText(24).optional()` on feature-grid items, feature-bento items, feature-rows items and product-tour tabs, with
+  an inspector field «شارة صغيرة» / “Badge” (hint «مثل: جديد»). **Deviation from the plan's wording, decided at step 0:**
+  `.optional()`, not `.default(emptyL)` like the earlier added fields — a zod default makes the key required in the
+  inferred output type, which would have broken every existing seed module's typecheck (WP-B's files). Absent or empty
+  means no pill; the editor's bilingual field already reads an absent value as empty.
+- `siteIconSchema` is a name rule (unchanged); the icons are drawn in `site-kit/icons.ts`: `messages-square` and
+  `user-round` added (the other eight of the plan were there), plus `paperclip` and `plus` for the inbox drawing. The
+  editor's suggested list (`apps/web/.../site-editor/icon-picker.ts`, not WP-A's) already offers `messages-square`; any
+  other name can be typed there.
+
+**Renderer (`apps/api/src/site-kit/**`, `apps/web/src/site/**`):**
+- The five screens (`mocks/screens-p6.ts`, `_mock-p6.scss`) and the hero stage's reply card; `wa-status` and `portal`
+  draw a card beside the phone (`.mock-fig.has-aside`). Figures gain the class `m-<screen>`.
+- `context.ts badgePill()`; `features.ts`: a bento tile without a picture renders `tile-plain` (icon first, a corner
+  copy of it), a badged one `is-new`; feature rows without any picture get `rows-text`.
+- `layout.ts`: `dock()` (the floating WhatsApp button + the phones' CTA bar, one `<aside class="dock">` after the
+  footer, marketing page types only, never with a form or in the preview) and the footer's contact line;
+  `salesWhatsApp(ctx)` exported.
+- `conversion.ts`: the lead forms' aside lists the WhatsApp and the phone of `cms_globals.contact` (`contact-ways`), the
+  WhatsApp falling back to `brand.salesWhatsApp`.
+- `url.ts`: `phoneDigits()` (`+20 11 2535 3363` / `01125353363` → `201125353363`), `phoneDisplay()`.
+- `i18n.ts`: `waFab`, `waFabText` («مرحبًا، أريد معرفة المزيد عن ECMS Pro»), `dock`, `whatsappShort`, `callUs`,
+  `contactWays`.
+- `site.js`: the reveal's IntersectionObserver fallback (only where `animation-timeline: view()` is missing, only for
+  what is below the fold, never under reduced motion) and the CTA bar's `at-top` state.
+- Unchanged: the CSP (no new origin; the wa.me targets are plain links), the cookies, the seam (`api.ts`), the page types.
+
+**Specs:** `apps/api/test/site/phase6.spec.ts` (each new screen in both languages and its frame, the Arabic messages on
+English pages, the badge in every block / absent / empty / escaped / «قريبًا» wins, `rows-text`, the dock's pages and
+targets, signup off, the contact block, the footer, the CSP); `blocks.spec.ts` walks `screens-p6.ts` too (54 drawings,
+each first child of a size container); `center-platform-bytes.spec.ts` re-recorded with this branch's site-kit (the
+platform's output changed on purpose; the center renderer still never moves it).
+
+**For WP-B (content):** small bento tiles may stay icon-only (`tile-plain`, badged `is-new`); the big pictures belong
+in `feature-rows` (`alternate`) or the tour; `wa-status` / `portal` are phones and take a 5 / 7 row; the example center
+is «مركز النور التعليمي» (docs/ARABIC-STYLE.md avoids «السنتر»). The contact globals drive the dock: with
+`contact.whatsapp` empty there is no WhatsApp button.
+
+**Gates (2026-10-17):** typechecks (shared, api, api site, web app, web site) clean; vitest on fresh DBs (PLATFORM_DB
+`mka_vt`; tenant test DBs `ecms_t_mka_*`, the specs' fixed prefix; `--maxWorkers=6`): 443 files, 4649 passed /
+71 skipped / 0 failed; door e2e marketing + site-internal + links-regression
+18/18 and admin-cms + signup + find-center 12/12 on `mka_e2e`; `qa:lighthouse` (4 pages × 3) and 3 feature pages: all
+budgets met; `qa:axe` 0 serious / critical on 44 runs; `scripts/site-shots.mjs --js` all checks passed.
+
+## Phase 6 — WP-B content (as built; `mkt-b-content`, from int 270af68 + WP-A's contract b9c7a5c)
+
+The marketing site's and the help center's content (docs/PHASE6-MARKETING-PLAN.md «B — content»): the CMS seed
+(`apps/api/src/cms/seed/**`) and its mirror, the copy deck (`docs/design/copy/**`), kept equal by
+`apps/api/test/cms-seed/deck-sync.spec.ts`. No schema or contract change: the seed uses the contract commit as WP-A
+wrote it (the `chat`, `wa-status`, `center-site`, `portal` and `subscription` mock screens, the optional item `badge`,
+the `messages-square` and `user-round` icons). Production gets this content through WP-C's `cms-sync` (the seed itself
+only writes into an empty CMS). The help and blog bodies of the seed are generated from the deck's Markdown, line for
+line, so the two cannot drift.
+
+**Pages (26; 22 before).**
+- **Home** (`/`) — 13 sections, in order:
+  - hero: eyebrow «نظام إدارة المراكز التعليمية في مصر», and a lead naming the center's own WhatsApp number, the website and the portal;
+  - the trust bar: four facts;
+  - seven before/after pairs (two new: the chat inbox, the portal);
+  - the bento: 12 tiles, the four new features as small badged icon tiles; the desktop app and the center address left it;
+  - **«الجديد في ECMS Pro»** (`#new`): four rows with the `wa-status`, `chat`, `center-site` and `portal` mocks;
+  - **«لمن ECMS Pro؟»** (`#who`): owner, secretary / front desk, teacher, parent;
+  - the tour: 6 tabs, the five daily screens plus «محادثات واتساب»;
+  - **«بيانات مركزك في أمان»** (`#trust`);
+  - the steps: step 1 in its instant variant;
+  - the hidden placeholder testimonials;
+  - the teaser: 8 lines;
+  - the FAQ: 12 questions, incl. WhatsApp costs, the website, how parents follow, paying;
+  - the CTA band.
+  The announcement reads «واتساب للأعمال من رقم مركزك، ومحادثات واتساب.» and links to `/features/whatsapp-business`.
+- **Features:**
+  - **New pages:** `/features/whatsapp-business` and `/features/whatsapp-chat`.
+  - **Now full pages** (they were «قريبًا»): `/features/center-website` and `/features/portal`. Section ids are kept
+    (`fcenterwebsite*`, `fportal*`).
+  - **Updated:** `/features/reminders` (one-click API sends when connected, wa.me otherwise; automatic sends; a new
+    row; FAQ «هل تُرسل الرسائل تلقائيًا؟» answers «إن أردت») and `/features/marks` (direct and automatic sends).
+  - **The overview:** a «الجديد» group of four badged cards (two columns); only `desktop` remains «قريبًا».
+  - Each new feature page has a hero eyebrow «جديد» with its mock screen.
+- **Pricing:**
+  - «كل شيء مشمول»: nine groups of four lines; the WhatsApp Business, center website and portal groups are badged.
+  - The trial timeline has 5 steps. Step 5 is «يُغلق المركز» with no export: a locked center's owner reaches only «اشتراك المركز».
+  - The payment-methods band is shown: bank cards, Pay at Fawry, mobile wallets, myFawry.
+  - A new `mock-screen` (`subscription`, laptop).
+  - The FAQ has 14 questions, incl. the WhatsApp costs, the site / portal fee, invoices and who pays.
+- **About:** a sixth belief, «المركز يتكلم برقمه», and a sentence on the four new features.
+- **Demo:** two more items in «ماذا ستشاهد».
+- **Contact:** the lead invites WhatsApp and phone.
+- **Every CTA band** carries «أو تحدّث مع فريق المبيعات عبر واتساب.» → `https://wa.me/201125353363`.
+
+**Globals:**
+- `contact.phones = ['+201125353363']` and `contact.whatsapp = '+201125353363'`; no email, address or hours (owner decision 2026-10-16).
+- The footer «المنتج» column gains WhatsApp Business, the center website and the parent portal; «المساعدة» gains the
+  WhatsApp Business and the subscription guides.
+- `seo_defaults.description` names the center's own number.
+- `signup_texts.subheadline` is the instant variant (production signs up in instant mode since 2026-10-15).
+- Plan texts (`plans.ts`): two more «تشمل الباقة» lines. The seed fills them only into an EMPTY plan row, so production
+  needs them added in /admin.
+
+**Help center (16 articles, 10 categories; 12 / 7 before):**
+
+| # | Path | Article |
+|---|---|---|
+| 09 | `/help/messages/whatsapp-messages` (updated) | Direct sends from the center's number with their statuses, the fallbacks, automatic sends, the 24-hour text/template rule |
+| 12 | `/help/messages/whatsapp-business` (updated) | Any-app System User token, «ضبط الاستقبال تلقائيًا» with the «استبدال العنوان» confirm and `wa_app_not_subscribed`, rejected templates, «تفعيل» |
+| 13 | `/help/website/center-website` (new) | The website: starter site, the 4 designs, pages, teachers, courses, settings, turning it on and publishing, inquiries, own domain |
+| 14 | `/help/portal/portal` (new) | The portal: notice, who signs in, sections, codes, turning it on, what guardians see, the student's «البوابة» tab |
+| 15 | `/help/messages/whatsapp-chat` (new) | The inbox: who sees it, filters, replying, the reply window, templates, new conversation, assignment, opt-out, deletion |
+| 16 | `/help/subscription/subscription-and-payment` (new) | «اشتراك المركز»: checkout, billing details, the four Fawry methods, invoices, renewals, late payment, cancelling |
+
+New categories are `website` «موقع المركز», `portal` «بوابة الطلاب وأولياء الأمور» and `subscription` «اشتراك المركز».
+The `messages` description now covers WhatsApp Business and the chats.
+
+**Blog (6 posts; newest first, featured first):** `whatsapp-business-for-centers` (featured), `a-website-for-your-center`,
+`the-guardian-portal`, then the three launch posts (the launch post is no longer featured).
+
+**SEO:**
+- Every new and changed page and post is in `seo.md` (`seo.py`: 0 over the limits; Arabic lint clean).
+- Search terms used naturally:
+  - «نظام إدارة المراكز التعليمية» (home title);
+  - «برنامج إدارة المراكز التعليمية» (home description);
+  - «برنامج حضور وغياب الطلاب» (attendance title);
+  - «رسائل واتساب لأولياء الأمور» (WhatsApp Business title, home and overview descriptions).
+- **«برنامج إدارة السناتر»** appears only once, as a quoted search phrase in the WhatsApp blog post (lead-approved).
+  The style guide bans «السنتر», and `lint.py` / `arabic-lint.spec.ts` flag only the singular.
+- Fictitious names stay «مركز النور التعليمي» / `alnour`.
+
+**Specs changed deliberately:**
+- `seed-content.spec.ts`:
+  - the page list;
+  - the Fawry band is shown, with its four methods;
+  - the 5-step timeline;
+  - the sales WhatsApp line on every CTA band;
+  - «قريبًا» = the desktop page only, and nowhere else outside the overview;
+  - the four live features (mockup hero with its mock, «جديد», full blocks, a badged bento tile);
+  - the home blocks (13), the bento sizes `lmmlsssssslm`, the showcase mocks, «لمن» and the tour mocks;
+  - the owner's contact data;
+  - 6 posts / 16 articles.
+- `mock-fidelity.spec.ts`:
+  - The M1.1 block order is still asserted with Phase 6's three sections filtered out.
+  - The pricing blocks gain `mock-screen`; «كل شيء مشمول» has 9 × 4 lines.
+  - The groups `instantSignup`, `whatsapp` and most of `phase2` left the exception list, because those texts are
+    seeded now.
+  - A `phase6` group lists, with a reason each, every M1.1 text Phase 6 replaced:
+    - the announcement and the hero lead;
+    - pair 3;
+    - two trust facts;
+    - the desktop and center-address tiles;
+    - FAQ 2, where «the owner can always export» is untrue for a locked center;
+    - FAQ «كيف تصل الرسائل»;
+    - timeline step 5 «يُغلق الحساب … وتصدير البيانات»;
+    - the Fawry answer without «» around «اشتراك المركز».
+- `deck-sync.spec.ts` is unchanged. `lint.py` gained two ALLOW lines: the app's buttons «إلغاء الاشتراك» and
+  «الإبقاء على الاشتراك», quoted in help 16.
+
+**Claims checked (each one I was unsure of, and its source):**
+1. **WhatsApp costs.** The plan said «Meta bills the center for its conversations; ECMS adds nothing». `docs/WHATSAPP.md`
+   §1 and §13 say «the center … pays Meta for template messages», so the copy says «تحاسب Meta مركزك مباشرةً على رسائل
+   القوالب حسب أسعارها». «ECMS adds nothing» holds: the plan has one flat price with no per-message line; Odoo invoices
+   the plan period (docs/BILLING.md §1).
+2. **A direct send's text.** Inside the 24-hour window it is the center's own editable text; otherwise it is the
+   approved template (`whatsapp/send/wa-body.ts`).
+3. **Fallback to wa.me.** It happens while a kind's template is not approved, once the daily cap is reached, or while
+   sending is paused (`wa_use_link`, i18n `whatsapp.send.fellBack`). A re-send within 10 minutes asks first
+   (`wa_recently_sent`).
+4. **Automatic sends.** Absence on sheet save, marks on save, exams on publish, with a delay. They go to guardians
+   unless «إرسال الرسائل التلقائية إلى الطلاب أيضًا» is on, and the system checks before sending (i18n
+   `whatsapp.options.*`).
+5. **Portal codes from the center's number** fall back to the central number (`options.otpHint`). The «رابط الدخول إلى
+   البوابة» template may be rejected: production's was rejected INCORRECT_CATEGORY on 2026-10-16, and that kind stays
+   wa.me (AI_PROGRESS §6n).
+6. **A token from another app** is accepted. The configured app must already be subscribed to the WABA
+   (`wa_app_not_subscribed`). A foreign webhook is never replaced without the «استبدال العنوان» confirm
+   (`docs/WHATSAPP.md` §7; i18n `whatsapp.webhook.replace*`).
+7. **Chats.**
+   - Owner, «مدير المركز» and «السكرتير» only, never a teacher (`perms.ts` `chat:*`, `menu.ts`).
+   - Only `whatsapp:manage` (the owner, the administrator) lifts a number's own «إيقاف» or deletes a conversation.
+   - Media stays private; kept 12 months (R25).
+   - The English UI says “WhatsApp chats” (menu) and “WhatsApp conversations” (page title); the copy uses the menu's.
+8. **Center websites.**
+   - The theme names are «إشارة / أكاديمي / نضارة / هادئ», in English “Signal / Academic / Fresh / Minimal” (`site/themes.ts`).
+   - The page kinds come from `CENTER_PAGE_TITLES`.
+   - Seats show no numbers; photos need consent (`GUARDIAN_CONSENT_LABEL`, teacher photo consent).
+   - Inquiry statuses in English are “Enrolled” and “Spam” (`registry/site.ts`).
+   - The main domain is set in «إعدادات المركز» ← «النطاق» (`website.canonical.make`).
+   - Staff sign in at `/admin` once the site is live; the map loads on click.
+   - Center sites make no third-party request (Phase 3 QA).
+9. **Portal.**
+   - Closed by default.
+   - `allow_students` OFF and `show_money` OFF by default; default status «مستمر».
+   - The whitelist never shows numbers, national IDs or addresses.
+   - Links: 24 h and single use; at most 4 extra numbers (`PORTAL_LIMITS`).
+   - A corrected number loses access at its next call; the portal is read-only and can be added to the home screen
+     (`docs/PORTAL.md` §1–§5, i18n `portal*`).
+   - The platform's `portal` setting has listed every center since 2026-10-15.
+10. **Subscription.**
+    - Owner only; the four methods are Odoo's Fawry page (`docs/BILLING.md` §1).
+    - Trial reminders at 7 / 3 / 1 days (`reminder-plan.ts` TRIAL_MARKS).
+    - `DEFAULT_LIFECYCLE`: trial 14, grace 3 after a trial and 7 after a paid period, read-only 7, cancelled read-only
+      30, renewal invoice 7 / 14 days before the period ends.
+    - A paid period bought during the trial starts when the trial ends (i18n `subscription.notes.trial`).
+    - A locked center shows only «اشتراك المركز» (`core/layout/paywall-shell.ts`).
+11. **Trust.**
+    - One database per center, TLS, sealed secrets, and nightly backups with encrypted off-site copies
+      (`docs/PRIVACY.md` §8, `docs/OPS.md` §6; off-site on since 2026-10-08).
+    - Media on the CDN since 2026-10-16 (`docs/SITE.md` §5.1).
+    - Two-step verification is NOT claimed for centers: TOTP is for platform staff only.
+12. **Signup mode.** Production has been in instant mode since 2026-10-15 (AI_PROGRESS §6n). site-kit's `stepVisual`
+    shows the assisted picture in other modes; the step-1 text is the instant one.
+13. **Not claimed:**
+    - no customer count, testimonial, logo, Lighthouse score or delivery time;
+    - no «في دقيقتين» outside the signup subhead the deck already had for instant mode;
+    - the desktop app stays «قريبًا».
+
+**Gates (on mkt-b-content):**
+- `python3 docs/design/copy/lint.py` clean; `seo.py`: 0 over the limits; typechecks clean (shared, api).
+- cms-seed specs: 6 files, 121 passed.
+- Door e2e (`front-door`; API 3372, ecms-site 3472, fake Odoo 3572, door 4472; platform DB `ecms_platform_mkb`, the
+  name stack.sh requires): `marketing` + `links-regression` + `site-internal` 18 / 18.
+- `scripts/site-shots.mjs`:
+  - covered: the 24 new and changed paths × AR / EN at 390 / 1440, plus 360 / 768 / 1101;
+  - 0 overflow and 0 console errors;
+  - the only failures are WP-A's placeholder mock screens (`.ui.p6-ph`, text under 6 px), which are WP-A's next drawings.
+- The full vitest run is recorded in the report.
+
+**Owner items:**
+- (a) Production's `platform_settings` (read 2026-10-17): `whatsapp` and `portal` are both `{"allCenters": true}`, signup
+  is `instant`, and the lifecycle is exactly DEFAULT_LIFECYCLE. So the copy says that every center turns WhatsApp
+  Business and the portal on itself, in «إعدادات المركز» («واتساب للأعمال»: its own Meta app and number → «اختبار
+  الاتصال» → «حفظ» → «ضبط الاستقبال تلقائيًا» → «إرسال القوالب للمراجعة» → the owner accepts the notice → «تفعيل»).
+  Help in connecting is offered on the sales WhatsApp. The open legal items of `docs/WHATSAPP.md` §14 and
+  `docs/PORTAL.md` §13 remain the owner's.
+- (b) Add the two new «تشمل الباقة» lines to the production plan in /admin. `cms-sync` does not touch plans.
+- (c) If the lifecycle timers or the signup mode change, the timeline / FAQ / help 16 numbers and the step-1 text follow
+  them.
+- (d) A real testimonial or logo when one is approved; an email and working hours if wanted.
+
+## Phase 6 — WP-C content shipping (`mkt-c-sync`, `cli/cms-sync.ts`)
+
+How the seed reaches a CMS that already has content (docs/PHASE6-MARKETING-PLAN.md «C — content shipping»; the
+runbook is docs/OPS.md §14).
+
+- **CLI:** `node --env-file=.env dist/cli/cms-sync.js [--dry-run (default) | --apply] [--only pages,globals,posts,categories]
+  [--archive-removed]`; exported `runCmsSync({ apply, only, archiveRemoved, seed?, db?, out? })` (the `seed` option is
+  the specs' way to swap the seed module: `defaultSyncSeed()` = `cms/seed/index.ts`'s `SEED_PAGES`, `seedGlobals()`,
+  `SEED_CATEGORIES`, `SEED_POSTS` and the plan texts) and `cmsSync(argv)`. Exit 0 / 1 (publish problems, a failed
+  item: nothing written) / 2 (usage).
+- **Keys:** page = slug (home / 404 / 500: their kind); global = key; post and category = `<kind>/<slug>`. WP-B may
+  change any content; a renamed slug is a `create` of the new item plus a `removed-from-seed` of the old one.
+- **Untouched** (may be updated): no user in `cms_pages.draft_updated_by`, any `cms_page_versions.published_by`,
+  `cms_posts.updated_by`, `cms_globals.draft_updated_by / published_by`, or an admin's platform_audit entry about the
+  item (`cms-post.*` / `cms-category.*` by `recordId`, `cms.page.*` / `cms.post.*` / `cms.category.*` by id,
+  `cms.global.*` by key) — OR the item's stored state hashes to its `cms_sync_state` fingerprint. A scheduled page or
+  post (`publish_at`) is never touched. A create is refused when a redirect starts at its address.
+- **Writes (one platform transaction, advisory lock 727102 = the seed's):** categories through the `cms-category`
+  hooks (beforeCreate / beforeUpdate / afterCreate / afterUpdate, as registry/write-ops.ts calls them); pages through
+  `PagesService.insertPage` (new), `saveDraft`, `publishNow(…, null, 'cms-sync')`; posts through the `cms-post` hooks
+  (new), `PostsService.writeDraft(…, null)`, `publishNow`; globals through `GlobalsService.save`, `publishInTx(…, null)`.
+  Then `checkPublishable` of every page and post written; any issue rolls back. Archive: `status = 'archived'` (pages,
+  posts: no console path exists) + `bumpSiteEpoch`, a category `active = false` through its hooks. The epoch bumps of the
+  transaction leave as ONE purge (site-purge.ts coalesces per transaction); the CLI waits for its answer (`sitePurgeStats`).
+  Audit: `cms.sync` `{only, archiveRemoved, counts, created, updated, archived, skipped, fingerprints, epoch, purge}` —
+  item keys, never content. The category hooks' own `cms.category.*` entries (no admin) follow their commit as always.
+  Nothing touches `site_refresh_queue` (the center websites' refresher; the platform CMS never fed it) or `plans`.
+- **Service exports (no behaviour change for the console):** `PagesService.insertPage(tx, input)` (create's body),
+  `PostsService.writeDraft(tx, post, input, by)` (saveDraft's body; the caller audits), `GlobalsService.publishInTx(tx,
+  key, draftRev, by)` (publish's body; the caller audits).
+- **Migration `drizzle/platform/0009_cms_sync.sql`** (expand-only, `CREATE TABLE IF NOT EXISTS`, a guarded `REVOKE ALL
+  … FROM ecms_site_ro`, no lock on an existing table): `cms_sync_state (kind text CHECK in page/global/post/category,
+  key text, row_id integer null, hash text, synced_at timestamptz default now(), PK (kind, key))` — `hash` = sha256 of
+  the canonical JSON (sorted keys) of the item's stored state right after the sync wrote it, or of an untouched item
+  equal to the seed (its baseline, recorded by `--apply`). The previous release never reads it: a rollback is the
+  symlink switch. Spec: `test/platform/migration-0009.int.spec.ts`.
+- **Plans** (`cms/seed/plans.ts`): billing data in `plans`, edited in `/admin/plans` with the prices: compared (the
+  run's `plans:` line), never written.
+- **Specs:** `test/cms/cms-sync.int.spec.ts` (16: dry run writes nothing — row counts and hashes —; baselines then a
+  no-op rerun; a changed seed → exactly those items, a new version, one purge with the committed epoch, audited; admins'
+  edits skipped with who / when; the fingerprint rule; schedules kept; new page + post + category linking each other;
+  a refused run writes nothing; archive rules and restore; `--only`; two syncs at once; plans; the CLI's arguments).
+- **The production-shape check (2026-10-17):** a platform DB migrated and seeded by the PRODUCTION code (`git archive
+  cfeec92`, its own build), then this branch's migrate (0009) → `--dry-run`: 56 / 56 `unchanged`, exit 0; a copy of the
+  seed with one page edited (features/center-website's hero) → `--dry-run` left every table byte-identical, `--apply`
+  updated exactly that page (version 2, note `cms-sync`, publisher none; 55 unchanged, 56 fingerprints), a rerun wrote
+  nothing (every table identical). NOTE: production was seeded on 2026-10-10 by an older seed (14 posts where cfeec92's
+  has 15: the help article `messages/whatsapp-business` was never published there), so its first `--dry-run` also lists
+  that article (`create`, or `update` if a draft row exists) and any page the seed changed since — all untouched.
+
+## Phase 6 — integration QA (`mkt-int`, the QA + adversarial review, from b03dece)
+
+The three work packages merged (WP-A → WP-B → WP-C, the lead's four conflicts resolved), then the gates, a production
+rehearsal of `cms-sync`, a claims audit of every seeded sentence and a review of the sync's data safety.
+
+**Fixed on the merge:**
+- `test/cms/cms-sync.int.spec.ts` (8 failures): its synthetic "changed seed" set `contact.whatsapp` / `phones`, which
+  WP-B's seed already holds, and its synthetic "new page" was `features/whatsapp-business`, now a real seed page (a
+  duplicate slug). The changed contact adds a second phone; the new page is `features/class-reports` (category sort 11).
+  16 / 16.
+- Nothing else broke: `center-platform-bytes`, deck-sync, mock-fidelity, seed-publishable and `phase6.spec` pass on the
+  merge as recorded by WP-A / WP-B — no pin re-recorded.
+
+**Gates (2026-10-17; ports: API 3374, ecms-site 3474, fake Odoo 3574, door 4474, `ng serve` 4374, the fake Meta Graph
+3674; throw-away DBs `ecms_platform_mki_*`, `ecms_t_mki_*`, all dropped afterwards):**
+- **Typechecks** clean on HEAD: shared, api (specs included), api site, web app, web site, e2e.
+- **Vitest** on fresh DBs (`--maxWorkers=6`, CADDY_BIN set): on the merge 447 files, 4,726 passed / 15 skipped / **8
+  failed** (all cms-sync, above); on HEAD **447 files (446 + 1 skipped), 4,734 passed / 15 skipped / 0 failed**, no load
+  flake met.
+- **Production web build:** initial **985.85 kB** (238.77 kB transferred), unchanged.
+- **Door e2e, the whole `front-door` project** (center_site, `E2E_PORTAL_API=1 E2E_WA_API=1 E2E_CHAT_API=1`):
+  **102 passed / 9 skipped / 1 failed** — `center-site-builder` at 390 px, «live within 15 s» (the flake Phase 5 met;
+  alone 2 / 2, 2 / 2, 1 / 2; nothing on that path changed in the merge). On HEAD, the specs the later commits could touch
+  (marketing, links-regression, site-internal, admin-cms, signup, find-center, center-site, website, center-site-builder):
+  **57 / 57**. `-c e2e/whatsapp-qa.config.ts` **8 / 8** (Chromium + iPhone WebKit). `chromium` on `ng serve` (the API's
+  links on 4374): **full, pos, kiosk, receipt, marks 5 / 5**.
+- **`scripts/site-shots.mjs --js`** over every marketing page — the 108 sitemap URLs plus `/signin` and the four legal
+  pages, AR and EN (118): **all checks passed** (Chromium 360–1440 with the tour tabs, WebKit 375 / 390 / 430 / 768;
+  site.js's consent, forms, menu, toggle); the help pages again on HEAD after the contents-list fix: all passed.
+- **`npm run qa:lighthouse`** (mobile, 3 runs, medians; the rehearsal's site = production's content after the sync):
+
+  | Page | Perf | A11y | BP | SEO | LCP | CLS | TBT | HTML gz |
+  |---|---|---|---|---|---|---|---|---|
+  | `/` | 99 | 100 | 100 | 100 | 1.73 s | 0 | 100 ms | 23.9 KB |
+  | `/en` | 99 | 100 | 100 | 100 | 1.88 s | 0 | 100 ms | 22.6 KB |
+  | `/pricing` | 100 | 100 | 100 | 100 | 1.58 s | 0 | 0 ms | 10.2 KB |
+  | `/features/whatsapp-business` | 99 | 100 | 100 | 100 | 1.58 s | 0 | 100 ms | 6.7 KB |
+  | `/features/portal` | 99 | 100 | 100 | 100 | 1.73 s | 0 | 100 ms | 6.4 KB |
+
+  site.css 21.6 KB, site.js 7.8 KB gzipped; all budgets met.
+- **`npm run qa:axe`:** 0 serious / critical — every one of the 48 runs clean (no violation of any impact), and 32 more
+  runs on the new pages (the four feature pages AR / EN, reminders, desktop, help 12 / 15 / 16, two new posts, privacy):
+  clean.
+- `lint.py` clean, `seo.py` 0 over the limits (seo.md unchanged), deck-sync / mock-fidelity / seed-publishable /
+  arabic-lint green.
+
+**Also fixed on the way:**
+- **The help contents list** dropped the space after a number («(24ساعة)», help 15): `.toc a` was a flex box, so the
+  `<bdi>` number was a flex item. Now a block link with padding (still 40 px). A scan of every page for a `<bdi>` with
+  adjacent spaces in a flex / grid parent finds no other case.
+- **The plan card's monthly note** «… ويمكنك التحويل إلى السنوي في أي وقت.» → «… عند التجديد.» (EN “at renewal”), to agree
+  with the corrected FAQ (site-kit chrome, the console's plan preview, the deck). `center-platform-bytes` re-recorded:
+  only page 0 (the pricing block) AR / EN, live / preview moved, and mapping the note back reproduces every recorded
+  hash.
+- **«أرقام التليفون» → «أرقام التواصل»**, the glossary's term, in the website settings field and help 13.
+- **OPS §14:** restoring the platform backup to undo a run is a last resort (it discards every billing, signup and lead
+  write since).
+
+**The production rehearsal of `cms-sync`** (throw-away `ecms_platform_mki_prod`, along production's own path):
+- **Setup.** 0a087e7 (the code deployed 2026-10-10 00:10, which seeded production's CMS) `migrate --platform` on an empty
+  DB → **24 pages, 8 globals, 9 categories, 14 posts** (production's counts); then cfeec92 (production today, its own
+  build from `git archive`; same lockfile) `migrate --platform` (0004–0008, incl. 0006's two help-article fixes, «cms seed
+  skipped»); then mkt-int `migrate --all` (0009). No user edit anywhere (`draft_updated_by`, `published_by`,
+  `updated_by` all null). Production's non-CMS settings mirrored for the look: signup `instant`, billing on, the plan's
+  prices 1,140 / 11,400.
+- **`--dry-run`:** exit 0 — categories 12 (3 create: website, portal, subscription; 2 update: messages' description,
+  admin's sort; 7 unchanged), pages 26 (2 create: features/whatsapp-business, features/whatsapp-chat; 18 update; 6
+  unchanged: the four legal pages, 404, 500), posts 22 (8 create: the three blog posts, help whatsapp-business —
+  missing in production as expected —, center-website, portal, whatsapp-chat, subscription-and-payment; 2 update:
+  blog/ecms-pro-launch «featured», help/whatsapp-messages; 12 unchanged), globals 8 (5 update: footer, seo_defaults,
+  announcement, contact, signup_texts; 3 unchanged). **Totals: 13 create, 27 update, 28 unchanged, 0 skipped, 0
+  removed-from-seed, 0 publish issues**; `plans:` «the 'standard' plan's features differs from cms/seed/plans.ts» (owner
+  item a). Saved: scratchpad `rehearsal-dry.txt`.
+- **`--apply`** with the API, ecms-site and the door running on that DB, while a second session held the `about` row
+  `FOR UPDATE` for 20 s (a console save in flight): the sync waited on the lock (`pg_stat_activity`: Lock /
+  transactionid), the site answered `/`, `/about`, `/pricing`, `/en` with 200 in under 10 ms meanwhile, and after the
+  holder's commit: «applied in one transaction: 13 created, 27 updated, 0 archived, 68 fingerprint(s) recorded; site
+  epoch 2 → 44», «site purge: sent», «audit: cms.sync».
+- **The console against it:** a save of `pricing` with the rev read before the sync (`If-Match: "1"`) → 409
+  `cms_stale_draft`, the page untouched (rev 2, versions: seed, cms-sync).
+- **Rerun `--dry-run`:** 68 unchanged, nothing else.
+- **An admin's edit afterwards** (the about hero through the console): `--dry-run` → «skipped about: seed differs:
+  unpublished draft — edited by an admin: مدير التجربة (#1) saved the draft …»; `--apply` → «nothing to apply», the
+  draft kept.
+- **The site after the sync** (step 6): `/`, `/pricing`, `/features`, the four new feature pages, `/help`, the new help
+  article `messages/whatsapp-chat` and the new post `whatsapp-business-for-centers`, at 390 and 1440, AR and EN, plus three
+  first visits: 43 loads, all 200, right `lang` / `dir`, **0 console errors, 0 third-party requests, no horizontal
+  overflow**; the dock as specified (the CTA bar on phones, the floating button on desktop, neither while the cookie
+  banner shows, none on help). Shots: scratchpad `rehearsal-shots/`.
+
+**Claims audit** (every sentence of `apps/api/src/cms/seed/**` — pages, globals, posts, help, blog — plus WP-A's mock
+copy, the dock and the CTA lines, against the code and docs; production's settings as the lead read them: signup
+`instant`, DEFAULT_LIFECYCLE, `whatsapp` / `portal` all centers, billing on with Odoo / Fawry, 1,140 / 11,400 EGP VAT
+included). Every quoted «…» / “…” label of the seed was also checked mechanically against the product's strings (the
+web i18n, the API and shared sources): 896 labels, the misses read by hand. Fixed in the seed AND the deck (lint.py,
+seo.py, deck-sync, mock-fidelity green):
+
+| # | Where | Before → after | Source |
+|---|---|---|---|
+| 1 | Home FAQ 2, pricing timeline step 5, help 16 «إذا تأخر الدفع», about «بياناتك لك» | «ولا نحذف بيانات أي مركز تلقائيًا» → only the center's **database** is never deleted automatically («ولا تُحذف قاعدة بيانات أي مركز تلقائيًا»); FAQ 2 also «اشترك في أي وقت لتكمل العمل دون انقطاع» → before the grace period ends without interruption, after it at any time to get everything back | Retention deletes center data on schedule: inquiries R19 and WhatsApp chats R25 after 12 months (docs/PRIVACY.md); R10 / terms §8: the database is never dropped automatically; lifecycle `ended` still takes a reactivation invoice |
+| 2 | Home trust card «قاعدة بيانات لكل مركز», about | «وتصدّر أي قائمة منها في أي وقت» → «وتستطيع تصدير أي قائمة منها» (about: «وتصدير لأي قائمة») | A locked / ended center is `billing_only`: the owner reaches only «اشتراك المركز» (auth/subscription-access.ts) |
+| 3 | Home pair «رسائل واتساب من رقم المركز» | «للغياب والمستحقات والدرجات، تُرسل بضغطة أو تلقائيًا بعد حفظ الكشف» → sent in one tap, «ورسائل الغياب والدرجات تلقائيًا إن أردت» | Automatic sends are absences (sheet save), marks (save) and exam results (publish); dues never (WhatsApp Business «الإرسال») |
+| 4 | Pricing FAQ «هل يمكنني التحويل من الشهري إلى السنوي؟» | «نعم، في أي وقت. يسري التغيير من التجديد التالي…» → from the next renewal, with «تغيير دورة الدفع إلى …» on the renewal invoice (mock-fidelity lists the replaced M1.1 answer) | The owner's only switch is on the open invoice (`open-invoice.card.ts`, i18n `subscription.change.*`); docs/SAAS-DESIGN.md «a change of billing period takes effect at renewal» |
+| 5 | Chat FAQ «هل يرى المدرس المحادثات؟» | «تظهر لمالك المركز ومدير المركز والسكرتير فقط» → «تظهر افتراضيًا لـ…» (teachers never, whatever their permissions) | `chat:read` is grantable to a custom role; `canReadChat` refuses every teacher-limited user (perms.ts) |
+| 6 | Home trust card «سريع ودون أدوات تتبع» | «لا تحمّل مواقع المراكز ولا البوابة أي أدوات تتبع من جهات خارجية» → no trackers, and «لا تُحمَّل الخريطة أو الفيديو من Google إلا بعد الضغط عليهما» | Center sites load Google Maps / YouTube on a click (site-kit blocks/center conversion.ts, content.ts; e2e center-site «the map and the video load only after a click») |
+| 7 | Pricing payment band (EN) | “on Fawry’s secure payment page” → “on a secure payment page through Fawry” | Odoo's branded pay page with the Fawry methods (docs/BILLING.md §1) |
+| 8 | Roles FAQ (EN) | “Deactivate account … reactivate” → “Disable account”, then “Enable account” | i18n settings `users.deactivate` / `activate` |
+| 9 | Help 09 (EN) | the “Send WhatsApp messages” permission → “Send WhatsApp reminders” | perms.ts `reminder:send` |
+
+Checked and true as written (the claims the lead named): Meta bills the center for template messages, ECMS adds no
+per-message fee (WHATSAPP.md §1, one flat plan); templates need Meta's approval and a refused one stays wa.me (help 12;
+the nine templates of `whatsapp-templates.ts`); the 24-hour reply window, then approved templates (`WA_LIMITS.windowHours`);
+the opt-out keyword «إيقاف» / STOP as the whole message (WHATSAPP.md §5); the inbox receives images, documents, voice,
+video, locations (stickers too) and sends a photo or a document (also audio / video files) inside the window; owner,
+«مدير المركز», «السكرتير» by default, never teachers; deleting a chat is `whatsapp:manage`; 12-month retention R25;
+portal codes by WhatsApp through the central Odoo (production: `OTP_DELIVERY=odoo`) or the center's number, SMS only
+when the center and the platform allow it, staff login links 24 h / one use with QR, at most 4 extra numbers; center
+websites: four themes with colors / font / corners and the contrast check, pages, published groups updating, inquiries,
+a custom domain (TXT + CNAME / A, «تعيينه نطاقًا أساسيًا للموقع»); nightly backups with encrypted off-site copies;
+sealed WhatsApp and LMS secrets; the LMS enrolment rule; the desktop app is the only «قريبًا» (Tauri targets Windows,
+macOS, Linux; downloads paused); the trial reminders 7 / 3 / 1, grace 3 / 7, read-only 7, cancelled read-only 30,
+renewal invoices 7 / 14 days before; every feature during the trial (no state gate on WhatsApp, the portal or the site).
+
+**Review.**
+- **Arabic:** Egyptian MSA throughout the new copy and the fixes; glossary terms («اشتراك المركز»، «مهلة السداد»، «محادثات
+  واتساب»، «نافذة الرد»، «الموقع الإلكتروني»…); «السنتر / السناتر» only in the one quoted search phrase «برنامج إدارة
+  السناتر» of the WhatsApp blog post; `lint.py` clean, `arabic-lint.spec` green.
+- **Links:** every same-site link of the 108 sitemap URLs + `/signin` and the legal pages (AR / EN, 118 pages): 157
+  distinct links on the synced site (155 on the e2e seed), 0 broken; the app's own help link (`WA_HELP_PATH` → `/help/messages/whatsapp-business`) is seeded.
+  External targets: `wa.me` (the sales number; the blog's share link), `tadreb.live`, the site's own canonical URLs.
+- **CSP / third parties:** `site-kit/csp.ts`, `api.ts`, `center-api.ts` and `deploy/` untouched by the merge; the only new
+  origin in site-kit is `https://wa.me` as plain links; `site.js` +21 lines (the reveal's IntersectionObserver, the CTA
+  bar's `at-top`), no request.
+- **The dock:** rendered on home, features, a feature page, pricing, about, blog, a post (and the desktop page); absent on
+  `/contact` and `/demo` (their lead forms), the legal pages, help, `/signin` and the 404 — checked in the HTML of every
+  type; hidden while the cookie banner shows and in print (CSS), seen in the screenshots.
+- **cms-sync and 0009 (data safety):**
+  - `--apply` takes the seed's advisory lock 727102, then every `cms_categories / cms_pages / cms_posts / cms_globals` row
+    `FOR UPDATE`, and plans inside the lock;
+  - an item is written only when no user saved or published it and no admin audit names it (or its state hashes to the
+    sync's own fingerprint);
+  - a scheduled page or post (`publish_at`) is always skipped;
+  - `plans` is only SELECTed; `site_refresh_queue` is never touched;
+  - any publish issue or failed item throws inside the one transaction (`SyncRefused` / `SyncItemError`): nothing is
+    written and no purge is sent;
+  - the console's saves lock the row and compare `draftRev` (`saveDraft` `FOR UPDATE` → 409 `cms_stale_draft`), so a
+    save racing a sync waits, then is refused — never a silent overwrite either way;
+  - 0009 is a new table only (`IF NOT EXISTS`, a guarded `REVOKE` from `ecms_site_ro`, no lock on a live table); the
+    previous release never reads it.
+
+**For the owner / the lead:**
+- (a) **The plan's «تشمل الباقة»** in production still has the six 2026-10-10 lines (seen on the rehearsal's /pricing):
+  add «واتساب للأعمال من رقم مركزك ومحادثات واتساب» and «موقع المركز وبوابة الطلاب وأولياء الأمور» in `/admin/plans`
+  (cms-sync never writes plans; its `plans:` line says so).
+- (b) **The legal drafts** (terms, privacy; unchanged since Phase 1 and still under the draft notice) predate Phases 3–5:
+  terms §4.3 «لا نحذف بيانات أي مركز تلقائيًا» against the 12-month purges (R19, R25), and no mention of the center
+  websites' inquiries, the portal, the centers' WhatsApp Business or the Spaces media / CDN. For the lawyer's review.
+- (c) «يعمل ECMS Pro اليوم في مراكز تعليمية في مصر» (about) is the M1.1 wording; with two live centers on the founding
+  plan it holds, but it is the owner's to keep (no count is given).
+- (d) The door's `center-site-builder` «live within 15 s» flake (Phase 5 met it too) failed once in the full run and once in
+  three runs alone, on code the merge did not touch; no purge failure was recorded and the cause was not found. Not a
+  launch blocker; worth a look at how fast a first «نشر الموقع» reaches ecms-site.

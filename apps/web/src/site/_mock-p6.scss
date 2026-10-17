@@ -1,0 +1,234 @@
+// The Phase 6 mock screens (site-kit/mocks/screens-p6.ts; docs/PHASE6-MARKETING-PLAN.md «Contract»): «محادثات واتساب»,
+// the guardian's phone with an absence message and its statuses, a center's own website, the guardian portal with its
+// sign-in code, «اشتراك المركز», and the hero stage's inbox card. Same kit and rules as _mock-screens.scss: drawn in em
+// at 1em = 10px, scaled to the frame; no text laid out below 1em. OWNER: Phase 6 WP-A.
+
+/* ---------- «محادثات واتساب» (/chat) */
+.ui.chat { display: grid; grid-template-columns: 34em minmax(0, 1fr); background: #fff; }
+.chat-list { display: grid; align-content: start; gap: 1em; padding: 1.6em 1.4em; border-inline-end: 0.1em solid rgba(68,68,68,.11); min-inline-size: 0; }
+.cl-head { display: flex; align-items: center; justify-content: space-between; gap: 0.8em; }
+.cl-head .m-title { font-size: 1.7em; white-space: nowrap; }
+.cl-head .m-btn { font-size: 1.1em; padding: 0.55em 0.9em; }
+.chat-list .m-field { block-size: 3.8em; font-size: 1.15em; }
+.chat-list .m-field svg { inline-size: 1.3em; block-size: 1.3em; }
+.cl-filters { display: flex; gap: 0.5em; overflow: hidden; }
+.cl-filters span { padding: 0.35em 0.85em; border-radius: 99em; background: rgba(68,68,68,.07); font-size: 1.05em; font-weight: 500; white-space: nowrap; }
+.cl-filters .on { background: #2b2b2b; color: #fff; }
+.conv { display: flex; gap: 1em; padding: 0.9em 1em; border-radius: 1em; }
+.conv.on { background: rgba(68,68,68,.065); }
+.conv .m-av { position: relative; inline-size: 3.8em; block-size: 3.8em; font-size: 1.1em; }
+.conv .m-av svg { inline-size: 1.5em; block-size: 1.5em; }
+.conv .m-av i { position: absolute; inset-block-end: 0; inset-inline-end: 0; inline-size: 0.95em; block-size: 0.95em; border-radius: 50%; background: #18794e; box-shadow: 0 0 0 0.2em #fff; }
+.conv .cv { flex: 1; min-inline-size: 0; display: grid; gap: 0.25em; }
+.conv :is(.l1, .l2) { display: flex; justify-content: space-between; align-items: center; gap: 0.6em; min-inline-size: 0; }
+.conv .l1 b { font-size: 1.25em; font-weight: 600; white-space: nowrap; }
+.conv .l1 > span { font-size: 1.05em; color: #6d6d6a; white-space: nowrap; }
+.conv .l2 > span:first-child { font-size: 1.12em; color: #5c5c5a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-inline-size: 0; }
+.conv .l2 i { font-style: normal; }
+.conv .n { flex: none; display: grid; place-items: center; min-inline-size: 1.9em; block-size: 1.9em; padding-inline: 0.4em; border-radius: 99em; background: #18794e; color: #fff; font-size: 1em; font-weight: 600; }
+.conv .l3 .m-chip { font-size: 1em; }
+.chat-thread { display: grid; grid-template-rows: auto 1fr auto auto; background: #f0efeb; min-inline-size: 0; }
+.th-head { display: flex; align-items: center; gap: 1em; padding: 1.2em 1.8em; background: #fff; border-block-end: 0.1em solid rgba(68,68,68,.11); }
+.th-head .m-av { inline-size: 3.6em; block-size: 3.6em; }
+.th-head .who { flex: 1; display: grid; min-inline-size: 0; }
+.th-head .who b { font-size: 1.35em; font-weight: 600; }
+.th-head .who > span { font-size: 1.08em; color: #6d6d6a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.th-body { display: grid; align-content: start; gap: 0.9em; padding: 1.4em 2em; }
+.th-body .wa-day { font-size: 1.1em; background: #fff; }
+.bub { display: grid; gap: 0.3em; max-inline-size: 80%; padding: 0.8em 1.1em 0.55em; border-radius: 1.1em; font-size: 1.2em; line-height: 1.6; box-shadow: 0 0.08em 0.1em rgba(0,0,0,.06); }
+.bub.out { justify-self: end; background: #e3e2de; border-start-end-radius: 0.3em; }
+.bub.in { justify-self: start; background: #fff; border-start-start-radius: 0.3em; }
+.bub .src { display: flex; align-items: center; gap: 0.4em; font-size: 0.9em; font-weight: 500; color: #5c5c5a; }
+.bub .src svg { inline-size: 1.15em; block-size: 1.15em; color: #9a5b00; }
+.bub .tx { white-space: pre-line; }
+.bub .mt { justify-self: end; display: flex; align-items: center; gap: 0.35em; font-size: 0.9em; color: #6d6d6a; }
+.ui .tick { inline-size: 1.35em; block-size: 1.35em; color: #6d6d6a; }
+.ui .tick.read { color: #2b5c8a; }
+.th-win { justify-self: center; display: flex; align-items: center; gap: 0.5em; padding: 0.45em 1em; border-radius: 99em; background: #e7f4ec; color: #18794e; font-size: 1.08em; font-weight: 500; white-space: nowrap; }
+.th-win svg { inline-size: 1.2em; block-size: 1.2em; }
+.th-comp { display: flex; align-items: center; gap: 0.9em; margin: 0.9em 1.8em 1.5em; padding-inline: 1.2em 0.45em; block-size: 4.2em; border-radius: 99em; background: #fff; box-shadow: inset 0 0 0 0.1em rgba(68,68,68,.14); color: #70706d; font-size: 1.15em; }
+.th-comp > svg { inline-size: 1.35em; block-size: 1.35em; }
+.th-comp .ph { flex: 1; }
+.th-comp .send { display: grid; place-items: center; inline-size: 3.2em; block-size: 3.2em; border-radius: 50%; background: #dc0022; color: #fff; }
+.th-comp .send svg { inline-size: 1.3em; block-size: 1.3em; }
+[dir='rtl'] .th-comp .send svg { transform: scaleX(-1); }
+
+/* ---------- the guardian's phone (absence message + the guardian's reply) and the statuses card beside it */
+.ui.wa .wa-msg.me { justify-self: end; background: #d9fdd3; border-start-start-radius: 1.1em; border-start-end-radius: 0.3em; }
+.ui.wa.wast .wa-body { gap: 0.8em; }
+.ui.wa.wast .wa-msg { font-size: 1.2em; line-height: 1.55; }
+.phone-set { position: relative; display: block; }
+.p6-aside { position: absolute; z-index: 2; container-type: inline-size; border-radius: 16px; overflow: hidden; background: #fff; box-shadow: var(--sp-elev-3); }
+.ui.ticks { background: #fff; padding: 1.5em 1.6em; display: grid; gap: 1em; align-content: start; }
+.tk-head { display: flex; gap: 0.9em; align-items: center; }
+.tk-head .m-tile { background: #e7f4ec; color: #18794e; }
+.tk-head > div { display: grid; }
+.tk-head b { font-size: 1.35em; font-weight: 600; }
+.tk-head > div > span { font-size: 1.05em; color: #6d6d6a; }
+.tk-steps { margin: 0; padding: 0; list-style: none; display: grid; }
+.tk-steps li { display: flex; align-items: center; gap: 0.6em; padding-block: 0.5em; font-size: 1.2em; border-block-start: 0.08em solid rgba(68,68,68,.1); }
+.tk-steps li > span:first-of-type { flex: 1; }
+.tk-steps li > span:last-child { font-size: 0.9em; color: #6d6d6a; }
+.tk-steps svg { inline-size: 1.35em; block-size: 1.35em; color: #6d6d6a; }
+.tk-steps li.read { font-weight: 600; }
+.tk-steps li.read svg { color: #2b5c8a; }
+
+/* ---------- a center's own website (a center theme: the «classic» navy and gold) */
+.ui.csite { --cp: #1f3a68; --ca: #8a6418; background: #fff; color: #1b2233; display: grid; align-content: start; }
+.cs-nav { display: flex; align-items: center; gap: 1em; padding: 1.2em 2.4em; border-block-end: 0.1em solid rgba(27,34,51,.08); }
+.cs-logo { display: grid; place-items: center; inline-size: 2.8em; block-size: 2.8em; border-radius: 0.7em; background: var(--cp); color: #fff; font-weight: 700; font-size: 1.2em; }
+.cs-nav > b { font-size: 1.4em; font-weight: 700; color: var(--cp); white-space: nowrap; }
+.cs-links { display: flex; gap: 1.5em; margin-inline-start: auto; font-size: 1.12em; color: #5d6576; white-space: nowrap; }
+.cs-links .on { color: var(--cp); font-weight: 600; box-shadow: inset 0 -0.16em 0 #b8892d; }
+.cs-portal { padding: 0.45em 0.95em; border-radius: 0.6em; box-shadow: inset 0 0 0 0.1em var(--cp); color: var(--cp); font-size: 1.08em; font-weight: 600; white-space: nowrap; }
+.cs-hero { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 2.4em; padding: 2.8em 2.4em; background: linear-gradient(180deg, #f4f6fa, #fff); }
+.cs-copy { display: grid; gap: 1.1em; align-content: center; justify-items: start; }
+.cs-eyebrow { font-size: 1.1em; font-weight: 600; color: var(--ca); }
+.cs-h { font-size: 2.7em; line-height: 1.25; font-weight: 700; }
+.cs-lead { font-size: 1.25em; color: #5d6576; max-inline-size: 30em; }
+.cs-cta { display: flex; gap: 0.8em; margin-block-start: 0.3em; }
+.cs-btn { display: inline-flex; align-items: center; gap: 0.45em; padding: 0.7em 1.3em; border-radius: 0.6em; background: var(--cp); color: #fff; font-weight: 600; font-size: 1.15em; white-space: nowrap; }
+.cs-btn.ghost { background: #fff; color: var(--cp); box-shadow: inset 0 0 0 0.1em rgba(31,58,104,.35); }
+.cs-btn svg { inline-size: 1.2em; block-size: 1.2em; }
+.cs-art { position: relative; border-radius: 1.6em; overflow: hidden; background: var(--cp); min-block-size: 18em; }
+.cs-shape { position: absolute; inset: 0; background:
+  radial-gradient(circle at 72% 30%, #b8892d 0 3.4em, transparent 3.5em),
+  radial-gradient(circle at 72% 30%, transparent 0 6em, rgba(255,255,255,.12) 6.1em 6.3em, transparent 6.4em),
+  radial-gradient(circle at 72% 30%, transparent 0 9em, rgba(255,255,255,.08) 9.1em 9.3em, transparent 9.4em),
+  linear-gradient(160deg, #27497f, #1f3a68 60%, #172c50); }
+.cs-badge { position: absolute; inset-block-end: 1.4em; inset-inline-start: 1.4em; display: flex; align-items: center; gap: 0.6em; padding: 0.7em 1em; border-radius: 0.9em; background: #fff; color: var(--cp); font-size: 1.12em; font-weight: 600; }
+.cs-badge svg { inline-size: 1.3em; block-size: 1.3em; }
+.cs-sec { display: flex; justify-content: space-between; align-items: baseline; gap: 1em; padding: 1.8em 2.4em 0.9em; }
+.cs-sec b { font-size: 1.65em; font-weight: 700; }
+.cs-sec span { font-size: 1.1em; color: var(--cp); font-weight: 500; }
+.cs-courses { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.2em; padding: 0 2.4em 2em; }
+.cs-course { display: grid; gap: 0.55em; align-content: start; justify-items: start; padding: 1.3em; border-radius: 1em; box-shadow: 0 0 0 0.1em rgba(27,34,51,.1), 0 0.4em 1.2em -0.6em rgba(27,34,51,.18); }
+.cs-course .m-chip { font-size: 1.08em; background: #f4f6fa; color: var(--cp); }
+.cs-course > b { font-size: 1.3em; font-weight: 600; }
+.cs-course > span { display: flex; align-items: center; gap: 0.45em; font-size: 1.08em; color: #5d6576; white-space: nowrap; }
+.cs-course > span svg { inline-size: 1.2em; block-size: 1.2em; }
+.cs-course .fee b { color: var(--cp); font-size: 1.12em; font-weight: 700; }
+.cs-foot { display: flex; align-items: center; gap: 2em; padding: 1.2em 2.4em; background: var(--cp); color: #fff; font-size: 1.1em; }
+.cs-foot > span { display: inline-flex; align-items: center; gap: 0.5em; white-space: nowrap; }
+.cs-foot svg { inline-size: 1.25em; block-size: 1.25em; }
+.cs-foot .cs-wa { margin-inline-start: auto; padding: 0.4em 1em; border-radius: 99em; background: rgba(255,255,255,.16); font-weight: 600; }
+
+/* ---------- the guardian portal (phone) and its sign-in code beside it */
+.ui.portal { --w: 28; background: #f5f4f1; display: grid; grid-template-rows: auto 1fr; }
+.pt-head { display: flex; align-items: center; gap: 0.9em; padding: 4.2em 1.4em 1.1em; background: #fff; border-block-end: 0.1em solid rgba(68,68,68,.1); }
+.pt-head .m-av { inline-size: 3.4em; block-size: 3.4em; background: #2b2b2b; color: #fff; }
+.pt-head > div { display: grid; }
+.pt-head b { font-size: 1.25em; font-weight: 600; }
+.pt-head > div > span { font-size: 1.02em; color: #6d6d6a; }
+.pt-body { display: grid; align-content: start; gap: 0.85em; padding: 1.2em; }
+.pt-stu { display: flex; align-items: center; gap: 0.9em; padding: 1em 1.1em; }
+.pt-stu .m-av { inline-size: 3.6em; block-size: 3.6em; }
+.pt-stu > div { display: grid; }
+.pt-stu b { font-size: 1.25em; font-weight: 600; }
+.pt-stu > div > span { font-size: 1.02em; color: #6d6d6a; }
+.pt-tabs { display: flex; gap: 0.4em; overflow: hidden; }
+.pt-tabs span { padding: 0.35em 0.8em; border-radius: 99em; background: rgba(68,68,68,.07); font-size: 1.02em; font-weight: 500; white-space: nowrap; }
+.pt-tabs .on { background: #2b2b2b; color: #fff; }
+.pt-body .m-card { padding: 1em 1.1em; }
+.pt-body .k { font-size: 1.05em; color: #5c5c5a; }
+.pt-att { display: grid; gap: 0.35em; }
+.pt-att .v { font-size: 2.5em; font-weight: 600; line-height: 1.15; color: #2b5c8a; }
+.pt-att .r { font-size: 1.02em; color: #6d6d6a; }
+.pt-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.8em; }
+.pt-two .m-card { display: grid; gap: 0.3em; justify-items: start; }
+.pt-two b { font-size: 1.4em; font-weight: 600; }
+.pt-two .m-chip { font-size: 1em; }
+.pt-due { display: flex; justify-content: space-between; gap: 1em; }
+.pt-due > div { display: grid; gap: 0.15em; }
+.pt-due > div:last-child { justify-items: end; }
+.pt-due b { font-size: 1.45em; font-weight: 600; color: #c4001f; }
+.pt-due > div > span:last-child { font-size: 1.15em; font-weight: 500; }
+.pt-next { display: flex; align-items: center; gap: 0.8em; }
+.pt-next > div { display: grid; min-inline-size: 0; }
+.pt-next b { font-size: 1.15em; font-weight: 600; }
+.pt-next > div > span:last-child { font-size: 1.02em; color: #6d6d6a; white-space: nowrap; }
+.ui.pcode { background: #fff; padding: 1.6em; display: grid; gap: 0.9em; align-content: start; }
+.pcode > b { font-size: 1.45em; font-weight: 600; }
+.pcode .sub { font-size: 1.12em; color: #5c5c5a; line-height: 1.5; }
+.pcode .boxes { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.45em; }
+.pcode .boxes i { display: grid; place-items: center; block-size: 2.3em; border-radius: 0.5em; box-shadow: inset 0 0 0 0.07em rgba(68,68,68,.28); font-style: normal; font-size: 1.5em; font-weight: 600; }
+.pcode .boxes i.cur { box-shadow: inset 0 0 0 0.1em #2b2b2b; }
+.pcode .go { display: grid; place-items: center; block-size: 3.3em; border-radius: 0.8em; background: #2b2b2b; color: #fff; font-size: 1.2em; font-weight: 600; }
+
+/* ---------- «اشتراك المركز» (/subscription) */
+.ui.subs { background: #f5f4f1; display: grid; align-content: start; }
+.subs .m-topbar { gap: 1.4em; }
+.subs .sb-sub { font-size: 1.2em; }
+.sb-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.6em; padding: 2em; align-items: start; }
+.sb-plan, .sb-inv { padding: 1.8em; display: grid; gap: 1.3em; }
+.sb-ph { display: flex; justify-content: space-between; align-items: flex-start; gap: 1em; }
+.sb-ph .k, .sb-amt .k { display: block; font-size: 1.15em; color: #5c5c5a; }
+.sb-ph b { font-size: 2em; font-weight: 600; }
+.sb-dl { display: grid; margin: 0; }
+.sb-dl > div { display: flex; justify-content: space-between; gap: 1em; padding-block: 0.75em; border-block-start: 0.1em solid rgba(68,68,68,.1); font-size: 1.18em; }
+.sb-dl dt { color: #5c5c5a; }
+.sb-dl dd { margin: 0; font-weight: 500; white-space: nowrap; }
+.sb-note { display: flex; gap: 0.6em; padding: 0.9em 1.1em; border-radius: 0.9em; background: #e7f4ec; color: #18794e; font-size: 1.12em; line-height: 1.55; }
+.sb-note svg { flex: none; inline-size: 1.3em; block-size: 1.3em; margin-block-start: 0.15em; }
+.sb-ih { display: flex; justify-content: space-between; align-items: center; }
+.sb-ih b { font-size: 1.6em; font-weight: 600; }
+.sb-amt { display: grid; gap: 0.15em; padding: 1.1em 1.3em; border-radius: 1em; background: rgba(68,68,68,.05); }
+.sb-amt .v { font-size: 3.1em; font-weight: 600; line-height: 1.15; justify-self: start; }
+.sb-act { display: flex; gap: 0.8em; }
+.sb-act .m-btn { font-size: 1.22em; }
+.sb-methods { display: flex; flex-wrap: wrap; gap: 0.55em; }
+.sb-methods span { display: inline-flex; align-items: center; gap: 0.45em; padding: 0.45em 0.8em; border-radius: 0.7em; background: #fff; box-shadow: inset 0 0 0 0.1em rgba(68,68,68,.14); font-size: 1.05em; white-space: nowrap; }
+.sb-methods svg { inline-size: 1.2em; block-size: 1.2em; color: #444; }
+
+/* ---------- the hero stage's inbox card (a guardian's reply in «محادثات واتساب») */
+.ui.inbox { background: #fff; padding: 1.3em 1.4em 1.4em; display: grid; gap: 0.9em; align-content: start; }
+.ib-head { display: flex; align-items: center; gap: 0.55em; font-size: 1.2em; }
+.ib-head svg { inline-size: 1.3em; block-size: 1.3em; color: #18794e; }
+.ib-head b { font-weight: 600; }
+.ib-head .n { margin-inline-start: auto; display: grid; place-items: center; min-inline-size: 1.7em; block-size: 1.7em; border-radius: 99em; background: #18794e; color: #fff; font-size: 0.88em; font-weight: 600; }
+.ib-out { display: flex; justify-content: space-between; align-items: center; gap: 0.6em; padding: 0.55em 0.9em; border-radius: 0.8em; background: #efeeea; font-size: 1.05em; color: #5c5c5a; white-space: nowrap; }
+.ib-out > span { overflow: hidden; text-overflow: ellipsis; }
+.ib-in { display: flex; gap: 0.8em; align-items: flex-start; }
+.ib-in .m-av { inline-size: 3.2em; block-size: 3.2em; }
+.ib-in > div { display: grid; gap: 0.3em; min-inline-size: 0; }
+.ib-in b { display: flex; gap: 0.6em; font-size: 1.1em; font-weight: 600; }
+.ib-in b span { font-weight: 400; color: #6d6d6a; }
+.ib-in > div > span { padding: 0.5em 0.85em; border-radius: 0.3em 1em 1em 1em; background: #f0efeb; font-size: 1.22em; line-height: 1.5; }
+[dir='rtl'] .ib-in > div > span { border-radius: 1em 0.3em 1em 1em; }
+
+/* ---------- frames: a phone with its card beside it; the stage's inbox card */
+.mock-fig.has-aside .mock-art { display: block; padding-block: 2%; }
+.mock-fig.has-aside .phone-set { inline-size: min(300px, 58%); margin-inline: auto 6%; }
+.mock-fig.has-aside .phone-set > .device-phone { inline-size: 100%; }
+/* the card overlaps only the phone's edge: it never hides the screen's own content */
+.mock-fig.has-aside .p6-aside { inline-size: 80%; inset-inline-start: -77%; }
+.mock-fig.m-wa-status .p6-aside { inset-block-end: 14%; }
+.mock-fig.m-portal .p6-aside { inset-block-start: 24%; }
+.stage .stage-inbox { position: absolute; z-index: 4; container-type: inline-size; inline-size: 38%; inset-block-end: 1%; inset-inline-start: 27%; border-radius: 14px; overflow: hidden; box-shadow: var(--sp-elev-3); }
+@media (max-width: 640px) {
+  .stage { padding-block-end: 22%; }
+  .stage .stage-inbox { inline-size: 76%; inset-inline-start: auto; inset-inline-end: 4%; inset-block-end: 0; }
+}
+
+/* narrow frames: one column of each screen, at a legible size — on phones, and in a feature page's two-column hero
+   just above its one-column breakpoint (the frame is ≈ 560px there) */
+@mixin p6-narrow($in) {
+  #{$in} .ui.chat { --chat-w: 52; --uh: var(--h-narrow, var(--h)); grid-template-columns: minmax(0, 1fr); }
+  #{$in} .ui.chat .chat-list { display: none; }
+  #{$in} .ui.csite { --csite-w: 52; --uh: var(--h-narrow, var(--h)); }
+  #{$in} .ui.csite :is(.cs-links, .cs-art, .cs-course:nth-child(n + 3), .cs-foot > span:nth-child(2)) { display: none; }
+  #{$in} .ui.csite :is(.cs-hero, .cs-courses) { grid-template-columns: minmax(0, 1fr); }
+  #{$in} .ui.subs { --subs-w: 52; --uh: var(--h-narrow, var(--h)); }
+  #{$in} .ui.subs .sb-grid { grid-template-columns: minmax(0, 1fr); }
+  #{$in} .ui.subs .sb-sub { display: none; }
+}
+@media (min-width: 1101px) and (max-width: 1240px) { @include p6-narrow('.hero-grid > .mock-fig'); }
+@media (max-width: 640px) {
+  @include p6-narrow(':is(.tour, .rows, .mock-block, .hero-grid > .mock-fig)');
+  /* phones: the phone at a legible size, its card under it (over the phone's empty foot), never beside it */
+  .mock-fig.has-aside .phone-set { inline-size: min(300px, 76%); margin-inline: auto; }
+  .mock-fig.has-aside .p6-aside { position: relative; inset: auto; inline-size: 88%; margin: -14% auto 0; }
+}
+@supports (color: rgb(from red r g b)) and (inline-size: calc(1px * tan(atan2(1cqi, 1px)))) {
+  .ui.portal { --h: calc(var(--w) * 19 / 9); }
+}

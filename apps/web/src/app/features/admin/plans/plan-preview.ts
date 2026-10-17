@@ -16,7 +16,7 @@ const CARD: Record<string, L> = {
   year: { ar: 'سنوي', en: 'Yearly' },
   perMonth: { ar: 'شهريًا', en: 'a month' },
   perYear: { ar: 'سنويًا', en: 'a year' },
-  noteMonth: { ar: 'يُجدَّد كل شهر، ويمكنك التحويل إلى السنوي في أي وقت.', en: 'Renews every month; switch to yearly at any time.' },
+  noteMonth: { ar: 'يُجدَّد كل شهر، ويمكنك التحويل إلى السنوي عند التجديد.', en: 'Renews every month; switch to yearly at renewal.' },
   vat: { ar: 'الأسعار شاملة ضريبة القيمة المضافة \u206614%\u2069', en: 'Prices include 14% VAT' },
   contact: { ar: 'تواصل معنا', en: 'Contact us' },
   contactNote: { ar: 'يحدد فريق المبيعات السعر معك حسب مدة اشتراك المركز.', en: 'Our sales team sets the price with you based on the billing period.' },

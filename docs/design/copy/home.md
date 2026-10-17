@@ -1,21 +1,26 @@
 # Home (`/`, `/en`)
 
-Blocks in order (site-kit names): `announcement`, header, `hero`, `stats`, `feature-rows`, `feature-bento`,
-`product-tour`, `steps`, `testimonials`, `pricing` (teaser), `faq`, `cta-band`, footer. The M1.1 mock
-(`docs/design/mock/home.html`, `home-en.html`) renders exactly this copy.
+Blocks in order (site-kit names): `announcement`, header, `hero`, `stats`, `feature-rows` (pairs), `feature-bento`,
+`feature-rows` (the «الجديد» showcase), `feature-grid` («لمن ECMS Pro؟»), `product-tour`, `feature-grid` (trust and
+security), `steps`, `testimonials`, `pricing` (teaser), `faq`, `cta-band`, footer. The M1.1 mock
+(`docs/design/mock/home.html`, `home-en.html`) rendered the Phase 1 copy; Phase 6 (docs/PHASE6-MARKETING-PLAN.md
+«B — content») added the new features, the showcase, «لمن ECMS Pro؟» and the trust section, and the mock-fidelity spec
+lists every mock text it replaced.
 
 **The seed is the source of truth** (`apps/api/src/cms/seed/pages/home.ts`, `globals.ts`); this file mirrors it. What
-the seed publishes where this deck offers a choice: step 1 in its **assisted** variant (production signs up in assisted
-mode; switch it with the mode), the testimonials **hidden** in both languages until real quotes exist, and the CTA
-band's WhatsApp line **off** until the sales number is set (`contact.whatsapp`, then the band's `whatsapp` link).
+the seed publishes where this deck offers a choice: step 1 in its **instant** variant with the code boxes (production
+signs up in instant mode since 2026-10-15; switch it with the mode), the testimonials **hidden** in both languages until
+real quotes exist (owner decision 2026-10-16), and the CTA band's WhatsApp line **on** with the sales number
+(`contact.whatsapp` = +20 11 25353363, owner decision 2026-10-16). «جديد» / “New” is the badge of the four Phase 3–5
+features (WhatsApp Business, WhatsApp chats, the center website, the portal).
 
 ## Announcement bar (global, editable)
 
 | Key | AR | EN |
 |---|---|---|
 | tag | جديد | New |
-| text | شاشة الاستقبال والحضور الذاتي وبطاقات الطلاب. | The reception screen, self check-in and printed student cards. |
-| link | تعرّف عليها | See them |
+| text | واتساب للأعمال من رقم مركزك، ومحادثات واتساب. | WhatsApp Business from your center’s number, and WhatsApp chats. |
+| link | تعرّف عليها (← `/features/whatsapp-business`) | See them |
 
 ## Header and navigation (global)
 
@@ -33,13 +38,15 @@ band's WhatsApp line **off** until the sales number is set (`contact.whatsapp`, 
 | nav.cta | ابدأ تجربتك المجانية | Start your free trial |
 | nav.menu (aria) | القائمة | Menu |
 | skip link | انتقل إلى المحتوى | Skip to content |
+| seo_defaults.description (the site-wide meta description) | سجّل الحضور بمسح البطاقة، وحصّل الرسوم واطبع الإيصال فورًا، وأرسل الدرجات إلى أولياء الأمور من رقم مركزك على واتساب. جرّب ECMS Pro مجانًا 14 يومًا. | Take attendance with a card scan, collect fees and print receipts on the spot, and send marks to parents from your own WhatsApp number. Try it free for 14 days. |
 
 ## Hero
 
 | Key | AR | EN |
 |---|---|---|
+| eyebrow | نظام إدارة المراكز التعليمية في مصر | Education center management for Egypt |
 | h1 | مركزك التعليمي في نظام واحد | Your center, in one system |
-| lead | سجّل الحضور بمسح بطاقة الطالب، وحصّل الرسوم واطبع الإيصال في ثوانٍ، وأرسل الدرجات والغياب إلى أولياء الأمور عبر واتساب. نظام عربي صُمّم للمراكز التعليمية في مصر. | Take attendance by scanning the student’s card, collect fees and print the receipt in seconds, and send marks and absences to parents on WhatsApp. Built Arabic-first for education centers in Egypt. |
+| lead | سجّل الحضور بمسح بطاقة الطالب، وحصّل الرسوم واطبع الإيصال في ثوانٍ، وأرسل الغياب والدرجات إلى أولياء الأمور من رقم مركزك على واتساب. ومعه موقع لمركزك وبوابة لأولياء الأمور. | Take attendance with a card scan, collect fees and print the receipt in seconds, and send absences and marks to parents from your center’s own WhatsApp number. With a website for your center and a portal for parents. |
 | cta.primary | ابدأ تجربتك المجانية لمدة 14 يومًا | Start your 14-day free trial |
 | cta.secondary | احجز عرضًا توضيحيًا | Book a demo |
 | assure.1 | كل المزايا خلال التجربة | Every feature during the trial |
@@ -57,8 +64,11 @@ band's WhatsApp line **off** until the sales number is set (`contact.whatsapp`, 
 | aria | لماذا ECMS Pro | Why ECMS Pro |
 | 1 | **قاعدة بيانات مستقلة** · لكل مركز، على رابطه الخاص | **A database of its own** · For every center, on its own address |
 | 2 | **14 يومًا مجانًا** · بكل المزايا ودون بيانات دفع | **14 days free** · Every feature, no payment details |
-| 3 | **6 رسائل جاهزة** · للغياب والمستحقات والدرجات ونتائج الاختبارات، وتعدّل نصوصها بنفسك | **6 ready messages** · For absences, dues, marks and exam results, with text you can edit |
-| 4 | **إيصال حراري** · 80 مم أو 58 مم، ومعه رمز QR لعرضه على الهاتف | **Thermal receipts** · 80 mm or 58 mm, with a QR code to view them on a phone |
+| 3 | **من رقم مركزك** · رسائل واتساب بحالة التسليم والقراءة، والردود في صندوق واحد | **From your own number** · WhatsApp messages with delivered and read ticks, and replies in one inbox |
+| 4 | **4 تصاميم لموقعك** · موقع لمركزك بالعربية والإنجليزية، تحرره بنفسك | **4 website designs** · A site for your center in Arabic and English, edited by you |
+
+Four facts (one row at 1440). Phase 6 replaced the M1.1 facts «6 رسائل جاهزة» and «إيصال حراري» with the WhatsApp
+number and the website designs; both stay true and are told on the reminders and reception pages.
 
 ## Problem → solution
 
@@ -73,18 +83,26 @@ band's WhatsApp line **off** until the sales number is set (`contact.whatsapp`, 
 | 2.before | إيصالات مكتوبة باليد، وحساب يدوي للمتبقي على كل طالب. | Handwritten receipts, and every student’s balance worked out by hand. |
 | 2.after | **تحصيل من شاشة الاستقبال** إيصال حراري مرقّم يُطبع فورًا، والمستحق والرصيد محسوبان لكل طالب في كل لحظة. | **Payments at the reception screen** A numbered thermal receipt prints at once, and every student’s dues and credit are always up to date. |
 | 3.before | مكالمات ورسائل لأولياء الأمور واحدًا بعد الآخر. | Calls and messages to parents, one after another. |
-| 3.after | **رسائل واتساب جاهزة** للغياب والمستحقات والدرجات، تُفتح لكل ولي أمر بضغطة، ويُسجَّل كل ما أُرسل حتى لا يتكرر دون قصد. | **Ready WhatsApp messages** For absences, dues and marks, opened for each parent in one tap. Every message sent is logged, so none goes out twice by mistake. |
-| 4.before | لا تعرف مَن تأخر في السداد إلا في آخر الشهر. | You find out who is behind on payments only at the end of the month. |
-| 4.after | **المتأخرات أمامك دائمًا** على الصفحة الرئيسية وفي قائمة المستحقات، مع إشعار فوري بكل تحصيل. | **Overdue amounts always in view** On the home page and the dues list, with a live notification for every payment. |
-| 5.before | بيانات الطلاب موزعة بين ملفات إكسل وأوراق. | Student data scattered across Excel files and paper. |
-| 5.after | **كل البيانات في مكان واحد** استيراد من إكسل بربط الأعمدة، وبحث وتصفية وتصدير في كل قائمة. | **All your data in one place** Import from Excel by matching columns, then search, filter and export every list. |
+| 3.after | **رسائل واتساب من رقم المركز** للغياب والمستحقات والدرجات، تُرسل بضغطة، ورسائل الغياب والدرجات تلقائيًا إن أردت، وتظهر حالة التسليم والقراءة. ويُسجَّل كل ما أُرسل حتى لا يتكرر دون قصد. | **WhatsApp messages from the center’s number** For absences, dues and marks, sent in one tap (absences and marks automatically too, if you want), with delivered and read ticks. Every message sent is logged, so none goes out twice by mistake. |
+| 4.before | ردود أولياء الأمور تصل إلى هواتف الموظفين الشخصية، ولا يتابعها أحد. | Parents’ replies land on the staff’s personal phones, and nobody follows them up. |
+| 4.after | **المحادثات في صندوق واحد** تصل ردود أولياء الأمور إلى «محادثات واتساب» داخل النظام، ومعها الطالب المرتبط بالرقم، ويرد فريقك برقم المركز. | **Chats in one inbox** Parents’ replies reach “WhatsApp chats” inside the system, with the student linked to the number, and your team answers with the center’s number. |
+| 5.before | لا تعرف مَن تأخر في السداد إلا في آخر الشهر. | You find out who is behind on payments only at the end of the month. |
+| 5.after | **المتأخرات أمامك دائمًا** على الصفحة الرئيسية وفي قائمة المستحقات، مع إشعار فوري بكل تحصيل. | **Overdue amounts always in view** On the home page and the dues list, with a live notification for every payment. |
+| 6.before | ولي الأمر يتصل ليسأل عن الحضور والدرجات والمواعيد. | Parents call to ask about attendance, marks and the schedule. |
+| 6.after | **بوابة لأولياء الأمور** يدخل ولي الأمر برقم محموله فيرى الحضور والدرجات والنتائج المنشورة والمواعيد، دون مكالمة. | **A portal for parents** Parents sign in with their mobile number to see attendance, marks, published results and the schedule, with no phone call. |
+| 7.before | بيانات الطلاب موزعة بين ملفات إكسل وأوراق. | Student data scattered across Excel files and paper. |
+| 7.after | **كل البيانات في مكان واحد** استيراد من إكسل بربط الأعمدة، وبحث وتصفية وتصدير في كل قائمة. | **All your data in one place** Import from Excel by matching columns, then search, filter and export every list. |
 
 ## Feature bento
+
+Twelve tiles (the catalog's limit), rows of 7 + 5, 5 + 7, 4 + 4 + 4 twice, 7 + 5. The four new features are small
+icon tiles with the «جديد» badge; the desktop app («قريبًا») and the center address stay on `/features`.
 
 | Key | AR | EN |
 |---|---|---|
 | h2 | كل ما يحتاجه المركز في يومه | Everything a center needs in a day |
 | lead | من أول طالب يدخل من الباب إلى ملخص اليوم عند الإغلاق. اختر ميزة لتعرف تفاصيلها. | From the first student through the door to the day’s summary at closing. Pick a feature to learn more. |
+| badge (new tiles) | جديد | New |
 | attendance.title | الحضور والحضور الذاتي | Attendance and self check-in |
 | attendance.text | كشف لكل حصة بأربع حالات واختصارات لوحة المفاتيح ومسح البطاقة. وعند الباب يمسح الطالب بطاقته بنفسه على جهاز الحضور الذاتي. | A register for every session with four statuses, keyboard shortcuts and card scanning. At the door, students scan their own card on the self check-in device. |
 | reception.title | شاشة الاستقبال والإيصالات | Reception screen and receipts |
@@ -93,6 +111,14 @@ band's WhatsApp line **off** until the sales number is set (`contact.whatsapp`, 
 | payments.text | اشتراك شهري أو بالحصة أو الدورة كاملة أو بالتقسيط. تُضاف الشهور تلقائيًا، ويُحسب الرصيد والمتأخرات، وللاسترداد إيصال خاص. | Monthly, per session, full course or installments. Months are added automatically, credit and overdue amounts are tracked, and refunds get their own voucher. |
 | marks.title | الدرجات ونتائج واتساب | Marks and WhatsApp results |
 | marks.text | التسميع والواجب في كشف الحضور، واختبارات تُنشر نتائجها، ورابط نتائج خاص بكل طالب يصل إلى ولي الأمر عبر واتساب بعد كل حصة. | Recitation and homework on the attendance register, exams with results you publish, and a private results link for every student that reaches the parent on WhatsApp after each session. |
+| whatsapp-business.title «جديد» | واتساب للأعمال | WhatsApp Business |
+| whatsapp-business.text | رسائل المركز من رقمه مباشرة، بحالة التسليم والقراءة، أو تلقائيًا بعد حفظ الكشف. | The center’s messages from its own number, with delivered and read ticks, or automatically once the register is saved. |
+| whatsapp-chat.title «جديد» | محادثات واتساب | WhatsApp chats |
+| whatsapp-chat.text | ردود أولياء الأمور في صندوق واحد، يرد منه فريقك برقم المركز. | Parents’ replies in one inbox, answered by your team with the center’s number. |
+| center-website.title «جديد» | موقع المركز | Center website |
+| center-website.text | المجموعات ومواعيدها والمدرسون ونموذج تسجيل، بأربعة تصاميم. | Courses and their schedules, teachers and a sign-up form, in four designs. |
+| portal.title «جديد» | بوابة الطلاب وأولياء الأمور | Student and guardian portal |
+| portal.text | الحضور والدرجات والنتائج والمواعيد على هاتف ولي الأمر. | Attendance, marks, results and the schedule on the parent’s phone. |
 | reminders.title | رسائل التذكير والإشعارات | Reminders and notifications |
 | reminders.text | رسائل جاهزة للغياب والمستحقات، وإشعارات بالتحصيل والغياب والمتأخرات. | Ready messages for absences and dues, and notifications for payments, absences and overdue amounts. |
 | lms.title | المنصة التعليمية | Learning platform |
@@ -101,13 +127,47 @@ band's WhatsApp line **off** until the sales number is set (`contact.whatsapp`, 
 | roles.text | لكل مستخدم دوره. المدرس يرى مجموعاته ودرجات طلابه فقط، دون المبالغ. | Every user gets a role. Teachers see their own groups and their students’ marks, never the money. |
 | import.title | الاستيراد والتصدير | Import and export |
 | import.text | انقل طلابك من ملف إكسل بربط الأعمدة ومراجعة البيانات قبل الحفظ، وصدّر أي قائمة. | Bring your students over from an Excel file by matching columns and reviewing the data first, and export any list. |
-| desktop.title | تطبيق سطح المكتب | Desktop app |
-| desktop.tag | قريبًا | Coming soon |
-| desktop.text | نافذة مستقلة لنظام مركزك على أجهزة الكمبيوتر، دون شريط المتصفح. | Your center’s system in its own window on your computers, without the browser bar. |
-| address.title | رابط خاص لكل مركز | An address for every center |
-| address.text | مركزك على رابطه الخاص وبقاعدة بيانات مستقلة، ويمكنك ربط نطاقك الخاص. | Your center on its own address with its own database, and you can connect your own domain. |
 
-## Product tour (5 tabs)
+## «الجديد في ECMS Pro» (showcase rows, `#new`)
+
+Four alternating rows, each with its mock screen (`wa-status`, `chat`, `center-site`, `portal`), the «جديد» badge,
+up to four checks and a link to the feature page.
+
+| Key | AR | EN |
+|---|---|---|
+| h2 | الجديد في ECMS Pro | New in ECMS Pro |
+| lead | واتساب للأعمال من رقم مركزك، ومحادثات واتساب، وموقع لكل مركز، وبوابة لأولياء الأمور. كلها مشمولة في الباقة، دون رسوم إضافية. | WhatsApp Business from your center’s number, WhatsApp chats, a website for every center and a portal for parents. All included in the plan, with no extra fee. |
+| 1.title | رسائل المركز من رقمه على واتساب للأعمال | The center’s messages from its own WhatsApp Business number |
+| 1.text | اربط رقم مركزك، فتُرسل رسائل الغياب والمستحقات والدرجات ونتائج الاختبارات بضغطة من رقم المركز، دون فتح واتساب على أي جهاز. | Connect your center’s number, and absence, dues, marks and exam-result messages go out in one tap from the center’s number, without opening WhatsApp on any device. |
+| 1.points | حالة كل رسالة: تم الإرسال، ثم تم التسليم، ثم تمت القراءة. / إرسال تلقائي اختياري بعد حفظ الكشف أو الدرجات أو نشر النتائج. / رموز الدخول إلى البوابة من رقم المركز نفسه. / حسابك لدى Meta باسم مركزك، ولا يضيف ECMS Pro أي رسوم على الرسائل. | Every message’s status: sent, then delivered, then read. / Optional automatic sends once the register or the marks are saved, or results published. / Portal sign-in codes from the center’s own number. / Your Meta account in your center’s name; ECMS Pro adds no fee for messages. |
+| 1.link | تفاصيل واتساب للأعمال | More about WhatsApp Business |
+| 2.title | محادثات واتساب: كل الردود في صندوق واحد | WhatsApp chats: every reply in one inbox |
+| 2.text | تصل ردود أولياء الأمور والطلاب إلى النظام لا إلى هواتف الموظفين، فيرد فريقك برقم المركز ويعرف مع كل محادثة الطالب المرتبط بالرقم. | Replies from parents and students reach the system, not the staff’s phones: your team answers with the center’s number and sees the student linked to each conversation. |
+| 2.points | غير المقروءة، والمسندة إليّ، والمغلقة، وبحث بالاسم أو الرقم. / إسناد المحادثة إلى زميل، وإغلاقها بعد إنهائها. / الصور والمستندات والرسائل الصوتية، وقوالب معتمدة بعد انتهاء نافذة الرد. / لمالك المركز ومدير المركز والسكرتير، ولا تظهر للمدرسين. | Unread, assigned to me and closed, plus search by name or number. / Assign a conversation to a colleague, and close it once it is done. / Photos, documents and voice messages, and approved templates once the reply window closes. / For the owner, the administrator and the secretary — never teachers. |
+| 2.link | تفاصيل محادثات واتساب | More about WhatsApp chats |
+| 3.title | موقع لمركزك على رابطه أو نطاقك الخاص | A website for your center, on its address or your own domain |
+| 3.text | موقع عام تنشئه من بيانات مركزك وتحرره بنفسك: المجموعات ومواعيدها، والمدرسون، ونموذج يصل إليك طلبَ التحاق. | A public site you build from your center’s data and edit yourself: courses and their schedules, teachers, and a form that reaches you as an inquiry. |
+| 3.points | أربعة تصاميم جاهزة تعدّل ألوانها وخطها. / مواعيد المجموعات تتحدث تلقائيًا من النظام. / طلبات الالتحاق تصل إليك، وتسجّل منها الطالب بضغطة. / بالعربية والإنجليزية، على رابط مركزك أو نطاقك الخاص. | Four ready designs whose colors and font you adjust. / Course schedules update automatically from the system. / Inquiries reach you, and you register the student from them in one tap. / In Arabic and English, on your center’s address or your own domain. |
+| 3.link | تفاصيل موقع المركز | More about the center website |
+| 4.title | بوابة الطلاب وأولياء الأمور | The student and guardian portal |
+| 4.text | يدخل ولي الأمر برقم محموله ورمز يصله عبر واتساب، فيتابع أبناءه في المركز من هاتفه، دون مكالمة. | Parents sign in with their mobile number and a code sent on WhatsApp, and follow their children at the center from their phone, with no phone call. |
+| 4.points | الحضور، والتسميع والواجب، والاختبارات والنتائج المنشورة، والمواعيد. / المستحقات والإيصالات فقط إذا فعّلها المركز. / كل رقم يرى طلابه فقط، ولا يرى بيانات غيرهم. / رابط دخول برمز QR لمن لا يستخدم واتساب. | Attendance, recitation and homework, published exams and results, and the schedule. / Dues and receipts only if the center turns them on. / Every number sees its own students only, never anyone else’s. / A login link with a QR code for parents who do not use WhatsApp. |
+| 4.link | تفاصيل البوابة | More about the portal |
+
+## «لمن ECMS Pro؟» (`#who`)
+
+Four cards (`feature-grid`, four columns): a one-line promise and four checks each.
+
+| Key | AR | EN |
+|---|---|---|
+| h2 | لمن ECMS Pro؟ | Who ECMS Pro is for |
+| lead | لكل من يعمل في المركز ما يحتاجه، ولولي الأمر ما يطمئنه. | Everyone at the center gets what they need, and parents get peace of mind. |
+| owner | **مالك المركز** — صورة المركز كله في نظرة واحدة، دون أن تسأل أحدًا. / المحصَّل هذا الشهر والمتأخرات على الصفحة الرئيسية. / إشعار فوري بكل تحصيل، وملخص يومي بالمتأخرات. / أدوار وصلاحيات لكل مستخدم. / اشتراك المركز وفواتيره في صفحة واحدة. | **The center owner** — The whole center at a glance, without asking anyone. / Collected this month and overdue amounts on the home page. / A live notification for every payment, and a daily overdue summary. / Roles and permissions for every user. / The center’s subscription and its invoices on one page. |
+| secretary | **السكرتير وموظف الاستقبال** — التحصيل والحضور والرسائل من شاشة واحدة. / امسح البطاقة فتظهر حصص الطالب ومستحقاته. / إيصال حراري يُطبع فورًا. / رسائل الغياب والمستحقات بضغطة. / ردود أولياء الأمور في «محادثات واتساب». | **The secretary and the front desk** — Payments, attendance and messages from one screen. / Scan a card to see the student’s sessions and dues. / A thermal receipt that prints at once. / Absence and dues messages in one tap. / Parents’ replies in “WhatsApp chats”. |
+| teacher | **المدرس** — حصصه ودرجات طلابه، دون المبالغ. / كشف الحضور بالأرقام أو بمسح البطاقة. / التسميع والواجب في الكشف نفسه. / اختبارات تُنشر نتائجها متى قرر. / رسائل الدرجات لمجموعاته بنفسه. | **The teacher** — Their sessions and students’ marks, never the money. / The register by number keys or card scans. / Recitation and homework on the same register. / Exams whose results they publish when they decide. / Marks messages for their own groups. |
+| parent | **ولي الأمر** — يعرف كل شيء عن ابنه من هاتفه. / رسالة الغياب في يومها، والدرجات بعد الحصة. / رابط نتائج خاص لكل طالب. / بوابة بالحضور والدرجات والمواعيد. / إيصال برمز QR يفتح على الهاتف. | **The parent** — Knows how their child is doing from their phone. / The absence message on the day, marks after the session. / A private results link for every student. / A portal with attendance, marks and the schedule. / A receipt with a QR code that opens on the phone. |
+
+## Product tour (6 tabs: the five daily screens and the WhatsApp inbox, second)
 
 | Key | AR | EN |
 |---|---|---|
@@ -118,6 +178,11 @@ band's WhatsApp line **off** until the sales number is set (`contact.whatsapp`, 
 | 1.lead | افتح حصة اليوم، وسجّل حضور المجموعة كلها في أقل من دقيقة. | Open today’s session and take the whole group’s attendance in under a minute. |
 | 1.points | حاضر ومتأخر وبعذر وغائب بضغطة، أو بالأرقام 1 إلى 4 من لوحة المفاتيح. / «الكل حاضر» و«الباقون غائبون» لإنهاء الكشف بسرعة. / درجة التسميع والواجب في الصف نفسه، ورسالة ولي الأمر جاهزة. | Present, late, excused or absent in one tap, or keys 1 to 4. / “All present” and “Rest absent” finish the register quickly. / Recitation and homework marks on the same row, and the parent’s message ready. |
 | 1.link | تفاصيل تسجيل الحضور | More about attendance |
+| tab.chat «جديد» | محادثات واتساب | WhatsApp chats |
+| chat.title | محادثات واتساب | WhatsApp chats |
+| chat.lead | ردود أولياء الأمور على رقم المركز في صندوق واحد، يرد منه فريقك دون هواتف شخصية. | Parents’ replies to the center’s number in one inbox, answered by your team without personal phones. |
+| chat.points | غير المقروءة والمسندة إليّ والمغلقة في تصفية واحدة. / الطالب المرتبط بالرقم بجوار كل محادثة. / نافذة الرد 24 ساعة، ثم قوالب معتمدة. | Unread, assigned to me and closed, one filter away. / The student linked to the number beside every conversation. / A 24-hour reply window, then approved templates. |
+| chat.link | تفاصيل محادثات واتساب | More about WhatsApp chats |
 | tab.2 | الحضور الذاتي | Self check-in |
 | 2.title | الحضور الذاتي وبطاقة الطالب | Self check-in and student cards |
 | 2.lead | ضع جهازًا عند الباب، فيمسح كل طالب بطاقته ويدخل حصته دون انتظار. | Put a device at the door: every student scans their card and walks into the session without queuing. |
@@ -139,6 +204,25 @@ band's WhatsApp line **off** until the sales number is set (`contact.whatsapp`, 
 | 5.points | الطلاب المستمرون وحصص اليوم ونسبة الحضور. / المحصَّل هذا الشهر والمتأخرات، وأكثر الطلاب تأخرًا في السداد. / يرى كل مستخدم ما تسمح به صلاحياته فقط. | Active students, today’s sessions and the attendance rate. / Collected this month, overdue amounts and the students most behind on payments. / Every user sees only what their permissions allow. |
 | 5.link | تفاصيل لوحة المتابعة | More about the dashboard |
 
+## Trust and security (`#trust`)
+
+Six cards (`feature-grid`, three columns). Only what runs today: one database per center (`docs/PRIVACY.md` §8), roles
+and permissions (teachers never see money or chats), the nightly backups and their encrypted off-site copy
+(`docs/OPS.md` §6), TLS and sealed secrets, the processor and privacy notices (`docs/PORTAL.md` §11,
+`docs/WHATSAPP.md` §9), the media CDN and no third-party trackers on center sites and the portal (`docs/SITE.md` §5.1,
+`docs/PORTAL.md` §5).
+
+| Key | AR | EN |
+|---|---|---|
+| h2 | بيانات مركزك في أمان | Your center’s data, kept safe |
+| lead | ما نفعله لحماية بيانات طلابك وأولياء أمورهم، كما هو مطبَّق في النظام. | What we do to protect your students’ and parents’ data, as it runs in the system. |
+| 1 | **قاعدة بيانات لكل مركز** — بيانات مركزك في قاعدة بيانات خاصة به، منفصلة تمامًا عن المراكز الأخرى، وتستطيع تصدير أي قائمة منها. | **A database for every center** — Your center’s data lives in a database of its own, fully separate from other centers, and you can export any list from it. |
+| 2 | **لكل مستخدم ما يحتاجه فقط** — أدوار وصلاحيات لكل شاشة. المدرس لا يرى المبالغ، ولا يرى محادثات واتساب. | **Each user sees only what they need** — Roles and permissions for every screen. Teachers never see the money or the WhatsApp chats. |
+| 3 | **نسخ احتياطية يومية** — نسخة احتياطية كل ليلة لكل مركز، ونسخة مشفّرة منها خارج الخادم. | **Daily backups** — A backup of every center every night, and an encrypted copy of it off the server. |
+| 4 | **اتصال مشفّر ومفاتيح محمية** — كل الصفحات عبر https. ورموز واتساب للأعمال ومفاتيح المنصة التعليمية تُحفظ مشفّرة، ولا تُعرض بعد حفظها. | **Encrypted connections, protected keys** — Every page runs over https. WhatsApp Business tokens and learning-platform keys are stored encrypted and never shown after saving. |
+| 5 | **إشعارات خصوصية واضحة** — يقبل مالك المركز إشعار معالجة البيانات قبل تفعيل البوابة أو واتساب للأعمال، ويوافق ولي الأمر على إشعار الخصوصية عند أول دخول. | **Clear privacy notices** — The center owner accepts a data processing notice before the portal or WhatsApp Business is turned on, and parents accept a privacy notice at their first sign-in. |
+| 6 | **سريع ودون أدوات تتبع** — صور المواقع من شبكة توصيل المحتوى (CDN)، ولا تحمّل مواقع المراكز ولا البوابة أي أدوات تتبع، ولا تُحمَّل الخريطة أو الفيديو من Google إلا بعد الضغط عليهما. | **Fast, with no trackers** — Site images come from a content delivery network (CDN), and center websites and the portal load no trackers: a Google map or video loads only after a click. |
+
 ## «كيف تبدأ» (steps)
 
 | Key | AR | EN |
@@ -147,9 +231,9 @@ band's WhatsApp line **off** until the sales number is set (`contact.whatsapp`, 
 | lead | لا تحتاج إلى تركيب أي برنامج. يعمل النظام في المتصفح على الكمبيوتر والهاتف. | Nothing to install. It runs in the browser on a computer or a phone. |
 | step label | الخطوة {{n}} | Step {{n}} |
 | 1.title | أنشئ حسابك | Create your account |
-| 1.text (instant) | أدخل اسمك ورقم المحمول، ثم رمز التأكيد الذي يصلك في رسالة. | Enter your name and mobile number, then the confirmation code we send you. |
-| 1.text (assisted, **seeded**) | أرسل اسمك ورقم المحمول وبيانات مركزك، ويتصل بك فريقنا لتفعيل مركزك. | Send your name, mobile number and center details, and our team will call you to activate your center. |
-| 1.visual (assisted) | دون رسم: خانات رمز التأكيد للوضع الفوري فقط [للمراجعة: الرسم «otp» يعود مع الوضع الفوري] | None: the code boxes belong to instant mode [REVIEW: the `otp` visual comes back with instant mode] |
+| 1.text (instant, **seeded**) | أدخل اسمك ورقم المحمول، ثم رمز التأكيد الذي يصلك في رسالة. | Enter your name and mobile number, then the confirmation code we send you. |
+| 1.text (assisted) | أرسل اسمك ورقم المحمول وبيانات مركزك، ويتصل بك فريقنا لتفعيل مركزك. | Send your name, mobile number and center details, and our team will call you to activate your center. |
+| 1.visual | خانات رمز التأكيد (`otp`) في الوضع الفوري؛ دون رسم في وضع المراجعة | The code boxes (`otp`) in instant mode; none in assisted mode |
 | 2.title | جهّز مركزك | Set up your center |
 | 2.text | اختر اسم مركزك ورابطه، ثم استورد طلابك من ملف إكسل. | Choose your center’s name and address, then import your students from an Excel file. |
 | 3.title | ابدأ العمل | Start working |
@@ -176,7 +260,7 @@ band's WhatsApp line **off** until the sales number is set (`contact.whatsapp`, 
 |---|---|---|
 | h2 | باقة واحدة بكل المزايا | One plan with every feature |
 | lead | سعر ثابت لكل مركز، شهريًا أو سنويًا، شامل ضريبة القيمة المضافة 14%. لا رسوم على عدد الطلاب ولا مزايا مخفية في باقات أعلى. | A flat price per center, monthly or yearly, including 14% VAT. No per-student fees and no features held back for a higher tier. |
-| list | الحضور والحضور الذاتي / شاشة الاستقبال والإيصالات / المدفوعات والأقساط والاسترداد / الدرجات والاختبارات والنتائج / رسائل واتساب والإشعارات / الأدوار والصلاحيات | Attendance and self check-in / Reception screen and receipts / Payments, installments and refunds / Marks, exams and results / WhatsApp messages and notifications / Roles and permissions |
+| list | الحضور والحضور الذاتي / شاشة الاستقبال والإيصالات / المدفوعات والأقساط والاسترداد / الدرجات والاختبارات والنتائج / واتساب للأعمال ومحادثات واتساب / موقع المركز وبوابة أولياء الأمور / رسائل التذكير والإشعارات / الأدوار والصلاحيات | Attendance and self check-in / Reception screen and receipts / Payments, installments and refunds / Marks, exams and results / WhatsApp Business and WhatsApp chats / The center website and the parent portal / Reminders and notifications / Roles and permissions |
 | plan.name | الباقة الاحترافية | Professional plan |
 | plan.trialTag | تجربة {{days}} مجانًا | {{n}}-day free trial |
 | {{days}} of plan.trialTag (rule 10 forms) | يوم واحد · يومين · {{n}} أيام (3–10) · {{n}} يومًا (11–99): «تجربة 14 يومًا مجانًا» | — |
@@ -191,13 +275,17 @@ band's WhatsApp line **off** until the sales number is set (`contact.whatsapp`, 
 | # | AR question | AR answer | EN question | EN answer |
 |---|---|---|---|---|
 | 1 | هل أحتاج إلى بطاقة دفع لبدء التجربة؟ | لا. تبدأ التجربة دون أي بيانات دفع، وتستمر 14 يومًا بكل المزايا. وعند انتهائها تختار الدفع الشهري أو السنوي. | Do I need a payment card to start the trial? | No. The trial starts without any payment details and lasts 14 days with every feature. When it ends, you choose to pay monthly or yearly. |
-| 2 | ماذا يحدث لبياناتي بعد انتهاء التجربة؟ | تبقى بياناتك كما هي. اشترك في أي وقت لتكمل العمل دون انقطاع. ولا نحذف بيانات أي مركز تلقائيًا، ويستطيع مالك المركز تصدير بياناته دائمًا. | What happens to my data after the trial? | It stays as it is. Subscribe at any time to carry on without interruption. We never delete a center’s data automatically, and the center owner can always export it. |
-| 3 | هل يعمل النظام على الهاتف؟ | نعم. يعمل في متصفح الهاتف والكمبيوتر دون تثبيت. وتعمل شاشة الاستقبال وجهاز الحضور الذاتي على كمبيوتر بوضع ملء الشاشة. | Does it work on a phone? | Yes. It runs in the browser on phones and computers with nothing to install. The reception screen and the self check-in device run full screen on a computer. |
-| 4 | هل يمكنني نقل بيانات طلابي من إكسل؟ | نعم. ارفع ملف إكسل أو CSV، واربط أعمدته بحقول النظام، وراجع البيانات قبل الاستيراد. ويتوفر نموذج جاهز بالعربية. | Can I bring my students over from Excel? | Yes. Upload an Excel or CSV file, match its columns to the system’s fields and review the data before importing. A ready-made Arabic template is included. |
-| 5 | كيف تصل الرسائل إلى أولياء الأمور؟ | يجهّز النظام نص الرسالة ورقم محمول ولي الأمر، ويفتح محادثة واتساب بضغطة واحدة من جهاز الموظف، ويسجّل كل رسالة حتى لا تتكرر. | How do messages reach parents? | The system prepares the text and the guardian’s mobile number and opens a WhatsApp chat in one tap from the staff member’s device. Every message is logged so it isn’t sent twice. |
-| 6 | هل بيانات مركزي منفصلة عن المراكز الأخرى؟ | نعم. لكل مركز قاعدة بيانات مستقلة ورابط خاص، ولا يستطيع أي مركز الوصول إلى بيانات غيره. | Is my center’s data separate from other centers? | Yes. Every center has its own database and its own address, and no center can reach another center’s data. |
-| 7 | ما الأجهزة التي أحتاجها لشاشة الاستقبال؟ | كمبيوتر بنظام Windows، وطابعة إيصالات حرارية 80 مم أو 58 مم، وقارئ رموز USB. ودليل التجهيز خطوة بخطوة في مركز المساعدة. | What hardware does the reception screen need? | A Windows computer, an 80 mm or 58 mm thermal receipt printer and a USB scanner. A step-by-step setup guide is in the help center. |
-| 8 | هل يرى المدرس المبالغ؟ | لا. يرى المدرس مجموعاته وحصصه ودرجات طلابه فقط، ولا تظهر له المستحقات ولا المدفوعات. | Can teachers see the money? | No. Teachers see their own groups, sessions and their students’ marks only. Dues and payments are hidden from them. |
+| 2 | ماذا يحدث لبياناتي بعد انتهاء التجربة؟ | تبقى بياناتك كما هي. اشترك قبل انتهاء مهلة السداد لتكمل العمل دون انقطاع، أو بعدها في أي وقت ليعود كل شيء كما كان. ولا تُحذف قاعدة بيانات أي مركز تلقائيًا. | What happens to my data after the trial? | It stays as it is. Subscribe before the grace period ends to carry on without interruption, or at any time after that to get everything back. A center’s database is never deleted automatically. |
+| 3 | كيف تصل الرسائل إلى أولياء الأمور؟ | من رقم مركزك على واتساب للأعمال إذا ربطته: تُرسل الرسالة بضغطة أو تلقائيًا، وتظهر حالة التسليم والقراءة. وإن لم تربطه، يفتح النظام محادثة واتساب من جهاز الموظف والرسالة مكتوبة. وفي الحالتين يُسجَّل كل ما أُرسل حتى لا يتكرر. | How do messages reach parents? | From your center’s WhatsApp Business number once you connect it: a message goes out in one tap or automatically, with delivered and read ticks. Until then, the system opens a WhatsApp chat on the staff member’s device with the message written. Either way, every message is logged so it isn’t sent twice. |
+| 4 | هل تتقاضون رسومًا على رسائل واتساب؟ | لا يضيف ECMS Pro أي رسوم على الرسائل، وواتساب للأعمال مشمول في الباقة. تحاسب Meta مركزك مباشرةً على رسائل القوالب حسب أسعارها، لأن الرقم وحسابه لدى Meta باسم مركزك. | Do you charge for WhatsApp messages? | ECMS Pro adds no fee for messages, and WhatsApp Business is included in the plan. Meta charges your center directly for template messages at its own prices, because the number and its Meta account are in your center’s name. |
+| 5 | هل يعمل النظام على الهاتف؟ | نعم. يعمل في متصفح الهاتف والكمبيوتر دون تثبيت. وتعمل شاشة الاستقبال وجهاز الحضور الذاتي على كمبيوتر بوضع ملء الشاشة. | Does it work on a phone? | Yes. It runs in the browser on phones and computers with nothing to install. The reception screen and the self check-in device run full screen on a computer. |
+| 6 | هل يمكن أن يكون لمركزي موقع إلكتروني؟ | نعم، وهو مشمول في الباقة. تنشئه من بيانات مركزك بأربعة تصاميم جاهزة، وتنشر عليه المجموعات ومواعيدها والمدرسين ونموذج تسجيل، على رابط مركزك أو نطاقك الخاص. | Can my center have its own website? | Yes, and it is included in the plan. You build it from your center’s data in one of four ready designs, with your courses and their schedules, your teachers and a sign-up form, on your center’s address or your own domain. |
+| 7 | هل يمكنني نقل بيانات طلابي من إكسل؟ | نعم. ارفع ملف إكسل أو CSV، واربط أعمدته بحقول النظام، وراجع البيانات قبل الاستيراد. ويتوفر نموذج جاهز بالعربية. | Can I bring my students over from Excel? | Yes. Upload an Excel or CSV file, match its columns to the system’s fields and review the data before importing. A ready-made Arabic template is included. |
+| 8 | كيف يتابع ولي الأمر ابنه؟ | برسالة واتساب بعد الحصة، ورابط نتائج خاص لكل طالب، وبوابة الطلاب وأولياء الأمور: يدخلها برقم محموله فيرى الحضور والدرجات والنتائج المنشورة والمواعيد. | How do parents follow their child? | With a WhatsApp message after the session, a private results link for every student, and the student and guardian portal: they sign in with their mobile number to see attendance, marks, published results and the schedule. |
+| 9 | هل بيانات مركزي منفصلة عن المراكز الأخرى؟ | نعم. لكل مركز قاعدة بيانات مستقلة ورابط خاص، ولا يستطيع أي مركز الوصول إلى بيانات غيره. | Is my center’s data separate from other centers? | Yes. Every center has its own database and its own address, and no center can reach another center’s data. |
+| 10 | ما الأجهزة التي أحتاجها لشاشة الاستقبال؟ | كمبيوتر بنظام Windows، وطابعة إيصالات حرارية 80 مم أو 58 مم، وقارئ رموز USB. ودليل التجهيز خطوة بخطوة في مركز المساعدة. | What hardware does the reception screen need? | A Windows computer, an 80 mm or 58 mm thermal receipt printer and a USB scanner. A step-by-step setup guide is in the help center. |
+| 11 | هل يرى المدرس المبالغ؟ | لا. يرى المدرس مجموعاته وحصصه ودرجات طلابه فقط، ولا تظهر له المستحقات ولا المدفوعات. | Can teachers see the money? | No. Teachers see their own groups, sessions and their students’ marks only. Dues and payments are hidden from them. |
+| 12 | كيف أدفع اشتراك المركز؟ | من صفحة «اشتراك المركز» عبر صفحة دفع آمنة: ببطاقة بنكية، أو بمحفظة إلكترونية، أو برقم مرجعي في أي منفذ من منافذ فوري أو من تطبيق myFawry. وتصلك فاتورة بكل دفعة. | How do I pay for my center’s subscription? | From the “Center subscription” page, on a secure payment page: by bank card, by mobile wallet, or with a reference number at any Fawry outlet or in the myFawry app. Every payment comes with an invoice. |
 
 | Key | AR | EN |
 |---|---|---|
@@ -212,7 +300,7 @@ band's WhatsApp line **off** until the sales number is set (`contact.whatsapp`, 
 | lead | أنشئ حساب مركزك، واستورد طلابك، وسجّل حضور أول حصة. | Create your center’s account, import your students and take your first session’s attendance. |
 | cta.primary | ابدأ تجربتك المجانية | Start your free trial |
 | cta.secondary | احجز عرضًا توضيحيًا | Book a demo |
-| wa | أو تحدّث مع فريق المبيعات عبر واتساب. | Or talk to our sales team on WhatsApp. |
+| wa (**seeded**, every CTA band; «واتساب» links to `https://wa.me/201125353363`) | أو تحدّث مع فريق المبيعات عبر واتساب. | Or talk to our sales team on WhatsApp. |
 
 ## Footer (global)
 
@@ -220,11 +308,11 @@ band's WhatsApp line **off** until the sales number is set (`contact.whatsapp`, 
 |---|---|---|
 | about | نظام عربي لإدارة المراكز التعليمية في مصر: الحضور والتحصيل والدرجات ورسائل أولياء الأمور. | The Arabic-first system for education centers in Egypt: attendance, payments, marks and messages to parents. |
 | col.product | المنتج | Product |
-| product links | المزايا، الأسعار، شاشة الاستقبال، الحضور الذاتي، الدرجات والنتائج، المنصة التعليمية | Features, Pricing, Reception screen, Self check-in, Marks and results, Learning platform |
+| product links | المزايا، الأسعار، واتساب للأعمال، موقع المركز، بوابة أولياء الأمور، شاشة الاستقبال، الحضور الذاتي، المنصة التعليمية | Features, Pricing, WhatsApp Business, Center website, Parent portal, Reception screen, Self check-in, Learning platform |
 | col.company | الشركة | Company |
 | company links | من نحن، المدونة، تواصل معنا، احجز عرضًا توضيحيًا | About us, Blog, Contact us, Book a demo |
 | col.help | المساعدة | Help |
-| help links | مركز المساعدة، تجهيز شاشة الاستقبال، دخول، نسيت رابط مركزك؟ | Help center, Setting up the reception screen, Sign in, Forgot your center’s address? |
+| help links | مركز المساعدة، تجهيز شاشة الاستقبال، ربط رقم المركز على واتساب للأعمال، اشتراك المركز والدفع، دخول، نسيت رابط مركزك؟ | Help center, Setting up the reception screen, Connect your WhatsApp Business number, Subscription and payment, Sign in, Forgot your center’s address? |
 | col.legal | القانونية | Legal |
 | legal links | الشروط والأحكام، سياسة الخصوصية، سياسة الاسترداد، سياسة ملفات تعريف الارتباط، إعدادات ملفات تعريف الارتباط | Terms of service, Privacy policy, Refund policy, Cookie policy, Cookie settings |
 | copyright | © {{year}} ECMS Pro. جميع الحقوق محفوظة. | © {{year}} ECMS Pro. All rights reserved. |

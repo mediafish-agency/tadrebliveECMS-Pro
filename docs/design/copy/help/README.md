@@ -12,6 +12,9 @@ own labels (`public/i18n/**`), quoted with «» in Arabic and “” in English.
 | `payments` | المدفوعات | Payments | `banknote` |
 | `marks` | الدرجات والنتائج | Marks and results | `graduation-cap` |
 | `messages` | رسائل أولياء الأمور | Messages to parents | `message-circle` |
+| `website` | موقع المركز | Center website | `globe` |
+| `portal` | بوابة الطلاب وأولياء الأمور | Student and guardian portal | `smartphone` |
+| `subscription` | اشتراك المركز | Center subscription | `credit-card` |
 | `admin` | الإدارة | Administration | `shield-check` |
 
 | # | File | Category | AR title | EN title |
@@ -28,3 +31,7 @@ own labels (`public/i18n/**`), quoted with «» in Arabic and “” in English.
 | 10 | `10-users-and-roles.md` | admin | المستخدمون والأدوار والصلاحيات | Users, roles and permissions |
 | 11 | `11-learning-platform.md` | admin | ربط المنصة التعليمية | Connecting your learning platform |
 | 12 | `12-whatsapp-business.md` | messages | ربط رقم المركز على واتساب للأعمال | Connect your center’s WhatsApp Business number |
+| 13 | `13-center-website.md` | website | إنشاء موقع المركز ونشره | Build and publish your center’s website |
+| 14 | `14-portal.md` | portal | تفعيل بوابة الطلاب وأولياء الأمور | Turn on the student and guardian portal |
+| 15 | `15-whatsapp-chat.md` | messages | محادثات واتساب: الرد على أولياء الأمور من النظام | WhatsApp chats: answering parents from the system |
+| 16 | `16-subscription-and-payment.md` | subscription | اشتراك المركز والدفع عبر فوري | Your center’s subscription and paying with Fawry |

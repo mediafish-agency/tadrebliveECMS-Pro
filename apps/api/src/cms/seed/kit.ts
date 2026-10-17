@@ -21,6 +21,15 @@ export const START_TRIAL = (): SiteLink => link('ابدأ تجربتك المج�
 export const BOOK_DEMO = (): SiteLink => link('احجز عرضًا توضيحيًا', 'Book a demo', '/demo');
 export const MORE_QUESTIONS = (): SiteLink => link('لم تجد إجابتك؟ تواصل معنا', 'Didn’t find your answer? Contact us', '/contact');
 
+/** The sales WhatsApp number (owner decision 2026-10-16, «tadreb.live»): the `contact` global and the CTA bands' line. */
+export const SALES_WHATSAPP = '+201125353363';
+/** The CTA band's line under its buttons: site-kit links the word «واتساب» / “WhatsApp” to the sales chat. */
+export const SALES_WHATSAPP_LINE = (): SiteLink =>
+  link('أو تحدّث مع فريق المبيعات عبر واتساب.', 'Or talk to our sales team on WhatsApp.', `https://wa.me/${SALES_WHATSAPP.slice(1)}`);
+
+/** The «جديد» / “New” pill of an item (Phase 6 contract: feature-grid / bento / rows items, tour tabs). */
+export const NEW_BADGE = (): L => l('جديد', 'New');
+
 /* ------------------------------------------------------------------ bands (docs/DESIGN.md §9.3) */
 
 /** paper (the hero and alternate bands), white, ink (at most two per page: the product tour and the CTA band) */
@@ -71,9 +80,9 @@ export const pageHero = (title: L, subtitle: L, primary: SiteLink | null = null,
   eyebrow, title, subtitle, primary, secondary, media: null, mock: null, badges: [], flow: [],
 });
 
-/** The final ink band: title, lead, «ابدأ تجربتك المجانية» and «احجز عرضًا توضيحيًا». */
+/** The final ink band: title, lead, «ابدأ تجربتك المجانية», «احجز عرضًا توضيحيًا» and the sales WhatsApp line. */
 export const ctaBand = (title: L, text: L, primary: SiteLink = START_TRIAL(), secondary: SiteLink | null = BOOK_DEMO()): SiteBlockData<'cta-band'> => ({
-  title, text, primary, secondary, whatsapp: null,
+  title, text, primary, secondary, whatsapp: SALES_WHATSAPP_LINE(),
 });
 
 /** A question and its Markdown answer. */

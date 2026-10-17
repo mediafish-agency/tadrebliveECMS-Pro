@@ -1,22 +1,24 @@
 /**
- * The home page (`/`, `/en`): the M1.1 mock docs/design/mock/home.html, section by section (docs/DESIGN.md §9.5), with
- * the copy of docs/design/copy/home.md (which mirrors this file).
+ * The home page (`/`, `/en`): the M1.1 mock docs/design/mock/home.html, section by section (docs/DESIGN.md §9.5), as
+ * Phase 6 rewrote it (docs/PHASE6-MARKETING-PLAN.md «B — content»), with the copy of docs/design/copy/home.md (which
+ * mirrors this file).
  *
- * Choices the deck leaves to the seed: step 1 is the ASSISTED variant (production signs up in assisted mode; its `otp`
- * visual returns with instant mode); the testimonials are placeholders and stay HIDDEN in both languages until real,
- * consented quotes replace them; the CTA band's WhatsApp line is off until the sales number exists. The pricing teaser
- * is bound to the plans (no price is written here).
+ * Choices the deck leaves to the seed: step 1 is the INSTANT variant with its `otp` visual (production signs up in
+ * instant mode since 2026-10-15); the testimonials are placeholders and stay HIDDEN in both languages until real,
+ * consented quotes replace them; the CTA band's WhatsApp line is the sales number (owner decision 2026-10-16). The
+ * pricing teaser is bound to the plans (no price is written here). Every capability named here is live; the four Phase 5/3/4
+ * features carry the «جديد» badge.
  */
-import { BOOK_DEMO, HIDDEN, MORE_QUESTIONS, START_TRIAL, ctaBand, l, link, noText, qa, section, seo } from '../kit.js';
+import { BOOK_DEMO, HIDDEN, MORE_QUESTIONS, NEW_BADGE, START_TRIAL, ctaBand, l, link, noText, qa, section, seo } from '../kit.js';
 import type { BentoVisual, MockScreen } from '@ecms/shared';
 import type { SeedPage } from '../types.js';
 
 const hero = section('homehero', 'hero', 'split', {
-  eyebrow: noText(),
+  eyebrow: l('نظام إدارة المراكز التعليمية في مصر', 'Education center management for Egypt'),
   title: l('مركزك التعليمي في نظام واحد', 'Your center, in one system'),
   subtitle: l(
-    'سجّل الحضور بمسح بطاقة الطالب، وحصّل الرسوم واطبع الإيصال في ثوانٍ، وأرسل الدرجات والغياب إلى أولياء الأمور عبر واتساب. نظام عربي صُمّم للمراكز التعليمية في مصر.',
-    'Take attendance by scanning the student’s card, collect fees and print the receipt in seconds, and send marks and absences to parents on WhatsApp. Built Arabic-first for education centers in Egypt.',
+    'سجّل الحضور بمسح بطاقة الطالب، وحصّل الرسوم واطبع الإيصال في ثوانٍ، وأرسل الغياب والدرجات إلى أولياء الأمور من رقم مركزك على واتساب. ومعه موقع لمركزك وبوابة لأولياء الأمور.',
+    'Take attendance with a card scan, collect fees and print the receipt in seconds, and send absences and marks to parents from your center’s own WhatsApp number. With a website for your center and a portal for parents.',
   ),
   primary: link('ابدأ تجربتك المجانية لمدة 14 يومًا', 'Start your 14-day free trial', '/signup'),
   secondary: BOOK_DEMO(),
@@ -36,7 +38,10 @@ const hero = section('homehero', 'hero', 'split', {
   ],
 }, { band: 'paper' });
 
-/** The trust bar: facts about the product, never invented customer counts (docs/DESIGN.md §9.13). */
+/**
+ * The trust bar: facts about the product, never invented customer counts (docs/DESIGN.md §9.13). Four, one row at 1440
+ * (Phase 6 swapped «6 رسائل جاهزة» and «إيصال حراري» for the WhatsApp number and the website designs).
+ */
 const trust = section('hometrust', 'stats', 'facts', {
   title: l('لماذا ECMS Pro', 'Why ECMS Pro'),
   items: [],
@@ -44,12 +49,12 @@ const trust = section('hometrust', 'stats', 'facts', {
     { title: l('قاعدة بيانات مستقلة', 'A database of its own'), text: l('لكل مركز، على رابطه الخاص', 'For every center, on its own address') },
     { title: l('14 يومًا مجانًا', '14 days free'), text: l('بكل المزايا ودون بيانات دفع', 'Every feature, no payment details') },
     {
-      title: l('6 رسائل جاهزة', '6 ready messages'),
-      text: l('للغياب والمستحقات والدرجات ونتائج الاختبارات، وتعدّل نصوصها بنفسك', 'For absences, dues, marks and exam results, with text you can edit'),
+      title: l('من رقم مركزك', 'From your own number'),
+      text: l('رسائل واتساب بحالة التسليم والقراءة، والردود في صندوق واحد', 'WhatsApp messages with delivered and read ticks, and replies in one inbox'),
     },
     {
-      title: l('إيصال حراري', 'Thermal receipts'),
-      text: l('80 مم أو 58 مم، ومعه رمز QR لعرضه على الهاتف', '80 mm or 58 mm, with a QR code to view them on a phone'),
+      title: l('4 تصاميم لموقعك', '4 website designs'),
+      text: l('موقع لمركزك بالعربية والإنجليزية، تحرره بنفسك', 'A site for your center in Arabic and English, edited by you'),
     },
   ],
 }, { band: 'paper' });
@@ -70,10 +75,20 @@ const pairs = section('homepairs', 'feature-rows', 'pairs', {
       'A paper register for every session, copied into a notebook at the end of the day.', 'An on-screen register', 'Present, late, excused or absent in one tap or a card scan, saved automatically.'),
     pair('إيصالات مكتوبة باليد، وحساب يدوي للمتبقي على كل طالب.', 'تحصيل من شاشة الاستقبال', 'إيصال حراري مرقّم يُطبع فورًا، والمستحق والرصيد محسوبان لكل طالب في كل لحظة.',
       'Handwritten receipts, and every student’s balance worked out by hand.', 'Payments at the reception screen', 'A numbered thermal receipt prints at once, and every student’s dues and credit are always up to date.'),
-    pair('مكالمات ورسائل لأولياء الأمور واحدًا بعد الآخر.', 'رسائل واتساب جاهزة', 'للغياب والمستحقات والدرجات، تُفتح لكل ولي أمر بضغطة، ويُسجَّل كل ما أُرسل حتى لا يتكرر دون قصد.',
-      'Calls and messages to parents, one after another.', 'Ready WhatsApp messages', 'For absences, dues and marks, opened for each parent in one tap. Every message sent is logged, so none goes out twice by mistake.'),
+    pair('مكالمات ورسائل لأولياء الأمور واحدًا بعد الآخر.', 'رسائل واتساب من رقم المركز',
+      'للغياب والمستحقات والدرجات، تُرسل بضغطة، ورسائل الغياب والدرجات تلقائيًا إن أردت، وتظهر حالة التسليم والقراءة. ويُسجَّل كل ما أُرسل حتى لا يتكرر دون قصد.',
+      'Calls and messages to parents, one after another.', 'WhatsApp messages from the center’s number',
+      'For absences, dues and marks, sent in one tap (absences and marks automatically too, if you want), with delivered and read ticks. Every message sent is logged, so none goes out twice by mistake.'),
+    pair('ردود أولياء الأمور تصل إلى هواتف الموظفين الشخصية، ولا يتابعها أحد.', 'المحادثات في صندوق واحد',
+      'تصل ردود أولياء الأمور إلى «محادثات واتساب» داخل النظام، ومعها الطالب المرتبط بالرقم، ويرد فريقك برقم المركز.',
+      'Parents’ replies land on the staff’s personal phones, and nobody follows them up.', 'Chats in one inbox',
+      'Parents’ replies reach “WhatsApp chats” inside the system, with the student linked to the number, and your team answers with the center’s number.'),
     pair('لا تعرف مَن تأخر في السداد إلا في آخر الشهر.', 'المتأخرات أمامك دائمًا', 'على الصفحة الرئيسية وفي قائمة المستحقات، مع إشعار فوري بكل تحصيل.',
       'You find out who is behind on payments only at the end of the month.', 'Overdue amounts always in view', 'On the home page and the dues list, with a live notification for every payment.'),
+    pair('ولي الأمر يتصل ليسأل عن الحضور والدرجات والمواعيد.', 'بوابة لأولياء الأمور',
+      'يدخل ولي الأمر برقم محموله فيرى الحضور والدرجات والنتائج المنشورة والمواعيد، دون مكالمة.',
+      'Parents call to ask about attendance, marks and the schedule.', 'A portal for parents',
+      'Parents sign in with their mobile number to see attendance, marks, published results and the schedule, with no phone call.'),
     pair('بيانات الطلاب موزعة بين ملفات إكسل وأوراق.', 'كل البيانات في مكان واحد', 'استيراد من إكسل بربط الأعمدة، وبحث وتصفية وتصدير في كل قائمة.',
       'Student data scattered across Excel files and paper.', 'All your data in one place', 'Import from Excel by matching columns, then search, filter and export every list.'),
   ],
@@ -81,15 +96,19 @@ const pairs = section('homepairs', 'feature-rows', 'pairs', {
 
 type Tile = {
   icon: string; title: [string, string]; text: [string, string]; size: 's' | 'm' | 'l'; href: string;
-  visual: BentoVisual; soon?: boolean;
+  visual: BentoVisual | null; isNew?: boolean;
 };
 /** A bento tile: the whole tile links to the feature page (its label is the tile's title). */
 const tile = (t: Tile) => ({
   icon: t.icon, title: l(...t.title), text: l(...t.text), media: null, mock: null, size: t.size,
-  link: { label: l(...t.title), href: t.href }, visual: t.visual, soon: t.soon ?? false,
+  link: { label: l(...t.title), href: t.href }, visual: t.visual, soon: false, ...(t.isNew ? { badge: NEW_BADGE() } : {}),
 });
 
-/** Rows of 7 + 5 and 5 + 7, then 4 + 4 + 4 (docs/DESIGN.md §9.7); the unreleased desktop app carries «قريبًا». */
+/**
+ * Rows of 7 + 5 and 5 + 7, then 4 + 4 + 4 twice, then 7 + 5 (docs/DESIGN.md §9.7): twelve tiles, the catalog's limit.
+ * The four new features are small icon tiles with the «جديد» badge (BENTO_VISUALS has no picture for them; the showcase
+ * rows below draw them). The desktop app («قريبًا») and the center address stay on /features.
+ */
 const bento = section('homebento', 'feature-bento', 'default', {
   title: l('كل ما يحتاجه المركز في يومه', 'Everything a center needs in a day'),
   subtitle: l(
@@ -122,6 +141,27 @@ const bento = section('homebento', 'feature-bento', 'default', {
         'Recitation and homework on the attendance register, exams with results you publish, and a private results link for every student that reaches the parent on WhatsApp after each session.'],
     }),
     tile({
+      icon: 'message-circle', size: 's', visual: null, isNew: true, href: '/features/whatsapp-business',
+      title: ['واتساب للأعمال', 'WhatsApp Business'],
+      text: ['رسائل المركز من رقمه مباشرة، بحالة التسليم والقراءة، أو تلقائيًا بعد حفظ الكشف.',
+        'The center’s messages from its own number, with delivered and read ticks, or automatically once the register is saved.'],
+    }),
+    tile({
+      icon: 'messages-square', size: 's', visual: null, isNew: true, href: '/features/whatsapp-chat',
+      title: ['محادثات واتساب', 'WhatsApp chats'],
+      text: ['ردود أولياء الأمور في صندوق واحد، يرد منه فريقك برقم المركز.', 'Parents’ replies in one inbox, answered by your team with the center’s number.'],
+    }),
+    tile({
+      icon: 'globe', size: 's', visual: null, isNew: true, href: '/features/center-website',
+      title: ['موقع المركز', 'Center website'],
+      text: ['المجموعات ومواعيدها والمدرسون ونموذج تسجيل، بأربعة تصاميم.', 'Courses and their schedules, teachers and a sign-up form, in four designs.'],
+    }),
+    tile({
+      icon: 'smartphone', size: 's', visual: null, isNew: true, href: '/features/portal',
+      title: ['بوابة الطلاب وأولياء الأمور', 'Student and guardian portal'],
+      text: ['الحضور والدرجات والنتائج والمواعيد على هاتف ولي الأمر.', 'Attendance, marks, results and the schedule on the parent’s phone.'],
+    }),
+    tile({
       icon: 'bell', size: 's', visual: 'notifications', href: '/features/reminders',
       title: ['رسائل التذكير والإشعارات', 'Reminders and notifications'],
       text: ['رسائل جاهزة للغياب والمستحقات، وإشعارات بالتحصيل والغياب والمتأخرات.', 'Ready messages for absences and dues, and notifications for payments, absences and overdue amounts.'],
@@ -133,39 +173,135 @@ const bento = section('homebento', 'feature-bento', 'default', {
         'If your center has a learning site on tadreb.live, a paid month subscribes the student to that month’s course automatically.'],
     }),
     tile({
-      icon: 'shield-check', size: 's', visual: 'roles', href: '/features/roles',
+      icon: 'shield-check', size: 'l', visual: 'roles', href: '/features/roles',
       title: ['الأدوار والصلاحيات', 'Roles and permissions'],
       text: ['لكل مستخدم دوره. المدرس يرى مجموعاته ودرجات طلابه فقط، دون المبالغ.', 'Every user gets a role. Teachers see their own groups and their students’ marks, never the money.'],
     }),
     tile({
-      icon: 'file-spreadsheet', size: 's', visual: 'import', href: '/features/import-export',
+      icon: 'file-spreadsheet', size: 'm', visual: 'import', href: '/features/import-export',
       title: ['الاستيراد والتصدير', 'Import and export'],
       text: ['انقل طلابك من ملف إكسل بربط الأعمدة ومراجعة البيانات قبل الحفظ، وصدّر أي قائمة.',
         'Bring your students over from an Excel file by matching columns and reviewing the data first, and export any list.'],
     }),
-    tile({
-      icon: 'monitor', size: 's', visual: 'desktop', href: '/features/desktop', soon: true,
-      title: ['تطبيق سطح المكتب', 'Desktop app'],
-      text: ['نافذة مستقلة لنظام مركزك على أجهزة الكمبيوتر، دون شريط المتصفح.', 'Your center’s system in its own window on your computers, without the browser bar.'],
-    }),
-    tile({
-      icon: 'globe', size: 's', visual: 'address', href: '/features/center-address',
-      title: ['رابط خاص لكل مركز', 'An address for every center'],
-      text: ['مركزك على رابطه الخاص وبقاعدة بيانات مستقلة، ويمكنك ربط نطاقك الخاص.', 'Your center on its own address with its own database, and you can connect your own domain.'],
-    }),
   ],
 }, { band: 'paper', anchor: 'features' });
 
+type Row = { mock: MockScreen; title: [string, string]; text: [string, string]; bullets: [string, string][]; more: [string, string, string] };
+const row = (r: Row) => ({
+  title: l(...r.title), text: l(...r.text), bullets: r.bullets.map(([ar, en]) => l(ar, en)), media: null, mock: r.mock, link: link(...r.more),
+  before: noText(), badge: NEW_BADGE(),
+});
+
+/** «الجديد في ECMS Pro»: the four features of Phases 3–5, each with its mock screen (the tour does not repeat them but chat). */
+const showcase = section('homenew', 'feature-rows', 'alternate', {
+  title: l('الجديد في ECMS Pro', 'New in ECMS Pro'),
+  subtitle: l(
+    'واتساب للأعمال من رقم مركزك، ومحادثات واتساب، وموقع لكل مركز، وبوابة لأولياء الأمور. كلها مشمولة في الباقة، دون رسوم إضافية.',
+    'WhatsApp Business from your center’s number, WhatsApp chats, a website for every center and a portal for parents. All included in the plan, with no extra fee.',
+  ),
+  items: [
+    row({
+      mock: 'wa-status',
+      title: ['رسائل المركز من رقمه على واتساب للأعمال', 'The center’s messages from its own WhatsApp Business number'],
+      text: ['اربط رقم مركزك، فتُرسل رسائل الغياب والمستحقات والدرجات ونتائج الاختبارات بضغطة من رقم المركز، دون فتح واتساب على أي جهاز.',
+        'Connect your center’s number, and absence, dues, marks and exam-result messages go out in one tap from the center’s number, without opening WhatsApp on any device.'],
+      bullets: [
+        ['حالة كل رسالة: تم الإرسال، ثم تم التسليم، ثم تمت القراءة.', 'Every message’s status: sent, then delivered, then read.'],
+        ['إرسال تلقائي اختياري بعد حفظ الكشف أو الدرجات أو نشر النتائج.', 'Optional automatic sends once the register or the marks are saved, or results published.'],
+        ['رموز الدخول إلى البوابة من رقم المركز نفسه.', 'Portal sign-in codes from the center’s own number.'],
+        ['حسابك لدى Meta باسم مركزك، ولا يضيف ECMS Pro أي رسوم على الرسائل.', 'Your Meta account in your center’s name; ECMS Pro adds no fee for messages.'],
+      ],
+      more: ['تفاصيل واتساب للأعمال', 'More about WhatsApp Business', '/features/whatsapp-business'],
+    }),
+    row({
+      mock: 'chat',
+      title: ['محادثات واتساب: كل الردود في صندوق واحد', 'WhatsApp chats: every reply in one inbox'],
+      text: ['تصل ردود أولياء الأمور والطلاب إلى النظام لا إلى هواتف الموظفين، فيرد فريقك برقم المركز ويعرف مع كل محادثة الطالب المرتبط بالرقم.',
+        'Replies from parents and students reach the system, not the staff’s phones: your team answers with the center’s number and sees the student linked to each conversation.'],
+      bullets: [
+        ['غير المقروءة، والمسندة إليّ، والمغلقة، وبحث بالاسم أو الرقم.', 'Unread, assigned to me and closed, plus search by name or number.'],
+        ['إسناد المحادثة إلى زميل، وإغلاقها بعد إنهائها.', 'Assign a conversation to a colleague, and close it once it is done.'],
+        ['الصور والمستندات والرسائل الصوتية، وقوالب معتمدة بعد انتهاء نافذة الرد.', 'Photos, documents and voice messages, and approved templates once the reply window closes.'],
+        ['لمالك المركز ومدير المركز والسكرتير، ولا تظهر للمدرسين.', 'For the owner, the administrator and the secretary — never teachers.'],
+      ],
+      more: ['تفاصيل محادثات واتساب', 'More about WhatsApp chats', '/features/whatsapp-chat'],
+    }),
+    row({
+      mock: 'center-site',
+      title: ['موقع لمركزك على رابطه أو نطاقك الخاص', 'A website for your center, on its address or your own domain'],
+      text: ['موقع عام تنشئه من بيانات مركزك وتحرره بنفسك: المجموعات ومواعيدها، والمدرسون، ونموذج يصل إليك طلبَ التحاق.',
+        'A public site you build from your center’s data and edit yourself: courses and their schedules, teachers, and a form that reaches you as an inquiry.'],
+      bullets: [
+        ['أربعة تصاميم جاهزة تعدّل ألوانها وخطها.', 'Four ready designs whose colors and font you adjust.'],
+        ['مواعيد المجموعات تتحدث تلقائيًا من النظام.', 'Course schedules update automatically from the system.'],
+        ['طلبات الالتحاق تصل إليك، وتسجّل منها الطالب بضغطة.', 'Inquiries reach you, and you register the student from them in one tap.'],
+        ['بالعربية والإنجليزية، على رابط مركزك أو نطاقك الخاص.', 'In Arabic and English, on your center’s address or your own domain.'],
+      ],
+      more: ['تفاصيل موقع المركز', 'More about the center website', '/features/center-website'],
+    }),
+    row({
+      mock: 'portal',
+      title: ['بوابة الطلاب وأولياء الأمور', 'The student and guardian portal'],
+      text: ['يدخل ولي الأمر برقم محموله ورمز يصله عبر واتساب، فيتابع أبناءه في المركز من هاتفه، دون مكالمة.',
+        'Parents sign in with their mobile number and a code sent on WhatsApp, and follow their children at the center from their phone, with no phone call.'],
+      bullets: [
+        ['الحضور، والتسميع والواجب، والاختبارات والنتائج المنشورة، والمواعيد.', 'Attendance, recitation and homework, published exams and results, and the schedule.'],
+        ['المستحقات والإيصالات فقط إذا فعّلها المركز.', 'Dues and receipts only if the center turns them on.'],
+        ['كل رقم يرى طلابه فقط، ولا يرى بيانات غيرهم.', 'Every number sees its own students only, never anyone else’s.'],
+        ['رابط دخول برمز QR لمن لا يستخدم واتساب.', 'A login link with a QR code for parents who do not use WhatsApp.'],
+      ],
+      more: ['تفاصيل البوابة', 'More about the portal', '/features/portal'],
+    }),
+  ],
+}, { band: 'white', anchor: 'new' });
+
+const persona = (icon: string, title: [string, string], text: [string, string], bullets: [string, string][]) => ({
+  icon, title: l(...title), text: l(...text), link: null, bullets: bullets.map(([ar, en]) => l(ar, en)),
+});
+
+/** «لمن ECMS Pro؟»: the four people a center's day runs through (docs/PHASE6-MARKETING-PLAN.md goal 1). */
+const who = section('homewho', 'feature-grid', 'cards', {
+  title: l('لمن ECMS Pro؟', 'Who ECMS Pro is for'),
+  subtitle: l('لكل من يعمل في المركز ما يحتاجه، ولولي الأمر ما يطمئنه.', 'Everyone at the center gets what they need, and parents get peace of mind.'),
+  columns: 4,
+  items: [
+    persona('user-round', ['مالك المركز', 'The center owner'], ['صورة المركز كله في نظرة واحدة، دون أن تسأل أحدًا.', 'The whole center at a glance, without asking anyone.'], [
+      ['المحصَّل هذا الشهر والمتأخرات على الصفحة الرئيسية.', 'Collected this month and overdue amounts on the home page.'],
+      ['إشعار فوري بكل تحصيل، وملخص يومي بالمتأخرات.', 'A live notification for every payment, and a daily overdue summary.'],
+      ['أدوار وصلاحيات لكل مستخدم.', 'Roles and permissions for every user.'],
+      ['اشتراك المركز وفواتيره في صفحة واحدة.', 'The center’s subscription and its invoices on one page.'],
+    ]),
+    persona('scan-line', ['السكرتير وموظف الاستقبال', 'The secretary and the front desk'], ['التحصيل والحضور والرسائل من شاشة واحدة.', 'Payments, attendance and messages from one screen.'], [
+      ['امسح البطاقة فتظهر حصص الطالب ومستحقاته.', 'Scan a card to see the student’s sessions and dues.'],
+      ['إيصال حراري يُطبع فورًا.', 'A thermal receipt that prints at once.'],
+      ['رسائل الغياب والمستحقات بضغطة.', 'Absence and dues messages in one tap.'],
+      ['ردود أولياء الأمور في «محادثات واتساب».', 'Parents’ replies in “WhatsApp chats”.'],
+    ]),
+    persona('graduation-cap', ['المدرس', 'The teacher'], ['حصصه ودرجات طلابه، دون المبالغ.', 'Their sessions and students’ marks, never the money.'], [
+      ['كشف الحضور بالأرقام أو بمسح البطاقة.', 'The register by number keys or card scans.'],
+      ['التسميع والواجب في الكشف نفسه.', 'Recitation and homework on the same register.'],
+      ['اختبارات تُنشر نتائجها متى قرر.', 'Exams whose results they publish when they decide.'],
+      ['رسائل الدرجات لمجموعاته بنفسه.', 'Marks messages for their own groups.'],
+    ]),
+    persona('smartphone', ['ولي الأمر', 'The parent'], ['يعرف كل شيء عن ابنه من هاتفه.', 'Knows how their child is doing from their phone.'], [
+      ['رسالة الغياب في يومها، والدرجات بعد الحصة.', 'The absence message on the day, marks after the session.'],
+      ['رابط نتائج خاص لكل طالب.', 'A private results link for every student.'],
+      ['بوابة بالحضور والدرجات والمواعيد.', 'A portal with attendance, marks and the schedule.'],
+      ['إيصال برمز QR يفتح على الهاتف.', 'A receipt with a QR code that opens on the phone.'],
+    ]),
+  ],
+}, { band: 'paper', anchor: 'who' });
+
 type Tab = {
   icon: string; label: [string, string]; title: [string, string]; text: [string, string]; bullets: [string, string][];
-  more: [string, string, string]; mock: MockScreen;
+  more: [string, string, string]; mock: MockScreen; isNew?: boolean;
 };
 const tab = (t: Tab) => ({
   label: l(...t.label), title: l(...t.title), text: l(...t.text), media: null, mock: t.mock, icon: t.icon,
-  bullets: t.bullets.map(([ar, en]) => l(ar, en)), link: link(...t.more),
+  bullets: t.bullets.map(([ar, en]) => l(ar, en)), link: link(...t.more), ...(t.isNew ? { badge: NEW_BADGE() } : {}),
 });
 
-/** The ink band: five screens as they appear in the system. */
+/** The ink band: six screens as they appear in the system (the five daily ones and the WhatsApp inbox; six is the limit). */
 const tour = section('hometour', 'product-tour', 'tabs', {
   title: l('جولة في النظام', 'Product tour'),
   subtitle: l('هذه هي الشاشات التي يعمل عليها فريقك كل يوم، كما تظهر في النظام.', 'These are the screens your team works on every day, as they appear in the system.'),
@@ -179,6 +315,17 @@ const tour = section('hometour', 'product-tour', 'tabs', {
         ['درجة التسميع والواجب في الصف نفسه، ورسالة ولي الأمر جاهزة.', 'Recitation and homework marks on the same row, and the parent’s message ready.'],
       ],
       more: ['تفاصيل تسجيل الحضور', 'More about attendance', '/features/attendance'],
+    }),
+    tab({
+      icon: 'messages-square', mock: 'chat', isNew: true, label: ['محادثات واتساب', 'WhatsApp chats'], title: ['محادثات واتساب', 'WhatsApp chats'],
+      text: ['ردود أولياء الأمور على رقم المركز في صندوق واحد، يرد منه فريقك دون هواتف شخصية.',
+        'Parents’ replies to the center’s number in one inbox, answered by your team without personal phones.'],
+      bullets: [
+        ['غير المقروءة والمسندة إليّ والمغلقة في تصفية واحدة.', 'Unread, assigned to me and closed, one filter away.'],
+        ['الطالب المرتبط بالرقم بجوار كل محادثة.', 'The student linked to the number beside every conversation.'],
+        ['نافذة الرد 24 ساعة، ثم قوالب معتمدة.', 'A 24-hour reply window, then approved templates.'],
+      ],
+      more: ['تفاصيل محادثات واتساب', 'More about WhatsApp chats', '/features/whatsapp-chat'],
     }),
     tab({
       icon: 'scan-face', mock: 'kiosk', label: ['الحضور الذاتي', 'Self check-in'], title: ['الحضور الذاتي وبطاقة الطالب', 'Self check-in and student cards'],
@@ -225,15 +372,49 @@ const tour = section('hometour', 'product-tour', 'tabs', {
   ],
 }, { band: 'ink', anchor: 'tour' });
 
-/** «كيف تبدأ»: a real sequence (the renderer numbers it «الخطوة 1…»). Step 1 = the assisted signup. */
+const safe = (icon: string, title: [string, string], text: [string, string]) => ({ icon, title: l(...title), text: l(...text), link: null, bullets: [] });
+
+/** Trust and security: only what the platform does today (docs/PRIVACY.md §8, docs/OPS.md §6, docs/SITE.md §5.1). */
+const security = section('homesafe', 'feature-grid', 'cards', {
+  title: l('بيانات مركزك في أمان', 'Your center’s data, kept safe'),
+  subtitle: l('ما نفعله لحماية بيانات طلابك وأولياء أمورهم، كما هو مطبَّق في النظام.', 'What we do to protect your students’ and parents’ data, as it runs in the system.'),
+  columns: 3,
+  items: [
+    safe('database', ['قاعدة بيانات لكل مركز', 'A database for every center'], [
+      'بيانات مركزك في قاعدة بيانات خاصة به، منفصلة تمامًا عن المراكز الأخرى، وتستطيع تصدير أي قائمة منها.',
+      'Your center’s data lives in a database of its own, fully separate from other centers, and you can export any list from it.',
+    ]),
+    safe('shield-check', ['لكل مستخدم ما يحتاجه فقط', 'Each user sees only what they need'], [
+      'أدوار وصلاحيات لكل شاشة. المدرس لا يرى المبالغ، ولا يرى محادثات واتساب.',
+      'Roles and permissions for every screen. Teachers never see the money or the WhatsApp chats.',
+    ]),
+    safe('cloud', ['نسخ احتياطية يومية', 'Daily backups'], [
+      'نسخة احتياطية كل ليلة لكل مركز، ونسخة مشفّرة منها خارج الخادم.',
+      'A backup of every center every night, and an encrypted copy of it off the server.',
+    ]),
+    safe('lock', ['اتصال مشفّر ومفاتيح محمية', 'Encrypted connections, protected keys'], [
+      'كل الصفحات عبر https. ورموز واتساب للأعمال ومفاتيح المنصة التعليمية تُحفظ مشفّرة، ولا تُعرض بعد حفظها.',
+      'Every page runs over https. WhatsApp Business tokens and learning-platform keys are stored encrypted and never shown after saving.',
+    ]),
+    safe('file-check', ['إشعارات خصوصية واضحة', 'Clear privacy notices'], [
+      'يقبل مالك المركز إشعار معالجة البيانات قبل تفعيل البوابة أو واتساب للأعمال، ويوافق ولي الأمر على إشعار الخصوصية عند أول دخول.',
+      'The center owner accepts a data processing notice before the portal or WhatsApp Business is turned on, and parents accept a privacy notice at their first sign-in.',
+    ]),
+    safe('zap', ['سريع ودون أدوات تتبع', 'Fast, with no trackers'], [
+      'صور المواقع من شبكة توصيل المحتوى (CDN)، ولا تحمّل مواقع المراكز ولا البوابة أي أدوات تتبع، ولا تُحمَّل الخريطة أو الفيديو من Google إلا بعد الضغط عليهما.',
+      'Site images come from a content delivery network (CDN), and center websites and the portal load no trackers: a Google map or video loads only after a click.',
+    ]),
+  ],
+}, { band: 'white', anchor: 'trust' });
+
+/** «كيف تبدأ»: a real sequence (the renderer numbers it «الخطوة 1…»). Step 1 = the instant signup (production's mode). */
 const steps = section('homesteps', 'steps', 'row', {
   title: l('ابدأ في ثلاث خطوات', 'Get started in three steps'),
   subtitle: l('لا تحتاج إلى تركيب أي برنامج. يعمل النظام في المتصفح على الكمبيوتر والهاتف.', 'Nothing to install. It runs in the browser on a computer or a phone.'),
   items: [
     {
-      icon: 'user-plus', when: noText(), visual: null, title: l('أنشئ حسابك', 'Create your account'),
-      text: l('أرسل اسمك ورقم المحمول وبيانات مركزك، ويتصل بك فريقنا لتفعيل مركزك.',
-        'Send your name, mobile number and center details, and our team will call you to activate your center.'),
+      icon: 'user-plus', when: noText(), visual: 'otp', title: l('أنشئ حسابك', 'Create your account'),
+      text: l('أدخل اسمك ورقم المحمول، ثم رمز التأكيد الذي يصلك في رسالة.', 'Enter your name and mobile number, then the confirmation code we send you.'),
     },
     {
       icon: 'link', when: noText(), visual: 'slug', title: l('جهّز مركزك', 'Set up your center'),
@@ -244,16 +425,17 @@ const steps = section('homesteps', 'steps', 'row', {
       text: l('اطبع بطاقات الطلاب، وافتح شاشة الاستقبال، وسجّل حضور أول حصة.', 'Print the student cards, open the reception screen and take your first session’s attendance.'),
     },
   ],
-}, { band: 'white' });
+}, { band: 'paper' });
 
 const quote = (quoteAr: string, roleAr: string, quoteEn: string, roleEn: string) => ({
   quote: l(quoteAr, quoteEn), name: l('اسم توضيحي', 'Placeholder name'), role: l(roleAr, roleEn), center: noText(), photo: null,
 });
 
 /**
- * PLACEHOLDERS, hidden in both languages: never published as real quotes. Replace them with real ones (name, role,
- * governorate, with the person's written consent), then show the section from the editor — and swap the teaser's and
- * the FAQ's bands, so white and paper keep alternating (docs/DESIGN.md §9.3).
+ * PLACEHOLDERS, hidden in both languages: never published as real quotes (owner decision 2026-10-16: no testimonial
+ * until a real, approved one). Replace them with real ones (name, role, governorate, with the person's written consent),
+ * then show the section from the editor — and swap the teaser's and the FAQ's bands, so white and paper keep alternating
+ * (docs/DESIGN.md §9.3).
  */
 const quotes = section('homequotes', 'testimonials', 'cards', {
   title: l('من أصحاب المراكز', 'From center owners'),
@@ -265,7 +447,7 @@ const quotes = section('homequotes', 'testimonials', 'cards', {
     quote('رسالة الدرجات بعد كل حصة جعلت أولياء الأمور يتابعون معنا أسبوعًا بأسبوع.', 'مدرس رياضيات، الإسكندرية',
       'The marks message after every session keeps parents following their children with us week by week.', 'Mathematics teacher, Alexandria'),
   ],
-}, { band: 'paper', hidden: HIDDEN });
+}, { band: 'white', hidden: HIDDEN });
 
 /** The teaser: the plan card is data-bound (its name, price or «تواصل معنا», trial line); `bullets` sit beside it. */
 const teaser = section('homepricing', 'pricing', 'teaser', {
@@ -283,25 +465,41 @@ const teaser = section('homepricing', 'pricing', 'teaser', {
     l('شاشة الاستقبال والإيصالات', 'Reception screen and receipts'),
     l('المدفوعات والأقساط والاسترداد', 'Payments, installments and refunds'),
     l('الدرجات والاختبارات والنتائج', 'Marks, exams and results'),
-    l('رسائل واتساب والإشعارات', 'WhatsApp messages and notifications'),
+    l('واتساب للأعمال ومحادثات واتساب', 'WhatsApp Business and WhatsApp chats'),
+    l('موقع المركز وبوابة أولياء الأمور', 'The center website and the parent portal'),
+    l('رسائل التذكير والإشعارات', 'Reminders and notifications'),
     l('الأدوار والصلاحيات', 'Roles and permissions'),
   ],
   paymentMethods: [],
-}, { band: 'paper' });
+}, { band: 'white' });
 
 const faq = section('homefaq', 'faq', 'two-columns', {
   title: l('الأسئلة الشائعة', 'Frequently asked questions'),
   items: [
     qa('هل أحتاج إلى بطاقة دفع لبدء التجربة؟', 'لا. تبدأ التجربة دون أي بيانات دفع، وتستمر 14 يومًا بكل المزايا. وعند انتهائها تختار الدفع الشهري أو السنوي.',
       'Do I need a payment card to start the trial?', 'No. The trial starts without any payment details and lasts 14 days with every feature. When it ends, you choose to pay monthly or yearly.'),
-    qa('ماذا يحدث لبياناتي بعد انتهاء التجربة؟', 'تبقى بياناتك كما هي. اشترك في أي وقت لتكمل العمل دون انقطاع. ولا نحذف بيانات أي مركز تلقائيًا، ويستطيع مالك المركز تصدير بياناته دائمًا.',
-      'What happens to my data after the trial?', 'It stays as it is. Subscribe at any time to carry on without interruption. We never delete a center’s data automatically, and the center owner can always export it.'),
+    qa('ماذا يحدث لبياناتي بعد انتهاء التجربة؟', 'تبقى بياناتك كما هي. اشترك قبل انتهاء مهلة السداد لتكمل العمل دون انقطاع، أو بعدها في أي وقت ليعود كل شيء كما كان. ولا تُحذف قاعدة بيانات أي مركز تلقائيًا.',
+      'What happens to my data after the trial?', 'It stays as it is. Subscribe before the grace period ends to carry on without interruption, or at any time after that to get everything back. A center’s database is never deleted automatically.'),
+    qa('كيف تصل الرسائل إلى أولياء الأمور؟',
+      'من رقم مركزك على واتساب للأعمال إذا ربطته: تُرسل الرسالة بضغطة أو تلقائيًا، وتظهر حالة التسليم والقراءة. وإن لم تربطه، يفتح النظام محادثة واتساب من جهاز الموظف والرسالة مكتوبة. وفي الحالتين يُسجَّل كل ما أُرسل حتى لا يتكرر.',
+      'How do messages reach parents?',
+      'From your center’s WhatsApp Business number once you connect it: a message goes out in one tap or automatically, with delivered and read ticks. Until then, the system opens a WhatsApp chat on the staff member’s device with the message written. Either way, every message is logged so it isn’t sent twice.'),
+    qa('هل تتقاضون رسومًا على رسائل واتساب؟',
+      'لا يضيف ECMS Pro أي رسوم على الرسائل، وواتساب للأعمال مشمول في الباقة. تحاسب Meta مركزك مباشرةً على رسائل القوالب حسب أسعارها، لأن الرقم وحسابه لدى Meta باسم مركزك.',
+      'Do you charge for WhatsApp messages?',
+      'ECMS Pro adds no fee for messages, and WhatsApp Business is included in the plan. Meta charges your center directly for template messages at its own prices, because the number and its Meta account are in your center’s name.'),
     qa('هل يعمل النظام على الهاتف؟', 'نعم. يعمل في متصفح الهاتف والكمبيوتر دون تثبيت. وتعمل شاشة الاستقبال وجهاز الحضور الذاتي على كمبيوتر بوضع ملء الشاشة.',
       'Does it work on a phone?', 'Yes. It runs in the browser on phones and computers with nothing to install. The reception screen and the self check-in device run full screen on a computer.'),
+    qa('هل يمكن أن يكون لمركزي موقع إلكتروني؟',
+      'نعم، وهو مشمول في الباقة. تنشئه من بيانات مركزك بأربعة تصاميم جاهزة، وتنشر عليه المجموعات ومواعيدها والمدرسين ونموذج تسجيل، على رابط مركزك أو نطاقك الخاص.',
+      'Can my center have its own website?',
+      'Yes, and it is included in the plan. You build it from your center’s data in one of four ready designs, with your courses and their schedules, your teachers and a sign-up form, on your center’s address or your own domain.'),
     qa('هل يمكنني نقل بيانات طلابي من إكسل؟', 'نعم. ارفع ملف إكسل أو CSV، واربط أعمدته بحقول النظام، وراجع البيانات قبل الاستيراد. ويتوفر نموذج جاهز بالعربية.',
       'Can I bring my students over from Excel?', 'Yes. Upload an Excel or CSV file, match its columns to the system’s fields and review the data before importing. A ready-made Arabic template is included.'),
-    qa('كيف تصل الرسائل إلى أولياء الأمور؟', 'يجهّز النظام نص الرسالة ورقم محمول ولي الأمر، ويفتح محادثة واتساب بضغطة واحدة من جهاز الموظف، ويسجّل كل رسالة حتى لا تتكرر.',
-      'How do messages reach parents?', 'The system prepares the text and the guardian’s mobile number and opens a WhatsApp chat in one tap from the staff member’s device. Every message is logged so it isn’t sent twice.'),
+    qa('كيف يتابع ولي الأمر ابنه؟',
+      'برسالة واتساب بعد الحصة، ورابط نتائج خاص لكل طالب، وبوابة الطلاب وأولياء الأمور: يدخلها برقم محموله فيرى الحضور والدرجات والنتائج المنشورة والمواعيد.',
+      'How do parents follow their child?',
+      'With a WhatsApp message after the session, a private results link for every student, and the student and guardian portal: they sign in with their mobile number to see attendance, marks, published results and the schedule.'),
     qa('هل بيانات مركزي منفصلة عن المراكز الأخرى؟', 'نعم. لكل مركز قاعدة بيانات مستقلة ورابط خاص، ولا يستطيع أي مركز الوصول إلى بيانات غيره.',
       'Is my center’s data separate from other centers?', 'Yes. Every center has its own database and its own address, and no center can reach another center’s data.'),
     qa('ما الأجهزة التي أحتاجها لشاشة الاستقبال؟',
@@ -310,10 +508,14 @@ const faq = section('homefaq', 'faq', 'two-columns', {
       'A Windows computer, an 80 mm or 58 mm thermal receipt printer and a USB scanner. A step-by-step setup guide is in the [help center](/help/reception/set-up-reception-screen).'),
     qa('هل يرى المدرس المبالغ؟', 'لا. يرى المدرس مجموعاته وحصصه ودرجات طلابه فقط، ولا تظهر له المستحقات ولا المدفوعات.',
       'Can teachers see the money?', 'No. Teachers see their own groups, sessions and their students’ marks only. Dues and payments are hidden from them.'),
+    qa('كيف أدفع اشتراك المركز؟',
+      'من صفحة «اشتراك المركز» عبر صفحة دفع آمنة: ببطاقة بنكية، أو بمحفظة إلكترونية، أو برقم مرجعي في أي منفذ من منافذ فوري أو من تطبيق myFawry. وتصلك فاتورة بكل دفعة.',
+      'How do I pay for my center’s subscription?',
+      'From the “Center subscription” page, on a secure payment page: by bank card, by mobile wallet, or with a reference number at any Fawry outlet or in the myFawry app. Every payment comes with an invoice.'),
   ],
   jsonLd: true,
   more: MORE_QUESTIONS(),
-}, { band: 'white', anchor: 'faq' });
+}, { band: 'paper', anchor: 'faq' });
 
 const cta = section('homecta', 'cta-band', 'contrast', ctaBand(
   l('جرّب ECMS Pro في مركزك 14 يومًا مجانًا', 'Try ECMS Pro at your center, free for 14 days'),
@@ -330,12 +532,12 @@ export const HOME_PAGE: SeedPage = {
   langs: ['ar', 'en'],
   legalVersion: null,
   doc: {
-    sections: [hero, trust, pairs, bento, tour, steps, quotes, teaser, faq, cta],
+    sections: [hero, trust, pairs, bento, showcase, who, tour, security, steps, quotes, teaser, faq, cta],
     seo: seo(
       'نظام إدارة المراكز التعليمية في مصر',
-      'سجّل الحضور بمسح البطاقة، وحصّل الرسوم واطبع الإيصال فورًا، وأرسل الدرجات إلى أولياء الأمور عبر واتساب. جرّب ECMS Pro مجانًا لمدة 14 يومًا.',
+      'برنامج إدارة المراكز التعليمية: حضور الطلاب بالبطاقة، والتحصيل والإيصالات، ورسائل واتساب لأولياء الأمور من رقم مركزك، وموقع وبوابة. جرّبه 14 يومًا مجانًا.',
       'Education center management for Egypt',
-      'Take attendance with a card scan, collect fees and print receipts on the spot, and send marks to parents on WhatsApp. Try ECMS Pro free for 14 days.',
+      'Card attendance, fees and receipts, WhatsApp messages to parents from your own number, a website and a parent portal for your center. Try it free for 14 days.',
     ),
   },
 };

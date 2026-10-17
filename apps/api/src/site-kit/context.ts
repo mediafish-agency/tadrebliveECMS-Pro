@@ -105,6 +105,15 @@ export function itemHeading(sectionTitled: boolean, content: HtmlValue): SafeHtm
   return sectionTitled ? html`<h3>${content}</h3>` : html`<h2>${content}</h2>`;
 }
 
+/**
+ * An item's small pill (Phase 6 `badge`: «جديد» / «New» on a grid item, a bento tile, a row, a tour tab); nothing when
+ * the badge is absent or empty in this language.
+ */
+export function badgePill(badge: L | null | undefined, lang: Lang): SafeHtml {
+  const text = badge ? tl(badge, lang) : '';
+  return text ? html`<span class="tag tag-new">${numText(text)}</span>` : html``;
+}
+
 /* ------------------------------------------------------------------ links and buttons */
 
 /**

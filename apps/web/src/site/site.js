@@ -909,4 +909,25 @@
     dialog.addEventListener('click', (e) => { if (e.target === dialog || e.target === fig) dialog.close(); });
     dialog.addEventListener('close', () => { if (opener && d.contains(opener)) opener.focus(); });
   }
+  /* ---------------------------------------------------------------- motion and the phones' CTA bar (Phase 6) */
+
+  // the screens rise into place on approach: CSS alone where scroll-driven animations exist; elsewhere only what is still
+  // below the fold is held back (nothing on screen ever disappears), and nothing moves when motion is reduced
+  const IO = 'IntersectionObserver' in window ? IntersectionObserver : null;
+  if (IO && !cfg.preview && !CSS.supports('animation-timeline: view()') && matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+    const seen = new IO((entries) => {
+      for (const e of entries) {
+        if (!e.isIntersecting) continue;
+        e.target.classList.replace('rv', 'rv-go');
+        seen.unobserve(e.target);
+      }
+    }, { rootMargin: '0px 0px -8% 0px' });
+    for (const el of d.querySelectorAll('.reveal')) {
+      if (el.getBoundingClientRect().top > innerHeight) { el.classList.add('rv'); seen.observe(el); }
+    }
+  }
+  // on phones the CTA bar waits while the hero's own buttons are on screen
+  const dock = d.querySelector('.dock');
+  const heroCta = d.querySelector('.hero-cta');
+  if (IO && dock && heroCta) new IO(([e]) => dock.classList.toggle('at-top', !!e && e.isIntersecting)).observe(heroCta);
 })();
