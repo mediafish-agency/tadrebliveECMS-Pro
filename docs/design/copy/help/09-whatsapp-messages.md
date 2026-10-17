@@ -3,13 +3,18 @@ slug: whatsapp-messages
 category: messages
 title_ar: رسائل واتساب لأولياء الأمور
 title_en: WhatsApp messages to parents
-excerpt_ar: رسائل الغياب والمستحقات والدرجات: من أين تُرسل، ومن يرسلها، وكيف تعدّل نصوصها.
-excerpt_en: Absence, fees and marks messages: where they are sent from, who can send them and how to edit their text.
+excerpt_ar: رسائل الغياب والمستحقات والدرجات: من أين تُرسل، ومن يرسلها، وكيف تعدّل نصوصها، وكيف تُرسل مباشرة من رقم المركز.
+excerpt_en: Absence, fees and marks messages: where they are sent from, who can send them, how to edit their text and how to send them from the center’s number.
 ---
 
 ## العربية
 
-يجهّز ECMS Pro نص الرسالة ورقم المحمول، ويفتح محادثة واتساب من جهاز الموظف بضغطة واحدة. تصل الرسالة من رقم واتساب المركز الذي يستخدمه الموظف، ولا تُرسل أي رسالة تلقائيًا.
+يجهّز ECMS Pro نص الرسالة ورقم المحمول لكل ولي أمر. وتصل الرسالة بإحدى طريقتين:
+
+- **من رقم المركز مباشرة:** إذا ربط مركزك رقمه على واتساب للأعمال وفعّله، ترسل ضغطة «إرسال عبر واتساب» الرسالة من رقم المركز دون أن يُفتح واتساب، وتظهر بجوارها حالتها: «تم الإرسال»، ثم «تم التسليم»، ثم «تمت القراءة». الدليل في [ربط رقم المركز على واتساب للأعمال](/help/messages/whatsapp-business).
+- **عبر واتساب على جهاز الموظف:** إذا لم يكن الرقم مربوطًا، تفتح الضغطة محادثة واتساب من جهاز الموظف والرسالة مكتوبة، فيضغط «إرسال» في واتساب. تصل الرسالة من رقم واتساب الذي يستخدمه الموظف.
+
+ولا تُرسل أي رسالة تلقائيًا إلا إذا فعّل مركزك «الإرسال التلقائي» في إعدادات واتساب للأعمال.
 
 ### صفحة «رسائل واتساب»
 
@@ -18,11 +23,23 @@ excerpt_en: Absence, fees and marks messages: where they are sent from, who can 
 - **«المستحقات»:** الطلاب المستحق عليهم، مع اختيار «كل المستحقات» أو «المتأخرات فقط».
 - **«لم تُرسل بعد»** يُخفي من أُرسلت إليهم الرسالة.
 
-اضغط «إرسال عبر واتساب» في أي صف، أو استخدم «إرسال إلى التالي» للمرور على الجميع: كل ضغطة تفتح محادثة ولي أمر واحد، لأن المتصفح لا يسمح بفتح عدة محادثات في وقت واحد.
+اضغط «إرسال عبر واتساب» في أي صف، أو استخدم «إرسال إلى التالي» للمرور على الجميع. إذا لم يكن الرقم مربوطًا، تفتح كل ضغطة محادثة ولي أمر واحد، لأن المتصفح لا يسمح بفتح عدة محادثات في وقت واحد.
 
 ### من كشف الحصة
 
 بعد حفظ الكشف: «مراسلة ولي الأمر عبر واتساب» لكل غائب، ورسالة الدرجات لولي الأمر وللطالب لكل حاضر. وشريط «إرسال للتالي» يمرّ عليها بالترتيب.
+
+### الإرسال المباشر من رقم المركز
+
+عندما يكون واتساب للأعمال مفعّلًا لمركزك:
+- تُرسل رسائل كل نوع مباشرة بعد أن تعتمد Meta قالبه. وإلى أن يُعتمد، أو إذا وصلت إلى «الحد اليومي للرسائل المباشرة»، أو توقف الإرسال المباشر مؤقتًا، تظهر «الإرسال المباشر غير متاح لهذه الرسالة الآن، وفُتح واتساب.» وتُرسل الرسالة عبر واتساب كما هي الآن.
+- إذا أُرسلت الرسالة نفسها إلى الرقم نفسه قبل دقائق، يسألك النظام «هل تريد إرسال الرسالة مرة أخرى؟» قبل أن يرسلها.
+- إذا طلب صاحب الرقم إيقاف الرسائل، تظهر «طلب صاحب هذا الرقم إيقاف الرسائل، فلم تُرسل هذه الرسالة.»
+- إذا تعذّر الإرسال تظهر «تعذّر الإرسال» ومعها «إعادة الإرسال».
+
+### الإرسال التلقائي
+
+في «إعدادات المركز» ← «واتساب للأعمال» ← «الإرسال» يمكن أن يرسل النظام بنفسه: رسائل الغياب عند حفظ كشف الحضور، ورسائل الدرجات عند حفظها، ونتائج الاختبارات عند نشرها، بعد «مدة الانتظار بالدقائق» التي تختارها. ويتحقق قبل الإرسال من أن الرسالة ما زالت صحيحة ولم تُرسل يدويًا. تُرسل الرسائل التلقائية إلى أولياء الأمور فقط، ما لم تختر «إرسال الرسائل التلقائية إلى الطلاب أيضًا».
 
 ### لمن تُرسل الرسالة
 
@@ -35,6 +52,8 @@ excerpt_en: Absence, fees and marks messages: where they are sent from, who can 
 - «معاينة ببيانات تجريبية» تعرض الرسالة كما ستصل، وتنبّهك إن تجاوزت الحد المسموح.
 - «استعادة النص الأصلي» يعيد النص الرسمي الذي يأتي مع النظام.
 
+في الإرسال المباشر من رقم المركز تُرسل هذه النصوص نفسها إذا كتب صاحب الرقم إلى المركز خلال آخر 24 ساعة، وإلا يُرسل القالب الذي اعتمدته Meta لهذا النوع من الرسائل.
+
 ### من يرسل
 
 - رسائل الغياب والمستحقات: من لديه صلاحية «إرسال رسائل واتساب».
@@ -45,7 +64,12 @@ excerpt_en: Absence, fees and marks messages: where they are sent from, who can 
 
 ## English
 
-ECMS Pro prepares the text and the mobile number and opens a WhatsApp chat on the staff member’s device in one tap. The message comes from the center’s WhatsApp number the staff member uses, and nothing is ever sent automatically.
+ECMS Pro prepares the text and the mobile number for every parent. The message then goes out in one of two ways:
+
+- **Straight from the center’s number:** when your center has connected and enabled its WhatsApp Business number, “Send on WhatsApp” sends the message from the center’s number without opening WhatsApp, and its status shows next to it: “Sent”, then “Delivered”, then “Read”. The guide is [Connect your center’s WhatsApp Business number](/help/messages/whatsapp-business).
+- **Through WhatsApp on the staff member’s device:** when no number is connected, the tap opens a WhatsApp chat on the staff member’s device with the message written, and they press “Send” in WhatsApp. The message comes from the WhatsApp number the staff member uses.
+
+Nothing is sent automatically unless your center turns on “Automatic messages” in the WhatsApp Business settings.
 
 ### The “WhatsApp reminders” page
 
@@ -54,11 +78,23 @@ From “Groups & attendance” → “WhatsApp reminders”:
 - **“Fees”:** the students who owe money, with “All due” or “Overdue only”.
 - **“Not sent yet”** hides the ones already messaged.
 
-Press “Send on WhatsApp” on any row, or use “Send the next one” to walk through everyone: each tap opens one parent’s chat, because the browser does not allow several chats to open at once.
+Press “Send on WhatsApp” on any row, or use “Send the next one” to walk through everyone. When no number is connected, each tap opens one parent’s chat, because the browser does not allow several chats to open at once.
 
 ### From the session register
 
 Once the register is saved: “Message the guardian on WhatsApp” for every absent student, and the marks message to the guardian and to the student for every present one. The “Send the next one” bar goes through them in order.
+
+### Sending straight from the center’s number
+
+When WhatsApp Business is enabled for your center:
+- Each kind of message is sent directly once Meta approves its template. Until then, or when the “Daily limit of direct messages” is reached, or direct sending is paused, “Direct sending is not available for this message right now, so WhatsApp was opened.” appears and the message goes through WhatsApp as it does today.
+- When the same message went to the same number minutes ago, the system asks “Send the message again?” before sending it.
+- When the owner of the number asked to stop messages, “The owner of this number asked to stop messages, so this message was not sent.” appears.
+- When sending fails, “Not sent” appears with “Resend”.
+
+### Automatic messages
+
+Under “Center settings” → “WhatsApp Business” → “Sending”, the system can send by itself: absence messages when the attendance sheet is saved, marks messages when marks are saved and exam results when an exam is published, after the “Delay in minutes” you choose. Before sending it checks that the message is still right and was not sent by hand. Automatic messages go to guardians only, unless you choose “Send automatic messages to students too”.
 
 ### Who receives the message
 
@@ -70,6 +106,8 @@ The guardian’s mobile number first, then the student’s if there is none. The
 - Click a field (such as the student’s name, the group, the amount, the date or the results link) to insert it at the cursor.
 - “Preview with sample data” shows the message as it will arrive and warns you if it is too long.
 - “Restore the default text” brings back the original formal text.
+
+When sending straight from the center’s number, these same texts are sent if the number wrote to the center in the last 24 hours; otherwise the template Meta approved for that kind of message is sent.
 
 ### Who can send
 

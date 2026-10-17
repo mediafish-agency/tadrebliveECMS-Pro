@@ -1,14 +1,16 @@
 /**
  * «المزايا»: the overview (`/features`) and one page per feature (`/features/<slug>`), with the copy of
- * docs/design/copy/features.md (which mirrors this file). Every claim is in the shipped product; the desktop app, the
- * center website (Phase 3) and the student and parent portal (Phase 4) are marked «قريبًا» and never sold as available.
+ * docs/design/copy/features.md (which mirrors this file). Every claim is in the shipped product (Phase 6 checked each
+ * one against the code and docs/{WHATSAPP,PORTAL,BILLING}.md, docs/CONTRACTS.md «Phase 6 — WP-B»); only the desktop app
+ * is marked «قريبًا» (downloads paused) and never sold as available. The features of Phases 3–5 (WhatsApp Business, the
+ * WhatsApp chats, the center website, the portal) carry the «جديد» eyebrow on their page and the badge on the overview.
  *
  * A feature page: `hero` (`mockup` with the feature's mock screen, `centered` when it has none), `feature-rows`
- * (`stacked`, four blocks; five for the reception screen), `faq` (two questions, FAQPage JSON-LD), `cta-band`. A «قريبًا» page: `hero` with the «قريبًا»
- * eyebrow and «أخبرني عند الإصدار» (the contact form), what to use until then when there is something, `cta-band`.
+ * (`stacked`, four to six blocks), `faq` (two to four questions, FAQPage JSON-LD), `cta-band`. A «قريبًا» page: `hero`
+ * with the «قريبًا» eyebrow and «أخبرني عند الإصدار» (the contact form), what to use until then, `cta-band`.
  */
 import type { L, MockScreen, SiteSection } from '@ecms/shared';
-import { BOOK_DEMO, START_TRIAL, ctaBand, l, link, noText, pageHero, qa, section, seo } from '../kit.js';
+import { BOOK_DEMO, NEW_BADGE, START_TRIAL, ctaBand, l, link, noText, pageHero, qa, section, seo } from '../kit.js';
 import type { SeedPage } from '../types.js';
 
 type Pair = [string, string];
@@ -20,10 +22,12 @@ interface FeatureCopy {
   title: Pair;
   lead: Pair;
   mock: MockScreen | null;
-  /** the blocks (four; five for the reception screen): [titleAr, textAr, titleEn, textEn] */
+  /** the blocks (four to six): [titleAr, textAr, titleEn, textEn] */
   rows: [string, string, string, string][];
-  /** two questions: [qAr, aAr, qEn, aEn] */
+  /** two to four questions: [qAr, aAr, qEn, aEn] */
   faq: [string, string, string, string][];
+  /** a Phase 3–5 feature: the hero's «جديد» eyebrow */
+  isNew?: boolean;
   /** «جرّب {{feature}} في مركزك» / “Try {{feature}} at your center” */
   tryName: Pair;
   seo: [string, string, string, string];
@@ -53,8 +57,8 @@ const FEATURES: FeatureCopy[] = [
         'What if two devices take attendance at the same time?', 'Every change is saved on its own, and an old register never overwrites a check-in made at the door.'],
     ],
     tryName: ['الحضور والحضور الذاتي', 'attendance and self check-in'],
-    seo: ['الحضور والحضور الذاتي بالبطاقة', 'كشف حضور لكل حصة بأربع حالات واختصارات لوحة المفاتيح، وجهاز حضور ذاتي عند الباب يمسح عليه الطالب بطاقته.',
-      'Attendance and card self check-in', 'A register for every session with four statuses and keyboard shortcuts, and a self check-in device where students scan their own card.'],
+    seo: ['برنامج حضور وغياب الطلاب بالبطاقة', 'كشف حضور وغياب لكل حصة بأربع حالات واختصارات لوحة المفاتيح، وجهاز حضور ذاتي عند الباب يمسح عليه الطالب بطاقته.',
+      'Student attendance with card scans', 'A register for every session with four statuses and keyboard shortcuts, and a self check-in device where students scan their own card.'],
   },
   {
     slug: 'reception', key: 'reception', order: 2, mock: 'pos',
@@ -117,8 +121,8 @@ const FEATURES: FeatureCopy[] = [
         'Exams per group', 'Create an exam once for all of a teacher’s groups of the same subject and grade, and enter the scores on its sheet. Students and parents see nothing until you publish the results.'],
       ['رابط نتائج لكل طالب', 'صفحة خاصة تعرض الحضور والتسميع والواجب والاختبارات لكل مادة ومدرس، تفتح دون تسجيل دخول، ويمكنك إنشاء رابط جديد يوقف الرابط القديم فورًا.',
         'A results link for every student', 'A private page with attendance, recitation, homework and exams for each subject and teacher. It opens without signing in, and a new link stops the old one at once.'],
-      ['إرسال الدرجات عبر واتساب', 'بعد الحصة أو بعد نشر النتائج، رسالة جاهزة إلى ولي الأمر وأخرى إلى الطالب، و«إرسال للتالي» يمرّ على الجميع بضغطة لكل رسالة. ويرسل المدرس رسائل مجموعاته بنفسه.',
-        'Marks on WhatsApp', 'After a session or once results are published, a ready message to the parent and another to the student, and “Send the next one” walks through everyone one tap at a time. Teachers send their own groups’ messages.'],
+      ['إرسال الدرجات عبر واتساب', 'بعد الحصة أو بعد نشر النتائج، رسالة جاهزة إلى ولي الأمر وأخرى إلى الطالب، و«إرسال للتالي» يمرّ على الجميع بضغطة لكل رسالة. ومع واتساب للأعمال تُرسل من رقم المركز مباشرة، أو تلقائيًا عند حفظ الدرجات ونشر النتائج. ويرسل المدرس رسائل مجموعاته بنفسه.',
+        'Marks on WhatsApp', 'After a session or once results are published, a ready message to the parent and another to the student, and “Send the next one” walks through everyone one tap at a time. With WhatsApp Business they go straight from the center’s number, or automatically when marks are saved and results published. Teachers send their own groups’ messages.'],
     ],
     faq: [
       ['هل يمكن إيقاف التسميع أو الواجب؟', 'نعم، من إعدادات المركز «الدرجات».', 'Can recitation or homework be turned off?', 'Yes, in the center settings under “Marks”.'],
@@ -131,11 +135,13 @@ const FEATURES: FeatureCopy[] = [
   {
     slug: 'reminders', key: 'reminders', order: 5, mock: 'whatsapp',
     title: ['رسائل التذكير والإشعارات', 'Reminders and notifications'],
-    lead: ['رسائل واتساب جاهزة لأولياء الأمور بالغياب والمستحقات، وإشعارات لفريقك بما يحدث في المركز.',
-      'Ready WhatsApp messages to parents about absences and dues, and notifications for your team about what happens at the center.'],
+    lead: ['رسائل واتساب جاهزة لأولياء الأمور بالغياب والمستحقات، تُرسل بضغطة من رقم مركزك إن ربطته على واتساب للأعمال، وإشعارات لفريقك بما يحدث في المركز.',
+      'Ready WhatsApp messages to parents about absences and dues, sent in one tap from your center’s number once you connect WhatsApp Business, and notifications for your team about what happens at the center.'],
     rows: [
-      ['رسائل الغياب والمستحقات', 'صفحة «رسائل واتساب» تعرض الغائبين في كل يوم والطلاب المستحق عليهم، ومع كل صف رسالة رسمية جاهزة. كل ضغطة تفتح محادثة ولي أمر واحد، و«إرسال إلى التالي» تمرّ على الباقين.',
-        'Absence and dues messages', 'The “WhatsApp reminders” page lists each day’s absences and the students who owe money, each with a formal message ready. Every tap opens one parent’s chat, and “Send the next one” walks through the rest.'],
+      ['رسائل الغياب والمستحقات', 'صفحة «رسائل واتساب» تعرض الغائبين في كل يوم والطلاب المستحق عليهم، ومع كل صف رسالة رسمية جاهزة. و«إرسال إلى التالي» يمرّ على الجميع: بضغطة من رقم المركز إن ربطته، وإلا تفتح كل ضغطة محادثة ولي أمر واحد في واتساب.',
+        'Absence and dues messages', 'The “WhatsApp reminders” page lists each day’s absences and the students who owe money, each with a formal message ready. “Send the next one” walks through everyone: one tap from the center’s number once it is connected, or one parent’s chat opened in WhatsApp per tap.'],
+      ['من رقم المركز، بحالة كل رسالة', 'مع واتساب للأعمال تُرسل الرسالة من رقم المركز دون فتح واتساب، وتظهر حالتها: تم الإرسال، ثم تم التسليم، ثم تمت القراءة. ويمكن أن تُرسل رسائل الغياب تلقائيًا عند حفظ كشف الحضور.',
+        'From the center’s number, with every message’s status', 'With WhatsApp Business the message leaves from the center’s number without opening WhatsApp, and its status shows: sent, then delivered, then read. Absence messages can also go out automatically when the attendance sheet is saved.'],
       ['نصوص تعدّلها بنفسك', 'ستة قوالب: الغياب، والمستحقات، ودرجات الحصة لولي الأمر وللطالب، ونتيجة الاختبار لولي الأمر وللطالب، بمتغيرات مثل اسم الطالب والمجموعة والمبلغ.',
         'Text you edit yourself', 'Six templates: absence, dues, session marks to the parent and to the student, and exam results to the parent and to the student, with fields such as the student’s name, the group and the amount.'],
       ['سجل لكل رسالة', 'يُسجَّل كل ما أُرسل ومَن أرسله ومتى، ويتخطى «إرسال إلى التالي» مَن وصلته رسالته، فلا يُرسل التذكير نفسه مرتين دون قصد.',
@@ -144,17 +150,139 @@ const FEATURES: FeatureCopy[] = [
         'Live notifications', 'The bell shows every payment and group event as it happens, an absence summary after each session and a daily overdue summary, with optional desktop alerts, plus announcements the center sends to its team.'],
     ],
     faq: [
-      ['هل تُرسل الرسائل تلقائيًا؟', 'لا. تُرسل من واتساب الموظف بضغطة لكل رسالة؛ فيبقى رقم المركز هو المرسل.',
-        'Are messages sent automatically?', 'No. They go from the staff member’s WhatsApp, one tap per message, so the center’s own number is the sender.'],
+      ['هل تُرسل الرسائل تلقائيًا؟', 'إن أردت. بعد ربط رقم مركزك على واتساب للأعمال يمكنك تفعيل الإرسال التلقائي لرسائل الغياب والدرجات ونتائج الاختبارات. ودون ربط، تُرسل كل رسالة بضغطة من واتساب الموظف.',
+        'Are messages sent automatically?', 'If you want. Once your center’s WhatsApp Business number is connected, you can turn on automatic absence, marks and exam-result messages. Without it, each message goes out in one tap from the staff member’s WhatsApp.'],
       ['هل يرسل المدرس رسائل المستحقات؟', 'لا؛ يرسل المدرس رسائل الغياب والدرجات لمجموعاته فقط.',
         'Do teachers send dues reminders?', 'No. Teachers send absence and marks messages for their own groups only.'],
     ],
     tryName: ['رسائل التذكير والإشعارات', 'reminders and notifications'],
-    seo: ['رسائل التذكير والإشعارات', 'رسائل واتساب جاهزة لأولياء الأمور بالغياب والمستحقات تعدّل نصوصها بنفسك، وإشعارات فورية لفريق المركز.',
-      'Reminders and notifications', 'Ready WhatsApp messages to parents about absences and dues, with text you edit, and live notifications for your center’s team.'],
+    seo: ['رسائل تذكير واتساب بالغياب والمستحقات', 'رسائل واتساب جاهزة لأولياء الأمور بالغياب والمستحقات تعدّل نصوصها بنفسك، تُرسل من رقم مركزك إن ربطته، وإشعارات فورية لفريق المركز.',
+      'WhatsApp reminders for absences and dues', 'Ready WhatsApp messages to parents about absences and dues, with text you edit, sent from your own number once connected, and live team notifications.'],
   },
   {
-    slug: 'lms', key: 'lms', order: 6, mock: null,
+    slug: 'whatsapp-business', key: 'wabusiness', order: 6, mock: 'wa-status', isNew: true,
+    title: ['واتساب للأعمال من رقم مركزك', 'WhatsApp Business from your center’s number'],
+    lead: ['اربط رقم مركزك على واتساب للأعمال، فتُرسل رسائل الغياب والمستحقات والدرجات ونتائج الاختبارات بضغطة من رقم المركز، بحالة التسليم والقراءة، وتصل ردود أولياء الأمور إلى «محادثات واتساب».',
+      'Connect your center’s WhatsApp Business number: absence, dues, marks and exam-result messages go out in one tap from the center’s number, with delivered and read ticks, and parents’ replies reach “WhatsApp chats”.'],
+    rows: [
+      ['ضغطة واحدة من رقم المركز', 'تُرسل الرسالة من رقم المركز مباشرة، دون أن يُفتح واتساب على جهاز الموظف. يجهّز النظام نصها من بيانات الطالب، فلا يكتب الموظف شيئًا، ولا تذهب إلا إلى أرقام الطالب المسجّلة.',
+        'One tap, from the center’s number', 'The message leaves straight from the center’s number, without opening WhatsApp on the staff member’s device. The system builds its text from the student’s data, so staff type nothing, and it goes only to the student’s registered numbers.'],
+      ['تعرف مَن قرأ الرسالة', 'تظهر بجوار كل رسالة حالتها: تم الإرسال، ثم تم التسليم، ثم تمت القراءة. وإن تعذّر الإرسال تظهر «تعذّر الإرسال» ومعها «إعادة الإرسال».',
+        'Know who read it', 'Every message shows its status: sent, then delivered, then read. When sending fails, “Not sent” shows with “Resend”.'],
+      ['إرسال تلقائي إن أردت', 'رسائل الغياب عند حفظ كشف الحضور، ورسائل الدرجات عند حفظها، ونتائج الاختبارات عند نشرها، بعد مدة انتظار تختارها بالدقائق. يتحقق النظام قبل كل رسالة من أنها ما زالت صحيحة ولم تُرسل يدويًا، وتذهب إلى أولياء الأمور فقط ما لم تختر الطلاب أيضًا.',
+        'Automatic sends, if you want', 'Absence messages when the attendance sheet is saved, marks messages when marks are saved and exam results when an exam is published, after a delay in minutes you choose. Before each message the system checks it is still right and was not sent by hand, and it goes to guardians only unless you add students.'],
+      ['رموز البوابة من رقمك', 'يمكن أن تصل رموز الدخول إلى بوابة الطلاب وأولياء الأمور من رقم المركز نفسه، وإن تعذّر ذلك تصل من الرقم المركزي.',
+        'Portal codes from your number', 'Sign-in codes for the student and guardian portal can come from the center’s own number; if that fails, they come from the central number.'],
+      ['رقمك وحسابك أنت', 'يربط المركز رقمه من خلال حسابه الخاص لدى Meta، وتحاسبه Meta على رسائل القوالب حسب أسعارها. لا يضيف ECMS Pro أي رسوم على الرسائل، ويُحفظ رمز الوصول والمفتاح السري مشفّرين ولا يُعرضان بعد الحفظ.',
+        'Your number, your account', 'The center connects its number through its own Meta account, and Meta charges it for template messages at its own prices. ECMS Pro adds no fee for messages, and the access token and the app secret are stored encrypted and never shown after saving.'],
+      ['احترام طلبات الإيقاف', 'إذا أرسل ولي الأمر «إيقاف»، تتوقف الرسائل إلى رقمه. وتحدد أنت الحد اليومي للرسائل المباشرة، ويقبل مالك المركز إشعار معالجة البيانات قبل التفعيل.',
+        'Stop requests honoured', 'When a parent sends “إيقاف” (stop), messages to their number stop. You set the daily limit of direct messages, and the center owner accepts the data processing notice before it is turned on.'],
+    ],
+    faq: [
+      ['هل أحتاج إلى رقم جديد؟', 'تحتاج إلى رقم لا يعمل حاليًا على تطبيق واتساب أو واتساب للأعمال في الهاتف. يمكنك استخدام رقمك الحالي بعد حذف حسابه من التطبيق، أو استخدام رقم جديد.',
+        'Do I need a new number?', 'You need a number that is not currently on the WhatsApp or WhatsApp Business phone app. You can use your current number after deleting its account from the app, or use a new one.'],
+      ['من يدفع تكلفة الرسائل؟', 'تحاسب Meta مركزك مباشرةً على رسائل القوالب حسب أسعارها، من وسيلة الدفع في حساب واتساب للأعمال الخاص بمركزك. ولا يضيف ECMS Pro أي رسوم على الرسائل.',
+        'Who pays for the messages?', 'Meta charges your center directly for template messages at its own prices, through the payment method on your center’s WhatsApp Business account. ECMS Pro adds no fee for messages.'],
+      ['ماذا لو لم أربط رقمي؟', 'يعمل كل شيء كما هو: تفتح الضغطة محادثة واتساب من جهاز الموظف والرسالة مكتوبة، ويُسجَّل كل ما أُرسل.',
+        'What if I do not connect my number?', 'Everything works as it does today: the tap opens a WhatsApp chat on the staff member’s device with the message written, and every message is logged.'],
+      ['كيف أبدأ؟', 'من «إعدادات المركز» ← «واتساب للأعمال»: اربط تطبيق Meta الخاص بمركزك ورقمه، ثم «اختبار الاتصال» و«حفظ»، ثم «ضبط الاستقبال تلقائيًا» و«إرسال القوالب للمراجعة»، ويقبل مالك المركز إشعار معالجة البيانات، ثم «تفعيل». الخطوات كاملة في [دليل الربط خطوة بخطوة](/help/messages/whatsapp-business)، وإن احتجت مساعدة في الربط، فريقنا معك عبر [واتساب](https://wa.me/201125353363).',
+        'How do I start?', 'In “Center settings” → “WhatsApp Business”: connect your center’s own Meta app and number, press “Test connection” and “Save”, then “Set up receiving automatically” and “Submit templates for review”; the center owner accepts the data processing notice, then “Enable”. Every step is in the [step-by-step guide](/help/messages/whatsapp-business), and if you need help connecting, our team is with you on [WhatsApp](https://wa.me/201125353363).'],
+    ],
+    tryName: ['واتساب للأعمال', 'WhatsApp Business'],
+    seo: ['رسائل واتساب لأولياء الأمور من رقم مركزك', 'أرسل رسائل الغياب والدرجات والمستحقات لأولياء الأمور من رقم مركزك على واتساب للأعمال، بحالة التسليم والقراءة، أو تلقائيًا بعد حفظ الكشف.',
+      'WhatsApp messages to parents from your number', 'Send absence, marks and dues messages to parents from your center’s WhatsApp Business number, with delivered and read ticks, or automatically.'],
+  },
+  {
+    slug: 'whatsapp-chat', key: 'wachat', order: 7, mock: 'chat', isNew: true,
+    title: ['محادثات واتساب', 'WhatsApp chats'],
+    lead: ['ردود أولياء الأمور والطلاب على رقم مركزك تصل إلى صندوق واحد داخل النظام، فيرد فريقك برقم المركز، دون هواتف شخصية.',
+      'Replies from parents and students to your center’s number reach one inbox inside the system, and your team answers with the center’s number, with no personal phones.'],
+    rows: [
+      ['كل الردود في مكان واحد', 'تظهر المحادثات الجديدة فور وصولها، ومعها عدد غير المقروءة في القائمة. اختر من التصفية: الكل، وغير المقروءة، والمسندة إليّ، وغير المسندة، والمغلقة، وابحث باسم الطالب أو رقم المحمول.',
+        'Every reply in one place', 'New conversations show as soon as they arrive, with the unread count in the menu. Filter by all, unread, assigned to me, unassigned or closed, and search by student name or mobile number.'],
+      ['تعرف مَن يكتب', 'يعرض النظام مع كل محادثة الطالب المرتبط بالرقم حسب أرقام الطلاب المسجّلة، ويفتح ملفه بضغطة.',
+        'Know who is writing', 'Every conversation shows the student linked to the number, matched with the students’ registered numbers, and opens their record in one tap.'],
+      ['فريق يعمل معًا', 'أسند المحادثة إلى زميل، وأغلقها بعد إنهائها، وأعد فتحها عند الحاجة. تظهر المحادثات لمالك المركز ومدير المركز والسكرتير، ولا تظهر للمدرسين أبدًا.',
+        'A team working together', 'Assign a conversation to a colleague, close it once it is done and reopen it when needed. Chats show to the center’s owner, its administrator and the secretary — never to teachers.'],
+      ['صور ومستندات ورسائل صوتية', 'تصل الصور والمستندات والرسائل الصوتية والفيديو والموقع، وترسل صورة أو مستندًا مع تعليق. تُحفظ الملفات في مساحة خاصة لا يصل إليها إلا مستخدمو المركز المصرّح لهم.',
+        'Photos, documents and voice messages', 'Photos, documents, voice messages, videos and locations arrive, and you can send a photo or a document with a caption. Files are kept in private storage that only the center’s authorized users can reach.'],
+      ['نافذة الرد والقوالب', 'تبقى نافذة الرد مفتوحة 24 ساعة بعد آخر رسالة من ولي الأمر، وبعدها تتابع المحادثة بقالب اعتمدته Meta. وتبدأ محادثة جديدة مع أي طالب بقالب «بدء محادثة».',
+        'The reply window and templates', 'The reply window stays open for 24 hours after the parent’s last message; after that, the conversation continues with a template Meta approved. You start a new conversation with any student with the “Start a conversation” template.'],
+      ['إيقاف الرسائل وحذف المحادثة', 'كلمة «إيقاف» من ولي الأمر توقف الرسائل إلى رقمه، ويمكن لفريقك إيقافها أيضًا. وتُحذف المحادثة بضغطة، أو تلقائيًا بعد 12 شهرًا من آخر رسالة.',
+        'Stopping messages, deleting a chat', 'The word “إيقاف” (stop) from a parent stops messages to their number, and your team can stop them too. A conversation is deleted in one tap, or automatically 12 months after its last message.'],
+    ],
+    faq: [
+      ['هل تحتاج المحادثات إلى واتساب للأعمال؟', 'نعم. تعمل بعد ربط رقم مركزك على واتساب للأعمال وتفعيل المحادثات من إعداداته.',
+        'Do the chats need WhatsApp Business?', 'Yes. They work once your center’s WhatsApp Business number is connected and conversations are turned on in its settings.'],
+      ['هل يرى المدرس المحادثات؟', 'لا. تظهر لمالك المركز ومدير المركز والسكرتير فقط، ولا تظهر لأي مدرس مهما كانت صلاحياته.',
+        'Can teachers see the chats?', 'No. They show to the center’s owner, its administrator and the secretary only, never to a teacher, whatever their permissions.'],
+      ['هل تُدفع رسوم إضافية؟', 'لا، المحادثات مشمولة في الباقة. وتحاسب Meta مركزك على رسائل القوالب حسب أسعارها.',
+        'Is there an extra fee?', 'No, the chats are included in the plan. Meta charges your center for template messages at its own prices.'],
+    ],
+    tryName: ['محادثات واتساب', 'WhatsApp chats'],
+    seo: ['محادثات واتساب للمراكز التعليمية', 'ردود أولياء الأمور على رقم مركزك في صندوق واحد: إسناد للفريق، والطالب المرتبط بكل رقم، ونافذة الرد والقوالب، ولا تظهر للمدرسين.',
+      'WhatsApp chats for education centers', 'Parents’ replies to your center’s number in one inbox: assignment, the student linked to each number, the reply window and templates. Never for teachers.'],
+  },
+  {
+    slug: 'center-website', key: 'centerwebsite', order: 8, mock: 'center-site', isNew: true,
+    title: ['موقع المركز', 'Center website'],
+    lead: ['موقع عام لمركزك تنشئه من بيانات النظام وتحرره بنفسك: المجموعات ومواعيدها، والمدرسون، ونموذج يصل إليك طلبَ التحاق. بأربعة تصاميم جاهزة، على رابط مركزك أو نطاقك الخاص.',
+      'A public site for your center that you build from the system’s data and edit yourself: courses and their schedules, teachers, and a form that reaches you as an inquiry. Four ready designs, on your center’s address or your own domain.'],
+    rows: [
+      ['موقع مبدئي من بياناتك', 'اضغط «إنشاء موقع مبدئي» واختر تصميمًا، فتُنشأ مسودات الصفحات من اسم المركز وشعاره وعنوانه وأرقامه ومجموعاته ومدرسيه. لا يُنشر شيء قبل مراجعتك.',
+        'A starter site from your data', 'Press “Create a starter site” and pick a design: the pages are drafted from the center’s name, logo, address, phones, groups and teachers. Nothing is published before you review it.'],
+      ['أربعة تصاميم تناسب مركزك', 'إشارة، وأكاديمي، ونضارة، وهادئ. عدّل الألوان والخط وشكل الزوايا، ويتحقق النظام من أن النصوص تبقى واضحة ومقروءة.',
+        'Four designs to suit your center', 'Signal, Academic, Fresh and Minimal. Adjust the colors, font and corners, and the system checks that text stays clear and readable.'],
+      ['صفحات تحررها بنفسك', 'الرئيسية، والمجموعات الدراسية، والمدرسون، والمواعيد، وعن المركز، وتواصل معنا، والتسجيل، ومعرض الصور، والنتائج والإنجازات، والأخبار، وصفحات إضافية. بالعربية، ومعها نسخة إنجليزية إن أردت.',
+        'Pages you edit yourself', 'Home, Courses, Teachers, Schedule, About, Contact, Register, Gallery, Results, News and more pages of your own. In Arabic, with an English version if you want one.'],
+      ['مواعيد تتحدث وحدها', 'المجموعات المنشورة تأخذ مواعيدها ومدرسها وصفها من النظام، وتتحدث تلقائيًا. وتختار إظهار الرسوم، وحالة الأماكن: متاح، أو أماكن محدودة، أو مكتمل، دون أعداد.',
+        'Schedules that update themselves', 'Published groups take their schedule, teacher and grade from the system and update automatically. You choose whether to show fees, and the seat status — places available, limited places or full — without numbers.'],
+      ['طلبات الالتحاق تصل إليك', 'كل طلب من نموذج الموقع يصل إلى «طلبات الالتحاق» بحالته، فتتواصل مع صاحبه عبر واتساب، وتسجّله بضغطة «تسجيل طالب جديد بهذه البيانات».',
+        'Inquiries reach you', 'Every request from the site’s form reaches “Inquiries” with its status: you contact the sender on WhatsApp and register them with “Register a new student with these details”.'],
+      ['خصوصية الطلاب', 'لا تظهر أسماء الطلاب ولا القاعات ولا الأعداد. ولا تُنشر صورة طالب قبل تأكيد موافقة ولي الأمر، ولا صورة مدرس دون موافقته. ولا تُحمَّل الخريطة إلا عند الضغط عليها.',
+        'Students’ privacy', 'Students’ names, rooms and numbers never show. A student’s photo is never published before the guardian’s consent is confirmed, nor a teacher’s photo without their consent. The map loads only when clicked.'],
+    ],
+    faq: [
+      ['هل يعمل الموقع على نطاقي الخاص؟', 'نعم. أضف نطاقك وتحقق منه من «إعدادات المركز» ← «النطاق»، ثم اجعله النطاق الأساسي للموقع. ويبقى رابط المركز يعمل دائمًا.',
+        'Can the site run on my own domain?', 'Yes. Add and verify your domain under “Center settings” → “Domain”, then make it the website’s main domain. The center address keeps working.'],
+      ['كيف يدخل فريقي إلى النظام بعد نشر الموقع؟', 'من /admin على رابط مركزك، وتبقى شاشة الاستقبال والحضور الذاتي والإيصالات على روابطها.',
+        'How does my team sign in once the site is live?', 'At /admin on your center’s address; the reception screen, self check-in and receipts keep their addresses.'],
+      ['هل للموقع رسوم إضافية؟', 'لا، الموقع مشمول في الباقة.', 'Is there an extra fee for the website?', 'No, the website is included in the plan.'],
+    ],
+    tryName: ['موقع المركز', 'the center website'],
+    seo: ['موقع إلكتروني لمركزك التعليمي', 'أنشئ موقعًا لمركزك من بيانات النظام: المجموعات ومواعيدها والمدرسون ونموذج تسجيل، بأربعة تصاميم وبالعربية والإنجليزية، على رابطك أو نطاقك.',
+      'A website for your education center', 'Build a site for your center from the system’s data: courses and schedules, teachers and a sign-up form, in four designs, in Arabic and English.'],
+  },
+  {
+    slug: 'portal', key: 'portal', order: 9, mock: 'portal', isNew: true,
+    title: ['بوابة الطلاب وأولياء الأمور', 'Student and guardian portal'],
+    lead: ['يدخل ولي الأمر برقم محموله ورمز تحقق يصله عبر واتساب، فيتابع حضور أبنائه ودرجاتهم ونتائجهم ومواعيدهم في مكان واحد. يفعّلها المركز ويختار ما يظهر فيها.',
+      'Parents sign in with their mobile number and a verification code sent on WhatsApp to follow their children’s attendance, marks, results and schedule in one place. The center turns it on and chooses what it shows.'],
+    rows: [
+      ['كل ما يسأل عنه ولي الأمر', 'نسبة الحضور والحصة القادمة، ثم الحضور، والتسميع والواجب، والاختبارات والنتائج بعد نشرها، والمواعيد، واشتراك المنصة التعليمية. والمستحقات والإيصالات فقط إذا فعّلها المركز.',
+        'Everything parents ask about', 'The attendance rate and the next session, then attendance, recitation and homework, exams and results once published, the schedule and the learning-platform enrollment. Dues and receipts only if the center turns them on.'],
+      ['دخول بلا كلمة مرور', 'رقم المحمول المسجّل لدى المركز ورمز تحقق عبر واتساب، أو برسالة نصية إذا أتاحها المركز. ومن صفحة الطالب يرسل المركز رابط دخول صالحًا 24 ساعة ولمرة واحدة، مع رمز QR يمكن طباعته.',
+        'Signing in without a password', 'The mobile number the center has on record and a verification code on WhatsApp, or by SMS if the center allows it. From the student page, the center sends a login link valid for 24 hours and one use, with a QR code that can be printed.'],
+      ['كل رقم يرى طلابه فقط', 'يرى ولي الأمر أبناءه المرتبطين برقمه فقط، ولا تظهر أرقام المحمول ولا الرقم القومي ولا العنوان. وإذا صحّح المركز رقمًا، يفقد الرقم القديم الوصول فورًا.',
+        'Every number sees its own students', 'Parents see only the children linked to their number, and mobile numbers, national IDs and addresses never show. When the center corrects a number, the old one loses access at once.'],
+      ['المركز يقرر', 'اختر من يدخل (أولياء الأمور، والطلاب الأكبر سنًا إن أردت)، والأقسام التي تظهر، وحالات الطلاب المسموح بها. أضف رقمًا لولي أمر آخر، أو امنع رقمًا من عرض بيانات طالب، أو أوقف البوابة في أي وقت.',
+        'The center decides', 'Choose who signs in (guardians, and older students if you wish), which sections show and which student statuses are allowed. Add a number for another guardian, block a number from a student’s data, or switch the portal off at any time.'],
+      ['على هاتف ولي الأمر', 'تفتح على رابط مركزك، ويضيفها ولي الأمر إلى الشاشة الرئيسية كأي تطبيق، ويظهر رابطها في رأس موقع المركز إن أردت.',
+        'On the parent’s phone', 'It opens on your center’s address, parents add it to their home screen like any app, and its link can show in your center website’s header.'],
+    ],
+    faq: [
+      ['هل يستطيع ولي الأمر تعديل أي بيانات؟', 'لا. البوابة للاطلاع فقط: يوافق على إشعار الخصوصية ويدير أجهزته، ولا يغيّر أي بيانات.',
+        'Can parents change any data?', 'No. The portal is read-only: they accept the privacy notice and manage their devices, and change no data.'],
+      ['ماذا لو لم يصل رمز التحقق؟', 'يصل الرمز فقط إلى رقم مسجّل لطالب في المركز. تأكد من الرقم في بيانات الطالب، أو أرسل رابط الدخول من تبويب «البوابة» في صفحة الطالب.',
+        'What if the code does not arrive?', 'A code reaches only a number on a student’s record at the center. Check the number on the student’s record, or send a login link from the “Portal” tab of the student page.'],
+      ['هل للبوابة رسوم إضافية؟', 'لا، البوابة مشمولة في الباقة.', 'Is there an extra fee for the portal?', 'No, the portal is included in the plan.'],
+    ],
+    tryName: ['بوابة الطلاب وأولياء الأمور', 'the student and guardian portal'],
+    seo: ['بوابة أولياء الأمور لمتابعة الطلاب', 'يتابع ولي الأمر حضور أبنائه ودرجاتهم ونتائجهم ومواعيدهم من هاتفه، بدخول برقم المحمول ورمز عبر واتساب، ويرى طلابه فقط.',
+      'Guardian portal to follow each student', 'Parents follow their children’s attendance, marks, results and schedule from their phone, signing in with a mobile number and a WhatsApp code.'],
+  },
+  {
+    slug: 'lms', key: 'lms', order: 10, mock: null,
     title: ['المنصة التعليمية', 'Learning platform'],
     lead: ['إذا كان لمركزك موقع تعليمي على tadreb.live، يشترك الطالب في دورة الشهر تلقائيًا بمجرد سداد ذلك الشهر، ويُلغى اشتراكه أو يُوقف إذا لم يعد الشهر مسددًا.',
       'If your center has a learning site on tadreb.live, a student is enrolled in the month’s course as soon as that month is paid, and removed or suspended if it stops being paid.'],
@@ -176,7 +304,7 @@ const FEATURES: FeatureCopy[] = [
       'Learning platform on tadreb.live', 'Students are enrolled in the month’s course on your tadreb.live learning site as soon as that month is paid.'],
   },
   {
-    slug: 'roles', key: 'roles', order: 7, mock: null,
+    slug: 'roles', key: 'roles', order: 11, mock: null,
     title: ['الأدوار والصلاحيات', 'Roles and permissions'],
     lead: ['لكل مستخدم في مركزك دوره، ولكل دور ما يحتاجه فقط، من المالك حتى جهاز الحضور الذاتي.',
       'Every user at your center gets a role, and every role gets only what it needs, from the owner to the self check-in device.'],
@@ -199,7 +327,7 @@ const FEATURES: FeatureCopy[] = [
       'Roles and permissions', 'Owner, administrator, secretary, accountant, teacher and assistant, each with its own permissions. Teachers see their groups, never the money.'],
   },
   {
-    slug: 'import-export', key: 'importexport', order: 8, mock: null,
+    slug: 'import-export', key: 'importexport', order: 12, mock: null,
     title: ['الاستيراد والتصدير', 'Import and export'],
     lead: ['انقل بيانات مركزك من ملفات إكسل في دقائق، وصدّر أي قائمة بالتصفية التي تختارها.',
       'Move your center’s data over from Excel files in minutes, and export any list with the filters you choose.'],
@@ -224,7 +352,7 @@ const FEATURES: FeatureCopy[] = [
       'Import students from Excel, export any list', 'Move your students from Excel with a ready Arabic template, column matching and a review before saving, and export any list.'],
   },
   {
-    slug: 'center-address', key: 'centeraddress', order: 9, mock: null,
+    slug: 'center-address', key: 'centeraddress', order: 13, mock: null,
     title: ['رابط خاص لكل مركز', 'An address for every center'],
     lead: ['يعمل مركزك على رابطه الخاص، مثل alnour.ecms.tadreb.live، وبقاعدة بيانات مستقلة لا يصل إليها أي مركز آخر.',
       'Your center runs on its own address, such as alnour.ecms.tadreb.live, with its own database that no other center can reach.'],
@@ -253,7 +381,7 @@ function featurePage(f: FeatureCopy): SeedPage {
   const id = (s: string) => `f${f.key}${s}`;
   const title = l(...f.title);
   const hero = section(id('hero'), 'hero', f.mock ? 'mockup' : 'centered', {
-    ...pageHero(title, l(...f.lead), START_TRIAL(), BOOK_DEMO()),
+    ...pageHero(title, l(...f.lead), START_TRIAL(), BOOK_DEMO(), f.isNew ? NEW_BADGE() : noText()),
     mock: f.mock,
   }, { band: 'paper' });
   const rows = section(id('rows'), 'feature-rows', 'stacked', {
@@ -295,7 +423,7 @@ interface SoonCopy {
 
 const SOON: SoonCopy[] = [
   {
-    slug: 'desktop', key: 'desktop', order: 10,
+    slug: 'desktop', key: 'desktop', order: 14,
     title: ['تطبيق سطح المكتب', 'Desktop app'],
     lead: ['نافذة مستقلة لنظام مركزك على أجهزة الكمبيوتر، تفتح على رابط مركزك مباشرة دون شريط المتصفح. نجهّز حاليًا إصدارات Windows وmacOS وLinux.',
       'Your center’s system in its own window on your computers, opening straight to your center’s address without the browser bar. Windows, macOS and Linux versions are being prepared.'],
@@ -303,22 +431,6 @@ const SOON: SoonCopy[] = [
       '**Until then:** ECMS Pro runs in any modern browser, and the reception screen and the self check-in device run full screen.'],
     seo: ['تطبيق سطح المكتب (قريبًا)', 'نافذة مستقلة لنظام مركزك على Windows وmacOS وLinux. قريبًا.',
       'Desktop app (coming soon)', 'Your center’s system in its own window on Windows, macOS and Linux. Coming soon.'],
-  },
-  {
-    slug: 'center-website', key: 'centerwebsite', order: 11, meanwhile: null,
-    title: ['موقع المركز', 'Center website'],
-    lead: ['موقع عام لمركزك تنشئه وتحرره بنفسك من النظام: المجموعات ومواعيدها، والمدرسون، ونموذج تسجيل يصل إليك طلبًا جديدًا. بأربعة تصاميم جاهزة، وعلى رابط مركزك أو نطاقك الخاص.',
-      'A public site for your center that you build and edit yourself in the system: groups and their schedules, teachers, and a sign-up form that reaches you as a new inquiry. Four ready designs, on your center’s address or your own domain.'],
-    seo: ['موقع المركز (قريبًا)', 'موقع عام لمركزك تحرره بنفسك، بمواعيد المجموعات والمدرسين ونموذج تسجيل. قريبًا.',
-      'Center website (coming soon)', 'A public website you edit yourself, with group schedules, teachers and a sign-up form. Coming soon.'],
-  },
-  {
-    slug: 'portal', key: 'portal', order: 12, meanwhile: null,
-    title: ['بوابة الطلاب وأولياء الأمور', 'Student and parent portal'],
-    lead: ['يدخل ولي الأمر برقم محموله ورمز تأكيد يصله عبر واتساب، فيتابع حضور أبنائه ودرجاتهم ونتائجهم ومواعيدهم في مكان واحد. يفعّلها المركز متى أراد.',
-      'Parents sign in with their mobile number and a confirmation code sent on WhatsApp to follow their children’s attendance, marks, results and schedule in one place. Each center turns it on when it is ready.'],
-    seo: ['بوابة الطلاب وأولياء الأمور (قريبًا)', 'يتابع ولي الأمر حضور أبنائه ودرجاتهم ونتائجهم بدخول برقم المحمول. قريبًا.',
-      'Student and parent portal (coming soon)', 'Parents follow their children’s attendance, marks and results by signing in with their mobile number. Coming soon.'],
   },
 ];
 
@@ -346,12 +458,13 @@ function soonPage(s: SoonCopy): SeedPage {
 
 /* ------------------------------------------------------------------ the overview */
 
-/** An overview card: the title is the link to the feature page. */
-const card = (icon: string, slug: string, title: Pair, text: Pair) => ({
+/** An overview card: the title is the link to the feature page; a Phase 3–5 feature carries the «جديد» badge. */
+const card = (icon: string, slug: string, title: Pair, text: Pair, isNew = false) => ({
   icon, title: l(...title), text: l(...text), link: { label: l(...title), href: `/features/${slug}` }, bullets: [],
+  ...(isNew ? { badge: NEW_BADGE() } : {}),
 });
-const group = (id: string, title: L, items: ReturnType<typeof card>[], band: 'white' | 'paper') =>
-  section(id, 'feature-grid', 'cards', { title, subtitle: noText(), columns: 3, items }, { band });
+const group = (id: string, title: L, items: ReturnType<typeof card>[], band: 'white' | 'paper', columns: 2 | 3 = 3) =>
+  section(id, 'feature-grid', 'cards', { title, subtitle: noText(), columns, items }, { band });
 
 const overview: SeedPage = {
   slug: 'features',
@@ -364,42 +477,48 @@ const overview: SeedPage = {
     sections: [
       section('featureshero', 'hero', 'centered', pageHero(
         l('كل مزايا ECMS Pro', 'Every ECMS Pro feature'),
-        l('كل ما يحتاجه المركز التعليمي من الحضور حتى رسالة ولي الأمر، في باقة واحدة ودون إضافات مدفوعة.',
-          'Everything an education center needs, from attendance to the parent’s message, in one plan with no paid add-ons.'),
+        l('كل ما يحتاجه المركز التعليمي من الحضور حتى رسالة ولي الأمر وموقع المركز، في باقة واحدة ودون إضافات مدفوعة.',
+          'Everything an education center needs, from attendance to the parent’s message and the center’s website, in one plan with no paid add-ons.'),
         START_TRIAL(), BOOK_DEMO(),
       ), { band: 'paper' }),
+      group('featuresnew', l('الجديد', 'New'), [
+        card('message-circle', 'whatsapp-business', ['واتساب للأعمال', 'WhatsApp Business'],
+          ['رسائل المركز من رقمه مباشرة، بحالة التسليم والقراءة.', 'The center’s messages from its own number, with delivered and read ticks.'], true),
+        card('messages-square', 'whatsapp-chat', ['محادثات واتساب', 'WhatsApp chats'],
+          ['ردود أولياء الأمور في صندوق واحد لفريقك.', 'Parents’ replies in one inbox for your team.'], true),
+        card('globe', 'center-website', ['موقع المركز', 'Center website'],
+          ['موقع عام لمركزك تحرره بنفسك، بمواعيد المجموعات ونموذج تسجيل.', 'A public site you edit yourself, with group schedules and a sign-up form.'], true),
+        card('smartphone', 'portal', ['بوابة الطلاب وأولياء الأمور', 'Student and guardian portal'],
+          ['دخول برقم المحمول لمتابعة الحضور والدرجات.', 'Sign in with a mobile number to follow attendance and marks.'], true),
+      ], 'white', 2),
       group('featuresdaily', l('العمل اليومي', 'Day to day'), [
         card('clipboard-check', 'attendance', ['الحضور والحضور الذاتي', 'Attendance and self check-in'], ['كشف لكل حصة، ومسح البطاقة عند الباب.', 'A register for every session, and card scans at the door.']),
         card('scan-line', 'reception', ['شاشة الاستقبال والإيصالات', 'Reception screen and receipts'], ['بحث وتحصيل وطباعة إيصال حراري في ثوانٍ.', 'Find, collect and print a thermal receipt in seconds.']),
         card('banknote', 'payments', ['المدفوعات والأقساط والاسترداد', 'Payments, installments and refunds'],
           ['خطط دفع مرنة، ورصيد ومتأخرات محسوبة دائمًا.', 'Flexible plans, with credit and overdue amounts always up to date.']),
-      ], 'white'),
+      ], 'paper'),
       group('featuresfamilies', l('الطلاب وأولياء الأمور', 'Students and parents'), [
         card('graduation-cap', 'marks', ['الدرجات ونتائج واتساب', 'Marks and WhatsApp results'], ['تسميع وواجب واختبارات، ورابط نتائج لكل طالب.', 'Recitation, homework and exams, with a results link for every student.']),
         card('bell', 'reminders', ['رسائل التذكير والإشعارات', 'Reminders and notifications'], ['رسائل جاهزة لأولياء الأمور، وتنبيهات فورية لفريقك.', 'Ready messages for parents, live alerts for your team.']),
         card('book-open', 'lms', ['المنصة التعليمية', 'Learning platform'],
           ['اشتراك تلقائي في دورة الشهر على tadreb.live عند السداد.', 'Automatic enrollment in the month’s course on tadreb.live once it is paid.']),
-      ], 'paper'),
+      ], 'white'),
       group('featuresadmin', l('الإدارة', 'Running the center'), [
         card('shield-check', 'roles', ['الأدوار والصلاحيات', 'Roles and permissions'], ['لكل مستخدم ما يحتاجه فقط.', 'Every user gets exactly what they need.']),
         card('file-spreadsheet', 'import-export', ['الاستيراد والتصدير', 'Import and export'], ['انقل بياناتك من إكسل، وصدّر أي قائمة.', 'Bring your data from Excel and export any list.']),
         card('globe', 'center-address', ['رابط خاص لكل مركز', 'An address for every center'],
           ['رابط وقاعدة بيانات مستقلة، ونطاق خاص إن أردت.', 'Its own address and database, and your own domain if you want one.']),
-      ], 'white'),
+      ], 'paper'),
       group('featuressoon', l('قريبًا', 'Coming soon'), [
         card('monitor', 'desktop', ['تطبيق سطح المكتب', 'Desktop app'], ['نافذة مستقلة لنظامك على الكمبيوتر.', 'Your system in its own window on a computer.']),
-        card('layout-template', 'center-website', ['موقع المركز', 'Center website'],
-          ['موقع عام لمركزك تحرره بنفسك، بمواعيد المجموعات ونموذج تسجيل.', 'A public site you edit yourself, with group schedules and a sign-up form.']),
-        card('users', 'portal', ['بوابة الطلاب وأولياء الأمور', 'Student and parent portal'],
-          ['دخول برقم المحمول لمتابعة الحضور والدرجات.', 'Sign in with a mobile number to follow attendance and marks.']),
-      ], 'paper'),
+      ], 'white'),
       section('featurescta', 'cta-band', 'contrast', ctaBand(l('جرّب ECMS Pro في مركزك', 'Try ECMS Pro at your center'), FEATURE_CTA_LEAD())),
     ],
     seo: seo(
       'مزايا نظام إدارة المراكز التعليمية',
-      'الحضور الذاتي، وشاشة الاستقبال والإيصالات، والأقساط والاسترداد، والدرجات ورسائل واتساب، والأدوار والصلاحيات، في باقة واحدة.',
+      'حضور وغياب الطلاب بالبطاقة، والتحصيل والإيصالات، ورسائل واتساب لأولياء الأمور من رقم مركزك، وموقع المركز وبوابة أولياء الأمور، في باقة واحدة.',
       'Features for running an education center',
-      'Self check-in, the reception screen and receipts, installments and refunds, marks and WhatsApp messages, roles and permissions, all in one plan.',
+      'Card attendance, payments and receipts, WhatsApp messages to parents from your own number, a center website and a parent portal, all in one plan.',
     ),
   },
 };

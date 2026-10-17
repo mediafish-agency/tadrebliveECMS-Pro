@@ -5,8 +5,9 @@
 seeded by `apps/api/src/cms/seed/globals.ts`): the headline, the consent labels (linked to the legal versions) and the
 success texts (marked ✎ below, with their field). Everything else is i18n (`public/i18n/signup/*.json`, W3) and ships
 with releases. The two consent boxes are separate (`signups.consents` records terms and privacy apart);
-`{{terms}}` / `{{privacy}}` are the links «الشروط والأحكام» / «سياسة الخصوصية». The seed publishes the **assisted**
-subhead and keeps both success texts (`successText` instant, `assistedSuccessText` assisted).
+`{{terms}}` / `{{privacy}}` are the links «الشروط والأحكام» / «سياسة الخصوصية». The seed publishes the **instant**
+subhead (production signs up in instant mode since 2026-10-15; Phase 6) and keeps both success texts (`successText`
+instant, `assistedSuccessText` assisted).
 
 Rules carried by the copy: one trial per verified phone; the code is sent by SMS first with WhatsApp as fallback, and
 resends go by WhatsApp; the slug is reserved for 30 minutes; the password has at least 8 characters; the slug matches
@@ -18,8 +19,8 @@ resends go by WhatsApp; the slug is reserved for 30 minutes; the password has at
 |---|---|---|
 | title (tab) | إنشاء حساب — ECMS Pro | Create your account — ECMS Pro |
 | headline ✎ (`headline`) | ابدأ تجربتك المجانية لمدة 14 يومًا | Start your 14-day free trial |
-| subhead, instant mode ✎ (`subheadline`) | كل المزايا، دون بيانات دفع. يستغرق التسجيل دقيقتين. | Every feature, no payment details. Signing up takes two minutes. |
-| subhead, assisted mode ✎ (`subheadline`, **seeded**) | كل المزايا، دون بيانات دفع. أرسل طلبك ويتصل بك فريقنا لتفعيل مركزك. | Every feature, no payment details. Send your request and our team will call you to activate your center. |
+| subhead, instant mode ✎ (`subheadline`, **seeded**) | كل المزايا، دون بيانات دفع. يستغرق التسجيل دقيقتين. | Every feature, no payment details. Signing up takes two minutes. |
+| subhead, assisted mode ✎ (`subheadline`) | كل المزايا، دون بيانات دفع. أرسل طلبك ويتصل بك فريقنا لتفعيل مركزك. | Every feature, no payment details. Send your request and our team will call you to activate your center. |
 | step.1 | بياناتك | Your details |
 | step.2 | تأكيد الرقم | Confirm your number |
 | step.3 | بيانات مركزك | Your center |

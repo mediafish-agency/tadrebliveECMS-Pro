@@ -4,7 +4,7 @@
  * form the parser returns, complete in Arabic AND English (missingRequired, both languages of every text), SEO within
  * the publish limits, every link allowlisted and every same-site link pointing at something the site serves; the
  * globals in their shared shapes; the help and blog posts; the plan texts; no price anywhere; placeholder
- * testimonials never live.
+ * testimonials never live; «قريبًا» only for the desktop app; the owner's contact data (Phase 6, 2026-10-16).
  */
 import { describe, expect, it } from 'vitest';
 import {
@@ -65,8 +65,9 @@ describe('CMS seed: pages', () => {
     for (const s of slugs) expect(CMS_SLUG_RE.test(s), s).toBe(true);
     expect(slugs).toEqual([
       'home', 'features',
-      'features/attendance', 'features/reception', 'features/payments', 'features/marks', 'features/reminders', 'features/lms', 'features/roles',
-      'features/import-export', 'features/center-address', 'features/desktop', 'features/center-website', 'features/portal',
+      'features/attendance', 'features/reception', 'features/payments', 'features/marks', 'features/reminders',
+      'features/whatsapp-business', 'features/whatsapp-chat', 'features/center-website', 'features/portal',
+      'features/lms', 'features/roles', 'features/import-export', 'features/center-address', 'features/desktop',
       'pricing', 'demo', 'contact', 'about', 'legal/terms', 'legal/privacy', 'legal/refund', 'legal/cookies', '404', '500',
     ]);
     const kind = Object.fromEntries(SEED_PAGES.map((p) => [p.slug, p.kind]));
@@ -137,7 +138,7 @@ describe('CMS seed: pages', () => {
     for (const s of pricing) expect(s.data.planCodes).toEqual([]); // every public plan
   });
 
-  it('keeps unproven or not-yet-true content off the live site', () => {
+  it('keeps unproven or not-yet-true content off the live site, and shows what is live', () => {
     const sections = SEED_PAGES.flatMap((p) => p.doc.sections);
     // placeholder testimonials: never published as real quotes
     const quotes = sections.filter((s) => s.type === 'testimonials') as SiteSection<'testimonials'>[];
@@ -146,34 +147,54 @@ describe('CMS seed: pages', () => {
       expect(s.hidden).toEqual({ ar: true, en: true });
       for (const q of s.data.items) expect(q.name).toEqual({ ar: 'اسم توضيحي', en: 'Placeholder name' });
     }
-    // Fawry payment methods: Phase 2
-    const pay = sections.find((s) => s.id === 'pricingpay')!;
-    expect(pay.hidden).toEqual({ ar: true, en: true });
-    // the trial timeline stops before the read-only and closed states (enforcement is off in Phase 1)
-    expect((sections.find((s) => s.id === 'pricingtrial') as SiteSection<'steps'>).data.items).toHaveLength(3);
-    // no WhatsApp number exists yet: the CTA bands' WhatsApp line is off
-    for (const s of sections.filter((x) => x.type === 'cta-band') as SiteSection<'cta-band'>[]) expect(s.data.whatsapp, s.id).toBeNull();
-    // «قريبًا» features: flagged on the home bento and on their pages
+    // Fawry payment methods: live since Phase 2 went on (billing and enforcement on, 2026-10-15) — the four methods
+    const pay = sections.find((s) => s.id === 'pricingpay') as SiteSection<'pricing'>;
+    expect(pay.hidden).toBeUndefined();
+    expect(pay.data.paymentMethods.map((m) => m.label.en)).toEqual(['Bank cards', 'Pay at any Fawry outlet', 'Mobile wallets', 'The myFawry app']);
+    // the whole trial timeline: trial, reminders, grace, read-only, locked (DEFAULT_LIFECYCLE)
+    expect((sections.find((s) => s.id === 'pricingtrial') as SiteSection<'steps'>).data.items).toHaveLength(5);
+    // every CTA band carries the sales WhatsApp line (owner decision 2026-10-16)
+    for (const s of sections.filter((x) => x.type === 'cta-band') as SiteSection<'cta-band'>[]) {
+      expect(s.data.whatsapp?.href, s.id).toBe('https://wa.me/201125353363');
+    }
+    // «قريبًا» is only the desktop app (downloads paused): not on the home bento, flagged on its page and the overview
     const bento = sections.find((s) => s.id === 'homebento') as SiteSection<'feature-bento'>;
-    expect(bento.data.items.filter((t) => t.soon).map((t) => t.link?.href)).toEqual(['/features/desktop']);
-    for (const slug of ['features/desktop', 'features/center-website', 'features/portal']) {
-      const hero = SEED_PAGES.find((p) => p.slug === slug)!.doc.sections[0] as SiteSection<'hero'>;
-      expect(hero.data.eyebrow, slug).toEqual({ ar: 'قريبًا', en: 'Coming soon' });
-      expect(hero.data.primary?.href, slug).toBe('/contact');
+    expect(bento.data.items.filter((t) => t.soon)).toEqual([]);
+    const soonPages = SEED_PAGES.filter((p) => (p.doc.sections[0] as SiteSection<'hero'>).data.eyebrow?.en === 'Coming soon').map((p) => p.slug);
+    expect(soonPages).toEqual(['features/desktop']);
+    const desktop = SEED_PAGES.find((p) => p.slug === 'features/desktop')!.doc.sections[0] as SiteSection<'hero'>;
+    expect(desktop.data.primary?.href).toBe('/contact');
+    expect(JSON.stringify(SEED_PAGES.filter((p) => p.slug !== 'features/desktop' && p.slug !== 'features').map((p) => p.doc))).not.toMatch(/قريبًا|Coming soon/);
+    // the live Phase 3–5 features: full pages with their mock screen and the «جديد» eyebrow, badged on the bento
+    for (const [slug, mock] of [['whatsapp-business', 'wa-status'], ['whatsapp-chat', 'chat'], ['center-website', 'center-site'], ['portal', 'portal']] as const) {
+      const page = SEED_PAGES.find((p) => p.slug === `features/${slug}`)!;
+      const hero = page.doc.sections[0] as SiteSection<'hero'>;
+      expect([hero.variant, hero.data.mock, hero.data.eyebrow, hero.data.primary?.href], slug).toEqual(['mockup', mock, { ar: 'جديد', en: 'New' }, '/signup']);
+      expect(page.doc.sections.map((s) => s.type), slug).toEqual(['hero', 'feature-rows', 'faq', 'cta-band']);
+      expect(bento.data.items.find((t) => t.link?.href === `/features/${slug}`)?.badge, slug).toEqual({ ar: 'جديد', en: 'New' });
     }
   });
 
-  it('the home page follows the M1.1 mock, block by block', () => {
+  it('the home page follows the M1.1 mock as Phase 6 extended it, block by block', () => {
     expect(HOME.doc.sections.map((s) => `${s.type}:${s.variant}`)).toEqual([
-      'hero:split', 'stats:facts', 'feature-rows:pairs', 'feature-bento:default', 'product-tour:tabs', 'steps:row', 'testimonials:cards',
-      'pricing:teaser', 'faq:two-columns', 'cta-band:contrast',
+      'hero:split', 'stats:facts', 'feature-rows:pairs', 'feature-bento:default', 'feature-rows:alternate', 'feature-grid:cards', 'product-tour:tabs',
+      'feature-grid:cards', 'steps:row', 'testimonials:cards', 'pricing:teaser', 'faq:two-columns', 'cta-band:contrast',
     ]);
-    const [hero, , , bento, tour] = HOME.doc.sections as [SiteSection<'hero'>, SiteSection, SiteSection, SiteSection<'feature-bento'>, SiteSection<'product-tour'>];
+    const [hero, , , bento, showcase, who, tour] = HOME.doc.sections as [
+      SiteSection<'hero'>, SiteSection, SiteSection, SiteSection<'feature-bento'>, SiteSection<'feature-rows'>, SiteSection<'feature-grid'>, SiteSection<'product-tour'>,
+    ];
     expect(hero.data.mock).toBe('pos'); // the composed stage
     expect(hero.data.flow).toHaveLength(4);
-    expect(bento.data.items.map((t) => t.size).join('')).toBe('lmmlssssss'); // 7+5, 5+7, then 4+4+4 rows (§9.7)
-    expect(bento.data.items.every((t) => t.visual && t.link)).toBe(true);
-    expect(tour.data.tabs.map((t) => t.mock)).toEqual(['attendance', 'kiosk', 'student-account', 'results', 'kpis']);
+    // 7+5, 5+7, 4+4+4 twice, 7+5 (§9.7): the twelve tiles the catalog allows
+    expect(bento.data.items.map((t) => t.size).join('')).toBe('lmmlsssssslm');
+    expect(bento.data.items.every((t) => t.link)).toBe(true);
+    // a tile without a picture is a badged new feature (BENTO_VISUALS has none for them: the showcase draws them)
+    expect(bento.data.items.filter((t) => !t.visual).map((t) => [t.link?.href, t.badge?.ar])).toEqual([
+      ['/features/whatsapp-business', 'جديد'], ['/features/whatsapp-chat', 'جديد'], ['/features/center-website', 'جديد'], ['/features/portal', 'جديد'],
+    ]);
+    expect(showcase.data.items.map((r) => r.mock)).toEqual(['wa-status', 'chat', 'center-site', 'portal']);
+    expect(who.data.items.map((i) => i.title.en)).toEqual(['The center owner', 'The secretary and the front desk', 'The teacher', 'The parent']);
+    expect(tour.data.tabs.map((t) => t.mock)).toEqual(['attendance', 'chat', 'kiosk', 'student-account', 'results', 'kpis']);
     expect(tour.design?.background).toBe('contrast');
     // at most two ink bands, never adjacent; white and paper alternate among the visible sections (§9.3)
     for (const p of SEED_PAGES) {
@@ -239,18 +260,18 @@ describe('CMS seed: globals', () => {
     }
   });
 
-  it('invents no contact data: the owner fills the phones, WhatsApp, email, address, hours and social accounts', () => {
-    expect(g.contact).toEqual({ phones: [], whatsapp: null, email: null, address: { ar: '', en: '' }, hours: { ar: '', en: '' } });
+  it('contact data is the owner’s decision only: the sales WhatsApp and phone; no email, address, hours or social accounts', () => {
+    expect(g.contact).toEqual({ phones: ['+201125353363'], whatsapp: '+201125353363', email: null, address: { ar: '', en: '' }, hours: { ar: '', en: '' } });
     expect(Object.values(g.social).every((v) => v === null)).toBe(true);
     expect(g.seo_defaults.verification).toEqual({});
   });
 });
 
 describe('CMS seed: posts, categories, plan', () => {
-  it('3 blog posts and 12 help articles, each in an existing category of its kind', () => {
-    expect(BLOG_POSTS).toHaveLength(3);
-    expect(HELP_ARTICLES).toHaveLength(12);
-    expect(SEED_POSTS).toHaveLength(15);
+  it('6 blog posts and 16 help articles, each in an existing category of its kind', () => {
+    expect(BLOG_POSTS).toHaveLength(6);
+    expect(HELP_ARTICLES).toHaveLength(16);
+    expect(SEED_POSTS).toHaveLength(22);
     const cats = new Set(SEED_CATEGORIES.map((c) => `${c.kind}:${c.slug}`));
     expect(cats.size).toBe(SEED_CATEGORIES.length);
     for (const p of SEED_POSTS) {
