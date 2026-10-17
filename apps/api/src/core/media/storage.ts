@@ -20,14 +20,14 @@ import { tableError } from '../http/errors.js';
 import { localPublicRoot, publicMedia, PUBLIC_CACHE_CONTROL, setLocalMediaRootsForTests } from '../storage/object-store.js';
 import { mapLimit, PUT_CONCURRENCY } from '../storage/spaces-store.js';
 
-export const MEDIA_EXT: Record<CmsMediaMime, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
+export const MEDIA_EXT: Record<CmsMediaMime, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'video/mp4': 'mp4' };
 /** The content type of a stored file, by its extension (every stored name ends in one of MEDIA_EXT's). */
-const MIME_OF_EXT: Readonly<Record<string, CmsMediaMime>> = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp' };
+const MIME_OF_EXT: Readonly<Record<string, CmsMediaMime>> = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', mp4: 'video/mp4' };
 
 const SHA_RE = /^[0-9a-f]{64}$/;
 const SUFFIX_RE = /^(?:[1-9][0-9]{0,4}|og)$/;
-/** A stored file's path below FILES_DIR (what `/files/` serves): `p/<aa>/<sha>-<suffix>.<ext>`. */
-const REL_RE = /^p\/[0-9a-f]{2}\/[0-9a-f]{64}-(?:[1-9][0-9]{0,4}|og)\.(?:png|jpg|webp)$/;
+/** A stored file's path below FILES_DIR (what `/files/` serves): `p/<aa>/<sha>-<suffix>.<ext>` (Phase 7: `.mp4` too). */
+const REL_RE = /^p\/[0-9a-f]{2}\/[0-9a-f]{64}-(?:[1-9][0-9]{0,4}|og)\.(?:png|jpg|webp|mp4)$/;
 
 /** The absolute local storage root (FILES_DIR; object-store.ts localPublicRoot()). */
 export function filesRoot(): string {
