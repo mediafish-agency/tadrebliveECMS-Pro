@@ -21,6 +21,14 @@
 .cta-band:not(.cta-light) { background: radial-gradient(46% 90% at 12% 10%, rgb(220 0 34 / 16%), transparent 70%), var(--sp-ink); }
 [dir='ltr'] .cta-band:not(.cta-light) { background: radial-gradient(46% 90% at 88% 10%, rgb(220 0 34 / 16%), transparent 70%), var(--sp-ink); }
 
+/* a feature page's hero screen sits on the home stage's dotted canvas */
+.hero-grid > .mock-fig { isolation: isolate; }
+.hero-grid > .mock-fig::before {
+  content: ''; position: absolute; z-index: -1; inset: -10% -8%; pointer-events: none;
+  background: radial-gradient(rgb(68 68 68 / 22%) 1px, transparent 1.4px) 0 0 / 18px 18px;
+  -webkit-mask: radial-gradient(closest-side, #000 30%, transparent); mask: radial-gradient(closest-side, #000 30%, transparent);
+}
+
 /* the stage under a framed screen in feature rows: a soft lit panel the device stands on */
 .rows .row > .mock-fig { isolation: isolate; padding: clamp(18px, 3.2vw, 44px); }
 .rows .row > .mock-fig::before {
@@ -67,6 +75,11 @@
 [dir='rtl'] .tile-mark { rotate: 10deg; }
 .tile-mark svg { inline-size: 128px; block-size: 128px; stroke-width: 1.1; }
 .tile-plain > :is(.tile-icon, .tile-text) { position: relative; z-index: 1; }
+.tile-plain .tile-text { padding-inline-end: 16px; }
+@media (max-width: 640px) {
+  .tile-plain { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto; align-items: start; column-gap: var(--sp-4); min-block-size: 0; }
+  .tile-plain .tile-icon { inline-size: 44px; block-size: 44px; }
+}
 .tile.is-new {
   background: radial-gradient(110% 90% at 0% 100%, rgb(220 0 34 / 7%), transparent 62%), var(--sp-surface);
   box-shadow: 0 0 0 1px rgb(220 0 34 / 13%), 0 1px 2px rgb(24 24 24 / 4%), 0 2px 8px -4px rgb(24 24 24 / 6%);

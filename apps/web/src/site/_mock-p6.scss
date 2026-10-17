@@ -38,10 +38,10 @@
 .bub { display: grid; gap: 0.3em; max-inline-size: 80%; padding: 0.8em 1.1em 0.55em; border-radius: 1.1em; font-size: 1.2em; line-height: 1.6; box-shadow: 0 0.08em 0.1em rgba(0,0,0,.06); }
 .bub.out { justify-self: end; background: #e3e2de; border-start-end-radius: 0.3em; }
 .bub.in { justify-self: start; background: #fff; border-start-start-radius: 0.3em; }
-.bub .src { display: flex; align-items: center; gap: 0.4em; font-size: 0.85em; font-weight: 500; color: #5c5c5a; }
+.bub .src { display: flex; align-items: center; gap: 0.4em; font-size: 0.9em; font-weight: 500; color: #5c5c5a; }
 .bub .src svg { inline-size: 1.15em; block-size: 1.15em; color: #9a5b00; }
 .bub .tx { white-space: pre-line; }
-.bub .mt { justify-self: end; display: flex; align-items: center; gap: 0.35em; font-size: 0.85em; color: #6d6d6a; }
+.bub .mt { justify-self: end; display: flex; align-items: center; gap: 0.35em; font-size: 0.9em; color: #6d6d6a; }
 .ui .tick { inline-size: 1.35em; block-size: 1.35em; color: #6d6d6a; }
 .ui .tick.read { color: #2b5c8a; }
 .th-win { justify-self: center; display: flex; align-items: center; gap: 0.5em; padding: 0.45em 1em; border-radius: 99em; background: #e7f4ec; color: #18794e; font-size: 1.08em; font-weight: 500; white-space: nowrap; }
@@ -103,7 +103,7 @@
 .cs-sec span { font-size: 1.1em; color: var(--cp); font-weight: 500; }
 .cs-courses { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.2em; padding: 0 2.4em 2em; }
 .cs-course { display: grid; gap: 0.55em; align-content: start; justify-items: start; padding: 1.3em; border-radius: 1em; box-shadow: 0 0 0 0.1em rgba(27,34,51,.1), 0 0.4em 1.2em -0.6em rgba(27,34,51,.18); }
-.cs-course .m-chip { font-size: 1em; background: #f4f6fa; color: var(--cp); }
+.cs-course .m-chip { font-size: 1.08em; background: #f4f6fa; color: var(--cp); }
 .cs-course > b { font-size: 1.3em; font-weight: 600; }
 .cs-course > span { display: flex; align-items: center; gap: 0.45em; font-size: 1.08em; color: #5d6576; white-space: nowrap; }
 .cs-course > span svg { inline-size: 1.2em; block-size: 1.2em; }
@@ -220,8 +220,9 @@
   :is(.tour, .rows, .mock-block, .hero-grid > .mock-fig) .ui.subs { --subs-w: 52; --uh: var(--h-narrow, var(--h)); }
   :is(.tour, .rows, .mock-block, .hero-grid > .mock-fig) .ui.subs .sb-grid { grid-template-columns: minmax(0, 1fr); }
   :is(.tour, .rows, .mock-block, .hero-grid > .mock-fig) .ui.subs .sb-sub { display: none; }
-  .mock-fig.has-aside .phone-set { inline-size: 54%; margin-inline-end: 2%; }
-  .mock-fig.has-aside .p6-aside { inline-size: 82%; inset-inline-start: -76%; }
+  /* phones: the phone at a legible size, its card under it (over the phone's empty foot), never beside it */
+  .mock-fig.has-aside .phone-set { inline-size: min(300px, 76%); margin-inline: auto; }
+  .mock-fig.has-aside .p6-aside { position: relative; inset: auto; inline-size: 88%; margin: -14% auto 0; }
 }
 @supports (color: rgb(from red r g b)) and (inline-size: calc(1px * tan(atan2(1cqi, 1px)))) {
   .ui.portal { --h: calc(var(--w) * 19 / 9); }

@@ -17,7 +17,7 @@ import type { L } from '@ecms/shared';
 /** The inbox: the conversation list (filters, unread counts, the student each number belongs to) and the open thread. */
 export const CHAT_UI: L = {
   ar: `
-    <div class="ui chat" style="--w:var(--chat-w, 100);--h:50.8;--h-narrow:50.8">
+    <div class="ui chat" style="--w:var(--chat-w, 100);--h:51.3;--h-narrow:51.3">
       <div class="chat-list">
         <div class="cl-head"><div class="m-title"><span class="m-chev"></span>محادثات واتساب</div><span class="m-btn line"><svg class="i"><use href="#i-plus"/></svg>محادثة جديدة</span></div>
         <div class="m-field"><svg class="i"><use href="#i-search"/></svg>اسم الطالب أو رقم المحمول</div>
@@ -43,7 +43,7 @@ export const CHAT_UI: L = {
     </div>
   `,
   en: `
-    <div class="ui chat" style="--w:var(--chat-w, 100);--h:50.8;--h-narrow:50.8">
+    <div class="ui chat" style="--w:var(--chat-w, 100);--h:51.3;--h-narrow:51.3">
       <div class="chat-list">
         <div class="cl-head"><div class="m-title"><span class="m-chev"></span>WhatsApp conversations</div><span class="m-btn line"><svg class="i"><use href="#i-plus"/></svg>New</span></div>
         <div class="m-field"><svg class="i"><use href="#i-search"/></svg>Student name or mobile number</div>
@@ -119,7 +119,7 @@ export const WA_TICKS_UI: L = {
 /** «مركز النور التعليمي» on alnour.ecms.tadreb.live: the center's header, hero, courses, teachers and contact strip. */
 export const CENTER_SITE_UI: L = {
   ar: `
-    <div class="ui csite" style="--w:var(--csite-w, 100);--h:56.5;--h-narrow:71.2">
+    <div class="ui csite" style="--w:var(--csite-w, 100);--h:55.3;--h-narrow:71">
       <div class="cs-nav"><span class="cs-logo">ن</span><b>مركز النور التعليمي</b><span class="cs-links"><span class="on">الرئيسية</span><span>المجموعات الدراسية</span><span>المدرسون</span><span>المواعيد</span><span>تواصل معنا</span></span><span class="cs-portal">بوابة أولياء الأمور</span></div>
       <div class="cs-hero">
         <div class="cs-copy"><span class="cs-eyebrow">العام الدراسي <span class="m-ltr">2026/2027</span></span><b class="cs-h">تفوّق في الثانوية العامة مع نخبة من المدرسين</b><span class="cs-lead">مجموعات صغيرة للثالث والثاني الثانوي، ومتابعة أسبوعية لكل طالب مع ولي أمره.</span><span class="cs-cta"><span class="cs-btn">سجّل الآن</span><span class="cs-btn ghost"><svg class="i"><use href="#i-message-circle"/></svg>تواصل عبر واتساب</span></span></div>
@@ -135,7 +135,7 @@ export const CENTER_SITE_UI: L = {
     </div>
   `,
   en: `
-    <div class="ui csite" style="--w:var(--csite-w, 100);--h:56.5;--h-narrow:71.2">
+    <div class="ui csite" style="--w:var(--csite-w, 100);--h:56.2;--h-narrow:71">
       <div class="cs-nav"><span class="cs-logo">N</span><b>Al Nour Education Center</b><span class="cs-links"><span class="on">Home</span><span>Courses</span><span>Teachers</span><span>Schedule</span><span>Contact us</span></span><span class="cs-portal">Parent portal</span></div>
       <div class="cs-hero">
         <div class="cs-copy"><span class="cs-eyebrow">Academic year <span class="m-ltr">2026/2027</span></span><b class="cs-h">Excel in Thanaweya Amma with top teachers</b><span class="cs-lead">Small groups for Grades 11 and 12, with weekly follow-up for every student and their parents.</span><span class="cs-cta"><span class="cs-btn">Register now</span><span class="cs-btn ghost"><svg class="i"><use href="#i-message-circle"/></svg>Chat on WhatsApp</span></span></div>
