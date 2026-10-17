@@ -80,7 +80,8 @@ describe('the platform site with a media CDN', () => {
     expect(r.html).toContain(`<meta property="og:image" content="${CDN}/files/ab/abc-og.jpg">`);
     expect(r.html).toContain(`<meta name="twitter:image" content="${CDN}/files/ab/abc-og.jpg">`);
     // the Markdown image keeps its intrinsic size (looked up by the stored path)
-    expect(r.html).toMatch(new RegExp(`<img src="${CDN}/files/ab/abc-640\\.webp" alt="الاستقبال" width="640"`));
+    // (Phase 7: an image alone in its paragraph is a figure, its srcset through the CDN too)
+    expect(r.html).toMatch(new RegExp(`<figure class="md-fig"><img src="${CDN}/files/ab/abc-640\\.webp" srcset="${CDN}/files/ab/abc-640\\.webp 640w, ${CDN}/files/ab/abc-1280\\.webp 1280w" sizes="[^"]+" alt="الاستقبال" width="1600"`));
     expect(imgSrc(r.headers)).toBe(`img-src 'self' data: ${CDN}`);
     // the allow-list still drops what is not an uploaded file
     expect(r.html).not.toContain('evil.example');

@@ -65,7 +65,7 @@ export const POSTS_SQL = `
    ORDER BY published_at DESC NULLS LAST, id DESC`;
 export const CATEGORIES_SQL = `SELECT id, kind, slug, name, description, icon, sort FROM cms_categories WHERE active ORDER BY sort, id`;
 const REDIRECTS_SQL = `SELECT from_path AS "fromPath", to_path AS "toPath", code FROM cms_redirects`;
-const MEDIA_SQL = `SELECT id, mime, width, height, variants, og_variant AS "ogVariant", alt, focal FROM cms_media WHERE deleted_at IS NULL`;
+const MEDIA_SQL = `SELECT id, mime, width, height, variants, og_variant AS "ogVariant", alt, focal, kind, duration_ms AS "durationMs", poster_media_id AS "posterMediaId" FROM cms_media WHERE deleted_at IS NULL`;
 const PLANS_SQL = `
   SELECT p.code, p.name, p.tagline, p.features, p.highlight, p.trial_days AS "trialDays", pr.period, pr.amount_gross AS "amountGross", pr.currency
     FROM plans p LEFT JOIN plan_prices pr ON pr.plan_id = p.id AND pr.active

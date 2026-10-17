@@ -6,13 +6,16 @@
  *  - `feature-rows`: `pairs` (before → with, a red chevron between), `alternate` / `stacked` rows of copy + picture; rows
  *    without any picture are a grid of cards (`rows-text`).
  *  Items may carry a `badge` (Phase 6: «جديد»), a small pill after the title.
+ *  Phase 7: a row's / tile's picture may be a real screenshot in a browser / phone frame and loop a silent `clip` over
+ *  its still (context.ts shotArt); the mock screen, when chosen, still wins. A tile with a clip is not one link (its
+ *  clip has its own pause toggle): its title is the link.
  */
 import { html, type SafeHtml } from '../html.js';
 import { t, tl } from '../i18n.js';
 import { icon } from '../icons.js';
 import { bentoVisual, screenArt, screenFigure } from '../mocks/index.js';
 import { numText } from '../num.js';
-import { badgePill, hrefOf, image, inlineLink, itemHeading, sectionHead, sectionOpen, titleId, type RenderCtx } from '../context.js';
+import { badgePill, frameOf, hrefOf, image, inlineLink, itemHeading, sectionHead, sectionOpen, shotArt, titleId, type RenderCtx } from '../context.js';
 import type { BlockRenderer } from './types.js';
 
 const checks = (lines: readonly { ar: string; en: string }[], ctx: RenderCtx): SafeHtml => {
@@ -43,12 +46,20 @@ export const renderFeatureBento: BlockRenderer<'feature-bento'> = ({ s, ctx, ban
     const href = hrefOf(ctx, it.link?.href);
     const soon = it.soon ? html` <span class="tag tag-soon">${t('soon', lang)}</span>` : badgePill(it.badge, lang);
     const text = tl(it.text, lang);
+    // Phase 7: a clip (a real loop) has its own toggle, so its tile is no single link and its picture is not hidden
+    const clip = !it.visual && !it.mock && it.clip ? shotArt(ctx, it, { sizes: '(max-width: 860px) 100vw, 600px' }) : null;
+    if (clip?.html) {
+      const name = numText(tl(it.title, lang));
+      const heading = itemHeading(!!title, html`${href ? html`<a class="tile-link" href="${href}">${name}</a>` : name}${soon}`);
+      const badged = !it.soon && !!(it.badge && tl(it.badge, lang));
+      return html`<div class="tile ${SPAN[it.size]} has-clip${badged ? ' is-new' : ''} reveal"><div class="tile-text">${heading}${text ? html`<p>${numText(text)}</p>` : ''}</div><div class="tile-visual"><div class="frame${frameOf(it) ? ` shot shot-${frameOf(it)}` : ''}">${clip}</div></div></div>`;
+    }
     const visual = it.visual
       ? bentoVisual(it.visual, lang)
       : it.mock
         ? html`<div class="frame screen-art">${screenArt(it.mock, lang)}</div>`
         : it.media
-          ? html`<div class="frame">${image(ctx, it.media, { sizes: '(max-width: 860px) 100vw, 600px' })}</div>`
+          ? html`<div class="frame${frameOf(it) ? ` shot shot-${frameOf(it)}` : ''}">${shotArt(ctx, { ...it, clip: null }, { sizes: '(max-width: 860px) 100vw, 600px' })}</div>`
           : null;
     const more = href ? html`<span class="more chev" aria-hidden="true"></span>` : '';
     const heading = itemHeading(!!title, html`${numText(tl(it.title, lang))}${soon}`);
@@ -80,12 +91,14 @@ export const renderFeatureRows: BlockRenderer<'feature-rows'> = ({ s, ctx, band,
   }
 
   const rows = items.map((it) => {
-    const picture = it.mock ? screenFigure(it.mock, lang) : it.media ? html`<figure class="row-img reveal">${image(ctx, it.media, { sizes: '(max-width: 960px) 100vw, 640px' })}</figure>` : '';
+    const frame = frameOf(it);
+    const art = !it.mock && (it.media || it.clip) ? shotArt(ctx, it, { sizes: frame === 'phone' ? '(max-width: 960px) 60vw, 320px' : '(max-width: 960px) 100vw, 640px' }) : null;
+    const picture = it.mock ? screenFigure(it.mock, lang) : art?.html ? html`<figure class="row-img${frame ? ` shot shot-${frame}` : ''} reveal">${art}</figure>` : '';
     const link = inlineLink(ctx, it.link);
     const text = tl(it.text, lang);
     return html`<div class="row${picture ? '' : ' row-solo'}"><div class="row-copy">${itemHeading(!!title, html`${numText(tl(it.title, lang))}${badgePill(it.badge, lang)}`)}${text ? html`<p>${numText(text)}</p>` : ''}${checks(it.bullets, ctx)}${link.html ? html`<p>${link}</p>` : ''}</div>${picture}</div>`;
   });
   // rows without any picture (a feature page's details) read as a grid of cards rather than a long column of text
-  const text = items.every((it) => !it.mock && !it.media) ? ' rows-text' : '';
+  const text = items.every((it) => !it.mock && !it.media && !it.clip) ? ' rows-text' : '';
   return html`${open}<div class="wrap">${head}<div class="rows rows-${variant}${text}">${rows}</div></div></section>`;
 };

@@ -801,6 +801,13 @@ export interface SitePageDoc {
 
 export const emptyPageDoc = (): SitePageDoc => ({ sections: [], seo: emptySeo() });
 
+/**
+ * The first draft of a new page of `kind` (Phase 7, docs/PHASE7-PLAN.md §C.3): an ad landing page (`landing`) starts
+ * noindex — an offer for a campaign's visitors, not a search result (its SEO tab can switch it on); every other kind
+ * starts empty.
+ */
+export const newPageDoc = (kind: string): SitePageDoc => (kind === 'landing' ? { sections: [], seo: { ...emptySeo(), noindex: true } } : emptyPageDoc());
+
 /** A random section id (Web Crypto when present: browsers and Node 22; ids need uniqueness, not secrecy). */
 export function newSectionId(): string {
   const alphabet = 'abcdefghijklmnopqrstuvwxyz0123456789';

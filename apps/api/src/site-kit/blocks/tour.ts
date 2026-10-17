@@ -10,7 +10,7 @@ import { tHtml, tl } from '../i18n.js';
 import { icon } from '../icons.js';
 import { screenFigure, stepVisual } from '../mocks/index.js';
 import { num, numText } from '../num.js';
-import { badgePill, image, inlineLink, itemHeading, sectionHead, sectionOpen, titleId } from '../context.js';
+import { badgePill, frameOf, inlineLink, itemHeading, sectionHead, sectionOpen, shotArt, titleId } from '../context.js';
 import type { BlockRenderer } from './types.js';
 
 export const renderProductTour: BlockRenderer<'product-tour'> = ({ s, ctx, band }) => {
@@ -26,9 +26,12 @@ export const renderProductTour: BlockRenderer<'product-tour'> = ({ s, ctx, band 
     const text = tl(tab.text, lang);
     const bullets = tab.bullets.map((b) => tl(b, lang)).filter(Boolean);
     const link = inlineLink(ctx, tab.link);
+    // Phase 7: a real screenshot in its frame, looping its clip; the mock screen, when chosen, still wins
+    const frame = frameOf(tab);
+    const art = !tab.mock && (tab.media || tab.clip) ? shotArt(ctx, tab, { sizes: frame === 'phone' ? '(max-width: 960px) 60vw, 360px' : '(max-width: 960px) 100vw, 840px' }) : null;
     const picture = tab.mock
       ? screenFigure(tab.mock, lang)
-      : tab.media ? html`<figure class="mock-fig reveal">${image(ctx, tab.media, { sizes: '(max-width: 960px) 100vw, 840px' })}</figure>` : '';
+      : art?.html ? html`<figure class="mock-fig${frame ? ` shot shot-${frame}` : ''} reveal">${art}</figure>` : '';
     const lead = html`<div>${heading ? itemHeading(!!title, numText(heading)) : ''}${text ? html`<p>${numText(text)}</p>` : ''}</div>`;
     const list = bullets.length ? html`<ul class="checks" role="list">${bullets.map((b) => html`<li>${numText(b)}</li>`)}</ul>` : '';
     return html`<div class="tour-panel"><div class="copy">${lead}${list}${link.html ? html`<p>${link}</p>` : ''}</div>${picture}</div>`;

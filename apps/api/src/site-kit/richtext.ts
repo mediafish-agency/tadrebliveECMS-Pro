@@ -15,13 +15,18 @@
  * (no bare `www.` / `example.com`); `validateLink` is `isSafeHref`, images `isAllowedImageSrc`.
  * Supported syntax: ATX headings, paragraphs, emphasis / strong, inline code, fenced code, block quotes, ordered and
  * bullet lists (nested), GFM tables, thematic breaks, links, images, autolinks and hard breaks (two spaces / `\`).
+ * Phase 7 (`figures`, the platform's prose): an image alone in its paragraph is a `<figure class="md-fig">` — the srcset
+ * of the library image whose variant it names (`imageSet`), its intrinsic size, lazy, and the image's title as the
+ * `<figcaption>`; a title `"browser: …"` / `"phone: …"` (@ecms/shared parseFigureTitle) also puts it in that device
+ * frame. Without `figures` (the center sites) the output is what it always was.
  * markdown-it is NOT a dependency (decision recorded in docs/CONTRACTS.md «Phase 1 integration»): this module is its
  * linear-time drop-in for the subset the CMS editor offers (MARKDOWN_TOOLBAR) and the seeded posts use, and the only
  * place to change if it ever becomes one.
  */
-import { CALLOUT_RE, isAllowedImageSrc, mediaHref, type Lang } from '@ecms/shared';
+import { CALLOUT_RE, isAllowedImageSrc, mediaHref, parseFigureTitle, type Lang } from '@ecms/shared';
 import { attrs, html, join, trusted, type SafeHtml } from './html.js';
 import { t } from './i18n.js';
+import { deviceFrame } from './mocks/index.js';
 import { numText } from './num.js';
 import { linkRel, localizeHref } from './url.js';
 
@@ -36,6 +41,10 @@ export interface MarkdownOptions {
    * size lookup keep the relative path; null / absent = the path as written
    */
   mediaBase?: string | null;
+  /** Phase 7: render an image alone in its paragraph as a `<figure>` (srcset, caption, frame) */
+  figures?: boolean;
+  /** Phase 7: the library image a stored variant path belongs to (its size and every variant, for the srcset) */
+  imageSet?: (src: string) => { width: number; height: number; variants: { path: string; w: number }[] } | null;
 }
 
 export interface MarkdownHeading {
@@ -47,6 +56,8 @@ export interface MarkdownHeading {
 export interface MarkdownResult {
   html: SafeHtml;
   headings: MarkdownHeading[];
+  /** Phase 7: the stored path of the first figure's image (a help article's Article JSON-LD), or null */
+  firstImage: string | null;
 }
 
 /* ------------------------------------------------------------------ blocks */
@@ -395,10 +406,36 @@ function headingId(text: string, n: number, prefix: string, used: Set<string>): 
 const plainText = (src: string): string =>
   src.slice(0, 2000).replace(/!?\[([^\]\n]{0,500})\]\([^)\n]{0,2000}\)/g, '$1').replace(/[*_`]+/g, '').replace(/\\(.)/g, '$1').trim();
 
+/** An image alone in its paragraph: `![alt](src "title")` (the whole paragraph, nothing else). */
+const LONE_IMAGE = /^!\[([^\]\n]{0,500})\]\((\/files\/[^\s()"]{1,320})(?:\s+"([^"\n]{0,300})")?\)$/;
+
+/**
+ * Phase 7: the `<figure>` of a lone image — srcset from its library item, intrinsic size, lazy; the caption from the
+ * title; in a browser / phone frame when the title says so. null when it is not one (the paragraph renders as before).
+ */
+function figure(text: string, opts: MarkdownOptions, inline: Inline): { html: SafeHtml; src: string } | null {
+  const m = LONE_IMAGE.exec(text);
+  if (!m) return null;
+  const src = m[2]!.replace(/\\(.)/g, '$1');
+  if (!isAllowedImageSrc(src)) return null;
+  const alt = m[1]!.replace(/\\(.)/g, '$1');
+  const { frame, caption } = parseFigureTitle(m[3]);
+  const set = opts.imageSet?.(src) ?? null;
+  const size = set ?? opts.imageSize?.(src) ?? null;
+  const variants = (set?.variants ?? []).filter((v) => isAllowedImageSrc(v.path)).sort((a, b) => a.w - b.w);
+  const srcset = variants.length > 1 ? variants.map((v) => `${mediaHref(v.path, opts.mediaBase)} ${v.w}w`).join(', ') : null;
+  const sizes = srcset ? (frame === 'phone' ? '(max-width: 640px) 70vw, 340px' : '(max-width: 760px) 100vw, 760px') : null;
+  const img = html`<img${attrs({ src: mediaHref(src, opts.mediaBase), srcset, sizes, alt, width: size?.width, height: size?.height, loading: 'lazy', decoding: 'async' })}>`;
+  const art = frame ? deviceFrame(frame, img, '') : img;
+  const cap = caption ? html`<figcaption>${inline.render(caption)}</figcaption>` : '';
+  return { html: html`<figure class="md-fig${frame ? ` shot shot-${frame}` : ''}">${art}${cap}</figure>`, src };
+}
+
 /** Render Markdown to safe HTML (and the h2 / h3 headings for a table of contents). */
 export function renderMarkdown(md: string, opts: MarkdownOptions): MarkdownResult {
   const inline = new Inline(opts);
   const headings: MarkdownHeading[] = [];
+  let firstImage: string | null = null;
   const used = new Set<string>();
   const prefix = opts.idPrefix ?? '';
   let n = 0;
@@ -420,8 +457,14 @@ export function renderMarkdown(md: string, opts: MarkdownOptions): MarkdownResul
         }
         return html`<h4>${inline.render(b.text)}</h4>`;
       }
-      case 'para':
+      case 'para': {
+        const fig = opts.figures && !tightItem ? figure(b.text.trim(), opts, inline) : null;
+        if (fig) {
+          firstImage ??= fig.src;
+          return fig.html;
+        }
         return tightItem ? inline.render(b.text.trim()) : html`<p>${inline.render(b.text.trim())}</p>`;
+      }
       case 'code':
         return html`<pre dir="ltr"><code>${b.text}</code></pre>`;
       case 'hr':
@@ -446,7 +489,7 @@ export function renderMarkdown(md: string, opts: MarkdownOptions): MarkdownResul
   };
 
   const out = join(blocks.map((b) => block(b)));
-  return { html: out, headings };
+  return { html: out, headings, firstImage };
 }
 
 /** Markdown → safe HTML (no table of contents). */

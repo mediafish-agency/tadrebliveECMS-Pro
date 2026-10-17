@@ -80,7 +80,7 @@ export const renderVideo: CenterBlockRenderer<'video'> = ({ s, ctx, band }) => {
   const d = s.data;
   if (!d.youtubeId || !YOUTUBE_ID_RE.test(d.youtubeId)) return html``;
   const title = lt(ctx, d.title);
-  ctx.needs.video = true;
+  ctx.needs.youtube = true;
   const label = ct('playVideo', ctx.lang, { title: title || ctx.name });
   const poster = image(ctx, d.poster, { sizes: '(max-width: 960px) 100vw, 960px', cls: 'video-poster', alt: '' });
   // no third-party request before the click: the poster is the center's own file (or a drawn placeholder)

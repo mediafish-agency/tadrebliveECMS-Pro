@@ -6,12 +6,12 @@
  */
 import { API, SLUG_RE, type Lang } from '@ecms/shared';
 import { categoryGrid, dateText, helpSearchForm, postCard, postPath, postsFor } from './blocks/data.js';
-import { mediaSizeOf } from './blocks/media.js';
+import { proseOptions } from './blocks/media.js';
 import { pageHeroFor } from './blocks/index.js';
 import { attrs, html, type SafeHtml } from './html.js';
 import { t, tHtml, tl } from './i18n.js';
 import { icon } from './icons.js';
-import { blogPosting, breadcrumbList, plainText } from './jsonld.js';
+import { article, blogPosting, breadcrumbList, plainText } from './jsonld.js';
 import { num, numText } from './num.js';
 import { renderMarkdown, type MarkdownHeading } from './richtext.js';
 import type { SitePageType } from './page-types.js';
@@ -112,7 +112,7 @@ function blogPost(ctx: RenderCtx, p: SitePostView): View {
   const { lang } = ctx;
   const title = tl(p.title, lang);
   const md = tl(p.body, lang);
-  const body = renderMarkdown(md, { lang, idPrefix: 'p-', imageSize: mediaSizeOf(ctx), mediaBase: ctx.mediaBase });
+  const body = renderMarkdown(md, { lang, ...proseOptions(ctx, 'p-') });
   const path = `/blog/${p.slug}`;
   const url = ctx.origin + langPath(path, lang);
   const author = p.authorName ? tl(p.authorName, lang) : '';
@@ -189,7 +189,7 @@ function helpArticle(ctx: RenderCtx, c: SiteCategoryView, p: SitePostView): View
   const title = tl(p.title, lang);
   const cat = tl(c.name, lang);
   const md = tl(p.body, lang);
-  const body = renderMarkdown(md, { lang, idPrefix: 'a-', imageSize: mediaSizeOf(ctx), mediaBase: ctx.mediaBase });
+  const body = renderMarkdown(md, { lang, ...proseOptions(ctx, 'a-') });
   const path = `/help/${c.slug}/${p.slug}`;
   const url = ctx.origin + langPath(path, lang);
   const updated = dateText(p.updatedAt ?? p.publishedAt);
@@ -198,9 +198,16 @@ function helpArticle(ctx: RenderCtx, c: SiteCategoryView, p: SitePostView): View
   const main = html`<article class="post"><header class="page-hero post-head"><div class="wrap">${breadcrumb(ctx, [{ name: t('helpCenter', lang), path: langPath('/help', lang) }, { name: cat, path: langPath(`/help/${c.slug}`, lang) }, { name: title, path: null }])}<h1>${numText(title)}</h1>${
     updated ? html`<p class="post-meta">${tHtml('updated', lang, { date: num(updated) })}</p>` : ''}</div></header><div class="band band-white post-band"><div class="wrap post-layout">${toc(ctx, body.headings, 'tocArticle')}<div class="prose prose-narrow">${body.html}<p class="article-contact"><a class="link" href="${contact}">${t('articleContact', lang)}</a></p></div></div></div></article>${
     related.length ? html`<section class="band band-paper" aria-labelledby="related"><div class="wrap"><h2 id="related" class="signal-title"><span class="chev" aria-hidden="true"></span>${t('relatedArticles', lang)}</h2><ul class="article-list" role="list">${related.map((r) => articleItem(ctx, r))}</ul><p class="back"><a class="link" href="${langPath(`/help/${c.slug}`, lang)}">${t('backTo', lang, { category: cat })}</a></p></div></section>` : ''}`;
-  const jsonLd = [breadcrumbList([
-    { name: t('helpCenter', lang), url: ctx.origin + langPath('/help', lang) }, { name: cat, url: ctx.origin + langPath(`/help/${c.slug}`, lang) }, { name: title, url },
-  ])];
+  // Phase 7: the article itself (its image: the first figure of the body)
+  const jsonLd = [
+    article(ctx, {
+      url, headline: title, description: tl(p.excerpt, lang) || plainText(md).slice(0, 200), datePublished: p.publishedAt, dateModified: p.updatedAt,
+      image: body.firstImage ? mediaUrl(ctx, body.firstImage) : null,
+    }),
+    breadcrumbList([
+      { name: t('helpCenter', lang), url: ctx.origin + langPath('/help', lang) }, { name: cat, url: ctx.origin + langPath(`/help/${c.slug}`, lang) }, { name: title, url },
+    ]),
+  ];
   const alternates = p.langs.includes('en') && p.title.en && p.body.en ? both(path) : {};
   return {
     main, jsonLd, pageType: 'help-article', status: 200, otherLangPath: alternates.en ? langPath(path, other(lang)) : null,

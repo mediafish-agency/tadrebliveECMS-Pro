@@ -48,8 +48,12 @@ export interface SiteSettingsView {
   collect: boolean;
 }
 
-/** A media row a page references (block images, OG image, logos): variants, size and alt text. */
-export type SiteMediaView = Pick<CmsMediaDto, 'id' | 'mime' | 'width' | 'height' | 'variants' | 'ogVariant' | 'alt' | 'focal'>;
+/**
+ * A media row a page references (block images, OG image, logos): variants, size and alt text. Phase 7: `kind` (absent =
+ * an image), a video's `durationMs` and `posterMediaId` (its poster must be in the same map for the `<video poster>`).
+ */
+export type SiteMediaView = Pick<CmsMediaDto, 'id' | 'mime' | 'width' | 'height' | 'variants' | 'ogVariant' | 'alt' | 'focal'>
+  & Partial<Pick<CmsMediaDto, 'kind' | 'durationMs' | 'posterMediaId'>>;
 
 /** The site bundle's URLs: ecms-site hashes the files at boot (`/site.css?v=<sha8>`). */
 export interface SiteAssetUrls {

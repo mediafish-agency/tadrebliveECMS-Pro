@@ -17,7 +17,7 @@
 import { Injectable } from '@nestjs/common';
 import { and, desc, eq, ne, sql } from 'drizzle-orm';
 import {
-  CMS_LIMITS, CMS_PAGE_KINDS, YOUTUBE_ID_RE, emptyPageDoc,
+  CMS_LIMITS, CMS_PAGE_KINDS, YOUTUBE_ID_RE, emptyPageDoc, newPageDoc,
   type CmsPageDto, type CmsPageKind, type CmsPageListItem, type CmsPageNav, type CmsPublishResponse, type CmsPublishState, type CmsSaveDraftResponse,
   type CmsVersionDto, type L, type Lang, type SitePageDoc,
 } from '@ecms/shared';
@@ -150,7 +150,7 @@ export class PagesService {
     }
     await this.assertSlugFree(tx, input.slug, null);
     const [row] = await tx.insert(cmsPages)
-      .values({ slug: input.slug, kind: input.kind, title: input.title, draft: emptyPageDoc(), draftUpdatedBy: uid() })
+      .values({ slug: input.slug, kind: input.kind, title: input.title, draft: newPageDoc(input.kind), draftUpdatedBy: uid() })
       .returning({ id: cmsPages.id })
       .catch(mapWriteError);
     return row!.id;
