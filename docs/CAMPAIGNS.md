@@ -87,7 +87,7 @@ browser window, a phone, the thermal receipt itself), with an MSA headline, one 
 **Specs the renderer enforces** (`render.ts`, recorded in `manifest.csv`; any failure stops `run.sh`):
 
 - images: the exact pixel size, PNG, under the platform's limit (Google's 5 MB is the strictest); **on-image text ≤ 20%
-  of the picture** (the tight boxes of every overlay text line, measured in Chrome: 7–12% across the kit; the
+  of the picture** (the tight boxes of every overlay text line, measured in Chrome: 6–13% across the kit; the
   interface text inside the screenshots is not overlay); the headline on ≤ 2 lines; nothing overflowing; the copy
   never over a device; every device inside the picture; Rubik loaded;
 - 9:16 safe zones (Reels, Stories and TikTok's interface together): **no text, CTA or logo in the top 270 px, the

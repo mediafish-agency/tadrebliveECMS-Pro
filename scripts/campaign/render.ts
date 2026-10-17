@@ -24,7 +24,7 @@ import type { AddressInfo } from 'node:net';
 import { extname, join, resolve, sep } from 'node:path';
 import { chromium, type Browser, type Page } from 'playwright';
 import {
-  COMMON, CONCEPTS, EN_VIDEO_CONCEPTS, FPS, KIT, LANGS, ROOT, SAFE, STATIC_FORMATS, VIDEO_FORMATS, WORK, X264,
+  COMMON, CONCEPTS, CUTS, EN_VIDEO_CONCEPTS, FPS, KIT, LANGS, ROOT, SAFE, STATIC_FORMATS, VIDEO_FORMATS, WORK, X264,
   conceptOf, cutFor, showcaseDir, staticName, videoConcepts, videoName,
   type Concept, type Cut, type Lang, type Platform, type StaticFormat, type VideoFormat,
 } from './kit.js';
@@ -96,10 +96,7 @@ function serve(): Promise<{ server: Server; origin: string }> {
 function checkInputs(): void {
   const missing: string[] = [];
   const need = (p: string) => { if (!existsSync(p)) missing.push(p.replace(SHOWCASE + '/', '')); };
-  const pics = [
-    ...CONCEPTS.flatMap((c) => [c.main, c.second]),
-    ...VIDEO_FORMATS.length ? CONCEPTS.flatMap((c) => [15, 30].flatMap((s) => LANGS.flatMap((l) => cutFor(c.id, s as 15 | 30, l)?.scenes ?? []))).flatMap((s) => (s.kind === 'pic' ? [s.pic] : [])) : [],
-  ];
+  const pics = [...CONCEPTS.flatMap((c) => [c.main, c.second]), ...CUTS.flatMap((c) => c.scenes.flatMap((s) => (s.kind === 'pic' ? [s.pic] : [])))];
   for (const p of pics) {
     if (p.src.startsWith('clip:')) need(resolve(CLIPS_SRC, `${p.src.slice(5)}.mp4`));
     else for (const l of LANGS) need(resolve(SHOWCASE, 'shots', `${l}-${p.view}`, `${(l === 'en' && p.en?.src) || p.src}.png`));
@@ -109,10 +106,7 @@ function checkInputs(): void {
 
 /** Each clip once as 30 fps JPEG frames (the stage swaps them frame by frame). */
 function extractClips(): Record<string, number> {
-  const names = new Set<string>();
-  for (const c of [...new Set(CONCEPTS.map((x) => x.id))]) for (const s of [15, 30] as const) for (const l of LANGS) {
-    for (const sc of cutFor(c, s, l)?.scenes ?? []) if (sc.kind === 'pic' && sc.pic.src.startsWith('clip:')) names.add(sc.pic.src.slice(5));
-  }
+  const names = new Set(CUTS.flatMap((c) => c.scenes.flatMap((s) => (s.kind === 'pic' && s.pic.src.startsWith('clip:') ? [s.pic.src.slice(5)] : []))));
   const counts: Record<string, number> = {};
   for (const name of names) {
     const src = resolve(CLIPS_SRC, `${name}.mp4`);
