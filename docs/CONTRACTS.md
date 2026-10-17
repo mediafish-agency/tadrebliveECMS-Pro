@@ -3255,8 +3255,8 @@ choices the API imposed:
 **The capture's presentation** (`e2e/showcase/lib/present.ts`, browser-side only, never the server's data): door hosts
 → `alnour.ecms.tadreb.live` / `ecms.tadreb.live`; one-time tokens in links (receipt QR, results, portal login, WhatsApp
 webhook path) and the webhook verify token → fixed look-alikes; the seed run's instants laid out over the anchor's
-morning (08:40 → 10:20), later ones = the scene's 10:30; the staff user's language = the view's; uploads (multipart)
-pass untouched.
+morning by seed step (step i from 08:40 + 6 i minutes), later ones = the scene's 10:30; the staff user's language =
+the view's; uploads (multipart) pass untouched.
 
 **The keys** (§C.5): `<shot>.<desk|phone>.<ar|en>`; `og.*` kept as is (ar-desk, 1200 × 630); clips
 `clip.<name>.<device>.ar` (video) + `clip.<name>.poster.<device>.ar` (image). Families: `feat.<feature slug>.*` (+
