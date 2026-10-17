@@ -5,6 +5,7 @@
  */
 import type { Lang } from '../i18n.js';
 import type { SaasUtm } from '../commerce.js';
+import type { SiteTagsConfig } from '../tracking.js';
 
 /* ------------------------------------------------------------------ headers & internal endpoints */
 
@@ -66,6 +67,13 @@ export interface SiteClientConfig {
    * — ready / select / link / scroll to the editor, highlight / scroll-to from it); absent on the live sites
    */
   preview?: true;
+  /**
+   * Phase 7 (P7-B, tracking.ts): the browser tags of THIS page — present only on the platform host, on a
+   * TAG_PAGE_TYPES page, while `analytics.browserTags` is on with at least one enabled vendor, the consent texts at
+   * TAGS_MIN_CONSENT_VERSION or later, the console on its own host (CONSOLE_HOST set, CONSOLE_ALSO_ON_PLATFORM off) and
+   * never in a preview. site.js loads `src` only after consent.
+   */
+  tags?: SiteTagsConfig;
 }
 
 /* ------------------------------------------------------------------ consent */
@@ -93,12 +101,23 @@ export function parseConsentCookie(value: string | null | undefined): ConsentSta
 
 /* ------------------------------------------------------------------ analytics relay (POST API.publicSite.collect) */
 
-/** Events site.js may send; `sign_up` / `purchase` are sent by the server itself. */
-export const COLLECT_EVENTS = ['page_view', 'generate_lead'] as const;
+/**
+ * Events site.js may send (Phase 7: tracking.ts TRACKING_EVENT_MAP); `generate_lead` comes from the lead endpoint itself
+ * and `sign_up` / `trial_start` / `purchase` from the server. LEGACY_COLLECT_EVENTS: a page cached by a Phase 6 browser
+ * still posts `generate_lead` after a lead — accepted for one release, to GA4 only (the lead endpoint now sends the real
+ * one to every provider).
+ */
+export const COLLECT_EVENTS = ['page_view', 'view_content', 'contact'] as const;
 export type CollectEvent = (typeof COLLECT_EVENTS)[number];
+export const LEGACY_COLLECT_EVENTS = ['generate_lead'] as const;
 
-/** Query keys stripped from the HTML cache key (kept in the URL for site.js). */
-export const TRACKING_QUERY_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'fbclid', 'gclid'] as const;
+/**
+ * Query keys stripped from the HTML cache key (kept in the URL for site.js): the campaign tags and every network's click
+ * id (Phase 7: TikTok's `ttclid`, Google's app / iOS `gbraid` / `wbraid`).
+ */
+export const TRACKING_QUERY_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'fbclid', 'gclid', 'ttclid', 'gbraid', 'wbraid'] as const;
+/** The click ids among them (capped at 300 characters, the tags at 200). */
+export const CLICK_ID_KEYS = ['gclid', 'fbclid', 'ttclid', 'gbraid', 'wbraid'] as const;
 
 export interface CollectRequest {
   event: CollectEvent;
@@ -106,11 +125,23 @@ export interface CollectRequest {
   page: string;
   referrer?: string | null;
   utm?: SaasUtm;
-  /** what the visitor accepted; the server drops the event without analytics consent */
+  /**
+   * what the visitor accepted; the server drops the event unless the `ecms_consent` cookie agrees: GA4 needs analytics,
+   * Meta and TikTok marketing
+   */
   consent: { version: number; analytics: boolean; marketing: boolean };
-  /** `_ecms_cid` */
+  /** Phase 7: the page event's id (PAGE_EVENT_ID_RE), the same the browser tags send (Meta / TikTok dedup) */
+  eventId?: string;
+  /**
+   * Phase 7: the page's gtag loaded and sends this event itself (page_view / contact): then GA4 gets nothing from the
+   * server (never twice)
+   */
+  gtag?: boolean;
+  /** Phase 7: the page's type (SITE_PAGE_TYPES) — view_content's `content_name` */
+  pageType?: SitePageType;
+  /** `_ecms_cid` (the server prefers the cookie of the same request) */
   cid?: string | null;
-  /** Meta click / browser ids, only with marketing consent */
+  /** Meta click / browser ids, only with marketing consent (the server prefers the cookies) */
   fbc?: string | null;
   fbp?: string | null;
 }
