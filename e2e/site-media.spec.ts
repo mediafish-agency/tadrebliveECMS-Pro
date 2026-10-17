@@ -120,7 +120,7 @@ test('without JS: the native player, nothing fetched before play; media-src only
   await expect(page.locator('.vid-toggle')).toBeHidden();
   expect(w.requests.filter((r) => r.url.endsWith('.mp4')), 'no video byte before play').toEqual([]);
   await ctx.close();
-  for (const other of ['/', '/pricing', '/en/features/attendance']) {
+  for (const other of ['/', '/pricing', '/en/features/reception']) {
     const csp = (await request.get(`${DOOR.url}${other}`)).headers()['content-security-policy'] ?? '';
     expect(csp, other).not.toContain('media-src');
   }
