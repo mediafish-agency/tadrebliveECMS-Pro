@@ -16,7 +16,9 @@ import { CMS_MEDIA_UPLOAD_FIELDS, MEDIA_LIMITS, OG_IMAGE } from '@ecms/shared';
  * anything is done (`too_large`), or a picture so detailed that no quality step brings one of its files under
  * MEDIA_LIMITS.maxVariantBytes (`too_detailed`, the server's 2 MB rule).
  */
-export type MediaPrepareCode = 'unsupported' | 'unreadable' | 'too_large' | 'too_detailed';
+export type MediaPrepareCode = 'unsupported' | 'unreadable' | 'too_large' | 'too_detailed'
+  /** Phase 7 videos (video-prepare.ts): not an MP4, over MEDIA_LIMITS.video.maxBytes, not decodable here (no poster) */
+  | 'video_type' | 'video_too_large' | 'video_unreadable';
 
 export class MediaPrepareError extends Error {
   override readonly name = 'MediaPrepareError';

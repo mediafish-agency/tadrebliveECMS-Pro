@@ -8,11 +8,14 @@
  *  - no broken internal link (a page path that does not exist, an anchor no section carries) and no unsafe link;
  *  - SEO title ≤ 60 and description ≤ 160 characters per offered language;
  *  - the page's title in every offered language, English offered on the marketing site's core pages, and a poster for
- *    every video section (the save captures it from YouTube; a video whose capture failed needs an image).
+ *    every video section (the save captures it from YouTube; a video whose capture failed needs an image);
+ *  - Phase 7 (the API's media rules): a `file` / `clip` holds a video and every other media field an image
+ *    (`media_kind`), a file video has a poster (its own or its library item's), a loop (and every clip) is short and
+ *    silent (`video_loop_long` / `video_loop_audio`).
  * Plus the change summary: what the publish changes compared with what is live.
  */
 import {
-  CMS_LIMITS, PLATFORM_BLOCK_CATALOG, isSafeHref,
+  CMS_LIMITS, MEDIA_LIMITS, PLATFORM_BLOCK_CATALOG, isSafeHref, mediaKindOf,
   type AnyPageDoc, type AnySection, type BlockCatalog, type CmsMediaDto, type CmsPageKind, type CmsPublishIssue, type L, type Lang,
 } from '@ecms/shared';
 import { getAt, pathKey } from './doc-ops';
@@ -24,7 +27,7 @@ export interface PublishCheckInput {
   /** the languages the page is offered in */
   langs: readonly Lang[];
   /** the library rows the editor knows (unknown ids are left to the server's check) */
-  media?: ReadonlyMap<number, Pick<CmsMediaDto, 'alt'>>;
+  media?: ReadonlyMap<number, Pick<CmsMediaDto, 'alt'> & Partial<Pick<CmsMediaDto, 'kind' | 'mime' | 'durationMs' | 'posterMediaId' | 'variants'>>>;
   /** the public paths of the CMS pages; null = unknown (links are not checked) */
   pagePaths?: ReadonlySet<string> | null;
   /** the page itself (its title per offered language; its kind for the English rule) */
@@ -60,6 +63,15 @@ function walk(value: unknown, path: (string | number)[], visit: Visit, parent: R
 
 const blank = (v: unknown, lang: Lang): boolean => !v || typeof v !== 'object' || !String((v as L)[lang] ?? '').trim();
 
+/** Phase 7: a loop's limits — at most MEDIA_LIMITS.video.loopMaxDurationMs, no audio track. */
+function loopIssues(row: Partial<Pick<CmsMediaDto, 'kind' | 'mime' | 'durationMs' | 'variants'>>, sectionId: string, path: string): EditorPublishIssue[] {
+  if (mediaKindOf(row) !== 'video') return [];
+  const out: EditorPublishIssue[] = [];
+  if ((row.durationMs ?? 0) > MEDIA_LIMITS.video.loopMaxDurationMs) out.push({ sectionId, path, lang: null, code: 'video_loop_long' });
+  if (row.variants?.some((v) => v.audio)) out.push({ sectionId, path, lang: null, code: 'video_loop_audio' });
+  return out;
+}
+
 /** Every problem publish would refuse, in page order (section issues first, then SEO). */
 export function publishIssues(input: PublishCheckInput): EditorPublishIssue[] {
   const { doc, langs, media, pagePaths, page } = input;
@@ -75,8 +87,13 @@ export function publishIssues(input: PublishCheckInput): EditorPublishIssue[] {
     // hidden in every offered language: never rendered, nothing to check
     if (langs.every((l) => section.hidden?.[l])) continue;
     if (section.type === 'video') {
-      const v = section.data as { youtubeId: string | null; poster: unknown };
-      if (v.youtubeId && !v.poster) out.push({ sectionId: section.id, path: 'poster', lang: null, code: 'required' });
+      const v = section.data as { youtubeId: string | null; poster: unknown; source?: string; file?: { mediaId: number } | null; playback?: string };
+      if (v.source !== 'file' && v.youtubeId && !v.poster) out.push({ sectionId: section.id, path: 'poster', lang: null, code: 'required' });
+      const row = v.source === 'file' && v.file ? media?.get(v.file.mediaId) : undefined;
+      if (row && mediaKindOf(row) === 'video') {
+        if (!v.poster && !row.posterMediaId) out.push({ sectionId: section.id, path: 'poster', lang: null, code: 'required' });
+        if (v.playback === 'loop') out.push(...loopIssues(row, section.id, 'file'));
+      }
     }
     for (const lang of langs) {
       for (const path of catalog.missingRequired(section, lang)) out.push({ sectionId: section.id, path, lang, code: 'required' });
@@ -87,6 +104,12 @@ export function publishIssues(input: PublishCheckInput): EditorPublishIssue[] {
       if (value && typeof value === 'object' && !Array.isArray(value) && typeof (value as { mediaId?: unknown }).mediaId === 'number') {
         const ref = value as { mediaId: number; alt?: L };
         const row = media?.get(ref.mediaId);
+        // Phase 7: the kind the field takes, and a clip's limits
+        if (row && key !== null) {
+          const wantVideo = key === 'file' || key === 'clip';
+          if ((mediaKindOf(row) === 'video') !== wantVideo) out.push({ sectionId: section.id, path: pathKey(path), lang: null, code: 'media_kind' });
+          if (key === 'clip') out.push(...loopIssues(row, section.id, pathKey(path)));
+        }
         if (row && !input.decorativeMedia?.(section.type, pathKey(path))) {
           for (const lang of langs) {
             if (section.hidden?.[lang]) continue;

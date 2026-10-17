@@ -2,8 +2,9 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import type { Observable } from 'rxjs';
 import {
-  API, CMS_IF_MATCH_HEADER, cmsRevTag,
-  type CmsCreatePageRequest, type CmsGlobalDto, type CmsGlobalKey, type CmsMediaDto, type CmsMediaUploadMeta, type CmsPageDto, type CmsPageListItem,
+  API, CMS_IF_MATCH_HEADER, CMS_MEDIA_VIDEO_FIELDS, cmsRevTag,
+  type CmsCreatePageRequest, type CmsGlobalDto, type CmsGlobalKey, type CmsMediaDto, type CmsMediaKind, type CmsMediaUploadMeta, type CmsMediaVideoUploadMeta,
+  type CmsPageDto, type CmsPageListItem,
   type CmsPostDto, type CmsPreviewTokenResponse, type CmsPublishRequest, type CmsPublishResponse, type CmsSaveDraftResponse, type CmsSavePageDraftRequest,
   type CmsSavePostDraftRequest, type CmsVersionDto, type CmsYoutubePosterRequest, type PlatformSecretStatus, type PlatformSecretWrite, type PlatformSettingDto, type PlatformSettingKey, type PlatformSettings,
 } from '@ecms/shared';
@@ -85,10 +86,11 @@ export class CmsApi {
 
   /* ------------------------------------------------------------------ media */
 
-  media(opts: { q?: string; before?: number } = {}): Observable<CmsMediaDto[]> {
+  media(opts: { q?: string; before?: number; kind?: CmsMediaKind } = {}): Observable<CmsMediaDto[]> {
     let params = new HttpParams();
     if (opts.q) params = params.set('q', opts.q);
     if (opts.before) params = params.set('before', String(opts.before));
+    if (opts.kind) params = params.set('kind', opts.kind);
     return this.http.get<CmsMediaDto[]>(API.platform.cms.media, { params });
   }
   uploadMedia(media: PreparedMedia, meta: CmsMediaUploadMeta): Observable<CmsMediaDto> {
@@ -96,6 +98,13 @@ export class CmsApi {
   }
   updateMedia(id: number, meta: Partial<CmsMediaUploadMeta>): Observable<CmsMediaDto> {
     return this.http.patch<CmsMediaDto>(API.platform.cms.mediaItem(id), meta);
+  }
+  /** Phase 7: an MP4 (the server checks it) with its alt text and its poster (an image item uploaded first). */
+  uploadVideo(video: Blob, meta: CmsMediaVideoUploadMeta): Observable<CmsMediaDto> {
+    const form = new FormData();
+    form.append(CMS_MEDIA_VIDEO_FIELDS.video, video, 'video.mp4');
+    form.append(CMS_MEDIA_VIDEO_FIELDS.meta, JSON.stringify(meta));
+    return this.http.post<CmsMediaDto>(API.platform.cms.mediaVideo, form);
   }
   deleteMedia(id: number): Observable<unknown> {
     return this.http.delete(API.platform.cms.mediaItem(id));

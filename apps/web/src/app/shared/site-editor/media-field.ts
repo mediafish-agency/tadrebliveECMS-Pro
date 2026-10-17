@@ -1,13 +1,13 @@
 import { ChangeDetectionStrategy, Component, Injector, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiIcon } from '@taiga-ui/core';
-import type { L, SiteMediaRef } from '@ecms/shared';
+import type { CmsMediaKind, L, SiteMediaRef } from '@ecms/shared';
 import { AppContext } from '../../core/context/app-context';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { BilingualText } from './bilingual-text';
 import { ALT_MAX } from './media-edit.dialog';
 import { openMediaPicker } from './media-picker.dialog';
-import { MediaStore, thumbSrc } from './media-store';
+import { MediaStore } from './media-store';
 
 /**
  * An image field of the inspector (`{mediaId, alt?}`): the thumbnail and its alt text, «اختيار صورة» / «تغيير» (the
@@ -50,7 +50,7 @@ import { MediaStore, thumbSrc } from './media-store';
       <div class="none">
         <span class="thumb unknown" aria-hidden="true"><tui-icon icon="@tui.image-plus" /></span>
         @if (!readonly()) {
-          <button tuiButton type="button" size="s" appearance="secondary" iconStart="@tui.image" [attr.data-testid]="testId()" (click)="pick(null)">{{ 'cms.media.pick' | transloco }}</button>
+          <button tuiButton type="button" size="s" appearance="secondary" [iconStart]="mediaKind() === 'video' ? '@tui.film' : '@tui.image'" [attr.data-testid]="testId()" (click)="pick(null)">{{ (mediaKind() === 'video' ? 'cms.media.pickVideo' : 'cms.media.pick') | transloco }}</button>
         } @else { <span class="muted">—</span> }
       </div>
     }
@@ -84,6 +84,8 @@ export class MediaField {
   readonly hint = input<string | null>(null);
   readonly path = input('');
   readonly testId = input<string | null>(null);
+  /** Phase 7: the kind of library item the field takes (a video's thumbnail is its poster) */
+  readonly mediaKind = input<CmsMediaKind>('image');
   readonly valueChange = output<SiteMediaRef | null>();
 
   protected readonly i18n = inject(I18nService);
@@ -97,7 +99,7 @@ export class MediaField {
   });
   protected readonly thumb = computed(() => {
     const m = this.media();
-    return m ? (thumbSrc(m, this.app.mediaBase()) ?? '') : '';
+    return m ? (this.store.thumbOf(m, this.app.mediaBase()) ?? '') : '';
   });
   protected readonly altText = computed(() => {
     const own = this.value()?.alt;
@@ -121,7 +123,7 @@ export class MediaField {
   }
 
   protected async pick(current: number | null): Promise<void> {
-    const res = await openMediaPicker(this.injector, current);
+    const res = await openMediaPicker(this.injector, current, this.mediaKind());
     if (!res) return;
     this.store.remember(res.media);
     const keep = this.value()?.alt;

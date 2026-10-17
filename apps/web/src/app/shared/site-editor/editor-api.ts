@@ -13,7 +13,7 @@ import { InjectionToken } from '@angular/core';
 import type { Observable } from 'rxjs';
 import {
   PLATFORM_BLOCK_CATALOG,
-  type AnyPageDoc, type AnySection, type BlockCatalog, type CmsMediaDto, type CmsMediaUploadMeta, type CmsPageDto, type CmsPageListItem,
+  type AnyPageDoc, type AnySection, type BlockCatalog, type CmsMediaDto, type CmsMediaKind, type CmsMediaUploadMeta, type CmsMediaVideoUploadMeta, type CmsPageDto, type CmsPageListItem,
   type CmsPreviewTokenResponse, type CmsPublishIssue, type CmsPublishRequest, type CmsPublishResponse, type CmsSaveDraftResponse,
   type CmsSavePageDraftRequest, type CmsVersionDto, type L, type SeoDefaultsGlobal,
 } from '@ecms/shared';
@@ -76,8 +76,8 @@ export interface BuiltInTarget {
 
 /** The media library «مكتبة الوسائط» (cms_media; Phase 3: site_media). */
 export interface MediaLibraryApi {
-  /** newest first; `before` = the last id of the previous page (cursor), `q` searches the alt texts */
-  list(opts?: { q?: string; before?: number }): Observable<CmsMediaDto[]>;
+  /** newest first; `before` = the last id of the previous page (cursor), `q` searches the alt texts; Phase 7: one `kind` */
+  list(opts?: { q?: string; before?: number; kind?: CmsMediaKind }): Observable<CmsMediaDto[]>;
   /** the browser-made variants (image-prepare.ts) + the alt text / focal point */
   upload(media: PreparedMedia, meta: CmsMediaUploadMeta): Observable<CmsMediaDto>;
   update(id: number, meta: Partial<CmsMediaUploadMeta>): Observable<CmsMediaDto>;
@@ -90,6 +90,11 @@ export interface MediaLibraryApi {
    * «صورة الغلاف»; a draft save also fills a missing one by itself)
    */
   capturePoster(youtubeId: string): Observable<CmsMediaDto>;
+  /**
+   * Phase 7 (the platform only; absent = the scope takes images only): an MP4 and its meta — the alt text and its
+   * poster, an image of the library (MediaStore.uploadVideo captures and uploads it first)
+   */
+  uploadVideo?(video: Blob, meta: CmsMediaVideoUploadMeta): Observable<CmsMediaDto>;
 }
 
 /** A page draft's endpoints (If-Match on save) plus what the editor's pickers need. */
