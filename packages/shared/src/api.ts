@@ -74,7 +74,21 @@ export interface BootResponse {
    * are shown through it (cms.ts mediaHref). Absent with local storage: paths stay same-origin, as before.
    */
   mediaBase?: string;
+  /**
+   * Phase 7 (docs/PHASE7-PLAN.md §A.2, the console on its own host): the platform host's face this boot came from —
+   * `console` (CONSOLE_HOST), `site` (the marketing host once the console moved: no console, no session restore),
+   * `both` (the platform host during the transition). Sent only once CONSOLE_HOST is set (absent = `both`: the answer
+   * before Phase 7, byte for byte); never on center hosts.
+   */
+  surface?: BootSurface;
+  /** Phase 7 (with `surface`): the marketing site's origin (https://ecms.tadreb.live; development with the dev server's port). */
+  siteOrigin?: string;
+  /** Phase 7 (with `surface`): the console's own origin (https://admin.ecms.tadreb.live). */
+  consoleOrigin?: string | null;
 }
+
+/** BootResponse.surface (Phase 7). */
+export type BootSurface = 'console' | 'site' | 'both';
 
 export interface UserSettings {
   lang: Lang;

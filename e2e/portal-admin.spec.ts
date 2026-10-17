@@ -271,8 +271,8 @@ test.describe('A. the staff screens (the stand-in API)', () => {
     const owner = await ownerApi(t);
     const before = await setPlatformSetting<PortalPlatformSetting>(owner, 'portal', (v) => ({ ...v, allCenters: false, tenantIds: v.tenantIds.filter((id) => id !== center.tenantId) }));
     const { page, ctx, w } = await freshPage(browser, { platform: t.platformUrl });
-    await signInUi(page, `${t.platformUrl}/admin`, t.ownerEmail!, t.ownerPassword!);
-    await page.goto(`${t.platformUrl}/admin/settings/portal`);
+    await signInUi(page, t.consoleUrl, t.ownerEmail!, t.ownerPassword!); // Phase 7: the console's host (t.consoleUrl)
+    await page.goto(`${t.consoleUrl}/settings/portal`);
     const section = page.getByTestId(TID.portalAdmin.consoleSection);
     await expect(section).toBeVisible();
     await expect(section).toContainText('إتاحة البوابة لمركز لا تفعّلها');

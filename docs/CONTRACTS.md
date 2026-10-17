@@ -3225,3 +3225,112 @@ renewal invoices 7 / 14 days before; every feature during the trial (no state ga
 - (d) The door's `center-site-builder` «live within 15 s» flake (Phase 5 met it too) failed once in the full run and once in
   three runs alone, on code the merge did not touch; no purge failure was recorded and the cause was not found. Not a
   launch blocker; worth a look at how fast a first «نشر الموقع» reaches ecms-site.
+
+## Phase 7 — P7-A console host (`p7-a-console`, from int 50b7975)
+
+The platform console moves from `ecms.tadreb.live/admin` to its own host `admin.ecms.tadreb.live`, so the marketing origin
+can later run consent-gated pixels with no path to a platform-owner session (docs/PHASE7-PLAN.md §A). With
+`CONSOLE_HOST` unset every host answers exactly as before (R1 ships inert).
+
+**For P7-D (showcase): `DEV_ALLOW_RESERVED_SLUGS`** (7705ecf) — `config/env.ts` key, a comma list honoured ONLY when
+`NODE_ENV=development` (refused at boot in production, ignored under test), by the console's provisioning only
+(`CreateTenantSchema`: `POST /api/platform/tenants`, `cli/provision`); `slugProblem(slug, allowReserved)` /
+`devAllowedReservedSlugs()` in `platform/validation.ts`; signup and its suggestions never take it. It may not list
+`CONSOLE_HOST`'s label.
+
+**API (as built).**
+- `config/env.ts`: `CONSOLE_HOST` (a host name, lowercased; ≠ `PLATFORM_HOST`, ≠ `TENANT_BASE_DOMAIN`; under the base
+  domain its label must be in `RESERVED_SLUGS`), `CONSOLE_ALSO_ON_PLATFORM` (flag, default false; accepted without
+  `CONSOLE_HOST` so unsetting `CONSOLE_HOST` alone rolls back). `core/tenancy/console-host.ts`: `platformHosts()`,
+  `siteOrigin()` (the marketing origin), `consoleOrigin()` (null while unset) and **`consoleIsolated(env)` — THE
+  INVARIANT for P7-B**: ecms-site may emit browser tags only when it returns true (`CONSOLE_HOST` set and the flag off).
+- `core/tenancy/host.ts`: `classifyRequest(path, host, PlatformHosts)` → `{kind, surface}` (`Surface = 'console' |
+  'site' | 'both'`; CONSOLE_HOST is matched first); `routeAnswers(routeKind, siteSafe, kind, surface)` — the plan's
+  matrix (a platform context without a surface counts as `both`). `ReqCtx.surface` (optional); the dev `X-Tenant-Slug`
+  never applies on the platform or console host.
+- `auth/decorators.ts`: `@SiteApi()` (`ROUTE_KIND = 'site'`) on `SignupController`, `PublicLeadsController`,
+  `PublicPlansController`, `FindCenterController` (were `@PlatformApi()`; on the console host they are now 404);
+  `@SiteSafe()` (`'ecms:site-safe'`) on `BootController.boot`, `FormTokenController`, `HealthController` and
+  `PreviewController` (**one release only**: drop it with Caddy's `/__preview/*` of `(platform_marketing)`).
+  **For P7-B: `POST /api/public/csp-report`** must be `@AnyHost() @SiteSafe() @Public()` (or a public path) to answer on
+  the marketing host; the route-surfaces snapshot's reviewed list then gains it.
+- `RouteKindGuard` decides with `routeAnswers()`; `JwtAuthGuard`: a platform request on the `site` surface is a 401
+  before any token is read.
+- `BootResponse` (`@ecms/shared` api.ts): `surface?`, `siteOrigin?`, `consoleOrigin?` — on the platform's hosts and only
+  once `CONSOLE_HOST` is set; without it (and on center hosts always) the boot is byte for byte the one before
+  (`console-host/unset.int.spec.ts`, `whatsapp/qa/zero-change.int.spec.ts`). The SPA reads an absent surface as `both`.
+- `tls-ask`: yes for `CONSOLE_HOST`; `startup-checks.ts consoleHostCollisions()` (a live center holding the console
+  host — its slug or a verified domain → `reserved_slug_collision`, critical); `StartupFindings.consoleHost`.
+  `customDomainProblem(…, {consoleHost})` refuses the console host as a custom domain.
+- Preview share links (`kind: 'share'`) come absolute on the console origin (`preview.service.ts previewShareUrl`);
+  the editor's frame token stays `/__preview/<token>`; the rendered draft's canonical origin is `siteOrigin()`.
+- `cli/platform-admin.ts revoke-sessions [--before <ISO with zone>] [--dry-run]` (`platform/revoke-sessions.ts`): every
+  live console session whose FAMILY began before the moment is revoked (rotated successors included), audited
+  `staff.sessions_revoked`.
+- `@ecms/shared` `site/paths.ts`: `MARKETING_SPA_PATHS`, `MARKETING_API_PATHS`, `CONSOLE_MOVED_PATHS`,
+  `consoleMovedRedirect()`.
+
+**SPA (as built).** `AppContext.surface()`, `isConsole()`, `siteOrigin()` (the marketing origin on the platform, the
+center's own origin on a center), `consoleOrigin()`; `platformHostOnly` = `isConsole`; `signupHostGuard` sends the
+console host to `siteOrigin + /signup`; new `consoleOnly` (first in `canActivate` of `/login` and every signed-in
+route: on the `site` surface a full load of `consoleOrigin + path`); `app.config.ts` skips `tryRestore()` on `site`.
+The editors' SEO previews take `AppContext.siteOrigin()`; their share dialogs keep `location.origin` (the preview's host).
+
+**Caddy (as built).** `(platform_console)` and `(platform_marketing)` in `deploy/caddy/platform.caddy` (docs/OPS.md
+§4.8); `deploy/Caddyfile` ships the marketing state (`import prod_marketing`) and the `admin.ecms.tadreb.live` block;
+R2.2 ships the same file with `import prod platform_site`. The rewrite + redirect of the moved paths sit in a `route`
+block (in a plain `handle` Caddy orders `redir` before `uri`). The console block sets `X-Robots-Tag` and COOP with `>`
+(one value, replacing helmet's / the preview's). The front door: `admin.ecms.localhost`, `(local_platform_*)`,
+`ECMS_CONSOLE_ORIGIN`, run.sh defaults `ECMS_PLATFORM` to the committed state.
+
+**Deploy tooling.** Marker `console-host` (release.sh, from `api/dist/core/tenancy/console-host.js`); release.sh needs
+`site-tags.js` in the web build once `apps/web/src/site/site-tags.js` exists (P7-B's); `deploy.sh` floor + post-switch
+boot check while the live config has `"ecms_surface":"console"`; `deploy-caddy.sh` pre-flight (console-host, the API at
+`API_UPSTREAM` booting `PROBE_CONSOLE` as the console, no marketing state without the console block) and probes.
+
+**e2e.** `stack.sh`: `E2E_CONSOLE_HOST` (default `admin.ecms.localhost`; `off` = the API without it and the door in
+`platform_site`), `E2E_CONSOLE_ALSO_ON_PLATFORM`; `status` checks the console's boot. `door.ts`: `DOOR.consoleHost`,
+`DOOR.consoleUrl` (the base of the console's routes), `DOOR.consoleOrigin` (its API), `Target.consoleUrl /
+consoleOrigin`, `consolePath()`; `ownerApi()` signs in on the console origin; `createCenter(page, consoleUrl, center,
+platformUrl?)`. `door.setup.ts` checks the stack and the suites agree. New `e2e/console-host.spec.ts` (door only).
+
+**Cross-WP edits (recorded):** `commerce/{leads,plans,signup}` controllers (the decorator lines only); `health.module.ts`;
+`site-preview/preview.controller.ts` (`@SiteSafe`, the share URL); `platform/domains.service.ts` (one argument);
+`site-kit/views.ts` (the `/signin` staff link removed; `site-kit/i18n.ts signinStaff` and `_pages.scss .signin-staff` are
+now unused — P7-C may drop them; `docs/design/copy/{signin,home}.md` still list the link — P7-E); tests: `whatsapp/
+seams.spec.ts`, `commerce/routes.spec.ts`, `platform/migration-0002.int.spec.ts`, `site/{seo,center-platform-bytes}.spec.ts`
+(the /signin fingerprints re-recorded), `auth/{route-inventory.spec,routes-of}.ts`, `scripts/test/front-door.spec.ts`;
+e2e: `admin-console`, `admin-cms`, `platform-totp` (now also in the front-door project), `route-move`, `signup` (the
+approval), `subscription-billing` (`E2E_CONSOLE_URL`), `whatsapp-settings` and `portal-admin` (their console sections),
+`playwright.config.ts` (`console-host` in DOOR_ONLY, `platform-totp` in BOTH), `e2e/helpers/platform.ts`.
+
+**For P7-B (as agreed with the coordinator):** `PublicIntakeController` is `@SiteSafe()` (collect, rum and B's
+`/csp-report`); `@SiteApi()` on the leads and signup controllers (B edited their bodies: small merge hunks for the lead);
+`e2e/helpers/stack.sh` passes `CONSOLE_HOST` / `CONSOLE_ALSO_ON_PLATFORM` to ecms-site too and `GA4_MP_URL`,
+`TIKTOK_EVENTS_URL`, `WA_GRAPH_URL` to the API when set. B also added `CONSOLE_HOST` / `CONSOLE_ALSO_ON_PLATFORM` to its
+own env block: these definitions (A's, with the cross-checks) are the source of truth — the lead dedupes. Caddy's
+marketing allowlist is exactly `MARKETING_API_PATHS` = `/api/public/*` and the exact `/api/boot` (the spec pins the
+matcher to the list): `/api/public/csp-report` passes.
+
+**For P7-C:** `deploy/caddy/common.caddy` is untouched by A (C's `media-src` lines merge cleanly); `platform.caddy`'s
+`(platform_console)` and `(platform_marketing)` import `files` and `common` like every host, so C's `mp4` and
+`media-src` reach both. `site-kit/i18n.ts signinStaff` and `.signin-staff` (scss) are unused now.
+
+**Gates (2026-10-17, on p7-a-console):** typechecks clean — shared, api, api site, web app, web site, e2e. Vitest
+(`--maxWorkers=4`, `PLATFORM_DB` = a throw-away migrated `ecms_platform_p7a`, CADDY_BIN, git safe.directory per
+process): 454 files (453 + 1 skipped), **4813 passed / 15 skipped / 0 failed** — one file (`center-site/publish.int`)
+met a 10 s hook timeout under the shared Postgres's load and passed alone (14 / 14); the first full run found the boot's
+new keys on center hosts (fixed: dd925be) and the slug scanner's `admin` / `console` / `alnour` (fixed). Script specs on
+the pinned Caddy 2.11.7: **199 passed / 4 skipped**; `caddy validate` of production's set in every platform state ×
+both center states (× with / without the console block) and of the local door in `platform_marketing`,
+`platform_site`, `platform_spa`: valid. Front door, the whole `front-door` project (center_site, `E2E_PORTAL_API=1
+E2E_WA_API=1 E2E_CHAT_API=1`, the fake Meta Graph): **with the console host 109 passed / 9 skipped / 0 failed** (the
+skips: center-site-seed, and portal-qa / whatsapp-qa, which run in their own configs); **without it
+(`E2E_CONSOLE_HOST=off`, the R1 state) 104 passed / 14 skipped / 0 failed** (the 5 more: console-host.spec, skipped by
+design). The first run with the console host met one failure, fixed: platform-totp at the door injected jsQR as an
+inline `<script>` that the production CSP blocks (now evaluated over CDP: 75456f4). Chromium on `ng serve`
+(the API without a console host, links on 4381): **full, pos, kiosk, receipt, marks 5 / 5**. Production `ng build`:
+initial **986.49 kB** (238.91 kB transferred) against 985.85 kB: +0.64 kB in the main bundle — AppContext's surface /
+isConsole / siteOrigin / consoleOrigin signals, the `consoleOnly` guard on eight routes and the restore check; no new
+chunk. `codemod-lucide --check`: the same two pre-existing findings as int (`json-widget-validators.ts`,
+`public-link-icons.spec.ts`).

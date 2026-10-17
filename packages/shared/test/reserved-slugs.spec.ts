@@ -15,8 +15,17 @@ const LIVE = ['demo', 'ibrahiemel-tatawy', 'uidemo'];
 const DIRS = ['e2e', 'apps/api/test', 'apps/api/src/cli', 'apps/api/src/db', 'scripts', 'apps/web/src/app/features/platform-admin'];
 const SLUG_LITERAL = /slug: ?['"]([a-z][a-z0-9-]{2,30})['"]/g;
 const CENTER_HOST = /\b([a-z][a-z0-9-]{2,30})\.ecms\.(?:localhost|tadreb\.live)\b/g;
-/** The platform's own host aliases (www.ecms… → 308 to the platform; the Caddy specs use it): reserved, never a center. */
-const PLATFORM_ALIASES = ['www'];
+/**
+ * The platform's own host aliases, reserved, never a center: www.ecms… (→ 308 to the platform; the Caddy specs use it)
+ * and the console's own host (Phase 7, CONSOLE_HOST: admin.ecms…; its label must be reserved — `console` is the specs'
+ * other valid choice).
+ */
+const PLATFORM_ALIASES = ['www', 'admin', 'console'];
+/**
+ * Reserved on purpose and provisioned in development only, through DEV_ALLOW_RESERVED_SLUGS (Phase 7): the showcase's
+ * example center «مركز النور التعليمي» (the marketing pages' alnour.ecms.tadreb.live). Never a live center.
+ */
+const DEV_ONLY = ['alnour'];
 
 function files(dir: string): string[] {
   const out: string[] = [];
@@ -60,7 +69,7 @@ describe('RESERVED_SLUGS', () => {
   it('never reserves a slug that fixtures, seeds or e2e hosts use', () => {
     const found = slugsInRepo();
     expect(found.size).toBeGreaterThan(3); // the scan really finds the fixtures (test, demo, uidemo, lms-test…)
-    const clashes = [...found].filter(([s]) => RESERVED_SLUGS.includes(s) && !PLATFORM_ALIASES.includes(s)).map(([s, f]) => `${s} (${f})`);
+    const clashes = [...found].filter(([s]) => RESERVED_SLUGS.includes(s) && !PLATFORM_ALIASES.includes(s) && !DEV_ONLY.includes(s)).map(([s, f]) => `${s} (${f})`);
     expect(clashes).toEqual([]);
   });
 
@@ -71,7 +80,8 @@ describe('RESERVED_SLUGS', () => {
     }
     // the example center the marketing pages show (alnour.ecms.tadreb.live) can never be a real center
     expect(RESERVED_SLUGS).toContain('alnour');
-    for (const s of PLATFORM_ALIASES) expect(RESERVED_SLUGS, s).toContain(s);
+    for (const s of [...PLATFORM_ALIASES, ...DEV_ONLY]) expect(RESERVED_SLUGS, s).toContain(s);
+    expect(LIVE.filter((s) => DEV_ONLY.includes(s))).toEqual([]);
     for (const s of RESERVED_SLUGS) expect(SLUG_RE.test(s), s).toBe(true);
     expect(new Set(RESERVED_SLUGS).size).toBe(RESERVED_SLUGS.length);
   });

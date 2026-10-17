@@ -8,6 +8,8 @@
  *   E2E_PLATFORM_EMAIL    the e2e platform DB's owner                (default admin@e2e.local, as stack.sh creates it)
  *   E2E_PLATFORM_PASSWORD                                            (default E2e#Owner2026)
  *   E2E_DOOR_ACCESS_LOG   the door's access log                      (default .tmp/e2e-stack/door/access.log)
+ *   E2E_CONSOLE_HOST      the console's own host (Phase 7)           (default admin.ecms.localhost, as stack.sh runs the API;
+ *                         `off`: the stack runs without CONSOLE_HOST, the console under the platform host's /admin)
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -34,9 +36,20 @@ function apiEnvKey(key: string): string | undefined {
 }
 
 const apiPort = Number(apiEnvKey('PORT') ?? 3300);
+const doorUrl = stripSlash(read('E2E_DOOR_URL') ?? `http://ecms.localhost:${read('ECMS_DOOR_PORT') ?? 4400}`);
+/** Phase 7: the console's own host at the door (stack.sh's CONSOLE_HOST), null with E2E_CONSOLE_HOST=off. */
+const consoleHost = read('E2E_CONSOLE_HOST') === 'off' ? null : (read('E2E_CONSOLE_HOST') ?? 'admin.ecms.localhost');
+/** The console's own origin at the door: the platform's scheme and port, the console's host. */
+const consoleOrigin = consoleHost ? (() => { const u = new URL(doorUrl); u.hostname = consoleHost; return stripSlash(u.origin); })() : doorUrl;
 
 export const DOOR = {
-  url: stripSlash(read('E2E_DOOR_URL') ?? `http://ecms.localhost:${read('ECMS_DOOR_PORT') ?? 4400}`),
+  url: doorUrl,
+  /** the console's own host (Phase 7, docs/PHASE7-PLAN.md §A), or null when the stack runs without one */
+  consoleHost,
+  /** where the console's routes live: its own host's root (`/login`, `/dashboard`), else the platform's `/admin` */
+  consoleUrl: consoleHost ? consoleOrigin : `${doorUrl}/admin`,
+  /** the origin of the console's API (sign-in, /api/platform/*): the console's own host, else the platform host */
+  consoleOrigin,
   odooUrl: stripSlash(read('E2E_ODOO_URL') ?? `http://127.0.0.1:${apiPort + 200}`),
   ownerEmail: read('E2E_PLATFORM_EMAIL') ?? 'admin@e2e.local',
   ownerPassword: read('E2E_PLATFORM_PASSWORD') ?? 'E2e#Owner2026',
@@ -59,27 +72,41 @@ export function centerAt(slug: string, platformUrl: string = DOOR.url): string {
   return stripSlash(u.toString());
 }
 
-/** Where a spec runs (playwright.config.ts project metadata): the platform URL, its owner, whether it is the door. */
+/**
+ * Where a spec runs (playwright.config.ts project metadata): the platform URL, its owner, whether it is the door; and
+ * (Phase 7) where the console lives — `consoleUrl`, the base of its routes (`${consoleUrl}/dashboard`), and
+ * `consoleOrigin`, its API's origin. At the door with a console host: http://admin.ecms.localhost:<port> for both;
+ * without one (and on the dev server): `<platform>/admin` and the platform's origin.
+ */
 export interface Target {
   platformUrl: string;
   ownerEmail: string | undefined;
   ownerPassword: string | undefined;
   door: boolean;
+  consoleUrl: string;
+  consoleOrigin: string;
 }
 
 export function target(info: TestInfo): Target {
   const m = info.project.metadata as Partial<Target>;
+  const door = m.door ?? true;
+  const platformUrl = stripSlash(m.platformUrl ?? DOOR.url);
   return {
-    platformUrl: stripSlash(m.platformUrl ?? DOOR.url),
+    platformUrl,
     ownerEmail: m.ownerEmail ?? (m.door === false ? undefined : DOOR.ownerEmail),
     ownerPassword: m.ownerPassword ?? (m.door === false ? undefined : DOOR.ownerPassword),
-    door: m.door ?? true,
+    door,
+    consoleUrl: stripSlash(m.consoleUrl ?? (door ? DOOR.consoleUrl : `${platformUrl}/admin`)),
+    consoleOrigin: stripSlash(m.consoleOrigin ?? (door ? DOOR.consoleOrigin : platformUrl)),
   };
 }
 
+/** The address-bar path of a console route (`/dashboard` → `/admin/dashboard`, or `/dashboard` on the console's host). */
+export const consolePath = (t: Pick<Target, 'consoleUrl'>, path: string): string => new URL(`${t.consoleUrl}${path === '/' ? '/' : path}`).pathname;
+
 /* ---------------------------------------------------------------- what a page does (errors, third parties) */
 
-/** Hosts a page of ours may talk to: the platform host and its centers (`*.ecms.localhost` at the door). */
+/** Hosts a page of ours may talk to: the platform host, the console's (Phase 7) and the centers (`*.ecms.localhost` at the door). */
 const firstParty = (url: string, platform: string): boolean => {
   if (/^(data|blob|about|chrome-error):/.test(url)) return true;
   const host = new URL(url).hostname;
@@ -236,13 +263,16 @@ export class Api {
 }
 
 const owners = new Map<string, Promise<Api>>();
-/** The platform owner of a target, signed in once per worker (the login throttle counts every sign-in). */
-export function ownerApi(t: Pick<Target, 'platformUrl' | 'ownerEmail' | 'ownerPassword'> = { platformUrl: DOOR.url, ownerEmail: DOOR.ownerEmail, ownerPassword: DOOR.ownerPassword }): Promise<Api> {
+/**
+ * The platform owner of a target, signed in once per worker (the login throttle counts every sign-in) — on the console's
+ * API origin (Phase 7: the console's own host at the door).
+ */
+export function ownerApi(t: Pick<Target, 'consoleOrigin' | 'ownerEmail' | 'ownerPassword'> = { consoleOrigin: DOOR.consoleOrigin, ownerEmail: DOOR.ownerEmail, ownerPassword: DOOR.ownerPassword }): Promise<Api> {
   if (!t.ownerEmail || !t.ownerPassword) throw new Error('no platform owner: set E2E_PLATFORM_EMAIL and E2E_PLATFORM_PASSWORD');
-  const key = `${t.platformUrl}|${t.ownerEmail}`;
+  const key = `${t.consoleOrigin}|${t.ownerEmail}`;
   let p = owners.get(key);
   if (!p) {
-    p = Api.login(t.platformUrl, t.ownerEmail, t.ownerPassword);
+    p = Api.login(t.consoleOrigin, t.ownerEmail, t.ownerPassword);
     p.catch(() => owners.delete(key));
     owners.set(key, p);
   }

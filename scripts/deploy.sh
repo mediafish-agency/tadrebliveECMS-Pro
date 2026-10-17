@@ -9,7 +9,10 @@
 # console's old paths to /admin, never below a release with the `admin-base-capable` marker; while it routes the
 # platform or the centers' sites to ecms-site, never to a release without dist/site/main.js; while it routes the
 # centers' sites to ecms-site (center_site), never below a release with the `center-sites` marker (the center
-# renderer). Roll Caddy back first (deploy-caddy.sh --rollback), then the code.
+# renderer); while it serves the console on its own host (Phase 7: the `"ecms_surface":"console"` mark of
+# (platform_console)), never below a release with the `console-host` marker — and after the switch the API must boot
+# that host as the console (`surface: "console"`: CONSOLE_HOST set in api.env). Roll Caddy back first
+# (deploy-caddy.sh --rollback), then the code.
 # Pre-flight (before the upload): refused while Caddy routes to an ecms-site whose unit is not installed (or SITE_SERVES=1
 # asks for a check of an ecms-site that has no unit), while the unit is installed without SITE_DATABASE_URL, while the
 # nightly backup runs (its pg_dump holds the locks a migration waits for), and for a release that stores uploaded media
@@ -27,7 +30,7 @@
 # ecms-site restarts right after the switch, not after the API's health wait: it hands out the SPA's index.html it read
 # at its start as the centers' fallback, and the previous release's index.html names chunks the new one no longer has.
 # Env: DEPLOY_HOST (root@162.243.84.124), PLATFORM_HOST (ecms.tadreb.live), PROBE_CENTER (demo.ecms.tadreb.live: a live
-# center), SITE_SERVES (1 = check ecms-site's `/` even
+# center), PROBE_CONSOLE (admin.<PLATFORM_HOST>: the console's own host), SITE_SERVES (1 = check ecms-site's `/` even
 # before Caddy routes to it, e.g. the deploy right before the M1.0 switch; it never turns the check off); for a local
 # rehearsal only (scripts/test/deploy.spec.ts): CADDY_USER (caddy: who must read FILES_DIR), ECMS_HOME
 # (/srv/ecms), API_ENV (/etc/ecms/api.env), CADDY_ADMIN (http://127.0.0.1:2019), CADDY_CONFIG (/etc/caddy/Caddyfile),
@@ -53,13 +56,13 @@ remote() { # MODE REL [NEED_FILES] — the VPS part (below). ssh joins its argum
   printf -v cmd '%q ' bash -s -- "$1" "$2" "$HOME_DIR" "${API_ENV:-/etc/ecms/api.env}" "${CADDY_ADMIN:-http://127.0.0.1:2019}" \
     "${CADDY_CONFIG:-/etc/caddy/Caddyfile}" "${API_HEALTH:-http://127.0.0.1:3000/api/public/health}" "${RUN_AS:-ecms}" \
     "${PLATFORM_HOST:-ecms.tadreb.live}" "${SITE_SERVES:-}" "${HEALTH_WAIT:-30}" "$TS" "${3:-}" "${PROBE_CENTER:-demo.ecms.tadreb.live}" \
-    "${CADDY_USER:-caddy}"
+    "${CADDY_USER:-caddy}" "${PROBE_CONSOLE:-admin.${PLATFORM_HOST:-ecms.tadreb.live}}"
   "${SSH[@]}" "$cmd" <<'REMOTE'
 set -uo pipefail
 trap '' HUP PIPE
 main() {
 MODE=$1; REL=$2; HOME_DIR=$3; API_ENV=$4; CADDY_ADMIN=$5; CADDY_CONFIG=$6; API_HEALTH=$7; RUN_AS=$8; PLATFORM=$9
-SITE_SERVES=${10}; WAIT=${11}; TS=${12}; NEED_FILES=${13}; CENTER=${14}; CADDY_USER=${15}
+SITE_SERVES=${10}; WAIT=${11}; TS=${12}; NEED_FILES=${13}; CENTER=${14}; CADDY_USER=${15}; CONSOLE_HOST=${16}
 # canonical paths: the live release is compared with release paths
 HOME_DIR=$(readlink -f "$HOME_DIR"); [ -n "$REL" ] && [ -d "$REL" ] && REL=$(readlink -f "$REL")
 CUR_LINK=$HOME_DIR/current; RELEASES=$HOME_DIR/releases
@@ -81,21 +84,24 @@ CFG=$(curl -fsS --max-time 5 "$CADDY_ADMIN/config/" 2>/dev/null || caddy adapt -
 SITE_PORT=$(sed -n 's/^SITE_PORT=//p' "$API_ENV" 2>/dev/null | tail -1 | tr -d '\r"'); SITE_PORT=${SITE_PORT:-3001}
 if [ -z "$CFG" ]; then
   # unknown: the floors assume the worst
-  echo "! WARN the live Caddy config could not be read: assuming the /admin redirects and the ecms-site routes are on"
-  REDIRECTS=1; TO_SITE=1; TO_CENTERS=1
+  echo "! WARN the live Caddy config could not be read: assuming the /admin redirects, the ecms-site routes and the console's host are on"
+  REDIRECTS=1; TO_SITE=1; TO_CENTERS=1; CONSOLE=1; CONSOLE_SEEN=0
 else
   REDIRECTS=0; case $CFG in *'"/admin{http.request.uri}"'*) REDIRECTS=1 ;; esac
   # the platform_site snippet marks its ecms-site route (vars ecms_upstream site), center_site its own (vars
   # ecms_upstream center), whatever port they dial; a set dialing ecms-site unmarked is the platform's (before Phase 3)
   TO_CENTERS=0; case $CFG in *'"ecms_upstream":"center"'*) TO_CENTERS=1 ;; esac
   TO_SITE=0; case $CFG in *'"ecms_upstream":"site"'*) TO_SITE=1 ;; esac
+  # Phase 7: (platform_console) marks its set (vars ecms_surface console): the console on its own host
+  CONSOLE=0; case $CFG in *'"ecms_surface":"console"'*) CONSOLE=1 ;; esac
+  CONSOLE_SEEN=$CONSOLE
   if [ "$TO_CENTERS" = 0 ]; then case $CFG in *"\"dial\":\"127.0.0.1:$SITE_PORT\""*) TO_SITE=1 ;; esac; fi
 fi
 SERVES=$TO_SITE; [ "$SITE_SERVES" = 1 ] && SERVES=1
 # Caddy routes something to ecms-site: the platform, the centers' sites, or both
 NEEDS_SITE=0; { [ "$TO_SITE" = 1 ] || [ "$TO_CENTERS" = 1 ]; } && NEEDS_SITE=1
 SITE_UNIT=0; systemctl cat ecms-site >/dev/null 2>&1 && SITE_UNIT=1
-echo "live Caddy: /admin redirects $([ $REDIRECTS = 1 ] && echo on || echo off), platform → ecms-site $([ $TO_SITE = 1 ] && echo on || echo off), center sites → ecms-site $([ $TO_CENTERS = 1 ] && echo on || echo off); ecms-site unit $([ $SITE_UNIT = 1 ] && echo installed || echo 'not installed')"
+echo "live Caddy: /admin redirects $([ $REDIRECTS = 1 ] && echo on || echo off), platform → ecms-site $([ $TO_SITE = 1 ] && echo on || echo off), center sites → ecms-site $([ $TO_CENTERS = 1 ] && echo on || echo off), console host $([ $CONSOLE = 1 ] && echo on || echo off); ecms-site unit $([ $SITE_UNIT = 1 ] && echo installed || echo 'not installed')"
 # the unit drops DB_PASSWORD: without SITE_DATABASE_URL ecms-site cannot reach its database (key name only, never a value)
 if [ "$SITE_UNIT" = 1 ] && ! grep -Eq '^SITE_DATABASE_URL=.' "$API_ENV" 2>/dev/null; then
   echo "REFUSED: the ecms-site unit is installed, but $API_ENV sets no SITE_DATABASE_URL (docs/OPS.md §12.2): nothing changed"; exit 1
@@ -121,6 +127,10 @@ floor() {
   fi
   if [ "$NEEDS_SITE" = 1 ] && [ "$SITE_UNIT" = 0 ]; then
     echo "REFUSED: Caddy routes $(routed) to ecms-site, but its unit is not installed (docs/OPS.md §12.2)"; return 1
+  fi
+  # Phase 7: an older API answers the console's host as an unknown center (and the marketing host's /admin 308s there)
+  if [ "$CONSOLE" = 1 ] && ! grep -Eqs '^markers=(.* )?console-host( |$)' "$1/VERSION"; then
+    echo "REFUSED: $1 is below the console-host marker while Caddy serves the console on its own host: roll Caddy back first (docs/OPS.md §5, §4.8)"; return 1
   fi
   return 0
 }
@@ -158,6 +168,15 @@ activate() {
     case $got in
       "200 text/html"*) echo "ecms-site serves $PLATFORM/ (200 HTML)" ;;
       *) echo "ecms-site does NOT serve $PLATFORM/: HTTP ${got:-no answer}"; return 1 ;;
+    esac
+  fi
+  # Phase 7: Caddy serves the console on its own host — the API must boot it as the console (CONSOLE_HOST in api.env);
+  # else the console is unreachable (the marketing host's /admin 308s there)
+  if [ "$CONSOLE_SEEN" = 1 ]; then
+    local boot; boot=$(curl -sS --max-time 10 -H "Host: $CONSOLE_HOST" "${API_HEALTH%/api/public/health}/api/boot" 2>/dev/null || true)
+    case $boot in
+      *'"surface":"console"'*) echo "ecms-api boots $CONSOLE_HOST as the console" ;;
+      *) echo "ecms-api does NOT boot $CONSOLE_HOST as the console (CONSOLE_HOST in $API_ENV?): $(printf '%s' "$boot" | head -c 200)"; return 1 ;;
     esac
   fi
   # the centers' sites: a center's published home, or (no site) the SPA's index.html of THIS release, byte for byte

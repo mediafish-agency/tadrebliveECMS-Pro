@@ -31,10 +31,13 @@ describe('the webhook path', () => {
     expect(isPublicPath('/api/public/wa/hook/')).toBe(false);
     expect(isPublicPath('/api/public/wa/hook')).toBe(false);
     expect(isPublicPath('/api/public/wa')).toBe(false);
-    expect(classifyRequest(`/api/public/wa/hook/${KEY}`, 'center1.ecms.localhost', 'ecms.localhost')).toBe('public');
-    expect(classifyRequest(`/api/public/wa/hook/${KEY}`, 'ecms.localhost', 'ecms.localhost')).toBe('public');
+    // Phase 7: classifyRequest answers {kind, surface}; with a console host the webhook stays public on every host too
+    const P = { platformHost: 'ecms.localhost' };
+    expect(classifyRequest(`/api/public/wa/hook/${KEY}`, 'center1.ecms.localhost', P).kind).toBe('public');
+    expect(classifyRequest(`/api/public/wa/hook/${KEY}`, 'ecms.localhost', P).kind).toBe('public');
+    expect(classifyRequest(`/api/public/wa/hook/${KEY}`, 'ecms.localhost', { ...P, consoleHost: 'admin.ecms.localhost' })).toEqual({ kind: 'public', surface: null });
     for (const p of ['/api/public/health', '/api/public/collect', '/api/public/rum', '/api/public/billing/odoo-events', '/internal/tls-ask']) expect(isPublicPath(p), p).toBe(true);
-    expect(classifyRequest('/api/public/receipts/x', 'center1.ecms.localhost', 'ecms.localhost')).toBe('tenant');
+    expect(classifyRequest('/api/public/receipts/x', 'center1.ecms.localhost', P).kind).toBe('tenant');
   });
 
   it('its key and Meta\'s verify token never reach a log line', () => {

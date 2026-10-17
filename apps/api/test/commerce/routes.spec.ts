@@ -46,9 +46,10 @@ describe('commerce route guards', () => {
     }
   });
 
-  it('public routes: the platform host for signup, find-center, leads and plans; any host for collect, rum and the form token', () => {
+  it('public routes: the marketing host for signup, find-center, leads and plans; any host for collect, rum and the form token', () => {
+    // Phase 7 (§A.2): @SiteApi() — the marketing host (the platform host), never the console's own host
     for (const c of [SignupController, FindCenterController, PublicLeadsController, PublicPlansController]) {
-      for (const m of methods(c)) expect(meta(c, m), `${c.name}.${m}`).toEqual({ kind: 'platform', isPublic: true, perm: null });
+      for (const m of methods(c)) expect(meta(c, m), `${c.name}.${m}`).toEqual({ kind: 'site', isPublic: true, perm: null });
     }
     for (const c of [PublicIntakeController, FormTokenController]) {
       for (const m of methods(c)) expect(meta(c, m), `${c.name}.${m}`).toEqual({ kind: 'any', isPublic: true, perm: null });

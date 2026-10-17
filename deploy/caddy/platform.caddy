@@ -1,10 +1,14 @@
-# The platform host (ecms.tadreb.live; ecms.localhost on the front door), docs/SAAS-DESIGN.md §1.2. Two states, the
-# same six arguments (common.caddy); the importing file picks one with ONE word — the "M1.0 switch" (docs/OPS.md §4.2):
-#   platform_spa   Release 0 behaviour: the SPA answers every page. Code with ecms-site can be live behind it.
-#   platform_site  M1.0 and later: the marketing site (ecms-site) at the root, the console at /admin, its old paths
-#                  308 → /admin{uri}. Needs the admin-base-capable release live and ecms-site serving (docs/OPS.md).
-# The path lists mirror @ecms/shared site/paths.ts (SPA_ROOT_PATHS, LEGACY_CONSOLE_PATHS); scripts/test/caddy.spec.ts
-# keeps them equal.
+# The platform host (ecms.tadreb.live; ecms.localhost on the front door), docs/SAAS-DESIGN.md §1.2. Three states; the
+# importing file picks one on the platform block — the "M1.0 switch" (docs/OPS.md §4.2) and the console switch (§4.8):
+#   platform_spa        Release 0 behaviour: the SPA answers every page. Code with ecms-site can be live behind it.
+#   platform_site       M1.0 and later: the marketing site (ecms-site) at the root, the console at /admin, its old paths
+#                       308 → /admin{uri}. Needs the admin-base-capable release live and ecms-site serving (docs/OPS.md).
+#   platform_marketing  Phase 7: the console on its own host (platform_console, below): the marketing host keeps only
+#                       the marketing site, the signup wizard, the download page and Caddy's API allowlist. A seventh
+#                       argument: the console's origin. Needs the console-host release live (docs/OPS.md §4.8).
+# The console's own host (CONSOLE_HOST, admin.ecms.tadreb.live): platform_console, the same six arguments.
+# The path lists mirror @ecms/shared site/paths.ts (SPA_ROOT_PATHS, LEGACY_CONSOLE_PATHS, MARKETING_SPA_PATHS,
+# MARKETING_API_PATHS, CONSOLE_MOVED_PATHS); scripts/test/caddy.spec.ts keeps them equal.
 
 (platform_spa) {
 	import common
@@ -49,6 +53,146 @@
 	# ecms-site down (Caddy raised 502/503/504 itself: no answer within 2 s): the static fallback page, 503. An error
 	# the site answers itself (its 404 / 500 / 503 pages) passes through untouched, and so does any API error. Error
 	# routes run without the site's header directives (common.caddy), so the page's headers are all set here.
+	handle_errors 502 503 504 {
+		@siteDown vars ecms_upstream site
+		handle @siteDown {
+			root * {args[5]}
+			rewrite * /site-fallback.html
+			header {
+				Cache-Control "no-store"
+				Retry-After "30"
+				Strict-Transport-Security "max-age=31536000"
+				X-Robots-Tag "noindex"
+				X-Content-Type-Options "nosniff"
+				X-Frame-Options "DENY"
+				Referrer-Policy "strict-origin"
+				Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+				-Server
+			}
+			file_server {
+				status 503
+			}
+		}
+	}
+}
+
+# ── Phase 7 (docs/PHASE7-PLAN.md §A.4, docs/OPS.md §4.8): the console on its own host ──
+
+# The console's own host (CONSOLE_HOST): the API, the draft preview (the CMS editor's frame and its share links), the
+# media, the installers and the SPA at the ROOT (an admin-base-capable release runs at / as under /admin). Never
+# indexed; no window of another origin keeps a handle on it (COOP). Old bookmarks of /admin and /admin/* 308 to the
+# same path without the prefix. The `vars` line marks the set for the deploy floors (scripts/deploy.sh,
+# deploy-caddy.sh: `"ecms_surface":"console"`).
+(platform_console) {
+	vars ecms_surface console
+	import common
+	import api {args[0]}
+	import preview {args[0]}
+	import files {args[3]}
+	import downloads {args[4]}
+	import robots_disallow
+	# `>`: set after the upstream answered, replacing any value of its own — exactly one, on every answer (the API's
+	# helmet sends its own COOP, the preview its own X-Robots-Tag)
+	header >X-Robots-Tag "noindex, nofollow"
+	header >Cross-Origin-Opener-Policy "same-origin"
+
+	@consoleOldBase path /admin /admin/*
+	# `route`: the rewrite first, then the redirect (in a plain handle Caddy would sort redir before uri)
+	handle @consoleOldBase {
+		route {
+			uri path_regexp ^/admin(/|$) /
+			redir * {uri} 308
+		}
+	}
+
+	import spa {args[2]}
+}
+
+# The platform host once the console moved: platform_site without the console (/admin*) and without /subscription,
+# with {args[6]} = the console's origin (https://admin.ecms.tadreb.live). Ad pixels may run on these pages later
+# (consent first): nothing here may lead to a console session.
+(platform_marketing) {
+	vars ecms_surface marketing
+	import common
+	import preview {args[0]}
+	import files {args[3]}
+	import downloads {args[4]}
+
+	# No service worker on this origin: a registration fetches its script with `Service-Worker: script` (a worker would
+	# outlive the page and intercept the signup wizard). Whatever the path; before every route that can answer a script
+	# (the build's files, the API, ecms-site — Caddy sorts the path-only routes before it: /__site, the preview's HTML,
+	# the installers, /files' images, none of them a script).
+	@swScript header Service-Worker script
+	handle @swScript {
+		header Cache-Control "no-store"
+		respond 403
+	}
+
+	# The API: only the marketing site's endpoints (MARKETING_API_PATHS: /api/public/* and the exact /api/boot); every
+	# other /api/* — sign-in, refresh, the engine, the console API, the SSE stream — is a 404 here, before the API's own
+	# route-kind 404 (two layers). Matchers see the cleaned path but the proxy forwards it as sent: a path with a dot
+	# segment as sent (/api/x/../public/…, %2e%2e) is a 404 too, so what the API receives is what was allowed.
+	handle /api/* {
+		@apiDotSegment expression `{http.request.uri.path}.matches('(^|/)\\.\\.?(/|$)')`
+		handle @apiDotSegment {
+			header Cache-Control "no-store"
+			respond 404
+		}
+		@marketingApi path /api/public/* /api/boot
+		handle @marketingApi {
+			# WhatsApp Business (Phase 5): Meta's webhook carries a center's hook key in its path — never in the access log
+			@waHook path /api/public/wa/hook/*
+			log_skip @waHook
+			request_body {
+				max_size 12MB
+			}
+			reverse_proxy {args[0]}
+		}
+		handle {
+			header Cache-Control "no-store"
+			respond 404
+		}
+	}
+
+	# The signup wizard holds its token, the OTP flow and the handoff URL in memory: no other window keeps a handle on it
+	@signupPages path /signup*
+	header @signupPages Cross-Origin-Opener-Policy "same-origin"
+
+	# The console moved to {args[6]}: its old mount point and its legacy root paths (CONSOLE_MOVED_PATHS) 308 there — /admin
+	# → /, /admin/<x> → /<x>, a legacy path as it is, the query kept — and the old refresh cookie of this host is cleared on
+	# the way (host-only: only this host can clear it; `ecms_rt` is its plain-http name on the front door).
+	@consoleMoved path /admin /admin/* /login /m/* /centers/* /settings/* /notifications* /attendance* /reminders* /lms /lms/*
+	handle @consoleMoved {
+		header +Set-Cookie "__Host-ecms_rt=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Strict"
+		header +Set-Cookie "ecms_rt=; Max-Age=0; Path=/; HttpOnly; SameSite=Strict"
+		header Cache-Control "no-store"
+		# `route`: the rewrite first, then the redirect (in a plain handle Caddy would sort redir before uri)
+		route {
+			uri path_regexp ^/admin(/|$) /
+			redir * {args[6]}{uri} 308
+		}
+	}
+
+	# The SPA's pages left here (MARKETING_SPA_PATHS: the signup wizard, the desktop app's page; the exact /downloads)
+	@marketingSpa path /signup /signup/* /download /downloads
+	handle @marketingSpa {
+		root * {args[2]}
+		header Cache-Control "no-cache"
+		rewrite * /index.html
+		file_server
+	}
+	import assets {args[2]}
+
+	# Everything else, `/` included, is the marketing site, exactly as in platform_site (its fallback page included)
+	handle {
+		vars ecms_upstream site
+		reverse_proxy {args[1]} {
+			lb_try_duration 2s
+			transport http {
+				response_header_timeout 15s
+			}
+		}
+	}
 	handle_errors 502 503 504 {
 		@siteDown vars ecms_upstream site
 		handle @siteDown {

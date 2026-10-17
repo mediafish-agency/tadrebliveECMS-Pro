@@ -40,7 +40,8 @@ export const appConfig: ApplicationConfig = {
       },
       loader: TranslocoHttpLoader,
     }),
-    // Boot: host context (platform vs center) → silent session restore → language.
+    // Boot: host context (platform vs center, the platform's surface) → silent session restore (never on the marketing
+    // host after the console moved) → language.
     provideAppInitializer(async () => {
       const i18n = inject(I18nService);
       const ctx = inject(AppContext);
@@ -54,6 +55,9 @@ export const appConfig: ApplicationConfig = {
       }
       await ctx.load();
       if (isSessionFreePath(location.pathname)) return;
+      // Phase 7: the marketing host after the console moved — no session exists there (its API answers no auth route),
+      // so /download and the rest start without one
+      if (ctx.surface() === 'site') return;
       if (await auth.tryRestore()) {
         const lang = auth.user()?.settings?.lang;
         if (lang) i18n.setLang(lang);

@@ -156,7 +156,7 @@ describe.skipIf(!up)('platform migration 0002_sales_cms (integration)', () => {
     const pdb = drizzle({ client: db });
     const warned: string[] = [];
     const findings = await runStartupChecks(pdb as never, { warn: (m: string) => warned.push(m) });
-    expect(findings).toEqual({ reservedSlugs: [], withoutSubscription: ['late-center'] });
+    expect(findings).toEqual({ reservedSlugs: [], withoutSubscription: ['late-center'], consoleHost: [] }); // Phase 7: no CONSOLE_HOST here
     expect(warned).toHaveLength(1);
     // a second boot bumps the same open alert instead of adding one
     await runStartupChecks(pdb as never, { warn: () => undefined });

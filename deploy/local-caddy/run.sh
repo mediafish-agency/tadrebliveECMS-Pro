@@ -15,7 +15,10 @@
 #   ECMS_FILES      uploaded media (FILES_DIR of apps/api/.env, relative to apps/api; else apps/api/.data/files)
 #   ECMS_DOWNLOADS  desktop installers (.tmp/front-door/downloads, created empty)
 #   ECMS_STATIC     the static pages (deploy/caddy/static)
-#   ECMS_PLATFORM   platform_site (M1.0: ecms-site at the root) or platform_spa (Release 0)
+#   ECMS_PLATFORM   platform_marketing (Phase 7: the console on admin.ecms.localhost), platform_site (M1.0: ecms-site at
+#                   the root, the console under /admin) or platform_spa (Release 0); default: production's, read from
+#                   deploy/Caddyfile's platform block — the door mirrors what ships
+#   ECMS_CONSOLE_ORIGIN  where platform_marketing's console paths 308 to (http://admin.ecms.localhost:<ECMS_DOOR_PORT>)
 #   ECMS_CENTER     center_site (Phase 3: the centers' SITE_PATHS → ecms-site, fail-open to the SPA) or center (Release 0);
 #                   default: production's, the word in deploy/Caddyfile's (centers) — the door mirrors what ships
 #   ECMS_MEDIA_ORIGIN  the media CDN's origin the SPA's CSP allows in img-src (empty: today's policy); production's comes
@@ -55,7 +58,10 @@ export ECMS_WEB=${ECMS_WEB:-$ROOT/apps/web/dist/web/browser}
 export ECMS_FILES=${ECMS_FILES:-${FILES:-$ROOT/apps/api/.data/files}}
 export ECMS_DOWNLOADS=${ECMS_DOWNLOADS:-$STATE/downloads}
 export ECMS_STATIC=${ECMS_STATIC:-$ROOT/deploy/caddy/static}
-export ECMS_PLATFORM=${ECMS_PLATFORM:-platform_site}
+# the platform's state production ships (docs/OPS.md §4.8): `import prod_marketing` = platform_marketing, else the word
+PROD_PLATFORM=$(awk '/^ecms\.tadreb\.live \{/{on=1; next} on && /^\}/{exit} on && /^\timport prod_marketing$/{print "platform_marketing"; exit} on && /^\timport prod platform_(spa|site)$/{print $3; exit}' "$ROOT/deploy/Caddyfile")
+export ECMS_PLATFORM=${ECMS_PLATFORM:-${PROD_PLATFORM:-platform_site}}
+export ECMS_CONSOLE_ORIGIN=${ECMS_CONSOLE_ORIGIN:-http://admin.ecms.localhost:$ECMS_DOOR_PORT}
 # the centers' state production ships (docs/OPS.md §4.7): the door follows the switch when it flips
 PROD_CENTERS=$(sed -n 's/^\timport prod \(center_site\|center\)$/\1/p' "$ROOT/deploy/Caddyfile" | head -1)
 export ECMS_CENTER=${ECMS_CENTER:-${PROD_CENTERS:-center}}
@@ -65,7 +71,7 @@ export ECMS_ACCESS_LOG=$STATE/access.log
 export XDG_DATA_HOME=$STATE/xdg-data XDG_CONFIG_HOME=$STATE/xdg-config
 
 if [[ $MODE == --print-env ]]; then
-  env | grep -E '^ECMS_(DOOR_PORT|API|SITE|WEB|FILES|DOWNLOADS|STATIC|PLATFORM|CENTER|ACCESS_LOG|MEDIA_ORIGIN|MEDIA_CDN)=' | sort; exit 0
+  env | grep -E '^ECMS_(DOOR_PORT|API|SITE|WEB|FILES|DOWNLOADS|STATIC|PLATFORM|CONSOLE_ORIGIN|CENTER|ACCESS_LOG|MEDIA_ORIGIN|MEDIA_CDN)=' | sort; exit 0
 fi
 
 CADDY=${CADDY_BIN:-}
@@ -75,7 +81,10 @@ CADDY=${CADDY_BIN:-}
 fail() { echo "front door: $*" >&2; exit 1; }
 [[ $ECMS_DOOR_PORT =~ ^[0-9]+$ ]] || fail "ECMS_DOOR_PORT must be a port"
 for v in ECMS_API ECMS_SITE; do [[ ${!v} =~ ^[A-Za-z0-9.-]+:[0-9]+$ ]] || fail "$v must be host:port (got '${!v}')"; done
-[[ $ECMS_PLATFORM == platform_site || $ECMS_PLATFORM == platform_spa ]] || fail "ECMS_PLATFORM: platform_site or platform_spa"
+[[ $ECMS_PLATFORM == platform_marketing || $ECMS_PLATFORM == platform_site || $ECMS_PLATFORM == platform_spa ]] ||
+  fail "ECMS_PLATFORM: platform_marketing, platform_site or platform_spa"
+# pasted into the Caddyfile as it is read (a 308's target): an http(s) origin, nothing else
+[[ $ECMS_CONSOLE_ORIGIN =~ ^https?://[a-z0-9.-]+(:[0-9]{1,5})?$ ]] || fail "ECMS_CONSOLE_ORIGIN must be an http(s) origin (got '$ECMS_CONSOLE_ORIGIN')"
 [[ $ECMS_CENTER == center_site || $ECMS_CENTER == center ]] || fail "ECMS_CENTER: center_site or center"
 # pasted into the Caddyfile as it is read: ECMS_MEDIA_ORIGIN a bare origin (a CSP source); ECMS_MEDIA_CDN an origin,
 # optionally followed by the media prefix's path (lowercase segments: no quote, space, brace, dot, // or trailing /)
@@ -92,7 +101,7 @@ CONF=$ROOT/deploy/local-caddy/Caddyfile
 if [[ $MODE == --validate ]]; then exec "$CADDY" validate --config "$CONF" --adapter caddyfile; fi
 
 if (exec 3<>"/dev/tcp/127.0.0.1/$ECMS_DOOR_PORT") 2>/dev/null; then fail "port $ECMS_DOOR_PORT is taken"; fi
-echo "front door: http://ecms.localhost:$ECMS_DOOR_PORT ($ECMS_PLATFORM) and http://<slug>.ecms.localhost:$ECMS_DOOR_PORT ($ECMS_CENTER) → API $ECMS_API, site $ECMS_SITE, web $ECMS_WEB"
+echo "front door: http://ecms.localhost:$ECMS_DOOR_PORT ($ECMS_PLATFORM), http://admin.ecms.localhost:$ECMS_DOOR_PORT (the console) and http://<slug>.ecms.localhost:$ECMS_DOOR_PORT ($ECMS_CENTER) → API $ECMS_API, site $ECMS_SITE, web $ECMS_WEB"
 if [[ $MODE != --background ]]; then exec "$CADDY" run --config "$CONF" --adapter caddyfile; fi
 
 "$CADDY" run --config "$CONF" --adapter caddyfile </dev/null >"$STATE/caddy.log" 2>&1 &

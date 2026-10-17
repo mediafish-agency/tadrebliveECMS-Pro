@@ -49,11 +49,14 @@ describe('deploy/site-check.mjs: the site key', () => {
   });
 });
 
-describe('scripts/release.sh: the center-sites marker (docs/OPS.md §3)', () => {
+describe('scripts/release.sh: the center-sites and console-host markers (docs/OPS.md §3)', () => {
   it('is stamped exactly when the build has the center renderer (api/dist/site-kit/blocks/center/*.js), beside admin-base-capable', () => {
     const release = readFileSync(join(ROOT, 'scripts/release.sh'), 'utf8');
     const lines = release.split('\n').filter((l) => /^MARKERS(\+)?=|MARKERS\+=/.test(l) || l.includes('MARKERS+=('));
-    expect(lines).toEqual(['MARKERS=(admin-base-capable)', "compgen -G 'apps/api/dist/site-kit/blocks/center/*.js' >/dev/null && MARKERS+=(center-sites)"]);
+    expect(lines).toEqual([
+      'MARKERS=(admin-base-capable)', "compgen -G 'apps/api/dist/site-kit/blocks/center/*.js' >/dev/null && MARKERS+=(center-sites)",
+      "grep -qs 'CONSOLE_HOST' apps/api/dist/core/tenancy/console-host.js && MARKERS+=(console-host)",
+    ]);
     // the two lines run as release.sh runs them (set -euo pipefail), from a build without and with the renderer
     const dir = mkdtempSync(join(tmpdir(), 'ecms-release-'));
     try {
@@ -68,9 +71,26 @@ describe('scripts/release.sh: the center-sites marker (docs/OPS.md §3)', () => 
       r = markers();
       expect(r.stdout).toBe('markers=admin-base-capable center-sites\n');
       expect(/^markers=(.* )?center-sites( |$)/m.test(r.stdout)).toBe(true); // what deploy.sh and deploy-caddy.sh grep for
+      // Phase 7: console-host when the build's console-host module reads CONSOLE_HOST (an empty file is no such build)
+      mkdirSync(join(dir, 'apps/api/dist/core/tenancy'), { recursive: true });
+      writeFileSync(join(dir, 'apps/api/dist/core/tenancy/console-host.js'), 'export {};\n');
+      expect(markers().stdout).toBe('markers=admin-base-capable center-sites\n');
+      writeFileSync(join(dir, 'apps/api/dist/core/tenancy/console-host.js'), 'export const consoleOrigin = (e) => e.CONSOLE_HOST ? 1 : null;\n');
+      r = markers();
+      expect(r.stdout).toBe('markers=admin-base-capable center-sites console-host\n');
+      expect(/^markers=(.* )?console-host( |$)/m.test(r.stdout)).toBe(true);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it('the console-host marker\'s source exists and reads CONSOLE_HOST (the build stamps it from it)', () => {
+    expect(readFileSync(join(ROOT, 'apps/api/src/core/tenancy/console-host.ts'), 'utf8')).toContain('CONSOLE_HOST');
+  });
+
+  it('the web build must hold site-tags.js once its source exists (Phase 7: the consent-gated tags)', () => {
+    const release = readFileSync(join(ROOT, 'scripts/release.sh'), 'utf8');
+    expect(release).toContain('[[ ! -f apps/web/src/site/site-tags.js || -f apps/web/dist/web/browser/site-tags.js ]] ||');
   });
 });
 
@@ -178,6 +198,11 @@ interface ReleaseOpts {
   media?: boolean;
   /** what ecms-site answers a center host's `/` with: its fallback (this release's index.html), or another build's */
   centerIndex?: 'release' | 'stale';
+  /**
+   * Phase 7: how the API boots the console's host (admin.ecms.localhost): as the console (CONSOLE_HOST set; default), or
+   * as an unknown center (404: CONSOLE_HOST unset in api.env)
+   */
+  consoleBoot?: 'console' | 'none';
   /** the API answers its health check only after this long (ms) */
   apiDelayMs?: number;
 }
@@ -190,7 +215,7 @@ describe('scripts/deploy.sh, rehearsed on a temp "VPS"', { timeout: 60_000 }, ()
   let sitePort = 0;
   let admin: Server;
   /** what Caddy's admin API answers: the live config's markers, or an error */
-  const caddy = { redirects: false, toSite: false, toCenters: false, down: false };
+  const caddy = { redirects: false, toSite: false, toCenters: false, console: false, down: false };
   /** the "VPS"'s api.env (key names the scripts read; SITE_DATABASE_URL is a placeholder, never connected to) */
   const ENV = (o: { siteDb?: boolean; files?: string | null } = {}) =>
     `SITE_PORT=${sitePort}\nFAKE_API_PORT=${apiPort}\nECMS_SECRET_KEY=${SECRET}\nBIND=127.0.0.1\n` +
@@ -214,6 +239,8 @@ describe('scripts/deploy.sh, rehearsed on a temp "VPS"', { timeout: 60_000 }, ()
         caddy.toSite ? '{"handler":"vars","ecms_upstream":"site"},{"handler":"reverse_proxy","upstreams":[{"dial":"127.0.0.1:3001"}]}' : '',
         // deploy/caddy/center.caddy (center_site): the centers' SITE_PATHS, marked
         caddy.toCenters ? '{"handler":"vars","ecms_upstream":"center"},{"handler":"reverse_proxy","upstreams":[{"dial":"127.0.0.1:3001"}]}' : '',
+        // Phase 7: deploy/caddy/platform.caddy (platform_console) marks the console's own block
+        caddy.console ? '{"handler":"vars","ecms_surface":"console"}' : '',
         '{"handler":"reverse_proxy","upstreams":[{"dial":"127.0.0.1:3000"}]}',
       ].filter(Boolean);
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(`{"apps":{"http":{"servers":{"srv0":{"routes":[${routes.join(',')}]}}}}}`);
@@ -264,7 +291,7 @@ esac
   });
 
   beforeEach(() => {
-    Object.assign(caddy, { redirects: false, toSite: false, toCenters: false, down: false });
+    Object.assign(caddy, { redirects: false, toSite: false, toCenters: false, console: false, down: false });
     rmSync(join(dir, 'systemctl.log'), { force: true });
   });
 
@@ -279,7 +306,14 @@ esac
     writeFileSync(join(at, 'web/index.html'), `<!doctype html><script src="main-${at.split('/').pop()}.js"></script><ecms-root></ecms-root>`);
     writeFileSync(join(api, 'main.js'), `import { createServer } from 'node:http';
 import { writeFileSync } from 'node:fs';
-setTimeout(() => createServer((req, res) => res.writeHead(${o.healthy === false ? 500 : 200}).end('{"ok":${o.healthy !== false}}'))
+setTimeout(() => createServer((req, res) => {
+  // Phase 7: the boot of the console's host (apps/api/src/auth/boot.controller.ts)
+  if (req.url === '/api/boot') {
+    if (req.headers.host === 'admin.ecms.localhost' && ${o.consoleBoot !== 'none'}) return void res.writeHead(200).end('{"kind":"platform","surface":"console"}');
+    return void res.writeHead(404).end('{"code":"tenant_not_found"}');
+  }
+  res.writeHead(${o.healthy === false ? 500 : 200}).end('{"ok":${o.healthy !== false}}');
+})
   .listen(Number(process.env.FAKE_API_PORT), '127.0.0.1', () => writeFileSync(process.env.FAKE + '/api-listening', String(Date.now()))), ${o.apiDelayMs ?? 0});\n`);
     // the migrations: each run logged with the release it ran from (its working directory) and its arguments
     writeFileSync(join(api, 'cli/migrate.js'), `import { appendFileSync } from 'node:fs';
@@ -377,7 +411,7 @@ createServer((req, res) => {
   it('the first deploy: no live release, no ecms-site unit → the API is health-checked, the site skipped', async () => {
     const r = await run(['--skip-build'], { site: 503 });
     expect(r.status, r.out).toBe(0);
-    expect(r.out).toContain('live Caddy: /admin redirects off, platform → ecms-site off, center sites → ecms-site off; ecms-site unit not installed');
+    expect(r.out).toContain('live Caddy: /admin redirects off, platform → ecms-site off, center sites → ecms-site off, console host off; ecms-site unit not installed');
     expect(r.out).toContain('ecms-api healthy');
     expect(current()).toBe(newest());
     expect(calls()).toEqual(['cat ecms-site', 'is-active ecms-backup', 'cat ecms-site', 'restart ecms-api']);
@@ -782,6 +816,44 @@ createServer((req, res) => {
     expect(current()).not.toBe(live);
   });
 
+  it('floors (Phase 7): while Caddy serves the console on its own host, never below console-host; a deploy whose API does not boot that host as the console is rolled back', async () => {
+    const live = current();
+    writeFileSync(join(live, 'VERSION'), readFileSync(join(live, 'VERSION'), 'utf8').replace(/^markers=.*$/m, 'markers=admin-base-capable console-host'));
+    existing('20200101000007', { markers: 'admin-base-capable' });
+    existing('20200101000008', { markers: 'admin-base-capable console-host' });
+    caddy.console = true;
+    let r = await run(['--rollback', '20200101000007']);
+    expect(r.status).toBe(1);
+    expect(r.out).toContain('console host on');
+    expect(r.out).toContain('is below the console-host marker while Caddy serves the console on its own host: roll Caddy back first');
+    expect(current()).toBe(live);
+    expect(calls().filter((c) => c.startsWith('restart'))).toEqual([]);
+    // a release with the marker: allowed, and the console host's boot checked after the switch
+    r = await run(['--rollback', '20200101000008']);
+    expect(r.status, r.out).toBe(0);
+    expect(r.out).toContain('ecms-api boots admin.ecms.localhost as the console');
+    // a deploy whose API answers the console's host as an unknown center (CONSOLE_HOST lost from api.env): rolled back
+    const before = current();
+    const lost = await run(['--skip-build'], { markers: 'admin-base-capable console-host', consoleBoot: 'none' });
+    expect(lost.status).toBe(1);
+    expect(lost.out).toContain('ecms-api does NOT boot admin.ecms.localhost as the console (CONSOLE_HOST in');
+    expect(lost.out).toContain('rolled back');
+    expect(current()).toBe(before);
+    const ok = await run(['--skip-build'], { markers: 'admin-base-capable console-host' });
+    expect(ok.status, ok.out).toBe(0);
+    expect(ok.out).toContain('ecms-api boots admin.ecms.localhost as the console');
+    const deployed = current();
+    // Caddy rolled back first (no console block): below the marker is fine again, and no console check runs (the
+    // deploys above may have pruned the older release: made again)
+    caddy.console = false;
+    if (!existsSync(join(vps, 'releases', '20200101000007'))) existing('20200101000007', { markers: 'admin-base-capable' });
+    r = await run(['--rollback', '20200101000007']);
+    expect(r.status, r.out).toBe(0);
+    expect(r.out).not.toContain('as the console');
+    expect((await run(['--rollback', deployed.split('/').pop()!])).status).toBe(0);
+    for (const ts of ['20200101000007', '20200101000008']) rmSync(join(vps, 'releases', ts), { recursive: true, force: true });
+  });
+
   it('an unreadable Caddy config: the floors assume the worst', async () => {
     caddy.down = true;
     // a release below the marker (the deploys above may have pruned the one the floor test made)
@@ -796,6 +868,12 @@ createServer((req, res) => {
     expect(c.status).toBe(1);
     expect(c.out).toContain('below the center-sites marker');
     rmSync(centerless, { recursive: true });
+    // ...and the console-host one (Phase 7)
+    const consoleless = existing('20200101000009', { markers: 'admin-base-capable center-sites' });
+    const k = await run(['--rollback', '20200101000009']);
+    expect(k.status).toBe(1);
+    expect(k.out).toContain('below the console-host marker');
+    rmSync(consoleless, { recursive: true });
   });
 
   it('the connection drops during the switch: the VPS part still runs to the end (checks included) and logs it', async () => {

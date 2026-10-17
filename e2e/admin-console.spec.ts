@@ -1,5 +1,5 @@
 /**
- * The platform console under /admin (docs/SAAS-DESIGN.md §1.3, §4.6, §5.6; platform-perms.ts roles), on the front door
+ * The platform console (under /admin, or on its own host — Phase 7: t.consoleUrl) (docs/SAAS-DESIGN.md §1.3, §4.6, §5.6; platform-perms.ts roles), on the front door
  * and on the dev setup:
  *  1. the owner: home /admin/dashboard, the full menu; «إضافة عضو» shows the one-time password once (and only once),
  *     and that password signs the new member in;
@@ -12,7 +12,7 @@
  */
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { API, TID, cairoToday, type PlatformRole } from '@ecms/shared';
-import { createStaff, freshPage, ownerApi, provisionCenter, runStamp, signIn, target, type Target, type Watch } from './helpers/door.js';
+import { consolePath, createStaff, freshPage, ownerApi, provisionCenter, runStamp, signIn, target, type Target, type Watch } from './helpers/door.js';
 import { fillIn } from './helpers/ui.js';
 
 test.describe.configure({ mode: 'serial' });
@@ -31,9 +31,10 @@ const MENUS: Record<PlatformRole, string[]> = {
   accounting: ['dashboard', 'tenant', 'subscriptions', 'plans', 'platform-settings', 'audit', 'health', 'me', ...BILLING],
   content: ['dashboard', 'leads', 'leads-board', 'content-pages', 'content-blog', 'content-help', 'content-media', 'content-navigation', 'content-signup-texts', 'me'],
 };
-const HOMES: Record<PlatformRole, string> = { owner: '/admin/dashboard', sales: '/admin/dashboard', support: '/admin/dashboard', accounting: '/admin/dashboard', content: '/admin/content/pages' };
+/** the console's routes (Phase 7: under t.consoleUrl — `/admin/…` on the platform host, the root of the console's host) */
+const HOMES: Record<PlatformRole, string> = { owner: '/dashboard', sales: '/dashboard', support: '/dashboard', accounting: '/dashboard', content: '/content/pages' };
 /** a page each non-owner role may not open (its guard sends the member home) */
-const FORBIDDEN: Record<Exclude<PlatformRole, 'owner'>, string> = { sales: '/admin/staff', support: '/admin/leads', accounting: '/admin/content/pages', content: '/admin/plans' };
+const FORBIDDEN: Record<Exclude<PlatformRole, 'owner'>, string> = { sales: '/staff', support: '/leads', accounting: '/content/pages', content: '/plans' };
 
 let t: Target;
 const startedAt = Date.now();
@@ -56,7 +57,7 @@ async function menuKeys(page: Page): Promise<string[]> {
 async function signedIn(browser: Browser, login: string, password: string, viewport = { width: 1440, height: 900 }): Promise<{ ctx: BrowserContext; page: Page; w: Watch }> {
   const { page, ctx, w } = await freshPage(browser, { viewport, platform: t.platformUrl });
   watches.push(w);
-  await signIn(page, `${t.platformUrl}/admin`, login, password);
+  await signIn(page, t.consoleUrl, login, password);
   return { ctx, page, w };
 }
 
@@ -77,12 +78,12 @@ test.afterAll(async () => {
 test('the owner: the dashboard home and the full menu; «إضافة عضو» shows the one-time password once', async () => {
   const { page } = owner;
   await expect(page.getByTestId(TID.admin.dashboard)).toBeVisible();
-  expect(new URL(page.url()).pathname).toBe(HOMES.owner);
+  expect(new URL(page.url()).pathname).toBe(consolePath(t, HOMES.owner));
   expect(await menuKeys(page)).toEqual([...MENUS.owner].sort());
 
   const stamp = runStamp();
   const email = `support-${stamp}@e2e.local`;
-  await page.goto(`${t.platformUrl}/admin/staff`);
+  await page.goto(`${t.consoleUrl}/staff`);
   await page.getByTestId(TID.admin.staffCreate).click();
   await fillIn(page.getByTestId(TID.admin.staffName), `دعم فني ${stamp}`);
   await fillIn(page.getByTestId(TID.admin.staffEmail), email);
@@ -117,10 +118,10 @@ test('each role\'s home and menu; a page outside the role sends the member home'
   for (const [role, m] of members) {
     await test.step(role, async () => {
       const { ctx, page } = await signedIn(browser, m.email, m.password);
-      await expect.poll(() => new URL(page.url()).pathname, { message: `${role}'s home` }).toBe(HOMES[role]);
+      await expect.poll(() => new URL(page.url()).pathname, { message: `${role}'s home` }).toBe(consolePath(t, HOMES[role]));
       expect(await menuKeys(page), `${role}'s menu`).toEqual([...MENUS[role]].sort());
-      await page.goto(`${t.platformUrl}${FORBIDDEN[role]}`);
-      await expect.poll(() => new URL(page.url()).pathname, { message: `${role} at ${FORBIDDEN[role]}` }).toBe(HOMES[role]);
+      await page.goto(`${t.consoleUrl}${FORBIDDEN[role]}`);
+      await expect.poll(() => new URL(page.url()).pathname, { message: `${role} at ${FORBIDDEN[role]}` }).toBe(consolePath(t, HOMES[role]));
       await ctx.close();
     });
   }
@@ -129,7 +130,7 @@ test('each role\'s home and menu; a page outside the role sends the member home'
 test('plans and prices: a new monthly price goes live (and, at the door, reaches /pricing and its JSON-LD within 5 s)', async ({ request }) => {
   const { page } = owner;
   const amount = 400 + Math.floor(Math.random() * 500);
-  await page.goto(`${t.platformUrl}/admin/plans`);
+  await page.goto(`${t.consoleUrl}/plans`);
   const api = await ownerApi(t);
   const plan = (await api.search<{ code: string }>('saas-plan', { domain: ['code', '=', 'standard'], fields: ['code'] })).records[0]!;
   await page.getByTestId(TID.admin.planRow(plan.id)).click();
@@ -166,7 +167,7 @@ test('a center\'s subscription: an override needs a reason, then shows in the ti
   test.setTimeout(2 * 60_000);
   const { page } = owner;
   const center = await provisionCenter(await ownerApi(t), { planCode: 'standard', platform: t.platformUrl });
-  await page.goto(`${t.platformUrl}/admin/m/tenant/${center.tenantId}`);
+  await page.goto(`${t.consoleUrl}/m/tenant/${center.tenantId}`);
   const panel = page.getByTestId(TID.admin.subscriptionPanel);
   await expect(panel.getByTestId(TID.admin.subscriptionState)).toHaveAttribute('data-state', 'trialing');
   const api = await ownerApi(t);
@@ -204,16 +205,17 @@ test('every action above is in the platform audit log', async () => {
   for (const action of ['staff.created', 'saas-plan-price.create', 'subscription.extend-trial']) expect(since, `audit «${action}»`).toContain(action);
 });
 
-test('the console\'s old paths answer 308 to /admin, the query kept (door)', async ({ request }) => {
+test('the console\'s old paths answer 308 to the console, the query kept (door)', async ({ request }) => {
   test.skip(!t.door, 'Caddy\'s rules: front door only');
+  // to /admin on the platform host (no console host), to the console's own host (Phase 7)
   for (const path of ['/login', '/m/tenant?q=1', '/m/tenant/5', '/centers/new', '/settings/me', '/notifications', '/attendance', '/reminders', '/lms', '/lms/subscriptions']) {
     const res = await request.get(`${t.platformUrl}${path}`, { maxRedirects: 0 });
     expect(res.status(), path).toBe(308);
     const location = res.headers()['location'] ?? '';
-    expect(new URL(location, t.platformUrl).toString(), path).toBe(`${t.platformUrl}/admin${path}`);
+    expect(new URL(location, t.platformUrl).toString(), path).toBe(`${t.consoleUrl}${path}`);
   }
-  // and the console itself is the SPA under /admin
-  const login = await request.get(`${t.platformUrl}/admin/login`);
+  // and the console itself is the SPA there
+  const login = await request.get(`${t.consoleUrl}/login`);
   expect(login.status()).toBe(200);
   expect(await login.text()).toContain('<base href="/">');
 });

@@ -26,6 +26,12 @@ import { ENV, centerUrl } from './helpers/env.js';
 import { bidiFree } from './helpers/ui.js';
 
 const ODOO = (process.env['E2E_ODOO_URL'] ?? '').replace(/\/+$/, '');
+/**
+ * Phase 7: where the console's routes live — E2E_CONSOLE_URL (the console's own host, http://admin.ecms.localhost:<port>,
+ * or <platform>/admin), else the platform host's root as before; its API on that origin.
+ */
+const CONSOLE = (process.env['E2E_CONSOLE_URL'] ?? ENV.platformUrl).replace(/\/+$/, '');
+const CONSOLE_API = new URL(CONSOLE).origin;
 const PASSWORD = 'Owner#2026x';
 const MONTHLY = 1140;
 const YEARLY = 11400;
@@ -120,8 +126,8 @@ test('billing ON: checkout → pay page → paid; Pay-at-Fawry → card; read-on
   const phone = (n: number) => `011${String((Date.now() + n) % 100_000_000).padStart(8, '0')}`;
 
   const { platform, centers } = await test.step('console: prices, three trial centers, billing on for them (test environment), a ping', async () => {
-    const auth = await loginAs(page, ENV.platformUrl, ENV.platformEmail!, ENV.platformPassword!);
-    const platform = new PlatformApi(page.request, ENV.platformUrl, auth.accessToken);
+    const auth = await loginAs(page, CONSOLE, ENV.platformEmail!, ENV.platformPassword!);
+    const platform = new PlatformApi(page.request, CONSOLE_API, auth.accessToken);
     await ensurePrices(platform);
     const centers = [await createCenter(platform, `bill-a-${stamp}`, phone(1)), await createCenter(platform, `bill-b-${stamp}`, phone(2)),
       await createCenter(platform, `bill-c-${stamp}`, phone(3))];
@@ -130,7 +136,7 @@ test('billing ON: checkout → pay page → paid; Pay-at-Fawry → card; read-on
     await platform.call('PUT', API.platform.settings('billing'), { value: { enabled: true, testTenantIds: ids }, version: before.version });
     restore = async () => {
       const headers = { Authorization: `Bearer ${auth.accessToken}`, 'content-type': 'application/json' };
-      const url = ENV.platformUrl + API.platform.settings('billing');
+      const url = CONSOLE_API + API.platform.settings('billing');
       const now = (await (await fetch(url, { headers })).json()) as PlatformSettingDto<'billing'>;
       await fetch(url, { method: 'PUT', headers, body: JSON.stringify({ value: before.value, version: now.version }) });
     };
@@ -276,13 +282,13 @@ test('billing ON: checkout → pay page → paid; Pay-at-Fawry → card; read-on
 
   await test.step('D. the console: the invoice, its detail and resync, revenue, readiness, the center panel', async () => {
     const watch = watchAccess(page.context());
-    await page.goto(`${ENV.platformUrl}/billing/invoices`);
+    await page.goto(`${CONSOLE}/billing/invoices`);
     await expect(page.getByTestId(TID.admin.billingNav('invoices'))).toHaveAttribute('aria-current', 'page');
     const ids = await platform.call<SearchResponse<{ number: string; state: string }>>('POST', API.search('saas-invoice'), {
       domain: ['tenantId', '=', a.id], fields: ['number', 'state'], limit: 1,
     });
     const id = ids.records[0]!.id;
-    await page.goto(`${ENV.platformUrl}/m/saas-invoice/${id}`);
+    await page.goto(`${CONSOLE}/m/saas-invoice/${id}`);
     await expect(page.getByTestId(TID.admin.invoiceDetail)).toBeVisible();
     await expect(page.locator('[data-invoice-state]').first()).toHaveAttribute('data-invoice-state', 'paid');
     await expect(page.getByTestId(TID.admin.invoiceOdoo)).toHaveAttribute('href', /\/odoo\/account\.move\/\d+$/);
@@ -294,16 +300,16 @@ test('billing ON: checkout → pay page → paid; Pay-at-Fawry → card; read-on
     await page.getByTestId(TID.admin.invoiceSubmit).click();
     expect(((await (await resp).json()) as SaasAdminInvoiceActionResponse).invoice.state).toBe('paid');
 
-    await page.goto(`${ENV.platformUrl}/billing/revenue`);
+    await page.goto(`${CONSOLE}/billing/revenue`);
     await expect(page.getByTestId(TID.admin.revenue)).toBeVisible();
     await expect(page.locator('tr[data-month]').first()).toBeVisible();
     expect(bidiFree(await page.locator('tfoot').textContent())).toMatch(/\d[\d,]* ج\.م/);
 
-    await page.goto(`${ENV.platformUrl}/settings/integrations`);
+    await page.goto(`${CONSOLE}/settings/integrations`);
     await expect(page.getByTestId(TID.admin.readinessItem('credentials'))).toHaveAttribute('data-ok', 'true', { timeout: 30_000 });
     await expect(page.getByTestId(TID.admin.readinessItem('ping_recent'))).toHaveAttribute('data-ok', 'true');
 
-    await page.goto(`${ENV.platformUrl}/m/tenant/${a.id}`);
+    await page.goto(`${CONSOLE}/m/tenant/${a.id}`);
     await expect(page.getByTestId(TID.admin.centerInvoices)).toContainText(ids.records[0]!.number);
     expect(watch.errors).toEqual([]);
   });

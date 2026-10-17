@@ -16,7 +16,7 @@ import { OTP_LIMITS, type FindCenterStartResponse, type FindCenterVerifyResponse
 import { and, eq, inArray, isNotNull } from 'drizzle-orm';
 import type { Request } from 'express';
 import { z } from 'zod';
-import { PlatformApi, Public } from '../../auth/decorators.js';
+import { Public, SiteApi } from '../../auth/decorators.js';
 import { ZodPipe } from '../../core/http/zod.pipe.js';
 import { tenants } from '../../db/platform.schema.js';
 import { honeypotFilled } from '../common/form-guard.js';
@@ -62,7 +62,8 @@ export class FindCenterService {
   }
 }
 
-@PlatformApi()
+// Phase 7 (§A.2): the marketing host only (never the console's)
+@SiteApi()
 @Public()
 @Controller('api/public/find-center')
 export class FindCenterController {

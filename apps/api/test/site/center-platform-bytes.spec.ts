@@ -12,7 +12,8 @@ import { platformFingerprints } from './center-platform-renders.js';
  * Phase 6 (WP-A, the marketing launch), which changes the platform renderer on purpose: five new mock screens (the
  * showcase grew a third page), the footer's contact line (the fixtures' globals have a phone, so every view changed),
  * the WhatsApp button and the phones' CTA bar on the marketing pages, the hero's inbox card, the badges; then the
- * integration QA: the plan card's monthly note «… التحويل إلى السنوي عند التجديد» (page 0, the only byte that moved). Re-record with
+ * integration QA: the plan card's monthly note «… التحويل إلى السنوي عند التجديد» (page 0, the only byte that moved); then Phase 7
+ * P7-A: the /signin view without the staff link (its two fingerprints only). Re-record with
  * the branch's own site-kit whenever the platform's output changes deliberately; the center renderer must never move
  * these.
  */
@@ -43,8 +44,9 @@ const BASE: Readonly<Record<string, string>> = {
   'view-help-article-en': '62d3a3f07ed5244b',
   'view-help-search-ar': 'ec3445fa734b84d1',
   'view-help-search-en': '3a5df9c5a3083e42',
-  'view-signin-ar': '3d2cd713a8251c0e',
-  'view-signin-en': '639305d58cfc8564',
+  // Phase 7 (P7-A): /signin no longer links the platform team's sign-in (the console moved to its own host)
+  'view-signin-ar': 'd4f4647d6e4f9218',
+  'view-signin-en': '5644a075bde12579',
   'view-signin-find-ar': 'c064a99a4b6ca2f1',
   'view-signin-find-en': '78e49d20f1ee5bb4',
   'view-not-found-ar': 'eaa826e6bcf88e56',

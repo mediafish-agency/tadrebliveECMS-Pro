@@ -1,7 +1,8 @@
 /**
  * Caddy on-demand TLS: GET /internal/tls-ask?domain=<host> → 200 issue a certificate, 404 refuse.
- * Only answers loopback callers (/internal is never proxied). Yes for the platform host and for verified
- * domains of centers that are active, suspended (they still show their notice page) or provisioning.
+ * Only answers loopback callers (/internal is never proxied). Yes for the platform host, the console's own host
+ * (CONSOLE_HOST, Phase 7) and for verified domains of centers that are active, suspended (they still show their notice
+ * page) or provisioning.
  *
  * Caddy asks for EVERY handshake whose SNI has no certificate yet, and anyone can pick the SNI, so this endpoint
  * must stay cheap under a flood of random names without starving the 3-connection platform pool that tenancy
@@ -32,6 +33,11 @@ import { tenantDomains, tenants } from '../db/platform.schema.js';
 export interface TlsAskOptions {
   /** platform host (always yes) and center base domain (`<slug>.<base>`) */
   platformHost: string;
+  /**
+   * Phase 7: the console's own host (CONSOLE_HOST; always yes — production gives it a site block of its own with its own
+   * ACME certificate, like www, so on-demand TLS never needs to ask; the yes keeps a wildcard or on-demand set working)
+   */
+  consoleHost?: string | null;
   baseDomain: string;
   denyTtlMs: number;
   /** shorter "no" for `<valid slug>.<base>`: the center may be in the middle of being created */
@@ -87,7 +93,7 @@ export class TlsAskAnswers {
   async decide(raw: string | null | undefined): Promise<TlsVerdict> {
     const domain = normalizeHost(raw);
     if (!domain || !plausibleDomain(domain)) return 'no';
-    if (domain === this.o.platformHost) return 'yes';
+    if (domain === this.o.platformHost || (!!this.o.consoleHost && domain === this.o.consoleHost)) return 'yes';
     const center = this.centerShaped(domain);
     if (center === false) return 'no';
     if (this.denied.has(domain)) return 'no';
@@ -142,6 +148,7 @@ export function tlsAskAnswers(): TlsAskAnswers {
   const e = env();
   shared ??= new TlsAskAnswers(verifiedDomainExists, {
     platformHost: e.PLATFORM_HOST.toLowerCase(),
+    consoleHost: e.CONSOLE_HOST ?? null,
     baseDomain: e.TENANT_BASE_DOMAIN.toLowerCase(),
     denyTtlMs: 2 * 60_000,
     centerDenyTtlMs: 60_000,

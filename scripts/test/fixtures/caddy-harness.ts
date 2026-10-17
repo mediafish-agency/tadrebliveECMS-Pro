@@ -40,6 +40,38 @@ export function withCenters(src: string, word: CenterWord): string {
 /** The production arguments of `(prod)`, in the order of caddy/common.caddy. */
 export const PROD_ARGS = ['127.0.0.1:3000', '127.0.0.1:3001', '/srv/ecms/current/web', '/var/lib/ecms/files', '/srv/ecms/downloads', '/etc/caddy/caddy/static'];
 export const PROD_LINE = `import {args[0]} ${PROD_ARGS.join(' ')}`;
+/** Phase 7: production's console origin, `(prod_marketing)`'s seventh argument (the console paths' 308 target). */
+export const PROD_CONSOLE_ORIGIN = 'https://admin.ecms.tadreb.live';
+/** `(prod_marketing)`: the marketing state with production's arguments and the console's origin. */
+export const PROD_MARKETING_LINE = `import platform_marketing ${PROD_ARGS.join(' ')} ${PROD_CONSOLE_ORIGIN}`;
+
+/**
+ * The platform block's state (docs/OPS.md §4.2, §4.8): Release 0's SPA, M1.0's site with the console under /admin, or
+ * Phase 7's marketing host (the console on its own host).
+ */
+export type PlatformState = 'platform_spa' | 'platform_site' | 'platform_marketing';
+/** The platform block's import line of a state. */
+const platformLine = (state: PlatformState): string => (state === 'platform_marketing' ? '\timport prod_marketing' : `\timport prod ${state}`);
+const PLATFORM_LINE_RE = /^\timport (?:prod platform_(?:spa|site)|prod_marketing)$/m;
+/** The state deploy/Caddyfile's platform block ships. */
+export const COMMITTED_PLATFORM: PlatformState = (() => {
+  const m = PLATFORM_LINE_RE.exec(CADDYFILE);
+  if (!m) throw new Error('deploy/Caddyfile has no platform import line (import prod platform_spa|platform_site, or import prod_marketing)');
+  return m[0] === '\timport prod_marketing' ? 'platform_marketing' : (m[0].slice('\timport prod '.length) as PlatformState);
+})();
+/** `src` with its platform block in `state` (built from the committed file whatever it ships; never a silent no-op). */
+export function withPlatform(src: string, state: PlatformState): string {
+  if (!PLATFORM_LINE_RE.test(src)) throw new Error('no platform import line to switch');
+  return src.replace(PLATFORM_LINE_RE, platformLine(state));
+}
+const CONSOLE_BLOCK_RE = /\n(?:#[^\n]*\n)*admin\.ecms\.tadreb\.live \{\n[\s\S]*?\n\}\n/;
+/** Whether `src` has the console's own block (Phase 7). */
+export const hasConsoleBlock = (src: string): boolean => CONSOLE_BLOCK_RE.test(src);
+/** `src` without the console's block and its comment (the sets before Phase 7's R2 step 2). */
+export function withoutConsoleBlock(src: string): string {
+  if (!hasConsoleBlock(src)) throw new Error('no console block to remove');
+  return src.replace(CONSOLE_BLOCK_RE, '\n');
+}
 /** The SPA's CSP as Release 0 shipped it (and every release before Phase 5's inbox). */
 export const SPA_CSP_RELEASE0 = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'";
 /** Phase 5 (W2): the inbox plays voice notes and videos from blobs — the one directive the SPA's CSP gained. */
@@ -173,22 +205,25 @@ export interface LocalTargets {
   dir: string;
 }
 /**
- * The production Caddyfile for plain http on 127.0.0.1:`port`: platform ecms.localhost, www.ecms.localhost, any other
- * host a center (the `https://` block); `(prod)`'s arguments moved to the stand-ins and the fixture, the log to `dir`.
- * The snippets ship unchanged (they hold no production value). `state` / `centers` flip the two switches (left out:
- * the state `src` ships).
+ * The production Caddyfile for plain http on 127.0.0.1:`port`: platform ecms.localhost, admin.ecms.localhost (the
+ * console's block, Phase 7), www.ecms.localhost, any other host a center (the `https://` block); `(prod)`'s and
+ * `(prod_marketing)`'s arguments moved to the stand-ins and the fixture (the console origin becomes
+ * https://admin.ecms.localhost), the log to `dir`. The snippets ship unchanged (they hold no production value). `state` /
+ * `centers` flip the two switches, `console: false` drops the console's block (left out: as `src` ships).
  */
-export function localCaddyfile(src: string, o: LocalTargets & { state?: 'platform_spa' | 'platform_site'; centers?: CenterWord }): string {
-  let out = src
+export function localCaddyfile(src: string, o: LocalTargets & { state?: PlatformState; centers?: CenterWord; console?: boolean }): string {
+  let out = o.state ? withPlatform(src, o.state) : src;
+  if (o.console === false) out = withoutConsoleBlock(out);
+  out = out
     .replace(/^\{\n[\s\S]*?\n\}\n/, `{\n\tadmin 127.0.0.1:${o.admin}\n\tauto_https off\n}\n`)
-    .replace(PROD_LINE, `import {args[0]} 127.0.0.1:${o.api} 127.0.0.1:${o.site} ${o.web} ${o.files} ${o.downloads} ${join(o.dir, 'caddy/static')}`)
+    .replaceAll(PROD_ARGS.join(' '), `127.0.0.1:${o.api} 127.0.0.1:${o.site} ${o.web} ${o.files} ${o.downloads} ${join(o.dir, 'caddy/static')}`)
     .replaceAll('ecms.tadreb.live', 'ecms.localhost')
     .replace(/^ecms\.localhost \{$/m, `http://ecms.localhost:${o.port} {`)
+    .replace(/^admin\.ecms\.localhost \{$/m, `http://admin.ecms.localhost:${o.port} {`)
     .replace(/^www\.ecms\.localhost \{$/m, `http://www.ecms.localhost:${o.port} {`)
     .replace(/^https:\/\/ \{$/m, `http://:${o.port} {`)
     .replace(/\ttls \{\n\t\ton_demand\n\t\}\n/, '')
     .replaceAll('/var/log/caddy/ecms.log', join(o.dir, 'access.log'));
-  if (o.state) out = out.replace(/^\timport prod platform_(spa|site)$/m, `\timport prod ${o.state}`);
   if (o.centers) out = withCenters(out, o.centers);
   return out;
 }

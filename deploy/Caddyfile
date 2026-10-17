@@ -58,12 +58,29 @@ import caddy/center.caddy
 	}
 }
 
-# Platform host. THE M1.0 SWITCH is the snippet name on the `import prod` line (docs/OPS.md §4.2):
-#   platform_spa   the SPA answers every page (Release 0 behaviour; code with ecms-site may already be live)
-#   platform_site  the marketing site (ecms-site) at the root, the console's old paths 308 → /admin{uri}
+# The platform host as the marketing host (Phase 7, docs/OPS.md §4.8): production's six arguments plus the console's
+# origin, where the console's old paths 308 to.
+(prod_marketing) {
+	import platform_marketing 127.0.0.1:3000 127.0.0.1:3001 /srv/ecms/current/web /var/lib/ecms/files /srv/ecms/downloads /etc/caddy/caddy/static https://admin.ecms.tadreb.live
+}
+
+# Platform host. THE M1.0 SWITCH and THE CONSOLE SWITCH are its import line (docs/OPS.md §4.2, §4.8):
+#   import prod platform_spa   the SPA answers every page (Release 0 behaviour; code with ecms-site may already be live)
+#   import prod platform_site  the marketing site (ecms-site) at the root, the console under /admin, its old paths 308 →
+#                              /admin{uri} (the console move's R2 step 2: with the admin block below, the console on both)
+#   import prod_marketing      Phase 7: the console on admin.ecms.tadreb.live only — its paths here 308 there, only the
+#                              marketing API is let through, COOP on /signup*, no service worker
 ecms.tadreb.live {
 	import site_internal
-	import prod platform_site
+	import prod_marketing
+	import access_log
+}
+
+# The console's own host (Phase 7, CONSOLE_HOST in /etc/ecms/api.env; docs/OPS.md §4.8): its own ACME certificate, like
+# www (tls-ask is never asked for it). The API answers the console there only while CONSOLE_HOST is set.
+admin.ecms.tadreb.live {
+	import site_internal
+	import prod platform_console
 	import access_log
 }
 

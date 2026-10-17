@@ -9,7 +9,7 @@
  */
 import { expect, test, type FrameLocator, type Page } from '@playwright/test';
 import { API, TID, type CmsPageDto, type CmsPageListItem } from '@ecms/shared';
-import { DOOR, createStaff, freshPage, ownerApi, runStamp, signIn, type Watch } from './helpers/door.js';
+import { DOOR, consolePath, createStaff, freshPage, ownerApi, runStamp, signIn, type Watch } from './helpers/door.js';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -51,8 +51,9 @@ test.beforeAll(async ({ browser }) => {
   const fresh = await freshPage(browser);
   page = fresh.page;
   w = fresh.w;
-  await signIn(page, `${DOOR.url}/admin`, member.email, member.password);
-  await expect.poll(() => new URL(page.url()).pathname).toBe('/admin/content/pages');
+  // Phase 7: the console on its own host at the door (DOOR.consoleUrl), or under the platform's /admin without one
+  await signIn(page, DOOR.consoleUrl, member.email, member.password);
+  await expect.poll(() => new URL(page.url()).pathname).toBe(consolePath(DOOR, '/content/pages'));
 });
 
 test.afterAll(async () => {

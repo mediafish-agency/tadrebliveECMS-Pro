@@ -115,7 +115,7 @@ export class DomainsService {
   async add(tenantId: number, rawDomain: string): Promise<DomainInfo> {
     const e = env();
     const domain = rawDomain.trim().toLowerCase().replace(/\.+$/, '');
-    const problem = customDomainProblem(domain, { baseDomain: e.TENANT_BASE_DOMAIN, platformHost: e.PLATFORM_HOST, allowLocalhost: !isProd() });
+    const problem = customDomainProblem(domain, { baseDomain: e.TENANT_BASE_DOMAIN, platformHost: e.PLATFORM_HOST, consoleHost: e.CONSOLE_HOST, allowLocalhost: !isProd() });
     if (problem) throw new UnprocessableEntityException({ code: problem, message: problem === 'domain_reserved' ? MSG.reserved : MSG.invalid, issues: [{ path: 'domain', code: problem }] });
     const [t] = await platformDb().select({ id: tenants.id }).from(tenants).where(eq(tenants.id, tenantId)).limit(1);
     if (!t) throw new NotFoundException({ code: 'tenant_not_found' });

@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test as setup } from '@playwright/test';
-import { SITE_RENDERER_HEADER, SITE_RENDERER_VALUE } from '@ecms/shared';
+import { API, SITE_RENDERER_HEADER, SITE_RENDERER_VALUE, type BootResponse } from '@ecms/shared';
 import { DOOR, ownerApi } from './helpers/door.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -24,6 +24,15 @@ setup('the front door answers, the e2e owner signs in', async ({ request }) => {
     console.log(out.trim());
   } catch (e) {
     console.warn(`stack.sh reset-limits failed (the suites still run; a third run within the hour may meet the API's per-IP limits): ${String(e)}`);
+  }
+
+  // Phase 7: the stack and the suites agree on the console's host (stack.sh and door.ts read E2E_CONSOLE_HOST alike)
+  const boot = async (origin: string) => (await (await request.get(`${origin}${API.boot}`)).json()) as BootResponse;
+  if (DOOR.consoleHost) {
+    expect((await boot(DOOR.consoleOrigin)).surface, `${DOOR.consoleOrigin} boots as the console (CONSOLE_HOST=${DOOR.consoleHost})`).toBe('console');
+    expect((await boot(DOOR.url)).surface, `${DOOR.url} is the marketing host`).toMatch(/^(site|both)$/);
+  } else {
+    expect((await boot(DOOR.url)).surface ?? 'both', `${DOOR.url} serves the console under /admin (E2E_CONSOLE_HOST=off)`).toBe('both');
   }
 
   const owner = await ownerApi();

@@ -1,8 +1,9 @@
 /**
  * Global middleware (every route): builds the request context and runs the rest of the pipeline inside
  * AsyncLocalStorage (`als.run(ctx, next)`), so ctx()/tdb()/pdb() work in guards, pipes, controllers and services.
- *   /api/public/{health,collect,rum}, /internal/*  → kind 'public' (no lookup)
- *   PLATFORM_HOST                    → kind 'platform'
+ *   public paths (/api/public/{health,collect,rum,…}, /internal/*)  → kind 'public' (no lookup)
+ *   CONSOLE_HOST                     → kind 'platform', surface 'console' (Phase 7: the console's own host)
+ *   PLATFORM_HOST                    → kind 'platform', surface 'site' once the console moved, else 'both'
  *   anything else                    → tenant_domains lookup (verified) + status / schema gate
  */
 import { HttpException, Injectable, type NestMiddleware } from '@nestjs/common';
@@ -13,6 +14,7 @@ import { platformDb } from '../../db/platform-db.js';
 import { tenantPools } from '../../db/tenant-pools.js';
 import { apiError } from '../http/errors.js';
 import { attachRequestLog, requestIdFor } from '../http/request-log.js';
+import { platformHosts } from './console-host.js';
 import { classifyRequest, langFromHeader, normalizeHost, primaryDomainFor } from './host.js';
 import { noteTenantActivity } from './tenant-activity.js';
 import { gateTenant } from './tenant-gate.js';
@@ -38,9 +40,9 @@ export class TenancyMiddleware implements NestMiddleware {
     const requestId = requestIdFor(req);
     res.setHeader('X-Request-Id', requestId);
     const host = this.effectiveHost(req);
-    const kind = classifyRequest(req.path, host, e.PLATFORM_HOST);
+    const { kind, surface } = classifyRequest(req.path, host, platformHosts(e));
     const c: ReqCtx = {
-      kind, tenant: null, db: null, platformDb: platformDb(),
+      kind, surface, tenant: null, db: null, platformDb: platformDb(),
       lang: langFromHeader(req.headers['accept-language']), host: host ?? '', ip: req.ip, requestId,
     };
     attachRequestLog(req, res, c);
@@ -58,12 +60,16 @@ export class TenancyMiddleware implements NestMiddleware {
     als.run(c, next);
   }
 
-  /** Normalized Host; outside production `X-Tenant-Slug` may pick a center (dev servers without subdomains). */
+  /**
+   * Normalized Host; outside production `X-Tenant-Slug` may pick a center (dev servers without subdomains) — never on the
+   * platform or the console host.
+   */
   private effectiveHost(req: Request): string | null {
     const host = normalizeHost(req.hostname);
     const devSlug = !isProd() ? req.header('x-tenant-slug')?.trim().toLowerCase() : undefined;
-    if (devSlug && /^[a-z][a-z0-9-]{2,30}$/.test(devSlug) && host !== env().PLATFORM_HOST) {
-      return primaryDomainFor(devSlug, env().TENANT_BASE_DOMAIN);
+    const e = env();
+    if (devSlug && /^[a-z][a-z0-9-]{2,30}$/.test(devSlug) && host !== e.PLATFORM_HOST.toLowerCase() && host !== e.CONSOLE_HOST) {
+      return primaryDomainFor(devSlug, e.TENANT_BASE_DOMAIN);
     }
     return host;
   }

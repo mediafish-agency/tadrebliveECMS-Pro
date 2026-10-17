@@ -19,7 +19,7 @@ import { expect, test, type Browser, type BrowserContext, type Locator, type Pag
 import { API, TID, cairoToday, type CollectPaymentResponse, type RecordData, type ReceiptData, type ScheduleSlot } from '@ecms/shared';
 import { ApiSession } from './helpers/api.js';
 import { loginAs } from './helpers/auth.js';
-import { signInSlot, target } from './helpers/door.js';
+import { consolePath, signInSlot, target } from './helpers/door.js';
 import { centerUrl } from './helpers/env.js';
 import { ListPage } from './helpers/list.js';
 import { navItem } from './helpers/nav.js';
@@ -152,20 +152,21 @@ test('route move: the staff app under /admin and at the root, print pages and pu
   const errors: string[] = [];
   watchErrors(page.context(), errors);
 
-  const center = await test.step('platform console under /admin: sign in, the dashboard, the centers list, a reload, a new center', async () => {
-    await signInSlot(t.platformUrl);
-    await loginAs(page, `${t.platformUrl}${ADMIN}`, t.ownerEmail!, t.ownerPassword!);
+  // Phase 7: the console under the platform's /admin, or at the root of its own host (t.consoleUrl, the same build)
+  const center = await test.step('platform console (under /admin, or on its own host): sign in, the dashboard, the centers list, a reload, a new center', async () => {
+    await signInSlot(t.consoleOrigin);
+    await loginAs(page, t.consoleUrl, t.ownerEmail!, t.ownerPassword!);
     // the console's home is its dashboard (W1: PLATFORM_HOME = /dashboard); the centers list is one menu click away
     await expect(page.getByTestId(TID.admin.dashboard)).toBeVisible();
-    expect(pathOf(page)).toBe('/admin/dashboard');
-    await page.goto(`${t.platformUrl}${ADMIN}/m/tenant`);
+    expect(pathOf(page)).toBe(consolePath(t, '/dashboard'));
+    await page.goto(`${t.consoleUrl}/m/tenant`);
     await expect(page.getByTestId(TID.list.table)).toBeVisible();
-    expect(pathOf(page)).toBe('/admin/m/tenant');
+    expect(pathOf(page)).toBe(consolePath(t, '/m/tenant'));
     await page.reload();
     await expect(page.getByTestId(TID.list.table)).toBeVisible();
-    expect(pathOf(page)).toBe('/admin/m/tenant');
-    const made = await createCenter(page, `${t.platformUrl}${ADMIN}`, uniqueCenter());
-    expect(pathOf(page)).toBe('/admin/centers/new');
+    expect(pathOf(page)).toBe(consolePath(t, '/m/tenant'));
+    const made = await createCenter(page, t.consoleUrl, uniqueCenter(), t.platformUrl);
+    expect(pathOf(page)).toBe(consolePath(t, '/centers/new'));
     // the helper derives the center's URL from the console's; the center itself is entered at its root
     return { ...made, url: centerUrl(made.slug, t.platformUrl) };
   });

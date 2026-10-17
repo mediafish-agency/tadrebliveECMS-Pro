@@ -48,10 +48,12 @@ async function fill(page: Page, testId: string, value: string): Promise<void> {
 
 /**
  * Creates a center through the wizard, waits for provisioning (database → migrations → seed → domain)
- * and returns the one-time owner password shown at the end.
+ * and returns the one-time owner password shown at the end. `consoleUrl`: where the console's routes live (the platform
+ * host's root on the dev server, `<platform>/admin`, or the console's own host — Phase 7); `platformUrl`: the platform
+ * host whose subdomain the center gets (default: `consoleUrl`'s origin, right whenever the console runs on the platform host).
  */
-export async function createCenter(page: Page, platformUrl: string, center: NewCenter): Promise<ProvisionedCenter> {
-  await page.goto(`${platformUrl}/centers/new`);
+export async function createCenter(page: Page, consoleUrl: string, center: NewCenter, platformUrl: string = new URL(consoleUrl).origin): Promise<ProvisionedCenter> {
+  await page.goto(`${consoleUrl}/centers/new`);
   await fill(page, TID.platform.slug, center.slug);
   await fill(page, TID.platform.nameAr, center.nameAr);
   await fill(page, TID.platform.ownerName, center.ownerName);

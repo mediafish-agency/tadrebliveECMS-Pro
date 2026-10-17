@@ -17,6 +17,9 @@ rm -rf apps/api/dist && npm run build:api
 for f in index.html site.css site.js center.css; do
   [[ -f apps/web/dist/web/browser/$f ]] || { echo "no apps/web/dist/web/browser/$f: the web build is incomplete"; exit 1; }
 done
+# site-tags.js (Phase 7: the consent-gated vendor tags ecms-site links on the marketing pages), once the source has it
+[[ ! -f apps/web/src/site/site-tags.js || -f apps/web/dist/web/browser/site-tags.js ]] ||
+  { echo "no apps/web/dist/web/browser/site-tags.js: the web build is incomplete"; exit 1; }
 
 rm -rf .deploy && mkdir -p .deploy/api/vendor .deploy/web .deploy/ops
 npm pack -w @ecms/shared --pack-destination .deploy/api/vendor >/dev/null
@@ -39,8 +42,12 @@ cp deploy/site-check.mjs .deploy/ops/
 #   center-sites        ecms-site renders the centers' websites (the center renderer, site-kit/blocks/center: Phase 3
 #                       S2): Caddy's center_site state needs it live (deploy-caddy.sh's pre-flight), and no rollback may
 #                       go below it while that state is on (docs/OPS.md §4.7, §5). Stamped when the build has it.
+#   console-host        the API can serve the console on its own host (CONSOLE_HOST, Phase 7): Caddy's console block
+#                       (platform_console) and the marketing state need it live (deploy-caddy.sh's pre-flight), and no
+#                       rollback may go below it while they are on (docs/OPS.md §4.8, §5). Stamped when the build has it.
 # (ecms-site needs no marker: scripts/deploy.sh checks the release for dist/site/main.js itself.)
 MARKERS=(admin-base-capable)
 compgen -G 'apps/api/dist/site-kit/blocks/center/*.js' >/dev/null && MARKERS+=(center-sites)
+grep -qs 'CONSOLE_HOST' apps/api/dist/core/tenancy/console-host.js && MARKERS+=(console-host)
 { git rev-parse --short HEAD; echo "markers=${MARKERS[*]}"; } > .deploy/VERSION
 du -sh .deploy/api .deploy/web

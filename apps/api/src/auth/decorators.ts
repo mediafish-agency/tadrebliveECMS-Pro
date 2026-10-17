@@ -15,10 +15,28 @@ export const ROUTE_KIND = 'ecms:route-kind';
 export const Public = () => SetMetadata(IS_PUBLIC, true);
 /** Require permission `${model}:${action}` (or any string like 'payment:collect'). Enforced by the global PermissionsGuard. */
 export const Can = (modelOrPerm: string, action?: string) => SetMetadata(PERMISSION, action ? `${modelOrPerm}:${action}` : modelOrPerm);
-/** Only on the platform host (ecms.tadreb.live). Default for controllers is tenant hosts only. */
+/**
+ * Only on the platform CONSOLE: CONSOLE_HOST once the console has its own host (Phase 7), the platform host before (and
+ * during the transition). Default for controllers is tenant hosts only. The matrix: core/tenancy/host.ts routeAnswers().
+ */
 export const PlatformApi = () => SetMetadata(ROUTE_KIND, 'platform');
-/** Served on any host (platform, tenant, or public context). */
+/**
+ * Phase 7 (docs/PHASE7-PLAN.md §A.2): only on the marketing site's host (PLATFORM_HOST) — the public endpoints its
+ * pages and the signup wizard call (signup, leads, the public plans, find-center); never on the console host, never on
+ * a center. Always together with @Public(): no route of the marketing origin authenticates a platform user.
+ */
+export const SiteApi = () => SetMetadata(ROUTE_KIND, 'site');
+/**
+ * Served on any host (platform, tenant, or public context) — except the marketing host once the console moved (surface
+ * `site`), where an @AnyHost route answers only with @SiteSafe().
+ */
 export const AnyHost = () => SetMetadata(ROUTE_KIND, 'any');
+/**
+ * Phase 7: an @AnyHost() route that also answers on the marketing host after the console moved (surface `site`): boot,
+ * the form token, health, the CSP report, and the draft preview for one release (old share links). Public routes only.
+ */
+export const SITE_SAFE = 'ecms:site-safe';
+export const SiteSafe = () => SetMetadata(SITE_SAFE, true);
 
 /*
  * «اشتراك المركز» access tags (Phase 2, docs/SAAS-DESIGN.md §4.3; p2-0 defines them, B2 enforces them). The center's

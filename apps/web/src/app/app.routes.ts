@@ -1,7 +1,7 @@
 import { inject, isDevMode } from '@angular/core';
 import { Router, type Routes } from '@angular/router';
 import { AppContext } from './core/context/app-context';
-import { billingOnlyAccess, centerHostOnly, platformHostOnly, signupHostGuard } from './core/context/host-guards';
+import { billingOnlyAccess, centerHostOnly, consoleOnly, platformHostOnly, signupHostGuard } from './core/context/host-guards';
 import { authGuard, guestGuard } from './core/auth/auth.guard';
 import { homeRedirectGuard } from './core/auth/home';
 import { kioskGuard, kioskLockGuard, posGuard } from './core/auth/kiosk-lock.guard';
@@ -26,11 +26,15 @@ import { unsavedChangesGuard } from './engine/form/pending-changes';
  * its path. Staff link to it with ABSOLUTE URLs (`https://<host>/portal/…`, full page loads): under the `/admin` base a
  * router link would make `/admin/portal`.
  * Phase 5 seam (wa-0): `chat` → CHAT_ROUTES (W2's WhatsApp inbox, center hosts, inside the shell, lazy).
+ * Phase 7 (docs/PHASE7-PLAN.md §A.3): the console on its own host. `consoleOnly` comes first on every signed-in route
+ * and on login: on the marketing host after the move it is a full page load to the console's origin (Caddy already
+ * 308s the console's paths there; this covers in-app navigation from /signup or /download). platformHostOnly is the
+ * console's host (AppContext.isConsole).
  */
 export const routes: Routes = [
   // DEV-ONLY design system showcase (docs/DESIGN.md); not linked anywhere, and no route at all in a production build.
   ...(isDevMode() ? [{ path: 'design', loadComponent: () => import('./features/design/design-showcase.page').then((m) => m.DesignShowcasePage) }] : []),
-  { path: 'login', canActivate: [guestGuard], loadComponent: () => import('./features/auth/login.page').then((m) => m.LoginPage) },
+  { path: 'login', canActivate: [consoleOnly, guestGuard], loadComponent: () => import('./features/auth/login.page').then((m) => m.LoginPage) },
   // Public «تطبيق الكمبيوتر» page on every host (platform and centers), signed in or not: reads /downloads/manifest.json.
   { path: 'download', loadComponent: () => import('./features/download/download.page').then((m) => m.DownloadPage) },
   { path: 'downloads', redirectTo: 'download' }, // the installers' folder itself (Caddy serves only /downloads/<file>)
@@ -46,25 +50,25 @@ export const routes: Routes = [
   {
     path: '',
     canMatch: [billingOnlyAccess],
-    canActivate: [authGuard],
+    canActivate: [consoleOnly, authGuard],
     loadComponent: () => import('./core/layout/paywall-shell').then((m) => m.PaywallShell),
     children: [
       { path: 'subscription', loadComponent: () => import('./features/subscription/subscription.page').then((m) => m.SubscriptionPage) },
       { path: '**', redirectTo: 'subscription' },
     ],
   },
-  { path: 'print/receipt/:id', canActivate: [authGuard], loadComponent: () => import('./features/payments/receipt-pages').then((m) => m.ReceiptPage) },
-  { path: 'print/cards', canActivate: [authGuard], loadComponent: () => import('./features/pos/cards/cards.page').then((m) => m.CardsPage) }, // «بطاقة الطالب» ?ids=|groupId=
+  { path: 'print/receipt/:id', canActivate: [consoleOnly, authGuard], loadComponent: () => import('./features/payments/receipt-pages').then((m) => m.ReceiptPage) },
+  { path: 'print/cards', canActivate: [consoleOnly, authGuard], loadComponent: () => import('./features/pos/cards/cards.page').then((m) => m.CardsPage) }, // «بطاقة الطالب» ?ids=|groupId=
   // «إيصال استرداد» (the API checks payment:refund or refund:read)
-  { path: 'print/refund/:id', canActivate: [authGuard], loadComponent: () => import('./features/payments/receipt-pages').then((m) => m.RefundVoucherPage) },
+  { path: 'print/refund/:id', canActivate: [consoleOnly, authGuard], loadComponent: () => import('./features/payments/receipt-pages').then((m) => m.RefundVoucherPage) },
   // The reception screen «شاشة الاستقبال» (any of POS_PERMS) and the self check-in device «جهاز الحضور الذاتي»
   // (kiosk:checkin): full screen, outside the shell, each in its own lazy chunk.
-  { path: 'pos', canActivate: [authGuard, posGuard], loadComponent: () => import('./features/pos/pos.page').then((m) => m.PosPage) },
-  { path: 'kiosk', canActivate: [authGuard, kioskGuard], loadComponent: () => import('./features/pos/kiosk.page').then((m) => m.KioskPage) },
+  { path: 'pos', canActivate: [consoleOnly, authGuard, posGuard], loadComponent: () => import('./features/pos/pos.page').then((m) => m.PosPage) },
+  { path: 'kiosk', canActivate: [consoleOnly, authGuard, kioskGuard], loadComponent: () => import('./features/pos/kiosk.page').then((m) => m.KioskPage) },
   {
     path: '',
     // a kiosk-only device account never sees the app: back to /kiosk
-    canActivate: [authGuard, kioskLockGuard],
+    canActivate: [consoleOnly, authGuard, kioskLockGuard],
     loadComponent: () => import('./core/layout/shell').then((m) => m.Shell),
     children: [
       { path: '', pathMatch: 'full', canActivate: [homeRedirectGuard], loadComponent: () => import('./features/dashboard/home.page').then((m) => m.HomePage) },
