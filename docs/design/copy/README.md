@@ -19,6 +19,7 @@ page's file (`home.md`, `pricing.md`, `signup.md`).
 |---|---|
 | `home.md` | Home page, every section |
 | `features.md` | «المزايا» overview and one page per feature (13), plus the «قريبًا» desktop page |
+| `landing.md` | The four ad landing pages (`/p/*`, Phase 7): noindex, one benefit each, the inline demo form (printed from the seed) |
 | `pricing.md` | Pricing page, both price states, trial terms, payment methods, billing FAQ |
 | `demo-contact.md` | `/demo` and `/contact`: form labels, hints, validation errors, success and failure messages |
 | `about.md` | `/about` |

@@ -69,7 +69,8 @@ describe('CMS seed: pages', () => {
       'features/attendance', 'features/reception', 'features/payments', 'features/marks', 'features/reminders',
       'features/whatsapp-business', 'features/whatsapp-chat', 'features/center-website', 'features/portal',
       'features/lms', 'features/roles', 'features/import-export', 'features/center-address', 'features/desktop',
-      'pricing', 'demo', 'contact', 'about', 'legal/terms', 'legal/privacy', 'legal/refund', 'legal/cookies', '404', '500',
+      'pricing', 'demo', 'contact', 'about', 'legal/terms', 'legal/privacy', 'legal/refund', 'legal/cookies',
+      'p/whatsapp-messages', 'p/attendance-reception', 'p/fees-receipts', 'p/center-website', '404', '500',
     ]);
     const kind = Object.fromEntries(SEED_PAGES.map((p) => [p.slug, p.kind]));
     expect(kind).toMatchObject({ home: 'home', features: 'features', 'features/portal': 'feature', pricing: 'pricing', demo: 'demo', contact: 'contact', about: 'about', 404: 'system_404', 500: 'system_500' });
@@ -113,7 +114,8 @@ describe('CMS seed: pages', () => {
         expect(description[lang].length, `${p.slug} ${lang}`).toBeGreaterThan(0);
         expect(description[lang].length, `${p.slug} ${lang} description`).toBeLessThanOrEqual(SEO_LIMITS.descriptionMax);
       }
-      expect(p.doc.seo.noindex, p.slug).toBe(p.kind.startsWith('system_') || p.kind === 'legal');
+      // Phase 7: an ad landing page is noindex too (newPageDoc('landing')): an ad's destination, never a search result
+      expect(p.doc.seo.noindex, p.slug).toBe(p.kind.startsWith('system_') || p.kind === 'legal' || p.kind === 'landing');
     }
   });
 
