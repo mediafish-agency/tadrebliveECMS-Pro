@@ -87,17 +87,21 @@ if [[ -n $LOCAL ]]; then
   run() { bash -c "$1"; }
   target=$LOCAL
   if [[ $DRY == 0 ]]; then install -d -m 0750 "$LOCAL"; fi
-  copy() { rsync -a --checksum --chmod=D0750,F0640 --files-from="$TMP/names" "$FROM/" "$LOCAL/"; }
+  OPTS=(-a --checksum --chmod=D0750,F0640)
+  copy() { rsync "${OPTS[@]}" --files-from="$TMP/names" "$FROM/" "$LOCAL/"; }
 else
   run() { ssh -o BatchMode=yes "$TO" "$1"; }
   target="$TO:$DEST"
   if [[ $DRY == 0 ]]; then run "install -d -o ecms -g ecms -m 0750 $DEST"; fi
-  copy() { rsync -a --checksum --chmod=D0750,F0640 --chown=ecms:ecms --files-from="$TMP/names" "$FROM/" "$TO:$DEST/"; }
+  OPTS=(-a --checksum --chmod=D0750,F0640 --chown=ecms:ecms)
+  copy() { rsync "${OPTS[@]}" --files-from="$TMP/names" "$FROM/" "$TO:$DEST/"; }
 fi
 
 if [[ $DRY == 1 ]]; then
-  echo "dry run: would copy $COUNT file(s) to $target (rsync --checksum: unchanged files are skipped)"
-  rsync -a --checksum --dry-run --itemize-changes --files-from="$TMP/names" "$FROM/" "$( [[ -n $LOCAL ]] && echo "$LOCAL/" || echo "$TO:$DEST/" )" 2>/dev/null | sed 's/^/  /' || true
+  # the real copy's own options (P7-Q: without --chmod a rerun listed every shipped file as a permission change)
+  rsync "${OPTS[@]}" --dry-run --itemize-changes --files-from="$TMP/names" "$FROM/" "$( [[ -n $LOCAL ]] && echo "$LOCAL/" || echo "$TO:$DEST/" )" 2>/dev/null >"$TMP/plan" || true
+  echo "dry run: $(grep -c '^[<>c.]f' "$TMP/plan" || true) of the manifest's $COUNT file(s) would be copied or changed on $target (rsync --checksum: unchanged files are skipped)"
+  sed 's/^/  /' "$TMP/plan"
 else
   copy
   # the server checks what it holds against the manifest
