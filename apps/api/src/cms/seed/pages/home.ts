@@ -224,7 +224,7 @@ const showcase = section('homenew', 'feature-rows', 'alternate', {
         ['غير المقروءة، والمسندة إليّ، والمغلقة، وبحث بالاسم أو الرقم.', 'Unread, assigned to me and closed, plus search by name or number.'],
         ['إسناد المحادثة إلى زميل، وإغلاقها بعد إنهائها.', 'Assign a conversation to a colleague, and close it once it is done.'],
         ['الصور والمستندات والرسائل الصوتية، وقوالب معتمدة بعد انتهاء نافذة الرد.', 'Photos, documents and voice messages, and approved templates once the reply window closes.'],
-        ['لمالك المركز ومدير المركز والسكرتير، ولا تظهر للمدرسين.', 'For the owner, the administrator and the secretary — never teachers.'],
+        ['افتراضيًا لمالك المركز ومدير المركز والسكرتير، ولا تظهر للمدرسين.', 'By default for the owner, the administrator and the secretary — never teachers.'],
       ],
       more: ['تفاصيل محادثات واتساب', 'More about WhatsApp chats', '/features/whatsapp-chat'],
     }),
@@ -236,7 +236,7 @@ const showcase = section('homenew', 'feature-rows', 'alternate', {
       bullets: [
         ['أربعة تصاميم جاهزة تعدّل ألوانها وخطها.', 'Four ready designs whose colors and font you adjust.'],
         ['مواعيد المجموعات تتحدث تلقائيًا من النظام.', 'Course schedules update automatically from the system.'],
-        ['طلبات الالتحاق تصل إليك، وتسجّل منها الطالب بضغطة.', 'Inquiries reach you, and you register the student from them in one tap.'],
+        ['طلبات الالتحاق تصل إليك، وتفتح منها نموذج الطالب ببياناته بضغطة.', 'Inquiries reach you, and one tap opens the student form with their details.'],
         ['بالعربية والإنجليزية، على رابط مركزك أو نطاقك الخاص.', 'In Arabic and English, on your center’s address or your own domain.'],
       ],
       more: ['تفاصيل موقع المركز', 'More about the center website', '/features/center-website'],

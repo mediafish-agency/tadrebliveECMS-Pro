@@ -387,7 +387,7 @@ export const FEATURE_SHOTS: Readonly<Record<string, FeatureShots>> = {
         shot: 'feat.center-website.public', device: 'desk', path: '',
         title: ['موقع مركزك كما يراه الزوار', 'Your center’s site as visitors see it'],
         text: ['تصميم «أكاديمي» باسم المركز وشعاره، وزرا «سجّل الآن» و«تعرّف على المجموعات»، والمجموعات المتاحة بمواعيدها.',
-          'The “Academic” design with the center’s name and logo, the “Register now” and “See the courses” buttons, and the courses available with their times.'],
+          'The “Academic” design with the center’s name and logo, the “Register now” and “See our courses” buttons, and the courses available with their times.'],
       },
       {
         shot: 'feat.center-website.editor', device: 'desk', path: A('/settings/website/pages/3'), clip: 'clip.website-publish',
@@ -404,8 +404,8 @@ export const FEATURE_SHOTS: Readonly<Record<string, FeatureShots>> = {
       {
         shot: 'feat.center-website.inquiries', device: 'desk', path: A('/m/site-inquiry'),
         title: ['طلبات الالتحاق تصل إليك', 'Inquiries reach you'],
-        text: ['كل طلب من نموذج الموقع بنوعه وحالته واسم الطالب ورقم المحمول والصف، وتسجّل صاحبه طالبًا بضغطة.',
-          'Every request from the site’s form with its kind, status, the student’s name, mobile number and grade, and you register the sender as a student in one tap.'],
+        text: ['كل طلب من نموذج الموقع بنوعه وحالته واسم الطالب ورقم المحمول والصف، وتفتح منه بضغطة نموذج الطالب ببياناته.',
+          'Every request from the site’s form with its kind, status, the student’s name, mobile number and grade, and one tap opens the student form with its details.'],
       },
       {
         shot: 'feat.center-website.public', device: 'phone',

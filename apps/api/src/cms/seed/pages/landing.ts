@@ -113,7 +113,7 @@ const LANDINGS: LandingCopy[] = [
       ['مسح البطاقة', 'يسجّل الحضور في الكشف، أو على جهاز الحضور الذاتي عند الباب.', 'A card scan', 'Checks the student in on the register, or on the self check-in device at the door.'],
       ['أربع حالات بالأرقام', 'حاضر ومتأخر وبعذر وغائب بالأرقام 1 إلى 4 من لوحة المفاتيح.', 'Four statuses, four keys', 'Present, late, excused or absent with keys 1 to 4.'],
       ['إيصال حراري مرقّم', '80 مم أو 58 مم أو A5، برمز QR يفتحه ولي الأمر على هاتفه.', 'A numbered thermal receipt', '80 mm, 58 mm or A5, with a QR code parents open on their phone.'],
-      ['ملخص اليوم', 'ما حصّله كل موظف حسب طريقة الدفع، جاهز للطباعة عند الإغلاق.', 'Today’s summary', 'What each staff member collected by payment method, ready to print at closing.'],
+      ['ملخص اليوم', 'يرى كل موظف ما حصّله اليوم حسب طريقة الدفع، ويطبعه عند الإغلاق.', 'Today’s summary', 'Each staff member sees what they collected today by payment method, and prints it at closing.'],
     ],
     shotsTitle: ['من الباب إلى الإيصال', 'From the door to the receipt'],
     rows: [
@@ -224,7 +224,7 @@ const LANDINGS: LandingCopy[] = [
       ['من بياناتك', 'صفحات الموقع المبدئي تُنشأ مسودات من اسم المركز وشعاره وأرقامه.', 'From your data', 'The starter pages are drafted from the center’s name, logo and phones.'],
       ['4 تصاميم', 'إشارة، وأكاديمي، ونضارة، وهادئ، بالألوان والخط اللذين تختارهما.', '4 designs', 'Signal, Academic, Fresh and Minimal, in the colors and font you choose.'],
       ['مواعيد تتحدث وحدها', 'المجموعات المنشورة تأخذ مواعيدها ومدرسها وصفها من النظام.', 'Times that update', 'Published groups take their times, teacher and grade from the system.'],
-      ['طلبات الالتحاق', 'كل طلب من نموذج الموقع يصل إليك، وتسجّل صاحبه طالبًا بضغطة.', 'Inquiries', 'Every request from the site’s form reaches you, and you register the sender in one tap.'],
+      ['طلبات الالتحاق', 'كل طلب من نموذج الموقع يصل إليك، وتفتح منه بضغطة نموذج الطالب ببياناته.', 'Inquiries', 'Every request from the site’s form reaches you, and one tap opens the student form with its details.'],
     ],
     shotsTitle: ['كما يراه الزوار، وكما تحرره أنت', 'As visitors see it, and as you edit it'],
     rows: [
@@ -232,7 +232,7 @@ const LANDINGS: LandingCopy[] = [
         shot: 'feat.center-website.public', device: 'desk', path: '',
         title: ['موقع مركزك كما يراه الزوار', 'Your center’s site as visitors see it'],
         text: ['تصميم «أكاديمي» باسم المركز وشعاره، وزرا «سجّل الآن» و«تعرّف على المجموعات»، والمجموعات المتاحة بمواعيدها.',
-          'The “Academic” design with the center’s name and logo, the “Register now” and “See the courses” buttons, and the courses available with their times.'],
+          'The “Academic” design with the center’s name and logo, the “Register now” and “See our courses” buttons, and the courses available with their times.'],
       },
       {
         shot: 'feat.center-website.editor', device: 'desk', path: '/admin/settings/website/pages/3', clip: 'clip.website-publish',

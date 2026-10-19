@@ -208,7 +208,7 @@ below are printed from the seed, so they stay in step).
 - **mock:** `chat`
 - **كل الردود في مكان واحد** — تظهر المحادثات الجديدة فور وصولها، ومعها عدد غير المقروءة في القائمة. اختر من التصفية: الكل، وغير المقروءة، والمسندة إليّ، وغير المسندة، والمغلقة، وابحث باسم الطالب أو رقم المحمول.
 - **تعرف مَن يكتب** — يعرض النظام مع كل محادثة الطالب المرتبط بالرقم حسب أرقام الطلاب المسجّلة، ويفتح ملفه بضغطة.
-- **فريق يعمل معًا** — أسند المحادثة إلى زميل، وأغلقها بعد إنهائها، وأعد فتحها عند الحاجة. تظهر المحادثات لمالك المركز ومدير المركز والسكرتير، ولا تظهر للمدرسين أبدًا.
+- **فريق يعمل معًا** — أسند المحادثة إلى زميل، وأغلقها بعد إنهائها، وأعد فتحها عند الحاجة. تظهر المحادثات افتراضيًا لمالك المركز ومدير المركز والسكرتير، ولا تظهر للمدرسين أبدًا.
 - **صور ومستندات ورسائل صوتية** — تصل الصور والمستندات والرسائل الصوتية والفيديو والموقع، وترسل صورة أو مستندًا مع تعليق. تُحفظ الملفات في مساحة خاصة لا يصل إليها إلا مستخدمو المركز المصرّح لهم.
 - **نافذة الرد والقوالب** — تبقى نافذة الرد مفتوحة 24 ساعة بعد آخر رسالة من ولي الأمر، وبعدها تتابع المحادثة بقالب اعتمدته Meta. وتبدأ محادثة جديدة مع أي طالب بقالب «بدء محادثة».
 - **إيقاف الرسائل وحذف المحادثة** — كلمة «إيقاف» من ولي الأمر توقف الرسائل إلى رقمه، ويمكن لفريقك إيقافها أيضًا. وتُحذف المحادثة بضغطة، أو تلقائيًا بعد 12 شهرًا من آخر رسالة.
@@ -222,7 +222,7 @@ below are printed from the seed, so they stay in step).
 - **mock:** `chat`
 - **Every reply in one place** — New conversations show as soon as they arrive, with the unread count in the menu. Filter by all, unread, assigned to me, unassigned or closed, and search by student name or mobile number.
 - **Know who is writing** — Every conversation shows the student linked to the number, matched with the students’ registered numbers, and opens their record in one tap.
-- **A team working together** — Assign a conversation to a colleague, close it once it is done and reopen it when needed. Chats show to the center’s owner, its administrator and the secretary — never to teachers.
+- **A team working together** — Assign a conversation to a colleague, close it once it is done and reopen it when needed. By default, chats show to the center’s owner, its administrator and the secretary — never to teachers.
 - **Photos, documents and voice messages** — Photos, documents, voice messages, videos and locations arrive, and you can send a photo or a document with a caption. Files are kept in private storage that only the center’s authorized users can reach.
 - **The reply window and templates** — The reply window stays open for 24 hours after the parent’s last message; after that, the conversation continues with a template Meta approved. You start a new conversation with any student with the “Start a conversation” template.
 - **Stopping messages, deleting a chat** — The word “إيقاف” (stop) from a parent stops messages to their number, and your team can stop them too. A conversation is deleted in one tap, or automatically 12 months after its last message.
@@ -563,10 +563,10 @@ the showcase's pictures (`cms/seed/pages/feature-shots.ts`; without them the pag
 | Key | AR | EN |
 |---|---|---|
 | lead | موقع المركز كما يراه الزوار على الكمبيوتر والهاتف، ومحرر الصفحات، وطلبات الالتحاق، كما تظهر في ECMS Pro. | The center’s site as visitors see it on a computer and a phone, the page editor and the inquiries, as they look in ECMS Pro. |
-| `feat.center-website.public` (desk) | **موقع مركزك كما يراه الزوار** — تصميم «أكاديمي» باسم المركز وشعاره، وزرا «سجّل الآن» و«تعرّف على المجموعات»، والمجموعات المتاحة بمواعيدها. | **Your center’s site as visitors see it** — The “Academic” design with the center’s name and logo, the “Register now” and “See the courses” buttons, and the courses available with their times. |
+| `feat.center-website.public` (desk) | **موقع مركزك كما يراه الزوار** — تصميم «أكاديمي» باسم المركز وشعاره، وزرا «سجّل الآن» و«تعرّف على المجموعات»، والمجموعات المتاحة بمواعيدها. | **Your center’s site as visitors see it** — The “Academic” design with the center’s name and logo, the “Register now” and “See our courses” buttons, and the courses available with their times. |
 | `feat.center-website.editor` (desk, loop `clip.website-publish`) | **تحرير ونشر بنفسك** — اختر قسمًا وعدّله بجوار معاينة حية، ثم اضغط «نشر» فيظهر التعديل للزوار. | **Edit and publish yourself** — Pick a section and edit it beside a live preview, then press “Publish” and visitors see the change. |
 | `feat.center-website.courses` (desk) | **المجموعات ومواعيدها تتحدث وحدها** — صفحة المجموعات الدراسية تأخذ المادة والصف والمدرس والمواعيد من النظام، وتعرض الرسوم إن أردت، وحالة الأماكن دون أعداد. | **Courses and schedules that update themselves** — The courses page takes the subject, grade, teacher and times from the system, shows the fee if you want, and the seat status without numbers. |
-| `feat.center-website.inquiries` (desk) | **طلبات الالتحاق تصل إليك** — كل طلب من نموذج الموقع بنوعه وحالته واسم الطالب ورقم المحمول والصف، وتسجّل صاحبه طالبًا بضغطة. | **Inquiries reach you** — Every request from the site’s form with its kind, status, the student’s name, mobile number and grade, and you register the sender as a student in one tap. |
+| `feat.center-website.inquiries` (desk) | **طلبات الالتحاق تصل إليك** — كل طلب من نموذج الموقع بنوعه وحالته واسم الطالب ورقم المحمول والصف، وتفتح منه بضغطة نموذج الطالب ببياناته. | **Inquiries reach you** — Every request from the site’s form with its kind, status, the student’s name, mobile number and grade, and one tap opens the student form with its details. |
 | `feat.center-website.public` (phone) | **على هاتف ولي الأمر** — الموقع نفسه على الهاتف، بقائمة مختصرة وزر «سجّل الآن». | **On a parent’s phone** — The same site on a phone, with a compact menu and the “Register now” button. |
 | guide | إنشاء موقع المركز ونشره | Build and publish your center’s website |
 | guide lead | الخطوات الأولى من دليل «إنشاء موقع المركز ونشره» في مركز المساعدة، بأرقامها في الصور. | The first steps of the “Build and publish your center’s website” guide in the help center, numbered as in the pictures. |

@@ -106,7 +106,7 @@ comes from the plan data.
 | lattfacts.facts.2.title | إيصال حراري مرقّم | A numbered thermal receipt |
 | lattfacts.facts.2.text | 80 مم أو 58 مم أو A5، برمز QR يفتحه ولي الأمر على هاتفه. | 80 mm, 58 mm or A5, with a QR code parents open on their phone. |
 | lattfacts.facts.3.title | ملخص اليوم | Today’s summary |
-| lattfacts.facts.3.text | ما حصّله كل موظف حسب طريقة الدفع، جاهز للطباعة عند الإغلاق. | What each staff member collected by payment method, ready to print at closing. |
+| lattfacts.facts.3.text | يرى كل موظف ما حصّله اليوم حسب طريقة الدفع، ويطبعه عند الإغلاق. | Each staff member sees what they collected today by payment method, and prints it at closing. |
 | lattdemo.title | شاهد يوم الاستقبال في مركزك | See your front desk’s day |
 | lattdemo.text | احجز عرضًا توضيحيًا مجانيًا لمدة 30 دقيقة: نعرض عليك الكشف ومسح البطاقة وشاشة الاستقبال والإيصال الحراري، ونساعدك على تجهيز أجهزتك. | Book a free 30-minute demo: we show you the register, card scans, the reception screen and the thermal receipt, and help you set up your devices. |
 | lattdemo.submitLabel | إرسال الطلب | Send request |
@@ -256,14 +256,14 @@ comes from the plan data.
 | lwebfacts.facts.2.title | مواعيد تتحدث وحدها | Times that update |
 | lwebfacts.facts.2.text | المجموعات المنشورة تأخذ مواعيدها ومدرسها وصفها من النظام. | Published groups take their times, teacher and grade from the system. |
 | lwebfacts.facts.3.title | طلبات الالتحاق | Inquiries |
-| lwebfacts.facts.3.text | كل طلب من نموذج الموقع يصل إليك، وتسجّل صاحبه طالبًا بضغطة. | Every request from the site’s form reaches you, and you register the sender in one tap. |
+| lwebfacts.facts.3.text | كل طلب من نموذج الموقع يصل إليك، وتفتح منه بضغطة نموذج الطالب ببياناته. | Every request from the site’s form reaches you, and one tap opens the student form with its details. |
 | lwebdemo.title | شاهد موقع مركزك قبل أن تنشره | See your center’s site before you publish it |
 | lwebdemo.text | احجز عرضًا توضيحيًا مجانيًا لمدة 30 دقيقة: نعرض عليك التصاميم والصفحات والنشر وطلبات الالتحاق، ونساعدك على تجهيز موقعك. | Book a free 30-minute demo: we show you the designs, the pages, publishing and the inquiries, and help you prepare your site. |
 | lwebdemo.submitLabel | إرسال الطلب | Send request |
 | lwebdemo.successText | سيتواصل معك فريق المبيعات على رقم {{phone}} لتحديد موعد العرض. | Our sales team will call {{phone}} to arrange your demo. |
 | lwebshotsar.title | كما يراه الزوار، وكما تحرره أنت | As visitors see it, and as you edit it |
 | lwebshotsar.items.0.title | موقع مركزك كما يراه الزوار | Your center’s site as visitors see it |
-| lwebshotsar.items.0.text | تصميم «أكاديمي» باسم المركز وشعاره، وزرا «سجّل الآن» و«تعرّف على المجموعات»، والمجموعات المتاحة بمواعيدها. | The “Academic” design with the center’s name and logo, the “Register now” and “See the courses” buttons, and the courses available with their times. |
+| lwebshotsar.items.0.text | تصميم «أكاديمي» باسم المركز وشعاره، وزرا «سجّل الآن» و«تعرّف على المجموعات»، والمجموعات المتاحة بمواعيدها. | The “Academic” design with the center’s name and logo, the “Register now” and “See our courses” buttons, and the courses available with their times. |
 | lwebshotsar.items.0.media | `feat.center-website.public.desk.ar` | |
 | lwebshotsar.items.1.title | تحرير ونشر بنفسك | Edit and publish yourself |
 | lwebshotsar.items.1.text | اختر قسمًا وعدّله بجوار معاينة حية، ثم اضغط «نشر» فيظهر التعديل للزوار. | Pick a section and edit it beside a live preview, then press “Publish” and visitors see the change. |
@@ -277,7 +277,7 @@ comes from the plan data.
 | lwebshotsar.items.3.media | `feat.center-website.public.phone.ar` | |
 | lwebshotsen.title | كما يراه الزوار، وكما تحرره أنت | As visitors see it, and as you edit it |
 | lwebshotsen.items.0.title | موقع مركزك كما يراه الزوار | Your center’s site as visitors see it |
-| lwebshotsen.items.0.text | تصميم «أكاديمي» باسم المركز وشعاره، وزرا «سجّل الآن» و«تعرّف على المجموعات»، والمجموعات المتاحة بمواعيدها. | The “Academic” design with the center’s name and logo, the “Register now” and “See the courses” buttons, and the courses available with their times. |
+| lwebshotsen.items.0.text | تصميم «أكاديمي» باسم المركز وشعاره، وزرا «سجّل الآن» و«تعرّف على المجموعات»، والمجموعات المتاحة بمواعيدها. | The “Academic” design with the center’s name and logo, the “Register now” and “See our courses” buttons, and the courses available with their times. |
 | lwebshotsen.items.0.media | `feat.center-website.public.desk.en` | |
 | lwebshotsen.items.1.title | تحرير ونشر بنفسك | Edit and publish yourself |
 | lwebshotsen.items.1.text | اختر قسمًا وعدّله بجوار معاينة حية، ثم اضغط «نشر» فيظهر التعديل للزوار. | Pick a section and edit it beside a live preview, then press “Publish” and visitors see the change. |

@@ -92,7 +92,7 @@ excerpt_en: Step by step: the Meta account, the app, the number and a permanent 
 1. اختر «تفعيل واتساب للأعمال»، واضغط «حفظ»، ثم «تفعيل» في نافذة «هل تريد تفعيل واتساب للأعمال؟» للتأكيد.
 2. اختر في «الإرسال» ما يناسب مركزك: «إرسال رموز التحقق إلى البوابة من رقم المركز»، و«الإرسال التلقائي» لرسائل الغياب عند حفظ كشف الحضور، ورسائل الدرجات عند حفظها، ونتائج الاختبارات عند نشرها، مع «مدة الانتظار بالدقائق»، و«الحد اليومي للرسائل المباشرة».
 3. تُرسل الرسائل التلقائية إلى أولياء الأمور فقط، ما لم تختر «إرسال الرسائل التلقائية إلى الطلاب أيضًا».
-4. لتصل الردود إلى «محادثات واتساب» اختر «تفعيل المحادثات» واحفظ. تظهر المحادثات لمالك المركز ومدير المركز والسكرتير، ولا تظهر للمدرسين. ويمكنك تفعيل «إشعارات القراءة».
+4. لتصل الردود إلى «محادثات واتساب» اختر «تفعيل المحادثات» واحفظ. تظهر المحادثات افتراضيًا لمالك المركز ومدير المركز والسكرتير، ولا تظهر للمدرسين. ويمكنك تفعيل «إشعارات القراءة».
 
 ![«تفعيل واتساب للأعمال» مفعّلًا، وتحته «الإرسال»: رموز البوابة من رقم المركز، والإرسال التلقائي لكل نوع، والحد اليومي للرسائل المباشرة](media:help.whatsapp-business.step9.desk.ar "browser: الخطوة 9: التفعيل، ثم ما يُرسل وكيف")
 
@@ -193,7 +193,7 @@ The center’s owner opens the “Data processing notice”, presses “Read the
 1. Choose “Enable WhatsApp Business”, press “Save”, then “Enable” in “Enable WhatsApp Business?” to confirm.
 2. Under “Sending”, choose what suits your center: “Send portal verification codes from the center’s number”, “Automatic messages” for absence messages when the attendance sheet is saved, marks messages when marks are saved and exam results when an exam is published, with the “Delay in minutes”, and the “Daily limit of direct messages”.
 3. Automatic messages go to guardians only, unless you choose “Send automatic messages to students too”.
-4. To receive replies in “WhatsApp chats”, choose “Enable conversations” and save. Chats appear to the center’s owner, its administrator and the secretary, never to teachers. You can also turn on “Read receipts”.
+4. To receive replies in “WhatsApp chats”, choose “Enable conversations” and save. By default, chats appear to the center’s owner, its administrator and the secretary, never to teachers. You can also turn on “Read receipts”.
 
 ![Enable WhatsApp Business switched on, and under it Sending: portal codes from the center’s number, the automatic sends of each kind and the daily limit of direct messages](media:help.whatsapp-business.step9.desk.en "browser: Step 9: switch it on, then choose what is sent and how")
 

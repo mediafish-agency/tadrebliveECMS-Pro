@@ -17,7 +17,7 @@ excerpt_en: Replies from guardians and students to the center’s number in one 
 
 ### من يرى المحادثات
 
-- تظهر «محادثات واتساب» في القائمة لمالك المركز ومدير المركز والسكرتير، ولا تظهر للمدرسين أبدًا.
+- تظهر «محادثات واتساب» في القائمة افتراضيًا لمالك المركز ومدير المركز والسكرتير، ولا تظهر للمدرسين أبدًا.
 - الرد يحتاج إلى صلاحية «الرد على محادثات واتساب»، ومن لديه «عرض محادثات واتساب» فقط يقرأ دون أن يرد.
 
 ### 1. افتح المحادثات
@@ -90,7 +90,7 @@ excerpt_en: Replies from guardians and students to the center’s number in one 
 
 ### Who sees the chats
 
-- “WhatsApp chats” shows in the menu of the center’s owner, its administrator and the secretary — never teachers.
+- By default, “WhatsApp chats” shows in the menu of the center’s owner, its administrator and the secretary — never teachers.
 - Replying needs the “Reply to WhatsApp conversations” permission; users with only “Read WhatsApp conversations” read without replying.
 
 ### 1. Open the chats
