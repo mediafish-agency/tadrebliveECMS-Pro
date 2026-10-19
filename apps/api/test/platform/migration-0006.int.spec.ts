@@ -14,7 +14,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { HELP_ARTICLES, SEED_POSTS, seedCms } from '../../src/cms/seed/index.js';
+import { HELP_ARTICLES, NO_MEDIA_CONTEXT, SEED_POSTS, seedCms, seedMarkdown } from '../../src/cms/seed/index.js';
 import { migrateDb } from '../../src/db/migrator.js';
 
 const MIGRATION_FILE = '0006_help_placeholders';
@@ -145,8 +145,11 @@ describe.skipIf(!up)('platform migration 0006_help_placeholders (integration)', 
         expect(row, slug).toEqual(old);
       }
     }
-    // every seeded post is now the seed's own text, and no post holds a raw placeholder
-    for (const p of SEED_POSTS) expect(after.get(p.slug)!.body_published, p.slug).toEqual({ ar: p.body.ar, en: p.body.en });
+    // every seeded post is now the seed's own text, and no post holds a raw placeholder — as a seed without the media
+    // library writes it (Phase 7: its figures dropped), the two articles as this spec set them
+    const written = (p: (typeof SEED_POSTS)[number]): Body => (p.kind === 'help' && (p.slug === 'take-attendance' || p.slug === 'self-check-in-and-cards')
+      ? { ar: p.body.ar, en: p.body.en } : { ar: seedMarkdown(p.body.ar, NO_MEDIA_CONTEXT), en: seedMarkdown(p.body.en, NO_MEDIA_CONTEXT) });
+    for (const p of SEED_POSTS) expect(after.get(p.slug)!.body_published, p.slug).toEqual(written(p));
     expect(await epoch()).toBe(epochBefore + 1);
     expect((await db.query(`select count(*)::int as n from drizzle.__drizzle_migrations`)).rows[0]).toEqual({ n: JOURNAL.length });
   });

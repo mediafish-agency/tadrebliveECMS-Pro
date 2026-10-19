@@ -26,7 +26,7 @@ import type { L, SitePageDoc } from '@ecms/shared';
 import { cmsSync, defaultSyncSeed, runCmsSync, type CmsSyncOptions, type CmsSyncOutcome, type CmsSyncSeed } from '../../src/cli/cms-sync.js';
 import { registerCmsHooks } from '../../src/cms/hooks.js';
 import { section } from '../../src/cms/seed/kit.js';
-import { seedCms, type SeedMedia, type SeedMediaItem, type SeedPage, type SeedPost } from '../../src/cms/seed/index.js';
+import { NO_MEDIA_CONTEXT, seedCms, seedMarkdown, type SeedMedia, type SeedMediaItem, type SeedPage, type SeedPost } from '../../src/cms/seed/index.js';
 import { MediaService } from '../../src/core/media/media.service.js';
 import type { AuthUser } from '../../src/core/tenancy/tenant-context.js';
 import { cmsMedia, cmsPageVersions, cmsPages, cmsPosts, cmsSyncState } from '../../src/db/platform.schema.js';
@@ -60,13 +60,22 @@ function withShots(p: SeedPage, extraKey?: string): SeedPage {
   return { ...p, media: build };
 }
 
-/** The real seed + the fixture manifest; `items` changes the manifest, `extraKey` names one more key on the about page. */
+/**
+ * The real seed + the fixture manifest; `items` changes the manifest, `extraKey` names one more key on the about page.
+ * Phase 7 (P7-E): the real seed's own pictures (the pages' media builders, the posts' figures) are not in the fixture
+ * manifest, so they are left out exactly as a run without the media writes them (a page's `doc`, the Markdown
+ * resolved with no library); the about page and the article then carry the fixture's.
+ */
 function seedWith(fx: MediaFixture, o: { items?: (l: SeedMediaItem[]) => SeedMediaItem[]; extraKey?: string } = {}): CmsSyncSeed {
   const base = defaultSyncSeed();
-  const pagesList = base.pages.map((p) => (p.slug === 'about' ? withShots(p, o.extraKey) : p));
-  const postsList: SeedPost[] = base.posts.map((p) => (p.kind === 'help' && p.slug === ARTICLE
-    ? { ...p, body: L2(`${p.body.ar}\n\n![كشف الحضور بعد الحفظ](media:${SHEET} "browser: الكشف بعد الحفظ")`, `${p.body.en}\n\n![The sheet after saving](media:${SHEET} "browser: The sheet")`) }
-    : p));
+  const plain = (b: L): L => L2(seedMarkdown(b.ar, NO_MEDIA_CONTEXT), seedMarkdown(b.en, NO_MEDIA_CONTEXT));
+  const pagesList = base.pages.map((p): SeedPage => (p.slug === 'about' ? withShots(p, o.extraKey) : { ...p, media: undefined }));
+  const postsList: SeedPost[] = base.posts.map((p) => {
+    const body = plain(p.body);
+    return p.kind === 'help' && p.slug === ARTICLE
+      ? { ...p, body: L2(`${body.ar}\n\n![كشف الحضور بعد الحفظ](media:${SHEET} "browser: الكشف بعد الحفظ")`, `${body.en}\n\n![The sheet after saving](media:${SHEET} "browser: The sheet")`) }
+      : { ...p, body };
+  });
   const items = structuredClone(fx.items);
   return { ...base, pages: pagesList, posts: postsList, media: o.items ? o.items(items) : items };
 }
