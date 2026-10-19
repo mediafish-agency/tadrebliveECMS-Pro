@@ -593,15 +593,18 @@ function manifestOf(seed: CmsSyncSeed): SeedMediaItem[] {
 /**
  * Read and check the files of every manifest item that is not live in the library (outside any transaction: a dry run
  * reads them in its read-only transaction's place, --apply before its write transaction). `write`: store the checked
- * files (content-addressed).
+ * files (content-addressed) — only once EVERY item checked out (P7-Q), or with --allow-missing-media: a run that will be
+ * refused for a missing item writes no file at all (an incomplete media-ship leaves no orphans behind).
  */
-async function checkMediaFiles(items: readonly SeedMediaItem[], live: ReadonlySet<string>, dir: string, write: boolean): Promise<Map<string, SeedMediaLoad>> {
+async function checkMediaFiles(items: readonly SeedMediaItem[], live: ReadonlySet<string>, dir: string, write: boolean, allowMissing = false): Promise<Map<string, SeedMediaLoad>> {
   const out = new Map<string, SeedMediaLoad>();
   for (const item of items) {
     if (live.has(item.sha256)) continue;
-    const r = await loadSeedMedia(item, dir);
-    if (r.ok && write) await writeMediaFiles(r.prepared.files);
-    out.set(item.key, r);
+    out.set(item.key, await loadSeedMedia(item, dir));
+  }
+  const loads = [...out.values()];
+  if (write && (allowMissing || loads.every((r) => r.ok))) {
+    for (const r of loads) if (r.ok) await writeMediaFiles(r.prepared.files);
   }
   return out;
 }
@@ -1334,7 +1337,7 @@ export async function runCmsSync(opts: CmsSyncOptions = {}): Promise<CmsSyncOutc
   out(`seed: ${manifest.length} media (${mediaDir}), ${seed.pages.length} pages, ${seed.categories.length} categories, ${seed.posts.length} posts, the globals`);
   // Phase 7: the files of what is not in the library yet, checked (and, for --apply, written) outside any transaction
   const live = new Set([...(await loadMedia(db as unknown as PlatformConn, manifest.map((m) => m.sha256), false)).values()].filter((r) => !r.deletedAt).map((r) => r.sha256));
-  const files = only.has('media') ? await checkMediaFiles(manifest, live, mediaDir, opts.apply === true) : new Map<string, SeedMediaLoad>();
+  const files = only.has('media') ? await checkMediaFiles(manifest, live, mediaDir, opts.apply === true, allow) : new Map<string, SeedMediaLoad>();
   const base = { seed, only, archiveRemoved: opts.archiveRemoved === true, files, mediaDir };
 
   if (!opts.apply) {

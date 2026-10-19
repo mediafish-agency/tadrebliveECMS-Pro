@@ -18,7 +18,7 @@
  */
 import { TEST_FILES_DIR } from './cms-test-env.js';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { and, eq, inArray } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -131,6 +131,22 @@ describe.skipIf(!cms.up)('cms-sync media step (integration, throw-away platform 
     expect(lines.some((l) => /create +feat\.attendance\.scan\.clip: video 64×36 1000 ms — #\d+ predicted/.test(l)), lines.join('\n')).toBe(true);
     expect(await snapshot()).toEqual(before);
     // nothing stored either
+    expect(existsSync(join(TEST_FILES_DIR, 'p'))).toBe(false);
+  });
+
+  it('a refused --apply (one item\'s file is not the manifest\'s) writes NO file and nothing in the database (P7-Q)', async () => {
+    const before = await snapshot();
+    // one byte of the spare picture's file flipped in the directory (its size kept): its sha256 is no longer the manifest's
+    const file = join(fx.dir, item(SPARE).files[0]!.file);
+    const good = readFileSync(file);
+    const flipped = Buffer.from(good);
+    flipped[flipped.length >> 1] ^= 0xff;
+    writeFileSync(file, flipped);
+    const r = await sync({ seed: seedWith(fx), apply: true }).finally(() => writeFileSync(file, good));
+    expect(r.code).toBe(1);
+    expect(lines.some((l) => l.startsWith('refused:') && l.includes(SPARE) && l.endsWith('nothing was written')), lines.join('\n')).toBe(true);
+    expect(await snapshot()).toEqual(before);
+    // the three good items' files were checked, never stored: an incomplete media-ship leaves no orphans
     expect(existsSync(join(TEST_FILES_DIR, 'p'))).toBe(false);
   });
 
