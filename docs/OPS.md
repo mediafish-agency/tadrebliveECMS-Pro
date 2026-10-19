@@ -134,6 +134,57 @@ must be available for R2 (a sign-in with TOTP on the new host). The full runbook
 4. **R2.3 — Caddy, the marketing set** (`deploy/Caddyfile` as committed): 308s, the API allowlist, cookie clearing, COOP.
 5. **R2.4 — the flag off**, restart, then `platform-admin.js revoke-sessions --before <R2.2's time>`.
 
+### 2.7 Phase 7: R3 (media, renderer, tracking code — tags OFF) and R4 (the content), in order
+
+R1 and R2 are done (§4.8). The rehearsal of both on a database shaped like production is docs/CONTRACTS.md «Phase 7 —
+integration QA». Every step from the workstation, in the repository at the commit to ship; the VPS clock is Cairo time.
+
+**R3 — code (`browserTags` stays off; consent texts stay version 1).**
+1. `ssh root@162.243.84.124 'systemctl start ecms-backup && journalctl -u ecms-backup -n 30 --no-pager'` (local + off-site).
+2. `bash scripts/deploy.sh` — builds, uploads, `migrate --all` (platform **0010_media then 0011_tracking**; no tenant
+   migration), switches, restarts, checks: expect `platform migrated (version 1792242600000)`, `… center(s) migrated, 0
+   failed`, `ecms-api boots admin.ecms.tadreb.live as the console`, `live: <commit> [admin-base-capable center-sites
+   console-host]`. (The first R3 deploy carries no site bundle: the live release predates them.)
+3. Checks: `curl -s https://ecms.tadreb.live/ | grep -o 'src="/site-[0-9a-f]*\.js"[^>]*integrity'` (the addressed
+   site.js with its SRI); `curl -sI https://ecms.tadreb.live/site-<that hash>.js` → 200, `immutable`; the home page's
+   `#ecms-site` block has no `"tags"` and its CSP no vendor origin; `curl -s https://ecms.tadreb.live/api/public/health`.
+4. Caddy: `bash scripts/deploy-caddy.sh --dry-run` — the diff is exactly `files.caddy` (mp4), the SPA CSPs' `media-src`
+   (+ the media CDN, `common.caddy`, `center.caddy`) and `(platform_marketing)` without the preview (`/__preview/*` →
+   Caddy's 404) — then `bash scripts/deploy-caddy.sh` (note `backup: /etc/caddy/Caddyfile.bak-<ts>`); probes include
+   `✓ console /__preview/x (API, noindex)` and `✓ platform /__preview/x → 404 (the preview is the console's)`.
+5. Browser, under the real CSP, 390 and 1440, 0 console errors: `/`, `/pricing`, `/signup`, `https://admin.ecms.tadreb.live/`
+   (sign in; «مكتبة الوسائط» shows the video filter), a center site (demo), `https://demo.ecms.tadreb.live/admin/login`.
+*Back:* `bash scripts/deploy-caddy.sh --rollback Caddyfile.bak-<ts>`, then `bash scripts/deploy.sh --rollback` (0010 /
+0011 are expand-only and stay). After R4 never roll the code below R3: the older renderer does not know the pages' video
+and frame fields (put the pages back with «استعادة» first).
+
+**R4 — the media and the content (§14, §14.1).**
+1. Backup (R3 step 1).
+2. From the machine holding the showcase output: `scripts/media-ship.sh --from ~/ecms-wt/s-p7d/.tmp/showcase/out --dry-run`
+   (`1743 of the manifest's 1743 file(s) would be copied`), then the same without `--dry-run` (`shipped: 1743 file(s) …,
+   verified`).
+3. `ssh root@162.243.84.124 free -m` — at least 400 MB available: the apply holds every new item's files in memory (322 MB
+   peak RSS in the rehearsal) and, with `MEDIA_STORAGE=spaces`, uploads them (≈ 126 MB, 1,743 objects) before its
+   transaction.
+4. `ssh root@162.243.84.124 'cd /srv/ecms/current/api && sudo -u ecms node --env-file=/etc/ecms/api.env dist/cli/cms-sync.js --dry-run' | tee .tmp/r4-dry.txt`
+   — exit 0, `seed: 379 media (/var/lib/ecms/seed-media), 30 pages, 12 categories, 31 posts`, `totals: 392 create, 0
+   revive, 39 update, 29 unchanged, 0 skipped, 0 missing, 0 removed-from-seed; 0 to archive`, no `warning:`, no publish
+   issue. Compare with the rehearsal's output (the predicted `#ids` differ by the library's own uploads); any `skipped`
+   names the admin who edited the item: stop and decide with the owner.
+5. The same with `--apply` — `applied in one transaction: 392 created, 39 updated, 0 archived, 431 fingerprint(s)
+   recorded`, `site purge: sent`, `audit: cms.sync`.
+6. `--dry-run` again: `0 create, 0 revive, 0 update, 460 unchanged`.
+7. Browser, 390 and 1440, AR and EN, 0 console errors: `/` (the tour's real screens, the loops play in Chrome),
+   `/features/attendance`, `/help/attendance/take-attendance`, `/p/whatsapp-messages`, `/blog/attendance-with-qr-cards`;
+   a clip's MP4 and a still answer 200 from the media CDN.
+8. Later, once settled: `scripts/media-ship.sh --from … --prune` (keeps the previous manifest's files).
+*Back:* a page with «استعادة» in `/admin/content`; the media are ordinary library items; the backup only as a last
+resort (§14).
+
+**R5 (later, the owner):** the vendor ids and secrets with test codes on the admin host, consent v2 published (after the
+lawyer), then `browserTags` on. Until consent v2 is published the server relay keeps Phase 6's flows for every
+visitor (no TikTok, no hashed identifiers: docs/PRIVACY.md P8).
+
 ## 3. Release markers (`VERSION`)
 
 `scripts/release.sh` writes `.deploy/VERSION`:
