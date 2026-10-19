@@ -432,10 +432,12 @@ below are printed from the seed, so they stay in step).
 
 Every live feature page (all but the desktop app) gets two more sections, written only when the media library holds
 the showcase's pictures (`cms/seed/pages/feature-shots.ts`; without them the page is as above):
-- **«من داخل النظام» / “Inside the system”** (`feature-rows`, `alternate`, white), right under the hero: framed real screenshots —
+- **«من داخل النظام» / “Inside the system”** (`feature-rows`, `alternate`, paper), right after the details (which stay
+  right under the hero, as above, so the pictures sit beyond a phone's first screens and the hero's text stays the
+  page's first paint): framed real screenshots —
   the Arabic page the Arabic shots and the Arabic loop clips, the English page the English shots —, each row its title, text and checks;
-- **«كيف يعمل، خطوة بخطوة» / “How it works, step by step”** (`product-tour`, ink), after the details (now titled «كل التفاصيل» /
-  “Every detail”, on paper): the first steps of the feature's help guide with the guide's numbered pictures; each tab links
+- **«كيف يعمل، خطوة بخطوة» / “How it works, step by step”** (`product-tour`, ink), after the screens: the first steps of
+  the feature's help guide with the guide's numbered pictures; each tab links
   «الدليل الكامل خطوة بخطوة» / “The full step-by-step guide”. Its lead: «الخطوات الأولى من دليل «{{guide}}» في مركز المساعدة، بأرقامها في الصور.» /
   “The first steps of the “{{guide}}” guide in the help center, numbered as in the pictures.”
 

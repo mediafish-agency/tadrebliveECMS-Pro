@@ -416,7 +416,7 @@ function shotSections(f: FeatureCopy, m: SeedMedia): { shots: SiteSection[]; how
     });
     return items.length ? [section(`f${f.key}shots${lang}`, 'feature-rows', 'alternate', {
       title: l('من داخل النظام', 'Inside the system'), subtitle: l(...fs.subtitle), items,
-    }, { band: 'white', hidden: HIDDEN_IN[lang] })] : [];
+    }, { band: 'paper', hidden: HIDDEN_IN[lang] })] : [];
   });
   const how = !fs.how ? [] : (['ar', 'en'] as const).flatMap((lang) => {
     const h = fs.how!;
@@ -449,24 +449,25 @@ function featurePage(f: FeatureCopy): SeedPage {
       ...pageHero(title, l(...f.lead), START_TRIAL(), BOOK_DEMO(), f.isNew ? NEW_BADGE() : noText()),
       mock: f.mock,
     }, { band: 'paper' });
-    // Phase 7: with the real screens above them, the details are a titled grid of cards on paper (Phase 6: untitled, white)
+    // the details right under the hero, as in Phase 6; the real screens come after them (Phase 7): their pictures then
+    // sit beyond the first screens a phone loads, so the hero's text stays the page's first paint (Lighthouse LCP)
     const rows = section(id('rows'), 'feature-rows', 'stacked', {
-      title: extra.shots.length ? l('كل التفاصيل', 'Every detail') : noText(),
+      title: noText(),
       subtitle: noText(),
       items: f.rows.map(([ta, xa, te, xe]) => ({ title: l(ta, te), text: l(xa, xe), bullets: [], media: null, mock: null, link: null, before: noText(), ...NO_SHOT() })),
-    }, { band: extra.shots.length ? 'paper' : 'white' });
+    }, { band: 'white' });
     const faq = section(id('faq'), 'faq', 'accordion', {
       title: l('الأسئلة الشائعة', 'Frequently asked questions'),
       items: f.faq.map(([qA, aA, qE, aE]) => qa(qA, aA, qE, aE)),
       jsonLd: true,
       more: null,
-    }, { band: extra.how.length || !extra.shots.length ? 'paper' : 'white' });
+    }, { band: extra.shots.length && !extra.how.length ? 'white' : 'paper' });
     const cta = section(id('cta'), 'cta-band', 'contrast', ctaBand(
       l(`جرّب ${f.tryName[0]} في مركزك`, `Try ${f.tryName[1]} at your center`),
       FEATURE_CTA_LEAD(),
     ));
     const og = m.optional(`og.feat.${f.slug}`);
-    return { sections: [hero, ...extra.shots, rows, ...extra.how, faq, cta], seo: { ...seo(...f.seo), ogImageMediaId: og?.mediaId ?? null } };
+    return { sections: [hero, rows, ...extra.shots, ...extra.how, faq, cta], seo: { ...seo(...f.seo), ogImageMediaId: og?.mediaId ?? null } };
   };
   return {
     slug: `features/${f.slug}`,

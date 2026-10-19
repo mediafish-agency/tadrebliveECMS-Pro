@@ -6,9 +6,9 @@
  * Page kind `landing` (site-kit's bare header: the brand, the language switch and the trial CTA; the minimal footer)
  * and NOINDEX, like every new landing page: an ad's destination, never a search result (the feature pages are).
  * A landing page: `hero` (`mockup` with the benefit's HTML mock screen: the LCP stays text and CSS), `stats` (`facts`,
- * four proof points), the real screens (`feature-rows`, one section per language as on the feature pages, with a loop
- * clip on the Arabic page), the inline demo form (`lead-form` `demo`, `#demo`: its aside carries the sales WhatsApp and
- * «أو ابدأ تجربتك المجانية»), `faq` (three or four questions), `cta-band` (the trial, the form, the WhatsApp line). Every
+ * four proof points), the inline demo form (`lead-form` `demo`, `#demo`: its aside carries the sales WhatsApp and
+ * «أو ابدأ تجربتك المجانية»), the real screens (`feature-rows`, one section per language as on the feature pages, with a
+ * loop clip on the Arabic page), `faq` (three or four questions), `cta-band` (the trial, the form, the WhatsApp line). Every
  * claim is a feature page's (Phase 6 checked, P7-E rechecked): no price is written (the plan's price is on /pricing),
  * no customer, count or timing that the code does not make true.
  */
@@ -284,7 +284,7 @@ function shotsOf(c: LandingCopy, m: SeedMedia): SiteSection[] {
       }];
     });
     return items.length ? [section(`${c.key}shots${lang}`, 'feature-rows', 'alternate', { title: l(...c.shotsTitle), subtitle: noText(), items },
-      { band: 'white', hidden: HIDDEN_IN[lang] })] : [];
+      { band: 'paper', hidden: HIDDEN_IN[lang] })] : [];
   });
 }
 
@@ -305,11 +305,13 @@ function landingPage(c: LandingCopy): SeedPage {
       section(id('facts'), 'stats', 'facts', {
         title: l(...c.name), items: [], facts: c.facts.map(([ta, xa, te, xe]) => ({ title: l(ta, te), text: l(xa, xe) })),
       }, { band: 'paper' }),
-      ...shots,
+      // the form before the screens: their pictures then sit beyond a phone's first screens, so the hero's text stays
+      // the page's first paint (Lighthouse LCP / TBT), and the visitor meets the form early
       section(id('demo'), 'lead-form', 'split', {
         form: 'demo', title: l(...c.formTitle), text: l(...c.formText), submitLabel: l('إرسال الطلب', 'Send request'),
         successText: l('سيتواصل معك فريق المبيعات على رقم {{phone}} لتحديد موعد العرض.', 'Our sales team will call {{phone}} to arrange your demo.'),
-      }, { band: shots.length ? 'paper' : 'white', anchor: 'demo' }),
+      }, { band: 'white', anchor: 'demo' }),
+      ...shots,
       section(id('faq'), 'faq', 'accordion', {
         title: l('الأسئلة الشائعة', 'Frequently asked questions'), items: c.faq.map(([qA, aA, qE, aE]) => qa(qA, aA, qE, aE)), jsonLd: true, more: null,
       }, { band: shots.length ? 'white' : 'paper' }),

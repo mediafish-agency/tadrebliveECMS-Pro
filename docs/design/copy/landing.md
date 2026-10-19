@@ -4,9 +4,10 @@ The destinations of the Phase 7 campaigns (docs/PHASE7-PLAN.md §E, §F): four p
 benefit, **noindex** (an ad's destination, never a search result), with site-kit's bare header (the brand, the language
 switch, the trial CTA) and minimal footer. **The seed is the source of truth** (`apps/api/src/cms/seed/pages/landing.ts`);
 this file is printed from it. Each page: `hero` (`mockup`, the benefit's HTML mock screen — the LCP stays text and CSS),
-`stats` (`facts`: four proof points), the real screens (`feature-rows`, an Arabic and an English section, each hidden in
-the other language; the Arabic one loops a clip), the inline demo form (`lead-form` `demo`, `split`, anchor `#demo`: its aside
-carries the sales WhatsApp and «أو ابدأ تجربتك المجانية»), `faq`, `cta-band` (the trial, «احجز عرضًا توضيحيًا» → `#demo`, the
+`stats` (`facts`: four proof points), the inline demo form (`lead-form` `demo`, `split`, anchor `#demo`: its aside carries
+the sales WhatsApp and «أو ابدأ تجربتك المجانية»), the real screens (`feature-rows`, an Arabic and an English section, each
+hidden in the other language; the Arabic one loops a clip; after the form, so their pictures sit beyond a phone's first
+screens), `faq`, `cta-band` (the trial, «احجز عرضًا توضيحيًا» → `#demo`, the
 WhatsApp line). Share image: `og.landing.<slug>`. No price is written: the FAQ points to `/pricing`, where the plan's price
 comes from the plan data.
 
@@ -36,6 +37,10 @@ comes from the plan data.
 | lwafacts.facts.2.text | رسائل الغياب والدرجات ونتائج الاختبارات بعد الحفظ أو النشر. | Absence, marks and exam-result messages once they are saved or published. |
 | lwafacts.facts.3.title | دون رسوم على الرسائل | No fee per message |
 | lwafacts.facts.3.text | لا يضيف ECMS Pro أي رسوم، وتحاسب Meta مركزك على رسائل القوالب. | ECMS Pro adds no fee; Meta charges your center for template messages. |
+| lwademo.title | شاهد الرسائل تخرج من رقم مركزك | See messages leave from your center’s number |
+| lwademo.text | احجز عرضًا توضيحيًا مجانيًا لمدة 30 دقيقة: نعرض عليك الإرسال من رقم المركز وحالاته والمحادثات، ونساعدك على ربط رقمك. | Book a free 30-minute demo: we show you sending from the center’s number, its ticks and the chats, and help you connect your number. |
+| lwademo.submitLabel | إرسال الطلب | Send request |
+| lwademo.successText | سيتواصل معك فريق المبيعات على رقم {{phone}} لتحديد موعد العرض. | Our sales team will call {{phone}} to arrange your demo. |
 | lwashotsar.title | من الكشف إلى هاتف ولي الأمر | From the register to the parent’s phone |
 | lwashotsar.items.0.title | من الكشف إلى «تمت القراءة» | From the register to “Read” |
 | lwashotsar.items.0.text | تُرسل رسالة الغياب من رقم المركز مباشرة من كشف الحصة، وتظهر حالتها بجوار الطالب: تم الإرسال، ثم تم التسليم، ثم تمت القراءة. | The absence message leaves from the center’s number straight from the session register, and its status shows beside the student: sent, then delivered, then read. |
@@ -58,10 +63,6 @@ comes from the plan data.
 | lwashotsen.items.2.title | الردود في صندوق واحد | Replies in one inbox |
 | lwashotsen.items.2.text | حين يرد ولي الأمر، يصل رده إلى «محادثات واتساب» ومعه الطالب المرتبط بالرقم، فيرد فريقك من رقم المركز، لا من هاتف شخصي. | When a parent answers, the reply reaches “WhatsApp chats” with the student linked to the number, and your team answers from the center’s number, not a personal phone. |
 | lwashotsen.items.2.media | `feat.whatsapp-chat.absence-reply.desk.en` | |
-| lwademo.title | شاهد الرسائل تخرج من رقم مركزك | See messages leave from your center’s number |
-| lwademo.text | احجز عرضًا توضيحيًا مجانيًا لمدة 30 دقيقة: نعرض عليك الإرسال من رقم المركز وحالاته والمحادثات، ونساعدك على ربط رقمك. | Book a free 30-minute demo: we show you sending from the center’s number, its ticks and the chats, and help you connect your number. |
-| lwademo.submitLabel | إرسال الطلب | Send request |
-| lwademo.successText | سيتواصل معك فريق المبيعات على رقم {{phone}} لتحديد موعد العرض. | Our sales team will call {{phone}} to arrange your demo. |
 | lwafaq.title | الأسئلة الشائعة | Frequently asked questions |
 | lwafaq.items.0.q | هل أحتاج إلى رقم جديد؟ | Do I need a new number? |
 | lwafaq.items.0.a | تحتاج إلى رقم لا يعمل حاليًا على تطبيق واتساب أو واتساب للأعمال في الهاتف. يمكنك استخدام رقمك الحالي بعد حذف حسابه من التطبيق، أو استخدام رقم جديد. | You need a number that is not currently on the WhatsApp or WhatsApp Business phone app. You can use your current number after deleting its account from the app, or use a new one. |
@@ -106,6 +107,10 @@ comes from the plan data.
 | lattfacts.facts.2.text | 80 مم أو 58 مم أو A5، برمز QR يفتحه ولي الأمر على هاتفه. | 80 mm, 58 mm or A5, with a QR code parents open on their phone. |
 | lattfacts.facts.3.title | ملخص اليوم | Today’s summary |
 | lattfacts.facts.3.text | ما حصّله كل موظف حسب طريقة الدفع، جاهز للطباعة عند الإغلاق. | What each staff member collected by payment method, ready to print at closing. |
+| lattdemo.title | شاهد يوم الاستقبال في مركزك | See your front desk’s day |
+| lattdemo.text | احجز عرضًا توضيحيًا مجانيًا لمدة 30 دقيقة: نعرض عليك الكشف ومسح البطاقة وشاشة الاستقبال والإيصال الحراري، ونساعدك على تجهيز أجهزتك. | Book a free 30-minute demo: we show you the register, card scans, the reception screen and the thermal receipt, and help you set up your devices. |
+| lattdemo.submitLabel | إرسال الطلب | Send request |
+| lattdemo.successText | سيتواصل معك فريق المبيعات على رقم {{phone}} لتحديد موعد العرض. | Our sales team will call {{phone}} to arrange your demo. |
 | lattshotsar.title | من الباب إلى الإيصال | From the door to the receipt |
 | lattshotsar.items.0.title | التحصيل من بطاقة الطالب | Collecting from the student’s card |
 | lattshotsar.items.0.text | يمسح الموظف البطاقة، فتظهر المستحقات الآن والمتأخرات والرصيد، ثم مبلغ سريع وطريقة الدفع و«تحصيل وطباعة». | Staff scan the card to see what is due now, overdue amounts and credit, then a quick amount, the method and “Collect & print”. |
@@ -133,10 +138,6 @@ comes from the plan data.
 | lattshotsen.items.3.title | ملخص اليوم عند الإغلاق | Today’s summary at closing |
 | lattshotsen.items.3.text | المحصَّل والمسترد والصافي حسب طريقة الدفع، وكل إيصال برقمه ووقته، ثم «طباعة» ليوقّع المستلم. | Collected, refunded and net by payment method, every receipt with its number and time, then “Print” for the receiver to sign. |
 | lattshotsen.items.3.media | `feat.reception.summary.desk.en` | |
-| lattdemo.title | شاهد يوم الاستقبال في مركزك | See your front desk’s day |
-| lattdemo.text | احجز عرضًا توضيحيًا مجانيًا لمدة 30 دقيقة: نعرض عليك الكشف ومسح البطاقة وشاشة الاستقبال والإيصال الحراري، ونساعدك على تجهيز أجهزتك. | Book a free 30-minute demo: we show you the register, card scans, the reception screen and the thermal receipt, and help you set up your devices. |
-| lattdemo.submitLabel | إرسال الطلب | Send request |
-| lattdemo.successText | سيتواصل معك فريق المبيعات على رقم {{phone}} لتحديد موعد العرض. | Our sales team will call {{phone}} to arrange your demo. |
 | lattfaq.title | الأسئلة الشائعة | Frequently asked questions |
 | lattfaq.items.0.q | هل أحتاج إلى قارئ رموز؟ | Do I need a scanner? |
 | lattfaq.items.0.a | لا. يمكنك كتابة الكود أو اختيار الحالة بالضغط، والقارئ يجعل المسح أسرع. | No. You can type the code or tap the status; a scanner just makes it faster. |
@@ -181,6 +182,10 @@ comes from the plan data.
 | lfeefacts.facts.2.text | مرقّم ومطبوع فورًا، برمز QR يفتح نسخته على الهاتف. | Numbered and printed at once, with a QR code that opens a copy on a phone. |
 | lfeefacts.facts.3.title | المدرس لا يرى المبالغ | Teachers never see money |
 | lfeefacts.facts.3.text | لا تظهر المستحقات ولا المدفوعات للمدرس في أي شاشة. | Dues and payments never show to a teacher, on any screen. |
+| lfeedemo.title | شاهد حسابات مركزك واضحة | See your center’s money, clearly |
+| lfeedemo.text | احجز عرضًا توضيحيًا مجانيًا لمدة 30 دقيقة: نعرض عليك خطط الدفع والأقساط والمتأخرات والإيصالات، ونساعدك على نقل بيانات طلابك. | Book a free 30-minute demo: we show you payment plans, installments, overdue amounts and receipts, and help you bring your students’ data over. |
+| lfeedemo.submitLabel | إرسال الطلب | Send request |
+| lfeedemo.successText | سيتواصل معك فريق المبيعات على رقم {{phone}} لتحديد موعد العرض. | Our sales team will call {{phone}} to arrange your demo. |
 | lfeeshotsar.title | المال بوضوح | Money, clearly |
 | lfeeshotsar.items.0.title | التحصيل في ثوانٍ | Collect in seconds |
 | lfeeshotsar.items.0.text | امسح بطاقة الطالب، واختر المبلغ وطريقة الدفع، ثم «تحصيل وطباعة»: يُطبع الإيصال ويظهر رقمه. | Scan the student’s card, pick the amount and the method, then “Collect & print”: the receipt prints and its number shows. |
@@ -208,10 +213,6 @@ comes from the plan data.
 | lfeeshotsen.items.3.title | رسالة المستحقات بضغطة | The fees message in one tap |
 | lfeeshotsen.items.3.text | رسالة رسمية جاهزة إلى ولي أمر كل طالب مستحق عليه، والمبلغ في نصها، و«إرسال إلى التالي» يمرّ على الجميع. | A formal message ready for the parent of every student who owes money, with the amount in it, and “Send the next one” walks through everyone. |
 | lfeeshotsen.items.3.media | `feat.reminders.dues.desk.en` | |
-| lfeedemo.title | شاهد حسابات مركزك واضحة | See your center’s money, clearly |
-| lfeedemo.text | احجز عرضًا توضيحيًا مجانيًا لمدة 30 دقيقة: نعرض عليك خطط الدفع والأقساط والمتأخرات والإيصالات، ونساعدك على نقل بيانات طلابك. | Book a free 30-minute demo: we show you payment plans, installments, overdue amounts and receipts, and help you bring your students’ data over. |
-| lfeedemo.submitLabel | إرسال الطلب | Send request |
-| lfeedemo.successText | سيتواصل معك فريق المبيعات على رقم {{phone}} لتحديد موعد العرض. | Our sales team will call {{phone}} to arrange your demo. |
 | lfeefaq.title | الأسئلة الشائعة | Frequently asked questions |
 | lfeefaq.items.0.q | هل يمكن التقسيط؟ | Can students pay in installments? |
 | lfeefaq.items.0.a | نعم: اشتراك شهري، أو بالحصة، أو الدورة كاملة، أو تقسيط على دفعات، مع رسوم التسجيل والخصم ويوم الاستحقاق. | Yes: monthly, per session, full course or installments, with a registration fee, discounts and a due day. |
@@ -256,6 +257,10 @@ comes from the plan data.
 | lwebfacts.facts.2.text | المجموعات المنشورة تأخذ مواعيدها ومدرسها وصفها من النظام. | Published groups take their times, teacher and grade from the system. |
 | lwebfacts.facts.3.title | طلبات الالتحاق | Inquiries |
 | lwebfacts.facts.3.text | كل طلب من نموذج الموقع يصل إليك، وتسجّل صاحبه طالبًا بضغطة. | Every request from the site’s form reaches you, and you register the sender in one tap. |
+| lwebdemo.title | شاهد موقع مركزك قبل أن تنشره | See your center’s site before you publish it |
+| lwebdemo.text | احجز عرضًا توضيحيًا مجانيًا لمدة 30 دقيقة: نعرض عليك التصاميم والصفحات والنشر وطلبات الالتحاق، ونساعدك على تجهيز موقعك. | Book a free 30-minute demo: we show you the designs, the pages, publishing and the inquiries, and help you prepare your site. |
+| lwebdemo.submitLabel | إرسال الطلب | Send request |
+| lwebdemo.successText | سيتواصل معك فريق المبيعات على رقم {{phone}} لتحديد موعد العرض. | Our sales team will call {{phone}} to arrange your demo. |
 | lwebshotsar.title | كما يراه الزوار، وكما تحرره أنت | As visitors see it, and as you edit it |
 | lwebshotsar.items.0.title | موقع مركزك كما يراه الزوار | Your center’s site as visitors see it |
 | lwebshotsar.items.0.text | تصميم «أكاديمي» باسم المركز وشعاره، وزرا «سجّل الآن» و«تعرّف على المجموعات»، والمجموعات المتاحة بمواعيدها. | The “Academic” design with the center’s name and logo, the “Register now” and “See the courses” buttons, and the courses available with their times. |
@@ -283,10 +288,6 @@ comes from the plan data.
 | lwebshotsen.items.3.title | على هاتف ولي الأمر | On a parent’s phone |
 | lwebshotsen.items.3.text | الموقع نفسه على الهاتف، بقائمة مختصرة وزر «سجّل الآن». | The same site on a phone, with a compact menu and the “Register now” button. |
 | lwebshotsen.items.3.media | `feat.center-website.public.phone.en` | |
-| lwebdemo.title | شاهد موقع مركزك قبل أن تنشره | See your center’s site before you publish it |
-| lwebdemo.text | احجز عرضًا توضيحيًا مجانيًا لمدة 30 دقيقة: نعرض عليك التصاميم والصفحات والنشر وطلبات الالتحاق، ونساعدك على تجهيز موقعك. | Book a free 30-minute demo: we show you the designs, the pages, publishing and the inquiries, and help you prepare your site. |
-| lwebdemo.submitLabel | إرسال الطلب | Send request |
-| lwebdemo.successText | سيتواصل معك فريق المبيعات على رقم {{phone}} لتحديد موعد العرض. | Our sales team will call {{phone}} to arrange your demo. |
 | lwebfaq.title | الأسئلة الشائعة | Frequently asked questions |
 | lwebfaq.items.0.q | هل يعمل الموقع على نطاقي الخاص؟ | Can the site run on my own domain? |
 | lwebfaq.items.0.a | نعم. أضف نطاقك وتحقق منه من «إعدادات المركز» ← «النطاق»، ثم اجعله النطاق الأساسي للموقع. ويبقى رابط المركز يعمل دائمًا. | Yes. Add and verify your domain under “Center settings” → “Domain”, then make it the website’s main domain. The center address keeps working. |

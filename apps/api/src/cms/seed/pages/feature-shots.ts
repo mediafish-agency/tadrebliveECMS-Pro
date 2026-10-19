@@ -3,9 +3,10 @@
  * clips (e2e/showcase/shots/features.ts, cms/seed/media/manifest.ts), never a claim of their own: each row says what its
  * picture shows, in the words of the feature's copy (Phase 6 checked) and the app's own labels.
  *
- *  - `rows`: «من داخل النظام», a `feature-rows` of framed screenshots — a desk shot in the browser frame with the path its
- *    address bar shows, a phone shot in the phone frame; a row with a `clip` loops the Arabic clip over its still on the
- *    Arabic page (the clips exist in Arabic only) and shows the English screenshot on the English page;
+ *  - `rows`: «من داخل النظام», a `feature-rows` of framed screenshots after the page's details — a desk shot in the
+ *    browser frame with the path its address bar shows, a phone shot in the phone frame; a row with a `clip` loops the
+ *    Arabic clip over its still on the Arabic page (the clips exist in Arabic only) and shows the English screenshot on
+ *    the English page;
  *  - `how`: «كيف يعمل، خطوة بخطوة», a `product-tour` whose tabs are the first steps of the feature's help guide with the
  *    guide's own numbered pictures (`help.<slug>.step<n>`: the red ring's number is the step's), and the guide's link.
  *
