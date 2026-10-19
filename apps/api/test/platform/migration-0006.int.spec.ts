@@ -81,8 +81,9 @@ describe.skipIf(!up)('platform migration 0006_help_placeholders (integration)', 
 
   beforeAll(async () => {
     db = await client();
-    // production: migrated to 0005, then seeded by the seed of that release (the broken sentences)
-    expect((await seedCms()).seeded).toBe(true);
+    // production: migrated to 0005, then seeded by the seed of that release (the broken sentences) — no media library
+    // then, whatever CMS_SEED_MEDIA_DIR says (P7-Q: the spec is hermetic)
+    expect((await seedCms({ mediaDir: null })).seeded).toBe(true);
     for (const slug of ['take-attendance', 'self-check-in-and-cards']) await setBodies(slug, brokenBody(slug), brokenBody(slug));
     // 0006 has not run there, nor anything after it (the migrator runs what is newer than the last row it finds; the
     // later migrations are idempotent and run again with it)

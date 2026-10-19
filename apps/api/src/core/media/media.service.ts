@@ -26,7 +26,7 @@ import { cmsError } from '../../cms/errors.js';
 import { bumpSiteEpoch } from '../../cms/site-purge.js';
 import { cmsMedia } from '../../db/platform.schema.js';
 import type { PlatformConn } from '../../db/types.js';
-import { platformAuditLog } from '../../platform/audit.js';
+import { platformAuditLog, platformAuditLogIn } from '../../platform/audit.js';
 import { pgError } from '../../registry/write/pg-errors.js';
 import { maybeUser, pconn, runInPlatformTx } from '../tenancy/tenant-context.js';
 import { checkMediaImage, type SniffedImage } from './image.js';
@@ -399,9 +399,10 @@ export class MediaService {
       if (!row) throw cmsError('cms_not_found');
       const usage = (await mediaUsage(tx, [id])).get(id) ?? 0;
       if (usage > 0) await bumpSiteEpoch(tx);
+      // in the transaction: cms-sync knows an admin's alt text / poster by this row only (never overwritten)
+      await platformAuditLogIn(tx, 'cms.media.update', null, { mediaId: id, fields: Object.keys(patch) });
       return toMediaDto(row, usage);
     });
-    void platformAuditLog('cms.media.update', null, { mediaId: id, fields: Object.keys(patch) });
     return dto;
   }
 
@@ -413,6 +414,7 @@ export class MediaService {
       const usage = (await mediaUsage(tx, [id])).get(id) ?? 0;
       if (usage > 0) throw cmsError('cms_media_in_use', { usage });
       await tx.update(cmsMedia).set({ deletedAt: sql`now()` }).where(eq(cmsMedia.id, id));
+      await platformAuditLogIn(tx, 'cms.media.delete', null, { mediaId: id });
       return r;
     });
     // the files go once the delete committed, under the row's lock: an upload of the same picture that revives the item
@@ -422,7 +424,6 @@ export class MediaService {
       const [now] = await tx.select({ deletedAt: cmsMedia.deletedAt }).from(cmsMedia).where(eq(cmsMedia.id, id)).for('update');
       if (now?.deletedAt) await removeMediaFiles(relsOf(row));
     });
-    void platformAuditLog('cms.media.delete', null, { mediaId: id });
   }
 
   /**

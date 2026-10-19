@@ -121,7 +121,7 @@ describe.skipIf(!cms.up)('cms-sync (integration, throw-away platform DB)', () =>
   const as = <T>(fn: () => Promise<T>) => asAdmin(db, admin, fn);
 
   beforeAll(async () => {
-    await seedCms({ db }); // seed v1: what migrate writes on an empty CMS
+    await seedCms({ db, mediaDir: null }); // seed v1: what migrate writes on an empty CMS (without the media library, whatever CMS_SEED_MEDIA_DIR says)
     site = await fakeSite(cms.observer);
     admin = await mkAdmin(db, 'سارة المحررة');
     registerCmsHooks();
