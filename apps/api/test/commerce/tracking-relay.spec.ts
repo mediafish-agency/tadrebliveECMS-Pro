@@ -35,7 +35,7 @@ const PHONE = '+201001234567';
 const EMAIL = '  Sara.Mahmoud@Example.COM ';
 
 const ev = (o: Partial<RelayEvent> = {}): RelayEvent => ({
-  name: 'page_view', eventId: 'pv.0123456789abcdef', at: AT, page: '/pricing', consent: ALL, gaClientId: '111.222', ...o,
+  name: 'page_view', eventId: 'pv.0123456789abcdef', at: AT, page: '/pricing', consent: ALL, consentVersion: 2, gaClientId: '111.222', ...o,
 });
 
 describe('hashing (the normalizations of tracking.ts, the sha256 of hash.ts)', () => {
@@ -170,6 +170,23 @@ describe('provider bodies (exact)', () => {
 
 describe('the consent matrix and GA4 never twice', () => {
   const providers = (e: RelayEvent) => requestsFor(e, CFG).map((r) => r.provider);
+
+  it('a consent given under the Phase 6 texts (version 1, or none recorded): no TikTok and no hashed identifiers — Phase 6\'s flows only (P7-Q)', () => {
+    const hashed = { em: 'e'.repeat(64), ph: 'p'.repeat(64), phTiktok: 't'.repeat(64), externalId: 'x'.repeat(64) };
+    for (const consentVersion of [1, undefined]) {
+      const e = ev({ name: 'generate_lead', eventId: 'ld.AAAAAAAAAAAAAAAAAAAAAA', consentVersion, hashed, fbp: 'fb.1.1.1', ttp: 'ttp_x' });
+      const reqs = requestsFor(e, CFG);
+      expect(reqs.map((r) => r.provider), String(consentVersion)).toEqual(['ga4', 'meta']);
+      const meta = JSON.stringify(reqs.find((r) => r.provider === 'meta')!.body);
+      for (const h of Object.values(hashed)) expect(meta).not.toContain(h);
+      expect(meta).toContain('fb.1.1.1'); // what Phase 6 sent: the browser id, the agent, the address
+    }
+    // the same event under the texts that name TikTok and the hashed contact data
+    const v2 = requestsFor(ev({ name: 'generate_lead', eventId: 'ld.AAAAAAAAAAAAAAAAAAAAAA', hashed, fbp: 'fb.1.1.1', ttp: 'ttp_x' }), CFG);
+    expect(v2.map((r) => r.provider)).toEqual(['ga4', 'meta', 'tiktok']);
+    expect(JSON.stringify(v2.find((r) => r.provider === 'meta')!.body)).toContain(hashed.em);
+    expect(JSON.stringify(v2.find((r) => r.provider === 'tiktok')!.body)).toContain(hashed.phTiktok);
+  });
 
   it('no consent → nothing; analytics → GA4 only; marketing → Meta / TikTok only', () => {
     const none = { analytics: false, marketing: false };

@@ -15,6 +15,7 @@
  * The callers build the events (intake.controller.ts, server-events.ts) with only what consent allows.
  */
 import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
+import { TAGS_MIN_CONSENT_VERSION } from '@ecms/shared';
 import { env, isProd } from '../../config/env.js';
 import { publicUrl } from '../../core/tenancy/host.js';
 import { platformDb } from '../../db/platform-db.js';
@@ -45,14 +46,21 @@ export const RETRY_DELAYS_MS: readonly number[] = [30_000, 5 * 60_000];
 /** The platform site's origin, as the vendors see the pages (https://ecms.tadreb.live; the dev web port locally). */
 export const platformOrigin = (): string => publicUrl(env().PLATFORM_HOST, isProd(), env().DEV_WEB_PORT);
 
-/** The provider requests of one event under a configuration (pure; the relay specs read them). */
-export function requestsFor(e: RelayEvent, cfg: Omit<RelayConfig, 'loadedAt'>): ProviderRequest[] {
+/**
+ * The provider requests of one event under a configuration (pure; the relay specs read them). P7-Q: a consent given
+ * under the Phase 6 texts (version < TAGS_MIN_CONSENT_VERSION: they name Google Analytics and Meta only, and no contact
+ * data) never reaches TikTok and never carries the hashed identifiers — the server's twin of the browser tags' rule
+ * (layout.ts tagsFor): the new recipients and data need the texts that name them.
+ */
+export function requestsFor(ev: RelayEvent, cfg: Omit<RelayConfig, 'loadedAt'>): ProviderRequest[] {
+  const v2 = (ev.consentVersion ?? 1) >= TAGS_MIN_CONSENT_VERSION;
+  const e: RelayEvent = v2 ? ev : { ...ev, hashed: undefined };
   const out: ProviderRequest[] = [];
   const ga4 = cfg.ga4 ? ga4Request(e, cfg.ga4) : null;
   if (ga4) out.push(ga4);
   const meta = cfg.meta ? metaRequest(e, cfg.meta) : null;
   if (meta) out.push(meta);
-  const tiktok = cfg.tiktok ? tiktokRequest(e, cfg.tiktok) : null;
+  const tiktok = cfg.tiktok && v2 ? tiktokRequest(e, cfg.tiktok) : null;
   if (tiktok) out.push(tiktok);
   return out;
 }

@@ -19,6 +19,12 @@ export interface RelayEvent {
   utm?: SaasUtm | null;
   /** what the visitor allowed: GA4 needs `analytics`, Meta and TikTok `marketing` */
   consent: { analytics: boolean; marketing: boolean };
+  /**
+   * the version of the consent texts the visitor answered (the `ecms_consent` cookie's; a signup's recorded one). Under
+   * texts older than TAGS_MIN_CONSENT_VERSION (Phase 6's, which name only Google Analytics and Meta, «from our servers»)
+   * the relay keeps Phase 6's flows: no TikTok and no hashed identifiers (relay.ts requestsFor). Absent = such old texts.
+   */
+  consentVersion?: number;
   /** GA4's client id (`_ga`, else `_ecms_cid`) and session id (`_ga_<stream>`); analytics consent only */
   gaClientId?: string | null;
   gaSessionId?: string | null;

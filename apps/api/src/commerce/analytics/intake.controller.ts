@@ -161,7 +161,7 @@ export class PublicIntakeController {
     const cid = analytics ? (live.cookies.ecmsCid ?? b.cid) : null;
     this.relay.enqueue({
       name: b.event, eventId: pageEventId(b.event, b.eventId), at: Date.now(), page: b.page, referrer: b.referrer, utm: b.utm,
-      consent: { analytics, marketing }, gtag: !!b.gtag, ...(b.event === 'view_content' && b.pageType ? { contentName: b.pageType } : {}),
+      consent: { analytics, marketing }, consentVersion: live.consent?.version ?? 1, gtag: !!b.gtag, ...(b.event === 'view_content' && b.pageType ? { contentName: b.pageType } : {}),
       gaClientId: analytics ? (live.cookies.gaCid ?? cid) : null, gaSessionId: analytics ? live.cookies.gaSid : null,
       ...(marketing ? {
         fbp: live.cookies.fbp ?? b.fbp, fbc: live.cookies.fbc ?? b.fbc, ttp: live.cookies.ttp, ttclid: b.utm?.ttclid ?? null,

@@ -91,7 +91,7 @@ export class ServerEvents {
     const cid = consent.analytics ? p.live.cookies.ecmsCid : null;
     return this.relay.enqueue({
       name: 'generate_lead', eventId: p.eventId, at: (p.now ?? new Date()).getTime(), page: (p.sourcePath ?? '/').split(/[?#]/)[0] || '/',
-      utm: p.utm, consent,
+      utm: p.utm, consent, consentVersion: c?.version ?? 1,
       gaClientId: consent.analytics ? (p.live.cookies.gaCid ?? cid) : null, gaSessionId: consent.analytics ? p.live.cookies.gaSid : null,
       ...(m ? {
         fbp: p.live.cookies.fbp, fbc: p.live.cookies.fbc, ttp: p.live.cookies.ttp, ttclid: p.utm?.ttclid ?? null, userAgent: p.live.userAgent, ip: p.live.ip,
@@ -130,7 +130,8 @@ export class ServerEvents {
     const eventId = extra.eventId ?? serverEventId(name === 'sign_up' ? 'su' : 'tr', s.publicId);
     const page = name === 'purchase' ? '/pricing' : '/signup';
     return this.relay.enqueue({
-      name, at: now.getTime(), page, utm: s.utm ?? null, consent, retry: true,
+      // the texts the signup's consent was given under (a signup from before 0011 has none recorded: Phase 6's)
+      name, at: now.getTime(), page, utm: s.utm ?? null, consent, consentVersion: ctx?.consent.v ?? 1, retry: true,
       gaClientId: consent.analytics ? (ctx?.gaCid ?? s.cid ?? null) : null, gaSessionId: consent.analytics ? (ctx?.gaSid ?? null) : null,
       ...(m ? {
         fbp: ctx?.fbp ?? null, fbc: ctx?.fbc ?? null, ttp: ctx?.ttp ?? null, ttclid: s.utm?.ttclid ?? null,
