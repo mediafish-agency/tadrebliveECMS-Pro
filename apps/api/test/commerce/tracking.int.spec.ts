@@ -18,7 +18,7 @@ import { eventually, startHarness } from './harness.js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import {
-  API, DEFAULT_PLATFORM_SETTINGS, LEAD_EVENT_ID_RE, type LeadResponse, type SignupStartResponse, type SignupStatusResponse,
+  API, DEFAULT_PLATFORM_SETTINGS, LEAD_EVENT_ID_RE, type LeadResponse, type PlatformSettingDto, type PlatformSettings, type SignupStartResponse, type SignupStatusResponse,
 } from '@ecms/shared';
 import { serverEventId } from '../../src/commerce/analytics/event-ids.js';
 import { sha256Hex } from '../../src/commerce/analytics/hash.js';
@@ -30,6 +30,8 @@ import { issueFormToken } from '../../src/commerce/common/form-guard.js';
 import { LifecyclePaymentSink } from '../../src/commerce/lifecycle/payment-sink.js';
 import { setOtpDeliveryModeForTests } from '../../src/commerce/otp/otp-delivery.js';
 import { putSetting } from '../../src/commerce/settings/platform-settings.js';
+import { runWithContext, type AuthUser } from '../../src/core/tenancy/tenant-context.js';
+import { PlatformSettingsService } from '../../src/platform/settings/platform-settings.service.js';
 import { writePlatformSecret } from '../../src/commerce/settings/secrets.js';
 import { platformDb } from '../../src/db/platform-db.js';
 import { leads, saasInvoices, saasPlanPrices, saasPlans, saasSubscriptions, signups, tenants } from '../../src/db/platform.schema.js';
@@ -184,6 +186,36 @@ describe.skipIf(!h.up)('tracking relay (integration)', () => {
     const collect = (body: Record<string, unknown>, consent = ALL) => h.call('POST', API.publicSite.collect, {
       headers: { cookie: cookies(consent), 'user-agent': UA },
       body: { page: '/pricing', consent: { version: 2, analytics: consent[3] === '1', marketing: consent[4] === '1' }, ...body },
+    });
+
+    it('the console\'s switch reaches the relay at its next event, not a minute later (P7-Q: the cached configuration is dropped on save)', async () => {
+      const owner: AuthUser = { id: admin.id, name: 'المالك', kind: 'platform', isOwner: true, roles: ['owner'], perms: new Set(['*']), teacherId: null, tokenVersion: 0 };
+      const console = new PlatformSettingsService();
+      const asOwner = <T>(fn: () => Promise<T>) => runWithContext({ kind: 'platform', tenant: null, db: null, platformDb: platformDb(), lang: 'ar', host: 'ecms.localhost', user: owner }, fn);
+      const cur = await asOwner(() => console.get('analytics'));
+      const on = cur.value as PlatformSettings['analytics'];
+      await collect({ event: 'contact', eventId: 'ct.2222222222222222' });
+      await relay().idle();
+      expect(capiEvents().map((e) => e.id)).toEqual(['ct.2222222222222222']); // the configuration is cached now
+      meta.fake.reset();
+      const off = await asOwner(() => console.put('analytics', { value: { ...on, metaEnabled: false }, version: cur.version }));
+      try {
+        await collect({ event: 'contact', eventId: 'ct.3333333333333333' });
+        await relay().idle();
+        expect(capi()).toHaveLength(0);
+      } finally {
+        await asOwner(() => console.put('analytics', { value: on, version: off.version }));
+      }
+      await collect({ event: 'contact', eventId: 'ct.4444444444444444' });
+      await relay().idle();
+      expect(capiEvents().map((e) => e.id)).toEqual(['ct.4444444444444444']);
+      // a vendor's token saved through the console: the relay reads it at its next event too
+      meta.fake.reset();
+      await asOwner(() => console.putSecret('meta.capi_token', { value: 'meta-token-rotated-p7q' }));
+      await collect({ event: 'contact', eventId: 'ct.5555555555555555' });
+      await relay().idle();
+      expect(capi()[0]!.token).toBe('***-p7q');
+      await asOwner(() => console.putSecret('meta.capi_token', { value: 'meta-token-p7b' }));
     });
 
     it('page_view: with the page\'s gtag no GA4 from here (never twice); Meta gets the browser\'s id; TikTok none', async () => {

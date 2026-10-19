@@ -57,6 +57,16 @@ export function requestsFor(e: RelayEvent, cfg: Omit<RelayConfig, 'loadedAt'>): 
   return out;
 }
 
+/**
+ * The console saved the `analytics` setting or a vendor's secret (P7-Q): every relay drops its cached configuration, so a
+ * switch turned off (or a new id / token) holds for the very next event instead of up to CONFIG_TTL_MS later — one
+ * process holds the console and the relay. A generation counter, not a DI link (the console module stays independent).
+ */
+let configGeneration = 0;
+export function invalidateRelayConfig(): void {
+  configGeneration++;
+}
+
 /** A failure worth another try: no answer, 429, or a 5xx. */
 const transient = (status: number | null): boolean => status === null || status === 429 || status >= 500;
 
@@ -66,6 +76,8 @@ export class AnalyticsRelay implements OnModuleDestroy {
   private readonly queue: RelayEvent[] = [];
   private draining: Promise<void> | null = null;
   private config: RelayConfig | null = null;
+  /** the generation the cached configuration was read under (invalidateRelayConfig) */
+  private configGen = -1;
   private stopped = false;
   private readonly timers = new Set<NodeJS.Timeout>();
   private readonly inFlightRetries = new Set<Promise<void>>();
@@ -128,6 +140,7 @@ export class AnalyticsRelay implements OnModuleDestroy {
   /** Tests: use this configuration (no DB, no secrets) until reloadConfig(). */
   useConfigForTests(cfg: Omit<RelayConfig, 'loadedAt'>): void {
     this.config = { ...cfg, loadedAt: Number.POSITIVE_INFINITY };
+    this.configGen = Number.POSITIVE_INFINITY;
   }
 
   private async drain(): Promise<void> {
@@ -163,7 +176,10 @@ export class AnalyticsRelay implements OnModuleDestroy {
   }
 
   private async configNow(): Promise<RelayConfig> {
-    if (this.config && Date.now() - this.config.loadedAt < CONFIG_TTL_MS) return this.config;
+    const stale = this.configGen !== Number.POSITIVE_INFINITY && this.configGen !== configGeneration;
+    if (this.config && !stale && Date.now() - this.config.loadedAt < CONFIG_TTL_MS) return this.config;
+    // read before the loads: a save landing while they run invalidates what they return
+    const gen = configGeneration;
     // the pool, never a caller's transaction: the drain outlives the request that started it
     const a = await getSetting('analytics', platformDb());
     const e = env();
@@ -179,6 +195,7 @@ export class AnalyticsRelay implements OnModuleDestroy {
       tiktok: a.tiktokPixelId && tiktokToken ? { pixelId: a.tiktokPixelId, token: tiktokToken, url: e.TIKTOK_EVENTS_URL, testCode: a.testCodes.tiktok, origin } : null,
       loadedAt: Date.now(),
     };
+    this.configGen = gen;
     return this.config;
   }
 

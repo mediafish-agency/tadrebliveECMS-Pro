@@ -21,6 +21,7 @@ import {
   type PlatformSecretKey, type PortalPlatformSetting, type PlatformSecretStatus, type PlatformSettingDto, type PlatformSettingKey, type PlatformSettings,
 } from '@ecms/shared';
 import { z } from 'zod';
+import { invalidateRelayConfig } from '../../commerce/analytics/relay.js';
 import { platformSecretAad, secretBox } from '../../core/crypto/secret-box.js';
 import { apiError } from '../../core/http/errors.js';
 import { findPgError } from '../../core/http/error-mapping.js';
@@ -101,7 +102,7 @@ export class PlatformSettingsService {
       const prev = (stored ? parsePlatformSetting('billing', stored.value) : null) ?? DEFAULT_PLATFORM_SETTINGS.billing;
       billingChecked = await assertBillingWrite(prev, value as PlatformSettings['billing'], user);
     }
-    return runInPlatformTx(async (tx) => {
+    const out = await runInPlatformTx(async (tx) => {
       const [cur] = await tx.select().from(platformSettings).where(eq(platformSettings.key, key)).for('update');
       const curVersion = cur?.version ?? 0;
       if (version !== curVersion) throw settingsErrors.stale(curVersion);
@@ -122,6 +123,9 @@ export class PlatformSettingsService {
       if (findPgError(e)?.code === '23505') throw settingsErrors.stale(1);
       throw e;
     });
+    // P7-Q: the server relay reads the new ids / switches at its next event (not up to a minute later)
+    if (key === 'analytics') invalidateRelayConfig();
+    return out;
   }
 
   /** GET API.platform.secrets: whether each secret is set, never its value. */
@@ -142,13 +146,16 @@ export class PlatformSettingsService {
     if (!box.ready) throw settingsErrors.serverKeyMissing();
     const sealed = box.seal(value, platformSecretAad(key));
     const user = currentUser();
-    return runInPlatformTx(async (tx) => {
+    const status = await runInPlatformTx(async (tx) => {
       const [row] = await tx.insert(platformSecrets).values({ key, sealed, kid: box.currentKid, updatedBy: user.id })
         .onConflictDoUpdate({ target: platformSecrets.key, set: { sealed, kid: box.currentKid, updatedAt: sql`now()`, updatedBy: user.id } })
         .returning({ updatedAt: platformSecrets.updatedAt });
       await consoleAudit(tx, 'secret.set', { key, kid: box.currentKid });
       return { key, set: true, updatedAt: row!.updatedAt.toISOString() };
     });
+    // P7-Q: a vendor's API secret / token reaches the relay at its next event
+    if (key === 'ga4.api_secret' || key === 'meta.capi_token' || key === 'tiktok.events_token') invalidateRelayConfig();
+    return status;
   }
 
   private defaultOf<K extends PlatformSettingKey>(key: K): PlatformSettings[K] {
