@@ -236,7 +236,7 @@ test('view_content on /pricing, contact on a wa.me click, generate_lead after a 
   await ctx.close();
 });
 
-test('withdrawal: the vendors revoked, their cookies deleted here and on the parent domain, the page reloaded, nothing after', async ({ browser }) => {
+test('withdrawal: the vendors revoked, their cookies deleted here (and only the pixels\' on the registrable domain), the page reloaded, nothing after', async ({ browser }) => {
   const { page, ctx, w } = await freshPage(browser);
   watches.push(w);
   const vendor = await stubVendors(ctx);
@@ -250,6 +250,10 @@ test('withdrawal: the vendors revoked, their cookies deleted here and on the par
     { name: '_ga', value: 'GA1.1.1.2', domain: host, path: '/' }, { name: '_ga_E2EP7B01', value: 'GS2.1.s1', domain: host, path: '/' },
     { name: '_ttp', value: 'ttp_abcdefgh', domain: host, path: '/' }, { name: '_gcl_au', value: '1.1.1', domain: host, path: '/' },
     { name: '_fbp', value: 'fb.1.1760000000000.1', domain: `.${host}`, path: '/' },
+    // the registrable domain (here `.ecms.localhost`, in production `.tadreb.live`): the pixels' own cookie goes, another
+    // property's Google cookies stay (gtag writes ours host-only: cookie_domain 'none')
+    { name: '_ttp', value: 'ttp_parent01', domain: `.${host}`, path: '/' },
+    { name: '_ga_OTHER01', value: 'GS2.1.s9', domain: `.${host}`, path: '/' }, { name: '_gcl_aw', value: 'GCL.1.x', domain: `.${host}`, path: '/' },
   ]);
   expect(parent.length).toBeGreaterThan(1);
   await page.locator('[data-consent-open]').first().click();
@@ -258,6 +262,7 @@ test('withdrawal: the vendors revoked, their cookies deleted here and on the par
   await reloaded;
   const names = (await ctx.cookies()).map((c) => c.name);
   for (const n of ['_ga', '_ga_E2EP7B01', '_ttp', '_gcl_au', '_fbp', '_fbc', '_ecms_cid']) expect(names, n).not.toContain(n);
+  for (const n of ['_ga_OTHER01', '_gcl_aw']) expect(names, `${n} on the registrable domain is another property's`).toContain(n);
   expect((await ctx.cookies()).find((c) => c.name === 'ecms_consent')?.value).toMatch(/^v\d+\.00\./);
   const before = vendor.length;
   await page.goto(`${DOOR.url}/pricing`);

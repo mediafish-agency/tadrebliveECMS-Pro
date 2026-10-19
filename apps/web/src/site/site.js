@@ -19,7 +19,8 @@
  *  - Phase 7: on a page whose config names browser tags (`cfg.tags`: the platform's tag pages only), after consent,
  *    once the page has loaded and is idle, it injects `site-tags.js` (SRI) — the Google tag / Meta Pixel / TikTok Pixel
  *    bootstraps — and drives it with `ecms:consent` / `ecms:event` (the same event ids as the server's); a withdrawal
- *    revokes the vendors, deletes their cookies (here and on the parent domains) and reloads the page;
+ *    revokes the vendors, deletes their cookies (here, in our own zone, and only the pixels' _fbp / _fbc / _ttp on
+ *    the registrable domain .tadreb.live) and reloads the page;
  *  - Core Web Vitals (LCP, CLS, INP) for a 20% sample, no cookie and no identifier, to /api/public/rum;
  *  - the mobile menu closing on Escape and on a click outside; the signup link following the monthly / yearly toggle;
  *    Home / End on the tour tabs; the YouTube facade; the lead forms and «نسيت رابط مركزك؟» through fetch; Phase 7: the
@@ -311,6 +312,8 @@
   const VIEW_CONTENT = ['pricing', 'features', 'feature', 'landing'].includes(cfg.pageType);
   const GA_COOKIES = /^(_ga(_[A-Za-z0-9]+)?|_gid|_gat(_.*)?)$/;
   const AD_COOKIES = /^(_gcl_[a-z]+|_fbp|_fbc|_ttp|_tt_enable_cookie|ttcsid(_.*)?)$/;
+  /** the only vendor cookies deleted on the registrable domain (`.tadreb.live`): the pixels' own */
+  const PIXEL_COOKIES = /^(_fbp|_fbc|_ttp)$/;
   /** A page event's id: `pv|vc|ct.<16 hex>` (tracking.ts PAGE_EVENT_ID_RE). @param {string} prefix */
   const eventId = (prefix) => `${prefix}.${randomId(8)}`;
   /** @typedef {{ name: string, id: string, gtag: boolean, pixels: boolean, params?: Record<string, string> }} TagEvent */
@@ -402,19 +405,26 @@
   }
 
   /**
-   * Delete the vendors' cookies of a withdrawn category, on this host and on every parent domain (gtag, the pixels may
-   * write `.tadreb.live`). @param {boolean} google @param {boolean} ads
+   * Delete the vendors' cookies of a withdrawn category: on this host, on the parent domains inside our own zone
+   * (`.ecms.tadreb.live`), and on the registrable domain (`.tadreb.live`, shared with the other tadreb.live properties)
+   * ONLY the pixels' own `_fbp` / `_fbc` / `_ttp` (Meta and TikTok write them there). Google's cookies are never
+   * deleted on `.tadreb.live`: gtag writes them host-only here (`cookie_domain: 'none'`), so a `_ga*` / `_gcl_*` there
+   * belongs to another property. @param {boolean} google @param {boolean} ads
    */
   function dropVendorCookies(google, ads) {
     let all = '';
     try { all = d.cookie; } catch { return; }
     const labels = location.hostname.split('.');
-    const domains = [''];
-    for (let i = 0; i < labels.length - 1; i++) domains.push(`; Domain=.${labels.slice(i).join('.')}`);
+    /** @type {[string, boolean][]} the Domain attribute, and whether it is the registrable domain (the last two labels) */
+    const domains = [['', false]];
+    for (let i = 0; i < labels.length - 1; i++) domains.push([`; Domain=.${labels.slice(i).join('.')}`, labels.length - i === 2]);
     for (const part of all.split(';')) {
       const name = part.split('=')[0]?.trim() || '';
       if (!((google && GA_COOKIES.test(name)) || (ads && AD_COOKIES.test(name)))) continue;
-      for (const domain of domains) writeCookie(`${name}=; Max-Age=0; Path=/${domain}`);
+      for (const [domain, registrable] of domains) {
+        if (registrable && !PIXEL_COOKIES.test(name)) continue;
+        writeCookie(`${name}=; Max-Age=0; Path=/${domain}`);
+      }
     }
   }
 
