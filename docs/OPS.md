@@ -610,8 +610,9 @@ admin.ecms.tadreb.live {
 
 Run from the workstation, in the repository at the commit that is live. `<ts>` = a timestamp the step prints. Before
 starting: the owner is available (TOTP), the live release has `console-host` (§3) and answers the platform host as
-before (`curl -s https://ecms.tadreb.live/api/boot | grep -o '"surface":"[a-z]*"'` → `"surface":"both"`), the VPS clock
-is UTC (`ssh root@162.243.84.124 date +%Z` → `UTC`).
+before (`curl -s https://ecms.tadreb.live/api/boot | grep -o '"surface":"[a-z]*"'` → `"surface":"both"`). **The VPS
+clock is Cairo time, not UTC** (`ssh root@162.243.84.124 date +%Z` → `EEST`, UTC+3, until Egypt's summer time ends on
+the last Thursday of October; `EET`, UTC+2, after it): every `.bak-<ts>` name the steps print is Cairo local time.
 
 **R2.1 — the API serves the console on both hosts.**
 ```bash
@@ -637,8 +638,12 @@ CADDYFILE=.tmp/r2-step2/Caddyfile bash scripts/deploy-caddy.sh             # not
 ```
 The diff: the admin block, `(prod_marketing)` (defined, unused) and `caddy/platform.caddy`'s two new snippets; nothing
 else. Probes: `✓ console /login (SPA, noindex)`, `✓ console /admin/m/tenant → 308 /m/tenant`, `✓ console /api/boot
-(surface console)`, and every probe of before (`✓ platform /admin/login (SPA)`). Record R2.2's time as ISO UTC
-(`Caddyfile.bak-<ts2>` → `YYYY-MM-DDTHH:MM:SSZ`): R2.4 needs it.
+(surface console)`, and every probe of before (`✓ platform /admin/login (SPA)`). Record R2.2's time as an ISO instant
+WITH its zone: `Caddyfile.bak-<ts2>` is Cairo local time, so let the VPS add its offset —
+`ssh root@162.243.84.124 "date -d '<YYYY-MM-DD HH:MM:SS of ts2>' +%Y-%m-%dT%H:%M:%S%:z"` → e.g.
+`2026-10-17T22:02:36+03:00` (`revoke-sessions` takes the offset; NOT `date -u -d …`, which reads the time as UTC).
+R2.4 needs it; never append `Z` to the local time (that is 3 hours late in summer, and would revoke sessions begun on
+the new host).
 Check (the owner, in a browser): `https://admin.ecms.tadreb.live/` → `/login`, sign in with the password and the TOTP
 code; the dashboard; «صفحات الموقع» → a page → the editor's preview; «مكتبة الوسائط» → an upload; «التحقق بخطوتين»;
 0 console errors. `https://ecms.tadreb.live/admin/login` still works.
@@ -666,7 +671,7 @@ console on its host; 0 console errors. Then commit nothing: the file shipped is 
 ssh root@162.243.84.124 'TS=$(date +%Y%m%d%H%M%S); cp -p /etc/ecms/api.env /etc/ecms/api.env.bak-$TS && echo "api.env.bak-$TS" &&
   sed -i "/^CONSOLE_ALSO_ON_PLATFORM=/d" /etc/ecms/api.env && systemctl restart ecms-api ecms-site && sleep 5 && systemctl is-active ecms-api ecms-site'
 ssh root@162.243.84.124 "curl -s -H 'Host: ecms.tadreb.live' http://127.0.0.1:3000/api/boot | grep -o '\"surface\":\"[a-z]*\"'"   # "site"
-ssh root@162.243.84.124 'cd /srv/ecms/current/api && sudo -u ecms node --env-file=/etc/ecms/api.env dist/cli/platform-admin.js revoke-sessions --before <R2.2 ISO, e.g. 2026-10-20T09:30:00Z> --dry-run'
+ssh root@162.243.84.124 'cd /srv/ecms/current/api && sudo -u ecms node --env-file=/etc/ecms/api.env dist/cli/platform-admin.js revoke-sessions --before <R2.2 ISO with zone, e.g. 2026-10-17T19:02:36Z> --dry-run'
 ssh root@162.243.84.124 'cd /srv/ecms/current/api && sudo -u ecms node --env-file=/etc/ecms/api.env dist/cli/platform-admin.js revoke-sessions --before <the same ISO>'
 ```
 `revoke-sessions` revokes every console session family begun before that moment (its later successors included) and
@@ -687,6 +692,18 @@ block removed (the specs build every state from the committed file).
 
 **Not reversible by a rollback:** the revoked sessions (sign in again) and the certificate Caddy obtained for
 `admin.ecms.tadreb.live` (harmless).
+
+**Done in production (2026-10-17, times on the VPS clock, EEST = UTC+3; release e7a8335).** R1 deployed inert at
+18:31 (backup first). R2.1 at 22:02 (`api.env.bak-20261017220205`): `CONSOLE_HOST=admin.ecms.tadreb.live` and the
+transition flag. R2.2 at 22:02:36 = **2026-10-17T19:02:36Z** (`Caddyfile.bak-20261017220236`): the admin block; Let's
+Encrypt issued its certificate (valid to 2027-01-15); the owner, who had forgotten the password, was reset with
+`platform-admin create --email …` (the TOTP kept), signed in on the admin host and checked the dashboard, the CMS
+preview and the media. R2.3 at 22:07:52 (`Caddyfile.bak-20261017220752` = the way back to «the console on both
+hosts»): the marketing set — `/admin*` 308 to the admin host with the cookie cleared, only `/api/public/*` and
+`/api/boot` on `ecms.`, COOP on `/signup`, service workers 403. R2.4 at 22:10:55 (`api.env.bak-20261017221055`): the
+flag removed, the boots answer `site` / `console`, `revoke-sessions --before 2026-10-17T19:02:36Z` revoked 0 sessions.
+Browser: the home page, `/signup` and demo with 0 console errors. The whole way back from here is the paragraph above
+(`Caddyfile.bak-20261017220236` restores the set before R2).
 
 ## 5. Rollback order
 
