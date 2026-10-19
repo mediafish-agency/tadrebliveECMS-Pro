@@ -257,7 +257,6 @@
 .slug-input input { flex: 1; min-inline-size: 0; min-block-size: 48px; border: 0; background: transparent; font: 600 17px / 1.4 var(--sp-font); color: var(--sp-text); outline: 0; }
 .slug-input .suffix { color: var(--sp-text-3); white-space: nowrap; }
 .signin-links { font-size: var(--sp-fs-small); }
-.signin-staff a { display: inline-flex; align-items: center; min-block-size: 44px; font-size: var(--sp-fs-caption); color: var(--sp-text-3); }
 .find-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .center-list { display: grid; gap: var(--sp-2); padding: 0; list-style: none; }
 .center-list li { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: center; justify-content: space-between; padding: 12px 16px; border-radius: var(--sp-r-m); background: var(--sp-paper); }

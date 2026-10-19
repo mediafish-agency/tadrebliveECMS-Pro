@@ -174,7 +174,6 @@ export const CHROME = {
   signinHint: l('الجزء الذي يسبق ‎.{{base}}، أو الرابط كاملًا.', 'The part before .{{base}}, or the full address.'),
   signinForgot: l('نسيت رابط مركزك؟', 'Forgot your center’s address?'),
   signinNoAccount: l('ليس لديك حساب؟ ابدأ تجربتك المجانية', 'No account yet? Start your free trial'),
-  signinStaff: l('دخول فريق المنصة', 'Platform team sign-in'),
   signinRequired: l('أدخل رابط مركزك', 'Enter your center’s address'),
   signinShape: l('هذا الرابط غير صحيح. استخدم الحروف الإنجليزية الصغيرة والأرقام والشرطة فقط.', 'This address is not valid. Use lowercase English letters, digits and hyphens only.'),
   signinNotFound: l('لا يوجد مركز بهذا الرابط. تحقق منه، أو استخدم «نسيت رابط مركزك؟».', 'No center has this address. Check it, or use “Forgot your center’s address?”.'),
