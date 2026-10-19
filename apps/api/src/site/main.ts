@@ -12,6 +12,7 @@
  */
 import { env } from '../config/env.js';
 import { mediaCdnBase } from '../core/storage/object-store.js';
+import { consoleIsolated } from '../core/tenancy/console-host.js';
 import { normalizeHost } from '../core/tenancy/host.js';
 import { deriveSiteKey } from '../site-kit/api.js';
 import { loadWebAssets, resolveWebDist } from './assets.js';
@@ -36,7 +37,11 @@ const siteKey = e.ECMS_SECRET_KEY ? deriveSiteKey(e.ECMS_SECRET_KEY) : null;
 if (!siteKey) log('warn', 'ecms-site: ECMS_SECRET_KEY is not set; /__site/purge is refused (the 15 s epoch poll still applies)');
 
 const pool = createSitePool();
-const store = new SiteStore(new PgSiteSource(pool));
+// Phase 7 (A.1's invariant, P7-A's single source core/tenancy/console-host.ts): third-party tags only once the console
+// has left this host — CONSOLE_HOST set and CONSOLE_ALSO_ON_PLATFORM off
+const tagsAllowed = consoleIsolated(e);
+const store = new SiteStore(new PgSiteSource(pool), { tagsAllowed });
+log('info', `ecms-site: browser tags ${tagsAllowed ? 'allowed (analytics.browserTags decides)' : 'off (CONSOLE_HOST unset or CONSOLE_ALSO_ON_PLATFORM on)'}`);
 const html = new HtmlCache(e.SITE_CACHE_MB * 1024 * 1024);
 const payloads = new PayloadCache();
 const platformHost = normalizeHost(e.PLATFORM_HOST) ?? e.PLATFORM_HOST;

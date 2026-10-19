@@ -32,7 +32,7 @@ excerpt_en: Connect your center’s WhatsApp Business number: messages go out in
 
 ### الردود في صندوق واحد
 
-حين يرد ولي الأمر على رسالة الغياب، يصل رده إلى «محادثات واتساب» داخل النظام، لا إلى هاتف موظف. يرى فريق الاستقبال المحادثات الجديدة فور وصولها، ومعها الطالب المرتبط بالرقم، ويرد من النظام برقم المركز. ويمكن إسناد محادثة إلى زميل، وإغلاقها بعد إنهائها. تظهر المحادثات لمالك المركز ومدير المركز والسكرتير، ولا تظهر للمدرسين أبدًا.
+حين يرد ولي الأمر على رسالة الغياب، يصل رده إلى «محادثات واتساب» داخل النظام، لا إلى هاتف موظف. يرى فريق الاستقبال المحادثات الجديدة فور وصولها، ومعها الطالب المرتبط بالرقم، ويرد من النظام برقم المركز. ويمكن إسناد محادثة إلى زميل، وإغلاقها بعد إنهائها. تظهر المحادثات افتراضيًا لمالك المركز ومدير المركز والسكرتير، ولا تظهر للمدرسين أبدًا.
 
 ### رقمك وحسابك أنت
 
@@ -74,7 +74,7 @@ You choose a delay in minutes before sending, and before each message the system
 
 ### Replies in one inbox
 
-When a parent answers the absence message, the reply reaches “WhatsApp chats” inside the system, not a staff member’s phone. The front desk sees new conversations as they arrive, with the student linked to the number, and replies from the system with the center’s number. A conversation can be assigned to a colleague and closed once it is done. Chats show to the center’s owner, its administrator and the secretary — never to teachers.
+When a parent answers the absence message, the reply reaches “WhatsApp chats” inside the system, not a staff member’s phone. The front desk sees new conversations as they arrive, with the student linked to the number, and replies from the system with the center’s number. A conversation can be assigned to a colleague and closed once it is done. By default, chats show to the center’s owner, its administrator and the secretary — never to teachers.
 
 ### Your number, your account
 

@@ -179,7 +179,7 @@ function makeFixture(): Fixture {
     `<body><ecms-root></ecms-root>${'<!-- ecms -->'.repeat(80)}<script src="main-44L3RM36.js" type="module"></script></body></html>\n`;
   writeFileSync(join(fx.web, 'index.html'), index);
   fx.index = Buffer.from(index);
-  for (const n of ['main-44L3RM36.js', 'chunk-Bt0fa-qj.js', 'styles-4SWBHYHM.css', 'boot/prefs.js', 'i18n/core/ar.json', 'site.css', 'site.js', 'center.css', 'favicon.ico',
+  for (const n of ['main-44L3RM36.js', 'chunk-Bt0fa-qj.js', 'styles-4SWBHYHM.css', 'boot/prefs.js', 'i18n/core/ar.json', 'site.css', 'site.js', 'site-0a1b2c3d.js', 'center.css', 'favicon.ico',
     'brand/logo.svg', 'media/rubik-arabic-wght-normal-3Z32PKGB.woff2', 'media/ibm-plex-sans-arabic-arabic-400-normal-Bq2UfQ1x.woff2']) {
     writeFileSync(join(fx.web, n), `/* ${n} */`);
   }
@@ -604,6 +604,11 @@ describe.skipIf(!CADDY)('center hosts on a real Caddy: center (the switch off) a
     expect((await get(caddy.on, PUBLISHED, '/center.css?v=0a1b2c3d')).body).toBe('/* center.css */');
     // a bundle that is not there: the SPA's fallback as before, never immutable
     expect(await cc('/nope.css?v=1')).toBe('no-cache');
+    // P7-Q: site.js under its content's address (scripts/site-bundles.mjs) — the file, immutable; one that is not there is
+    // never cached (the SPA's index.html, revalidated)
+    expect(await cc('/site-0a1b2c3d.js')).toBe('public, max-age=31536000, immutable');
+    expect((await get(caddy.on, PUBLISHED, '/site-0a1b2c3d.js')).body).toBe('/* site-0a1b2c3d.js */');
+    expect(await cc('/site-99999999.js')).toBe('no-cache');
   });
 
   it('/__preview/* on center hosts → the API (the center\'s Host), its sandbox kept, noindex, never in the access log — the switch off too', async () => {

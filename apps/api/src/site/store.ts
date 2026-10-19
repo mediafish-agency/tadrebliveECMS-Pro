@@ -6,6 +6,9 @@
  *
  * Data access sits behind `SiteSource` (db.ts: SQL over the SELECT-only pool; tests: an in-memory source). Rows are
  * re-validated here with the shared parsers: a bad row can never break a page (it is dropped or defaulted).
+ * Phase 7 (P7-B): the browser tags' ids (`settings.tags`) come from `analytics` only while `browserTags` is on AND the
+ * store was built with `tagsAllowed` — main.ts passes A.1's invariant (CONSOLE_HOST set, CONSOLE_ALSO_ON_PLATFORM off):
+ * without it no page of this process ever names a vendor, whatever the settings say.
  */
 import {
   DEFAULT_PLATFORM_SETTINGS, SITE_DOC_LIMITS, cmsRedirectFrom, emptySeo, isCmsRedirectCode, isSafeRedirectTo, parsePageDoc, parsePlatformSetting,
@@ -14,6 +17,7 @@ import {
 import type {
   SiteCategoryView, SiteGlobalsView, SiteMediaView, SitePageView, SitePostView, SitePostsView, SiteSettingsView,
 } from '../site-kit/api.js';
+import type { SiteTagIds } from '../site-kit/types.js';
 import { sitePagePath } from '../site-kit/api.js';
 
 /* ------------------------------------------------------------------ raw rows (as the source returns them) */
@@ -25,7 +29,11 @@ export interface RawPost {
 }
 export interface RawCategory { id: number; kind: string; slug: string; name: unknown; description: unknown; icon: string | null; sort: number }
 export interface RawRedirect { fromPath: string; toPath: string; code: number }
-export interface RawMedia { id: number; mime: string; width: number; height: number; variants: unknown; ogVariant: unknown; alt: unknown; focal: unknown }
+export interface RawMedia {
+  id: number; mime: string; width: number; height: number; variants: unknown; ogVariant: unknown; alt: unknown; focal: unknown;
+  /** Phase 7 (P7-C, platform 0010): absent in older sources = an image */
+  kind?: string | null; durationMs?: number | null; posterMediaId?: number | null;
+}
 export interface RawPlanRow {
   code: string; name: unknown; tagline: unknown; features: unknown; highlight: boolean; trialDays: number;
   period: string | null; amountGross: number | string | null; currency: string | null;
@@ -134,11 +142,16 @@ export function sitePostsView(rows: readonly RawPost[], categoryRows: readonly R
 }
 
 function mediaView(r: RawMedia): SiteMediaView | null {
-  if (r.mime !== 'image/png' && r.mime !== 'image/jpeg' && r.mime !== 'image/webp') return null;
+  // Phase 7 (P7-C): an MP4 video (kind 'video') with its duration and poster; images as before
+  const video = r.mime === 'video/mp4' && r.kind === 'video';
+  if (!video && r.mime !== 'image/png' && r.mime !== 'image/jpeg' && r.mime !== 'image/webp') return null;
   const variants = Array.isArray(r.variants) ? (r.variants as SiteMediaView['variants']).filter((v) => v && typeof v.path === 'string' && Number.isFinite(v.w)) : [];
   const og = r.ogVariant && typeof (r.ogVariant as { path?: unknown }).path === 'string' ? (r.ogVariant as SiteMediaView['ogVariant']) : null;
   const focal = r.focal && typeof (r.focal as { x?: unknown }).x === 'number' ? (r.focal as SiteMediaView['focal']) : null;
-  return { id: r.id, mime: r.mime, width: r.width, height: r.height, variants, ogVariant: og, alt: asL(r.alt), focal };
+  const extra = video
+    ? { kind: 'video' as const, durationMs: Number.isInteger(r.durationMs) ? r.durationMs! : null, posterMediaId: Number.isInteger(r.posterMediaId) ? r.posterMediaId! : null }
+    : {};
+  return { id: r.id, mime: r.mime as SiteMediaView['mime'], width: r.width, height: r.height, variants, ogVariant: og, alt: asL(r.alt), focal, ...extra };
 }
 
 function plansOf(rows: RawPlanRow[]): SaasPlansResponse {
@@ -160,13 +173,33 @@ function plansOf(rows: RawPlanRow[]): SaasPlansResponse {
   return { plans: [...byCode.values()], vatRate: 0.14, currency: 'EGP' };
 }
 
-function settingsOf(rows: { key: string; value: unknown }[]): SiteSettingsView {
+/** Options of the snapshot (main.ts). */
+export interface SnapshotOptions {
+  /** A.1's invariant held at boot (CONSOLE_HOST set, CONSOLE_ALSO_ON_PLATFORM off): the browser tags may be named */
+  tagsAllowed?: boolean;
+}
+
+type SiteSettingsAnalytics = (typeof DEFAULT_PLATFORM_SETTINGS)['analytics'];
+
+/** The enabled vendors' ids while `browserTags` is on (and the process allows tags); null otherwise. */
+export function tagIdsOf(a: SiteSettingsAnalytics, allowed: boolean): SiteTagIds | null {
+  if (!allowed || !a.browserTags) return null;
+  const ids: SiteTagIds = {};
+  if (a.ga4Enabled && a.ga4Id) ids.ga4 = a.ga4Id;
+  if (a.gadsEnabled && a.gadsId) ids.gads = a.gadsId;
+  if (a.metaEnabled && a.pixelId) ids.meta = a.pixelId;
+  if (a.tiktokEnabled && a.tiktokPixelId) ids.tiktok = a.tiktokPixelId;
+  return Object.keys(ids).length ? ids : null;
+}
+
+function settingsOf(rows: { key: string; value: unknown }[], opts: SnapshotOptions = {}): SiteSettingsView {
   const get = <K extends 'brand' | 'signup' | 'lifecycle' | 'analytics'>(key: K) =>
     parsePlatformSetting(key, rows.find((r) => r.key === key)?.value) ?? DEFAULT_PLATFORM_SETTINGS[key];
   const analytics = get('analytics');
   return {
     brand: get('brand'), signupMode: get('signup').mode, lifecycle: get('lifecycle'),
-    collect: (analytics.ga4Enabled && !!analytics.ga4Id) || (analytics.metaEnabled && !!analytics.pixelId),
+    collect: (analytics.ga4Enabled && !!analytics.ga4Id) || (analytics.metaEnabled && !!analytics.pixelId) || (analytics.tiktokEnabled && !!analytics.tiktokPixelId),
+    tags: tagIdsOf(analytics, !!opts.tagsAllowed),
   };
 }
 
@@ -224,7 +257,7 @@ const GLOBAL_SHAPES: { [K in keyof SiteGlobalsView]: (o: Obj) => NonNullable<Sit
 };
 
 /** Build the in-memory snapshot from the loaded rows (pure; unit-tested). */
-export function buildSnapshot(d: SiteData, now = Date.now()): Snapshot {
+export function buildSnapshot(d: SiteData, now = Date.now(), opts: SnapshotOptions = {}): Snapshot {
   const pages = d.pages.map(pageView).filter((p): p is SitePageView => !!p);
   const pagesByPath = new Map<string, SitePageView>();
   for (const p of pages) {
@@ -257,7 +290,7 @@ export function buildSnapshot(d: SiteData, now = Date.now()): Snapshot {
   return {
     epoch: d.epoch, loadedAt: now, pagesByPath, pages,
     system404: pages.find((p) => p.kind === 'system_404') ?? null, system500: pages.find((p) => p.kind === 'system_500') ?? null,
-    globals, plans: plansOf(d.plans), settings: settingsOf(d.settings), media,
+    globals, plans: plansOf(d.plans), settings: settingsOf(d.settings, opts), media,
     posts: { blog, help, categories }, blogBySlug: new Map(blog.map((p) => [p.slug, p])), helpByPath, categoriesBySlug,
     postsById: new Map(posts.map((p) => [p.id, p])), redirects, bytes: Buffer.byteLength(JSON.stringify(d)),
   };
@@ -288,7 +321,7 @@ export class SiteStore {
   lastError: string | null = null;
   reloads = 0;
 
-  constructor(readonly source: SiteSource) {}
+  constructor(readonly source: SiteSource, private readonly opts: SnapshotOptions = {}) {}
 
   get snapshot(): Snapshot | null {
     return this.current;
@@ -297,7 +330,7 @@ export class SiteStore {
   /** Load everything now (one load at a time; concurrent callers share it). */
   reload(): Promise<Snapshot> {
     this.loading ??= this.source.load().then((d) => {
-      this.current = buildSnapshot(d);
+      this.current = buildSnapshot(d, Date.now(), this.opts);
       this.reloads++;
       this.lastError = null;
       return this.current;

@@ -11,17 +11,27 @@
  *  - the consent banner «قبول الكل / رفض الكل / تخصيص» (equal weight) and its dialog, the `ecms_consent` cookie (180 days),
  *    re-opened from the footer link «إعدادات ملفات تعريف الارتباط»;
  *  - `_ecms_cid` only with analytics consent (deleted when withdrawn), `_fbp` / `_fbc` only with marketing consent;
- *  - first-party analytics: `page_view` / `generate_lead` to /api/public/collect, only after consent (utm / click ids
- *    captured from the landing URL; kept for the session only once analytics is accepted);
+ *  - first-party analytics: `page_view` / `view_content` / `contact` (a wa.me click) to /api/public/collect, only after
+ *    consent, each with its event id (`pv|vc|ct.<16 hex>`); the server sends `generate_lead` itself and answers its id;
+ *  - Phase 7 (P7-B; docs/PHASE7-PLAN.md §B.4–B.5): the campaign tags of the landing (utm_*, gclid, gbraid, wbraid,
+ *    fbclid, ttclid) always kept for the tab's session (sessionStorage `ecms_utm`, no identifier), the first touch
+ *    (localStorage `ecms_ft`) only with analytics consent; the /signup links carry the session's tags;
+ *  - Phase 7: on a page whose config names browser tags (`cfg.tags`: the platform's tag pages only), after consent,
+ *    once the page has loaded and is idle, it injects `site-tags.js` (SRI) — the Google tag / Meta Pixel / TikTok Pixel
+ *    bootstraps — and drives it with `ecms:consent` / `ecms:event` (the same event ids as the server's); a withdrawal
+ *    revokes the vendors, deletes their cookies (here, in our own zone, and only the pixels' _fbp / _fbc / _ttp on
+ *    the registrable domain .tadreb.live) and reloads the page;
  *  - Core Web Vitals (LCP, CLS, INP) for a 20% sample, no cookie and no identifier, to /api/public/rum;
  *  - the mobile menu closing on Escape and on a click outside; the signup link following the monthly / yearly toggle;
- *    Home / End on the tour tabs; the YouTube facade; the lead forms and «نسيت رابط مركزك؟» through fetch;
+ *    Home / End on the tour tabs; the YouTube facade; the lead forms and «نسيت رابط مركزك؟» through fetch; Phase 7: the
+ *    self-hosted video loops (videoLoops: only while on screen, never under reduced motion / Save-Data);
  *  - in the CMS editor's preview frame only (`preview: true`), the preview bridge (@ecms/shared site/preview-protocol.ts).
  */
 (() => {
   const d = document;
 
-  /** @typedef {{ v: 1, lang: 'ar' | 'en', hostKind: 'platform' | 'center', pageType: string, consent: { version: number }, collect: boolean, rumSample: number, preview?: true }} SiteClientConfig */
+  /** @typedef {{ src: string, integrity?: string, ga4?: string, gads?: string, meta?: string, tiktok?: string }} SiteTags */
+  /** @typedef {{ v: 1, lang: 'ar' | 'en', hostKind: 'platform' | 'center', pageType: string, consent: { version: number }, collect: boolean, rumSample: number, preview?: true, tags?: SiteTags }} SiteClientConfig */
   /** @typedef {{ leads: string, collect: string, rum: string, formToken: string, inquiries?: string }} SiteApi */
   /** @typedef {{ version: number, analytics: boolean, marketing: boolean }} Consent */
 
@@ -94,28 +104,52 @@
 
   /* ---------------------------------------------------------------- campaign parameters */
 
-  const UTM = /** @type {const} */ ([['utm_source', 'source'], ['utm_medium', 'medium'], ['utm_campaign', 'campaign'], ['utm_term', 'term'], ['utm_content', 'content'], ['gclid', 'gclid'], ['fbclid', 'fbclid']]);
+  // @ecms/shared site/dto.ts TRACKING_QUERY_KEYS: the tags (≤ 200 characters) and the click ids (≤ 300)
+  const UTM = /** @type {const} */ ([['utm_source', 'source'], ['utm_medium', 'medium'], ['utm_campaign', 'campaign'], ['utm_term', 'term'], ['utm_content', 'content'],
+    ['gclid', 'gclid'], ['fbclid', 'fbclid'], ['ttclid', 'ttclid'], ['gbraid', 'gbraid'], ['wbraid', 'wbraid']]);
   const UTM_STORE = 'ecms_utm';
+  const FIRST_TOUCH = 'ecms_ft';
   /** @returns {Record<string, string>} */
   function urlUtm() {
     const q = new URLSearchParams(location.search);
     /** @type {Record<string, string>} */
     const out = {};
     for (const [param, key] of UTM) {
-      const v = (q.get(param) || '').trim().slice(0, key === 'gclid' || key === 'fbclid' ? 300 : 200);
+      const v = (q.get(param) || '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, param.startsWith('utm_') ? 200 : 300);
       if (v) out[key] = v;
     }
     return out;
   }
   const landing = urlUtm();
-  /** The visit's campaign: this URL's, else the one kept for the session (only after analytics consent). */
-  function utm() {
-    if (Object.keys(landing).length) return landing;
-    try {
-      return JSON.parse(sessionStorage.getItem(UTM_STORE) || 'null');
-    } catch {
-      return null;
+  const hasLanding = Object.keys(landing).length > 0;
+  /** A storage call that never throws (storage off, a sandboxed frame). @param {() => unknown} fn */
+  const store = (fn) => { try { return fn(); } catch { return null; } };
+  // the landing's tags for the tab's session: always (no identifier), without consent
+  if (hasLanding && !cfg.preview) store(() => sessionStorage.setItem(UTM_STORE, JSON.stringify({ ...landing, at: new Date().toISOString(), landing: location.pathname.slice(0, 300) })));
+  /** The campaign keys of a stored record (its `at` / `landing` stripped). @param {unknown} v @returns {Record<string, string> | null} */
+  function tagsOf(v) {
+    if (!v || typeof v !== 'object') return null;
+    /** @type {Record<string, string>} */
+    const out = {};
+    for (const [, key] of UTM) {
+      const x = /** @type {Record<string, unknown>} */ (v)[key];
+      if (typeof x === 'string' && x) out[key] = x.slice(0, 300);
     }
+    return Object.keys(out).length ? out : null;
+  }
+  /** The visit's campaign: this URL's, else the one kept for the tab's session. */
+  function utm() {
+    if (hasLanding) return landing;
+    return tagsOf(store(() => JSON.parse(sessionStorage.getItem(UTM_STORE) || 'null')));
+  }
+  /** The first touch (`ecms_ft`, analytics consent only) as the lead / signup send it. @returns {Record<string, string> | null} */
+  function firstTouch() {
+    const v = store(() => JSON.parse(localStorage.getItem(FIRST_TOUCH) || 'null'));
+    const tags = tagsOf(v) || {};
+    const rec = /** @type {Record<string, unknown>} */ (v || {});
+    const at = typeof rec['at'] === 'string' ? rec['at'] : null;
+    const land = typeof rec['landing'] === 'string' && /^\/(?!\/)[^\s?#]*$/.test(rec['landing']) ? rec['landing'] : null;
+    return v ? { ...tags, ...(at ? { at } : {}), ...(land ? { landing: land } : {}) } : null;
   }
 
   /* ---------------------------------------------------------------- consent (ecms_consent=v<ver>.<a><m>.<ts>) */
@@ -136,17 +170,30 @@
   /** @type {HTMLElement | null} */
   let dialogOpener = null;
 
-  /** Store a choice and apply it at once (identifiers created or deleted, page view sent). @param {boolean} analytics @param {boolean} marketing */
+  /** Keep the first touch (`ecms_ft`) once analytics is accepted: this session's landing, if none is kept yet. */
+  function keepFirstTouch() {
+    if (store(() => localStorage.getItem(FIRST_TOUCH))) return;
+    const session = store(() => JSON.parse(sessionStorage.getItem(UTM_STORE) || 'null'));
+    const rec = session && typeof session === 'object' ? session : { at: new Date().toISOString(), landing: location.pathname.slice(0, 300) };
+    store(() => localStorage.setItem(FIRST_TOUCH, JSON.stringify(rec)));
+  }
+
+  /**
+   * Store a choice and apply it at once: identifiers created or deleted, the browser tags told (loaded, granted or
+   * revoked), the page view sent. A withdrawal (a category on before, off now) deletes the vendors' cookies and, when
+   * their scripts ran on this page, reloads it (nothing of theirs stays in memory).
+   * @param {boolean} analytics @param {boolean} marketing
+   */
   function choose(analytics, marketing) {
     const before = consent;
     consent = { version: cfg.consent.version, analytics, marketing };
     setCookie(CONSENT, `v${consent.version}.${analytics ? 1 : 0}${marketing ? 1 : 0}.${Math.floor(Date.now() / 1000)}`, KEEP_DAYS);
     if (analytics) {
       if (!getCookie(CID)) setCookie(CID, randomId(16), KEEP_DAYS);
-      if (Object.keys(landing).length) try { sessionStorage.setItem(UTM_STORE, JSON.stringify(landing)); } catch { /* storage off */ }
+      keepFirstTouch();
     } else {
       dropCookie(CID);
-      try { sessionStorage.removeItem(UTM_STORE); } catch { /* storage off */ }
+      store(() => localStorage.removeItem(FIRST_TOUCH));
     }
     if (marketing) {
       if (!getCookie('_fbp')) setCookie('_fbp', `fb.1.${Date.now()}.${parseInt(randomId(4), 16)}`, 90);
@@ -158,7 +205,12 @@
     if (banner) banner.hidden = true;
     if (dialog && dialog.open) dialog.close();
     announce(t('consentSaved'));
-    if (analytics && !(before && before.analytics)) pageView();
+    if (before && ((before.analytics && !analytics) || (before.marketing && !marketing))) {
+      withdraw(!analytics, !marketing);
+      return;
+    }
+    tagsConsent();
+    pageView();
   }
 
   function openDialog() {
@@ -238,22 +290,213 @@
     }
   }
 
-  /** One analytics event: nothing at all without analytics consent (or when the server has nothing configured). @param {'page_view' | 'generate_lead'} event */
-  function collect(event) {
-    if (!cfg.collect || !consent || !consent.analytics) return;
+  /**
+   * One first-party event (`page_view` / `view_content` / `contact`) with its id: nothing at all without consent (the
+   * server checks the cookie too: GA4 needs analytics, Meta and TikTok marketing). `gtag` = the page's gtag sends it
+   * itself, so the server sends GA4 nothing (never twice).
+   * @param {'page_view' | 'view_content' | 'contact'} event @param {string} eventId @param {boolean} gtag
+   */
+  function collect(event, eventId, gtag) {
+    if (!cfg.collect || !consent || !(consent.analytics || consent.marketing)) return;
     beacon(API.collect, {
-      event, page: location.pathname.slice(0, 500), referrer: referrer(), utm: utm(),
+      event, eventId, gtag, pageType: cfg.pageType, page: location.pathname.slice(0, 500), referrer: referrer(), utm: utm(),
       consent: { version: consent.version, analytics: consent.analytics, marketing: consent.marketing },
-      cid: getCookie(CID), fbc: consent.marketing ? getCookie('_fbc') : null, fbp: consent.marketing ? getCookie('_fbp') : null,
+      cid: consent.analytics ? getCookie(CID) : null, fbc: consent.marketing ? getCookie('_fbc') : null, fbp: consent.marketing ? getCookie('_fbp') : null,
     });
   }
-  let viewSent = false;
-  function pageView() {
-    if (viewSent) return;
-    viewSent = true;
-    collect('page_view');
+
+  /* ---------------------------------------------------------------- the browser tags (Phase 7, site-tags.js) */
+
+  // @ecms/shared tracking.ts: TAGS_DOM_EVENTS, VIEW_CONTENT_PAGE_TYPES, VENDOR_COOKIE_RE (its Google / ad halves)
+  const TAGS = cfg.tags && !cfg.preview && cfg.hostKind === 'platform' ? cfg.tags : null;
+  const VIEW_CONTENT = ['pricing', 'features', 'feature', 'landing'].includes(cfg.pageType);
+  const GA_COOKIES = /^(_ga(_[A-Za-z0-9]+)?|_gid|_gat(_.*)?)$/;
+  const AD_COOKIES = /^(_gcl_[a-z]+|_fbp|_fbc|_ttp|_tt_enable_cookie|ttcsid(_.*)?)$/;
+  /** the only vendor cookies deleted on the registrable domain (`.tadreb.live`): the pixels' own */
+  const PIXEL_COOKIES = /^(_fbp|_fbc|_ttp)$/;
+  /** A page event's id: `pv|vc|ct.<16 hex>` (tracking.ts PAGE_EVENT_ID_RE). @param {string} prefix */
+  const eventId = (prefix) => `${prefix}.${randomId(8)}`;
+  /** @typedef {{ name: string, id: string, gtag: boolean, pixels: boolean, params?: Record<string, string> }} TagEvent */
+  /** @type {TagEvent[]} */
+  const tagQueue = [];
+  let tagsInjected = false;
+  let tagsBooted = false;
+  /** GA4's state in this page: unknown until site-tags.js says (`loaded` / `failed` / `off`) */
+  let gtagState = /** @type {'' | 'loaded' | 'failed' | 'off'} */ ('');
+  /** @type {((loaded: boolean) => void)[]} */
+  let gtagWaiters = [];
+
+  /** Whether this consent lets any configured vendor run. */
+  const tagsWanted = () => !!TAGS && !!consent && ((consent.analytics && !!TAGS.ga4) || (consent.marketing && !!(TAGS.gads || TAGS.meta || TAGS.tiktok)));
+  /** GA4's gtag is (or will be) on this page. */
+  const gtagExpected = () => !!TAGS && !!TAGS.ga4 && !!consent && consent.analytics && gtagState !== 'failed' && gtagState !== 'off';
+
+  /** @param {string} type @param {unknown} detail */
+  const emit = (type, detail) => d.dispatchEvent(new CustomEvent(type, { detail }));
+
+  /** Inject site-tags.js once: after the page has loaded, when the browser is idle (the vendors never compete with LCP). */
+  function loadTags() {
+    if (tagsInjected || !TAGS || !tagsWanted()) return;
+    tagsInjected = true;
+    const tags = TAGS;
+    // the tag pages report Trusted Types violations (report-only): our own loader passes a policy that admits only the
+    // bootstrap's same-origin path
+    const tt = /** @type {any} */ (window).trustedTypes;
+    const policy = tt && tt.createPolicy ? tt.createPolicy('ecms-site', { createScriptURL: (/** @type {string} */ u) => (/^\/site-tags(\.js(\?v=[0-9a-f]{8})?|-[0-9a-f]{8}\.js)$/.test(u) ? u : '') }) : null;
+    const inject = () => {
+      const s = d.createElement('script');
+      s.src = policy ? policy.createScriptURL(tags.src) : tags.src;
+      if (tags.integrity) s.integrity = tags.integrity;
+      s.async = true;
+      s.onerror = () => settle('failed');
+      d.head.append(s);
+    };
+    const idle = () => ('requestIdleCallback' in window ? requestIdleCallback(inject, { timeout: 3000 }) : setTimeout(inject, 1));
+    if (d.readyState === 'complete') idle();
+    else addEventListener('load', idle, { once: true });
   }
-  if (consent && consent.analytics) pageView();
+
+  /** Tell site-tags.js the consent (loads it first when needed). */
+  function tagsConsent() {
+    if (!TAGS || !consent) return;
+    if (tagsBooted) emit('ecms:consent', { analytics: consent.analytics, marketing: consent.marketing });
+    else loadTags();
+  }
+
+  /** One event for the browser tags (queued until site-tags.js runs; nothing without tags). @param {TagEvent} e */
+  function tagEvent(e) {
+    if (!TAGS || !tagsWanted()) return;
+    if (tagsBooted) emit('ecms:event', e);
+    else tagQueue.push(e);
+  }
+
+  /** GA4's fate on this page: every waiter learns it once (the page view waits for it, at most 8 s). @param {'loaded' | 'failed' | 'off'} state */
+  function settle(state) {
+    if (gtagState === 'loaded') return;
+    gtagState = state;
+    const waiters = gtagWaiters;
+    gtagWaiters = [];
+    for (const w of waiters) w(state === 'loaded');
+  }
+
+  /**
+   * Run `fn(gtagLoaded)` once GA4's state is known — at once when no gtag is expected, else when site-tags.js says, at
+   * most 8 s later (then the server sends it; gtag never sends a page view of its own). @param {(loaded: boolean) => void} fn
+   */
+  function whenGtag(fn) {
+    if (!gtagExpected()) return fn(false);
+    if (gtagState === 'loaded') return fn(true);
+    gtagWaiters.push(fn);
+    setTimeout(() => settle('failed'), 8000);
+  }
+
+  if (TAGS) {
+    d.addEventListener('ecms:tags-boot', () => {
+      tagsBooted = true;
+      if (consent) emit('ecms:consent', { analytics: consent.analytics, marketing: consent.marketing });
+      for (const e of tagQueue.splice(0)) emit('ecms:event', e);
+    });
+    d.addEventListener('ecms:tags', (e) => {
+      const g = /** @type {CustomEvent<{ gtag?: string }>} */ (e).detail?.gtag;
+      if (g === 'loaded' || g === 'failed' || g === 'off') settle(g);
+    });
+    // a page left before GA4 settled: the server sends it (gtag never will: its config sends no page view of its own)
+    addEventListener('pagehide', () => settle('failed'));
+  }
+
+  /**
+   * Delete the vendors' cookies of a withdrawn category: on this host, on the parent domains inside our own zone
+   * (`.ecms.tadreb.live`), and on the registrable domain (`.tadreb.live`, shared with the other tadreb.live properties)
+   * ONLY the pixels' own `_fbp` / `_fbc` / `_ttp` (Meta and TikTok write them there). Google's cookies are never
+   * deleted on `.tadreb.live`: gtag writes them host-only here (`cookie_domain: 'none'`), so a `_ga*` / `_gcl_*` there
+   * belongs to another property. @param {boolean} google @param {boolean} ads
+   */
+  function dropVendorCookies(google, ads) {
+    let all = '';
+    try { all = d.cookie; } catch { return; }
+    const labels = location.hostname.split('.');
+    /** @type {[string, boolean][]} the Domain attribute, and whether it is the registrable domain (the last two labels) */
+    const domains = [['', false]];
+    for (let i = 0; i < labels.length - 1; i++) domains.push([`; Domain=.${labels.slice(i).join('.')}`, labels.length - i === 2]);
+    for (const part of all.split(';')) {
+      const name = part.split('=')[0]?.trim() || '';
+      if (!((google && GA_COOKIES.test(name)) || (ads && AD_COOKIES.test(name)))) continue;
+      for (const [domain, registrable] of domains) {
+        if (registrable && !PIXEL_COOKIES.test(name)) continue;
+        writeCookie(`${name}=; Max-Age=0; Path=/${domain}`);
+      }
+    }
+  }
+
+  /** A withdrawal: the vendors revoked, their cookies deleted, and the page reloaded when their scripts ran here. @param {boolean} google @param {boolean} ads */
+  function withdraw(google, ads) {
+    if (tagsBooted && consent) emit('ecms:consent', { analytics: consent.analytics, marketing: consent.marketing });
+    dropVendorCookies(google, ads);
+    if (tagsInjected) location.reload();
+  }
+
+  /* ---------------------------------------------------------------- page events */
+
+  const pvId = eventId('pv');
+  const vcId = eventId('vc');
+  /** the consent the page view was already sent under */
+  const pvSent = { analytics: false, marketing: false };
+
+  /**
+   * The page view (and view_content on the product pages), once per consent category: Meta / TikTok at once, GA4 when
+   * gtag settled — by gtag when it loaded, else by the server (the collect beacon's `gtag` flag); never both.
+   */
+  function pageView() {
+    if (!consent) return;
+    const newA = consent.analytics && !pvSent.analytics;
+    const newM = consent.marketing && !pvSent.marketing;
+    if (!newA && !newM) return;
+    const gaDone = pvSent.analytics;
+    pvSent.analytics ||= consent.analytics;
+    pvSent.marketing ||= consent.marketing;
+    if (newM) {
+      tagEvent({ name: 'page_view', id: pvId, pixels: true, gtag: false });
+      if (VIEW_CONTENT) {
+        tagEvent({ name: 'view_content', id: vcId, pixels: true, gtag: false, params: { content_name: cfg.pageType } });
+        collect('view_content', vcId, false);
+      }
+    }
+    if (!newA) {
+      // marketing added later: Meta's page view only (GA4 already has it, or has no consent: `gtag` keeps the server off it)
+      collect('page_view', pvId, gaDone || !consent.analytics);
+      return;
+    }
+    whenGtag((loaded) => {
+      if (loaded) tagEvent({ name: 'page_view', id: pvId, pixels: false, gtag: true });
+      collect('page_view', pvId, loaded);
+    });
+  }
+  if (consent) {
+    // a returning visitor's new ad click: Meta's click id first, so this page's events carry it
+    if (consent.marketing && landing['fbclid']) setCookie('_fbc', `fb.1.${Date.now()}.${landing['fbclid']}`, 90);
+    tagsConsent();
+    pageView();
+  }
+
+  // a wa.me link is a «Contact» (Meta / TikTok; GA4 `whatsapp_click`, by gtag when it is loaded, else by the server)
+  d.addEventListener('click', (e) => {
+    const a = /** @type {Element} */ (e.target).closest && /** @type {Element} */ (e.target).closest('a[href^="https://wa.me/"]');
+    if (!a || !consent || !(consent.analytics || consent.marketing) || cfg.preview) return;
+    const id = eventId('ct');
+    const loaded = gtagState === 'loaded' && consent.analytics;
+    tagEvent({ name: 'contact', id, pixels: consent.marketing, gtag: loaded });
+    collect('contact', id, loaded);
+  });
+
+  // the /signup links carry the session's campaign tags (the wizard reads them; it also reads `ecms_utm` itself)
+  d.addEventListener('click', (e) => {
+    const a = /** @type {Element} */ (e.target).closest && /** @type {HTMLAnchorElement | null} */ (/** @type {Element} */ (e.target).closest('a[href^="/signup"], a[href^="/en/signup"]'));
+    const tags = a && utm();
+    if (!a || !tags) return;
+    const url = new URL(a.getAttribute('href') || '', location.href);
+    for (const [param, key] of UTM) if (tags[key] && !url.searchParams.has(param)) url.searchParams.set(param, tags[key]);
+    a.setAttribute('href', url.pathname + url.search + url.hash);
+  }, true);
 
   /* ---------------------------------------------------------------- Core Web Vitals (a sample, no identifier) */
 
@@ -508,7 +751,7 @@
       const body = {
         kind, name: val('name'), phone: egMobile(val('phone')) || val('phone'), email: val('email') || null, centerName: val('centerName') || null,
         governorate: val('governorate') || null, studentsRange: val('studentsRange') || null, message, preferredTime: val('preferredTime') || null,
-        sourcePath: location.pathname, utm: utm(), lang: cfg.lang,
+        sourcePath: location.pathname, utm: utm(), utmFirst: consent && consent.analytics ? firstTouch() : null, lang: cfg.lang,
         consent: { privacy: true, marketing: !!el('marketing')?.checked }, website: val('website'), formToken: await tokenNow(),
       };
       try {
@@ -535,7 +778,9 @@
             success.hidden = false;
             success.focus();
           }
-          collect('generate_lead');
+          // the server already sent generate_lead with this id (GA4 / Meta / TikTok); the pixels send the same (dedup)
+          const leadId = typeof r.body.eventId === 'string' && /^ld\.[A-Za-z0-9_-]{22}$/.test(r.body.eventId) ? r.body.eventId : null;
+          if (leadId && consent && consent.marketing) tagEvent({ name: 'generate_lead', id: leadId, pixels: true, gtag: false });
           return;
         }
         const code = r.body && r.body.code;
@@ -930,4 +1175,70 @@
   const dock = d.querySelector('.dock');
   const heroCta = d.querySelector('.hero-cta');
   if (IO && dock && heroCta) new IO(([e]) => dock.classList.toggle('at-top', !!e && e.isIntersecting)).observe(heroCta);
+
+  /* ---------------------------------------------------------------- Phase 7 (P7-C): self-hosted video loops */
+  // OWNER: P7-C (docs/CONTRACTS.md «Phase 7 — P7-C»). Without this the server's markup is the native click-to-play
+  // player (`controls`, preload=none). A loop clip (`video[data-play="loop"]`, always muted and silent) loses its
+  // controls, plays only while at least half of it is on screen and pauses otherwise (and while the tab is hidden);
+  // under prefers-reduced-motion or Save-Data it never starts by itself. Its toggle (WCAG 2.2.2) pauses or plays it, and
+  // a visitor's choice is kept for that clip.
+  videoLoops(IO);
 })();
+
+/**
+ * @param {typeof IntersectionObserver | null} IO
+ */
+function videoLoops(IO) {
+  const list = /** @type {HTMLVideoElement[]} */ ([...document.querySelectorAll('video[data-play="loop"]')]);
+  if (!list.length || !IO) return;
+  const nav = /** @type {Navigator & { connection?: { saveData?: boolean } }} */ (navigator);
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches || !!(nav.connection && nav.connection.saveData);
+  /** @type {WeakMap<HTMLVideoElement, { wanted: boolean, visible: boolean }>} */
+  const state = new WeakMap();
+  /** @param {HTMLVideoElement} v */
+  const sync = (v) => {
+    const st = state.get(v);
+    if (!st) return;
+    if (st.wanted && st.visible && !document.hidden) v.play().catch(() => undefined);
+    else v.pause();
+  };
+  /** @param {HTMLVideoElement} v */
+  const label = (v) => {
+    const box = v.closest('[data-video]');
+    const btn = box && /** @type {HTMLButtonElement | null} */ (box.querySelector('.vid-toggle'));
+    const playing = !v.paused;
+    if (box) box.classList.toggle('is-playing', playing);
+    if (btn) btn.setAttribute('aria-label', btn.getAttribute(playing ? 'data-pause-label' : 'data-play-label') || '');
+  };
+  const seen = new IO((entries) => {
+    for (const e of entries) {
+      const v = /** @type {HTMLVideoElement} */ (e.target);
+      const st = state.get(v);
+      if (st) st.visible = e.isIntersecting && e.intersectionRatio >= 0.5;
+      sync(v);
+    }
+  }, { threshold: [0, 0.5, 1] });
+  for (const v of list) {
+    v.muted = true;
+    v.loop = true;
+    v.removeAttribute('controls');
+    state.set(v, { wanted: !still, visible: false });
+    v.addEventListener('play', () => label(v));
+    v.addEventListener('pause', () => label(v));
+    const box = v.closest('[data-video]');
+    const btn = box && /** @type {HTMLButtonElement | null} */ (box.querySelector('.vid-toggle'));
+    if (btn) {
+      btn.hidden = false;
+      btn.addEventListener('click', () => {
+        const st = state.get(v);
+        if (!st) return;
+        st.wanted = v.paused;
+        if (st.wanted) v.play().catch(() => undefined);
+        else v.pause();
+      });
+    }
+    label(v);
+    seen.observe(v);
+  }
+  document.addEventListener('visibilitychange', () => { for (const v of list) sync(v); });
+}

@@ -1,18 +1,30 @@
 /**
  * Content-Security-Policy of the public sites (docs/SAAS-DESIGN.md §1.6, §1.4 item 7). Nonce-free: pages have no inline
  * script (configuration and JSON-LD are data blocks), so one rendering serves every visitor and caches.
- *  - `site`: the §1.6 policy, exactly; `frame-src` is added only on a page that holds a video or a map facade (the
+ *  - `site`: the §1.6 policy, exactly; `frame-src` is added only on a page that holds a YouTube or a map facade (the
  *    frame loads on click), `form-action` gains the center hosts only on `/signin` (its answer redirects there), and
  *    `img-src` is `'self' data:` (posters and map placeholders are self-hosted) plus, while the media live on Spaces
  *    (Phase 5, MEDIA_STORAGE=spaces), the media CDN's origin (`mediaOrigin`: the origin of the renderer's mediaBase,
- *    MEDIA_CDN_BASE) — without it the policy is byte for byte the one before Phase 5;
+ *    MEDIA_CDN_BASE) — without it the policy is byte for byte the one before Phase 5; Phase 7: `media-src 'self'` plus
+ *    the media CDN's origin only on a page that plays a self-hosted video file (`videoFile`), every other page's policy
+ *    unchanged;
  *  - `preview`: an opaque-origin sandbox the editor (same origin) may frame.
+ *  - Phase 7 (P7-B): a TAG page (`needs.tags`: the browser tags of tracking.ts, after consent) adds the origins of its
+ *    ENABLED vendors only (TAG_ORIGINS) to script / connect / img / frame-src, and `report-uri /api/public/csp-report`
+ *    (counted in /admin/health). Every other page's policy is byte for byte the one before Phase 7 (csp-pin spec).
  */
+import type { TrackingVendor } from '@ecms/shared';
+
 export type SiteCspMode = 'site' | 'preview';
 
+/** The vendors whose browser tag a page may load (the enabled ones only). */
+export type TagNeeds = Partial<Record<TrackingVendor, boolean>>;
+
 export interface CspNeeds {
-  /** the page has a YouTube facade (youtube-nocookie.com) */
-  video?: boolean;
+  /** the page has a YouTube facade (youtube-nocookie.com) — Phase 7: renamed from `video` */
+  youtube?: boolean;
+  /** Phase 7: the page plays a self-hosted MP4 (`media-src 'self'` + the media CDN's origin) */
+  videoFile?: boolean;
   /** the page has a map facade (google.com/maps embed; center sites, Phase 3) */
   map?: boolean;
   /**
@@ -30,7 +42,47 @@ export interface CspNeeds {
    * `upgrade-insecure-requests`, which would send WebKit's subresource requests of an `http://*.localhost` page to https
    */
   plainHttp?: boolean;
+  /** Phase 7: the page carries the browser tags of these vendors (absent / none = no tag origins, no report-uri) */
+  tags?: TagNeeds;
 }
+
+type TagDirective = 'script' | 'connect' | 'img' | 'frame';
+
+/**
+ * The origins each vendor's tag needs (docs/PHASE7-PLAN.md §B.4), added on tag pages for the enabled vendors only.
+ * TikTok's set is confirmed with a report-only run in staging (the reports are counted in /admin/health).
+ */
+export const TAG_ORIGINS: Readonly<Record<TrackingVendor, Partial<Record<TagDirective, readonly string[]>>>> = {
+  ga4: {
+    script: ['https://*.googletagmanager.com'],
+    connect: ['https://*.google-analytics.com', 'https://*.analytics.google.com', 'https://*.googletagmanager.com'],
+    img: ['https://*.google-analytics.com', 'https://*.analytics.google.com', 'https://*.googletagmanager.com'],
+  },
+  gads: {
+    script: ['https://www.googleadservices.com', 'https://googleads.g.doubleclick.net', 'https://www.google.com'],
+    connect: ['https://*.g.doubleclick.net', 'https://www.google.com', 'https://www.google.com.eg', 'https://www.googleadservices.com', 'https://pagead2.googlesyndication.com'],
+    img: ['https://googleads.g.doubleclick.net', 'https://*.g.doubleclick.net', 'https://www.google.com', 'https://www.google.com.eg'],
+    frame: ['https://td.doubleclick.net', 'https://www.googletagmanager.com'],
+  },
+  meta: {
+    script: ['https://connect.facebook.net'],
+    connect: ['https://www.facebook.com', 'https://connect.facebook.net'],
+    img: ['https://www.facebook.com'],
+  },
+  tiktok: {
+    script: ['https://analytics.tiktok.com'],
+    connect: ['https://analytics.tiktok.com'],
+    img: ['https://analytics.tiktok.com'],
+  },
+};
+
+/** Where a tag page's browser reports a violation (counted only: commerce/analytics/intake.controller.ts). */
+export const CSP_REPORT_URI = '/api/public/csp-report';
+
+const VENDOR_ORDER: readonly TrackingVendor[] = ['ga4', 'gads', 'meta', 'tiktok'];
+
+/** The enabled vendors of a page, in a fixed order (none = not a tag page). */
+export const tagVendors = (tags: TagNeeds | undefined): TrackingVendor[] => VENDOR_ORDER.filter((v) => tags?.[v]);
 
 const SITE_DIRECTIVES = [
   "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data:", "font-src 'self'",
@@ -59,14 +111,37 @@ export function mediaOriginOf(base: string | null | undefined): string | null {
 
 export function buildCsp(mode: SiteCspMode, needs: CspNeeds = {}): string {
   if (mode === 'preview') return PREVIEW_CSP;
+  const vendors = tagVendors(needs.tags);
+  const extra = (d: TagDirective): string[] => [...new Set(vendors.flatMap((v) => TAG_ORIGINS[v][d] ?? []))];
   const frames: string[] = [];
-  if (needs.video) frames.push(FRAME_ORIGINS.video);
+  if (needs.youtube) frames.push(FRAME_ORIGINS.video);
   if (needs.map) frames.push(FRAME_ORIGINS.map);
+  for (const f of extra('frame')) if (!frames.includes(f)) frames.push(f);
   const directives: string[] = [...SITE_DIRECTIVES];
+  const widen = (from: string, add: readonly string[]) => {
+    if (add.length) directives[directives.indexOf(from)] = `${from} ${add.join(' ')}`;
+  };
   if (needs.formRedirect) directives[directives.indexOf("form-action 'self'")] = `form-action 'self' ${needs.formRedirect}`;
   const media = mediaOriginOf(needs.mediaOrigin);
-  if (media) directives[directives.indexOf("img-src 'self' data:")] = `img-src 'self' data: ${media}`;
+  const img = [...(media ? [media] : []), ...extra('img')];
+  widen("img-src 'self' data:", img);
+  widen("script-src 'self'", extra('script'));
+  widen("connect-src 'self'", extra('connect'));
+  if (needs.videoFile) directives.splice(directives.indexOf("font-src 'self'"), 0, media ? `media-src 'self' ${media}` : "media-src 'self'");
   if (frames.length) directives.splice(directives.indexOf("frame-ancestors 'none'"), 0, `frame-src ${frames.join(' ')}`);
   if (needs.plainHttp) directives.splice(directives.indexOf('upgrade-insecure-requests'), 1);
+  if (vendors.length) directives.push(`report-uri ${CSP_REPORT_URI}`);
   return directives.join('; ');
+}
+
+/**
+ * A tag page's extra headers (§A.6): the features no vendor may use, and Trusted Types in report-only mode (counted
+ * like the CSP's violations). Empty for every other page.
+ */
+export function tagPageHeaders(needs: CspNeeds): Record<string, string> {
+  if (!tagVendors(needs.tags).length) return {};
+  return {
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+    'Content-Security-Policy-Report-Only': `require-trusted-types-for 'script'; report-uri ${CSP_REPORT_URI}`,
+  };
 }

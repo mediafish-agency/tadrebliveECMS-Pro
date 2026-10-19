@@ -134,6 +134,57 @@ must be available for R2 (a sign-in with TOTP on the new host). The full runbook
 4. **R2.3 — Caddy, the marketing set** (`deploy/Caddyfile` as committed): 308s, the API allowlist, cookie clearing, COOP.
 5. **R2.4 — the flag off**, restart, then `platform-admin.js revoke-sessions --before <R2.2's time>`.
 
+### 2.7 Phase 7: R3 (media, renderer, tracking code — tags OFF) and R4 (the content), in order
+
+R1 and R2 are done (§4.8). The rehearsal of both on a database shaped like production is docs/CONTRACTS.md «Phase 7 —
+integration QA». Every step from the workstation, in the repository at the commit to ship; the VPS clock is Cairo time.
+
+**R3 — code (`browserTags` stays off; consent texts stay version 1).**
+1. `ssh root@162.243.84.124 'systemctl start ecms-backup && journalctl -u ecms-backup -n 30 --no-pager'` (local + off-site).
+2. `bash scripts/deploy.sh` — builds, uploads, `migrate --all` (platform **0010_media then 0011_tracking**; no tenant
+   migration), switches, restarts, checks: expect `platform migrated (version 1792242600000)`, `… center(s) migrated, 0
+   failed`, `ecms-api boots admin.ecms.tadreb.live as the console`, `live: <commit> [admin-base-capable center-sites
+   console-host]`. (The first R3 deploy carries no site bundle: the live release predates them.)
+3. Checks: `curl -s https://ecms.tadreb.live/ | grep -o 'src="/site-[0-9a-f]*\.js"[^>]*integrity'` (the addressed
+   site.js with its SRI); `curl -sI https://ecms.tadreb.live/site-<that hash>.js` → 200, `immutable`; the home page's
+   `#ecms-site` block has no `"tags"` and its CSP no vendor origin; `curl -s https://ecms.tadreb.live/api/public/health`.
+4. Caddy: `bash scripts/deploy-caddy.sh --dry-run` — the diff is exactly `files.caddy` (mp4), the SPA CSPs' `media-src`
+   (+ the media CDN, `common.caddy`, `center.caddy`) and `(platform_marketing)` without the preview (`/__preview/*` →
+   Caddy's 404) — then `bash scripts/deploy-caddy.sh` (note `backup: /etc/caddy/Caddyfile.bak-<ts>`); probes include
+   `✓ console /__preview/x (API, noindex)` and `✓ platform /__preview/x → 404 (the preview is the console's)`.
+5. Browser, under the real CSP, 390 and 1440, 0 console errors: `/`, `/pricing`, `/signup`, `https://admin.ecms.tadreb.live/`
+   (sign in; «مكتبة الوسائط» shows the video filter), a center site (demo), `https://demo.ecms.tadreb.live/admin/login`.
+*Back:* `bash scripts/deploy-caddy.sh --rollback Caddyfile.bak-<ts>`, then `bash scripts/deploy.sh --rollback` (0010 /
+0011 are expand-only and stay). After R4 never roll the code below R3: the older renderer does not know the pages' video
+and frame fields (put the pages back with «استعادة» first).
+
+**R4 — the media and the content (§14, §14.1).**
+1. Backup (R3 step 1).
+2. From the machine holding the showcase output: `scripts/media-ship.sh --from ~/ecms-wt/s-p7d/.tmp/showcase/out --dry-run`
+   (`1743 of the manifest's 1743 file(s) would be copied`), then the same without `--dry-run` (`shipped: 1743 file(s) …,
+   verified`).
+3. `ssh root@162.243.84.124 free -m` — at least 400 MB available: the apply holds every new item's files in memory (322 MB
+   peak RSS in the rehearsal) and, with `MEDIA_STORAGE=spaces`, uploads them (≈ 126 MB, 1,743 objects) before its
+   transaction.
+4. `ssh root@162.243.84.124 'cd /srv/ecms/current/api && sudo -u ecms node --env-file=/etc/ecms/api.env dist/cli/cms-sync.js --dry-run' | tee .tmp/r4-dry.txt`
+   — exit 0, `seed: 379 media (/var/lib/ecms/seed-media), 30 pages, 12 categories, 31 posts`, `totals: 392 create, 0
+   revive, 39 update, 29 unchanged, 0 skipped, 0 missing, 0 removed-from-seed; 0 to archive`, no `warning:`, no publish
+   issue. Compare with the rehearsal's output (the predicted `#ids` differ by the library's own uploads); any `skipped`
+   names the admin who edited the item: stop and decide with the owner.
+5. The same with `--apply` — `applied in one transaction: 392 created, 39 updated, 0 archived, 431 fingerprint(s)
+   recorded`, `site purge: sent`, `audit: cms.sync`.
+6. `--dry-run` again: `0 create, 0 revive, 0 update, 460 unchanged`.
+7. Browser, 390 and 1440, AR and EN, 0 console errors: `/` (the tour's real screens, the loops play in Chrome),
+   `/features/attendance`, `/help/attendance/take-attendance`, `/p/whatsapp-messages`, `/blog/attendance-with-qr-cards`;
+   a clip's MP4 and a still answer 200 from the media CDN.
+8. Later, once settled: `scripts/media-ship.sh --from … --prune` (keeps the previous manifest's files).
+*Back:* a page with «استعادة» in `/admin/content`; the media are ordinary library items; the backup only as a last
+resort (§14).
+
+**R5 (later, the owner):** the vendor ids and secrets with test codes on the admin host, consent v2 published (after the
+lawyer), then `browserTags` on. Until consent v2 is published the server relay keeps Phase 6's flows for every
+visitor (no TikTok, no hashed identifiers: docs/PRIVACY.md P8).
+
 ## 3. Release markers (`VERSION`)
 
 `scripts/release.sh` writes `.deploy/VERSION`:
@@ -166,6 +217,16 @@ site back into the SPA's sign-in page and lose the inquiry form.
 when the build has `api/dist/core/tenancy/console-host.js` reading it). A Caddy set with the console's block
 (`platform_console`, §4.8) may go live only while the live release has it, and from then on no rollback may go below it
 (§5): an older API answers `admin.ecms.tadreb.live` as an unknown center, and the marketing host's `/admin` 308s there.
+
+**The SRI-pinned site bundles (Phase 7, P7-Q).** On the marketing pages `site.js` carries an `integrity` and
+`site-tags.js` is injected with one, so the URL ecms-site links must always answer exactly those bytes. A `?v=<sha8>`
+link cannot promise it (Caddy serves whatever `current/web/site.js` holds, and between `deploy.sh`'s switch and
+ecms-site's restart the old process still links the old hash: the browser would block site.js, and keep the wrong bytes
+a year under that immutable URL). So the web build also holds both under their content's address — `site-<sha8>.js`,
+`site-tags-<sha8>.js` (`scripts/site-bundles.mjs`: apps/web's postbuild, and release.sh on `.deploy/web`) —, ecms-site
+links those when they are there (`apps/api/src/site/assets.ts`), and `deploy.sh` copies the live release's pair into the
+next release's `web/` BEFORE the switch (`carry_bundles`; a rollback carries the newer pair back the same way). Caddy
+serves an address only when the file is there (immutable); a missing one is never cached.
 
 ## 4. Caddy: `scripts/deploy-caddy.sh`
 
@@ -557,8 +618,8 @@ Caddy's 308s and made useless by `revoke-sessions`.
 `/etc/ecms/api.env`) is the console's surface — the console API, sign-in and the CMS preview answer there; with the
 transition flag `CONSOLE_ALSO_ON_PLATFORM=true` the platform host serves them too (surface `both`, as before the move);
 without the flag the platform host is the marketing surface (`site`): only the marketing endpoints, boot, the form
-token, health and (one release) the preview answer there — every other route is a 404, and any platform request there is
-a 401 before a token is read. Unset `CONSOLE_HOST` = exactly the behaviour before Phase 7 (the code-level rollback).
+token and health answer there (the draft preview's one release for old share links ended with R3: P7-Q) — every other
+route is a 404, and any platform request there is a 401 before a token is read. Unset `CONSOLE_HOST` = exactly the behaviour before Phase 7 (the code-level rollback).
 
 **What Caddy does** (`deploy/caddy/platform.caddy`): `(platform_console)` on `admin.ecms.tadreb.live` — the API, the
 preview, the media, the SPA at the root, `X-Robots-Tag: noindex, nofollow` and `Cross-Origin-Opener-Policy:
@@ -567,7 +628,8 @@ console` for the deploy floors. `(platform_marketing)` on `ecms.tadreb.live` —
 the console's paths (`/admin`, `/admin/*` and the legacy ones, `CONSOLE_MOVED_PATHS`) 308 to
 `https://admin.ecms.tadreb.live<path without /admin>` with `Set-Cookie: __Host-ecms_rt=; Max-Age=0; …`; only
 `/api/public/*` and the exact `/api/boot` reach the API (any other `/api/*`, or a dot segment as sent, is Caddy's 404);
-COOP `same-origin` on `/signup*`; a `Service-Worker: script` request is a 403; `/subscription` is no SPA path any more.
+COOP `same-origin` on `/signup*`; a `Service-Worker: script` request is a 403; `/subscription` is no SPA path any more;
+`/__preview/*` is Caddy's own 404 (noindex, never logged: from R3 the preview lives on the console's host only).
 
 **The console switch** is the platform block's import line in `deploy/Caddyfile`:
 
@@ -599,8 +661,9 @@ admin.ecms.tadreb.live {
 
 Run from the workstation, in the repository at the commit that is live. `<ts>` = a timestamp the step prints. Before
 starting: the owner is available (TOTP), the live release has `console-host` (§3) and answers the platform host as
-before (`curl -s https://ecms.tadreb.live/api/boot | grep -o '"surface":"[a-z]*"'` → `"surface":"both"`), the VPS clock
-is UTC (`ssh root@162.243.84.124 date +%Z` → `UTC`).
+before (`curl -s https://ecms.tadreb.live/api/boot | grep -o '"surface":"[a-z]*"'` → `"surface":"both"`). **The VPS
+clock is Cairo time, not UTC** (`ssh root@162.243.84.124 date +%Z` → `EEST`, UTC+3, until Egypt's summer time ends on
+the last Thursday of October; `EET`, UTC+2, after it): every `.bak-<ts>` name the steps print is Cairo local time.
 
 **R2.1 — the API serves the console on both hosts.**
 ```bash
@@ -626,8 +689,12 @@ CADDYFILE=.tmp/r2-step2/Caddyfile bash scripts/deploy-caddy.sh             # not
 ```
 The diff: the admin block, `(prod_marketing)` (defined, unused) and `caddy/platform.caddy`'s two new snippets; nothing
 else. Probes: `✓ console /login (SPA, noindex)`, `✓ console /admin/m/tenant → 308 /m/tenant`, `✓ console /api/boot
-(surface console)`, and every probe of before (`✓ platform /admin/login (SPA)`). Record R2.2's time as ISO UTC
-(`Caddyfile.bak-<ts2>` → `YYYY-MM-DDTHH:MM:SSZ`): R2.4 needs it.
+(surface console)`, and every probe of before (`✓ platform /admin/login (SPA)`). Record R2.2's time as an ISO instant
+WITH its zone: `Caddyfile.bak-<ts2>` is Cairo local time, so let the VPS add its offset —
+`ssh root@162.243.84.124 "date -d '<YYYY-MM-DD HH:MM:SS of ts2>' +%Y-%m-%dT%H:%M:%S%:z"` → e.g.
+`2026-10-17T22:02:36+03:00` (`revoke-sessions` takes the offset; NOT `date -u -d …`, which reads the time as UTC).
+R2.4 needs it; never append `Z` to the local time (that is 3 hours late in summer, and would revoke sessions begun on
+the new host).
 Check (the owner, in a browser): `https://admin.ecms.tadreb.live/` → `/login`, sign in with the password and the TOTP
 code; the dashboard; «صفحات الموقع» → a page → the editor's preview; «مكتبة الوسائط» → an upload; «التحقق بخطوتين»;
 0 console errors. `https://ecms.tadreb.live/admin/login` still works.
@@ -655,7 +722,7 @@ console on its host; 0 console errors. Then commit nothing: the file shipped is 
 ssh root@162.243.84.124 'TS=$(date +%Y%m%d%H%M%S); cp -p /etc/ecms/api.env /etc/ecms/api.env.bak-$TS && echo "api.env.bak-$TS" &&
   sed -i "/^CONSOLE_ALSO_ON_PLATFORM=/d" /etc/ecms/api.env && systemctl restart ecms-api ecms-site && sleep 5 && systemctl is-active ecms-api ecms-site'
 ssh root@162.243.84.124 "curl -s -H 'Host: ecms.tadreb.live' http://127.0.0.1:3000/api/boot | grep -o '\"surface\":\"[a-z]*\"'"   # "site"
-ssh root@162.243.84.124 'cd /srv/ecms/current/api && sudo -u ecms node --env-file=/etc/ecms/api.env dist/cli/platform-admin.js revoke-sessions --before <R2.2 ISO, e.g. 2026-10-20T09:30:00Z> --dry-run'
+ssh root@162.243.84.124 'cd /srv/ecms/current/api && sudo -u ecms node --env-file=/etc/ecms/api.env dist/cli/platform-admin.js revoke-sessions --before <R2.2 ISO with zone, e.g. 2026-10-17T19:02:36Z> --dry-run'
 ssh root@162.243.84.124 'cd /srv/ecms/current/api && sudo -u ecms node --env-file=/etc/ecms/api.env dist/cli/platform-admin.js revoke-sessions --before <the same ISO>'
 ```
 `revoke-sessions` revokes every console session family begun before that moment (its later successors included) and
@@ -676,6 +743,18 @@ block removed (the specs build every state from the committed file).
 
 **Not reversible by a rollback:** the revoked sessions (sign in again) and the certificate Caddy obtained for
 `admin.ecms.tadreb.live` (harmless).
+
+**Done in production (2026-10-17, times on the VPS clock, EEST = UTC+3; release e7a8335).** R1 deployed inert at
+18:31 (backup first). R2.1 at 22:02 (`api.env.bak-20261017220205`): `CONSOLE_HOST=admin.ecms.tadreb.live` and the
+transition flag. R2.2 at 22:02:36 = **2026-10-17T19:02:36Z** (`Caddyfile.bak-20261017220236`): the admin block; Let's
+Encrypt issued its certificate (valid to 2027-01-15); the owner, who had forgotten the password, was reset with
+`platform-admin create --email …` (the TOTP kept), signed in on the admin host and checked the dashboard, the CMS
+preview and the media. R2.3 at 22:07:52 (`Caddyfile.bak-20261017220752` = the way back to «the console on both
+hosts»): the marketing set — `/admin*` 308 to the admin host with the cookie cleared, only `/api/public/*` and
+`/api/boot` on `ecms.`, COOP on `/signup`, service workers 403. R2.4 at 22:10:55 (`api.env.bak-20261017221055`): the
+flag removed, the boots answer `site` / `console`, `revoke-sessions --before 2026-10-17T19:02:36Z` revoked 0 sessions.
+Browser: the home page, `/signup` and demo with 0 console errors. The whole way back from here is the paragraph above
+(`Caddyfile.bak-20261017220236` restores the set before R2).
 
 ## 5. Rollback order
 
@@ -1364,3 +1443,58 @@ payments, audit), so put pages back with «استعادة» and posts / globals 
 the owner, right after a failed run. A page an admin restored or edited is never
 overwritten by a later sync. Deleting a `cms_sync_state` row only makes the sync more careful (an item a user saved
 without changing it is then skipped).
+
+### 14.1 The media step (Phase 7 P7-C) and `scripts/media-ship.sh`
+
+The seed's screenshots and clips are NOT in git: the committed **manifest** (`apps/api/src/cms/seed/media/manifest.ts`,
+written by the showcase pipeline, docs/SHOWCASE.md) names every item by key — its address (the sha256 the server's own
+checks give its stripped original), its size, its alt text in both languages, and each of its files as
+`<sha256>.<png|jpg|webp|mp4>` with its sha256 and size. The binaries travel separately:
+
+```
+scripts/media-ship.sh [--from <dir>] [--to root@<vps>] [--prune] [--dry-run]     # default --from .tmp/seed-media
+```
+
+- It checks every manifest file locally first (present, its size, its sha256 — nothing is sent otherwise), then
+  `rsync --checksum` them to `/var/lib/ecms/seed-media/` (the directory owner `ecms`, 0750; files 0640), then verifies
+  them on the server (`sha256sum -c`). `--prune` deletes there only the `<sha256>.<ext>` files that neither the current
+  manifest nor the previous one (the manifest's previous commit) names, so a rollback still finds its files. `--dry-run`
+  says what it would copy and delete. It never writes anything but those names; there is no secret in it.
+- `--local <dir>` / `--manifest <file>` rehearse it without a server.
+
+`cms-sync` then imports them (its first step; order media → category → page → post → global):
+
+```
+node --env-file=.env dist/cli/cms-sync.js [--dry-run | --apply] [--only media,pages,globals,posts,categories] [--media-dir <dir>] [--allow-missing-media]
+```
+
+- **The directory:** `--media-dir`, else `CMS_SEED_MEDIA_DIR` (api.env), else `/var/lib/ecms/seed-media`.
+- **Per item:** `create` (not in the library) · `revive` (deleted: brought back, its files written again) · `update` (the
+  alt text, or a video's poster, differs and the item is untouched — no admin uploaded or edited it, or it still hashes to
+  its fingerprint, `cms_sync_state` kind `media`) · `unchanged` · `skipped` (an admin's alt text: who and when) ·
+  `missing` (a file is not in the directory, its size or sha256 differs, the server's check refuses it — the console
+  upload's for an image, `checkMediaVideo` for a video —, or its address is not the manifest's: a stale manifest).
+- **The dry run** reads and checks only the files of what is not in the library yet (no write), predicts the ids it would
+  create (`#57 predicted`) and runs the documents' publish checks with them. **Exit 1** on a `missing` item, a publish
+  problem, or a key the seed names that the manifest does not have (a `warning:` line) — `--apply` would refuse them.
+- **`--apply`** checks and writes the files BEFORE its one transaction (content-addressed: an orphan left by a rollback is
+  harmless, and the next run reuses it), imports the rows inside it (`source = cms_sync`), resolves the documents with
+  the real ids (`SeedPage.media` → `m.ref(key)`; Markdown `![alt](media:<key> "caption")` → the item's deterministic
+  `/files/p/<aa>/<sha>-<w>.webp`, a line naming an unknown key dropped), writes and publishes them, then re-writes a
+  revived item's files after the commit. `--allow-missing-media` writes without the missing items and the unknown keys
+  (a block keeps its mock screen, a Markdown line is dropped) — only when the owner accepts a partial release.
+- **A fresh database** (`migrate` on an empty CMS) imports the manifest's media only when `CMS_SEED_MEDIA_DIR` is set;
+  otherwise its documents are built without them.
+
+**On production (R4, after the release with the new manifest — docs/PHASE7-PLAN.md «Production rollout»):**
+
+1. Backup (step 1 of §14).
+2. `scripts/media-ship.sh --dry-run`, then `scripts/media-ship.sh` (from the machine that holds the showcase output).
+3. `ssh root@162.243.84.124 'cd /srv/ecms/current/api && sudo -u ecms node --env-file=/etc/ecms/api.env dist/cli/cms-sync.js --dry-run'`
+   — expect the media `create`s (and the pages / posts that use them as `update`s) exactly as the local rehearsal
+   printed them, no `missing`, no `warning:`, exit 0.
+4. The same with `--apply`; then `--dry-run` again: every item `unchanged`.
+5. `scripts/media-ship.sh --prune` once the release is settled (keeps the previous manifest's files).
+
+The way back: the media rows are ordinary library items (`/admin/content/media`); a page goes back with «استعادة». The
+files stay (content-addressed; `--prune` only drops what neither manifest names).

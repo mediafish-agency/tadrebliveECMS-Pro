@@ -10,20 +10,28 @@ excerpt_en: From “Start your free trial” to your first recorded session, ste
 ## العربية
 
 تنشئ مركزك من صفحة «ابدأ تجربتك المجانية»، وتبدأ معه تجربة مجانية لمدة 14 يومًا بكل المزايا، دون بيانات دفع.
+تحمل الصور أدناه أرقام الخطوات نفسها، فتعرف مكان كل زر في الشاشة.
 
 > **إن ظهر لك زر «إرسال الطلب» بدل «إرسال رمز التأكيد»** فالتسجيل يعمل الآن بالمراجعة: أدخل بياناتك وبيانات مركزك
 > وكلمة المرور، ثم اضغط «إرسال الطلب». يتصل بك فريقنا لتفعيل مركزك، ثم تصلك عبر واتساب رسالة فيها رابط مركزك ورقم
 > الدخول، وتبدأ الفترة التجريبية من يوم التفعيل. الخطوة «أدخل الرمز» لا تظهر في هذه الحالة.
 
-### ١. أنشئ حسابك
+### 1. أنشئ حسابك
 
 1. اضغط «ابدأ تجربتك المجانية» من أعلى أي صفحة.
 2. أدخل اسمك ورقم المحمول، ووافق على الشروط والأحكام وسياسة الخصوصية، ثم اضغط «إرسال رمز التأكيد».
-3. يصلك رمز من 6 أرقام في رسالة نصية. أدخله ثم اضغط «تأكيد». إن لم يصلك خلال دقيقة، فاضغط «إعادة إرسال الرمز عبر واتساب».
+
+![الخطوة الأولى من التسجيل: الاسم ورقم المحمول والموافقة على الشروط وسياسة الخصوصية، وزر «إرسال رمز التأكيد»](media:help.create-your-center.step1.desk.ar "الخطوة 1: بياناتك، ثم «إرسال رمز التأكيد»")
+
+### 2. أكّد رقم المحمول
+
+يصلك رمز من 6 أرقام في رسالة نصية. أدخله ثم اضغط «تأكيد». إن لم يصلك خلال دقيقة، فاضغط «إعادة إرسال الرمز عبر واتساب».
+
+![خانات رمز التأكيد المكوّن من 6 أرقام، ومعها رقم المحمول الذي أُرسل إليه الرمز](media:help.create-your-center.step2.desk.ar "الخطوة 2: أدخل الرمز الذي وصلك في رسالة نصية")
 
 > كل رقم محمول يبدأ تجربة واحدة. إن كان رقمك مسجلًا لمركز من قبل، فسيظهر لك رابط مركزك للدخول إليه.
 
-### ٢. أدخل بيانات مركزك
+### 3. أدخل بيانات مركزك
 
 - **اسم المركز بالعربية** (والإنجليزية إن أردت).
 - **رابط مركزك:** يقترحه النظام من اسم المركز، ويمكنك تغييره. يتكون من حروف إنجليزية صغيرة وأرقام وشرطة، ويبدأ بحرف، مثل `alnour`. سيعمل مركزك على `alnour.ecms.tadreb.live`، **ولا يمكن تغيير الرابط بعد إنشاء المركز**.
@@ -32,13 +40,31 @@ excerpt_en: From “Start your free trial” to your first recorded session, ste
 
 اضغط «إنشاء المركز». يتابع النظام تجهيز مركزك أمامك، ثم يظهر زر «الدخول إلى مركزك».
 
-### ٣. أول خطوات داخل النظام
+![بيانات المركز: الاسم بالعربية والإنجليزية، و«رابط مركزك» مع «هذا الرابط متاح»، والمحافظة وعدد الطلاب وكلمة المرور](media:help.create-your-center.step3.desk.ar "الخطوة 3: رابط مركزك يظهر تحته كاملًا قبل إنشاء المركز")
 
-1. **الشعار:** «إعدادات المركز» ← «الهوية». يظهر الشعار على الإيصالات وبطاقات الطلاب.
-2. **البيانات الأساسية:** أضف المواد والصفوف والمدرسين والقاعات من قسم «البيانات الأساسية».
-3. **الطلاب:** استوردهم من ملف إكسل (انظر «استيراد الطلاب من ملف إكسل»)، أو أضفهم من «الطلاب» ← «جديد».
-4. **المجموعات:** «المجموعات والحضور» ← «المجموعات» ← «جديد». أدخل المادة والمدرس ومواعيد المجموعة وخطة الدفع، واحفظ، ثم اضغط «تسجيل طلاب» و«توليد الحصص».
-5. **أول حصة:** «تسجيل الحضور» يعرض حصص اليوم. افتح الحصة وسجّل الحضور.
+### 4. اتبع قائمة «ابدأ مركزك في خمس خطوات»
+
+تظهر على الصفحة الرئيسية لمركزك الجديد قائمة بخمس خطوات: «أضف شعار مركزك»، و«استورد طلابك من ملف إكسل»، و«أنشئ مجموعة وولّد حصصها»، و«اطبع بطاقات الطلاب»، و«سجّل حضور أول حصة». لكل خطوة زر يفتح شاشتها، ويُحدَّث التقدم تلقائيًا كلما أكملت خطوة. ويمكنك إخفاء القائمة بـ«إخفاء القائمة».
+
+![قائمة «ابدأ مركزك في خمس خطوات» على الصفحة الرئيسية لمركز جديد، وقد اكتملت منها خطوة الشعار](media:help.create-your-center.step4.desk.ar "browser: الخطوة 4: خمس خطوات تتابع تقدمك فيها")
+
+### 5. أضف شعار المركز
+
+افتح «إعدادات المركز» ← «الهوية»، واختر صورة الشعار، ثم اضغط «حفظ». يظهر الشعار على الإيصالات وبطاقات الطلاب.
+
+![«إعدادات المركز» ← «الهوية»: اسم المركز بالعربية والإنجليزية، وخانة الشعار ومعاينته](media:help.create-your-center.step5.desk.ar "browser: الخطوة 5: الشعار في «الهوية»")
+
+### 6. أنشئ مجموعاتك
+
+افتح «المجموعات والحضور» ← «المجموعات» ← «جديد». أدخل المادة والمدرس ومواعيد المجموعة وخطة الدفع، واحفظ، ثم اضغط «تسجيل طلاب» و«توليد الحصص». التفاصيل في «إعداد المجموعات والمواعيد».
+
+![قائمة المجموعات بموادها ومدرسيها وصفوفها وقيمتها، وزر «جديد» لإضافة مجموعة](media:help.create-your-center.step6.desk.ar "browser: الخطوة 6: «جديد» في قائمة المجموعات")
+
+### بعد ذلك
+
+1. **البيانات الأساسية:** أضف المواد والصفوف والمدرسين والقاعات من قسم «البيانات الأساسية».
+2. **الطلاب:** استوردهم من ملف إكسل (انظر «استيراد الطلاب من ملف إكسل»)، أو أضفهم من «الطلاب» ← «جديد».
+3. **أول حصة:** «تسجيل الحضور» يعرض حصص اليوم. افتح الحصة وسجّل الحضور.
 
 ### إن نسيت رابط مركزك
 
@@ -47,6 +73,7 @@ excerpt_en: From “Start your free trial” to your first recorded session, ste
 ## English
 
 You create your center from the “Start your free trial” page, and a 14-day free trial with every feature starts with it, with no payment details.
+The pictures below carry the same step numbers, so you can see where each button is.
 
 > **If you see “Send request” instead of “Send confirmation code”**, signup currently works by review: enter your details,
 > your center’s details and a password, then press “Send request”. Our team calls you to activate your center, then
@@ -57,11 +84,18 @@ You create your center from the “Start your free trial” page, and a 14-day f
 
 1. Press “Start your free trial” at the top of any page.
 2. Enter your name and mobile number, accept the terms and the privacy policy, then press “Send confirmation code”.
-3. A 6-digit code arrives by text message. Enter it and press “Confirm”. If it hasn’t arrived within a minute, press “Resend the code on WhatsApp”.
+
+![The first signup step: name, mobile number, the terms and privacy checkboxes and the Send confirmation code button](media:help.create-your-center.step1.desk.en "Step 1: your details, then “Send confirmation code”")
+
+### 2. Confirm your mobile number
+
+A 6-digit code arrives by text message. Enter it and press “Confirm”. If it hasn’t arrived within a minute, press “Resend the code on WhatsApp”.
+
+![The six boxes of the confirmation code, with the mobile number the code was sent to](media:help.create-your-center.step2.desk.en "Step 2: enter the code from the text message")
 
 > Each mobile number starts one trial. If your number already owns a center, its address is shown so you can sign in.
 
-### 2. Enter your center’s details
+### 3. Enter your center’s details
 
 - **The center’s name in Arabic** (and in English if you like).
 - **Your center’s address:** suggested from the name, and you can change it. Lowercase English letters, digits and hyphens, starting with a letter, such as `alnour`. Your center will live at `alnour.ecms.tadreb.live`, **and the address cannot be changed once the center is created**.
@@ -70,13 +104,31 @@ You create your center from the “Start your free trial” page, and a 14-day f
 
 Press “Create my center”. The setup runs in front of you, then “Go to your center” appears.
 
-### 3. First steps inside the system
+![The center’s details: its name in Arabic and English, the center address with “This address is available”, governorate, students and password](media:help.create-your-center.step3.desk.en "Step 3: the full address shows under the field before the center is created")
 
-1. **Logo:** “Center settings” → “Identity”. It appears on receipts and student cards.
-2. **Master data:** add subjects, grades, teachers and rooms under “Master data”.
-3. **Students:** import them from Excel (see “Import students from Excel”), or add them from “Students” → “New”.
-4. **Groups:** “Groups & attendance” → “Groups” → “New”. Enter the subject, teacher, schedule and payment plan, save, then press “Enroll students” and “Generate sessions”.
-5. **First session:** “Take attendance” lists today’s sessions. Open one and take attendance.
+### 4. Follow “Get your center started in five steps”
+
+Your new center’s home page shows a five-step list: “Add your center’s logo”, “Import your students from Excel”, “Create a group and generate its sessions”, “Print the student cards” and “Take your first session’s attendance”. Each step has a button that opens its screen, and your progress updates on its own as you complete each step. You can hide the list with “Hide this list”.
+
+![The “Get your center started in five steps” list on a new center’s home page, with the logo step done](media:help.create-your-center.step4.desk.en "browser: Step 4: five steps that track your progress")
+
+### 5. Add your center’s logo
+
+Open “Center settings” → “Identity”, choose the logo image, then press “Save”. It appears on receipts and student cards.
+
+![Center settings → Identity: the center’s name in Arabic and English, the logo field and its preview](media:help.create-your-center.step5.desk.en "browser: Step 5: the logo, under “Identity”")
+
+### 6. Create your groups
+
+Open “Groups & attendance” → “Groups” → “New”. Enter the subject, teacher, schedule and payment plan, save, then press “Enroll students” and “Generate sessions”. The details are in “Set up groups and schedules”.
+
+![The groups list with each group’s subject, teacher, grade and fee, and the New button to add one](media:help.create-your-center.step6.desk.en "browser: Step 6: “New” on the groups list")
+
+### Next
+
+1. **Master data:** add subjects, grades, teachers and rooms under “Master data”.
+2. **Students:** import them from Excel (see “Import students from Excel”), or add them from “Students” → “New”.
+3. **First session:** “Take attendance” lists today’s sessions. Open one and take attendance.
 
 ### If you forget your center’s address
 

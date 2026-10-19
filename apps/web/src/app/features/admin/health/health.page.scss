@@ -36,3 +36,8 @@ progress.warn { color: var(--ecms-warn); }
     .c-error { grid-column: 1 / -1; grid-row: 3; max-inline-size: none; }
   }
 }
+
+/* Phase 7: the tag pages' CSP reports */
+.csp { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; font: var(--ecms-font-caption); }
+.csp li { display: flex; justify-content: space-between; gap: var(--ecms-space-2); overflow-wrap: anywhere; }
+.sub { margin: var(--ecms-space-4) 0 var(--ecms-space-2); font: var(--ecms-font-subheading); }

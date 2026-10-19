@@ -1,0 +1,654 @@
+# ECMS Pro paid campaigns: the kit and the plan (Phase 7, WP P7-F)
+
+The owner's launch kit for Meta (Facebook and Instagram), Google Ads and TikTok: the creatives (images and silent
+videos with burnt-in captions), the ad copy, the Google Search keyword plan, the audiences, the UTM convention with a
+ready URL for every ad, a lean plan under **15,000 EGP a month**, the measurement plan and the launch checklist.
+Design: docs/PHASE7-PLAN.md §F. Tracking: docs/PHASE7-PLAN.md §B and CONTRACTS «Phase 7 — P7-B». The pictures are
+the real product (docs/SHOWCASE.md) on the fictitious «مركز النور التعليمي» (`alnour`, phones `0100000xxxx`).
+
+**The tables below between `<!-- gen:… -->` markers are generated** from `scripts/campaign/{kit,copy}.ts` by
+`npx tsx scripts/campaign/docs.ts` (with `docs/campaigns/*.csv`); edit the TypeScript, never the generated text.
+
+## 1. One command
+
+```bash
+export PATH=$HOME/.nvm/versions/node/v22.22.3/bin:$PATH
+npm ci                              # once
+scripts/campaign/run.sh             # [--only <name part>] [--workers 4] [--no-videos]
+```
+
+`run.sh` = the copy checks (`check.ts`) → the CSVs and the generated blocks are current (`docs.ts --check`) → the
+statics, logos and videos (`render.ts`) → the kit check (`check.ts --kit`) → the zip (`zip.ts`). About 15 minutes on
+this machine from a clean `.tmp/campaign` (the 62 pictures take seconds; the 28 videos the rest). It needs no database and no stack: only the showcase's output
+(`.tmp/showcase/{shots,clips}` here, else `~/ecms-wt/s-p7d/.tmp/showcase`, or `SHOWCASE_DIR`), Google Chrome
+(`/usr/bin/google-chrome`: Playwright's own Chromium cannot decode H.264) and ffmpeg ≥ 6 with libx264.
+
+Output (never committed; `.tmp/` is ignored):
+
+| Path | What |
+|---|---|
+| `.tmp/campaign/kit/{images,videos,logos}/…` | every creative, by concept |
+| `.tmp/campaign/kit/manifest.csv` (+ `.json`) | every file: dimensions, duration, fps, codec, audio, bytes, the platform limit, the on-image text share, the platforms, the landing, the spec check |
+| `.tmp/campaign/ECMS-Pro-campaign-kit-<date>.zip` | the kit by platform (`meta/`, `google/`, `tiktok/`), the copy CSVs, this file, `README.txt` |
+| `.tmp/campaign/work/` | clip frames, per-video sample frames (`samples/`) for review |
+
+## 2. Rules every word and picture follows
+
+- **Claims (owner):** only what the product does today: the 14-day free trial without payment details; one plan,
+  «الباقة الاحترافية», 1,140 EGP a month or 11,400 EGP a year, VAT included; WhatsApp messages from the center's own
+  number with delivered and read ticks; the WhatsApp inbox; center websites; the guardian portal; attendance with
+  student cards and the self check-in device; the reception screen with thermal receipts; payments and installments;
+  marks and the results link. **No testimonial, no customer count, no «#1», no invented figure, no CPA or result
+  promised.** `check.ts` refuses superlatives, rankings, testimonials, customer counts, guarantees, Arabic-Indic digits,
+  and any number that is not one of the owner's facts (14, 1,140, 11,400, 10 months, 80 mm, A4).
+- **Language:** every visible text (images, captions, headlines, primary texts, descriptions, sitelinks) is Egyptian
+  MSA per docs/ARABIC-STYLE.md (`check.ts` runs its colloquial words, «Avoid» terms and hamza errors over all of it),
+  with Western digits. Marketing imperatives are allowed (rule 12): «ابدأ تجربتك المجانية». **Keywords may be
+  colloquial** («برنامج سنتر», «سيستم سناتر»): they are never shown. Never use Dynamic Keyword Insertion: it would
+  print a colloquial keyword in the ad.
+- **Brands:** «واتساب» / WhatsApp is named as the channel the product sends through; no WhatsApp, Meta or Google logo
+  is used. If Google limits an ad for «WhatsApp» in the text (trademark), the ad group still serves with its other
+  headlines; remove the word only if Google asks.
+- **Data:** the pictures show fictitious data only. Never upload a customer or lead phone list to an ad platform
+  (no Customer Match / customer-list audience): the hashed data reaches Meta and TikTok only from the server, with the
+  visitor's marketing consent (docs/PRIVACY.md).
+- **The sales WhatsApp number:** +20 11 25353363 (`https://wa.me/201125353363`).
+
+## 3. The creatives
+
+Six concepts, each in Arabic and English, five image sizes; videos for five concepts in Arabic and the top two
+(WhatsApp, all-in-one) in English. Every picture is a real screenshot or clip of the app in a clean device frame (a
+browser window, a phone, the thermal receipt itself), with an MSA headline, one benefit line and the red CTA badge
+«ابدأ تجربتك المجانية» + «14 يومًا مجانًا · دون بيانات دفع»; the all-in-one concept adds the price.
+
+| Concept | File name | Landing | Pictures (static) |
+|---|---|---|---|
+| WhatsApp messages with ticks | `whatsapp_*` | `/p/whatsapp-messages` | the WhatsApp reminders on a phone, the «read» tick ringed; a chat on a phone |
+| Attendance and cards | `attendance_*` | `/p/attendance-reception` | the student cards (QR + barcode); the attendance register on a phone |
+| Fees and receipts | `fees_*` | `/p/fees-receipts` | the reception screen after a card scan; the 80 mm thermal receipt with its QR code |
+| Center website | `website_*` | `/p/center-website` | the center's public site on a computer and a phone |
+| Guardian portal | `portal_*` | `/` | the portal's student page and the results page, on phones |
+| All in one, 14 days free | `trial_*` | `/` | the home page with today's figures, on a computer and a phone; the price sticker |
+
+<!-- gen:creatives -->
+| Format | Size | Ratio | Platforms | Use |
+|---|---|---|---|---|
+| image 1080x1080 | 1080 × 1080 | 1x1 | meta | Meta feed (Facebook, Instagram) 1:1 |
+| image 1080x1350 | 1080 × 1350 | 4x5 | meta | Meta feed 4:5 (the default feed asset) |
+| image 1080x1920 | 1080 × 1920 | 9x16 | meta, tiktok | Stories and Reels 9:16 (Meta), TikTok image ads |
+| image 1200x628 | 1200 × 628 | 191x1 | google, meta | Google Search image assets and display 1.91:1; Meta link ads in the right column |
+| image 1200x1200 | 1200 × 1200 | 1x1 | google | Google Search image assets and display 1:1 |
+| video 1080x1920_15s | 1080 × 1920, 15 s | 9x16 | meta, tiktok | Reels and Stories (Meta), TikTok in-feed; YouTube Shorts later |
+| video 1080x1920_30s | 1080 × 1920, 30 s | 9x16 | tiktok, meta | TikTok in-feed, Reels (the longer cut); YouTube Shorts later |
+| video 1080x1080_15s | 1080 × 1080, 15 s | 1x1 | meta | Meta feed video 1:1; Google Demand Gen later |
+| video 1920x1080_30s | 1920 × 1080, 30 s | 16x9 | google, meta | YouTube in-stream / Demand Gen later (upload to YouTube); Meta in-stream |
+<!-- /gen:creatives -->
+
+**Specs the renderer enforces** (`render.ts`, recorded in `manifest.csv`; any failure stops `run.sh`):
+
+- images: the exact pixel size, PNG, under the platform's limit (Google's 5 MB is the strictest); **on-image text ≤ 20%
+  of the picture** (the tight boxes of every overlay text line, measured in Chrome: 6–13% across the kit; the
+  interface text inside the screenshots is not overlay); the headline on ≤ 2 lines; nothing overflowing; the copy
+  never over a device; every device inside the picture; Rubik loaded;
+- 9:16 safe zones (Reels, Stories and TikTok's interface together): **no text, CTA or logo in the top 270 px, the
+  bottom 670 px, 64 px on the left and 140 px on the right** (TikTok's buttons, whatever the language); pictures may
+  run under them. Square and wide stages keep 48 px;
+- videos: H.264 High, 1080 × 1920 / 1080 × 1080 / 1920 × 1080, **30 fps constant, exactly 15.0 or 30.0 s, no audio
+  track** (silent by the owner's decision; captions burnt in), yuv420p BT.709, faststart (moov before mdat), a few MB
+  each (`manifest.csv`; Meta takes up to 4 GB, TikTok 500 MB);
+- the self check-in clip runs on the real clock (docs/SHOWCASE.md §4: the capture's late-evening hour): its clock and
+  the greeting's time line are hidden under the screen's own flat background (`KIOSK_MASKS`); nothing is redrawn.
+
+How the videos are made: the storyboard of `kit.ts` builds an HTML stage (`compose/video.html`: device frames, the
+camera's eased pan and zoom over the real clip or screenshot, the red ring, the captions) and `render.ts` steps it in
+virtual time, 1/30 s at a time, grabbing each frame over CDP (`Page.captureScreenshot`), then ffmpeg encodes the frames.
+A live screencast (`Page.startScreencast`) drops and repeats frames while Chrome decodes pictures under load; stepping
+makes every frame exact. Arabic cuts use the real clips (Arabic UI); the English cuts use the real English
+screenshots, moved by the camera (the clips exist in Arabic only).
+
+<!-- gen:storyboards -->
+| Concept | Lang | Cut | Scenes (seconds: what shows · caption) |
+|---|---|---|---|
+| whatsapp | ar | 15 s | 2.4: «ولي الأمر يعرف بالغياب في يومه» → 8.6: clip absence-send · «سجّل الغائب في كشف الحصة» «فتُرسل الرسالة من رقم مركزك» «وتظهر حالة التسليم والقراءة» → 4: end card |
+| whatsapp | ar | 30 s | 2.5: «ولي الأمر يعرف بالغياب في يومه» → 9: clip absence-send · «سجّل الغائب في كشف الحصة» «فتُرسل الرسالة من رقم مركزك» «وتظهر حالة التسليم والقراءة» → 5.5: feat.reminders.absences · «رسائل الغياب والمستحقات بضغطة» «تم التسليم، تمت القراءة» → 8.5: clip chat-reply · «ردود أولياء الأمور في «محادثات واتساب»» «ويرد فريقك برقم المركز» → 4.5: end card |
+| whatsapp | en | 15 s | 2.4: «Parents hear about an absence the same day» → 4.4: feat.reminders.absences · «Absence messages from your center’s number» → 4.2: feat.whatsapp-chat.thread-phone · «Delivered and read ticks on every message» → 4: end card |
+| whatsapp | en | 30 s | 2.5: «Parents hear about an absence the same day» → 6: feat.reminders.absences · «Absence and fee messages in one tap» «Delivered, then read» → 5.5: feat.whatsapp-business.ticks · «Sent straight from the attendance register» → 5: feat.whatsapp-chat.thread-phone · «Parents reply to your center’s number» → 6: feat.whatsapp-chat.inbox · «Every reply in one WhatsApp inbox» «Your team answers with the center’s number» → 5: end card |
+| attendance | ar | 15 s | 2.4: «الحضور بمسح بطاقة الطالب» → 8.6: clip kiosk-scan · «عند الباب، يمسح الطالب بطاقته» «فيُسجَّل حضوره في حصته» → 4: end card |
+| attendance | ar | 30 s | 2.5: «الحضور بمسح بطاقة الطالب» → 8: clip kiosk-scan · «جهاز حضور ذاتي عند الباب» «يمسح الطالب بطاقته فيُسجَّل حضوره» → 5: feat.attendance.cards · «بطاقات بشعار مركزك ورمز QR» → 7: clip dashboard · «من الرئيسية إلى الحصة الجارية» «حاضر، متأخر، بعذر، غائب» → 3: feat.attendance.sheet · «ومن الهاتف أيضًا» → 4.5: end card |
+| fees | ar | 15 s | 2.4: «التحصيل وطباعة الإيصال من شاشة واحدة» → 8.6: clip reception-collect · «امسح البطاقة فيظهر المستحق» «ثم «تحصيل وطباعة»» → 4: end card |
+| fees | ar | 30 s | 2.5: «التحصيل وطباعة الإيصال من شاشة واحدة» → 10: clip reception-collect · «امسح البطاقة فيظهر المستحق» «ثم «تحصيل وطباعة»» → 4.5: feat.reception.receipt · «إيصال حراري مرقّم برمز QR» → 4.5: feat.payments.student · «خطة دفع لكل طالب: شهري أو أقساط» → 4: feat.payments.overdue · «والمتأخرات أمامك دائمًا» → 4.5: end card |
+| website | ar | 15 s | 2.4: «موقع لمركزك، مشمول في الباقة» → 8.6: clip website-publish · «عدّل صفحات موقعك بنفسك» «ثم «نشر»، فيراه الزوار مباشرة» → 4: end card |
+| website | ar | 30 s | 2.5: «موقع لمركزك، مشمول في الباقة» → 11.5: clip website-publish · «عدّل صفحات موقعك بنفسك» «ثم «نشر»، فيراه الزوار مباشرة» → 4.5: feat.center-website.public · «المجموعات ومواعيدها والمدرسون» → 3.5: feat.center-website.public · «ونموذج تسجيل يصل إليك» → 3.5: feat.center-website.theme · «أربعة تصميمات جاهزة» → 4.5: end card |
+| trial | ar | 15 s | 2.2: «مركزك التعليمي في نظام واحد» → 4.8: clip dashboard · «الحضور والتحصيل والمتأخرات أمامك» → 4: clip marks-results · «والدرجات تصل إلى ولي الأمر» → 4: end card + price |
+| trial | ar | 30 s | 2.5: «مركزك التعليمي في نظام واحد» → 6.8: clip dashboard · «صورة مركزك اليوم في نظرة واحدة» «وكشف الحضور بضغطة» → 5.5: clip reception-collect · «التحصيل وطباعة الإيصال» → 6: clip marks-results · «الدرجات والنتائج لولي الأمر» → 4: feat.portal.student-phone · «وبوابة لولي الأمر برقم محموله» → 5.2: end card + price |
+| trial | en | 15 s | 2.2: «Your whole center in one system» → 4.6: feat.dashboard.home · «Attendance, payments and overdue fees at a glance» → 4.2: feat.marks.results-phone · «Marks and results on the parent’s phone» → 4: end card + price |
+| trial | en | 30 s | 2.5: «Your whole center in one system» → 6: feat.dashboard.home · «Your center today at a glance» «Collected this month and overdue fees» → 5.5: feat.reception.card · «Scan a card, collect, print the receipt» → 5: feat.marks.results-phone · «Marks and results for parents» → 6: feat.portal.student-phone · «And a portal they sign in to with their mobile» → 5: end card + price |
+<!-- /gen:storyboards -->
+
+## 4. Ad copy
+
+Counted in Unicode code points (a tanween or a shadda counts; Google counts Arabic one per character). The full
+tables: `docs/campaigns/meta-ads.csv`, `google-rsa.csv`, `google-assets.csv`, `tiktok-ads.csv`.
+
+### 4.1 Meta (Facebook and Instagram)
+
+Headline ≤ 40 (shown ≈ 27–40), description ≤ 30 (shown in few placements), primary text: the first ≈ 125 characters
+show before «… See more», so every primary text opens with the benefit. One ad = one concept with **placement asset
+customization**: the 4:5 image (or the 1:1 video) for the feeds, the 9:16 version for Stories and Reels, the 1.91:1
+image for the right column. CTA buttons: «Learn more» on Traffic, «Sign up» on Leads, «Send WhatsApp message» on
+Click-to-WhatsApp.
+
+<!-- gen:meta-copy -->
+| Concept | Lang | Headline | Primary text | Description | Landing |
+|---|---|---|---|---|---|
+| WhatsApp messages with delivered / read ticks | AR | رسائل أولياء الأمور من رقم مركزك | أرسل رسائل الغياب والمستحقات والدرجات إلى أولياء الأمور بضغطة واحدة من رقم مركزك على واتساب للأعمال، وتابع حالة كل رسالة: تم التسليم، تمت القراءة. وتصل ردودهم إلى «محادثات واتساب» داخل النظام. جرّب ECMS Pro مجانًا 14 يومًا، دون بيانات دفع. | تجربة مجانية 14 يومًا | /p/whatsapp-messages |
+| WhatsApp messages with delivered / read ticks | EN | Parent messages from your own number | Send absence, fee and marks messages to parents in one tap from your center’s own WhatsApp Business number, and see each message’s status: delivered, read. Their replies reach the WhatsApp inbox inside the system. Try ECMS Pro free for 14 days, no payment details. | 14-day free trial | /en/p/whatsapp-messages |
+| Attendance with student cards and the self check-in device | AR | الحضور بمسح بطاقة الطالب | سجّل الحضور بمسح بطاقة الطالب: كشف لكل حصة بأربع حالات، وجهاز حضور ذاتي عند باب المركز، وبطاقات بشعار مركزك ورمز QR ورمز شريطي. وتصل رسالة الغياب إلى ولي الأمر من رقم مركزك. جرّب ECMS Pro مجانًا 14 يومًا. | بطاقات برمز QR وحضور ذاتي | /p/attendance-reception |
+| Attendance with student cards and the self check-in device | EN | Attendance with a card scan | Take attendance with a card scan: a register for every session with four statuses, a self check-in device at your door, and student cards with your logo, a QR code and a barcode. The absence message reaches the parent from your center’s number. Try ECMS Pro free for 14 days. | QR cards and self check-in | /en/p/attendance-reception |
+| Fees, installments and thermal receipts | AR | حصّل الرسوم واطبع الإيصال فورًا | من شاشة الاستقبال: امسح بطاقة الطالب فيظهر المستحق، ثم حصّل واطبع إيصالًا حراريًا مرقّمًا برمز QR. الاشتراكات الشهرية والأقساط والمتأخرات محسوبة لكل طالب، والمدرس لا يرى المبالغ. جرّب ECMS Pro مجانًا 14 يومًا. | الأقساط والمتأخرات لكل طالب | /p/fees-receipts |
+| Fees, installments and thermal receipts | EN | Collect fees, print the receipt at once | At the reception screen, scan a student’s card to see what is due, then collect and print a numbered thermal receipt with a QR code. Monthly fees, installments and overdue amounts are tracked for every student, and teachers never see the money. Try ECMS Pro free for 14 days. | Installments and overdue fees | /en/p/fees-receipts |
+| A website for the center | AR | موقع لمركزك تحرره بنفسك | أنشئ موقعًا لمركزك من بياناته وحرره بنفسك: المجموعات ومواعيدها والمدرسون، ونموذج يصل إليك طلبَ التحاق. أربعة تصميمات جاهزة، بالعربية والإنجليزية، على رابط مركزك أو نطاقك الخاص، والموقع مشمول في الباقة. جرّب ECMS Pro مجانًا 14 يومًا. | مشمول في الباقة | /p/center-website |
+| A website for the center | EN | A website for your center, edited by you | Build a website for your center from its own data and edit it yourself: courses and their schedules, teachers, and a form that reaches you as an inquiry. Four ready designs, in Arabic and English, on your center’s address or your own domain, included in the plan. Try ECMS Pro free for 14 days. | Included in the plan | /en/p/center-website |
+| The student and guardian portal | AR | بوابة لأولياء الأمور على الهاتف | يدخل ولي الأمر برقم محموله ورمز تحقق يصله عبر واتساب، فيتابع الحضور والدرجات والنتائج المنشورة والمواعيد من هاتفه، دون مكالمات. ويختار مركزك ما يظهر في البوابة. جرّب ECMS Pro مجانًا 14 يومًا. | الحضور والدرجات والمواعيد | / |
+| The student and guardian portal | EN | A portal for parents, on their phone | Parents sign in with their mobile number and a verification code sent on WhatsApp, then follow attendance, marks, published results and the schedule from their phone, with no phone calls. Your center chooses what the portal shows. Try ECMS Pro free for 14 days. | Attendance, marks, schedule | /en |
+| All in one system, 14 days free | AR | مركزك التعليمي في نظام واحد | الحضور والتحصيل والدرجات ورسائل واتساب وموقع المركز وبوابة أولياء الأمور في نظام واحد، يعمل في المتصفح على الكمبيوتر والهاتف دون تثبيت. باقة واحدة بكل المزايا: 1,140 ج.م شهريًا أو 11,400 ج.م سنويًا، شاملة ضريبة القيمة المضافة. ابدأ تجربتك المجانية لمدة 14 يومًا، دون بيانات دفع. | تجربة مجانية 14 يومًا | / |
+| All in one system, 14 days free | EN | Your whole center in one system | Attendance, fees, marks, WhatsApp messages, a center website and a parent portal in one system that runs in the browser on a computer or a phone, with nothing to install. One plan with every feature: EGP 1,140 a month or EGP 11,400 a year, VAT included. Start your 14-day free trial, no payment details. | 14-day free trial | /en |
+| Retargeting | AR | ابدأ تجربتك المجانية | هل لديك سؤال عن ECMS Pro؟ تحدّث مع فريق المبيعات عبر واتساب، أو ابدأ تجربتك المجانية لمدة 14 يومًا بكل المزايا، دون بيانات دفع. | دون بيانات دفع | /pricing |
+| Retargeting | EN | Start your free trial | Questions about ECMS Pro? Talk to our sales team on WhatsApp, or start your 14-day free trial with every feature, no payment details. | No payment details | /en/pricing |
+<!-- /gen:meta-copy -->
+
+Ads by campaign (the ad's name is its `utm_content`):
+
+<!-- gen:meta-ads -->
+| Ad name (= utm_content) | Campaign | Phase | Copy | CTA | Assets (feed first) | Landing |
+|---|---|---|---|---|---|---|
+| wa-v15_1x1_v1 | p7_traffic_owners_202611 | weeks 1-2 | wa (ar) | Learn more | whatsapp_ar_1080x1080_15s.mp4, whatsapp_ar_1080x1920_15s.mp4 | /p/whatsapp-messages |
+| attend-v15_1x1_v1 | p7_traffic_owners_202611 | weeks 1-2 | attend (ar) | Learn more | attendance_ar_1080x1080_15s.mp4, attendance_ar_1080x1920_15s.mp4 | /p/attendance-reception |
+| fees-img_4x5_v1 | p7_traffic_owners_202611 | weeks 1-2 | fees (ar) | Learn more | fees_ar_1080x1350.png, fees_ar_1080x1920.png, fees_ar_1080x1080.png, fees_ar_1200x628.png | /p/fees-receipts |
+| trial-img_4x5_v1 | p7_traffic_owners_202611 | weeks 1-2 | trial (ar) | Learn more | trial_ar_1080x1350.png, trial_ar_1080x1920.png, trial_ar_1080x1080.png, trial_ar_1200x628.png | / |
+| wa-v15_1x1_v1 | p7_leads_owners_202611 | weeks 3-4 | wa (ar) | Sign up | whatsapp_ar_1080x1080_15s.mp4, whatsapp_ar_1080x1920_15s.mp4 | /p/whatsapp-messages |
+| attend-v15_1x1_v1 | p7_leads_owners_202611 | weeks 3-4 | attend (ar) | Sign up | attendance_ar_1080x1080_15s.mp4, attendance_ar_1080x1920_15s.mp4 | /p/attendance-reception |
+| fees-img_4x5_v1 | p7_leads_owners_202611 | weeks 3-4 | fees (ar) | Sign up | fees_ar_1080x1350.png, fees_ar_1080x1920.png, fees_ar_1080x1080.png, fees_ar_1200x628.png | /p/fees-receipts |
+| trial-img_4x5_v1 | p7_leads_owners_202611 | weeks 3-4 | trial (ar) | Sign up | trial_ar_1080x1350.png, trial_ar_1080x1920.png, trial_ar_1080x1080.png, trial_ar_1200x628.png | / |
+| site-img_4x5_v1 | p7_leads_owners_202611 | weeks 3-4 | site (ar) | Sign up | website_ar_1080x1350.png, website_ar_1080x1920.png, website_ar_1080x1080.png, website_ar_1200x628.png | /p/center-website |
+| portal-img_4x5_v1 | p7_leads_owners_202611 | weeks 3-4 | portal (ar) | Sign up | portal_ar_1080x1350.png, portal_ar_1080x1920.png, portal_ar_1080x1080.png, portal_ar_1200x628.png | / |
+| fees-v15_1x1_v1 | p7_leads_owners_202611 | weeks 3-4 | fees (ar) | Sign up | fees_ar_1080x1080_15s.mp4, fees_ar_1080x1920_15s.mp4 | /p/fees-receipts |
+| trial-img_4x5_v1 | p7_leads_retarget_202611 | weeks 3-4 | retarget (ar) | Sign up | trial_ar_1080x1350.png, trial_ar_1080x1920.png, trial_ar_1080x1080.png, trial_ar_1200x628.png | /pricing |
+| trial-v15_1x1_v1 | p7_leads_retarget_202611 | weeks 3-4 | retarget (ar) | Sign up | trial_ar_1080x1080_15s.mp4, trial_ar_1080x1920_15s.mp4 | /pricing |
+| wa-img_4x5_v1 | p7_leads_retarget_202611 | weeks 3-4 | wa (ar) | Sign up | whatsapp_ar_1080x1350.png, whatsapp_ar_1080x1920.png, whatsapp_ar_1080x1080.png, whatsapp_ar_1200x628.png | /p/whatsapp-messages |
+| wa-v15-en_1x1_v1 | p7_leads_owners-en_202612 | month 2 | wa (en) | Sign up | whatsapp_en_1080x1080_15s.mp4, whatsapp_en_1080x1920_15s.mp4 | /en/p/whatsapp-messages |
+| trial-img-en_4x5_v1 | p7_leads_owners-en_202612 | month 2 | trial (en) | Sign up | trial_en_1080x1350.png, trial_en_1080x1920.png, trial_en_1080x1080.png, trial_en_1200x628.png | /en |
+| fees-img-en_4x5_v1 | p7_leads_owners-en_202612 | month 2 | fees (en) | Sign up | fees_en_1080x1350.png, fees_en_1080x1920.png, fees_en_1080x1080.png, fees_en_1200x628.png | /en/p/fees-receipts |
+| attend-v15_1x1_v1 | p7_leads_teachers_202612 | month 2 | attend (ar) | Sign up | attendance_ar_1080x1080_15s.mp4, attendance_ar_1080x1920_15s.mp4 | /p/attendance-reception |
+| portal-img_4x5_v1 | p7_leads_teachers_202612 | month 2 | portal (ar) | Sign up | portal_ar_1080x1350.png, portal_ar_1080x1920.png, portal_ar_1080x1080.png, portal_ar_1200x628.png | / |
+| trial-v15_1x1_v1 | p7_leads_lookalike_202612 | month 2 | trial (ar) | Sign up | trial_ar_1080x1080_15s.mp4, trial_ar_1080x1920_15s.mp4 | / |
+| site-v15_1x1_v1 | p7_leads_lookalike_202612 | month 2 | site (ar) | Sign up | website_ar_1080x1080_15s.mp4, website_ar_1080x1920_15s.mp4 | /p/center-website |
+| trial-img-ctwa_4x5_v1 | p7_contact_retarget_202612 | month 2 | retarget (ar) | Send WhatsApp message | trial_ar_1080x1350.png, trial_ar_1080x1920.png, trial_ar_1080x1080.png, trial_ar_1200x628.png | WhatsApp +20 11 25353363 |
+<!-- /gen:meta-ads -->
+
+**Click-to-WhatsApp (optional, month 2, inside the retargeting share):** objective Engagement or Leads with the
+destination «WhatsApp», the Page linked to the WhatsApp Business account of +20 11 25353363, the greeting
+«مرحبًا، أريد معرفة المزيد عن ECMS Pro لمركزي.». It never reaches the site, so no UTM and no pixel: Meta reports
+«messaging conversations started»; the sales team records the source in the lead it creates in the console.
+
+### 4.2 Google Search: responsive search ads
+
+One RSA per ad group: 15 headlines ≤ 30, 4 descriptions ≤ 90, 2 display paths ≤ 15 (no spaces). No headline pinned
+(let Google combine them) except, if the owner wants the brand always first, pin «ECMS Pro» in the brand ad group.
+
+<!-- gen:rsa -->
+| Ad group | Lang | Landing | Display path | Headlines (≤ 30) | Longest | Descriptions (≤ 90) | Longest |
+|---|---|---|---|---|---|---|---|
+| software | ar | / | إدارة-المراكز / التعليمية | 15 | 30 | 4 | 82 |
+| attendance | ar | /p/attendance-reception | الحضور / بطاقة-الطالب | 15 | 29 | 4 | 83 |
+| fees | ar | /p/fees-receipts | الرسوم / الإيصالات | 15 | 28 | 4 | 84 |
+| whatsapp | ar | /p/whatsapp-messages | رسائل-واتساب / أولياء-الأمور | 15 | 27 | 4 | 86 |
+| website | ar | /p/center-website | موقع-المركز / تصميمات | 15 | 27 | 4 | 79 |
+| pricing | ar | /pricing | الأسعار / الباقة | 15 | 28 | 4 | 85 |
+| brand | ar | / | ECMS-Pro | 15 | 30 | 4 | 83 |
+| en-software | en | /en | center-software / free-trial | 15 | 29 | 4 | 88 |
+<!-- /gen:rsa -->
+
+The two broadest ad groups in full (every other one: `docs/campaigns/google-rsa.csv`):
+
+<!-- gen:rsa-sample -->
+**software** (/)
+
+| # | Headline | Chars |
+|---|---|---|
+| 1 | برنامج إدارة المراكز التعليمية | 30 |
+| 2 | نظام متكامل لإدارة مركزك | 24 |
+| 3 | جرّب ECMS Pro مجانًا 14 يومًا | 29 |
+| 4 | دون بيانات دفع للبدء | 20 |
+| 5 | الحضور والتحصيل في نظام واحد | 28 |
+| 6 | رسائل واتساب من رقم مركزك | 25 |
+| 7 | إيصال حراري برمز QR | 19 |
+| 8 | بوابة لأولياء الأمور | 20 |
+| 9 | موقع لمركزك مشمول في الباقة | 27 |
+| 10 | 1,140 ج.م شهريًا شاملة الضريبة | 30 |
+| 11 | يعمل على الكمبيوتر والهاتف | 26 |
+| 12 | بالعربية والإنجليزية | 20 |
+| 13 | قاعدة بيانات مستقلة لكل مركز | 28 |
+| 14 | المدرس لا يرى المبالغ | 21 |
+| 15 | استورد طلابك من ملف إكسل | 24 |
+
+| # | Description | Chars |
+|---|---|---|
+| 1 | سجّل الحضور بمسح البطاقة، وحصّل الرسوم واطبع الإيصال، وأرسل الغياب لأولياء الأمور. | 82 |
+| 2 | باقة واحدة بكل المزايا: 1,140 ج.م شهريًا أو 11,400 ج.م سنويًا، شاملة الضريبة. | 77 |
+| 3 | تجربة مجانية 14 يومًا بكل المزايا، دون بيانات دفع. يعمل في المتصفح دون تثبيت. | 77 |
+| 4 | رسائل واتساب من رقم مركزك، وموقع للمركز، وبوابة لأولياء الأمور، كلها في الباقة. | 79 |
+
+**en-software** (/en)
+
+| # | Headline | Chars |
+|---|---|---|
+| 1 | Education Center Software | 25 |
+| 2 | Tuition Center Management | 25 |
+| 3 | Try ECMS Pro Free for 14 Days | 29 |
+| 4 | No Payment Details to Start | 27 |
+| 5 | Attendance With a Card Scan | 27 |
+| 6 | Thermal Receipts With QR | 24 |
+| 7 | WhatsApp From Your Own Number | 29 |
+| 8 | A Portal for Parents | 20 |
+| 9 | A Website for Your Center | 25 |
+| 10 | EGP 1,140 a Month, VAT Incl. | 28 |
+| 11 | Arabic and English | 18 |
+| 12 | Runs in Your Browser | 20 |
+| 13 | One Plan, Every Feature | 23 |
+| 14 | Teachers Never See the Money | 28 |
+| 15 | Import Students From Excel | 26 |
+
+| # | Description | Chars |
+|---|---|---|
+| 1 | Take attendance with a card scan, collect fees, print receipts and message parents. | 83 |
+| 2 | One plan with every feature: EGP 1,140 a month or EGP 11,400 a year, VAT included. | 82 |
+| 3 | Start a 14-day free trial with every feature and no payment details. Nothing to install. | 88 |
+| 4 | WhatsApp from your center’s number, a center website and a parent portal, all included. | 87 |
+<!-- /gen:rsa-sample -->
+
+**Assets** (account level, `docs/campaigns/google-assets.csv`): 6 Arabic + 4 English sitelinks (text ≤ 25, two lines
+≤ 35), 8 + 8 callouts (≤ 25), a structured snippet «Service catalog» with the 7 features, two price assets
+(«الباقة الاحترافية» 1,140 EGP / month, «الاشتراك السنوي» 11,400 EGP / year), the business name «ECMS Pro», the logos
+1:1 and 4:1 and the 1.91:1 / 1:1 images of the kit as image assets (business name, logo and images need the advertiser
+verification to show).
+
+### 4.3 TikTok
+
+Ad text ≤ 100 characters, display name «ECMS Pro», the 9:16 videos (15 s for the test, 30 s in month 2), «Learn more».
+TikTok may offer music: leave the videos silent (owner decision) — the captions carry the message.
+
+<!-- gen:tiktok -->
+| Ad name | Campaign | Phase | Ad text (≤ 100) | Chars | Video |
+|---|---|---|---|---|---|
+| wa-v15_9x16_v1 | p7_traffic_owners_202611 | weeks 3-4 | رسائل الغياب لأولياء الأمور من رقم مركزك، بحالة التسليم والقراءة. جرّبه مجانًا 14 يومًا. | 88 | whatsapp_ar_1080x1920_15s.mp4 |
+| fees-v15_9x16_v1 | p7_traffic_owners_202611 | weeks 3-4 | امسح البطاقة وحصّل واطبع الإيصال من شاشة واحدة. جرّب ECMS Pro مجانًا 14 يومًا. | 78 | fees_ar_1080x1920_15s.mp4 |
+| attend-v15_9x16_v1 | p7_traffic_owners_202611 | weeks 3-4 | الحضور بمسح بطاقة الطالب وجهاز حضور ذاتي عند الباب. جرّب ECMS Pro مجانًا 14 يومًا. | 82 | attendance_ar_1080x1920_15s.mp4 |
+| trial-v15_9x16_v1 | p7_traffic_owners_202611 | weeks 3-4 | مركزك التعليمي في نظام واحد: الحضور والتحصيل والدرجات وواتساب. 14 يومًا مجانًا. | 79 | trial_ar_1080x1920_15s.mp4 |
+| wa-v30_9x16_v1 | p7_traffic_owners_202612 | month 2 | رسائل الغياب لأولياء الأمور من رقم مركزك، بحالة التسليم والقراءة. جرّبه مجانًا 14 يومًا. | 88 | whatsapp_ar_1080x1920_30s.mp4 |
+| site-v30_9x16_v1 | p7_traffic_owners_202612 | month 2 | موقع لمركزك تحرره بنفسك، مشمول في الباقة. جرّب ECMS Pro مجانًا 14 يومًا. | 72 | website_ar_1080x1920_30s.mp4 |
+| trial-v30_9x16_v1 | p7_traffic_owners_202612 | month 2 | مركزك التعليمي في نظام واحد: الحضور والتحصيل والدرجات وواتساب. 14 يومًا مجانًا. | 79 | trial_ar_1080x1920_30s.mp4 |
+| wa-v15-en_9x16_v1 | p7_traffic_owners-en_202612 | month 2 | Absence messages to parents from your center’s number, with read ticks. Free for 14 days. | 89 | whatsapp_en_1080x1920_15s.mp4 |
+| trial-v15-en_9x16_v1 | p7_traffic_owners-en_202612 | month 2 | Attendance, fees, marks and WhatsApp in one system. Try ECMS Pro free for 14 days. | 82 | trial_en_1080x1920_15s.mp4 |
+<!-- /gen:tiktok -->
+
+## 5. Google Search keyword plan
+
+Two Search campaigns: **`p7_leads_intent_<yyyymm>`** (every ad group but the brand) and **`p7_leads_brand_<yyyymm>`**.
+Settings: Search network only (no Display expansion, no search partners at first); locations Egypt with **«Presence:
+people in or regularly in your targeted locations»**; languages Arabic and English; ad rotation «Optimize»; no
+auto-applied recommendations (Recommendations → Auto-apply: all off); conversion goals: generate_lead and sign_up
+(§9.2). Match types: phrase and exact only until Smart Bidding has data (broad match only with Maximize conversions,
+month 2, in one ad group at a time). The full list with the editor format (`"phrase"`, `[exact]`):
+`docs/campaigns/google-keywords.csv`.
+
+<!-- gen:keywords -->
+| Ad group | Landing | Keywords | Exact / phrase | Colloquial | Examples |
+|---|---|---|---|---|---|
+| software | / | 16 | 1 / 15 | 13 | [برنامج سنتر], "برنامج سنتر", "برنامج ادارة سنتر", "برنامج إدارة سنتر" |
+| attendance | /p/attendance-reception | 12 | 1 / 11 | 7 | [برنامج حضور وغياب], "برنامج حضور وغياب", "برنامج حضور وغياب الطلاب", "برنامج حضور وغياب بالباركود" |
+| fees | /p/fees-receipts | 8 | 0 / 8 | 7 | "برنامج حسابات سنتر", "برنامج حسابات سنتر تعليمي", "برنامج تحصيل مصاريف الطلاب", "برنامج مصاريف السنتر" |
+| whatsapp | /p/whatsapp-messages | 7 | 0 / 7 | 6 | "رسائل واتساب لأولياء الأمور", "رسايل واتساب لاولياء الامور", "ارسال الغياب واتساب", "برنامج رسائل واتساب للسنتر" |
+| website | /p/center-website | 5 | 0 / 5 | 4 | "عمل موقع لسنتر", "موقع لسنتر دروس", "تصميم موقع سنتر تعليمي", "موقع مركز تعليمي" |
+| pricing | /pricing | 4 | 0 / 4 | 4 | "سعر برنامج سنتر", "اسعار برامج ادارة السناتر", "برنامج سنتر اشتراك شهري", "سعر سيستم سنتر" |
+| brand | / | 4 | 1 / 3 | 0 | [ecms pro], "ecms pro", "ecms tadreb", "ecms tadreb live" |
+| en-software | /en | 8 | 0 / 8 | 0 | "education center management software", "tuition center software", "tuition centre management system", "coaching center management software" |
+<!-- /gen:keywords -->
+
+**Negative keywords** (campaign level, both campaigns, phrase match; `docs/campaigns/google-negatives.csv`). `check.ts`
+proves no negative blocks a keyword. Add more from the search-terms report twice a week in weeks 1–2, weekly after.
+
+<!-- gen:negatives -->
+| List | Why | Keywords (phrase match) |
+|---|---|---|
+| jobs | job seekers | وظائف، وظيفة، مطلوب، شغل، مرتب |
+| free-forever | want a free-forever tool (the trial is 14 days) | مجاني مدى الحياة، مجانا مدى الحياة، مجاني بالكامل |
+| piracy | downloads / cracks: a web system has none | تحميل كراك، كراك، تحميل مجاني، سيريال، تفعيل، مهكر، apk |
+| schools | government schools and the ministry | مدرسة حكومية، المدارس الحكومية، وزارة التربية والتعليم، منصة مدرستي |
+| learners | people looking for a course, not for software | كورسات، كورس، دورة تدريبية، دورات تدريبية، جامعة، كلية |
+| results | exam results and placement | نتيجة، رقم الجلوس، تنسيق، جدول امتحانات |
+| students | students looking for a center to attend | اقرب سنتر، سنتر قريب، عنوان سنتر، رقم سنتر، مواعيد سنتر، حجز سنتر |
+| templates | free paper / Excel templates | شيت اكسل، شيت حضور وغياب، نموذج حضور وغياب pdf، pdf |
+| english | off-intent English searches | jobs، job، salary، hiring، free download، crack، cracked، torrent، course، courses، university، government school، excel template، free forever |
+<!-- /gen:negatives -->
+
+## 6. Audiences
+
+Prospecting stays broad (the budget cannot feed several narrow ad sets); the creative and the landing do the
+qualifying. Retargeting starts in week 3, once the pools hold ≥ 100 people (Meta shows the size). Lookalikes only from
+month 2, from ≥ 100 leads and signups in Egypt. Full definitions: `docs/campaigns/audiences.csv`.
+
+<!-- gen:audiences -->
+| Id | Platform | Type | Audience | Definition | From |
+|---|---|---|---|---|---|
+| M-A1 | meta | core | Center owners and managers | Egypt (start: Cairo, Giza, Alexandria, Qalyubia, Dakahlia, Sharqia, Gharbia, Monufia; widen once delivery is stable); age 25–60; languages Arabic, English; Advantage+ audience ON with suggestions: interests Education, Private tutoring, Teacher, Educational technology, Small business, Entrepreneurship; behaviours Small business owners, Facebook page admins (keep only what the Detailed targeting box offers). Exclude M-X1. | week 1 |
+| M-A2 | meta | core | Teachers who run groups | Egypt; age 24–55; Arabic; interests Teacher, Tutor, Private tutoring, Mathematics, Physics, Chemistry, English as a second language, Education; no Advantage+ expansion for the first 7 days. Exclude M-X1. | month 2 |
+| M-R1 | meta | retargeting | Site visitors 30 days | Website custom audience from the dataset: all visitors (PageView) of ecms.tadreb.live in the last 30 days. Exclude M-X1. | week 3 (needs ≥ 100 people; Meta shows the size) |
+| M-R2 | meta | retargeting | Landing and pricing viewers 30 days | Website custom audience: event ViewContent (the 4 landing pages, /pricing, the feature pages) in the last 30 days. | week 3 |
+| M-R3 | meta | retargeting | WhatsApp clickers 60 days | Website custom audience: event Contact (a wa.me click on the site) in the last 60 days, plus the engagement audience «people who messaged your business on WhatsApp» (90 days) when Click-to-WhatsApp runs. | week 3 |
+| M-R4 | meta | retargeting | Video viewers 30 days | Engagement custom audience: people who watched ≥ 50% (or ThruPlay) of the kit's videos in the last 30 days. | week 3 |
+| M-R5 | meta | retargeting | Page and Instagram engagers 60 days | Engagement custom audiences: people who engaged with the Facebook Page or the Instagram profile in the last 60 days. | week 3 |
+| M-R6 | meta | retargeting | Lead-form openers 90 days | Engagement custom audience «Opened this form» — only if an Instant Form is ever tested (the plan sends leads to the site's own forms). | only with Instant Forms |
+| M-L1 | meta | lookalike | Lookalike 1% of leads and signups | Lookalike, Egypt, 1%, source: website custom audience Lead + CompleteRegistration (180 days). Meta needs ≥ 100 people from Egypt in the source; until then, do not create it. | month 2 (source ≥ 100) |
+| M-X1 | meta | exclusion | Already converted | Website custom audience: CompleteRegistration or Purchase in the last 180 days (and Lead in the last 30 days for prospecting). | week 1 |
+| T-A1 | tiktok | core | Owners and teachers (broad) | Egypt; age 25–54; Arabic; interest and behaviour categories under Education and Business (keep broad: the creative does the targeting); or Automatic targeting. | week 3 |
+| T-R1 | tiktok | retargeting | Site visitors and video viewers | Custom audiences: website visitors 30 days (the pixel), people who watched ≥ 6 s of the ads in 15 days. | month 2, only if the test continues |
+| G-S1 | google | core | Search intent (keywords) | The keyword plan (docs/campaigns/google-keywords.csv); locations Egypt, «Presence: people in or regularly in your targeted locations»; languages Arabic and English; Search network only (no Display, no search partners at first). | week 1 |
+| G-O1 | google | observation | Site visitors and in-market segments (observation) | Observation only (no narrowing): the GA4 audience «site visitors 30 days» imported through the GA4 link, and in-market segments close to business software and education services. Use their reports to adjust bids later. | week 1 |
+<!-- /gen:audiences -->
+
+## 7. The UTM convention
+
+| Key | Values |
+|---|---|
+| `utm_source` | `facebook` (every Meta ad: Advantage+ placements mix Facebook and Instagram in one ad set; read the split in Ads Manager's placement breakdown), `instagram` (only an ad set restricted to Instagram placements), `google`, `tiktok` |
+| `utm_medium` | `paid_social` (Meta), `cpc` (Google Search), `paid_video` (TikTok; YouTube later) |
+| `utm_campaign` | `p7_<objective>_<audience>_<yyyymm>`: objective ∈ `traffic`, `leads`, `contact`; audience ∈ `owners`, `owners-en`, `teachers`, `retarget`, `lookalike`, `intent`, `brand`; yyyymm = the month the campaign starts |
+| `utm_content` | `<creative>_<ratio>_v<n>`: creative = concept + kind (`wa-v15`, `fees-img`, `trial-img-en`, `rsa-attendance`), ratio = the feed asset's (`4x5`, `1x1`, `9x16`, `16x9`, `191x1`) or `text` for Search, n = the version |
+| `utm_term` | `{keyword}` (Google only) |
+
+The site keeps the five `utm_*` keys and the click ids (`gclid`, `gbraid`, `wbraid`, `fbclid`, `ttclid`), and the
+console's channel is computed from them (`ecms_utm_channel`: a click id names its network, else `utm_source`: facebook /
+instagram → meta, google → google, tiktok → tiktok). **Name every campaign and ad exactly as the convention** — then
+the platforms' macros give the same values and nobody types a URL:
+
+<!-- gen:macros -->
+| Platform | Where | Paste | Notes |
+|---|---|---|---|
+| meta | Ad → Destination → URL parameters | `utm_source=facebook&utm_medium=paid_social&utm_campaign={{campaign.name}}&utm_content={{ad.name}}` | Name the campaign p7_<objective>_<audience>_<yyyymm> and each ad <creative>_<ratio>_v<n>: the macros copy the names. Meta adds fbclid itself. {{placement}} and {{site_source_name}} (fb / ig / msg / an) exist but give values outside the convention: read the placement split in Ads Manager's breakdown instead. |
+| google | Ad group → Settings → Final URL suffix (auto-tagging ON adds gclid / gbraid / wbraid) | `utm_source=google&utm_medium=cpc&utm_campaign=p7_leads_intent_<yyyymm>&utm_content=rsa-<ad group>_text_v1&utm_term={keyword}` | ValueTrack {keyword} is the keyword that matched (not the search term). {matchtype}, {device}, {campaignid}, {adgroupid}, {creative} exist; the convention does not carry them (Google Ads reports them). |
+| tiktok | Ad → Destination → URL (Build URL parameters) | `utm_source=tiktok&utm_medium=paid_video&utm_campaign=__CAMPAIGN_NAME__&utm_content=__CID_NAME__` | __CAMPAIGN_NAME__, __AID_NAME__ (ad group), __CID_NAME__ (ad), __PLACEMENT__, __CSITE__. Turn on «TikTok click ID» so ttclid is appended. |
+<!-- /gen:macros -->
+
+The ready URL of every ad of the first month (the whole table, month 2 included: `docs/campaigns/utm-urls.csv`):
+
+<!-- gen:urls -->
+| Platform | Ad / ad group | Final URL |
+|---|---|---|
+| meta | wa-v15_1x1_v1 | https://ecms.tadreb.live/p/whatsapp-messages?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_traffic_owners_202611&utm_content=wa-v15_1x1_v1 |
+| meta | attend-v15_1x1_v1 | https://ecms.tadreb.live/p/attendance-reception?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_traffic_owners_202611&utm_content=attend-v15_1x1_v1 |
+| meta | fees-img_4x5_v1 | https://ecms.tadreb.live/p/fees-receipts?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_traffic_owners_202611&utm_content=fees-img_4x5_v1 |
+| meta | trial-img_4x5_v1 | https://ecms.tadreb.live/?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_traffic_owners_202611&utm_content=trial-img_4x5_v1 |
+| meta | wa-v15_1x1_v1 | https://ecms.tadreb.live/p/whatsapp-messages?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_leads_owners_202611&utm_content=wa-v15_1x1_v1 |
+| meta | attend-v15_1x1_v1 | https://ecms.tadreb.live/p/attendance-reception?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_leads_owners_202611&utm_content=attend-v15_1x1_v1 |
+| meta | fees-img_4x5_v1 | https://ecms.tadreb.live/p/fees-receipts?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_leads_owners_202611&utm_content=fees-img_4x5_v1 |
+| meta | trial-img_4x5_v1 | https://ecms.tadreb.live/?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_leads_owners_202611&utm_content=trial-img_4x5_v1 |
+| meta | site-img_4x5_v1 | https://ecms.tadreb.live/p/center-website?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_leads_owners_202611&utm_content=site-img_4x5_v1 |
+| meta | portal-img_4x5_v1 | https://ecms.tadreb.live/?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_leads_owners_202611&utm_content=portal-img_4x5_v1 |
+| meta | fees-v15_1x1_v1 | https://ecms.tadreb.live/p/fees-receipts?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_leads_owners_202611&utm_content=fees-v15_1x1_v1 |
+| meta | trial-img_4x5_v1 | https://ecms.tadreb.live/pricing?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_leads_retarget_202611&utm_content=trial-img_4x5_v1 |
+| meta | trial-v15_1x1_v1 | https://ecms.tadreb.live/pricing?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_leads_retarget_202611&utm_content=trial-v15_1x1_v1 |
+| meta | wa-img_4x5_v1 | https://ecms.tadreb.live/p/whatsapp-messages?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_leads_retarget_202611&utm_content=wa-img_4x5_v1 |
+| google | software | https://ecms.tadreb.live/?utm_source=google&utm_medium=cpc&utm_campaign=p7_leads_intent_202611&utm_content=rsa-software_text_v1&utm_term={keyword} |
+| google | attendance | https://ecms.tadreb.live/p/attendance-reception?utm_source=google&utm_medium=cpc&utm_campaign=p7_leads_intent_202611&utm_content=rsa-attendance_text_v1&utm_term={keyword} |
+| google | fees | https://ecms.tadreb.live/p/fees-receipts?utm_source=google&utm_medium=cpc&utm_campaign=p7_leads_intent_202611&utm_content=rsa-fees_text_v1&utm_term={keyword} |
+| google | whatsapp | https://ecms.tadreb.live/p/whatsapp-messages?utm_source=google&utm_medium=cpc&utm_campaign=p7_leads_intent_202611&utm_content=rsa-whatsapp_text_v1&utm_term={keyword} |
+| google | website | https://ecms.tadreb.live/p/center-website?utm_source=google&utm_medium=cpc&utm_campaign=p7_leads_intent_202611&utm_content=rsa-website_text_v1&utm_term={keyword} |
+| google | pricing | https://ecms.tadreb.live/pricing?utm_source=google&utm_medium=cpc&utm_campaign=p7_leads_intent_202611&utm_content=rsa-pricing_text_v1&utm_term={keyword} |
+| google | brand | https://ecms.tadreb.live/?utm_source=google&utm_medium=cpc&utm_campaign=p7_leads_brand_202611&utm_content=rsa-brand_text_v1&utm_term={keyword} |
+| google | en-software | https://ecms.tadreb.live/en?utm_source=google&utm_medium=cpc&utm_campaign=p7_leads_intent_202611&utm_content=rsa-en-software_text_v1&utm_term={keyword} |
+| tiktok | wa-v15_9x16_v1 | https://ecms.tadreb.live/p/whatsapp-messages?utm_source=tiktok&utm_medium=paid_video&utm_campaign=p7_traffic_owners_202611&utm_content=wa-v15_9x16_v1 |
+| tiktok | fees-v15_9x16_v1 | https://ecms.tadreb.live/p/fees-receipts?utm_source=tiktok&utm_medium=paid_video&utm_campaign=p7_traffic_owners_202611&utm_content=fees-v15_9x16_v1 |
+| tiktok | attend-v15_9x16_v1 | https://ecms.tadreb.live/p/attendance-reception?utm_source=tiktok&utm_medium=paid_video&utm_campaign=p7_traffic_owners_202611&utm_content=attend-v15_9x16_v1 |
+| tiktok | trial-v15_9x16_v1 | https://ecms.tadreb.live/?utm_source=tiktok&utm_medium=paid_video&utm_campaign=p7_traffic_owners_202611&utm_content=trial-v15_9x16_v1 |
+<!-- /gen:urls -->
+
+The month in the names is `202611` (the expected launch). Launching in another month: `CAMPAIGN_MONTH=yyyymm npx tsx
+scripts/campaign/docs.ts` regenerates every name and URL.
+
+## 8. The plan under 15,000 EGP a month
+
+**Planned spend 14,000 EGP a month** (the 1,000 EGP below the owner's ceiling absorbs the platforms' daily overspend:
+Google may spend up to 2× a day's budget but never more than 30.4× it in a month; Meta up to 75% more on a day, within
+7× a week). Every phase also keeps **10% unspent as reserve**. Projected: month 1 ≈ 13,984 EGP with every reserve spent
+(`check.ts` recomputes it and fails above 15,000). Set the hard caps on the platforms too: **Meta account spending limit**
+= the month's Meta share + 5%; Google: the daily budgets as below; TikTok: a lifetime budget per ad group.
+
+<!-- gen:budget -->
+| Phase | Platform | Campaign | Optimizes for | Share | Monthly EGP (of 14,000) | Daily EGP |
+|---|---|---|---|---|---|---|
+| weeks 1-2 | google | p7_leads_intent_202611 | Maximize clicks with a max CPC cap (no conversions yet); primary conversions generate_lead + sign_up | 40% | 5,600 | 185 |
+| weeks 1-2 | google | p7_leads_brand_202611 | Manual CPC or Maximize clicks | 5% | 700 | 25 |
+| weeks 1-2 | meta | p7_traffic_owners_202611 | Landing page views | 45% | 6,300 | 205 |
+| weeks 1-2 | reserve | — | — | 10% | 1,400 | — |
+| weeks 3-4 | google | p7_leads_intent_202611 | Maximize clicks → Maximize conversions once ≥ 15 conversions in 30 days | 35% | 4,900 | 160 |
+| weeks 3-4 | google | p7_leads_brand_202611 | Manual CPC | 5% | 700 | 25 |
+| weeks 3-4 | meta | p7_leads_owners_202611 | Lead (generate_lead) — conversion location: website | 30% | 4,200 | 140 |
+| weeks 3-4 | meta | p7_leads_retarget_202611 | Lead | 10% | 1,400 | 45 |
+| weeks 3-4 | tiktok | p7_traffic_owners_202611 | Landing page view | 10% | 1,400 | 45 |
+| weeks 3-4 | reserve | — | — | 10% | 1,400 | — |
+| month 2 | google | p7_leads_intent_202612 | Maximize conversions (or tCPA = the target CPL once stable) | 35% | 4,900 | 160 |
+| month 2 | google | p7_leads_brand_202612 | Manual CPC | 5% | 700 | 25 |
+| month 2 | meta | p7_leads_owners_202612 | Lead | 25% | 3,500 | 115 |
+| month 2 | meta | p7_leads_retarget_202612 | Lead | 10% | 1,400 | 45 |
+| month 2 | meta | p7_leads_teachers_202612 / p7_leads_lookalike_202612 / p7_leads_owners-en_202612 | Lead | 5% | 700 | 25 |
+| month 2 | tiktok | p7_traffic_owners_202612 | Landing page view | 10% | 1,400 | 45 |
+| month 2 | reserve | — | — | 10% | 1,400 | — |
+<!-- /gen:budget -->
+
+### 8.1 The phases
+
+- **Weeks 1–2 (learning, tracking proven):** Google Search (intent + brand) and ONE Meta prospecting ad set on the
+  Traffic objective optimized for landing page views — the cheapest event, it feeds the pixel and fills the retargeting
+  pools while the tracking is verified end to end (§9). Four Meta ads: `wa-v15`, `attend-v15`, `fees-img`, `trial-img`.
+  No TikTok, no retargeting yet.
+- **Weeks 3–4:** a NEW Meta campaign on the Leads objective (website, the Lead event = the console's leads), the
+  winning traffic ads + the website, portal and fees-video ads; the traffic campaign stops. Retargeting starts (pools
+  ≥ 100). Google keeps the converting ad groups. **TikTok test**: Traffic → landing page views, the four 9:16 15 s
+  videos, 10% of the month. TikTok sets a minimum daily budget per ad group (check the current figure in the account):
+  when the 10% is below it, spend the share as a lifetime-budget burst at that minimum, and when the share buys fewer
+  than 3 days, carry it to month 2 and run the two months' share as one burst.
+- **Month 2:** Google moves to Maximize conversions once it holds ≥ 15 conversions in 30 days; Meta keeps the three
+  best ads and adds one new creative a week; ONE 14-day test at a time inside 5%: the teachers audience, then the
+  lookalike (source ≥ 100), then English; TikTok continues only if its cost per lead stayed ≤ 2× Meta's (else its share
+  goes to Meta); the reserve goes to the winner by the scale rule.
+
+### 8.2 Learning-phase rules
+
+- A new ad set / campaign runs **7 days untouched** before it is judged: no edit of budget, bid, audience, placement or
+  ad. Changes are batched once a week (Sunday).
+- A budget change is **≤ 20% at a time**, at most every 3–4 days (more resets Meta's and TikTok's learning).
+- At this budget Meta will show «Learning limited» (it wants ≈ 50 optimization events a week per ad set): expected, not a
+  reason to edit. Judge on the console's numbers over 14 days.
+- Google: no bid-strategy change during the first 14 days; Smart Bidding (Maximize conversions) only with ≥ 15
+  conversions in 30 days; after a switch, 14 days untouched.
+- One Meta prospecting ad set, 3–5 ads in it; one TikTok ad group, 3–4 videos. Never duplicate an ad set to «restart»
+  it.
+
+### 8.3 Kill and scale rules
+
+Set **T = the target cost per lead** the owner accepts (what a lead is worth: the plan's price × the months a paying
+center stays × the share of leads that become paying centers — the owner's numbers, read from the console after the
+first weeks; no number is assumed here). Until T is known (weeks 1–2), judge on the proxies: CTR, cost per landing page
+view, the lead rate (leads ÷ landing page views).
+
+| When | Rule |
+|---|---|
+| An ad has spent **2 × T with no lead** (or, in weeks 1–2, its link CTR is under half the ad set's average after 2,000 impressions) | pause the ad |
+| A keyword has spent **1 × T with no conversion** and its search terms are off-intent | pause it; add the off-intent terms as negatives |
+| A keyword's search terms are off-intent at any spend | negative keyword the same day |
+| An ad set or ad group's **CPL ≤ T over 7 days with ≥ 3 leads** | raise its budget by 20% (every 3–4 days), from the reserve, never above the ceiling |
+| **CPL > 2 × T over 14 days** for a whole platform | cut its share to the minimum and move the money to the best platform |
+| TikTok after its test: **CPL > 2 × Meta's** | stop TikTok; the 10% goes to Meta |
+| An ad's frequency > 3 in 7 days (retargeting: > 6) | add a new creative from the kit |
+
+## 9. Measurement
+
+The source of truth is the console: platforms model and attribute by their own windows. The events (CONTRACTS «Phase 7
+— P7-B»): browser `page_view`, `view_content`, `contact` (a wa.me click), `generate_lead` (after consent, marketing
+pages only); server-only `sign_up`, `trial_start`, `purchase` (production invoices of signup centers, net of VAT).
+Meta and TikTok get each conversion from the browser AND the server with **one event id** (deduplicated); GA4 never
+gets an event twice.
+
+### 9.1 What each platform optimizes
+
+| Platform | Optimizes for | Reported (not optimized) |
+|---|---|---|
+| Meta, weeks 1–2 | Landing page views (Traffic objective) | PageView, ViewContent, Contact, Lead, CompleteRegistration, StartTrial, Purchase, Subscribe |
+| Meta, weeks 3+ | **Lead** (= generate_lead; conversion location: website) | the same |
+| Google Search | Clicks (weeks 1–2), then **conversions: generate_lead + sign_up** (primary) | purchase (secondary until ≥ 15 a month) |
+| TikTok | Landing page view (Traffic), later **Lead** if it gets volume | ViewContent, Contact, CompleteRegistration, StartTrial, Purchase |
+
+### 9.2 GA4 and the Google Ads import
+
+- GA4 property (Africa/Cairo, EGP), **web stream for `https://ecms.tadreb.live`**; create a **Measurement Protocol API
+  secret** in the stream; **enhanced measurement → Form interactions OFF** (the site sends its own lead event; GA4's
+  form_start / form_submit would add noise); data retention 14 months.
+- Key events: **generate_lead, sign_up, purchase** (Admin → Key events → New key event, by name, before launch).
+- **DebugView:** open `https://tagassistant.google.com`, connect `https://ecms.tadreb.live`, accept the cookie banner,
+  open a landing page, click the WhatsApp link, send a demo form → `page_view`, `whatsapp_click` and the server's
+  `generate_lead` reach the property (Admin → DebugView for the browser's; the Measurement Protocol events — lead,
+  sign_up, purchase — show in Reports → Realtime, they carry no debug flag). A lead without consent must send nothing.
+- **Google Ads:** link it to GA4 (GA4 Admin → Product links → Google Ads), turn **auto-tagging ON** (Ads → Admin →
+  Account settings), then Goals → Conversions → New conversion action → Import → Google Analytics 4 (web) →
+  **generate_lead, sign_up, purchase**. generate_lead (category «Submit lead form») and sign_up («Sign-up») primary,
+  count «One», click window 30 days; purchase («Purchase») secondary, count «Every», click window 90 days (a trial lasts
+  14 days). Attribution: data-driven. **The AW- id is for remarketing only:** never add a Google Ads conversion tag —
+  it would count the imported conversions twice. Imported conversions arrive with a delay of up to a day or more: never
+  judge yesterday.
+- Consent Mode v2 runs in «basic» mode (nothing before consent): Google does not model the non-consented, so its
+  numbers are lower than the console's.
+
+### 9.3 Meta
+
+- Events Manager → the dataset → **Test events** with the console's test code: one visit with consent shows PageView
+  from the browser AND the server with the same event id, marked «Deduplicated»; a demo form shows **Lead** twice
+  (browser + server) deduplicated; a signup on a test number shows CompleteRegistration and StartTrial (server only).
+- Overview → each event → «Event deduplication» and «Event match quality» (the server sends hashed email / phone only
+  with marketing consent, plus fbp / fbc / external_id and the live IP / user agent). Remove the test code after the
+  check (the console field «رمز الاختبار»), or the events stay test events.
+- Attribution setting: the default (7-day click, 1-day view); compare with the console weekly.
+
+### 9.4 TikTok
+
+- Events Manager → the pixel → **Test events** with the test code: ViewContent, Contact and Lead from the browser AND
+  the Events API with the same `event_id`; the page view from the browser only (`ttq.page()`); CompleteRegistration,
+  StartTrial and Purchase from the server only.
+  Diagnostics shows the deduplication. TikTok's current names are used: Lead (was SubmitForm), Purchase (was
+  CompletePayment).
+
+### 9.5 The KPIs, from the console
+
+The console's home page card **«حسب المصدر — آخر 30 يومًا»** (`https://admin.ecms.tadreb.live`): per channel (google,
+meta, tiktok, other, direct) the **العملاء المحتملون** (leads), **طلبات التسجيل** (signups), **المراكز المنشأة** (centers
+created) and **سددت الاشتراك** (paying). Every Sunday, with each platform's spend of the last 30 days:
+
+| KPI | = |
+|---|---|
+| CPL | spend ÷ leads (+ signups that left no lead) |
+| Cost per signup | spend ÷ signups |
+| Cost per center | spend ÷ centers created |
+| CAC | spend ÷ paying centers |
+| Lead → paying | paying ÷ leads, per channel |
+
+Per ad and keyword: the console's **العملاء المحتملون** and **طلبات التسجيل** lists filter and group by `utmCampaign`,
+`utmContent` (= the ad name), `utmSource`, `channel` and export to Excel — compare the ads there, not only in the
+platforms. The server's delivery to each vendor: `https://admin.ecms.tadreb.live/health` → «تتبّع الإعلانات» (sent,
+failed, retried, the last answer per provider, the queue, the CSP reports).
+
+## 10. Launch checklist
+
+Everything ships OFF: no vendor script and no server event until the ids are entered and the master switch is on.
+**Where:** `https://admin.ecms.tadreb.live` → «المحتوى» → «الموافقة والتحليلات» → tab **«التحليلات»** (platform owner
+only). Each vendor section has its id, its switch, its write-only secret («المفاتيح السرية»: shown only as «محفوظ»), a test
+code where the vendor has one, and its setup checklist.
+
+**Before any platform:**
+
+- [ ] The console lives on `admin.ecms.tadreb.live` (R2 done 2026-10-17).
+- [ ] The lawyer approved **consent v2** (the texts naming Google Analytics, Google Ads, Meta and TikTok), the cookie
+      and privacy policies; consent v2 is **published** (the tags refuse to load under v1).
+- [ ] The four landing pages are published (P7-E) and open without errors; the sales WhatsApp number answers.
+- [ ] Release R3 (tracking code) is deployed; `/health` → «تتبّع الإعلانات» shows the section.
+
+**Google (GA4 + Ads):**
+
+- [ ] GA4 property (Africa/Cairo, EGP), web stream `https://ecms.tadreb.live` → copy the **G- id** → «معرّف القياس».
+- [ ] Stream → Measurement Protocol API secrets → create → paste in **«GA4 Measurement Protocol API secret»** → «حفظ المفتاح».
+- [ ] Enhanced measurement: Form interactions **OFF**. Key events: generate_lead, sign_up, purchase.
+- [ ] Switch «إرسال الأحداث إلى Google Analytics» on.
+- [ ] Google Ads account in **EGP and Africa/Cairo** (set at creation, it cannot change), advertiser verification
+      started, billing set; link to GA4; **auto-tagging ON**; import the 3 key events (§9.2).
+- [ ] **AW- id** → «معرّف الحساب» (Google Ads section), switch «تحميل علامة Google Ads بعد موافقة الإعلانات» on —
+      remarketing only.
+- [ ] Domain: verify `tadreb.live` in Google Search Console with a **DNS TXT record in Cloudflare** (also helps the
+      advertiser verification and the site's SEO).
+- [ ] The two Search campaigns, the 8 ad groups, the keywords and negatives (Google Ads Editor imports the CSVs), the
+      assets; Final URL suffix per ad group (§7).
+
+**Meta:**
+
+- [ ] Business portfolio (Business Manager), ad account in **EGP / Africa/Cairo**, the Facebook Page and the Instagram
+      account linked, a payment method, the account spending limit (§8).
+- [ ] Events Manager → **dataset (Pixel)** → copy its id → «معرّف Meta Pixel».
+- [ ] Dataset → Settings → **Conversions API → a token generated through a system user** (Business settings → System
+      users, with the dataset assigned) → «Meta Conversions API token».
+- [ ] Dataset settings: **Automatic advanced matching OFF**, **Automatic event setup OFF** (the site sends its own
+      events; automatic matching would read form fields).
+- [ ] Business settings → Brand safety → **Domains → add `tadreb.live` → DNS TXT verification → the TXT record in
+      Cloudflare** (eTLD+1: the record goes on `tadreb.live`, not on `ecms.`).
+- [ ] Test events → copy the **TEST… code** → «رمز الاختبار» → check §9.3 → **delete the test code**.
+- [ ] Switch «إرسال الأحداث إلى Meta» on.
+- [ ] Campaigns named as §7, URL parameters field filled with the macro string (§7), the creatives of `meta/` in the zip.
+
+**TikTok:**
+
+- [ ] TikTok Business Center, ad account in **EGP / Africa/Cairo**, billing.
+- [ ] Events Manager → **Web events → set up a pixel → «Manually set up»** (not a partner, not automatic) → copy its id
+      (20 capital letters and digits) → «معرّف TikTok Pixel».
+- [ ] Pixel settings: **Automatic advanced matching OFF**; first-party cookies as default.
+- [ ] Pixel → Settings → **Events API → generate an access token** → «TikTok Events API access token».
+- [ ] **Domain verification**: the TXT record TikTok gives, in Cloudflare on `tadreb.live`.
+- [ ] Test events → the **TEST… code** → «رمز الاختبار» (TikTok section) → check §9.4 → **delete it**.
+- [ ] Switch «إرسال الأحداث إلى TikTok» on. «TikTok click ID» on in the ad's tracking settings (ttclid).
+
+**Then:**
+
+- [ ] **«تحميل أدوات الإعلانات في المتصفح» ON** (the master switch, `browserTags`; red outline, confirmation). The tags
+      load within 15 seconds, after the visitor's consent, on the marketing pages only (never `/signup`, the console,
+      the centers' sites, help or legal pages).
+- [ ] `https://admin.ecms.tadreb.live/health` → **«تتبّع الإعلانات»**: GA4, Meta and TikTok each «قُبل» > 0 and
+      «رُفض أو تعذّر» 0 after the test visits; no unexpected CSP report.
+- [ ] One end-to-end test per platform with a tagged URL from §7: the lead appears in the console with its
+      `utmSource` / `utmCampaign` / `utmContent` and the right channel in «حسب المصدر».
+- [ ] Launch week 1 (§8.1). Write T (§8.3) after the first 14 days.
+
+## 11. The owner's next steps
+
+1. Ask the lawyer to approve consent v2 and the cookie and privacy texts; publish consent v2.
+2. Create the accounts and ids (§10) and add the DNS TXT records for Meta, TikTok and Google on `tadreb.live` in
+   Cloudflare.
+3. Enter the ids, secrets and test codes in the console; verify with the test tools; delete the test codes; switch
+   «تحميل أدوات الإعلانات في المتصفح» on.
+4. Upload the kit (`ECMS-Pro-campaign-kit-<date>.zip`): Meta and TikTok creatives as files; Google: the images and
+   logos as assets (the videos go to YouTube only when a video campaign starts).
+5. Build the campaigns with the names, URLs and budgets of §5–§8; launch weeks 1–2; read the console every Sunday.
+
+## 12. Gates (how this kit is verified)
+
+- `scripts/campaign/check.ts`: the RSA counts and limits, every Meta / TikTok / Google asset limit, the MSA lint and the
+  claims guard over every visible text, the UTM rules of every URL, the keywords against the negatives, the budget
+  arithmetic, the CSVs (RFC 4180, headers, cells) equal to what `docs.ts` generates; `--kit`: every expected creative
+  rendered and passing its spec. `scripts/test/campaign.spec.ts` runs the same checks (but the kit's) in vitest.
+- `render.ts`: every file's spec (§3) and the manifest.
+- Looked at: every static, and frames of every video (the samples of `.tmp/campaign/work/samples/`).

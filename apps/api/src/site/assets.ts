@@ -5,6 +5,13 @@
  *  - the Rubik woff2 subset each language's page preloads, read from site.css's `./media/…` URLs;
  *  - the SPA's `index.html`, read once: the Phase 3 fallback answers its identical bytes (no-cache, no CSP header) for
  *    an unpublished center or a render exception on a center path;
+ *  - Phase 7 (P7-B, additive): the SRI of site.js (sha384 of the bytes, `integrity` on its <script>) and the browser tags'
+ *    bootstrap `site-tags.js` (an Angular global entry like site.js), linked as `/site-tags.js?v=<sha8>` with its SRI —
+ *    site.js injects it only after consent on a tag page;
+ *  - Phase 7 (P7-Q): when the build also holds them under their content's address (`site-<sha8>.js`,
+ *    `site-tags-<sha8>.js`: scripts/site-bundles.mjs, run by the web build and release.sh), those are linked instead of
+ *    `?v=` — an address always answers the bytes its SRI names, even while scripts/deploy.sh has switched the web
+ *    directory and this process (of the release before) still renders; without them (a bare `ng build`) `?v=` as before;
  *  - Phase 3 (S2, additive): the center sites' own stylesheet `center.css` (hashed the same way, `/center.css?v=<sha8>`)
  *    and the woff2 file each center font pair's body text preloads per language, read from center.css's `./media/…`
  *    URLs (site-kit/themes/center.ts CENTER_FONT_FILES). The platform's `urls` are unchanged.
@@ -26,6 +33,19 @@ export function resolveWebDist(configured: string | undefined, here = dirname(fi
 }
 
 const sha8 = (buf: Buffer): string => createHash('sha256').update(buf).digest('hex').slice(0, 8);
+
+/**
+ * A site bundle's URL: its content-addressed copy (`/site-<sha8>.js`, scripts/site-bundles.mjs) when the build holds it
+ * with the same bytes, else `/site.js?v=<sha8>`.
+ */
+function bundleUrl(dir: string | null, file: string, buf: Buffer): string {
+  const h = sha8(buf);
+  const addressed = file.replace(/\.js$/, `-${h}.js`);
+  const copy = read(dir, addressed);
+  return copy && copy.equals(buf) ? `/${addressed}` : `/${file}?v=${h}`;
+}
+/** Subresource Integrity of a file's bytes (`sha384-<base64>`). */
+export const sri = (buf: Buffer): string => `sha384-${createHash('sha384').update(buf).digest('base64')}`;
 
 function read(dir: string | null, file: string): Buffer | null {
   if (!dir) return null;
@@ -73,13 +93,18 @@ export function centerAssets(dir: string | null, js: string): CenterAssetUrls {
 export function loadWebAssets(dir: string | null): WebAssets {
   const css = read(dir, 'site.css');
   const js = read(dir, 'site.js');
+  const tags = read(dir, 'site-tags.js');
   const cssText = css?.toString('utf8') ?? '';
   const fonts: SiteAssetUrls['fonts'] = {};
   const ar = fontUrl(cssText, 'arabic');
   const en = fontUrl(cssText, 'latin');
   if (ar) fonts.ar = ar;
   if (en) fonts.en = en;
-  const urls: SiteAssetUrls = { css: css ? `/site.css?v=${sha8(css)}` : '/site.css', js: js ? `/site.js?v=${sha8(js)}` : '/site.js', fonts };
+  const urls: SiteAssetUrls = {
+    css: css ? `/site.css?v=${sha8(css)}` : '/site.css', js: js ? bundleUrl(dir, 'site.js', js) : '/site.js', fonts,
+    ...(js ? { jsIntegrity: sri(js) } : {}),
+    ...(tags ? { tagsJs: bundleUrl(dir, 'site-tags.js', tags), tagsJsIntegrity: sri(tags) } : {}),
+  };
   return { urls, spaIndex: read(dir, 'index.html'), dir, center: centerAssets(dir, urls.js) };
 }
 

@@ -129,10 +129,6 @@ const EnvSchema = z.object({
 
   /* ---- Phase 7 P7-A (docs/PHASE7-PLAN.md §0.1, §A.1); every key optional: without them the deployment behaves as before ---- */
   /**
-   * development only: a comma list of RESERVED_SLUGS the console may still provision (`alnour`: the showcase's
-   * «مركز النور التعليمي», docs/PHASE7-PLAN.md §D). Ignored unless NODE_ENV=development; refused in production.
-   */
-  /**
    * The platform console's own host (`admin.ecms.tadreb.live`; the local door `admin.ecms.localhost`): the console API
    * and SPA answer there, and the platform host keeps only the marketing site's endpoints (core/tenancy/host.ts
    * classifyRequest surfaces). Unset = today's behaviour (the console under PLATFORM_HOST/admin): the code-level
@@ -145,10 +141,28 @@ const EnvSchema = z.object({
    * as well (surface `both`), and ecms-site never emits a browser tag (consoleIsolated).
    */
   CONSOLE_ALSO_ON_PLATFORM: flag(false),
+  /**
+   * development only: a comma list of RESERVED_SLUGS the console may still provision (`alnour`: the showcase's
+   * «مركز النور التعليمي», docs/PHASE7-PLAN.md §D). Ignored unless NODE_ENV=development; refused in production.
+   */
   DEV_ALLOW_RESERVED_SLUGS: optionalText.refine(
     (v) => v === undefined || v.split(',').map((s) => s.trim()).filter(Boolean).every((s) => /^[a-z][a-z0-9-]{2,30}$/.test(s)),
     'DEV_ALLOW_RESERVED_SLUGS: comma-separated center slugs',
   ),
+
+  /* ---- Phase 7 P7-B (tracking; docs/PHASE7-PLAN.md §B.1). Meta's Conversions API reuses WA_GRAPH_URL / WA_GRAPH_VERSION. */
+  /** GA4 Measurement Protocol (https in production; a fake in tests) */
+  GA4_MP_URL: z.string().url().default('https://www.google-analytics.com/mp/collect'),
+  /** TikTok Events API v1.3 (https in production; a fake in tests) */
+  TIKTOK_EVENTS_URL: z.string().url().default('https://business-api.tiktok.com/open_api/v1.3/event/track/'),
+
+  /* ---- Phase 7 P7-C (media platform) */
+  /**
+   * where the seed's media files are (cli/cms-sync's media step, `--media-dir`; scripts/media-ship.sh fills
+   * /var/lib/ecms/seed-media on production). The fresh-DB seed (cms/seed/seed.ts) imports the manifest's media only when
+   * it is set.
+   */
+  CMS_SEED_MEDIA_DIR: optionalText,
 }).superRefine((e, ctx) => {
   if (e.NODE_ENV === 'production' && !e.LMS_API_URL.startsWith('https://')) {
     ctx.addIssue({ code: 'custom', path: ['LMS_API_URL'], message: 'LMS_API_URL must be https in production' });
@@ -191,7 +205,7 @@ const EnvSchema = z.object({
     ctx.addIssue({ code: 'custom', path: [e.MEDIA_S3_KEY ? 'MEDIA_S3_SECRET' : 'MEDIA_S3_KEY'], message: 'MEDIA_S3_KEY and MEDIA_S3_SECRET go together' });
   }
   if (e.NODE_ENV === 'production') {
-    for (const key of ['MEDIA_S3_ENDPOINT', 'MEDIA_CDN_BASE', 'WA_GRAPH_URL'] as const) {
+    for (const key of ['MEDIA_S3_ENDPOINT', 'MEDIA_CDN_BASE', 'WA_GRAPH_URL', 'GA4_MP_URL', 'TIKTOK_EVENTS_URL'] as const) {
       const v = e[key];
       if (v && !v.startsWith('https://')) ctx.addIssue({ code: 'custom', path: [key], message: `${key} must be https in production` });
     }

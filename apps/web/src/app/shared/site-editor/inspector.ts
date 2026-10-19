@@ -6,7 +6,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiDataList, TuiDropdown, TuiError, TuiIcon, TuiInput, TuiLabel, TuiTextfield } from '@taiga-ui/core';
 import { TuiChevron, TuiSegmented, TuiSelect, TuiSwitch, TuiTabs } from '@taiga-ui/kit';
 import {
-  ANCHOR_RE, CMS_SLUG_RE, SECTION_BACKGROUNDS, SECTION_SPACINGS, TID, type AnySection, type BlockField, type CmsPageKind, type Lang,
+  ANCHOR_RE, CMS_SLUG_RE, SECTION_BACKGROUNDS, SECTION_SPACINGS, TID, blockWhenHolds, type AnySection, type BlockField, type CmsPageKind, type Lang,
 } from '@ecms/shared';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { LabelPipe } from '../../core/i18n/pipes';
@@ -65,7 +65,10 @@ const FIXED_SLUG_KINDS: ReadonlySet<string> = new Set<CmsPageKind>(['home', 'sys
             @switch (tab()) {
               @case ('content') {
                 @for (f of fields(); track f.key) {
-                  <ecms-inspector-field [field]="f" [value]="data()[f.key]" [path]="[f.key]" [ctx]="fieldCtx()" (fieldChange)="onField($event)" />
+                  <!-- Phase 7: a field that depends on a sibling's value (BlockField.when) shows only while it applies -->
+                  @if (shown(f)) {
+                    <ecms-inspector-field [field]="f" [value]="data()[f.key]" [path]="[f.key]" [ctx]="fieldCtx()" (fieldChange)="onField($event)" />
+                  }
                 }
               }
               @case ('design') {
@@ -238,6 +241,8 @@ export class Inspector {
   protected readonly variant = computed(() => (this.section() ? variantOf(this.section()!, this.catalog) : null));
   protected readonly data = computed(() => (this.section()?.data ?? {}) as Record<string, unknown>);
   protected readonly fields = computed<BlockField[]>(() => (this.block() ? visibleFields(this.block()!.fields, this.variant()) : []));
+  /** Phase 7: whether a field's sibling condition holds for the section's data (BlockField.when) */
+  protected readonly shown = (f: BlockField): boolean => blockWhenHolds(f.when, this.data());
   protected readonly variantLabel = computed(() => {
     const b = this.block();
     const v = b?.variants.find((x) => x.value === this.variant());

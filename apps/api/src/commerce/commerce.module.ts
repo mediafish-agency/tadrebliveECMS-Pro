@@ -5,6 +5,7 @@ import { PlatformModule } from '../platform/platform.module.js';
 import { PublicIntakeController } from './analytics/intake.controller.js';
 import { AnalyticsRelay } from './analytics/relay.js';
 import { RumService } from './analytics/rum.js';
+import { ServerEvents } from './analytics/server-events.js';
 import { HandoffController, HandoffService } from './handoff/handoff.js';
 import { CommerceJobs } from './jobs.js';
 import { PublicLeadsController } from './leads/leads.controller.js';
@@ -56,10 +57,10 @@ import { CenterSubscriptionController, PlatformSubscriptionsController } from '.
   ],
   providers: [
     PlansService, PlanHooks, LeadHooks, LeadsService, OdooService, OtpService, SignupService, SignupConfigService, FindCenterService, HandoffService, AnalyticsRelay,
-    RumService, LifecycleService, MetricsService, RetentionService, CommerceJobs,
+    ServerEvents, RumService, LifecycleService, MetricsService, RetentionService, CommerceJobs,
     InvoiceIssuerRef, SubscriptionBilling, SubscriptionReminders, LifecycleKicks, LifecyclePaymentSink,
     { provide: SUBSCRIPTION_PAYMENT_SINK, useExisting: LifecyclePaymentSink },
   ],
-  exports: [OdooService, OtpService, SignupService, AnalyticsRelay, LifecycleService, SUBSCRIPTION_PAYMENT_SINK, LifecyclePaymentSink],
+  exports: [OdooService, OtpService, SignupService, AnalyticsRelay, ServerEvents, LifecycleService, SUBSCRIPTION_PAYMENT_SINK, LifecyclePaymentSink],
 })
 export class CommerceModule {}

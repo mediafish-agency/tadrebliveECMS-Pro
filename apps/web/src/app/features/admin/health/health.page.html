@@ -167,4 +167,42 @@
       </div>
     </section>
   }
+  @if (tracking(); as tr) {
+    <section class="card" [attr.data-testid]="TID.health('tracking')">
+      <header class="section-header">
+        <span class="section-icon"><tui-icon icon="@tui.radar" /></span>
+        <h2>{{ 'platform.health.tracking.title' | transloco }}</h2>
+      </header>
+      <p class="hint">{{ 'platform.health.tracking.since' | transloco: { at: (tr.since | appDate: 'datetime') } }}</p>
+      <div class="table-wrap stack-sm">
+        <table class="simple">
+          <thead><tr>
+            <th>{{ 'platform.health.tracking.provider' | transloco }}</th><th class="num">{{ 'platform.health.tracking.sent' | transloco }}</th>
+            <th class="num">{{ 'platform.health.tracking.failed' | transloco }}</th><th class="num">{{ 'platform.health.tracking.retried' | transloco }}</th>
+            <th>{{ 'platform.health.tracking.last' | transloco }}</th>
+          </tr></thead>
+          <tbody>
+            @for (p of tr.providers; track p.provider) {
+              <tr>
+                <td><bdi dir="ltr">{{ ('platform.health.tracking.p.' + p.provider) | transloco }}</bdi></td>
+                <td class="num">{{ p.sent | num }}</td>
+                <td class="num">{{ p.failed | num }}</td>
+                <td class="num">{{ p.retried | num }}</td>
+                <td class="num">@if (p.lastAt) { <bdi dir="ltr">{{ p.lastStatus ?? '—' }}</bdi> · {{ p.lastAt | appDate: 'datetime' }} } @else { — }</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <p class="hint">{{ 'platform.health.tracking.queue' | transloco: { pending: (tr.pending | num), dropped: (tr.dropped | num) } }}</p>
+      <h3 class="sub">{{ 'platform.health.tracking.csp' | transloco: { n: (tr.csp.reports | num) } }}</h3>
+      @if (tr.csp.top.length) {
+        <ul class="csp" role="list">
+          @for (c of tr.csp.top; track c.key) { <li><bdi dir="ltr" class="mono">{{ c.key }}</bdi> <span class="num">{{ c.count | num }}</span></li> }
+        </ul>
+      } @else {
+        <p class="hint">{{ 'platform.health.tracking.cspNone' | transloco }}</p>
+      }
+    </section>
+  }
 </div>

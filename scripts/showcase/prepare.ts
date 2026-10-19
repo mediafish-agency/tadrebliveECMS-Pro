@@ -1,0 +1,217 @@
+/**
+ * From captures to the seed's media (docs/SHOWCASE.md «prepare», docs/PHASE7-PLAN.md §C.5, §D):
+ *
+ *  1. every shot PNG (.tmp/showcase/shots/<view>/index.json) and every clip poster goes through the console's own
+ *     preparation — apps/web/src/app/shared/site-editor/image-prepare.ts `prepareMedia()`, bundled with esbuild and run
+ *     in Google Chrome — so the files are exactly what an upload in the console would send: the original (≤ 2560 px,
+ *     WebP), the WebP variants w640 / w1280 / w1920 and the 1200 × 630 JPEG Open Graph crop;
+ *  2. every clip MP4 (.tmp/showcase/clips/encoded.json) goes through the API's `checkMediaVideo()` (its blanked bytes
+ *     are the file shipped);
+ *  3. each file is written once as `<sha256>.<ext>` to .tmp/showcase/out/ (files no item names any more are removed);
+ *  4. each item's ADDRESS comes from the API's own checks (`checkMediaImage(original).bytes` / `checkMediaVideo(mp4)
+ *     .bytes`, sha256), and `apps/api/src/cms/seed/media/manifest.ts` is written sorted by key, then validated with
+ *     `seedManifestProblems()` (any problem: exit 1);
+ *  5. .tmp/showcase/contact-sheet.html shows everything for a review.
+ *
+ *   npx tsx scripts/showcase/prepare.ts
+ */
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { relative, resolve } from 'node:path';
+import { build } from 'esbuild';
+import { chromium, type Page } from '@playwright/test';
+import { checkMediaImage } from '../../apps/api/src/core/media/image.js';
+import { checkMediaVideo } from '../../apps/api/src/core/media/video.js';
+import { seedManifestProblems, type SeedMediaFile, type SeedMediaItem, type SeedMediaView } from '../../apps/api/src/cms/seed/media/types.js';
+import { mediaKey } from '../../e2e/showcase/shots.js';
+import { OUT, ROOT, readFacts } from '../../e2e/showcase/lib/world.js';
+
+const FILES = resolve(OUT, 'out');
+const MANIFEST = resolve(ROOT, 'apps/api/src/cms/seed/media/manifest.ts');
+const VIEWS: readonly SeedMediaView[] = ['ar-desk', 'en-desk', 'ar-phone', 'en-phone'];
+
+interface ShotRecord { key: string; view: SeedMediaView; file: string; alt: { ar: string; en: string } }
+interface ClipEntry { name: string; device: 'desk' | 'phone'; alt: { ar: string; en: string } }
+interface Prepared { field: 'original' | 'w640' | 'w1280' | 'w1920' | 'og'; type: string; width: number; height: number; b64: string }
+
+const sha256 = (b: Buffer | Uint8Array) => createHash('sha256').update(b).digest('hex');
+const EXT: Record<string, string> = { 'image/webp': 'webp', 'image/png': 'png', 'image/jpeg': 'jpg', 'video/mp4': 'mp4' };
+
+/** Write a file content-addressed (once) and describe it for the manifest. */
+function store(field: SeedMediaFile['field'], bytes: Buffer, type: string): SeedMediaFile {
+  const sha = sha256(bytes);
+  const file = `${sha}.${EXT[type] ?? 'bin'}`;
+  const path = resolve(FILES, file);
+  if (!existsSync(path)) writeFileSync(path, bytes);
+  return { field, file, sha256: sha, bytes: bytes.length };
+}
+
+/** The console's image-prepare.ts as one browser script (window.ShowcasePrepare.prepareMedia). */
+async function preparer(): Promise<string> {
+  const r = await build({
+    entryPoints: [resolve(ROOT, 'apps/web/src/app/shared/site-editor/image-prepare.ts')], bundle: true, format: 'iife',
+    globalName: 'ShowcasePrepare', platform: 'browser', target: 'es2022', write: false, logLevel: 'silent', legalComments: 'none',
+  });
+  return r.outputFiles[0]!.text;
+}
+
+/**
+ * The page side of prepareImage, as plain text added to the bundle (a function written here would be rewritten by the
+ * TypeScript loader with helpers the page does not have).
+ */
+const RUNNER = `
+window.ShowcasePrepareRun = async function (b64) {
+  var bytes = Uint8Array.from(atob(b64), function (c) { return c.charCodeAt(0); });
+  var m = await window.ShowcasePrepare.prepareMedia(new Blob([bytes], { type: 'image/png' }), null, document);
+  async function enc(blob) {
+    var buf = new Uint8Array(await blob.arrayBuffer()), s = '';
+    for (var i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
+  var out = [{ field: 'original', type: m.original.blob.type, width: m.original.width, height: m.original.height, b64: await enc(m.original.blob) }];
+  for (var j = 0; j < m.variants.length; j++) {
+    var v = m.variants[j];
+    out.push({ field: 'w' + v.width, type: v.blob.type, width: v.width, height: v.height, b64: await enc(v.blob) });
+  }
+  out.push({ field: 'og', type: m.og.blob.type, width: m.og.width, height: m.og.height, b64: await enc(m.og.blob) });
+  return out;
+};`;
+
+/** prepareMedia() of a PNG, in Chrome: every file it makes, as the console's upload would send them. */
+async function prepareImage(page: Page, png: Buffer): Promise<Prepared[]> {
+  return page.evaluate('window.ShowcasePrepareRun(' + JSON.stringify(png.toString('base64')) + ')') as Promise<Prepared[]>;
+}
+
+function imageItem(key: string, prepared: Prepared[], alt: { ar: string; en: string }, capture: SeedMediaItem['capture']): SeedMediaItem {
+  const original = prepared.find((p) => p.field === 'original')!;
+  const originalBytes = Buffer.from(original.b64, 'base64');
+  const check = checkMediaImage(originalBytes);
+  if (!check.ok) throw new Error(`${key}: the API refuses the original (${check.reason})`);
+  const files = prepared.map((p) => store(p.field, Buffer.from(p.b64, 'base64'), p.type));
+  return { key, kind: 'image', sha256: sha256(check.bytes), width: original.width, height: original.height, alt, files, capture };
+}
+
+function ts(items: SeedMediaItem[]): string {
+  const body = items.map((it) => `  ${JSON.stringify(it)},`).join('\n');
+  return `/**
+ * The seed's media manifest (docs/PHASE7-PLAN.md §C.5; the shapes are ./types.ts). GENERATED by the showcase pipeline
+ * (scripts/showcase/prepare.ts, docs/SHOWCASE.md), sorted by key — do not edit by hand. The files it names are not in
+ * git: scripts/media-ship.sh copies them to the server's media directory, and cli/cms-sync's media step imports them.
+ * Items: ${items.length} (${items.filter((i) => i.kind === 'image').length} pictures, ${items.filter((i) => i.kind === 'video').length} clips), captured on «مركز النور التعليمي» (fictitious data).
+ */
+import type { SeedMediaItem } from './types.js';
+
+export const SEED_MEDIA: readonly SeedMediaItem[] = [
+${body}
+];
+`;
+}
+
+function contactSheet(items: SeedMediaItem[]): string {
+  const rel = (f: string) => relative(OUT, resolve(FILES, f));
+  const thumb = (it: SeedMediaItem) => it.files.find((f) => f.field === 'w640') ?? it.files.find((f) => f.field === 'original')!;
+  const byKey = new Map(items.map((i) => [i.key, i]));
+  const groups = new Map<string, SeedMediaItem[]>();
+  for (const it of items) {
+    const g = it.key.split('.').slice(0, 2).join('.');
+    if (!groups.has(g)) groups.set(g, []);
+    groups.get(g)!.push(it);
+  }
+  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  const card = (it: SeedMediaItem) => {
+    const total = it.files.reduce((a, f) => a + f.bytes, 0);
+    const media = it.kind === 'video'
+      ? `<video src="${rel(it.files[0]!.file)}" poster="${rel(thumb(byKey.get(it.posterKey!)!).file)}" muted loop playsinline controls preload="none"></video>`
+      : `<a href="${rel(it.files.find((f) => f.field === 'original')!.file)}"><img src="${rel(thumb(it).file)}" loading="lazy" alt="${esc(it.alt.en)}"></a>`;
+    return `<figure>${media}<figcaption><b>${esc(it.key)}</b><span>${it.width}×${it.height}${it.durationMs ? ` · ${(it.durationMs / 1000).toFixed(1)} s` : ''} · ${(total / 1024).toFixed(0)} KB</span>
+<span dir="rtl">${esc(it.alt.ar)}</span><span>${esc(it.alt.en)}</span></figcaption></figure>`;
+  };
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Showcase contact sheet</title><style>
+:root{color-scheme:light dark;--bg:#f6f5f2;--fg:#1d1d1f;--mut:#6b6b70;--card:#fff;--line:#e3e1dc}
+@media (prefers-color-scheme:dark){:root{--bg:#141416;--fg:#eee;--mut:#9a9aa0;--card:#1e1e22;--line:#2c2c31}}
+body{margin:0;padding:24px 16px;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,"Noto Sans Arabic",sans-serif}
+h1{margin:0 0 4px;font-size:22px}h2{margin:28px 0 10px;font-size:16px;border-bottom:1px solid var(--line);padding-bottom:6px}
+.meta{color:var(--mut);margin:0 0 12px}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+figure{margin:0;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+img,video{display:block;width:100%;height:190px;object-fit:contain;background:#ddd}
+figcaption{display:grid;gap:3px;padding:8px 10px 10px;font-size:12px}figcaption b{font-size:12.5px;word-break:break-all}figcaption span{color:var(--mut)}
+</style></head><body><h1>ECMS Pro showcase — contact sheet</h1>
+<p class="meta">${items.length} items · ${items.filter((i) => i.kind === 'image').length} pictures · ${items.filter((i) => i.kind === 'video').length} clips · anchor ${esc(items[0]?.capture.anchor ?? '')} · commit ${esc(items[0]?.capture.commit ?? '')} · fictitious data («مركز النور التعليمي»)</p>
+${[...groups.entries()].map(([g, list]) => `<h2>${esc(g)} (${list.length})</h2><div class="grid">${list.map(card).join('\n')}</div>`).join('\n')}
+</body></html>`;
+}
+
+async function main(): Promise<void> {
+  const facts = readFacts();
+  mkdirSync(FILES, { recursive: true });
+  const capture = (shot: string, view: SeedMediaView) => ({ shot, view, commit: facts.commit, anchor: facts.anchor });
+  const browser = await chromium.launch({ channel: 'chrome' });
+  const page = await browser.newPage();
+  await page.setContent('<!doctype html><html><head><meta charset="utf-8"></head><body></body></html>');
+  await page.addScriptTag({ content: `${await preparer()}\n${RUNNER}` });
+  const items: SeedMediaItem[] = [];
+
+  for (const view of VIEWS) {
+    const index = resolve(OUT, 'shots', view, 'index.json');
+    if (!existsSync(index)) continue;
+    const records = JSON.parse(readFileSync(index, 'utf8')) as ShotRecord[];
+    for (const r of records) {
+      const png = readFileSync(resolve(OUT, 'shots', view, r.file));
+      items.push(imageItem(mediaKey(r.key, view), await prepareImage(page, png), r.alt, capture(r.key, view)));
+    }
+    console.log(`${view}: ${records.length} pictures`);
+  }
+
+  const encodedPath = resolve(OUT, 'clips', 'encoded.json');
+  if (existsSync(encodedPath)) {
+    const clips = JSON.parse(readFileSync(resolve(OUT, 'clips', 'index.json'), 'utf8')) as ClipEntry[];
+    const encoded = new Set((JSON.parse(readFileSync(encodedPath, 'utf8')) as { name: string }[]).map((e) => e.name));
+    for (const c of clips.filter((x) => encoded.has(x.name))) {
+      const view: SeedMediaView = c.device === 'phone' ? 'ar-phone' : 'ar-desk';
+      const posterKey = `clip.${c.name}.poster.${c.device}.ar`;
+      const poster = readFileSync(resolve(OUT, 'clips', `${c.name}.poster.png`));
+      items.push(imageItem(posterKey, await prepareImage(page, poster), c.alt, capture(`clip.${c.name}`, view)));
+      const mp4 = readFileSync(resolve(OUT, 'clips', `${c.name}.mp4`));
+      const check = checkMediaVideo(mp4);
+      if (!check.ok) throw new Error(`clip ${c.name}: the API refuses it (${check.reason})`);
+      if (check.video.audio) throw new Error(`clip ${c.name}: a loop has no audio track`);
+      if (check.video.durationMs > 20_000) throw new Error(`clip ${c.name}: a loop runs 20 s at most`);
+      const file = store('video', check.bytes, 'video/mp4');
+      items.push({
+        key: `clip.${c.name}.${c.device}.ar`, kind: 'video', sha256: sha256(check.bytes), width: check.video.width, height: check.video.height,
+        durationMs: check.video.durationMs, posterKey, alt: c.alt, files: [file], capture: capture(`clip.${c.name}`, view),
+      });
+    }
+    console.log(`clips: ${clips.filter((x) => encoded.has(x.name)).length}`);
+  }
+  await browser.close();
+
+  items.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  const problems = seedManifestProblems(items);
+  if (problems.length) {
+    console.error(problems.join('\n'));
+    process.exit(1);
+  }
+  // every file named exists with its sha256
+  for (const it of items) for (const f of it.files) {
+    const b = readFileSync(resolve(FILES, f.file));
+    if (sha256(b) !== f.sha256 || b.length !== f.bytes) throw new Error(`${it.key}: ${f.file} does not match`);
+  }
+  // the directory holds this manifest's files only (an earlier generation's leftovers would be shipped by mistake)
+  const named = new Set(items.flatMap((i) => i.files.map((f) => f.file)));
+  let pruned = 0;
+  for (const f of readdirSync(FILES)) if (!named.has(f)) { unlinkSync(resolve(FILES, f)); pruned++; }
+  if (pruned) console.log(`out/: ${pruned} file(s) of an earlier generation removed`);
+  writeFileSync(MANIFEST, ts(items));
+  writeFileSync(resolve(OUT, 'contact-sheet.html'), contactSheet(items));
+  const bytes = items.flatMap((i) => i.files).reduce((a, f) => a + f.bytes, 0);
+  const unique = new Set(items.flatMap((i) => i.files.map((f) => f.file))).size;
+  console.log(`manifest: ${items.length} items (${items.filter((i) => i.kind === 'image').length} pictures, ${items.filter((i) => i.kind === 'video').length} clips), ${unique} files, ${(bytes / 1048576).toFixed(1)} MB`);
+  console.log(`  ${relative(ROOT, MANIFEST)}\n  ${relative(ROOT, resolve(OUT, 'contact-sheet.html'))}\n  ${relative(ROOT, FILES)}/ (${statSync(FILES).isDirectory() ? 'ok' : '?'})`);
+}
+
+main().catch((e: unknown) => {
+  console.error(e);
+  process.exit(1);
+});

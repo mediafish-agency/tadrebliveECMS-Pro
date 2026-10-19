@@ -1,0 +1,251 @@
+/**
+ * The kit's gates (docs/CAMPAIGNS.md §12):
+ *  - copy: Google RSA counts (15 headlines ≤ 30, 4 descriptions ≤ 90, paths ≤ 15, counted in Unicode code points,
+ *    distinct, no «!»), Meta headline ≤ 40 / description ≤ 30, TikTok ad text ≤ 100, Google assets' limits;
+ *  - language and claims: no colloquial word or «Avoid» term of docs/ARABIC-STYLE.md in any visible Arabic text
+ *    (the keywords may be colloquial), Western digits only, no superlative / testimonial / customer-count wording, and
+ *    every number one of the owner's (14 days, 1,140 / 11,400 EGP, 10 months, 80 mm, A4);
+ *  - UTM: every ready URL on ecms.tadreb.live, an allowed landing, the convention's source / medium / campaign /
+ *    content / term; Meta ad names = utm_content;
+ *  - keywords: no duplicate, every ad group with keywords, no negative that blocks a keyword;
+ *  - budget: every phase's shares sum to 100%, the month's projected spend under the 15,000 EGP ceiling;
+ *  - CSVs: docs/campaigns/*.csv parse (RFC 4180), their headers, a cell per column, and they equal what docs.ts
+ *    generates (and so do the generated blocks of docs/CAMPAIGNS.md);
+ *  - `--kit`: the rendered kit's manifest — every expected file present and passing its spec check.
+ *
+ *   npx tsx scripts/campaign/check.ts [--kit]
+ */
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import {
+  AD_GROUPS, BUDGET, BUDGET_PLAN, CAMPAIGN_RE, CONTENT_RE, CTWA_GREETING, GOOGLE_ASSETS, KEYWORDS, MEDIUMS, META_ADS, META_COPY, NEGATIVES, RSA_LIMITS,
+  SITE, SOURCES, TIKTOK_ADS, daily, urlTable, type Medium, type Source,
+} from './copy.js';
+import { CSV_HEADERS, csvFiles, differences, len, parseCsv } from './docs.js';
+import { COMMON, CONCEPTS, CUTS, KIT, ROOT } from './kit.js';
+
+/* ------------------------------------------------------------------------------------------------ the visible texts */
+
+export interface Text { where: string; lang: 'ar' | 'en'; text: string }
+
+export function visibleTexts(): Text[] {
+  const t: Text[] = [];
+  const add = (where: string, lang: 'ar' | 'en', text: string | undefined) => { if (text) t.push({ where, lang, text }); };
+  for (const c of CONCEPTS) for (const l of ['ar', 'en'] as const) {
+    add(`kit ${c.id} headline`, l, c.headline[l]);
+    add(`kit ${c.id} benefit`, l, c.benefit[l]);
+    add(`kit ${c.id} chip`, l, c.chip?.[l]);
+  }
+  for (const [k, v] of Object.entries(COMMON)) if (typeof v !== 'string') for (const l of ['ar', 'en'] as const) add(`kit common.${k}`, l, v[l]);
+  for (const c of CUTS) for (const l of c.langs) for (const s of c.scenes) {
+    if (s.kind === 'hook') { add(`video ${c.concept} ${c.seconds}s hook`, l, s.title[l]); add(`video ${c.concept} ${c.seconds}s hook sub`, l, s.sub?.[l]); }
+    if (s.kind === 'pic') for (const cp of s.caps) add(`video ${c.concept} ${c.seconds}s caption`, l, cp.text[l]);
+  }
+  for (const [k, v] of Object.entries(META_COPY)) for (const l of ['ar', 'en'] as const) for (const f of ['primary', 'headline', 'description'] as const) add(`meta ${k} ${f}`, l, v[l][f]);
+  for (const l of ['ar', 'en'] as const) add('meta click-to-WhatsApp greeting', l, CTWA_GREETING[l]);
+  for (const g of AD_GROUPS) {
+    g.headlines.forEach((h, i) => add(`rsa ${g.id} headline ${i + 1}`, g.lang, h));
+    g.descriptions.forEach((d, i) => add(`rsa ${g.id} description ${i + 1}`, g.lang, d));
+    g.paths.forEach((p, i) => add(`rsa ${g.id} path${i + 1}`, g.lang, p));
+  }
+  for (const a of GOOGLE_ASSETS) { add(`google ${a.kind}`, a.lang, a.text); if (a.kind !== 'snippet') { add(`google ${a.kind} line1`, a.lang, a.line1); add(`google ${a.kind} line2`, a.lang, a.line2); } }
+  for (const a of TIKTOK_ADS) add(`tiktok ${a.name}`, a.lang, a.text);
+  return t;
+}
+
+/* ------------------------------------------------------------------------------------------------ language and claims */
+
+/** docs/ARABIC-STYLE.md: the colloquial words (rule 1) and the glossary's «Avoid» terms that are never right. */
+const COLLOQUIAL = ['مش', 'ده', 'دي', 'اللي', 'عايز', 'لسه', 'إيه', 'فين', 'كده', 'دلوقتي', 'النهارده', 'بكرة', 'امبارح', 'تاني', 'تانية', 'عشان', 'علشان', 'مفيش', 'خلاص', 'برضه', 'كمان', 'إزاي', 'زي', 'بتاع', 'هيتم', 'بيتم', 'ياريت', 'معلش'];
+const AVOID = ['سنتر', 'السنتر', 'سناتر', 'السناتر', 'سيستم', 'السيستم', 'الموبايل', 'موبايل', 'الجوال', 'الباسورد', 'الكورس', 'الكورسات', 'كورس', 'اللينك', 'اللوجو', 'السيرفر', 'الباركود', 'الكيوسك', 'غايب', 'ميعاد', 'الامتحان', 'كارنيه', 'الكارنيه', 'بيزنس', 'الشات', 'رسايل', 'الليدز'];
+const HAMZA = ['اضافة', 'الغاء', 'اعادة', 'ارسال', 'الارسال', 'اعدادات', 'انشاء', 'اخرى', 'اكثر', 'اقل', 'الى', 'اذا', 'ايضا', 'إستيراد', 'إشتراك', 'إختيار', 'إستخدام'];
+const AR = '\\u0600-\\u06FF';
+const word = (w: string) => new RegExp(`(?<![${AR}])(?:[وفبلك]{0,2})${w}(?![${AR}])`, 'u');
+const bare = (w: string) => new RegExp(`(?<![${AR}])${w}(?![${AR}])`, 'u');
+
+/** Wording the owner forbids: superlatives, rankings, testimonials, customer counts, guarantees. */
+const FORBIDDEN = [/#\s?1\b/i, /رقم\s?1/, /الأفضل/, /أفضل/, /الأول في/, /\bbest\b/i, /\bleading\b/i, /number one/i, /\bno\.?\s?1\b/i, /آلاف/, /مئات/, /\bthousands\b/i, /\bhundreds\b/i, /عملاؤنا|عملائنا/, /\bour customers\b/i, /يثق بنا|موثوق من/, /trusted by/i, /مضمون|نضمن/, /guarantee/i, /\bfree forever\b/i, /مجاني مدى الحياة/];
+
+/** The only numbers a visible text may carry (the owner's facts). */
+const NUMBERS = new Set(['14', '1,140', '11,400', '10', '80', '4']);
+
+export function languageProblems(): string[] {
+  return visibleTexts().flatMap(textProblems);
+}
+
+/** One visible text against the style guide and the claims rules. */
+export function textProblems(t: Text): string[] {
+  const p: string[] = [];
+  {
+    if (t.lang === 'ar') {
+      for (const w of COLLOQUIAL) if ((['مش', 'ده', 'دي', 'زي'].includes(w) ? bare(w) : word(w)).test(t.text)) p.push(`${t.where}: colloquial «${w}» in «${t.text}»`);
+      for (const w of AVOID) if (word(w).test(t.text)) p.push(`${t.where}: «${w}» is an Avoid term (docs/ARABIC-STYLE.md) in «${t.text}»`);
+      for (const w of HAMZA) if (bare(w).test(t.text)) p.push(`${t.where}: hamza «${w}» in «${t.text}»`);
+    }
+    if (/[٠-٩۰-۹]/.test(t.text)) p.push(`${t.where}: Arabic-Indic digits (use Western digits) in «${t.text}»`);
+    for (const re of FORBIDDEN) if (re.test(t.text)) p.push(`${t.where}: forbidden claim wording ${re} in «${t.text}»`);
+    for (const n of t.text.match(/\d[\d,]*(?:\.\d+)?/g) ?? []) if (!NUMBERS.has(n)) p.push(`${t.where}: the number ${n} is not one of the owner's facts («${t.text}»)`);
+  }
+  return p;
+}
+
+/* ------------------------------------------------------------------------------------------------ lengths */
+
+export function lengthProblems(): string[] {
+  const p: string[] = [];
+  for (const g of AD_GROUPS) {
+    if (g.headlines.length !== RSA_LIMITS.headlines) p.push(`rsa ${g.id}: ${g.headlines.length} headlines, want ${RSA_LIMITS.headlines}`);
+    if (g.descriptions.length !== RSA_LIMITS.descriptions) p.push(`rsa ${g.id}: ${g.descriptions.length} descriptions, want ${RSA_LIMITS.descriptions}`);
+    g.headlines.forEach((h, i) => { if (len(h) > RSA_LIMITS.headline) p.push(`rsa ${g.id} headline ${i + 1}: ${len(h)} > ${RSA_LIMITS.headline} «${h}»`); if (h.includes('!')) p.push(`rsa ${g.id} headline ${i + 1}: «!» is not allowed in a headline`); });
+    g.descriptions.forEach((d, i) => { if (len(d) > RSA_LIMITS.description) p.push(`rsa ${g.id} description ${i + 1}: ${len(d)} > ${RSA_LIMITS.description} «${d}»`); });
+    g.paths.forEach((x, i) => { if (len(x) > RSA_LIMITS.path) p.push(`rsa ${g.id} path${i + 1}: ${len(x)} > ${RSA_LIMITS.path}`); if (/\s/.test(x)) p.push(`rsa ${g.id} path${i + 1}: no spaces in a display path`); });
+    const seen = new Set<string>();
+    for (const h of g.headlines) { const k = h.toLowerCase(); if (seen.has(k)) p.push(`rsa ${g.id}: duplicate headline «${h}»`); seen.add(k); }
+    if (!KEYWORDS.some((k) => k.group === g.id)) p.push(`rsa ${g.id}: no keyword`);
+  }
+  for (const [k, v] of Object.entries(META_COPY)) for (const l of ['ar', 'en'] as const) {
+    if (len(v[l].headline) > 40) p.push(`meta ${k} ${l} headline: ${len(v[l].headline)} > 40`);
+    if (len(v[l].description) > 30) p.push(`meta ${k} ${l} description: ${len(v[l].description)} > 30`);
+    if (len(v[l].primary) > 600) p.push(`meta ${k} ${l} primary text: ${len(v[l].primary)} > 600`);
+  }
+  for (const a of TIKTOK_ADS) if (len(a.text) > 100 || len(a.text) < 12) p.push(`tiktok ${a.name}: ad text ${len(a.text)} characters (12–100)`);
+  for (const a of GOOGLE_ASSETS) {
+    if (len(a.text) > a.limit) p.push(`google ${a.kind} «${a.text}»: ${len(a.text)} > ${a.limit}`);
+    const lineMax = a.kind === 'sitelink' ? 35 : a.kind === 'price' ? 25 : Infinity;
+    for (const line of [a.line1, a.line2]) if (line && a.kind !== 'snippet' && len(line) > lineMax) p.push(`google ${a.kind} «${a.text}» line «${line}»: ${len(line)} > ${lineMax}`);
+  }
+  return p;
+}
+
+/* ------------------------------------------------------------------------------------------------ UTM */
+
+export const ALLOWED_PATHS = new Set(['/', '/pricing', '/signup', '/demo', '/p/whatsapp-messages', '/p/attendance-reception', '/p/fees-receipts', '/p/center-website'].flatMap((x) => [x, x === '/' ? '/en' : `/en${x}`]));
+const MEDIUM_OF: Record<Source, Medium[]> = { facebook: ['paid_social'], instagram: ['paid_social'], google: ['cpc'], tiktok: ['paid_video'] };
+
+export function utmProblems(): string[] {
+  const p: string[] = [];
+  const site = new URL(SITE);
+  for (const r of urlTable()) {
+    const where = `${r.platform} ${r.adOrGroup} (${r.campaign})`;
+    if (!CAMPAIGN_RE.test(r.campaign)) p.push(`${where}: campaign name outside p7_<objective>_<audience>_<yyyymm>`);
+    if (!CONTENT_RE.test(r.content)) p.push(`${where}: utm_content «${r.content}» outside <creative>_<ratio>_v<n>`);
+    if (r.url.startsWith('https://wa.me/')) continue; // Click-to-WhatsApp: no site URL
+    let u: URL;
+    try { u = new URL(r.url.replace('{keyword}', 'k')); } catch { p.push(`${where}: not a URL`); continue; }
+    if (u.origin !== site.origin) p.push(`${where}: not on ${site.origin}`);
+    if (!ALLOWED_PATHS.has(u.pathname)) p.push(`${where}: ${u.pathname} is not a campaign destination`);
+    const q = u.searchParams;
+    const src = q.get('utm_source') as Source;
+    if (!SOURCES.includes(src)) p.push(`${where}: utm_source ${src}`);
+    if (!MEDIUMS.includes(q.get('utm_medium') as Medium) || !MEDIUM_OF[src]?.includes(q.get('utm_medium') as Medium)) p.push(`${where}: utm_medium ${q.get('utm_medium')} for ${src}`);
+    if (q.get('utm_campaign') !== r.campaign) p.push(`${where}: utm_campaign differs`);
+    if (q.get('utm_content') !== r.content) p.push(`${where}: utm_content differs`);
+    if (r.platform === 'google' ? !r.url.endsWith('&utm_term={keyword}') : q.has('utm_term')) p.push(`${where}: utm_term`);
+    for (const k of q.keys()) if (!['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'].includes(k)) p.push(`${where}: unexpected parameter ${k}`);
+  }
+  const names = new Set<string>();
+  for (const a of META_ADS) { const k = `${a.campaign}|${a.name}`; if (names.has(k)) p.push(`meta: ad ${a.name} twice in ${a.campaign}`); names.add(k); }
+  const files = new Set(parseCsv(csvFiles().get('creatives.csv')!).slice(1).map((r) => r[0]!.split('/').pop()!));
+  for (const a of META_ADS) for (const f of a.assets) if (!files.has(f)) p.push(`meta ${a.name}: asset ${f} is not in the kit`);
+  for (const a of TIKTOK_ADS) if (!files.has(a.asset)) p.push(`tiktok ${a.name}: asset ${a.asset} is not in the kit`);
+  return p;
+}
+
+/* ------------------------------------------------------------------------------------------------ keywords */
+
+const tokens = (s: string) => s.toLowerCase().split(/\s+/).filter(Boolean);
+function containsPhrase(text: string, phrase: string): boolean {
+  const a = tokens(text);
+  const b = tokens(phrase);
+  for (let i = 0; i + b.length <= a.length; i++) if (b.every((w, j) => a[i + j] === w)) return true;
+  return false;
+}
+
+export function keywordProblems(): string[] {
+  const p: string[] = [];
+  const seen = new Set<string>();
+  for (const k of KEYWORDS) {
+    const id = `${k.group}|${k.match}|${k.text}`;
+    if (seen.has(id)) p.push(`keyword ${k.text} (${k.match}) twice in ${k.group}`);
+    seen.add(id);
+    if (!AD_GROUPS.some((g) => g.id === k.group)) p.push(`keyword ${k.text}: no ad group ${k.group}`);
+    for (const n of NEGATIVES) if (containsPhrase(k.text, n.text)) p.push(`negative «${n.text}» blocks the keyword «${k.text}»`);
+  }
+  const negSeen = new Set<string>();
+  for (const n of NEGATIVES) { if (negSeen.has(n.text)) p.push(`negative «${n.text}» twice`); negSeen.add(n.text); }
+  return p;
+}
+
+/* ------------------------------------------------------------------------------------------------ budget */
+
+export function budgetProblems(): string[] {
+  const p: string[] = [];
+  for (const phase of ['weeks 1-2', 'weeks 3-4', 'month 2'] as const) {
+    const sum = BUDGET_PLAN.filter((b) => b.phase === phase).reduce((a, b) => a + b.share, 0);
+    if (Math.abs(sum - 1) > 1e-9) p.push(`budget ${phase}: shares sum to ${(sum * 100).toFixed(1)}%`);
+  }
+  const dailyOf = (phase: string, withReserve: boolean) => BUDGET_PLAN.filter((b) => b.phase === phase && (withReserve || b.platform !== 'reserve')).reduce((a, b) => a + daily(b.share), 0);
+  // month 1: 14 days of weeks 1–2, the rest of the month at weeks 3–4 — even with every reserve spent
+  const month1 = 14 * dailyOf('weeks 1-2', true) + (BUDGET.daysPerMonth - 14) * dailyOf('weeks 3-4', true);
+  const month2 = BUDGET.daysPerMonth * dailyOf('month 2', true);
+  if (month1 > BUDGET.ceiling) p.push(`budget month 1 projects ${Math.round(month1)} EGP > ${BUDGET.ceiling}`);
+  if (month2 > BUDGET.ceiling) p.push(`budget month 2 projects ${Math.round(month2)} EGP > ${BUDGET.ceiling}`);
+  if (BUDGET.planned >= BUDGET.ceiling) p.push('the planned spend must stay under the ceiling');
+  return p;
+}
+
+export function projectedSpend(): { month1: number; month2: number } {
+  const dailyOf = (phase: string) => BUDGET_PLAN.filter((b) => b.phase === phase).reduce((a, b) => a + daily(b.share), 0);
+  return { month1: Math.round(14 * dailyOf('weeks 1-2') + (BUDGET.daysPerMonth - 14) * dailyOf('weeks 3-4')), month2: Math.round(BUDGET.daysPerMonth * dailyOf('month 2')) };
+}
+
+/* ------------------------------------------------------------------------------------------------ CSVs */
+
+export function csvProblems(): string[] {
+  const p: string[] = [];
+  for (const [name, header] of Object.entries(CSV_HEADERS)) {
+    const path = resolve(ROOT, 'docs/campaigns', name);
+    if (!existsSync(path)) { p.push(`docs/campaigns/${name} is missing`); continue; }
+    let rows: string[][];
+    try { rows = parseCsv(readFileSync(path, 'utf8')); } catch (e) { p.push(`docs/campaigns/${name}: ${(e as Error).message}`); continue; }
+    if (rows[0]?.join(',') !== header.join(',')) p.push(`docs/campaigns/${name}: header ${rows[0]?.join(',')}`);
+    rows.slice(1).forEach((r, i) => { if (r.length !== header.length) p.push(`docs/campaigns/${name} row ${i + 2}: ${r.length} cells, want ${header.length}`); });
+    if (rows.length < 2) p.push(`docs/campaigns/${name}: no rows`);
+  }
+  for (const d of differences()) p.push(`${d} differs from what scripts/campaign/docs.ts generates`);
+  return p;
+}
+
+/* ------------------------------------------------------------------------------------------------ the rendered kit */
+
+export function kitProblems(): string[] {
+  const p: string[] = [];
+  const path = resolve(KIT, 'manifest.json');
+  if (!existsSync(path)) return ['.tmp/campaign/kit/manifest.json is missing (run scripts/campaign/run.sh)'];
+  const rows = JSON.parse(readFileSync(path, 'utf8')) as { file: string; checks: string }[];
+  const byFile = new Map(rows.map((r) => [r.file, r]));
+  for (const r of parseCsv(csvFiles().get('creatives.csv')!).slice(1)) {
+    const f = r[0]!;
+    const m = byFile.get(f);
+    if (!m) p.push(`kit: ${f} was not rendered`);
+    else if (m.checks !== 'ok') p.push(`kit: ${f}: ${m.checks}`);
+    else if (!existsSync(resolve(KIT, f))) p.push(`kit: ${f} is in the manifest but not on disk`);
+  }
+  return p;
+}
+
+export function allProblems(kit: boolean): string[] {
+  return [...lengthProblems(), ...languageProblems(), ...utmProblems(), ...keywordProblems(), ...budgetProblems(), ...csvProblems(), ...(kit ? kitProblems() : [])];
+}
+
+function main(): void {
+  const kit = process.argv.includes('--kit');
+  const p = allProblems(kit);
+  const counts = { rsa: AD_GROUPS.length, headlines: AD_GROUPS.reduce((a, g) => a + g.headlines.length, 0), keywords: KEYWORDS.length, negatives: NEGATIVES.length, metaAds: META_ADS.length, tiktokAds: TIKTOK_ADS.length, urls: urlTable().length };
+  const spend = projectedSpend();
+  console.log(`checked: ${counts.rsa} RSAs (${counts.headlines} headlines), ${counts.keywords} keywords, ${counts.negatives} negatives, ${counts.metaAds} Meta ads, ${counts.tiktokAds} TikTok ads, ${counts.urls} URLs; projected spend month 1 ${spend.month1} EGP, month 2 ${spend.month2} EGP (ceiling ${BUDGET.ceiling})${kit ? '; the kit manifest' : ''}`);
+  if (p.length) { console.error(`${p.length} problem(s):\n  ${p.join('\n  ')}`); process.exit(1); }
+  console.log('all campaign checks pass');
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === resolve(ROOT, 'scripts/campaign/check.ts')) main();

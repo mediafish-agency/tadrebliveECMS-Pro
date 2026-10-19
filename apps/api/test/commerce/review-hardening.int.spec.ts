@@ -77,7 +77,7 @@ describe.skipIf(!h.up)('review hardening (integration)', () => {
     let relay: AnalyticsRelay;
 
     beforeAll(async () => {
-      await putSetting('analytics', { ga4Id: 'G-REVIEW123', pixelId: '1234567890', ga4Enabled: true, metaEnabled: true }, platformDb());
+      await putSetting('analytics', { ...DEFAULT_PLATFORM_SETTINGS.analytics, ga4Id: 'G-REVIEW123', pixelId: '1234567890', ga4Enabled: true, metaEnabled: true }, platformDb());
       await writePlatformSecret('ga4.api_secret', 'ga4-secret-value', platformDb());
       await writePlatformSecret('meta.capi_token', 'meta-token-value', platformDb());
       relay = h.app.get(AnalyticsRelay);
@@ -101,7 +101,7 @@ describe.skipIf(!h.up)('review hardening (integration)', () => {
 
     it('no query string or fragment reaches GA4 or Meta', async () => {
       const out = await collect(CONSENT_ALL);
-      expect(out.map((s) => s.url.split('?')[0])).toEqual(['https://www.google-analytics.com/mp/collect', 'https://graph.facebook.com/v21.0/1234567890/events']);
+      expect(out.map((s) => s.url.split('?')[0])).toEqual(['https://www.google-analytics.com/mp/collect', 'https://graph.facebook.com/v26.0/1234567890/events']);
       const text = JSON.stringify(out.map((s) => s.body));
       expect(text).not.toContain('01012345678');
       expect(text).not.toContain('victim');
@@ -117,9 +117,9 @@ describe.skipIf(!h.up)('review hardening (integration)', () => {
       expect((sent[0]!.body['events'] as { params: Record<string, unknown> }[])[0]!.params['page_referrer']).toBeUndefined();
     });
 
-    it('the stored consent decides: no cookie → nothing; analytics only → GA4, never Meta', async () => {
+    it('the stored consent decides: no cookie → nothing; analytics only → GA4, never Meta; marketing only → Meta, never GA4', async () => {
       expect(await collect(null)).toEqual([]);
-      expect(await collect('ecms_consent=v1.01.1791000000')).toEqual([]);
+      expect((await collect('ecms_consent=v1.01.1791000000')).map((s) => s.url.split('?')[0])).toEqual(['https://graph.facebook.com/v26.0/1234567890/events']);
       expect(await collect('ecms_consent=garbage')).toEqual([]);
       expect((await collect(CONSENT_ANALYTICS)).map((s) => s.url.split('?')[0])).toEqual(['https://www.google-analytics.com/mp/collect']);
       // the body's own refusal still wins over the cookie

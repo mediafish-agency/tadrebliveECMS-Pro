@@ -7,9 +7,12 @@
  *  - an alt text change of a used item bumps the epoch (purge after commit);
  *  - the YouTube poster: fetched once from i.ytimg.com (a fake fetch here), stripped, stored as `youtube_poster`; a
  *    video section saved without a poster gets it, and the editor gets the changed draft back; a fetch failure is
- *    502 cms_poster_unavailable and never fails the save.
+ *    502 cms_poster_unavailable and never fails the save;
+ *  - Phase 7 videos: the checked MP4 stored with its duration and poster (the poster counts as used), refused files and
+ *    posters, the kind filter, PATCH of the poster; importPrepared (cms-sync's write) creates, keeps, revives.
  */
 import { removeTestFilesDir, TEST_FILES_DIR } from '../cms/cms-test-env.js';
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { HttpException } from '@nestjs/common';
@@ -20,7 +23,9 @@ import { GlobalsService } from '../../src/cms/globals.service.js';
 import { registerCmsHooks } from '../../src/cms/hooks.js';
 import { PagesService } from '../../src/cms/pages.service.js';
 import { PostsService } from '../../src/cms/posts.service.js';
-import { MediaService, mediaUsage, type UploadedParts } from '../../src/core/media/media.service.js';
+import { MediaService, mediaUsage, prepareVideo, videoItem, type UploadedParts } from '../../src/core/media/media.service.js';
+import { writeMediaFiles } from '../../src/core/media/storage.js';
+import { runInPlatformTx } from '../../src/core/tenancy/tenant-context.js';
 import { setPosterFetchForTests } from '../../src/core/media/youtube.js';
 import type { AuthUser } from '../../src/core/tenancy/tenant-context.js';
 import { cmsMedia } from '../../src/db/platform.schema.js';
@@ -162,6 +167,78 @@ describe('usage, delete, alt text', () => {
     const all = await as(() => media.list());
     expect(all.map((x) => x.id)).toEqual([...all.map((x) => x.id)].sort((a, b) => b - a));
     expect((await as(() => media.list(undefined, one.id))).every((x) => x.id < one.id)).toBe(true);
+  });
+});
+
+describe('videos (Phase 7)', () => {
+  const VIDEO = fixture('video-meta.mp4');
+  const LOOP = fixture('video-loop.mp4');
+  const poster = () => as(() => media.upload(parts({ original: png(64, 36) }), JSON.stringify({ alt: L('غلاف', 'Poster') })));
+
+  it('stores the checked MP4 (metadata blanked) as p/<aa>/<sha>-<w>.mp4 with its duration and poster; the same video is the same item', async (t) => {
+    need(t);
+    const p = await poster();
+    const v = await as(() => media.uploadVideo(parts({ video: VIDEO }), JSON.stringify({ alt: L('مسح البطاقة', 'A card scan'), posterMediaId: p.id })));
+    expect(v).toMatchObject({ kind: 'video', mime: 'video/mp4', width: 64, height: 36, durationMs: 1000, posterMediaId: p.id, source: 'upload', ogVariant: null, alt: L('مسح البطاقة', 'A card scan') });
+    expect(v.variants).toEqual([expect.objectContaining({ w: 64, h: 36, mime: 'video/mp4', audio: false, codec: expect.stringMatching(/^avc1\./), path: `/files/p/${v.sha256.slice(0, 2)}/${v.sha256}-64.mp4` })]);
+    const stored = readFileSync(fileOf(v.variants[0]!.path));
+    expect(stored.length).toBe(VIDEO.length);
+    expect(stored.includes(Buffer.from('secret title'))).toBe(false);
+    expect(createHash('sha256').update(stored).digest('hex')).toBe(v.sha256);
+    const again = await as(() => media.uploadVideo(parts({ video: VIDEO }), JSON.stringify({ alt: L('آخر', 'Other'), posterMediaId: p.id })));
+    expect(again.id).toBe(v.id);
+    // the poster is in use while the video lives
+    expect((await mediaUsage(db, [p.id])).get(p.id)).toBe(1);
+    expect(await apiErr(as(() => media.remove(p.id)))).toMatchObject({ status: 409, code: 'cms_media_in_use' });
+    // the kind filter of the picker
+    expect((await as(() => media.list(undefined, undefined, 'video'))).map((x) => x.id)).toContain(v.id);
+    expect((await as(() => media.list(undefined, undefined, 'video'))).every((x) => x.kind === 'video')).toBe(true);
+    expect((await as(() => media.list(undefined, undefined, 'image'))).some((x) => x.id === v.id)).toBe(false);
+    // the video gone, its poster may go
+    await as(() => media.remove(v.id));
+    expect(existsSync(fileOf(v.variants[0]!.path))).toBe(false);
+    expect((await mediaUsage(db, [p.id])).get(p.id) ?? 0).toBe(0);
+  });
+
+  it('refuses what is not a usable video, a missing or wrong poster, and a file over 10 MB', async (t) => {
+    need(t);
+    const p = await poster();
+    const meta = JSON.stringify({ alt: L('x', 'x'), posterMediaId: p.id });
+    expect(await apiErr(as(() => media.uploadVideo(parts({ video: fixture('video-tail.mp4') }), meta)))).toMatchObject({ status: 422, code: 'cms_media_invalid', details: { field: 'video', reason: 'layout' } });
+    expect(await apiErr(as(() => media.uploadVideo(parts({ video: png(10, 10) }), meta)))).toMatchObject({ code: 'cms_media_invalid', details: { reason: 'type' } });
+    expect(await apiErr(as(() => media.uploadVideo({}, meta)))).toMatchObject({ code: 'cms_media_invalid', details: { field: 'video', reason: 'required' } });
+    expect(await apiErr(as(() => media.uploadVideo(parts({ video: Buffer.concat([LOOP, Buffer.alloc(10 * 1024 * 1024)]) }), meta)))).toMatchObject({ status: 413, code: 'cms_media_too_large', details: { maxBytes: 10 * 1024 * 1024 } });
+    expect(await apiErr(as(() => media.uploadVideo(parts({ video: LOOP }), JSON.stringify({ alt: L('x', 'x') }))))).toMatchObject({ code: 'cms_media_invalid', details: { field: 'meta' } });
+    expect(await apiErr(as(() => media.uploadVideo(parts({ video: LOOP }), JSON.stringify({ alt: L('x', 'x'), posterMediaId: 999_999 }))))).toMatchObject({ code: 'cms_media_invalid', details: { reason: 'posterMediaId' } });
+    const v = await as(() => media.uploadVideo(parts({ video: LOOP }), meta));
+    // a video is never a poster
+    expect(await apiErr(as(() => media.uploadVideo(parts({ video: fixture('video-av.mp4') }), JSON.stringify({ alt: L('x', 'x'), posterMediaId: v.id }))))).toMatchObject({ details: { reason: 'posterMediaId' } });
+    // PATCH: another poster for the video; never for an image, never a video, never itself
+    const p2 = await poster().then(() => as(() => media.upload(parts({ original: png(32, 18) }), JSON.stringify({ alt: L('غلاف ٢', 'Poster 2') }))));
+    expect(await as(() => media.update(v.id, { posterMediaId: p2.id }))).toMatchObject({ posterMediaId: p2.id });
+    expect(await apiErr(as(() => media.update(p2.id, { posterMediaId: p.id })))).toMatchObject({ code: 'cms_media_invalid' });
+    expect(await apiErr(as(() => media.update(v.id, { posterMediaId: v.id })))).toMatchObject({ code: 'cms_media_invalid' });
+  });
+
+  it('importPrepared (cms-sync): create, the live item as it is, a deleted one revived — inside the caller’s transaction', async (t) => {
+    need(t);
+    const p = await poster();
+    const prepared = videoItem(prepareVideo(fixture('video-av.mp4')));
+    await writeMediaFiles(prepared.files);
+    const first = await as(() => runInPlatformTx((tx) => media.importPrepared(prepared, { alt: L('صوت', 'Sound'), posterMediaId: p.id }, 'cms_sync', tx)));
+    expect(first.action).toBe('create');
+    expect(first.row).toMatchObject({ kind: 'video', source: 'cms_sync', posterMediaId: p.id, durationMs: expect.any(Number) });
+    const live = await as(() => runInPlatformTx((tx) => media.importPrepared(prepared, { alt: L('آخر', 'Other') }, 'cms_sync', tx)));
+    expect(live).toMatchObject({ action: 'existing', row: { id: first.row.id, alt: L('صوت', 'Sound') } });
+    await as(() => media.remove(first.row.id));
+    // a rolled-back import leaves the row deleted (the files are content-addressed: harmless)
+    await expect(as(() => runInPlatformTx(async (tx) => {
+      await media.importPrepared(prepared, { alt: L('ب', 'b'), posterMediaId: p.id }, 'cms_sync', tx);
+      throw new Error('rollback');
+    }))).rejects.toThrow('rollback');
+    expect((await db.select().from(cmsMedia).where(eq(cmsMedia.id, first.row.id)))[0]!.deletedAt).not.toBeNull();
+    const back = await as(() => runInPlatformTx((tx) => media.importPrepared(prepared, { alt: L('عاد', 'Back'), posterMediaId: p.id }, 'cms_sync', tx)));
+    expect(back).toMatchObject({ action: 'revive', row: { id: first.row.id, alt: L('عاد', 'Back'), deletedAt: null } });
   });
 });
 

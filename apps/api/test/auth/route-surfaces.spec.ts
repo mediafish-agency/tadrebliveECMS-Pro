@@ -67,13 +67,13 @@ describe('route surfaces (Phase 7)', () => {
   it('the marketing host after the move answers ONLY public routes: every non-public route is a 404 there', () => {
     const site = routes.filter((r) => answersAt(r, 'site'));
     expect(site.filter((r) => !r.isPublic).map(routeKey)).toEqual([]);
-    // the whole list, reviewed: the marketing endpoints, the beacons and webhooks, boot, the form token, health, and
-    // the draft preview for one release (old share links, §A.4)
+    // the whole list, reviewed: the marketing endpoints, the beacons and webhooks, boot, the form token, health (the
+    // draft preview's one release for old share links is over: P7-Q dropped it, §A.4)
     expect(site.map(routeKey)).toEqual([
-      'GET /__preview/:token',
       'GET /api/boot',
       'POST /api/public/billing/odoo-events',
       'POST /api/public/collect',
+      'POST /api/public/csp-report',
       'POST /api/public/find-center/start',
       'POST /api/public/find-center/verify',
       'GET /api/public/form-token',
@@ -95,10 +95,10 @@ describe('route surfaces (Phase 7)', () => {
     ]);
   });
 
-  it('every API route that answers there is inside Caddy\'s marketing allowlist (MARKETING_API_PATHS); the rest is the preview or /internal', () => {
+  it('every API route that answers there is inside Caddy\'s marketing allowlist (MARKETING_API_PATHS); the rest is /internal', () => {
     for (const r of routes.filter((x) => answersAt(x, 'site'))) {
       const p = samplePath(r.path);
-      const ok = p.startsWith('/api/') ? matchesAnyPath(MARKETING_API_PATHS, p) : p.startsWith('/__preview/') || p.startsWith('/internal/');
+      const ok = p.startsWith('/api/') ? matchesAnyPath(MARKETING_API_PATHS, p) : p.startsWith('/internal/');
       expect(ok, routeKey(r)).toBe(true);
     }
     // and the allowlist lets through no route that the API would not answer there anyway, but public ones

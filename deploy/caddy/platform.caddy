@@ -114,9 +114,18 @@
 (platform_marketing) {
 	vars ecms_surface marketing
 	import common
-	import preview {args[0]}
 	import files {args[3]}
 	import downloads {args[4]}
+
+	# The draft preview lives on the console's host only (Phase 7, P7-Q: the one release of old share links is over; the
+	# API refuses it on this surface too): an old link here is Caddy's plain 404 — never the API, ecms-site or the access log.
+	@oldPreview path /__preview/*
+	log_skip @oldPreview
+	handle @oldPreview {
+		header Cache-Control "no-store"
+		header X-Robots-Tag "noindex, nofollow"
+		respond 404
+	}
 
 	# No service worker on this origin: a registration fetches its script with `Service-Worker: script` (a worker would
 	# outlive the page and intercept the signup wizard). Whatever the path; before every route that can answer a script

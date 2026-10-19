@@ -50,7 +50,31 @@ export function isWhatsAppHref(href: string): boolean {
   return host !== null && WA_HOSTS.has(host);
 }
 
-/** Images in Markdown may only be uploaded files (`/files/…`, no traversal, no query). */
+/**
+ * Images in Markdown (and every image the renderers write) may only be uploaded IMAGE files: `/files/…` ending in
+ * `.png` / `.jpg` / `.webp` (Phase 7: since the library also holds `.mp4` videos, an image path must be an image), no
+ * traversal, no query.
+ */
 export function isAllowedImageSrc(src: string | null | undefined): boolean {
-  return typeof src === 'string' && /^\/files\/[A-Za-z0-9/_.-]{1,300}$/.test(src) && !src.includes('..');
+  return typeof src === 'string' && /^\/files\/[A-Za-z0-9/_.-]{1,300}\.(?:png|jpe?g|webp)$/.test(src) && !src.includes('..');
+}
+
+/** An uploaded video file (`/files/….mp4`): what a `<video><source>` may point at (Phase 7). */
+export function isAllowedVideoSrc(src: string | null | undefined): boolean {
+  return typeof src === 'string' && /^\/files\/[A-Za-z0-9/_.-]{1,300}\.mp4$/.test(src) && !src.includes('..');
+}
+
+/**
+ * Phase 7 Markdown figures (docs/PHASE7-PLAN.md §C.3): an image alone in its paragraph is a `<figure>` whose caption is
+ * the image's title — `![alt](/files/… "caption")`; a title of `"browser: caption"` / `"phone: caption"` also puts the
+ * picture in that device frame (an empty caption after the colon: the frame alone).
+ */
+export const MD_FIGURE_FRAMES = ['browser', 'phone'] as const;
+export type MdFigureFrame = (typeof MD_FIGURE_FRAMES)[number];
+
+/** A Markdown image title → its frame and its caption (`"phone: The portal"` → phone, «The portal»). */
+export function parseFigureTitle(title: string | null | undefined): { frame: MdFigureFrame | null; caption: string } {
+  const t = (title ?? '').trim();
+  const m = /^(browser|phone):\s*(.*)$/s.exec(t);
+  return m ? { frame: m[1] as MdFigureFrame, caption: m[2]!.trim() } : { frame: null, caption: t };
 }

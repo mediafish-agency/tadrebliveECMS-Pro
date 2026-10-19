@@ -41,6 +41,12 @@ export const CHROME = {
   after: l('مع {{product}}', 'With {{product}}'),
   step: l('الخطوة {{n}}', 'Step {{n}}'),
   playVideo: l('تشغيل الفيديو: {{title}}', 'Play the video: {{title}}'),
+  /** Phase 7: the loop clip's toggle (site.js shows it; without JS the native controls do) */
+  clipPlay: l('تشغيل المقطع', 'Play the clip'),
+  clipPause: l('إيقاف المقطع مؤقتًا', 'Pause the clip'),
+  /** the breadcrumb of a feature page (BreadcrumbList JSON-LD) */
+  homeCrumb: l('الرئيسية', 'Home'),
+  featuresCrumb: l('المزايا', 'Features'),
   yes: l('متاح', 'Included'),
   no: l('غير متاح', 'Not included'),
   partial: l('جزئي', 'Partly'),
@@ -134,9 +140,10 @@ export const CHROME = {
   /* consent (docs/design/copy/consent.md; the editable texts are cms_globals.consent_texts) */
   consentRegion: l('موافقة ملفات تعريف الارتباط', 'Cookie consent'),
   consentTitle: l('ملفات تعريف الارتباط', 'Cookies'),
+  // consent v2 (Phase 7, DEFAULT_CONSENT_TEXTS_VERSION): the texts name every vendor; the published copy is the CMS's
   consentBody: l(
-    'نستخدم ملفات تعريف الارتباط الضرورية لتشغيل الموقع. وبموافقتك نستخدم أيضًا ملفات لقياس استخدام الموقع وتحسينه، وأخرى لقياس نتائج إعلاناتنا. يمكنك تغيير اختيارك في أي وقت.',
-    'We use essential cookies to run this site. With your consent we also use cookies to measure and improve how the site is used, and to measure our ads. You can change your choice at any time.',
+    'نستخدم ملفات تعريف الارتباط الضرورية لتشغيل الموقع. وبموافقتك نستخدم أيضًا Google Analytics لقياس استخدام الموقع وتحسينه، وGoogle Ads وMeta (فيسبوك وإنستجرام) وTikTok لقياس نتائج إعلاناتنا. يمكنك تغيير اختيارك في أي وقت.',
+    'We use essential cookies to run this site. With your consent we also use Google Analytics to measure and improve how the site is used, and Google Ads, Meta (Facebook and Instagram) and TikTok to measure our ads. You can change your choice at any time.',
   ),
   consentPolicy: l('سياسة ملفات تعريف الارتباط', 'Cookie policy'),
   consentAccept: l('قبول الكل', 'Accept all'),
@@ -149,13 +156,13 @@ export const CHROME = {
   consentAlwaysOn: l('تعمل دائمًا', 'Always on'),
   consentAnalytics: l('قياس الاستخدام', 'Analytics'),
   consentAnalyticsText: l(
-    'تساعدنا على معرفة الصفحات التي تُزار وكيف يصل إلينا الزوار، لنحسّن الموقع. تُرسل من خوادمنا إلى Google Analytics دون أي برنامج من Google على الصفحة.',
-    'Help us see which pages are visited and how visitors find us, so we can improve the site. Sent from our servers to Google Analytics, with no Google code on the page.',
+    'تساعدنا على معرفة الصفحات التي تُزار وكيف يصل إلينا الزوار، لنحسّن الموقع. تعمل عبر Google Analytics على صفحاتنا التسويقية ومن خوادمنا، وقد تُنقل بياناتها إلى خوادم Google خارج مصر.',
+    'Help us see which pages are visited and how visitors find us, so we can improve the site. Provided by Google Analytics on our marketing pages and from our servers; the data may be transferred to Google\'s servers outside Egypt.',
   ),
   consentMarketing: l('الإعلانات', 'Marketing'),
   consentMarketingText: l(
-    'تساعدنا على قياس نتائج إعلاناتنا على فيسبوك وإنستجرام. تُرسل من خوادمنا إلى Meta دون أي برنامج من Meta على الصفحة.',
-    'Help us measure our ads on Facebook and Instagram. Sent from our servers to Meta, with no Meta code on the page.',
+    'تساعدنا على قياس نتائج إعلاناتنا على Google وفيسبوك وإنستجرام وTikTok. تعمل عبر Google Ads وMeta وTikTok على صفحاتنا التسويقية فقط ومن خوادمنا، ولا تعمل أبدًا في صفحة التسجيل أو داخل حسابك. قد تُنقل بياناتها إلى خوادم هذه الشركات خارج مصر.',
+    'Help us measure our ads on Google, Facebook, Instagram and TikTok. Provided by Google Ads, Meta and TikTok on our marketing pages only and from our servers — never on the signup page or inside your account. The data may be transferred to these companies\' servers outside Egypt.',
   ),
   consentClose: l('إغلاق', 'Close'),
   consentSaved: l('تم حفظ اختياراتك', 'Your choices are saved'),
@@ -167,7 +174,6 @@ export const CHROME = {
   signinHint: l('الجزء الذي يسبق ‎.{{base}}، أو الرابط كاملًا.', 'The part before .{{base}}, or the full address.'),
   signinForgot: l('نسيت رابط مركزك؟', 'Forgot your center’s address?'),
   signinNoAccount: l('ليس لديك حساب؟ ابدأ تجربتك المجانية', 'No account yet? Start your free trial'),
-  signinStaff: l('دخول فريق المنصة', 'Platform team sign-in'),
   signinRequired: l('أدخل رابط مركزك', 'Enter your center’s address'),
   signinShape: l('هذا الرابط غير صحيح. استخدم الحروف الإنجليزية الصغيرة والأرقام والشرطة فقط.', 'This address is not valid. Use lowercase English letters, digits and hyphens only.'),
   signinNotFound: l('لا يوجد مركز بهذا الرابط. تحقق منه، أو استخدم «نسيت رابط مركزك؟».', 'No center has this address. Check it, or use “Forgot your center’s address?”.'),

@@ -51,6 +51,10 @@
  *   POST|GET|DELETE {waba}/subscribed_apps (Bearer) → {success: true} / {data: [{whatsapp_business_api_data: {id, name}}]}
  *          — a POST subscribes the app of the TOKEN making the call (its `tokenAppId`); a test sets `subscribedAppIds`.
  *
+ * CONVERSIONS API (Phase 7, P7-B: the tracking relay's Meta provider; any token is accepted, none → 400 code 190):
+ *   POST   {pixel}/events {data: [...], test_event_code?, access_token} → {events_received, messages: [], fbtrace_id};
+ *          recorded with the token masked (GET /__capi). env.capiFail (a Graph error code) answers that error instead.
+ *
  * WEBHOOKS (Meta → the account's callback_url; `X-Hub-Signature-256: sha256=<hex HMAC-SHA256 of the raw body with the
  * app secret>`; JSON exactly as Meta's `whatsapp_business_account` object):
  *   POST /__inbound {from, type, text?, caption?, media? (base64), mime?, filename?, name?, context?, emoji?, reactTo?,
@@ -62,7 +66,8 @@
  *   POST /__webhook {payload, appId?, forged?} — any payload, signed.
  *
  * CONTROL: POST /__reset · GET|POST /__env · GET|POST /__accounts · POST /__clock {advanceMs} · GET /__calls (no token,
- * no secret) · GET /__messages · GET /__templates · GET /__webhooks (deliveries: field, status, signatureOk) · GET /__health
+ * no secret) · GET /__messages · GET /__templates · GET /__webhooks (deliveries: field, status, signatureOk) · GET /__capi
+ * (the Conversions API events) · GET /__health
  *   POST /__faults {path?, kind, code?, times?, applied?, delayMs?} — path: a substring of the Graph path (e.g.
  *        '/messages'); kind: timeout (held, then the socket closed) | drop_response (`applied`: the call ran first — the
  *        in-doubt path) | http500 | error (a Graph error with `code`: 190 → 401, else 400).
@@ -119,6 +124,19 @@ export interface FakeMetaEnv {
   windowErrors: 'async' | 'sync';
   autoStatuses: boolean;
   notOnWhatsApp: string[];
+  /** Phase 7: answer every Conversions API call with this Graph error code (0 / absent = accept) */
+  capiFail?: number;
+}
+
+/** One Conversions API call (`POST {pixel}/events`), as the fake received it. */
+export interface FakeMetaCapiCall {
+  at: string;
+  pixelId: string;
+  version: string;
+  /** the access token, masked to its last 4 characters */
+  token: string;
+  testEventCode: string | null;
+  data: Record<string, unknown>[];
 }
 
 export interface FakeMetaTemplate {
@@ -204,6 +222,7 @@ export class FakeMeta {
   faults: FakeMetaFault[] = [];
   calls: FakeMetaCall[] = [];
   webhooks: FakeMetaWebhook[] = [];
+  capi: FakeMetaCapiCall[] = [];
   /** `${phoneNumberId}|${waId}` → the last inbound (fake clock ms) */
   lastInbound = new Map<string, number>();
   /** `${phoneNumberId}|${to}` → the last send (fake clock ms) */
@@ -230,6 +249,7 @@ export class FakeMeta {
     this.faults = [];
     this.calls = [];
     this.webhooks = [];
+    this.capi = [];
     this.lastInbound.clear();
     this.lastSend.clear();
     this.clockOffset = 0;
@@ -403,6 +423,25 @@ export class FakeMeta {
   /* ---------------------------------------------------------------- Graph */
 
   /** One Graph call: [status, body]. `version` is recorded only. */
+  /** `POST {pixel}/events`: the Conversions API (a numeric pixel / dataset id). */
+  isCapi(method: string, path: string): boolean {
+    return method === 'POST' && /^\/\d{5,20}\/events$/.test(path);
+  }
+
+  /** The Conversions API (Phase 7): any token is accepted (none: 190), the events are recorded as received. */
+  capiEvents(version: string, path: string, query: URLSearchParams, body: Record<string, unknown>): [number, unknown] {
+    const token = (query.get('access_token') ?? (typeof body['access_token'] === 'string' ? body['access_token'] : '')) || '';
+    if (!token) return [400, graphError(190, 'An access token is required to request this resource.')];
+    if (this.env.capiFail) return [400, graphError(this.env.capiFail, 'Invalid parameter')];
+    const data = Array.isArray(body['data']) ? (body['data'] as Record<string, unknown>[]) : [];
+    if (!data.length) return [400, graphError(100, 'Invalid parameter', { error_user_msg: 'data is required' })];
+    this.capi.push({
+      at: new Date(this.now()).toISOString(), pixelId: path.split('/')[1]!, version, token: `***${token.slice(-4)}`,
+      testEventCode: typeof body['test_event_code'] === 'string' ? body['test_event_code'] : null, data,
+    });
+    return [200, { events_received: data.length, messages: [], fbtrace_id: `fake${randomBytes(6).toString('hex')}` }];
+  }
+
   async graph(method: string, path: string, query: URLSearchParams, token: string | null, body: Record<string, unknown>, files: MultipartFile[]): Promise<[number, unknown]> {
     const seg = path.split('/').filter(Boolean);
     const appToken = (query.get('access_token') ?? (typeof body['access_token'] === 'string' ? body['access_token'] : '')) || '';
@@ -769,6 +808,7 @@ export function startFakeMetaGraph(port = 0, fake: FakeMeta = new FakeMeta()): P
           if (method === 'GET' && path === '/__messages') return send(res, 200, fake.messages);
           if (method === 'GET' && path === '/__templates') return send(res, 200, fake.templates);
           if (method === 'GET' && path === '/__webhooks') return send(res, 200, fake.webhooks);
+          if (method === 'GET' && path === '/__capi') return send(res, 200, fake.capi);
           if (method === 'POST' && path === '/__inbound') return send(res, 200, await fake.inbound(await json(req)));
           if (method === 'POST' && path === '/__status') return send(res, 200, { status: await fake.status(await json(req)) });
           if (method === 'POST' && path === '/__template-status') return send(res, 200, { status: await fake.templateStatus(await json(req)) });
@@ -818,7 +858,9 @@ export function startFakeMetaGraph(port = 0, fake: FakeMeta = new FakeMeta()): P
           const code = fault.code ?? 131000;
           return send(res, code === 190 ? 401 : 400, graphError(code, ERROR_TITLES[code] ?? 'Something went wrong'));
         }
-        const [status, answer] = await fake.graph(method, graphPath, url.searchParams, token, body, files);
+        const [status, answer] = fake.isCapi(method, graphPath)
+          ? fake.capiEvents(version, graphPath, url.searchParams, body)
+          : await fake.graph(method, graphPath, url.searchParams, token, body, files);
         record(status);
         if (fault) {
           // drop_response (the call ran: the in-doubt path) or an applied timeout

@@ -110,9 +110,10 @@ describe.skipIf(!up)('platform migration 0009_cms_sync (integration)', () => {
     expect((await q(`select count(*)::int as n from drizzle.__drizzle_migrations`))[0]).toEqual({ n: JOURNAL_ENTRIES });
   });
 
-  it('one fingerprint per (kind, key); only the four kinds of item', async () => {
+  it('one fingerprint per (kind, key); only the kinds of item', async () => {
     await expect(q(`insert into cms_sync_state (kind, key, hash) values ('page', 'home', 'x')`)).rejects.toMatchObject({ code: '23505' });
-    await expect(q(`insert into cms_sync_state (kind, key, hash) values ('media', 'x', 'x')`)).rejects.toMatchObject({ constraint: 'cms_sync_state_kind_chk' });
+    // ('media' joined the kinds in 0010_media, which migrateDb above also applied)
+    await expect(q(`insert into cms_sync_state (kind, key, hash) values ('plan', 'x', 'x')`)).rejects.toMatchObject({ constraint: 'cms_sync_state_kind_chk' });
     for (const kind of ['global', 'post', 'category']) await q(`insert into cms_sync_state (kind, key, hash) values ($1, 'k', 'h')`, [kind]);
   });
 

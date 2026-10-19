@@ -122,6 +122,17 @@ function browserInner(path: string, ui: SafeHtml): SafeHtml {
   return html`<div class="browser-bar"><span class="dots"><i></i><i></i><i></i></span><span class="url"><svg class="i"><use href="#i-lock"/></svg>${EXAMPLE_HOST}${path}</span><span class="spacer"></span></div><div class="screen">${ui}</div>`;
 }
 
+/**
+ * Phase 7 (docs/PHASE7-PLAN.md §C.3): a REAL screenshot or clip (`inner`: an `<img>` / the loop's video) in the mock
+ * screens' own device — the browser with the example center's address and `path` in its bar, or the phone — marked
+ * `is-shot` (CSS: the picture fills the screen at its own aspect, no em-scaled drawing). The bar is drawn text
+ * (`aria-hidden`): the picture inside carries the alt text.
+ */
+export function deviceFrame(kind: 'browser' | 'phone', inner: SafeHtml, path: string | null = ''): SafeHtml {
+  if (kind === 'phone') return html`<div class="device-phone is-shot"><span class="notch" aria-hidden="true"></span><div class="screen">${inner}</div></div>`;
+  return html`<div class="device-browser is-shot"><div class="browser-bar" aria-hidden="true"><span class="dots"><i></i><i></i><i></i></span><span class="url"><svg class="i"><use href="#i-lock"/></svg>${EXAMPLE_HOST}${path ?? ''}</span><span class="spacer"></span></div><div class="screen">${inner}</div></div>`;
+}
+
 /** The accessible name of the hero's flow line («من مسح البطاقة إلى رسالة ولي الأمر»). */
 export const flowLabel = (lang: Lang): string => SCREEN_LABELS.flow[lang];
 

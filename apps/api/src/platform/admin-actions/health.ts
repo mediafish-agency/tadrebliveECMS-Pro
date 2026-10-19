@@ -9,13 +9,16 @@
  *    epoch, this process's purges today and the open `purge_failed` alerts; null while the site process is off;
  *  - the platform DB connections of OUR roles only (pg_stat_activity: the production server is shared with other
  *    clients, whose sessions are never read);
- *  - the last run of each job of this process (platform/job-status.ts).
+ *  - the last run of each job of this process (platform/job-status.ts);
+ *  - Phase 7 (P7-B): the ad tracking relay of this process — sent / failed / retried per provider, its queue — and the
+ *    tag pages' CSP violation counts (commerce/analytics/stats.ts; counters only, restarting with the process).
  */
 import { Controller, Get, Header, Injectable } from '@nestjs/common';
 import { OTP_PURPOSES, SITE_SCOPE_PLATFORM, cairoToday, type PlatformHealthDto, type PlatformHealthOtp, type PlatformHealthProvisioning } from '@ecms/shared';
 import { and, count, desc, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { Can, PlatformApi } from '../../auth/decorators.js';
 import { fetchSiteHealth, purgeTarget, sitePurgeStats } from '../../cms/site-purge.js';
+import { trackingHealth } from '../../commerce/analytics/stats.js';
 import { otpDeliveryMode } from '../../commerce/otp/otp-delivery.js';
 import { getSetting } from '../../commerce/settings/platform-settings.js';
 import { env } from '../../config/env.js';
@@ -52,7 +55,7 @@ export class PlatformHealthService {
     return {
       computedAt: now.toISOString(), provisioning, otp, otpDelivery: otpDeliveryMode(), odooEnvironment: e.ODOO_API_URL ? e.ODOO_ENV : null,
       odooHost: odooHostOf(e.ODOO_API_URL),
-      renderer, db, jobs: jobStatuses(),
+      renderer, db, jobs: jobStatuses(), tracking: trackingHealth(),
     };
   }
 

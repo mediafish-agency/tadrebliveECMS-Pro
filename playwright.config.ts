@@ -19,9 +19,10 @@ import { ENV } from './e2e/helpers/env.js';
  * Phase 4's portal-qa: the real API behind the door — its WebKit test runs in e2e/portal-qa.config.ts's iPhone project;
  * Phase 5's whatsapp-qa: the real API + the fake Meta behind the door — run by e2e/whatsapp-qa.config.ts (wa-qa /
  * wa-qa-iphone; ECMS_DOOR_PORT, E2E_META_URL), its tests skip themselves in this config's projects; Phase 7's
- * console-host: the console on admin.ecms.localhost, Caddy's marketing state).
+ * console-host: the console on admin.ecms.localhost, Caddy's marketing state; Phase 7's tracking and utm (P7-B: the
+ * browser tags with stubbed vendors, the fake ad networks behind the API — E2E_ADS_URL, E2E_META_URL).
  */
-const DOOR_ONLY = /\/(marketing|signup|find-center|admin-cms|links-regression|site-internal|center-site(?:-[a-z]+)?|portal-qa|whatsapp-qa|console-host)\.spec\.ts$/;
+const DOOR_ONLY = /\/(marketing|signup|find-center|admin-cms|links-regression|site-internal|center-site(?:-[a-z]+)?|portal-qa|whatsapp-qa|console-host|tracking|utm)\.spec\.ts$/;
 /**
  * Suites that run on both: the console, the /admin route move, the center website builder, the portal and Phase 5's
  * WhatsApp Business settings / sends and the inbox need only the SPA and the API; the console's TOTP (Phase 7: at the

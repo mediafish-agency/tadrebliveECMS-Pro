@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, Injector, computed, inject, signal 
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButtonLoading } from '@taiga-ui/kit';
 import { TuiButton, TuiIcon } from '@taiga-ui/core';
-import type { CmsMediaDto, L } from '@ecms/shared';
+import type { CmsMediaDto, CmsMediaKind, L } from '@ecms/shared';
 import { Toast } from '../../core/feedback/toast.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { EcmsDialogs, dialogContext } from '../../core/ui/dialogs';
@@ -20,6 +20,8 @@ export interface MediaPick {
 
 interface PickerData {
   selectedId: number | null;
+  /** Phase 7: the kind the field takes (a video field picks videos) */
+  kind?: CmsMediaKind;
 }
 
 /**
@@ -31,7 +33,7 @@ interface PickerData {
   imports: [TuiButtonLoading, TranslocoPipe, TuiButton, TuiIcon, BilingualText, MediaLibrary],
   template: `
     <div class="dialog-form">
-      <ecms-media-library mode="pick" [selectedId]="chosen()?.id ?? null" [canUpload]="canUpload" (pick)="choose($event)" (uploaded)="choose($event)" />
+      <ecms-media-library mode="pick" [kind]="ctx.data.kind ?? 'image'" [selectedId]="chosen()?.id ?? null" [canUpload]="canUpload" (pick)="choose($event)" (uploaded)="choose($event)" />
       @if (chosen(); as m) {
         @if (!m.alt.ar.trim()) {
           <div class="notice warn" role="status"><tui-icon icon="@tui.triangle-alert" /><span>{{ 'cms.media.altRequired' | transloco }}</span></div>
@@ -87,10 +89,12 @@ export class MediaPickerDialog {
 }
 
 /** Open the picker (the caller's injector must provide MediaStore and SITE_EDITOR_API). */
-export function openMediaPicker(injector: Injector, selectedId: number | null = null): Promise<MediaPick | null> {
+export function openMediaPicker(injector: Injector, selectedId: number | null = null, kind: CmsMediaKind = 'image'): Promise<MediaPick | null> {
   const dialogs = injector.get(EcmsDialogs);
   const i18n = injector.get(I18nService);
-  return dialogs.open<MediaPick, PickerData>(MediaPickerDialog, { data: { selectedId }, label: i18n.t('cms.media.pickTitle'), size: 'l', injector });
+  return dialogs.open<MediaPick, PickerData>(MediaPickerDialog, {
+    data: { selectedId, kind }, label: i18n.t(kind === 'video' ? 'cms.media.pickVideoTitle' : 'cms.media.pickTitle'), size: 'l', injector,
+  });
 }
 
 /** The path a Markdown image uses: the 1280 variant (or the closest), always under /files/. */

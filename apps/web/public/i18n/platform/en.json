@@ -197,6 +197,17 @@
     },
     "secondLine": {
       "conversion_90d": "90 days: {{value}}"
+    },
+    "sources": {
+      "title": "By source — last 30 days",
+      "subtitle": "Leads and signups from each source, and what came of them",
+      "channel": "Source",
+      "leads": "Leads",
+      "signups": "Signups",
+      "centers": "Centers created",
+      "paying": "Paid",
+      "empty": "No leads or signups in this period",
+      "note": "The source comes from the visit link's campaign tags (utm) and click ids. «Centers created» and «Paid» count those signups."
     }
   },
   "subscription": {
@@ -771,6 +782,23 @@
       "off": "Off",
       "log": "Server log (development)",
       "odoo": "Through Odoo"
+    },
+    "tracking": {
+      "title": "Ad tracking",
+      "since": "Counters since {{at}} (they restart with the server)",
+      "provider": "Provider",
+      "sent": "Accepted",
+      "failed": "Refused or unreachable",
+      "retried": "Retried",
+      "last": "Last answer",
+      "queue": "Waiting: {{pending}} · dropped (queue full): {{dropped}}",
+      "csp": "Content Security Policy reports: {{n}}",
+      "cspNone": "No reports",
+      "p": {
+        "ga4": "GA4",
+        "meta": "Meta",
+        "tiktok": "TikTok"
+      }
     }
   },
   "billing": {

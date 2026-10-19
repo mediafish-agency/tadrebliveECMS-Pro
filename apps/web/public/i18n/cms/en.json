@@ -209,7 +209,8 @@
       "header": "In the header menu",
       "footer": "In the footer",
       "both": "In the header menu and footer"
-    }
+    },
+    "landingHint": "An ad landing page starts hidden from search engines; you can change that in the page’s search settings."
   },
   "preview": {
     "title": "Page preview",
@@ -306,10 +307,22 @@
       "unsupported": "This file type is not supported. Use PNG, JPEG or WebP.",
       "unreadable": "Could not read the image. Try another file.",
       "too_large": "The image is too large. The limit is 30 MB.",
-      "too_detailed": "The image could not be compressed below 2 MB. Try a smaller or less detailed image."
+      "too_detailed": "The image could not be compressed below 2 MB. Try a smaller or less detailed image.",
+      "video_type": "This file type is not supported. Use an MP4 video (H.264).",
+      "video_too_large": "The video is larger than 10 MB. Compress or shorten it, then upload it again.",
+      "video_unreadable": "This browser cannot read the video. Export it as an MP4 (H.264) and try again.",
+      "video_refused": "The server did not accept the video: it must be an MP4 (H.264) with its index first, at most two minutes long and 1920 pixels wide."
     },
     "unused": "Not used",
-    "focalHintEdit": "Click the most important part of the image to keep it in view in thumbnails, or use the arrow keys. The share image was cropped at upload and does not change."
+    "focalHintEdit": "Click the most important part of the image to keep it in view in thumbnails, or use the arrow keys. The share image was cropped at upload and does not change.",
+    "uploadVideo": "Upload a video",
+    "uploadAny": "Upload images or a video",
+    "video": "Video",
+    "newVideoTitle": "New video: {{name}}",
+    "uploadedVideo": "Video uploaded",
+    "pickVideo": "Choose a video",
+    "pickVideoTitle": "Choose a video from the library",
+    "rulesVideo": "MP4 videos (H.264) up to 10 MB and two minutes are accepted too; their poster is captured from one of their frames when uploaded."
   },
   "seo": {
     "title": "Title in search results",
@@ -348,7 +361,12 @@
       "link_broken": "The link points to a page that does not exist",
       "link_unsafe": "Link not allowed. Use a link starting with https, mailto or tel, or a path starting with /",
       "seo_title_long": "The search title is longer than 60 characters",
-      "seo_description_long": "The search description is longer than 160 characters"
+      "seo_description_long": "The search description is longer than 160 characters",
+      "md_image_alt_missing": "An image in the text has no alt text",
+      "md_image_unknown": "An image in the text is not one of the library’s files",
+      "media_kind": "This field does not take this kind of file",
+      "video_loop_long": "The silent loop is longer than 20 seconds",
+      "video_loop_audio": "The silent loop has a sound track: choose a clip without sound"
     },
     "when": "When",
     "now": "Publish now",
@@ -592,7 +610,7 @@
   },
   "analytics": {
     "ids": "Analytics IDs",
-    "idsHint": "Public IDs that receive visits only after the visitor consents.",
+    "idsHint": "Public ids that receive events only after the visitor's consent: from the server always, and from the browser too while the master switch above is on.",
     "ownerOnly": "Only the platform owner can change these settings.",
     "loadError": "Could not load the settings",
     "ga4Id": "Google Analytics 4 measurement ID",
@@ -606,7 +624,8 @@
     "secretsHint": "Used for server-side sending. Never shown again after saving; you can only replace them.",
     "secret": {
       "ga4_api_secret": "GA4 Measurement Protocol API secret",
-      "meta_capi_token": "Meta Conversions API token"
+      "meta_capi_token": "Meta Conversions API token",
+      "tiktok_events_token": "TikTok Events API access token"
     },
     "secretSet": "Saved",
     "secretUnset": "Not set",
@@ -616,7 +635,74 @@
     "secretSaved": "Key saved",
     "secretInvalid": "At least 8 characters, no spaces",
     "replaceTitle": "Replace the current key?",
-    "replaceMessage": "The current key stops working as soon as you save."
+    "replaceMessage": "The current key stops working as soon as you save.",
+    "marketingOnly": "The browser tags run on the marketing pages only — never on the signup page, the console, the centers' sites, the help or the legal pages.",
+    "testCode": "Test code",
+    "testCodeHint": "From «Test events» in the Events Manager, starts with TEST. Remove it after checking so events count for real.",
+    "testCodeInvalid": "TEST followed by 3 to 10 digits",
+    "checklist": "Setup checklist",
+    "master": {
+      "title": "Load the ad tags in the browser",
+      "hint": "The master switch of every Google, Meta and TikTok script on the site's pages. While it is off no third-party script loads on any page; the server keeps sending after the visitor's consent.",
+      "label": "Load the tags enabled below after the visitor's consent",
+      "on": "On",
+      "off": "Off",
+      "pre1": "The tags load only once the console has moved to its own host (admin.ecms.tadreb.live).",
+      "pre2": "And only once consent texts of version 2 or later, which name Google, Meta and TikTok, are published.",
+      "confirmOnTitle": "Load the ad tags in the browser?",
+      "confirmOnMessage": "The enabled Google, Meta and TikTok tags will load on the marketing pages after the visitor's consent, within 15 seconds. First make sure the new consent texts are published and automatic advanced matching is off.",
+      "confirmOnButton": "Load the tags",
+      "confirmOffTitle": "Stop the ad tags in the browser?",
+      "confirmOffMessage": "Every third-party script stops loading on every page within 15 seconds; the server keeps sending.",
+      "confirmOffButton": "Stop the tags",
+      "savedOn": "Browser tags turned on",
+      "savedOff": "Browser tags turned off"
+    },
+    "vendor": {
+      "ga4": {
+        "title": "Google Analytics 4",
+        "hint": "Visits and the key events: leads, signups and subscriptions.",
+        "id": "Measurement id",
+        "invalid": "G- followed by capital letters and digits",
+        "enabled": "Send events to Google Analytics",
+        "step1": "Create a GA4 property and a web data stream for ecms.tadreb.live; copy the measurement id (G-…).",
+        "step2": "Create a key under «Measurement Protocol API secrets» of the stream and enter it below.",
+        "step3": "Turn off «Form interactions» in enhanced measurement; mark generate_lead, sign_up and purchase as key events.",
+        "step4": "Check the events in DebugView, then in the reports."
+      },
+      "gads": {
+        "title": "Google Ads",
+        "hint": "Remarketing and the click linker; conversions reach Google Ads through GA4.",
+        "id": "Account id",
+        "invalid": "AW- followed by 6 to 12 digits",
+        "enabled": "Load the Google Ads tag with marketing consent",
+        "step1": "Link Google Ads to the GA4 property and import generate_lead, sign_up and purchase as conversions.",
+        "step2": "Turn on auto-tagging so gclid is added to the ad links.",
+        "step3": "Enter the account id (AW-…) for remarketing only; add no other conversion tag."
+      },
+      "meta": {
+        "title": "Meta (Facebook and Instagram)",
+        "hint": "The Meta Pixel in the browser and the Conversions API from the server, one event id per conversion.",
+        "id": "Meta Pixel id",
+        "invalid": "Digits only (5 to 20)",
+        "enabled": "Send events to Meta",
+        "step1": "Create a dataset (Pixel) in the Events Manager and copy its id.",
+        "step2": "Create a Conversions API access token from a system user and enter it below.",
+        "step3": "Turn off «Automatic advanced matching» and «Automatic event setup» in the dataset's settings.",
+        "step4": "Add the TXT record that verifies the domain tadreb.live; check «Test events» with the test code, then remove it."
+      },
+      "tiktok": {
+        "title": "TikTok",
+        "hint": "The TikTok Pixel in the browser and the Events API from the server, one event id per conversion.",
+        "id": "TikTok Pixel id",
+        "invalid": "20 capital letters and digits",
+        "enabled": "Send events to TikTok",
+        "step1": "Create a Pixel in the Events Manager with manual setup and copy its id.",
+        "step2": "Create an Events API access token and enter it below.",
+        "step3": "Turn off «Automatic advanced matching» in the Pixel's settings.",
+        "step4": "Add the domain verification record; check «Test events» with the test code, then remove it."
+      }
+    }
   },
   "posts": {
     "title": {

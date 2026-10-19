@@ -1,0 +1,370 @@
+/**
+ * Renders the campaign kit (docs/CAMPAIGNS.md §9, docs/PHASE7-PLAN.md §F) from the real showcase media
+ * (docs/SHOWCASE.md: `.tmp/showcase/shots/<view>/*.png`, `.tmp/showcase/clips/*.mp4`):
+ *
+ *  - statics: every concept × language × format of kit.ts, a PNG through Google Chrome (HarfBuzz shaping, Rubik from
+ *    the repo), checked in the page — the on-image text share (≤ 20%), the headline on ≤ 2 lines, no overflow, the
+ *    copy off the pictures, every text inside its safe zone, Rubik loaded;
+ *  - videos: the storyboards of kit.ts on the compose stage, stepped frame by frame in virtual time (1/30 s) and each
+ *    frame grabbed over CDP (`Page.captureScreenshot`), then ffmpeg → H.264 High, 30 fps, yuv420p BT.709, no audio
+ *    track, faststart. Stepping makes every frame exact: a live `Page.startScreencast` drops and repeats frames while
+ *    a page decodes pictures under load;
+ *  - the logo assets (Google's business logo 1:1 and 4:1);
+ *  - `manifest.csv` / `manifest.json`: every file with its dimensions, duration, fps, codec, size, text share, the
+ *    platforms it is for and the result of its spec check. Any failed check → exit 1.
+ *
+ *   npx tsx scripts/campaign/render.ts [--statics] [--videos] [--only <substring>] [--workers 4] [--guides]
+ *
+ * Output: `.tmp/campaign/kit/{images,videos,logos}/…` (never committed), work files in `.tmp/campaign/work/`.
+ */
+import { execFileSync } from 'node:child_process';
+import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { extname, join, resolve, sep } from 'node:path';
+import { chromium, type Browser, type Page } from 'playwright';
+import {
+  COMMON, CONCEPTS, CUTS, EN_VIDEO_CONCEPTS, FPS, KIT, LANGS, ROOT, SAFE, STATIC_FORMATS, VIDEO_FORMATS, WORK, X264,
+  conceptOf, cutFor, showcaseDir, staticName, videoConcepts, videoName,
+  type Concept, type Cut, type Lang, type Platform, type StaticFormat, type VideoFormat,
+} from './kit.js';
+
+/* ------------------------------------------------------------------------------------------------ args */
+
+const argv = process.argv.slice(2);
+const flag = (n: string) => argv.includes(n);
+const opt = (n: string, d: string) => { const i = argv.indexOf(n); return i >= 0 && argv[i + 1] ? argv[i + 1]! : d; };
+const ONLY = opt('--only', '');
+const WORKERS = Number(opt('--workers', '4'));
+const GUIDES = flag('--guides');
+const doStatics = flag('--statics') || !flag('--videos');
+const doVideos = flag('--videos') || !flag('--statics');
+const pick = (name: string) => !ONLY || name.includes(ONLY);
+
+const SHOWCASE = showcaseDir();
+const CLIPS_SRC = resolve(SHOWCASE, 'clips');
+const CLIP_FRAMES = resolve(WORK, 'clips');
+const SAMPLE_DIR = resolve(WORK, 'samples');
+
+export interface ManifestRow {
+  file: string;            // path inside the kit
+  kind: 'image' | 'video' | 'logo';
+  concept: string;
+  lang: Lang | '';
+  format: string;
+  ratio: string;
+  width: number;
+  height: number;
+  seconds: number | '';
+  fps: number | '';
+  codec: string;
+  audio: 'none' | '';
+  bytes: number;
+  maxBytes: number;
+  textRatio: number | '';
+  platforms: Platform[];
+  use: string;
+  landing: string;
+  checks: string;          // 'ok' or the problems
+}
+
+/* ------------------------------------------------------------------------------------------------ the static server */
+
+const MOUNTS: [string, string][] = [
+  ['/compose/', resolve(ROOT, 'scripts/campaign/compose')],
+  ['/fontsource/', resolve(ROOT, 'node_modules/@fontsource-variable/rubik')],
+  ['/shots/', resolve(SHOWCASE, 'shots')],
+  ['/clips/', CLIP_FRAMES],
+];
+const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.woff2': 'font/woff2', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml' };
+
+function serve(): Promise<{ server: Server; origin: string }> {
+  const server = createServer((req, res) => {
+    const path = decodeURIComponent((req.url ?? '/').split('?')[0]!);
+    const mount = MOUNTS.find(([p]) => path.startsWith(p));
+    if (!mount) { res.writeHead(404).end(); return; }
+    const file = resolve(mount[1], path.slice(mount[0].length));
+    if (!file.startsWith(mount[1] + sep) || !existsSync(file) || !statSync(file).isFile()) { res.writeHead(404).end(); return; }
+    res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': 'max-age=3600' });
+    createReadStream(file).pipe(res);
+  });
+  return new Promise((ok) => server.listen(0, '127.0.0.1', () => ok({ server, origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}` })));
+}
+
+/* ------------------------------------------------------------------------------------------------ inputs */
+
+function checkInputs(): void {
+  const missing: string[] = [];
+  const need = (p: string) => { if (!existsSync(p)) missing.push(p.replace(SHOWCASE + '/', '')); };
+  const pics = [...CONCEPTS.flatMap((c) => [c.main, c.second]), ...CUTS.flatMap((c) => c.scenes.flatMap((s) => (s.kind === 'pic' ? [s.pic] : [])))];
+  for (const p of pics) {
+    if (p.src.startsWith('clip:')) need(resolve(CLIPS_SRC, `${p.src.slice(5)}.mp4`));
+    else for (const l of LANGS) need(resolve(SHOWCASE, 'shots', `${l}-${p.view}`, `${(l === 'en' && p.en?.src) || p.src}.png`));
+  }
+  if (missing.length) throw new Error(`missing showcase media:\n  ${[...new Set(missing)].join('\n  ')}`);
+}
+
+/** Each clip once as 30 fps JPEG frames (the stage swaps them frame by frame). */
+function extractClips(): Record<string, number> {
+  const names = new Set(CUTS.flatMap((c) => c.scenes.flatMap((s) => (s.kind === 'pic' && s.pic.src.startsWith('clip:') ? [s.pic.src.slice(5)] : []))));
+  const counts: Record<string, number> = {};
+  for (const name of names) {
+    const src = resolve(CLIPS_SRC, `${name}.mp4`);
+    const dir = resolve(CLIP_FRAMES, name);
+    const stamp = resolve(dir, '.stamp');
+    const want = `${statSync(src).size}:${statSync(src).mtimeMs}`;
+    if (!existsSync(stamp) || readFileSync(stamp, 'utf8') !== want) {
+      rmSync(dir, { recursive: true, force: true });
+      mkdirSync(dir, { recursive: true });
+      execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', src, '-vf', `fps=${FPS}`, '-q:v', '2', resolve(dir, '%05d.jpg')]);
+      writeFileSync(stamp, want);
+    }
+    counts[name] = readdirSync(dir).filter((f) => f.endsWith('.jpg')).length;
+  }
+  return counts;
+}
+
+/* ------------------------------------------------------------------------------------------------ file checks */
+
+function pngSize(file: string): { w: number; h: number } {
+  const b = readFileSync(file);
+  if (b.toString('ascii', 1, 4) !== 'PNG') throw new Error(`${file} is not a PNG`);
+  return { w: b.readUInt32BE(16), h: b.readUInt32BE(20) };
+}
+
+interface Probe { width: number; height: number; codec: string; profile: string; pix: string; fps: string; seconds: number; audio: number; faststart: boolean }
+
+export function probe(file: string): Probe {
+  const j = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', file]).toString()) as {
+    streams: { codec_type: string; codec_name: string; profile?: string; pix_fmt?: string; width?: number; height?: number; r_frame_rate?: string }[];
+    format: { duration: string };
+  };
+  const v = j.streams.find((s) => s.codec_type === 'video')!;
+  // faststart: the moov atom comes before mdat
+  const head = readFileSync(file).subarray(0, 1 << 20);
+  const moov = head.indexOf('moov');
+  const mdat = head.indexOf('mdat');
+  return {
+    width: v.width!, height: v.height!, codec: v.codec_name, profile: v.profile ?? '', pix: v.pix_fmt ?? '', fps: v.r_frame_rate ?? '',
+    seconds: Number(j.format.duration), audio: j.streams.filter((s) => s.codec_type === 'audio').length, faststart: moov >= 0 && (mdat < 0 || moov < mdat),
+  };
+}
+
+/* ------------------------------------------------------------------------------------------------ statics */
+
+async function renderStatics(browser: Browser, origin: string, rows: ManifestRow[]): Promise<number> {
+  let failed = 0;
+  const jobs: { c: Concept; lang: Lang; f: StaticFormat }[] = [];
+  for (const c of CONCEPTS) for (const lang of LANGS) for (const f of STATIC_FORMATS) if (pick(staticName(c, lang, f))) jobs.push({ c, lang, f });
+  const queue = [...jobs];
+  const one = async () => {
+    for (let job = queue.shift(); job; job = queue.shift()) {
+      const { c, lang, f } = job;
+      const page = await browser.newPage({ viewport: { width: f.w, height: f.h }, deviceScaleFactor: 1 });
+      try {
+        await page.goto(`${origin}/compose/static.html`);
+        const safe = f.layout === 'story' ? SAFE.story : { top: 20, bottom: 20, left: 20, right: 20 };
+        const spec = { format: f, lang, concept: c, common: COMMON, safe, maxLines: 2, devicesInside: true };
+        await page.evaluate(async (s) => { await (window as unknown as KitWindow).KIT.renderStatic(s); }, spec);
+        const res = await page.evaluate((s) => (window as unknown as KitWindow).KIT.check(s), spec);
+        if (GUIDES && f.layout === 'story') await page.evaluate((s) => (window as unknown as KitWindow).KIT.guides(s), SAFE.story);
+        const rel = `images/${c.name}/${staticName(c, lang, f)}`;
+        const out = resolve(KIT, rel);
+        mkdirSync(resolve(out, '..'), { recursive: true });
+        await page.screenshot({ path: out, type: 'png', animations: 'disabled' });
+        const size = pngSize(out);
+        const bytes = statSync(out).size;
+        const problems = [...res.problems];
+        if (size.w !== f.w || size.h !== f.h) problems.push(`size ${size.w}×${size.h}, want ${f.w}×${f.h}`);
+        if (bytes > f.maxBytes) problems.push(`${bytes} bytes > ${f.maxBytes}`);
+        if (res.textRatio > f.maxText) problems.push(`text ${(res.textRatio * 100).toFixed(1)}% > ${f.maxText * 100}%`);
+        if (problems.length) failed++;
+        rows.push({
+          file: rel, kind: 'image', concept: c.name, lang, format: f.id, ratio: f.ratio, width: size.w, height: size.h, seconds: '', fps: '', codec: 'png', audio: '',
+          bytes, maxBytes: f.maxBytes, textRatio: Number(res.textRatio.toFixed(4)), platforms: f.platforms, use: f.use, landing: c.landing, checks: problems.length ? problems.join(' | ') : 'ok',
+        });
+        console.log(`${problems.length ? 'FAIL' : 'ok  '} ${rel} text ${(res.textRatio * 100).toFixed(1)}%${problems.length ? `\n     ${problems.join('\n     ')}` : ''}`);
+      } finally {
+        await page.close();
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, WORKERS) }, one));
+  return failed;
+}
+
+async function renderLogos(browser: Browser, origin: string, rows: ManifestRow[]): Promise<number> {
+  let failed = 0;
+  for (const f of [{ w: 1200, h: 1200, id: '1200x1200', ratio: '1x1' }, { w: 1200, h: 300, id: '1200x300', ratio: '4x1' }]) {
+    const name = `ecms-pro_logo_${f.id}.png`;
+    if (!pick(name)) continue;
+    const page = await browser.newPage({ viewport: { width: f.w, height: f.h }, deviceScaleFactor: 1 });
+    await page.goto(`${origin}/compose/static.html`);
+    await page.evaluate(async (s) => { await (window as unknown as KitWindow).KIT.renderLogo(s); }, { format: f });
+    const rel = `logos/${name}`;
+    const out = resolve(KIT, rel);
+    mkdirSync(resolve(out, '..'), { recursive: true });
+    await page.screenshot({ path: out, type: 'png' });
+    await page.close();
+    const size = pngSize(out);
+    const bytes = statSync(out).size;
+    const ok = size.w === f.w && size.h === f.h && bytes <= 5 * 1024 * 1024;
+    if (!ok) failed++;
+    rows.push({ file: rel, kind: 'logo', concept: 'logo', lang: '', format: f.id, ratio: f.ratio, width: size.w, height: size.h, seconds: '', fps: '', codec: 'png', audio: '', bytes, maxBytes: 5 * 1024 * 1024, textRatio: '', platforms: ['google'], use: f.ratio === '1x1' ? 'Google business logo (1:1)' : 'Google business logo (4:1)', landing: '', checks: ok ? 'ok' : 'size' });
+    console.log(`${ok ? 'ok  ' : 'FAIL'} ${rel}`);
+  }
+  return failed;
+}
+
+/* ------------------------------------------------------------------------------------------------ videos */
+
+interface KitWindow {
+  KIT: {
+    renderStatic(s: unknown): Promise<void>;
+    renderLogo(s: unknown): Promise<void>;
+    check(s: unknown): { textRatio: number; problems: string[] };
+    guides(s: unknown): void;
+    setupVideo(s: unknown): Promise<{ total: number }>;
+    seek(t: number): Promise<void>;
+  };
+}
+
+async function renderVideo(browser: Browser, origin: string, c: Concept, lang: Lang, f: VideoFormat, cut: Cut, clipFrames: Record<string, number>): Promise<ManifestRow> {
+  const name = videoName(c, lang, f);
+  const frameDir = resolve(WORK, 'vframes', name.replace(/\.mp4$/, ''));
+  rmSync(frameDir, { recursive: true, force: true });
+  mkdirSync(frameDir, { recursive: true });
+  const page: Page = await browser.newPage({ viewport: { width: f.w, height: f.h }, deviceScaleFactor: 1 });
+  const problems: string[] = [];
+  try {
+    await page.goto(`${origin}/compose/video.html`);
+    const spec = { format: f, lang, theme: c.theme, scenes: cut.scenes, common: COMMON, clipFrames };
+    const { total } = await page.evaluate(async (s) => (window as unknown as KitWindow).KIT.setupVideo(s), spec);
+    if (Math.abs(total - f.seconds) > 0.01) problems.push(`the storyboard lasts ${total} s, the format ${f.seconds} s`);
+    const cdp = await page.context().newCDPSession(page);
+    const n = Math.round(f.seconds * FPS);
+    const safe = SAFE[f.stage];
+    // checked (and kept for review): the middle and the end of every scene
+    const sampleAt = new Set(cut.scenes.flatMap((s, i) => {
+      const t0 = cut.scenes.slice(0, i).reduce((a, x) => a + x.dur, 0);
+      return [t0 + s.dur / 2, t0 + s.dur - 0.4];
+    }).map((t) => Math.round(t * FPS)));
+    for (let i = 0; i < n; i++) {
+      const t = i / FPS;
+      await page.evaluate((tt) => (window as unknown as KitWindow).KIT.seek(tt), t);
+      const shot = (await cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 95, optimizeForSpeed: true })) as { data: string };
+      writeFileSync(resolve(frameDir, `${String(i + 1).padStart(5, '0')}.jpg`), Buffer.from(shot.data, 'base64'));
+      // the captions / titles stay in the safe zone (checked once each scene is fully in)
+      if (sampleAt.has(i)) {
+        const res = await page.evaluate((s) => (window as unknown as KitWindow).KIT.check(s), { lang, safe, maxLines: 3 });
+        for (const p of res.problems) if (!problems.includes(p) && !p.includes('overlaps a device')) problems.push(`t=${t.toFixed(1)}s ${p}`);
+        mkdirSync(resolve(SAMPLE_DIR, name.replace(/\.mp4$/, '')), { recursive: true });
+        writeFileSync(resolve(SAMPLE_DIR, name.replace(/\.mp4$/, ''), `t${t.toFixed(1).padStart(4, '0')}.jpg`), Buffer.from(shot.data, 'base64'));
+      }
+    }
+    await cdp.detach();
+  } finally {
+    await page.close();
+  }
+  const rel = `videos/${c.name}/${name}`;
+  const out = resolve(KIT, rel);
+  mkdirSync(resolve(out, '..'), { recursive: true });
+  execFileSync('ffmpeg', [
+    '-y', '-v', 'error', '-framerate', String(FPS), '-i', resolve(frameDir, '%05d.jpg'),
+    '-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p', '-r', String(FPS), ...X264,
+    '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv', out,
+  ]);
+  rmSync(frameDir, { recursive: true, force: true });
+  const p = probe(out);
+  const bytes = statSync(out).size;
+  if (p.width !== f.w || p.height !== f.h) problems.push(`size ${p.width}×${p.height}`);
+  if (p.codec !== 'h264' || p.profile !== 'High') problems.push(`codec ${p.codec} ${p.profile}`);
+  if (p.pix !== 'yuv420p') problems.push(`pixel format ${p.pix}`);
+  if (p.fps !== '30/1') problems.push(`fps ${p.fps}`);
+  if (Math.abs(p.seconds - f.seconds) > 0.07) problems.push(`duration ${p.seconds} s`);
+  if (p.seconds < f.minS || p.seconds > f.maxS) problems.push(`duration outside ${f.minS}–${f.maxS} s`);
+  if (p.audio !== 0) problems.push('an audio track');
+  if (!p.faststart) problems.push('moov after mdat (no faststart)');
+  if (bytes > f.maxBytes) problems.push(`${bytes} bytes > ${f.maxBytes}`);
+  console.log(`${problems.length ? 'FAIL' : 'ok  '} ${rel} ${p.seconds.toFixed(2)} s ${(bytes / 1024 / 1024).toFixed(2)} MB${problems.length ? `\n     ${problems.join('\n     ')}` : ''}`);
+  return {
+    file: rel, kind: 'video', concept: c.name, lang, format: f.id, ratio: f.ratio, width: p.width, height: p.height, seconds: Number(p.seconds.toFixed(3)), fps: FPS, codec: `h264 ${p.profile} ${p.pix}`,
+    audio: 'none', bytes, maxBytes: f.maxBytes, textRatio: '', platforms: f.platforms, use: f.use, landing: c.landing, checks: problems.length ? problems.join(' | ') : 'ok',
+  };
+}
+
+async function renderVideos(browser: Browser, origin: string, rows: ManifestRow[]): Promise<number> {
+  const clipFrames = extractClips();
+  const jobs: { c: Concept; lang: Lang; f: VideoFormat; cut: Cut }[] = [];
+  for (const lang of LANGS) {
+    for (const id of videoConcepts(lang)) {
+      if (lang === 'en' && !EN_VIDEO_CONCEPTS.includes(id)) continue;
+      const c = conceptOf(id);
+      for (const f of VIDEO_FORMATS) {
+        const cut = cutFor(id, f.seconds, lang);
+        if (!cut) throw new Error(`no ${f.seconds} s storyboard for ${id} (${lang})`);
+        if (pick(videoName(c, lang, f))) jobs.push({ c, lang, f, cut });
+      }
+    }
+  }
+  let failed = 0;
+  const queue = [...jobs];
+  await Promise.all(Array.from({ length: Math.max(1, WORKERS) }, async () => {
+    for (let j = queue.shift(); j; j = queue.shift()) {
+      const row = await renderVideo(browser, origin, j.c, j.lang, j.f, j.cut, clipFrames);
+      if (row.checks !== 'ok') failed++;
+      rows.push(row);
+    }
+  }));
+  return failed;
+}
+
+/* ------------------------------------------------------------------------------------------------ the manifest */
+
+const CSV_COLUMNS: (keyof ManifestRow)[] = ['file', 'kind', 'concept', 'lang', 'format', 'ratio', 'width', 'height', 'seconds', 'fps', 'codec', 'audio', 'bytes', 'maxBytes', 'textRatio', 'platforms', 'use', 'landing', 'checks'];
+
+export function csvCell(v: unknown): string {
+  const s = Array.isArray(v) ? v.join(' ') : String(v ?? '');
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+function writeManifest(rows: ManifestRow[]): void {
+  const path = resolve(KIT, 'manifest.json');
+  // a partial run (--only / --statics / --videos) updates its rows and keeps the others
+  const old: ManifestRow[] = existsSync(path) ? (JSON.parse(readFileSync(path, 'utf8')) as ManifestRow[]) : [];
+  const byFile = new Map(old.filter((r) => existsSync(resolve(KIT, r.file))).map((r) => [r.file, r]));
+  for (const r of rows) byFile.set(r.file, r);
+  const all = [...byFile.values()].sort((a, b) => a.file.localeCompare(b.file));
+  writeFileSync(path, `${JSON.stringify(all, null, 1)}\n`);
+  writeFileSync(resolve(KIT, 'manifest.csv'), `${[CSV_COLUMNS.join(','), ...all.map((r) => CSV_COLUMNS.map((k) => csvCell(r[k])).join(','))].join('\n')}\n`);
+  console.log(`manifest: ${all.length} files (${all.filter((r) => r.checks !== 'ok').length} failing) → ${join('.tmp/campaign/kit', 'manifest.csv')}`);
+}
+
+/* ------------------------------------------------------------------------------------------------ main */
+
+async function main(): Promise<void> {
+  checkInputs();
+  mkdirSync(KIT, { recursive: true });
+  const { server, origin } = await serve();
+  const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--force-color-profile=srgb', '--hide-scrollbars', '--font-render-hinting=none'] });
+  const rows: ManifestRow[] = [];
+  let failed = 0;
+  const t0 = Date.now();
+  try {
+    if (doStatics) {
+      failed += await renderStatics(browser, origin, rows);
+      failed += await renderLogos(browser, origin, rows);
+    }
+    if (doVideos) failed += await renderVideos(browser, origin, rows);
+  } finally {
+    await browser.close();
+    server.close();
+  }
+  writeManifest(rows);
+  console.log(`${rows.length} files in ${((Date.now() - t0) / 1000).toFixed(0)} s, ${failed} failing`);
+  if (failed) process.exit(1);
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === resolve(ROOT, 'scripts/campaign/render.ts')) {
+  main().catch((e: unknown) => { console.error(e); process.exit(1); });
+}

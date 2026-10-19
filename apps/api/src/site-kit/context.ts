@@ -5,10 +5,15 @@
  * they are written out: mediaSrc() / mediaUrl() resolve them through `ctx.mediaBase` (the media CDN while
  * MEDIA_STORAGE=spaces, Phase 5; null = the same `/files/…` paths, byte for byte, as before).
  */
-import { absoluteMediaUrl, isAllowedImageSrc, mediaHref, type L, type Lang, type SaasPlansResponse, type SiteLink, type SiteMediaRef } from '@ecms/shared';
+import {
+  absoluteMediaUrl, isAllowedImageSrc, isAllowedVideoSrc, mediaHref, mediaKindOf,
+  type CmsMediaVariant, type L, type Lang, type SaasPlansResponse, type SiteFrame, type SiteLink, type SiteMediaRef, type VideoPlayback,
+} from '@ecms/shared';
 import type { CspNeeds } from './csp.js';
 import { attrs, html, type HtmlValue, type SafeHtml } from './html.js';
-import { tl } from './i18n.js';
+import { t, tl } from './i18n.js';
+import { icon } from './icons.js';
+import { deviceFrame } from './mocks/index.js';
 import { numText } from './num.js';
 import type { SiteGlobalsView, SiteMediaView, SitePageView, SitePostsView, SiteSettingsView } from './types.js';
 import { langPath, linkRel, localizeHref } from './url.js';
@@ -165,22 +170,111 @@ export interface ImageOpts {
   /** above the fold: eager + fetchpriority=high (the hero) */
   priority?: boolean;
   cls?: string;
+  /** Phase 7: a picture something else names (a loop's still under its labelled video): `alt=""` */
+  decorative?: boolean;
 }
 
 /** An uploaded image (`cms_media`): srcset from its variants, intrinsic size, lazy by default; nothing when unknown. */
 export function image(ctx: RenderCtx, ref: SiteMediaRef | null | undefined, o: ImageOpts = {}): SafeHtml {
   if (!ref) return html``;
   const m = ctx.media.get(ref.mediaId);
-  if (!m) return html``;
+  if (!m || isVideo(m)) return html``;
   const variants = [...m.variants].filter((v) => isAllowedImageSrc(v.path)).sort((a, b) => a.w - b.w);
   if (!variants.length) return html``;
   const src = mediaSrc(ctx, (variants.find((v) => v.w >= 1280) ?? variants[variants.length - 1]!).path);
   const srcset = variants.map((v) => `${mediaSrc(ctx, v.path)} ${v.w}w`).join(', ');
-  const alt = tl(ref.alt, ctx.lang) || tl(m.alt, ctx.lang);
+  const alt = o.decorative ? '' : tl(ref.alt, ctx.lang) || tl(m.alt, ctx.lang);
   return html`<img${attrs({
     class: o.cls ?? null, src, srcset, sizes: o.sizes ?? '(max-width: 1200px) 100vw, 1200px', width: m.width, height: m.height, alt,
     loading: o.priority ? null : 'lazy', fetchpriority: o.priority ? 'high' : null, decoding: 'async',
   })}>`;
+}
+
+/* ------------------------------------------------------------------ Phase 7: videos, frames (docs/PHASE7-PLAN.md §C.3) */
+
+/** The image variant of a media row that best fits `width` px: the narrowest at least that wide, else the widest. */
+function imageVariant(m: SiteMediaView | undefined, width: number): CmsMediaVariant | null {
+  if (!m) return null;
+  const list = m.variants.filter((v) => isAllowedImageSrc(v.path)).sort((a, b) => a.w - b.w);
+  return list.find((v) => v.w >= width) ?? list.at(-1) ?? null;
+}
+
+/** A library row that is a video (kind, else its mime: older callers pass no kind). */
+const isVideo = (m: SiteMediaView | undefined): boolean => !!m && mediaKindOf(m) === 'video';
+
+/** The MP4 file of a video row (its one variant), when it is a stored `/files/….mp4`. */
+export function videoFile(m: SiteMediaView | undefined): CmsMediaVariant | null {
+  return m && isVideo(m) ? (m.variants.find((v) => isAllowedVideoSrc(v.path)) ?? null) : null;
+}
+
+/** The poster of a video use: the use's own still (`poster`), else the video row's own poster. */
+export function videoPoster(ctx: RenderCtx, m: SiteMediaView, poster: SiteMediaRef | null | undefined): CmsMediaVariant | null {
+  const id = poster?.mediaId ?? m.posterMediaId ?? null;
+  const p = id ? ctx.media.get(id) : undefined;
+  return p && !isVideo(p) ? imageVariant(p, m.width) : null;
+}
+
+export interface VideoOpts {
+  playback: VideoPlayback;
+  /** the still: a block's poster, a row's image; else the video item's own poster */
+  poster?: SiteMediaRef | null;
+  /** a loop's still: the `sizes` of its responsive image */
+  sizes?: string;
+}
+
+/**
+ * An uploaded MP4 (`cms_media` kind video, a `{mediaId}` of a video block's `file` or an item's `clip`), nothing when
+ * unknown. Without JS it is the native click-to-play player (`controls`, `preload="none"`: nothing is fetched before
+ * play but the poster); site.js (`data-play="loop"`) drops the controls of a loop, plays it only while it is at least
+ * half on screen, never under reduced motion or Save-Data, and shows its pause / play toggle (WCAG 2.2.2). Always
+ * muted (silent product clips); the page's CSP gains `media-src` (the media CDN's origin when it has one).
+ * A loop's still is a responsive, LAZY `<img class="vid-still">` under the video (its `srcset`, never fetched before it
+ * nears the screen) rather than a `poster` attribute, which every browser fetches at once, whole: below the fold a
+ * clip then costs the page's first paint nothing. A click-to-play video keeps its `poster`.
+ */
+export function videoEl(ctx: RenderCtx, ref: SiteMediaRef | null | undefined, o: VideoOpts): SafeHtml {
+  if (!ref) return html``;
+  const m = ctx.media.get(ref.mediaId);
+  const file = videoFile(m);
+  if (!m || !file) return html``;
+  ctx.needs.videoFile = true;
+  const loop = o.playback === 'loop';
+  const poster = loop ? null : videoPoster(ctx, m, o.poster);
+  const stillRef = o.poster ?? (m.posterMediaId ? { mediaId: m.posterMediaId } : null);
+  const still = loop && stillRef ? image(ctx, { mediaId: stillRef.mediaId }, { sizes: o.sizes, cls: 'vid-still', decorative: true }) : html``;
+  const alt = tl(ref.alt, ctx.lang) || tl(m.alt, ctx.lang);
+  const type = file.codec && /^avc[13]\.[0-9A-F]{6}$/.test(file.codec) ? `video/mp4; codecs="${file.codec}"` : 'video/mp4';
+  const video = html`<video${attrs({
+    muted: true, playsinline: true, preload: 'none', poster: poster ? mediaSrc(ctx, poster.path) : null, width: m.width, height: m.height,
+    controls: true, 'data-play': o.playback, disableremoteplayback: true, 'aria-label': alt || null,
+  })}><source${attrs({ src: mediaSrc(ctx, file.path), type })}></video>`;
+  const toggle = loop
+    ? html`<button type="button" class="vid-toggle" hidden${attrs({ 'aria-label': t('clipPause', ctx.lang), 'data-play-label': t('clipPlay', ctx.lang), 'data-pause-label': t('clipPause', ctx.lang) })}>${icon('pause')}${icon('play')}</button>`
+    : '';
+  return html`<div class="vid${loop ? ' vid-loop' : ''}${still.html ? ' has-still' : ''}" data-video>${still}${video}${toggle}</div>`;
+}
+
+/** A picture that may stand in a device frame and loop a clip (an image block, a feature row, a tour tab, a bento tile). */
+export interface ShotItem {
+  media: SiteMediaRef | null;
+  clip?: SiteMediaRef | null;
+  frame?: SiteFrame;
+  framePath?: string | null;
+}
+
+/** The frame a shot asks for (absent / 'none' = none). */
+export const frameOf = (it: Pick<ShotItem, 'frame'>): Exclude<SiteFrame, 'none'> | null => (it.frame === 'browser' || it.frame === 'phone' ? it.frame : null);
+
+/**
+ * The picture of a shot: its loop clip over its still (`media` = the poster and what shows without the clip), else its
+ * image; in its browser / phone frame when it has one. Empty when there is nothing to show.
+ */
+export function shotArt(ctx: RenderCtx, it: ShotItem, o: ImageOpts = {}): SafeHtml {
+  const clip = it.clip ? videoEl(ctx, it.clip, { playback: 'loop', poster: it.media, sizes: o.sizes }) : html``;
+  const picture = clip.html ? clip : image(ctx, it.media, o);
+  if (!picture.html) return picture;
+  const frame = frameOf(it);
+  return frame ? deviceFrame(frame, picture, it.framePath ?? '') : picture;
 }
 
 /** The stored path of the OG image (the 1200×630 JPEG variant) of a media id (written out through mediaUrl()). */

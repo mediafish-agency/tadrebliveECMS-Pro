@@ -1,0 +1,54 @@
+﻿level,list,keyword,match_type,editor_format,reason
+campaign (both search campaigns),jobs,وظائف,phrase,"""وظائف""",job seekers
+campaign (both search campaigns),jobs,وظيفة,phrase,"""وظيفة""",job seekers
+campaign (both search campaigns),jobs,مطلوب,phrase,"""مطلوب""",job seekers
+campaign (both search campaigns),jobs,شغل,phrase,"""شغل""",job seekers
+campaign (both search campaigns),jobs,مرتب,phrase,"""مرتب""",job seekers
+campaign (both search campaigns),free-forever,مجاني مدى الحياة,phrase,"""مجاني مدى الحياة""",want a free-forever tool (the trial is 14 days)
+campaign (both search campaigns),free-forever,مجانا مدى الحياة,phrase,"""مجانا مدى الحياة""",want a free-forever tool (the trial is 14 days)
+campaign (both search campaigns),free-forever,مجاني بالكامل,phrase,"""مجاني بالكامل""",want a free-forever tool (the trial is 14 days)
+campaign (both search campaigns),piracy,تحميل كراك,phrase,"""تحميل كراك""",downloads / cracks: a web system has none
+campaign (both search campaigns),piracy,كراك,phrase,"""كراك""",downloads / cracks: a web system has none
+campaign (both search campaigns),piracy,تحميل مجاني,phrase,"""تحميل مجاني""",downloads / cracks: a web system has none
+campaign (both search campaigns),piracy,سيريال,phrase,"""سيريال""",downloads / cracks: a web system has none
+campaign (both search campaigns),piracy,تفعيل,phrase,"""تفعيل""",downloads / cracks: a web system has none
+campaign (both search campaigns),piracy,مهكر,phrase,"""مهكر""",downloads / cracks: a web system has none
+campaign (both search campaigns),piracy,apk,phrase,"""apk""",downloads / cracks: a web system has none
+campaign (both search campaigns),schools,مدرسة حكومية,phrase,"""مدرسة حكومية""",government schools and the ministry
+campaign (both search campaigns),schools,المدارس الحكومية,phrase,"""المدارس الحكومية""",government schools and the ministry
+campaign (both search campaigns),schools,وزارة التربية والتعليم,phrase,"""وزارة التربية والتعليم""",government schools and the ministry
+campaign (both search campaigns),schools,منصة مدرستي,phrase,"""منصة مدرستي""",government schools and the ministry
+campaign (both search campaigns),learners,كورسات,phrase,"""كورسات""","people looking for a course, not for software"
+campaign (both search campaigns),learners,كورس,phrase,"""كورس""","people looking for a course, not for software"
+campaign (both search campaigns),learners,دورة تدريبية,phrase,"""دورة تدريبية""","people looking for a course, not for software"
+campaign (both search campaigns),learners,دورات تدريبية,phrase,"""دورات تدريبية""","people looking for a course, not for software"
+campaign (both search campaigns),learners,جامعة,phrase,"""جامعة""","people looking for a course, not for software"
+campaign (both search campaigns),learners,كلية,phrase,"""كلية""","people looking for a course, not for software"
+campaign (both search campaigns),results,نتيجة,phrase,"""نتيجة""",exam results and placement
+campaign (both search campaigns),results,رقم الجلوس,phrase,"""رقم الجلوس""",exam results and placement
+campaign (both search campaigns),results,تنسيق,phrase,"""تنسيق""",exam results and placement
+campaign (both search campaigns),results,جدول امتحانات,phrase,"""جدول امتحانات""",exam results and placement
+campaign (both search campaigns),students,اقرب سنتر,phrase,"""اقرب سنتر""",students looking for a center to attend
+campaign (both search campaigns),students,سنتر قريب,phrase,"""سنتر قريب""",students looking for a center to attend
+campaign (both search campaigns),students,عنوان سنتر,phrase,"""عنوان سنتر""",students looking for a center to attend
+campaign (both search campaigns),students,رقم سنتر,phrase,"""رقم سنتر""",students looking for a center to attend
+campaign (both search campaigns),students,مواعيد سنتر,phrase,"""مواعيد سنتر""",students looking for a center to attend
+campaign (both search campaigns),students,حجز سنتر,phrase,"""حجز سنتر""",students looking for a center to attend
+campaign (both search campaigns),templates,شيت اكسل,phrase,"""شيت اكسل""",free paper / Excel templates
+campaign (both search campaigns),templates,شيت حضور وغياب,phrase,"""شيت حضور وغياب""",free paper / Excel templates
+campaign (both search campaigns),templates,نموذج حضور وغياب pdf,phrase,"""نموذج حضور وغياب pdf""",free paper / Excel templates
+campaign (both search campaigns),templates,pdf,phrase,"""pdf""",free paper / Excel templates
+campaign (both search campaigns),english,jobs,phrase,"""jobs""",off-intent English searches
+campaign (both search campaigns),english,job,phrase,"""job""",off-intent English searches
+campaign (both search campaigns),english,salary,phrase,"""salary""",off-intent English searches
+campaign (both search campaigns),english,hiring,phrase,"""hiring""",off-intent English searches
+campaign (both search campaigns),english,free download,phrase,"""free download""",off-intent English searches
+campaign (both search campaigns),english,crack,phrase,"""crack""",off-intent English searches
+campaign (both search campaigns),english,cracked,phrase,"""cracked""",off-intent English searches
+campaign (both search campaigns),english,torrent,phrase,"""torrent""",off-intent English searches
+campaign (both search campaigns),english,course,phrase,"""course""",off-intent English searches
+campaign (both search campaigns),english,courses,phrase,"""courses""",off-intent English searches
+campaign (both search campaigns),english,university,phrase,"""university""",off-intent English searches
+campaign (both search campaigns),english,government school,phrase,"""government school""",off-intent English searches
+campaign (both search campaigns),english,excel template,phrase,"""excel template""",off-intent English searches
+campaign (both search campaigns),english,free forever,phrase,"""free forever""",off-intent English searches

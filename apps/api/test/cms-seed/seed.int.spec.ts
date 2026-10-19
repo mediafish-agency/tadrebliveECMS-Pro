@@ -9,17 +9,18 @@ import { eq, sql } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
 import { parsePageDoc, SITE_SCOPE_PLATFORM } from '@ecms/shared';
 import {
-  PLAN_TAGLINE_0002, SEED_CATEGORIES, SEED_GLOBAL_KEYS, SEED_PAGES, SEED_PLAN_FEATURES, SEED_PLAN_TAGLINE, SEED_POSTS, SEED_VERSION_NOTE,
-  describeSeed, migratePlatformAndSeed, seedCms, type SeedPage,
+  NO_MEDIA_CONTEXT, PLAN_TAGLINE_0002, SEED_CATEGORIES, SEED_GLOBAL_KEYS, SEED_MEDIA, SEED_PAGES, SEED_PLAN_FEATURES, SEED_PLAN_TAGLINE, SEED_POSTS, SEED_VERSION_NOTE,
+  describeSeed, manifestByKey, migratePlatformAndSeed, seedCms, seedMarkdown, seedMediaOf, seedPageDoc, type SeedMediaContext, type SeedPage,
 } from '../../src/cms/seed/index.js';
+import { seedPostSeo } from '../../src/cms/seed/posts.js';
 import { env } from '../../src/config/env.js';
 import { platformDb } from '../../src/db/platform-db.js';
-import { cmsCategories, cmsGlobals, cmsPages, cmsPageVersions, cmsPosts, saasPlans, siteState } from '../../src/db/platform.schema.js';
+import { cmsCategories, cmsGlobals, cmsMedia, cmsPages, cmsPageVersions, cmsPosts, saasPlans, siteState } from '../../src/db/platform.schema.js';
 
 const up = await createTestPlatformDb();
 
 /** A page the block catalog refuses (a section id it does not accept): stands for seed content a later catalog outgrew. */
-const BROKEN: SeedPage = { ...SEED_PAGES[0]!, doc: { ...SEED_PAGES[0]!.doc, sections: [{ ...SEED_PAGES[0]!.doc.sections[0]!, id: 'x' }] } };
+const BROKEN: SeedPage = { ...SEED_PAGES[0]!, media: undefined, doc: { ...SEED_PAGES[0]!.doc, sections: [{ ...SEED_PAGES[0]!.doc.sections[0]!, id: 'x' }] } };
 
 describe.skipIf(!up)('CMS seed (integration, throw-away platform DB)', () => {
   afterAll(async () => {
@@ -31,6 +32,13 @@ describe.skipIf(!up)('CMS seed (integration, throw-away platform DB)', () => {
     const n = async (t: typeof cmsPages | typeof cmsPageVersions | typeof cmsGlobals | typeof cmsCategories | typeof cmsPosts) =>
       Number((await db.select({ n: sql<number>`count(*)` }).from(t))[0]!.n);
     return { pages: await n(cmsPages), versions: await n(cmsPageVersions), globals: await n(cmsGlobals), categories: await n(cmsCategories), posts: await n(cmsPosts) };
+  };
+  /** Phase 7: the media context the seed used — the manifest's media when the run had CMS_SEED_MEDIA_DIR, else none. */
+  const seededMedia = async (): Promise<SeedMediaContext> => {
+    const rows = await platformDb().select({ id: cmsMedia.id, sha: cmsMedia.sha256 }).from(cmsMedia);
+    const bySha = new Map(rows.map((r) => [r.sha, r.id]));
+    const ids = new Map(SEED_MEDIA.flatMap((i) => (bySha.has(i.sha256) ? [[i.key, bySha.get(i.sha256)!] as [string, number]] : [])));
+    return ids.size ? { media: seedMediaOf(ids), items: manifestByKey(SEED_MEDIA), available: (k) => ids.has(k) } : NO_MEDIA_CONTEXT;
   };
   const epoch = async () => (await platformDb().select({ epoch: siteState.epoch }).from(siteState).where(eq(siteState.scopeKey, SITE_SCOPE_PLATFORM)))[0]?.epoch;
 
@@ -59,14 +67,16 @@ describe.skipIf(!up)('CMS seed (integration, throw-away platform DB)', () => {
     const pages = await db.select().from(cmsPages);
     const versions = new Map((await db.select().from(cmsPageVersions)).map((v) => [v.id, v]));
     expect(pages.map((p) => p.slug).sort()).toEqual(SEED_PAGES.map((p) => p.slug).sort());
+    const mctx = await seededMedia();
     for (const p of pages) {
       const seed = SEED_PAGES.find((s) => s.slug === p.slug)!;
+      const doc = seedPageDoc(seed, mctx);
       expect(p, p.slug).toMatchObject({ kind: seed.kind, title: seed.title, nav: seed.nav, langs: ['ar', 'en'], status: 'published', draftRev: 1, legalVersion: seed.legalVersion, publishAt: null });
-      expect(p.draft, p.slug).toEqual(seed.doc);
+      expect(p.draft, p.slug).toEqual(doc);
       const v = versions.get(p.publishedVersionId!);
       expect(v, p.slug).toBeTruthy();
       expect(v, p.slug).toMatchObject({ pageId: p.id, versionNo: 1, note: SEED_VERSION_NOTE, publishedBy: null });
-      expect(v!.doc, p.slug).toEqual({ ...seed.doc, title: seed.title });
+      expect(v!.doc, p.slug).toEqual({ ...doc, title: seed.title });
       expect(parsePageDoc(v!.doc).success, p.slug).toBe(true);
     }
   });
@@ -90,9 +100,16 @@ describe.skipIf(!up)('CMS seed (integration, throw-away platform DB)', () => {
     const cats = new Map((await db.select().from(cmsCategories)).map((c) => [c.id, c]));
     const posts = await db.select().from(cmsPosts);
     expect(posts).toHaveLength(SEED_POSTS.length);
+    // Phase 7: the bodies' figures and the share images as the seed resolved them — with the manifest's media when the run
+    // had a media directory (CMS_SEED_MEDIA_DIR), else every `media:` line dropped and no share image
+    const mctx = await seededMedia();
+    const body = (b: { ar: string; en: string }) => ({ ar: seedMarkdown(b.ar, mctx), en: seedMarkdown(b.en, mctx) });
     for (const p of posts) {
       const seed = SEED_POSTS.find((s) => s.kind === p.kind && s.slug === p.slug)!;
-      expect(p, p.slug).toMatchObject({ status: 'published', title: seed.title, excerpt: seed.excerpt, bodyMd: seed.body, bodyPublished: seed.body, seo: seed.seo, featured: seed.featured, tags: seed.tags });
+      expect(p, p.slug).toMatchObject({
+        status: 'published', title: seed.title, excerpt: seed.excerpt, bodyMd: body(seed.body), bodyPublished: body(seed.body), seo: seedPostSeo(seed, mctx.media),
+        featured: seed.featured, tags: seed.tags,
+      });
       expect(cats.get(p.categoryId!)?.slug, p.slug).toBe(seed.category);
       expect(p.publishedAt, p.slug).toBeTruthy();
       expect(p.searchText, p.slug).toBeTruthy();

@@ -5,7 +5,7 @@ import { TuiBadge, TuiButtonLoading, TuiSkeleton, TuiStatus } from '@taiga-ui/ki
 import { TuiCardLarge, TuiHeader } from '@taiga-ui/layout';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
-import { LEAD_STATUS_OPTIONS, cairoToday, type PlatformDashboardDto, type PlatformKpi } from '@ecms/shared';
+import { LEAD_STATUS_OPTIONS, UTM_CHANNEL_OPTIONS, cairoToday, type PlatformDashboardDto, type PlatformKpi } from '@ecms/shared';
 import { ModelApi } from '../../../core/api/model-api.service';
 import { I18N_PIPES, MoneyPipe, NumPipe } from '../../../core/i18n/pipes';
 import { ltrNumber } from '../../../core/i18n/ltr-number';
@@ -34,7 +34,8 @@ const VITAL_ICON: Record<VitalRating, string> = { good: 'circle-check', needs: '
 /**
  * /admin/dashboard «لوحة المتابعة» (docs/SAAS-DESIGN.md §5.6): the KPI tiles (shared kpi-card), «يحتاج إلى متابعة»
  * (open ops alerts with «إغلاق التنبيه»), the signup funnel, the 90-day small multiples from platform_metrics_daily,
- * leads by status and the public sites' Web Vitals (p75). Data: GET API.platform.dashboard (A3). While that endpoint is
+ * leads by status, «حسب المصدر — آخر 30 يومًا» (Phase 7: leads and signups per ad channel, the centers created and the
+ * ones that paid) and the public sites' Web Vitals (p75). Data: GET API.platform.dashboard (A3). While that endpoint is
  * missing, the page builds what the engine can answer (subscriptions by state, leads by status, open alerts) and says
  * that the rest is not available yet.
  */
@@ -96,6 +97,13 @@ export class AdminDashboardPage {
     return [row('lcp', v?.lcpMs), row('inp', v?.inpMs), row('cls', v?.cls)];
   });
   protected readonly vitalSamples = computed(() => this.data()?.webVitals.samples ?? 0);
+  /** «حسب المصدر»: every channel's row with its label; `any` = at least one figure is non-zero */
+  protected readonly sources = computed(() => {
+    const rows = this.data()?.sources?.rows ?? [];
+    const lang = this.i18n.lang();
+    return rows.map((r) => ({ ...r, label: UTM_CHANNEL_OPTIONS.find((o) => o.value === r.channel)?.label[lang] ?? r.channel }));
+  });
+  protected readonly sourcesAny = computed(() => this.sources().some((r) => !!(r.leads || r.signups || r.centers || r.paying)));
 
   constructor() {
     void this.load();

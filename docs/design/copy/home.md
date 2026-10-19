@@ -143,11 +143,11 @@ up to four checks and a link to the feature page.
 | 1.link | تفاصيل واتساب للأعمال | More about WhatsApp Business |
 | 2.title | محادثات واتساب: كل الردود في صندوق واحد | WhatsApp chats: every reply in one inbox |
 | 2.text | تصل ردود أولياء الأمور والطلاب إلى النظام لا إلى هواتف الموظفين، فيرد فريقك برقم المركز ويعرف مع كل محادثة الطالب المرتبط بالرقم. | Replies from parents and students reach the system, not the staff’s phones: your team answers with the center’s number and sees the student linked to each conversation. |
-| 2.points | غير المقروءة، والمسندة إليّ، والمغلقة، وبحث بالاسم أو الرقم. / إسناد المحادثة إلى زميل، وإغلاقها بعد إنهائها. / الصور والمستندات والرسائل الصوتية، وقوالب معتمدة بعد انتهاء نافذة الرد. / لمالك المركز ومدير المركز والسكرتير، ولا تظهر للمدرسين. | Unread, assigned to me and closed, plus search by name or number. / Assign a conversation to a colleague, and close it once it is done. / Photos, documents and voice messages, and approved templates once the reply window closes. / For the owner, the administrator and the secretary — never teachers. |
+| 2.points | غير المقروءة، والمسندة إليّ، والمغلقة، وبحث بالاسم أو الرقم. / إسناد المحادثة إلى زميل، وإغلاقها بعد إنهائها. / الصور والمستندات والرسائل الصوتية، وقوالب معتمدة بعد انتهاء نافذة الرد. / افتراضيًا لمالك المركز ومدير المركز والسكرتير، ولا تظهر للمدرسين. | Unread, assigned to me and closed, plus search by name or number. / Assign a conversation to a colleague, and close it once it is done. / Photos, documents and voice messages, and approved templates once the reply window closes. / By default for the owner, the administrator and the secretary — never teachers. |
 | 2.link | تفاصيل محادثات واتساب | More about WhatsApp chats |
 | 3.title | موقع لمركزك على رابطه أو نطاقك الخاص | A website for your center, on its address or your own domain |
 | 3.text | موقع عام تنشئه من بيانات مركزك وتحرره بنفسك: المجموعات ومواعيدها، والمدرسون، ونموذج يصل إليك طلبَ التحاق. | A public site you build from your center’s data and edit yourself: courses and their schedules, teachers, and a form that reaches you as an inquiry. |
-| 3.points | أربعة تصاميم جاهزة تعدّل ألوانها وخطها. / مواعيد المجموعات تتحدث تلقائيًا من النظام. / طلبات الالتحاق تصل إليك، وتسجّل منها الطالب بضغطة. / بالعربية والإنجليزية، على رابط مركزك أو نطاقك الخاص. | Four ready designs whose colors and font you adjust. / Course schedules update automatically from the system. / Inquiries reach you, and you register the student from them in one tap. / In Arabic and English, on your center’s address or your own domain. |
+| 3.points | أربعة تصاميم جاهزة تعدّل ألوانها وخطها. / مواعيد المجموعات تتحدث تلقائيًا من النظام. / طلبات الالتحاق تصل إليك، وتفتح منها نموذج الطالب ببياناته بضغطة. / بالعربية والإنجليزية، على رابط مركزك أو نطاقك الخاص. | Four ready designs whose colors and font you adjust. / Course schedules update automatically from the system. / Inquiries reach you, and one tap opens the student form with their details. / In Arabic and English, on your center’s address or your own domain. |
 | 3.link | تفاصيل موقع المركز | More about the center website |
 | 4.title | بوابة الطلاب وأولياء الأمور | The student and guardian portal |
 | 4.text | يدخل ولي الأمر برقم محموله ورمز يصله عبر واتساب، فيتابع أبناءه في المركز من هاتفه، دون مكالمة. | Parents sign in with their mobile number and a code sent on WhatsApp, and follow their children at the center from their phone, with no phone call. |
@@ -168,6 +168,13 @@ Four cards (`feature-grid`, four columns): a one-line promise and four checks ea
 | parent | **ولي الأمر** — يعرف كل شيء عن ابنه من هاتفه. / رسالة الغياب في يومها، والدرجات بعد الحصة. / رابط نتائج خاص لكل طالب. / بوابة بالحضور والدرجات والمواعيد. / إيصال برمز QR يفتح على الهاتف. | **The parent** — Knows how their child is doing from their phone. / The absence message on the day, marks after the session. / A private results link for every student. / A portal with attendance, marks and the schedule. / A receipt with a QR code that opens on the phone. |
 
 ## Product tour (6 tabs: the five daily screens and the WhatsApp inbox, second)
+
+**Phase 7 (P7-E):** when the media library holds the showcase's pictures, each tab shows the real screen instead of its
+mock — one tour per language, both anchored `#tour` (the Arabic one keeps the id `hometour`): the register
+(`feat.attendance.sheet-done`, with the `clip.absence-send` loop on the Arabic page), the chats (`feat.whatsapp-chat.inbox`,
+`clip.chat-reply`), the self check-in device (`feat.attendance.kiosk`), the student account (`feat.payments.student`), the
+results on a phone (`feat.marks.results-phone`, `clip.marks-results`) and the home page (`feat.dashboard.home`). The texts
+below do not change. The loops never play before the tour is on screen (preload none), so the hero keeps its LCP.
 
 | Key | AR | EN |
 |---|---|---|
@@ -318,4 +325,4 @@ and permissions (teachers never see money or chats), the nightly backups and the
 | copyright | © {{year}} ECMS Pro. جميع الحقوق محفوظة. | © {{year}} ECMS Pro. All rights reserved. |
 | legal entity line | [للمراجعة: الاسم القانوني للشركة · السجل التجاري رقم … · الرقم الضريبي …] | [REVIEW: legal name · commercial register no. … · tax ID …] |
 | powered | Powered by tadreb.live | Powered by tadreb.live |
-| staff link (small) | دخول فريق المنصة | Platform team sign-in |
+| staff link | — removed (Phase 7, P7-A): the platform team's console lives on its own host, `admin.ecms.tadreb.live`, and the marketing site never links it | — |

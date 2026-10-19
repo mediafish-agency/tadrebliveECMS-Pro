@@ -1,11 +1,10 @@
 /**
- * Pure parts of the dashboard metrics (MRR gross / net ÷ 1.14, yearly ÷ 12) and of the analytics relay and Web Vitals
- * intake (GA4 / Meta bodies, p75, the count-weighted merge, the bounded reservoir).
+ * Pure parts of the dashboard metrics (MRR gross / net ÷ 1.14, yearly ÷ 12) and of the Web Vitals intake (p75, the
+ * count-weighted merge, the bounded reservoir). The relay's provider bodies: tracking-relay.spec.ts (Phase 7).
  */
 import '../core/test-env.js';
 import { describe, expect, it } from 'vitest';
 import { dailyMetrics, mrrOf, type MetricSubscription } from '../../src/commerce/metrics/metrics.js';
-import { ga4Body, metaBody, type RelayEvent } from '../../src/commerce/analytics/relay.js';
 import { RUM_MAX_KEYS, RUM_RESERVOIR, RumService, mergeP75, p75 } from '../../src/commerce/analytics/rum.js';
 
 const sub = (o: Partial<MetricSubscription>): MetricSubscription => ({ state: 'active', billingMode: 'invoice', amountGross: 1140, period: 'month', ...o });
@@ -31,28 +30,6 @@ describe('platform metrics', () => {
     const row = dailyMetrics([sub({}), sub({ state: 'trialing' }), sub({ state: 'trialing' }), sub({ state: 'past_due' }), sub({ billingMode: 'free', state: 'active' })],
       { signups: 3, conversions: 1, churned: 0, collected: 0 });
     expect(row).toMatchObject({ mrr_gross: 2280, mrr_net: 2000, arr: 27360, paying: 1, trialing: 2, past_due: 1, founding: 1, signups: 3, conversions: 1 });
-  });
-});
-
-describe('analytics relay bodies', () => {
-  const e: RelayEvent = {
-    name: 'page_view', cid: 'cid.123456', page: '/pricing?plan=standard', referrer: 'https://google.com/', utm: { source: 'fb', campaign: 'launch' },
-    marketing: false, at: Date.UTC(2026, 9, 8, 10, 0, 0),
-  };
-
-  it('GA4 Measurement Protocol: the cid, an absolute page, the utm as campaign params, no personal data', () => {
-    const b = ga4Body(e) as { client_id: string; non_personalized_ads: boolean; events: { name: string; params: Record<string, unknown> }[] };
-    expect(b.client_id).toBe('cid.123456');
-    expect(b.non_personalized_ads).toBe(true);
-    expect(b.events[0]!.name).toBe('page_view');
-    expect(b.events[0]!.params).toMatchObject({ page_location: 'http://ecms.localhost:4300/pricing?plan=standard', page_referrer: 'https://google.com/', campaign_source: 'fb', campaign_name: 'launch' });
-    expect(JSON.stringify(b)).not.toMatch(/ip|user_agent/);
-  });
-
-  it('Meta CAPI: mapped event names, the dedupe id, user data only as given', () => {
-    const b = metaBody({ ...e, name: 'sign_up', marketing: true, fbp: 'fb.1.1.2', eventId: 'signup:x', userAgent: 'UA', ip: '203.0.113.9' }) as { data: Record<string, unknown>[] };
-    expect(b.data[0]).toMatchObject({ event_name: 'StartTrial', event_id: 'signup:x', action_source: 'website', user_data: { fbp: 'fb.1.1.2', client_user_agent: 'UA', client_ip_address: '203.0.113.9' } });
-    expect((metaBody({ ...e, name: 'generate_lead' }) as { data: { event_name: string }[] }).data[0]!.event_name).toBe('Lead');
   });
 });
 

@@ -23,6 +23,8 @@ excerpt_en: Student cards, a scanner, a thermal printer and a device at the door
 
 البطاقة وحدها تختصر أهم ما يضيع فيه الوقت: البحث عن الطالب.
 
+![بطاقات طلاب مجموعة الفيزياء جاهزة للطباعة على ورقة A4، لكل بطاقة شعار المركز ورمز QR ورمز شريطي](media:feat.attendance.cards.desk.ar "browser: عشر بطاقات على ورقة A4")
+
 ### ٢. قارئ رموز بسيط
 
 قارئ رموز USB يعمل كلوحة مفاتيح يكفي. اضبطه على إرسال Enter بعد كل مسح، وجرّبه في «المفكرة» قبل أي شيء. لا تحتاج إلى
@@ -34,11 +36,15 @@ excerpt_en: Student cards, a scanner, a thermal printer and a device at the door
 بوضع الطباعة الصامتة، فيُطبع الإيصال بعد التحصيل مباشرة دون نافذة الطباعة. ولكل إيصال رقم، ورمز QR يفتحه ولي الأمر على
 هاتفه، فلا يضيع إيصال ولا يتكرر سؤال «هل دفع ابني هذا الشهر؟».
 
+![شاشة الاستقبال بعد مسح البطاقة: المستحق الآن، وحصص اليوم، ولوحة الأرقام وطرق الدفع](media:feat.reception.card.desk.ar "browser: مسح البطاقة، ثم «تحصيل وطباعة»")
+
 ### ٤. جهاز عند الباب
 
 ضع كمبيوترًا صغيرًا أو جهازًا لوحيًا عند الباب، مع قارئ آخر. يمسح الطالب بطاقته فيرى «أهلًا» واسمه، ويُسجَّل حضوره في
 حصته. ويُحتسب متأخرًا تلقائيًا بعد عدد الدقائق الذي تحدده. لا يعرض الجهاز أي مبالغ، ومن ليس له حصة الآن تظهر له رسالة
 «راجع الاستقبال».
+
+![جهاز الحضور الذاتي عند مدخل المركز ينتظر: «امسح بطاقتك» تحت شعار المركز واسمه](media:feat.attendance.kiosk.desk.ar "browser: جهاز الحضور الذاتي عند الباب")
 
 النتيجة: يتفرغ موظف الاستقبال للتحصيل والاستفسارات، بدلًا من تسجيل الحضور واحدًا واحدًا.
 
@@ -68,6 +74,8 @@ the whole group at once.
 
 The card alone removes the biggest time sink: looking for the student.
 
+![The physics group’s student cards ready to print on an A4 sheet, each with the center’s logo, a QR code and a barcode](media:feat.attendance.cards.desk.en "browser: ten cards on an A4 sheet")
+
 ### 2. A simple scanner
 
 A USB scanner in keyboard mode is enough. Set it to send Enter after each scan and test it in Notepad first. No special
@@ -80,11 +88,15 @@ screen from a Chrome shortcut with silent printing, and the receipt prints right
 Every receipt has a number and a QR code parents open on their phones, so receipts don’t get lost and “Did my son pay this
 month?” stops coming up.
 
+![The reception screen after a card scan: what is due now, today’s sessions, the keypad and the payment methods](media:feat.reception.card.desk.en "browser: scan the card, then Collect & print")
+
 ### 4. A device at the door
 
 Put a small computer or a tablet at the door, with a second scanner. Students scan their card, see a welcome with their
 name and are checked in to their session, counted late automatically after the minutes you set. The device never shows
 amounts, and anyone without a session now is asked to see the front desk.
+
+![The self check-in device at the center’s entrance, waiting: Scan your card, under the center’s logo and name](media:feat.attendance.kiosk.desk.en "browser: the self check-in device at the door")
 
 The result: your front-desk staff are free for payments and questions instead of checking students in one by one.
 

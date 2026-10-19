@@ -130,7 +130,12 @@ describe.skipIf(!up)('platform migration 0002_sales_cms (integration)', () => {
     const rows = await q<{ key: PlatformSettingKey; value: unknown }>(`select key, value from platform_settings where key <> 'founding_cutoff' order by key`);
     // keys added later without a migration (a missing row reads as its default): `portal` (Phase 4, p4-0), `whatsapp` (Phase 5, wa-0)
     const { portal: _addedLater, whatsapp: _addedInPhase5, ...seeded } = DEFAULT_PLATFORM_SETTINGS;
-    expect(Object.fromEntries(rows.map((r) => [r.key, r.value]))).toEqual(seeded);
+    // fields added later with a zod default (Phase 7 `analytics`: TikTok, Google Ads, testCodes, browserTags): the 0002
+    // row lacks them and PARSES to the full default
+    const stored = Object.fromEntries(rows.map((r) => [r.key, r.value])) as Record<string, unknown>;
+    expect(PLATFORM_SETTINGS_SCHEMAS.analytics.parse(stored['analytics'])).toEqual(seeded.analytics);
+    const { ga4Id, pixelId, ga4Enabled, metaEnabled } = seeded.analytics;
+    expect(stored).toEqual({ ...seeded, analytics: { ga4Id, pixelId, ga4Enabled, metaEnabled } });
     for (const r of rows) expect(PLATFORM_SETTINGS_SCHEMAS[r.key].safeParse(r.value).success, r.key).toBe(true);
     expect(await q(`select role, totp_enabled from platform_admins`)).toEqual([{ role: 'owner', totp_enabled: false }]);
     expect(await q(`select slug, access, source, plan from tenants order by slug`)).toEqual([

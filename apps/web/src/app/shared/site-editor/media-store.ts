@@ -1,15 +1,16 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { mediaHref, type CmsMediaDto, type CmsMediaUploadMeta, type CmsMediaVariant } from '@ecms/shared';
+import { mediaHref, mediaKindOf, type CmsMediaDto, type CmsMediaKind, type CmsMediaUploadMeta, type CmsMediaVariant } from '@ecms/shared';
 import { SITE_EDITOR_API, type MediaQuotaView } from './editor-api';
 import { prepareMedia } from './image-prepare';
+import { captureVideoFrame, checkVideoFile } from './video-prepare';
 
 /** Rows per page of the library (the API answers 60 at a time; cursor paging: `before` = the last id). */
 export const MEDIA_PAGE = 60;
 
-/** The variant that best fits `width` px: the narrowest at least that wide, else the widest. */
+/** The variant that best fits `width` px: the narrowest at least that wide, else the widest (images only: a video's file is no picture). */
 export function variantFor(media: Pick<CmsMediaDto, 'variants'>, width: number): CmsMediaVariant | null {
-  const list = [...media.variants].sort((a, b) => a.w - b.w);
+  const list = media.variants.filter((v) => !v.path.endsWith('.mp4')).sort((a, b) => a.w - b.w);
   return list.find((v) => v.w >= width) ?? list.at(-1) ?? null;
 }
 
@@ -38,6 +39,10 @@ export class MediaStore {
   /** no older rows to load */
   readonly done = signal(false);
   readonly query = signal('');
+  /** Phase 7: the kind the list shows (the picker of a `mediaKind` field); null = every item */
+  readonly kind = signal<CmsMediaKind | null>(null);
+  /** Phase 7: the scope stores videos (the platform's library) */
+  readonly canVideo = !!this.api.uploadVideo;
   /** rows learned outside the paged list (an older image a section uses): kept apart so the paging cursor stays right */
   private readonly extra = signal<ReadonlyMap<number, CmsMediaDto>>(new Map());
   readonly byId = computed(() => new Map([...this.extra(), ...this.items().map((m) => [m.id, m] as const)]));
@@ -46,17 +51,18 @@ export class MediaStore {
   /** ids asked for one by one (ensure), so each is fetched once */
   private readonly asked = new Set<number>();
 
-  /** The first page (once, unless `force` or a new search). */
-  async load(q = this.query(), force = false): Promise<void> {
-    if (this.loaded && !force && q === this.query()) return;
+  /** The first page (once, unless `force`, a new search or another kind). */
+  async load(q = this.query(), force = false, kind: CmsMediaKind | null = this.kind()): Promise<void> {
+    if (this.loaded && !force && q === this.query() && kind === this.kind()) return;
     this.query.set(q);
+    this.kind.set(kind);
     this.loaded = true;
     void this.refreshQuota();
     const req = ++this.request;
     this.loading.set(true);
     this.error.set(null);
     try {
-      const rows = await firstValueFrom(this.api.list({ q: q.trim() || undefined }));
+      const rows = await firstValueFrom(this.api.list({ q: q.trim() || undefined, ...(kind ? { kind } : {}) }));
       if (req !== this.request) return;
       this.items.set(rows);
       this.done.set(rows.length < MEDIA_PAGE);
@@ -74,7 +80,8 @@ export class MediaStore {
     const req = ++this.request;
     this.loading.set(true);
     try {
-      const rows = await firstValueFrom(this.api.list({ q: this.query().trim() || undefined, before: last.id }));
+      const kind = this.kind();
+      const rows = await firstValueFrom(this.api.list({ q: this.query().trim() || undefined, before: last.id, ...(kind ? { kind } : {}) }));
       if (req !== this.request) return;
       const known = new Set(this.items().map((m) => m.id));
       this.items.update((list) => [...list, ...rows.filter((r) => !known.has(r.id))]);
@@ -86,13 +93,45 @@ export class MediaStore {
     }
   }
 
-  /** Prepare `file` in the browser (focal point for the OG crop) and upload it; the new row goes first. */
-  async upload(file: Blob, meta: CmsMediaUploadMeta): Promise<CmsMediaDto> {
+  /**
+   * Prepare `file` in the browser (focal point for the OG crop) and upload it; the new row goes first (`listed` false: a
+   * video's poster, known to the lookups only while the list shows videos).
+   */
+  async upload(file: Blob, meta: CmsMediaUploadMeta, listed = true): Promise<CmsMediaDto> {
     const prepared = await prepareMedia(file, meta.focal ?? null);
     const row = await firstValueFrom(this.api.upload(prepared, meta));
-    this.items.update((list) => [row, ...list.filter((m) => m.id !== row.id)]);
+    if (!listed && this.kind() === 'video') this.remember(row, false);
+    else this.items.update((list) => [row, ...list.filter((m) => m.id !== row.id)]);
     void this.refreshQuota();
     return row;
+  }
+
+  /**
+   * Phase 7: an MP4 — checked (type, 10 MB), its poster captured from a frame (video-prepare.ts), prepared and uploaded
+   * as an image with the same alt text and focal point, then the video with that poster. Both rows join the store.
+   */
+  async uploadVideo(file: Blob & { name?: string }, meta: CmsMediaUploadMeta, frame?: Blob): Promise<CmsMediaDto> {
+    if (!this.api.uploadVideo) throw new Error('this library takes no video');
+    checkVideoFile(file);
+    const poster = await this.upload(frame ?? (await captureVideoFrame(file)), meta, false);
+    const row = await firstValueFrom(this.api.uploadVideo(file, { alt: meta.alt, posterMediaId: poster.id }));
+    this.items.update((list) => [row, ...list.filter((m) => m.id !== row.id)]);
+    return row;
+  }
+
+  /** Phase 7: the poster row of a video (fetched once when the list does not hold it); null for an image or unknown. */
+  posterOf(m: CmsMediaDto): CmsMediaDto | null {
+    if (mediaKindOf(m) !== 'video' || !m.posterMediaId) return null;
+    const p = this.byId().get(m.posterMediaId);
+    if (!p) void this.ensure(m.posterMediaId);
+    return p ?? null;
+  }
+
+  /** A small preview of any row: an image's own, a video's poster's. */
+  thumbOf(m: CmsMediaDto, base: string | null = null): string | null {
+    if (mediaKindOf(m) !== 'video') return thumbSrc(m, base);
+    const p = this.posterOf(m);
+    return p ? thumbSrc(p, base) : null;
   }
 
   /** What the scope's quota says now (after a load, an upload, a delete); nothing without a quota. */
@@ -141,10 +180,12 @@ export class MediaStore {
     return row;
   }
 
-  /** Keep a row the editor learned about elsewhere (an upload from the picker, a PATCH answer). */
-  remember(row: CmsMediaDto): void {
+  /** Keep a row the editor learned about elsewhere (an upload from the picker, a PATCH answer); `listed` false: lookups only. */
+  remember(row: CmsMediaDto, listed = true): void {
     const list = this.items();
+    const kind = this.kind();
     if (list.some((m) => m.id === row.id)) this.items.set(list.map((m) => (m.id === row.id ? row : m)));
+    else if (!listed || (kind && mediaKindOf(row) !== kind)) this.extra.update((m) => new Map(m).set(row.id, row));
     // newer than every listed row (an upload, a fresh poster): it heads the list; an older one stays out of the paging
     else if (!list.length || row.id > list[0]!.id) this.items.set([row, ...list]);
     else this.extra.update((m) => new Map(m).set(row.id, row));

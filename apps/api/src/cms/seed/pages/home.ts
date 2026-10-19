@@ -9,8 +9,10 @@
  * pricing teaser is bound to the plans (no price is written here). Every capability named here is live; the four Phase 5/3/4
  * features carry the «جديد» badge.
  */
-import { BOOK_DEMO, HIDDEN, MORE_QUESTIONS, NEW_BADGE, START_TRIAL, ctaBand, l, link, noText, qa, section, seo } from '../kit.js';
-import type { BentoVisual, MockScreen } from '@ecms/shared';
+import { BOOK_DEMO, HIDDEN, MORE_QUESTIONS, NEW_BADGE, NO_SHOT, START_TRIAL, ctaBand, l, link, noText, qa, section, seo } from '../kit.js';
+import type { BentoVisual, MockScreen, SiteSection } from '@ecms/shared';
+import { withMedia } from '../media/resolve.js';
+import type { SeedMedia } from '../media/types.js';
 import type { SeedPage } from '../types.js';
 
 const hero = section('homehero', 'hero', 'split', {
@@ -60,7 +62,7 @@ const trust = section('hometrust', 'stats', 'facts', {
 }, { band: 'paper' });
 
 const pair = (beforeAr: string, titleAr: string, textAr: string, beforeEn: string, titleEn: string, textEn: string) => ({
-  title: l(titleAr, titleEn), text: l(textAr, textEn), bullets: [], media: null, mock: null, link: null, before: l(beforeAr, beforeEn),
+  title: l(titleAr, titleEn), text: l(textAr, textEn), bullets: [], media: null, mock: null, link: null, before: l(beforeAr, beforeEn), ...NO_SHOT(),
 });
 
 /** Problem → solution: «قبل ECMS Pro» (`before`) → «مع ECMS Pro» (`title` + `text`). */
@@ -101,7 +103,7 @@ type Tile = {
 /** A bento tile: the whole tile links to the feature page (its label is the tile's title). */
 const tile = (t: Tile) => ({
   icon: t.icon, title: l(...t.title), text: l(...t.text), media: null, mock: null, size: t.size,
-  link: { label: l(...t.title), href: t.href }, visual: t.visual, soon: false, ...(t.isNew ? { badge: NEW_BADGE() } : {}),
+  link: { label: l(...t.title), href: t.href }, visual: t.visual, soon: false, ...(t.isNew ? { badge: NEW_BADGE() } : {}), ...NO_SHOT(),
 });
 
 /**
@@ -189,7 +191,7 @@ const bento = section('homebento', 'feature-bento', 'default', {
 type Row = { mock: MockScreen; title: [string, string]; text: [string, string]; bullets: [string, string][]; more: [string, string, string] };
 const row = (r: Row) => ({
   title: l(...r.title), text: l(...r.text), bullets: r.bullets.map(([ar, en]) => l(ar, en)), media: null, mock: r.mock, link: link(...r.more),
-  before: noText(), badge: NEW_BADGE(),
+  before: noText(), badge: NEW_BADGE(), ...NO_SHOT(),
 });
 
 /** «الجديد في ECMS Pro»: the four features of Phases 3–5, each with its mock screen (the tour does not repeat them but chat). */
@@ -222,7 +224,7 @@ const showcase = section('homenew', 'feature-rows', 'alternate', {
         ['غير المقروءة، والمسندة إليّ، والمغلقة، وبحث بالاسم أو الرقم.', 'Unread, assigned to me and closed, plus search by name or number.'],
         ['إسناد المحادثة إلى زميل، وإغلاقها بعد إنهائها.', 'Assign a conversation to a colleague, and close it once it is done.'],
         ['الصور والمستندات والرسائل الصوتية، وقوالب معتمدة بعد انتهاء نافذة الرد.', 'Photos, documents and voice messages, and approved templates once the reply window closes.'],
-        ['لمالك المركز ومدير المركز والسكرتير، ولا تظهر للمدرسين.', 'For the owner, the administrator and the secretary — never teachers.'],
+        ['افتراضيًا لمالك المركز ومدير المركز والسكرتير، ولا تظهر للمدرسين.', 'By default for the owner, the administrator and the secretary — never teachers.'],
       ],
       more: ['تفاصيل محادثات واتساب', 'More about WhatsApp chats', '/features/whatsapp-chat'],
     }),
@@ -234,7 +236,7 @@ const showcase = section('homenew', 'feature-rows', 'alternate', {
       bullets: [
         ['أربعة تصاميم جاهزة تعدّل ألوانها وخطها.', 'Four ready designs whose colors and font you adjust.'],
         ['مواعيد المجموعات تتحدث تلقائيًا من النظام.', 'Course schedules update automatically from the system.'],
-        ['طلبات الالتحاق تصل إليك، وتسجّل منها الطالب بضغطة.', 'Inquiries reach you, and you register the student from them in one tap.'],
+        ['طلبات الالتحاق تصل إليك، وتفتح منها نموذج الطالب ببياناته بضغطة.', 'Inquiries reach you, and one tap opens the student form with their details.'],
         ['بالعربية والإنجليزية، على رابط مركزك أو نطاقك الخاص.', 'In Arabic and English, on your center’s address or your own domain.'],
       ],
       more: ['تفاصيل موقع المركز', 'More about the center website', '/features/center-website'],
@@ -295,19 +297,48 @@ const who = section('homewho', 'feature-grid', 'cards', {
 type Tab = {
   icon: string; label: [string, string]; title: [string, string]; text: [string, string]; bullets: [string, string][];
   more: [string, string, string]; mock: MockScreen; isNew?: boolean;
+  /** Phase 7 (P7-E): the real screen of the tab (`<shot>.<device>.<lang>`), its browser path, its Arabic loop clip */
+  real: { shot: string; device: 'desk' | 'phone'; path?: string; clip?: string };
 };
 const tab = (t: Tab) => ({
   label: l(...t.label), title: l(...t.title), text: l(...t.text), media: null, mock: t.mock, icon: t.icon,
-  bullets: t.bullets.map(([ar, en]) => l(ar, en)), link: link(...t.more), ...(t.isNew ? { badge: NEW_BADGE() } : {}),
+  bullets: t.bullets.map(([ar, en]) => l(ar, en)), link: link(...t.more), ...(t.isNew ? { badge: NEW_BADGE() } : {}), ...NO_SHOT(),
 });
 
+/** A tab with its real screenshot (and, on the Arabic page, its loop clip) instead of the mock screen; null without it. */
+function realTab(t: Tab, m: SeedMedia, lang: 'ar' | 'en') {
+  const r = t.real;
+  const still = m.ref(`${r.shot}.${r.device}.${lang}`);
+  if (!still) return null;
+  const clip = lang === 'ar' && r.clip ? m.ref(`${r.clip}.${r.device}.ar`) : null;
+  const poster = clip ? m.ref(`${r.clip}.poster.${r.device}.ar`) : null;
+  return {
+    ...tab(t), mock: null, media: poster ?? still, clip, frame: r.device === 'phone' ? 'phone' as const : 'browser' as const,
+    framePath: r.device === 'phone' ? null : r.path || null,
+  };
+}
+
+const TOUR_TITLE = () => l('جولة في النظام', 'Product tour');
+const TOUR_LEAD = () => l('هذه هي الشاشات التي يعمل عليها فريقك كل يوم، كما تظهر في النظام.', 'These are the screens your team works on every day, as they appear in the system.');
+
+/**
+ * The tour with the real screens (Phase 7): one section per language — the Arabic one keeps the id `hometour` — each
+ * hidden in the other language, both anchored `#tour`; the mock screens' tour (`hometour`) when the library has not got
+ * every screen.
+ */
+function tourSections(m: SeedMedia): SiteSection[] {
+  const per = (['ar', 'en'] as const).map((lang) => TABS.map((t) => realTab(t, m, lang)));
+  if (per.some((tabs) => tabs.some((x) => x === null))) return [tour];
+  return per.map((tabs, i) => section(i === 0 ? 'hometour' : 'hometouren', 'product-tour', 'tabs', {
+    title: TOUR_TITLE(), subtitle: TOUR_LEAD(), tabs: tabs as NonNullable<(typeof tabs)[number]>[],
+  }, { band: 'ink', anchor: 'tour', hidden: i === 0 ? { ar: false, en: true } : { ar: true, en: false } }));
+}
+
 /** The ink band: six screens as they appear in the system (the five daily ones and the WhatsApp inbox; six is the limit). */
-const tour = section('hometour', 'product-tour', 'tabs', {
-  title: l('جولة في النظام', 'Product tour'),
-  subtitle: l('هذه هي الشاشات التي يعمل عليها فريقك كل يوم، كما تظهر في النظام.', 'These are the screens your team works on every day, as they appear in the system.'),
-  tabs: [
-    tab({
+const TABS: Tab[] = [
+    ({
       icon: 'clipboard-check', mock: 'attendance', label: ['كشف الحضور', 'Attendance register'], title: ['كشف الحضور', 'Attendance register'],
+      real: { shot: 'feat.attendance.sheet-done', device: 'desk', path: '/admin/attendance/409', clip: 'clip.absence-send' },
       text: ['افتح حصة اليوم، وسجّل حضور المجموعة كلها في أقل من دقيقة.', 'Open today’s session and take the whole group’s attendance in under a minute.'],
       bullets: [
         ['حاضر ومتأخر وبعذر وغائب بضغطة، أو بالأرقام 1 إلى 4 من لوحة المفاتيح.', 'Present, late, excused or absent in one tap, or keys 1 to 4.'],
@@ -316,8 +347,9 @@ const tour = section('hometour', 'product-tour', 'tabs', {
       ],
       more: ['تفاصيل تسجيل الحضور', 'More about attendance', '/features/attendance'],
     }),
-    tab({
+    ({
       icon: 'messages-square', mock: 'chat', isNew: true, label: ['محادثات واتساب', 'WhatsApp chats'], title: ['محادثات واتساب', 'WhatsApp chats'],
+      real: { shot: 'feat.whatsapp-chat.inbox', device: 'desk', path: '/admin/chat/7', clip: 'clip.chat-reply' },
       text: ['ردود أولياء الأمور على رقم المركز في صندوق واحد، يرد منه فريقك دون هواتف شخصية.',
         'Parents’ replies to the center’s number in one inbox, answered by your team without personal phones.'],
       bullets: [
@@ -327,8 +359,9 @@ const tour = section('hometour', 'product-tour', 'tabs', {
       ],
       more: ['تفاصيل محادثات واتساب', 'More about WhatsApp chats', '/features/whatsapp-chat'],
     }),
-    tab({
+    ({
       icon: 'scan-face', mock: 'kiosk', label: ['الحضور الذاتي', 'Self check-in'], title: ['الحضور الذاتي وبطاقة الطالب', 'Self check-in and student cards'],
+      real: { shot: 'feat.attendance.kiosk', device: 'desk', path: '/kiosk' },
       text: ['ضع جهازًا عند الباب، فيمسح كل طالب بطاقته ويدخل حصته دون انتظار.', 'Put a device at the door: every student scans their card and walks into the session without queuing.'],
       bullets: [
         ['يعرض اسم الطالب وحصته فقط، دون مبالغ أو درجات.', 'Shows the student’s name and session only, never amounts or marks.'],
@@ -337,8 +370,9 @@ const tour = section('hometour', 'product-tour', 'tabs', {
       ],
       more: ['تفاصيل الحضور الذاتي', 'More about self check-in', '/features/attendance'],
     }),
-    tab({
+    ({
       icon: 'banknote', mock: 'student-account', label: ['حساب الطالب', 'Student account'], title: ['حساب الطالب', 'Student account'],
+      real: { shot: 'feat.payments.student', device: 'desk', path: '/admin/m/student/37' },
       text: ['كل ما على الطالب وما دفعه في صفحة واحدة، محسوب دائمًا.', 'Everything a student owes and has paid on one page, always up to date.'],
       bullets: [
         ['خطة دفع لكل اشتراك: شهري، أو بالحصة، أو الدورة كاملة، أو تقسيط.', 'A payment plan per enrollment: monthly, per session, full course or installments.'],
@@ -347,8 +381,9 @@ const tour = section('hometour', 'product-tour', 'tabs', {
       ],
       more: ['تفاصيل المدفوعات والأقساط', 'More about payments', '/features/payments'],
     }),
-    tab({
+    ({
       icon: 'graduation-cap', mock: 'results', label: ['نتائج الطالب', 'Student results'], title: ['نتائج الطالب على هاتف ولي الأمر', 'Results on the parent’s phone'],
+      real: { shot: 'feat.marks.results-phone', device: 'phone', clip: 'clip.marks-results' },
       text: ['لكل طالب رابط نتائج خاص يفتح دون تسجيل دخول، ويصل مع رسالة الدرجات عبر واتساب.',
         'Every student has a private results link that opens without signing in and arrives with the marks message on WhatsApp.'],
       bullets: [
@@ -358,8 +393,9 @@ const tour = section('hometour', 'product-tour', 'tabs', {
       ],
       more: ['تفاصيل الدرجات والنتائج', 'More about marks and results', '/features/marks'],
     }),
-    tab({
+    ({
       icon: 'layout-dashboard', mock: 'kpis', label: ['الصفحة الرئيسية', 'Home page'], title: ['الصفحة الرئيسية', 'Home page'],
+      real: { shot: 'feat.dashboard.home', device: 'desk', path: '/admin' },
       text: ['صورة المركز اليوم في نظرة واحدة، ومنها إلى أي عمل بضغطة.', 'Your center today at a glance, and any task one tap away.'],
       bullets: [
         ['الطلاب المستمرون وحصص اليوم ونسبة الحضور.', 'Active students, today’s sessions and the attendance rate.'],
@@ -369,8 +405,9 @@ const tour = section('hometour', 'product-tour', 'tabs', {
       // there is no dashboard page of its own: the overview lists every feature
       more: ['تفاصيل لوحة المتابعة', 'More about the dashboard', '/features'],
     }),
-  ],
-}, { band: 'ink', anchor: 'tour' });
+];
+
+const tour = section('hometour', 'product-tour', 'tabs', { title: TOUR_TITLE(), subtitle: TOUR_LEAD(), tabs: TABS.map(tab) }, { band: 'ink', anchor: 'tour' });
 
 const safe = (icon: string, title: [string, string], text: [string, string]) => ({ icon, title: l(...title), text: l(...text), link: null, bullets: [] });
 
@@ -531,13 +568,14 @@ export const HOME_PAGE: SeedPage = {
   nav: { header: false, footer: false, order: 0 },
   langs: ['ar', 'en'],
   legalVersion: null,
-  doc: {
-    sections: [hero, trust, pairs, bento, showcase, who, tour, security, steps, quotes, teaser, faq, cta],
+  // Phase 7 (P7-E): with the media library the tour shows the real screens (one tour per language), the rest is Phase 6's
+  ...withMedia((m) => ({
+    sections: [hero, trust, pairs, bento, showcase, who, ...tourSections(m), security, steps, quotes, teaser, faq, cta],
     seo: seo(
       'نظام إدارة المراكز التعليمية في مصر',
       'برنامج إدارة المراكز التعليمية: حضور الطلاب بالبطاقة، والتحصيل والإيصالات، ورسائل واتساب لأولياء الأمور من رقم مركزك، وموقع وبوابة. جرّبه 14 يومًا مجانًا.',
       'Education center management for Egypt',
       'Card attendance, fees and receipts, WhatsApp messages to parents from your own number, a website and a parent portal for your center. Try it free for 14 days.',
     ),
-  },
+  })),
 };

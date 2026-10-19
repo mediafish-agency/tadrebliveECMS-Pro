@@ -189,8 +189,8 @@ for (const { origin, path: p, theme, label } of targets) {
   if (!assets) {
     const html = page.body.toString('utf8');
     const css = (centers ? /href="(\/center\.css\?v=[^"]+)"/ : /href="(\/site\.css\?v=[^"]+)"/).exec(html)?.[1];
-    const js = /src="(\/site\.js\?v=[^"]+)"/.exec(html)?.[1];
-    if (!css || !js) failures.push(`${path}: no /${centers ? 'center' : 'site'}.css?v= or /site.js?v= link`);
+    const js = /src="(\/site(?:\.js\?v=[^"]+|-[0-9a-f]{8}\.js))"/.exec(html)?.[1];
+    if (!css || !js) failures.push(`${path}: no /${centers ? 'center' : 'site'}.css?v= or /site.js link`);
     else {
       assets = { css: Number((await gzipKb(origin + css)).kb.toFixed(1)), js: Number((await gzipKb(origin + js)).kb.toFixed(1)) };
       if (assets.css > BUDGET.gzipKb.css) failures.push(`${centers ? 'center' : 'site'}.css ${assets.css} KB gzipped > ${BUDGET.gzipKb.css}`);

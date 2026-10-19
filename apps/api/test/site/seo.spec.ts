@@ -32,8 +32,12 @@ const PRICING_SLUG = 'pricing';
 describe('CSP (§1.6)', () => {
   it('is exactly the §1.6 policy; frame-src only for a video or map facade; the preview is a sandbox', () => {
     expect(buildCsp('site')).toBe(SITE_CSP);
-    expect(buildCsp('site', { video: true })).toBe(SITE_CSP.replace("frame-ancestors 'none'", "frame-src https://www.youtube-nocookie.com; frame-ancestors 'none'"));
-    expect(buildCsp('site', { video: true, map: true })).toContain('frame-src https://www.youtube-nocookie.com https://www.google.com;');
+    expect(buildCsp('site', { youtube: true })).toBe(SITE_CSP.replace("frame-ancestors 'none'", "frame-src https://www.youtube-nocookie.com; frame-ancestors 'none'"));
+    expect(buildCsp('site', { youtube: true, map: true })).toContain('frame-src https://www.youtube-nocookie.com https://www.google.com;');
+    // Phase 7: media-src only for a page with a self-hosted video file (with the media CDN's origin when there is one)
+    expect(buildCsp('site', { videoFile: true })).toBe(SITE_CSP.replace("font-src 'self'", "media-src 'self'; font-src 'self'"));
+    expect(buildCsp('site', { videoFile: true, mediaOrigin: 'https://cdn.example/' })).toContain("img-src 'self' data: https://cdn.example; media-src 'self' https://cdn.example; font-src 'self'");
+    expect(buildCsp('site', { mediaOrigin: 'https://cdn.example/' })).not.toContain('media-src');
     expect(buildCsp('preview')).toBe("sandbox allow-scripts allow-popups; frame-ancestors 'self'");
     // development over plain http only (a center page on http://<slug>.ecms.localhost): no upgrade
     expect(buildCsp('site', { plainHttp: true })).toBe(SITE_CSP.replace('; upgrade-insecure-requests', ''));
@@ -246,7 +250,8 @@ describe('the site’s own views', () => {
   it('the page carries its config, texts and endpoints as JSON data blocks for site.js', () => {
     const html = renderPlatformPage(live(page(docOf([hero()])))).html;
     const cfg = JSON.parse(/<script type="application\/json" id="ecms-site">([^<]*)<\/script>/.exec(html)![1]!);
-    expect(cfg).toEqual({ v: 1, lang: 'ar', hostKind: 'platform', pageType: 'home', consent: { version: 1 }, collect: true, rumSample: 0.2 });
+    // Phase 7: the built-in consent texts are version 2 (they name the vendors); no tag ids in the fixtures → no `tags`
+    expect(cfg).toEqual({ v: 1, lang: 'ar', hostKind: 'platform', pageType: 'home', consent: { version: 2 }, collect: true, rumSample: 0.2 });
     expect(JSON.parse(/id="ecms-site-api">([^<]*)</.exec(html)![1]!)).toEqual({ leads: '/api/public/leads', collect: '/api/public/collect', rum: '/api/public/rum', formToken: '/api/public/form-token' });
     // «إعادة الإرسال بعد {{time}}» and the counted forms site.js picks from (rule 10)
     const texts = JSON.parse(/id="ecms-site-texts">([^<]*)</.exec(html)![1]!) as Record<string, string>;

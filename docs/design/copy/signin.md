@@ -7,6 +7,10 @@ slug matches `SLUG_RE` and an existing, non-archived center; otherwise it shows 
 its own: `PLATFORM_SITE_PATHS` lists only the exact `/signin`, so a `/signin/find` URL would be ecms-site's 404. The
 view is `noindex` with the canonical `/signin`.
 
+**No staff link (Phase 7, P7-A).** The page used to end with a small «دخول فريق المنصة» link to `/admin/login`. The
+platform team's console now lives on its own host, `admin.ecms.tadreb.live`, and the marketing site never links it
+(`site-kit/views.ts`; CONTRACTS «Phase 7 — P7-A»).
+
 ## `/signin`
 
 | Key | AR | EN |
@@ -22,7 +26,6 @@ view is `noindex` with the canonical `/signin`.
 | submitting | جارٍ البحث… | Looking it up… |
 | forgot | نسيت رابط مركزك؟ | Forgot your center’s address? |
 | no.account | ليس لديك حساب؟ ابدأ تجربتك المجانية | No account yet? Start your free trial |
-| staff.link | دخول فريق المنصة | Platform team sign-in |
 | error.required | أدخل رابط مركزك | Enter your center’s address |
 | error.shape | هذا الرابط غير صحيح. استخدم الحروف الإنجليزية الصغيرة والأرقام والشرطة فقط. | This address is not valid. Use lowercase English letters, digits and hyphens only. |
 | error.notFound | لا يوجد مركز بهذا الرابط. تحقق منه، أو استخدم «نسيت رابط مركزك؟». | No center has this address. Check it, or use “Forgot your center’s address?”. |

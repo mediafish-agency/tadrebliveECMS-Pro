@@ -12,14 +12,15 @@
 import type { Lang, SaasPlansResponse } from '@ecms/shared';
 import { composeSections, pageHeroFor } from './blocks/index.js';
 import { EMPTY_POSTS, type RenderCtx } from './context.js';
-import { buildCsp, type SiteCspMode } from './csp.js';
-import { tl } from './i18n.js';
-import { organization, softwareApplication, website } from './jsonld.js';
+import { buildCsp, tagPageHeaders, type SiteCspMode } from './csp.js';
+import { t, tl } from './i18n.js';
+import { breadcrumbList, organization, softwareApplication, website } from './jsonld.js';
 import { renderDocument } from './layout.js';
 import { PAGE_KIND_TYPES } from './page-types.js';
 import { sitePagePath } from './paths.js';
 import { pageComplete, type HeadSeo } from './seo.js';
 import type { SiteAssetUrls, SiteGlobalsView, SiteMediaView, SitePageView, SitePostsView, SiteSettingsView } from './types.js';
+import { langPath } from './url.js';
 import { renderView, type SiteView } from './views.js';
 
 export type { SiteCspMode } from './csp.js';
@@ -147,6 +148,8 @@ function liveHeaders(ctx: RenderCtx, noindex: boolean): Record<string, string> {
   const headers: Record<string, string> = {
     ...BASE_HEADERS, 'Content-Security-Policy': buildCsp('site', { ...ctx.needs, mediaOrigin: ctx.mediaBase }), 'Referrer-Policy': 'strict-origin-when-cross-origin',
     'Cache-Control': 'public, max-age=0, must-revalidate',
+    // Phase 7: a tag page's Permissions-Policy and report-only Trusted Types (none on any other page)
+    ...tagPageHeaders(ctx.needs),
   };
   if (noindex) headers['X-Robots-Tag'] = 'noindex';
   return headers;
@@ -177,8 +180,13 @@ function renderPage(input: PlatformRenderInput | PreviewRenderInput): RenderResu
   };
 
   const url = ctx.origin + input.path;
+  // Phase 7: a feature page's place in the site (الرئيسية › المزايا › the page)
+  const crumbs = page.kind === 'feature' ? [breadcrumbList([
+    { name: t('homeCrumb', lang), url: ctx.origin + langPath('/', lang) }, { name: t('featuresCrumb', lang), url: ctx.origin + langPath('/features', lang) },
+    { name: title, url },
+  ])] : [];
   const jsonLd = page.kind === 'home' ? [organization(ctx), website(ctx), softwareApplication(ctx, url)]
-    : page.kind === 'pricing' ? [softwareApplication(ctx, url)] : [];
+    : page.kind === 'pricing' ? [softwareApplication(ctx, url)] : crumbs;
   const html = renderDocument({ ctx, seo, main: composed.html, pageType: PAGE_KIND_TYPES[page.kind], assets: input.assets, otherLangPath, jsonLd });
 
   if (input.preview) {

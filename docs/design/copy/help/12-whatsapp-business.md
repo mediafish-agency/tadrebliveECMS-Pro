@@ -11,6 +11,8 @@ excerpt_en: Step by step: the Meta account, the app, the number and a permanent 
 
 يرسل مركزك رسائله من رقمه الخاص على واتساب للأعمال مباشرةً، مع حالة الإرسال والتسليم والقراءة، ويستقبل ردود أولياء الأمور والطلاب في «محادثات واتساب». يربط المركز رقمه من خلال حسابه الخاص لدى Meta ويتعاقد معها مباشرةً، وتحاسبه Meta على رسائل القوالب حسب أسعارها. لا يضيف ECMS Pro أي رسوم على الرسائل.
 
+تجري الخطوات 1 إلى 4 في حساب المركز لدى Meta، والخطوات 5 إلى 10 في ECMS Pro، ولكل خطوة من 5 إلى 9 صورة بالرقم نفسه.
+
 > **قبل أن تبدأ:** يربط مالك المركز أو مدير المركز الرقم بنفسه من «إعدادات المركز» ← «واتساب للأعمال»، ويقبل مالك المركز وحده إشعار معالجة البيانات. وإن احتجت مساعدة في الربط، فريقنا معك عبر [واتساب](https://wa.me/201125353363).
 
 ### ما تحتاج إليه
@@ -19,7 +21,7 @@ excerpt_en: Step by step: the Meta account, the app, the number and a permanent 
 - رقم محمول للمركز لا يعمل حاليًا على تطبيق واتساب أو تطبيق واتساب للأعمال في الهاتف، ويستقبل رسالة نصية أو مكالمة للتحقق. إذا كان الرقم مستخدمًا في التطبيق، فاحذف حسابه من التطبيق أولًا بعد حفظ نسخة من محادثاته، أو استخدم رقمًا جديدًا.
 - وسيلة دفع لحساب واتساب للأعمال: تطلبها Meta لإرسال رسائل القوالب.
 
-### ١. أنشئ تطبيق المركز على Meta for Developers
+### 1. أنشئ تطبيق المركز على Meta for Developers
 
 1. ادخل إلى developers.facebook.com بحساب له صلاحية على حساب أعمال المركز، ثم اضغط «My Apps» ← «Create App».
 2. اختر نوع التطبيق «Business»، واربطه بحساب أعمال المركز.
@@ -27,45 +29,49 @@ excerpt_en: Step by step: the Meta account, the app, the number and a permanent 
 
 > **تطبيق مخصص للمركز:** استخدم تطبيقًا تنشئه لـ ECMS Pro خاصًا بالمركز، ولا تستخدم تطبيقًا يستعمله نظام آخر بالفعل مثل Odoo: للتطبيق عنوان استقبال واحد، فإذا ضُبط الاستقبال هنا توقف ذلك النظام عن استقبال إشعارات واتساب. ولكل مركز تطبيقه: لا يُقبل تطبيق مربوط بمركز آخر.
 
-### ٢. أضف رقم المركز
+### 2. أضف رقم المركز
 
 1. من «WhatsApp» ← «API Setup» في التطبيق اضغط «Add phone number».
 2. أدخل الاسم الذي يظهر للمستلمين (اسم المركز كما يعرفه أولياء الأمور، وتراجعه Meta)، ثم الرقم، وأكّد ملكيته بالرمز الذي يصلك.
-3. من «WhatsApp Manager» ← «Phone numbers» افتح الرقم، وفعّل «Two-step verification» برمز PIN من 6 أرقام. احتفظ بالرمز، فستحتاج إليه في الخطوة ٥.
+3. من «WhatsApp Manager» ← «Phone numbers» افتح الرقم، وفعّل «Two-step verification» برمز PIN من 6 أرقام. احتفظ بالرمز، فستحتاج إليه في الخطوة 5.
 4. أضف وسيلة الدفع لحساب واتساب للأعمال من «WhatsApp Manager».
 
-### ٣. أنشئ مستخدم النظام ورمز الوصول الدائم
+### 3. أنشئ مستخدم النظام ورمز الوصول الدائم
 
 1. من «Business settings» في Meta Business Suite اضغط «Users» ← «System users» ← «Add»، وامنحه دور «Admin».
 2. اضغط «Assign assets»، وامنح مستخدم النظام التحكم الكامل في تطبيق المركز وفي حساب واتساب للأعمال الخاص به.
 3. اضغط «Generate new token»، واختر التطبيق، واجعل مدة الصلاحية «Never» (لا تنتهي)، واختر الصلاحيتين `whatsapp_business_messaging` و`whatsapp_business_management`، ثم اضغط «Generate».
 4. انسخ رمز الوصول فورًا، فلا تعرضه Meta مرة أخرى. لا ترسله لأي شخص، ولا تحفظه في رسالة أو ملف مشترك.
 
-> **رمز من تطبيق آخر:** يقبل النظام أيضًا رمز مستخدم نظام صادرًا من تطبيق آخر في حساب أعمالك، ما دام يملك الصلاحيتين ويصل إلى الرقم وحساب واتساب للأعمال. عندئذٍ يظهر في نتيجة «اختبار الاتصال» أن الرمز صادر من ذلك التطبيق: يُستخدم الرمز للإرسال، ويستقبل النظام الإشعارات عبر تطبيق المركز الذي أدخلت معرّفه. ويجب في هذه الحالة أن يكون تطبيق المركز مشتركًا في حساب واتساب للأعمال قبل ضبط الاستقبال (الخطوة ٦).
+> **رمز من تطبيق آخر:** يقبل النظام أيضًا رمز مستخدم نظام صادرًا من تطبيق آخر في حساب أعمالك، ما دام يملك الصلاحيتين ويصل إلى الرقم وحساب واتساب للأعمال. عندئذٍ يظهر في نتيجة «اختبار الاتصال» أن الرمز صادر من ذلك التطبيق: يُستخدم الرمز للإرسال، ويستقبل النظام الإشعارات عبر تطبيق المركز الذي أدخلت معرّفه. ويجب في هذه الحالة أن يكون تطبيق المركز مشتركًا في حساب واتساب للأعمال قبل ضبط الاستقبال (الخطوة 6).
 
-### ٤. انسخ المعرّفات والمفتاح السري
+### 4. انسخ المعرّفات والمفتاح السري
 
 - **معرّف الرقم** (Phone number ID) و**معرّف حساب واتساب للأعمال** (WhatsApp Business Account ID): من «WhatsApp» ← «API Setup» في التطبيق.
 - **معرّف التطبيق** (App ID) و**المفتاح السري للتطبيق** (App secret): من «App settings» ← «Basic»، واضغط «Show» بجوار المفتاح السري.
 
-### ٥. أدخل البيانات في ECMS Pro واختبر الاتصال
+### 5. أدخل البيانات في ECMS Pro واختبر الاتصال
 
 1. افتح «إعدادات المركز» ← «واتساب للأعمال» ← «بيانات الربط».
 2. أدخل معرّف الرقم، ومعرّف حساب واتساب للأعمال، ومعرّف التطبيق، ورمز الوصول الدائم، والمفتاح السري للتطبيق.
 3. اضغط «اختبار الاتصال». يتحقق النظام من رمز الوصول وصلاحيتيه، ومن المفتاح السري، ومن أن الرقم يتبع حساب واتساب للأعمال، ويعرض الرقم والاسم المعتمد و«تقييم الجودة» و«حد المراسلة». لا يُحفظ شيء إذا تعذّر الاختبار.
 4. اضغط «حفظ». يُحفظ رمز الوصول والمفتاح السري مشفّرين، ولا يُعرضان لأي مستخدم بعد ذلك.
-5. إذا ظهر أن الرقم «غير مسجّل بعد»، فاضغط «تسجيل الرقم» وأدخل رمز PIN من الخطوة ٢. يُستخدم الرمز مرة واحدة ولا يُحفظ.
+5. إذا ظهر أن الرقم «غير مسجّل بعد»، فاضغط «تسجيل الرقم» وأدخل رمز PIN من الخطوة 2. يُستخدم الرمز مرة واحدة ولا يُحفظ.
 
-### ٦. اضبط الاستقبال
+![«بيانات الربط» في «واتساب للأعمال»: المعرّفات، ورمز الوصول والمفتاح السري محفوظين، وزر «اختبار الاتصال» ونتيجته، والرقم والاسم المعتمد وتقييم الجودة](media:help.whatsapp-business.step5.desk.ar "browser: الخطوة 5: «اختبار الاتصال» قبل الحفظ")
+
+### 6. اضبط الاستقبال
 
 اضغط «ضبط الاستقبال تلقائيًا»، فيستقبل النظام من Meta حالة الرسائل (التسليم والقراءة) وردود أولياء الأمور والطلاب. وبعد أن تتحقق Meta من الرابط تظهر «تم التحقق من رابط الاستقبال».
 
-- **إذا كان التطبيق يرسل إشعاراته إلى نظام آخر:** يتوقف الضبط التلقائي ويعرض عنوان ذلك النظام، ولا يغيّر شيئًا. الحل الأفضل تطبيق مخصص للمركز (الخطوة ١). وإذا كنت متأكدًا أن ذلك النظام لم يعد يحتاج إلى الإشعارات، فاضغط «استبدال العنوان» وأكّد في نافذة «استبدال عنوان الاستقبال؟»، فيتوقف ذلك النظام عن استقبالها وتصل إلى ECMS Pro بدلًا منه.
+- **إذا كان التطبيق يرسل إشعاراته إلى نظام آخر:** يتوقف الضبط التلقائي ويعرض عنوان ذلك النظام، ولا يغيّر شيئًا. الحل الأفضل تطبيق مخصص للمركز (الخطوة 1). وإذا كنت متأكدًا أن ذلك النظام لم يعد يحتاج إلى الإشعارات، فاضغط «استبدال العنوان» وأكّد في نافذة «استبدال عنوان الاستقبال؟»، فيتوقف ذلك النظام عن استقبالها وتصل إلى ECMS Pro بدلًا منه.
 - **إذا ظهر أن التطبيق غير مشترك في حساب واتساب للأعمال:** يحدث ذلك عندما يكون رمز الوصول صادرًا من تطبيق آخر. اشترك بتطبيق المركز من إعداد WhatsApp في التطبيق نفسه، أو استخدم رمز وصول صادرًا من تطبيق المركز، ثم اضغط «ضبط الاستقبال تلقائيًا» مرة أخرى.
 - **للضبط اليدوي:** انسخ «رابط الاستقبال» و«رمز التحقق من الاستقبال»، والصقهما في «WhatsApp» ← «Configuration» ← «Webhook» بالتطبيق، واضغط «Verify and save»، ثم اشترك في الحقل `messages`.
 - إذا بقيت رسالة «لم يصل أي إشعار من Meta بعد» بعد أن أرسلت رسالة إلى رقم المركز من هاتفك، فتأكد أن التطبيق في وضع «Live»، ويتطلب ذلك رابط سياسة الخصوصية في «App settings» ← «Basic».
 
-### ٧. أرسل القوالب للمراجعة
+![قسم «الاستقبال»: «تم التحقق من رابط الاستقبال» ووقت آخر إشعار، ورابط الاستقبال ورمز التحقق، وزر «ضبط الاستقبال تلقائيًا»](media:help.whatsapp-business.step6.desk.ar "browser: الخطوة 6: الاستقبال مضبوط وتم التحقق منه")
+
+### 7. أرسل القوالب للمراجعة
 
 اضغط «إرسال القوالب للمراجعة». تراجع Meta قوالب الرسائل: الغياب، والمستحقات، والدرجات إلى ولي الأمر وإلى الطالب، ونتيجة الاختبار إلى ولي الأمر وإلى الطالب، ورابط الدخول إلى البوابة، وبدء محادثة، ورمز التحقق. قد تستغرق المراجعة من دقائق إلى يوم، فاضغط «تحديث حالة القوالب» لمتابعتها حتى تظهر «معتمد».
 
@@ -73,24 +79,30 @@ excerpt_en: Step by step: the Meta account, the app, the number and a permanent 
 - **قد ترفض Meta قالبًا:** يظهر «مرفوض» ومعه «سبب الرفض». تبقى رسائل هذا النوع عبر واتساب كما هي الآن، وتعمل باقي الأنواع مباشرة. مثال: قد ترفض Meta قالب «رابط الدخول إلى البوابة» لأنها تعامل روابط الدخول معاملة رسائل التحقق؛ فيُرسل رابط الدخول عبر واتساب كما هو الآن، وتصل رموز التحقق إلى البوابة بقالب «رمز التحقق».
 - إذا غيّرت Meta تصنيف قالب إلى «تسويقي»، يظهر تنبيه بذلك، فتواصل مع الدعم الفني لمراجعته.
 
-### ٨. اقبل إشعار معالجة البيانات
+![«قوالب الرسائل»: كل قالب باسمه ولغته وحالته «معتمد»، وزرا «إرسال القوالب للمراجعة» و«تحديث حالة القوالب»](media:help.whatsapp-business.step7.desk.ar "browser: الخطوة 7: القوالب بعد اعتمادها")
+
+### 8. اقبل إشعار معالجة البيانات
 
 يفتح مالك المركز «إشعار معالجة البيانات» ويضغط «قراءة الإشعار»، ثم يختار «قرأت الإشعار وأوافق عليه نيابةً عن المركز.» ويضغط «قبول الإشعار». يوضح الإشعار ما يحفظه النظام من الرسائل والمحادثات ومدة حفظها، ومسؤوليات المركز: موافقة أولياء الأمور والطلاب على تلقي الرسائل، واحترام طلبات إيقاف الرسائل، ومراعاة أن أغلب الطلاب دون 18 عامًا.
 
-### ٩. فعّل واتساب للأعمال
+![«إشعار معالجة البيانات» مقبولًا من مالك المركز، بتاريخ القبول ووقته، ورابط «قراءة الإشعار»](media:help.whatsapp-business.step8.desk.ar "browser: الخطوة 8: يقبل مالك المركز الإشعار")
+
+### 9. فعّل واتساب للأعمال
 
 1. اختر «تفعيل واتساب للأعمال»، واضغط «حفظ»، ثم «تفعيل» في نافذة «هل تريد تفعيل واتساب للأعمال؟» للتأكيد.
 2. اختر في «الإرسال» ما يناسب مركزك: «إرسال رموز التحقق إلى البوابة من رقم المركز»، و«الإرسال التلقائي» لرسائل الغياب عند حفظ كشف الحضور، ورسائل الدرجات عند حفظها، ونتائج الاختبارات عند نشرها، مع «مدة الانتظار بالدقائق»، و«الحد اليومي للرسائل المباشرة».
 3. تُرسل الرسائل التلقائية إلى أولياء الأمور فقط، ما لم تختر «إرسال الرسائل التلقائية إلى الطلاب أيضًا».
-4. لتصل الردود إلى «محادثات واتساب» اختر «تفعيل المحادثات» واحفظ. تظهر المحادثات لمالك المركز ومدير المركز والسكرتير، ولا تظهر للمدرسين. ويمكنك تفعيل «إشعارات القراءة».
+4. لتصل الردود إلى «محادثات واتساب» اختر «تفعيل المحادثات» واحفظ. تظهر المحادثات افتراضيًا لمالك المركز ومدير المركز والسكرتير، ولا تظهر للمدرسين. ويمكنك تفعيل «إشعارات القراءة».
 
-### ١٠. أرسل رسالة تجريبية
+![«تفعيل واتساب للأعمال» مفعّلًا، وتحته «الإرسال»: رموز البوابة من رقم المركز، والإرسال التلقائي لكل نوع، والحد اليومي للرسائل المباشرة](media:help.whatsapp-business.step9.desk.ar "browser: الخطوة 9: التفعيل، ثم ما يُرسل وكيف")
+
+### 10. أرسل رسالة تجريبية
 
 أرسل رسالة غياب من «رسائل واتساب»، وتابع حالتها حتى «تم التسليم» ثم «تمت القراءة». ثم ردّ عليها من الهاتف، وتأكد أن الرد وصل إلى «محادثات واتساب».
 
 ### إذا توقف الإرسال المباشر
 
-إذا رفضت Meta رمز الوصول أو قيّدت الحساب، تظهر رسالة «توقف الإرسال المباشر عبر واتساب للأعمال»، وتُرسل الرسائل عبر واتساب كما كانت قبل الربط، وتصل رموز التحقق من الرقم المركزي. أنشئ رمز وصول جديدًا كما في الخطوة ٣، واضغط «تغيير رمز الوصول» ثم «حفظ»؛ أو راجع حساب واتساب للأعمال في Meta ثم اضغط «اختبار الاتصال».
+إذا رفضت Meta رمز الوصول أو قيّدت الحساب، تظهر رسالة «توقف الإرسال المباشر عبر واتساب للأعمال»، وتُرسل الرسائل عبر واتساب كما كانت قبل الربط، وتصل رموز التحقق من الرقم المركزي. أنشئ رمز وصول جديدًا كما في الخطوة 3، واضغط «تغيير رمز الوصول» ثم «حفظ»؛ أو راجع حساب واتساب للأعمال في Meta ثم اضغط «اختبار الاتصال».
 
 ### إلغاء الربط
 
@@ -99,6 +111,8 @@ excerpt_en: Step by step: the Meta account, the app, the number and a permanent 
 ## English
 
 Your center sends its messages from its own WhatsApp Business number directly, with sent, delivered and read statuses, and receives the replies of guardians and students in “WhatsApp chats”. The center connects its number through its own Meta account and contracts with Meta directly; Meta charges the center for template messages at its own prices. ECMS Pro adds no fee for messages.
+
+Steps 1 to 4 happen in the center’s Meta account, and steps 5 to 10 in ECMS Pro; steps 5 to 9 each have a picture with the same number.
 
 > **Before you start:** the center’s owner or administrator connects the number themselves under “Center settings” → “WhatsApp Business”; only the owner accepts the data processing notice. If you need help connecting, our team is with you on [WhatsApp](https://wa.me/201125353363).
 
@@ -145,6 +159,8 @@ Your center sends its messages from its own WhatsApp Business number directly, w
 4. Press “Save”. The token and the secret are stored encrypted and are never shown to any user again.
 5. If the number shows as “Not registered yet”, press “Register the number” and enter the PIN from step 2. The PIN is used once and never stored.
 
+![Connection details under WhatsApp Business: the IDs, the saved access token and app secret, the Test connection button and its result, and the number, verified name and quality rating](media:help.whatsapp-business.step5.desk.en "browser: Step 5: “Test connection” before saving")
+
 ### 6. Set up receiving
 
 Press “Set up receiving automatically”: the system then receives from Meta the statuses of messages (delivered and read) and the replies of guardians and students. Once Meta has checked the address, “The callback URL is verified” appears.
@@ -154,6 +170,8 @@ Press “Set up receiving automatically”: the system then receives from Meta t
 - **To set it up by hand:** copy the “Callback URL” and the “Verify token”, paste them in the app under “WhatsApp” → “Configuration” → “Webhook”, press “Verify and save”, then subscribe to the `messages` field.
 - If “No notification has arrived from Meta yet.” stays after you sent a message to the center’s number from your phone, make sure the app is in “Live” mode; that needs a privacy policy link under “App settings” → “Basic”.
 
+![The Receiving section: the callback URL verified with the time of the last notification, the callback URL and verify token, and the Set up receiving automatically button](media:help.whatsapp-business.step6.desk.en "browser: Step 6: receiving is set up and verified")
+
 ### 7. Submit the templates for review
 
 Press “Submit templates for review”. Meta reviews the message templates: absence, dues, marks to the guardian and to the student, exam results to the guardian and to the student, the portal sign-in link, starting a conversation and the verification code. Review can take from minutes to a day; press “Refresh template statuses” to follow it until it says “Approved”.
@@ -162,16 +180,22 @@ Press “Submit templates for review”. Meta reviews the message templates: abs
 - **Meta may reject a template:** it shows “Rejected” with a “Rejection reason”. Messages of that kind keep going through WhatsApp as they do today, and every other kind is sent directly. For example, Meta may reject the “Portal sign-in link” template because it treats sign-in links like verification messages: the sign-in link then goes through WhatsApp as it does today, and portal verification codes arrive with the “Verification code” template.
 - If Meta changes a template’s category to “Marketing”, a warning says so; contact support to review it.
 
+![Message templates: each template with its name, language and the Approved status, and the Submit templates for review and Refresh buttons](media:help.whatsapp-business.step7.desk.en "browser: Step 7: the templates once approved")
+
 ### 8. Accept the data processing notice
 
 The center’s owner opens the “Data processing notice”, presses “Read the notice”, ticks “I have read the notice and accept it on behalf of the center.” and presses “Accept the notice”. The notice explains what the system keeps of the messages and chats and for how long, and the center’s duties: guardians’ and students’ agreement to receive messages, honouring requests to stop messages, and keeping in mind that most students are under 18.
+
+![The data processing notice accepted by the center’s owner, with the date and time of acceptance and the Read the notice link](media:help.whatsapp-business.step8.desk.en "browser: Step 8: the owner accepts the notice")
 
 ### 9. Enable WhatsApp Business
 
 1. Choose “Enable WhatsApp Business”, press “Save”, then “Enable” in “Enable WhatsApp Business?” to confirm.
 2. Under “Sending”, choose what suits your center: “Send portal verification codes from the center’s number”, “Automatic messages” for absence messages when the attendance sheet is saved, marks messages when marks are saved and exam results when an exam is published, with the “Delay in minutes”, and the “Daily limit of direct messages”.
 3. Automatic messages go to guardians only, unless you choose “Send automatic messages to students too”.
-4. To receive replies in “WhatsApp chats”, choose “Enable conversations” and save. Chats appear to the center’s owner, its administrator and the secretary, never to teachers. You can also turn on “Read receipts”.
+4. To receive replies in “WhatsApp chats”, choose “Enable conversations” and save. By default, chats appear to the center’s owner, its administrator and the secretary, never to teachers. You can also turn on “Read receipts”.
+
+![Enable WhatsApp Business switched on, and under it Sending: portal codes from the center’s number, the automatic sends of each kind and the daily limit of direct messages](media:help.whatsapp-business.step9.desk.en "browser: Step 9: switch it on, then choose what is sent and how")
 
 ### 10. Send a test message
 

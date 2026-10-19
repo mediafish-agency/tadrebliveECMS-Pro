@@ -135,8 +135,27 @@ floor() {
   return 0
 }
 
+# the site bundles (site-<sha8>.js, site-tags-<sha8>.js: scripts/site-bundles.mjs) of the release live NOW into TARGET's
+# web/, before the switch: until ecms-site restarts, the old process still links its own (with their SRI), and a page
+# rendered just before keeps asking for them — Caddy serves current/web, so they must be there. Content-addressed: a
+# copy never replaces other bytes. Only the live release's own pair (its site.js / site-tags.js hash), so nothing piles up.
+carry_bundles() {
+  local from; from=$(readlink -f "$CUR_LINK" 2>/dev/null || true)
+  [ -n "$from" ] && [ "$from" != "$1" ] && [ -d "$from/web" ] && [ -d "$1/web" ] || return 0
+  local f h name
+  for f in site.js site-tags.js; do
+    [ -f "$from/web/$f" ] || continue
+    h=$(sha256sum "$from/web/$f" | cut -c1-8); name=${f%.js}-$h.js
+    if [ -f "$from/web/$name" ] && [ ! -e "$1/web/$name" ]; then
+      cp -p "$from/web/$name" "$1/web/$name" && echo "site bundle carried: $name"
+    fi
+  done
+  return 0
+}
+
 # activate TARGET → 0 when both processes are healthy on it
 activate() {
+  carry_bundles "$1"
   ln -sfn "$1" "$CUR_LINK"
   systemctl restart ecms-api
   # ecms-site at once, not after the API's health wait: until it restarts it hands out, as the centers' fallback, the

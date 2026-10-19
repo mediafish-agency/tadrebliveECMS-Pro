@@ -41,12 +41,27 @@ export const BillingSettingsSchema = z.object({
   testTenantIds: z.array(z.number().int().positive()).max(50),
 });
 
-/** Public ids only; the GA4 api_secret and the Meta CAPI token are platform_secrets. */
+/** A vendor's test-event code (Meta Test Events, TikTok Test Events): `TEST` + digits; null = live events. */
+const testCode = z.string().regex(/^TEST\d{3,10}$/).nullable();
+
+/**
+ * Public ids only; the GA4 api_secret, the Meta CAPI token and the TikTok Events API token are platform_secrets.
+ * Phase 7 (P7-B, docs/PHASE7-PLAN.md §B.1) adds TikTok, Google Ads, the test codes and `browserTags`, the master switch
+ * of ALL third-party JavaScript: with it off (the default) no vendor script loads anywhere, whatever the vendor switches
+ * say — the server relay (GA4 MP, Meta CAPI, TikTok Events API) follows only the vendor switches. Every new field has a
+ * zod default, so a stored Phase 6 row stays valid without a migration.
+ */
 export const AnalyticsSettingsSchema = z.object({
   ga4Id: z.string().regex(/^G-[A-Z0-9]{4,20}$/).nullable(),
   pixelId: z.string().regex(/^\d{5,20}$/).nullable(),
   ga4Enabled: z.boolean(),
   metaEnabled: z.boolean(),
+  tiktokPixelId: z.string().regex(/^[A-Z0-9]{20}$/).nullable().default(null),
+  tiktokEnabled: z.boolean().default(false),
+  gadsId: z.string().regex(/^AW-\d{6,12}$/).nullable().default(null),
+  gadsEnabled: z.boolean().default(false),
+  browserTags: z.boolean().default(false),
+  testCodes: z.object({ meta: testCode, tiktok: testCode }).default({ meta: null, tiktok: null }),
 });
 
 /** The SMS text must carry the code placeholder. */
@@ -129,7 +144,10 @@ export const DEFAULT_PLATFORM_SETTINGS: Readonly<Omit<PlatformSettings, 'foundin
   lifecycle: { ...DEFAULT_LIFECYCLE },
   enforcement: 'off',
   billing: { enabled: false, testTenantIds: [] },
-  analytics: { ga4Id: null, pixelId: null, ga4Enabled: false, metaEnabled: false },
+  analytics: {
+    ga4Id: null, pixelId: null, ga4Enabled: false, metaEnabled: false, tiktokPixelId: null, tiktokEnabled: false, gadsId: null, gadsEnabled: false,
+    browserTags: false, testCodes: { meta: null, tiktok: null },
+  },
   otp: {
     ttlSec: 300,
     portalChannels: ['whatsapp', 'sms'],
@@ -154,10 +172,13 @@ export function parsePlatformSetting<K extends PlatformSettingKey>(key: K, value
 }
 
 /** `platform_secrets.key` (sealed with secret-box `v1.*`, AAD `ecms:platform-secret:<key>`; write-only, never granted to ecms_site_ro). */
-export const PLATFORM_SECRET_KEYS = ['odoo.secret', 'odoo.callback_secret', 'ga4.api_secret', 'meta.capi_token'] as const;
+export const PLATFORM_SECRET_KEYS = ['odoo.secret', 'odoo.callback_secret', 'ga4.api_secret', 'meta.capi_token', 'tiktok.events_token'] as const;
 export type PlatformSecretKey = (typeof PLATFORM_SECRET_KEYS)[number];
-/** The secrets an admin may set from /admin (owner only): the analytics ones; Odoo keys come from the CLI over stdin. */
-export const ADMIN_SETTABLE_SECRET_KEYS = ['ga4.api_secret', 'meta.capi_token'] as const satisfies readonly PlatformSecretKey[];
+/**
+ * The secrets an admin may set from /admin (owner only): the analytics ones (Phase 7: the TikTok Events API token; the
+ * platform_secrets key check widens in migration 0011_tracking); Odoo keys come from the CLI over stdin.
+ */
+export const ADMIN_SETTABLE_SECRET_KEYS = ['ga4.api_secret', 'meta.capi_token', 'tiktok.events_token'] as const satisfies readonly PlatformSecretKey[];
 
 /** PUT API.platform.secrets(key) — write-only: the API answers whether a value is set, never the value. */
 export interface PlatformSecretWrite {

@@ -27,13 +27,16 @@
  * Funnel (signups created in the last 30 days): started → verified (phone verified) → provisioned (status done) →
  * first_login (the signup's handoff was used; an assisted-mode owner's first sign-in is not visible to the platform DB
  * in Phase 1) → paid (a `paid` subscription event of the new center).
+ * Sources «حسب المصدر — آخر 30 يومًا» (Phase 7, P7-B): per channel (ecms_utm_channel of the row's utm, migration
+ * 0011_tracking) the form leads (demo / contact / pricing; signup-made leads are counted as signups) created in the
+ * last 30 days, and the signups created in them → their centers created (done) → those that paid (a `paid` event).
  */
 import { Injectable } from '@nestjs/common';
 import { sql, type SQL } from 'drizzle-orm';
 import {
-  LEAD_STATUSES, PLATFORM_FUNNEL_STEPS, PLATFORM_KPI_KEYS, addDays, cairoToday, saasNetOf,
+  LEAD_STATUSES, PLATFORM_FUNNEL_STEPS, PLATFORM_KPI_KEYS, UTM_CHANNELS, addDays, cairoToday, saasNetOf,
   type LeadStatus, type OpsAlertSeverityLevel, type PlatformAlertItem, type PlatformBadges, type PlatformDashboardDto, type PlatformKpi,
-  type PlatformKpiKey, type PlatformKpiUnit, type PlatformMetricsDay, type PlatformWebVitals,
+  type PlatformKpiKey, type PlatformKpiUnit, type PlatformMetricsDay, type PlatformSourceRow, type PlatformWebVitals, type UtmChannel,
 } from '@ecms/shared';
 import { billingKpis } from '../../commerce/metrics/metrics.service.js';
 import { getSetting } from '../../commerce/settings/platform-settings.js';
@@ -41,6 +44,7 @@ import { can, pdb } from '../../core/tenancy/tenant-context.js';
 import type { PlatformConn } from '../../db/types.js';
 
 const FUNNEL_DAYS = 30;
+const SOURCES_DAYS = 30;
 const VITALS_DAYS = 28;
 const SERIES_DAYS = 90;
 const TREND_DAYS = 30;
@@ -170,6 +174,7 @@ export class DashboardService {
       const webVitals = await this.webVitals(conn, today);
       const series = money ? await this.series(conn, today) : [];
       const alerts = showAlerts ? await this.alerts(conn) : [];
+      const sources = await this.sources(conn, showLeads, showFunnel);
       const counts = new Map((leads ?? []).map((r) => [r.status, r.n]));
       return {
         kpis,
@@ -178,6 +183,7 @@ export class DashboardService {
         webVitals,
         series,
         alerts,
+        sources: { days: SOURCES_DAYS, rows: sources },
         computedAt: now.toISOString(),
       };
     }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
@@ -254,6 +260,31 @@ export class DashboardService {
         if (typeof v === 'number' && Number.isFinite(v)) out[k] = v;
       }
       return { day, metrics: out };
+    });
+  }
+
+  /** «حسب المصدر»: every channel, in UTM_CHANNELS order (see the file comment); [] when the role reads neither model. */
+  private async sources(conn: PlatformConn, leadsToo: boolean, signupsToo: boolean): Promise<PlatformSourceRow[]> {
+    if (!leadsToo && !signupsToo) return [];
+    const leadRows = leadsToo ? await rows<{ ch: UtmChannel; n: number }>(conn, sql`
+      select ecms_utm_channel(utm) as ch, count(*)::int as n from leads
+       where created_at >= now() - make_interval(days => ${SOURCES_DAYS}) and kind in ('demo', 'contact', 'pricing')
+       group by 1`) : [];
+    const signupRows = signupsToo ? await rows<{ ch: UtmChannel; signups: number; centers: number; paying: number }>(conn, sql`
+      select ecms_utm_channel(s.utm) as ch, count(*)::int as signups,
+             (count(*) filter (where s.status = 'done'))::int as centers,
+             (count(*) filter (where s.tenant_id is not null
+               and exists (select 1 from subscription_events e where e.tenant_id = s.tenant_id and e.kind = 'paid')))::int as paying
+        from signups s
+       where s.created_at >= now() - make_interval(days => ${SOURCES_DAYS})
+       group by 1`) : [];
+    return UTM_CHANNELS.map((channel) => {
+      const l = leadRows.find((r) => r.ch === channel);
+      const s = signupRows.find((r) => r.ch === channel);
+      return {
+        channel, leads: leadsToo ? num(l?.n) : null, signups: signupsToo ? num(s?.signups) : null,
+        centers: signupsToo ? num(s?.centers) : null, paying: signupsToo ? num(s?.paying) : null,
+      };
     });
   }
 

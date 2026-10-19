@@ -5,6 +5,7 @@
  */
 import type { LeadStatus } from './commerce.js';
 import type { PlatformRole } from './platform-perms.js';
+import type { UtmChannel } from './tracking.js';
 
 /* ------------------------------------------------------------------ dashboard (GET API.platform.dashboard) */
 
@@ -67,6 +68,20 @@ export interface PlatformAlertItem {
   details: Record<string, unknown>;
 }
 
+/**
+ * «حسب المصدر — آخر 30 يومًا» (Phase 7, P7-B): one row per channel (tracking.ts UTM_CHANNELS, the platform DB's
+ * ecms_utm_channel of the row's `utm`): the form leads (demo / contact / pricing) created in the window, and the
+ * signups created in it — of those, the ones whose center was created (`done`) and the ones that paid at least once.
+ * A column is null for a role that may not read its model (leads: lead:read; the rest: signup:read).
+ */
+export interface PlatformSourceRow {
+  channel: UtmChannel;
+  leads: number | null;
+  signups: number | null;
+  centers: number | null;
+  paying: number | null;
+}
+
 /** GET API.platform.dashboard (`dashboard:read`). */
 export interface PlatformDashboardDto {
   kpis: PlatformKpi[];
@@ -77,6 +92,8 @@ export interface PlatformDashboardDto {
   series: PlatformMetricsDay[];
   /** open alerts, critical first, then the most recent (at most 20) */
   alerts: PlatformAlertItem[];
+  /** Phase 7: the leads and signups by channel over the last `days` days (every channel listed; [] for a role that reads neither) */
+  sources: { days: number; rows: PlatformSourceRow[] };
   /** ISO timestamp of the live part of the answer */
   computedAt: string;
 }
@@ -149,6 +166,42 @@ export interface PlatformHealthJob {
   error: string | null;
 }
 
+/** One server-relay provider of this API process (Phase 7, P7-B): what it sent since the process started. */
+export interface PlatformHealthRelayProvider {
+  provider: 'ga4' | 'meta' | 'tiktok';
+  /** accepted by the provider (GA4: any 2xx; TikTok: `code: 0`) */
+  sent: number;
+  /** refused or unreachable (each try of a retried event counts) */
+  failed: number;
+  /** retries scheduled (signup and purchase events: 30 s, then 5 min) */
+  retried: number;
+  /** the HTTP status of the last answer (null: none yet, or no answer) */
+  lastStatus: number | null;
+  /** ISO timestamp */
+  lastAt: string | null;
+}
+
+/**
+ * The ad tracking of this API process (Phase 7, P7-B; counters restart with the process): the relay's providers, its
+ * queue, and the CSP violations the tag pages reported (`POST /api/public/csp-report`: directive + blocked origin only).
+ */
+export interface PlatformHealthTracking {
+  /** ISO timestamp: since when the counters run */
+  since: string;
+  /** events waiting in the relay's queue */
+  pending: number;
+  /** events dropped because the queue was full */
+  dropped: number;
+  providers: PlatformHealthRelayProvider[];
+  csp: {
+    reports: number;
+    /** the most frequent `<directive> <blocked origin>` keys */
+    top: { key: string; count: number }[];
+    /** reports beyond the kept keys */
+    other: number;
+  };
+}
+
 /** GET API.platform.health (ops-alert:read): /admin/health «الحالة». No personal data. */
 export interface PlatformHealthDto {
   /** ISO timestamp */
@@ -168,6 +221,8 @@ export interface PlatformHealthDto {
   /** null = pg_stat_activity could not be read */
   db: PlatformHealthDb | null;
   jobs: PlatformHealthJob[];
+  /** Phase 7 (P7-B): the ad tracking relay and the tag pages' CSP reports; absent from an older API */
+  tracking?: PlatformHealthTracking;
 }
 
 /** GET API.platform.badges: the menu counters (polled; each is 0 for a role that may not read the model). */

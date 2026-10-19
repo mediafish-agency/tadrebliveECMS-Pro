@@ -14,7 +14,11 @@
  *  - numbers are rendered left to right by site-kit `num()`; marketing CTAs may use imperatives (docs/ARABIC-STYLE.md);
  *  - a field added after p1-0 (the Signal Pro changes of docs/DESIGN.md §9.5.1) is optional with a zod `.default()`, so
  *    data saved before it stays valid and parses with the default filled in; a field that only one layout uses names
- *    it in `BlockField.variants` (the inspector hides it otherwise, missingRequired skips it).
+ *    it in `BlockField.variants` (the inspector hides it otherwise, missingRequired skips it);
+ *  - Phase 7 (docs/PHASE7-PLAN.md §C.4): real screenshots and clips — `frame` / `framePath` put an image (or a clip) in a
+ *    browser or phone frame, `clip` is a silent loop video whose `media` is its still and its no-JS fallback, the
+ *    `video` block plays an uploaded MP4 (`source: 'file'`, `playback` click / loop) as well as YouTube. All defaulted.
+ *    A field that depends on a sibling's value names it in `BlockField.when` (shown / checked only then).
  */
 import { z } from 'zod';
 import type { L } from '../i18n.js';
@@ -45,6 +49,25 @@ export const siteMediaRefSchema = z.object({ mediaId: z.number().int().positive(
 export type SiteMediaRef = z.infer<typeof siteMediaRefSchema>;
 /** A YouTube video id (the facade loads youtube-nocookie on click; the poster is self-hosted). */
 export const YOUTUBE_ID_RE = /^[A-Za-z0-9_-]{11}$/;
+
+/**
+ * Phase 7: the device a real screenshot or clip stands in (site-kit mocks/index.ts deviceFrame(): the mock screens' own
+ * browser and phone, class `is-shot`). `none` = the picture as it is.
+ */
+export const SITE_FRAMES = ['none', 'browser', 'phone'] as const;
+export type SiteFrame = (typeof SITE_FRAMES)[number];
+/** The path a browser frame's address bar shows after the example center's host (`/attendance/2418`); '' = the host alone. */
+export const FRAME_PATH_RE = /^(\/[A-Za-z0-9/_-]{0,79})?$/;
+/** Where an uploaded video comes from (`video` block): YouTube (the facade) or an MP4 of the media library. */
+export const VIDEO_SOURCES = ['youtube', 'file'] as const;
+export type VideoSource = (typeof VIDEO_SOURCES)[number];
+/**
+ * How an uploaded video plays: `click` = the native player, nothing loads before the visitor presses play; `loop` = a
+ * short silent clip (≤ MEDIA_LIMITS.video.loopMaxDurationMs, no audio track) that plays only while it is on screen
+ * (never under reduced motion or Save-Data: a play button instead).
+ */
+export const VIDEO_PLAYBACKS = ['click', 'loop'] as const;
+export type VideoPlayback = (typeof VIDEO_PLAYBACKS)[number];
 
 /**
  * HTML/CSS mock screens of the product (no screenshots needed), drawn by site-kit + site.scss (docs/DESIGN.md §9.6).
@@ -104,11 +127,45 @@ export interface BlockField {
   /** the layouts (`variants` values) that use this field; absent = every layout */
   variants?: readonly string[];
   hint?: L;
+  /**
+   * Phase 7: the field is used only while a sibling field (`key`, in the same object) holds one of `values`; a value
+   * absent from the data (a document saved before that sibling existed) counts as `absent`. The inspector hides it
+   * otherwise, missingRequired skips it.
+   */
+  when?: BlockFieldWhen;
+  /** Phase 7: required only while a sibling holds one of `values` (shown always); `required` stays the static rule */
+  requiredWhen?: BlockFieldWhen;
+  /** Phase 7: a `media` field picks this kind of library item (default `image`; `video` = an MP4) */
+  mediaKind?: 'image' | 'video';
+}
+
+/** A condition on a sibling field's value (BlockField.when / requiredWhen). */
+export interface BlockFieldWhen {
+  key: string;
+  values: readonly string[];
+  /** the value a document without the key has (the sibling's zod default) */
+  absent: string;
 }
 
 /** Whether a field is used by a section of `variant` (the inspector shows it, missingRequired checks it). */
 export const blockFieldApplies = (field: Pick<BlockField, 'variants'>, variant: string | null | undefined): boolean =>
   !field.variants || (!!variant && field.variants.includes(variant));
+
+/** Whether a `when` condition holds for the object a field sits in. */
+export function blockWhenHolds(when: BlockFieldWhen | undefined, data: unknown): boolean {
+  if (!when) return true;
+  const raw = data && typeof data === 'object' ? (data as Record<string, unknown>)[when.key] : undefined;
+  const v = raw === undefined || raw === null ? when.absent : String(raw);
+  return when.values.includes(v);
+}
+
+/** Whether a field is in use for this layout and these sibling values (BlockField.variants and BlockField.when). */
+export const blockFieldShown = (field: Pick<BlockField, 'variants' | 'when'>, variant: string | null | undefined, data: unknown): boolean =>
+  blockFieldApplies(field, variant) && blockWhenHolds(field.when, data);
+
+/** Whether a field must be filled in for these sibling values (BlockField.required or BlockField.requiredWhen). */
+export const blockFieldRequired = (field: Pick<BlockField, 'required' | 'requiredWhen'>, data: unknown): boolean =>
+  !!field.required || (!!field.requiredWhen && blockWhenHolds(field.requiredWhen, data));
 
 export const BLOCK_GROUPS = ['hero', 'content', 'social', 'conversion', 'data'] as const;
 export type BlockGroup = (typeof BLOCK_GROUPS)[number];
@@ -161,6 +218,11 @@ const noTexts = (max: number, items: number) => z.array(lText(max)).max(items).d
  * documents and seed data written before it stay valid as they are (typed and parsed).
  */
 const noBadge = () => lText(24).optional();
+/** Phase 7 (§C.4): the device frame of a real screenshot / clip, the browser bar's path, a silent loop clip. */
+const noFrame = () => z.enum(SITE_FRAMES).default('none');
+/** null / '' = the host alone (an optional language-neutral text is null when cleared, like a blog-latest tag) */
+const noFramePath = () => z.string().regex(FRAME_PATH_RE).nullable().default(null);
+const noClip = () => siteMediaRefSchema.nullable().default(null);
 
 const heroSchema = z.object({
   eyebrow: lText(60),
@@ -198,6 +260,9 @@ const featureBentoSchema = z.object({
     /** an unreleased feature: the neutral «قريبًا» tag, never a primary position */
     soon: z.boolean().default(false),
     badge: noBadge(),
+    frame: noFrame(),
+    framePath: noFramePath(),
+    clip: noClip(),
   })).max(12),
 });
 const featureRowsSchema = z.object({
@@ -208,6 +273,10 @@ const featureRowsSchema = z.object({
     /** `pairs`: the «قبل» side of the row (`title` + `text` are the «مع» side) */
     before: lText(160).default(emptyL),
     badge: noBadge(),
+    frame: noFrame(),
+    framePath: noFramePath(),
+    /** a silent loop clip of the picture; `media` is its still (the poster) and what shows without it */
+    clip: noClip(),
   })).max(8),
 });
 const productTourSchema = z.object({
@@ -222,6 +291,9 @@ const productTourSchema = z.object({
     /** the panel's one «تفاصيل …» link */
     link: noLink(),
     badge: noBadge(),
+    frame: noFrame(),
+    framePath: noFramePath(),
+    clip: noClip(),
   })).max(6),
 });
 const stepsSchema = z.object({
@@ -236,12 +308,22 @@ const stepsSchema = z.object({
   })).max(6),
 });
 const richTextSchema = z.object({ body: lText(20_000) });
-const imageSchema = z.object({ media: siteMediaRefSchema.nullable(), caption: lText(200), width: z.enum(['content', 'wide', 'full']) });
+const imageSchema = z.object({
+  media: siteMediaRefSchema.nullable(), caption: lText(200), width: z.enum(['content', 'wide', 'full']),
+  frame: noFrame(),
+  framePath: noFramePath(),
+});
 const videoSchema = z.object({
   youtubeId: z.string().regex(YOUTUBE_ID_RE).nullable(),
   title: lText(120),
-  /** captured once from i.ytimg.com when saved, or uploaded */
+  /** captured once from i.ytimg.com when saved, or uploaded; a file video falls back to its library item's poster */
   poster: siteMediaRefSchema.nullable(),
+  /** Phase 7: an MP4 of the media library instead of YouTube */
+  source: z.enum(VIDEO_SOURCES).default('youtube'),
+  file: siteMediaRefSchema.nullable().default(null),
+  playback: z.enum(VIDEO_PLAYBACKS).default('click'),
+  frame: noFrame(),
+  framePath: noFramePath(),
 });
 const comparisonSchema = z.object({
   title: lText(120),
@@ -316,6 +398,20 @@ const MOCK = f('mock', 'mock', 'شاشة توضيحية', 'Mock screen', {
     ['subscription', 'اشتراك المركز', 'The center’s subscription']),
 });
 const ICON = f('icon', 'icon', 'الأيقونة', 'Icon');
+/** Phase 7: the device frame of a real screenshot or clip, and the browser bar's path. */
+const FRAME = (extra: Partial<BlockField> = {}) => f('frame', 'select', 'الإطار', 'Frame', {
+  options: opts(['none', 'بدون إطار', 'No frame'], ['browser', 'إطار متصفح', 'Browser frame'], ['phone', 'إطار هاتف', 'Phone frame']),
+  hint: l('لصورة شاشة حقيقية من النظام', 'For a real screenshot of the product'), ...extra,
+});
+const FRAME_PATH = (extra: Partial<BlockField> = {}) => f('framePath', 'text', 'المسار في شريط العنوان', 'Path in the address bar', {
+  bilingual: false, max: 80, when: { key: 'frame', values: ['browser'], absent: 'none' },
+  hint: l('مثل: /attendance، ويظهر بعد alnour.ecms.tadreb.live', 'e.g. /attendance, shown after alnour.ecms.tadreb.live'), ...extra,
+});
+/** Phase 7: a silent loop clip over the item's picture (its still and no-JS fallback). */
+const CLIP = (extra: Partial<BlockField> = {}) => f('clip', 'media', 'مقطع متحرك', 'Clip', {
+  mediaKind: 'video',
+  hint: l('مقطع قصير بلا صوت يتكرر أثناء ظهوره، والصورة غلافه وبديله', 'A short silent clip that loops while on screen; the image is its poster and fallback'), ...extra,
+});
 /** Phase 6: the item's small pill (`badge`). */
 const BADGE = f('badge', 'text', 'شارة صغيرة', 'Badge', { max: 24, hint: l('مثل: جديد', 'e.g. New') });
 /** A list of bilingual lines (`L[]`): one bare text per element (`each` labels one line). */
@@ -387,7 +483,8 @@ export const SITE_BLOCKS = {
         item: [ICON, f('title', 'text', 'العنوان', 'Title', { required: true, max: 80 }), f('text', 'textarea', 'الوصف', 'Text', { max: 240 }), MEDIA(), MOCK,
           f('size', 'select', 'الحجم', 'Size', { options: opts(['s', 'صغير', 'Small'], ['m', 'متوسط', 'Medium'], ['l', 'كبير', 'Large']) }),
           LINK('link', 'الرابط', 'Link', { hint: l('البطاقة كلها رابط واحد', 'The whole tile is one link') }), BENTO_VISUAL,
-          f('soon', 'toggle', 'قريبًا', 'Coming soon', { hint: l('ميزة لم تُطلق بعد: تظهر بعلامة «قريبًا»', 'An unreleased feature: shown with a “Coming soon” tag') }), BADGE],
+          f('soon', 'toggle', 'قريبًا', 'Coming soon', { hint: l('ميزة لم تُطلق بعد: تظهر بعلامة «قريبًا»', 'An unreleased feature: shown with a “Coming soon” tag') }), BADGE,
+          FRAME(), FRAME_PATH(), CLIP()],
       }),
     ],
     defaults: () => ({ title: emptyL(), subtitle: emptyL(), items: [] }),
@@ -404,7 +501,8 @@ export const SITE_BLOCKS = {
           BULLETS(6, 120, { variants: ['alternate', 'stacked'] }),
           MEDIA('media', 'الصورة', 'Image', { variants: ['alternate', 'stacked'] }), { ...MOCK, variants: ['alternate', 'stacked'] },
           LINK('link', 'الرابط', 'Link', { variants: ['alternate', 'stacked'] }),
-          f('before', 'textarea', 'قبل', 'Before', { required: true, max: 160, variants: ['pairs'], hint: l('الطريقة المعتادة اليوم؛ العنوان والوصف هما ما يتغيّر', 'The usual way today; the title and text are what changes') }), BADGE],
+          f('before', 'textarea', 'قبل', 'Before', { required: true, max: 160, variants: ['pairs'], hint: l('الطريقة المعتادة اليوم؛ العنوان والوصف هما ما يتغيّر', 'The usual way today; the title and text are what changes') }), BADGE,
+          FRAME({ variants: ['alternate', 'stacked'] }), FRAME_PATH({ variants: ['alternate', 'stacked'] }), CLIP({ variants: ['alternate', 'stacked'] })],
       }),
     ],
     defaults: () => ({ title: emptyL(), subtitle: emptyL(), items: [] }),
@@ -418,7 +516,7 @@ export const SITE_BLOCKS = {
       f('tabs', 'list', 'التبويبات', 'Tabs', {
         max: 6,
         item: [f('label', 'text', 'اسم التبويب', 'Tab label', { required: true, max: 40 }), ICON, f('title', 'text', 'العنوان', 'Title', { max: 100 }), f('text', 'textarea', 'الوصف', 'Text', { max: 300 }),
-          BULLETS(3, 120), LINK('link', 'الرابط', 'Link'), MEDIA(), MOCK, BADGE],
+          BULLETS(3, 120), LINK('link', 'الرابط', 'Link'), MEDIA(), MOCK, BADGE, FRAME(), FRAME_PATH(), CLIP()],
       }),
     ],
     defaults: () => ({ title: emptyL(), subtitle: emptyL(), tabs: [] }),
@@ -449,18 +547,35 @@ export const SITE_BLOCKS = {
     variants: opts(['default', 'افتراضي', 'Default']),
     schema: imageSchema,
     fields: [MEDIA('media', 'الصورة', 'Image', { required: true }), f('caption', 'text', 'التعليق', 'Caption', { max: 200 }),
-      f('width', 'select', 'العرض', 'Width', { options: opts(['content', 'عرض المحتوى', 'Content'], ['wide', 'عريض', 'Wide'], ['full', 'كامل العرض', 'Full']) })],
-    defaults: () => ({ media: null, caption: emptyL(), width: 'content' as const }),
+      f('width', 'select', 'العرض', 'Width', { options: opts(['content', 'عرض المحتوى', 'Content'], ['wide', 'عريض', 'Wide'], ['full', 'كامل العرض', 'Full']) }),
+      FRAME(), FRAME_PATH()],
+    defaults: () => ({ media: null, caption: emptyL(), width: 'content' as const, frame: 'none' as const, framePath: null }),
   }),
   video: def({
     type: 'video', group: 'content', label: l('فيديو', 'Video'), icon: 'circle-play',
     variants: opts(['default', 'افتراضي', 'Default']),
     schema: videoSchema,
     fields: [
-      f('youtubeId', 'video', 'رابط الفيديو على يوتيوب', 'YouTube video', { required: true, hint: l('يُعرض الفيديو بعد الضغط عليه فقط', 'The video loads only after a click') }),
-      f('title', 'text', 'العنوان', 'Title', { required: true, max: 120 }), MEDIA('poster', 'صورة الغلاف', 'Poster'),
+      f('source', 'select', 'مصدر الفيديو', 'Video source', { options: opts(['youtube', 'يوتيوب', 'YouTube'], ['file', 'ملف فيديو مرفوع', 'An uploaded video file']) }),
+      f('youtubeId', 'video', 'رابط الفيديو على يوتيوب', 'YouTube video', {
+        required: true, when: { key: 'source', values: ['youtube'], absent: 'youtube' }, hint: l('يُعرض الفيديو بعد الضغط عليه فقط', 'The video loads only after a click'),
+      }),
+      MEDIA('file', 'ملف الفيديو', 'Video file', {
+        required: true, mediaKind: 'video', when: { key: 'source', values: ['file'], absent: 'youtube' },
+        hint: l('ملف MP4 من مكتبة الوسائط، يُعرض من خوادمنا دون أي جهة خارجية', 'An MP4 from the media library, served from our own servers'),
+      }),
+      f('playback', 'select', 'طريقة التشغيل', 'Playback', {
+        options: opts(['click', 'عند الضغط عليه', 'On click'], ['loop', 'تكرار صامت أثناء الظهور', 'Silent loop while on screen']),
+        when: { key: 'source', values: ['file'], absent: 'youtube' },
+        hint: l('التكرار الصامت لمقطع قصير بلا صوت (20 ثانية على الأكثر)', 'A silent loop is for a short clip without sound (20 seconds at most)'),
+      }),
+      f('title', 'text', 'العنوان', 'Title', { max: 120, requiredWhen: { key: 'playback', values: ['click'], absent: 'click' } }),
+      MEDIA('poster', 'صورة الغلاف', 'Poster', {
+        hint: l('تُلتقط صورة غلاف فيديو يوتيوب تلقائيًا عند الحفظ، ويُستخدم غلاف ملف الفيديو إن تُركت فارغة', 'A YouTube poster is captured when saved; a video file’s own poster is used when left empty'),
+      }),
+      FRAME({ when: { key: 'source', values: ['file'], absent: 'youtube' } }), FRAME_PATH({ when: { key: 'frame', values: ['browser'], absent: 'none' } }),
     ],
-    defaults: () => ({ youtubeId: null, title: emptyL(), poster: null }),
+    defaults: () => ({ youtubeId: null, title: emptyL(), poster: null, source: 'youtube' as const, file: null, playback: 'click' as const, frame: 'none' as const, framePath: null }),
   }),
   comparison: def({
     type: 'comparison', group: 'content', label: l('جدول مقارنة', 'Comparison'), icon: 'table',
@@ -686,6 +801,13 @@ export interface SitePageDoc {
 
 export const emptyPageDoc = (): SitePageDoc => ({ sections: [], seo: emptySeo() });
 
+/**
+ * The first draft of a new page of `kind` (Phase 7, docs/PHASE7-PLAN.md §C.3): an ad landing page (`landing`) starts
+ * noindex — an offer for a campaign's visitors, not a search result (its SEO tab can switch it on); every other kind
+ * starts empty.
+ */
+export const newPageDoc = (kind: string): SitePageDoc => (kind === 'landing' ? { sections: [], seo: { ...emptySeo(), noindex: true } } : emptyPageDoc());
+
 /** A random section id (Web Crypto when present: browsers and Node 22; ids need uniqueness, not secrecy). */
 export function newSectionId(): string {
   const alphabet = 'abcdefghijklmnopqrstuvwxyz0123456789';
@@ -738,7 +860,7 @@ export function missingRequiredIn(blocks: Readonly<Record<string, BlockDef>>, se
   const out: string[] = [];
   const walk = (fields: readonly BlockField[], data: Record<string, unknown>, prefix: string) => {
     for (const fd of fields) {
-      if (!blockFieldApplies(fd, variant)) continue;
+      if (!blockFieldShown(fd, variant, data)) continue;
       const v = data?.[fd.key];
       const path = prefix + fd.key;
       if (fd.kind === 'list' && fd.item && Array.isArray(v)) {
@@ -748,7 +870,7 @@ export function missingRequiredIn(blocks: Readonly<Record<string, BlockDef>>, se
         if (fd.required && v.length === 0) out.push(path);
         continue;
       }
-      if (!fd.required) continue;
+      if (!blockFieldRequired(fd, data)) continue;
       // a bilingual value counts per language; a language-neutral one (media, id, select) for both
       if (blank(v, lang)) out.push(path);
     }

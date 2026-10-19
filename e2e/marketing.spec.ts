@@ -8,7 +8,8 @@
  *  3. consent: «رفض الكل» → no `_ecms_cid` and no /api/public/collect; «قبول الكل» → `_ecms_cid` and a page_view;
  *     withdrawal from the footer link deletes `_ecms_cid` again (the platform's analytics switched on for this file);
  *  4. no request to a Google or Meta host, ever (and nothing third-party at all);
- *  5. the lead form creates a lead: with JS (the time trap and its retry, the success panel, `generate_lead` after
+ *  5. the lead form creates a lead: with JS (the time trap and its retry, the success panel, the lead's `generate_lead`
+ *     id in the answer — Phase 7: the server sends that event itself; no collect beacon for it any more — after
  *     consent) and without JS (the 303 back to `?sent=1`).
  */
 import { expect, test, type Page } from '@playwright/test';
@@ -197,9 +198,12 @@ test.describe('consent and the first-party analytics relay', () => {
     await page.locator('[data-consent-banner] [data-consent="accept"]').click();
     expect((await collected).status()).toBe(204);
     // the beacon's body as the browser sent it (the request event carries it; a beacon's response object does not)
-    const sent = () => requestsTo(w, API.publicSite.collect).map((r) => JSON.parse(r.postData ?? '{}') as CollectBody);
+    const all = () => requestsTo(w, API.publicSite.collect).map((r) => JSON.parse(r.postData ?? '{}') as CollectBody);
+    // Phase 7: the product pages also send `view_content` (Meta / TikTok, marketing consent); the page views are counted here
+    const sent = () => all().filter((b) => b.event === 'page_view');
     await expect.poll(() => sent().length).toBe(1);
     expect(sent()[0]).toMatchObject({ event: 'page_view', page: '/en/pricing', consent: { analytics: true, marketing: true } });
+    await expect.poll(() => all().filter((b) => b.event === 'view_content').length).toBe(1);
     expect(await cookie(page, CONSENT_COOKIE)).toMatch(/^v1\.11\.\d+$/);
     const cid = await cookie(page, ANALYTICS_CID_COOKIE);
     expect(cid).toMatch(/^[0-9a-f]{16,64}$/);
@@ -268,6 +272,7 @@ test('the lead form with JS, at a person\'s pace: one post, the success panel wi
   await fillLead(page, 'سارة الإمام', phone.local);
   // the time trap counts from the form token fetched when the form is shown: a person takes more than its 3 s
   await page.waitForTimeout(Math.max(0, shownAt + 3_500 - Date.now()));
+  const leadAnswer = page.waitForResponse((r) => new URL(r.url()).pathname === API.publicSite.leads).then((r) => r.json() as Promise<unknown>);
   await page.locator('form[data-lead-form] button[type="submit"]').click();
   const success = page.locator('[data-form-success]');
   await expect(success).toBeVisible({ timeout: 10_000 });
@@ -275,7 +280,10 @@ test('the lead form with JS, at a person\'s pace: one post, the success panel wi
   await expect(success).toContainText(shownMobile(phone.local));
   await expect(success).not.toContainText('{{');
   expect(requestsTo(w, API.publicSite.leads), 'one lead post').toHaveLength(1);
-  await expect.poll(() => requestsTo(w, API.publicSite.collect).some((r) => (JSON.parse(r.postData ?? '{}') as CollectBody).event === 'generate_lead')).toBe(true);
+  // Phase 7 (P7-B): the answer carries the lead's generate_lead id — the server relay sends the event itself (GA4 never
+  // twice), so site.js posts no `generate_lead` beacon any more
+  expect((await leadAnswer)).toMatchObject({ ok: true, eventId: expect.stringMatching(/^ld\.[A-Za-z0-9_-]{22}$/) });
+  expect(requestsTo(w, API.publicSite.collect).some((r) => (JSON.parse(r.postData ?? '{}') as CollectBody).event === 'generate_lead')).toBe(false);
 
   const lead = await leadFor(phone.e164);
   expect(lead).toMatchObject({ kind: 'demo', name: 'سارة الإمام', sourcePath: '/demo', lang: 'ar', status: 'new' });

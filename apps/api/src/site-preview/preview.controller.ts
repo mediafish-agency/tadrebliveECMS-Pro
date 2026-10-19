@@ -20,7 +20,7 @@ import { ModuleRef } from '@nestjs/core';
 import { eq } from 'drizzle-orm';
 import type { Response } from 'express';
 import { SITE_SCOPE_PLATFORM, previewPath, siteScopeForTenant, type CmsPreviewTokenResponse } from '@ecms/shared';
-import { AnyHost, Can, PlatformApi, Public, SiteSafe } from '../auth/decorators.js';
+import { AnyHost, Can, PlatformApi, Public } from '../auth/decorators.js';
 import { CENTER_PREVIEW_RENDERER, type CenterPreviewRenderer } from '../cms/center/contracts.js';
 import { CMS_ERRORS, cmsError } from '../cms/errors.js';
 import { mediaCdnBase } from '../core/storage/object-store.js';
@@ -97,11 +97,11 @@ export class PreviewTokenController {
   }
 }
 
-// Phase 7 (§A.4): @SiteSafe for ONE release — share links made on the marketing host (they last 24 h) keep working
-// there after the console moved; new ones are built on the console origin (preview.service.ts previewShareUrl). Then
-// drop @SiteSafe() together with Caddy's /__preview/* route of (platform_marketing).
+// Phase 7 (§A.4): the preview answers the console's host and the centers' (and the platform host while it is the
+// console's too) — never the marketing surface: the one release of @SiteSafe for old share links is over (P7-Q), and
+// Caddy's (platform_marketing) answers /__preview/* itself. Share links are built on the console origin
+// (preview.service.ts previewShareUrl).
 @AnyHost()
-@SiteSafe()
 @Public()
 @Controller('__preview')
 export class PreviewController {

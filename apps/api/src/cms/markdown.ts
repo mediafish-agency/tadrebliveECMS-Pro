@@ -18,6 +18,8 @@
 export interface MarkdownRef {
   kind: 'link' | 'image';
   target: string;
+  /** an image's alt text (Phase 7: publish asks for it in every offered language); absent for links */
+  alt?: string;
 }
 
 /** Fenced code blocks (``` / ~~~, up to 3 spaces of indent) and inline code spans, replaced by spaces. */
@@ -66,18 +68,24 @@ function destinationAt(text: string, at: number): string {
   return text.slice(i, j);
 }
 
-/** Whether the `[` that closes at `close` (the index of `]`) is preceded by `!` (an image). */
-function opensImage(text: string, close: number): boolean {
+/** The `[` that opens the `]` at `close`, or -1. */
+function openerOf(text: string, close: number): number {
   let depth = 0;
   for (let i = close; i >= 0; i--) {
     const ch = text[i];
     if (ch === ']' && text[i - 1] !== '\\') depth++;
     else if (ch === '[' && text[i - 1] !== '\\') {
       depth--;
-      if (depth === 0) return text[i - 1] === '!';
+      if (depth === 0) return i;
     }
   }
-  return false;
+  return -1;
+}
+
+/** Whether the `[` that closes at `close` (the index of `]`) is preceded by `!` (an image). */
+function opensImage(text: string, close: number): boolean {
+  const open = openerOf(text, close);
+  return open > 0 && text[open - 1] === '!';
 }
 
 const normLabel = (s: string): string => s.trim().replace(/\s+/g, ' ').toLowerCase();
@@ -92,17 +100,24 @@ export function markdownRefs(md: string): MarkdownRef[] {
   // inline links / images
   for (let at = text.indexOf(']('); at >= 0; at = text.indexOf('](', at + 2)) {
     const target = unescape(destinationAt(text, at + 2));
-    out.push({ kind: opensImage(text, at) ? 'image' : 'link', target });
+    if (opensImage(text, at)) out.push({ kind: 'image', target, alt: text.slice(openerOf(text, at) + 1, at) });
+    else out.push({ kind: 'link', target });
   }
 
   // reference definitions, and which labels images use
   const imageLabels = new Set<string>();
-  for (const m of text.matchAll(/!\[([^\]]*)\](?:\[([^\]]*)\])?(?!\()/g)) imageLabels.add(normLabel(m[2] || m[1] || ''));
+  const imageAlts = new Map<string, string>();
+  for (const m of text.matchAll(/!\[([^\]]*)\](?:\[([^\]]*)\])?(?!\()/g)) {
+    const label = normLabel(m[2] || m[1] || '');
+    imageLabels.add(label);
+    if (!imageAlts.has(label) || !(m[1] ?? '').trim()) imageAlts.set(label, m[1] ?? '');
+  }
   const definitions = /^ {0,3}\[([^\]\n]+)\]:[ \t]*\n?[ \t]*(<[^>\n]*>|\S+)/gm;
   for (const m of text.matchAll(definitions)) {
     const raw = m[2]!;
     const target = unescape(raw.startsWith('<') ? raw.slice(1, -1) : raw);
-    out.push({ kind: imageLabels.has(normLabel(m[1]!)) ? 'image' : 'link', target });
+    const label = normLabel(m[1]!);
+    out.push(imageLabels.has(label) ? { kind: 'image', target, alt: imageAlts.get(label) ?? '' } : { kind: 'link', target });
   }
 
   // autolinks and linkify: in the text (a definition is not text; a '](' destination found again is harmless)
