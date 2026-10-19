@@ -29,7 +29,11 @@ export interface RawPost {
 }
 export interface RawCategory { id: number; kind: string; slug: string; name: unknown; description: unknown; icon: string | null; sort: number }
 export interface RawRedirect { fromPath: string; toPath: string; code: number }
-export interface RawMedia { id: number; mime: string; width: number; height: number; variants: unknown; ogVariant: unknown; alt: unknown; focal: unknown }
+export interface RawMedia {
+  id: number; mime: string; width: number; height: number; variants: unknown; ogVariant: unknown; alt: unknown; focal: unknown;
+  /** Phase 7 (P7-C, platform 0010): absent in older sources = an image */
+  kind?: string | null; durationMs?: number | null; posterMediaId?: number | null;
+}
 export interface RawPlanRow {
   code: string; name: unknown; tagline: unknown; features: unknown; highlight: boolean; trialDays: number;
   period: string | null; amountGross: number | string | null; currency: string | null;
@@ -138,11 +142,16 @@ export function sitePostsView(rows: readonly RawPost[], categoryRows: readonly R
 }
 
 function mediaView(r: RawMedia): SiteMediaView | null {
-  if (r.mime !== 'image/png' && r.mime !== 'image/jpeg' && r.mime !== 'image/webp') return null;
+  // Phase 7 (P7-C): an MP4 video (kind 'video') with its duration and poster; images as before
+  const video = r.mime === 'video/mp4' && r.kind === 'video';
+  if (!video && r.mime !== 'image/png' && r.mime !== 'image/jpeg' && r.mime !== 'image/webp') return null;
   const variants = Array.isArray(r.variants) ? (r.variants as SiteMediaView['variants']).filter((v) => v && typeof v.path === 'string' && Number.isFinite(v.w)) : [];
   const og = r.ogVariant && typeof (r.ogVariant as { path?: unknown }).path === 'string' ? (r.ogVariant as SiteMediaView['ogVariant']) : null;
   const focal = r.focal && typeof (r.focal as { x?: unknown }).x === 'number' ? (r.focal as SiteMediaView['focal']) : null;
-  return { id: r.id, mime: r.mime, width: r.width, height: r.height, variants, ogVariant: og, alt: asL(r.alt), focal };
+  const extra = video
+    ? { kind: 'video' as const, durationMs: Number.isInteger(r.durationMs) ? r.durationMs! : null, posterMediaId: Number.isInteger(r.posterMediaId) ? r.posterMediaId! : null }
+    : {};
+  return { id: r.id, mime: r.mime as SiteMediaView['mime'], width: r.width, height: r.height, variants, ogVariant: og, alt: asL(r.alt), focal, ...extra };
 }
 
 function plansOf(rows: RawPlanRow[]): SaasPlansResponse {

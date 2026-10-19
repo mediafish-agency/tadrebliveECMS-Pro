@@ -1364,3 +1364,58 @@ payments, audit), so put pages back with «استعادة» and posts / globals 
 the owner, right after a failed run. A page an admin restored or edited is never
 overwritten by a later sync. Deleting a `cms_sync_state` row only makes the sync more careful (an item a user saved
 without changing it is then skipped).
+
+### 14.1 The media step (Phase 7 P7-C) and `scripts/media-ship.sh`
+
+The seed's screenshots and clips are NOT in git: the committed **manifest** (`apps/api/src/cms/seed/media/manifest.ts`,
+written by the showcase pipeline, docs/SHOWCASE.md) names every item by key — its address (the sha256 the server's own
+checks give its stripped original), its size, its alt text in both languages, and each of its files as
+`<sha256>.<png|jpg|webp|mp4>` with its sha256 and size. The binaries travel separately:
+
+```
+scripts/media-ship.sh [--from <dir>] [--to root@<vps>] [--prune] [--dry-run]     # default --from .tmp/seed-media
+```
+
+- It checks every manifest file locally first (present, its size, its sha256 — nothing is sent otherwise), then
+  `rsync --checksum` them to `/var/lib/ecms/seed-media/` (the directory owner `ecms`, 0750; files 0640), then verifies
+  them on the server (`sha256sum -c`). `--prune` deletes there only the `<sha256>.<ext>` files that neither the current
+  manifest nor the previous one (the manifest's previous commit) names, so a rollback still finds its files. `--dry-run`
+  says what it would copy and delete. It never writes anything but those names; there is no secret in it.
+- `--local <dir>` / `--manifest <file>` rehearse it without a server.
+
+`cms-sync` then imports them (its first step; order media → category → page → post → global):
+
+```
+node --env-file=.env dist/cli/cms-sync.js [--dry-run | --apply] [--only media,pages,globals,posts,categories] [--media-dir <dir>] [--allow-missing-media]
+```
+
+- **The directory:** `--media-dir`, else `CMS_SEED_MEDIA_DIR` (api.env), else `/var/lib/ecms/seed-media`.
+- **Per item:** `create` (not in the library) · `revive` (deleted: brought back, its files written again) · `update` (the
+  alt text, or a video's poster, differs and the item is untouched — no admin uploaded or edited it, or it still hashes to
+  its fingerprint, `cms_sync_state` kind `media`) · `unchanged` · `skipped` (an admin's alt text: who and when) ·
+  `missing` (a file is not in the directory, its size or sha256 differs, the server's check refuses it — the console
+  upload's for an image, `checkMediaVideo` for a video —, or its address is not the manifest's: a stale manifest).
+- **The dry run** reads and checks only the files of what is not in the library yet (no write), predicts the ids it would
+  create (`#57 predicted`) and runs the documents' publish checks with them. **Exit 1** on a `missing` item, a publish
+  problem, or a key the seed names that the manifest does not have (a `warning:` line) — `--apply` would refuse them.
+- **`--apply`** checks and writes the files BEFORE its one transaction (content-addressed: an orphan left by a rollback is
+  harmless, and the next run reuses it), imports the rows inside it (`source = cms_sync`), resolves the documents with
+  the real ids (`SeedPage.media` → `m.ref(key)`; Markdown `![alt](media:<key> "caption")` → the item's deterministic
+  `/files/p/<aa>/<sha>-<w>.webp`, a line naming an unknown key dropped), writes and publishes them, then re-writes a
+  revived item's files after the commit. `--allow-missing-media` writes without the missing items and the unknown keys
+  (a block keeps its mock screen, a Markdown line is dropped) — only when the owner accepts a partial release.
+- **A fresh database** (`migrate` on an empty CMS) imports the manifest's media only when `CMS_SEED_MEDIA_DIR` is set;
+  otherwise its documents are built without them.
+
+**On production (R4, after the release with the new manifest — docs/PHASE7-PLAN.md «Production rollout»):**
+
+1. Backup (step 1 of §14).
+2. `scripts/media-ship.sh --dry-run`, then `scripts/media-ship.sh` (from the machine that holds the showcase output).
+3. `ssh root@162.243.84.124 'cd /srv/ecms/current/api && sudo -u ecms node --env-file=/etc/ecms/api.env dist/cli/cms-sync.js --dry-run'`
+   — expect the media `create`s (and the pages / posts that use them as `update`s) exactly as the local rehearsal
+   printed them, no `missing`, no `warning:`, exit 0.
+4. The same with `--apply`; then `--dry-run` again: every item `unchanged`.
+5. `scripts/media-ship.sh --prune` once the release is settled (keeps the previous manifest's files).
+
+The way back: the media rows are ordinary library items (`/admin/content/media`); a page goes back with «استعادة». The
+files stay (content-addressed; `--prune` only drops what neither manifest names).

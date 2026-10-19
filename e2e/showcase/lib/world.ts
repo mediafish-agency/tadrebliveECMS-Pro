@@ -1,0 +1,112 @@
+/**
+ * The showcase's world (docs/SHOWCASE.md): the isolated stack of scripts/showcase/stack.sh, the fictitious center
+ * «مركز النور التعليمي» the seed builds on it, and the facts the seed hands to the capture specs
+ * (.tmp/showcase/seed.json). One module for the seed, the shots, the clips and prepare, so they never disagree.
+ */
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
+export const OUT = resolve(ROOT, '.tmp/showcase');
+
+const env = (k: string): string | undefined => process.env[k]?.trim() || undefined;
+const port = (k: string, d: number): number => Number(env(k) ?? d);
+
+export const PORTS = {
+  api: port('SHOWCASE_API_PORT', 3390), site: port('SHOWCASE_SITE_PORT', 3490), odoo: port('SHOWCASE_ODOO_PORT', 3590),
+  door: port('SHOWCASE_DOOR_PORT', 4490), meta: port('SHOWCASE_META_PORT', 3690), lms: port('SHOWCASE_LMS_PORT', 3691),
+} as const;
+
+export const SLUG = env('SHOWCASE_SLUG') ?? 'alnour';
+/** the platform host and the center host at the door */
+export const PLATFORM_URL = `http://ecms.localhost:${PORTS.door}`;
+export const CENTER_URL = `http://${SLUG}.ecms.localhost:${PORTS.door}`;
+/**
+ * The same center on two more hosts, for the flows that change a center for good (the checkout, the starter site, the
+ * import): a trial and one with a pending Pay-at-Fawry reference. lib/present.ts shows each as alnour.ecms.tadreb.live.
+ */
+export const TWINS = {
+  trial: { slug: 'nour-trial', owner: '01000000013' },
+  fawry: { slug: 'nour-fawry', owner: '01000000014' },
+} as const;
+export const twinUrl = (slug: string): string => `http://${slug}.ecms.localhost:${PORTS.door}`;
+export const FAKES = {
+  meta: `http://127.0.0.1:${PORTS.meta}`, lms: `http://127.0.0.1:${PORTS.lms}`, odoo: `http://127.0.0.1:${PORTS.odoo}`,
+} as const;
+/** how the published shots name the center's host (lib/present.ts rewrites the door's host to it) */
+export const PUBLIC_CENTER_HOST = 'alnour.ecms.tadreb.live';
+export const PUBLIC_PLATFORM_HOST = 'ecms.tadreb.live';
+
+/** local, fictitious accounts of the throw-away stack (never a real password) */
+export const PLATFORM_OWNER = { email: 'admin@showcase.local', password: 'Showcase#Owner2026' } as const;
+export const STAFF_PASSWORD = 'Alnour#Staff2026';
+
+export const CENTER = {
+  nameAr: 'مركز النور التعليمي',
+  nameEn: 'Al-Nour Learning Center',
+  address: { ar: '14 شارع مصدق، الدقي، الجيزة', en: '14 Mosadak St., Dokki, Giza' },
+  /** the center's landline and its WhatsApp Business number (the fake Meta's default account: +20 10 0000 0001) */
+  phone: '0233370001',
+  whatsapp: '01000000001',
+} as const;
+
+/** The scenario's clock: the anchor day (the seed builds the data backward from it) at this time, Cairo. */
+export const SCENE_TIME = env('SHOWCASE_TIME') ?? '10:30';
+
+/** What the seed leaves for the capture specs. */
+export interface SeedFacts {
+  anchor: string;
+  /** git HEAD the data was built with */
+  commit: string;
+  tenantId: number;
+  users: Record<'owner' | 'secretary' | 'reception' | 'kiosk' | 'teacher', { id: number; login: string; password: string }>;
+  subjects: Record<string, number>;
+  /** the grades the center teaches: sec3, sec2, sec1, prep3 → id */
+  grades: Record<string, number>;
+  teachers: Record<string, number>;
+  groups: Record<string, number>;
+  /** today's sessions by group key */
+  today: Record<string, number>;
+  /** sessions the shots open by role: `covered` (math 12-A, an absence made up in 12-B), `guest` (that 12-B session) */
+  sessions: Record<string, number>;
+  /** a past session per group key (the last one with attendance) */
+  lastSession: Record<string, number>;
+  /** students the shots and clips act on, by role */
+  students: Record<string, number>;
+  /** all students: id → name */
+  studentNames: Record<string, string>;
+  exams: { id: number; groupKey: string; title: string }[];
+  refundId: number;
+  paymentIds: Record<string, number>;
+  resultsTokens: Record<string, string>;
+  receiptTokens: Record<string, string>;
+  conversations: Record<string, number>;
+  guardians: Record<string, string>;
+  site: { pages: { id: number; kind: string; path: string }[]; courses: string[]; teachers: string[] };
+  invoiceRef: string | null;
+  /**
+   * the seed's run (real time) and when each of its steps began: lib/present.ts gives step i the anchor's morning from
+   * 08:40 + 6 i minutes on, so the times shown depend on the step, not on how long the run took
+   */
+  clock: { start: string; end: string; steps: string[] };
+}
+
+export function readFacts(): SeedFacts {
+  try {
+    return JSON.parse(readFileSync(resolve(OUT, 'seed.json'), 'utf8')) as SeedFacts;
+  } catch {
+    throw new Error('no .tmp/showcase/seed.json: run the seed first (npx tsx scripts/showcase/seed.ts, docs/SHOWCASE.md)');
+  }
+}
+
+/** mulberry32: a tiny seeded generator (seed 7 for the showcase), so the same anchor always builds the same data */
+export function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}

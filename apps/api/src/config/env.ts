@@ -155,6 +155,14 @@ const EnvSchema = z.object({
   GA4_MP_URL: z.string().url().default('https://www.google-analytics.com/mp/collect'),
   /** TikTok Events API v1.3 (https in production; a fake in tests) */
   TIKTOK_EVENTS_URL: z.string().url().default('https://business-api.tiktok.com/open_api/v1.3/event/track/'),
+
+  /* ---- Phase 7 P7-C (media platform) */
+  /**
+   * where the seed's media files are (cli/cms-sync's media step, `--media-dir`; scripts/media-ship.sh fills
+   * /var/lib/ecms/seed-media on production). The fresh-DB seed (cms/seed/seed.ts) imports the manifest's media only when
+   * it is set.
+   */
+  CMS_SEED_MEDIA_DIR: optionalText,
 }).superRefine((e, ctx) => {
   if (e.NODE_ENV === 'production' && !e.LMS_API_URL.startsWith('https://')) {
     ctx.addIssue({ code: 'custom', path: ['LMS_API_URL'], message: 'LMS_API_URL must be https in production' });

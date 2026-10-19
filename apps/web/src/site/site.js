@@ -22,7 +22,8 @@
  *    revokes the vendors, deletes their cookies (here and on the parent domains) and reloads the page;
  *  - Core Web Vitals (LCP, CLS, INP) for a 20% sample, no cookie and no identifier, to /api/public/rum;
  *  - the mobile menu closing on Escape and on a click outside; the signup link following the monthly / yearly toggle;
- *    Home / End on the tour tabs; the YouTube facade; the lead forms and «نسيت رابط مركزك؟» through fetch;
+ *    Home / End on the tour tabs; the YouTube facade; the lead forms and «نسيت رابط مركزك؟» through fetch; Phase 7: the
+ *    self-hosted video loops (videoLoops: only while on screen, never under reduced motion / Save-Data);
  *  - in the CMS editor's preview frame only (`preview: true`), the preview bridge (@ecms/shared site/preview-protocol.ts).
  */
 (() => {
@@ -1164,4 +1165,70 @@
   const dock = d.querySelector('.dock');
   const heroCta = d.querySelector('.hero-cta');
   if (IO && dock && heroCta) new IO(([e]) => dock.classList.toggle('at-top', !!e && e.isIntersecting)).observe(heroCta);
+
+  /* ---------------------------------------------------------------- Phase 7 (P7-C): self-hosted video loops */
+  // OWNER: P7-C (docs/CONTRACTS.md «Phase 7 — P7-C»). Without this the server's markup is the native click-to-play
+  // player (`controls`, preload=none). A loop clip (`video[data-play="loop"]`, always muted and silent) loses its
+  // controls, plays only while at least half of it is on screen and pauses otherwise (and while the tab is hidden);
+  // under prefers-reduced-motion or Save-Data it never starts by itself. Its toggle (WCAG 2.2.2) pauses or plays it, and
+  // a visitor's choice is kept for that clip.
+  videoLoops(IO);
 })();
+
+/**
+ * @param {typeof IntersectionObserver | null} IO
+ */
+function videoLoops(IO) {
+  const list = /** @type {HTMLVideoElement[]} */ ([...document.querySelectorAll('video[data-play="loop"]')]);
+  if (!list.length || !IO) return;
+  const nav = /** @type {Navigator & { connection?: { saveData?: boolean } }} */ (navigator);
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches || !!(nav.connection && nav.connection.saveData);
+  /** @type {WeakMap<HTMLVideoElement, { wanted: boolean, visible: boolean }>} */
+  const state = new WeakMap();
+  /** @param {HTMLVideoElement} v */
+  const sync = (v) => {
+    const st = state.get(v);
+    if (!st) return;
+    if (st.wanted && st.visible && !document.hidden) v.play().catch(() => undefined);
+    else v.pause();
+  };
+  /** @param {HTMLVideoElement} v */
+  const label = (v) => {
+    const box = v.closest('[data-video]');
+    const btn = box && /** @type {HTMLButtonElement | null} */ (box.querySelector('.vid-toggle'));
+    const playing = !v.paused;
+    if (box) box.classList.toggle('is-playing', playing);
+    if (btn) btn.setAttribute('aria-label', btn.getAttribute(playing ? 'data-pause-label' : 'data-play-label') || '');
+  };
+  const seen = new IO((entries) => {
+    for (const e of entries) {
+      const v = /** @type {HTMLVideoElement} */ (e.target);
+      const st = state.get(v);
+      if (st) st.visible = e.isIntersecting && e.intersectionRatio >= 0.5;
+      sync(v);
+    }
+  }, { threshold: [0, 0.5, 1] });
+  for (const v of list) {
+    v.muted = true;
+    v.loop = true;
+    v.removeAttribute('controls');
+    state.set(v, { wanted: !still, visible: false });
+    v.addEventListener('play', () => label(v));
+    v.addEventListener('pause', () => label(v));
+    const box = v.closest('[data-video]');
+    const btn = box && /** @type {HTMLButtonElement | null} */ (box.querySelector('.vid-toggle'));
+    if (btn) {
+      btn.hidden = false;
+      btn.addEventListener('click', () => {
+        const st = state.get(v);
+        if (!st) return;
+        st.wanted = v.paused;
+        if (st.wanted) v.play().catch(() => undefined);
+        else v.pause();
+      });
+    }
+    label(v);
+    seen.observe(v);
+  }
+  document.addEventListener('visibilitychange', () => { for (const v of list) sync(v); });
+}

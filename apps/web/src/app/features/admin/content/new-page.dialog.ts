@@ -44,6 +44,10 @@ export function slugify(text: string): string {
           @for (k of kinds; track k.kind) { <button tuiOption type="button" [value]="k.kind">{{ kindText(k.kind) }}</button> }
         </tui-data-list>
       </tui-textfield>
+      @if (kind() === 'landing') {
+        <!-- Phase 7: a new ad landing page starts hidden from search engines (shared newPageDoc; its SEO tab can change it) -->
+        <small class="field-hint" data-testid="cms-new-page-landing-hint">{{ 'cms.pages.landingHint' | transloco }}</small>
+      }
       <div class="field">
         <tui-textfield iconStart="@tui.link" [invalid]="!!slugError()">
           <label tuiLabel>{{ 'cms.page.slug' | transloco }}</label>

@@ -84,8 +84,10 @@
 	# value is pasted into this file when Caddy reads it, so it is never anything else). Unset or empty: the policy of
 	# before Phase 5, byte for byte, but for `media-src 'self' blob:` (Phase 5, W2: the inbox plays voice notes and videos
 	# from blobs it fetched with the staff token). One of the two always applies (center.caddy's fail-open route repeats them).
+	# Phase 7 (P7-C): media-src names the media CDN's origin too — the console's library and editor play the platform's
+	# self-hosted MP4s from it.
 	@spaCspMedia expression `"{$ECMS_MEDIA_ORIGIN}" != ""`
-	header @spaCspMedia ?Content-Security-Policy "default-src 'self'; img-src 'self' data: blob: {$ECMS_MEDIA_ORIGIN}; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
+	header @spaCspMedia ?Content-Security-Policy "default-src 'self'; img-src 'self' data: blob: {$ECMS_MEDIA_ORIGIN}; media-src 'self' blob: {$ECMS_MEDIA_ORIGIN}; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
 	@spaCspPlain expression `"{$ECMS_MEDIA_ORIGIN}" == ""`
 	header @spaCspPlain ?Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
 }

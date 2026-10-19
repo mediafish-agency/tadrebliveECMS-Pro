@@ -11,7 +11,8 @@ excerpt_en: A full-screen Chrome shortcut with silent printing, the receipt prin
 
 ## العربية
 
-دليل مختصر لموظف الاستقبال وصاحب المركز: الأجهزة، واختصار الشاشة، والطابعة، وقارئ الرموز.
+دليل مختصر لموظف الاستقبال وصاحب المركز: الحساب، وإعدادات الإيصال، واختصار الشاشة، والطابعة، وقارئ الرموز.
+الخطوات المرقمة تجري داخل النظام، وتحمل الصور الأرقام نفسها.
 
 ### ما تحتاجه
 
@@ -21,11 +22,21 @@ excerpt_en: A full-screen Chrome shortcut with silent printing, the receipt prin
 | طابعة إيصالات حرارية 80 مم أو 58 مم (USB) | إيصالات التحصيل و«ملخص اليوم» |
 | قارئ رموز USB يعمل كلوحة مفاتيح ويقرأ Code 128 ورمز QR | مسح بطاقة الطالب |
 
-### ١. حساب لكل جهاز
+### 1. حساب لكل جهاز
 
 أنشئ لكل شاشة استقبال حساب الموظف الذي يعمل عليها («إعدادات المركز» ← «المستخدمون»). تظهر له الأقسام التي تسمح بها صلاحياته: «تحصيل»، و«الحضور»، و«التسميع والواجب»، و«الاختبارات».
 
-### ٢. اختصار شاشة الاستقبال (Google Chrome)
+![«إعدادات المركز» ← «المستخدمون»: حساب «استقبال الدور الأرضي» لشاشة الاستقبال بين مستخدمي المركز](media:help.set-up-reception-screen.step1.desk.ar "browser: الخطوة 1: حساب باسم الجهاز أو الموظف")
+
+### 2. مقاس ورق الإيصال
+
+في النظام: «إعدادات المركز» ← «المالية» ← «مقاس ورق الإيصال»: «حراري 80 مم» أو «حراري 58 مم» (أو A5 لطابعة عادية)، ثم «حفظ».
+
+![«إعدادات المركز» ← «المالية»: «مقاس ورق الإيصال» بين A5 و«حراري 80 مم» و«حراري 58 مم»، وتذييل الإيصال وطرق الدفع المتاحة](media:help.set-up-reception-screen.step2.desk.ar "browser: الخطوة 2: مقاس الورق للمركز كله")
+
+### على جهاز الاستقبال: الاختصار والطابعة والقارئ
+
+**اختصار شاشة الاستقبال (Google Chrome)**
 
 1. أنشئ المجلد `C:\ECMS\pos`.
 2. انقر بزر الفأرة الأيمن على سطح المكتب ← «جديد» ← «اختصار»، والصق السطر التالي بعد أن تضع رابط مركزك مكان `<center>`:
@@ -40,26 +51,34 @@ excerpt_en: A full-screen Chrome shortcut with silent printing, the receipt prin
 - للخروج اضغط `Alt + F4`. ولا تستخدم هذا الاختصار للتصفح العادي أو لطباعة البطاقات.
 - إن كانت نافذة Chrome بالملف نفسه مفتوحة من قبل، فأغلقها أولًا؛ لأن Chrome يتجاهل خيارات الاختصار عندئذ.
 
-### ٣. طابعة الإيصالات
+**طابعة الإيصالات**
 
 1. ثبّت برنامج تشغيل الطابعة، واضبط مقاس الورق على عرض اللفة.
 2. اجعلها الطابعة الافتراضية في Windows، وأوقف «السماح لـ Windows بإدارة الطابعة الافتراضية».
-3. في النظام: «إعدادات المركز» ← «المالية» ← «مقاس ورق الإيصال»: «حراري 80 مم» أو «حراري 58 مم».
-4. اطبع إيصالًا واحدًا يدويًا من الملف نفسه دون `--kiosk --kiosk-printing`: الهوامش «بلا»، والمقياس 100%، دون الرؤوس والتذييلات. يحفظ Chrome هذه الاختيارات للطباعة الصامتة.
+3. اطبع إيصالًا واحدًا يدويًا من الملف نفسه دون `--kiosk --kiosk-printing`: الهوامش «بلا»، والمقياس 100%، دون الرؤوس والتذييلات. يحفظ Chrome هذه الاختيارات للطباعة الصامتة.
 
-### ٤. قارئ الرموز
+**قارئ الرموز**
 
 - وضع لوحة المفاتيح USB (HID)، مع إرسال Enter بعد كل مسح، وتعطيل وضع Alt.
 - يُفضَّل أن تكون لغة لوحة المفاتيح الإنجليزية، وتعمل الشاشة مع العربية أيضًا.
 - جرّبه في «المفكرة»: يظهر الكود ثم سطر جديد. وإن كان القارئ بطيئًا، فزِد «الفاصل بين ضغطات قارئ البطاقات» من «إعدادات الجهاز».
 
-### إعدادات الجهاز
+### 3. إعدادات الجهاز
 
-من زر الإعدادات في شاشة الاستقبال («إعدادات الجهاز»)، وتُحفظ على هذا الجهاز فقط: «طباعة الإيصال تلقائيًا بعد التحصيل»، و«صوت عند المسح والتحصيل»، و«ملء الشاشة تلقائيًا عند فتح الشاشة»، ومسح الشاشة بعد التحصيل أو عند عدم الاستخدام.
+من زر الإعدادات في شاشة الاستقبال («إعدادات الجهاز»)، وتُحفظ على هذا الجهاز فقط: «مقاس ورق الإيصال» («حسب إعدادات المركز» أو مقاس آخر لهذا الجهاز وحده)، و«طباعة الإيصال تلقائيًا بعد التحصيل»، و«صوت عند المسح والتحصيل»، و«ملء الشاشة تلقائيًا عند فتح الشاشة»، ومسح الشاشة بعد التحصيل أو عند عدم الاستخدام.
+
+![نافذة «إعدادات الجهاز» في شاشة الاستقبال: مقاس ورق الإيصال، والصوت، والطباعة التلقائية، وملء الشاشة، ومسح الشاشة، والفاصل بين ضغطات القارئ](media:help.set-up-reception-screen.step3.desk.ar "browser: الخطوة 3: إعدادات تخص هذا الجهاز وحده")
+
+### 4. الشاشة جاهزة
+
+تعرض شاشة الاستقبال «امسح بطاقة الطالب». امسح البطاقة بالقارئ، أو اكتب الكود أو الاسم أو رقم المحمول في خانة البحث. التحصيل والإيصالات في «التحصيل والإيصالات وملخص اليوم».
+
+![شاشة الاستقبال جاهزة: خانة البحث بالبطاقة أو الكود أو الاسم أو رقم المحمول، و«امسح بطاقة الطالب»](media:help.set-up-reception-screen.step4.desk.ar "browser: الخطوة 4: امسح البطاقة أو اكتب الكود")
 
 ## English
 
-A short guide for front-desk staff and center owners: the hardware, the screen shortcut, the printer and the scanner.
+A short guide for front-desk staff and center owners: the account, the receipt settings, the screen shortcut, the printer and the scanner.
+The numbered steps happen inside the system, and the pictures carry the same numbers.
 
 ### What you need
 
@@ -73,7 +92,17 @@ A short guide for front-desk staff and center owners: the hardware, the screen s
 
 Give each reception screen the account of the person working on it (“Center settings” → “Users”). They see the tabs their permissions allow: “Collect”, “Attendance”, “Recitation & homework” and “Exams”.
 
-### 2. The reception screen shortcut (Google Chrome)
+![Center settings → Users: a front-desk account for the reception screen among the center’s users](media:help.set-up-reception-screen.step1.desk.en "browser: Step 1: an account named after the device or the person")
+
+### 2. The receipt paper
+
+In the system: “Center settings” → “Finance” → “Receipt paper”: “Thermal 80 mm” or “Thermal 58 mm” (or A5 for an office printer), then “Save”.
+
+![Center settings → Finance: Receipt paper with A5, Thermal 80 mm and Thermal 58 mm, the receipt footer and the payment methods](media:help.set-up-reception-screen.step2.desk.en "browser: Step 2: the paper size for the whole center")
+
+### On the front-desk computer: the shortcut, the printer and the scanner
+
+**The reception screen shortcut (Google Chrome)**
 
 1. Create the folder `C:\ECMS\pos`.
 2. Right-click the desktop → “New” → “Shortcut”, and paste this line with your center’s address in place of `<center>`:
@@ -88,19 +117,26 @@ Give each reception screen the account of the person working on it (“Center se
 - Exit with `Alt + F4`. Never use this shortcut for normal browsing or for printing cards.
 - If a Chrome window with the same profile is already open, close it first; Chrome ignores the shortcut’s options otherwise.
 
-### 3. The receipt printer
+**The receipt printer**
 
 1. Install the printer driver and set the paper size to the roll width.
 2. Make it the default Windows printer and turn off “Let Windows manage my default printer”.
-3. In the system: “Center settings” → “Finance” → “Receipt paper”: “Thermal 80 mm” or “Thermal 58 mm”.
-4. Print one receipt by hand from the same profile without `--kiosk --kiosk-printing`: margins “None”, scale 100%, no headers and footers. Chrome keeps these choices for silent printing.
+3. Print one receipt by hand from the same profile without `--kiosk --kiosk-printing`: margins “None”, scale 100%, no headers and footers. Chrome keeps these choices for silent printing.
 
-### 4. The scanner
+**The scanner**
 
 - USB keyboard (HID) mode, Enter sent after every scan, Alt mode off.
 - An English keyboard layout is best; the screen also works with Arabic.
 - Test it in Notepad: the code appears, then a new line. For a slow scanner, raise “Gap between card-reader keystrokes” in “Device settings”.
 
-### Device settings
+### 3. Device settings
 
-From the settings button on the reception screen (“Device settings”), stored on this device only: “Print the receipt right after collecting”, “Sound on scan and payment”, “Full screen automatically when the screen opens”, and clearing the screen after a payment or when idle.
+From the settings button on the reception screen (“Device settings”), stored on this device only: “Receipt paper” (“As in the center settings”, or another size for this device alone), “Print the receipt right after collecting”, “Sound on scan and payment”, “Full screen automatically when the screen opens”, and clearing the screen after a payment or when idle.
+
+![The Device settings window of the reception screen: receipt paper, sound, automatic printing, full screen, clearing the screen and the scanner’s keystroke gap](media:help.set-up-reception-screen.step3.desk.en "browser: Step 3: settings for this device alone")
+
+### 4. The screen is ready
+
+The reception screen shows “Scan the student card”. Scan the card, or type the code, name or mobile number in the search box. Collecting and receipts are in “Collecting payments, receipts and today’s summary”.
+
+![The reception screen, ready: the search box for a card, code, name or mobile number, and Scan the student card](media:help.set-up-reception-screen.step4.desk.en "browser: Step 4: scan the card or type the code")

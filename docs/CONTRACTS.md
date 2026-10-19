@@ -3502,3 +3502,391 @@ must report no change).
   (consent-analytics, dashboard, health; 390 / 1440) 0 serious but the shell's user-menu trigger
   (`label-content-name-mismatch`, `core/layout/user-menu.ts`, pre-existing on every console page).
 - **Budgets:** site.js 9.3 KB gzip (15), site-tags.js 1.8 KB (6) — built bundles; `tracking-tags.spec` checks them.
+
+## Phase 7 — P7-C (media platform; `p7-c-media`, from int 50b7975)
+
+docs/PHASE7-PLAN.md §C as built. The site's behaviour is docs/SITE.md §11; the runbook docs/OPS.md §14.1.
+
+**Contract commit `b25cd22`** (the showcase WP builds on it):
+- `apps/api/src/core/media/video.ts` `checkMediaVideo(buf: Buffer): MediaVideoCheck` — `{ ok: true, video: { mime:
+  'video/mp4', width, height, durationMs, audio, codec ('avc1.64001F'), profile, level }, bytes, removed[] } | { ok:
+  false, reason: 'type' | 'malformed' | 'layout' | 'tracks' | 'codec' | 'dimensions' | 'duration' | 'too_large' }`. Pure,
+  never throws; `bytes` has the input's size (metadata blanked in place), is idempotent, and `sha256(bytes)` is the item's
+  address. Rules: ftyp first with an ISO / MP4 brand (QuickTime-only refused); one moov before the first mdat; no
+  moof / mvex / sidx; exactly one avc1 / avc3 track, profile 66 / 77 / 100 (avcC and its SPS agree), level ≤ 42,
+  ≤ 1920 px on the longer side; at most one mp4a track, no other track; every dref self-contained, every chunk inside an
+  mdat; ≤ 120 s, ≤ 10 MB. Blanked: udta / meta / uuid / free payloads and every box of the track tree a browser does not
+  need (into `free` boxes of the same size), the creation / modification times of mvhd / tkhd / mdhd, the handler names,
+  the compressorname.
+- `apps/api/src/cms/seed/media/types.ts`: `SeedMediaItem` (exactly §C.5), `SeedMediaFile`, `SEED_MEDIA_KEY_RE`,
+  `SEED_MEDIA_FILE_RE`, `SEED_MEDIA_FILE_FIELDS`, `SEED_MEDIA_VIEWS`, `SeedMedia`, `SeedPageDoc`,
+  `seedManifestProblems(items)`; `manifest.ts`: `SEED_MEDIA: readonly SeedMediaItem[] = []`.
+- `@ecms/shared` cms.ts: `CMS_IMAGE_MIMES` / `CmsImageMime`, `CMS_VIDEO_MIMES` ('video/mp4'), `CMS_MEDIA_MIMES` (both),
+  `CMS_MEDIA_KINDS` / `CmsMediaKind`, `cmsMediaKindOf()`, source `cms_sync`, `MEDIA_LIMITS.video { maxBytes 10 MB,
+  maxDurationMs 120 000, loopMaxDurationMs 20 000, maxEdgePx 1920, maxLevel 42, profiles }`.
+- Added later (additions only): `SeedMedia.optional(key)` (an optional item such as `og.default`: null without being an
+  unknown key); `mediaKindOf()`, `CMS_MEDIA_VIDEO_FIELDS`, `CmsMediaVideoUploadMeta` in cms.ts.
+
+**Data — platform migration `0010_media`** (journal idx 10; P7-B's 0011 follows it, the lead merges the journal):
+`cms_media.kind` (text, default 'image'), `duration_ms`, `poster_media_id` → cms_media ON DELETE SET NULL; checks
+`cms_media_mime_chk` (+ video/mp4), `cms_media_source_chk` (+ cms_sync), `cms_media_kind_chk`, `cms_media_kind_mime_chk`
+((kind='image') = (mime like 'image/%')), `cms_media_video_chk` (a video and only a video has a positive duration; only
+a video has a poster, never itself); `cms_sync_state_kind_chk` (+ media). NOWAIT preamble on both tables, every check
+NOT VALID then validated, idempotent (a widened check is re-made only while it lacks the value). Spec
+`test/platform/migration-0010.int.spec.ts`; 0009's spec now probes a kind that stays refused ('plan').
+
+**API:**
+- `POST api/platform/cms/media/video` (media:manage, 10/min): multipart `video` (≤ 10 MB) + `meta` (JSON `{alt,
+  posterMediaId}`: a live IMAGE item) → `CmsMediaDto` kind video; 413 cms_media_too_large (details.maxBytes), 422
+  cms_media_invalid (details.field / reason: video.ts's reasons, `meta.posterMediaId`). The same video again is the
+  item already there (nothing written).
+- `GET api/platform/cms/media?kind=image|video`; `PATCH …/media/:id {posterMediaId}` (a video only; the center PATCH
+  schema is unchanged: `platformMediaPatchSchema`).
+- `CmsMediaDto` gains optional `kind`, `durationMs`, `posterMediaId` (absent = image: center rows); `CmsMediaVariant`
+  gains `audio`, `codec` (a video's one variant is its file `p/<aa>/<sha>-<w>.mp4`).
+- `MediaService.uploadVideo`, `prepareVideo` / `videoItem` / `imageItem` (`PreparedItem`), `importPrepared(p, meta,
+  source, tx, uid?) → { row, action: 'create' | 'revive' | 'existing' }` (the caller stores the files first).
+  `mediaUsage` counts a live video's poster (`media:<id>` source): a poster in use cannot be deleted.
+- Publish issue codes (`CmsPublishIssue.code`): `md_image_alt_missing`, `md_image_unknown` (not an exact stored variant
+  of a live library image), `media_kind` (`file` / `clip` hold a video, every other media field / cover / OG image an
+  image), `video_loop_long` (> 20 s), `video_loop_audio`; a file video needs a poster (`poster` required unless its item
+  has one); a clip without a still uses its video's poster (else `<item>.media` required); a click video needs its title
+  (`requiredWhen`). `MarkdownRef.alt`; `LinkContext.media` = `MediaInfo { …, kind, durationMs, posterMediaId, audio,
+  paths }` (`mediaInfoOf()`).
+- `isAllowedImageSrc` ends in .png / .jpg / .jpeg / .webp; `isAllowedVideoSrc` for .mp4.
+
+**Block fields (§C.4)** — all `.default()`ed, so stored documents stay valid and parse with the defaults:
+- `image`: `frame` ('none' | 'browser' | 'phone', default 'none'), `framePath` (`FRAME_PATH_RE`, **nullable, default
+  null** — decision: the inspector clears an optional language-neutral text to null, like blog-latest's tag; null / '' =
+  the host alone).
+- `video`: `source` ('youtube' | 'file', default 'youtube'), `file` (mediaRef | null), `playback` ('click' | 'loop',
+  default 'click'), `frame`, `framePath`. `youtubeId` is asked for only while source is YouTube, `file` + `playback` only
+  for a file, `title` only for a click video.
+- `feature-rows` items, `product-tour` tabs, `feature-bento` items: `frame`, `framePath`, `clip` (mediaRef | null; a loop
+  video, `media` its still and no-JS fallback). The mock screen, when chosen, still wins over both.
+- `BlockField.mediaKind?: 'image' | 'video'` (the picker), `BlockField.when` / `requiredWhen` (`{ key, values, absent }`:
+  a sibling's value) with `blockWhenHolds`, `blockFieldShown`, `blockFieldRequired`; missingRequired and the inspector
+  follow them.
+- Because a zod default makes the key required in the output type, the existing seed builders (home.ts pairs / tiles /
+  rows / tabs, features.ts rows — content files) spread `NO_SHOT()` (kit.ts): `frame: 'none', framePath: null, clip:
+  null`. Byte-neutral for the sync (both sides are compared parsed).
+- `newPageDoc(kind)`: a new `landing` page starts `seo.noindex = true` (`PagesService.insertPage`).
+
+**Seed media references (§C.5) — for the content WP:**
+- A page that uses the library: `{ slug, kind, …, ...withMedia((m) => ({ sections: [...], seo })) }` (`cms/seed/media/
+  resolve.ts`). **Decision:** `SeedPage.doc` stays the document WITHOUT media (`build(NO_SEED_MEDIA)`: what the tests
+  and a run without the manifest see) and `SeedPage.media` builds it with the ids — rather than the plan's union type,
+  which would have broken every `p.doc.sections` reader (≈ 40 in the cms-seed specs). `m.ref(key, alt?)` →
+  `{ mediaId }` (with `alt` overriding the library's for this use) or null (unknown key / not imported: the block keeps
+  its mock, or the picture is left out). `m.optional(key)` for an item that may be missing (the default share image).
+- A screenshot in a feature row: `{ …, mock: null, media: m.ref('feat.attendance.sheet.desk.ar'), frame: 'browser',
+  framePath: '/attendance/2418', clip: null }`; a phone shot: `frame: 'phone'`; a loop: `media: m.ref('<still key>'),
+  clip: m.ref('<clip key>')` — keep the HTML hero mock for the LCP, real shots below it.
+- Markdown (help / blog bodies, any text of a page document): `![alt](media:<key> "caption")`, `"browser: caption"` or
+  `"phone: caption"` for a frame, ALONE in its paragraph to be a figure. It resolves without the database to
+  `/files/p/<aa>/<sha>-<w>.webp` — the widest WebP ≤ 1280 of a desk shot, the 640 of a phone shot (`capture.view`
+  `*-phone`), else the original. The line of a reference to an unknown key, a video or an item that is not available is
+  dropped (a warning; `--apply` refuses unless `--allow-missing-media`).
+- Alt rules: every item has `alt.ar` and `alt.en` (the manifest check refuses it otherwise); a Markdown image needs its
+  own alt in each language's body (`md_image_alt_missing`); MSA (docs/ARABIC-STYLE.md), describing what the picture
+  shows («موظف الاستقبال يمسح بطاقة الطالب»), never «صورة …». A loop's still is decorative (`alt=""`): the clip's alt
+  (the video item's) names it.
+- Clips: ≤ 20 s, NO audio track (`-an`), H.264 high ≤ 4.1, 1280 px, faststart; a click video may be longer (≤ 120 s) and
+  needs a title. `seo_defaults.ogImageMediaId` is the manifest's `og.default` when it has one (globals.ts).
+
+**cms-sync (`cli/cms-sync.ts`):** `CmsSyncSeed.media?` (the manifest), `globals(pageIds, media)`; `--only media`,
+`--media-dir`, `--allow-missing-media`; `SyncItemType` + 'media', `SyncAction` + 'revive' | 'missing'; `SyncItem.media`
+(item, want {alt, posterMediaId}, prepared, id — a create's predicted from `cms_media_id_seq`). Fingerprint of a media
+item = canon({alt, posterMediaId}). Untouched = no admin `cms.media.*` audit about it and not uploaded by an admin
+(`source = 'upload'` with `created_by`), or its fingerprint. `cms/seed/media/load.ts loadSeedMedia(item, dir)` (verify
++ the server's checks), `cms/seed/seed.ts` `seedPageDoc` / `seedMarkdown` / `checkedSeedPages(pages, mediaContext)`;
+`seedCms({ mediaDir, media })` (the fresh seed imports the media only with `CMS_SEED_MEDIA_DIR`). env: `CMS_SEED_MEDIA_DIR`
+(config/env.ts, deploy/api.env.example: a P7-C block). `scripts/media-ship.sh` (OPS §14.1).
+
+**Renderer (`site-kit/**`):** `mocks/index.ts deviceFrame(kind, inner, path)`; `context.ts videoEl()`, `shotArt()`,
+`frameOf()`, `videoFile()`, `videoPoster()`, `ImageOpts.decorative`; `image()` never shows a video item.
+**Decision:** a LOOP draws its still as a lazy responsive `<img class="vid-still" alt="">` under the video and has NO
+`poster` attribute (the plan's markup has one): a poster is fetched at once and whole, and it moved the feature page's
+LCP past 2.0 s; a click video keeps `poster`. `CspNeeds.youtube` (renamed from `video`: `blocks/center/content.ts`
+follows) and `CspNeeds.videoFile` (`media-src 'self'` + the CDN, only there). `richtext.ts` options `figures` /
+`imageSet`, `MarkdownResult.firstImage` (the centers pass neither: their Markdown is unchanged). `jsonld.ts article()`,
+`videoObject()`, `isoDuration()`. `sitemap.ts`: `SitemapEntry.videos`, `sitemapEntries({ …, media })`,
+`sitemapXml(origin, entries, mediaBase)`. `layout.ts` `landingHeader()` / `landingFooter()` for page type `landing`.
+`seo.ts` `og:locale:alternate`. `api.ts`: BreadcrumbList for kind `feature`. i18n `clipPlay`, `clipPause`, `homeCrumb`,
+`featuresCrumb`; icon `pause`. CSS `apps/web/src/site/_phase7.scss`.
+`center-platform-bytes.spec` re-recorded: only `og:locale:alternate` and the help article's Article JSON-LD moved
+(stripping both from the new renders reproduces every previous hash; the 404 / 500 views never moved).
+
+**Editor (`shared/site-editor/**`, `features/admin/content/**`):** `MediaLibraryApi.list({ kind })`, `uploadVideo?`
+(platform adapter → `CmsApi.uploadVideo`); `video-prepare.ts` (`checkVideoFile`, `captureVideoFrame`, `durationText`);
+`MediaStore` kind-filtered lists, `uploadVideo(file, meta, frame?)` (the poster uploaded first as an image with the same
+alt / focal point), `posterOf`, `thumbOf`; `MediaLibrary` `kind` input (videos with the poster, «فيديو», m:ss);
+`openMediaPicker(injector, id, kind)`; `MediaField` `mediaKind`; the inspector hides `when` fields and marks
+`requiredWhen`; the editor's publish mirror knows `media_kind`, the file video's poster, the loop limits; the new-page
+dialog's landing hint; i18n cms (ar / en) video texts and the new issue codes.
+
+**Cross-WP edits (small hunks, for the lead's merge):**
+- `apps/web/src/site/site.js` (P7-B's): ONE separate function `videoLoops(IO)` after the IIFE, called at the IIFE's end
+  (`videoLoops(IO);`), plus one line in the header comment — keep both when merging P7-B's tags code.
+- `apps/api/src/site/store.ts` (P7-B's): `RawMedia` + `kind / durationMs / posterMediaId`, `mediaView` keeps video rows;
+  `site/db.ts` MEDIA_SQL selects them; `site/server.ts` the sitemap call passes `media` and the media base.
+- `site-kit/layout.ts` (P7-B adds the tags config): the landing header / footer functions and the `landing` switch in
+  `renderDocument`'s body line only.
+- `site-preview/preview.service.ts` (P7-A's): the media rows carry kind / duration / poster, a video's poster is loaded.
+- `deploy/caddy/files.caddy` (mp4 in both patterns), `common.caddy` / `center.caddy` (`media-src … {$ECMS_MEDIA_ORIGIN}`
+  in the `@spaCspMedia` lines only); `scripts/test/fixtures/caddy-harness.ts spaCspWith`, `scripts/test/caddy-media.spec.ts`
+  (the MP4 case) — P7-A owns the rest of Caddy and scripts/test.
+- `apps/api/test/auth/route-inventory.snap.txt`: + `POST /api/platform/cms/media/video` (P7-A re-records it too).
+- `cms/pages.service.ts`: `insertPage` uses `newPageDoc(kind)`; no YouTube poster capture for a file video.
+- Content files: `cms/seed/kit.ts` (`NO_SHOT`), `pages/home.ts` / `pages/features.ts` (the builders spread it),
+  `globals.ts` (`seedGlobals(pageIds, media)`, `og.default`).
+- Specs adjusted on purpose: `test/site/seo.spec` (CSP cases), `test/storage/site-render-cdn.spec` (the Markdown image is
+  a figure), `test/cms/cms-sync.int.spec` (`--only` message, `globals(ids, media)`), `test/platform/migration-0009`,
+  `packages/shared/test/site.spec` (`framePath` is a language-neutral text), `inspector-model.spec` (`blockFieldRequired`).
+
+**e2e:** `e2e/media.config.ts` (`channel: 'chrome'`: Playwright's Chromium cannot decode H.264) runs
+`e2e/site-media.spec.ts` and `e2e/admin-media-video.spec.ts` (both skip themselves in the main config):
+`ECMS_DOOR_PORT=<door> npx playwright test -c e2e/media.config.ts`. `e2e/helpers/media.ts` (API uploads, a published
+page). The admin spec signs in itself (Google Chrome drops a response body once the page navigated: helpers/auth.ts
+`loginAs` reads it after).
+
+**Gates (2026-10-17; ports API 3383, ecms-site 3483, fake Odoo 3583, door 4483; throw-away DBs `p7c_vt`,
+`ecms_platform_p7c`, `ecms_t_p7c_{a1,a3,a4,authz,wa}`, the specs' own `ecms_platform_t_*` / `ecms_platform_m0010_*`):**
+- Typechecks clean: shared, api (specs included), api site, web app, web site (site.js), e2e.
+- Vitest (`--maxWorkers=4`, other WPs on the same Postgres): 454 files, **4,801 passed / 15 skipped / 1 failed** — the
+  route-inventory snapshot (the new route; re-recorded: 16 / 16) — and one suite's afterAll hook timeout under load
+  (`center-site/starter.int.spec`, 2 / 2 alone). New specs: `media/video.spec` (15, the fuzz corpus: 16 hostile files +
+  6,000 seeded mutations), `cms-seed/media-manifest.spec` (6), `cms/publish-check-media.spec` (10),
+  `platform/migration-0010.int.spec` (3), `media/media.int.spec` +3, `cms/http.int.spec` +1, `site/phase7-media.spec` (14),
+  `cms/cms-sync-media.int.spec` (8), `cms-seed/seed-media.int.spec` (2), `scripts/test/caddy-media.spec` +1.
+- Door e2e (`front-door`, run with the stack's env — center-site restarts ecms-site with it): marketing,
+  links-regression, site-internal, admin-cms, center-site, website **47 / 47**. `-c e2e/media.config.ts`: **6 / 6**.
+- Lighthouse mobile (3 runs, medians): `/` 96–99, `/features/attendance` with a framed screenshot and a loop clip 95–99
+  (LCP 1.82–1.98 s, CLS 0), `/en/features/attendance` 95–99; TBT 0–250 ms there (one site.js-attributed long task on
+  every page; docs/SITE.md §11). axe: 0 violations (48 runs of `qa:axe --spa` + 8 on the media pages). site.css
+  +0.45 KB, site.js +0.4 KB gzipped.
+
+## Phase 7 — P7-D showcase (as built; `p7-d-showcase`, from int 50b7975 + P7-A 7705ecf + P7-C b25cd22)
+
+docs/SHOWCASE.md is the how-to; this section is the contract.
+
+**Owned (new files only):** `scripts/showcase/**` (stack.sh, seed.ts, data/names.ts, lib/art.ts, encode.ts, prepare.ts,
+run.sh, tsconfig.json), `e2e/showcase/**` (showcase.config.ts, shots.ts, shots/*.ts, shots.spec.ts, clips.spec.ts,
+lib/{world,stage,present,shot-kit,screencast}.ts), `docs/SHOWCASE.md`, and the VALUES of
+`apps/api/src/cms/seed/media/manifest.ts` (P7-C's file and types; this WP only regenerates it).
+
+**Cherry-picked, not edited:** P7-A 7705ecf (`DEV_ALLOW_RESERVED_SLUGS`, used by the stack: `alnour` is provisioned
+through `POST /api/platform/tenants`), P7-C b25cd22 (`checkMediaVideo`, the manifest types, `seedManifestProblems`).
+**No cross-WP edit:** no file of another WP was changed (the helpers of `e2e/helpers/**` are imported as they are).
+
+**The stack** (`scripts/showcase/stack.sh`): API 3390, ecms-site 3490, fake Odoo 3590, door 4490, fake Meta 3690, fake
+LMS 3691; platform DB `ecms_platform_showcase`, centers `ecms_t_sc_*` (`TENANT_DB_PREFIX`); `ODOO_ENV=production` against
+the fake (the billing screens show no test-environment badge), LMS in production against the fake. The settings are
+fixed development values in `.tmp/showcase/stack/api.env`; ecms-site gets a production copy without the dev-only keys
+(its env refuses `DEV_ALLOW_RESERVED_SLUGS` and plain-http outside parties in production).
+
+**The seed** (`scripts/showcase/seed.ts`, HTTP only, mulberry32 seed 7, `--anchor`): see docs/SHOWCASE.md §2.2. Two
+choices the API imposed:
+- past sessions cannot be generated (`generateSessions` starts at today): they are created one by one with
+  `POST /api/m/session` (the console's «حصة جديدة»), then numbered with `PATCH /api/sessions/:id/lesson`;
+- the twins `nour-trial` / `nour-fawry` (same Arabic name, same logo) carry the flows that change a center for good or
+  need another state (the trial checkout, the Pay-at-Fawry reference, the starter pages, the import).
+
+**The capture's presentation** (`e2e/showcase/lib/present.ts`, browser-side only, never the server's data): door hosts
+→ `alnour.ecms.tadreb.live` / `ecms.tadreb.live`; one-time tokens in links (receipt QR, results, portal login, WhatsApp
+webhook path) and the webhook verify token → fixed look-alikes; the seed run's instants laid out over the anchor's
+morning by seed step (step i from 08:40 + 6 i minutes), later ones = the scene's 10:30; the staff user's language =
+the view's; uploads (multipart) pass untouched.
+
+**The keys** (§C.5): `<shot>.<desk|phone>.<ar|en>`; `og.*` kept as is (ar-desk, 1200 × 630); clips
+`clip.<name>.<device>.ar` (video) + `clip.<name>.poster.<device>.ar` (image). Families: `feat.<feature slug>.*` (+
+`feat.dashboard.*`, `feat.subscription.*`), `help.<article slug>.step<n>` (01–16 slugs + `groups-and-schedules`,
+`notifications`, `dashboard`, `center-settings`), `og.default` / `og.feat.<slug>` / `og.help.<category>` /
+`og.landing.<slug>` (`whatsapp-messages`, `attendance-reception`, `fees-receipts`, `center-website`).
+
+**For P7-E (content):**
+- Help 13 «إنشاء موقع المركز ونشره» step ١ says «اضغط إنشاء موقع مبدئي»: a center now gets its starter pages as drafts
+  when it is provisioned, so the button shows only on a center with no page. `help.center-website.step1` shows the
+  starter DRAFTS of a new center instead; the article's step ١ needs rewording.
+- Help 12's in-app sections keep the article's numbers: `help.whatsapp-business.step5`–`step9`.
+- The guardian's portal steps (`help.portal.step4`–`step8`) exist on phones only (`.phone.ar` / `.phone.en`).
+- The LMS course names are the fake LMS's fixtures (PHY101, ALG101 …, instance «Demo Academy»).
+- Times on the pictures are the scene's (the morning of the anchor, before 10:30), except the kiosk's (real time).
+
+## Phase 7 — P7-E content (as built; `p7-e-content`, from 517da0a = int + P7-C + P7-D)
+
+The marketing site's content with the showcase's real pictures. The seed (`apps/api/src/cms/seed/**`) is the source and
+the copy deck (`docs/design/copy/**`) mirrors it (`deck-sync.spec.ts`). Every picture is a manifest item
+(`cms/seed/media/manifest.ts`, P7-D's 379 items); a run without the media library (no `CMS_SEED_MEDIA_DIR`, or a CMS
+that already has content) writes the Phase 6 documents unchanged (`withMedia`: `doc` = the build without media).
+
+**Owned:** `apps/api/src/cms/seed/{pages,content,globals,posts,kit}.ts` and `pages/**` (new: `pages/feature-shots.ts`,
+`pages/landing.ts`), `docs/design/copy/**` (new: `landing.md`, `help/17–20`, `blog/07–11`, `drafts/*`),
+`apps/api/test/cms-seed/**` (new: `manifest-media.ts`, `seed-publishable-media.int.spec.ts`), the
+`center-platform-bytes` pins.
+
+**Cross-WP hunks (all one-liners or spec-only):**
+- `cms/seed/seed.ts` and `cli/cms-sync.ts`: a post's SEO goes through `seedPostSeo(p, media)` (posts.ts), which fills
+  `seo.ogImageMediaId` from `SeedPost.ogKey` when the library has it — one import and one call each.
+- `test/cms/cms-sync.int.spec.ts` (P7-C's): P7-D's 379-item manifest made every run without a media directory refuse
+  (`missing`), and the pages' media builders broke `structuredClone`. `seedOf()` now drops the manifest and the
+  builders (with no media, a page's document is its `doc`), and its runs pass `allowMissingMedia` (16/16).
+- `test/site/center-platform-bytes.spec.ts`: re-recorded on the merge (4cc79fc). Stripping exactly P7-C's
+  `og:locale:alternate` and Article JSON-LD from the merged renders reproduces all 34 P7-A hashes; `/signin` AR/EN are
+  P7-A's.
+- `test/auth/route-surfaces.snap.txt` (P7-A's): one line for P7-C's `POST /api/platform/cms/media/video` (console, both,
+  platform), which was missing on the merged branch.
+- `test/cms/cms-sync-media.int.spec.ts` (P7-C's): `seedWith()` drops the real seed's own pictures, as a run without the
+  media writes them, so that only the fixture's are planned (8/8).
+- `test/platform/migration-0006.int.spec.ts`: compares the posts with what a seed without the media library writes,
+  with the figures dropped (6/6).
+- `e2e/site-media.spec.ts` (P7-C's): the page without a video is now `/en`, because the Arabic home loops clips. The CSP
+  is set per language.
+- `test/cms-seed/seed-publishable-media.int.spec.ts` (new) runs only with `CMS_SEED_MEDIA_DIR`: a full create imports all
+  379 items, and every page, post and global then passes the publish checks against the database's own link context.
+  Every `/files/p/` path a document names was written (5/5).
+
+### Pages and their media
+
+| Page | Added | Shots | Help shots (tour) | Loops | Share image |
+|---|---|---|---|---|---|
+| `/` | the product tour on the real screens (`hometour` AR / `hometouren` EN, anchor `tour`, each hidden in the other language); the HTML hero mock stays (LCP) | 9 | — | 3 (absence-send, chat-reply, marks-results) | `og.default` (seo_defaults) |
+| `/features/attendance` | after Phase 6's details: «من داخل النظام» (framed shots, alternate rows, paper), «كيف يعمل، خطوة بخطوة» (the guide's numbered shots, ink); FAQ + «هل يعمل الكشف على الهاتف؟» | 9 | 6 | 1 | `og.feat.attendance` |
+| `/features/reception` | the same + FAQ «هل أحتاج إلى طابعة حرارية؟» | 3 | 10 | 1 | `og.feat.reception` |
+| `/features/payments` | the same | 6 | 6 | — | `og.feat.payments` |
+| `/features/marks` | the same | 5 | 8 | 1 | `og.feat.marks` |
+| `/features/reminders` | the same | 6 | 8 | — | `og.feat.reminders` |
+| `/features/whatsapp-business` | the same | 5 | 10 | 1 | `og.feat.whatsapp-business` |
+| `/features/whatsapp-chat` | the same | 7 | 8 | 1 | `og.feat.whatsapp-chat` |
+| `/features/center-website` | the same; row 1 says the starter pages are drafted when the center is created | 9 | 8 | 1 | `og.feat.center-website` |
+| `/features/portal` | the same (the guardian's steps are phone shots) | 7 | 8 | 1 | `og.feat.portal` |
+| `/features/lms` | the same | 4 | 8 | — | `og.feat.lms` |
+| `/features/roles` | the same | 6 | 8 | — | `og.feat.roles` |
+| `/features/import-export` | the same | 6 | 8 | 1 | `og.feat.import-export` |
+| `/features/center-address` | the shots only (no guide) | 2 | — | — | `og.feat.center-address` |
+| `/features/desktop` | share image only («قريبًا») | — | — | — | `og.feat.desktop` |
+| `/p/whatsapp-messages` (new) | landing: hero mock wa-status, 4 facts, the inline demo form (`#demo`), shots + loops, FAQ, CTA | 4 | — | 2 | `og.landing.whatsapp-messages` |
+| `/p/attendance-reception` (new) | the same, mock attendance | 7 | — | 1 | `og.landing.attendance-reception` |
+| `/p/fees-receipts` (new) | the same, mock student-account | 7 | — | 1 | `og.landing.fees-receipts` |
+| `/p/center-website` (new) | the same, mock center-site | 7 | — | 1 | `og.landing.center-website` |
+
+**Order and speed.** The real screens come after the page's first screens: feature pages keep Phase 6's details right
+under the hero, and landing pages put the demo form before the screens. When the screenshots sat right under the hero,
+four 1280-px pictures were inside the browser's lazy-load distance and delayed the hero text (attendance 94, LCP 2.18 s,
+TBT 241 ms). After the move, attendance scores 99 (LCP 1.73 s, TBT 100 ms); see Gates.
+
+Shots are counted per key (an AR and an EN shot are two keys; the Arabic page shows the AR ones, the English page the
+EN ones). Loops are Arabic only (`clip.<name>.<device>.ar` with its poster). In the renderer, a loop is a lazy still
+plus a `<video preload=none>`.
+
+**Landing pages** (kind `landing`, `p/<slug>`, `noindex` and kept so): bare header and minimal footer; the dock is
+hidden (the page has a form); the form's aside carries the sales WhatsApp line and «أو ابدأ تجربتك المجانية». Both
+languages are published (`langs: ['ar','en']`): `/en/p/<slug>` is the English page the P7-F campaign links to.
+
+### Help center (20 articles)
+
+01–16 are rewritten as numbered steps (`### 1. …`, Western digits) that match the red rings on their pictures. Each
+step has a figure: the AR article uses the AR shots, the EN article the EN shots, and every figure has an alt in its
+own language and a caption. Help 12 keeps the app's numbering (step5–9). Help 14's guardian steps are phone shots.
+Help 13 step 1 no longer mentions the starter button. New articles: 17 «إعداد المجموعات والمواعيد» (getting-started),
+18 «الإشعارات والإعلانات» (admin), 19 «الصفحة الرئيسية ومؤشراتها» (getting-started), 20 «إعدادات المركز: الهوية
+والشعار والإيصال» (admin). Figures per article (AR = EN): 6, 4, 8, 5, 4, 7, 5, 5, 5, 4, 5, 5, 8, 9, 6, 5, 5, 4, 4, 5.
+Share images: every article gets `og.help.<category>` (`SeedPost.ogKey`). Help categories have no OG field of their own;
+the renderer gives category pages none, so they fall back to the site default.
+
+### Blog (11 posts)
+
+| Post | New | Figures (AR + EN) | Share image |
+|---|---|---|---|
+| `choosing-a-center-management-system` (featured) | yes | 8 | the site default |
+| `attendance-with-qr-cards` | yes | 10 | `og.feat.attendance` |
+| `collecting-fees-and-receipts` | yes | 10 | `og.feat.payments` |
+| `automatic-whatsapp-messages-to-parents` | yes | 10 | `og.feat.reminders` |
+| `results-link-for-parents` | yes | 10 | `og.feat.marks` |
+| `whatsapp-business-for-centers`, `a-website-for-your-center` (the starter claim fixed), `the-guardian-portal`, `ecms-pro-launch`, `a-message-after-every-session` | — | — | `og.feat.*` / default |
+| `front-desk-without-queues` | pictures added | 6 | `og.feat.reception` |
+
+Colloquial search phrases appear only as quoted search terms («برنامج إدارة السناتر», once in post 11 and once in
+post 04). All other visible text is MSA.
+
+### Drafts for the lawyer (not in the seed)
+
+`docs/design/copy/drafts/`: `consent-v2.md` (P7-B's version-2 wording, the change table, four questions),
+`cookies-v2.md` (vendors, where the tags run, the server events, every vendor cookie with its lifetime — `_gcl_*` and
+`ttcsid*` to verify in the browser), `privacy-v2.md` (version 1 with §2–§7 and §10 extended: hashed phone and email,
+the IP never stored, account events within 180 days, transfers to Google, Meta and TikTok) and `home-trust-v2.md`
+(«سريع، ومواقع المراكز دون أدوات تتبع»). All of them are marked «مسودة للمراجعة القانونية». The live seed keeps consent
+version 1 and the version-1 legal pages. At R5 the lead publishes them, then turns `analytics.browserTags` on.
+
+### Claims checked (and where)
+
+- Automatic WhatsApp messages: absences only for a session of today or yesterday, and none for an absence another group
+  covered; marks messages re-render to the last marks; a re-check before sending (still absent, not cancelled, not sent
+  by hand, not opted out); delays default 15, 30 and 5 minutes, 0–240 for the center's own. Fees messages are never
+  automatic. Sources: `whatsapp/send/wa-auto.ts`, `shared/whatsapp.ts` `WA_LIMITS`.
+- The results page shows only its whitelist: no phones, guardian data, money, notes, other students or unpublished
+  exams. It covers the academic year, or else 120 days. A new link stops the old one; archiving the student stops it
+  too. Sources: `shared/marks.ts` `PublicResultsData`, `MARKS_LIMITS.recentDays`, `modules/marks/results-link.ts`. The
+  link sits in the default marks and exam templates (`shared/whatsapp-templates.ts`).
+- A payment sent without an answer keeps its Idempotency-Key, so it is never recorded twice
+  (`features/pos/unconfirmed-payment.ts`).
+- A daily overdue summary goes to the users who see money (`notifications/digests.ts` `dues.overdue_digest`).
+- Sessions are generated when an active group with a schedule is saved, and «توليد الحصص» extends them
+  (`groups/domain-hooks.ts`, `groups/sessions.ts`). Help 17 step 4 is corrected to say so.
+- The starter website pages are drafted when a center is created (P7-D's note). Help 13, blog 05 and the
+  center-website page and landing say so.
+- Receipts print on 80 mm, 58 mm or A5 (help 05/06, `i18n/pos`). Cards hold the student code only (help 04). Teachers
+  never see money (roles). Daily backups (`scripts/ops/offsite-setup.sh` `db/daily`). WhatsApp Business is included
+  with no ECMS Pro fee, and Meta bills the templates (blog 04, pricing). The trial is 14 days with no payment details,
+  and signup is instant (signup_texts, pricing). Prices are never written in the content (`/pricing` reads the plan).
+- Every quoted UI label in help 01–20 and blog 01–11 is a product string (checked against `apps/web/public/i18n/**`).
+  The exceptions are article titles, search phrases and quotes.
+- No testimonials, logos or customer counts. The screenshots' data is never called real or a customer's.
+
+### Shots missing or poor (for P7-D)
+
+- `clip.kiosk-scan` was recorded at 11:13 pm (the kiosk shows real time), so the kiosk rows use the still.
+- `clip.dashboard` has a blank frame for about 0.3 s mid-loop, and its poster is the register, so the dashboard uses the
+  still.
+- The receipt and refund vouchers are tall crops (702 × 1550). They are not used in rows or posts; a landscape crop
+  of the thermal receipt would help.
+- There is no ring-free EN import shot: the EN import row uses `help.import-students.step3.desk.en` (ring 3 visible).
+- Help categories have no share image of their own (renderer: no OG on `help-category`). `og.help.*` is used by the
+  articles only.
+
+### Gates (local stack, door 4485)
+
+- `python3 docs/design/copy/lint.py`: clean (it includes `drafts/`). `seo.py`: no item over its limit (the four
+  landing paths are listed).
+- Typechecks: shared, api (src + test), api site, web app, web site, e2e: 0 errors.
+- cms-seed specs (deck-sync, seed-content, seed-publishable with and without the manifest, mock-fidelity,
+  media-manifest): 142/142. `seed-publishable-media.int.spec.ts` with
+  `CMS_SEED_MEDIA_DIR=~/ecms-wt/s-p7d/.tmp/showcase/out`: 5/5 (379 items imported, 0 publish issues).
+- Full vitest (`--maxWorkers=4`): 460 files passed, 2 skipped; 4888 tests passed, 20 skipped, **0 failed**.
+- Door e2e (`ECMS_DOOR_PORT=4485`): marketing, links-regression, site-internal, admin-cms, center-site, website
+  **47/47**; `-c e2e/media.config.ts` **6/6**.
+- `node scripts/site-shots.mjs --js --axe=…` over 134 paths (every marketing, feature, landing, help category, help
+  article and blog page, AR and EN): 268 Chromium shots at 390 and 1440, 0 overflow, 0 console errors, mock screens as
+  designed. 536 WebKit device shots ok. site.js `--js` checks ok. axe found **0 violations of any impact** on all 268
+  runs. After the order change, the feature and landing pages were run again: 306 checks ok.
+- Lighthouse mobile (13.5, median of 3): `/` 99 (LCP 1.73 s), `/pricing` 100, `/features/attendance` 99 (1.73 s),
+  `/features/whatsapp-business` 99 (1.58 s), `/p/whatsapp-messages` 99 (1.54 s, CLS 0.038), `/p/attendance-reception`
+  97, `/en/p/fees-receipts` 99. TBT is 100 ms or less on all of them; a11y and best practices are 100. SEO is 100 except
+  on the landing pages, which score 69 because they are noindex on purpose (`is-crawlable`).
+- Link crawl (the sitemap plus the eight landing URLs, every internal href, src and poster): 142 pages, 530 unique
+  internal links and assets, **0 broken**.
+- Reviewed by eye at 390 and 1440, AR and EN: the home page, feature pages, the four landing pages in both languages,
+  the new posts, the help index and articles. Shots are in `.tmp/site-shots-p7e/` and `.tmp/site-shots-p7e2/` (git-ignored).
+
+### Owner questions
+
+1. Clips: should `clip.kiosk-scan` be re-recorded in the morning? Should `clip.dashboard` get a clean loop with its own
+   poster (P7-D)? Until then those rows show stills.
+2. Help category pages have no share image. Do you want a renderer field for one (`og.help.<category>` exists in the
+   manifest)?
+3. Landing pages put the demo form before the screenshots, for speed and to reach the form early. Is that the order you
+   want for ads, or should the screens come first, at a cost of about 5 Lighthouse points?
+4. The lawyer's drafts (`docs/design/copy/drafts/`) carry eight open questions: four in `consent-v2.md` (hashed contact
+   data in the banner text, the consent kept 180 days for the trial and payment events, remarketing wording, `ecms_utm`
+   without consent) and four in `privacy-v2.md` (controller roles, the transfer licence, hashes as personal data, the
+   180-day consent). The `_gcl_*` and `ttcsid*` lifetimes must be checked in a browser with the tags on.

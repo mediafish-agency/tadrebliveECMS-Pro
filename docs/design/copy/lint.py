@@ -44,6 +44,8 @@ ALLOW = {
     ('*', 'الاشتراك الآن'): 'the subscribe button of the app (ARABIC-STYLE glossary: «الاشتراك الآن»)',
     ('*', '«إلغاء الاشتراك»'): 'the cancel button of «اشتراك المركز» (apps/web/public/i18n/subscription: cancel.button), quoted as the app shows it',
     ('*', '«الإبقاء على الاشتراك»'): 'the keep button of «اشتراك المركز» (apps/web/public/i18n/subscription: cancel.keep), quoted as the app shows it',
+    ('*', '«تاريخ بداية الاشتراك»'): 'the enroll dialog field of a group (apps/web/public/i18n/groups: enroll.startDate) — a group enrollment, which the glossary calls «الاشتراك»',
+    ('*', '«الاشتراك التلقائي في المنصة»'): 'the LMS settings switch (apps/web/public/i18n/lms: enabled), quoted as the app shows it — a learning-platform enrollment, not the center’s subscription',
 }
 
 def lint(root):

@@ -35,6 +35,9 @@ const SHA = 'ab'.repeat(32);
 const PLATFORM_FILE = mediaRelPath(SHA, 640, 'image/webp'); // p/ab/<sha>-640.webp
 const CENTER_FILE = centerMediaRelPath(7, SHA, 'logo', 'image/png'); // t7/ab/<sha>-logo.png
 const MISSING = [mediaRelPath('cd'.repeat(32), 1280, 'image/webp'), mediaRelPath('cd'.repeat(32), 'og', 'image/jpeg'), centerMediaRelPath(12, 'ef'.repeat(32), 640, 'image/png')];
+/** Phase 7 (P7-C): a platform video on disk, and one that is not */
+const VIDEO_FILE = mediaRelPath(SHA, 1280, 'video/mp4'); // p/ab/<sha>-1280.mp4
+const VIDEO_MISSING = mediaRelPath('cd'.repeat(32), 1280, 'video/mp4');
 
 describe('the snippets', () => {
   it('the SPA\'s CSP: a plain default (before Phase 5\'s policy) and a media one; the centers\' fail-open repeats both', () => {
@@ -103,6 +106,7 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy: the media CDN', () =>
       mkdirSync(join(fx.files, rel, '..'), { recursive: true });
       writeFileSync(join(fx.files, rel), 'RIFF....WEBPVP8 on disk');
     }
+    writeFileSync(join(fx.files, VIDEO_FILE), '....ftypisom video bytes on disk');
     api = createServer((req, res) => {
       if (req.url === '/api/own-csp') res.setHeader('Content-Security-Policy', "default-src 'none'");
       res.setHeader('Content-Type', 'application/json');
@@ -183,6 +187,25 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy: the media CDN', () =>
         expect(after.headers['cache-control']).toBe('public, max-age=86400');
       }
     }
+  });
+
+  it('Phase 7: an MP4 on disk is served as video/mp4 (immutable, byte ranges for the player); a missing one goes to the CDN like an image', async () => {
+    for (const p of [port.plain, port.cdn]) {
+      const r = await get(p, 'ecms.localhost', `/files/${VIDEO_FILE}`);
+      expect(r.status).toBe(200);
+      expect(r.headers['content-type']).toBe('video/mp4');
+      expect(r.headers['cache-control']).toBe('public, max-age=31536000, immutable');
+      expect(r.headers['x-content-type-options']).toBe('nosniff');
+      const part = await get(p, 'ecms.localhost', `/files/${VIDEO_FILE}`, 'GET', { Range: 'bytes=4-11' });
+      expect(part.status).toBe(206);
+      expect(part.body).toBe('ftypisom');
+    }
+    expect((await get(port.plain, 'ecms.localhost', `/files/${VIDEO_MISSING}`)).status).toBe(404);
+    const miss = await get(port.cdn, 'ecms.localhost', `/files/${VIDEO_MISSING}`);
+    expect(miss.status).toBe(302);
+    expect(miss.headers['location']).toBe(`${ORIGIN}/files/${VIDEO_MISSING}`);
+    // never another type
+    expect((await get(port.plain, 'ecms.localhost', `/files/p/ab/${SHA}-1280.mov`)).status).toBe(404);
   });
 
   it('ECMS_MEDIA_CDN with the prefix\'s path: a miss → 302 to <cdn>/ecms/media/files/…; the CSP keeps the bare origin; disk files as before', async () => {

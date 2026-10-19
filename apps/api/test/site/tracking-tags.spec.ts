@@ -51,14 +51,17 @@ describe('csp.ts: the non-tag policies are pinned (byte for byte Phase 6)', () =
   const BASE = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; object-src 'none'";
   const PINNED: [string, Parameters<typeof buildCsp>[1], string][] = [
     ['none', {}, `${BASE}; frame-ancestors 'none'; upgrade-insecure-requests`],
-    ['video', { video: true }, `${BASE}; frame-src https://www.youtube-nocookie.com; frame-ancestors 'none'; upgrade-insecure-requests`],
+    ['youtube', { youtube: true }, `${BASE}; frame-src https://www.youtube-nocookie.com; frame-ancestors 'none'; upgrade-insecure-requests`],
     ['map', { map: true }, `${BASE}; frame-src https://www.google.com; frame-ancestors 'none'; upgrade-insecure-requests`],
-    ['both', { video: true, map: true }, `${BASE}; frame-src https://www.youtube-nocookie.com https://www.google.com; frame-ancestors 'none'; upgrade-insecure-requests`],
+    ['both', { youtube: true, map: true }, `${BASE}; frame-src https://www.youtube-nocookie.com https://www.google.com; frame-ancestors 'none'; upgrade-insecure-requests`],
     ['signin', { formRedirect: 'https://*.ecms.tadreb.live' }, "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action 'self' https://*.ecms.tadreb.live; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; upgrade-insecure-requests"],
     ['media', { mediaOrigin: 'https://bucket.fra1.cdn.digitaloceanspaces.com/ecms/media' }, "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://bucket.fra1.cdn.digitaloceanspaces.com; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; upgrade-insecure-requests"],
     ['http', { plainHttp: true }, `${BASE}; frame-ancestors 'none'`],
-    ['all', { video: true, map: true, formRedirect: 'http://*.ecms.localhost:*', mediaOrigin: 'https://cdn.example', plainHttp: true },
+    ['all', { youtube: true, map: true, formRedirect: 'http://*.ecms.localhost:*', mediaOrigin: 'https://cdn.example', plainHttp: true },
       "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://cdn.example; font-src 'self'; connect-src 'self'; form-action 'self' http://*.ecms.localhost:*; base-uri 'none'; object-src 'none'; frame-src https://www.youtube-nocookie.com https://www.google.com; frame-ancestors 'none'"],
+    // Phase 7 (P7-C): a self-hosted video file adds media-src only (the media CDN's origin when there is one)
+    ['video file', { videoFile: true }, "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; upgrade-insecure-requests"],
+    ['video file + media', { videoFile: true, mediaOrigin: 'https://cdn.example/ecms/media' }, "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://cdn.example; media-src 'self' https://cdn.example; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; upgrade-insecure-requests"],
     // tags named but none enabled: still a non-tag page
     ['no vendor', { tags: { ga4: false, gads: false, meta: false, tiktok: false } }, `${BASE}; frame-ancestors 'none'; upgrade-insecure-requests`],
   ];
@@ -81,7 +84,7 @@ describe('csp.ts: a tag page adds its enabled vendors only', () => {
     expect(csp).toContain("frame-ancestors 'none'");
   });
   it('every vendor: each directive the union of the table, deduplicated; frames merge with a facade\'s', () => {
-    const csp = buildCsp('site', { tags: { ga4: true, gads: true, meta: true, tiktok: true }, video: true, mediaOrigin: 'https://cdn.example' });
+    const csp = buildCsp('site', { tags: { ga4: true, gads: true, meta: true, tiktok: true }, youtube: true, mediaOrigin: 'https://cdn.example' });
     for (const [vendor, dirs] of Object.entries(TAG_ORIGINS)) {
       for (const [d, origins] of Object.entries(dirs)) for (const o of origins) expect(directive(csp, `${d}-src`), `${vendor} ${d} ${o}`).toContain(o);
     }
@@ -91,6 +94,12 @@ describe('csp.ts: a tag page adds its enabled vendors only', () => {
     expect(directive(csp, 'img-src').startsWith("img-src 'self' data: https://cdn.example ")).toBe(true);
     expect(csp).not.toMatch(/unsafe-eval|'unsafe-inline' https/);
     expect(directive(csp, 'script-src')).not.toContain('unsafe');
+  });
+  it('a tag page with a video file (P7-Q merge): media-src is the media origin only, never a vendor', () => {
+    const csp = buildCsp('site', { tags: { ga4: true, gads: true, meta: true, tiktok: true }, videoFile: true, mediaOrigin: 'https://cdn.example' });
+    expect(directive(csp, 'media-src')).toBe("media-src 'self' https://cdn.example");
+    expect(directive(csp, 'script-src')).toContain('https://connect.facebook.net');
+    expect(csp.endsWith('; report-uri /api/public/csp-report')).toBe(true);
   });
   it('the tag-page headers', () => {
     expect(tagPageHeaders({ tags: { tiktok: true } })).toEqual({

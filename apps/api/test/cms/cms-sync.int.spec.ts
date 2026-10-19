@@ -53,11 +53,15 @@ interface Mut {
   globals?: (g: Record<string, unknown>, ids: ReadonlyMap<string, number>) => void;
 }
 
-/** The real seed with `muts` applied (on copies). */
+/**
+ * The real seed with `muts` applied (on copies). Phase 7 (P7-E): without the media manifest (these runs have no media
+ * directory; seed-media.int.spec.ts and seed-publishable-media.int.spec.ts cover the media) and without the pages'
+ * media builders — with no media their documents are `doc` (withMedia), which the mutations below edit.
+ */
 function seedOf(...muts: Mut[]): CmsSyncSeed {
-  const base = defaultSyncSeed();
+  const base: CmsSyncSeed = { ...defaultSyncSeed(), media: [] };
   const list = <T>(v: readonly T[]) => structuredClone([...v]);
-  const p = list(base.pages);
+  const p = list(base.pages.map(({ media: _builder, ...rest }): SeedPage => rest));
   const s = list(base.posts);
   const c = list(base.categories);
   for (const m of muts) {
@@ -67,8 +71,8 @@ function seedOf(...muts: Mut[]): CmsSyncSeed {
   }
   return {
     ...base, pages: p, posts: s, categories: c,
-    globals: (ids) => {
-      const g = structuredClone(base.globals(ids)) as Record<string, unknown>;
+    globals: (ids, media) => {
+      const g = structuredClone(base.globals(ids, media)) as Record<string, unknown>;
       for (const m of muts) m.globals?.(g, ids);
       return g;
     },
@@ -132,7 +136,9 @@ describe.skipIf(!cms.up)('cms-sync (integration, throw-away platform DB)', () =>
 
   const sync = (opts: Partial<CmsSyncOptions> = {}): Promise<CmsSyncOutcome> => {
     lines.length = 0;
-    return runCmsSync({ db, out: (l) => lines.push(l), ...opts });
+    // Phase 7: the pages name manifest keys this seed (seedOf: no manifest) leaves out — they resolve to nothing, as on a
+    // run without the media
+    return runCmsSync({ db, out: (l) => lines.push(l), seed: seedOf(), allowMissingMedia: true, ...opts });
   };
   const item = (r: CmsSyncOutcome, type: SyncItem['type'], key: string): SyncItem => {
     const i = r.items.find((x) => x.type === type && x.key === key);
@@ -444,7 +450,7 @@ describe.skipIf(!cms.up)('cms-sync (integration, throw-away platform DB)', () =>
     expect(item(r, 'post', 'help/later-post')).toMatchObject({ action: 'skipped', note: 'its category help/later is not in the CMS yet (sync the categories too)' });
     const both = await sync({ seed: seedOf(...v4, extra), only: ['category', 'post'] });
     expect(item(both, 'post', 'help/later-post').action).toBe('create');
-    expect(lines[0]).toMatch(/; categories, posts$/);
+    expect(lines[0]).toMatch(/; categories, posts; --allow-missing-media$/);
   });
 
   it('two syncs at once: the second waits for the first and finds nothing left to do', async () => {
@@ -452,8 +458,8 @@ describe.skipIf(!cms.up)('cms-sync (integration, throw-away platform DB)', () =>
     const id = (await pageRow('features/payments')).id;
     const n0 = (await versionsOf(id)).length;
     const [a, b] = await Promise.all([
-      runCmsSync({ db, apply: true, seed, out: () => undefined }),
-      runCmsSync({ db, apply: true, seed, out: () => undefined }),
+      runCmsSync({ db, apply: true, seed, allowMissingMedia: true, out: () => undefined }),
+      runCmsSync({ db, apply: true, seed, allowMissingMedia: true, out: () => undefined }),
     ]);
     expect([item(a, 'page', 'features/payments').action, item(b, 'page', 'features/payments').action].sort()).toEqual(['unchanged', 'update']);
     expect(await versionsOf(id)).toHaveLength(n0 + 1);
@@ -472,7 +478,7 @@ describe.skipIf(!cms.up)('cms-sync (integration, throw-away platform DB)', () =>
     expect(typeof (await cmsSync([], { out: (l) => out.push(l) }))).toBe('number');
     expect(out[0]).toMatch(/: dry run \(nothing is written/);
     await expect(cmsSync(['--apply', '--dry-run'])).rejects.toBeInstanceOf(UsageError);
-    await expect(cmsSync(['--only', 'pages,menus'])).rejects.toThrow(/--only takes pages, globals, posts, categories \(not: menus\)/);
+    await expect(cmsSync(['--only', 'pages,menus'])).rejects.toThrow(/--only takes media, pages, globals, posts, categories \(not: menus\)/);
     await expect(cmsSync(['--force'])).rejects.toThrow();
   });
 });

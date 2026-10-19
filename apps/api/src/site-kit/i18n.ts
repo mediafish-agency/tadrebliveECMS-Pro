@@ -41,6 +41,12 @@ export const CHROME = {
   after: l('مع {{product}}', 'With {{product}}'),
   step: l('الخطوة {{n}}', 'Step {{n}}'),
   playVideo: l('تشغيل الفيديو: {{title}}', 'Play the video: {{title}}'),
+  /** Phase 7: the loop clip's toggle (site.js shows it; without JS the native controls do) */
+  clipPlay: l('تشغيل المقطع', 'Play the clip'),
+  clipPause: l('إيقاف المقطع مؤقتًا', 'Pause the clip'),
+  /** the breadcrumb of a feature page (BreadcrumbList JSON-LD) */
+  homeCrumb: l('الرئيسية', 'Home'),
+  featuresCrumb: l('المزايا', 'Features'),
   yes: l('متاح', 'Included'),
   no: l('غير متاح', 'Not included'),
   partial: l('جزئي', 'Partly'),

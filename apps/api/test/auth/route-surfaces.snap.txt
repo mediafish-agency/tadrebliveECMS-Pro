@@ -98,6 +98,7 @@ GET     /api/platform/cms/media                               -      console -  
 POST    /api/platform/cms/media                               -      console -    both  platform
 DELETE  /api/platform/cms/media/:id                           -      console -    both  platform
 PATCH   /api/platform/cms/media/:id                           -      console -    both  platform
+POST    /api/platform/cms/media/video                         -      console -    both  platform
 POST    /api/platform/cms/media/youtube-poster                -      console -    both  platform
 GET     /api/platform/cms/pages                               -      console -    both  platform
 POST    /api/platform/cms/pages                               -      console -    both  platform

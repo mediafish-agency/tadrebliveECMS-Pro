@@ -55,7 +55,7 @@ below are printed from the seed, so they stay in step).
 - **الحضور الذاتي عند الباب** — جهاز الحضور الذاتي يعرض «امسح بطاقتك»، فيمسح الطالب بطاقته ويُسجَّل حضوره في حصته الحالية. يبدأ التسجيل قبل الحصة بالمدة التي تحددها (30 دقيقة افتراضيًا)، ويُحتسب الطالب متأخرًا بعد عدد الدقائق الذي تختاره. ولا يعرض الجهاز أي مبالغ أو درجات؛ وإن لم تكن للطالب حصة ظهرت له رسالة «راجع الاستقبال».
 - **طالب من مجموعة أخرى** — إن حضر طالب حصة غير حصة مجموعته، أضفه إلى الكشف بحضور مجاني. ينبّهك النظام قبل الإضافة إن كانت لديه حصة في الموعد نفسه، أو كان في صف أو مادة أخرى. وإن كان للحصتين رقم الدرس نفسه، في مجموعتين للمدرس نفسه والمادة نفسها والصف نفسه، لا يُحتسب غائبًا في مجموعته.
 - **بطاقة الطالب** — اطبع بطاقات بشعار المركز واسم الطالب وكوده وصفه، مع رمز QR ورمز شريطي، على ورق A4 (10 بطاقات) أو على طابعة بطاقات PVC.
-- **FAQ:** «هل أحتاج إلى قارئ رموز؟» — لا. يمكنك كتابة الكود أو اختيار الحالة بالضغط، والقارئ يجعل المسح أسرع. / «ماذا لو سجّل جهازان الحضور في الوقت نفسه؟» — يحفظ النظام كل تعديل على حدة، ولا يكتب كشف قديم فوق حضور سُجِّل عند الباب.
+- **FAQ:** «هل أحتاج إلى قارئ رموز؟» — لا. يمكنك كتابة الكود أو اختيار الحالة بالضغط، والقارئ يجعل المسح أسرع. / «ماذا لو سجّل جهازان الحضور في الوقت نفسه؟» — يحفظ النظام كل تعديل على حدة، ولا يكتب كشف قديم فوق حضور سُجِّل عند الباب. / «هل يعمل الكشف على الهاتف؟» — نعم. يعمل النظام في المتصفح على الكمبيوتر والهاتف، والكشف نفسه بحالاته الأربع وخانة الكود على الهاتف.
 
 **EN**
 
@@ -66,7 +66,7 @@ below are printed from the seed, so they stay in step).
 - **Self check-in at the door** — The self check-in device shows “Scan your card”; the student scans it and is checked in to their current session. Check-in opens before the session by the time you set (30 minutes by default), and students count as late after the number of minutes you choose. The device never shows amounts or marks; a student with no session now is told to see the front desk.
 - **A student from another group** — When a student attends another group’s session, add them to that register as a free make-up. Before adding them, the system warns you about a clash with their own session, or a different grade or subject. When both sessions carry the same lesson number, in groups with the same teacher, subject and grade, the student is not counted absent in their own group.
 - **Student cards** — Print cards with your logo and the student’s name, code and grade, plus a QR code and a barcode, on A4 paper (10 cards a sheet) or on a PVC card printer.
-- **FAQ:** “Do I need a scanner?” — No. You can type the code or tap the status; a scanner just makes it faster. / “What if two devices take attendance at the same time?” — Every change is saved on its own, and an old register never overwrites a check-in made at the door.
+- **FAQ:** “Do I need a scanner?” — No. You can type the code or tap the status; a scanner just makes it faster. / “What if two devices take attendance at the same time?” — Every change is saved on its own, and an old register never overwrites a check-in made at the door. / “Does the register work on a phone?” — Yes. The system runs in the browser on a computer or a phone, and the same register, with its four statuses and the code box, works on a phone.
 
 ## 2. Reception screen and receipts (`/features/reception`)
 
@@ -80,7 +80,7 @@ below are printed from the seed, so they stay in step).
 - **إيصال حراري يُطبع فورًا** — على طابعة 80 مم أو 58 مم أو على ورق A5، دون نافذة الطباعة عند تجهيز المتصفح بوضع الطباعة الصامتة. كل إيصال مرقّم، ويحمل رمز QR يفتح نسخة الإيصال على هاتف الطالب أو ولي الأمر.
 - **ملخص اليوم** — يرى كل موظف ما حصّله اليوم بطرق الدفع، ويطبعه عند الإغلاق.
 - **أعمال الاستقبال الأخرى** — من البطاقة نفسها: تسجيل الحضور في حصة اليوم، ودرجة التسميع والواجب، ودرجات الاختبارات.
-- **FAQ:** «ماذا لو انقطع الاتصال أثناء التحصيل؟» — تحتفظ الشاشة بالعملية حتى تتأكد من تسجيلها، فلا تُسجَّل الدفعة مرتين. / «هل يمكن إعادة طباعة إيصال؟» — نعم، من الشاشة نفسها أو من صفحة الطالب.
+- **FAQ:** «ماذا لو انقطع الاتصال أثناء التحصيل؟» — تحتفظ الشاشة بالعملية حتى تتأكد من تسجيلها، فلا تُسجَّل الدفعة مرتين. / «هل يمكن إعادة طباعة إيصال؟» — نعم، من الشاشة نفسها أو من صفحة الطالب. / «هل أحتاج إلى طابعة حرارية؟» — لا. يُطبع الإيصال على ورق A5 بطابعة عادية أيضًا، والطابعة الحرارية 80 مم أو 58 مم أسرع عند الاستقبال.
 
 **EN**
 
@@ -92,7 +92,7 @@ below are printed from the seed, so they stay in step).
 - **A thermal receipt, printed at once** — On an 80 mm or 58 mm printer or on A5 paper, with no print dialog once the browser is set up for silent printing. Every receipt is numbered and carries a QR code that opens a copy on the student’s or parent’s phone.
 - **Today’s summary** — Each staff member sees what they collected today by payment method, and prints it at closing.
 - **More at the front desk** — From the same card: check the student in to today’s session, enter recitation and homework marks, and record exam scores.
-- **FAQ:** “What if the connection drops while collecting?” — The screen keeps the payment until it confirms it was recorded, so it is never recorded twice. / “Can I reprint a receipt?” — Yes, from the reception screen or the student’s page.
+- **FAQ:** “What if the connection drops while collecting?” — The screen keeps the payment until it confirms it was recorded, so it is never recorded twice. / “Can I reprint a receipt?” — Yes, from the reception screen or the student’s page. / “Do I need a thermal printer?” — No. Receipts also print on A5 paper on an office printer; an 80 mm or 58 mm thermal printer is faster at the front desk.
 
 ## 3. Payments, installments and refunds (`/features/payments`)
 
@@ -236,7 +236,7 @@ below are printed from the seed, so they stay in step).
 - **tag:** جديد
 - **lead:** موقع عام لمركزك تنشئه من بيانات النظام وتحرره بنفسك: المجموعات ومواعيدها، والمدرسون، ونموذج يصل إليك طلبَ التحاق. بأربعة تصاميم جاهزة، على رابط مركزك أو نطاقك الخاص.
 - **mock:** `center-site`
-- **موقع مبدئي من بياناتك** — اضغط «إنشاء موقع مبدئي» واختر تصميمًا، فتُنشأ مسودات الصفحات من اسم المركز وشعاره وعنوانه وأرقامه ومجموعاته ومدرسيه. لا يُنشر شيء قبل مراجعتك.
+- **موقع مبدئي من بياناتك** — عند إنشاء مركزك تُنشأ مسودات صفحات موقعه من اسمه وشعاره وعنوانه وأرقامه، وتعرض أقسام المجموعات والمدرسين ما تنشره منها. لا يُنشر شيء قبل مراجعتك.
 - **أربعة تصاميم تناسب مركزك** — إشارة، وأكاديمي، ونضارة، وهادئ. عدّل الألوان والخط وشكل الزوايا، ويتحقق النظام من أن النصوص تبقى واضحة ومقروءة.
 - **صفحات تحررها بنفسك** — الرئيسية، والمجموعات الدراسية، والمدرسون، والمواعيد، وعن المركز، وتواصل معنا، والتسجيل، ومعرض الصور، والنتائج والإنجازات، والأخبار، وصفحات إضافية. بالعربية، ومعها نسخة إنجليزية إن أردت.
 - **مواعيد تتحدث وحدها** — المجموعات المنشورة تأخذ مواعيدها ومدرسها وصفها من النظام، وتتحدث تلقائيًا. وتختار إظهار الرسوم، وحالة الأماكن: متاح، أو أماكن محدودة، أو مكتمل، دون أعداد.
@@ -250,7 +250,7 @@ below are printed from the seed, so they stay in step).
 - **tag:** New
 - **lead:** A public site for your center that you build from the system’s data and edit yourself: courses and their schedules, teachers, and a form that reaches you as an inquiry. Four ready designs, on your center’s address or your own domain.
 - **mock:** `center-site`
-- **A starter site from your data** — Press “Create a starter site” and pick a design: the pages are drafted from the center’s name, logo, address, phones, groups and teachers. Nothing is published before you review it.
+- **A starter site from your data** — When your center is created, its site’s pages are drafted from its name, logo, address and phones, and the courses and teachers sections show what you publish of them. Nothing is published before you review it.
 - **Four designs to suit your center** — Signal, Academic, Fresh and Minimal. Adjust the colors, font and corners, and the system checks that text stays clear and readable.
 - **Pages you edit yourself** — Home, Courses, Teachers, Schedule, About, Contact, Register, Gallery, Results, News and more pages of your own. In Arabic, with an English version if you want one.
 - **Schedules that update themselves** — Published groups take their schedule, teacher and grade from the system and update automatically. You choose whether to show fees, and the seat status — places available, limited places or full — without numbers.
@@ -425,3 +425,221 @@ below are printed from the seed, so they stay in step).
 | `lms` | ربط المنصة التعليمية | the learning platform |
 | `roles` | الأدوار والصلاحيات | roles and permissions |
 | `import-export` | الاستيراد والتصدير | import and export |
+
+---
+
+## Phase 7: the real screens and the how-to tour of each feature page
+
+Every live feature page (all but the desktop app) gets two more sections, written only when the media library holds
+the showcase's pictures (`cms/seed/pages/feature-shots.ts`; without them the page is as above):
+- **«من داخل النظام» / “Inside the system”** (`feature-rows`, `alternate`, paper), right after the details (which stay
+  right under the hero, as above, so the pictures sit beyond a phone's first screens and the hero's text stays the
+  page's first paint): framed real screenshots —
+  the Arabic page the Arabic shots and the Arabic loop clips, the English page the English shots —, each row its title, text and checks;
+- **«كيف يعمل، خطوة بخطوة» / “How it works, step by step”** (`product-tour`, ink), after the screens: the first steps of
+  the feature's help guide with the guide's numbered pictures; each tab links
+  «الدليل الكامل خطوة بخطوة» / “The full step-by-step guide”. Its lead: «الخطوات الأولى من دليل «{{guide}}» في مركز المساعدة، بأرقامها في الصور.» /
+  “The first steps of the “{{guide}}” guide in the help center, numbered as in the pictures.”
+
+### `/features/attendance`
+
+| Key | AR | EN |
+|---|---|---|
+| lead | كشف الحصة على الكمبيوتر والهاتف، وجهاز الحضور الذاتي عند الباب، والبطاقات المطبوعة، كما تظهر في ECMS Pro. | The session register on a computer and a phone, the self check-in device at the door and the printed cards, as they look in ECMS Pro. |
+| `feat.attendance.sheet` (desk, loop `clip.absence-send`) | **الكشف أثناء الحصة** — أعلى الكشف عدد الحاضرين والمتأخرين والغائبين ومن لم يُسجَّل بعد. ولكل طالب الحالات الأربع وفوق كل حالة رقمها في لوحة المفاتيح، وبجوارها خانتا التسميع والواجب. | **The register during the session** — The top of the register counts who is present, late, absent and not marked yet. Every student has the four statuses, each with its keyboard number, beside the recitation and homework boxes. |
+| ✓ | مسح البطاقة أو كتابة الكود في خانة واحدة. | Scan the card or type the code in one box. |
+| ✓ | رقم الحصة وعنوان الدرس في رأس الكشف. | The lesson number and title at the top of the register. |
+| ✓ | المستحق على الطالب بجوار اسمه لمن يرى المبالغ فقط. | What the student owes beside their name, only for users who see amounts. |
+| ✓ | رسالة الغياب إلى ولي الأمر بضغطة من الكشف نفسه. | The absence message to the parent in one tap from the register itself. |
+| `feat.attendance.kiosk` (desk) | **الحضور الذاتي عند الباب** — يمسح الطالب بطاقته، فيرحّب به الجهاز باسمه ويسجّل حضوره في حصته الحالية، دون انتظار عند الاستقبال. | **Self check-in at the door** — The student scans their card: the device greets them by name and checks them in to their current session, with no queue at the front desk. |
+| ✓ | لا يعرض الجهاز أي مبالغ أو درجات. | The device never shows amounts or marks. |
+| ✓ | حساب خاص بالجهاز لا يفتح إلا صفحة الحضور الذاتي. | An account of its own that opens only the self check-in page. |
+| `feat.attendance.covered` (desk) | **من حضر الدرس مع مجموعة أخرى** — إذا غاب الطالب عن حصته وحضر الدرس نفسه مع مجموعة أخرى للمدرس نفسه، يظهر ذلك في صفه بكشف مجموعته، ولا يُحتسب غائبًا. | **Attended the lesson with another group** — When a student misses their session but attends the same lesson with another of the same teacher’s groups, their row on their own register says so, and they are not counted absent. |
+| `feat.attendance.sheet` (phone) | **من الهاتف أيضًا** — الكشف نفسه على هاتف المدرس أو المساعد، بالحالات الأربع وخانة الكود و«الكل حاضر». | **On a phone too** — The same register on the teacher’s or the assistant’s phone, with the four statuses, the code box and “All present”. |
+| `feat.attendance.cards` (desk) | **بطاقات جاهزة للطباعة** — عشر بطاقات على ورقة A4 بعلامات القص، أو بطاقة في كل صفحة لطابعة بطاقات PVC. على كل بطاقة شعار المركز واسم الطالب وكوده وصفه، ورمز QR ورمز شريطي. | **Cards ready to print** — Ten cards on an A4 sheet with crop marks, or one card per page for a PVC card printer. Each card has the center’s logo, the student’s name, code and grade, a QR code and a barcode. |
+| guide | تسجيل الحضور من كشف الحصة | Take attendance on the session register |
+| guide lead | الخطوات الأولى من دليل «تسجيل الحضور من كشف الحصة» في مركز المساعدة، بأرقامها في الصور. | The first steps of the “Take attendance on the session register” guide in the help center, numbered as in the pictures. |
+| tab `help.take-attendance.step1` | افتح الحصة — **1. افتح حصة اليوم** — من «المجموعات والحضور» ← «تسجيل الحضور» تظهر حصص اليوم بحالاتها، فافتح الحصة الجارية الآن. | Open the session — **1. Open today’s session** — Under “Groups & attendance” → “Take attendance”, today’s sessions show with their state: open the one running now. |
+| tab `help.take-attendance.step2` | اختر الحالة — **2. حاضر، متأخر، بعذر، غائب** — اختر الطالب واضغط 1 أو 2 أو 3 أو 4، أو اضغط الحالة نفسها. تُحفظ التعديلات تلقائيًا. | Mark each student — **2. Present, late, excused, absent** — Pick a student and press 1, 2, 3 or 4, or tap the status itself. Changes save automatically. |
+| tab `help.take-attendance.step3` | امسح، ثم «الكل حاضر» — **3 و4. امسح البطاقة، أو أنهِ الكشف بضغطة** — امسح بطاقة الطالب أو اكتب كوده فيُسجَّل حاضرًا، ثم «الكل حاضر» أو «الباقون غائبون». | Scan, then “All present” — **3–4. Scan the card, or finish in one tap** — Scan the student’s card or type the code to mark them present, then “All present” or “Rest absent”. |
+
+### `/features/reception`
+
+| Key | AR | EN |
+|---|---|---|
+| lead | شاشة الاستقبال بعد مسح البطاقة، وملخص اليوم عند الإغلاق، والتحصيل من صفحة الطالب، كما تظهر في ECMS Pro. | The reception screen after a card scan, today’s summary at closing and collecting from the student page, as they look in ECMS Pro. |
+| `feat.reception.card` (desk, loop `clip.reception-collect`) | **بطاقة الطالب بعد المسح** — يمسح الموظف البطاقة، فتظهر المستحقات الآن والمتأخرات والرصيد وآخر إيصال وحصص اليوم، ولوحة الأرقام جاهزة للتحصيل. | **The student’s card after a scan** — Staff scan the card: what is due now, overdue amounts, credit, the last receipt and today’s sessions show, with the keypad ready to collect. |
+| ✓ | طرق الدفع التي يقبلها مركزك. | The payment methods your center accepts. |
+| ✓ | «الباقي بعد الدفع» قبل التأكيد. | What remains after the payment, before you confirm. |
+| ✓ | الحضور والتسميع والواجب والاختبارات على الشاشة نفسها. | Attendance, recitation, homework and exams on the same screen. |
+| `feat.reception.summary` (desk) | **ملخص اليوم عند الإغلاق** — المحصَّل والمسترد والصافي حسب طريقة الدفع، وكل إيصال برقمه ووقته وطالبه ومبلغه، ثم «طباعة» ليوقّع المستلم. | **Today’s summary at closing** — Collected, refunded and net by payment method, every receipt with its number, time, student and amount, then “Print” for the receiver to sign. |
+| `help.collect-and-receipts.step7` (desk) | **أو من صفحة الطالب** — «تحصيل دفعة» من صفحة الطالب، ويعرض النظام كيف سيُوزَّع المبلغ على المستحقات قبل الحفظ، وتُسجَّل أي زيادة رصيدًا للطالب. | **Or from the student’s page** — “Receive payment” on the student’s page: before saving you see how the amount is applied to the dues, and anything extra becomes the student’s credit. |
+| guide | التحصيل والإيصالات وملخص اليوم | Collecting payments, receipts and today’s summary |
+| guide lead | الخطوات الأولى من دليل «التحصيل والإيصالات وملخص اليوم» في مركز المساعدة، بأرقامها في الصور. | The first steps of the “Collecting payments, receipts and today’s summary” guide in the help center, numbered as in the pictures. |
+| tab `help.collect-and-receipts.step1` | امسح البطاقة — **1. بطاقة الطالب بعد المسح** — امسح بطاقة الطالب، أو اكتب الكود أو الاسم أو رقم المحمول. | Scan the card — **1. The student’s card after the scan** — Scan the student’s card, or type the code, name or mobile number. |
+| tab `help.collect-and-receipts.step2` | اختر المبلغ — **2. مبلغ سريع أو لوحة الأرقام** — اضغط «المستحق» أو «إجمالي المفتوح»، أو اكتب المبلغ بلوحة الأرقام. | Pick the amount — **2. A quick amount, or the keypad** — Press “Due” or “Total open”, or type the amount on the keypad. |
+| tab `help.collect-and-receipts.step3` | الطريقة والتحصيل — **3 و4. طريقة الدفع، ثم «تحصيل وطباعة»** — اختر طريقة الدفع، وراجع «الباقي بعد الدفع»، ثم اضغط «تحصيل وطباعة». | Method, then collect — **3–4. The method, then “Collect & print”** — Choose the payment method, check what remains, then press “Collect & print”. |
+| tab `help.collect-and-receipts.step4` | تم التحصيل — **5. الإيصال مطبوع ومرقّم** — يظهر «تم التحصيل» ورقم الإيصال، ويُطبع الإيصال إن كانت الطباعة الصامتة مجهزة. | The payment is recorded — **5. The receipt is printed and numbered** — The payment and its receipt number are confirmed, and the receipt prints when silent printing is set up. |
+
+### `/features/payments`
+
+| Key | AR | EN |
+|---|---|---|
+| lead | حساب الطالب وخطة دفعه، والمتأخرون في السداد، وسجل المدفوعات، والاسترداد، كما تظهر في ECMS Pro. | A student’s account and payment plan, the students behind on fees, the payments register and refunds, as they look in ECMS Pro. |
+| `feat.payments.student` (desk) | **حساب الطالب في صفحة واحدة** — المستحق حتى اليوم والمتأخرات والرصيد والاستحقاق القادم، وخطة الدفع لكل اشتراك، والأقساط بحالاتها، وسجل المدفوعات. | **A student’s account on one page** — Due until today, overdue, credit and the next due date, the payment plan of each enrollment, the installments with their status and the payment history. |
+| `feat.payments.overdue` (desk) | **المتأخرون في السداد** — تصفية واحدة تعرض الطلاب المتأخرين في السداد، ومع كل طالب المستحق عليه، ويمكنك تصدير القائمة كما تراها. | **Who is behind on fees** — One filter lists the students behind on their fees, each with what they owe, and you can export the list as you see it. |
+| `feat.payments.list` (desk) | **سجل المدفوعات** — كل دفعة برقم إيصالها وتاريخها وطالبها ومبلغها وطريقة دفعها، مع البحث والتصفية والتجميع. | **The payments register** — Every payment with its receipt number, date, student, amount and method, with search, filters and grouping. |
+| `help.plans-credit-refunds.step3` (desk) | **الاسترداد بحساب واضح** — اختر البنود المدفوعة، واسحب الطالب من مجموعاته إن أردت، ويحسب النظام «الحد الأقصى للاسترداد» قبل أن تدخل أي مبلغ. | **Refunds worked out clearly** — Pick the paid items, withdraw the student from their groups if you want, and the system works out the most that can be refunded before you enter any amount. |
+| guide | خطط الدفع والمستحقات والرصيد والاسترداد | Payment plans, dues, credit and refunds |
+| guide lead | الخطوات الأولى من دليل «خطط الدفع والمستحقات والرصيد والاسترداد» في مركز المساعدة، بأرقامها في الصور. | The first steps of the “Payment plans, dues, credit and refunds” guide in the help center, numbered as in the pictures. |
+| tab `help.plans-credit-refunds.step1` | خطط الدفع — **1. خطط مركزك** — شهري، أو بالحصة، أو الدورة كاملة، أو أقساط، بقيمتها ورسوم التسجيل ويوم الاستحقاق. | Payment plans — **1. Your center’s plans** — Monthly, per session, full course or installments, with the amount, registration fee and due day. |
+| tab `help.plans-credit-refunds.step2` | المستحقات — **2. مستحقات الطالب في نظرة واحدة** — تُضاف الشهور تلقائيًا، ويصبح القسط متأخرًا بعد أيام السماح التي تحددها. | Dues — **2. A student’s dues at a glance** — Months are added automatically, and an installment becomes overdue after the grace days you set. |
+| tab `help.plans-credit-refunds.step3` | الاسترداد — **4. استرداد بإيصال خاص** — اختر البنود، وأدخل المبلغ وطريقة الصرف والسبب، ثم اطبع إيصال الاسترداد. | Refunds — **4. A refund with its own voucher** — Pick the items, enter the amount, payout method and reason, then print the refund voucher. |
+
+### `/features/marks`
+
+| Key | AR | EN |
+|---|---|---|
+| lead | التسميع والواجب في الكشف، وكشف الاختبار، ورابط النتائج على هاتف ولي الأمر، كما تظهر في ECMS Pro. | Recitation and homework on the register, the exam sheet and the results link on a parent’s phone, as they look in ECMS Pro. |
+| `feat.marks.scores` (desk) | **التسميع والواجب في الكشف** — خانتا التسميع والواجب لكل طالب حاضر في كشف الحصة، بالدرجة العظمى التي تحددها، ورسالة الدرجات جاهزة لولي الأمر وللطالب. | **Recitation and homework on the register** — The recitation and homework boxes for every student present on the session register, out of the maximum you set, with the marks message ready for the parent and the student. |
+| `feat.marks.exam-sheet` (desk) | **كشف درجات الاختبار** — درجة كل طالب من الدرجة العظمى ونسبتها وتقديرها، ثم «نشر النتائج» متى قررت، و«إرسال للتالي» يمرّ على رسائل النتائج. | **The exam score sheet** — Each student’s score out of the maximum with its percentage and rating, then “Publish results” when you decide, and “Send the next one” walks through the result messages. |
+| `feat.marks.results-phone` (phone, loop `clip.marks-results`) | **رابط النتائج على هاتف ولي الأمر** — صفحة خاصة لكل طالب تفتح دون تسجيل دخول: الحضور والتسميع والواجب والاختبارات المنشورة لكل مادة ومدرس، بالتقدير المصري. | **The results link on a parent’s phone** — A private page for every student that opens without signing in: attendance, recitation, homework and published exams per subject and teacher, with the Egyptian rating scale. |
+| guide | التسميع والواجب والاختبارات ورابط النتائج | Recitation, homework, exams and the results link |
+| guide lead | الخطوات الأولى من دليل «التسميع والواجب والاختبارات ورابط النتائج» في مركز المساعدة، بأرقامها في الصور. | The first steps of the “Recitation, homework, exams and the results link” guide in the help center, numbered as in the pictures. |
+| tab `help.marks-exams-results.step1` | التسميع والواجب — **1. الدرجة العظمى لكل منهما** — من «إعدادات المركز» ← «الدرجات» فعّل التسميع والواجب، وحدد الدرجة العظمى لكل منهما. | Recitation and homework — **1. The maximum of each** — Under “Center settings” → “Marks”, turn recitation and homework on and set the maximum of each. |
+| tab `help.marks-exams-results.step2` | اختبار جديد — **2. الاسم والتاريخ والدرجة العظمى** — أنشئ الاختبار مرة واحدة لكل مجموعاتك للمادة نفسها والصف نفسه. | A new exam — **2. Name, date and maximum mark** — Create the exam once for all your groups of the same subject and grade. |
+| tab `help.marks-exams-results.step3` | الدرجات والنشر — **3 و4. ارصد الدرجات، ثم انشر** — لا يرى الطلاب وأولياء الأمور أي نتيجة قبل «نشر النتائج». | Scores, then publish — **3–4. Enter the scores, then publish** — Students and parents see no result before “Publish results”. |
+| tab `help.marks-exams-results.step4` | رابط النتائج — **5. رابط خاص لكل طالب** — انسخه أو أرسله، و«إنشاء رابط جديد» يوقف الرابط القديم فورًا. | The results link — **5. A private link for every student** — Copy it or send it; “Create a new link” stops the old one at once. |
+
+### `/features/reminders`
+
+| Key | AR | EN |
+|---|---|---|
+| lead | صفحة «رسائل واتساب» بتبويبي الغياب والمستحقات، على الكمبيوتر والهاتف، كما تظهر في ECMS Pro. | The “WhatsApp reminders” page with its absences and fees tabs, on a computer and a phone, as it looks in ECMS Pro. |
+| `feat.reminders.absences` (desk) | **رسائل الغياب جاهزة** — كل غائب في اليوم ومعه رسالة رسمية جاهزة إلى ولي أمره، و«إرسال إلى التالي» يمرّ على الجميع. ومع واتساب للأعمال تظهر حالة كل رسالة: تم التسليم، ثم تمت القراءة. | **Absence messages, ready** — Every absent student of the day with a formal message ready for their parent, and “Send the next one” walks through everyone. With WhatsApp Business each message shows its status: delivered, then read. |
+| `feat.reminders.dues` (desk) | **رسائل المستحقات** — الطلاب المستحق عليهم، مع «كل المستحقات» أو «المتأخرات فقط»، والمبلغ في نص الرسالة. | **Fee reminders** — The students who owe money, with “All due” or “Overdue only”, and the amount in the message. |
+| `feat.reminders.absences` (phone) | **من الهاتف** — الصفحة نفسها على الهاتف، وزر «إرسال إلى التالي» في أسفلها. | **From a phone** — The same page on a phone, with “Send the next one” at the bottom. |
+| guide | رسائل واتساب لأولياء الأمور | WhatsApp messages to parents |
+| guide lead | الخطوات الأولى من دليل «رسائل واتساب لأولياء الأمور» في مركز المساعدة، بأرقامها في الصور. | The first steps of the “WhatsApp messages to parents” guide in the help center, numbered as in the pictures. |
+| tab `help.whatsapp-messages.step1` | الغياب والمستحقات — **1 و2. تبويبان، ورسالة جاهزة في كل صف** — «الغياب» للغائبين في اليوم الذي تختاره، و«المستحقات» للطلاب المستحق عليهم. | Absences and fees — **1–2. Two tabs, a ready message on every row** — “Absences” for the absent students of the day you pick, “Fees” for the students who owe money. |
+| tab `help.whatsapp-messages.step2` | حالة كل رسالة — **3. تم التسليم، ثم تمت القراءة** — مع الإرسال المباشر من رقم المركز تظهر حالة كل رسالة ووقتها. | Each message’s status — **3. Delivered, then read** — With direct sending from the center’s number, each message shows its status and time. |
+| tab `help.whatsapp-messages.step3` | من كشف الحصة — **4. رسالة الغياب بضغطة** — بعد حفظ الكشف تظهر رسالة الغياب لكل غائب، ورسالة الدرجات لكل حاضر. | From the register — **4. The absence message in one tap** — Once the register is saved, the absence message shows for every absent student and the marks message for every present one. |
+| tab `help.whatsapp-messages.step5` | الإرسال التلقائي — **5. تلقائيًا إن أردت** — رسائل الغياب والدرجات ونتائج الاختبارات تُرسل تلقائيًا بعد ربط رقم المركز، وكل نوع بمفتاحه. | Automatic sends — **5. Automatically, if you want** — Absence, marks and exam-result messages go out automatically once the center’s number is connected, each kind with its own switch. |
+
+### `/features/whatsapp-business`
+
+| Key | AR | EN |
+|---|---|---|
+| lead | رسالة الغياب من الكشف إلى قراءتها، والقوالب المعتمدة، وبيانات الربط، كما تظهر في ECMS Pro. | The absence message from the register until it is read, the approved templates and the connection details, as they look in ECMS Pro. |
+| `feat.whatsapp-business.ticks` (desk, loop `clip.absence-send`) | **من الكشف إلى «تمت القراءة»** — تُرسل رسالة الغياب من رقم المركز مباشرة من كشف الحصة، وتظهر حالتها بجوار الطالب: تم الإرسال، ثم تم التسليم، ثم تمت القراءة. | **From the register to “Read”** — The absence message leaves from the center’s number straight from the session register, and its status shows beside the student: sent, then delivered, then read. |
+| `feat.whatsapp-business.templates` (desk) | **قوالب تعتمدها Meta** — قوالب الغياب والمستحقات والدرجات ونتائج الاختبارات ورابط البوابة وبدء المحادثة ورمز التحقق، تُرسل للمراجعة بضغطة، وتتابع حالتها حتى «معتمد». | **Templates approved by Meta** — The absence, fees, marks, exam-result, portal-link, start-a-conversation and verification-code templates go for review in one tap, and you follow their status until “Approved”. |
+| `feat.whatsapp-business.settings` (desk) | **رقمك وحسابك أنت** — يربط المركز رقمه بحسابه الخاص لدى Meta، ويعرض «اختبار الاتصال» الرقم والاسم المعتمد وتقييم الجودة. ويُحفظ رمز الوصول والمفتاح السري مشفّرين. | **Your number, your account** — The center connects its number with its own Meta account, and “Test connection” shows the number, the verified name and the quality rating. The access token and the app secret are stored encrypted. |
+| guide | ربط رقم المركز على واتساب للأعمال | Connect your center’s WhatsApp Business number |
+| guide lead | الخطوات الأولى من دليل «ربط رقم المركز على واتساب للأعمال» في مركز المساعدة، بأرقامها في الصور. | The first steps of the “Connect your center’s WhatsApp Business number” guide in the help center, numbered as in the pictures. |
+| tab `help.whatsapp-business.step5` | اختبار الاتصال — **5. أدخل البيانات واختبر الاتصال** — المعرّفات ورمز الوصول والمفتاح السري، ثم «اختبار الاتصال» و«حفظ». | Test the connection — **5. Enter the details and test the connection** — The IDs, the access token and the app secret, then “Test connection” and “Save”. |
+| tab `help.whatsapp-business.step6` | الاستقبال — **6. «ضبط الاستقبال تلقائيًا»** — يستقبل النظام حالة الرسائل وردود أولياء الأمور بعد أن تتحقق Meta من الرابط. | Receiving — **6. “Set up receiving automatically”** — The system receives message statuses and parents’ replies once Meta verifies the address. |
+| tab `help.whatsapp-business.step7` | القوالب — **7. «إرسال القوالب للمراجعة»** — تُرسل رسائل كل نوع مباشرة بعد اعتماد قالبه. | Templates — **7. “Submit templates for review”** — Each kind of message is sent directly once its template is approved. |
+| tab `help.whatsapp-business.step8` | الإشعار — **8. إشعار معالجة البيانات** — يقبله مالك المركز وحده قبل التفعيل. | The notice — **8. The data processing notice** — Only the center’s owner accepts it, before turning it on. |
+| tab `help.whatsapp-business.step9` | التفعيل — **9. «تفعيل واتساب للأعمال»** — ثم اختر الإرسال التلقائي ورموز البوابة والحد اليومي للرسائل المباشرة. | Turn it on — **9. “Enable WhatsApp Business”** — Then choose the automatic sends, the portal codes and the daily limit of direct messages. |
+
+### `/features/whatsapp-chat`
+
+| Key | AR | EN |
+|---|---|---|
+| lead | صندوق المحادثات على الكمبيوتر والهاتف، والرد على ولي أمر من رقم المركز، كما تظهر في ECMS Pro. | The inbox on a computer and a phone, and answering a parent from the center’s number, as they look in ECMS Pro. |
+| `feat.whatsapp-chat.inbox` (desk, loop `clip.chat-reply`) | **صندوق واحد لكل الردود** — قائمة المحادثات، والمحادثة المفتوحة بصورها ورسائلها، وبيانات المحادثة: الطالب المرتبط بالرقم، والإسناد، والإغلاق. | **One inbox for every reply** — The conversations, the open one with its photos and messages, and the conversation details: the student linked to the number, assignment and closing. |
+| `feat.whatsapp-chat.absence-reply` (desk) | **ردود على رسائل الغياب** — حين يرد ولي الأمر على رسالة الغياب، يصل رده إلى «محادثات واتساب» ومعه الطالب المرتبط بالرقم، فيرد الفريق من رقم المركز. | **Replies to absence messages** — When a parent answers the absence message, the reply reaches “WhatsApp chats” with the student linked to the number, and the team answers from the center’s number. |
+| `feat.whatsapp-chat.list-phone` (phone) | **المحادثات على الهاتف** — قائمة المحادثات على هاتف السكرتير، بعدد غير المقروءة والطالب المرتبط بكل رقم. | **The chats on a phone** — The chats on the secretary’s phone, with the unread count and the student each number belongs to. |
+| `feat.whatsapp-chat.thread-phone` (phone) | **رسالة صوتية ورد** — تصل الصور والمستندات والرسائل الصوتية، ويرد الفريق من الهاتف خلال نافذة الرد. | **A voice note and an answer** — Photos, documents and voice messages arrive, and the team answers from the phone within the reply window. |
+| guide | محادثات واتساب: الرد على أولياء الأمور من النظام | WhatsApp chats: answering parents from the system |
+| guide lead | الخطوات الأولى من دليل «محادثات واتساب: الرد على أولياء الأمور من النظام» في مركز المساعدة، بأرقامها في الصور. | The first steps of the “WhatsApp chats: answering parents from the system” guide in the help center, numbered as in the pictures. |
+| tab `help.whatsapp-chat.step1` | القائمة والتصفية — **1. الكل، وغير المقروءة، والمسندة إليّ** — تصل الرسائل الجديدة فور إرسالها، مع البحث باسم الطالب أو رقم المحمول. | The list and filters — **1. All, unread, assigned to me** — New messages arrive as they are sent, with search by student name or mobile number. |
+| tab `help.whatsapp-chat.step2` | الرد والمرفقات — **2 و3. «اكتب رسالة» أو «إرفاق ملف»** — يرد الفريق برقم المركز، ويرسل صورة أو مستندًا مع تعليق. | Reply and attach — **2–3. “Type a message” or “Attach a file”** — The team answers with the center’s number, and sends a photo or a document with a caption. |
+| tab `help.whatsapp-chat.step3` | نافذة الرد — **4. 24 ساعة، ثم قالب معتمد** — بعد انتهاء النافذة تتابع المحادثة بقالب اعتمدته Meta. | The reply window — **4. 24 hours, then an approved template** — Once the window closes, the conversation continues with a template Meta approved. |
+| tab `help.whatsapp-chat.step5` | الإسناد والإغلاق — **5 و6. فريق يعمل معًا** — أسند المحادثة إلى زميل، وأغلقها بعد إنهائها. | Assign and close — **5–6. A team working together** — Assign the conversation to a colleague, and close it once it is done. |
+
+### `/features/center-website`
+
+| Key | AR | EN |
+|---|---|---|
+| lead | موقع المركز كما يراه الزوار على الكمبيوتر والهاتف، ومحرر الصفحات، وطلبات الالتحاق، كما تظهر في ECMS Pro. | The center’s site as visitors see it on a computer and a phone, the page editor and the inquiries, as they look in ECMS Pro. |
+| `feat.center-website.public` (desk) | **موقع مركزك كما يراه الزوار** — تصميم «أكاديمي» باسم المركز وشعاره، وزرا «سجّل الآن» و«تعرّف على المجموعات»، والمجموعات المتاحة بمواعيدها. | **Your center’s site as visitors see it** — The “Academic” design with the center’s name and logo, the “Register now” and “See the courses” buttons, and the courses available with their times. |
+| `feat.center-website.editor` (desk, loop `clip.website-publish`) | **تحرير ونشر بنفسك** — اختر قسمًا وعدّله بجوار معاينة حية، ثم اضغط «نشر» فيظهر التعديل للزوار. | **Edit and publish yourself** — Pick a section and edit it beside a live preview, then press “Publish” and visitors see the change. |
+| `feat.center-website.courses` (desk) | **المجموعات ومواعيدها تتحدث وحدها** — صفحة المجموعات الدراسية تأخذ المادة والصف والمدرس والمواعيد من النظام، وتعرض الرسوم إن أردت، وحالة الأماكن دون أعداد. | **Courses and schedules that update themselves** — The courses page takes the subject, grade, teacher and times from the system, shows the fee if you want, and the seat status without numbers. |
+| `feat.center-website.inquiries` (desk) | **طلبات الالتحاق تصل إليك** — كل طلب من نموذج الموقع بنوعه وحالته واسم الطالب ورقم المحمول والصف، وتسجّل صاحبه طالبًا بضغطة. | **Inquiries reach you** — Every request from the site’s form with its kind, status, the student’s name, mobile number and grade, and you register the sender as a student in one tap. |
+| `feat.center-website.public` (phone) | **على هاتف ولي الأمر** — الموقع نفسه على الهاتف، بقائمة مختصرة وزر «سجّل الآن». | **On a parent’s phone** — The same site on a phone, with a compact menu and the “Register now” button. |
+| guide | إنشاء موقع المركز ونشره | Build and publish your center’s website |
+| guide lead | الخطوات الأولى من دليل «إنشاء موقع المركز ونشره» في مركز المساعدة، بأرقامها في الصور. | The first steps of the “Build and publish your center’s website” guide in the help center, numbered as in the pictures. |
+| tab `help.center-website.step1` | الموقع المبدئي — **1. صفحات جاهزة مسودات** — يجد كل مركز جديد صفحات موقعه المبدئي جاهزة، ولا يظهر شيء للزوار حتى تنشره. | The starter site — **1. Pages ready as drafts** — Every new center finds its starter pages ready, and nothing shows to visitors until you publish it. |
+| tab `help.center-website.step2` | التصميم — **2. أربعة تصاميم، ثم الألوان والخط** — ويتحقق النظام من أن النصوص واضحة ومقروءة على الألوان التي تختارها. | The design — **2. Four designs, then colors and font** — The system checks that text stays clear and readable on the colors you pick. |
+| tab `help.center-website.step3` | الصفحات — **3. حالة نشر كل صفحة** — افتح أي صفحة وحرّرها، ثم انشرها. | The pages — **3. Each page’s publishing status** — Open any page, edit it, then publish it. |
+| tab `help.center-website.step7` | النشر — **7. «نشر الموقع»** — بعد التفعيل والنشر يفتح رابط مركزك موقعه للزوار، ويدخل فريقك من /admin. | Publishing — **7. “Publish the site”** — Once turned on and published, your center’s address opens its website, and your team signs in at /admin. |
+
+### `/features/portal`
+
+| Key | AR | EN |
+|---|---|---|
+| lead | البوابة على هاتف ولي الأمر، وإعداداتها، وتبويب «البوابة» في صفحة الطالب، كما تظهر في ECMS Pro. | The portal on a parent’s phone, its settings and the student page’s “Portal” tab, as they look in ECMS Pro. |
+| `feat.portal.home-phone` (phone, loop `clip.portal-signin`) | **دخول برقم المحمول** — يُدخل ولي الأمر رقم محموله ورمز التحقق الذي يصله، ثم يختار ابنه من «الطلاب». | **Signing in with a mobile number** — The parent enters their mobile number and the verification code they receive, then picks their child under “Students”. |
+| `feat.portal.student-phone` (phone) | **صفحة الطالب في البوابة** — نسبة الحضور والحصة القادمة، ثم الحضور والتسميع والواجب والاختبارات المنشورة والمواعيد، والمستحقات إن فعّلها المركز. | **A student in the portal** — The attendance rate and the next session, then attendance, recitation, homework, published exams and the schedule, and dues if the center turns them on. |
+| `feat.portal.settings` (desk) | **المركز يقرر** — من يدخل، وما يظهر، وحالات الطلاب المسموح بها، ورمز التحقق وحده اليومي، في صفحة واحدة. | **The center decides** — Who signs in, what shows, the allowed student statuses, and the verification code with its daily limit, on one page. |
+| `feat.portal.student-tab` (desk) | **رابط دخول لكل رقم** — من تبويب «البوابة» في صفحة الطالب ترى الأرقام المسموح لها، وترسل رابط دخول صالحًا 24 ساعة ولمرة واحدة. | **A sign-in link for each number** — On the student page’s “Portal” tab you see the numbers allowed in, and send a sign-in link valid for 24 hours and one use. |
+| guide | تفعيل بوابة الطلاب وأولياء الأمور | Turn on the student and guardian portal |
+| guide lead | الخطوات الأولى من دليل «تفعيل بوابة الطلاب وأولياء الأمور» في مركز المساعدة، بأرقامها في الصور. | The first steps of the “Turn on the student and guardian portal” guide in the help center, numbered as in the pictures. |
+| tab `help.portal.step1` | الإشعار — **1. يقبل مالك المركز الإشعار** — من «إعدادات المركز» ← «بوابة الطلاب وأولياء الأمور». | The notice — **1. The owner accepts the notice** — Under “Center settings” → “Student & guardian portal”. |
+| tab `help.portal.step2` | من يدخل وما يظهر — **2 و3. أولياء الأمور، والأقسام** — والطلاب الأكبر سنًا إن أردت، والمستحقات فقط إن فعّلتها. | Who and what — **2–3. Guardians, and the sections** — Older students if you want, and dues only if you turn them on. |
+| tab `help.portal.step3` | رمز التحقق — **4. عبر واتساب، وحد يومي** — ثم «تفعيل البوابة»، وشارك رابطها مع أولياء الأمور. | The verification code — **4. On WhatsApp, with a daily limit** — Then “Enable the portal”, and share its link with parents. |
+| tab `help.portal.step9` | رابط الدخول — **5. «إرسال رابط الدخول»** — لمن لا يستخدم واتساب: رابط برمز QR يمكن طباعته. | The sign-in link — **5. “Send login link”** — For parents who do not use WhatsApp: a link with a QR code that can be printed. |
+
+### `/features/lms`
+
+| Key | AR | EN |
+|---|---|---|
+| lead | ربط الدورات بالصفوف واشتراكات المنصة، كما تظهر في ECMS Pro. | Mapping courses to grades and the platform enrollments, as they look in ECMS Pro. |
+| `feat.lms.mapping` (desk) | **دورة لكل صف في كل شهر** — جدول الصفوف والشهور: اختر في كل خانة دورة الشهر على منصتك، أو «بدون دورة». | **A course per grade, per month** — A grid of grades and months: pick the month’s course on your platform in every cell, or “No course”. |
+| `feat.lms.subscriptions` (desk) | **اشتراكات المنصة** — حالة اشتراك كل طالب في دورة شهره: مشترك، أو قيد المزامنة، أو تحتاج متابعة، مع إعادة المحاولة. | **Platform enrollments** — Every student’s enrollment in the month’s course: subscribed, syncing or needing attention, with a retry. |
+| guide | ربط المنصة التعليمية | Connecting your learning platform |
+| guide lead | الخطوات الأولى من دليل «ربط المنصة التعليمية» في مركز المساعدة، بأرقامها في الصور. | The first steps of the “Connecting your learning platform” guide in the help center, numbered as in the pictures. |
+| tab `help.learning-platform.step1` | المفتاحان والاختبار — **1 و2. مفاتيح منصتك** — المفتاح العام والمفتاح السري، ثم «اختبار الاتصال». | Keys and test — **1–2. Your platform keys** — The public and secret keys, then “Test connection”. |
+| tab `help.learning-platform.step2` | الموقع وشهر البدء — **3 و4. الموقع التعليمي وشهر بدء المزامنة** — الشهور السابقة لا تُرسل إلى المنصة. | Site and first month — **3–4. The learning site and the first month** — Earlier months are never sent to the platform. |
+| tab `help.learning-platform.step3` | ربط الدورات — **5. دورة الشهر لكل صف** — ويمكنك تخصيص دورة لمادة بعينها. | Map the courses — **5. The month’s course for each grade** — You can also set a course for a single subject. |
+| tab `help.learning-platform.step5` | المتابعة — **7. «تحتاج متابعة»** — لما يحتاج إلى تدخل: لا توجد دورة مرتبطة، أو لا يوجد حساب على المنصة. | Follow up — **7. “Needs attention”** — For what needs a hand: no course mapped, or no platform account. |
+
+### `/features/roles`
+
+| Key | AR | EN |
+|---|---|---|
+| lead | مستخدمو المركز وأدوارهم، وصلاحيات كل دور، وما يراه المدرس، كما تظهر في ECMS Pro. | The center’s users and their roles, each role’s permissions and what a teacher sees, as they look in ECMS Pro. |
+| `feat.roles.users` (desk) | **مستخدمو المركز** — كل مستخدم برقم محموله وآخر دخول له وحالة حسابه، وحساب مستقل لكل شاشة استقبال ولجهاز الحضور الذاتي. | **The center’s users** — Every user with their mobile number, last sign-in and account status, and an account of its own for each reception screen and the self check-in device. |
+| `feat.roles.roles` (desk) | **صلاحيات كل دور** — لكل دور: العرض والإضافة والتعديل والحذف والاستيراد والتصدير لكل شاشة، وصلاحيات خاصة مثل التحصيل والاسترداد. | **Each role’s permissions** — For every role: view, add, edit, delete, import and export on each screen, plus special permissions such as collecting payments and refunds. |
+| `feat.roles.teacher-view` (desk) | **ما يراه المدرس** — حصصه وطلابه ونسبة حضورهم، وقائمة جانبية مختصرة، دون أي مبلغ. | **What a teacher sees** — Their sessions, their students and the attendance rate, with a short side menu and no amounts. |
+| guide | المستخدمون والأدوار والصلاحيات | Users, roles and permissions |
+| guide lead | الخطوات الأولى من دليل «المستخدمون والأدوار والصلاحيات» في مركز المساعدة، بأرقامها في الصور. | The first steps of the “Users, roles and permissions” guide in the help center, numbered as in the pictures. |
+| tab `help.users-and-roles.step1` | المستخدمون — **1. «مستخدم جديد»** — من «إعدادات المركز» ← «المستخدمون». | Users — **1. “New user”** — Under “Center settings” → “Users”. |
+| tab `help.users-and-roles.step2` | أضف المستخدم — **2. الاسم ورقم المحمول والأدوار** — تظهر كلمة المرور مرة واحدة لترسلها إليه. | Add the user — **2. Name, mobile and roles** — The password is shown once for you to send them. |
+| tab `help.users-and-roles.step3` | الصلاحيات — **3. صلاحيات كل شاشة** — ويمكنك إنشاء دور جديد. | Permissions — **3. Permissions per screen** — You can also create a new role. |
+| tab `help.users-and-roles.step4` | حساب المدرس — **4. دون أي مبالغ** — لا يرى المدرس المستحقات أو المدفوعات في أي شاشة. | A teacher’s account — **4. With no amounts** — Teachers never see dues or payments on any screen. |
+
+### `/features/import-export`
+
+| Key | AR | EN |
+|---|---|---|
+| lead | استيراد الطلاب من إكسل، وقائمة الطلاب على الكمبيوتر والهاتف، والتصدير، كما تظهر في ECMS Pro. | Importing students from Excel, the students list on a computer and a phone, and exporting, as they look in ECMS Pro. |
+| `help.import-students.step3` (desk, loop `clip.import`) | **الاستيراد من إكسل** — ارفع الملف، واربط أعمدته، وراجع الصفوف السليمة والتي بها أخطاء، ثم استورد. لا يُحفظ شيء قبل المراجعة. | **Importing from Excel** — Upload the file, map its columns, review the valid rows and those with errors, then import. Nothing is saved before the review. |
+| `feat.import-export.students` (desk) | **قائمة الطلاب** — الكود والصف ورقم المحمول والمستحق والحالة لكل طالب، مع البحث والتصفية والتجميع والمفضلة المحفوظة. | **The students list** — Each student’s code, grade, mobile number, amount due and status, with search, filters, grouping and saved favorites. |
+| `feat.import-export.export` (desk) | **تصدير أي قائمة** — صدّر القائمة إلى ملف إكسل بالأعمدة التي تختارها، كما تراها بعد التصفية. | **Export any list** — Export the list to an Excel file with the columns you choose, as you see it after filtering. |
+| `feat.import-export.students` (phone) | **القائمة على الهاتف** — القائمة نفسها على الهاتف، مع البحث والتصفية. | **The list on a phone** — The same list on a phone, with search and filters. |
+| guide | استيراد الطلاب من ملف إكسل | Import students from Excel |
+| guide lead | الخطوات الأولى من دليل «استيراد الطلاب من ملف إكسل» في مركز المساعدة، بأرقامها في الصور. | The first steps of the “Import students from Excel” guide in the help center, numbered as in the pictures. |
+| tab `help.import-students.step1` | رفع الملف — **1. اسحب الملف أو اختره** — ملف إكسل أو CSV حتى 5 ميجابايت و10,000 صف، أو نزّل النموذج الجاهز أولًا. | Upload — **1. Drop the file or choose it** — An Excel or CSV file of up to 5 MB and 10,000 rows, or download the ready template first. |
+| tab `help.import-students.step2` | ربط الأعمدة — **2. عمود في الملف ← حقل في النظام** — يربط النظام الأعمدة المعروفة تلقائيًا، ويقترح ربطًا لغيرها. | Map columns — **2. A column in the file → a field in the app** — Known columns are mapped automatically, and the others get a suggestion. |
+| tab `help.import-students.step3` | المراجعة — **3. الصفوف السليمة والأخطاء** — ونزّل الأخطاء في ملف إكسل لتصحيحها. | Review — **3. Valid rows and errors** — Download the errors as an Excel file to fix them. |
+| tab `help.import-students.step4` | الانتهاء — **4. تم الاستيراد** — ترى ما أُضيف وما حُدِّث وما تُخطّي. | Done — **4. The import is done** — You see what was added, updated and skipped. |
+
+### `/features/center-address`
+
+| Key | AR | EN |
+|---|---|---|
+| lead | رابط المركز الخاص ونطاقه، كما يظهران في ECMS Pro. | The center’s own address and its domain, as they look in ECMS Pro. |
+| `feat.center-address.domain` (desk) | **رابطك ونطاقك** — رابط المركز الخاص على ecms.tadreb.live، وإضافة نطاقك والتحقق منه بسجلَّي DNS اللذين يظهران لك. | **Your address and your domain** — The center’s own address on ecms.tadreb.live, and adding your domain and verifying it with the two DNS records shown to you. |
+

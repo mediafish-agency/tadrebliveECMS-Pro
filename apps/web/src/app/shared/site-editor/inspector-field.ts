@@ -5,7 +5,7 @@ import { CdkDrag, CdkDragHandle, CdkDropList, type CdkDragDrop } from '@angular/
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiDataList, TuiDropdown, TuiError, TuiHint, TuiIcon, TuiInput, TuiLabel, TuiTextfield } from '@taiga-ui/core';
 import { TuiButtonLoading, TuiChevron, TuiChip, TuiSelect, TuiSwitch } from '@taiga-ui/kit';
-import { TID, cairoToday, isSafeHref, toLatinDigits, type BlockField, type L, type SiteLink, type SiteMediaRef } from '@ecms/shared';
+import { TID, blockFieldRequired, blockWhenHolds, cairoToday, isSafeHref, toLatinDigits, type BlockField, type L, type SiteLink, type SiteMediaRef } from '@ecms/shared';
 import { Toast } from '../../core/feedback/toast.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { NumPipe } from '../../core/i18n/pipes';
@@ -64,15 +64,15 @@ const TAG_RE = /^[a-z][a-z0-9_]{1,30}$/;
   template: `
     @switch (control()) {
       @case ('text-l') {
-        <ecms-bilingual-text kind="text" [label]="label()" [value]="lValue()" [max]="field().max ?? null" [required]="!!field().required" [missing]="missingBoth()"
+        <ecms-bilingual-text kind="text" [label]="label()" [value]="lValue()" [max]="field().max ?? null" [required]="isRequired()" [missing]="missingBoth()"
                              [hint]="hint()" [error]="error()" [readonly]="ctx().readonly" [path]="key()" (valueChange)="emit($event)" />
       }
       @case ('textarea-l') {
-        <ecms-bilingual-text kind="textarea" [label]="label()" [value]="lValue()" [max]="field().max ?? null" [required]="!!field().required" [missing]="missingBoth()"
+        <ecms-bilingual-text kind="textarea" [label]="label()" [value]="lValue()" [max]="field().max ?? null" [required]="isRequired()" [missing]="missingBoth()"
                              [hint]="hint()" [error]="error()" [readonly]="ctx().readonly" [path]="key()" (valueChange)="emit($event)" />
       }
       @case ('markdown-l') {
-        <ecms-bilingual-text kind="markdown" [label]="label()" [value]="lValue()" [max]="field().max ?? null" [required]="!!field().required" [missing]="missingBoth()"
+        <ecms-bilingual-text kind="markdown" [label]="label()" [value]="lValue()" [max]="field().max ?? null" [required]="isRequired()" [missing]="missingBoth()"
                              [hint]="hint()" [error]="error()" [readonly]="ctx().readonly" [path]="key()" (valueChange)="emit($event)" />
       }
       @case ('text') {
@@ -84,7 +84,7 @@ const TAG_RE = /^[a-z][a-z0-9_]{1,30}$/;
         <ng-container [ngTemplateOutlet]="foot" />
       }
       @case ('link') {
-        <ecms-link-field [label]="label()" [value]="linkValue()" [required]="!!field().required" [missing]="missingBoth()" [readonly]="ctx().readonly"
+        <ecms-link-field [label]="label()" [value]="linkValue()" [required]="isRequired()" [missing]="missingBoth()" [readonly]="ctx().readonly"
                          [hint]="hint()" [error]="error()" [path]="key()" [testId]="testId()" (valueChange)="emit($event)" />
       }
       @case ('url') {
@@ -96,7 +96,7 @@ const TAG_RE = /^[a-z][a-z0-9_]{1,30}$/;
         <ng-container [ngTemplateOutlet]="foot" />
       }
       @case ('media') {
-        <ecms-media-field [label]="label()" [value]="mediaValue()" [required]="!!field().required" [readonly]="ctx().readonly" [hint]="hint()"
+        <ecms-media-field [label]="label()" [value]="mediaValue()" [required]="isRequired()" [readonly]="ctx().readonly" [hint]="hint()" [mediaKind]="field().mediaKind ?? 'image'"
                           [path]="key()" [testId]="testId()" (valueChange)="emit($event)" />
       }
       @case ('icon') {
@@ -224,7 +224,9 @@ const TAG_RE = /^[a-z][a-z0-9_]{1,30}$/;
               @if (isOpen(i)) {
                 <div class="item-body">
                   @for (f of itemFields(); track f.key) {
-                    <ecms-inspector-field [field]="f" [value]="asRecord(item)[f.key]" [path]="childPath(i, f.key)" [ctx]="ctx()" (fieldChange)="fieldChange.emit($event)" />
+                    @if (itemShown(f, item)) {
+                      <ecms-inspector-field [field]="f" [value]="asRecord(item)[f.key]" [path]="childPath(i, f.key)" [ctx]="ctx()" (fieldChange)="fieldChange.emit($event)" />
+                    }
                   }
                 </div>
               }
@@ -328,9 +330,15 @@ export class InspectorField {
     const own = c === 'list' || c === 'lines' ? this.ctx().issues.get(this.key()) : issueUnder(this.ctx().issues, this.key());
     return own ? this.i18n.t('cms.inspector.invalid') : null;
   });
+  /** the object the field sits in (the section's data, or a list item) — Phase 7's conditions read its siblings */
+  private readonly parentData = computed(() => (this.path().length > 1 ? getAt(this.ctx().data, this.path().slice(0, -1)) : this.ctx().data));
+  /** required by the catalog, or (Phase 7, BlockField.requiredWhen) while a sibling holds a value */
+  protected readonly isRequired = computed(() => blockFieldRequired(this.field(), this.parentData()));
+  /** Phase 7: a list item's field whose sibling condition holds (BlockField.when) */
+  protected readonly itemShown = (f: BlockField, item: unknown): boolean => blockWhenHolds(f.when, item);
   protected readonly missingBoth = computed(() => ({
-    ar: !!this.field().required && missingUnder(this.ctx().missing.ar, this.key()),
-    en: !!this.field().required && missingUnder(this.ctx().missing.en, this.key()),
+    ar: this.isRequired() && missingUnder(this.ctx().missing.ar, this.key()),
+    en: this.isRequired() && missingUnder(this.ctx().missing.en, this.key()),
   }));
 
   /* ------------------------------------------------------------------ the guardian's consent (center blocks) */

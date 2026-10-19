@@ -1,0 +1,336 @@
+/**
+ * The four ad landing pages (Phase 7, P7-E, docs/PHASE7-PLAN.md §E): the destinations of the campaigns, each focused on
+ * one benefit — `/p/whatsapp-messages`, `/p/attendance-reception`, `/p/fees-receipts`, `/p/center-website` — with the
+ * copy of docs/design/copy/landing.md (which mirrors this file).
+ *
+ * Page kind `landing` (site-kit's bare header: the brand, the language switch and the trial CTA; the minimal footer)
+ * and NOINDEX, like every new landing page: an ad's destination, never a search result (the feature pages are).
+ * A landing page: `hero` (`mockup` with the benefit's HTML mock screen: the LCP stays text and CSS), `stats` (`facts`,
+ * four proof points), the inline demo form (`lead-form` `demo`, `#demo`: its aside carries the sales WhatsApp and
+ * «أو ابدأ تجربتك المجانية»), the real screens (`feature-rows`, one section per language as on the feature pages, with a
+ * loop clip on the Arabic page), `faq` (three or four questions), `cta-band` (the trial, the form, the WhatsApp line). Every
+ * claim is a feature page's (Phase 6 checked, P7-E rechecked): no price is written (the plan's price is on /pricing),
+ * no customer, count or timing that the code does not make true.
+ */
+import type { SiteSection } from '@ecms/shared';
+import { NEW_BADGE, START_TRIAL, ctaBand, l, link, noText, pageHero, qa, section, seo } from '../kit.js';
+import { withMedia } from '../media/resolve.js';
+import type { SeedMedia } from '../media/types.js';
+import type { SeedPage } from '../types.js';
+import type { ShotRow } from './feature-shots.js';
+
+type Pair = [string, string];
+type Quad = [string, string, string, string];
+
+interface LandingCopy {
+  slug: string;
+  /** the section-id prefix (`l` + a short name) */
+  key: string;
+  name: Pair;
+  eyebrow: Pair;
+  title: Pair;
+  lead: Pair;
+  mock: 'wa-status' | 'attendance' | 'student-account' | 'center-site';
+  facts: [string, string, string, string][];
+  shotsTitle: Pair;
+  rows: ShotRow[];
+  formTitle: Pair;
+  formText: Pair;
+  faq: Quad[];
+  ctaTitle: Pair;
+  seo: Quad;
+}
+
+/** «احجز عرضًا توضيحيًا» to the page's own form */
+const DEMO_HERE = () => link('احجز عرضًا توضيحيًا', 'Book a demo', '#demo');
+
+const PRICE_QA: Quad = [
+  'كم تكلفة ECMS Pro؟',
+  'باقة واحدة بكل المزايا بسعر ثابت شامل ضريبة القيمة المضافة، ادفعها شهريًا أو سنويًا عبر فوري. تجد السعر في صفحة [الأسعار](/pricing)، وتبدأ بتجربة مجانية لمدة 14 يومًا دون بيانات دفع.',
+  'How much does ECMS Pro cost?',
+  'One plan with every feature at a flat price including VAT, paid monthly or yearly through Fawry. The price is on the [pricing page](/pricing), and you start with a 14-day free trial with no payment details.',
+];
+
+const LANDINGS: LandingCopy[] = [
+  {
+    slug: 'whatsapp-messages', key: 'lwa', mock: 'wa-status',
+    name: ['رسائل واتساب لأولياء الأمور', 'WhatsApp messages to parents'],
+    eyebrow: ['واتساب للأعمال من رقم مركزك', 'WhatsApp Business from your number'],
+    title: ['رسالة الغياب من رقم مركزك، بضغطة واحدة', 'The absence message from your center’s number, in one tap'],
+    lead: ['اربط رقم مركزك على واتساب للأعمال، فتُرسل رسائل الغياب والمستحقات والدرجات من رقم المركز مباشرة، بحالة التسليم والقراءة، وتصل ردود أولياء الأمور إلى صندوق واحد يراه فريقك.',
+      'Connect your center’s WhatsApp Business number: absence, fees and marks messages leave from the center’s number, with delivered and read ticks, and parents’ replies reach one inbox your team shares.'],
+    facts: [
+      ['بضغطة واحدة', 'تُرسل الرسالة من رقم المركز دون فتح واتساب على جهاز الموظف.', 'One tap', 'The message leaves from the center’s number without opening WhatsApp on the staff member’s device.'],
+      ['تم التسليم، تمت القراءة', 'حالة كل رسالة بجوار اسم الطالب.', 'Delivered, then read', 'Every message’s status beside the student’s name.'],
+      ['تلقائيًا إن أردت', 'رسائل الغياب والدرجات ونتائج الاختبارات بعد الحفظ أو النشر.', 'Automatic, if you want', 'Absence, marks and exam-result messages once they are saved or published.'],
+      ['دون رسوم على الرسائل', 'لا يضيف ECMS Pro أي رسوم، وتحاسب Meta مركزك على رسائل القوالب.', 'No fee per message', 'ECMS Pro adds no fee; Meta charges your center for template messages.'],
+    ],
+    shotsTitle: ['من الكشف إلى هاتف ولي الأمر', 'From the register to the parent’s phone'],
+    rows: [
+      {
+        shot: 'feat.whatsapp-business.ticks', device: 'desk', path: '/admin/attendance/409', clip: 'clip.absence-send',
+        title: ['من الكشف إلى «تمت القراءة»', 'From the register to “Read”'],
+        text: ['تُرسل رسالة الغياب من رقم المركز مباشرة من كشف الحصة، وتظهر حالتها بجوار الطالب: تم الإرسال، ثم تم التسليم، ثم تمت القراءة.',
+          'The absence message leaves from the center’s number straight from the session register, and its status shows beside the student: sent, then delivered, then read.'],
+      },
+      {
+        shot: 'feat.reminders.absences', device: 'desk', path: '/admin/reminders',
+        title: ['كل الغائبين في صفحة واحدة', 'Every absent student on one page'],
+        text: ['صفحة «رسائل واتساب» تعرض الغائبين في كل يوم والطلاب المستحق عليهم، ومع كل صف رسالة رسمية جاهزة، و«إرسال إلى التالي» يمرّ على الجميع.',
+          'The “WhatsApp reminders” page lists each day’s absences and the students who owe money, each with a formal message ready, and “Send the next one” walks through everyone.'],
+      },
+      {
+        shot: 'feat.whatsapp-chat.absence-reply', device: 'desk', path: '/admin/chat/11', clip: 'clip.chat-reply',
+        title: ['الردود في صندوق واحد', 'Replies in one inbox'],
+        text: ['حين يرد ولي الأمر، يصل رده إلى «محادثات واتساب» ومعه الطالب المرتبط بالرقم، فيرد فريقك من رقم المركز، لا من هاتف شخصي.',
+          'When a parent answers, the reply reaches “WhatsApp chats” with the student linked to the number, and your team answers from the center’s number, not a personal phone.'],
+      },
+    ],
+    formTitle: ['شاهد الرسائل تخرج من رقم مركزك', 'See messages leave from your center’s number'],
+    formText: ['احجز عرضًا توضيحيًا مجانيًا لمدة 30 دقيقة: نعرض عليك الإرسال من رقم المركز وحالاته والمحادثات، ونساعدك على ربط رقمك.',
+      'Book a free 30-minute demo: we show you sending from the center’s number, its ticks and the chats, and help you connect your number.'],
+    faq: [
+      ['هل أحتاج إلى رقم جديد؟', 'تحتاج إلى رقم لا يعمل حاليًا على تطبيق واتساب أو واتساب للأعمال في الهاتف. يمكنك استخدام رقمك الحالي بعد حذف حسابه من التطبيق، أو استخدام رقم جديد.',
+        'Do I need a new number?', 'You need a number that is not currently on the WhatsApp or WhatsApp Business phone app. You can use your current number after deleting its account from the app, or use a new one.'],
+      ['من يدفع تكلفة الرسائل؟', 'تحاسب Meta مركزك مباشرةً على رسائل القوالب حسب أسعارها، من وسيلة الدفع في حساب واتساب للأعمال الخاص بمركزك. ولا يضيف ECMS Pro أي رسوم على الرسائل.',
+        'Who pays for the messages?', 'Meta charges your center directly for template messages at its own prices, through the payment method on your center’s WhatsApp Business account. ECMS Pro adds no fee for messages.'],
+      ['ماذا لو لم أربط رقمي؟', 'يعمل كل شيء كما هو: تفتح الضغطة محادثة واتساب من جهاز الموظف والرسالة مكتوبة، ويُسجَّل كل ما أُرسل.',
+        'What if I do not connect my number?', 'Everything works as it does today: the tap opens a WhatsApp chat on the staff member’s device with the message written, and every message is logged.'],
+      PRICE_QA,
+    ],
+    ctaTitle: ['أرسل رسالة الغياب الأولى من رقم مركزك', 'Send your first absence message from your center’s number'],
+    seo: ['رسائل واتساب لأولياء الأمور من رقم المركز', 'أرسل رسائل الغياب والمستحقات والدرجات لأولياء الأمور من رقم مركزك على واتساب للأعمال، بحالة التسليم والقراءة، بضغطة واحدة أو تلقائيًا.',
+      'WhatsApp messages to parents, from your number', 'Send absence, fees and marks messages to parents from your center’s WhatsApp Business number, with delivered and read ticks, in one tap or automatically.'],
+  },
+  {
+    slug: 'attendance-reception', key: 'latt', mock: 'attendance',
+    name: ['الحضور والاستقبال', 'Attendance and the front desk'],
+    eyebrow: ['الحضور بالبطاقة وشاشة الاستقبال', 'Card attendance and the reception screen'],
+    title: ['الحضور في أقل من دقيقة، والإيصال في ثوانٍ', 'Attendance in under a minute, the receipt in seconds'],
+    lead: ['امسح بطاقة الطالب في كشف الحصة أو عند الباب فيُسجَّل حضوره، وحصّل الرسوم من شاشة الاستقبال واطبع إيصالًا حراريًا مرقّمًا، دون دفاتر ودون انتظار عند الباب.',
+      'Scan the student’s card on the session register or at the door to check them in, and collect fees at the reception screen with a numbered thermal receipt, with no notebooks and no waiting at the door.'],
+    facts: [
+      ['مسح البطاقة', 'يسجّل الحضور في الكشف، أو على جهاز الحضور الذاتي عند الباب.', 'A card scan', 'Checks the student in on the register, or on the self check-in device at the door.'],
+      ['أربع حالات بالأرقام', 'حاضر ومتأخر وبعذر وغائب بالأرقام 1 إلى 4 من لوحة المفاتيح.', 'Four statuses, four keys', 'Present, late, excused or absent with keys 1 to 4.'],
+      ['إيصال حراري مرقّم', '80 مم أو 58 مم أو A5، برمز QR يفتحه ولي الأمر على هاتفه.', 'A numbered thermal receipt', '80 mm, 58 mm or A5, with a QR code parents open on their phone.'],
+      ['ملخص اليوم', 'ما حصّله كل موظف حسب طريقة الدفع، جاهز للطباعة عند الإغلاق.', 'Today’s summary', 'What each staff member collected by payment method, ready to print at closing.'],
+    ],
+    shotsTitle: ['من الباب إلى الإيصال', 'From the door to the receipt'],
+    rows: [
+      {
+        shot: 'feat.reception.card', device: 'desk', path: '/pos', clip: 'clip.reception-collect',
+        title: ['التحصيل من بطاقة الطالب', 'Collecting from the student’s card'],
+        text: ['يمسح الموظف البطاقة، فتظهر المستحقات الآن والمتأخرات والرصيد، ثم مبلغ سريع وطريقة الدفع و«تحصيل وطباعة».',
+          'Staff scan the card to see what is due now, overdue amounts and credit, then a quick amount, the method and “Collect & print”.'],
+      },
+      {
+        shot: 'feat.attendance.sheet', device: 'desk', path: '/admin/attendance/412',
+        title: ['كشف الحصة', 'The session register'],
+        text: ['حاضر ومتأخر وبعذر وغائب لكل طالب، ومسح البطاقة أو كتابة الكود، و«الكل حاضر» و«الباقون غائبون»، والتعديلات تُحفظ تلقائيًا.',
+          'Present, late, excused or absent for every student, a card scan or the code, “All present” and “Rest absent”, and changes save automatically.'],
+      },
+      {
+        shot: 'feat.attendance.kiosk', device: 'desk', path: '/kiosk',
+        title: ['الحضور الذاتي عند الباب', 'Self check-in at the door'],
+        text: ['يمسح الطالب بطاقته بنفسه، فيرحّب به الجهاز ويسجّل حضوره في حصته الحالية، دون أن يعرض أي مبالغ أو درجات.',
+          'Students scan their own card: the device greets them and checks them in to their current session, showing no amounts or marks.'],
+      },
+      {
+        shot: 'feat.reception.summary', device: 'desk', path: '/pos',
+        title: ['ملخص اليوم عند الإغلاق', 'Today’s summary at closing'],
+        text: ['المحصَّل والمسترد والصافي حسب طريقة الدفع، وكل إيصال برقمه ووقته، ثم «طباعة» ليوقّع المستلم.',
+          'Collected, refunded and net by payment method, every receipt with its number and time, then “Print” for the receiver to sign.'],
+      },
+    ],
+    formTitle: ['شاهد يوم الاستقبال في مركزك', 'See your front desk’s day'],
+    formText: ['احجز عرضًا توضيحيًا مجانيًا لمدة 30 دقيقة: نعرض عليك الكشف ومسح البطاقة وشاشة الاستقبال والإيصال الحراري، ونساعدك على تجهيز أجهزتك.',
+      'Book a free 30-minute demo: we show you the register, card scans, the reception screen and the thermal receipt, and help you set up your devices.'],
+    faq: [
+      ['هل أحتاج إلى قارئ رموز؟', 'لا. يمكنك كتابة الكود أو اختيار الحالة بالضغط، والقارئ يجعل المسح أسرع.',
+        'Do I need a scanner?', 'No. You can type the code or tap the status; a scanner just makes it faster.'],
+      ['هل أحتاج إلى طابعة حرارية؟', 'لا. يُطبع الإيصال على ورق A5 بطابعة عادية أيضًا، والطابعة الحرارية 80 مم أو 58 مم أسرع عند الاستقبال.',
+        'Do I need a thermal printer?', 'No. Receipts also print on A5 paper on an office printer; an 80 mm or 58 mm thermal printer is faster at the front desk.'],
+      ['ماذا لو انقطع الاتصال أثناء التحصيل؟', 'تحتفظ الشاشة بالعملية حتى تتأكد من تسجيلها، فلا تُسجَّل الدفعة مرتين.',
+        'What if the connection drops while collecting?', 'The screen keeps the payment until it confirms it was recorded, so it is never recorded twice.'],
+      PRICE_QA,
+    ],
+    ctaTitle: ['جرّب الحضور بالبطاقة وشاشة الاستقبال في مركزك', 'Try card attendance and the reception screen at your center'],
+    seo: ['الحضور بالبطاقة والتحصيل بالإيصال الحراري', 'سجّل حضور الحصة بمسح بطاقة الطالب أو على جهاز الحضور الذاتي، وحصّل الرسوم واطبع إيصالًا حراريًا مرقّمًا من شاشة الاستقبال.',
+      'Card attendance and thermal receipts', 'Take attendance with a card scan or a self check-in device, and collect fees with a numbered thermal receipt at the reception screen.'],
+  },
+  {
+    slug: 'fees-receipts', key: 'lfee', mock: 'student-account',
+    name: ['الرسوم والإيصالات', 'Fees and receipts'],
+    eyebrow: ['التحصيل والمتأخرات', 'Payments and overdue amounts'],
+    title: ['اعرف مَن عليه رسوم في كل لحظة', 'Know who owes what, at any moment'],
+    lead: ['خطة دفع لكل اشتراك، وشهور تُضاف وحدها، ومتأخرات تراها على الصفحة الرئيسية، وإيصال حراري مرقّم برمز QR، ورسالة المستحقات إلى ولي الأمر بضغطة.',
+      'A payment plan per enrollment, months added on their own, overdue amounts on the home page, a numbered thermal receipt with a QR code, and the fees message to the parent in one tap.'],
+    facts: [
+      ['الشهور تُضاف وحدها', 'يُضاف مستحق كل شهر في بدايته، وتُخصم الزيادة من الشهور القادمة.', 'Months add themselves', 'Each month’s fee is added at its start, and overpayments go to the coming months.'],
+      ['المتأخرات أمامك', 'على الصفحة الرئيسية وفي قائمة المستحقات، مع ملخص يومي بها.', 'Overdue amounts in view', 'On the home page and the dues list, with a daily summary.'],
+      ['إيصال لكل دفعة', 'مرقّم ومطبوع فورًا، برمز QR يفتح نسخته على الهاتف.', 'A receipt for every payment', 'Numbered and printed at once, with a QR code that opens a copy on a phone.'],
+      ['المدرس لا يرى المبالغ', 'لا تظهر المستحقات ولا المدفوعات للمدرس في أي شاشة.', 'Teachers never see money', 'Dues and payments never show to a teacher, on any screen.'],
+    ],
+    shotsTitle: ['المال بوضوح', 'Money, clearly'],
+    rows: [
+      {
+        shot: 'feat.reception.card', device: 'desk', path: '/pos', clip: 'clip.reception-collect',
+        title: ['التحصيل في ثوانٍ', 'Collect in seconds'],
+        text: ['امسح بطاقة الطالب، واختر المبلغ وطريقة الدفع، ثم «تحصيل وطباعة»: يُطبع الإيصال ويظهر رقمه.',
+          'Scan the student’s card, pick the amount and the method, then “Collect & print”: the receipt prints and its number shows.'],
+      },
+      {
+        shot: 'feat.payments.student', device: 'desk', path: '/admin/m/student/37',
+        title: ['حساب الطالب في صفحة واحدة', 'A student’s account on one page'],
+        text: ['المستحق حتى اليوم والمتأخرات والرصيد والاستحقاق القادم، وخطة الدفع لكل اشتراك، والأقساط بحالاتها، وسجل المدفوعات.',
+          'Due until today, overdue, credit and the next due date, the payment plan of each enrollment, the installments with their status and the payment history.'],
+      },
+      {
+        shot: 'feat.payments.overdue', device: 'desk', path: '/admin/m/student',
+        title: ['المتأخرون في السداد', 'Who is behind on fees'],
+        text: ['تصفية واحدة تعرض الطلاب المتأخرين في السداد، ومع كل طالب المستحق عليه، ويمكنك تصدير القائمة كما تراها.',
+          'One filter lists the students behind on their fees, each with what they owe, and you can export the list as you see it.'],
+      },
+      {
+        shot: 'feat.reminders.dues', device: 'desk', path: '/admin/reminders',
+        title: ['رسالة المستحقات بضغطة', 'The fees message in one tap'],
+        text: ['رسالة رسمية جاهزة إلى ولي أمر كل طالب مستحق عليه، والمبلغ في نصها، و«إرسال إلى التالي» يمرّ على الجميع.',
+          'A formal message ready for the parent of every student who owes money, with the amount in it, and “Send the next one” walks through everyone.'],
+      },
+    ],
+    formTitle: ['شاهد حسابات مركزك واضحة', 'See your center’s money, clearly'],
+    formText: ['احجز عرضًا توضيحيًا مجانيًا لمدة 30 دقيقة: نعرض عليك خطط الدفع والأقساط والمتأخرات والإيصالات، ونساعدك على نقل بيانات طلابك.',
+      'Book a free 30-minute demo: we show you payment plans, installments, overdue amounts and receipts, and help you bring your students’ data over.'],
+    faq: [
+      ['هل يمكن التقسيط؟', 'نعم: اشتراك شهري، أو بالحصة، أو الدورة كاملة، أو تقسيط على دفعات، مع رسوم التسجيل والخصم ويوم الاستحقاق.',
+        'Can students pay in installments?', 'Yes: monthly, per session, full course or installments, with a registration fee, discounts and a due day.'],
+      ['هل يمكن إلغاء دفعة سُجِّلت بالخطأ؟', 'نعم، بإلغاء الدفعة، ويبقى أثرها في السجل.', 'Can I cancel a payment recorded by mistake?', 'Yes, by voiding it; the record keeps a trace.'],
+      ['هل يمكن الاسترداد؟', 'نعم، من رصيد الطالب أو من بنود مدفوعة تختارها، مع مبلغ مستقطع اختياري وإيصال استرداد مرقّم. ورسوم التسجيل لا تُسترد.',
+        'Can I refund a student?', 'Yes, from the student’s credit or from paid items you pick, with an optional deduction and a numbered refund voucher. Registration fees are not refunded.'],
+      PRICE_QA,
+    ],
+    ctaTitle: ['جرّب التحصيل والإيصالات في مركزك', 'Try payments and receipts at your center'],
+    seo: ['تحصيل الرسوم والإيصالات والمتأخرات', 'خطط دفع وأقساط وشهور تُضاف تلقائيًا، ومتأخرات محسوبة لكل طالب، وإيصال حراري مرقّم برمز QR، ورسالة المستحقات لولي الأمر بضغطة.',
+      'Fees, receipts and overdue amounts', 'Payment plans, installments, months added automatically, overdue amounts per student, numbered thermal receipts and the fees message in one tap.'],
+  },
+  {
+    slug: 'center-website', key: 'lweb', mock: 'center-site',
+    name: ['موقع المركز', 'Center website'],
+    eyebrow: ['جديد: موقع المركز', 'New: the center website'],
+    title: ['موقع لمركزك من بيانات النظام', 'A website for your center, from your data'],
+    lead: ['موقع عام بأربعة تصاميم، بالعربية والإنجليزية، على رابط مركزك أو نطاقك الخاص. تتحدث مواعيد المجموعات وحدها، وتصل طلبات الالتحاق إليك، والموقع مشمول في الباقة دون رسوم إضافية.',
+      'A public site in four designs, in Arabic and English, on your center’s address or your own domain. Course times update by themselves, inquiries reach you, and the site is included in the plan with no extra fee.'],
+    facts: [
+      ['من بياناتك', 'صفحات الموقع المبدئي تُنشأ مسودات من اسم المركز وشعاره وأرقامه.', 'From your data', 'The starter pages are drafted from the center’s name, logo and phones.'],
+      ['4 تصاميم', 'إشارة، وأكاديمي، ونضارة، وهادئ، بالألوان والخط اللذين تختارهما.', '4 designs', 'Signal, Academic, Fresh and Minimal, in the colors and font you choose.'],
+      ['مواعيد تتحدث وحدها', 'المجموعات المنشورة تأخذ مواعيدها ومدرسها وصفها من النظام.', 'Times that update', 'Published groups take their times, teacher and grade from the system.'],
+      ['طلبات الالتحاق', 'كل طلب من نموذج الموقع يصل إليك، وتسجّل صاحبه طالبًا بضغطة.', 'Inquiries', 'Every request from the site’s form reaches you, and you register the sender in one tap.'],
+    ],
+    shotsTitle: ['كما يراه الزوار، وكما تحرره أنت', 'As visitors see it, and as you edit it'],
+    rows: [
+      {
+        shot: 'feat.center-website.public', device: 'desk', path: '',
+        title: ['موقع مركزك كما يراه الزوار', 'Your center’s site as visitors see it'],
+        text: ['تصميم «أكاديمي» باسم المركز وشعاره، وزرا «سجّل الآن» و«تعرّف على المجموعات»، والمجموعات المتاحة بمواعيدها.',
+          'The “Academic” design with the center’s name and logo, the “Register now” and “See the courses” buttons, and the courses available with their times.'],
+      },
+      {
+        shot: 'feat.center-website.editor', device: 'desk', path: '/admin/settings/website/pages/3', clip: 'clip.website-publish',
+        title: ['تحرير ونشر بنفسك', 'Edit and publish yourself'],
+        text: ['اختر قسمًا وعدّله بجوار معاينة حية، ثم اضغط «نشر» فيظهر التعديل للزوار.',
+          'Pick a section and edit it beside a live preview, then press “Publish” and visitors see the change.'],
+      },
+      {
+        shot: 'feat.center-website.courses', device: 'desk', path: '/courses',
+        title: ['المجموعات ومواعيدها', 'Courses and their times'],
+        text: ['صفحة المجموعات الدراسية تأخذ المادة والصف والمدرس والمواعيد من النظام، وتعرض الرسوم إن أردت، وحالة الأماكن دون أعداد.',
+          'The courses page takes the subject, grade, teacher and times from the system, shows the fee if you want, and the seat status without numbers.'],
+      },
+      {
+        shot: 'feat.center-website.public', device: 'phone',
+        title: ['على هاتف ولي الأمر', 'On a parent’s phone'],
+        text: ['الموقع نفسه على الهاتف، بقائمة مختصرة وزر «سجّل الآن».', 'The same site on a phone, with a compact menu and the “Register now” button.'],
+      },
+    ],
+    formTitle: ['شاهد موقع مركزك قبل أن تنشره', 'See your center’s site before you publish it'],
+    formText: ['احجز عرضًا توضيحيًا مجانيًا لمدة 30 دقيقة: نعرض عليك التصاميم والصفحات والنشر وطلبات الالتحاق، ونساعدك على تجهيز موقعك.',
+      'Book a free 30-minute demo: we show you the designs, the pages, publishing and the inquiries, and help you prepare your site.'],
+    faq: [
+      ['هل يعمل الموقع على نطاقي الخاص؟', 'نعم. أضف نطاقك وتحقق منه من «إعدادات المركز» ← «النطاق»، ثم اجعله النطاق الأساسي للموقع. ويبقى رابط المركز يعمل دائمًا.',
+        'Can the site run on my own domain?', 'Yes. Add and verify your domain under “Center settings” → “Domain”, then make it the website’s main domain. The center address keeps working.'],
+      ['هل تظهر أسماء الطلاب أو صورهم؟', 'لا تظهر أسماء الطلاب ولا القاعات ولا الأعداد، ولا تُنشر صورة طالب قبل تأكيد موافقة ولي الأمر، ولا صورة مدرس دون موافقته.',
+        'Do students’ names or photos show?', 'Students’ names, rooms and numbers never show; a student’s photo is never published before the guardian’s consent is confirmed, nor a teacher’s photo without their consent.'],
+      ['هل للموقع رسوم إضافية؟', 'لا، الموقع مشمول في الباقة.', 'Is there an extra fee for the website?', 'No, the website is included in the plan.'],
+      PRICE_QA,
+    ],
+    ctaTitle: ['أنشئ موقع مركزك اليوم', 'Build your center’s website today'],
+    seo: ['موقع لمركزك بمواعيد المجموعات ونموذج تسجيل', 'موقع عام لمركزك من بيانات النظام: المجموعات ومواعيدها والمدرسون ونموذج تسجيل، بأربعة تصاميم وبالعربية والإنجليزية، مشمول في الباقة.',
+      'A website for your center, with sign-ups', 'A public site built from your data: courses and times, teachers and a sign-up form, in four designs, in Arabic and English, included in the plan.'],
+  },
+];
+
+const HIDDEN_IN: Record<'ar' | 'en', { ar: boolean; en: boolean }> = { ar: { ar: false, en: true }, en: { ar: true, en: false } };
+
+function shotsOf(c: LandingCopy, m: SeedMedia): SiteSection[] {
+  return (['ar', 'en'] as const).flatMap((lang) => {
+    const items = c.rows.flatMap((r) => {
+      const still = m.ref(`${r.shot}.${r.device}.${lang}`);
+      if (!still) return [];
+      const clip = lang === 'ar' && r.clip ? m.ref(`${r.clip}.${r.device}.ar`) : null;
+      const poster = clip ? m.ref(`${r.clip}.poster.${r.device}.ar`) : null;
+      return [{
+        title: l(...r.title), text: l(...r.text), bullets: [], mock: null, link: null, before: noText(),
+        media: poster ?? still, clip, frame: r.device === 'phone' ? 'phone' as const : 'browser' as const, framePath: r.device === 'phone' ? null : r.path || null,
+      }];
+    });
+    return items.length ? [section(`${c.key}shots${lang}`, 'feature-rows', 'alternate', { title: l(...c.shotsTitle), subtitle: noText(), items },
+      { band: 'paper', hidden: HIDDEN_IN[lang] })] : [];
+  });
+}
+
+function landingPage(c: LandingCopy): SeedPage {
+  const id = (s: string) => `${c.key}${s}`;
+  const build = (m: SeedMedia) => {
+    const shots = shotsOf(c, m);
+    const sections: SiteSection[] = [
+      section(id('hero'), 'hero', 'mockup', {
+        ...pageHero(l(...c.title), l(...c.lead), START_TRIAL(), DEMO_HERE(), c.slug === 'center-website' ? NEW_BADGE() : l(...c.eyebrow)),
+        mock: c.mock,
+        badges: [
+          { icon: 'circle-check', text: l('14 يومًا مجانًا بكل المزايا', '14 days free, every feature') },
+          { icon: 'circle-check', text: l('دون بيانات دفع', 'No payment details') },
+          { icon: 'circle-check', text: l('بالعربية والإنجليزية', 'Arabic and English') },
+        ],
+      }, { band: 'paper' }),
+      section(id('facts'), 'stats', 'facts', {
+        title: l(...c.name), items: [], facts: c.facts.map(([ta, xa, te, xe]) => ({ title: l(ta, te), text: l(xa, xe) })),
+      }, { band: 'paper' }),
+      // the form before the screens: their pictures then sit beyond a phone's first screens, so the hero's text stays
+      // the page's first paint (Lighthouse LCP / TBT), and the visitor meets the form early
+      section(id('demo'), 'lead-form', 'split', {
+        form: 'demo', title: l(...c.formTitle), text: l(...c.formText), submitLabel: l('إرسال الطلب', 'Send request'),
+        successText: l('سيتواصل معك فريق المبيعات على رقم {{phone}} لتحديد موعد العرض.', 'Our sales team will call {{phone}} to arrange your demo.'),
+      }, { band: 'white', anchor: 'demo' }),
+      ...shots,
+      section(id('faq'), 'faq', 'accordion', {
+        title: l('الأسئلة الشائعة', 'Frequently asked questions'), items: c.faq.map(([qA, aA, qE, aE]) => qa(qA, aA, qE, aE)), jsonLd: true, more: null,
+      }, { band: shots.length ? 'white' : 'paper' }),
+      section(id('cta'), 'cta-band', 'contrast', ctaBand(
+        l(...c.ctaTitle), l('تجربة مجانية لمدة 14 يومًا بكل المزايا، دون بيانات دفع.', 'A 14-day free trial with every feature, no payment details.'), START_TRIAL(), DEMO_HERE(),
+      )),
+    ];
+    // a new landing page is noindex (newPageDoc('landing')): an ad's destination, never a search result
+    return { sections, seo: { ...seo(...c.seo, true), ogImageMediaId: m.optional(`og.landing.${c.slug}`)?.mediaId ?? null } };
+  };
+  return {
+    slug: `p/${c.slug}`,
+    kind: 'landing',
+    title: l(...c.name),
+    nav: { header: false, footer: false, order: 40 },
+    langs: ['ar', 'en'],
+    legalVersion: null,
+    ...withMedia(build),
+  };
+}
+
+export const LANDING_PAGES: SeedPage[] = LANDINGS.map(landingPage);

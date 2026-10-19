@@ -1,6 +1,6 @@
 {
   "id": "5c1d22a8-b83a-49a2-86c4-36af88bd4892",
-  "prevId": "b0f148d5-5e86-4993-b75a-cd3b5a3c8a63",
+  "prevId": "2b5b1ddd-4cd6-4fb1-8976-0857552602a9",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -347,10 +347,43 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'image'"
+        },
+        "duration_ms": {
+          "name": "duration_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "poster_media_id": {
+          "name": "poster_media_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},
-      "foreignKeys": {},
+      "foreignKeys": {
+        "cms_media_poster_media_id_cms_media_id_fk": {
+          "name": "cms_media_poster_media_id_cms_media_id_fk",
+          "tableFrom": "cms_media",
+          "tableTo": "cms_media",
+          "columnsFrom": [
+            "poster_media_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "cms_media_sha256_unique": {
@@ -365,11 +398,23 @@
       "checkConstraints": {
         "cms_media_mime_chk": {
           "name": "cms_media_mime_chk",
-          "value": "\"cms_media\".\"mime\" in ('image/png','image/jpeg','image/webp')"
+          "value": "\"cms_media\".\"mime\" in ('image/png','image/jpeg','image/webp','video/mp4')"
         },
         "cms_media_source_chk": {
           "name": "cms_media_source_chk",
-          "value": "\"cms_media\".\"source\" in ('upload','youtube_poster')"
+          "value": "\"cms_media\".\"source\" in ('upload','youtube_poster','cms_sync')"
+        },
+        "cms_media_kind_chk": {
+          "name": "cms_media_kind_chk",
+          "value": "\"cms_media\".\"kind\" in ('image','video')"
+        },
+        "cms_media_kind_mime_chk": {
+          "name": "cms_media_kind_mime_chk",
+          "value": "(\"cms_media\".\"kind\" = 'image') = (\"cms_media\".\"mime\" like 'image/%')"
+        },
+        "cms_media_video_chk": {
+          "name": "cms_media_video_chk",
+          "value": "(\"cms_media\".\"kind\" = 'video') = (\"cms_media\".\"duration_ms\" is not null) and (\"cms_media\".\"duration_ms\" is null or \"cms_media\".\"duration_ms\" > 0) and (\"cms_media\".\"poster_media_id\" is null or (\"cms_media\".\"kind\" = 'video' and \"cms_media\".\"poster_media_id\" <> \"cms_media\".\"id\"))"
         }
       },
       "isRLSEnabled": false
@@ -1013,7 +1058,7 @@
       "checkConstraints": {
         "cms_sync_state_kind_chk": {
           "name": "cms_sync_state_kind_chk",
-          "value": "\"cms_sync_state\".\"kind\" in ('page','global','post','category')"
+          "value": "\"cms_sync_state\".\"kind\" in ('page','global','post','category','media')"
         }
       },
       "isRLSEnabled": false

@@ -95,7 +95,7 @@ Category leads (one line under the category name; the names and slugs are in `he
 
 | Category | AR | EN |
 |---|---|---|
-| `getting-started` | إنشاء حسابك، وتجهيز بيانات المركز، واستيراد الطلاب. | Creating your account, setting up your center’s data and importing students. |
+| `getting-started` | إنشاء حسابك، والصفحة الرئيسية، والمجموعات ومواعيدها، واستيراد الطلاب. | Creating your account, the home page, groups and their schedules, and importing students. |
 | `attendance` | كشف الحصة، وجهاز الحضور الذاتي، وبطاقات الطلاب. | The session register, the self check-in device and student cards. |
 | `reception` | شاشة الاستقبال، والطابعة الحرارية، وقارئ الرموز، والإيصالات. | The reception screen, the thermal printer, the scanner and receipts. |
 | `payments` | خطط الدفع، والمستحقات، والرصيد، والاسترداد. | Payment plans, dues, credit and refunds. |
@@ -104,7 +104,7 @@ Category leads (one line under the category name; the names and slugs are in `he
 | `website` | إنشاء موقع المركز وتصميمه ونشره، وطلبات الالتحاق. | Building, designing and publishing your center’s website, and its inquiries. |
 | `portal` | تفعيل البوابة، ومن يدخلها، وما يظهر فيها، وروابط الدخول. | Turning the portal on, who signs in, what it shows and login links. |
 | `subscription` | الدفع عبر فوري، والفواتير، والتجديد، والإلغاء. | Paying with Fawry, invoices, renewals and cancelling. |
-| `admin` | المستخدمون والأدوار والصلاحيات، وربط المنصة التعليمية. | Users, roles and permissions, and the learning platform. |
+| `admin` | إعدادات المركز، والمستخدمون والأدوار، والإشعارات والإعلانات، وربط المنصة التعليمية. | Center settings, users and roles, notifications and announcements, and the learning platform. |
 
 ## Article page (`/help/:cat/:slug`)
 

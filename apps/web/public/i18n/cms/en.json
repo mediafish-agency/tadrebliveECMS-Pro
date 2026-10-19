@@ -209,7 +209,8 @@
       "header": "In the header menu",
       "footer": "In the footer",
       "both": "In the header menu and footer"
-    }
+    },
+    "landingHint": "An ad landing page starts hidden from search engines; you can change that in the page’s search settings."
   },
   "preview": {
     "title": "Page preview",
@@ -306,10 +307,22 @@
       "unsupported": "This file type is not supported. Use PNG, JPEG or WebP.",
       "unreadable": "Could not read the image. Try another file.",
       "too_large": "The image is too large. The limit is 30 MB.",
-      "too_detailed": "The image could not be compressed below 2 MB. Try a smaller or less detailed image."
+      "too_detailed": "The image could not be compressed below 2 MB. Try a smaller or less detailed image.",
+      "video_type": "This file type is not supported. Use an MP4 video (H.264).",
+      "video_too_large": "The video is larger than 10 MB. Compress or shorten it, then upload it again.",
+      "video_unreadable": "This browser cannot read the video. Export it as an MP4 (H.264) and try again.",
+      "video_refused": "The server did not accept the video: it must be an MP4 (H.264) with its index first, at most two minutes long and 1920 pixels wide."
     },
     "unused": "Not used",
-    "focalHintEdit": "Click the most important part of the image to keep it in view in thumbnails, or use the arrow keys. The share image was cropped at upload and does not change."
+    "focalHintEdit": "Click the most important part of the image to keep it in view in thumbnails, or use the arrow keys. The share image was cropped at upload and does not change.",
+    "uploadVideo": "Upload a video",
+    "uploadAny": "Upload images or a video",
+    "video": "Video",
+    "newVideoTitle": "New video: {{name}}",
+    "uploadedVideo": "Video uploaded",
+    "pickVideo": "Choose a video",
+    "pickVideoTitle": "Choose a video from the library",
+    "rulesVideo": "MP4 videos (H.264) up to 10 MB and two minutes are accepted too; their poster is captured from one of their frames when uploaded."
   },
   "seo": {
     "title": "Title in search results",
@@ -348,7 +361,12 @@
       "link_broken": "The link points to a page that does not exist",
       "link_unsafe": "Link not allowed. Use a link starting with https, mailto or tel, or a path starting with /",
       "seo_title_long": "The search title is longer than 60 characters",
-      "seo_description_long": "The search description is longer than 160 characters"
+      "seo_description_long": "The search description is longer than 160 characters",
+      "md_image_alt_missing": "An image in the text has no alt text",
+      "md_image_unknown": "An image in the text is not one of the library’s files",
+      "media_kind": "This field does not take this kind of file",
+      "video_loop_long": "The silent loop is longer than 20 seconds",
+      "video_loop_audio": "The silent loop has a sound track: choose a clip without sound"
     },
     "when": "When",
     "now": "Publish now",

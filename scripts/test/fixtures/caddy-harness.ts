@@ -81,8 +81,11 @@ export const SPA_CSP_MEDIA_SRC = "media-src 'self' blob:; ";
  * ECMS_MEDIA_ORIGIN is unset or empty (its `@spaCspPlain` branch): Release 0's plus `media-src 'self' blob:`.
  */
 export const SPA_CSP = SPA_CSP_RELEASE0.replace("img-src 'self' data: blob:; ", `img-src 'self' data: blob:; ${SPA_CSP_MEDIA_SRC}`);
-/** The SPA's CSP with the media CDN's origin in img-src (ECMS_MEDIA_ORIGIN set: the `@spaCspMedia` branch; Phase 5). */
-export const spaCspWith = (origin: string): string => SPA_CSP.replace("img-src 'self' data: blob:", `img-src 'self' data: blob: ${origin}`);
+/**
+ * The SPA's CSP with the media CDN's origin in img-src (ECMS_MEDIA_ORIGIN set: the `@spaCspMedia` branch; Phase 5) and,
+ * Phase 7 (P7-C), in media-src (the console plays the platform's MP4s from the CDN).
+ */
+export const spaCspWith = (origin: string): string => SPA_CSP.replace("img-src 'self' data: blob:", `img-src 'self' data: blob: ${origin}`).replace("media-src 'self' blob:", `media-src 'self' blob: ${origin}`);
 /** A snippet's `header @<matcher> [?]Content-Security-Policy "…"` value. */
 export function cspOf(text: string, matcher: string): string {
   const m = new RegExp(`^\\s*header @${matcher} \\??Content-Security-Policy "([^"]+)"$`, 'm').exec(text);

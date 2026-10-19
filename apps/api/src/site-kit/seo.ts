@@ -62,6 +62,8 @@ export function headSeo(ctx: RenderCtx, s: HeadSeo): SafeHtml {
     description ? html`<meta property="og:description" content="${description}">` : '',
     html`<meta property="og:url" content="${canonical}">`,
     html`<meta property="og:locale" content="${lang === 'ar' ? 'ar_EG' : 'en_US'}">`,
+    // Phase 7: the other language's locale, when the page is offered in both
+    s.alternates.ar && s.alternates.en ? html`<meta property="og:locale:alternate" content="${lang === 'ar' ? 'en_US' : 'ar_EG'}">` : '',
     og ? html`<meta property="og:image" content="${mediaUrl(ctx, og.path)}"><meta property="og:image:type" content="${OG_IMAGE.mime}"><meta property="og:image:width" content="${og.width}"><meta property="og:image:height" content="${og.height}">` : '',
     html`<meta name="twitter:card" content="${og ? 'summary_large_image' : 'summary'}">`,
     html`<meta name="twitter:title" content="${title}">`,

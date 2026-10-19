@@ -35,3 +35,13 @@ own labels (`public/i18n/**`), quoted with «» in Arabic and “” in English.
 | 14 | `14-portal.md` | portal | تفعيل بوابة الطلاب وأولياء الأمور | Turn on the student and guardian portal |
 | 15 | `15-whatsapp-chat.md` | messages | محادثات واتساب: الرد على أولياء الأمور من النظام | WhatsApp chats: answering parents from the system |
 | 16 | `16-subscription-and-payment.md` | subscription | اشتراك المركز والدفع عبر فوري | Your center’s subscription and paying with Fawry |
+| 17 | `17-groups-and-schedules.md` | getting-started | إعداد المجموعات والمواعيد | Set up groups and schedules |
+| 18 | `18-notifications.md` | admin | الإشعارات والإعلانات | Notifications and announcements |
+| 19 | `19-dashboard.md` | getting-started | الصفحة الرئيسية ومؤشراتها | The home page and its figures |
+| 20 | `20-center-settings.md` | admin | إعدادات المركز: الهوية والشعار والإيصال | Center settings: identity, logo and receipt |
+
+**Pictures (Phase 7):** every article shows the numbered screenshots of its steps (`help.<slug>.step<n>`, docs/SHOWCASE.md
+§3): the Arabic text the Arabic shots, the English text the English ones, each step's number the number on the shot's
+red ring. A figure is `![alt](media:<key> "browser: caption")` alone in its paragraph (`"phone: …"` for a phone shot, no
+frame for the signup's platform pages and the printed receipts); the alt says what the picture shows, the caption the
+step.

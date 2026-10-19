@@ -32,8 +32,12 @@ const PRICING_SLUG = 'pricing';
 describe('CSP (§1.6)', () => {
   it('is exactly the §1.6 policy; frame-src only for a video or map facade; the preview is a sandbox', () => {
     expect(buildCsp('site')).toBe(SITE_CSP);
-    expect(buildCsp('site', { video: true })).toBe(SITE_CSP.replace("frame-ancestors 'none'", "frame-src https://www.youtube-nocookie.com; frame-ancestors 'none'"));
-    expect(buildCsp('site', { video: true, map: true })).toContain('frame-src https://www.youtube-nocookie.com https://www.google.com;');
+    expect(buildCsp('site', { youtube: true })).toBe(SITE_CSP.replace("frame-ancestors 'none'", "frame-src https://www.youtube-nocookie.com; frame-ancestors 'none'"));
+    expect(buildCsp('site', { youtube: true, map: true })).toContain('frame-src https://www.youtube-nocookie.com https://www.google.com;');
+    // Phase 7: media-src only for a page with a self-hosted video file (with the media CDN's origin when there is one)
+    expect(buildCsp('site', { videoFile: true })).toBe(SITE_CSP.replace("font-src 'self'", "media-src 'self'; font-src 'self'"));
+    expect(buildCsp('site', { videoFile: true, mediaOrigin: 'https://cdn.example/' })).toContain("img-src 'self' data: https://cdn.example; media-src 'self' https://cdn.example; font-src 'self'");
+    expect(buildCsp('site', { mediaOrigin: 'https://cdn.example/' })).not.toContain('media-src');
     expect(buildCsp('preview')).toBe("sandbox allow-scripts allow-popups; frame-ancestors 'self'");
     // development over plain http only (a center page on http://<slug>.ecms.localhost): no upgrade
     expect(buildCsp('site', { plainHttp: true })).toBe(SITE_CSP.replace('; upgrade-insecure-requests', ''));

@@ -1,6 +1,7 @@
 /**
  * Structured data of the platform site (docs/SAAS-DESIGN.md §1.5): Organization, WebSite, SoftwareApplication with one
- * `Offer` per live EGP price (VAT included), FAQPage, BlogPosting and BreadcrumbList. Emitted as JSON data blocks
+ * `Offer` per live EGP price (VAT included), FAQPage, BlogPosting and BreadcrumbList; Phase 7 (docs/PHASE7-PLAN.md
+ * §C.3): BreadcrumbList on feature pages, Article on help articles, VideoObject for click-to-play videos. Emitted as JSON data blocks
  * (`<script type="application/ld+json">`, not executed: CSP-clean) with `<`, `>`, `&` and the line separators escaped,
  * so no text can close the element.
  */
@@ -95,6 +96,51 @@ export function blogPosting(ctx: RenderCtx, p: BlogPostingInput): Json {
     datePublished: p.datePublished, dateModified: p.dateModified ?? p.datePublished,
     author: p.author ? { '@type': 'Person', name: p.author } : { '@id': `${ctx.origin}/#org` }, publisher: { '@id': `${ctx.origin}/#org` },
     ...(p.image ? { image: p.image } : {}),
+  };
+}
+
+/** Phase 7: a help article (its image: the first figure of its body, as an absolute URL). */
+export interface ArticleInput {
+  url: string;
+  headline: string;
+  description: string;
+  datePublished: string;
+  dateModified: string | null;
+  image: string | null;
+}
+
+export function article(ctx: RenderCtx, a: ArticleInput): Json {
+  return {
+    '@type': 'Article', headline: a.headline, description: a.description, url: a.url, mainEntityOfPage: a.url, inLanguage: ctx.lang === 'ar' ? 'ar-EG' : 'en',
+    datePublished: a.datePublished, dateModified: a.dateModified ?? a.datePublished, author: { '@id': `${ctx.origin}/#org` }, publisher: { '@id': `${ctx.origin}/#org` },
+    ...(a.image ? { image: a.image } : {}),
+  };
+}
+
+/** Phase 7: a click-to-play video file (absolute URLs; the duration as ISO 8601, e.g. PT1M5S). */
+export interface VideoObjectInput {
+  name: string;
+  description: string;
+  thumbnailUrl: string;
+  contentUrl: string;
+  durationMs: number | null;
+  /** the page's published time (the preview has none: left out) */
+  uploadDate: string | null;
+  lang: 'ar' | 'en';
+}
+
+/** ISO 8601 duration of a length in ms (`PT6S`, `PT1M5S`). */
+export function isoDuration(ms: number): string {
+  const total = Math.max(1, Math.round(ms / 1000));
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `PT${m ? `${m}M` : ''}${s || !m ? `${s}S` : ''}`;
+}
+
+export function videoObject(v: VideoObjectInput): Json {
+  return {
+    '@type': 'VideoObject', name: v.name, description: v.description, thumbnailUrl: v.thumbnailUrl, contentUrl: v.contentUrl, inLanguage: v.lang === 'ar' ? 'ar-EG' : 'en',
+    ...(v.durationMs ? { duration: isoDuration(v.durationMs) } : {}), ...(v.uploadDate ? { uploadDate: v.uploadDate } : {}),
   };
 }
 
