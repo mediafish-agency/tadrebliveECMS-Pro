@@ -33,6 +33,7 @@ page's file (`home.md`, `pricing.md`, `signup.md`).
 | `help/*.md` | 20 help-center articles adapted from the real product, each step with its numbered screenshot (Phase 7) |
 | `blog/*.md` | 3 launch posts and 3 Phase 6 posts (WhatsApp Business, the center website, the guardian portal) |
 | `legal/*.md` | DRAFT terms, privacy, refund and cookie policies, **for legal review** |
+| `drafts/*.md` | Phase 7 (P7-E), **مسودة للمراجعة القانونية**, not in the seed: consent v2, cookie policy v2, privacy policy v2 (Google Analytics, Google Ads, Meta, TikTok) and the home trust card v2; the lead publishes them at R5, before the browser tags go on |
 
 ## Conventions
 
