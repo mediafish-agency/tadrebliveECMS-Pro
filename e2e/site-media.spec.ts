@@ -120,7 +120,9 @@ test('without JS: the native player, nothing fetched before play; media-src only
   await expect(page.locator('.vid-toggle')).toBeHidden();
   expect(w.requests.filter((r) => r.url.endsWith('.mp4')), 'no video byte before play').toEqual([]);
   await ctx.close();
-  for (const other of ['/', '/pricing', '/en/features/reception']) {
+  // pages without a video (P7-E: the Arabic home and the Arabic feature pages loop the showcase's clips; their English
+  // pages, the pricing page, do not)
+  for (const other of ['/en', '/pricing', '/en/features/reception']) {
     const csp = (await request.get(`${DOOR.url}${other}`)).headers()['content-security-policy'] ?? '';
     expect(csp, other).not.toContain('media-src');
   }
