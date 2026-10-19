@@ -1,0 +1,65 @@
+﻿campaign,ad_group,lang,keyword,match_type,editor_format,colloquial,final_url_path
+p7_leads_intent_202611,software,ar,برنامج سنتر,exact,[برنامج سنتر],yes,/
+p7_leads_intent_202611,software,ar,برنامج سنتر,phrase,"""برنامج سنتر""",yes,/
+p7_leads_intent_202611,software,ar,برنامج ادارة سنتر,phrase,"""برنامج ادارة سنتر""",yes,/
+p7_leads_intent_202611,software,ar,برنامج إدارة سنتر,phrase,"""برنامج إدارة سنتر""",yes,/
+p7_leads_intent_202611,software,ar,سيستم سنتر,phrase,"""سيستم سنتر""",yes,/
+p7_leads_intent_202611,software,ar,سيستم سناتر,phrase,"""سيستم سناتر""",yes,/
+p7_leads_intent_202611,software,ar,برنامج سناتر,phrase,"""برنامج سناتر""",yes,/
+p7_leads_intent_202611,software,ar,برنامج سنتر تعليمي,phrase,"""برنامج سنتر تعليمي""",yes,/
+p7_leads_intent_202611,software,ar,برنامج ادارة مراكز تعليمية,phrase,"""برنامج ادارة مراكز تعليمية""",no,/
+p7_leads_intent_202611,software,ar,برنامج إدارة المراكز التعليمية,phrase,"""برنامج إدارة المراكز التعليمية""",no,/
+p7_leads_intent_202611,software,ar,نظام إدارة مركز تعليمي,phrase,"""نظام إدارة مركز تعليمي""",no,/
+p7_leads_intent_202611,software,ar,برنامج سنتر دروس خصوصية,phrase,"""برنامج سنتر دروس خصوصية""",yes,/
+p7_leads_intent_202611,software,ar,برنامج مجموعات دروس خصوصية,phrase,"""برنامج مجموعات دروس خصوصية""",yes,/
+p7_leads_intent_202611,software,ar,برنامج للمدرسين الخصوصيين,phrase,"""برنامج للمدرسين الخصوصيين""",yes,/
+p7_leads_intent_202611,software,ar,برنامج ادارة مجموعات المدرس,phrase,"""برنامج ادارة مجموعات المدرس""",yes,/
+p7_leads_intent_202611,software,ar,تطبيق ادارة سنتر,phrase,"""تطبيق ادارة سنتر""",yes,/
+p7_leads_intent_202611,attendance,ar,برنامج حضور وغياب,exact,[برنامج حضور وغياب],no,/p/attendance-reception
+p7_leads_intent_202611,attendance,ar,برنامج حضور وغياب,phrase,"""برنامج حضور وغياب""",no,/p/attendance-reception
+p7_leads_intent_202611,attendance,ar,برنامج حضور وغياب الطلاب,phrase,"""برنامج حضور وغياب الطلاب""",no,/p/attendance-reception
+p7_leads_intent_202611,attendance,ar,برنامج حضور وغياب بالباركود,phrase,"""برنامج حضور وغياب بالباركود""",yes,/p/attendance-reception
+p7_leads_intent_202611,attendance,ar,حضور وغياب بالباركود,phrase,"""حضور وغياب بالباركود""",yes,/p/attendance-reception
+p7_leads_intent_202611,attendance,ar,حضور وغياب بالكارنيه,phrase,"""حضور وغياب بالكارنيه""",yes,/p/attendance-reception
+p7_leads_intent_202611,attendance,ar,برنامج حضور وغياب سنتر,phrase,"""برنامج حضور وغياب سنتر""",yes,/p/attendance-reception
+p7_leads_intent_202611,attendance,ar,برنامج غياب الطلاب,phrase,"""برنامج غياب الطلاب""",no,/p/attendance-reception
+p7_leads_intent_202611,attendance,ar,كارنيه طلاب qr,phrase,"""كارنيه طلاب qr""",yes,/p/attendance-reception
+p7_leads_intent_202611,attendance,ar,طباعة كارنيهات الطلاب,phrase,"""طباعة كارنيهات الطلاب""",yes,/p/attendance-reception
+p7_leads_intent_202611,attendance,ar,حضور الطلاب بالكارت,phrase,"""حضور الطلاب بالكارت""",yes,/p/attendance-reception
+p7_leads_intent_202611,attendance,ar,حضور الطلاب qr,phrase,"""حضور الطلاب qr""",no,/p/attendance-reception
+p7_leads_intent_202611,fees,ar,برنامج حسابات سنتر,phrase,"""برنامج حسابات سنتر""",yes,/p/fees-receipts
+p7_leads_intent_202611,fees,ar,برنامج حسابات سنتر تعليمي,phrase,"""برنامج حسابات سنتر تعليمي""",yes,/p/fees-receipts
+p7_leads_intent_202611,fees,ar,برنامج تحصيل مصاريف الطلاب,phrase,"""برنامج تحصيل مصاريف الطلاب""",yes,/p/fees-receipts
+p7_leads_intent_202611,fees,ar,برنامج مصاريف السنتر,phrase,"""برنامج مصاريف السنتر""",yes,/p/fees-receipts
+p7_leads_intent_202611,fees,ar,برنامج ايصالات سنتر,phrase,"""برنامج ايصالات سنتر""",yes,/p/fees-receipts
+p7_leads_intent_202611,fees,ar,برنامج طباعة ايصالات,phrase,"""برنامج طباعة ايصالات""",yes,/p/fees-receipts
+p7_leads_intent_202611,fees,ar,برنامج اشتراكات الطلاب,phrase,"""برنامج اشتراكات الطلاب""",no,/p/fees-receipts
+p7_leads_intent_202611,fees,ar,برنامج اقساط الطلاب,phrase,"""برنامج اقساط الطلاب""",yes,/p/fees-receipts
+p7_leads_intent_202611,whatsapp,ar,رسائل واتساب لأولياء الأمور,phrase,"""رسائل واتساب لأولياء الأمور""",no,/p/whatsapp-messages
+p7_leads_intent_202611,whatsapp,ar,رسايل واتساب لاولياء الامور,phrase,"""رسايل واتساب لاولياء الامور""",yes,/p/whatsapp-messages
+p7_leads_intent_202611,whatsapp,ar,ارسال الغياب واتساب,phrase,"""ارسال الغياب واتساب""",yes,/p/whatsapp-messages
+p7_leads_intent_202611,whatsapp,ar,برنامج رسائل واتساب للسنتر,phrase,"""برنامج رسائل واتساب للسنتر""",yes,/p/whatsapp-messages
+p7_leads_intent_202611,whatsapp,ar,ارسال الدرجات لولي الامر,phrase,"""ارسال الدرجات لولي الامر""",yes,/p/whatsapp-messages
+p7_leads_intent_202611,whatsapp,ar,واتساب بيزنس للسنتر,phrase,"""واتساب بيزنس للسنتر""",yes,/p/whatsapp-messages
+p7_leads_intent_202611,whatsapp,ar,رسائل ولي الامر سنتر,phrase,"""رسائل ولي الامر سنتر""",yes,/p/whatsapp-messages
+p7_leads_intent_202611,website,ar,عمل موقع لسنتر,phrase,"""عمل موقع لسنتر""",yes,/p/center-website
+p7_leads_intent_202611,website,ar,موقع لسنتر دروس,phrase,"""موقع لسنتر دروس""",yes,/p/center-website
+p7_leads_intent_202611,website,ar,تصميم موقع سنتر تعليمي,phrase,"""تصميم موقع سنتر تعليمي""",yes,/p/center-website
+p7_leads_intent_202611,website,ar,موقع مركز تعليمي,phrase,"""موقع مركز تعليمي""",no,/p/center-website
+p7_leads_intent_202611,website,ar,عمل موقع لمدرس,phrase,"""عمل موقع لمدرس""",yes,/p/center-website
+p7_leads_intent_202611,pricing,ar,سعر برنامج سنتر,phrase,"""سعر برنامج سنتر""",yes,/pricing
+p7_leads_intent_202611,pricing,ar,اسعار برامج ادارة السناتر,phrase,"""اسعار برامج ادارة السناتر""",yes,/pricing
+p7_leads_intent_202611,pricing,ar,برنامج سنتر اشتراك شهري,phrase,"""برنامج سنتر اشتراك شهري""",yes,/pricing
+p7_leads_intent_202611,pricing,ar,سعر سيستم سنتر,phrase,"""سعر سيستم سنتر""",yes,/pricing
+p7_leads_brand_202611,brand,ar,ecms pro,exact,[ecms pro],no,/
+p7_leads_brand_202611,brand,ar,ecms pro,phrase,"""ecms pro""",no,/
+p7_leads_brand_202611,brand,ar,ecms tadreb,phrase,"""ecms tadreb""",no,/
+p7_leads_brand_202611,brand,ar,ecms tadreb live,phrase,"""ecms tadreb live""",no,/
+p7_leads_intent_202611,en-software,en,education center management software,phrase,"""education center management software""",no,/en
+p7_leads_intent_202611,en-software,en,tuition center software,phrase,"""tuition center software""",no,/en
+p7_leads_intent_202611,en-software,en,tuition centre management system,phrase,"""tuition centre management system""",no,/en
+p7_leads_intent_202611,en-software,en,coaching center management software,phrase,"""coaching center management software""",no,/en
+p7_leads_intent_202611,en-software,en,learning center management system,phrase,"""learning center management system""",no,/en
+p7_leads_intent_202611,en-software,en,student attendance system qr code,phrase,"""student attendance system qr code""",no,/en
+p7_leads_intent_202611,en-software,en,student attendance app,phrase,"""student attendance app""",no,/en
+p7_leads_intent_202611,en-software,en,center management system egypt,phrase,"""center management system egypt""",no,/en

@@ -1,0 +1,169 @@
+﻿campaign,ad_group,lang,final_url_path,field,n,text,chars,limit
+p7_leads_intent_202611,software,ar,/,headline,1,برنامج إدارة المراكز التعليمية,30,30
+p7_leads_intent_202611,software,ar,/,headline,2,نظام متكامل لإدارة مركزك,24,30
+p7_leads_intent_202611,software,ar,/,headline,3,جرّب ECMS Pro مجانًا 14 يومًا,29,30
+p7_leads_intent_202611,software,ar,/,headline,4,دون بيانات دفع للبدء,20,30
+p7_leads_intent_202611,software,ar,/,headline,5,الحضور والتحصيل في نظام واحد,28,30
+p7_leads_intent_202611,software,ar,/,headline,6,رسائل واتساب من رقم مركزك,25,30
+p7_leads_intent_202611,software,ar,/,headline,7,إيصال حراري برمز QR,19,30
+p7_leads_intent_202611,software,ar,/,headline,8,بوابة لأولياء الأمور,20,30
+p7_leads_intent_202611,software,ar,/,headline,9,موقع لمركزك مشمول في الباقة,27,30
+p7_leads_intent_202611,software,ar,/,headline,10,"1,140 ج.م شهريًا شاملة الضريبة",30,30
+p7_leads_intent_202611,software,ar,/,headline,11,يعمل على الكمبيوتر والهاتف,26,30
+p7_leads_intent_202611,software,ar,/,headline,12,بالعربية والإنجليزية,20,30
+p7_leads_intent_202611,software,ar,/,headline,13,قاعدة بيانات مستقلة لكل مركز,28,30
+p7_leads_intent_202611,software,ar,/,headline,14,المدرس لا يرى المبالغ,21,30
+p7_leads_intent_202611,software,ar,/,headline,15,استورد طلابك من ملف إكسل,24,30
+p7_leads_intent_202611,software,ar,/,description,1,سجّل الحضور بمسح البطاقة، وحصّل الرسوم واطبع الإيصال، وأرسل الغياب لأولياء الأمور.,82,90
+p7_leads_intent_202611,software,ar,/,description,2,"باقة واحدة بكل المزايا: 1,140 ج.م شهريًا أو 11,400 ج.م سنويًا، شاملة الضريبة.",77,90
+p7_leads_intent_202611,software,ar,/,description,3,تجربة مجانية 14 يومًا بكل المزايا، دون بيانات دفع. يعمل في المتصفح دون تثبيت.,77,90
+p7_leads_intent_202611,software,ar,/,description,4,رسائل واتساب من رقم مركزك، وموقع للمركز، وبوابة لأولياء الأمور، كلها في الباقة.,79,90
+p7_leads_intent_202611,software,ar,/,path1,1,إدارة-المراكز,13,15
+p7_leads_intent_202611,software,ar,/,path2,2,التعليمية,9,15
+p7_leads_intent_202611,attendance,ar,/p/attendance-reception,headline,1,برنامج الحضور والغياب للمراكز,29,30
+p7_leads_intent_202611,attendance,ar,/p/attendance-reception,headline,2,الحضور بمسح بطاقة الطالب,24,30
+p7_leads_intent_202611,attendance,ar,/p/attendance-reception,headline,3,جهاز حضور ذاتي عند الباب,24,30
+p7_leads_intent_202611,attendance,ar,/p/attendance-reception,headline,4,بطاقات طلاب برمز QR,19,30
+p7_leads_intent_202611,attendance,ar,/p/attendance-reception,headline,5,بطاقات برمز شريطي وشعارك,24,30
+p7_leads_intent_202611,attendance,ar,/p/attendance-reception,headline,6,كشف حضور لكل حصة,16,30
+p7_leads_intent_202611,attendance,ar,/p/attendance-reception,headline,7,حاضر ومتأخر وبعذر وغائب,23,30
+p7_leads_intent_202611,attendance,ar,/p/attendance-reception,headline,8,رسالة الغياب لولي الأمر,23,30
+p7_leads_intent_202611,attendance,ar,/p/attendance-reception,headline,9,من رقم مركزك على واتساب,23,30
+p7_leads_intent_202611,attendance,ar,/p/attendance-reception,headline,10,جرّب مجانًا 14 يومًا,20,30
+p7_leads_intent_202611,attendance,ar,/p/attendance-reception,headline,11,دون بيانات دفع للبدء,20,30
+p7_leads_intent_202611,attendance,ar,/p/attendance-reception,headline,12,يعمل على الكمبيوتر والهاتف,26,30
+p7_leads_intent_202611,attendance,ar,/p/attendance-reception,headline,13,شاشة استقبال للتحصيل والحضور,28,30
+p7_leads_intent_202611,attendance,ar,/p/attendance-reception,headline,14,حضور طالب من مجموعة أخرى,24,30
+p7_leads_intent_202611,attendance,ar,/p/attendance-reception,headline,15,الحضور والدرجات في كشف واحد,27,30
+p7_leads_intent_202611,attendance,ar,/p/attendance-reception,description,1,كشف لكل حصة بأربع حالات، ومسح بطاقة الطالب، وجهاز حضور ذاتي يسجّل الطالب عند الباب.,83,90
+p7_leads_intent_202611,attendance,ar,/p/attendance-reception,description,2,اطبع بطاقات الطلاب بشعار مركزك ورمز QR ورمز شريطي، على ورق A4 أو طابعة بطاقات.,78,90
+p7_leads_intent_202611,attendance,ar,/p/attendance-reception,description,3,تصل رسالة الغياب إلى ولي الأمر من رقم مركزك، وتظهر حالة التسليم والقراءة.,73,90
+p7_leads_intent_202611,attendance,ar,/p/attendance-reception,description,4,جرّب ECMS Pro مجانًا 14 يومًا بكل المزايا، دون بيانات دفع.,58,90
+p7_leads_intent_202611,attendance,ar,/p/attendance-reception,path1,1,الحضور,6,15
+p7_leads_intent_202611,attendance,ar,/p/attendance-reception,path2,2,بطاقة-الطالب,12,15
+p7_leads_intent_202611,fees,ar,/p/fees-receipts,headline,1,برنامج حسابات مركزك التعليمي,28,30
+p7_leads_intent_202611,fees,ar,/p/fees-receipts,headline,2,تحصيل الرسوم وطباعة الإيصال,27,30
+p7_leads_intent_202611,fees,ar,/p/fees-receipts,headline,3,إيصال حراري برمز QR,19,30
+p7_leads_intent_202611,fees,ar,/p/fees-receipts,headline,4,شاشة استقبال بلوحة أرقام,24,30
+p7_leads_intent_202611,fees,ar,/p/fees-receipts,headline,5,شهري أو بالحصة أو بالتقسيط,26,30
+p7_leads_intent_202611,fees,ar,/p/fees-receipts,headline,6,المتأخرات أمامك دائمًا,22,30
+p7_leads_intent_202611,fees,ar,/p/fees-receipts,headline,7,الرصيد يُخصم تلقائيًا,21,30
+p7_leads_intent_202611,fees,ar,/p/fees-receipts,headline,8,إيصال استرداد مرقّم,19,30
+p7_leads_intent_202611,fees,ar,/p/fees-receipts,headline,9,ملخص اليوم لكل موظف,19,30
+p7_leads_intent_202611,fees,ar,/p/fees-receipts,headline,10,المدرس لا يرى المبالغ,21,30
+p7_leads_intent_202611,fees,ar,/p/fees-receipts,headline,11,رسالة المستحقات لولي الأمر,26,30
+p7_leads_intent_202611,fees,ar,/p/fees-receipts,headline,12,جرّب مجانًا 14 يومًا,20,30
+p7_leads_intent_202611,fees,ar,/p/fees-receipts,headline,13,دون بيانات دفع للبدء,20,30
+p7_leads_intent_202611,fees,ar,/p/fees-receipts,headline,14,النقد وفودافون كاش وإنستاباي,28,30
+p7_leads_intent_202611,fees,ar,/p/fees-receipts,headline,15,صدّر المدفوعات إلى إكسل,23,30
+p7_leads_intent_202611,fees,ar,/p/fees-receipts,description,1,امسح بطاقة الطالب فيظهر المستحق، ثم حصّل واطبع إيصالًا حراريًا مرقّمًا برمز QR.,79,90
+p7_leads_intent_202611,fees,ar,/p/fees-receipts,description,2,خطة دفع لكل طالب: شهري أو بالحصة أو الدورة كاملة أو تقسيط، والمتأخرات محسوبة دائمًا.,84,90
+p7_leads_intent_202611,fees,ar,/p/fees-receipts,description,3,رسائل المستحقات لأولياء الأمور بضغطة من رقم مركزك، ويُسجَّل كل ما أُرسل.,72,90
+p7_leads_intent_202611,fees,ar,/p/fees-receipts,description,4,جرّب ECMS Pro مجانًا 14 يومًا بكل المزايا، دون بيانات دفع.,58,90
+p7_leads_intent_202611,fees,ar,/p/fees-receipts,path1,1,الرسوم,6,15
+p7_leads_intent_202611,fees,ar,/p/fees-receipts,path2,2,الإيصالات,9,15
+p7_leads_intent_202611,whatsapp,ar,/p/whatsapp-messages,headline,1,رسائل واتساب لأولياء الأمور,27,30
+p7_leads_intent_202611,whatsapp,ar,/p/whatsapp-messages,headline,2,من رقم مركزك على واتساب,23,30
+p7_leads_intent_202611,whatsapp,ar,/p/whatsapp-messages,headline,3,رسالة الغياب بضغطة واحدة,24,30
+p7_leads_intent_202611,whatsapp,ar,/p/whatsapp-messages,headline,4,تم التسليم، تمت القراءة,23,30
+p7_leads_intent_202611,whatsapp,ar,/p/whatsapp-messages,headline,5,رسائل المستحقات والدرجات,24,30
+p7_leads_intent_202611,whatsapp,ar,/p/whatsapp-messages,headline,6,إرسال تلقائي بعد حفظ الكشف,26,30
+p7_leads_intent_202611,whatsapp,ar,/p/whatsapp-messages,headline,7,الردود في صندوق واحد,20,30
+p7_leads_intent_202611,whatsapp,ar,/p/whatsapp-messages,headline,8,محادثات واتساب لفريقك,21,30
+p7_leads_intent_202611,whatsapp,ar,/p/whatsapp-messages,headline,9,لا نضيف رسومًا على الرسائل,26,30
+p7_leads_intent_202611,whatsapp,ar,/p/whatsapp-messages,headline,10,واتساب للأعمال مشمول,20,30
+p7_leads_intent_202611,whatsapp,ar,/p/whatsapp-messages,headline,11,نتائج الاختبارات لولي الأمر,27,30
+p7_leads_intent_202611,whatsapp,ar,/p/whatsapp-messages,headline,12,جرّب مجانًا 14 يومًا,20,30
+p7_leads_intent_202611,whatsapp,ar,/p/whatsapp-messages,headline,13,دون بيانات دفع للبدء,20,30
+p7_leads_intent_202611,whatsapp,ar,/p/whatsapp-messages,headline,14,بوابة لأولياء الأمور,20,30
+p7_leads_intent_202611,whatsapp,ar,/p/whatsapp-messages,headline,15,نظام إدارة مراكز تعليمية,24,30
+p7_leads_intent_202611,whatsapp,ar,/p/whatsapp-messages,description,1,اربط رقم مركزك على واتساب للأعمال، فتُرسل رسائل الغياب والمستحقات والدرجات بضغطة.,81,90
+p7_leads_intent_202611,whatsapp,ar,/p/whatsapp-messages,description,2,تظهر حالة كل رسالة: تم الإرسال، ثم تم التسليم، ثم تمت القراءة. وتصل الردود إلى النظام.,86,90
+p7_leads_intent_202611,whatsapp,ar,/p/whatsapp-messages,description,3,حسابك لدى Meta باسم مركزك، ولا يضيف ECMS Pro أي رسوم على الرسائل.,65,90
+p7_leads_intent_202611,whatsapp,ar,/p/whatsapp-messages,description,4,جرّب ECMS Pro مجانًا 14 يومًا بكل المزايا، دون بيانات دفع.,58,90
+p7_leads_intent_202611,whatsapp,ar,/p/whatsapp-messages,path1,1,رسائل-واتساب,12,15
+p7_leads_intent_202611,whatsapp,ar,/p/whatsapp-messages,path2,2,أولياء-الأمور,13,15
+p7_leads_intent_202611,website,ar,/p/center-website,headline,1,موقع لمركزك التعليمي,20,30
+p7_leads_intent_202611,website,ar,/p/center-website,headline,2,موقع تحرره بنفسك,16,30
+p7_leads_intent_202611,website,ar,/p/center-website,headline,3,أربعة تصميمات جاهزة,19,30
+p7_leads_intent_202611,website,ar,/p/center-website,headline,4,المجموعات ومواعيدها,19,30
+p7_leads_intent_202611,website,ar,/p/center-website,headline,5,نموذج تسجيل يصل إليك,20,30
+p7_leads_intent_202611,website,ar,/p/center-website,headline,6,بالعربية والإنجليزية,20,30
+p7_leads_intent_202611,website,ar,/p/center-website,headline,7,على نطاقك الخاص,15,30
+p7_leads_intent_202611,website,ar,/p/center-website,headline,8,مشمول في الباقة,15,30
+p7_leads_intent_202611,website,ar,/p/center-website,headline,9,مواعيد تتحدث تلقائيًا,21,30
+p7_leads_intent_202611,website,ar,/p/center-website,headline,10,صفحات المدرسين والمجموعات,25,30
+p7_leads_intent_202611,website,ar,/p/center-website,headline,11,جرّب مجانًا 14 يومًا,20,30
+p7_leads_intent_202611,website,ar,/p/center-website,headline,12,دون بيانات دفع للبدء,20,30
+p7_leads_intent_202611,website,ar,/p/center-website,headline,13,ومعه نظام لإدارة مركزك,22,30
+p7_leads_intent_202611,website,ar,/p/center-website,headline,14,طلبات الالتحاق في مكان واحد,27,30
+p7_leads_intent_202611,website,ar,/p/center-website,headline,15,انشر التعديلات بضغطة,20,30
+p7_leads_intent_202611,website,ar,/p/center-website,description,1,أنشئ موقعًا لمركزك من بياناته: المجموعات ومواعيدها والمدرسون ونموذج تسجيل.,74,90
+p7_leads_intent_202611,website,ar,/p/center-website,description,2,أربعة تصميمات جاهزة تعدّل ألوانها وخطها، بالعربية والإنجليزية، على نطاقك الخاص.,79,90
+p7_leads_intent_202611,website,ar,/p/center-website,description,3,تصل إليك طلبات الالتحاق بحالتها، وتسجّل منها الطالب بضغطة.,58,90
+p7_leads_intent_202611,website,ar,/p/center-website,description,4,الموقع مشمول في الباقة. جرّب ECMS Pro مجانًا 14 يومًا، دون بيانات دفع.,70,90
+p7_leads_intent_202611,website,ar,/p/center-website,path1,1,موقع-المركز,11,15
+p7_leads_intent_202611,website,ar,/p/center-website,path2,2,تصميمات,7,15
+p7_leads_intent_202611,pricing,ar,/pricing,headline,1,أسعار برنامج إدارة المراكز,26,30
+p7_leads_intent_202611,pricing,ar,/pricing,headline,2,باقة واحدة بكل المزايا,22,30
+p7_leads_intent_202611,pricing,ar,/pricing,headline,3,"1,140 ج.م شهريًا",16,30
+p7_leads_intent_202611,pricing,ar,/pricing,headline,4,"11,400 ج.م سنويًا",17,30
+p7_leads_intent_202611,pricing,ar,/pricing,headline,5,الأسعار شاملة الضريبة,21,30
+p7_leads_intent_202611,pricing,ar,/pricing,headline,6,الاشتراك السنوي بسعر 10 أشهر,28,30
+p7_leads_intent_202611,pricing,ar,/pricing,headline,7,لا رسوم على عدد الطلاب,22,30
+p7_leads_intent_202611,pricing,ar,/pricing,headline,8,تجربة مجانية 14 يومًا,21,30
+p7_leads_intent_202611,pricing,ar,/pricing,headline,9,دون بيانات دفع للبدء,20,30
+p7_leads_intent_202611,pricing,ar,/pricing,headline,10,ادفع بالبطاقة أو في فوري,24,30
+p7_leads_intent_202611,pricing,ar,/pricing,headline,11,فاتورة بكل دفعة,15,30
+p7_leads_intent_202611,pricing,ar,/pricing,headline,12,لا نخصم أي مبلغ تلقائيًا,24,30
+p7_leads_intent_202611,pricing,ar,/pricing,headline,13,الحضور والتحصيل وواتساب,23,30
+p7_leads_intent_202611,pricing,ar,/pricing,headline,14,موقع وبوابة لأولياء الأمور,26,30
+p7_leads_intent_202611,pricing,ar,/pricing,headline,15,الباقة الاحترافية,17,30
+p7_leads_intent_202611,pricing,ar,/pricing,description,1,"الباقة الاحترافية بكل المزايا: 1,140 ج.م شهريًا أو 11,400 ج.م سنويًا، شاملة الضريبة.",84,90
+p7_leads_intent_202611,pricing,ar,/pricing,description,2,لا رسوم على عدد الطلاب، ولا إضافات مدفوعة. واتساب للأعمال والموقع والبوابة مشمولة.,82,90
+p7_leads_intent_202611,pricing,ar,/pricing,description,3,ادفع بالبطاقة البنكية أو المحفظة الإلكترونية أو في منافذ فوري، وتصلك فاتورة بكل دفعة.,85,90
+p7_leads_intent_202611,pricing,ar,/pricing,description,4,ابدأ بتجربة مجانية 14 يومًا بكل المزايا، دون بيانات دفع.,56,90
+p7_leads_intent_202611,pricing,ar,/pricing,path1,1,الأسعار,7,15
+p7_leads_intent_202611,pricing,ar,/pricing,path2,2,الباقة,6,15
+p7_leads_brand_202611,brand,ar,/,headline,1,ECMS Pro,8,30
+p7_leads_brand_202611,brand,ar,/,headline,2,ECMS Pro لإدارة المراكز,23,30
+p7_leads_brand_202611,brand,ar,/,headline,3,نظام إدارة المراكز التعليمية,28,30
+p7_leads_brand_202611,brand,ar,/,headline,4,جرّب ECMS Pro مجانًا 14 يومًا,29,30
+p7_leads_brand_202611,brand,ar,/,headline,5,دون بيانات دفع للبدء,20,30
+p7_leads_brand_202611,brand,ar,/,headline,6,الحضور والتحصيل والدرجات,24,30
+p7_leads_brand_202611,brand,ar,/,headline,7,رسائل واتساب من رقم مركزك,25,30
+p7_leads_brand_202611,brand,ar,/,headline,8,بوابة لأولياء الأمور,20,30
+p7_leads_brand_202611,brand,ar,/,headline,9,باقة واحدة بكل المزايا,22,30
+p7_leads_brand_202611,brand,ar,/,headline,10,"1,140 ج.م شهريًا شاملة الضريبة",30,30
+p7_leads_brand_202611,brand,ar,/,headline,11,بالعربية والإنجليزية,20,30
+p7_leads_brand_202611,brand,ar,/,headline,12,يعمل على الكمبيوتر والهاتف,26,30
+p7_leads_brand_202611,brand,ar,/,headline,13,قاعدة بيانات مستقلة لكل مركز,28,30
+p7_leads_brand_202611,brand,ar,/,headline,14,احجز عرضًا توضيحيًا,19,30
+p7_leads_brand_202611,brand,ar,/,headline,15,موقع لمركزك مشمول في الباقة,27,30
+p7_leads_brand_202611,brand,ar,/,description,1,ECMS Pro: الحضور بمسح البطاقة، والتحصيل وطباعة الإيصال، ورسائل واتساب من رقم مركزك.,83,90
+p7_leads_brand_202611,brand,ar,/,description,2,"باقة واحدة بكل المزايا: 1,140 ج.م شهريًا أو 11,400 ج.م سنويًا، شاملة الضريبة.",77,90
+p7_leads_brand_202611,brand,ar,/,description,3,تجربة مجانية 14 يومًا بكل المزايا، دون بيانات دفع. يعمل في المتصفح دون تثبيت.,77,90
+p7_leads_brand_202611,brand,ar,/,description,4,موقع للمركز وبوابة لأولياء الأمور ومحادثات واتساب، كلها مشمولة في الباقة.,73,90
+p7_leads_brand_202611,brand,ar,/,path1,1,ECMS-Pro,8,15
+p7_leads_brand_202611,brand,ar,/,path2,2,,0,15
+p7_leads_intent_202611,en-software,en,/en,headline,1,Education Center Software,25,30
+p7_leads_intent_202611,en-software,en,/en,headline,2,Tuition Center Management,25,30
+p7_leads_intent_202611,en-software,en,/en,headline,3,Try ECMS Pro Free for 14 Days,29,30
+p7_leads_intent_202611,en-software,en,/en,headline,4,No Payment Details to Start,27,30
+p7_leads_intent_202611,en-software,en,/en,headline,5,Attendance With a Card Scan,27,30
+p7_leads_intent_202611,en-software,en,/en,headline,6,Thermal Receipts With QR,24,30
+p7_leads_intent_202611,en-software,en,/en,headline,7,WhatsApp From Your Own Number,29,30
+p7_leads_intent_202611,en-software,en,/en,headline,8,A Portal for Parents,20,30
+p7_leads_intent_202611,en-software,en,/en,headline,9,A Website for Your Center,25,30
+p7_leads_intent_202611,en-software,en,/en,headline,10,"EGP 1,140 a Month, VAT Incl.",28,30
+p7_leads_intent_202611,en-software,en,/en,headline,11,Arabic and English,18,30
+p7_leads_intent_202611,en-software,en,/en,headline,12,Runs in Your Browser,20,30
+p7_leads_intent_202611,en-software,en,/en,headline,13,"One Plan, Every Feature",23,30
+p7_leads_intent_202611,en-software,en,/en,headline,14,Teachers Never See the Money,28,30
+p7_leads_intent_202611,en-software,en,/en,headline,15,Import Students From Excel,26,30
+p7_leads_intent_202611,en-software,en,/en,description,1,"Take attendance with a card scan, collect fees, print receipts and message parents.",83,90
+p7_leads_intent_202611,en-software,en,/en,description,2,"One plan with every feature: EGP 1,140 a month or EGP 11,400 a year, VAT included.",82,90
+p7_leads_intent_202611,en-software,en,/en,description,3,Start a 14-day free trial with every feature and no payment details. Nothing to install.,88,90
+p7_leads_intent_202611,en-software,en,/en,description,4,"WhatsApp from your center’s number, a center website and a parent portal, all included.",87,90
+p7_leads_intent_202611,en-software,en,/en,path1,1,center-software,15,15
+p7_leads_intent_202611,en-software,en,/en,path2,2,free-trial,10,15
