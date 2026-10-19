@@ -72,7 +72,13 @@ export const seedPostSeo = (p: Pick<SeedPost, 'seo' | 'ogKey'>, media: SeedMedia
  * The blog newest first, as the site lists them: the Phase 6 posts (WhatsApp Business featured, then the center website
  * and the guardian portal), then the launch post and the two launch guides.
  */
-const BLOG_ORDER = ['whatsapp-business-for-centers', 'a-website-for-your-center', 'the-guardian-portal', 'ecms-pro-launch', 'front-desk-without-queues', 'a-message-after-every-session'];
+const BLOG_ORDER = [
+  // Phase 7 (P7-E): the search guides, newest
+  'choosing-a-center-management-system', 'attendance-with-qr-cards', 'collecting-fees-and-receipts',
+  'automatic-whatsapp-messages-to-parents', 'results-link-for-parents',
+  'whatsapp-business-for-centers', 'a-website-for-your-center', 'the-guardian-portal', 'ecms-pro-launch', 'front-desk-without-queues',
+  'a-message-after-every-session',
+];
 const blogRank = (slug: string): number => {
   const i = BLOG_ORDER.indexOf(slug);
   if (i < 0) throw new Error(`cms seed: blog post '${slug}' has no place in BLOG_ORDER`);
@@ -90,6 +96,10 @@ const BLOG_OG: Readonly<Record<string, string>> = {
   'the-guardian-portal': 'og.feat.portal',
   'front-desk-without-queues': 'og.feat.reception',
   'a-message-after-every-session': 'og.feat.marks',
+  'attendance-with-qr-cards': 'og.feat.attendance',
+  'collecting-fees-and-receipts': 'og.feat.payments',
+  'automatic-whatsapp-messages-to-parents': 'og.feat.reminders',
+  'results-link-for-parents': 'og.feat.marks',
 };
 
 export const SEED_POSTS: SeedPost[] = [

@@ -47,9 +47,9 @@ excerpt_en: Create a group with its subject, teacher and grade, add its weekly s
 
 ![نافذة «تسجيل طلاب في المجموعة»: الأماكن المتاحة، والبحث عن الطلاب، وتاريخ بداية الاشتراك، وخطة الدفع المختلفة، ونوع الخصم، وقائمة الانتظار](media:help.groups-and-schedules.step4.desk.ar "browser: تاريخ البداية وخطة الدفع والخصم لكل تسجيل")
 
-### 4. ولّد الحصص
+### 4. حصص المجموعة
 
-اضغط «توليد الحصص»، فتُنشأ حصص المجموعة من مواعيدها لعدد الأيام القادمة المحدد في «توليد الحصص لمدة» («إعدادات المركز» ← «الدراسة»، والافتراضي 28 يومًا)، ولا تتجاوز «تاريخ النهاية». ولا تُكرَّر حصة موجودة.
+عند حفظ مجموعة نشطة لها مواعيد، تُنشأ حصصها تلقائيًا من مواعيدها لعدد الأيام القادمة المحدد في «توليد الحصص لمدة» («إعدادات المركز» ← «الدراسة»، والافتراضي 28 يومًا)، ولا تتجاوز «تاريخ النهاية». ولتمديدها بعد ذلك اضغط «توليد الحصص»؛ ولا تُكرَّر حصة موجودة.
 
 تظهر الحصص في تبويب «الحصص القادمة» بتاريخها ووقتها وحالتها، وفي «تسجيل الحضور» يوم موعدها.
 
@@ -104,9 +104,9 @@ Then press “Enroll”.
 
 ![The Enroll students in the group window: seats left, the student search, the enrollment start date, a different payment plan, the discount type and the waitlist](media:help.groups-and-schedules.step4.desk.en "browser: a start date, a payment plan and a discount for every enrollment")
 
-### 4. Generate the sessions
+### 4. The group’s sessions
 
-Press “Generate sessions”: the group’s sessions are created from its schedule for the number of days ahead set in “Generate sessions for” (“Center settings” → “Academic”, 28 days by default), never past the end date. A session that already exists is not created twice.
+When an active group with a schedule is saved, its sessions are created automatically from the schedule for the number of days ahead set in “Generate sessions for” (“Center settings” → “Academic”, 28 days by default), never past the end date. To extend them later, press “Generate sessions”; a session that already exists is not created twice.
 
 The sessions show on the “Upcoming sessions” tab with their date, time and status, and under “Take attendance” on their day.
 

@@ -18,7 +18,7 @@ excerpt_en: A site built from your system’s data: courses and schedules, teach
 
 ### يبدأ من بيانات مركزك
 
-اضغط «إنشاء موقع مبدئي» واختر تصميمًا، فينشئ النظام مسودات صفحات الموقع من بيانات المركز: الاسم والشعار والعنوان وأرقام التواصل والمجموعات والمدرسين. لا يُنشر شيء قبل أن تراجعه، وتعدّل كل صفحة بنفسك: الرئيسية، والمجموعات الدراسية، والمدرسون، والمواعيد، وعن المركز، وتواصل معنا، والتسجيل، ومعرض الصور، والنتائج والإنجازات، والأخبار.
+عند إنشاء مركزك تُنشأ مسودات صفحات موقعه من بياناته: الاسم والشعار والعنوان وأرقام التواصل، وتعرض أقسام المجموعات والمدرسين والمواعيد ما تنشره منها. لا يُنشر شيء قبل أن تراجعه، وتختار التصميم وتعدّل كل صفحة بنفسك: الرئيسية، والمجموعات الدراسية، والمدرسون، والمواعيد، وعن المركز، وتواصل معنا، والتسجيل، وتضيف إليها صفحات مثل معرض الصور، والنتائج والإنجازات، والأخبار.
 
 ### مواعيد لا تحتاج إلى تحديث يدوي
 
@@ -54,7 +54,7 @@ The center website in ECMS Pro answers these questions from your center’s own 
 
 ### It starts from your center’s data
 
-Press “Create a starter site” and pick a design: the system drafts the site’s pages from the center’s data — name, logo, address, phones, groups and teachers. Nothing is published before you review it, and you edit every page yourself: Home, Courses, Teachers, Schedule, About, Contact, Register, Gallery, Results and News.
+When your center is created, draft pages for its site are created from its data — name, logo, address and phones — and the courses, teachers and schedule sections show what you publish of them. Nothing is published before you review it; you pick the design and edit every page yourself: Home, Courses, Teachers, Schedule, About, Contact and Register, and you can add pages such as Gallery, Results and News.
 
 ### Schedules that need no manual update
 
