@@ -260,10 +260,3 @@ export function env(): Env {
 /** Validate an env object without caching it (unit tests of the cross-checks). */
 export const parseEnv = (source: Record<string, string | undefined>): Env => EnvSchema.parse(source);
 export const isProd = () => env().NODE_ENV === 'production';
-
-/**
- * Phase 7 A.1's invariant (P7-B): the marketing host may carry third-party tags only once the console lives on its own
- * host (CONSOLE_HOST set) and the transition flag is off — so no console token or session ever shares a document, an
- * origin or a cookie jar with a vendor script.
- */
-export const consoleSeparated = (e: Pick<Env, 'CONSOLE_HOST' | 'CONSOLE_ALSO_ON_PLATFORM'> = env()): boolean => !!e.CONSOLE_HOST && !e.CONSOLE_ALSO_ON_PLATFORM;
