@@ -356,9 +356,17 @@ if feature '"path":["/files/*"]' '/files/*' 'handle_path /files/*'; then
   done
 fi
 if feature '"path":["/__preview/*"]' '/__preview/*' 'handle /__preview/*'; then
-  # the API answers (its status for an unknown token is its own), never the SPA, and never indexed
-  s=$(fetch "$PLATFORM" /__preview/x); [ "$s" != 000 ] && [ "$(notspa)" = 0 ] && [[ "$(header X-Robots-Tag)" == noindex* ]]
-  check "platform /__preview/x (API, noindex)" "$s" "$s" "no answer, the SPA answered or no X-Robots-Tag" $?
+  if [ "$MARKETING" = 1 ]; then
+    # the preview lives on the console's host (P7-Q): the API answers there; the marketing host's is Caddy's own 404
+    s=$(fetch "$CONSOLE_HOST" /__preview/x); [ "$s" != 000 ] && [ "$(notspa)" = 0 ] && [[ "$(header X-Robots-Tag)" == noindex* ]]
+    check "console /__preview/x (API, noindex)" "$s" "$s" "no answer, the SPA answered or no X-Robots-Tag" $?
+    s=$(fetch "$PLATFORM" /__preview/x); [ "$(notspa)" = 0 ] && [ "$(site)" != 0 ] && [[ "$(header X-Robots-Tag)" == noindex* ]]
+    check "platform /__preview/x → 404 (the preview is the console's)" 404 "$s" "the SPA or ecms-site answered, or no X-Robots-Tag" $?
+  else
+    # the API answers (its status for an unknown token is its own), never the SPA, and never indexed
+    s=$(fetch "$PLATFORM" /__preview/x); [ "$s" != 000 ] && [ "$(notspa)" = 0 ] && [[ "$(header X-Robots-Tag)" == noindex* ]]
+    check "platform /__preview/x (API, noindex)" "$s" "$s" "no answer, the SPA answered or no X-Robots-Tag" $?
+  fi
   if [ "$CENTER_PREVIEW" = 1 ]; then
     # the builder's preview frame runs on the center's own host (both center states)
     s=$(fetch "$CENTER" /__preview/x); [ "$s" != 000 ] && [ "$(notspa)" = 0 ] && [ "$(site)" != 0 ] && [[ "$(header X-Robots-Tag)" == noindex* ]]

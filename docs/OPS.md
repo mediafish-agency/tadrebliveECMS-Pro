@@ -567,8 +567,8 @@ Caddy's 308s and made useless by `revoke-sessions`.
 `/etc/ecms/api.env`) is the console's surface — the console API, sign-in and the CMS preview answer there; with the
 transition flag `CONSOLE_ALSO_ON_PLATFORM=true` the platform host serves them too (surface `both`, as before the move);
 without the flag the platform host is the marketing surface (`site`): only the marketing endpoints, boot, the form
-token, health and (one release) the preview answer there — every other route is a 404, and any platform request there is
-a 401 before a token is read. Unset `CONSOLE_HOST` = exactly the behaviour before Phase 7 (the code-level rollback).
+token and health answer there (the draft preview's one release for old share links ended with R3: P7-Q) — every other
+route is a 404, and any platform request there is a 401 before a token is read. Unset `CONSOLE_HOST` = exactly the behaviour before Phase 7 (the code-level rollback).
 
 **What Caddy does** (`deploy/caddy/platform.caddy`): `(platform_console)` on `admin.ecms.tadreb.live` — the API, the
 preview, the media, the SPA at the root, `X-Robots-Tag: noindex, nofollow` and `Cross-Origin-Opener-Policy:
@@ -577,7 +577,8 @@ console` for the deploy floors. `(platform_marketing)` on `ecms.tadreb.live` —
 the console's paths (`/admin`, `/admin/*` and the legacy ones, `CONSOLE_MOVED_PATHS`) 308 to
 `https://admin.ecms.tadreb.live<path without /admin>` with `Set-Cookie: __Host-ecms_rt=; Max-Age=0; …`; only
 `/api/public/*` and the exact `/api/boot` reach the API (any other `/api/*`, or a dot segment as sent, is Caddy's 404);
-COOP `same-origin` on `/signup*`; a `Service-Worker: script` request is a 403; `/subscription` is no SPA path any more.
+COOP `same-origin` on `/signup*`; a `Service-Worker: script` request is a 403; `/subscription` is no SPA path any more;
+`/__preview/*` is Caddy's own 404 (noindex, never logged: from R3 the preview lives on the console's host only).
 
 **The console switch** is the platform block's import line in `deploy/Caddyfile`:
 

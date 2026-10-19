@@ -941,8 +941,22 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
     }
     expect((await get(mkt.port, 'ecms.localhost', '/site-99999999.js')).headers['x-ecms-renderer']).toBe('site');
     expect((await get(mkt.port, 'ecms.localhost', '/files/p/ab/abc123-640.webp')).status).toBe(200);
-    // the preview stays for one release (old share links), noindex
-    expect((await get(mkt.port, 'ecms.localhost', '/__preview/x')).headers['x-robots-tag']).toBe('noindex, nofollow');
+    // the preview lives on the console's host only (P7-Q): here Caddy's own 404 — never the API, noindex, no-store
+    up.apiSeen.length = 0;
+    const old = await get(mkt.port, 'ecms.localhost', '/__preview/tok-old-1');
+    expect(old.status).toBe(404);
+    expect(old.body).toBe('');
+    expect(old.headers['x-robots-tag']).toBe('noindex, nofollow');
+    expect(old.headers['cache-control']).toBe('no-store');
+    expect(old.headers['x-ecms-renderer']).toBeUndefined();
+    expect(up.apiSeen.filter((r) => r.path.includes('__preview'))).toEqual([]);
+    expect((await get(mkt.port, 'admin.ecms.localhost', '/__preview/tok-new-1')).body).toBe('{"path":"/__preview/tok-new-1"}');
+    // neither token reaches the access log
+    await get(mkt.port, 'ecms.localhost', '/m/mkt-logged-marker');
+    const logged = () => (existsSync(join(mkt.dir, 'access.log')) ? readFileSync(join(mkt.dir, 'access.log'), 'utf8') : '');
+    await waitFor(async () => logged().includes('mkt-logged-marker'));
+    expect(logged()).not.toContain('tok-old-1');
+    expect(logged()).not.toContain('tok-new-1');
   });
 
   it('Phase 7, the marketing host: only MARKETING_API_PATHS reach the API; every other /api/* — whatever its spelling — is Caddy\'s 404', async () => {
