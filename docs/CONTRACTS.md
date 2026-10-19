@@ -3962,3 +3962,236 @@ A renamed key fails `render.ts` at its first step (the missing files are listed)
   --noUnusedParameters` clean.
 - Looked at: every static (all 60 + logos) and the scene-middle / scene-end samples of all 28 videos
   (`.tmp/campaign/work/samples/`).
+
+## Phase 7 — integration QA (`p7-int`, P7-Q: the merges, the gates, the adversarial review, the claims audit, the cms-sync rehearsal with media; from int 76502ac)
+
+P7-B, P7-E (with P7-C and P7-D) and P7-F merged in that order (`--no-ff`), the lead's TODOs fixed in small commits, then
+every gate on the final HEAD. Ports: API 3387, ecms-site 3487, fake Odoo 3587, door 4487, `ng serve` 4387, the fake Meta
+Graph 3687, fake-ads 3688, the rehearsal's API / ecms-site / proxy 3690 / 3689 / 3692. Throw-away DBs `ecms_platform_p7q*`,
+`ecms_t_p7q*`, all dropped at the end.
+
+### The merges
+- **p7-b-tracking** (751bcd7): `config/env.ts` + `deploy/api.env.example` — P7-A's `CONSOLE_HOST` / `CONSOLE_ALSO_ON_PLATFORM`
+  / `DEV_ALLOW_RESERVED_SLUGS` kept (the source of truth; B's duplicates dropped; A's misplaced doc comment put back on its
+  key), B's `GA4_MP_URL` / `TIKTOK_EVENTS_URL` added; `playwright.config.ts` DOOR_ONLY = A's `console-host` + B's
+  `tracking|utm`; the route inventory = A's surface columns + `POST /api/public/csp-report` (site-safe), which the
+  route-surfaces snapshot and its reviewed marketing list gain too; CONTRACTS both sections. `center-platform-bytes`
+  re-recorded after proving the diff: the merged renders with the consent defaults put back to version 1 reproduce all 34
+  P7-A hashes.
+- **p7-e-content** (01ea638, with C + D): the platform journal — **0010_media (`when` 1792242507808) before 0011_tracking,
+  whose `when` moves from 1792241988050 (older than 0010's: drizzle would have skipped it after 0010) to 1792242600000**;
+  0011's snapshot regenerated on the merged schema (`prevId` = 0010's id; it differs from B's only by 0010's own
+  `cms_media` / `cms_sync_state` changes; `drizzle-kit generate` reports no change for platform and tenant).
+  `site-kit/csp.ts`: B's per-vendor widening + C's `youtube` / `videoFile` / `media-src` (tracking-tags.spec pins the
+  rename and the video-file cases, a tag page with a video included); `api.ts` imports; env union. `site.js` (B's tags +
+  C's `videoLoops`) and `layout.ts` (B's `tagsFor` + C's landing header / footer) merged cleanly. `center-platform-bytes`
+  re-recorded: consent defaults back to v1 AND C's `og:locale:alternate` / Article JSON-LD stripped reproduce all 34 P7-A
+  hashes.
+- **p7-f-campaign** (8abfa0a): CONTRACTS only.
+
+### The lead's TODOs (fixed)
+- **The tag invariant:** ecms-site asks P7-A's `consoleIsolated()` (`core/tenancy/console-host.ts`); B's `consoleSeparated()`
+  removed.
+- **Withdrawal cleanup:** host and our own zone as before; on the registrable domain (`.tadreb.live`) ONLY `_fbp`, `_fbc`,
+  `_ttp` — never `_ga*` / `_gcl_*` (gtag writes ours host-only). tracking.spec pins both sides.
+- **TikTok `StartTrial`:** `trial_start` reaches TikTok too (same `tr.` id, value 0 EGP, marketing consent).
+- **SRI vs the deploy order:** `site.js` / `site-tags.js` also under their content's address (`site-<sha8>.js`,
+  `site-tags-<sha8>.js`: `scripts/site-bundles.mjs`, run by the web postbuild and `release.sh`); ecms-site links those
+  (`?v=` stays the fallback of a bare build); `deploy.sh carry_bundles` copies the live release's pair into the next one
+  BEFORE the symlink switch (and back on a rollback). Before: between the switch and ecms-site's restart the old process
+  linked `/site.js?v=<old>` with the old integrity while Caddy served the new bytes — the browser blocked site.js and kept
+  the wrong bytes a year under that immutable URL. Specs: the loader, the Trusted Types policy, the deploy rehearsal
+  (carried before the switch, one generation only, back on `--rollback`), Caddy (immutable when there, never cached when
+  missing; marketing and center hosts). OPS §3.
+- **The `site.js` long task:** profiled (Chrome trace at 4× CPU and Lighthouse with site.js blocked): the ~400 ms simulated
+  task is the document's FIRST LAYOUT (Layout 156–283 ms at 4× on every page type, no JS stack — the legal page's too);
+  site.js evaluates in 13–22 ms at 4×. Blocking site.js leaves the task as it is; `content-visibility: auto` is already on
+  every band after the first (Phase 6). Nothing cheap to cut in site.js; TBT measures 0–20 ms (below).
+- **`/__preview/*`:** `@SiteSafe` off `PreviewController`; `(platform_marketing)` answers `/__preview/*` with Caddy's own 404
+  (noindex, no-store, never logged, never the API); deploy-caddy probes the preview on the console host in the marketing
+  state; the snapshots, the reviewed list, the Caddy specs, OPS §4.8.
+- **Leftovers:** `signinStaff` and `.signin-staff` dropped.
+- **OPS §4.8:** the VPS clock is Cairo time (EEST / EET): the `.bak-<ts>` names are local; R2.2's instant is written with
+  its offset (`date -d '<ts>' +%Y-%m-%dT%H:%M:%S%:z`; never `date -u -d`, which reads the time as UTC, never a bare `Z`);
+  R2 recorded as done (2026-10-17, times and backups). OPS §2.7: the R3 / R4 runbooks.
+- **`subscription-billing` e2e:** run with `e2e/helpers/billing-stack.sh` — without a console host 1 / 1 (33 s), and with
+  the API's `CONSOLE_HOST=admin.ecms.localhost` and `E2E_CONSOLE_URL=http://admin.ecms.localhost:4387` 1 / 1.
+- `e2e/helpers/stack.sh`: ecms-site never gets the API's fake vendor URLs (its production env refused them: it did not
+  start with P7-B's fakes set).
+
+### The gates (final HEAD)
+- **Typechecks** clean: shared, api (specs included), api site, web app, web site (site.js, site-tags.js), e2e,
+  `scripts/showcase`, `scripts/campaign` (`apps/web/tsconfig.spec.json` keeps its 79 pre-existing node-types errors, as
+  P7-B recorded). `codemod-lucide --check`: the same two pre-existing findings as int.
+- **Vitest** (fresh `p7q` DBs, `--maxWorkers=6`, CADDY_BIN, `CMS_SEED_MEDIA_DIR` = the showcase output, git safe.directory
+  per process): **467 files (466 + 1 skipped), 4,966 passed / 15 skipped / 0 failed** (366 s; the media seed spec
+  runs with the showcase output). The first full run, on the merge plus the first fixes, had 3 files failing: two cms-sync
+  specs that seeded with `CMS_SEED_MEDIA_DIR` from the environment (now hermetic: `mediaDir: null`) and the admin-alt race
+  of finding 2 (fixed); each passed alone, and no load flake remained in the final run.
+- **Migrations from production's state:** below — 0010 then 0011 in order, a rerun applies nothing.
+- **Caddy:** the script specs (caddy, caddy-center-site, caddy-media, front-door, deploy) inside the vitest run; `caddy
+  validate` of production's set in every platform × center state (caddy.spec) and of the local door in `platform_marketing`
+  and `platform_site`: valid.
+- **e2e, the whole `front-door` project** (center_site, `E2E_PORTAL_API=1 E2E_WA_API=1 E2E_CHAT_API=1`, the console host, the
+  fake Meta Graph + fake-ads behind the API): **118 passed / 9 skipped / 0 failed** on the final build (the skips:
+  center-site-seed, portal-qa / whatsapp-qa — their own configs — and the spec-level skips P7-A recorded). The first full
+  run (before the relay and consent fixes) had 2 failures: tracking.spec's first test (finding 3, fixed) and the known
+  `center-site-builder` flake (passed 2 of 3 alone, then in the final run). tracking + utm + console-host together
+  15 / 15. `-c e2e/whatsapp-qa.config.ts` **8 / 8**; `-c e2e/media.config.ts` (Chrome) **6 / 6**. Chromium core on
+  `ng serve` (the API without a console host, links on 4387): **full, pos, kiosk, receipt, marks 5 / 5**.
+  `subscription-billing` on the billing stack: **1 / 1** without a console host and **1 / 1** with it.
+- **Site:** `node scripts/site-shots.mjs --js --axe` over **143 paths** (the 130 sitemap URLs, the 8 landing URLs, `/signin`
+  and the legal pages): 286 Chromium shots (390 / 1440) + 429 check-only widths (360 / 768 / 1101) + 572 WebKit device
+  shots, **all checks passed**, axe **0 violations of any impact on all 286 runs**, site.js's `--js` checks ok. `qa:axe
+  --spa`: **0 serious / critical on 48 runs**. Link crawl (the sitemap + the landing URLs + `/signin` + legal, every href,
+  src, srcset entry and poster): **144 pages, 1,364 internal links and assets, 0 broken**.
+- **Lighthouse mobile** (13.5, simulated Slow 4G / 4× CPU, median of 3, through the door):
+
+  | Page | Perf | A11y | BP | SEO | LCP | CLS | TBT | HTML gz |
+  |---|---|---|---|---|---|---|---|---|
+  | `/` | 99 | 100 | 100 | 100 | 1.73 s | 0 | 0 ms | 22.8 KB |
+  | `/pricing` | 100 | 100 | 100 | 100 | 1.58 s | 0 | 0 ms | 10.3 KB |
+  | `/features/attendance` | 100 | 100 | 100 | 100 | 1.58 s | 0 | 0 ms | 10.7 KB |
+  | `/features/whatsapp-business` | 100 | 100 | 100 | 100 | 1.58 s | 0 | 0 ms | 9.3 KB |
+  | `/p/whatsapp-messages` | 100 | 100 | 100 | 69 | 1.65 s | 0.038 | 0 ms | 8.9 KB |
+  | `/en/p/fees-receipts` | 100 | 100 | 100 | 69 | 1.42 s | 0 | 20 ms | 8.5 KB |
+
+  The landing pages' SEO 69 is `is-crawlable`: noindex on purpose.
+- **Production `ng build`:** initial **987.76 kB** (239.23 kB transferred), +1.27 kB on P7-A's 986.49 (P7-B's console
+  pages); the postbuild writes `site-9aeb477f.js` and `site-tags-fc738654.js`.
+- **Budgets** (gzip): site.js 9.8 KB (≤ 15), site-tags.js 1.9 KB (≤ 6), site.css 22.1 KB (+0.5 KB on Phase 6's 21.6; ≤ +12).
+
+### The migrations from production's state
+A throw-away `ecms_platform_p7q_prod` along production's own path, each step from its own `git archive` build (npm ci per
+release): **0a087e7** `migrate --platform` on an empty DB → 24 pages, 8 globals, 9 categories, 14 posts (production's
+counts); **cfeec92** `migrate --platform` (0004–0008); **1d2fa1c** `migrate --all` (0009), `cms-sync --dry-run` (13
+create, 27 update, 28 unchanged — Phase 6's numbers) and `--apply` (68 fingerprints; rerun 68 unchanged); **e7a8335**
+`migrate --all` (version 1792183865874) and a center `qdemo` provisioned at its tenant head (17 tenant migrations). Then
+this branch's `migrate --all`: `platform migrated (version 1792242600000)`, `tenant qdemo migrated`, 0 failed —
+`drizzle.__drizzle_migrations` rows 11 = 1792242507808 (0010) and 12 = 1792242600000 (0011), their hashes the sha256 of
+`0010_media.sql` / `0011_tracking.sql`; the new columns, checks (validated), `ecms_utm_channel` present;
+`ecms_site_ro` reads `cms_media`'s new columns and nothing of `leads` / `signups`. A rerun: 12 rows before and after,
+nothing applied.
+
+### The cms-sync rehearsal with media (that DB, then this branch)
+- `cms-sync --dry-run --media-dir ~/ecms-wt/s-p7d/.tmp/showcase/out`: exit 0 in 2.4 s — **media 379 create; categories 2
+  update, 10 unchanged; pages 4 create (the landing pages), 15 update, 11 unchanged; posts 9 create (5 blog + help 17–20),
+  21 update, 1 unchanged; globals 1 update (`seo_defaults.ogImageMediaId`), 7 unchanged. Totals 392 create, 0 revive, 39
+  update, 29 unchanged, 0 skipped, 0 missing, 0 removed-from-seed, 0 publish issues**; `plans:` the standard plan's features
+  differ (owner item a of Phase 6). Saved: scratchpad `p7q-rehearsal-dry.txt` (`-apply.txt`, `-rerun.txt`).
+- `--apply`: «applied in one transaction: 392 created, 39 updated, 0 archived, 431 fingerprint(s) recorded; site epoch
+  44 → 117», «audit: cms.sync»; 4.5 s, **322 MB peak RSS** (every new item's files in memory). Rerun: 460 unchanged.
+- Adversarial runs on a copy: the dry run writes nothing (DB counts and the files directory unchanged); two files with one
+  byte flipped → `missing … sha256 differs from the manifest`, exit 1, `--apply` refused **and — fixed here — no file
+  stored** (before: «nothing was written» yet 1,739 orphans); a forced rollback (a CHECK refusing a landing page's insert)
+  leaves the DB untouched and only content-addressed files, which the next apply reuses byte for byte; an admin's alt text
+  (audited) → `skipped … edited by an admin: محررة التجربة (#1)`, kept after `--apply`.
+- The site on that DB (ecms-site + the API behind a small proxy), Chrome, 390 and 1440, AR and EN — `/`,
+  `/features/attendance`, `/help/attendance/take-attendance`, `/p/whatsapp-messages`, `/blog/attendance-with-qr-cards`:
+  20 loads, all 200, right `lang` / `dir`, **0 console errors, 0 third-party requests, 0 failed requests, no overflow**;
+  looked at: the framed shots with their paths, the help figures and captions, the landing (hero, facts, the form, the
+  screens), the home tour's real screens. Shots: scratchpad `q/rehearsal-shots/`.
+- `scripts/media-ship.sh --local <dir>`: dry run «1743 of the manifest's 1743 file(s) would be copied», the ship «1743
+  file(s) … verified» (dir 0750, files 0640), a rerun's dry run «0 of 1743» (fixed here: it listed every file as a
+  permission change), `--prune --dry-run` names only a stray `<sha256>.webp`, never another name.
+
+### Security review (adversarial)
+Found and fixed:
+1. **The SRI deploy window** (the lead's TODO above): an old page could get new bytes under an SRI-pinned, year-immutable
+   URL. Content-addressed bundles + `carry_bundles`.
+2. **An admin's alt text was protected by a fire-and-forget audit row.** `cms_media` has no `updated_by`, so the
+   `cms.media.update` / `.delete` audit is cms-sync's ONLY sign that an admin changed an item; it was written after the
+   commit with `void` (a sync racing it, or an insert that failed, would have overwritten the admin's alt). The full
+   vitest met it under load (`cms-sync-media` «an alt text an admin edited … is skipped» got `update`). Now written inside
+   the update's / delete's transaction (`platformAuditLogIn`). Categories are not affected (the engine's own
+   `cms-category.*` audit is transactional); pages, posts and globals have durable columns.
+3. **A vendor switched OFF kept receiving server events for up to 60 s** — the relay cached its configuration and nothing
+   dropped it on a save (the door's tracking.spec met it: the first test's PageView was missing). `invalidateRelayConfig()`
+   on the `analytics` setting and the three vendor secrets; a spec through the console's own service (off → nothing sent at
+   the next event; on again; a rotated token used at once).
+4. **Consent given under the Phase 6 texts reached TikTok and carried hashed contact data.** Production publishes consent
+   version 1 (it names Google Analytics and Meta, «from our servers», and no contact data) until the lawyer approves v2,
+   and R5 enters the vendor ids before publishing v2. The browser tags already required v2 (`TAGS_MIN_CONSENT_VERSION`);
+   the server relay did not. Now `RelayEvent.consentVersion` (the cookie's; a signup's recorded one; none = v1) and
+   `requestsFor()`: under v1 no TikTok request and no `em` / `ph` / `external_id` — Phase 6's flows only (GA4; Meta with the
+   browser ids, agent and live IP). docs/PRIVACY.md P8.
+5. **A refused `cms-sync --apply` stored files** while saying «nothing was written» (fixed: files only once every item
+   checked out). Harmless (content-addressed, unreferenced) but untrue; an incomplete media-ship no longer leaves orphans.
+6. **`media-ship.sh --dry-run`** itemized without the copy's `--chmod` / `--chown` (every file a «change» on a rerun).
+7. **Withdrawal cleanup** on `.tadreb.live` limited to the pixels' cookies; **the preview** off the marketing surface (the
+   lead's TODOs).
+
+Verified as built:
+- **The tag invariant, end to end**, tags ON (all four vendors, consent v2) through the door: the tag pages (`/`, `/en`,
+  `/pricing`, `/features`, a feature, `/about`, `/demo`, `/contact`, `/blog`, a post, both landing languages) carry the
+  `tags` config, the enabled vendors' origins, `report-uri`, `Permissions-Policy` and the report-only
+  `require-trusted-types-for 'script'`; help, an article, legal, `/signin`, a 404, `/signup` and `/download` (the SPA),
+  the console host (`/login`, `/`), a center's site and its `/admin/login`: none of them. Two more ecms-site processes on
+  the same database with `CONSOLE_ALSO_ON_PLATFORM=true` and with `CONSOLE_HOST` unset: «browser tags off» at boot, no
+  `tags` config and no vendor origin on `/`, `/pricing`, a landing page (the live one beside them: tags on). In the browser:
+  tracking.spec «never a vendor script on /signup, /signin, help, legal, a 404, a center host, the console or the preview —
+  even with consent» and «the master switch off» pass (tags stubbed; every vendor host routed).
+- **CSP per page type with the tags OFF** (what R3 ships): no vendor origin anywhere, no report-only header, `media-src`
+  only on the pages with a video file (`/`, `/features/attendance`, the Arabic landing; not `/en/p/fees-receipts`); the
+  non-tag policies are pinned byte for byte (tracking-tags.spec).
+- **Hashed PII** only with marketing consent AND texts v2; no raw phone / email / name in any outbound body (tracking.int,
+  tracking.spec against fake-ads / fake-meta). **Purchase** only for `environment === 'production'` invoices of centers
+  that came from a signup, after the commit (payment-sink.ts; specs).
+- **Media:** `checkMediaVideo` — besides the spec's corpus, 20,000 structured mutations of six real clips (box sizes, renamed
+  boxes, truncations, entry counts, the SPS, a largesize marker): 0 throws, none over 200 ms (1.5 s in all). An MP4 is
+  served only under `/files/` (`video/mp4`, `nosniff`, `default-src 'none'; sandbox`, `Accept-Ranges`, immutable); Spaces
+  uploads carry `video/mp4`; `isAllowedImageSrc` = `.png|.jpg|.jpeg|.webp` under `/files/`, `isAllowedVideoSrc` `.mp4`;
+  center uploads stay images only.
+- **cms-sync media:** the rehearsal's adversarial runs above (dry run writes nothing; sha256 checked before any import; a
+  rollback leaves only content-addressed files; an admin's alt kept).
+- `ecms_site_ro`: SELECT on `cms_media` (the new columns included), nothing on `leads` / `signups`.
+
+Residual (no change made):
+- TikTok may also write `_tt_enable_cookie` / `ttcsid*` on `.tadreb.live`; the withdrawal deletes those only on the host
+  and `.ecms.tadreb.live` (the lead's rule keeps `.tadreb.live` to `_fbp` / `_fbc` / `_ttp`). Check their domain in TikTok's
+  test events at R5 (P7-E's cookie draft lists them to verify).
+- The vendors' own scripts, once loaded after consent, can read the tag page (docs/PHASE7-PLAN.md §A.6) — the containment
+  is the switch, the per-vendor CSP and the CSP report counts.
+
+### Claims audit
+Every Phase 7 sentence of the seed (the 3,038 added lines: landing pages, feature shots, the home tour, help 01–20,
+blog 07–11, globals, posts) and P7-F's copy (`scripts/campaign/copy.ts`, `kit.ts`'s on-image texts, CAMPAIGNS.md), against
+the code and production's settings (signup `instant`, DEFAULT_LIFECYCLE, WhatsApp and the portal for all centers,
+1,140 / 11,400 EGP VAT included, a 14-day trial with no payment details). The quoted labels mechanically: 1,187 «…» /
+“…” labels against the web i18n and the API / shared sources — the misses are article titles, Meta's own UI, search
+phrases and quotes, but one. Fixed in the seed, the deck AND the campaign copy (lint.py clean, seo.py 0 over, deck-sync,
+campaign checks green; the Google RSA CSV regenerated; no on-image text changed, so the kit needs no re-render):
+
+| # | Where | Before → after | Source |
+|---|---|---|---|
+| 1 | Landing `/p/attendance-reception` fact «ملخص اليوم» | «ما حصّله كل موظف…» (reads as a per-staff report) → «يرى كل موظف ما حصّله اليوم حسب طريقة الدفع، ويطبعه عند الإغلاق» (EN alike) | `pos/summary.ts`: the signed-in user's own day |
+| 2 | Landing + feature shots (EN) | the center site's button “See the courses” → “See our courses” | `center-blocks.ts`, `center/starter.ts` |
+| 3 | Blog 04, help 12 (AR + EN), help 15 (AR + EN), the WhatsApp-chat feature row, the home «الجديد» bullet | chats show to the owner, the administrator and the secretary → **by default** («افتراضيًا»); never teachers stays | `chat:read` is grantable to a custom role; `canReadChat` refuses teacher-limited users (Phase 6 fixed only the FAQ) |
+| 4 | Home «الجديد» bullet, landing `/p/center-website` fact, the inquiries feature shot, the Google RSA (website) | «وتسجّل صاحبه / منها الطالب بضغطة» → one tap opens the student form with the request's details | website i18n `registerHint`: «يُفتح نموذج الطالب ببيانات الطلب، ولا يُسجَّل الطالب إلا عند الحفظ» |
+
+Checked and true (a sample of the sources): help 01's signup (SMS first, «إعادة إرسال الرمز عبر واتساب» after the 60 s
+cooldown, 6 digits, the assisted-mode note), the session digests 15 minutes after a session's end, «توليد الحصص لمدة» 28
+days by default, the import's 5 MB / 10,000 rows, the schedule-overlap warning and the waiting list, keys 1–4 and «الكل
+حاضر» / «الباقون غائبون», cards (10 per A4: logo, name, code, grade, QR and barcode), the kiosk never showing money, months
+billed at their start and credit spent on the coming ones, the default payment methods (cash, Vodafone Cash, InstaPay),
+Fawry's card / wallet / reference, the four theme names, the nine WhatsApp templates, «اختبار الاتصال» with the quality
+rating, the daily cap of direct messages; the ads' prices (1,140 / 11,400 = 10 months), «لا رسوم على عدد الطلاب», «لا نخصم
+أي مبلغ تلقائيًا», «فاتورة بكل دفعة», the portal's WhatsApp code; the timing lines («أقل من دقيقة», «في ثوانٍ») are Phase 6's
+audited wording. **Alt text:** help 218 figures (109 AR + 109 EN) and blog 54 (27 + 27), every one with an alt in its own
+language, the AR / EN keys paired one to one; the manifest requires both alts per item.
+
+### For the owner / the lead
+- (a) **Consent v2 and the legal drafts** (P7-E's `docs/design/copy/drafts/`, eight open questions) before R5. Until v2 is
+  published the server relay keeps Phase 6's flows for everyone (finding 4): entering the vendor ids at R5 step 1 sends
+  nothing to TikTok and no hashed data until step 2.
+- (b) **R4's memory:** the apply peaked at 322 MB RSS locally (all 379 items' files held) and, on Spaces, uploads 1,743
+  objects (≈ 126 MB) before its transaction — check `free -m` first (OPS §2.7 step 3); an OOM kill would only roll the
+  transaction back.
+- (c) Phase 6's item (a) still open: the two «تشمل الباقة» lines in `/admin/plans` (the dry run's `plans:` line).
+- (d) P7-E's questions: re-record `clip.kiosk-scan` in the morning and `clip.dashboard` (rows use stills meanwhile); help
+  category share images; the landing order (form before the screens).
+- (e) The door's `center-site-builder` «live within 15 s» at 390 px (Phase 5 and 6 met it) failed once in the first full
+  run and once in three runs alone; untouched code; the final full run passed it.
+- (f) With the real vendor scripts the lab scores drop (P7-B measured `/` 82, `/pricing` 77, BP 73, TBT 0.7–1.1 s; LCP and
+  CLS hold): expected at R5.
+- (g) After R4 never roll the code below R3 (the old renderer does not know the video and frame fields): «استعادة» first.
