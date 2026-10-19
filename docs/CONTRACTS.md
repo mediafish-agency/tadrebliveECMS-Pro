@@ -3544,3 +3544,181 @@ the view's; uploads (multipart) pass untouched.
 - The guardian's portal steps (`help.portal.step4`–`step8`) exist on phones only (`.phone.ar` / `.phone.en`).
 - The LMS course names are the fake LMS's fixtures (PHY101, ALG101 …, instance «Demo Academy»).
 - Times on the pictures are the scene's (the morning of the anchor, before 10:30), except the kiosk's (real time).
+
+## Phase 7 — P7-E content (as built; `p7-e-content`, from 517da0a = int + P7-C + P7-D)
+
+The marketing site's content with the showcase's real pictures. The seed (`apps/api/src/cms/seed/**`) is the source and
+the copy deck (`docs/design/copy/**`) mirrors it (`deck-sync.spec.ts`). Every picture is a manifest item
+(`cms/seed/media/manifest.ts`, P7-D's 379 items); a run without the media library (no `CMS_SEED_MEDIA_DIR`, or a CMS
+that already has content) writes the Phase 6 documents unchanged (`withMedia`: `doc` = the build without media).
+
+**Owned:** `apps/api/src/cms/seed/{pages,content,globals,posts,kit}.ts` and `pages/**` (new: `pages/feature-shots.ts`,
+`pages/landing.ts`), `docs/design/copy/**` (new: `landing.md`, `help/17–20`, `blog/07–11`, `drafts/*`),
+`apps/api/test/cms-seed/**` (new: `manifest-media.ts`, `seed-publishable-media.int.spec.ts`), the
+`center-platform-bytes` pins.
+
+**Cross-WP hunks (all one-liners or spec-only):**
+- `cms/seed/seed.ts` and `cli/cms-sync.ts`: a post's SEO goes through `seedPostSeo(p, media)` (posts.ts), which fills
+  `seo.ogImageMediaId` from `SeedPost.ogKey` when the library has it — one import and one call each.
+- `test/cms/cms-sync.int.spec.ts` (P7-C's): P7-D's 379-item manifest made every run without a media directory refuse
+  (`missing`), and the pages' media builders broke `structuredClone`. `seedOf()` now drops the manifest and the
+  builders (with no media, a page's document is its `doc`), and its runs pass `allowMissingMedia` (16/16).
+- `test/site/center-platform-bytes.spec.ts`: re-recorded on the merge (4cc79fc). Stripping exactly P7-C's
+  `og:locale:alternate` and Article JSON-LD from the merged renders reproduces all 34 P7-A hashes; `/signin` AR/EN are
+  P7-A's.
+- `test/auth/route-surfaces.snap.txt` (P7-A's): one line for P7-C's `POST /api/platform/cms/media/video` (console, both,
+  platform), which was missing on the merged branch.
+- `test/cms/cms-sync-media.int.spec.ts` (P7-C's): `seedWith()` drops the real seed's own pictures, as a run without the
+  media writes them, so that only the fixture's are planned (8/8).
+- `test/platform/migration-0006.int.spec.ts`: compares the posts with what a seed without the media library writes,
+  with the figures dropped (6/6).
+- `e2e/site-media.spec.ts` (P7-C's): the page without a video is now `/en`, because the Arabic home loops clips. The CSP
+  is set per language.
+- `test/cms-seed/seed-publishable-media.int.spec.ts` (new) runs only with `CMS_SEED_MEDIA_DIR`: a full create imports all
+  379 items, and every page, post and global then passes the publish checks against the database's own link context.
+  Every `/files/p/` path a document names was written (5/5).
+
+### Pages and their media
+
+| Page | Added | Shots | Help shots (tour) | Loops | Share image |
+|---|---|---|---|---|---|
+| `/` | the product tour on the real screens (`hometour` AR / `hometouren` EN, anchor `tour`, each hidden in the other language); the HTML hero mock stays (LCP) | 9 | — | 3 (absence-send, chat-reply, marks-results) | `og.default` (seo_defaults) |
+| `/features/attendance` | after Phase 6's details: «من داخل النظام» (framed shots, alternate rows, paper), «كيف يعمل، خطوة بخطوة» (the guide's numbered shots, ink); FAQ + «هل يعمل الكشف على الهاتف؟» | 9 | 6 | 1 | `og.feat.attendance` |
+| `/features/reception` | the same + FAQ «هل أحتاج إلى طابعة حرارية؟» | 3 | 10 | 1 | `og.feat.reception` |
+| `/features/payments` | the same | 6 | 6 | — | `og.feat.payments` |
+| `/features/marks` | the same | 5 | 8 | 1 | `og.feat.marks` |
+| `/features/reminders` | the same | 6 | 8 | — | `og.feat.reminders` |
+| `/features/whatsapp-business` | the same | 5 | 10 | 1 | `og.feat.whatsapp-business` |
+| `/features/whatsapp-chat` | the same | 7 | 8 | 1 | `og.feat.whatsapp-chat` |
+| `/features/center-website` | the same; row 1 says the starter pages are drafted when the center is created | 9 | 8 | 1 | `og.feat.center-website` |
+| `/features/portal` | the same (the guardian's steps are phone shots) | 7 | 8 | 1 | `og.feat.portal` |
+| `/features/lms` | the same | 4 | 8 | — | `og.feat.lms` |
+| `/features/roles` | the same | 6 | 8 | — | `og.feat.roles` |
+| `/features/import-export` | the same | 6 | 8 | 1 | `og.feat.import-export` |
+| `/features/center-address` | the shots only (no guide) | 2 | — | — | `og.feat.center-address` |
+| `/features/desktop` | share image only («قريبًا») | — | — | — | `og.feat.desktop` |
+| `/p/whatsapp-messages` (new) | landing: hero mock wa-status, 4 facts, the inline demo form (`#demo`), shots + loops, FAQ, CTA | 4 | — | 2 | `og.landing.whatsapp-messages` |
+| `/p/attendance-reception` (new) | the same, mock attendance | 7 | — | 1 | `og.landing.attendance-reception` |
+| `/p/fees-receipts` (new) | the same, mock student-account | 7 | — | 1 | `og.landing.fees-receipts` |
+| `/p/center-website` (new) | the same, mock center-site | 7 | — | 1 | `og.landing.center-website` |
+
+**Order and speed.** The real screens come after the page's first screens: feature pages keep Phase 6's details right
+under the hero, and landing pages put the demo form before the screens. When the screenshots sat right under the hero,
+four 1280-px pictures were inside the browser's lazy-load distance and delayed the hero text (attendance 94, LCP 2.18 s,
+TBT 241 ms). After the move, attendance scores 99 (LCP 1.73 s, TBT 100 ms); see Gates.
+
+Shots are counted per key (an AR and an EN shot are two keys; the Arabic page shows the AR ones, the English page the
+EN ones). Loops are Arabic only (`clip.<name>.<device>.ar` with its poster). In the renderer, a loop is a lazy still
+plus a `<video preload=none>`.
+
+**Landing pages** (kind `landing`, `p/<slug>`, `noindex` and kept so): bare header and minimal footer; the dock is
+hidden (the page has a form); the form's aside carries the sales WhatsApp line and «أو ابدأ تجربتك المجانية». Both
+languages are published (`langs: ['ar','en']`): `/en/p/<slug>` is the English page the P7-F campaign links to.
+
+### Help center (20 articles)
+
+01–16 are rewritten as numbered steps (`### 1. …`, Western digits) that match the red rings on their pictures. Each
+step has a figure: the AR article uses the AR shots, the EN article the EN shots, and every figure has an alt in its
+own language and a caption. Help 12 keeps the app's numbering (step5–9). Help 14's guardian steps are phone shots.
+Help 13 step 1 no longer mentions the starter button. New articles: 17 «إعداد المجموعات والمواعيد» (getting-started),
+18 «الإشعارات والإعلانات» (admin), 19 «الصفحة الرئيسية ومؤشراتها» (getting-started), 20 «إعدادات المركز: الهوية
+والشعار والإيصال» (admin). Figures per article (AR = EN): 6, 4, 8, 5, 4, 7, 5, 5, 5, 4, 5, 5, 8, 9, 6, 5, 5, 4, 4, 5.
+Share images: every article gets `og.help.<category>` (`SeedPost.ogKey`). Help categories have no OG field of their own;
+the renderer gives category pages none, so they fall back to the site default.
+
+### Blog (11 posts)
+
+| Post | New | Figures (AR + EN) | Share image |
+|---|---|---|---|
+| `choosing-a-center-management-system` (featured) | yes | 8 | the site default |
+| `attendance-with-qr-cards` | yes | 10 | `og.feat.attendance` |
+| `collecting-fees-and-receipts` | yes | 10 | `og.feat.payments` |
+| `automatic-whatsapp-messages-to-parents` | yes | 10 | `og.feat.reminders` |
+| `results-link-for-parents` | yes | 10 | `og.feat.marks` |
+| `whatsapp-business-for-centers`, `a-website-for-your-center` (the starter claim fixed), `the-guardian-portal`, `ecms-pro-launch`, `a-message-after-every-session` | — | — | `og.feat.*` / default |
+| `front-desk-without-queues` | pictures added | 6 | `og.feat.reception` |
+
+Colloquial search phrases appear only as quoted search terms («برنامج إدارة السناتر», once in post 11 and once in
+post 04). All other visible text is MSA.
+
+### Drafts for the lawyer (not in the seed)
+
+`docs/design/copy/drafts/`: `consent-v2.md` (P7-B's version-2 wording, the change table, four questions),
+`cookies-v2.md` (vendors, where the tags run, the server events, every vendor cookie with its lifetime — `_gcl_*` and
+`ttcsid*` to verify in the browser), `privacy-v2.md` (version 1 with §2–§7 and §10 extended: hashed phone and email,
+the IP never stored, account events within 180 days, transfers to Google, Meta and TikTok) and `home-trust-v2.md`
+(«سريع، ومواقع المراكز دون أدوات تتبع»). All of them are marked «مسودة للمراجعة القانونية». The live seed keeps consent
+version 1 and the version-1 legal pages. At R5 the lead publishes them, then turns `analytics.browserTags` on.
+
+### Claims checked (and where)
+
+- Automatic WhatsApp messages: absences only for a session of today or yesterday, and none for an absence another group
+  covered; marks messages re-render to the last marks; a re-check before sending (still absent, not cancelled, not sent
+  by hand, not opted out); delays default 15, 30 and 5 minutes, 0–240 for the center's own. Fees messages are never
+  automatic. Sources: `whatsapp/send/wa-auto.ts`, `shared/whatsapp.ts` `WA_LIMITS`.
+- The results page shows only its whitelist: no phones, guardian data, money, notes, other students or unpublished
+  exams. It covers the academic year, or else 120 days. A new link stops the old one; archiving the student stops it
+  too. Sources: `shared/marks.ts` `PublicResultsData`, `MARKS_LIMITS.recentDays`, `modules/marks/results-link.ts`. The
+  link sits in the default marks and exam templates (`shared/whatsapp-templates.ts`).
+- A payment sent without an answer keeps its Idempotency-Key, so it is never recorded twice
+  (`features/pos/unconfirmed-payment.ts`).
+- A daily overdue summary goes to the users who see money (`notifications/digests.ts` `dues.overdue_digest`).
+- Sessions are generated when an active group with a schedule is saved, and «توليد الحصص» extends them
+  (`groups/domain-hooks.ts`, `groups/sessions.ts`). Help 17 step 4 is corrected to say so.
+- The starter website pages are drafted when a center is created (P7-D's note). Help 13, blog 05 and the
+  center-website page and landing say so.
+- Receipts print on 80 mm, 58 mm or A5 (help 05/06, `i18n/pos`). Cards hold the student code only (help 04). Teachers
+  never see money (roles). Daily backups (`scripts/ops/offsite-setup.sh` `db/daily`). WhatsApp Business is included
+  with no ECMS Pro fee, and Meta bills the templates (blog 04, pricing). The trial is 14 days with no payment details,
+  and signup is instant (signup_texts, pricing). Prices are never written in the content (`/pricing` reads the plan).
+- Every quoted UI label in help 01–20 and blog 01–11 is a product string (checked against `apps/web/public/i18n/**`).
+  The exceptions are article titles, search phrases and quotes.
+- No testimonials, logos or customer counts. The screenshots' data is never called real or a customer's.
+
+### Shots missing or poor (for P7-D)
+
+- `clip.kiosk-scan` was recorded at 11:13 pm (the kiosk shows real time), so the kiosk rows use the still.
+- `clip.dashboard` has a blank frame for about 0.3 s mid-loop, and its poster is the register, so the dashboard uses the
+  still.
+- The receipt and refund vouchers are tall crops (702 × 1550). They are not used in rows or posts; a landscape crop
+  of the thermal receipt would help.
+- There is no ring-free EN import shot: the EN import row uses `help.import-students.step3.desk.en` (ring 3 visible).
+- Help categories have no share image of their own (renderer: no OG on `help-category`). `og.help.*` is used by the
+  articles only.
+
+### Gates (local stack, door 4485)
+
+- `python3 docs/design/copy/lint.py`: clean (it includes `drafts/`). `seo.py`: no item over its limit (the four
+  landing paths are listed).
+- Typechecks: shared, api (src + test), api site, web app, web site, e2e: 0 errors.
+- cms-seed specs (deck-sync, seed-content, seed-publishable with and without the manifest, mock-fidelity,
+  media-manifest): 142/142. `seed-publishable-media.int.spec.ts` with
+  `CMS_SEED_MEDIA_DIR=~/ecms-wt/s-p7d/.tmp/showcase/out`: 5/5 (379 items imported, 0 publish issues).
+- Full vitest (`--maxWorkers=4`): 460 files passed, 2 skipped; 4888 tests passed, 20 skipped, **0 failed**.
+- Door e2e (`ECMS_DOOR_PORT=4485`): marketing, links-regression, site-internal, admin-cms, center-site, website
+  **47/47**; `-c e2e/media.config.ts` **6/6**.
+- `node scripts/site-shots.mjs --js --axe=…` over 134 paths (every marketing, feature, landing, help category, help
+  article and blog page, AR and EN): 268 Chromium shots at 390 and 1440, 0 overflow, 0 console errors, mock screens as
+  designed. 536 WebKit device shots ok. site.js `--js` checks ok. axe found **0 violations of any impact** on all 268
+  runs. After the order change, the feature and landing pages were run again: 306 checks ok.
+- Lighthouse mobile (13.5, median of 3): `/` 99 (LCP 1.73 s), `/pricing` 100, `/features/attendance` 99 (1.73 s),
+  `/features/whatsapp-business` 99 (1.58 s), `/p/whatsapp-messages` 99 (1.54 s, CLS 0.038), `/p/attendance-reception`
+  97, `/en/p/fees-receipts` 99. TBT is 100 ms or less on all of them; a11y and best practices are 100. SEO is 100 except
+  on the landing pages, which score 69 because they are noindex on purpose (`is-crawlable`).
+- Link crawl (the sitemap plus the eight landing URLs, every internal href, src and poster): 142 pages, 530 unique
+  internal links and assets, **0 broken**.
+- Reviewed by eye at 390 and 1440, AR and EN: the home page, feature pages, the four landing pages in both languages,
+  the new posts, the help index and articles. Shots are in `.tmp/site-shots-p7e/` and `.tmp/site-shots-p7e2/` (git-ignored).
+
+### Owner questions
+
+1. Clips: should `clip.kiosk-scan` be re-recorded in the morning? Should `clip.dashboard` get a clean loop with its own
+   poster (P7-D)? Until then those rows show stills.
+2. Help category pages have no share image. Do you want a renderer field for one (`og.help.<category>` exists in the
+   manifest)?
+3. Landing pages put the demo form before the screenshots, for speed and to reach the form early. Is that the order you
+   want for ads, or should the screens come first, at a cost of about 5 Lighthouse points?
+4. The lawyer's drafts (`docs/design/copy/drafts/`) carry eight open questions: four in `consent-v2.md` (hashed contact
+   data in the banner text, the consent kept 180 days for the trial and payment events, remarketing wording, `ecms_utm`
+   without consent) and four in `privacy-v2.md` (controller roles, the transfer licence, hashes as personal data, the
+   180-day consent). The `_gcl_*` and `ttcsid*` lifetimes must be checked in a browser with the tags on.
