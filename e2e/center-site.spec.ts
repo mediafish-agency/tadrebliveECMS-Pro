@@ -625,7 +625,7 @@ test('the XSS corpus over the center editor\'s input: unsafe links refused, noth
       const handlers = [...document.querySelectorAll('*')].flatMap((el) => [...el.attributes].filter((a) => /^on/i.test(a.name)).map((a) => `${el.tagName} ${a.name}`));
       const jsLinks = [...document.querySelectorAll('[href],[src],[action],[formaction]')].map((el) => el.getAttribute('href') ?? el.getAttribute('src') ?? el.getAttribute('action') ?? el.getAttribute('formaction') ?? '')
         .filter((u) => /^\s*(javascript|vbscript|data:text)/i.test(u));
-      const scripts = [...document.querySelectorAll('script')].filter((sc) => !(sc.getAttribute('type') === 'application/json' || sc.getAttribute('type') === 'application/ld+json' || /^\/site\.js(\?v=[0-9a-z]+)?$/.test(sc.getAttribute('src') ?? '')));
+      const scripts = [...document.querySelectorAll('script')].filter((sc) => !(sc.getAttribute('type') === 'application/json' || sc.getAttribute('type') === 'application/ld+json' || /^\/site(\.js(\?v=[0-9a-z]+)?|-[0-9a-f]{8}\.js)$/.test(sc.getAttribute('src') ?? '')));
       const frames = document.querySelectorAll('iframe').length;
       return { xss: w.__xss ?? null, handlers, jsLinks, scripts: scripts.map((sc) => sc.outerHTML.slice(0, 120)), frames };
     });

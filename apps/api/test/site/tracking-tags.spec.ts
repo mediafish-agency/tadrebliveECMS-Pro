@@ -9,7 +9,11 @@
  *  - the snapshot names tag ids only with browserTags on AND `tagsAllowed`;
  *  - site-tags.js's own event names equal the shared event map; site.js and site-tags.js stay within their budgets.
  */
-import { readFileSync, existsSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { transformSync } from 'esbuild';
 import { fileURLToPath } from 'node:url';
@@ -21,6 +25,7 @@ import {
 import { renderPlatformPage, renderPlatformView, renderPreviewDocument, type PlatformRenderInput, type SitePageView, type SiteView } from '../../src/site-kit/api.js';
 import { TAG_ORIGINS, buildCsp, tagPageHeaders } from '../../src/site-kit/csp.js';
 import type { SiteSettingsView } from '../../src/site-kit/types.js';
+import { loadWebAssets } from '../../src/site/assets.js';
 import { buildSnapshot, tagIdsOf, type SiteData } from '../../src/site/store.js';
 
 const S = DEFAULT_PLATFORM_SETTINGS;
@@ -208,5 +213,55 @@ describe('site-tags.js and site.js', () => {
       const bytes = existsSync(path) ? readFileSync(path) : Buffer.from(transformSync(src(f), { minify: true, target: 'es2022' }).code);
       expect(gzipSync(bytes).byteLength, f).toBeLessThanOrEqual(max);
     }
+  });
+});
+
+describe('the SRI-pinned bundles under their content address (P7-Q: no deploy window serves other bytes than the SRI)', () => {
+  const ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
+  const web = () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ecms-web-'));
+    writeFileSync(join(dir, 'site.css'), 'body{}');
+    writeFileSync(join(dir, 'site.js'), 'console.log("site v2");');
+    writeFileSync(join(dir, 'site-tags.js'), 'console.log("tags v2");');
+    return dir;
+  };
+  const h8 = (s: string) => createHash('sha256').update(s).digest('hex').slice(0, 8);
+  const sri384 = (s: string) => `sha384-${createHash('sha384').update(s).digest('base64')}`;
+
+  it('a bare build links ?v= (as before); after scripts/site-bundles.mjs, the addresses with the same SRI', () => {
+    const dir = web();
+    try {
+      let a = loadWebAssets(dir).urls;
+      expect(a.js).toBe(`/site.js?v=${h8('console.log("site v2");')}`);
+      expect(a.tagsJs).toBe(`/site-tags.js?v=${h8('console.log("tags v2");')}`);
+      const r = spawnSync(process.execPath, [join(ROOT, 'scripts/site-bundles.mjs'), dir], { encoding: 'utf8' });
+      expect(r.status, r.stderr).toBe(0);
+      a = loadWebAssets(dir).urls;
+      expect(a.js).toBe(`/site-${h8('console.log("site v2");')}.js`);
+      expect(a.tagsJs).toBe(`/site-tags-${h8('console.log("tags v2");')}.js`);
+      // the address's bytes are the ones its integrity names
+      expect(sri384(readFileSync(join(dir, a.js.slice(1)), 'utf8'))).toBe(a.jsIntegrity);
+      expect(sri384(readFileSync(join(dir, a.tagsJs!.slice(1)), 'utf8'))).toBe(a.tagsJsIntegrity);
+      // the centers link the same site.js
+      expect(loadWebAssets(dir).center?.js).toBe(a.js);
+      // a copy whose bytes differ (never made by the script) is not trusted: back to ?v=
+      writeFileSync(join(dir, a.js.slice(1)), 'tampered');
+      expect(loadWebAssets(dir).urls.js).toBe(`/site.js?v=${h8('console.log("site v2");')}`);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('site.js\'s Trusted Types policy admits the address of site-tags.js (and only same-origin site-tags paths)', () => {
+    const re = /createScriptURL: \(\/\*\* @type \{string\} \*\/ u\) => \((\/.*\/)\.test\(u\)/.exec(readFileSync(join(ROOT, 'apps/web/src/site/site.js'), 'utf8'))![1]!;
+    const policy = Function(`return ${re};`)() as RegExp;
+    for (const ok of ['/site-tags.js', '/site-tags.js?v=0a1b2c3d', '/site-tags-0a1b2c3d.js']) expect(policy.test(ok), ok).toBe(true);
+    for (const bad of ['/site-tags-0a1b2c3.js', 'https://x.test/site-tags-0a1b2c3d.js', '/site-tags-0a1b2c3d.js?x', '//evil/site-tags.js', '/site.js']) expect(policy.test(bad), bad).toBe(false);
+  });
+
+  it('deploy.sh carries the live release\'s pair by the same address (sha256, first 8 hex)', () => {
+    const deploy = readFileSync(join(ROOT, 'scripts/deploy.sh'), 'utf8');
+    expect(deploy).toContain('h=$(sha256sum "$from/web/$f" | cut -c1-8); name=${f%.js}-$h.js');
+    expect(deploy).toMatch(/activate\(\) \{\n {2}carry_bundles "\$1"\n {2}ln -sfn "\$1" "\$CUR_LINK"/);
   });
 });

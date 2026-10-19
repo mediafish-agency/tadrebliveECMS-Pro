@@ -2,7 +2,8 @@
 # Build a self-contained production release into .deploy/ (run locally on linux-x64).
 # Never build on the 1 GB VPS. Output: .deploy/{api,web,ops,VERSION}
 #   api/  the API (dist/main.js) and ecms-site, the public-site renderer (dist/site/main.js), with their node_modules
-#   web/  the SPA build, including the site bundles ecms-site links (site.css, site.js: unhashed, docs/CONTRACTS.md)
+#   web/  the SPA build, including the site bundles ecms-site links (site.css, site.js: unhashed, docs/CONTRACTS.md; site.js
+#         and site-tags.js also as site-<sha8>.js, site-tags-<sha8>.js: scripts/site-bundles.mjs)
 #   ops/  site-check.mjs, the ecms-site health check scripts/deploy.sh runs on the VPS
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd); cd "$ROOT"
@@ -33,6 +34,13 @@ node -e '
 cp -r apps/api/dist apps/api/drizzle .deploy/api/
 (cd .deploy/api && npm install --omit=dev --no-audit --no-fund --ignore-scripts --loglevel=error)
 cp -r apps/web/dist/web/browser/. .deploy/web/
+# site.js / site-tags.js also under their content's address (site-<sha8>.js): what ecms-site links, so a URL never names
+# other bytes than its SRI's — deploy.sh copies the live release's into the next one before the switch (Phase 7)
+node scripts/site-bundles.mjs .deploy/web
+for f in site.js site-tags.js; do
+  [[ ! -f .deploy/web/$f ]] || compgen -G ".deploy/web/${f%.js}-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].js" >/dev/null ||
+    { echo "no content-addressed copy of $f in .deploy/web (scripts/site-bundles.mjs)"; exit 1; }
+done
 cp deploy/site-check.mjs .deploy/ops/
 # VERSION: the commit, then the release markers (capabilities later tooling checks before it relies on them; a marker
 # is never dropped, every later release keeps it):

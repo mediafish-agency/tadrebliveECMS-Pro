@@ -12,7 +12,7 @@
  * unreadable Caddy config, the 5 releases kept; and deploy/ecms-backup.sh's off-site copy of the centers' media.
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { createServer as createNetServer } from 'node:net';
@@ -205,6 +205,8 @@ interface ReleaseOpts {
   consoleBoot?: 'console' | 'none';
   /** the API answers its health check only after this long (ms) */
   apiDelayMs?: number;
+  /** web/site.js with these bytes, and its content-addressed copy site-<sha8>.js (scripts/site-bundles.mjs) */
+  bundle?: string;
 }
 
 describe('scripts/deploy.sh, rehearsed on a temp "VPS"', { timeout: 60_000 }, () => {
@@ -304,6 +306,10 @@ esac
     writeFileSync(join(at, 'api/package.json'), '{"type":"module"}');
     mkdirSync(join(at, 'web'), { recursive: true });
     writeFileSync(join(at, 'web/index.html'), `<!doctype html><script src="main-${at.split('/').pop()}.js"></script><ecms-root></ecms-root>`);
+    if (o.bundle !== undefined) {
+      writeFileSync(join(at, 'web/site.js'), o.bundle);
+      writeFileSync(join(at, `web/site-${createHash('sha256').update(o.bundle).digest('hex').slice(0, 8)}.js`), o.bundle);
+    }
     writeFileSync(join(api, 'main.js'), `import { createServer } from 'node:http';
 import { writeFileSync } from 'node:fs';
 setTimeout(() => createServer((req, res) => {
@@ -781,6 +787,37 @@ createServer((req, res) => {
     const listening = Number(readFileSync(join(dir, 'api-listening'), 'utf8'));
     expect(started).toBeLessThan(listening);
     expect(calls().filter((c) => c.startsWith('restart'))).toEqual(['restart ecms-api', 'restart ecms-site']);
+  });
+
+  it('the SRI-pinned site bundles (P7-Q): the live release\'s site-<sha8>.js is carried into the next one before the switch — and back on a rollback', async () => {
+    const addr = (b: string) => `site-${createHash('sha256').update(b).digest('hex').slice(0, 8)}.js`;
+    const bundles = (rel: string) => readdirSync(join(rel, 'web')).filter((f) => /^site-[0-9a-f]{8}\.js$/.test(f)).sort();
+    let r = await run(['--skip-build'], { bundle: 'site A' });
+    expect(r.status, r.out).toBe(0);
+    const a = current();
+    r = await run(['--skip-build'], { bundle: 'site B' });
+    expect(r.status, r.out).toBe(0);
+    const b = current();
+    // the old process links site A's address until it restarts: B's web dir (what Caddy serves) must answer it, byte for byte
+    expect(r.out).toContain(`site bundle carried: ${addr('site A')}`);
+    expect(r.out.indexOf('site bundle carried')).toBeLessThan(r.out.indexOf('ecms-api healthy'));
+    expect(bundles(b)).toEqual([addr('site A'), addr('site B')].sort());
+    expect(readFileSync(join(b, 'web', addr('site A')), 'utf8')).toBe('site A');
+    expect(readFileSync(join(b, 'web/site.js'), 'utf8')).toBe('site B');
+    // only the live release's own pair: A's copy goes no further than B
+    r = await run(['--skip-build'], { bundle: 'site C' });
+    expect(r.status, r.out).toBe(0);
+    expect(bundles(current())).toEqual([addr('site B'), addr('site C')].sort());
+    const c = current();
+    // a rollback carries the newer one back the other way (the newer ecms-site still links it until it restarts)
+    r = await run(['--rollback', b.split('/').pop()!]);
+    expect(r.status, r.out).toBe(0);
+    expect(bundles(b)).toEqual([addr('site A'), addr('site B'), addr('site C')].sort());
+    expect(readFileSync(join(b, 'web', addr('site C')), 'utf8')).toBe('site C');
+    // and forward again (the releases before Phase 7, without bundles, carried nothing and failed nothing above)
+    r = await run(['--rollback', c.split('/').pop()!]);
+    expect(r.status, r.out).toBe(0);
+    expect(a).not.toBe(b);
   });
 
   it('pre-flight: a media directory under FILES_DIR (p/, a center\'s t<id>/) the app cannot write, or Caddy cannot read → refused before the upload', async () => {

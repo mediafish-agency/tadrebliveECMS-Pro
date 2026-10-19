@@ -342,7 +342,7 @@
     // the tag pages report Trusted Types violations (report-only): our own loader passes a policy that admits only the
     // bootstrap's same-origin path
     const tt = /** @type {any} */ (window).trustedTypes;
-    const policy = tt && tt.createPolicy ? tt.createPolicy('ecms-site', { createScriptURL: (/** @type {string} */ u) => (/^\/site-tags\.js(\?v=[0-9a-f]{8})?$/.test(u) ? u : '') }) : null;
+    const policy = tt && tt.createPolicy ? tt.createPolicy('ecms-site', { createScriptURL: (/** @type {string} */ u) => (/^\/site-tags(\.js(\?v=[0-9a-f]{8})?|-[0-9a-f]{8}\.js)$/.test(u) ? u : '') }) : null;
     const inject = () => {
       const s = d.createElement('script');
       s.src = policy ? policy.createScriptURL(tags.src) : tags.src;

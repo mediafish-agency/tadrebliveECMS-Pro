@@ -23,6 +23,9 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { API, DEFAULT_PLATFORM_SETTINGS, type CmsGlobalDto, type CmsPreviewTokenResponse, type PlatformSettings } from '@ecms/shared';
 import { DOOR, freshPage, ownerApi, requestsTo, seeBeaconBodies, setPlatformSetting, uniqueMobile, type Api, type Watch } from './helpers/door.js';
 
+/** site-tags.js as ecms-site links it: `/site-tags.js?v=` (a bare build) or its content address (P7-Q) */
+const SITE_TAGS_PATH = /^\/site-tags(-[0-9a-f]{8})?\.js$/;
+
 test.describe.configure({ mode: 'serial' });
 
 const ADS_URL = (process.env['E2E_ADS_URL'] ?? 'http://127.0.0.1:3682').replace(/\/+$/, '');
@@ -133,7 +136,7 @@ test('nothing before consent; «قبول الكل» loads the tags with Consent 
   await page.waitForLoadState('load');
   await page.waitForTimeout(1500);
   expect(vendor, 'no vendor request before consent').toEqual([]);
-  expect(w.requests.some((r) => new URL(r.url).pathname === '/site-tags.js'), 'no site-tags.js before consent').toBe(false);
+  expect(w.requests.some((r) => SITE_TAGS_PATH.test(new URL(r.url).pathname)), 'no site-tags.js before consent').toBe(false);
   expect(await page.evaluate(() => 'dataLayer' in window || 'fbq' in window || 'ttq' in window)).toBe(false);
 
   await page.locator('[data-consent-banner] [data-consent="accept"]').click();
@@ -163,7 +166,7 @@ test('nothing before consent; «قبول الكل» loads the tags with Consent 
   await expect.poll(async () => (await capi()).filter((e) => e.event_name === 'PageView').map((e) => e.event_id), { timeout: 15_000 }).toEqual([pvId]);
   expect(await ga4Names()).not.toContain('page_view');
   // the page's CSP allowed exactly these vendors; site-tags.js came with its SRI
-  expect(w.requests.filter((r) => new URL(r.url).pathname === '/site-tags.js')).toHaveLength(1);
+  expect(w.requests.filter((r) => SITE_TAGS_PATH.test(new URL(r.url).pathname))).toHaveLength(1);
   await ctx.close();
 });
 
@@ -302,7 +305,7 @@ test('never a vendor script on /signup, /signin, help, legal, a 404, a center ho
   const onlyHome = vendor.every((r) => STUBS.some((s) => s.url.test(r)));
   expect(onlyHome, `vendor requests: ${vendor.join(', ')}`).toBe(true);
   // and nothing but the home asked for site-tags.js
-  const tagPages = w.requests.filter((r) => new URL(r.url).pathname === '/site-tags.js');
+  const tagPages = w.requests.filter((r) => SITE_TAGS_PATH.test(new URL(r.url).pathname));
   expect(tagPages).toHaveLength(1);
   expect(w.errors.filter((e) => /Content Security Policy|Refused to/.test(e)), 'CSP violations').toEqual([]);
   await ctx.close();
@@ -319,7 +322,7 @@ test('the master switch off: no vendor script anywhere, even after «قبول ا
   await page.locator('[data-consent-banner] [data-consent="accept"]').click();
   await page.waitForTimeout(2500);
   expect(vendor).toEqual([]);
-  expect(w.requests.some((r) => new URL(r.url).pathname === '/site-tags.js')).toBe(false);
+  expect(w.requests.some((r) => SITE_TAGS_PATH.test(new URL(r.url).pathname))).toBe(false);
   // the server: GA4's page view (no gtag on the page), Meta's PageView and ViewContent
   await expect.poll(ga4Names, { timeout: 15_000 }).toContain('page_view');
   await expect.poll(async () => (await capi()).map((e) => e.event_name).sort(), { timeout: 15_000 }).toEqual(['PageView', 'ViewContent']);

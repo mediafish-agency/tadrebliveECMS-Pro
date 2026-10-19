@@ -8,6 +8,7 @@
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "prebuild": "node ../../scripts/sync-taiga-icons.mjs",
+    "postbuild": "node ../../scripts/site-bundles.mjs dist/web/browser",
     "prestart": "node ../../scripts/sync-taiga-icons.mjs",
     "prewatch": "node ../../scripts/sync-taiga-icons.mjs"
   },

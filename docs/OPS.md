@@ -167,6 +167,16 @@ when the build has `api/dist/core/tenancy/console-host.js` reading it). A Caddy 
 (`platform_console`, §4.8) may go live only while the live release has it, and from then on no rollback may go below it
 (§5): an older API answers `admin.ecms.tadreb.live` as an unknown center, and the marketing host's `/admin` 308s there.
 
+**The SRI-pinned site bundles (Phase 7, P7-Q).** On the marketing pages `site.js` carries an `integrity` and
+`site-tags.js` is injected with one, so the URL ecms-site links must always answer exactly those bytes. A `?v=<sha8>`
+link cannot promise it (Caddy serves whatever `current/web/site.js` holds, and between `deploy.sh`'s switch and
+ecms-site's restart the old process still links the old hash: the browser would block site.js, and keep the wrong bytes
+a year under that immutable URL). So the web build also holds both under their content's address — `site-<sha8>.js`,
+`site-tags-<sha8>.js` (`scripts/site-bundles.mjs`: apps/web's postbuild, and release.sh on `.deploy/web`) —, ecms-site
+links those when they are there (`apps/api/src/site/assets.ts`), and `deploy.sh` copies the live release's pair into the
+next release's `web/` BEFORE the switch (`carry_bundles`; a rollback carries the newer pair back the same way). Caddy
+serves an address only when the file is there (immutable); a missing one is never cached.
+
 ## 4. Caddy: `scripts/deploy-caddy.sh`
 
 ```bash

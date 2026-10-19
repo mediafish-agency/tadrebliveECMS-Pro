@@ -283,6 +283,8 @@ function makeFixture(): Fixture {
   for (const n of HASHED.filter((n) => !n.includes('/')).concat('boot/prefs.js', 'media/rubik-latin-wght-normal-POJXRJOT.woff2', 'site.css', 'site.js', 'i18n/ar.json')) {
     writeFileSync(join(f.web, n), '/* */');
   }
+  // P7-Q: the SRI-pinned bundles under their content's address (scripts/site-bundles.mjs)
+  for (const n of ['site-0a1b2c3d.js', 'site-tags-0a1b2c3d.js']) writeFileSync(join(f.web, n), `/* ${n} */`);
   // uploaded media, as the API writes them (p/<aa>/<sha256>-<w>.<ext>), and what must never be served from there
   mkdirSync(join(f.files, 'p/ab'), { recursive: true });
   writeFileSync(join(f.files, 'p/ab/abc123-640.webp'), 'RIFF....WEBPVP8 ');
@@ -930,6 +932,14 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
     }
     expect((await get(mkt.port, 'ecms.localhost', '/downloads/manifest.json')).status).toBe(204);
     expect((await get(mkt.port, 'ecms.localhost', '/site.css?v=0a1b2c3d')).headers['cache-control']).toBe('public, max-age=31536000, immutable');
+    // P7-Q: the SRI-pinned bundles under their content's address: the very file, immutable; an address the web directory
+    // does not hold is never a cached file (it reaches ecms-site, as any unknown path)
+    for (const p of ['/site-0a1b2c3d.js', '/site-tags-0a1b2c3d.js']) {
+      const res = await get(mkt.port, 'ecms.localhost', p);
+      expect(res.body, p).toBe(`/* ${p.slice(1)} */`);
+      expect(res.headers['cache-control'], p).toBe('public, max-age=31536000, immutable');
+    }
+    expect((await get(mkt.port, 'ecms.localhost', '/site-99999999.js')).headers['x-ecms-renderer']).toBe('site');
     expect((await get(mkt.port, 'ecms.localhost', '/files/p/ab/abc123-640.webp')).status).toBe(200);
     // the preview stays for one release (old share links), noindex
     expect((await get(mkt.port, 'ecms.localhost', '/__preview/x')).headers['x-robots-tag']).toBe('noindex, nofollow');
