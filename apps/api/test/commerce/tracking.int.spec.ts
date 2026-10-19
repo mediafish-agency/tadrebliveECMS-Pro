@@ -279,7 +279,7 @@ describe.skipIf(!h.up)('tracking relay (integration)', () => {
       await relay().idle();
       expect(await outbound()).toBe('[]');
 
-      // approval provisions the center: trial_start (StartTrial, value 0) with the start's ad context, no IP
+      // approval provisions the center: trial_start (StartTrial, value 0: Meta and TikTok) with the start's ad context, no IP
       const approved = await h.call<SignupStatusResponse>('POST', API.platform.signups.action(row!.id, 'approve'), { token: admin.token, body: {} });
       expect(approved.status).toBe(200);
       await eventually(async () => (await platformDb().select().from(signups).where(eq(signups.id, row!.id)))[0]!.status === 'done', 90_000);
@@ -290,7 +290,10 @@ describe.skipIf(!h.up)('tracking relay (integration)', () => {
       expect(capiEvents()).toEqual([expect.objectContaining({ name: 'StartTrial', id: tr, custom: { currency: 'EGP', value: 0 } })]);
       expect(capiEvents()[0]!.user['client_ip_address']).toBeUndefined();
       expect(capiEvents()[0]!.user['client_user_agent']).toBe(UA);
-      expect(await tiktok()).toHaveLength(0);
+      // TikTok's StartTrial (P7-Q) with the same id, no IP either
+      expect(await ttEvents()).toEqual([expect.objectContaining({ name: 'StartTrial', id: tr })]);
+      expect((await ttEvents())[0]!.user['ip']).toBeUndefined();
+      expect(((await tiktok())[0]!.body['data'] as { properties: unknown }[])[0]!.properties).toEqual({ currency: 'EGP', value: 0 });
     }, 120_000);
 
     it('a signup without a consent cookie keeps no ad context and sends nothing', async () => {

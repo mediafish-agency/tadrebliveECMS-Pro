@@ -36,6 +36,7 @@ export function tiktokBody(e: RelayEvent, cfg: Pick<TiktokConfig, 'pixelId' | 'o
   if (e.referrer) page['referrer'] = e.referrer;
   const properties: Record<string, unknown> = {};
   if (e.name === 'purchase') Object.assign(properties, { currency: e.currency ?? 'EGP', value: e.value ?? 0, content_type: 'product', content_name: 'ECMS Pro' });
+  if (e.name === 'trial_start') Object.assign(properties, { currency: e.currency ?? 'EGP', value: e.value ?? 0 });
   if (e.name === 'view_content' && e.contentName) properties['content_name'] = e.contentName;
   return {
     event_source: 'web', event_source_id: cfg.pixelId, ...(cfg.testCode ? { test_event_code: cfg.testCode } : {}),

@@ -163,6 +163,8 @@ describe('provider bodies (exact)', () => {
     expect(JSON.stringify(r.body)).not.toContain('tt-token');
     const purchase = tiktokBody(ev({ name: 'purchase', eventId: 'pu.P', value: 1000 }), CFG.tiktok!) as { data: { event: string; properties: unknown }[] };
     expect(purchase.data[0]).toMatchObject({ event: 'Purchase', properties: { currency: 'EGP', value: 1000, content_type: 'product', content_name: 'ECMS Pro' } });
+    const trial = tiktokBody(ev({ name: 'trial_start', eventId: 'tr.T', value: 0, currency: 'EGP' }), CFG.tiktok!) as { data: { event: string; event_id: string; properties: unknown }[] };
+    expect(trial.data[0]).toMatchObject({ event: 'StartTrial', event_id: 'tr.T', properties: { currency: 'EGP', value: 0 } });
   });
 });
 
@@ -185,7 +187,7 @@ describe('the consent matrix and GA4 never twice', () => {
       contact: { gtag: ['meta', 'tiktok'], noGtag: ['ga4', 'meta', 'tiktok'] },
       generate_lead: { gtag: ['ga4', 'meta', 'tiktok'], noGtag: ['ga4', 'meta', 'tiktok'] },
       sign_up: { gtag: ['ga4', 'meta', 'tiktok'], noGtag: ['ga4', 'meta', 'tiktok'] },
-      trial_start: { gtag: ['ga4', 'meta'], noGtag: ['ga4', 'meta'] },
+      trial_start: { gtag: ['ga4', 'meta', 'tiktok'], noGtag: ['ga4', 'meta', 'tiktok'] },
       purchase: { gtag: ['ga4', 'meta', 'tiktok'], noGtag: ['ga4', 'meta', 'tiktok'] },
     };
     for (const name of TRACKING_EVENTS) {

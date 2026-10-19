@@ -507,7 +507,7 @@ gets an event twice.
 | Meta, weeks 1–2 | Landing page views (Traffic objective) | PageView, ViewContent, Contact, Lead, CompleteRegistration, StartTrial, Purchase, Subscribe |
 | Meta, weeks 3+ | **Lead** (= generate_lead; conversion location: website) | the same |
 | Google Search | Clicks (weeks 1–2), then **conversions: generate_lead + sign_up** (primary) | purchase (secondary until ≥ 15 a month) |
-| TikTok | Landing page view (Traffic), later **Lead** if it gets volume | ViewContent, Contact, CompleteRegistration, Purchase |
+| TikTok | Landing page view (Traffic), later **Lead** if it gets volume | ViewContent, Contact, CompleteRegistration, StartTrial, Purchase |
 
 ### 9.2 GA4 and the Google Ads import
 
@@ -542,8 +542,8 @@ gets an event twice.
 ### 9.4 TikTok
 
 - Events Manager → the pixel → **Test events** with the test code: ViewContent, Contact and Lead from the browser AND
-  the Events API with the same `event_id`; the page view from the browser only (`ttq.page()`); CompleteRegistration and
-  Purchase from the server only.
+  the Events API with the same `event_id`; the page view from the browser only (`ttq.page()`); CompleteRegistration,
+  StartTrial and Purchase from the server only.
   Diagnostics shows the deduplication. TikTok's current names are used: Lead (was SubmitForm), Purchase (was
   CompletePayment).
 
