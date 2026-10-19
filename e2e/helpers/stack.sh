@@ -126,7 +126,8 @@ case "$CMD" in
       CONSOLE_HOST="$CONSOLE" CONSOLE_ALSO_ON_PLATFORM="$ALSO" \
       ${GA4_MP_URL:+GA4_MP_URL=$GA4_MP_URL} ${TIKTOK_EVENTS_URL:+TIKTOK_EVENTS_URL=$TIKTOK_EVENTS_URL} ${WA_GRAPH_URL:+WA_GRAPH_URL=$WA_GRAPH_URL} \
       ${E2E_WA_GRAPH_URL:+WA_GRAPH_URL=$E2E_WA_GRAPH_URL} node --env-file=.env dist/main.js
-    start site "$SITE_PORT" "$ROOT/apps/api" env NODE_ENV=production PLATFORM_DB="$DB" SITE_PORT="$SITE_PORT" SITE_DATABASE_URL="$SITE_DB_URL" FILES_DIR="$FILES" \
+    # ecms-site never gets the API's fake vendor URLs (its production env refuses plain http there)
+    start site "$SITE_PORT" "$ROOT/apps/api" env -u GA4_MP_URL -u TIKTOK_EVENTS_URL -u WA_GRAPH_URL NODE_ENV=production PLATFORM_DB="$DB" SITE_PORT="$SITE_PORT" SITE_DATABASE_URL="$SITE_DB_URL" FILES_DIR="$FILES" \
       WEB_DIST_DIR="$ROOT/apps/web/dist/web/browser" OTP_DELIVERY=off LMS_API_URL=https://lms.invalid/lms/api/developer \
       CONSOLE_HOST="$CONSOLE" CONSOLE_ALSO_ON_PLATFORM="$ALSO" \
       node --env-file=.env dist/site/main.js
