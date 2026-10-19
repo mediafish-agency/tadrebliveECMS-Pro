@@ -12,7 +12,7 @@
 import type { Lang, SaasPlansResponse } from '@ecms/shared';
 import { composeSections, pageHeroFor } from './blocks/index.js';
 import { EMPTY_POSTS, type RenderCtx } from './context.js';
-import { buildCsp, type SiteCspMode } from './csp.js';
+import { buildCsp, tagPageHeaders, type SiteCspMode } from './csp.js';
 import { tl } from './i18n.js';
 import { organization, softwareApplication, website } from './jsonld.js';
 import { renderDocument } from './layout.js';
@@ -147,6 +147,8 @@ function liveHeaders(ctx: RenderCtx, noindex: boolean): Record<string, string> {
   const headers: Record<string, string> = {
     ...BASE_HEADERS, 'Content-Security-Policy': buildCsp('site', { ...ctx.needs, mediaOrigin: ctx.mediaBase }), 'Referrer-Policy': 'strict-origin-when-cross-origin',
     'Cache-Control': 'public, max-age=0, must-revalidate',
+    // Phase 7: a tag page's Permissions-Policy and report-only Trusted Types (none on any other page)
+    ...tagPageHeaders(ctx.needs),
   };
   if (noindex) headers['X-Robots-Tag'] = 'noindex';
   return headers;

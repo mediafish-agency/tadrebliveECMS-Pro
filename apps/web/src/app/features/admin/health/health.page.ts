@@ -66,6 +66,8 @@ export class HealthPage {
   readonly alerts = signal<PlatformAlertItem[]>([]);
   readonly checkedAt = signal<string | null>(null);
   protected readonly jobs = computed(() => this.health()?.jobs ?? []);
+  /** Phase 7 (P7-B): the ad tracking relay's counters and the tag pages' CSP reports (absent from an older API) */
+  protected readonly tracking = computed(() => this.health()?.tracking ?? null);
   protected readonly dbUse = computed(() => {
     const db = this.health()?.db;
     return db && db.max ? Math.round((db.total / db.max) * 100) : null;

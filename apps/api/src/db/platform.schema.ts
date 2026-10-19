@@ -25,7 +25,7 @@ import type {
   LeadKind, LeadStatus, OdooEnvironment, OdooMoveState, OdooPaymentState, OdooPendingTransaction, OtpChannel, OtpPurpose, PlatformRole,
   SaasBillingAddress, SaasBillingEventSource, SaasBillingOpKind, SaasBillingOpState, SaasConsents, SaasInvoiceCancelReason, SaasInvoiceKind,
   SaasInvoiceState, SaasPaymentMethod, SaasPeriod, SaasPlanFeature, SaasReconcileStatus, SaasUtm, SignupStatus, SitePageDoc, SiteSeo, StudentsRange,
-  SubscriptionBillingMode, SubscriptionState, TenantSource,
+  SubscriptionBillingMode, SubscriptionState, TenantSource, SaasFirstTouch, TrackingAdContext,
 } from '@ecms/shared';
 
 const ts = () => timestamp({ withTimezone: true });
@@ -147,7 +147,7 @@ export const platformSecrets = pgTable('platform_secrets', {
   kid: text(),
   updatedAt: ts().notNull().defaultNow(),
   updatedBy: integer(),
-}, (t) => [check('platform_secrets_key_chk', sql`${t.key} in ('odoo.secret','odoo.callback_secret','ga4.api_secret','meta.capi_token')`)]);
+}, (t) => [check('platform_secrets_key_chk', sql`${t.key} in ('odoo.secret','odoo.callback_secret','ga4.api_secret','meta.capi_token','tiktok.events_token')`)]);
 
 /* ------------------------------------------------------------------ plans, prices, subscriptions */
 
@@ -275,6 +275,10 @@ export const signups = pgTable('signups', {
   createdAt: ts().notNull().defaultNow(),
   updatedAt: ts().notNull().defaultNow(),
   lang: text().$type<Lang>(),
+  /** Phase 7 (0011_tracking): the first touch site.js kept (analytics consent only) */
+  utmFirst: jsonb().$type<SaasFirstTouch>(),
+  /** Phase 7 (0011_tracking): the consent and the consented ad ids at start, for the server events (never an IP) */
+  adCtx: jsonb().$type<TrackingAdContext>(),
 }, (t) => [
   check('signups_status_chk', sql`${t.status} in ('started','otp_sent','verified','awaiting_approval','provisioning','done','failed','rejected','expired')`),
   check('signups_period_pref_chk', sql`${t.periodPref} is null or ${t.periodPref} in ('month','year')`),
@@ -361,7 +365,12 @@ export const leads = pgTable('leads', {
   closedAt: ts(),
   createdAt: ts().notNull().defaultNow(),
   updatedAt: ts().notNull().defaultNow(),
+  /** Phase 7 (0011_tracking): the lead's generate_lead id (`ld.<base64url 22>`), unique; null on older rows */
+  eventId: text(),
+  /** Phase 7 (0011_tracking): the first touch site.js kept (analytics consent only) */
+  utmFirst: jsonb().$type<SaasFirstTouch>(),
 }, (t) => [
+  uniqueIndex('leads_event_id_uq').on(t.eventId),
   check('leads_kind_chk', sql`${t.kind} in ('demo','contact','pricing','assisted_signup','signup_abandoned')`),
   check('leads_status_chk', sql`${t.status} in ('new','contacted','demo_scheduled','qualified','won','lost','spam')`),
   check('leads_lang_chk', sql`${t.lang} in ('ar','en')`),

@@ -318,7 +318,7 @@ export function createSiteHandler(d: SiteServerDeps): (req: IncomingMessage, res
     if (!d.devStatic) return false;
     let root: string | null = null;
     let rel = path;
-    if (path === '/site.css' || path === '/site.js' || path === '/center.css' || path === '/favicon.ico' || path.startsWith('/media/') || path.startsWith('/brand/')) root = d.assets.dir;
+    if (path === '/site.css' || path === '/site.js' || path === '/site-tags.js' || path === '/center.css' || path === '/favicon.ico' || path.startsWith('/media/') || path.startsWith('/brand/')) root = d.assets.dir;
     else if (path.startsWith('/files/')) { root = d.devStatic.filesDir; rel = path.slice('/files'.length); }
     if (!root) return false;
     let file: string;

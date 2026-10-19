@@ -418,7 +418,7 @@ export interface SaasConsents {
   versions?: Record<string, string>;
 }
 
-/** UTM parameters captured at landing (utm_* plus the click ids). */
+/** UTM parameters captured at landing (utm_* plus the click ids; Phase 7: TikTok's ttclid, Google's gbraid / wbraid). */
 export interface SaasUtm {
   source?: string;
   medium?: string;
@@ -427,6 +427,19 @@ export interface SaasUtm {
   content?: string;
   gclid?: string;
   fbclid?: string;
+  ttclid?: string;
+  gbraid?: string;
+  wbraid?: string;
+}
+
+/**
+ * The first known touch of a visitor (Phase 7): site.js keeps it in localStorage `ecms_ft` only with analytics consent
+ * and sends it with a lead or a signup (`utmFirst`); the server keeps it only when the visitor's `ecms_consent` cookie
+ * holds analytics consent (leads.utm_first, signups.utm_first). `landing` = the path it landed on, `at` = ISO time.
+ */
+export interface SaasFirstTouch extends SaasUtm {
+  landing?: string;
+  at?: string;
 }
 
 /**
@@ -448,6 +461,8 @@ export interface SignupStartRequest {
   planCode?: string;
   period?: SaasPeriod;
   utm?: SaasUtm;
+  /** Phase 7: the first touch (`ecms_ft`), only with analytics consent */
+  utmFirst?: SaasFirstTouch;
   /** the analytics client id (`_ecms_cid`) when analytics consent was given */
   cid?: string | null;
   lang: Lang;
@@ -749,14 +764,21 @@ export interface LeadRequest {
   /** the page path the form was on */
   sourcePath?: string | null;
   utm?: SaasUtm;
+  /** Phase 7: the first touch (`ecms_ft`), only with analytics consent */
+  utmFirst?: SaasFirstTouch;
   lang: Lang;
   consent: { privacy: boolean; marketing: boolean };
   website?: string;
   formToken?: string;
 }
 
+/**
+ * Phase 7: `eventId` = the lead's `generate_lead` id (`ld.<base64url 22>`, tracking.ts LEAD_EVENT_ID_RE): site.js
+ * sends the browser's Lead / SubmitForm with it, the server relay already sent the same (Meta / TikTok keep one).
+ */
 export interface LeadResponse {
   ok: true;
+  eventId: string;
 }
 
 /* ------------------------------------------------------------------ handoff (§5.4 step 5, 1b) */

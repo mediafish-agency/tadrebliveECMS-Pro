@@ -11,6 +11,8 @@ import {
 
 /** A key that names a secret (or something derived from one). */
 const SECRET_LIKE = /secret|token|passw|pwd|api[_-]?key|private|credential|sealed|hash|salt|pepper|cookie|session|bearer|signing|otp_?code/i;
+/** A vendor's name is not a secret: «tik-TOK-ENabled» (Phase 7's TikTok fields) would match `token` otherwise. */
+const secretLike = (key: string): boolean => SECRET_LIKE.test(key.replace(/tiktok/gi, ''));
 
 /** Every object key reachable in a zod schema (objects, arrays, unions, optionals, records' values…). */
 function schemaKeys(schema: z.ZodType, path = '', out: string[] = []): string[] {
@@ -36,9 +38,9 @@ function schemaKeys(schema: z.ZodType, path = '', out: string[] = []): string[] 
 describe('platform_settings schemas', () => {
   it('contain no secret-like key (ecms_site_ro can SELECT platform_settings)', () => {
     for (const key of PLATFORM_SETTING_KEYS) {
-      expect(SECRET_LIKE.test(key), key).toBe(false);
+      expect(secretLike(key), key).toBe(false);
       for (const path of schemaKeys(PLATFORM_SETTINGS_SCHEMAS[key])) {
-        expect(SECRET_LIKE.test(path.split('.').at(-1) ?? ''), `${key}.${path}`).toBe(false);
+        expect(secretLike(path.split('.').at(-1) ?? ''), `${key}.${path}`).toBe(false);
       }
     }
     // the walker really walks (a regression here would make the check above vacuous)
@@ -52,6 +54,9 @@ describe('platform_settings schemas', () => {
     }
     expect(SECRET_LIKE.test('ga4.api_secret')).toBe(true); // the pattern catches the real secret names
     expect(SECRET_LIKE.test('meta.capi_token')).toBe(true);
+    expect(secretLike('tiktok.events_token')).toBe(true);
+    expect(secretLike('tiktokToken')).toBe(true);
+    expect(secretLike('tiktokEnabled')).toBe(false);
   });
 
   it('every default parses with its key\'s schema', () => {

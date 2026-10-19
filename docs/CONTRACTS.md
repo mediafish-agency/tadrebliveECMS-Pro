@@ -3334,3 +3334,171 @@ initial **986.49 kB** (238.91 kB transferred) against 985.85 kB: +0.64 kB in the
 isConsole / siteOrigin / consoleOrigin signals, the `consoleOnly` guard on eight routes and the restore check; no new
 chunk. `codemod-lucide --check`: the same two pre-existing findings as int (`json-widget-validators.ts`,
 `public-link-icons.spec.ts`).
+
+## Phase 7 — P7-B tracking (as built; `p7-b-tracking`, from int 50b7975)
+
+Consent-gated ad tracking (docs/PHASE7-PLAN.md §B): the browser tags (Google tag = GA4 + Google Ads, Meta Pixel,
+TikTok Pixel), the extended server relay (GA4 Measurement Protocol, Meta Conversions API, TikTok Events API v1.3) with
+one event id per conversion, the UTM / click-id attribution, the console. **Everything ships OFF**: `browserTags`
+false, every id null, no vendor script anywhere until the owner enters the ids, publishes consent v2 and turns the
+master switch on (R5).
+
+### Shared (`@ecms/shared`)
+- **`tracking.ts` (new):** `TRACKING_EVENTS` and `TRACKING_EVENT_MAP` (the table below), `PAGE_EVENT_ID_RE`
+  (`pv|vc|ct.<16 hex>`, made by site.js), `LEAD_EVENT_ID_RE` (`ld.<b64url 22>`, random, the API's),
+  `SERVER_EVENT_ID_RE` (`su|tr|pu|sb.<b64url 22>`, HMAC), `TAG_PAGE_TYPES`, `VIEW_CONTENT_PAGE_TYPES`,
+  `TAGS_MIN_CONSENT_VERSION` = 2, `DEFAULT_CONSENT_TEXTS_VERSION` = 2, `TRACKING_CONSENT_MAX_DAYS` = 180,
+  `UTM_SESSION_KEY` / `FIRST_TOUCH_KEY`, `VENDOR_COOKIE_RE`, `SiteTagsConfig`, `TAGS_DOM_EVENTS`, the hashing
+  normalizations (`normalizeEmailForHash`, `metaPhoneForHash`, `tiktokPhoneForHash`), `UTM_CHANNELS` + `utmChannel()`
+  (the SQL function's twin), `TrackingAdContext` (`signups.ad_ctx`).
+- **`platform-settings.ts`:** `analytics` gains `tiktokPixelId`, `tiktokEnabled`, `gadsId`, `gadsEnabled`,
+  `browserTags`, `testCodes {meta, tiktok}` — all with zod defaults (a Phase 6 row parses unchanged, no data migration);
+  `PLATFORM_SECRET_KEYS` / `ADMIN_SETTABLE_SECRET_KEYS` gain `tiktok.events_token`.
+- **`site/dto.ts`:** `SiteClientConfig.tags?`; `COLLECT_EVENTS` = page_view, view_content, contact
+  (`LEGACY_COLLECT_EVENTS` = generate_lead: accepted, dropped); `CollectRequest` gains `eventId`, `gtag`, `pageType`;
+  `TRACKING_QUERY_KEYS` gains `ttclid`, `gbraid`, `wbraid` (`CLICK_ID_KEYS`).
+- **`commerce.ts`:** `SaasUtm` gains the three click ids; `SaasFirstTouch`; `LeadRequest.utmFirst`,
+  `SignupStartRequest.utmFirst`; **`LeadResponse` = `{ok: true, eventId}`**.
+- **`registry/platform.ts`:** `lead` and `signup` gain the read-only SQL fields `channel` (`ecms_utm_channel(t.utm)`),
+  `utmSource`, `utmMedium`, `utmCampaign`, `utmContent`, `clickIds` (the networks present), `firstChannel`
+  (`utm_first`'s) — filterable, groupable, exported; `signup` gains `utm` (json); `UTM_CHANNEL_OPTIONS`.
+- **`platform-console.ts`:** `PlatformDashboardDto.sources {days: 30, rows: PlatformSourceRow[]}` (required);
+  `PlatformHealthDto.tracking?: PlatformHealthTracking`. **`testids.ts`:** `TID.admin.sources`.
+
+### The event map as built (`TRACKING_EVENT_MAP`)
+
+| Event | Browser (after consent; tag pages only) | Server | GA4 | id |
+|---|---|---|---|---|
+| page_view | gtag `page_view` (a=1, only once gtag.js loaded), fbq PageView, ttq.page() (m=1) | Meta PageView | MP only when the page's gtag did not load (`gtag:false`) | `pv.<16hex>` |
+| view_content (pricing, features, feature, landing) | fbq / ttq ViewContent `{content_name: pageType}` | Meta + TikTok ViewContent | never | `vc.<16hex>` |
+| contact (a wa.me click) | gtag `whatsapp_click` (when loaded), fbq / ttq Contact | Meta + TikTok Contact | MP only without gtag | `ct.<16hex>` |
+| generate_lead | fbq Lead, ttq **Lead** (the answer's id) | GA4 generate_lead, Meta Lead, TikTok **Lead**; hashed em / ph / external_id with m=1 | always MP (gtag never sends it) | `ld.<b64url22>` |
+| sign_up | — | GA4 sign_up, Meta + TikTok CompleteRegistration | MP | `su.<hmac(publicId)>` |
+| trial_start | — | GA4 trial_start, Meta StartTrial (0 EGP) | MP | `tr.<hmac(publicId)>` |
+| purchase (production invoices of signup centers) | — | GA4 purchase (`transaction_id` = the event id, net, EGP, one item), Meta Purchase (+ Subscribe on the first paid invoice), TikTok **Purchase** | MP | `pu.<hmac(ref)>`, `sb.<hmac(subscriptionId)>` |
+
+TikTok's names were checked on 2026-10-17 (TikTok Ads help «How to adopt TikTok's updated standard events»: SubmitForm
+is now Lead, CompletePayment now Purchase; the old names still work, new pixels use the new ones).
+
+### Database — platform `0011_tracking` (expand-only, NOWAIT preamble on leads + signups + platform_secrets, idempotent)
+`leads.event_id` (unique index `leads_event_id_uq`) and `leads.utm_first`; `signups.utm_first` and `signups.ad_ctx`;
+`platform_secrets_key_chk` replaced only while it lacks `tiktok.events_token`; `ecms_utm_channel(jsonb)` IMMUTABLE.
+Nothing granted to `ecms_site_ro`. Spec: `test/platform/migration-0011.int.spec.ts` (run twice, the Phase 6 rows kept,
+the function equals `utmChannel()` over a corpus). **For the lead:** the journal entry is `idx 11`, `when`
+1792241988050; merge 0010_media's entry before it and make sure 0011's `when` is greater than 0010's (the drizzle
+migrator skips a migration older than the last applied one); `meta/0011_snapshot.json` was generated on top of 0009
+(its `prevId` is 0009's) — regenerate the snapshot chain after the merge (`drizzle-kit generate` on the merged schema
+must report no change).
+
+### API (`commerce/analytics/**` and the callers)
+- **`relay.ts`** stays the bounded queue (500, drops counted); the config every 60 s: an id + its switch + its sealed
+  secret per provider, `testCodes`; `requestsFor(e, cfg)` (pure). Retries: an event with `retry: true` (sign_up,
+  trial_start, purchase) whose provider did not answer, or answered 429 / 5xx, is posted again after 30 s and after
+  5 min. **`providers/{ga4,meta,tiktok}.ts`**: the exact bodies (unit-pinned); Meta at
+  `WA_GRAPH_URL/WA_GRAPH_VERSION/<pixel>/events` with the token in the JSON body (never a URL), TikTok with the
+  `Access-Token` header and `code: 0` as success, GA4 at `GA4_MP_URL` with `consent {ad_user_data, ad_personalization}`
+  and `non_personalized_ads` by the marketing consent. **`hash.ts`**, **`event-ids.ts`** (HKDF `ecms:tracking-event-id`),
+  **`cookies.ts`** (`_ga` → client id, `_ga_<stream>` GS1 / GS2 → session id, `_fbp`, `_fbc`, `_ttp`, `_ecms_cid`, each
+  format-checked), **`server-events.ts`** (lead, signUp, trialStart, purchase; `adContextOf`, `signupConsent`),
+  **`stats.ts`** (the health counters).
+- **Consent matrix (server):** GA4 = analytics consent + a client id; Meta / TikTok = marketing consent; hashed fields
+  only with marketing consent; the IP only from a live request (collect, lead, signup complete), never stored. Collect:
+  body AND cookie must agree per bit — **marketing-only consent now reaches Meta / TikTok** (Phase 6 dropped it).
+- **`intake.controller.ts`:** the new events, `eventId` / `gtag` / `pageType`, the cookies read from the request;
+  **`POST /api/public/csp-report`** (`@AnyHost @Public`, throttled 60/min, ≤ 16 KB, `application/csp-report` and
+  `application/reports+json`, platform host only): counts `<directive> <blocked origin>` (40 keys at most), never a URL
+  or a body.
+- **Leads:** `submit()` returns `{outcome, eventId}`; the controller keeps `utmFirst` only with the stored analytics
+  consent and queues generate_lead (the no-JS form post too; a honeypot gets an id and sends nothing).
+- **Signup:** start stores `ad_ctx` (`adContextOf`: the consent cookie, `_ga`/session ids with a=1, `_fbp`/`_fbc`/
+  `_ttp`/UA with m=1, never the IP) and `utm_first` (a=1); `complete` (instant and assisted, accepted only — a
+  repeated call sends nothing) queues sign_up with the live request; `markDone` queues trial_start (replacing
+  `analytics.signUp`). **Payment sink:** `onInvoicePaid` → after the commit, on the pool, for `environment ===
+  'production'` and `tenants.source === 'signup'` only: purchase with Odoo's `amount_untaxed` (else gross ÷ 1.14),
+  Subscribe when it is the subscription's only paid production invoice.
+- **Retention:** R30 — `signups.ad_ctx` set to NULL 180 days after the signup (`RetentionResult.adContexts`).
+- **Dashboard:** `sources` (form leads by `ecms_utm_channel(utm)`; signups → done → paid by the signup's channel, last
+  30 days; columns null per permission). **Health:** `tracking` (sent / failed / retried / last status per provider,
+  pending, dropped, CSP top keys).
+- **Env (my block, `config/env.ts` + `deploy/api.env.example`):** `GA4_MP_URL`, `TIKTOK_EVENTS_URL` (https in
+  production), and — as P7-B reads them, **P7-A owns their rules** — `CONSOLE_HOST`, `CONSOLE_ALSO_ON_PLATFORM`;
+  `consoleSeparated(env)` = A.1's invariant. The lead merges P7-A's fuller definition over mine.
+
+### Renderer and browser
+- **`site-kit/csp.ts`:** `TAG_ORIGINS` (plan table), `tagVendors`, `tagPageHeaders`, `CSP_REPORT_URI`; `buildCsp` adds
+  only the enabled vendors' origins plus `report-uri` on a tag page. **Every non-tag policy is byte-identical**
+  (pinned literally in `test/site/tracking-tags.spec.ts`). Tag-page headers: `Permissions-Policy: camera=(),
+  microphone=(), geolocation=(), payment=(), usb=()` and `Content-Security-Policy-Report-Only:
+  require-trusted-types-for 'script'; report-uri /api/public/csp-report`.
+- **`layout.ts` `tagsFor()`:** `SiteClientConfig.tags` only for a live (never preview) TAG_PAGE_TYPES page while
+  `settings.tags` holds ids and `consent_texts.version ≥ 2`; it sets `ctx.needs.tags`. SRI: `integrity` on site.js
+  (`assets.ts sri()`), site-tags.js's in the config. **`site/store.ts`:** `settings.tags = tagIdsOf(analytics,
+  tagsAllowed)` (browserTags + an enabled vendor with its id); **`site/main.ts`** passes `tagsAllowed =
+  consoleSeparated(env)` and logs it at boot.
+- **`site.js`:** event ids, the `ecms:tags-boot` / `ecms:consent` / `ecms:event` / `ecms:tags` bridge, site-tags.js
+  injected after `load` + idle with its SRI, GA4 by gtag or by the server (the page view waits ≤ 8 s or until pagehide for
+  gtag.js; gtag's config never sends a page view of its own), wa.me → contact, the lead's id → Lead, withdrawal → revoke
+  + delete the vendors' cookies on the host and every parent domain + reload, `ecms_utm` always (sessionStorage),
+  `ecms_ft` with analytics consent (removed on withdrawal), `/signup` links decorated on click. **No `generate_lead`
+  beacon any more** (the server sends it). Size: 9.5 KB gzip minified (budget 15).
+- **`site-tags.js` (new, Angular global `site-tags`, inject false):** the vendors' bootstraps (no inline script);
+  1.8 KB gzip (budget 6). Both loaders assign `script.src` through a Trusted Types policy (`ecms-site`: only
+  `/site-tags.js?v=`; `ecms-tags`: only the three vendor script URLs), so the tag pages' report-only
+  `require-trusted-types-for 'script'` reports the vendors' own sinks, never ours.
+- **SPA:** `signup-context.ts` `readSessionUtm`, `readFirstTouch` (analytics consent only), the three click ids;
+  `signup.store.ts` `init(query, cookies, storage = browserStorage())` → `utm = readUtm(query) ?? readSessionUtm()`,
+  `utmFirst`. Console: `consent-analytics.page.ts` (master switch saved at once after a confirmation; four vendor
+  sections with id, switch, write-only key, test code, checklist; the marketing-pages-only note), the dashboard card,
+  the health section.
+- **Consent v2 texts:** `site-kit/i18n.ts` defaults and `docs/design/copy/consent.md` only (the deck). The published
+  CMS copy (`cms/seed`, cms-sync) and the legal texts are WP-E's / the lawyer's. The deck keeps the seed's version 1
+  texts in a «Version 1» table so `deck-sync.spec` stays green until WP-E moves the seed to version 2 (then drop it).
+
+### Cross-WP edits (small, separate hunks)
+- `commerce/commerce.module.ts` (A1's): `ServerEvents` provided and exported.
+- `commerce/retention/retention.service.ts`: R30.
+- `site/server.ts` (S1's): dev-static serves `/site-tags.js`.
+- `site-kit/types.ts`, `site-kit/i18n.ts` (consent defaults), `apps/web/src/app/features/admin/health/**`,
+  `apps/web/public/i18n/{cms,platform}/*.json` (new keys only), `packages/shared/src/testids.ts`.
+- `playwright.config.ts`: `tracking|utm` in DOOR_ONLY. `e2e/marketing.spec.ts`: the lead test reads the answer's
+  `eventId` instead of a `generate_lead` beacon. Tests updated for the new contract: `public-intake.int`,
+  `review-hardening.int`, `metrics-analytics`, `seo.spec`, `center-platform-bytes` (re-recorded: only the consent v2
+  defaults moved — checked by re-rendering with version 1 and the Phase 6 texts), `platform-settings.spec` (the vendor
+  name «tik**tok En**abled» is not a secret).
+- **For P7-A:** `@SiteSafe()` on `PublicIntakeController` (collect, rum, **csp-report**); `@SiteApi()` on the lead and
+  signup controllers as planned (their bodies changed here, the decorators are yours). The e2e stack must give
+  ecms-site `CONSOLE_HOST` (stack.sh) for the tags to appear; `tracking.spec`/`utm.spec` need the API's
+  `GA4_MP_URL` / `TIKTOK_EVENTS_URL` / `WA_GRAPH_URL` on the fakes (fake-ads, fake-meta) — P7-B ran them with its own
+  wrapper around stack.sh.
+- **For P7-C:** `csp.ts` is mine; your `media-src` for site video pages goes in its own `CspNeeds` field (the pin spec
+  pins the Phase 6 outputs: add your cases there). `layout.ts`: my hunk is `tagsFor` + the config + the `<script>`
+  attrs.
+
+### Deviations from the plan (decided here)
+- **GA4 `transaction_id`** is the purchase's own HMAC id (`pu.…`), not the invoice ref: "no internal id ever leaves".
+- **The legacy `generate_lead` collect** is accepted and dropped (not "GA4 only"): the lead endpoint already sends it to
+  GA4, so forwarding it would double GA4 for a page opened before the deploy.
+- **Tags require consent texts v2** (`TAGS_MIN_CONSENT_VERSION`) besides the plan's five conditions: a choice made under
+  the Phase 6 texts («دون أي برنامج من Google / Meta على الصفحة») can never cover a vendor script.
+- **TikTok `Lead` / `Purchase`** instead of `SubmitForm` / `CompletePayment` (TikTok's current names).
+- **Marketing-only consent** reaches Meta / TikTok (server and browser); GA4 still needs analytics consent.
+- **A wa.me click** counts only with consent; GA4 `whatsapp_click` by gtag when loaded, else by the server.
+
+### Gates (P7-B, 2026-10-17; door on :4482, `ecms_platform_p7b`)
+- **Typecheck:** shared + API (`npm run typecheck` equivalent), the SPA (`tsconfig.app.json`), the site scripts
+  (`tsconfig.site.json`), e2e — clean. (`tsconfig.spec.json` has 79 pre-existing errors in untouched specs: node types.)
+- **vitest (full, `--maxWorkers=4`, `GIT_CONFIG_*` safe.directory for the git specs):** 450 files passed, 1 skipped;
+  4790 tests passed, 15 skipped, **0 failed** (568 s).
+- **Door e2e:** marketing, links-regression, site-internal, signup, admin-console, **tracking (6)**, **utm (4)** —
+  38 passed together.
+- **Lighthouse mobile** (median of 3, simulated Slow 4G / 4× CPU): tags OFF (the repo script) `/` 98, `/pricing` 100
+  (a11y / BP / SEO 100); tags ON with the vendors stubbed (consent cookie in the profile, the vendor hosts mapped to a
+  local HTTPS stub; `.tmp/qa/lh-profile.mjs`) `/` 99, `/pricing` 99, BP 100, LCP 1.88 / 1.73 s, CLS 0. **Measured by
+  accident with the REAL vendor scripts** (the first try's resolver rules did not apply; fake ids, no personal data):
+  `/` 82, `/pricing` 77, BP 73 (third-party cookies, the vendors' console errors), TBT 0.7–1.1 s, LCP unchanged — the
+  owner should expect lab scores in that range once the tags are on (the tags load after `load` + idle, so LCP / CLS
+  hold).
+- **axe:** `scripts/test/axe.mjs --spa` 0 serious / critical on 48 runs; the changed console pages
+  (consent-analytics, dashboard, health; 390 / 1440) 0 serious but the shell's user-menu trigger
+  (`label-content-name-mismatch`, `core/layout/user-menu.ts`, pre-existing on every console page).
+- **Budgets:** site.js 9.3 KB gzip (15), site-tags.js 1.8 KB (6) — built bundles; `tracking-tags.spec` checks them.

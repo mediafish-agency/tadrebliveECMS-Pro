@@ -246,7 +246,8 @@ describe('the site’s own views', () => {
   it('the page carries its config, texts and endpoints as JSON data blocks for site.js', () => {
     const html = renderPlatformPage(live(page(docOf([hero()])))).html;
     const cfg = JSON.parse(/<script type="application\/json" id="ecms-site">([^<]*)<\/script>/.exec(html)![1]!);
-    expect(cfg).toEqual({ v: 1, lang: 'ar', hostKind: 'platform', pageType: 'home', consent: { version: 1 }, collect: true, rumSample: 0.2 });
+    // Phase 7: the built-in consent texts are version 2 (they name the vendors); no tag ids in the fixtures → no `tags`
+    expect(cfg).toEqual({ v: 1, lang: 'ar', hostKind: 'platform', pageType: 'home', consent: { version: 2 }, collect: true, rumSample: 0.2 });
     expect(JSON.parse(/id="ecms-site-api">([^<]*)</.exec(html)![1]!)).toEqual({ leads: '/api/public/leads', collect: '/api/public/collect', rum: '/api/public/rum', formToken: '/api/public/form-token' });
     // «إعادة الإرسال بعد {{time}}» and the counted forms site.js picks from (rule 10)
     const texts = JSON.parse(/id="ecms-site-texts">([^<]*)</.exec(html)![1]!) as Record<string, string>;

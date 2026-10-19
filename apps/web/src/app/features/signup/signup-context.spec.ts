@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isCenterUrl, readAnalyticsCid, readPlanChoice, readUtm, sitePath, withLoginPhone } from './signup-context';
+import { isCenterUrl, readAnalyticsCid, readFirstTouch, readPlanChoice, readSessionUtm, readUtm, sitePath, withLoginPhone } from './signup-context';
 
 const q = (s: string) => new URLSearchParams(s);
 
@@ -94,5 +94,31 @@ describe('withLoginPhone: the owner’s mobile rides in the fragment (never a qu
   it('leaves the URL alone without a valid mobile', () => {
     expect(withLoginPhone('https://nour.ecms.tadreb.live/admin/login#handoff=a.b.c', 'x')).toBe('https://nour.ecms.tadreb.live/admin/login#handoff=a.b.c');
     expect(withLoginPhone('https://nour.ecms.tadreb.live/admin/login', null)).toBe('https://nour.ecms.tadreb.live/admin/login');
+  });
+});
+
+describe('Phase 7: the click ids, the session\'s tags and the first touch', () => {
+  const store = (items: Record<string, string>) => ({ getItem: (k: string) => items[k] ?? null });
+  it('readUtm keeps TikTok\'s and Google\'s other click ids (≤ 300 characters)', () => {
+    expect(readUtm(q('ttclid=E.C.P&gbraid=G&wbraid=W'))).toEqual({ ttclid: 'E.C.P', gbraid: 'G', wbraid: 'W' });
+    expect(readUtm(q(`gclid=${'g'.repeat(400)}`))?.gclid).toHaveLength(300);
+  });
+  it('readSessionUtm: site.js\'s `ecms_utm`, only the known keys, strings, cleaned; anything else → undefined', () => {
+    expect(readSessionUtm(store({ ecms_utm: JSON.stringify({ source: 'facebook', fbclid: 'IwAR', at: '2026-10-17T10:00:00.000Z', landing: '/p/x', evil: 'x', medium: 5 }) }))).toEqual({ source: 'facebook', fbclid: 'IwAR' });
+    expect(readSessionUtm(store({ ecms_utm: 'not json' }))).toBeUndefined();
+    expect(readSessionUtm(store({ ecms_utm: '[1,2]' }))).toBeUndefined();
+    expect(readSessionUtm(store({}))).toBeUndefined();
+    expect(readSessionUtm(null)).toBeUndefined();
+    expect(readSessionUtm({ getItem: () => { throw new Error('denied'); } })).toBeUndefined();
+  });
+  it('readFirstTouch: `ecms_ft` only with analytics consent; the landing a path, the time ISO', () => {
+    const ft = store({ ecms_ft: JSON.stringify({ source: 'google', gclid: 'Cj0', landing: '/pricing', at: '2026-10-01T10:00:00.000Z' }) });
+    expect(readFirstTouch('ecms_consent=v2.10.1792000000', ft)).toEqual({ source: 'google', gclid: 'Cj0', landing: '/pricing', at: '2026-10-01T10:00:00.000Z' });
+    expect(readFirstTouch('ecms_consent=v2.01.1792000000', ft)).toBeUndefined();
+    expect(readFirstTouch('', ft)).toBeUndefined();
+    const bad = store({ ecms_ft: JSON.stringify({ landing: '//evil.example', at: 'yesterday', source: '\u0000' }) });
+    expect(readFirstTouch('ecms_consent=v2.11.1792000000', bad)).toBeUndefined();
+    // a direct first visit: no tags, the landing and the time only
+    expect(readFirstTouch('ecms_consent=v2.11.1792000000', store({ ecms_ft: JSON.stringify({ landing: '/', at: '2026-10-01T10:00:00.000Z' }) }))).toEqual({ landing: '/', at: '2026-10-01T10:00:00.000Z' });
   });
 });

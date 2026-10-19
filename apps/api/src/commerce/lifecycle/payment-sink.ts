@@ -8,12 +8,21 @@
  *                      and raised as `billing_refund_manual` (money to give back by hand) instead of being applied.
  *                      After the commit the `subscription.paid` / `subscription.reactivated` reminders go out at once
  *                      (the tick catches them up after a crash: they are derived from the `paid` event).
+ *                      Phase 7 (P7-B): an applied payment of the PRODUCTION Odoo environment, for a center that came
+ *                      from a signup, queues the server's `purchase` after the commit (analytics/server-events.ts; the
+ *                      value net of VAT — Odoo's untaxed amount — and, on the subscription's first paid invoice, Meta's
+ *                      Subscribe); exactly once, since B1 moves an invoice open → paid once. A test invoice never does.
  *  - onInvoiceVoided → SubscriptionsService.invoiceVoided() (the trial's pay offer forgotten; never a state move); a
  *                      renewal voided for a plan change (the next price) or by the owner's cancellation (withdrawn
  *                      meanwhile) is re-issued right after the commit when renew() finds it due.
  */
 import { Injectable, Logger } from '@nestjs/common';
+import { saasNetOf } from '@ecms/shared';
+import { and, count, eq } from 'drizzle-orm';
+import { saasInvoices, signups, tenants } from '../../db/platform.schema.js';
+import { platformDb } from '../../db/platform-db.js';
 import type { PlatformConn } from '../../db/types.js';
+import { ServerEvents } from '../analytics/server-events.js';
 import { afterCommit } from '../../modules/notifications/bus.js';
 import { raiseOpsAlert } from '../../platform/ops-alerts.js';
 import { invoiceById } from '../billing/apply.js';
@@ -25,7 +34,7 @@ import { LifecycleKicks } from './kicks.js';
 export class LifecyclePaymentSink implements SubscriptionPaymentSink {
   private readonly log = new Logger('Lifecycle');
 
-  constructor(private readonly subscriptions: SubscriptionsService, private readonly kicks: LifecycleKicks) {}
+  constructor(private readonly subscriptions: SubscriptionsService, private readonly kicks: LifecycleKicks, private readonly events: ServerEvents) {}
 
   async onInvoicePaid(f: PaidInvoiceFacts, tx: PlatformConn): Promise<void> {
     const inv = await invoiceById(tx, f.invoiceId);
@@ -40,6 +49,29 @@ export class LifecyclePaymentSink implements SubscriptionPaymentSink {
       return;
     }
     afterCommit(() => this.kicks.remind(f.subscriptionId));
+    this.purchaseEvent(f, inv?.amountUntaxed ?? null);
+  }
+
+  /**
+   * The server's `purchase` of an applied payment (Phase 7): production environment only, a center that came from a
+   * signup only (its consent is the signup's). Read and queued AFTER the commit, on the pool: nothing here can touch the
+   * payment's transaction, and a failure only costs the event.
+   */
+  private purchaseEvent(f: PaidInvoiceFacts, untaxed: number | null): void {
+    if (f.environment !== 'production') return;
+    afterCommit(() => {
+      void (async () => {
+        const conn = platformDb();
+        const [t] = await conn.select({ source: tenants.source, signupId: tenants.signupId }).from(tenants).where(eq(tenants.id, f.tenantId)).limit(1);
+        if (!t || t.source !== 'signup' || !t.signupId) return;
+        const [s] = await conn.select().from(signups).where(eq(signups.id, t.signupId)).limit(1);
+        if (!s) return;
+        const [paid] = await conn.select({ n: count() }).from(saasInvoices)
+          .where(and(eq(saasInvoices.subscriptionId, f.subscriptionId), eq(saasInvoices.environment, 'production'), eq(saasInvoices.state, 'paid')));
+        const net = untaxed !== null && Number.isFinite(Number(untaxed)) ? Number(untaxed) : saasNetOf(f.amountTotal);
+        this.events.purchase(s, { invoiceRef: f.ref, subscriptionId: f.subscriptionId, net, period: f.period, first: Number(paid?.n ?? 0) <= 1, at: f.paidAt });
+      })().catch((e: unknown) => this.log.warn({ msg: 'purchase event not queued', invoiceId: f.invoiceId, err: e instanceof Error ? e.message : String(e) }));
+    });
   }
 
   async onInvoiceVoided(f: VoidedInvoiceFacts, tx: PlatformConn): Promise<void> {

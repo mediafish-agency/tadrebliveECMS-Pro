@@ -95,3 +95,12 @@ ecms-kpi-card[data-tone='primary'] { --tone: var(--ecms-ink); --tone-bg: var(--e
   .bar-row, .bars.wide-label .bar-row { grid-template-columns: minmax(0, 1fr) auto; row-gap: 4px; min-block-size: 0; }
   .bar-track { grid-column: 1 / -1; grid-row: 2; }
 }
+
+/* «حسب المصدر» (Phase 7): a compact table that scrolls inside its card on a phone */
+.sources-wrap { overflow-x: auto; margin-inline: calc(-1 * var(--ecms-space-1)); }
+.sources { inline-size: 100%; border-collapse: collapse; font: var(--ecms-font-body); }
+.sources th, .sources td { padding: var(--ecms-space-2) var(--ecms-space-2); border-block-end: 1px solid var(--ecms-border); text-align: start; white-space: nowrap; }
+.sources thead th { color: var(--ecms-text-2); font: var(--ecms-font-caption); font-weight: 600; }
+.sources tbody th { font-weight: 600; }
+.sources .n { text-align: end; font-variant-numeric: tabular-nums; }
+.sources tbody tr:last-child th, .sources tbody tr:last-child td { border-block-end: 0; }

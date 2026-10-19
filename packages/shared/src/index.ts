@@ -30,3 +30,4 @@ export * from './whatsapp-templates.js';
 export * from './whatsapp-schemas.js';
 export * from './whatsapp-notices.js';
 export * from './chat.js';
+export * from './tracking.js';

@@ -186,6 +186,7 @@ GET     /api/pos/summary                                      tenant -       -  
 POST    /api/public/billing/odoo-events                       tenant console site both  any  public
 GET     /api/public/center-logo                               tenant -       -    -     tenant  public
 POST    /api/public/collect                                   tenant console site both  any  site-safe  public
+POST    /api/public/csp-report                                tenant console site both  any  site-safe  public
 POST    /api/public/find-center/start                         -      -       site both  site  public
 POST    /api/public/find-center/verify                        -      -       site both  site  public
 GET     /api/public/form-token                                tenant console site both  any  site-safe  public
