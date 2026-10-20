@@ -4952,3 +4952,105 @@ Code HEAD 437898f (this docs commit changes no code). Ports: API 3396, `ng serve
 - **Pre-existing a11y:** the shell topbar's brand link (`label-content-name-mismatch`, English at 1440 px, a center
   without an English name) — not the card page's content; `core/layout/topbar.ts` is unchanged here.
 - No user-visible string added here says «Odoo» (the owner's rule of 2026-10-20; the repo-wide rename is `no-odoo-strings`).
+
+## Owner password reset (`owner-password-reset`; from int 208e9df)
+
+The platform owner's approval of 2026-10-20: a center OWNER who forgot the password has nobody above them to ask
+(the old line said «اطلب كلمة مرور جديدة من إدارة المركز»). Self-service «نسيت كلمة المرور؟»: a one-time code to the
+account's OWN registered mobile number only (the sign-up's delivery: mediafish WhatsApp / SMS through the Odoo bridge,
+`OTP_DELIVERY=odoo` in production), then the owner sets the new password themself. Staff are not covered (their admins
+reset them). Contract: `@ecms/shared` **`owner-reset.ts`**. Ports: API 3399, `ng serve` 4399, fake Odoo 3499; DBs
+`ecms_platform_pr` (the e2e stack), `ecms_platform_prv` + `ecms_t_pr_{a1,a3,a4,authz,wa,ops}` (vitest), the specs'
+own `ecms_platform_pr_*` / `ecms_t_pr*` — all dropped.
+
+### As built
+- **Endpoints** (center hosts only — the platform and marketing hosts answer 404; public; `X-ECMS: 1` + a same-host
+  Origin; never gated by the subscription, so a locked center's owner gets in to pay; `Cache-Control: no-store`):
+  - `POST /api/auth/password-reset/request {mobile, lang?}` → **always** `200 {ok, message, resendAfterSec: 60,
+    expiresInSec: 600}` with «إذا كان هذا الرقم لمالك هذا المركز فسيصلك رمز التحقق خلال دقيقة.», released after the
+    portal's 300 ms timing floor. Errors alike for every number: `503 reset_unavailable` «تعذّر إرسال الرمز الآن؛ حاول
+    بعد قليل.» (OTP delivery off / mediafish unavailable — checked before anything), `429 reset_too_soon {retryAfterSec}`,
+    `429 reset_rate_limited`, `422 validation`.
+  - `POST /api/auth/password-reset/confirm {mobile, code, password}` → `200 {ok, message}` «تم تغيير كلمة المرور. سجّل
+    الدخول بكلمة المرور الجديدة.»; `422 reset_code_invalid {attemptsLeft?}` (one fixed answer for a wrong, expired, used,
+    replaced, unknown or other-center code), `429 reset_code_locked` (the 5th wrong try kills the code), `422 validation`
+    (Arabic-Indic digits accepted in the code; the password 8–200 like the owner's at signup; validation costs no try).
+- **Who gets a code:** the number (normalizeEgMobile) equals `users.phone` (E.164) or `users.login` (its local 01… form —
+  the two spellings sign-in matches) of an **active** user of THIS center with **both** owner marks (`is_owner` and the
+  seeded `owner` role, as tenant-seed.ts creates the owner); a number naming two accounts matches nobody. Anyone else
+  (staff, unknown, another center's owner, a disabled owner, the flag without the role) gets the same answer, the same
+  work (the challenge is created and counted; `delivery_status = skipped`) and no send.
+- **The code:** `otp_challenges` (platform DB), purpose **`password_reset`** + the center's `tenant_id` + the number's
+  `phone_hash`; 6 digits, `code_hmac` only, **10 minutes**, **5 tries**, single use (`consumed_at`), a new request ends
+  the number's earlier codes on the center. The confirm takes the number's newest challenge on the center.
+- **Limits** (DB-counted, every request alike, delivered or not): per number **on one center** 3 / rolling hour and
+  60 s between two; per address 10 / hour (every center; both daily ip-hash salts around Cairo midnight); per center
+  20 / hour; no daily budget (only an owner's own number is ever sent a code). In memory per host + ip: request 5/min,
+  confirm 10/min.
+- **Delivery:** OtpService (commerce/otp, `ownerResetStep`), the central route only: Odoo `send_otp` with
+  `purpose: "password_reset"` (send_otp takes any `^[a-z][a-z0-9_]{0,31}$`; mf_ecms_billing_otp only records it), the
+  platform's `otp.smsTemplate` as `sms_text` (default «رمز التحقق في ECMS Pro: 123456. صالح لمدة 5 دقائق، لا تشاركه
+  مع أحد.» — it says 5 minutes; the code works 10), `prefer: sms_first`, a repeat within the hour `whatsapp_first`
+  (the OTP app's own WhatsApp authentication template), key `otp:<challenge>:1`. In the background, after the answer.
+- **On success** (one center transaction): the scrypt hash, `token_version + 1` (every access token dies), the lock and
+  failure count cleared, every `user_sessions` row revoked, `audit_log` (`user` / the owner / `update`, changes
+  `{password: ['***','***'], reset: [null, 'owner_mobile_code']}`, the owner as actor), the owner's
+  `account.password_reset` notification; then the cached principal dropped and `platform_audit`
+  **`auth.owner_password_reset`** `{userId, channel}` (no number, code or ip: visitorAudit). The console labels it.
+- **Logs:** an info line `owner password reset code requested` / `owner password reset` with the tenant slug, the user
+  id and the number masked (`+2010****0001`); never the code, the password or the number.
+- **Platform migration 0014** `owner_password_reset`: `otp_challenges_purpose_chk` + `password_reset` (expand only,
+  NOWAIT lock preamble, idempotent; snapshot 0014).
+- **Web:** the center sign-in page — «نسيت كلمة المرور؟» (→ `/admin/forgot-password`, a mobile already typed goes along)
+  and «إن لم تكن مالك المركز فاطلب كلمة مرور جديدة من إدارة المركز.»; back from a reset «تم تغيير كلمة المرور…» with
+  the number filled in. `/forgot-password` (center hosts, signed out, above the paywall block): the login layout and
+  branding, step 1 the number, step 2 the generic line + the number, the six boxes (signup's OtpInput: one
+  `autocomplete="one-time-code"` field, LTR), the new password twice (signup's checkPassword: never easy to guess, the
+  number not inside), the tries left, the 60 s countdown («إعادة إرسال الرمز بعد 0:59»), «تغيير الرقم». AR + EN, TIDs
+  `TID.forgot.*`, `TID.login.forgot`. The console's OTP health and alerts name the purpose. No Caddy or CSP change
+  (`/admin/*` is the SPA's, `/api/*` the API's).
+
+### Decisions / deviations
+- **A new purpose, not the login one:** `send_otp` accepts any short purpose and Odoo only records it, so the codes are
+  `password_reset` in ECMS and in Odoo's delivery log; the message is the same neutral «رمز التحقق» text.
+- Confirm carries no challenge id (the contract's `{mobile, code, password}`): the number's newest code on the center.
+  Consequence (inherent): anyone can spend the 5 tries of a live code, or use up the number's 3 requests an hour on
+  the center — at worst the owner waits an hour; a code is never guessable (5 tries × 3 codes an hour).
+- Throttled requests answer 429 (the same for every number), not a silent 200: every number is counted alike, so the
+  limits tell nothing, and the owner learns why no code came.
+- The SMS template's «5 دقائق» is left as the platform's setting; the page never states a duration.
+
+### Gates
+Code HEAD 92997e5 (this docs commit changes no code).
+- **Typechecks** clean: `@ecms/shared` build; `apps/api` (specs included); `apps/web` app (`ngc -p tsconfig.app.json`);
+  `e2e`. (`apps/web/tsconfig.spec.json`: 83 errors, the same count as int — the known node-types class, none new.)
+- **vitest, full, own DBs** (`PLATFORM_DB=ecms_platform_prv`, `ECMS_*_TEST_DB=pr_*`, `--maxWorkers=5`, CADDY_BIN, git
+  safe.directory per process): **495 files passed, 2 skipped; 5,213 passed, 20 skipped, 0 failed** (438 s). The run
+  before it had 2 failures, both expected consequences fixed in 92997e5 (`/forgot-password` needed `consoleOnly` first
+  like every `guestGuard` route; the health spec's purpose list). New specs: `test/auth/owner-reset/owner-reset.int`
+  (12), `…/logs.int` (1, production mode, every log level), `test/platform/migration-0014.int` (3), `otp-policy` (+2),
+  web `forgot-password.helpers` (3).
+- **Guard spec** `scripts/test/no-odoo-strings.spec.ts` passes (and `arabic-lint`).
+- **e2e** (e2e/helpers/billing-stack.sh on 3399 / 4399 / 3499, `ecms_platform_pr`): the new
+  `owner-password-reset.spec.ts` **2 / 2** (A Arabic 1440, B English 390; 0 console errors besides the deliberate 401 /
+  422 answers); the existing login / auth suites `platform-totp`, `paywall`, `users-roles`, `navigation` **4 / 4**.
+- **Production build** `ng build`: initial **994.23 kB** (int's last noted 993.23 kB); the page is its own lazy chunk.
+- **Migration:** 0014 alone from production's state (0000–0013) in `migration-0014.int` (reruns no-op, only the check
+  changes, rows kept).
+
+### After deploy (the first user: `aboelella`)
+1. `scripts/deploy.sh` as usual: expect `platform migrated (version 1792525319297)`; no Caddy or setting change.
+2. The owner opens `https://aboelella.ecms.tadreb.live/admin/login` → «نسيت كلمة المرور؟» → types his mobile number
+   (the one he signs in with) → «إرسال الرمز».
+3. A code arrives by SMS (a repeat within the hour: WhatsApp first) within a minute; he types it in the six boxes, the
+   new password twice → «تغيير كلمة المرور».
+4. The sign-in page says «تم تغيير كلمة المرور. سجّل الدخول بكلمة المرور الجديدة.» with his number filled in; he signs
+   in. Every old session of his ended. The console's «سجل المنصة» shows `auth.owner_password_reset` for the center.
+- No code within a minute: «إعادة إرسال الرمز» after the countdown (3 a number an hour on the center); «تعذّر إرسال
+  الرمز الآن» means the OTP delivery is unavailable (`/admin` health: OTP delivery, Odoo).
+
+### Open / remaining
+- The platform `otp.smsTemplate` says «صالح لمدة 5 دقائق» while a reset code works 10 minutes (harmless; change the
+  setting's wording if wanted).
+- The per-number / per-center hourly limits can be used up by someone else (the owner then waits an hour); a live code
+  can be killed with 5 wrong tries (a new one is one request away). Inherent to a code keyed by the number alone.
