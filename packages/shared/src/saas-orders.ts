@@ -1,7 +1,7 @@
 /**
  * «الدفع عبر سلة Odoo» — cart payments (docs/CART-PAYMENTS-PLAN.md; the wire contract docs/ODOO-ECMS-API.md v1.2
- * §16–§22; platform migration 0012_billing_orders). Step-0 shared contract (C0): the API (commerce/billing/orders/**,
- * commerce/odoo/**) and the web (features/subscription/cart/**, features/admin/billing/**) implement behind it.
+ * §16–§22 and v1.3 §23; platform migration 0012_billing_orders). Step-0 shared contract (C0): the API (commerce/billing/
+ * orders/**, commerce/odoo/**) and the web (features/subscription/cart/**, features/admin/billing/**) implement behind it.
  *
  * In cart mode (`platform_settings.billing.mode = 'cart'`) a center pays through an Odoo ORDER: no invoice exists in
  * Odoo before the money arrives; when Fawry confirms it, Odoo creates the tax invoice (under the order's pre-chosen
@@ -9,12 +9,13 @@
  * current payment attempt) and writes the `billing_invoices` row as a MIRROR, directly `paid`, once Odoo reports the
  * order paid with its invoice paid.
  *
- * Every Fawry method is hosted in ECMS (card · Pay at Fawry reference · mobile wallet R2P / QR · myFawry). The card form
- * is ECMS's own: card data goes browser → ECMS API → Odoo `init_payment` → Fawry, synchronously, and is NEVER stored,
- * logged, queued, hashed, echoed or traced (docs/PCI.md). Nothing here carries a card value except the two request
- * shapes that transport it (`OdooCardInput`, `SaasCardPayRequest`).
+ * Every Fawry method is started from ECMS (card · Pay at Fawry reference · mobile wallet R2P / QR · myFawry). The card
+ * (v1.3, owner decision 2026-10-20): **neither ECMS nor Odoo ever receives a card number, expiry or CVV.** The card is
+ * typed only on Fawry's Web Client Card Tokenization plugin page (a top-level navigation started by
+ * `start_card_tokenization`); Odoo keeps Fawry's token, the last four digits and the brand; ECMS pays with a saved card's
+ * Odoo token id only (`init_payment` `{method: 'card', token_id}`, no CVV, 3DS on). Nothing here carries a card value.
  *
- * Four groups: 1. ECMS vocabulary of `billing_orders`; 2. the Odoo wire of v1.2 (snake_case = the JSON);
+ * Four groups: 1. ECMS vocabulary of `billing_orders`; 2. the Odoo wire of v1.2 / v1.3 (snake_case = the JSON);
  * 3. limits, hosts and helpers; 4. the DTOs of the center's cart endpoints (API.saas.subscriptionOrders.*).
  *
  * Plain TypeScript, no zod (the SPA imports values from here); type-only imports from saas-billing.ts / commerce.ts, so
@@ -85,7 +86,8 @@ export type SaasOrderAttemptState = (typeof SAAS_ORDER_ATTEMPT_STATES)[number];
 
 /**
  * `billing_orders.attempt` (jsonb): the CURRENT payment attempt as ECMS knows it — NEVER card data (number, expiry,
- * CVV, holder), never a wallet phone, never a QR / deep link / 3DS URL (those are answered once and not stored).
+ * CVV, holder), never a wallet phone, never a QR / deep link / 3DS URL (those are answered once and not stored). Rows
+ * written before v1.3 may still carry a `needs_cvv: false` key; nothing reads it.
  */
 export interface SaasOrderAttempt {
   /** the init_payment idempotency key `ecms-<env>-init_payment-<ref>-<n>` */
@@ -99,9 +101,7 @@ export interface SaasOrderAttempt {
   /** ISO timestamp: when the reference expires */
   expires_at: string | null;
   error: OdooPaymentAttemptError | null;
-  /** F1: the card was saved by 3DS but its CVV is gone: pay again with the saved card + CVV */
-  needs_cvv: boolean;
-  /** the saved card the attempt used or saved (Odoo `payment.token` id) */
+  /** the saved card the attempt charged (Odoo `payment.token` id) */
   token_id: number | null;
   /** ISO timestamp */
   started_at: string;
@@ -118,6 +118,13 @@ export type OdooV12Call = (typeof ODOO_V12_CALLS)[number];
 /** The v1.2 writes (they need `idempotency_key`). `init_payment` is synchronous and never goes through the outbox. */
 export const ODOO_V12_WRITE_CALLS = ['create_order', 'init_payment', 'reset_payment', 'cancel_order', 'delete_saved_card'] as const satisfies readonly OdooV12Call[];
 
+/**
+ * v1.3 callnames (§23, additive; `mf_ecms_billing_cart` 19.0.1.1.0): `start_card_tokenization` opens a one-time session
+ * of Fawry's card tokenization plugin. Synchronous, no idempotency key (its only side effect is that session).
+ */
+export const ODOO_V13_CALLS = ['start_card_tokenization'] as const;
+export type OdooV13Call = (typeof ODOO_V13_CALLS)[number];
+
 /** `mf.ecms.billing.order.state`. */
 export const ODOO_ORDER_STATES = ['open', 'pending', 'paid', 'cancelled', 'expired'] as const;
 export type OdooOrderState = (typeof ODOO_ORDER_STATES)[number];
@@ -129,7 +136,10 @@ export type OdooOrderState = (typeof ODOO_ORDER_STATES)[number];
 export const ODOO_ATTEMPT_STATES = ['draft', 'pending', 'done', 'cancel', 'error'] as const;
 export type OdooAttemptState = (typeof ODOO_ATTEMPT_STATES)[number];
 
-/** `attempt.error`: Fawry's own text never leaves Odoo, only these fixed codes. */
+/**
+ * `attempt.error`: Fawry's own text never leaves Odoo, only these fixed codes. `card_saved_needs_cvv` (v1.2's F1) can no
+ * longer happen since v1.3 (a saved token is charged without a CVV); it stays in the list for wire compatibility.
+ */
 export const ODOO_PAYMENT_ATTEMPT_ERRORS = [
   'declined', 'card_rejected', 'three_ds_failed', 'card_saved_needs_cvv', 'expired', 'cancelled', 'provider_error', 'unknown',
 ] as const;
@@ -154,9 +164,9 @@ export interface OdooOrderAttempt {
   /** ISO 8601 UTC, null when unknown or not applicable */
   expires_at: string | null;
   error: OdooPaymentAttemptError | null;
-  /** F1: the card was saved through 3DS, the charge needs the saved card + its CVV */
+  /** v1.2's F1; always false since v1.3 (kept on the wire for compatibility, ECMS ignores it) */
   card_saved_needs_cvv: boolean;
-  /** the saved card used or saved (`payment.token` id) */
+  /** the saved card the attempt charged (`payment.token` id) */
   token_id: number | null;
   /** the done transaction was booked (invoice + payment); false while Odoo's post-processing has not run yet */
   booked: boolean;
@@ -257,27 +267,16 @@ export interface OdooListPaymentMethodsData {
   methods: OdooPaymentMethodInfo[];
 }
 
-/** The card as init_payment carries it (§19.2). Lives only in the request body of one synchronous call. */
-export interface OdooCardInput {
-  /** 13–19 digits, no spaces */
-  number: string;
-  /** `MM` */
-  expiry_month: string;
-  /** `YY` */
-  expiry_year: string;
-  /** 3–4 digits */
-  cvv: string;
-  holder?: string | null;
-}
-
 interface InitBase {
   idempotency_key: string;
   ecms_order_ref: string;
 }
-/** `init_payment` (§19.2, write; synchronous, two-phase in Odoo, never stored by ECMS): one shape per method. */
+/**
+ * `init_payment` (§19.2 + §23.3, write; synchronous, two-phase in Odoo, never stored by ECMS): one shape per method. A
+ * card is ONLY a saved card's token id (v1.3): Odoo answers `400 card_data_not_accepted` to a `card` or `cvv` key.
+ */
 export type OdooInitPaymentRequest =
-  | (InitBase & { method: 'card'; card: OdooCardInput })
-  | (InitBase & { method: 'card'; token_id: number; cvv: string })
+  | (InitBase & { method: 'card'; token_id: number })
   | (InitBase & { method: 'wallet'; wallet: { subtype: 'r2p'; phone: string } | { subtype: 'qr' } })
   | (InitBase & { method: 'pay_at_fawry' })
   | (InitBase & { method: 'myfawry' });
@@ -334,7 +333,7 @@ export interface OdooCancelOrderData {
   order: OdooOrder;
 }
 
-/** `list_saved_cards` (§19.4, read). */
+/** `list_saved_cards` (§19.4, read): the cards added through Fawry's plugin (§23) are listed too. */
 export interface OdooListSavedCardsRequest {
   customer_ref: string;
 }
@@ -360,12 +359,40 @@ export interface OdooDeleteSavedCardData {
   deleted: true;
 }
 
-/** `get_config.cart` (§19.6, additive: absent on a v1.1 Odoo). */
+/** `start_card_tokenization` (§23.1, v1.3; synchronous, no key): a one-time session of Fawry's card plugin. */
+export interface OdooStartCardTokenizationRequest {
+  ecms_order_ref: string;
+  /**
+   * ECMS's card page of the order (`https://<center host>/admin/subscription/pay/<order ref>/card`), anchored to the
+   * client's Return URL Pattern: Odoo's return controller 303s there with SAAS_CARD_RETURN's query
+   */
+  return_url: string;
+  /** the plugin page's language */
+  lang: Lang;
+}
+export interface OdooStartCardTokenizationData {
+  /**
+   * Fawry's plugin page (`https://www.atfawry.com/atfawry/plugin/card-token?accNo=…&customerProfileId=…&returnUrl=…&locale=…`;
+   * staging `https://atfawry.fawrystaging.com/atfawry/plugin/card-token…`), opened as a top-level navigation
+   */
+  plugin_url: string;
+  /** ISO 8601 UTC: the session's end (now + 15 min) */
+  expires_at: string;
+}
+
+/** `get_config.cart.card_entry`: `native` (v1.2, no longer supported by ECMS) or `fawry_plugin` (v1.3). */
+export const ODOO_CARD_ENTRIES = ['native', 'fawry_plugin'] as const;
+export type OdooCardEntry = (typeof ODOO_CARD_ENTRIES)[number];
+
+/** `get_config.cart` (§19.6 + §23.4, additive: absent on a v1.1 Odoo). */
 export interface OdooCartConfig {
   /** the cart addon is installed and at least one cart method is set up for this environment */
   available: boolean;
-  /** card data is entered in ECMS (`native`) */
-  card_entry: 'native';
+  /**
+   * where a card is typed: `fawry_plugin` (v1.3: Fawry's tokenization plugin page; ECMS pays saved tokens only). A v1.2
+   * Odoo answers `native` (the card typed in ECMS): ECMS no longer offers the card against it (OdooCardEntry)
+   */
+  card_entry: OdooCardEntry;
   saved_cards: boolean;
   methods: SaasCartMethod[];
   /** how long a Pay-at-Fawry reference stays valid */
@@ -397,6 +424,8 @@ export interface OdooOrderEventData {
 export const ODOO_CART_ERRORS = [
   'order_not_found', 'order_ref_conflict', 'order_open', 'order_paid', 'order_closed', 'payment_in_progress', 'method_unavailable',
   'invalid_card', 'payment_declined', 'token_not_found',
+  // v1.3 (§23.3): init_payment with a `card` or `cvv` key, refused before the key is claimed
+  'card_data_not_accepted',
 ] as const;
 export type OdooCartError = (typeof ODOO_CART_ERRORS)[number];
 
@@ -412,6 +441,7 @@ export const ODOO_CART_ERROR_MESSAGES: Readonly<Record<OdooCartError, string>> =
   invalid_card: 'The card details are not valid.',
   payment_declined: 'The payment was declined.',
   token_not_found: 'Saved card not found.',
+  card_data_not_accepted: 'Card data is not accepted. Add the card on Fawry\'s page and pay with its token.',
 };
 
 /**
@@ -423,15 +453,21 @@ export const ODOO_CART_ERROR_ACTIONS: Readonly<Record<string, OdooCartErrorActio
   order_not_found: 'pull', order_open: 'pull', order_paid: 'pull', order_closed: 'pull', payment_in_progress: 'pull', request_in_progress: 'pull',
   order_ref_conflict: 'fail',
   method_unavailable: 'user', invalid_card: 'user', payment_declined: 'user', token_not_found: 'user',
+  // ECMS never sends card data: answered as a fault of the payment path, never retried
+  card_data_not_accepted: 'user',
 };
 
 /* ================================================================== 3. limits, hosts, helpers */
 
 export const SAAS_ORDER_LIMITS = {
-  /** Odoo payment calls in flight at once per process (paymentSlot; F8: a new card's init may take 30 s + 35 s) */
+  /** Odoo payment calls in flight at once per process (paymentSlot; F8: an init_payment may wait on Fawry for a minute) */
   paymentSlots: 4,
   /** per-call timeouts of the Odoo client */
   initTimeoutMs: 90_000,
+  /** start_card_tokenization (v1.3): Odoo builds the plugin URL and its session, no Fawry call */
+  cardTokenizationTimeoutMs: 20_000,
+  /** how long a card plugin session stays open (Odoo's `expires_at` = now + this) */
+  cardSessionMin: 15,
   resetTimeoutMs: 75_000,
   cancelTimeoutMs: 75_000,
   pollTimeoutMs: 30_000,
@@ -463,8 +499,9 @@ export const SAAS_ORDER_LIMITS = {
 } as const;
 
 /**
- * Hosts Fawry's 3DS `redirect_url` may point to (https only). A redirect elsewhere is never followed (the API answers
- * `checking`; the web checks again before `document.location.assign`).
+ * Hosts Fawry's 3DS `redirect_url` and its card plugin page (`plugin_url`, v1.3) may point to (https only). A redirect
+ * elsewhere is never followed (the API answers `checking` / refuses the plugin URL; the web checks again before
+ * `document.location.assign`). Also the only Fawry knowledge ECMS holds: every server call to Fawry is Odoo's.
  */
 export const FAWRY_REDIRECT_HOSTS = ['atfawry.com', '*.atfawry.com', 'atfawry.fawrystaging.com'] as const;
 
@@ -486,6 +523,21 @@ export function isFawryRedirectUrl(url: string, o: { allowLocal?: boolean } = {}
   return FAWRY_REDIRECT_HOSTS.some((h) => (h.startsWith('*.') ? host.endsWith(h.slice(1)) && host.length > h.length - 1 : host === h));
 }
 
+/** The path of Fawry's Web Client Card Tokenization plugin page (staging and production; §23.1). */
+export const FAWRY_PLUGIN_PATH = '/atfawry/plugin/card-token';
+
+/**
+ * Whether `url` is Fawry's card plugin page: what isFawryRedirectUrl accepts (https on a FAWRY_REDIRECT_HOSTS host;
+ * `allowLocal` = the fake's loopback page in development and tests) AND exactly the path FAWRY_PLUGIN_PATH (a query
+ * may follow, never a fragment). The API checks Odoo's `plugin_url` with it; the web again before
+ * `location.assign`.
+ */
+export function isFawryPluginUrl(url: string, o: { allowLocal?: boolean } = {}): boolean {
+  if (!isFawryRedirectUrl(url, o)) return false;
+  const m = /^https?:\/\/[A-Za-z0-9.-]+(?::\d{1,5})?(\/[^?#]*)(\?[^#]*)?$/.exec(url);
+  return !!m && m[1] === FAWRY_PLUGIN_PATH;
+}
+
 /** myFawry deep links the web may open (scheme allowlist). */
 export const MYFAWRY_DEEP_LINK_RE = /^(myfawry|fawry):\/\/[A-Za-z0-9._~:/?#@!$&'()*+,;=%-]{1,1024}$/;
 
@@ -500,8 +552,7 @@ export interface SaasOrderAttemptDto {
   /** ISO timestamp */
   expiresAt: string | null;
   error: OdooPaymentAttemptError | null;
-  /** pay again with the saved card `tokenId` + its CVV (F1) */
-  needsCvv: boolean;
+  /** the saved card the attempt charged */
   tokenId: number | null;
   /** ISO timestamp */
   startedAt: string;
@@ -545,7 +596,7 @@ export interface SaasOrderDto {
 /** A payment method offered on the checkout (from list_payment_methods; the order of SAAS_CART_METHODS). */
 export interface SaasCartMethodOption {
   code: SaasCartMethod;
-  /** card: saved cards can be used / are saved (F2: every successful card is saved) */
+  /** card: saved cards can be used (v1.3: a card is added on Fawry's plugin page, then paid by its token) */
   savedCards?: boolean;
   /** pay_at_fawry: how long a reference stays valid */
   referenceHours?: number;
@@ -597,13 +648,50 @@ export type SaasPayStep =
 export type SaasPayStepKind = SaasPayStep['step'];
 
 /**
- * POST API.saas.subscriptionOrders.payCard(ref): a new card, or a saved card with its CVV. The ONLY ECMS request that
- * carries card data: its own 4 KB JSON parser keeps no raw body, the route is no-store, and nothing of it is stored,
- * logged, queued or echoed (docs/PCI.md).
+ * POST API.saas.subscriptionOrders.payCard(ref): a SAVED card by its Odoo token id — nothing else (v1.3). A body with any
+ * card-like key (`card`, `number`, `pan`, `cvv`, `expiry*`, any case, at any depth) is refused `400
+ * card_data_not_accepted` and nothing of it is logged; the route keeps its own small parser with no raw body
+ * (docs/PCI.md).
  */
-export type SaasCardPayRequest =
-  | { card: { number: string; expMonth: string; expYear: string; cvv: string; holder?: string | null } }
-  | { tokenId: number; cvv: string };
+export interface SaasCardPayRequest {
+  tokenId: number;
+}
+
+/**
+ * POST API.saas.subscriptionOrders.addCard(ref) `{}` → SaasCardAddResponse: Odoo's `start_card_tokenization` (the
+ * order created in Odoo first while it is a draft); the page then opens `pluginUrl` as a TOP-LEVEL navigation (never a
+ * frame). `pluginUrl` is https on a FAWRY_REDIRECT_HOSTS host with the path FAWRY_PLUGIN_PATH (isFawryPluginUrl).
+ */
+export interface SaasCardAddResponse {
+  pluginUrl: string;
+  /** ISO timestamp: the plugin session's end */
+  expiresAt: string;
+}
+
+/**
+ * The query Odoo's card return controller (§23.2) puts on ECMS's card page after Fawry's plugin:
+ * `?card=added&token_id=<payment.token id>` or `?card=failed&reason=<SAAS_CARD_RETURN_REASONS>`. Nothing of Fawry's
+ * (its token, the first six digits, its texts) is ever on it. The page reads it once and removes it (replaceState).
+ */
+export const SAAS_CARD_RETURN_REASONS = ['declined', 'cancelled', 'unverified', 'provider_error', 'session_expired'] as const;
+export type SaasCardReturnReason = (typeof SAAS_CARD_RETURN_REASONS)[number];
+export type SaasCardReturnQuery = { card: 'added'; token_id: string } | { card: 'failed'; reason: SaasCardReturnReason };
+/** The return as the page understands it (an unknown reason reads as `unknown`); null = no return query. */
+export type SaasCardReturn = { kind: 'added'; tokenId: number } | { kind: 'failed'; reason: SaasCardReturnReason | 'unknown' };
+
+/** The card return of a query (`get` = URLSearchParams.get / ParamMap.get); null when there is none or it is malformed. */
+export function parseCardReturn(get: (key: string) => string | null): SaasCardReturn | null {
+  const card = get('card');
+  if (card === 'added') {
+    const t = get('token_id') ?? '';
+    return /^[1-9][0-9]{0,9}$/.test(t) && Number(t) <= 2_147_483_647 ? { kind: 'added', tokenId: Number(t) } : null;
+  }
+  if (card === 'failed') {
+    const r = get('reason') ?? '';
+    return { kind: 'failed', reason: (SAAS_CARD_RETURN_REASONS as readonly string[]).includes(r) ? (r as SaasCardReturnReason) : 'unknown' };
+  }
+  return null;
+}
 
 /** POST API.saas.subscriptionOrders.payWallet(ref): R2P needs the wallet's mobile number (sent once, never stored). */
 export interface SaasWalletPayRequest {
@@ -630,14 +718,17 @@ export interface SaasCartView {
   blockedBy: SaasCheckoutBlock | null;
   /** get_config.cart.methods (empty while unknown) */
   methods: SaasCartMethod[];
+  /** where a card is typed: always Fawry's plugin page (v1.3; the card is offered only against an Odoo that says so) */
+  cardEntry: 'fawry_plugin';
 }
 
 /**
  * `ApiError.code` values the cart endpoints add (web i18n: errors.<code>); they are also in SAAS_BILLING_ERROR_CODES.
- * The fixed texts never carry input (docs/PCI.md): the card errors name the field, never its value.
+ * The fixed texts never carry input (docs/PCI.md). `card_invalid` = an unreadable card request (not `{tokenId}`);
+ * `card_data_not_accepted` = a request that carried card data (v1.3: ECMS never takes any).
  */
 export const SAAS_PAY_ERRORS = [
-  'order_not_found', 'order_not_payable', 'order_state_conflict', 'payment_in_progress', 'method_unavailable', 'card_invalid', 'card_number',
-  'card_expiry', 'card_cvv', 'wallet_phone', 'token_not_found', 'payment_declined', 'too_many_attempts', 'cart_mode_off',
+  'order_not_found', 'order_not_payable', 'order_state_conflict', 'payment_in_progress', 'method_unavailable', 'card_invalid',
+  'card_data_not_accepted', 'wallet_phone', 'token_not_found', 'payment_declined', 'too_many_attempts', 'cart_mode_off',
 ] as const satisfies readonly SaasBillingErrorCode[];
 export type SaasPayError = (typeof SAAS_PAY_ERRORS)[number];

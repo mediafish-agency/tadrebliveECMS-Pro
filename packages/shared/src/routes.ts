@@ -431,8 +431,10 @@ export const API = {
       order: (ref: string) => `/api/subscription/orders/${ref}`,
       /** GET (SaasSavedCardsResponse): the center's saved cards (list_saved_cards) */
       savedCards: (ref: string) => `/api/subscription/orders/${ref}/saved-cards`,
-      /** POST SaasCardPayRequest (SaasPayStep): a new card or a saved card + CVV — the only route that carries card data */
+      /** POST SaasCardPayRequest `{tokenId}` (SaasPayStep): a saved card by its token id, no CVV — card data is refused (v1.3) */
       payCard: (ref: string) => `/api/subscription/orders/${ref}/pay/card`,
+      /** POST `{}` (SaasCardAddResponse): «إضافة بطاقة جديدة» — Odoo's start_card_tokenization; the page opens Fawry's plugin */
+      addCard: (ref: string) => `/api/subscription/orders/${ref}/pay/card/add`,
       /** POST (SaasPayStep): a Pay-at-Fawry reference «إصدار الرقم المرجعي» */
       payReference: (ref: string) => `/api/subscription/orders/${ref}/pay/reference`,
       /** POST SaasWalletPayRequest (SaasPayStep): a mobile wallet (R2P or QR) */
