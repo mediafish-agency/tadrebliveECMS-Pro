@@ -10,10 +10,10 @@
  *  - billing calls (Phase 2, docs/ODOO-ECMS-API.md v1.1): client() logs every call into `billing_calls` (callname,
  *                code, ms, op key — never params, a phone or a pay link); billingSlot() caps the Odoo billing calls in
  *                flight at SAAS_BILLING_LIMITS.maxInFlight for the whole process; config() caches get_config;
- *  - cart payments (v1.2, §16–§22): the v1.2 calls are logged the same way (never card data: the call log row has no
- *                data at all); paymentSlot() is the payment calls' own pool (SAAS_ORDER_LIMITS.paymentSlots, 4 in
- *                flight, F8: a new card's init_payment may take a minute and must not starve the outbox); cachedConfig()
- *                carries get_config.cart;
+ *  - cart payments (v1.2 §16–§22, v1.3 §23): the v1.2 / v1.3 calls are logged the same way (the call log row has no
+ *                data at all; since v1.3 no card data exists in ECMS anyway); paymentSlot() is the payment calls' own
+ *                pool (SAAS_ORDER_LIMITS.paymentSlots, 4 in flight, F8: an init_payment may wait on Fawry for a minute
+ *                and must not starve the outbox); cachedConfig() carries get_config.cart;
  *  - testOtp()   «إرسال رمز تجريبي»: send_otp, purpose `admin_test`, key `otp:test-<uuid>:1`, a random code never shown,
  *                stored or logged;
  *  - sendOtp()   the delivery of the OTP service (otp/otp-delivery.ts). An in-doubt transport failure is resent ONCE
@@ -26,7 +26,7 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import {
-  ODOO_PHASE2_CALLS, ODOO_V12_CALLS, SAAS_BILLING_LIMITS, SAAS_ORDER_LIMITS, odooBillingReady,
+  ODOO_PHASE2_CALLS, ODOO_V12_CALLS, ODOO_V13_CALLS, SAAS_BILLING_LIMITS, SAAS_ORDER_LIMITS, odooBillingReady,
   type Lang, type OdooPingResult, type OdooTestOtpResponse, type OtpChannel, type OtpPrefer, type SaasBillingMode,
 } from '@ecms/shared';
 import { desc, eq, sql } from 'drizzle-orm';
@@ -74,8 +74,8 @@ export function setOdooClientOptionsForTests(o: OdooClientOptions | null): void 
   testClientOptions = o;
 }
 
-/** the calls logged in billing_calls: Phase 2 (v1.1) and the cart's (v1.2) */
-const PHASE2: ReadonlySet<string> = new Set<string>([...ODOO_PHASE2_CALLS, ...ODOO_V12_CALLS]);
+/** the calls logged in billing_calls: Phase 2 (v1.1) and the cart's (v1.2, v1.3) */
+const PHASE2: ReadonlySet<string> = new Set<string>([...ODOO_PHASE2_CALLS, ...ODOO_V12_CALLS, ...ODOO_V13_CALLS]);
 
 /** The process-wide cap on Odoo billing calls in flight (SAAS_BILLING_LIMITS.maxInFlight): a FIFO semaphore. */
 class Slots {

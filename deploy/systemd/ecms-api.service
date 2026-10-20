@@ -18,7 +18,7 @@ TimeoutStopSec=20s
 MemoryHigh=1.2G
 MemoryMax=1.5G
 LimitNOFILE=65536
-# cart payments (docs/PCI.md §3 control 7): a card is in this process's memory for one request — never in a core dump
+# cart payments (docs/PCI.md §2 row 9): an R2P wallet phone is in this process's memory for one request — never in a core dump
 LimitCORE=0
 NoNewPrivileges=true
 ProtectSystem=strict

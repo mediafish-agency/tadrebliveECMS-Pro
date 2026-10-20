@@ -144,7 +144,7 @@ function order(patch: Partial<SaasOrderDto> = {}): SaasOrderDto {
   };
 }
 const cartBilling = (patch: Partial<SaasCenterBillingView> = {}, cart: Partial<NonNullable<SaasCenterBillingView['cart']>> = {}) =>
-  billing({ mode: 'cart', openOrder: null, cart: { available: true, blockedBy: null, methods: ['card', 'pay_at_fawry', 'wallet', 'myfawry'], ...cart }, ...patch });
+  billing({ mode: 'cart', openOrder: null, cart: { available: true, blockedBy: null, methods: ['card', 'pay_at_fawry', 'wallet', 'myfawry'], cardEntry: 'fawry_plugin', ...cart }, ...patch });
 
 describe('cart mode (docs/CART-PAYMENTS-PLAN.md §C): the open order, the offer, the wording', () => {
   it('the live order is the action area (a renewal too, on an active subscription); a settled one is not', () => {

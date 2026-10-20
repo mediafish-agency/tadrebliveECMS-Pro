@@ -11,7 +11,7 @@ export function attemptDto(o: Pick<OrderRow, 'attempt'>): SaasOrderAttemptDto | 
   const a = o.attempt;
   if (!a) return null;
   return {
-    n: a.n, method: a.method, state: a.state, reference: a.reference, expiresAt: a.expires_at, error: a.error, needsCvv: a.needs_cvv === true, tokenId: a.token_id,
+    n: a.n, method: a.method, state: a.state, reference: a.reference, expiresAt: a.expires_at, error: a.error, tokenId: a.token_id,
     startedAt: a.started_at,
   };
 }

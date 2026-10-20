@@ -127,7 +127,6 @@ const ATTEMPT_TONE: Record<string, string> = { starting: 'info', draft: 'info', 
                     @if (a.reference) { <bdi dir="ltr" class="mono">{{ a.reference }}</bdi> }
                     @if (a.expiresAt) { <span class="muted">{{ 'platform.billing.detail.until' | transloco: { at: (a.expiresAt | appDate: 'datetime') } }}</span> }
                     @if (a.error) { <span class="bad">{{ statusText(a.error) }}</span> }
-                    @if (a.needsCvv) { <span class="muted">{{ 'platform.billing.orders.needsCvv' | transloco }}</span> }
                   </div>
                 } @else { <p class="muted">{{ 'platform.billing.orders.noAttempt' | transloco }}</p> }
                 @if (det.attempts.length) {

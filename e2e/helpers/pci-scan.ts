@@ -1,5 +1,5 @@
 /**
- * The PCI scan of the cart e2e (docs/PCI.md §5; docs/CART-PAYMENTS-PLAN.md §D `e2e/subscription-cart.spec.ts`): after the
+ * The PCI scan of the cart e2e (docs/PCI.md §4; docs/CART-PAYMENTS-PLAN.md §D `e2e/subscription-cart.spec.ts`): after the
  * card flows ran through the real stack, search the API's log and a data-only `pg_dump` of the platform database (and,
  * optionally, center databases) for any trace of the test cards:
  *   - the PAN as typed (`4000000000000002`), spaced in groups of 4, dashed, and its last 12 digits;

@@ -114,6 +114,22 @@ describe('Odoo client', () => {
   });
 });
 
+describe('get_config.cart: the card only with Fawry\'s plugin (v1.3; never a coerced card_entry)', () => {
+  it('fawry_plugin offers the card; native (a v1.2 cart addon) or an unknown value does not — the other methods stay', async () => {
+    const ok = await client().getConfig();
+    expect(ok.data?.cart).toEqual({ available: true, card_entry: 'fawry_plugin', saved_cards: true, methods: ['card', 'pay_at_fawry', 'wallet', 'myfawry'], reference_hours: 48, card_mode: 'server_side' });
+    for (const [sent, read] of [['native', 'native'], ['fawry_plugin_v2', 'unknown'], ['', 'unknown'], ['FAWRY_PLUGIN', 'unknown']] as const) {
+      fake.fake.env.cardEntry = sent;
+      const r = await client().getConfig();
+      expect(r.data?.cart, sent).toMatchObject({ available: true, card_entry: read, saved_cards: false, methods: ['pay_at_fawry', 'wallet', 'myfawry'] });
+    }
+    // an express_checkout card provider is read as such (the card is not offered by Odoo either)
+    fake.fake.env.cardEntry = 'fawry_plugin';
+    fake.fake.env.cardMode = 'express_checkout';
+    expect((await client().getConfig()).data?.cart).toMatchObject({ card_entry: 'fawry_plugin', card_mode: 'express_checkout', methods: ['pay_at_fawry', 'wallet', 'myfawry'] });
+  });
+});
+
 describe('Odoo keys from a free-text note (cli/odoo-credentials.ts)', () => {
   it('finds the public key, the secret and the optional callback secret', () => {
     const note = `ECMS API client\nPublic key: ${PK}\nSecret:\n  ${SECRET}\n\nCallback secret: cb_${'x'.repeat(40)}\n`;

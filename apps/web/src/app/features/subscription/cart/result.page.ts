@@ -10,7 +10,7 @@ import { CenterBillingStore } from '../billing.store';
 import { SubscriptionActions } from '../subscription.actions';
 import { CenterSubscriptionStore } from '../subscription.store';
 import { CartFrame } from './cart-frame';
-import { checkoutTarget, cvvTarget, failureReason, orderOutcome, payTarget, resumeTarget, type OrderOutcome } from './cart.view';
+import { checkoutTarget, failureReason, orderOutcome, payTarget, resumeTarget, type OrderOutcome } from './cart.view';
 import { OrderSession } from './order-session';
 
 /** How long a paid order is polled for its mirror invoice (the PDF link) before the page stops asking. */
@@ -23,7 +23,6 @@ const INVOICE_WAIT_MS = 2 * 60 * 1000;
  *  - paid → «تم الدفع بنجاح»: the subscription and the boot are read again (a lifted lock leaves the paywall for the
  *    home page), the invoice PDF once its mirror exists;
  *  - pending → «جارٍ تأكيد الدفع…» with polling (a reference, a wallet or a myFawry attempt goes back to its own page);
- *  - needs_cvv → the card page with the saved card (`?token=`);
  *  - failed → the reason, «إعادة المحاولة» or «اختيار طريقة دفع أخرى»;
  *  - cancelled / expired → back to «اشتراك المركز».
  */
@@ -128,7 +127,7 @@ export class CartResultPage {
     const o = this.s.order();
     return o ? failureReason(o) : null;
   });
-  /** the same method again (not after a saved card's needs_cvv or an expired reference: those have their own way) */
+  /** the same method again (a card: the card page, its saved cards and «إضافة بطاقة جديدة») */
   protected readonly retryable = computed(() => !!(this.s.order()?.attempt?.method ?? this.s.order()?.method));
   protected readonly late = computed(() => this.s.pollState() === 'manual');
   protected readonly periodEnd = signal<string | null>(null);
@@ -150,9 +149,6 @@ export class CartResultPage {
       case 'paid':
         void this.onPaid(v);
         if (!o.invoice?.pdfUrl) this.waitForInvoice();
-        return;
-      case 'needs_cvv':
-        void this.s.go(cvvTarget(o.ref, o.attempt!.tokenId!), true);
         return;
       case 'start':
         void this.s.go(checkoutTarget(o.ref), true);

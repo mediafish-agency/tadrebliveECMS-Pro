@@ -927,7 +927,7 @@ export const SAAS_BILLING_ERROR_CODES = [
   'checkout_blocked', 'invoice_not_found', 'invoice_not_payable', 'invoice_state_conflict', 'payment_pending', 'no_pending_reference',
   'details_required', 'details_invalid', 'credit_amount_invalid', 'billing_reason_required', 'readiness_failed', 'invalid_signature', 'invalid_body',
   // cart payments (C0; saas-orders.ts SAAS_PAY_ERRORS)
-  'order_not_found', 'order_not_payable', 'order_state_conflict', 'payment_in_progress', 'method_unavailable', 'card_invalid', 'card_number',
-  'card_expiry', 'card_cvv', 'wallet_phone', 'token_not_found', 'payment_declined', 'too_many_attempts', 'cart_mode_off',
+  'order_not_found', 'order_not_payable', 'order_state_conflict', 'payment_in_progress', 'method_unavailable', 'card_invalid',
+  'card_data_not_accepted', 'wallet_phone', 'token_not_found', 'payment_declined', 'too_many_attempts', 'cart_mode_off',
 ] as const;
 export type SaasBillingErrorCode = (typeof SAAS_BILLING_ERROR_CODES)[number];

@@ -45,6 +45,15 @@ export function orderReturnUrlFor(slug: string, ref: string): string {
   return `${publicUrl(primaryDomainFor(slug, env().TENANT_BASE_DOMAIN), isProd(), env().DEV_WEB_PORT)}/admin/subscription/result/${ref}`;
 }
 
+/**
+ * The center's card page of the order, where Odoo's card return controller sends the browser back after Fawry's
+ * plugin (docs/ODOO-ECMS-API.md §23.1): `https://<slug>.<base>/admin/subscription/pay/<order ref>/card` — the result
+ * page's host, so the client's Return URL Pattern matches it too.
+ */
+export function cardReturnUrlFor(slug: string, ref: string): string {
+  return `${publicUrl(primaryDomainFor(slug, env().TENANT_BASE_DOMAIN), isProd(), env().DEV_WEB_PORT)}/admin/subscription/pay/${ref}/card`;
+}
+
 /** 23:59:59 Cairo of `date` as an ISO 8601 UTC instant (Egypt's offset of that day, summer time included). */
 export function cairoEndOfDayIso(date: string): string {
   const [y, m, d] = date.split('-').map(Number) as [number, number, number];

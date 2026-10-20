@@ -10,7 +10,6 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
 import type { OdooEnvironment } from '@ecms/shared';
 import { EnvSwitch } from '../../../src/commerce/billing/env-switch.js';
-import { CardInput } from '../../../src/commerce/billing/orders/card-input.js';
 import { applyOrderVoided } from '../../../src/commerce/billing/orders/order-apply.js';
 import { lockOrder } from '../../../src/commerce/billing/orders/order-rows.js';
 import { BillingPoller } from '../../../src/commerce/billing/poll.js';
@@ -22,7 +21,6 @@ import { platformDb } from '../../../src/db/platform-db.js';
 
 const t = await startCartHarness();
 const h = t.h;
-const card = (number: string) => CardInput.of({ number, expMonth: '09', expYear: '39', cvv: '123' });
 const later = (sec: number) => new Date(Date.now() + sec * 1000);
 const opsOf = async (orderId: number, kind: string) =>
   (await platformDb().execute(sql`select id, state, attempts, last_error from billing_ops where order_id = ${orderId} and kind = ${kind} order by id`)).rows as { id: number; state: string; attempts: number; last_error: string | null }[];
@@ -83,7 +81,7 @@ describe.skipIf(!h.up)('cart payments under faults (integration, fake Odoo v1.2)
     expect((await t.pay.poll(c.tenantId, c.ref, false, later(30))).order.attempt).toMatchObject({ state: 'starting' });
     const v = await t.pay.poll(c.tenantId, c.ref, false, later(SAAS_STALE + 5));
     expect(v.order).toMatchObject({ state: 'awaiting_payment', payable: true, attempt: { state: 'error', error: 'unknown' } });
-    expect(await t.pay.pay(c.tenantId, 1, c.ref, { method: 'card', card: card(CARDS.frictionless) })).toMatchObject({ step: 'paid', order: { attemptNo: 2 } });
+    expect(await t.pay.pay(c.tenantId, 1, c.ref, t.card(c.ref, CARDS.frictionless))).toMatchObject({ step: 'paid', order: { attemptNo: 2 } });
   });
 
   it('a dropped connection is tried once more with the same key: Odoo replays, one transaction', async () => {
@@ -122,7 +120,7 @@ describe.skipIf(!h.up)('cart payments under faults (integration, fake Odoo v1.2)
     expect(await runInPlatformTx((tx) => t.issuer.void(oa.id, 'lock', 'system', tx), platformDb())).toBe('payment_pending');
 
     const b = await t.ready();
-    await t.pay.pay(b.tenantId, 1, b.ref, { method: 'card', card: card(CARDS.threeDs) });
+    await t.pay.pay(b.tenantId, 1, b.ref, t.card(b.ref, CARDS.threeDs));
     const ob = await t.order(b.ref);
     expect(await runInPlatformTx((tx) => t.issuer.void(ob.id, 'lock', 'system', tx), platformDb())).toBe('queued');
     h.odoo.fake.env.callbackUrl = null; // the payment's doorbell is lost: only the cancel's answer tells
@@ -150,7 +148,7 @@ describe.skipIf(!h.up)('cart payments under faults (integration, fake Odoo v1.2)
   it('a booking total that drifts: never applied, billing_amount_mismatch, the order not payable', async () => {
     h.odoo.fake.env.bookingDrift = 1;
     const c = await t.ready();
-    const step = await t.pay.pay(c.tenantId, 1, c.ref, { method: 'card', card: card(CARDS.frictionless) });
+    const step = await t.pay.pay(c.tenantId, 1, c.ref, t.card(c.ref, CARDS.frictionless));
     expect(step.step).toBe('checking');
     const o = await t.order(c.ref);
     expect(o).toMatchObject({ state: 'awaiting_payment', reconcileStatus: 'mismatch' });

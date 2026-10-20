@@ -6,6 +6,7 @@
  */
 import { startBillingHarness, type BillingHarness, type HarnessOptions } from '../harness.js';
 import { addDays, cairoToday, type OdooEnvironment, type SaasOrderView } from '@ecms/shared';
+import type { PayInput } from '../../../src/commerce/billing/orders/order-payment.service.js';
 import { sql } from 'drizzle-orm';
 import { BillingWorker } from '../../../src/commerce/billing/billing-worker.js';
 import { CenterBillingService } from '../../../src/commerce/billing/center-billing.service.js';
@@ -23,7 +24,16 @@ export const DETAILS = {
   legalName: 'مركز النور التعليمي', legalNameEn: 'Al Nour', phoneE164: '+201012345678', email: 'owner@example.com', taxId: null, nationalId: null,
   address: { governorate: 'القاهرة', city: 'مدينة نصر', street: '15 شارع مكرم عبيد' }, lang: 'ar' as const,
 };
-export const CARDS = { threeDs: '4000000000000002', declined: '4000000000000010', tokenize: '4000000000003063', frictionless: '4111111111111111', rejected: '4000000000000069' } as const;
+/**
+ * The fake plugin's test cards (fake-odoo-server.ts PLUGIN_CARDS; v1.3): a card is added on Fawry's plugin page, then its
+ * TOKEN is charged — threeDs / mastercard through the 3DS page, frictionless paid at once, declined refused at the
+ * charge (402 declined), unanswered answered 502 provider_error with the attempt pending; refused never becomes a token
+ * (the plugin answers reason=declined).
+ */
+export const CARDS = {
+  threeDs: '4000000000000002', mastercard: '5123450000000008', frictionless: '4111111111111111', declined: '4000000000000010', unanswered: '4000000000000101',
+  refused: '4000000000000069',
+} as const;
 
 export async function startCartHarness(opts: HarnessOptions = {}) {
   const h = await startBillingHarness(opts);
@@ -46,7 +56,7 @@ export async function startCartHarness(opts: HarnessOptions = {}) {
       if (!h.up) return;
       setOdooClientOptionsForTests({
         url: h.odoo.url, readTimeoutMs: 3_000, writeTimeoutMs: 3_000,
-        callTimeoutsMs: { init_payment: 3_000, reset_payment: 3_000, cancel_order: 3_000, poll_payment: 3_000 },
+        callTimeoutsMs: { init_payment: 3_000, reset_payment: 3_000, cancel_order: 3_000, poll_payment: 3_000, start_card_tokenization: 3_000 },
       });
       h.app.get(BillingWorker).autoWake = false;
       await h.prices();
@@ -104,6 +114,32 @@ export async function startCartHarness(opts: HarnessOptions = {}) {
       invoice_id: number; order_id: number; amount: number; method: string;
     }[],
     alerts: async (kind: string) => (await platformDb().execute(sql`select subject, severity, details from ops_alerts where kind = ${kind} order by id`)).rows as { subject: string; severity: string; details: Record<string, unknown> }[],
+    /** a card of the order's customer saved as through Fawry's plugin (its token at the fake Fawry and in Odoo): its token id */
+    savedCard: (ref: string, number: string = CARDS.threeDs): number => h.odoo.fake.addSavedCard(h.odoo.fake.orders.get(ref)!.customerRef, number).tokenId,
+    /** pay() input of a card: a card of the customer saved through the plugin, charged by its token (v1.3) */
+    card: (ref: string, number: string = CARDS.threeDs): PayInput => ({ method: 'card', tokenId: h.odoo.fake.addSavedCard(h.odoo.fake.orders.get(ref)!.customerRef, number).tokenId }),
+    /**
+     * The browser on Fawry's plugin page (the fake's, over HTTP): the card typed and posted, the plugin's multipart post
+     * to Odoo's card return, its 303 — the Location (ECMS's card page with `card=added&token_id=…` / `card=failed&reason=…`).
+     * `cancel`: «Cancel» (a GET of the plugin's returnUrl with nothing).
+     */
+    async plugin(pluginUrl: string, number: string = CARDS.threeDs, o: { cancel?: boolean } = {}): Promise<URL> {
+      const q = new URL(pluginUrl).searchParams;
+      const returnUrl = q.get('returnUrl') ?? '';
+      let res: Response;
+      if (o.cancel) res = await fetch(returnUrl, { redirect: 'manual' });
+      else {
+        const form = new URLSearchParams({ accNo: q.get('accNo') ?? '', customerProfileId: q.get('customerProfileId') ?? '', returnUrl, locale: q.get('locale') ?? '', cardNumber: number });
+        const html = await (await fetch(new URL('/atfawry/plugin/card-token', pluginUrl), { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: form })).text();
+        const body = new FormData();
+        for (const m of html.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)">/g)) {
+          body.set(m[1]!, m[2]!.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'));
+        }
+        res = await fetch(returnUrl, { method: 'POST', body, redirect: 'manual' });
+      }
+      if (res.status !== 303) throw new Error(`card return: HTTP ${res.status}`);
+      return new URL(res.headers.get('location')!);
+    },
     /** the 3DS page answered (as the browser would through Fawry's return) */
     threeDs: (ref: string, approve = true) => {
       const tx = h.odoo.fake.orders.get(ref)!.txs.at(-1)!;

@@ -13,7 +13,8 @@
 2. **Every Fawry method is hosted in ECMS, one page per method,** modelled on the tadreb.live mobile app
    (`/mnt/D/Dev27/MobileApps/tadreblive/moodleapp/src/core/features/cart/pages`). The owner is never redirected to Odoo.
    Methods: card · Pay at Fawry reference · mobile wallet (R2P approve-on-phone, or QR) · myFawry (deep link + QR).
-3. **The card form is inside ECMS (the owner's choice).**
+3. **The card form is inside ECMS (the owner's choice).** *Superseded on 2026-10-20 by the addendum at the end of
+   this file: the card is typed on Fawry's tokenization plugin page; no card data reaches ECMS or Odoo.*
    - Data path: browser → ECMS API → Odoo `/ecms/api/v1` → Fawry tokenize + `CARD_TOKEN` charge with 3DS
      (`mf_payment_fawry`, `server_side`).
    - Saved cards are paid with the CVV only.
@@ -732,3 +733,39 @@ top-level navigation.
    - invoice date = payment date in Cairo (accountant: ETA timing, refunds).
 5. The renewal reminder wording and its WhatsApp template.
 6. The QA payment: amount, center, payer.
+
+---
+
+## Addendum — the card by Fawry's Web Client Card Tokenization plugin (owner decision, 2026-10-20)
+
+**The decision.** Fawry answered the owner: «In order to collect raw card payments details, your application has to be
+fully PCI compliant. Otherwise … You will need to create card tokens using our Web Client Card Tokenization plugin»,
+and «all requests to Fawry made from Odoo, not from the ECMS server». The owner chose the plugin. It **replaces owner
+decision 3** (the card form inside ECMS, SAQ-D) and findings F1 / F11 (the tokenize-3DS «needs CVV» step and our own
+card fields). Contract: `docs/ODOO-ECMS-API.md` **v1.3 §23**; Odoo `mf_ecms_billing_cart` **19.0.1.1.0**; ECMS branch
+`cart-plugin`. Cart payments had not gone live (`billing.mode` = `invoice`), so no live order or card was affected.
+
+**The result: neither ECMS nor Odoo ever receives a card number, expiry or CVV.**
+- The card is typed only on Fawry's plugin page (`https://www.atfawry.com/atfawry/plugin/card-token`; staging
+  `https://atfawry.fawrystaging.com/…`), a **top-level navigation** from ECMS's card page — no frame, the CSP unchanged.
+- Odoo opens a one-time session (`start_card_tokenization`, 15 min), receives Fawry's post on
+  `/ecms/fawry/card/return/<nonce>`, verifies the token with Fawry (List Card Tokens), keeps only the token, the last
+  four digits and the brand (`payment.token`), and sends the browser back to ECMS's card page with
+  `?card=added&token_id=…` or `?card=failed&reason=declined|cancelled|unverified|provider_error|session_expired`.
+- **Payment:** `init_payment {method: "card", token_id}` only — Fawry's «Pay with Card Token» with no CVV, 3DS on;
+  any card field in `init_payment` → `400 card_data_not_accepted`. Every server-to-server call to Fawry is Odoo's; ECMS
+  holds no Fawry key or host apart from the redirect allowlist `FAWRY_REDIRECT_HOSTS`.
+- `card_saved_needs_cvv` can no longer happen (kept on the wire, always false); `get_config.cart.card_entry` =
+  `fawry_plugin`; `list_saved_cards` / `delete_saved_card` unchanged.
+
+**ECMS (what changed against §B / §C):**
+
+| Area | v1.2 (superseded) | v1.3 |
+|---|---|---|
+| API | `pay/card` with a card or a saved card + CVV; `card-input.ts` Luhn / expiry / CVV, `CardInput` / `CvvInput` | `POST …/pay/card/add` `{}` → `{pluginUrl, expiresAt}` (owner, center host, no-store, 5/min; the order created in Odoo first; the URL accepted only as Fawry's plugin page); `pay/card` = `{tokenId}` only, card data → `400 card_data_not_accepted`; the own parser without rawBody kept as defence in depth |
+| Web | own card fields, the card preview, «استخدام بطاقة جديدة», the CVV of a saved card, `?token=` for needs_cvv | the saved cards as a radio list with «إزالة», «إضافة بطاقة جديدة» → Fawry's page, «دفع» with the chosen card; the return query read once and removed; the notice «تُكتب بيانات بطاقتك في صفحة فوري الآمنة، ولا تمر على ECMS ولا تُحفظ لدينا؛ تحفظ فوري البطاقة لتدفع بها لاحقًا.» |
+| PCI | SAQ-D accepted, exposure minimized | SAQ A-type (`docs/PCI.md`): TLS, no-store, the integrity of the pages that start the redirect, access control |
+| Owner items (§G.1–2) | Fawry's approval of server-side card charges + attestation; SAQ-D ownership | Fawry enables the plugin and token charges without CVV (3DS) on the merchant account; the SAQ A and Fawry's AOC on file |
+| Rollout (§F) | install `mf_ecms_billing_cart` | upgrade `mf_ecms_billing_cart` to 19.0.1.1.0; the staging smoke adds the plugin add-card and the token payment (`docs/OPS.md` §2.8) |
+
+**Unchanged:** Pay at Fawry, wallet, myFawry, the order flow, the money apply, the mode switch, invoice mode.

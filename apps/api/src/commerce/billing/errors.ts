@@ -26,10 +26,9 @@ export const BILLING_MESSAGES: Record<SaasBillingErrorCode, { status: number; me
   order_state_conflict: { status: 409, message: { ar: 'تغيّرت حالة الطلب. حدّث الصفحة.', en: 'The order changed meanwhile. Please reload the page.' } },
   payment_in_progress: { status: 409, message: { ar: 'توجد عملية دفع قيد التحقق على هذا الطلب. انتظر نتيجتها أو ابدأ من جديد.', en: 'A payment is being checked on this order. Wait for its result or start over.' } },
   method_unavailable: { status: 422, message: { ar: 'طريقة الدفع هذه غير متاحة الآن. اختر طريقة أخرى.', en: 'This payment method is not available right now. Please choose another one.' } },
-  card_invalid: { status: 400, message: { ar: 'بيانات البطاقة غير صحيحة', en: 'The card details are not valid' } },
-  card_number: { status: 422, message: { ar: 'رقم البطاقة غير صحيح', en: 'The card number is not valid' } },
-  card_expiry: { status: 422, message: { ar: 'تاريخ انتهاء البطاقة غير صحيح', en: 'The expiry date is not valid' } },
-  card_cvv: { status: 422, message: { ar: 'رمز التحقق (CVV) غير صحيح', en: 'The security code (CVV) is not valid' } },
+  card_invalid: { status: 400, message: { ar: 'طلب الدفع بالبطاقة غير صحيح. اختر بطاقة محفوظة وحاول مرة أخرى.', en: 'The card payment request is not valid. Choose a saved card and try again.' } },
+  // v1.3: ECMS never takes card details (they are typed on Fawry's page only); the text never quotes the request
+  card_data_not_accepted: { status: 400, message: { ar: 'لا يقبل ECMS بيانات البطاقة. أضف البطاقة في صفحة فوري الآمنة، ثم ادفع بها.', en: 'ECMS does not accept card details. Add the card on Fawry\'s secure page, then pay with it.' } },
   wallet_phone: { status: 422, message: { ar: 'رقم المحفظة غير صحيح', en: 'The wallet number is not valid' } },
   token_not_found: { status: 404, message: { ar: 'البطاقة المحفوظة غير موجودة', en: 'Saved card not found' } },
   payment_declined: { status: 402, message: { ar: 'رُفضت عملية الدفع. تأكد من البيانات أو استخدم طريقة دفع أخرى.', en: 'The payment was declined. Check the details or use another payment method.' } },

@@ -3,11 +3,13 @@
  * §C; the API checks the same lists first):
  *  - Fawry's 3DS page (`redirect_3ds`): https on a FAWRY_REDIRECT_HOSTS host, as a top-level navigation only. The fake
  *    Odoo's `/__fawry/3ds/…` page on 127.0.0.1 is accepted only while the app itself runs on a loopback host (dev, e2e).
+ *  - Fawry's card plugin page («إضافة بطاقة جديدة», v1.3): the same, AND exactly the plugin's path
+ *    (`/atfawry/plugin/card-token`, isFawryPluginUrl), no fragment — a top-level navigation, never a frame.
  *  - the myFawry app: a `myfawry://` / `fawry://` deep link (MYFAWRY_DEEP_LINK_RE).
  *  - a QR image: a `data:image/…;base64,` URI (Odoo fetched it; the CSP's `img-src data:`), never a remote URL.
  * Pure.
  */
-import { MYFAWRY_DEEP_LINK_RE, isFawryRedirectUrl } from '@ecms/shared';
+import { FAWRY_PLUGIN_PATH, MYFAWRY_DEEP_LINK_RE, isFawryPluginUrl, isFawryRedirectUrl } from '@ecms/shared';
 
 /** The app's own host is a developer's machine (localhost, *.localhost, 127.0.0.1, ::1): the fake Odoo's 3DS page is allowed. */
 export function isLoopbackHost(hostname: string): boolean {
@@ -20,9 +22,24 @@ export function isLoopbackHost(hostname: string): boolean {
  * whitespace) and the browser's own parser (it must agree on the host, and carry no credentials).
  */
 export function threeDsUrl(url: unknown, pageHostname: string): string | null {
+  return checked(url, pageHostname, isFawryRedirectUrl);
+}
+
+/**
+ * Fawry's card plugin page the page may open («إضافة بطاقة جديدة»), or null: the shared rule (isFawryPluginUrl) and the
+ * browser's own parser (the same host, no credentials, no fragment, exactly the plugin's path).
+ */
+export function pluginUrl(url: unknown, pageHostname: string): string | null {
+  const ok = checked(url, pageHostname, isFawryPluginUrl);
+  if (!ok) return null;
+  const u = new URL(ok);
+  return u.pathname === FAWRY_PLUGIN_PATH && !u.hash ? ok : null;
+}
+
+function checked(url: unknown, pageHostname: string, rule: (u: string, o: { allowLocal: boolean }) => boolean): string | null {
   if (typeof url !== 'string') return null;
   const allowLocal = isLoopbackHost(pageHostname);
-  if (!isFawryRedirectUrl(url, { allowLocal })) return null;
+  if (!rule(url, { allowLocal })) return null;
   let u: URL;
   try {
     u = new URL(url);

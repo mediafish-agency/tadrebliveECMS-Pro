@@ -249,7 +249,7 @@ describe.skipIf(!h.up)('B3 lifecycle in cart mode (integration, orders, the real
   const restrictedBy = async (id: number, now: Date = new Date()) => (await tickOne(id, now)).at(-1);
   const attempt = (state: string, o: { reference?: string | null; expiresAt?: string | null; startedAt?: Date } = {}) => JSON.stringify({
     key: 'ecms-test-init_payment-x-1', n: 1, method: o.reference ? 'pay_at_fawry' : 'card', state, reference: o.reference ?? null, expires_at: o.expiresAt ?? null,
-    error: null, needs_cvv: false, token_id: null, started_at: (o.startedAt ?? new Date()).toISOString(),
+    error: null, token_id: null, started_at: (o.startedAt ?? new Date()).toISOString(),
   });
 
   it('baseline: an order offered ≥ 3 days, no payment under way → read_only', async () => {

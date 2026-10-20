@@ -110,7 +110,7 @@ export function mergeAttempt(ours: SaasOrderAttempt | null, theirs: OdooOrderAtt
   const n = attemptNoOfKey(theirs.attempt_key);
   const mapped: SaasOrderAttempt = {
     key: theirs.attempt_key, n: n ?? ours?.n ?? 0, method: theirs.method, state: theirs.state, reference: theirs.reference, expires_at: theirs.expires_at,
-    error: theirs.error, needs_cvv: theirs.card_saved_needs_cvv === true, token_id: theirs.token_id,
+    error: theirs.error, token_id: theirs.token_id,
     started_at: ours && ours.key === theirs.attempt_key ? ours.started_at : theirs.started_at,
   };
   if (!ours || ours.key === theirs.attempt_key) return mapped;
