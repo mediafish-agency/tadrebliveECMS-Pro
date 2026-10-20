@@ -2,19 +2,21 @@
  * «اشتراك المركز» in CART mode against the FAKE Odoo v1.2 (W1; docs/CART-PAYMENTS-PLAN.md §C, §D): every Fawry method
  * hosted in ECMS, one page per method, the order created when the owner continues to payment and the invoice only once
  * the money is in.
- *   A. (AR, 1440) a declined card (inline, the fields cleared), then a NEW card with 3DS: the card form's autocomplete
- *      hints, Fawry's 3DS page as a TOP-LEVEL navigation (never a frame) → «Approve» → back on the result page → paid,
- *      the invoice PDF once mirrored, the banner gone; the fake saw the last four digits only;
- *   B. (EN, 390 px) 3DS at tokenization → `needs_cvv` → the card page with the saved card preselected (`?token=`) → its
- *      CVV only → paid;
+ *   A. (AR, 1440) the card page has NO card input (v1.3): «إضافة بطاقة جديدة» opens the fake Fawry plugin page as a
+ *      TOP-LEVEL navigation (never a frame); «Cancel» and a card the plugin refuses come back with their message (the
+ *      query removed); a card added comes back preselected with «تمت إضافة البطاقة •••• 0002. اضغط «دفع» لإتمام الدفع.»
+ *      → «دفع» → Fawry's 3DS page (top-level) → «Approve» → the result page → paid, the invoice PDF once mirrored, the
+ *      banner gone; the fake Odoo never saw a card;
+ *   B. (EN, 390 px) a Mastercard added → paid → the bank's 3DS declined → the result page's reason → «Try again» → the
+ *      card page → «Remove» (confirm) → no saved card → a frictionless card added → paid at once;
  *   C. (AR, 390 px) Pay at Fawry: the reference (LTR, grouped, copy, «صالح حتى»), «البدء من جديد» (confirm) → a new
  *      reference → paid at an outlet → polled to paid;
  *   D. (EN, 1440) wallet R2P: the wallet number → «افتح تطبيق المحفظة ووافق على طلب الدفع» → approved → paid;
  *   E. (AR, 1440) wallet QR → start over → myFawry: the deep link button + the QR → paid in the app;
- *   F. a LOCKED center pays from the paywall (frictionless card) and is back in the full app;
+ *   F. a LOCKED center pays from the paywall (a frictionless card added through the plugin) and is back in the full app;
  *   G. the console lists the paid orders; the PCI scan (e2e/helpers/pci-scan.ts) finds no card number or CVV in the
  *      API's log or in a data dump of the platform and center databases.
- * 0 console errors throughout (a declined card's 402 aside). Run against e2e/helpers/billing-stack.sh (API + ng serve +
+ * 0 console errors throughout. Run against e2e/helpers/billing-stack.sh (API + ng serve +
  * the fake Odoo; this spec switches billing.mode to cart and back):
  *   E2E_PLATFORM_URL=http://ecms.localhost:<web> E2E_PLATFORM_EMAIL=admin@e2e.local E2E_PLATFORM_PASSWORD='E2e#Owner2026' \
  *   E2E_ODOO_URL=http://127.0.0.1:<odoo> E2E_PLATFORM_DB=<the stack's platform DB> \
@@ -41,15 +43,17 @@ const PASSWORD = 'Owner#2026x';
 const MONTHLY = 1140;
 const YEARLY = 11400;
 
-/** The fake's test cards (fake-odoo-server.ts TEST_CARDS), each with its own CVV so the PCI scan can tell them apart. */
+/**
+ * The fake plugin's test cards (fake-odoo-server.ts PLUGIN_CARDS), each with its own CVV so the PCI scan can tell them
+ * apart: they are typed ONLY on the fake Fawry plugin page — none may ever appear in ECMS's log or databases.
+ */
 const CARDS = {
   approved3ds: { pan: '4000000000000002', cvv: '739' },
-  declined: { pan: '4000000000000010', cvv: '582' },
-  tokenize3ds: { pan: '4000000000003063', cvv: '416' },
+  mastercard: { pan: '5123450000000008', cvv: '416' },
+  refused: { pan: '4000000000000010', cvv: '582' },
   frictionless: { pan: '4111111111111111', cvv: '927' },
 } as const satisfies Record<string, PciCard>;
-/** the CVV typed for the saved card of B (a value of its own, scanned too) */
-const SAVED_CVV = '864';
+const NOTICE_AR = 'تُكتب بيانات بطاقتك في صفحة فوري الآمنة، ولا تمر على ECMS ولا تُحفظ لدينا؛ تحفظ فوري البطاقة لتدفع بها لاحقًا.';
 
 interface Center {
   id: number;
@@ -128,11 +132,31 @@ async function chooseMethod(p: Page, code: 'card' | 'pay_at_fawry' | 'wallet' | 
   await p.getByTestId(TID.subscription.cart.methodNext).click();
 }
 
-async function typeCard(p: Page, card: PciCard, holder = 'HALA SAMIR'): Promise<void> {
-  await p.getByTestId(TID.subscription.cart.cardNumber).pressSequentially(card.pan);
-  await p.getByTestId(TID.subscription.cart.cardExpiry).pressSequentially('0930');
-  await p.getByTestId(TID.subscription.cart.cardCvv).pressSequentially(card.cvv);
-  await p.getByTestId(TID.subscription.cart.cardHolder).pressSequentially(holder);
+/**
+ * «إضافة بطاقة جديدة» → the fake Fawry plugin page (the main frame: a top-level navigation) → the card typed THERE →
+ * «Add card» (or «Cancel») → Odoo's card return → back on the order's card page, the return query already removed.
+ */
+async function addCardOnFawry(p: Page, ref: string, card: PciCard | 'cancel'): Promise<void> {
+  await p.getByTestId(TID.subscription.cart.addCard).click();
+  await p.waitForURL((u) => u.href.startsWith(`${ODOO}/atfawry/plugin/card-token?`), { timeout: 45_000 });
+  expect(p.frames(), 'the plugin page is the main frame').toHaveLength(1);
+  if (card === 'cancel') await p.getByTestId('fawry-plugin-cancel').click();
+  else {
+    await p.getByTestId('fawry-plugin-number').fill(card.pan);
+    await p.getByTestId('fawry-plugin-expiry').fill('09/30');
+    await p.getByTestId('fawry-plugin-cvv').fill(card.cvv);
+    await p.getByTestId('fawry-plugin-add').click();
+  }
+  await p.waitForURL((u) => u.pathname.endsWith(`/subscription/pay/${ref}/card`), { timeout: 45_000 });
+  await expect(p.getByTestId(TID.subscription.cart.cardPage)).toBeVisible();
+  // the page read the return once and took it out of the address bar
+  await expect.poll(() => new URL(p.url()).search).toBe('');
+}
+
+/** No card input exists on the page (v1.3): only the saved cards' radios. */
+async function expectNoCardInput(p: Page): Promise<void> {
+  expect(await p.locator('input[autocomplete^="cc-"], input[inputmode="numeric"], iframe, form[action]').count()).toBe(0);
+  for (const t of await p.locator('input').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).type))) expect(t).toBe('radio');
 }
 
 /** The result page says paid (the boot is read again meanwhile). */
@@ -172,7 +196,7 @@ test('cart mode: every Fawry method inside ECMS, the paywall, the console, no ca
   });
   const [a, b, c, d, e, f] = centers as [Center, Center, Center, Center, Center, Center];
 
-  await test.step('A. a declined card, then a new card through 3DS (top-level) → paid, the PDF, the banner gone', async () => {
+  await test.step('A. no card input; the plugin cancelled and refused, then a card added → «دفع» → 3DS (top-level) → paid, the PDF, the banner gone', async () => {
     const { page: p, ctx, watch } = await ownerPage(browser, a);
     await expect(p.getByTestId(TID.subscription.banner)).toBeVisible();
     const ref = await continueToPayment(p, a);
@@ -183,36 +207,31 @@ test('cart mode: every Fawry method inside ECMS, the paywall, the console, no ca
     await chooseMethod(p, 'card');
     await expect(p.getByTestId(TID.subscription.cart.cardPage)).toBeVisible();
 
-    // the card form: own inputs with the cc-* hints, LTR, numeric, no name; the form has no action
-    for (const [id, ac, numeric] of [[TID.subscription.cart.cardNumber, 'cc-number', true], [TID.subscription.cart.cardExpiry, 'cc-exp', true],
-      [TID.subscription.cart.cardCvv, 'cc-csc', true], [TID.subscription.cart.cardHolder, 'cc-name', false]] as const) {
-      const el = p.getByTestId(id);
-      await expect(el, id).toHaveAttribute('autocomplete', ac);
-      await expect(el, id).toHaveAttribute('dir', 'ltr');
-      await expect(el, id).toHaveAttribute('spellcheck', 'false');
-      if (numeric) await expect(el, id).toHaveAttribute('inputmode', 'numeric');
-      expect(await el.getAttribute('name'), id).toBeNull();
-      expect(await el.getAttribute('type'), id).not.toBe('password');
-    }
-    expect(await p.locator('form').filter({ has: p.getByTestId(TID.subscription.cart.pay) }).getAttribute('action')).toBeNull();
-    await expect(p.getByTestId(TID.subscription.cart.saveNotice)).toBeVisible();
+    // no saved card yet; no card input anywhere; the notice says where the card is typed
+    await expect(p.getByTestId(TID.subscription.cart.noSavedCards)).toBeVisible();
+    await expect(p.getByTestId(TID.subscription.cart.pay)).toHaveCount(0);
+    await expectNoCardInput(p);
+    await expect(p.getByTestId(TID.subscription.cart.saveNotice)).toHaveText(NOTICE_AR);
 
-    // a wrong number is refused inline before anything is sent
-    await p.getByTestId(TID.subscription.cart.cardNumber).pressSequentially('4000000000000003');
-    await p.getByTestId(TID.subscription.cart.cardExpiry).click();
-    await expect(p.getByTestId(TID.subscription.cart.cardError('number'))).toBeVisible();
-    await p.getByTestId(TID.subscription.cart.cardNumber).fill('');
+    // «Cancel» on Fawry's page, then a card the plugin refuses: each comes back with its message
+    await addCardOnFawry(p, ref, 'cancel');
+    await expect(p.getByTestId(TID.subscription.cart.cardReturn('failed'))).toHaveText('لم تُضف البطاقة: أُلغيت العملية في صفحة فوري.');
+    await addCardOnFawry(p, ref, CARDS.refused);
+    await expect(p.getByTestId(TID.subscription.cart.cardReturn('failed'))).toContainText('رفضتها فوري أو البنك');
+    await expect(p.getByTestId(TID.subscription.cart.noSavedCards)).toBeVisible();
 
-    // declined: one message on the page, every card field cleared
-    await typeCard(p, CARDS.declined);
-    await expect(p.getByTestId(TID.subscription.cart.cardBrand)).toHaveAttribute('data-brand', 'visa');
-    await p.getByTestId(TID.subscription.cart.pay).click();
-    await expect(p.locator('.notice.bad')).toBeVisible({ timeout: 45_000 });
-    for (const id of [TID.subscription.cart.cardNumber, TID.subscription.cart.cardExpiry, TID.subscription.cart.cardCvv, TID.subscription.cart.cardHolder])
-      await expect(p.getByTestId(id), id).toHaveValue('');
+    // a card added: preselected, «تمت إضافة البطاقة •••• 0002. اضغط «دفع» لإتمام الدفع.»
+    await addCardOnFawry(p, ref, CARDS.approved3ds);
+    await expect(p.getByTestId(TID.subscription.cart.cardReturn('added'))).toHaveText('تمت إضافة البطاقة •••• 0002. اضغط «دفع» لإتمام الدفع.');
+    const saved = p.locator(`[data-testid^="cart-saved-card-"]`);
+    await expect(saved).toHaveCount(1);
+    await expect(saved.locator('input[type=radio]')).toBeChecked();
+    await expect(saved).toContainText('0002');
+    await expectNoCardInput(p);
+    expect(await noOverflow(p)).toBe(true);
 
-    // 3DS: Fawry's page is the main frame (never a frame), approved → back on the order's result page
-    await typeCard(p, CARDS.approved3ds);
+    // «دفع»: Fawry's 3DS page is the main frame (never a frame), approved → back on the order's result page
+    await expect(p.getByTestId(TID.subscription.cart.pay)).toContainText('دفع');
     await p.getByTestId(TID.subscription.cart.pay).click();
     await p.waitForURL((u) => u.href.startsWith(`${ODOO}/__fawry/3ds/`), { timeout: 45_000 });
     expect(p.frames(), 'the 3DS page is the main frame').toHaveLength(1);
@@ -230,35 +249,41 @@ test('cart mode: every Fawry method inside ECMS, the paywall, the console, no ca
     await expect(p.getByTestId(TID.shell.sidebar)).toBeVisible();
     await expect(p.getByTestId(TID.subscription.banner)).toHaveCount(0);
 
-    // the fake saw the last four digits only
-    const seen = await (await fetch(`${ODOO}/__card_seen`)).json();
-    expect(JSON.stringify(seen)).not.toContain(CARDS.approved3ds.pan.slice(0, 12));
-    expect(JSON.stringify(seen)).toContain('0002');
-    expect(watch.errors.filter((m) => !/status of 402/.test(m))).toEqual([]);
+    // no card ever reached the fake Odoo (only Fawry's page saw it)
+    expect(await (await fetch(`${ODOO}/__card_seen`)).json()).toEqual([]);
+    expect(watch.errors).toEqual([]);
     await ctx.close();
   });
 
-  await test.step('B. (English, 390 px) 3DS at tokenization → needs_cvv → the saved card + its CVV → paid', async () => {
+  await test.step('B. (English, 390 px) a card added → 3DS declined → its reason → try again → «Remove» → a frictionless card added → paid', async () => {
     const { page: p, ctx, watch } = await ownerPage(browser, b, { lang: 'en', width: 390 });
     const ref = await continueToPayment(p, b, { period: 'year' });
     expect(bidiFree(await p.getByTestId(TID.subscription.cart.amount).textContent())).toContain('EGP 11,400');
     expect(await noOverflow(p)).toBe(true);
     await chooseMethod(p, 'card');
-    await typeCard(p, CARDS.tokenize3ds);
+    await expect(p.getByTestId(TID.subscription.cart.saveNotice)).toHaveText("Your card details are typed on Fawry's secure page; they never pass through ECMS and are not stored with us. Fawry saves the card so you can pay with it later.");
+    await addCardOnFawry(p, ref, CARDS.mastercard);
+    await expect(p.getByTestId(TID.subscription.cart.cardReturn('added'))).toHaveText('The card •••• 0008 was added. Press Pay to complete the payment.');
     expect(await noOverflow(p)).toBe(true);
     await p.getByTestId(TID.subscription.cart.pay).click();
     await p.waitForURL((u) => u.href.startsWith(`${ODOO}/__fawry/3ds/`), { timeout: 45_000 });
-    await p.getByTestId('fawry-3ds-approve').click();
-    // the result page sees the card saved without its CVV → the card page with the saved card
-    await p.waitForURL((u) => u.pathname.includes(`/subscription/pay/${ref}/card`) && u.searchParams.has('token'), { timeout: 60_000 });
-    await expect(p.getByTestId(TID.subscription.cart.needsCvv)).toBeVisible();
-    const token = new URL(p.url()).searchParams.get('token')!;
-    const saved = p.getByTestId(TID.subscription.cart.savedCard(token));
-    await expect(saved).toBeVisible();
+    await p.getByTestId('fawry-3ds-decline').click();
+    // the result page names the reason; «Try again» → the card page with the saved card
+    await expect(p.getByTestId(TID.subscription.cart.resultState('failed'))).toBeVisible({ timeout: 60_000 });
+    await expect(p.getByTestId(TID.subscription.cart.resultPage)).toContainText("The bank's verification (3D Secure) was not completed");
+    await p.getByTestId(TID.subscription.cart.retry).click();
+    await expect(p.getByTestId(TID.subscription.cart.cardPage)).toBeVisible();
+    const saved = p.locator(`[data-testid^="cart-saved-card-"]`);
+    await expect(saved).toHaveCount(1);
     await expect(saved.locator('input[type=radio]')).toBeChecked();
-    await expect(saved).toContainText('3063');
-    await expect(p.getByTestId(TID.subscription.cart.cardNumber)).toHaveCount(0); // the CVV only
-    await p.getByTestId(TID.subscription.cart.cardCvv).pressSequentially(SAVED_CVV);
+    // «Remove» asks first, then the card is gone
+    await p.locator('[data-testid^="cart-remove-card-"]').first().click();
+    await p.getByTestId(TID.subscription.cart.removeCardConfirm).click();
+    await expect(p.getByTestId(TID.subscription.cart.noSavedCards)).toBeVisible({ timeout: 30_000 });
+    await expect(p.getByTestId(TID.subscription.cart.pay)).toHaveCount(0);
+    // a frictionless card: paid at once
+    await addCardOnFawry(p, ref, CARDS.frictionless);
+    await expect(p.getByTestId(TID.subscription.cart.cardReturn('added'))).toContainText('•••• 1111');
     await p.getByTestId(TID.subscription.cart.pay).click();
     await expectPaid(p);
     await expect(p.getByTestId(TID.subscription.cart.resultPage)).toContainText('Payment received');
@@ -349,7 +374,7 @@ test('cart mode: every Fawry method inside ECMS, the paywall, the console, no ca
     await ctx.close();
   });
 
-  await test.step('F. a locked center pays from the paywall (frictionless card) → the full app', async () => {
+  await test.step('F. a locked center pays from the paywall (a frictionless card added on Fawry\'s page) → the full app', async () => {
     await platform.forceState(f.id, 'locked');
     const { page: p, ctx, watch } = await ownerPage(browser, f);
     await p.goto(`${f.url}/m/student`);
@@ -360,13 +385,15 @@ test('cart mode: every Fawry method inside ECMS, the paywall, the console, no ca
     await p.getByTestId(TID.subscription.cart.continue).click();
     await expect(p.getByTestId(TID.subscription.cart.checkout)).toBeVisible({ timeout: 45_000 });
     await expect(p.getByTestId(TID.subscription.paywall)).toBeVisible(); // still the minimal shell
+    const ref = orderRefOf(p);
     await chooseMethod(p, 'card');
-    await typeCard(p, CARDS.frictionless);
+    await addCardOnFawry(p, ref, CARDS.frictionless);
+    await expect(p.getByTestId(TID.subscription.paywall)).toBeVisible(); // back from Fawry: still the minimal shell
     await p.getByTestId(TID.subscription.cart.pay).click();
     // paid at once → the result page reads the boot again → out of the paywall into the full app
     await expect(p.getByTestId(TID.shell.sidebar)).toBeVisible({ timeout: 60_000 });
     await expect(p.getByTestId(TID.subscription.paywall)).toHaveCount(0);
-    expect(watch.errors.filter((m) => !/status of 402/.test(m))).toEqual([]);
+    expect(watch.errors).toEqual([]);
     await ctx.close();
   });
 
@@ -383,7 +410,7 @@ test('cart mode: every Fawry method inside ECMS, the paywall, the console, no ca
 
     const tenants = await platform.call<SearchResponse>('POST', API.search('tenant'), { domain: ['id', 'in', centers.map((x) => x.id)], fields: ['dbName'], limit: 10 });
     const databases = [PLATFORM_DB, ...tenants.records.map((r) => String(r['dbName'] ?? ''))].filter((db) => /^ecms_[a-z0-9_]+$/.test(db));
-    const cards: PciCard[] = [...Object.values(CARDS), { pan: CARDS.tokenize3ds.pan, cvv: SAVED_CVV }];
+    const cards: PciCard[] = [...Object.values(CARDS)];
     const r = pciScan({ cards, logFiles: [API_LOG], databases });
     test.info().annotations.push({ type: 'pci scan', description: r.scanned.join(', ') });
     expect(r.scanned.length).toBeGreaterThan(0);
