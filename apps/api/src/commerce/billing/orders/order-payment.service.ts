@@ -457,8 +457,8 @@ export class OrderPaymentService {
    * Fawry's plugin page for a new card of this order (docs/ODOO-ECMS-API.md §23.1, §23.6): the payment checks of pay()
    * (a draft is created in Odoo first; a live attempt → payment_in_progress — ECMS's own rule: Odoo would allow it, adding
    * a card charges nothing, but no payment could follow it), the card offered, then start_card_tokenization with the
-   * center's card page as its return URL. The plugin URL is answered only as https on a FAWRY_REDIRECT_HOSTS host with the plugin's path (the
-   * fake's loopback page outside production); nothing of the answer is stored or logged.
+   * center's card page as its return URL. The plugin URL is answered only as https on a FAWRY_REDIRECT_HOSTS host with
+   * the plugin's path (the fake's loopback page outside production); nothing of the answer is stored or logged.
    */
   async addCard(tenantId: number, userId: number, ref: string, lang: Lang, now: Date = new Date()): Promise<SaasCardAddResponse> {
     await this.assertCartMode();

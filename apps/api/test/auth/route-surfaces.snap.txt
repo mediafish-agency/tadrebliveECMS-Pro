@@ -257,6 +257,7 @@ POST    /api/subscription/invoices/:ref/refresh               tenant -       -  
 POST    /api/subscription/orders                              tenant -       -    -     tenant
 GET     /api/subscription/orders/:ref                         tenant -       -    -     tenant
 POST    /api/subscription/orders/:ref/pay/card                tenant -       -    -     tenant
+POST    /api/subscription/orders/:ref/pay/card/add            tenant -       -    -     tenant
 POST    /api/subscription/orders/:ref/pay/myfawry             tenant -       -    -     tenant
 POST    /api/subscription/orders/:ref/pay/reference           tenant -       -    -     tenant
 POST    /api/subscription/orders/:ref/pay/wallet              tenant -       -    -     tenant
