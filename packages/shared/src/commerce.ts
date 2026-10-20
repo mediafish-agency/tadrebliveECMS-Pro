@@ -370,6 +370,14 @@ export interface CenterSubscriptionView {
   nextPeriod?: SaasPeriod | null;
   /** «إلغاء الاشتراك» at the period end is possible (POST API.saas.subscriptionBilling.cancel {cancel: true}) */
   cancellable?: boolean;
+  /*
+   * Cart payments (integration): what the shell banner needs to word a payment it never loads the billing view for.
+   * Optional on the wire like the Phase 2 fields (a missing one reads as invoice mode, no order).
+   */
+  /** `platform_settings.billing.mode`: `cart` = the owner pays an Odoo ORDER (no invoice exists before the payment) */
+  mode?: SaasBillingMode;
+  /** cart mode: the center's live order of this environment (draft / awaiting_payment / pending), else null */
+  cartOrder?: { number: string; amountGross: number; dueDate: string } | null;
 }
 
 /* ------------------------------------------------------------------ signup (§5.4) */

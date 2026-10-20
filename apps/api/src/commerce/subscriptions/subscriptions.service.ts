@@ -38,6 +38,7 @@ import { TenantResolver } from '../../core/tenancy/tenant-resolver.service.js';
 import { saasPlanPrices, saasSubscriptions, subscriptionEvents, tenants } from '../../db/platform.schema.js';
 import type { PlatformConn } from '../../db/types.js';
 import type { PaidInvoiceFacts, VoidedInvoiceFacts } from '../billing/contracts.js';
+import { currentBillingEnv } from '../billing/deployment.js';
 import { afterCommit } from '../../modules/notifications/bus.js';
 import { platformAuditLog } from '../../platform/audit.js';
 import { raiseOpsAlert } from '../../platform/ops-alerts.js';
@@ -291,12 +292,23 @@ export class SubscriptionsService {
       const [p] = await platformConn().select({ period: saasPlanPrices.period }).from(saasPlanPrices).where(eq(saasPlanPrices.id, s.nextPriceId)).limit(1);
       nextPeriod = p?.period ?? null;
     }
+    // cart payments: the banner words a payment as an order (no invoice exists before it is paid), with its amount
+    let cartOrder: CenterSubscriptionView['cartOrder'] = null;
+    if (billing.mode === 'cart') {
+      const r = await platformConn().execute(sql`
+        select number, expected_gross::float8 as amount, due_date::text as due from billing_orders
+         where subscription_id = ${s.id} and environment = ${currentBillingEnv()} and state in ('draft', 'awaiting_payment', 'pending')
+         order by id desc limit 1`);
+      const o = r.rows[0] as { number: string; amount: number; due: string } | undefined;
+      cartOrder = o ? { number: o.number, amountGross: Number(o.amount), dueDate: o.due } : null;
+    }
     return {
       state: s.state, access: accessFor(s.state), plan: { code: plan.code, name: plan.name }, billingMode: s.billingMode, period: s.period,
       trialEndsAt: s.trialEndsAt, currentPeriodEnd: s.currentPeriodEnd, graceEndsAt: s.graceEndsAt, readOnlyEndsAt: s.readOnlyEndsAt,
       lockedEndsAt: s.lockedEndsAt, cancelAtPeriodEnd: s.cancelAtPeriodEnd, daysLeft: daysLeft(s, cairoToday(now)), billingEnabled: billingOn,
       contactWhatsApp: brand.salesWhatsApp,
       currentPeriodStart: s.currentPeriodStart, nextPeriod, cancellable: cancellable(s, cairoToday(now)),
+      mode: billing.mode, cartOrder,
     };
   }
 

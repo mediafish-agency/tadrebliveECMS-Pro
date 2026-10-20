@@ -46,7 +46,7 @@ const ICONS: Record<SubscriptionBannerModel['tone'], string> = { info: '@tui.cal
       <div class="bar" role="region" [attr.data-tone]="b.tone" [attr.data-kind]="b.kind" [attr.aria-label]="'subscription.banner.label' | transloco"
            [attr.data-testid]="TID.subscription.banner">
         <tui-icon class="ico" [icon]="b.kind === 'locked' ? '@tui.lock-keyhole' : icons[b.tone]" />
-        <span class="text">{{ 'subscription.banner.' + b.text | transloco: { n: (b.days | num), date: (b.date | appDate) } }}</span>
+        <span class="text">{{ 'subscription.banner.' + b.text | transloco: { n: (b.days | num), date: (b.date | appDate), number: b.order?.number, amount: (b.order?.amountGross | money) } }}</span>
         @switch (b.action?.kind) {
           @case ('route') {
             @if (routeLabel(b) === 'pay') {

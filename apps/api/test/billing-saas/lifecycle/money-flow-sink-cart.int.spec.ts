@@ -167,6 +167,9 @@ describe.skipIf(!h.up)('B3 cart money flow end to end (HTTP, signed callbacks, t
     expect(created.status).toBe(200);
     expect(created.body.order).toMatchObject({ kind: 'initial', periodStart: T, state: 'awaiting_payment', amountGross: 1140 });
     const ref = created.body.order.ref;
+    // the shell banner's facts (integration): the mode and the live order with its amount — no invoice exists yet
+    const due = await h.call<CenterSubscriptionView>('GET', API.saas.subscription, as);
+    expect(due.body).toMatchObject({ mode: 'cart', cartOrder: { number: created.body.order.number, amountGross: 1140, dueDate: created.body.order.dueDate } });
     const step = await h.call<SaasPayStep>('POST', API.saas.subscriptionOrders.payReference(ref), as);
     if (step.body.step !== 'reference') throw new Error(step.body.step);
     await fakeCtl('/__fawry/kiosk', { reference: step.body.reference });
@@ -182,6 +185,6 @@ describe.skipIf(!h.up)('B3 cart money flow end to end (HTTP, signed callbacks, t
       expect.objectContaining({ dedupe_key: `sub:paid:${o.invoiceId}`, params: expect.objectContaining({ amount: 1140, periodEnd }) }),
     ]);
     const view = await h.call<CenterSubscriptionView>('GET', API.saas.subscription, as);
-    expect(view.body).toMatchObject({ state: 'active', access: 'full', currentPeriodStart: T, currentPeriodEnd: periodEnd, cancellable: true });
+    expect(view.body).toMatchObject({ state: 'active', access: 'full', currentPeriodStart: T, currentPeriodEnd: periodEnd, cancellable: true, mode: 'cart', cartOrder: null });
   }, 90_000);
 });

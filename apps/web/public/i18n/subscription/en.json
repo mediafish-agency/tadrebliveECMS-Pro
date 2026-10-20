@@ -68,6 +68,8 @@
     "dismiss": "Hide",
     "trialEndedUntil": "The trial has ended. Subscribe before the end of {{date}} to keep going without a break.",
     "pastDueUntil": "The renewal of the center's subscription is not paid yet. Pay it before the end of {{date}} to keep going without a break.",
+    "pastDueCartUntil": "The renewal of the center's subscription is not paid yet. Pay it before the end of {{date}} to keep going without a break.",
+    "pastDueOrderUntil": "The renewal of the center's subscription is not paid yet: order {{number}}, {{amount}}. Pay it before the end of {{date}} to keep going without a break.",
     "graceOver": "The grace period of the center's subscription is over. Pay now so the center does not become read-only.",
     "readOnlyUntil": "The center is read-only: data can be viewed and exported, not changed. Pay the center's subscription before the end of {{date}} so the center is not locked.",
     "cancelled": "The center's subscription was cancelled and the center is read-only now.",

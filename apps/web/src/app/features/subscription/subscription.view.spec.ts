@@ -103,6 +103,35 @@ describe('subscriptionBanner with billing ON (Phase 2): the last day of the runn
     expect(subscriptionBanner(owner(on({ state: 'past_due', graceEndsAt: '2026-10-08' })))).toMatchObject({ kind: 'graceOver', text: 'graceOver', date: null, tone: 'warn' });
   });
 
+  it('cart mode: no invoice exists before the payment — the unpaid renewal is worded as an order, with its number and amount', () => {
+    const pastDue = { state: 'past_due' as const, trialEndsAt: null, currentPeriodEnd: '2026-10-05', graceEndsAt: '2026-10-13' };
+    const order = { number: 'ORD-2026-000012', amountGross: 1140, dueDate: '2026-10-06' };
+    expect(subscriptionBanner(owner(on({ ...pastDue, mode: 'cart', cartOrder: order })))).toEqual({
+      kind: 'pastDue', text: 'pastDueOrderUntil', tone: 'warn', days: null, date: '2026-10-12', action: { kind: 'route', label: 'pay' }, dismissible: false,
+      order: { number: 'ORD-2026-000012', amountGross: 1140 },
+    });
+    // no live order yet (the renewal draft not offered, or voided): the renewal itself, never «فاتورة»
+    expect(subscriptionBanner(owner(on({ ...pastDue, mode: 'cart', cartOrder: null })))).toMatchObject({ kind: 'pastDue', text: 'pastDueCartUntil', date: '2026-10-12' });
+    expect(subscriptionBanner(owner(on({ ...pastDue, mode: 'cart' })))?.order).toBeUndefined();
+    // invoice mode (or an API without `mode`): the invoice wording as before
+    expect(subscriptionBanner(owner(on({ ...pastDue, mode: 'invoice', cartOrder: order })))).toMatchObject({ text: 'pastDueUntil' });
+    expect(subscriptionBanner(owner(on(pastDue)))?.text).toBe('pastDueUntil');
+    // the other texts carry no invoice wording: unchanged in cart mode
+    expect(subscriptionBanner(owner(on({ state: 'past_due', trialEndsAt: '2026-10-05', graceEndsAt: '2026-10-11', mode: 'cart', cartOrder: order })))).toMatchObject({ text: 'trialEndedUntil' });
+    expect(subscriptionBanner(owner(on({ state: 'past_due', graceEndsAt: '2026-10-08', mode: 'cart', cartOrder: order })))).toMatchObject({ text: 'graceOver' });
+    expect(subscriptionBanner(owner(on({ state: 'read_only', access: 'read_only', readOnlyEndsAt: '2026-10-15', mode: 'cart', cartOrder: order })))).toMatchObject({ text: 'readOnlyUntil' });
+  });
+
+  it('the banner texts: «فاتورة» only in the invoice-mode wording; the cart texts name the order and its amount (ar / en)', async () => {
+    const { readFileSync } = await import('node:fs');
+    for (const lang of ['ar', 'en']) {
+      const t = JSON.parse(readFileSync(new URL(`../../../../public/i18n/subscription/${lang}.json`, import.meta.url), 'utf8')).banner as Record<string, string>;
+      expect(t['pastDueOrderUntil'], lang).toMatch(/\{\{number\}\}.*\{\{amount\}\}.*\{\{date\}\}/);
+      expect(t['pastDueCartUntil'], lang).toContain('{{date}}');
+      for (const k of ['pastDueOrderUntil', 'pastDueCartUntil']) expect(t[k], `${lang} ${k}`).not.toMatch(/فاتور|invoice/i);
+    }
+  });
+
   it('read_only: «الدفع الآن» and the last day before the lock; cancelled: the export window and «الاشتراك من جديد»', () => {
     expect(subscriptionBanner(owner(on({ state: 'read_only', access: 'read_only', readOnlyEndsAt: '2026-10-15' })))).toMatchObject({
       kind: 'readOnly', text: 'readOnlyUntil', tone: 'bad', date: '2026-10-14', action: { kind: 'route', label: 'pay' },
