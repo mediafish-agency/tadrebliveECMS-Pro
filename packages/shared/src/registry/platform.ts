@@ -285,6 +285,7 @@ export const SAAS_INVOICE_CANCEL_REASON_OPTIONS: SelectionOption[] = [
   opt('owner', 'إلغاء من مالك المركز', 'Cancelled by the owner'),
   opt('odoo', 'من mediafish', 'In mediafish'),
   opt('mode_switch', 'تغيير طريقة الدفع على المنصة', 'Payment mode switch'),
+  opt('missing_in_odoo', 'غير موجودة في mediafish (أُغلقت محليًا)', 'Missing in mediafish (closed locally)'),
 ];
 export const SAAS_PAYMENT_METHOD_OPTIONS: SelectionOption[] = [
   opt('card', 'بطاقة بنكية', 'Card'),
@@ -632,6 +633,7 @@ export const PLATFORM_AUDIT_ACTION_OPTIONS: SelectionOption[] = [
   opt('billing.invoice.refresh-link', 'تحديث رابط الدفع', 'Pay link refreshed'),
   opt('billing.invoice.cancel-reference', 'إلغاء الرقم المرجعي', 'Payment reference cancelled'),
   opt('billing.invoice.issue', 'إصدار فاتورة اشتراك', 'Subscription invoice issued'),
+  opt('billing.invoice_close_missing', 'إغلاق فاتورة اشتراك محليًا (غير موجودة في mediafish)', 'Subscription invoice closed locally (missing in mediafish)'),
   opt('settings.updated', 'تعديل إعداد للمنصة', 'Platform setting changed'),
   opt('secret.set', 'تعديل مفتاح سري', 'Secret changed'), opt('ops_alert.acked', 'إغلاق تنبيه', 'Alert acknowledged'),
   opt('odoo.ping', 'اختبار الاتصال بـ mediafish', 'mediafish connection test'),

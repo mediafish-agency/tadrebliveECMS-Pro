@@ -22,8 +22,9 @@
  *                      refuses the void (`payment_pending`): voidSweep() tries again later;
  *  - renew()           the renewal of one subscription: [current_period_end + 1, + one period of the next price] issued /
  *                      offered T-7 (monthly) / T-14 (yearly), dated today, due on its first day; next_price_id applied;
- *                      no proration. Never re-issued over an invoice / order the accountant / an admin voided, or one Odoo
- *                      refused (`failed`), or an order Odoo expired: only `plan_change`, `owner`, `env_switch`, `lock`,
+ *                      no proration. Never re-issued over an invoice / order the accountant / an admin voided (an admin's
+ *                      «إغلاق محليًا» of an invoice Odoo lost, `missing_in_odoo`, included), or one Odoo refused
+ *                      (`failed`), or an order Odoo expired: only `plan_change`, `owner`, `env_switch`, `lock`,
  *                      `mode_switch` voids let a new one through;
  *  - overrideHooks()   the console overrides with billing ON: founding → its open invoices / orders voided (`admin`); a
  *                      plan or price change now → voided (`plan_change`); next price at renewal → an open renewal of
@@ -108,6 +109,8 @@ export class OrderIssuerRef {
 const REISSUABLE_VOIDS: readonly SaasInvoiceCancelReason[] = ['plan_change', 'owner', 'env_switch', 'lock', 'mode_switch'];
 /** Orders whose void lets a renewal for the same period be offered again (`admin`, `odoo`, `expired`, `failed` need a human). */
 const REISSUABLE_ORDER_VOIDS: readonly SaasOrderCancelReason[] = ['plan_change', 'owner', 'env_switch', 'lock', 'mode_switch'];
+/** A reason the lifecycle voids an invoice AND an order with (`missing_in_odoo` is the console's «إغلاق محليًا» only). */
+type LiveVoidReason = Extract<SaasInvoiceCancelReason, SaasOrderCancelReason>;
 
 export type RenewOutcome =
   | { kind: 'issued'; invoiceId: number; periodStart: string; periodEnd: string; priceId: number }
@@ -252,7 +255,7 @@ export class SubscriptionBilling {
    * Void the live invoice and / or the live order of these kinds (current environment) through their issuers. Inside
    * the caller's transaction, with the subscription locked. A missing issuer (billing module absent) → nothing (logged).
    */
-  async voidLive(tx: PlatformConn, s: Pick<SubscriptionRow, 'id' | 'tenantId'>, reason: SaasInvoiceCancelReason, actor: string, kinds: readonly string[]): Promise<VoidOutcome[]> {
+  async voidLive(tx: PlatformConn, s: Pick<SubscriptionRow, 'id' | 'tenantId'>, reason: LiveVoidReason, actor: string, kinds: readonly string[]): Promise<VoidOutcome[]> {
     const out: VoidOutcome[] = [];
     const inv = await this.liveInvoice(tx, s.id);
     if (inv && kinds.includes(inv.kind)) {
@@ -339,7 +342,7 @@ export class SubscriptionBilling {
          and not cancel_at_period_end
          and current_period_end <= ${today}::date + (case when period = 'year' then ${lc.renewalLeadDaysYearly} else ${lc.renewalLeadDaysMonthly} end)::int
          and not exists (select 1 from billing_invoices i where i.subscription_id = subscriptions.id and i.environment = ${env}
-           and (i.state in ('pending', 'open', 'paid', 'failed') or i.cancel_reason in ('admin', 'odoo'))
+           and (i.state in ('pending', 'open', 'paid', 'failed') or i.cancel_reason in ('admin', 'odoo', 'missing_in_odoo'))
            and i.period_start = subscriptions.current_period_end + 1)
          and not exists (select 1 from billing_orders o where o.subscription_id = subscriptions.id and o.environment = ${env}
            and (o.state in ('draft', 'awaiting_payment', 'pending', 'paid', 'failed') or o.cancel_reason in ('admin', 'odoo', 'expired'))
@@ -401,7 +404,7 @@ export class SubscriptionBilling {
 
   /** The console overrides with billing ON (see the file comment). */
   overrideHooks(refuse: (why: string) => Error): OverrideHooks {
-    const voidOrRefuse = async (tx: PlatformConn, s: SubscriptionRow, reason: SaasInvoiceCancelReason, actor: SubscriptionActor, kinds: readonly string[]) => {
+    const voidOrRefuse = async (tx: PlatformConn, s: SubscriptionRow, reason: LiveVoidReason, actor: SubscriptionActor, kinds: readonly string[]) => {
       const v = await this.voidLive(tx, s, reason, actor, kinds);
       if (v.some((x) => x.result === 'payment_pending')) throw refuse('payment_pending');
       return this.voidsDetails(v);

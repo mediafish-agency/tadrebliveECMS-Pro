@@ -15,6 +15,7 @@ import { addMonthsClamped, checkoutPlan, dueDateFor, saasPeriodEnd } from '../..
 import { cairoClock, compareInvoice, reconcileDue } from '../../src/commerce/billing/reconcile.js';
 import { agingBucket, monthsBetween, shiftMonth } from '../../src/commerce/billing/reports.js';
 import { backoffSec } from '../../src/commerce/billing/billing-worker.js';
+import { closeMissingVerdict } from '../../src/commerce/billing/console-billing.service.js';
 import { signOdooCallback, startFakeOdooServer } from '../fakes/fake-odoo-server.js';
 
 const fake = await startFakeOdooServer(0);
@@ -264,6 +265,35 @@ describe('the nightly reconciliation (pure parts)', () => {
     expect(reconcileDue(at, new Date('2026-10-09T01:00:00Z'))).toBe(true);
     expect(reconcileDue(at, new Date('2026-10-10T00:05:00Z'))).toBe(false);
     expect(reconcileDue(new Date('2026-10-09T23:50:00Z'), null)).toBe(false); // 02:50 Cairo
+  });
+});
+
+describe('«إغلاق محليًا»: what a get_invoice answer proves (closeMissingVerdict)', () => {
+  const missing = { outcome: { kind: 'error' as const, code: 404, error: 'invoice_not_found', message: 'Invoice not found.', data: {} }, dryRun: false, environment: 'test' };
+
+  it('only exactly 404 invoice_not_found, from the invoice\'s environment, not a dry run', () => {
+    expect(closeMissingVerdict(missing, 'test')).toBe('missing');
+    expect(closeMissingVerdict({ ...missing, dryRun: true }, 'test')).toBe('dry_run');
+    expect(closeMissingVerdict({ ...missing, environment: 'production' }, 'test')).toBe('environment');
+    expect(closeMissingVerdict({ ...missing, environment: null }, 'test')).toBe('environment');
+    expect(closeMissingVerdict(missing, 'production')).toBe('environment');
+    expect(closeMissingVerdict({ ...missing, outcome: { kind: 'ok', code: 200 } }, 'test')).toBe('in_odoo');
+    for (const [code, error] of [[404, 'unknown_call_name'], [400, 'invoice_not_found'], [401, 'invalid_credentials'], [403, 'client_suspended'], [500, 'http_500']] as const) {
+      expect(closeMissingVerdict({ ...missing, outcome: { ...missing.outcome, code, error } }, 'test'), `${code} ${error}`).toBe('odoo_error');
+    }
+  });
+
+  it('over the fake: a deleted move is missing; a dry run, another environment and a live move are not', async () => {
+    await seedCustomerAndProduct();
+    expect((await client().billing('create_invoice', createData())).outcome).toEqual({ kind: 'ok', code: 200 });
+    expect(closeMissingVerdict(await client().getInvoice(REF), 'test')).toBe('in_odoo');
+    // the other environment answers 404 too — but for itself, never for the invoice's
+    expect(closeMissingVerdict(await client({ environment: 'production' }).getInvoice(REF), 'test')).toBe('environment');
+    fake.fake.env.sandbox = false;
+    expect(closeMissingVerdict(await client().getInvoice(REF), 'test')).toBe('dry_run');
+    fake.fake.env.sandbox = true;
+    fake.fake.deleteInOdoo(REF);
+    expect(closeMissingVerdict(await client().getInvoice(REF), 'test')).toBe('missing');
   });
 });
 

@@ -38,9 +38,11 @@ describe('orders: vocabulary', () => {
   it('the cart methods are the four Fawry methods of the payment methods, in their order', () => {
     expect([...SAAS_CART_METHODS]).toEqual(SAAS_PAYMENT_METHODS.slice(0, 4));
   });
-  it('the order cancel reasons extend the invoice ones (mode_switch on both)', () => {
-    for (const r of SAAS_INVOICE_CANCEL_REASONS) expect(SAAS_ORDER_CANCEL_REASONS).toContain(r);
+  it('the order cancel reasons extend the invoice ones (mode_switch on both) — but «إغلاق محليًا», an invoice-only console action', () => {
+    for (const r of SAAS_INVOICE_CANCEL_REASONS.filter((x) => x !== 'missing_in_odoo')) expect(SAAS_ORDER_CANCEL_REASONS).toContain(r);
     expect(SAAS_INVOICE_CANCEL_REASONS).toContain('mode_switch');
+    expect(SAAS_INVOICE_CANCEL_REASONS).toContain('missing_in_odoo');
+    expect(SAAS_ORDER_CANCEL_REASONS as readonly string[]).not.toContain('missing_in_odoo');
     expect(SAAS_ORDER_CANCEL_REASONS).toContain('expired');
   });
   it('billing modes: invoice (default) and cart', () => {

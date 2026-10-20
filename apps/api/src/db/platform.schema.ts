@@ -702,7 +702,8 @@ export const saasInvoices = pgTable('billing_invoices', {
 }, (t) => [
   check('billing_invoices_kind_chk', sql`${t.kind} in ('initial','renewal','reactivation','manual')`),
   check('billing_invoices_state_chk', sql`${t.state} in ('pending','open','paid','cancelled','credited','failed')`),
-  check('billing_invoices_cancel_reason_chk', sql`${t.cancelReason} is null or ${t.cancelReason} in ('lock','plan_change','env_switch','admin','owner','odoo','mode_switch')`),
+  // 0013: + missing_in_odoo («إغلاق محليًا»: closed in ECMS only, Odoo no longer has the invoice)
+  check('billing_invoices_cancel_reason_chk', sql`${t.cancelReason} is null or ${t.cancelReason} in ('lock','plan_change','env_switch','admin','owner','odoo','mode_switch','missing_in_odoo')`),
   check('billing_invoices_environment_chk', sql`${t.environment} in ('test','production')`),
   check('billing_invoices_period_chk', sql`${t.period} in ('month','year')`),
   check('billing_invoices_currency_chk', sql`${t.currency} = 'EGP'`),

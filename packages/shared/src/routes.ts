@@ -343,8 +343,11 @@ export const API = {
     billing: {
       /** GET (SaasInvoiceAdminDetail): the invoice, its payments, events and ops */
       invoice: (id: number) => `/api/platform/billing/invoices/${id}`,
-      /** POST SaasAdminInvoiceActionRequest (SaasAdminInvoiceActionResponse): resync = pull now, cancel, credit, refresh-link, cancel-reference */
-      invoiceAction: (id: number, action: 'resync' | 'cancel' | 'credit' | 'refresh-link' | 'cancel-reference') => `/api/platform/billing/invoices/${id}/${action}`,
+      /**
+       * POST SaasAdminInvoiceActionRequest (SaasAdminInvoiceActionResponse): resync = pull now, cancel, credit, refresh-link,
+       * cancel-reference, close-missing (closed in ECMS only: Odoo no longer has it)
+       */
+      invoiceAction: (id: number, action: 'resync' | 'cancel' | 'credit' | 'refresh-link' | 'cancel-reference' | 'close-missing') => `/api/platform/billing/invoices/${id}/${action}`,
       /** POST SaasAdminIssueInvoiceRequest (SaasAdminInvoiceActionResponse): founding → paid, a reactivation, a manual invoice */
       issue: (tenantId: number) => `/api/platform/billing/subscriptions/${tenantId}/issue`,
       /** GET ?from=YYYY-MM&to=YYYY-MM (SaasRevenueReport): invoiced, collected, VAT and net by Cairo month */

@@ -59,8 +59,11 @@ export type SaasInvoiceKind = (typeof SAAS_INVOICE_KINDS)[number];
  *  - owner        the owner cancelled the subscription while a renewal was open
  *  - odoo         cancelled or credited in Odoo by the accountant (learned from a pull)
  *  - mode_switch  (cart payments, C0) billing.mode moved invoice → cart: the open invoices are voided
+ *  - missing_in_odoo  an admin closed it in ECMS only («إغلاق محليًا», API.platform.billing.invoiceAction 'close-missing'):
+ *                 Odoo no longer has it — a fresh get_invoice answered 404 invoice_not_found (e.g. the move was deleted
+ *                 by hand) — so nothing was sent to Odoo (with a reason in platform_audit `billing.invoice_close_missing`)
  */
-export const SAAS_INVOICE_CANCEL_REASONS = ['lock', 'plan_change', 'env_switch', 'admin', 'owner', 'odoo', 'mode_switch'] as const;
+export const SAAS_INVOICE_CANCEL_REASONS = ['lock', 'plan_change', 'env_switch', 'admin', 'owner', 'odoo', 'mode_switch', 'missing_in_odoo'] as const;
 export type SaasInvoiceCancelReason = (typeof SAAS_INVOICE_CANCEL_REASONS)[number];
 
 /**
@@ -774,9 +777,28 @@ export interface SaasInvoiceAdminDetail {
   ops: SaasBillingOpDto[];
 }
 
-/** Console invoice actions (§4.6; `saas-invoice:manage`): resync = pull now; refresh-link; cancel-reference; cancel; credit. */
-export const SAAS_ADMIN_INVOICE_ACTIONS = ['resync', 'cancel', 'credit', 'refresh-link', 'cancel-reference'] as const;
+/**
+ * Console invoice actions (§4.6; `saas-invoice:manage`): resync = pull now; refresh-link; cancel-reference; cancel; credit;
+ * close-missing «إغلاق محليًا» = close in ECMS only a live invoice Odoo no longer has (SAAS_CLOSE_MISSING_REFUSALS).
+ */
+export const SAAS_ADMIN_INVOICE_ACTIONS = ['resync', 'cancel', 'credit', 'refresh-link', 'cancel-reference', 'close-missing'] as const;
 export type SaasAdminInvoiceAction = (typeof SAAS_ADMIN_INVOICE_ACTIONS)[number];
+
+/**
+ * Why «إغلاق محليًا» (close-missing) was refused — 409 `invoice_close_refused` with `details.why`; nothing changed. The
+ * action closes a pending / open invoice of the CURRENT environment only once a get_invoice made at that moment answered
+ * exactly `404 invoice_not_found` — from that environment, not a dry run:
+ *  - not_live     the invoice is not pending / open (paid, cancelled, credited, failed)
+ *  - environment  the invoice belongs to another environment than ODOO_ENV, or Odoo answered for another one
+ *  - in_odoo      Odoo has the invoice (use «مزامنة» or «إلغاء الفاتورة» instead)
+ *  - unreachable  Odoo is not configured or did not answer (timeout, network, HTTP or JSON-RPC failure)
+ *  - odoo_error   Odoo answered another error (credentials, a suspended client, another 404…)
+ *  - dry_run      Odoo answered from its dry-run fixtures (no sandbox company): proves nothing
+ *  - busy         a write of this invoice (create / cancel / credit…) is being sent to Odoo right now
+ *  - changed      the invoice or its writes changed while Odoo was asked: look again
+ */
+export const SAAS_CLOSE_MISSING_REFUSALS = ['not_live', 'environment', 'in_odoo', 'unreachable', 'odoo_error', 'dry_run', 'busy', 'changed'] as const;
+export type SaasCloseMissingRefusal = (typeof SAAS_CLOSE_MISSING_REFUSALS)[number];
 
 /** POST API.platform.billing.invoiceAction(id, action): every action needs a reason (platform_audit + subscription_events). */
 export interface SaasAdminInvoiceActionRequest {
@@ -929,5 +951,7 @@ export const SAAS_BILLING_ERROR_CODES = [
   // cart payments (C0; saas-orders.ts SAAS_PAY_ERRORS)
   'order_not_found', 'order_not_payable', 'order_state_conflict', 'payment_in_progress', 'method_unavailable', 'card_invalid',
   'card_data_not_accepted', 'wallet_phone', 'token_not_found', 'payment_declined', 'too_many_attempts', 'cart_mode_off',
+  // «إغلاق محليًا» refused (SAAS_CLOSE_MISSING_REFUSALS in details.why)
+  'invoice_close_refused',
 ] as const;
 export type SaasBillingErrorCode = (typeof SAAS_BILLING_ERROR_CODES)[number];
