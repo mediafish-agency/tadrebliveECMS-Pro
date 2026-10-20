@@ -1,10 +1,10 @@
 import '@angular/compiler'; // JIT for the partially compiled Angular packages (no TestBed in these node tests)
 import { describe, expect, it } from 'vitest';
 import { HttpErrorResponse } from '@angular/common/http';
-import type { CenterSubscriptionView, SaasCenterBillingView, SaasInvoiceDto } from '@ecms/shared';
+import type { CenterSubscriptionView, SaasCenterBillingView, SaasInvoiceDto, SaasOrderDto } from '@ecms/shared';
 import {
-  INVOICE_STATE_TONE, billingErrorText, billingPanel, checkoutBlockKey, defaultPeriod, isPayUrl, periodChangeable, periodOptions, referenceActive,
-  statusNotice,
+  CART_NOTES, INVOICE_STATE_TONE, billingErrorText, billingPanel, checkoutBlockKey, checkoutOffer, defaultPeriod, isPayUrl, liveOrder, periodChangeable,
+  periodOptions, referenceActive, statusNotice,
 } from './billing.view';
 import { detailsRequest, governorateCode, governorateText } from './billing-details.form';
 import { groupReference } from './open-invoice.card';
@@ -136,6 +136,62 @@ describe('the pay page and the reference', () => {
   });
 });
 
+function order(patch: Partial<SaasOrderDto> = {}): SaasOrderDto {
+  return {
+    ref: 'o1', number: 'ORD-2026-000012', kind: 'initial', state: 'awaiting_payment', period: 'month', periodStart: '2026-10-24', periodEnd: '2026-11-23',
+    dueDate: '2026-10-24', amountGross: 1140, amountUntaxed: 1000, amountTax: 140, currency: 'EGP', method: null, attemptNo: 0, attempt: null, payable: true,
+    paymentInProgress: false, expiresAt: null, paidAt: null, cancelReason: null, invoice: null, createdAt: '2026-10-10T10:00:00Z', ...patch,
+  };
+}
+const cartBilling = (patch: Partial<SaasCenterBillingView> = {}, cart: Partial<NonNullable<SaasCenterBillingView['cart']>> = {}) =>
+  billing({ mode: 'cart', openOrder: null, cart: { available: true, blockedBy: null, methods: ['card', 'pay_at_fawry', 'wallet', 'myfawry'], ...cart }, ...patch });
+
+describe('cart mode (docs/CART-PAYMENTS-PLAN.md §C): the open order, the offer, the wording', () => {
+  it('the live order is the action area (a renewal too, on an active subscription); a settled one is not', () => {
+    expect(billingPanel(view(), cartBilling({ openOrder: order() }))).toBe('order');
+    expect(billingPanel(view(), cartBilling({ openOrder: order({ state: 'pending', paymentInProgress: true }) }))).toBe('order');
+    const active = view({ state: 'active', currentPeriodEnd: '2026-11-24', trialEndsAt: null });
+    expect(billingPanel(active, cartBilling({ openOrder: order({ kind: 'renewal', state: 'draft' }) }))).toBe('order');
+    expect(billingPanel(active, cartBilling())).toBe('none');
+    expect(billingPanel(view(), cartBilling({ openOrder: order({ state: 'cancelled' }) }))).toBe('checkout');
+    expect(liveOrder(cartBilling({ openOrder: order({ state: 'paid' }) }))).toBeNull();
+    // invoice mode never reads an order (exactly as before)
+    expect(billingPanel(view(), billing({ mode: 'invoice', openOrder: order() }))).toBe('checkout');
+    expect(liveOrder(billing({ mode: 'invoice', openOrder: order() }))).toBeNull();
+  });
+
+  it('the offer: cart mode reads `cart` (when sent), invoice mode `checkout`', () => {
+    expect(checkoutOffer(cartBilling({}, { available: false, blockedBy: 'order_open' }))).toEqual({ available: false, blockedBy: 'order_open' });
+    expect(billingPanel(view(), cartBilling({}, { available: false, blockedBy: 'details_required' }))).toBe('checkout');
+    expect(billingPanel(view(), cartBilling({}, { available: false, blockedBy: 'kill_switch' }))).toBe('blocked');
+    expect(checkoutOffer(billing({}, { available: false, blockedBy: 'price_not_set' }))).toEqual({ available: false, blockedBy: 'price_not_set' });
+    expect(checkoutOffer(billing({ mode: 'cart', cart: null }, { available: true }))).toEqual({ available: true, blockedBy: null });
+  });
+
+  it('no invoice before the payment: the lines speak of paying (the order, the renewal), invoice mode unchanged', () => {
+    const N = (v: CenterSubscriptionView, b: SaasCenterBillingView) => statusNotice(v, b, TODAY);
+    expect(N(view(), cartBilling({ openOrder: order() }))?.key).toBe('subscription.notes.trialOrder');
+    const afterTrial = view({ state: 'past_due', trialEndsAt: '2026-10-08', graceEndsAt: '2026-10-11' });
+    expect(N(afterTrial, cartBilling({ openOrder: order() }))?.key).toBe('subscription.notes.trialEndedOrder');
+    const active = view({ state: 'active', trialEndsAt: null, currentPeriodEnd: '2026-11-24' });
+    expect(N(active, cartBilling())?.key).toBe('subscription.notes.activeCart');
+    expect(N(active, cartBilling({ openOrder: order({ kind: 'renewal', dueDate: '2026-11-25' }) }))).toMatchObject({ key: 'subscription.notes.renewalOrder', params: { due: '2026-11-25' } });
+    const afterPeriod = view({ state: 'past_due', trialEndsAt: '2026-09-01', currentPeriodEnd: '2026-10-05', graceEndsAt: '2026-10-13' });
+    expect(N(afterPeriod, cartBilling())?.key).toBe('subscription.notes.pastDueCart');
+    expect(N({ ...afterPeriod, graceEndsAt: null }, cartBilling())?.key).toBe('subscription.notes.pastDueNoDateCart');
+    // invoice mode: the same lines as before
+    expect(N(active, billing())?.key).toBe('subscription.notes.active');
+    expect(N(afterPeriod, billing())?.key).toBe('subscription.notes.pastDue');
+    expect(Object.keys(CART_NOTES)).toHaveLength(5);
+  });
+
+  it('the order endpoints\' refusals on the page (create, change method)', () => {
+    for (const code of ['order_not_found', 'order_not_payable', 'order_state_conflict', 'payment_in_progress', 'method_unavailable', 'too_many_attempts', 'cart_mode_off', 'order_paid']) {
+      expect(billingErrorText(new HttpErrorResponse({ status: 409, error: { code } })), code).toEqual({ key: `subscription.cart.errors.${code}`, reload: true });
+    }
+  });
+});
+
 describe('statusNotice: the line under the plan, with the exact last days (Cairo)', () => {
   const N = (v: CenterSubscriptionView, b: SaasCenterBillingView | null = billing()) => statusNotice(v, b, TODAY);
 
@@ -256,7 +312,8 @@ describe('the page\'s words exist in both languages (subscription scope)', () =>
       ...CANCEL_REFUSALS.map((w) => `errors.cancel.${w}`),
       ...SAAS_INVOICE_STATES.map((s) => `invoiceStates.${s}`), ...SAAS_INVOICE_KINDS.map((k) => `kinds.${k}`), ...SAAS_PAYMENT_METHODS.map((m) => `methods.${m}`),
       ...['trial', 'trialInvoice', 'cancelling', 'renewalOpen', 'active', 'graceOver', 'trialEnded', 'trialEndedInvoice', 'trialEndedNoDate', 'pastDue', 'pastDueNoDate',
-        'readOnly', 'readOnlyNoDate', 'cancelled', 'cancelledNoDate', 'locked', 'lockedNoDate', 'ended'].map((n) => `notes.${n}`),
+        'readOnly', 'readOnlyNoDate', 'cancelled', 'cancelledNoDate', 'locked', 'lockedNoDate', 'ended', 'trialOrder', 'trialEndedOrder', 'activeCart', 'pastDueCart',
+        'pastDueNoDateCart', 'renewalOrder'].map((n) => `notes.${n}`),
       ...['trial', 'trialLastDay', 'grace', 'graceLastDay', 'readOnly', 'readOnlyLastDay', 'cancelled', 'cancelledLastDay', 'locked', 'lockedLastDay'].map((d) => `days.${d}`),
       ...['trialEndedUntil', 'pastDueUntil', 'graceOver', 'readOnlyUntil', 'cancelled', 'cancelledUntil', 'locked', 'pay', 'resubscribe', 'open', 'subscribe'].map((b) => `banner.${b}`),
       ...['invoice_not_found', 'invoice_not_payable', 'invoice_state_conflict', 'payment_pending', 'no_pending_reference', 'details_required', 'details_invalid',

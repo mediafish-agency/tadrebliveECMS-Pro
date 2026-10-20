@@ -5,6 +5,7 @@ import { TuiButton, TuiIcon, TuiRadio } from '@taiga-ui/core';
 import { TuiBadge, TuiButtonLoading } from '@taiga-ui/kit';
 import { TID, normalizeEgMobile, type CenterSubscriptionView, type SaasCenterBillingView, type SaasInvoiceDto, type SaasPeriod } from '@ecms/shared';
 import { AppContext } from '../../core/context/app-context';
+import { I18nService } from '../../core/i18n/i18n.service';
 import { AuthService } from '../../core/auth/auth.service';
 import { I18N_PIPES } from '../../core/i18n/pipes';
 import { BillingDetailsForm } from './billing-details.form';
@@ -12,12 +13,14 @@ import { SAAS_VAT_PCT, SaasMoneyPipe } from './billing-money';
 import { CenterBillingStore } from './billing.store';
 import { defaultPeriod, periodOptions } from './billing.view';
 import { SubscriptionActions } from './subscription.actions';
+import { payLogo } from './cart/cart.view';
 
 /**
  * «الاشتراك الآن» on the «اشتراك المركز» page (billing on): 1. the period (monthly / yearly, the yearly saving), 2.
  * «بيانات الفاتورة» (the form when nothing is saved yet — the CTA saves it first), then the total VAT included, the
  * first day the payment covers (B1's `checkout.periodStart`) and «الاشتراك الآن» → the pay page (top-level). With an
  * open initial / reactivation invoice it is the «تغيير دورة الدفع» panel (`replaces`): another period re-issues it.
+ * Cart mode: the same steps, then «الاستمرار إلى الدفع» → the order and its method list inside ECMS (never Odoo's page).
  */
 @Component({
   selector: 'ecms-checkout-card',
@@ -29,7 +32,7 @@ import { SubscriptionActions } from './subscription.actions';
         <span class="section-icon"><tui-icon icon="@tui.credit-card" /></span>
         <div class="head-text">
           <h2 id="checkout-title">{{ titleKey() | transloco: { plan: (view().plan.name | l) } }}</h2>
-          <div class="hint">{{ 'subscription.checkout.hint' | transloco }}</div>
+          <div class="hint">{{ (cart() ? 'subscription.cart.hint' : 'subscription.checkout.hint') | transloco }}</div>
         </div>
         @if (billing().environment === 'test') {
           <span tuiBadge appearance="info" size="m" class="env" [attr.data-testid]="TID.subscription.testEnvironment">
@@ -71,13 +74,26 @@ import { SubscriptionActions } from './subscription.actions';
             @if (billing().checkout.periodStart; as start) { · {{ 'subscription.checkout.starts' | transloco: { date: (start | appDate) } }} }
           </span>
         </div>
-        <button tuiButton type="button" appearance="accent" size="l" iconStart="@tui.lock" class="cta"
-                [loading]="store.busy() === 'checkout' || actions.leaving()" [disabled]="!period.value || (!!store.busy() && store.busy() !== 'checkout')"
-                (click)="subscribe()" [attr.data-testid]="TID.subscription.checkout">
-          {{ (replaces() ? 'subscription.change.cta' : 'subscription.subscribe') | transloco }}
-        </button>
+        @if (cart()) {
+          <button tuiButton type="button" appearance="accent" size="l" class="cta" [iconEnd]="i18n.isRtl() ? '@tui.chevron-left' : '@tui.chevron-right'"
+                  [loading]="store.busy() === 'checkout'" [disabled]="!period.value || (!!store.busy() && store.busy() !== 'checkout')"
+                  (click)="subscribe()" [attr.data-testid]="TID.subscription.cart.continue">
+            {{ 'subscription.cart.continue' | transloco }}
+          </button>
+        } @else {
+          <button tuiButton type="button" appearance="accent" size="l" iconStart="@tui.lock" class="cta"
+                  [loading]="store.busy() === 'checkout' || actions.leaving()" [disabled]="!period.value || (!!store.busy() && store.busy() !== 'checkout')"
+                  (click)="subscribe()" [attr.data-testid]="TID.subscription.checkout">
+            {{ (replaces() ? 'subscription.change.cta' : 'subscription.subscribe') | transloco }}
+          </button>
+        }
       </div>
-      <p class="secure"><tui-icon icon="@tui.shield-check" />{{ 'subscription.checkout.secure' | transloco }}</p>
+      <p class="secure"><tui-icon icon="@tui.shield-check" />{{ (cart() ? 'subscription.cart.checkout.secure' : 'subscription.checkout.secure') | transloco }}</p>
+      @if (cart()) {
+        <div class="pay-logos" aria-hidden="true">
+          @for (l of logos; track l) { <img [src]="l" alt="" width="40" height="26" /> }
+        </div>
+      }
     </section>
   `,
   styles: `
@@ -117,6 +133,8 @@ import { SubscriptionActions } from './subscription.actions';
     .t-amount { font: var(--ecms-font-display); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ecms-text); }
     .t-note { color: var(--ecms-text-3); font: var(--ecms-font-caption); }
     .cta { flex: none; }
+    .pay-logos { display: flex; flex-wrap: wrap; gap: 6px; margin-block-start: calc(-1 * var(--ecms-space-2)); }
+    .pay-logos img { inline-size: 40px; block-size: 26px; }
     @media (max-width: 599.98px) {
       .cta { inline-size: 100%; }
     }
@@ -127,7 +145,11 @@ export class CheckoutCard {
   protected readonly vatPct = SAAS_VAT_PCT;
   protected readonly store = inject(CenterBillingStore);
   protected readonly actions = inject(SubscriptionActions);
+  protected readonly i18n = inject(I18nService);
   private ctx = inject(AppContext);
+  /** cart mode: «الاستمرار إلى الدفع» → an order and its method list inside ECMS (invoice mode: the Odoo pay page) */
+  protected readonly cart = computed(() => this.billing().mode === 'cart');
+  protected readonly logos = ['visa', 'mastercard', 'meeza', 'fawry', 'wallet', 'myfawry'].map(payLogo);
   private auth = inject(AuthService);
 
   readonly view = input.required<CenterSubscriptionView>();
@@ -174,6 +196,7 @@ export class CheckoutCard {
   protected subscribe(): void {
     const p = this.period.value;
     if (!p) return;
-    void this.actions.subscribe(p, this.form() ?? null, { replaces: this.replaces() });
+    if (this.cart()) void this.actions.continueToPayment(p, this.form() ?? null);
+    else void this.actions.subscribe(p, this.form() ?? null, { replaces: this.replaces() });
   }
 }
