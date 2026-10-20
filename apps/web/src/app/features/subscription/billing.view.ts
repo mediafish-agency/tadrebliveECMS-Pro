@@ -31,7 +31,7 @@ export function liveOrder(b: Pick<SaasCenterBillingView, 'mode' | 'openOrder'> |
 
 /** Whether a checkout is offered and why not: cart mode reads `cart` (when the API sent it), invoice mode `checkout`. */
 export function checkoutOffer(b: Pick<SaasCenterBillingView, 'mode' | 'cart' | 'checkout'>): { available: boolean; blockedBy: SaasCheckoutBlock | null } {
-  if (b.mode === 'cart' && b.cart) return { available: b.cart.available, blockedBy: (b.cart.blockedBy as SaasCheckoutBlock | null) ?? null };
+  if (b.mode === 'cart' && b.cart) return { available: b.cart.available, blockedBy: b.cart.blockedBy ?? null };
   return { available: b.checkout.available, blockedBy: b.checkout.blockedBy };
 }
 

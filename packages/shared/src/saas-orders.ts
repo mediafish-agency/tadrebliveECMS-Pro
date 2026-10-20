@@ -22,7 +22,7 @@
  */
 import type { L, Lang } from './i18n.js';
 import type { OdooEnvironment, SaasPeriod } from './commerce.js';
-import type { OdooInvoice, SaasBillingErrorCode, SaasInvoiceDto, SaasInvoiceKind } from './saas-billing.js';
+import type { OdooInvoice, SaasBillingErrorCode, SaasCheckoutBlock, SaasInvoiceDto, SaasInvoiceKind } from './saas-billing.js';
 
 /* ================================================================== 1. ECMS vocabulary (platform DB, migration 0012) */
 
@@ -626,8 +626,8 @@ export interface SaasSavedCardsResponse {
 export interface SaasCartView {
   /** «الاستمرار إلى الدفع» is offered */
   available: boolean;
-  /** the first reason it is not (SaasCheckoutBlock), null when available */
-  blockedBy: string | null;
+  /** the first reason it is not, null when available */
+  blockedBy: SaasCheckoutBlock | null;
   /** get_config.cart.methods (empty while unknown) */
   methods: SaasCartMethod[];
 }
