@@ -26,11 +26,11 @@ import {
   API, TID,
   type CreateTenantResponse, type PlatformSettingDto, type ProvisionStatus, type SearchResponse,
 } from '@ecms/shared';
-import { PlatformApi, signIn, watchAccess, type AccessWatch } from './helpers/access.js';
+import { PlatformApi, watchAccess, type AccessWatch } from './helpers/access.js';
 import { loginAs, switchLanguage } from './helpers/auth.js';
 import { ENV, centerUrl } from './helpers/env.js';
 import { pciScan, type PciCard } from './helpers/pci-scan.js';
-import { bidiFree } from './helpers/ui.js';
+import { bidiFree, pathIs } from './helpers/ui.js';
 
 const ODOO = (process.env['E2E_ODOO_URL'] ?? '').replace(/\/+$/, '');
 const CONSOLE = (process.env['E2E_CONSOLE_URL'] ?? ENV.platformUrl).replace(/\/+$/, '');
@@ -80,13 +80,29 @@ async function ensurePrices(platform: PlatformApi): Promise<void> {
   await platform.call('POST', API.m('saas-plan-price'), { planId: plan.id, period: 'year', amountGross: YEARLY, active: true });
 }
 
+/**
+ * The owner signs in (helpers/access.ts signIn without reading the answer's body: the app may load another document right
+ * after the login, and a body read then fails with «navigated away from»).
+ */
+async function ownerSignIn(page: Page, baseUrl: string, login: string, password: string): Promise<void> {
+  await page.goto(`${baseUrl}/login`);
+  await expect(page.getByTestId(TID.login.form)).toBeVisible();
+  await page.getByTestId(TID.login.login).fill(login);
+  await page.getByTestId(TID.login.password).fill(password);
+  const response = page.waitForResponse((r) => pathIs(r.url(), API.auth.login) && r.request().method() === 'POST');
+  await page.getByTestId(TID.login.submit).click();
+  const res = await response;
+  expect(res.ok(), `login as ${login}: HTTP ${res.status()}`).toBe(true);
+  await expect(page).not.toHaveURL(/\/login(\?|$)/);
+}
+
 async function ownerPage(browser: Browser, c: Center, opts: { lang?: 'ar' | 'en'; width?: number } = {}): Promise<{ page: Page; ctx: BrowserContext; watch: AccessWatch }> {
   const w = opts.width ?? 1440;
   const ctx = await browser.newContext({ locale: 'ar-EG', timezoneId: 'Africa/Cairo', viewport: { width: w, height: w < 600 ? 844 : 900 }, isMobile: w < 600, hasTouch: w < 600 });
   await ctx.grantPermissions(['clipboard-read', 'clipboard-write']);
   const watch = watchAccess(ctx);
   const page = await ctx.newPage();
-  await signIn(page, c.url, c.phone, PASSWORD);
+  await ownerSignIn(page, c.url, c.phone, PASSWORD);
   if (opts.lang) await switchLanguage(page, opts.lang);
   return { page, ctx, watch };
 }
