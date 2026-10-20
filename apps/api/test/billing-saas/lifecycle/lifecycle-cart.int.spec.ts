@@ -43,7 +43,8 @@ describe.skipIf(!h.up)('B3 lifecycle in cart mode (integration, orders, the real
   const at = (date: string): Date => new Date(`${date}T10:00:00Z`);
   const later = (sec: number) => new Date(Date.now() + sec * 1000);
 
-  const pingAt = (now: Date, ok = true) => platformDb().execute(sql`update billing_cursor set last_ping_at = ${now}, last_ping_ok = ${ok} where id = 1`);
+  // cart mode reads last_ping_cart_ok (the cart-mode checklist); last_ping_ok is the invoice-mode one
+  const pingAt = (now: Date, ok = true) => platformDb().execute(sql`update billing_cursor set last_ping_at = ${now}, last_ping_ok = ${ok}, last_ping_cart_ok = ${ok} where id = 1`);
   /** the tick's step 1 for ONE subscription */
   const tickOne = async (id: number, now: Date, ping = true): Promise<DueStepResult[]> => {
     if (ping) await pingAt(now);

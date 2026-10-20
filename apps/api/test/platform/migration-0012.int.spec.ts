@@ -67,7 +67,7 @@ describe.skipIf(!up)('platform migration 0012_billing_orders (integration)', () 
   };
   const shape = async () => ({
     cols: await q(`select table_name, column_name, data_type, is_nullable, column_default from information_schema.columns
-      where table_name in ('billing_orders', 'billing_invoices', 'billing_payments', 'billing_ops', 'billing_events') order by 1, 2`),
+      where table_name in ('billing_orders', 'billing_invoices', 'billing_payments', 'billing_ops', 'billing_events', 'billing_cursor') order by 1, 2`),
     cons: await q(`select conrelid::regclass::text as t, conname, pg_get_constraintdef(oid) as def from pg_constraint
       where conrelid::regclass::text in ('billing_orders', 'billing_invoices', 'billing_payments', 'billing_ops', 'billing_events') order by 1, 2`),
     idx: await q(`select tablename, indexname, indexdef from pg_indexes where tablename like 'billing_%' order by 1, 2`),
@@ -136,6 +136,12 @@ describe.skipIf(!up)('platform migration 0012_billing_orders (integration)', () 
       'billing_ops_pull_order_pending_uq', 'billing_ops_order_idx', 'billing_events_order_idx',
     ]));
     expect(first.idx.map((i) => i['indexname'])).not.toContain('billing_invoices_live_period_uq');
+    // the gate's cart-mode checklist (integration): a nullable boolean beside last_ping_ok
+    expect(first.cols.filter((c) => c['table_name'] === 'billing_cursor' && String(c['column_name']).startsWith('last_ping'))).toEqual([
+      { table_name: 'billing_cursor', column_name: 'last_ping_at', data_type: 'timestamp with time zone', is_nullable: 'YES', column_default: null },
+      { table_name: 'billing_cursor', column_name: 'last_ping_cart_ok', data_type: 'boolean', is_nullable: 'YES', column_default: null },
+      { table_name: 'billing_cursor', column_name: 'last_ping_ok', data_type: 'boolean', is_nullable: 'YES', column_default: null },
+    ]);
     expect((await q(`select last_value::int as v, is_called from billing_order_no_seq`))[0]).toEqual({ v: 1, is_called: false });
     await rerun();
     await rerun();
@@ -221,7 +227,7 @@ describe.skipIf(!up)('platform migration 0012_billing_orders (integration)', () 
     await rerun();
     expect((await q<{ ok: boolean }>(`select has_table_privilege($1, 'billing_orders', 'SELECT') as ok`, [SITE_ROLE]))[0]!.ok).toBe(false);
     expect((await q<{ ok: boolean }>(`select has_sequence_privilege($1, 'billing_order_no_seq', 'USAGE') as ok`, [SITE_ROLE]))[0]!.ok).toBe(false);
-    for (const [table, column] of [['billing_invoices', 'order_id'], ['billing_payments', 'order_id'], ['billing_ops', 'order_id'], ['billing_events', 'order_ref']] as const) {
+    for (const [table, column] of [['billing_invoices', 'order_id'], ['billing_payments', 'order_id'], ['billing_ops', 'order_id'], ['billing_events', 'order_ref'], ['billing_cursor', 'last_ping_cart_ok']] as const) {
       expect((await q<{ ok: boolean }>(`select has_column_privilege($1, $2, $3, 'SELECT') as ok`, [SITE_ROLE, table, column]))[0]!.ok, `${table}.${column}`).toBe(false);
     }
   });

@@ -114,7 +114,7 @@ describe.skipIf(!h.up)('B3 lifecycle in cart mode, day by day (time travel, the 
         worker().autoWake = false;
       }
       const now = at(n);
-      await platformDb().execute(sql`update billing_cursor set last_ping_at = ${now}, last_ping_ok = true where id = 1`);
+      await platformDb().execute(sql`update billing_cursor set last_ping_at = ${now}, last_ping_ok = true, last_ping_cart_ok = true where id = 1`);
       await h.app.get(LifecycleService).tick(now);
       await settleAll();
       // B pays its renewal order on day 5 (three days before it is due): «الاستمرار إلى الدفع», a reference, a kiosk

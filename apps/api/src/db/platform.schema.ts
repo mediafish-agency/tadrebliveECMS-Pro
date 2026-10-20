@@ -852,6 +852,8 @@ export const saasBillingCursor = pgTable('billing_cursor', {
   lastPolledAt: ts(),
   lastPingAt: ts(),
   lastPingOk: boolean(),
+  /** cart payments (0012): the same ping against the cart-mode checklist (odooBillingReady(…, 'cart')) */
+  lastPingCartOk: boolean(),
   lastCallbackAt: ts(),
   lastReconcileAt: ts(),
   lastReconcileOk: boolean(),

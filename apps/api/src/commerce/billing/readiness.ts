@@ -53,9 +53,11 @@ export class BillingReadinessService {
     add('credentials', !!(await loadOdooCredentials(platformDb())));
     add('callback_secret', !!(await loadOdooCallbackSecret(platformDb())));
 
-    const ping: OdooPingResult = await this.odoo.ping();
+    // withCart: the cart-mode checklist is recorded too (B4's invoice → cart switch asks this service first)
+    const ping: OdooPingResult = await this.odoo.ping({ withCart: true });
     add('ping_recent', ping.ok, ping.ok ? ping.checkedAt : ping.error);
-    const cfg = ping.ok ? await this.odoo.config(0) : { data: null, error: ping.error };
+    // ping() read get_config right after a healthy ping (its cart part): reused here, no second call
+    const cfg = ping.ok ? await this.odoo.config(60_000) : { data: null, error: ping.error };
     add('billing_addon', !!cfg.data, cfg.data ? null : cfg.error);
     add('journal', ping.ok && ping.journalOk, ping.journal?.code ?? null);
     add('tax', ping.ok && ping.taxOk, ping.tax ? `${ping.tax.amount}%` : null);

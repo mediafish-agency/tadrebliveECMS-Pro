@@ -10,6 +10,9 @@
 --   billing_invoices.order_id   the order a MIRROR invoice belongs to (null for every invoice-mode invoice; unique);
 --   billing_payments.order_id, billing_ops.order_id, billing_events.order_ref   the order of a mirrored payment, an op
 --                      (create_order, cancel_order, reset_payment, pull_order) and a doorbell / pull;
+--   billing_cursor.last_ping_cart_ok  the last ping against the cart-mode checklist (get_config.cart available with a
+--                      method, no portal payment needed); last_ping_ok keeps the invoice-mode one — the billing gate reads
+--                      the column of the current billing.mode;
 --   billing_ops_kind_chk        + create_order, cancel_order, reset_payment, pull_order (init_payment is synchronous:
 --                      never an op, never in params);
 --   billing_invoices_cancel_reason_chk  + mode_switch.
@@ -24,8 +27,8 @@
 -- Safe to run again: IF NOT EXISTS everywhere, constraints checked first (a widened check is replaced only while it lacks
 --   its new value), the index swap guarded.
 -- Locks: the new columns, the widened checks and the index swap take ACCESS EXCLUSIVE on billing_invoices,
---   billing_payments, billing_ops and billing_events; the foreign keys of billing_orders take SHARE ROW EXCLUSIVE on
---   tenants, subscriptions, plans and plan_prices. All eight are taken FIRST, together, with NOWAIT and retried (the
+--   billing_payments, billing_ops, billing_events and billing_cursor; the foreign keys of billing_orders take SHARE ROW
+--   EXCLUSIVE on tenants, subscriptions, plans and plan_prices. All nine are taken FIRST, together, with NOWAIT and retried (the
 --   pattern of 0002 / 0005 / 0007 / 0008 / 0011; a failed try releases them): live requests are never queued behind a
 --   half-held set, and reads of the four referenced tables never wait. After 60 s of tries it waits (bounded by the
 --   migrator's lock_timeout). The billing tables are small: the check validations and the index builds are short.
@@ -35,13 +38,13 @@ DECLARE
 BEGIN
 	LOOP
 		BEGIN
-			LOCK TABLE "billing_invoices", "billing_payments", "billing_ops", "billing_events" IN ACCESS EXCLUSIVE MODE NOWAIT;
+			LOCK TABLE "billing_invoices", "billing_payments", "billing_ops", "billing_events", "billing_cursor" IN ACCESS EXCLUSIVE MODE NOWAIT;
 			LOCK TABLE "tenants", "subscriptions", "plans", "plan_prices" IN SHARE ROW EXCLUSIVE MODE NOWAIT;
 			EXIT;
 		EXCEPTION WHEN lock_not_available THEN
 			tries := tries + 1;
 			IF tries >= 1200 THEN
-				LOCK TABLE "billing_invoices", "billing_payments", "billing_ops", "billing_events" IN ACCESS EXCLUSIVE MODE;
+				LOCK TABLE "billing_invoices", "billing_payments", "billing_ops", "billing_events", "billing_cursor" IN ACCESS EXCLUSIVE MODE;
 				LOCK TABLE "tenants", "subscriptions", "plans", "plan_prices" IN SHARE ROW EXCLUSIVE MODE;
 				EXIT;
 			END IF;
@@ -111,6 +114,7 @@ ALTER TABLE "billing_invoices" ADD COLUMN IF NOT EXISTS "order_id" integer;--> s
 ALTER TABLE "billing_payments" ADD COLUMN IF NOT EXISTS "order_id" integer;--> statement-breakpoint
 ALTER TABLE "billing_ops" ADD COLUMN IF NOT EXISTS "order_id" integer;--> statement-breakpoint
 ALTER TABLE "billing_events" ADD COLUMN IF NOT EXISTS "order_ref" text;--> statement-breakpoint
+ALTER TABLE "billing_cursor" ADD COLUMN IF NOT EXISTS "last_ping_cart_ok" boolean;--> statement-breakpoint
 DO $$
 BEGIN
 	IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'billing_orders_tenant_id_tenants_id_fk' AND conrelid = '"billing_orders"'::regclass) THEN

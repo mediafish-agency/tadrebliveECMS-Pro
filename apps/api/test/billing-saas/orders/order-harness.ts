@@ -12,7 +12,7 @@ import { CenterBillingService } from '../../../src/commerce/billing/center-billi
 import { OrderPaymentService } from '../../../src/commerce/billing/orders/order-payment.service.js';
 import { SaasOrderIssuerService } from '../../../src/commerce/billing/orders/order-issuer.js';
 import { orderByRef, type OrderRow } from '../../../src/commerce/billing/orders/order-rows.js';
-import { setOdooClientOptionsForTests } from '../../../src/commerce/odoo/odoo.service.js';
+import { OdooService, setOdooClientOptionsForTests } from '../../../src/commerce/odoo/odoo.service.js';
 import { putSetting } from '../../../src/commerce/settings/platform-settings.js';
 import { env } from '../../../src/config/env.js';
 import { platformDb } from '../../../src/db/platform-db.js';
@@ -52,11 +52,13 @@ export async function startCartHarness(opts: HarnessOptions = {}) {
       await h.prices();
       await h.enableBilling();
       await t.mode('cart');
+      // the cart-mode checklist (get_config.cart) recorded by a ping in cart mode (billing_cursor.last_ping_cart_ok)
+      await h.app.get(OdooService).ping();
     },
     async mode(mode: 'invoice' | 'cart', testTenantIds: number[] = []): Promise<void> {
       await putSetting('billing', { enabled: true, testTenantIds, mode }, platformDb());
     },
-    /** the fake back to its defaults (the books stay), cart mode, no faults, the kill switch off */
+    /** the fake back to its defaults (the books stay), cart mode with a fresh ping, no faults, the kill switch off */
     async reset(): Promise<void> {
       h.resetOdoo();
       h.sink.reset();
@@ -64,6 +66,8 @@ export async function startCartHarness(opts: HarnessOptions = {}) {
       (env() as { ODOO_ENV: OdooEnvironment }).ODOO_ENV = 'test';
       h.app.get(BillingWorker).resume();
       await t.mode('cart');
+      // a test may have recorded a failed cart checklist (the fake's cart off): a healthy one again
+      await h.app.get(OdooService).ping();
     },
     /** the fake's callbacks delivered, then every due op worked (the worker never runs by itself here) */
     async settle(): Promise<void> {

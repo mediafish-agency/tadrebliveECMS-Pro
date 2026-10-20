@@ -73,14 +73,17 @@ runCli(USAGE, async () => {
       console.log(`  company: ${d.company?.name ?? '-'} · journal ${d.journal_ok ? 'ok' : 'MISSING'} · tax ${d.tax_ok ? 'ok' : 'MISSING'}`);
       console.log(`  outstanding accounts ${d.outstanding_account_ok ? 'ok' : 'MISSING'} · portal payment ${d.portal_payment_enabled ? 'enabled' : 'DISABLED'}`);
       console.log(`  otp: installed ${d.otp.installed ? 'yes' : 'no'} · sms ${d.otp.sms ? 'yes' : 'no'} · whatsapp ar ${d.otp.whatsapp_ar ? 'yes' : 'no'} / en ${d.otp.whatsapp_en ? 'yes' : 'no'}`);
-      const ready = odooBillingReady({
-        ok: true, journalOk: d.journal_ok, taxOk: d.tax_ok, outstandingAccountOk: d.outstanding_account_ok, portalPaymentEnabled: d.portal_payment_enabled,
-        environment: e.ODOO_ENV, providers: d.providers,
-      });
       console.log(`  providers: ${d.providers.map((x) => `${x.code} ${x.state}`).join(', ') || 'NONE'}`);
       const cfg = await client.getConfig();
       console.log(`  billing addon (get_config): ${cfg.outcome.kind === 'ok' ? `yes · pay methods ${cfg.data?.payment_methods.map((m) => m.code).join(', ') || 'none'}` : `NO (${cfg.outcome.code} ${cfg.outcome.error})`}`);
-      console.log(`  billing ready: ${ready && cfg.outcome.kind === 'ok' ? 'yes' : 'no'}`);
+      const cart = cfg.data?.cart ?? null;
+      console.log(`  cart payments (get_config.cart): ${cart ? `${cart.available ? 'available' : 'UNAVAILABLE'} · methods ${cart.methods.join(', ') || 'none'}` : 'no cart addon'}`);
+      const facts = {
+        ok: true, journalOk: d.journal_ok, taxOk: d.tax_ok, outstandingAccountOk: d.outstanding_account_ok, portalPaymentEnabled: d.portal_payment_enabled,
+        environment: e.ODOO_ENV, providers: d.providers, cart: cart ? { available: cart.available, methods: [...cart.methods] } : null,
+      };
+      const addon = cfg.outcome.kind === 'ok';
+      console.log(`  billing ready: invoice mode ${addon && odooBillingReady(facts, 'invoice') ? 'yes' : 'no'} · cart mode ${addon && odooBillingReady(facts, 'cart') ? 'yes' : 'no'}`);
     } catch (err) {
       if (!(err instanceof OdooTransportError)) throw err;
       console.log(`connection test: failed (unreachable: ${err.kind}): nothing saved`);

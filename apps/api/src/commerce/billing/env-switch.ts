@@ -87,7 +87,7 @@ export class EnvSwitch {
          where environment = ${from} and state in ('pending', 'in_flight', 'in_doubt')`);
       await tx.execute(sql`
         update billing_cursor set environment = ${to}, list_events_cursor = null, last_polled_at = null, last_ping_at = null, last_ping_ok = null,
-          updated_at = now() where id = 1`);
+          last_ping_cart_ok = null, updated_at = now() where id = 1`);
       await recordEvent(tx, { source: 'admin', type: 'env_switch', environment: to, invoiceRef: null, outcome: `${from}->${to}:${cancelled}${cancelledOrders ? `:o${cancelledOrders}` : ''}` });
       await raiseOpsAlert({
         kind: 'billing_env_switch', severity: 'warning', subject: `${from}->${to}`,

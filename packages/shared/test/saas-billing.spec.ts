@@ -122,6 +122,27 @@ describe('odooBillingReady (v1.1 §14 D4)', () => {
     expect(odooBillingReady({ ...ping('test', []), portalPaymentEnabled: false })).toBe(false);
     expect(odooBillingReady({ ...ping('production', [{ code: 'fawry', name: 'Fawry', state: 'enabled' }]), ok: false })).toBe(false);
   });
+  it('cart mode (cart payments): get_config.cart available with a method instead of the portal payment', () => {
+    const fawry = [{ code: 'fawry', name: 'Fawry', state: 'enabled' as const }];
+    const cart = { available: true, methods: ['card' as const, 'pay_at_fawry' as const] };
+    // the portal payment is not needed in cart mode — and is still needed in invoice mode
+    expect(odooBillingReady({ ...ping('production', fawry), portalPaymentEnabled: false, cart }, 'cart')).toBe(true);
+    expect(odooBillingReady({ ...ping('production', fawry), portalPaymentEnabled: false, cart }, 'invoice')).toBe(false);
+    expect(odooBillingReady({ ...ping('production', fawry), portalPaymentEnabled: false, cart })).toBe(false);
+    // the cart part is required in cart mode only
+    expect(odooBillingReady({ ...ping('production', fawry), cart: null }, 'cart')).toBe(false);
+    expect(odooBillingReady({ ...ping('production', fawry) }, 'cart')).toBe(false);
+    expect(odooBillingReady({ ...ping('production', fawry), cart: { available: false, methods: ['card'] } }, 'cart')).toBe(false);
+    expect(odooBillingReady({ ...ping('production', fawry), cart: { available: true, methods: [] } }, 'cart')).toBe(false);
+    expect(odooBillingReady({ ...ping('production', fawry), cart: null }, 'invoice')).toBe(true);
+    // the rest of the checklist (D4 included) applies in both modes
+    expect(odooBillingReady({ ...ping('production', [...fawry, { code: 'demo', name: 'Demo', state: 'test' }]), cart }, 'cart')).toBe(false);
+    expect(odooBillingReady({ ...ping('production', []), cart }, 'cart')).toBe(false);
+    expect(odooBillingReady({ ...ping('test', []), cart }, 'cart')).toBe(true);
+    for (const k of ['ok', 'journalOk', 'taxOk', 'outstandingAccountOk'] as const) {
+      expect(odooBillingReady({ ...ping('production', fawry), cart, [k]: false }, 'cart'), k).toBe(false);
+    }
+  });
 });
 
 describe('registry and routes mirror the shared lists', () => {

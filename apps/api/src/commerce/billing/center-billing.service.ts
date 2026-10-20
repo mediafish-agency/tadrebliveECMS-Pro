@@ -166,7 +166,7 @@ export class CenterBillingService {
       .sort((a, b) => (a.period === b.period ? 0 : a.period === 'month' ? -1 : 1));
     const [open] = await invoicesWhere(conn, sql`tenant_id = ${tenantId} and environment = ${env} and state in ('pending', 'open')`, 1);
     const billing = await getSetting('billing', conn);
-    const ready = await this.odoo.pingReady(conn);
+    const ready = await this.odoo.pingReady(conn, new Date(), billing.mode);
     const allowed = await tenantAllowedIn(env, tenantId, conn);
     const hasDetails = !!(await customerOf(conn, tenantId, env)) || !!(await customerOf(conn, tenantId, env === 'test' ? 'production' : 'test'));
     const checks: [SaasCheckoutBlock, boolean][] = [
