@@ -4,9 +4,13 @@
 # keys stored through the real CLI (stdin), and `ng serve` with a proxy to that API — on this worktree's ports.
 # No production build, no front door: the billing pages need only the SPA and the API.
 #
-# Usage: e2e/helpers/billing-stack.sh up [--fresh] | down | status | drop | env
+# Usage: e2e/helpers/billing-stack.sh up [--fresh] [--cart] | mode cart|invoice | down | status | drop | env
 #   up        create + migrate + seed the platform DB when it is missing (--fresh: drop it and its centers first), start
-#             the fake Odoo (its callbacks pointed at the API), store the Odoo keys, start the API and ng serve
+#             the fake Odoo (its callbacks pointed at the API), store the Odoo keys, start the API and ng serve;
+#             --cart: then switch the platform to cart payments (`billing.mode = cart`, e2e/subscription-cart.spec.ts)
+#   mode      set `platform_settings.billing.mode` (cart payments, docs/CART-PAYMENTS-PLAN.md) — billing enabled — in
+#             the stack's platform DB: `cart` (an Odoo order, every Fawry method hosted in ECMS) or `invoice` (Phase 2)
+#   The API's log ($ROOT/.tmp/billing-stack/api.log) is what e2e/helpers/pci-scan.ts scans after the card flows.
 #   down      stop what `up` started (its pid files only; never a pattern kill)
 #   drop      down, then drop the platform DB and every center DB it provisioned
 # Env (default):
@@ -20,7 +24,14 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 export PATH=$HOME/.nvm/versions/node/v22.22.3/bin:$PATH
-CMD=${1:-}; FRESH=${2:-}
+CMD=${1:-}; FRESH=; CART=; MODE_ARG=
+for a in "${@:2}"; do
+  case $a in
+    --fresh) FRESH=--fresh ;;
+    --cart) CART=1 ;;
+    cart|invoice) MODE_ARG=$a ;;
+  esac
+done
 STATE=$ROOT/.tmp/billing-stack
 mkdir -p "$STATE"
 
@@ -87,6 +98,14 @@ create_db() {
 
 odoo_env() { env PLATFORM_DB="$DB" ODOO_API_URL="$ODOO_URL" ODOO_ENV=test ECMS_INSTANCE_ID="$INSTANCE" "$@"; }
 
+# billing.mode (cart payments): read by the API on every request (no cache), so no restart is needed
+set_mode() {
+  local m=$1
+  "${PSQL[@]}" -d "$DB" -c "insert into platform_settings (key, value) values ('billing', jsonb_build_object('enabled', true, 'testTenantIds', '[]'::jsonb, 'mode', '$m'))
+    on conflict (key) do update set value = platform_settings.value || jsonb_build_object('mode', '$m'), version = platform_settings.version + 1, updated_at = now()"
+  echo "billing.mode = $m ($DB)"
+}
+
 case "$CMD" in
   env)
     printf 'E2E_PLATFORM_DB=%s\nAPI=127.0.0.1:%s\nODOO=http://127.0.0.1:%s\nWEB=http://ecms.localhost:%s\nE2E_PLATFORM_EMAIL=%s\n' "$DB" "$API_PORT" "$ODOO_PORT" "$WEB_PORT" "$EMAIL" ;;
@@ -110,7 +129,12 @@ case "$CMD" in
 }
 JSON
     start web "$WEB_PORT" "$ROOT/apps/web" "$ROOT/node_modules/.bin/ng" serve --port "$WEB_PORT" --proxy-config "$STATE/proxy.json"
+    [[ -n $CART ]] && set_mode cart
     bash "$0" status ;;
+  mode)
+    [[ -n $MODE_ARG ]] || { echo "usage: $0 mode cart|invoice"; exit 2; }
+    db_exists || { echo "$DB does not exist: run up first"; exit 1; }
+    set_mode "$MODE_ARG" ;;
   down)
     stop web; stop api; stop fake-odoo ;;
   drop)

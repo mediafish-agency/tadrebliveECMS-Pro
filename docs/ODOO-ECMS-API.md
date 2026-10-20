@@ -1169,7 +1169,7 @@ Request `data` (`OdooInitPaymentRequest`) — `idempotency_key`, `ecms_order_ref
   `409 request_in_progress` (§16.2); `400 method_unavailable` (not a method of §19.1, or its provider is off);
   `400 invalid_card` with `data: {"field": "number" | "expiry" | "cvv" | "wallet"}` (the field's NAME, never its value;
   `wallet` = the wallet phone); `402 payment_declined` with `data: {"reason": "declined" | "card_rejected" |
-  "three_ds_failed"}`; `502 provider_error` (Fawry unreachable or refused for another reason); `503
+  "three_ds_failed"}` (a replay answers the attempt's own `error` as the reason, `card_saved_needs_cvv` included); `502 provider_error` (Fawry unreachable or refused for another reason); `503
   environment_not_configured`.
 - **Replays:** nothing of the request or the reply is stored (`store_body=False`; the params hash leaves out `card`,
   `cvv` and `wallet`, F5). A retry of a finished key is answered from its transaction (found by `ecms_attempt_key`), with
@@ -1341,7 +1341,14 @@ Every v1.2 callname with the rules above (two-phase `409 request_in_progress` in
 | `POST /__fawry/expire {ref}` | the live reference of order `ref` expires |
 | `POST /__order_pay {ref, late?}` | order `ref` is paid by its current method (`late`: Odoo books it on the next poll / cron, F9) |
 | `GET /__card_seen` | the last 4 digits of every card init_payment received (never more) |
+| `POST /__fawry/refuse {ref}` | Fawry refuses to cancel the live reference of order `ref` (reset / cancel → `502 provider_error`) |
+| `POST /__order_cancel {ref}` | the accountant cancels order `ref` in Odoo (`order.cancelled`) |
+| `POST /__cron` | the order reconcile cron (§21.2): books late payments, expires references and orders past their expiry |
+| `POST /__order_pay {ref, unbooked: true}` | the order says `paid` while its invoice does not exist yet (`attempt.booked: false`; the cron books it) |
+| `/__env` v1.2 flags | `cart` (false = no cart addon: the v1.2 names answer `404 unknown_call_name`), `cartMethods`, `cardMode` (`express_checkout` = no card method), `cardProviderState`, `referenceHours`, `bookingDrift` (≠ 0 → `booking_error: amount_mismatch`) |
+| `/__faults {…, processing: true}` | with `kind: timeout, applied: true`: the key stays `processing` for 5 minutes of the fake clock (a retry → `409 request_in_progress`) |
 
 Test cards: `4000000000000002` 3DS approved · `4000000000000010` declined · `4000000000003063` 3DS at tokenization →
-`card_saved_needs_cvv` · `4111111111111111` frictionless. `/__calls` stores `card`, `cvv` and `wallet` as
+`card_saved_needs_cvv` · `4111111111111111` frictionless; any other valid card goes through the 3DS page; a saved card
+with CVV `000` is declined. Spec: `apps/api/test/fakes/fake-odoo-cart.spec.ts`. `/__calls` stores `card`, `cvv` and `wallet` as
 `"[dropped]"`. `/__faults` applies to the v1.2 callnames too (`applied` = Odoo acted and the answer was lost).

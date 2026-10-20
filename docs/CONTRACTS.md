@@ -4291,3 +4291,19 @@ their files (the plan's §E); a hook needed in another WP's file is a minimal se
   cron retries; ECMS's `unbooked` handling stays); saved-card `brand` normalized (visa | mastercard | meeza | amex, else
   lowercased, or null), `label` `•••• 1234`; `poll_payment.display` null unless asked AND the live attempt is wallet-QR or
   myFawry.
+
+### T1 — the fake Odoo v1.2 and the e2e helpers
+
+- `apps/api/test/fakes/fake-odoo-server.ts` v1.2 (still runnable with Node's type stripping): every v1.2 callname with the
+  §16–§22 rules and the clarifications; its own Fawry (the four test cards; references, wallets R2P / QR, myFawry; the
+  3DS HTML page `/__fawry/3ds/:tx` → `/payment/fawry/return` → `303` to the order's `return_url`, re-checked, Fawry's
+  params never forwarded); init_payment keeps no body (replays rebuilt from the attempt's transaction; the hash leaves out
+  card / cvv / wallet; `/__calls` shows them `[dropped]`; `/__card_seen` = last 4 digits only); the two-phase `processing`
+  fault; late / unbooked bookings, booking drift, expiries and the cron, paid after cancel, Fawry refusing a cancel; order
+  events with both refs (an invoice event's callback bytes are v1.1's exactly); saved cards. Control endpoints:
+  `docs/ODOO-ECMS-API.md` §22.5. Spec `test/fakes/fake-odoo-cart.spec.ts` (16 cases); the v1.1 spec is unchanged.
+- `e2e/helpers/pci-scan.ts`: `pciScan({cards, logFiles, databases})` — the PAN (plain, spaced, dashed, last 12) and the
+  CVV (as a value only) over the API log and a data-only `pg_dump` (docker compose `db`, `ecms_*` databases only); hits
+  come back with redacted excerpts.
+- `e2e/helpers/billing-stack.sh`: `up --cart` and `mode cart|invoice` (sets `platform_settings.billing.mode`, billing
+  enabled, in the stack's DB; the API reads it per request). `e2e/subscription-cart.spec.ts` waits for W1's pages.
