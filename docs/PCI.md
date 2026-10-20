@@ -78,8 +78,9 @@ memory of the one request that carries it, and only for as long as that request 
   data-only `pg_dump` of every `ecms_*` database of the stack — 0 hits; the card inputs' `autocomplete` / `inputmode` /
   `dir`, no form `action`.
 - **Odoo:** `test_pci.py` (above).
-- **Production, at go-live** (`docs/OPS.md` §2.8 step 5): `journalctl -u ecms-api | grep -cE "[0-9]{13,19}"` after the
-  QA card payments → 0 card numbers (reviewed by hand).
+- **Production, at go-live** (`docs/OPS.md` §2.8 step 5): `journalctl -u ecms-api -o cat | sed -E 's/"timestamp":[0-9]{13}//' | grep -cE "[0-9]{13,19}"`
+  after the QA card payments → 0 card numbers (reviewed by hand; the `sed` drops the JSON logger's 13-digit epoch-ms
+  timestamp, which every line carries).
 
 ## 6. Owner items (SAQ-D)
 

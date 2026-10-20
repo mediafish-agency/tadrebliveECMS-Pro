@@ -235,8 +235,9 @@ touches api.tadreb.live; nothing here runs Odoo commands from this repository.
    3DS), the saved card + CVV, Pay at Fawry (pay the reference at an outlet or in the bank's app), wallet R2P, wallet QR
    and myFawry — the result page says paid within a minute, the console's order shows `paid` with its mirror invoice
    and payment, the subscription is extended once, no `billing_reconcile` / `billing_amount_mismatch` /
-   `billing_overpaid` alert. The API log carries no card data: `ssh root@162.243.84.124 'journalctl -u ecms-api --since "-2h" | grep -cE "[0-9]{13,19}"'`
-   → 0 (review any hit by hand: an order number or a timestamp is not a card).
+   `billing_overpaid` alert. The API log carries no card data: `ssh root@162.243.84.124 'journalctl -u ecms-api --since "-2h" -o cat | sed -E "s/\"timestamp\":[0-9]{13}//" | grep -cE "[0-9]{13,19}"'`
+   → 0 (every JSON log line carries a 13-digit epoch-ms `"timestamp"`, which the `sed` drops: on 2026-10-20 after
+   the deploy, 858 hits without it, all timestamps, and 0 with it; review any hit by hand, since an order number is not a card).
 6. **The accountant's check** (Odoo, production company): each QA invoice in «اشتراكات ECMS» with VAT 14 % included on
    tax 33, dated the payment day (Cairo), reconciled with its payment on the Fawry journal; the Fawry settlement report
    matches the payments (amount, reference); refunds of the QA payments by credit note + Fawry refund if agreed. The
