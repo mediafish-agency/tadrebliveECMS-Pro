@@ -26,6 +26,9 @@ import { unsavedChangesGuard } from './engine/form/pending-changes';
  * its path. Staff link to it with ABSOLUTE URLs (`https://<host>/portal/…`, full page loads): under the `/admin` base a
  * router link would make `/admin/portal`.
  * Phase 5 seam (wa-0): `chat` → CHAT_ROUTES (W2's WhatsApp inbox, center hosts, inside the shell, lazy).
+ * Cart payments (docs/CART-PAYMENTS-PLAN.md §C): `subscription` loads SUBSCRIPTION_ROUTES (features/subscription/
+ * subscription.routes.ts: the page plus checkout/:ref, pay/:ref/<method>, result/:ref) in BOTH the paywall block and the
+ * full Shell, so a locked center pays from the paywall; each payment page is its own lazy chunk.
  * Phase 7 (docs/PHASE7-PLAN.md §A.3): the console on its own host. `consoleOnly` comes first on every signed-in route
  * and on login: on the marketing host after the move it is a full page load to the console's origin (Caddy already
  * 308s the console's paths there; this covers in-app navigation from /signup or /download). platformHostOnly is the
@@ -53,7 +56,8 @@ export const routes: Routes = [
     canActivate: [consoleOnly, authGuard],
     loadComponent: () => import('./core/layout/paywall-shell').then((m) => m.PaywallShell),
     children: [
-      { path: 'subscription', loadComponent: () => import('./features/subscription/subscription.page').then((m) => m.SubscriptionPage) },
+      // the page and its payment pages (cart payments: checkout / pay / result), SUBSCRIPTION_ROUTES as in the full Shell
+      { path: 'subscription', loadChildren: () => import('./features/subscription/subscription.routes').then((m) => m.SUBSCRIPTION_ROUTES) },
       { path: '**', redirectTo: 'subscription' },
     ],
   },
@@ -91,8 +95,9 @@ export const routes: Routes = [
       { path: 'settings/me', loadComponent: () => import('./features/settings/my-settings.page').then((m) => m.MySettingsPage) },
       { path: 'settings/center', redirectTo: 'settings/center/identity' },
       { path: 'settings/center/:section', loadComponent: () => import('./features/settings/center-settings.page').then((m) => m.CenterSettingsPage) },
-      // «اشتراك المركز»: the one subscription route (center hosts; the page is the owner's)
-      { path: 'subscription', canMatch: [centerHostOnly], loadComponent: () => import('./features/subscription/subscription.page').then((m) => m.SubscriptionPage) },
+      // «اشتراك المركز»: the one subscription route (center hosts; the page is the owner's) and its payment pages
+      // (cart payments, docs/CART-PAYMENTS-PLAN.md §C: checkout/:ref, pay/:ref/<method>, result/:ref — SUBSCRIPTION_ROUTES)
+      { path: 'subscription', canMatch: [centerHostOnly], loadChildren: () => import('./features/subscription/subscription.routes').then((m) => m.SUBSCRIPTION_ROUTES) },
       // «محادثات واتساب» (Phase 5): the WhatsApp inbox, a lazy seam W2 fills (features/chat/chat.routes.ts; open only while the
       // center's inbox is on and for canReadChat users)
       { path: 'chat', canMatch: [centerHostOnly], loadChildren: () => import('./features/chat/chat.routes').then((m) => m.CHAT_ROUTES) },
