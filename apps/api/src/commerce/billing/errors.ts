@@ -20,6 +20,21 @@ export const BILLING_MESSAGES: Record<SaasBillingErrorCode, { status: number; me
   readiness_failed: { status: 422, message: { ar: 'لا يمكن تفعيل الفوترة قبل اكتمال قائمة «جاهزية الفوترة»', en: 'Billing cannot be enabled before the readiness checklist passes' } },
   invalid_signature: { status: 401, message: { ar: 'توقيع الإشعار غير صحيح', en: 'Invalid signature' } },
   invalid_body: { status: 400, message: { ar: 'محتوى الإشعار غير صالح', en: 'Invalid body' } },
+  // cart payments (C0; @ecms/shared saas-orders.ts SAAS_PAY_ERRORS): fixed texts, never an input value (docs/PCI.md)
+  order_not_found: { status: 404, message: { ar: 'طلب الاشتراك غير موجود', en: 'Order not found' } },
+  order_not_payable: { status: 409, message: { ar: 'لا يمكن دفع هذا الطلب الآن', en: 'This order cannot be paid right now' } },
+  order_state_conflict: { status: 409, message: { ar: 'تغيّرت حالة الطلب. حدّث الصفحة.', en: 'The order changed meanwhile. Please reload the page.' } },
+  payment_in_progress: { status: 409, message: { ar: 'توجد عملية دفع قيد التحقق على هذا الطلب. انتظر نتيجتها أو ابدأ من جديد.', en: 'A payment is being checked on this order. Wait for its result or start over.' } },
+  method_unavailable: { status: 422, message: { ar: 'طريقة الدفع هذه غير متاحة الآن. اختر طريقة أخرى.', en: 'This payment method is not available right now. Please choose another one.' } },
+  card_invalid: { status: 400, message: { ar: 'بيانات البطاقة غير صحيحة', en: 'The card details are not valid' } },
+  card_number: { status: 422, message: { ar: 'رقم البطاقة غير صحيح', en: 'The card number is not valid' } },
+  card_expiry: { status: 422, message: { ar: 'تاريخ انتهاء البطاقة غير صحيح', en: 'The expiry date is not valid' } },
+  card_cvv: { status: 422, message: { ar: 'رمز التحقق (CVV) غير صحيح', en: 'The security code (CVV) is not valid' } },
+  wallet_phone: { status: 422, message: { ar: 'رقم المحفظة غير صحيح', en: 'The wallet number is not valid' } },
+  token_not_found: { status: 404, message: { ar: 'البطاقة المحفوظة غير موجودة', en: 'Saved card not found' } },
+  payment_declined: { status: 402, message: { ar: 'رُفضت عملية الدفع. تأكد من البيانات أو استخدم طريقة دفع أخرى.', en: 'The payment was declined. Check the details or use another payment method.' } },
+  too_many_attempts: { status: 429, message: { ar: 'محاولات دفع كثيرة. حاول مرة أخرى بعد ساعة.', en: 'Too many payment attempts. Please try again in an hour.' } },
+  cart_mode_off: { status: 409, message: { ar: 'الدفع بهذه الطريقة غير متاح الآن', en: 'This payment flow is not available right now' } },
 };
 
 export function billingError(code: SaasBillingErrorCode, details?: Record<string, unknown>) {

@@ -61,8 +61,8 @@ export const BILLING_REASON_MAX = 500;
       }
       <div class="field">
         <tui-textfield>
-          <label tuiLabel>{{ 'platform.billing.fields.reason' | transloco }}<span class="req" aria-hidden="true">*</span></label>
-          <textarea tuiTextarea formControlName="reason" [min]="2" [max]="5" [attr.maxlength]="reasonMax" dir="auto" [attr.data-testid]="TID.invoiceReason"></textarea>
+          <label tuiLabel [attr.for]="reasonId">{{ 'platform.billing.fields.reason' | transloco }}<span class="req" aria-hidden="true">*</span></label>
+          <textarea tuiTextarea formControlName="reason" [id]="reasonId" [min]="2" [max]="5" [attr.maxlength]="reasonMax" dir="auto" [attr.data-testid]="TID.invoiceReason"></textarea>
         </tui-textfield>
         @if (form.controls.reason.touched && form.controls.reason.invalid) { <tui-error [error]="'platform.billing.fields.reasonRequired' | transloco" /> }
       </div>
@@ -91,6 +91,8 @@ export class InvoiceActionDialog {
   private api = inject(BillingApi);
   private toast = inject(Toast);
   private i18n = inject(I18nService);
+  /** the reason field's id (its label's `for`) */
+  protected readonly reasonId = `invoice-reason-${Math.random().toString(36).slice(2, 9)}`;
   protected readonly reasonMax = BILLING_REASON_MAX;
   protected readonly capped = creditCapped(this.d.invoice, this.d.received ?? 0);
   protected readonly ceiling = creditCeiling(this.d.invoice, this.d.received ?? 0);

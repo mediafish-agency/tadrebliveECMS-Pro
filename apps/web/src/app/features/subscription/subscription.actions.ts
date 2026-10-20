@@ -1,7 +1,7 @@
 import { APP_BASE_HREF } from '@angular/common';
 import { DOCUMENT, DestroyRef, Injectable, Injector, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import type { ApiError, SaasInvoiceDto, SaasInvoiceRefreshResponse, SaasPeriod } from '@ecms/shared';
+import type { ApiError, CenterSubscriptionView, SaasInvoiceDto, SaasInvoiceRefreshResponse, SaasOrderDto, SaasPeriod } from '@ecms/shared';
 import { AppContext } from '../../core/context/app-context';
 import { ConfirmService } from '../../core/feedback/confirm.dialog';
 import { Toast } from '../../core/feedback/toast.service';
@@ -12,6 +12,7 @@ import { CenterBillingStore } from './billing.store';
 import { billingErrorText, isPayUrl } from './billing.view';
 import { CancelSubscriptionDialog, type CancelSubscriptionData } from './cancel-subscription.dialog';
 import { CenterSubscriptionStore } from './subscription.store';
+import { attemptLive, checkoutTarget, resumeTarget, type CartTarget } from './cart/cart.view';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -120,6 +121,87 @@ export class SubscriptionActions {
     });
   }
 
+  /**
+   * Cart mode «الاستمرار إلى الدفع»: the details first when the form is open (one press saves them), then the order for
+   * the period (POST orders, run now), then its method list `/subscription/checkout/<ref>` — inside ECMS, never Odoo.
+   * Another period than the open order's (`replaces`) asks first: the API cancels that order and creates the new one.
+   */
+  async continueToPayment(period: SaasPeriod, form: BillingDetailsForm | null, opts: { replaces?: Pick<SaasOrderDto, 'period'> | null } = {}): Promise<void> {
+    const req = form?.needsSave() ? form.request() : null;
+    if (form?.needsSave() && !req) return;
+    // another period than the open order's: the API cancels that order (plan_change) and creates a new one
+    if (opts.replaces && opts.replaces.period !== period) {
+      const ok = await this.confirm.ask({
+        title: this.i18n.t('subscription.change.title'),
+        message: this.i18n.t('subscription.cart.change.message', { period: this.i18n.t(`subscription.periods.${period}`) }),
+        confirmText: this.i18n.t('subscription.change.confirm'), icon: 'repeat',
+      });
+      if (!ok) return;
+    }
+    await this.billing.run('checkout', async () => {
+      if (req && form) {
+        try {
+          await this.billing.saveDetails(req);
+          form.saved();
+        } catch (e) {
+          this.detailsFailed(e, form);
+          return;
+        }
+      }
+      try {
+        const r = await this.billing.createOrder(period);
+        await this.go(r.order.state === 'draft' || r.order.state === 'awaiting_payment' ? checkoutTarget(r.order.ref) : resumeTarget(r.order));
+      } catch (e) {
+        this.failed(e);
+      }
+    });
+  }
+
+  /** «متابعة» on the open order: the page that picks it up where it stands. */
+  resumeOrder(order: SaasOrderDto): Promise<boolean> {
+    return this.go(resumeTarget(order));
+  }
+
+  /**
+   * «تغيير طريقة الدفع» on the open order: with a live attempt it asks first (a reference already paid at an outlet, a
+   * payment approved a moment ago, must not be thrown away) and resets it (Fawry cancels it first); then the method list.
+   */
+  async changeMethod(order: SaasOrderDto): Promise<void> {
+    if (!attemptLive(order)) {
+      await this.go(checkoutTarget(order.ref));
+      return;
+    }
+    const ok = await this.confirm.ask({
+      title: this.i18n.t('subscription.cart.startOver.title'),
+      message: this.i18n.t(order.attempt?.method === 'pay_at_fawry' ? 'subscription.cart.startOver.reference' : 'subscription.cart.startOver.attempt'),
+      confirmText: this.i18n.t('subscription.cart.startOver.confirm'),
+      cancelText: this.i18n.t('subscription.cart.startOver.keep'),
+      icon: 'rotate-ccw',
+      confirmTestId: 'cart-start-over-confirm',
+    });
+    if (!ok) return;
+    await this.billing.run('reset', async () => {
+      try {
+        const r = await this.billing.resetOrder(order.ref);
+        if (r.order.state === 'paid') {
+          await this.go(resumeTarget(r.order));
+          return;
+        }
+        if (r.order.paymentInProgress) {
+          this.toast.info(this.i18n.t('subscription.cart.startOver.pending'));
+          return;
+        }
+        await this.go(checkoutTarget(r.order.ref));
+      } catch (e) {
+        this.failed(e);
+      }
+    });
+  }
+
+  private go(t: CartTarget): Promise<boolean> {
+    return this.router.navigate(t.commands, { queryParams: t.queryParams });
+  }
+
   /** «الدفع الآن» on the open invoice: a fresh pay link, then the pay page. */
   async pay(inv: SaasInvoiceDto): Promise<void> {
     if (this.leaving()) return;
@@ -219,28 +301,39 @@ export class SubscriptionActions {
    * the lock, the app leaves the paywall for the home page.
    */
   async paid(r: SaasInvoiceRefreshResponse): Promise<void> {
-    const wasPaywall = this.ctx.access() === 'billing_only';
     this.subscription.set(r.subscription);
     this.paidNow.set(r.invoice);
     void this.billing.reload();
+    if ((await this.settle(r.subscription)) !== 'stay') return;
+    // the return URL's ?inv= is done with (a reload would only say «paid» again)
+    void this.router.navigate([], { queryParams: { inv: null }, queryParamsHandling: 'merge', replaceUrl: true });
+  }
+
+  /**
+   * After any confirmed payment (an invoice's return page, a cart order's result page): the boot is read again (the
+   * access may widen: read_only → full, billing_only → full) and, when the payment lifted the lock, the app leaves the
+   * paywall for the home page. `sub` = the subscription as the API answered after the payment (null: unknown).
+   * Answers `left` (the paywall was left), `stuck` (still billing_only: «الدخول إلى المركز») or `stay` (no paywall).
+   */
+  async settle(sub: CenterSubscriptionView | null): Promise<'left' | 'stuck' | 'stay'> {
+    const wasPaywall = this.ctx.access() === 'billing_only';
     const { SubscriptionAccess } = await import('../../core/api/subscription-access');
     const access = this.injector.get(SubscriptionAccess);
     await access.reloadBoot();
     // the boot may have been read a moment before the lifecycle widened the access: ask again a couple of times
     for (const wait of [1_000, 2_500]) {
-      if (this.ctx.access() !== 'billing_only' || r.subscription.access === 'billing_only') break;
+      if (this.ctx.access() !== 'billing_only' || sub?.access === 'billing_only') break;
       await sleep(wait);
       await this.ctx.load().catch(() => undefined);
     }
-    if (wasPaywall) {
-      if (this.ctx.access() !== 'billing_only') {
-        this.toast.success(this.i18n.t('subscription.confirm.reopened'));
-        await this.router.navigateByUrl('/', { replaceUrl: true });
-      } else this.stuckOnPaywall.set(true);
-      return;
+    if (!wasPaywall) return 'stay';
+    if (this.ctx.access() !== 'billing_only') {
+      this.toast.success(this.i18n.t('subscription.confirm.reopened'));
+      await this.router.navigateByUrl('/', { replaceUrl: true });
+      return 'left';
     }
-    // the return URL's ?inv= is done with (a reload would only say «paid» again)
-    void this.router.navigate([], { queryParams: { inv: null }, queryParamsHandling: 'merge', replaceUrl: true });
+    this.stuckOnPaywall.set(true);
+    return 'stuck';
   }
 
   /** The paywall fallback: a full load of the app at its root. */

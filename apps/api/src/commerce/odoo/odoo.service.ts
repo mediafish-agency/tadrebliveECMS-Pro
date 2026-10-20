@@ -1,12 +1,19 @@
 /**
  * The Odoo channel as commerce uses it in Phase 1 (docs/ODOO-ECMS-API.md §8–§9, docs/SAAS-DESIGN.md §3.6–3.7, §5.6):
  *  - ping()      «اختبار الاتصال»: the readiness checklist as OdooPingResult. Every result is recorded in
- *                platform_audit (`odoo.ping`, no secret) and in `billing_cursor` (last_ping_at / last_ping_ok =
- *                ok ∧ odooBillingReady), which is where billingReady() / pingReady() read it (§4.2 rule 1: billing
- *                enabled AND a successful ping within 24 h that passed the billing checklist, portal payment included);
+ *                platform_audit (`odoo.ping`, no secret) and in `billing_cursor` (last_ping_at; last_ping_ok =
+ *                ok ∧ odooBillingReady(…, 'invoice'), last_ping_cart_ok = ok ∧ odooBillingReady(…, 'cart') — both
+ *                every time, so a mode switch never waits for the next ping), which is where billingReady() /
+ *                pingReady() read it for the CURRENT billing.mode (§4.2 rule 1: billing enabled AND a successful ping
+ *                within 24 h that passed the billing checklist — portal payment in invoice mode, get_config.cart
+ *                available with a method in cart mode);
  *  - billing calls (Phase 2, docs/ODOO-ECMS-API.md v1.1): client() logs every call into `billing_calls` (callname,
  *                code, ms, op key — never params, a phone or a pay link); billingSlot() caps the Odoo billing calls in
  *                flight at SAAS_BILLING_LIMITS.maxInFlight for the whole process; config() caches get_config;
+ *  - cart payments (v1.2, §16–§22): the v1.2 calls are logged the same way (never card data: the call log row has no
+ *                data at all); paymentSlot() is the payment calls' own pool (SAAS_ORDER_LIMITS.paymentSlots, 4 in
+ *                flight, F8: a new card's init_payment may take a minute and must not starve the outbox); cachedConfig()
+ *                carries get_config.cart;
  *  - testOtp()   «إرسال رمز تجريبي»: send_otp, purpose `admin_test`, key `otp:test-<uuid>:1`, a random code never shown,
  *                stored or logged;
  *  - sendOtp()   the delivery of the OTP service (otp/otp-delivery.ts). An in-doubt transport failure is resent ONCE
@@ -19,8 +26,8 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import {
-  ODOO_PHASE2_CALLS, SAAS_BILLING_LIMITS, odooBillingReady,
-  type Lang, type OdooPingResult, type OdooTestOtpResponse, type OtpChannel, type OtpPrefer,
+  ODOO_PHASE2_CALLS, ODOO_V12_CALLS, SAAS_BILLING_LIMITS, SAAS_ORDER_LIMITS, odooBillingReady,
+  type Lang, type OdooPingResult, type OdooTestOtpResponse, type OtpChannel, type OtpPrefer, type SaasBillingMode,
 } from '@ecms/shared';
 import { desc, eq, sql } from 'drizzle-orm';
 import { env } from '../../config/env.js';
@@ -67,7 +74,8 @@ export function setOdooClientOptionsForTests(o: OdooClientOptions | null): void 
   testClientOptions = o;
 }
 
-const PHASE2: ReadonlySet<string> = new Set(ODOO_PHASE2_CALLS);
+/** the calls logged in billing_calls: Phase 2 (v1.1) and the cart's (v1.2) */
+const PHASE2: ReadonlySet<string> = new Set<string>([...ODOO_PHASE2_CALLS, ...ODOO_V12_CALLS]);
 
 /** The process-wide cap on Odoo billing calls in flight (SAAS_BILLING_LIMITS.maxInFlight): a FIFO semaphore. */
 class Slots {
@@ -93,6 +101,8 @@ class Slots {
 }
 
 const slots = new Slots(SAAS_BILLING_LIMITS.maxInFlight);
+/** the payment calls' own pool (init_payment, poll_payment, the synchronous reads of the pay pages) */
+const paymentSlots = new Slots(SAAS_ORDER_LIMITS.paymentSlots);
 
 /** What billingReady() / pingReady() read: the cursor row written by ping() (and reset by the environment switch). */
 export interface PingState {
@@ -120,6 +130,19 @@ export class OdooService {
    */
   billingSlot<T>(fn: () => Promise<T>): Promise<T> {
     return slots.run(fn);
+  }
+
+  /**
+   * Run one synchronous payment call (init_payment, poll_payment, list_payment_methods, list_saved_cards…) under its
+   * own process-wide cap (SAAS_ORDER_LIMITS.paymentSlots). Never inside a database transaction.
+   */
+  paymentSlot<T>(fn: () => Promise<T>): Promise<T> {
+    return paymentSlots.run(fn);
+  }
+
+  /** Payment calls in flight right now (tests). */
+  get paymentCallsInFlight(): number {
+    return paymentSlots.inFlight;
   }
 
   /** Billing calls in flight right now (tests, health). */
@@ -157,14 +180,19 @@ export class OdooService {
     return c?.data ?? null;
   }
 
-  /** «اختبار الاتصال»: always answers (a failure is `ok: false` + `error`); recorded for billingReady(). */
-  async ping(): Promise<OdooPingResult> {
+  /**
+   * «اختبار الاتصال»: always answers (a failure is `ok: false` + `error`); recorded for billingReady(). The cart-mode
+   * checklist needs get_config.cart: read fresh after a healthy ping in cart mode or when `withCart` (the readiness page,
+   * so B4's invoice → cart switch records it before the mode changes); an invoice-mode ping uses the cached get_config
+   * only (no extra Odoo call: the invoice-mode flows are unchanged).
+   */
+  async ping(opts: { withCart?: boolean } = {}): Promise<OdooPingResult> {
     const checkedAt = new Date();
     const base: OdooPingResult = {
       ok: false, error: null, environment: env().ODOO_ENV, dryRun: false, company: null, currency: null, journalOk: false, journal: null,
       taxOk: false, tax: null, outstandingAccountOk: false, portalPaymentEnabled: false, providers: [],
-      otp: { installed: false, sms: false, whatsappAr: false, whatsappEn: false }, schemaVersion: null, clockSkewSec: null, billingReady: false,
-      checkedAt: checkedAt.toISOString(),
+      otp: { installed: false, sms: false, whatsappAr: false, whatsappEn: false }, schemaVersion: null, clockSkewSec: null, cart: null,
+      billingReady: false, cartReady: false, checkedAt: checkedAt.toISOString(),
     };
     let result: OdooPingResult;
     const client = await this.client();
@@ -185,7 +213,6 @@ export class OdooService {
             otp: { installed: d.otp.installed, sms: d.otp.sms, whatsappAr: d.otp.whatsapp_ar, whatsappEn: d.otp.whatsapp_en },
             schemaVersion: d.schema_version, clockSkewSec: Number.isFinite(serverMs) ? Math.round((serverMs - checkedAt.getTime()) / 1000) : null,
           };
-          result.billingReady = odooBillingReady(result);
           if (result.otp.installed) this.unavailableUntil = 0;
         }
       } catch (e) {
@@ -193,27 +220,49 @@ export class OdooService {
         result = { ...base, error: transportError(e.kind) };
       }
     }
+    let invoiceReady = false;
+    if (result.ok) {
+      // cart payments (v1.2 §19.6): the cart-mode checklist needs get_config.cart instead of the portal payment — fresh
+      // in cart mode (or when asked), else whatever config() last cached (none yet: the cart checklist fails closed)
+      const mode = (await getSetting('billing', platformDb()).catch(() => null))?.mode ?? 'invoice';
+      const cfg = mode === 'cart' || opts.withCart
+        ? (await this.config(0).catch(() => null))?.data ?? null
+        : this.configCache?.data ?? null;
+      const cart = cfg?.cart ?? null;
+      result.cart = cart ? { available: cart.available, methods: [...cart.methods] } : null;
+      invoiceReady = odooBillingReady(result, 'invoice');
+      result.cartReady = odooBillingReady(result, 'cart');
+      result.billingReady = mode === 'cart' ? result.cartReady : invoiceReady;
+    }
     await platformAuditLog('odoo.ping', null, { result });
-    // the billing gate's copy (billing_cursor is a singleton: written by 0005 — inserted here on an older database)
+    // the billing gate's copy (billing_cursor is a singleton: written by 0005 — inserted here on an older database);
+    // both checklists every time: the gate reads the one of the current billing.mode (pingState)
     await platformDb().execute(sql`
-      insert into billing_cursor (id, last_ping_at, last_ping_ok, updated_at) values (1, ${checkedAt}, ${result.ok && result.billingReady}, now())
-      on conflict (id) do update set last_ping_at = excluded.last_ping_at, last_ping_ok = excluded.last_ping_ok, updated_at = now()`)
+      insert into billing_cursor (id, last_ping_at, last_ping_ok, last_ping_cart_ok, updated_at)
+      values (1, ${checkedAt}, ${result.ok && invoiceReady}, ${result.ok && result.cartReady === true}, now())
+      on conflict (id) do update set last_ping_at = excluded.last_ping_at, last_ping_ok = excluded.last_ping_ok,
+        last_ping_cart_ok = excluded.last_ping_cart_ok, updated_at = now()`)
       .catch((e: unknown) => this.log.warn(`billing_cursor ping not recorded: ${(e as Error).message}`));
     return result;
   }
 
-  /** The last ping as the billing gate sees it (billing_cursor, the current environment only). */
-  async pingState(conn: PlatformConn = platformConn()): Promise<PingState> {
-    const r = await conn.execute(sql`select environment, last_ping_at as at, last_ping_ok as ok from billing_cursor where id = 1`);
-    const row = r.rows[0] as { environment: string | null; at: Date | string | null; ok: boolean | null } | undefined;
+  /**
+   * The last ping as the billing gate sees it (billing_cursor, the current environment only), against the checklist of
+   * `mode` (default: the stored billing.mode) — invoice: last_ping_ok (portal payment); cart: last_ping_cart_ok
+   * (get_config.cart available with a method, no portal payment).
+   */
+  async pingState(conn: PlatformConn = platformConn(), mode?: SaasBillingMode): Promise<PingState> {
+    const m = mode ?? (await getSetting('billing', conn)).mode;
+    const r = await conn.execute(sql`select environment, last_ping_at as at, last_ping_ok as ok, last_ping_cart_ok as cart_ok from billing_cursor where id = 1`);
+    const row = r.rows[0] as { environment: string | null; at: Date | string | null; ok: boolean | null; cart_ok: boolean | null } | undefined;
     // a ping recorded before an environment switch counts for nothing (env-switch.ts resets it anyway)
     if (!row || (row.environment !== null && row.environment !== env().ODOO_ENV)) return { at: null, ok: false };
-    return { at: row.at ? new Date(row.at) : null, ok: row.ok === true };
+    return { at: row.at ? new Date(row.at) : null, ok: (m === 'cart' ? row.cart_ok : row.ok) === true };
   }
 
-  /** A successful ping within 24 h that passed the billing checklist (odooBillingReady), in this environment. */
-  async pingReady(conn: PlatformConn = platformConn(), now: Date = new Date()): Promise<boolean> {
-    const p = await this.pingState(conn);
+  /** A successful ping within 24 h that passed the billing checklist of `mode` (odooBillingReady), in this environment. */
+  async pingReady(conn: PlatformConn = platformConn(), now: Date = new Date(), mode?: SaasBillingMode): Promise<boolean> {
+    const p = await this.pingState(conn, mode);
     return p.ok && !!p.at && now.getTime() - p.at.getTime() <= PING_FRESH_MS;
   }
 
@@ -226,8 +275,9 @@ export class OdooService {
 
   /**
    * TransitionContext.billingReady (§4.2 rule 1; B3's RESTRICT_OK): billing enabled in platform_settings, no
-   * BILLING_KILL_SWITCH, a successful ping within 24 h that passed the billing checklist (portal payment enabled
-   * included; in production every provider `enabled`, D4) — read from billing_cursor (pingReady) — and the billing
+   * BILLING_KILL_SWITCH, a successful ping within 24 h that passed the billing checklist of the current billing.mode
+   * (invoice: portal payment enabled; cart: get_config.cart available with a method; in production every provider
+   * `enabled`, D4) — read from billing_cursor (pingReady) — and the billing
    * worker not paused: no unacknowledged `billing_paused` alert raised or bumped in the last 10 minutes (R1-F4; the
    * pause itself lives in the worker's memory, the alert is what every process sees).
    */
@@ -235,7 +285,7 @@ export class OdooService {
     if (env().BILLING_KILL_SWITCH) return false;
     const billing = await getSetting('billing', conn);
     if (!billing.enabled) return false;
-    if (!(await this.pingReady(conn, now))) return false;
+    if (!(await this.pingReady(conn, now, billing.mode))) return false;
     return !(await this.recentlyPaused(conn, now));
   }
 

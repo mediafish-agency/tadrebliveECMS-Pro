@@ -1,12 +1,13 @@
 import '@angular/compiler'; // JIT for the partially compiled Angular packages (HttpErrorResponse's module)
 import { describe, expect, it } from 'vitest';
 import { HttpErrorResponse } from '@angular/common/http';
-import { PLATFORM_ROLES, platformPermsFor, type SaasBillingReadiness, type SaasInvoiceAdminDto } from '@ecms/shared';
+import { PLATFORM_ROLES, platformPermsFor, type SaasBillingReadiness, type SaasInvoiceAdminDto, type SaasOrderAdminDto } from '@ecms/shared';
 import { PLATFORM_MENU, platformNavCan, visibleMenu } from '../../../core/layout/menu';
 import {
-  AGING_TONE, barPct, billingAdminErrorKey, creditAmountError, creditCapped, creditCeiling, defaultRevenueRange, invoiceActions, readinessBlockers, readinessFailed,
-  readinessRows, shiftMonth,
+  AGING_TONE, attemptStatusKey, barPct, billingAdminErrorKey, cartReadiness, creditAmountError, creditCapped, creditCeiling, defaultRevenueRange, invoiceActions,
+  modeSwitchRefusal, orderActions, readinessBlockers, readinessFailed, readinessRows, shiftMonth,
 } from './billing-view';
+import { BILLING_NAV } from './billing-layout';
 
 const inv = (patch: Partial<SaasInvoiceAdminDto> = {}) =>
   ({ state: 'open', pendingReference: null, odooMoveId: 17, amountTotal: 1140, amountGross: 1140, ...patch }) as SaasInvoiceAdminDto;
@@ -148,18 +149,27 @@ describe('the console menu «الفواتير» (saas-invoice:read)', () => {
       .find((s) => s.key === 'billing')?.items.map((i) => i.key) ?? [];
 
   it('the owner and accounting see every billing screen; support reads them too; sales and content none', () => {
-    const every = ['billing-invoices', 'billing-payments', 'billing-revenue', 'billing-aging', 'billing-reconciliation'];
+    const every = ['billing-invoices', 'billing-orders', 'billing-payments', 'billing-revenue', 'billing-aging', 'billing-reconciliation'];
     expect(menuOf('owner')).toEqual(every);
     expect(menuOf('accounting')).toEqual(every);
     expect(menuOf('support')).toEqual(every);
     expect(menuOf('sales')).toEqual([]);
     expect(menuOf('content')).toEqual([]);
   });
+
+  it('«طلبات الاشتراكات» (cart payments) needs saas-order:read on top of the section\'s saas-invoice:read, like its route', () => {
+    const items = (perms: string[]) => visibleMenu(PLATFORM_MENU, platformNavCan({ id: 2, roles: [], perms, isOwner: false } as never))
+      .find((s) => s.key === 'billing')?.items.map((i) => i.key) ?? [];
+    expect(items(['saas-invoice:read', 'saas-order:read'])).toContain('billing-orders');
+    expect(items(['saas-invoice:read'])).not.toContain('billing-orders');
+    expect(items(['saas-order:read'])).toEqual([]);
+    const item = PLATFORM_MENU.find((s) => s.key === 'billing')!.items.find((i) => i.key === 'billing-orders')!;
+    expect(item).toMatchObject({ link: '/billing/orders', label: 'nav.billingOrders' });
+  });
 });
 
 describe('the console\'s words exist in both languages (platform scope)', () => {
   it('every readiness item, reconciliation finding, action and its hints, refusal, issue block', async () => {
-    const { readFileSync } = await import('node:fs');
     const { SAAS_READINESS_KEYS, SAAS_RECONCILE_MISMATCHES, SAAS_ADMIN_INVOICE_ACTIONS, SAAS_CHECKOUT_BLOCKS, SAAS_AGING_BUCKETS, SAAS_BILLING_OP_STATES } = await import('@ecms/shared');
     const get = (o: unknown, path: string) => path.split('.').reduce<unknown>((x, k) => (x && typeof x === 'object' ? (x as Record<string, unknown>)[k] : undefined), o);
     const keys = [
@@ -171,8 +181,97 @@ describe('the console\'s words exist in both languages (platform scope)', () => 
       'settings.sections.billing', 'settings.hints.billing', 'subscription.refused.payment_pending', 'subscription.refused.renewal_same_plan',
     ];
     for (const lang of ['ar', 'en']) {
-      const texts = JSON.parse(readFileSync(new URL(`../../../../../public/i18n/platform/${lang}.json`, import.meta.url), 'utf8'));
+      const texts = await platformTexts(lang);
       for (const k of keys) expect(get(texts, k), `${lang}: platform.${k}`).toEqual(expect.any(String));
     }
   });
 });
+
+/* ------------------------------------------------------------------ cart payments (W2) */
+
+describe('cart payments: mirror invoices and the order actions', () => {
+  const order = (patch: Partial<SaasOrderAdminDto> = {}) =>
+    ({ state: 'awaiting_payment', attempt: null, paymentInProgress: false, paidAfterVoid: false, ...patch }) as SaasOrderAdminDto;
+  const att = (state: string) => ({ n: 1, method: 'pay_at_fawry', state, reference: '9100', expiresAt: null, error: null, needsCvv: false, tokenId: null, startedAt: '2026-10-20T10:00:00Z' }) as SaasOrderAdminDto['attempt'];
+  const keyedO = (opts: ReturnType<typeof orderActions>) => Object.fromEntries(opts.map((o) => [o.action, o.disabledWhy]));
+
+  it('a mirror invoice (written for a paid order) offers no refresh-link / cancel-reference', () => {
+    expect(invoiceActions(inv({ state: 'paid', orderId: 7 }), all).map((a) => a.action)).toEqual(['resync', 'cancel', 'credit']);
+    expect(invoiceActions(inv({ orderId: null }), all).map((a) => a.action)).toEqual(['resync', 'refresh-link', 'cancel-reference', 'cancel', 'credit']);
+  });
+
+  it('nothing without saas-invoice:manage; the late payment only on money that came after a void', () => {
+    expect(orderActions(order(), null, (p) => p === 'saas-order:read')).toEqual([]);
+    expect(orderActions(order(), null, all).map((a) => a.action)).toEqual(['resync', 'reset-payment', 'cancel']);
+    expect(orderActions(order({ state: 'cancelled', paidAfterVoid: true }), null, all).map((a) => a.action)).toEqual(['resync', 'reset-payment', 'cancel', 'apply-late-payment']);
+    expect(orderActions(order(), null, all).filter((a) => a.danger).map((a) => a.action)).toEqual(['reset-payment', 'cancel']);
+  });
+
+  it('why each one is disabled', () => {
+    expect(keyedO(orderActions(order(), null, all))).toEqual({ resync: null, 'reset-payment': 'noAttempt', cancel: null });
+    expect(keyedO(orderActions(order({ state: 'draft' }), null, all))).toMatchObject({ 'reset-payment': 'notLive', cancel: null });
+    expect(keyedO(orderActions(order({ state: 'pending', attempt: att('pending'), paymentInProgress: true }), null, all))).toMatchObject({ 'reset-payment': null, cancel: 'paymentInProgress' });
+    expect(keyedO(orderActions(order({ state: 'pending', attempt: att('done'), paymentInProgress: true }), null, all))).toMatchObject({ 'reset-payment': 'moneyIn' });
+    expect(keyedO(orderActions(order({ attempt: att('error') }), null, all))).toMatchObject({ 'reset-payment': 'noAttempt' });
+    expect(keyedO(orderActions(order({ state: 'paid' }), null, all))).toMatchObject({ 'reset-payment': 'notLive', cancel: 'paid' });
+    expect(keyedO(orderActions(order({ state: 'expired', paidAfterVoid: true }), 'sibling_live', all))).toMatchObject({ cancel: 'void', 'apply-late-payment': 'late.sibling_live' });
+  });
+
+  it('a refused mode switch, the cart readiness, the order refusals in the console\'s words', () => {
+    const err = (status: number, code: string, details?: Record<string, unknown>) => new HttpErrorResponse({ status, error: { code, message: { ar: 'x', en: 'x' }, details } });
+    expect(modeSwitchRefusal(err(422, 'mode_switch_refused', { why: 'cart_not_ready', failed: ['cart_api', 'nope'] }))).toEqual({ why: 'cart_not_ready', failed: ['cart_api'], count: null });
+    expect(modeSwitchRefusal(err(422, 'mode_switch_refused', { why: 'attempt_live', count: 2 }))).toEqual({ why: 'attempt_live', failed: [], count: 2 });
+    expect(modeSwitchRefusal(err(422, 'mode_switch_refused', { why: 'other' }))).toBeNull();
+    expect(modeSwitchRefusal(err(422, 'readiness_failed'))).toBeNull();
+    expect(billingAdminErrorKey(err(422, 'mode_switch_refused', { why: 'reference_live' }))).toBe('platform.settings.billing.mode.refused.reference_live');
+    expect(billingAdminErrorKey(err(409, 'order_state_conflict', { why: 'sibling_paid' }))).toBe('platform.billing.orders.why.late.sibling_paid');
+    expect(billingAdminErrorKey(err(409, 'order_state_conflict', { why: 'no_attempt' }))).toBe('platform.billing.orders.why.noAttempt');
+    expect(billingAdminErrorKey(err(409, 'order_state_conflict'))).toBe('platform.billing.errors.order_state_conflict');
+    expect(billingAdminErrorKey(err(409, 'payment_in_progress'))).toBe('platform.billing.errors.payment_in_progress');
+    expect(billingAdminErrorKey(err(409, 'invoice_state_conflict', { why: 'order_mirror' }))).toBe('platform.billing.errors.order_mirror');
+    expect(billingAdminErrorKey(err(409, 'checkout_blocked', { blockedBy: 'order_open' }))).toBe('platform.billing.errors.blocked.order_open');
+    const ready = (ok: boolean) => ({
+      environment: 'test', ready: ok, checkedAt: '', items: [{ key: 'cart_api', ok, required: false, detail: null }, { key: 'cart_methods', ok: true, required: false, detail: 'card' }],
+    }) as SaasBillingReadiness;
+    expect(cartReadiness(null)).toEqual({ known: false, ready: false, failed: [] });
+    expect(cartReadiness(ready(true))).toEqual({ known: true, ready: true, failed: [] });
+    expect(cartReadiness(ready(false))).toEqual({ known: true, ready: false, failed: ['cart_api'] });
+    expect(attemptStatusKey('awaiting_offline_payment')).toBe('platform.billing.orders.statuses.awaiting_offline_payment');
+    expect(attemptStatusKey('x y')).toBeNull();
+  });
+
+  it('«الطلبات» is a billing screen of its own', () => {
+    expect(BILLING_NAV.map((n) => n.key)).toEqual(['invoices', 'orders', 'payments', 'revenue', 'aging', 'reconciliation']);
+  });
+
+  it('every order action, step, status, refusal, finding and the mode switch\'s words exist in both languages', async () => {
+    const {
+      SAAS_ADMIN_ORDER_ACTIONS, SAAS_LATE_APPLY_BLOCKS, SAAS_ORDER_RECONCILE_FINDINGS, SAAS_MODE_SWITCH_REFUSALS, SAAS_ORDER_ATTEMPT_STATES, ODOO_INIT_STATUSES,
+      ODOO_PAYMENT_ATTEMPT_ERRORS, SAAS_BILLING_MODES,
+    } = await import('@ecms/shared');
+    const get = (o: unknown, path: string) => path.split('.').reduce<unknown>((x, k) => (x && typeof x === 'object' ? (x as Record<string, unknown>)[k] : undefined), o);
+    const keys = [
+      ...SAAS_ADMIN_ORDER_ACTIONS.flatMap((a) => [`billing.orders.actions.${a}`, `billing.orders.actions.${a}Hint`, `billing.orders.actions.${a}Short`]),
+      ...SAAS_LATE_APPLY_BLOCKS.map((b) => `billing.orders.why.late.${b}`), ...SAAS_ORDER_RECONCILE_FINDINGS.map((k) => `billing.reconcile.orderKinds.${k}`),
+      ...SAAS_MODE_SWITCH_REFUSALS.map((w) => `settings.billing.mode.refused.${w}`), ...SAAS_ORDER_ATTEMPT_STATES.map((s) => `billing.orders.attemptStates.${s}`),
+      ...ODOO_INIT_STATUSES.map((s) => `billing.orders.statuses.${s}`), ...ODOO_PAYMENT_ATTEMPT_ERRORS.map((s) => `billing.orders.statuses.${s}`),
+      ...['start', 'result', 'checking', 'reset'].map((s) => `billing.orders.steps.${s}`),
+      ...['notLive', 'noAttempt', 'moneyIn', 'paid', 'void', 'paymentInProgress'].map((w) => `billing.orders.why.${w}`),
+      ...SAAS_BILLING_MODES.flatMap((m) => [`settings.billing.mode.modes.${m}.name`, `settings.billing.mode.modes.${m}.hint`, `settings.billing.mode.confirm.${m}.title`,
+        `settings.billing.mode.confirm.${m}.message`, `settings.billing.mode.confirm.${m}.ok`, `settings.billing.mode.switched.${m}`]),
+      'billing.nav.orders', 'billing.aging.sources.invoice', 'billing.aging.sources.order', 'billing.cols.document', 'billing.errors.order_mirror',
+      'billing.errors.order_state_conflict', 'billing.errors.payment_in_progress', 'billing.errors.order_not_found', 'billing.issue.doneOrder',
+      'settings.billing.mode.force.title', 'settings.billing.mode.force.message', 'settings.billing.mode.force.ok',
+    ];
+    for (const lang of ['ar', 'en']) {
+      const texts = await platformTexts(lang);
+      for (const k of keys) expect(get(texts, k), `${lang}: platform.${k}`).toEqual(expect.any(String));
+    }
+  });
+});
+
+/** The platform scope's texts of one language (public/i18n/platform/<lang>.json). */
+async function platformTexts(lang: string): Promise<unknown> {
+  const { readFileSync } = await import('node:fs');
+  return JSON.parse(readFileSync(new URL(`../../../../../public/i18n/platform/${lang}.json`, import.meta.url), 'utf8'));
+}

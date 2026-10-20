@@ -4,7 +4,7 @@ import { TuiButton, TuiCalendar, TuiDropdown, TuiError, TuiIcon, TuiLabel, TuiRa
 import { TuiButtonLoading, TuiInputDate, TuiTextarea } from '@taiga-ui/kit';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
-import type { SaasAdminInvoiceActionResponse, SaasAdminIssueInvoiceRequest, SaasPeriod } from '@ecms/shared';
+import type { SaasAdminIssueInvoiceRequest, SaasAdminIssueResponse, SaasPeriod } from '@ecms/shared';
 import { Toast } from '../../../core/feedback/toast.service';
 import { I18nService } from '../../../core/i18n/i18n.service';
 import { dialogContext } from '../../../core/ui/dialogs';
@@ -25,7 +25,8 @@ const KINDS = ['initial', 'reactivation', 'manual'] as const;
  * «إصدار فاتورة» for a center (POST API.platform.billing.issue; `saas-invoice:manage`; docs/BILLING.md §5): the kind (first
  * period after founding → paid, a reactivation, a manual invoice), the period, an optional first day (default: the
  * kind's rule) and the required reason. The same refusals as a checkout (free plan, the test allowlist, billing off)
- * stay in the dialog. Resolves the API's answer (the new invoice's detail).
+ * stay in the dialog. Resolves the API's answer (the new invoice's detail — in cart mode the new ORDER's: no invoice
+ * exists before the payment, W2).
  */
 @Component({
   selector: 'ecms-issue-invoice-dialog',
@@ -61,8 +62,8 @@ const KINDS = ['initial', 'reactivation', 'manual'] as const;
       </div>
       <div class="field">
         <tui-textfield>
-          <label tuiLabel>{{ 'platform.billing.fields.reason' | transloco }}<span class="req" aria-hidden="true">*</span></label>
-          <textarea tuiTextarea formControlName="reason" [min]="2" [max]="5" [attr.maxlength]="reasonMax" dir="auto" [attr.data-testid]="TID.invoiceReason"></textarea>
+          <label tuiLabel [attr.for]="reasonId">{{ 'platform.billing.fields.reason' | transloco }}<span class="req" aria-hidden="true">*</span></label>
+          <textarea tuiTextarea formControlName="reason" [id]="reasonId" [min]="2" [max]="5" [attr.maxlength]="reasonMax" dir="auto" [attr.data-testid]="TID.invoiceReason"></textarea>
         </tui-textfield>
         @if (form.controls.reason.touched && form.controls.reason.invalid) { <tui-error [error]="'platform.billing.fields.reasonRequired' | transloco" /> }
       </div>
@@ -91,10 +92,12 @@ const KINDS = ['initial', 'reactivation', 'manual'] as const;
 })
 export class IssueInvoiceDialog {
   protected readonly TID = ADMIN_TID;
-  protected readonly ctx = dialogContext<IssueInvoiceData, SaasAdminInvoiceActionResponse>();
+  protected readonly ctx = dialogContext<IssueInvoiceData, SaasAdminIssueResponse>();
   protected readonly d = this.ctx.data;
   protected readonly kinds = KINDS;
   protected readonly periods: readonly SaasPeriod[] = ['month', 'year'];
+  /** the reason field's id (its label's `for`) */
+  protected readonly reasonId = `issue-reason-${Math.random().toString(36).slice(2, 9)}`;
   protected readonly reasonMax = BILLING_REASON_MAX;
   private api = inject(BillingApi);
   private toast = inject(Toast);

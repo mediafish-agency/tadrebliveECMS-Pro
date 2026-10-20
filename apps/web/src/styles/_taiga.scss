@@ -89,6 +89,13 @@
     color: var(--tui-text-primary);
   }
 
+  // Notification badges (the menu's counts): Taiga's negative status red (#ff4d4d) under white text is 3.3:1 — the
+  // brand red keeps the 4.5:1 a 14px count needs (axe color-contrast); [data-size] outweighs the component's :host
+  tui-badge-notification[data-size] {
+    background: var(--tui-background-accent-2);
+    color: var(--tui-text-primary-on-accent-2, #fff);
+  }
+
   // Stepper: step labels read as neutral text (Taiga paints inactive steps with the red link color);
   // the current step's number is the signal.
   [tuiStep][tuiAppearance][data-appearance='action'] {

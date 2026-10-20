@@ -350,6 +350,19 @@ export const TID = {
     paid: 'subscription-paid', notice: 'subscription-notice', checkoutCard: 'subscription-checkout-card', changePeriod: 'subscription-change-period',
     referenceNumber: 'subscription-reference-number', cancelReason: 'subscription-cancel-reason', blocked: 'subscription-blocked',
     cancelCard: 'subscription-cancel-card',
+    /* cart payments (C0; W1's pages features/subscription/cart/*) */
+    cart: {
+      continue: 'cart-continue', openOrder: 'cart-open-order', openOrderResume: 'cart-open-order-resume', openOrderChange: 'cart-open-order-change',
+      checkout: 'cart-checkout', amount: 'cart-amount', method: (code: string) => `cart-method-${code}`, methodNext: 'cart-method-next',
+      cardPage: 'cart-card-page', cardNumber: 'cart-card-number', cardExpiry: 'cart-card-expiry', cardCvv: 'cart-card-cvv', cardHolder: 'cart-card-holder',
+      cardBrand: 'cart-card-brand', cardError: (field: string) => `cart-card-error-${field}`, savedCard: (tokenId: number | string) => `cart-saved-card-${tokenId}`,
+      newCard: 'cart-new-card', saveNotice: 'cart-save-notice', needsCvv: 'cart-needs-cvv', pay: 'cart-pay', inProgress: 'cart-in-progress', refreshStatus: 'cart-refresh-status',
+      startOver: 'cart-start-over', startOverConfirm: 'cart-start-over-confirm',
+      referencePage: 'cart-reference-page', issueReference: 'cart-issue-reference', referenceNumber: 'cart-reference-number', referenceCopy: 'cart-reference-copy',
+      referenceExpiry: 'cart-reference-expiry', walletPage: 'cart-wallet-page', walletMode: (m: string) => `cart-wallet-mode-${m}`, walletPhone: 'cart-wallet-phone',
+      walletSend: 'cart-wallet-send', walletQr: 'cart-wallet-qr', myfawryPage: 'cart-myfawry-page', myfawryStart: 'cart-myfawry-start', myfawryOpen: 'cart-myfawry-open', myfawryQr: 'cart-myfawry-qr',
+      resultPage: 'cart-result-page', resultState: (s: string) => `cart-result-${s}`, retry: 'cart-retry', otherMethod: 'cart-other-method', invoicePdf: 'cart-invoice-pdf',
+    },
   },
   /** the /admin console (W1) */
   admin: {
@@ -395,6 +408,8 @@ export const TID = {
     billingNav: (key: string) => `admin-billing-nav-${key}`, invoiceAction: (action: string) => `admin-invoice-${action}`,
     invoiceReason: 'admin-invoice-reason', invoiceAmount: 'admin-invoice-amount', invoiceSubmit: 'admin-invoice-submit', invoiceOdoo: 'admin-invoice-odoo',
     issueInvoice: 'admin-issue-invoice', centerInvoices: 'admin-center-invoices', invoiceDetail: 'admin-invoice-detail',
+    /* cart payments (C0; W2): an order's detail and its actions */
+    orderDetail: 'admin-order-detail', orderAction: (action: string) => `admin-order-${action}`, centerOrders: 'admin-center-orders',
     revenue: 'admin-billing-revenue', aging: 'admin-billing-aging', reconciliation: 'admin-billing-reconciliation',
     readiness: 'admin-billing-readiness', readinessItem: (key: string) => `admin-readiness-${key}`,
     /* Phase 2 (A4): two-step verification of the signed-in staff member */

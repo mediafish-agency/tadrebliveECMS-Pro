@@ -12,11 +12,12 @@ import { PageHeader } from '../../core/ui/page-header';
 import { EmptyState } from '../../shared/ui/empty-state';
 import { BillingDetailsForm } from './billing-details.form';
 import { CenterBillingStore } from './billing.store';
-import { billingPanel, checkoutBlockKey, statusNotice } from './billing.view';
+import { billingPanel, checkoutBlockKey, checkoutOffer, liveOrder, statusNotice } from './billing.view';
 import { CheckoutCard } from './checkout.card';
 import { ConfirmingCard } from './confirming.card';
 import { InvoicesList } from './invoices.list';
 import { OpenInvoiceCard } from './open-invoice.card';
+import { OpenOrderCard } from './open-order.card';
 import { CONFIRM_PATIENCE, PaymentConfirmation } from './payment-confirmation';
 import { SubscriptionActions } from './subscription.actions';
 import { CenterSubscriptionStore } from './subscription.store';
@@ -33,13 +34,16 @@ import { SUBSCRIPTION_STATE_TONE, type SubscriptionFacts, canSubscribe, subscrip
  *    paying is not possible here — then «بيانات الفاتورة», the invoices with their PDF and «إلغاء الاشتراك».
  *  - The return page `?inv=<ref>` «جارٍ تأكيد الدفع…»: pulls until Odoo's answer settles it; paid → the boot is read
  *    again (and a lifted lock leaves the paywall for `/`).
+ *  - Cart mode (`billing.mode = cart`, docs/CART-PAYMENTS-PLAN.md §C): the checkout's «الاستمرار إلى الدفع» creates an
+ *    order and opens its method list (`subscription/checkout/<ref>`, cart/*), the live order shows as «لديك عملية دفع
+ *    قيد الانتظار» (open-order.card.ts). Invoice mode stays exactly as it was.
  * Every call is an @BillingAccess route (the paywall answers nothing else): no engine picker, no settings/me.
  */
 @Component({
   selector: 'ecms-subscription-page',
   imports: [
     TranslocoPipe, TuiBadge, TuiButton, TuiButtonLoading, TuiIcon, TuiSkeleton, TuiStatus, PageHeader, EmptyState, BillingDetailsForm, CheckoutCard,
-    ConfirmingCard, InvoicesList, OpenInvoiceCard, ...I18N_PIPES,
+    ConfirmingCard, InvoicesList, OpenInvoiceCard, OpenOrderCard, ...I18N_PIPES,
   ],
   providers: [provideTranslocoScope('subscription'), CenterBillingStore, SubscriptionActions],
   template: `
@@ -166,13 +170,17 @@ import { SUBSCRIPTION_STATE_TONE, type SubscriptionFacts, canSubscribe, subscrip
                                               (reload)="billing.reload()" />
                       @if (changing()) { <ecms-checkout-card class="enter" [view]="v" [billing]="b" [replaces]="b.openInvoice" /> }
                     }
+                    @case ('order') {
+                      <ecms-open-order-card [order]="openOrder(b)!" [billing]="b" (changePeriod)="changing.set(true)" />
+                      @if (changing()) { <ecms-checkout-card class="enter" [view]="v" [billing]="b" [replaces]="openOrder(b)" /> }
+                    }
                     @case ('blocked') {
-                      <section class="card blocked" [attr.data-testid]="TID.subscription.blocked" [attr.data-block]="b.checkout.blockedBy">
+                      <section class="card blocked" [attr.data-testid]="TID.subscription.blocked" [attr.data-block]="offer(b).blockedBy">
                         <header class="section-header">
                           <span class="section-icon"><tui-icon icon="@tui.message-circle" /></span>
                           <h2>{{ 'subscription.contactTitle' | transloco }}</h2>
                         </header>
-                        <p class="body">{{ blockKey(b.checkout.blockedBy) | transloco }}</p>
+                        <p class="body">{{ blockKey(offer(b).blockedBy) | transloco }}</p>
                         @if (contactHref(); as href) {
                           <a tuiButton appearance="secondary" iconStart="@tui.message-circle" [href]="href" target="_blank" rel="noopener noreferrer"
                              [attr.data-testid]="TID.subscription.contact">{{ 'subscription.contact' | transloco }}</a>
@@ -371,6 +379,8 @@ export class SubscriptionPage {
   /** a first «بيانات الفاتورة»: the center's Arabic name and the owner's mobile */
   readonly defaults = computed(() => ({ legalName: this.ctx.displayName().ar ?? '', phone: normalizeEgMobile(this.auth.user()?.login ?? null) }));
   protected readonly blockKey = checkoutBlockKey;
+  protected readonly offer = checkoutOffer;
+  protected readonly openOrder = liveOrder;
 
   constructor() {
     effect(() => {
@@ -380,10 +390,11 @@ export class SubscriptionPage {
     effect(() => {
       if (this.billingOn()) untracked(() => void this.billing.reload());
     });
-    // the open invoice changed (a new checkout, a payment): the period-change panel closes
+    // the open invoice / order changed (a new checkout, a payment): the period-change panel closes
     let openRef: string | null = null;
     effect(() => {
-      const ref = this.billing.view()?.openInvoice?.ref ?? null;
+      const b = this.billing.view();
+      const ref = b?.openInvoice?.ref ?? liveOrder(b)?.ref ?? null;
       untracked(() => {
         if (ref === openRef) return;
         openRef = ref;

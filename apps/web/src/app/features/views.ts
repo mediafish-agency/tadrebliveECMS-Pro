@@ -23,6 +23,8 @@ export const FORM_OVERRIDES: Record<string, () => Promise<Type<unknown>>> = {
   lead: () => import('./admin/leads/lead.page').then((m) => m.LeadPage),
   /** «فاتورة اشتراك» (W4): the invoice detail with its Odoo mirror, payments, events, ops and the console actions */
   'saas-invoice': () => import('./admin/billing/invoice-detail.page').then((m) => m.InvoiceDetailPage),
+  /** «طلب اشتراك» (cart payments, W2): the order with its Odoo mirror, attempts, mirror invoice, events, ops and actions */
+  'saas-order': () => import('./admin/billing/order-detail.page').then((m) => m.OrderDetailPage),
   student: () => import('./students/student-form').then((m) => m.StudentForm),
   group: () => import('./groups/group-form').then((m) => m.GroupForm),
   'lms-subscription': () => import('./lms/lms-subscription-form').then((m) => m.LmsSubscriptionForm),

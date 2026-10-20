@@ -17,9 +17,12 @@ import { DESKTOP_DOWNLOADS_ENABLED } from './menu';
   imports: [RouterLink, TranslocoPipe, TuiAvatar, TuiCell, TuiDataList, TuiDropdown, TuiIcon, TuiTitle, LoginPipe],
   template: `
     <button type="button" class="trigger" [tuiDropdown]="menu" [(tuiDropdownOpen)]="open" tuiDropdownAlign="end"
-            [attr.data-testid]="TID.shell.userMenu" [attr.aria-label]="'shell.userMenu' | transloco" [class.open]="open()">
+            [attr.data-testid]="TID.shell.userMenu" [class.open]="open()">
       <span tuiAvatar size="s" class="avatar" aria-hidden="true">{{ initials() }}</span>
+      <!-- its name is what it shows (the person's name), then «حسابي» for a screen reader (WCAG 2.5.3: no aria-label
+           that leaves the visible name out; on a phone the name is hidden and «حسابي» alone remains) -->
       <span class="name">{{ user()?.name }}</span>
+      <span class="sr-only">{{ 'shell.userMenu' | transloco }}</span>
       <tui-icon icon="@tui.chevron-down" class="chev" />
     </button>
     <ng-template #menu>

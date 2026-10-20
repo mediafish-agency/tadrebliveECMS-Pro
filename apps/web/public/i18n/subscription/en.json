@@ -68,6 +68,8 @@
     "dismiss": "Hide",
     "trialEndedUntil": "The trial has ended. Subscribe before the end of {{date}} to keep going without a break.",
     "pastDueUntil": "The renewal of the center's subscription is not paid yet. Pay it before the end of {{date}} to keep going without a break.",
+    "pastDueCartUntil": "The renewal of the center's subscription is not paid yet. Pay it before the end of {{date}} to keep going without a break.",
+    "pastDueOrderUntil": "The renewal of the center's subscription is not paid yet: order {{number}}, {{amount}}. Pay it before the end of {{date}} to keep going without a break.",
     "graceOver": "The grace period of the center's subscription is over. Pay now so the center does not become read-only.",
     "readOnlyUntil": "The center is read-only: data can be viewed and exported, not changed. Pay the center's subscription before the end of {{date}} so the center is not locked.",
     "cancelled": "The center's subscription was cancelled and the center is read-only now.",
@@ -101,7 +103,13 @@
     "lockedNoDate": "The center is locked because its subscription is unpaid; your data is kept. Pay now to reopen it at once.",
     "ended": "The center's subscription has ended. Pay the center's subscription to activate it again.",
     "trialInvoice": "The trial ends at the end of {{date}}. Pay the invoice below to keep going without a break; the paid period starts when the trial ends.",
-    "trialEndedInvoice": "The trial has ended, and your center keeps every feature until the end of {{date}}. Pay the invoice below before then, or the center may become read-only."
+    "trialEndedInvoice": "The trial has ended, and your center keeps every feature until the end of {{date}}. Pay the invoice below before then, or the center may become read-only.",
+    "trialOrder": "The trial ends at the end of {{date}}. Complete the payment below to keep going without a break; the paid period starts when the trial ends.",
+    "trialEndedOrder": "The trial has ended, and your center keeps every feature until the end of {{date}}. Complete the payment below before then, or the center may become read-only.",
+    "activeCart": "The center's subscription is active until the end of {{date}}. The renewal can be paid from this page before the period ends.",
+    "pastDueCart": "The paid period ended on {{periodEnd}} and the renewal is not paid yet. Your center keeps every feature until the end of {{date}}; pay before then, or the center may become read-only.",
+    "pastDueNoDateCart": "The renewal of the center's subscription is not paid yet. Pay now to keep going without a break.",
+    "renewalOrder": "The renewal of the center's subscription is ready to pay. Due date: {{due}}."
   },
   "nextPeriod": "The billing period changes to “{{period}}” at the renewal.",
   "testEnvironment": "Test environment",
@@ -268,7 +276,8 @@
     "plan_not_billable": "Your center's plan is not invoiced. Contact us to change the plan.",
     "price_not_set": "The plan's prices are not set yet. Contact us to activate the center's subscription.",
     "details_required": "Please enter the billing details first.",
-    "invoice_open": "An invoice of your center is being issued or paid. Refresh the page in a moment."
+    "invoice_open": "An invoice of your center is being issued or paid. Refresh the page in a moment.",
+    "order_open": "Your center has an open payment order. Complete the payment or refresh the page in a moment."
   },
   "errors": {
     "generic": "That did not work. Please try again.",
@@ -284,7 +293,8 @@
       "plan_not_billable": "Your center's plan is not invoiced.",
       "price_not_set": "The plan's prices are not set yet. Please contact us.",
       "details_required": "Please enter the billing details first.",
-      "invoice_open": "Your center has an open invoice. The page was refreshed."
+      "invoice_open": "Your center has an open invoice. The page was refreshed.",
+      "order_open": "Your center has an open payment order. The page was refreshed."
     },
     "invoice_not_found": "Invoice not found",
     "invoice_not_payable": "This invoice cannot be paid online right now.",
@@ -305,6 +315,197 @@
       "no_paid_period": "There is no running paid period to cancel.",
       "already_cancelled": "The paid period has ended, so the subscription cannot be kept now. Please subscribe again.",
       "free_plan": "The founding centers' subscription is free and is not cancelled here."
+    }
+  },
+  "cart": {
+    "continue": "Continue to payment",
+    "hint": "Choose the billing period and complete the invoice details, then choose how to pay in the next step.",
+    "amount": "Amount due",
+    "orderNumber": "Order number",
+    "backToSubscription": "Back to the center subscription",
+    "changeMethod": "Change payment method",
+    "missingHint": "Check the link, or open the center subscription page from the menu.",
+    "loadFailed": "We could not load the order",
+    "refreshStatus": "Refresh status",
+    "stillWaiting": "The payment is not confirmed yet. If you completed it, the center's subscription is activated automatically within minutes; refresh the status in a moment.",
+    "otherLive": "A payment is pending (payment method: {{method}}). Continue it from its page, or start over to choose another method.",
+    "testEnvironmentHint": "This order is in the test environment: no real money is collected.",
+    "brands": {
+      "visa": "Visa",
+      "mastercard": "Mastercard",
+      "meeza": "Meeza",
+      "amex": "American Express"
+    },
+    "checkout": {
+      "title": "Choose a payment method",
+      "choose": "Payment method",
+      "hint": "You pay through Fawry without leaving ECMS Pro; the center's subscription is activated as soon as the payment is confirmed.",
+      "lines": {
+        "card": "Visa, Mastercard or Meeza, confirmed at once.",
+        "pay_at_fawry": "Get a reference number and pay cash at any Fawry outlet.",
+        "wallet": "Vodafone Cash and other wallets: approve the request in your wallet app, or scan a QR code.",
+        "myfawry": "Pay in the myFawry app on your phone, or scan a QR code."
+      },
+      "next": "Continue",
+      "secure": "Payments are processed securely by Fawry; ECMS Pro never stores your card details.",
+      "noMethods": "No payment method is available for this order right now. Try again in a moment or contact us.",
+      "notPayable": "This order cannot be paid right now. Reload the page in a moment or contact us.",
+      "liveHint": "Payment method: {{method}}. Complete the payment, or start over to choose another method."
+    },
+    "openOrder": {
+      "title": "Center subscription order",
+      "titleRenewal": "Center subscription renewal",
+      "inProgress": "You have a pending payment",
+      "pendingBadge": "Pending",
+      "dueBadge": "Awaiting payment",
+      "method": "Payment method",
+      "referenceBody": "Pay this reference number at any Fawry outlet before it expires. The center's subscription is activated automatically once paid.",
+      "liveBody": "A payment was started (payment method: {{method}}) and we are waiting for its confirmation. Do not pay again.",
+      "resume": "Continue",
+      "change": "Change payment method"
+    },
+    "startOver": {
+      "button": "Start over",
+      "title": "Start over",
+      "reference": "The current reference number will be cancelled at Fawry and can no longer be paid. If you already paid it at a Fawry outlet, do not start over. Do you want to continue?",
+      "attempt": "The current payment will be cancelled at Fawry. If you already completed it, wait for its confirmation instead. Do you want to continue?",
+      "confirm": "Start over",
+      "keep": "Go back",
+      "done": "The payment was cancelled. Choose a payment method.",
+      "pending": "The payment is not cancelled yet. Refresh the status in a moment."
+    },
+    "card": {
+      "title": "Pay by card",
+      "saved": "Saved cards",
+      "newCard": "Use a new card",
+      "number": "Card number",
+      "expiry": "Expiry date",
+      "expiryHint": "Month/year, as printed on the card",
+      "cvv": "Security code (CVV)",
+      "cvvHint": "The three digits on the back of the card",
+      "holder": "Name on card",
+      "holderHint": "Optional, in Latin letters as printed on the card",
+      "saveNotice": "The card is saved securely with Fawry for later use.",
+      "threeDs": "Your bank may ask you to confirm the payment (3D Secure) after you press pay.",
+      "pay": "Pay {{amount}}",
+      "needsCvv": "Your card was verified and saved, but the payment still needs its security code (CVV). Enter it to finish — your bank will not ask you to confirm again.",
+      "liveTitle": "A card payment is being verified",
+      "liveBody": "If you completed the check on your bank's page, the payment shows here in a moment. Do not pay again.",
+      "liveLate": "The payment is not confirmed yet. If you completed the check on your bank's page, refresh the status in a moment; if you did not, cancel the attempt and start over.",
+      "cancelAttempt": "Cancel the attempt and start over",
+      "toBank": "Opening your bank's verification page…",
+      "toBankBody": "Complete the check on your bank's page; you will come back to ECMS Pro automatically.",
+      "errors": {
+        "number": "The card number is not valid",
+        "numberRequired": "Enter the card number",
+        "expiry": "The expiry date is not valid. Enter it as MM/YY.",
+        "expiryRequired": "Enter the expiry date",
+        "expiryPast": "This card has expired or expires this month. Use another card.",
+        "cvv": "The security code is not valid",
+        "cvvRequired": "Enter the security code (CVV)"
+      }
+    },
+    "reference": {
+      "title": "Pay at a Fawry outlet",
+      "introTitle": "Pay cash at any Fawry outlet",
+      "introHint": "You get a reference number, valid for a limited time, to pay at any Fawry outlet or in the myFawry app.",
+      "introStep1": "Press “Issue reference number”.",
+      "issue": "Issue reference number",
+      "issueAgain": "Issue a new reference number",
+      "number": "Reference number",
+      "validUntilLabel": "Valid until",
+      "left": "Time left: {{time}}",
+      "soon": "The reference number expires soon. Pay it now, or start over to issue another one.",
+      "expired": "Expired",
+      "expiredBefore": "The previous reference number expired unpaid. You can issue a new one.",
+      "howTitle": "How to pay",
+      "step1": "Go to any Fawry outlet, or open the myFawry app.",
+      "step2": "Give the reference number and pay the amount due.",
+      "step3": "The center's subscription is activated automatically once paid.",
+      "closeSafe": "You can close this page; the center's subscription is activated automatically once you pay.",
+      "done": "Done",
+      "waiting": "Issuing the reference number…"
+    },
+    "wallet": {
+      "title": "Pay with a mobile wallet",
+      "modes": {
+        "r2p": "Approve on my phone",
+        "qr": "QR code"
+      },
+      "r2pHint": "Enter the mobile number registered with your wallet (Vodafone Cash, Etisalat Cash, Orange Cash, WE Pay or another); you will get a payment request to approve in your wallet app.",
+      "phone": "Wallet number",
+      "phoneHint": "The mobile number registered with the wallet, e.g. 01012345678",
+      "phoneRequired": "Enter the wallet number",
+      "phoneInvalid": "The wallet number is not valid",
+      "send": "Send payment request",
+      "qrIntro": "Show a QR code and scan it with the wallet app on your phone to pay.",
+      "showQr": "Show QR code",
+      "scanTitle": "Scan the code with your wallet app",
+      "scanHint": "Open the wallet app on your phone, choose to pay by QR code, then scan this code.",
+      "qrAlt": "QR code to pay with a mobile wallet",
+      "approveTitle": "Open your wallet app and approve the payment request",
+      "approveHint": "We sent a payment request to your wallet. Approve it in the wallet app, and the center's subscription is activated automatically.",
+      "waiting": "Waiting for the wallet to confirm the payment…"
+    },
+    "myfawry": {
+      "title": "Pay with myFawry",
+      "introTitle": "Pay in the myFawry app",
+      "introHint": "You get a payment request to open in the myFawry app on your phone, or to scan as a QR code.",
+      "start": "Pay with myFawry",
+      "openTitle": "Complete the payment in myFawry",
+      "openHint": "Open the myFawry app on your phone and confirm the payment.",
+      "open": "Open the myFawry app",
+      "qrHint": "Scan this code with the myFawry app on your phone to pay.",
+      "qrAlt": "QR code to pay with myFawry",
+      "waiting": "Waiting for myFawry to confirm the payment…",
+      "qrHintPhone": "Or scan this code with the myFawry app on another phone."
+    },
+    "result": {
+      "title": "Payment result",
+      "pendingBody": "We are checking the payment with Fawry and the accounting system. This can take a minute; do not pay again.",
+      "lateBody": "If you completed the payment, the center's subscription is activated automatically within minutes — there is no need to pay again. Refresh the status in a moment.",
+      "invoiceSoon": "The invoice will be ready in a moment.",
+      "failedTitle": "The payment did not go through",
+      "retry": "Try again",
+      "otherMethod": "Choose another payment method",
+      "closed": {
+        "cancelled": "The payment order was cancelled",
+        "expired": "The payment order expired",
+        "failed": "The payment order could not be completed"
+      },
+      "closedBody": "You can start a new payment from the center subscription page."
+    },
+    "reasons": {
+      "declined": "The bank declined the payment. Check the card details or use another card.",
+      "card_rejected": "The card was rejected. Use another card or another payment method.",
+      "three_ds_failed": "The bank's verification (3D Secure) was not completed. Please try again.",
+      "card_saved_needs_cvv": "The card was saved; the payment needs its security code (CVV).",
+      "expired": "The payment expired before it was completed.",
+      "cancelled": "The payment was cancelled.",
+      "provider_error": "We could not reach Fawry. Try again in a moment.",
+      "unknown": "The payment could not be completed. Try again or choose another payment method."
+    },
+    "errors": {
+      "card_invalid": "The card details are not valid. Check them and try again.",
+      "payment_declined": "The payment was declined. Check the details or use another payment method.",
+      "declined": {
+        "declined": "The bank declined the payment. Check the card details or use another card.",
+        "card_rejected": "The card was rejected. Use another card or another payment method.",
+        "three_ds_failed": "The bank's verification (3D Secure) was not completed. Please try again."
+      },
+      "token_not_found": "The saved card is no longer available. Choose another card or use a new one.",
+      "payment_in_progress": "A payment is being checked on this order. Wait for its result or start over.",
+      "order_paid": "This order is already paid.",
+      "order_not_payable": "This order cannot be paid right now; the page was refreshed.",
+      "order_state_conflict": "The order changed meanwhile; the page was refreshed.",
+      "order_closed": "This order is closed; the page was refreshed.",
+      "method_unavailable": "This payment method is not available right now. Choose another one.",
+      "too_many_attempts": "Too many payment attempts. Try again in an hour.",
+      "order_not_found": "Order not found",
+      "cart_mode_off": "This payment flow is not available right now."
+    },
+    "change": {
+      "message": "The current payment order will be cancelled and a new one created for the “{{period}}” period. Do you want to continue?"
     }
   }
 }

@@ -135,7 +135,10 @@ describe.skipIf(!up)('platform migration 0002_sales_cms (integration)', () => {
     const stored = Object.fromEntries(rows.map((r) => [r.key, r.value])) as Record<string, unknown>;
     expect(PLATFORM_SETTINGS_SCHEMAS.analytics.parse(stored['analytics'])).toEqual(seeded.analytics);
     const { ga4Id, pixelId, ga4Enabled, metaEnabled } = seeded.analytics;
-    expect(stored).toEqual({ ...seeded, analytics: { ga4Id, pixelId, ga4Enabled, metaEnabled } });
+    // cart payments (C0): `billing.mode` has a zod default too (`invoice`): the 0002 row lacks it and parses to it
+    expect(PLATFORM_SETTINGS_SCHEMAS.billing.parse(stored['billing'])).toEqual(seeded.billing);
+    const { mode: _billingModeAddedLater, ...billing0002 } = seeded.billing;
+    expect(stored).toEqual({ ...seeded, analytics: { ga4Id, pixelId, ga4Enabled, metaEnabled }, billing: billing0002 });
     for (const r of rows) expect(PLATFORM_SETTINGS_SCHEMAS[r.key].safeParse(r.value).success, r.key).toBe(true);
     expect(await q(`select role, totp_enabled from platform_admins`)).toEqual([{ role: 'owner', totp_enabled: false }]);
     expect(await q(`select slug, access, source, plan from tenants order by slug`)).toEqual([

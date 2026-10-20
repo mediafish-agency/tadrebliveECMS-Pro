@@ -1,0 +1,208 @@
+/**
+ * SaasOrderIssuer (commerce/billing/contracts.ts; SAAS_ORDER_ISSUER) — every ORDER of cart mode is stored here, in the
+ * CALLER's platform transaction (docs/CART-PAYMENTS-PLAN.md §B.3):
+ *
+ * offer() refuses what the invoice checkout refuses (issuer.ts): free_plan, billing_disabled (billing off or the kill
+ * switch), not_test_tenant, no_price, exists (another live order of the subscription in this environment, a non-void
+ * one for that period start, or an invoice-mode invoice open — or paid — for it: `orderId` / `invoiceId` name it). It
+ * inserts a DRAFT (its number from billing_order_no_seq, its ref and the invoice ref Odoo will use at payment) and
+ * NOTHING else: a renewal makes no Odoo call. `create_order` is queued by ensureCreateOp() when the owner opens the
+ * checkout (B2) or a console offer wants it sent (B4); the worker sends it after the customer / product upserts.
+ *
+ * void() — an unpaid order: a draft whose create_order was never sent is cancelled locally (the op withdrawn); a live
+ * attempt still starting, or with an unexpired reference → `payment_pending` (the void sweep tries again); otherwise a
+ * cancel_order op (Odoo cancels at Fawry first; the local state follows its reply / a pull). `paid` → apply it instead.
+ */
+import { Injectable } from '@nestjs/common';
+import { SAAS_ORDER_LIMITS, addDays, cairoToday, saasOrderNumber, type OdooEnvironment, type SaasOrderCancelReason } from '@ecms/shared';
+import { eq, sql } from 'drizzle-orm';
+import { env, isProd } from '../../../config/env.js';
+import { findPgError } from '../../../core/http/error-mapping.js';
+import { primaryDomainFor, publicUrl } from '../../../core/tenancy/host.js';
+import { saasPlanPrices, saasSubscriptions, tenants } from '../../../db/platform.schema.js';
+import type { PlatformConn } from '../../../db/types.js';
+import { afterCommit } from '../../../modules/notifications/bus.js';
+import { planById } from '../../plans/plans.service.js';
+import { billingEnabled, writeEvent } from '../../subscriptions/subscriptions.service.js';
+import { recordEvent } from '../apply.js';
+import { BillingWorker } from '../billing-worker.js';
+import type { OfferOrderRequest, OfferOrderResult, SaasOrderIssuer, VoidOrderResult } from '../contracts.js';
+import { customerForIssue } from '../customers.js';
+import { currentBillingEnv, tenantAllowedIn } from '../deployment.js';
+import { IssueError, actorOf, invoiceDescription } from '../issuer.js';
+import { ensureOp, requeueOp } from '../ops.js';
+import { yearOf } from '../period.js';
+import { ensureProductOp } from '../products.js';
+import { SinkResolver } from '../sink.js';
+import { applyOrderVoided } from './order-apply.js';
+import { cancelOrderOpKey, createOrderOpKey } from './order-keys.js';
+import { lockOrder, type OrderRow } from './order-rows.js';
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** The page the payer comes back to after a Fawry 3DS page: `https://<slug>.<base>/admin/subscription/result/<order ref>`. */
+export function orderReturnUrlFor(slug: string, ref: string): string {
+  return `${publicUrl(primaryDomainFor(slug, env().TENANT_BASE_DOMAIN), isProd(), env().DEV_WEB_PORT)}/admin/subscription/result/${ref}`;
+}
+
+/** 23:59:59 Cairo of `date` as an ISO 8601 UTC instant (Egypt's offset of that day, summer time included). */
+export function cairoEndOfDayIso(date: string): string {
+  const [y, m, d] = date.split('-').map(Number) as [number, number, number];
+  const noon = new Date(Date.UTC(y, m - 1, d, 12));
+  const name = new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', timeZoneName: 'shortOffset' }).formatToParts(noon).find((p) => p.type === 'timeZoneName')?.value ?? 'GMT+2';
+  const off = /GMT([+-]\d{1,2})(?::(\d{2}))?/.exec(name);
+  const offsetMin = off ? Number(off[1]) * 60 + Math.sign(Number(off[1])) * Number(off[2] ?? 0) : 120;
+  return new Date(Date.UTC(y, m - 1, d, 23, 59, 59) - offsetMin * 60_000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+}
+
+/** The backstop Odoo expires an order at: the end of the Cairo day `due + 90 days` (SAAS_ORDER_LIMITS.orderExpiryDays). */
+export const orderExpiresAt = (dueDate: string): string => cairoEndOfDayIso(addDays(dueDate, SAAS_ORDER_LIMITS.orderExpiryDays));
+
+@Injectable()
+export class SaasOrderIssuerService implements SaasOrderIssuer {
+  constructor(
+    private readonly worker: BillingWorker,
+    private readonly sinks: SinkResolver,
+  ) {}
+
+  async offer(r: OfferOrderRequest, tx: PlatformConn): Promise<OfferOrderResult> {
+    if (![r.periodStart, r.periodEnd, r.dueDate].every((d) => DATE_RE.test(d)) || r.periodEnd < r.periodStart) throw new IssueError('invalid_dates');
+    const environment = currentBillingEnv();
+    const [sub] = await tx.select().from(saasSubscriptions).where(eq(saasSubscriptions.id, r.subscriptionId)).for('update');
+    if (!sub) throw new IssueError('subscription_not_found');
+    const plan = await planById(sub.planId, tx);
+    // a free (founding) subscription is never offered a payment, whatever asked
+    if (!plan || sub.billingMode === 'free' || !plan.billable) return { ok: false, reason: 'free_plan' };
+    if (!(await billingEnabled(tx))) return { ok: false, reason: 'billing_disabled' };
+    if (!(await tenantAllowedIn(environment, sub.tenantId, tx))) return { ok: false, reason: 'not_test_tenant' };
+    const [price] = await tx.select().from(saasPlanPrices).where(eq(saasPlanPrices.id, r.priceId)).limit(1);
+    if (!price || price.planId !== sub.planId || !(price.amountGross > 0)) return { ok: false, reason: 'no_price' };
+
+    // the live order of the subscription, a non-void one for that period, or an invoice-mode invoice open / paid for it
+    const ex = await tx.execute(sql`
+      select id from billing_orders
+       where environment = ${environment} and subscription_id = ${sub.id}
+         and (state in ('draft', 'awaiting_payment', 'pending') or (period_start = ${r.periodStart}::date and state not in ('cancelled', 'expired', 'failed')))
+       order by id limit 1`);
+    const existing = (ex.rows[0] as { id?: number } | undefined)?.id;
+    if (existing) return { ok: false, reason: 'exists', orderId: Number(existing) };
+    const inv = await tx.execute(sql`
+      select id from billing_invoices
+       where environment = ${environment} and subscription_id = ${sub.id} and order_id is null
+         and (state in ('pending', 'open') or (period_start = ${r.periodStart}::date and state = 'paid'))
+       order by id limit 1`);
+    const invoiceId = (inv.rows[0] as { id?: number } | undefined)?.id;
+    if (invoiceId) return { ok: false, reason: 'exists', invoiceId: Number(invoiceId) };
+
+    // the customer must be usable before anything is offered (its upsert is queued with the create, not now)
+    const customer = await customerForIssue(tx, sub.tenantId, environment);
+    if (!customer) throw new IssueError('details_required');
+
+    let inserted: { id: number; ref: string } | null;
+    try {
+      inserted = await tx.transaction(async (sp) => {
+        const seq = await sp.execute(sql`select nextval('billing_order_no_seq')::int as n`);
+        // the year of the offer (Cairo)
+        const number = saasOrderNumber(yearOf(cairoToday()), Number((seq.rows[0] as { n: number }).n));
+        const ins = await sp.execute(sql`
+          insert into billing_orders (number, tenant_id, subscription_id, environment, kind, plan_id, price_id, period, period_start, period_end, due_date,
+            expected_gross, currency, state, expires_at, created_by)
+          values (${number}, ${sub.tenantId}, ${sub.id}, ${environment}, ${r.kind}, ${plan.id}, ${price.id}, ${price.period}, ${r.periodStart}::date,
+            ${r.periodEnd}::date, ${r.dueDate}::date, ${price.amountGross}, 'EGP', 'draft', ${orderExpiresAt(r.dueDate)}, ${r.actor.slice(0, 64)})
+          returning id, ref::text as ref`);
+        const row = ins.rows[0] as { id: number; ref: string };
+        await recordEvent(sp as unknown as PlatformConn, { source: 'admin', type: 'offer', environment, invoiceRef: null, orderRef: row.ref, outcome: `${r.kind}:${r.actor.split(':')[0]}` });
+        await writeEvent(sp as unknown as PlatformConn, sub, {
+          kind: 'note', from: sub.state, to: sub.state, actor: actorOf(r.actor), reason: 'order_offered',
+          details: { orderId: Number(row.id), number, kind: r.kind, period: price.period, periodStart: r.periodStart, periodEnd: r.periodEnd, amountGross: price.amountGross, environment },
+        });
+        return { id: Number(row.id), ref: row.ref };
+      });
+    } catch (e) {
+      if (findPgError(e)?.code !== '23505') throw e;
+      inserted = null;
+    }
+    if (!inserted) {
+      const again = await tx.execute(sql`select id from billing_orders where environment = ${environment} and subscription_id = ${sub.id}
+        and state in ('draft', 'awaiting_payment', 'pending') order by id limit 1`);
+      return { ok: false, reason: 'exists', orderId: Number((again.rows[0] as { id?: number } | undefined)?.id ?? 0) || undefined };
+    }
+    return { ok: true, orderId: inserted.id, ref: inserted.ref };
+  }
+
+  /**
+   * Queue the create_order of a draft (and the customer / product upserts it needs) — idempotent: the same key every
+   * time (`create_order-<ref>-1`). Returns the op ids in the order they must run (customer, product, create).
+   */
+  async ensureCreateOp(tx: PlatformConn, o: OrderRow): Promise<number[]> {
+    const environment = o.environment as OdooEnvironment;
+    const customer = await customerForIssue(tx, o.tenantId, environment);
+    if (!customer) throw new IssueError('details_required');
+    const plan = (await planById(o.planId, tx))!;
+    const [price] = await tx.select().from(saasPlanPrices).where(eq(saasPlanPrices.id, o.priceId)).limit(1);
+    const productCode = await ensureProductOp(tx, environment, plan, price!);
+    const [tenant] = await tx.select({ slug: tenants.slug }).from(tenants).where(eq(tenants.id, o.tenantId)).limit(1);
+    const key = createOrderOpKey(environment, o.ref);
+    const { row } = await ensureOp(tx, {
+      kind: 'create_order', environment, subjectRef: o.ref, opKey: key, tenantId: o.tenantId, orderId: o.id,
+      params: {
+        idempotency_key: key, ecms_order_ref: o.ref, ecms_invoice_ref: o.invoiceRef, order_name: o.number, customer_ref: customer.ecmsRef, product_code: productCode,
+        description: invoiceDescription(o.periodStart, o.periodEnd), price_gross: o.expectedGross, period: o.period, period_start: o.periodStart,
+        period_end: o.periodEnd, due_date: o.dueDate, expires_at: o.expiresAt ? o.expiresAt.toISOString().replace(/\.\d{3}Z$/, 'Z') : orderExpiresAt(o.dueDate),
+        return_url: orderReturnUrlFor(tenant!.slug, o.ref), lang: customer.lang,
+      },
+    });
+    const deps = await tx.execute(sql`
+      select id from billing_ops where environment = ${environment} and state in ('pending', 'in_flight', 'in_doubt')
+        and ((kind = 'upsert_customer' and tenant_id = ${o.tenantId}) or (kind = 'upsert_product' and subject_ref = ${productCode}))
+      order by case kind when 'upsert_customer' then 0 else 1 end, id`);
+    afterCommit(() => this.worker.wake());
+    return [...(deps.rows as { id: number }[]).map((x) => Number(x.id)), row.id];
+  }
+
+  async void(orderId: number, reason: SaasOrderCancelReason, actor: string, tx: PlatformConn): Promise<VoidOrderResult> {
+    const o = await lockOrder(tx, orderId);
+    if (!o) throw new Error(`order ${orderId} not found`);
+    if (o.state === 'paid') return 'paid';
+    if (o.state === 'cancelled' || o.state === 'expired' || o.state === 'failed') return 'already_void';
+    const deps = { sink: this.sinks };
+    // an order of an environment this deployment no longer talks to (the switch normally voided it at boot)
+    if (o.environment !== currentBillingEnv()) {
+      await applyOrderVoided(tx, o, 'cancelled', reason, deps, { source: 'admin', eventType: 'void', local: true });
+      return 'queued';
+    }
+    const a = o.attempt;
+    // starting (in flight), the money in but not booked yet (O2), or a reference that may still be paid
+    if (a && (a.state === 'starting' || a.state === 'done' || ((a.state === 'pending' || a.state === 'draft') && a.reference && a.expires_at && Date.parse(a.expires_at) > Date.now()))) {
+      return 'payment_pending';
+    }
+    if (o.state === 'draft') {
+      // never sent to Odoo yet: nothing exists there, so the void is local (the create withdrawn before any attempt). An
+      // attempt that got no answer always leaves `last_error`; a deferral before sending never does
+      const create = await tx.execute(sql`select id, state, attempts, last_error from billing_ops where order_id = ${o.id} and kind = 'create_order' order by id desc limit 1`);
+      const c = create.rows[0] as { id: number; state: string; attempts: number; last_error: string | null } | undefined;
+      let neverSent = !c || (c.state === 'pending' && Number(c.attempts) === 0 && c.last_error === null) || c.state === 'failed';
+      if (neverSent && c?.state === 'pending') {
+        // withdrawn only while still unclaimed: the worker claims without the order lock (state in_flight, attempts + 1),
+        // so a create it took meanwhile may be on its way to Odoo — then the order is cancelled there instead (below)
+        const w = await tx.execute(sql`update billing_ops set state = 'failed', last_error = 'voided_before_send', updated_at = now()
+          where id = ${c.id} and state = 'pending' and attempts = 0 and last_error is null returning id`);
+        neverSent = !!w.rowCount;
+      }
+      if (neverSent) {
+        await applyOrderVoided(tx, o, 'cancelled', reason, deps, { source: 'admin', eventType: 'void', local: true });
+        return 'queued';
+      }
+    }
+    const key = cancelOrderOpKey(o.environment, o.ref);
+    const { row, created } = await ensureOp(tx, {
+      kind: 'cancel_order', environment: o.environment, subjectRef: o.ref, opKey: key, tenantId: o.tenantId, orderId: o.id,
+      params: { idempotency_key: key, ecms_order_ref: o.ref, reason },
+    });
+    // a cancel Odoo refused earlier (Fawry refused then) runs again under its key and first reason (same params)
+    if (!created && (row.state === 'failed' || row.state === 'dead')) await requeueOp(tx, row.id);
+    await recordEvent(tx, { source: 'admin', type: 'void_requested', environment: o.environment, invoiceRef: o.invoiceRef, orderRef: o.ref, outcome: `${reason}:${actor.split(':')[0]}` });
+    afterCommit(() => this.worker.wake());
+    return 'queued';
+  }
+}

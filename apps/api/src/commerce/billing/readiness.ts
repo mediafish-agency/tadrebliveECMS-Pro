@@ -18,12 +18,19 @@
  *                       (`platform_admins.totp_enabled`, A4); the detail counts who has not
  *   clock_skew          |Odoo's clock − ours| ≤ 120 s (callbacks are refused beyond ±300 s)
  *   callback_seen       a signed callback has arrived (informative until the first payment)
+ *   cart_api            cart payments: get_config.cart says the cart addon answers (`available`)
+ *   cart_methods        cart payments: at least one method in get_config.cart.methods — what list_payment_methods
+ *                       offers (Odoo leaves out express_checkout providers and, in production, providers not enabled)
+ * In invoice mode (`billing.mode`) the two cart items are informative and `portal_payment` is required (Phase 2 as
+ * before); in cart mode the cart items are required and `portal_payment` is informative (the owner never pays on
+ * Odoo's portal page). B4's mode switch (invoice → cart) needs both cart items green.
  */
 import { Injectable } from '@nestjs/common';
 import { TOTP_REQUIRED_ROLES, type OdooPingResult, type SaasBillingReadiness, type SaasReadinessKey } from '@ecms/shared';
 import { sql } from 'drizzle-orm';
 import { env } from '../../config/env.js';
 import { platformDb } from '../../db/platform-db.js';
+import { getSetting } from '../settings/platform-settings.js';
 import { loadOdooCallbackSecret, loadOdooCredentials } from '../odoo/credentials.js';
 import { OdooService } from '../odoo/odoo.service.js';
 import { currentBillingEnv } from './deployment.js';
@@ -38,6 +45,7 @@ export class BillingReadinessService {
   async check(now: Date = new Date()): Promise<SaasBillingReadiness> {
     const environment = currentBillingEnv();
     const e = env();
+    const cart = (await getSetting('billing', platformDb())).mode === 'cart';
     const items: SaasBillingReadiness['items'] = [];
     const add = (key: SaasReadinessKey, ok: boolean, detail: string | null = null, required = true) => items.push({ key, ok, required, detail });
 
@@ -45,14 +53,16 @@ export class BillingReadinessService {
     add('credentials', !!(await loadOdooCredentials(platformDb())));
     add('callback_secret', !!(await loadOdooCallbackSecret(platformDb())));
 
-    const ping: OdooPingResult = await this.odoo.ping();
+    // withCart: the cart-mode checklist is recorded too (B4's invoice → cart switch asks this service first)
+    const ping: OdooPingResult = await this.odoo.ping({ withCart: true });
     add('ping_recent', ping.ok, ping.ok ? ping.checkedAt : ping.error);
-    const cfg = ping.ok ? await this.odoo.config(0) : { data: null, error: ping.error };
+    // ping() read get_config right after a healthy ping (its cart part): reused here, no second call
+    const cfg = ping.ok ? await this.odoo.config(60_000) : { data: null, error: ping.error };
     add('billing_addon', !!cfg.data, cfg.data ? null : cfg.error);
     add('journal', ping.ok && ping.journalOk, ping.journal?.code ?? null);
     add('tax', ping.ok && ping.taxOk, ping.tax ? `${ping.tax.amount}%` : null);
     add('outstanding_account', ping.ok && ping.outstandingAccountOk);
-    add('portal_payment', ping.ok && ping.portalPaymentEnabled);
+    add('portal_payment', ping.ok && ping.portalPaymentEnabled, null, !cart);
     const providersOk = ping.ok && ping.providers.length > 0 && (environment !== 'production' || ping.providers.every((p) => p.state === 'enabled'));
     add('providers_enabled', providersOk, ping.providers.map((p) => `${p.code}:${p.state}`).join(', ') || null);
 
@@ -80,6 +90,11 @@ export class BillingReadinessService {
     const cb = await platformDb().execute(sql`select last_callback_at as at from billing_cursor where id = 1`);
     const at = (cb.rows[0] as { at: Date | string | null } | undefined)?.at ?? null;
     add('callback_seen', !!at, at ? new Date(at).toISOString() : null, false);
+
+    // cart payments (v1.2 §19.6): required in cart mode only
+    const cartCfg = cfg.data?.cart ?? null;
+    add('cart_api', !!cartCfg?.available, cartCfg ? (cartCfg.available ? 'available' : 'unavailable') : null, cart);
+    add('cart_methods', (cartCfg?.methods.length ?? 0) > 0, cartCfg?.methods.length ? cartCfg.methods.join(', ') : null, cart);
 
     return { environment, ready: items.every((i) => !i.required || i.ok), items, checkedAt: now.toISOString() };
   }

@@ -20,6 +20,8 @@ import { AGING_TONE } from './billing-view';
  * /admin/billing/aging «أعمار الديون» (GET API.platform.billing.aging?asOf; `saas-invoice:read`): the open invoices of the
  * current environment by days past their due date — one tile per bucket (current, 1–30, 31–60, 61–90, 90+; count and
  * amount due), then every invoice with its center, due date, days overdue and the subscription's state. OWNER: W4.
+ * Cart payments (W2): in cart mode the live ORDERS past their due date are listed too, each row tagged «فاتورة» or
+ * «طلب» and linked to its own detail.
  */
 @Component({
   selector: 'ecms-billing-aging-page',
@@ -65,14 +67,17 @@ import { AGING_TONE } from './billing-view';
             <div class="table-wrap">
               <table class="simple">
                 <thead><tr>
-                  <th scope="col">{{ 'platform.billing.cols.invoice' | transloco }}</th><th scope="col">{{ 'platform.billing.cols.center' | transloco }}</th>
+                  <th scope="col">{{ 'platform.billing.cols.document' | transloco }}</th><th scope="col">{{ 'platform.billing.cols.center' | transloco }}</th>
                   <th scope="col">{{ 'platform.billing.cols.dueDate' | transloco }}</th><th scope="col" class="n">{{ 'platform.billing.cols.overdue' | transloco }}</th>
                   <th scope="col" class="n">{{ 'platform.billing.cols.residual' | transloco }}</th><th scope="col">{{ 'platform.billing.cols.subscription' | transloco }}</th>
                 </tr></thead>
                 <tbody>
-                  @for (row of r.rows; track row.invoiceId) {
-                    <tr [attr.data-bucket]="row.bucket">
-                      <td><a class="link" [routerLink]="['/m/saas-invoice', row.invoiceId]"><bdi dir="ltr">{{ row.number }}</bdi></a></td>
+                  @for (row of r.rows; track row.source + ':' + (row.invoiceId ?? row.orderId)) {
+                    <tr [attr.data-bucket]="row.bucket" [attr.data-source]="row.source">
+                      <td class="doc">
+                        <a class="link" [routerLink]="[row.source === 'order' ? '/m/saas-order' : '/m/saas-invoice', row.source === 'order' ? row.orderId : row.invoiceId]"><bdi dir="ltr">{{ row.number }}</bdi></a>
+                        <span class="tag" [attr.data-source]="row.source">{{ 'platform.billing.aging.sources.' + row.source | transloco }}</span>
+                      </td>
                       <td><a class="link" [routerLink]="['/m/tenant', row.tenantId]"><bdi class="trunc">{{ row.tenantName }}</bdi></a></td>
                       <td>{{ row.dueDate | appDate }}</td>
                       <td class="n" [attr.data-tone]="tone[row.bucket]">{{ row.daysOverdue > 0 ? (row.daysOverdue | num) : '—' }}</td>
@@ -108,6 +113,10 @@ import { AGING_TONE } from './billing-view';
     td[data-tone='warn'] { color: var(--ecms-warn); font-weight: 600; }
     td[data-tone='bad'] { color: var(--ecms-bad); font-weight: 600; }
     .link { color: var(--ecms-link); text-decoration: none; } .link:hover { text-decoration: underline; }
+    .doc { white-space: nowrap; }
+    .tag { display: inline-block; margin-inline-start: var(--ecms-space-2); padding: 0 6px; border-radius: var(--ecms-radius-s); font: var(--ecms-font-caption);
+      color: var(--ecms-text-2); background: var(--ecms-surface-2); border: 1px solid var(--ecms-border); }
+    .tag[data-source='order'] { color: var(--ecms-info); border-color: currentColor; background: transparent; }
     @media (max-width: 959.98px) { .buckets { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
     @media (max-width: 599.98px) { .buckets { grid-template-columns: repeat(2, minmax(0, 1fr)); } .asof { inline-size: 100%; } }
   `,

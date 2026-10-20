@@ -4,7 +4,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiIcon } from '@taiga-ui/core';
 import { TuiBadge, TuiSegmented, TuiSkeleton, TuiStatus } from '@taiga-ui/kit';
 import { firstValueFrom } from 'rxjs';
-import { SAAS_INVOICE_STATE_OPTIONS, type SaasReconciliationReport } from '@ecms/shared';
+import { SAAS_INVOICE_STATE_OPTIONS, SAAS_ORDER_STATE_OPTIONS, type SaasReconciliationReport } from '@ecms/shared';
 import { I18N_PIPES } from '../../../core/i18n/pipes';
 import { PageHeader } from '../../../core/ui/page-header';
 import { EmptyState } from '../../../shared/ui/empty-state';
@@ -22,6 +22,7 @@ export const CLEAN_NIGHTS_GATE = 7;
  * nightly run (03:00 Cairo) — when it last ran and whether it was clean, the consecutive clean nights against the
  * gate of 7 (the enforcement's shadow → on), how many invoices it compared, and every finding of the window with what
  * ECMS did (only «Odoo paid, ECMS open» is fixed automatically; the rest is an alert to handle, docs/BILLING.md §6).
+ * Cart payments (W2): the nightly ORDER findings are listed too (tagged «طلب», linked to the order; their own words).
  */
 @Component({
   selector: 'ecms-billing-reconciliation-page',
@@ -72,16 +73,21 @@ export const CLEAN_NIGHTS_GATE = 7;
             <div class="table-wrap">
               <table class="simple">
                 <thead><tr>
-                  <th scope="col">{{ 'platform.billing.cols.invoice' | transloco }}</th><th scope="col">{{ 'platform.billing.cols.finding' | transloco }}</th>
+                  <th scope="col">{{ 'platform.billing.cols.document' | transloco }}</th><th scope="col">{{ 'platform.billing.cols.finding' | transloco }}</th>
                   <th scope="col">{{ 'platform.billing.cols.ecms' | transloco }}</th><th scope="col">Odoo</th>
                   <th scope="col">{{ 'platform.billing.cols.handled' | transloco }}</th><th scope="col">{{ 'platform.billing.cols.detected' | transloco }}</th>
                 </tr></thead>
                 <tbody>
-                  @for (it of r.items; track it.invoiceId + it.kind + it.detectedAt) {
-                    <tr [attr.data-kind]="it.kind">
-                      <td><a class="link" [routerLink]="['/m/saas-invoice', it.invoiceId]"><bdi dir="ltr">{{ it.number }}</bdi></a></td>
-                      <td>{{ 'platform.billing.reconcile.kinds.' + it.kind | transloco }}</td>
-                      <td><ecms-status-badge [value]="it.ecmsState" [options]="stateOptions" /></td>
+                  @for (it of r.items; track it.source + it.number + it.kind + it.detectedAt) {
+                    <tr [attr.data-kind]="it.kind" [attr.data-source]="it.source">
+                      <td class="doc">
+                        @if (it.source === 'order' && it.orderId) { <a class="link" [routerLink]="['/m/saas-order', it.orderId]"><bdi dir="ltr">{{ it.number }}</bdi></a> }
+                        @else if (it.invoiceId) { <a class="link" [routerLink]="['/m/saas-invoice', it.invoiceId]"><bdi dir="ltr">{{ it.number }}</bdi></a> }
+                        @else { <bdi dir="ltr">{{ it.number }}</bdi> }
+                        <span class="tag" [attr.data-source]="it.source">{{ 'platform.billing.aging.sources.' + it.source | transloco }}</span>
+                      </td>
+                      <td>{{ 'platform.billing.reconcile.' + (it.source === 'order' ? 'orderKinds.' : 'kinds.') + it.kind | transloco }}</td>
+                      <td><ecms-status-badge [value]="it.ecmsState" [options]="it.source === 'order' ? orderStateOptions : stateOptions" /></td>
                       <td><bdi dir="ltr" class="mono">{{ it.odooState ?? '—' }} · {{ it.odooPaymentState ?? '—' }}</bdi></td>
                       <td>@if (it.fixed) { <span tuiBadge tuiStatus appearance="positive" size="s">{{ 'platform.billing.reconcile.fixed' | transloco }}</span> }
                           @else { <span tuiBadge tuiStatus appearance="negative" size="s">{{ 'platform.billing.reconcile.alert' | transloco }}</span> }</td>
@@ -118,6 +124,10 @@ export const CLEAN_NIGHTS_GATE = 7;
     .sk { display: block; block-size: 64px; inline-size: 100%; border-radius: var(--ecms-radius-s); }
     .mono { font-family: ui-monospace, monospace; font-size: 12.5px; }
     .link { color: var(--ecms-link); text-decoration: none; } .link:hover { text-decoration: underline; }
+    .doc { white-space: nowrap; }
+    .tag { display: inline-block; margin-inline-start: var(--ecms-space-2); padding: 0 6px; border-radius: var(--ecms-radius-s); font: var(--ecms-font-caption);
+      color: var(--ecms-text-2); background: var(--ecms-surface-2); border: 1px solid var(--ecms-border); }
+    .tag[data-source='order'] { color: var(--ecms-info); border-color: currentColor; background: transparent; }
   `,
 })
 export class BillingReconciliationPage {
@@ -125,6 +135,7 @@ export class BillingReconciliationPage {
   protected readonly windows = WINDOWS;
   protected readonly gate = CLEAN_NIGHTS_GATE;
   protected readonly stateOptions = SAAS_INVOICE_STATE_OPTIONS;
+  protected readonly orderStateOptions = SAAS_ORDER_STATE_OPTIONS;
   private api = inject(BillingApi);
   readonly days = signal<number>(7);
   readonly report = signal<SaasReconciliationReport | null>(null);

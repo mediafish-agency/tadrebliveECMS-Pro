@@ -61,12 +61,14 @@ const EXACT_URL: IsActiveMatchOptions = { paths: 'exact', queryParams: 'exact', 
     <aside [tuiNavigationAside]="expanded()" id="app-sidebar" class="aside" [class.mobile]="mobile()" [class.drawer-open]="drawerOpen()"
            [attr.data-testid]="TID.shell.sidebar" [attr.inert]="hidden() ? '' : null" [attr.aria-hidden]="hidden() ? 'true' : null">
       <header class="brand">
-        <a class="product" routerLink="/" (click)="navigate.emit()" [attr.aria-label]="'ECMS Pro · ' + ('nav.home' | transloco)">
+        <!-- named by what it shows, then «الرئيسية» for a screen reader (WCAG 2.5.3, axe label-content-name-mismatch) -->
+        <a class="product" routerLink="/" (click)="navigate.emit()">
           <img class="mark" src="brand/mark.svg" alt="" width="28" height="28" />
           <span class="product-text">
             <span class="product-name">ECMS <b>Pro</b></span>
             <span class="product-tag">{{ (isPlatform() ? 'shell.platformBadge' : 'app.tagline') | transloco }}</span>
           </span>
+          <span class="sr-only">{{ 'nav.home' | transloco }}</span>
         </a>
       </header>
 

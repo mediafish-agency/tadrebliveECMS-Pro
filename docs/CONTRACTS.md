@@ -4195,3 +4195,677 @@ language, the AR / EN keys paired one to one; the manifest requires both alts pe
 - (f) With the real vendor scripts the lab scores drop (P7-B measured `/` 82, `/pricing` 77, BP 73, TBT 0.7–1.1 s; LCP and
   CLS hold): expected at R5.
 - (g) After R4 never roll the code below R3 (the old renderer does not know the video and frame fields): «استعادة» first.
+
+## Cart payments — C0/T1/B1/B2 (`cart-api`, from int 29a2b55)
+
+Source of truth: `docs/CART-PAYMENTS-PLAN.md` (owner decisions 2026-10-20) and the wire contract
+**`docs/ODOO-ECMS-API.md` v1.2 §16–§22** (v1 / v1.1 frozen and unchanged). Work packages build behind C0 and change only
+their files (the plan's §E); a hook needed in another WP's file is a minimal seam listed below.
+
+### C0 — the step-0 contract
+
+- **Shared (`@ecms/shared`):**
+  - **`saas-orders.ts`** (new, plain TS, type-only imports): `SAAS_BILLING_MODES` (`invoice` default | `cart`),
+    `SAAS_ORDER_STATES` (+ `_LIVE_` / `_VOID_`), `SAAS_ORDER_CANCEL_REASONS` (the invoice ones + `mode_switch`,
+    `expired`), `SAAS_CART_METHODS`, `SAAS_WALLET_SUBTYPES`, `saasOrderNumber()` (`ORD-<year>-<6 digits>`),
+    `SAAS_ORDER_ATTEMPT_STATES` (+ ECMS's `starting`), `SaasOrderAttempt` (= `billing_orders.attempt`: NEVER card data or a
+    phone); the v1.2 wire `ODOO_V12_CALLS` / `ODOO_V12_WRITE_CALLS`, `ODOO_ORDER_STATES`, `ODOO_ATTEMPT_STATES`,
+    `ODOO_PAYMENT_ATTEMPT_ERRORS`, `OdooOrder`, `OdooOrderAttempt`, `OdooCreateOrderRequest/Data`, `OdooGetOrderData`,
+    `OdooGetOrdersRequest/Data`, `OdooPaymentMethodInfo` + `OdooListPaymentMethodsData`, `OdooCardInput`,
+    `OdooInitPaymentRequest` (union by method), `ODOO_INIT_STATUSES` + `OdooInitPaymentData` (union by status),
+    `OdooPollPaymentRequest/Data` (+ `OdooPaymentDisplay`), `OdooResetPaymentRequest/Data`, `OdooCancelOrderRequest/Data`,
+    `OdooSavedCard` + list / delete shapes, `OdooCartConfig`, `ODOO_ORDER_EVENT_TYPES`, `ODOO_CART_ERRORS` +
+    `ODOO_CART_ERROR_MESSAGES` + `ODOO_CART_ERROR_ACTIONS` (`pull` / `fail` / `user`; other codes fall back to v1.1's);
+    `SAAS_ORDER_LIMITS` (4 payment slots; timeouts init 90 s, reset / cancel 75 s, poll 30 s; live poll ≥ 10 s apart;
+    10 card attempts and 5 declines per tenant and hour; 90-day order expiry after the due date; …),
+    `FAWRY_REDIRECT_HOSTS` + `isFawryRedirectUrl(url, {allowLocal})` (https on Fawry hosts; `allowLocal` = the fake on
+    127.0.0.1 / localhost, never in production), `MYFAWRY_DEEP_LINK_RE`; the DTOs `SaasOrderAttemptDto`, `SaasOrderDto`,
+    `SaasCartMethodOption`, `SaasPayDisplay`, `SaasOrderView`, `SaasCreateOrderRequest`, `SaasPayStep` (redirect_3ds |
+    paid | reference | wallet_approval | wallet_scan | myfawry | checking, each with the order), `SaasCardPayRequest`,
+    `SaasWalletPayRequest`, `SaasSavedCardDto` / `SaasSavedCardsResponse`, `SaasCartView`, `SAAS_PAY_ERRORS`.
+  - **`saas-billing.ts`:** `SAAS_INVOICE_CANCEL_REASONS` + `mode_switch`; `SAAS_BILLING_OP_KINDS` + `create_order`,
+    `cancel_order`, `reset_payment`, `pull_order` (writes: the first three); `saasBillingOpKey()` also takes the key-only
+    kinds `init_payment` / `delete_saved_card` (`SaasBillingKeyKind`); `OdooAnyEventType`, `OdooEvent.type` /
+    `OdooCallbackBody.type` widened to the order events, `ecms_order_ref` added (optional); `OdooGetConfigData.cart?`;
+    `SAAS_CHECKOUT_BLOCKS` + `order_open`; `SAAS_READINESS_KEYS` + `cart_api`, `cart_methods`; `SAAS_BILLING_ERROR_CODES`
+    + the 14 cart codes; **`SaasCenterBillingView` + `mode`, `openOrder`, `cart`** (invoice mode: `'invoice'`, `null`,
+    `null` — every other field as before).
+  - **`platform-settings.ts`:** `billing.mode: z.enum(['invoice','cart']).default('invoice')` (a stored Phase 2 row reads
+    as `invoice`; no migration); `PlatformSettingsInput` (z.input: a defaulted key may be left out by a writer).
+  - `routes.ts` `API.saas.subscriptionOrders.{create, order, savedCards, payCard, payReference, payWallet, payMyfawry,
+    poll, reset, deleteSavedCard}` and `API.platform.billing.{order(id), orderAction(id, resync | cancel |
+    reset-payment | apply-late-payment)}`; `testids.ts` `TID.subscription.cart.*`, `TID.admin.{orderDetail, orderAction,
+    centerOrders}`; `notifications.ts` `subscription.renewal_due` (params `orderNo, amount, dueDate`; core i18n ar / en);
+    `registry/platform.ts` the read-only engine model **`saas-order`** (table `saasOrders`; no attempt / ref / link field)
+    with `SAAS_ORDER_STATE_OPTIONS`, `SAAS_ORDER_CANCEL_REASON_OPTIONS`, `SAAS_CART_METHOD_OPTIONS`, and `mode_switch` in
+    `SAAS_INVOICE_CANCEL_REASON_OPTIONS`; `platform-perms.ts` `saas-order` read for support, all for accounting.
+  - Specs: `test/saas-orders.spec.ts` (new); `saas-billing.spec.ts` / `platform-settings.spec.ts` updated for the
+    widened lists and the `billing` default.
+- **Database: platform migration `0012_billing_orders.sql`** (+ `meta/0012_snapshot.json`, journal `when`
+  1792486426083 > 0011's): drizzle-kit generated, hand-edited idempotent; NOWAIT preamble taking billing_invoices /
+  billing_payments / billing_ops / billing_events (ACCESS EXCLUSIVE) and tenants / subscriptions / plans / plan_prices
+  (SHARE ROW EXCLUSIVE) together, retried 60 s. `billing_orders` (`saasOrders`) + `billing_order_no_seq`
+  (`saasOrderNoSeq`); `order_id` on billing_invoices (+ `billing_invoices_order_uq`), billing_payments, billing_ops
+  (+ `billing_ops_order_idx`, `billing_ops_pull_order_pending_uq`); `billing_events.order_ref` (+ index); the op-kind and
+  invoice cancel-reason checks widened; the invoice live-period index SWAPPED (`billing_invoices_live_period_inv_uq` … and
+  `order_id is null`, created before `billing_invoices_live_period_uq` is dropped). Order invariants: one live order per
+  (environment, subscription), one non-void per (environment, subscription, period_start), `paid ⇒ invoice_id`, one
+  Odoo order per environment, and **`billing_orders_attempt_chk`** — `attempt` is an object whose top level never holds
+  `card`, `number`, `pan`, `cvv`, `cvc`, `expiry*`, `exp_*`, `holder`, `phone`, `wallet*`, `qr`, `wallet_qr`, `deep_link`,
+  `redirect_url`. ecms_site_ro: everything REVOKEd. Spec `test/platform/migration-0012.int.spec.ts` (from production's
+  state with a Phase 2 world: applies, two reruns + a later migrate are no-ops, expand only, the 0005 invariants for
+  invoice-mode rows, the order invariants, the attempt CHECK, the renderer role).
+- **`commerce/billing/contracts.ts`:** `SAAS_ORDER_ISSUER` / **`SaasOrderIssuer {offer(OfferOrderRequest, tx) →
+  OfferOrderResult, void(orderId, SaasOrderCancelReason, actor, tx) → VoidOrderResult}`**; `PaidInvoiceFacts.orderId? /
+  orderRef?`; `VoidedInvoiceFacts.invoiceId: number | null`, `.orderId?`, `.reason` also a `SaasOrderCancelReason`.
+- **Docs:** `docs/ODOO-ECMS-API.md` v1.2 §16–§22 (a header row; the title says v1.2); `docs/PCI.md` (skeleton).
+  `mf_ecms_billing_cart/doc/API.md` (the Odoo repo) is O2's: it mirrors §16–§22 word for word.
+- **Seams in other WPs' files (minimal, for the gates):**
+  - `apps/web/src/app/features/admin/settings/billing.section.ts` (W2): the save spreads the loaded value
+    (`{...v, enabled, testTenantIds}`) so the console's billing section never resets `mode`.
+  - `apps/api/src/commerce/settings/platform-settings.ts`: `putSetting(value: PlatformSettingsInput[K])` (old callers
+    pass `{enabled, testTenantIds}`; `mode` reads as its default).
+  - `apps/api/src/platform/settings/platform-settings.service.ts` (B4): `defaultOf()` casts through `unknown` (TS
+    could no longer relate the defaulted billing type).
+  - `apps/api/test/platform/migration-000{2,5}.int.spec.ts`: 0002's billing row lacks `mode` (parses to it); 0005's
+    table list ignores `billing_orders` and the live-period constraint name may be the swapped one; a rerun of 0005's own
+    statements recreates the old index (never a real path).
+  - `apps/web/public/i18n/{ar,en}.json`: `notif.k.subscription.renewal_due` (the notification-text spec needs every kind);
+    `public/i18n/subscription/{ar,en}.json` `blocked.order_open` + `errors.blocked.order_open` (W1's scope: its spec
+    needs every SAAS_CHECKOUT_BLOCKS text); `public/i18n/platform/{ar,en}.json` `billing.readiness.items.{cart_api,
+    cart_methods}` + `billing.errors.blocked.order_open` (W2's scope, the same reason). W1 / W2 may reword them.
+  - `commerce/odoo/odoo-client.ts` `ODOO_CALLS` / `ODOO_WRITE_CALLS` include the v1.2 names; `billing-worker.ts`
+    `CALLNAME` maps the four new op kinds (`pull_order` → `get_order`) — B1 implements them (C0 fails them safe: they
+    carry no invoice); `center-billing.service.ts` answers `mode: 'invoice', openOrder: null, cart: null`; `errors.ts`
+    has the 14 cart texts (fixed, never an input value).
+- **v1.2 clarifications** (from O1 / O2, confirmed by the lead, 2026-10-20; folded into §17–§20 and `saas-orders.ts`):
+  after `redirect_3ds` the attempt and the order are `pending` (never rely on `draft`); an `express_checkout` provider is
+  never a cart method (Setup skips it, `list_payment_methods` leaves it out, `init_payment` on one → `400
+  method_unavailable`; `OdooPaymentMethodInfo.mode` is always `server_side`; readiness `cart_methods` counts
+  `get_config.cart.methods` = what `list_payment_methods` offers); `reset_payment` on an order already paid → `409
+  order_paid`, found paid by the forced poll → `paid_not_reset`; `cancel_order` on a paid order → `paid_not_cancelled`,
+  never a 409 (ECMS applies the paid order in each case); `delete_saved_card` with an unknown customer or token → `404
+  token_not_found`; card shape errors → `400 invalid_card {field: "number"}` (neither / both of card and token_id),
+  `{field: "cvv"}` (a saved card's bad CVV), a non-integer `token_id` → `404 token_not_found`, other shape errors →
+  `400 invalid_field`; `booking_error` ∈ {`amount_mismatch`, null} — a failed booking is `attempt.booked: false` (the
+  cron retries; ECMS's `unbooked` handling stays); saved-card `brand` normalized (visa | mastercard | meeza | amex, else
+  lowercased, or null), `label` `•••• 1234`; `poll_payment.display` null unless asked AND the live attempt is wallet-QR or
+  myFawry.
+
+### T1 — the fake Odoo v1.2 and the e2e helpers
+
+- `apps/api/test/fakes/fake-odoo-server.ts` v1.2 (still runnable with Node's type stripping): every v1.2 callname with the
+  §16–§22 rules and the clarifications; its own Fawry (the four test cards; references, wallets R2P / QR, myFawry; the
+  3DS HTML page `/__fawry/3ds/:tx` → `/payment/fawry/return` → `303` to the order's `return_url`, re-checked, Fawry's
+  params never forwarded); init_payment keeps no body (replays rebuilt from the attempt's transaction; the hash leaves out
+  card / cvv / wallet; `/__calls` shows them `[dropped]`; `/__card_seen` = last 4 digits only); the two-phase `processing`
+  fault; late / unbooked bookings, booking drift, expiries and the cron, paid after cancel, Fawry refusing a cancel; order
+  events with both refs (an invoice event's callback bytes are v1.1's exactly); saved cards. Control endpoints:
+  `docs/ODOO-ECMS-API.md` §22.5. Spec `test/fakes/fake-odoo-cart.spec.ts` (16 cases); the v1.1 spec is unchanged.
+- `e2e/helpers/pci-scan.ts`: `pciScan({cards, logFiles, databases})` — the PAN (plain, spaced, dashed, last 12) and the
+  CVV (as a value only) over the API log and a data-only `pg_dump` (docker compose `db`, `ecms_*` databases only); hits
+  come back with redacted excerpts.
+- `e2e/helpers/billing-stack.sh`: `up --cart` and `mode cart|invoice` (sets `platform_settings.billing.mode`, billing
+  enabled, in the stack's DB; the API reads it per request). `e2e/subscription-cart.spec.ts` waits for W1's pages.
+- **O2's behaviours** (Odoo branch `ecms-cart` ec84e52, 233 tests; folded into `docs/ODOO-ECMS-API.md` §19.7 and mimicked
+  by the fake): money in but not booked → the order stays `pending`, `attempt {state: done, booked: false}`,
+  `order.pending`, and meanwhile init_payment → `409 order_paid`, cancel_order → `paid_not_cancelled`, reset_payment →
+  `paid_not_reset` — ECMS: «paid, booking pending» (`attemptLive()` counts a `done` attempt: no other payment, no void —
+  `payment_pending` —, not applied before the invoice is paid, pulled again in 60 s, `unbooked:<number>` after 30 min);
+  a second payment of the same order → a second `order.paid`, applied once, `billing_overpaid`; Odoo cancels the other
+  live attempts of a paid order (best effort); poll_payment / the cron re-query Fawry less often (ECMS tolerates an
+  unchanged state); test card `4000000000000069` refused at tokenization (402, reason `card_rejected`).
+
+### B1 — the order core (as built)
+
+- **`commerce/billing/orders/`:** `order-rows.ts` (`orderById` / `orderByRef` / `orderByInvoiceRef`, `ordersWhere`,
+  **`lockOrder()`** = the subscription row, then the order; the pure `orderLive`, `attemptLive` — `starting`, `done` on an
+  unpaid order (O2's «paid, booking pending»), or draft / pending with an unexpired reference —, `attemptStale` (a
+  `starting` attempt older than 120 s), **`orderPaymentInProgress()`** for B3's RESTRICT_OK, `attemptNoOfKey`),
+  `order-keys.ts` (§22.2), `order-issuer.ts` (**`SaasOrderIssuerService`** = `SAAS_ORDER_ISSUER`: `offer()` — the
+  invoice refusals plus a live / same-period order or an open / paid invoice-mode invoice → `exists`; inserts a DRAFT
+  only, expires_at = end of the Cairo day due + 90; `ensureCreateOp(tx, order)` queues the customer / product upserts and
+  `create_order-<ref>-1`, returns the op ids in order; `void()` — local for a never-sent draft, `payment_pending` while an
+  attempt is starting / done-unbooked / has a live reference, else `cancel_order-<ref>-1`; `orderReturnUrlFor()` =
+  `<center>/admin/subscription/result/<ref>`), **`order-apply.ts`** (`applyOrderPulled()` — the ONLY writer of an order's
+  state from Odoo; `applyOrderVoided()` for local voids; `markOrderFailed()`; `mergeAttempt()`), `order-dto.ts`
+  (`orderDto`, `attemptDto`, `orderPayable`), `order-reconcile.ts` (`OrderReconciler`, run by `BillingReconciler.run()`
+  after the invoices in the same night; findings `order_paid_ecms_open` / `order_void_in_odoo` (fixed),
+  `ecms_paid_odoo_unpaid`, `amount_mismatch`, `missing_in_odoo`, `paid_after_void`, `unbooked`; alerts
+  `billing_reconcile <finding>:<order number>`).
+- **Paid exactly once:** under the order lock, `UPDATE billing_orders SET state = 'paid', invoice_id = <mirror> … WHERE
+  state IN (draft, awaiting_payment, pending) AND environment = $env`, after the mirror `billing_invoices` row (ref = the
+  order's invoice ref, a fresh `SUB-` number of the invoice's year, directly `paid`, Odoo's amounts and dates,
+  `order_id`, reconcile `fixed` from the nightly run) and its payments (`billing_payments.order_id`); then
+  `SubscriptionPaymentSink.onInvoicePaid({invoiceId: <mirror>, orderId, orderRef, …})` in the same transaction. Refused:
+  another environment / the allowlist, Odoo's totals ≠ expected_gross or `booking_error` (→ `reconcile_status
+  mismatch`, `billing_amount_mismatch`, not payable), Σ payments < total (`credit_settled`). Paid after an ECMS void →
+  mirrored with reconcile `mismatch`, `paid_after_void`, critical `billing_reconcile paid_after_void:<number>`, no sink.
+  Paid but unbooked (also Odoo pending + attempt done / booked false) → pulled again in 60 s, `unbooked:<number>` after
+  30 min. Never backwards (`ecms_paid_odoo_unpaid`, `odoo_open_ecms_void` alerts). A second payment → `billing_overpaid`.
+- **Worker:** `create_order` (waits for the upserts and for an unfinished `cancel_order` of another order of the
+  subscription; the kill switch defers it 60 s), `cancel_order` / `reset_payment` (wait while the create is unresolved; a
+  void order is still cancelled in Odoo unless Odoo's mirror says cancelled / expired), `pull_order` (a draft: done at
+  once); cancel / reset on `paymentSlot`; errors through `ODOO_CART_ERROR_ACTIONS` then v1.1's; `order_open` pulls the
+  named order and, when ECMS voided it, queues its `cancel_order`; customer / product not found re-queue the upserts;
+  definitive refusals → the order `failed` + `billing_invoice_failed` (details `order: true`).
+- **Doorbell / callback / poll:** `data` with `ecms_invoice_ref` and/or `ecms_order_ref`; an order ref — or an
+  invoice ref that is an order's `invoice_ref` — queues one coalesced `pull_order` (`billing_events.order_ref`); list_events
+  items carry `ecms_order_ref`; `pullWatched()` pulls live orders whose payment started in the last 2 h (every 60 s) and
+  pending ones with a reference (every 5 min).
+- **Env switch:** live orders of the old environment cancelled locally (`env_switch`, `env_switch_cancel` events,
+  `cancelledOrders` in the result and the alert when > 0). **Kill switch:** no offer (`billing_disabled`), no
+  create_order sent, `pay/*` → 503; polls, resets, cancels and pulls go on.
+- **Odoo client / service:** the v1.2 zod schemas (lenient where Odoo may grow: unknown methods / errors read safely),
+  `client.cart(callname, data)`, per-call timeouts (`callTimeoutsMs`; init 90 s, reset / cancel 75 s, poll 30 s), error
+  envelopes keep `data` as short scalars only (`outcome.data`); `OdooService.paymentSlot()` (4); the v1.2 calls in
+  `billing_calls`; `get_config.cart` in `cachedConfig()`.
+- **Also:** `issuer.issue()` refuses (`exists`) while an order is live or non-void for the period (no order in invoice
+  mode: unchanged); `ops.ts` `enqueueOrderPull()`, `NewOp.orderId`; `apply.ts` `recordEvent({orderRef})`,
+  `mirrorPayments(…, orderId)`; `platform/ops-alerts.ts` + `billing_card_abuse`.
+- **Specs:** `test/billing-saas/orders/{order-harness.ts, money-flow-orders.int.spec.ts (11), faults-orders.int.spec.ts
+  (13)}`, `test/billing-saas/property/orders-model.int.spec.ts` (P1–P4 after every step; seeds 20261020 and 77 × 120
+  steps by default, stressed with 6 seeds × 250), `test/billing-saas/harness.ts` takes `beforeListen`.
+
+### B2 — the payment endpoints and the PCI hardening (as built)
+
+- **`CenterOrdersController`** (`API.saas.subscriptionOrders.*`; owner only, @BillingAccess, throttles of §B.4) over
+  **`OrderPaymentService`**: `create` (cart mode or 409 `cart_mode_off`; the center's cart blocks; the same period's
+  live order reused, another period voids an initial / reactivation order with `plan_change` — a renewal answers
+  `checkout_blocked order_open`; offer + create_order run now (25 s) → `SaasOrderView`, 503 `billing_unavailable` when
+  Odoo could not answer in time), `view`, `savedCards`, `pay` (card, saved card + CVV, Pay at Fawry, wallet R2P / QR,
+  myFawry → `SaasPayStep`), `poll` (poll_payment + apply, ≥ 10 s apart unless `?display=1` or a stale starting attempt),
+  `reset` (reset_payment op run now), `deleteSavedCard` (P2). A 3DS URL is answered only on an `isFawryRedirectUrl` host
+  (`allowLocal` outside production), QRs only as `data:image/…`, deep links only `myfawry://` / `fawry://` — else
+  `checking`. Odoo's `invalid_card {field}` → `card_number` / `card_expiry` / `card_cvv` / `wallet_phone`;
+  `payment_declined {reason}` → 402 with the reason; `order_paid` / `order_closed` / `payment_in_progress` → a pull, then
+  `paid` or a 409; `request_in_progress` and transport failures (after one same-key retry of a dropped connection) →
+  `checking`; the rest → 503.
+- **`card-input.ts`**, **`pci.ts`**, `core/http/app-setup.ts`: docs/PCI.md §3 controls 1–6 (the card AND wallet routes'
+  own parser; no-store on `/api/subscription/(orders|saved-cards)*`).
+- **Center billing view:** `mode` (`billing.mode`), `openOrder` (the live order, `offered_at` when shown and usable),
+  `cart {available, blockedBy, methods}` (the checkout's blocks, then `invoice_open` / `order_open`; methods =
+  `get_config.cart.methods`); invoice mode answers `'invoice'`, null, null. `CenterBillingService.cartContext()`. The
+  invoice checkout answers `checkout_blocked {mode: 'cart'}` in cart mode.
+- **Readiness:** `cart_api` (`get_config.cart.available`) and `cart_methods` (≥ 1 in `cart.methods`) — required in cart
+  mode; `portal_payment` then informative. In invoice mode `ready` is computed exactly as before.
+- **Specs:** `test/billing-saas/pci/card-data.int.spec.ts` (6; docs/PCI.md §5); the route inventory / surfaces
+  snapshots (+10 routes, access `billing`); `test/whatsapp/qa/zero-change.int.spec.ts` allows the new owner-only GET routes.
+
+### Seams and notes for the other work packages
+
+- **B3 (lifecycle):** offer renewals / reactivations with `SAAS_ORDER_ISSUER.offer({kind: 'renewal', …})` in cart mode
+  (a local draft; the owner's checkout sends it), void with `.void(orderId, reason, actor, tx)` (`lock`, `owner`,
+  `plan_change`; `payment_pending` → retry later); RESTRICT_OK reads `orderPaymentInProgress(row)` and
+  `billing_orders.offered_at` (set when the owner is shown the order: `view` / `create` / the center page);
+  `forgetUnusableOffers` should also clear `billing_orders.offered_at`; `onInvoicePaid` facts carry `orderId` /
+  `orderRef` (the mirror invoice dedupes on `invoiceId` as before); `onInvoiceVoided` gets `invoiceId: null` + `orderId`
+  for an order (`reason` may be `mode_switch` / `expired`). Offer events: `subscription_events` `note` with reason
+  `order_offered` (details `{orderId, number, kind, …}`) and `payment_started` (`{method, n}`) — B3 may prefer its own
+  kinds; reminders `renewal_due` use `notif.k.subscription.renewal_due` (`orderNo, amount, dueDate`).
+- **B4 (console, mode switch):** cart → invoice = `SaasOrderIssuer.void(id, 'mode_switch')` per live order (drafts
+  locally, the rest through Odoo, Fawry first); invoice → cart = `SaasInvoiceIssuer.void(id, 'mode_switch')` per open
+  invoice (`mode_switch` is a valid invoice cancel reason since 0012); gate it on readiness `cart_api` + `cart_methods`.
+  **A `billing` PUT without `mode` stores `invoice` (the zod default)**: billing-rule must treat a missing mode as «keep»
+  (the console's billing section now sends the loaded value back). The order detail = `billing_orders` + ops
+  (`order_id`) + events (`order_ref`) + the mirror (`invoice_id`); «apply-late-payment» starts from a `paid_after_void`
+  order whose mirror exists (state paid, reconcile mismatch) — not built here. `billing_card_abuse` alerts (subject
+  `tenant:<id>`).
+- **W1 (pages):** the routes and DTOs of C0; the result page is `/admin/subscription/result/<ref>` (Odoo's return
+  target); `SaasPayStep.checking` → poll; `?display=1` for the wallet-QR / myFawry pages after a reload; the fake's 3DS
+  buttons `data-testid` `fawry-3ds-approve` / `fawry-3ds-decline`; 409 `payment_in_progress` while an attempt is live (a
+  `done` one included: «paid, booking pending»).
+- **Open questions:** (1) the init timeout leaves an attempt `starting` for 2 minutes before a new one may start — the
+  result page settles it sooner when Odoo shows it; (2) `subscription.renewal_due` is declared but sent by B3 only;
+  (3) a center's checkout in cart mode while an invoice-mode invoice is still open answers `invoice_open` until the mode
+  switch voids it; (4) `delete_saved_card` is synchronous (no op): a lost answer is retried by the owner (same key).
+
+## Cart payments — B3/B4/W2 (`cart-life`, from `cart-api` e531873, B2's final b29f6e8 merged)
+
+Source of truth: `docs/CART-PAYMENTS-PLAN.md` §B.5–§B.7 and §E rows B3 / B4 / W2; built on C0 / B1 / B2 above.
+`billing.mode = invoice` (the default) behaves exactly as before: every invoice-mode suite passes unchanged, and a
+deployment with no order anywhere reads the same rows, sends the same reminders and draws the same figures.
+
+### B3 — the lifecycle in cart mode (as built)
+
+- **`lifecycle.ts`:** `OfferFacts {kind, state, reconcileStatus, offerable, offeredAt, payStartedAt, attempt}` with
+  `invoiceOffer()` / `orderOffer()`; `orderOfferable()` = draft / awaiting_payment / pending and not mismatched;
+  **`paymentInProgress()`** for an order = the money in and not booked (`done`), a pending attempt whose reference has
+  not expired, or a starting / draft / pending attempt started under 2 h ago (`pay_started_at`) — exactly B1's
+  `orderPaymentInProgress()` (a unit spec checks them on 2 000 random orders); the invoice rules and the old
+  `InvoiceOfferFacts` shape are unchanged (`paymentInProgress` / `offeredSince` take either).
+- **`subscription-billing.ts`:** `OrderIssuerRef` (SAAS_ORDER_ISSUER, lazy like `InvoiceIssuerRef`; registered in
+  CommerceModule); `liveOrder()`, **`liveOffer()`** — invoice mode: the live invoice, else a live order (one left while
+  its cancel_order runs); cart mode: the live order, else a live invoice (one left while the mode switch voids it).
+  `renew()` reads `billing.mode`: cart → `SaasOrderIssuer.offer({kind: 'renewal'})` at T-7 / T-14, a local draft with
+  **zero Odoo calls and no op** (`RenewOutcome {kind: 'offered', orderId, …}`, counted as a renewal by the tick).
+  Anything of the period start blocks an automatic renewal — invoices AND orders: live, paid, `failed`, or voided by a
+  human (`admin`, `odoo`; an order Odoo `expired`); the reissuable voids are `plan_change`, `owner`, `env_switch`,
+  `lock`, **`mode_switch`** for both kinds. `renewalCandidates` excludes the same orders. `voidLive()` voids the live
+  invoice and / or order of the kinds (`VoidOutcome` names `orderId` for an order: `voids: [{orderId, number, kind,
+  result}]` in the event); `voidSweep()` selects subscriptions with a live invoice or order, waits while either has a
+  payment in progress, and retries an order the issuer answered `payment_pending` (a live reference) at the next sweep.
+  `forgetUnusableOffers()` also clears `billing_orders.offered_at`. Overrides (founding, plan / price, next price,
+  forced lock / cancel) and the owner's cancellation go through `voidLive()`.
+- **Reminders (`reminder-plan.ts`, `reminders.ts`):** the live offer is an order in cart mode (`ReminderOffer.source:
+  'order'`); keys `renewal_due:o<id>`, `payment_due:o<id>:before|due` (the same windows), `reference_issued:o<id>:<expiry>`
+  (a Pay-at-Fawry attempt only). **All three renewal reminders of an order are of the kind `subscription.renewal_due`**
+  (params `orderNo, amount, dueDate`): no invoice exists before the payment and `payment_due`'s text says «فاتورة رقم».
+  A delivered one offers the order (`offer: 'order'`, `details.orderId`) and writes **`billing_orders.offered_at`**
+  (still live and payable). The candidates include subscriptions with a live order. WhatsApp: template
+  `subscription_renewal_due` (params `center, order_no, amount, due_date`) — owner item 5 of the plan.
+- **Sink / subscriptions:** `applyPaid()` still dedupes on `invoiceId` (the mirror), `orderId` in the `paid` /
+  `period_extended` details; `invoiceVoided()` takes `invoiceId: null` + `orderId`; a renewal voided by `mode_switch` is
+  re-offered after the commit (`kicks.renew`) like `plan_change` / `owner`.
+- **Specs:** `test/billing-saas/lifecycle/{lifecycle-cart (12), lifecycle-days-cart (4: 54 ticks, a restart),
+  money-flow-sink-cart (2: HTTP, signed duplicated / reordered callbacks)}.int.spec.ts`, `test/commerce/lifecycle-cart.spec.ts`
+  (6). Grace, read-only and lock dates exactly as DEFAULT_LIFECYCLE; A's renewal order never reaches Odoo, even voided.
+
+### B4 — console, reports, metrics, the mode switch (as built)
+
+- **Shared (`saas-orders-admin.ts`, new):** `SaasOrderAdminDto` / `SaasOrderAdminDetail` (the order, `attempts` —
+  `SaasOrderAttemptEventDto` from billing_events, fixed codes only —, the mirror invoice, payments, events, ops,
+  `lateApplyBlockedBy`), `SAAS_ADMIN_ORDER_ACTIONS`, `SaasAdminOrderActionRequest/Response`, `SaasAdminIssueResponse`
+  (+ `isOrderIssueResponse`), `SAAS_LATE_APPLY_BLOCKS`, `SAAS_ORDER_RECONCILE_FINDINGS`, `SAAS_MODE_SWITCH_ERROR`
+  (`mode_switch_refused`) + `SAAS_MODE_SWITCH_REFUSALS` (`cart_not_ready`, `reference_live`, `attempt_live`),
+  `SaasModeSwitchSummary`. **`saas-billing.ts` (seam):** `SaasAgingRow` / `SaasReconcileItem` gain `source: 'invoice' |
+  'order'` and `orderId`, `invoiceId` nullable, an order finding / state allowed; `SaasInvoiceAdminDto.orderId /
+  orderNumber`. **Registry (seam):** `saas-invoice.orderId` (many2one saas-order: the invoices list's order tag) — the
+  only registry change (the registry is in the initial bundle).
+- **`console-orders.service.ts` (new) + the controller:** `GET /api/platform/billing/orders/:id` (`saas-order:read`;
+  never card data — a spec greps the answer) and `POST …/orders/:id/{resync, cancel, reset-payment, apply-late-payment}`
+  (`saas-invoice:manage`, a reason, audited in platform_audit `billing.order.<action>`, the subscription's timeline
+  `admin_override {action: 'order.<action>'}` and billing_events): resync = dead ops requeued + a pull; cancel =
+  `SaasOrderIssuer.void(…, 'admin')` (paid / void → 409 order_state_conflict, a live reference → 409
+  payment_in_progress); reset-payment = the n-th `reset_payment` op run now (no attempt → 409 `{why: 'no_attempt'}`);
+  **apply-late-payment** = a `paid_after_void` order whose mirror covers `expected_gross` → `paid`, reconcile `fixed`
+  (order and mirror), the sink in the same transaction (dedupe on the mirror); refused (`order_state_conflict {why}`)
+  while a sibling order of the same period start is paid / live or an invoice-mode invoice of it is paid / open, for a
+  founding center, or without its mirror. **`issue`** in cart mode = `issueOrder()`: an initial / reactivation / manual
+  ORDER through `offer()` (the same refusals; `exists` → `checkout_blocked {blockedBy: order_open | invoice_open}`)
+  and its create_order run now; invoice mode unchanged. A mirror invoice refuses refresh-link / cancel-reference
+  (`invoice_state_conflict {why: 'order_mirror'}`); its admin DTO names its order (`dto.ts invoiceAdminDto(…, order)`).
+- **Reports:** revenue unchanged (the mirror is invoiced on the payment day, its payment collected); **aging** in cart
+  mode adds the live orders with `due_date < asOf` (amount `expected_gross`), rows tagged; invoice mode lists invoices
+  only (tagged `invoice`). **Reconciliation** lists the order findings (`billing_events.order_ref` → `billing_orders`,
+  tagged `order`) and leaves them out of the invoice rows (never twice). **Outstanding** (`metrics.service.ts`
+  billingDay / billingKpis, the dashboard) = the open invoices' residual + Σ `expected_gross` of live orders (draft,
+  awaiting_payment, pending); the dashboard shows the figures once an invoice or an order exists.
+- **`billing/mode-switch.ts` (new), run by the `billing` settings PUT** (`billing-rule.ts registerBillingModeSwitch`;
+  without it a mode change → 503, fail closed): `precheck()` before the transaction — invoice → cart needs readiness
+  `cart_api` + `cart_methods` (BillingReadinessService) and no live Pay-at-Fawry reference on an open invoice; cart →
+  invoice: no live attempt (the lifecycle's rule, or `starting`) unless **`force`**. `apply()` inside the settings
+  transaction re-checks under the locks: invoice → cart voids every pending / open invoice with `mode_switch`
+  (`SaasInvoiceIssuer.void`: never sent → local; else cancel_invoice); cart → invoice voids every live order with
+  `mode_switch` (`SaasOrderIssuer.void`: a draft locally, else cancel_order — Fawry first, a paid answer applied), and
+  with `force` queues the same `cancel_order-<ref>-1` op for an order whose issuer answered `payment_pending` (a seam
+  of B4's own: the issuer refuses a live reference). Audited `billing.mode_switch` (the summary) + a billing event.
+  The PUT body of `billing` takes `force?: boolean`. **A `billing` PUT without `mode` keeps the stored mode**
+  (`billingModeGiven()`: the zod default would otherwise switch a cart deployment back to invoice).
+- **Specs:** `test/billing-saas/orders/{console-orders (6), reports-cart (4), mode-switch (5)}.int.spec.ts`; the route
+  snapshots (+5 console routes).
+
+### W2 — the console (as built)
+
+- **Orders:** «الطلبات» in the billing area's own menu (`BILLING_NAV`), `/billing/orders` = the engine list of
+  `saas-order` (its registry filters + field filters on state, method, environment), `/m/saas-order/:id` =
+  `OrderDetailPage` (FORM_OVERRIDES; the order, the current attempt and the attempts timeline, the Odoo mirror and
+  «فتح في Odoo», the mirror invoice, payments, events, ops; the actions behind `OrderActionDialog` with a required reason,
+  disabled with the reason — `billing-view.ts orderActions()`, the late payment's from `lateApplyBlockedBy`).
+- **Billing lists:** the invoices list's «الطلب» column (the order tag); a mirror invoice links its order and offers no
+  refresh-link / cancel-reference; aging and reconciliation rows tagged «فاتورة» / «طلب» and linked to their own
+  detail (order findings in their own words); the center panel lists the center's orders; «إصدار فاتورة» answers an
+  order in cart mode.
+- **Settings › الفوترة «طريقة دفع المراكز»** (`billing-mode.switch.ts`, embedded in `billing.section.ts`): the mode in
+  words, the cart readiness (`cart_api`, `cart_methods`, for `integrations:test`), a confirmed switch, refusals in
+  Arabic (with the readiness items or the count), and the forced cart → invoice behind a second confirmation; locked
+  while the section has unsaved edits.
+- **Texts:** platform i18n ar / en (Egyptian MSA); unit specs check every new key. **Bundle:** initial 993.10 kB against
+  992.92 kB at the base — the one registry field; every new page is lazy.
+- **e2e:** `e2e/admin-orders.spec.ts` on `e2e/helpers/billing-stack.sh up --cart` (chromium project — the front door
+  has no fake Odoo, so the door variant was not feasible); `e2e/subscription-billing.spec.ts` (invoice mode) green.
+
+### Seams in other work packages' files (minimal)
+
+- `commerce/commerce.module.ts` (OrderIssuerRef provider), `commerce/billing/billing.module.ts` (ConsoleOrdersService,
+  ModeSwitch), `commerce/billing/dto.ts` (`invoiceAdminDto`'s optional order), `packages/shared/src/{saas-billing.ts,
+  index.ts, registry/platform.ts}` (above), `apps/web/src/app/features/{admin/admin.routes.ts (the orders route),
+  views.ts (FORM_OVERRIDES['saas-order']), admin/settings/billing.section.ts (the switch embedded)}`,
+  `apps/api/test/auth/route-{inventory,surfaces}.snap.txt` (regenerated). Nothing of B2's files was edited.
+
+### Open questions
+
+1. `odooBillingReady()` (C0 / B1) still requires Odoo's portal payment in cart mode: a cart deployment whose Odoo has
+   portal payment off reads `billing_not_ready` (no checkout, no restriction). Readiness already makes it informative.
+2. The renewal reminders' WhatsApp template `subscription_renewal_due` must exist in Odoo (else in-app only, as today).
+3. apply-late-payment marks the order paid even when the sink finds no new day (`no_extension`: recorded and
+   `billing_refund_manual` raised) — a human then refunds.
+4. The console's main menu (core/layout/menu.ts) has no «الطلبات» entry: the orders are reached from the billing area.
+5. Aging lists orders strictly past their due date (so no order in «لم تستحق بعد»), while outstanding counts every live
+   order, drafts included (a T-7 renewal draft is owed money in both modes).
+6. `issue` in cart mode also accepts `initial` (founding → paid), not only manual / reactivation.
+
+### Gates (`cart-life`)
+
+- Typechecks: shared, api (with specs), web app — clean; the web spec tsconfig keeps its 80 pre-existing errors.
+- Full vitest (`--maxWorkers=4`): 479 files passed, 2 skipped; 5 014 tests passed, 87 skipped, **0 failed** (the four
+  tenant test DBs must be distinct, like the defaults a4 / a3 / a1 / authz: one name shared by them makes
+  `import/users-settings` meet another family's owners). The invoice-mode lifecycle suites pass unchanged.
+- Production `ng build`: initial 993.10 kB (239.66 kB transferred) against 992.92 kB at b29f6e8 — the registry's
+  `saas-invoice.orderId`; the new pages are lazy chunks.
+- e2e (billing stack, chromium): `admin-orders.spec.ts` 1/1 in cart mode; `subscription-billing.spec.ts` 1/1 in invoice
+  mode.
+
+## Cart payments — W1 (`cart-web`, the center's payment pages; from `cart-api` d685d61)
+
+Owner: W1 of `docs/CART-PAYMENTS-PLAN.md` §E — `apps/web/src/app/features/subscription/**` (new `cart/*`,
+`open-order.card.ts`, `subscription.routes.ts`), `app.routes.ts` (the two `subscription` routes only),
+`core/layout/subscription-banner.ts`, `public/i18n/subscription/{ar,en}.json`, `public/img/pay/*.svg`,
+`e2e/subscription-cart.spec.ts`. Built against the C0 DTOs; the HTTP layer is mocked in the unit specs.
+
+### Routes and pages
+- **`SUBSCRIPTION_ROUTES`** (`features/subscription/subscription.routes.ts`) is lazy-loaded under `subscription` in BOTH
+  the PaywallShell block and the full Shell (`canMatch: [centerHostOnly]`), so a `billing_only` center pays from the
+  paywall; the router is base-relative, so `/admin/subscription/…` (the API's `return_url`) works too. Each page is its
+  own lazy chunk; the **initial bundle is unchanged** (992.92 kB raw / 239.62 kB transfer before and after).
+  - `''` — the subscription page; `checkout/:ref` — `cart/checkout.page.ts`; `pay/:ref/card` · `/reference` · `/wallet` ·
+    `/myfawry` — `cart/pay-*.page.ts`; `result/:ref` — `cart/result.page.ts`; `**` → `''`.
+- **Subscription page, cart mode** (`SaasCenterBillingView.mode === 'cart'`): the checkout card's CTA becomes
+  «الاستمرار إلى الدفع» (`TID.subscription.cart.continue`: saves the details when the form is open, `POST orders`, then the
+  method list — never Odoo's page); `billingPanel()` gains **`order`** (`liveOrder(b)`: draft / awaiting_payment /
+  pending, before the open invoice and before «active renews by itself»); `checkoutOffer(b)` reads `b.cart` in cart mode
+  (`blockedBy` cast to `SaasCheckoutBlock`), `b.checkout` otherwise; the status lines that speak of an invoice before the
+  payment have cart variants (`CART_NOTES`: `notes.trialOrder`, `trialEndedOrder`, `activeCart`, `pastDueCart`,
+  `pastDueNoDateCart`, `renewalOrder`). **Invoice mode is byte-for-byte the old behaviour** (its specs unchanged).
+- **`open-order.card.ts`**: «لديك عملية دفع قيد الانتظار» (live attempt; a Pay-at-Fawry reference shown grouped with copy
+  and «صالح حتى») or «طلب اشتراك المركز» / «تجديد اشتراك المركز»; «متابعة» → `resumeTarget(order)` (method list, the live
+  attempt's page, `pay/:ref/card?token=` for `needs_cvv`, the result page); «تغيير طريقة الدفع» (asks first when an attempt
+  is live, `POST reset`, then the method list); before any payment «تغيير دورة الدفع إلى …» (an initial / reactivation
+  order, both periods offered): the checkout card for the other period with a confirm — B2's `create()` voids the order
+  (`plan_change`) and creates the new one.
+- **Banner** «الدفع الآن»: a button that GETs the billing view on click and goes to `resumeTarget(openOrder)` in cart mode,
+  else `/subscription` (invoice mode: the same destination as before, after one GET). The banner steps aside on every
+  `/subscription/*` page (`isSubscriptionPage`).
+- **Checkout** (`TID.subscription.cart.checkout`): the frame (`cart-frame.ts`: «رجوع», the title, the amount VAT included,
+  the order number and period, «البيئة التجريبية»), the methods Odoo offers as `TuiBlock` radios in `SAAS_CART_METHODS`
+  order with self-hosted logos (`public/img/pay/{visa,mastercard,meeza,amex,fawry,myfawry,wallet,card}.svg`, drawn
+  simply, no external fetch) and one line each, «متابعة» → the method's page. Nothing is sent from this page. A live
+  attempt shows «متابعة» / «البدء من جديد» instead.
+- **Card** (`TID.subscription.cart.cardPage`): saved cards (`GET saved-cards`, the first preselected; `?token=` / the
+  attempt's `tokenId` for `needs_cvv` with «تم التحقق من بطاقتك وحفظها…») with the CVV only, «استخدام بطاقة جديدة»; a new
+  card: own `tui-textfield` inputs (`dir=ltr`, `inputmode=numeric`, `autocomplete` cc-number / cc-exp / cc-csc / cc-name,
+  `spellcheck=false`, no `name`, never `type=password`), the number in groups of four (Amex 4-6-5) with its brand,
+  Luhn, MM/YY (an autofilled «09/2028» too), inline errors after leaving a field (`role=alert`, `aria-describedby`), a
+  live preview that never shows the CVV, «تُحفظ البطاقة بأمان لدى فوري لاستخدامها لاحقًا», «دفع 1,140 ج.م».
+  `redirect_3ds` → `threeDsUrl()` (the shared `isFawryRedirectUrl` + the browser's URL parser; the fake's 127.0.0.1 page
+  only while the app itself runs on a loopback host) → `document.location.assign`; `paid` / `checking` / anything else
+  → the result page. A live card attempt: «عملية دفع بالبطاقة قيد التحقق» + «تحديث الحالة» + «إلغاء المحاولة والبدء من
+  جديد», polling.
+- **Reference**: «إصدار الرقم المرجعي» (a button: no POST on page load), the number large, LTR, grouped
+  (`groupReference`), «نسخ», «صالح حتى» + «الوقت المتبقي: h:mm» (warning under 2 h), the three steps, «يمكنك إغلاق هذه
+  الصفحة…», «تم», «تحديث حالة الدفع», «البدء من جديد» (confirm: a reference already paid must not be cancelled); polled every
+  30 s until it expires; an expired one → «إصدار رقم مرجعي جديد».
+- **Wallet**: `TuiSegmented` R2P (default on a phone: `(max-width: 599.98px), (pointer: coarse)`) / QR (default on a
+  computer); «رقم المحفظة» → `normalizeEgMobile` → sent as `01XXXXXXXXX`; the QR only as a base64 `data:image/…` URI
+  (`qrImageSrc`); back on the page with a live attempt the display is asked for again (`POST …/poll?display=1`).
+- **myFawry**: «الدفع عبر myFawry» (`TID.subscription.cart.pay`), then the deep link (`MYFAWRY_DEEP_LINK_RE` only,
+  opened with `location.assign`; a phone opens it by itself) and the QR (Odoo's `data:` image, else drawn with `lean-qr`
+  from the deep link), the reference.
+- **Result** (`return_url`): `POST poll` at once (falls back to `GET`), then `orderOutcome()`: paid → the subscription
+  reloaded + `SubscriptionActions.settle()` (the boot again, a lifted lock leaves the paywall for `/`, «الدخول إلى المركز»
+  when it does not), the invoice PDF once mirrored (polled 2 min); pending → «جارٍ تأكيد الدفع…» polling (a live
+  reference / wallet / myFawry attempt goes back to its own page); `needs_cvv` → the card page `?token=`; failed → the
+  reason (`cart.reasons.<OdooPaymentAttemptError>`), «إعادة المحاولة» / «اختيار طريقة دفع أخرى»; closed → back.
+- **Polling** (`cart/order-poller.ts`, pure): 5 s for 2 min, 10 s to 10 min, 30 s to 30 min, then manual («تحديث
+  الحالة» restarts it); the reference every 30 s until it expires; one poll at a time; paused while the tab is hidden,
+  one poll at once when it comes back.
+- **Refusals** (`cartErrorText`): every `SAAS_PAY_ERRORS` code plus `invalid_card {field}`, `payment_declined {reason}`,
+  `order_paid` / `paid_not_*` (→ the result page), `checkout_blocked {blockedBy}`, the network and the throttle, in the
+  page's own words (never the server's text); the card / wallet field errors go under their field and replace the toast.
+
+### PCI in the browser (docs/PCI.md §3 row 8)
+- The card lives ONLY in `CartPayCardPage`'s signals (`number`, `expiry`, `cvv`, `holder`) — never a store, the router
+  (no navigation `state`), storage, Transloco params or analytics; the wallet number only in `CartPayWalletPage.phone`.
+- Cleared on **every submit** (before the request is answered, whatever the answer — a declined owner types the card
+  again), on destroy and on `pagehide` (the signals and the input elements themselves).
+- The `<form>` has no `action` / `method` and prevents the submit itself; the inputs carry no `name`.
+- The card is sent only by `CartApi.payCard` → `POST …/pay/card`; `cart/*` has no `console.*`, no storage, no beacon.
+- `cart/cart-pci.spec.ts` checks all of it statically and drives the page (values gone before the answer, on a refusal,
+  on pagehide, on destroy; a saved card sends `{tokenId, cvv}` only; an off-list 3DS host is never opened).
+
+### Decisions beyond the plan
+1. Reference / wallet / myFawry start with an explicit button (no `pay/*` POST when a page opens).
+2. `OrderSession.failed(e, {inline})`: a page that shows the message under a field / above the form gets no toast.
+3. `SubscriptionActions.settle(sub)` is the shared paid flow (the invoice return page's `paid()` now calls it).
+4. `SaasCenterBillingView.cart.blockedBy` is read as a `SaasCheckoutBlock` (typed `string` in C0).
+
+### For the lead / the backend
+- `CenterSubscriptionView` has no billing mode, so the shell banner (which never loads the billing view) keeps the
+  invoice wording («لم تُسدَّد فاتورة تجديد اشتراك المركز بعد») in cart mode too. A `billingModeCart?: boolean` (or `mode`)
+  on that view would let it say «لم يُسدَّد التجديد بعد».
+- testids.ts (C0): the `needs_cvv` notice uses the literal `cart-needs-cvv` and the myFawry start button reuses
+  `TID.subscription.cart.pay`; `TID.subscription.cart.needsCvv` / `myfawryStart` would be cleaner.
+
+### Gates (W1, 2026-10-20)
+- **Typecheck:** the SPA (`tsc -p apps/web/tsconfig.app.json`) clean; the e2e (`e2e/tsconfig.json`) clean for the new
+  spec; `tsconfig.spec.json` 81 errors vs 80 before (the new specs' `node:fs` import: the known missing node types).
+- **Unit specs:** web — 145 files, 1600 passed, 2 skipped, **0 failed** (new: `cart/{card-input,fawry-urls,order-poller,
+  cart.view,cart-pci}.spec.ts`, cart cases in `billing.view.spec.ts`, `billing.store.spec.ts`, `subscription.view.spec.ts`);
+  `scripts/test` + `packages/shared` 41 files, 695 passed (the Arabic lint included).
+- **Production build** (`npm run build -w @ecms/web`): initial total **992.92 kB raw / 239.62 kB transfer — unchanged**
+  from the base; the cart pages are lazy chunks (pay-card 25.6 kB, pay-reference 15.6 kB, pay-wallet 14.7 kB,
+  pay-myfawry 11.9 kB, result 10.8 kB, checkout 10.0 kB, subscription-routes 0.8 kB; subscription-page 89.8 → 71.9 kB).
+- **e2e** (`cart-web` with `cart-api` merged — f9d920f, then b29f6e8 (docs only); billing stack on 3392 / 4392 / 3492,
+  a fresh platform DB `ecms_platform_cw_cart`): `e2e/subscription-cart.spec.ts` **passed 2/2** on the branch (and 3/3 on
+  a scratch merge before; ~1–1.5 min each; the PCI scan of the API log + the platform and six center databases: 0 hits);
+  `e2e/subscription-billing.spec.ts` (invoice mode) **passed**. Two notes for whoever runs them: (1) the shared `signIn`
+  helper can fail with «Response body is not available for a response that was navigated away from» (it reads the login
+  answer's body after the app loaded another document — a pre-existing race; the cart spec signs in without reading
+  it); (2) **reuse the platform DB only with the same fake Odoo process**: a restarted fake numbers its orders / moves
+  from 1 again, and `billing_orders_odoo_uq` / the invoice twin then refuse the apply («Failed query» in the worker,
+  503 on create / checkout) — `billing-stack.sh up --fresh` after a fake restart.
+- **Visual QA:** every page at 1440 and 390 px, Arabic and English (mocked cart endpoints over the real stack), dark
+  mode against the real API: no horizontal scroll, 0 console errors (a declined card's 402 aside).
+- **axe-core 4.14 (WCAG 2.0–2.2 A/AA)** on the subscription page (cart mode, then with the open order), the checkout,
+  the card form, the wallet and the reference pages against the real API: **0 violations**, after linking the
+  «بيانات الفاتورة» labels to their inputs (`for` / `id`: axe reported «label» critical on the embedded details form).
+
+## Cart payments — integration QA (`cart-int`, the merges, the fixes, the gates, the money and PCI reviews; from int 477b0bc)
+
+`cart-life` (a29f647) then `cart-web` (24c9382) merged `--no-ff` into `cart-int` (from int 477b0bc; both already held
+`cart-api` b29f6e8), the lead's known items fixed, an adversarial money review and a PCI review with their fixes, every
+gate on the final HEAD. Odoo `ecms-cart` 7e18c1b read only. Ports: API 3394, `ng serve` 4394, fake Odoo 3494 (billing
+stack) / ecms-site 3494 + fake Odoo 3594 (door stack), door 4494. Throw-away DBs `ecms_platform_ci*`, `ecms_t_ci_*`,
+all dropped at the end.
+
+### The merges
+- **cart-life:** clean.
+- **cart-web:** one conflict, `docs/CONTRACTS.md` — both branches appended a section after «C0/T1/B1/B2»: kept both
+  (B3/B4/W2, then W1; byte-identical to each branch's own text). No other file was changed by both. No snapshot needed
+  re-recording.
+
+### The known items (fixed)
+1. **Go-live blocker — the billing gate is mode-aware** (3686a95): `odooBillingReady(p, mode)` — invoice:
+   `portalPaymentEnabled` (as before); cart: `get_config.cart` available with ≥ 1 method; D4 in both. Every ping records
+   both checklists in `billing_cursor` (`last_ping_ok` invoice, as before; **`last_ping_cart_ok`**, added to the
+   unreleased 0012 with its lock, snapshot and spec); `pingState` / `pingReady` / `billingReady` read the current mode's
+   — the checkout's `billing_not_ready` (center-billing context → the invoice checkout and the cart's blocks), RESTRICT_OK
+   (`LifecycleService.context`), the reminders / renewal offers (`checkoutPossible`), the worker's probe. `get_config`
+   is read fresh by a cart-mode ping and by `ping({withCart})` (the readiness page, which B4's invoice → cart switch runs
+   first), never by an invoice-mode ping (the invoice suites count Odoo calls). `ping().billingReady` = the current
+   mode's; `cartReady` + `cart` facts on the result (optional: old audit rows); the CLI prints both modes; the env switch
+   resets both columns. Spec `orders/readiness-modes` (3) + the shared spec's cart cases.
+2. **W1's requests:** `CenterSubscriptionView.mode` + `cartOrder {number, amountGross, dueDate}` (4f430b6): the shell
+   banner words an unpaid renewal in cart mode as «لم يُسدَّد تجديد اشتراك المركز بعد: الطلب ORD-… بمبلغ …»
+   (`pastDueOrderUntil`; `pastDueCartUntil` without a live order), never «فاتورة»; `SaasCartView.blockedBy:
+   SaasCheckoutBlock` (e22ae2a); `TID.subscription.cart.needsCvv` / `myfawryStart`, used by the pages and the e2e
+   (41edd1e).
+3. **«طلبات الاشتراكات»** in the console's main menu (ee7db01): after the invoices, `saas-order:read` (the route's own
+   guard) on top of the section's `saas-invoice:read`; e2e `admin-console`'s menu lists gain `billing-orders`.
+4. **Aging vs outstanding** documented together (docs/BILLING.md §10.4): aging = invoices in every bucket + live orders
+   strictly past due; outstanding = every live order (a T-7 draft included); Σ aging ≤ outstanding by design.
+
+### The money review (ECMS ↔ Odoo; the Odoo code read on `ecms-cart`)
+Fixed (spec `orders/money-review`, 7; each fix's case failed before it):
+- **M1 — a late-landing attempt hidden** (25ae79f): ECMS settled attempt n locally as never landed (stale `starting`),
+  started n+1; n's request reached Odoo late (Odoo's phase 1 commits the draft tx), so Odoo refused n+1 with
+  `409 payment_in_progress` (its `_ecms_live_tx()`); `mergeAttempt` kept ECMS's errored n+1 over Odoo's live n — no
+  reference shown, every new start refused. Now Odoo's current attempt wins once ECMS's newer one ended without Odoo
+  (draft / pending / done); a fresh `starting` one still stays.
+- **M2 — stale snapshots** (25ae79f): the owner's `poll_payment` answer and the doorbell's pull wait for the same order
+  lock, so the answer given first may be applied last: a pending snapshot applied after the paid one raised a false
+  critical `ecms_paid_odoo_unpaid` (and rewrote `odoo_state` / the attempt with old data); likewise after a cancel
+  (`odoo_open_ecms_void`). A NON-final Odoo state against an ECMS final state set in the last 2 min (`STALE_SNAPSHOT_MS`)
+  is now ignored (`stale`, pulled again); past the window — and in the nightly run — a regression is still alerted.
+- **M3 — paid after Odoo's own cancel was applied** (25ae79f): Odoo marks `paid_after_cancel` when money lands on an
+  order IT cancelled / expired (the accountant's «إلغاء الطلب», the expiry cron); ECMS keyed only on its own state, so an
+  order ECMS still held live (its doorbell lost) was applied. v1.2 §16.2 says never: now voided (`odoo`), mirrored,
+  `paid_after_void`, alerted — «تطبيق دفعة متأخرة» for a human.
+- **M4 — a draft's void under a claimed create** (e71ce21): the worker claims ops without the order lock; the void set
+  a just-claimed `create_order` failed and cancelled the order locally while the create reached Odoo (an orphan open
+  order). The withdrawal is now conditional (still pending, 0 attempts); otherwise `cancel_order` after the create.
+- **Untested → tested:** the per-tenant card limits (0e7b818): 5 declines / 10 card attempts within the hour → 429
+  `too_many_attempts` before any Odoo call, `billing_card_abuse tenant:<id>`, other methods allowed, free again after
+  the hour.
+
+Checked, not real (with the reason):
+- **A lost `create_order` answer / in-doubt retries:** the outbox resends the same key; Odoo's `_with_idempotency`
+  replays the stored outcome with the order as it is now (`faults-orders` covers drop / timeout / applied).
+- **A lost `init_payment` answer:** never resent with another key while it may run — `checking`, the attempt
+  `starting`; after 120 s a pull settles it (adopted, or never landed → a new key); Odoo's replay rebuilds from the tx
+  (draft → asks Fawry; 9938 → cancelled). Odoo refuses a second live tx (`payment_in_progress`) and a second charge of a
+  paid or done-unbooked order (`order_paid`): one order is paid at most once by ECMS's own starts.
+- **A cancel / reset racing a payment:** Odoo polls Fawry first (forced), answers `paid_not_cancelled` /
+  `paid_not_reset` with the paid order, which ECMS applies once; a card attempt cancelled locally that Fawry still
+  charges is re-opened by `mf_payment_fawry` on a verified PAID (`_fawry_reopen_for_verified_paid`) and booked — on a
+  paid order as an overpayment (`billing_overpaid`).
+- **Duplicate / reordered callbacks + poll + return:** one writer under the subscription + order lock; the paid
+  UPDATE is state-guarded; the mirror is unique per order; the sink dedupes on the mirror (`money-flow-orders`,
+  `money-flow-sink-cart`: duplicated and newest-first callbacks with the result page polling → 1 invoice, 1 sink call,
+  1 paid event), plus M2 above.
+- **Money in but unbooked:** Odoo keeps the order `pending` with `attempt {done, booked: false}` (token
+  `pending:<tx>:done`), refuses new payments; ECMS never applies, never voids (`payment_pending`), pulls every 60 s,
+  alerts after 30 min; Odoo's reconcile cron books it (`faults-orders`).
+- **A second payment (an old reference paid late):** Odoo links it to the same invoice (overpaid), cancels the other
+  live attempts when one is paid (best effort, retried by its cron) and emits a second `order.paid`; ECMS applies
+  nothing twice, mirrors the payment, raises `billing_overpaid` (a human refunds).
+- **Env / mode / kill switches mid-payment:** kill switch: no new payment, polls / pulls / cancels go on (money in is
+  applied); mode switch cart → invoice refused while an attempt is live unless forced (Fawry cancels first, a racing
+  payment applied once, `mode-switch`); `ODOO_ENV` change: live orders cancelled locally without Odoo — documented
+  («never change ODOO_ENV while an attempt is live», BILLING §10.6).
+- **Renewal period boundaries / the same period twice:** `billing_orders_live_period_uq` (one non-void order per
+  environment, subscription, period start), `offer()` refuses a period an invoice-mode invoice holds (open or paid),
+  apply-late-payment refuses while a sibling of the period is paid / live; the property suite's P1–P4.
+- **Amount drift and VAT:** Odoo refuses a create whose tax computes another total (503, nothing stored); ECMS checks
+  `price_gross`, untaxed + tax and the invoice total against `expected_gross`, and `booking_error`; 1140 → 1000 + 140,
+  999 → 876.32 + 122.68.
+- **Mirror invoice numbering:** a fresh `SUB-` number of the invoice's year inside the paid transaction (unique); a
+  rolled-back apply leaves a gap in ECMS's own sequence — cosmetic: the legal tax number is Odoo's journal sequence
+  (`ECMS/2026/…`).
+- **Refunds:** never automatic; a refund in Odoo leaves the order paid, the mirror's next pull refreshes the payment
+  state, the nightly invoice reconciliation (mirrors included) reports `ecms_paid_odoo_unpaid`; a human shortens the
+  subscription if needed.
+- **The Odoo side vs ECMS's expectations** (read on `ecms-cart`): the state tokens (`paid:<n>`, `pending:<tx>`,
+  `pending:<tx>:done`, `failed:<tx>`, `cancelled` / `expired`, `:amount_mismatch`) and their events; `booked` = done +
+  payment + the order's invoice linked; the error codes of §19.2 / §20 (`payment_declined` reasons only `declined`,
+  `card_rejected`, `three_ds_failed`; everything else `502 provider_error`; `invalid_card {field}` incl. `wallet`;
+  `409 request_in_progress` for a draft tx) — all handled by `initError` / the worker's `ODOO_CART_ERROR_ACTIONS`.
+
+### The PCI review
+Fixed:
+- **P1 — the card route by another spelling** (40183b3): Express routes case-insensitively, so `POST …/PAY/CARD`
+  reached the card route through the GLOBAL JSON parser — a rawBody copy of the card kept, the parser's own
+  `bad_request` instead of the fixed `card_invalid`. `CARD_PATH_RE` / `CART_PATH_RE` are case-insensitive on a path with
+  repeated slashes collapsed. Spec `pci/card-path-variants` (2): upper / mixed case + trailing slash on the card and
+  wallet routes; a malformed JSON body on another route never logged or echoed.
+- **P2 — no core dumps** (cfc4d69): `LimitCORE=0` was named by docs/PCI.md control 7 and missing from the unit; added
+  (spec `deploy.spec`); the live unit gets a drop-in in the go-live runbook (OPS §2.8 step 3.3).
+
+Checked, clean: the API logs at every level, the request logger (paths redacted, never bodies), the exception filter
+(an unexpected error on the card path → `PaymentPathError`, its class only), validation errors (paths, never values;
+a holder with a digit refused), `billing_ops` / `billing_calls` / `billing_events` / `subscription_events` /
+`platform_audit` (no input data), `billing_orders.attempt` (allowlisted keys, CHECK on the top level), the browser
+(signals cleared on submit / destroy / `pagehide`, no storage, no `console.*`, no form `action`, no input `name`),
+`rawBody` (none on the card / wallet routes, every spelling), no Sentry-like tracer exists, the test snapshots (route
+lists only), the fake (`[dropped]`, last 4), the e2e `pg_dump` scan (0 hits), the throttles (5/min the card per host +
+IP; the per-tenant limits, now specified), the 3DS allowlist (https, `atfawry.com` / `*.atfawry.com` /
+`atfawry.fawrystaging.com`, no userinfo / backslash / whitespace / other port, re-parsed by the browser; the fake's
+loopback page outside production only), deep links (`myfawry://` / `fawry://` only), QR (base64 `data:image/…`),
+`no-store` on every cart answer (errors included, every spelling), the CSP unchanged (`git diff` on deploy/ and the
+SPA's index: only the unit file). Odoo: the audit redaction (`billing_log.py`, `init_payment`'s allowlist, masked
+redirect / deep link, dropped QR), the request-wide log guard (every logger, literal secrets → `***`, tracebacks
+withheld), the ledger (no body, the hash without card / cvv / wallet), `test_pci.py`.
+
+The owner's SAQ-D list: docs/PCI.md §6 (Fawry's approval / attestation; the scope and Cloudflare DNS-only; quarterly
+ASV scans; a yearly pentest; payment-page script inventory + change detection (6.4.3 / 11.6.1); MFA and access reviews;
+12-month logs; the Odoo host's core dumps and log level; the VPS swap / disk; policies and incident response).
+
+### Accessibility (axe-core 4.14, WCAG 2.0–2.2 A/AA)
+`.tmp/cart-qa/cart-axe.qa.ts` on the billing stack: the subscription page, the checkout, the card form (with an inline
+error), wallet, myFawry, the reference, the subscription page with the open order and the result page (paid) — Arabic
+at 1440 and English at 390 —, and the console's orders list, an order's detail, its action dialog and the settings
+(Arabic 1440, English 390): **24 runs; the cart pages 0 violations; the console order pages 0 serious / critical except
+one pre-existing engine finding** on the orders list (Taiga's dropdown sets `aria-expanded` / `aria-haspopup` on the
+search box's wrapper `div`, `aria-allowed-attr`; the input carries the real combobox; every engine list has it). Fixed on
+the way (7e3efc1, 771af9f): the order detail's scrolling tables / lists not focusable, the reason textarea without its
+label (order / invoice / issue dialogs), label-in-name on the account menu, the brand / product links and the engine
+pager, the facets `role=list` holding the search input, the notification badge's 3.3:1 contrast (Taiga's #ff4d4d →
+the brand red, 5.1:1).
+
+### The gates (final HEAD)
+All on `0a58721` (the last code commit; the commit adding this section changes docs only).
+- **Typechecks** clean: shared, api (specs included), web app, e2e. (`apps/web/tsconfig.spec.json`: 82 errors of the
+  known missing-node-types class — W1's 81 + one `node:fs` import of a new banner spec.)
+- **Vitest, fresh DBs** (`ecms_platform_ci` migrated; tenant test DBs per variable like the defaults —
+  `ECMS_DOMAIN_TEST_DB=ci_a4`, `IMPORT=ci_a3`, `ENGINE=ci_a1`, `AUTHZ=ci_authz`, `REMINDERS=ci_wa`, `OPS_IMPORT=ci_ops`;
+  `--maxWorkers=4`, CADDY_BIN, git safe.directory per process): **487 files passed, 2 skipped; 5,161 passed, 20
+  skipped, 0 failed** (476 s). The earlier full run on cfc4d69: 5,160 / 20 / 0.
+- **The invoice-mode billing suites unchanged:** the 14 files (`billing-http`, `billing-units`, `faults/*` ×4,
+  `lifecycle/{lifecycle-days, lifecycle-states, money-flow-sink, wiring}`, `money-flow`, `odoo-events-seam`,
+  `property/{money-model, pure.prop}`) untouched since int (`harness.ts` gained only B1's `beforeListen`): **194 / 194**.
+- **PCI:** `pci/card-data` **6 / 6**; mutation check — logging init_payment's data in the payment service → the spec
+  fails with 6 hits (the PAN, its last 12, the declined and frictionless PANs, the CVV, the wallet phone); reverted.
+  `pci/card-path-variants` 2 / 2.
+- **Migrations from production's state:** `git archive 3945e0e` (production) built against the same lockfile: on an
+  empty DB `migrate --all` → `platform migrated (version 1792242600000)` (12 journal rows), a center `qprod`
+  provisioned at its tenant head, `billing_cursor` set to a healthy production ping. Then this branch's `migrate --all`:
+  `platform migrated (version 1792486426083)`, row 13 = sha256 of `0012_billing_orders.sql` (`83c0ea80…`),
+  `billing_orders` present, `billing_cursor.last_ping_cart_ok` added (NULL; `last_ping_ok` kept true), `tenant qprod
+  migrated`, 0 failed; a second run: 13 rows, nothing applied.
+- **Production `ng build`:** initial **993.23 kB** (239.69 kB transferred) against 993.10 kB at `cart-life` — the
+  banner's cart wording and the shell's a11y text; every cart / console order page stays a lazy chunk.
+- **e2e, billing stack** (`billing-stack.sh up --fresh --cart`, ports 3394 / 4394 / 3494): `subscription-cart` **1 / 1**
+  (57 s: every method, desktop + 390, AR + EN, the paywall, the console; its PCI scan of the API log and a data-only
+  `pg_dump` of the stack's DBs: 0 hits — and no run of 13–19 digits anywhere in the 1,541-line API log),
+  `admin-orders` **1 / 1**, then `mode invoice`: `subscription-billing` **1 / 1**.
+- **e2e, chromium core on `ng serve`** (the door stack's API without a console host, links on 4394): full, pos,
+  kiosk, receipt, marks **5 / 5** (full failed once on the pager's first a11y text — fixed in 0a58721).
+- **e2e, the front-door project** (door 4494, `center_site`, the console host): **108 passed, 14 skipped, 0 failed**
+  (every spec but `tracking`); then `tracking`, `utm` and the flag-gated parts B of `whatsapp-settings`, `chat`,
+  `portal-admin` with their fakes on the worktree's ports (fake-ads on 4394, the fake Meta Graph on 3594;
+  `E2E_WA_API=1 E2E_CHAT_API=1 E2E_PORTAL_API=1`): **35 / 35**. Skipped by design: `center-site-seed`, `portal-qa`'s
+  iPhone and `whatsapp-qa` (their own configs). The first door run caught `admin-console`'s menu list without
+  `billing-orders` (updated) and `tracking` without its fakes.
+- **axe:** 24 runs (above): the cart pages 0; the console order pages 0 serious / critical but the pre-existing engine
+  search box (2 runs of the orders list).
+
+### Open / remaining
+- **No real Odoo + Fawry staging run yet** (`scripts/test/odoo-cart-smoke.mjs` of the plan was never written: it needs
+  the owner's staging credentials). The go-live runbook's test-company step (OPS §2.8 step 1.6) is that smoke, by hand,
+  one payment per method; the Fawry status codes (9901 / 9946 / 9938 / 10043) to confirm there (`AI_MODULE.md` item 1).
+- **The mode switch is global:** in production (`ODOO_ENV=production`) every billable center moves to the cart at once
+  (`testTenantIds` limits only a test environment). The QA payments of step 5 run after the switch, with real money.
+- **The 2-minute stale window (M2):** a real regression within 2 minutes of a payment is alerted by the next pull past
+  the window or the nightly run, not at once.
+- **A reference expired at Fawry but still pending in Odoo** until its cron (≤ ~5 min) cancels it: Odoo refuses a new
+  attempt (`payment_in_progress`) meanwhile; the page says a payment is being checked.
+- **A card attempt cancelled locally** (reset / cancel / forced mode switch) while its 3DS page is still open: if the
+  payer completes it, `mf_payment_fawry` re-opens and books it — on an order paid meanwhile by another attempt that is an
+  overpayment (`billing_overpaid`, a manual refund).
+- **«تطبيق دفعة متأخرة» without a new day** marks the order paid and raises `billing_refund_manual` (cart-life's open
+  question 3) — a human refunds.
+- **ECMS's `SUB-` numbers** may skip a number when an apply rolls back (cosmetic; Odoo's journal number is the legal one).
+- **Pre-existing a11y:** Taiga's dropdown aria on the engine search box's wrapper (every list page).
+- **Owner items:** docs/PCI.md §6 (SAQ-D), the WhatsApp template `subscription_renewal_due` (cart-life's question 2),
+  `limit_time_real` ≥ 120 s, the production `fawry` account payment method and outstanding account, the ecms-api
+  core-dump drop-in on the VPS.

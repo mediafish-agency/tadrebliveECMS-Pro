@@ -1,40 +1,58 @@
 /**
  * The lifecycle's billing side (B3; docs/SAAS-DESIGN.md §4.1–§4.4 with billing ON). It reaches B1 only through
- * commerce/billing/contracts.ts: SaasInvoiceIssuer (resolved lazily — CommerceModule never imports SaasBillingModule)
- * for renewals and voids, and READS B1's `billing_invoices` (apply.ts invoicesWhere) for the facts a restriction needs.
- * Its one write there is `offered_at` of the invoice a DELIVERED reminder offered (reminders.ts; CONTRACTS B3 row).
+ * commerce/billing/contracts.ts: SaasInvoiceIssuer and — cart payments (docs/CART-PAYMENTS-PLAN.md §B.6) —
+ * SaasOrderIssuer, both resolved lazily (CommerceModule never imports SaasBillingModule), for renewals and voids, and
+ * READS B1's `billing_invoices` / `billing_orders` (apply.ts invoicesWhere, orders/order-rows.ts ordersWhere) for the
+ * facts a restriction needs. Its one write there is `offered_at` of the invoice / order a DELIVERED reminder offered
+ * (reminders.ts; CONTRACTS B3 row) and forgetting it while the center cannot pay.
+ *
+ * `platform_settings.billing.mode` decides what a renewal is: `invoice` (Phase 2, unchanged) issues an invoice through
+ * SaasInvoiceIssuer; `cart` offers an ORDER through SaasOrderIssuer — a local draft, no Odoo call (create_order is sent
+ * when the owner opens its checkout). The live offer of a subscription (liveOffer) is its pending / open invoice or its
+ * live order (draft / awaiting payment / pending) — the mode's kind first: after a mode switch the other kind may still
+ * be live while its void is confirmed.
  *
  *  - restrictFacts()   RESTRICT_OK for one center (DueStepHooks): billing ready for it (the tick's billingReady and the
  *                      test allowlist of a production deployment on ODOO_ENV=test), a way to pay offered offeredMinDays
- *                      earlier (lifecycle.ts offeredSince), no payment under way (paymentInProgress);
- *  - afterMove()       at the lock (and at `ended`) the unpaid initial / renewal invoice is voided (`lock`: Odoo cancels or
- *                      credits it); at a cancellation the open renewal (`owner`). A pending payment refuses the void
- *                      (`payment_pending`): voidSweep() tries again later;
- *  - renew()           the renewal of one subscription: [current_period_end + 1, + one period of the next price] issued
- *                      T-7 (monthly) / T-14 (yearly), dated today, due on its first day; next_price_id applied; no
- *                      proration. Never re-issued over an invoice the accountant / an admin voided, or one Odoo refused
- *                      (`failed`): only `plan_change`, `owner`, `env_switch`, `lock` voids let a new one through;
- *  - overrideHooks()   the console overrides with billing ON: founding → its open invoices voided (`admin`); a plan
- *                      or price change now → voided (`plan_change`); next price at renewal → an open renewal of another
- *                      price voided (`plan_change`) and re-issued once Odoo confirms (onInvoiceVoided); a forced lock /
- *                      end → `lock`; a forced cancellation → `admin`. A pending payment refuses the override;
+ *                      earlier (lifecycle.ts offeredSince), no payment under way (paymentInProgress: an invoice's live
+ *                      reference or recent click; an order's live attempt — a done-but-unbooked one included);
+ *  - afterMove()       at the lock (and at `ended`) the unpaid initial / renewal invoice or order is voided (`lock`:
+ *                      Odoo cancels or credits the invoice; an order draft is cancelled locally, a created one through
+ *                      cancel_order — Fawry first); at a cancellation the open renewal (`owner`). A pending payment
+ *                      refuses the void (`payment_pending`): voidSweep() tries again later;
+ *  - renew()           the renewal of one subscription: [current_period_end + 1, + one period of the next price] issued /
+ *                      offered T-7 (monthly) / T-14 (yearly), dated today, due on its first day; next_price_id applied;
+ *                      no proration. Never re-issued over an invoice / order the accountant / an admin voided, or one Odoo
+ *                      refused (`failed`), or an order Odoo expired: only `plan_change`, `owner`, `env_switch`, `lock`,
+ *                      `mode_switch` voids let a new one through;
+ *  - overrideHooks()   the console overrides with billing ON: founding → its open invoices / orders voided (`admin`); a
+ *                      plan or price change now → voided (`plan_change`); next price at renewal → an open renewal of
+ *                      another price voided (`plan_change`) and re-offered once the void lands (onInvoiceVoided); a forced
+ *                      lock / end → `lock`; a forced cancellation → `admin`. A pending payment refuses the override;
  *  - cancelHooks()     the owner's cancellation: the open renewal voided (`owner`);
  *  - checkoutPossible() a checkout would be offered now (billing ready for the center, a billable plan with a price);
  *  - forgetUnusableOffers() an offer never ages while the center cannot pay (R1-F9; the tick's first step).
  * Everything runs in the caller's runInPlatformTx() under the subscription's row lock (the lock order of every billing
- * path: subscription, then invoice); the issuer only stores ops, B1's worker calls Odoo after the commit.
+ * path: subscription, then invoice / order); the issuers only store rows and ops, B1's worker calls Odoo after the commit.
  */
 import { Injectable, Logger } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
-import { cairoToday, type LifecycleTimers, type SaasInvoiceCancelReason, type SubscriptionActor, type SubscriptionState } from '@ecms/shared';
+import {
+  cairoToday, type LifecycleTimers, type SaasBillingMode, type SaasInvoiceCancelReason, type SaasOrderCancelReason, type SubscriptionActor,
+  type SubscriptionState,
+} from '@ecms/shared';
 import { and, eq, sql, type SQL } from 'drizzle-orm';
 import { runInPlatformTx } from '../../core/tenancy/tenant-context.js';
 import { platformDb } from '../../db/platform-db.js';
 import { saasPlanPrices, saasSubscriptions } from '../../db/platform.schema.js';
 import type { PlatformConn } from '../../db/types.js';
 import { invoicesWhere, type InvoiceRow } from '../billing/apply.js';
-import { SAAS_INVOICE_ISSUER, type IssueInvoiceResult, type SaasInvoiceIssuer, type VoidInvoiceResult } from '../billing/contracts.js';
+import {
+  SAAS_INVOICE_ISSUER, SAAS_ORDER_ISSUER, type IssueInvoiceResult, type OfferOrderResult, type SaasInvoiceIssuer, type SaasOrderIssuer, type VoidInvoiceResult,
+  type VoidOrderResult,
+} from '../billing/contracts.js';
 import { currentBillingEnv, tenantAllowedIn, testAllowlistApplies } from '../billing/deployment.js';
+import { ordersWhere, type OrderRow } from '../billing/orders/order-rows.js';
 import { dueDateFor, saasPeriodEnd } from '../billing/period.js';
 import { OdooService } from '../odoo/odoo.service.js';
 import { activePrice, planById } from '../plans/plans.service.js';
@@ -42,7 +60,7 @@ import { getSetting } from '../settings/platform-settings.js';
 import {
   billingEnabled, type CancelHooks, type DueStepHooks, type OverrideHooks, type SubscriptionRow,
 } from '../subscriptions/subscriptions.service.js';
-import { offeredSince, payOffered, paymentInProgress, renewalStart } from './lifecycle.js';
+import { invoiceOffer, offeredSince, orderOffer, payOffered, paymentInProgress, renewalStart, type OfferFacts } from './lifecycle.js';
 
 /** B1's SaasInvoiceIssuer, found lazily (null when SaasBillingModule is not loaded, e.g. commerce-only test apps). */
 @Injectable()
@@ -65,31 +83,70 @@ export class InvoiceIssuerRef {
   }
 }
 
+/** B1's SaasOrderIssuer (cart payments), found lazily like InvoiceIssuerRef. */
+@Injectable()
+export class OrderIssuerRef {
+  private cached: SaasOrderIssuer | null = null;
+  /** tests: an explicit issuer (or null = none) instead of the one in the app */
+  override: SaasOrderIssuer | null | undefined = undefined;
+
+  constructor(private readonly moduleRef: ModuleRef) {}
+
+  get(): SaasOrderIssuer | null {
+    if (this.override !== undefined) return this.override;
+    if (this.cached) return this.cached;
+    try {
+      this.cached = this.moduleRef.get<SaasOrderIssuer>(SAAS_ORDER_ISSUER, { strict: false });
+    } catch {
+      return null;
+    }
+    return this.cached;
+  }
+}
+
 /** Invoices whose void lets a renewal for the same period be issued again (the others need a human). */
-const REISSUABLE_VOIDS: readonly SaasInvoiceCancelReason[] = ['plan_change', 'owner', 'env_switch', 'lock'];
+const REISSUABLE_VOIDS: readonly SaasInvoiceCancelReason[] = ['plan_change', 'owner', 'env_switch', 'lock', 'mode_switch'];
+/** Orders whose void lets a renewal for the same period be offered again (`admin`, `odoo`, `expired`, `failed` need a human). */
+const REISSUABLE_ORDER_VOIDS: readonly SaasOrderCancelReason[] = ['plan_change', 'owner', 'env_switch', 'lock', 'mode_switch'];
 
 export type RenewOutcome =
   | { kind: 'issued'; invoiceId: number; periodStart: string; periodEnd: string; priceId: number }
+  /** cart mode: the renewal ORDER offered as a local draft (no Odoo call) */
+  | { kind: 'offered'; orderId: number; periodStart: string; periodEnd: string; priceId: number }
   /** not due / not applicable now */
   | { kind: 'skip'; why: string }
-  /** the issuer refused (IssueInvoiceResult) or could not try (IssueError) */
+  /** the issuer refused (IssueInvoiceResult / OfferOrderResult) or could not try (IssueError) */
   | { kind: 'refused'; why: string };
 
-export interface VoidOutcome {
-  invoiceId: number;
-  number: string;
-  kind: string;
-  result: VoidInvoiceResult;
+export type VoidOutcome =
+  | { invoiceId: number; orderId?: undefined; number: string; kind: string; result: VoidInvoiceResult }
+  | { orderId: number; invoiceId?: undefined; number: string; kind: string; result: VoidOrderResult };
+
+/** The live offer of a subscription (see the file comment). */
+export type LiveOffer =
+  | { source: 'invoice'; id: number; number: string; kind: string; priceId: number; facts: OfferFacts; invoice: InvoiceRow; order?: undefined }
+  | { source: 'order'; id: number; number: string; kind: string; priceId: number; facts: OfferFacts; order: OrderRow; invoice?: undefined };
+
+const offerOfInvoice = (i: InvoiceRow): LiveOffer => ({ source: 'invoice', id: i.id, number: i.number, kind: i.kind, priceId: i.priceId, facts: invoiceOffer(i), invoice: i });
+const offerOfOrder = (o: OrderRow): LiveOffer => ({ source: 'order', id: o.id, number: o.number, kind: o.kind, priceId: o.priceId, facts: orderOffer(o), order: o });
+
+/** `platform_settings.billing.mode` (invoice | cart). */
+export async function billingModeOf(conn: PlatformConn): Promise<SaasBillingMode> {
+  return (await getSetting('billing', conn)).mode;
 }
 
 @Injectable()
 export class SubscriptionBilling {
   private readonly log = new Logger('Lifecycle');
 
-  constructor(private readonly odoo: OdooService, private readonly issuers: InvoiceIssuerRef) {}
+  constructor(private readonly odoo: OdooService, private readonly issuers: InvoiceIssuerRef, private readonly orderIssuers: OrderIssuerRef) {}
 
   issuer(): SaasInvoiceIssuer | null {
     return this.issuers.get();
+  }
+
+  orderIssuer(): SaasOrderIssuer | null {
+    return this.orderIssuers.get();
   }
 
   /** The pending / open invoice of the subscription in the current environment (at most one: the partial unique index). */
@@ -97,6 +154,32 @@ export class SubscriptionBilling {
     const env = currentBillingEnv();
     const [inv] = await invoicesWhere(conn, sql`subscription_id = ${subscriptionId} and environment = ${env} and state in ('pending', 'open')`, 1, sql`id desc`);
     return inv ?? null;
+  }
+
+  /** The live order (draft / awaiting payment / pending) of the subscription in the current environment (at most one). */
+  async liveOrder(conn: PlatformConn, subscriptionId: number): Promise<OrderRow | null> {
+    const env = currentBillingEnv();
+    const [o] = await ordersWhere(conn, sql`subscription_id = ${subscriptionId} and environment = ${env} and state in ('draft', 'awaiting_payment', 'pending')`, 1, sql`id desc`);
+    return o ?? null;
+  }
+
+  /**
+   * The subscription's live offer: in invoice mode its live invoice, else a live order (one left from cart mode while
+   * its cancel_order runs); in cart mode its live order, else a live invoice (one left from invoice mode while its void
+   * runs). `mode` is read when not given.
+   */
+  async liveOffer(conn: PlatformConn, subscriptionId: number, mode?: SaasBillingMode): Promise<LiveOffer | null> {
+    const m = mode ?? (await billingModeOf(conn));
+    if (m === 'cart') {
+      const o = await this.liveOrder(conn, subscriptionId);
+      if (o) return offerOfOrder(o);
+      const i = await this.liveInvoice(conn, subscriptionId);
+      return i ? offerOfInvoice(i) : null;
+    }
+    const i = await this.liveInvoice(conn, subscriptionId);
+    if (i) return offerOfInvoice(i);
+    const o = await this.liveOrder(conn, subscriptionId);
+    return o ? offerOfOrder(o) : null;
   }
 
   /** A checkout would be offered now: billing ready (incl. a fresh ping), the center may use this environment, a billable plan with an active price. */
@@ -114,10 +197,11 @@ export class SubscriptionBilling {
   /**
    * R1-F9: an offer never ages while the center cannot pay — billing switched off, the kill switch, or (a production
    * deployment on ODOO_ENV=test) a center outside billing.testTenantIds: «الدفع الآن» is not offered then, yet RESTRICT_OK
-   * counts from `offered_at` / `pay_offered_at`. Every tick meanwhile forgets the live invoices' `offered_at` and the
-   * trials' `pay_offered_at` of those centers, so once billing is usable again the offeredMinDays wait starts over from
-   * the next delivered reminder or page view. With billing off nothing was ever offered (Phase 1): nothing matches.
-   * Two single-table statements outside any row lock (never a lock-order conflict with the per-subscription steps).
+   * counts from `offered_at` / `pay_offered_at`. Every tick meanwhile forgets the live invoices' and live orders'
+   * `offered_at` and the trials' `pay_offered_at` of those centers, so once billing is usable again the offeredMinDays
+   * wait starts over from the next delivered reminder or page view. With billing off nothing was ever offered (Phase 1):
+   * nothing matches. Single-table statements outside any row lock (never a lock-order conflict with the per-subscription
+   * steps).
    */
   async forgetUnusableOffers(billingOn: boolean, conn: PlatformConn = platformDb()): Promise<number> {
     let scope: SQL;
@@ -128,10 +212,12 @@ export class SubscriptionBilling {
     } else return 0;
     const inv = await conn.execute(sql`update billing_invoices set offered_at = null
       where state in ('pending', 'open') and offered_at is not null and ${scope}`);
+    const ord = await conn.execute(sql`update billing_orders set offered_at = null, updated_at = now()
+      where state in ('draft', 'awaiting_payment', 'pending') and offered_at is not null and ${scope}`);
     const subs = await conn.execute(sql`update subscriptions set pay_offered_at = null, version = version + 1, updated_at = now()
       where pay_offered_at is not null and state in ('trialing', 'past_due') and ${scope}`);
-    const n = (inv.rowCount ?? 0) + (subs.rowCount ?? 0);
-    if (n) this.log.log({ msg: 'offers forgotten while billing is unusable', invoices: inv.rowCount ?? 0, trials: subs.rowCount ?? 0, billingOn });
+    const n = (inv.rowCount ?? 0) + (ord.rowCount ?? 0) + (subs.rowCount ?? 0);
+    if (n) this.log.log({ msg: 'offers forgotten while billing is unusable', invoices: inv.rowCount ?? 0, orders: ord.rowCount ?? 0, trials: subs.rowCount ?? 0, billingOn });
     return n;
   }
 
@@ -140,12 +226,12 @@ export class SubscriptionBilling {
     return {
       restrictFacts: async (tx, s, now) => {
         const allowed = billingReady && (await tenantAllowedIn(currentBillingEnv(), s.tenantId, tx));
-        const live = await this.liveInvoice(tx, s.id);
+        const live = await this.liveOffer(tx, s.id);
         const checkout = !live && !s.currentPeriodEnd ? await this.checkoutPossible(tx, s, now, allowed) : false;
         return {
           billingReady: allowed,
-          payOffered: payOffered(offeredSince(s, live, checkout), now, lc),
-          paymentPending: paymentInProgress(live, now),
+          payOffered: payOffered(offeredSince(s, live?.facts ?? null, checkout), now, lc),
+          paymentPending: paymentInProgress(live?.facts ?? null, now),
         };
       },
       afterMove: async (tx, s, _from, to) => {
@@ -157,42 +243,54 @@ export class SubscriptionBilling {
   }
 
   private voidsDetails(v: VoidOutcome[]): Record<string, unknown> | null {
-    return v.length ? { voids: v.map((x) => ({ invoiceId: x.invoiceId, number: x.number, kind: x.kind, result: x.result })) } : null;
+    return v.length
+      ? { voids: v.map((x) => (x.orderId !== undefined ? { orderId: x.orderId, number: x.number, kind: x.kind, result: x.result } : { invoiceId: x.invoiceId, number: x.number, kind: x.kind, result: x.result })) }
+      : null;
   }
 
   /**
-   * Void the live invoice(s) of these kinds (current environment) through the issuer. Inside the caller's transaction,
-   * with the subscription locked. No issuer (billing module absent) → nothing (logged).
+   * Void the live invoice and / or the live order of these kinds (current environment) through their issuers. Inside
+   * the caller's transaction, with the subscription locked. A missing issuer (billing module absent) → nothing (logged).
    */
   async voidLive(tx: PlatformConn, s: Pick<SubscriptionRow, 'id' | 'tenantId'>, reason: SaasInvoiceCancelReason, actor: string, kinds: readonly string[]): Promise<VoidOutcome[]> {
-    const live = await this.liveInvoice(tx, s.id);
-    if (!live || !kinds.includes(live.kind)) return [];
-    const issuer = this.issuer();
-    if (!issuer) {
-      this.log.warn({ msg: 'invoice issuer missing: void skipped', subscriptionId: s.id, invoiceId: live.id, reason });
-      return [];
+    const out: VoidOutcome[] = [];
+    const inv = await this.liveInvoice(tx, s.id);
+    if (inv && kinds.includes(inv.kind)) {
+      const issuer = this.issuer();
+      if (!issuer) this.log.warn({ msg: 'invoice issuer missing: void skipped', subscriptionId: s.id, invoiceId: inv.id, reason });
+      else out.push({ invoiceId: inv.id, number: inv.number, kind: inv.kind, result: await issuer.void(inv.id, reason, actor, tx) });
     }
-    const result = await issuer.void(live.id, reason, actor, tx);
-    return [{ invoiceId: live.id, number: live.number, kind: live.kind, result }];
+    const o = await this.liveOrder(tx, s.id);
+    if (o && kinds.includes(o.kind)) {
+      const issuer = this.orderIssuer();
+      if (!issuer) this.log.warn({ msg: 'order issuer missing: void skipped', subscriptionId: s.id, orderId: o.id, reason });
+      else out.push({ orderId: o.id, number: o.number, kind: o.kind, result: await issuer.void(o.id, reason, actor, tx) });
+    }
+    return out;
   }
 
   /**
-   * Issue the renewal of one subscription when it is due (see the file comment). Its own short transaction: the
-   * subscription locked, re-checked, then the issuer (which locks it again in the same transaction).
+   * Issue (invoice mode) or offer (cart mode) the renewal of one subscription when it is due (see the file comment).
+   * Its own short transaction: the subscription locked, re-checked, then the issuer (which locks it again in the same
+   * transaction). A cart renewal is a local draft: zero Odoo calls.
    */
   async renew(subscriptionId: number, now: Date = new Date(), lc?: LifecycleTimers): Promise<RenewOutcome> {
     const today = cairoToday(now);
-    const issuer = this.issuer();
-    if (!issuer) return { kind: 'skip', why: 'no_issuer' };
+    if (!this.issuer() && !this.orderIssuer()) return { kind: 'skip', why: 'no_issuer' };
     return runInPlatformTx(async (tx): Promise<RenewOutcome> => {
       if (!(await billingEnabled(tx))) return { kind: 'skip', why: 'billing_disabled' };
+      const mode = await billingModeOf(tx);
+      const invoiceIssuer = mode === 'invoice' ? this.issuer() : null;
+      const orderIssuer = mode === 'cart' ? this.orderIssuer() : null;
+      if (!invoiceIssuer && !orderIssuer) return { kind: 'skip', why: 'no_issuer' };
       const timers = lc ?? (await getSetting('lifecycle', tx));
       const [s] = await tx.select().from(saasSubscriptions).where(eq(saasSubscriptions.id, subscriptionId)).for('update');
       if (!s) return { kind: 'skip', why: 'not_found' };
       const start = renewalStart(s, today, timers);
       if (!start) return { kind: 'skip', why: 'not_due' };
       const env = currentBillingEnv();
-      // anything for this period start that is live, paid, refused, or voided by a human blocks an automatic one
+      // anything for this period start that is live, paid, refused, or voided by a human blocks an automatic one —
+      // invoices and orders alike (a mode switch may have left one of the other kind)
       const ex = await tx.execute(sql`
         select id, state, cancel_reason from billing_invoices
          where environment = ${env} and subscription_id = ${s.id}
@@ -200,17 +298,26 @@ export class SubscriptionBilling {
              and cancel_reason = any(${sql.param([...REISSUABLE_VOIDS])}::text[]))))
          limit 1`);
       if (ex.rows.length) return { kind: 'skip', why: 'exists' };
+      const exo = await tx.execute(sql`
+        select id from billing_orders
+         where environment = ${env} and subscription_id = ${s.id}
+           and (state in ('draft', 'awaiting_payment', 'pending') or (period_start = ${start}::date and not (state in ('cancelled', 'expired')
+             and cancel_reason = any(${sql.param([...REISSUABLE_ORDER_VOIDS])}::text[]))))
+         limit 1`);
+      if (exo.rows.length) return { kind: 'skip', why: 'exists' };
       const priceId = s.nextPriceId ?? s.priceId ?? (s.period ? (await activePrice(s.planId, s.period, tx))?.id ?? null : null);
       if (!priceId) return { kind: 'refused', why: 'no_price' };
       const [price] = await tx.select().from(saasPlanPrices).where(eq(saasPlanPrices.id, priceId)).limit(1);
       if (!price) return { kind: 'refused', why: 'no_price' };
       const periodEnd = saasPeriodEnd(start, price.period);
-      let r: IssueInvoiceResult;
+      const dueDate = dueDateFor('renewal', start, today);
+      let r: IssueInvoiceResult | OfferOrderResult;
       try {
-        r = await issuer.issue({
-          subscriptionId: s.id, kind: 'renewal', priceId: price.id, periodStart: start, periodEnd, invoiceDate: today,
-          dueDate: dueDateFor('renewal', start, today), actor: 'system',
-        }, tx);
+        r = orderIssuer
+          ? await orderIssuer.offer({ subscriptionId: s.id, kind: 'renewal', priceId: price.id, periodStart: start, periodEnd, dueDate, actor: 'system' }, tx)
+          : await invoiceIssuer!.issue({
+            subscriptionId: s.id, kind: 'renewal', priceId: price.id, periodStart: start, periodEnd, invoiceDate: today, dueDate, actor: 'system',
+          }, tx);
       } catch (e) {
         // IssueError (details_required…): nothing stored; the next tick tries again
         const why = (e as { code?: string }).code ?? (e instanceof Error ? e.message : String(e));
@@ -218,47 +325,59 @@ export class SubscriptionBilling {
         return { kind: 'refused', why };
       }
       if (!r.ok) return r.reason === 'exists' ? { kind: 'skip', why: 'exists' } : { kind: 'refused', why: r.reason };
+      if ('orderId' in r) return { kind: 'offered', orderId: r.orderId, periodStart: start, periodEnd, priceId: price.id };
       return { kind: 'issued', invoiceId: r.invoiceId, periodStart: start, periodEnd, priceId: price.id };
     });
   }
 
   /** Subscriptions whose renewal may be due today (renew() decides; a cheap pre-filter for the tick). */
   async renewalCandidates(conn: PlatformConn, today: string, lc: LifecycleTimers): Promise<number[]> {
+    const env = currentBillingEnv();
     const r = await conn.execute(sql`
       select id from subscriptions
        where billing_mode = 'invoice' and state in ('active', 'past_due', 'read_only') and current_period_end is not null
          and not cancel_at_period_end
          and current_period_end <= ${today}::date + (case when period = 'year' then ${lc.renewalLeadDaysYearly} else ${lc.renewalLeadDaysMonthly} end)::int
-         and not exists (select 1 from billing_invoices i where i.subscription_id = subscriptions.id and i.environment = ${currentBillingEnv()}
+         and not exists (select 1 from billing_invoices i where i.subscription_id = subscriptions.id and i.environment = ${env}
            and (i.state in ('pending', 'open', 'paid', 'failed') or i.cancel_reason in ('admin', 'odoo'))
            and i.period_start = subscriptions.current_period_end + 1)
+         and not exists (select 1 from billing_orders o where o.subscription_id = subscriptions.id and o.environment = ${env}
+           and (o.state in ('draft', 'awaiting_payment', 'pending', 'paid', 'failed') or o.cancel_reason in ('admin', 'odoo', 'expired'))
+           and o.period_start = subscriptions.current_period_end + 1)
        order by id`);
     return (r.rows as { id: number }[]).map((x) => Number(x.id));
   }
 
   /**
    * The voids the lock / cancellation could not do (a payment was pending then): locked / ended subscriptions with a
-   * live initial / renewal, cancelled or cancelling (active, cancel_at_period_end) ones with a live renewal — once no
-   * payment is under way. Each in its own transaction under the row lock.
+   * live initial / renewal invoice or order, cancelled or cancelling (active, cancel_at_period_end) ones with a live
+   * renewal — once no payment is under way. Each in its own transaction under the row lock. An order whose reference is
+   * still live answers `payment_pending` from its issuer too: it is tried again at the next sweep.
    */
   async voidSweep(now: Date = new Date()): Promise<{ checked: number; queued: number; pending: number }> {
     const out = { checked: 0, queued: 0, pending: 0 };
-    if (!this.issuer()) return out;
+    if (!this.issuer() && !this.orderIssuer()) return out;
     const env = currentBillingEnv();
+    const due = (alias: string, live: SQL) => sql`exists (select 1 from ${sql.raw(alias === 'i' ? 'billing_invoices' : 'billing_orders')} ${sql.raw(alias)}
+      where ${sql.raw(alias)}.subscription_id = s.id and ${sql.raw(alias)}.environment = ${env} and ${live}
+        and ((s.state in ('locked', 'ended') and ${sql.raw(alias)}.kind in ('initial', 'renewal'))
+          or ((s.state = 'cancelled' or (s.state = 'active' and s.cancel_at_period_end)) and ${sql.raw(alias)}.kind = 'renewal')))`;
     const r = await runInPlatformTx((tx) => tx.execute(sql`
-      select s.id from subscriptions s join billing_invoices i on i.subscription_id = s.id
-       where s.billing_mode = 'invoice' and i.environment = ${env} and i.state in ('pending', 'open')
-         and ((s.state in ('locked', 'ended') and i.kind in ('initial', 'renewal'))
-           or ((s.state = 'cancelled' or (s.state = 'active' and s.cancel_at_period_end)) and i.kind = 'renewal'))
+      select s.id from subscriptions s
+       where s.billing_mode = 'invoice'
+         and (${due('i', sql`i.state in ('pending', 'open')`)} or ${due('o', sql`o.state in ('draft', 'awaiting_payment', 'pending')`)})
        order by s.id`));
     for (const row of r.rows as { id: number }[]) {
       out.checked++;
       await runInPlatformTx(async (tx) => {
         const [s] = await tx.select().from(saasSubscriptions).where(eq(saasSubscriptions.id, Number(row.id))).for('update');
         if (!s) return;
-        const live = await this.liveInvoice(tx, s.id);
-        if (!live || paymentInProgress(live, now)) {
-          if (live) out.pending++;
+        const inv = await this.liveInvoice(tx, s.id);
+        const ord = await this.liveOrder(tx, s.id);
+        const facts = [inv ? offerOfInvoice(inv).facts : null, ord ? offerOfOrder(ord).facts : null].filter((f): f is OfferFacts => f !== null);
+        if (!facts.length) return;
+        if (facts.some((f) => paymentInProgress(f, now))) {
+          out.pending++;
           return;
         }
         // re-checked under the lock: a payment or «الإبقاء على الاشتراك» may have come in since the select
@@ -297,8 +416,8 @@ export class SubscriptionBilling {
           case 'set-plan': {
             if (patch.billingMode === 'free') return voidOrRefuse(tx, s, 'admin', actor, ALL);
             if (patch.nextPriceId !== undefined && patch.planId === undefined) {
-              // the next price at renewal: an open renewal of another price is voided, then re-issued (onInvoiceVoided)
-              const live = await this.liveInvoice(tx, s.id);
+              // the next price at renewal: an open renewal of another price is voided, then re-offered (onInvoiceVoided)
+              const live = await this.liveOffer(tx, s.id);
               if (live && live.kind === 'renewal' && live.priceId !== patch.nextPriceId) return voidOrRefuse(tx, s, 'plan_change', actor, ['renewal']);
               return null;
             }

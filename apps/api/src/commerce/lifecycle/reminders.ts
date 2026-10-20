@@ -7,10 +7,13 @@
  * (`subscription_events` kind `reminder_sent`, details {key, kind, inApp, whatsapp, offer}; never a phone or a
  * reference number), queues the WhatsApp / SMS copy through B1's SaasInvoiceIssuer.queueNotification (Phase 2b; op
  * dedupe `<tenantId>.<kind>.<Cairo date>`; false = in-app only), and — only when the in-app copy was DELIVERED — records
- * the offer it carried: `billing_invoices.offered_at` of the open invoice it is about (still open and payable), or a
- * trial's `subscriptions.pay_offered_at` (a checkout still possible). That offer is what RESTRICT_OK waits 3 days for:
- * a WhatsApp message whose delivery is not confirmed never counts. A center whose database cannot be reached gets
- * nothing recorded (tried again at the next tick); one without an active owner is recorded `inApp: false` (no offer).
+ * the offer it carried: `billing_invoices.offered_at` of the open invoice it is about (still open and payable), in cart
+ * mode `billing_orders.offered_at` of the live order it is about (still live and payable), or a trial's
+ * `subscriptions.pay_offered_at` (a checkout still possible). That offer is what RESTRICT_OK waits 3 days for: a
+ * WhatsApp message whose delivery is not confirmed never counts. A center whose database cannot be reached gets nothing
+ * recorded (tried again at the next tick); one without an active owner is recorded `inApp: false` (no offer).
+ * Cart mode (docs/CART-PAYMENTS-PLAN.md §B.6): the live offer is the order (reminder-plan.ts: keyed `o<id>`, the kind
+ * `subscription.renewal_due`), its reference the Pay-at-Fawry reference of its live attempt.
  */
 import { Injectable, Logger } from '@nestjs/common';
 import { cairoToday, type Lang } from '@ecms/shared';
@@ -25,10 +28,10 @@ import { customerOf } from '../billing/customers.js';
 import { currentBillingEnv } from '../billing/deployment.js';
 import { OdooService } from '../odoo/odoo.service.js';
 import { billingEnabled, SubscriptionsService, writeEvent, type SubscriptionRow } from '../subscriptions/subscriptions.service.js';
-import { invoiceOfferable } from './lifecycle.js';
+import { invoiceOfferable, orderOffer, orderOfferable, paymentInProgress } from './lifecycle.js';
 import { notifyOwners } from './owner-notify.js';
-import { dueReminders, reminderTemplateCode, reminderWireParams, type ReminderInvoice, type ReminderPaid, type ReminderSpec } from './reminder-plan.js';
-import { SubscriptionBilling } from './subscription-billing.js';
+import { dueReminders, reminderTemplateCode, reminderWireParams, type ReminderOffer, type ReminderPaid, type ReminderSpec } from './reminder-plan.js';
+import { SubscriptionBilling, type LiveOffer } from './subscription-billing.js';
 
 export interface RemindRun {
   checked: number;
@@ -75,6 +78,8 @@ export class SubscriptionReminders {
          (s.state = 'trialing' and s.trial_ends_at <= ${today}::date + 7)
          or s.state in ('past_due', 'read_only', 'locked', 'cancelled')
          or exists (select 1 from billing_invoices i where i.subscription_id = s.id and i.environment = ${currentBillingEnv()} and i.state = 'open')
+         or exists (select 1 from billing_orders o where o.subscription_id = s.id and o.environment = ${currentBillingEnv()}
+           and o.state in ('draft', 'awaiting_payment', 'pending'))
          or exists (select 1 from subscription_events e where e.tenant_id = s.tenant_id and e.subscription_id = s.id and e.kind = 'paid'
            and e.at > now() - make_interval(days => ${PAID_LOOKBACK_DAYS})))
        order by s.id`);
@@ -90,9 +95,9 @@ export class SubscriptionReminders {
     const [t] = await conn.select().from(tenants).where(eq(tenants.id, s.tenantId)).limit(1);
     if (!t || t.status !== 'active') return 0;
     const billingOn = await billingEnabled(conn);
-    const live = await this.billing.liveInvoice(conn, s.id);
+    const live = await this.billing.liveOffer(conn, s.id);
     const checkout = !live && !s.currentPeriodEnd ? await this.billing.checkoutPossible(conn, s, now, ready) : false;
-    let specs = dueReminders({ sub: s, live: live ? reminderInvoice(live, now) : null, paid: await this.recentPaid(conn, s), checkoutPossible: checkout }, today);
+    let specs = dueReminders({ sub: s, live: live ? reminderOffer(live, now) : null, paid: await this.recentPaid(conn, s), checkoutPossible: checkout }, today);
     if (!billingOn) specs = specs.filter((x) => RECEIPT_KINDS.has(x.kind));
     if (!specs.length) return 0;
     const sent = await this.sentKeys(conn, s, specs.map((x) => x.key));
@@ -134,15 +139,23 @@ export class SubscriptionReminders {
       const [s] = await tx.select().from(saasSubscriptions).where(eq(saasSubscriptions.id, subscriptionId)).for('update');
       if (!s) return false;
       if ((await this.sentKeys(tx, s, [spec.key])).size) return false;
-      let offer: 'invoice' | 'trial' | null = null;
+      let offer: 'invoice' | 'order' | 'trial' | null = null;
       if (deliveredAt && spec.offer === 'invoice' && spec.invoiceId) {
         const live = await this.billing.liveInvoice(tx, s.id);
         if (live && live.id === spec.invoiceId && invoiceOfferable(live)) {
           await tx.execute(sql`update billing_invoices set offered_at = ${deliveredAt} where id = ${live.id} and state = 'open' and offered_at is null`);
           offer = 'invoice';
         }
+      } else if (deliveredAt && spec.offer === 'order' && spec.orderId) {
+        // cart mode: the order the reminder named, still live and payable — offered_at is written on the order
+        const live = await this.billing.liveOrder(tx, s.id);
+        if (live && live.id === spec.orderId && orderOfferable(live)) {
+          await tx.execute(sql`update billing_orders set offered_at = ${deliveredAt}, updated_at = now()
+            where id = ${live.id} and state in ('draft', 'awaiting_payment', 'pending') and offered_at is null`);
+          offer = 'order';
+        }
       } else if (deliveredAt && spec.offer === 'trial' && !s.currentPeriodEnd && (s.state === 'trialing' || s.state === 'past_due')) {
-        if (!(await this.billing.liveInvoice(tx, s.id)) && (await this.billing.checkoutPossible(tx, s, now))) {
+        if (!(await this.billing.liveOffer(tx, s.id)) && (await this.billing.checkoutPossible(tx, s, now))) {
           await this.subscriptions.markPayOffered(tx, s, deliveredAt);
           offer = 'trial';
         }
@@ -150,7 +163,10 @@ export class SubscriptionReminders {
       const whatsapp = await this.queueWhatsApp(tx, s, spec, t, now);
       await writeEvent(tx, s, {
         kind: 'reminder_sent', from: s.state, to: s.state, actor: 'system', reason: spec.kind,
-        details: { key: spec.key, kind: spec.kind, inApp: !!deliveredAt, whatsapp, offer, ...(spec.invoiceId ? { invoiceId: spec.invoiceId } : {}) },
+        details: {
+          key: spec.key, kind: spec.kind, inApp: !!deliveredAt, whatsapp, offer, ...(spec.invoiceId ? { invoiceId: spec.invoiceId } : {}),
+          ...(spec.orderId ? { orderId: spec.orderId } : {}),
+        },
       });
       return true;
     });
@@ -180,11 +196,23 @@ export class SubscriptionReminders {
   }
 }
 
-/** The live invoice as the reminder plan needs it. */
-function reminderInvoice(i: Awaited<ReturnType<SubscriptionBilling['liveInvoice']>> & object, now: Date): ReminderInvoice {
-  const p = activePending(i, now.getTime());
+/** The live offer (an invoice, or in cart mode an order) as the reminder plan needs it. */
+export function reminderOffer(live: LiveOffer, now: Date): ReminderOffer {
+  if (live.source === 'invoice') {
+    const i = live.invoice;
+    const p = activePending(i, now.getTime());
+    return {
+      id: i.id, number: i.number, kind: i.kind, state: i.state, amount: i.expectedGross, invoiceDate: i.invoiceDate, dueDate: i.dueDate,
+      offerable: invoiceOfferable(i) && !p, reference: p?.reference ? { reference: p.reference, expiresAt: p.expiresAt } : null,
+    };
+  }
+  const o = live.order;
+  const a = o.attempt;
+  // the owner pays a Pay-at-Fawry reference at an outlet: worth a reminder (a wallet / myFawry reference is shown on its page)
+  const ref = a && a.method === 'pay_at_fawry' && a.reference && (a.state === 'pending' || a.state === 'draft') && (!a.expires_at || Date.parse(a.expires_at) > now.getTime())
+    ? { reference: a.reference, expiresAt: a.expires_at } : null;
   return {
-    id: i.id, number: i.number, kind: i.kind, state: i.state, amount: i.expectedGross, invoiceDate: i.invoiceDate, dueDate: i.dueDate,
-    offerable: invoiceOfferable(i) && !p, reference: p?.reference ? { reference: p.reference, expiresAt: p.expiresAt } : null,
+    source: 'order', id: o.id, number: o.number, kind: o.kind, state: o.state, amount: o.expectedGross, invoiceDate: cairoToday(o.createdAt), dueDate: o.dueDate,
+    offerable: orderOfferable(o) && !paymentInProgress(orderOffer(o), now), reference: ref,
   };
 }

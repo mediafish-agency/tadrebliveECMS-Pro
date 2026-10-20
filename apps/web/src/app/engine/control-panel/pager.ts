@@ -41,8 +41,11 @@ import { ListStore } from '../list/list-store';
       } @else if (store.grouped()) {
         <span class="range static" [attr.data-testid]="tid.cp.pager"><bdi dir="ltr" class="total" [attr.data-testid]="tid.list.total">{{ store.total() | num }}</bdi></span>
       } @else {
-        <button type="button" class="range" [attr.data-testid]="tid.cp.pager" [attr.aria-label]="t('engine.cp.pageRange')" [tuiHint]="t('engine.cp.pageRange')"
+        <!-- named by what it does, then the range it shows (WCAG 2.5.3: no aria-label that leaves the visible text out);
+             the total stays the button's last number (e2e/helpers/ui.ts readCount) -->
+        <button type="button" class="range" [attr.data-testid]="tid.cp.pager" [tuiHint]="t('engine.cp.pageRange')"
           (click)="startEdit()">
+          <span class="sr-only">{{ t('engine.cp.pageRange') }}</span>
           <bdi dir="ltr">{{ store.rangeFrom() | num }}-{{ store.rangeTo() | num }} <span class="total">/ <span [attr.data-testid]="tid.list.total">{{ store.total() | num }}</span></span></bdi>
         </button>
       }

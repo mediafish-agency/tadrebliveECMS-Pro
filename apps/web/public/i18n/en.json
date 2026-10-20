@@ -114,6 +114,7 @@
     "audit": "Audit log",
     "health": "Health",
     "billingInvoices": "Subscription invoices",
+    "billingOrders": "Subscription orders",
     "billingPayments": "Subscription payments",
     "billingRevenue": "Revenue",
     "billingAging": "AR aging",
@@ -467,6 +468,10 @@
         "cancelled": {
           "title": "Center subscription cancelled",
           "body": "You can view and export the data, without changing it, until {{endsAt}}. You can renew the subscription at any time."
+        },
+        "renewal_due": {
+          "title": "Center subscription renewal due",
+          "body": "Renewal order {{orderNo}} of {{amount}} is due on {{dueDate}}."
         }
       },
       "announcement": {

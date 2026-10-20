@@ -34,6 +34,8 @@ const OP_TONE: Record<string, string> = { pending: 'info', in_flight: 'info', in
  * back-office move; never a pay or PDF link), the payments Odoo reported, the billing events (doorbells, pulls, admin
  * actions) and the outbox ops, and — for `saas-invoice:manage` — the actions «مزامنة»، «تحديث رابط الدفع»، «إلغاء الرقم
  * المرجعي»، «إلغاء الفاتورة»، «إشعار دائن», each with a required reason (InvoiceActionDialog). OWNER: W4.
+ * Cart payments (W2): a MIRROR invoice (written paid for an order) links to its order and offers no refresh-link /
+ * cancel-reference (billing-view.ts invoiceActions).
  */
 @Component({
   selector: 'ecms-invoice-detail-page',
@@ -73,6 +75,10 @@ const OP_TONE: Record<string, string> = { pending: 'info', in_flight: 'info', in
             <ecms-status-badge [value]="inv.kind" [options]="kindOptions" />
             @if (inv.reconcileStatus === 'mismatch') { <span tuiBadge tuiStatus appearance="negative" size="m">{{ 'platform.billing.reconcileMismatch' | transloco }}</span> }
             @if (inv.pendingReference) { <span tuiBadge tuiStatus appearance="warning" size="m">{{ 'platform.billing.pendingPayment' | transloco }}</span> }
+            @if (inv.orderId) {
+              <a class="order-chip" [routerLink]="['/m/saas-order', inv.orderId]" data-testid="admin-invoice-order">
+                <tui-icon icon="@tui.shopping-cart" />{{ 'platform.billing.orders.fromOrder' | transloco }} <bdi dir="ltr">{{ inv.orderNumber }}</bdi></a>
+            }
           </div>
 
           <div class="grid">
@@ -217,7 +223,10 @@ const OP_TONE: Record<string, string> = { pending: 'info', in_flight: 'info', in
   styles: `
     :host { display: block; }
     .loading { display: grid; place-items: center; min-block-size: 240px; }
-    .chips { display: flex; flex-wrap: wrap; gap: var(--ecms-space-2); }
+    .chips { display: flex; flex-wrap: wrap; gap: var(--ecms-space-2); align-items: center; }
+    .order-chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--ecms-border);
+      color: var(--ecms-link); text-decoration: none; font: var(--ecms-font-caption); min-block-size: 28px; tui-icon { font-size: 14px; } }
+    .order-chip:hover { text-decoration: underline; }
     .grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--ecms-space-5); align-items: start; }
     .col { display: flex; flex-direction: column; gap: var(--ecms-space-4); min-inline-size: 0; }
     .side { position: sticky; inset-block-start: var(--ecms-space-4); }

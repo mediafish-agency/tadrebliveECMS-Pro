@@ -11,6 +11,7 @@ import {
   saasInvoiceNumber, saasInvoiceStateFromOdoo, SAAS_INVOICE_NUMBER_RE, ODOO_BILLING_WRITE_CALLS,
 } from '../src/saas-billing.js';
 import { odooBillingReady, type OdooPingResult } from '../src/commerce.js';
+import { ODOO_V12_WRITE_CALLS } from '../src/saas-orders.js';
 import {
   ODOO_ENVIRONMENT_OPTIONS, PLATFORM_MODELS, SAAS_INVOICE_CANCEL_REASON_OPTIONS, SAAS_INVOICE_KIND_OPTIONS, SAAS_INVOICE_STATE_OPTIONS,
   SAAS_PAYMENT_METHOD_OPTIONS,
@@ -50,8 +51,13 @@ describe('op keys (the Odoo idempotency keys of the writes)', () => {
     expect(() => saasBillingOpKey('test', 'create_invoice', REF, '')).toThrow();
   });
   it('the write ops are exactly the Odoo writes; pull_invoice is a read', () => {
-    expect([...SAAS_BILLING_WRITE_OPS].sort()).toEqual([...ODOO_BILLING_WRITE_CALLS].sort());
+    // v1.2 (cart payments, C0): create_order, cancel_order and reset_payment are ops too; init_payment and
+    // delete_saved_card are synchronous writes that never go through the outbox
+    const v12Ops = ODOO_V12_WRITE_CALLS.filter((c) => c !== 'init_payment' && c !== 'delete_saved_card');
+    expect([...SAAS_BILLING_WRITE_OPS].sort()).toEqual([...ODOO_BILLING_WRITE_CALLS, ...v12Ops].sort());
     expect(SAAS_BILLING_WRITE_OPS as readonly string[]).not.toContain('pull_invoice');
+    expect(SAAS_BILLING_WRITE_OPS as readonly string[]).not.toContain('pull_order');
+    expect(SAAS_BILLING_OP_KINDS as readonly string[]).not.toContain('init_payment');
     for (const w of ODOO_BILLING_WRITE_CALLS) expect(ODOO_PHASE2_CALLS).toContain(w);
   });
 });
@@ -115,6 +121,27 @@ describe('odooBillingReady (v1.1 §14 D4)', () => {
     expect(odooBillingReady(ping('test', [{ code: 'demo', name: 'Demo', state: 'test' }]))).toBe(true);
     expect(odooBillingReady({ ...ping('test', []), portalPaymentEnabled: false })).toBe(false);
     expect(odooBillingReady({ ...ping('production', [{ code: 'fawry', name: 'Fawry', state: 'enabled' }]), ok: false })).toBe(false);
+  });
+  it('cart mode (cart payments): get_config.cart available with a method instead of the portal payment', () => {
+    const fawry = [{ code: 'fawry', name: 'Fawry', state: 'enabled' as const }];
+    const cart = { available: true, methods: ['card' as const, 'pay_at_fawry' as const] };
+    // the portal payment is not needed in cart mode — and is still needed in invoice mode
+    expect(odooBillingReady({ ...ping('production', fawry), portalPaymentEnabled: false, cart }, 'cart')).toBe(true);
+    expect(odooBillingReady({ ...ping('production', fawry), portalPaymentEnabled: false, cart }, 'invoice')).toBe(false);
+    expect(odooBillingReady({ ...ping('production', fawry), portalPaymentEnabled: false, cart })).toBe(false);
+    // the cart part is required in cart mode only
+    expect(odooBillingReady({ ...ping('production', fawry), cart: null }, 'cart')).toBe(false);
+    expect(odooBillingReady({ ...ping('production', fawry) }, 'cart')).toBe(false);
+    expect(odooBillingReady({ ...ping('production', fawry), cart: { available: false, methods: ['card'] } }, 'cart')).toBe(false);
+    expect(odooBillingReady({ ...ping('production', fawry), cart: { available: true, methods: [] } }, 'cart')).toBe(false);
+    expect(odooBillingReady({ ...ping('production', fawry), cart: null }, 'invoice')).toBe(true);
+    // the rest of the checklist (D4 included) applies in both modes
+    expect(odooBillingReady({ ...ping('production', [...fawry, { code: 'demo', name: 'Demo', state: 'test' }]), cart }, 'cart')).toBe(false);
+    expect(odooBillingReady({ ...ping('production', []), cart }, 'cart')).toBe(false);
+    expect(odooBillingReady({ ...ping('test', []), cart }, 'cart')).toBe(true);
+    for (const k of ['ok', 'journalOk', 'taxOk', 'outstandingAccountOk'] as const) {
+      expect(odooBillingReady({ ...ping('production', fawry), cart, [k]: false }, 'cart'), k).toBe(false);
+    }
   });
 });
 

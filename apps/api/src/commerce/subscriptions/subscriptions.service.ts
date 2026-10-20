@@ -13,7 +13,10 @@
  *                          offer of the open invoice / the trial, no payment under way) and the voids at the lock;
  *  - applyPaid()           a paid invoice (B3's SubscriptionPaymentSink, inside B1's apply transaction): → active,
  *                          the period extended monotonically (greatest), exactly once per invoice (the `paid` event);
- *  - invoiceVoided()       an open invoice was voided: the trial's pay offer is forgotten (a NEW offer is needed);
+ *                          cart payments: a paid order arrives as its MIRROR invoice (unique per order), `orderId` in the
+ *                          event details;
+ *  - invoiceVoided()       an open invoice (cart mode: a live order) was voided: the trial's pay offer is forgotten (a NEW
+ *                          offer is needed);
  *  - setCancelAtPeriodEnd() POST /api/subscription/cancel (the owner): cancel at the period end, or keep;
  *  - override()            the admin overrides of §4.6 (audited in platform_audit and subscription_events); a forced
  *                          state that reduces access is refused while billing is off (§4.2 rule 6); OverrideHooks
@@ -35,6 +38,7 @@ import { TenantResolver } from '../../core/tenancy/tenant-resolver.service.js';
 import { saasPlanPrices, saasSubscriptions, subscriptionEvents, tenants } from '../../db/platform.schema.js';
 import type { PlatformConn } from '../../db/types.js';
 import type { PaidInvoiceFacts, VoidedInvoiceFacts } from '../billing/contracts.js';
+import { currentBillingEnv } from '../billing/deployment.js';
 import { afterCommit } from '../../modules/notifications/bus.js';
 import { platformAuditLog } from '../../platform/audit.js';
 import { raiseOpsAlert } from '../../platform/ops-alerts.js';
@@ -288,12 +292,23 @@ export class SubscriptionsService {
       const [p] = await platformConn().select({ period: saasPlanPrices.period }).from(saasPlanPrices).where(eq(saasPlanPrices.id, s.nextPriceId)).limit(1);
       nextPeriod = p?.period ?? null;
     }
+    // cart payments: the banner words a payment as an order (no invoice exists before it is paid), with its amount
+    let cartOrder: CenterSubscriptionView['cartOrder'] = null;
+    if (billing.mode === 'cart') {
+      const r = await platformConn().execute(sql`
+        select number, expected_gross::float8 as amount, due_date::text as due from billing_orders
+         where subscription_id = ${s.id} and environment = ${currentBillingEnv()} and state in ('draft', 'awaiting_payment', 'pending')
+         order by id desc limit 1`);
+      const o = r.rows[0] as { number: string; amount: number; due: string } | undefined;
+      cartOrder = o ? { number: o.number, amountGross: Number(o.amount), dueDate: o.due } : null;
+    }
     return {
       state: s.state, access: accessFor(s.state), plan: { code: plan.code, name: plan.name }, billingMode: s.billingMode, period: s.period,
       trialEndsAt: s.trialEndsAt, currentPeriodEnd: s.currentPeriodEnd, graceEndsAt: s.graceEndsAt, readOnlyEndsAt: s.readOnlyEndsAt,
       lockedEndsAt: s.lockedEndsAt, cancelAtPeriodEnd: s.cancelAtPeriodEnd, daysLeft: daysLeft(s, cairoToday(now)), billingEnabled: billingOn,
       contactWhatsApp: brand.salesWhatsApp,
       currentPeriodStart: s.currentPeriodStart, nextPeriod, cancellable: cancellable(s, cairoToday(now)),
+      mode: billing.mode, cartOrder,
     };
   }
 
@@ -450,9 +465,10 @@ export class SubscriptionsService {
     const seen = await tx.execute(sql`select 1 from subscription_events where tenant_id = ${s.tenantId} and subscription_id = ${s.id}
       and kind = 'paid' and details->>'invoiceId' = ${String(f.invoiceId)} limit 1`);
     if (seen.rows.length) return { kind: 'duplicate' };
+    // cart payments: the mirror invoice of a paid order is unique per order, so the dedupe stays on `invoiceId`; the order rides along
     const paid = {
       invoiceId: f.invoiceId, number: invoiceNo, kind: f.kind, amount: f.amountTotal, environment: f.environment, period: f.period,
-      periodStart: f.periodStart, periodEnd: f.periodEnd,
+      periodStart: f.periodStart, periodEnd: f.periodEnd, ...(f.orderId ? { orderId: f.orderId } : {}),
     };
     if (s.billingMode === 'free') {
       await writeEvent(tx, s, { kind: 'paid', from: s.state, to: s.state, actor: 'odoo', reason: f.kind, details: { ...paid, applied: false, why: 'free_plan' } });
@@ -475,16 +491,17 @@ export class SubscriptionsService {
     await writeEvent(tx, s, { kind: 'paid', from: s.state, to, actor: 'odoo', reason: f.kind, details: { ...paid, applied: true, reactivated } });
     await writeEvent(tx, s, {
       kind: 'period_extended', from: s.state, to, actor: 'odoo', reason: f.kind,
-      details: { invoiceId: f.invoiceId, from: s.currentPeriodEnd, to: f.periodEnd, periodStart: f.periodStart },
+      details: { invoiceId: f.invoiceId, from: s.currentPeriodEnd, to: f.periodEnd, periodStart: f.periodStart, ...(f.orderId ? { orderId: f.orderId } : {}) },
     });
     if (r.kind === 'move') await writeEvent(tx, s, { kind: 'state_changed', from: s.state, to, actor: 'odoo', reason: 'paid', details: { invoiceId: f.invoiceId } });
     return { kind: 'applied', tenantId: s.tenantId, from: s.state, to, extended, reactivated };
   }
 
   /**
-   * An open invoice was voided (SubscriptionPaymentSink.onInvoiceVoided; inside the voiding transaction). Never moves a
-   * state. The offer it carried is gone with it (offered_at lives on the invoice); a trial's `pay_offered_at` is
-   * forgotten too, so a restriction needs a NEW offer at least offeredMinDays old. Returns the locked row (null when gone).
+   * An open invoice — or, in cart mode, a live order (`invoiceId` null, `orderId` set) — was voided
+   * (SubscriptionPaymentSink.onInvoiceVoided; inside the voiding transaction). Never moves a state. The offer it carried
+   * is gone with it (offered_at lives on the invoice / order); a trial's `pay_offered_at` is forgotten too, so a
+   * restriction needs a NEW offer at least offeredMinDays old. Returns the locked row (null when gone).
    */
   async invoiceVoided(tx: PlatformConn, f: VoidedInvoiceFacts): Promise<SubscriptionRow | null> {
     const [s] = await tx.select().from(saasSubscriptions).where(eq(saasSubscriptions.id, f.subscriptionId)).for('update');
@@ -493,7 +510,7 @@ export class SubscriptionsService {
       await this.write(tx, s, { payOfferedAt: null });
       await writeEvent(tx, s, {
         kind: 'note', from: s.state, to: s.state, actor: 'system', reason: 'pay_offer_forgotten',
-        details: { invoiceId: f.invoiceId, kind: f.kind, cancelReason: f.reason, payOfferedAt: s.payOfferedAt.toISOString() },
+        details: { invoiceId: f.invoiceId, kind: f.kind, cancelReason: f.reason, payOfferedAt: s.payOfferedAt.toISOString(), ...(f.orderId ? { orderId: f.orderId } : {}) },
       });
     }
     return s;

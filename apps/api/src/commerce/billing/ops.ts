@@ -7,24 +7,29 @@
  *  - enqueuePull()  a `pull_invoice` (get_invoice), coalesced: at most ONE pending pull per (environment, invoice ref)
  *                   (billing_ops_pull_pending_uq) — a new doorbell only brings it forward;
  *  - requeueOp()    a failed / dead op back to pending with the SAME key and params (an error envelope leaves no write in
- *                   Odoo, so the same key runs again; Odoo answers 409 for other params under one key).
+ *                   Odoo, so the same key runs again; Odoo answers 409 for other params under one key);
+ *  - enqueueOrderPull()  cart payments: a `pull_order` (get_order), coalesced like enqueuePull (one pending pull per
+ *                   environment and order ref, billing_ops_pull_order_pending_uq).
  */
 import type { OdooEnvironment, SaasBillingEventSource, SaasBillingOpKind } from '@ecms/shared';
 import { sql } from 'drizzle-orm';
 import { saasBillingOps } from '../../db/platform.schema.js';
 import type { PlatformConn } from '../../db/types.js';
 import { pullOpKey } from './keys.js';
+import { pullOrderOpKey } from './orders/order-keys.js';
 
 export type OpRow = typeof saasBillingOps.$inferSelect;
 
 export interface NewOp {
-  kind: Exclude<SaasBillingOpKind, 'pull_invoice'>;
+  kind: Exclude<SaasBillingOpKind, 'pull_invoice' | 'pull_order'>;
   environment: OdooEnvironment;
   subjectRef: string;
   opKey: string;
   tenantId?: number | null;
   invoiceId?: number | null;
-  /** the exact `data` sent to Odoo (with `idempotency_key` = opKey) */
+  /** cart payments: the order of create_order / cancel_order / reset_payment */
+  orderId?: number | null;
+  /** the exact `data` sent to Odoo (with `idempotency_key` = opKey) — never card data or a phone of a payment */
   params: Record<string, unknown>;
 }
 
@@ -32,7 +37,7 @@ export interface NewOp {
 export async function ensureOp(tx: PlatformConn, op: NewOp): Promise<{ row: OpRow; created: boolean }> {
   const [row] = await tx.insert(saasBillingOps).values({
     kind: op.kind, environment: op.environment, subjectRef: op.subjectRef, opKey: op.opKey, tenantId: op.tenantId ?? null, invoiceId: op.invoiceId ?? null,
-    params: op.params,
+    orderId: op.orderId ?? null, params: op.params,
   }).onConflictDoNothing({ target: saasBillingOps.opKey }).returning();
   if (row) return { row, created: true };
   const r = await tx.execute(sql`select * from billing_ops where op_key = ${op.opKey}`);
@@ -64,11 +69,33 @@ export async function enqueuePull(tx: PlatformConn, p: PullInput): Promise<void>
       attempts = greatest(billing_ops.attempts, excluded.attempts), updated_at = now()`);
 }
 
+export interface OrderPullInput {
+  environment: OdooEnvironment;
+  ref: string;
+  orderId: number;
+  tenantId: number | null;
+  delaySec?: number;
+  attempts?: number;
+  source?: SaasBillingEventSource;
+}
+
+/** Enqueue a pull of one order (get_order), coalesced with a pending one (brought forward when this one is sooner). */
+export async function enqueueOrderPull(tx: PlatformConn, p: OrderPullInput): Promise<void> {
+  const delay = Math.max(0, Math.round(p.delaySec ?? 0));
+  await tx.execute(sql`
+    insert into billing_ops (kind, environment, subject_ref, op_key, tenant_id, order_id, params, state, attempts, next_attempt_at)
+    values ('pull_order', ${p.environment}, ${p.ref}, ${pullOrderOpKey(p.environment, p.ref)}, ${p.tenantId}, ${p.orderId},
+      ${JSON.stringify({ ecms_order_ref: p.ref, ...(p.source ? { _source: p.source } : {}) })}::jsonb, 'pending', ${p.attempts ?? 0}, now() + make_interval(secs => ${delay}))
+    on conflict (environment, subject_ref) where kind = 'pull_order' and state = 'pending'
+    do update set next_attempt_at = least(billing_ops.next_attempt_at, excluded.next_attempt_at),
+      attempts = greatest(billing_ops.attempts, excluded.attempts), updated_at = now()`);
+}
+
 /** A failed / dead op back to pending (same key, same params); false when it is not failed / dead. */
 export async function requeueOp(tx: PlatformConn, id: number): Promise<boolean> {
   const r = await tx.execute(sql`
     update billing_ops set state = 'pending', attempts = 0, next_attempt_at = now(), lease_until = null, lock_token = null, updated_at = now()
-     where id = ${id} and state in ('failed', 'dead') and kind <> 'pull_invoice'`);
+     where id = ${id} and state in ('failed', 'dead') and kind not in ('pull_invoice', 'pull_order')`);
   return (r.rowCount ?? 0) > 0;
 }
 
@@ -79,6 +106,7 @@ export function rowOf(raw: unknown): OpRow {
   return {
     id: Number(r['id']), kind: r['kind'] as OpRow['kind'], environment: r['environment'] as OdooEnvironment, subjectRef: String(r['subject_ref']),
     opKey: String(r['op_key']), tenantId: r['tenant_id'] == null ? null : Number(r['tenant_id']), invoiceId: r['invoice_id'] == null ? null : Number(r['invoice_id']),
+    orderId: r['order_id'] == null ? null : Number(r['order_id']),
     params: (r['params'] ?? {}) as Record<string, unknown>, state: r['state'] as OpRow['state'], attempts: Number(r['attempts']),
     nextAttemptAt: d(r['next_attempt_at'])!, leaseUntil: d(r['lease_until']), lockToken: (r['lock_token'] as string | null) ?? null,
     lastError: (r['last_error'] as string | null) ?? null, result: (r['result'] as Record<string, unknown> | null) ?? null,

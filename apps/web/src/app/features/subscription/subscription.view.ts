@@ -41,6 +41,8 @@ export interface SubscriptionBannerModel {
   days: number | null;
   /** the Cairo date the text names (`{{date}}`: the last day of the running window); billing on only */
   date: string | null;
+  /** cart mode: the live order the text names (`{{number}}`, `{{amount}}` VAT included); absent otherwise */
+  order?: { number: string; amountGross: number };
   /** route = the subscription page; whatsapp = «التواصل معنا» (sales); none = text only */
   action: { kind: 'route'; label: BannerRouteLabel } | { kind: 'whatsapp'; href: string } | null;
   /** only the plain trial notice can be hidden for the rest of the day */
@@ -171,10 +173,10 @@ function upcomingLastDay(end: string | null, today: string): string | null {
 
 const banner = (
   kind: SubscriptionBannerKind, tone: SubscriptionBannerModel['tone'], action: SubscriptionBannerModel['action'],
-  extra: Partial<Pick<SubscriptionBannerModel, 'days' | 'date' | 'dismissible' | 'text'>> = {},
+  extra: Partial<Pick<SubscriptionBannerModel, 'days' | 'date' | 'dismissible' | 'text' | 'order'>> = {},
 ): SubscriptionBannerModel => ({
   kind, text: extra.text ?? (extra.date ? `${kind}Until` : kind), tone, days: extra.days ?? null, date: extra.date ?? null, action,
-  dismissible: extra.dismissible ?? false,
+  dismissible: extra.dismissible ?? false, ...(extra.order ? { order: extra.order } : {}),
 });
 
 /** What the shell banner shows, or null for nothing. */
@@ -206,7 +208,15 @@ export function subscriptionBanner(i: SubscriptionBannerInput): SubscriptionBann
       }
       const label: BannerRouteLabel = kind === 'trialEnded' ? 'subscribe' : 'pay';
       if (v.graceEndsAt && !upcomingLastDay(v.graceEndsAt, today)) return banner('graceOver', 'warn', { kind: 'route', label });
-      return banner(kind, 'warn', { kind: 'route', label }, { date: upcomingLastDay(v.graceEndsAt, today) });
+      const date = upcomingLastDay(v.graceEndsAt, today);
+      // cart mode: no invoice exists before the payment — the renewal is an order (named with its amount when live)
+      if (kind === 'pastDue' && date && v.mode === 'cart') {
+        const o = v.cartOrder ?? null;
+        return banner(kind, 'warn', { kind: 'route', label }, {
+          date, text: o ? 'pastDueOrderUntil' : 'pastDueCartUntil', ...(o ? { order: { number: o.number, amountGross: o.amountGross } } : {}),
+        });
+      }
+      return banner(kind, 'warn', { kind: 'route', label }, { date });
     }
     case 'read_only':
       return on
@@ -225,8 +235,8 @@ export function subscriptionBanner(i: SubscriptionBannerInput): SubscriptionBann
   }
 }
 
-/** The subscription page (router URL, base-relative: `/subscription`), where the banner is not shown: the page says it all. */
-export const isSubscriptionPage = (url: string): boolean => url.split(/[?#]/)[0] === '/subscription';
+/** The subscription page and its payment pages (router URL, base-relative: `/subscription`, `/subscription/pay/…`), where the banner is not shown: the page says it all. */
+export const isSubscriptionPage = (url: string): boolean => /^\/subscription(\/|$)/.test(url.split(/[?#]/)[0] ?? '');
 
 /** The status-badge appearance of a state (docs/DESIGN.md §4: always with its word). */
 export const SUBSCRIPTION_STATE_TONE: Record<SubscriptionState, 'info' | 'positive' | 'warning' | 'negative' | 'neutral'> = {

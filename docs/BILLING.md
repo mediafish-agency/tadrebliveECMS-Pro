@@ -5,6 +5,10 @@ centers, the switch to production, the nightly reconciliation, alerts and what t
 `docs/SAAS-DESIGN.md` §3–§4 and §9 (Phase 2); the wire contract is `docs/ODOO-ECMS-API.md` v1.1; the code is
 `apps/api/src/commerce/billing/**` and `apps/api/src/commerce/odoo/**`.
 
+**Two payment modes** (`platform_settings.billing.mode`): `invoice` (the default; §1–§9 — Odoo issues the invoice, the
+owner pays on Odoo's page) and `cart` (§10 — Odoo takes an ORDER, every Fawry method is paid inside ECMS, the card form
+included, and the invoice is created only once the money is in). Only one is live at a time; the switch is §10.3.
+
 ## 1. How it works in one page
 
 - **Odoo is the book of record.** ECMS issues an invoice by asking Odoo (`create_invoice`); Odoo posts it in the
@@ -187,3 +191,140 @@ with Demo on Odoo's branded page in Chromium, waits for Odoo's signed callback (
 invoice, the payment and the extended subscription. `--otp <phone>` also sends a real OTP and one resend.
 While B3's lifecycle is not merged, run the API with `apps/api/test/billing-saas/smoke-api.mjs` (the built app plus a
 stub `SubscriptionPaymentSink`).
+
+## 10. Cart payments (`billing.mode = cart`)
+
+The design is `docs/CART-PAYMENTS-PLAN.md` (owner decisions 2026-10-20), the wire contract `docs/ODOO-ECMS-API.md` v1.2
+§16–§22, card data `docs/PCI.md`, the go-live runbook `docs/OPS.md` §2.8. The code is
+`apps/api/src/commerce/billing/orders/**`, `billing/mode-switch.ts` and `apps/web/src/app/features/subscription/cart/**`.
+
+### 10.1 How it works in one page
+
+- **An order, not an invoice, before the payment.** «الاستمرار إلى الدفع» creates a `billing_orders` row (a **draft**:
+  number `ORD-<year>-<6 digits>`, the period, `expected_gross` = the list price VAT included) and sends `create_order`
+  through the outbox (the customer and product upserts first). Odoo stores the order (`mf.ecms.billing.order`, «ECMS Pro
+  › الطلبات») with the invoice ref ECMS chose; **no invoice exists in Odoo yet.** A renewal at T-7 / T-14 is a local draft
+  only (no Odoo call) until the owner opens it.
+- **Every method is paid inside ECMS** (`/admin/subscription/checkout/<ref>` then `pay/<ref>/<method>`): card (a new card
+  through Fawry's 3DS page, or a saved card with its CVV), Pay at Fawry (a reference, 48 h), mobile wallet (R2P approve
+  on the phone, or a QR), myFawry (deep link + QR). `init_payment` is **synchronous** (never an op, never stored): the
+  card travels browser → ECMS → Odoo → Fawry in one request (§10.6, `docs/PCI.md`).
+- **The money in → Odoo books it in one step:** the tax invoice (journal «اشتراكات ECMS», VAT 14 % included, the ECMS
+  fields, invoice date = the payment's Cairo date) and the payment reconciled against it. Then `order.paid` (and the
+  invoice's own `invoice.paid`) ring ECMS's doorbell.
+- **ECMS applies the paid order exactly once** (`order-apply.ts`, under the subscription + order lock): the MIRROR
+  `billing_invoices` row (ref = the order's invoice ref, a fresh `SUB-` number, directly `paid`, Odoo's amounts), its
+  payments, `state = 'paid' WHERE state IN (live states)`, then the lifecycle's sink in the same transaction. Refused —
+  alerted, never applied — when Odoo's total ≠ `expected_gross`, when Odoo booked a mismatch, when a credit note
+  settled part of it, for another environment, and **for money that arrived after the order was voided** (by ECMS, or by
+  Odoo itself: `paid_after_cancel`). An Odoo answer older than ECMS's final state is ignored (`stale`, pulled again).
+- **The same fallbacks as invoices:** callbacks + `list_events` every 5 min; the result page (`…/result/<ref>`, Odoo's
+  return target after 3DS) polls `poll_payment`; `pullWatched()` pulls orders whose payment started in the last 2 h every
+  60 s and live references every 5 min; the nightly order reconciliation (§10.5).
+- **«paid, booking pending»:** Fawry confirmed but Odoo has not booked yet (its post-processing runs late): the order
+  stays `pending` with `attempt {state: done, booked: false}`; no new payment, no void; pulled every 60 s; alert
+  `billing_reconcile unbooked:<number>` after 30 min. Odoo's reconcile cron books it.
+
+### 10.2 Configuration and readiness
+
+Nothing new in `/etc/ecms/api.env`. Odoo needs `mf_ecms_billing_api` 19.0.1.4.0 and `mf_ecms_billing_cart` (the owner
+installs them: `docs/OPS.md` §2.8), a **dedicated** Fawry provider per company (`server_side`, unpublished, 3DS, its
+methods card / Pay at Fawry / wallet / myFawry, a bank journal with an outstanding-receipts account), the provider added
+to the API client and «Setup Cart Methods» run. «جاهزية الفوترة» then shows two more items:
+
+| Item | Invoice mode | Cart mode |
+|---|---|---|
+| `portal_payment` | required | informative (the owner never pays on Odoo's page) |
+| `cart_api` (`get_config.cart.available`) | informative | **required** |
+| `cart_methods` (≥ 1 in `get_config.cart.methods`: `server_side` providers, in production only `enabled` ones) | informative | **required** |
+
+**The billing gate follows the mode** (the checkout's `billing_not_ready`, RESTRICT_OK, the reminders, the worker's
+probe): every ping records both checklists — `billing_cursor.last_ping_ok` (invoice) and `last_ping_cart_ok` (cart:
+the cart items instead of the portal payment) — and the gate reads the current mode's. A cart-mode ping reads
+`get_config` fresh; the readiness page always does (so the invoice → cart switch, which runs it first, never waits for
+the hourly ping).
+
+### 10.3 The mode switch (Settings › الفوترة › «طريقة دفع المراكز»: «الدفع بالفاتورة» / «الدفع عبر سلة Odoo»)
+
+The `billing` settings PUT with `mode` (owner only; audited `billing.mode_switch` with the summary; a PUT without
+`mode` keeps the stored one):
+- **invoice → cart:** refused (`mode_switch_refused`) unless `cart_api` and `cart_methods` are green, or while an open
+  invoice has a live Pay-at-Fawry reference (the count is named: wait for it to be paid or expire, or cancel it in the
+  invoice's detail). Every `pending` / `open` invoice is then voided with `mode_switch` (never sent → locally; else
+  `cancel_invoice` at Odoo). A renewal voided this way is offered again as an ORDER after the commit.
+- **cart → invoice:** refused while an attempt is live (a payment starting, a 3DS page, a live reference, money in not
+  booked) unless **forced** (a second confirmation). Drafts are cancelled locally; created orders through
+  `cancel_order` (Fawry cancels the reference first; a payment that raced it is still applied, once). This is the
+  **rollback** of cart payments: switch back, wait for the cancels (the orders' ops `done`), only then roll the code back.
+- A switch never touches money already in: a paid order stays paid; its mirror invoice stays.
+
+### 10.4 Day to day
+
+- **The owner** `/admin/subscription`: «الاستمرار إلى الدفع» → the methods Odoo offers → the method's page. A live attempt
+  shows «لديك عملية دفع قيد الانتظار» with «متابعة» / «تغيير طريقة الدفع» (reset: Fawry cancels the reference first;
+  refused while it is being paid). Every successful card is saved by Fawry (F2); the next payment needs its CVV only.
+  The shell banner names the order and its amount («لم يُسدَّد تجديد اشتراك المركز بعد: الطلب ORD-… بمبلغ …»).
+- **The console** `/admin` › الفواتير › «طلبات الاشتراكات» (`saas-order:read`; also the billing area's «الطلبات» tab): the
+  engine list; an order's detail (the current attempt and the attempts' timeline — fixed codes only —, the Odoo mirror
+  and «فتح في Odoo», the mirror invoice, payments, events, ops). Actions (`saas-invoice:manage`, a reason, audited
+  `billing.order.<action>`):
+  - **مزامنة (resync)** — dead ops requeued + a pull. Safe any time.
+  - **إلغاء الطلب (cancel)** — `cancel_order` (Fawry first). Refused for a paid / void order and while a reference is live.
+  - **إلغاء محاولة الدفع (reset-payment)** — the attempt ended at Fawry (as the owner's «تغيير طريقة الدفع»).
+  - **تطبيق دفعة متأخرة (apply-late-payment)** — money Odoo took for an order ECMS (or Odoo) had voided
+    (`paid_after_void`): applied to the subscription once — refused while another order or invoice of the same period
+    start is paid or live, for a founding center, or without the mirror. When it adds no day (`no_extension`) the order
+    is still marked paid and `billing_refund_manual` is raised: refund by hand.
+  - **إصدار فاتورة** in cart mode issues an initial / reactivation / manual ORDER (its `create_order` run now).
+  - A mirror invoice has no «تحديث رابط الدفع» / «إلغاء الرقم المرجعي» (it was paid when it was created).
+- **Reports** (current environment):
+  - *Revenue:* unchanged — a mirror invoice is invoiced on its invoice date (= the payment day), its payment collected.
+  - *AR aging* (cart mode): the open invoices (every bucket, «لم تستحق بعد» included) **plus the live orders strictly past
+    their due date** (`due_date < asOf`, amount `expected_gross`), rows tagged «فاتورة» / «طلب». An order is not a
+    receivable before its due date (no invoice exists), so no order is ever «لم تستحق بعد».
+  - *Outstanding* (the dashboard's KPI, `metrics.service.ts`): the open invoices' residual **plus `expected_gross` of every
+    live order** (draft, awaiting payment, pending) — a T-7 renewal draft included, past due or not. So in cart mode
+    **Σ aging ≤ outstanding**; the difference is the live orders not yet due.
+  - *Reconciliation:* the order findings (§10.5) tagged «طلب», never repeated among the invoice rows.
+
+### 10.5 The nightly order reconciliation (after the invoices', same night)
+
+`get_orders` over every order of the current environment Odoo knows (not a draft, not failed) that is live or changed
+in the last 35 days:
+
+| Finding | What ECMS does | What you do |
+|---|---|---|
+| `order_paid_ecms_open` | **applied automatically** (the amount and money checks still hold) | nothing |
+| `order_void_in_odoo` | voided automatically | confirm it was intended |
+| `ecms_paid_odoo_unpaid` | critical alert, never moved back | the payment in Odoo (reversed? refunded? unreconciled?) |
+| `amount_mismatch` | critical alert, never applied | the tax / price setup; cancel and offer a new order |
+| `missing_in_odoo` | critical alert | wrong Odoo database / client? |
+| `paid_after_void` | mirrored (reconcile mismatch), critical alert, never applied | refund, or «تطبيق دفعة متأخرة» |
+| `unbooked` | a pull every 60 s, critical alert | «إعادة التحقق من فوري» on the order in Odoo; check its journal / outstanding account |
+
+### 10.6 Alerts (in addition to §7)
+
+| Alert | Meaning | Action |
+|---|---|---|
+| `billing_card_abuse` (critical, `tenant:<id>`) | a center hit 10 card attempts or 5 declines in an hour: `429 too_many_attempts` for an hour | card testing? Contact the owner; check Fawry's portal |
+| `billing_reconcile unbooked:<number>` | money in at Fawry, not booked in Odoo for 30 min | the order in Odoo («إعادة التحقق من فوري»); the provider's journal |
+| `billing_reconcile paid_after_void:<number>` | money for an order ECMS or Odoo had voided (an old reference paid late, an order the accountant cancelled) | refund in Odoo / Fawry, or «تطبيق دفعة متأخرة» |
+| `billing_overpaid <number>` | a second payment of a paid order (Odoo cancels the other live attempts when one is paid — best effort) | refund the second payment by hand |
+| `billing_amount_mismatch <number>` | Odoo's order / invoice total ≠ `expected_gross` | as §7 |
+| `billing_reconcile odoo_open_ecms_void:<number>` (warning) | ECMS voided an order Odoo still keeps payable | «إلغاء الطلب» in Odoo (the next create_order of that center answers `order_open` until then) |
+| `billing_reconcile order_open_unknown:<ref>` | Odoo names an open order ECMS does not know | the order in Odoo (another deployment with the same client?) |
+| `billing_invoice_failed <number>` (`order: true`) | Odoo refused `create_order` for good | the client's Return URL Pattern; issue again |
+
+**Kill switch** (`BILLING_KILL_SWITCH=true`): no new order, no `create_order` sent, every `pay/*` answers 503; polls,
+resets, cancels and pulls go on, so money already moving is still applied. **Environment switch** (`ODOO_ENV`): live
+orders of the old environment are cancelled locally (`env_switch`; Odoo and Fawry are not told) — never change
+`ODOO_ENV` while an order has a live attempt (§10.3: switch to invoice first).
+
+### 10.7 Local development
+
+`e2e/helpers/billing-stack.sh up --cart` (the fake Odoo v1.2 with its own Fawry), or `… mode cart|invoice` on a running
+stack. The fake's test cards: `4000000000000002` 3DS approved · `4000000000000010` declined · `4000000000003063` 3DS at
+tokenization → «needs CVV» · `4111111111111111` frictionless · `4000000000000069` refused at tokenization; a saved card
+with CVV `000` is declined. Control endpoints: `docs/ODOO-ECMS-API.md` §22.5. After restarting the fake, `up --fresh`
+(it numbers its orders from 1 again). A cart-mode stack needs a ping in cart mode before the first checkout
+(«اختبار الاتصال», or the e2e specs' `odooPing`): a direct `mode cart` in SQL does not re-ping.

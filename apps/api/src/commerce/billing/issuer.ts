@@ -99,6 +99,14 @@ export class SaasInvoiceIssuerService implements SaasInvoiceIssuer {
        order by id limit 1`);
     const existing = (ex.rows[0] as { id?: number } | undefined)?.id;
     if (existing) return { ok: false, reason: 'exists', invoiceId: Number(existing) };
+    // cart payments: a live order of the subscription, or a non-void one for that period, holds it too (no order exists
+    // in invoice mode, so nothing changes there)
+    const ord = await tx.execute(sql`
+      select 1 from billing_orders
+       where environment = ${environment} and subscription_id = ${sub.id}
+         and (state in ('draft', 'awaiting_payment', 'pending') or (period_start = ${r.periodStart}::date and state not in ('cancelled', 'expired', 'failed')))
+       limit 1`);
+    if (ord.rows.length) return { ok: false, reason: 'exists' };
 
     const customer = await customerForIssue(tx, sub.tenantId, environment);
     if (!customer) throw new IssueError('details_required');

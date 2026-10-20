@@ -12,6 +12,7 @@ import type { ProvisionStatus } from './api.js';
 import type { SignupTextsGlobal } from './cms.js';
 import type { L, Lang } from './i18n.js';
 import { round2 } from './eg/money.js';
+import type { SaasBillingMode, SaasCartMethod } from './saas-orders.js';
 
 /* ------------------------------------------------------------------ plans & prices */
 
@@ -369,6 +370,14 @@ export interface CenterSubscriptionView {
   nextPeriod?: SaasPeriod | null;
   /** «إلغاء الاشتراك» at the period end is possible (POST API.saas.subscriptionBilling.cancel {cancel: true}) */
   cancellable?: boolean;
+  /*
+   * Cart payments (integration): what the shell banner needs to word a payment it never loads the billing view for.
+   * Optional on the wire like the Phase 2 fields (a missing one reads as invoice mode, no order).
+   */
+  /** `platform_settings.billing.mode`: `cart` = the owner pays an Odoo ORDER (no invoice exists before the payment) */
+  mode?: SaasBillingMode;
+  /** cart mode: the center's live order of this environment (draft / awaiting_payment / pending), else null */
+  cartOrder?: { number: string; amountGross: number; dueDate: string } | null;
 }
 
 /* ------------------------------------------------------------------ signup (§5.4) */
@@ -678,10 +687,19 @@ export interface OdooPingResult {
   /** Odoo's clock minus ours, seconds (callbacks are refused beyond ±300 s); null when unknown */
   clockSkewSec: number | null;
   /**
-   * every billing condition holds (odooBillingReady): ok, journalOk, taxOk, outstandingAccountOk, portalPaymentEnabled,
-   * and in production at least one provider with every one `enabled` (docs/ODOO-ECMS-API.md v1.1 §14 D4)
+   * cart payments (v1.2 §19.6): `get_config.cart` as read right after this ping (null: a v1.1 Odoo without the cart
+   * addon, a failed get_config, or a failed ping) — what the cart-mode checklist needs instead of the portal payment;
+   * absent from a ping recorded before cart payments (lastPing() reads old audit rows)
+   */
+  cart?: { available: boolean; methods: SaasCartMethod[] } | null;
+  /**
+   * every billing condition of the CURRENT `billing.mode` holds (odooBillingReady): ok, journalOk, taxOk,
+   * outstandingAccountOk, in production at least one provider with every one `enabled` (docs/ODOO-ECMS-API.md v1.1 §14
+   * D4), and — invoice mode — portalPaymentEnabled, or — cart mode — `cart.available` with at least one cart method
    */
   billingReady: boolean;
+  /** the cart-mode checklist (odooBillingReady(…, 'cart')), whatever the current mode; absent before cart payments */
+  cartReady?: boolean;
   /** ISO timestamp of this check */
   checkedAt: string;
 }
@@ -691,11 +709,17 @@ export interface OdooPingResult {
  * v1.1 (docs/ODOO-ECMS-API.md §14 D4): in `production` the client's providers must exist and ALL be `enabled` — a `test`
  * provider of the production company would accept sandbox payments (Odoo does not refuse it). `test` keeps accepting
  * `test` providers (payment_demo, Fawry staging).
+ * Cart payments (docs/CART-PAYMENTS-PLAN.md §B.5 readiness): the owner never pays on Odoo's portal page in `cart` mode,
+ * so `portalPaymentEnabled` is required in `invoice` mode only; `cart` mode needs `get_config.cart` available with at
+ * least one method instead (Odoo lists only server_side providers, and in production only enabled ones, §19.6).
  */
 export const odooBillingReady = (
-  p: Pick<OdooPingResult, 'ok' | 'journalOk' | 'taxOk' | 'outstandingAccountOk' | 'portalPaymentEnabled' | 'environment' | 'providers'>,
+  p: Pick<OdooPingResult, 'ok' | 'journalOk' | 'taxOk' | 'outstandingAccountOk' | 'portalPaymentEnabled' | 'environment' | 'providers'> &
+    { cart?: OdooPingResult['cart'] },
+  mode: SaasBillingMode = 'invoice',
 ): boolean =>
-  p.ok && p.journalOk && p.taxOk && p.outstandingAccountOk && p.portalPaymentEnabled &&
+  p.ok && p.journalOk && p.taxOk && p.outstandingAccountOk &&
+  (mode === 'cart' ? !!p.cart?.available && p.cart.methods.length > 0 : p.portalPaymentEnabled) &&
   (p.environment !== 'production' || (p.providers.length > 0 && p.providers.every((x) => x.state === 'enabled')));
 
 /**

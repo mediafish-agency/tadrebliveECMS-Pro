@@ -5,9 +5,9 @@
  * again; this only keeps the console from offering what would be refused. Unit-tested in billing-view.spec.ts.
  */
 import {
-  SAAS_ADMIN_INVOICE_ACTIONS, SAAS_READINESS_KEYS, addDays,
-  type ApiError, type SaasAdminInvoiceAction, type SaasAgingBucket, type SaasBillingReadiness, type SaasInvoiceAdminDto, type SaasReadinessKey,
-  type SaasRevenueRow,
+  SAAS_ADMIN_INVOICE_ACTIONS, SAAS_ADMIN_ORDER_ACTIONS, SAAS_LATE_APPLY_BLOCKS, SAAS_MODE_SWITCH_ERROR, SAAS_MODE_SWITCH_REFUSALS, SAAS_READINESS_KEYS, addDays,
+  type ApiError, type SaasAdminInvoiceAction, type SaasAdminOrderAction, type SaasAgingBucket, type SaasBillingReadiness, type SaasInvoiceAdminDto,
+  type SaasLateApplyBlock, type SaasModeSwitchRefusal, type SaasOrderAdminDto, type SaasReadinessKey, type SaasRevenueRow,
 } from '@ecms/shared';
 
 export interface InvoiceActionOption {
@@ -30,9 +30,11 @@ const ICONS: Record<SaasAdminInvoiceAction, string> = {
  *  - cancel-reference             an open invoice with a pending payment (Pay-at-Fawry reference, wallet, 3DS)
  *  - cancel                       pending / open without a pending payment (paid → credit instead; a reference first)
  *  - credit («إشعار دائن»)        posted in Odoo and open or paid (on a paid one the refund itself stays manual)
+ * A MIRROR invoice (cart payments: written paid for an order, `orderId` set) has no pay link and no reference of its
+ * own: refresh-link and cancel-reference are not offered at all (B4 refuses them: `order_mirror`).
  */
 export function invoiceActions(
-  inv: Pick<SaasInvoiceAdminDto, 'state' | 'pendingReference' | 'odooMoveId'>, can: (perm: string) => boolean,
+  inv: Pick<SaasInvoiceAdminDto, 'state' | 'pendingReference' | 'odooMoveId'> & Partial<Pick<SaasInvoiceAdminDto, 'orderId'>>, can: (perm: string) => boolean,
 ): InvoiceActionOption[] {
   if (!can('saas-invoice:manage')) return [];
   const voided = inv.state === 'cancelled' || inv.state === 'credited' || inv.state === 'failed';
@@ -43,9 +45,81 @@ export function invoiceActions(
     cancel: inv.state === 'paid' ? 'paid' : voided ? 'void' : inv.pendingReference ? 'paymentPending' : null,
     credit: voided ? 'void' : inv.state === 'pending' || !inv.odooMoveId ? 'notPosted' : null,
   };
-  const order: SaasAdminInvoiceAction[] = ['resync', 'refresh-link', 'cancel-reference', 'cancel', 'credit'];
+  const mirror = !!inv.orderId;
+  const order: SaasAdminInvoiceAction[] = mirror ? ['resync', 'cancel', 'credit'] : ['resync', 'refresh-link', 'cancel-reference', 'cancel', 'credit'];
   return order.filter((a) => (SAAS_ADMIN_INVOICE_ACTIONS as readonly string[]).includes(a))
     .map((action) => ({ action, icon: ICONS[action], danger: action === 'cancel' || action === 'credit', disabledWhy: why[action] }));
+}
+
+/* ------------------------------------------------------------------ orders (cart payments, W2) */
+
+export interface OrderActionOption {
+  action: SaasAdminOrderAction;
+  icon: string;
+  danger: boolean;
+  /** shown disabled with this reason (platform.billing.orders.why.*), null = allowed */
+  disabledWhy: string | null;
+}
+
+const ORDER_ICONS: Record<SaasAdminOrderAction, string> = {
+  resync: 'refresh-cw', 'reset-payment': 'rotate-ccw', cancel: 'circle-x', 'apply-late-payment': 'hand-coins',
+};
+
+/**
+ * The action buttons of an order for a member who may `saas-invoice:manage` (none otherwise), in display order:
+ *  - resync («مزامنة»)               any time (a pull; ops that gave up run again under their keys)
+ *  - reset-payment («إلغاء محاولة الدفع») a live order whose current attempt is still open at Fawry (not the money-in one)
+ *  - cancel («إلغاء الطلب»)          a live order with no payment under way (paid / void → nothing to cancel)
+ *  - apply-late-payment              only on an order paid after ECMS voided it; disabled with the API's reason
+ *                                    (`lateApplyBlockedBy`: a sibling order of the period paid or live, …)
+ */
+export function orderActions(
+  o: Pick<SaasOrderAdminDto, 'state' | 'attempt' | 'paymentInProgress' | 'paidAfterVoid'>, lateApplyBlockedBy: SaasLateApplyBlock | null,
+  can: (perm: string) => boolean,
+): OrderActionOption[] {
+  if (!can('saas-invoice:manage')) return [];
+  const live = o.state === 'draft' || o.state === 'awaiting_payment' || o.state === 'pending';
+  const voided = o.state === 'cancelled' || o.state === 'expired' || o.state === 'failed';
+  const a = o.attempt;
+  const why: Record<SaasAdminOrderAction, string | null> = {
+    resync: null,
+    'reset-payment': !live || o.state === 'draft' ? 'notLive' : !a || a.state === 'cancel' || a.state === 'error' ? 'noAttempt' : a.state === 'done' ? 'moneyIn' : null,
+    cancel: o.state === 'paid' ? 'paid' : voided ? 'void' : o.paymentInProgress ? 'paymentInProgress' : null,
+    'apply-late-payment': lateApplyBlockedBy ? `late.${lateApplyBlockedBy}` : null,
+  };
+  const shown: SaasAdminOrderAction[] = ['resync', 'reset-payment', 'cancel', ...(o.paidAfterVoid ? (['apply-late-payment'] as const) : [])];
+  return shown.filter((x) => (SAAS_ADMIN_ORDER_ACTIONS as readonly string[]).includes(x))
+    .map((action) => ({ action, icon: ORDER_ICONS[action], danger: action === 'cancel' || action === 'reset-payment', disabledWhy: why[action] }));
+}
+
+/** The late-apply refusals the console words (platform.billing.orders.why.late.*). */
+export const isLateApplyBlock = (x: unknown): x is SaasLateApplyBlock => (SAAS_LATE_APPLY_BLOCKS as readonly unknown[]).includes(x);
+
+/**
+ * The attempt timeline's line (platform.billing.orders.steps.*): `start` «بدء محاولة الدفع رقم n», a `result` with
+ * init_payment's status or error code, `checking` (no answer in time), `reset`.
+ */
+export const attemptStatusKey = (status: string | null): string | null =>
+  status && /^[a-z0-9_]{1,40}$/.test(status) ? `platform.billing.orders.statuses.${status}` : null;
+
+/* ------------------------------------------------------------------ the billing.mode switch (cart payments, W2) */
+
+/** Readiness for invoice → cart: `cart_api` and `cart_methods` (B4 refuses the switch while either fails). */
+export function cartReadiness(r: SaasBillingReadiness | null): { known: boolean; ready: boolean; failed: ('cart_api' | 'cart_methods')[] } {
+  if (!r) return { known: false, ready: false, failed: [] };
+  const failed = (['cart_api', 'cart_methods'] as const).filter((k) => !r.items.find((i) => i.key === k)?.ok);
+  return { known: true, ready: failed.length === 0, failed };
+}
+
+/** A refused mode switch (422 mode_switch_refused): why, the readiness items it names, how many it counted. */
+export function modeSwitchRefusal(err: unknown): { why: SaasModeSwitchRefusal; failed: SaasReadinessKey[]; count: number | null } | null {
+  const body = ((err as { error?: unknown } | null)?.error ?? null) as Partial<ApiError> | null;
+  if (body?.code !== SAAS_MODE_SWITCH_ERROR) return null;
+  const why = body.details?.['why'];
+  if (!(SAAS_MODE_SWITCH_REFUSALS as readonly unknown[]).includes(why)) return null;
+  const f = body.details?.['failed'];
+  const c = body.details?.['count'];
+  return { why: why as SaasModeSwitchRefusal, failed: Array.isArray(f) ? f.filter(isReadinessKey) : [], count: typeof c === 'number' ? c : null };
 }
 
 /**
@@ -140,6 +214,8 @@ export const isReadinessKey = (k: unknown): k is SaasReadinessKey => (SAAS_READI
 const KNOWN: ReadonlySet<string> = new Set([
   'billing_reason_required', 'credit_amount_invalid', 'payment_pending', 'invoice_state_conflict', 'invoice_not_payable', 'no_pending_reference',
   'invoice_not_found', 'billing_unavailable', 'checkout_blocked', 'readiness_failed', 'owner_only', 'details_required', 'forbidden',
+  // cart payments (W2): the order actions and the mode switch
+  'order_not_found', 'order_state_conflict', 'payment_in_progress', SAAS_MODE_SWITCH_ERROR,
 ]);
 
 /**
@@ -153,6 +229,13 @@ export function billingAdminErrorKey(err: unknown): string | null {
   if (code === 'checkout_blocked') {
     const b = body?.details?.['blockedBy'];
     return typeof b === 'string' ? `platform.billing.errors.blocked.${b}` : 'platform.billing.errors.checkout_blocked';
+  }
+  const why = body?.details?.['why'];
+  if (code === 'invoice_state_conflict' && why === 'order_mirror') return 'platform.billing.errors.order_mirror';
+  if (code === 'order_state_conflict' && isLateApplyBlock(why)) return `platform.billing.orders.why.late.${why}`;
+  if (code === 'order_state_conflict' && why === 'no_attempt') return 'platform.billing.orders.why.noAttempt';
+  if (code === SAAS_MODE_SWITCH_ERROR) {
+    return (SAAS_MODE_SWITCH_REFUSALS as readonly unknown[]).includes(why) ? `platform.settings.billing.mode.refused.${why as string}` : 'platform.billing.errors.billing_unavailable';
   }
   return `platform.billing.errors.${code}`;
 }

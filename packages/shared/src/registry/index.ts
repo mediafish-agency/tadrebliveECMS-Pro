@@ -6,7 +6,7 @@ import { installmentModel, paymentModel, paymentPlanModel, refundModel, studentP
 import { auditLogModel, importJobModel, importTemplateModel, roleModel, savedFilterModel, userModel } from './system.js';
 import {
   cmsCategoryModel, cmsPostModel, cmsRedirectModel, leadActivityModel, leadModel, opsAlertModel, platformAdminModel, platformAuditModel,
-  saasInvoiceModel, saasPaymentModel, saasPlanModel, saasPlanPriceModel, saasSubscriptionModel, signupModel, tenantDomainModel, tenantModel,
+  saasInvoiceModel, saasOrderModel, saasPaymentModel, saasPlanModel, saasPlanPriceModel, saasSubscriptionModel, signupModel, tenantDomainModel, tenantModel,
 } from './platform.js';
 import { lmsSubscriptionModel } from './lms.js';
 import { examModel, examResultModel } from './marks.js';
@@ -45,6 +45,8 @@ export const PLATFORM_MODELS: Record<string, ModelDef> = byName([
   saasPlanModel, saasPlanPriceModel, saasSubscriptionModel, leadModel, leadActivityModel, signupModel,
   // Phase 2: «فواتير الاشتراكات» (read-only mirrors of billing_invoices / billing_payments)
   saasInvoiceModel, saasPaymentModel,
+  // cart payments (C0): «طلبات الاشتراك» (read-only mirror of billing_orders)
+  saasOrderModel,
   cmsPostModel, cmsCategoryModel, cmsRedirectModel, platformAuditModel, opsAlertModel,
 ]);
 

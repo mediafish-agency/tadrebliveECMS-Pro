@@ -13,6 +13,10 @@
  * billing_payments, billing_ops (the outbox / intent store), billing_events, billing_calls, billing_cursor. TS exports
  * are `saas*` (never bare `billing*` / `payments`: those are student fees). ecms_site_ro reads none of them.
  *
+ * Cart payments (docs/CART-PAYMENTS-PLAN.md §B.1; migration drizzle/platform/0012_billing_orders.sql, hand-edited to be
+ * idempotent; C0): billing_orders (an Odoo order and its current payment attempt; no invoice exists before payment) and
+ * the `order_id` / `order_ref` columns that tie the mirror invoice, its payments, the ops and the events to it.
+ *
  * Phase 3 center websites (docs/SAAS-DESIGN.md §2.3; migration drizzle/platform/0007_site_publications.sql, hand-edited
  * to be idempotent; p3-0): site_publications (one published snapshot per center, the previous one kept for a one-step
  * rollback; ecms_site_ro reads its live columns only) and site_refresh_queue (durable dirty marks for the data
@@ -26,6 +30,7 @@ import type {
   SaasBillingAddress, SaasBillingEventSource, SaasBillingOpKind, SaasBillingOpState, SaasConsents, SaasInvoiceCancelReason, SaasInvoiceKind,
   SaasInvoiceState, SaasPaymentMethod, SaasPeriod, SaasPlanFeature, SaasReconcileStatus, SaasUtm, SignupStatus, SitePageDoc, SiteSeo, StudentsRange,
   SubscriptionBillingMode, SubscriptionState, TenantSource, SaasFirstTouch, TrackingAdContext,
+  OdooOrderState, SaasCartMethod, SaasOrderAttempt, SaasOrderCancelReason, SaasOrderState,
 } from '@ecms/shared';
 
 const ts = () => timestamp({ withTimezone: true });
@@ -689,10 +694,15 @@ export const saasInvoices = pgTable('billing_invoices', {
   createdBy: text().notNull().default('system'),
   createdAt: ts().notNull().defaultNow(),
   updatedAt: ts().notNull().defaultNow(),
+  /**
+   * cart payments (0012): the order this invoice MIRRORS — written once, directly `paid`, after Odoo created the invoice
+   * at payment (`ref` = the order's invoice_ref, the number taken at payment time); null for every invoice-mode invoice
+   */
+  orderId: integer().references((): AnyPgColumn => saasOrders.id),
 }, (t) => [
   check('billing_invoices_kind_chk', sql`${t.kind} in ('initial','renewal','reactivation','manual')`),
   check('billing_invoices_state_chk', sql`${t.state} in ('pending','open','paid','cancelled','credited','failed')`),
-  check('billing_invoices_cancel_reason_chk', sql`${t.cancelReason} is null or ${t.cancelReason} in ('lock','plan_change','env_switch','admin','owner','odoo')`),
+  check('billing_invoices_cancel_reason_chk', sql`${t.cancelReason} is null or ${t.cancelReason} in ('lock','plan_change','env_switch','admin','owner','odoo','mode_switch')`),
   check('billing_invoices_environment_chk', sql`${t.environment} in ('test','production')`),
   check('billing_invoices_period_chk', sql`${t.period} in ('month','year')`),
   check('billing_invoices_currency_chk', sql`${t.currency} = 'EGP'`),
@@ -700,7 +710,11 @@ export const saasInvoices = pgTable('billing_invoices', {
   check('billing_invoices_period_order_chk', sql`${t.periodEnd} >= ${t.periodStart}`),
   check('billing_invoices_due_chk', sql`${t.dueDate} >= ${t.invoiceDate}`),
   check('billing_invoices_reconcile_chk', sql`${t.reconcileStatus} is null or ${t.reconcileStatus} in ('ok','fixed','mismatch')`),
-  uniqueIndex('billing_invoices_live_period_uq').on(t.environment, t.subscriptionId, t.periodStart).where(sql`${t.state} not in ('cancelled','credited','failed')`),
+  // 0012: invoice-mode invoices only (a mirror's period uniqueness lives on billing_orders_live_period_uq); replaces
+  // 0005's billing_invoices_live_period_uq (the issuer catches 23505 by its code, never by the index name)
+  uniqueIndex('billing_invoices_live_period_inv_uq').on(t.environment, t.subscriptionId, t.periodStart)
+    .where(sql`${t.state} not in ('cancelled','credited','failed') and ${t.orderId} is null`),
+  uniqueIndex('billing_invoices_order_uq').on(t.orderId).where(sql`${t.orderId} is not null`),
   uniqueIndex('billing_invoices_one_open_uq').on(t.environment, t.subscriptionId).where(sql`${t.state} in ('pending','open')`),
   uniqueIndex('billing_invoices_move_uq').on(t.environment, t.odooMoveId).where(sql`${t.odooMoveId} > 0`),
   index('billing_invoices_tenant_idx').on(t.tenantId, sql`${t.createdAt} desc`),
@@ -719,6 +733,8 @@ export const saasPayments = pgTable('billing_payments', {
   providerReference: text(),
   paymentDate: day().notNull(),
   createdAt: ts().notNull().defaultNow(),
+  /** cart payments (0012): the order whose mirror invoice this payment settled */
+  orderId: integer().references((): AnyPgColumn => saasOrders.id),
 }, (t) => [
   check('billing_payments_method_chk', sql`${t.method} in ('card','pay_at_fawry','wallet','myfawry','bank','manual','other')`),
   check('billing_payments_currency_chk', sql`${t.currency} = 'EGP'`),
@@ -753,8 +769,13 @@ export const saasBillingOps = pgTable('billing_ops', {
   result: jsonb().$type<Record<string, unknown>>(),
   createdAt: ts().notNull().defaultNow(),
   updatedAt: ts().notNull().defaultNow(),
+  /**
+   * cart payments (0012): the order of create_order / cancel_order / reset_payment / pull_order. Never an init_payment:
+   * card data, a wallet phone or anything of a payment attempt never reaches `params` (docs/PCI.md)
+   */
+  orderId: integer().references((): AnyPgColumn => saasOrders.id),
 }, (t) => [
-  check('billing_ops_kind_chk', sql`${t.kind} in ('upsert_customer','upsert_product','create_invoice','cancel_invoice','credit_invoice','cancel_pending_reference','pull_invoice','send_notification')`),
+  check('billing_ops_kind_chk', sql`${t.kind} in ('upsert_customer','upsert_product','create_invoice','cancel_invoice','credit_invoice','cancel_pending_reference','pull_invoice','send_notification','create_order','cancel_order','reset_payment','pull_order')`),
   check('billing_ops_state_chk', sql`${t.state} in ('pending','in_flight','in_doubt','done','failed','dead')`),
   check('billing_ops_environment_chk', sql`${t.environment} in ('test','production')`),
   check('billing_ops_op_key_chk', sql`char_length(${t.opKey}) between 1 and 128`),
@@ -762,6 +783,9 @@ export const saasBillingOps = pgTable('billing_ops', {
   index('billing_ops_lease_idx').on(t.leaseUntil).where(sql`${t.state} = 'in_flight'`),
   uniqueIndex('billing_ops_pull_pending_uq').on(t.environment, t.subjectRef).where(sql`${t.kind} = 'pull_invoice' and ${t.state} = 'pending'`),
   index('billing_ops_invoice_idx').on(t.invoiceId).where(sql`${t.invoiceId} is not null`),
+  /** at most one PENDING pull_order per (environment, order ref): doorbell storms coalesce (0012) */
+  uniqueIndex('billing_ops_pull_order_pending_uq').on(t.environment, t.subjectRef).where(sql`${t.kind} = 'pull_order' and ${t.state} = 'pending'`),
+  index('billing_ops_order_idx').on(t.orderId).where(sql`${t.orderId} is not null`),
 ]);
 
 /**
@@ -783,11 +807,14 @@ export const saasBillingEvents = pgTable('billing_events', {
   processedAt: ts(),
   /** applied, duplicate, env_mismatch, stale, amount_mismatch, … */
   outcome: text(),
+  /** cart payments (0012): the order ref of an order doorbell / pull (an order event also carries its invoice ref) */
+  orderRef: text(),
 }, (t) => [
   check('billing_events_source_chk', sql`${t.source} in ('callback','poll','return','reconcile','admin')`),
   check('billing_events_environment_chk', sql`${t.environment} is null or ${t.environment} in ('test','production')`),
   index('billing_events_invoice_idx').on(t.invoiceRef, sql`${t.receivedAt} desc`),
   index('billing_events_received_idx').on(sql`${t.receivedAt} desc`),
+  index('billing_events_order_idx').on(t.orderRef, sql`${t.receivedAt} desc`).where(sql`${t.orderRef} is not null`),
 ]);
 
 /** One row per Odoo billing call (copied from the tenant `lms_events`): never a phone, a code, params or a pay link. */
@@ -825,6 +852,8 @@ export const saasBillingCursor = pgTable('billing_cursor', {
   lastPolledAt: ts(),
   lastPingAt: ts(),
   lastPingOk: boolean(),
+  /** cart payments (0012): the same ping against the cart-mode checklist (odooBillingReady(…, 'cart')) */
+  lastPingCartOk: boolean(),
   lastCallbackAt: ts(),
   lastReconcileAt: ts(),
   lastReconcileOk: boolean(),
@@ -832,6 +861,95 @@ export const saasBillingCursor = pgTable('billing_cursor', {
 }, (t) => [
   check('billing_cursor_singleton_chk', sql`${t.id} = 1`),
   check('billing_cursor_environment_chk', sql`${t.environment} is null or ${t.environment} in ('test','production')`),
+]);
+
+/* ------------------------------------------------------------------ cart payments (0012, C0) */
+
+/** `ORD-<year>-<6 digits>` (saasOrderNumber); one sequence for every environment. */
+export const saasOrderNoSeq = pgSequence('billing_order_no_seq', { startWith: 1, increment: 1, minValue: 1 });
+
+/**
+ * Keys a payment attempt may never hold (top level of `attempt`): card data, a wallet phone, a display (QR / deep link /
+ * 3DS URL). The CHECK is defense in depth (docs/PCI.md): the code never writes them.
+ */
+const ATTEMPT_FORBIDDEN = `'card','number','pan','card_number','cvv','cvc','expiry','expiry_month','expiry_year','exp_month','exp_year','holder','phone','wallet','wallet_phone','qr','wallet_qr','deep_link','redirect_url'`;
+
+/**
+ * A subscription order (cart mode): what the owner pays through Odoo's cart — no invoice exists in Odoo before payment.
+ * `id` = the engine's integer (model `saas-order`, console routes); `ref` = the uuid sent as `ecms_order_ref` (center
+ * routes, the result page); `invoice_ref` = the uuid ECMS chose for the invoice Odoo creates at payment (it becomes the
+ * mirror's `billing_invoices.ref`, so get_invoice(s) and the invoice doorbell work unchanged). The period is fixed at
+ * offer. Invariants: one LIVE order per (environment, subscription), one non-void order per (environment, subscription,
+ * period_start), a paid order always has its mirror invoice. `attempt` = the current attempt ({key, n, method, state,
+ * reference, expires_at, error, needs_cvv, token_id, started_at}) — NEVER card data or a phone.
+ */
+export const saasOrders = pgTable('billing_orders', {
+  id: integer().primaryKey().generatedByDefaultAsIdentity(),
+  ref: uuid().notNull().defaultRandom().unique('billing_orders_ref_unique'),
+  invoiceRef: uuid().notNull().defaultRandom().unique('billing_orders_invoice_ref_unique'),
+  number: text().notNull().unique('billing_orders_number_unique'),
+  tenantId: integer().notNull().references(() => tenants.id),
+  subscriptionId: integer().notNull().references(() => saasSubscriptions.id),
+  environment: text().$type<OdooEnvironment>().notNull(),
+  kind: text().$type<SaasInvoiceKind>().notNull(),
+  planId: integer().notNull().references(() => saasPlans.id),
+  priceId: integer().notNull().references(() => saasPlanPrices.id),
+  period: text().$type<SaasPeriod>().notNull(),
+  periodStart: day().notNull(),
+  periodEnd: day().notNull(),
+  dueDate: day().notNull(),
+  /** the list price VAT included at offer; Odoo's total must equal it */
+  expectedGross: money().notNull(),
+  currency: text().$type<'EGP'>().notNull().default('EGP'),
+  state: text().$type<SaasOrderState>().notNull().default('draft'),
+  cancelReason: text().$type<SaasOrderCancelReason>(),
+  /** the method of the current / last attempt */
+  method: text().$type<SaasCartMethod>(),
+  attemptNo: integer().notNull().default(0),
+  attempt: jsonb().$type<SaasOrderAttempt>(),
+  odooOrderId: integer(),
+  odooState: text().$type<OdooOrderState>(),
+  amountTotal: money(),
+  amountUntaxed: money(),
+  amountTax: money(),
+  /** the mirror invoice (written once at payment) */
+  invoiceId: integer().references((): AnyPgColumn => saasInvoices.id).unique('billing_orders_invoice_id_unique'),
+  /** the backstop Odoo expires the order at (no live attempt) */
+  expiresAt: ts(),
+  /** the first delivered reminder or page view that offered this order (RESTRICT_OK) */
+  offeredAt: ts(),
+  /** the last payment attempt started: pulled every 60 s for 2 h */
+  payStartedAt: ts(),
+  paidAt: ts(),
+  lastPulledAt: ts(),
+  /** Odoo received money after ECMS voided the order: mirrored, never applied (a human decides) */
+  paidAfterVoid: boolean().notNull().default(false),
+  reconcileStatus: text().$type<SaasReconcileStatus>(),
+  /** `system` | `owner:<userId>` | `admin:<id>` */
+  createdBy: text().notNull().default('system'),
+  createdAt: ts().notNull().defaultNow(),
+  updatedAt: ts().notNull().defaultNow(),
+}, (t) => [
+  check('billing_orders_kind_chk', sql`${t.kind} in ('initial','renewal','reactivation','manual')`),
+  check('billing_orders_state_chk', sql`${t.state} in ('draft','awaiting_payment','pending','paid','failed','cancelled','expired')`),
+  check('billing_orders_cancel_reason_chk', sql`${t.cancelReason} is null or ${t.cancelReason} in ('lock','plan_change','env_switch','admin','owner','odoo','mode_switch','expired')`),
+  check('billing_orders_method_chk', sql`${t.method} is null or ${t.method} in ('card','pay_at_fawry','wallet','myfawry')`),
+  check('billing_orders_environment_chk', sql`${t.environment} in ('test','production')`),
+  check('billing_orders_period_chk', sql`${t.period} in ('month','year')`),
+  check('billing_orders_currency_chk', sql`${t.currency} = 'EGP'`),
+  check('billing_orders_gross_chk', sql`${t.expectedGross} > 0`),
+  check('billing_orders_period_order_chk', sql`${t.periodEnd} >= ${t.periodStart}`),
+  check('billing_orders_paid_invoice_chk', sql`${t.state} <> 'paid' or ${t.invoiceId} is not null`),
+  check('billing_orders_reconcile_chk', sql`${t.reconcileStatus} is null or ${t.reconcileStatus} in ('ok','fixed','mismatch')`),
+  check('billing_orders_odoo_state_chk', sql`${t.odooState} is null or ${t.odooState} in ('open','pending','paid','cancelled','expired')`),
+  check('billing_orders_attempt_no_chk', sql`${t.attemptNo} >= 0`),
+  check('billing_orders_attempt_chk', sql`${t.attempt} is null or (jsonb_typeof(${t.attempt}) = 'object' and not (${t.attempt} ?| array[${sql.raw(ATTEMPT_FORBIDDEN)}]))`),
+  uniqueIndex('billing_orders_one_live_uq').on(t.environment, t.subscriptionId).where(sql`${t.state} in ('draft','awaiting_payment','pending')`),
+  uniqueIndex('billing_orders_live_period_uq').on(t.environment, t.subscriptionId, t.periodStart).where(sql`${t.state} not in ('cancelled','expired','failed')`),
+  uniqueIndex('billing_orders_odoo_uq').on(t.environment, t.odooOrderId).where(sql`${t.odooOrderId} > 0`),
+  index('billing_orders_tenant_idx').on(t.tenantId, sql`${t.createdAt} desc`),
+  index('billing_orders_subscription_idx').on(t.subscriptionId),
+  index('billing_orders_open_idx').on(t.environment, t.dueDate).where(sql`${t.state} in ('draft','awaiting_payment','pending')`),
 ]);
 
 /* ------------------------------------------------------------------ center websites (Phase 3, 0007) */
