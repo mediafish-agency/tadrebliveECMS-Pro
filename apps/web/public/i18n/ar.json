@@ -114,6 +114,7 @@
     "audit": "سجل العمليات",
     "health": "الحالة",
     "billingInvoices": "فواتير الاشتراكات",
+    "billingOrders": "طلبات الاشتراكات",
     "billingPayments": "مدفوعات الاشتراكات",
     "billingRevenue": "الإيرادات",
     "billingAging": "أعمار الديون",

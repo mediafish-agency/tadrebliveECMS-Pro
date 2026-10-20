@@ -149,12 +149,22 @@ describe('the console menu «الفواتير» (saas-invoice:read)', () => {
       .find((s) => s.key === 'billing')?.items.map((i) => i.key) ?? [];
 
   it('the owner and accounting see every billing screen; support reads them too; sales and content none', () => {
-    const every = ['billing-invoices', 'billing-payments', 'billing-revenue', 'billing-aging', 'billing-reconciliation'];
+    const every = ['billing-invoices', 'billing-orders', 'billing-payments', 'billing-revenue', 'billing-aging', 'billing-reconciliation'];
     expect(menuOf('owner')).toEqual(every);
     expect(menuOf('accounting')).toEqual(every);
     expect(menuOf('support')).toEqual(every);
     expect(menuOf('sales')).toEqual([]);
     expect(menuOf('content')).toEqual([]);
+  });
+
+  it('«طلبات الاشتراكات» (cart payments) needs saas-order:read on top of the section\'s saas-invoice:read, like its route', () => {
+    const items = (perms: string[]) => visibleMenu(PLATFORM_MENU, platformNavCan({ id: 2, roles: [], perms, isOwner: false } as never))
+      .find((s) => s.key === 'billing')?.items.map((i) => i.key) ?? [];
+    expect(items(['saas-invoice:read', 'saas-order:read'])).toContain('billing-orders');
+    expect(items(['saas-invoice:read'])).not.toContain('billing-orders');
+    expect(items(['saas-order:read'])).toEqual([]);
+    const item = PLATFORM_MENU.find((s) => s.key === 'billing')!.items.find((i) => i.key === 'billing-orders')!;
+    expect(item).toMatchObject({ link: '/billing/orders', label: 'nav.billingOrders' });
   });
 });
 

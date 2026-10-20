@@ -114,6 +114,7 @@
     "audit": "Audit log",
     "health": "Health",
     "billingInvoices": "Subscription invoices",
+    "billingOrders": "Subscription orders",
     "billingPayments": "Subscription payments",
     "billingRevenue": "Revenue",
     "billingAging": "AR aging",

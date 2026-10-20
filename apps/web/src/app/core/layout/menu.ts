@@ -155,10 +155,12 @@ export const PLATFORM_MENU: readonly MenuSection[] = [
     ],
   },
   {
-    // «فواتير الاشتراكات» (Phase 2, W4): invoices and payments (engine lists), revenue, AR aging, the reconciliation
+    // «فواتير الاشتراكات» (Phase 2, W4): invoices, orders (cart payments), payments (engine lists), revenue, AR aging, the reconciliation
     key: 'billing', label: 'nav.sections.billing', icon: 'receipt-text', perms: read('saas-invoice'),
     items: [
       { key: 'billing-invoices', label: 'nav.billingInvoices', icon: 'receipt-text', link: '/billing/invoices', perms: read('saas-invoice') },
+      // cart payments: the Odoo orders (the route also needs saas-order:read; an order opens at /m/saas-order/:id)
+      { key: 'billing-orders', label: 'nav.billingOrders', icon: 'shopping-cart', link: '/billing/orders', perms: read('saas-order') },
       { key: 'billing-payments', label: 'nav.billingPayments', icon: 'banknote', link: '/billing/payments', perms: read('saas-payment') },
       { key: 'billing-revenue', label: 'nav.billingRevenue', icon: 'chart-column', link: '/billing/revenue', perms: read('saas-invoice') },
       { key: 'billing-aging', label: 'nav.billingAging', icon: 'hourglass', link: '/billing/aging', perms: read('saas-invoice') },
