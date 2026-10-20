@@ -1170,7 +1170,6 @@
       "attemptsHint": "Each attempt is recorded with its method and outcome only; card data is never kept.",
       "current": "Current attempt #{{n}}",
       "noAttempt": "No payment attempt yet.",
-      "needsCvv": "The card was saved; paying needs its security code (CVV).",
       "payStartedAt": "Payment started",
       "expiresAt": "Order expires",
       "createdBy": "Created by",

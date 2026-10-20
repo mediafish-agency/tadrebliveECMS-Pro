@@ -355,7 +355,7 @@ export const TID = {
       continue: 'cart-continue', openOrder: 'cart-open-order', openOrderResume: 'cart-open-order-resume', openOrderChange: 'cart-open-order-change',
       checkout: 'cart-checkout', amount: 'cart-amount', method: (code: string) => `cart-method-${code}`, methodNext: 'cart-method-next',
       cardPage: 'cart-card-page', savedCard: (tokenId: number | string) => `cart-saved-card-${tokenId}`, removeCard: (tokenId: number | string) => `cart-remove-card-${tokenId}`,
-      noSavedCards: 'cart-no-saved-cards', addCard: 'cart-add-card', cardReturn: (kind: string) => `cart-card-return-${kind}`,
+      noSavedCards: 'cart-no-saved-cards', addCard: 'cart-add-card', cardReturn: (kind: string) => `cart-card-return-${kind}`, removeCardConfirm: 'cart-remove-card-confirm',
       saveNotice: 'cart-save-notice', pay: 'cart-pay', inProgress: 'cart-in-progress', refreshStatus: 'cart-refresh-status',
       startOver: 'cart-start-over', startOverConfirm: 'cart-start-over-confirm',
       referencePage: 'cart-reference-page', issueReference: 'cart-issue-reference', referenceNumber: 'cart-reference-number', referenceCopy: 'cart-reference-copy',

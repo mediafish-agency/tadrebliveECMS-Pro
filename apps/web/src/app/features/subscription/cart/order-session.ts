@@ -14,12 +14,12 @@ import { OrderPoller, type PollSchedule, type PollerState } from './order-poller
 
 export type OrderLoad = 'loading' | 'ready' | 'missing' | 'failed';
 /** One order action at a time on a page (a second press while one runs is ignored: no double payment). */
-export type OrderAction = 'create' | 'pay' | 'reset' | 'refresh' | 'cards';
+export type OrderAction = 'create' | 'pay' | 'reset' | 'refresh' | 'cards' | 'add' | 'remove';
 
 /**
  * One order on one payment page (provided by each cart page): its view (GET / poll / reset answers — never card data),
- * the poller, «البدء من جديد» with its confirm, and the refusals in the page's words. Card values never come here:
- * the card page keeps them in its own signals and hands the request straight to CartApi.payCard.
+ * the poller, «البدء من جديد» with its confirm, and the refusals in the page's words. No card value exists in ECMS
+ * (v1.3: a card is typed on Fawry's plugin page and paid by its saved token).
  */
 @Injectable()
 export class OrderSession {

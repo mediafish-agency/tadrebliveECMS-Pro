@@ -4,8 +4,9 @@
  * Pure; unit-tested in cart.view.spec.ts.
  */
 import {
-  SAAS_CART_METHODS,
-  type ApiError, type OdooPaymentAttemptError, type SaasCartMethod, type SaasCartMethodOption, type SaasOrderDto, type SaasWalletSubtype,
+  SAAS_CARD_RETURN_REASONS, SAAS_CART_METHODS,
+  type ApiError, type OdooPaymentAttemptError, type SaasCardReturn, type SaasCartMethod, type SaasCartMethodOption, type SaasOrderDto, type SaasSavedCardDto,
+  type SaasWalletSubtype,
 } from '@ecms/shared';
 
 /* ------------------------------------------------------------------ where an order stands */
@@ -13,18 +14,16 @@ import {
 /**
  *  - paid       done: the result page reloads the boot (and leaves the paywall)
  *  - pending    an attempt is live or being confirmed (a reference to pay, a wallet request, a 3DS page, an answer late)
- *  - needs_cvv  the card was saved through 3DS but its CVV is gone (F1): pay again with the saved card + its CVV
  *  - failed     the last attempt failed (declined, 3DS failed, expired…): try again or another method
  *  - closed     the order itself is over (cancelled, expired, refused): back to «اشتراك المركز»
  *  - start      nothing attempted yet: choose a method
  */
-export type OrderOutcome = 'paid' | 'pending' | 'needs_cvv' | 'failed' | 'closed' | 'start';
+export type OrderOutcome = 'paid' | 'pending' | 'failed' | 'closed' | 'start';
 
 export function orderOutcome(o: Pick<SaasOrderDto, 'state' | 'attempt' | 'paymentInProgress'>): OrderOutcome {
   if (o.state === 'paid') return 'paid';
   if (o.state === 'cancelled' || o.state === 'expired' || o.state === 'failed') return 'closed';
   const a = o.attempt;
-  if (a?.needsCvv && a.tokenId !== null && !o.paymentInProgress) return 'needs_cvv';
   if (o.paymentInProgress || o.state === 'pending') return 'pending';
   if (a && (a.state === 'starting' || a.state === 'draft' || a.state === 'pending' || a.state === 'done')) return 'pending';
   if (a && (a.state === 'error' || a.state === 'cancel')) return 'failed';
@@ -44,17 +43,15 @@ export const subscriptionTarget = (): CartTarget => ({ commands: ['/subscription
 export const checkoutTarget = (ref: string): CartTarget => ({ commands: ['/subscription', 'checkout', ref] });
 export const payTarget = (ref: string, method: SaasCartMethod): CartTarget => ({ commands: ['/subscription', 'pay', ref, METHOD_SEGMENT[method]] });
 export const resultTarget = (ref: string): CartTarget => ({ commands: ['/subscription', 'result', ref] });
-export const cvvTarget = (ref: string, tokenId: number): CartTarget => ({ ...payTarget(ref, 'card'), queryParams: { token: String(tokenId) } });
 
 /**
  * «متابعة» of an order (the open-order card, the banner's «الدفع الآن»): the page that picks it up where it stands —
- * a live attempt goes back to its method's page, a saved card that needs its CVV to the card page, nothing attempted
- * yet to the method list, anything settled to the result page.
+ * a live attempt goes back to its method's page, nothing attempted yet to the method list, anything settled to the
+ * result page.
  */
 export function resumeTarget(o: Pick<SaasOrderDto, 'ref' | 'state' | 'attempt' | 'paymentInProgress' | 'method'>): CartTarget {
   switch (orderOutcome(o)) {
     case 'start': return checkoutTarget(o.ref);
-    case 'needs_cvv': return cvvTarget(o.ref, o.attempt!.tokenId!);
     case 'pending': {
       const m = o.attempt?.method ?? o.method;
       return m ? payTarget(o.ref, m) : resultTarget(o.ref);
@@ -111,6 +108,34 @@ export function defaultWalletSubtype(offered: readonly SaasWalletSubtype[], isPh
   return offered.includes(want) ? want : (offered[0] ?? 'r2p');
 }
 
+/* ------------------------------------------------------------------ saved cards and Fawry's plugin (v1.3) */
+
+export type CardBrand = 'visa' | 'mastercard' | 'meeza' | 'amex';
+export const CARD_BRANDS: readonly CardBrand[] = ['visa', 'mastercard', 'meeza', 'amex'];
+
+/** A saved card's brand as Odoo names it (visa | mastercard | meeza | amex, else lowercased or null) → a logo we have, else null. */
+export const knownBrand = (brand: string | null | undefined): CardBrand | null =>
+  (CARD_BRANDS as readonly string[]).includes(brand ?? '') ? (brand as CardBrand) : null;
+
+/** «•••• 0002» (Odoo's label, else built from the last four digits — never more of the card). */
+export const savedCardLabel = (c: Pick<SaasSavedCardDto, 'label' | 'lastFour'>): string => (c.label || `•••• ${c.lastFour}`);
+
+/**
+ * The status line after Fawry's plugin sent the owner back (`?card=added&token_id=…` / `?card=failed&reason=…`): the
+ * i18n key (subscription scope) and whether it is good news. `added` with the card it added (found in the saved cards)
+ * names its last four digits; without it, the owner is asked to choose the card.
+ */
+export function cardReturnText(r: SaasCardReturn, cards: readonly Pick<SaasSavedCardDto, 'tokenId' | 'label' | 'lastFour'>[]): { key: string; ok: boolean; card: string | null } {
+  if (r.kind === 'added') {
+    const c = cards.find((x) => x.tokenId === r.tokenId);
+    return c ? { key: 'subscription.cart.card.return.added', ok: true, card: savedCardLabel(c) } : { key: 'subscription.cart.card.return.addedChoose', ok: true, card: null };
+  }
+  return { key: `subscription.cart.card.return.${r.reason}`, ok: false, card: null };
+}
+
+/** Every reason the card return names (the i18n spec checks both languages have each text). */
+export const CARD_RETURN_KEYS = ['added', 'addedChoose', ...SAAS_CARD_RETURN_REASONS, 'unknown'] as const;
+
 /* ------------------------------------------------------------------ the reference */
 
 /**
@@ -145,6 +170,7 @@ export function countdown(expiresAt: string | null | undefined, now: number = Da
  *  - checkout      the method is not available: back to the method list
  *  - subscription  the order is gone or cart payments are off: back to «اشتراك المركز»
  *  - cards         the saved card is gone: load the saved cards again
+ * Since v1.3 no card field exists in ECMS: the only field a refusal can name is the wallet's number.
  */
 export type CartErrorAction = 'none' | 'reload' | 'result' | 'checkout' | 'subscription' | 'cards';
 
@@ -152,16 +178,15 @@ export interface CartErrorText {
   /** i18n key (subscription scope) */
   key: string;
   action: CartErrorAction;
-  /** the card / wallet field the message belongs under (inline, announced) */
-  field?: 'number' | 'expiry' | 'cvv' | 'phone';
+  /** the wallet field the message belongs under (inline, announced) */
+  field?: 'phone';
 }
 
-const FIELD_OF: Readonly<Record<string, CartErrorText['field']>> = { number: 'number', expiry: 'expiry', cvv: 'cvv', wallet: 'phone', phone: 'phone' };
 const DECLINE_REASONS = ['declined', 'card_rejected', 'three_ds_failed'] as const;
 
 /**
  * The page's own text for a refusal of the order endpoints (SAAS_PAY_ERRORS and the billing codes they share), never
- * the server's raw text. The card errors name a FIELD, never a value (docs/PCI.md).
+ * the server's raw text, never a value (docs/PCI.md).
  */
 export function cartErrorText(err: unknown): CartErrorText {
   const e = err as { status?: number; error?: Partial<ApiError> | null } | null;
@@ -170,15 +195,12 @@ export function cartErrorText(err: unknown): CartErrorText {
   const details = (body?.details ?? {}) as Record<string, unknown>;
   const k = (c: string) => `subscription.cart.errors.${c}`;
   switch (code) {
-    case 'card_number': return { key: 'subscription.cart.card.errors.number', action: 'none', field: 'number' };
-    case 'card_expiry': return { key: 'subscription.cart.card.errors.expiry', action: 'none', field: 'expiry' };
-    case 'card_cvv': return { key: 'subscription.cart.card.errors.cvv', action: 'none', field: 'cvv' };
     case 'wallet_phone': return { key: 'subscription.cart.wallet.phoneInvalid', action: 'none', field: 'phone' };
-    case 'card_invalid': case 'invalid_card': {
-      const field = FIELD_OF[String(details['field'] ?? '')];
-      if (field === 'phone') return { key: 'subscription.cart.wallet.phoneInvalid', action: 'none', field };
-      return field ? { key: `subscription.cart.card.errors.${field}`, action: 'none', field } : { key: k('card_invalid'), action: 'none' };
-    }
+    case 'card_invalid': case 'invalid_card':
+      return details['field'] === 'wallet' || details['field'] === 'phone'
+        ? { key: 'subscription.cart.wallet.phoneInvalid', action: 'none', field: 'phone' }
+        : { key: k('card_invalid'), action: 'none' };
+    case 'card_data_not_accepted': return { key: k('card_data_not_accepted'), action: 'none' };
     case 'payment_declined': {
       const reason = details['reason'];
       return { key: (DECLINE_REASONS as readonly unknown[]).includes(reason) ? k(`declined.${reason as string}`) : k('payment_declined'), action: 'none' };
@@ -207,6 +229,6 @@ export function cartErrorText(err: unknown): CartErrorText {
 
 /** Every code cartErrorText names (the i18n spec checks both languages have each text). */
 export const CART_ERROR_KEYS = [
-  'card_invalid', 'payment_declined', 'declined.declined', 'declined.card_rejected', 'declined.three_ds_failed', 'token_not_found', 'payment_in_progress',
+  'card_invalid', 'card_data_not_accepted', 'payment_declined', 'declined.declined', 'declined.card_rejected', 'declined.three_ds_failed', 'token_not_found', 'payment_in_progress',
   'order_paid', 'order_not_payable', 'order_state_conflict', 'order_closed', 'method_unavailable', 'too_many_attempts', 'order_not_found', 'cart_mode_off',
 ] as const;
