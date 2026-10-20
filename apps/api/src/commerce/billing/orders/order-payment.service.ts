@@ -105,6 +105,11 @@ export class OrderPaymentService {
     }
     const price = c.prices.find((p) => p.period === period);
     if (!price) throw billingError('checkout_blocked', { blockedBy: 'price_not_set' });
+    if (c.live && attemptLive(c.live.attempt) && attemptStale(c.live.attempt)) {
+      // an attempt whose init_payment never answered: Odoo settles it first
+      await this.pullNow(c.live);
+      c = await this.center.cartContext(tenantId);
+    }
     if (c.live) {
       if (c.live.period === period && c.live.priceId === price.id) return this.sendAndView(c.live, c.usable, now);
       if (attemptLive(c.live.attempt)) throw billingError('payment_in_progress');
@@ -439,7 +444,8 @@ export class OrderPaymentService {
     let o = await this.ownOrder(tenantId, ref);
     const c = await this.center.cartContext(tenantId);
     const fresh = !!o.lastPulledAt && now.getTime() - o.lastPulledAt.getTime() < SAAS_ORDER_LIMITS.pollLiveMinSec * 1000;
-    if (o.state === 'draft' || o.state === 'failed' || (fresh && !display)) return this.viewOf(o, c.usable);
+    // a stale `starting` attempt is always asked about (Odoo settles it: adopted, or never landed)
+    if (o.state === 'draft' || o.state === 'failed' || (fresh && !display && !attemptStale(o.attempt, now.getTime()))) return this.viewOf(o, c.usable);
     const client = await this.odoo.client();
     if (!client) return this.viewOf(o, c.usable);
     let shown: SaasPayDisplay | null = null;
