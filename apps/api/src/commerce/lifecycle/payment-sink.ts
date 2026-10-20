@@ -13,8 +13,12 @@
  *                      value net of VAT — Odoo's untaxed amount — and, on the subscription's first paid invoice, Meta's
  *                      Subscribe); exactly once, since B1 moves an invoice open → paid once. A test invoice never does.
  *  - onInvoiceVoided → SubscriptionsService.invoiceVoided() (the trial's pay offer forgotten; never a state move); a
- *                      renewal voided for a plan change (the next price) or by the owner's cancellation (withdrawn
- *                      meanwhile) is re-issued right after the commit when renew() finds it due.
+ *                      renewal voided for a plan change (the next price), by the owner's cancellation (withdrawn
+ *                      meanwhile) or by the billing.mode switch is re-issued / re-offered right after the commit when
+ *                      renew() finds it due (kicks.renew).
+ * Cart payments (docs/CART-PAYMENTS-PLAN.md §B.6): a paid ORDER reaches onInvoicePaid as its mirror invoice — the
+ * dedupe stays on `invoiceId` (unique per order), `orderId` / `orderRef` in the facts and the `paid` event; a voided
+ * order reaches onInvoiceVoided with `invoiceId: null` and its `orderId`.
  */
 import { Injectable, Logger } from '@nestjs/common';
 import { saasNetOf } from '@ecms/shared';
@@ -78,6 +82,7 @@ export class LifecyclePaymentSink implements SubscriptionPaymentSink {
     const s = await this.subscriptions.invoiceVoided(tx, f);
     // a renewal voided for a plan change (the next price), or by a cancellation the owner may already have withdrawn
     // («الإبقاء على الاشتراك» while the cancel was in flight): issue it again now (renew() decides; the tick would too)
-    if (s && f.kind === 'renewal' && (f.reason === 'plan_change' || f.reason === 'owner')) afterCommit(() => this.kicks.renew(f.subscriptionId));
+    // cart payments: a renewal of the other kind voided by the mode switch is re-offered in the new mode the same way
+    if (s && f.kind === 'renewal' && (f.reason === 'plan_change' || f.reason === 'owner' || f.reason === 'mode_switch')) afterCommit(() => this.kicks.renew(f.subscriptionId));
   }
 }

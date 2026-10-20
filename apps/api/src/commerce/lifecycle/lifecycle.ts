@@ -118,32 +118,100 @@ export interface InvoiceOfferFacts {
   pendingReference: { expires_at: string | null } | null;
 }
 
+/**
+ * What the lifecycle reads of the live ORDER of cart mode (billing_orders; B1's row; docs/CART-PAYMENTS-PLAN.md §B.6):
+ * its state, the amount check, when a delivered reminder or the owner's page offered it, when ECMS started a payment
+ * (`pay_started_at`), and the current attempt (`attempt` jsonb: never card data — only its state and reference expiry
+ * are read here).
+ */
+export interface OrderOfferFacts {
+  state: string;
+  reconcileStatus: string | null;
+  offeredAt: Date | null;
+  payStartedAt: Date | null;
+  attempt: { state: string; expires_at: string | null } | null;
+}
+
+/**
+ * The live offer as RESTRICT_OK and the reminders see it, invoice or order alike (§B.6 `OfferFacts`):
+ *  - `offerable`    it can be paid from the owner's page now (invoice: invoiceOfferable; order: orderOfferable);
+ *  - `payStartedAt` invoice: the last «الدفع الآن» click; order: `pay_started_at` (the last attempt ECMS started);
+ *  - `attempt`      invoice: its pending Pay-at-Fawry reference as `{state: 'pending', expires_at}`; order: its attempt.
+ */
+export interface OfferFacts {
+  kind: 'invoice' | 'order';
+  state: string;
+  reconcileStatus: string | null;
+  offerable: boolean;
+  offeredAt: Date | null;
+  payStartedAt: Date | null;
+  attempt: { state: string; expires_at: string | null } | null;
+}
+
 /** The invoice can be paid from the owner's page: open in Odoo, its amount checked, a pay link (dto.ts invoicePayable, minus the pending reference). */
 export const invoiceOfferable = (i: InvoiceOfferFacts): boolean => i.state === 'open' && i.reconcileStatus !== 'mismatch' && !!i.payUrl;
 
 /**
- * A payment may be under way: a Pay-at-Fawry reference that has not expired, or a click on «الدفع الآن» less than
- * PAY_CLICK_GRACE_MS ago. A restriction waits (B1 refuses a void meanwhile too: `payment_pending`).
+ * The order can be paid from the owner's page: live (a draft is created in Odoo when the owner opens its checkout,
+ * awaiting payment, or a payment pending) and its amount not mismatched (order-apply.ts marks a drifted total).
  */
-export function paymentInProgress(i: InvoiceOfferFacts | null, now: Date): boolean {
-  if (!i || (i.state !== 'open' && i.state !== 'pending')) return false;
-  const p = i.pendingReference;
-  if (p && (!p.expires_at || Date.parse(p.expires_at) > now.getTime())) return true;
-  return !!i.payClickedAt && now.getTime() - i.payClickedAt.getTime() < PAY_CLICK_GRACE_MS;
+export const orderOfferable = (o: Pick<OrderOfferFacts, 'state' | 'reconcileStatus'>): boolean =>
+  (o.state === 'draft' || o.state === 'awaiting_payment' || o.state === 'pending') && o.reconcileStatus !== 'mismatch';
+
+/** An invoice's OfferFacts. */
+export const invoiceOffer = (i: InvoiceOfferFacts): OfferFacts => ({
+  kind: 'invoice', state: i.state, reconcileStatus: i.reconcileStatus, offerable: invoiceOfferable(i), offeredAt: i.offeredAt, payStartedAt: i.payClickedAt,
+  attempt: i.pendingReference ? { state: 'pending', expires_at: i.pendingReference.expires_at } : null,
+});
+
+/** An order's OfferFacts. */
+export const orderOffer = (o: OrderOfferFacts): OfferFacts => ({
+  kind: 'order', state: o.state, reconcileStatus: o.reconcileStatus, offerable: orderOfferable(o), offeredAt: o.offeredAt, payStartedAt: o.payStartedAt,
+  attempt: o.attempt ? { state: o.attempt.state, expires_at: o.attempt.expires_at } : null,
+});
+
+const isOfferFacts = (x: InvoiceOfferFacts | OfferFacts): x is OfferFacts => 'offerable' in x;
+const asOffer = (x: InvoiceOfferFacts | OfferFacts | null): OfferFacts | null => (x ? (isOfferFacts(x) ? x : invoiceOffer(x)) : null);
+
+/**
+ * A payment may be under way. A restriction waits (B1 refuses a void meanwhile too: `payment_pending`).
+ *  - invoice: a Pay-at-Fawry reference that has not expired, or a click on «الدفع الآن» less than PAY_CLICK_GRACE_MS ago;
+ *  - order (cart mode; order-rows.ts orderPaymentInProgress): the money is in and Odoo has not booked it yet (`done` on an
+ *    order not paid — «paid, booking pending»); a pending attempt whose reference has not expired; or a starting / draft /
+ *    pending attempt whose payment ECMS started less than PAY_CLICK_GRACE_MS (2 h) ago.
+ */
+export function paymentInProgress(i: InvoiceOfferFacts | OfferFacts | null, now: Date): boolean {
+  const f = asOffer(i);
+  if (!f) return false;
+  const t = now.getTime();
+  const recent = !!f.payStartedAt && t - f.payStartedAt.getTime() < PAY_CLICK_GRACE_MS;
+  const a = f.attempt;
+  if (f.kind === 'invoice') {
+    if (f.state !== 'open' && f.state !== 'pending') return false;
+    if (a && (!a.expires_at || Date.parse(a.expires_at) > t)) return true;
+    return recent;
+  }
+  if (f.state !== 'awaiting_payment' && f.state !== 'pending') return false;
+  if (!a) return false;
+  if (a.state === 'done') return true;
+  if (a.state === 'pending' && a.expires_at && Date.parse(a.expires_at) > t) return true;
+  return (a.state === 'starting' || a.state === 'draft' || a.state === 'pending') && recent;
 }
 
 /**
  * When a way to pay was offered (§4.2 rule 1), for RESTRICT_OK:
- *  - an invoice is pending / open (at most one per environment): it IS the way to pay — its `offered_at` counts only while
- *    it can be paid (open, amount checked, a link); a pending one, or one with an amount mismatch, offers nothing;
+ *  - an invoice is pending / open, or (cart mode) an order is live (at most one per environment): it IS the way to pay —
+ *    its `offered_at` counts only while it can be paid (an invoice open, amount checked, a link; an order live and not
+ *    mismatched); a pending invoice, or anything with an amount mismatch, offers nothing;
  *  - none, after a paid period (a renewal is due but missing, e.g. voided by the accountant): nothing was offered;
  *  - none, for a lapsed trial: `pay_offered_at` (a delivered reminder or a page view while a checkout was possible), and
  *    only while a checkout is possible now (`checkoutPossible`).
  */
 export function offeredSince(
-  s: { currentPeriodEnd: string | null; payOfferedAt: Date | null }, live: InvoiceOfferFacts | null, checkoutPossible: boolean,
+  s: { currentPeriodEnd: string | null; payOfferedAt: Date | null }, live: InvoiceOfferFacts | OfferFacts | null, checkoutPossible: boolean,
 ): Date | null {
-  if (live) return invoiceOfferable(live) ? live.offeredAt : null;
+  const f = asOffer(live);
+  if (f) return f.offerable ? f.offeredAt : null;
   if (s.currentPeriodEnd) return null;
   return checkoutPossible ? s.payOfferedAt : null;
 }

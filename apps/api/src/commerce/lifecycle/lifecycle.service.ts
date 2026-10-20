@@ -13,7 +13,8 @@
  *     4 steps per tick, a subscription that was down for several windows catches up one step at a time). With billing
  *     ON the DueStepHooks decide a restriction per center (RESTRICT_OK: billing ready for it, an offer ≥ offeredMinDays
  *     old, no payment under way; shadow = an event + an alert only) and void the unpaid invoice at the lock.
- *  2. renewals (billing ON) — T-7 / T-14 (SubscriptionBilling.renew).
+ *  2. renewals (billing ON) — T-7 / T-14 (SubscriptionBilling.renew): an invoice in invoice mode, a local draft ORDER
+ *     in cart mode (`billing.mode`; no Odoo call: create_order goes out when the owner opens its checkout).
  *  3. voids (billing ON, hourly) — what a lock / cancellation could not void because a payment was pending.
  *  4. reminders (billing ON) — §4.5 (reminders.ts).
  * With billing OFF (Phase 1 in production) only step 1 runs, exactly as live: a trial that ends moves to `past_due`
@@ -36,7 +37,7 @@ export interface LifecycleTickResult {
   shadow: number;
   blocked: number;
   failed: number;
-  /** billing ON only */
+  /** billing ON only (renewal invoices issued, or renewal orders offered in cart mode) */
   renewals: number;
   voids: number;
   reminders: number;
@@ -113,7 +114,7 @@ export class LifecycleService {
       for (const id of await this.billing.renewalCandidates(platformDb(), today, ctx.lifecycle)) {
         try {
           const r = await this.billing.renew(id, now, ctx.lifecycle);
-          if (r.kind === 'issued') out.renewals++;
+          if (r.kind === 'issued' || r.kind === 'offered') out.renewals++;
           else if (r.kind === 'refused') this.log.warn({ msg: 'renewal not issued', subscriptionId: id, why: r.why });
         } catch (e) {
           out.failed++;

@@ -20,8 +20,20 @@
  *
  * T = trial_ends_at (the first day without the trial), D = the renewal's due date (= its first day), E = the paid
  * period's last day. `offer` says what a DELIVERED reminder offers (§4.5 «The first delivered reminder sets
- * `offered_at` or `pay_offered_at`»): `invoice` = the open invoice (only while it can be paid), `trial` = a checkout
- * (only while one is possible), null = nothing.
+ * `offered_at` or `pay_offered_at`»): `invoice` = the open invoice (only while it can be paid), `order` = the live
+ * order (cart mode, only while it can be paid), `trial` = a checkout (only while one is possible), null = nothing.
+ *
+ * Cart mode (docs/CART-PAYMENTS-PLAN.md §B.6): the live offer is an ORDER (`source: 'order'`) — no invoice exists before
+ * the payment, so the renewal reminders name the order and are keyed on it (`o<id>`), all three of the kind
+ * `subscription.renewal_due` (params orderNo, amount, dueDate: «طلب التجديد رقم …») — it replaces `invoice_issued`, and
+ * the two payment_due windows keep their keys and days but never call an order an invoice:
+ *
+ *  | renewal_due (offered)      | a live renewal order that can be paid                               | renewal_due:o<order>        |
+ *  | renewal_due (3 days before)| that order, today in [D−3, D), offered (created) before D−3         | payment_due:o<order>:before |
+ *  | renewal_due (due date)     | that order, today in [D, D+3)                                       | payment_due:o<order>:due    |
+ *  | reference_issued           | a live Pay-at-Fawry reference of the order's attempt                | reference_issued:o<order>:<expiry> |
+ *
+ * The receipt (`paid:<invoice>`) is keyed on the MIRROR invoice the paid order wrote (the sink's dedupe key).
  */
 import { addDays, type NotifKind, type SubscriptionState } from '@ecms/shared';
 import { daysBetween } from './lifecycle.js';
@@ -36,20 +48,29 @@ export interface ReminderSubscription {
   lockedEndsAt: string | null;
 }
 
-/** The live (pending / open) invoice of the current environment, as the reminders need it. */
+/**
+ * The live offer of the current environment, as the reminders need it: the pending / open invoice, or (cart mode,
+ * `source: 'order'`) the live order (draft / awaiting payment / pending).
+ */
 export interface ReminderInvoice {
+  /** default `invoice` */
+  source?: 'invoice' | 'order';
   id: number;
+  /** SUB-… (an invoice) or ORD-… (an order) */
   number: string;
   kind: string;
   state: string;
   amount: number;
+  /** an invoice's date; an order's offer date (its creation, Cairo) */
   invoiceDate: string;
   dueDate: string;
-  /** it can be paid from the owner's page (lifecycle.ts invoiceOfferable) */
+  /** it can be paid from the owner's page (lifecycle.ts invoiceOfferable / orderOfferable, minus a payment under way) */
   offerable: boolean;
   /** a live Pay-at-Fawry reference */
   reference: { reference: string; expiresAt: string | null } | null;
 }
+/** The live offer (an invoice or an order) the reminders read. */
+export type ReminderOffer = ReminderInvoice;
 
 /** A `paid` subscription event of the last days (details written by SubscriptionsService.applyPaid). */
 export interface ReminderPaid {
@@ -75,9 +96,11 @@ export interface ReminderSpec {
   kind: SubscriptionNotifKind;
   /** the in-app params (notifications.ts: dates 'YYYY-MM-DD', amounts EGP numbers) */
   params: Record<string, string | number>;
-  offer: 'invoice' | 'trial' | null;
+  offer: 'invoice' | 'order' | 'trial' | null;
   /** the invoice the offer is about */
   invoiceId: number | null;
+  /** cart mode: the order the offer is about */
+  orderId?: number | null;
 }
 
 const TRIAL_MARKS = [7, 3, 1] as const;
@@ -87,9 +110,14 @@ export function dueReminders(i: ReminderInput, today: string): ReminderSpec[] {
   const out: ReminderSpec[] = [];
   const { sub: s, live } = i;
   if (s.billingMode !== 'invoice') return out;
+  const isOrder = live?.source === 'order';
   const invOffer = live && live.offerable ? live : null;
-  const trialOffer = (): Pick<ReminderSpec, 'offer' | 'invoiceId'> =>
-    invOffer ? { offer: 'invoice', invoiceId: invOffer.id } : live ? { offer: null, invoiceId: null } : { offer: i.checkoutPossible ? 'trial' : null, invoiceId: null };
+  /** what a reminder about the live offer offers: the invoice, or (cart mode) the order */
+  const liveOffer = (o: ReminderOffer): Pick<ReminderSpec, 'offer' | 'invoiceId' | 'orderId'> =>
+    o.source === 'order' ? { offer: 'order', invoiceId: null, orderId: o.id } : { offer: 'invoice', invoiceId: o.id };
+  const noOffer: Pick<ReminderSpec, 'offer' | 'invoiceId'> = { offer: null, invoiceId: null };
+  const trialOffer = (): Pick<ReminderSpec, 'offer' | 'invoiceId' | 'orderId'> =>
+    invOffer ? liveOffer(invOffer) : live ? noOffer : { offer: i.checkoutPossible ? 'trial' : null, invoiceId: null };
 
   // trial: 7, 3 and 1 day(s) before the end
   if (s.state === 'trialing' && s.trialEndsAt) {
@@ -108,39 +136,47 @@ export function dueReminders(i: ReminderInput, today: string): ReminderSpec[] {
     out.push({ key: `trial_ended:${s.trialEndsAt}`, kind: 'subscription.trial_ended', params: s.graceEndsAt ? { graceEndsAt: s.graceEndsAt } : {}, ...trialOffer() });
   }
 
-  // renewal: issued; 3 days before due; on the due date
+  // renewal: issued (cart mode: offered); 3 days before due; on the due date
   if (live && live.kind === 'renewal' && live.offerable) {
     const D = live.dueDate;
-    const p = { invoiceNo: live.number, amount: live.amount, dueDate: D };
-    const offer = { offer: 'invoice' as const, invoiceId: live.id };
-    out.push({ key: `invoice_issued:${live.id}`, kind: 'subscription.invoice_issued', params: p, ...offer });
-    if (today >= addDays(D, -3) && today < D && live.invoiceDate < addDays(D, -3)) {
-      out.push({ key: `payment_due:${live.id}:before`, kind: 'subscription.payment_due', params: p, ...offer });
+    const offer = liveOffer(live);
+    const before = today >= addDays(D, -3) && today < D && live.invoiceDate < addDays(D, -3);
+    const onDue = today >= D && today < addDays(D, 3);
+    if (isOrder) {
+      // no invoice exists before the payment: every renewal reminder names the order (subscription.renewal_due)
+      const p = { orderNo: live.number, amount: live.amount, dueDate: D };
+      out.push({ key: `renewal_due:o${live.id}`, kind: 'subscription.renewal_due', params: p, ...offer });
+      if (before) out.push({ key: `payment_due:o${live.id}:before`, kind: 'subscription.renewal_due', params: p, ...offer });
+      if (onDue) out.push({ key: `payment_due:o${live.id}:due`, kind: 'subscription.renewal_due', params: p, ...offer });
+    } else {
+      const p = { invoiceNo: live.number, amount: live.amount, dueDate: D };
+      out.push({ key: `invoice_issued:${live.id}`, kind: 'subscription.invoice_issued', params: p, ...offer });
+      if (before) out.push({ key: `payment_due:${live.id}:before`, kind: 'subscription.payment_due', params: p, ...offer });
+      if (onDue) out.push({ key: `payment_due:${live.id}:due`, kind: 'subscription.payment_due', params: p, ...offer });
     }
-    if (today >= D && today < addDays(D, 3)) out.push({ key: `payment_due:${live.id}:due`, kind: 'subscription.payment_due', params: p, ...offer });
   }
   // renewal: 3 days into the grace
   if (s.state === 'past_due' && s.currentPeriodEnd && today >= addDays(s.currentPeriodEnd, 4) && (!s.graceEndsAt || today < s.graceEndsAt)) {
     out.push({
       key: `past_due:${s.currentPeriodEnd}`, kind: 'subscription.past_due', params: s.graceEndsAt ? { graceEndsAt: s.graceEndsAt } : {},
-      offer: invOffer ? 'invoice' : null, invoiceId: invOffer?.id ?? null,
+      ...(invOffer ? liveOffer(invOffer) : noOffer),
     });
   }
 
   // state changes
   if (s.state === 'read_only' && s.readOnlyEndsAt) {
-    out.push({ key: `read_only:${s.readOnlyEndsAt}`, kind: 'subscription.read_only', params: { endsAt: s.readOnlyEndsAt }, offer: invOffer ? 'invoice' : null, invoiceId: invOffer?.id ?? null });
+    out.push({ key: `read_only:${s.readOnlyEndsAt}`, kind: 'subscription.read_only', params: { endsAt: s.readOnlyEndsAt }, ...(invOffer ? liveOffer(invOffer) : noOffer) });
   }
   if (s.state === 'locked' && s.lockedEndsAt) out.push({ key: `locked:${s.lockedEndsAt}`, kind: 'subscription.locked', params: {}, offer: null, invoiceId: null });
   if (s.state === 'cancelled' && s.readOnlyEndsAt) {
     out.push({ key: `cancelled:${s.readOnlyEndsAt}`, kind: 'subscription.cancelled', params: { endsAt: s.readOnlyEndsAt }, offer: null, invoiceId: null });
   }
 
-  // payment: a Pay-at-Fawry reference; a payment received (and the access it gave back)
-  if (live && live.state === 'open' && live.reference) {
+  // payment: a Pay-at-Fawry reference (an open invoice's, or the live order's attempt); a payment received (and the access it gave back)
+  if (live && live.reference && (isOrder || live.state === 'open')) {
     const r = live.reference;
     out.push({
-      key: `reference_issued:${live.id}:${r.expiresAt ?? 'none'}`, kind: 'subscription.reference_issued',
+      key: `reference_issued:${isOrder ? 'o' : ''}${live.id}:${r.expiresAt ?? 'none'}`, kind: 'subscription.reference_issued',
       params: { reference: r.reference, amount: live.amount, ...(r.expiresAt ? { expiresAt: r.expiresAt } : {}) }, offer: null, invoiceId: null,
     });
   }
