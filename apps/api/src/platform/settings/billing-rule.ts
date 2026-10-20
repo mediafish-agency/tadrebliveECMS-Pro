@@ -78,6 +78,16 @@ export function registerBillingModeSwitch(m: BillingModeSwitch | null): void {
 const modeSwitchMissing = () =>
   apiError(503, 'billing_unavailable', { ar: 'لا يمكن تغيير طريقة الدفع الآن. حاول مرة أخرى بعد دقائق.', en: 'The payment mode cannot be changed right now. Please try again in a few minutes.' }, { why: 'mode_switch_missing' });
 
+/**
+ * Whether a `billing` PUT body names `mode` at all. The key's zod schema defaults a missing `mode` to `invoice`, so a
+ * writer that leaves it out (an older console build, a script) would switch a cart deployment back to invoice mode:
+ * a missing `mode` means «keep the stored one» (the caller copies it over before anything is compared or written).
+ */
+export function billingModeGiven(body: unknown): boolean {
+  const v = body && typeof body === 'object' ? (body as { value?: unknown }).value : undefined;
+  return !!v && typeof v === 'object' && !Array.isArray(v) && Object.prototype.hasOwnProperty.call(v, 'mode');
+}
+
 /** Before the transaction: whether `mode` changes (then the precheck passed). */
 export async function assertBillingModeSwitch(before: PlatformSettings['billing'], next: PlatformSettings['billing'], o: { force: boolean }): Promise<boolean> {
   if (before.mode === next.mode) return false;

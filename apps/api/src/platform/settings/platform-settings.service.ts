@@ -32,7 +32,7 @@ import { platformSecrets, platformSettings, sitePublications } from '../../db/pl
 import type { PlatformConn } from '../../db/types.js';
 import { diffChanges } from '../../registry/write/audit.js';
 import { consoleAudit } from '../admin-actions/console-audit.js';
-import { applyBillingModeSwitch, assertBillingModeSwitch, assertBillingWrite, billingEnableChecked } from './billing-rule.js';
+import { applyBillingModeSwitch, assertBillingModeSwitch, assertBillingWrite, billingEnableChecked, billingModeGiven } from './billing-rule.js';
 import { bumpPlatformSiteEpoch } from './site-epoch.js';
 
 export const SETTINGS_PERM = 'settings:platform';
@@ -103,9 +103,12 @@ export class PlatformSettingsService {
     // which calls Odoo — so it runs here, before the transaction opens; so does the mode switch's precheck (B4)
     let billingChecked = false;
     let modeChecked = false;
+    // a `billing` body without `mode` keeps the stored mode (the schema's default would read it as `invoice`)
+    const keepMode = key === 'billing' && !billingModeGiven(body);
     if (key === 'billing') {
       const [stored] = await pconn().select().from(platformSettings).where(eq(platformSettings.key, key)).limit(1);
       const prev = (stored ? parsePlatformSetting('billing', stored.value) : null) ?? DEFAULT_PLATFORM_SETTINGS.billing;
+      if (keepMode) (value as PlatformSettings['billing']).mode = prev.mode;
       billingChecked = await assertBillingWrite(prev, value as PlatformSettings['billing'], user);
       modeChecked = await assertBillingModeSwitch(prev, value as PlatformSettings['billing'], { force: force === true });
     }
@@ -114,6 +117,7 @@ export class PlatformSettingsService {
       const curVersion = cur?.version ?? 0;
       if (version !== curVersion) throw settingsErrors.stale(curVersion);
       const before = cur ? (parsePlatformSetting(key, cur.value) ?? cur.value) : this.defaultOf(key);
+      if (keepMode) (value as PlatformSettings['billing']).mode = (before as PlatformSettings['billing']).mode;
       if (key === 'billing' && !billingEnableChecked(before as PlatformSettings['billing'], value as PlatformSettings['billing'], billingChecked)) throw settingsErrors.stale(curVersion);
       // the mode switch was prechecked for THIS change: a mode that moved meanwhile is stale too
       if (key === 'billing' && (before as PlatformSettings['billing']).mode !== (value as PlatformSettings['billing']).mode && !modeChecked) throw settingsErrors.stale(curVersion);
