@@ -22,7 +22,8 @@ test.describe.configure({ mode: 'serial' });
  * platform-perms.ts). `new-center` is the row whose test id is TID.platform.newCenter.
  */
 /** Phase 2 (W4): «الفواتير» for every role that reads saas-invoice / saas-payment (owner, support, accounting) */
-const BILLING = ['billing-invoices', 'billing-payments', 'billing-revenue', 'billing-aging', 'billing-reconciliation'];
+// cart payments: «طلبات الاشتراكات» (saas-order:read — every role that reads the invoices)
+const BILLING = ['billing-invoices', 'billing-orders', 'billing-payments', 'billing-revenue', 'billing-aging', 'billing-reconciliation'];
 const MENUS: Record<PlatformRole, string[]> = {
   owner: ['dashboard', 'tenant', 'new-center', 'subscriptions', 'plans', 'leads', 'leads-board', 'signups', 'content-pages', 'content-blog',
     'content-help', 'content-media', 'content-navigation', 'content-signup-texts', 'platform-settings', 'staff', 'audit', 'health', 'me', ...BILLING],
