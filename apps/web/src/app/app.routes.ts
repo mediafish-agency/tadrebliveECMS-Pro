@@ -38,6 +38,12 @@ export const routes: Routes = [
   // DEV-ONLY design system showcase (docs/DESIGN.md); not linked anywhere, and no route at all in a production build.
   ...(isDevMode() ? [{ path: 'design', loadComponent: () => import('./features/design/design-showcase.page').then((m) => m.DesignShowcasePage) }] : []),
   { path: 'login', canActivate: [consoleOnly, guestGuard], loadComponent: () => import('./features/auth/login.page').then((m) => m.LoginPage) },
+  // «نسيت كلمة المرور؟» of a center OWNER (a one-time code to the owner's own mobile, then a new password): center hosts
+  // only, signed out only; above the paywall block, so a locked center's owner reaches it too
+  {
+    path: 'forgot-password', canMatch: [centerHostOnly], canActivate: [guestGuard],
+    loadComponent: () => import('./features/auth/forgot-password.page').then((m) => m.ForgotPasswordPage),
+  },
   // Public «تطبيق الكمبيوتر» page on every host (platform and centers), signed in or not: reads /downloads/manifest.json.
   { path: 'download', loadComponent: () => import('./features/download/download.page').then((m) => m.DownloadPage) },
   { path: 'downloads', redirectTo: 'download' }, // the installers' folder itself (Caddy serves only /downloads/<file>)

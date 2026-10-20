@@ -62,6 +62,11 @@
         } @else {
           <form [formGroup]="form" (ngSubmit)="submit()" [attr.data-testid]="TID.login.form" novalidate>
             @if (handoff() !== 'none') { <ecms-handoff-notice [state]="handoff()" /> }
+            @if (resetDone() && !error()) {
+              <div class="notice ok" role="status" [attr.data-testid]="TID.forgot.done">
+                <tui-icon icon="@tui.circle-check" /><span>{{ 'auth.resetDone' | transloco }}</span>
+              </div>
+            }
             @if (error(); as msg) {
               <div class="notice bad" role="alert" [attr.data-testid]="TID.login.error">
                 <tui-icon icon="@tui.circle-alert" /><span>{{ msg }}</span>
@@ -101,10 +106,21 @@
             </button>
           </form>
 
-          <p class="forgot">
-            <tui-icon icon="@tui.circle-help" />
-            <span>{{ (ctx.isPlatform() ? 'auth.platformForgot' : 'auth.forgot') | transloco }}</span>
-          </p>
+          @if (ctx.isPlatform()) {
+            <p class="forgot">
+              <tui-icon icon="@tui.circle-help" />
+              <span>{{ 'auth.platformForgot' | transloco }}</span>
+            </p>
+          } @else {
+            <!-- «نسيت كلمة المرور؟»: the owner resets it with a code to their mobile; staff ask the center -->
+            <p class="forgot">
+              <tui-icon icon="@tui.circle-help" />
+              <span>
+                <a tuiLink routerLink="/forgot-password" [queryParams]="forgotParams()" [attr.data-testid]="TID.login.forgot">{{ 'auth.forgotLink' | transloco }}</a>
+                <br />{{ 'auth.forgotStaff' | transloco }}
+              </span>
+            </p>
+          }
         }
       </section>
 

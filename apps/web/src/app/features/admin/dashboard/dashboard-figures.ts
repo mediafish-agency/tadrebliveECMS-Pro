@@ -215,7 +215,7 @@ export const KNOWN_ALERT_KINDS: ReadonlySet<string> = new Set([
 const SLUG_SUBJECT_KINDS: ReadonlySet<string> = new Set(['provisioning_failed', 'reserved_slug_collision', 'tenant_without_subscription']);
 
 /** OTP purposes an alert's subject can name (otp_budget, otp_failure_rate). */
-const OTP_PURPOSE_SUBJECTS: ReadonlySet<string> = new Set(['signup', 'find_center', 'portal_login']);
+const OTP_PURPOSE_SUBJECTS: ReadonlySet<string> = new Set(['signup', 'find_center', 'portal_login', 'password_reset']);
 
 /**
  * The words of a billing finding an alert's subject opens with (`billing_reconcile`: `<finding>:<number>`): the
