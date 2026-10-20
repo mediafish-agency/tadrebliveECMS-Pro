@@ -4869,3 +4869,86 @@ All on `0a58721` (the last code commit; the commit adding this section changes d
 - **Owner items:** docs/PCI.md §6 (SAQ-D), the WhatsApp template `subscription_renewal_due` (cart-life's question 2),
   `limit_time_real` ≥ 120 s, the production `fawry` account payment method and outstanding account, the ecms-api
   core-dump drop-in on the VPS.
+
+## Cart payments — card by Fawry's plugin (`cart-plugin`, v1.3; from int 7be1b48)
+
+The owner's decision of 2026-10-20 (`docs/CART-PAYMENTS-PLAN.md` «Addendum»): Fawry asks for full PCI compliance to
+collect raw card data, or its Web Client Card Tokenization plugin. **Neither ECMS nor Odoo ever receives a card number,
+expiry or CVV.** Contract `docs/ODOO-ECMS-API.md` **v1.3 §23** (the lead's binding contract, aligned with the Odoo side
+as built: `mf_ecms_billing_cart` 19.0.1.1.0, branch `ecms-card-plugin` 349af71, its `doc/API.md` §4.2, §4.7, §7.2, §8).
+Ports: API 3396, `ng serve` 4396, fake Odoo 3496; throw-away DBs `ecms_platform_cp*`, `ecms_t_cp_*`, all dropped.
+
+### As built
+- **Shared (`saas-orders.ts`):** `ODOO_V13_CALLS` (`start_card_tokenization`) + request / data; `ODOO_CARD_ENTRIES`,
+  `OdooCardEntryRead` (an unknown `card_entry` is `unknown`, never coerced) + `cardEntryOffersCard()`;
+  `card_data_not_accepted` (Odoo cart error, message «Card data is not accepted: the card is added on Fawry's page.»,
+  and ECMS pay error); `init_payment` card = `token_id` only; `FAWRY_PLUGIN_PATH` + `isFawryPluginUrl()`;
+  `SAAS_CARD_RETURN_REASONS` + `parseCardReturn()`; `SaasCardAddResponse`; `SaasCardPayRequest = {tokenId}`;
+  `SaasCartView.cardEntry` (Odoo's value as read, null before the first read); `card_mode` may be `express_checkout`.
+  Gone: `OdooCardInput`, the `card_number` / `card_expiry` / `card_cvv` codes, `needs_cvv` / `needsCvv`. Routes
+  `API.saas.subscriptionOrders.addCard`; TIDs `savedCard`, `removeCard`, `removeCardConfirm`, `noSavedCards`,
+  `addCard`, `cardReturn` (the card inputs' ids removed).
+- **API:** `POST …/orders/:ref/pay/card/add` `{}` → `{pluginUrl, expiresAt}` (owner, center host, no-store, 5/min; the
+  payment checks of `pay/card` — a draft created in Odoo first, a live attempt → `payment_in_progress` (ECMS's rule;
+  Odoo would allow it) —, the card offered; `start_card_tokenization` 20 s under `paymentSlot`, `return_url`
+  `…/admin/subscription/pay/<ref>/card`, the owner's language; the URL answered only when `isFawryPluginUrl`, else 503
+  + `ops_alert billing_card_setup plugin_url`; Odoo's `invalid_return_url` → 503 + `billing_card_setup return_url`;
+  event `card_add:start`). `pay/card` = `{tokenId}` only: a card-like key (any case, any depth), a key or value of 12+
+  digits → `400 card_data_not_accepted` (fixed, no path, nothing logged); another shape → `card_invalid`. The own
+  parser without rawBody covers `pay/card/add` too. A `provider_error` from `init_payment` (Fawry answered a token
+  charge without PAID: Odoo keeps the attempt pending) → a pull, then `checking` while Odoo's attempt of that key is
+  pending (`paid` when it is, 503 otherwise). The card is offered only when `card_entry === 'fawry_plugin'`
+  (get_config's methods, list_payment_methods', the checkout; the readiness item `cart_methods` and the cart view say
+  why not).
+- **Fake Odoo (v1.3):** `start_card_tokenization` (lang optional, a running attempt allowed, 503 without the
+  provider's keys), one-time sessions by the nonce's SHA-256 (15 min of the fake clock), the fake Fawry plugin page
+  (`/atfawry/plugin/card-token`: a card number, «Add card», «Cancel») and its auto-submitted multipart post, Odoo's card
+  return (`card` JSON / `card[token]` / `card.token`, the GET case, every reason; 404 unknown nonce; 410 when the Return
+  URL Pattern was tightened, the card saved), `init_payment` card data refused before anything else (9 keys, any
+  method), token charges as Odoo's `fake_fawry` (0002 / 5123…0008 3DS, 4111… frictionless, 0010 declined, 0101 answered
+  without PAID → 502 pending; 0069 refused by the plugin). `/__card_sessions`, `/__env {cardEntry, pluginUrl,
+  pluginVerify, pluginConfigured}`.
+- **Web:** the card page — saved cards (brand + «•••• 0002») as a radio list with «إزالة» (confirm), «إضافة بطاقة
+  جديدة» → `location.assign(pluginUrl)` after `pluginUrl()` (the browser's own check), «دفع <المبلغ>» with the chosen
+  token; the return query → the status line («تمت إضافة البطاقة •••• 0001. اضغط «دفع» لإتمام الدفع.» / a message per
+  reason, AR + EN) and `replaceState`; the notice of the contract; no card input, no form, no iframe; `needs_cvv` gone
+  from the result page, `resumeTarget` and the console's order detail.
+- **Docs:** `docs/ODOO-ECMS-API.md` v1.3 §23 (as built), `docs/PCI.md` rewritten (SAQ A-type), `docs/BILLING.md` §10,
+  `docs/OPS.md` §2.8, `docs/CART-PAYMENTS-PLAN.md` addendum.
+
+### Decisions / deviations
+- **The pay button stays «دفع <المبلغ>»** (docs/ARABIC-STYLE.md rules 2 and 12: in-app buttons are verbal nouns), and
+  the status line reads «… اضغط «دفع» لإتمام الدفع.» to match it — the contract wrote «ادفع». One string each to change
+  if the owner prefers the imperative.
+- ECMS's card page return URL is `…/admin/subscription/pay/<ref>/card` (the SPA route); Odoo's doc example shows
+  `…/admin/subscription/orders/<ref>/pay/card` — any URL under the client's Return URL Pattern works.
+- «إزالة»'s confirm uses the normal appearance (the danger red failed axe's contrast).
+
+### Gates
+Code HEAD 437898f (this docs commit changes no code). Ports: API 3396, `ng serve` 4396, fake Odoo 3496.
+- **Typechecks:** `@ecms/shared` build; `apps/api` (with the specs); `apps/web` app (`tsconfig.app.json`); `e2e` — all
+  clean (the web specs' own tsconfig has its pre-existing node-types errors, unchanged).
+- **vitest, full, fresh DBs** (`ecms_platform_cpv`, `ecms_t_cp_{a1,a3,a4,authz,wa,ops}`): **488 files / 5170 tests
+  passed, 0 failed**, 20 skipped (448 s, 6 workers). Earlier full runs on the way: the route snapshots needed
+  `pay/card/add` (updated); under another agent's concurrent load some DB-creating hooks timed out at 10 s (and the
+  WhatsApp zero-change spec once saw a dues digest appear between its two processes) — each of those files passed
+  alone, then the clean run above.
+- **New / rewritten specs:** `pci/card-data.int` (6), `pci/card-input` (7), `pci/card-path-variants.int` (2),
+  `orders/card-plugin.int` (6), the fake's v1.3 cart (`fakes/fake-odoo-cart`, 20), `commerce/odoo-client` (+1),
+  `orders/money-flow-orders.int` (+2), the shared `saas-orders` (+4); web `cart-pci`, `cart.view`, `fawry-urls`.
+- **e2e** (`e2e/helpers/billing-stack.sh up --fresh --cart`, on the final code): `subscription-cart` 1/1 (A–G: the
+  plugin cancelled / refused / added, the token through 3DS, a 3DS decline then «Remove» then a frictionless card, the
+  paywall, the console, the PCI scan 0 hits), `admin-orders` 1/1, `subscription-billing` (invoice mode) 1/1.
+- **Production `ng build`:** initial **993.28 kB** raw / 239.73 kB transfer (was 993.23 kB: +0.05 kB).
+- **axe-core 4.14** on the card page — no saved card, a cancelled return, two saved cards with the «added» line, the
+  «إزالة» confirm — Arabic / English × 1440 / 390 (16 runs): **0 serious / critical in the card page**; the shell's
+  topbar brand link fails `label-content-name-mismatch` in English at 1440 (3 runs; pre-existing, `topbar.ts`
+  untouched). The confirm's danger red (3.76:1) was replaced by the normal appearance.
+
+### Open / remaining
+- **Not verifiable without Fawry staging:** the real plugin page and what it posts back (multipart vs urlencoded, the
+  key names, a cancel's shape), List Card Tokens, the token charge without CVV and its 3DS, Fawry's status codes; that
+  Fawry enabled the plugin and CVV-less token charges on the merchant account (OPS §2.8 step 1.6 is that smoke).
+- **Pre-existing a11y:** the shell topbar's brand link (`label-content-name-mismatch`, English at 1440 px, a center
+  without an English name) — not the card page's content; `core/layout/topbar.ts` is unchanged here.
+- No user-visible string added here says «Odoo» (the owner's rule of 2026-10-20; the repo-wide rename is `no-odoo-strings`).
