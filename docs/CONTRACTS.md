@@ -4415,3 +4415,6 @@ Owner: W1 of `docs/CART-PAYMENTS-PLAN.md` §E — `apps/web/src/app/features/sub
   spec signs in without reading that body.
 - **Visual QA:** every page at 1440 and 390 px, Arabic and English (mocked cart endpoints over the real stack), dark
   mode against the real API: no horizontal scroll, 0 console errors (a declined card's 402 aside).
+- **axe-core 4.14 (WCAG 2.0–2.2 A/AA)** on the subscription page (cart mode, then with the open order), the checkout,
+  the card form, the wallet and the reference pages against the real API: **0 violations**, after linking the
+  «بيانات الفاتورة» labels to their inputs (`for` / `id`: axe reported «label» critical on the embedded details form).
