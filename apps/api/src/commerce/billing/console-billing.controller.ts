@@ -2,7 +2,8 @@
  * «فواتير الاشتراكات» in the console — API.platform.billing.* (docs/SAAS-DESIGN.md §5.6; @ecms/shared saas-billing.ts).
  * Platform host only (@PlatformApi()); reads need `saas-invoice:read` (accounting, owner; support reads too), every
  * action and `issue` `saas-invoice:manage` (accounting's `saas-invoice:*`, the owner's `*`), the readiness checklist
- * `integrations:test`. One route per action of SAAS_ADMIN_INVOICE_ACTIONS (API.platform.billing.invoiceAction).
+ * `integrations:test`. One route per action of SAAS_ADMIN_INVOICE_ACTIONS (API.platform.billing.invoiceAction), the
+ * ECMS-only «إغلاق محليًا» (close-missing) included.
  * `id` is the ENGINE id (billing_invoices.id), never the uuid ref; no answer ever carries a pay or
  * PDF link.
  * Cart payments (B4): an order's detail `orders/:id` (`saas-order:read`; the engine id, billing_orders.id) and one route
@@ -101,6 +102,18 @@ export class ConsoleBillingController {
   @Can('saas-invoice:manage')
   cancelReference(@Param('id', Id) id: number, @Body(new ZodPipe(ActionSchema)) b: ActionBody): Promise<SaasAdminInvoiceActionResponse> {
     return this.act(id, 'cancel-reference', b);
+  }
+
+  /**
+   * «إغلاق محليًا»: closes in ECMS only a live invoice Odoo no longer has (a fresh get_invoice answered 404
+   * invoice_not_found); anything else is 409 invoice_close_refused and changes nothing (console-billing.service.ts).
+   */
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @Post('invoices/:id/close-missing')
+  @HttpCode(200)
+  @Can('saas-invoice:manage')
+  closeMissing(@Param('id', Id) id: number, @Body(new ZodPipe(ActionSchema)) b: ActionBody): Promise<SaasAdminInvoiceActionResponse> {
+    return this.act(id, 'close-missing', b);
   }
 
   private act(id: number, action: SaasAdminInvoiceAction, b: ActionBody): Promise<SaasAdminInvoiceActionResponse> {

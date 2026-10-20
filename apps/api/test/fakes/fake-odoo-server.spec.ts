@@ -254,6 +254,18 @@ describe('cancel_invoice and credit_invoice (§10.9–10.10)', () => {
     expect((await get(a.ref)).data.credit_notes.map((cn) => cn.amount_total)).toEqual([570, 570]);
     expect(await rpc('credit_invoice', { idempotency_key: key('credit_invoice'), ecms_invoice_ref: a.ref })).toMatchObject({ code: 400, error: 'invalid_amount' });
   });
+
+  it('/__delete: the accountant deletes the move by hand — every call of its ref answers 404 invoice_not_found, no event', async () => {
+    const a = await issue();
+    const events = (await control<unknown[]>('/__events')).length;
+    expect(await control('/__delete', { ref: a.ref })).toEqual({ deleted: true, ref: a.ref });
+    expect(await get(a.ref)).toMatchObject({ code: 404, error: 'invoice_not_found', environment: 'test', dry_run: false });
+    expect(await rpc('cancel_invoice', { idempotency_key: key('cancel_invoice'), ecms_invoice_ref: a.ref, reason: 'mode_switch' })).toMatchObject({ code: 404, error: 'invoice_not_found' });
+    expect(await rpc('credit_invoice', { idempotency_key: key('credit_invoice'), ecms_invoice_ref: a.ref })).toMatchObject({ code: 404, error: 'invoice_not_found' });
+    expect((await rpc<{ missing: string[] }>('get_invoices', { refs: [a.ref] })).data.missing).toEqual([a.ref]);
+    expect((await control<{ ecms_invoice_ref: string }[]>('/__invoices')).some((i) => i.ecms_invoice_ref === a.ref)).toBe(false);
+    expect((await control<unknown[]>('/__events')).length).toBe(events);
+  });
 });
 
 describe('the dry run (test without a sandbox company)', () => {

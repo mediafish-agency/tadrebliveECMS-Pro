@@ -407,6 +407,7 @@ export const TID = {
     /* Phase 2 (W4): «فواتير الاشتراكات», reports, the readiness checklist, the center panel's invoices */
     billingNav: (key: string) => `admin-billing-nav-${key}`, invoiceAction: (action: string) => `admin-invoice-${action}`,
     invoiceReason: 'admin-invoice-reason', invoiceAmount: 'admin-invoice-amount', invoiceSubmit: 'admin-invoice-submit', invoiceOdoo: 'admin-invoice-odoo',
+    invoiceCloseNote: 'admin-invoice-close-note', invoiceRefusal: 'admin-invoice-refusal',
     issueInvoice: 'admin-issue-invoice', centerInvoices: 'admin-center-invoices', invoiceDetail: 'admin-invoice-detail',
     /* cart payments (C0; W2): an order's detail and its actions */
     orderDetail: 'admin-order-detail', orderAction: (action: string) => `admin-order-${action}`, centerOrders: 'admin-center-orders',

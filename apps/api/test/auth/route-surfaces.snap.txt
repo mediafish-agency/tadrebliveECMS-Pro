@@ -84,6 +84,7 @@ GET     /api/platform/billing/aging                           -      console -  
 GET     /api/platform/billing/invoices/:id                    -      console -    both  platform
 POST    /api/platform/billing/invoices/:id/cancel             -      console -    both  platform
 POST    /api/platform/billing/invoices/:id/cancel-reference   -      console -    both  platform
+POST    /api/platform/billing/invoices/:id/close-missing      -      console -    both  platform
 POST    /api/platform/billing/invoices/:id/credit             -      console -    both  platform
 POST    /api/platform/billing/invoices/:id/refresh-link       -      console -    both  platform
 POST    /api/platform/billing/invoices/:id/resync             -      console -    both  platform

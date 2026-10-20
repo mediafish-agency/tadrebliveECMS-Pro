@@ -70,6 +70,8 @@
  *   POST /__pay {ref, method?, amount?, inPayment?, providerReference?, settle?}  pay (or partly pay) an invoice; settle = in_payment → paid
  *   POST /__pending {ref, method?, reference?, expiresAt?, refuse?}       a pending transaction (refuse: Fawry refuses to cancel it)
  *   POST /__cancel {ref} / POST /__credit {ref, amount?}                  the accountant cancels / credits it in Odoo
+ *   POST /__delete {ref}        the accountant DELETES the move by hand (no event): get_invoice / cancel_invoice /
+ *                               credit_invoice then answer 404 invoice_not_found (the console's «إغلاق محليًا»)
  *   GET  /__invoices            the invoices (no tokens) · GET /__events the outbox
  *   GET|POST /__callbacks {duplicate?, reorder?, badSignature?, delayMs?, hold?}  the callback settings (POST) and the
  *                               attempts [{eventId, type, status, at, signatureOk}] (GET)
@@ -1837,6 +1839,16 @@ export class FakeOdoo {
     return inv;
   }
 
+  /**
+   * The accountant deletes the move by hand (production, SUB-2026-000006): Odoo forgets it — no event, every read and
+   * write of its ref answers 404 invoice_not_found from then on. The idempotency ledger keeps its keys (as Odoo's does).
+   */
+  deleteInOdoo(ref: string): { deleted: boolean; ref: string } {
+    this.mustInvoice(ref);
+    this.invoices.delete(ref);
+    return { deleted: true, ref };
+  }
+
   /** The accountant posts a credit note in Odoo (default: everything not credited yet). */
   creditInOdoo(ref: string, amount?: number): FakeInvoice {
     const inv = this.mustInvoice(ref);
@@ -2141,6 +2153,7 @@ export function startFakeOdooServer(port: number, fake: FakeOdoo = new FakeOdoo(
           return send(res, 200, wire(fake.pending(b.ref, b)));
         }
         if (req.method === 'POST' && path === '/__cancel') return send(res, 200, wire(fake.cancelInOdoo((await json<{ ref: string }>(req)).ref)));
+        if (req.method === 'POST' && path === '/__delete') return send(res, 200, fake.deleteInOdoo((await json<{ ref: string }>(req)).ref));
         if (req.method === 'POST' && path === '/__credit') {
           const b = await json<{ ref: string; amount?: number }>(req);
           return send(res, 200, wire(fake.creditInOdoo(b.ref, b.amount)));

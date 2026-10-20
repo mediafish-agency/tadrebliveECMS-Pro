@@ -84,6 +84,7 @@ GET     /api/platform/billing/aging  platform  can=saas-invoice:read  ConsoleBil
 GET     /api/platform/billing/invoices/:id  platform  can=saas-invoice:read  ConsoleBillingController.invoice
 POST    /api/platform/billing/invoices/:id/cancel  platform  can=saas-invoice:manage  ConsoleBillingController.cancel
 POST    /api/platform/billing/invoices/:id/cancel-reference  platform  can=saas-invoice:manage  ConsoleBillingController.cancelReference
+POST    /api/platform/billing/invoices/:id/close-missing  platform  can=saas-invoice:manage  ConsoleBillingController.closeMissing
 POST    /api/platform/billing/invoices/:id/credit  platform  can=saas-invoice:manage  ConsoleBillingController.credit
 POST    /api/platform/billing/invoices/:id/refresh-link  platform  can=saas-invoice:manage  ConsoleBillingController.refreshLink
 POST    /api/platform/billing/invoices/:id/resync  platform  can=saas-invoice:manage  ConsoleBillingController.resync

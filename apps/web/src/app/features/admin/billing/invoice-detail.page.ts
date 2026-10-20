@@ -33,7 +33,8 @@ const OP_TONE: Record<string, string> = { pending: 'info', in_flight: 'info', in
  * API.platform.billing.invoice, `saas-invoice:read`): the invoice and its Odoo mirror (VAT split), «فتح في mediafish» (the
  * back-office move; never a pay or PDF link), the payments Odoo reported, the billing events (doorbells, pulls, admin
  * actions) and the outbox ops, and — for `saas-invoice:manage` — the actions «مزامنة»، «تحديث رابط الدفع»، «إلغاء الرقم
- * المرجعي»، «إلغاء الفاتورة»، «إشعار دائن», each with a required reason (InvoiceActionDialog). OWNER: W4.
+ * المرجعي»، «إلغاء الفاتورة»، «إشعار دائن» and, on a live invoice, «إغلاق محليًا» (closed in ECMS only when mediafish no
+ * longer has it), each with a required reason (InvoiceActionDialog). OWNER: W4.
  * Cart payments (W2): a MIRROR invoice (written paid for an order) links to its order and offers no refresh-link /
  * cancel-reference (billing-view.ts invoiceActions).
  */
@@ -350,6 +351,7 @@ export class InvoiceDetailPage {
     });
     if (!r) return;
     this.detail.set({ invoice: r.invoice, payments: r.payments, events: r.events, ops: r.ops });
-    this.toast.success(this.i18n.t(r.queued ? 'platform.billing.actions.queued' : 'platform.billing.actions.done'));
+    const done = a.action === 'close-missing' ? 'platform.billing.actions.closedLocally' : 'platform.billing.actions.done';
+    this.toast.success(this.i18n.t(r.queued ? 'platform.billing.actions.queued' : done));
   }
 }

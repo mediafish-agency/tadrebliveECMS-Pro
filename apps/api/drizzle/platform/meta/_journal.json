@@ -92,6 +92,13 @@
       "when": 1792486426083,
       "tag": "0012_billing_orders",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1792518941944,
+      "tag": "0013_invoice_close_missing",
+      "breakpoints": true
     }
   ]
 }

@@ -13,7 +13,25 @@
  *                     note together — apply.ts never extends for that either); on a paid invoice the refund stays
  *                     manual (billing_refund_manual);
  *   refresh-link      refresh_pay_link → stored, never answered (the console never sees a token);
- *   cancel-reference  cancel_pending_reference.
+ *   cancel-reference  cancel_pending_reference;
+ *   close-missing     «إغلاق محليًا»: a live invoice (pending / open) of the CURRENT environment that Odoo no longer has
+ *                     (deleted by hand there) is closed in ECMS only — never one Odoo may still have. First a
+ *                     get_invoice made NOW (outside any transaction) must answer exactly `404 invoice_not_found`, from
+ *                     the invoice's environment, not a dry run, while none of the invoice's writes is in flight; anything
+ *                     else (Odoo has it, Odoo unreachable or not configured, another error, a non-live invoice) is
+ *                     refused with 409 invoice_close_refused (`details.why`, SAAS_CLOSE_MISSING_REFUSALS) and nothing
+ *                     changes. Then ONE transaction, under the subscription → invoice lock and the invoice's op rows
+ *                     locked (the worker claims with SKIP LOCKED, so nothing of it can be sent meanwhile), re-checks that
+ *                     neither the invoice nor its writes moved since Odoo was asked (else `changed` / `busy`), withdraws
+ *                     every unfinished op of the invoice (pending / in doubt / failed / dead → failed, last_error
+ *                     `missing_in_odoo`, the old state and error kept in `result`: no worker, «مزامنة» or void sweep ever
+ *                     sends them again), voids it through apply.ts applyVoided (the confirmed-void path: cancelled,
+ *                     cancel_reason `missing_in_odoo`, the billing event `close_missing`, onInvoiceVoided — the
+ *                     lifecycle forgets its offer exactly as after a void), resolves the open `billing_reconcile` alert
+ *                     `missing_in_odoo:<number>` (acked by the admin) and writes platform_audit
+ *                     `billing.invoice_close_missing` (the reason, the admin, the withdrawn ops and resolved alerts) and the
+ *                     subscription's timeline. Nothing is sent to Odoo. A repeat on an invoice already closed this way
+ *                     (a double click) answers its detail and writes nothing.
  * issue: an admin issues an invoice (founding → paid after set-founding false, a reactivation, a manual one) through
  * the same issuer (and the same refusals: free plan, test allowlist, billing off).
  *
@@ -25,8 +43,8 @@
 import { Injectable } from '@nestjs/common';
 import {
   addDays, cairoToday, round2,
-  type SaasAdminInvoiceAction, type SaasAdminInvoiceActionRequest, type SaasAdminInvoiceActionResponse, type SaasAdminIssueInvoiceRequest,
-  type SaasInvoiceAdminDetail,
+  type OdooEnvironment, type SaasAdminInvoiceAction, type SaasAdminInvoiceActionRequest, type SaasAdminInvoiceActionResponse, type SaasAdminIssueInvoiceRequest,
+  type SaasCloseMissingRefusal, type SaasInvoiceAdminDetail,
 } from '@ecms/shared';
 import { desc, eq, sql, type SQL } from 'drizzle-orm';
 import { currentUser, runInPlatformTx } from '../../core/tenancy/tenant-context.js';
@@ -35,10 +53,10 @@ import { saasPayments, saasPlanPrices, saasSubscriptions, tenants } from '../../
 import type { PlatformConn } from '../../db/types.js';
 import { consoleAudit } from '../../platform/admin-actions/console-audit.js';
 import { saasError } from '../common/messages.js';
-import { OdooTransportError } from '../odoo/odoo-client.js';
+import { OdooTransportError, type OdooCallResult } from '../odoo/odoo-client.js';
 import { OdooService } from '../odoo/odoo.service.js';
 import { writeEvent } from '../subscriptions/subscriptions.service.js';
-import { invoiceById, lockInvoice, recordEvent, type InvoiceRow } from './apply.js';
+import { applyVoided, invoiceById, lockInvoice, recordEvent, type InvoiceRow } from './apply.js';
 import { BillingWorker } from './billing-worker.js';
 import { cancelPendingReference } from './center-billing.service.js';
 import { ConsoleOrdersService } from './console-orders.service.js';
@@ -50,6 +68,7 @@ import { creditInvoiceOpKey } from './keys.js';
 import { ensureOp, enqueuePull, rowOf } from './ops.js';
 import { checkoutPlan, dueDateFor, saasPeriodEnd } from './period.js';
 import { productCodeOf } from './products.js';
+import { SinkResolver } from './sink.js';
 import { getSetting } from '../settings/platform-settings.js';
 import type { SaasAdminIssueResponse } from '@ecms/shared';
 
@@ -63,6 +82,7 @@ export class ConsoleBillingService {
     private readonly issuer: SaasInvoiceIssuerService,
     private readonly odoo: OdooService,
     private readonly orders: ConsoleOrdersService,
+    private readonly sinks: SinkResolver,
   ) {}
 
   async detail(id: number, conn: PlatformConn = platformDb()): Promise<SaasInvoiceAdminDetail> {
@@ -113,6 +133,9 @@ export class ConsoleBillingService {
         await this.audited(inv, action, reason);
         await cancelPendingReference(this.worker, inv, actor);
         queued = true;
+        break;
+      case 'close-missing':
+        await this.closeMissing(inv, reason, adminId);
         break;
     }
     return { ...(await this.detail(id)), queued };
@@ -189,6 +212,60 @@ export class ConsoleBillingService {
     }, platformDb());
     await this.worker.runNow([opId], RUN_NOW_MS);
     return true;
+  }
+
+  /** «إغلاق محليًا» (see the file comment). Nothing is sent to Odoo but the one get_invoice that proves it is gone. */
+  private async closeMissing(inv: InvoiceRow, reason: string, adminId: number): Promise<void> {
+    if (closedAsMissing(inv)) return; // a repeat: the detail as it is
+    if (inv.state !== 'pending' && inv.state !== 'open') throw closeRefused('not_live', { state: inv.state });
+    if (inv.environment !== currentBillingEnv()) throw closeRefused('environment');
+    const seen = await writesOf(platformDb(), inv.id);
+    if (seen.busy) throw closeRefused('busy');
+    const client = await this.odoo.client(platformDb());
+    if (!client) throw closeRefused('unreachable');
+    if (client.environment !== inv.environment) throw closeRefused('environment');
+    let res: OdooCallResult<unknown>;
+    try {
+      res = await this.odoo.billingSlot(() => client.getInvoice(inv.ref));
+    } catch (e) {
+      if (!(e instanceof OdooTransportError)) throw e;
+      throw closeRefused('unreachable');
+    }
+    const verdict = closeMissingVerdict(res, inv.environment);
+    if (verdict !== 'missing') throw closeRefused(verdict);
+
+    await runInPlatformTx(async (tx) => {
+      const locked = await lockInvoice(tx, inv.id);
+      if (!locked) throw billingError('invoice_not_found');
+      if (closedAsMissing(locked)) return; // the twin request (a double click) closed it meanwhile
+      if (locked.state !== 'pending' && locked.state !== 'open') throw closeRefused('changed', { state: locked.state });
+      // the op rows locked: the worker claims with SKIP LOCKED, so none of them can be sent until this commits
+      const now = await writesOf(tx, inv.id, true);
+      if (now.busy) throw closeRefused('busy');
+      if (now.key !== seen.key) throw closeRefused('changed');
+      const w = await tx.execute(sql`
+        update billing_ops set state = 'failed', last_error = 'missing_in_odoo',
+          result = coalesce(result, '{}'::jsonb) || jsonb_build_object('withdrawn', 'missing_in_odoo', 'state', state, 'error', last_error),
+          lease_until = null, lock_token = null, updated_at = now()
+         where invoice_id = ${inv.id} and state in ('pending', 'in_doubt', 'failed', 'dead')
+         returning id, kind`);
+      const withdrawn = (w.rows as { id: number; kind: string }[]).map((r) => ({ id: Number(r.id), kind: r.kind })).sort((a, b) => a.id - b.id);
+      const v = await applyVoided(tx, locked, 'cancelled', 'missing_in_odoo', { sink: this.sinks }, { source: 'admin', eventType: 'close_missing', local: true });
+      if (v.outcome !== 'voided') throw closeRefused('changed');
+      const a = await tx.execute(sql`
+        update ops_alerts set acked_at = now(), acked_by = ${adminId}
+         where kind = 'billing_reconcile' and subject = ${`missing_in_odoo:${inv.number}`} and acked_at is null returning id`);
+      const resolvedAlerts = (a.rows as { id: number }[]).map((r) => Number(r.id));
+      const extra = { from: locked.state, odoo: { code: 404, error: 'invoice_not_found' }, withdrawnOps: withdrawn, resolvedAlerts };
+      await consoleAudit(tx, 'billing.invoice_close_missing', { invoiceId: inv.id, number: inv.number, reason, ...extra }, inv.tenantId);
+      const [sub] = await tx.select().from(saasSubscriptions).where(eq(saasSubscriptions.id, inv.subscriptionId)).limit(1);
+      if (sub) {
+        await writeEvent(tx, sub, {
+          kind: 'admin_override', from: sub.state, to: sub.state, actor: consoleAdminActor(), reason,
+          details: { action: 'invoice.close_missing', invoiceId: inv.id, number: inv.number, ...extra },
+        });
+      }
+    }, platformDb());
   }
 
   /** A pull of the invoice now (queued, then run within PULL_NOW_MS). */
@@ -279,6 +356,42 @@ export async function mirrorOrderOf(conn: PlatformConn, invoiceId: number): Prom
   const r = await conn.execute(sql`select o.id, o.number from billing_invoices i join billing_orders o on o.id = i.order_id where i.id = ${invoiceId}`);
   const row = r.rows[0] as { id: number; number: string } | undefined;
   return row ? { id: Number(row.id), number: row.number } : null;
+}
+
+/** Closed by «إغلاق محليًا» already (a repeat answers the detail and writes nothing). */
+const closedAsMissing = (inv: Pick<InvoiceRow, 'state' | 'cancelReason'>): boolean => inv.state === 'cancelled' && inv.cancelReason === 'missing_in_odoo';
+
+/** 409 invoice_close_refused: one fixed text, `why` (SAAS_CLOSE_MISSING_REFUSALS); nothing changed. */
+const closeRefused = (why: SaasCloseMissingRefusal, extra: Record<string, unknown> = {}) => billingError('invoice_close_refused', { why, ...extra });
+
+/**
+ * What a get_invoice answer proves for «إغلاق محليًا» (pure; exported for the unit specs): `missing` only for exactly
+ * `404 invoice_not_found` from the invoice's environment and not a dry run (a dry run answers 404 for everything);
+ * otherwise why it proves nothing.
+ */
+export function closeMissingVerdict(
+  r: Pick<OdooCallResult<unknown>, 'outcome' | 'dryRun' | 'environment'>, environment: OdooEnvironment,
+): 'missing' | Extract<SaasCloseMissingRefusal, 'dry_run' | 'environment' | 'in_odoo' | 'odoo_error'> {
+  if (r.dryRun) return 'dry_run';
+  if (r.environment !== environment) return 'environment';
+  if (r.outcome.kind === 'ok') return 'in_odoo';
+  return r.outcome.code === 404 && r.outcome.error === 'invoice_not_found' ? 'missing' : 'odoo_error';
+}
+
+/**
+ * The invoice's state and its WRITE ops (every kind but pull_invoice: only a write may create, cancel or credit it in
+ * Odoo) as one comparable key, and whether one of them is being sent right now (`in_flight`). `lock`: FOR UPDATE on the
+ * invoice's op rows (pulls included) — inside the closing transaction.
+ */
+async function writesOf(conn: PlatformConn, invoiceId: number, lock = false): Promise<{ key: string; busy: boolean }> {
+  const inv = await conn.execute(sql`select state, updated_at::text as at from billing_invoices where id = ${invoiceId}`);
+  const ops = await conn.execute(sql`select id, kind, state, attempts, updated_at::text as at from billing_ops
+    where invoice_id = ${invoiceId} order by id ${lock ? sql`for update` : sql``}`);
+  const writes = (ops.rows as { id: number; kind: string; state: string; attempts: number; at: string }[]).filter((o) => o.kind !== 'pull_invoice');
+  return {
+    key: JSON.stringify([inv.rows[0] ?? null, writes.map((o) => [Number(o.id), o.kind, o.state, Number(o.attempts), o.at])]),
+    busy: writes.some((o) => o.state === 'in_flight'),
+  };
 }
 
 /** The console admin of the request as a subscription actor. */

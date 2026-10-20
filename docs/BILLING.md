@@ -118,6 +118,16 @@ shows at least 7 clean nights in a row in production** (`cleanDays` ≥ 7, and n
     paid by ECMS anyway (§6). On a paid invoice the money stays a customer credit in Odoo: **refund it by hand** in
     Odoo / Fawry (alert `billing_refund_manual`).
   - **تحديث رابط الدفع (refresh-link)**, **إلغاء الرقم المرجعي (cancel-reference)**.
+  - **إغلاق محليًا (close-missing)** — for a live invoice (pending / open) that **Odoo no longer has** (the move was
+    deleted by hand, alert `billing_reconcile` `missing_in_odoo:<number>`; «إلغاء الفاتورة» then fails with
+    `invoice_not_found`). The API first asks Odoo (`get_invoice`, a read) and closes **only** on exactly `404
+    invoice_not_found` from the invoice's environment, not a dry run, while none of its writes is in flight; anything else
+    (Odoo has it, does not answer, another error, a paid / void invoice) is `409 invoice_close_refused` with `why` and
+    changes nothing. Closing = the confirmed-void path in ECMS only: `cancelled`, cancel reason `missing_in_odoo`, every
+    unfinished op of the invoice withdrawn (`failed`, `missing_in_odoo` — never sent again), the alert resolved,
+    `platform_audit` `billing.invoice_close_missing`. Nothing is sent to Odoo; the center can then pay the same period
+    again (a new invoice, or an order in cart mode). Like an admin's cancel, a renewal closed this way is not re-issued
+    automatically.
   - **إصدار فاتورة** (`POST /api/platform/billing/subscriptions/:tenantId/issue`): founding → paid after «set
     founding: no», a reactivation, a manual invoice. Founding (free) centers are **never** invoiced.
 - **Reports:** revenue by Cairo month (invoiced, collected with its VAT split — net = gross ÷ 1.14 —, credited, paid
@@ -135,7 +145,7 @@ shows at least 7 clean nights in a row in production** (`cleanDays` ≥ 7, and n
 | Odoo paid, ECMS voided it | `odoo_paid_ecms_open`, critical alert, never applied | refund, or issue and settle a new invoice |
 | ECMS paid, Odoo not paid | critical alert | check the payment in Odoo (unreconciled? reversed?) |
 | amount mismatch | critical alert, never applied | fix the invoice in Odoo, or cancel it and issue a new one |
-| missing in Odoo | critical alert | wrong Odoo database / client? |
+| missing in Odoo | critical alert | wrong Odoo database / client? If the move was deleted by hand there: «إغلاق محليًا» (§5) |
 | cancelled / credited in Odoo | critical alert (a «مزامنة» applies it) | confirm it was intended |
 | overpaid | critical alert | refund the difference by hand |
 | environment mismatch | critical alert | configuration error |

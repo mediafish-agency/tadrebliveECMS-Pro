@@ -6,8 +6,14 @@
  *      the invoice names its order and offers no refresh-link / cancel-reference); B's detail: «إلغاء محاولة الدفع» with a
  *      reason → payable again (the attempt reset in the timeline);
  *   3. settings › الفوترة «طريقة دفع المراكز»: back to invoice while B has a live reference → refused, forced with a second
- *      confirmation → invoice mode; then to cart again with the cart's readiness shown green;
- *   4. a 390 px phone: the order detail without a horizontal scroll. 0 console errors throughout.
+ *      confirmation → invoice mode; B's owner takes an invoice-mode invoice, which «إغلاق محليًا» refuses while mediafish
+ *      has it; the accountant deletes it in the fake Odoo by hand (/__delete); then to cart again with the cart's
+ *      readiness shown green — the switch cannot void the deleted invoice (invoice_not_found), so it stays open and blocks
+ *      B's cart order (production's SUB-2026-000006);
+ *   4. «إغلاق محليًا» with a reason: the invoice is cancelled in ECMS only, and B's cart order for the same period goes
+ *      through;
+ *   5. a 390 px phone: the order detail without a horizontal scroll. 0 console errors throughout (but the two refusals
+ *      the test provokes: the mode switch's 422 and the close's 409).
  * Run (this worktree's ports; the stack's README is billing-stack.sh):
  *   E2E_PLATFORM_DB=ecms_platform_cle2e e2e/helpers/billing-stack.sh up --cart
  *   E2E_PLATFORM_URL=http://ecms.localhost:<web port> E2E_PLATFORM_EMAIL=admin@e2e.local E2E_PLATFORM_PASSWORD='E2e#Owner2026' \
@@ -16,7 +22,8 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import {
   API, TID,
-  type AuthResponse, type CreateTenantResponse, type PlatformSettingDto, type ProvisionStatus, type SaasOrderAdminDetail, type SaasOrderView, type SaasPayStep, type SearchResponse,
+  type AuthResponse, type CreateTenantResponse, type PlatformSettingDto, type ProvisionStatus, type SaasAdminInvoiceActionResponse, type SaasCheckoutResponse,
+  type SaasInvoiceAdminDetail, type SaasOrderAdminDetail, type SaasOrderView, type SaasPayStep, type SearchResponse,
 } from '@ecms/shared';
 import { PlatformApi, watchAccess } from './helpers/access.js';
 import { loginAs } from './helpers/auth.js';
@@ -61,9 +68,16 @@ class OwnerApi {
   constructor(private readonly request: APIRequestContext, private readonly c: Center, private readonly token: string) {}
 
   async call<T>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<T> {
+    const r = await this.raw(method, path, body);
+    expect(r.status < 400, `${method} ${path} → ${r.status} ${JSON.stringify(r.body)}`).toBe(true);
+    return r.body as T;
+  }
+
+  /** the answer whatever its status (a refusal the test expects) */
+  async raw(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<{ status: number; body: unknown }> {
     const res = await this.request.fetch(this.c.url + path, { method, data: body, headers: { Authorization: `Bearer ${this.token}`, 'Accept-Language': 'ar' } });
-    expect(res.ok(), `${method} ${path} → ${res.status()} ${await res.text()}`).toBe(true);
-    return (await res.json()) as T;
+    const text = await res.text();
+    return { status: res.status(), body: text ? JSON.parse(text) : null };
   }
 
   /** «بيانات الفاتورة», «الاستمرار إلى الدفع» and «إصدار الرقم المرجعي» */
@@ -126,6 +140,8 @@ test('the console with cart payments: orders, an order\'s detail and actions, th
   };
   const oa = await owner(a);
   const ob = await owner(b);
+  /** B's invoice-mode invoice (step 3), closed locally in step 4 */
+  let invoiceB = { id: 0, ref: '', periodStart: '' };
 
   const { orderA, orderB, refB } = await test.step('owners: A pays a reference at a kiosk, B takes one', async () => {
     const ra = await oa.api.reference();
@@ -184,6 +200,29 @@ test('the console with cart payments: orders, an order\'s detail and actions, th
     await page.getByTestId('admin-billing-mode-force').click();
     await expect(mode).toHaveAttribute('data-mode', 'invoice', { timeout: 30_000 });
     expect((await platform.call<PlatformSettingDto<'billing'>>('GET', API.platform.settings('billing'))).value.mode).toBe('invoice');
+    await expect.poll(async () => (await platform.call<SaasOrderAdminDetail>('GET', API.platform.billing.order(orderB.id))).order.state, { timeout: 30_000 }).toBe('cancelled');
+    // B's owner takes an invoice in invoice mode (created in Odoo); «إغلاق محليًا» is refused while mediafish has it
+    const co = await ob.api.call<SaasCheckoutResponse>('POST', API.saas.subscriptionBilling.checkout, { period: 'month' });
+    expect(co.invoice.state).toBe('open');
+    invoiceB = { ref: co.invoice.ref, periodStart: co.invoice.periodStart, id: 0 };
+    const found = await platform.call<SearchResponse>('POST', API.search('saas-invoice'), { domain: ['tenantId', '=', b.id], fields: ['number'], limit: 10 });
+    for (const r of found.records) {
+      const d = await platform.call<SaasInvoiceAdminDetail>('GET', API.platform.billing.invoice(Number(r.id)));
+      if (d.invoice.ref === invoiceB.ref) invoiceB.id = d.invoice.id;
+    }
+    expect(invoiceB.id, 'B\'s invoice in the console list').toBeGreaterThan(0);
+    await page.goto(`${CONSOLE}/m/saas-invoice/${invoiceB.id}`);
+    await expect(page.locator('[data-invoice-state]').first()).toHaveAttribute('data-invoice-state', 'open');
+    await page.getByTestId(TID.admin.invoiceAction('close-missing')).click();
+    await expect(page.getByTestId(TID.admin.invoiceCloseNote)).toBeVisible();
+    await page.getByTestId(TID.admin.invoiceReason).fill('e2e: ما زالت في mediafish');
+    await page.getByTestId(TID.admin.invoiceSubmit).click();
+    await expect(page.getByTestId(TID.admin.invoiceRefusal)).toContainText('ما زالت موجودة في mediafish');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('[data-invoice-state]').first()).toHaveAttribute('data-invoice-state', 'open');
+    // the accountant deletes the move in Odoo by hand
+    await fake('/__delete', { ref: invoiceB.ref });
+    await page.goto(`${CONSOLE}/settings/billing`);
     // the cart's readiness, then the switch back
     const ready = page.getByTestId('admin-billing-mode-readiness');
     await expect(ready.locator('[data-key="cart_api"]')).toHaveAttribute('data-ok', 'true', { timeout: 30_000 });
@@ -193,6 +232,29 @@ test('the console with cart payments: orders, an order\'s detail and actions, th
     await expect(mode).toHaveAttribute('data-mode', 'cart', { timeout: 30_000 });
   });
 
+  await test.step('«إغلاق محليًا»: the deleted invoice the switch could not void is closed in ECMS only; B\'s cart order then goes through', async () => {
+    // the switch's cancel_invoice answered invoice_not_found: the invoice stays open and blocks B's order
+    await expect.poll(async () => (await platform.call<SaasInvoiceAdminDetail>('GET', API.platform.billing.invoice(invoiceB.id))).ops
+      .find((o) => o.kind === 'cancel_invoice')?.lastError ?? null, { timeout: 60_000 }).toBe('invoice_not_found');
+    const blocked = await ob.api.raw('POST', API.saas.subscriptionOrders.create, { period: 'month' });
+    expect(blocked).toMatchObject({ status: 409, body: { code: 'checkout_blocked', details: { blockedBy: 'invoice_open' } } });
+    await page.goto(`${CONSOLE}/m/saas-invoice/${invoiceB.id}`);
+    await expect(page.locator('[data-invoice-state]').first()).toHaveAttribute('data-invoice-state', 'open');
+    await page.getByTestId(TID.admin.invoiceAction('close-missing')).click();
+    await expect(page.getByTestId(TID.admin.invoiceCloseNote)).toBeVisible();
+    await page.getByTestId(TID.admin.invoiceReason).fill('حذف المالك الفاتورة من mediafish يدويًا');
+    const resp = page.waitForResponse((r) => r.url().endsWith(API.platform.billing.invoiceAction(invoiceB.id, 'close-missing')));
+    await page.getByTestId(TID.admin.invoiceSubmit).click();
+    const closed = (await (await resp).json()) as SaasAdminInvoiceActionResponse;
+    expect(closed.invoice).toMatchObject({ state: 'cancelled', cancelReason: 'missing_in_odoo' });
+    await expect(page.locator('[data-invoice-state]').first()).toHaveAttribute('data-invoice-state', 'cancelled');
+    await expect(page.getByTestId(TID.admin.invoiceAction('close-missing'))).toHaveCount(0);
+    expect(closed.ops.filter((o) => o.state === 'pending' || o.state === 'in_doubt' || o.state === 'dead')).toEqual([]);
+    // B's owner pays the same period through the cart
+    const view = await ob.api.call<SaasOrderView>('POST', API.saas.subscriptionOrders.create, { period: 'month' });
+    expect(view.order).toMatchObject({ state: 'awaiting_payment', periodStart: invoiceB.periodStart });
+  });
+
   await test.step('a 390 px phone: the order detail fits', async () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`${CONSOLE}/m/saas-order/${orderA.id}`);
@@ -200,9 +262,11 @@ test('the console with cart payments: orders, an order\'s detail and actions, th
     expect(await noOverflow(page)).toBe(true);
   });
 
-  // the one refusal the mode switch was meant to meet (422 mode_switch_refused, then forced) is the browser's only error
-  expect(watch.errors.filter((e) => !/\/settings\/billing: Failed to load resource: the server responded with a status of 422/.test(e))).toEqual([]);
-  expect(watch.errors.length).toBeLessThanOrEqual(1);
+  // the refusals the test meets on purpose — the mode switch's (422 mode_switch_refused, then forced) and «إغلاق محليًا»'s
+  // while mediafish still had the invoice (409 invoice_close_refused) — are the browser's only errors
+  expect(watch.errors.filter((e) => !/\/settings\/billing: Failed to load resource: the server responded with a status of 422/.test(e)
+    && !/\/m\/saas-invoice\/\d+: Failed to load resource: the server responded with a status of 409/.test(e))).toEqual([]);
+  expect(watch.errors.length).toBeLessThanOrEqual(2);
   await oa.ctx.close();
   await ob.ctx.close();
 });

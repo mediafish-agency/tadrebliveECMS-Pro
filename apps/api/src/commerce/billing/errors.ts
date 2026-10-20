@@ -34,6 +34,14 @@ export const BILLING_MESSAGES: Record<SaasBillingErrorCode, { status: number; me
   payment_declined: { status: 402, message: { ar: 'رُفضت عملية الدفع. تأكد من البيانات أو استخدم طريقة دفع أخرى.', en: 'The payment was declined. Check the details or use another payment method.' } },
   too_many_attempts: { status: 429, message: { ar: 'محاولات دفع كثيرة. حاول مرة أخرى بعد ساعة.', en: 'Too many payment attempts. Please try again in an hour.' } },
   cart_mode_off: { status: 409, message: { ar: 'الدفع بهذه الطريقة غير متاح الآن', en: 'This payment flow is not available right now' } },
+  // «إغلاق محليًا» (close-missing): one fixed text; `details.why` (SAAS_CLOSE_MISSING_REFUSALS) says why, nothing changed
+  invoice_close_refused: {
+    status: 409,
+    message: {
+      ar: 'لم تُغلق الفاتورة لأنه تعذّر التأكد من أنها غير موجودة في mediafish. لم يتغير شيء.',
+      en: 'The invoice was not closed: it could not be confirmed that it no longer exists in mediafish. Nothing changed.',
+    },
+  },
 };
 
 export function billingError(code: SaasBillingErrorCode, details?: Record<string, unknown>) {
