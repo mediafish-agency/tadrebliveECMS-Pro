@@ -1,11 +1,14 @@
 /**
- * The card path's HTTP hardening (docs/PCI.md §3 controls 1 and 4; docs/CART-PAYMENTS-PLAN.md §B.8), registered by
- * core/http/app-setup.ts BEFORE the global JSON parser:
- *  - cardBodyParser: `POST /api/subscription/orders/:ref/pay/card` (and `…/pay/wallet`: a wallet phone) gets its OWN parser — JSON only, 4 KB, strict, and
- *    WITHOUT `verify`, so no `req.rawBody` copy of the card ever exists (the global parser keeps one for the Odoo
- *    doorbell's HMAC, F7). Once it read the body the global parsers skip the request (body-parser sees it finished).
- *    Any other content type, an oversized or malformed body is answered `400 card_invalid` with a FIXED text, at once:
- *    the parser's error (which quotes the body) is dropped, never logged, never echoed;
+ * The payment path's HTTP hardening (docs/PCI.md §3; docs/ODOO-ECMS-API.md §23.6), registered by core/http/app-setup.ts
+ * BEFORE the global JSON parser. Since v1.3 no card data is ever meant to reach ECMS (a card is typed on Fawry's plugin
+ * page only); these stay as defence in depth:
+ *  - cardBodyParser: `POST /api/subscription/orders/:ref/pay/card` (`{tokenId}`), `…/pay/card/add` (`{}`) and
+ *    `…/pay/wallet` (an R2P wallet's phone) get their OWN parser — JSON only, 4 KB, strict, and WITHOUT `verify`, so no
+ *    `req.rawBody` copy of a body ever exists there (the global parser keeps one for the Odoo doorbell's HMAC, F7) — not
+ *    even of a card someone sent anyway (it is then refused `card_data_not_accepted` by card-input.ts). Once it read the
+ *    body the global parsers skip the request (body-parser sees it finished). Any other content type, an oversized or
+ *    malformed body is answered `400 card_invalid` / `wallet_phone` / `413` with a FIXED text, at once: the parser's
+ *    error (which quotes the body) is dropped, never logged, never echoed;
  *  - cartNoStore: `Cache-Control: no-store` + `Pragma: no-cache` on every `/api/subscription/orders*` and
  *    `/api/subscription/saved-cards*` answer, errors included;
  *  - PaymentPathError: what an unexpected failure in the payment path becomes — a fixed 503 `billing_unavailable`
@@ -16,11 +19,11 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import { BILLING_MESSAGES } from '../errors.js';
 
 /**
- * The card route (the only ECMS request that carries card data) — and the wallet route (an R2P wallet's phone).
+ * The card routes (a saved card's token id; «إضافة بطاقة جديدة») and the wallet route (an R2P wallet's phone).
  * Case-insensitive like Express's routing (`…/PAY/CARD` reaches the card route too: it must never fall through to the
  * global parser, which keeps a rawBody copy), on a path whose repeated slashes are collapsed (pathOf).
  */
-export const CARD_PATH_RE = /^\/api\/subscription\/orders\/[^/?#]+\/pay\/(?:card|wallet)\/?$/i;
+export const CARD_PATH_RE = /^\/api\/subscription\/orders\/[^/?#]+\/pay\/(?:card(?:\/add)?|wallet)\/?$/i;
 /** Every cart route (no-store). */
 export const CART_PATH_RE = /^\/api\/subscription\/(?:orders|saved-cards)(?:[/?#]|$)/i;
 

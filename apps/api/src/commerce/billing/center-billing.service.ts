@@ -132,7 +132,7 @@ export class CenterBillingService {
     return {
       mode: 'cart',
       openOrder: c.live ? orderDto(c.live, c.usable, null, now.getTime()) : null,
-      cart: { available: c.cartBlockedBy === null, blockedBy: c.cartBlockedBy, methods },
+      cart: { available: c.cartBlockedBy === null, blockedBy: c.cartBlockedBy, methods, cardEntry: 'fawry_plugin' },
     };
   }
 

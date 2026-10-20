@@ -1,9 +1,10 @@
 /**
- * PCI (integration review): the card / wallet routes keep their own parser whatever spelling of the path reaches them.
- * Express routes case-insensitively (and ignores a trailing slash), so `…/PAY/CARD` reaches the card route too: it must
- * get the same 4 KB parser WITHOUT a rawBody copy, the same fixed refusals (a malformed JSON body's parser error quotes
- * the body — it must never reach a log line or a response) and no-store. And a malformed JSON body on ANY other route
- * never has its text logged or echoed either (the parser error's message quotes it).
+ * PCI (integration review; v1.3 defence in depth): the card / card-add / wallet routes keep their own parser whatever
+ * spelling of the path reaches them. Express routes case-insensitively (and ignores a trailing slash), so `…/PAY/CARD`
+ * reaches the card route too: it must get the same 4 KB parser WITHOUT a rawBody copy, the same fixed refusals (a
+ * malformed JSON body's parser error quotes the body — it must never reach a log line or a response; a card sent anyway
+ * is `card_data_not_accepted`) and no-store. And a malformed JSON body on ANY other route never has its text logged or
+ * echoed either (the parser error's message quotes it).
  */
 import { CARDS, startCartHarness } from '../orders/order-harness.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -12,12 +13,12 @@ import { API, type SaasOrderView } from '@ecms/shared';
 import { CenterBillingService } from '../../../src/commerce/billing/center-billing.service.js';
 import type { Res } from '../harness.js';
 
-/** what any POST .../pay/(card|wallet) saw after the body parsers — matched case-insensitively here, on purpose */
+/** what any POST .../pay/(card|card/add|wallet) saw after the body parsers — matched case-insensitively here, on purpose */
 const seen: { path: string; rawBody: boolean }[] = [];
 const t = await startCartHarness({
   beforeListen: (app) => app.use((req: { originalUrl: string; method: string; rawBody?: unknown }, _res: unknown, next: () => void) => {
     const path = req.originalUrl.split('?')[0]!;
-    if (req.method === 'POST' && /\/pay\/(?:card|wallet)\/?$/i.test(path)) seen.push({ path, rawBody: req.rawBody !== undefined });
+    if (req.method === 'POST' && /\/pay\/(?:card(?:\/add)?|wallet)\/?$/i.test(path)) seen.push({ path, rawBody: req.rawBody !== undefined });
     next();
   }),
 });
@@ -65,7 +66,7 @@ describe.skipIf(!h.up)('PCI: the card route\'s parser for every spelling of its 
     await h.dropAll();
   }, 120_000);
 
-  it('…/PAY/CARD, …/Pay/Card/ and …/pay/WALLET: the card parser (no rawBody), its fixed refusals, no-store — nothing logged or echoed', async () => {
+  it('…/PAY/CARD, …/Pay/Card/, …/PAY/CARD/ADD and …/pay/WALLET: the card parser (no rawBody), its fixed refusals, no-store — nothing logged or echoed', async () => {
     const as = { host: center.host, token: center.ownerToken };
     const base = API.saas.subscriptionOrders.payCard(ref);
     const responses: Res<unknown>[] = [];
@@ -75,7 +76,7 @@ describe.skipIf(!h.up)('PCI: the card route\'s parser for every spelling of its 
       return r;
     };
     // malformed JSON quoting the card: the fixed refusal of the card parser
-    for (const path of [base.replace(/pay\/card$/, 'PAY/CARD'), base.replace(/pay\/card$/, 'Pay/Card/')]) {
+    for (const path of [base.replace(/pay\/card$/, 'PAY/CARD'), base.replace(/pay\/card$/, 'Pay/Card/'), `${base.replace(/pay\/card$/, 'PAY/CARD')}/ADD`]) {
       const bad = await send(path, `{"card":{"number":"${PAN}","cvv":"${CVV}"`);
       expect(bad.status, path).toBe(400);
       expect((bad.body as { code: string }).code, path).toBe('card_invalid');
@@ -85,13 +86,19 @@ describe.skipIf(!h.up)('PCI: the card route\'s parser for every spelling of its 
     const wallet = await send(API.saas.subscriptionOrders.payWallet(ref).replace(/wallet$/, 'WALLET'), `{"subtype":"r2p","phone":"01198765432"`);
     expect(wallet.status).toBe(400);
     expect((wallet.body as { code: string }).code).toBe('wallet_phone');
-    // a valid card on the upper-case path is paid through the same parser
-    const ok = await send(base.replace(/pay\/card$/, 'PAY/CARD'), JSON.stringify({ card: { number: PAN, expMonth: '09', expYear: '39', cvv: CVV } }));
+    // a well-formed card on the upper-case paths reaches the routes through the same parser — and is refused there
+    for (const path of [base.replace(/pay\/card$/, 'PAY/CARD'), `${base}/Add/`]) {
+      const card = await send(path, JSON.stringify({ card: { number: PAN, expMonth: '09', expYear: '39', cvv: CVV } }));
+      expect(card.status, path).toBe(400);
+      expect(card.body, path).toEqual({ statusCode: 400, code: 'card_data_not_accepted', message: expect.any(Object) });
+    }
+    // a saved card's token on the upper-case path is paid through the same parser
+    const ok = await send(base.replace(/pay\/card$/, 'PAY/CARD'), JSON.stringify({ tokenId: t.savedCard(ref, CARDS.frictionless) }));
     expect(ok.status, JSON.stringify(ok.body)).toBe(200);
     expect((ok.body as { step: string }).step).toBe('paid');
 
-    // the refusals never reach the routes (the card parser answered them); the paid one did, without a raw copy
-    expect(seen.length).toBeGreaterThanOrEqual(1);
+    // the malformed ones never reach the routes (the card parser answered them); the others did, without a raw copy
+    expect(seen.length).toBeGreaterThanOrEqual(3);
     expect(seen.filter((s) => s.rawBody)).toEqual([]);
     for (const r of responses) {
       expect(String(r.headers['cache-control'] ?? '')).toContain('no-store');

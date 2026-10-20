@@ -1,19 +1,23 @@
 /**
- * PCI: card data never stays anywhere (docs/PCI.md §3, §5; docs/CART-PAYMENTS-PLAN.md §B.8, §D). Every card path of the
- * real HTTP stack — a new card through 3DS (typed with spaces), a frictionless card, a saved card + CVV, a decline (an
- * Odoo error), the 422s (number, expiry, CVV, a number typed into the holder, an unknown key), a transport error (a
- * timeout), an injected exception carrying the number, a malformed / non-JSON / oversized body, and an R2P wallet
- * phone — then ZERO hits for the PAN, the spaced PAN, its last 12 digits and the CVV (and the wallet phone):
- *  - in everything the process wrote (stdout / stderr / console, every log level on);
- *  - in every row of every platform table (`select t::text`) and of the center's own database;
- *  - in every response (bodies and headers).
- * And: the card / wallet routes never carry `req.rawBody`, every cart answer is no-store, the fake Odoo saw the card
- * (its last 4 digits only) — so the data did travel, and only there.
+ * PCI: no card data ever reaches ECMS, and what is sent anyway stays nowhere (docs/PCI.md §3, §5; docs/ODOO-ECMS-API.md
+ * §23). Since v1.3 a card is typed only on Fawry's plugin page; ECMS answers the plugin URL and pays a saved card by its
+ * Odoo token id. Over the real HTTP stack:
+ *  - «إضافة بطاقة جديدة» (`pay/card/add`) → the fake Fawry plugin → back with `card=added&token_id`, then `pay/card`
+ *    `{tokenId}` through 3DS, frictionless and declined — init_payment carried the token id only;
+ *  - every way a card could be sent anyway — a `card` object, a `cvv` beside the token, `number` / `pan` / `expMonth` /
+ *    `CVV` / `Card` / `card_number` / `exp_month` keys at any depth, a PAN as a value, a key or a JSON number, an array —
+ *    on `pay/card` and on `pay/card/add`: `400 card_data_not_accepted`, a FIXED answer (no path, no value); a malformed,
+ *    form-encoded or oversized body; an injected exception carrying the number; a transport error; an R2P wallet phone;
+ * then ZERO hits for the PAN (plain, spaced, dashed, last 12 digits), the CVV and the wallet phone — and none for the
+ * plugin session's nonce — in everything the process wrote (every log level on), in every row of every platform table
+ * and of the center's database, and in every response. And: the card routes never carry `req.rawBody`, every cart
+ * answer is no-store, and the fake Odoo never saw a card (its `/__card_seen` is empty, no init_payment had a card or a
+ * CVV key).
  */
 import { CARDS, startCartHarness } from '../orders/order-harness.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ConsoleLogger } from '@nestjs/common';
-import { API, type SaasOrderView, type SaasPayStep } from '@ecms/shared';
+import { API, type SaasCardAddResponse, type SaasOrderView, type SaasPayStep } from '@ecms/shared';
 import pg from 'pg';
 import { CenterBillingService } from '../../../src/commerce/billing/center-billing.service.js';
 import { CARD_PATH_RE } from '../../../src/commerce/billing/orders/pci.js';
@@ -35,24 +39,26 @@ const h = t.h;
 const PAN = '4242424242424242';
 const CVV = '739';
 const WALLET = '01198765432';
-const DECLINED = CARDS.declined;
-const FRICTIONLESS = CARDS.frictionless;
+/** the plugin's test cards typed on the fake Fawry page (they must never reach ECMS either) */
+const TYPED = [CARDS.threeDs, CARDS.frictionless, CARDS.declined];
+const nonces: string[] = [];
 
-/** Every form a card value could take, and the wallet phone (docs/PCI.md §5; e2e/helpers/pci-scan.ts's forms). */
+/** Every form a card value could take, the wallet phone and the plugin sessions' nonces (docs/PCI.md §5; e2e/helpers/pci-scan.ts's forms). */
 function needles(): { what: string; re: RegExp }[] {
   const out: { what: string; re: RegExp }[] = [];
-  for (const pan of [PAN, DECLINED, FRICTIONLESS]) {
+  for (const pan of [PAN, ...TYPED]) {
     const g = pan.match(/.{4}/g)!;
     out.push({ what: `pan ${pan.slice(-4)}`, re: new RegExp(pan) }, { what: `spaced ${pan.slice(-4)}`, re: new RegExp(g.join('\\s+')) },
       { what: `dashed ${pan.slice(-4)}`, re: new RegExp(g.join('-')) }, { what: `last12 ${pan.slice(-4)}`, re: new RegExp(`(?<![0-9])${pan.slice(-12)}`) });
   }
   out.push({ what: 'cvv', re: new RegExp(`(?:["'=]|:\\s*)${CVV}(?=["',}\\]\\s&]|$)`) });
   out.push({ what: 'wallet phone', re: new RegExp(`${WALLET.slice(1)}`) });
+  for (const n of nonces) out.push({ what: 'plugin nonce', re: new RegExp(n.replace(/[-]/g, '\\-')) });
   return out;
 }
 const hits = (where: string, text: string) => needles().filter((n) => n.re.test(text)).map((n) => `${where}: ${n.what}`);
 
-describe.skipIf(!h.up)('PCI: card data never stays (integration, the real HTTP stack)', () => {
+describe.skipIf(!h.up)('PCI: no card data reaches ECMS, and none stays (integration, the real HTTP stack)', () => {
   const captured: string[] = [];
   const responses: Res<unknown>[] = [];
   const restore: (() => void)[] = [];
@@ -72,6 +78,17 @@ describe.skipIf(!h.up)('PCI: card data never stays (integration, the real HTTP s
   };
   const payCard = (body: unknown, raw?: string, headers?: Record<string, string>) =>
     call<SaasPayStep & { code?: string }>('POST', API.saas.subscriptionOrders.payCard(ref), raw === undefined ? { body } : { raw, headers });
+  const addCard = (body: unknown = {}, raw?: string, headers?: Record<string, string>) =>
+    call<SaasCardAddResponse & { code?: string }>('POST', API.saas.subscriptionOrders.addCard(ref), raw === undefined ? { body } : { raw, headers });
+  /** «إضافة بطاقة جديدة» → the fake Fawry plugin with `number` → back: the token id */
+  const added = async (number: string): Promise<number> => {
+    const a = await addCard();
+    expect(a.status, JSON.stringify(a.body)).toBe(200);
+    nonces.push(new URL(a.body.pluginUrl).searchParams.get('returnUrl')!.split('/').at(-1)!);
+    const back = await t.plugin(a.body.pluginUrl, number);
+    expect(back.searchParams.get('card'), back.href).toBe('added');
+    return Number(back.searchParams.get('token_id'));
+  };
 
   beforeAll(async () => {
     await t.boot();
@@ -88,7 +105,7 @@ describe.skipIf(!h.up)('PCI: card data never stays (integration, the real HTTP s
     for (const k of ['log', 'info', 'warn', 'error', 'debug'] as const) {
       const orig = console[k];
       console[k] = (...a: unknown[]) => {
-        captured.push(a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' '));
+        captured.push(a.map((x) => (typeof x === 'string' ? x : x instanceof Error ? `${x.message}\n${x.stack}` : JSON.stringify(x))).join(' '));
         orig(...a);
       };
       restore.push(() => (console[k] = orig));
@@ -105,97 +122,116 @@ describe.skipIf(!h.up)('PCI: card data never stays (integration, the real HTTP s
     await h.dropAll();
   }, 120_000);
 
-  it('a new card typed with spaces goes through 3DS; the 422s answer fixed codes with paths only', async () => {
-    const ok = await payCard({ card: { number: PAN.match(/.{4}/g)!.join(' '), expMonth: '09', expYear: '2039', cvv: CVV, holder: 'TEST HOLDER' } });
-    expect(ok.status).toBe(200);
-    expect(ok.body.step).toBe('redirect_3ds');
+  it('a card added on Fawry\'s plugin is paid by its token only: through 3DS, frictionless, declined', async () => {
+    const threeDs = await added(CARDS.threeDs);
+    const step = await payCard({ tokenId: threeDs });
+    expect(step.status, JSON.stringify(step.body)).toBe(200);
+    expect(step.body.step).toBe('redirect_3ds');
     // the attempt is reset so the next ones can run
     expect((await call('POST', API.saas.subscriptionOrders.reset(ref))).status).toBe(200);
-    const bad = async (card: Record<string, unknown>, code: string, status = 422) => {
-      const r = await payCard({ card: { number: PAN, expMonth: '09', expYear: '39', cvv: CVV, ...card } });
-      expect(r.status, code).toBe(status);
-      expect((r.body as { code: string }).code).toBe(code);
-    };
-    await bad({ number: '4242424242424241' }, 'card_number');
-    await bad({ expMonth: '01', expYear: '20' }, 'card_expiry');
-    await bad({ cvv: '73' }, 'card_cvv');
-    await bad({ holder: `MR ${PAN}` }, 'card_invalid', 400);
-    await bad({ extra: PAN }, 'card_invalid', 400);
-    const issues = await payCard({ card: { number: 4242424242424242, expMonth: '09', expYear: '39', cvv: CVV } });
-    expect(issues.status).toBe(400);
-    expect(JSON.stringify(issues.body)).toContain('card.number');
+    const declined = await added(CARDS.declined);
+    const no = await payCard({ tokenId: declined });
+    expect(no.status).toBe(402);
+    expect(no.body.code).toBe('payment_declined');
+    const frictionless = await added(CARDS.frictionless);
+    expect((await payCard({ tokenId: frictionless })).body.step).toBe('paid');
+    await t.settle();
+    // init_payment carried exactly the four keys of a token charge
+    for (const c of h.odoo.fake.callsOf('init_payment').filter((x) => x.data['method'] === 'card')) {
+      expect(Object.keys(c.data).sort()).toEqual(['ecms_order_ref', 'idempotency_key', 'method', 'token_id']);
+    }
+    ref = await freshOrder();
   });
 
-  it('an Odoo error (declined), a frictionless card, then a saved card + CVV', async () => {
-    const declined = await payCard({ card: { number: DECLINED, expMonth: '09', expYear: '39', cvv: CVV } });
-    expect(declined.status).toBe(402);
-    expect((declined.body as { code: string }).code).toBe('payment_declined');
-    const paid = await payCard({ card: { number: FRICTIONLESS, expMonth: '09', expYear: '39', cvv: CVV } });
-    expect(paid.body.step).toBe('paid');
-    await t.settle();
-    // the next period's order: the saved card + CVV
-    ref = await freshOrder();
-    const saved = await call<{ savedCards: { tokenId: number }[] }>('GET', API.saas.subscriptionOrders.savedCards(ref));
-    expect(saved.body.savedCards).toHaveLength(1);
-    const again = await payCard({ tokenId: saved.body.savedCards[0]!.tokenId, cvv: CVV });
-    expect(again.body.step).toBe('paid');
-    await t.settle();
+  it('a card sent anyway: 400 card_data_not_accepted, a fixed answer with no path or value — on pay/card and pay/card/add', async () => {
+    const spaced = PAN.match(/.{4}/g)!.join(' ');
+    const bodies: unknown[] = [
+      { card: { number: PAN, expMonth: '09', expYear: '2039', cvv: CVV, holder: 'TEST HOLDER' } },
+      { tokenId: 1, cvv: CVV }, { number: PAN }, { pan: PAN }, { tokenId: 1, CVV }, { Card: { Number: spaced } }, { tokenId: 1, extra: { cvc: CVV } },
+      { tokenId: 1, expMonth: '09', expYear: '39' }, { tokenId: 1, exp_month: '09' }, { tokenId: 1, card_number: PAN }, { tokenId: 1, note: spaced },
+      { tokenId: Number(PAN) }, { [PAN]: 1 }, [{ cvv: CVV }], { tokenId: 1, cardholder_name: 'TEST HOLDER' }, { 'card[number]': PAN },
+    ];
+    for (const b of bodies) {
+      for (const send of [payCard, addCard]) {
+        const r = await send(b);
+        expect(r.status, JSON.stringify(b).slice(0, 40)).toBe(400);
+        expect(r.body, JSON.stringify(b).slice(0, 40)).toEqual({
+          statusCode: 400, code: 'card_data_not_accepted',
+          message: { ar: 'لا يقبل ECMS بيانات البطاقة. أضف البطاقة في صفحة فوري الآمنة، ثم ادفع بها.', en: 'ECMS does not accept card details. Add the card on Fawry\'s secure page, then pay with it.' },
+        });
+      }
+    }
+    // any other shape is card_invalid (paths only, never a value); nothing reached Odoo
+    const calls = h.odoo.fake.callsOf('init_payment').length;
+    for (const b of [{}, { tokenId: 'x' }, { tokenId: 1.5 }, { tokenId: 1, other: true }, null]) {
+      const r = await payCard(b);
+      expect(r.status, JSON.stringify(b)).toBe(400);
+      expect(r.body.code).toBe('card_invalid');
+    }
+    expect(JSON.stringify((await payCard({ tokenId: 'x' })).body)).toContain('tokenId');
+    expect((await addCard({ other: true })).body.code).toBe('card_invalid');
+    expect(h.odoo.fake.callsOf('init_payment').length).toBe(calls);
   });
 
-  it('a transport error (a timeout: «checking»), an injected exception carrying the number (a fixed 503)', async () => {
-    ref = await freshOrder();
-    h.odoo.fake.faults.push({ callname: 'init_payment', kind: 'timeout', delayMs: 4_000 });
-    const checking = await payCard({ card: { number: PAN, expMonth: '09', expYear: '39', cvv: CVV } });
-    expect(checking.body.step).toBe('checking');
-    // the attempt is starting: let it be stale so the next path runs
-    await platformDb().execute(`update billing_orders set attempt = jsonb_set(attempt, '{started_at}', to_jsonb((now() - interval '10 minutes')::text)) where ref = '${ref}'`);
+  it('a malformed, a non-JSON and an oversized body: fixed refusals, the body never echoed', async () => {
+    for (const send of [payCard, addCard]) {
+      const malformed = await send(null, `{"card":{"number":"${PAN}","cvv":"${CVV}"`, { 'content-type': 'application/json' });
+      expect(malformed.status).toBe(400);
+      expect(malformed.body.code).toBe('card_invalid');
+      const text = await send(null, `number=${PAN}&cvv=${CVV}`, { 'content-type': 'application/x-www-form-urlencoded' });
+      expect(text.status).toBe(400);
+      const big = await send(null, JSON.stringify({ card: { number: PAN, expMonth: '09', expYear: '39', cvv: CVV, holder: 'x'.repeat(5000) } }), { 'content-type': 'application/json' });
+      expect(big.status).toBe(413);
+    }
+  });
+
+  it('a transport error (a timeout), an injected exception carrying the number: fixed 503s', async () => {
+    h.odoo.fake.faults.push({ callname: 'start_card_tokenization', kind: 'timeout', delayMs: 4_000 });
+    const slow = await addCard();
+    expect(slow.status).toBe(503);
+    expect(slow.body.code).toBe('billing_unavailable');
     const odoo = h.app.get(OdooService);
     const orig = odoo.paymentSlot.bind(odoo);
-    let thrown = false;
+    let thrown = 0;
     odoo.paymentSlot = (async () => {
-      thrown = true;
+      thrown++;
       throw new Error(`boom ${PAN} cvv=${CVV}`);
     }) as typeof odoo.paymentSlot;
     try {
-      const boom = await payCard({ card: { number: PAN, expMonth: '09', expYear: '39', cvv: CVV } });
-      expect(thrown).toBe(true);
-      expect(boom.status).toBe(503);
-      expect((boom.body as { code: string }).code).toBe('billing_unavailable');
+      // the add first (a card attempt left `starting` by the second would make the add a payment_in_progress)
+      for (const r of [await addCard(), await payCard({ tokenId: 1 })]) {
+        expect(r.status).toBe(503);
+        expect(r.body.code).toBe('billing_unavailable');
+      }
+      expect(thrown).toBeGreaterThanOrEqual(2);
     } finally {
       odoo.paymentSlot = orig;
     }
   });
 
-  it('a malformed, a non-JSON and an oversized body: fixed refusals, the body never echoed', async () => {
-    const malformed = await payCard(null, `{"card":{"number":"${PAN}","cvv":"${CVV}"`, { 'content-type': 'application/json' });
-    expect(malformed.status).toBe(400);
-    expect((malformed.body as { code: string }).code).toBe('card_invalid');
-    const text = await payCard(null, `number=${PAN}&cvv=${CVV}`, { 'content-type': 'application/x-www-form-urlencoded' });
-    expect(text.status).toBe(400);
-    const big = await payCard(null, JSON.stringify({ card: { number: PAN, expMonth: '09', expYear: '39', cvv: CVV, holder: 'x'.repeat(5000) } }), { 'content-type': 'application/json' });
-    expect(big.status).toBe(413);
-  });
-
   it('an R2P wallet phone travels once and stays nowhere', async () => {
     // the injected exception left its attempt starting: stale now, so Odoo settles it and a new attempt may start
-    await platformDb().execute(`update billing_orders set attempt = jsonb_set(attempt, '{started_at}', to_jsonb((now() - interval '10 minutes')::text)) where ref = '${ref}'`);
+    await platformDb().execute(`update billing_orders set attempt = jsonb_set(attempt, '{started_at}', to_jsonb((now() - interval '10 minutes')::text)) where ref = '${ref}' and attempt is not null`);
     const r = await call<SaasPayStep>('POST', API.saas.subscriptionOrders.payWallet(ref), { body: { subtype: 'r2p', phone: WALLET } });
-    expect(r.status).toBe(200);
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
     expect(r.body.step).toBe('wallet_approval');
   });
 
-  it('nothing stayed: logs, every platform and center table, the responses; no rawBody; no-store; the fake saw the card', async () => {
+  it('nothing stayed: logs, every platform and center table, the responses; no rawBody; no-store; the fake Odoo never saw a card', async () => {
     await t.settle();
-    // the parsers: never a raw copy on the card / wallet routes, and they did parse
-    expect(seen.length).toBeGreaterThanOrEqual(10);
+    expect(nonces.length).toBeGreaterThanOrEqual(3);
+    // the parsers: never a raw copy on the card / card-add / wallet routes, and they did parse
+    expect(seen.length).toBeGreaterThanOrEqual(30);
     expect(seen.filter((s) => s.rawBody)).toEqual([]);
+    expect(seen.some((s) => s.path.endsWith('/pay/card/add'))).toBe(true);
     // every cart answer is no-store (errors included)
     for (const r of responses) {
       expect(String(r.headers['cache-control'] ?? ''), JSON.stringify(r.body).slice(0, 80)).toContain('no-store');
       expect(r.headers['pragma']).toBe('no-cache');
     }
-    // the responses
-    expect(responses.flatMap((r, i) => hits(`response ${i}`, JSON.stringify(r.body) + JSON.stringify(r.headers)))).toEqual([]);
+    // the responses (the plugin URL is answered once, to the owner: its nonce is not a leak there)
+    const answered = responses.map((r) => JSON.stringify(r.body).replace(/"pluginUrl":"[^"]*"/, '"pluginUrl":"…"') + JSON.stringify(r.headers));
+    expect(answered.flatMap((x, i) => hits(`response ${i}`, x))).toEqual([]);
     // everything the process wrote
     expect(captured.length).toBeGreaterThan(0);
     expect(hits('logs', captured.join('\n'))).toEqual([]);
@@ -221,12 +257,13 @@ describe.skipIf(!h.up)('PCI: card data never stays (integration, the real HTTP s
       await c.end();
     }
     expect(found).toEqual([]);
-    // the data did travel — to Odoo, and only its last 4 digits are kept there (the fake's call log drops it)
-    expect(h.odoo.fake.cardSeen).toEqual(expect.arrayContaining(['4242', '0010', '1111']));
+    // no card ever reached the fake Odoo: nothing seen, no init_payment with a card or a CVV
+    expect(h.odoo.fake.cardSeen).toEqual([]);
     for (const call of h.odoo.fake.callsOf('init_payment')) {
-      expect(['[dropped]', undefined]).toContain(call.data['card']);
-      expect(['[dropped]', undefined]).toContain(call.data['cvv']);
+      expect(call.data).not.toHaveProperty('card');
+      expect(call.data).not.toHaveProperty('cvv');
       expect(['[dropped]', undefined]).toContain(call.data['wallet']);
     }
+    expect(JSON.stringify(h.odoo.fake.calls)).not.toMatch(new RegExp(`${PAN}|${CARDS.threeDs}|${CARDS.frictionless}|${CARDS.declined}`));
   });
 });

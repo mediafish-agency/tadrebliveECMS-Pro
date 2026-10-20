@@ -15,7 +15,6 @@ import {
   type SaasAdminOrderActionResponse, type SaasInvoiceAdminDetail, type SaasOrderAdminDetail,
 } from '@ecms/shared';
 import { hashPassword } from '../../../src/auth/password.js';
-import { CardInput } from '../../../src/commerce/billing/orders/card-input.js';
 import { applyOrderVoided } from '../../../src/commerce/billing/orders/order-apply.js';
 import { lockOrder } from '../../../src/commerce/billing/orders/order-rows.js';
 import { SinkResolver } from '../../../src/commerce/billing/sink.js';
@@ -66,9 +65,9 @@ describe.skipIf(!h.up)('console orders (HTTP, cart mode)', () => {
     const c = await t.ready();
     const o = await t.order(c.ref);
     // a declined card, then a frictionless one: two attempts
-    await expect(t.pay.pay(c.tenantId, 1, c.ref, { method: 'card', card: CardInput.of({ number: CARDS.declined, expMonth: '09', expYear: '39', cvv: '123' }) }))
+    await expect(t.pay.pay(c.tenantId, 1, c.ref, t.card(c.ref, CARDS.declined)))
       .rejects.toMatchObject({ response: { code: 'payment_declined' } });
-    const paid = await t.pay.pay(c.tenantId, 1, c.ref, { method: 'card', card: CardInput.of({ number: CARDS.frictionless, expMonth: '09', expYear: '39', cvv: '123' }) });
+    const paid = await t.pay.pay(c.tenantId, 1, c.ref, t.card(c.ref, CARDS.frictionless));
     expect(paid.step).toBe('paid');
     await t.settle();
 

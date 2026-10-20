@@ -15,15 +15,17 @@
  *
  * Safety: the URL comes only from env ODOO_API_URL (https in production, config/env.ts), `redirect: 'error'`, a 2 MB
  * response cap, timeouts (15 s reads, 45 s writes; the cart's own per call, SAAS_ORDER_LIMITS: init_payment 90 s,
- * reset_payment / cancel_order 75 s, poll_payment 30 s). The secret lives in a WeakMap and only in the header object of
- * one call; it is never logged, serialized or put in an error. `send_otp` carries the code and `init_payment` card data
- * or a wallet phone: the client never logs `data` (onCall gets the callname, code, ms and op key only), never keeps the
- * request body after the call, and never puts it in an error (docs/PCI.md).
+ * reset_payment / cancel_order 75 s, poll_payment 30 s, v1.3's start_card_tokenization 20 s). The secret lives in a
+ * WeakMap and only in the header object of one call; it is never logged, serialized or put in an error. `send_otp`
+ * carries the code and `init_payment` a wallet phone (never card data since v1.3: a card is a saved token id): the
+ * client never logs `data` (onCall gets the callname, code, ms and op key only), never keeps the request body after the
+ * call, and never puts it in an error (docs/PCI.md).
  */
 import { inspect } from 'node:util';
 import { z } from 'zod';
 import {
-  ODOO_BILLING_WRITE_CALLS, ODOO_ENVIRONMENTS, ODOO_MOVE_STATES, ODOO_PAYMENT_STATES, ODOO_PHASE2_CALLS, ODOO_V12_CALLS, ODOO_V12_WRITE_CALLS,
+  ODOO_BILLING_WRITE_CALLS, ODOO_CARD_ENTRIES, ODOO_ENVIRONMENTS, ODOO_MOVE_STATES, ODOO_PAYMENT_STATES, ODOO_PHASE2_CALLS, ODOO_V12_CALLS,
+  ODOO_V12_WRITE_CALLS, ODOO_V13_CALLS,
   SAAS_INVOICE_REF_RE, SAAS_PAYMENT_METHODS,
   type Lang, type OdooCancelInvoiceData, type OdooCancelPendingReferenceData, type OdooCreateInvoiceData, type OdooCreditInvoiceData,
   type OdooEnvironment, type OdooGetConfigData, type OdooGetInvoicesData, type OdooInvoice, type OdooPhase2Call,
@@ -32,11 +34,12 @@ import {
   ODOO_ATTEMPT_STATES, ODOO_ORDER_STATES, ODOO_PAYMENT_ATTEMPT_ERRORS, SAAS_CART_METHODS, SAAS_ORDER_LIMITS,
   type OdooCancelOrderData, type OdooCartConfig, type OdooCreateOrderData, type OdooGetOrderData, type OdooGetOrdersData, type OdooListPaymentMethodsData,
   type OdooListSavedCardsData, type OdooOrder, type OdooOrderAttempt, type OdooPollPaymentData, type OdooResetPaymentData, type OdooV12Call,
+  type OdooStartCardTokenizationData, type OdooStartCardTokenizationRequest,
 } from '@ecms/shared';
 import { env } from '../../config/env.js';
 
-/** Phase 1 callnames, then the Phase 2 (v1.1) billing ones, then the cart's (v1.2, docs/ODOO-ECMS-API.md §16–§22). */
-export const ODOO_CALLS = ['ping', 'send_otp', ...ODOO_PHASE2_CALLS, ...ODOO_V12_CALLS] as const;
+/** Phase 1 callnames, then the Phase 2 (v1.1) billing ones, then the cart's (v1.2 §16–§22, v1.3 §23 of docs/ODOO-ECMS-API.md). */
+export const ODOO_CALLS = ['ping', 'send_otp', ...ODOO_PHASE2_CALLS, ...ODOO_V12_CALLS, ...ODOO_V13_CALLS] as const;
 export type OdooCallName = (typeof ODOO_CALLS)[number];
 /** The writes: they carry `idempotency_key`, and a transport failure leaves them in doubt. */
 export const ODOO_WRITE_CALLS: ReadonlySet<OdooCallName> = new Set<OdooCallName>(['send_otp', ...ODOO_BILLING_WRITE_CALLS, ...ODOO_V12_WRITE_CALLS]);
@@ -165,15 +168,19 @@ const environmentSchema = z.enum(ODOO_ENVIRONMENTS);
 const methodSchema = z.enum(SAAS_PAYMENT_METHODS).catch('other' as SaasPaymentMethod);
 const companySchema = named.extend({ vat: nul(z.string()) });
 
-/** v1.2 (§19.6): the cart's availability; an unknown method code is dropped (never a method ECMS would offer). */
+/**
+ * v1.2 (§19.6) / v1.3 (§23.4): the cart's availability; an unknown method code is dropped (never a method ECMS would
+ * offer). The card is a method ECMS offers only against a v1.3 Odoo (`card_entry: fawry_plugin`): a v1.2 Odoo's
+ * `native` card (typed in ECMS) is left out of `methods` (ECMS no longer takes card data).
+ */
 const CartConfigSchema = z.object({
   available: z.boolean(),
-  card_entry: z.literal('native').catch('native'),
+  card_entry: z.enum(ODOO_CARD_ENTRIES).catch('native'),
   saved_cards: z.boolean().default(false),
   methods: z.array(z.string()).default([]).transform((l) => l.filter((m): m is (typeof SAAS_CART_METHODS)[number] => (SAAS_CART_METHODS as readonly string[]).includes(m))),
   reference_hours: z.number().default(48),
   card_mode: z.enum(['server_side']).nullish().catch(null).transform((v) => v ?? null),
-}) satisfies z.ZodType<OdooCartConfig>;
+}).transform((c): OdooCartConfig => (c.card_entry === 'fawry_plugin' ? c : { ...c, methods: c.methods.filter((m) => m !== 'card'), saved_cards: false })) satisfies z.ZodType<OdooCartConfig>;
 
 const GetConfigSchema = z.object({
   environment: environmentSchema,
@@ -357,6 +364,9 @@ export const ODOO_V12_SCHEMAS = {
 /** The validated `data` of a v1.2 call. */
 export type OdooV12Data<C extends OdooV12Call> = z.infer<(typeof ODOO_V12_SCHEMAS)[C]>;
 
+/** v1.3 (§23.1): the plugin session's page and end (the URL is checked against isFawryPluginUrl by the caller). */
+const StartCardTokenizationSchema = z.object({ plugin_url: z.string().min(1).max(4096), expires_at: isoTime }) satisfies z.ZodType<OdooStartCardTokenizationData>;
+
 /** The data schema of every Phase 2 callname. */
 export const ODOO_PHASE2_SCHEMAS = {
   get_config: GetConfigSchema,
@@ -413,7 +423,7 @@ const DEFAULTS = { readTimeoutMs: 15_000, writeTimeoutMs: 45_000, maxBytes: 2 * 
 /** The cart's own timeouts (F8: a new card's init_payment may take 30 s + 35 s). */
 const CALL_TIMEOUTS: Partial<Record<OdooCallName, number>> = {
   init_payment: SAAS_ORDER_LIMITS.initTimeoutMs, reset_payment: SAAS_ORDER_LIMITS.resetTimeoutMs, cancel_order: SAAS_ORDER_LIMITS.cancelTimeoutMs,
-  poll_payment: SAAS_ORDER_LIMITS.pollTimeoutMs,
+  poll_payment: SAAS_ORDER_LIMITS.pollTimeoutMs, start_card_tokenization: SAAS_ORDER_LIMITS.cardTokenizationTimeoutMs,
 };
 
 /** An error envelope's `data`, reduced to short scalars (never an echoed input). */
@@ -495,6 +505,14 @@ export class OdooClient {
     const key = ODOO_WRITE_CALLS.has(callname) ? data['idempotency_key'] : null;
     if (ODOO_WRITE_CALLS.has(callname) && (typeof key !== 'string' || !key || key.length > 128)) throw new Error(`Odoo ${callname}: idempotency key required`);
     return this.call(callname, data, ODOO_V12_SCHEMAS[callname] as unknown as z.ZodType<OdooV12Data<C>>, typeof key === 'string' ? key : null);
+  }
+
+  /**
+   * v1.3 (§23.1): a one-time session of Fawry's card tokenization plugin for the order. Synchronous, no key (its only
+   * side effect is the session); nothing of the reply is kept here.
+   */
+  startCardTokenization(data: OdooStartCardTokenizationRequest): Promise<OdooCallResult<OdooStartCardTokenizationData>> {
+    return this.call('start_card_tokenization', { ...data }, StartCardTokenizationSchema, null);
   }
 
   getConfig(): Promise<OdooCallResult<OdooPhase2Data<'get_config'>>> {

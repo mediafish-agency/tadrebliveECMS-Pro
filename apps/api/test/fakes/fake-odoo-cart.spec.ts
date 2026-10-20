@@ -1,10 +1,12 @@
 /**
- * The fake Odoo's v1.2 cart (docs/ODOO-ECMS-API.md §16–§22; T1), over real HTTP: B1's order core, B2's payment endpoints
- * and the PCI spec trust it, so it is pinned here against the contract — create_order and its natural key, the methods,
- * init_payment by method and test card (3DS through the Fawry page and the return route, declined, tokenize-3DS →
- * needs_cvv, frictionless, a saved card + CVV), the shape errors, the two-phase 409 and the rebuilt replay, poll's
- * display, reset / cancel (paid, refused by Fawry, paid after cancel), late / unbooked bookings, a booking drift,
- * expiries, the order events and their signed callbacks, saved cards — and that card data never reaches the call log.
+ * The fake Odoo's cart (docs/ODOO-ECMS-API.md v1.2 §16–§22, v1.3 §23; T1), over real HTTP: B1's order core, B2's payment
+ * endpoints and the PCI spec trust it, so it is pinned here against the contract — create_order and its natural key, the
+ * methods, v1.3's card (start_card_tokenization, the fake Fawry plugin page and its multipart post, Odoo's card return
+ * controller and every reason it answers, then init_payment with the saved token only: 3DS through the Fawry page and
+ * the return route, frictionless, declined; card data refused `card_data_not_accepted`), the shape errors, the two-phase
+ * 409 and the rebuilt replay, poll's display, reset / cancel (paid, refused by Fawry, paid after cancel), late /
+ * unbooked bookings, a booking drift, expiries, the order events and their signed callbacks, saved cards — and that no
+ * card data ever reaches the fake Odoo.
  */
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
@@ -14,7 +16,7 @@ import type {
   OdooCancelOrderData, OdooCreateOrderData, OdooGetConfigData, OdooGetOrdersData, OdooInitPaymentData, OdooListEventsData, OdooListPaymentMethodsData,
   OdooListSavedCardsData, OdooOrder, OdooPollPaymentData, OdooResetPaymentData,
 } from '@ecms/shared';
-import { FakeOdoo, odooCallbackBody, signOdooCallback, startFakeOdooServer } from './fake-odoo-server.js';
+import { FakeOdoo, odooCallbackBody, parseMultipart, signOdooCallback, startFakeOdooServer } from './fake-odoo-server.js';
 
 const PK = `pk_ecms_${'b'.repeat(32)}`;
 const fake = await startFakeOdooServer(0, new FakeOdoo());
@@ -62,8 +64,48 @@ const createData = (ref: string, invoiceRef: string, customer: string, o: Record
 });
 const init = <T = OdooInitPaymentData>(ref: string, method: string, extra: Record<string, unknown> = {}, k = key('init_payment', ref)) =>
   rpc<T>('init_payment', { idempotency_key: k, ecms_order_ref: ref, method, ...extra });
-const card = (number: string, o: Record<string, unknown> = {}) => ({ card: { number, expiry_month: '09', expiry_year: '39', cvv: '123', holder: 'TEST HOLDER', ...o } });
 const getOrder = async (ref: string) => (await rpc<{ order: OdooOrder }>('get_order', { ecms_order_ref: ref })).data.order;
+const CARD_PAGE = 'http://nour.ecms.localhost:4391/admin/subscription/pay/';
+
+/** start_card_tokenization for the order (ECMS's card page as its return URL). */
+const startPlugin = (ref: string, o: Record<string, unknown> = {}) =>
+  rpc<{ plugin_url: string; expires_at: string }>('start_card_tokenization', { ecms_order_ref: ref, return_url: `${CARD_PAGE}${ref}/card`, lang: 'ar', ...o });
+
+/** The fake Fawry plugin page's submit (as the browser posts it): the auto-post page's form action and its fields. */
+async function pluginSubmit(pluginUrl: string, number: string): Promise<{ action: string; fields: Record<string, string> }> {
+  const q = new URL(pluginUrl).searchParams;
+  const form = new URLSearchParams({ accNo: q.get('accNo') ?? '', customerProfileId: q.get('customerProfileId') ?? '', returnUrl: q.get('returnUrl') ?? '', locale: q.get('locale') ?? '', cardNumber: number, expiry: '09/39', cvv: '123' });
+  const html = await (await fetch(`${base}/atfawry/plugin/card-token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: form })).text();
+  const action = /<form id="back" method="post" action="([^"]+)" enctype="multipart\/form-data">/.exec(html)?.[1]?.replace(/&amp;/g, '&') ?? '';
+  const fields: Record<string, string> = {};
+  for (const m of html.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)">/g)) {
+    fields[m[1]!] = m[2]!.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  }
+  return { action, fields };
+}
+
+/** POST the plugin's fields to Odoo's card return (multipart, as Fawry does): the 303's Location. */
+async function postReturn(action: string, fields: Record<string, string>, as: 'multipart' | 'urlencoded' = 'multipart'): Promise<{ status: number; location: string | null }> {
+  let body: FormData | URLSearchParams;
+  if (as === 'multipart') {
+    body = new FormData();
+    for (const [k, v] of Object.entries(fields)) body.set(k, v);
+  } else body = new URLSearchParams(fields);
+  const r = await fetch(action, { method: 'POST', body, redirect: 'manual' });
+  return { status: r.status, location: r.headers.get('location') };
+}
+
+/** A card added through the plugin, end to end (start → page → post → return): the token id of the redirect. */
+async function addCard(ref: string, number = '4000000000000002'): Promise<number> {
+  const s = await startPlugin(ref);
+  expect(s.code, JSON.stringify(s)).toBe(200);
+  const { action, fields } = await pluginSubmit(s.data.plugin_url, number);
+  const r = await postReturn(action, fields);
+  expect(r.status).toBe(303);
+  const back = new URL(r.location!);
+  expect(back.searchParams.get('card')).toBe('added');
+  return Number(back.searchParams.get('token_id'));
+}
 
 /** a tiny receiver of the callbacks */
 let hook: Server;
@@ -94,7 +136,12 @@ beforeEach(() => {
 describe('get_config.cart and the v1.2 switch (§19.6)', () => {
   it('the cart is announced with its methods; without the addon the v1.2 names are unknown', async () => {
     const c = await rpc<OdooGetConfigData>('get_config');
-    expect(c.data.cart).toEqual({ available: true, card_entry: 'native', saved_cards: true, methods: ['card', 'pay_at_fawry', 'wallet', 'myfawry'], reference_hours: 48, card_mode: 'server_side' });
+    expect(c.data.cart).toEqual({ available: true, card_entry: 'fawry_plugin', saved_cards: true, methods: ['card', 'pay_at_fawry', 'wallet', 'myfawry'], reference_hours: 48, card_mode: 'server_side' });
+    // a v1.2 Odoo (the card typed in ECMS): card_entry native, and no start_card_tokenization
+    fake.fake.env.cardEntry = 'native';
+    expect((await rpc<OdooGetConfigData>('get_config')).data.cart).toMatchObject({ card_entry: 'native' });
+    expect(await rpc('start_card_tokenization', { ecms_order_ref: randomUUID(), return_url: `${CARD_PAGE}x/card`, lang: 'ar' })).toMatchObject({ code: 404, error: 'unknown_call_name' });
+    fake.fake.env.cardEntry = 'fawry_plugin';
     fake.fake.env.cardMode = 'express_checkout';
     expect((await rpc<OdooGetConfigData>('get_config')).data.cart).toMatchObject({ methods: ['pay_at_fawry', 'wallet', 'myfawry'], card_mode: null });
     fake.fake.env.cart = false;
@@ -160,7 +207,8 @@ describe('list_payment_methods and get_orders (§19.1, §18.2)', () => {
     ]);
     fake.fake.env.cardMode = 'express_checkout';
     expect((await rpc<OdooListPaymentMethodsData>('list_payment_methods', { ecms_order_ref: ref })).data.methods.map((x) => x.code)).toEqual(['pay_at_fawry', 'wallet', 'myfawry']);
-    expect(await init(ref, 'card', card('4111111111111111'))).toMatchObject({ code: 400, error: 'method_unavailable' });
+    expect(await init(ref, 'card', { token_id: 1 })).toMatchObject({ code: 400, error: 'method_unavailable' });
+    expect(await startPlugin(ref)).toMatchObject({ code: 400, error: 'method_unavailable' });
     fake.fake.env.cardMode = 'server_side';
     await rpc('cancel_order', { idempotency_key: key('cancel_order', ref), ecms_order_ref: ref, reason: 'admin' });
     expect((await rpc<OdooListPaymentMethodsData>('list_payment_methods', { ecms_order_ref: ref })).data.methods).toEqual([]);
@@ -172,15 +220,142 @@ describe('list_payment_methods and get_orders (§19.1, §18.2)', () => {
   });
 });
 
-describe('init_payment: cards (§19.2)', () => {
-  it('3DS: redirect_3ds with the attempt and the order pending; the Fawry page and its return → 303 to the order; paid, booked, the card saved', async () => {
-    const { ref, invoiceRef, customer } = await order();
-    const r = await init(ref, 'card', card('4000000000000002'));
+describe('v1.3: the card by Fawry\'s plugin (§23)', () => {
+  it('start_card_tokenization → the plugin page → its multipart post → Odoo\'s return 303s to ECMS\'s card page; the token is saved', async () => {
+    const { ref, customer } = await order();
+    const s = await startPlugin(ref);
+    expect(s.code).toBe(200);
+    const plugin = new URL(s.data.plugin_url);
+    expect(plugin.origin + plugin.pathname).toBe(`${base}/atfawry/plugin/card-token`);
+    expect(plugin.searchParams.get('accNo')).toBeTruthy();
+    expect(plugin.searchParams.get('locale')).toBe('ar');
+    expect(plugin.searchParams.get('customerProfileId')).toBe(String(fake.fake.customers.get(customer)!.partnerId));
+    // the plugin's returnUrl is Odoo's own controller with a nonce — never ECMS's page
+    const returnUrl = plugin.searchParams.get('returnUrl')!;
+    expect(returnUrl).toMatch(new RegExp(`^${base}/ecms/fawry/card/return/[A-Za-z0-9_-]{43}$`));
+    expect(Date.parse(s.data.expires_at) - fake.fake.now()).toBeGreaterThan(14 * 60_000);
+    expect(JSON.stringify(fake.fake.cardSessionList())).not.toContain(returnUrl.split('/').at(-1)!); // only the nonce's hash is kept
+    const page = await (await fetch(s.data.plugin_url)).text();
+    expect(page).toContain('fawry-plugin-number');
+    const { action, fields } = await pluginSubmit(s.data.plugin_url, '4000000000000002');
+    expect(action).toBe(returnUrl);
+    const posted = JSON.parse(fields['card']!) as Record<string, unknown>;
+    expect(posted).toMatchObject({ token: expect.stringMatching(/^[0-9a-f]{64}$/), lastFourDigits: '0002', firstSixDigits: '400000', brand: 'Visa Card' });
+    expect(fields['statusCode']).toBe('200');
+    const r = await postReturn(action, fields);
+    expect(r.status).toBe(303);
+    const back = new URL(r.location!);
+    expect(back.origin + back.pathname).toBe(`http://nour.ecms.localhost:4391/admin/subscription/pay/${ref}/card`);
+    expect([...back.searchParams.keys()].sort()).toEqual(['card', 'token_id']);
+    expect(back.searchParams.get('card')).toBe('added');
+    // Fawry's token, the first six digits and its text never on the URL
+    expect(r.location).not.toContain(String(posted['token']));
+    expect(r.location).not.toMatch(/400000|Operation/);
+    const cards = (await rpc<OdooListSavedCardsData>('list_saved_cards', { customer_ref: customer })).data.saved_cards;
+    expect(cards).toEqual([{ token_id: Number(back.searchParams.get('token_id')), brand: 'visa', last_four: '0002', label: '•••• 0002' }]);
+    expect(JSON.stringify(cards)).not.toContain(String(posted['token']));
+    // the session is single use: the same post again → session_expired
+    const again = await postReturn(action, fields);
+    expect(new URL(again.location!).searchParams.get('reason')).toBe('session_expired');
+    // the same Fawry token posted on a new session is reused, never a second payment.token
+    const s2 = await startPlugin(ref);
+    const nonce2 = new URL(s2.data.plugin_url).searchParams.get('returnUrl')!;
+    const r2 = await postReturn(nonce2, fields, 'urlencoded');
+    expect(new URL(r2.location!).searchParams.get('token_id')).toBe(back.searchParams.get('token_id'));
+    expect(fake.fake.tokens.filter((t) => t.customerRef === customer)).toHaveLength(1);
+  });
+
+  it('every reason: declined by the plugin, cancelled, unverified, provider_error, session_expired; an unknown nonce is a plain page; card[token] keys', async () => {
+    const { ref, customer } = await order();
+    const reason = async (fn: (pluginUrl: string, returnUrl: string) => Promise<{ location: string | null; status: number }>) => {
+      const s = await startPlugin(ref);
+      const r = await fn(s.data.plugin_url, new URL(s.data.plugin_url).searchParams.get('returnUrl')!);
+      expect(r.status).toBe(303);
+      const u = new URL(r.location!);
+      expect(u.searchParams.get('card')).toBe('failed');
+      return u.searchParams.get('reason');
+    };
+    // the plugin refuses the card: statusCode ≠ 200
+    expect(await reason(async (p) => {
+      const { action, fields } = await pluginSubmit(p, '4000000000000010');
+      expect(fields['card']).toBeUndefined();
+      return postReturn(action, fields);
+    })).toBe('declined');
+    // «Cancel»: a GET of returnUrl with no data
+    expect(await reason(async (_p, ret) => {
+      const r = await fetch(ret, { redirect: 'manual' });
+      return { status: r.status, location: r.headers.get('location') };
+    })).toBe('cancelled');
+    // a token Fawry does not list for the profile
+    expect(await reason(async (_p, ret) => postReturn(ret, { card: JSON.stringify({ token: 'f'.repeat(64), lastFourDigits: '1111' }), statusCode: '200' }))).toBe('unverified');
+    fake.fake.env.pluginVerify = 'unlisted';
+    expect(await reason(async (p) => {
+      const { action, fields } = await pluginSubmit(p, '4111111111111111');
+      return postReturn(action, fields);
+    })).toBe('unverified');
+    fake.fake.env.pluginVerify = 'down';
+    expect(await reason(async (p) => {
+      const { action, fields } = await pluginSubmit(p, '4111111111111111');
+      return postReturn(action, fields);
+    })).toBe('provider_error');
+    fake.fake.env.pluginVerify = 'ok';
+    // 15 minutes of the fake clock: the session expired
+    expect(await reason(async (p) => {
+      const { action, fields } = await pluginSubmit(p, '4111111111111111');
+      await control('/__clock', { advanceSec: 16 * 60 });
+      try {
+        return await postReturn(action, fields);
+      } finally {
+        await control('/__clock', { advanceSec: -16 * 60 });
+      }
+    })).toBe('session_expired');
+    // card[token] keys, urlencoded; and the GET case with statusCode=200 takes the newest token since the session began
+    const s = await startPlugin(ref);
+    const { action, fields } = await pluginSubmit(s.data.plugin_url, '5123450000000008');
+    const token = (JSON.parse(fields['card']!) as { token: string }).token;
+    const ok = await postReturn(action, { 'card[token]': token, statusCode: '200' }, 'urlencoded');
+    expect(new URL(ok.location!).searchParams.get('card')).toBe('added');
+    const s3 = await startPlugin(ref);
+    await pluginSubmit(s3.data.plugin_url, '4111111111111111');
+    const get = await fetch(`${new URL(s3.data.plugin_url).searchParams.get('returnUrl')!}?statusCode=200&statusDescription=Operation%20done`, { redirect: 'manual' });
+    expect(new URL(get.headers.get('location')!).searchParams.get('card')).toBe('added');
+    expect((await rpc<OdooListSavedCardsData>('list_saved_cards', { customer_ref: customer })).data.saved_cards.map((c) => c.brand).sort()).toEqual(['mastercard', 'visa']);
+    // an unknown nonce: a plain error page, never a redirect
+    const unknown = await fetch(`${base}/ecms/fawry/card/return/${'A'.repeat(43)}`, { method: 'POST', body: new URLSearchParams({ statusCode: '200' }), redirect: 'manual' });
+    expect(unknown.status).toBe(404);
+    expect(unknown.headers.get('location')).toBeNull();
+    // the multipart reader
+    expect(parseMultipart('--b\r\nContent-Disposition: form-data; name="card"\r\n\r\n{"token":"x"}\r\n--b--\r\n', 'multipart/form-data; boundary=b').get('card')).toBe('{"token":"x"}');
+  });
+
+  it('start_card_tokenization refuses: a bad ref / lang / return URL, an unknown, paid, closed or busy order; a dry run', async () => {
+    const { ref } = await order();
+    expect(await startPlugin('NOT-A-REF')).toMatchObject({ code: 400, error: 'invalid_field', data: { field: 'ecms_order_ref' } });
+    expect(await startPlugin(ref, { lang: 'fr' })).toMatchObject({ code: 400, error: 'invalid_field', data: { field: 'lang' } });
+    expect(await startPlugin(ref, { return_url: 'not a url' })).toMatchObject({ code: 400, error: 'invalid_field', data: { field: 'return_url' } });
+    expect(await startPlugin(ref, { return_url: 'https://evil.example/?u=https://x.ecms.tadreb.live/' })).toMatchObject({ code: 400, error: 'invalid_return_url' });
+    expect(await startPlugin(randomUUID())).toMatchObject({ code: 404, error: 'order_not_found' });
+    await init(ref, 'pay_at_fawry');
+    expect(await startPlugin(ref)).toMatchObject({ code: 409, error: 'payment_in_progress' });
+    await control('/__order_pay', { ref });
+    expect(await startPlugin(ref)).toMatchObject({ code: 409, error: 'order_paid' });
+    const c = await order();
+    await rpc('cancel_order', { idempotency_key: key('cancel_order', c.ref), ecms_order_ref: c.ref, reason: 'admin' });
+    expect(await startPlugin(c.ref)).toMatchObject({ code: 409, error: 'order_closed' });
+    fake.fake.env.sandbox = false;
+    expect(await startPlugin(randomUUID())).toMatchObject({ code: 404, error: 'order_not_found', dry_run: true });
+    expect((await rpc<OdooGetConfigData>('get_config')).data.cart).toMatchObject({ available: false, card_entry: 'fawry_plugin' });
+  });
+
+  it('init_payment pays a saved token without a CVV: 3DS through the Fawry page → 303 to the order → paid; frictionless; declined', async () => {
+    const { ref, invoiceRef } = await order();
+    const tokenId = await addCard(ref, '4000000000000002');
+    const r = await init(ref, 'card', { token_id: tokenId });
     expect(r.code).toBe(200);
     expect(r.data.status).toBe('redirect_3ds');
     const redirect = (r.data as Extract<OdooInitPaymentData, { status: 'redirect_3ds' }>).redirect_url;
     expect(redirect).toMatch(new RegExp(`^${base}/__fawry/3ds/\\d+$`));
-    expect(r.data.order).toMatchObject({ state: 'pending', method: 'card', attempts: 1, attempt: { state: 'pending', reference: null, error: null } });
+    expect(r.data.order).toMatchObject({ state: 'pending', method: 'card', attempts: 1, attempt: { state: 'pending', reference: null, error: null, token_id: tokenId, card_saved_needs_cvv: false } });
     const page = await (await fetch(redirect)).text();
     expect(page).toContain('fawry-3ds-approve');
     const tx = /\/(\d+)$/.exec(redirect)![1]!;
@@ -188,83 +363,62 @@ describe('init_payment: cards (§19.2)', () => {
     expect(back.status).toBe(303);
     expect(back.headers.get('location')).toBe(`${RETURN}${ref}`); // Fawry's parameters are never forwarded
     const o = await getOrder(ref);
-    expect(o).toMatchObject({ state: 'paid', attempt: { state: 'done', booked: true }, booking_error: null, paid_after_cancel: false });
+    expect(o).toMatchObject({ state: 'paid', attempt: { state: 'done', booked: true, token_id: tokenId }, booking_error: null, paid_after_cancel: false });
     expect(o.invoice).toMatchObject({ ecms_invoice_ref: invoiceRef, payment_state: 'paid', amount_total: 1140, amount_untaxed: 1000, amount_tax: 140 });
-    expect(o.invoice!.payments).toHaveLength(1);
-    expect(o.invoice!.invoice_date).toBe(o.invoice!.due_date);
-    const types = fake.fake.events.filter((e) => e.ecms_invoice_ref === invoiceRef).map((e) => e.type);
-    expect(types).toEqual(['order.pending', 'invoice.paid', 'order.paid']);
-    const cards = await rpc<OdooListSavedCardsData>('list_saved_cards', { customer_ref: customer });
-    expect(cards.data.saved_cards).toEqual([{ token_id: expect.any(Number), brand: 'visa', last_four: '0002', label: '•••• 0002' }]);
+    expect(fake.fake.events.filter((e) => e.ecms_invoice_ref === invoiceRef).map((e) => e.type)).toEqual(['order.pending', 'invoice.paid', 'order.paid']);
     expect(await init(ref, 'pay_at_fawry')).toMatchObject({ code: 409, error: 'order_paid' });
-  });
 
-  it('declined: 402 with the reason, the order open again; 3DS declined; frictionless; tokenize-3DS → needs_cvv, then the saved card + CVV pays', async () => {
     const a = await order();
-    expect(await init(a.ref, 'card', card('4000000000000010'))).toMatchObject({ code: 402, error: 'payment_declined', data: { reason: 'declined' } });
+    const declined = await addCard(a.ref, '4000000000000069');
+    expect(await init(a.ref, 'card', { token_id: declined })).toMatchObject({ code: 402, error: 'payment_declined', data: { reason: 'declined' } });
     expect(await getOrder(a.ref)).toMatchObject({ state: 'open', attempt: { state: 'error', error: 'declined' } });
-    const r3 = await init(a.ref, 'card', card('4000000000000002'));
+    const three = await addCard(a.ref, '5123450000000008');
+    const r3 = await init(a.ref, 'card', { token_id: three });
     const tx3 = /\/(\d+)$/.exec((r3.data as { redirect_url: string }).redirect_url)![1]!;
     expect((await fetch(`${base}/payment/fawry/return?tx=${tx3}&decision=decline`, { redirect: 'manual' })).status).toBe(303);
     expect(await getOrder(a.ref)).toMatchObject({ state: 'open', attempts: 2, attempt: { error: 'three_ds_failed' } });
-    // refused at tokenization (O2's test card)
-    expect(await init(a.ref, 'card', card('4000000000000069'))).toMatchObject({ code: 402, error: 'payment_declined', data: { reason: 'card_rejected' } });
-    expect(await getOrder(a.ref)).toMatchObject({ state: 'open', attempt: { error: 'card_rejected' } });
-    expect(await init(a.ref, 'card', card('4111111111111111'))).toMatchObject({ code: 200, data: { status: 'paid', order: { state: 'paid' } } });
-
-    const b = await order();
-    const t = await init(b.ref, 'card', card('4000000000003063'));
-    const tx = /\/(\d+)$/.exec((t.data as { redirect_url: string }).redirect_url)![1]!;
-    await fetch(`${base}/payment/fawry/return?tx=${tx}&decision=approve`, { redirect: 'manual' });
-    const after = await getOrder(b.ref);
-    expect(after).toMatchObject({ state: 'open', attempt: { state: 'error', error: 'card_saved_needs_cvv', card_saved_needs_cvv: true, token_id: expect.any(Number) } });
-    const paid = await init(b.ref, 'card', { token_id: after.attempt!.token_id, cvv: '321' });
-    expect(paid).toMatchObject({ code: 200, data: { status: 'paid', order: { state: 'paid', attempt: { token_id: after.attempt!.token_id } } } });
+    const fr = await addCard(a.ref, '4111111111111111');
+    expect(await init(a.ref, 'card', { token_id: fr })).toMatchObject({ code: 200, data: { status: 'paid', order: { state: 'paid' } } });
   });
 
-  it('shape errors claim no key: neither or both card inputs, a bad CVV, a non-integer token, another customer\'s token, a bad ref', async () => {
+  it('card data is never accepted: a card or cvv key → 400 card_data_not_accepted before the key; a bad / foreign token → 404', async () => {
     const { ref } = await order();
     const other = await order();
-    await init(other.ref, 'card', card('4111111111111111'));
-    const foreignToken = fake.fake.tokens.find((t) => t.customerRef === other.customer)!.tokenId;
+    const foreign = await addCard(other.ref, '4111111111111111');
     const k = key('init_payment', ref);
-    expect(await init(ref, 'card', {}, k)).toMatchObject({ code: 400, error: 'invalid_card', data: { field: 'number' } });
-    expect(await init(ref, 'card', { ...card('4111111111111111'), token_id: 1, cvv: '123' }, k)).toMatchObject({ code: 400, error: 'invalid_card', data: { field: 'number' } });
-    expect(await init(ref, 'card', card('4111111111111112'), k)).toMatchObject({ code: 400, error: 'invalid_card', data: { field: 'number' } });
-    expect(await init(ref, 'card', card('4111111111111111', { expiry_year: '20' }), k)).toMatchObject({ code: 400, error: 'invalid_card', data: { field: 'expiry' } });
-    expect(await init(ref, 'card', card('4111111111111111', { cvv: '12' }), k)).toMatchObject({ code: 400, error: 'invalid_card', data: { field: 'cvv' } });
-    expect(await init(ref, 'card', { token_id: foreignToken, cvv: '1' }, k)).toMatchObject({ code: 400, error: 'invalid_card', data: { field: 'cvv' } });
-    expect(await init(ref, 'card', { token_id: '7', cvv: '123' }, k)).toMatchObject({ code: 404, error: 'token_not_found' });
+    const pan = { card: { number: '4111111111111111', expiry_month: '09', expiry_year: '39', cvv: '123' } };
+    expect(await init(ref, 'card', pan, k)).toMatchObject({ code: 400, error: 'card_data_not_accepted', message: expect.stringMatching(/^Card data is not accepted/) });
+    expect(await init(ref, 'card', { token_id: foreign, cvv: '123' }, k)).toMatchObject({ code: 400, error: 'card_data_not_accepted' });
+    expect(await init(ref, 'pay_at_fawry', { cvv: '123' }, k)).toMatchObject({ code: 400, error: 'card_data_not_accepted' });
+    expect(await init(ref, 'card', {}, k)).toMatchObject({ code: 404, error: 'token_not_found' });
+    expect(await init(ref, 'card', { token_id: '7' }, k)).toMatchObject({ code: 404, error: 'token_not_found' });
     expect(await init(ref, 'wallet', { wallet: { subtype: 'r2p', phone: '0123' } }, k)).toMatchObject({ code: 400, error: 'invalid_card', data: { field: 'wallet' } });
     expect(await rpc('init_payment', { idempotency_key: k, ecms_order_ref: 'NOT-A-REF', method: 'card' })).toMatchObject({ code: 400, error: 'invalid_field', data: { field: 'ecms_order_ref' } });
     expect(await init(ref, 'bank', {}, k)).toMatchObject({ code: 400, error: 'invalid_field', data: { field: 'method' } });
     // another customer's token: refused under its key (a state check), nothing created
-    expect(await init(ref, 'card', { token_id: foreignToken, cvv: '123' })).toMatchObject({ code: 404, error: 'token_not_found' });
+    expect(await init(ref, 'card', { token_id: foreign })).toMatchObject({ code: 404, error: 'token_not_found' });
     expect((await getOrder(ref)).attempts).toBe(0);
-    expect(await init(ref, 'card', card('4111111111111111'), k)).toMatchObject({ code: 200, data: { status: 'paid' } });
+    // the key k was never claimed: it pays now
+    const mine = await addCard(ref, '4111111111111111');
+    expect(await init(ref, 'card', { token_id: mine }, k)).toMatchObject({ code: 200, data: { status: 'paid' } });
+    // no card ever reached the fake Odoo: the call log holds token ids only, /__card_seen is empty
+    for (const c of fake.fake.callsOf('init_payment')) expect(JSON.stringify(c)).not.toMatch(/4111111111111111|"number"/);
+    expect(await control<string[]>('/__card_seen')).toEqual([]);
+    const w = await order();
+    await init(w.ref, 'wallet', { wallet: { subtype: 'r2p', phone: '01012345678' } });
+    expect(fake.fake.callsOf('init_payment').at(-1)!.data['wallet']).toBe('[dropped]');
+    expect(JSON.stringify(fake.fake.orderList())).not.toMatch(/01012345678|4111111111111111/);
   });
 
-  it('PCI: the call log drops card, cvv and wallet; only the last 4 digits are seen; the hash leaves the card out', async () => {
+  it('a replay of the same key is rebuilt from the transaction: never a second charge', async () => {
     const { ref } = await order();
+    const t = await addCard(ref, '4000000000000002');
     const k = key('init_payment', ref);
-    const first = await init(ref, 'card', card('4000000000000002'), k);
-    // the same key with another card is a replay of the transaction (F5: the card is not in the hash), never a second charge
-    const again = await init(ref, 'card', card('4111111111111111'), k);
+    const first = await init(ref, 'card', { token_id: t }, k);
+    const again = await init(ref, 'card', { token_id: t }, k);
     expect(again).toMatchObject({ code: 200, replayed: true, data: { status: 'redirect_3ds' } });
     expect((again.data as { redirect_url: string }).redirect_url).toBe((first.data as { redirect_url: string }).redirect_url);
     expect((await getOrder(ref)).attempts).toBe(1);
-    const calls = fake.fake.callsOf('init_payment').filter((c) => c.data['ecms_order_ref'] === ref);
-    for (const c of calls) {
-      expect(c.data['card']).toBe('[dropped]');
-      expect(JSON.stringify(c)).not.toMatch(/4000000000000002|4111111111111111|"123"/);
-    }
-    const w = await order();
-    await init(w.ref, 'wallet', { wallet: { subtype: 'r2p', phone: '01012345678' } });
-    const wc = fake.fake.callsOf('init_payment').at(-1)!;
-    expect(wc.data['wallet']).toBe('[dropped]');
-    expect(JSON.stringify(fake.fake.orderList())).not.toMatch(/01012345678|4000000000000002/);
-    expect(await control<string[]>('/__card_seen')).toEqual(expect.arrayContaining(['0002']));
-    for (const s of await control<string[]>('/__card_seen')) expect(s).toMatch(/^\d{4}$/);
   });
 });
 
@@ -338,7 +492,7 @@ describe('init_payment: references, wallets, myFawry; poll_payment (§19.2, §19
 
     fake.fake.env.bookingDrift = 1;
     const c = await order();
-    await init(c.ref, 'card', card('4111111111111111'));
+    await init(c.ref, 'card', { token_id: await addCard(c.ref, '4111111111111111') });
     expect(await getOrder(c.ref)).toMatchObject({ state: 'paid', booking_error: 'amount_mismatch', invoice: { amount_total: 1141, payment_state: 'partial' } });
   });
 });
@@ -359,8 +513,9 @@ describe('two-phase and replays (§16.2, §19.2)', () => {
     // a declined attempt's replay answers the decline again; another method under the key is a conflict
     const d = await order();
     const dk = key('init_payment', d.ref);
-    await init(d.ref, 'card', card('4000000000000010'), dk);
-    expect(await init(d.ref, 'card', card('4000000000000010'), dk)).toMatchObject({ code: 402, error: 'payment_declined', replayed: true, data: { reason: 'declined' } });
+    const declining = await addCard(d.ref, '4000000000000069');
+    await init(d.ref, 'card', { token_id: declining }, dk);
+    expect(await init(d.ref, 'card', { token_id: declining }, dk)).toMatchObject({ code: 402, error: 'payment_declined', replayed: true, data: { reason: 'declined' } });
     expect(await init(d.ref, 'myfawry', {}, dk)).toMatchObject({ code: 409, error: 'idempotency_key_conflict' });
   });
 });
@@ -413,9 +568,7 @@ describe('order events, callbacks and saved cards (§21, §19.4, §19.5)', () =>
 
   it('saved cards: listed per customer with a normalized brand; delete archives; an unknown customer or token → 404 token_not_found', async () => {
     const { ref, customer } = await order();
-    await init(ref, 'card', card('5555555555554444'));
-    const tx = fake.fake.orders.get(ref)!.txs.at(-1)!;
-    fake.fake.threeDs(tx.id, true);
+    await addCard(ref, '5555555555554444');
     const list = (await rpc<OdooListSavedCardsData>('list_saved_cards', { customer_ref: customer })).data.saved_cards;
     expect(list).toEqual([{ token_id: expect.any(Number), brand: 'mastercard', last_four: '4444', label: '•••• 4444' }]);
     expect(await rpc('delete_saved_card', { idempotency_key: key('delete_saved_card'), customer_ref: 'ecms:dev:test:999998', token_id: list[0]!.token_id })).toMatchObject({ code: 404, error: 'token_not_found' });

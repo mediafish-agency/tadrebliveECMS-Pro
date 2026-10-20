@@ -19,22 +19,27 @@
  *               `data:` image, a deep link only `myfawry://` / `fawry://`;
  *  - poll()     poll_payment + apply, at most one live call per order every 10 s (the stored state meanwhile);
  *  - reset()    «البدء من جديد»: reset_payment (the n-th of the order), run now;
+ *  - addCard()  «إضافة بطاقة جديدة» (v1.3, docs/ODOO-ECMS-API.md §23): the same checks as pay() (a draft created first),
+ *               the card offered, then Odoo's start_card_tokenization under paymentSlot (20 s) with the center's card
+ *               page as its return URL → Fawry's plugin page (https on a FAWRY_REDIRECT_HOSTS host, the plugin's path:
+ *               isFawryPluginUrl) for a top-level navigation; nothing of it is stored;
  *  - savedCards() / deleteSavedCard(): list_saved_cards / delete_saved_card of the center's customer.
- * PCI (docs/PCI.md): card data and a wallet phone exist only in the CardInput / CvvInput / WalletPhone of one request;
- * nothing of them reaches billing_ops, billing_calls, billing_events, subscription_events (only `{method, n}`),
- * platform_audit or a log line; every answer of these routes is no-store (pci.ts).
+ * PCI (docs/PCI.md): since v1.3 no card data ever reaches ECMS — a card is typed on Fawry's plugin page and paid by its
+ * Odoo token id (no CVV). A wallet phone exists only in the WalletPhone of one request; nothing of it reaches
+ * billing_ops, billing_calls, billing_events, subscription_events (only `{method, n}`), platform_audit or a log line;
+ * every answer of these routes is no-store (pci.ts).
  */
 import { Injectable, Logger } from '@nestjs/common';
 import {
-  MYFAWRY_DEEP_LINK_RE, SAAS_CART_METHODS, SAAS_ORDER_LIMITS, cairoToday, isFawryRedirectUrl,
-  type OdooEnvironment, type OdooInitPaymentData, type OdooPaymentAttemptError, type OdooPaymentMethodInfo, type SaasCartMethod, type SaasCartMethodOption,
-  type SaasOrderAttempt, type SaasOrderView, type SaasPayDisplay, type SaasPayStep, type SaasPeriod, type SaasSavedCardsResponse,
+  MYFAWRY_DEEP_LINK_RE, SAAS_CART_METHODS, SAAS_ORDER_LIMITS, cairoToday, isFawryPluginUrl, isFawryRedirectUrl,
+  type Lang, type OdooEnvironment, type OdooInitPaymentData, type OdooPaymentAttemptError, type OdooPaymentMethodInfo, type SaasCardAddResponse, type SaasCartMethod,
+  type SaasCartMethodOption, type SaasOrderAttempt, type SaasOrderView, type SaasPayDisplay, type SaasPayStep, type SaasPeriod, type SaasSavedCardsResponse,
 } from '@ecms/shared';
 import { eq, sql } from 'drizzle-orm';
 import { env, isProd } from '../../../config/env.js';
 import { runInPlatformTx } from '../../../core/tenancy/tenant-context.js';
 import { platformDb } from '../../../db/platform-db.js';
-import { saasSubscriptions } from '../../../db/platform.schema.js';
+import { saasSubscriptions, tenants } from '../../../db/platform.schema.js';
 import { raiseOpsAlert } from '../../../platform/ops-alerts.js';
 import { saasError } from '../../common/messages.js';
 import { OdooTransportError } from '../../odoo/odoo-client.js';
@@ -51,17 +56,16 @@ import { IssueError } from '../issuer.js';
 import { enqueueOrderPull, ensureOp } from '../ops.js';
 import { checkoutPlan, dueDateFor, saasPeriodEnd } from '../period.js';
 import { SinkResolver } from '../sink.js';
-import type { CardInput, CvvInput, WalletPhone } from './card-input.js';
+import type { WalletPhone } from './card-input.js';
 import { applyOrderPulled } from './order-apply.js';
 import { orderDto } from './order-dto.js';
-import { SaasOrderIssuerService } from './order-issuer.js';
+import { SaasOrderIssuerService, cardReturnUrlFor } from './order-issuer.js';
 import { deleteSavedCardKey, initPaymentKey, resetPaymentOpKey } from './order-keys.js';
 import { attemptLive, attemptStale, lockOrder, orderById, orderByRef, type OrderRow } from './order-rows.js';
 
-/** One method's input, as the controller parsed it (the secrets in their wrappers). */
+/** One method's input, as the controller parsed it (a wallet phone in its wrapper; a card is a saved card's token id). */
 export type PayInput =
-  | { method: 'card'; card: CardInput }
-  | { method: 'card'; tokenId: number; cvv: CvvInput }
+  | { method: 'card'; tokenId: number }
   | { method: 'wallet'; subtype: 'r2p'; phone: WalletPhone }
   | { method: 'wallet'; subtype: 'qr' }
   | { method: 'pay_at_fawry' }
@@ -71,14 +75,7 @@ const DATA_IMAGE_RE = /^data:image\/(?:png|jpeg|gif|svg\+xml);base64,[A-Za-z0-9+
 const METHODS_TTL_MS = 60_000;
 
 const wipe = (i: PayInput): void => {
-  if ('card' in i) i.card.wipe();
-  if ('cvv' in i) i.cvv.wipe();
   if ('phone' in i) i.phone.wipe();
-};
-
-/** Odoo's invalid_card field → ECMS's fixed code. */
-const CARD_FIELD: Record<string, 'card_number' | 'card_expiry' | 'card_cvv' | 'wallet_phone'> = {
-  number: 'card_number', expiry: 'card_expiry', cvv: 'card_cvv', wallet: 'wallet_phone',
 };
 
 @Injectable()
@@ -200,7 +197,9 @@ export class OrderPaymentService {
     try {
       const r = await this.odoo.paymentSlot(() => client.cart('list_payment_methods', { ecms_order_ref: o.ref }));
       if (r.outcome.kind !== 'ok' || !r.data) return fallback();
-      const methods = optionsOf(r.data.methods);
+      // v1.3: the card only against an Odoo whose card is Fawry's plugin (a v1.2 Odoo's card was typed in ECMS)
+      const native = this.odoo.cachedConfig()?.cart?.card_entry === 'native';
+      const methods = optionsOf(r.data.methods).filter((m) => m.code !== 'card' || !native);
       this.methodsCache.set(o.ref, { at: Date.now(), methods });
       return methods;
     } catch (e) {
@@ -269,7 +268,7 @@ export class OrderPaymentService {
       const n = locked.attemptNo + 1;
       const key = initPaymentKey(environment, locked.ref, n);
       const attempt: SaasOrderAttempt = {
-        key, n, method: input.method, state: 'starting', reference: null, expires_at: null, error: null, needs_cvv: false,
+        key, n, method: input.method, state: 'starting', reference: null, expires_at: null, error: null,
         token_id: 'tokenId' in input ? input.tokenId : null, started_at: now.toISOString(),
       };
       await tx.execute(sql`
@@ -373,8 +372,9 @@ export class OrderPaymentService {
     await this.recordStep(o, method, `error:${error}`);
     switch (error) {
       case 'invalid_card':
+        // since v1.3 only the wallet's phone (`field: wallet`); a card is a token id (a bad one is token_not_found)
         await this.settleAttempt(o.id, key, 'card_rejected');
-        throw billingError(CARD_FIELD[String(details['field'])] ?? 'card_invalid');
+        throw billingError(details['field'] === 'wallet' ? 'wallet_phone' : 'card_invalid');
       case 'payment_declined': {
         const reason = typeof details['reason'] === 'string' ? details['reason'] : 'declined';
         await this.settleAttempt(o.id, key, isAttemptError(reason) ? reason : 'declined');
@@ -402,8 +402,8 @@ export class OrderPaymentService {
         throw billingError(error === 'order_closed' ? 'order_not_payable' : 'order_state_conflict');
       }
       default:
-        // provider_error, environment_not_configured, internal_error…: nothing was charged that ECMS can tell; Odoo's
-        // order says the rest (pulled)
+        // provider_error, environment_not_configured, internal_error, card_data_not_accepted (never sent by ECMS)…:
+        // nothing was charged that ECMS can tell; Odoo's order says the rest (pulled)
         await this.settleAttempt(o.id, key, 'provider_error');
         await this.queuePull(o);
         throw saasError('billing_unavailable');
@@ -436,6 +436,71 @@ export class OrderPaymentService {
     const ids = await this.unfinishedOps(sql`kind = 'pull_order' and order_id = ${o.id} and state = 'pending'`);
     if (ids.length) await this.worker.runNow(ids, 15_000);
     return (await orderById(platformDb(), o.id)) ?? o;
+  }
+
+  /* ------------------------------------------------------------------ «إضافة بطاقة جديدة» (v1.3) */
+
+  /**
+   * Fawry's plugin page for a new card of this order (docs/ODOO-ECMS-API.md §23.1, §23.6): the payment checks of pay()
+   * (a draft is created in Odoo first), the card offered, then start_card_tokenization with the center's card page as its
+   * return URL. The plugin URL is answered only as https on a FAWRY_REDIRECT_HOSTS host with the plugin's path (the
+   * fake's loopback page outside production); nothing of the answer is stored or logged.
+   */
+  async addCard(tenantId: number, userId: number, ref: string, lang: Lang, now: Date = new Date()): Promise<SaasCardAddResponse> {
+    await this.assertCartMode();
+    let o = await this.ownOrder(tenantId, ref);
+    const c = await this.center.cartContext(tenantId);
+    if (!c.usable) throw saasError('billing_unavailable');
+    o = await this.assertPayable(o);
+    if (!(await this.methods(o)).some((m) => m.code === 'card')) throw billingError('method_unavailable');
+    const [t] = await platformDb().select({ slug: tenants.slug }).from(tenants).where(eq(tenants.id, tenantId)).limit(1);
+    const client = await this.odoo.client();
+    if (!t || !client) throw saasError('billing_unavailable');
+    let r;
+    try {
+      r = await this.odoo.paymentSlot(() => client.startCardTokenization({ ecms_order_ref: o.ref, return_url: cardReturnUrlFor(t.slug, o.ref), lang }));
+    } catch (e) {
+      if (!(e instanceof OdooTransportError)) throw e;
+      await this.recordStep(o, 'card', `checking:${e.kind}`, 'card_add');
+      throw saasError('billing_unavailable');
+    }
+    if (r.outcome.kind === 'ok' && r.data) {
+      const d = r.data;
+      if (!isFawryPluginUrl(d.plugin_url, { allowLocal: !isProd() }) || Number.isNaN(Date.parse(d.expires_at))) {
+        // never sent elsewhere (and never logged: the URL carries the session)
+        await raiseOpsAlert({ kind: 'billing_card_setup', severity: 'critical', subject: 'plugin_url', details: { order: o.number } });
+        await this.recordStep(o, 'card', 'refused:plugin_url', 'card_add');
+        throw saasError('billing_unavailable');
+      }
+      await runInPlatformTx(async (tx) => {
+        await recordEvent(tx, { source: 'return', type: 'card_add:start', environment: o.environment, invoiceRef: o.invoiceRef, orderRef: o.ref, outcome: `owner:${userId}` });
+        await tx.execute(sql`update billing_orders set offered_at = coalesce(offered_at, ${now}), updated_at = now() where id = ${o.id}`);
+      }, platformDb());
+      return { pluginUrl: d.plugin_url, expiresAt: new Date(d.expires_at).toISOString() };
+    }
+    const error = r.outcome.kind === 'error' ? r.outcome.error : 'envelope';
+    await this.recordStep(o, 'card', `error:${error}`, 'card_add');
+    switch (error) {
+      case 'method_unavailable':
+        this.methodsCache.delete(o.ref);
+        throw billingError('method_unavailable');
+      case 'order_paid':
+      case 'order_closed':
+      case 'payment_in_progress':
+      case 'order_not_found': {
+        const after = await this.pullNow(o);
+        if (error === 'payment_in_progress' && after.state !== 'paid') throw billingError('payment_in_progress');
+        throw billingError(error === 'order_closed' ? 'order_not_payable' : 'order_state_conflict');
+      }
+      case 'invalid_return_url':
+      case 'invalid_field':
+        // the client's Return URL Pattern does not match the card page (a setup item): the owner cannot add a card
+        await raiseOpsAlert({ kind: 'billing_card_setup', severity: 'critical', subject: 'return_url', details: { order: o.number, error } });
+        throw saasError('billing_unavailable');
+      default:
+        // unknown_call_name (a v1.2 Odoo), provider_error, environment_not_configured…
+        throw saasError('billing_unavailable');
+    }
   }
 
   /* ------------------------------------------------------------------ the result page, «البدء من جديد» */
@@ -522,9 +587,9 @@ export class OrderPaymentService {
 const isAttemptError = (s: string): s is OdooPaymentAttemptError =>
   ['declined', 'card_rejected', 'three_ds_failed', 'card_saved_needs_cvv', 'expired', 'cancelled', 'provider_error', 'unknown'].includes(s);
 
-/** The method's part of init_payment's data (built inside the one call). */
+/** The method's part of init_payment's data (built inside the one call). A card is its saved token only (v1.3, §23.3). */
 function methodData(i: PayInput): Record<string, unknown> {
-  if (i.method === 'card') return 'card' in i ? { card: i.card.wire() } : { token_id: i.tokenId, cvv: i.cvv.value() };
+  if (i.method === 'card') return { token_id: i.tokenId };
   if (i.method === 'wallet') return { wallet: i.subtype === 'r2p' ? { subtype: 'r2p', phone: i.phone.value() } : { subtype: 'qr' } };
   return {};
 }

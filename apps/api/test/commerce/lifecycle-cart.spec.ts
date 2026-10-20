@@ -16,7 +16,7 @@ import { dueReminders, reminderTemplateCode, reminderWireParams, type ReminderIn
 const now = new Date('2026-12-10T10:00:00Z');
 const att = (state: SaasOrderAttempt['state'], o: Partial<SaasOrderAttempt> = {}): SaasOrderAttempt => ({
   key: 'ecms-test-init_payment-6f1c2a7e-9b10-4c38-9a51-2f7a1c0e5b11-1', n: 1, method: 'pay_at_fawry', state, reference: null, expires_at: null, error: null,
-  needs_cvv: false, token_id: null, started_at: now.toISOString(), ...o,
+  token_id: null, started_at: now.toISOString(), ...o,
 });
 const order = (o: Partial<OrderOfferFacts> & { attempt?: SaasOrderAttempt | null } = {}): OrderOfferFacts & { attempt: SaasOrderAttempt | null } => ({
   state: 'awaiting_payment', reconcileStatus: null, offeredAt: new Date('2026-12-05T10:00:00Z'), payStartedAt: null, attempt: null, ...o,

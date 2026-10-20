@@ -32,15 +32,24 @@
  *
  * v1.2 — CART PAYMENTS (docs/ODOO-ECMS-API.md §16–§22; T1): every v1.2 callname (create_order, get_order(s),
  * list_payment_methods, init_payment, poll_payment, reset_payment, cancel_order, list_saved_cards, delete_saved_card,
- * get_config.cart) with its own Fawry: test cards 4000000000000002 (3DS, approved on the page), 4000000000000010
- * (declined), 4000000000003063 (3DS at tokenization → the card is saved, `card_saved_needs_cvv`), 4111111111111111
- * (frictionless); any other valid card goes through 3DS. init_payment keeps NO body (its replay is rebuilt from the
- * transaction of its attempt key; the params hash leaves out card, cvv and wallet); 4000000000000069 is refused at
- * tokenization (402 payment_declined, reason card_rejected); money that arrived but is not booked yet keeps the order
+ * get_config.cart) with its own Fawry. init_payment keeps NO body (its replay is rebuilt from the transaction of its
+ * attempt key; the params hash leaves out card, cvv and wallet); money that arrived but is not booked yet keeps the order
  * `pending` with `attempt: {state: done, booked: false}` (`order.pending`), and meanwhile init_payment answers 409
- * order_paid, cancel_order `paid_not_cancelled`, reset_payment `paid_not_reset` (O2, ec84e52); `/__calls` shows them `[dropped]`
- * and `/__card_seen` the last 4 digits only. A fault `{callname: 'init_payment', kind: 'timeout', applied: true,
- * processing: true}` keeps the key `processing` for 5 minutes of the fake clock: a retry answers 409 request_in_progress.
+ * order_paid, cancel_order `paid_not_cancelled`, reset_payment `paid_not_reset` (O2, ec84e52); `/__calls` shows a
+ * wallet as `[dropped]`. A fault `{callname: 'init_payment', kind: 'timeout', applied: true, processing: true}` keeps the
+ * key `processing` for 5 minutes of the fake clock: a retry answers 409 request_in_progress.
+ *
+ * v1.3 — THE CARD BY FAWRY'S TOKENIZATION PLUGIN (docs/ODOO-ECMS-API.md §23): no card data ever reaches this fake Odoo.
+ * `start_card_tokenization` opens a one-time session (15 min of the fake clock, keyed by its nonce's SHA-256) and
+ * answers the fake Fawry's plugin page `<base>/atfawry/plugin/card-token?accNo&customerProfileId&returnUrl&locale`; the
+ * page (Fawry's: the only place a test card is typed) tokenizes the card and posts the browser on, multipart
+ * form-data, to Odoo's card return `<base>/ecms/fawry/card/return/<nonce>`, which verifies the token against the fake
+ * Fawry's list, saves it (a payment.token) and 303s to ECMS's card page with `card=added&token_id=…` or
+ * `card=failed&reason=…`. init_payment takes a card as `token_id` only (a `card` / `cvv` key → 400
+ * card_data_not_accepted before the key) and charges it without a CVV. Plugin test cards (PLUGIN_CARDS):
+ * 4000000000000002 / 5123450000000008 added (their charge goes through the 3DS page), 4111111111111111 added (charge
+ * frictionless → paid), 4000000000000069 added (charge declined), 4000000000000010 refused by the plugin
+ * (reason=declined); «Cancel» → reason=cancelled.
  *
  * CONTROL API (JSON; ECMS-side only — Odoo has no equivalent):
  *   POST /__reset               everything back to the start
@@ -65,7 +74,7 @@
  *   GET  /__health              {ok: true}
  *   v1.2:
  *   GET  /__orders              the orders (refs, states, attempts; never card data)
- *   GET  /__card_seen           the last 4 digits of every card init_payment received
+ *   GET  /__card_seen           the last 4 digits of every card init_payment received (v1.3: always empty)
  *   GET  /__fawry/3ds/:tx       Fawry's 3DS page (HTML «Approve» / «Decline» → POST /payment/fawry/return)
  *   GET|POST /payment/fawry/return {tx, decision}  Fawry's return to Odoo → 303 to the order's return_url (re-checked;
  *                               Fawry's parameters never forwarded)
@@ -75,6 +84,12 @@
  *                               poll_payment / cron, F9; unbooked: the order says paid before its invoice exists)
  *   POST /__order_cancel {ref}  the accountant cancels the order in Odoo
  *   POST /__cron                the order reconcile cron: books late payments, expires orders past expires_at
+ *   v1.3:
+ *   GET  /atfawry/plugin/card-token?…   the fake Fawry plugin page (a card number, «Add card», «Cancel»)
+ *   POST /atfawry/plugin/card-token     its submit: the fake Fawry tokenizes, then an auto-submitted multipart POST to returnUrl
+ *   GET|POST /ecms/fawry/card/return/:nonce  Odoo's card return controller → 303 to the session's return_url (§23.2)
+ *   GET  /__card_sessions       the plugin sessions (state, order ref, expiry; never the nonce)
+ *   /__env {cardEntry, pluginUrl, pluginVerify}  native = a v1.2 Odoo; a plugin URL to answer instead; the token check
  */
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
@@ -85,6 +100,7 @@ import type {
   OdooRefreshPayLinkData, OdooSendNotificationData, OdooUpsertCustomerData, OdooUpsertProductData, SaasPaymentMethod,
   OdooCancelOrderData, OdooCartConfig, OdooCreateOrderData, OdooGetOrdersData, OdooInitPaymentData, OdooListPaymentMethodsData, OdooListSavedCardsData,
   OdooOrder, OdooOrderAttempt, OdooOrderEventType, OdooOrderState, OdooPaymentMethodInfo, OdooPollPaymentData, OdooResetPaymentData,
+  OdooStartCardTokenizationData,
 } from '@ecms/shared';
 
 export type FakeOdooFaultKind = 'timeout' | 'drop_response' | 'http500' | 'rpc_error' | 'envelope' | 'in_progress' | 'not_sent';
@@ -154,6 +170,13 @@ export interface FakeOdooEnv {
   referenceHours: number;
   /** the invoice Odoo builds at payment totals price_gross + bookingDrift (≠ 0: booking_error amount_mismatch) */
   bookingDrift: number;
+  /* ---- v1.3 (the card by Fawry's plugin) */
+  /** get_config.cart.card_entry: `native` = a v1.2 Odoo (start_card_tokenization answers 404 unknown_call_name) */
+  cardEntry: 'native' | 'fawry_plugin';
+  /** start_card_tokenization answers this plugin URL instead of the fake's own page (null = the fake's) */
+  pluginUrl: string | null;
+  /** the return controller's check at Fawry: ok · unlisted (the token is not on Fawry's list → unverified) · down (→ provider_error) */
+  pluginVerify: 'ok' | 'unlisted' | 'down';
 }
 
 export interface FakeOdooCall {
@@ -254,15 +277,11 @@ export interface FakeTx {
   reference: string | null;
   expiresAt: string | null;
   error: OdooOrderAttempt['error'];
-  needsCvv: boolean;
   tokenId: number | null;
   booked: boolean;
   startedAt: string;
-  /** what the 3DS page does on «Approve»: charge, or (tokenize-3DS, F1) save the card and ask for the CVV */
-  threeDs: 'charge' | 'tokenize' | null;
-  /** the last 4 digits of a new card (to save it after a tokenize-3DS) */
-  last4: string | null;
-  brand: string | null;
+  /** the 3DS page of a token charge is open («Approve» books it) */
+  threeDs: 'charge' | null;
   walletSubtype: 'r2p' | 'qr' | null;
   /** fake-clock ms of the last Fawry inquiry (poll_payment re-asks at most every 15 s) */
   lastPoll: number | null;
@@ -301,13 +320,44 @@ export interface FakeOrder {
   bookingError: 'amount_mismatch' | null;
 }
 
-/** A saved card (`payment.token`) of a customer. */
+/** A saved card (`payment.token`) of a customer: Fawry's token (`provider_ref`), its brand and last four digits only. */
 export interface FakeToken {
   tokenId: number;
   customerRef: string;
   brand: string | null;
   lastFour: string;
   active: boolean;
+  /** Fawry's card token (`provider_ref`; never answered on the wire) */
+  providerRef: string | null;
+  /** what a charge of it does (the plugin test card it came from) */
+  charge: PluginCharge;
+}
+
+/** How the fake Fawry charges a token (PLUGIN_CARDS). */
+export type PluginCharge = 'three_ds' | 'frictionless' | 'decline';
+
+/** A token at the fake Fawry (its Manage Card Tokens list per customerProfileId). Never the card number. */
+export interface FakeFawryToken {
+  token: string;
+  customerProfileId: string;
+  lastFour: string;
+  firstSix: string;
+  brand: string;
+  createdAt: number;
+  charge: PluginCharge;
+}
+
+/** A card plugin session (`mf.ecms.card.session`): only the nonce's hash is kept. */
+export interface FakeCardSession {
+  nonceHash: string;
+  orderRef: string;
+  customerRef: string;
+  customerProfileId: string;
+  returnUrl: string;
+  lang: 'ar' | 'en';
+  createdAt: number;
+  expiresAt: number;
+  state: 'open' | 'used' | 'expired';
 }
 
 /** §4 messages (v1 and v1.1). */
@@ -355,6 +405,7 @@ const MSG: Record<string, string> = {
   invalid_card: 'The card details are not valid.',
   payment_declined: 'The payment was declined.',
   token_not_found: 'Saved card not found.',
+  card_data_not_accepted: "Card data is not accepted. Add the card on Fawry's page and pay with its token.",
 };
 
 const KEY_TTL_MS = 30 * 86_400_000;
@@ -365,14 +416,21 @@ const WRITES = new Set([
 const V12_CALLS = new Set(['create_order', 'get_order', 'get_orders', 'list_payment_methods', 'init_payment', 'poll_payment', 'reset_payment', 'cancel_order', 'list_saved_cards', 'delete_saved_card']);
 /** init_payment's keys that never enter the params hash nor the call log (F5, PCI) */
 const CARD_KEYS = new Set(['card', 'cvv', 'wallet']);
+const V13_CALLS = new Set(['start_card_tokenization']);
 const CART_METHODS: CartMethod[] = ['card', 'pay_at_fawry', 'wallet', 'myfawry'];
 const ORDER_NAME_RE = /^ORD-\d{4}-\d{6,}$/;
 const WALLET_PHONE_RE = /^01[0125][0-9]{8}$/;
 /** a 1×1 PNG: the fake's wallet / myFawry QR images as `data:` URIs */
 const QR_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
-const TEST_CARDS = {
-  approved3ds: '4000000000000002', declined: '4000000000000010', tokenize3ds: '4000000000003063', frictionless: '4111111111111111', rejected: '4000000000000069',
-} as const;
+/** The fake plugin's test cards: added (with what their charge does) or refused by the plugin (`null`). */
+export const PLUGIN_CARDS: Readonly<Record<string, { brand: string; charge: PluginCharge } | null>> = {
+  '4000000000000002': { brand: 'Visa Card', charge: 'three_ds' },
+  '5123450000000008': { brand: 'MasterCard', charge: 'three_ds' },
+  '4111111111111111': { brand: 'Visa Card', charge: 'frictionless' },
+  '4000000000000069': { brand: 'Visa Card', charge: 'decline' },
+  '4000000000000010': null,
+};
+const CARD_SESSION_MS = 15 * 60_000;
 const PROCESSING_MS = 5 * 60_000;
 const luhn = (n: string): boolean => {
   let sum = 0;
@@ -383,7 +441,13 @@ const luhn = (n: string): boolean => {
   }
   return sum % 10 === 0;
 };
-const brandOf = (n: string): string | null => (/^4/.test(n) ? 'visa' : /^(5[1-5]|2[2-7])/.test(n) ? 'mastercard' : /^507803/.test(n) ? 'meeza' : null);
+/** Fawry's brand text → the normalized brand of list_saved_cards (§19.4). */
+const brandOf = (b: string): string | null => {
+  const x = b.toLowerCase();
+  return x.includes('visa') ? 'visa' : x.includes('master') ? 'mastercard' : x.includes('meeza') ? 'meeza' : x.includes('amex') || x.includes('american') ? 'amex' : x || null;
+};
+const fawryBrandOf = (n: string): string => (/^4/.test(n) ? 'Visa Card' : /^(5[1-5]|2[2-7])/.test(n) ? 'MasterCard' : /^507803/.test(n) ? 'Meeza' : 'Card');
+const sha256 = (s: string): string => createHash('sha256').update(s).digest('hex');
 const REF_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ECMS_REF_RE = /^ecms:[a-z0-9-]{1,40}:(test|production):[0-9]{1,12}$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -437,8 +501,12 @@ export class FakeOdoo {
   /* v1.2 */
   orders = new Map<string, FakeOrder>();
   tokens: FakeToken[] = [];
-  /** the last 4 digits of every card init_payment received (the only trace of a card: PCI spec) */
+  /** the last 4 digits of every card init_payment received (v1.3: none ever; kept for the PCI specs) */
   cardSeen: string[] = [];
+  /** v1.3: the card plugin sessions, by the nonce's SHA-256 */
+  cardSessions = new Map<string, FakeCardSession>();
+  /** v1.3: the fake Fawry's tokens (its Manage Card Tokens list) */
+  fawryTokens: FakeFawryToken[] = [];
   events: StoredEvent[] = [];
   callbackSettings: FakeCallbackSettings = FakeOdoo.defaultCallbacks();
   callbackAttempts: FakeCallbackAttempt[] = [];
@@ -458,6 +526,7 @@ export class FakeOdoo {
       callbackUrl: null, callbackSecret: null, providers: null, paymentMethods: null, portalFallback: false, returnUrlPattern: DEFAULT_RETURN_URL_PATTERN,
       templates: null, amountDrift: 0, hashLocked: false, foreignRefs: [], phase2: true,
       cart: true, cartMethods: null, cardMode: 'server_side', cardProviderState: null, referenceHours: 48, bookingDrift: 0,
+      cardEntry: 'fawry_plugin', pluginUrl: null, pluginVerify: 'ok',
     };
   }
 
@@ -487,6 +556,8 @@ export class FakeOdoo {
     this.orders.clear();
     this.tokens = [];
     this.cardSeen = [];
+    this.cardSessions.clear();
+    this.fawryTokens = [];
     this.events = [];
     this.callbackSettings = FakeOdoo.defaultCallbacks();
     this.callbackAttempts = [];
@@ -571,6 +642,7 @@ export class FakeOdoo {
     if (!isObj(data)) return this.fail(400, 'invalid_data', environment);
     const handler = this.calls_[callname];
     if (!handler || (V12_CALLS.has(callname) && !this.env.cart)) return this.fail(404, 'unknown_call_name', environment);
+    if (V13_CALLS.has(callname) && (!this.env.cart || this.env.cardEntry !== 'fawry_plugin')) return this.fail(404, 'unknown_call_name', environment);
     if (!this.env.phase2 && callname !== 'ping' && callname !== 'send_otp') return this.fail(501, 'not_implemented', environment);
     if (fault?.kind === 'in_progress' && WRITES.has(callname)) return this.fail(409, 'request_in_progress', environment);
     try {
@@ -723,25 +795,10 @@ export class FakeOdoo {
       const method = d['method'];
       if (typeof method !== 'string' || !(CART_METHODS as string[]).includes(method)) throw new FieldError('method', "method must be 'card', 'pay_at_fawry', 'wallet' or 'myfawry'.");
       const card = (field: string) => new FieldError(field, MSG['invalid_card']!, 'invalid_card');
+      // v1.3 (§23.3): card data is never accepted — refused before the key is claimed, its values never kept
+      if ('card' in d || 'cvv' in d) throw new FieldError('card', MSG['card_data_not_accepted']!, 'card_data_not_accepted');
       if (method === 'card') {
-        const hasCard = d['card'] !== undefined && d['card'] !== null;
-        const hasToken = d['token_id'] !== undefined && d['token_id'] !== null;
-        if (hasCard === hasToken) throw card('number');
-        if (hasToken) {
-          if (typeof d['token_id'] !== 'number' || !Number.isInteger(d['token_id'])) throw new FieldError('token_id', MSG['token_not_found']!, 'token_not_found', 404);
-          if (typeof d['cvv'] !== 'string' || !/^[0-9]{3,4}$/.test(d['cvv'])) throw card('cvv');
-          return;
-        }
-        const c = d['card'];
-        if (!isObj(c) || typeof c['number'] !== 'string' || !/^[0-9]{13,19}$/.test(c['number']) || !luhn(c['number'])) throw card('number');
-        const mm = c['expiry_month'];
-        const yy = c['expiry_year'];
-        if (typeof mm !== 'string' || !/^(0[1-9]|1[0-2])$/.test(mm) || typeof yy !== 'string' || !/^[0-9]{2}$/.test(yy)) throw card('expiry');
-        const now = new Date(this.now());
-        const cur = (now.getUTCFullYear() % 100) * 12 + now.getUTCMonth() + 1;
-        if (Number(yy) * 12 + Number(mm) < cur) throw card('expiry');
-        if (typeof c['cvv'] !== 'string' || !/^[0-9]{3,4}$/.test(c['cvv'])) throw card('cvv');
-        if (c['holder'] != null && (typeof c['holder'] !== 'string' || c['holder'].length > 64)) throw card('number');
+        if (typeof d['token_id'] !== 'number' || !Number.isInteger(d['token_id'])) throw new FieldError('token_id', MSG['token_not_found']!, 'token_not_found', 404);
         return;
       }
       if (method === 'wallet') {
@@ -840,6 +897,7 @@ export class FakeOdoo {
     },
     list_payment_methods: (d, environment) => this.readOrder(d, environment, (o) => this.ok<OdooListPaymentMethodsData>({ methods: this.methodsFor(o) }, environment)),
     init_payment: (d, environment) => this.initPayment(d, environment),
+    start_card_tokenization: (d, environment) => this.startCardTokenization(d, environment),
     poll_payment: (d, environment) => this.readOrder(d, environment, (o) => this.pollPayment(o, d['display'] === true, environment)),
     reset_payment: (d, environment) => this.resetPayment(d, environment),
     cancel_order: (d, environment) => this.cancelOrder(d, environment),
@@ -1142,10 +1200,10 @@ export class FakeOdoo {
   }
 
   private cartConfig(environment: Env): OdooCartConfig {
-    if (this.dry(environment)) return { available: false, card_entry: 'native', saved_cards: false, methods: [], reference_hours: this.env.referenceHours, card_mode: null };
+    if (this.dry(environment)) return { available: false, card_entry: this.env.cardEntry, saved_cards: false, methods: [], reference_hours: this.env.referenceHours, card_mode: null };
     const methods = this.cartMethodsOf(environment);
     return {
-      available: methods.length > 0, card_entry: 'native', saved_cards: methods.includes('card'), methods, reference_hours: this.env.referenceHours,
+      available: methods.length > 0, card_entry: this.env.cardEntry, saved_cards: methods.includes('card'), methods, reference_hours: this.env.referenceHours,
       card_mode: methods.includes('card') ? 'server_side' : null,
     };
   }
@@ -1215,7 +1273,7 @@ export class FakeOdoo {
     const t = this.currentTx(o);
     const inv = this.invoices.get(o.invoiceRef);
     const attempt: OdooOrderAttempt | null = t ? {
-      attempt_key: t.attemptKey, method: t.method, state: t.state, reference: t.reference, expires_at: t.expiresAt, error: t.error, card_saved_needs_cvv: t.needsCvv,
+      attempt_key: t.attemptKey, method: t.method, state: t.state, reference: t.reference, expires_at: t.expiresAt, error: t.error, card_saved_needs_cvv: false,
       token_id: t.tokenId, booked: t.booked, started_at: t.startedAt,
     } : null;
     return {
@@ -1270,8 +1328,8 @@ export class FakeOdoo {
 
   private newTx(o: FakeOrder, key: string, method: CartMethod): FakeTx {
     const tx: FakeTx = {
-      id: ++this.seq.tx, attemptKey: key, method, state: 'draft', reference: null, expiresAt: null, error: null, needsCvv: false, tokenId: null, booked: false,
-      startedAt: isoSec(this.now()), threeDs: null, last4: null, brand: null, walletSubtype: null, lastPoll: null, late: false, awaitCron: false, refusing: false,
+      id: ++this.seq.tx, attemptKey: key, method, state: 'draft', reference: null, expiresAt: null, error: null, tokenId: null, booked: false,
+      startedAt: isoSec(this.now()), threeDs: null, walletSubtype: null, lastPoll: null, late: false, awaitCron: false, refusing: false,
     };
     o.txs.push(tx);
     return tx;
@@ -1292,13 +1350,6 @@ export class FakeOdoo {
     this.emitOrder(o, 'order.failed');
   }
 
-  private saveToken(o: FakeOrder, tx: FakeTx): void {
-    if (!tx.last4 || tx.tokenId) return;
-    const t: FakeToken = { tokenId: ++this.seq.token, customerRef: o.customerRef, brand: tx.brand, lastFour: tx.last4, active: true };
-    this.tokens.push(t);
-    tx.tokenId = t.tokenId;
-  }
-
   private initPayment(d: Record<string, unknown>, environment: Env): Envelope {
     const o = this.orderOf(String(d['ecms_order_ref']), environment);
     if (!o) return this.fail(404, 'order_not_found', environment);
@@ -1315,37 +1366,18 @@ export class FakeOdoo {
     }
     // phase 1: the draft transaction is committed before Fawry is called (two-phase)
     const tx = this.newTx(o, String(d['idempotency_key']), method);
-    // phase 2: «Fawry»
+    // phase 2: «Fawry» — a card is a token charge without a CVV, 3DS on (v1.3, §23.3)
     if (method === 'card' && token) {
       tx.tokenId = token.tokenId;
-      if (d['cvv'] === '000') {
+      if (token.charge === 'decline') {
         this.failTx(o, tx, 'error', 'declined');
         return this.fail(402, 'payment_declined', environment, { reason: 'declined' });
       }
-      this.book(o, tx);
-      return this.ok<OdooInitPaymentData>({ status: 'paid', order: this.orderWire(o) }, environment);
-    }
-    if (method === 'card') {
-      const card = d['card'] as Record<string, unknown>;
-      const number = String(card['number']);
-      tx.last4 = number.slice(-4);
-      tx.brand = brandOf(number);
-      this.cardSeen.push(tx.last4);
-      if (number === TEST_CARDS.declined) {
-        this.failTx(o, tx, 'error', 'declined');
-        return this.fail(402, 'payment_declined', environment, { reason: 'declined' });
-      }
-      if (number === TEST_CARDS.rejected) {
-        // refused at tokenization (Fawry never charged it)
-        this.failTx(o, tx, 'error', 'card_rejected');
-        return this.fail(402, 'payment_declined', environment, { reason: 'card_rejected' });
-      }
-      if (number === TEST_CARDS.frictionless) {
-        this.saveToken(o, tx); // F2: every successful card is saved
+      if (token.charge === 'frictionless') {
         this.book(o, tx);
         return this.ok<OdooInitPaymentData>({ status: 'paid', order: this.orderWire(o) }, environment);
       }
-      tx.threeDs = number === TEST_CARDS.tokenize3ds ? 'tokenize' : 'charge';
+      tx.threeDs = 'charge';
       this.makePending(o, tx);
       return this.ok<OdooInitPaymentData>({ status: 'redirect_3ds', order: this.orderWire(o), redirect_url: this.threeDsUrl(tx) }, environment);
     }
@@ -1480,7 +1512,7 @@ export class FakeOdoo {
 
   /* ---- what happens at Fawry and in Odoo (control endpoints) */
 
-  /** Fawry's 3DS page answered: approve → charge (and save the card) or, tokenize-3DS (F1), save it and ask for the CVV. */
+  /** Fawry's 3DS page of a token charge answered: approve → booked; decline → three_ds_failed. */
   threeDs(txId: number, approve: boolean): FakeOrder | null {
     const f = this.txById(txId);
     if (!f || f.tx.state !== 'pending' || !f.tx.threeDs) return f?.order ?? null;
@@ -1489,14 +1521,133 @@ export class FakeOdoo {
       this.failTx(o, tx, 'error', 'three_ds_failed');
       return o;
     }
-    this.saveToken(o, tx);
-    if (tx.threeDs === 'tokenize') {
-      tx.needsCvv = true;
-      this.failTx(o, tx, 'error', 'card_saved_needs_cvv');
-      return o;
-    }
     this.book(o, tx);
     return o;
+  }
+
+  /* ---- v1.3: the card by Fawry's plugin (§23) */
+
+  /** `start_card_tokenization` (§23.1): the checks, then a one-time session and the plugin URL. */
+  private startCardTokenization(d: Record<string, unknown>, environment: Env): Envelope {
+    try {
+      refField(d['ecms_order_ref'], 'ecms_order_ref');
+    } catch (e) {
+      if (e instanceof FieldError) return this.fail(400, 'invalid_field', environment, { field: e.field });
+      throw e;
+    }
+    const lang = reduceLang(d['lang']);
+    if (!lang) return this.fail(400, 'invalid_field', environment, { field: 'lang' });
+    if (this.dry(environment)) return this.fail(404, 'order_not_found', environment);
+    const o = this.orderOf(String(d['ecms_order_ref']), environment);
+    if (!o) return this.fail(404, 'order_not_found', environment);
+    if (o.state === 'paid' || this.unbooked(o)) return this.fail(409, 'order_paid', environment);
+    if (o.state === 'cancelled' || o.state === 'expired') return this.fail(409, 'order_closed', environment);
+    if (this.liveTx(o)) return this.fail(409, 'payment_in_progress', environment);
+    if (!this.cartMethodsOf(environment).includes('card')) return this.fail(400, 'method_unavailable', environment);
+    const u = d['return_url'];
+    if (typeof u !== 'string' || u.length > 2048 || /[\s\x00-\x1f]/.test(u) || !/^https?:\/\/[^/]+/i.test(u)) return this.fail(400, 'invalid_field', environment, { field: 'return_url' });
+    if (!this.returnUrlOk(u)) return this.fail(400, 'invalid_return_url', environment);
+    const customer = this.customers.get(o.customerRef);
+    if (!customer) return this.fail(404, 'order_not_found', environment);
+    const nonce = randomBytes(32).toString('base64url');
+    const now = this.now();
+    const session: FakeCardSession = {
+      nonceHash: sha256(nonce), orderRef: o.ref, customerRef: o.customerRef, customerProfileId: String(customer.partnerId), returnUrl: u, lang,
+      createdAt: now, expiresAt: now + CARD_SESSION_MS, state: 'open',
+    };
+    this.cardSessions.set(session.nonceHash, session);
+    const q = new URLSearchParams({ accNo: 'is0N+YQzlE4=', customerProfileId: session.customerProfileId, returnUrl: `${this.baseUrl}/ecms/fawry/card/return/${nonce}`, locale: lang });
+    const plugin_url = this.env.pluginUrl ?? `${this.baseUrl}/atfawry/plugin/card-token?${q.toString()}`;
+    return this.ok<OdooStartCardTokenizationData>({ plugin_url, expires_at: isoSec(session.expiresAt) }, environment);
+  }
+
+  /** The client's Return URL Pattern (matched from the start). */
+  private returnUrlOk(url: string): boolean {
+    const pattern = this.env.returnUrlPattern ? new RegExp(this.env.returnUrlPattern.startsWith('^') ? this.env.returnUrlPattern : `^(?:${this.env.returnUrlPattern})`) : null;
+    return !!pattern && pattern.test(url);
+  }
+
+  /**
+   * The fake Fawry's plugin submit (its page's form): a test card of PLUGIN_CARDS is tokenized (its token added to the
+   * customer profile's list; only the last four / first six digits and the brand are kept) or refused. Answers what the
+   * plugin then posts to `returnUrl` (§23 «After the card is added»); the card number goes nowhere else.
+   */
+  pluginSubmit(customerProfileId: string, number: string): { card: Record<string, unknown> | null; statusCode: number; statusDescription: string } | 'invalid' {
+    const n = number.replace(/[\s-]/g, '');
+    if (!/^[0-9]{13,19}$/.test(n) || !luhn(n)) return 'invalid';
+    const known = Object.prototype.hasOwnProperty.call(PLUGIN_CARDS, n) ? PLUGIN_CARDS[n] : { brand: fawryBrandOf(n), charge: 'three_ds' as const };
+    if (!known) return { card: null, statusCode: 9946, statusDescription: 'Card declined by the issuer bank' };
+    const t: FakeFawryToken = {
+      token: randomBytes(32).toString('hex'), customerProfileId, lastFour: n.slice(-4), firstSix: n.slice(0, 6), brand: known.brand, createdAt: this.now(), charge: known.charge,
+    };
+    this.fawryTokens.push(t);
+    return {
+      card: { token: t.token, creationDate: t.createdAt, lastFourDigits: t.lastFour, firstSixDigits: t.firstSix, brand: t.brand },
+      statusCode: 200, statusDescription: 'Operation done successfully',
+    };
+  }
+
+  /**
+   * Odoo's card return controller (§23.2): the session of the nonce (single use), Fawry's post read (`card` JSON,
+   * `card[token]` or `card.token`; `statusCode` from the form or the query), the token verified against the fake Fawry's
+   * list, the payment.token saved → the redirect to ECMS's card page; `{error}` = an unknown nonce (a plain error page).
+   */
+  cardReturn(nonce: string, form: URLSearchParams | Map<string, string>, query: URLSearchParams): { location: string } | { error: string } {
+    const s = this.cardSessions.get(sha256(nonce));
+    if (!s) return { error: 'unknown' };
+    const now = this.now();
+    const back = (q: Record<string, string>) => {
+      if (!this.returnUrlOk(s.returnUrl)) return { error: 'return_url' };
+      return { location: `${s.returnUrl}${s.returnUrl.includes('?') ? '&' : '?'}${new URLSearchParams(q).toString()}` };
+    };
+    if (s.state !== 'open' || now > s.expiresAt) {
+      if (s.state === 'open') s.state = 'expired';
+      return back({ card: 'failed', reason: 'session_expired' });
+    }
+    s.state = 'used';
+    const field = (k: string): string | null => (form.get(k) ?? null);
+    let card: Record<string, unknown> | null = null;
+    const raw = field('card');
+    if (raw) {
+      try {
+        const j = JSON.parse(raw) as unknown;
+        if (isObj(j)) card = j;
+      } catch {
+        card = null;
+      }
+    }
+    const token = (card && typeof card['token'] === 'string' ? card['token'] : null) ?? field('card[token]') ?? field('card.token');
+    const status = field('statusCode') ?? query.get('statusCode');
+    if (status !== null && status !== '200') return back({ card: 'failed', reason: 'declined' });
+    if (!token && status === null) return back({ card: 'failed', reason: 'cancelled' });
+    if (this.env.pluginVerify === 'down') return back({ card: 'failed', reason: 'provider_error' });
+    const listed = this.env.pluginVerify === 'unlisted' ? [] : this.fawryTokens.filter((t) => t.customerProfileId === s.customerProfileId);
+    const found = token ? listed.find((t) => t.token === token) : [...listed].reverse().find((t) => t.createdAt >= s.createdAt);
+    if (!found) return back({ card: 'failed', reason: 'unverified' });
+    let pt = this.tokens.find((t) => t.providerRef === found.token && t.customerRef === s.customerRef);
+    if (!pt) {
+      pt = { tokenId: ++this.seq.token, customerRef: s.customerRef, brand: brandOf(found.brand), lastFour: found.lastFour, active: true, providerRef: found.token, charge: found.charge };
+      this.tokens.push(pt);
+    }
+    pt.active = true;
+    return back({ card: 'added', token_id: String(pt.tokenId) });
+  }
+
+  /** The sessions without their nonce (GET /__card_sessions). */
+  cardSessionList(): Record<string, unknown>[] {
+    return [...this.cardSessions.values()].map((x) => ({ orderRef: x.orderRef, customerProfileId: x.customerProfileId, returnUrl: x.returnUrl, lang: x.lang, state: x.state, expiresAt: isoSec(x.expiresAt) }));
+  }
+
+  /** Tests: a saved card added as through the plugin (the token at the fake Fawry and the payment.token). */
+  addSavedCard(customerRef: string, number = '4000000000000002'): FakeToken {
+    const c = this.customers.get(customerRef);
+    if (!c) throw new Error(`unknown customer ${customerRef}`);
+    const r = this.pluginSubmit(String(c.partnerId), number);
+    if (r === 'invalid' || !r.card) throw new Error('the plugin refused the test card');
+    const f = this.fawryTokens.at(-1)!;
+    const pt: FakeToken = { tokenId: ++this.seq.token, customerRef, brand: brandOf(f.brand), lastFour: f.lastFour, active: true, providerRef: f.token, charge: f.charge };
+    this.tokens.push(pt);
+    return pt;
   }
 
   private mustOrder(ref: string): FakeOrder {
@@ -1610,7 +1761,7 @@ export class FakeOdoo {
   orderList(): Record<string, unknown>[] {
     return [...this.orders.values()].map((o) => ({
       ...this.orderWire(o), customerRef: o.customerRef, returnUrl: o.returnUrl,
-      txs: o.txs.map((t) => ({ id: t.id, attemptKey: t.attemptKey, method: t.method, state: t.state, reference: t.reference, error: t.error, needsCvv: t.needsCvv, tokenId: t.tokenId, booked: t.booked, late: t.late })),
+      txs: o.txs.map((t) => ({ id: t.id, attemptKey: t.attemptKey, method: t.method, state: t.state, reference: t.reference, error: t.error, tokenId: t.tokenId, booked: t.booked, late: t.late })),
     }));
   }
 
@@ -1869,6 +2020,49 @@ function threeDsPage(txId: number): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Fawry 3D Secure</title></head><body><h1>3D Secure</h1>${form('approve', 'Approve')}${form('decline', 'Decline')}</body></html>`;
 }
 
+const esc = (v: string): string => v.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+
+/**
+ * The fake Fawry's Web Client Card Tokenization plugin page (§23): a card number (the only place a test card is typed),
+ * «Add card» (POSTs to the plugin itself) and «Cancel» (back to `returnUrl` with nothing). `error`: the number was not a
+ * valid card.
+ */
+function pluginPage(q: URLSearchParams, error = false): string {
+  const hidden = ['accNo', 'customerProfileId', 'returnUrl', 'locale'].map((k) => `<input type="hidden" name="${k}" value="${esc(q.get(k) ?? '')}">`).join('');
+  const ar = q.get('locale') === 'ar';
+  return `<!doctype html><html lang="${ar ? 'ar' : 'en'}" dir="${ar ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><title>FawryPay — Add card</title></head><body>`
+    + `<h1>FawryPay</h1><form method="post" action="/atfawry/plugin/card-token">${hidden}`
+    + `<label for="n">Card number</label><input id="n" name="cardNumber" inputmode="numeric" autocomplete="cc-number" data-testid="fawry-plugin-number">`
+    + `<label for="e">MM/YY</label><input id="e" name="expiry" data-testid="fawry-plugin-expiry"><label for="c">CVV</label><input id="c" name="cvv" data-testid="fawry-plugin-cvv">`
+    + (error ? '<p role="alert" data-testid="fawry-plugin-error">Invalid card number</p>' : '')
+    + `<button type="submit" data-testid="fawry-plugin-add">Add card</button></form>`
+    + `<a href="${esc(q.get('returnUrl') ?? '')}" data-testid="fawry-plugin-cancel">Cancel</a></body></html>`;
+}
+
+/** What the plugin sends the browser on with: an auto-submitted multipart form-data POST to `returnUrl` (Fawry's way). */
+function pluginReturnPage(returnUrl: string, fields: Record<string, string>): string {
+  const inputs = Object.entries(fields).map(([k, v]) => `<input type="hidden" name="${esc(k)}" value="${esc(v)}">`).join('');
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>FawryPay</title></head><body>`
+    + `<form id="back" method="post" action="${esc(returnUrl)}" enctype="multipart/form-data">${inputs}<button type="submit" data-testid="fawry-plugin-continue">Continue</button></form>`
+    + `<script>document.getElementById('back').submit()</script></body></html>`;
+}
+
+/** A multipart/form-data body's text fields (enough for the plugin's post: no files). */
+export function parseMultipart(body: string, contentType: string): Map<string, string> {
+  const out = new Map<string, string>();
+  const m = /boundary=(?:"([^"]+)"|([^;]+))/i.exec(contentType);
+  const boundary = m?.[1] ?? m?.[2];
+  if (!boundary) return out;
+  for (const part of body.split(`--${boundary.trim()}`)) {
+    const sep = part.indexOf('\r\n\r\n');
+    if (sep < 0) continue;
+    const name = /name="([^"]*)"/i.exec(part.slice(0, sep))?.[1];
+    if (name === undefined) continue;
+    out.set(name, part.slice(sep + 4).replace(/\r\n$/, ''));
+  }
+  return out;
+}
+
 function send(res: ServerResponse, status: number, body: unknown): void {
   const text = typeof body === 'string' ? body : JSON.stringify(body);
   res.writeHead(status, { 'content-type': typeof body === 'string' ? 'text/plain' : 'application/json', 'content-length': Buffer.byteLength(text) });
@@ -1948,6 +2142,33 @@ export function startFakeOdooServer(port: number, fake: FakeOdoo = new FakeOdoo(
             return res.end();
           }
           return sendHtml(res, 200, '<!doctype html><title>Fawry</title><p>Done.</p>');
+        }
+        /* ---- v1.3: the fake Fawry's plugin and Odoo's card return (§23) */
+        if (req.method === 'GET' && path === '/__card_sessions') return send(res, 200, fake.cardSessionList());
+        if (path === '/atfawry/plugin/card-token') {
+          if (req.method === 'GET') return sendHtml(res, 200, pluginPage(url.searchParams));
+          const form = new URLSearchParams(await readBody(req));
+          const returnUrl = form.get('returnUrl') ?? '';
+          const r = fake.pluginSubmit(form.get('customerProfileId') ?? '', form.get('cardNumber') ?? '');
+          if (r === 'invalid' || !/^https?:\/\//.test(returnUrl)) return sendHtml(res, 200, pluginPage(form, true));
+          return sendHtml(res, 200, pluginReturnPage(returnUrl, {
+            ...(r.card ? { card: JSON.stringify(r.card) } : {}), statusCode: String(r.statusCode), statusDescription: r.statusDescription,
+          }));
+        }
+        const cardReturn = /^\/ecms\/fawry\/card\/return\/([A-Za-z0-9_-]{1,128})$/.exec(path);
+        if (cardReturn && (req.method === 'GET' || req.method === 'POST')) {
+          let form: URLSearchParams | Map<string, string> = new URLSearchParams();
+          if (req.method === 'POST') {
+            const type = String(req.headers['content-type'] ?? '');
+            const text = await readBody(req);
+            form = /multipart\/form-data/i.test(type) ? parseMultipart(text, type) : new URLSearchParams(text);
+          }
+          const r = fake.cardReturn(cardReturn[1]!, form, url.searchParams);
+          if ('location' in r) {
+            res.writeHead(303, { location: r.location, 'content-length': 0 });
+            return res.end();
+          }
+          return sendHtml(res, 404, '<!doctype html><title>Odoo</title><h1>404: Not Found</h1>');
         }
         if (req.method === 'POST' && path === '/__fawry/kiosk') return send(res, 200, fake.orderWire(fake.kioskPay(String((await json<{ reference: string }>(req)).reference))));
         if (req.method === 'POST' && path === '/__fawry/wallet') {
