@@ -501,6 +501,9 @@
       "too_many_attempts": "Too many payment attempts. Try again in an hour.",
       "order_not_found": "Order not found",
       "cart_mode_off": "This payment flow is not available right now."
+    },
+    "change": {
+      "message": "The current payment order will be cancelled and a new one created for the “{{period}}” period. Do you want to continue?"
     }
   }
 }

@@ -124,10 +124,20 @@ export class SubscriptionActions {
   /**
    * Cart mode «الاستمرار إلى الدفع»: the details first when the form is open (one press saves them), then the order for
    * the period (POST orders, run now), then its method list `/subscription/checkout/<ref>` — inside ECMS, never Odoo.
+   * Another period than the open order's (`replaces`) asks first: the API cancels that order and creates the new one.
    */
-  async continueToPayment(period: SaasPeriod, form: BillingDetailsForm | null): Promise<void> {
+  async continueToPayment(period: SaasPeriod, form: BillingDetailsForm | null, opts: { replaces?: Pick<SaasOrderDto, 'period'> | null } = {}): Promise<void> {
     const req = form?.needsSave() ? form.request() : null;
     if (form?.needsSave() && !req) return;
+    // another period than the open order's: the API cancels that order (plan_change) and creates a new one
+    if (opts.replaces && opts.replaces.period !== period) {
+      const ok = await this.confirm.ask({
+        title: this.i18n.t('subscription.change.title'),
+        message: this.i18n.t('subscription.cart.change.message', { period: this.i18n.t(`subscription.periods.${period}`) }),
+        confirmText: this.i18n.t('subscription.change.confirm'), icon: 'repeat',
+      });
+      if (!ok) return;
+    }
     await this.billing.run('checkout', async () => {
       if (req && form) {
         try {

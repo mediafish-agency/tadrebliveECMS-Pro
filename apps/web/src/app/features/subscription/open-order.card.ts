@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiIcon } from '@taiga-ui/core';
 import { TuiBadge, TuiButtonLoading, TuiStatus } from '@taiga-ui/kit';
@@ -8,6 +8,7 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import { CopyButton } from '../../core/ui/copy-button';
 import { SAAS_VAT_PCT, SaasMoneyPipe } from './billing-money';
 import { CenterBillingStore } from './billing.store';
+import { checkoutOffer } from './billing.view';
 import { groupReference } from './open-invoice.card';
 import { SubscriptionActions } from './subscription.actions';
 import { attemptLive } from './cart/cart.view';
@@ -17,7 +18,8 @@ import { attemptLive } from './cart/cart.view';
  * amount VAT included, the period and the due date; with a live attempt «لديك عملية دفع قيد الانتظار» (its method, a
  * Pay-at-Fawry reference with its validity). «متابعة» opens the page where the order stands (the method list, the live
  * attempt's page, the CVV of a saved card); «تغيير طريقة الدفع» asks first when an attempt is live, resets it (Fawry
- * cancels it first) and opens the method list.
+ * cancels it first) and opens the method list; before any payment «تغيير دورة الدفع إلى …» opens the checkout for the
+ * other period (the API cancels this order and creates the new one).
  */
 @Component({
   selector: 'ecms-open-order-card',
@@ -96,6 +98,13 @@ import { attemptLive } from './cart/cart.view';
         </button>
       </div>
       <p class="secure"><tui-icon icon="@tui.shield-check" />{{ 'subscription.cart.checkout.secure' | transloco }}</p>
+      @if (changeable()) {
+        <div class="links">
+          <button type="button" class="link" (click)="changePeriod.emit()" [disabled]="!!store.busy()" [attr.data-testid]="TID.subscription.changePeriod">
+            <tui-icon icon="@tui.repeat" />{{ 'subscription.change.link' | transloco: { period: ('subscription.periods.' + otherPeriod() | transloco) } }}
+          </button>
+        </div>
+      }
     </section>
   `,
   styles: `
@@ -125,6 +134,16 @@ import { attemptLive } from './cart/cart.view';
     .actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--ecms-space-2); }
     .secure { display: flex; align-items: center; justify-content: flex-end; gap: var(--ecms-space-2); margin: 0; color: var(--ecms-text-2); font: var(--ecms-font-caption);
       tui-icon { font-size: 16px; color: var(--ecms-text-3); flex: none; } }
+    .links { display: flex; flex-wrap: wrap; gap: var(--ecms-space-2) var(--ecms-space-5); padding-block-start: var(--ecms-space-3); border-block-start: 1px solid var(--ecms-border); }
+    .link {
+      display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; cursor: pointer;
+      color: var(--ecms-link); font: inherit; position: relative;
+      tui-icon { font-size: 16px; }
+      &:hover { text-decoration: underline; }
+      &:disabled { color: var(--ecms-text-3); cursor: default; text-decoration: none; }
+      &:focus-visible { outline: 2px solid var(--ecms-focus); outline-offset: 2px; border-radius: 4px; }
+      &::after { content: ''; position: absolute; inset: 50% auto auto 50%; inline-size: max(100%, 44px); block-size: 44px; transform: translate(-50%, -50%); }
+    }
     @media (max-width: 599.98px) {
       .actions { flex-direction: column-reverse; align-items: stretch; }
       .actions > * { inline-size: 100%; }
@@ -141,6 +160,8 @@ export class OpenOrderCard {
 
   readonly order = input.required<SaasOrderDto>();
   readonly billing = input.required<SaasCenterBillingView>();
+  /** «تغيير دورة الدفع إلى …» was pressed (the page shows the checkout for the other period) */
+  readonly changePeriod = output<void>();
 
   protected readonly live = computed(() => attemptLive(this.order()));
   protected readonly method = computed(() => this.order().attempt?.method ?? this.order().method);
@@ -153,4 +174,16 @@ export class OpenOrderCard {
     return this.order().kind === 'renewal' ? 'subscription.cart.openOrder.titleRenewal' : 'subscription.cart.openOrder.title';
   });
   protected readonly grouped = groupReference;
+  /**
+   * The period may change before payment (the API cancels the order and creates one for the other period): a first or
+   * reactivation order, nothing attempted live, and both periods offered.
+   */
+  protected readonly changeable = computed(() => {
+    const o = this.order();
+    const b = this.billing();
+    const offer = checkoutOffer(b);
+    return (o.kind === 'initial' || o.kind === 'reactivation') && (o.state === 'draft' || o.state === 'awaiting_payment') && !o.paymentInProgress
+      && b.checkout.periods.length > 1 && (offer.available || offer.blockedBy === 'order_open');
+  });
+  protected readonly otherPeriod = computed(() => (this.order().period === 'month' ? 'year' : 'month'));
 }

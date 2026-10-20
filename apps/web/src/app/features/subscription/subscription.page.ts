@@ -170,7 +170,10 @@ import { SUBSCRIPTION_STATE_TONE, type SubscriptionFacts, canSubscribe, subscrip
                                               (reload)="billing.reload()" />
                       @if (changing()) { <ecms-checkout-card class="enter" [view]="v" [billing]="b" [replaces]="b.openInvoice" /> }
                     }
-                    @case ('order') { <ecms-open-order-card [order]="openOrder(b)!" [billing]="b" /> }
+                    @case ('order') {
+                      <ecms-open-order-card [order]="openOrder(b)!" [billing]="b" (changePeriod)="changing.set(true)" />
+                      @if (changing()) { <ecms-checkout-card class="enter" [view]="v" [billing]="b" [replaces]="openOrder(b)" /> }
+                    }
                     @case ('blocked') {
                       <section class="card blocked" [attr.data-testid]="TID.subscription.blocked" [attr.data-block]="offer(b).blockedBy">
                         <header class="section-header">
@@ -387,10 +390,11 @@ export class SubscriptionPage {
     effect(() => {
       if (this.billingOn()) untracked(() => void this.billing.reload());
     });
-    // the open invoice changed (a new checkout, a payment): the period-change panel closes
+    // the open invoice / order changed (a new checkout, a payment): the period-change panel closes
     let openRef: string | null = null;
     effect(() => {
-      const ref = this.billing.view()?.openInvoice?.ref ?? null;
+      const b = this.billing.view();
+      const ref = b?.openInvoice?.ref ?? liveOrder(b)?.ref ?? null;
       untracked(() => {
         if (ref === openRef) return;
         openRef = ref;

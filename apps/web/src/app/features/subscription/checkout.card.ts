@@ -154,8 +154,8 @@ export class CheckoutCard {
 
   readonly view = input.required<CenterSubscriptionView>();
   readonly billing = input.required<SaasCenterBillingView>();
-  /** the open invoice this checkout would replace (a period change before payment) */
-  readonly replaces = input<SaasInvoiceDto | null>(null);
+  /** the open invoice (or, in cart mode, the open order) this checkout would replace (a period change before payment) */
+  readonly replaces = input<Pick<SaasInvoiceDto, 'period'> | null>(null);
 
   private readonly form = viewChild(BillingDetailsForm);
   readonly period = new FormControl<SaasPeriod | null>(null);
@@ -196,7 +196,7 @@ export class CheckoutCard {
   protected subscribe(): void {
     const p = this.period.value;
     if (!p) return;
-    if (this.cart()) void this.actions.continueToPayment(p, this.form() ?? null);
-    else void this.actions.subscribe(p, this.form() ?? null, { replaces: this.replaces() });
+    if (this.cart()) void this.actions.continueToPayment(p, this.form() ?? null, { replaces: this.replaces() });
+    else void this.actions.subscribe(p, this.form() ?? null, { replaces: this.replaces() as SaasInvoiceDto | null });
   }
 }
