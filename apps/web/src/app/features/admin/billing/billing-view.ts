@@ -5,8 +5,8 @@
  * again; this only keeps the console from offering what would be refused. Unit-tested in billing-view.spec.ts.
  */
 import {
-  SAAS_ADMIN_INVOICE_ACTIONS, SAAS_ADMIN_ORDER_ACTIONS, SAAS_LATE_APPLY_BLOCKS, SAAS_MODE_SWITCH_ERROR, SAAS_MODE_SWITCH_REFUSALS, SAAS_ORDER_RECONCILE_FINDINGS,
-  SAAS_READINESS_KEYS, SAAS_RECONCILE_MISMATCHES, addDays,
+  SAAS_ADMIN_INVOICE_ACTIONS, SAAS_ADMIN_ORDER_ACTIONS, SAAS_CLOSE_MISSING_REFUSALS, SAAS_LATE_APPLY_BLOCKS, SAAS_MODE_SWITCH_ERROR, SAAS_MODE_SWITCH_REFUSALS,
+  SAAS_ORDER_RECONCILE_FINDINGS, SAAS_READINESS_KEYS, SAAS_RECONCILE_MISMATCHES, addDays,
   type ApiError, type SaasAdminInvoiceAction, type SaasAdminOrderAction, type SaasAgingBucket, type SaasBillingReadiness, type SaasInvoiceAdminDto,
   type SaasLateApplyBlock, type SaasModeSwitchRefusal, type SaasOrderAdminDto, type SaasReadinessKey, type SaasRevenueRow,
 } from '@ecms/shared';
@@ -21,7 +21,7 @@ export interface InvoiceActionOption {
 }
 
 const ICONS: Record<SaasAdminInvoiceAction, string> = {
-  resync: 'refresh-cw', 'refresh-link': 'link', 'cancel-reference': 'ticket-x', cancel: 'circle-x', credit: 'receipt-text',
+  resync: 'refresh-cw', 'refresh-link': 'link', 'cancel-reference': 'ticket-x', cancel: 'circle-x', credit: 'receipt-text', 'close-missing': 'file-x',
 };
 
 /**
@@ -31,6 +31,8 @@ const ICONS: Record<SaasAdminInvoiceAction, string> = {
  *  - cancel-reference             an open invoice with a pending payment (Pay-at-Fawry reference, wallet, 3DS)
  *  - cancel                       pending / open without a pending payment (paid → credit instead; a reference first)
  *  - credit («إشعار دائن»)        posted in Odoo and open or paid (on a paid one the refund itself stays manual)
+ *  - close-missing («إغلاق محليًا») shown for a live invoice only (pending / open): closes it in ECMS when Odoo no longer
+ *                                 has it — the API asks Odoo first and refuses otherwise (SAAS_CLOSE_MISSING_REFUSALS)
  * A MIRROR invoice (cart payments: written paid for an order, `orderId` set) has no pay link and no reference of its
  * own: refresh-link and cancel-reference are not offered at all (B4 refuses them: `order_mirror`).
  */
@@ -45,12 +47,19 @@ export function invoiceActions(
     'cancel-reference': inv.state !== 'open' ? 'notOpen' : inv.pendingReference ? null : 'noReference',
     cancel: inv.state === 'paid' ? 'paid' : voided ? 'void' : inv.pendingReference ? 'paymentPending' : null,
     credit: voided ? 'void' : inv.state === 'pending' || !inv.odooMoveId ? 'notPosted' : null,
+    'close-missing': null,
   };
   const mirror = !!inv.orderId;
+  const live = inv.state === 'pending' || inv.state === 'open';
   const order: SaasAdminInvoiceAction[] = mirror ? ['resync', 'cancel', 'credit'] : ['resync', 'refresh-link', 'cancel-reference', 'cancel', 'credit'];
+  if (live) order.push('close-missing');
   return order.filter((a) => (SAAS_ADMIN_INVOICE_ACTIONS as readonly string[]).includes(a))
-    .map((action) => ({ action, icon: ICONS[action], danger: action === 'cancel' || action === 'credit', disabledWhy: why[action] }));
+    .map((action) => ({ action, icon: ICONS[action], danger: DESTRUCTIVE.has(action), disabledWhy: why[action] }));
 }
+
+/** The actions whose dialog confirms in red. */
+const DESTRUCTIVE: ReadonlySet<SaasAdminInvoiceAction> = new Set<SaasAdminInvoiceAction>(['cancel', 'credit', 'close-missing']);
+export const invoiceActionDanger = (a: SaasAdminInvoiceAction): boolean => DESTRUCTIVE.has(a);
 
 /* ------------------------------------------------------------------ orders (cart payments, W2) */
 
@@ -233,6 +242,8 @@ const KNOWN: ReadonlySet<string> = new Set([
   'invoice_not_found', 'billing_unavailable', 'checkout_blocked', 'readiness_failed', 'owner_only', 'details_required', 'forbidden',
   // cart payments (W2): the order actions and the mode switch
   'order_not_found', 'order_state_conflict', 'payment_in_progress', SAAS_MODE_SWITCH_ERROR,
+  // «إغلاق محليًا» refused (details.why)
+  'invoice_close_refused',
 ]);
 
 /**
@@ -251,6 +262,9 @@ export function billingAdminErrorKey(err: unknown): string | null {
   if (code === 'invoice_state_conflict' && why === 'order_mirror') return 'platform.billing.errors.order_mirror';
   if (code === 'order_state_conflict' && isLateApplyBlock(why)) return `platform.billing.orders.why.late.${why}`;
   if (code === 'order_state_conflict' && why === 'no_attempt') return 'platform.billing.orders.why.noAttempt';
+  if (code === 'invoice_close_refused') {
+    return (SAAS_CLOSE_MISSING_REFUSALS as readonly unknown[]).includes(why) ? `platform.billing.errors.closeMissing.${why as string}` : 'platform.billing.errors.invoice_close_refused';
+  }
   if (code === SAAS_MODE_SWITCH_ERROR) {
     return (SAAS_MODE_SWITCH_REFUSALS as readonly unknown[]).includes(why) ? `platform.settings.billing.mode.refused.${why as string}` : 'platform.billing.errors.billing_unavailable';
   }

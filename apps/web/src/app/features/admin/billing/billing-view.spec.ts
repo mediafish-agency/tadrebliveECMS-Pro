@@ -19,12 +19,25 @@ describe('invoiceActions: what the console offers on an invoice (saas-invoice:ma
     expect(invoiceActions(inv(), (p) => p === 'saas-invoice:read')).toEqual([]);
     const can = (role: (typeof PLATFORM_ROLES)[number]) => platformNavCan({ id: 1, roles: [role], perms: [...platformPermsFor(role)], isOwner: role === 'owner' } as never);
     expect(invoiceActions(inv(), can('support'))).toEqual([]);
-    expect(invoiceActions(inv(), can('accounting')).map((a) => a.action)).toEqual(['resync', 'refresh-link', 'cancel-reference', 'cancel', 'credit']);
-    expect(invoiceActions(inv(), can('owner'))).toHaveLength(5);
+    expect(invoiceActions(inv(), can('accounting')).map((a) => a.action)).toEqual(['resync', 'refresh-link', 'cancel-reference', 'cancel', 'credit', 'close-missing']);
+    expect(invoiceActions(inv(), can('owner'))).toHaveLength(6);
   });
 
   it('an open invoice: everything but cancel-reference (no payment pending)', () => {
-    expect(keyed(invoiceActions(inv(), all))).toEqual({ resync: null, 'refresh-link': null, 'cancel-reference': 'noReference', cancel: null, credit: null });
+    expect(keyed(invoiceActions(inv(), all))).toEqual({ resync: null, 'refresh-link': null, 'cancel-reference': 'noReference', cancel: null, credit: null, 'close-missing': null });
+  });
+
+  it('«إغلاق محليًا» is shown for a live invoice only (pending / open), always enabled — the API asks mediafish first', () => {
+    for (const state of ['pending', 'open'] as const) {
+      expect(keyed(invoiceActions(inv({ state, odooMoveId: state === 'pending' ? null : 17 }), all)), state).toMatchObject({ 'close-missing': null });
+    }
+    // a pending reference does not hide it: mediafish has no invoice to pay any more
+    expect(keyed(invoiceActions(inv({ pendingReference: { method: 'pay_at_fawry', reference: '987654321', expiresAt: null } }), all))).toMatchObject({ 'close-missing': null });
+    for (const state of ['paid', 'cancelled', 'credited', 'failed'] as const) {
+      expect(invoiceActions(inv({ state }), all).map((a) => a.action), state).not.toContain('close-missing');
+    }
+    expect(invoiceActions(inv({ state: 'paid', orderId: 7 }), all).map((a) => a.action)).not.toContain('close-missing');
+    expect(invoiceActions(inv(), all).find((a) => a.action === 'close-missing')).toMatchObject({ icon: 'file-x', danger: true });
   });
 
   it('a pending Pay-at-Fawry reference: cancel the reference first, the invoice cannot be cancelled meanwhile', () => {
@@ -40,8 +53,8 @@ describe('invoiceActions: what the console offers on an invoice (saas-invoice:ma
     expect(keyed(invoiceActions(inv({ state: 'pending', odooMoveId: null }), all))).toMatchObject({ cancel: null, credit: 'notPosted', 'refresh-link': 'notOpen' });
   });
 
-  it('cancel and credit are the destructive ones', () => {
-    expect(invoiceActions(inv(), all).filter((a) => a.danger).map((a) => a.action)).toEqual(['cancel', 'credit']);
+  it('cancel, credit and close-missing are the destructive ones', () => {
+    expect(invoiceActions(inv(), all).filter((a) => a.danger).map((a) => a.action)).toEqual(['cancel', 'credit', 'close-missing']);
   });
 });
 
@@ -137,6 +150,14 @@ describe('billingAdminErrorKey: B1\'s refusals in the console\'s words', () => {
     expect(billingAdminErrorKey(err(403, 'owner_only'))).toBe('platform.billing.errors.owner_only');
   });
 
+  it('«إغلاق محليًا» refused (409 invoice_close_refused): each why in words; an unknown why: the fixed text', () => {
+    for (const why of ['not_live', 'environment', 'in_odoo', 'unreachable', 'odoo_error', 'dry_run', 'busy', 'changed']) {
+      expect(billingAdminErrorKey(err(409, 'invoice_close_refused', { why }))).toBe(`platform.billing.errors.closeMissing.${why}`);
+    }
+    expect(billingAdminErrorKey(err(409, 'invoice_close_refused', { why: 'other' }))).toBe('platform.billing.errors.invoice_close_refused');
+    expect(billingAdminErrorKey(err(409, 'invoice_close_refused'))).toBe('platform.billing.errors.invoice_close_refused');
+  });
+
   it('anything else: the API\'s own message (null); no answer: the network', () => {
     expect(billingAdminErrorKey(err(500, 'internal'))).toBeNull();
     expect(billingAdminErrorKey(new HttpErrorResponse({ status: 0 }))).toBe('platform.billing.errors.network');
@@ -170,7 +191,9 @@ describe('the console menu «الفواتير» (saas-invoice:read)', () => {
 
 describe('the console\'s words exist in both languages (platform scope)', () => {
   it('every readiness item, reconciliation finding, action and its hints, refusal, issue block', async () => {
-    const { SAAS_READINESS_KEYS, SAAS_RECONCILE_MISMATCHES, SAAS_ADMIN_INVOICE_ACTIONS, SAAS_CHECKOUT_BLOCKS, SAAS_AGING_BUCKETS, SAAS_BILLING_OP_STATES } = await import('@ecms/shared');
+    const {
+      SAAS_READINESS_KEYS, SAAS_RECONCILE_MISMATCHES, SAAS_ADMIN_INVOICE_ACTIONS, SAAS_CHECKOUT_BLOCKS, SAAS_AGING_BUCKETS, SAAS_BILLING_OP_STATES, SAAS_CLOSE_MISSING_REFUSALS,
+    } = await import('@ecms/shared');
     const get = (o: unknown, path: string) => path.split('.').reduce<unknown>((x, k) => (x && typeof x === 'object' ? (x as Record<string, unknown>)[k] : undefined), o);
     const keys = [
       ...SAAS_READINESS_KEYS.map((k) => `billing.readiness.items.${k}`), ...SAAS_RECONCILE_MISMATCHES.map((k) => `billing.reconcile.kinds.${k}`),
@@ -178,6 +201,9 @@ describe('the console\'s words exist in both languages (platform scope)', () => 
       ...SAAS_CHECKOUT_BLOCKS.map((b) => `billing.errors.blocked.${b}`), ...SAAS_AGING_BUCKETS.map((b) => `billing.aging.buckets.${b}`),
       ...SAAS_BILLING_OP_STATES.map((s) => `billing.opStates.${s}`),
       ...['notOpen', 'noReference', 'paid', 'void', 'paymentPending', 'notPosted'].map((w) => `billing.why.${w}`),
+      // «إغلاق محليًا»: the dialog's note, the toast, every refusal
+      'billing.actions.close-missingCheck', 'billing.actions.closedLocally', 'billing.errors.invoice_close_refused',
+      ...SAAS_CLOSE_MISSING_REFUSALS.map((w) => `billing.errors.closeMissing.${w}`),
       'settings.sections.billing', 'settings.hints.billing', 'subscription.refused.payment_pending', 'subscription.refused.renewal_same_plan',
     ];
     for (const lang of ['ar', 'en']) {
@@ -197,7 +223,7 @@ describe('cart payments: mirror invoices and the order actions', () => {
 
   it('a mirror invoice (written for a paid order) offers no refresh-link / cancel-reference', () => {
     expect(invoiceActions(inv({ state: 'paid', orderId: 7 }), all).map((a) => a.action)).toEqual(['resync', 'cancel', 'credit']);
-    expect(invoiceActions(inv({ orderId: null }), all).map((a) => a.action)).toEqual(['resync', 'refresh-link', 'cancel-reference', 'cancel', 'credit']);
+    expect(invoiceActions(inv({ orderId: null }), all).map((a) => a.action)).toEqual(['resync', 'refresh-link', 'cancel-reference', 'cancel', 'credit', 'close-missing']);
   });
 
   it('nothing without saas-invoice:manage; the late payment only on money that came after a void', () => {

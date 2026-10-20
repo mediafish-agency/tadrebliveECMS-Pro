@@ -961,9 +961,14 @@
       "cancel-referenceShort": "Cancel the pending reference",
       "cancelShort": "Cancel an unpaid invoice",
       "creditShort": "A credit note for part or all of it",
+      "close-missing": "Close locally",
+      "close-missingHint": "This invoice no longer exists in mediafish. This action closes it in ECMS only and sends no request to mediafish. Invoice:",
+      "close-missingShort": "Close an invoice that no longer exists in mediafish",
+      "close-missingCheck": "Before closing, ECMS looks the invoice up in mediafish (a read only: nothing changes there); if it is still there, the action is refused and nothing changes. Once closed, the invoice's pending calls stop, its “Missing in mediafish” alert is closed, and the center can pay again.",
       "creditPaidNote": "The invoice is paid: the money stays as the center's credit in mediafish and must be refunded by hand in mediafish or Fawry.",
       "queued": "The request went to mediafish; the invoice updates when mediafish answers.",
-      "done": "Done"
+      "done": "Done",
+      "closedLocally": "The invoice was closed in ECMS"
     },
     "why": {
       "notOpen": "Only for invoices that are due",
@@ -1165,7 +1170,18 @@
       "order_state_conflict": "The order changed meanwhile. Please reload the page.",
       "payment_in_progress": "A payment is being checked on this order. Cancel the payment attempt first.",
       "order_mirror": "This invoice was written when a subscription order was paid; it has no pay link or reference of its own.",
-      "mode_switch_refused": "The payment mode could not be changed."
+      "mode_switch_refused": "The payment mode could not be changed.",
+      "invoice_close_refused": "The invoice was not closed: it could not be confirmed that it no longer exists in mediafish. Nothing changed.",
+      "closeMissing": {
+        "not_live": "Only an open or issuing invoice can be closed locally. Nothing changed.",
+        "environment": "The invoice belongs to another mediafish environment than the current one, so it cannot be checked. Nothing changed.",
+        "in_odoo": "The invoice still exists in mediafish, so it is not closed locally. Use “Resync” or “Cancel invoice” instead.",
+        "unreachable": "mediafish did not answer, so the invoice was not closed. Try again in a few minutes.",
+        "odoo_error": "mediafish answered with another error, so the invoice was not closed. Check the connection test, then try again.",
+        "dry_run": "mediafish answered in dry-run mode (no sandbox company); that answer does not prove the invoice is gone. Nothing changed.",
+        "busy": "A request to mediafish is being sent for this invoice right now. Try again in a minute.",
+        "changed": "The invoice changed while it was being checked. Reload the page and try again."
+      }
     },
     "orders": {
       "order": "Order",

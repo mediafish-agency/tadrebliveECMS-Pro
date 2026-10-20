@@ -12,7 +12,7 @@ import { SaasMoneyPipe } from '../../subscription/billing-money';
 import { ADMIN_TID } from '../admin-tid';
 import { PLATFORM_SCOPE } from '../platform-api';
 import { BillingApi } from './billing-api';
-import { billingAdminErrorKey, creditAmountError, creditCapped, creditCeiling } from './billing-view';
+import { billingAdminErrorKey, creditAmountError, creditCapped, creditCeiling, invoiceActionDanger } from './billing-view';
 
 export interface InvoiceActionData {
   action: SaasAdminInvoiceAction;
@@ -27,8 +27,9 @@ export const BILLING_REASON_MAX = 500;
  * One console action on an invoice (POST API.platform.billing.invoiceAction; `saas-invoice:manage`): what it does, the
  * required reason «سبب الإجراء» (platform_audit and the subscription's timeline) and, for «إشعار دائن», the gross
  * amount (empty = everything not credited yet; once money was received on an open invoice, at most — and by default —
- * the residual). Sends the request itself (busy while Odoo answers) and closes with the
- * detail the API answered; a refusal stays in the dialog in the console's words.
+ * the residual). «إغلاق محليًا» (close-missing) says what the check does (a read of Odoo only) and what closing changes.
+ * Sends the request itself (busy while Odoo answers) and closes with the detail the API answered; a refusal stays in
+ * the dialog in the console's words.
  */
 @Component({
   selector: 'ecms-invoice-action-dialog',
@@ -41,6 +42,9 @@ export const BILLING_REASON_MAX = 500;
         {{ 'platform.billing.actions.' + d.action + 'Hint' | transloco }}
         <bdi dir="ltr" class="num">{{ d.invoice.number }}</bdi> · <bdi>{{ d.invoice.tenantName }}</bdi>
       </p>
+      @if (d.action === 'close-missing') {
+        <div class="notice warn" [attr.data-testid]="TID.invoiceCloseNote"><tui-icon icon="@tui.shield-check" /><span>{{ 'platform.billing.actions.close-missingCheck' | transloco }}</span></div>
+      }
       @if (d.action === 'credit') {
         <div class="field">
           <tui-textfield>
@@ -67,7 +71,7 @@ export const BILLING_REASON_MAX = 500;
         @if (form.controls.reason.touched && form.controls.reason.invalid) { <tui-error [error]="'platform.billing.fields.reasonRequired' | transloco" /> }
       </div>
       @if (refusal(); as r) {
-        <div class="notice bad" role="alert"><tui-icon icon="@tui.circle-alert" /><span>{{ r }}</span></div>
+        <div class="notice bad" role="alert" [attr.data-testid]="TID.invoiceRefusal"><tui-icon icon="@tui.circle-alert" /><span>{{ r }}</span></div>
       }
       <div class="dialog-actions">
         <button tuiButton type="button" appearance="secondary" (click)="ctx.dismiss()" [disabled]="busy()">{{ 'common.cancel' | transloco }}</button>
@@ -96,7 +100,7 @@ export class InvoiceActionDialog {
   protected readonly reasonMax = BILLING_REASON_MAX;
   protected readonly capped = creditCapped(this.d.invoice, this.d.received ?? 0);
   protected readonly ceiling = creditCeiling(this.d.invoice, this.d.received ?? 0);
-  protected readonly danger = this.d.action === 'cancel' || this.d.action === 'credit';
+  protected readonly danger = invoiceActionDanger(this.d.action);
   protected readonly busy = signal(false);
   protected readonly refusal = signal<string | null>(null);
 
