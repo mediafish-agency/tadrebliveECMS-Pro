@@ -58,8 +58,8 @@
 
 لا نبيع البيانات الشخصية. نشاركها فقط مع مقدمي خدمات يعالجونها لحسابنا:
 - **الاستضافة:** [مزود الاستضافة] في [المنطقة — يحددها المالك].
-- **إرسال رموز التأكيد:** نظام Odoo لدى الشركة، عبر مزود الرسائل النصية [—] وواتساب (Meta). يُرسل إليهم رقم المحمول والرمز لحظة الإرسال فقط.
-- **الدفع والفوترة:** فوري (Fawry) لتحصيل المدفوعات، ونظام Odoo لدى الشركة لإصدار الفواتير.
+- **إرسال رموز التأكيد:** نظام mediafish لدى الشركة، عبر مزود الرسائل النصية [—] وواتساب (Meta). يُرسل إليهم رقم المحمول والرمز لحظة الإرسال فقط.
+- **الدفع والفوترة:** فوري (Fawry) لتحصيل المدفوعات، ونظام mediafish لدى الشركة لإصدار الفواتير.
 - **قياس الاستخدام والإعلانات (بموافقتك فقط):** Google Analytics وMeta، ونرسل إليهما الأحداث من خوادمنا؛ لا يعمل أي برنامج من Google أو Meta على صفحاتنا.
 - **الجهات الرسمية** عند طلب قانوني ملزم.
 
@@ -151,8 +151,8 @@ We never ask for payment card details; payments happen on Fawry’s secure page.
 
 We do not sell personal data. We share it only with service providers that process it for us:
 - **Hosting:** [hosting provider] in [region — to be set by the owner].
-- **Confirmation codes:** the Company’s Odoo system, through the SMS provider [—] and WhatsApp (Meta). They receive the mobile number and the code at the moment of sending only.
-- **Payment and invoicing:** Fawry to collect payments, and the Company’s Odoo system to issue invoices.
+- **Confirmation codes:** the Company’s mediafish system, through the SMS provider [—] and WhatsApp (Meta). They receive the mobile number and the code at the moment of sending only.
+- **Payment and invoicing:** Fawry to collect payments, and the Company’s mediafish system to issue invoices.
 - **Analytics and ads (only with your consent):** Google Analytics and Meta, to which we send events from our servers; no Google or Meta code runs on our pages.
 - **Authorities** under a binding legal request.
 

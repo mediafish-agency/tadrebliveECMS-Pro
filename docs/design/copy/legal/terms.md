@@ -91,7 +91,7 @@
 
 ### ١١. خدمات الأطراف الأخرى
 
-تعتمد الخدمة على أطراف أخرى، منها: فوري للدفع، وواتساب ومزودو الرسائل النصية لإرسال رموز التأكيد، ونظام Odoo لدى
+تعتمد الخدمة على أطراف أخرى، منها: فوري للدفع، وواتساب ومزودو الرسائل النصية لإرسال رموز التأكيد، ونظام mediafish لدى
 الشركة للفوترة وإرسال الرموز، والمنصات التعليمية على tadreb.live عند تفعيل الربط. ويخضع استخدامك لها لشروطها أيضًا.
 
 ### ١٢. الملكية الفكرية
@@ -185,7 +185,7 @@ We make reasonable efforts to keep the Service running and take a daily backup o
 
 ### 11. Third-party services
 
-The Service relies on third parties, including Fawry for payments, WhatsApp and SMS providers to deliver confirmation codes, the Company’s Odoo system for invoicing and code delivery, and learning sites on tadreb.live when that connection is enabled. Your use of them is also subject to their terms.
+The Service relies on third parties, including Fawry for payments, WhatsApp and SMS providers to deliver confirmation codes, the Company’s mediafish system for invoicing and code delivery, and learning sites on tadreb.live when that connection is enabled. Your use of them is also subject to their terms.
 
 ### 12. Intellectual property
 

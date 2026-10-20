@@ -77,8 +77,8 @@
 
 لا نبيع البيانات الشخصية. نشاركها فقط مع مقدمي خدمات يعالجونها لحسابنا:
 - **الاستضافة:** [مزود الاستضافة] في [المنطقة — يحددها المالك].
-- **إرسال رموز التأكيد:** نظام Odoo لدى الشركة، عبر مزود الرسائل النصية [—] وواتساب (Meta). يُرسل إليهم رقم المحمول والرمز لحظة الإرسال فقط.
-- **الدفع والفوترة:** فوري (Fawry) لتحصيل المدفوعات، ونظام Odoo لدى الشركة لإصدار الفواتير.
+- **إرسال رموز التأكيد:** نظام mediafish لدى الشركة، عبر مزود الرسائل النصية [—] وواتساب (Meta). يُرسل إليهم رقم المحمول والرمز لحظة الإرسال فقط.
+- **الدفع والفوترة:** فوري (Fawry) لتحصيل المدفوعات، ونظام mediafish لدى الشركة لإصدار الفواتير.
 - **قياس الاستخدام والإعلانات (بموافقتك فقط):** Google (Google Analytics وGoogle Ads)، وMeta (فيسبوك وإنستجرام)، وTikTok. تعمل أدواتها على صفحاتنا التسويقية بعد موافقتك، ونرسل إليها الأحداث من خوادمنا. ولا يصل إليها رقم محمولك أو بريدك الإلكتروني إلا بصمةً مشفرة (SHA-256)، ولا نرسل أي حدث دون موافقتك. وتستخدم كل شركة ما تجمعه أدواتها وفق سياستها الخاصة [للمراجعة].
 - **الجهات الرسمية** عند طلب قانوني ملزم.
 
@@ -179,8 +179,8 @@ We never ask for payment card details; payments happen on Fawry’s secure page.
 
 We do not sell personal data. We share it only with service providers that process it for us:
 - **Hosting:** [hosting provider] in [region — to be set by the owner].
-- **Confirmation codes:** the Company’s Odoo system, through the SMS provider [—] and WhatsApp (Meta). They receive the mobile number and the code at the moment of sending only.
-- **Payment and invoicing:** Fawry to collect payments, and the Company’s Odoo system to issue invoices.
+- **Confirmation codes:** the Company’s mediafish system, through the SMS provider [—] and WhatsApp (Meta). They receive the mobile number and the code at the moment of sending only.
+- **Payment and invoicing:** Fawry to collect payments, and the Company’s mediafish system to issue invoices.
 - **Analytics and ads (only with your consent):** Google (Google Analytics and Google Ads), Meta (Facebook and Instagram) and TikTok. Their tools run on our marketing pages after you consent, and we send them events from our servers. Your mobile number and email reach them only as a SHA-256 hash, and no event is sent without your consent. Each company uses what its tools collect under its own policies [for review].
 - **Authorities** under a binding legal request.
 
