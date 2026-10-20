@@ -4278,3 +4278,16 @@ their files (the plan's §E); a hook needed in another WP's file is a minimal se
     `CALLNAME` maps the four new op kinds (`pull_order` → `get_order`) — B1 implements them (C0 fails them safe: they
     carry no invoice); `center-billing.service.ts` answers `mode: 'invoice', openOrder: null, cart: null`; `errors.ts`
     has the 14 cart texts (fixed, never an input value).
+- **v1.2 clarifications** (from O1 / O2, confirmed by the lead, 2026-10-20; folded into §17–§20 and `saas-orders.ts`):
+  after `redirect_3ds` the attempt and the order are `pending` (never rely on `draft`); an `express_checkout` provider is
+  never a cart method (Setup skips it, `list_payment_methods` leaves it out, `init_payment` on one → `400
+  method_unavailable`; `OdooPaymentMethodInfo.mode` is always `server_side`; readiness `cart_methods` counts
+  `get_config.cart.methods` = what `list_payment_methods` offers); `reset_payment` on an order already paid → `409
+  order_paid`, found paid by the forced poll → `paid_not_reset`; `cancel_order` on a paid order → `paid_not_cancelled`,
+  never a 409 (ECMS applies the paid order in each case); `delete_saved_card` with an unknown customer or token → `404
+  token_not_found`; card shape errors → `400 invalid_card {field: "number"}` (neither / both of card and token_id),
+  `{field: "cvv"}` (a saved card's bad CVV), a non-integer `token_id` → `404 token_not_found`, other shape errors →
+  `400 invalid_field`; `booking_error` ∈ {`amount_mismatch`, null} — a failed booking is `attempt.booked: false` (the
+  cron retries; ECMS's `unbooked` handling stays); saved-card `brand` normalized (visa | mastercard | meeza | amex, else
+  lowercased, or null), `label` `•••• 1234`; `poll_payment.display` null unless asked AND the live attempt is wallet-QR or
+  myFawry.

@@ -122,7 +122,10 @@ export const ODOO_V12_WRITE_CALLS = ['create_order', 'init_payment', 'reset_paym
 export const ODOO_ORDER_STATES = ['open', 'pending', 'paid', 'cancelled', 'expired'] as const;
 export type OdooOrderState = (typeof ODOO_ORDER_STATES)[number];
 
-/** The state of the order's current transaction (`payment.transaction.state`, `authorized` folded into `pending`). */
+/**
+ * The state of the order's current transaction (`payment.transaction.state`, `authorized` folded into `pending`). A card
+ * waiting on its 3DS page is `pending` (after `redirect_3ds` the attempt and the order are pending): never rely on `draft`.
+ */
 export const ODOO_ATTEMPT_STATES = ['draft', 'pending', 'done', 'cancel', 'error'] as const;
 export type OdooAttemptState = (typeof ODOO_ATTEMPT_STATES)[number];
 
@@ -132,7 +135,11 @@ export const ODOO_PAYMENT_ATTEMPT_ERRORS = [
 ] as const;
 export type OdooPaymentAttemptError = (typeof ODOO_PAYMENT_ATTEMPT_ERRORS)[number];
 
-/** `order.booking_error`: Odoo booked the payment but its invoice total differs from `price_gross` (ECMS never applies it). */
+/**
+ * `order.booking_error` (only this value, or null): Odoo booked the payment but its invoice total differs from
+ * `price_gross` (ECMS never applies it). A booking that FAILED shows as `attempt.booked: false` instead (the reconcile
+ * cron retries it; ECMS treats it as `unbooked`).
+ */
 export const ODOO_ORDER_BOOKING_ERRORS = ['amount_mismatch'] as const;
 export type OdooOrderBookingError = (typeof ODOO_ORDER_BOOKING_ERRORS)[number];
 
@@ -241,7 +248,8 @@ export interface OdooGetOrdersData {
 
 /** One entry of `list_payment_methods` (§19.1). */
 export type OdooPaymentMethodInfo =
-  | { code: 'card'; rail: 'creditcard'; provider: string; provider_state: 'enabled' | 'test'; mode: 'server_side' | 'express_checkout'; saved_cards: boolean }
+  /** `mode` is always server_side: an express_checkout provider is never a cart method (v1.2 clarification) */
+  | { code: 'card'; rail: 'creditcard'; provider: string; provider_state: 'enabled' | 'test'; mode: 'server_side'; saved_cards: boolean }
   | { code: 'pay_at_fawry'; reference_hours: number }
   | { code: 'wallet'; subtypes: SaasWalletSubtype[] }
   | { code: 'myfawry' };
@@ -332,10 +340,10 @@ export interface OdooListSavedCardsRequest {
 }
 export interface OdooSavedCard {
   token_id: number;
-  /** visa | mastercard | meeza | … (null when unknown) */
+  /** normalized: visa | mastercard | meeza | amex, else Fawry's brand lowercased, or null */
   brand: string | null;
   last_four: string;
-  /** Odoo's label, e.g. `•••• 1234` */
+  /** `•••• <last four>` */
   label: string;
 }
 export interface OdooListSavedCardsData {
@@ -362,8 +370,11 @@ export interface OdooCartConfig {
   methods: SaasCartMethod[];
   /** how long a Pay-at-Fawry reference stays valid */
   reference_hours: number;
-  /** production readiness: every card provider runs `server_side` (null when there is no card method) */
-  card_mode?: 'server_side' | 'express_checkout' | null;
+  /**
+   * informative: `server_side` when a card method exists, else null (an express_checkout provider is never a cart
+   * method, so `methods` already is what list_payment_methods offers; readiness `cart_methods` counts `methods`)
+   */
+  card_mode?: 'server_side' | null;
 }
 
 /** Order event types (§21): doorbells like the invoice events; the invoice created at payment also fires `invoice.paid`. */
