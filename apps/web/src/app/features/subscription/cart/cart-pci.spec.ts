@@ -19,7 +19,7 @@ import { CartPayWalletPage } from './pay-wallet.page';
  * `action`; the inputs carry the autocomplete hints and no `name`.
  */
 const dir = new URL('.', import.meta.url);
-const sources = readdirSync(dir).filter((f) => f.endsWith('.ts') && !f.endsWith('.spec.ts'));
+const sources = readdirSync(dir).filter((f: string) => f.endsWith('.ts') && !f.endsWith('.spec.ts'));
 const src = (f: string) => readFileSync(new URL(f, dir), 'utf8');
 const CARD_PAGE = src('pay-card.page.ts');
 
@@ -122,12 +122,26 @@ const typed = (value: string) => {
   return { target: el } as unknown as Event;
 };
 
-type CardPage = CartPayCardPage & Record<string, (...a: unknown[]) => unknown> & { number: () => string };
+/** What the specs drive of the card page (protected handlers included). */
+interface CardPage {
+  pay(): Promise<void>;
+  onNumber(e: Event): void;
+  onExpiry(e: Event): void;
+  onCvv(e: Event): void;
+  onHolder(e: Event): void;
+  errorOf(f: string): string | null;
+  number(): string;
+  expiry(): string;
+  cvv(): string;
+  holder(): string;
+  tokenId(): number | null;
+  leaving(): boolean;
+}
 function fill(p: CardPage) {
-  p['onNumber'](typed('4000 0000 0000 0002'));
-  p['onExpiry'](typed('09/28'));
-  p['onCvv'](typed('123'));
-  p['onHolder'](typed('MOHAMED SDEEK'));
+  p.onNumber(typed('4000 0000 0000 0002'));
+  p.onExpiry(typed('09/28'));
+  p.onCvv(typed('123'));
+  p.onHolder(typed('MOHAMED SDEEK'));
 }
 const values = (p: CardPage) => [p.number(), p.expiry(), p.cvv(), p.holder()];
 
@@ -159,20 +173,20 @@ describe('the card page keeps the card in its own signals only, and drops it', (
     fill(p);
     await p.pay();
     expect(values(p)).toEqual(['', '', '', '']);
-    expect(p['errorOf']('number')).toBe('subscription.cart.card.errors.number');
+    expect(p.errorOf('number')).toBe('subscription.cart.card.errors.number');
   });
 
   it('an incomplete card is never sent (the inline errors instead), and stays for the owner to fix', async () => {
     const h = harness(CartPayCardPage);
     await h.flush();
     const p = h.page as unknown as CardPage;
-    p['onNumber'](typed('4000 0000 0000 0003'));
-    p['onExpiry'](typed('09/28'));
-    p['onCvv'](typed('123'));
+    p.onNumber(typed('4000 0000 0000 0003'));
+    p.onExpiry(typed('09/28'));
+    p.onCvv(typed('123'));
     await p.pay();
     expect(h.api.payCard).not.toHaveBeenCalled();
     expect(p.number()).toBe('4000000000000003');
-    expect(p['errorOf']('number')).toBe('subscription.cart.card.errors.number');
+    expect(p.errorOf('number')).toBe('subscription.cart.card.errors.number');
   });
 
   it('cleared on pagehide (the bfcache, another navigation) and when the page is destroyed', async () => {
@@ -211,7 +225,7 @@ describe('the card page keeps the card in its own signals only, and drops it', (
     await h.flush();
     const p = h.page as unknown as CardPage;
     expect(p.tokenId()).toBe(31);
-    p['onCvv'](typed('987'));
+    p.onCvv(typed('987'));
     await p.pay();
     expect(h.api.payCard).toHaveBeenCalledWith('o1', { tokenId: 31, cvv: '987' });
     expect(p.cvv()).toBe('');
@@ -219,22 +233,27 @@ describe('the card page keeps the card in its own signals only, and drops it', (
 });
 
 describe('the wallet page treats the wallet number the same way', () => {
-  type WalletPage = CartPayWalletPage & Record<string, (...a: unknown[]) => unknown>;
+  interface WalletPage {
+    pay(): Promise<void>;
+    onPhone(e: Event): void;
+    phone(): string;
+    subtype(): string;
+  }
 
   it('normalized to 01…, sent once, cleared on submit, pagehide and destroy', async () => {
     const h = harness(CartPayWalletPage, async () => ({ step: 'wallet_approval', order: { ...ORDER, state: 'pending', paymentInProgress: true } }));
     await h.flush();
     const p = h.page as unknown as WalletPage;
     expect(p.subtype()).toBe('r2p'); // a phone (matchMedia matches): R2P first
-    p['onPhone'](typed('+20 101 234 5678'));
+    p.onPhone(typed('+20 101 234 5678'));
     await p.pay();
     expect(h.api.payWallet).toHaveBeenCalledWith('o1', { subtype: 'r2p', phone: '01012345678' });
     expect(p.phone()).toBe('');
-    p['onPhone'](typed('٠١٠١٢٣٤٥٦٧٨'));
+    p.onPhone(typed('٠١٠١٢٣٤٥٦٧٨'));
     expect(p.phone()).toBe('01012345678');
     h.win.dispatchEvent(new Event('pagehide'));
     expect(p.phone()).toBe('');
-    p['onPhone'](typed('01012345678'));
+    p.onPhone(typed('01012345678'));
     h.destroy();
     expect(p.phone()).toBe('');
   });
@@ -243,7 +262,7 @@ describe('the wallet page treats the wallet number the same way', () => {
     const h = harness(CartPayWalletPage);
     await h.flush();
     const p = h.page as unknown as WalletPage;
-    p['onPhone'](typed('0123'));
+    p.onPhone(typed('0123'));
     await p.pay();
     expect(h.api.payWallet).not.toHaveBeenCalled();
   });

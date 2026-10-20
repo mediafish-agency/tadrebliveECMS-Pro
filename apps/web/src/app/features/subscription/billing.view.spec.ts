@@ -35,7 +35,7 @@ function billing(patch: Partial<SaasCenterBillingView> = {}, checkout: Partial<S
       available: true, blockedBy: null, periodStart: '2026-10-24',
       periods: [{ period: 'month', amountGross: 1140, currency: 'EGP' }, { period: 'year', amountGross: 11400, currency: 'EGP' }], ...checkout,
     },
-    details: null, openInvoice: null, invoices: [], payMethods: ['card', 'pay_at_fawry'], ...patch,
+    details: null, openInvoice: null, invoices: [], payMethods: ['card', 'pay_at_fawry'], mode: 'invoice', openOrder: null, cart: null, ...patch,
   };
 }
 

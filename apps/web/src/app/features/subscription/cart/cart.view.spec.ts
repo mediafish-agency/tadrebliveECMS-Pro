@@ -130,7 +130,7 @@ describe('the cart pages\' words exist in both languages (subscription scope)', 
     // every literal `subscription.cart.…` / `subscription.notes.…` key in the cart pages, the open-order card and the views
     const dir = new URL('.', import.meta.url);
     const files = [
-      ...readdirSync(dir).filter((f) => f.endsWith('.ts') && !f.endsWith('.spec.ts')).map((f) => new URL(f, dir)),
+      ...readdirSync(dir).filter((f: string) => f.endsWith('.ts') && !f.endsWith('.spec.ts')).map((f: string) => new URL(f, dir)),
       new URL('../open-order.card.ts', import.meta.url), new URL('../checkout.card.ts', import.meta.url), new URL('../billing.view.ts', import.meta.url),
     ];
     const literal = new Set<string>();
