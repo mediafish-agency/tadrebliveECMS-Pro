@@ -7,7 +7,7 @@ import { CenterBillingController } from './center-billing.controller.js';
 import { CenterBillingService } from './center-billing.service.js';
 import { ConsoleBillingController } from './console-billing.controller.js';
 import { ConsoleBillingService } from './console-billing.service.js';
-import { SAAS_INVOICE_ISSUER } from './contracts.js';
+import { SAAS_INVOICE_ISSUER, SAAS_ORDER_ISSUER } from './contracts.js';
 import { DoorbellService } from './doorbell.js';
 import { EnvSwitch } from './env-switch.js';
 import { SaasInvoiceIssuerService } from './issuer.js';
@@ -15,6 +15,8 @@ import { OdooEventsController } from './odoo-events.controller.js';
 import { BillingPoller } from './poll.js';
 import { BillingReadinessService } from './readiness.js';
 import { BillingReconciler } from './reconcile.js';
+import { SaasOrderIssuerService } from './orders/order-issuer.js';
+import { OrderReconciler } from './orders/order-reconcile.js';
 import { BillingReportsService } from './reports.js';
 import { SinkResolver } from './sink.js';
 
@@ -37,7 +39,9 @@ import { SinkResolver } from './sink.js';
     SinkResolver, BillingWorker, SaasInvoiceIssuerService, { provide: SAAS_INVOICE_ISSUER, useExisting: SaasInvoiceIssuerService },
     DoorbellService, CenterBillingService, ConsoleBillingService, BillingReportsService, BillingReadinessService, BillingPoller, BillingReconciler,
     EnvSwitch, BillingJobs,
+    // cart payments (B1): the order issuer (B3's lifecycle, B4's console and B2's endpoints reach it by SAAS_ORDER_ISSUER)
+    SaasOrderIssuerService, { provide: SAAS_ORDER_ISSUER, useExisting: SaasOrderIssuerService }, OrderReconciler,
   ],
-  exports: [SAAS_INVOICE_ISSUER, SaasInvoiceIssuerService, BillingWorker],
+  exports: [SAAS_INVOICE_ISSUER, SaasInvoiceIssuerService, SAAS_ORDER_ISSUER, SaasOrderIssuerService, BillingWorker],
 })
 export class SaasBillingModule {}

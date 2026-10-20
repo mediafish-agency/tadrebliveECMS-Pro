@@ -136,14 +136,16 @@ export interface EventInput {
   occurredAt?: Date | null;
   signatureOk?: boolean | null;
   processed?: boolean;
+  /** cart payments: the order of an order doorbell / pull (billing_events.order_ref) */
+  orderRef?: string | null;
 }
 
 /** One billing_events row (no personal data). Returns false when `eventId` was already recorded (a duplicate doorbell). */
 export async function recordEvent(tx: PlatformConn, e: EventInput): Promise<boolean> {
   const r = await tx.execute(sql`
-    insert into billing_events (source, event_id, type, environment, invoice_ref, occurred_at, signature_ok, processed_at, outcome)
+    insert into billing_events (source, event_id, type, environment, invoice_ref, occurred_at, signature_ok, processed_at, outcome, order_ref)
     values (${e.source}, ${e.eventId ?? null}, ${e.type.slice(0, 64)}, ${e.environment}, ${e.invoiceRef}, ${e.occurredAt ?? null},
-      ${e.signatureOk ?? null}, ${e.processed === false ? null : sql`now()`}, ${e.outcome ? e.outcome.slice(0, 120) : null})
+      ${e.signatureOk ?? null}, ${e.processed === false ? null : sql`now()`}, ${e.outcome ? e.outcome.slice(0, 120) : null}, ${e.orderRef ?? null})
     on conflict (event_id) do nothing`);
   return (r.rowCount ?? 0) > 0;
 }
@@ -295,17 +297,20 @@ export async function applyPulled(tx: PlatformConn, inv: InvoiceRow, odoo: OdooI
   return done(changed ? 'updated' : 'duplicate', mirrored);
 }
 
-/** The payments of a pulled invoice, mirrored (one row per (invoice, Odoo payment ref); gone in Odoo → gone here). */
-async function mirrorPayments(tx: PlatformConn, invoiceId: number, odoo: OdooInvoice): Promise<void> {
+/**
+ * The payments of a pulled invoice, mirrored (one row per (invoice, Odoo payment ref); gone in Odoo → gone here). Cart
+ * payments pass the order (billing_payments.order_id) of a mirror invoice.
+ */
+export async function mirrorPayments(tx: PlatformConn, invoiceId: number, odoo: Pick<OdooInvoice, 'payments'>, orderId: number | null = null): Promise<void> {
   const refs: string[] = [];
   for (const p of odoo.payments) {
     if (!p.ref) continue;
     refs.push(p.ref);
     await tx.execute(sql`
-      insert into billing_payments (invoice_id, odoo_payment_ref, amount, currency, method, provider_reference, payment_date)
-      values (${invoiceId}, ${p.ref.slice(0, 128)}, ${p.amount}, 'EGP', ${p.method}, ${p.provider_reference}, ${p.date}::date)
+      insert into billing_payments (invoice_id, odoo_payment_ref, amount, currency, method, provider_reference, payment_date, order_id)
+      values (${invoiceId}, ${p.ref.slice(0, 128)}, ${p.amount}, 'EGP', ${p.method}, ${p.provider_reference}, ${p.date}::date, ${orderId})
       on conflict (invoice_id, odoo_payment_ref) do update set amount = excluded.amount, method = excluded.method,
-        provider_reference = excluded.provider_reference, payment_date = excluded.payment_date`);
+        provider_reference = excluded.provider_reference, payment_date = excluded.payment_date, order_id = coalesce(excluded.order_id, billing_payments.order_id)`);
   }
   await tx.execute(sql`delete from billing_payments where invoice_id = ${invoiceId}
     and not (odoo_payment_ref = any(${sql.param(refs)}::text[]))`);
