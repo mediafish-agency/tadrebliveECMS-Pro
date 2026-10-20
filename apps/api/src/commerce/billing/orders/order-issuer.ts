@@ -181,9 +181,15 @@ export class SaasOrderIssuerService implements SaasOrderIssuer {
       // attempt that got no answer always leaves `last_error`; a deferral before sending never does
       const create = await tx.execute(sql`select id, state, attempts, last_error from billing_ops where order_id = ${o.id} and kind = 'create_order' order by id desc limit 1`);
       const c = create.rows[0] as { id: number; state: string; attempts: number; last_error: string | null } | undefined;
-      const neverSent = !c || (c.state === 'pending' && Number(c.attempts) === 0 && c.last_error === null) || c.state === 'failed';
+      let neverSent = !c || (c.state === 'pending' && Number(c.attempts) === 0 && c.last_error === null) || c.state === 'failed';
+      if (neverSent && c?.state === 'pending') {
+        // withdrawn only while still unclaimed: the worker claims without the order lock (state in_flight, attempts + 1),
+        // so a create it took meanwhile may be on its way to Odoo — then the order is cancelled there instead (below)
+        const w = await tx.execute(sql`update billing_ops set state = 'failed', last_error = 'voided_before_send', updated_at = now()
+          where id = ${c.id} and state = 'pending' and attempts = 0 and last_error is null returning id`);
+        neverSent = !!w.rowCount;
+      }
       if (neverSent) {
-        if (c?.state === 'pending') await tx.execute(sql`update billing_ops set state = 'failed', last_error = 'voided_before_send', updated_at = now() where id = ${c.id}`);
         await applyOrderVoided(tx, o, 'cancelled', reason, deps, { source: 'admin', eventType: 'void', local: true });
         return 'queued';
       }
