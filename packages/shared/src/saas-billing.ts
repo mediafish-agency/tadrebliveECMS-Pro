@@ -711,7 +711,7 @@ export interface SaasInvoiceAdminDto extends Omit<SaasInvoiceDto, 'pdfUrl' | 'pa
   offeredAt: string | null;
   lastPulledAt: string | null;
   reconcileStatus: SaasReconcileStatus | null;
-  /** «فتح في Odoo»: the move in the Odoo back office (no token), null before posting */
+  /** «فتح في mediafish»: the move in the Odoo back office (no token), null before posting */
   odooUrl: string | null;
   /** `system` | `owner:<userId>` | `admin:<id>` */
   createdBy: string;

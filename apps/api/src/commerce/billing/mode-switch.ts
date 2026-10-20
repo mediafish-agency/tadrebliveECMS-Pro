@@ -41,7 +41,7 @@ import { afterCommit } from '../../modules/notifications/bus.js';
 
 const REFUSAL_TEXT: Record<SaasModeSwitchRefusal, { ar: string; en: string }> = {
   cart_not_ready: {
-    ar: 'لا يمكن تفعيل الدفع عبر سلة Odoo قبل جاهزية واجهة السلة وطرق الدفع في «جاهزية الفوترة»',
+    ar: 'لا يمكن تفعيل الدفع عبر سلة mediafish قبل جاهزية واجهة السلة وطرق الدفع في «جاهزية الفوترة»',
     en: 'Cart payments cannot be switched on before the cart API and its payment methods are ready',
   },
   reference_live: {

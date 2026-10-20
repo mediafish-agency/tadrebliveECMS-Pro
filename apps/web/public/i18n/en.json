@@ -118,7 +118,7 @@
     "billingPayments": "Subscription payments",
     "billingRevenue": "Revenue",
     "billingAging": "AR aging",
-    "billingReconciliation": "Reconciliation with Odoo",
+    "billingReconciliation": "Reconciliation with mediafish",
     "chat": "WhatsApp chats"
   },
   "shell": {

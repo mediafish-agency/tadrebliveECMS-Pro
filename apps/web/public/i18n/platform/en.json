@@ -286,7 +286,7 @@
     },
     "actor": {
       "system": "System",
-      "odoo": "Odoo",
+      "odoo": "mediafish",
       "admin": "Platform staff",
       "owner": "Center owner",
       "other": "Unknown"
@@ -366,7 +366,7 @@
     "netHint": "Excl. VAT: {{net}}",
     "validFrom": "Valid from",
     "validFromHint": "Recorded with the price in the price history; today when left empty.",
-    "odooCode": "Odoo product code",
+    "odooCode": "mediafish product code",
     "newPriceNote": "Once saved, the new price replaces the current price of the same period on the pricing page; the previous one stays in the history. Centers already subscribed keep their price.",
     "noPrice": "No price",
     "history": "Price history",
@@ -471,7 +471,7 @@
       "lifecycle": "Periods and grace",
       "enforcement": "Off, shadow or on",
       "otp": "Budgets and the message",
-      "integrations": "Odoo and tests",
+      "integrations": "mediafish and tests",
       "billing": "Invoicing on/off and the test centers",
       "portal": "The centers the portal is available to",
       "whatsapp": "The centers that may connect their own number"
@@ -488,7 +488,7 @@
         "assisted": "The owner signs up; the team approves before the center is provisioned.",
         "instant": "The owner verifies their mobile with a code and the center is provisioned at once."
       },
-      "instantWarning": "Instant signup needs verification codes sent through Odoo. Make sure “Test connection” and “Send a test code” succeed first.",
+      "instantWarning": "Instant signup needs verification codes sent through mediafish. Make sure “Test connection” and “Send a test code” succeed first.",
       "hourlyCap": "Per hour",
       "dailyCap": "Per day",
       "capsHint": "Above these numbers a new signup falls back to assisted."
@@ -526,7 +526,7 @@
         "shadow": "The restrictions that would happen are recorded in the subscription log with an alert, with no effect on centers.",
         "on": "An unpaid center moves to read-only, then locked, under the safety rules."
       },
-      "rules": "Safety rules: a center is restricted only when billing is on and the Odoo connection works, a way to pay was offered long enough before, and its complimentary days are over. Founding centers are never restricted.",
+      "rules": "Safety rules: a center is restricted only when billing is on and the mediafish connection works, a way to pay was offered long enough before, and its complimentary days are over. Founding centers are never restricted.",
       "confirmTitle": "Turn restrictions on?",
       "confirmMessage": "Restrictions will apply to late centers that meet the safety rules. Review what shadow mode recorded before turning them on.",
       "confirmOk": "Turn on"
@@ -565,14 +565,14 @@
       "templateHintAfter": "where the code goes. The Arabic or English text is sent by the requester's language."
     },
     "odoo": {
-      "configured": "The Odoo connection is configured on the server (URL, environment, keys); keys are never shown here.",
+      "configured": "The mediafish connection is configured on the server (URL, environment, keys); keys are never shown here.",
       "ping": "Test connection",
       "pingButton": "Test connection",
       "ready": "Ready for billing",
       "notReady": "Connected, setup incomplete",
       "failed": "Connection failed",
       "checks": {
-        "connection": "Connection to Odoo",
+        "connection": "Connection to mediafish",
         "environment": "Environment",
         "company": "Company",
         "currency": "Currency",
@@ -600,7 +600,7 @@
       "testOtpButton": "Send a test code",
       "sent": "Sent",
       "notSent": "Not sent",
-      "lastCallback": "Last Odoo callback",
+      "lastCallback": "Last mediafish callback",
       "noCallback": "No callbacks yet. Payment callbacks arrive once billing is on.",
       "env": {
         "test": "Test",
@@ -608,20 +608,20 @@
         "dryRun": "Test without a sandbox company: requests are validated, nothing is sent or written"
       },
       "errors": {
-        "not_configured": "Odoo is not configured on this server yet",
-        "timeout": "Odoo did not answer in time",
-        "unreachable": "The Odoo server cannot be reached",
-        "bad_envelope": "Odoo answered in an unexpected format",
+        "not_configured": "mediafish is not configured on this server yet",
+        "timeout": "mediafish did not answer in time",
+        "unreachable": "The mediafish server cannot be reached",
+        "bad_envelope": "mediafish answered in an unexpected format",
         "missing_credentials": "No credentials were sent",
         "invalid_credentials": "The key or the secret is wrong",
-        "client_suspended": "The ECMS client is suspended in Odoo",
-        "production_disabled": "Production is not enabled for this client in Odoo",
-        "ip_not_allowed": "This server's address is not allowed in Odoo",
-        "unknown_call_name": "The Odoo addon is older than required",
-        "internal_error": "Internal error in Odoo",
-        "otp_not_installed": "The verification-code addon is not installed in Odoo",
+        "client_suspended": "The ECMS client is suspended in mediafish",
+        "production_disabled": "Production is not enabled for this client in mediafish",
+        "ip_not_allowed": "This server's address is not allowed in mediafish",
+        "unknown_call_name": "The mediafish addon is older than required",
+        "internal_error": "Internal error in mediafish",
+        "otp_not_installed": "The verification-code addon is not installed in mediafish",
         "dry_run": "Dry run: no code was actually sent",
-        "otp_app_not_configured": "The verification-code addon is not configured in Odoo",
+        "otp_app_not_configured": "The verification-code addon is not configured in mediafish",
         "sms_not_configured": "No SMS provider is configured",
         "sms_failed": "The SMS could not be sent",
         "whatsapp_not_configured": "WhatsApp is not configured",
@@ -629,7 +629,7 @@
         "whatsapp_template_unusable": "The WhatsApp verification template is not approved or not usable",
         "whatsapp_failed": "WhatsApp delivery failed"
       },
-      "lastCallbackAt": "Last signed callback from Odoo: {{at}}"
+      "lastCallbackAt": "Last signed callback from mediafish: {{at}}"
     },
     "billing": {
       "enabled": "Collect payments from centers",
@@ -637,7 +637,7 @@
       "enabledOff": "Billing is off: “Subscribe now” shows “Contact us” and no invoice is issued. On the production server billing cannot be switched on before the billing readiness passes.",
       "readinessFailed": "Billing was not switched on because these readiness items do not pass:",
       "testTitle": "Test centers",
-      "testHint": "While Odoo runs the test environment, only these centers can be invoiced.",
+      "testHint": "While mediafish runs the test environment, only these centers can be invoiced.",
       "noTests": "No test centers.",
       "addTest": "Add a test center",
       "ownerOnly": "Only the platform owner can change the test centers.",
@@ -651,11 +651,11 @@
         "modes": {
           "invoice": {
             "name": "Pay by invoice",
-            "hint": "Odoo issues an invoice for each period; the center owner pays it on Odoo’s pay page."
+            "hint": "mediafish issues an invoice for each period; the center owner pays it on the mediafish pay page."
           },
           "cart": {
-            "name": "Pay through the Odoo cart",
-            "hint": "The center owner pays inside ECMS by card, reference, wallet or myFawry; Odoo issues the invoice only once paid."
+            "name": "Pay through the mediafish cart",
+            "hint": "The center owner pays inside ECMS by card, reference, wallet or myFawry; mediafish issues the invoice only once paid."
           }
         },
         "readinessTitle": "Cart readiness:",
@@ -669,12 +669,12 @@
         "confirm": {
           "cart": {
             "title": "Switch to cart payments",
-            "message": "Every open invoice will be voided (Odoo cancels it or issues a credit note), and centers will then pay through orders inside ECMS. Continue?",
+            "message": "Every open invoice will be voided (mediafish cancels it or issues a credit note), and centers will then pay through orders inside ECMS. Continue?",
             "ok": "Switch to cart payments"
           },
           "invoice": {
             "title": "Back to invoice payments",
-            "message": "Live orders will be cancelled: drafts locally, orders created in Odoo after their Fawry attempts are cancelled first; renewal invoices follow. Continue?",
+            "message": "Live orders will be cancelled: drafts locally, orders created in mediafish after their Fawry attempts are cancelled first; renewal invoices follow. Continue?",
             "ok": "Back to invoice payments"
           }
         },
@@ -790,8 +790,8 @@
     "failed": "Failed",
     "version": "Release",
     "otpDelivery": "Code delivery",
-    "odooEnv": "Odoo environment",
-    "odooHost": "Odoo server",
+    "odooEnv": "mediafish environment",
+    "odooHost": "mediafish server",
     "db": "Platform database",
     "dbTotal": "Connections",
     "dbActive": "Active",
@@ -828,7 +828,7 @@
     "delivery": {
       "off": "Off",
       "log": "Server log (development)",
-      "odoo": "Through Odoo"
+      "odoo": "Through mediafish"
     },
     "tracking": {
       "title": "Ad tracking",
@@ -855,11 +855,11 @@
       "payments": "Payments",
       "revenue": "Revenue",
       "aging": "AR aging",
-      "reconciliation": "Reconciliation with Odoo",
+      "reconciliation": "Reconciliation with mediafish",
       "orders": "Orders"
     },
-    "openInOdoo": "Open in Odoo",
-    "reconcileMismatch": "Does not match Odoo",
+    "openInOdoo": "Open in mediafish",
+    "reconcileMismatch": "Does not match mediafish",
     "pendingPayment": "Payment pending",
     "vatIncluded": "VAT {{pct}} included",
     "range": "{{from}} to {{to}}",
@@ -880,29 +880,29 @@
       "offeredAt": "Payment offered on",
       "createdBy": "Issued by",
       "createdAt": "Created on",
-      "odoo": "In Odoo",
-      "odooHint": "A copy of the invoice in Odoo, the book of record",
-      "odooName": "Odoo number",
+      "odoo": "In mediafish",
+      "odooHint": "A copy of the invoice in mediafish, the book of record",
+      "odooName": "mediafish number",
       "odooState": "Move and payment state",
       "untaxed": "Untaxed",
       "tax": "VAT",
       "total": "Total",
       "overpaid": "Overpaid",
-      "lastPulled": "Last pulled from Odoo",
-      "notPosted": "Not posted in Odoo yet.",
+      "lastPulled": "Last pulled from mediafish",
+      "notPosted": "Not posted in mediafish yet.",
       "payments": "Payments",
       "noPayments": "No payments recorded for this invoice.",
       "events": "Events",
       "noEvents": "No events.",
       "badSignature": "Bad signature",
-      "ops": "Calls to Odoo",
-      "opsHint": "Every request goes to Odoo with a fixed key, so it never runs twice.",
+      "ops": "Calls to mediafish",
+      "opsHint": "Every request goes to mediafish with a fixed key, so it never runs twice.",
       "noOps": "No calls.",
       "actions": "Actions",
       "audited": "Every action needs a reason and is recorded in the audit log and on the center's subscription timeline."
     },
     "sources": {
-      "callback": "Odoo callback",
+      "callback": "mediafish callback",
       "poll": "Polling",
       "return": "Payer's return",
       "reconcile": "Nightly reconciliation",
@@ -949,18 +949,18 @@
       "cancel-reference": "Cancel reference",
       "cancel": "Cancel invoice",
       "credit": "Credit note",
-      "resyncHint": "Asks Odoo for the invoice now and runs the calls that gave up again under their own keys. Invoice:",
-      "refresh-linkHint": "Asks Odoo for a new pay link and stores it for the center owner. Invoice:",
+      "resyncHint": "Asks mediafish for the invoice now and runs the calls that gave up again under their own keys. Invoice:",
+      "refresh-linkHint": "Asks mediafish for a new pay link and stores it for the center owner. Invoice:",
       "cancel-referenceHint": "Cancels the pending Fawry reference so the owner can pay another way. Invoice:",
-      "cancelHint": "Cancels the invoice in Odoo (or credits it when it is locked). A paid invoice is never cancelled. Invoice:",
-      "creditHint": "Odoo issues a credit note for the amount given. Invoice:",
-      "resyncShort": "Ask Odoo for the state now",
+      "cancelHint": "Cancels the invoice in mediafish (or credits it when it is locked). A paid invoice is never cancelled. Invoice:",
+      "creditHint": "mediafish issues a credit note for the amount given. Invoice:",
+      "resyncShort": "Ask mediafish for the state now",
       "refresh-linkShort": "A new pay link for the owner",
       "cancel-referenceShort": "Cancel the pending reference",
       "cancelShort": "Cancel an unpaid invoice",
       "creditShort": "A credit note for part or all of it",
-      "creditPaidNote": "The invoice is paid: the money stays as the center's credit in Odoo and must be refunded by hand in Odoo or Fawry.",
-      "queued": "The request went to Odoo; the invoice updates when Odoo answers.",
+      "creditPaidNote": "The invoice is paid: the money stays as the center's credit in mediafish and must be refunded by hand in mediafish or Fawry.",
+      "queued": "The request went to mediafish; the invoice updates when mediafish answers.",
       "done": "Done"
     },
     "why": {
@@ -969,7 +969,7 @@
       "paid": "The invoice is paid: use a credit note",
       "void": "The invoice is void",
       "paymentPending": "A payment is pending: cancel the reference first",
-      "notPosted": "Not posted in Odoo yet"
+      "notPosted": "Not posted in mediafish yet"
     },
     "fields": {
       "amount": "Amount incl. VAT",
@@ -991,7 +991,7 @@
     },
     "issue": {
       "button": "Issue an invoice",
-      "hint": "A new invoice is issued in Odoo for:",
+      "hint": "A new invoice is issued in mediafish for:",
       "kind": "Invoice kind",
       "kindHints": {
         "initial": "The first paid period, e.g. a founding center moving to the paid plan",
@@ -1003,7 +1003,7 @@
       "periodStartHint": "Leave empty to apply the kind's rule.",
       "submit": "Issue the invoice",
       "done": "Invoice issued",
-      "doneOrder": "The subscription order was created and sent to Odoo."
+      "doneOrder": "The subscription order was created and sent to mediafish."
     },
     "center": {
       "title": "Center invoices",
@@ -1015,7 +1015,7 @@
       "orders": "Subscription orders"
     },
     "revenue": {
-      "subtitle": "By Cairo month, in the current Odoo environment",
+      "subtitle": "By Cairo month, in the current mediafish environment",
       "range": "Period",
       "months": {
         "3": "Last 3 months",
@@ -1057,7 +1057,7 @@
       }
     },
     "reconcile": {
-      "subtitle": "Every night at 03:00 Cairo time, the last 35 days of invoices are compared with Odoo",
+      "subtitle": "Every night at 03:00 Cairo time, the last 35 days of invoices are compared with mediafish",
       "window": "Period",
       "windows": {
         "1": "Last day",
@@ -1073,30 +1073,30 @@
       "gateMet": "The shadow → enforcement gate is met.",
       "gateHint": "7 clean nights in a row are needed before enforcement is switched on.",
       "items": "Findings",
-      "itemsHint": "“Paid in Odoo” is fixed automatically; every other finding is an alert to follow up.",
+      "itemsHint": "“Paid in mediafish” is fixed automatically; every other finding is an alert to follow up.",
       "none": "No findings in this period.",
       "fixed": "Fixed automatically",
       "alert": "Alert",
       "kinds": {
-        "odoo_paid_ecms_open": "Paid in Odoo, open in ECMS",
-        "ecms_paid_odoo_unpaid": "Paid in ECMS, unpaid in Odoo",
+        "odoo_paid_ecms_open": "Paid in mediafish, open in ECMS",
+        "ecms_paid_odoo_unpaid": "Paid in ECMS, unpaid in mediafish",
         "amount_mismatch": "Amount mismatch",
-        "missing_in_odoo": "Missing in Odoo",
-        "cancelled_in_odoo": "Cancelled in Odoo",
-        "credited_in_odoo": "Credited in Odoo",
+        "missing_in_odoo": "Missing in mediafish",
+        "cancelled_in_odoo": "Cancelled in mediafish",
+        "credited_in_odoo": "Credited in mediafish",
         "overpaid": "Overpaid",
         "environment_mismatch": "Environment mismatch"
       },
       "failed": "The last reconciliation did not complete",
-      "failedHint": "It runs again next night. Check the Odoo connection in Settings › Integrations.",
+      "failedHint": "It runs again next night. Check the mediafish connection in Settings › Integrations.",
       "orderKinds": {
-        "order_paid_ecms_open": "Paid in Odoo, live in ECMS",
-        "order_void_in_odoo": "Cancelled or expired in Odoo, live in ECMS",
-        "ecms_paid_odoo_unpaid": "Paid in ECMS, not in Odoo",
+        "order_paid_ecms_open": "Paid in mediafish, live in ECMS",
+        "order_void_in_odoo": "Cancelled or expired in mediafish, live in ECMS",
+        "ecms_paid_odoo_unpaid": "Paid in ECMS, not in mediafish",
         "amount_mismatch": "Amount differs",
-        "missing_in_odoo": "Missing in Odoo",
+        "missing_in_odoo": "Missing in mediafish",
         "paid_after_void": "Paid after the order was cancelled",
-        "unbooked": "Paid, not booked in Odoo yet"
+        "unbooked": "Paid, not booked in mediafish yet"
       }
     },
     "readiness": {
@@ -1108,23 +1108,23 @@
       "informative": "For information",
       "gateHint": "Billing cannot be switched on on the production server until the required items pass.",
       "items": {
-        "odoo_configured": "Odoo connection set on the server",
+        "odoo_configured": "mediafish connection set on the server",
         "credentials": "API keys",
         "callback_secret": "Callback signing secret",
         "ping_recent": "Connection now",
-        "billing_addon": "Billing add-on in Odoo",
+        "billing_addon": "Billing add-on in mediafish",
         "journal": "Subscriptions journal",
         "tax": "VAT 14% included",
         "outstanding_account": "Outstanding payment accounts",
         "portal_payment": "Payment in the customer portal",
         "providers_enabled": "Payment providers enabled",
         "prices_set": "Plan prices",
-        "products_synced": "Plan products in Odoo",
+        "products_synced": "Plan products in mediafish",
         "totp_enrolled": "Two-step verification for owner and accounting",
-        "clock_skew": "Clock difference with Odoo",
-        "callback_seen": "A callback from Odoo received",
-        "cart_api": "Odoo cart addon",
-        "cart_methods": "Odoo cart payment methods"
+        "clock_skew": "Clock difference with mediafish",
+        "callback_seen": "A callback from mediafish received",
+        "cart_api": "mediafish cart addon",
+        "cart_methods": "mediafish cart payment methods"
       },
       "fix": {
         "totp_enrolled": "Set up two-step verification",
@@ -1140,7 +1140,7 @@
       "invoice_not_payable": "This is not possible in the invoice's current state.",
       "no_pending_reference": "There is no pending reference on this invoice.",
       "invoice_not_found": "Invoice not found",
-      "billing_unavailable": "Odoo did not answer now. The request is retried automatically; reload in a few minutes.",
+      "billing_unavailable": "mediafish did not answer now. The request is retried automatically; reload in a few minutes.",
       "checkout_blocked": "An invoice cannot be issued for this center right now.",
       "readiness_failed": "Billing cannot be switched on before the readiness checklist passes.",
       "owner_only": "Only the platform owner can do this.",
@@ -1149,8 +1149,8 @@
       "blocked": {
         "billing_disabled": "Billing is off.",
         "kill_switch": "Invoicing is stopped by the kill switch.",
-        "billing_not_ready": "No healthy Odoo connection in the last 24 hours.",
-        "test_tenant_only": "The center is not a test center and Odoo runs the test environment.",
+        "billing_not_ready": "No healthy mediafish connection in the last 24 hours.",
+        "test_tenant_only": "The center is not a test center and mediafish runs the test environment.",
         "founding": "The center is a free founding center and is never invoiced.",
         "plan_not_billable": "The center's plan is not invoiced.",
         "price_not_set": "There is no active price for that billing period.",
@@ -1176,11 +1176,11 @@
       "createdBy": "Created by",
       "inProgress": "Payment being checked",
       "paidAfterVoid": "Paid after void",
-      "paidAfterVoidHint": "This order was paid in Odoo after ECMS cancelled it: its invoice is recorded, the payment was not applied to the subscription. Decide: apply it with «Apply late payment», or refund it in Odoo.",
-      "odooHint": "A copy of the order in Odoo; Odoo creates the invoice only when it is paid.",
-      "odooState": "Order state in Odoo",
-      "notCreated": "Not created in Odoo yet.",
-      "notCreatedDraft": "A local draft: it is created in Odoo when the center owner opens its checkout.",
+      "paidAfterVoidHint": "This order was paid in mediafish after ECMS cancelled it: its invoice is recorded, the payment was not applied to the subscription. Decide: apply it with «Apply late payment», or refund it in mediafish.",
+      "odooHint": "A copy of the order in mediafish; mediafish creates the invoice only when it is paid.",
+      "odooState": "Order state in mediafish",
+      "notCreated": "Not created in mediafish yet.",
+      "notCreatedDraft": "A local draft: it is created in mediafish when the center owner opens its checkout.",
       "mirror": "Payment invoice:",
       "mirrorTag": "From an order",
       "fromOrder": "Invoice of subscription order",
@@ -1224,28 +1224,28 @@
         "order_paid": "Order paid",
         "order_closed": "Order cancelled or expired",
         "payment_in_progress": "A payment is live",
-        "order_not_found": "Order not found in Odoo"
+        "order_not_found": "Order not found in mediafish"
       },
       "actions": {
         "resync": "Resync",
         "reset-payment": "Cancel payment attempt",
         "cancel": "Cancel order",
         "apply-late-payment": "Apply late payment",
-        "resyncHint": "The order state is asked from Odoo now, and stalled operations are retried under their own keys. Order:",
+        "resyncHint": "The order state is asked from mediafish now, and stalled operations are retried under their own keys. Order:",
         "reset-paymentHint": "The current payment attempt is cancelled at Fawry, and the order can be paid another way. Order:",
-        "cancelHint": "The order is cancelled: a draft locally, an order created in Odoo after any attempt is cancelled at Fawry. Order:",
+        "cancelHint": "The order is cancelled: a draft locally, an order created in mediafish after any attempt is cancelled at Fawry. Order:",
         "apply-late-paymentHint": "The payment that arrived after the order was cancelled is applied to the subscription. Order:",
-        "resyncShort": "Ask Odoo for the state now",
+        "resyncShort": "Ask mediafish for the state now",
         "reset-paymentShort": "Cancel the current attempt at Fawry",
         "cancelShort": "Cancel an unpaid order",
         "apply-late-paymentShort": "Apply a payment that arrived after the void",
         "lateNote": "The subscription will be extended by the paid period ({{amount}}); only a credit note undoes it.",
-        "fawryFirst": "Odoo asks Fawry to cancel first; if the payment lands before that, it is applied to the center."
+        "fawryFirst": "mediafish asks Fawry to cancel first; if the payment lands before that, it is applied to the center."
       },
       "why": {
-        "notLive": "Only for live orders created in Odoo",
+        "notLive": "Only for live orders created in mediafish",
         "noAttempt": "No live payment attempt",
-        "moneyIn": "Paid, waiting to be booked in Odoo",
+        "moneyIn": "Paid, waiting to be booked in mediafish",
         "paid": "The order is paid: use «Credit note» on its invoice",
         "void": "The order is void",
         "paymentInProgress": "A payment is being checked: cancel the attempt first",
