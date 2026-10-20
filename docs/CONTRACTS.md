@@ -4419,3 +4419,139 @@ their files (the plan's §E); a hook needed in another WP's file is a minimal se
   result page settles it sooner when Odoo shows it; (2) `subscription.renewal_due` is declared but sent by B3 only;
   (3) a center's checkout in cart mode while an invoice-mode invoice is still open answers `invoice_open` until the mode
   switch voids it; (4) `delete_saved_card` is synchronous (no op): a lost answer is retried by the owner (same key).
+
+## Cart payments — B3/B4/W2 (`cart-life`, from `cart-api` e531873, B2's final b29f6e8 merged)
+
+Source of truth: `docs/CART-PAYMENTS-PLAN.md` §B.5–§B.7 and §E rows B3 / B4 / W2; built on C0 / B1 / B2 above.
+`billing.mode = invoice` (the default) behaves exactly as before: every invoice-mode suite passes unchanged, and a
+deployment with no order anywhere reads the same rows, sends the same reminders and draws the same figures.
+
+### B3 — the lifecycle in cart mode (as built)
+
+- **`lifecycle.ts`:** `OfferFacts {kind, state, reconcileStatus, offerable, offeredAt, payStartedAt, attempt}` with
+  `invoiceOffer()` / `orderOffer()`; `orderOfferable()` = draft / awaiting_payment / pending and not mismatched;
+  **`paymentInProgress()`** for an order = the money in and not booked (`done`), a pending attempt whose reference has
+  not expired, or a starting / draft / pending attempt started under 2 h ago (`pay_started_at`) — exactly B1's
+  `orderPaymentInProgress()` (a unit spec checks them on 2 000 random orders); the invoice rules and the old
+  `InvoiceOfferFacts` shape are unchanged (`paymentInProgress` / `offeredSince` take either).
+- **`subscription-billing.ts`:** `OrderIssuerRef` (SAAS_ORDER_ISSUER, lazy like `InvoiceIssuerRef`; registered in
+  CommerceModule); `liveOrder()`, **`liveOffer()`** — invoice mode: the live invoice, else a live order (one left while
+  its cancel_order runs); cart mode: the live order, else a live invoice (one left while the mode switch voids it).
+  `renew()` reads `billing.mode`: cart → `SaasOrderIssuer.offer({kind: 'renewal'})` at T-7 / T-14, a local draft with
+  **zero Odoo calls and no op** (`RenewOutcome {kind: 'offered', orderId, …}`, counted as a renewal by the tick).
+  Anything of the period start blocks an automatic renewal — invoices AND orders: live, paid, `failed`, or voided by a
+  human (`admin`, `odoo`; an order Odoo `expired`); the reissuable voids are `plan_change`, `owner`, `env_switch`,
+  `lock`, **`mode_switch`** for both kinds. `renewalCandidates` excludes the same orders. `voidLive()` voids the live
+  invoice and / or order of the kinds (`VoidOutcome` names `orderId` for an order: `voids: [{orderId, number, kind,
+  result}]` in the event); `voidSweep()` selects subscriptions with a live invoice or order, waits while either has a
+  payment in progress, and retries an order the issuer answered `payment_pending` (a live reference) at the next sweep.
+  `forgetUnusableOffers()` also clears `billing_orders.offered_at`. Overrides (founding, plan / price, next price,
+  forced lock / cancel) and the owner's cancellation go through `voidLive()`.
+- **Reminders (`reminder-plan.ts`, `reminders.ts`):** the live offer is an order in cart mode (`ReminderOffer.source:
+  'order'`); keys `renewal_due:o<id>`, `payment_due:o<id>:before|due` (the same windows), `reference_issued:o<id>:<expiry>`
+  (a Pay-at-Fawry attempt only). **All three renewal reminders of an order are of the kind `subscription.renewal_due`**
+  (params `orderNo, amount, dueDate`): no invoice exists before the payment and `payment_due`'s text says «فاتورة رقم».
+  A delivered one offers the order (`offer: 'order'`, `details.orderId`) and writes **`billing_orders.offered_at`**
+  (still live and payable). The candidates include subscriptions with a live order. WhatsApp: template
+  `subscription_renewal_due` (params `center, order_no, amount, due_date`) — owner item 5 of the plan.
+- **Sink / subscriptions:** `applyPaid()` still dedupes on `invoiceId` (the mirror), `orderId` in the `paid` /
+  `period_extended` details; `invoiceVoided()` takes `invoiceId: null` + `orderId`; a renewal voided by `mode_switch` is
+  re-offered after the commit (`kicks.renew`) like `plan_change` / `owner`.
+- **Specs:** `test/billing-saas/lifecycle/{lifecycle-cart (12), lifecycle-days-cart (4: 54 ticks, a restart),
+  money-flow-sink-cart (2: HTTP, signed duplicated / reordered callbacks)}.int.spec.ts`, `test/commerce/lifecycle-cart.spec.ts`
+  (6). Grace, read-only and lock dates exactly as DEFAULT_LIFECYCLE; A's renewal order never reaches Odoo, even voided.
+
+### B4 — console, reports, metrics, the mode switch (as built)
+
+- **Shared (`saas-orders-admin.ts`, new):** `SaasOrderAdminDto` / `SaasOrderAdminDetail` (the order, `attempts` —
+  `SaasOrderAttemptEventDto` from billing_events, fixed codes only —, the mirror invoice, payments, events, ops,
+  `lateApplyBlockedBy`), `SAAS_ADMIN_ORDER_ACTIONS`, `SaasAdminOrderActionRequest/Response`, `SaasAdminIssueResponse`
+  (+ `isOrderIssueResponse`), `SAAS_LATE_APPLY_BLOCKS`, `SAAS_ORDER_RECONCILE_FINDINGS`, `SAAS_MODE_SWITCH_ERROR`
+  (`mode_switch_refused`) + `SAAS_MODE_SWITCH_REFUSALS` (`cart_not_ready`, `reference_live`, `attempt_live`),
+  `SaasModeSwitchSummary`. **`saas-billing.ts` (seam):** `SaasAgingRow` / `SaasReconcileItem` gain `source: 'invoice' |
+  'order'` and `orderId`, `invoiceId` nullable, an order finding / state allowed; `SaasInvoiceAdminDto.orderId /
+  orderNumber`. **Registry (seam):** `saas-invoice.orderId` (many2one saas-order: the invoices list's order tag) — the
+  only registry change (the registry is in the initial bundle).
+- **`console-orders.service.ts` (new) + the controller:** `GET /api/platform/billing/orders/:id` (`saas-order:read`;
+  never card data — a spec greps the answer) and `POST …/orders/:id/{resync, cancel, reset-payment, apply-late-payment}`
+  (`saas-invoice:manage`, a reason, audited in platform_audit `billing.order.<action>`, the subscription's timeline
+  `admin_override {action: 'order.<action>'}` and billing_events): resync = dead ops requeued + a pull; cancel =
+  `SaasOrderIssuer.void(…, 'admin')` (paid / void → 409 order_state_conflict, a live reference → 409
+  payment_in_progress); reset-payment = the n-th `reset_payment` op run now (no attempt → 409 `{why: 'no_attempt'}`);
+  **apply-late-payment** = a `paid_after_void` order whose mirror covers `expected_gross` → `paid`, reconcile `fixed`
+  (order and mirror), the sink in the same transaction (dedupe on the mirror); refused (`order_state_conflict {why}`)
+  while a sibling order of the same period start is paid / live or an invoice-mode invoice of it is paid / open, for a
+  founding center, or without its mirror. **`issue`** in cart mode = `issueOrder()`: an initial / reactivation / manual
+  ORDER through `offer()` (the same refusals; `exists` → `checkout_blocked {blockedBy: order_open | invoice_open}`)
+  and its create_order run now; invoice mode unchanged. A mirror invoice refuses refresh-link / cancel-reference
+  (`invoice_state_conflict {why: 'order_mirror'}`); its admin DTO names its order (`dto.ts invoiceAdminDto(…, order)`).
+- **Reports:** revenue unchanged (the mirror is invoiced on the payment day, its payment collected); **aging** in cart
+  mode adds the live orders with `due_date < asOf` (amount `expected_gross`), rows tagged; invoice mode lists invoices
+  only (tagged `invoice`). **Reconciliation** lists the order findings (`billing_events.order_ref` → `billing_orders`,
+  tagged `order`) and leaves them out of the invoice rows (never twice). **Outstanding** (`metrics.service.ts`
+  billingDay / billingKpis, the dashboard) = the open invoices' residual + Σ `expected_gross` of live orders (draft,
+  awaiting_payment, pending); the dashboard shows the figures once an invoice or an order exists.
+- **`billing/mode-switch.ts` (new), run by the `billing` settings PUT** (`billing-rule.ts registerBillingModeSwitch`;
+  without it a mode change → 503, fail closed): `precheck()` before the transaction — invoice → cart needs readiness
+  `cart_api` + `cart_methods` (BillingReadinessService) and no live Pay-at-Fawry reference on an open invoice; cart →
+  invoice: no live attempt (the lifecycle's rule, or `starting`) unless **`force`**. `apply()` inside the settings
+  transaction re-checks under the locks: invoice → cart voids every pending / open invoice with `mode_switch`
+  (`SaasInvoiceIssuer.void`: never sent → local; else cancel_invoice); cart → invoice voids every live order with
+  `mode_switch` (`SaasOrderIssuer.void`: a draft locally, else cancel_order — Fawry first, a paid answer applied), and
+  with `force` queues the same `cancel_order-<ref>-1` op for an order whose issuer answered `payment_pending` (a seam
+  of B4's own: the issuer refuses a live reference). Audited `billing.mode_switch` (the summary) + a billing event.
+  The PUT body of `billing` takes `force?: boolean`. **A `billing` PUT without `mode` keeps the stored mode**
+  (`billingModeGiven()`: the zod default would otherwise switch a cart deployment back to invoice).
+- **Specs:** `test/billing-saas/orders/{console-orders (6), reports-cart (4), mode-switch (5)}.int.spec.ts`; the route
+  snapshots (+5 console routes).
+
+### W2 — the console (as built)
+
+- **Orders:** «الطلبات» in the billing area's own menu (`BILLING_NAV`), `/billing/orders` = the engine list of
+  `saas-order` (its registry filters + field filters on state, method, environment), `/m/saas-order/:id` =
+  `OrderDetailPage` (FORM_OVERRIDES; the order, the current attempt and the attempts timeline, the Odoo mirror and
+  «فتح في Odoo», the mirror invoice, payments, events, ops; the actions behind `OrderActionDialog` with a required reason,
+  disabled with the reason — `billing-view.ts orderActions()`, the late payment's from `lateApplyBlockedBy`).
+- **Billing lists:** the invoices list's «الطلب» column (the order tag); a mirror invoice links its order and offers no
+  refresh-link / cancel-reference; aging and reconciliation rows tagged «فاتورة» / «طلب» and linked to their own
+  detail (order findings in their own words); the center panel lists the center's orders; «إصدار فاتورة» answers an
+  order in cart mode.
+- **Settings › الفوترة «طريقة دفع المراكز»** (`billing-mode.switch.ts`, embedded in `billing.section.ts`): the mode in
+  words, the cart readiness (`cart_api`, `cart_methods`, for `integrations:test`), a confirmed switch, refusals in
+  Arabic (with the readiness items or the count), and the forced cart → invoice behind a second confirmation; locked
+  while the section has unsaved edits.
+- **Texts:** platform i18n ar / en (Egyptian MSA); unit specs check every new key. **Bundle:** initial 993.10 kB against
+  992.92 kB at the base — the one registry field; every new page is lazy.
+- **e2e:** `e2e/admin-orders.spec.ts` on `e2e/helpers/billing-stack.sh up --cart` (chromium project — the front door
+  has no fake Odoo, so the door variant was not feasible); `e2e/subscription-billing.spec.ts` (invoice mode) green.
+
+### Seams in other work packages' files (minimal)
+
+- `commerce/commerce.module.ts` (OrderIssuerRef provider), `commerce/billing/billing.module.ts` (ConsoleOrdersService,
+  ModeSwitch), `commerce/billing/dto.ts` (`invoiceAdminDto`'s optional order), `packages/shared/src/{saas-billing.ts,
+  index.ts, registry/platform.ts}` (above), `apps/web/src/app/features/{admin/admin.routes.ts (the orders route),
+  views.ts (FORM_OVERRIDES['saas-order']), admin/settings/billing.section.ts (the switch embedded)}`,
+  `apps/api/test/auth/route-{inventory,surfaces}.snap.txt` (regenerated). Nothing of B2's files was edited.
+
+### Open questions
+
+1. `odooBillingReady()` (C0 / B1) still requires Odoo's portal payment in cart mode: a cart deployment whose Odoo has
+   portal payment off reads `billing_not_ready` (no checkout, no restriction). Readiness already makes it informative.
+2. The renewal reminders' WhatsApp template `subscription_renewal_due` must exist in Odoo (else in-app only, as today).
+3. apply-late-payment marks the order paid even when the sink finds no new day (`no_extension`: recorded and
+   `billing_refund_manual` raised) — a human then refunds.
+4. The console's main menu (core/layout/menu.ts) has no «الطلبات» entry: the orders are reached from the billing area.
+5. Aging lists orders strictly past their due date (so no order in «لم تستحق بعد»), while outstanding counts every live
+   order, drafts included (a T-7 renewal draft is owed money in both modes).
+6. `issue` in cart mode also accepts `initial` (founding → paid), not only manual / reactivation.
+
+### Gates (`cart-life`)
+
+- Typechecks: shared, api (with specs), web app — clean; the web spec tsconfig keeps its 80 pre-existing errors.
+- Full vitest (`--maxWorkers=4`): 479 files passed, 2 skipped; 5 014 tests passed, 87 skipped, **0 failed** (the four
+  tenant test DBs must be distinct, like the defaults a4 / a3 / a1 / authz: one name shared by them makes
+  `import/users-settings` meet another family's owners). The invoice-mode lifecycle suites pass unchanged.
+- Production `ng build`: initial 993.10 kB (239.66 kB transferred) against 992.92 kB at b29f6e8 — the registry's
+  `saas-invoice.orderId`; the new pages are lazy chunks.
+- e2e (billing stack, chromium): `admin-orders.spec.ts` 1/1 in cart mode; `subscription-billing.spec.ts` 1/1 in invoice
+  mode.
