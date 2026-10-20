@@ -8,6 +8,8 @@ import { PLATFORM_SCOPE } from '../platform-api';
 /** The screens of «فواتير الاشتراكات», in the side menu's order (every one needs saas-invoice:read, the route's guard). */
 export const BILLING_NAV = [
   { key: 'invoices', icon: 'receipt-text' },
+  /** cart payments (W2): the orders of `saas-order` (an order opens at /m/saas-order/:id) */
+  { key: 'orders', icon: 'shopping-cart' },
   { key: 'payments', icon: 'banknote' },
   { key: 'revenue', icon: 'chart-column' },
   { key: 'aging', icon: 'hourglass' },
@@ -19,7 +21,8 @@ export type BillingNavKey = (typeof BILLING_NAV)[number]['key'];
  * /admin/billing «فواتير الاشتراكات» (docs/SAAS-DESIGN.md §5.6; docs/BILLING.md §5): the screens' own menu (start side;
  * a scrolling strip on phones — the content layout's recipe) around the routed screen: the invoices and payments
  * (engine lists of `saas-invoice` / `saas-payment`), revenue by month, AR aging and the nightly reconciliation. An
- * invoice opens at /m/saas-invoice/:id (FORM_OVERRIDES: the detail with its actions). OWNER: W4.
+ * invoice opens at /m/saas-invoice/:id (FORM_OVERRIDES: the detail with its actions). OWNER: W4. Cart payments (W2):
+ * the orders (`saas-order`; an order opens at /m/saas-order/:id, OrderDetailPage).
  */
 @Component({
   selector: 'ecms-billing-layout',

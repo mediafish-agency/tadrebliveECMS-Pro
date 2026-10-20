@@ -645,7 +645,54 @@
       "openInvoices": "Subscription invoices",
       "confirmTitle": "Switch billing on",
       "confirmMessage": "Centers will be able to subscribe and pay, and renewal invoices will be issued automatically. Do you want to switch billing on?",
-      "confirmOk": "Switch billing on"
+      "confirmOk": "Switch billing on",
+      "mode": {
+        "title": "How centers pay",
+        "modes": {
+          "invoice": {
+            "name": "Pay by invoice",
+            "hint": "Odoo issues an invoice for each period; the center owner pays it on Odoo’s pay page."
+          },
+          "cart": {
+            "name": "Pay through the Odoo cart",
+            "hint": "The center owner pays inside ECMS by card, reference, wallet or myFawry; Odoo issues the invoice only once paid."
+          }
+        },
+        "readinessTitle": "Cart readiness:",
+        "readinessForbidden": "The «Test integrations» permission is needed to see it.",
+        "readinessError": "The readiness could not be checked now.",
+        "recheck": "Check again",
+        "toCart": "Switch to cart payments",
+        "toInvoice": "Back to invoice payments",
+        "saveFirst": "Save this section’s changes first.",
+        "count": "(count: {{n}})",
+        "confirm": {
+          "cart": {
+            "title": "Switch to cart payments",
+            "message": "Every open invoice will be voided (Odoo cancels it or issues a credit note), and centers will then pay through orders inside ECMS. Continue?",
+            "ok": "Switch to cart payments"
+          },
+          "invoice": {
+            "title": "Back to invoice payments",
+            "message": "Live orders will be cancelled: drafts locally, orders created in Odoo after their Fawry attempts are cancelled first; renewal invoices follow. Continue?",
+            "ok": "Back to invoice payments"
+          }
+        },
+        "force": {
+          "title": "Cancel the payments in progress",
+          "message": "Payments being checked: {{n}}. Fawry is asked to cancel them first; a payment that lands before that is applied to the center. Continue?",
+          "ok": "Cancel them and switch back"
+        },
+        "refused": {
+          "cart_not_ready": "The cart is not ready in «Billing readiness»:",
+          "reference_live": "Open invoices still have live Fawry references. Wait until they are paid or expire, or cancel them from the invoice page.",
+          "attempt_live": "Payments are being checked on live orders."
+        },
+        "switched": {
+          "cart": "Cart payments are on.",
+          "invoice": "Back to invoice payments."
+        }
+      }
     },
     "portal": {
       "explain": "Making the portal available does not switch it on: the center owner accepts the data processing notice, then enables the portal in the center settings. Removing the availability closes the center’s portal at once.",
@@ -808,7 +855,8 @@
       "payments": "Payments",
       "revenue": "Revenue",
       "aging": "AR aging",
-      "reconciliation": "Reconciliation with Odoo"
+      "reconciliation": "Reconciliation with Odoo",
+      "orders": "Orders"
     },
     "openInOdoo": "Open in Odoo",
     "reconcileMismatch": "Does not match Odoo",
@@ -892,7 +940,8 @@
       "finding": "Finding",
       "ecms": "In ECMS",
       "handled": "Handling",
-      "detected": "Detected"
+      "detected": "Detected",
+      "document": "Invoice or order"
     },
     "actions": {
       "resync": "Resync",
@@ -953,7 +1002,8 @@
       "periodStart": "First day of the period (optional)",
       "periodStartHint": "Leave empty to apply the kind's rule.",
       "submit": "Issue the invoice",
-      "done": "Invoice issued"
+      "done": "Invoice issued",
+      "doneOrder": "The subscription order was created and sent to Odoo."
     },
     "center": {
       "title": "Center invoices",
@@ -961,7 +1011,8 @@
       "none": "This center has no invoices.",
       "payments": "Payments",
       "paidOn": "Paid on {{date}}",
-      "dueOn": "Due on {{date}}"
+      "dueOn": "Due on {{date}}",
+      "orders": "Subscription orders"
     },
     "revenue": {
       "subtitle": "By Cairo month, in the current Odoo environment",
@@ -987,7 +1038,7 @@
       "creditedHint": "Credited: {{amount}}"
     },
     "aging": {
-      "subtitle": "Open invoices by days past their due date",
+      "subtitle": "Open invoices, and overdue subscription orders with cart payments, by days past their due date",
       "asOf": "As of",
       "buckets": {
         "current": "Not due yet",
@@ -996,10 +1047,14 @@
         "61_90": "61–90 days late",
         "90_plus": "Over 90 days late"
       },
-      "count": "Invoices: {{n}}",
-      "rows": "Open invoices",
+      "count": "Count: {{n}}",
+      "rows": "Amounts due",
       "total": "Total due: {{amount}}",
-      "none": "No open invoices."
+      "none": "Nothing is due.",
+      "sources": {
+        "invoice": "Invoice",
+        "order": "Order"
+      }
     },
     "reconcile": {
       "subtitle": "Every night at 03:00 Cairo time, the last 35 days of invoices are compared with Odoo",
@@ -1033,7 +1088,16 @@
         "environment_mismatch": "Environment mismatch"
       },
       "failed": "The last reconciliation did not complete",
-      "failedHint": "It runs again next night. Check the Odoo connection in Settings › Integrations."
+      "failedHint": "It runs again next night. Check the Odoo connection in Settings › Integrations.",
+      "orderKinds": {
+        "order_paid_ecms_open": "Paid in Odoo, live in ECMS",
+        "order_void_in_odoo": "Cancelled or expired in Odoo, live in ECMS",
+        "ecms_paid_odoo_unpaid": "Paid in ECMS, not in Odoo",
+        "amount_mismatch": "Amount differs",
+        "missing_in_odoo": "Missing in Odoo",
+        "paid_after_void": "Paid after the order was cancelled",
+        "unbooked": "Paid, not booked in Odoo yet"
+      }
     },
     "readiness": {
       "title": "Billing readiness",
@@ -1093,6 +1157,107 @@
         "details_required": "The center owner has not entered the billing details yet.",
         "invoice_open": "The center already has an open invoice.",
         "order_open": "This center has an open payment order."
+      },
+      "order_not_found": "Subscription order not found",
+      "order_state_conflict": "The order changed meanwhile. Please reload the page.",
+      "payment_in_progress": "A payment is being checked on this order. Cancel the payment attempt first.",
+      "order_mirror": "This invoice was written when a subscription order was paid; it has no pay link or reference of its own.",
+      "mode_switch_refused": "The payment mode could not be changed."
+    },
+    "orders": {
+      "order": "Order",
+      "attempts": "Payment attempts",
+      "attemptsHint": "Each attempt is recorded with its method and outcome only; card data is never kept.",
+      "current": "Current attempt #{{n}}",
+      "noAttempt": "No payment attempt yet.",
+      "needsCvv": "The card was saved; paying needs its security code (CVV).",
+      "payStartedAt": "Payment started",
+      "expiresAt": "Order expires",
+      "createdBy": "Created by",
+      "inProgress": "Payment being checked",
+      "paidAfterVoid": "Paid after void",
+      "paidAfterVoidHint": "This order was paid in Odoo after ECMS cancelled it: its invoice is recorded, the payment was not applied to the subscription. Decide: apply it with «Apply late payment», or refund it in Odoo.",
+      "odooHint": "A copy of the order in Odoo; Odoo creates the invoice only when it is paid.",
+      "odooState": "Order state in Odoo",
+      "notCreated": "Not created in Odoo yet.",
+      "notCreatedDraft": "A local draft: it is created in Odoo when the center owner opens its checkout.",
+      "mirror": "Payment invoice:",
+      "mirrorTag": "From an order",
+      "fromOrder": "Invoice of subscription order",
+      "noPayments": "No payments recorded for this order.",
+      "attemptStates": {
+        "starting": "Starting",
+        "draft": "Being created",
+        "pending": "Awaiting payment",
+        "done": "Paid",
+        "cancel": "Cancelled",
+        "error": "Failed"
+      },
+      "steps": {
+        "start": "Attempt #{{n}} started",
+        "result": "Fawry answered",
+        "checking": "No answer in time",
+        "reset": "Start over requested"
+      },
+      "statuses": {
+        "redirect_3ds": "3DS check",
+        "paid": "Paid",
+        "awaiting_offline_payment": "Pay-at-Fawry reference",
+        "awaiting_wallet_approval": "Awaiting wallet approval",
+        "awaiting_wallet_scan": "Awaiting the wallet QR scan",
+        "awaiting_myfawry": "Awaiting payment in myFawry",
+        "declined": "Declined",
+        "card_rejected": "Card rejected",
+        "three_ds_failed": "3DS failed",
+        "card_saved_needs_cvv": "Card saved, needs its CVV",
+        "expired": "Expired",
+        "cancelled": "Cancelled",
+        "provider_error": "Payment provider error",
+        "unknown": "Unknown outcome",
+        "payment_declined": "Payment declined",
+        "method_unavailable": "Method unavailable",
+        "invalid_card": "Invalid card details",
+        "token_not_found": "Saved card not found",
+        "request_in_progress": "Request in progress",
+        "network": "Connection lost",
+        "timeout": "Timed out",
+        "order_paid": "Order paid",
+        "order_closed": "Order cancelled or expired",
+        "payment_in_progress": "A payment is live",
+        "order_not_found": "Order not found in Odoo"
+      },
+      "actions": {
+        "resync": "Resync",
+        "reset-payment": "Cancel payment attempt",
+        "cancel": "Cancel order",
+        "apply-late-payment": "Apply late payment",
+        "resyncHint": "The order state is asked from Odoo now, and stalled operations are retried under their own keys. Order:",
+        "reset-paymentHint": "The current payment attempt is cancelled at Fawry, and the order can be paid another way. Order:",
+        "cancelHint": "The order is cancelled: a draft locally, an order created in Odoo after any attempt is cancelled at Fawry. Order:",
+        "apply-late-paymentHint": "The payment that arrived after the order was cancelled is applied to the subscription. Order:",
+        "resyncShort": "Ask Odoo for the state now",
+        "reset-paymentShort": "Cancel the current attempt at Fawry",
+        "cancelShort": "Cancel an unpaid order",
+        "apply-late-paymentShort": "Apply a payment that arrived after the void",
+        "lateNote": "The subscription will be extended by the paid period ({{amount}}); only a credit note undoes it.",
+        "fawryFirst": "Odoo asks Fawry to cancel first; if the payment lands before that, it is applied to the center."
+      },
+      "why": {
+        "notLive": "Only for live orders created in Odoo",
+        "noAttempt": "No live payment attempt",
+        "moneyIn": "Paid, waiting to be booked in Odoo",
+        "paid": "The order is paid: use «Credit note» on its invoice",
+        "void": "The order is void",
+        "paymentInProgress": "A payment is being checked: cancel the attempt first",
+        "late": {
+          "not_paid_after_void": "Only for a payment that arrived after the order was cancelled",
+          "no_mirror": "The payment invoice is not recorded yet",
+          "amount_mismatch": "The amount paid does not match the order",
+          "sibling_paid": "Another order of the same period is paid",
+          "sibling_live": "Another order or invoice of the same period is live",
+          "invoice_paid": "An invoice of the same period is paid",
+          "subscription_free": "A founding (free) center"
+        }
       }
     }
   }

@@ -3,7 +3,10 @@ import { RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiLoader } from '@taiga-ui/core';
 import { firstValueFrom } from 'rxjs';
-import { SAAS_INVOICE_STATE_OPTIONS, SAAS_PAYMENT_METHOD_OPTIONS, type SaasAdminInvoiceActionResponse, type SaasInvoiceState, type SaasPeriod } from '@ecms/shared';
+import {
+  SAAS_INVOICE_STATE_OPTIONS, SAAS_ORDER_STATE_OPTIONS, SAAS_PAYMENT_METHOD_OPTIONS, isOrderIssueResponse,
+  type SaasAdminIssueResponse, type SaasInvoiceState, type SaasOrderState, type SaasPeriod,
+} from '@ecms/shared';
 import { ModelApi } from '../../../core/api/model-api.service';
 import { Toast } from '../../../core/feedback/toast.service';
 import { I18N_PIPES } from '../../../core/i18n/pipes';
@@ -27,6 +30,19 @@ interface InvoiceRow {
   dueDate: string;
   paidAt: string | null;
   environment: string;
+  /** cart payments: the order a mirror invoice was written for */
+  orderId: { id: number; display: string } | number | null;
+}
+
+/** A `saas-order` engine row (cart payments, W2). */
+interface OrderRow {
+  id: number;
+  number: string;
+  state: SaasOrderState;
+  periodStart: string;
+  periodEnd: string;
+  expectedGross: number;
+  dueDate: string;
 }
 
 /** A `saas-payment` engine row. */
@@ -46,6 +62,8 @@ const SHOWN = 12;
  * newest invoices of `saas-invoice` (number → the invoice detail, period, amount VAT included, state, paid / due date)
  * and the payments of `saas-payment` for them; «إصدار فاتورة» for `saas-invoice:manage`. Support reads them too (payment
  * questions), without actions. Nothing shows for a member without `saas-invoice:read`. OWNER: W4.
+ * Cart payments (W2): the center's ORDERS of `saas-order` (number → the order's detail) when it has any, and a mirror
+ * invoice tagged «من طلب»; in cart mode «إصدار فاتورة» answers an order.
  */
 @Component({
   selector: 'ecms-center-invoices',
@@ -66,13 +84,13 @@ const SHOWN = 12;
           @case ('loading') { <div class="loading"><tui-loader size="s" /></div> }
           @case ('error') { <p class="muted">{{ 'errors.generic' | transloco }}</p> }
           @default {
-            @if (!invoices().length) {
+            @if (!invoices().length && !orders().length) {
               <p class="muted">{{ 'platform.billing.center.none' | transloco }}</p>
             } @else {
               <ul class="rows">
                 @for (i of invoices(); track i.id) {
                   <li class="row" [attr.data-state]="i.state">
-                    <a class="no" [routerLink]="['/m/saas-invoice', i.id]"><bdi dir="ltr">{{ i.number }}</bdi></a>
+                    <a class="no" [routerLink]="['/m/saas-invoice', i.id]"><bdi dir="ltr">{{ i.number }}</bdi>@if (i.orderId) { <span class="tag">{{ 'platform.billing.orders.mirrorTag' | transloco }}</span> }</a>
                     <span class="period"><bdi>{{ 'platform.billing.range' | transloco: { from: (i.periodStart | appDate), to: (i.periodEnd | appDate) } }}</bdi></span>
                     <span class="amt">{{ i.expectedGross | saasMoney }}</span>
                     <ecms-status-badge [value]="i.state" [options]="stateOptions" />
@@ -81,6 +99,20 @@ const SHOWN = 12;
                   </li>
                 }
               </ul>
+              @if (orders().length) {
+                <h4>{{ 'platform.billing.center.orders' | transloco }}</h4>
+                <ul class="rows" [attr.data-testid]="TID.centerOrders">
+                  @for (o of orders(); track o.id) {
+                    <li class="row" [attr.data-state]="o.state">
+                      <a class="no" [routerLink]="['/m/saas-order', o.id]"><bdi dir="ltr">{{ o.number }}</bdi></a>
+                      <span class="period"><bdi>{{ 'platform.billing.range' | transloco: { from: (o.periodStart | appDate), to: (o.periodEnd | appDate) } }}</bdi></span>
+                      <span class="amt">{{ o.expectedGross | saasMoney }}</span>
+                      <ecms-status-badge [value]="o.state" [options]="orderStateOptions" />
+                      <span class="when">@if (o.state === 'draft' || o.state === 'awaiting_payment' || o.state === 'pending') { {{ 'platform.billing.center.dueOn' | transloco: { date: (o.dueDate | appDate) } }} }</span>
+                    </li>
+                  }
+                </ul>
+              }
               @if (payments().length) {
                 <h4>{{ 'platform.billing.center.payments' | transloco }}</h4>
                 <ul class="rows pay">
@@ -118,6 +150,8 @@ const SHOWN = 12;
     .period, .when { color: var(--ecms-text-2); font: var(--ecms-font-caption); }
     .amt { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 500; }
     .mono { font-family: ui-monospace, monospace; font-size: 12px; color: var(--ecms-text-3); }
+    .tag { margin-inline-start: 6px; padding: 0 6px; border-radius: var(--ecms-radius-s); font: var(--ecms-font-caption); font-weight: 400; color: var(--ecms-info);
+      border: 1px solid currentColor; }
     @media (max-width: 719.98px) {
       .row, .pay .row { grid-template-columns: minmax(0, 1fr) auto; }
       .period, .when { grid-column: 1 / -1; }
@@ -132,6 +166,7 @@ export class CenterInvoices {
 
   protected readonly TID = ADMIN_TID;
   protected readonly stateOptions = SAAS_INVOICE_STATE_OPTIONS;
+  protected readonly orderStateOptions = SAAS_ORDER_STATE_OPTIONS;
   private models = inject(ModelApi);
   private access = inject(PlatformAccess);
   private dialogs = inject(EcmsDialogs);
@@ -143,6 +178,7 @@ export class CenterInvoices {
   protected readonly canManage = computed(() => this.access.can('saas-invoice:manage'));
   readonly state = signal<'loading' | 'ready' | 'error'>('loading');
   readonly invoices = signal<InvoiceRow[]>([]);
+  readonly orders = signal<OrderRow[]>([]);
   readonly payments = signal<PaymentRow[]>([]);
 
   constructor() {
@@ -157,9 +193,15 @@ export class CenterInvoices {
     try {
       const r = await firstValueFrom(this.models.search<Omit<InvoiceRow, 'id'>>('saas-invoice', {
         domain: ['tenantId', '=', tenantId],
-        fields: ['number', 'state', 'period', 'periodStart', 'periodEnd', 'expectedGross', 'dueDate', 'paidAt', 'environment'], order: 'id desc', limit: SHOWN,
+        fields: ['number', 'state', 'period', 'periodStart', 'periodEnd', 'expectedGross', 'dueDate', 'paidAt', 'environment', 'orderId'], order: 'id desc', limit: SHOWN,
       }));
       this.invoices.set(r.records as InvoiceRow[]);
+      if (this.access.can('saas-order:read')) {
+        const or = await firstValueFrom(this.models.search<Omit<OrderRow, 'id'>>('saas-order', {
+          domain: ['tenantId', '=', tenantId], fields: ['number', 'state', 'periodStart', 'periodEnd', 'expectedGross', 'dueDate'], order: 'id desc', limit: SHOWN,
+        }));
+        this.orders.set(or.records as OrderRow[]);
+      } else this.orders.set([]);
       const ids = r.records.map((x) => x.id);
       if (ids.length && this.access.can('saas-payment:read')) {
         const p = await firstValueFrom(this.models.search<Omit<PaymentRow, 'id'>>('saas-payment', {
@@ -178,12 +220,12 @@ export class CenterInvoices {
   }
 
   protected async issue(): Promise<void> {
-    const r = await this.dialogs.open<SaasAdminInvoiceActionResponse, IssueInvoiceData>(IssueInvoiceDialog, {
+    const r = await this.dialogs.open<SaasAdminIssueResponse, IssueInvoiceData>(IssueInvoiceDialog, {
       label: this.i18n.t('platform.billing.issue.button'), size: 's', destroyRef: this.destroyRef,
       data: { tenantId: this.tenantId(), centerName: this.centerName() },
     });
     if (!r) return;
-    this.toast.success(this.i18n.t('platform.billing.issue.done'));
+    this.toast.success(this.i18n.t(isOrderIssueResponse(r) ? 'platform.billing.issue.doneOrder' : 'platform.billing.issue.done'));
     this.issued.emit();
     await this.load();
   }

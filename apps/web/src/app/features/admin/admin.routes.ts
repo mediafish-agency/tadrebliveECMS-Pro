@@ -34,6 +34,8 @@ export const ADMIN_ROUTES: Routes = [
     children: [
       { path: '', pathMatch: 'full', redirectTo: 'invoices' },
       { path: 'invoices', loadComponent: () => import('./billing/billing-lists.page').then((m) => m.BillingInvoicesPage) },
+      // cart payments (W2): the orders; an order opens at /m/saas-order/:id
+      { path: 'orders', canActivate: [can('saas-order:read')], loadComponent: () => import('./billing/billing-lists.page').then((m) => m.BillingOrdersPage) },
       { path: 'payments', loadComponent: () => import('./billing/billing-lists.page').then((m) => m.BillingPaymentsPage) },
       { path: 'revenue', loadComponent: () => import('./billing/revenue.page').then((m) => m.BillingRevenuePage) },
       { path: 'aging', loadComponent: () => import('./billing/aging.page').then((m) => m.BillingAgingPage) },

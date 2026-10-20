@@ -16,6 +16,7 @@ import { AdminApi } from '../admin-api';
 import { ADMIN_TID } from '../admin-tid';
 import { PlatformAccess } from '../platform-access';
 import { readinessFailed } from '../billing/billing-view';
+import { BillingModeSwitch } from '../billing/billing-mode.switch';
 import { settingResource } from './setting-resource';
 
 /**
@@ -24,11 +25,12 @@ import { settingResource } from './setting-resource';
  * platform/settings/billing-rule.ts): in production `enabled: true` is refused until «جاهزية الفوترة» passes (422
  * readiness_failed with the failing items, shown here; the checklist itself is «التكاملات › جاهزية الفوترة»); the test centers
  * are the platform OWNER's to change (403 owner_only), every other member sees them read-only. Turning billing on asks
- * for confirmation. OWNER: W4.
+ * for confirmation. OWNER: W4. Cart payments (W2): «طريقة دفع المراكز» (BillingModeSwitch) switches `billing.mode` with
+ * its own confirmed PUT; this section's save keeps the stored mode (`...v`).
  */
 @Component({
   selector: 'ecms-platform-billing-section',
-  imports: [ReactiveFormsModule, RouterLink, TranslocoPipe, TuiButton, TuiChip, TuiIcon, TuiSwitch, SettingsSection, M2oAutocomplete],
+  imports: [ReactiveFormsModule, RouterLink, TranslocoPipe, TuiButton, TuiChip, TuiIcon, TuiSwitch, SettingsSection, M2oAutocomplete, BillingModeSwitch],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ecms-settings-section icon="receipt-text" [title]="'platform.settings.sections.billing' | transloco" [hint]="'platform.settings.hints.billing' | transloco"
@@ -67,6 +69,10 @@ import { settingResource } from './setting-resource';
       } @else {
         <p class="small"><tui-icon icon="@tui.lock" />{{ 'platform.settings.billing.ownerOnly' | transloco }}</p>
       }
+
+      <hr class="divider" />
+      <!-- cart payments (W2): «طريقة دفع المراكز», the billing.mode switch (its own PUT, confirmed; B4's rules) -->
+      <ecms-billing-mode-switch [res]="res" [canEdit]="canEdit() && !res.missing()" [locked]="dirty()" />
 
       <hr class="divider" />
       <div class="links">
