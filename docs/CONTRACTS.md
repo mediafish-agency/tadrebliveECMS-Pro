@@ -4518,12 +4518,15 @@ Owner: W1 of `docs/CART-PAYMENTS-PLAN.md` §E — `apps/web/src/app/features/sub
 - **Production build** (`npm run build -w @ecms/web`): initial total **992.92 kB raw / 239.62 kB transfer — unchanged**
   from the base; the cart pages are lazy chunks (pay-card 25.6 kB, pay-reference 15.6 kB, pay-wallet 14.7 kB,
   pay-myfawry 11.9 kB, result 10.8 kB, checkout 10.0 kB, subscription-routes 0.8 kB; subscription-page 89.8 → 71.9 kB).
-- **e2e** (billing stack on 3392 / 4392 / 3492, platform DB `ecms_platform_cw_cart`, this branch merged with `cart-api`
-  e531873 in a scratch worktree): `e2e/subscription-cart.spec.ts` passed (3 runs, ~1 min each; the PCI scan of the API
-  log + the platform and six center databases: 0 hits); `e2e/subscription-billing.spec.ts` (invoice mode) passed — one
-  earlier run failed in the shared `signIn` helper («Response body is not available for a response that was navigated
-  away from»: it reads the login answer's body after the app loaded another document), a pre-existing race; the cart
-  spec signs in without reading that body.
+- **e2e** (`cart-web` with `cart-api` merged — f9d920f, then b29f6e8 (docs only); billing stack on 3392 / 4392 / 3492,
+  a fresh platform DB `ecms_platform_cw_cart`): `e2e/subscription-cart.spec.ts` **passed 2/2** on the branch (and 3/3 on
+  a scratch merge before; ~1–1.5 min each; the PCI scan of the API log + the platform and six center databases: 0 hits);
+  `e2e/subscription-billing.spec.ts` (invoice mode) **passed**. Two notes for whoever runs them: (1) the shared `signIn`
+  helper can fail with «Response body is not available for a response that was navigated away from» (it reads the login
+  answer's body after the app loaded another document — a pre-existing race; the cart spec signs in without reading
+  it); (2) **reuse the platform DB only with the same fake Odoo process**: a restarted fake numbers its orders / moves
+  from 1 again, and `billing_orders_odoo_uq` / the invoice twin then refuse the apply («Failed query» in the worker,
+  503 on create / checkout) — `billing-stack.sh up --fresh` after a fake restart.
 - **Visual QA:** every page at 1440 and 390 px, Arabic and English (mocked cart endpoints over the real stack), dark
   mode against the real API: no horizontal scroll, 0 console errors (a declined card's 402 aside).
 - **axe-core 4.14 (WCAG 2.0–2.2 A/AA)** on the subscription page (cart mode, then with the open order), the checkout,
