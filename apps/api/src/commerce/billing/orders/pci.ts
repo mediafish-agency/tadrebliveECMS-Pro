@@ -15,12 +15,16 @@ import { HttpException } from '@nestjs/common';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { BILLING_MESSAGES } from '../errors.js';
 
-/** The card route (the only ECMS request that carries card data) — and the wallet route (an R2P wallet's phone). */
-export const CARD_PATH_RE = /^\/api\/subscription\/orders\/[^/?#]+\/pay\/(?:card|wallet)\/?$/;
+/**
+ * The card route (the only ECMS request that carries card data) — and the wallet route (an R2P wallet's phone).
+ * Case-insensitive like Express's routing (`…/PAY/CARD` reaches the card route too: it must never fall through to the
+ * global parser, which keeps a rawBody copy), on a path whose repeated slashes are collapsed (pathOf).
+ */
+export const CARD_PATH_RE = /^\/api\/subscription\/orders\/[^/?#]+\/pay\/(?:card|wallet)\/?$/i;
 /** Every cart route (no-store). */
-export const CART_PATH_RE = /^\/api\/subscription\/(?:orders|saved-cards)(?:[/?#]|$)/;
+export const CART_PATH_RE = /^\/api\/subscription\/(?:orders|saved-cards)(?:[/?#]|$)/i;
 
-const pathOf = (req: Request): string => (req.originalUrl ?? req.url ?? '').split('?')[0] ?? '';
+const pathOf = (req: Request): string => ((req.originalUrl ?? req.url ?? '').split('?')[0] ?? '').replace(/\/{2,}/g, '/');
 
 /** The fixed refusal of an unreadable card body (never the body, never the parser's message). */
 function refuse(res: Response, status: number, code: 'card_invalid' | 'wallet_phone'): void {
@@ -34,7 +38,7 @@ const json = express.json({ limit: '4kb', strict: true, type: 'application/json'
 export function cardBodyParser(req: Request, res: Response, next: NextFunction): void {
   const path = pathOf(req);
   if (req.method !== 'POST' || !CARD_PATH_RE.test(path)) return next();
-  const code = path.replace(/\/$/, '').endsWith('/wallet') ? 'wallet_phone' : 'card_invalid';
+  const code = path.replace(/\/$/, '').toLowerCase().endsWith('/wallet') ? 'wallet_phone' : 'card_invalid';
   const type = String(req.headers['content-type'] ?? '').split(';')[0]!.trim().toLowerCase();
   if (type !== 'application/json') return refuse(res, 400, code);
   json(req, res, (err?: unknown) => {
