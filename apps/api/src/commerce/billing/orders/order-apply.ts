@@ -15,7 +15,9 @@
  *                        SubscriptionPaymentSink.onInvoicePaid({invoiceId: <mirror>, orderId, …}) in this transaction;
  *      paid after an ECMS void → the invoice is mirrored (reconcile `mismatch`), `paid_after_void`, a critical
  *                        `billing_reconcile paid_after_void:<number>` — never applied (a human decides);
- *      paid but its invoice missing / unpaid / not booked → `unbooked`: pulled again in 60 s, alerted after 30 min;
+ *      paid but its invoice missing / unpaid / not booked → `unbooked`: pulled again in 60 s, alerted after 30 min —
+ *                        also an order Odoo still shows pending whose attempt is `done` with `booked: false` (O2: the
+ *                        money is in, the booking failed or runs late; Odoo refuses another payment meanwhile);
  *      open / pending → awaiting_payment / pending (a draft becomes created here: the amount is checked);
  *      cancelled / expired → voided (onInvoiceVoided({invoiceId: null, orderId})), the reason ours when we asked;
  *      a state never goes backwards: ECMS paid while Odoo is not → a critical alert for a human.
@@ -265,7 +267,18 @@ export async function applyOrderPulled(tx: PlatformConn, o: OrderRow, odoo: Odoo
     return updated();
   }
 
-  // open / pending
+  // open / pending — the money of the current attempt may be in already, its booking pending (O2): «paid, booking pending»
+  if (odoo.attempt?.state === 'done' && odoo.attempt.booked === false && (isLive(o.state) || isVoid(o.state))) {
+    if (isLive(o.state)) {
+      await tx.execute(sql`update billing_orders set state = 'pending', updated_at = now() where id = ${o.id} and state in ('draft', 'awaiting_payment')`);
+    }
+    await enqueueOrderPull(tx, { environment: o.environment, ref: o.ref, orderId: o.id, tenantId: o.tenantId, delaySec: SAAS_ORDER_LIMITS.unbookedRetrySec, source: 'poll' });
+    const since = o.payStartedAt?.getTime() ?? Date.parse(odoo.attempt.started_at);
+    if (Number.isFinite(since) && now.getTime() - since > SAAS_ORDER_LIMITS.unbookedAlertMin * 60_000) {
+      await raiseOpsAlert({ kind: 'billing_reconcile', severity: 'critical', subject: `unbooked:${o.number}`, details: { odooState: odoo.state, booked: false } }, tx);
+    }
+    return done('unbooked');
+  }
   if (o.state === 'paid') {
     await raiseOpsAlert({ kind: 'billing_reconcile', severity: 'critical', subject: `ecms_paid_odoo_unpaid:${o.number}`, details: { odooState: odoo.state } }, tx);
     return done('regressed');

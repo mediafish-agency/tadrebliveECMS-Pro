@@ -172,7 +172,8 @@ export class SaasOrderIssuerService implements SaasOrderIssuer {
       return 'queued';
     }
     const a = o.attempt;
-    if (a && (a.state === 'starting' || ((a.state === 'pending' || a.state === 'draft') && a.reference && a.expires_at && Date.parse(a.expires_at) > Date.now()))) {
+    // starting (in flight), the money in but not booked yet (O2), or a reference that may still be paid
+    if (a && (a.state === 'starting' || a.state === 'done' || ((a.state === 'pending' || a.state === 'draft') && a.reference && a.expires_at && Date.parse(a.expires_at) > Date.now()))) {
       return 'payment_pending';
     }
     if (o.state === 'draft') {

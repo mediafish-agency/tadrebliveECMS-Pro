@@ -4,7 +4,7 @@
  * money assertions need (mirror invoices, sink calls, `paid` subscription events per order), and the fake's controls.
  * Import it FIRST in a spec (it imports the harness, which must come first).
  */
-import { startBillingHarness, type BillingHarness } from '../harness.js';
+import { startBillingHarness, type BillingHarness, type HarnessOptions } from '../harness.js';
 import { addDays, cairoToday, type OdooEnvironment, type SaasOrderView } from '@ecms/shared';
 import { sql } from 'drizzle-orm';
 import { BillingWorker } from '../../../src/commerce/billing/billing-worker.js';
@@ -23,10 +23,10 @@ export const DETAILS = {
   legalName: 'مركز النور التعليمي', legalNameEn: 'Al Nour', phoneE164: '+201012345678', email: 'owner@example.com', taxId: null, nationalId: null,
   address: { governorate: 'القاهرة', city: 'مدينة نصر', street: '15 شارع مكرم عبيد' }, lang: 'ar' as const,
 };
-export const CARDS = { threeDs: '4000000000000002', declined: '4000000000000010', tokenize: '4000000000003063', frictionless: '4111111111111111' } as const;
+export const CARDS = { threeDs: '4000000000000002', declined: '4000000000000010', tokenize: '4000000000003063', frictionless: '4111111111111111', rejected: '4000000000000069' } as const;
 
-export async function startCartHarness() {
-  const h = await startBillingHarness();
+export async function startCartHarness(opts: HarnessOptions = {}) {
+  const h = await startBillingHarness(opts);
   const t = {
     h,
     get worker() {

@@ -123,11 +123,12 @@ describe.skipIf(!h.up)('cart payments: every method, exactly once (integration, 
     await exactlyOnce(c.ref, c.subscriptionId, 'card');
   });
 
-  it('a decline (402 with the reason, the order payable again), then a success', async () => {
+  it('a decline (402 with the reason, the order payable again), a card refused at tokenization, then a success', async () => {
     const c = await t.ready();
     await expect(t.pay.pay(c.tenantId, 1, c.ref, { method: 'card', card: card(CARDS.declined) })).rejects.toMatchObject({ response: { code: 'payment_declined', details: { reason: 'declined' } } });
+    await expect(t.pay.pay(c.tenantId, 1, c.ref, { method: 'card', card: card(CARDS.rejected) })).rejects.toMatchObject({ response: { code: 'payment_declined', details: { reason: 'card_rejected' } } });
     await t.settle();
-    expect((await t.pay.view(c.tenantId, c.ref)).order).toMatchObject({ state: 'awaiting_payment', payable: true, attempt: { state: 'error', error: 'declined' } });
+    expect((await t.pay.view(c.tenantId, c.ref)).order).toMatchObject({ state: 'awaiting_payment', payable: true, attempt: { state: 'error', error: 'card_rejected', n: 2 } });
     expect(await t.pay.pay(c.tenantId, 1, c.ref, { method: 'card', card: card(CARDS.frictionless) })).toMatchObject({ step: 'paid' });
     await t.settle();
     await exactlyOnce(c.ref, c.subscriptionId, 'card');
@@ -158,6 +159,24 @@ describe.skipIf(!h.up)('cart payments: every method, exactly once (integration, 
     h.odoo.fake.myfawryPay(m.ref);
     await t.settle();
     await exactlyOnce(m.ref, m.subscriptionId, 'myfawry');
+  });
+
+  it('a second payment of the same order (an old reference paid late): a second order.paid, applied once, billing_overpaid', async () => {
+    const c = await t.ready();
+    const s1 = await t.pay.pay(c.tenantId, 1, c.ref, { method: 'pay_at_fawry' });
+    if (s1.step !== 'reference') throw new Error('step');
+    await t.pay.reset(c.tenantId, 1, c.ref);
+    expect((await t.pay.pay(c.tenantId, 1, c.ref, { method: 'card', card: card(CARDS.frictionless) })).step).toBe('paid');
+    await t.settle();
+    // the old reference is paid at a kiosk anyway (Fawry's cancel lost the race): Odoo books it as a credit on the invoice
+    h.odoo.fake.orderPay(c.ref);
+    await t.settle();
+    const o = await t.order(c.ref);
+    expect(h.odoo.fake.events.filter((e) => e.ecms_order_ref === c.ref && e.type === 'order.paid')).toHaveLength(2);
+    expect(t.sinkCalls(o.id)).toBe(1);
+    expect(await t.paidEvents(c.subscriptionId)).toBe(1);
+    expect((await t.alerts('billing_overpaid')).map((a) => a.subject)).toContain(o.number);
+    expect(await t.mirrors(o.id)).toHaveLength(1);
   });
 
   it('«البدء من جديد»: the live reference cancelled at Fawry, a new attempt with a new key pays once', async () => {

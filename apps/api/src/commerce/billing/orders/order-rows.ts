@@ -82,12 +82,13 @@ export async function lockOrder(tx: PlatformConn, orderId: number): Promise<Orde
 export const orderLive = (o: Pick<OrderRow, 'state'>): boolean => o.state === 'draft' || o.state === 'awaiting_payment' || o.state === 'pending';
 
 /**
- * The current attempt still blocks a new one: ECMS is starting it (its init_payment has not been settled yet), or Odoo
- * has it draft / pending and its reference (when it has one) has not expired.
+ * The current attempt still blocks a new one: ECMS is starting it (its init_payment has not been settled yet); its money
+ * arrived and Odoo has not booked it yet (`done` on an order that is not paid: «paid, booking pending» — Odoo answers a
+ * new init_payment 409 order_paid); or Odoo has it draft / pending and its reference (when it has one) has not expired.
  */
 export function attemptLive(a: SaasOrderAttempt | null, now: number = Date.now()): boolean {
   if (!a) return false;
-  if (a.state === 'starting') return true;
+  if (a.state === 'starting' || a.state === 'done') return true;
   if (a.state !== 'draft' && a.state !== 'pending') return false;
   return !a.expires_at || Date.parse(a.expires_at) > now;
 }
@@ -105,6 +106,8 @@ export function orderPaymentInProgress(o: Pick<OrderRow, 'state' | 'attempt' | '
   if (o.state !== 'pending' && o.state !== 'awaiting_payment') return false;
   const a = o.attempt;
   if (!a) return false;
+  // the money is in, its booking pending
+  if (a.state === 'done') return true;
   if (a.state === 'pending' && a.expires_at && Date.parse(a.expires_at) > now) return true;
   const recent = !!o.payStartedAt && now - o.payStartedAt.getTime() < SAAS_ORDER_LIMITS.watchStartedHours * 3600_000;
   return (a.state === 'starting' || a.state === 'pending' || a.state === 'draft') && recent;

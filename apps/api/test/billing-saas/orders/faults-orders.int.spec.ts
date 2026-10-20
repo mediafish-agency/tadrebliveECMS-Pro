@@ -159,18 +159,29 @@ describe.skipIf(!h.up)('cart payments under faults (integration, fake Odoo v1.2)
     await expect(t.pay.pay(c.tenantId, 1, c.ref, { method: 'myfawry' })).rejects.toMatchObject({ response: { code: 'order_not_payable' } });
   });
 
-  it('a late booking (unbooked): never applied before the invoice exists; pulled again; applied once when Odoo books it', async () => {
+  it('money in, booking pending (O2: attempt done, booked false): no other payment, never applied before the invoice; pulled again; applied once when booked', async () => {
     const c = await t.ready();
     await t.pay.pay(c.tenantId, 1, c.ref, { method: 'myfawry' });
     h.odoo.fake.orderPay(c.ref, { unbooked: true });
+    await t.settle();
     await t.pay.poll(c.tenantId, c.ref, false, later(30));
     const o = await t.order(c.ref);
-    expect(o.state).toBe('pending');
+    expect(o).toMatchObject({ state: 'pending', attempt: { state: 'done' } });
     expect(t.sinkCalls(o.id)).toBe(0);
     expect((await opsOf(o.id, 'pull_order')).some((x) => x.state === 'pending')).toBe(true);
+    // «paid, booking pending»: never another payment; a reset or a cancel is answered paid_not_reset / paid_not_cancelled by Odoo
+    const v = await t.pay.view(c.tenantId, c.ref);
+    expect(v.order).toMatchObject({ payable: false, paymentInProgress: true });
+    await expect(t.pay.pay(c.tenantId, 1, c.ref, { method: 'pay_at_fawry' })).rejects.toMatchObject({ response: { code: 'payment_in_progress' } });
+    expect((await t.pay.reset(c.tenantId, 1, c.ref)).order.state).toBe('pending');
+    expect(await runInPlatformTx((tx) => t.issuer.void(o.id, 'lock', 'system', tx), platformDb())).toBe('payment_pending');
+    // alerted once it stays unbooked for 30 minutes
+    await platformDb().execute(sql`update billing_orders set pay_started_at = now() - interval '31 minutes' where id = ${o.id}`);
+    await t.pay.poll(c.tenantId, c.ref, false, later(90));
+    expect((await t.alerts('billing_reconcile')).map((a) => a.subject)).toContain(`unbooked:${o.number}`);
     h.odoo.fake.cron();
-    const v = await t.pay.poll(c.tenantId, c.ref, false, later(60));
-    expect(v.order.state).toBe('paid');
+    const paid = await t.pay.poll(c.tenantId, c.ref, false, later(150));
+    expect(paid.order.state).toBe('paid');
     await t.settle();
     expect(t.sinkCalls(o.id)).toBe(1);
   });

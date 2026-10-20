@@ -35,7 +35,10 @@
  * get_config.cart) with its own Fawry: test cards 4000000000000002 (3DS, approved on the page), 4000000000000010
  * (declined), 4000000000003063 (3DS at tokenization → the card is saved, `card_saved_needs_cvv`), 4111111111111111
  * (frictionless); any other valid card goes through 3DS. init_payment keeps NO body (its replay is rebuilt from the
- * transaction of its attempt key; the params hash leaves out card, cvv and wallet); `/__calls` shows them `[dropped]`
+ * transaction of its attempt key; the params hash leaves out card, cvv and wallet); 4000000000000069 is refused at
+ * tokenization (402 payment_declined, reason card_rejected); money that arrived but is not booked yet keeps the order
+ * `pending` with `attempt: {state: done, booked: false}` (`order.pending`), and meanwhile init_payment answers 409
+ * order_paid, cancel_order `paid_not_cancelled`, reset_payment `paid_not_reset` (O2, ec84e52); `/__calls` shows them `[dropped]`
  * and `/__card_seen` the last 4 digits only. A fault `{callname: 'init_payment', kind: 'timeout', applied: true,
  * processing: true}` keeps the key `processing` for 5 minutes of the fake clock: a retry answers 409 request_in_progress.
  *
@@ -367,7 +370,9 @@ const ORDER_NAME_RE = /^ORD-\d{4}-\d{6,}$/;
 const WALLET_PHONE_RE = /^01[0125][0-9]{8}$/;
 /** a 1×1 PNG: the fake's wallet / myFawry QR images as `data:` URIs */
 const QR_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
-const TEST_CARDS = { approved3ds: '4000000000000002', declined: '4000000000000010', tokenize3ds: '4000000000003063', frictionless: '4111111111111111' } as const;
+const TEST_CARDS = {
+  approved3ds: '4000000000000002', declined: '4000000000000010', tokenize3ds: '4000000000003063', frictionless: '4111111111111111', rejected: '4000000000000069',
+} as const;
 const PROCESSING_MS = 5 * 60_000;
 const luhn = (n: string): boolean => {
   let sum = 0;
@@ -1177,6 +1182,12 @@ export class FakeOdoo {
     return o.txs.at(-1) ?? null;
   }
 
+  /** The money arrived but Odoo has not booked it yet (O2: the order stays pending, `attempt.booked: false`). */
+  private unbooked(o: FakeOrder): boolean {
+    const t = this.currentTx(o);
+    return !!t && t.state === 'done' && !t.booked && o.state !== 'paid';
+  }
+
   /** The current transaction while it is live (draft / pending). */
   private liveTx(o: FakeOrder): FakeTx | null {
     const t = this.currentTx(o);
@@ -1293,6 +1304,7 @@ export class FakeOdoo {
     if (!o) return this.fail(404, 'order_not_found', environment);
     if (o.state === 'paid') return this.fail(409, 'order_paid', environment);
     if (o.state === 'cancelled' || o.state === 'expired') return this.fail(409, 'order_closed', environment);
+    if (this.unbooked(o)) return this.fail(409, 'order_paid', environment);
     if (this.liveTx(o)) return this.fail(409, 'payment_in_progress', environment);
     const method = d['method'] as CartMethod;
     if (!this.cartMethodsOf(environment).includes(method)) return this.fail(400, 'method_unavailable', environment);
@@ -1322,6 +1334,11 @@ export class FakeOdoo {
       if (number === TEST_CARDS.declined) {
         this.failTx(o, tx, 'error', 'declined');
         return this.fail(402, 'payment_declined', environment, { reason: 'declined' });
+      }
+      if (number === TEST_CARDS.rejected) {
+        // refused at tokenization (Fawry never charged it)
+        this.failTx(o, tx, 'error', 'card_rejected');
+        return this.fail(402, 'payment_declined', environment, { reason: 'card_rejected' });
       }
       if (number === TEST_CARDS.frictionless) {
         this.saveToken(o, tx); // F2: every successful card is saved
@@ -1390,7 +1407,7 @@ export class FakeOdoo {
     if (o.state === 'paid') return this.fail(409, 'order_paid', environment);
     if (o.state === 'cancelled' || o.state === 'expired') return this.fail(409, 'order_closed', environment);
     this.inquire(o, true);
-    if ((o.state as OdooOrderState) === 'paid') return this.ok<OdooResetPaymentData>({ outcome: 'paid_not_reset', order: this.orderWire(o) }, environment);
+    if ((o.state as OdooOrderState) === 'paid' || this.unbooked(o)) return this.ok<OdooResetPaymentData>({ outcome: 'paid_not_reset', order: this.orderWire(o) }, environment);
     const live = this.liveTx(o);
     if (!live) return this.ok<OdooResetPaymentData>({ outcome: 'nothing_to_reset', order: this.orderWire(o) }, environment);
     if (live.reference && live.refusing) return this.fail(502, 'provider_error', environment);
@@ -1404,7 +1421,7 @@ export class FakeOdoo {
     if (o.state === 'paid') return this.ok<OdooCancelOrderData>({ outcome: 'paid_not_cancelled', order: this.orderWire(o) }, environment);
     if (o.state === 'cancelled' || o.state === 'expired') return this.ok<OdooCancelOrderData>({ outcome: 'already_cancelled', order: this.orderWire(o) }, environment);
     this.inquire(o, true);
-    if ((o.state as OdooOrderState) === 'paid') return this.ok<OdooCancelOrderData>({ outcome: 'paid_not_cancelled', order: this.orderWire(o) }, environment);
+    if ((o.state as OdooOrderState) === 'paid' || this.unbooked(o)) return this.ok<OdooCancelOrderData>({ outcome: 'paid_not_cancelled', order: this.orderWire(o) }, environment);
     const live = this.liveTx(o);
     if (live?.reference && live.refusing) return this.fail(502, 'provider_error', environment);
     if (live) {
@@ -1538,7 +1555,8 @@ export class FakeOdoo {
   /**
    * The order is paid by its current method (a new pay_at_fawry transaction when it has none live — money arriving
    * after a cancel included). `late`: Fawry has the money, Odoo books it on the next poll / cron (F9); `unbooked`: the
-   * order already says paid while its invoice does not exist yet (the cron books it).
+   * booking failed, only the cron books it. Either way the order stays `pending` with `attempt {state: done, booked:
+   * false}` and emits `order.pending` (token `pending:<tx>:done`) until booked.
    */
   orderPay(ref: string, o2: { late?: boolean; unbooked?: boolean } = {}): FakeOrder {
     const o = this.mustOrder(ref);
@@ -1553,11 +1571,8 @@ export class FakeOdoo {
       tx.late = !o2.unbooked;
       tx.awaitCron = !!o2.unbooked;
       tx.booked = false;
-      if (o2.unbooked && o.state !== 'paid') {
-        o.paidAfterCancel = o.state === 'cancelled' || o.state === 'expired';
-        o.state = 'paid';
-        o.paidAt = isoSec(this.now());
-      }
+      if (o.state === 'open') o.state = 'pending';
+      this.emitOrder(o, 'order.pending');
       return o;
     }
     this.book(o, tx);
