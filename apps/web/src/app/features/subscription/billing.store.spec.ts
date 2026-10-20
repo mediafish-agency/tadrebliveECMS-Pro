@@ -89,6 +89,24 @@ describe('CenterBillingStore: one billing action at a time (no double checkout o
     expect(store.view()?.details?.legalName).toBe('مركز');
   });
 
+  it('cart mode: «الاستمرار إلى الدفع» creates the order and «تغيير طريقة الدفع» resets it; the open order follows at once', async () => {
+    const { store, calls, answer } = harness();
+    const loaded = store.reload();
+    answer(0, { ...VIEW, mode: 'cart', openOrder: null, cart: { available: true, blockedBy: null, methods: ['card'] } });
+    await loaded;
+    const order = { ref: 'o1', number: 'ORD-2026-000001', state: 'awaiting_payment' };
+    const created = store.createOrder('month');
+    expect(calls[1]).toMatchObject({ method: 'POST', url: API.saas.subscriptionOrders.create, body: { period: 'month' } });
+    answer(1, { environment: 'test', order, methods: [{ code: 'card' }], display: null });
+    expect((await created).order.ref).toBe('o1');
+    expect(store.view()?.openOrder?.ref).toBe('o1');
+    const reset = store.resetOrder('o1');
+    expect(calls[2]).toMatchObject({ method: 'POST', url: API.saas.subscriptionOrders.reset('o1') });
+    answer(2, { environment: 'test', order: { ...order, attemptNo: 1 }, methods: [], display: null });
+    await reset;
+    expect(store.view()?.openOrder).toMatchObject({ ref: 'o1', attemptNo: 1 });
+  });
+
   it('a failed first load says so; a failed reload keeps what is shown', async () => {
     const { store, calls, answer } = harness();
     const first = store.reload();

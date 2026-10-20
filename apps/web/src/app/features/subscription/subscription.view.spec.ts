@@ -160,6 +160,8 @@ describe('subscription page helpers', () => {
 describe('isSubscriptionPage: where the banner steps aside', () => {
   it('the subscription route, with or without a query or fragment; nothing else', () => {
     for (const u of ['/subscription', '/subscription?x=1', '/subscription#top']) expect(isSubscriptionPage(u), u).toBe(true);
+    // the payment pages of cart mode (checkout, the method pages, the result) are the subscription's too
+    for (const u of ['/subscription/checkout/r1', '/subscription/pay/r1/card?token=3', '/subscription/result/r1']) expect(isSubscriptionPage(u), u).toBe(true);
     for (const u of ['/', '/subscriptions', '/settings/center/subscription', '/m/saas-subscription']) expect(isSubscriptionPage(u), u).toBe(false);
   });
 });

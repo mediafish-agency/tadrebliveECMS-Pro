@@ -4,12 +4,13 @@ import { firstValueFrom } from 'rxjs';
 import {
   API,
   type CenterSubscriptionView, type SaasBillingDetails, type SaasBillingDetailsRequest, type SaasCancelReferenceResponse, type SaasCancelSubscriptionRequest,
-  type SaasCenterBillingView, type SaasCheckoutResponse, type SaasInvoiceDto, type SaasInvoiceRefreshResponse, type SaasPayResponse, type SaasPeriod,
+  type SaasCenterBillingView, type SaasCheckoutResponse, type SaasInvoiceDto, type SaasInvoiceRefreshResponse, type SaasOrderView, type SaasPayResponse,
+  type SaasPeriod,
 } from '@ecms/shared';
 
 export type BillingLoad = 'idle' | 'loading' | 'ready' | 'failed';
 /** One billing action runs at a time on the page (no double submit: a second press while one runs is ignored). */
-export type BillingAction = 'details' | 'checkout' | 'pay' | 'refresh' | 'cancelReference' | 'cancel' | 'keep';
+export type BillingAction = 'details' | 'checkout' | 'pay' | 'refresh' | 'cancelReference' | 'cancel' | 'keep' | 'reset';
 
 /**
  * The billing part of «اشتراك المركز» (API.saas.subscriptionBilling.*, center host, the owner; every route
@@ -68,6 +69,27 @@ export class CenterBillingStore {
   checkout(period: SaasPeriod): Promise<SaasCheckoutResponse> {
     return firstValueFrom(this.http.post<SaasCheckoutResponse>(API.saas.subscriptionBilling.checkout, { period })).then((r) => {
       this.patchInvoice(r.invoice);
+      return r;
+    });
+  }
+
+  /**
+   * Cart mode «الاستمرار إلى الدفع» (POST API.saas.subscriptionOrders.create): the order for the period (offer +
+   * create_order, run now); the page then opens its method list. The view's open order follows at once.
+   */
+  createOrder(period: SaasPeriod): Promise<SaasOrderView> {
+    return firstValueFrom(this.http.post<SaasOrderView>(API.saas.subscriptionOrders.create, { period })).then((r) => {
+      const v = this.view();
+      if (v) this.view.set({ ...v, openOrder: r.order });
+      return r;
+    });
+  }
+
+  /** «تغيير طريقة الدفع» on the open order: reset_payment (Fawry cancels the live attempt first), run now. */
+  resetOrder(ref: string): Promise<SaasOrderView> {
+    return firstValueFrom(this.http.post<SaasOrderView>(API.saas.subscriptionOrders.reset(ref), {})).then((r) => {
+      const v = this.view();
+      if (v) this.view.set({ ...v, openOrder: r.order });
       return r;
     });
   }

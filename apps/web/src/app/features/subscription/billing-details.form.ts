@@ -97,16 +97,16 @@ type Field = (typeof FIELDS)[number];
         <form [formGroup]="form" class="form-grid" (ngSubmit)="saveOwn()" ecmsLatinDigits novalidate>
           <div class="field">
             <tui-textfield iconStart="@tui.building-2">
-              <label tuiLabel>{{ 'subscription.details.legalName' | transloco }}<span class="req" aria-hidden="true">*</span></label>
-              <input tuiInput formControlName="legalName" maxlength="128" autocomplete="organization" [attr.data-testid]="TID.subscription.detailsField('legalName')" />
+              <label tuiLabel for="bd-legalName">{{ 'subscription.details.legalName' | transloco }}<span class="req" aria-hidden="true">*</span></label>
+              <input tuiInput id="bd-legalName" formControlName="legalName" maxlength="128" autocomplete="organization" [attr.data-testid]="TID.subscription.detailsField('legalName')" />
             </tui-textfield>
             @if (form.controls.legalName.touched && form.controls.legalName.invalid) { <tui-error formControlName="legalName" /> }
             @else { <small class="field-hint">{{ 'subscription.details.legalNameHint' | transloco }}</small> }
           </div>
           <div class="field">
             <tui-textfield>
-              <label tuiLabel>{{ 'subscription.details.legalNameEn' | transloco }}</label>
-              <input tuiInput formControlName="legalNameEn" maxlength="128" dir="ltr" lang="en" [attr.data-testid]="TID.subscription.detailsField('legalNameEn')" />
+              <label tuiLabel for="bd-legalNameEn">{{ 'subscription.details.legalNameEn' | transloco }}</label>
+              <input tuiInput id="bd-legalNameEn" formControlName="legalNameEn" maxlength="128" dir="ltr" lang="en" [attr.data-testid]="TID.subscription.detailsField('legalNameEn')" />
             </tui-textfield>
             <small class="field-hint">{{ 'subscription.details.optional' | transloco }}</small>
           </div>
@@ -116,8 +116,8 @@ type Field = (typeof FIELDS)[number];
           </div>
           <div class="field">
             <tui-textfield iconStart="@tui.mail">
-              <label tuiLabel>{{ 'subscription.details.email' | transloco }}</label>
-              <input tuiInput type="email" formControlName="email" maxlength="254" dir="ltr" autocomplete="email" inputmode="email"
+              <label tuiLabel for="bd-email">{{ 'subscription.details.email' | transloco }}</label>
+              <input tuiInput id="bd-email" type="email" formControlName="email" maxlength="254" dir="ltr" autocomplete="email" inputmode="email"
                      [attr.data-testid]="TID.subscription.detailsField('email')" />
             </tui-textfield>
             @if (form.controls.email.touched && form.controls.email.invalid) { <tui-error formControlName="email" /> }
@@ -125,16 +125,16 @@ type Field = (typeof FIELDS)[number];
           </div>
           <div class="field">
             <tui-textfield iconStart="@tui.landmark">
-              <label tuiLabel>{{ 'subscription.details.taxId' | transloco }}</label>
-              <input tuiInput formControlName="taxId" maxlength="32" dir="ltr" autocomplete="off" [attr.data-testid]="TID.subscription.detailsField('taxId')" />
+              <label tuiLabel for="bd-taxId">{{ 'subscription.details.taxId' | transloco }}</label>
+              <input tuiInput id="bd-taxId" formControlName="taxId" maxlength="32" dir="ltr" autocomplete="off" [attr.data-testid]="TID.subscription.detailsField('taxId')" />
             </tui-textfield>
             @if (form.controls.taxId.touched && form.controls.taxId.invalid) { <tui-error formControlName="taxId" /> }
             @else { <small class="field-hint">{{ 'subscription.details.taxIdHint' | transloco }}</small> }
           </div>
           <div class="field">
             <tui-textfield iconStart="@tui.id-card">
-              <label tuiLabel>{{ 'subscription.details.nationalId' | transloco }}</label>
-              <input tuiInput formControlName="nationalId" inputmode="numeric" dir="ltr" autocomplete="off" [maskito]="nidMask"
+              <label tuiLabel for="bd-nationalId">{{ 'subscription.details.nationalId' | transloco }}</label>
+              <input tuiInput id="bd-nationalId" formControlName="nationalId" inputmode="numeric" dir="ltr" autocomplete="off" [maskito]="nidMask"
                      [attr.data-testid]="TID.subscription.detailsField('nationalId')" />
             </tui-textfield>
             @if (form.controls.nationalId.touched && form.controls.nationalId.invalid) { <tui-error formControlName="nationalId" /> }
@@ -142,8 +142,8 @@ type Field = (typeof FIELDS)[number];
           </div>
           <div class="field">
             <tui-textfield tuiChevron [stringify]="governorateLabel">
-              <label tuiLabel>{{ 'subscription.details.governorate' | transloco }}</label>
-              <input tuiSelect formControlName="governorate" [attr.data-testid]="TID.subscription.detailsField('governorate')" />
+              <label tuiLabel for="bd-governorate">{{ 'subscription.details.governorate' | transloco }}</label>
+              <input tuiSelect id="bd-governorate" formControlName="governorate" [attr.data-testid]="TID.subscription.detailsField('governorate')" />
               <tui-data-list *tuiDropdown>
                 @for (g of governorates; track g.value) { <button tuiOption type="button" [value]="g.value">{{ g.label | l }}</button> }
               </tui-data-list>
@@ -151,14 +151,14 @@ type Field = (typeof FIELDS)[number];
           </div>
           <div class="field">
             <tui-textfield>
-              <label tuiLabel>{{ 'subscription.details.city' | transloco }}</label>
-              <input tuiInput formControlName="city" maxlength="128" autocomplete="address-level2" [attr.data-testid]="TID.subscription.detailsField('city')" />
+              <label tuiLabel for="bd-city">{{ 'subscription.details.city' | transloco }}</label>
+              <input tuiInput id="bd-city" formControlName="city" maxlength="128" autocomplete="address-level2" [attr.data-testid]="TID.subscription.detailsField('city')" />
             </tui-textfield>
           </div>
           <div class="field span-2">
             <tui-textfield iconStart="@tui.map-pin">
-              <label tuiLabel>{{ 'subscription.details.street' | transloco }}</label>
-              <input tuiInput formControlName="street" maxlength="128" autocomplete="street-address" [attr.data-testid]="TID.subscription.detailsField('street')" />
+              <label tuiLabel for="bd-street">{{ 'subscription.details.street' | transloco }}</label>
+              <input tuiInput id="bd-street" formControlName="street" maxlength="128" autocomplete="street-address" [attr.data-testid]="TID.subscription.detailsField('street')" />
             </tui-textfield>
           </div>
           <fieldset class="field span-2 langs">

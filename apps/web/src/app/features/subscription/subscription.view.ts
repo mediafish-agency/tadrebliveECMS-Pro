@@ -225,8 +225,8 @@ export function subscriptionBanner(i: SubscriptionBannerInput): SubscriptionBann
   }
 }
 
-/** The subscription page (router URL, base-relative: `/subscription`), where the banner is not shown: the page says it all. */
-export const isSubscriptionPage = (url: string): boolean => url.split(/[?#]/)[0] === '/subscription';
+/** The subscription page and its payment pages (router URL, base-relative: `/subscription`, `/subscription/pay/…`), where the banner is not shown: the page says it all. */
+export const isSubscriptionPage = (url: string): boolean => /^\/subscription(\/|$)/.test(url.split(/[?#]/)[0] ?? '');
 
 /** The status-badge appearance of a state (docs/DESIGN.md §4: always with its word). */
 export const SUBSCRIPTION_STATE_TONE: Record<SubscriptionState, 'info' | 'positive' | 'warning' | 'negative' | 'neutral'> = {

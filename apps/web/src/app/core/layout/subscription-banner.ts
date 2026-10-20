@@ -4,12 +4,14 @@ import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { TranslocoPipe, provideTranslocoScope } from '@jsverse/transloco';
 import { TuiButton, TuiIcon } from '@taiga-ui/core';
+import { TuiButtonLoading } from '@taiga-ui/kit';
 import { TID, cairoToday } from '@ecms/shared';
 import { AppContext } from '../context/app-context';
 import { AuthService } from '../auth/auth.service';
 import { I18N_PIPES } from '../i18n/pipes';
 import { I18nService } from '../i18n/i18n.service';
 import { CenterSubscriptionStore } from '../../features/subscription/subscription.store';
+import { CartApi } from '../../features/subscription/cart/cart.api';
 import { type BannerRouteLabel, type SubscriptionBannerModel, isSubscriptionPage, subscriptionBanner } from '../../features/subscription/subscription.view';
 
 /** localStorage (this browser, every tab): the plain trial notice hidden for the rest of the day («إخفاء»), as `<kind>:<YYYY-MM-DD>`. */
@@ -30,13 +32,14 @@ const ICONS: Record<SubscriptionBannerModel['tone'], string> = { info: '@tui.cal
  * between the top bar and the page: the trial's days left with a link to the subscription page; after the trial
  * (billing off) «انتهت الفترة التجريبية» with «التواصل معنا» on WhatsApp; read-only notices. With billing ON: the last
  * day of the running window (grace, read-only, the export after a cancellation) and «الاشتراك الآن» / «الدفع الآن» to
- * the page. Nothing for founding or active centers, nothing on the platform host. The owner's details come from CenterSubscriptionStore (one request per sign-in); other
+ * the page («الدفع الآن» goes straight to cart mode's open order, cart/cart.api.ts openOrderTarget). Nothing for founding or
+ * active centers, nothing on the platform host. The owner's details come from CenterSubscriptionStore (one request per sign-in); other
  * staff only see what `AppContext.access()` says. The rules are `subscriptionBanner()` (features/subscription). Not
  * shown on the subscription page itself (it says the same, and more).
  */
 @Component({
   selector: 'ecms-subscription-banner',
-  imports: [RouterLink, TranslocoPipe, TuiButton, TuiIcon, ...I18N_PIPES],
+  imports: [RouterLink, TranslocoPipe, TuiButton, TuiButtonLoading, TuiIcon, ...I18N_PIPES],
   providers: [provideTranslocoScope('subscription')],
   template: `
     @if (model(); as b) {
@@ -46,8 +49,14 @@ const ICONS: Record<SubscriptionBannerModel['tone'], string> = { info: '@tui.cal
         <span class="text">{{ 'subscription.banner.' + b.text | transloco: { n: (b.days | num), date: (b.date | appDate) } }}</span>
         @switch (b.action?.kind) {
           @case ('route') {
-            <a tuiButton size="s" appearance="secondary" class="act" routerLink="/subscription" [attr.data-testid]="TID.subscription.bannerAction"
-               [attr.data-action]="routeLabel(b)">{{ 'subscription.banner.' + (routeLabel(b) ?? 'open') | transloco }}</a>
+            @if (routeLabel(b) === 'pay') {
+              <!-- «الدفع الآن»: straight to the open order where it stands (cart mode), else the subscription page -->
+              <button tuiButton type="button" size="s" appearance="secondary" class="act" [loading]="resolving()" (click)="pay()"
+                      [attr.data-testid]="TID.subscription.bannerAction" data-action="pay">{{ 'subscription.banner.pay' | transloco }}</button>
+            } @else {
+              <a tuiButton size="s" appearance="secondary" class="act" routerLink="/subscription" [attr.data-testid]="TID.subscription.bannerAction"
+                 [attr.data-action]="routeLabel(b)">{{ 'subscription.banner.' + (routeLabel(b) ?? 'open') | transloco }}</a>
+            }
           }
           @case ('whatsapp') {
             <a tuiButton size="s" appearance="secondary" class="act" iconStart="@tui.message-circle" [href]="whatsappHref(b)" target="_blank"
@@ -92,6 +101,9 @@ export class SubscriptionBanner {
   private readonly dismissed = signal(readDismissed());
   private readonly today = cairoToday();
   private readonly router = inject(Router);
+  private readonly cart = inject(CartApi);
+  /** «الدفع الآن» is finding the open order */
+  protected readonly resolving = signal(false);
   private readonly onSubscriptionPage = toSignal(
     this.router.events.pipe(
       filter((e) => e instanceof NavigationEnd),
@@ -122,6 +134,21 @@ export class SubscriptionBanner {
       this.store.eligible();
       untracked(() => void this.store.ensure());
     });
+  }
+
+  /**
+   * «الدفع الآن»: cart mode's open order is paid where it stands (its method list, a live attempt's page, the CVV of a
+   * saved card); otherwise — invoice mode, no open order, any failure — the subscription page, as before.
+   */
+  protected async pay(): Promise<void> {
+    if (this.resolving()) return;
+    this.resolving.set(true);
+    try {
+      const t = await this.cart.openOrderTarget();
+      await this.router.navigate(t.commands, { queryParams: t.queryParams });
+    } finally {
+      this.resolving.set(false);
+    }
   }
 
   protected routeLabel(b: SubscriptionBannerModel): BannerRouteLabel | null {

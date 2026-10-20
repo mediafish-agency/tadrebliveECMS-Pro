@@ -5,31 +5,48 @@
  * as the page's own words. Pure; unit-tested in billing.view.spec.ts.
  */
 import {
-  saasYearlySavingPct,
+  isSaasOrderLive, saasYearlySavingPct,
   type ApiError, type CenterSubscriptionView, type SaasCenterBillingView, type SaasCheckoutBlock, type SaasInvoiceDto, type SaasInvoiceState,
-  type SaasPeriod,
+  type SaasOrderDto, type SaasPeriod,
 } from '@ecms/shared';
 import { canSubscribe, cairoDateOf, daysUntil, trialEnded, windowLastDay } from './subscription.view';
 
 /**
  * The action area of the page:
  *  - contact   billing OFF (or the kill switch): «الاشتراك الآن» opens «التواصل معنا» (Phase 1, unchanged)
- *  - checkout  choose the period, «بيانات الفاتورة», «الاشتراك الآن» (also when only the details are missing)
+ *  - checkout  choose the period, «بيانات الفاتورة», «الاشتراك الآن» (also when only the details are missing); in cart
+ *              mode «الاستمرار إلى الدفع» (an order, then the method list inside ECMS)
  *  - invoice   the one pending / open invoice: «الدفع الآن», the Pay-at-Fawry reference, «تحديث حالة الدفع»
+ *  - order     cart mode: the live order (draft / awaiting_payment / pending): «متابعة», «تغيير طريقة الدفع»
  *  - blocked   billing is on but this center cannot check out now (not ready, test centers only, no price…)
- *  - none      nothing to do (founding, an active subscription without an open invoice)
+ *  - none      nothing to do (founding, an active subscription without an open invoice or order)
  */
-export type BillingPanel = 'contact' | 'checkout' | 'invoice' | 'blocked' | 'none';
+export type BillingPanel = 'contact' | 'checkout' | 'invoice' | 'order' | 'blocked' | 'none';
+
+/** Cart mode's live order, if any (invoice mode: always null). */
+export function liveOrder(b: Pick<SaasCenterBillingView, 'mode' | 'openOrder'> | null): SaasOrderDto | null {
+  const o = b?.mode === 'cart' ? b.openOrder : null;
+  return o && isSaasOrderLive(o.state) ? o : null;
+}
+
+/** Whether a checkout is offered and why not: cart mode reads `cart` (when the API sent it), invoice mode `checkout`. */
+export function checkoutOffer(b: Pick<SaasCenterBillingView, 'mode' | 'cart' | 'checkout'>): { available: boolean; blockedBy: SaasCheckoutBlock | null } {
+  if (b.mode === 'cart' && b.cart) return { available: b.cart.available, blockedBy: (b.cart.blockedBy as SaasCheckoutBlock | null) ?? null };
+  return { available: b.checkout.available, blockedBy: b.checkout.blockedBy };
+}
 
 export function billingPanel(v: CenterSubscriptionView, b: SaasCenterBillingView | null): BillingPanel {
   if (v.billingMode === 'free') return 'none';
   if (!v.billingEnabled) return canSubscribe(v) ? 'contact' : 'none';
   if (!b) return 'none';
+  // cart mode: the live order first (a renewal is offered as one, also on an active subscription)
+  if (liveOrder(b)) return 'order';
   const open = b.openInvoice;
   if (open && (open.state === 'open' || open.state === 'pending')) return 'invoice';
-  // an active subscription renews by itself (the renewal invoice shows up as the open invoice)
+  // an active subscription renews by itself (the renewal invoice / order shows up as the open one)
   if (v.state === 'active') return 'none';
-  if (b.checkout.available || b.checkout.blockedBy === 'details_required') return 'checkout';
+  const offer = checkoutOffer(b);
+  if (offer.available || offer.blockedBy === 'details_required') return 'checkout';
   return 'blocked';
 }
 
@@ -103,6 +120,18 @@ export interface StatusNotice {
 const note = (tone: StatusNotice['tone'], icon: string, key: string, params: Record<string, string> = {}): StatusNotice => ({ tone, icon, key, params });
 
 /**
+ * Cart mode's wording of the lines that speak of an invoice before the payment (there is none: Odoo creates it when the
+ * money arrives). Invoice mode keeps every line as it was.
+ */
+export const CART_NOTES: Readonly<Record<string, string>> = {
+  'subscription.notes.trialInvoice': 'subscription.notes.trialOrder',
+  'subscription.notes.trialEndedInvoice': 'subscription.notes.trialEndedOrder',
+  'subscription.notes.active': 'subscription.notes.activeCart',
+  'subscription.notes.pastDue': 'subscription.notes.pastDueCart',
+  'subscription.notes.pastDueNoDate': 'subscription.notes.pastDueNoDateCart',
+};
+
+/**
  * The line under the plan that says where the subscription stands and what to do, with its exact last days.
  * Billing OFF keeps the Phase 1 lines; billing ON names the dates of the lifecycle (B3) — and only promises what the
  * lifecycle will do: a restriction «may» follow (it needs the enforcement and a way to pay, §4.2).
@@ -118,33 +147,38 @@ export function statusNotice(v: CenterSubscriptionView, b: SaasCenterBillingView
   }
   const last = (end: string | null) => (end ? windowLastDay(end) : null);
   const open = b?.openInvoice ?? null;
-  /** an invoice waits for payment: the line says «ادفع» rather than «اشترك» */
-  const hasOpen = !!open && (open.state === 'open' || open.state === 'pending');
+  /** cart mode: no invoice before the payment, so the lines speak of paying the order / the renewal */
+  const order = liveOrder(b);
+  const cart = b?.mode === 'cart';
+  const k = (key: string): string => (cart && CART_NOTES[key] ? CART_NOTES[key] : key);
+  /** an invoice (or an order) waits for payment: the line says «ادفع» rather than «اشترك» */
+  const hasOpen = !!order || (!!open && (open.state === 'open' || open.state === 'pending'));
   const passed = (end: string | null) => !!end && daysUntil(cairoDateOf(end), today) < 1;
   switch (v.state) {
     case 'trialing': {
       const d = last(v.trialEndsAt);
-      if (d && hasOpen) return note('info', '@tui.info', 'subscription.notes.trialInvoice', { date: d });
+      if (d && hasOpen) return note('info', '@tui.info', k('subscription.notes.trialInvoice'), { date: d });
       return d ? note('info', '@tui.info', 'subscription.notes.trial', { date: d }) : note('info', '@tui.info', 'subscription.trialNote');
     }
     case 'active': {
       if (v.cancelAtPeriodEnd && v.currentPeriodEnd) return note('warn', '@tui.calendar-x', 'subscription.notes.cancelling', { date: v.currentPeriodEnd });
+      if (order && order.kind === 'renewal') return note('info', '@tui.receipt-text', 'subscription.notes.renewalOrder', { due: order.dueDate });
       if (open && open.kind === 'renewal' && hasOpen) {
         return note('info', '@tui.receipt-text', 'subscription.notes.renewalOpen', { due: open.dueDate });
       }
       return v.currentPeriodEnd
-        ? note('ok', '@tui.circle-check', 'subscription.notes.active', { date: v.currentPeriodEnd })
+        ? note('ok', '@tui.circle-check', k('subscription.notes.active'), { date: v.currentPeriodEnd })
         : note('ok', '@tui.circle-check', 'subscription.activeNote');
     }
     case 'past_due': {
       const fromTrial = trialEnded(v);
       if (passed(v.graceEndsAt)) return note('warn', '@tui.triangle-alert', 'subscription.notes.graceOver');
       const d = last(v.graceEndsAt);
-      if (fromTrial && hasOpen) return d ? note('warn', '@tui.triangle-alert', 'subscription.notes.trialEndedInvoice', { date: d }) : note('warn', '@tui.triangle-alert', 'subscription.notes.pastDueNoDate');
+      if (fromTrial && hasOpen) return d ? note('warn', '@tui.triangle-alert', k('subscription.notes.trialEndedInvoice'), { date: d }) : note('warn', '@tui.triangle-alert', k('subscription.notes.pastDueNoDate'));
       if (fromTrial) return d ? note('warn', '@tui.triangle-alert', 'subscription.notes.trialEnded', { date: d }) : note('warn', '@tui.triangle-alert', 'subscription.notes.trialEndedNoDate');
       return d && v.currentPeriodEnd
-        ? note('warn', '@tui.triangle-alert', 'subscription.notes.pastDue', { periodEnd: v.currentPeriodEnd, date: d })
-        : note('warn', '@tui.triangle-alert', 'subscription.notes.pastDueNoDate');
+        ? note('warn', '@tui.triangle-alert', k('subscription.notes.pastDue'), { periodEnd: v.currentPeriodEnd, date: d })
+        : note('warn', '@tui.triangle-alert', k('subscription.notes.pastDueNoDate'));
     }
     case 'read_only': {
       const d = passed(v.readOnlyEndsAt) ? null : last(v.readOnlyEndsAt);
@@ -202,6 +236,10 @@ export function billingErrorText(err: unknown): BillingErrorText | null {
     }
     case 'validation':
       return { key: 'subscription.errors.details_invalid', reload: false };
+    // cart mode (the order endpoints the subscription page calls: create, reset)
+    case 'order_not_found': case 'order_not_payable': case 'order_state_conflict': case 'payment_in_progress': case 'method_unavailable':
+    case 'too_many_attempts': case 'cart_mode_off': case 'order_paid':
+      return { key: `subscription.cart.errors.${code}`, reload: true };
     case 'invoice_not_found': case 'invoice_not_payable': case 'invoice_state_conflict': case 'payment_pending': case 'no_pending_reference':
     case 'details_required': case 'details_invalid': case 'billing_unavailable': case 'owner_only': case 'subscription_not_found':
     case 'subscription_conflict': case 'subscription_read_only': case 'subscription_billing_only':
