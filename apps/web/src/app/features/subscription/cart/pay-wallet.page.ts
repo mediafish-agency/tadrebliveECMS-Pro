@@ -75,7 +75,7 @@ import { OrderSession } from './order-session';
                   <div class="field">
                     <tui-textfield iconStart="@tui.smartphone">
                       <label tuiLabel for="wallet-phone">{{ 'subscription.cart.wallet.phone' | transloco }}</label>
-                      <input #phoneInput tuiInput id="wallet-phone" type="tel" dir="ltr" inputmode="numeric" autocomplete="tel-national" spellcheck="false" maxlength="16"
+                      <input #phoneInput tuiInput id="wallet-phone" type="text" dir="ltr" inputmode="tel" autocomplete="tel-national" spellcheck="false" maxlength="16"
                              placeholder="01X XXXX XXXX" [value]="phone()" [disabled]="!!s.busy()" (input)="onPhone($event)" (blur)="phoneTouched.set(true)"
                              [attr.aria-invalid]="!!phoneError()" [attr.aria-describedby]="phoneError() ? 'wallet-phone-error' : 'wallet-phone-hint'"
                              [attr.data-testid]="TID.subscription.cart.walletPhone" />
@@ -114,6 +114,9 @@ import { OrderSession } from './order-session';
     .r2p { display: flex; flex-direction: column; gap: var(--ecms-space-4); }
     .r2p .field { max-inline-size: 22rem; }
     .r2p tui-textfield { inline-size: 100%; }
+    /* LTR digits inside an RTL Taiga textfield (the app's phone-input rule): under the label, clear of the icon */
+    :host-context([dir='rtl']) [tuiInput][dir='ltr'] { text-align: end; padding-inline-start: var(--t-space-end); padding-inline-end: calc(var(--t-start) + var(--t-padding)); }
+    input { font-variant-numeric: tabular-nums; letter-spacing: .02em; }
     .error { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--ecms-bad); font: var(--ecms-font-caption); font-weight: 500; tui-icon { font-size: 14px; } }
     .wait { align-items: center; text-align: center; padding-block: var(--ecms-space-6); }
     .wait h2 { margin: 0; font: var(--ecms-font-heading); }
@@ -226,7 +229,7 @@ export class CartPayWalletPage {
       try {
         this.handleStep(await this.api.payWallet(this.s.ref, { subtype, phone }));
       } catch (err) {
-        const t = await this.s.failed(err);
+        const t = await this.s.failed(err, { inline: true });
         if (t.field === 'phone') this.phoneServerError.set(t.key);
         if (t.action === 'reload' && this.mode() === 'waiting') this.watch();
       }

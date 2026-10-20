@@ -412,7 +412,7 @@
       "issueAgain": "Issue a new reference number",
       "number": "Reference number",
       "validUntilLabel": "Valid until",
-      "left": "Time left (h:mm): {{time}}",
+      "left": "Time left: {{time}}",
       "soon": "The reference number expires soon. Pay it now, or start over to issue another one.",
       "expired": "Expired",
       "expiredBefore": "The previous reference number expired unpaid. You can issue a new one.",
@@ -453,9 +453,10 @@
       "openTitle": "Complete the payment in myFawry",
       "openHint": "Open the myFawry app on your phone and confirm the payment.",
       "open": "Open the myFawry app",
-      "qrHint": "Or scan this code with the myFawry app on your phone.",
+      "qrHint": "Scan this code with the myFawry app on your phone to pay.",
       "qrAlt": "QR code to pay with myFawry",
-      "waiting": "Waiting for myFawry to confirm the payment…"
+      "waiting": "Waiting for myFawry to confirm the payment…",
+      "qrHintPhone": "Or scan this code with the myFawry app on another phone."
     },
     "result": {
       "title": "Payment result",

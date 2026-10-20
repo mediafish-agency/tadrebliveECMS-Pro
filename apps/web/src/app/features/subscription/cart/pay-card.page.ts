@@ -190,7 +190,9 @@ import { OrderSession } from './order-session';
     .saved-row.on { box-shadow: inset 0 0 0 2px var(--ecms-ink); }
     .brand-logo { inline-size: 40px; block-size: 26px; flex: none; }
     .new-ico { display: grid; place-items: center; inline-size: 40px; block-size: 26px; flex: none; border-radius: 6px; border: 1px dashed var(--ecms-border-strong); color: var(--ecms-text-2); tui-icon { font-size: 16px; } }
-    .last4 { font-variant-numeric: tabular-nums; letter-spacing: .04em; font-weight: 600; }
+    .last4 { align-self: flex-start; font-variant-numeric: tabular-nums; letter-spacing: .04em; font-weight: 600; }
+    /* LTR digits inside an RTL Taiga textfield (the app's phone-input rule): under the label, clear of the icon */
+    :host-context([dir='rtl']) [tuiInput][dir='ltr'] { text-align: end; padding-inline-start: var(--t-space-end); padding-inline-end: calc(var(--t-start) + var(--t-padding)); }
 
     .preview { inline-size: min(100%, 360px); aspect-ratio: 1.586; margin-inline: auto; perspective: 1200px; }
     .flipper { position: relative; inline-size: 100%; block-size: 100%; transform-style: preserve-3d; transition: transform .6s cubic-bezier(.2, .7, .2, 1); }
@@ -417,13 +419,15 @@ export class CartPayCardPage {
       this.focusFirstError(tokenId === null);
       return;
     }
-    // submitted: the values leave the page's signals now, whatever the answer
+    // submitted: the values leave the page's signals now, whatever the answer (the fields start clean again)
     this.clearCard();
+    this.touched.set({ number: false, expiry: false, cvv: false });
     await this.s.run('pay', async () => {
       try {
         this.handleStep(await this.api.payCard(this.s.ref, req));
       } catch (err) {
-        const t = await this.s.failed(err);
+        // shown on the page itself (under the field, or above the form): no toast on top of it
+        const t = await this.s.failed(err, { inline: true });
         if (t.field && t.field !== 'phone') this.serverError.set({ [t.field]: t.key });
         else if (t.action === 'none') this.formError.set(t.key);
         if (t.action === 'cards') await this.loadCards();

@@ -184,12 +184,14 @@ export class OrderSession {
   }
 
   /**
-   * A refusal → the page's words (toast), then what the refusal calls for (reload the order, the result page, the
-   * method list, «اشتراك المركز»). Answers the text so a page can show a field's message under the field too.
+   * A refusal → the page's words (toast, unless the page shows it `inline`), then what the refusal calls for (reload
+   * the order, the result page, the method list, «اشتراك المركز»). Answers the text so a page can show a field's
+   * message under the field.
    */
-  async failed(e: unknown): Promise<CartErrorText> {
+  async failed(e: unknown, opts: { inline?: boolean } = {}): Promise<CartErrorText> {
     const t = cartErrorText(e);
-    this.toast.error({ message: this.i18n.t(t.key) });
+    // a page that shows the message itself (a field's error, a decline above the form) needs no toast for it
+    if (!opts.inline || (t.action !== 'none' && !t.field)) this.toast.error({ message: this.i18n.t(t.key) });
     switch (t.action) {
       case 'reload': await this.open(); break;
       case 'result': await this.go(resultTarget(this.ref), true); break;

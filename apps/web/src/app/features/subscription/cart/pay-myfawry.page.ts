@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DOCUMENT, computed, inject, signal } from '@angular/core';
 import { TranslocoPipe, provideTranslocoScope } from '@jsverse/transloco';
 import { TuiButton, TuiIcon, TuiLoader } from '@taiga-ui/core';
@@ -22,12 +23,12 @@ export function deepLinkQr(link: string): string {
  * «تطبيق myFawry» (`/subscription/pay/:ref/myfawry`, docs/CART-PAYMENTS-PLAN.md §C): «الدفع عبر myFawry» starts the
  * payment, then «فتح تطبيق myFawry» (the deep link, its scheme allowlisted: `myfawry://` / `fawry://`) and a QR to scan
  * from another device — Odoo's `data:` image, else drawn here from the deep link — with the reference and «في انتظار
- * تأكيد الدفع من myFawry…» while it polls; settled → the result page. On a phone the button comes first, on a computer
- * the QR. Back on the page with a live attempt, the display is asked for again (`poll?display=1`).
+ * تأكيد الدفع من myFawry…» while it polls; settled → the result page. On a phone the button comes first (and the app
+ * opens by itself), on a computer the QR. Back on the page with a live attempt, the display is asked for again (`poll?display=1`).
  */
 @Component({
   selector: 'ecms-cart-pay-myfawry-page',
-  imports: [TranslocoPipe, TuiButton, TuiButtonLoading, TuiIcon, TuiLoader, CopyButton, CartFrame, ...I18N_PIPES],
+  imports: [NgTemplateOutlet, TranslocoPipe, TuiButton, TuiButtonLoading, TuiIcon, TuiLoader, CopyButton, CartFrame, ...I18N_PIPES],
   providers: [provideTranslocoScope('subscription'), OrderSession],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -37,21 +38,30 @@ export function deepLinkQr(link: string): string {
         @switch (mode()) {
           @case ('waiting') {
             <section class="card wait" [class.phone]="isPhone" role="status" aria-live="polite">
-              <div class="open">
-                <h2>{{ 'subscription.cart.myfawry.openTitle' | transloco }}</h2>
+              <h2>{{ 'subscription.cart.myfawry.openTitle' | transloco }}</h2>
+              @if (isPhone) {
                 <p>{{ 'subscription.cart.myfawry.openHint' | transloco }}</p>
+                <ng-container [ngTemplateOutlet]="openButton" [ngTemplateOutletContext]="{ appearance: 'accent' }" />
+                @if (qr(); as src) {
+                  <p>{{ 'subscription.cart.myfawry.qrHintPhone' | transloco }}</p>
+                  <img class="qr" [src]="src" [alt]="'subscription.cart.myfawry.qrAlt' | transloco" width="220" height="220" [attr.data-testid]="TID.subscription.cart.myfawryQr" />
+                }
+              } @else {
+                @if (qr(); as src) {
+                  <p>{{ 'subscription.cart.myfawry.qrHint' | transloco }}</p>
+                  <img class="qr" [src]="src" [alt]="'subscription.cart.myfawry.qrAlt' | transloco" width="220" height="220" [attr.data-testid]="TID.subscription.cart.myfawryQr" />
+                } @else {
+                  <p>{{ 'subscription.cart.myfawry.openHint' | transloco }}</p>
+                }
+                <ng-container [ngTemplateOutlet]="openButton" [ngTemplateOutletContext]="{ appearance: 'secondary' }" />
+              }
+              <ng-template #openButton let-appearance="appearance">
                 @if (deepLink()) {
-                  <button tuiButton type="button" appearance="accent" size="l" class="cta" (click)="openApp()" [attr.data-testid]="TID.subscription.cart.myfawryOpen">
+                  <button tuiButton type="button" [appearance]="appearance" size="l" class="cta" (click)="openApp()" [attr.data-testid]="TID.subscription.cart.myfawryOpen">
                     <img src="img/pay/myfawry.svg" alt="" width="24" height="24" class="btn-logo" />{{ 'subscription.cart.myfawry.open' | transloco }}
                   </button>
                 }
-              </div>
-              @if (qr(); as src) {
-                <div class="scan">
-                  <p>{{ 'subscription.cart.myfawry.qrHint' | transloco }}</p>
-                  <img class="qr" [src]="src" [alt]="'subscription.cart.myfawry.qrAlt' | transloco" width="220" height="220" [attr.data-testid]="TID.subscription.cart.myfawryQr" />
-                </div>
-              }
+              </ng-template>
               @if (reference(); as r) {
                 <p class="ref-line">{{ 'subscription.cart.reference.number' | transloco }}: <bdi dir="ltr" class="ref">{{ r }}</bdi> <ecms-copy-button [value]="r" /></p>
               }
@@ -98,9 +108,6 @@ export function deepLinkQr(link: string): string {
     .wait { align-items: center; text-align: center; padding-block: var(--ecms-space-5); }
     .wait h2 { margin: 0; font: var(--ecms-font-heading); }
     .wait p { margin: 0; color: var(--ecms-text-2); line-height: 1.6; max-inline-size: 52ch; }
-    .open, .scan { display: flex; flex-direction: column; align-items: center; gap: var(--ecms-space-3); }
-    /* a computer scans first; a phone opens the app first */
-    .wait:not(.phone) .scan { order: -1; }
     .btn-logo { inline-size: 24px; block-size: 24px; margin-inline-end: 8px; border-radius: 6px; }
     .qr { inline-size: min(220px, 64vw); block-size: auto; aspect-ratio: 1; padding: 10px; background: #fff; border-radius: var(--ecms-radius-m); box-shadow: var(--ecms-elevation-1); }
     .ref-line { display: inline-flex; align-items: center; gap: var(--ecms-space-2); flex-wrap: wrap; justify-content: center; }
