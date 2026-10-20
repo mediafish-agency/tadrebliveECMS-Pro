@@ -4307,3 +4307,93 @@ their files (the plan's §E); a hook needed in another WP's file is a minimal se
   come back with redacted excerpts.
 - `e2e/helpers/billing-stack.sh`: `up --cart` and `mode cart|invoice` (sets `platform_settings.billing.mode`, billing
   enabled, in the stack's DB; the API reads it per request). `e2e/subscription-cart.spec.ts` waits for W1's pages.
+
+## Cart payments — W1 (`cart-web`, the center's payment pages; from `cart-api` d685d61)
+
+Owner: W1 of `docs/CART-PAYMENTS-PLAN.md` §E — `apps/web/src/app/features/subscription/**` (new `cart/*`,
+`open-order.card.ts`, `subscription.routes.ts`), `app.routes.ts` (the two `subscription` routes only),
+`core/layout/subscription-banner.ts`, `public/i18n/subscription/{ar,en}.json`, `public/img/pay/*.svg`,
+`e2e/subscription-cart.spec.ts`. Built against the C0 DTOs; the HTTP layer is mocked in the unit specs.
+
+### Routes and pages
+- **`SUBSCRIPTION_ROUTES`** (`features/subscription/subscription.routes.ts`) is lazy-loaded under `subscription` in BOTH
+  the PaywallShell block and the full Shell (`canMatch: [centerHostOnly]`), so a `billing_only` center pays from the
+  paywall; the router is base-relative, so `/admin/subscription/…` (the API's `return_url`) works too. Each page is its
+  own lazy chunk; the **initial bundle is unchanged** (992.92 kB raw / 239.62 kB transfer before and after).
+  - `''` — the subscription page; `checkout/:ref` — `cart/checkout.page.ts`; `pay/:ref/card` · `/reference` · `/wallet` ·
+    `/myfawry` — `cart/pay-*.page.ts`; `result/:ref` — `cart/result.page.ts`; `**` → `''`.
+- **Subscription page, cart mode** (`SaasCenterBillingView.mode === 'cart'`): the checkout card's CTA becomes
+  «الاستمرار إلى الدفع» (`TID.subscription.cart.continue`: saves the details when the form is open, `POST orders`, then the
+  method list — never Odoo's page); `billingPanel()` gains **`order`** (`liveOrder(b)`: draft / awaiting_payment /
+  pending, before the open invoice and before «active renews by itself»); `checkoutOffer(b)` reads `b.cart` in cart mode
+  (`blockedBy` cast to `SaasCheckoutBlock`), `b.checkout` otherwise; the status lines that speak of an invoice before the
+  payment have cart variants (`CART_NOTES`: `notes.trialOrder`, `trialEndedOrder`, `activeCart`, `pastDueCart`,
+  `pastDueNoDateCart`, `renewalOrder`). **Invoice mode is byte-for-byte the old behaviour** (its specs unchanged).
+- **`open-order.card.ts`**: «لديك عملية دفع قيد الانتظار» (live attempt; a Pay-at-Fawry reference shown grouped with copy
+  and «صالح حتى») or «طلب اشتراك المركز» / «تجديد اشتراك المركز»; «متابعة» → `resumeTarget(order)` (method list, the live
+  attempt's page, `pay/:ref/card?token=` for `needs_cvv`, the result page); «تغيير طريقة الدفع» (asks first when an attempt
+  is live, `POST reset`, then the method list); before any payment «تغيير دورة الدفع إلى …» (an initial / reactivation
+  order, both periods offered): the checkout card for the other period with a confirm — B2's `create()` voids the order
+  (`plan_change`) and creates the new one.
+- **Banner** «الدفع الآن»: a button that GETs the billing view on click and goes to `resumeTarget(openOrder)` in cart mode,
+  else `/subscription` (invoice mode: the same destination as before, after one GET). The banner steps aside on every
+  `/subscription/*` page (`isSubscriptionPage`).
+- **Checkout** (`TID.subscription.cart.checkout`): the frame (`cart-frame.ts`: «رجوع», the title, the amount VAT included,
+  the order number and period, «البيئة التجريبية»), the methods Odoo offers as `TuiBlock` radios in `SAAS_CART_METHODS`
+  order with self-hosted logos (`public/img/pay/{visa,mastercard,meeza,amex,fawry,myfawry,wallet,card}.svg`, drawn
+  simply, no external fetch) and one line each, «متابعة» → the method's page. Nothing is sent from this page. A live
+  attempt shows «متابعة» / «البدء من جديد» instead.
+- **Card** (`TID.subscription.cart.cardPage`): saved cards (`GET saved-cards`, the first preselected; `?token=` / the
+  attempt's `tokenId` for `needs_cvv` with «تم التحقق من بطاقتك وحفظها…») with the CVV only, «استخدام بطاقة جديدة»; a new
+  card: own `tui-textfield` inputs (`dir=ltr`, `inputmode=numeric`, `autocomplete` cc-number / cc-exp / cc-csc / cc-name,
+  `spellcheck=false`, no `name`, never `type=password`), the number in groups of four (Amex 4-6-5) with its brand,
+  Luhn, MM/YY (an autofilled «09/2028» too), inline errors after leaving a field (`role=alert`, `aria-describedby`), a
+  live preview that never shows the CVV, «تُحفظ البطاقة بأمان لدى فوري لاستخدامها لاحقًا», «دفع 1,140 ج.م».
+  `redirect_3ds` → `threeDsUrl()` (the shared `isFawryRedirectUrl` + the browser's URL parser; the fake's 127.0.0.1 page
+  only while the app itself runs on a loopback host) → `document.location.assign`; `paid` / `checking` / anything else
+  → the result page. A live card attempt: «عملية دفع بالبطاقة قيد التحقق» + «تحديث الحالة» + «إلغاء المحاولة والبدء من
+  جديد», polling.
+- **Reference**: «إصدار الرقم المرجعي» (a button: no POST on page load), the number large, LTR, grouped
+  (`groupReference`), «نسخ», «صالح حتى» + «الوقت المتبقي: h:mm» (warning under 2 h), the three steps, «يمكنك إغلاق هذه
+  الصفحة…», «تم», «تحديث حالة الدفع», «البدء من جديد» (confirm: a reference already paid must not be cancelled); polled every
+  30 s until it expires; an expired one → «إصدار رقم مرجعي جديد».
+- **Wallet**: `TuiSegmented` R2P (default on a phone: `(max-width: 599.98px), (pointer: coarse)`) / QR (default on a
+  computer); «رقم المحفظة» → `normalizeEgMobile` → sent as `01XXXXXXXXX`; the QR only as a base64 `data:image/…` URI
+  (`qrImageSrc`); back on the page with a live attempt the display is asked for again (`POST …/poll?display=1`).
+- **myFawry**: «الدفع عبر myFawry» (`TID.subscription.cart.pay`), then the deep link (`MYFAWRY_DEEP_LINK_RE` only,
+  opened with `location.assign`; a phone opens it by itself) and the QR (Odoo's `data:` image, else drawn with `lean-qr`
+  from the deep link), the reference.
+- **Result** (`return_url`): `POST poll` at once (falls back to `GET`), then `orderOutcome()`: paid → the subscription
+  reloaded + `SubscriptionActions.settle()` (the boot again, a lifted lock leaves the paywall for `/`, «الدخول إلى المركز»
+  when it does not), the invoice PDF once mirrored (polled 2 min); pending → «جارٍ تأكيد الدفع…» polling (a live
+  reference / wallet / myFawry attempt goes back to its own page); `needs_cvv` → the card page `?token=`; failed → the
+  reason (`cart.reasons.<OdooPaymentAttemptError>`), «إعادة المحاولة» / «اختيار طريقة دفع أخرى»; closed → back.
+- **Polling** (`cart/order-poller.ts`, pure): 5 s for 2 min, 10 s to 10 min, 30 s to 30 min, then manual («تحديث
+  الحالة» restarts it); the reference every 30 s until it expires; one poll at a time; paused while the tab is hidden,
+  one poll at once when it comes back.
+- **Refusals** (`cartErrorText`): every `SAAS_PAY_ERRORS` code plus `invalid_card {field}`, `payment_declined {reason}`,
+  `order_paid` / `paid_not_*` (→ the result page), `checkout_blocked {blockedBy}`, the network and the throttle, in the
+  page's own words (never the server's text); the card / wallet field errors go under their field and replace the toast.
+
+### PCI in the browser (docs/PCI.md §3 row 8)
+- The card lives ONLY in `CartPayCardPage`'s signals (`number`, `expiry`, `cvv`, `holder`) — never a store, the router
+  (no navigation `state`), storage, Transloco params or analytics; the wallet number only in `CartPayWalletPage.phone`.
+- Cleared on **every submit** (before the request is answered, whatever the answer — a declined owner types the card
+  again), on destroy and on `pagehide` (the signals and the input elements themselves).
+- The `<form>` has no `action` / `method` and prevents the submit itself; the inputs carry no `name`.
+- The card is sent only by `CartApi.payCard` → `POST …/pay/card`; `cart/*` has no `console.*`, no storage, no beacon.
+- `cart/cart-pci.spec.ts` checks all of it statically and drives the page (values gone before the answer, on a refusal,
+  on pagehide, on destroy; a saved card sends `{tokenId, cvv}` only; an off-list 3DS host is never opened).
+
+### Decisions beyond the plan
+1. Reference / wallet / myFawry start with an explicit button (no `pay/*` POST when a page opens).
+2. `OrderSession.failed(e, {inline})`: a page that shows the message under a field / above the form gets no toast.
+3. `SubscriptionActions.settle(sub)` is the shared paid flow (the invoice return page's `paid()` now calls it).
+4. `SaasCenterBillingView.cart.blockedBy` is read as a `SaasCheckoutBlock` (typed `string` in C0).
+
+### For the lead / the backend
+- `CenterSubscriptionView` has no billing mode, so the shell banner (which never loads the billing view) keeps the
+  invoice wording («لم تُسدَّد فاتورة تجديد اشتراك المركز بعد») in cart mode too. A `billingModeCart?: boolean` (or `mode`)
+  on that view would let it say «لم يُسدَّد التجديد بعد».
+- testids.ts (C0): the `needs_cvv` notice uses the literal `cart-needs-cvv` and the myFawry start button reuses
+  `TID.subscription.cart.pay`; `TID.subscription.cart.needsCvv` / `myfawryStart` would be cleaner.
