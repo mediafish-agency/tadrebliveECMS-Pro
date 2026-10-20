@@ -3,15 +3,16 @@ import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import {
   API,
-  type SaasCardPayRequest, type SaasCenterBillingView, type SaasOrderView, type SaasPayStep, type SaasPeriod, type SaasSavedCardsResponse,
-  type SaasWalletPayRequest,
+  type SaasCardAddResponse, type SaasCardPayRequest, type SaasCenterBillingView, type SaasOrderView, type SaasPayStep, type SaasPeriod,
+  type SaasSavedCardsResponse, type SaasWalletPayRequest,
 } from '@ecms/shared';
 import { resumeTarget, subscriptionTarget, type CartTarget } from './cart.view';
 
 /**
  * The center's cart endpoints (API.saas.subscriptionOrders.*: center host, the owner, @BillingAccess — they answer in
- * the paywall too; every answer is no-store). Stateless: it keeps nothing of a request or an answer. `payCard` is the
- * ONE call that carries card data: the body goes straight to that request and nowhere else (docs/PCI.md §3 row 8).
+ * the paywall too; every answer is no-store). Stateless: it keeps nothing of a request or an answer. No call carries
+ * card data (v1.3, docs/PCI.md): a card is added on Fawry's plugin page (`addCard` answers its URL) and paid by its
+ * saved token (`payCard`, `{tokenId}` only).
  */
 @Injectable({ providedIn: 'root' })
 export class CartApi {
@@ -41,9 +42,19 @@ export class CartApi {
     return firstValueFrom(this.http.get<SaasSavedCardsResponse>(API.saas.subscriptionOrders.savedCards(ref)));
   }
 
-  /** The card: a new one or a saved one + CVV. Never retried here (a second press is the page's to refuse). */
+  /** A saved card, by its token (no CVV, 3DS on). Never retried here (a second press is the page's to refuse). */
   payCard(ref: string, body: SaasCardPayRequest): Promise<SaasPayStep> {
     return firstValueFrom(this.http.post<SaasPayStep>(API.saas.subscriptionOrders.payCard(ref), body));
+  }
+
+  /** «إضافة بطاقة جديدة»: Fawry's plugin page for this order (opened by the page as a top-level navigation). */
+  addCard(ref: string): Promise<SaasCardAddResponse> {
+    return firstValueFrom(this.http.post<SaasCardAddResponse>(API.saas.subscriptionOrders.addCard(ref), {}));
+  }
+
+  /** «إزالة»: the saved card archived (in Odoo only; Fawry keeps its token). */
+  async deleteSavedCard(tokenId: number): Promise<void> {
+    await firstValueFrom(this.http.delete<void>(API.saas.subscriptionOrders.deleteSavedCard(tokenId)));
   }
 
   payReference(ref: string): Promise<SaasPayStep> {

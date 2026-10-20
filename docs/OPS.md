@@ -187,37 +187,46 @@ visitor (no TikTok, no hashed identifiers: docs/PRIVACY.md P8).
 
 ### 2.8 Cart payments go-live (`billing.mode = cart`), in order
 
-Plan `docs/CART-PAYMENTS-PLAN.md` §F; operations `docs/BILLING.md` §10; card data `docs/PCI.md`. The code ships inert:
-`billing.mode` stays `invoice` until step 4. **Before step 1** the owner has Fawry's written approval of server-side card
-charges (with any attestation Fawry asks for) and the SAQ-D items of `docs/PCI.md` §6 in hand. Nobody but the owner
-touches api.tadreb.live; nothing here runs Odoo commands from this repository.
+Plan `docs/CART-PAYMENTS-PLAN.md` §F and its addendum (v1.3, the card by Fawry's plugin); operations `docs/BILLING.md`
+§10; card data `docs/PCI.md`. The code ships inert: `billing.mode` stays `invoice` until step 4. **Before step 1** the
+owner asks **Fawry** to enable, on the merchant account (staging and production), the **Web Client Card Tokenization
+plugin** and **token charges without a CVV, with 3DS**; no card data reaches ECMS or Odoo, so the v1.2 items «Fawry's
+approval of server-side card charges» and the SAQ-D list are dropped (`docs/PCI.md` §5 has what remains). Nobody but
+the owner touches api.tadreb.live; nothing here runs Odoo commands from this repository.
 
 1. **The owner — Odoo, the TEST company first** (`mf_ecms_billing_cart/AI_MODULE.md` «Owner: install and setup checklist»):
    1. back up the Odoo database and its filestore;
    2. check the addons path (`mediafish_ecms_app`, `mediafish_mobile_apps` for `mf_mobile_app_payable`,
       `mediafish_accounting` for `mf_payment_fawry` at the repository's HEAD);
-   3. `-u mf_ecms_billing_api` (→ 19.0.1.4.0) then `-i mf_ecms_billing_cart` — **never `-u all`** — and restart every
-      worker; `limit_time_real` ≥ 120 s (`limit_time_real_cron` generous too); Odoo's log level not `debug*`;
-   4. in the sandbox company: a **dedicated** Fawry provider — Server Side, state Test with the **staging** credentials,
-      not published, 3D Secure on, Payment Expiry 48 h, the four methods active, a bank journal whose provider line has
-      an **Outstanding Receipts account**; the staging merchant's notification URL = the test server's webhook;
+   3. `-u mf_ecms_billing_api` (→ 19.0.1.4.0) then `-u mf_ecms_billing_cart` (→ **19.0.1.1.0**, v1.3: the card by
+      Fawry's plugin; `-i` where it is not installed yet) — **never `-u all`** — and restart every worker;
+      `limit_time_real` ≥ 120 s (`limit_time_real_cron` generous too); Odoo's log level not `debug*`;
+   4. in the sandbox company: a **dedicated** Fawry provider — Server Side, state Test with the **staging** credentials
+      (merchant code and security key), not published, 3D Secure on, Payment Expiry 48 h, the four methods active, a
+      bank journal whose provider line has an **Outstanding Receipts account**; the staging merchant's notification URL
+      = the test server's webhook; the card plugin and token charges enabled by Fawry on the staging merchant;
    5. the API client: add the provider → «Setup Cart Methods» → «Setup» → «Check Readiness» (all green);
    6. smoke test from a **development** ECMS with its own API client on `ODOO_ENV=test` (never production's keys):
-      `«جاهزية الفوترة»` `cart_api` / `cart_methods` green, then one payment per method with Fawry's staging cards and
-      apps (a new card through 3DS, the saved card + CVV, a «needs CVV» card, a reference paid at a staging outlet,
-      wallet R2P and QR, myFawry), each `paid` once with its invoice in the sandbox journal, VAT 14 % included. Also a
-      reset of a live reference and a decline. Note the Fawry status codes seen (`AI_MODULE.md` open item 1).
+      `«جاهزية الفوترة»` `cart_api` / `cart_methods` green and `get_config.cart.card_entry` = `fawry_plugin`, then:
+      **the plugin add-card** — «إضافة بطاقة جديدة» opens `https://atfawry.fawrystaging.com/atfawry/plugin/card-token…`
+      as the page itself (no frame), a staging card typed there, back on the card page with «تمت إضافة البطاقة •••• …»
+      and the card listed; a «Cancel» on Fawry's page comes back with its message; **the token payment** — «دفع» with the
+      saved card → Fawry's 3DS page → paid (and, if Fawry's staging allows, a frictionless one and a declined one); then
+      a reference paid at a staging outlet, wallet R2P and QR, myFawry — each `paid` once with its invoice in the
+      sandbox journal, VAT 14 % included. Also a reset of a live reference and «إزالة» of a saved card. Note the Fawry
+      status codes seen and what the plugin posts back (form-data keys; `AI_MODULE.md` open items).
 2. **The owner — Odoo, the PRODUCTION company** (same addons, already upgraded in step 1.3): a dedicated ECMS Fawry
    provider — Server Side, **Enabled** with the production credentials, not published, 3DS on, its journal and
    outstanding account — webhook `https://api.tadreb.live/payment/fawry/webhook` given to Fawry for the production
-   merchant; the API client: add the provider → «Setup Cart Methods» → «Check Readiness». Confirm the production
+   merchant, and the card plugin + token charges without a CVV enabled by Fawry on that merchant; the API client: add
+   the provider → «Setup Cart Methods» → «Check Readiness». Confirm the production
    `fawry` account payment method exists (`AI_MODULE.md` open item 2). Leave any portal (`express_checkout`) provider
    as it is: it is never a cart method.
 3. **ECMS deploy** (from the workstation, at the integration's commit):
    1. `ssh root@162.243.84.124 'systemctl start ecms-backup && journalctl -u ecms-backup -n 30 --no-pager'`;
    2. `bash scripts/deploy.sh` — expect `platform migrated (version 1792486426083)` (0012_billing_orders: expand-only;
       the live release reads none of it), `… center(s) migrated, 0 failed`, the health checks green;
-   3. the core-dump drop-in (`docs/PCI.md` control 7; the unit in the repository has it, the live unit is installed by
+   3. the core-dump drop-in (`docs/PCI.md` §2 row 9; the unit in the repository has it, the live unit is installed by
       hand): `ssh root@162.243.84.124 'mkdir -p /etc/systemd/system/ecms-api.service.d && printf "[Service]\nLimitCORE=0\n" > /etc/systemd/system/ecms-api.service.d/pci.conf && systemctl daemon-reload && systemctl restart ecms-api && systemctl show ecms-api -p LimitCORE'`
       → `LimitCORE=0`;
    4. browser, under the real CSP, 0 console errors: `https://admin.ecms.tadreb.live` (Settings › الفوترة › «طريقة دفع
@@ -231,9 +240,10 @@ touches api.tadreb.live; nothing here runs Odoo commands from this repository.
       its summary. Every center's checkout now leads to the cart («الاستمرار إلى الدفع»); in production every billable
       center at once (`testTenantIds` limits only `ODOO_ENV=test`).
 5. **QA payments — one per method, real money, small amounts** (plan §G.6: the amount, the internal center and the
-   payer agreed with the owner beforehand; a founding center is never billed): for each of card (new card through
-   3DS), the saved card + CVV, Pay at Fawry (pay the reference at an outlet or in the bank's app), wallet R2P, wallet QR
-   and myFawry — the result page says paid within a minute, the console's order shows `paid` with its mirror invoice
+   payer agreed with the owner beforehand; a founding center is never billed): for each of card (a card added on
+   Fawry's plugin page, then paid by its token through 3DS), a second payment with the same saved card, Pay at Fawry
+   (pay the reference at an outlet or in the bank's app), wallet R2P, wallet QR and myFawry — the result page says paid
+   within a minute, the console's order shows `paid` with its mirror invoice
    and payment, the subscription is extended once, no `billing_reconcile` / `billing_amount_mismatch` /
    `billing_overpaid` alert. The API log carries no card data: `ssh root@162.243.84.124 'journalctl -u ecms-api --since "-2h" -o cat | sed -E "s/\"timestamp\":[0-9]{13}//" | grep -cE "[0-9]{13,19}"'`
    → 0 (every JSON log line carries a 13-digit epoch-ms `"timestamp"`, which the `sed` drops: on 2026-10-20 after

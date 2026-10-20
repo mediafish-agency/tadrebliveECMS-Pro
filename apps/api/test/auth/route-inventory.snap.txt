@@ -257,6 +257,7 @@ POST    /api/subscription/invoices/:ref/refresh  tenant  access="billing"  Cente
 POST    /api/subscription/orders  tenant  access="billing"  CenterOrdersController.create
 GET     /api/subscription/orders/:ref  tenant  access="billing"  CenterOrdersController.view
 POST    /api/subscription/orders/:ref/pay/card  tenant  access="billing"  CenterOrdersController.payCard
+POST    /api/subscription/orders/:ref/pay/card/add  tenant  access="billing"  CenterOrdersController.addCard
 POST    /api/subscription/orders/:ref/pay/myfawry  tenant  access="billing"  CenterOrdersController.payMyfawry
 POST    /api/subscription/orders/:ref/pay/reference  tenant  access="billing"  CenterOrdersController.payReference
 POST    /api/subscription/orders/:ref/pay/wallet  tenant  access="billing"  CenterOrdersController.payWallet

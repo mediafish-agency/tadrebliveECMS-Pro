@@ -128,11 +128,13 @@ export class CenterBillingService {
       // the owner sees the order with «متابعة»: a way to pay was offered (RESTRICT_OK, B3)
       await platformDb().execute(sql`update billing_orders set offered_at = ${now} where id = ${c.live.id} and offered_at is null`);
     }
-    const methods = this.odoo.cachedConfig()?.cart?.methods ?? [];
+    const cartCfg = this.odoo.cachedConfig()?.cart ?? null;
+    // the card is in `methods` only when Odoo's card entry is Fawry's plugin (odoo-client.ts); `cardEntry` says why not
+    const methods = cartCfg?.methods ?? [];
     return {
       mode: 'cart',
       openOrder: c.live ? orderDto(c.live, c.usable, null, now.getTime()) : null,
-      cart: { available: c.cartBlockedBy === null, blockedBy: c.cartBlockedBy, methods },
+      cart: { available: c.cartBlockedBy === null, blockedBy: c.cartBlockedBy, methods, cardEntry: cartCfg?.card_entry ?? null },
     };
   }
 

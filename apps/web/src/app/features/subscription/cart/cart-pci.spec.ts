@@ -2,6 +2,7 @@ import '@angular/compiler'; // JIT for the partially compiled Angular packages (
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { DOCUMENT, Injector, runInInjectionContext } from '@angular/core';
+import { Location } from '@angular/common';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import type { SaasOrderDto, SaasOrderView } from '@ecms/shared';
 import { ConfirmService } from '../../../core/feedback/confirm.dialog';
@@ -13,10 +14,10 @@ import { CartPayCardPage } from './pay-card.page';
 import { CartPayWalletPage } from './pay-wallet.page';
 
 /**
- * PCI in the browser (docs/PCI.md §3 row 8; docs/CART-PAYMENTS-PLAN.md §C «Card data in the browser»): the card lives in
- * the card page's own signals only, is cleared on every submit, on destroy and on `pagehide`, goes only to POST
- * …/pay/card, never to a store, the router, storage, Transloco params, analytics or the console; the form has no
- * `action`; the inputs carry the autocomplete hints and no `name`.
+ * PCI in the browser (docs/PCI.md; docs/ODOO-ECMS-API.md §23): since v1.3 NO card input exists anywhere in ECMS — a card
+ * is typed only on Fawry's plugin page, opened as a top-level navigation after the URL is checked; the card page pays a
+ * saved card by its token (`{tokenId}` only), reads Fawry's return query once and removes it. No console, no browser
+ * storage, no beacon in any cart file; the wallet number stays in the wallet page's own signals.
  */
 const dir = new URL('.', import.meta.url);
 const sources = readdirSync(dir).filter((f: string) => f.endsWith('.ts') && !f.endsWith('.spec.ts'));
@@ -34,46 +35,30 @@ describe('the cart sources (static)', () => {
     }
   });
 
-  it('the card form has no action / method (never a native submit), and prevents the submit itself', () => {
-    const forms = CARD_PAGE.match(/<form\b[^>]*>/g) ?? [];
-    expect(forms).toHaveLength(1);
-    for (const f of forms) {
-      expect(f).not.toMatch(/\baction\b/i);
-      expect(f).not.toMatch(/\bmethod\s*=/i);
-      expect(f).toMatch(/\(submit\)="onSubmit\(\$event\)"/);
+  it('no card input anywhere in ECMS: no cc-* autocomplete, no card number / expiry / CVV field, no iframe', () => {
+    for (const f of sources) {
+      const s = src(f);
+      expect(s, f).not.toMatch(/autocomplete="cc-/);
+      expect(s, f).not.toMatch(/<iframe\b/i);
+      expect(s, f).not.toMatch(/\b(cvvInput|numberInput|expiryInput|holderInput|cardPayRequest|luhn)\b/i);
     }
-    expect(CARD_PAGE).toMatch(/onSubmit\(e: Event\): void \{\s*e\.preventDefault\(\);/);
+    // the card page's only inputs are the saved cards' radios
+    const inputs = CARD_PAGE.match(/<input\b[^>]*>/g) ?? [];
+    expect(inputs.length).toBeGreaterThan(0);
+    for (const tag of inputs) expect(tag).toMatch(/tuiRadio type="radio"/);
+    expect(CARD_PAGE).not.toMatch(/<form\b/);
   });
 
-  it('every card input: dir=ltr, the cc-* autocomplete, spellcheck off, numeric where it is a number, and no name', () => {
-    const inputs = CARD_PAGE.match(/<input #(numberInput|expiryInput|cvvInput|holderInput)\b[^>]*>/g) ?? [];
-    expect(inputs).toHaveLength(4);
-    const want: Record<string, { ac: string; numeric: boolean }> = {
-      numberInput: { ac: 'cc-number', numeric: true }, expiryInput: { ac: 'cc-exp', numeric: true }, cvvInput: { ac: 'cc-csc', numeric: true },
-      holderInput: { ac: 'cc-name', numeric: false },
-    };
-    for (const tag of inputs) {
-      const ref = /#(\w+)/.exec(tag)![1]!;
-      expect(tag, ref).toContain(`autocomplete="${want[ref]!.ac}"`);
-      expect(tag, ref).toContain('dir="ltr"');
-      expect(tag, ref).toContain('spellcheck="false"');
-      if (want[ref]!.numeric) expect(tag, ref).toContain('inputmode="numeric"');
-      expect(tag, ref).not.toMatch(/\bname\s*=/);
-      expect(tag, ref).not.toMatch(/formControl|ngModel/);
-      // never a password field (a password manager would offer to keep the CVV)
-      expect(tag, ref).not.toContain('type="password"');
-    }
-  });
-
-  it('card values never reach Transloco params, the router state, a store or analytics', () => {
-    for (const m of CARD_PAGE.matchAll(/transloco:\s*\{([^}]*)\}/g)) expect(m[1]).not.toMatch(/number\(|numberText|cvv\(|expiry\(|holder\(/);
-    expect(CARD_PAGE).not.toMatch(/\bstate\s*:/); // no router navigation state
-    expect(CARD_PAGE).not.toMatch(/CenterBillingStore|CenterSubscriptionStore/);
-    expect(CARD_PAGE).not.toMatch(/gtag|fbq|ttq|dataLayer|collect/);
-    // the only request that carries the card
-    expect(CARD_PAGE.match(/this\.api\.\w+\(/g)).toEqual(['this.api.savedCards(', 'this.api.payCard(']);
+  it('the card page calls only the saved cards, the plugin, the token payment and «إزالة»; the token is the whole body', () => {
+    expect([...new Set(CARD_PAGE.match(/this\.api\.\w+\(/g))].sort()).toEqual(['this.api.addCard(', 'this.api.deleteSavedCard(', 'this.api.payCard(', 'this.api.savedCards(']);
+    expect(CARD_PAGE).toMatch(/this\.api\.payCard\(this\.s\.ref, \{ tokenId \}\)/);
+    // the plugin page is opened only after the browser's own check, as a top-level navigation
+    expect(CARD_PAGE).toMatch(/const url = pluginUrl\(r\.pluginUrl, this\.doc\.location\.hostname\);[\s\S]*?this\.doc\.location\.assign\(url\)/);
+    expect(CARD_PAGE).not.toMatch(/window\.open|target="_blank"/);
     const api = src('cart.api.ts');
     expect(api.match(/payCard\(ref: string, body: SaasCardPayRequest\)/g)).toHaveLength(1);
+    expect(CARD_PAGE).not.toMatch(/CenterBillingStore|CenterSubscriptionStore/);
+    expect(CARD_PAGE).not.toMatch(/gtag|fbq|ttq|dataLayer|collect/);
   });
 });
 
@@ -86,25 +71,30 @@ const ORDER: SaasOrderDto = {
 };
 const VIEW: SaasOrderView = { environment: 'test', order: ORDER, methods: [{ code: 'card', savedCards: true }, { code: 'wallet', walletSubtypes: ['r2p', 'qr'] }], display: null };
 
-function harness<T>(Page: new () => T, payAnswer: () => Promise<unknown> = async () => ({ step: 'paid', order: { ...ORDER, state: 'paid' } })) {
+function harness<T>(Page: new () => T, payAnswer: () => Promise<unknown> = async () => ({ step: 'paid', order: { ...ORDER, state: 'paid' } }), query: Record<string, string> = {}) {
   const win = Object.assign(new EventTarget(), { matchMedia: () => ({ matches: true }) });
   const doc = Object.assign(new EventTarget(), {
     defaultView: win, visibilityState: 'visible', location: { hostname: 'demo.ecms.localhost', assign: vi.fn() },
   });
   const api = {
-    order: vi.fn(async () => VIEW), poll: vi.fn(async () => VIEW), savedCards: vi.fn(async () => ({ savedCards: [] })),
+    order: vi.fn(async () => VIEW), poll: vi.fn(async () => VIEW), savedCards: vi.fn(async () => ({ savedCards: [] as unknown[] })),
     payCard: vi.fn(payAnswer), payWallet: vi.fn(payAnswer),
+    addCard: vi.fn(async () => ({ pluginUrl: PLUGIN, expiresAt: '2026-10-20T10:15:00Z' })), deleteSavedCard: vi.fn(async () => undefined),
   };
   const router = { navigate: vi.fn(async () => true) };
+  const qs = new URLSearchParams(query).toString();
+  const location = { path: vi.fn(() => `/subscription/pay/o1/card${qs ? `?${qs}` : ''}`), replaceState: vi.fn() };
+  const confirm = { ask: vi.fn(async () => true) };
   const injector = Injector.create({
     providers: [
       { provide: DOCUMENT, useValue: doc },
       { provide: CartApi, useValue: api },
       { provide: Router, useValue: router },
-      { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ ref: 'o1' }), queryParamMap: convertToParamMap({}) } } },
+      { provide: Location, useValue: location },
+      { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ ref: 'o1' }), queryParamMap: convertToParamMap(query) } } },
       { provide: Toast, useValue: { error: vi.fn(), info: vi.fn(), success: vi.fn() } },
       { provide: I18nService, useValue: { t: (k: string) => k, isRtl: () => true, lang: () => 'ar', numerals: () => 'latn' } },
-      { provide: ConfirmService, useValue: { ask: vi.fn(async () => true) } },
+      { provide: ConfirmService, useValue: confirm },
       OrderSession,
     ],
   });
@@ -113,8 +103,11 @@ function harness<T>(Page: new () => T, payAnswer: () => Promise<unknown> = async
   const flush = async () => {
     for (let i = 0; i < 10; i++) await Promise.resolve();
   };
-  return { page, api, router, win, doc, destroy, flush };
+  return { page, api, router, win, doc, location, confirm, destroy, flush };
 }
+
+const PLUGIN = 'https://www.atfawry.com/atfawry/plugin/card-token?accNo=x&customerProfileId=812&returnUrl=https%3A%2F%2Fapi.tadreb.live%2Fecms%2Ffawry%2Fcard%2Freturn%2Fn&locale=ar';
+const CARDS = [{ tokenId: 31, brand: 'visa', lastFour: '0002', label: '•••• 0002' }, { tokenId: 32, brand: 'mastercard', lastFour: '0008', label: '•••• 0008' }];
 
 /** A typed value: the handler reads the input element as the browser would hand it over. */
 const typed = (value: string) => {
@@ -125,110 +118,109 @@ const typed = (value: string) => {
 /** What the specs drive of the card page (protected handlers included). */
 interface CardPage {
   pay(): Promise<void>;
-  onNumber(e: Event): void;
-  onExpiry(e: Event): void;
-  onCvv(e: Event): void;
-  onHolder(e: Event): void;
-  errorOf(f: string): string | null;
-  number(): string;
-  expiry(): string;
-  cvv(): string;
-  holder(): string;
+  addCard(): Promise<void>;
+  remove(c: unknown): Promise<void>;
   tokenId(): number | null;
-  leaving(): boolean;
+  savedCards(): unknown[];
+  returned(): unknown;
+  formError(): string | null;
+  leaving(): string | null;
 }
-function fill(p: CardPage) {
-  p.onNumber(typed('4000 0000 0000 0002'));
-  p.onExpiry(typed('09/28'));
-  p.onCvv(typed('123'));
-  p.onHolder(typed('MOHAMED SDEEK'));
-}
-const values = (p: CardPage) => [p.number(), p.expiry(), p.cvv(), p.holder()];
 
-describe('the card page keeps the card in its own signals only, and drops it', () => {
-  it('a new card: the request goes once to payCard, and the values are gone from the page before the answer', async () => {
-    let release!: (v: unknown) => void;
-    const h = harness(CartPayCardPage, () => new Promise((r) => (release = r)));
+describe('the card page: saved cards by token, Fawry\'s plugin for a new one, no card data', () => {
+  it('a saved card is preselected and paid by its token only; paid → the result page', async () => {
+    const h = harness(CartPayCardPage);
+    h.api.savedCards.mockResolvedValue({ savedCards: CARDS });
     await h.flush();
     const p = h.page as unknown as CardPage;
-    fill(p);
-    expect(values(p)).toEqual(['4000000000000002', '09/28', '123', 'MOHAMED SDEEK']);
-    const done = p.pay();
-    await h.flush();
+    expect(p.tokenId()).toBe(31);
+    await p.pay();
     expect(h.api.payCard).toHaveBeenCalledTimes(1);
-    expect(h.api.payCard).toHaveBeenCalledWith('o1', { card: { number: '4000000000000002', expMonth: '09', expYear: '28', cvv: '123', holder: 'MOHAMED SDEEK' } });
-    // cleared on submit, while the request is still in flight
-    expect(values(p)).toEqual(['', '', '', '']);
-    release({ step: 'paid', order: { ...ORDER, state: 'paid' } });
-    await done;
+    expect(h.api.payCard).toHaveBeenCalledWith('o1', { tokenId: 31 });
     expect(h.router.navigate).toHaveBeenCalledWith(['/subscription', 'result', 'o1'], expect.anything());
   });
 
-  it('cleared on a refusal too (the owner types it again); a refused field gets its inline error', async () => {
-    const h = harness(CartPayCardPage, async () => {
-      throw { status: 422, error: { code: 'card_number', message: { ar: 'x', en: 'x' } } };
-    });
-    await h.flush();
-    const p = h.page as unknown as CardPage;
-    fill(p);
-    await p.pay();
-    expect(values(p)).toEqual(['', '', '', '']);
-    expect(p.errorOf('number')).toBe('subscription.cart.card.errors.number');
-  });
-
-  it('an incomplete card is never sent (the inline errors instead), and stays for the owner to fix', async () => {
+  it('no saved card: nothing to pay (no request); «إضافة بطاقة جديدة» opens Fawry\'s plugin page as a top-level navigation', async () => {
     const h = harness(CartPayCardPage);
     await h.flush();
     const p = h.page as unknown as CardPage;
-    p.onNumber(typed('4000 0000 0000 0003'));
-    p.onExpiry(typed('09/28'));
-    p.onCvv(typed('123'));
+    expect(p.tokenId()).toBeNull();
     await p.pay();
     expect(h.api.payCard).not.toHaveBeenCalled();
-    expect(p.number()).toBe('4000000000000003');
-    expect(p.errorOf('number')).toBe('subscription.cart.card.errors.number');
+    await p.addCard();
+    expect(h.api.addCard).toHaveBeenCalledWith('o1');
+    expect(h.doc.location.assign).toHaveBeenCalledWith(PLUGIN);
+    expect(p.leaving()).toBe('plugin');
   });
 
-  it('cleared on pagehide (the bfcache, another navigation) and when the page is destroyed', async () => {
-    const h = harness(CartPayCardPage);
+  it('a plugin URL that is not Fawry\'s plugin page is never opened', async () => {
+    for (const bad of ['https://evil.example/atfawry/plugin/card-token?x=1', 'https://www.atfawry.com/ECommercePlugin/addCard/creatCardToken.jsp', `${PLUGIN}#frag`, 'javascript:alert(1)']) {
+      const h = harness(CartPayCardPage);
+      h.api.addCard.mockResolvedValue({ pluginUrl: bad, expiresAt: '2026-10-20T10:15:00Z' });
+      await h.flush();
+      const p = h.page as unknown as CardPage;
+      await p.addCard();
+      expect(h.doc.location.assign, bad).not.toHaveBeenCalled();
+      expect(p.formError()).toBe('subscription.cart.card.pluginRefused');
+      expect(p.leaving()).toBeNull();
+    }
+  });
+
+  it('back from Fawry with card=added: the new card preselected, the status line, the query removed (replaceState)', async () => {
+    const h = harness(CartPayCardPage, undefined, { card: 'added', token_id: '32' });
+    h.api.savedCards.mockResolvedValue({ savedCards: CARDS });
     await h.flush();
     const p = h.page as unknown as CardPage;
-    fill(p);
-    h.win.dispatchEvent(new Event('pagehide'));
-    expect(values(p)).toEqual(['', '', '', '']);
-    fill(p);
-    h.destroy();
-    expect(values(p)).toEqual(['', '', '', '']);
+    expect(h.location.replaceState).toHaveBeenCalledWith('/subscription/pay/o1/card');
+    expect(p.tokenId()).toBe(32);
+    expect(p.returned()).toEqual({ kind: 'added', tokenId: 32 });
+    // «دفع» clears the status line and pays the new card
+    await p.pay();
+    expect(h.api.payCard).toHaveBeenCalledWith('o1', { tokenId: 32 });
+    expect(p.returned()).toBeNull();
+  });
+
+  it('back from Fawry with card=failed: the reason, nothing preselected beyond the saved cards, the query removed', async () => {
+    const h = harness(CartPayCardPage, undefined, { card: 'failed', reason: 'cancelled' });
+    await h.flush();
+    const p = h.page as unknown as CardPage;
+    expect(h.location.replaceState).toHaveBeenCalledWith('/subscription/pay/o1/card');
+    expect(p.returned()).toEqual({ kind: 'failed', reason: 'cancelled' });
+    const odd = harness(CartPayCardPage, undefined, { card: 'failed', reason: '<b>x</b>' });
+    await odd.flush();
+    expect((odd.page as unknown as CardPage).returned()).toEqual({ kind: 'failed', reason: 'unknown' });
   });
 
   it('redirect_3ds: a top-level navigation to an allowlisted host only', async () => {
     const h = harness(CartPayCardPage, async () => ({ step: 'redirect_3ds', order: { ...ORDER, state: 'pending' }, redirectUrl: 'https://atfawry.com/ECommercePlugin/3ds/1' }));
+    h.api.savedCards.mockResolvedValue({ savedCards: CARDS });
     await h.flush();
     const p = h.page as unknown as CardPage;
-    fill(p);
     await p.pay();
     expect(h.doc.location.assign).toHaveBeenCalledWith('https://atfawry.com/ECommercePlugin/3ds/1');
-    expect(p.leaving()).toBe(true);
+    expect(p.leaving()).toBe('bank');
 
     const bad = harness(CartPayCardPage, async () => ({ step: 'redirect_3ds', order: { ...ORDER, state: 'pending' }, redirectUrl: 'https://evil.example/3ds' }));
+    bad.api.savedCards.mockResolvedValue({ savedCards: CARDS });
     await bad.flush();
-    const q = bad.page as unknown as CardPage;
-    fill(q);
-    await q.pay();
+    await (bad.page as unknown as CardPage).pay();
     expect(bad.doc.location.assign).not.toHaveBeenCalled();
     expect(bad.router.navigate).toHaveBeenCalledWith(['/subscription', 'result', 'o1'], expect.anything());
   });
 
-  it('a saved card sends its token and the CVV only', async () => {
+  it('«إزالة» asks first, archives the card and reads the list again; a refusal by the owner keeps it', async () => {
     const h = harness(CartPayCardPage);
-    h.api.savedCards.mockResolvedValue({ savedCards: [{ tokenId: 31, brand: 'visa', lastFour: '0002', label: '•••• 0002' }] } as never);
+    h.api.savedCards.mockResolvedValue({ savedCards: CARDS });
     await h.flush();
     const p = h.page as unknown as CardPage;
-    expect(p.tokenId()).toBe(31);
-    p.onCvv(typed('987'));
-    await p.pay();
-    expect(h.api.payCard).toHaveBeenCalledWith('o1', { tokenId: 31, cvv: '987' });
-    expect(p.cvv()).toBe('');
+    h.confirm.ask.mockResolvedValueOnce(false);
+    await p.remove(CARDS[0]);
+    expect(h.api.deleteSavedCard).not.toHaveBeenCalled();
+    h.api.savedCards.mockResolvedValue({ savedCards: [CARDS[1]!] });
+    await p.remove(CARDS[0]);
+    expect(h.api.deleteSavedCard).toHaveBeenCalledWith(31);
+    expect(p.savedCards()).toEqual([CARDS[1]]);
+    expect(p.tokenId()).toBe(32);
   });
 });
 

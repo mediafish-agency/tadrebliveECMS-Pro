@@ -92,7 +92,7 @@ describe('CenterBillingStore: one billing action at a time (no double checkout o
   it('cart mode: «الاستمرار إلى الدفع» creates the order and «تغيير طريقة الدفع» resets it; the open order follows at once', async () => {
     const { store, calls, answer } = harness();
     const loaded = store.reload();
-    answer(0, { ...VIEW, mode: 'cart', openOrder: null, cart: { available: true, blockedBy: null, methods: ['card'] } });
+    answer(0, { ...VIEW, mode: 'cart', openOrder: null, cart: { available: true, blockedBy: null, methods: ['card'], cardEntry: 'fawry_plugin' } });
     await loaded;
     const order = { ref: 'o1', number: 'ORD-2026-000001', state: 'awaiting_payment' };
     const created = store.createOrder('month');

@@ -23,6 +23,9 @@ export const OPS_ALERT_KINDS = [
   'billing_env_switch', 'billing_op_dead', 'billing_invoice_failed',
   // cart payments (B2): a center over its card attempt / decline limits (subject `tenant:<id>`; no card data)
   'billing_card_abuse',
+  // v1.3 (the card by Fawry's plugin): the plugin cannot be started — Odoo refused ECMS's card page as its return URL
+  // (the client's Return URL Pattern), or answered a plugin URL off the Fawry allowlist (subject `return_url` / `plugin_url`)
+  'billing_card_setup',
   // Phase 3: a center's website data no longer fits under the snapshot's cap (cms/center/refresher.ts; subject `t:<id>`):
   // what it hid still leaves the live site, its new courses / teachers wait
   'site_payload_full',

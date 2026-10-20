@@ -1,19 +1,23 @@
 /**
- * «الدفع» in cart mode — API.saas.subscriptionOrders.* (docs/CART-PAYMENTS-PLAN.md §B.4). Center host, the OWNER only
- * (`users.is_owner`; 403 owner_only otherwise), every route @BillingAccess() (it keeps working in `billing_only`: the
- * paywall pays through it) and no-store (pci.ts, registered in app-setup.ts — errors included). `ref` = the order's
- * uuid; another center's ref is a 404. Throttles: create 10/min, read 60/min, saved cards 30/min, the card 5/min (and the
- * per-tenant attempt / decline limits of the service), the other methods 10/min, poll 30/min, reset 10/min.
+ * «الدفع» in cart mode — API.saas.subscriptionOrders.* (docs/CART-PAYMENTS-PLAN.md §B.4; docs/ODOO-ECMS-API.md §23.6).
+ * Center host, the OWNER only (`users.is_owner`; 403 owner_only otherwise), every route @BillingAccess() (it keeps
+ * working in `billing_only`: the paywall pays through it) and no-store (pci.ts, registered in app-setup.ts — errors
+ * included). `ref` = the order's uuid; another center's ref is a 404. Throttles: create 10/min, read 60/min, saved cards
+ * 30/min, the card 5/min and «إضافة بطاقة جديدة» 5/min (and the per-tenant attempt / decline limits of the service), the
+ * other methods 10/min, poll 30/min, reset 10/min.
  *
- * The card route reads its body itself (its own 4 KB parser kept no raw copy, app-setup.ts): parseCardPay() puts the
- * values in their wrappers, the body is wiped at once, and any failure that is not one of the fixed answers becomes a
- * PaymentPathError (only the error's class is logged — never its message, which might quote an input).
+ * The card (v1.3): `pay/card/add` answers Fawry's plugin page for the browser (a top-level navigation; the card is
+ * typed there and never reaches ECMS), `pay/card` charges a SAVED card by its token id. Their bodies (and the wallet's)
+ * are read by the routes themselves (their own 4 KB parser kept no raw copy, app-setup.ts): card-input.ts refuses card
+ * data (`card_data_not_accepted`, nothing logged), the body is wiped at once, and any failure that is not one of the
+ * fixed answers becomes a PaymentPathError (only the error's class is logged — never its message, which might quote an
+ * input).
  */
 import { Body, Controller, Delete, Get, HttpCode, HttpException, Logger, Param, Post, Query, Req } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import {
   SAAS_INVOICE_REF_RE, SAAS_PERIODS,
-  type SaasOrderView, type SaasPayStep, type SaasSavedCardsResponse,
+  type Lang, type SaasCardAddResponse, type SaasOrderView, type SaasPayStep, type SaasSavedCardsResponse,
 } from '@ecms/shared';
 import type { Request } from 'express';
 import { z } from 'zod';
@@ -22,7 +26,7 @@ import { ZodPipe } from '../../../core/http/zod.pipe.js';
 import { currentTenant, currentUser } from '../../../core/tenancy/tenant-context.js';
 import { saasError } from '../../common/messages.js';
 import { billingError } from '../errors.js';
-import { parseCardPay, parseWalletPay, wipeBody } from './card-input.js';
+import { parseCardAdd, parseCardPay, parseWalletPay, wipeBody } from './card-input.js';
 import { OrderPaymentService, type PayInput } from './order-payment.service.js';
 import { PaymentPathError } from './pci.js';
 
@@ -75,10 +79,32 @@ export class CenterOrdersController {
   @HttpCode(200)
   async payCard(@Param('ref') ref: string, @Req() req: Request): Promise<SaasPayStep> {
     return this.guarded(req, () => {
-      const p = parseCardPay(req.body);
-      const input: PayInput = p.kind === 'new' ? { method: 'card', card: p.card } : { method: 'card', tokenId: p.tokenId, cvv: p.cvv };
+      const input: PayInput = { method: 'card', tokenId: parseCardPay(req.body).tokenId };
       return input;
     }, ref);
+  }
+
+  /** «إضافة بطاقة جديدة»: Odoo's start_card_tokenization → Fawry's plugin page (the card is typed there only). */
+  @BillingAccess()
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Post('orders/:ref/pay/card/add')
+  @HttpCode(200)
+  async addCard(@Param('ref') ref: string, @Req() req: Request): Promise<SaasCardAddResponse> {
+    try {
+      const o = owner();
+      const r = refOf(ref);
+      try {
+        parseCardAdd(req.body);
+      } finally {
+        wipeBody(req);
+      }
+      const lang: Lang = req.ecms?.lang === 'en' ? 'en' : 'ar';
+      return await this.pay.addCard(o.tenantId, o.userId, r, lang);
+    } catch (e) {
+      if (e instanceof HttpException) throw e;
+      this.log.warn({ msg: 'card add failed', err: e instanceof Error ? e.name : typeof e });
+      throw new PaymentPathError();
+    }
   }
 
   @BillingAccess()
@@ -138,8 +164,8 @@ export class CenterOrdersController {
   }
 
   /**
-   * A payment request whose body carries a secret (a card, a wallet phone): owner first, then the body read into its
-   * wrappers and wiped at once; an unexpected failure becomes a PaymentPathError (its class logged, nothing else).
+   * A payment request read from its own body (a saved card's token id, a wallet phone): owner first, then the body read
+   * into its input and wiped at once; an unexpected failure becomes a PaymentPathError (its class logged, nothing else).
    */
   private async guarded(req: Request, read: () => PayInput, ref: string): Promise<SaasPayStep> {
     let input: PayInput | null = null;

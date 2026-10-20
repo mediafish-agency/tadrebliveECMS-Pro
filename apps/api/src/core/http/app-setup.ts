@@ -23,8 +23,9 @@ export function configureApp(app: NestExpressApplication): NestExpressApplicatio
   app.use(WA_HOOK_PATH_PREFIX, express.raw({
     type: () => true, limit: '4mb', verify: (req: IncomingMessage & { rawBody?: Buffer }, _res, buf: Buffer) => { if (Buffer.isBuffer(buf)) req.rawBody = buf; },
   }));
-  // cart payments (docs/PCI.md): the card route's own JSON parser — 4 KB, no `verify`, so no rawBody copy of a card ever
-  // exists; fixed answers for a bad body — and no-store on every cart answer. Both BEFORE the global parser (pci.ts)
+  // cart payments (docs/PCI.md): the card / card-add / wallet routes' own JSON parser — 4 KB, no `verify`, so no rawBody
+  // copy of their bodies ever exists (since v1.3 no card data is meant to reach ECMS at all: defence in depth); fixed
+  // answers for a bad body — and no-store on every cart answer. Both BEFORE the global parser (pci.ts)
   app.use(cardBodyParser);
   app.use(cartNoStore);
   app.useBodyParser('json', { limit: '1mb' });

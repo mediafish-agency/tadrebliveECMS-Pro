@@ -881,7 +881,8 @@ const ATTEMPT_FORBIDDEN = `'card','number','pan','card_number','cvv','cvc','expi
  * mirror's `billing_invoices.ref`, so get_invoice(s) and the invoice doorbell work unchanged). The period is fixed at
  * offer. Invariants: one LIVE order per (environment, subscription), one non-void order per (environment, subscription,
  * period_start), a paid order always has its mirror invoice. `attempt` = the current attempt ({key, n, method, state,
- * reference, expires_at, error, needs_cvv, token_id, started_at}) — NEVER card data or a phone.
+ * reference, expires_at, error, token_id, started_at}; rows from before v1.3 may also hold `needs_cvv: false`) — NEVER
+ * card data or a phone.
  */
 export const saasOrders = pgTable('billing_orders', {
   id: integer().primaryKey().generatedByDefaultAsIdentity(),

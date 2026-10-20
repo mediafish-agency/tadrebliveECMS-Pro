@@ -3,11 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { HttpErrorResponse } from '@angular/common/http';
 import type { SaasOrderAttemptDto, SaasOrderDto } from '@ecms/shared';
 import {
-  CART_ERROR_KEYS, METHOD_SEGMENT, canStartPayment, cartErrorText, countdown, defaultWalletSubtype, methodItems, orderOutcome, resumeTarget, walletSubtypes,
+  CARD_RETURN_KEYS, CART_ERROR_KEYS, METHOD_SEGMENT, canStartPayment, cardReturnText, cartErrorText, countdown, defaultWalletSubtype, knownBrand, methodItems, orderOutcome,
+  resumeTarget, savedCardLabel, walletSubtypes,
 } from './cart.view';
 
 const attempt = (patch: Partial<SaasOrderAttemptDto> = {}): SaasOrderAttemptDto => ({
-  n: 1, method: 'card', state: 'pending', reference: null, expiresAt: null, error: null, needsCvv: false, tokenId: null, startedAt: '2026-10-20T10:00:00Z', ...patch,
+  n: 1, method: 'card', state: 'pending', reference: null, expiresAt: null, error: null, tokenId: null, startedAt: '2026-10-20T10:00:00Z', ...patch,
 });
 const order = (patch: Partial<SaasOrderDto> = {}): SaasOrderDto => ({
   ref: 'o1', number: 'ORD-2026-000012', kind: 'initial', state: 'awaiting_payment', period: 'month', periodStart: '2026-10-21', periodEnd: '2026-11-20',
@@ -30,12 +31,10 @@ describe('orderOutcome: where an order stands for the owner', () => {
     for (const s of ['starting', 'draft', 'pending', 'done'] as const) expect(orderOutcome(order({ attempt: attempt({ state: s }) })), s).toBe('pending');
   });
 
-  it('failed: the last attempt errored or was cancelled; needs_cvv: a 3DS saved the card but the CVV is gone (F1)', () => {
+  it('failed: the last attempt errored or was cancelled (a card saved by a 3DS is never «needs CVV» since v1.3)', () => {
     expect(orderOutcome(order({ attempt: attempt({ state: 'error', error: 'declined' }) }))).toBe('failed');
     expect(orderOutcome(order({ attempt: attempt({ state: 'cancel', error: 'cancelled' }) }))).toBe('failed');
-    expect(orderOutcome(order({ attempt: attempt({ state: 'error', error: 'card_saved_needs_cvv', needsCvv: true, tokenId: 31 }) }))).toBe('needs_cvv');
-    // without its token there is nothing to pay with: an ordinary failure
-    expect(orderOutcome(order({ attempt: attempt({ state: 'error', needsCvv: true, tokenId: null }) }))).toBe('failed');
+    expect(orderOutcome(order({ attempt: attempt({ state: 'error', error: 'card_saved_needs_cvv', tokenId: 31 }) }))).toBe('failed');
   });
 
   it('a payment may start only on a draft / awaiting order with nothing live', () => {
@@ -48,13 +47,12 @@ describe('orderOutcome: where an order stands for the owner', () => {
 });
 
 describe('resumeTarget: «متابعة» picks the order up where it stands', () => {
-  it('nothing tried → the method list; a live attempt → its method\'s page; needs_cvv → the card with ?token=; settled → the result', () => {
+  it('nothing tried → the method list; a live attempt → its method\'s page; settled → the result', () => {
     expect(resumeTarget(order())).toEqual({ commands: ['/subscription', 'checkout', 'o1'] });
     for (const [m, seg] of Object.entries(METHOD_SEGMENT)) {
       expect(resumeTarget(order({ paymentInProgress: true, attempt: attempt({ method: m as SaasOrderAttemptDto['method'] }) }))).toEqual({ commands: ['/subscription', 'pay', 'o1', seg] });
     }
-    expect(resumeTarget(order({ attempt: attempt({ state: 'error', needsCvv: true, tokenId: 31 }) })))
-      .toEqual({ commands: ['/subscription', 'pay', 'o1', 'card'], queryParams: { token: '31' } });
+    expect(resumeTarget(order({ attempt: attempt({ state: 'error', tokenId: 31 }) }))).toEqual({ commands: ['/subscription', 'result', 'o1'] });
     expect(resumeTarget(order({ state: 'paid' }))).toEqual({ commands: ['/subscription', 'result', 'o1'] });
     expect(resumeTarget(order({ attempt: attempt({ state: 'error', error: 'declined' }) }))).toEqual({ commands: ['/subscription', 'result', 'o1'] });
   });
@@ -78,6 +76,24 @@ describe('the method list and the wallet flows', () => {
   });
 });
 
+describe('saved cards and Fawry\'s plugin return (v1.3)', () => {
+  const cards = [{ tokenId: 31, label: '•••• 0001', lastFour: '0001' }, { tokenId: 32, label: '', lastFour: '0008' }];
+  it('the label is Odoo\'s «•••• 0001», else built from the last four digits; a brand we have a logo for', () => {
+    expect(savedCardLabel(cards[0]!)).toBe('•••• 0001');
+    expect(savedCardLabel(cards[1]!)).toBe('•••• 0008');
+    expect(knownBrand('visa')).toBe('visa');
+    expect(knownBrand('visa card')).toBeNull();
+    expect(knownBrand(null)).toBeNull();
+  });
+  it('added: the card named (its last four), or «choose it» when the list does not have it; failed: its reason', () => {
+    expect(cardReturnText({ kind: 'added', tokenId: 31 }, cards)).toEqual({ key: 'subscription.cart.card.return.added', ok: true, card: '•••• 0001' });
+    expect(cardReturnText({ kind: 'added', tokenId: 99 }, cards)).toEqual({ key: 'subscription.cart.card.return.addedChoose', ok: true, card: null });
+    for (const r of ['declined', 'cancelled', 'unverified', 'provider_error', 'session_expired', 'unknown'] as const) {
+      expect(cardReturnText({ kind: 'failed', reason: r }, cards)).toEqual({ key: `subscription.cart.card.return.${r}`, ok: false, card: null });
+    }
+  });
+});
+
 describe('countdown: the reference\'s time left', () => {
   const now = Date.parse('2026-10-20T10:00:00Z');
   it('hours:minutes; soon under 2 h; expired; none without a date', () => {
@@ -91,13 +107,11 @@ describe('countdown: the reference\'s time left', () => {
 });
 
 describe('cartErrorText: every refusal in the page\'s own words (never the raw text)', () => {
-  it('the card fields name the field, never a value', () => {
-    expect(cartErrorText(err(422, 'card_number'))).toEqual({ key: 'subscription.cart.card.errors.number', action: 'none', field: 'number' });
-    expect(cartErrorText(err(422, 'card_expiry')).field).toBe('expiry');
-    expect(cartErrorText(err(422, 'card_cvv')).field).toBe('cvv');
-    expect(cartErrorText(err(400, 'invalid_card', { field: 'cvv' }))).toEqual({ key: 'subscription.cart.card.errors.cvv', action: 'none', field: 'cvv' });
+  it('no card field exists any more: card refusals are one message; the wallet number is the only field', () => {
+    expect(cartErrorText(err(400, 'card_invalid'))).toEqual({ key: 'subscription.cart.errors.card_invalid', action: 'none' });
+    expect(cartErrorText(err(400, 'invalid_card', { field: 'cvv' }))).toEqual({ key: 'subscription.cart.errors.card_invalid', action: 'none' });
+    expect(cartErrorText(err(400, 'card_data_not_accepted'))).toEqual({ key: 'subscription.cart.errors.card_data_not_accepted', action: 'none' });
     expect(cartErrorText(err(400, 'invalid_card', { field: 'wallet' })).field).toBe('phone');
-    expect(cartErrorText(err(400, 'card_invalid')).key).toBe('subscription.cart.errors.card_invalid');
     expect(cartErrorText(err(422, 'wallet_phone'))).toEqual({ key: 'subscription.cart.wallet.phoneInvalid', action: 'none', field: 'phone' });
   });
 
@@ -143,7 +157,7 @@ describe('the cart pages\' words exist in both languages (subscription scope)', 
       ...['visa', 'mastercard', 'meeza', 'amex'].map((b) => `cart.brands.${b}`),
       ...['r2p', 'qr'].map((m) => `cart.wallet.modes.${m}`),
       ...['cancelled', 'expired', 'failed'].map((s) => `cart.result.closed.${s}`),
-      ...['number', 'expiry', 'cvv'].flatMap((f) => [`cart.card.errors.${f}`, `cart.card.errors.${f}Required`]),
+      ...CARD_RETURN_KEYS.map((r) => `cart.card.return.${r}`),
     ];
     expect(literal.size).toBeGreaterThan(80);
     for (const lang of ['ar', 'en']) {

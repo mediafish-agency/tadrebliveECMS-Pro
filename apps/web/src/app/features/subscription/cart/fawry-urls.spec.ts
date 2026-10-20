@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isLoopbackHost, myFawryDeepLink, qrImageSrc, threeDsUrl } from './fawry-urls';
+import { isLoopbackHost, myFawryDeepLink, pluginUrl, qrImageSrc, threeDsUrl } from './fawry-urls';
 
 /** Where the payment pages may send the owner (docs/CART-PAYMENTS-PLAN.md §C): checked in the browser before opening. */
 describe('threeDsUrl: Fawry\'s 3DS page only (https, FAWRY_REDIRECT_HOSTS)', () => {
@@ -30,6 +30,31 @@ describe('threeDsUrl: Fawry\'s 3DS page only (https, FAWRY_REDIRECT_HOSTS)', () 
   it('loopback hosts', () => {
     for (const h of ['localhost', 'demo.ecms.localhost', '127.0.0.1', '[::1]']) expect(isLoopbackHost(h), h).toBe(true);
     for (const h of ['ecms.tadreb.live', 'localhost.evil.com', '127.0.0.2']) expect(isLoopbackHost(h), h).toBe(false);
+  });
+});
+
+describe('pluginUrl: Fawry\'s card plugin page only (v1.3: https, FAWRY_REDIRECT_HOSTS, the plugin\'s path)', () => {
+  const center = 'demo.ecms.tadreb.live';
+  const q = '?accNo=is0N%2BYQzlE4%3D&customerProfileId=812&returnUrl=https%3A%2F%2Fapi.tadreb.live%2Fecms%2Ffawry%2Fcard%2Freturn%2Fn&locale=ar';
+
+  it('the staging and production plugin pages', () => {
+    for (const u of [`https://atfawry.fawrystaging.com/atfawry/plugin/card-token${q}`, `https://www.atfawry.com/atfawry/plugin/card-token${q}`]) expect(pluginUrl(u, center), u).toBe(u);
+  });
+
+  it('anything else is refused: a 3DS page, the old plugin path, a fragment, credentials, other hosts and schemes', () => {
+    for (const u of [
+      'https://atfawry.com/ECommercePlugin/3ds/abc', `https://www.atfawry.com/ECommercePlugin/addCard/creatCardToken.jsp${q}`, `https://www.atfawry.com/atfawry/plugin/card-token${q}#x`,
+      `https://u:p@www.atfawry.com/atfawry/plugin/card-token${q}`, `https://evil.example/atfawry/plugin/card-token${q}`, `http://www.atfawry.com/atfawry/plugin/card-token${q}`,
+      'javascript:alert(1)', `https://www.atfawry.com/atfawry/plugin/card-token/../x`, '',
+    ]) expect(pluginUrl(u, center), u).toBeNull();
+    expect(pluginUrl(null, center)).toBeNull();
+  });
+
+  it('the fake Odoo\'s plugin page on 127.0.0.1 only while the app itself runs on a loopback host', () => {
+    const fake = `http://127.0.0.1:3496/atfawry/plugin/card-token${q}`;
+    expect(pluginUrl(fake, 'cart-a.ecms.localhost')).toBe(fake);
+    expect(pluginUrl(fake, center)).toBeNull();
+    expect(pluginUrl('http://127.0.0.1:3496/__fawry/3ds/1', 'localhost')).toBeNull();
   });
 });
 

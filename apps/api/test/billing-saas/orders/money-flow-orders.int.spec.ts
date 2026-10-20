@@ -3,19 +3,18 @@
  * v1.2 — the order created in Odoo, the payment started from ECMS, Fawry's confirmation (a kiosk, the 3DS page, a wallet,
  * myFawry), then duplicated / reordered callbacks, polls and the result page — and each time EXACTLY ONCE: one mirror
  * invoice (the order's pre-chosen ref, directly paid), one sink call with the order, one `paid` subscription event, the
- * payments mirrored with the order. Also: a saved card after needs_cvv, a decline then a success, «البدء من جديد», a
- * period change before payment, and invoice mode left exactly as it was.
+ * payments mirrored with the order. Also: a card added on Fawry's plugin page (v1.3) then paid by its token with no CVV,
+ * a decline then a success, «البدء من جديد», a period change before payment, and invoice mode left exactly as it was.
  */
 import { CARDS, startCartHarness } from './order-harness.js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
-import { CardInput, CvvInput, WalletPhone } from '../../../src/commerce/billing/orders/card-input.js';
+import { WalletPhone } from '../../../src/commerce/billing/orders/card-input.js';
 import { platformDb } from '../../../src/db/platform-db.js';
 
 const t = await startCartHarness();
 const h = t.h;
 
-const card = (number: string) => CardInput.of({ number, expMonth: '09', expYear: '39', cvv: '123', holder: 'Test Holder' });
 
 describe.skipIf(!h.up)('cart payments: every method, exactly once (integration, fake Odoo v1.2)', () => {
   beforeAll(async () => {
@@ -85,7 +84,7 @@ describe.skipIf(!h.up)('cart payments: every method, exactly once (integration, 
   it('a card through 3DS: redirect_3ds on the fake Fawry host; approved; reordered callbacks; paid once', async () => {
     const c = await t.ready();
     h.odoo.fake.callbackSettings.hold = true;
-    const step = await t.pay.pay(c.tenantId, 1, c.ref, { method: 'card', card: card(CARDS.threeDs) });
+    const step = await t.pay.pay(c.tenantId, 1, c.ref, t.card(c.ref, CARDS.threeDs));
     expect(step.step).toBe('redirect_3ds');
     if (step.step !== 'redirect_3ds') throw new Error('step');
     expect(step.redirectUrl).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/__fawry\/3ds\/\d+$/);
@@ -99,38 +98,70 @@ describe.skipIf(!h.up)('cart payments: every method, exactly once (integration, 
     await exactlyOnce(c.ref, c.subscriptionId, 'card');
   });
 
-  it('a frictionless card: paid at once; the callbacks after it change nothing; the card is saved', async () => {
+  it('a frictionless card: paid at once; the callbacks after it change nothing; the saved card is listed', async () => {
     const c = await t.ready();
-    const step = await t.pay.pay(c.tenantId, 1, c.ref, { method: 'card', card: card(CARDS.frictionless) });
+    const step = await t.pay.pay(c.tenantId, 1, c.ref, t.card(c.ref, CARDS.frictionless));
     expect(step).toMatchObject({ step: 'paid', order: { state: 'paid' } });
     await t.settle();
     await exactlyOnce(c.ref, c.subscriptionId, 'card');
     expect((await t.pay.savedCards(c.tenantId, c.ref)).savedCards).toEqual([{ tokenId: expect.any(Number), brand: 'visa', lastFour: '1111', label: '•••• 1111' }]);
   });
 
-  it('needs_cvv: a new card saved through 3DS, then the saved card + its CVV pays', async () => {
+  it('v1.3: «إضافة بطاقة جديدة» → Fawry\'s plugin → back on the card page with the token → paid by the token, no CVV, through 3DS', async () => {
     const c = await t.ready();
-    const step = await t.pay.pay(c.tenantId, 1, c.ref, { method: 'card', card: card(CARDS.tokenize) });
+    const add = await t.pay.addCard(c.tenantId, 1, c.ref, 'en');
+    expect(add.pluginUrl).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/atfawry\/plugin\/card-token\?/);
+    expect(new URL(add.pluginUrl).searchParams.get('locale')).toBe('en');
+    expect(Date.parse(add.expiresAt)).toBeGreaterThan(Date.now());
+    // Odoo got the center's card page of this order as the return URL
+    const sessions = h.odoo.fake.cardSessionList();
+    expect(sessions.at(-1)).toMatchObject({ orderRef: c.ref, state: 'open', returnUrl: expect.stringMatching(new RegExp(`/admin/subscription/pay/${c.ref}/card$`)) });
+    const back = await t.plugin(add.pluginUrl, CARDS.mastercard);
+    expect(back.pathname).toBe(`/admin/subscription/pay/${c.ref}/card`);
+    expect(back.searchParams.get('card')).toBe('added');
+    const tokenId = Number(back.searchParams.get('token_id'));
+    expect((await t.pay.savedCards(c.tenantId, c.ref)).savedCards).toEqual([{ tokenId, brand: 'mastercard', lastFour: '0008', label: '•••• 0008' }]);
+    const step = await t.pay.pay(c.tenantId, 1, c.ref, { method: 'card', tokenId });
     expect(step.step).toBe('redirect_3ds');
+    // init_payment carried the token only: no card, no CVV
+    const sent = h.odoo.fake.callsOf('init_payment').filter((x) => x.data['ecms_order_ref'] === c.ref).at(-1)!;
+    expect(Object.keys(sent.data).sort()).toEqual(['ecms_order_ref', 'idempotency_key', 'method', 'token_id']);
+    expect(sent.data['token_id']).toBe(tokenId);
     t.threeDs(c.ref, true);
     await t.settle();
     const v = await t.pay.poll(c.tenantId, c.ref, false, new Date(Date.now() + 60_000));
-    expect(v.order).toMatchObject({ state: 'awaiting_payment', payable: true, attempt: { needsCvv: true, error: 'card_saved_needs_cvv', tokenId: expect.any(Number) } });
-    const tokenId = v.order.attempt!.tokenId!;
-    const paid = await t.pay.pay(c.tenantId, 1, c.ref, { method: 'card', tokenId, cvv: CvvInput.of('321') });
-    expect(paid).toMatchObject({ step: 'paid', order: { state: 'paid', attemptNo: 2 } });
+    expect(v.order).toMatchObject({ state: 'paid', attempt: { tokenId, method: 'card' } });
+    expect(v.order.attempt).not.toHaveProperty('needsCvv');
+    await exactlyOnce(c.ref, c.subscriptionId, 'card');
+    // the stored attempt has no needs_cvv any more
+    expect(Object.keys((await t.order(c.ref)).attempt!)).not.toContain('needs_cvv');
+  });
+
+  it('a decline (402 with the reason, the order payable again), a 3DS the bank refused, then a success', async () => {
+    const c = await t.ready();
+    await expect(t.pay.pay(c.tenantId, 1, c.ref, t.card(c.ref, CARDS.declined))).rejects.toMatchObject({ response: { code: 'payment_declined', details: { reason: 'declined' } } });
+    const s2 = await t.pay.pay(c.tenantId, 1, c.ref, t.card(c.ref, CARDS.threeDs));
+    expect(s2.step).toBe('redirect_3ds');
+    t.threeDs(c.ref, false);
+    await t.settle();
+    expect((await t.pay.poll(c.tenantId, c.ref, false, new Date(Date.now() + 60_000))).order).toMatchObject({ state: 'awaiting_payment', payable: true, attempt: { state: 'error', error: 'three_ds_failed', n: 2 } });
+    expect(await t.pay.pay(c.tenantId, 1, c.ref, t.card(c.ref, CARDS.frictionless))).toMatchObject({ step: 'paid' });
     await t.settle();
     await exactlyOnce(c.ref, c.subscriptionId, 'card');
   });
 
-  it('a decline (402 with the reason, the order payable again), a card refused at tokenization, then a success', async () => {
+  it('v1.3: Fawry answers the token charge without PAID (502 provider_error, the attempt pending in Odoo): «checking», then settled once', async () => {
     const c = await t.ready();
-    await expect(t.pay.pay(c.tenantId, 1, c.ref, { method: 'card', card: card(CARDS.declined) })).rejects.toMatchObject({ response: { code: 'payment_declined', details: { reason: 'declined' } } });
-    await expect(t.pay.pay(c.tenantId, 1, c.ref, { method: 'card', card: card(CARDS.rejected) })).rejects.toMatchObject({ response: { code: 'payment_declined', details: { reason: 'card_rejected' } } });
+    const step = await t.pay.pay(c.tenantId, 1, c.ref, t.card(c.ref, CARDS.unanswered));
+    expect(step.step).toBe('checking');
+    // ECMS kept the attempt live (never settled as an error): no new payment may start meanwhile
+    expect(await t.order(c.ref)).toMatchObject({ state: 'pending', attempt: { state: 'pending', method: 'card', n: 1 } });
+    await expect(t.pay.pay(c.tenantId, 1, c.ref, { method: 'myfawry' })).rejects.toMatchObject({ response: { code: 'payment_in_progress' } });
+    // Fawry confirms it later (the poll / the webhook): paid exactly once
+    h.odoo.fake.orderPay(c.ref);
     await t.settle();
-    expect((await t.pay.view(c.tenantId, c.ref)).order).toMatchObject({ state: 'awaiting_payment', payable: true, attempt: { state: 'error', error: 'card_rejected', n: 2 } });
-    expect(await t.pay.pay(c.tenantId, 1, c.ref, { method: 'card', card: card(CARDS.frictionless) })).toMatchObject({ step: 'paid' });
-    await t.settle();
+    const v = await t.pay.poll(c.tenantId, c.ref, false, new Date(Date.now() + 60_000));
+    expect(v.order).toMatchObject({ state: 'paid' });
     await exactlyOnce(c.ref, c.subscriptionId, 'card');
   });
 
@@ -166,7 +197,7 @@ describe.skipIf(!h.up)('cart payments: every method, exactly once (integration, 
     const s1 = await t.pay.pay(c.tenantId, 1, c.ref, { method: 'pay_at_fawry' });
     if (s1.step !== 'reference') throw new Error('step');
     await t.pay.reset(c.tenantId, 1, c.ref);
-    expect((await t.pay.pay(c.tenantId, 1, c.ref, { method: 'card', card: card(CARDS.frictionless) })).step).toBe('paid');
+    expect((await t.pay.pay(c.tenantId, 1, c.ref, t.card(c.ref, CARDS.frictionless))).step).toBe('paid');
     await t.settle();
     // the old reference is paid at a kiosk anyway (Fawry's cancel lost the race): Odoo books it as a credit on the invoice
     h.odoo.fake.orderPay(c.ref);
@@ -200,7 +231,7 @@ describe.skipIf(!h.up)('cart payments: every method, exactly once (integration, 
     expect(year.order.ref).not.toBe(c.ref);
     expect(await t.order(c.ref)).toMatchObject({ state: 'cancelled', cancelReason: 'plan_change' });
     expect(t.fakeOrder(c.ref).state).toBe('cancelled');
-    expect(await t.pay.pay(c.tenantId, 1, year.order.ref, { method: 'card', card: card(CARDS.frictionless) })).toMatchObject({ step: 'paid' });
+    expect(await t.pay.pay(c.tenantId, 1, year.order.ref, t.card(year.order.ref, CARDS.frictionless))).toMatchObject({ step: 'paid' });
     await t.settle();
     await exactlyOnce(year.order.ref, c.subscriptionId, 'card', 11400);
   });

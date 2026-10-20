@@ -192,7 +192,7 @@ describe('the console\'s words exist in both languages (platform scope)', () => 
 describe('cart payments: mirror invoices and the order actions', () => {
   const order = (patch: Partial<SaasOrderAdminDto> = {}) =>
     ({ state: 'awaiting_payment', attempt: null, paymentInProgress: false, paidAfterVoid: false, ...patch }) as SaasOrderAdminDto;
-  const att = (state: string) => ({ n: 1, method: 'pay_at_fawry', state, reference: '9100', expiresAt: null, error: null, needsCvv: false, tokenId: null, startedAt: '2026-10-20T10:00:00Z' }) as SaasOrderAdminDto['attempt'];
+  const att = (state: string) => ({ n: 1, method: 'pay_at_fawry', state, reference: '9100', expiresAt: null, error: null, tokenId: null, startedAt: '2026-10-20T10:00:00Z' }) as SaasOrderAdminDto['attempt'];
   const keyedO = (opts: ReturnType<typeof orderActions>) => Object.fromEntries(opts.map((o) => [o.action, o.disabledWhy]));
 
   it('a mirror invoice (written for a paid order) offers no refresh-link / cancel-reference', () => {

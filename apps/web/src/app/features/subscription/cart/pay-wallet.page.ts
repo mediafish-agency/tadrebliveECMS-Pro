@@ -6,7 +6,7 @@ import { TID, e164ToLocal, normalizeEgMobile, type SaasPayStep, type SaasWalletS
 import { I18N_PIPES } from '../../../core/i18n/pipes';
 import { CartApi } from './cart.api';
 import { CartFrame } from './cart-frame';
-import { toAsciiDigits } from './card-input';
+import { toAsciiDigits } from './digits';
 import { canStartPayment, checkoutTarget, defaultWalletSubtype, orderOutcome, resultTarget, resumeTarget, walletSubtypes } from './cart.view';
 import { qrImageSrc } from './fawry-urls';
 import { OrderSession } from './order-session';

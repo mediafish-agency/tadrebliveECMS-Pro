@@ -13,7 +13,8 @@
 import { CARDS, startCartHarness } from '../orders/order-harness.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
-import { CardInput, CvvInput, WalletPhone } from '../../../src/commerce/billing/orders/card-input.js';
+import { WalletPhone } from '../../../src/commerce/billing/orders/card-input.js';
+import type { PayInput } from '../../../src/commerce/billing/orders/order-payment.service.js';
 import { BillingPoller } from '../../../src/commerce/billing/poll.js';
 import { BillingReconciler } from '../../../src/commerce/billing/reconcile.js';
 import { runInPlatformTx } from '../../../src/core/tenancy/tenant-context.js';
@@ -91,7 +92,7 @@ describe.skipIf(!h.up)('cart payments: the order model (property, fake Odoo v1.2
             if (prev !== 'draft' && o.state === 'draft') fail(`P3 order ${o.id} went back to draft`);
           }
           if (prev !== o.state) history.set(o.id, [...hst, o.state]);
-          const ALLOWED = ['key', 'n', 'method', 'state', 'reference', 'expires_at', 'error', 'needs_cvv', 'token_id', 'started_at'];
+          const ALLOWED = ['key', 'n', 'method', 'state', 'reference', 'expires_at', 'error', 'token_id', 'started_at'];
           if (o.attempt && Object.keys(o.attempt).some((k) => !ALLOWED.includes(k))) fail(`P4 order ${o.id}'s attempt has keys ${Object.keys(o.attempt).join(',')}`);
           if (/4000000000|4111111111|1012345678/.test(o.attempt ? JSON.stringify(o.attempt) : '')) fail(`P4 order ${o.id}'s attempt holds an input`);
         }
@@ -111,7 +112,13 @@ describe.skipIf(!h.up)('cart payments: the order model (property, fake Odoo v1.2
         }
       };
 
-      const cardOf = (x: Rng) => CardInput.of({ number: x.pick([CARDS.threeDs, CARDS.declined, CARDS.tokenize, CARDS.frictionless]), expMonth: '09', expYear: '39', cvv: '123' });
+      // v1.3: a card is added on Fawry's plugin (here: straight into the fake) and charged by its token; before the
+      // center's customer exists in Odoo there is no card to add (myFawry instead)
+      const customerOf = (tenantId: number) => [...h.odoo.fake.customers.keys()].find((k) => k.endsWith(`:${tenantId}`)) ?? null;
+      const cardOf = (x: Rng, tenantId: number): PayInput => {
+        const customer = customerOf(tenantId);
+        return customer ? { method: 'card', tokenId: h.odoo.fake.addSavedCard(customer, x.pick([CARDS.threeDs, CARDS.declined, CARDS.mastercard, CARDS.frictionless])).tokenId } : { method: 'myfawry' };
+      };
 
       for (let step = 0; step < STEPS; step++) {
         const c = r.pick(centers);
@@ -130,8 +137,8 @@ describe.skipIf(!h.up)('cart payments: the order model (property, fake Odoo v1.2
             const m = r.pick(['card', 'saved', 'pay_at_fawry', 'wallet_r2p', 'wallet_qr', 'myfawry'] as const);
             const token = h.odoo.fake.tokens.find((x) => x.active && x.customerRef.endsWith(`:${c.tenantId}`));
             await tryIt(`pay:${m}`, () => t.pay.pay(c.tenantId, 1, live.ref,
-              m === 'card' ? { method: 'card', card: cardOf(r) }
-                : m === 'saved' ? (token ? { method: 'card', tokenId: token.tokenId, cvv: CvvInput.of(r.bool(0.85) ? '321' : '000') } : { method: 'myfawry' })
+              m === 'card' ? cardOf(r, c.tenantId)
+                : m === 'saved' ? (token ? { method: 'card', tokenId: token.tokenId } : { method: 'myfawry' })
                   : m === 'wallet_r2p' ? { method: 'wallet', subtype: 'r2p', phone: WalletPhone.of('01012345678') }
                     : m === 'wallet_qr' ? { method: 'wallet', subtype: 'qr' } : { method: m }, new Date(Date.now() + clock * 1000)));
             break;
