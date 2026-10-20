@@ -3,6 +3,9 @@
  * the return page says "something happened to this invoice" — never what. Each one is recorded once in
  * `billing_events` (deduped on Odoo's `event_id`: at-least-once delivery, and the poll serves the same ids) and queues
  * ONE coalesced `pull_invoice`; the state changes only when the worker applies the pulled get_invoice (apply.ts).
+ * Cart payments (v1.2 §21): an order ref — or an invoice ref that is an order's PRE-CHOSEN invoice ref (the invoice
+ * Odoo created at payment fires `invoice.paid` under it) — queues ONE coalesced `pull_order` instead (order-apply.ts);
+ * `billing_events.order_ref` records it.
  *
  * The receiver (POST /api/public/billing/odoo-events, any host, raw body), in order:
  *   no callback secret stored → 503 billing_unavailable (Odoo retries; the poll covers the gap);
@@ -28,9 +31,10 @@ import { invoiceByRef, recordEvent } from './apply.js';
 import { BillingWorker } from './billing-worker.js';
 import { parseOdooCallbackBody, verifyOdooCallback, type CallbackHeaders } from './callback.js';
 import { currentBillingEnv } from './deployment.js';
-import { enqueuePull } from './ops.js';
+import { enqueueOrderPull, enqueuePull } from './ops.js';
+import { orderByInvoiceRef, orderByRef } from './orders/order-rows.js';
 
-export type DoorbellOutcome = 'queued' | 'duplicate' | 'env_mismatch' | 'unknown_invoice';
+export type DoorbellOutcome = 'queued' | 'duplicate' | 'env_mismatch' | 'unknown_invoice' | 'unknown_order';
 
 export interface Doorbell {
   source: SaasBillingEventSource;
@@ -38,19 +42,41 @@ export interface Doorbell {
   eventId: string | null;
   type: string;
   environment: OdooEnvironment;
-  invoiceRef: string;
+  /** null only for an order doorbell without its invoice ref */
+  invoiceRef: string | null;
+  /** v1.2: an order event's order ref */
+  orderRef?: string | null;
   occurredAt?: Date | null;
   signatureOk?: boolean | null;
 }
 
-/** Record a doorbell and queue one coalesced pull of its invoice (inside the caller's transaction). */
+/** Record a doorbell and queue one coalesced pull of its invoice — or of its order (inside the caller's transaction). */
 export async function ringDoorbell(tx: PlatformConn, d: Doorbell): Promise<DoorbellOutcome> {
   const env = currentBillingEnv();
-  const base = { source: d.source, eventId: d.eventId, type: d.type, environment: d.environment, invoiceRef: d.invoiceRef, occurredAt: d.occurredAt ?? null, signatureOk: d.signatureOk ?? null };
+  const base = {
+    source: d.source, eventId: d.eventId, type: d.type, environment: d.environment, invoiceRef: d.invoiceRef, occurredAt: d.occurredAt ?? null,
+    signatureOk: d.signatureOk ?? null, orderRef: d.orderRef ?? null,
+  };
   if (d.environment !== env) {
     await recordEvent(tx, { ...base, outcome: 'env_mismatch' });
     return 'env_mismatch';
   }
+  // an order's doorbell: its order ref, or the invoice ref ECMS chose for it (an invoice event of a cart payment)
+  const order = (d.orderRef ? await orderByRef(tx, d.orderRef) : null) ?? (d.invoiceRef ? await orderByInvoiceRef(tx, d.invoiceRef) : null);
+  if (order || (d.orderRef && !d.invoiceRef)) {
+    const known = !!order && order.environment === env;
+    const fresh = await recordEvent(tx, { ...base, orderRef: order?.ref ?? d.orderRef ?? null, outcome: known ? 'queued' : 'unknown_order' });
+    if (!fresh) {
+      if (!known || !d.eventId) return 'duplicate';
+      const late = await tx.execute(sql`update billing_events set outcome = 'queued', processed_at = now()
+        where event_id = ${d.eventId} and outcome = 'env_mismatch' and environment = ${env} returning id`);
+      if (!late.rowCount) return 'duplicate';
+    }
+    if (!known) return 'unknown_order';
+    await enqueueOrderPull(tx, { environment: env, ref: order.ref, orderId: order.id, tenantId: order.tenantId, source: d.source });
+    return 'queued';
+  }
+  if (!d.invoiceRef) return 'unknown_invoice';
   const inv = await invoiceByRef(tx, d.invoiceRef);
   const known = !!inv && inv.environment === env;
   const fresh = await recordEvent(tx, { ...base, outcome: known ? 'queued' : 'unknown_invoice' });
@@ -97,8 +123,8 @@ export class DoorbellService {
     if (!body || body.eventId !== check.eventId) throw badBody();
     const outcome = await runInPlatformTx(async (tx) => {
       const o = await ringDoorbell(tx, {
-        source: 'callback', eventId: body.eventId, type: body.type, environment: body.environment, invoiceRef: body.invoiceRef, occurredAt: body.occurredAt,
-        signatureOk: true,
+        source: 'callback', eventId: body.eventId, type: body.type, environment: body.environment, invoiceRef: body.invoiceRef, orderRef: body.orderRef,
+        occurredAt: body.occurredAt, signatureOk: true,
       });
       await tx.execute(sql`update billing_cursor set last_callback_at = now(), updated_at = now() where id = 1`);
       if (o === 'queued') afterCommit(() => this.worker.wake());

@@ -180,6 +180,9 @@ const EXPECTED: { why: string; test: (d: { key: string; path: string }) => boole
   { why: 'POST /api/reminders/send: the skeleton (501) is M2\'s 409 wa_use_link', test: (d) => d.key.includes('POST /api/reminders/send') },
   { why: 'GET /api/reminders/delivery: the skeleton (501) is M2\'s handler (200, no API rows: [])', test: (d) => d.key.includes('GET /api/reminders/delivery') },
   { why: 'GET /api/chat/assignees: added at the integration (production: no route, 404) — 404 chat_disabled', test: (d) => d.key.includes('GET /api/chat/assignees') && d.path !== '.status' },
+  // cart payments (cart-api, C0–B2): new owner-only routes — production has none (404); the owner gets 404
+  // order_not_found for an unknown ref, any other user 403 owner_only
+  { why: 'GET /api/subscription/orders/*: the cart\'s order routes (cart payments)', test: (d) => d.key.includes('GET /api/subscription/orders/') },
 ];
 
 const json = (v: unknown) => JSON.stringify(v);

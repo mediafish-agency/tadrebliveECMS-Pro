@@ -207,6 +207,9 @@ describe('init_payment: cards (§19.2)', () => {
     const tx3 = /\/(\d+)$/.exec((r3.data as { redirect_url: string }).redirect_url)![1]!;
     expect((await fetch(`${base}/payment/fawry/return?tx=${tx3}&decision=decline`, { redirect: 'manual' })).status).toBe(303);
     expect(await getOrder(a.ref)).toMatchObject({ state: 'open', attempts: 2, attempt: { error: 'three_ds_failed' } });
+    // refused at tokenization (O2's test card)
+    expect(await init(a.ref, 'card', card('4000000000000069'))).toMatchObject({ code: 402, error: 'payment_declined', data: { reason: 'card_rejected' } });
+    expect(await getOrder(a.ref)).toMatchObject({ state: 'open', attempt: { error: 'card_rejected' } });
     expect(await init(a.ref, 'card', card('4111111111111111'))).toMatchObject({ code: 200, data: { status: 'paid', order: { state: 'paid' } } });
 
     const b = await order();
@@ -324,9 +327,14 @@ describe('init_payment: references, wallets, myFawry; poll_payment (§19.2, §19
     const b = await order();
     await init(b.ref, 'myfawry');
     await control('/__order_pay', { ref: b.ref, unbooked: true });
-    expect(await getOrder(b.ref)).toMatchObject({ state: 'paid', attempt: { booked: false }, invoice: null });
+    // O2: the money is in, the booking is not: the order stays pending, attempt done / booked false, and nothing else may start
+    expect(await getOrder(b.ref)).toMatchObject({ state: 'pending', attempt: { state: 'done', booked: false }, invoice: null });
+    expect(await init(b.ref, 'pay_at_fawry')).toMatchObject({ code: 409, error: 'order_paid' });
+    expect((await rpc<OdooResetPaymentData>('reset_payment', { idempotency_key: key('reset_payment', b.ref), ecms_order_ref: b.ref })).data.outcome).toBe('paid_not_reset');
+    expect((await rpc<OdooCancelOrderData>('cancel_order', { idempotency_key: key('cancel_order', b.ref), ecms_order_ref: b.ref, reason: 'lock' })).data.outcome).toBe('paid_not_cancelled');
+    expect((await getOrder(b.ref)).state).toBe('pending');
     await control('/__cron', {});
-    expect((await getOrder(b.ref)).invoice).toMatchObject({ payment_state: 'paid' });
+    expect(await getOrder(b.ref)).toMatchObject({ state: 'paid', invoice: { payment_state: 'paid' } });
 
     fake.fake.env.bookingDrift = 1;
     const c = await order();

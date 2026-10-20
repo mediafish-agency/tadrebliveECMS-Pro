@@ -1218,6 +1218,22 @@ key out. ECMS readiness: `cart_api` = `cart.available`; `cart_methods` = at leas
 `list_payment_methods` returns). Dry run: `{"available": false,
 "card_entry": "native", "saved_cards": false, "methods": [], "reference_hours": 48, "card_mode": null}`.
 
+### 19.7 Money in, booking pending (O2, `ecms-cart` ec84e52)
+
+- When Fawry confirmed the money but Odoo has not booked it yet (its post-processing failed or runs late, F9), the order
+  stays `pending` with `attempt: {state: "done", booked: false}` and Odoo emits `order.pending` (state token
+  `pending:<tx>:done`). Meanwhile a new `init_payment` → `409 order_paid`, `cancel_order` → `paid_not_cancelled`,
+  `reset_payment` → `paid_not_reset`. The reconcile cron books it (then `invoice.paid` and `order.paid`). ECMS treats it as
+  «paid, booking pending»: never offers another payment, never applies it before the invoice is paid / in payment, pulls
+  again (60 s) and alerts after 30 minutes (`billing_reconcile unbooked:<order number>`).
+- A second payment of the same order (an old reference paid late) emits a SECOND `order.paid`; the invoice shows the
+  overpaid amount. ECMS applies the order once; the second raises `billing_overpaid`.
+- When an order becomes paid, Odoo also cancels its other live Fawry attempts (best effort; a payment that still lands
+  becomes an overpayment).
+- `poll_payment` never re-queries Fawry for a draft attempt younger than 2 minutes or for an order locked by a running
+  `init_payment`; the reconcile cron asks Fawry at most every 4 minutes per attempt. ECMS's polling tolerates an unchanged
+  state.
+
 ## 20. v1.2 error codes and how ECMS treats them
 
 The v1 / v1.1 codes keep their meaning (§4). New codes (`ODOO_CART_ERRORS`, messages `ODOO_CART_ERROR_MESSAGES`):
@@ -1227,7 +1243,7 @@ The v1 / v1.1 codes keep their meaning (§4). New codes (`ODOO_CART_ERRORS`, mes
 | 404 | `order_not_found` | `Order not found.` | an unknown order of this client and environment (always in a dry run, except create_order) | `pull` — a draft is (re)created; a live one is a reconciliation finding `missing_in_odoo` |
 | 409 | `order_ref_conflict` | `This ecms_order_ref already exists with different data.` | create_order (§18.1) | `fail` — the order is `failed`, critical alert |
 | 409 | `order_open` | `Another order of this customer is open.` | create_order; `data.ecms_order_ref` names it | `pull` |
-| 409 | `order_paid` | `The order is already paid.` | init_payment; reset_payment on an order already paid at call time (cancel_order answers `paid_not_cancelled` instead) | `pull` — apply the paid order |
+| 409 | `order_paid` | `The order is already paid.` | init_payment (also while the money is in and its booking pending, §19.7); reset_payment on an order already paid at call time (cancel_order answers `paid_not_cancelled` instead) | `pull` — apply the paid order |
 | 409 | `order_closed` | `The order is cancelled or expired.` | init_payment, reset_payment | `pull` |
 | 409 | `payment_in_progress` | `A payment is in progress on this order.` | init_payment while an attempt is live | `pull` |
 | 409 | `request_in_progress` | (§4) | §16.2 | `pull` (v1.2 calls only; v1.1 keeps `retry`) |
@@ -1349,6 +1365,7 @@ Every v1.2 callname with the rules above (two-phase `409 request_in_progress` in
 | `/__faults {…, processing: true}` | with `kind: timeout, applied: true`: the key stays `processing` for 5 minutes of the fake clock (a retry → `409 request_in_progress`) |
 
 Test cards: `4000000000000002` 3DS approved · `4000000000000010` declined · `4000000000003063` 3DS at tokenization →
-`card_saved_needs_cvv` · `4111111111111111` frictionless; any other valid card goes through the 3DS page; a saved card
-with CVV `000` is declined. Spec: `apps/api/test/fakes/fake-odoo-cart.spec.ts`. `/__calls` stores `card`, `cvv` and `wallet` as
+`card_saved_needs_cvv` · `4111111111111111` frictionless · `4000000000000069` refused at tokenization (`402
+payment_declined`, reason `card_rejected`); any other valid card goes through the 3DS page; a saved card with CVV `000`
+is declined. Spec: `apps/api/test/fakes/fake-odoo-cart.spec.ts`. `/__calls` stores `card`, `cvv` and `wallet` as
 `"[dropped]"`. `/__faults` applies to the v1.2 callnames too (`applied` = Odoo acted and the answer was lost).

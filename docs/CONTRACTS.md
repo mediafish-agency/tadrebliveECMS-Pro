@@ -4307,6 +4307,14 @@ their files (the plan's §E); a hook needed in another WP's file is a minimal se
   come back with redacted excerpts.
 - `e2e/helpers/billing-stack.sh`: `up --cart` and `mode cart|invoice` (sets `platform_settings.billing.mode`, billing
   enabled, in the stack's DB; the API reads it per request). `e2e/subscription-cart.spec.ts` waits for W1's pages.
+- **O2's behaviours** (Odoo branch `ecms-cart` ec84e52, 233 tests; folded into `docs/ODOO-ECMS-API.md` §19.7 and mimicked
+  by the fake): money in but not booked → the order stays `pending`, `attempt {state: done, booked: false}`,
+  `order.pending`, and meanwhile init_payment → `409 order_paid`, cancel_order → `paid_not_cancelled`, reset_payment →
+  `paid_not_reset` — ECMS: «paid, booking pending» (`attemptLive()` counts a `done` attempt: no other payment, no void —
+  `payment_pending` —, not applied before the invoice is paid, pulled again in 60 s, `unbooked:<number>` after 30 min);
+  a second payment of the same order → a second `order.paid`, applied once, `billing_overpaid`; Odoo cancels the other
+  live attempts of a paid order (best effort); poll_payment / the cron re-query Fawry less often (ECMS tolerates an
+  unchanged state); test card `4000000000000069` refused at tokenization (402, reason `card_rejected`).
 
 ## Cart payments — W1 (`cart-web`, the center's payment pages; from `cart-api` d685d61)
 
