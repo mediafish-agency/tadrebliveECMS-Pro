@@ -1524,8 +1524,15 @@ New error code (`ODOO_CART_ERRORS`, `ODOO_CART_ERROR_MESSAGES`, `ODOO_CART_ERROR
 ```
 
 `card_entry` is `"fawry_plugin"` (`ODOO_CARD_ENTRIES`; was `"native"`); `saved_cards` is true when the card method is
-offered. Dry run: `{"available": false, "card_entry": "fawry_plugin", "saved_cards": false, "methods": [], …}`.
-`list_saved_cards` and `delete_saved_card` are unchanged.
+offered; `card_mode` is `server_side`, `express_checkout` (one of the client's card methods is not Server Side: the card
+is not offered) or null. Dry run: `{"available": false, "card_entry": "fawry_plugin", "saved_cards": false, "methods":
+[], …}`. `list_saved_cards` and `delete_saved_card` are unchanged.
+
+**ECMS reads `card_entry` strictly** (`OdooCardEntryRead`, `cardEntryOffersCard()`): `fawry_plugin` offers the card;
+`native` (a v1.2 cart addon) or any other value — read as `unknown`, never coerced to a supported one — leaves the card
+out of the methods (get_config's, list_payment_methods', the checkout's), the other methods unchanged. The center's
+cart view says why (`SaasCartView.cardEntry`: Odoo's value as read), and so does the readiness item `cart_methods`
+(detail `… · card: card_entry native`).
 
 ### 23.5 PCI on the wire (replaces §22.3's card part)
 

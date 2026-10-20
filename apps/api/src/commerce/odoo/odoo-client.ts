@@ -34,7 +34,7 @@ import {
   ODOO_ATTEMPT_STATES, ODOO_ORDER_STATES, ODOO_PAYMENT_ATTEMPT_ERRORS, SAAS_CART_METHODS, SAAS_ORDER_LIMITS,
   type OdooCancelOrderData, type OdooCartConfig, type OdooCreateOrderData, type OdooGetOrderData, type OdooGetOrdersData, type OdooListPaymentMethodsData,
   type OdooListSavedCardsData, type OdooOrder, type OdooOrderAttempt, type OdooPollPaymentData, type OdooResetPaymentData, type OdooV12Call,
-  type OdooStartCardTokenizationData, type OdooStartCardTokenizationRequest,
+  type OdooStartCardTokenizationData, type OdooStartCardTokenizationRequest, type OdooCardEntryRead, cardEntryOffersCard,
 } from '@ecms/shared';
 import { env } from '../../config/env.js';
 
@@ -171,16 +171,17 @@ const companySchema = named.extend({ vat: nul(z.string()) });
 /**
  * v1.2 (§19.6) / v1.3 (§23.4): the cart's availability; an unknown method code is dropped (never a method ECMS would
  * offer). The card is a method ECMS offers only against a v1.3 Odoo (`card_entry: fawry_plugin`): a v1.2 Odoo's
- * `native` card (typed in ECMS) is left out of `methods` (ECMS no longer takes card data).
+ * `native` card (typed in ECMS) — or any `card_entry` this client does not know, read as `unknown`, never as a
+ * supported value — is left out of `methods` (ECMS no longer takes card data).
  */
 const CartConfigSchema = z.object({
   available: z.boolean(),
-  card_entry: z.enum(ODOO_CARD_ENTRIES).catch('native'),
+  card_entry: z.unknown().transform((v): OdooCardEntryRead => ((ODOO_CARD_ENTRIES as readonly unknown[]).includes(v) ? (v as OdooCardEntryRead) : 'unknown')),
   saved_cards: z.boolean().default(false),
   methods: z.array(z.string()).default([]).transform((l) => l.filter((m): m is (typeof SAAS_CART_METHODS)[number] => (SAAS_CART_METHODS as readonly string[]).includes(m))),
   reference_hours: z.number().default(48),
-  card_mode: z.enum(['server_side']).nullish().catch(null).transform((v) => v ?? null),
-}).transform((c): OdooCartConfig => (c.card_entry === 'fawry_plugin' ? c : { ...c, methods: c.methods.filter((m) => m !== 'card'), saved_cards: false })) satisfies z.ZodType<OdooCartConfig>;
+  card_mode: z.enum(['server_side', 'express_checkout']).nullish().catch(null).transform((v) => v ?? null),
+}).transform((c): OdooCartConfig => (cardEntryOffersCard(c.card_entry) ? c : { ...c, methods: c.methods.filter((m) => m !== 'card'), saved_cards: false })) satisfies z.ZodType<OdooCartConfig>;
 
 const GetConfigSchema = z.object({
   environment: environmentSchema,

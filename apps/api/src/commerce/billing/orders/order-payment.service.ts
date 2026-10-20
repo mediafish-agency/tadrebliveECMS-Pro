@@ -31,7 +31,7 @@
  */
 import { Injectable, Logger } from '@nestjs/common';
 import {
-  MYFAWRY_DEEP_LINK_RE, SAAS_CART_METHODS, SAAS_ORDER_LIMITS, cairoToday, isFawryPluginUrl, isFawryRedirectUrl,
+  MYFAWRY_DEEP_LINK_RE, SAAS_CART_METHODS, SAAS_ORDER_LIMITS, cairoToday, cardEntryOffersCard, isFawryPluginUrl, isFawryRedirectUrl,
   type Lang, type OdooEnvironment, type OdooInitPaymentData, type OdooPaymentAttemptError, type OdooPaymentMethodInfo, type SaasCardAddResponse, type SaasCartMethod,
   type SaasCartMethodOption, type SaasOrderAttempt, type SaasOrderView, type SaasPayDisplay, type SaasPayStep, type SaasPeriod, type SaasSavedCardsResponse,
 } from '@ecms/shared';
@@ -197,9 +197,11 @@ export class OrderPaymentService {
     try {
       const r = await this.odoo.paymentSlot(() => client.cart('list_payment_methods', { ecms_order_ref: o.ref }));
       if (r.outcome.kind !== 'ok' || !r.data) return fallback();
-      // v1.3: the card only against an Odoo whose card is Fawry's plugin (a v1.2 Odoo's card was typed in ECMS)
-      const native = this.odoo.cachedConfig()?.cart?.card_entry === 'native';
-      const methods = optionsOf(r.data.methods).filter((m) => m.code !== 'card' || !native);
+      // v1.3: the card ONLY when Odoo's card entry is Fawry's plugin — not for a v1.2 Odoo (`native`: typed in ECMS),
+      // an unknown value, or a get_config that could not be read
+      const cart = (this.odoo.cachedConfig() ?? (await this.odoo.config()).data)?.cart ?? null;
+      const card = cardEntryOffersCard(cart?.card_entry);
+      const methods = optionsOf(r.data.methods).filter((m) => m.code !== 'card' || card);
       this.methodsCache.set(o.ref, { at: Date.now(), methods });
       return methods;
     } catch (e) {

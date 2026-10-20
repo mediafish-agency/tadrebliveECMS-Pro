@@ -11,6 +11,7 @@ import { CARDS, startCartHarness } from './order-harness.js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { API, addDays, cairoToday, type SaasCardAddResponse, type SaasOrderView, type SaasPayStep } from '@ecms/shared';
 import { CenterBillingService } from '../../../src/commerce/billing/center-billing.service.js';
+import { BillingReadinessService } from '../../../src/commerce/billing/readiness.js';
 import { orderById } from '../../../src/commerce/billing/orders/order-rows.js';
 import { saasPeriodEnd } from '../../../src/commerce/billing/period.js';
 import { OdooService } from '../../../src/commerce/odoo/odoo.service.js';
@@ -142,8 +143,11 @@ describe.skipIf(!h.up)('«إضافة بطاقة جديدة»: pay/card/add (inte
     expect((await view()).methods.map((m) => m.code)).toEqual(['pay_at_fawry', 'wallet', 'myfawry']);
     expect((await add()).body.code).toBe('method_unavailable');
     const billing = await h.call<{ cart: { methods: string[]; cardEntry: string } }>('GET', API.saas.subscriptionBilling.view, as());
-    expect(billing.body.cart).toMatchObject({ cardEntry: 'fawry_plugin' });
+    // the cart view and the readiness item say why the card is not offered
+    expect(billing.body.cart).toMatchObject({ cardEntry: 'native' });
     expect(billing.body.cart.methods).not.toContain('card');
+    const ready = await h.app.get(BillingReadinessService).check();
+    expect(ready.items.find((i) => i.key === 'cart_methods')).toMatchObject({ ok: true, detail: 'pay_at_fawry, wallet, myfawry · card: card_entry native' });
     h.odoo.fake.env.cardEntry = 'fawry_plugin';
     await h.app.get(OdooService).ping();
     forgetMethods();

@@ -143,7 +143,7 @@ describe('get_config.cart and the v1.2 switch (§19.6)', () => {
     expect(await rpc('start_card_tokenization', { ecms_order_ref: randomUUID(), return_url: `${CARD_PAGE}x/card`, lang: 'ar' })).toMatchObject({ code: 404, error: 'unknown_call_name' });
     fake.fake.env.cardEntry = 'fawry_plugin';
     fake.fake.env.cardMode = 'express_checkout';
-    expect((await rpc<OdooGetConfigData>('get_config')).data.cart).toMatchObject({ methods: ['pay_at_fawry', 'wallet', 'myfawry'], card_mode: null });
+    expect((await rpc<OdooGetConfigData>('get_config')).data.cart).toMatchObject({ methods: ['pay_at_fawry', 'wallet', 'myfawry'], card_mode: 'express_checkout' });
     fake.fake.env.cart = false;
     expect((await rpc<OdooGetConfigData>('get_config')).data.cart).toBeUndefined();
     expect(await rpc('get_order', { ecms_order_ref: randomUUID() })).toMatchObject({ code: 404, error: 'unknown_call_name' });

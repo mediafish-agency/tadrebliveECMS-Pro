@@ -283,7 +283,6 @@ export class CartPayCardPage {
       confirmText: this.i18n.t('subscription.cart.card.remove'),
       cancelText: this.i18n.t('subscription.cart.card.removeKeep'),
       icon: 'trash-2',
-      danger: true,
       confirmTestId: TID.subscription.cart.removeCardConfirm,
     });
     if (!ok) return;

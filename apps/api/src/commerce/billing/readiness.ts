@@ -20,7 +20,9 @@
  *   callback_seen       a signed callback has arrived (informative until the first payment)
  *   cart_api            cart payments: get_config.cart says the cart addon answers (`available`)
  *   cart_methods        cart payments: at least one method in get_config.cart.methods — what list_payment_methods
- *                       offers (Odoo leaves out express_checkout providers and, in production, providers not enabled)
+ *                       offers (Odoo leaves out express_checkout providers and, in production, providers not enabled);
+ *                       v1.3: the card counts only when `card_entry` is `fawry_plugin` — else the detail says why
+ *                       (`card: card_entry native` from a v1.2 cart addon, or `unknown`)
  * In invoice mode (`billing.mode`) the two cart items are informative and `portal_payment` is required (Phase 2 as
  * before); in cart mode the cart items are required and `portal_payment` is informative (the owner never pays on
  * Odoo's portal page). B4's mode switch (invoice → cart) needs both cart items green.
@@ -94,7 +96,10 @@ export class BillingReadinessService {
     // cart payments (v1.2 §19.6): required in cart mode only
     const cartCfg = cfg.data?.cart ?? null;
     add('cart_api', !!cartCfg?.available, cartCfg ? (cartCfg.available ? 'available' : 'unavailable') : null, cart);
-    add('cart_methods', (cartCfg?.methods.length ?? 0) > 0, cartCfg?.methods.length ? cartCfg.methods.join(', ') : null, cart);
+    // v1.3: a card method Odoo has (card_mode set) is offered only with Fawry's plugin; the detail names why it is not
+    const cardOff = cartCfg && cartCfg.card_mode && cartCfg.card_entry !== 'fawry_plugin' ? `card: card_entry ${cartCfg.card_entry}` : null;
+    const listed = cartCfg?.methods.length ? cartCfg.methods.join(', ') : null;
+    add('cart_methods', (cartCfg?.methods.length ?? 0) > 0, [listed, cardOff].filter(Boolean).join(' · ') || null, cart);
 
     return { environment, ready: items.every((i) => !i.required || i.ok), items, checkedAt: now.toISOString() };
   }

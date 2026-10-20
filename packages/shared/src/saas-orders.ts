@@ -383,6 +383,13 @@ export interface OdooStartCardTokenizationData {
 /** `get_config.cart.card_entry`: `native` (v1.2, no longer supported by ECMS) or `fawry_plugin` (v1.3). */
 export const ODOO_CARD_ENTRIES = ['native', 'fawry_plugin'] as const;
 export type OdooCardEntry = (typeof ODOO_CARD_ENTRIES)[number];
+/**
+ * `card_entry` as ECMS reads it: one of ODOO_CARD_ENTRIES, or `unknown` for any other value (never coerced to a
+ * supported one). ECMS offers the card ONLY for `fawry_plugin`.
+ */
+export type OdooCardEntryRead = OdooCardEntry | 'unknown';
+/** Whether Odoo's card entry lets ECMS offer the card (v1.3: only Fawry's plugin). */
+export const cardEntryOffersCard = (e: OdooCardEntryRead | null | undefined): boolean => e === 'fawry_plugin';
 
 /** `get_config.cart` (§19.6 + §23.4, additive: absent on a v1.1 Odoo). */
 export interface OdooCartConfig {
@@ -390,18 +397,20 @@ export interface OdooCartConfig {
   available: boolean;
   /**
    * where a card is typed: `fawry_plugin` (v1.3: Fawry's tokenization plugin page; ECMS pays saved tokens only). A v1.2
-   * Odoo answers `native` (the card typed in ECMS): ECMS no longer offers the card against it (OdooCardEntry)
+   * Odoo answers `native` (the card typed in ECMS): ECMS no longer offers the card against it; any other value is read
+   * as `unknown` (OdooCardEntryRead) and offers no card either
    */
-  card_entry: OdooCardEntry;
+  card_entry: OdooCardEntryRead;
   saved_cards: boolean;
   methods: SaasCartMethod[];
   /** how long a Pay-at-Fawry reference stays valid */
   reference_hours: number;
   /**
-   * informative: `server_side` when a card method exists, else null (an express_checkout provider is never a cart
-   * method, so `methods` already is what list_payment_methods offers; readiness `cart_methods` counts `methods`)
+   * informative: `server_side` when the client's card methods are Server Side, `express_checkout` when one is not (v1.3,
+   * O2: then the card is not offered), null without a card method (an express_checkout provider is never a cart method,
+   * so `methods` already is what list_payment_methods offers; readiness `cart_methods` counts `methods`)
    */
-  card_mode?: 'server_side' | null;
+  card_mode?: 'server_side' | 'express_checkout' | null;
 }
 
 /** Order event types (§21): doorbells like the invoice events; the invoice created at payment also fires `invoice.paid`. */
@@ -719,8 +728,11 @@ export interface SaasCartView {
   blockedBy: SaasCheckoutBlock | null;
   /** get_config.cart.methods (empty while unknown) */
   methods: SaasCartMethod[];
-  /** where a card is typed: always Fawry's plugin page (v1.3; the card is offered only against an Odoo that says so) */
-  cardEntry: 'fawry_plugin';
+  /**
+   * Odoo's card entry as last read (get_config.cart; null = not read yet). The card is in `methods` only for
+   * `fawry_plugin` (v1.3: typed on Fawry's plugin page); `native` (a v1.2 cart addon) or `unknown` = no card offered
+   */
+  cardEntry: OdooCardEntryRead | null;
 }
 
 /**

@@ -176,7 +176,7 @@ export interface FakeOdooEnv {
   bookingDrift: number;
   /* ---- v1.3 (the card by Fawry's plugin) */
   /** get_config.cart.card_entry: `native` = a v1.2 Odoo (start_card_tokenization answers 404 unknown_call_name) */
-  cardEntry: 'native' | 'fawry_plugin';
+  cardEntry: string;
   /** start_card_tokenization answers this plugin URL instead of the fake's own page (null = the fake's) */
   pluginUrl: string | null;
   /** the return controller's check at Fawry: ok · unlisted (the token is not on Fawry's list → unverified) · down (→ provider_error) */
@@ -1209,11 +1209,11 @@ export class FakeOdoo {
   }
 
   private cartConfig(environment: Env): OdooCartConfig {
-    if (this.dry(environment)) return { available: false, card_entry: this.env.cardEntry, saved_cards: false, methods: [], reference_hours: this.env.referenceHours, card_mode: null };
+    if (this.dry(environment)) return { available: false, card_entry: this.env.cardEntry as OdooCartConfig['card_entry'], saved_cards: false, methods: [], reference_hours: this.env.referenceHours, card_mode: null };
     const methods = this.cartMethodsOf(environment);
     return {
-      available: methods.length > 0, card_entry: this.env.cardEntry, saved_cards: methods.includes('card'), methods, reference_hours: this.env.referenceHours,
-      card_mode: methods.includes('card') ? 'server_side' : null,
+      available: methods.length > 0, card_entry: this.env.cardEntry as OdooCartConfig['card_entry'], saved_cards: methods.includes('card'), methods, reference_hours: this.env.referenceHours,
+      card_mode: methods.includes('card') ? 'server_side' : (this.env.cartMethods ?? CART_METHODS).includes('card') && this.env.cardMode === 'express_checkout' ? 'express_checkout' : null,
     };
   }
 
