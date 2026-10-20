@@ -11,6 +11,15 @@ export const API = {
     me: '/api/auth/me',
     changePassword: '/api/auth/change-password',
     /**
+     * «نسيت كلمة المرور؟» of a center OWNER (owner-reset.ts): public, center hosts only, `X-ECMS: 1` + a same-host
+     * Origin. request: OwnerResetRequest → OwnerResetRequestResponse (the same answer for every number); confirm:
+     * OwnerResetConfirmRequest → OwnerResetConfirmResponse.
+     */
+    passwordReset: {
+      request: '/api/auth/password-reset/request',
+      confirm: '/api/auth/password-reset/confirm',
+    },
+    /**
      * Two-step verification «التحقق بخطوتين» of the platform staff (A4, Phase 2; DTOs PlatformTotp* in platform-console.ts).
      * Any host, signed in; the handlers answer 403 totp_platform_only on a center host. Mandatory for the roles of
      * TOTP_REQUIRED_ROLES (owner, accounting) before billing goes live (readiness item `totp_enrolled`).

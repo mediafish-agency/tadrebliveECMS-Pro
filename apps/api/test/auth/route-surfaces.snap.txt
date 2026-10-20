@@ -8,6 +8,8 @@ POST    /api/auth/handoff                                     tenant -       -  
 POST    /api/auth/login                                       tenant console -    both  any  public
 POST    /api/auth/logout                                      tenant console -    both  any  public
 GET     /api/auth/me                                          tenant console -    both  any
+POST    /api/auth/password-reset/confirm                      tenant -       -    -     tenant  public
+POST    /api/auth/password-reset/request                      tenant -       -    -     tenant  public
 POST    /api/auth/refresh                                     tenant console -    both  any  public
 GET     /api/auth/totp                                        tenant console -    both  any
 POST    /api/auth/totp/confirm                                tenant console -    both  any

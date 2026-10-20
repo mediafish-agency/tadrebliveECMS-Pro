@@ -601,8 +601,12 @@ export interface FindCenterVerifyResponse {
 
 /* ------------------------------------------------------------------ OTP (§3.7) */
 
-/** `otp_challenges.purpose`; each purpose has its own daily budget (the portal's is derived from the centers' caps). */
-export const OTP_PURPOSES = ['signup', 'find_center', 'portal_login'] as const;
+/**
+ * `otp_challenges.purpose`; each purpose has its own daily budget (the portal's is derived from the centers' caps).
+ * `password_reset` («نسيت كلمة المرور؟» of a center owner, owner-reset.ts) has no daily budget: its hourly limits per
+ * number, address and center (OWNER_RESET_LIMITS) bound it, and only a center owner's own number is ever sent a code.
+ */
+export const OTP_PURPOSES = ['signup', 'find_center', 'portal_login', 'password_reset'] as const;
 export type OtpPurpose = (typeof OTP_PURPOSES)[number];
 
 export const OTP_CHANNELS = ['sms', 'whatsapp'] as const;

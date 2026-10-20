@@ -17,10 +17,15 @@
  *    per-center budget counts the central route's codes only, while the center's own `daily_otp_cap` counts every code
  *    of the center whatever its route (and every per-phone / per-ip limit applies to both);
  *  - TTL (`otp.ttlSec`, 5 min), 5 attempts per code, 60 s between sends of one challenge, and a challenge may be re-sent
- *    only during its first CHALLENGE_RESEND_WINDOW_SEC (sends are counted per challenge creation time).
+ *    only during its first CHALLENGE_RESEND_WINDOW_SEC (sends are counted per challenge creation time);
+ *  - `password_reset` («نسيت كلمة المرور؟» of a center owner, @ecms/shared owner-reset.ts) has rules of its own
+ *    (ownerResetSendDecision): per number ON ONE CENTER 3 requests a rolling hour and 60 s between two, per address 10 an
+ *    hour (every center), per center 20 an hour — all counted on every request, delivered or not, so a limit never tells
+ *    an owner's number from another; no daily budget (only an owner's own number is ever sent a code); 10 minutes and
+ *    5 tries per code, every request a NEW challenge (the number's earlier codes on that center stop working).
  */
 import { randomInt } from 'node:crypto';
-import { OTP_LIMITS, type L, type Lang, type OtpPurpose, type PlatformSettings } from '@ecms/shared';
+import { OTP_LIMITS, OWNER_RESET_LIMITS, type L, type Lang, type OtpPrefer, type OtpPurpose, type PlatformSettings } from '@ecms/shared';
 
 export const CHALLENGE_RESEND_WINDOW_SEC = 15 * 60;
 
@@ -115,10 +120,41 @@ export function centralFallbackAllowed(c: OtpSendCounts, otp: PlatformSettings['
 }
 
 /** Seconds until a challenge may be re-sent (0 = now). */
-export function resendWaitSec(lastSentAt: Date | null, now: Date = new Date()): number {
+export function resendWaitSec(lastSentAt: Date | null, now: Date = new Date(), cooldownSec: number = OTP_LIMITS.resendCooldownSec): number {
   if (!lastSentAt) return 0;
-  const left = OTP_LIMITS.resendCooldownSec - (now.getTime() - lastSentAt.getTime()) / 1000;
+  const left = cooldownSec - (now.getTime() - lastSentAt.getTime()) / 1000;
   return left > 0 ? Math.ceil(left) : 0;
+}
+
+/** How long a new code of `purpose` lives: the platform's `otp.ttlSec`, the owner's password reset its own 10 minutes. */
+export const otpTtlSec = (purpose: OtpPurpose, otp: Pick<PlatformSettings['otp'], 'ttlSec'>): number =>
+  purpose === 'password_reset' ? OWNER_RESET_LIMITS.codeTtlSec : otp.ttlSec;
+
+/** «نسيت كلمة المرور؟» (purpose `password_reset`): what the DB counted for one request, every request alike. */
+export interface OwnerResetCounts {
+  /** requests for this number on this center in the last hour */
+  phoneHour: number;
+  /** the newest request for this number on this center (the cooldown), or null */
+  lastSentAt: Date | null;
+  /** requests from this address in the last hour, every center */
+  ipHour: number;
+  /** requests on this center in the last hour, every number */
+  centerHour: number;
+}
+
+export type OwnerResetDecision =
+  | { ok: true; /** Odoo's channel order: SMS first, WhatsApp first for a repeat within the hour (as signup's resend) */ prefer: OtpPrefer }
+  | { ok: false; code: 'otp_rate_limited' }
+  | { ok: false; code: 'otp_resend_too_soon'; retryAfterSec: number };
+
+/** May one more password-reset code be requested now? The hourly limits first, then the 60 s cooldown. */
+export function ownerResetSendDecision(c: OwnerResetCounts, now: Date = new Date()): OwnerResetDecision {
+  if (c.phoneHour >= OWNER_RESET_LIMITS.perPhonePerHour || c.ipHour >= OWNER_RESET_LIMITS.perIpPerHour || c.centerHour >= OWNER_RESET_LIMITS.perCenterPerHour) {
+    return { ok: false, code: 'otp_rate_limited' };
+  }
+  const wait = resendWaitSec(c.lastSentAt, now, OWNER_RESET_LIMITS.resendCooldownSec);
+  if (wait > 0) return { ok: false, code: 'otp_resend_too_soon', retryAfterSec: wait };
+  return { ok: true, prefer: c.phoneHour > 0 ? 'whatsapp_first' : 'sms_first' };
 }
 
 export interface ChallengeState {
