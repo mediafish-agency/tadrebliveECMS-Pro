@@ -7,7 +7,7 @@
  *      المرجعي والدفع بالبطاقة» → the pay page → paid;
  *   C. a read-only center: the banner with the last day and «الدفع الآن»; a locked center: the paywall with the
  *      reactivation checkout → paid while Odoo's callback is held (the return page's pull applies it) → the full app;
- *   D. the console: the invoices list and an invoice's detail (Odoo mirror, payment, «فتح في Odoo», resync with a
+ *   D. the console: the invoices list and an invoice's detail (Odoo mirror, payment, «فتح في mediafish», resync with a
  *      reason), revenue, «جاهزية الفوترة», the center panel's invoices;
  *   E. an unpaid first invoice's period changes before payment (the old one cancelled in Odoo, a yearly one issued);
  *   and on A: «إلغاء الاشتراك» at the period end with a reason, then «الإبقاء على الاشتراك».

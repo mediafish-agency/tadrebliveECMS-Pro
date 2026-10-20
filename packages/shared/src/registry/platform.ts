@@ -222,7 +222,7 @@ export const saasPlanPriceModel: ModelDef = {
     amountGross: { type: 'money', label: { ar: 'السعر شامل الضريبة', en: 'Price incl. VAT' }, required: true, min: 0.01, list: true },
     currency: { type: 'char', label: { ar: 'العملة', en: 'Currency' }, readonly: true, list: 'optional' },
     validFrom: { type: 'date', label: { ar: 'ساري من', en: 'Valid from' }, sort: true, list: true },
-    odooProductCode: { type: 'char', label: { ar: 'رمز المنتج في Odoo', en: 'Odoo product code' }, list: 'optional' },
+    odooProductCode: { type: 'char', label: { ar: 'رمز المنتج في mediafish', en: 'mediafish product code' }, list: 'optional' },
     active: ACTIVE_FIELD,
     createdAt: CREATED_AT,
   },
@@ -280,10 +280,10 @@ export const SAAS_INVOICE_KIND_OPTIONS: SelectionOption[] = [
 export const SAAS_INVOICE_CANCEL_REASON_OPTIONS: SelectionOption[] = [
   opt('lock', 'إغلاق المركز', 'Center locked'),
   opt('plan_change', 'تغيير الباقة أو الفترة', 'Plan or period change'),
-  opt('env_switch', 'تغيير بيئة Odoo', 'Odoo environment switch'),
+  opt('env_switch', 'تغيير بيئة mediafish', 'mediafish environment switch'),
   opt('admin', 'إجراء إداري', 'Admin action'),
   opt('owner', 'إلغاء من مالك المركز', 'Cancelled by the owner'),
-  opt('odoo', 'من Odoo', 'In Odoo'),
+  opt('odoo', 'من mediafish', 'In mediafish'),
   opt('mode_switch', 'تغيير طريقة الدفع على المنصة', 'Payment mode switch'),
 ];
 export const SAAS_PAYMENT_METHOD_OPTIONS: SelectionOption[] = [
@@ -314,7 +314,7 @@ export const saasInvoiceModel: ModelDef = {
     tenantId: { type: 'many2one', label: { ar: 'المركز', en: 'Center' }, readonly: true, relation: { model: 'tenant', display: 'nameAr', importKeys: [] }, filter: true, groupBy: true, list: true, exp: true },
     kind: { type: 'selection', label: { ar: 'النوع', en: 'Kind' }, options: SAAS_INVOICE_KIND_OPTIONS, readonly: true, filter: true, groupBy: true, list: 'optional', exp: true },
     state: { type: 'selection', label: { ar: 'الحالة', en: 'State' }, options: SAAS_INVOICE_STATE_OPTIONS, readonly: true, filter: true, groupBy: true, list: true, exp: true },
-    environment: { type: 'selection', label: { ar: 'بيئة Odoo', en: 'Odoo environment' }, options: ODOO_ENVIRONMENT_OPTIONS, readonly: true, filter: true, groupBy: true, list: 'optional', exp: true },
+    environment: { type: 'selection', label: { ar: 'بيئة mediafish', en: 'mediafish environment' }, options: ODOO_ENVIRONMENT_OPTIONS, readonly: true, filter: true, groupBy: true, list: 'optional', exp: true },
     planId: { type: 'many2one', label: { ar: 'الباقة', en: 'Plan' }, readonly: true, relation: { model: 'saas-plan', display: 'nameAr', importKeys: [] }, filter: true, groupBy: true, list: 'optional', exp: true },
     period: { type: 'selection', label: { ar: 'الفترة', en: 'Period' }, options: SAAS_PERIOD_OPTIONS, readonly: true, filter: true, groupBy: true, list: 'optional', exp: true },
     periodStart: { type: 'date', label: { ar: 'بداية الفترة', en: 'Period start' }, readonly: true, filter: true, sort: true, list: true, exp: true },
@@ -324,11 +324,11 @@ export const saasInvoiceModel: ModelDef = {
     invoiceDate: { type: 'date', label: { ar: 'تاريخ الفاتورة', en: 'Invoice date' }, readonly: true, filter: true, sort: true, list: 'optional', exp: true },
     dueDate: { type: 'date', label: { ar: 'تاريخ الاستحقاق', en: 'Due date' }, readonly: true, filter: true, sort: true, list: true, exp: true },
     paidAt: { type: 'datetime', label: { ar: 'تاريخ السداد', en: 'Paid on' }, readonly: true, filter: true, sort: true, list: 'optional', exp: true },
-    odooName: { type: 'char', label: { ar: 'رقم الفاتورة في Odoo', en: 'Odoo number' }, readonly: true, search: true, list: 'optional', exp: true },
-    odooPaymentState: { type: 'char', label: { ar: 'حالة السداد في Odoo', en: 'Odoo payment state' }, readonly: true, filter: true, list: 'optional' },
+    odooName: { type: 'char', label: { ar: 'رقم الفاتورة في mediafish', en: 'mediafish number' }, readonly: true, search: true, list: 'optional', exp: true },
+    odooPaymentState: { type: 'char', label: { ar: 'حالة السداد في mediafish', en: 'mediafish payment state' }, readonly: true, filter: true, list: 'optional' },
     cancelReason: { type: 'selection', label: { ar: 'سبب الإلغاء', en: 'Cancel reason' }, options: SAAS_INVOICE_CANCEL_REASON_OPTIONS, readonly: true, filter: true, list: 'optional', exp: true },
     reconcileStatus: { type: 'selection', label: { ar: 'المطابقة', en: 'Reconciliation' }, options: RECONCILE_STATUS_OPTIONS, readonly: true, filter: true, list: 'optional' },
-    lastPulledAt: { type: 'datetime', label: { ar: 'آخر تحديث من Odoo', en: 'Last pulled from Odoo' }, readonly: true, list: 'optional' },
+    lastPulledAt: { type: 'datetime', label: { ar: 'آخر تحديث من mediafish', en: 'Last pulled from mediafish' }, readonly: true, list: 'optional' },
     /** cart payments (W2): a mirror invoice's order (empty = an invoice-mode invoice) — the list's order tag */
     orderId: { type: 'many2one', label: { ar: 'الطلب', en: 'Order' }, readonly: true, relation: { model: 'saas-order', display: 'number', importKeys: [] }, filter: true, list: true },
     createdAt: CREATED_AT,
@@ -350,7 +350,7 @@ export const saasPaymentModel: ModelDef = {
   crud: { create: false, update: false, delete: false },
   fields: {
     invoiceId: { type: 'many2one', label: { ar: 'الفاتورة', en: 'Invoice' }, readonly: true, relation: { model: 'saas-invoice', display: 'number', importKeys: [] }, filter: true, list: true, exp: true },
-    odooPaymentRef: { type: 'char', label: { ar: 'مرجع الدفعة في Odoo', en: 'Odoo payment ref' }, readonly: true, search: true, list: true, exp: true },
+    odooPaymentRef: { type: 'char', label: { ar: 'مرجع الدفعة في mediafish', en: 'mediafish payment ref' }, readonly: true, search: true, list: true, exp: true },
     amount: { type: 'money', label: { ar: 'المبلغ', en: 'Amount' }, readonly: true, list: true, exp: true },
     method: { type: 'selection', label: { ar: 'طريقة الدفع', en: 'Method' }, options: SAAS_PAYMENT_METHOD_OPTIONS, readonly: true, filter: true, groupBy: true, list: true, exp: true },
     providerReference: { type: 'char', label: { ar: 'مرجع فوري', en: 'Provider reference' }, readonly: true, search: true, list: 'optional', exp: true },
@@ -373,10 +373,10 @@ export const SAAS_ORDER_STATE_OPTIONS: SelectionOption[] = [
 export const SAAS_ORDER_CANCEL_REASON_OPTIONS: SelectionOption[] = [
   opt('lock', 'إغلاق المركز', 'Center locked'),
   opt('plan_change', 'تغيير الباقة أو الفترة', 'Plan or period change'),
-  opt('env_switch', 'تغيير بيئة Odoo', 'Odoo environment switch'),
+  opt('env_switch', 'تغيير بيئة mediafish', 'mediafish environment switch'),
   opt('admin', 'إجراء إداري', 'Admin action'),
   opt('owner', 'إلغاء من مالك المركز', 'Cancelled by the owner'),
-  opt('odoo', 'من Odoo', 'In Odoo'),
+  opt('odoo', 'من mediafish', 'In mediafish'),
   opt('mode_switch', 'تغيير طريقة الدفع على المنصة', 'Payment mode switch'),
   opt('expired', 'انتهت صلاحيته', 'Expired'),
 ];
@@ -402,7 +402,7 @@ export const saasOrderModel: ModelDef = {
     tenantId: { type: 'many2one', label: { ar: 'المركز', en: 'Center' }, readonly: true, relation: { model: 'tenant', display: 'nameAr', importKeys: [] }, filter: true, groupBy: true, list: true, exp: true },
     kind: { type: 'selection', label: { ar: 'النوع', en: 'Kind' }, options: SAAS_INVOICE_KIND_OPTIONS, readonly: true, filter: true, groupBy: true, list: 'optional', exp: true },
     state: { type: 'selection', label: { ar: 'الحالة', en: 'State' }, options: SAAS_ORDER_STATE_OPTIONS, readonly: true, filter: true, groupBy: true, list: true, exp: true },
-    environment: { type: 'selection', label: { ar: 'بيئة Odoo', en: 'Odoo environment' }, options: ODOO_ENVIRONMENT_OPTIONS, readonly: true, filter: true, groupBy: true, list: 'optional', exp: true },
+    environment: { type: 'selection', label: { ar: 'بيئة mediafish', en: 'mediafish environment' }, options: ODOO_ENVIRONMENT_OPTIONS, readonly: true, filter: true, groupBy: true, list: 'optional', exp: true },
     period: { type: 'selection', label: { ar: 'الفترة', en: 'Period' }, options: SAAS_PERIOD_OPTIONS, readonly: true, filter: true, groupBy: true, list: 'optional', exp: true },
     periodStart: { type: 'date', label: { ar: 'بداية الفترة', en: 'Period start' }, readonly: true, filter: true, sort: true, list: true, exp: true },
     periodEnd: { type: 'date', label: { ar: 'نهاية الفترة', en: 'Period end' }, readonly: true, sort: true, list: true, exp: true },
@@ -414,7 +414,7 @@ export const saasOrderModel: ModelDef = {
     invoiceId: { type: 'many2one', label: { ar: 'الفاتورة', en: 'Invoice' }, readonly: true, relation: { model: 'saas-invoice', display: 'number', importKeys: [] }, list: 'optional', exp: true },
     cancelReason: { type: 'selection', label: { ar: 'سبب الإلغاء', en: 'Cancel reason' }, options: SAAS_ORDER_CANCEL_REASON_OPTIONS, readonly: true, filter: true, list: 'optional', exp: true },
     reconcileStatus: { type: 'selection', label: { ar: 'المطابقة', en: 'Reconciliation' }, options: RECONCILE_STATUS_OPTIONS, readonly: true, filter: true, list: 'optional' },
-    lastPulledAt: { type: 'datetime', label: { ar: 'آخر تحديث من Odoo', en: 'Last pulled from Odoo' }, readonly: true, list: 'optional' },
+    lastPulledAt: { type: 'datetime', label: { ar: 'آخر تحديث من mediafish', en: 'Last pulled from mediafish' }, readonly: true, list: 'optional' },
     createdAt: CREATED_AT,
   },
   filters: [
@@ -634,8 +634,10 @@ export const PLATFORM_AUDIT_ACTION_OPTIONS: SelectionOption[] = [
   opt('billing.invoice.issue', 'إصدار فاتورة اشتراك', 'Subscription invoice issued'),
   opt('settings.updated', 'تعديل إعداد للمنصة', 'Platform setting changed'),
   opt('secret.set', 'تعديل مفتاح سري', 'Secret changed'), opt('ops_alert.acked', 'إغلاق تنبيه', 'Alert acknowledged'),
-  opt('odoo.ping', 'اختبار الاتصال بـ Odoo', 'Odoo connection test'),
+  opt('odoo.ping', 'اختبار الاتصال بـ mediafish', 'mediafish connection test'),
   opt('odoo.test_otp', 'إرسال رمز تجريبي', 'Test code sent'),
+  // written by the server CLI (cli/odoo-credentials.ts), labelled so the console never shows its code
+  opt('odoo.credentials', 'حفظ مفاتيح الاتصال بـ mediafish', 'mediafish keys saved'),
 ];
 
 export const platformAuditModel: ModelDef = {

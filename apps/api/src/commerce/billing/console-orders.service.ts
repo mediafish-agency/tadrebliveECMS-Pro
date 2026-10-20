@@ -53,7 +53,7 @@ const RUN_NOW_MS = 20_000;
 /** reset_payment may take Fawry's cancel + a poll (75 s, SAAS_ORDER_LIMITS.resetTimeoutMs): the console waits less */
 const RESET_NOW_MS = 25_000;
 
-/** «فتح في Odoo»: the order in Odoo's back office (an Odoo login is needed; no token). */
+/** «فتح في mediafish»: the order in Odoo's back office (an Odoo login is needed; no token). */
 export function odooOrderUrl(orderId: number | null): string | null {
   const api = env().ODOO_API_URL;
   if (!orderId || !api) return null;

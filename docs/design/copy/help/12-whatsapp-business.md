@@ -27,7 +27,7 @@ excerpt_en: Step by step: the Meta account, the app, the number and a permanent 
 2. اختر نوع التطبيق «Business»، واربطه بحساب أعمال المركز.
 3. أضف إلى التطبيق منتج «WhatsApp» واضغط «Set up». ينشئ ذلك حساب واتساب للأعمال للمركز، أو اختر حسابه الموجود.
 
-> **تطبيق مخصص للمركز:** استخدم تطبيقًا تنشئه لـ ECMS Pro خاصًا بالمركز، ولا تستخدم تطبيقًا يستعمله نظام آخر بالفعل مثل Odoo: للتطبيق عنوان استقبال واحد، فإذا ضُبط الاستقبال هنا توقف ذلك النظام عن استقبال إشعارات واتساب. ولكل مركز تطبيقه: لا يُقبل تطبيق مربوط بمركز آخر.
+> **تطبيق مخصص للمركز:** استخدم تطبيقًا تنشئه لـ ECMS Pro خاصًا بالمركز، ولا تستخدم تطبيقًا يستعمله نظام آخر بالفعل مثل mediafish: للتطبيق عنوان استقبال واحد، فإذا ضُبط الاستقبال هنا توقف ذلك النظام عن استقبال إشعارات واتساب. ولكل مركز تطبيقه: لا يُقبل تطبيق مربوط بمركز آخر.
 
 ### 2. أضف رقم المركز
 
@@ -128,7 +128,7 @@ Steps 1 to 4 happen in the center’s Meta account, and steps 5 to 10 in ECMS Pr
 2. Choose the app type “Business” and link it to the center’s business account.
 3. Add the “WhatsApp” product to the app and press “Set up”. This creates the center’s WhatsApp Business account, or choose its existing one.
 
-> **An app dedicated to the center:** use an app you create for ECMS Pro, for this center only — never an app another system such as Odoo already uses: an app has one receiving address, so that system would stop receiving its WhatsApp notifications once receiving is set up here. And one app per center: an app connected to another center is refused.
+> **An app dedicated to the center:** use an app you create for ECMS Pro, for this center only — never an app another system such as mediafish already uses: an app has one receiving address, so that system would stop receiving its WhatsApp notifications once receiving is set up here. And one app per center: an app connected to another center is refused.
 
 ### 2. Add the center’s number
 

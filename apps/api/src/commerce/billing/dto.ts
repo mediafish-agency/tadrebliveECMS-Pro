@@ -34,7 +34,7 @@ export function invoiceDto(inv: InvoiceRow, billingUsable: boolean): SaasInvoice
   };
 }
 
-/** «فتح في Odoo»: the move in Odoo's back office (an Odoo login is needed; no token). */
+/** «فتح في mediafish»: the move in Odoo's back office (an Odoo login is needed; no token). */
 export function odooMoveUrl(moveId: number | null): string | null {
   const api = env().ODOO_API_URL;
   if (!moveId || !api) return null;

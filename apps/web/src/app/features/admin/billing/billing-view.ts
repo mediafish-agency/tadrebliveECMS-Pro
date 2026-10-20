@@ -5,7 +5,8 @@
  * again; this only keeps the console from offering what would be refused. Unit-tested in billing-view.spec.ts.
  */
 import {
-  SAAS_ADMIN_INVOICE_ACTIONS, SAAS_ADMIN_ORDER_ACTIONS, SAAS_LATE_APPLY_BLOCKS, SAAS_MODE_SWITCH_ERROR, SAAS_MODE_SWITCH_REFUSALS, SAAS_READINESS_KEYS, addDays,
+  SAAS_ADMIN_INVOICE_ACTIONS, SAAS_ADMIN_ORDER_ACTIONS, SAAS_LATE_APPLY_BLOCKS, SAAS_MODE_SWITCH_ERROR, SAAS_MODE_SWITCH_REFUSALS, SAAS_ORDER_RECONCILE_FINDINGS,
+  SAAS_READINESS_KEYS, SAAS_RECONCILE_MISMATCHES, addDays,
   type ApiError, type SaasAdminInvoiceAction, type SaasAdminOrderAction, type SaasAgingBucket, type SaasBillingReadiness, type SaasInvoiceAdminDto,
   type SaasLateApplyBlock, type SaasModeSwitchRefusal, type SaasOrderAdminDto, type SaasReadinessKey, type SaasRevenueRow,
 } from '@ecms/shared';
@@ -101,6 +102,22 @@ export const isLateApplyBlock = (x: unknown): x is SaasLateApplyBlock => (SAAS_L
  */
 export const attemptStatusKey = (status: string | null): string | null =>
   status && /^[a-z0-9_]{1,40}$/.test(status) ? `platform.billing.orders.statuses.${status}` : null;
+
+/**
+ * A billing event's outcome in words when it names a reconciliation finding (`missing_in_odoo` after a pull,
+ * `<finding>` / `<finding>:fixed` from the nightly reconciliation): the reconciliation page's own words
+ * (platform.billing.reconcile.kinds / orderKinds), the document's kind first. Other outcomes are technical codes, shown
+ * as they are.
+ */
+export function eventOutcomeText(outcome: string, doc: 'invoice' | 'order'): { key: string; fixed: boolean } | null {
+  const m = /^([a-z_]+)(:fixed)?$/.exec(outcome);
+  const code = m?.[1] ?? '';
+  const inInvoice = (SAAS_RECONCILE_MISMATCHES as readonly string[]).includes(code);
+  const inOrder = (SAAS_ORDER_RECONCILE_FINDINGS as readonly string[]).includes(code);
+  if (!inInvoice && !inOrder) return null;
+  const group = inOrder && (doc === 'order' || !inInvoice) ? 'orderKinds' : 'kinds';
+  return { key: `platform.billing.reconcile.${group}.${code}`, fixed: !!m?.[2] };
+}
 
 /* ------------------------------------------------------------------ the billing.mode switch (cart payments, W2) */
 

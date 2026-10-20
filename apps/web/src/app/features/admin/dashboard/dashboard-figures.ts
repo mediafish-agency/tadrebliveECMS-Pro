@@ -4,7 +4,7 @@
  * served yet. Unit-tested in dashboard-figures.spec.ts.
  */
 import {
-  LEAD_STATUSES, PLATFORM_FUNNEL_STEPS, PLATFORM_KPI_KEYS,
+  LEAD_STATUSES, PLATFORM_FUNNEL_STEPS, PLATFORM_KPI_KEYS, SAAS_ORDER_RECONCILE_FINDINGS, SAAS_RECONCILE_MISMATCHES,
   type LeadStatus, type OpsAlertSeverityLevel, type PlatformAlertItem, type PlatformDashboardDto, type PlatformFunnelStep,
   type PlatformKpi, type PlatformKpiKey, type PlatformKpiUnit, type PlatformMetricsDay,
 } from '@ecms/shared';
@@ -218,19 +218,43 @@ const SLUG_SUBJECT_KINDS: ReadonlySet<string> = new Set(['provisioning_failed', 
 const OTP_PURPOSE_SUBJECTS: ReadonlySet<string> = new Set(['signup', 'find_center', 'portal_login']);
 
 /**
- * How an alert's subject reads: `t:<id>` → «المركز رقم 9», an OTP purpose → its name, the Odoo error of an
- * `otp_failure_rate` (`odoo:<code>`) → what the code means, a failed purge's `platform` scope → «موقع المنصة», a failed
- * scheduled publish (`page:<id>` / `post:<id>`) → «الصفحة رقم 4»; anything else (a slug, an unknown code) as it is,
- * left to right.
+ * The words of a billing finding an alert's subject opens with (`billing_reconcile`: `<finding>:<number>`): the
+ * reconciliation page's own (platform.billing.reconcile.kinds / orderKinds), so the finding's code never shows.
  */
-export function alertSubjectText(subject: string, kind?: string): { key: string; params: Record<string, unknown> } | null {
+function findingKey(code: string): string | null {
+  if ((SAAS_RECONCILE_MISMATCHES as readonly string[]).includes(code)) return `platform.billing.reconcile.kinds.${code}`;
+  if ((SAAS_ORDER_RECONCILE_FINDINGS as readonly string[]).includes(code) || code === 'odoo_open_ecms_void') {
+    return `platform.billing.reconcile.orderKinds.${code}`;
+  }
+  return null;
+}
+
+/** How an alert's subject reads: a text (i18n key + params) and, after it, a reference shown as it is (left to right). */
+export interface AlertSubjectText {
+  key: string;
+  params: Record<string, unknown>;
+  /** a document number or a code, after the text */
+  ref?: string;
+}
+
+/**
+ * How an alert's subject reads: `t:<id>` → «المركز رقم 9», an OTP purpose → its name, the billing system's error of an
+ * `otp_failure_rate` (`odoo:<code>`) → what the code means (an unknown code after «خطأ من mediafish»), a billing
+ * finding (`<finding>:<number>`) → its words and the number, a failed purge's `platform` scope → «موقع المنصة», a
+ * failed scheduled publish (`page:<id>` / `post:<id>`) → «الصفحة رقم 4»; anything else (a slug, an unknown code) as
+ * it is, left to right.
+ */
+export function alertSubjectText(subject: string, kind?: string): AlertSubjectText | null {
   const t = /^t:(\d+)$/.exec(subject);
   if (t) return { key: 'platform.alerts.center', params: { id: t[1] } };
   const odoo = /^odoo:(.+)$/.exec(subject);
   if (odoo) {
     const key = odooCodeKey(odoo[1]);
-    return key ? { key, params: {} } : null;
+    return key ? { key, params: {} } : { key: 'platform.alerts.subjects.odoo', params: {}, ref: odoo[1] };
   }
+  const finding = kind === 'billing_reconcile' ? /^([a-z_]+):(.+)$/.exec(subject) : null;
+  const fKey = finding ? findingKey(finding[1]!) : null;
+  if (fKey) return { key: fKey, params: {}, ref: finding![2] };
   if (kind === 'purge_failed' && subject === 'platform') return { key: 'platform.alerts.subjects.platform', params: {} };
   const cms = kind === 'cms_publish_failed' ? /^(page|post):(\d+)$/.exec(subject) : null;
   if (cms) return { key: `platform.alerts.subjects.${cms[1]}`, params: { id: cms[2] } };
@@ -239,7 +263,7 @@ export function alertSubjectText(subject: string, kind?: string): { key: string;
 
 /**
  * Where an alert's subject leads: `t:<id>` (a subscription's shadow move) → that center's page; a center slug → the
- * centers list searched for it; anything else (an OTP purpose, an Odoo error) → nowhere.
+ * centers list searched for it; anything else (an OTP purpose, a billing error or finding) → nowhere.
  */
 export function alertSubjectLink(a: Pick<PlatformAlertItem, 'kind' | 'subject'>): { link: string; query: Record<string, string> | null } | null {
   const t = /^t:(\d+)$/.exec(a.subject);

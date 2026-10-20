@@ -97,7 +97,7 @@ only.
 | chip.myfawry | تطبيق myFawry | The myFawry app |
 | note | لا نحفظ بيانات بطاقتك، ولا نخصم أي مبلغ تلقائيًا. تصلك فاتورة التجديد قبل نهاية المدة ومعها رابط الدفع. | We never store your card details or charge you automatically. The renewal invoice reaches you before the period ends, with a payment link. |
 
-The four methods are those of Odoo's pay page with Fawry (`docs/BILLING.md` §1: Fawry card, Pay at Fawry, wallet,
+The four methods are those of the mediafish pay page with Fawry (`docs/BILLING.md` §1: Fawry card, Pay at Fawry, wallet,
 myFawry).
 
 ## «اشتراك المركز» mock screen (`mock-screen`, `subscription`, laptop)

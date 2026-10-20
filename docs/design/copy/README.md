@@ -64,7 +64,7 @@ page's file (`home.md`, `pricing.md`, `signup.md`).
   (Phase 3), the student and guardian portal (Phase 4), WhatsApp Business and WhatsApp chats (Phase 5) and paying
   online with Fawry (Phase 2) are live, and the new ones carry «جديد» / “New”.
 - **Both signup modes stay true.** Production runs in **assisted** mode (no code, the trial starts after an admin
-  approves) until the live Odoo OTP bridge exists (`docs/SAAS-DESIGN.md` decision 9). Shared texts are written to be
+  approves) until the live mediafish OTP bridge exists (`docs/SAAS-DESIGN.md` decision 9). Shared texts are written to be
   true in both modes («دون بيانات دفع», not «برقم المحمول فقط» or «في دقيقتين»); where a text only fits instant mode
   (home step 1, the signup subhead) the deck gives the assisted variant next to it, and the owner publishes the one
   that matches the mode. The help article «إنشاء حسابك» explains both.

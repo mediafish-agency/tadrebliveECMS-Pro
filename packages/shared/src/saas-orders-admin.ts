@@ -66,7 +66,7 @@ export interface SaasOrderAdminDto {
   reconcileStatus: SaasReconcileStatus | null;
   /** `system` | `owner:<userId>` | `admin:<id>` */
   createdBy: string;
-  /** «فتح في Odoo»: the order in Odoo's back office (an Odoo login is needed; no token), null before create_order */
+  /** «فتح في mediafish»: the order in Odoo's back office (an Odoo login is needed; no token), null before create_order */
   odooUrl: string | null;
 }
 

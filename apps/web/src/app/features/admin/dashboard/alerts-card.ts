@@ -50,10 +50,10 @@ const SEVERITY_ICON: Record<string, string> = { critical: 'siren', warning: 'tri
                     @let text = subjectText(a.subject, a.kind);
                     @if (centerLink(a); as to) {
                       <a class="subject" [routerLink]="to.link" [queryParams]="to.query">
-                        @if (text) { {{ text.key | transloco: text.params }} } @else { <bdi dir="ltr">{{ a.subject }}</bdi> }
+                        @if (text) { {{ text.key | transloco: text.params }}@if (text.ref) { · <bdi dir="ltr">{{ text.ref }}</bdi> } } @else { <bdi dir="ltr">{{ a.subject }}</bdi> }
                       </a>
                     } @else if (text) {
-                      <span class="subject">{{ text.key | transloco: text.params }}</span>
+                      <span class="subject">{{ text.key | transloco: text.params }}@if (text.ref) { · <bdi dir="ltr">{{ text.ref }}</bdi> }</span>
                     } @else { <bdi class="subject" dir="ltr">{{ a.subject }}</bdi> }
                   }
                   <span>{{ 'platform.alerts.lastAt' | transloco }} {{ a.lastAt | appDate: 'datetime' }}</span>

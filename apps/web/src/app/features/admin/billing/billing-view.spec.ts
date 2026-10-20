@@ -4,8 +4,8 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { PLATFORM_ROLES, platformPermsFor, type SaasBillingReadiness, type SaasInvoiceAdminDto, type SaasOrderAdminDto } from '@ecms/shared';
 import { PLATFORM_MENU, platformNavCan, visibleMenu } from '../../../core/layout/menu';
 import {
-  AGING_TONE, attemptStatusKey, barPct, billingAdminErrorKey, cartReadiness, creditAmountError, creditCapped, creditCeiling, defaultRevenueRange, invoiceActions,
-  modeSwitchRefusal, orderActions, readinessBlockers, readinessFailed, readinessRows, shiftMonth,
+  AGING_TONE, attemptStatusKey, barPct, billingAdminErrorKey, cartReadiness, creditAmountError, creditCapped, creditCeiling, defaultRevenueRange, eventOutcomeText,
+  invoiceActions, modeSwitchRefusal, orderActions, readinessBlockers, readinessFailed, readinessRows, shiftMonth,
 } from './billing-view';
 import { BILLING_NAV } from './billing-layout';
 
@@ -238,6 +238,16 @@ describe('cart payments: mirror invoices and the order actions', () => {
     expect(cartReadiness(ready(false))).toEqual({ known: true, ready: false, failed: ['cart_api'] });
     expect(attemptStatusKey('awaiting_offline_payment')).toBe('platform.billing.orders.statuses.awaiting_offline_payment');
     expect(attemptStatusKey('x y')).toBeNull();
+  });
+
+  it('an event outcome that names a reconciliation finding reads in words; other outcomes stay codes', () => {
+    expect(eventOutcomeText('missing_in_odoo', 'invoice')).toEqual({ key: 'platform.billing.reconcile.kinds.missing_in_odoo', fixed: false });
+    expect(eventOutcomeText('missing_in_odoo', 'order')).toEqual({ key: 'platform.billing.reconcile.orderKinds.missing_in_odoo', fixed: false });
+    expect(eventOutcomeText('odoo_paid_ecms_open:fixed', 'invoice')).toEqual({ key: 'platform.billing.reconcile.kinds.odoo_paid_ecms_open', fixed: true });
+    expect(eventOutcomeText('order_void_in_odoo:fixed', 'order')).toEqual({ key: 'platform.billing.reconcile.orderKinds.order_void_in_odoo', fixed: true });
+    // an order finding on the mirror invoice's timeline still has its words
+    expect(eventOutcomeText('unbooked', 'invoice')).toEqual({ key: 'platform.billing.reconcile.orderKinds.unbooked', fixed: false });
+    for (const o of ['queued', 'dry_run', 'failed:timeout', 'missing_in_odoo:x', 'test->production:2']) expect(eventOutcomeText(o, 'invoice'), o).toBeNull();
   });
 
   it('«الطلبات» is a billing screen of its own', () => {
