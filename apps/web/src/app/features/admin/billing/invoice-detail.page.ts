@@ -20,7 +20,7 @@ import { ADMIN_TID } from '../admin-tid';
 import { PLATFORM_SCOPE } from '../platform-api';
 import { PlatformAccess } from '../platform-access';
 import { BillingApi } from './billing-api';
-import { invoiceActions, type InvoiceActionOption } from './billing-view';
+import { eventOutcomeText, invoiceActions, type InvoiceActionOption } from './billing-view';
 import { InvoiceActionDialog, type InvoiceActionData } from './invoice-action.dialog';
 
 type Load = 'loading' | 'ready' | 'missing' | 'error';
@@ -30,7 +30,7 @@ const OP_TONE: Record<string, string> = { pending: 'info', in_flight: 'info', in
 
 /**
  * /admin/m/saas-invoice/:id — one subscription invoice in the console (FORM_OVERRIDES['saas-invoice']; GET
- * API.platform.billing.invoice, `saas-invoice:read`): the invoice and its Odoo mirror (VAT split), «فتح في Odoo» (the
+ * API.platform.billing.invoice, `saas-invoice:read`): the invoice and its Odoo mirror (VAT split), «فتح في mediafish» (the
  * back-office move; never a pay or PDF link), the payments Odoo reported, the billing events (doorbells, pulls, admin
  * actions) and the outbox ops, and — for `saas-invoice:manage` — the actions «مزامنة»، «تحديث رابط الدفع»، «إلغاء الرقم
  * المرجعي»، «إلغاء الفاتورة»، «إشعار دائن», each with a required reason (InvoiceActionDialog). OWNER: W4.
@@ -164,7 +164,11 @@ const OP_TONE: Record<string, string> = { pending: 'info', in_flight: 'info', in
                       <li [attr.data-source]="e.source">
                         <span class="ev-src">{{ 'platform.billing.sources.' + e.source | transloco }}</span>
                         <bdi dir="ltr" class="mono ev-type">{{ e.type }}</bdi>
-                        @if (e.outcome) { <bdi dir="ltr" class="mono ev-out">{{ e.outcome }}</bdi> }
+                        @if (e.outcome) {
+                          @if (outcomeText(e.outcome); as o) {
+                            <span class="ev-out">{{ o.key | transloco }}@if (o.fixed) { · {{ 'platform.billing.reconcile.fixed' | transloco }} }</span>
+                          } @else { <bdi dir="ltr" class="mono ev-out">{{ e.outcome }}</bdi> }
+                        }
                         @if (e.signatureOk === false) { <span tuiBadge tuiStatus appearance="negative" size="s">{{ 'platform.billing.detail.badSignature' | transloco }}</span> }
                         <span class="ev-at">{{ e.receivedAt | appDate: 'datetime' }}</span>
                       </li>
@@ -326,6 +330,11 @@ export class InvoiceDetailPage {
   protected actorText(a: string): string {
     const kind = /^(owner|admin):/.exec(a)?.[1] ?? (a === 'system' ? 'system' : null);
     return kind ? this.i18n.t(`platform.billing.actors.${kind}`) : a;
+  }
+
+  /** an event outcome that names a reconciliation finding, in words (billing-view.ts eventOutcomeText) */
+  protected outcomeText(outcome: string): { key: string; fixed: boolean } | null {
+    return eventOutcomeText(outcome, 'invoice');
   }
 
   protected opTone(s: string): string {

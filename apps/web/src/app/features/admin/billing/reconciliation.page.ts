@@ -18,7 +18,7 @@ const WINDOWS = [1, 7, 35] as const;
 export const CLEAN_NIGHTS_GATE = 7;
 
 /**
- * /admin/billing/reconciliation «المطابقة مع Odoo» (GET API.platform.billing.reconciliation?days; `saas-invoice:read`): the
+ * /admin/billing/reconciliation «المطابقة مع mediafish» (GET API.platform.billing.reconciliation?days; `saas-invoice:read`): the
  * nightly run (03:00 Cairo) — when it last ran and whether it was clean, the consecutive clean nights against the
  * gate of 7 (the enforcement's shadow → on), how many invoices it compared, and every finding of the window with what
  * ECMS did (only «Odoo paid, ECMS open» is fixed automatically; the rest is an alert to handle, docs/BILLING.md §6).
@@ -74,7 +74,7 @@ export const CLEAN_NIGHTS_GATE = 7;
               <table class="simple">
                 <thead><tr>
                   <th scope="col">{{ 'platform.billing.cols.document' | transloco }}</th><th scope="col">{{ 'platform.billing.cols.finding' | transloco }}</th>
-                  <th scope="col">{{ 'platform.billing.cols.ecms' | transloco }}</th><th scope="col">Odoo</th>
+                  <th scope="col">{{ 'platform.billing.cols.ecms' | transloco }}</th><th scope="col">{{ 'platform.billing.cols.odoo' | transloco }}</th>
                   <th scope="col">{{ 'platform.billing.cols.handled' | transloco }}</th><th scope="col">{{ 'platform.billing.cols.detected' | transloco }}</th>
                 </tr></thead>
                 <tbody>

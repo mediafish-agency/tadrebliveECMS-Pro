@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PLATFORM_KPI_KEYS, type PlatformAlertItem, type PlatformKpi } from '@ecms/shared';
+import { PLATFORM_KPI_KEYS, SAAS_ORDER_RECONCILE_FINDINGS, SAAS_RECONCILE_MISMATCHES, type PlatformAlertItem, type PlatformKpi } from '@ecms/shared';
 import { decodeJson } from '../../../engine/domain/url-state';
 import {
   KPI_GROUPS, KPI_META, KPI_SECOND_LINE, addDays, alertFromRecord, alertSubjectLink, alertSubjectText, fallbackDashboard, funnelRows, kpiByKey, kpiDelta,
@@ -120,10 +120,9 @@ describe('alerts', () => {
     expect(alertSubjectText('t:9')).toEqual({ key: 'platform.alerts.center', params: { id: '9' } });
     expect(alertSubjectText('find_center')).toEqual({ key: 'platform.alerts.purposes.find_center', params: {} });
     expect(alertSubjectText('admin')).toBeNull();
-    expect(alertSubjectText('odoo:something_new')).toBeNull();
   });
 
-  it('the subjects the API raises read in words: an Odoo error, the platform site, a scheduled page or post', () => {
+  it('the subjects the API raises read in words: a billing system error, the platform site, a scheduled page or post', () => {
     expect(alertSubjectText('odoo:timeout', 'otp_failure_rate')).toEqual({ key: 'platform.settings.odoo.errors.timeout', params: {} });
     expect(alertSubjectText('platform', 'purge_failed')).toEqual({ key: 'platform.alerts.subjects.platform', params: {} });
     // a center whose slug happens to be «platform» is not the platform site
@@ -131,6 +130,37 @@ describe('alerts', () => {
     expect(alertSubjectText('page:4', 'cms_publish_failed')).toEqual({ key: 'platform.alerts.subjects.page', params: { id: '4' } });
     expect(alertSubjectText('post:12', 'cms_publish_failed')).toEqual({ key: 'platform.alerts.subjects.post', params: { id: '12' } });
     expect(alertSubjectText('page:4', 'purge_failed')).toBeNull();
+  });
+
+  it('a billing system code never shows alone: an unknown error after its label, a finding in words and its number', () => {
+    expect(alertSubjectText('odoo:something_new')).toEqual({ key: 'platform.alerts.subjects.odoo', params: {}, ref: 'something_new' });
+    expect(alertSubjectText('missing_in_odoo:INV-2026-0003', 'billing_reconcile'))
+      .toEqual({ key: 'platform.billing.reconcile.kinds.missing_in_odoo', params: {}, ref: 'INV-2026-0003' });
+    expect(alertSubjectText('ecms_paid_odoo_unpaid:INV-2026-0004', 'billing_reconcile'))
+      .toEqual({ key: 'platform.billing.reconcile.kinds.ecms_paid_odoo_unpaid', params: {}, ref: 'INV-2026-0004' });
+    expect(alertSubjectText('order_void_in_odoo:ORD-2026-0001', 'billing_reconcile'))
+      .toEqual({ key: 'platform.billing.reconcile.orderKinds.order_void_in_odoo', params: {}, ref: 'ORD-2026-0001' });
+    expect(alertSubjectText('odoo_open_ecms_void:ORD-2026-0002', 'billing_reconcile'))
+      .toEqual({ key: 'platform.billing.reconcile.orderKinds.odoo_open_ecms_void', params: {}, ref: 'ORD-2026-0002' });
+    // only billing_reconcile subjects are findings; an unknown head stays as it is
+    expect(alertSubjectText('missing_in_odoo:INV-2026-0003', 'billing_paused')).toBeNull();
+    expect(alertSubjectText('order_open_unknown:7', 'billing_reconcile')).toBeNull();
+  });
+
+  it('every key a subject can read as exists in both languages', async () => {
+    const { readFileSync } = await import('node:fs');
+    const keys = [
+      'platform.alerts.subjects.odoo',
+      ...SAAS_RECONCILE_MISMATCHES.map((k) => `platform.billing.reconcile.kinds.${k}`),
+      ...[...SAAS_ORDER_RECONCILE_FINDINGS, 'odoo_open_ecms_void'].map((k) => `platform.billing.reconcile.orderKinds.${k}`),
+    ];
+    for (const lang of ['ar', 'en']) {
+      const texts = JSON.parse(readFileSync(new URL(`../../../../../public/i18n/platform/${lang}.json`, import.meta.url), 'utf8')) as unknown;
+      for (const k of keys) {
+        const v = k.split('.').slice(1).reduce<unknown>((o, p) => (o as Record<string, unknown> | undefined)?.[p], texts);
+        expect(v, `${lang}: ${k}`).toEqual(expect.any(String));
+      }
+    }
   });
 
   it('a subject links to its center: t:<id> → the center page, a slug → the centers list searched for it', () => {

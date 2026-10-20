@@ -123,7 +123,8 @@
     "subjects": {
       "platform": "The platform site",
       "page": "Page #{{id}}",
-      "post": "Post #{{id}}"
+      "post": "Post #{{id}}",
+      "odoo": "A mediafish error"
     },
     "more": "More open alerts: {{n}}"
   },
@@ -939,6 +940,7 @@
       "subscription": "Subscription",
       "finding": "Finding",
       "ecms": "In ECMS",
+      "odoo": "In mediafish",
       "handled": "Handling",
       "detected": "Detected",
       "document": "Invoice or order"
@@ -1096,7 +1098,8 @@
         "amount_mismatch": "Amount differs",
         "missing_in_odoo": "Missing in mediafish",
         "paid_after_void": "Paid after the order was cancelled",
-        "unbooked": "Paid, not booked in mediafish yet"
+        "unbooked": "Paid, not booked in mediafish yet",
+        "odoo_open_ecms_void": "Open in mediafish, cancelled in ECMS"
       }
     },
     "readiness": {

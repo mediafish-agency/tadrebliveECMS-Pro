@@ -123,7 +123,8 @@
     "subjects": {
       "platform": "موقع المنصة",
       "page": "الصفحة رقم {{id}}",
-      "post": "المقال رقم {{id}}"
+      "post": "المقال رقم {{id}}",
+      "odoo": "خطأ من mediafish"
     },
     "more": "تنبيهات أخرى مفتوحة: {{n}}"
   },
@@ -939,6 +940,7 @@
       "subscription": "اشتراك المركز",
       "finding": "الملاحظة",
       "ecms": "في ECMS",
+      "odoo": "في mediafish",
       "handled": "المعالجة",
       "detected": "تاريخ الرصد",
       "document": "الفاتورة أو الطلب"
@@ -1096,7 +1098,8 @@
         "amount_mismatch": "المبلغ مختلف",
         "missing_in_odoo": "غير موجود في mediafish",
         "paid_after_void": "سداد بعد إلغاء الطلب",
-        "unbooked": "سداد لم يُقيَّد بعد في mediafish"
+        "unbooked": "سداد لم يُقيَّد بعد في mediafish",
+        "odoo_open_ecms_void": "قائم في mediafish وملغى في ECMS"
       }
     },
     "readiness": {

@@ -21,7 +21,7 @@ import { ADMIN_TID } from '../admin-tid';
 import { PLATFORM_SCOPE } from '../platform-api';
 import { PlatformAccess } from '../platform-access';
 import { BillingApi } from './billing-api';
-import { attemptStatusKey, orderActions, type OrderActionOption } from './billing-view';
+import { attemptStatusKey, eventOutcomeText, orderActions, type OrderActionOption } from './billing-view';
 import { OrderActionDialog, type OrderActionData } from './order-action.dialog';
 
 type Load = 'loading' | 'ready' | 'missing' | 'error';
@@ -35,7 +35,7 @@ const ATTEMPT_TONE: Record<string, string> = { starting: 'info', draft: 'info', 
  * /admin/m/saas-order/:id — one subscription ORDER in the console (cart payments, W2; FORM_OVERRIDES['saas-order']; GET
  * API.platform.billing.order, `saas-order:read`): the order (amount VAT included, period, due date, who offered it, when it
  * was shown, when the payment started), its current payment attempt and the timeline of every attempt (method, Fawry's
- * fixed status codes — never card data), the Odoo mirror (its order, state and VAT split; «فتح في Odoo» in the back
+ * fixed status codes — never card data), the Odoo mirror (its order, state and VAT split; «فتح في mediafish» in the back
  * office), the mirror invoice once paid, the payments, the billing events and the outbox ops, and — for
  * `saas-invoice:manage` — the actions «مزامنة»، «إلغاء محاولة الدفع»، «إلغاء الطلب» and, for money that arrived after a
  * void, «تطبيق دفعة متأخرة», each with a required reason (OrderActionDialog). OWNER: W2.
@@ -200,7 +200,11 @@ const ATTEMPT_TONE: Record<string, string> = { starting: 'info', draft: 'info', 
                       <li [attr.data-source]="e.source">
                         <span class="ev-src">{{ 'platform.billing.sources.' + e.source | transloco }}</span>
                         <bdi dir="ltr" class="mono ev-type">{{ e.type }}</bdi>
-                        @if (e.outcome) { <bdi dir="ltr" class="mono ev-out">{{ e.outcome }}</bdi> }
+                        @if (e.outcome) {
+                          @if (outcomeText(e.outcome); as o) {
+                            <span class="ev-out">{{ o.key | transloco }}@if (o.fixed) { · {{ 'platform.billing.reconcile.fixed' | transloco }} }</span>
+                          } @else { <bdi dir="ltr" class="mono ev-out">{{ e.outcome }}</bdi> }
+                        }
                         @if (e.signatureOk === false) { <span tuiBadge tuiStatus appearance="negative" size="s">{{ 'platform.billing.detail.badSignature' | transloco }}</span> }
                         <span class="ev-at">{{ e.receivedAt | appDate: 'datetime' }}</span>
                       </li>
@@ -374,6 +378,11 @@ export class OrderDetailPage {
   protected actorText(a: string): string {
     const kind = /^(owner|admin):/.exec(a)?.[1] ?? (a === 'system' ? 'system' : null);
     return kind ? this.i18n.t(`platform.billing.actors.${kind}`) : a;
+  }
+
+  /** an event outcome that names a reconciliation finding, in words (billing-view.ts eventOutcomeText) */
+  protected outcomeText(outcome: string): { key: string; fixed: boolean } | null {
+    return eventOutcomeText(outcome, 'order');
   }
 
   protected opTone(s: string): string {
