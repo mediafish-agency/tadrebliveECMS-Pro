@@ -83,6 +83,11 @@ export class HandoffNotice {
  * (POST API.saas.handoff, `X-ECMS: 1` + the browser's Origin) and the owner lands on their home page. When that fails
  * (expired, already used), the form stays with the mobile number prefilled. `?phone=` prefills it too (any link that
  * knows the owner's number); only a valid Egyptian mobile is ever put in the field.
+ *
+ * «نسيت كلمة المرور؟» (a center host): a link to /forgot-password (forgot-password.page.ts — the owner's reset with a
+ * code to their own mobile; a number already typed here goes along as `?phone=`) and the staff line «إن لم تكن مالك
+ * المركز فاطلب كلمة مرور جديدة من إدارة المركز.». Back from a reset (`?reset=1&phone=`) the page says «تم تغيير كلمة
+ * المرور…» with the number filled in. The platform console keeps its CLI line.
  */
 @Component({
   selector: 'ecms-login-page',

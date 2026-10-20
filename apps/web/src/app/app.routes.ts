@@ -41,7 +41,7 @@ export const routes: Routes = [
   // «نسيت كلمة المرور؟» of a center OWNER (a one-time code to the owner's own mobile, then a new password): center hosts
   // only, signed out only; above the paywall block, so a locked center's owner reaches it too
   {
-    path: 'forgot-password', canMatch: [centerHostOnly], canActivate: [guestGuard],
+    path: 'forgot-password', canMatch: [centerHostOnly], canActivate: [consoleOnly, guestGuard],
     loadComponent: () => import('./features/auth/forgot-password.page').then((m) => m.ForgotPasswordPage),
   },
   // Public «تطبيق الكمبيوتر» page on every host (platform and centers), signed in or not: reads /downloads/manifest.json.
