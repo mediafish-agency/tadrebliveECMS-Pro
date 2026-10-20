@@ -20,12 +20,18 @@
  *  - refresh()        «تحديث حالة الدفع» / the return page `?inv=`: a pull now (at most once per 10 s per invoice), then
  *                     the invoice and the subscription as they are;
  *  - cancelReference() «إلغاء الرقم المرجعي»: cancel_pending_reference (the n-th of the invoice), sent now.
+ *
+ * Cart payments (billing.mode = cart; B2): view() also answers `mode`, the live ORDER (`openOrder`, shown = an offer:
+ * `offered_at`) and `cart` (whether «الاستمرار إلى الدفع» is offered: the checkout's blocks, then `invoice_open` for an
+ * invoice-mode invoice still open and `order_open` for a renewal order or a payment in progress; get_config.cart's
+ * methods). In invoice mode those are `'invoice'`, null, null and NOTHING else changes (no order is even read).
+ * cartContext() is what the order endpoints (orders/order-payment.service.ts) check against.
  */
 import { Injectable } from '@nestjs/common';
 import {
   SAAS_BILLING_LIMITS, SAAS_PAYMENT_METHODS, cairoToday,
   type SaasBillingDetails, type SaasCancelReferenceResponse, type SaasCenterBillingView, type SaasCheckoutBlock, type SaasCheckoutResponse,
-  type SaasInvoiceRefreshResponse, type SaasPayResponse, type SaasPaymentMethod, type SaasPeriod,
+  type SaasInvoiceRefreshResponse, type SaasPayResponse, type SaasPaymentMethod, type SaasPeriod, type SaasBillingMode,
 } from '@ecms/shared';
 import { and, eq, sql, type SQL } from 'drizzle-orm';
 import { env } from '../../config/env.js';
@@ -45,6 +51,8 @@ import { customerOf, detailsDto, saveCustomer, type CustomerInput } from './cust
 import { currentBillingEnv, tenantAllowedIn } from './deployment.js';
 import { ringDoorbell } from './doorbell.js';
 import { activePending, invoiceDto } from './dto.js';
+import { orderDto } from './orders/order-dto.js';
+import { attemptLive, orderPaymentInProgress, ordersWhere, type OrderRow } from './orders/order-rows.js';
 import { billingError } from './errors.js';
 import { SaasInvoiceIssuerService } from './issuer.js';
 import { cancelReferenceOpKey } from './keys.js';
@@ -64,6 +72,16 @@ interface Context {
   /** an existing invoice may be paid (billing on, no kill switch, the test allowlist): «الدفع الآن» may be offered */
   usable: boolean;
   open: InvoiceRow | null;
+  /** `platform_settings.billing.mode` */
+  mode: SaasBillingMode;
+}
+
+/** The cart's view of a center (cart mode): the checkout's blocks, then the open invoice / the live order. */
+export interface CartContext extends Context {
+  /** the first reason «الاستمرار إلى الدفع» is not offered, null when it is */
+  cartBlockedBy: SaasCheckoutBlock | null;
+  /** the live order (draft / awaiting payment / pending) of this environment, if any */
+  live: OrderRow | null;
 }
 
 @Injectable()
@@ -98,7 +116,37 @@ export class CenterBillingService {
       openInvoice: c.open ? invoiceDto(c.open, c.usable) : null,
       invoices: invoices.map((i) => invoiceDto(i, c.usable)),
       payMethods: this.payMethods(),
+      // cart payments: invoice mode answers exactly what it did, plus these three
+      ...(c.mode === 'cart' ? await this.cartPart(tenantId, now) : { mode: 'invoice' as const, openOrder: null, cart: null }),
     };
+  }
+
+  /** The view's cart part (cart mode): the live order (shown = offered) and whether a new payment may start. */
+  private async cartPart(tenantId: number, now: Date): Promise<Pick<SaasCenterBillingView, 'mode' | 'openOrder' | 'cart'>> {
+    const c = await this.cartContext(tenantId);
+    if (c.live && c.usable && c.live.state === 'awaiting_payment' && !c.live.offeredAt) {
+      // the owner sees the order with «متابعة»: a way to pay was offered (RESTRICT_OK, B3)
+      await platformDb().execute(sql`update billing_orders set offered_at = ${now} where id = ${c.live.id} and offered_at is null`);
+    }
+    const methods = this.odoo.cachedConfig()?.cart?.methods ?? [];
+    return {
+      mode: 'cart',
+      openOrder: c.live ? orderDto(c.live, c.usable, null, now.getTime()) : null,
+      cart: { available: c.cartBlockedBy === null, blockedBy: c.cartBlockedBy, methods },
+    };
+  }
+
+  /** The center's cart context (see CartContext): the order endpoints check against it. */
+  async cartContext(tenantId: number, conn: PlatformConn = platformDb()): Promise<CartContext> {
+    const c = await this.context(tenantId, conn);
+    const [live] = await ordersWhere(conn, sql`tenant_id = ${tenantId} and environment = ${currentBillingEnv()} and state in ('draft', 'awaiting_payment', 'pending')`, 1);
+    const checks: [SaasCheckoutBlock, boolean][] = [
+      ['invoice_open', !!c.open],
+      ['order_open', !!live && (live.kind === 'renewal' || attemptLive(live.attempt) || orderPaymentInProgress(live))],
+    ];
+    // the checkout's own blocks first (billing off … details), never its invoice_open: an open invoice is ours to name
+    const base = c.blockedBy === 'invoice_open' ? null : c.blockedBy;
+    return { ...c, live: live ?? null, cartBlockedBy: base ?? checks.find(([, b]) => b)?.[0] ?? null };
   }
 
   /** The methods Odoo offers in this environment (get_config, cached; empty while unknown). */
@@ -135,7 +183,7 @@ export class CenterBillingService {
     const blockedBy = checks.find(([, b]) => b)?.[0] ?? null;
     // paying an invoice that already exists needs billing on and the allowlist — not a fresh ping (that gates new ones)
     const usable = billing.enabled && !env_kill() && allowed;
-    return { sub, plan, prices, blockedBy, usable, open: open ?? null };
+    return { sub, plan, prices, blockedBy, usable, open: open ?? null, mode: billing.mode };
   }
 
   /* ------------------------------------------------------------------ «بيانات الفاتورة» */
@@ -152,6 +200,8 @@ export class CenterBillingService {
   async checkout(tenantId: number, userId: number, period: SaasPeriod, now: Date = new Date()): Promise<SaasCheckoutResponse> {
     const actor = `owner:${userId}`;
     let c = await this.context(tenantId);
+    // cart mode: the owner pays through an order (POST API.saas.subscriptionOrders.create), never a new invoice
+    if (c.mode === 'cart') throw billingError('checkout_blocked', { mode: 'cart' });
     if (c.blockedBy && c.blockedBy !== 'invoice_open') throw billingError(c.blockedBy === 'details_required' ? 'details_required' : 'checkout_blocked', { blockedBy: c.blockedBy });
     const price = c.prices.find((p) => p.period === period);
     if (!price) throw billingError('checkout_blocked', { blockedBy: 'price_not_set' });

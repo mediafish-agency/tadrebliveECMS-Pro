@@ -102,6 +102,8 @@ export const NOTIF_KINDS = {
    *   reactivated       periodEnd                           paid                     invoiceNo, amount, periodEnd
    *   invoice_issued / payment_due   invoiceNo, amount, dueDate    reference_issued  reference, amount, expiresAt
    *   cancelled         endsAt (read-only for the export until then; Phase 2)
+   *   renewal_due       orderNo, amount, dueDate (cart payments: replaces invoice_issued in cart mode — no invoice
+   *                     exists before payment; its link is the open order's checkout)
    * Link: /subscription (the top-level route; /admin/subscription under the /admin base).
    * Phase 2 (B3 sends them, docs/SAAS-DESIGN.md §4.5): trial 7 / 3 / 1 days before the end → trial_ending, at the end →
    * trial_ended; a renewal issued → invoice_issued, 3 days before due and on the due date → payment_due, 3 days into
@@ -120,6 +122,8 @@ export const NOTIF_KINDS = {
   'subscription.paid': { category: 'account', severity: 'success', icon: 'badge-check' },
   /** the owner's cancellation took effect at the period end: read-only for the export, then ended */
   'subscription.cancelled': { category: 'account', severity: 'warning', icon: 'calendar-x' },
+  /** cart payments (C0): a renewal order is open to pay (cart mode's invoice_issued) */
+  'subscription.renewal_due': { category: 'account', severity: 'info', icon: 'shopping-cart' },
   /* owner / admin announcement: `title` + `body` are the text, cannot be muted */
   announcement: { category: 'announcement', severity: 'info', icon: 'megaphone' },
 } as const satisfies Record<string, NotifKindDef>;

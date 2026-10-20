@@ -355,6 +355,12 @@ export const API = {
       reconciliation: '/api/platform/billing/reconciliation',
       /** GET (SaasBillingReadiness): «جاهزية الفوترة», the integrations readiness checklist (integrations:test) */
       readiness: '/api/platform/billing/readiness',
+      /**
+       * Cart payments (B4): an order's detail (GET; saas-order:read — the Odoo mirror, attempts, events, ops) by its
+       * ENGINE id (`billing_orders.id`), and its actions (POST {reason}; saas-invoice:manage, audited).
+       */
+      order: (id: number) => `/api/platform/billing/orders/${id}`,
+      orderAction: (id: number, action: 'resync' | 'cancel' | 'reset-payment' | 'apply-late-payment') => `/api/platform/billing/orders/${id}/${action}`,
     },
   },
   /**
@@ -412,6 +418,33 @@ export const API = {
       cancelReference: (ref: string) => `/api/subscription/invoices/${ref}/cancel-reference`,
       /** POST SaasCancelSubscriptionRequest (CenterSubscriptionView): cancel at the period end, or undo it */
       cancel: '/api/subscription/cancel',
+    },
+    /**
+     * Cart payments (docs/CART-PAYMENTS-PLAN.md §B.4, saas-orders.ts; B2): center host, the owner only, every route
+     * @BillingAccess() and `Cache-Control: no-store`; synchronous (never through the outbox). `ref` = the order's uuid
+     * (`billing_orders.ref` = ecms_order_ref). 409 cart_mode_off while billing.mode is `invoice`.
+     */
+    subscriptionOrders: {
+      /** POST SaasCreateOrderRequest (SaasOrderView): «الاستمرار إلى الدفع» — offer() + create_order, run now */
+      create: '/api/subscription/orders',
+      /** GET (SaasOrderView): resume an order (the checkout / pay / result pages) */
+      order: (ref: string) => `/api/subscription/orders/${ref}`,
+      /** GET (SaasSavedCardsResponse): the center's saved cards (list_saved_cards) */
+      savedCards: (ref: string) => `/api/subscription/orders/${ref}/saved-cards`,
+      /** POST SaasCardPayRequest (SaasPayStep): a new card or a saved card + CVV — the only route that carries card data */
+      payCard: (ref: string) => `/api/subscription/orders/${ref}/pay/card`,
+      /** POST (SaasPayStep): a Pay-at-Fawry reference «إصدار الرقم المرجعي» */
+      payReference: (ref: string) => `/api/subscription/orders/${ref}/pay/reference`,
+      /** POST SaasWalletPayRequest (SaasPayStep): a mobile wallet (R2P or QR) */
+      payWallet: (ref: string) => `/api/subscription/orders/${ref}/pay/wallet`,
+      /** POST (SaasPayStep): myFawry (deep link + QR) */
+      payMyfawry: (ref: string) => `/api/subscription/orders/${ref}/pay/myfawry`,
+      /** POST (SaasOrderView): poll + apply (a live pull at most every 10 s per order); `?display=1` answers the display again */
+      poll: (ref: string) => `/api/subscription/orders/${ref}/poll`,
+      /** POST (SaasOrderView): «البدء من جديد» — reset_payment (Fawry cancels the live attempt first), run now */
+      reset: (ref: string) => `/api/subscription/orders/${ref}/reset`,
+      /** DELETE (204): «إزالة» a saved card (P2; archived in Odoo only) */
+      deleteSavedCard: (tokenId: number) => `/api/subscription/saved-cards/${tokenId}`,
     },
     /** POST HandoffRequest (AuthResponse): center host, X-ECMS + Origin (1b) */
     handoff: '/api/auth/handoff',

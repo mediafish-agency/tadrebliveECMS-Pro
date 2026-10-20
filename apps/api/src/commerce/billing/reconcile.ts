@@ -18,6 +18,8 @@
  * Each invoice gets `reconcile_status` (ok / fixed / mismatch); each finding a billing_events row (source
  * `reconcile`, outcome = the mismatch); each run one `reconcile.run` row (outcome `clean`, `mismatch:<n>` or
  * `failed:<why>`), from which the console's report counts the consecutive clean nights (the shadow → on gate wants ≥ 7).
+ * Cart payments: the ORDERS are compared in the same run (orders/order-reconcile.ts, get_orders), their findings and
+ * fixes counted with the invoices'. Without any order nothing more is called (invoice mode is unchanged).
  */
 import { Injectable, Logger } from '@nestjs/common';
 import {
@@ -34,12 +36,13 @@ import { OdooService } from '../odoo/odoo.service.js';
 import { applyPulled, invoicesWhere, lockInvoice, recordEvent, type InvoiceRow } from './apply.js';
 import { BillingWorker } from './billing-worker.js';
 import { currentBillingEnv } from './deployment.js';
+import { OrderReconciler, type OrderFinding } from './orders/order-reconcile.js';
 import { SinkResolver } from './sink.js';
 
 export interface ReconcileResult {
   compared: number;
   fixed: number;
-  mismatches: { kind: SaasReconcileMismatch; number: string }[];
+  mismatches: { kind: SaasReconcileMismatch | OrderFinding; number: string }[];
   ok: boolean;
   error?: string;
 }
@@ -89,6 +92,7 @@ export class BillingReconciler {
     private readonly odoo: OdooService,
     private readonly worker: BillingWorker,
     private readonly sinks: SinkResolver,
+    private readonly orders: OrderReconciler,
   ) {}
 
   /** The nightly run when due (billing-jobs.ts checks every 5 minutes). */
@@ -144,6 +148,13 @@ export class BillingReconciler {
         }
       }
     }
+    // the orders of cart payments, in the same night
+    const or = await this.orders.run(client, now);
+    out.compared += or.compared;
+    out.fixed += or.fixed;
+    out.mismatches.push(...or.findings);
+    if (or.error) return finish(false, `orders:${or.error}`);
+    if (or.failed) failedInvoices += or.failed;
     return failedInvoices ? finish(false, `invoices_failed:${failedInvoices}`) : finish(true);
   }
 

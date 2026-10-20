@@ -31,12 +31,21 @@
  * create_invoice is sent (payments, pulls and voids still are: money received is always applied).
  * Woken after the commit that queued an op (wake(), afterCommit) and by the 10 s tick (billing-jobs.ts); runNow() works
  * given ops at once for a request (checkout, «تحديث حالة الدفع») — still outside any transaction.
+ *
+ * Cart payments (v1.2, docs/CART-PAYMENTS-PLAN.md §B.3): create_order, cancel_order, reset_payment and pull_order
+ * (= get_order) are ops too; their answers (the `order` of every reply) go through orders/order-apply.ts. Order:
+ * create_order waits for the center's and the product's upserts and for an unfinished cancel_order of the same
+ * subscription (Odoo keeps ONE open order per customer); the kill switch defers it. cancel / reset wait while the
+ * order's create_order is unresolved; a pull of a draft is done at once. Errors map through ODOO_CART_ERROR_ACTIONS
+ * (then v1.1's): `pull` answers queue a pull_order; `order_open` pulls (and, when ECMS voided it, cancels) the order Odoo
+ * names. cancel_order / reset_payment (Fawry calls, ≤ 75 s) run under OdooService.paymentSlot(). init_payment is never an
+ * op (the payment endpoints send it synchronously).
  */
 import { randomUUID } from 'node:crypto';
 import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
 import {
-  ODOO_PAID_PAYMENT_STATES, SAAS_BILLING_LIMITS, SAAS_INVOICE_CANCEL_REASONS, odooErrorAction,
-  type OdooInvoice, type SaasBillingEventSource, type SaasInvoiceCancelReason,
+  ODOO_CART_ERROR_ACTIONS, ODOO_PAID_PAYMENT_STATES, SAAS_BILLING_LIMITS, SAAS_INVOICE_CANCEL_REASONS, SAAS_ORDER_CANCEL_REASONS, odooErrorAction,
+  type OdooErrorAction, type OdooInvoice, type OdooOrder, type SaasBillingEventSource, type SaasInvoiceCancelReason, type SaasOrderCancelReason,
 } from '@ecms/shared';
 import { sql } from 'drizzle-orm';
 import { env } from '../../config/env.js';
@@ -44,13 +53,16 @@ import { runInPlatformTx } from '../../core/tenancy/tenant-context.js';
 import { platformDb } from '../../db/platform-db.js';
 import type { PlatformConn } from '../../db/types.js';
 import { raiseOpsAlert } from '../../platform/ops-alerts.js';
-import { OdooTransportError, type OdooCallResult, type OdooCallName } from '../odoo/odoo-client.js';
+import { OdooTransportError, type OdooCallResult, type OdooCallName, type OdooOutcome } from '../odoo/odoo-client.js';
 import { OdooService } from '../odoo/odoo.service.js';
 import { applyCreated, applyPulled, applyVoided, lockInvoice, markFailed, recordEvent, type ApplyResult } from './apply.js';
 import { customerOf, customerWire, queueCustomerSync } from './customers.js';
 import { currentBillingEnv } from './deployment.js';
 import { customerOpKey } from './keys.js';
-import { enqueuePull, rowOf, type OpRow } from './ops.js';
+import { ensureOp, enqueueOrderPull, enqueuePull, rowOf, type OpRow } from './ops.js';
+import { applyOrderPulled, markOrderFailed } from './orders/order-apply.js';
+import { cancelOrderOpKey } from './orders/order-keys.js';
+import { lockOrder, orderByRef } from './orders/order-rows.js';
 import { SinkMissingError, SinkResolver } from './sink.js';
 
 const LEASE_SEC = SAAS_BILLING_LIMITS.leaseSec;
@@ -68,12 +80,23 @@ const DRAIN_MAX_OPS = 60;
 const CALLNAME: Record<OpRow['kind'], OdooCallName> = {
   upsert_customer: 'upsert_customer', upsert_product: 'upsert_product', create_invoice: 'create_invoice', cancel_invoice: 'cancel_invoice',
   credit_invoice: 'credit_invoice', cancel_pending_reference: 'cancel_pending_reference', pull_invoice: 'get_invoice', send_notification: 'send_notification',
+  // cart payments (v1.2): pull_order = get_order
+  create_order: 'create_order', cancel_order: 'cancel_order', reset_payment: 'reset_payment', pull_order: 'get_order',
 };
 
 /** Keys of `params` that are ECMS notes, never sent (`_source` of a pull: who rang). */
 const dataOf = (op: OpRow): Record<string, unknown> => Object.fromEntries(Object.entries(op.params).filter(([k]) => !k.startsWith('_')));
 
 const isReason = (v: unknown): v is SaasInvoiceCancelReason => typeof v === 'string' && (SAAS_INVOICE_CANCEL_REASONS as readonly string[]).includes(v);
+const isOrderReason = (v: unknown): v is SaasOrderCancelReason => typeof v === 'string' && (SAAS_ORDER_CANCEL_REASONS as readonly string[]).includes(v);
+
+/** The cart's op kinds (v1.2): their replies are orders. */
+const ORDER_KINDS: ReadonlySet<string> = new Set(['create_order', 'cancel_order', 'reset_payment', 'pull_order']);
+const isOrderKind = (k: string): boolean => ORDER_KINDS.has(k);
+/** the read kinds (a write pause lets them go on) */
+const READ_KINDS = sql`('pull_invoice', 'pull_order')`;
+/** v1.2 errors first (`user` never reaches an op: init_payment is not one), then v1.1's. */
+const cartAction = (error: string): OdooErrorAction | 'user' => ODOO_CART_ERROR_ACTIONS[error] ?? odooErrorAction(error);
 
 type Pre = 'go' | { defer: number } | { done: string } | { failed: string } | { dead: string };
 
@@ -200,7 +223,7 @@ export class BillingWorker implements OnModuleDestroy {
           }
           const cur = await this.opById(id);
           if (!cur || cur.state === 'done' || cur.state === 'failed' || cur.state === 'dead' || cur.environment !== currentBillingEnv()) break;
-          if (this.mode() === 'reads' && cur.kind !== 'pull_invoice') break; // a write waits for the pause to lift
+          if (this.mode() === 'reads' && cur.kind !== 'pull_invoice' && cur.kind !== 'pull_order') break; // a write waits for the pause to lift
           if (Date.now() >= until) break;
           await sleep(200); // held by another worker
         }
@@ -259,7 +282,7 @@ export class BillingWorker implements OnModuleDestroy {
   /* ------------------------------------------------------------------ claiming */
 
   private async claim(token: string, n: number, onlyId?: number, readsOnly = false): Promise<OpRow[]> {
-    const only = sql`${onlyId === undefined ? sql`` : sql`and id = ${onlyId}`} ${readsOnly ? sql`and kind = 'pull_invoice'` : sql``}`;
+    const only = sql`${onlyId === undefined ? sql`` : sql`and id = ${onlyId}`} ${readsOnly ? sql`and kind in ${READ_KINDS}` : sql``}`;
     // runNow (onlyId) ignores the backoff of a pending / in-doubt op: someone is waiting for it
     const due = onlyId === undefined ? sql`and next_attempt_at <= now()` : sql``;
     const r = await platformDb().execute(sql`
@@ -295,14 +318,21 @@ export class BillingWorker implements OnModuleDestroy {
       }
       let res: OdooCallResult<unknown>;
       try {
-        res = await this.odoo.billingSlot(() => client.billing(CALLNAME[op.kind] as Parameters<typeof client.billing>[0], dataOf(op)));
+        if (isOrderKind(op.kind)) {
+          const callname = CALLNAME[op.kind] as Parameters<typeof client.cart>[0];
+          // Fawry calls (cancel / reset: up to 75 s) take the payment pool, never the outbox's two slots
+          const slot = op.kind === 'cancel_order' || op.kind === 'reset_payment' ? this.odoo.paymentSlot.bind(this.odoo) : this.odoo.billingSlot.bind(this.odoo);
+          res = await slot(() => client.cart(callname, dataOf(op)));
+        } else {
+          res = await this.odoo.billingSlot(() => client.billing(CALLNAME[op.kind] as Parameters<typeof client.billing>[0], dataOf(op)));
+        }
       } catch (e) {
         if (!(e instanceof OdooTransportError)) throw e;
         // a write that may have acted (a JSON-RPC error included): the SAME key again later
         await this.retryLater(op, token, backoffSec(op.attempts), `transport:${e.kind}`, { inDoubt: e.inDoubt, countAttempt: true });
         return;
       }
-      if (res.outcome.kind === 'error') await this.onError(op, token, res.outcome.error, res.dryRun);
+      if (res.outcome.kind === 'error') await this.onError(op, token, res.outcome.error, res.dryRun, res.outcome);
       else await this.onOk(op, token, res.data as never, res);
     } catch (e) {
       // a bug or a database error: never lose the op (and say loudly when the lifecycle seam is missing)
@@ -320,6 +350,7 @@ export class BillingWorker implements OnModuleDestroy {
     // a finished op's personal data is scrubbed after 30 days (billing-retention.ts): never sent as it is now
     if (op.params['scrubbed'] === true) return { failed: 'scrubbed' };
     if (op.kind === 'upsert_customer' || op.kind === 'upsert_product' || op.kind === 'send_notification') return 'go';
+    if (isOrderKind(op.kind)) return this.precheckOrder(op);
     const inv = op.invoiceId ? await this.invoiceState(op.invoiceId) : null;
     if (!inv) return { failed: 'invoice_missing' };
     if (op.kind === 'create_invoice') {
@@ -346,6 +377,41 @@ export class BillingWorker implements OnModuleDestroy {
       if (inv === 'paid') return { failed: 'invoice_paid' };
     }
     if (op.kind === 'cancel_pending_reference' && inv !== 'open') return { done: `invoice_${inv}` };
+    return 'go';
+  }
+
+  /** The order ops' rules (see the file comment). */
+  private async precheckOrder(op: OpRow): Promise<Pre> {
+    const r = op.orderId ? await platformDb().execute(sql`select state, subscription_id, odoo_state from billing_orders where id = ${op.orderId}`) : null;
+    const row = r?.rows[0] as { state: string; subscription_id: number; odoo_state: string | null } | undefined;
+    if (!row) return { failed: 'order_missing' };
+    const state = row.state;
+    if (op.kind === 'create_order') {
+      if (state !== 'draft') return { done: `order_${state}` };
+      if (env().BILLING_KILL_SWITCH) return { defer: 60 };
+      const waiting = await platformDb().execute(sql`
+        select 1 from billing_ops w where w.environment = ${op.environment} and w.state in ('pending', 'in_flight', 'in_doubt') and w.id <> ${op.id} and (
+          (w.kind = 'upsert_customer' and w.tenant_id = ${op.tenantId})
+          or (w.kind = 'upsert_product' and w.subject_ref = ${String(op.params['product_code'] ?? '')})
+          or (w.kind = 'cancel_order' and w.order_id in (select id from billing_orders where subscription_id = ${row.subscription_id} and id <> ${op.orderId})))
+        limit 1`);
+      return waiting.rows.length ? { defer: DEFER_SEC } : 'go';
+    }
+    if (state === 'draft') {
+      if (op.kind === 'pull_order') return { done: 'order_draft' };
+      // the create is unresolved: wait for it in place; a create that gave up takes the waiting write with it
+      const create = await platformDb().execute(sql`select state from billing_ops where order_id = ${op.orderId} and kind = 'create_order' order by id desc limit 1`);
+      const cs = (create.rows[0] as { state?: string } | undefined)?.state;
+      if (!cs || cs === 'failed' || cs === 'done') return { done: 'order_draft' };
+      return cs === 'dead' ? { dead: 'create_order_dead' } : { defer: 5 };
+    }
+    if (state === 'failed') return { done: 'order_failed' };
+    // an order ECMS voided (locally) is still cancelled in Odoo unless Odoo already says so (an order Odoo keeps open
+    // blocks the customer's next one: order_open)
+    if (op.kind === 'cancel_order' && (state === 'cancelled' || state === 'expired') && (row.odoo_state === 'cancelled' || row.odoo_state === 'expired')) {
+      return { done: `order_${state}` };
+    }
+    if (op.kind === 'reset_payment' && state !== 'awaiting_payment' && state !== 'pending') return { done: `order_${state}` };
     return 'go';
   }
 
@@ -430,19 +496,122 @@ export class BillingWorker implements OnModuleDestroy {
       case 'send_notification':
         await this.finish(op, token, 'done', { result: { sent: d['sent'], channel: d['channel'], reason_code: d['reason_code'] } });
         return;
+      case 'create_order':
+      case 'pull_order':
+      case 'cancel_order':
+      case 'reset_payment': {
+        const order = d['order'] as OdooOrder;
+        let outcome: string | null = null;
+        await this.finish(op, token, 'done', {
+          // never a display, a link or card data: the order's ids and states only
+          result: () => ({
+            order_id: order.order_id, state: order.state, attempt_state: order.attempt?.state ?? null, created: d['created'] ?? null, outcome: d['outcome'] ?? null,
+            applied: outcome, replayed: res.replayed, dry_run: res.dryRun,
+          }),
+        }, async (tx) => {
+          const o = await lockOrder(tx, op.orderId!);
+          if (!o) return;
+          const source: SaasBillingEventSource = op.kind === 'pull_order' ? ((op.params['_source'] as SaasBillingEventSource | undefined) ?? 'poll') : op.kind === 'reset_payment' ? 'return' : 'admin';
+          const r = await applyOrderPulled(tx, o, order, deps, { source, reason: await this.requestedOrderReason(tx, o.id), eventType: op.kind === 'pull_order' ? 'pull' : op.kind });
+          outcome = r.outcome;
+        });
+        return;
+      }
     }
   }
 
-  private async onError(op: OpRow, token: string, error: string, dryRun: boolean): Promise<void> {
-    const action = odooErrorAction(error);
+  /** The cancel reason ECMS asked Odoo for (its latest cancel_order op), or null (then a cancel in Odoo is `odoo`'s). */
+  private async requestedOrderReason(tx: PlatformConn, orderId: number): Promise<SaasOrderCancelReason | null> {
+    const r = await tx.execute(sql`select params->>'reason' as reason from billing_ops where order_id = ${orderId} and kind = 'cancel_order' order by id desc limit 1`);
+    const reason = (r.rows[0] as { reason: string | null } | undefined)?.reason;
+    return reason === undefined ? null : isOrderReason(reason) ? reason : 'admin';
+  }
+
+  private async pullOrderAfter(tx: PlatformConn, op: OpRow, delaySec = 0): Promise<void> {
+    if (!op.orderId) return;
+    await enqueueOrderPull(tx, { environment: op.environment, ref: op.subjectRef, orderId: op.orderId, tenantId: op.tenantId, delaySec });
+  }
+
+  /** The error answers of the order ops (see the file comment). */
+  private async onOrderError(op: OpRow, token: string, error: string, dryRun: boolean, outcome: Extract<OdooOutcome, { kind: 'error' }> | null): Promise<void> {
+    const action = cartAction(error);
+    const pull = (tx: PlatformConn) => this.pullOrderAfter(tx, op);
+    switch (op.kind) {
+      case 'create_order':
+        if (error === 'customer_not_found' || error === 'product_not_found') {
+          await this.retryLater(op, token, DEFER_SEC, error, {
+            countAttempt: true, extra: (tx) => requeueLatest(tx, op, error === 'customer_not_found' ? 'upsert_customer' : 'upsert_product'),
+          });
+          return;
+        }
+        if (error === 'order_open') {
+          // Odoo keeps one open order per customer: learn the other one (and close it in Odoo when ECMS voided it), then retry
+          const other = typeof outcome?.data['ecms_order_ref'] === 'string' ? String(outcome.data['ecms_order_ref']) : null;
+          await this.retryLater(op, token, backoffSec(op.attempts), error, {
+            countAttempt: true,
+            extra: async (tx) => {
+              const ours = other ? await orderByRef(tx, other) : null;
+              if (!ours) {
+                await raiseOpsAlert({ kind: 'billing_reconcile', severity: 'critical', subject: `order_open_unknown:${op.subjectRef}`, details: { other: !!other } }, tx);
+                return;
+              }
+              await enqueueOrderPull(tx, { environment: ours.environment, ref: ours.ref, orderId: ours.id, tenantId: ours.tenantId });
+              if (ours.state === 'cancelled' || ours.state === 'expired') {
+                const key = cancelOrderOpKey(ours.environment, ours.ref);
+                await ensureOp(tx, {
+                  kind: 'cancel_order', environment: ours.environment, subjectRef: ours.ref, opKey: key, tenantId: ours.tenantId, orderId: ours.id,
+                  params: { idempotency_key: key, ecms_order_ref: ours.ref, reason: ours.cancelReason ?? 'admin' },
+                });
+              }
+            },
+          });
+          return;
+        }
+        if (action === 'retry' || action === 'pull') return this.retryLater(op, token, backoffSec(op.attempts), error, { countAttempt: true });
+        // order_ref_conflict, invoice_ref_conflict, invalid_return_url, invalid_field, idempotency_key_conflict…: refused for good
+        await this.finish(op, token, 'failed', { error }, async (tx) => {
+          const o = await lockOrder(tx, op.orderId!);
+          if (o) await markOrderFailed(tx, o, error);
+        });
+        return;
+      case 'pull_order':
+        if (error === 'order_not_found') {
+          await this.finish(op, token, 'done', { result: { missing: true, dry_run: dryRun } }, async (tx) => {
+            const o = await lockOrder(tx, op.orderId!);
+            if (!o) return;
+            await recordEvent(tx, { source: 'poll', type: 'pull', environment: o.environment, invoiceRef: o.invoiceRef, orderRef: o.ref, outcome: dryRun ? 'dry_run' : 'missing_in_odoo' });
+            if (!dryRun && (o.state === 'awaiting_payment' || o.state === 'pending' || o.state === 'paid')) {
+              await raiseOpsAlert({ kind: 'billing_reconcile', severity: 'critical', subject: `missing_in_odoo:${o.number}`, details: { ecmsState: o.state, order: true } }, tx);
+            }
+          });
+          return;
+        }
+        if (action === 'retry') return this.retryLater(op, token, backoffSec(op.attempts), error, { countAttempt: true });
+        await this.finish(op, token, 'failed', { error });
+        return;
+      case 'cancel_order':
+        if (action === 'retry' || error === 'request_in_progress') return this.retryLater(op, token, backoffSec(op.attempts), error, { countAttempt: true, extra: pull });
+        await this.finish(op, token, 'failed', { error }, pull);
+        return;
+      case 'reset_payment':
+        // the owner's «البدء من جديد»: a refusal is answered (they may try again: a new key); the pull tells the truth
+        if (error === 'request_in_progress') return this.retryLater(op, token, DEFER_SEC, error, { countAttempt: true });
+        await this.finish(op, token, error === 'order_paid' || error === 'order_closed' ? 'done' : 'failed', { error, result: { error } }, pull);
+        return;
+    }
+  }
+
+  private async onError(op: OpRow, token: string, error: string, dryRun: boolean, outcome: Extract<OdooOutcome, { kind: 'error' }> | null = null): Promise<void> {
+    const action = isOrderKind(op.kind) ? cartAction(error) : odooErrorAction(error);
     const noAddon = error === 'unknown_call_name' || error === 'not_implemented';
     if (action === 'pause' || (noAddon && op.kind !== 'send_notification')) {
-      await this.pause(noAddon ? 'billing_addon' : error, { op: op.kind }, { writesOnly: op.kind !== 'pull_invoice' && WRITE_PAUSES.has(error) });
+      await this.pause(noAddon ? 'billing_addon' : error, { op: op.kind }, { writesOnly: op.kind !== 'pull_invoice' && op.kind !== 'pull_order' && WRITE_PAUSES.has(error) });
       // counted: the probe lifts a pause only while the ping is healthy, so an op that pauses billing again after every
       // probe (its own data: a total Odoo computes differently…) ends `dead` after maxAttempts cycles instead of forever
       await this.retryLater(op, token, 60, error, { countAttempt: true });
       return;
     }
+    if (isOrderKind(op.kind)) return this.onOrderError(op, token, error, dryRun, outcome);
     const pull = (tx: PlatformConn) => this.pullAfter(tx, op);
     switch (op.kind) {
       case 'create_invoice':
@@ -577,10 +746,11 @@ export class BillingWorker implements OnModuleDestroy {
       const r = await tx.execute(sql`select id from billing_ops where id = ${op.id} and lock_token = ${token}::uuid and state = 'in_flight' for update`);
       if (!r.rows.length) return false;
       if (o.extra) await o.extra(tx);
-      if (op.kind === 'pull_invoice') {
+      if (op.kind === 'pull_invoice' || op.kind === 'pull_order') {
         await tx.execute(sql`update billing_ops set state = 'done', last_error = ${error}, result = ${JSON.stringify({ retried: true })}::jsonb,
           lease_until = null, lock_token = null, updated_at = now() where id = ${op.id}`);
-        await enqueuePull(tx, { environment: op.environment, ref: op.subjectRef, invoiceId: op.invoiceId, tenantId: op.tenantId, delaySec, attempts });
+        if (op.kind === 'pull_order' && op.orderId) await enqueueOrderPull(tx, { environment: op.environment, ref: op.subjectRef, orderId: op.orderId, tenantId: op.tenantId, delaySec, attempts });
+        else await enqueuePull(tx, { environment: op.environment, ref: op.subjectRef, invoiceId: op.invoiceId, tenantId: op.tenantId, delaySec, attempts });
         return true;
       }
       // once in doubt, a write stays in doubt until Odoo answers (the same key is resent either way)
@@ -595,7 +765,7 @@ export class BillingWorker implements OnModuleDestroy {
   }
 
   private async deadAlert(op: OpRow, error: string | null): Promise<void> {
-    const money = op.kind === 'create_invoice' || op.kind === 'cancel_invoice' || op.kind === 'credit_invoice' || op.kind === 'pull_invoice';
+    const money = op.kind === 'create_invoice' || op.kind === 'cancel_invoice' || op.kind === 'credit_invoice' || op.kind === 'pull_invoice' || isOrderKind(op.kind);
     await raiseOpsAlert({
       kind: 'billing_op_dead', severity: money ? 'critical' : 'warning', subject: `${op.kind}:${op.subjectRef}`,
       details: { opId: op.id, attempts: op.attempts, error, environment: op.environment },

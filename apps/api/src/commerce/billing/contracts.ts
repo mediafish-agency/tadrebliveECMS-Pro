@@ -11,14 +11,22 @@
  *
  * Both run inside the caller's `runInPlatformTx()` (`tx`): nothing here holds a transaction across an HTTP call — the
  * Odoo calls are ops in `billing_ops`, sent by B1's worker after commit (docs/SAAS-DESIGN.md §3.6, §4.2).
+ *
+ * Cart payments (docs/CART-PAYMENTS-PLAN.md §B.2, step 0 «C0»): in cart mode the lifecycle offers ORDERS through
+ * SaasOrderIssuer (`offer()` stores a local draft — a renewal makes no Odoo call —, `void()` cancels one). A paid
+ * order still reaches the sink as a paid INVOICE: B1 writes the mirror `billing_invoices` row first (unique per order),
+ * so `onInvoicePaid` keeps deduping on `invoiceId`, with `orderId` / `orderRef` added; a voided order reaches
+ * `onInvoiceVoided` with `invoiceId: null` and its `orderId`.
  */
-import type { Lang, OdooEnvironment, SaasInvoiceCancelReason, SaasInvoiceKind, SaasPeriod } from '@ecms/shared';
+import type { Lang, OdooEnvironment, SaasInvoiceCancelReason, SaasInvoiceKind, SaasOrderCancelReason, SaasPeriod } from '@ecms/shared';
 import type { PlatformConn } from '../../db/types.js';
 
 /** DI token of B3's SubscriptionPaymentSink (provided by B3's lifecycle, injected by B1's apply.ts). */
 export const SUBSCRIPTION_PAYMENT_SINK = Symbol.for('ecms.saas.SubscriptionPaymentSink');
 /** DI token of B1's SaasInvoiceIssuer (provided by B1's billing module, injected by B3 and the console actions). */
 export const SAAS_INVOICE_ISSUER = Symbol.for('ecms.saas.SaasInvoiceIssuer');
+/** DI token of B1's SaasOrderIssuer (cart payments; provided by B1's billing module, injected by B3, B4 and the center endpoints). */
+export const SAAS_ORDER_ISSUER = Symbol.for('ecms.saas.SaasOrderIssuer');
 
 /** A paid invoice, as B1's apply.ts hands it over right after its exactly-once `UPDATE … WHERE state = 'open'`. */
 export interface PaidInvoiceFacts {
@@ -37,16 +45,26 @@ export interface PaidInvoiceFacts {
   /** Odoo's amount_total — B1 already asserted it equals expected_gross */
   amountTotal: number;
   paidAt: Date;
+  /** cart payments: the order this mirror invoice belongs to (absent / null for an invoice-mode invoice) */
+  orderId?: number | null;
+  /** cart payments: the order's uuid ecms_order_ref */
+  orderRef?: string | null;
 }
 
-/** An invoice that became cancelled / credited (pulled from Odoo, or locally by the environment switch). */
+/**
+ * An invoice that became cancelled / credited (pulled from Odoo, or locally by the environment switch) — or, in cart
+ * mode, an ORDER that became cancelled / expired (`invoiceId` null: no invoice exists before payment; `orderId` set,
+ * `ref` = the order's ecms_order_ref, `reason` a SaasOrderCancelReason).
+ */
 export interface VoidedInvoiceFacts {
-  invoiceId: number;
+  invoiceId: number | null;
   ref: string;
   tenantId: number;
   subscriptionId: number;
   kind: SaasInvoiceKind;
-  reason: SaasInvoiceCancelReason;
+  reason: SaasInvoiceCancelReason | SaasOrderCancelReason;
+  /** cart payments: the voided order (absent / null for an invoice) */
+  orderId?: number | null;
 }
 
 /** Implemented by B3 (commerce/lifecycle/**). */
@@ -124,4 +142,48 @@ export interface SaasInvoiceIssuer {
   void(invoiceId: number, reason: SaasInvoiceCancelReason, actor: string, tx: PlatformConn): Promise<VoidInvoiceResult>;
   /** Queues a send_notification op; false when Phase 2b is off (no template / no OTP bridge): the reminder stays in-app. */
   queueNotification(r: QueueNotificationRequest, tx: PlatformConn): Promise<boolean>;
+}
+
+/* ------------------------------------------------------------------ cart payments (C0) */
+
+/** What B3 (renewals, reactivations), the center checkout or a console action asks B1 to offer in cart mode. */
+export interface OfferOrderRequest {
+  subscriptionId: number;
+  kind: SaasInvoiceKind;
+  priceId: number;
+  /** Cairo dates fixed at offer (the same rules as IssueInvoiceRequest) */
+  periodStart: string;
+  periodEnd: string;
+  /** renewal: the period start; initial / reactivation / manual: the offer date. (The invoice date is the payment date.) */
+  dueDate: string;
+  /** `system` | `owner:<userId>` | `admin:<id>` (billing_orders.created_by) */
+  actor: string;
+}
+
+export type OfferOrderResult =
+  | { ok: true; orderId: number; ref: string }
+  /**
+   * not offered — the refusals of SaasInvoiceIssuer.issue(): `exists` (another live order of the subscription, a
+   * non-void one for that period start, or an open invoice-mode invoice of the subscription: `orderId` / `invoiceId` name
+   * it), `free_plan`, `not_test_tenant`, `billing_disabled` (billing off or the kill switch), `no_price`
+   */
+  | { ok: false; reason: 'exists' | 'free_plan' | 'not_test_tenant' | 'billing_disabled' | 'no_price'; orderId?: number; invoiceId?: number };
+
+/** `queued`: voided locally (a draft) or a cancel_order op queued (Odoo cancels at Fawry first; the reply decides). */
+export type VoidOrderResult = 'queued' | 'already_void' | 'paid' | 'payment_pending';
+
+/** Implemented by B1 (commerce/billing/orders/order-issuer.ts). */
+export interface SaasOrderIssuer {
+  /**
+   * Stores a DRAFT order (`ORD-<year>-<6 digits>`, its ref and the pre-chosen invoice ref) in the caller's transaction —
+   * no op, no Odoo call: `create_order` is sent when the owner opens the checkout (or by the worker for a console
+   * offer). Refuses what the checkout refuses (OfferOrderResult).
+   */
+  offer(r: OfferOrderRequest, tx: PlatformConn): Promise<OfferOrderResult>;
+  /**
+   * Cancels an unpaid order: a draft locally (its unsent create_order withdrawn); a live attempt with an unexpired
+   * reference → `payment_pending` (the void sweep tries again); otherwise a cancel_order op (the local state follows
+   * Odoo's reply). `paid` → apply it instead.
+   */
+  void(orderId: number, reason: SaasOrderCancelReason, actor: string, tx: PlatformConn): Promise<VoidOrderResult>;
 }

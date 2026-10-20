@@ -53,8 +53,18 @@ export class MetricsService {
 }
 
 /**
+ * What is still owed now (current Odoo environment): the open invoices' residual + — cart payments (B4;
+ * docs/CART-PAYMENTS-PLAN.md §B.7) — Σ `expected_gross` of the live orders (draft / awaiting payment / pending: no invoice
+ * exists in Odoo before the payment). Invoice mode has no orders, so it is the open invoices' residual as before.
+ */
+const outstandingSql = (environment: string) => sql`(
+  (select coalesce(sum(coalesce(amount_residual, expected_gross)), 0) from billing_invoices where environment = ${environment} and state = 'open')
+  + (select coalesce(sum(expected_gross), 0) from billing_orders where environment = ${environment} and state in ('draft', 'awaiting_payment', 'pending')))`;
+
+/**
  * The billing KPIs of a Cairo day (Phase 2, B1), current Odoo environment only: the payments dated that day and what
- * the open invoices still owe now. Also what the dashboard's `collected_month` / `outstanding` need (billingKpis).
+ * the open invoices (and live orders) still owe now. Also what the dashboard's `collected_month` / `outstanding` need
+ * (billingKpis).
  */
 export async function billingDay(conn: PlatformConn, day: string): Promise<{ collected: number; outstanding: number }> {
   const environment = env().ODOO_ENV;
@@ -62,8 +72,7 @@ export async function billingDay(conn: PlatformConn, day: string): Promise<{ col
     select
       (select coalesce(sum(p.amount), 0) from billing_payments p join billing_invoices i on i.id = p.invoice_id
         where i.environment = ${environment} and p.payment_date = ${day}::date)::float8 as collected,
-      (select coalesce(sum(coalesce(amount_residual, expected_gross)), 0) from billing_invoices
-        where environment = ${environment} and state = 'open')::float8 as outstanding`);
+      ${outstandingSql(environment)}::float8 as outstanding`);
   const row = r.rows[0] as { collected: number; outstanding: number };
   return { collected: round2(Number(row.collected)), outstanding: round2(Number(row.outstanding)) };
 }
@@ -75,8 +84,7 @@ export async function billingKpis(conn: PlatformConn, today: string = cairoToday
     select
       (select coalesce(sum(p.amount), 0) from billing_payments p join billing_invoices i on i.id = p.invoice_id
         where i.environment = ${environment} and p.payment_date >= date_trunc('month', ${today}::date) and p.payment_date <= ${today}::date)::float8 as collected,
-      (select coalesce(sum(coalesce(amount_residual, expected_gross)), 0) from billing_invoices
-        where environment = ${environment} and state = 'open')::float8 as outstanding`);
+      ${outstandingSql(environment)}::float8 as outstanding`);
   const row = r.rows[0] as { collected: number; outstanding: number };
   return { collectedMonth: round2(Number(row.collected)), outstanding: round2(Number(row.outstanding)) };
 }

@@ -4,7 +4,7 @@ import { TuiButton, TuiCalendar, TuiDropdown, TuiError, TuiIcon, TuiLabel, TuiRa
 import { TuiButtonLoading, TuiInputDate, TuiTextarea } from '@taiga-ui/kit';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
-import type { SaasAdminInvoiceActionResponse, SaasAdminIssueInvoiceRequest, SaasPeriod } from '@ecms/shared';
+import type { SaasAdminIssueInvoiceRequest, SaasAdminIssueResponse, SaasPeriod } from '@ecms/shared';
 import { Toast } from '../../../core/feedback/toast.service';
 import { I18nService } from '../../../core/i18n/i18n.service';
 import { dialogContext } from '../../../core/ui/dialogs';
@@ -25,7 +25,8 @@ const KINDS = ['initial', 'reactivation', 'manual'] as const;
  * «إصدار فاتورة» for a center (POST API.platform.billing.issue; `saas-invoice:manage`; docs/BILLING.md §5): the kind (first
  * period after founding → paid, a reactivation, a manual invoice), the period, an optional first day (default: the
  * kind's rule) and the required reason. The same refusals as a checkout (free plan, the test allowlist, billing off)
- * stay in the dialog. Resolves the API's answer (the new invoice's detail).
+ * stay in the dialog. Resolves the API's answer (the new invoice's detail — in cart mode the new ORDER's: no invoice
+ * exists before the payment, W2).
  */
 @Component({
   selector: 'ecms-issue-invoice-dialog',
@@ -91,7 +92,7 @@ const KINDS = ['initial', 'reactivation', 'manual'] as const;
 })
 export class IssueInvoiceDialog {
   protected readonly TID = ADMIN_TID;
-  protected readonly ctx = dialogContext<IssueInvoiceData, SaasAdminInvoiceActionResponse>();
+  protected readonly ctx = dialogContext<IssueInvoiceData, SaasAdminIssueResponse>();
   protected readonly d = this.ctx.data;
   protected readonly kinds = KINDS;
   protected readonly periods: readonly SaasPeriod[] = ['month', 'year'];

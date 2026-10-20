@@ -5,7 +5,8 @@
  *  - the timestamp is within ±ODOO_CALLBACK_SKEW_SEC (300 s) of ECMS's clock;
  *  - the signature equals HMAC-SHA256(key = the callback secret's UTF-8 TEXT, `<timestamp>.` + the raw body bytes),
  *    compared in constant time (timingSafeEqual over the decoded digests);
- *  - only then is the body parsed (OdooCallbackBody, compact JSON) and its `event_id` must equal the header's.
+ *  - only then is the body parsed (OdooCallbackBody, compact JSON) and its `event_id` must equal the header's; `data`
+ *    carries `ecms_invoice_ref` and/or (v1.2, an order event) `ecms_order_ref` — at least one of them.
  * The body is never re-serialized: the HMAC covers the exact bytes received (`req.rawBody`).
  */
 import { createHmac, timingSafeEqual } from 'node:crypto';
@@ -57,7 +58,8 @@ const CallbackBodySchema = z.object({
   type: z.string().min(1).max(64),
   occurred_at: z.string().max(40),
   environment: z.enum(ODOO_ENVIRONMENTS),
-  data: z.object({ ecms_invoice_ref: z.string().regex(SAAS_INVOICE_REF_RE) }),
+  data: z.object({ ecms_invoice_ref: z.string().regex(SAAS_INVOICE_REF_RE).optional(), ecms_order_ref: z.string().regex(SAAS_INVOICE_REF_RE).optional() })
+    .refine((d) => !!d.ecms_invoice_ref || !!d.ecms_order_ref),
 });
 
 export interface ParsedCallback {
@@ -65,7 +67,10 @@ export interface ParsedCallback {
   type: string;
   occurredAt: Date | null;
   environment: OdooEnvironment;
-  invoiceRef: string;
+  /** null only for an order event without its invoice ref (Odoo always sends it, F6) */
+  invoiceRef: string | null;
+  /** v1.2: the order of an order event */
+  orderRef: string | null;
 }
 
 /** The body as OdooCallbackBody (after the signature passed), or null when it does not parse. */
@@ -81,6 +86,6 @@ export function parseOdooCallbackBody(rawBody: Buffer): ParsedCallback | null {
   const at = Date.parse(r.data.occurred_at);
   return {
     eventId: r.data.event_id, type: r.data.type, occurredAt: Number.isFinite(at) ? new Date(at) : null, environment: r.data.environment,
-    invoiceRef: r.data.data.ecms_invoice_ref,
+    invoiceRef: r.data.data.ecms_invoice_ref ?? null, orderRef: r.data.data.ecms_order_ref ?? null,
   };
 }

@@ -14,26 +14,32 @@
  * the call may have acted, §1).
  *
  * Safety: the URL comes only from env ODOO_API_URL (https in production, config/env.ts), `redirect: 'error'`, a 2 MB
- * response cap, timeouts (15 s reads, 45 s writes). The secret lives in a WeakMap and only in the header object of one
- * call; it is never logged, serialized or put in an error. `send_otp` carries the code: the client never logs `data`,
- * and the call log holds no phone, code or SMS text.
+ * response cap, timeouts (15 s reads, 45 s writes; the cart's own per call, SAAS_ORDER_LIMITS: init_payment 90 s,
+ * reset_payment / cancel_order 75 s, poll_payment 30 s). The secret lives in a WeakMap and only in the header object of
+ * one call; it is never logged, serialized or put in an error. `send_otp` carries the code and `init_payment` card data
+ * or a wallet phone: the client never logs `data` (onCall gets the callname, code, ms and op key only), never keeps the
+ * request body after the call, and never puts it in an error (docs/PCI.md).
  */
 import { inspect } from 'node:util';
 import { z } from 'zod';
 import {
-  ODOO_BILLING_WRITE_CALLS, ODOO_ENVIRONMENTS, ODOO_MOVE_STATES, ODOO_PAYMENT_STATES, ODOO_PHASE2_CALLS, SAAS_INVOICE_REF_RE, SAAS_PAYMENT_METHODS,
+  ODOO_BILLING_WRITE_CALLS, ODOO_ENVIRONMENTS, ODOO_MOVE_STATES, ODOO_PAYMENT_STATES, ODOO_PHASE2_CALLS, ODOO_V12_CALLS, ODOO_V12_WRITE_CALLS,
+  SAAS_INVOICE_REF_RE, SAAS_PAYMENT_METHODS,
   type Lang, type OdooCancelInvoiceData, type OdooCancelPendingReferenceData, type OdooCreateInvoiceData, type OdooCreditInvoiceData,
   type OdooEnvironment, type OdooGetConfigData, type OdooGetInvoicesData, type OdooInvoice, type OdooPhase2Call,
   type OdooRefreshPayLinkData, type OdooSendNotificationData, type OdooUpsertCustomerData, type OdooUpsertProductData, type OtpChannel, type OtpPrefer,
   type SaasPaymentMethod,
+  ODOO_ATTEMPT_STATES, ODOO_ORDER_STATES, ODOO_PAYMENT_ATTEMPT_ERRORS, SAAS_CART_METHODS, SAAS_ORDER_LIMITS,
+  type OdooCancelOrderData, type OdooCartConfig, type OdooCreateOrderData, type OdooGetOrderData, type OdooGetOrdersData, type OdooListPaymentMethodsData,
+  type OdooListSavedCardsData, type OdooOrder, type OdooOrderAttempt, type OdooPollPaymentData, type OdooResetPaymentData, type OdooV12Call,
 } from '@ecms/shared';
 import { env } from '../../config/env.js';
 
-/** Phase 1 callnames, then the Phase 2 (v1.1) billing ones. */
-export const ODOO_CALLS = ['ping', 'send_otp', ...ODOO_PHASE2_CALLS] as const;
+/** Phase 1 callnames, then the Phase 2 (v1.1) billing ones, then the cart's (v1.2, docs/ODOO-ECMS-API.md §16–§22). */
+export const ODOO_CALLS = ['ping', 'send_otp', ...ODOO_PHASE2_CALLS, ...ODOO_V12_CALLS] as const;
 export type OdooCallName = (typeof ODOO_CALLS)[number];
 /** The writes: they carry `idempotency_key`, and a transport failure leaves them in doubt. */
-export const ODOO_WRITE_CALLS: ReadonlySet<OdooCallName> = new Set<OdooCallName>(['send_otp', ...ODOO_BILLING_WRITE_CALLS]);
+export const ODOO_WRITE_CALLS: ReadonlySet<OdooCallName> = new Set<OdooCallName>(['send_otp', ...ODOO_BILLING_WRITE_CALLS, ...ODOO_V12_WRITE_CALLS]);
 
 export const ODOO_KEY_RE = /^pk_ecms_[0-9a-f]{32}$/;
 /** `pk_ecms_ab12…` → `pk_ecms_ab12…` (never the whole key in logs or answers) */
@@ -65,6 +71,8 @@ export interface OdooClientOptions {
   fetch?: typeof globalThis.fetch;
   readTimeoutMs?: number;
   writeTimeoutMs?: number;
+  /** per-call timeouts (the cart's: SAAS_ORDER_LIMITS); a call not listed takes the read / write one */
+  callTimeoutsMs?: Partial<Record<OdooCallName, number>>;
   maxBytes?: number;
   signal?: AbortSignal;
   onCall?: (log: OdooCallLog) => void;
@@ -157,6 +165,16 @@ const environmentSchema = z.enum(ODOO_ENVIRONMENTS);
 const methodSchema = z.enum(SAAS_PAYMENT_METHODS).catch('other' as SaasPaymentMethod);
 const companySchema = named.extend({ vat: nul(z.string()) });
 
+/** v1.2 (§19.6): the cart's availability; an unknown method code is dropped (never a method ECMS would offer). */
+const CartConfigSchema = z.object({
+  available: z.boolean(),
+  card_entry: z.literal('native').catch('native'),
+  saved_cards: z.boolean().default(false),
+  methods: z.array(z.string()).default([]).transform((l) => l.filter((m): m is (typeof SAAS_CART_METHODS)[number] => (SAAS_CART_METHODS as readonly string[]).includes(m))),
+  reference_hours: z.number().default(48),
+  card_mode: z.enum(['server_side']).nullish().catch(null).transform((v) => v ?? null),
+}) satisfies z.ZodType<OdooCartConfig>;
+
 const GetConfigSchema = z.object({
   environment: environmentSchema,
   company: nul(companySchema),
@@ -166,6 +184,8 @@ const GetConfigSchema = z.object({
   pay_page_base_url: nul(z.string()),
   portal_payment_enabled: z.boolean(),
   payment_methods: z.array(z.object({ code: methodSchema, provider: z.string(), provider_state: z.enum(['enabled', 'test']) })).default([]),
+  // v1.2: absent on a v1.1 Odoo; a malformed one reads as absent (the cart is then unavailable, never a failed config)
+  cart: CartConfigSchema.nullish().catch(null).transform((v) => v ?? null),
 }) satisfies z.ZodType<OdooGetConfigData>;
 
 const UpsertCustomerSchema = z.object({ partner_id: int, created: z.boolean() }) satisfies z.ZodType<OdooUpsertCustomerData>;
@@ -216,7 +236,8 @@ const GetInvoicesSchema = z.object({ invoices: z.array(InvoiceSchema), missing: 
  * whatever the type), so a type this client does not know yet never stops the polling.
  */
 const ListEventsSchema = z.object({
-  events: z.array(z.object({ event_id: z.string().min(1).max(64), type: z.string(), ecms_invoice_ref: invoiceRef, occurred_at: z.string() })),
+  // v1.2: an order event adds ecms_order_ref (§21)
+  events: z.array(z.object({ event_id: z.string().min(1).max(64), type: z.string(), ecms_invoice_ref: invoiceRef, occurred_at: z.string(), ecms_order_ref: nul(invoiceRef) })),
   next_cursor: nul(z.string()),
   has_more: z.boolean().default(false),
 });
@@ -244,6 +265,98 @@ const SendNotificationSchema = z.object({
   reason_code: nul(z.string()),
 }) satisfies z.ZodType<OdooSendNotificationData>;
 
+/* ------------------------------------------------------------------ v1.2 wire schemas (§16–§22), typed against @ecms/shared */
+
+const cartMethod = z.enum(SAAS_CART_METHODS);
+const isoTime = z.string().min(10).max(40);
+const AttemptSchema = z.object({
+  attempt_key: z.string().min(1).max(128),
+  method: cartMethod,
+  state: z.enum(ODOO_ATTEMPT_STATES),
+  reference: nul(z.string().max(64)),
+  expires_at: nul(isoTime),
+  // a code this client does not know is read as `unknown` rather than failing the pull
+  error: z.enum(ODOO_PAYMENT_ATTEMPT_ERRORS).nullish().catch('unknown').transform((v) => v ?? null),
+  card_saved_needs_cvv: z.boolean().default(false),
+  token_id: nul(int),
+  booked: z.boolean().default(false),
+  started_at: isoTime,
+}) satisfies z.ZodType<OdooOrderAttempt>;
+
+const OrderSchema = z.object({
+  ecms_order_ref: invoiceRef,
+  ecms_invoice_ref: invoiceRef,
+  order_id: int,
+  name: z.string(),
+  environment: environmentSchema,
+  state: z.enum(ODOO_ORDER_STATES),
+  currency: z.string(),
+  price_gross: money,
+  amount_untaxed: money,
+  amount_tax: money,
+  period: z.enum(['month', 'year']),
+  period_start: day,
+  period_end: day,
+  due_date: day,
+  expires_at: isoTime,
+  method: nul(cartMethod),
+  attempts: int.default(0),
+  attempt: nul(AttemptSchema),
+  paid_at: nul(isoTime),
+  paid_after_cancel: z.boolean().default(false),
+  // only amount_mismatch is defined: anything else is read as it (never applied, alerted)
+  booking_error: z.enum(['amount_mismatch']).nullish().catch('amount_mismatch').transform((v) => v ?? null),
+  invoice: nul(InvoiceSchema),
+}) satisfies z.ZodType<OdooOrder>;
+
+const OrderReplySchema = z.object({ order: OrderSchema }) satisfies z.ZodType<OdooGetOrderData>;
+const CreateOrderSchema = z.object({ order: OrderSchema, created: z.boolean() }) satisfies z.ZodType<OdooCreateOrderData>;
+const GetOrdersSchema = z.object({ orders: z.array(OrderSchema), missing: z.array(z.string()).default([]) }) satisfies z.ZodType<OdooGetOrdersData>;
+const PaymentMethodsSchema = z.object({
+  // an entry this client does not know (a new method, an express_checkout card) is dropped
+  methods: z.array(z.unknown()).default([]).transform((l) => l.flatMap((m) => {
+    const r = z.discriminatedUnion('code', [
+      z.object({ code: z.literal('card'), rail: z.literal('creditcard').catch('creditcard'), provider: z.string(), provider_state: z.enum(['enabled', 'test']), mode: z.literal('server_side'), saved_cards: z.boolean().default(true) }),
+      z.object({ code: z.literal('pay_at_fawry'), reference_hours: z.number().default(48) }),
+      z.object({ code: z.literal('wallet'), subtypes: z.array(z.enum(['r2p', 'qr'])).default(['r2p', 'qr']) }),
+      z.object({ code: z.literal('myfawry') }),
+    ]).safeParse(m);
+    return r.success ? [r.data] : [];
+  })),
+}) satisfies z.ZodType<OdooListPaymentMethodsData>;
+const InitPaymentSchema = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('redirect_3ds'), order: OrderSchema, redirect_url: z.string().min(1).max(4096) }),
+  z.object({ status: z.literal('paid'), order: OrderSchema }),
+  z.object({ status: z.literal('awaiting_offline_payment'), order: OrderSchema, reference: z.string().min(1).max(64), expires_at: nul(isoTime), amount: money }),
+  z.object({ status: z.literal('awaiting_wallet_approval'), order: OrderSchema }),
+  z.object({ status: z.literal('awaiting_wallet_scan'), order: OrderSchema, wallet_qr: z.string().min(1).max(400_000), reference: nul(z.string().max(64)) }),
+  z.object({ status: z.literal('awaiting_myfawry'), order: OrderSchema, deep_link: z.string().min(1).max(2048), qr: nul(z.string().max(400_000)), reference: nul(z.string().max(64)) }),
+]);
+const DisplaySchema = z.object({ wallet_qr: nul(z.string().max(400_000)), deep_link: nul(z.string().max(2048)), qr: nul(z.string().max(400_000)) });
+const PollPaymentSchema = z.object({ order: OrderSchema, display: DisplaySchema.nullish().transform((v) => v ?? null) }) satisfies z.ZodType<OdooPollPaymentData>;
+const ResetPaymentSchema = z.object({ outcome: z.enum(['reset', 'paid_not_reset', 'nothing_to_reset']), order: OrderSchema }) satisfies z.ZodType<OdooResetPaymentData>;
+const CancelOrderSchema = z.object({ outcome: z.enum(['cancelled', 'paid_not_cancelled', 'already_cancelled']), order: OrderSchema }) satisfies z.ZodType<OdooCancelOrderData>;
+const SavedCardsSchema = z.object({
+  saved_cards: z.array(z.object({ token_id: int, brand: nul(z.string().max(32)), last_four: z.string().regex(/^[0-9]{4}$/), label: z.string().max(64) })).default([]),
+}) satisfies z.ZodType<OdooListSavedCardsData>;
+const DeleteSavedCardSchema = z.object({ deleted: z.literal(true) });
+
+/** The data schema of every v1.2 callname. */
+export const ODOO_V12_SCHEMAS = {
+  create_order: CreateOrderSchema,
+  get_order: OrderReplySchema,
+  get_orders: GetOrdersSchema,
+  list_payment_methods: PaymentMethodsSchema,
+  init_payment: InitPaymentSchema,
+  poll_payment: PollPaymentSchema,
+  reset_payment: ResetPaymentSchema,
+  cancel_order: CancelOrderSchema,
+  list_saved_cards: SavedCardsSchema,
+  delete_saved_card: DeleteSavedCardSchema,
+} as const satisfies Record<OdooV12Call, z.ZodType>;
+/** The validated `data` of a v1.2 call. */
+export type OdooV12Data<C extends OdooV12Call> = z.infer<(typeof ODOO_V12_SCHEMAS)[C]>;
+
 /** The data schema of every Phase 2 callname. */
 export const ODOO_PHASE2_SCHEMAS = {
   get_config: GetConfigSchema,
@@ -262,7 +375,12 @@ export const ODOO_PHASE2_SCHEMAS = {
 /** The validated `data` of a Phase 2 call. */
 export type OdooPhase2Data<C extends OdooPhase2Call> = z.infer<(typeof ODOO_PHASE2_SCHEMAS)[C]>;
 
-export type OdooOutcome = { kind: 'ok'; code: 200 } | { kind: 'error'; code: number; error: string; message: string | null };
+/**
+ * The business outcome. An error carries the envelope's `data` (v1.2: `invalid_card {field}`, `payment_declined
+ * {reason}`, `order_open {ecms_order_ref}`; v1.1: `invalid_field {field}`) — only its plain scalar values, ≤ 64 characters
+ * each: Odoo never answers an input value there (§22.3), and nothing longer is kept.
+ */
+export type OdooOutcome = { kind: 'ok'; code: 200 } | { kind: 'error'; code: number; error: string; message: string | null; data: Record<string, string | number | boolean> };
 
 export interface OdooCallResult<T> {
   outcome: OdooOutcome;
@@ -292,6 +410,22 @@ export interface SendOtpInput {
 export const ODOO_OTP_KEY_RE = /^otp:[A-Za-z0-9_-]{1,100}:[0-9]{1,6}$/;
 
 const DEFAULTS = { readTimeoutMs: 15_000, writeTimeoutMs: 45_000, maxBytes: 2 * 1024 * 1024 };
+/** The cart's own timeouts (F8: a new card's init_payment may take 30 s + 35 s). */
+const CALL_TIMEOUTS: Partial<Record<OdooCallName, number>> = {
+  init_payment: SAAS_ORDER_LIMITS.initTimeoutMs, reset_payment: SAAS_ORDER_LIMITS.resetTimeoutMs, cancel_order: SAAS_ORDER_LIMITS.cancelTimeoutMs,
+  poll_payment: SAAS_ORDER_LIMITS.pollTimeoutMs,
+};
+
+/** An error envelope's `data`, reduced to short scalars (never an echoed input). */
+function errorData(d: Record<string, unknown>): Record<string, string | number | boolean> {
+  const out: Record<string, string | number | boolean> = {};
+  for (const [k, v] of Object.entries(d).slice(0, 8)) {
+    if (!/^[a-z_]{1,32}$/.test(k)) continue;
+    if (typeof v === 'number' || typeof v === 'boolean') out[k] = v;
+    else if (typeof v === 'string' && v.length <= 64) out[k] = v;
+  }
+  return out;
+}
 
 const secrets = new WeakMap<OdooClient, string>();
 
@@ -301,7 +435,7 @@ export class OdooClient {
   private readonly publicKey: string;
   private readonly url: string;
   private readonly fetchImpl: typeof globalThis.fetch;
-  private readonly opts: Required<Pick<OdooClientOptions, 'readTimeoutMs' | 'writeTimeoutMs' | 'maxBytes'>> & Pick<OdooClientOptions, 'signal' | 'onCall'>;
+  private readonly opts: Required<Pick<OdooClientOptions, 'readTimeoutMs' | 'writeTimeoutMs' | 'maxBytes'>> & Pick<OdooClientOptions, 'signal' | 'onCall' | 'callTimeoutsMs'>;
   private seq = 0;
 
   constructor(creds: OdooCredentials, o: OdooClientOptions = {}) {
@@ -315,7 +449,7 @@ export class OdooClient {
     this.fetchImpl = o.fetch ?? globalThis.fetch;
     this.opts = {
       readTimeoutMs: o.readTimeoutMs ?? DEFAULTS.readTimeoutMs, writeTimeoutMs: o.writeTimeoutMs ?? DEFAULTS.writeTimeoutMs,
-      maxBytes: o.maxBytes ?? DEFAULTS.maxBytes, signal: o.signal, onCall: o.onCall,
+      maxBytes: o.maxBytes ?? DEFAULTS.maxBytes, signal: o.signal, onCall: o.onCall, callTimeoutsMs: { ...CALL_TIMEOUTS, ...(o.callTimeoutsMs ?? {}) },
     };
   }
 
@@ -351,6 +485,16 @@ export class OdooClient {
     const key = ODOO_WRITE_CALLS.has(callname) ? data['idempotency_key'] : null;
     if (ODOO_WRITE_CALLS.has(callname) && (typeof key !== 'string' || !key || key.length > 128)) throw new Error(`Odoo ${callname}: idempotency key required`);
     return this.call(callname, data, ODOO_PHASE2_SCHEMAS[callname] as unknown as z.ZodType<OdooPhase2Data<C>>, typeof key === 'string' ? key : null);
+  }
+
+  /**
+   * A v1.2 call (§16–§22). `data` is sent as given and kept nowhere (init_payment carries card data or a wallet phone:
+   * the caller builds it in the request that needs it and drops it after the call).
+   */
+  cart<C extends OdooV12Call>(callname: C, data: Record<string, unknown>): Promise<OdooCallResult<OdooV12Data<C>>> {
+    const key = ODOO_WRITE_CALLS.has(callname) ? data['idempotency_key'] : null;
+    if (ODOO_WRITE_CALLS.has(callname) && (typeof key !== 'string' || !key || key.length > 128)) throw new Error(`Odoo ${callname}: idempotency key required`);
+    return this.call(callname, data, ODOO_V12_SCHEMAS[callname] as unknown as z.ZodType<OdooV12Data<C>>, typeof key === 'string' ? key : null);
   }
 
   getConfig(): Promise<OdooCallResult<OdooPhase2Data<'get_config'>>> {
@@ -391,7 +535,7 @@ export class OdooClient {
       return new OdooTransportError(kind, callname, write, httpStatus);
     };
 
-    const timeout = AbortSignal.timeout(write ? this.opts.writeTimeoutMs : this.opts.readTimeoutMs);
+    const timeout = AbortSignal.timeout(this.opts.callTimeoutsMs?.[callname] ?? (write ? this.opts.writeTimeoutMs : this.opts.readTimeoutMs));
     const signal = this.opts.signal ? AbortSignal.any([timeout, this.opts.signal]) : timeout;
     const body = JSON.stringify({
       jsonrpc: '2.0', id: ++this.seq, method: 'call',
@@ -443,7 +587,7 @@ export class OdooClient {
     if (e.code !== 200 || e.status !== 'success') {
       const error = e.error ?? `http_${e.code}`;
       log(e.code, 'error', error, replayed, dryRun);
-      return { outcome: { kind: 'error', code: e.code, error, message: e.message ?? null }, data: null, replayed, dryRun, environment, ms: Date.now() - started };
+      return { outcome: { kind: 'error', code: e.code, error, message: e.message ?? null, data: errorData(e.data) }, data: null, replayed, dryRun, environment, ms: Date.now() - started };
     }
     const parsed = schema.safeParse(e.data);
     if (!parsed.success) throw fail('envelope');

@@ -22,6 +22,8 @@ export * from './site/index.js';
 export * from './platform-console.js';
 export * from './onboarding.js';
 export * from './saas-billing.js';
+export * from './saas-orders.js';
+export * from './saas-orders-admin.js';
 export * from './portal.js';
 export * from './portal-notices.js';
 export * from './portal-schemas.js';

@@ -45,14 +45,15 @@ export function odooMoveUrl(moveId: number | null): string | null {
   }
 }
 
-export function invoiceAdminDto(inv: InvoiceRow, tenant: { slug: string; name: string }): SaasInvoiceAdminDto {
+/** `order`: cart payments (B4) — the order a mirror invoice was written for (null = an invoice-mode invoice). */
+export function invoiceAdminDto(inv: InvoiceRow, tenant: { slug: string; name: string }, order: { id: number; number: string } | null = null): SaasInvoiceAdminDto {
   const { pdfUrl: _pdf, payable: _payable, ...base } = invoiceDto(inv, false);
   return {
     ...base, id: inv.id, tenantId: inv.tenantId, tenantSlug: tenant.slug, tenantName: tenant.name, subscriptionId: inv.subscriptionId,
     environment: inv.environment as OdooEnvironment, odooMoveId: inv.odooMoveId ?? null, odooState: inv.odooState ?? null, odooPaymentState: inv.odooPaymentState ?? null,
     amountUntaxed: inv.amountUntaxed ?? null, amountTax: inv.amountTax ?? null, overpaidAmount: inv.overpaidAmount ?? null, offeredAt: inv.offeredAt?.toISOString() ?? null,
     lastPulledAt: inv.lastPulledAt?.toISOString() ?? null, reconcileStatus: inv.reconcileStatus ?? null, odooUrl: odooMoveUrl(inv.odooMoveId ?? null),
-    createdBy: inv.createdBy,
+    createdBy: inv.createdBy, orderId: order?.id ?? null, orderNumber: order?.number ?? null,
   };
 }
 

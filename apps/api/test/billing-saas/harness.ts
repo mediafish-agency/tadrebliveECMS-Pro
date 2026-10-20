@@ -125,7 +125,12 @@ let seq = 0;
 /** A unique slug of this run (center databases are named after it). */
 export const runSlug = (tag: string): string => `b1${tag}${Date.now().toString(36)}${++seq}`.slice(0, 31);
 
-export async function startBillingHarness() {
+export interface HarnessOptions {
+  /** called on the configured app before it listens (cart payments' PCI spec: a spy after the body parsers) */
+  beforeListen?: (app: NestExpressApplication) => void;
+}
+
+export async function startBillingHarness(opts: HarnessOptions = {}) {
   const up = await createTestPlatformDb();
   const odoo = await startFakeOdooServer(0);
   const sink = new StubSink();
@@ -138,6 +143,7 @@ export async function startBillingHarness() {
     }).overrideProvider(SUBSCRIPTION_PAYMENT_SINK).useValue(sink).compile();
     sink.delegate = moduleRef.get(LifecyclePaymentSink, { strict: false });
     app = configureApp(moduleRef.createNestApplication<NestExpressApplication>({ rawBody: true, logger: ['error'] }));
+    opts.beforeListen?.(app);
     await app.listen(0, '127.0.0.1');
     port = (app.getHttpServer().address() as AddressInfo).port;
   };

@@ -30,6 +30,18 @@
  *    (signOdooCallback: `v1=` hex HMAC-SHA256 of `<timestamp>.<body>`, the key = the secret's TEXT), re-signed per
  *    attempt with the fake clock; `/__callbacks` adds duplicates, reordering, bad signatures, delays and holding.
  *
+ * v1.2 — CART PAYMENTS (docs/ODOO-ECMS-API.md §16–§22; T1): every v1.2 callname (create_order, get_order(s),
+ * list_payment_methods, init_payment, poll_payment, reset_payment, cancel_order, list_saved_cards, delete_saved_card,
+ * get_config.cart) with its own Fawry: test cards 4000000000000002 (3DS, approved on the page), 4000000000000010
+ * (declined), 4000000000003063 (3DS at tokenization → the card is saved, `card_saved_needs_cvv`), 4111111111111111
+ * (frictionless); any other valid card goes through 3DS. init_payment keeps NO body (its replay is rebuilt from the
+ * transaction of its attempt key; the params hash leaves out card, cvv and wallet); 4000000000000069 is refused at
+ * tokenization (402 payment_declined, reason card_rejected); money that arrived but is not booked yet keeps the order
+ * `pending` with `attempt: {state: done, booked: false}` (`order.pending`), and meanwhile init_payment answers 409
+ * order_paid, cancel_order `paid_not_cancelled`, reset_payment `paid_not_reset` (O2, ec84e52); `/__calls` shows them `[dropped]`
+ * and `/__card_seen` the last 4 digits only. A fault `{callname: 'init_payment', kind: 'timeout', applied: true,
+ * processing: true}` keeps the key `processing` for 5 minutes of the fake clock: a retry answers 409 request_in_progress.
+ *
  * CONTROL API (JSON; ECMS-side only — Odoo has no equivalent):
  *   POST /__reset               everything back to the start
  *   GET  /__calls[?callname=]   every call: [{at, callname, environment, data (code / sms_text / params redacted), code, error, replayed}]
@@ -51,14 +63,28 @@
  *                               attempts [{eventId, type, status, at, signatureOk}] (GET)
  *   POST /__callbacks/flush     send every held event (newest first with `reorder`) and retry every failed one now
  *   GET  /__health              {ok: true}
+ *   v1.2:
+ *   GET  /__orders              the orders (refs, states, attempts; never card data)
+ *   GET  /__card_seen           the last 4 digits of every card init_payment received
+ *   GET  /__fawry/3ds/:tx       Fawry's 3DS page (HTML «Approve» / «Decline» → POST /payment/fawry/return)
+ *   GET|POST /payment/fawry/return {tx, decision}  Fawry's return to Odoo → 303 to the order's return_url (re-checked;
+ *                               Fawry's parameters never forwarded)
+ *   POST /__fawry/kiosk {reference} · /__fawry/wallet {ref, approve?} · /__fawry/myfawry {ref} · /__fawry/expire {ref}
+ *        /__fawry/refuse {ref}  (Fawry refuses to cancel the live reference: reset / cancel answer 502 provider_error)
+ *   POST /__order_pay {ref, late?, unbooked?}  order `ref` is paid by its current method (late: booked on the next
+ *                               poll_payment / cron, F9; unbooked: the order says paid before its invoice exists)
+ *   POST /__order_cancel {ref}  the accountant cancels the order in Odoo
+ *   POST /__cron                the order reconcile cron: books late payments, expires orders past expires_at
  */
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import type {
-  OdooCallbackBody, OdooCancelInvoiceData, OdooCancelPendingReferenceData, OdooCreateInvoiceData, OdooCreditInvoiceData, OdooCreditNoteRef, OdooEvent,
+  OdooAnyEventType, OdooCallbackBody, OdooCancelInvoiceData, OdooCancelPendingReferenceData, OdooCreateInvoiceData, OdooCreditInvoiceData, OdooCreditNoteRef, OdooEvent,
   OdooEventType, OdooGetConfigData, OdooGetInvoicesData, OdooInvoice, OdooListEventsData, OdooPendingTransaction,
   OdooRefreshPayLinkData, OdooSendNotificationData, OdooUpsertCustomerData, OdooUpsertProductData, SaasPaymentMethod,
+  OdooCancelOrderData, OdooCartConfig, OdooCreateOrderData, OdooGetOrdersData, OdooInitPaymentData, OdooListPaymentMethodsData, OdooListSavedCardsData,
+  OdooOrder, OdooOrderAttempt, OdooOrderEventType, OdooOrderState, OdooPaymentMethodInfo, OdooPollPaymentData, OdooResetPaymentData,
 } from '@ecms/shared';
 
 export type FakeOdooFaultKind = 'timeout' | 'drop_response' | 'http500' | 'rpc_error' | 'envelope' | 'in_progress' | 'not_sent';
@@ -70,6 +96,8 @@ export interface FakeOdooFault {
   applied?: boolean;
   /** timeout: how long the answer is held before the socket is closed (default 20 s) */
   delayMs?: number;
+  /** v1.2 two-phase writes: the key stays `processing` for 5 minutes of the fake clock (a retry: 409 request_in_progress) */
+  processing?: boolean;
 }
 
 type Env = 'test' | 'production';
@@ -113,6 +141,19 @@ export interface FakeOdooEnv {
   foreignRefs: string[];
   /** false = an Odoo that still runs the Phase 1 addon: every Phase 2 callname answers 501 not_implemented (§14 D2) */
   phase2: boolean;
+  /* ---- v1.2 (cart payments) */
+  /** mf_ecms_billing_cart is installed (false: the v1.2 callnames answer 404 unknown_call_name, get_config has no `cart`) */
+  cart: boolean;
+  /** the cart methods of the client (null = all four) */
+  cartMethods: CartMethod[] | null;
+  /** the Fawry provider's integration mode (the card form needs server_side) */
+  cardMode: 'server_side' | 'express_checkout';
+  /** the card provider's state (`test` in the test environment, `enabled` in production by default; null = that default) */
+  cardProviderState: 'enabled' | 'test' | null;
+  /** hours a Pay-at-Fawry reference stays valid */
+  referenceHours: number;
+  /** the invoice Odoo builds at payment totals price_gross + bookingDrift (≠ 0: booking_error amount_mismatch) */
+  bookingDrift: number;
 }
 
 export interface FakeOdooCall {
@@ -170,7 +211,7 @@ export interface FakeCallbackSettings {
 
 export interface FakeCallbackAttempt {
   eventId: string;
-  type: OdooEventType;
+  type: OdooAnyEventType;
   /** HTTP status, 0 = a network error / no callback URL */
   status: number;
   at: string;
@@ -193,11 +234,80 @@ interface KeyEntry {
   hash: string;
   reply: Envelope | null;
   at: number;
+  /** v1.2 two-phase writes: fake-clock ms until which a retry answers 409 request_in_progress */
+  processingUntil?: number;
 }
 
 interface StoredEvent extends OdooEvent {
   seq: number;
   environment: Env;
+}
+
+type CartMethod = 'card' | 'pay_at_fawry' | 'wallet' | 'myfawry';
+
+/** A transaction of an order (`payment.transaction` of mf_payment_fawry). Never card data beyond the last 4 digits. */
+export interface FakeTx {
+  id: number;
+  attemptKey: string;
+  method: CartMethod;
+  state: 'draft' | 'pending' | 'done' | 'cancel' | 'error';
+  reference: string | null;
+  expiresAt: string | null;
+  error: OdooOrderAttempt['error'];
+  needsCvv: boolean;
+  tokenId: number | null;
+  booked: boolean;
+  startedAt: string;
+  /** what the 3DS page does on «Approve»: charge, or (tokenize-3DS, F1) save the card and ask for the CVV */
+  threeDs: 'charge' | 'tokenize' | null;
+  /** the last 4 digits of a new card (to save it after a tokenize-3DS) */
+  last4: string | null;
+  brand: string | null;
+  walletSubtype: 'r2p' | 'qr' | null;
+  /** fake-clock ms of the last Fawry inquiry (poll_payment re-asks at most every 15 s) */
+  lastPoll: number | null;
+  /** paid at Fawry, not booked yet (F9: Odoo's post-processing runs later): the next poll / cron books it */
+  late: boolean;
+  /** paid, the booking failed: only the reconcile cron books it (the order may already say paid: `unbooked`) */
+  awaitCron: boolean;
+  /** Fawry refuses to cancel this transaction's reference */
+  refusing: boolean;
+}
+
+/** A fake order (`mf.ecms.billing.order`): the wire object's data plus what Odoo keeps. */
+export interface FakeOrder {
+  ref: string;
+  invoiceRef: string;
+  orderId: number;
+  name: string;
+  environment: Env;
+  state: OdooOrderState;
+  customerRef: string;
+  productCode: string;
+  priceGross: number;
+  amountUntaxed: number;
+  amountTax: number;
+  period: 'month' | 'year';
+  periodStart: string;
+  periodEnd: string;
+  dueDate: string;
+  expiresAt: string;
+  returnUrl: string;
+  description: unknown;
+  lang: string;
+  txs: FakeTx[];
+  paidAt: string | null;
+  paidAfterCancel: boolean;
+  bookingError: 'amount_mismatch' | null;
+}
+
+/** A saved card (`payment.token`) of a customer. */
+export interface FakeToken {
+  tokenId: number;
+  customerRef: string;
+  brand: string | null;
+  lastFour: string;
+  active: boolean;
 }
 
 /** §4 messages (v1 and v1.1). */
@@ -234,10 +344,46 @@ const MSG: Record<string, string> = {
   invalid_amount: 'amount must be positive and at most the invoice total.',
   provider_error: 'The payment provider refused the operation.',
   template_not_found: 'Notification template not found.',
+  // v1.2 (§20)
+  order_not_found: 'Order not found.',
+  order_ref_conflict: 'This ecms_order_ref already exists with different data.',
+  order_open: 'Another order of this customer is open.',
+  order_paid: 'The order is already paid.',
+  order_closed: 'The order is cancelled or expired.',
+  payment_in_progress: 'A payment is in progress on this order.',
+  method_unavailable: 'This payment method is not available.',
+  invalid_card: 'The card details are not valid.',
+  payment_declined: 'The payment was declined.',
+  token_not_found: 'Saved card not found.',
 };
 
 const KEY_TTL_MS = 30 * 86_400_000;
-const WRITES = new Set(['send_otp', 'upsert_customer', 'upsert_product', 'create_invoice', 'cancel_pending_reference', 'cancel_invoice', 'credit_invoice', 'send_notification']);
+const WRITES = new Set([
+  'send_otp', 'upsert_customer', 'upsert_product', 'create_invoice', 'cancel_pending_reference', 'cancel_invoice', 'credit_invoice', 'send_notification',
+  'create_order', 'init_payment', 'reset_payment', 'cancel_order', 'delete_saved_card',
+]);
+const V12_CALLS = new Set(['create_order', 'get_order', 'get_orders', 'list_payment_methods', 'init_payment', 'poll_payment', 'reset_payment', 'cancel_order', 'list_saved_cards', 'delete_saved_card']);
+/** init_payment's keys that never enter the params hash nor the call log (F5, PCI) */
+const CARD_KEYS = new Set(['card', 'cvv', 'wallet']);
+const CART_METHODS: CartMethod[] = ['card', 'pay_at_fawry', 'wallet', 'myfawry'];
+const ORDER_NAME_RE = /^ORD-\d{4}-\d{6,}$/;
+const WALLET_PHONE_RE = /^01[0125][0-9]{8}$/;
+/** a 1×1 PNG: the fake's wallet / myFawry QR images as `data:` URIs */
+const QR_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+const TEST_CARDS = {
+  approved3ds: '4000000000000002', declined: '4000000000000010', tokenize3ds: '4000000000003063', frictionless: '4111111111111111', rejected: '4000000000000069',
+} as const;
+const PROCESSING_MS = 5 * 60_000;
+const luhn = (n: string): boolean => {
+  let sum = 0;
+  for (let i = 0; i < n.length; i++) {
+    let d = Number(n[n.length - 1 - i]);
+    if (i % 2 === 1) d = d * 2 > 9 ? d * 2 - 9 : d * 2;
+    sum += d;
+  }
+  return sum % 10 === 0;
+};
+const brandOf = (n: string): string | null => (/^4/.test(n) ? 'visa' : /^(5[1-5]|2[2-7])/.test(n) ? 'mastercard' : /^507803/.test(n) ? 'meeza' : null);
 const REF_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ECMS_REF_RE = /^ecms:[a-z0-9-]{1,40}:(test|production):[0-9]{1,12}$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -258,8 +404,10 @@ export function signOdooCallback(secret: string, timestamp: string, rawBody: str
 }
 
 /** The callback body's exact bytes (compact JSON in Odoo's key order). */
-export function odooCallbackBody(e: { event_id: string; type: OdooEventType; occurred_at: string; environment: Env; ecms_invoice_ref: string }): string {
-  const body: OdooCallbackBody = { event_id: e.event_id, type: e.type, occurred_at: e.occurred_at, environment: e.environment, data: { ecms_invoice_ref: e.ecms_invoice_ref } };
+export function odooCallbackBody(e: { event_id: string; type: OdooAnyEventType; occurred_at: string; environment: Env; ecms_invoice_ref: string; ecms_order_ref?: string | null }): string {
+  // v1.2: an order event adds ecms_order_ref after the invoice ref; an invoice event's bytes are v1.1's exactly
+  const data: OdooCallbackBody['data'] = e.ecms_order_ref ? { ecms_invoice_ref: e.ecms_invoice_ref, ecms_order_ref: e.ecms_order_ref } : { ecms_invoice_ref: e.ecms_invoice_ref };
+  const body: OdooCallbackBody = { event_id: e.event_id, type: e.type, occurred_at: e.occurred_at, environment: e.environment, data };
   return JSON.stringify(body);
 }
 
@@ -268,10 +416,12 @@ class FieldError {
   readonly field: string;
   readonly message: string;
   readonly error: string;
-  constructor(field: string, message: string, error = 'invalid_field') {
+  readonly code: number;
+  constructor(field: string, message: string, error = 'invalid_field', code = 400) {
     this.field = field;
     this.message = message;
     this.error = error;
+    this.code = code;
   }
 }
 
@@ -284,6 +434,11 @@ export class FakeOdoo {
   customers = new Map<string, { partnerId: number; environment: Env; data: Record<string, unknown> }>();
   products = new Map<string, { productId: number; name: unknown; period: string }>();
   invoices = new Map<string, FakeInvoice>();
+  /* v1.2 */
+  orders = new Map<string, FakeOrder>();
+  tokens: FakeToken[] = [];
+  /** the last 4 digits of every card init_payment received (the only trace of a card: PCI spec) */
+  cardSeen: string[] = [];
   events: StoredEvent[] = [];
   callbackSettings: FakeCallbackSettings = FakeOdoo.defaultCallbacks();
   callbackAttempts: FakeCallbackAttempt[] = [];
@@ -291,7 +446,7 @@ export class FakeOdoo {
   baseUrl = 'http://fake-odoo.invalid';
   private keys = new Map<string, KeyEntry>();
   private offsetMs = 0;
-  private seq = { partner: 800, product: 70, move: 1200, name: 0, credit: 0, payment: 30, event: 0 };
+  private seq = { partner: 800, product: 70, move: 1200, name: 0, credit: 0, payment: 30, event: 0, order: 50, tx: 900, token: 30, reference: 0 };
   private held: StoredEvent[] = [];
   private failed: StoredEvent[] = [];
   private inFlight = new Set<Promise<void>>();
@@ -302,6 +457,7 @@ export class FakeOdoo {
       portalPaymentEnabled: true, journalOk: true, taxOk: true, outstandingAccountOk: true,
       callbackUrl: null, callbackSecret: null, providers: null, paymentMethods: null, portalFallback: false, returnUrlPattern: DEFAULT_RETURN_URL_PATTERN,
       templates: null, amountDrift: 0, hashLocked: false, foreignRefs: [], phase2: true,
+      cart: true, cartMethods: null, cardMode: 'server_side', cardProviderState: null, referenceHours: 48, bookingDrift: 0,
     };
   }
 
@@ -328,12 +484,15 @@ export class FakeOdoo {
     this.customers.clear();
     this.products.clear();
     this.invoices.clear();
+    this.orders.clear();
+    this.tokens = [];
+    this.cardSeen = [];
     this.events = [];
     this.callbackSettings = FakeOdoo.defaultCallbacks();
     this.callbackAttempts = [];
     this.held = [];
     this.failed = [];
-    this.seq = { partner: 800, product: 70, move: 1200, name: 0, credit: 0, payment: 30, event: 0 };
+    this.seq = { partner: 800, product: 70, move: 1200, name: 0, credit: 0, payment: 30, event: 0, order: 50, tx: 900, token: 30, reference: 0 };
   }
 
   callsOf(callname?: string): FakeOdooCall[] {
@@ -357,7 +516,7 @@ export class FakeOdoo {
   }
 
   /** Handle one parsed JSON-RPC body with its Authorization header; returns the JSON-RPC response. */
-  handle(body: unknown, authorization: string | null, fault: FakeOdooFault | null = null): Record<string, unknown> {
+  handle(body: unknown, authorization: string | null, fault: FakeOdooFault | null = null, transport: FakeOdooFault | null = null): Record<string, unknown> {
     const rpc = (body ?? {}) as { id?: unknown; params?: Record<string, unknown> };
     const id = rpc.id ?? null;
     if (!rpc || typeof rpc !== 'object' || !rpc.params || typeof rpc.params !== 'object') {
@@ -368,6 +527,11 @@ export class FakeOdoo {
     const environment = p['environment'] === 'test' || p['environment'] === 'production' ? p['environment'] : null;
     const data = p['data'] === undefined ? {} : p['data'];
     const env = this.dispatch(p, authorization, callname, environment, data, fault);
+    // a two-phase write whose answer is lost while it still runs (v1.2): retries see `processing` for 5 minutes
+    if (transport?.processing && env.code === 200 && isObj(data) && typeof data['idempotency_key'] === 'string') {
+      const k = this.keys.get(data['idempotency_key']);
+      if (k) k.processingUntil = this.now() + PROCESSING_MS;
+    }
     this.calls.push({
       at: new Date(this.now()).toISOString(), callname, environment: typeof p['environment'] === 'string' ? p['environment'] : null,
       data: redact(callname, data), code: env.code, error: env.error, replayed: env.replayed,
@@ -406,7 +570,7 @@ export class FakeOdoo {
     if (environment === 'production' && !this.env.productionEnabled) return this.fail(403, 'production_disabled', environment);
     if (!isObj(data)) return this.fail(400, 'invalid_data', environment);
     const handler = this.calls_[callname];
-    if (!handler) return this.fail(404, 'unknown_call_name', environment);
+    if (!handler || (V12_CALLS.has(callname) && !this.env.cart)) return this.fail(404, 'unknown_call_name', environment);
     if (!this.env.phase2 && callname !== 'ping' && callname !== 'send_otp') return this.fail(501, 'not_implemented', environment);
     if (fault?.kind === 'in_progress' && WRITES.has(callname)) return this.fail(409, 'request_in_progress', environment);
     try {
@@ -416,11 +580,34 @@ export class FakeOdoo {
       if (typeof key !== 'string' || key.length < 1 || key.length > 128) return this.fail(400, 'missing_idempotency_key', environment);
       const validate = this.validators[callname];
       validate?.(data, environment);
+      // init_payment stores no body: its replay is rebuilt from the transaction of its attempt key (§19.2)
+      if (callname === 'init_payment') return this.withInitKey(environment, data, key, () => handler(data, environment, fault));
       return this.withKey(callname, environment, data, key, () => handler(data, environment, fault));
     } catch (e) {
-      if (e instanceof FieldError) return this.fail(400, e.error, environment, e.error === 'invalid_field' ? { field: e.field } : {});
+      if (e instanceof FieldError) return this.fail(e.code, e.error, environment, e.error === 'invalid_field' || e.error === 'invalid_card' ? { field: e.field } : {});
       throw e;
     }
+  }
+
+  /**
+   * init_payment's ledger (§19.2): no body is ever stored. Same key + same hash (card, cvv and wallet are not part of it,
+   * F5) → the reply REBUILT from the transaction of that attempt key (`replayed`), nothing runs again; still processing
+   * (a lost answer, two-phase) → 409 request_in_progress; no transaction yet (the first call ended in an error before
+   * creating one) → it runs again.
+   */
+  private withInitKey(environment: Env, d: Record<string, unknown>, key: string, run: () => Envelope): Envelope {
+    const now = this.now();
+    for (const [k, v] of this.keys) if (now - v.at > KEY_TTL_MS) this.keys.delete(k);
+    const hash = paramsHash('init_payment', environment, d);
+    const prev = this.keys.get(key);
+    if (prev) {
+      if (prev.hash !== hash) return this.fail(409, 'idempotency_key_conflict', environment);
+      if (prev.processingUntil && prev.processingUntil > now) return this.fail(409, 'request_in_progress', environment);
+    }
+    this.keys.set(key, { hash, reply: null, at: prev?.at ?? now });
+    const tx = this.txByKey(key);
+    if (tx) return { ...this.initReplay(tx.order, tx.tx, environment), replayed: true };
+    return run();
   }
 
   /** §5: same key + same hash → the stored reply (replayed); another hash → 409; an earlier error → run again. */
@@ -431,6 +618,7 @@ export class FakeOdoo {
     const prev = this.keys.get(key);
     if (prev) {
       if (prev.hash !== hash) return this.fail(409, 'idempotency_key_conflict', environment);
+      if (prev.processingUntil && prev.processingUntil > now) return this.fail(409, 'request_in_progress', environment);
       if (prev.reply) return { ...prev.reply, replayed: true };
     }
     const entry: KeyEntry = { hash, reply: null, at: prev?.at ?? now };
@@ -503,6 +691,74 @@ export class FakeOdoo {
       if (d['amount'] != null && (!twoDecimals(d['amount']) || d['amount'] <= 0)) throw new FieldError('amount', MSG['invalid_amount']!, 'invalid_amount');
       if (d['reason'] != null && (typeof d['reason'] !== 'string' || d['reason'].length > 128)) throw new FieldError('reason', 'reason must be a string of at most 128 characters.');
     },
+    /* ---- v1.2 */
+    create_order: (d, environment) => {
+      refField(d['ecms_order_ref'], 'ecms_order_ref');
+      refField(d['ecms_invoice_ref'], 'ecms_invoice_ref');
+      if (typeof d['order_name'] !== 'string' || !ORDER_NAME_RE.test(d['order_name'])) throw new FieldError('order_name', 'order_name must look like ORD-<year>-<6 digits>.');
+      const c = d['customer_ref'];
+      if (typeof c !== 'string' || !ECMS_REF_RE.test(c) || c.split(':')[2] !== environment) {
+        throw new FieldError('customer_ref', "customer_ref must look like ecms:<instance>:<environment>:<tenantId> and name the call's environment.");
+      }
+      if (typeof d['product_code'] !== 'string' || !/^[A-Z0-9-]{1,32}$/.test(d['product_code'])) throw new FieldError('product_code', 'product_code must be 1 to 32 uppercase letters, digits or dashes.');
+      const t = d['description'];
+      if (!isObj(t) || [t['ar'], t['en']].some((x) => typeof x !== 'string' || x.length > 512) || ![t['ar'], t['en']].some((x) => typeof x === 'string' && x.trim())) {
+        throw new FieldError('description', 'description must be {"ar": …, "en": …} with a non-empty text of at most 512 characters.');
+      }
+      const g = d['price_gross'];
+      if (!twoDecimals(g) || g <= 0 || g > 1_000_000_000) throw new FieldError('price_gross', 'price_gross must be a positive number with at most 2 decimals.');
+      if (d['period'] !== 'month' && d['period'] !== 'year') throw new FieldError('period', "period must be 'month' or 'year'.");
+      for (const f of ['period_start', 'period_end', 'due_date']) if (!validDate(d[f])) throw new FieldError(f, `${f} must be a date (YYYY-MM-DD).`);
+      if (String(d['period_end']) < String(d['period_start'])) throw new FieldError('period_end', 'period_end must not be before period_start.');
+      const x = d['expires_at'];
+      if (typeof x !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/.test(x) || Number.isNaN(Date.parse(x)) || x.slice(0, 10) <= String(d['due_date'])) {
+        throw new FieldError('expires_at', 'expires_at must be an ISO 8601 UTC date-time after due_date.');
+      }
+      const u = d['return_url'];
+      if (typeof u !== 'string' || u.length > 2048 || /[\s\x00-\x1f]/.test(u) || !/^https?:\/\/[^/]+/i.test(u)) throw new FieldError('return_url', 'return_url must be an absolute http(s) URL.');
+      if (!reduceLang(d['lang'])) throw new FieldError('lang', "lang must be 'ar' or 'en'.");
+    },
+    init_payment: (d) => {
+      refField(d['ecms_order_ref'], 'ecms_order_ref');
+      const method = d['method'];
+      if (typeof method !== 'string' || !(CART_METHODS as string[]).includes(method)) throw new FieldError('method', "method must be 'card', 'pay_at_fawry', 'wallet' or 'myfawry'.");
+      const card = (field: string) => new FieldError(field, MSG['invalid_card']!, 'invalid_card');
+      if (method === 'card') {
+        const hasCard = d['card'] !== undefined && d['card'] !== null;
+        const hasToken = d['token_id'] !== undefined && d['token_id'] !== null;
+        if (hasCard === hasToken) throw card('number');
+        if (hasToken) {
+          if (typeof d['token_id'] !== 'number' || !Number.isInteger(d['token_id'])) throw new FieldError('token_id', MSG['token_not_found']!, 'token_not_found', 404);
+          if (typeof d['cvv'] !== 'string' || !/^[0-9]{3,4}$/.test(d['cvv'])) throw card('cvv');
+          return;
+        }
+        const c = d['card'];
+        if (!isObj(c) || typeof c['number'] !== 'string' || !/^[0-9]{13,19}$/.test(c['number']) || !luhn(c['number'])) throw card('number');
+        const mm = c['expiry_month'];
+        const yy = c['expiry_year'];
+        if (typeof mm !== 'string' || !/^(0[1-9]|1[0-2])$/.test(mm) || typeof yy !== 'string' || !/^[0-9]{2}$/.test(yy)) throw card('expiry');
+        const now = new Date(this.now());
+        const cur = (now.getUTCFullYear() % 100) * 12 + now.getUTCMonth() + 1;
+        if (Number(yy) * 12 + Number(mm) < cur) throw card('expiry');
+        if (typeof c['cvv'] !== 'string' || !/^[0-9]{3,4}$/.test(c['cvv'])) throw card('cvv');
+        if (c['holder'] != null && (typeof c['holder'] !== 'string' || c['holder'].length > 64)) throw card('number');
+        return;
+      }
+      if (method === 'wallet') {
+        const w = d['wallet'];
+        if (!isObj(w) || (w['subtype'] !== 'r2p' && w['subtype'] !== 'qr')) throw card('wallet');
+        if (w['subtype'] === 'r2p' && (typeof w['phone'] !== 'string' || !WALLET_PHONE_RE.test(w['phone']))) throw card('wallet');
+      }
+    },
+    reset_payment: (d) => refField(d['ecms_order_ref'], 'ecms_order_ref'),
+    cancel_order: (d) => {
+      refField(d['ecms_order_ref'], 'ecms_order_ref');
+      if (typeof d['reason'] !== 'string' || !d['reason'] || d['reason'].length > 128) throw new FieldError('reason', 'reason must be a string of 1 to 128 characters.');
+    },
+    delete_saved_card: (d) => {
+      if (typeof d['customer_ref'] !== 'string' || !ECMS_REF_RE.test(d['customer_ref'])) throw new FieldError('customer_ref', MSG['token_not_found']!, 'token_not_found', 404);
+      if (typeof d['token_id'] !== 'number' || !Number.isInteger(d['token_id'])) throw new FieldError('token_id', MSG['token_not_found']!, 'token_not_found', 404);
+    },
     send_notification: (d) => {
       if (typeof d['phone_e164'] !== 'string' || !PHONE_RE.test(d['phone_e164'])) throw new FieldError('phone_e164', 'phone_e164 must be a phone number in E.164 format, e.g. +201012345678.');
       if (typeof d['template_code'] !== 'string' || !/^[a-z][a-z0-9_]{0,63}$/.test(d['template_code'])) throw new FieldError('template_code', 'template_code must be a short lowercase identifier, e.g. invoice_due.');
@@ -566,6 +822,42 @@ export class FakeOdoo {
     cancel_invoice: (d, environment) => this.cancelInvoice(d, environment),
     credit_invoice: (d, environment) => this.creditInvoice(d, environment),
     send_notification: (d, environment, fault) => this.sendNotification(d, environment, fault),
+    /* ---- v1.2 */
+    create_order: (d, environment) => this.createOrder(d, environment),
+    get_order: (d, environment) => this.readOrder(d, environment, (o) => this.ok({ order: this.orderWire(o) }, environment)),
+    get_orders: (d, environment) => {
+      const refs = d['refs'];
+      if (!Array.isArray(refs) || refs.length < 1 || refs.length > 100 || refs.some((r) => typeof r !== 'string' || !REF_RE.test(r))) {
+        return this.fail(400, 'invalid_field', environment, { field: 'refs' });
+      }
+      const out: OdooGetOrdersData = { orders: [], missing: [] };
+      for (const r of [...new Set(refs as string[])]) {
+        const o = this.orderOf(r, environment);
+        if (o) out.orders.push(this.orderWire(o));
+        else out.missing.push(r);
+      }
+      return this.ok(out, environment);
+    },
+    list_payment_methods: (d, environment) => this.readOrder(d, environment, (o) => this.ok<OdooListPaymentMethodsData>({ methods: this.methodsFor(o) }, environment)),
+    init_payment: (d, environment) => this.initPayment(d, environment),
+    poll_payment: (d, environment) => this.readOrder(d, environment, (o) => this.pollPayment(o, d['display'] === true, environment)),
+    reset_payment: (d, environment) => this.resetPayment(d, environment),
+    cancel_order: (d, environment) => this.cancelOrder(d, environment),
+    list_saved_cards: (d, environment) => {
+      const c = d['customer_ref'];
+      if (typeof c !== 'string' || !ECMS_REF_RE.test(c)) return this.fail(400, 'invalid_field', environment, { field: 'customer_ref' });
+      if (this.dry(environment)) return this.ok<OdooListSavedCardsData>({ saved_cards: [] }, environment);
+      const customer = this.customers.get(c);
+      if (!customer || customer.environment !== environment) return this.fail(404, 'customer_not_found', environment);
+      return this.ok<OdooListSavedCardsData>({ saved_cards: this.tokens.filter((t) => t.active && t.customerRef === c).map((t) => ({ token_id: t.tokenId, brand: t.brand, last_four: t.lastFour, label: `•••• ${t.lastFour}` })) }, environment);
+    },
+    delete_saved_card: (d, environment) => {
+      if (this.dry(environment)) return this.fail(404, 'token_not_found', environment);
+      const t = this.tokens.find((x) => x.active && x.tokenId === d['token_id'] && x.customerRef === d['customer_ref']);
+      if (!t) return this.fail(404, 'token_not_found', environment);
+      t.active = false;
+      return this.ok({ deleted: true }, environment);
+    },
   };
 
   private providers(environment: Env): { code: string; name: string; state: ProviderState }[] {
@@ -639,6 +931,7 @@ export class FakeOdoo {
       portal_payment_enabled: dry ? true : this.env.portalPaymentEnabled,
       payment_methods: methods,
     };
+    if (this.env.cart) data.cart = this.cartConfig(environment);
     return this.ok(data, environment);
   }
 
@@ -749,7 +1042,7 @@ export class FakeOdoo {
     const mine = this.events.filter((e) => e.environment === environment && e.seq > after);
     const page = mine.slice(0, limit);
     const out: OdooListEventsData = {
-      events: page.map((e) => ({ event_id: e.event_id, type: e.type, ecms_invoice_ref: e.ecms_invoice_ref, occurred_at: e.occurred_at })),
+      events: page.map((e) => ({ event_id: e.event_id, type: e.type, ecms_invoice_ref: e.ecms_invoice_ref, ...(e.ecms_order_ref ? { ecms_order_ref: e.ecms_order_ref } : {}), occurred_at: e.occurred_at })),
       next_cursor: page.length ? encodeCursor(page.at(-1)!.seq) : (cursor as string | null),
       has_more: mine.length > page.length,
     };
@@ -837,6 +1130,490 @@ export class FakeOdoo {
     return this.ok<OdooSendNotificationData>({ sent: true, channel: r.channel, reason_code: r.reason }, environment);
   }
 
+  /* ------------------------------------------------------------------ v1.2: orders and payments (§16–§22) */
+
+  /** The client's cart methods in this environment: an express_checkout card provider is never one (§19.1). */
+  private cartMethodsOf(_environment: Env): CartMethod[] {
+    return (this.env.cartMethods ?? CART_METHODS).filter((m) => m !== 'card' || this.env.cardMode === 'server_side');
+  }
+
+  private cardProviderState(environment: Env): 'enabled' | 'test' {
+    return this.env.cardProviderState ?? (environment === 'test' ? 'test' : 'enabled');
+  }
+
+  private cartConfig(environment: Env): OdooCartConfig {
+    if (this.dry(environment)) return { available: false, card_entry: 'native', saved_cards: false, methods: [], reference_hours: this.env.referenceHours, card_mode: null };
+    const methods = this.cartMethodsOf(environment);
+    return {
+      available: methods.length > 0, card_entry: 'native', saved_cards: methods.includes('card'), methods, reference_hours: this.env.referenceHours,
+      card_mode: methods.includes('card') ? 'server_side' : null,
+    };
+  }
+
+  private methodsFor(o: FakeOrder): OdooPaymentMethodInfo[] {
+    if (o.state === 'paid' || o.state === 'cancelled' || o.state === 'expired') return [];
+    return this.cartMethodsOf(o.environment).map((code): OdooPaymentMethodInfo => {
+      if (code === 'card') return { code, rail: 'creditcard', provider: 'fawry', provider_state: this.cardProviderState(o.environment), mode: 'server_side', saved_cards: true };
+      if (code === 'pay_at_fawry') return { code, reference_hours: this.env.referenceHours };
+      if (code === 'wallet') return { code, subtypes: ['r2p', 'qr'] };
+      return { code };
+    });
+  }
+
+  /** An order of this client and environment (dry run: none). */
+  orderOf(ref: string, environment: Env): FakeOrder | null {
+    if (this.dry(environment)) return null;
+    const o = this.orders.get(ref);
+    return o && o.environment === environment ? o : null;
+  }
+
+  private readOrder(d: Record<string, unknown>, environment: Env, then: (o: FakeOrder) => Envelope): Envelope {
+    try {
+      refField(d['ecms_order_ref'], 'ecms_order_ref');
+    } catch (e) {
+      if (e instanceof FieldError) return this.fail(400, 'invalid_field', environment, { field: e.field });
+      throw e;
+    }
+    const o = this.orderOf(String(d['ecms_order_ref']), environment);
+    return o ? then(o) : this.fail(404, 'order_not_found', environment);
+  }
+
+  private currentTx(o: FakeOrder): FakeTx | null {
+    return o.txs.at(-1) ?? null;
+  }
+
+  /** The money arrived but Odoo has not booked it yet (O2: the order stays pending, `attempt.booked: false`). */
+  private unbooked(o: FakeOrder): boolean {
+    const t = this.currentTx(o);
+    return !!t && t.state === 'done' && !t.booked && o.state !== 'paid';
+  }
+
+  /** The current transaction while it is live (draft / pending). */
+  private liveTx(o: FakeOrder): FakeTx | null {
+    const t = this.currentTx(o);
+    return t && (t.state === 'draft' || t.state === 'pending') ? t : null;
+  }
+
+  private txByKey(key: string): { order: FakeOrder; tx: FakeTx } | null {
+    for (const o of this.orders.values()) {
+      const tx = o.txs.find((t) => t.attemptKey === key);
+      if (tx) return { order: o, tx };
+    }
+    return null;
+  }
+
+  private txById(id: number): { order: FakeOrder; tx: FakeTx } | null {
+    for (const o of this.orders.values()) {
+      const tx = o.txs.find((t) => t.id === id);
+      if (tx) return { order: o, tx };
+    }
+    return null;
+  }
+
+  /** The order object of §17 (never card data, a phone, a display or the 3DS URL). */
+  orderWire(o: FakeOrder): OdooOrder {
+    const t = this.currentTx(o);
+    const inv = this.invoices.get(o.invoiceRef);
+    const attempt: OdooOrderAttempt | null = t ? {
+      attempt_key: t.attemptKey, method: t.method, state: t.state, reference: t.reference, expires_at: t.expiresAt, error: t.error, card_saved_needs_cvv: t.needsCvv,
+      token_id: t.tokenId, booked: t.booked, started_at: t.startedAt,
+    } : null;
+    return {
+      ecms_order_ref: o.ref, ecms_invoice_ref: o.invoiceRef, order_id: o.orderId, name: o.name, environment: o.environment, state: o.state, currency: 'EGP',
+      price_gross: o.priceGross, amount_untaxed: o.amountUntaxed, amount_tax: o.amountTax, period: o.period, period_start: o.periodStart, period_end: o.periodEnd,
+      due_date: o.dueDate, expires_at: o.expiresAt, method: t?.method ?? null, attempts: o.txs.length, attempt, paid_at: o.paidAt, paid_after_cancel: o.paidAfterCancel,
+      booking_error: o.bookingError, invoice: inv ? wire(inv) : null,
+    };
+  }
+
+  private createOrder(d: Record<string, unknown>, environment: Env): Envelope {
+    const ref = String(d['ecms_order_ref']);
+    const invoiceRef = String(d['ecms_invoice_ref']);
+    const gross = Number(d['price_gross']);
+    const returnUrl = String(d['return_url']);
+    const pattern = this.env.returnUrlPattern ? new RegExp(this.env.returnUrlPattern.startsWith('^') ? this.env.returnUrlPattern : `^(?:${this.env.returnUrlPattern})`) : null;
+    if (!pattern || !pattern.test(returnUrl)) return this.fail(400, 'invalid_return_url', environment);
+    const untaxed = round2(gross / 1.14);
+    const base = (): FakeOrder => ({
+      ref, invoiceRef, orderId: 0, name: String(d['order_name']), environment, state: 'open', customerRef: String(d['customer_ref']), productCode: String(d['product_code']),
+      priceGross: gross, amountUntaxed: untaxed, amountTax: round2(gross - untaxed), period: d['period'] === 'year' ? 'year' : 'month', periodStart: String(d['period_start']),
+      periodEnd: String(d['period_end']), dueDate: String(d['due_date']), expiresAt: String(d['expires_at']), returnUrl, description: d['description'],
+      lang: String(reduceLang(d['lang'])), txs: [], paidAt: null, paidAfterCancel: false, bookingError: null,
+    });
+    if (this.dry(environment)) return this.ok<OdooCreateOrderData>({ order: this.orderWire(base()), created: true }, environment);
+    if (!this.configured(environment, false)) return this.fail(503, 'environment_not_configured', environment);
+    if (this.env.foreignRefs.includes(ref)) return this.fail(409, 'order_ref_conflict', environment);
+    const existing = this.orders.get(ref);
+    if (existing) {
+      const same = existing.environment === environment && existing.customerRef === String(d['customer_ref']) && existing.priceGross === gross
+        && existing.period === d['period'] && existing.periodStart === String(d['period_start']) && existing.periodEnd === String(d['period_end']) && existing.invoiceRef === invoiceRef;
+      return same ? this.ok<OdooCreateOrderData>({ order: this.orderWire(existing), created: false }, environment) : this.fail(409, 'order_ref_conflict', environment);
+    }
+    if (this.env.foreignRefs.includes(invoiceRef) || this.invoices.has(invoiceRef) || [...this.orders.values()].some((o) => o.invoiceRef === invoiceRef)) {
+      return this.fail(409, 'invoice_ref_conflict', environment);
+    }
+    const customer = this.customers.get(String(d['customer_ref']));
+    if (!customer || customer.environment !== environment) return this.fail(404, 'customer_not_found', environment);
+    if (!this.products.has(`${environment}:${String(d['product_code'])}`)) return this.fail(404, 'product_not_found', environment);
+    // the snapshot tax computes the total: a misconfigured tax (amountDrift) books nothing
+    if (round2(gross + this.env.amountDrift) !== gross) return this.fail(503, 'environment_not_configured', environment);
+    const open = [...this.orders.values()].find((o) => o.environment === environment && o.customerRef === String(d['customer_ref']) && (o.state === 'open' || o.state === 'pending'));
+    if (open) return this.fail(409, 'order_open', environment, { ecms_order_ref: open.ref });
+    const o = { ...base(), orderId: ++this.seq.order };
+    this.orders.set(ref, o);
+    return this.ok<OdooCreateOrderData>({ order: this.orderWire(o), created: true }, environment);
+  }
+
+  private nextReference(): string {
+    return String(7_700_000_000 + ++this.seq.reference);
+  }
+
+  private newTx(o: FakeOrder, key: string, method: CartMethod): FakeTx {
+    const tx: FakeTx = {
+      id: ++this.seq.tx, attemptKey: key, method, state: 'draft', reference: null, expiresAt: null, error: null, needsCvv: false, tokenId: null, booked: false,
+      startedAt: isoSec(this.now()), threeDs: null, last4: null, brand: null, walletSubtype: null, lastPoll: null, late: false, awaitCron: false, refusing: false,
+    };
+    o.txs.push(tx);
+    return tx;
+  }
+
+  /** A live attempt (a reference, a wallet request, a 3DS page): the order is pending (order.pending). */
+  private makePending(o: FakeOrder, tx: FakeTx): void {
+    tx.state = 'pending';
+    if (o.state === 'open') o.state = 'pending';
+    this.emitOrder(o, 'order.pending');
+  }
+
+  /** The attempt failed (declined, 3DS failed, expired, cancelled): the order is open again (order.failed). */
+  private failTx(o: FakeOrder, tx: FakeTx, state: 'error' | 'cancel', error: NonNullable<OdooOrderAttempt['error']>): void {
+    tx.state = state;
+    tx.error = error;
+    if (o.state === 'pending') o.state = 'open';
+    this.emitOrder(o, 'order.failed');
+  }
+
+  private saveToken(o: FakeOrder, tx: FakeTx): void {
+    if (!tx.last4 || tx.tokenId) return;
+    const t: FakeToken = { tokenId: ++this.seq.token, customerRef: o.customerRef, brand: tx.brand, lastFour: tx.last4, active: true };
+    this.tokens.push(t);
+    tx.tokenId = t.tokenId;
+  }
+
+  private initPayment(d: Record<string, unknown>, environment: Env): Envelope {
+    const o = this.orderOf(String(d['ecms_order_ref']), environment);
+    if (!o) return this.fail(404, 'order_not_found', environment);
+    if (o.state === 'paid') return this.fail(409, 'order_paid', environment);
+    if (o.state === 'cancelled' || o.state === 'expired') return this.fail(409, 'order_closed', environment);
+    if (this.unbooked(o)) return this.fail(409, 'order_paid', environment);
+    if (this.liveTx(o)) return this.fail(409, 'payment_in_progress', environment);
+    const method = d['method'] as CartMethod;
+    if (!this.cartMethodsOf(environment).includes(method)) return this.fail(400, 'method_unavailable', environment);
+    let token: FakeToken | null = null;
+    if (method === 'card' && d['token_id'] != null) {
+      token = this.tokens.find((t) => t.active && t.tokenId === d['token_id'] && t.customerRef === o.customerRef) ?? null;
+      if (!token) return this.fail(404, 'token_not_found', environment);
+    }
+    // phase 1: the draft transaction is committed before Fawry is called (two-phase)
+    const tx = this.newTx(o, String(d['idempotency_key']), method);
+    // phase 2: «Fawry»
+    if (method === 'card' && token) {
+      tx.tokenId = token.tokenId;
+      if (d['cvv'] === '000') {
+        this.failTx(o, tx, 'error', 'declined');
+        return this.fail(402, 'payment_declined', environment, { reason: 'declined' });
+      }
+      this.book(o, tx);
+      return this.ok<OdooInitPaymentData>({ status: 'paid', order: this.orderWire(o) }, environment);
+    }
+    if (method === 'card') {
+      const card = d['card'] as Record<string, unknown>;
+      const number = String(card['number']);
+      tx.last4 = number.slice(-4);
+      tx.brand = brandOf(number);
+      this.cardSeen.push(tx.last4);
+      if (number === TEST_CARDS.declined) {
+        this.failTx(o, tx, 'error', 'declined');
+        return this.fail(402, 'payment_declined', environment, { reason: 'declined' });
+      }
+      if (number === TEST_CARDS.rejected) {
+        // refused at tokenization (Fawry never charged it)
+        this.failTx(o, tx, 'error', 'card_rejected');
+        return this.fail(402, 'payment_declined', environment, { reason: 'card_rejected' });
+      }
+      if (number === TEST_CARDS.frictionless) {
+        this.saveToken(o, tx); // F2: every successful card is saved
+        this.book(o, tx);
+        return this.ok<OdooInitPaymentData>({ status: 'paid', order: this.orderWire(o) }, environment);
+      }
+      tx.threeDs = number === TEST_CARDS.tokenize3ds ? 'tokenize' : 'charge';
+      this.makePending(o, tx);
+      return this.ok<OdooInitPaymentData>({ status: 'redirect_3ds', order: this.orderWire(o), redirect_url: this.threeDsUrl(tx) }, environment);
+    }
+    tx.reference = this.nextReference();
+    if (method === 'pay_at_fawry') tx.expiresAt = isoSec(this.now() + this.env.referenceHours * 3600_000);
+    if (method === 'wallet') tx.walletSubtype = (d['wallet'] as { subtype: 'r2p' | 'qr' }).subtype;
+    this.makePending(o, tx);
+    return this.ok<OdooInitPaymentData>(this.pendingReply(o, tx), environment);
+  }
+
+  private threeDsUrl(tx: FakeTx): string {
+    return `${this.baseUrl}/__fawry/3ds/${tx.id}`;
+  }
+
+  /** The init_payment answer of a live (pending) attempt. */
+  private pendingReply(o: FakeOrder, tx: FakeTx): OdooInitPaymentData {
+    const order = this.orderWire(o);
+    if (tx.method === 'card') return { status: 'redirect_3ds', order, redirect_url: this.threeDsUrl(tx) };
+    if (tx.method === 'pay_at_fawry') return { status: 'awaiting_offline_payment', order, reference: tx.reference!, expires_at: tx.expiresAt, amount: o.priceGross };
+    if (tx.method === 'wallet') return tx.walletSubtype === 'qr' ? { status: 'awaiting_wallet_scan', order, wallet_qr: QR_PNG, reference: tx.reference } : { status: 'awaiting_wallet_approval', order };
+    return { status: 'awaiting_myfawry', order, deep_link: `myfawry://pay?ref=${tx.reference}`, qr: QR_PNG, reference: tx.reference };
+  }
+
+  /** A replay of init_payment: rebuilt from the attempt's transaction as it is now (no body was stored). */
+  private initReplay(o: FakeOrder, tx: FakeTx, environment: Env): Envelope {
+    if (tx.state === 'pending') return this.ok<OdooInitPaymentData>(this.pendingReply(o, tx), environment);
+    if (tx.state === 'done') return this.ok<OdooInitPaymentData>({ status: 'paid', order: this.orderWire(o) }, environment);
+    if (tx.state === 'error' && tx.error && tx.error !== 'provider_error' && tx.error !== 'unknown') return this.fail(402, 'payment_declined', environment, { reason: tx.error });
+    // a draft that never reached Fawry (9938) is cancelled: a new attempt needs a new key
+    if (tx.state === 'draft') tx.state = 'cancel';
+    return this.fail(502, 'provider_error', environment);
+  }
+
+  /** Fawry's status (a forced poll, or poll_payment past its throttle): books a late payment, expires a reference. */
+  private inquire(o: FakeOrder, force: boolean): void {
+    const tx = this.currentTx(o);
+    if (!tx) return;
+    const now = this.now();
+    if (!force && tx.lastPoll !== null && now - tx.lastPoll < 15_000) return;
+    tx.lastPoll = now;
+    if (tx.state === 'done' && tx.late) this.book(o, tx);
+    else if (tx.state === 'pending' && tx.expiresAt && Date.parse(tx.expiresAt) <= now) this.failTx(o, tx, 'cancel', 'expired');
+  }
+
+  private pollPayment(o: FakeOrder, display: boolean, environment: Env): Envelope {
+    this.inquire(o, false);
+    const live = this.liveTx(o);
+    const shows = display && live && live.state === 'pending' && ((live.method === 'wallet' && live.walletSubtype === 'qr') || live.method === 'myfawry');
+    const out: OdooPollPaymentData = {
+      order: this.orderWire(o),
+      display: shows ? { wallet_qr: live.method === 'wallet' ? QR_PNG : null, deep_link: live.method === 'myfawry' ? `myfawry://pay?ref=${live.reference}` : null, qr: live.method === 'myfawry' ? QR_PNG : null } : null,
+    };
+    return this.ok(out, environment);
+  }
+
+  private resetPayment(d: Record<string, unknown>, environment: Env): Envelope {
+    const o = this.orderOf(String(d['ecms_order_ref']), environment);
+    if (!o) return this.fail(404, 'order_not_found', environment);
+    if (o.state === 'paid') return this.fail(409, 'order_paid', environment);
+    if (o.state === 'cancelled' || o.state === 'expired') return this.fail(409, 'order_closed', environment);
+    this.inquire(o, true);
+    if ((o.state as OdooOrderState) === 'paid' || this.unbooked(o)) return this.ok<OdooResetPaymentData>({ outcome: 'paid_not_reset', order: this.orderWire(o) }, environment);
+    const live = this.liveTx(o);
+    if (!live) return this.ok<OdooResetPaymentData>({ outcome: 'nothing_to_reset', order: this.orderWire(o) }, environment);
+    if (live.reference && live.refusing) return this.fail(502, 'provider_error', environment);
+    this.failTx(o, live, 'cancel', 'cancelled');
+    return this.ok<OdooResetPaymentData>({ outcome: 'reset', order: this.orderWire(o) }, environment);
+  }
+
+  private cancelOrder(d: Record<string, unknown>, environment: Env): Envelope {
+    const o = this.orderOf(String(d['ecms_order_ref']), environment);
+    if (!o) return this.fail(404, 'order_not_found', environment);
+    if (o.state === 'paid') return this.ok<OdooCancelOrderData>({ outcome: 'paid_not_cancelled', order: this.orderWire(o) }, environment);
+    if (o.state === 'cancelled' || o.state === 'expired') return this.ok<OdooCancelOrderData>({ outcome: 'already_cancelled', order: this.orderWire(o) }, environment);
+    this.inquire(o, true);
+    if ((o.state as OdooOrderState) === 'paid' || this.unbooked(o)) return this.ok<OdooCancelOrderData>({ outcome: 'paid_not_cancelled', order: this.orderWire(o) }, environment);
+    const live = this.liveTx(o);
+    if (live?.reference && live.refusing) return this.fail(502, 'provider_error', environment);
+    if (live) {
+      live.state = 'cancel';
+      live.error = 'cancelled';
+    }
+    o.state = 'cancelled';
+    this.emitOrder(o, 'order.cancelled');
+    return this.ok<OdooCancelOrderData>({ outcome: 'cancelled', order: this.orderWire(o) }, environment);
+  }
+
+  /**
+   * The money arrived (tx done) and Odoo books it: the invoice under the order's pre-chosen ref is created (the ECMS
+   * journal, VAT included, invoice date = the payment date) and the payment registered against it — a second payment
+   * on a paid order is a credit (`overpaid_amount`). The order becomes paid (`paid_after_cancel` when it was closed).
+   */
+  private book(o: FakeOrder, tx: FakeTx): void {
+    tx.state = 'done';
+    tx.late = false;
+    tx.awaitCron = false;
+    const day = cairoDay(this.now());
+    let inv = this.invoices.get(o.invoiceRef);
+    if (!inv) {
+      const total = round2(o.priceGross + this.env.bookingDrift);
+      const untaxed = round2(total / 1.14);
+      const moveId = ++this.seq.move;
+      inv = {
+        ecms_invoice_ref: o.invoiceRef, move_id: moveId, name: `ECMS/2026/${String(++this.seq.name).padStart(5, '0')}`, environment: o.environment, state: 'posted',
+        payment_state: 'not_paid', currency: 'EGP', amount_total: total, amount_untaxed: untaxed, amount_tax: round2(total - untaxed), amount_residual: total, overpaid_amount: 0,
+        invoice_date: day, due_date: day, period_start: o.periodStart, period_end: o.periodEnd, payments: [], pending_transactions: [], credit_notes: [], pdf_url: null,
+        customerRef: o.customerRef, productCode: o.productCode, priceGross: o.priceGross, returnUrl: o.returnUrl, token: randomBytes(16).toString('hex'), credited: 0, refusing: new Set(),
+      };
+      inv.pdf_url = `${this.baseUrl}/my/invoices/${moveId}?access_token=${inv.token}&report_type=pdf&download=true`;
+      this.invoices.set(o.invoiceRef, inv);
+    }
+    const amount = o.priceGross;
+    inv.payments.push({
+      ref: `PBNK1/2026/${String(++this.seq.payment).padStart(5, '0')}`, date: day, amount, method: tx.method, provider_reference: tx.reference ?? `999${String(this.seq.payment).padStart(7, '0')}`,
+    });
+    const due = inv.amount_residual;
+    inv.amount_residual = round2(Math.max(0, due - amount));
+    inv.overpaid_amount = round2(inv.overpaid_amount + Math.max(0, amount - due));
+    if (due > 0) {
+      inv.payment_state = inv.amount_residual > 0 ? 'partial' : 'paid';
+      if (inv.payment_state === 'paid') this.emit(inv, 'invoice.paid');
+    }
+    tx.booked = true;
+    o.bookingError = round2(inv.amount_total) === round2(o.priceGross) ? null : 'amount_mismatch';
+    if (o.state !== 'paid') {
+      o.paidAfterCancel = o.state === 'cancelled' || o.state === 'expired';
+      o.state = 'paid';
+      o.paidAt = isoSec(this.now());
+    }
+    this.emitOrder(o, 'order.paid');
+  }
+
+  /* ---- what happens at Fawry and in Odoo (control endpoints) */
+
+  /** Fawry's 3DS page answered: approve → charge (and save the card) or, tokenize-3DS (F1), save it and ask for the CVV. */
+  threeDs(txId: number, approve: boolean): FakeOrder | null {
+    const f = this.txById(txId);
+    if (!f || f.tx.state !== 'pending' || !f.tx.threeDs) return f?.order ?? null;
+    const { order: o, tx } = f;
+    if (!approve) {
+      this.failTx(o, tx, 'error', 'three_ds_failed');
+      return o;
+    }
+    this.saveToken(o, tx);
+    if (tx.threeDs === 'tokenize') {
+      tx.needsCvv = true;
+      this.failTx(o, tx, 'error', 'card_saved_needs_cvv');
+      return o;
+    }
+    this.book(o, tx);
+    return o;
+  }
+
+  private mustOrder(ref: string): FakeOrder {
+    const o = this.orders.get(ref);
+    if (!o) throw new Error(`unknown order ${ref}`);
+    return o;
+  }
+
+  /** A Pay-at-Fawry reference paid at an outlet. */
+  kioskPay(reference: string): FakeOrder {
+    for (const o of this.orders.values()) {
+      const tx = o.txs.find((t) => t.reference === reference && t.method === 'pay_at_fawry' && t.state === 'pending');
+      if (tx) {
+        this.book(o, tx);
+        return o;
+      }
+    }
+    throw new Error(`no pending reference ${reference}`);
+  }
+
+  /** The wallet request / QR of an order approved (or refused) in the wallet app. */
+  walletPay(ref: string, approve = true): FakeOrder {
+    const o = this.mustOrder(ref);
+    const tx = this.liveTx(o);
+    if (!tx || tx.method !== 'wallet') throw new Error(`no live wallet attempt on ${ref}`);
+    if (approve) this.book(o, tx);
+    else this.failTx(o, tx, 'error', 'declined');
+    return o;
+  }
+
+  /** The myFawry payment of an order. */
+  myfawryPay(ref: string): FakeOrder {
+    const o = this.mustOrder(ref);
+    const tx = this.liveTx(o);
+    if (!tx || tx.method !== 'myfawry') throw new Error(`no live myFawry attempt on ${ref}`);
+    this.book(o, tx);
+    return o;
+  }
+
+  /** The live reference of an order expires at Fawry. */
+  expireReference(ref: string): FakeOrder {
+    const o = this.mustOrder(ref);
+    const tx = this.liveTx(o);
+    if (tx) this.failTx(o, tx, 'cancel', 'expired');
+    return o;
+  }
+
+  /** Fawry refuses to cancel the live reference of an order (reset / cancel → 502 provider_error). */
+  refuseCancel(ref: string): FakeOrder {
+    const o = this.mustOrder(ref);
+    const tx = this.liveTx(o);
+    if (tx) tx.refusing = true;
+    return o;
+  }
+
+  /**
+   * The order is paid by its current method (a new pay_at_fawry transaction when it has none live — money arriving
+   * after a cancel included). `late`: Fawry has the money, Odoo books it on the next poll / cron (F9); `unbooked`: the
+   * booking failed, only the cron books it. Either way the order stays `pending` with `attempt {state: done, booked:
+   * false}` and emits `order.pending` (token `pending:<tx>:done`) until booked.
+   */
+  orderPay(ref: string, o2: { late?: boolean; unbooked?: boolean } = {}): FakeOrder {
+    const o = this.mustOrder(ref);
+    let tx = this.liveTx(o);
+    if (!tx) {
+      const last = this.currentTx(o);
+      tx = last && last.state === 'cancel' && last.reference ? last : this.newTx(o, `fawry-late-${++this.seq.tx}`, 'pay_at_fawry');
+      tx.reference ??= this.nextReference();
+    }
+    if (o2.late || o2.unbooked) {
+      tx.state = 'done';
+      tx.late = !o2.unbooked;
+      tx.awaitCron = !!o2.unbooked;
+      tx.booked = false;
+      if (o.state === 'open') o.state = 'pending';
+      this.emitOrder(o, 'order.pending');
+      return o;
+    }
+    this.book(o, tx);
+    return o;
+  }
+
+  /** The accountant cancels the order in Odoo. */
+  cancelOrderInOdoo(ref: string): FakeOrder {
+    const o = this.mustOrder(ref);
+    const tx = this.liveTx(o);
+    if (tx) {
+      tx.state = 'cancel';
+      tx.error = 'cancelled';
+    }
+    o.state = 'cancelled';
+    this.emitOrder(o, 'order.cancelled');
+    return o;
+  }
+
+  /** The order reconcile cron (§21.2): books late payments, expires references and orders past their expiry. */
+  cron(): void {
+    const now = this.now();
+    for (const o of this.orders.values()) {
+      const tx = this.currentTx(o);
+      if (tx?.state === 'done' && (tx.late || tx.awaitCron)) this.book(o, tx);
+      else if (tx?.state === 'pending' && tx.expiresAt && Date.parse(tx.expiresAt) <= now) this.failTx(o, tx, 'cancel', 'expired');
+      if ((o.state === 'open' || o.state === 'pending') && !this.liveTx(o) && Date.parse(o.expiresAt) <= now) {
+        o.state = 'expired';
+        this.emitOrder(o, 'order.expired');
+      }
+    }
+  }
+
+  /** The orders without card data (assertions; GET /__orders). */
+  orderList(): Record<string, unknown>[] {
+    return [...this.orders.values()].map((o) => ({
+      ...this.orderWire(o), customerRef: o.customerRef, returnUrl: o.returnUrl,
+      txs: o.txs.map((t) => ({ id: t.id, attemptKey: t.attemptKey, method: t.method, state: t.state, reference: t.reference, error: t.error, needsCvv: t.needsCvv, tokenId: t.tokenId, booked: t.booked, late: t.late })),
+    }));
+  }
+
   /* ------------------------------------------------------------------ what happens in Odoo (control endpoints) */
 
   /**
@@ -907,6 +1684,15 @@ export class FakeOdoo {
 
   private emit(inv: FakeInvoice, type: OdooEventType): void {
     const e: StoredEvent = { seq: ++this.seq.event, event_id: randomUUID(), type, ecms_invoice_ref: inv.ecms_invoice_ref, occurred_at: isoSec(this.now()), environment: inv.environment };
+    this.push(e);
+  }
+
+  /** An order event (§21): its invoice ref (the pre-chosen one, F6) and its order ref. */
+  private emitOrder(o: FakeOrder, type: OdooOrderEventType): void {
+    this.push({ seq: ++this.seq.event, event_id: randomUUID(), type, ecms_invoice_ref: o.invoiceRef, ecms_order_ref: o.ref, occurred_at: isoSec(this.now()), environment: o.environment });
+  }
+
+  private push(e: StoredEvent): void {
     this.events.push(e);
     if (this.callbackSettings.hold) this.held.push(e);
     else this.track(this.send(e));
@@ -943,7 +1729,7 @@ export class FakeOdoo {
         this.failed.push(e);
         return;
       }
-      const body = odooCallbackBody({ event_id: e.event_id, type: e.type, occurred_at: e.occurred_at, environment: e.environment, ecms_invoice_ref: e.ecms_invoice_ref });
+      const body = odooCallbackBody({ event_id: e.event_id, type: e.type, occurred_at: e.occurred_at, environment: e.environment, ecms_invoice_ref: e.ecms_invoice_ref, ecms_order_ref: e.ecms_order_ref });
       const ts = String(Math.floor(this.now() / 1000));
       const signature = signOdooCallback(s.badSignature ? `${secret}-wrong` : secret, ts, body);
       let status = 0;
@@ -971,9 +1757,12 @@ export class FakeOdoo {
   }
 }
 
-function refField(ref: unknown): void {
-  if (typeof ref !== 'string' || !REF_RE.test(ref)) throw new FieldError('ecms_invoice_ref', 'ecms_invoice_ref must be a lowercase UUID.');
+function refField(ref: unknown, field = 'ecms_invoice_ref'): void {
+  if (typeof ref !== 'string' || !REF_RE.test(ref)) throw new FieldError(field, `${field} must be a lowercase UUID.`);
 }
+
+/** The Cairo calendar day of an instant (Egypt: UTC+2, or +3 in summer; the fake keeps +2). */
+const cairoDay = (ms: number): string => new Date(ms + 2 * 3600_000).toISOString().slice(0, 10);
 
 /** The invoice object of get_invoice (§10.5). */
 function wire(i: FakeInvoice): OdooInvoice {
@@ -1028,6 +1817,8 @@ function paramsHash(callname: string, environment: string, d: Record<string, unk
   for (const k of Object.keys(d).sort()) {
     if (k === 'idempotency_key') continue;
     if (callname === 'send_otp' && (k === 'code' || k === 'sms_text')) continue;
+    // F5: card data and the wallet phone never enter the hash input
+    if (callname === 'init_payment' && CARD_KEYS.has(k)) continue;
     body[k] = d[k];
   }
   return createHash('sha256').update(JSON.stringify({ callname, environment, data: body })).digest('hex');
@@ -1040,6 +1831,8 @@ function redact(callname: string, data: unknown): Record<string, unknown> {
   if (callname !== 'upsert_product' && 'code' in out) out['code'] = '[redacted]';
   if ('sms_text' in out) out['sms_text'] = '[redacted]';
   if ('params' in out) out['params'] = '[redacted]';
+  // v1.2: card data and the wallet phone are dropped from the call log (only /__card_seen keeps the last 4 digits)
+  for (const k of CARD_KEYS) if (k in out) out[k] = '[dropped]';
   return out;
 }
 
@@ -1061,6 +1854,19 @@ function readBody(req: IncomingMessage): Promise<string> {
     req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
     req.on('error', reject);
   });
+}
+
+function sendHtml(res: ServerResponse, status: number, html: string): void {
+  res.writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'content-length': Buffer.byteLength(html), 'cache-control': 'no-store' });
+  res.end(html);
+}
+
+/** Fawry's 3DS page (the fake's): two buttons POSTing the decision back to Odoo's Fawry return route. */
+function threeDsPage(txId: number): string {
+  const form = (decision: string, label: string) =>
+    `<form method="post" action="/payment/fawry/return"><input type="hidden" name="tx" value="${txId}"><input type="hidden" name="decision" value="${decision}">`
+    + `<button type="submit" id="${decision}" data-testid="fawry-3ds-${decision}">${label}</button></form>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Fawry 3D Secure</title></head><body><h1>3D Secure</h1>${form('approve', 'Approve')}${form('decline', 'Decline')}</body></html>`;
 }
 
 function send(res: ServerResponse, status: number, body: unknown): void {
@@ -1127,6 +1933,39 @@ export function startFakeOdooServer(port: number, fake: FakeOdoo = new FakeOdoo(
           return send(res, 200, wire(fake.creditInOdoo(b.ref, b.amount)));
         }
         if (req.method === 'GET' && path === '/__invoices') return send(res, 200, fake.invoiceList());
+        /* ---- v1.2 */
+        if (req.method === 'GET' && path === '/__orders') return send(res, 200, fake.orderList());
+        if (req.method === 'GET' && path === '/__card_seen') return send(res, 200, fake.cardSeen);
+        const threeDs = /^\/__fawry\/3ds\/(\d+)$/.exec(path);
+        if (req.method === 'GET' && threeDs) return sendHtml(res, 200, threeDsPage(Number(threeDs[1])));
+        if (path === '/payment/fawry/return') {
+          const form = req.method === 'POST' ? new URLSearchParams(await readBody(req)) : url.searchParams;
+          const o = fake.threeDs(Number(form.get('tx')), form.get('decision') === 'approve');
+          const pattern = fake.env.returnUrlPattern ? new RegExp(fake.env.returnUrlPattern.startsWith('^') ? fake.env.returnUrlPattern : `^(?:${fake.env.returnUrlPattern})`) : null;
+          // the order's return_url, re-checked; Fawry's parameters are never forwarded
+          if (o && pattern?.test(o.returnUrl)) {
+            res.writeHead(303, { location: o.returnUrl, 'content-length': 0 });
+            return res.end();
+          }
+          return sendHtml(res, 200, '<!doctype html><title>Fawry</title><p>Done.</p>');
+        }
+        if (req.method === 'POST' && path === '/__fawry/kiosk') return send(res, 200, fake.orderWire(fake.kioskPay(String((await json<{ reference: string }>(req)).reference))));
+        if (req.method === 'POST' && path === '/__fawry/wallet') {
+          const b = await json<{ ref: string; approve?: boolean }>(req);
+          return send(res, 200, fake.orderWire(fake.walletPay(b.ref, b.approve !== false)));
+        }
+        if (req.method === 'POST' && path === '/__fawry/myfawry') return send(res, 200, fake.orderWire(fake.myfawryPay((await json<{ ref: string }>(req)).ref)));
+        if (req.method === 'POST' && path === '/__fawry/expire') return send(res, 200, fake.orderWire(fake.expireReference((await json<{ ref: string }>(req)).ref)));
+        if (req.method === 'POST' && path === '/__fawry/refuse') return send(res, 200, fake.orderWire(fake.refuseCancel((await json<{ ref: string }>(req)).ref)));
+        if (req.method === 'POST' && path === '/__order_pay') {
+          const b = await json<{ ref: string; late?: boolean; unbooked?: boolean }>(req);
+          return send(res, 200, fake.orderWire(fake.orderPay(b.ref, b)));
+        }
+        if (req.method === 'POST' && path === '/__order_cancel') return send(res, 200, fake.orderWire(fake.cancelOrderInOdoo((await json<{ ref: string }>(req)).ref)));
+        if (req.method === 'POST' && path === '/__cron') {
+          fake.cron();
+          return send(res, 200, { ok: true });
+        }
         if (req.method === 'GET' && path === '/__events') return send(res, 200, fake.events);
         if (path === '/__callbacks') {
           if (req.method === 'POST') fake.callbackSettings = { ...fake.callbackSettings, ...(await json<Partial<FakeCallbackSettings>>(req)) };
@@ -1150,7 +1989,7 @@ export function startFakeOdooServer(port: number, fake: FakeOdoo = new FakeOdoo(
           const answerFault = fault && (fault.kind === 'in_progress' || fault.kind === 'not_sent') ? fault : null;
           const transport = fault && !answerFault ? fault : null;
           const runIt = !transport || transport.applied || transport.kind === 'drop_response';
-          const answer = runIt ? fake.handle(body, req.headers.authorization ?? null, answerFault) : null;
+          const answer = runIt ? fake.handle(body, req.headers.authorization ?? null, answerFault, transport) : null;
           if (transport) {
             if (transport.kind === 'timeout') {
               await sleep(transport.delayMs ?? 20_000);

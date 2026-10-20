@@ -6,7 +6,8 @@
  *                   recorded the page's events — a crash re-reads the page, the dedupe drops the repeats;
  *  - pullWatched()  every 60 s: a pull of each open invoice whose «الدفع الآن» was pressed in the last 2 hours, and
  *                   (every 5 minutes) of each open invoice with a pending reference (it may be paid at a Fawry outlet
- *                   or expire).
+ *                   or expire); cart payments: the same for orders — every 60 s the live orders whose payment started
+ *                   in the last 2 hours, every 5 minutes the pending ones with a reference (pull_order).
  * Neither applies anything: the worker pulls and apply.ts decides.
  */
 import { Injectable, Logger } from '@nestjs/common';
@@ -19,7 +20,7 @@ import { OdooService } from '../odoo/odoo.service.js';
 import { BillingWorker } from './billing-worker.js';
 import { currentBillingEnv } from './deployment.js';
 import { ringDoorbell } from './doorbell.js';
-import { enqueuePull } from './ops.js';
+import { enqueueOrderPull, enqueuePull } from './ops.js';
 
 const MAX_PAGES = 20;
 
@@ -78,7 +79,8 @@ export class BillingPoller {
         for (const e of data.events) {
           const occurred = Date.parse(e.occurred_at);
           const o = await ringDoorbell(tx, {
-            source: 'poll', eventId: e.event_id, type: e.type, environment: env, invoiceRef: e.ecms_invoice_ref, occurredAt: Number.isFinite(occurred) ? new Date(occurred) : null,
+            source: 'poll', eventId: e.event_id, type: e.type, environment: env, invoiceRef: e.ecms_invoice_ref, orderRef: e.ecms_order_ref ?? null,
+            occurredAt: Number.isFinite(occurred) ? new Date(occurred) : null,
           });
           if (o === 'queued') n++;
         }
@@ -109,7 +111,16 @@ export class BillingPoller {
       for (const row of r.rows as { id: number; ref: string; tenant_id: number }[]) {
         await enqueuePull(tx, { environment: env, ref: row.ref, invoiceId: Number(row.id), tenantId: Number(row.tenant_id), source: 'poll' });
       }
-      return r.rows.length;
+      // cart payments: the orders being paid (a payment started in the last 2 h; a live reference every 5 minutes)
+      const o = await tx.execute(sql`
+        select id, ref::text as ref, tenant_id from billing_orders
+         where environment = ${env} and state in ('awaiting_payment', 'pending')
+           and (pay_started_at > ${since} ${sweepPending ? sql`or (state = 'pending' and attempt->>'reference' is not null)` : sql``})
+         order by id limit 500`);
+      for (const row of o.rows as { id: number; ref: string; tenant_id: number }[]) {
+        await enqueueOrderPull(tx, { environment: env, ref: row.ref, orderId: Number(row.id), tenantId: Number(row.tenant_id), source: 'poll' });
+      }
+      return r.rows.length + o.rows.length;
     }, platformDb());
     if (n) this.worker.wake();
     return n;

@@ -7,6 +7,7 @@ import helmet from 'helmet';
 import { WA_HOOK_PATH_PREFIX } from '@ecms/shared';
 import { drainOnClose } from './drain.js';
 import { portalResponseHeaders } from './portal-headers.js';
+import { cardBodyParser, cartNoStore } from '../../commerce/billing/orders/pci.js';
 
 export function configureApp(app: NestExpressApplication): NestExpressApplication {
   // Caddy runs on the same box: trust X-Forwarded-* only from loopback (req.hostname / req.ip).
@@ -22,6 +23,10 @@ export function configureApp(app: NestExpressApplication): NestExpressApplicatio
   app.use(WA_HOOK_PATH_PREFIX, express.raw({
     type: () => true, limit: '4mb', verify: (req: IncomingMessage & { rawBody?: Buffer }, _res, buf: Buffer) => { if (Buffer.isBuffer(buf)) req.rawBody = buf; },
   }));
+  // cart payments (docs/PCI.md): the card route's own JSON parser — 4 KB, no `verify`, so no rawBody copy of a card ever
+  // exists; fixed answers for a bad body — and no-store on every cart answer. Both BEFORE the global parser (pci.ts)
+  app.use(cardBodyParser);
+  app.use(cartNoStore);
   app.useBodyParser('json', { limit: '1mb' });
   app.enableShutdownHooks();
   // app.close() waits for the requests in flight, never for idle keep-alive connections (see drain.ts)

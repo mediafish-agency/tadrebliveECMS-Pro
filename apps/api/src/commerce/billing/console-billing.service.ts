@@ -16,6 +16,11 @@
  *   cancel-reference  cancel_pending_reference.
  * issue: an admin issues an invoice (founding → paid after set-founding false, a reactivation, a manual one) through
  * the same issuer (and the same refusals: free plan, test allowlist, billing off).
+ *
+ * Cart payments (B4; docs/CART-PAYMENTS-PLAN.md §B.7): in cart mode `issue` offers an ORDER instead
+ * (console-orders.service.ts issueOrder — no invoice exists before the payment). A MIRROR invoice (written paid when an
+ * order was paid; `order_id` set) has no pay link and no reference of its own: refresh-link and cancel-reference are
+ * refused for it (`invoice_state_conflict`, why `order_mirror`) and the detail names its order.
  */
 import { Injectable } from '@nestjs/common';
 import {
@@ -36,6 +41,7 @@ import { writeEvent } from '../subscriptions/subscriptions.service.js';
 import { invoiceById, lockInvoice, recordEvent, type InvoiceRow } from './apply.js';
 import { BillingWorker } from './billing-worker.js';
 import { cancelPendingReference } from './center-billing.service.js';
+import { ConsoleOrdersService } from './console-orders.service.js';
 import { currentBillingEnv } from './deployment.js';
 import { eventDto, invoiceAdminDto, opDto, paymentDto, type EventRowLike } from './dto.js';
 import { billingError } from './errors.js';
@@ -44,6 +50,8 @@ import { creditInvoiceOpKey } from './keys.js';
 import { ensureOp, enqueuePull, rowOf } from './ops.js';
 import { checkoutPlan, dueDateFor, saasPeriodEnd } from './period.js';
 import { productCodeOf } from './products.js';
+import { getSetting } from '../settings/platform-settings.js';
+import type { SaasAdminIssueResponse } from '@ecms/shared';
 
 const RUN_NOW_MS = 20_000;
 const PULL_NOW_MS = 8_000;
@@ -54,6 +62,7 @@ export class ConsoleBillingService {
     private readonly worker: BillingWorker,
     private readonly issuer: SaasInvoiceIssuerService,
     private readonly odoo: OdooService,
+    private readonly orders: ConsoleOrdersService,
   ) {}
 
   async detail(id: number, conn: PlatformConn = platformDb()): Promise<SaasInvoiceAdminDetail> {
@@ -66,7 +75,7 @@ export class ConsoleBillingService {
         from billing_events where invoice_ref = ${inv.ref} order by received_at desc, id desc limit 100`);
     const ops = await conn.execute(sql`select * from billing_ops where invoice_id = ${inv.id} order by id desc limit 100`);
     return {
-      invoice: invoiceAdminDto(inv, { slug: t?.slug ?? '', name: t?.nameAr ?? '' }),
+      invoice: invoiceAdminDto(inv, { slug: t?.slug ?? '', name: t?.nameAr ?? '' }, await mirrorOrderOf(conn, inv.id)),
       payments: payments.map(paymentDto),
       events: (ev.rows as unknown as EventRowLike[]).map((e) => eventDto({
         ...e, id: Number(e.id), receivedAt: new Date(e.receivedAt), processedAt: e.processedAt ? new Date(e.processedAt) : null,
@@ -81,6 +90,10 @@ export class ConsoleBillingService {
     const actor = `admin:${adminId}`;
     const inv = await invoiceById(platformDb(), id);
     if (!inv) throw billingError('invoice_not_found');
+    // a mirror of a paid order: no pay link and no reference of its own (cart payments)
+    if ((action === 'refresh-link' || action === 'cancel-reference') && (await mirrorOrderOf(platformDb(), inv.id))) {
+      throw billingError('invoice_state_conflict', { why: 'order_mirror' });
+    }
     let queued = false;
     switch (action) {
       case 'resync':
@@ -207,10 +220,11 @@ export class ConsoleBillingService {
     await platformDb().execute(sql`update billing_invoices set pay_url = ${r.data!.pay_url}, updated_at = now() where id = ${inv.id} and state = 'open'`);
   }
 
-  /** POST API.platform.billing.issue(tenantId). */
-  async issue(tenantId: number, body: SaasAdminIssueInvoiceRequest, adminId: number, now: Date = new Date()): Promise<SaasAdminInvoiceActionResponse> {
+  /** POST API.platform.billing.issue(tenantId): an invoice in invoice mode, an ORDER in cart mode (SaasAdminIssueResponse). */
+  async issue(tenantId: number, body: SaasAdminIssueInvoiceRequest, adminId: number, now: Date = new Date()): Promise<SaasAdminIssueResponse> {
     const reason = body.reason?.trim();
     if (!reason) throw billingError('billing_reason_required');
+    if ((await getSetting('billing', platformDb())).mode === 'cart') return this.orders.issueOrder(tenantId, body, adminId, now);
     const [sub] = await platformDb().select().from(saasSubscriptions).where(eq(saasSubscriptions.tenantId, tenantId)).limit(1);
     if (!sub) throw saasError('subscription_not_found');
     // §4.2 rule 5: never invoiced (the issuer refuses it too; said first so the console shows why)
@@ -258,6 +272,13 @@ export async function creditCap(conn: PlatformConn, inv: InvoiceRow): Promise<nu
   const received = round2(Number((r.rows[0] as { received: number }).received));
   if (received <= 0) return null;
   return round2(inv.amountResidual ?? Math.max(0, (inv.amountTotal ?? inv.expectedGross) - received));
+}
+
+/** The order a MIRROR invoice was written for (cart payments), or null for an invoice-mode invoice. */
+export async function mirrorOrderOf(conn: PlatformConn, invoiceId: number): Promise<{ id: number; number: string } | null> {
+  const r = await conn.execute(sql`select o.id, o.number from billing_invoices i join billing_orders o on o.id = i.order_id where i.id = ${invoiceId}`);
+  const row = r.rows[0] as { id: number; number: string } | undefined;
+  return row ? { id: Number(row.id), number: row.number } : null;
 }
 
 /** The console admin of the request as a subscription actor. */
