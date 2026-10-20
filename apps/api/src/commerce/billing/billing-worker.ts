@@ -382,8 +382,8 @@ export class BillingWorker implements OnModuleDestroy {
 
   /** The order ops' rules (see the file comment). */
   private async precheckOrder(op: OpRow): Promise<Pre> {
-    const r = op.orderId ? await platformDb().execute(sql`select state, subscription_id from billing_orders where id = ${op.orderId}`) : null;
-    const row = r?.rows[0] as { state: string; subscription_id: number } | undefined;
+    const r = op.orderId ? await platformDb().execute(sql`select state, subscription_id, odoo_state from billing_orders where id = ${op.orderId}`) : null;
+    const row = r?.rows[0] as { state: string; subscription_id: number; odoo_state: string | null } | undefined;
     if (!row) return { failed: 'order_missing' };
     const state = row.state;
     if (op.kind === 'create_order') {
@@ -406,7 +406,11 @@ export class BillingWorker implements OnModuleDestroy {
       return cs === 'dead' ? { dead: 'create_order_dead' } : { defer: 5 };
     }
     if (state === 'failed') return { done: 'order_failed' };
-    if (op.kind === 'cancel_order' && (state === 'cancelled' || state === 'expired')) return { done: `order_${state}` };
+    // an order ECMS voided (locally) is still cancelled in Odoo unless Odoo already says so (an order Odoo keeps open
+    // blocks the customer's next one: order_open)
+    if (op.kind === 'cancel_order' && (state === 'cancelled' || state === 'expired') && (row.odoo_state === 'cancelled' || row.odoo_state === 'expired')) {
+      return { done: `order_${state}` };
+    }
     if (op.kind === 'reset_payment' && state !== 'awaiting_payment' && state !== 'pending') return { done: `order_${state}` };
     return 'go';
   }

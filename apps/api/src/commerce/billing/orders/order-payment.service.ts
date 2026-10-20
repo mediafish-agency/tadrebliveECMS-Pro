@@ -1,0 +1,539 @@
+/**
+ * The center owner's cart payments (API.saas.subscriptionOrders.*; docs/CART-PAYMENTS-PLAN.md §B.4). Synchronous:
+ * init_payment / poll_payment / the reads are sent while the request waits (under OdooService.paymentSlot()), never
+ * through the outbox; create_order and reset_payment are ops run now (the worker), so their keys survive a crash.
+ * Nothing here holds a transaction across an Odoo call.
+ *
+ *  - create()   «الاستمرار إلى الدفع»: the checkout's checks (cart mode, billing usable, the center's blocks); the live
+ *               order of the same period is reused, another period on an unpaid initial / reactivation order voids it
+ *               (plan_change, Odoo first); then offer() + create_order run now (25 s) → the order and its methods;
+ *  - pay()      one method: (1) checks — the order is this center's, cart mode, billing usable (the kill switch → 503),
+ *               not paid / void / mismatched, no live attempt (409 payment_in_progress), the card limits (≤ 10 card
+ *               attempts and ≤ 5 declines per tenant and hour → 429 too_many_attempts + ops_alert billing_card_abuse);
+ *               a draft is created first; (2) the INTENT in a short transaction — attempt_no + 1, `attempt {key, n,
+ *               method, state: 'starting'}`, pay_started_at, the event `init_payment:start` — with NO input data;
+ *               (3) the call: init_payment under paymentSlot (90 s), its data built in the call and the input wiped
+ *               after it; a network failure is retried once with the same key (Odoo replays); a timeout or 409
+ *               request_in_progress → `checking` (the result page settles it); (4) the reply's order is applied
+ *               (order-apply.ts) and the step answered — a 3DS URL only on an allowlisted Fawry host, a QR only as a
+ *               `data:` image, a deep link only `myfawry://` / `fawry://`;
+ *  - poll()     poll_payment + apply, at most one live call per order every 10 s (the stored state meanwhile);
+ *  - reset()    «البدء من جديد»: reset_payment (the n-th of the order), run now;
+ *  - savedCards() / deleteSavedCard(): list_saved_cards / delete_saved_card of the center's customer.
+ * PCI (docs/PCI.md): card data and a wallet phone exist only in the CardInput / CvvInput / WalletPhone of one request;
+ * nothing of them reaches billing_ops, billing_calls, billing_events, subscription_events (only `{method, n}`),
+ * platform_audit or a log line; every answer of these routes is no-store (pci.ts).
+ */
+import { Injectable, Logger } from '@nestjs/common';
+import {
+  MYFAWRY_DEEP_LINK_RE, SAAS_CART_METHODS, SAAS_ORDER_LIMITS, cairoToday, isFawryRedirectUrl,
+  type OdooEnvironment, type OdooInitPaymentData, type OdooPaymentAttemptError, type OdooPaymentMethodInfo, type SaasCartMethod, type SaasCartMethodOption,
+  type SaasOrderAttempt, type SaasOrderView, type SaasPayDisplay, type SaasPayStep, type SaasPeriod, type SaasSavedCardsResponse,
+} from '@ecms/shared';
+import { eq, sql } from 'drizzle-orm';
+import { env, isProd } from '../../../config/env.js';
+import { runInPlatformTx } from '../../../core/tenancy/tenant-context.js';
+import { platformDb } from '../../../db/platform-db.js';
+import { saasSubscriptions } from '../../../db/platform.schema.js';
+import { raiseOpsAlert } from '../../../platform/ops-alerts.js';
+import { saasError } from '../../common/messages.js';
+import { OdooTransportError } from '../../odoo/odoo-client.js';
+import { OdooService } from '../../odoo/odoo.service.js';
+import { getSetting } from '../../settings/platform-settings.js';
+import { writeEvent } from '../../subscriptions/subscriptions.service.js';
+import { invoiceById, recordEvent } from '../apply.js';
+import { BillingWorker } from '../billing-worker.js';
+import { CenterBillingService } from '../center-billing.service.js';
+import { customerOf } from '../customers.js';
+import { currentBillingEnv } from '../deployment.js';
+import { billingError } from '../errors.js';
+import { IssueError } from '../issuer.js';
+import { enqueueOrderPull, ensureOp } from '../ops.js';
+import { checkoutPlan, dueDateFor, saasPeriodEnd } from '../period.js';
+import { SinkResolver } from '../sink.js';
+import type { CardInput, CvvInput, WalletPhone } from './card-input.js';
+import { applyOrderPulled } from './order-apply.js';
+import { orderDto } from './order-dto.js';
+import { SaasOrderIssuerService } from './order-issuer.js';
+import { deleteSavedCardKey, initPaymentKey, resetPaymentOpKey } from './order-keys.js';
+import { attemptLive, attemptStale, lockOrder, orderById, orderByRef, type OrderRow } from './order-rows.js';
+
+/** One method's input, as the controller parsed it (the secrets in their wrappers). */
+export type PayInput =
+  | { method: 'card'; card: CardInput }
+  | { method: 'card'; tokenId: number; cvv: CvvInput }
+  | { method: 'wallet'; subtype: 'r2p'; phone: WalletPhone }
+  | { method: 'wallet'; subtype: 'qr' }
+  | { method: 'pay_at_fawry' }
+  | { method: 'myfawry' };
+
+const DATA_IMAGE_RE = /^data:image\/(?:png|jpeg|gif|svg\+xml);base64,[A-Za-z0-9+/=]+$/;
+const METHODS_TTL_MS = 60_000;
+
+const wipe = (i: PayInput): void => {
+  if ('card' in i) i.card.wipe();
+  if ('cvv' in i) i.cvv.wipe();
+  if ('phone' in i) i.phone.wipe();
+};
+
+/** Odoo's invalid_card field → ECMS's fixed code. */
+const CARD_FIELD: Record<string, 'card_number' | 'card_expiry' | 'card_cvv' | 'wallet_phone'> = {
+  number: 'card_number', expiry: 'card_expiry', cvv: 'card_cvv', wallet: 'wallet_phone',
+};
+
+@Injectable()
+export class OrderPaymentService {
+  private readonly log = new Logger('BillingPay');
+  private readonly methodsCache = new Map<string, { at: number; methods: SaasCartMethodOption[] }>();
+
+  constructor(
+    private readonly odoo: OdooService,
+    private readonly worker: BillingWorker,
+    private readonly issuer: SaasOrderIssuerService,
+    private readonly center: CenterBillingService,
+    private readonly sinks: SinkResolver,
+  ) {}
+
+  /* ------------------------------------------------------------------ «الاستمرار إلى الدفع» */
+
+  async create(tenantId: number, userId: number, period: SaasPeriod, now: Date = new Date()): Promise<SaasOrderView> {
+    const actor = `owner:${userId}`;
+    await this.assertCartMode();
+    let c = await this.center.cartContext(tenantId);
+    if (c.cartBlockedBy && c.cartBlockedBy !== 'order_open') {
+      throw billingError(c.cartBlockedBy === 'details_required' ? 'details_required' : 'checkout_blocked', { blockedBy: c.cartBlockedBy });
+    }
+    const price = c.prices.find((p) => p.period === period);
+    if (!price) throw billingError('checkout_blocked', { blockedBy: 'price_not_set' });
+    if (c.live) {
+      if (c.live.period === period && c.live.priceId === price.id) return this.sendAndView(c.live, c.usable, now);
+      if (attemptLive(c.live.attempt)) throw billingError('payment_in_progress');
+      if (c.live.kind === 'renewal') throw billingError('checkout_blocked', { blockedBy: 'order_open' });
+      // another period before payment: the order is voided (plan_change), Odoo first, before the new one
+      const liveId = c.live.id;
+      const v = await runInPlatformTx((tx) => this.issuer.void(liveId, 'plan_change', actor, tx), platformDb());
+      if (v === 'paid') throw billingError('order_state_conflict');
+      if (v === 'payment_pending') throw billingError('payment_in_progress');
+      const ids = await this.unfinishedOps(sql`kind = 'cancel_order' and order_id = ${liveId}`);
+      if (ids.length) await this.worker.runNow(ids, SAAS_ORDER_LIMITS.createRunNowMs);
+      const after = await orderById(platformDb(), liveId);
+      if (after?.state === 'paid') throw billingError('order_state_conflict');
+      if (after && (after.state === 'awaiting_payment' || after.state === 'pending' || after.state === 'draft')) throw saasError('billing_unavailable');
+      c = await this.center.cartContext(tenantId);
+    }
+    const today = cairoToday(now);
+    const plan = checkoutPlan(c.sub, today);
+    const r = await runInPlatformTx((tx) => this.issuer.offer({
+      subscriptionId: c.sub.id, kind: plan.kind, priceId: price.id, periodStart: plan.periodStart, periodEnd: saasPeriodEnd(plan.periodStart, period),
+      dueDate: dueDateFor(plan.kind, plan.periodStart, today), actor,
+    }, tx), platformDb()).catch((e: unknown) => {
+      if (e instanceof IssueError && e.code === 'details_required') throw billingError('details_required');
+      throw e;
+    });
+    if (!r.ok) {
+      if (r.reason === 'exists' && r.orderId) {
+        const o = await orderById(platformDb(), r.orderId);
+        if (o && o.period === period && (o.state === 'draft' || o.state === 'awaiting_payment' || o.state === 'pending')) return this.sendAndView(o, c.usable, now);
+        throw billingError('checkout_blocked', { blockedBy: 'order_open' });
+      }
+      if (r.reason === 'exists') throw billingError('checkout_blocked', { blockedBy: 'invoice_open' });
+      const blockedBy = r.reason === 'free_plan' ? 'founding' : r.reason === 'billing_disabled' ? 'billing_disabled' : r.reason === 'not_test_tenant' ? 'test_tenant_only' : 'price_not_set';
+      throw billingError('checkout_blocked', { blockedBy });
+    }
+    return this.sendAndView((await orderById(platformDb(), r.orderId))!, c.usable, now);
+  }
+
+  /** A draft's create_order (and its upserts) sent now; the order then offered and answered with its methods. */
+  private async sendAndView(o: OrderRow, usable: boolean, now: Date): Promise<SaasOrderView> {
+    o = await this.ensureCreated(o);
+    await platformDb().execute(sql`update billing_orders set offered_at = coalesce(offered_at, ${now}), updated_at = now() where id = ${o.id}`);
+    return this.viewOf((await orderById(platformDb(), o.id)) ?? o, usable);
+  }
+
+  /** create_order run now for a draft (503 billing_unavailable when Odoo could not answer in time; the worker goes on). */
+  private async ensureCreated(o: OrderRow): Promise<OrderRow> {
+    if (o.state !== 'draft') return o;
+    if (env().BILLING_KILL_SWITCH) throw saasError('billing_unavailable');
+    const ids = await runInPlatformTx(async (tx) => {
+      const locked = await lockOrder(tx, o.id);
+      return locked && locked.state === 'draft' ? this.issuer.ensureCreateOp(tx, locked) : [];
+    }, platformDb()).catch((e: unknown) => {
+      if (e instanceof IssueError && e.code === 'details_required') throw billingError('details_required');
+      throw e;
+    });
+    if (ids.length) await this.worker.runNow(ids, SAAS_ORDER_LIMITS.createRunNowMs);
+    const after = (await orderById(platformDb(), o.id)) ?? o;
+    if (after.state === 'draft') throw saasError('billing_unavailable');
+    if (after.state === 'failed') throw billingError('order_not_payable');
+    return after;
+  }
+
+  /* ------------------------------------------------------------------ reading */
+
+  async view(tenantId: number, ref: string, now: Date = new Date()): Promise<SaasOrderView> {
+    const o = await this.ownOrder(tenantId, ref);
+    const c = await this.center.cartContext(tenantId);
+    if (c.usable && o.state === 'awaiting_payment' && !o.offeredAt) {
+      await platformDb().execute(sql`update billing_orders set offered_at = ${now} where id = ${o.id} and offered_at is null`);
+    }
+    return this.viewOf(o, c.usable);
+  }
+
+  private async viewOf(o: OrderRow, usable: boolean, display: SaasPayDisplay | null = null): Promise<SaasOrderView> {
+    const mirror = o.invoiceId ? await invoiceById(platformDb(), o.invoiceId) : null;
+    return { environment: o.environment as OdooEnvironment, order: orderDto(o, usable, mirror), methods: await this.methods(o), display };
+  }
+
+  /** The methods Odoo offers this order (list_payment_methods, 60 s per order; get_config.cart's when it cannot answer). */
+  private async methods(o: OrderRow): Promise<SaasCartMethodOption[]> {
+    if (o.state !== 'awaiting_payment' && o.state !== 'pending') return [];
+    const hit = this.methodsCache.get(o.ref);
+    if (hit && Date.now() - hit.at < METHODS_TTL_MS) return hit.methods;
+    const fallback = (): SaasCartMethodOption[] => (this.odoo.cachedConfig()?.cart?.methods ?? []).map((code) => ({ code }));
+    const client = await this.odoo.client();
+    if (!client) return fallback();
+    try {
+      const r = await this.odoo.paymentSlot(() => client.cart('list_payment_methods', { ecms_order_ref: o.ref }));
+      if (r.outcome.kind !== 'ok' || !r.data) return fallback();
+      const methods = optionsOf(r.data.methods);
+      this.methodsCache.set(o.ref, { at: Date.now(), methods });
+      return methods;
+    } catch (e) {
+      if (!(e instanceof OdooTransportError)) throw e;
+      return fallback();
+    }
+  }
+
+  async savedCards(tenantId: number, ref: string): Promise<SaasSavedCardsResponse> {
+    await this.ownOrder(tenantId, ref);
+    const customer = await customerOf(platformDb(), tenantId, currentBillingEnv());
+    const client = await this.odoo.client();
+    if (!customer || !client) return { savedCards: [] };
+    try {
+      const r = await this.odoo.paymentSlot(() => client.cart('list_saved_cards', { customer_ref: customer.ecmsRef }));
+      if (r.outcome.kind !== 'ok' || !r.data) return { savedCards: [] };
+      return { savedCards: r.data.saved_cards.map((c) => ({ tokenId: c.token_id, brand: c.brand, lastFour: c.last_four, label: c.label })) };
+    } catch (e) {
+      if (!(e instanceof OdooTransportError)) throw e;
+      return { savedCards: [] };
+    }
+  }
+
+  async deleteSavedCard(tenantId: number, tokenId: number): Promise<void> {
+    await this.assertCartMode();
+    const environment = currentBillingEnv();
+    const customer = await customerOf(platformDb(), tenantId, environment);
+    const client = await this.odoo.client();
+    if (!customer) throw billingError('token_not_found');
+    if (!client) throw saasError('billing_unavailable');
+    let r;
+    try {
+      r = await this.odoo.paymentSlot(() => client.cart('delete_saved_card', { idempotency_key: deleteSavedCardKey(environment, tenantId, tokenId), customer_ref: customer.ecmsRef, token_id: tokenId }));
+    } catch (e) {
+      if (!(e instanceof OdooTransportError)) throw e;
+      throw saasError('billing_unavailable');
+    }
+    if (r.outcome.kind === 'error') throw r.outcome.error === 'token_not_found' ? billingError('token_not_found') : saasError('billing_unavailable');
+  }
+
+  /* ------------------------------------------------------------------ paying */
+
+  async pay(tenantId: number, userId: number, ref: string, input: PayInput, now: Date = new Date()): Promise<SaasPayStep> {
+    try {
+      return await this.payOnce(tenantId, userId, ref, input, now);
+    } finally {
+      wipe(input);
+    }
+  }
+
+  private async payOnce(tenantId: number, userId: number, ref: string, input: PayInput, now: Date): Promise<SaasPayStep> {
+    await this.assertCartMode();
+    let o = await this.ownOrder(tenantId, ref);
+    const c = await this.center.cartContext(tenantId);
+    // the kill switch, billing off, the test allowlist: no payment starts (polls, resets and pulls go on)
+    if (!c.usable) throw saasError('billing_unavailable');
+    o = await this.assertPayable(o);
+    if (input.method === 'card') await this.cardLimits(tenantId, now);
+    const environment = o.environment as OdooEnvironment;
+
+    // 2. the intent (no input data): the attempt number, its key, `starting`
+    const intent = await runInPlatformTx(async (tx) => {
+      const locked = await lockOrder(tx, o.id);
+      if (!locked || (locked.state !== 'awaiting_payment' && locked.state !== 'pending')) throw billingError('order_state_conflict');
+      if (attemptLive(locked.attempt, now.getTime())) throw billingError('payment_in_progress');
+      const n = locked.attemptNo + 1;
+      const key = initPaymentKey(environment, locked.ref, n);
+      const attempt: SaasOrderAttempt = {
+        key, n, method: input.method, state: 'starting', reference: null, expires_at: null, error: null, needs_cvv: false,
+        token_id: 'tokenId' in input ? input.tokenId : null, started_at: now.toISOString(),
+      };
+      await tx.execute(sql`
+        update billing_orders set attempt_no = ${n}, attempt = ${JSON.stringify(attempt)}::jsonb, method = ${input.method}, pay_started_at = ${now},
+          offered_at = coalesce(offered_at, ${now}), updated_at = now()
+        where id = ${locked.id}`);
+      await recordEvent(tx, { source: 'return', type: 'init_payment:start', environment, invoiceRef: locked.invoiceRef, orderRef: locked.ref, outcome: `${input.method}:${n}` });
+      const [sub] = await tx.select().from(saasSubscriptions).where(eq(saasSubscriptions.id, locked.subscriptionId)).limit(1);
+      if (sub) await writeEvent(tx, sub, { kind: 'note', from: sub.state, to: sub.state, actor: `owner:${userId}`, reason: 'payment_started', details: { method: input.method, n } });
+      return { key, n, order: locked };
+    }, platformDb());
+
+    // 3. the call — its data built here, for this one request
+    const client = await this.odoo.client();
+    if (!client) {
+      await this.settleAttempt(o.id, intent.key, 'provider_error');
+      throw saasError('billing_unavailable');
+    }
+    const data = (): Record<string, unknown> => ({ idempotency_key: intent.key, ecms_order_ref: o.ref, method: input.method, ...methodData(input) });
+    let res;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        res = await this.odoo.paymentSlot(() => client.cart('init_payment', data()));
+        break;
+      } catch (e) {
+        if (!(e instanceof OdooTransportError)) throw e;
+        // Odoo never acts twice for one key: a connection that failed is tried once more; anything else is settled by the result page
+        if (e.kind === 'network' && attempt === 0) continue;
+        await this.recordStep(o, input.method, `checking:${e.kind}`);
+        return { step: 'checking', order: orderDto((await orderById(platformDb(), o.id)) ?? o, true) };
+      }
+    }
+
+    // 4. the reply
+    if (res.outcome.kind === 'ok' && res.data) return this.applyInit(o.id, input.method, res.data);
+    const error = res.outcome.kind === 'error' ? res.outcome.error : 'envelope';
+    const details = res.outcome.kind === 'error' ? res.outcome.data : {};
+    return this.initError(o, intent.key, input.method, error, details);
+  }
+
+  /** Paid / void / mismatched → refused; a draft is created first; a stale `starting` attempt is settled by a pull. */
+  private async assertPayable(o: OrderRow): Promise<OrderRow> {
+    if (o.state === 'paid') throw billingError('order_state_conflict');
+    if (o.state === 'cancelled' || o.state === 'expired' || o.state === 'failed' || o.reconcileStatus === 'mismatch') throw billingError('order_not_payable');
+    if (o.state === 'draft') o = await this.ensureCreated(o);
+    if (attemptLive(o.attempt) && attemptStale(o.attempt)) o = await this.pullNow(o);
+    if (attemptLive(o.attempt)) throw billingError('payment_in_progress');
+    if (o.state !== 'awaiting_payment' && o.state !== 'pending') throw billingError(o.state === 'paid' ? 'order_state_conflict' : 'order_not_payable');
+    return o;
+  }
+
+  /** ≤ cardAttemptsPerHour card attempts and ≤ declinesPerHour declines per tenant and hour (the events of its orders). */
+  private async cardLimits(tenantId: number, now: Date): Promise<void> {
+    const since = new Date(now.getTime() - 3600_000);
+    const r = await platformDb().execute(sql`
+      select count(*) filter (where e.type = 'init_payment:start' and e.outcome like 'card:%')::int as attempts,
+             count(*) filter (where e.type = 'init_payment:card:declined')::int as declines
+        from billing_events e join billing_orders o on o.ref::text = e.order_ref
+       where o.tenant_id = ${tenantId} and e.received_at > ${since}`);
+    const row = r.rows[0] as { attempts: number; declines: number };
+    const attempts = Number(row.attempts);
+    const declines = Number(row.declines);
+    if (attempts < SAAS_ORDER_LIMITS.cardAttemptsPerHour && declines < SAAS_ORDER_LIMITS.declinesPerHour) return;
+    await raiseOpsAlert({ kind: 'billing_card_abuse', severity: 'critical', subject: `tenant:${tenantId}`, details: { attempts, declines, window: '1h' } });
+    throw billingError('too_many_attempts', { retryAfterSec: 3600 });
+  }
+
+  /** The init_payment reply applied, as the page's next step. */
+  private async applyInit(orderId: number, method: SaasCartMethod, d: OdooInitPaymentData): Promise<SaasPayStep> {
+    const after = await runInPlatformTx(async (tx) => {
+      const locked = await lockOrder(tx, orderId);
+      if (!locked) throw billingError('order_not_found');
+      const r = await applyOrderPulled(tx, locked, d.order, { sink: this.sinks }, { source: 'return', eventType: 'init_payment' });
+      await recordEvent(tx, { source: 'return', type: `init_payment:${method}:${d.status}`, environment: locked.environment, invoiceRef: locked.invoiceRef, orderRef: locked.ref, outcome: r.outcome });
+      return r.order;
+    }, platformDb());
+    const mirror = after.invoiceId ? await invoiceById(platformDb(), after.invoiceId) : null;
+    const order = orderDto(after, true, mirror);
+    switch (d.status) {
+      case 'redirect_3ds':
+        if (isFawryRedirectUrl(d.redirect_url, { allowLocal: !isProd() })) return { step: 'redirect_3ds', order, redirectUrl: d.redirect_url };
+        // never sent elsewhere: the result page settles the attempt (the host only is worth a log line)
+        this.log.warn({ msg: 'init_payment: 3DS redirect refused (not a Fawry host)' });
+        return { step: 'checking', order };
+      case 'paid':
+        return { step: after.state === 'paid' ? 'paid' : 'checking', order };
+      case 'awaiting_offline_payment':
+        return { step: 'reference', order, reference: d.reference, expiresAt: d.expires_at, amount: d.amount };
+      case 'awaiting_wallet_approval':
+        return { step: 'wallet_approval', order };
+      case 'awaiting_wallet_scan':
+        return DATA_IMAGE_RE.test(d.wallet_qr) ? { step: 'wallet_scan', order, walletQr: d.wallet_qr, reference: d.reference } : { step: 'checking', order };
+      case 'awaiting_myfawry':
+        if (!MYFAWRY_DEEP_LINK_RE.test(d.deep_link)) return { step: 'checking', order };
+        return { step: 'myfawry', order, deepLink: d.deep_link, qr: d.qr && DATA_IMAGE_RE.test(d.qr) ? d.qr : null, reference: d.reference };
+    }
+  }
+
+  /** An init_payment error envelope: the payer's input / the bank's decision answered, the rest settled by a pull. */
+  private async initError(o: OrderRow, key: string, method: SaasCartMethod, error: string, details: Record<string, string | number | boolean>): Promise<SaasPayStep> {
+    await this.recordStep(o, method, `error:${error}`);
+    switch (error) {
+      case 'invalid_card':
+        await this.settleAttempt(o.id, key, 'card_rejected');
+        throw billingError(CARD_FIELD[String(details['field'])] ?? 'card_invalid');
+      case 'payment_declined': {
+        const reason = typeof details['reason'] === 'string' ? details['reason'] : 'declined';
+        await this.settleAttempt(o.id, key, isAttemptError(reason) ? reason : 'declined');
+        if (method === 'card') await this.recordStep(o, 'card', 'declined', 'init_payment:card:declined');
+        await this.queuePull(o);
+        throw billingError('payment_declined', { reason: isAttemptError(reason) ? reason : 'declined' });
+      }
+      case 'method_unavailable':
+        await this.settleAttempt(o.id, key, 'unknown');
+        this.methodsCache.delete(o.ref);
+        throw billingError('method_unavailable');
+      case 'token_not_found':
+        await this.settleAttempt(o.id, key, 'unknown');
+        throw billingError('token_not_found');
+      case 'request_in_progress':
+        return { step: 'checking', order: orderDto((await orderById(platformDb(), o.id)) ?? o, true) };
+      case 'order_paid':
+      case 'order_closed':
+      case 'payment_in_progress':
+      case 'order_not_found': {
+        await this.settleAttempt(o.id, key, 'unknown');
+        const after = await this.pullNow(o);
+        if (after.state === 'paid') return { step: 'paid', order: orderDto(after, true, after.invoiceId ? await invoiceById(platformDb(), after.invoiceId) : null) };
+        if (error === 'payment_in_progress') throw billingError('payment_in_progress');
+        throw billingError(error === 'order_closed' ? 'order_not_payable' : 'order_state_conflict');
+      }
+      default:
+        // provider_error, environment_not_configured, internal_error…: nothing was charged that ECMS can tell; Odoo's
+        // order says the rest (pulled)
+        await this.settleAttempt(o.id, key, 'provider_error');
+        await this.queuePull(o);
+        throw saasError('billing_unavailable');
+    }
+  }
+
+  /** The attempt of `key` ended without an Odoo answer to merge (only if it is still the current one). */
+  private async settleAttempt(orderId: number, key: string, error: OdooPaymentAttemptError): Promise<void> {
+    await platformDb().execute(sql`
+      update billing_orders set attempt = attempt || jsonb_build_object('state', 'error', 'error', ${error}::text), updated_at = now()
+      where id = ${orderId} and attempt->>'key' = ${key} and attempt->>'state' = 'starting'`);
+  }
+
+  private async recordStep(o: OrderRow, method: SaasCartMethod, outcome: string, type = `init_payment:${method}`): Promise<void> {
+    await runInPlatformTx((tx) => recordEvent(tx, { source: 'return', type, environment: o.environment, invoiceRef: o.invoiceRef, orderRef: o.ref, outcome }), platformDb());
+  }
+
+  private async queuePull(o: OrderRow): Promise<void> {
+    await runInPlatformTx(async (tx) => {
+      await enqueueOrderPull(tx, { environment: o.environment, ref: o.ref, orderId: o.id, tenantId: o.tenantId, source: 'return' });
+    }, platformDb());
+    this.worker.wake();
+  }
+
+  /** A pull of the order now (get_order through the worker, bounded); the order as it is afterwards. */
+  private async pullNow(o: OrderRow): Promise<OrderRow> {
+    await runInPlatformTx(async (tx) => {
+      await enqueueOrderPull(tx, { environment: o.environment, ref: o.ref, orderId: o.id, tenantId: o.tenantId, source: 'return' });
+    }, platformDb());
+    const ids = await this.unfinishedOps(sql`kind = 'pull_order' and order_id = ${o.id} and state = 'pending'`);
+    if (ids.length) await this.worker.runNow(ids, 15_000);
+    return (await orderById(platformDb(), o.id)) ?? o;
+  }
+
+  /* ------------------------------------------------------------------ the result page, «البدء من جديد» */
+
+  async poll(tenantId: number, ref: string, display: boolean, now: Date = new Date()): Promise<SaasOrderView> {
+    let o = await this.ownOrder(tenantId, ref);
+    const c = await this.center.cartContext(tenantId);
+    const fresh = !!o.lastPulledAt && now.getTime() - o.lastPulledAt.getTime() < SAAS_ORDER_LIMITS.pollLiveMinSec * 1000;
+    if (o.state === 'draft' || o.state === 'failed' || (fresh && !display)) return this.viewOf(o, c.usable);
+    const client = await this.odoo.client();
+    if (!client) return this.viewOf(o, c.usable);
+    let shown: SaasPayDisplay | null = null;
+    try {
+      const r = await this.odoo.paymentSlot(() => client.cart('poll_payment', { ecms_order_ref: o.ref, ...(display ? { display: true } : {}) }));
+      if (r.outcome.kind === 'ok' && r.data) {
+        const d = r.data;
+        o = await runInPlatformTx(async (tx) => {
+          const locked = await lockOrder(tx, o.id);
+          if (!locked) return o;
+          return (await applyOrderPulled(tx, locked, d.order, { sink: this.sinks }, { source: 'return', eventType: 'poll', now })).order;
+        }, platformDb());
+        if (display && d.display) {
+          shown = {
+            walletQr: d.display.wallet_qr && DATA_IMAGE_RE.test(d.display.wallet_qr) ? d.display.wallet_qr : null,
+            deepLink: d.display.deep_link && MYFAWRY_DEEP_LINK_RE.test(d.display.deep_link) ? d.display.deep_link : null,
+            qr: d.display.qr && DATA_IMAGE_RE.test(d.display.qr) ? d.display.qr : null,
+          };
+        }
+      } else if (r.outcome.kind === 'error' && r.outcome.error === 'order_not_found') {
+        await runInPlatformTx((tx) => recordEvent(tx, { source: 'return', type: 'poll', environment: o.environment, invoiceRef: o.invoiceRef, orderRef: o.ref, outcome: 'missing_in_odoo' }), platformDb());
+      }
+    } catch (e) {
+      if (!(e instanceof OdooTransportError)) throw e;
+      // the stored state is answered; the worker's pulls go on
+    }
+    return this.viewOf(o, c.usable, shown);
+  }
+
+  async reset(tenantId: number, userId: number, ref: string): Promise<SaasOrderView> {
+    await this.assertCartMode();
+    const o = await this.ownOrder(tenantId, ref);
+    const c = await this.center.cartContext(tenantId);
+    if (o.state !== 'awaiting_payment' && o.state !== 'pending') return this.viewOf(o, c.usable);
+    const opId = await runInPlatformTx(async (tx) => {
+      const r = await tx.execute(sql`select id, state from billing_ops where order_id = ${o.id} and kind = 'reset_payment' order by id desc`);
+      const list = r.rows as { id: number; state: string }[];
+      const unfinished = list.find((x) => x.state === 'pending' || x.state === 'in_flight' || x.state === 'in_doubt');
+      if (unfinished) return Number(unfinished.id);
+      const key = resetPaymentOpKey(o.environment, o.ref, list.length + 1);
+      const { row } = await ensureOp(tx, {
+        kind: 'reset_payment', environment: o.environment, subjectRef: o.ref, opKey: key, tenantId: o.tenantId, orderId: o.id,
+        params: { idempotency_key: key, ecms_order_ref: o.ref },
+      });
+      await recordEvent(tx, { source: 'return', type: 'reset_requested', environment: o.environment, invoiceRef: o.invoiceRef, orderRef: o.ref, outcome: `owner:${userId}` });
+      return row.id;
+    }, platformDb());
+    const [op] = await this.worker.runNow([opId], SAAS_ORDER_LIMITS.resetTimeoutMs + 5_000);
+    if (op && (op.state === 'pending' || op.state === 'in_doubt' || op.state === 'in_flight')) throw saasError('billing_unavailable');
+    if (op?.state === 'failed') throw saasError('billing_unavailable', { why: op.lastError === 'provider_error' ? 'provider_refused' : 'reset_failed' });
+    return this.viewOf((await orderById(platformDb(), o.id)) ?? o, c.usable);
+  }
+
+  /* ------------------------------------------------------------------ helpers */
+
+  private async assertCartMode(): Promise<void> {
+    if ((await getSetting('billing', platformDb())).mode !== 'cart') throw billingError('cart_mode_off');
+  }
+
+  /** An order of this center in the current environment (404 otherwise: never another center's). */
+  private async ownOrder(tenantId: number, ref: string): Promise<OrderRow> {
+    const o = await orderByRef(platformDb(), ref);
+    if (!o || o.tenantId !== tenantId || o.environment !== currentBillingEnv()) throw billingError('order_not_found');
+    return o;
+  }
+
+  private async unfinishedOps(where: ReturnType<typeof sql>): Promise<number[]> {
+    const r = await platformDb().execute(sql`
+      select id from billing_ops where environment = ${currentBillingEnv()} and state in ('pending', 'in_flight', 'in_doubt') and (${where}) order by id`);
+    return (r.rows as { id: number }[]).map((x) => Number(x.id));
+  }
+}
+
+const isAttemptError = (s: string): s is OdooPaymentAttemptError =>
+  ['declined', 'card_rejected', 'three_ds_failed', 'card_saved_needs_cvv', 'expired', 'cancelled', 'provider_error', 'unknown'].includes(s);
+
+/** The method's part of init_payment's data (built inside the one call). */
+function methodData(i: PayInput): Record<string, unknown> {
+  if (i.method === 'card') return 'card' in i ? { card: i.card.wire() } : { token_id: i.tokenId, cvv: i.cvv.value() };
+  if (i.method === 'wallet') return { wallet: i.subtype === 'r2p' ? { subtype: 'r2p', phone: i.phone.value() } : { subtype: 'qr' } };
+  return {};
+}
+
+/** list_payment_methods → the checkout's options, in SAAS_CART_METHODS order. */
+export function optionsOf(list: OdooPaymentMethodInfo[]): SaasCartMethodOption[] {
+  const out: SaasCartMethodOption[] = [];
+  for (const code of SAAS_CART_METHODS) {
+    const m = list.find((x) => x.code === code);
+    if (!m) continue;
+    if (m.code === 'card') out.push({ code, savedCards: m.saved_cards });
+    else if (m.code === 'pay_at_fawry') out.push({ code, referenceHours: m.reference_hours });
+    else if (m.code === 'wallet') out.push({ code, walletSubtypes: m.subtypes });
+    else out.push({ code });
+  }
+  return out;
+}
+

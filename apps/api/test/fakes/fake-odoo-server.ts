@@ -263,8 +263,10 @@ export interface FakeTx {
   walletSubtype: 'r2p' | 'qr' | null;
   /** fake-clock ms of the last Fawry inquiry (poll_payment re-asks at most every 15 s) */
   lastPoll: number | null;
-  /** paid at Fawry, not booked yet (F9: Odoo's post-processing runs later) */
+  /** paid at Fawry, not booked yet (F9: Odoo's post-processing runs later): the next poll / cron books it */
   late: boolean;
+  /** paid, the booking failed: only the reconcile cron books it (the order may already say paid: `unbooked`) */
+  awaitCron: boolean;
   /** Fawry refuses to cancel this transaction's reference */
   refusing: boolean;
 }
@@ -1258,7 +1260,7 @@ export class FakeOdoo {
   private newTx(o: FakeOrder, key: string, method: CartMethod): FakeTx {
     const tx: FakeTx = {
       id: ++this.seq.tx, attemptKey: key, method, state: 'draft', reference: null, expiresAt: null, error: null, needsCvv: false, tokenId: null, booked: false,
-      startedAt: isoSec(this.now()), threeDs: null, last4: null, brand: null, walletSubtype: null, lastPoll: null, late: false, refusing: false,
+      startedAt: isoSec(this.now()), threeDs: null, last4: null, brand: null, walletSubtype: null, lastPoll: null, late: false, awaitCron: false, refusing: false,
     };
     o.txs.push(tx);
     return tx;
@@ -1422,6 +1424,7 @@ export class FakeOdoo {
   private book(o: FakeOrder, tx: FakeTx): void {
     tx.state = 'done';
     tx.late = false;
+    tx.awaitCron = false;
     const day = cairoDay(this.now());
     let inv = this.invoices.get(o.invoiceRef);
     if (!inv) {
@@ -1547,7 +1550,8 @@ export class FakeOdoo {
     }
     if (o2.late || o2.unbooked) {
       tx.state = 'done';
-      tx.late = true;
+      tx.late = !o2.unbooked;
+      tx.awaitCron = !!o2.unbooked;
       tx.booked = false;
       if (o2.unbooked && o.state !== 'paid') {
         o.paidAfterCancel = o.state === 'cancelled' || o.state === 'expired';
@@ -1578,7 +1582,7 @@ export class FakeOdoo {
     const now = this.now();
     for (const o of this.orders.values()) {
       const tx = this.currentTx(o);
-      if (tx?.state === 'done' && tx.late) this.book(o, tx);
+      if (tx?.state === 'done' && (tx.late || tx.awaitCron)) this.book(o, tx);
       else if (tx?.state === 'pending' && tx.expiresAt && Date.parse(tx.expiresAt) <= now) this.failTx(o, tx, 'cancel', 'expired');
       if ((o.state === 'open' || o.state === 'pending') && !this.liveTx(o) && Date.parse(o.expiresAt) <= now) {
         o.state = 'expired';

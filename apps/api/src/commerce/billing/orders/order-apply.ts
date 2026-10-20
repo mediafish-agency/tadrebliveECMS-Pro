@@ -192,6 +192,10 @@ export async function applyOrderPulled(tx: PlatformConn, o: OrderRow, odoo: Odoo
       }
       return updated();
     }
+    // a booking whose total drifted (Odoo books it anyway, booking_error): never applied, whatever its payment state
+    if (isLive(o.state) && (odoo.booking_error === 'amount_mismatch' || (inv && !sameMoney(inv.amount_total, o.expectedGross)))) {
+      return mismatch('paid', { invoiceTotal: inv?.amount_total ?? null, bookingError: odoo.booking_error });
+    }
     if (!booked || !inv) {
       // Odoo has the money but has not booked it yet (F9: its post-processing runs late; the cron retries): look again
       if (isLive(o.state) || isVoid(o.state)) {
