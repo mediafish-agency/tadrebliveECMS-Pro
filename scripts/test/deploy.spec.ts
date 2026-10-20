@@ -94,6 +94,17 @@ describe('scripts/release.sh: the center-sites and console-host markers (docs/OP
   });
 });
 
+describe('deploy/systemd/ecms-api.service', () => {
+  const unit = readFileSync(join(ROOT, 'deploy/systemd/ecms-api.service'), 'utf8');
+  const values = (key: string) => [...unit.matchAll(new RegExp(`^${key}=(.*)$`, 'gm'))].map((m) => m[1]!);
+
+  it('never writes a core dump (cart payments: a card lives in its memory for one request, docs/PCI.md §3 control 7)', () => {
+    expect(values('LimitCORE')).toEqual(['0']);
+    expect(values('NoNewPrivileges')).toEqual(['true']);
+    expect(values('ProtectSystem')).toEqual(['strict']);
+  });
+});
+
 describe('deploy/systemd/ecms-site.service', () => {
   const unit = readFileSync(join(ROOT, 'deploy/systemd/ecms-site.service'), 'utf8');
   const values = (key: string) => [...unit.matchAll(new RegExp(`^${key}=(.*)$`, 'gm'))].map((m) => m[1]!);
