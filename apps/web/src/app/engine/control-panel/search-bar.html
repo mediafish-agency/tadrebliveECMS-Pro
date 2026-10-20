@@ -1,7 +1,10 @@
 <div class="box" *transloco="let t" (focusout)="onFocusOut($event)"
   [tuiDropdown]="suggest" [tuiDropdownManual]="open() && suggestions().length > 0" tuiDropdownLimitWidth="fixed" [tuiDropdownMaxHeight]="420">
   <tui-icon class="lead" icon="@tui.search" aria-hidden="true" />
-  <div class="chips" role="list" [attr.aria-label]="t('engine.cp.activeFacets')">
+  <div class="chips">
+    <!-- the chips alone are the list (the search input is not one of its items: axe aria-required-children) -->
+    @if (chips().length) {
+    <span class="facet-list" role="list" [attr.aria-label]="t('engine.cp.activeFacets')">
     @for (c of chips(); track $index; let i = $index) {
       <span tuiChip size="s" appearance="neutral" class="chip" role="listitem" [attr.data-testid]="tid.cp.facet(i)">
         <tui-icon class="chip-icon" [icon]="'@tui.' + c.icon" aria-hidden="true" />
@@ -12,6 +15,8 @@
           {{ t('engine.cp.removeFacet', { name: c.title || c.text }) }}
         </button>
       </span>
+    }
+    </span>
     }
     <input #box type="search" class="input" role="combobox" autocomplete="off" enterkeyhint="search"
       [attr.aria-expanded]="open() && suggestions().length > 0" [attr.aria-controls]="listboxId"

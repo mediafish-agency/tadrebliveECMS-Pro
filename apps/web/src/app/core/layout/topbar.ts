@@ -24,7 +24,8 @@ import { UserMenu } from './user-menu';
             aria-controls="app-sidebar" [attr.aria-expanded]="menuOpen()" [tuiHint]="'shell.toggleMenu' | transloco"
             data-testid="shell-menu-toggle">{{ 'shell.toggleMenu' | transloco }}</button>
 
-    <a class="brand" routerLink="/" [attr.aria-label]="'nav.home' | transloco">
+    <!-- its name starts with the visible one (WCAG 2.5.3, axe label-content-name-mismatch) -->
+    <a class="brand" routerLink="/" [attr.aria-label]="i18n.l(ctx.displayName()) + ' — ' + ('nav.home' | transloco)">
       <ecms-brand-mark [size]="34" />
       <span class="name">{{ i18n.l(ctx.displayName()) }}</span>
     </a>
