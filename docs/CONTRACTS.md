@@ -4397,3 +4397,21 @@ Owner: W1 of `docs/CART-PAYMENTS-PLAN.md` §E — `apps/web/src/app/features/sub
   on that view would let it say «لم يُسدَّد التجديد بعد».
 - testids.ts (C0): the `needs_cvv` notice uses the literal `cart-needs-cvv` and the myFawry start button reuses
   `TID.subscription.cart.pay`; `TID.subscription.cart.needsCvv` / `myfawryStart` would be cleaner.
+
+### Gates (W1, 2026-10-20)
+- **Typecheck:** the SPA (`tsc -p apps/web/tsconfig.app.json`) clean; the e2e (`e2e/tsconfig.json`) clean for the new
+  spec; `tsconfig.spec.json` 81 errors vs 80 before (the new specs' `node:fs` import: the known missing node types).
+- **Unit specs:** web — 145 files, 1600 passed, 2 skipped, **0 failed** (new: `cart/{card-input,fawry-urls,order-poller,
+  cart.view,cart-pci}.spec.ts`, cart cases in `billing.view.spec.ts`, `billing.store.spec.ts`, `subscription.view.spec.ts`);
+  `scripts/test` + `packages/shared` 41 files, 695 passed (the Arabic lint included).
+- **Production build** (`npm run build -w @ecms/web`): initial total **992.92 kB raw / 239.62 kB transfer — unchanged**
+  from the base; the cart pages are lazy chunks (pay-card 25.6 kB, pay-reference 15.6 kB, pay-wallet 14.7 kB,
+  pay-myfawry 11.9 kB, result 10.8 kB, checkout 10.0 kB, subscription-routes 0.8 kB; subscription-page 89.8 → 71.9 kB).
+- **e2e** (billing stack on 3392 / 4392 / 3492, platform DB `ecms_platform_cw_cart`, this branch merged with `cart-api`
+  e531873 in a scratch worktree): `e2e/subscription-cart.spec.ts` passed (3 runs, ~1 min each; the PCI scan of the API
+  log + the platform and six center databases: 0 hits); `e2e/subscription-billing.spec.ts` (invoice mode) passed — one
+  earlier run failed in the shared `signIn` helper («Response body is not available for a response that was navigated
+  away from»: it reads the login answer's body after the app loaded another document), a pre-existing race; the cart
+  spec signs in without reading that body.
+- **Visual QA:** every page at 1440 and 390 px, Arabic and English (mocked cart endpoints over the real stack), dark
+  mode against the real API: no horizontal scroll, 0 console errors (a declined card's 402 aside).
