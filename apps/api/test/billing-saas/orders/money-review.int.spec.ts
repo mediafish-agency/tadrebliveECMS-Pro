@@ -11,12 +11,15 @@
  *      which missed the close, still had the order live: never applied (v1.2 §16.2), voided, mirrored, alerted;
  *  M4  voiding a draft whose create_order the worker has just claimed: the order is cancelled in Odoo after the create
  *      lands, never withdrawn locally while Odoo creates it.
+ * And what the review found untested (docs/PCI.md §3 control 6): the per-tenant card limits — 5 declines or 10 card
+ * attempts within the hour → 429 too_many_attempts (no Odoo call) + ops_alert billing_card_abuse; other methods go on.
  */
-import { startCartHarness } from './order-harness.js';
+import { CARDS, startCartHarness } from './order-harness.js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { addDays, cairoToday, type OdooOrder, type OdooOrderAttempt, type SaasOrderAttempt } from '@ecms/shared';
 import { STALE_SNAPSHOT_MS, applyOrderPulled, mergeAttempt } from '../../../src/commerce/billing/orders/order-apply.js';
+import { CardInput } from '../../../src/commerce/billing/orders/card-input.js';
 import { lockOrder } from '../../../src/commerce/billing/orders/order-rows.js';
 import { saasPeriodEnd } from '../../../src/commerce/billing/period.js';
 import { SinkResolver } from '../../../src/commerce/billing/sink.js';
@@ -174,6 +177,31 @@ describe.skipIf(!h.up)('cart payments — the money review\'s findings (integrat
     expect(await alertSubjects('billing_reconcile')).toContain(`paid_after_void:${o.number}`);
     // a human may still apply it from the console (apply-late-payment)
     expect(h.sink.voided.filter((v) => v.orderId === o.id)).toHaveLength(1);
+  }, 30_000);
+
+  it('the per-tenant card limits: the 6th card after 5 declines and the 11th card attempt within the hour → 429, no Odoo call, billing_card_abuse; other methods go on', async () => {
+    const card = (number: string) => CardInput.of({ number, expMonth: '09', expYear: '39', cvv: '123' });
+    const c = await t.ready();
+    for (let i = 0; i < 5; i++) {
+      await expect(t.pay.pay(c.tenantId, 1, c.ref, { method: 'card', card: card(CARDS.declined) })).rejects.toMatchObject({ response: { code: 'payment_declined' } });
+    }
+    const calls = h.odoo.fake.callsOf('init_payment').length;
+    await expect(t.pay.pay(c.tenantId, 1, c.ref, { method: 'card', card: card(CARDS.frictionless) })).rejects.toMatchObject({ response: { code: 'too_many_attempts', details: { retryAfterSec: 3600 } } });
+    expect(h.odoo.fake.callsOf('init_payment').length).toBe(calls);
+    expect(await alertSubjects('billing_card_abuse')).toContain(`tenant:${c.tenantId}`);
+    // another method is not a card attempt
+    expect((await t.pay.pay(c.tenantId, 1, c.ref, { method: 'pay_at_fawry' })).step).toBe('reference');
+
+    // 10 card attempts (none declined) within the hour: the 11th refused; an hour later it may run again
+    const d = await t.ready();
+    const od = await t.order(d.ref);
+    for (let n = 1; n <= 10; n++) {
+      await platformDb().execute(sql`insert into billing_events (source, type, environment, invoice_ref, order_ref, outcome)
+        values ('return', 'init_payment:start', ${od.environment}, ${od.invoiceRef}, ${od.ref}, ${`card:${n}`})`);
+    }
+    await expect(t.pay.pay(d.tenantId, 1, d.ref, { method: 'card', card: card(CARDS.frictionless) })).rejects.toMatchObject({ response: { code: 'too_many_attempts' } });
+    await platformDb().execute(sql`update billing_events set received_at = now() - interval '61 minutes' where order_ref = ${od.ref} and type = 'init_payment:start'`);
+    expect((await t.pay.pay(d.tenantId, 1, d.ref, { method: 'card', card: card(CARDS.frictionless) })).step).toBe('paid');
   }, 30_000);
 
   it('M4: voiding a draft whose create_order the worker just claimed — cancelled in Odoo after the create lands, never withdrawn under it', async () => {
