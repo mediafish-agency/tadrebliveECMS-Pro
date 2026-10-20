@@ -251,7 +251,7 @@ test('cart mode: every Fawry method inside ECMS, the paywall, the console, no ca
     await p.getByTestId('fawry-3ds-approve').click();
     // the result page sees the card saved without its CVV → the card page with the saved card
     await p.waitForURL((u) => u.pathname.includes(`/subscription/pay/${ref}/card`) && u.searchParams.has('token'), { timeout: 60_000 });
-    await expect(p.getByTestId('cart-needs-cvv')).toBeVisible();
+    await expect(p.getByTestId(TID.subscription.cart.needsCvv)).toBeVisible();
     const token = new URL(p.url()).searchParams.get('token')!;
     const saved = p.getByTestId(TID.subscription.cart.savedCard(token));
     await expect(saved).toBeVisible();
@@ -340,7 +340,7 @@ test('cart mode: every Fawry method inside ECMS, the paywall, the console, no ca
     await expect(p.getByTestId(TID.subscription.cart.checkout)).toBeVisible({ timeout: 45_000 });
 
     await chooseMethod(p, 'myfawry');
-    await p.getByTestId(TID.subscription.cart.pay).click();
+    await p.getByTestId(TID.subscription.cart.myfawryStart).click();
     await expect(p.getByTestId(TID.subscription.cart.myfawryQr)).toHaveAttribute('src', /^data:image\//, { timeout: 45_000 });
     await expect(p.getByTestId(TID.subscription.cart.myfawryOpen)).toBeVisible();
     await fake('/__fawry/myfawry', { ref });

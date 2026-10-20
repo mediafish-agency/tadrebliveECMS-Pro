@@ -63,7 +63,7 @@ import { OrderSession } from './order-session';
           </section>
         } @else {
           @if (cvvReason()) {
-            <div class="notice" role="status" [attr.data-testid]="'cart-needs-cvv'"><tui-icon icon="@tui.badge-check" /><span>{{ 'subscription.cart.card.needsCvv' | transloco }}</span></div>
+            <div class="notice" role="status" [attr.data-testid]="TID.subscription.cart.needsCvv"><tui-icon icon="@tui.badge-check" /><span>{{ 'subscription.cart.card.needsCvv' | transloco }}</span></div>
           }
           @if (formError(); as fe) {
             <div class="notice bad" role="alert"><tui-icon icon="@tui.circle-alert" /><span>{{ fe | transloco }}</span></div>

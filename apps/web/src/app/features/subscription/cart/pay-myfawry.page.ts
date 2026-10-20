@@ -90,7 +90,7 @@ export function deepLinkQr(link: string): string {
               </header>
               <div class="actions end">
                 <button tuiButton type="button" appearance="accent" size="l" iconStart="@tui.smartphone" class="cta" [loading]="s.busy() === 'pay'"
-                        [disabled]="!startable() || (!!s.busy() && s.busy() !== 'pay')" (click)="start()" [attr.data-testid]="TID.subscription.cart.pay">
+                        [disabled]="!startable() || (!!s.busy() && s.busy() !== 'pay')" (click)="start()" [attr.data-testid]="TID.subscription.cart.myfawryStart">
                   {{ 'subscription.cart.myfawry.start' | transloco }}
                 </button>
               </div>
