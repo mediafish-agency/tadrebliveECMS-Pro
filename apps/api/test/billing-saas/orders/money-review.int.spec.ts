@@ -11,7 +11,7 @@
  *      which missed the close, still had the order live: never applied (v1.2 §16.2), voided, mirrored, alerted;
  *  M4  voiding a draft whose create_order the worker has just claimed: the order is cancelled in Odoo after the create
  *      lands, never withdrawn locally while Odoo creates it.
- * And what the review found untested (docs/PCI.md §3 control 6): the per-tenant card limits — 5 declines or 10 card
+ * And what the review found untested (docs/PCI.md §2 row 8): the per-tenant card limits — 5 declines or 10 card
  * attempts within the hour → 429 too_many_attempts (no Odoo call) + ops_alert billing_card_abuse; other methods go on.
  */
 import { CARDS, startCartHarness } from './order-harness.js';

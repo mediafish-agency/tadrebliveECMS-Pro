@@ -1,5 +1,5 @@
 /**
- * The bodies of the card and wallet payment requests (docs/PCI.md §3; docs/ODOO-ECMS-API.md §23.6). Since v1.3 (the owner's
+ * The bodies of the card and wallet payment requests (docs/PCI.md §2; docs/ODOO-ECMS-API.md §23.6). Since v1.3 (the owner's
  * decision of 2026-10-20) ECMS never takes card data: a card is typed only on Fawry's plugin page, and ECMS pays a SAVED
  * card by its Odoo token id.
  *  - parseCardPay(): `POST …/pay/card` is `{tokenId}` and nothing else. A body with card data — a card-like key

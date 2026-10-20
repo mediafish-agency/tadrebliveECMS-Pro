@@ -1,5 +1,5 @@
 /**
- * PCI: no card data ever reaches ECMS, and what is sent anyway stays nowhere (docs/PCI.md §3, §5; docs/ODOO-ECMS-API.md
+ * PCI: no card data ever reaches ECMS, and what is sent anyway stays nowhere (docs/PCI.md §2, §4; docs/ODOO-ECMS-API.md
  * §23). Since v1.3 a card is typed only on Fawry's plugin page; ECMS answers the plugin URL and pays a saved card by its
  * Odoo token id. Over the real HTTP stack:
  *  - «إضافة بطاقة جديدة» (`pay/card/add`) → the fake Fawry plugin → back with `card=added&token_id`, then `pay/card`
@@ -43,7 +43,7 @@ const WALLET = '01198765432';
 const TYPED = [CARDS.threeDs, CARDS.frictionless, CARDS.declined];
 const nonces: string[] = [];
 
-/** Every form a card value could take, the wallet phone and the plugin sessions' nonces (docs/PCI.md §5; e2e/helpers/pci-scan.ts's forms). */
+/** Every form a card value could take, the wallet phone and the plugin sessions' nonces (docs/PCI.md §4; e2e/helpers/pci-scan.ts's forms). */
 function needles(): { what: string; re: RegExp }[] {
   const out: { what: string; re: RegExp }[] = [];
   for (const pan of [PAN, ...TYPED]) {

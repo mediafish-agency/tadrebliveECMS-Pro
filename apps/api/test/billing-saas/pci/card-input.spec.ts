@@ -1,5 +1,5 @@
 /**
- * The card routes' bodies (card-input.ts; docs/PCI.md §3 row 2, docs/ODOO-ECMS-API.md §23.6), unit level: since v1.3
+ * The card routes' bodies (card-input.ts; docs/PCI.md §2 row 2, docs/ODOO-ECMS-API.md §23.6), unit level: since v1.3
  * `pay/card` is `{tokenId}` only and `pay/card/add` `{}` — card data in any spelling, at any depth, as a key or a value
  * is `card_data_not_accepted` with no path and no value; another shape is `card_invalid` with paths only; the wallet
  * phone in its masked wrapper; the body wiped.

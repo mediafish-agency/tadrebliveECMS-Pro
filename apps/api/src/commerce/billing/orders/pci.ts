@@ -1,5 +1,5 @@
 /**
- * The payment path's HTTP hardening (docs/PCI.md §3; docs/ODOO-ECMS-API.md §23.6), registered by core/http/app-setup.ts
+ * The payment path's HTTP hardening (docs/PCI.md §2; docs/ODOO-ECMS-API.md §23.6), registered by core/http/app-setup.ts
  * BEFORE the global JSON parser. Since v1.3 no card data is ever meant to reach ECMS (a card is typed on Fawry's plugin
  * page only); these stay as defence in depth:
  *  - cardBodyParser: `POST /api/subscription/orders/:ref/pay/card` (`{tokenId}`), `…/pay/card/add` (`{}`) and

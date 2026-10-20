@@ -194,8 +194,9 @@ stub `SubscriptionPaymentSink`).
 
 ## 10. Cart payments (`billing.mode = cart`)
 
-The design is `docs/CART-PAYMENTS-PLAN.md` (owner decisions 2026-10-20), the wire contract `docs/ODOO-ECMS-API.md` v1.2
-§16–§22, card data `docs/PCI.md`, the go-live runbook `docs/OPS.md` §2.8. The code is
+The design is `docs/CART-PAYMENTS-PLAN.md` (owner decisions 2026-10-20, and its addendum: the card by Fawry's plugin),
+the wire contract `docs/ODOO-ECMS-API.md` v1.2 §16–§22 + v1.3 §23, card data `docs/PCI.md`, the go-live runbook
+`docs/OPS.md` §2.8. The code is
 `apps/api/src/commerce/billing/orders/**`, `billing/mode-switch.ts` and `apps/web/src/app/features/subscription/cart/**`.
 
 ### 10.1 How it works in one page
@@ -205,10 +206,15 @@ The design is `docs/CART-PAYMENTS-PLAN.md` (owner decisions 2026-10-20), the wir
   through the outbox (the customer and product upserts first). Odoo stores the order (`mf.ecms.billing.order`, «ECMS Pro
   › الطلبات») with the invoice ref ECMS chose; **no invoice exists in Odoo yet.** A renewal at T-7 / T-14 is a local draft
   only (no Odoo call) until the owner opens it.
-- **Every method is paid inside ECMS** (`/admin/subscription/checkout/<ref>` then `pay/<ref>/<method>`): card (a new card
-  through Fawry's 3DS page, or a saved card with its CVV), Pay at Fawry (a reference, 48 h), mobile wallet (R2P approve
-  on the phone, or a QR), myFawry (deep link + QR). `init_payment` is **synchronous** (never an op, never stored): the
-  card travels browser → ECMS → Odoo → Fawry in one request (§10.6, `docs/PCI.md`).
+- **Every method is started from ECMS** (`/admin/subscription/checkout/<ref>` then `pay/<ref>/<method>`): card, Pay at
+  Fawry (a reference, 48 h), mobile wallet (R2P approve on the phone, or a QR), myFawry (deep link + QR).
+  `init_payment` is **synchronous** (never an op, never stored).
+- **The card (v1.3): no card data ever reaches ECMS or Odoo.** «إضافة بطاقة جديدة» asks Odoo for a card session
+  (`start_card_tokenization`) and sends the browser to **Fawry's tokenization plugin page** (a top-level navigation);
+  the card is typed there; Fawry posts the result to Odoo, which verifies the token with Fawry, saves it (brand + last
+  four) and sends the browser back to the card page (`?card=added&token_id=…`, or `?card=failed&reason=…`). «دفع» then
+  charges the SAVED card by its token (`init_payment {method: card, token_id}`), no CVV, 3DS on (Fawry's 3DS page, then
+  the result page). «إزالة» archives a saved card in Odoo (Fawry keeps it; adding it again re-activates it).
 - **The money in → Odoo books it in one step:** the tax invoice (journal «اشتراكات ECMS», VAT 14 % included, the ECMS
   fields, invoice date = the payment's Cairo date) and the payment reconciled against it. Then `order.paid` (and the
   invoice's own `invoice.paid`) ring ECMS's doorbell.
@@ -227,10 +233,15 @@ The design is `docs/CART-PAYMENTS-PLAN.md` (owner decisions 2026-10-20), the wir
 
 ### 10.2 Configuration and readiness
 
-Nothing new in `/etc/ecms/api.env`. Odoo needs `mf_ecms_billing_api` 19.0.1.4.0 and `mf_ecms_billing_cart` (the owner
-installs them: `docs/OPS.md` §2.8), a **dedicated** Fawry provider per company (`server_side`, unpublished, 3DS, its
-methods card / Pay at Fawry / wallet / myFawry, a bank journal with an outstanding-receipts account), the provider added
-to the API client and «Setup Cart Methods» run. «جاهزية الفوترة» then shows two more items:
+Nothing new in `/etc/ecms/api.env`. Odoo needs `mf_ecms_billing_api` 19.0.1.4.0 and `mf_ecms_billing_cart`
+**19.0.1.1.0** (v1.3: the card by Fawry's plugin; the owner installs them: `docs/OPS.md` §2.8), a **dedicated** Fawry
+provider per company (`server_side`, unpublished, 3DS, its merchant code and security key, its methods card / Pay at
+Fawry / wallet / myFawry, a bank journal with an outstanding-receipts account), the provider added to the API client
+and «Setup Cart Methods» run, and **Fawry's Web Client Card Tokenization plugin and token charges without a CVV (3DS on)
+enabled on the merchant account** (Fawry does that). The card is offered only against a v1.3 Odoo
+(`get_config.cart.card_entry: fawry_plugin`): a v1.2 cart addon (`native`) leaves the card out of the methods, the
+others work. The client's Return URL Pattern already matches the card page (`…/admin/subscription/pay/<ref>/card`: the
+result page's host). «جاهزية الفوترة» then shows two more items:
 
 | Item | Invoice mode | Cart mode |
 |---|---|---|
@@ -262,7 +273,8 @@ The `billing` settings PUT with `mode` (owner only; audited `billing.mode_switch
 
 - **The owner** `/admin/subscription`: «الاستمرار إلى الدفع» → the methods Odoo offers → the method's page. A live attempt
   shows «لديك عملية دفع قيد الانتظار» with «متابعة» / «تغيير طريقة الدفع» (reset: Fawry cancels the reference first;
-  refused while it is being paid). Every successful card is saved by Fawry (F2); the next payment needs its CVV only.
+  refused while it is being paid). The card page lists the saved cards (brand + «•••• 0002») with «إزالة», offers
+  «إضافة بطاقة جديدة» (Fawry's page) and «دفع» for the chosen card; nothing of a card is typed in ECMS.
   The shell banner names the order and its amount («لم يُسدَّد تجديد اشتراك المركز بعد: الطلب ORD-… بمبلغ …»).
 - **The console** `/admin` › الفواتير › «طلبات الاشتراكات» (`saas-order:read`; also the billing area's «الطلبات» tab): the
   engine list; an order's detail (the current attempt and the attempts' timeline — fixed codes only —, the Odoo mirror
@@ -307,6 +319,7 @@ in the last 35 days:
 | Alert | Meaning | Action |
 |---|---|---|
 | `billing_card_abuse` (critical, `tenant:<id>`) | a center hit 10 card attempts or 5 declines in an hour: `429 too_many_attempts` for an hour | card testing? Contact the owner; check Fawry's portal |
+| `billing_card_setup` (critical, `return_url` / `plugin_url`) | «إضافة بطاقة جديدة» cannot start: Odoo refused the card page as its return URL (`invalid_return_url`: the client's Return URL Pattern), or answered a plugin URL that is not Fawry's plugin page (never opened) | the API client's Return URL Pattern in Odoo; the card provider's state (enabled → www.atfawry.com, else staging) |
 | `billing_reconcile unbooked:<number>` | money in at Fawry, not booked in Odoo for 30 min | the order in Odoo («إعادة التحقق من فوري»); the provider's journal |
 | `billing_reconcile paid_after_void:<number>` | money for an order ECMS or Odoo had voided (an old reference paid late, an order the accountant cancelled) | refund in Odoo / Fawry, or «تطبيق دفعة متأخرة» |
 | `billing_overpaid <number>` | a second payment of a paid order (Odoo cancels the other live attempts when one is paid — best effort) | refund the second payment by hand |
@@ -322,9 +335,12 @@ orders of the old environment are cancelled locally (`env_switch`; Odoo and Fawr
 
 ### 10.7 Local development
 
-`e2e/helpers/billing-stack.sh up --cart` (the fake Odoo v1.2 with its own Fawry), or `… mode cart|invoice` on a running
-stack. The fake's test cards: `4000000000000002` 3DS approved · `4000000000000010` declined · `4000000000003063` 3DS at
-tokenization → «needs CVV» · `4111111111111111` frictionless · `4000000000000069` refused at tokenization; a saved card
-with CVV `000` is declined. Control endpoints: `docs/ODOO-ECMS-API.md` §22.5. After restarting the fake, `up --fresh`
+`e2e/helpers/billing-stack.sh up --cart` (the fake Odoo v1.3 with its own Fawry and Fawry's plugin page), or `… mode
+cart|invoice` on a running stack. A card is added on the fake plugin page (`<fake>/atfawry/plugin/card-token`, opened by
+«إضافة بطاقة جديدة»); its test cards: `4000000000000002` / `5123450000000008` added, their charge through the 3DS page
+(Approve / Decline) · `4111111111111111` added, frictionless · `4000000000000010` added, declined at the charge ·
+`4000000000000101` added, its charge answered without PAID (502, the attempt pending until `POST /__order_pay`) ·
+`4000000000000069` refused by the plugin · «Cancel» → cancelled. Control endpoints: `docs/ODOO-ECMS-API.md` §22.5,
+§23.7. After restarting the fake, `up --fresh`
 (it numbers its orders from 1 again). A cart-mode stack needs a ping in cart mode before the first checkout
 («اختبار الاتصال», or the e2e specs' `odooPing`): a direct `mode cart` in SQL does not re-ping.
