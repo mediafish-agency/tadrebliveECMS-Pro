@@ -150,6 +150,21 @@ describe.skipIf(!h.up)('cart payments: every method, exactly once (integration, 
     await exactlyOnce(c.ref, c.subscriptionId, 'card');
   });
 
+  it('v1.3: Fawry answers the token charge without PAID (502 provider_error, the attempt pending in Odoo): «checking», then settled once', async () => {
+    const c = await t.ready();
+    const step = await t.pay.pay(c.tenantId, 1, c.ref, t.card(c.ref, CARDS.unanswered));
+    expect(step.step).toBe('checking');
+    // ECMS kept the attempt live (never settled as an error): no new payment may start meanwhile
+    expect(await t.order(c.ref)).toMatchObject({ state: 'pending', attempt: { state: 'pending', method: 'card', n: 1 } });
+    await expect(t.pay.pay(c.tenantId, 1, c.ref, { method: 'myfawry' })).rejects.toMatchObject({ response: { code: 'payment_in_progress' } });
+    // Fawry confirms it later (the poll / the webhook): paid exactly once
+    h.odoo.fake.orderPay(c.ref);
+    await t.settle();
+    const v = await t.pay.poll(c.tenantId, c.ref, false, new Date(Date.now() + 60_000));
+    expect(v.order).toMatchObject({ state: 'paid' });
+    await exactlyOnce(c.ref, c.subscriptionId, 'card');
+  });
+
   it('wallets: R2P approved on the phone; a QR scanned (its display answered again by poll); myFawry', async () => {
     const a = await t.ready();
     const r2p = await t.pay.pay(a.tenantId, 1, a.ref, { method: 'wallet', subtype: 'r2p', phone: WalletPhone.of('01012345678') });

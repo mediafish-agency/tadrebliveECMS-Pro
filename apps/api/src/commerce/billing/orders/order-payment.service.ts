@@ -401,9 +401,20 @@ export class OrderPaymentService {
         if (error === 'payment_in_progress') throw billingError('payment_in_progress');
         throw billingError(error === 'order_closed' ? 'order_not_payable' : 'order_state_conflict');
       }
+      case 'provider_error': {
+        // v1.3 (§23.3): Fawry may answer a token charge without PAID and without a 3DS page — Odoo keeps the attempt
+        // PENDING (it asks Fawry again; the poll / the webhook settle it) and answers 502. What Odoo holds decides: a
+        // pending (or paid) attempt of this key is `checking` (the result page polls it); anything else ended
+        const after = await this.pullNow(o);
+        if (after.state === 'paid') return { step: 'paid', order: orderDto(after, true, after.invoiceId ? await invoiceById(platformDb(), after.invoiceId) : null) };
+        const a = after.attempt;
+        if (a && a.key === key && (a.state === 'pending' || a.state === 'draft' || a.state === 'done')) return { step: 'checking', order: orderDto(after, true) };
+        await this.settleAttempt(o.id, key, 'provider_error');
+        throw saasError('billing_unavailable');
+      }
       default:
-        // provider_error, environment_not_configured, internal_error, card_data_not_accepted (never sent by ECMS)…:
-        // nothing was charged that ECMS can tell; Odoo's order says the rest (pulled)
+        // environment_not_configured, internal_error, card_data_not_accepted (never sent by ECMS)…: nothing was charged
+        // that ECMS can tell; Odoo's order says the rest (pulled)
         await this.settleAttempt(o.id, key, 'provider_error');
         await this.queuePull(o);
         throw saasError('billing_unavailable');
@@ -442,8 +453,9 @@ export class OrderPaymentService {
 
   /**
    * Fawry's plugin page for a new card of this order (docs/ODOO-ECMS-API.md §23.1, §23.6): the payment checks of pay()
-   * (a draft is created in Odoo first), the card offered, then start_card_tokenization with the center's card page as its
-   * return URL. The plugin URL is answered only as https on a FAWRY_REDIRECT_HOSTS host with the plugin's path (the
+   * (a draft is created in Odoo first; a live attempt → payment_in_progress — ECMS's own rule: Odoo would allow it, adding
+   * a card charges nothing, but no payment could follow it), the card offered, then start_card_tokenization with the
+   * center's card page as its return URL. The plugin URL is answered only as https on a FAWRY_REDIRECT_HOSTS host with the plugin's path (the
    * fake's loopback page outside production); nothing of the answer is stored or logged.
    */
   async addCard(tenantId: number, userId: number, ref: string, lang: Lang, now: Date = new Date()): Promise<SaasCardAddResponse> {

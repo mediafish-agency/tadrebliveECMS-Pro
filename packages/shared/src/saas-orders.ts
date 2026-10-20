@@ -424,7 +424,8 @@ export interface OdooOrderEventData {
 export const ODOO_CART_ERRORS = [
   'order_not_found', 'order_ref_conflict', 'order_open', 'order_paid', 'order_closed', 'payment_in_progress', 'method_unavailable',
   'invalid_card', 'payment_declined', 'token_not_found',
-  // v1.3 (§23.3): init_payment with a `card` or `cvv` key, refused before the key is claimed
+  // v1.3 (§23.3): init_payment with a card field (card, cvv, cvc, pan, card_number, number, expiry*), any method,
+  // refused before anything else (the idempotency key included)
   'card_data_not_accepted',
 ] as const;
 export type OdooCartError = (typeof ODOO_CART_ERRORS)[number];
@@ -441,7 +442,7 @@ export const ODOO_CART_ERROR_MESSAGES: Readonly<Record<OdooCartError, string>> =
   invalid_card: 'The card details are not valid.',
   payment_declined: 'The payment was declined.',
   token_not_found: 'Saved card not found.',
-  card_data_not_accepted: 'Card data is not accepted. Add the card on Fawry\'s page and pay with its token.',
+  card_data_not_accepted: 'Card data is not accepted: the card is added on Fawry\'s page.',
 };
 
 /**

@@ -27,9 +27,13 @@ export const DETAILS = {
 /**
  * The fake plugin's test cards (fake-odoo-server.ts PLUGIN_CARDS; v1.3): a card is added on Fawry's plugin page, then its
  * TOKEN is charged — threeDs / mastercard through the 3DS page, frictionless paid at once, declined refused at the
- * charge (402 declined); refused never becomes a token (the plugin answers reason=declined).
+ * charge (402 declined), unanswered answered 502 provider_error with the attempt pending; refused never becomes a token
+ * (the plugin answers reason=declined).
  */
-export const CARDS = { threeDs: '4000000000000002', mastercard: '5123450000000008', frictionless: '4111111111111111', declined: '4000000000000069', refused: '4000000000000010' } as const;
+export const CARDS = {
+  threeDs: '4000000000000002', mastercard: '5123450000000008', frictionless: '4111111111111111', declined: '4000000000000010', unanswered: '4000000000000101',
+  refused: '4000000000000069',
+} as const;
 
 export async function startCartHarness(opts: HarnessOptions = {}) {
   const h = await startBillingHarness(opts);

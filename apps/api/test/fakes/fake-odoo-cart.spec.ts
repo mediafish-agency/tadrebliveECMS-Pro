@@ -277,7 +277,7 @@ describe('v1.3: the card by Fawry\'s plugin (§23)', () => {
     };
     // the plugin refuses the card: statusCode ≠ 200
     expect(await reason(async (p) => {
-      const { action, fields } = await pluginSubmit(p, '4000000000000010');
+      const { action, fields } = await pluginSubmit(p, '4000000000000069');
       expect(fields['card']).toBeUndefined();
       return postReturn(action, fields);
     })).toBe('declined');
@@ -324,19 +324,36 @@ describe('v1.3: the card by Fawry\'s plugin (§23)', () => {
     const unknown = await fetch(`${base}/ecms/fawry/card/return/${'A'.repeat(43)}`, { method: 'POST', body: new URLSearchParams({ statusCode: '200' }), redirect: 'manual' });
     expect(unknown.status).toBe(404);
     expect(unknown.headers.get('location')).toBeNull();
+    // the Return URL Pattern tightened during the session: a plain 410 page, the verified card saved all the same
+    const s4 = await startPlugin(ref);
+    const sub = await pluginSubmit(s4.data.plugin_url, '4000000000000002');
+    fake.fake.env.returnUrlPattern = '^https://nowhere\\.example/';
+    const gone = await postReturn(sub.action, sub.fields);
+    expect(gone.status).toBe(410);
+    expect(gone.location).toBeNull();
+    fake.fake.env.returnUrlPattern = FakeOdoo.defaultEnv().returnUrlPattern;
+    expect((await rpc<OdooListSavedCardsData>('list_saved_cards', { customer_ref: customer })).data.saved_cards.map((c) => c.last_four)).toContain('0002');
     // the multipart reader
     expect(parseMultipart('--b\r\nContent-Disposition: form-data; name="card"\r\n\r\n{"token":"x"}\r\n--b--\r\n', 'multipart/form-data; boundary=b').get('card')).toBe('{"token":"x"}');
   });
 
-  it('start_card_tokenization refuses: a bad ref / lang / return URL, an unknown, paid, closed or busy order; a dry run', async () => {
+  it('start_card_tokenization: lang optional; refuses a bad ref / lang / return URL, an unknown, paid or closed order, a provider without its keys; a dry run', async () => {
     const { ref } = await order();
     expect(await startPlugin('NOT-A-REF')).toMatchObject({ code: 400, error: 'invalid_field', data: { field: 'ecms_order_ref' } });
     expect(await startPlugin(ref, { lang: 'fr' })).toMatchObject({ code: 400, error: 'invalid_field', data: { field: 'lang' } });
-    expect(await startPlugin(ref, { return_url: 'not a url' })).toMatchObject({ code: 400, error: 'invalid_field', data: { field: 'return_url' } });
+    expect(await startPlugin(ref, { return_url: '' })).toMatchObject({ code: 400, error: 'invalid_field', data: { field: 'return_url' } });
+    expect(await startPlugin(ref, { return_url: 'not a url' })).toMatchObject({ code: 400, error: 'invalid_return_url' });
     expect(await startPlugin(ref, { return_url: 'https://evil.example/?u=https://x.ecms.tadreb.live/' })).toMatchObject({ code: 400, error: 'invalid_return_url' });
     expect(await startPlugin(randomUUID())).toMatchObject({ code: 404, error: 'order_not_found' });
+    // without lang: the order's language
+    const noLang = await rpc<{ plugin_url: string }>('start_card_tokenization', { ecms_order_ref: ref, return_url: `${CARD_PAGE}${ref}/card` });
+    expect(new URL(noLang.data.plugin_url).searchParams.get('locale')).toBe('ar');
+    fake.fake.env.pluginConfigured = false;
+    expect(await startPlugin(ref)).toMatchObject({ code: 503, error: 'environment_not_configured' });
+    fake.fake.env.pluginConfigured = true;
+    // a running attempt does not prevent it (adding a card charges nothing)
     await init(ref, 'pay_at_fawry');
-    expect(await startPlugin(ref)).toMatchObject({ code: 409, error: 'payment_in_progress' });
+    expect((await startPlugin(ref)).code).toBe(200);
     await control('/__order_pay', { ref });
     expect(await startPlugin(ref)).toMatchObject({ code: 409, error: 'order_paid' });
     const c = await order();
@@ -369,7 +386,7 @@ describe('v1.3: the card by Fawry\'s plugin (§23)', () => {
     expect(await init(ref, 'pay_at_fawry')).toMatchObject({ code: 409, error: 'order_paid' });
 
     const a = await order();
-    const declined = await addCard(a.ref, '4000000000000069');
+    const declined = await addCard(a.ref, '4000000000000010');
     expect(await init(a.ref, 'card', { token_id: declined })).toMatchObject({ code: 402, error: 'payment_declined', data: { reason: 'declined' } });
     expect(await getOrder(a.ref)).toMatchObject({ state: 'open', attempt: { state: 'error', error: 'declined' } });
     const three = await addCard(a.ref, '5123450000000008');
@@ -379,17 +396,31 @@ describe('v1.3: the card by Fawry\'s plugin (§23)', () => {
     expect(await getOrder(a.ref)).toMatchObject({ state: 'open', attempts: 2, attempt: { error: 'three_ds_failed' } });
     const fr = await addCard(a.ref, '4111111111111111');
     expect(await init(a.ref, 'card', { token_id: fr })).toMatchObject({ code: 200, data: { status: 'paid', order: { state: 'paid' } } });
+
+    // Fawry answers the charge without PAID and no 3DS page: 502 provider_error, the attempt stays pending until settled
+    const u = await order();
+    const unanswered = await addCard(u.ref, '4000000000000101');
+    const uk = key('init_payment', u.ref);
+    expect(await init(u.ref, 'card', { token_id: unanswered }, uk)).toMatchObject({ code: 502, error: 'provider_error' });
+    expect(await getOrder(u.ref)).toMatchObject({ state: 'pending', attempt: { state: 'pending', method: 'card', token_id: unanswered } });
+    expect(await init(u.ref, 'card', { token_id: unanswered }, uk)).toMatchObject({ code: 502, error: 'provider_error', replayed: true });
+    await control('/__order_pay', { ref: u.ref });
+    expect((await getOrder(u.ref)).state).toBe('paid');
   });
 
-  it('card data is never accepted: a card or cvv key → 400 card_data_not_accepted before the key; a bad / foreign token → 404', async () => {
+  it('card data is never accepted: any card field, any method → 400 card_data_not_accepted before anything else; a bad / foreign token → 404', async () => {
     const { ref } = await order();
     const other = await order();
     const foreign = await addCard(other.ref, '4111111111111111');
     const k = key('init_payment', ref);
     const pan = { card: { number: '4111111111111111', expiry_month: '09', expiry_year: '39', cvv: '123' } };
-    expect(await init(ref, 'card', pan, k)).toMatchObject({ code: 400, error: 'card_data_not_accepted', message: expect.stringMatching(/^Card data is not accepted/) });
+    expect(await init(ref, 'card', pan, k)).toMatchObject({ code: 400, error: 'card_data_not_accepted', message: "Card data is not accepted: the card is added on Fawry's page.", data: {} });
     expect(await init(ref, 'card', { token_id: foreign, cvv: '123' }, k)).toMatchObject({ code: 400, error: 'card_data_not_accepted' });
-    expect(await init(ref, 'pay_at_fawry', { cvv: '123' }, k)).toMatchObject({ code: 400, error: 'card_data_not_accepted' });
+    for (const extra of [{ cvc: '1' }, { pan: '1' }, { card_number: '1' }, { number: '1' }, { expiry: '1' }, { expiry_month: '09' }, { expiry_year: '39' }, { card: null }]) {
+      expect(await init(ref, 'pay_at_fawry', extra, k), JSON.stringify(extra)).toMatchObject({ code: 400, error: 'card_data_not_accepted' });
+    }
+    // before the key is even read
+    expect(await rpc('init_payment', { ecms_order_ref: ref, method: 'card', cvv: '123' })).toMatchObject({ code: 400, error: 'card_data_not_accepted' });
     expect(await init(ref, 'card', {}, k)).toMatchObject({ code: 404, error: 'token_not_found' });
     expect(await init(ref, 'card', { token_id: '7' }, k)).toMatchObject({ code: 404, error: 'token_not_found' });
     expect(await init(ref, 'wallet', { wallet: { subtype: 'r2p', phone: '0123' } }, k)).toMatchObject({ code: 400, error: 'invalid_card', data: { field: 'wallet' } });
@@ -402,7 +433,10 @@ describe('v1.3: the card by Fawry\'s plugin (§23)', () => {
     const mine = await addCard(ref, '4111111111111111');
     expect(await init(ref, 'card', { token_id: mine }, k)).toMatchObject({ code: 200, data: { status: 'paid' } });
     // no card ever reached the fake Odoo: the call log holds token ids only, /__card_seen is empty
-    for (const c of fake.fake.callsOf('init_payment')) expect(JSON.stringify(c)).not.toMatch(/4111111111111111|"number"/);
+    for (const c of fake.fake.callsOf('init_payment')) {
+      expect(JSON.stringify(c)).not.toMatch(/4111111111111111|"123"/);
+      for (const f of ['card', 'cvv', 'cvc', 'pan', 'card_number', 'number', 'expiry', 'expiry_month', 'expiry_year']) expect(['[dropped]', undefined]).toContain(c.data[f]);
+    }
     expect(await control<string[]>('/__card_seen')).toEqual([]);
     const w = await order();
     await init(w.ref, 'wallet', { wallet: { subtype: 'r2p', phone: '01012345678' } });
@@ -513,7 +547,7 @@ describe('two-phase and replays (§16.2, §19.2)', () => {
     // a declined attempt's replay answers the decline again; another method under the key is a conflict
     const d = await order();
     const dk = key('init_payment', d.ref);
-    const declining = await addCard(d.ref, '4000000000000069');
+    const declining = await addCard(d.ref, '4000000000000010');
     await init(d.ref, 'card', { token_id: declining }, dk);
     expect(await init(d.ref, 'card', { token_id: declining }, dk)).toMatchObject({ code: 402, error: 'payment_declined', replayed: true, data: { reason: 'declined' } });
     expect(await init(d.ref, 'myfawry', {}, dk)).toMatchObject({ code: 409, error: 'idempotency_key_conflict' });

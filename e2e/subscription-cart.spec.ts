@@ -50,7 +50,7 @@ const YEARLY = 11400;
 const CARDS = {
   approved3ds: { pan: '4000000000000002', cvv: '739' },
   mastercard: { pan: '5123450000000008', cvv: '416' },
-  refused: { pan: '4000000000000010', cvv: '582' },
+  refused: { pan: '4000000000000069', cvv: '582' },
   frictionless: { pan: '4111111111111111', cvv: '927' },
 } as const satisfies Record<string, PciCard>;
 const NOTICE_AR = 'تُكتب بيانات بطاقتك في صفحة فوري الآمنة، ولا تمر على ECMS ولا تُحفظ لدينا؛ تحفظ فوري البطاقة لتدفع بها لاحقًا.';
