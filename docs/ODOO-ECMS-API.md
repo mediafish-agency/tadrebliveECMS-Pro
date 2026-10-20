@@ -1,8 +1,9 @@
-# ECMS ↔ Odoo billing channel: API contract v1.1
+# ECMS ↔ Odoo billing channel: API contract v1.2
 
 | | |
 |---|---|
 | Version | **v1.1**, wire `schema_version: "1.0"` (unchanged on purpose, §14 D1). **v1** (§1–§9: transport, authentication, envelope, errors, idempotency, environments, conventions, `ping`, `send_otp`) was frozen at Phase 1 step 0 (`p1-0`, 2026-10-08). **v1.1** (§10–§15, plus the paragraphs marked «v1.1» inside §3–§8) is frozen at Phase 2 step 0 (`p2-0`, branch `saas-p2-0`, 2026-10-10) |
+| v1.2 | **cart payments** (§16–§22; step 0 `C0`, branch `cart-api`, 2026-10-20): an Odoo ORDER paid through every Fawry method hosted in ECMS — no invoice before payment, the card entered in ECMS. Additive: v1 / v1.1 (§1–§15) are unchanged and frozen; wire `schema_version` stays `"1.0"` (§16.1). Source: `docs/CART-PAYMENTS-PLAN.md` §A–§B; ECMS types `@ecms/shared` **`saas-orders.ts`**; the Odoo side is the new addon `mf_ecms_billing_cart` (O2) and the hardening of `mf_ecms_billing_api` 19.0.1.4.0 (O1) |
 | Source | `docs/SAAS-DESIGN.md` §3 (decisions), the Odoo addon's `doc/API.md` v1.1 (its §14 lists every difference from the v1 draft; all of them are folded in here), this file (the wire contract) |
 | Owner | the step-0 lead (`p1-0`, then `p2-0`). **Read-only** for O1 / O2 (the Odoo addons `mf_ecms_billing_api` + `mf_ecms_billing_otp`), B1 (the ECMS client `apps/api/src/commerce/odoo/**`, the billing worker, the fake `apps/api/test/fakes/fake-odoo-server.ts`) and R1 (the money review) |
 | Frozen | everything. A change is a new version section (v1.2, v2…), never an in-place edit; additive response keys are allowed in a minor version and clients ignore unknown keys |
@@ -918,3 +919,415 @@ The 60-second `list_events` visibility lag is an Odoo detail the fake skips (eve
 - **Error handling** by code: `ODOO_ERROR_ACTIONS` (`pause` = stop billing calls and raise a critical alert, `retry` =
   transient: the same key later, `pull` = a state answer: pull `get_invoice` and act on it, `fail` = the op is `failed`
   and an alert is raised, `unavailable` = the feature is off on that Odoo).
+
+---
+
+# v1.2 — cart payments (§16–§22)
+
+> Step 0 `C0` of `docs/CART-PAYMENTS-PLAN.md` (owner decisions 2026-10-20). Everything below is ADDITIVE: the v1 / v1.1
+> callnames, codes, shapes and rules of §1–§15 are unchanged. Where §16–§22 and the plan differ, this file wins; the
+> addon's `mf_ecms_billing_cart/doc/API.md` mirrors it word for word (O2).
+
+## 16. What v1.2 adds, and its common rules
+
+### 16.1 Scope
+
+- **An order instead of an invoice before payment.** ECMS creates an Odoo **order** (`mf.ecms.billing.order`, addon
+  `mf_ecms_billing_cart`) for a period; the owner pays it with a Fawry method **hosted in ECMS** (card · Pay at Fawry
+  reference · mobile wallet R2P / QR · myFawry); only when Fawry confirms the money does Odoo create the tax invoice
+  (the ECMS journal, VAT 14 % included, the ECMS `out_invoice` fields) and register the payment against it, in one
+  step. **No invoice exists in Odoo before the payment.**
+- **ECMS chooses the invoice ref.** `create_order` carries `ecms_invoice_ref`; the invoice Odoo creates at payment
+  stores it as its `ecms_invoice_ref`, so `get_invoice(s)` (§10.5), the invoice events (§11) and the nightly invoice
+  reconciliation work unchanged, and every order event carries an invoice ref (§21).
+- **The card is entered in ECMS.** Its data travels browser → ECMS → `init_payment` → Fawry (tokenize + `CARD_TOKEN`
+  charge with 3DS, `mf_payment_fawry` `server_side`) in ONE synchronous call and is never stored, logged, hashed into
+  the idempotency ledger, queued or echoed on either side (§19.2, §22.3; `docs/PCI.md`).
+- **`schema_version` stays `"1.0"`** (§14 D1): a v1.2 Odoo is detected by `get_config.cart` (§19.6); a v1.1 Odoo answers
+  the v1.2 callnames `404 unknown_call_name`.
+
+### 16.2 Common rules (in addition to §10.0)
+
+- **Callnames:** writes `create_order`, `init_payment`, `reset_payment`, `cancel_order`, `delete_saved_card` (they take
+  `idempotency_key`, §5); reads `get_order`, `get_orders`, `list_payment_methods`, `poll_payment` (a read with a side
+  effect: it may re-query Fawry), `list_saved_cards`. (`ODOO_V12_CALLS`, `ODOO_V12_WRITE_CALLS`.)
+- **Client and environment scoping** as §10.0: an order of another API client or of the other environment is
+  `404 order_not_found`; saved cards are per customer (partner) and so per center and environment.
+- **Order references** (`ecms_order_ref`, `ecms_invoice_ref`, `refs[]`) are lowercase UUIDs (`SAAS_INVOICE_REF_RE`), else
+  `400 invalid_field`. `order_name` is ECMS's number `^ORD-\d{4}-\d{6,}$` (`saasOrderNumber()`; Odoo shows it).
+- **Validation before the key** (§10.0): a write validates its shape first (`400 invalid_field` with `data.field`, an
+  invalid request claims no key); checks against the stored state run under the key.
+- **Two-phase writes that act outside Odoo** (`init_payment`, `reset_payment`, `cancel_order`): Odoo claims the key and
+  creates the draft transaction (or marks the cancellation), **commits**, calls Fawry, then commits the outcome. A
+  retry of the same key while the first call is still `processing` and less than 5 minutes old answers
+  **`409 request_in_progress`** (reserved in v1.1, emitted from v1.2 on); after that, a retry answers a reply REBUILT from
+  the transaction found by its attempt key (never a stored body: init_payment stores none, §19.2).
+- **Dry run** (`test` without a sandbox company): `create_order` answers its fixture (§18.1), every other v1.2 call
+  `404 order_not_found` (nothing is stored), `list_saved_cards` `{"saved_cards": []}`, `get_config.cart`
+  `{"available": false, …}`. Every envelope carries `dry_run: true`.
+- **ECMS timeouts** (`SAAS_ORDER_LIMITS`): `init_payment` 90 s (a new card: tokenize ≤ 30 s + charge ≤ 35 s, F8);
+  `reset_payment` / `cancel_order` 75 s; `poll_payment` 30 s; the other reads 15 s, `create_order` 45 s (§1). Odoo must
+  run with `limit_time_real` ≥ 120 s.
+- **Order states** (`ODOO_ORDER_STATES`): `open` (created, no live attempt) → `pending` (a transaction is pending:
+  a reference to pay, a wallet request, a 3DS challenge) → `paid` (the transaction is done AND the invoice exists and is
+  paid / in payment); `cancelled` (by `cancel_order` or in Odoo); `expired` (past `expires_at` with no live attempt, the
+  reconcile cron, §21.2). A failed attempt puts a `pending` order back to `open`. `paid`, `cancelled` and `expired` are
+  final, except money arriving after a cancel / expiry: the order becomes `paid` with `paid_after_cancel: true`
+  (ECMS never applies it, a human decides).
+
+## 17. The order object (`OdooOrder`)
+
+Every v1.2 answer carries the order as one object (under the key `order`, the `mf.payable` mixin's response key):
+
+```json
+{"ecms_order_ref": "6f1c2a7e-9b10-4c38-9a51-2f7a1c0e5b11", "ecms_invoice_ref": "0a9e5b11-3b0e-4c38-9a51-2f7a1c0e7d0f",
+ "order_id": 57, "name": "ORD-2026-000012", "environment": "production",
+ "state": "pending", "currency": "EGP", "price_gross": 1140.0, "amount_untaxed": 1000.0, "amount_tax": 140.0,
+ "period": "month", "period_start": "2026-11-01", "period_end": "2026-11-30", "due_date": "2026-11-01",
+ "expires_at": "2027-01-30T21:59:59Z",
+ "method": "pay_at_fawry", "attempts": 2,
+ "attempt": {"attempt_key": "ecms-production-init_payment-6f1c2a7e-9b10-4c38-9a51-2f7a1c0e5b11-2", "method": "pay_at_fawry",
+             "state": "pending", "reference": "9876543210", "expires_at": "2026-10-22T10:00:00Z", "error": null,
+             "card_saved_needs_cvv": false, "token_id": null, "booked": false, "started_at": "2026-10-20T10:00:00Z"},
+ "paid_at": null, "paid_after_cancel": false, "booking_error": null, "invoice": null}
+```
+
+| Field | Meaning |
+|---|---|
+| `ecms_order_ref`, `ecms_invoice_ref` | ECMS's uuids (create_order); the invoice created at payment carries `ecms_invoice_ref` |
+| `order_id` | the Odoo record id (`0` in a dry run) |
+| `name` | ECMS's order number (`order_name` of create_order) |
+| `state` | §16.2 |
+| `price_gross`, `amount_untaxed`, `amount_tax` | from the snapshot tax's `compute_all(price_gross)` at create (1140.00 → 1000.00 + 140.00; 999.00 → 876.32 + 122.68) |
+| `period`, `period_start`, `period_end`, `due_date` | as sent (Cairo dates) |
+| `expires_at` | as sent: ECMS sends the end of the Cairo day of `due_date + 90` days (`SAAS_ORDER_LIMITS.orderExpiryDays`) |
+| `method`, `attempts` | the method of the current / last attempt (`card`, `pay_at_fawry`, `wallet`, `myfawry`); attempts started so far |
+| `attempt` | the CURRENT attempt (`OdooOrderAttempt`) or null before the first one |
+| `attempt.attempt_key` | the init_payment `idempotency_key` that started it (ECMS: `ecms-<env>-init_payment-<order ref>-<n>`) |
+| `attempt.state` | the transaction's state: `draft` (created, not yet answered by Fawry), `pending` (`authorized` folded in), `done`, `cancel`, `error` (`ODOO_ATTEMPT_STATES`) |
+| `attempt.reference` | Fawry's reference number (Pay at Fawry, wallet, myFawry); null for a card |
+| `attempt.expires_at` | the reference's expiry (ISO UTC), null when unknown or for a card |
+| `attempt.error` | null, or one of `declined`, `card_rejected`, `three_ds_failed`, `card_saved_needs_cvv`, `expired`, `cancelled`, `provider_error`, `unknown` (`ODOO_PAYMENT_ATTEMPT_ERRORS`). **Fawry's own text never leaves Odoo** |
+| `attempt.card_saved_needs_cvv` | F1: a new card went through 3DS at tokenization; the card is SAVED (`token_id`) but the charge needs the saved card + its CVV (a new init_payment) |
+| `attempt.token_id` | the saved card (`payment.token`) the attempt used or saved |
+| `attempt.booked` | the done transaction was booked (invoice + payment); false until Odoo's post-processing ran (F9; the core cron retries it) |
+| `paid_at`, `paid_after_cancel` | when the order became paid; money arrived after it was cancelled / expired |
+| `booking_error` | `amount_mismatch`: the invoice Odoo built totals ≠ `price_gross` (booked anyway; ECMS alerts and never applies it) |
+| `invoice` | the v1.1 invoice object (§10.5, `OdooInvoice`) once Odoo created it at payment, else null |
+
+**Never in the object:** card data, a wallet phone, the 3DS `redirect_url`, a QR image or a deep link (those are
+answered once by init_payment / poll_payment, §19), Fawry's messages.
+
+## 18. Order calls
+
+### 18.1 `create_order` (write; ECMS sends it through its outbox)
+
+Request `data` (`OdooCreateOrderRequest`):
+
+```json
+{"idempotency_key": "ecms-production-create_order-6f1c2a7e-9b10-4c38-9a51-2f7a1c0e5b11-1",
+ "ecms_order_ref": "6f1c2a7e-9b10-4c38-9a51-2f7a1c0e5b11", "ecms_invoice_ref": "0a9e5b11-3b0e-4c38-9a51-2f7a1c0e7d0f",
+ "order_name": "ORD-2026-000012", "customer_ref": "ecms:prod-1:production:42", "product_code": "ECMS-STD-M",
+ "description": {"ar": "اشتراك ECMS Pro من 2026-11-01 إلى 2026-11-30", "en": "ECMS Pro subscription 2026-11-01 to 2026-11-30"},
+ "price_gross": 1140.0, "period": "month", "period_start": "2026-11-01", "period_end": "2026-11-30", "due_date": "2026-11-01",
+ "expires_at": "2027-01-30T21:59:59Z",
+ "return_url": "https://nour.ecms.tadreb.live/admin/subscription/result/6f1c2a7e-9b10-4c38-9a51-2f7a1c0e5b11", "lang": "ar"}
+```
+
+Response `data` (`OdooCreateOrderData`): `{"order": <§17, state "open", attempt null>, "created": true}`.
+
+- **Natural key** (advisory lock on `ecms_order_ref`, unique `(client_id, ecms_order_ref)`): a repeat with ANOTHER key but
+  the same ref, client, environment, customer, `price_gross` and period answers the existing order with
+  `created: false`; anything else → `409 order_ref_conflict`. `ecms_invoice_ref` must be unused (an order or an
+  invoice of any client may not hold it) → else `409 invoice_ref_conflict`.
+- **One open order per customer and environment:** another `open` / `pending` order of the same partner →
+  `409 order_open` with `data: {"ecms_order_ref": "<the open one>"}` (ECMS pulls it).
+- Snapshot at create: the product of `product_code` in the environment's company, its tax (the environment's ECMS tax,
+  VAT 14 % included), `compute_all(price_gross)`. **`503 environment_not_configured`** when the tax is not usable
+  (`_tax_ok`) or `compute_all(price_gross).total_included ≠ price_gross` (nothing is stored).
+- `return_url`: the rules of §10.4 (absolute http(s), ≤ 2048, anchored to the client's Return URL Pattern) → else
+  `400 invalid_field` / `400 invalid_return_url`; checked **again** when the Fawry return redirects (§22.1). ECMS sends
+  its result page `https://<center host>/admin/subscription/result/<order ref>` (development:
+  `http://<slug>.ecms.localhost:<web port>/admin/subscription/result/<order ref>`).
+- `expires_at`: ISO 8601 UTC, after `due_date`.
+- Errors: `404 customer_not_found`, `404 product_not_found`, `409 order_ref_conflict`, `409 invoice_ref_conflict`,
+  `409 order_open`, `400 invalid_return_url`, `400 invalid_field`, `503 environment_not_configured`.
+- `invalid_field` messages: `ecms_order_ref must be a lowercase UUID.`, `ecms_invoice_ref must be a lowercase UUID.`,
+  `order_name must look like ORD-<year>-<6 digits>.`, `customer_ref must look like ecms:<instance>:<environment>:<tenantId>
+  and name the call's environment.`, `product_code must be 1 to 32 uppercase letters, digits or dashes.`,
+  `description must be {"ar": …, "en": …} with a non-empty text of at most 512 characters.`, `price_gross must be a
+  positive number with at most 2 decimals.`, `period must be 'month' or 'year'.`, `<field> must be a date (YYYY-MM-DD).`,
+  `period_end must not be before period_start.`, `expires_at must be an ISO 8601 UTC date-time after due_date.`,
+  `return_url must be an absolute http(s) URL.`, `lang must be 'ar' or 'en'.`
+- **Dry run:** `{"order": {…the request's refs, name, period, dates, "order_id": 0, "environment": "test", "state": "open",
+  "currency": "EGP", "price_gross": <p>, "amount_untaxed": round(p / 1.14, 2), "amount_tax": p − untaxed, "method": null,
+  "attempts": 0, "attempt": null, "paid_at": null, "paid_after_cancel": false, "booking_error": null, "invoice": null},
+  "created": true}`.
+
+### 18.2 `get_order` / `get_orders` (read)
+
+`get_order` request `{"ecms_order_ref": "6f1c…"}` (`OdooOrderRefRequest`) → `{"order": <§17>}` (`OdooGetOrderData`);
+unknown (or another client's / environment's) → `404 order_not_found`.
+
+`get_orders` request `{"refs": ["6f1c…", "aa11…"]}` (1–100 lowercase UUIDs, duplicates ignored; else `400 invalid_field`
+field `refs`, `refs must be a list of 1 to 100 lowercase UUIDs.`) → `{"orders": [<§17>…], "missing": ["aa11…"]}`
+(`OdooGetOrdersData`; both lists in request order). Neither re-queries Fawry (that is `poll_payment`).
+
+### 18.3 `cancel_order` (write; ECMS sends it through its outbox; acts outside Odoo)
+
+Request `{"idempotency_key": "ecms-production-cancel_order-6f1c…-1", "ecms_order_ref": "6f1c…", "reason": "lock"}`
+(`OdooCancelOrderRequest`; `reason` ≤ 128, a `SaasOrderCancelReason`, written in the chatter) →
+`{"outcome": "cancelled" | "paid_not_cancelled" | "already_cancelled", "order": <§17>}` (`OdooCancelOrderData`).
+
+1. A **forced poll** of the current transaction (Fawry's status); paid → `paid_not_cancelled` (the order is `paid`).
+2. A live transaction with a Fawry reference → `_fawry_cancel_charge()`, then a poll again. Fawry refused and the order
+   is still payable at Fawry → **`502 provider_error`, nothing is cancelled locally** (ECMS retries with the same key).
+3. A card attempt (no reference) is cancelled locally after the forced poll.
+4. The order becomes `cancelled` (`order.cancelled`). An order already `cancelled` / `expired` → `already_cancelled`.
+
+Errors: `404 order_not_found`, `502 provider_error`, `409 request_in_progress` (§16.2). Dry run: `404 order_not_found`.
+
+### 18.4 `reset_payment` (write; ECMS sends it through its outbox and runs it at once; acts outside Odoo)
+
+«البدء من جديد» on a live attempt. Request `{"idempotency_key": "ecms-production-reset_payment-6f1c…-<n>",
+"ecms_order_ref": "6f1c…"}` (`n` = the n-th reset of the order) → `{"outcome": "reset" | "paid_not_reset" |
+"nothing_to_reset", "order": <§17>}` (`OdooResetPaymentData`). The steps 1–3 of §18.3, then the order goes back to
+`open` (`order.failed` with `attempt.error: "cancelled"`); no live attempt → `nothing_to_reset`. Errors as §18.3 plus
+`409 order_closed` (cancelled / expired). Dry run: `404 order_not_found`.
+
+## 19. Payment calls
+
+### 19.1 `list_payment_methods` (read)
+
+Request `{"ecms_order_ref": "6f1c…"}` → `OdooListPaymentMethodsData`, the methods this order may be paid with (the
+client's `cart_method_ids` whose provider is of the order's company and `enabled` — or `test` outside production —, in
+the order `card`, `pay_at_fawry`, `wallet`, `myfawry`):
+
+```json
+{"methods": [{"code": "card", "rail": "creditcard", "provider": "fawry", "provider_state": "enabled", "mode": "server_side", "saved_cards": true},
+             {"code": "pay_at_fawry", "reference_hours": 48},
+             {"code": "wallet", "subtypes": ["r2p", "qr"]},
+             {"code": "myfawry"}]}
+```
+
+`mode` is the Fawry provider's integration mode (`server_side` | `express_checkout`; the card form needs `server_side`,
+F12). Errors: `404 order_not_found`; a closed order answers `{"methods": []}`.
+
+### 19.2 `init_payment` (write; synchronous; two-phase; never stored)
+
+Request `data` (`OdooInitPaymentRequest`) — `idempotency_key`, `ecms_order_ref`, `method` and the method's input:
+
+```json
+{"idempotency_key": "ecms-production-init_payment-6f1c…-3", "ecms_order_ref": "6f1c…", "method": "card",
+ "card": {"number": "4000000000000002", "expiry_month": "09", "expiry_year": "28", "cvv": "123", "holder": "MOHAMED SDEEK"}}
+{"idempotency_key": "…-4", "ecms_order_ref": "6f1c…", "method": "card", "token_id": 31, "cvv": "123"}
+{"idempotency_key": "…-5", "ecms_order_ref": "6f1c…", "method": "wallet", "wallet": {"subtype": "r2p", "phone": "01012345678"}}
+{"idempotency_key": "…-6", "ecms_order_ref": "6f1c…", "method": "wallet", "wallet": {"subtype": "qr"}}
+{"idempotency_key": "…-7", "ecms_order_ref": "6f1c…", "method": "pay_at_fawry"}
+{"idempotency_key": "…-8", "ecms_order_ref": "6f1c…", "method": "myfawry"}
+```
+
+- `card.number` 13–19 digits (no spaces), `expiry_month` `MM`, `expiry_year` `YY`, `cvv` 3–4 digits, `holder` optional
+  (≤ 64); a saved card: `token_id` of THIS customer + `cvv`. `wallet.phone` an Egyptian mobile `01[0125]\d{8}`.
+- **Answer `data` (`OdooInitPaymentData`), by `status` (`ODOO_INIT_STATUSES`):**
+
+| `status` | Extra keys | Meaning |
+|---|---|---|
+| `redirect_3ds` | `redirect_url` | open Fawry's 3DS page as a top-level navigation (https on an `FAWRY_REDIRECT_HOSTS` host); Fawry returns to `<odoo>/payment/fawry/return`, which redirects to the order's `return_url` (§22.1) |
+| `paid` | — | a frictionless card charge (or a saved card + CVV) succeeded; the order is `paid` |
+| `awaiting_offline_payment` | `reference`, `expires_at`, `amount` | Pay at Fawry: pay `reference` at any Fawry outlet before `expires_at` |
+| `awaiting_wallet_approval` | — | R2P: a payment request was sent to the wallet; approve it in the wallet app |
+| `awaiting_wallet_scan` | `wallet_qr` (`data:image/png;base64,…`), `reference` | scan the QR with the wallet app |
+| `awaiting_myfawry` | `deep_link` (`myfawry://…`), `qr` (`data:` URI or null), `reference` | open myFawry, or scan the QR |
+
+```json
+{"status": "redirect_3ds", "order": <§17, state "pending", attempt.state "draft">, "redirect_url": "https://atfawry.com/ECommercePlugin/3ds/…"}
+{"status": "paid", "order": <§17, state "paid", invoice <§10.5>>}
+{"status": "awaiting_offline_payment", "order": <§17, state "pending">, "reference": "9876543210", "expires_at": "2026-10-22T10:00:00Z", "amount": 1140.0}
+{"status": "awaiting_wallet_approval", "order": <§17, state "pending">}
+{"status": "awaiting_wallet_scan", "order": <§17>, "wallet_qr": "data:image/png;base64,iVBORw0…", "reference": "9876543211"}
+{"status": "awaiting_myfawry", "order": <§17>, "deep_link": "myfawry://pay?ref=9876543212", "qr": "data:image/png;base64,iVBORw0…", "reference": "9876543212"}
+```
+
+- **How it works:** under the key (`_with_idempotency_committed`): claim the key and create the draft transaction
+  (reference `ECMS<client id>-<order name>`, `ecms_order_id`, `ecms_attempt_key`, `ecms_method`), **commit**; then lock
+  the order, call Fawry (`_payable_dispatch(order, method, {'attempt_key': key}, payload)`), commit the outcome. An https
+  QR that Fawry returns is fetched by Odoo (5 s, ≤ 256 KB, `image/png`) and answered as a `data:` URI. The rail's error
+  envelope (`str(exc)`, `state_message`) is **rewritten to the fixed codes** below.
+- **Errors:** `404 order_not_found` / `token_not_found` (another customer's token included); `409 order_paid`,
+  `409 order_closed` (cancelled / expired), `409 payment_in_progress` (a live attempt: reset it first, §18.4),
+  `409 request_in_progress` (§16.2); `400 method_unavailable` (not a method of §19.1, or its provider is off);
+  `400 invalid_card` with `data: {"field": "number" | "expiry" | "cvv" | "wallet"}` (the field's NAME, never its value;
+  `wallet` = the wallet phone); `402 payment_declined` with `data: {"reason": "declined" | "card_rejected" |
+  "three_ds_failed"}`; `502 provider_error` (Fawry unreachable or refused for another reason); `503
+  environment_not_configured`.
+- **Replays:** nothing of the request or the reply is stored (`store_body=False`; the params hash leaves out `card`,
+  `cvv` and `wallet`, F5). A retry of a finished key is answered from its transaction (found by `ecms_attempt_key`), with
+  `replayed: true`: `redirect_3ds` again while the 3DS challenge is still open; else the status its transaction has
+  now (`paid`, the same reference, …). A draft transaction that never reached Fawry (Fawry status 9938) is cancelled and
+  the retry answers `502 provider_error` (ECMS starts a new attempt with a new key).
+- **Never logged, never kept** (O1, `docs/PCI.md`): the audit row of `init_payment` holds only `idempotency_key`,
+  `ecms_order_ref`, `method`, `token_id`, `wallet.subtype`; its reply masks `redirect_url` / `deep_link` and drops the
+  QR images; a `UserError` / `ValidationError` logs only its class (no traceback).
+- Dry run: `404 order_not_found`.
+
+### 19.3 `poll_payment` (read with a side effect; no key)
+
+Request `{"ecms_order_ref": "6f1c…", "display": true}` (`display` optional) → `{"order": <§17>, "display":
+{"wallet_qr": "data:…" | null, "deep_link": "myfawry://…" | null, "qr": "data:…" | null}}` (`OdooPollPaymentData`;
+`display` only when asked and the current attempt is a live wallet-QR / myFawry one, else null). When the current
+transaction is `draft` or `pending` and was last polled more than 15 s ago (`SAAS_ORDER_LIMITS.odooFawryPollSec`), Odoo
+asks Fawry first (and books a payment it learns of). It never raises for Fawry: a failed inquiry answers the stored
+state. Errors: `404 order_not_found`. Dry run: `404 order_not_found`.
+
+### 19.4 `list_saved_cards` (read)
+
+Request `{"customer_ref": "ecms:prod-1:production:42"}` → `{"saved_cards": [{"token_id": 31, "brand": "visa",
+"last_four": "0002", "label": "•••• 0002"}]}` (`OdooListSavedCardsData`; active tokens of this partner on the client's
+Fawry providers; F2: every card that went through a successful tokenization is saved). Errors: `404 customer_not_found`.
+
+### 19.5 `delete_saved_card` (write, P2)
+
+Request `{"idempotency_key": "ecms-production-delete_saved_card-42-31", "customer_ref": "ecms:…:42", "token_id": 31}` →
+`{"deleted": true}`. It archives the token in Odoo only (Fawry keeps it). Errors: `404 token_not_found`.
+
+### 19.6 `get_config.cart` (additive key of §10.1)
+
+```json
+"cart": {"available": true, "card_entry": "native", "saved_cards": true, "methods": ["card", "pay_at_fawry", "wallet", "myfawry"],
+         "reference_hours": 48, "card_mode": "server_side"}
+```
+
+`available`: `mf_ecms_billing_cart` is installed and at least one cart method is set up for the environment;
+`methods`: those of §19.1 for the client; `card_mode`: the card provider's integration mode (null without a card
+method). A v1.1 Odoo leaves the key out. ECMS readiness: `cart_api` = `cart.available`; `cart_methods` = at least one
+method — in production every card provider `enabled` and `card_mode: "server_side"`. Dry run: `{"available": false,
+"card_entry": "native", "saved_cards": false, "methods": [], "reference_hours": 48, "card_mode": null}`.
+
+## 20. v1.2 error codes and how ECMS treats them
+
+The v1 / v1.1 codes keep their meaning (§4). New codes (`ODOO_CART_ERRORS`, messages `ODOO_CART_ERROR_MESSAGES`):
+
+| `code` | `error` | `message` | When | ECMS (`ODOO_CART_ERROR_ACTIONS`) |
+|---|---|---|---|---|
+| 404 | `order_not_found` | `Order not found.` | an unknown order of this client and environment (always in a dry run, except create_order) | `pull` — a draft is (re)created; a live one is a reconciliation finding `missing_in_odoo` |
+| 409 | `order_ref_conflict` | `This ecms_order_ref already exists with different data.` | create_order (§18.1) | `fail` — the order is `failed`, critical alert |
+| 409 | `order_open` | `Another order of this customer is open.` | create_order; `data.ecms_order_ref` names it | `pull` |
+| 409 | `order_paid` | `The order is already paid.` | init_payment, reset_payment | `pull` |
+| 409 | `order_closed` | `The order is cancelled or expired.` | init_payment, reset_payment | `pull` |
+| 409 | `payment_in_progress` | `A payment is in progress on this order.` | init_payment while an attempt is live | `pull` |
+| 409 | `request_in_progress` | (§4) | §16.2 | `pull` (v1.2 calls only; v1.1 keeps `retry`) |
+| 400 | `method_unavailable` | `This payment method is not available.` | init_payment | `user` — answered to the page, never retried |
+| 400 | `invalid_card` | `The card details are not valid.` | init_payment; `data.field` = `number`, `expiry`, `cvv` or `wallet` | `user` |
+| 402 | `payment_declined` | `The payment was declined.` | init_payment; `data.reason` | `user` (counts toward ECMS's decline limit) |
+| 404 | `token_not_found` | `Saved card not found.` | init_payment, delete_saved_card | `user` |
+
+`invoice_ref_conflict` (§4) is also answered by create_order (`fail`), `customer_not_found` / `product_not_found`
+(`retry`: upsert first), `invalid_return_url` (`fail`), `provider_error` (`retry` for cancel / reset; `user`-visible
+503 for init_payment), `environment_not_configured` (`pause`: writes only).
+
+## 21. Events (order doorbells) and the Odoo crons
+
+### 21.1 Events
+
+New types (`ODOO_ORDER_EVENT_TYPES`), doorbells like §11 — no amounts, no states, the same signing, retries and
+at-least-once delivery:
+
+| `type` | Emitted when |
+|---|---|
+| `order.paid` | the order became `paid` (its transaction done, its invoice created and paid / in payment) — also after a cancel (`paid_after_cancel`) |
+| `order.pending` | a transaction of the order became pending (a reference issued, a wallet request, a 3DS challenge) |
+| `order.failed` | the current transaction was cancelled or failed (declined, 3DS failed, a reset); the order is `open` again |
+| `order.cancelled` | the order was cancelled (cancel_order, or in Odoo) |
+| `order.expired` | the reconcile cron expired the order (§21.2) |
+
+The invoice Odoo creates at payment ALSO fires the v1.1 `invoice.paid` (its `ecms_invoice_ref` = the order's): ECMS maps
+it to the order. Callback body (§11; `data` gains `ecms_order_ref`, `ecms_invoice_ref` stays required — it holds the
+order's pre-chosen invoice ref, F6):
+
+```json
+{"event_id":"0b6f8f0e-5c3a-4d0e-9d6b-3f1c2a7e9b10","type":"order.paid","occurred_at":"2026-10-20T10:15:30Z","environment":"test","data":{"ecms_invoice_ref":"0a9e5b11-3b0e-4c38-9a51-2f7a1c0e7d0f","ecms_order_ref":"6f1c2a7e-9b10-4c38-9a51-2f7a1c0e5b11"}}
+```
+
+`list_events` items gain `ecms_order_ref` (absent / null on invoice events):
+`{"event_id": "…", "type": "order.pending", "ecms_invoice_ref": "0a9e…", "ecms_order_ref": "6f1c…", "occurred_at": "…"}`.
+
+**ECMS** (`callback.ts`, `doorbell.ts`): `data` must carry at least one ref; an order ref — or an invoice ref equal to a
+`billing_orders.invoice_ref` — queues ONE coalesced `pull_order` (`get_order`); `billing_events.order_ref` records it.
+The order's state changes only from a pulled `get_order` / `get_orders` / the init_payment reply's `order` (§22.4).
+
+### 21.2 Crons (Odoo)
+
+- **Order safety, every 2 min:** compares each order's state token with the last one notified and emits a missed event.
+- **Order reconcile, every 5 min:** polls the current transaction of `pending` orders older than 2 min (throttled; the
+  Fawry cron skips draft transactions); re-runs `_post_process` on done transactions whose order is not booked; expires
+  orders past `expires_at` without a live attempt — Fawry cancel first, then `order.expired`.
+
+## 22. The Fawry return, PCI on the wire, the ECMS side, the fake
+
+### 22.1 The return route (Odoo `controllers/fawry_return.py`)
+
+Fawry's `returnUrl` is fixed to `<odoo>/payment/fawry/return` (its signature covers it). The cart addon overrides
+`fawry_return_from_checkout` and `fawry_return_from_canceled_checkout`: Fawry's own handling runs first; then, for a
+transaction of an ECMS order (found by its tokenize reference or `_search_by_reference('fawry', data)`, never raising),
+it answers **`303` to the order's `return_url`**, re-checked against the client's CURRENT Return URL Pattern
+(`_ecms_return_url_ok`); a URL that no longer matches → Fawry's normal response (no open redirect). **Fawry's query
+parameters are never forwarded.** A non-ECMS transaction is unchanged.
+
+ECMS's result page `…/admin/subscription/result/<order ref>` then pulls the order (`POST
+API.saas.subscriptionOrders.poll`) until it is paid, failed (`needs_cvv` → the card page with the saved card) or closed.
+
+### 22.2 What ECMS sends and keeps (op keys, `docs/ODOO-ECMS-API.md` §15 continued)
+
+| Key kind | `subject` | `part` | Storage |
+|---|---|---|---|
+| `create_order` | the order ref | `1` | `billing_ops` (params = the exact data) |
+| `cancel_order` | the order ref | `1` | `billing_ops` |
+| `reset_payment` | the order ref | the n-th reset | `billing_ops` |
+| `pull_order` (a read: no key is sent) | the order ref | a counter | `billing_ops` (one pending pull per order is coalesced) |
+| `init_payment` | the order ref | the attempt number (`billing_orders.attempt_no`) | **never an op**: sent synchronously; `billing_orders.attempt` keeps `{key, n, method, state, reference, expires_at, error, needs_cvv, token_id, started_at}` only |
+| `delete_saved_card` | the tenant id | the token id | never an op |
+
+Storage: platform migration `0012_billing_orders.sql` — `billing_orders` (`ref` = ecms_order_ref, `invoice_ref` =
+ecms_invoice_ref, `number` ORD-…), and `order_id` on `billing_invoices` (the MIRROR: written once, directly `paid`, at
+payment), `billing_payments`, `billing_ops`, plus `billing_events.order_ref`.
+
+### 22.3 PCI on the wire (both sides)
+
+- Card data (number, expiry, CVV, holder) and the wallet phone exist ONLY in the body of one `init_payment` request:
+  never in a log line, an audit row, the idempotency ledger (body or hash input), an op, an event, a call log row, an
+  error message or a traceback. ECMS's call log row is `{callname, code, error, ms, op key}` (`billing_calls`).
+- Errors name a FIELD (`data.field`), never a value. Fawry's texts never leave Odoo.
+- QR images and deep links are answered (init_payment, poll_payment with `display`) and never stored by ECMS.
+
+### 22.4 Applying an order (ECMS, `commerce/billing/orders/order-apply.ts`)
+
+The ONE writer of an order's state from Odoo: the `order` of a create_order / init_payment / poll_payment / reset /
+cancel reply or of a pull. Refused unless the order is of the current environment (and the test allowlist, §6).
+`open` → `awaiting_payment`; `pending` → `pending`; `paid` with `invoice.payment_state` paid / in_payment →
+`UPDATE billing_orders SET state = 'paid' WHERE id = $1 AND state IN ('awaiting_payment', 'pending') AND environment = $env`
+(exactly once), the mirror `billing_invoices` row (`ref` = `ecms_invoice_ref`, a fresh `SUB-` number, Odoo's amounts and
+dates, `order_id`), its payments, then `invoice.amount_total == expected_gross` and Σ payments ≥ total are asserted and
+the lifecycle's `SubscriptionPaymentSink.onInvoicePaid({invoiceId, orderId, …})` runs in the same transaction; `paid`
+after an ECMS void → mirrored, `paid_after_void`, a critical alert, never applied; `paid` without its invoice paid →
+`unbooked` (pulled again in 60 s, alerted after 30 min); `cancelled` / `expired` → voided (`onInvoiceVoided({orderId})`);
+an order ECMS holds `paid` that Odoo does not → a critical alert, never moved back.
+
+### 22.5 The fake (`apps/api/test/fakes/fake-odoo-server.ts`, T1)
+
+Every v1.2 callname with the rules above (two-phase `409 request_in_progress` included), its own Fawry, and:
+
+| Control endpoint | Effect |
+|---|---|
+| `GET /__orders` | the fake's orders (refs, states, attempts; never card data) |
+| `GET /__fawry/3ds/:tx` | an HTML page «Approve» / «Decline» (Fawry's 3DS) → POSTs back to the fake's `/payment/fawry/return` → `303` to the order's `return_url` |
+| `POST /__fawry/kiosk {reference}` | the reference is paid at an outlet |
+| `POST /__fawry/wallet {ref, approve}` | the wallet request / QR of order `ref` is approved (or refused) |
+| `POST /__fawry/myfawry {ref}` | the myFawry payment of order `ref` is made |
+| `POST /__fawry/expire {ref}` | the live reference of order `ref` expires |
+| `POST /__order_pay {ref, late?}` | order `ref` is paid by its current method (`late`: Odoo books it on the next poll / cron, F9) |
+| `GET /__card_seen` | the last 4 digits of every card init_payment received (never more) |
+
+Test cards: `4000000000000002` 3DS approved · `4000000000000010` declined · `4000000000003063` 3DS at tokenization →
+`card_saved_needs_cvv` · `4111111111111111` frictionless. `/__calls` stores `card`, `cvv` and `wallet` as
+`"[dropped]"`. `/__faults` applies to the v1.2 callnames too (`applied` = Odoo acted and the answer was lost).

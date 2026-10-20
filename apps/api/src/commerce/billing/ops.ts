@@ -79,6 +79,7 @@ export function rowOf(raw: unknown): OpRow {
   return {
     id: Number(r['id']), kind: r['kind'] as OpRow['kind'], environment: r['environment'] as OdooEnvironment, subjectRef: String(r['subject_ref']),
     opKey: String(r['op_key']), tenantId: r['tenant_id'] == null ? null : Number(r['tenant_id']), invoiceId: r['invoice_id'] == null ? null : Number(r['invoice_id']),
+    orderId: r['order_id'] == null ? null : Number(r['order_id']),
     params: (r['params'] ?? {}) as Record<string, unknown>, state: r['state'] as OpRow['state'], attempts: Number(r['attempts']),
     nextAttemptAt: d(r['next_attempt_at'])!, leaseUntil: d(r['lease_until']), lockToken: (r['lock_token'] as string | null) ?? null,
     lastError: (r['last_error'] as string | null) ?? null, result: (r['result'] as Record<string, unknown> | null) ?? null,

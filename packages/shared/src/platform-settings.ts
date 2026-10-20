@@ -9,6 +9,7 @@
  */
 import { z } from 'zod';
 import { DEFAULT_LIFECYCLE, ENFORCEMENT_MODES, OTP_CHANNELS, SIGNUP_LIMITS, SIGNUP_MODES } from './commerce.js';
+import { SAAS_BILLING_MODES } from './saas-orders.js';
 
 const lText = (max: number) => z.object({ ar: z.string().max(max), en: z.string().max(max) });
 const days = (max: number) => z.number().int().min(0).max(max);
@@ -39,6 +40,12 @@ export const BillingSettingsSchema = z.object({
   enabled: z.boolean(),
   /** with ODOO_ENV=test in a production deployment, only these centers can be invoiced (owner only) */
   testTenantIds: z.array(z.number().int().positive()).max(50),
+  /**
+   * Cart payments (docs/CART-PAYMENTS-PLAN.md, C0): `invoice` (the Phase 2 flow, the default — a stored Phase 2 row
+   * without the key reads as it) or `cart` (an Odoo order, every Fawry method hosted in ECMS). Switching is B4's
+   * (platform/settings/billing-rule.ts + commerce/billing/mode-switch.ts).
+   */
+  mode: z.enum(SAAS_BILLING_MODES).default('invoice'),
 });
 
 /** A vendor's test-event code (Meta Test Events, TikTok Test Events): `TEST` + digits; null = live events. */
@@ -130,6 +137,8 @@ export const PLATFORM_SETTINGS_SCHEMAS = {
 export type PlatformSettingKey = keyof typeof PLATFORM_SETTINGS_SCHEMAS;
 export const PLATFORM_SETTING_KEYS = Object.keys(PLATFORM_SETTINGS_SCHEMAS) as PlatformSettingKey[];
 export type PlatformSettings = { [K in PlatformSettingKey]: z.infer<(typeof PLATFORM_SETTINGS_SCHEMAS)[K]> };
+/** What a writer may pass: keys with a zod default (e.g. `billing.mode`) may be left out and read as the default. */
+export type PlatformSettingsInput = { [K in PlatformSettingKey]: z.input<(typeof PLATFORM_SETTINGS_SCHEMAS)[K]> };
 
 /** Keys an admin edits in /admin/settings (founding_cutoff is written once by the migration and never edited). */
 export const EDITABLE_PLATFORM_SETTING_KEYS = PLATFORM_SETTING_KEYS.filter((k) => k !== 'founding_cutoff');
@@ -143,7 +152,7 @@ export const DEFAULT_PLATFORM_SETTINGS: Readonly<Omit<PlatformSettings, 'foundin
   signup: { mode: 'off', hourlyCap: SIGNUP_LIMITS.hourlyCap, dailyCap: SIGNUP_LIMITS.dailyCap },
   lifecycle: { ...DEFAULT_LIFECYCLE },
   enforcement: 'off',
-  billing: { enabled: false, testTenantIds: [] },
+  billing: { enabled: false, testTenantIds: [], mode: 'invoice' },
   analytics: {
     ga4Id: null, pixelId: null, ga4Enabled: false, metaEnabled: false, tiktokPixelId: null, tiktokEnabled: false, gadsId: null, gadsEnabled: false,
     browserTags: false, testCodes: { meta: null, tiktok: null },

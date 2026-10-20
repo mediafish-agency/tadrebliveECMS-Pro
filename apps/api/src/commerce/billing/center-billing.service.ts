@@ -98,6 +98,8 @@ export class CenterBillingService {
       openInvoice: c.open ? invoiceDto(c.open, c.usable) : null,
       invoices: invoices.map((i) => invoiceDto(i, c.usable)),
       payMethods: this.payMethods(),
+      // cart payments (C0): invoice mode answers exactly what it did, plus these three (B2 fills them in cart mode)
+      mode: 'invoice', openOrder: null, cart: null,
     };
   }
 

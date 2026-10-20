@@ -21,7 +21,8 @@
 import { inspect } from 'node:util';
 import { z } from 'zod';
 import {
-  ODOO_BILLING_WRITE_CALLS, ODOO_ENVIRONMENTS, ODOO_MOVE_STATES, ODOO_PAYMENT_STATES, ODOO_PHASE2_CALLS, SAAS_INVOICE_REF_RE, SAAS_PAYMENT_METHODS,
+  ODOO_BILLING_WRITE_CALLS, ODOO_ENVIRONMENTS, ODOO_MOVE_STATES, ODOO_PAYMENT_STATES, ODOO_PHASE2_CALLS, ODOO_V12_CALLS, ODOO_V12_WRITE_CALLS,
+  SAAS_INVOICE_REF_RE, SAAS_PAYMENT_METHODS,
   type Lang, type OdooCancelInvoiceData, type OdooCancelPendingReferenceData, type OdooCreateInvoiceData, type OdooCreditInvoiceData,
   type OdooEnvironment, type OdooGetConfigData, type OdooGetInvoicesData, type OdooInvoice, type OdooPhase2Call,
   type OdooRefreshPayLinkData, type OdooSendNotificationData, type OdooUpsertCustomerData, type OdooUpsertProductData, type OtpChannel, type OtpPrefer,
@@ -29,11 +30,11 @@ import {
 } from '@ecms/shared';
 import { env } from '../../config/env.js';
 
-/** Phase 1 callnames, then the Phase 2 (v1.1) billing ones. */
-export const ODOO_CALLS = ['ping', 'send_otp', ...ODOO_PHASE2_CALLS] as const;
+/** Phase 1 callnames, then the Phase 2 (v1.1) billing ones, then the cart's (v1.2, docs/ODOO-ECMS-API.md §16–§22). */
+export const ODOO_CALLS = ['ping', 'send_otp', ...ODOO_PHASE2_CALLS, ...ODOO_V12_CALLS] as const;
 export type OdooCallName = (typeof ODOO_CALLS)[number];
 /** The writes: they carry `idempotency_key`, and a transport failure leaves them in doubt. */
-export const ODOO_WRITE_CALLS: ReadonlySet<OdooCallName> = new Set<OdooCallName>(['send_otp', ...ODOO_BILLING_WRITE_CALLS]);
+export const ODOO_WRITE_CALLS: ReadonlySet<OdooCallName> = new Set<OdooCallName>(['send_otp', ...ODOO_BILLING_WRITE_CALLS, ...ODOO_V12_WRITE_CALLS]);
 
 export const ODOO_KEY_RE = /^pk_ecms_[0-9a-f]{32}$/;
 /** `pk_ecms_ab12…` → `pk_ecms_ab12…` (never the whole key in logs or answers) */

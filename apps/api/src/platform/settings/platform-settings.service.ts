@@ -160,6 +160,6 @@ export class PlatformSettingsService {
 
   private defaultOf<K extends PlatformSettingKey>(key: K): PlatformSettings[K] {
     if (key === 'founding_cutoff') throw settingsErrors.notFound(); // written once by 0002; no default
-    return DEFAULT_PLATFORM_SETTINGS[key as Exclude<K, 'founding_cutoff'>] as PlatformSettings[K];
+    return DEFAULT_PLATFORM_SETTINGS[key as Exclude<K, 'founding_cutoff'>] as unknown as PlatformSettings[K];
   }
 }

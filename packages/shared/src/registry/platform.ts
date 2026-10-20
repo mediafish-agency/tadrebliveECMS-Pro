@@ -284,6 +284,7 @@ export const SAAS_INVOICE_CANCEL_REASON_OPTIONS: SelectionOption[] = [
   opt('admin', 'إجراء إداري', 'Admin action'),
   opt('owner', 'إلغاء من مالك المركز', 'Cancelled by the owner'),
   opt('odoo', 'من Odoo', 'In Odoo'),
+  opt('mode_switch', 'تغيير طريقة الدفع على المنصة', 'Payment mode switch'),
 ];
 export const SAAS_PAYMENT_METHOD_OPTIONS: SelectionOption[] = [
   opt('card', 'بطاقة بنكية', 'Card'),
@@ -354,6 +355,73 @@ export const saasPaymentModel: ModelDef = {
     paymentDate: { type: 'date', label: { ar: 'تاريخ الدفع', en: 'Payment date' }, readonly: true, filter: true, sort: true, list: true, exp: true },
     createdAt: CREATED_AT,
   },
+};
+
+/* ------------------------------------------------------------------ cart payments (C0, saas-orders.ts) */
+
+export const SAAS_ORDER_STATE_OPTIONS: SelectionOption[] = [
+  opt('draft', 'قيد الإنشاء', 'Draft', 'info'),
+  opt('awaiting_payment', 'بانتظار الدفع', 'Awaiting payment', 'warn'),
+  opt('pending', 'دفع قيد التأكيد', 'Payment pending', 'info'),
+  opt('paid', 'مدفوع', 'Paid', 'ok'),
+  opt('failed', 'تعذّر إنشاؤه', 'Failed', 'bad'),
+  opt('cancelled', 'ملغى', 'Cancelled', 'muted'),
+  opt('expired', 'منتهي الصلاحية', 'Expired', 'muted'),
+];
+export const SAAS_ORDER_CANCEL_REASON_OPTIONS: SelectionOption[] = [
+  opt('lock', 'إغلاق المركز', 'Center locked'),
+  opt('plan_change', 'تغيير الباقة أو الفترة', 'Plan or period change'),
+  opt('env_switch', 'تغيير بيئة Odoo', 'Odoo environment switch'),
+  opt('admin', 'إجراء إداري', 'Admin action'),
+  opt('owner', 'إلغاء من مالك المركز', 'Cancelled by the owner'),
+  opt('odoo', 'من Odoo', 'In Odoo'),
+  opt('mode_switch', 'تغيير طريقة الدفع على المنصة', 'Payment mode switch'),
+  opt('expired', 'انتهت صلاحيته', 'Expired'),
+];
+export const SAAS_CART_METHOD_OPTIONS: SelectionOption[] = [
+  opt('card', 'بطاقة بنكية', 'Card'),
+  opt('pay_at_fawry', 'الدفع في منافذ فوري', 'Pay at Fawry'),
+  opt('wallet', 'محفظة إلكترونية', 'Mobile wallet'),
+  opt('myfawry', 'تطبيق myFawry', 'myFawry'),
+];
+
+/**
+ * «طلبات الاشتراك»: a read-only mirror of `billing_orders` (cart payments). Created and changed only by the billing
+ * service (commerce/billing/orders/**) and the console's order actions (API.platform.billing.orderAction). The current
+ * attempt (`attempt` jsonb), the refs and anything secret-bearing are never fields of the model.
+ */
+export const saasOrderModel: ModelDef = {
+  name: 'saas-order', table: 'saasOrders', scope: 'platform', icon: 'shopping-cart',
+  label: { one: { ar: 'طلب اشتراك', en: 'Subscription order' }, many: { ar: 'طلبات الاشتراك', en: 'Subscription orders' } },
+  rec: 'number', order: 'id desc', exportable: true,
+  crud: { create: false, update: false, delete: false },
+  fields: {
+    number: { type: 'char', label: { ar: 'رقم الطلب', en: 'Order no.' }, readonly: true, search: true, sort: true, list: true, exp: true },
+    tenantId: { type: 'many2one', label: { ar: 'المركز', en: 'Center' }, readonly: true, relation: { model: 'tenant', display: 'nameAr', importKeys: [] }, filter: true, groupBy: true, list: true, exp: true },
+    kind: { type: 'selection', label: { ar: 'النوع', en: 'Kind' }, options: SAAS_INVOICE_KIND_OPTIONS, readonly: true, filter: true, groupBy: true, list: 'optional', exp: true },
+    state: { type: 'selection', label: { ar: 'الحالة', en: 'State' }, options: SAAS_ORDER_STATE_OPTIONS, readonly: true, filter: true, groupBy: true, list: true, exp: true },
+    environment: { type: 'selection', label: { ar: 'بيئة Odoo', en: 'Odoo environment' }, options: ODOO_ENVIRONMENT_OPTIONS, readonly: true, filter: true, groupBy: true, list: 'optional', exp: true },
+    period: { type: 'selection', label: { ar: 'الفترة', en: 'Period' }, options: SAAS_PERIOD_OPTIONS, readonly: true, filter: true, groupBy: true, list: 'optional', exp: true },
+    periodStart: { type: 'date', label: { ar: 'بداية الفترة', en: 'Period start' }, readonly: true, filter: true, sort: true, list: true, exp: true },
+    periodEnd: { type: 'date', label: { ar: 'نهاية الفترة', en: 'Period end' }, readonly: true, sort: true, list: true, exp: true },
+    expectedGross: { type: 'money', label: { ar: 'المبلغ شامل الضريبة', en: 'Amount incl. VAT' }, readonly: true, list: true, exp: true },
+    dueDate: { type: 'date', label: { ar: 'تاريخ الاستحقاق', en: 'Due date' }, readonly: true, filter: true, sort: true, list: true, exp: true },
+    method: { type: 'selection', label: { ar: 'طريقة الدفع', en: 'Method' }, options: SAAS_CART_METHOD_OPTIONS, readonly: true, filter: true, groupBy: true, list: 'optional', exp: true },
+    attemptNo: { type: 'int', label: { ar: 'محاولات الدفع', en: 'Payment attempts' }, readonly: true, list: 'optional', exp: true },
+    paidAt: { type: 'datetime', label: { ar: 'تاريخ السداد', en: 'Paid on' }, readonly: true, filter: true, sort: true, list: 'optional', exp: true },
+    invoiceId: { type: 'many2one', label: { ar: 'الفاتورة', en: 'Invoice' }, readonly: true, relation: { model: 'saas-invoice', display: 'number', importKeys: [] }, list: 'optional', exp: true },
+    cancelReason: { type: 'selection', label: { ar: 'سبب الإلغاء', en: 'Cancel reason' }, options: SAAS_ORDER_CANCEL_REASON_OPTIONS, readonly: true, filter: true, list: 'optional', exp: true },
+    reconcileStatus: { type: 'selection', label: { ar: 'المطابقة', en: 'Reconciliation' }, options: RECONCILE_STATUS_OPTIONS, readonly: true, filter: true, list: 'optional' },
+    lastPulledAt: { type: 'datetime', label: { ar: 'آخر تحديث من Odoo', en: 'Last pulled from Odoo' }, readonly: true, list: 'optional' },
+    createdAt: CREATED_AT,
+  },
+  filters: [
+    { key: 'live', group: 'state', label: { ar: 'قائمة', en: 'Live' }, domain: ['state', 'in', ['draft', 'awaiting_payment', 'pending']] },
+    { key: 'paid', group: 'state', label: { ar: 'مدفوعة', en: 'Paid' }, domain: ['state', '=', 'paid'] },
+    { key: 'void', group: 'state', label: { ar: 'ملغاة أو منتهية', en: 'Void' }, domain: ['state', 'in', ['cancelled', 'expired', 'failed']] },
+    { key: 'mismatch', group: 'reconcile', label: { ar: 'غير مطابقة', en: 'Mismatch' }, domain: ['reconcileStatus', '=', 'mismatch'] },
+    { key: 'production', group: 'environment', label: { ar: 'الفعلية', en: 'Production' }, domain: ['environment', '=', 'production'] },
+  ],
 };
 
 /* ------------------------------------------------------------------ leads and signups */

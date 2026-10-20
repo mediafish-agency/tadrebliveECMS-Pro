@@ -68,6 +68,8 @@ const DRAIN_MAX_OPS = 60;
 const CALLNAME: Record<OpRow['kind'], OdooCallName> = {
   upsert_customer: 'upsert_customer', upsert_product: 'upsert_product', create_invoice: 'create_invoice', cancel_invoice: 'cancel_invoice',
   credit_invoice: 'credit_invoice', cancel_pending_reference: 'cancel_pending_reference', pull_invoice: 'get_invoice', send_notification: 'send_notification',
+  // cart payments (v1.2): pull_order = get_order
+  create_order: 'create_order', cancel_order: 'cancel_order', reset_payment: 'reset_payment', pull_order: 'get_order',
 };
 
 /** Keys of `params` that are ECMS notes, never sent (`_source` of a pull: who rang). */

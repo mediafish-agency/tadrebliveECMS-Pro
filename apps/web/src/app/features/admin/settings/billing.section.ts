@@ -171,7 +171,8 @@ export class PlatformBillingSection {
   async save(): Promise<void> {
     const v = this.res.value();
     if (!v) return;
-    const next: PlatformSettings['billing'] = { enabled: this.enabled.value, testTenantIds: this.tenants().map((t) => t.id) };
+    // `...v` keeps the keys this section does not edit (cart payments: `mode`, switched by B4's control)
+    const next: PlatformSettings['billing'] = { ...v, enabled: this.enabled.value, testTenantIds: this.tenants().map((t) => t.id) };
     if (next.enabled && !v.enabled) {
       const ok = await this.confirm.ask({
         title: this.i18n.t('platform.settings.billing.confirmTitle'), message: this.i18n.t('platform.settings.billing.confirmMessage'),

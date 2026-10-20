@@ -1058,7 +1058,9 @@
         "products_synced": "Plan products in Odoo",
         "totp_enrolled": "Two-step verification for owner and accounting",
         "clock_skew": "Clock difference with Odoo",
-        "callback_seen": "A callback from Odoo received"
+        "callback_seen": "A callback from Odoo received",
+        "cart_api": "Odoo cart addon",
+        "cart_methods": "Odoo cart payment methods"
       },
       "fix": {
         "totp_enrolled": "Set up two-step verification",
@@ -1089,7 +1091,8 @@
         "plan_not_billable": "The center's plan is not invoiced.",
         "price_not_set": "There is no active price for that billing period.",
         "details_required": "The center owner has not entered the billing details yet.",
-        "invoice_open": "The center already has an open invoice."
+        "invoice_open": "The center already has an open invoice.",
+        "order_open": "This center has an open payment order."
       }
     }
   }

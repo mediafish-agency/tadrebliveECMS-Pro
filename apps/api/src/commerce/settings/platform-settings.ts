@@ -4,7 +4,7 @@
  * Admins edit them through A3's GET|PUT /api/platform/settings/:key; commerce only reads, on the open platform
  * transaction when there is one (pconn) so a service sees its own writes.
  */
-import { DEFAULT_PLATFORM_SETTINGS, parsePlatformSetting, type PlatformSettingKey, type PlatformSettings } from '@ecms/shared';
+import { DEFAULT_PLATFORM_SETTINGS, parsePlatformSetting, type PlatformSettingKey, type PlatformSettings, type PlatformSettingsInput } from '@ecms/shared';
 import { eq, inArray, sql } from 'drizzle-orm';
 import { maybeCtx } from '../../core/tenancy/tenant-context.js';
 import { platformDb } from '../../db/platform-db.js';
@@ -45,9 +45,10 @@ export async function foundingCutoff(conn: PlatformConn = platformConn()): Promi
 
 /**
  * Write one setting (tests, and the commerce code that owns a key's lifecycle). Validated with the key's schema;
- * `version` + 1. The admin endpoints are A3's.
+ * `version` + 1. The admin endpoints are A3's. A key with a zod default (e.g. `billing.mode`, cart payments) may be left
+ * out: it is stored as its default.
  */
-export async function putSetting<K extends EditableKey>(key: K, value: PlatformSettings[K], conn: PlatformConn = platformConn(), adminId: number | null = null): Promise<void> {
+export async function putSetting<K extends EditableKey>(key: K, value: PlatformSettingsInput[K], conn: PlatformConn = platformConn(), adminId: number | null = null): Promise<void> {
   const parsed = parsePlatformSetting(key, value);
   if (parsed === null) throw new Error(`platform setting '${key}': invalid value`);
   await conn.insert(platformSettings).values({ key, value: parsed, updatedBy: adminId })

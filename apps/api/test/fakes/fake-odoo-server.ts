@@ -56,7 +56,7 @@ import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import type {
-  OdooCallbackBody, OdooCancelInvoiceData, OdooCancelPendingReferenceData, OdooCreateInvoiceData, OdooCreditInvoiceData, OdooCreditNoteRef, OdooEvent,
+  OdooAnyEventType, OdooCallbackBody, OdooCancelInvoiceData, OdooCancelPendingReferenceData, OdooCreateInvoiceData, OdooCreditInvoiceData, OdooCreditNoteRef, OdooEvent,
   OdooEventType, OdooGetConfigData, OdooGetInvoicesData, OdooInvoice, OdooListEventsData, OdooPendingTransaction,
   OdooRefreshPayLinkData, OdooSendNotificationData, OdooUpsertCustomerData, OdooUpsertProductData, SaasPaymentMethod,
 } from '@ecms/shared';
@@ -170,7 +170,7 @@ export interface FakeCallbackSettings {
 
 export interface FakeCallbackAttempt {
   eventId: string;
-  type: OdooEventType;
+  type: OdooAnyEventType;
   /** HTTP status, 0 = a network error / no callback URL */
   status: number;
   at: string;
@@ -258,7 +258,7 @@ export function signOdooCallback(secret: string, timestamp: string, rawBody: str
 }
 
 /** The callback body's exact bytes (compact JSON in Odoo's key order). */
-export function odooCallbackBody(e: { event_id: string; type: OdooEventType; occurred_at: string; environment: Env; ecms_invoice_ref: string }): string {
+export function odooCallbackBody(e: { event_id: string; type: OdooAnyEventType; occurred_at: string; environment: Env; ecms_invoice_ref: string }): string {
   const body: OdooCallbackBody = { event_id: e.event_id, type: e.type, occurred_at: e.occurred_at, environment: e.environment, data: { ecms_invoice_ref: e.ecms_invoice_ref } };
   return JSON.stringify(body);
 }

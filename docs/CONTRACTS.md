@@ -4195,3 +4195,86 @@ language, the AR / EN keys paired one to one; the manifest requires both alts pe
 - (f) With the real vendor scripts the lab scores drop (P7-B measured `/` 82, `/pricing` 77, BP 73, TBT 0.7–1.1 s; LCP and
   CLS hold): expected at R5.
 - (g) After R4 never roll the code below R3 (the old renderer does not know the video and frame fields): «استعادة» first.
+
+## Cart payments — C0/T1/B1/B2 (`cart-api`, from int 29a2b55)
+
+Source of truth: `docs/CART-PAYMENTS-PLAN.md` (owner decisions 2026-10-20) and the wire contract
+**`docs/ODOO-ECMS-API.md` v1.2 §16–§22** (v1 / v1.1 frozen and unchanged). Work packages build behind C0 and change only
+their files (the plan's §E); a hook needed in another WP's file is a minimal seam listed below.
+
+### C0 — the step-0 contract
+
+- **Shared (`@ecms/shared`):**
+  - **`saas-orders.ts`** (new, plain TS, type-only imports): `SAAS_BILLING_MODES` (`invoice` default | `cart`),
+    `SAAS_ORDER_STATES` (+ `_LIVE_` / `_VOID_`), `SAAS_ORDER_CANCEL_REASONS` (the invoice ones + `mode_switch`,
+    `expired`), `SAAS_CART_METHODS`, `SAAS_WALLET_SUBTYPES`, `saasOrderNumber()` (`ORD-<year>-<6 digits>`),
+    `SAAS_ORDER_ATTEMPT_STATES` (+ ECMS's `starting`), `SaasOrderAttempt` (= `billing_orders.attempt`: NEVER card data or a
+    phone); the v1.2 wire `ODOO_V12_CALLS` / `ODOO_V12_WRITE_CALLS`, `ODOO_ORDER_STATES`, `ODOO_ATTEMPT_STATES`,
+    `ODOO_PAYMENT_ATTEMPT_ERRORS`, `OdooOrder`, `OdooOrderAttempt`, `OdooCreateOrderRequest/Data`, `OdooGetOrderData`,
+    `OdooGetOrdersRequest/Data`, `OdooPaymentMethodInfo` + `OdooListPaymentMethodsData`, `OdooCardInput`,
+    `OdooInitPaymentRequest` (union by method), `ODOO_INIT_STATUSES` + `OdooInitPaymentData` (union by status),
+    `OdooPollPaymentRequest/Data` (+ `OdooPaymentDisplay`), `OdooResetPaymentRequest/Data`, `OdooCancelOrderRequest/Data`,
+    `OdooSavedCard` + list / delete shapes, `OdooCartConfig`, `ODOO_ORDER_EVENT_TYPES`, `ODOO_CART_ERRORS` +
+    `ODOO_CART_ERROR_MESSAGES` + `ODOO_CART_ERROR_ACTIONS` (`pull` / `fail` / `user`; other codes fall back to v1.1's);
+    `SAAS_ORDER_LIMITS` (4 payment slots; timeouts init 90 s, reset / cancel 75 s, poll 30 s; live poll ≥ 10 s apart;
+    10 card attempts and 5 declines per tenant and hour; 90-day order expiry after the due date; …),
+    `FAWRY_REDIRECT_HOSTS` + `isFawryRedirectUrl(url, {allowLocal})` (https on Fawry hosts; `allowLocal` = the fake on
+    127.0.0.1 / localhost, never in production), `MYFAWRY_DEEP_LINK_RE`; the DTOs `SaasOrderAttemptDto`, `SaasOrderDto`,
+    `SaasCartMethodOption`, `SaasPayDisplay`, `SaasOrderView`, `SaasCreateOrderRequest`, `SaasPayStep` (redirect_3ds |
+    paid | reference | wallet_approval | wallet_scan | myfawry | checking, each with the order), `SaasCardPayRequest`,
+    `SaasWalletPayRequest`, `SaasSavedCardDto` / `SaasSavedCardsResponse`, `SaasCartView`, `SAAS_PAY_ERRORS`.
+  - **`saas-billing.ts`:** `SAAS_INVOICE_CANCEL_REASONS` + `mode_switch`; `SAAS_BILLING_OP_KINDS` + `create_order`,
+    `cancel_order`, `reset_payment`, `pull_order` (writes: the first three); `saasBillingOpKey()` also takes the key-only
+    kinds `init_payment` / `delete_saved_card` (`SaasBillingKeyKind`); `OdooAnyEventType`, `OdooEvent.type` /
+    `OdooCallbackBody.type` widened to the order events, `ecms_order_ref` added (optional); `OdooGetConfigData.cart?`;
+    `SAAS_CHECKOUT_BLOCKS` + `order_open`; `SAAS_READINESS_KEYS` + `cart_api`, `cart_methods`; `SAAS_BILLING_ERROR_CODES`
+    + the 14 cart codes; **`SaasCenterBillingView` + `mode`, `openOrder`, `cart`** (invoice mode: `'invoice'`, `null`,
+    `null` — every other field as before).
+  - **`platform-settings.ts`:** `billing.mode: z.enum(['invoice','cart']).default('invoice')` (a stored Phase 2 row reads
+    as `invoice`; no migration); `PlatformSettingsInput` (z.input: a defaulted key may be left out by a writer).
+  - `routes.ts` `API.saas.subscriptionOrders.{create, order, savedCards, payCard, payReference, payWallet, payMyfawry,
+    poll, reset, deleteSavedCard}` and `API.platform.billing.{order(id), orderAction(id, resync | cancel |
+    reset-payment | apply-late-payment)}`; `testids.ts` `TID.subscription.cart.*`, `TID.admin.{orderDetail, orderAction,
+    centerOrders}`; `notifications.ts` `subscription.renewal_due` (params `orderNo, amount, dueDate`; core i18n ar / en);
+    `registry/platform.ts` the read-only engine model **`saas-order`** (table `saasOrders`; no attempt / ref / link field)
+    with `SAAS_ORDER_STATE_OPTIONS`, `SAAS_ORDER_CANCEL_REASON_OPTIONS`, `SAAS_CART_METHOD_OPTIONS`, and `mode_switch` in
+    `SAAS_INVOICE_CANCEL_REASON_OPTIONS`; `platform-perms.ts` `saas-order` read for support, all for accounting.
+  - Specs: `test/saas-orders.spec.ts` (new); `saas-billing.spec.ts` / `platform-settings.spec.ts` updated for the
+    widened lists and the `billing` default.
+- **Database: platform migration `0012_billing_orders.sql`** (+ `meta/0012_snapshot.json`, journal `when`
+  1792486426083 > 0011's): drizzle-kit generated, hand-edited idempotent; NOWAIT preamble taking billing_invoices /
+  billing_payments / billing_ops / billing_events (ACCESS EXCLUSIVE) and tenants / subscriptions / plans / plan_prices
+  (SHARE ROW EXCLUSIVE) together, retried 60 s. `billing_orders` (`saasOrders`) + `billing_order_no_seq`
+  (`saasOrderNoSeq`); `order_id` on billing_invoices (+ `billing_invoices_order_uq`), billing_payments, billing_ops
+  (+ `billing_ops_order_idx`, `billing_ops_pull_order_pending_uq`); `billing_events.order_ref` (+ index); the op-kind and
+  invoice cancel-reason checks widened; the invoice live-period index SWAPPED (`billing_invoices_live_period_inv_uq` … and
+  `order_id is null`, created before `billing_invoices_live_period_uq` is dropped). Order invariants: one live order per
+  (environment, subscription), one non-void per (environment, subscription, period_start), `paid ⇒ invoice_id`, one
+  Odoo order per environment, and **`billing_orders_attempt_chk`** — `attempt` is an object whose top level never holds
+  `card`, `number`, `pan`, `cvv`, `cvc`, `expiry*`, `exp_*`, `holder`, `phone`, `wallet*`, `qr`, `wallet_qr`, `deep_link`,
+  `redirect_url`. ecms_site_ro: everything REVOKEd. Spec `test/platform/migration-0012.int.spec.ts` (from production's
+  state with a Phase 2 world: applies, two reruns + a later migrate are no-ops, expand only, the 0005 invariants for
+  invoice-mode rows, the order invariants, the attempt CHECK, the renderer role).
+- **`commerce/billing/contracts.ts`:** `SAAS_ORDER_ISSUER` / **`SaasOrderIssuer {offer(OfferOrderRequest, tx) →
+  OfferOrderResult, void(orderId, SaasOrderCancelReason, actor, tx) → VoidOrderResult}`**; `PaidInvoiceFacts.orderId? /
+  orderRef?`; `VoidedInvoiceFacts.invoiceId: number | null`, `.orderId?`, `.reason` also a `SaasOrderCancelReason`.
+- **Docs:** `docs/ODOO-ECMS-API.md` v1.2 §16–§22 (a header row; the title says v1.2); `docs/PCI.md` (skeleton).
+  `mf_ecms_billing_cart/doc/API.md` (the Odoo repo) is O2's: it mirrors §16–§22 word for word.
+- **Seams in other WPs' files (minimal, for the gates):**
+  - `apps/web/src/app/features/admin/settings/billing.section.ts` (W2): the save spreads the loaded value
+    (`{...v, enabled, testTenantIds}`) so the console's billing section never resets `mode`.
+  - `apps/api/src/commerce/settings/platform-settings.ts`: `putSetting(value: PlatformSettingsInput[K])` (old callers
+    pass `{enabled, testTenantIds}`; `mode` reads as its default).
+  - `apps/api/src/platform/settings/platform-settings.service.ts` (B4): `defaultOf()` casts through `unknown` (TS
+    could no longer relate the defaulted billing type).
+  - `apps/api/test/platform/migration-000{2,5}.int.spec.ts`: 0002's billing row lacks `mode` (parses to it); 0005's
+    table list ignores `billing_orders` and the live-period constraint name may be the swapped one; a rerun of 0005's own
+    statements recreates the old index (never a real path).
+  - `apps/web/public/i18n/{ar,en}.json`: `notif.k.subscription.renewal_due` (the notification-text spec needs every kind);
+    `public/i18n/subscription/{ar,en}.json` `blocked.order_open` + `errors.blocked.order_open` (W1's scope: its spec
+    needs every SAAS_CHECKOUT_BLOCKS text); `public/i18n/platform/{ar,en}.json` `billing.readiness.items.{cart_api,
+    cart_methods}` + `billing.errors.blocked.order_open` (W2's scope, the same reason). W1 / W2 may reword them.
+  - `commerce/odoo/odoo-client.ts` `ODOO_CALLS` / `ODOO_WRITE_CALLS` include the v1.2 names; `billing-worker.ts`
+    `CALLNAME` maps the four new op kinds (`pull_order` → `get_order`) — B1 implements them (C0 fails them safe: they
+    carry no invoice); `center-billing.service.ts` answers `mode: 'invoice', openOrder: null, cart: null`; `errors.ts`
+    has the 14 cart texts (fixed, never an input value).

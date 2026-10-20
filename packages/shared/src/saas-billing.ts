@@ -20,6 +20,7 @@
  */
 import type { L, Lang } from './i18n.js';
 import type { CenterSubscriptionView, OdooEnvironment, SaasPeriod, SubscriptionState } from './commerce.js';
+import type { OdooCartConfig, OdooOrderEventType, SaasBillingMode, SaasCartView, SaasOrderDto } from './saas-orders.js';
 
 /* ================================================================== 1. ECMS vocabulary (platform DB, migration 0005) */
 
@@ -56,8 +57,9 @@ export type SaasInvoiceKind = (typeof SAAS_INVOICE_KINDS)[number];
  *  - admin        a console action «إلغاء الفاتورة» / «إشعار دائن» (with a reason in platform_audit)
  *  - owner        the owner cancelled the subscription while a renewal was open
  *  - odoo         cancelled or credited in Odoo by the accountant (learned from a pull)
+ *  - mode_switch  (cart payments, C0) billing.mode moved invoice → cart: the open invoices are voided
  */
-export const SAAS_INVOICE_CANCEL_REASONS = ['lock', 'plan_change', 'env_switch', 'admin', 'owner', 'odoo'] as const;
+export const SAAS_INVOICE_CANCEL_REASONS = ['lock', 'plan_change', 'env_switch', 'admin', 'owner', 'odoo', 'mode_switch'] as const;
 export type SaasInvoiceCancelReason = (typeof SAAS_INVOICE_CANCEL_REASONS)[number];
 
 /**
@@ -99,15 +101,20 @@ export const saasDefaultOdooProductCode = (period: SaasPeriod): string => (perio
 
 /* ------------------------------------------------------------------ the outbox `billing_ops` */
 
-/** `billing_ops.kind`: one Odoo call each (pull_invoice = get_invoice; a read, no idempotency key is sent). */
+/**
+ * `billing_ops.kind`: one Odoo call each (pull_invoice = get_invoice, pull_order = get_order: reads, no idempotency key
+ * is sent). Cart payments (C0, v1.2) add create_order, cancel_order, reset_payment and pull_order; `init_payment` is
+ * synchronous and never an op (docs/CART-PAYMENTS-PLAN.md §B.4).
+ */
 export const SAAS_BILLING_OP_KINDS = [
   'upsert_customer', 'upsert_product', 'create_invoice', 'cancel_invoice', 'credit_invoice', 'cancel_pending_reference', 'pull_invoice',
-  'send_notification',
+  'send_notification', 'create_order', 'cancel_order', 'reset_payment', 'pull_order',
 ] as const;
 export type SaasBillingOpKind = (typeof SAAS_BILLING_OP_KINDS)[number];
 /** The kinds that are Odoo writes (they carry `idempotency_key` = `billing_ops.op_key`). */
 export const SAAS_BILLING_WRITE_OPS = [
   'upsert_customer', 'upsert_product', 'create_invoice', 'cancel_invoice', 'credit_invoice', 'cancel_pending_reference', 'send_notification',
+  'create_order', 'cancel_order', 'reset_payment',
 ] as const satisfies readonly SaasBillingOpKind[];
 
 /**
@@ -130,7 +137,9 @@ export type SaasBillingOpState = (typeof SAAS_BILLING_OP_STATES)[number];
  */
 export const SAAS_BILLING_OP_KEY_RE = /^ecms-(test|production)-[a-z_]+-[A-Za-z0-9._:-]+-[A-Za-z0-9]+$/;
 export const SAAS_BILLING_OP_KEY_MAX = 128;
-export function saasBillingOpKey(env: OdooEnvironment, kind: SaasBillingOpKind, subject: string | number, part: string | number): string {
+/** Key kinds that are not ops: the synchronous v1.2 payment writes (they use the same key shape, never `billing_ops`). */
+export type SaasBillingKeyKind = SaasBillingOpKind | 'init_payment' | 'delete_saved_card';
+export function saasBillingOpKey(env: OdooEnvironment, kind: SaasBillingKeyKind, subject: string | number, part: string | number): string {
   const key = `ecms-${env}-${kind}-${subject}-${part}`;
   if (key.length > SAAS_BILLING_OP_KEY_MAX || !SAAS_BILLING_OP_KEY_RE.test(key)) throw new Error(`invalid billing op key: ${key.slice(0, 40)}…`);
   return key;
@@ -207,6 +216,8 @@ export const ODOO_PAID_PAYMENT_STATES = ['paid', 'in_payment'] as const satisfie
 /** Callback / list_events event types (§11). A doorbell, never a state: the same type may repeat for one invoice. */
 export const ODOO_EVENT_TYPES = ['invoice.paid', 'invoice.in_payment', 'payment.pending', 'invoice.cancelled', 'invoice.credited'] as const;
 export type OdooEventType = (typeof ODOO_EVENT_TYPES)[number];
+/** Any event type of the feed: v1.1's invoice events and v1.2's order events (saas-orders.ts ODOO_ORDER_EVENT_TYPES). */
+export type OdooAnyEventType = OdooEventType | OdooOrderEventType;
 
 /** The callback's headers (lowercase, as Node delivers them). */
 export const ODOO_CALLBACK_HEADERS = { eventId: 'x-ecms-event-id', timestamp: 'x-ecms-timestamp', signature: 'x-ecms-signature' } as const;
@@ -284,6 +295,8 @@ export interface OdooGetConfigData {
   pay_page_base_url: string | null;
   portal_payment_enabled: boolean;
   payment_methods: { code: SaasPaymentMethod; provider: string; provider_state: Exclude<OdooProviderState, 'disabled'> }[];
+  /** v1.2 (§19.6, additive): the cart's availability; absent / null on an Odoo without mf_ecms_billing_cart */
+  cart?: OdooCartConfig | null;
 }
 
 export interface OdooAddress {
@@ -429,9 +442,13 @@ export interface OdooListEventsRequest {
 }
 export interface OdooEvent {
   event_id: string;
-  type: OdooEventType;
+  /** v1.2: also an order event type */
+  type: OdooEventType | OdooOrderEventType;
+  /** for an order event, the order's pre-chosen invoice ref (§21) */
   ecms_invoice_ref: string;
   occurred_at: string;
+  /** v1.2: the order of an order event (absent / null on invoice events) */
+  ecms_order_ref?: string | null;
 }
 export interface OdooListEventsData {
   events: OdooEvent[];
@@ -499,10 +516,12 @@ export interface OdooSendNotificationData {
 /** The callback body (§11): a doorbell — no amounts, no states. Signed over its exact bytes. */
 export interface OdooCallbackBody {
   event_id: string;
-  type: OdooEventType;
+  /** v1.2: also an order event type */
+  type: OdooEventType | OdooOrderEventType;
   occurred_at: string;
   environment: OdooEnvironment;
-  data: { ecms_invoice_ref: string };
+  /** v1.2: order events add `ecms_order_ref`; `ecms_invoice_ref` stays (the order's pre-chosen invoice ref) */
+  data: { ecms_invoice_ref: string; ecms_order_ref?: string };
 }
 
 /**
@@ -597,7 +616,7 @@ export interface SaasInvoiceDto {
 /** Why «الاشتراك الآن» / «الدفع الآن» is not offered (the page shows «التواصل معنا» or the matching hint). */
 export const SAAS_CHECKOUT_BLOCKS = [
   'billing_disabled', 'kill_switch', 'billing_not_ready', 'test_tenant_only', 'founding', 'plan_not_billable', 'price_not_set',
-  'details_required', 'invoice_open',
+  'details_required', 'invoice_open', 'order_open',
 ] as const;
 export type SaasCheckoutBlock = (typeof SAAS_CHECKOUT_BLOCKS)[number];
 
@@ -626,6 +645,12 @@ export interface SaasCenterBillingView {
   invoices: SaasInvoiceDto[];
   /** the methods Odoo offers for this environment (get_config; empty while unknown) */
   payMethods: SaasPaymentMethod[];
+  /** cart payments (C0): `platform_settings.billing.mode`; invoice mode keeps every field above as before */
+  mode: SaasBillingMode;
+  /** cart mode: the live order (draft / awaiting_payment / pending), if any; null in invoice mode */
+  openOrder: SaasOrderDto | null;
+  /** cart mode: whether «الاستمرار إلى الدفع» is offered and the methods; null in invoice mode */
+  cart: SaasCartView | null;
 }
 
 /** POST API.saas.subscriptionBilling.checkout — «الاشتراك الآن» / a period change before payment. */
@@ -849,6 +874,8 @@ export interface SaasReconciliationReport {
 export const SAAS_READINESS_KEYS = [
   'odoo_configured', 'credentials', 'callback_secret', 'ping_recent', 'billing_addon', 'journal', 'tax', 'outstanding_account', 'portal_payment',
   'providers_enabled', 'prices_set', 'products_synced', 'totp_enrolled', 'clock_skew', 'callback_seen',
+  // cart payments (C0): get_config.cart answers available; at least one cart method (production: enabled + server_side)
+  'cart_api', 'cart_methods',
 ] as const;
 export type SaasReadinessKey = (typeof SAAS_READINESS_KEYS)[number];
 export interface SaasBillingReadiness {
@@ -875,5 +902,8 @@ export interface SaasBillingReadiness {
 export const SAAS_BILLING_ERROR_CODES = [
   'checkout_blocked', 'invoice_not_found', 'invoice_not_payable', 'invoice_state_conflict', 'payment_pending', 'no_pending_reference',
   'details_required', 'details_invalid', 'credit_amount_invalid', 'billing_reason_required', 'readiness_failed', 'invalid_signature', 'invalid_body',
+  // cart payments (C0; saas-orders.ts SAAS_PAY_ERRORS)
+  'order_not_found', 'order_not_payable', 'order_state_conflict', 'payment_in_progress', 'method_unavailable', 'card_invalid', 'card_number',
+  'card_expiry', 'card_cvv', 'wallet_phone', 'token_not_found', 'payment_declined', 'too_many_attempts', 'cart_mode_off',
 ] as const;
 export type SaasBillingErrorCode = (typeof SAAS_BILLING_ERROR_CODES)[number];

@@ -66,7 +66,13 @@ describe('platform_settings schemas', () => {
     }
     expect(DEFAULT_PLATFORM_SETTINGS.signup.mode).toBe('off');
     expect(DEFAULT_PLATFORM_SETTINGS.enforcement).toBe('off');
-    expect(DEFAULT_PLATFORM_SETTINGS.billing).toEqual({ enabled: false, testTenantIds: [] });
+    expect(DEFAULT_PLATFORM_SETTINGS.billing).toEqual({ enabled: false, testTenantIds: [], mode: 'invoice' });
+  });
+
+  it('billing.mode (cart payments, C0): a stored Phase 2 row without it reads as `invoice`; only invoice / cart', () => {
+    expect(parsePlatformSetting('billing', { enabled: true, testTenantIds: [3] })).toEqual({ enabled: true, testTenantIds: [3], mode: 'invoice' });
+    expect(parsePlatformSetting('billing', { enabled: true, testTenantIds: [], mode: 'cart' })?.mode).toBe('cart');
+    expect(parsePlatformSetting('billing', { enabled: true, testTenantIds: [], mode: 'orders' })).toBeNull();
   });
 
   it('founding_cutoff is the timestamp to_jsonb(now()) writes', () => {

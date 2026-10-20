@@ -116,7 +116,8 @@ describe.skipIf(!up)('platform migration 0005_odoo_billing (integration)', () =>
     expect(await q(`select 1 from information_schema.tables where table_name like 'billing_%'`)).toHaveLength(0);
     await migrateDb(DB, 'platform');
     const first = await schema();
-    expect(first.tables.map((r) => r['table_name'])).toEqual([...TABLES].sort());
+    // the later migrations run too: 0012 (cart payments) adds billing_orders
+    expect(first.tables.map((r) => r['table_name']).filter((t) => t !== 'billing_orders')).toEqual([...TABLES].sort());
     expect(first.cursor).toHaveLength(1);
     expect(first.cursor[0]).toMatchObject({ id: 1, environment: null, list_events_cursor: null });
     expect(first.constraints.every((c) => c['convalidated'] === true)).toBe(true);
@@ -129,7 +130,9 @@ describe.skipIf(!up)('platform migration 0005_odoo_billing (integration)', () =>
     const again = await schema();
     expect(again.tables).toEqual(first.tables);
     expect(again.constraints).toEqual(first.constraints);
-    expect(again.indexes).toEqual(first.indexes);
+    // a rerun of 0005's own statements recreates the invoice live-period index 0012 swapped (never a real path: a recorded
+    // migration never runs again)
+    expect(again.indexes.filter((i) => i['indexname'] !== 'billing_invoices_live_period_uq')).toEqual(first.indexes);
     expect(again.cursor[0]).toMatchObject({ id: 1, environment: 'test', list_events_cursor: 'eyJpZCI6MX0' });
     await migrateDb(DB, 'platform'); // already applied: a no-op
     expect((await q(`select count(*)::int as n from drizzle.__drizzle_migrations`))[0]).toEqual({ n: JOURNAL_ENTRIES });
@@ -143,7 +146,8 @@ describe.skipIf(!up)('platform migration 0005_odoo_billing (integration)', () =>
     const prod = await invoice({ env: 'production' });
     // a paid invoice of the same period start: refused (a live one exists)
     await q(`update billing_invoices set state = 'paid' where id = $1`, [a.id]);
-    await expect(invoice({ state: 'paid' })).rejects.toMatchObject({ code: '23505', constraint: 'billing_invoices_live_period_uq' });
+    // 0012 (cart payments) swaps the index for billing_invoices_live_period_inv_uq (… and order_id is null): every row here has no order
+    await expect(invoice({ state: 'paid' })).rejects.toMatchObject({ code: '23505', constraint: expect.stringMatching(/^billing_invoices_live_period(_inv)?_uq$/) });
     // once void (cancelled / credited / failed) the period may be invoiced again
     for (const s of ['cancelled', 'credited', 'failed']) {
       await q(`update billing_invoices set state = $2::text, cancel_reason = case when $2::text = 'failed' then null else 'admin' end where id = $1`, [a.id, s]);
