@@ -4,9 +4,10 @@
  */
 import '../core/test-env.js';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PLATFORM_SETTINGS, OTP_LIMITS, otpSendKey } from '@ecms/shared';
+import { DEFAULT_PLATFORM_SETTINGS, OTP_LIMITS, OWNER_RESET_LIMITS, otpSendKey } from '@ecms/shared';
 import {
-  budgetOf, generateOtpCode, ipGroupOf, maskPhone, otpSendDecision, perIpPerHour, renderSmsText, resendWaitSec, verifyBlock, type OtpSendCounts,
+  budgetOf, generateOtpCode, ipGroupOf, maskPhone, otpSendDecision, otpTtlSec, ownerResetSendDecision, perIpPerHour, renderSmsText, resendWaitSec, verifyBlock,
+  type OtpSendCounts, type OwnerResetCounts,
 } from '../../src/commerce/otp/otp-policy.js';
 
 const OTP = DEFAULT_PLATFORM_SETTINGS.otp;
@@ -105,5 +106,32 @@ describe('resend and verify', () => {
     expect(renderSmsText(OTP.smsTemplate, 'en', '012345')).toMatch(/^Your ECMS Pro verification code is 012345\./);
     expect(renderSmsText({ ar: 'الرمز {{code}}', en: '' }, 'en', '111111')).toBe('الرمز 111111');
     expect(maskPhone('+201012345678')).toBe('+2010****5678');
+  });
+});
+
+describe('«نسيت كلمة المرور؟» of a center owner (purpose password_reset)', () => {
+  const now = new Date('2026-10-20T10:00:00Z');
+  const none: OwnerResetCounts = { phoneHour: 0, lastSentAt: null, ipHour: 0, centerHour: 0 };
+
+  it('10 minutes a code (the other purposes keep the platform\'s TTL); 5 tries', () => {
+    expect(otpTtlSec('password_reset', OTP)).toBe(600);
+    expect(otpTtlSec('signup', OTP)).toBe(OTP.ttlSec);
+    expect(otpTtlSec('portal_login', { ttlSec: 120 })).toBe(120);
+    expect(OWNER_RESET_LIMITS.maxAttempts).toBe(5);
+  });
+
+  it('3 an hour per number on a center, 10 per address, 20 per center; then 60 s between two', () => {
+    expect(ownerResetSendDecision(none, now)).toEqual({ ok: true, prefer: 'sms_first' });
+    // a repeat within the hour: WhatsApp first (as signup's resend), once the cooldown is over
+    expect(ownerResetSendDecision({ ...none, phoneHour: 1, lastSentAt: new Date(now.getTime() - 61_000) }, now)).toEqual({ ok: true, prefer: 'whatsapp_first' });
+    expect(ownerResetSendDecision({ ...none, phoneHour: 1, lastSentAt: new Date(now.getTime() - 10_000) }, now)).toEqual({ ok: false, code: 'otp_resend_too_soon', retryAfterSec: 50 });
+    expect(ownerResetSendDecision({ ...none, phoneHour: 3, lastSentAt: new Date(now.getTime() - 600_000) }, now)).toEqual({ ok: false, code: 'otp_rate_limited' });
+    // the limit wins over the cooldown (waiting a minute would not help)
+    expect(ownerResetSendDecision({ ...none, phoneHour: 3, lastSentAt: new Date(now.getTime() - 5_000) }, now)).toEqual({ ok: false, code: 'otp_rate_limited' });
+    expect(ownerResetSendDecision({ ...none, ipHour: 9 }, now).ok).toBe(true);
+    expect(ownerResetSendDecision({ ...none, ipHour: 10 }, now)).toEqual({ ok: false, code: 'otp_rate_limited' });
+    expect(ownerResetSendDecision({ ...none, centerHour: 19 }, now).ok).toBe(true);
+    expect(ownerResetSendDecision({ ...none, centerHour: 20 }, now)).toEqual({ ok: false, code: 'otp_rate_limited' });
+    expect(resendWaitSec(new Date(now.getTime() - 59_500), now, 60)).toBe(1);
   });
 });
