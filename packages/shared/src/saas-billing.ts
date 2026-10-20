@@ -20,7 +20,8 @@
  */
 import type { L, Lang } from './i18n.js';
 import type { CenterSubscriptionView, OdooEnvironment, SaasPeriod, SubscriptionState } from './commerce.js';
-import type { OdooCartConfig, OdooOrderEventType, SaasBillingMode, SaasCartView, SaasOrderDto } from './saas-orders.js';
+import type { OdooCartConfig, OdooOrderEventType, SaasBillingMode, SaasCartView, SaasOrderDto, SaasOrderState } from './saas-orders.js';
+import type { SaasOrderReconcileFinding } from './saas-orders-admin.js';
 
 /* ================================================================== 1. ECMS vocabulary (platform DB, migration 0005) */
 
@@ -714,6 +715,12 @@ export interface SaasInvoiceAdminDto extends Omit<SaasInvoiceDto, 'pdfUrl' | 'pa
   odooUrl: string | null;
   /** `system` | `owner:<userId>` | `admin:<id>` */
   createdBy: string;
+  /**
+   * cart payments (B4): the order this MIRROR invoice was written for at payment (null = an invoice-mode invoice). A
+   * mirror is paid from the start: the console offers it no refresh-link / cancel-reference.
+   */
+  orderId: number | null;
+  orderNumber: string | null;
 }
 
 export interface SaasPaymentDto {
@@ -823,17 +830,27 @@ export interface SaasRevenueReport {
 export const SAAS_AGING_BUCKETS = ['current', '1_30', '31_60', '61_90', '90_plus'] as const;
 export type SaasAgingBucket = (typeof SAAS_AGING_BUCKETS)[number];
 export interface SaasAgingRow {
-  invoiceId: number;
+  /** cart payments (B4): an open invoice, or (cart mode) a live order past its due date */
+  source: 'invoice' | 'order';
+  /** the invoice (source `invoice`), null for an order */
+  invoiceId: number | null;
+  /** the order (source `order`), null for an invoice */
+  orderId: number | null;
+  /** SUB-… or ORD-… */
   number: string;
   tenantId: number;
   tenantName: string;
   dueDate: string;
+  /** an invoice's residual; an order's expected_gross (nothing is posted before the payment) */
   amountResidual: number;
   daysOverdue: number;
   bucket: SaasAgingBucket;
   subscriptionState: SubscriptionState;
 }
-/** GET API.platform.billing.aging?asOf=YYYY-MM-DD (saas-invoice:read): open invoices of the current environment. */
+/**
+ * GET API.platform.billing.aging?asOf=YYYY-MM-DD (saas-invoice:read): open invoices of the current environment — and, in
+ * cart mode, the live orders past their due date (rows tagged `source`).
+ */
 export interface SaasAgingReport {
   environment: OdooEnvironment;
   asOf: string;
@@ -843,12 +860,19 @@ export interface SaasAgingReport {
 }
 
 export interface SaasReconcileItem {
-  invoiceId: number;
+  /** cart payments (B4): an invoice finding, or an order finding of the nightly order reconciliation */
+  source: 'invoice' | 'order';
+  /** the invoice (source `invoice`, or an order's mirror when it has one) */
+  invoiceId: number | null;
+  /** the order (source `order`) */
+  orderId: number | null;
+  /** SUB-… or ORD-… */
   number: string;
   tenantId: number;
-  kind: SaasReconcileMismatch;
-  ecmsState: SaasInvoiceState;
-  odooState: OdooMoveState | null;
+  kind: SaasReconcileMismatch | SaasOrderReconcileFinding;
+  ecmsState: SaasInvoiceState | SaasOrderState;
+  /** an invoice's move state, or an order's Odoo state */
+  odooState: OdooMoveState | string | null;
   odooPaymentState: OdooPaymentState | null;
   /** fixed automatically (only odoo_paid_ecms_open) */
   fixed: boolean;

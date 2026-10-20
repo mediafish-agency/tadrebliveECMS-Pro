@@ -32,7 +32,7 @@ import { platformSecrets, platformSettings, sitePublications } from '../../db/pl
 import type { PlatformConn } from '../../db/types.js';
 import { diffChanges } from '../../registry/write/audit.js';
 import { consoleAudit } from '../admin-actions/console-audit.js';
-import { assertBillingWrite, billingEnableChecked } from './billing-rule.js';
+import { applyBillingModeSwitch, assertBillingModeSwitch, assertBillingWrite, billingEnableChecked } from './billing-rule.js';
 import { bumpPlatformSiteEpoch } from './site-epoch.js';
 
 export const SETTINGS_PERM = 'settings:platform';
@@ -58,8 +58,13 @@ export const settingsErrors = {
 const isSettingKey = (k: string): k is PlatformSettingKey => (PLATFORM_SETTING_KEYS as readonly string[]).includes(k);
 const isSecretKey = (k: string): k is PlatformSecretKey => (PLATFORM_SECRET_KEYS as readonly string[]).includes(k);
 
-/** PUT body of a key: `{value, version}` with `value` checked by the key's schema (422 `validation`, issues `value.…`). */
-const putSchemaFor = (key: PlatformSettingKey) => z.object({ value: PLATFORM_SETTINGS_SCHEMAS[key], version: z.number().int().min(0) }).strict();
+/**
+ * PUT body of a key: `{value, version}` with `value` checked by the key's schema (422 `validation`, issues `value.…`).
+ * `billing` also takes `force` (cart payments, B4: a cart → invoice switch while attempts are live cancels them).
+ */
+const putSchemaFor = (key: PlatformSettingKey) => key === 'billing'
+  ? z.object({ value: PLATFORM_SETTINGS_SCHEMAS[key], version: z.number().int().min(0), force: z.boolean().optional() }).strict()
+  : z.object({ value: PLATFORM_SETTINGS_SCHEMAS[key], version: z.number().int().min(0) }).strict();
 
 /** PUT API.platform.secret(key): printable ASCII without spaces (API secrets and access tokens). */
 export const PlatformSecretWriteSchema = z.object({ value: z.string().trim().min(8).max(MAX_SECRET_LEN).regex(/^[\x21-\x7e]+$/, 'secret_format') }).strict();
@@ -92,15 +97,17 @@ export class PlatformSettingsService {
     assertCan(SETTINGS_PERM);
     if (!isSettingKey(key)) throw settingsErrors.notFound();
     if (!(EDITABLE_PLATFORM_SETTING_KEYS as readonly string[]).includes(key)) throw settingsErrors.readOnly();
-    const { value, version } = new ZodPipe(putSchemaFor(key)).transform(body) as { value: PlatformSettings[typeof key]; version: number };
+    const { value, version, force } = new ZodPipe(putSchemaFor(key)).transform(body) as { value: PlatformSettings[typeof key]; version: number; force?: boolean };
     const user = currentUser();
     // `billing` (B1, billing-rule.ts): testTenantIds owner-only; enabling in production needs the readiness checklist,
-    // which calls Odoo — so it runs here, before the transaction opens
+    // which calls Odoo — so it runs here, before the transaction opens; so does the mode switch's precheck (B4)
     let billingChecked = false;
+    let modeChecked = false;
     if (key === 'billing') {
       const [stored] = await pconn().select().from(platformSettings).where(eq(platformSettings.key, key)).limit(1);
       const prev = (stored ? parsePlatformSetting('billing', stored.value) : null) ?? DEFAULT_PLATFORM_SETTINGS.billing;
       billingChecked = await assertBillingWrite(prev, value as PlatformSettings['billing'], user);
+      modeChecked = await assertBillingModeSwitch(prev, value as PlatformSettings['billing'], { force: force === true });
     }
     const out = await runInPlatformTx(async (tx) => {
       const [cur] = await tx.select().from(platformSettings).where(eq(platformSettings.key, key)).for('update');
@@ -108,6 +115,8 @@ export class PlatformSettingsService {
       if (version !== curVersion) throw settingsErrors.stale(curVersion);
       const before = cur ? (parsePlatformSetting(key, cur.value) ?? cur.value) : this.defaultOf(key);
       if (key === 'billing' && !billingEnableChecked(before as PlatformSettings['billing'], value as PlatformSettings['billing'], billingChecked)) throw settingsErrors.stale(curVersion);
+      // the mode switch was prechecked for THIS change: a mode that moved meanwhile is stale too
+      if (key === 'billing' && (before as PlatformSettings['billing']).mode !== (value as PlatformSettings['billing']).mode && !modeChecked) throw settingsErrors.stale(curVersion);
       // both sides come out of the key's schema, so their keys are in the same order (jsonb reorders the stored ones)
       if (cur && sameJson(before, value)) return { key, value, version: curVersion, updatedAt: cur.updatedAt.toISOString() };
       const [saved] = cur
@@ -115,6 +124,10 @@ export class PlatformSettingsService {
           .where(eq(platformSettings.key, key)).returning()
         : await tx.insert(platformSettings).values({ key, value, version: 1, updatedBy: user.id }).returning();
       await consoleAudit(tx, 'settings.updated', { key, version: saved!.version, changes: settingChanges(before, value) });
+      // cart payments (B4): the mode switch's voids, in this transaction (rolled back with it on a refusal)
+      if (key === 'billing') {
+        await applyBillingModeSwitch(tx, before as PlatformSettings['billing'], value as PlatformSettings['billing'], { force: force === true, actor: `admin:${user.id}` });
+      }
       if (SITE_SETTING_KEYS.has(key)) await bumpPlatformSiteEpoch(tx);
       if (key === 'portal') await markPortalSites(tx, before as PortalPlatformSetting, value as PortalPlatformSetting);
       return { key, value, version: saved!.version, updatedAt: saved!.updatedAt.toISOString() };

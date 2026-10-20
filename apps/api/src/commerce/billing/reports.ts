@@ -8,15 +8,21 @@
  *  - aging          open invoices by days past their due date (current, 1–30, 31–60, 61–90, 90+) on `asOf`;
  *  - reconciliation the nightly runs (reconcile.ts): the last run, the consecutive clean nights (the enforcement
  *                   shadow → on gate wants ≥ 7) and the findings of the last `days` days.
+ * Cart payments (B4; docs/CART-PAYMENTS-PLAN.md §B.7): revenue is unchanged (a paid order's MIRROR invoice is dated the
+ * payment day, and its payments are mirrored); aging in cart mode adds the live ORDERS past their due date (rows tagged
+ * `source`, amount = expected_gross: nothing is posted in Odoo before the payment); reconciliation lists the order
+ * findings of the nightly order reconciliation (order-reconcile.ts) next to the invoice ones.
  */
 import { Injectable } from '@nestjs/common';
 import {
   SAAS_AGING_BUCKETS, cairoToday, round2, saasNetOf,
-  type SaasAgingBucket, type SaasAgingReport, type SaasReconcileMismatch, type SaasReconciliationReport, type SaasRevenueReport, type SaasRevenueRow,
+  type SaasAgingBucket, type SaasAgingReport, type SaasAgingRow, type SaasReconcileMismatch, type SaasReconciliationReport, type SaasRevenueReport, type SaasRevenueRow,
   type SubscriptionState, type OdooMoveState, type OdooPaymentState, type SaasInvoiceState,
 } from '@ecms/shared';
 import { sql } from 'drizzle-orm';
+import type { SaasOrderReconcileFinding, SaasOrderState } from '@ecms/shared';
 import { platformDb } from '../../db/platform-db.js';
+import { getSetting } from '../settings/platform-settings.js';
 import { currentBillingEnv } from './deployment.js';
 
 const num = (v: unknown): number => (v === null || v === undefined ? 0 : Number(v));
@@ -104,15 +110,23 @@ export class BillingReportsService {
   async aging(asOf: string | null, now: Date = new Date()): Promise<SaasAgingReport> {
     const environment = currentBillingEnv();
     const day = asOf ?? cairoToday(now);
+    const cart = (await getSetting('billing', platformDb())).mode === 'cart';
+    // the open invoices (in cart mode: those left from invoice mode) and, in cart mode, the live orders past their due date
     const r = await platformDb().execute(sql`
-      select i.id, i.number, i.tenant_id as "tenantId", t.name_ar as "tenantName", to_char(i.due_date, 'YYYY-MM-DD') as "dueDate",
-             coalesce(i.amount_residual, i.expected_gross)::float8 as residual, (${day}::date - i.due_date)::int as days, s.state
+      select 'invoice' as source, i.id, i.number, i.tenant_id as "tenantId", t.name_ar as "tenantName", to_char(i.due_date, 'YYYY-MM-DD') as "dueDate",
+             i.due_date as due, coalesce(i.amount_residual, i.expected_gross)::float8 as residual, (${day}::date - i.due_date)::int as days, s.state
         from billing_invoices i join tenants t on t.id = i.tenant_id join subscriptions s on s.id = i.subscription_id
        where i.environment = ${environment} and i.state = 'open'
-       order by i.due_date, i.id`);
-    const rows = (r.rows as { id: number; number: string; tenantId: number; tenantName: string; dueDate: string; residual: number; days: number; state: SubscriptionState }[])
+      union all
+      select 'order' as source, o.id, o.number, o.tenant_id as "tenantId", t.name_ar as "tenantName", to_char(o.due_date, 'YYYY-MM-DD') as "dueDate",
+             o.due_date as due, o.expected_gross::float8 as residual, (${day}::date - o.due_date)::int as days, s.state
+        from billing_orders o join tenants t on t.id = o.tenant_id join subscriptions s on s.id = o.subscription_id
+       where ${cart}::boolean and o.environment = ${environment} and o.state in ('draft', 'awaiting_payment', 'pending') and o.due_date < ${day}::date
+       order by due, source, id`);
+    const rows: SaasAgingRow[] = (r.rows as { source: 'invoice' | 'order'; id: number; number: string; tenantId: number; tenantName: string; dueDate: string; residual: number; days: number; state: SubscriptionState }[])
       .map((x) => ({
-        invoiceId: Number(x.id), number: x.number, tenantId: Number(x.tenantId), tenantName: x.tenantName, dueDate: x.dueDate, amountResidual: round2(num(x.residual)),
+        source: x.source, invoiceId: x.source === 'invoice' ? Number(x.id) : null, orderId: x.source === 'order' ? Number(x.id) : null, number: x.number,
+        tenantId: Number(x.tenantId), tenantName: x.tenantName, dueDate: x.dueDate, amountResidual: round2(num(x.residual)),
         daysOverdue: Number(x.days), bucket: agingBucket(Number(x.days)), subscriptionState: x.state,
       }));
     return {
@@ -138,20 +152,31 @@ export class BillingReportsService {
     }
     const last = list[0];
     const compared = Number(/c=(\d+)/.exec(last?.outcome ?? '')?.[1] ?? 0);
+    // invoice findings (a paid order's findings name its order: they are listed with the orders, never twice)
     const items = await platformDb().execute(sql`
-      select e.received_at as at, e.outcome, i.id, i.number, i.tenant_id, i.state, i.odoo_state, i.odoo_payment_state
+      select 'invoice' as source, e.received_at as at, e.id as eid, e.outcome, i.id, null::int as order_id, i.order_id as mirror_of, i.number, i.tenant_id, i.state,
+             i.odoo_state, i.odoo_payment_state
         from billing_events e join billing_invoices i on i.ref::text = e.invoice_ref
+       where e.source = 'reconcile' and e.type = 'reconcile' and e.environment = ${environment} and e.order_ref is null
+         and e.received_at > now() - make_interval(days => ${days})
+      union all
+      select 'order' as source, e.received_at as at, e.id as eid, e.outcome, o.invoice_id as id, o.id as order_id, null::int as mirror_of, o.number, o.tenant_id, o.state,
+             o.odoo_state, null as odoo_payment_state
+        from billing_events e join billing_orders o on o.ref::text = e.order_ref
        where e.source = 'reconcile' and e.type = 'reconcile' and e.environment = ${environment}
          and e.received_at > now() - make_interval(days => ${days})
-       order by e.received_at desc, e.id desc limit 500`);
+       order by at desc, eid desc limit 500`);
     return {
       environment, lastRunAt: last ? new Date(last.at).toISOString() : null, lastRunOk: last ? !last.outcome?.startsWith('failed') && !last.outcome?.startsWith('mismatch') : null,
       cleanDays, compared,
-      items: (items.rows as { at: Date | string; outcome: string; id: number; number: string; tenant_id: number; state: SaasInvoiceState; odoo_state: OdooMoveState | null; odoo_payment_state: OdooPaymentState | null }[])
-        .map((x) => ({
-          invoiceId: Number(x.id), number: x.number, tenantId: Number(x.tenant_id), kind: x.outcome.replace(/:fixed$/, '') as SaasReconcileMismatch,
-          ecmsState: x.state, odooState: x.odoo_state, odooPaymentState: x.odoo_payment_state, fixed: x.outcome.endsWith(':fixed'), detectedAt: new Date(x.at).toISOString(),
-        })),
+      items: (items.rows as {
+        source: 'invoice' | 'order'; at: Date | string; outcome: string; id: number | null; order_id: number | null; mirror_of: number | null; number: string; tenant_id: number;
+        state: SaasInvoiceState | SaasOrderState; odoo_state: OdooMoveState | string | null; odoo_payment_state: OdooPaymentState | null;
+      }[]).map((x) => ({
+        source: x.source, invoiceId: x.id === null ? null : Number(x.id), orderId: x.order_id !== null ? Number(x.order_id) : x.mirror_of !== null ? Number(x.mirror_of) : null,
+        number: x.number, tenantId: Number(x.tenant_id), kind: x.outcome.replace(/:fixed$/, '') as SaasReconcileMismatch | SaasOrderReconcileFinding,
+        ecmsState: x.state, odooState: x.odoo_state, odooPaymentState: x.odoo_payment_state, fixed: x.outcome.endsWith(':fixed'), detectedAt: new Date(x.at).toISOString(),
+      })),
     };
   }
 }

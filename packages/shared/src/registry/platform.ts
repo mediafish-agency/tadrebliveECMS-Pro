@@ -329,6 +329,8 @@ export const saasInvoiceModel: ModelDef = {
     cancelReason: { type: 'selection', label: { ar: 'سبب الإلغاء', en: 'Cancel reason' }, options: SAAS_INVOICE_CANCEL_REASON_OPTIONS, readonly: true, filter: true, list: 'optional', exp: true },
     reconcileStatus: { type: 'selection', label: { ar: 'المطابقة', en: 'Reconciliation' }, options: RECONCILE_STATUS_OPTIONS, readonly: true, filter: true, list: 'optional' },
     lastPulledAt: { type: 'datetime', label: { ar: 'آخر تحديث من Odoo', en: 'Last pulled from Odoo' }, readonly: true, list: 'optional' },
+    /** cart payments (B4 / W2): the order this mirror invoice was written for at payment (empty = an invoice-mode invoice) */
+    orderId: { type: 'many2one', label: { ar: 'طلب الاشتراك', en: 'Order' }, readonly: true, relation: { model: 'saas-order', display: 'number', importKeys: [] }, filter: true, list: true, exp: true },
     createdAt: CREATED_AT,
   },
   filters: [
@@ -337,6 +339,8 @@ export const saasInvoiceModel: ModelDef = {
     { key: 'void', group: 'state', label: { ar: 'ملغاة', en: 'Void' }, domain: ['state', 'in', ['cancelled', 'credited', 'failed']] },
     { key: 'mismatch', group: 'reconcile', label: { ar: 'غير مطابقة', en: 'Mismatch' }, domain: ['reconcileStatus', '=', 'mismatch'] },
     { key: 'production', group: 'environment', label: { ar: 'الفعلية', en: 'Production' }, domain: ['environment', '=', 'production'] },
+    { key: 'from_order', group: 'source', label: { ar: 'من طلب اشتراك', en: 'From an order' }, domain: ['orderId', 'set'] },
+    { key: 'invoice_mode', group: 'source', label: { ar: 'فاتورة مباشرة', en: 'Invoice mode' }, domain: ['orderId', 'not set'] },
   ],
 };
 
@@ -412,15 +416,20 @@ export const saasOrderModel: ModelDef = {
     invoiceId: { type: 'many2one', label: { ar: 'الفاتورة', en: 'Invoice' }, readonly: true, relation: { model: 'saas-invoice', display: 'number', importKeys: [] }, list: 'optional', exp: true },
     cancelReason: { type: 'selection', label: { ar: 'سبب الإلغاء', en: 'Cancel reason' }, options: SAAS_ORDER_CANCEL_REASON_OPTIONS, readonly: true, filter: true, list: 'optional', exp: true },
     reconcileStatus: { type: 'selection', label: { ar: 'المطابقة', en: 'Reconciliation' }, options: RECONCILE_STATUS_OPTIONS, readonly: true, filter: true, list: 'optional' },
+    /** B4 / W2: money arrived after ECMS voided the order (a human decides) */
+    paidAfterVoid: { type: 'bool', label: { ar: 'دفعة بعد الإلغاء', en: 'Paid after void' }, readonly: true, filter: true, list: 'optional', exp: true },
     lastPulledAt: { type: 'datetime', label: { ar: 'آخر تحديث من Odoo', en: 'Last pulled from Odoo' }, readonly: true, list: 'optional' },
     createdAt: CREATED_AT,
   },
   filters: [
     { key: 'live', group: 'state', label: { ar: 'قائمة', en: 'Live' }, domain: ['state', 'in', ['draft', 'awaiting_payment', 'pending']] },
+    { key: 'pending', group: 'state', label: { ar: 'دفع قيد التأكيد', en: 'Payment pending' }, domain: ['state', '=', 'pending'] },
     { key: 'paid', group: 'state', label: { ar: 'مدفوعة', en: 'Paid' }, domain: ['state', '=', 'paid'] },
     { key: 'void', group: 'state', label: { ar: 'ملغاة أو منتهية', en: 'Void' }, domain: ['state', 'in', ['cancelled', 'expired', 'failed']] },
     { key: 'mismatch', group: 'reconcile', label: { ar: 'غير مطابقة', en: 'Mismatch' }, domain: ['reconcileStatus', '=', 'mismatch'] },
     { key: 'production', group: 'environment', label: { ar: 'الفعلية', en: 'Production' }, domain: ['environment', '=', 'production'] },
+    { key: 'test', group: 'environment', label: { ar: 'التجريبية', en: 'Test' }, domain: ['environment', '=', 'test'] },
+    { key: 'paid_after_void', group: 'reconcile', label: { ar: 'دفعة بعد الإلغاء', en: 'Paid after void' }, domain: ['paidAfterVoid', '=', true] },
   ],
 };
 

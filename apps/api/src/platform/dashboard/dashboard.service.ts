@@ -21,8 +21,8 @@
  *    transitions excluded) ÷ the paying count 30 days ago (platform_metrics_daily; without that row, paying now +
  *    churned) × 100;
  *  - collected_month / outstanding: commerce/metrics billingKpis() — the payments dated this Cairo month and what the
- *    open invoices still owe, current Odoo environment — once billing was used (enabled, or an invoice exists); null
- *    before (Phase 1, billing off: as live);
+ *    open invoices still owe plus the live orders' expected_gross (cart payments), current Odoo environment — once
+ *    billing was used (enabled, or an invoice or an order exists); null before (Phase 1, billing off: as live);
  *  - `previous` = the platform_metrics_daily row of 30 days ago (mrr_gross, mrr_net, arr, paying, trialing), else null.
  * Funnel (signups created in the last 30 days): started → verified (phone verified) → provisioned (status done) →
  * first_login (the signup's handoff was used; an assisted-mode owner's first sign-in is not visible to the platform DB
@@ -203,7 +203,7 @@ export class DashboardService {
   /** collected this month / outstanding (billingKpis), or null while billing was never used (see the file comment). */
   private async billingFigures(conn: PlatformConn, today: string): Promise<{ collectedMonth: number; outstanding: number } | null> {
     if (!(await getSetting('billing', conn)).enabled) {
-      const any = await rows(conn, sql`select 1 from billing_invoices limit 1`);
+      const any = await rows(conn, sql`select 1 from billing_invoices union all select 1 from billing_orders limit 1`);
       if (!any.length) return null;
     }
     return billingKpis(conn, today);

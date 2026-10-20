@@ -7,6 +7,8 @@ import { CenterBillingController } from './center-billing.controller.js';
 import { CenterBillingService } from './center-billing.service.js';
 import { ConsoleBillingController } from './console-billing.controller.js';
 import { ConsoleBillingService } from './console-billing.service.js';
+import { ConsoleOrdersService } from './console-orders.service.js';
+import { ModeSwitch } from './mode-switch.js';
 import { SAAS_INVOICE_ISSUER, SAAS_ORDER_ISSUER } from './contracts.js';
 import { DoorbellService } from './doorbell.js';
 import { EnvSwitch } from './env-switch.js';
@@ -45,6 +47,8 @@ import { SinkResolver } from './sink.js';
     SaasOrderIssuerService, { provide: SAAS_ORDER_ISSUER, useExisting: SaasOrderIssuerService }, OrderReconciler,
     // cart payments (B2): the center owner's synchronous payment endpoints (API.saas.subscriptionOrders.*)
     OrderPaymentService,
+    // cart payments (B4): the console's orders and the billing.mode switch (registered with the settings PUT at init)
+    ConsoleOrdersService, ModeSwitch,
   ],
   exports: [SAAS_INVOICE_ISSUER, SaasInvoiceIssuerService, SAAS_ORDER_ISSUER, SaasOrderIssuerService, BillingWorker],
 })
