@@ -62,8 +62,8 @@ const KINDS = ['initial', 'reactivation', 'manual'] as const;
       </div>
       <div class="field">
         <tui-textfield>
-          <label tuiLabel>{{ 'platform.billing.fields.reason' | transloco }}<span class="req" aria-hidden="true">*</span></label>
-          <textarea tuiTextarea formControlName="reason" [min]="2" [max]="5" [attr.maxlength]="reasonMax" dir="auto" [attr.data-testid]="TID.invoiceReason"></textarea>
+          <label tuiLabel [attr.for]="reasonId">{{ 'platform.billing.fields.reason' | transloco }}<span class="req" aria-hidden="true">*</span></label>
+          <textarea tuiTextarea formControlName="reason" [id]="reasonId" [min]="2" [max]="5" [attr.maxlength]="reasonMax" dir="auto" [attr.data-testid]="TID.invoiceReason"></textarea>
         </tui-textfield>
         @if (form.controls.reason.touched && form.controls.reason.invalid) { <tui-error [error]="'platform.billing.fields.reasonRequired' | transloco" /> }
       </div>
@@ -96,6 +96,8 @@ export class IssueInvoiceDialog {
   protected readonly d = this.ctx.data;
   protected readonly kinds = KINDS;
   protected readonly periods: readonly SaasPeriod[] = ['month', 'year'];
+  /** the reason field's id (its label's `for`) */
+  protected readonly reasonId = `issue-reason-${Math.random().toString(36).slice(2, 9)}`;
   protected readonly reasonMax = BILLING_REASON_MAX;
   private api = inject(BillingApi);
   private toast = inject(Toast);
