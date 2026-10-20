@@ -61,6 +61,11 @@ export type OrderApplyOutcome =
   | 'unbooked'
   /** Odoo is behind ECMS (ECMS paid / void, Odoo live): never applied backwards */
   | 'regressed'
+  /**
+   * an Odoo snapshot older than ECMS's final state (paid / voided in the last STALE_SNAPSHOT_MS): the result page's
+   * poll_payment answered before the payment's pull and applied after it — ignored, the order pulled again later
+   */
+  | 'stale'
   /** a failed order is never pulled into another state */
   | 'failed_order';
 
@@ -79,15 +84,25 @@ export interface OrderApplyOptions {
 }
 
 const LIVE: readonly SaasOrderState[] = ['draft', 'awaiting_payment', 'pending'];
+/**
+ * How recent ECMS's final state (paid / voided) must be for a NON-final Odoo snapshot to be taken as older than it: two
+ * readers of one order (the owner's poll and the doorbell's pull, the cancel's reply…) wait for the same order lock, so
+ * the one answered first may be applied last. Past this window a non-final Odoo state is a real regression (alerted).
+ */
+export const STALE_SNAPSHOT_MS = 120_000;
 const isLive = (s: SaasOrderState): boolean => LIVE.includes(s);
 const isVoid = (s: SaasOrderState): boolean => s === 'cancelled' || s === 'expired' || s === 'failed';
 const sameMoney = (a: number | null | undefined, b: number | null | undefined): boolean => a != null && b != null && round2(a) === round2(b);
 
 /**
  * Odoo's current attempt merged into ECMS's: the same key → Odoo's state (ECMS keeps its own number and start); an
- * older Odoo attempt while ECMS started a newer one → ECMS's stays (Odoo has not seen it yet), unless it is `starting`
- * and stale (its init_payment never landed: `error: unknown`). Only the allowlisted keys — never card data, a phone or
- * a display (CHECK billing_orders_attempt_chk).
+ * older Odoo attempt while ECMS started a newer one → ECMS's stays while it is `starting` and fresh (Odoo has not seen
+ * it yet). Once ECMS's newer attempt ended without Odoo (settled locally: refused before Odoo claimed its key — 409
+ * payment_in_progress —, or a stale `starting` whose init_payment never landed) Odoo's current attempt wins when it is
+ * still running or its money is in (draft / pending / done): that is the one Fawry may still be paid on, and hiding it
+ * would let the owner start attempt after attempt that Odoo refuses. Otherwise ECMS's stays (a stale `starting` one
+ * settled `error: unknown`). Only the allowlisted keys — never card data, a phone or a display (CHECK
+ * billing_orders_attempt_chk).
  */
 export function mergeAttempt(ours: SaasOrderAttempt | null, theirs: OdooOrderAttempt | null, now: number): SaasOrderAttempt | null {
   const settledStale = (a: SaasOrderAttempt): SaasOrderAttempt => (attemptStale(a, now) ? { ...a, state: 'error', error: 'unknown' } : a);
@@ -99,7 +114,11 @@ export function mergeAttempt(ours: SaasOrderAttempt | null, theirs: OdooOrderAtt
     started_at: ours && ours.key === theirs.attempt_key ? ours.started_at : theirs.started_at,
   };
   if (!ours || ours.key === theirs.attempt_key) return mapped;
-  if (n !== null && ours.n > n) return settledStale(ours);
+  if (n !== null && ours.n > n) {
+    const inFlight = ours.state === 'starting' && !attemptStale(ours, now);
+    const odooRunning = theirs.state === 'draft' || theirs.state === 'pending' || theirs.state === 'done';
+    return !inFlight && odooRunning ? mapped : settledStale(ours);
+  }
   return mapped;
 }
 
@@ -158,6 +177,16 @@ export async function applyOrderPulled(tx: PlatformConn, o: OrderRow, odoo: Odoo
   if (!(await tenantAllowedIn(o.environment, o.tenantId, tx))) return done('not_test_tenant');
   if (o.state === 'failed') return done('failed_order');
 
+  // 1b. a snapshot older than ECMS's final state: Odoo's paid / cancelled / expired are final (and always applied), so
+  //     only a live Odoo state can predate a final ECMS one — ignored (nothing of it written), the order pulled again;
+  //     the nightly reconciliation compares fresh answers only, and a later pull past the window alerts a real regression
+  const odooFinal = odoo.state === 'paid' || odoo.state === 'cancelled' || odoo.state === 'expired';
+  const finalAt = o.state === 'paid' ? o.paidAt : o.state === 'cancelled' || o.state === 'expired' ? o.updatedAt : null;
+  if (!odooFinal && finalAt && opt.source !== 'reconcile' && now.getTime() - finalAt.getTime() < STALE_SNAPSHOT_MS) {
+    await enqueueOrderPull(tx, { environment: o.environment, ref: o.ref, orderId: o.id, tenantId: o.tenantId, delaySec: Math.ceil(STALE_SNAPSHOT_MS / 1000), source: 'poll' });
+    return done('stale');
+  }
+
   // 2. the mirror (never the state): Odoo's id, state, amounts and the merged attempt
   const attempt = mergeAttempt(o.attempt, odoo.attempt, now.getTime());
   const before = JSON.stringify([o.odooState, o.attempt]);
@@ -208,6 +237,13 @@ export async function applyOrderPulled(tx: PlatformConn, o: OrderRow, odoo: Odoo
         }
       }
       return done('unbooked');
+    }
+    if (odoo.paid_after_cancel && isLive(o.state)) {
+      // Odoo cancelled / expired the order (the accountant, its expiry cron) and the money came afterwards — while ECMS,
+      // which never heard of the close, still has it live: like a payment after an ECMS void it is never applied (v1.2
+      // §16.2: a human decides). The order is voided here first, then mirrored below.
+      const v = await voidLocked(tx, o, 'cancelled', 'odoo', deps, { source: opt.source, eventType: opt.eventType });
+      o = v.order;
     }
     if (isVoid(o.state)) {
       // money for an order ECMS voided: mirrored for the books, never applied — a human decides (refund it, or apply it from the console)
