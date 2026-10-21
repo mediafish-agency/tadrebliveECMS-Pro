@@ -50,9 +50,16 @@ POST    /api/learning/courses/:courseId/units                 tenant -       -  
 DELETE  /api/learning/courses/:id                             tenant -       -    -     tenant
 GET     /api/learning/courses/:id                             tenant -       -    -     tenant
 PATCH   /api/learning/courses/:id                             tenant -       -    -     tenant
+GET     /api/learning/courses/:id/access                      tenant -       -    -     tenant
+PUT     /api/learning/courses/:id/access                      tenant -       -    -     tenant
+GET     /api/learning/courses/:id/analytics                   tenant -       -    -     tenant
+GET     /api/learning/courses/:id/learners                    tenant -       -    -     tenant
 PUT     /api/learning/courses/:id/outline                     tenant -       -    -     tenant
 POST    /api/learning/courses/:id/publish                     tenant -       -    -     tenant
 POST    /api/learning/courses/:id/unpublish                   tenant -       -    -     tenant
+GET     /api/learning/grants                                  tenant -       -    -     tenant
+POST    /api/learning/grants                                  tenant -       -    -     tenant
+DELETE  /api/learning/grants/:id                              tenant -       -    -     tenant
 POST    /api/learning/images                                  tenant -       -    -     tenant
 DELETE  /api/learning/lessons/:id                             tenant -       -    -     tenant
 GET     /api/learning/lessons/:id                             tenant -       -    -     tenant
@@ -64,6 +71,12 @@ DELETE  /api/learning/media/:id                               tenant -       -  
 GET     /api/learning/media/:id                               tenant -       -    -     tenant
 PATCH   /api/learning/media/:id                               tenant -       -    -     tenant
 GET     /api/learning/media/:id/file                          tenant -       -    -     tenant
+GET     /api/learning/settings                                tenant -       -    -     tenant
+PUT     /api/learning/settings                                tenant -       -    -     tenant
+POST    /api/learning/settings/accept-notice                  tenant -       -    -     tenant
+GET     /api/learning/students/:id                            tenant -       -    -     tenant
+DELETE  /api/learning/students/:id/devices                    tenant -       -    -     tenant
+DELETE  /api/learning/students/:id/devices/:deviceId          tenant -       -    -     tenant
 DELETE  /api/learning/units/:id                               tenant -       -    -     tenant
 PATCH   /api/learning/units/:id                               tenant -       -    -     tenant
 POST    /api/learning/units/:unitId/lessons                   tenant -       -    -     tenant
@@ -71,6 +84,7 @@ POST    /api/learning/uploads                                 tenant -       -  
 DELETE  /api/learning/uploads/:mediaId                        tenant -       -    -     tenant
 POST    /api/learning/uploads/:mediaId/complete               tenant -       -    -     tenant
 POST    /api/learning/uploads/:mediaId/parts                  tenant -       -    -     tenant
+GET     /api/learning/usage                                   tenant -       -    -     tenant
 GET     /api/lms/catalog                                      tenant -       -    -     tenant
 GET     /api/lms/mappings                                     tenant -       -    -     tenant
 PUT     /api/lms/mappings                                     tenant -       -    -     tenant
@@ -178,6 +192,8 @@ POST    /api/platform/tenants                                 -      console -  
 POST    /api/platform/tenants/:id/activate                    -      console -    both  platform
 GET     /api/platform/tenants/:id/domains                     -      console -    both  platform
 POST    /api/platform/tenants/:id/domains                     -      console -    both  platform
+GET     /api/platform/tenants/:id/limits                      -      console -    both  platform
+PUT     /api/platform/tenants/:id/limits                      -      console -    both  platform
 POST    /api/platform/tenants/:id/migrate                     -      console -    both  platform
 POST    /api/platform/tenants/:id/retry                       -      console -    both  platform
 GET     /api/platform/tenants/:id/status                      -      console -    both  platform
