@@ -5527,3 +5527,178 @@ Every API WP regenerates `apps/api/test/auth/route-inventory.snap.txt` with `-u`
   `learn` hunk of `snapshot.ts` (ABSENT unless open AND a public course — site-off.int.spec.ts must stay green), the site
   pages, `site-kit/learning-render.ts`, `/learn*` fail-open; C1: §2.4, §4.7 (P1 rows), §9.4 (P1 rows); the limits
   editors, the `learning` settings section, `platform/limits/**`, the plans' limits validation.
+
+## Phase 9 — L-A2 (the portal guard's scope hunk; `portal/portal-auth.guard.ts` is also Phase 8 P8-A2's)
+
+The plan's §13.2 etiquette: `portal/portal-auth.guard.ts` belongs to both Phase 9 L-A2 and Phase 8 P8-A2 (portal mobile);
+**whichever lands second rebases onto the other**. Phase 9's L-A2 landed first (api-core 3ede982, on `p9-int` since
+8f261f9). Its hunk, exactly (`git diff 5949e03 8f261f9 -- apps/api/src/portal/portal-auth.guard.ts`; p9-0's own hunks —
+`play`, the principal's `identityKind` / `learningNoticeVersion` / `learnerIds`, `phoneE164: string | null` — are step 0's
+and already in the file):
+1. the module comment: «Phase 9 (p9-0): a code identity (no phone) follows nobody here; `learnerIds` (the study scope) is
+   L-A2's hunk — empty until then — …» → «Phase 9 (p9-0 + L-A2's scope hunk): the identity's two scopes
+   (data/access.service.ts identityReach): `studentIds` = the follow scope (a code identity follows nobody), `learnerIds` =
+   the study scope while «التعلّم» is open for the center; the guard answers portal_no_access only when both scopes are
+   empty.»;
+2. one import: `import { identityReach } from './data/access.service.js';`;
+3. the identity select gains `studentId: portalIdentities.studentId` (after `kind`);
+4. the scope lines — before:
+   ```ts
+   const resolver = this.accessResolver();
+   // a code identity (Phase 9: no phone) follows nobody; its study scope is L-A2's (learnerIds, empty until then)
+   const studentIds = resolver && identity.phoneE164 ? await resolver.studentIdsFor(db, identity.phoneE164, state.settings) : [];
+   const learnerIds: number[] = [];
+   ```
+   after:
+   ```ts
+   // Phase 9 (L-A2): both scopes — the follow scope (studentIds: every existing route, exactly the rule before Phase 9)
+   // and, while «التعلّم» is open for the center, the study scope (learnerIds); a code identity follows nobody
+   const { follow: studentIds, study: learnerIds } = await identityReach(db, this.accessResolver(), identity, state.settings, c.tenant.id);
+   ```
+   (`if (!studentIds.length && !learnerIds.length) throw portalError('portal_no_access')` and the principal are unchanged.)
+`identityReach()` (portal/data/access.service.ts, L-A2's file) is the single rule both callers share (the guard and the
+sign-in): with a resolver that knows `scopesFor` AND learning open for the center (`studySettingsFor`: the platform lists it
++ `lrn_settings.enabled`; fail-closed) → `scopesFor()`; otherwise exactly the rule before Phase 9 (a phone's
+`studentIdsFor`, a code nobody). P8-A2 rebasing onto this keeps the `identityReach` call wherever its own hunk computes
+`studentIds`; a mobile principal that adds fields adds them next to `learnerIds`.
+**The other portal files P8-A2 also owns that p9-int touched** (rebase the same way): `portal/data/portal-erase.ts`
+(`linkedStudents` = |follow ∪ study| through identityReach — b44d49f) and `portal/auth/portal-staff.service.ts`
+(`issueLink`'s check through `this.auth.reach()` — b44d49f); plus L-A2's `portal/auth/{limits,portal-me.controller}.ts`
+hunks (api-core).
+
+## Phase 9 — integration (`p9-int`, L-Q: stage 1 = api-core + authoring+quiz; from p9-0 5949e03)
+
+`p9-api` a05276e (api-core: A1 → A2 → A4) then `p9-aq` 464cc33 (authoring+quiz: A3 + Q1) merged `--no-ff` into `p9-int`
+(worktree `~/ecms-wt/s-l9-int`, from p9-0 5949e03), the lead's known items fixed and two items added by the coordinator
+(11, 12), every gate on the stage-1 HEAD. Stage 2 (edges, then web) merges on top of it. Ports: API 3422, `ng serve` 4422,
+fake Odoo 3522, ecms-site 3622, door 4622. DBs: `ecms_platform_l9int` (the vitest admin DB, migrated), tenant test DBs
+`ecms_t_l9int_{a4,a3,a1,authz,wa,ops}`, the door stack's `ecms_platform_l9int_e2e` + its `ecms_t_l9int_e_*` centers, the
+specs' own throw-away ones — all dropped at the end of stage 1.
+
+### The merges
+- **p9-api → 8f261f9:** one conflict, `apps/api/test/whatsapp/qa/zero-change.int.spec.ts` — both added a «التعلّم» EXPECTED
+  entry: p9-0's kept (5949e03: two entries, the learning keys compared last), p9-api's single entry dropped. The route
+  snapshots regenerated with `-u` (identical to p9-api's).
+- **p9-aq → 83c2d60:** conflicts in the two generated snapshots only (`route-inventory.snap.txt`, `route-surfaces.snap.txt`:
+  both branches appended learning routes) — regenerated with `-u` on the merged tree, never hand-merged. No other file was
+  changed by both branches; the merged tree typechecked at once.
+
+### The known items
+1. **Generated snapshots** — `route-inventory.snap.txt` and `route-surfaces.snap.txt` regenerated with `-u` after each
+   merge and after item 11 (49403ce: the three quiz reads lose `can=`). Never hand-merged.
+2. **Zero-change spec** (20e7198) — p9-0's version kept; the duplicate dropped at the merge. Running it on the merged tree
+   found 12 rows p9-0 could not foresee: A4's `GET /api/portal/learn/me` (a staff token: 401 `token_invalid`; production
+   404 `not_found`) — `/api/portal/learn/*` joins the learner-routes row. And p9-0's «compared last» sort never applied:
+   the recording's keys read `<step> <who> GET <path>`, the regex was anchored at `^GET` — unanchored now.
+3. **Retention wiring** (cd7afcb) — `LearningAuthoringModule.onModuleInit` registers
+   `registerLearningRetentionStep(LRN_FILES_RETENTION_STEP)` (from `../retention/retention.js`, A1's); `learningFilesDaily`
+   and A3's own daily hook are gone, so R44 runs ONCE a day per center, inside A1's pass (LearningSettingsModule's daily
+   hook → `purgeLearningData` → its steps). One addition to A1's seam: `LearningRetentionStep.batchSize?` — a step may
+   cap its batch (R44: `LRN_FILES_RETENTION.batchSize` = 200, one store call per row), so A1's budget (checked between
+   batches, 20 s) keeps its meaning; without the cap A1 would have handed R44 batches of 2000 store calls. Spec
+   (`uploads-retention.int` «R44 on the daily center pass»): the modules' registrations (twice: still one step), then the
+   daily pass as MonthlyBillingJob runs it — a store that fails every delete sees ONE attempt per pass (two passes, two
+   attempts; the row waits), the store back → the next pass purges it; `purgeLearningData().extra` = `{lrnFiles}`. A1's
+   own `retention.int` now reads `extra: {lrnFiles: 0}` (its learning world's app registers R44 at start; b34724f).
+4. **The optional seams are real** (d454cdb, cfee1bd) — in one graph LIMITS_RESOLVER (A1's LimitsModule) is what A3's
+   STORAGE_QUOTA and media service hold, COURSE_ACCESS (A1's LearningSettingsModule) what Q1's attempts service holds.
+   Spec `test/learning/integration-seams.int.spec.ts` (3): the instances are the providers (and LEARNING_STORE the
+   learner controller's); an active plan's `learningStorageBytes` = 1000 refuses a 2000-byte PDF (409
+   `learn_quota_exceeded {limit: 1000}` — the fallback would read the 5 GiB default) and the upload starts once the plan
+   goes; a spy on the injected CourseAccessService sees the quiz's access call and its «no» closes a quiz the SQL opens
+   (403 `learn_no_access`). **The fallbacks stay** (the plan does not say to remove them), documented as unused in the
+   app: `storage-quota.ts`, `media.service.ts`'s constructor, `attempts.service.ts`'s `canStudyUnitSql`,
+   `learning-quiz.module.ts`'s header.
+5. **The real study scope** (d454cdb) — `quiz-engine.int` and `quiz-learner.int` run on the REAL resolver
+   (PortalModule's PortalAccessService) and L-A2's guard: the world's identity is the guardian's phone, studying while
+   `guardians_can_study` (`authoring-harness.ts guardianStudies()`); the simulated `STUDY_SCOPE_PROVIDER` / `studyScope`
+   are gone. Two expectations follow the real rule: «outside the study scope» = guardians_can_study off (the guardian
+   still follows: 404 `portal_student_not_found`), «another student's attempt» = a second child of the same guardian;
+   and a SUSPENDED student is outside both scopes (the portal's and learning's statuses are `active`) → the guard's 401
+   `portal_no_access` first — the course rule's 403 `learn_no_access` is now exercised by removing the course's rule.
+6. **A4's PDF link** (cfee1bd) — LEARNING_STORE is REQUIRED in the learner controller now (LearningLearnerModule imports
+   LearningAuthoringModule; a graph without it fails at boot instead of answering 409); `learnPdf()` builds the link with
+   A3's `pdfLink(key, title, disposition, store)` (one Content-Disposition rule: an ASCII `filename` + the UTF-8
+   `filename*`; the store passed in), and A4's `docMediaOf` copy is gone for A3's `docMediaFor`. `learner.int`: through
+   the API a ready PDF's link is the local store's HMAC'd URL, which A3's `/api/public/learn-files/:token` serves (the
+   bytes, `application/pdf`, the lesson's disposition); 409 `learn_media_not_ready` only for a file not ready.
+7. **The guard note** — «Phase 9 — L-A2» just above (the exact hunk; P8-A2 rebases).
+8. **api-core's unlisted edits in `portal/auth/portal-auth.service.ts`** (reviewed adversarially): `requestCode`'s
+   `deliver`, `signIn` and `refresh` go through `reach()` = `identityReach()`; `me.studentCount` stays the follow scope.
+   - **Learning NOT open** (never listed, listed nowhere, listed but switched off, a read failure): `studySettingsFor()` is
+     null → `resolver.studentIdsFor()` — the very call the code made before — so `deliver`, the sign-in's
+     `portal_no_access` / `portal_link_invalid`, the refresh's end and `studentCount` are unchanged for phones; a code
+     identity (no phone) reaches nobody. The one difference is a read: every portal call (the guard) and every sign-in /
+     refresh now reads the platform setting `learning` once (uncached by design: unlisting a center takes effect on the
+     next call) — no answer changes; the request's timing does not depend on the phone (the read happens for every
+     phone, linked or not, and the answer leaves after the floor).
+   - **Learning open:** a phone signs in while it follows OR studies (`portal_link_invalid` checks the union), its
+     `studentCount` is its follow scope (0 for a number that only studies), its refresh lives while it studies; the follow
+     scope itself is the pre-Phase-9 rule exactly.
+   - `loadIdentity` / `identityAtSignIn` return `kind` + `studentId` (`RETURNING` widened) — `portalMe()` reads only
+     phone, lang and notice: the `me` shape is unchanged.
+   - Spec added: `test/portal/scope-off.int.spec.ts` (5), on the learning world with the REAL resolver (the portal auth
+     specs' FakeResolver has no `scopesFor`, so they never took L-A2's path): for each closed state, every phone's
+     `identityReach` = `{follow: studentIdsFor, study: []}` = the answer of a resolver without `scopesFor` (the code
+     before L-A2); codes delivered only to following phones; verify / refresh `me` identical (`studentCount` = 1 for the
+     guardian, the blocked / suspended / archived children not counted); a staff link only for a following pair; the
+     erase's `linkedStudents` 0 for the number that would only study. And with learning open, the FOLLOW scope =
+     `studentIdsFor` for every phone × 6 portal settings × 4 learning settings (120 cases).
+9. **Known gaps — both fixed** (b44d49f; small, portal files, the rule before Phase 9 while learning is closed):
+   - the portal erase's `linkedStudents` = |follow ∪ study| through `identityReach` (the number can sign in again while it
+     studies; staff are told so);
+   - a staff login link for a pair that only studies (a student's own number while `allow_students` is off, learning
+     open) is issued — the redeem already accepted follow ∪ study. `issueLink` asks the follow scope first, as before, and
+     the study scope only for a pair it does not follow (b34724f: `whatsapp/send/portal-link.int`'s stand-in auth service
+     has no `reach`, and needs none).
+   Specs: `scope-off.int` (closed: 422 `portal_phone_not_linked`, `linkedStudents` 0; open: the link issued and redeemed,
+   `studentCount` 0, `linkedStudents` 1; switched off again: 0 and 422).
+10. **Flaky tests (not fixed here):** `billing-saas/faults/transport.int` is flaky under load (passes alone);
+    `pos/pos-http.int` and `core/refresher.int` were fixed on int by small-fixes, which is not on p9-0 — see the gates for
+    what this run met.
+
+### Added by the coordinator
+11. **Graders reach the quizzes they grade** (49403ce) — `GET quizzes`, `GET quizzes/:id` and `GET quizzes/:id/attempts`
+    take `learning:teach` OR `quiz:grade` (canTeach || canGradeQuiz; `learning:manage` too). `@Can` cannot say «or»:
+    the three routes carry no `@Can` and are handler-checked by `quizReaderScope()` (authoring/scope.ts), the services'
+    first statement (403 `forbidden` before any read; LearningGateGuard and SubscriptionAccess as before). The record rule
+    is unchanged: a teacher-limited user (the `teacher` role) sees only the quizzes of their own teacher (`teacher_id`),
+    another's → 404 `learn_item_not_found`. Every quiz write and the print stay `@Can(learning:teach)`; the attempt's
+    detail, grade, void, reopen `@Can(quiz:grade)`. Specs: route-inventory «التعلّم» (`HANDLER_CHECKED` + the three
+    routes; a new rule pins no `@Can` on them, the writes' `learning:teach`, the attempts' `quiz:grade`), access-decisions
+    (the reads untagged reads, the writes untagged writes), `quiz-engine.int` «graders reach the quizzes they grade» (2):
+    the assistant (quiz:grade only) lists, opens a quiz and its attempts, opens and grades an attempt, and gets 403 on
+    every quiz write, the print, the banks and the questions; the front desk 403 on the reads; a teacher-limited grader
+    with quiz:grade only lists its own teacher's quizzes, 404 on another's (quiz and attempts), 403 on a write.
+12. **A new course is `portal`** (d2dec3f) — `LRN_DEFAULT_VISIBILITY = 'portal'` (@ecms/shared learning/dto.ts) is the
+    create's default (`courses.service.ts`) and the column's: `lrn_courses.visibility DEFAULT 'portal'` in the UNRELEASED
+    `tenant/0017_learning.sql` (production has not run 0017: R1 is after L-Q), `tenant.schema.ts` and the 0017 snapshot.
+    0017 creates the table `IF NOT EXISTS`, so a dev / test DB migrated earlier keeps `'public'` as the column's default
+    (only raw SQL inserts would see it; the API always writes the value). Listing on the public site is an explicit
+    choice. Specs: `authoring.int` «a new course's visibility» (the default `portal`, `public` when asked, a portal
+    course's publish asks none of the public site's checks, `information_schema` reads `'portal'::text`); the publish
+    checks' course now asks `public` explicitly. **The web group** preselects `portal` in «مقرر جديد»
+    (`LRN_DEFAULT_VISIBILITY`); **the edges group (L-S1)**: a course written by raw SQL without a visibility is no longer
+    public — the site specs set `'public'` explicitly.
+
+### The gates (stage 1, code HEAD b34724f)
+- **Typechecks** clean: `@ecms/shared` build; `apps/api` (specs included); `apps/api/tsconfig.site.json`; `apps/web` app
+  (`ngc -p tsconfig.app.json --noEmit`) and site (`tsconfig.site.json`); `e2e`.
+- **Vitest, full, own DBs** (`PLATFORM_DB=ecms_platform_l9int` migrated; `ECMS_{DOMAIN,IMPORT,ENGINE,AUTHZ,REMINDERS,OPS}_TEST_DB=l9int_*`;
+  `--maxWorkers=4`, CADDY_BIN, git safe.directory per process): **519 files passed, 2 skipped; 5,457 tests passed, 20
+  skipped, 0 failed** (658 s). The first full run (d2dec3f, `--maxWorkers=5`, load average ~12 with the other groups'
+  runs on the machine) met two real failures, fixed in b34724f (A1's `retention.int` expecting `extra: {}`; the WhatsApp
+  link spec's stand-in auth service without `reach`), plus load-only failures, each green rerun alone: eight files'
+  `afterAll` hooks past 10 s dropping their databases (`center-site/{pages,refresher,starter-connection,starter}.int`,
+  `platform/migration-000{6,7}.int`, `portal/migration-0014.int`, `storage/media-parity.int`: 43 / 43 alone) and
+  `portal/qa/enumeration.int`'s timing p90 (6 / 6 alone). `billing-saas/faults/transport.int`, `pos/pos-http.int` and
+  `center-site/refresher.int` passed in the second full run (no small-fixes needed this time; still flaky by nature).
+- **The OFF specs, verbose:** `learning/gate.int` 9 / 9, `learning/site-off.int` 1 / 1, `core/layout/menu.spec` 46 / 46
+  (unchanged files); every existing portal spec (`apps/api/test/portal/**`, the A2 specs and `scope-off` included) green in
+  the full run; **zero-change** 3 / 3; `scripts/test/arabic-lint` 2 / 2; `no-odoo-strings` 4 / 4.
+- **e2e through the door** (center_site; API 3422, ecms-site 3622, fake Odoo 3522, door 4622; `E2E_PLATFORM_DB=ecms_platform_l9int_e2e`;
+  production web build): `portal` + `portal-admin` with `E2E_PORTAL_API=1` **19 / 19**; `portal-qa` (its own config,
+  Chromium + WebKit iPhone 13) **7 / 7**. The first portal run: `portal` B could not read the fake Odoo's codes
+  (`DOOR.odooUrl` defaults to API port + 200 = this worktree's ecms-site port: set `E2E_ODOO_URL`), and portal-admin's
+  «بوابة أولياء الأمور» header test ran past its 60 s waiting on the refresher under load — both green on the rerun.
+- **Production build:** initial **995.28 kB** raw / 240.43 kB transfer (= p9-0: every learning screen still lazy).
