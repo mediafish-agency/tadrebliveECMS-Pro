@@ -22,6 +22,16 @@
  * after a 5xx / 429 / network failure (every operation is idempotent: content-addressed keys). Errors name the
  * operation, the bucket key, the HTTP status and S3's error code — never a header, a signature or the secret.
  * Tested against test/fakes/fake-s3.ts (test/storage/**).
+ *
+ * Phase 9 «التعلّم» (L-A3; core/storage/learn-store.ts is the caller): the dedicated learning bucket is a SpacesStore
+ * whose `storePrefix` is '' (its keys `src/…`, `doc/…`, `lrn/v/…` sit at the bucket's root), plus what the browser
+ * uploads and the worker (P2) need — never through the API's memory:
+ *   - presign(GET | PUT): SigV4 in the query (aws4fetch signQuery), `X-Amz-Expires` ≤ 7 days; a GET may carry
+ *     `response-content-disposition` / `response-content-type`; a PUT returns the headers the uploader must send
+ *     (signed ones such as x-amz-acl / cache-control, and content-type, which SigV4 leaves unsigned);
+ *   - multipart: CreateMultipartUpload, presigned UploadPart URLs, ListParts (paged, the truth at completion: the API
+ *     never trusts the browser's list), CompleteMultipartUpload (an XML error inside a 200 is an error), Abort;
+ *   - getRange: a ranged GET (the 64 KiB sniff at completion), 206 or a whole 200 cut to the range.
  */
 import { createHash } from 'node:crypto';
 import { Readable } from 'node:stream';
@@ -42,6 +52,11 @@ export interface SpacesConfig {
   bucket: string;
   /** MEDIA_S3_PREFIX: the folder every key lives under (`ecms/media`; no leading or trailing slash); '' / absent = the root */
   prefix?: string;
+  /**
+   * Phase 9: this store's own key prefix INSTEAD of `<root>` + SPACES_PREFIX[visibility] — '' for the dedicated learning
+   * bucket (LEARN_S3_*: its keys `src/…`, `doc/…`, `lrn/v/…` are at the bucket's root). Absent = the media layout.
+   */
+  storePrefix?: string;
   key: string;
   secret: string;
 }
@@ -70,7 +85,17 @@ export interface ListedObject {
   lastModified: Date | null;
 }
 
-type Op = 'put' | 'get' | 'head' | 'delete' | 'list';
+type Op = 'put' | 'get' | 'head' | 'delete' | 'list' | 'multipart';
+
+/** One uploaded part of a multipart upload (ListParts): its number, size and ETag (hex MD5, unquoted). */
+export interface SpacesPart {
+  n: number;
+  bytes: number;
+  etag: string;
+}
+
+/** The longest a presigned URL may live (SigV4: 7 days). */
+export const PRESIGN_MAX_SEC = 7 * 24 * 3600;
 
 /** A failed bucket request: what, where, how — never a credential. */
 export class SpacesError extends Error {
@@ -201,7 +226,7 @@ export class SpacesStore implements ObjectStore {
 
   constructor(readonly visibility: MediaVisibility, cfg: SpacesConfig, timeouts: Partial<SpacesTimeouts> = {}) {
     this.root = spacesRoot(cfg.prefix);
-    this.prefix = this.root + SPACES_PREFIX[visibility];
+    this.prefix = cfg.storePrefix !== undefined ? cfg.storePrefix : this.root + SPACES_PREFIX[visibility];
     this.bucket = cfg.bucket;
     // retries: 0 — aws4fetch would retry 10 times; this store retries once, itself, with a timeout per try
     Object.defineProperty(this, 'aws', {
@@ -376,6 +401,98 @@ export class SpacesStore implements ObjectStore {
 
   private warn(key: string, e: unknown): void {
     console.warn(JSON.stringify({ level: 'warn', msg: 'object not removed', store: `spaces:${this.visibility}`, key, err: e instanceof Error ? e.message : String(e) }));
+  }
+
+  /* ---------------------------------------------------------------- Phase 9: presign, multipart, ranged GET */
+
+  /**
+   * A presigned URL for `key` (no request is made): SigV4 in the query string, valid `ttlSec` (1 s … 7 days). `query`
+   * joins the signed query (`response-content-disposition`, `partNumber` + `uploadId`); `headers` are signed too
+   * (x-amz-acl, cache-control …) except content-type, which SigV4 leaves unsigned — the uploader sends them all as given.
+   */
+  async presign(method: 'GET' | 'PUT', key: string, ttlSec: number, o: { query?: Record<string, string>; headers?: Record<string, string> } = {}): Promise<{ url: string; headers: Record<string, string> }> {
+    const bk = this.bucketKey(key);
+    const u = new URL(this.url(bk));
+    u.searchParams.set('X-Amz-Expires', String(Math.max(1, Math.min(PRESIGN_MAX_SEC, Math.floor(ttlSec)))));
+    for (const [k, v] of Object.entries(o.query ?? {})) u.searchParams.set(k, v);
+    const headers = { ...(o.headers ?? {}) };
+    const signed = await this.aws.sign(u.toString(), { method, headers, aws: { signQuery: true } });
+    return { url: signed.url, headers };
+  }
+
+  /** CreateMultipartUpload → the upload id (the object's content type, ACL and cache control are set here). */
+  async createMultipart(key: string, o: { contentType: string; acl?: 'private' | 'public-read'; cacheControl?: string }): Promise<string> {
+    const bk = this.bucketKey(key);
+    const headers: Record<string, string> = { 'content-type': o.contentType, 'x-amz-acl': o.acl ?? (this.visibility === 'public' ? 'public-read' : 'private') };
+    if (o.cacheControl) headers['cache-control'] = o.cacheControl;
+    const xml = await this.request('multipart', bk, `${this.url(bk)}?uploads`, { method: 'POST', headers }, [200], (res) => res.text());
+    const id = tag(xml.slice(0, 8192), 'UploadId');
+    if (!id) throw new SpacesError('multipart', bk, 200, 'no UploadId');
+    return id;
+  }
+
+  /** A presigned UploadPart URL (part `n`, 1 … 10 000). */
+  async presignPart(key: string, uploadId: string, n: number, ttlSec: number): Promise<string> {
+    if (!Number.isInteger(n) || n < 1 || n > 10_000) throw new Error('spaces: bad part number');
+    return (await this.presign('PUT', key, ttlSec, { query: { partNumber: String(n), uploadId } })).url;
+  }
+
+  /** ListParts (every page) → the uploaded parts in order; null when the upload does not exist (aborted, completed). */
+  async listParts(key: string, uploadId: string): Promise<SpacesPart[] | null> {
+    const bk = this.bucketKey(key);
+    const out: SpacesPart[] = [];
+    let marker: string | null = null;
+    for (let page = 0; page < 20; page++) {
+      const q = new URLSearchParams({ uploadId, 'max-parts': '1000' });
+      if (marker) q.set('part-number-marker', marker);
+      const xml = await this.request('multipart', bk, `${this.url(bk)}?${q.toString()}`, { method: 'GET' }, [200, 404], async (res) => (res.status === 404 ? null : res.text()));
+      if (xml === null) return null;
+      for (const m of xml.matchAll(/<Part>([\s\S]{0,1024}?)<\/Part>/g)) {
+        const n = Number(tag(m[1]!, 'PartNumber'));
+        const bytes = Number(tag(m[1]!, 'Size'));
+        const etag = unquote(tag(m[1]!, 'ETag'));
+        if (Number.isInteger(n) && n > 0 && Number.isFinite(bytes) && etag) out.push({ n, bytes, etag });
+      }
+      marker = tag(xml, 'IsTruncated') === 'true' ? tag(xml, 'NextPartNumberMarker') : null;
+      if (!marker) break;
+    }
+    return out.sort((a, b) => a.n - b.n);
+  }
+
+  /** CompleteMultipartUpload with the parts in order (their ETags from ListParts); an `<Error>` inside a 200 throws. */
+  async completeMultipart(key: string, uploadId: string, parts: readonly Pick<SpacesPart, 'n' | 'etag'>[]): Promise<void> {
+    const bk = this.bucketKey(key);
+    const body = Buffer.from(`<?xml version="1.0" encoding="UTF-8"?><CompleteMultipartUpload>${parts.map((p) => `<Part><PartNumber>${p.n}</PartNumber><ETag>"${xmlEsc(p.etag)}"</ETag></Part>`).join('')}</CompleteMultipartUpload>`);
+    const xml = await this.request('multipart', bk, `${this.url(bk)}?${new URLSearchParams({ uploadId }).toString()}`, {
+      method: 'POST', headers: { 'content-type': 'application/xml' }, body,
+    }, [200], (res) => res.text());
+    if (/<Error[\s>]/.test(xml.slice(0, 1024))) throw new SpacesError('multipart', bk, 200, tag(xml.slice(0, 4096), 'Code') ?? 'error');
+    this.heads.delete(bk);
+  }
+
+  /** AbortMultipartUpload (a missing upload is fine). */
+  async abortMultipart(key: string, uploadId: string): Promise<void> {
+    const bk = this.bucketKey(key);
+    await this.request('multipart', bk, `${this.url(bk)}?${new URLSearchParams({ uploadId }).toString()}`, { method: 'DELETE' }, [200, 204, 404],
+      async (res) => void (await res.body?.cancel().catch(() => undefined)));
+  }
+
+  /** `length` bytes from `start` (a ranged GET; a server answering the whole object is cut to the range); null = no object. */
+  async getRange(key: string, start: number, length: number): Promise<Buffer | null> {
+    const bk = this.bucketKey(key);
+    if (!Number.isInteger(start) || start < 0 || !Number.isInteger(length) || length < 1) throw new Error('spaces: bad range');
+    return this.request('get', bk, this.url(bk), { method: 'GET', headers: { range: `bytes=${start}-${start + length - 1}` } }, [200, 206, 404, 416], async (res) => {
+      if (res.status === 404) {
+        await res.body?.cancel().catch(() => undefined);
+        return null;
+      }
+      if (res.status === 416) {
+        await res.body?.cancel().catch(() => undefined);
+        return Buffer.alloc(0);
+      }
+      const b = Buffer.from(await res.arrayBuffer());
+      return res.status === 200 ? b.subarray(start, start + length) : b.subarray(0, length);
+    });
   }
 
   /** Every object below `prefix` (relative to the store's own prefix), in key order, 1000 a page; never outside it. */
