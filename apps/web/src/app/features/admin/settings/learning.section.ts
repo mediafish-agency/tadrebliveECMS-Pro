@@ -9,10 +9,9 @@ import { ModelApi } from '../../../core/api/model-api.service';
 import { ConfirmService } from '../../../core/feedback/confirm.dialog';
 import { I18nService } from '../../../core/i18n/i18n.service';
 import { M2oAutocomplete } from '../../../shared/ui/m2o-autocomplete';
-import { sameIds } from '../../portal-admin/console-portal.model';
 import { SettingsSection } from '../../settings/center/settings-section';
 import { PlatformAccess } from '../platform-access';
-import { learningLosses } from './learning-availability';
+import { learningLosses, sameIds } from './learning-availability';
 import { settingResource } from './setting-resource';
 
 /**
