@@ -21,7 +21,7 @@ import { ForbiddenException, Injectable } from '@nestjs/common';
 import { and, desc, eq, ne, sql } from 'drizzle-orm';
 import {
   CENTER_PAGE_KINDS, CENTER_PAGE_TITLES, CENTER_SITE_LIMITS, YOUTUBE_ID_RE, centerDetailPath, centerPagePath, emptyCenterPageDoc, isCenterSlug, stampGuardianConsents,
-  type CenterPageDoc, type CenterPageKind, type CenterPublishIssue, type CenterPublishResponse, type CenterSitePageDto, type CenterSitePageListItem,
+  type CenterLearnTrim, type CenterPageDoc, type CenterPageKind, type CenterPublishIssue, type CenterPublishResponse, type CenterSitePageDto, type CenterSitePageListItem,
   type CenterSitePayload, type CmsPageNav, type CmsPublishState, type CmsSaveDraftResponse, type CmsVersionDto, type L, type Lang,
 } from '@ecms/shared';
 import { currentTenant, currentUser, pconn, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
@@ -38,6 +38,7 @@ import { storedCenterDoc, validateCenterDoc, type CreatePageInput, type PublishP
 import { loadSettings, type SettingsRow } from './settings.service.js';
 import { buildSitePayload, liveHeader, rebuildSnapshotData, rollbackSnapshot, withPortalOpen, writeSnapshot, type SnapshotWrite } from './snapshot.js';
 import { liveCanonical } from './canonical.js';
+import { learnTrimIssues } from './public-learn.js';
 
 export type PageRow = typeof sitePages.$inferSelect;
 
@@ -302,7 +303,10 @@ export class CenterPagesService {
           select id from site_page_versions where page_id = ${page.id} order by version_no desc limit ${CENTER_SITE_LIMITS.versionsKept})`);
       await siteAudit(tx, 'site-page', page.id, 'update', { publishedVersionNo: [page.publishedVersionId ? Number(next) - 1 : null, version!.versionNo] });
       const site = await this.rebuild(tx, t, settings); // last: the platform write commits before this transaction
-      return { versionNo: version!.versionNo, publishedAt: version!.publishedAt.toISOString(), siteVersion: site.version, payloadBytes: site.payloadBytes };
+      return {
+        versionNo: version!.versionNo, publishedAt: version!.publishedAt.toISOString(), siteVersion: site.version, payloadBytes: site.payloadBytes,
+        ...(site.warnings.length ? { warnings: site.warnings } : {}),
+      };
     });
   }
 
@@ -345,7 +349,8 @@ export class CenterPagesService {
       if (issues.length) throw siteError('site_publish_invalid', { issues });
       await siteAudit(tx, 'site-publication', null, 'update', { published: [null, settings.enabled] });
       const w = await this.rebuild(tx, t, settings); // last: the platform write commits before this transaction
-      return { versionNo: w.version, publishedAt: w.publishedAt, siteVersion: w.version, payloadBytes: w.payloadBytes };
+      // item 20: what the publish went ahead with (the learn catalog's trims) — the key only when there is one
+      return { versionNo: w.version, publishedAt: w.publishedAt, siteVersion: w.version, payloadBytes: w.payloadBytes, ...(w.warnings.length ? { warnings: w.warnings } : {}) };
     });
   }
 
@@ -388,14 +393,16 @@ export class CenterPagesService {
 
   /**
    * Rebuild and write the snapshot inside the caller's tenant transaction (the platform write commits first; a failure
-   * there rolls the tenant changes back). `published` = «تفعيل الموقع» and a published home page.
+   * there rolls the tenant changes back). `published` = «تفعيل الموقع» and a published home page. `warnings` (item 20):
+   * the learn catalog's trims as `learn_trimmed` issues — [] while «التعلّم» is closed or nothing was left out.
    */
-  async rebuild(tx: TenantConn, t: TenantRecord, settings: SettingsRow): Promise<SnapshotWrite> {
-    const payload = await buildSitePayload(tx, pconn(), t, settings);
+  async rebuild(tx: TenantConn, t: TenantRecord, settings: SettingsRow): Promise<SnapshotWrite & { warnings: CenterPublishIssue[] }> {
+    const trims: CenterLearnTrim[] = [];
+    const payload = await buildSitePayload(tx, pconn(), t, settings, new Date(), trims);
     const published = settings.enabled && payload.pages.some((p) => p.kind === 'home');
     const w = await writeSnapshot(t.id, payload, published);
     await tx.execute(sql`update site_settings set published_at = now() where id = 1`);
-    return w;
+    return { ...w, warnings: learnTrimIssues(trims) };
   }
 }
 

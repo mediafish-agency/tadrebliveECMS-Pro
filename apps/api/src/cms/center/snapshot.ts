@@ -36,7 +36,7 @@ import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import {
   CENTER_PAGE_KINDS, CENTER_PAYLOAD_VERSION, CENTER_SITE_LIMITS, forbiddenPublicKeys, portalAvailableFor, resolveCenterTheme, siteScopeForTenant,
   type CenterPageKind, type CenterSiteHeader, type CenterSiteMediaView, type CenterSitePageView, type CenterSitePayload, type CmsMediaMime, type CmsPageNav,
-  type L, type Lang, type PublicCatalog, type PublicLearnCatalog,
+  type CenterLearnTrim, type L, type Lang, type PublicCatalog, type PublicLearnCatalog,
 } from '@ecms/shared';
 import { accessModeOf } from '../../auth/subscription-access.js';
 import { getSetting, platformConn } from '../../commerce/settings/platform-settings.js';
@@ -170,11 +170,11 @@ export const withLearn = <P extends CenterSitePayload>(p: P, learn: PublicLearnC
 
 /**
  * The learn catalog of a center for `payload` (its share of the cap measured without any `learn`), or null: «التعلّم»
- * not open, no public course, or no room left.
+ * not open, no public course, or no room left. `trims` (item 20): what the catalog left out (public-learn.ts).
  */
-async function learnFor(conn: TenantConn, pconn: PlatformConn, payload: CenterSitePayload): Promise<PublicLearnCatalog | null> {
+async function learnFor(conn: TenantConn, pconn: PlatformConn, payload: CenterSitePayload, trims?: CenterLearnTrim[]): Promise<PublicLearnCatalog | null> {
   if (!(await siteLearnOpen(conn, payload.tenantId, pconn))) return null;
-  return buildPublicLearn(conn, learnBudget(withLearn(payload, null), CENTER_SITE_LIMITS.payloadMaxBytes));
+  return buildPublicLearn(conn, learnBudget(withLearn(payload, null), CENTER_SITE_LIMITS.payloadMaxBytes), trims);
 }
 
 /**
@@ -183,6 +183,8 @@ async function learnFor(conn: TenantConn, pconn: PlatformConn, payload: CenterSi
  */
 export async function buildSitePayload(
   conn: TenantConn, pconn: PlatformConn, t: Pick<TenantRecord, 'id' | 'slug' | 'nameAr' | 'nameEn'>, settings: SettingsRow, now: Date = new Date(),
+  /** item 20 (the publish's check): the learn catalog's trims are pushed here — the payload is the same without it */
+  learnTrims?: CenterLearnTrim[],
 ): Promise<CenterSitePayload> {
   const langs = (settings.langs as Lang[]).includes('ar') ? (settings.langs as Lang[]) : ['ar' as Lang];
   const center = await loadCenter(conn);
@@ -225,7 +227,7 @@ export async function buildSitePayload(
     catalog,
     media,
   }, portalOpen);
-  return withLearn(base, await learnFor(conn, pconn, base));
+  return withLearn(base, await learnFor(conn, pconn, base, learnTrims));
 }
 
 /** Refuse a payload over the cap (422) or holding a forbidden key (500: a bug, never published). */

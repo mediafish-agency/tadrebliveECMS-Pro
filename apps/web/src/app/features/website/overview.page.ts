@@ -4,7 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiIcon } from '@taiga-ui/core';
 import { TuiBadgeNotification, TuiButtonLoading, TuiProgress, TuiSwitch } from '@taiga-ui/kit';
-import { TID } from '@ecms/shared';
+import { TID, type CenterLearnTrim } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
 import { ConfirmService } from '../../core/feedback/confirm.dialog';
 import { Toast } from '../../core/feedback/toast.service';
@@ -13,7 +13,9 @@ import { AppDatePipe, NumPipe } from '../../core/i18n/pipes';
 import { NAV_BADGES } from '../../core/notifications/nav-badges';
 import { CopyButton } from '../../core/ui/copy-button';
 import { EcmsDialogs } from '../../core/ui/dialogs';
+import { ltrNumber } from '../../core/i18n/ltr-number';
 import { apiCode, publishIssuesOf } from '../../shared/site-editor/draft-saver';
+import { learnTrimLines, learnTrimsOf } from './learn-trims';
 import { StarterDialog, type StarterDialogResult } from './starter.dialog';
 import { INQUIRIES_LINK, websiteAccess } from './website-access';
 import { formatBytes } from './website-format';
@@ -24,7 +26,9 @@ import { WebsiteStore } from './website.store';
 /**
  * «نظرة عامة»: what visitors see now (the state, the last publish, the live link), «تفعيل الموقع» with what it changes
  * (`/` becomes the site, staff use /admin; the desktop app must be updated first), «نشر الموقع», the starter site when
- * there is no page yet, and shortcuts (pages, inquiries, the media quota).
+ * there is no page yet, and shortcuts (pages, inquiries, the media quota). Phase 9 (item 20): a publish that went ahead
+ * with the public learn catalog trimmed shows what was left out, and why, under the publish button (a warning, until the
+ * next publish).
  */
 @Component({
   selector: 'ecms-website-overview',
@@ -74,6 +78,18 @@ import { WebsiteStore } from './website.store';
           }
           <button tuiButton type="button" appearance="secondary" iconStart="@tui.send" [loading]="publishing()" [disabled]="!store.settings() || store.empty()"
                   [attr.data-testid]="TID.website.publishSite" (click)="publishSite()">{{ 'website.overview.publish' | transloco }}</button>
+        </div>
+      }
+      @if (learnLines().length) {
+        <div class="notice warn trims" role="status" data-testid="website-learn-trimmed">
+          <tui-icon icon="@tui.triangle-alert" />
+          <div class="trims-text">
+            <b>{{ 'website.overview.learnTrimmed.title' | transloco }}</b>
+            <ul>
+              @for (line of learnLines(); track $index) { <li>{{ line }}</li> }
+            </ul>
+            <small>{{ 'website.overview.learnTrimmed.hint' | transloco }}</small>
+          </div>
         </div>
       }
     </section>
@@ -141,6 +157,10 @@ import { WebsiteStore } from './website.store';
     .sw-text small { font: var(--ecms-font-caption); color: var(--ecms-text-2); font-weight: 400; }
     .sw-text small.perm { color: var(--ecms-warn); }
     .caution { margin-block-start: var(--ecms-space-3); align-items: flex-start; }
+    .trims { margin-block-start: var(--ecms-space-3); align-items: flex-start; }
+    .trims-text { display: flex; flex-direction: column; gap: 4px; min-inline-size: 0; overflow-wrap: anywhere; }
+    .trims-text ul { margin: 0; padding-inline-start: 1.25em; display: flex; flex-direction: column; gap: 2px; }
+    .trims-text small { font: var(--ecms-font-caption); color: var(--ecms-text-2); }
     .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
     .tile { display: flex; align-items: center; gap: var(--ecms-space-3); padding: var(--ecms-space-4); border-radius: var(--ecms-radius-l); background: var(--ecms-surface);
       box-shadow: var(--ecms-elevation-1); color: inherit; text-decoration: none; transition: box-shadow var(--ecms-dur) var(--ecms-ease); }
@@ -193,6 +213,13 @@ export class WebsiteOverviewPage {
   protected readonly toggling = signal(false);
   protected readonly publishing = signal(false);
   protected readonly rollingBack = signal(false);
+  /** item 20: what the last «نشر الموقع» of this screen left out of «التعلّم الإلكتروني» (its warnings) */
+  protected readonly learnTrims = signal<CenterLearnTrim[]>([]);
+  protected readonly learnLines = computed(() => {
+    const lang = this.i18n.lang();
+    const fmt = new Intl.NumberFormat(this.i18n.locale());
+    return learnTrimLines(this.learnTrims(), lang, (key, params) => this.i18n.t(key, params), (n) => (lang === 'ar' ? ltrNumber(fmt.format(n)) : fmt.format(n)));
+  });
 
   /** «تفعيل الموقع»: on — `/` becomes the site once published, staff use /admin; off — `/` is the staff app again. */
   protected async toggle(on: boolean): Promise<void> {
@@ -230,8 +257,10 @@ export class WebsiteOverviewPage {
     });
     if (!ok) return;
     this.publishing.set(true);
+    this.learnTrims.set([]);
     try {
-      await this.store.publishSite();
+      const r = await this.store.publishSite();
+      this.learnTrims.set(learnTrimsOf(r));
       this.toast.success(this.i18n.t('website.overview.published'));
     } catch (e) {
       // 422 site_publish_invalid: the home page is not published yet, or a link of the settings points nowhere
