@@ -11,8 +11,8 @@
  */
 import { openPortalWorld, tenantRecord, type PortalWorld } from '../portal/fixtures.js';
 import type { AddressInfo } from 'node:net';
-import { type CallHandler, type ExecutionContext, Global, Injectable, Module, type DynamicModule, type NestInterceptor, type Provider, type Type } from '@nestjs/common';
-import { APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
+import { Global, Module, type DynamicModule, type Provider, type Type } from '@nestjs/common';
+import { APP_FILTER } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
@@ -24,7 +24,7 @@ import { putSetting } from '../../src/commerce/settings/platform-settings.js';
 import { AllExceptionsFilter } from '../../src/core/http/all-exceptions.filter.js';
 import { configureApp } from '../../src/core/http/app-setup.js';
 import { TenantResolver } from '../../src/core/tenancy/tenant-resolver.service.js';
-import { als, maybeCtx, runWithContext, type AuthUser, type ReqCtx } from '../../src/core/tenancy/tenant-context.js';
+import { als, runWithContext, type AuthUser, type ReqCtx } from '../../src/core/tenancy/tenant-context.js';
 import { PortalTokens } from '../../src/portal/portal-token.js';
 import { platformDb } from '../../src/db/platform-db.js';
 import { TenantPools } from '../../src/db/tenant-pools.js';
@@ -165,23 +165,18 @@ export function doc(text: string, o: { latex?: string; ce?: string; imageId?: nu
   return { type: 'doc', schemaVersion: 1, content };
 }
 
-/* ------------------------------------------------------------------ the study scope (L-A2's, simulated) */
+/* ------------------------------------------------------------------ the study scope (L-A2's, real since p9-int) */
 
 /**
- * L-A2 fills ctx().portal.learnerIds (the study scope) in PortalAuthGuard; it is not on this branch, so the learner specs
- * set it per identity here — an interceptor runs after every guard and before the handler.
+ * The REAL study scope (L-A2: PortalAuthGuard → identityReach → PortalAccessService.scopesFor, the §3.3 table) for the
+ * world's identity: it is the guardian's phone (PHONE) of the world's student, and a guardian studies while
+ * lrn_settings.guardians_can_study (and the portal's allow_guardians, on by default). Until the integration the specs
+ * simulated learnerIds with an interceptor; they now run on the real resolver and guard (docs/CONTRACTS.md «Phase 9 —
+ * integration»). `false` takes the student out of the study scope (the guardian still follows them).
  */
-export const studyScope = new Map<number, number[]>();
-
-@Injectable()
-class TestStudyScope implements NestInterceptor {
-  intercept(_c: ExecutionContext, next: CallHandler) {
-    const c = maybeCtx();
-    if (c?.portal) c.portal.learnerIds = studyScope.get(c.portal.identityId) ?? [];
-    return next.handle();
-  }
+export async function guardianStudies(world: LearnWorld, on = true): Promise<void> {
+  await world.db.execute(sql`update lrn_settings set guardians_can_study = ${on} where id = 1`);
 }
-export const STUDY_SCOPE_PROVIDER: Provider = { provide: APP_INTERCEPTOR, useClass: TestStudyScope };
 
 /** A live portal session of `identityId` (both notices accepted) → its access token. */
 export async function portalToken(world: LearnWorld, identityId: number, family: string): Promise<string> {

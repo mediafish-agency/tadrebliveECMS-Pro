@@ -1,6 +1,7 @@
 /**
- * L-Q1 the learner's quiz over HTTP (the real guards: PortalAuthGuard, LearningGateGuard; the study scope is simulated
- * — L-A2's — by authoring-harness.ts STUDY_SCOPE_PROVIDER). The gates:
+ * L-Q1 the learner's quiz over HTTP (the real guards: PortalAuthGuard, LearningGateGuard; since p9-int the REAL portal
+ * resolver and L-A2's study scope — the world's guardian studies while guardians_can_study, authoring-harness.ts
+ * guardianStudies). The gates:
  *   «key never served»  EVERY learner answer of a whole attempt goes through forbiddenPortalKeys() and
  *                       forbiddenLearnKeys(phase) — 'learn' before submit, 'result' after, 'review' only for the full
  *                       review once the quiz is closed; the items carry exactly {itemNo, type, stem, choices, response};
@@ -14,7 +15,7 @@
  */
 import { ADMIN_DB as _adminDb } from '../portal/admin-db.js';
 import { PHONE } from '../portal/fixtures.js';
-import { asStaff, doc, openLearnWorld, portalToken, setLearning, setPortal, startLearnApp, STUDY_SCOPE_PROVIDER, studyScope, type CallResult, type LearnApp } from './authoring-harness.js';
+import { asStaff, doc, guardianStudies, openLearnWorld, portalToken, setLearning, setPortal, startLearnApp, type CallResult, type LearnApp } from './authoring-harness.js';
 import { courseWithQuiz, question, quiz } from './quiz-harness.js';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -28,7 +29,6 @@ import { LearningMediaService } from '../../src/learning/media/media.service.js'
 import { LearningStorageQuota } from '../../src/learning/media/storage-quota.js';
 import { LearningAttemptsService } from '../../src/learning/quiz/attempts.service.js';
 import { LearningQuizModule } from '../../src/learning/quiz/learning-quiz.module.js';
-import { PORTAL_ACCESS_RESOLVER, type PortalAccessResolver } from '../../src/portal/contracts.js';
 import { PortalModule } from '../../src/portal/portal.module.js';
 import { webpVp8 } from '../helpers/images.js';
 
@@ -43,21 +43,16 @@ let imgStem = 0;
 let imgExplain = 0;
 const need = (t: TestContext) => { if (!h) t.skip(); };
 
-const resolver: PortalAccessResolver = {
-  studentIdsFor: async (_c, phone) => (phone === PHONE ? [world.studentId] : []),
-  linksFor: async (_c, phone) => (phone === PHONE ? [{ studentId: world.studentId, via: 'guardian' }] : []),
-};
 
 beforeAll(async () => {
   if (!world.up) return;
   dir = await mkdtemp(join(tmpdir(), 'lrn-ql-'));
   setLocalMediaRootsForTests({ public: dir, private: `${dir}-private` });
-  h = await startLearnApp(world, {
-    imports: [LearningAuthoringModule, LearningQuizModule, PortalModule], providers: [STUDY_SCOPE_PROVIDER], overrides: [{ token: PORTAL_ACCESS_RESOLVER, value: resolver }],
-  });
+  // the REAL portal resolver and study scope (PortalModule's PortalAccessService, L-A2's guard hunk; p9-int)
+  h = await startLearnApp(world, { imports: [LearningAuthoringModule, LearningQuizModule, PortalModule] });
   await setPortal(world, true);
   await setLearning(world, { listed: true, enabled: true });
-  studyScope.set(world.identityId, [world.studentId]);
+  await guardianStudies(world);
   learner = await portalToken(world, world.identityId, 'fam-ql');
   const t = h.staff(world.users.teacher);
   bank = (await h.call('POST', '/api/learning/banks', { token: t, body: { title: { ar: 'بنك الفيزياء', en: '' } } })).body.id;
@@ -264,19 +259,20 @@ describe.skipIf(!world.up)('the learner\'s access, the window, the attempts', ()
     need(t);
     const { quizId } = await setup({ attempts: 5 });
     const v = (await call('POST', `/quizzes/${quizId}/attempts`)).body;
-    studyScope.set(world.identityId, []);
+    // the real study scope: guardians no longer study → the guardian still FOLLOWS the student, studies nobody
+    await guardianStudies(world, false);
     try {
       expect(await call('GET', `/quizzes/${quizId}`)).toMatchObject({ status: 404, code: 'portal_student_not_found' });
       expect(await call('GET', `/attempts/${v.attemptId}`)).toMatchObject({ status: 404, code: 'portal_student_not_found' });
     } finally {
-      studyScope.set(world.identityId, [world.studentId]);
+      await guardianStudies(world);
     }
-    const other = ((await world.db.execute(sql`insert into students (code, name_ar) values ('ST09001', 'طالب آخر') returning id`)).rows[0] as { id: number }).id;
-    studyScope.set(world.identityId, [world.studentId, other]);
+    // a second child of the same guardian studies too; another student's attempt through its path: 404
+    const other = ((await world.db.execute(sql`insert into students (code, name_ar, guardian_phone) values ('ST09001', 'طالب آخر', ${PHONE}) returning id`)).rows[0] as { id: number }).id;
     try {
       expect(await h!.call('GET', `/api/portal/student/${other}/learn/attempts/${v.attemptId}`, { token: learner })).toMatchObject({ status: 404, code: 'learn_not_found' });
     } finally {
-      studyScope.set(world.identityId, [world.studentId]);
+      await world.db.execute(sql`update students set guardian_phone = null where id = ${other}`);
     }
     // a staff token never opens a learner route
     expect((await h!.call('GET', L(`/quizzes/${quizId}`), { token: teacher() })).status).toBe(401);
@@ -288,13 +284,17 @@ describe.skipIf(!world.up)('the learner\'s access, the window, the attempts', ()
     await world.db.execute(sql`update lrn_lessons set status = 'draft' where id = ${lessonId}`);
     expect(await call('GET', `/quizzes/${quizId}`)).toMatchObject({ status: 404, code: 'learn_not_found' });
     await world.db.execute(sql`update lrn_lessons set status = 'published' where id = ${lessonId}`);
-    await world.db.execute(sql`update students set status = 'suspended' where id = ${sid()}`);
+    // the course rule: no rule opens the course to the student → 403 (the student is in the study scope)
+    const rules = (await world.db.execute(sql`delete from lrn_access_rules where course_id = ${courseId} returning kind`)).rows;
     expect(await call('GET', `/quizzes/${quizId}`)).toMatchObject({ status: 403, code: 'learn_no_access' });
+    for (const r of rules as { kind: string }[]) await world.db.execute(sql`insert into lrn_access_rules (course_id, kind) values (${courseId}, ${r.kind})`);
+    // a suspended student is outside both scopes (the portal's and learning's statuses: active): the guard answers first
+    await world.db.execute(sql`update students set status = 'suspended' where id = ${sid()}`);
+    expect(await call('GET', `/quizzes/${quizId}`)).toMatchObject({ status: 401, code: 'portal_no_access' });
     await world.db.execute(sql`update students set status = 'active' where id = ${sid()}`);
     await world.db.execute(sql`update lrn_units set release = '{"type":"date","at":"2099-01-01"}' where id = ${unitId}`);
     expect(await call('POST', `/quizzes/${quizId}/attempts`)).toMatchObject({ status: 423, code: 'learn_lesson_locked', body: { details: { opensAt: '2099-01-01' } } });
     await world.db.execute(sql`update lrn_units set release = '{"type":"now"}' where id = ${unitId}`);
-    void courseId;
     // sequential after a text lesson
     const q2 = await quiz(h!, teacher(), { items: [{ kind: 'question', questionId: qs[1] }] });
     const c2 = await courseWithQuiz(h!, teacher(), world, q2, { sequentialAfterText: true });

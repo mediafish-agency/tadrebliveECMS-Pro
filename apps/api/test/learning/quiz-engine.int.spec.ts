@@ -8,15 +8,13 @@
  * and grading (manual scores, void, reopen; the grader scope).
  */
 import { ADMIN_DB as _adminDb } from '../portal/admin-db.js';
-import { PHONE } from '../portal/fixtures.js';
-import { doc, openLearnWorld, portalToken, setLearning, setPortal, startLearnApp, STUDY_SCOPE_PROVIDER, studyScope, type LearnApp } from './authoring-harness.js';
+import { doc, guardianStudies, openLearnWorld, portalToken, setLearning, setPortal, startLearnApp, type LearnApp } from './authoring-harness.js';
 import { courseWithQuiz, groupWith, question, quiz } from './quiz-harness.js';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, type TestContext } from 'vitest';
 import { docText } from '@ecms/shared';
 import { LearningAuthoringModule } from '../../src/learning/authoring/learning-authoring.module.js';
 import { LearningQuizModule } from '../../src/learning/quiz/learning-quiz.module.js';
-import { PORTAL_ACCESS_RESOLVER, type PortalAccessResolver } from '../../src/portal/contracts.js';
 import { PortalModule } from '../../src/portal/portal.module.js';
 
 void _adminDb;
@@ -24,19 +22,14 @@ const world = await openLearnWorld();
 let h: LearnApp | undefined;
 let learner: string;
 const need = (t: TestContext) => { if (!h) t.skip(); };
-const resolver: PortalAccessResolver = {
-  studentIdsFor: async (_c, phone) => (phone === PHONE ? [world.studentId] : []),
-  linksFor: async (_c, phone) => (phone === PHONE ? [{ studentId: world.studentId, via: 'guardian' }] : []),
-};
 
 beforeAll(async () => {
   if (!world.up) return;
-  h = await startLearnApp(world, {
-    imports: [LearningAuthoringModule, LearningQuizModule, PortalModule], providers: [STUDY_SCOPE_PROVIDER], overrides: [{ token: PORTAL_ACCESS_RESOLVER, value: resolver }],
-  });
+  // the REAL portal resolver and study scope (PortalModule's PortalAccessService, L-A2's guard hunk; p9-int)
+  h = await startLearnApp(world, { imports: [LearningAuthoringModule, LearningQuizModule, PortalModule] });
   await setPortal(world, true);
   await setLearning(world, { listed: true, enabled: true });
-  studyScope.set(world.identityId, [world.studentId]);
+  await guardianStudies(world);
   learner = await portalToken(world, world.identityId, 'fam-qe');
 });
 afterAll(async () => {
