@@ -192,6 +192,8 @@ POST    /api/portal/auth/refresh  tenant  public  portal="public"  PortalAuthCon
 POST    /api/portal/auth/request  tenant  public  portal="public"  PortalAuthController.request
 POST    /api/portal/auth/verify  tenant  public  portal="public"  PortalAuthController.verify
 GET     /api/portal/children  tenant  portal="session"  PortalDataController.children
+GET     /api/portal/learn/me  tenant  learning="learner"  learning-notice=false  portal="session"  LearningLearnerController.me
+POST    /api/portal/learn/notice  tenant  access="read_only"  learning="learner"  learning-notice=false  portal="session"  LearningLearnerController.notice
 GET     /api/portal/me  tenant  portal="session"  portal-notice=false  PortalMeController.me
 POST    /api/portal/me/notice  tenant  portal="session"  portal-notice=false  PortalMeController.acceptNotice
 POST    /api/portal/me/pin  tenant  portal="session"  portal-notice=true  PortalMeController.changePin
@@ -201,6 +203,12 @@ DELETE  /api/portal/sessions/:id  tenant  portal="session"  portal-notice=false 
 GET     /api/portal/student/:id/attendance  tenant  portal="session"  PortalDataController.attendance
 GET     /api/portal/student/:id/balance  tenant  portal="session"  PortalDataController.balance
 GET     /api/portal/student/:id/exams  tenant  portal="session"  PortalDataController.exams
+GET     /api/portal/student/:id/learn/courses  tenant  learning="learner"  portal="session"  LearningLearnerController.courses
+GET     /api/portal/student/:id/learn/courses/:courseId  tenant  learning="learner"  portal="session"  LearningLearnerController.course
+GET     /api/portal/student/:id/learn/lessons/:lessonId  tenant  learning="learner"  portal="session"  LearningLearnerController.lesson
+GET     /api/portal/student/:id/learn/lessons/:lessonId/pdf  tenant  learning="learner"  portal="session"  LearningLearnerController.pdf
+POST    /api/portal/student/:id/learn/lessons/:lessonId/progress  tenant  access="read_only"  learning="learner"  portal="session"  LearningLearnerController.progress
+GET     /api/portal/student/:id/learn/summary  tenant  learning="learner"  portal="session"  LearningLearnerController.summary
 GET     /api/portal/student/:id/lms  tenant  portal="session"  PortalDataController.lms
 GET     /api/portal/student/:id/marks  tenant  portal="session"  PortalDataController.marks
 GET     /api/portal/student/:id/overview  tenant  portal="session"  PortalDataController.overview
