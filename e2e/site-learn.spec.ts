@@ -175,8 +175,10 @@ test('the sitemap lists the catalog; «التعلّم» off + «نشر المو�
     const r = await request.get(`${site.center.url}/learn`);
     return Buffer.from(await r.body()).equals(index);
   }, { timeout: 20_000 }).toBe(true);
+  // ecms-site's own fail-open answer (`/learn*` are SITE_PATHS since L-X): the SPA's bytes, with its renderer header
+  // (center-site.spec.ts's rule for a site path of a center without the page)
   const r = await request.get(`${site.center.url}/learn/${slug}`);
-  expect(r.headers()[RENDERER]).toBeUndefined();
+  expect(r.headers()[RENDERER]).toBe('site');
   expect(Buffer.from(await r.body()).equals(index)).toBe(true);
   expect(await (await request.get(`${site.center.url}/sitemap.xml`)).text()).not.toContain('/learn');
   // the platform's own setting back as the test found it (afterAll), and the course stays (a throw-away center)

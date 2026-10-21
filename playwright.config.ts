@@ -20,15 +20,16 @@ import { ENV } from './e2e/helpers/env.js';
  * Phase 5's whatsapp-qa: the real API + the fake Meta behind the door — run by e2e/whatsapp-qa.config.ts (wa-qa /
  * wa-qa-iphone; ECMS_DOOR_PORT, E2E_META_URL), its tests skip themselves in this config's projects; Phase 7's
  * console-host: the console on admin.ecms.localhost, Caddy's marketing state; Phase 7's tracking and utm (P7-B: the
- * browser tags with stubbed vendors, the fake ad networks behind the API — E2E_ADS_URL, E2E_META_URL).
+ * browser tags with stubbed vendors, the fake ad networks behind the API — E2E_ADS_URL, E2E_META_URL); Phase 9's site-learn
+ * (L-S1: the public `/learn` pages from ecms-site, center_site mode).
  */
-const DOOR_ONLY = /\/(marketing|signup|find-center|admin-cms|links-regression|site-internal|center-site(?:-[a-z]+)?|portal-qa|whatsapp-qa|console-host|tracking|utm)\.spec\.ts$/;
+const DOOR_ONLY = /\/(marketing|signup|find-center|admin-cms|links-regression|site-internal|center-site(?:-[a-z]+)?|portal-qa|whatsapp-qa|console-host|tracking|utm|site-learn)\.spec\.ts$/;
 /**
  * Suites that run on both: the console, the /admin route move, the center website builder, the portal and Phase 5's
  * WhatsApp Business settings / sends and the inbox need only the SPA and the API; the console's TOTP (Phase 7: at the
- * door on the console's own host).
+ * door on the console's own host); Phase 9's admin-learning (L-C1: the console's limits and «التعلّم» settings).
  */
-const BOTH = /\/(admin-console|route-move|website|portal|portal-admin|whatsapp-settings|chat|platform-totp)\.spec\.ts$/;
+const BOTH = /\/(admin-console|route-move|website|portal|portal-admin|whatsapp-settings|chat|platform-totp|admin-learning)\.spec\.ts$/;
 
 const browser = { ...devices['Desktop Chrome'], locale: 'ar-EG', timezoneId: 'Africa/Cairo' };
 

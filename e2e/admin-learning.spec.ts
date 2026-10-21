@@ -115,7 +115,8 @@ test('Settings → «التعلّم»: a center added is saved (video and worker
   await page.goto(`${t.consoleUrl}/settings/learning`);
   const section = page.getByTestId(L.settings.section);
   await expect(section).toBeVisible();
-  const add = section.getByTestId(L.settings.add).locator('input').first();
+  // the m2o autocomplete carries its test id on the input itself (shared/ui/m2o-autocomplete.ts)
+  const add = section.getByTestId(L.settings.add);
   await add.click();
   await add.pressSequentially(center.slug.slice(0, 8));
   await page.getByRole('option').filter({ hasText: center.nameAr }).first().click();
@@ -146,7 +147,9 @@ test('support reads a center\'s limits without «تعديل الحدود»; at 3
   await expect(support.page.getByTestId(L.limits.edit)).toHaveCount(0);
   await support.ctx.close();
 
-  const phone = await signedIn(browser, t.ownerEmail!, t.ownerPassword!, { width: 390, height: 844 });
+  // signed in at 1440 (the sign-in helper waits for the sidebar, a drawer at 390 px), then the phone's width
+  const phone = await signedIn(browser, t.ownerEmail!, t.ownerPassword!);
+  await phone.page.setViewportSize({ width: 390, height: 844 });
   await phone.page.goto(`${t.consoleUrl}/m/tenant/${center.tenantId}`);
   const panel = phone.page.getByTestId(L.limits.panel);
   await expect(panel).toBeVisible();
