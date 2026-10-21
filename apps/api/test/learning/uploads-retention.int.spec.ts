@@ -2,7 +2,8 @@
  * R44 (learning/media/retention.ts): deleted learning files go 7 days after their delete — the object from the learning
  * store, an image's variants from the public store — EXCEPT an image whose sha256 a live row still holds (the files are
  * content-addressed and shared: the same picture uploaded again after the delete); uploads abandoned for 2 days are
- * aborted and removed; nothing younger is touched; the batch bound holds.
+ * aborted and removed; nothing younger is touched; the batch bound holds. Since p9-int: R44 is a step of L-A1's learning
+ * retention pass (registerLearningRetentionStep), run ONCE a day per center by the daily center pass.
  */
 import { ADMIN_DB as _adminDb } from '../portal/admin-db.js';
 import { openLearnWorld } from './authoring-harness.js';
@@ -14,6 +15,13 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { SpacesLearnStore, setLearnStoreForTests } from '../../src/core/storage/learn-store.js';
 import { setLocalMediaRootsForTests } from '../../src/core/storage/object-store.js';
 import { LRN_FILES_RETENTION, LRN_FILES_RETENTION_STEP, imageRel, purgeLearningFiles, purgeLearningFilesBatch } from '../../src/learning/media/retention.js';
+import { cairoToday } from '@ecms/shared';
+import { learnStore, type LearnObjectStore } from '../../src/core/storage/learn-store.js';
+import type { TenantDb, TenantRecord } from '../../src/db/types.js';
+import { LearningAuthoringModule } from '../../src/learning/authoring/learning-authoring.module.js';
+import { purgeLearningData } from '../../src/learning/retention/retention.js';
+import { LearningSettingsModule } from '../../src/learning/settings/learning-settings.module.js';
+import { MonthlyBillingJob } from '../../src/modules/billing/monthly-billing.job.js';
 import { startFakeS3, type FakeS3Servers } from '../fakes/fake-s3.js';
 
 void _adminDb;
@@ -124,5 +132,51 @@ describe.skipIf(!world.up)('R44: the learning files\' retention', () => {
     expect(await purgeLearningFilesBatch(world.db, { id: 1 }, new Date(), 3)).toBe(3);
     expect(await LRN_FILES_RETENTION_STEP.batch(world.db, { id: 1 }, new Date(), 3)).toBe(2);
     expect(LRN_FILES_RETENTION).toMatchObject({ deletedDays: 7, abandonedDays: 2 });
+  });
+});
+
+describe.skipIf(!world.up)('R44 on the daily center pass (p9-int: one step of L-A1\'s retention pass)', () => {
+  /** The daily center pass of one center, as MonthlyBillingJob runs it (its registered hooks, in order). */
+  class Day extends MonthlyBillingJob {
+    run(db: TenantDb, t: TenantRecord, asOf: string): Promise<void> {
+      return this.runDailyHooks(db, t, asOf);
+    }
+  }
+
+  it('runs ONCE a day per center, inside L-A1\'s pass (never also as a daily hook of its own); a failure waits for the next day', async () => {
+    // the modules' registrations, as Nest runs them at start (a second init registers nothing more)
+    new LearningSettingsModule().onModuleInit();
+    new LearningAuthoringModule().onModuleInit();
+    new LearningAuthoringModule().onModuleInit();
+    const real = learnStore();
+    let deletes = 0;
+    const failing = new Proxy(real, {
+      get(t, p) {
+        if (p === 'delete') return async () => { deletes++; throw new Error('bucket down'); };
+        const v = Reflect.get(t, p, t) as unknown;
+        return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(t) : v;
+      },
+    }) as LearnObjectStore;
+    setLearnStoreForTests(failing);
+    const id = await row({ kind: 'pdf', status: 'deleted', key: 'doc/t1/80/r44.pdf', deletedDaysAgo: 8 });
+    const day = new Day();
+    try {
+      await day.run(world.db, world.tenant, cairoToday());
+      // one delete attempt for the one file: R44 ran once in this day's pass
+      expect(deletes).toBe(1);
+      expect(await exists(id)).toBe(true);
+      await day.run(world.db, world.tenant, cairoToday(new Date(Date.now() + 86_400_000)));
+      expect(deletes).toBe(2);
+    } finally {
+      setLearnStoreForTests(real);
+    }
+    putObject('doc/t1/80/r44.pdf');
+    await day.run(world.db, world.tenant, cairoToday(new Date(Date.now() + 2 * 86_400_000)));
+    expect(await exists(id)).toBe(false);
+    expect(s3.fake.objects.has('doc/t1/80/r44.pdf')).toBe(false);
+    // L-A1's result names the step; its batches are capped at R44's own size (one store call per row)
+    const r = await purgeLearningData(world.db, world.tenant, new Date());
+    expect(r.extra).toEqual({ lrnFiles: 0 });
+    expect(LRN_FILES_RETENTION_STEP).toMatchObject({ name: 'lrnFiles', batchSize: LRN_FILES_RETENTION.batchSize });
   });
 });

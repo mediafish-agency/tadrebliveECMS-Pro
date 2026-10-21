@@ -6,30 +6,23 @@
  * As built (L-A3): LearningCoursesController (courses, units, lessons, outline, publish, content/check),
  * LearningMediaController (uploads, images, media), LearnLocalFilesController (`/api/public/learn-files/:token`: the
  * local store's URLs while LEARN_S3_* are unset). STORAGE_QUOTA = LearningStorageQuota (learningStorageBytes through
- * LIMITS_RESOLVER when L-A1 provides it); LEARNING_STORE = the current learn store (core/storage/learn-store.ts). R44
- * (media/retention.ts: deleted files after 7 days, abandoned uploads after 2) runs on the daily center pass.
+ * LIMITS_RESOLVER, L-A1's LimitsModule); LEARNING_STORE = the current learn store (core/storage/learn-store.ts). R44
+ * (media/retention.ts: deleted files after 7 days, abandoned uploads after 2) is a step of L-A1's learning retention
+ * pass (learning/retention/retention.ts registerLearningRetentionStep: once a day per center, inside that pass's bounds —
+ * the integration's wiring, docs/CONTRACTS.md «Phase 9 — integration»).
  */
 import { Module, type OnModuleInit } from '@nestjs/common';
 import { LimitsModule } from '../../core/limits/limits.module.js';
 import { learningStoreProxy } from '../../core/storage/learn-store.js';
-import type { TenantDb, TenantRecord } from '../../db/types.js';
-import { registerDailyCenterHook } from '../../modules/billing/monthly-billing.job.js';
 import { LEARNING_STORE, STORAGE_QUOTA } from '../contracts.js';
 import { LearnLocalFilesController } from '../media/local-files.controller.js';
 import { LearningMediaController } from '../media/media.controller.js';
 import { LearningMediaService } from '../media/media.service.js';
-import { purgeLearningFiles } from '../media/retention.js';
+import { LRN_FILES_RETENTION_STEP } from '../media/retention.js';
 import { LearningStorageQuota } from '../media/storage-quota.js';
+import { registerLearningRetentionStep } from '../retention/retention.js';
 import { LearningCoursesController } from './courses.controller.js';
 import { LearningCoursesService } from './courses.service.js';
-
-/**
- * R44 (media/retention.ts) on the daily center pass — until the integration, where it is registered with L-A1's
- * registerLearningRetentionStep(LRN_FILES_RETENTION_STEP) instead (learning/retention/retention.ts, L-A1's branch).
- */
-async function learningFilesDaily(db: TenantDb, t: TenantRecord): Promise<void> {
-  await purgeLearningFiles(db, t);
-}
 
 @Module({
   imports: [LimitsModule],
@@ -42,7 +35,8 @@ async function learningFilesDaily(db: TenantDb, t: TenantRecord): Promise<void> 
   exports: [STORAGE_QUOTA, LEARNING_STORE, LearningCoursesService, LearningMediaService, LearningStorageQuota],
 })
 export class LearningAuthoringModule implements OnModuleInit {
+  /** R44 as a step of L-A1's retention pass (LearningSettingsModule runs that pass on the daily center pass). */
   onModuleInit(): void {
-    registerDailyCenterHook(learningFilesDaily);
+    registerLearningRetentionStep(LRN_FILES_RETENTION_STEP);
   }
 }

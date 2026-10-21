@@ -9,10 +9,12 @@
  *     after 2 days too): the multipart upload aborted / the object deleted, then the row.
  * Video sources of LIVE videos (keep_source_days) are L-V1's step (P2).
  * The shape is L-A1's LearningRetentionStep (learning/retention/retention.ts: `batch(conn, tenant, now, batchSize)` → how
- * many rows it handled, called until it answers fewer than batchSize, within the run's budget). That seam is on L-A1's
- * branch: until the integration this step runs from the daily center pass itself (learning-authoring.module.ts); at the
- * integration it is registered with registerLearningRetentionStep(LRN_FILES_RETENTION_STEP) instead. Store calls are
- * never made inside a transaction; a store failure leaves the row for the next day.
+ * many rows it handled, called until it answers fewer than batchSize, within the run's budget). Since the integration
+ * (docs/CONTRACTS.md «Phase 9 — integration») it is registered with registerLearningRetentionStep(LRN_FILES_RETENTION_STEP)
+ * by LearningAuthoringModule, so it runs ONCE a day per center inside L-A1's pass (its batches capped at
+ * LRN_FILES_RETENTION.batchSize: one store call per row; at most L-A1's maxBatches of them, within its budget).
+ * purgeLearningFiles() — the whole run on its own — is kept for the specs. Store calls are never made inside a
+ * transaction; a store failure leaves the row for the next day.
  */
 import { sql } from 'drizzle-orm';
 import { learnStore } from '../../core/storage/learn-store.js';
@@ -94,10 +96,10 @@ export async function purgeLearningFilesBatch(conn: TenantConn, tenant: Pick<Ten
   return handled;
 }
 
-/** L-A1's LearningRetentionStep shape (registered at the integration with registerLearningRetentionStep). */
-export const LRN_FILES_RETENTION_STEP = { name: 'lrnFiles', batch: purgeLearningFilesBatch } as const;
+/** L-A1's LearningRetentionStep (registered by LearningAuthoringModule with registerLearningRetentionStep). */
+export const LRN_FILES_RETENTION_STEP = { name: 'lrnFiles', batchSize: LRN_FILES_RETENTION.batchSize, batch: purgeLearningFilesBatch } as const;
 
-/** The whole R44 run of one center (the daily pass until the integration): batches until one is short, bounded. */
+/** The whole R44 run of one center on its own (the specs; the daily pass runs the step above): batches until one is short, bounded. */
 export async function purgeLearningFiles(conn: TenantConn, tenant: Pick<TenantRecord, 'id'>, now = new Date()): Promise<number> {
   let total = 0;
   for (let i = 0; i < LRN_FILES_RETENTION.maxBatches; i++) {

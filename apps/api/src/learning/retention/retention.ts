@@ -12,8 +12,9 @@
  *   R43 lrn_devices           a RELEASED device 30 days after its release; a live one unused for 12 months (last_seen);
  *   R45 learning_usage_daily  (platform) this center's rows older than 400 days;
  *   R44 video sources / deleted files / abandoned uploads live in the learning bucket: the owners of the files (L-A3's
- *       media, L-V1's video sources) plug their steps in with registerLearningRetentionStep() — they run after these,
- *       with the same bounds and the same error handling.
+ *       media — `lrnFiles`, registered since the integration —, L-V1's video sources) plug their steps in with
+ *       registerLearningRetentionStep() — they run after these, with the same bounds (a step may cap its own batch)
+ *       and the same error handling.
  * Bounded like the portal's purge (portal/retention.ts): batches of LEARNING_RETENTION.batchSize rows, each in its own
  * short transaction with local lock / statement timeouts, at most maxBatches a table, the whole run within budgetMs —
  * what is left goes the next day (`done: false`). Idempotent. A failing table does not stop the others; the run then
@@ -68,9 +69,14 @@ export interface LearningPurgeOptions {
   platform?: PlatformConn;
 }
 
-/** A further retention step (R44: the learning bucket's files): deletes at most `batchSize` items, returns how many. */
+/**
+ * A further retention step (R44: the learning bucket's files): deletes at most `batchSize` items, returns how many.
+ * `batchSize` (optional): the step's own cap per batch — a step that calls the store once per item keeps its batches
+ * short (the run's budget is checked between batches); the run passes min(its batchSize, the step's).
+ */
 export interface LearningRetentionStep {
   name: string;
+  batchSize?: number;
   batch(conn: TenantConn, tenant: Pick<TenantRecord, 'id' | 'dbName'>, now: Date, batchSize: number): Promise<number>;
 }
 const extraSteps: LearningRetentionStep[] = [];
@@ -160,7 +166,7 @@ export async function purgeLearningData(
   const deadline = clock() + (opts.budgetMs ?? LEARNING_RETENTION.budgetMs);
   const result: LearningPurgeResult = { playSessions: 0, securityEvents: 0, learnerData: 0, devices: 0, usage: 0, extra: {}, done: true };
   const failed: string[] = [];
-  const loop = async (name: string, one: () => Promise<number>, add: (n: number) => void): Promise<void> => {
+  const loop = async (name: string, one: () => Promise<number>, add: (n: number) => void, size = batchSize): Promise<void> => {
     try {
       for (let i = 0; ; i++) {
         if (i >= maxBatches || clock() >= deadline) {
@@ -169,7 +175,7 @@ export async function purgeLearningData(
         }
         const n = await one();
         add(n);
-        if (n < batchSize) return;
+        if (n < size) return;
       }
     } catch (e) {
       result.done = false;
@@ -188,7 +194,8 @@ export async function purgeLearningData(
   (n) => (result.usage += n));
   for (const step of extraSteps) {
     result.extra[step.name] = 0;
-    await loop(step.name, () => step.batch(conn, tenant, now, batchSize), (n) => (result.extra[step.name] = (result.extra[step.name] ?? 0) + n));
+    const size = Math.max(1, Math.min(batchSize, step.batchSize ?? batchSize));
+    await loop(step.name, () => step.batch(conn, tenant, now, size), (n) => (result.extra[step.name] = (result.extra[step.name] ?? 0) + n), size);
   }
   if (failed.length) throw new Error(`learning retention: ${failed.join('; ')}`);
   return result;
