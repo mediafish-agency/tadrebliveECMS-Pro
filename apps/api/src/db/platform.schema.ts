@@ -1079,7 +1079,7 @@ export const learningJobs = pgTable('learning_jobs', {
   index('learning_jobs_tenant_idx').on(t.tenantId, sql`${t.createdAt} desc`),
 ]);
 
-/** Per center and Cairo day: storage, ESTIMATED egress (§12.4), play seconds, sessions, uploads, transcode seconds. Kept 400 days (R35). */
+/** Per center and Cairo day: storage, ESTIMATED egress (§12.4), play seconds, sessions, uploads, transcode seconds. Kept 400 days (R45). */
 export const learningUsageDaily = pgTable('learning_usage_daily', {
   tenantId: integer().notNull().references(() => tenants.id, { onDelete: 'cascade' }),
   day: day().notNull(),

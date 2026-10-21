@@ -1669,25 +1669,25 @@ its first sign-in).
 
 | Data | Purpose | Who sees it | Kept (§10.3) |
 |---|---|---|---|
-| Progress (`lrn_progress`: positions, watched ranges, completion) | resume, completion, the teacher's and the guardian's view | the learner, their guardians (summary), the center's staff with access to the course | R32 |
-| Quiz attempts and answers, scores, flags | assessment | the learner (per review mode), guardians (scores), teachers of the course (`quiz:grade`) | R32 |
-| Playback sessions (ids, times, device ref hash, ip / ua HMACs, counters, watermark code) | concurrency, devices, tracing a leak | the center's `learning:manage` | R30 |
-| Protection events | abuse investigation | `learning:manage` | R31 |
-| Learning devices (labels, first / last seen) | the device limit | the learner (their own), `learning:manage` | R33 |
+| Progress (`lrn_progress`: positions, watched ranges, completion) | resume, completion, the teacher's and the guardian's view | the learner, their guardians (summary), the center's staff with access to the course | R42 |
+| Quiz attempts and answers, scores, flags | assessment | the learner (per review mode), guardians (scores), teachers of the course (`quiz:grade`) | R42 |
+| Playback sessions (ids, times, device ref hash, ip / ua HMACs, counters, watermark code) | concurrency, devices, tracing a leak | the center's `learning:manage` | R40 |
+| Protection events | abuse investigation | `learning:manage` | R41 |
+| Learning devices (labels, first / last seen) | the device limit | the learner (their own), `learning:manage` | R43 |
 | Code identities and PIN hashes | sign-in without a mobile | nobody (hash only); staff see «مُفعّل / غير مُفعّل» | the portal's R23; PIN: until disabled or the student deleted |
-| Uploaded files (videos, PDFs, images) | teaching content: **the center's**, not personal data, except a teacher's image / voice in a lecture | per access rules | while used; sources R34 |
-| Usage counters (platform) | limits and billing | the platform | R35 |
+| Uploaded files (videos, PDFs, images) | teaching content: **the center's**, not personal data, except a teacher's image / voice in a lecture | per access rules | while used; sources R44 |
+| Usage counters (platform) | limits and billing | the platform | R45 |
 
 ### 10.3 Retention (`learning/retention.ts`, on `registerDailyCenterHook`, batched like `portal/retention.ts`)
 
 | Rule | Data | Kept |
 |---|---|---|
-| **R30** | `lrn_play_sessions` | 90 days |
-| **R31** | `lrn_security_events` | 180 days (the access log's R18) |
-| **R32** | progress, attempts, answers | while the student record exists, and at most **3 academic years** after the last activity **[owner]**; deleted with the student; «حذف بيانات التعلّم لهذا الطالب» (staff, audited) |
-| **R33** | `lrn_devices` | a released device 30 days after release; an unused one 12 months after its last use |
-| **R34** | video sources | `keep_source_days` after ready (default 30); deleted media's files purged from Spaces within 7 days; abandoned uploads 2 days |
-| **R35** | `learning_usage_daily` | 400 days |
+| **R40** | `lrn_play_sessions` | 90 days |
+| **R41** | `lrn_security_events` | 180 days (the access log's R18) |
+| **R42** | progress, attempts, answers | while the student record exists, and at most **3 academic years** after the last activity **[owner]**; deleted with the student; «حذف بيانات التعلّم لهذا الطالب» (staff, audited) |
+| **R43** | `lrn_devices` | a released device 30 days after release; an unused one 12 months after its last use |
+| **R44** | video sources | `keep_source_days` after ready (default 30); deleted media's files purged from Spaces within 7 days; abandoned uploads 2 days |
+| **R45** | `learning_usage_daily` | 400 days |
 | — | opened content keys in memory | 5 minutes (never persisted in clear) |
 
 Changing any period stated in a notice needs a new notice version.
@@ -1707,7 +1707,7 @@ Changing any period stated in a notice needs a new notice version.
 
 **Data subject requests.** The portal's erase («حذف بيانات البوابة لهذا الرقم») also removes the identity's devices
 and sessions. The learner's own records (progress, attempts) are **the center's educational records**, so they are erased
-by the staff action R32, not by a guardian's self-service erase **[legal]**. An access request is answered by the staff
+by the staff action R42, not by a guardian's self-service erase **[legal]**. An access request is answered by the staff
 export of the student's tab (P2).
 
 ---
@@ -2124,7 +2124,7 @@ audit, the capture tests (§15.3), the rollout rehearsals.
 7. **The pricing of «التعلّم» per plan:** included, an add-on, or storage / bandwidth packs; and whether a trial center
    gets video.
 8. **The lawyer:** the two learning addenda (and whether to fold them into the portal's v3 after the review), the DPIA
-   chapter (§10), minors signing in themselves, the watermark's content, R32.
+   chapter (§10), minors signing in themselves, the watermark's content, R42.
 9. **Defaults to confirm:**
    - students sign in by their own mobile **and** by code (`phone_code`);
    - guardians cannot study (OFF);
@@ -2157,7 +2157,7 @@ audit, the capture tests (§15.3), the rollout rehearsals.
    phase?
 10. **Live classes** (a meeting link as a lesson kind), **certificates** of completion, **course copying between
     centers**: later?
-11. **Retention R32** of progress and attempts: 3 academic years after the last activity, or as long as the student
+11. **Retention R42** of progress and attempts: 3 academic years after the last activity, or as long as the student
     record exists?
 12. **Keeping sources** for later re-encoding (e.g. adding 1080p): 30 days by default; should a plan keep them forever
     (counted in the quota)?
