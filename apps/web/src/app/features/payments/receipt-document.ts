@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSign
 import { TranslocoDirective } from '@jsverse/transloco';
 import { PAYMENT_METHODS, TID, type PublicReceiptData, type ReceiptData, type ReceiptLine, type ReceiptPaper } from '@ecms/shared';
 import { AppDatePipe, I18N_PIPES } from '../../core/i18n/pipes';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { amountToArabicWords } from './amount-words';
 import { lineExtras, receiptTitleKey } from './receipt-format';
 import { receiptQr } from './receipt-qr';

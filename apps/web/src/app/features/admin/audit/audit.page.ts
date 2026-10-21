@@ -5,7 +5,7 @@ import { firstValueFrom } from 'rxjs';
 import type { M2O } from '@ecms/shared';
 import { ModelApi } from '../../../core/api/model-api.service';
 import { I18N_PIPES } from '../../../core/i18n/pipes';
-import { I18nService } from '../../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { EcmsDialogs, dialogContext } from '../../../core/ui/dialogs';
 import { ListView } from '../../../engine/list/list-view';
 import { ADMIN_TID } from '../admin-tid';

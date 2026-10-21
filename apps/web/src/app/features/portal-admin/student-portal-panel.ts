@@ -8,7 +8,7 @@ import { AppContext } from '../../core/context/app-context';
 import { ConfirmService } from '../../core/feedback/confirm.dialog';
 import { Toast } from '../../core/feedback/toast.service';
 import { AppDatePipe, LabelPipe, NumPipe } from '../../core/i18n/pipes';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { EcmsDialogs } from '../../core/ui/dialogs';
 import { PortalBlockDialog, type BlockDialogData } from './block.dialog';
 import { PortalContactDialog, type ContactDialogData } from './contact.dialog';

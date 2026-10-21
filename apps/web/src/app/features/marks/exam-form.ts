@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, untracked } from '@angular/core';
 import { provideTranslocoScope } from '@jsverse/transloco';
 import { FormShell } from '../../engine/form/form-shell';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { ExamHeader } from './exam-header';
 import { ExamNew } from './exam-new';
 import { ExamSheetView } from './exam-sheet';

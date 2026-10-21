@@ -9,7 +9,7 @@ import { Injector, runInInjectionContext, signal } from '@angular/core';
 import { TranslocoService } from '@jsverse/transloco';
 import { describe, expect, it } from 'vitest';
 import { getModelDef, type GroupRow, type L, type ModelDef } from '@ecms/shared';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { statusField } from '../domain/model-meta';
 import { autoFormFields } from '../form/form-view';
 import { groupLabelOf } from '../list/list-table';

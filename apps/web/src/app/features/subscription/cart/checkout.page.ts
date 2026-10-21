@@ -5,7 +5,7 @@ import { TuiButton, TuiIcon, TuiRadio, TuiTitle } from '@taiga-ui/core';
 import { TuiBlock, TuiButtonLoading } from '@taiga-ui/kit';
 import { TID, type SaasCartMethod } from '@ecms/shared';
 import { I18N_PIPES } from '../../../core/i18n/pipes';
-import { I18nService } from '../../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { CartFrame } from './cart-frame';
 import { canStartPayment, methodItems, payTarget, resumeTarget } from './cart.view';
 import { OrderSession } from './order-session';

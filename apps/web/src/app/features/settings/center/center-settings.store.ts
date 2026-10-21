@@ -3,7 +3,7 @@ import { firstValueFrom } from 'rxjs';
 import { renderableLogo, type CenterSettings } from '@ecms/shared';
 import { AppContext } from '../../../core/context/app-context';
 import { Toast } from '../../../core/feedback/toast.service';
-import { I18nService } from '../../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { BillingApi } from '../../payments/billing-api';
 import { SettingsApi } from '../settings-api';
 

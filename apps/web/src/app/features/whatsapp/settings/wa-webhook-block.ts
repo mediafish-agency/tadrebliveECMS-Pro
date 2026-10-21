@@ -6,7 +6,7 @@ import { WA_ERRORS, WA_TID, type WaErrorCode } from '@ecms/shared';
 import { ConfirmService } from '../../../core/feedback/confirm.dialog';
 import { Toast } from '../../../core/feedback/toast.service';
 import { AppDatePipe } from '../../../core/i18n/pipes';
-import { I18nService } from '../../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { CopyButton } from '../../../core/ui/copy-button';
 import { WaSettingsStore } from '../wa-settings.store';
 

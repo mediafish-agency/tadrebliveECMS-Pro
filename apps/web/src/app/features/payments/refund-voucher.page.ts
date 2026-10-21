@@ -4,7 +4,7 @@ import { TuiSkeleton } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { TID, type RefundVoucherData } from '@ecms/shared';
 import { Toast } from '../../core/feedback/toast.service';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { PageTitle } from '../../core/layout/page-title.service';
 import { EmptyState } from '../../shared/ui/empty-state';
 import { BillingApi } from './billing-api';

@@ -6,7 +6,7 @@ import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { TID } from '@ecms/shared';
 import { Toast } from '../../core/feedback/toast.service';
 import { PageTitle } from '../../core/layout/page-title.service';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { LabelPipe, NumPipe } from '../../core/i18n/pipes';
 import { ConfirmService } from '../../shared/ui/confirm-dialog';
 import { EmptyState } from '../../shared/ui/empty-state';

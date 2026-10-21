@@ -2,9 +2,9 @@ import { DOCUMENT, Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import type { NotificationItem } from '@ecms/shared';
 import { AppContext } from '../context/app-context';
-import { I18nService } from '../i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { UserPrefs } from '../prefs/user-prefs.service';
-import { NotificationText } from './notification-text';
+import { NotificationText } from '@ecms/client/notifications/notification-text';
 
 /** At most `max` events per sliding `windowMs`. */
 export class RateGate {

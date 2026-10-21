@@ -6,13 +6,13 @@ import { TuiSkeleton } from '@taiga-ui/kit';
 import { LEARN_TID, TID, type PortalChild } from '@ecms/shared';
 import { AppContext } from '../../../core/context/app-context';
 import { I18N_PIPES } from '../../../core/i18n/pipes';
-import { I18nService } from '../../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { LearnState } from '../learn/learn-state';
 import { PortalInstall } from '../portal-install';
 import { PortalSession } from '../portal-session';
 import { PortalProblem } from '../ui/portal-problem';
-import { initials } from '../ui/portal-format';
-import { PortalHomeStore, type CardFigures } from './portal-home.store';
+import { initials } from '@ecms/client/portal/portal-format';
+import { PortalHomeStore, type CardFigures } from '@ecms/client/portal/portal-home.store';
 
 /**
  * OWNER: W6 (Phase 4). /portal «الطلاب»: every student this number sees — one guardian sign-in lists every child —, a card

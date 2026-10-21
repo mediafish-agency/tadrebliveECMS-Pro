@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, output } f
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiHint, TuiIcon } from '@taiga-ui/core';
 import { AppDatePipe } from '../../core/i18n/pipes';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { chipView, type WaChipState } from './wa-send.model';
 import { WHATSAPP_SCOPE } from './whatsapp.scope';
 

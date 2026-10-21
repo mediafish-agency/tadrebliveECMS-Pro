@@ -8,7 +8,7 @@ import { CRUD_ACTIONS, MODELS, SPECIAL_PERMS, roleMatrixActions, type CrudAction
 import { ModelApi } from '../../../core/api/model-api.service';
 import { AppContext } from '../../../core/context/app-context';
 import { Toast } from '../../../core/feedback/toast.service';
-import { I18nService } from '../../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { EcmsDialogs } from '../../../core/ui/dialogs';
 import { RoleCreateDialog } from './role-create.dialog';
 import { ROLE_FIELDS, type RoleRow, isOwnerRole, roleLabel } from './roles.model';

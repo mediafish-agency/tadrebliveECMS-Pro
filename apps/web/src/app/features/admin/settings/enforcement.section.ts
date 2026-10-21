@@ -5,7 +5,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { ENFORCEMENT_MODES, type EnforcementMode } from '@ecms/shared';
 import { ConfirmService } from '../../../core/feedback/confirm.dialog';
 import { formState } from '../../../core/forms/form-state';
-import { I18nService } from '../../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { SettingsSection } from '../../settings/center/settings-section';
 import { ADMIN_TID } from '../admin-tid';
 import { PlatformAccess } from '../platform-access';

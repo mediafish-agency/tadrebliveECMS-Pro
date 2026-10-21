@@ -1,5 +1,5 @@
 import { LEARNING_ERRORS, type LearningErrorCode } from '@ecms/shared';
-import { errorCode, errorDetails, loadProblem, portalMessage, type LoadProblem, type PortalMessage } from '../portal-errors';
+import { errorCode, errorDetails, loadProblem, portalMessage, type LoadProblem, type PortalMessage } from '@ecms/client/portal/portal-errors';
 
 /**
  * OWNER: L-W3. What a failed «التعلّم» call means for the learner: the learning codes carry their bilingual message in

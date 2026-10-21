@@ -10,7 +10,7 @@ import { TranslocoPipe, provideTranslocoScope } from '@jsverse/transloco';
 import { canManageLms } from '@ecms/shared';
 import { AppContext } from '../../core/context/app-context';
 import { AuthService } from '../../core/auth/auth.service';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { PageHeader } from '../../core/ui/page-header';
 import { AcademicSection } from './center/academic.section';
 import { AnnouncementsSection } from './center/announcements.section';

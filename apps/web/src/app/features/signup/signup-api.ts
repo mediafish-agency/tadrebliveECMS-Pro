@@ -6,7 +6,7 @@ import {
   type FormTokenResponse, type OtpChallengeInfo, type SaasPlansResponse, type SignupCompleteRequest, type SignupConfigResponse, type SignupSlugCheck,
   type SignupStartRequest, type SignupStartResponse, type SignupStatusResponse, type SignupVerifyRequest, type SignupVerifyResponse,
 } from '@ecms/shared';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 
 /**
  * GET API.saas.signup.config — what /signup needs before step 1 (A1). When it fails the wizard falls back to its i18n

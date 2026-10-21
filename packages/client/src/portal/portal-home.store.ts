@@ -1,7 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
 import type { PortalChild, PortalOverview } from '@ecms/shared';
-import { PortalData } from '../portal-data';
-import { loadProblem, type LoadProblem } from '../portal-errors';
+import { PortalData } from './portal-data';
+import { loadProblem, type LoadProblem } from './portal-errors';
 
 /** A card's figures: its overview loading, ready or failed (a failed card still opens the student). */
 export type CardFigures = { state: 'loading' } | { state: 'ready'; o: PortalOverview } | { state: 'failed' };

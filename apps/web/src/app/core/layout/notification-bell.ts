@@ -8,10 +8,10 @@ import { TuiButton, TuiCell, TuiDropdown, TuiHint, TuiIcon, TuiLink, TuiTitle } 
 import { TuiAvatar, TuiBadgeNotification, TuiBadgedContent, TuiSkeleton } from '@taiga-ui/kit';
 import { TID, type NotificationItem } from '@ecms/shared';
 import { Toast } from '../feedback/toast.service';
-import { I18nService } from '../i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { UserPrefs } from '../prefs/user-prefs.service';
 import { DesktopNotifier } from '../notifications/desktop-notifier';
-import { NotificationText } from '../notifications/notification-text';
+import { NotificationText } from '@ecms/client/notifications/notification-text';
 import { NOTIF_TIMING, NotificationsStore } from '../notifications/notifications.store';
 
 const PHONE_QUERY = '(max-width: 599.98px)';

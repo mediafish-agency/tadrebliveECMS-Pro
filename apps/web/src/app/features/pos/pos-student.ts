@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core
 import { TranslocoDirective } from '@jsverse/transloco';
 import { STUDENT_STATUS, TID, type PosStudentCard } from '@ecms/shared';
 import { I18N_PIPES } from '../../core/i18n/pipes';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 
 /** «A» from «أحمد محمد» → «أم»: the avatar's initials (the reception screen and its candidates list). */
 export function initials(name: string): string {

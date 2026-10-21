@@ -5,7 +5,7 @@ import { Router, type ActivatedRouteSnapshot, type RouterStateSnapshot } from '@
 import type { CmsGlobalKey } from '@ecms/shared';
 import { AuthService } from '../../../core/auth/auth.service';
 import { ConfirmService } from '../../../core/feedback/confirm.dialog';
-import { I18nService } from '../../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { cmsEditGuard } from './content.routes';
 import type { GlobalEditorState } from './global-editor.state';
 import { OpenGlobalEditors, leaveGlobalsGuard } from './open-globals';

@@ -1,7 +1,7 @@
 import '@angular/compiler'; // JIT for the partially compiled Angular packages (no TestBed in these node tests)
 import { describe, expect, it } from 'vitest';
 import { API, type PortalSessionDto } from '@ecms/shared';
-import { PortalApi } from '../portal-api';
+import { PortalApi } from '@ecms/client/portal/portal-api';
 import { apiError, noContent, offline, portalHarness, type Reply } from '../portal-harness.testing';
 import { PortalSession } from '../portal-session';
 import { PortalDevicesStore, deviceIcon } from './portal-devices.store';

@@ -7,7 +7,7 @@ import {
 } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
 import { AppContext } from '../../core/context/app-context';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { AppDatePipe } from '../../core/i18n/pipes';
 import { ModelApi } from '../../core/api/model-api.service';
 import { apiCode, httpStatus } from '../../shared/site-editor/draft-saver';

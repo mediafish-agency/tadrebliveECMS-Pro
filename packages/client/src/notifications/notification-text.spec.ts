@@ -14,7 +14,7 @@ function flat(obj: Record<string, unknown>, prefix = '', out: Record<string, str
   }
   return out;
 }
-const I18N = resolve(__dirname, '../../../../public/i18n');
+const I18N = resolve(__dirname, '../../../../apps/web/public/i18n');
 const DICT: Record<Lang, Record<string, string>> = {
   ar: flat(JSON.parse(readFileSync(`${I18N}/ar.json`, 'utf8'))),
   en: flat(JSON.parse(readFileSync(`${I18N}/en.json`, 'utf8'))),

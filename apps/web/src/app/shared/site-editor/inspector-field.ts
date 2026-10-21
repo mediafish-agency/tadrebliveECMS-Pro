@@ -7,7 +7,7 @@ import { TuiButton, TuiDataList, TuiDropdown, TuiError, TuiHint, TuiIcon, TuiInp
 import { TuiButtonLoading, TuiChevron, TuiChip, TuiSelect, TuiSwitch } from '@taiga-ui/kit';
 import { TID, blockFieldRequired, blockWhenHolds, cairoToday, isSafeHref, toLatinDigits, type BlockField, type L, type SiteLink, type SiteMediaRef } from '@ecms/shared';
 import { Toast } from '../../core/feedback/toast.service';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { NumPipe } from '../../core/i18n/pipes';
 import { BilingualText } from './bilingual-text';
 import { getAt, insertAt, moveItem, pathKey, removeAt, type FieldPath } from './doc-ops';

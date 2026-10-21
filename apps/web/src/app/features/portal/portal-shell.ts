@@ -9,16 +9,16 @@ import { TID, type PortalAuthConfig } from '@ecms/shared';
 import { AppContext } from '../../core/context/app-context';
 import { usePublicLinkMeta } from '../../core/http/public-link';
 import { I18N_PIPES } from '../../core/i18n/pipes';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { PortalFonts } from '../../core/theme/portal-fonts';
 import { PortalTheme, portalThemeLook } from '../../core/theme/portal-theme';
 import { PortalNotice } from './notice/portal-notice';
-import { PortalApi } from './portal-api';
+import { PortalApi } from '@ecms/client/portal/portal-api';
 import { usePortalHead } from './portal-head';
 import { PortalInstall } from './portal-install';
-import { takeHeldLinkToken, takeLinkToken } from './portal-link';
+import { takeHeldLinkToken, takeLinkToken } from '@ecms/client/portal/portal-link';
 import { PortalSession } from './portal-session';
-import { PortalConfig } from './portal-config';
+import { PortalConfig } from '@ecms/client/portal/portal-config';
 
 /** `/portal/login` (with a query or nothing after it) */
 const isLoginUrl = (url: string): boolean => /^\/portal\/login(?:[/?#]|$)/.test(url);

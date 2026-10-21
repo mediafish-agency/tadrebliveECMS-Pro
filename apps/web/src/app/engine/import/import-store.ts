@@ -8,7 +8,7 @@ import {
 } from '@ecms/shared';
 import { ModelApi, saveBlob } from '../../core/api/model-api.service';
 import { Toast } from '../../core/feedback/toast.service';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { mergeTemplateMapping } from './template-mapping';
 
 export interface ImportField {

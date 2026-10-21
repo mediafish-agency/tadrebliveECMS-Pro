@@ -3,7 +3,7 @@ import { TuiIcon } from '@taiga-ui/core';
 import { TuiSegmented } from '@taiga-ui/kit';
 import { TranslocoPipe } from '@jsverse/transloco';
 import type { L, Lang, SaasPeriod } from '@ecms/shared';
-import { I18nService } from '../../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { FormStore } from '../../../engine/form/form-store';
 import { planFeatureRows } from '../../../engine/form/json-widget-validators';
 import { ADMIN_TID } from '../admin-tid';

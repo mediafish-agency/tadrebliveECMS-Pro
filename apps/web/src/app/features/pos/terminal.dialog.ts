@@ -5,7 +5,7 @@ import { TuiSegmented, TuiSwitch } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { RECEIPT_PAPERS, TID, toLatinDigits, type ReceiptPaper } from '@ecms/shared';
 import { dialogContext } from '../../core/ui/dialogs';
-import { TERMINAL_LIMITS, sanitizeTerminalSettings, type TerminalSettings } from './terminal-settings';
+import { TERMINAL_LIMITS, sanitizeTerminalSettings, type TerminalSettings } from '@ecms/client/pos/terminal-settings';
 
 type NumberField = 'autoClearSec' | 'idleSec' | 'scanGapMs';
 

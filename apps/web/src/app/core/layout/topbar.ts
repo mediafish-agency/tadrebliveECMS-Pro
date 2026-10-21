@@ -4,7 +4,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiHint } from '@taiga-ui/core';
 import { TID } from '@ecms/shared';
 import { AppContext } from '../context/app-context';
-import { I18nService } from '../i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { UserPrefs } from '../prefs/user-prefs.service';
 import { ThemeService } from '../theme/theme.service';
 import { Toast } from '../feedback/toast.service';

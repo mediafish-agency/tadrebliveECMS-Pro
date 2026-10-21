@@ -1,8 +1,8 @@
 import { Injectable, inject } from '@angular/core';
 import type { PortalChildrenResponse, PortalOverview } from '@ecms/shared';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '../i18n/i18n.service';
 import { PortalApi } from './portal-api';
-import { PortalSession } from './portal-session';
+import { PortalSessionPort } from './portal-session.port';
 
 /**
  * OWNER: W6 (Phase 4). What the portal's pages share while the session lasts: the students this number sees (the cards
@@ -13,7 +13,7 @@ import { PortalSession } from './portal-session';
 @Injectable({ providedIn: 'root' })
 export class PortalData {
   private api = inject(PortalApi);
-  private session = inject(PortalSession);
+  private session = inject(PortalSessionPort);
   private i18n = inject(I18nService);
 
   private key = '';

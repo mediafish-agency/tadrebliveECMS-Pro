@@ -5,7 +5,7 @@ import { TuiButton, TuiCalendar, TuiDataList, TuiDropdown, TuiIcon, TuiLabel, Tu
 import { TuiButtonLoading, TuiChevron, TuiInputDate, TuiSegmented, TuiSelect, TuiSwitch } from '@taiga-ui/kit';
 import { LRN_ACCESS_KIND_LABELS, LRN_ACCESS_SCOPES, LRN_TID, type LrnAccessKind, type LrnAccessScope, type LrnCourseDto } from '@ecms/shared';
 import { Toast } from '../../core/feedback/toast.service';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { M2oAutocomplete } from '../../shared/ui/m2o-autocomplete';
 import { blankDraft, fromDto, isMoneyKind, kindsFor, missing, monthChoices, monthLabel, needs, toInput, type RuleDraft } from './access-model';
 import { LearningApi } from './learning-api';

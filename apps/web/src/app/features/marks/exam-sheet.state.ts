@@ -6,7 +6,7 @@ import {
   type SaveExamResultsResponse,
 } from '@ecms/shared';
 import { parseNumberText } from '../../shared/forms/number-text';
-import { AUTOSAVE_MS, apiErrorCode, isTransientSaveError, retryDelay } from '../attendance/attendance-sheet.state';
+import { AUTOSAVE_MS, apiErrorCode, isTransientSaveError, retryDelay } from '@ecms/client/attendance/attendance-sheet.state';
 
 /**
  * A score box's text → its number through parseNumberText (the attendance sheet's score boxes use it too): Arabic-Indic

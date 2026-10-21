@@ -7,7 +7,7 @@ import { firstValueFrom } from 'rxjs';
 import { LRN_TID, TID, type Domain, type LearningPlatformSetting, type M2O } from '@ecms/shared';
 import { ModelApi } from '../../../core/api/model-api.service';
 import { ConfirmService } from '../../../core/feedback/confirm.dialog';
-import { I18nService } from '../../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { M2oAutocomplete } from '../../../shared/ui/m2o-autocomplete';
 import { SettingsSection } from '../../settings/center/settings-section';
 import { PlatformAccess } from '../platform-access';

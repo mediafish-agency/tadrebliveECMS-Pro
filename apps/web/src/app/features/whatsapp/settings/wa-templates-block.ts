@@ -5,7 +5,7 @@ import { TuiBadge, TuiButtonLoading, TuiStatus } from '@taiga-ui/kit';
 import { WA_TID } from '@ecms/shared';
 import { Toast } from '../../../core/feedback/toast.service';
 import { NumPipe } from '../../../core/i18n/pipes';
-import { I18nService } from '../../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { TEMPLATE_APPEARANCE, type WaTemplateRow } from '../wa-settings.model';
 import { WaSettingsStore } from '../wa-settings.store';
 

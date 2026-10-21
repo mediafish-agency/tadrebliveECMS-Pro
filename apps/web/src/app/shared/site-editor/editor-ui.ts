@@ -7,7 +7,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiIcon } from '@taiga-ui/core';
 import { TuiBadge, TuiStatus } from '@taiga-ui/kit';
 import { TID, type CmsPublishState, type Lang } from '@ecms/shared';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { AppDatePipe, NumPipe } from '../../core/i18n/pipes';
 import type { SaveState } from './draft-saver';
 import type { Completeness } from './inspector-model';

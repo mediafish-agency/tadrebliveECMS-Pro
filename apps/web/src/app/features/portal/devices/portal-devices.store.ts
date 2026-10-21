@@ -1,7 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import type { PortalSessionDto } from '@ecms/shared';
-import { PortalApi } from '../portal-api';
-import { loadProblem, portalMessage, type LoadProblem, type PortalMessage } from '../portal-errors';
+import { PortalApi } from '@ecms/client/portal/portal-api';
+import { loadProblem, portalMessage, type LoadProblem, type PortalMessage } from '@ecms/client/portal/portal-errors';
 import { PortalSession } from '../portal-session';
 
 /** A device's icon from its label («Chrome على Android», «Safari على iPhone», «Edge على Windows»). */

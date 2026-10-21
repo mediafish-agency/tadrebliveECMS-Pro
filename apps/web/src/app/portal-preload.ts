@@ -1,4 +1,4 @@
-import { holdLinkToken, takeLinkToken } from './core/http/portal-link-early';
+import { holdLinkToken, takeLinkToken } from '@ecms/client/portal/portal-link-early';
 import { PORTAL_PATH } from './core/http/public-link';
 
 /**

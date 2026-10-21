@@ -7,7 +7,7 @@ import { TuiAvatar, TuiProgress } from '@taiga-ui/kit';
 import { filter, map } from 'rxjs';
 import { TID } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { PageHeader } from '../../core/ui/page-header';
 import { websiteElementProviders } from './center-editor-api';
 import { INQUIRIES_LINK, websiteAccess } from './website-access';

@@ -5,7 +5,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiDataList, TuiDropdown, TuiInput, TuiLabel, TuiLoader, TuiTextfield } from '@taiga-ui/core';
 import { TuiBadge, TuiChevron, TuiProgress, TuiSelect } from '@taiga-ui/kit';
 import { LRN_ACCESS_KIND_LABELS, LRN_ACCESS_KINDS, LRN_TID, type LrnCourseAnalyticsDto, type LrnCourseLearnersResponse, type LrnLearnerSource } from '@ecms/shared';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { AppDatePipe } from '../../core/i18n/pipes';
 import { LearningApi } from './learning-api';
 

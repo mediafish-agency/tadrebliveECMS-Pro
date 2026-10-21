@@ -8,10 +8,10 @@ import {
 } from '@ecms/shared';
 import { Toast } from '../../core/feedback/toast.service';
 import { I18N_PIPES } from '../../core/i18n/pipes';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { EcmsDialogs, dialogContext } from '../../core/ui/dialogs';
 import { RecordPicker, type PickedRecord } from '../students/record-picker';
-import { AttendanceApi } from './attendance-api';
+import { AttendanceApi } from '@ecms/client/attendance/attendance-api';
 
 export interface GuestDialogData {
   sessionId: number;

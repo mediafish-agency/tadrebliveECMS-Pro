@@ -7,7 +7,7 @@ import { firstValueFrom } from 'rxjs';
 import { TID, WA_TID, type Domain, type M2O, type WhatsappPlatformSetting } from '@ecms/shared';
 import { ModelApi } from '../../core/api/model-api.service';
 import { ConfirmService } from '../../core/feedback/confirm.dialog';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { M2oAutocomplete } from '../../shared/ui/m2o-autocomplete';
 import { PlatformAccess } from '../admin/platform-access';
 import { settingResource } from '../admin/settings/setting-resource';

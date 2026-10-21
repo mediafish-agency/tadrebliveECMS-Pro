@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, type OnInit, computed, 
 import { FormControl, ReactiveFormsModule, type ControlValueAccessor } from '@angular/forms';
 import { TuiError, TuiLabel, TuiNumberFormat, TuiTextfield, type TuiNumberFormatSettings } from '@taiga-ui/core';
 import { TuiInputNumber } from '@taiga-ui/kit';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { EngineText } from '../i18n/engine-text';
 import { ControlBridge } from '../forms/control-bridge';
 import { errorText } from '../forms/errors';

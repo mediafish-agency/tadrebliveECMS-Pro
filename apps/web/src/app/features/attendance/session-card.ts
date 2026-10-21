@@ -4,7 +4,7 @@ import { TuiIcon } from '@taiga-ui/core';
 import { TranslocoDirective } from '@jsverse/transloco';
 import type { SessionCard } from '@ecms/shared';
 import { I18N_PIPES } from '../../core/i18n/pipes';
-import { PHASE_ICON, type SessionPhase } from './session-phase';
+import { PHASE_ICON, type SessionPhase } from '@ecms/client/attendance/session-phase';
 
 /** One session tile (attendance day page): group, subject, teacher, time, room, phase and present/enrolled progress. */
 @Component({

@@ -5,9 +5,9 @@ import { TuiButtonLoading } from '@taiga-ui/kit';
 import { firstValueFrom } from 'rxjs';
 import { CHAT_TID, type ChatConversationDto } from '@ecms/shared';
 import { dialogContext } from '../../core/ui/dialogs';
-import { ChatApi, type ChatStudentHit } from './chat-api';
+import { ChatApi, type ChatStudentHit } from '@ecms/client/chat/chat-api';
 import { CHAT_PIPES } from './chat-format';
-import { fillTemplate, searchParam, studentNumbers } from './chat.model';
+import { fillTemplate, searchParam, studentNumbers } from '@ecms/client/chat/chat.model';
 import { CHAT_SCOPE, CHAT_TID_W2 } from './chat.scope';
 import { ChatStore } from './chat.store';
 

@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal } from '@angular/core';
 import { AppContext } from '../context/app-context';
-import { I18nService } from '../i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 
 /** Center logo, or a charcoal tile with the center's initial (platform / no center: the red chevron app mark). */
 @Component({

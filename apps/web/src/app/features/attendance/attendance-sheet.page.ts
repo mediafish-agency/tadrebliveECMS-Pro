@@ -17,7 +17,7 @@ import {
 import { AuthService } from '../../core/auth/auth.service';
 import { AppContext } from '../../core/context/app-context';
 import { I18N_PIPES } from '../../core/i18n/pipes';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { ConfirmService } from '../../core/feedback/confirm.dialog';
 import { Toast } from '../../core/feedback/toast.service';
 import { EcmsDialogs } from '../../core/ui/dialogs';
@@ -28,8 +28,8 @@ import { isSent, queueStatus, sheetMessageItems, withSent, type ReminderItem, ty
 import { sheetLastWa } from '../whatsapp/wa-send.model';
 import { WaSendService } from '../whatsapp/wa-send.service';
 import { WaStatusChip } from '../whatsapp/wa-status-chip';
-import { AttendanceApi } from './attendance-api';
-import { apiErrorCode, httpStatus, scanCodeForms, type DisplayStatus } from './attendance-sheet.state';
+import { AttendanceApi } from '@ecms/client/attendance/attendance-api';
+import { apiErrorCode, httpStatus, scanCodeForms, type DisplayStatus } from '@ecms/client/attendance/attendance-sheet.state';
 import { AttendanceSheetStore, STATUS_ORDER } from './attendance-sheet.store';
 import { openGuestDialog, type GuestDialogData } from './guest.dialog';
 import { ScoreBox } from './score-box';

@@ -6,13 +6,13 @@ import { AuthService } from '../../core/auth/auth.service';
 import { AppContext } from '../../core/context/app-context';
 import { ConfirmService } from '../../core/feedback/confirm.dialog';
 import { I18N_PIPES } from '../../core/i18n/pipes';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { PageTitle } from '../../core/layout/page-title.service';
-import { Beeper } from './beep';
-import { KioskState } from './kiosk.state';
-import { PosApi } from './pos-api';
-import { ScanRouter } from './scan-router';
-import { ScreenWakeLock, browserWakeLock } from './wake-lock';
+import { Beeper } from '@ecms/client/pos/beep';
+import { KioskState } from '@ecms/client/pos/kiosk.state';
+import { PosApi } from '@ecms/client/pos/pos-api';
+import { ScanRouter } from '@ecms/client/pos/scan-router';
+import { ScreenWakeLock, browserWakeLock } from '@ecms/client/pos/wake-lock';
 import { AutoFullscreen } from './auto-fullscreen';
 
 /** The kiosk reasons with their own line under «راجع الاستقبال» (an excused student included); any other: a generic line. */

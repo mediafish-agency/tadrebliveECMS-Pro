@@ -1,6 +1,6 @@
 import { Injectable, InjectionToken, effect, inject, untracked } from '@angular/core';
 import { TranslocoService } from '@jsverse/transloco';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { DISPLAY_FORMAT_LIST } from '../../features/display-formats';
 import { displayWords, type DisplayFormat, type DisplayText, type RowsFormat, type TextFormat } from './display-text';
 

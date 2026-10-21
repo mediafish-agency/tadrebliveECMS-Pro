@@ -6,7 +6,7 @@ import { TID, type L } from '@ecms/shared';
 import { AppContext } from '../context/app-context';
 import { AuthService } from '../auth/auth.service';
 import { SubscriptionAccess } from '../api/subscription-access';
-import { I18nService } from '../i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { I18N_PIPES } from '../i18n/pipes';
 import { ThemeService } from '../theme/theme.service';
 import { EmptyState } from '../../shared/ui/empty-state';

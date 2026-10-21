@@ -5,9 +5,9 @@ import { TuiButtonLoading } from '@taiga-ui/kit';
 import { PORTAL_PRIVACY_NOTICE, PORTAL_TERMS_PATH, TID, renderPortalNotice } from '@ecms/shared';
 import { AppContext } from '../../../core/context/app-context';
 import { I18N_PIPES } from '../../../core/i18n/pipes';
-import { I18nService } from '../../../core/i18n/i18n.service';
-import { PortalApi } from '../portal-api';
-import { errorCode, portalMessage, type PortalMessage } from '../portal-errors';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
+import { PortalApi } from '@ecms/client/portal/portal-api';
+import { errorCode, portalMessage, type PortalMessage } from '@ecms/client/portal/portal-errors';
 import { PortalSession } from '../portal-session';
 import { PortalMessagePipe } from '../ui/portal-message.pipe';
 

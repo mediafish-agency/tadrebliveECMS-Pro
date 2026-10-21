@@ -4,7 +4,7 @@ import { TuiChip } from '@taiga-ui/kit';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { TID, type DateInterval, type FieldDef, type FilterDef, type RangeName } from '@ecms/shared';
 import { Toast } from '../../core/feedback/toast.service';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { LabelPipe } from '../../core/i18n/pipes';
 import { NavPins } from '../../core/layout/nav-pins';
 import { EcmsDialogs } from '../../core/ui/dialogs';

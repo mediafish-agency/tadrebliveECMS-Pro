@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { TuiIcon } from '@taiga-ui/core';
 import { TranslocoPipe, provideTranslocoScope } from '@jsverse/transloco';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 
 /**
  * Drag & drop (or click/Enter) file picker.

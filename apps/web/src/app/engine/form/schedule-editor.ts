@@ -5,7 +5,7 @@ import { TuiButton, TuiDataList, TuiDropdown, TuiIcon, TuiLabel, TuiTextfield } 
 import { TuiChevron, TuiSelect } from '@taiga-ui/kit';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { TID, WEEKDAYS_EG_ORDER, WEEKDAY_LABELS, type ScheduleSlot } from '@ecms/shared';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { useLatinDigits } from '../../shared/forms/latin-digits';
 import { nextRowId, normalizeSchedule, reconcileRows, type ScheduleRow } from '../../shared/forms/schedule-slots';
 import { TimeInput } from '../../shared/ui/time-input';

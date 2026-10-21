@@ -4,7 +4,7 @@ import {
 } from '@ecms/shared';
 import { I18nService } from '../i18n/i18n.service';
 import { ltrNumber } from '../i18n/ltr-number';
-import { formatTime12 } from '../../shared/forms/time12';
+import { formatTime12 } from '../format/time12';
 
 /**
  * The one renderer of a notification's text: the bell panel, the /notifications page, the live toast and the desktop

@@ -4,7 +4,7 @@ import { Injector, runInInjectionContext, signal } from '@angular/core';
 import { DEFAULT_USER_SETTINGS, NOTIF_LIMITS, mergeUserSettings, type NavPin, type UserSettings, type UserSettingsPatch } from '@ecms/shared';
 import { AppContext } from '../context/app-context';
 import { Toast } from '../feedback/toast.service';
-import { I18nService } from '../i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { UserPrefs } from '../prefs/user-prefs.service';
 import { NavPins, buildPin, listPinLabel, normalizePinUrl, pinId, truncateLabel } from './nav-pins';
 

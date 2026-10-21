@@ -8,7 +8,7 @@ import { TuiChevron, TuiSegmented, TuiSelect, TuiSwitch, TuiTabs } from '@taiga-
 import {
   ANCHOR_RE, CMS_SLUG_RE, SECTION_BACKGROUNDS, SECTION_SPACINGS, TID, blockWhenHolds, type AnySection, type BlockField, type CmsPageKind, type Lang,
 } from '@ecms/shared';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { LabelPipe } from '../../core/i18n/pipes';
 import { BilingualText } from './bilingual-text';
 import { BlockThumb } from './block-thumb';

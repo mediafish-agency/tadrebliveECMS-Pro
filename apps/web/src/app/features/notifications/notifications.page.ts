@@ -5,7 +5,7 @@ import { TuiButton, TuiCell, TuiHint, TuiIcon, TuiTitle } from '@taiga-ui/core';
 import { TuiAvatar, TuiBadgeNotification, TuiButtonLoading, TuiChip, TuiSegmented, TuiSkeleton } from '@taiga-ui/kit';
 import { NOTIF_CATEGORIES, NOTIF_LIMITS, TID, notifKindDef, type NotifCategory, type NotificationItem } from '@ecms/shared';
 import { Toast } from '../../core/feedback/toast.service';
-import { NotificationText } from '../../core/notifications/notification-text';
+import { NotificationText } from '@ecms/client/notifications/notification-text';
 import { NotificationsStore, type NotifReadChange } from '../../core/notifications/notifications.store';
 import { PageHeader } from '../../core/ui/page-header';
 import { EmptyState } from '../../shared/ui/empty-state';

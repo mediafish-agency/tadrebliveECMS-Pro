@@ -10,11 +10,11 @@ import {
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { merge, type Subscription } from 'rxjs';
 import { OPS_BY_TYPE, RANGE_NAMES, toLatinDigits, type Domain, type FieldDef, type M2O, type ModelDef, type Op } from '@ecms/shared';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { LabelPipe } from '../../core/i18n/pipes';
 import { dialogContext } from '../../core/ui/dialogs';
 import { useLatinDigits } from '../../shared/forms/latin-digits';
-import { TIME24_RE, formatTime12 } from '../../shared/forms/time12';
+import { TIME24_RE, formatTime12 } from '@ecms/client/format/time12';
 import { M2oAutocomplete } from '../../shared/ui/m2o-autocomplete';
 import { TimeInput } from '../../shared/ui/time-input';
 import type { FilterItem } from '../domain/facets';

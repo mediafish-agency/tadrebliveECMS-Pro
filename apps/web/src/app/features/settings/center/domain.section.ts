@@ -6,7 +6,7 @@ import type { ApiError, TenantDomainInfo } from '@ecms/shared';
 import { AppContext } from '../../../core/context/app-context';
 import { ConfirmService } from '../../../core/feedback/confirm.dialog';
 import { Toast } from '../../../core/feedback/toast.service';
-import { I18nService } from '../../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { CopyButton } from '../../../core/ui/copy-button';
 import { DomainList } from '../../../core/ui/domain-list';
 import { SiteCanonicalDomain } from '../../website/canonical-domain';

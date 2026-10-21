@@ -4,7 +4,7 @@ import type { HttpErrorResponse } from '@angular/common/http';
 import type { SaasOrderView } from '@ecms/shared';
 import { ConfirmService } from '../../../core/feedback/confirm.dialog';
 import { Toast } from '../../../core/feedback/toast.service';
-import { I18nService } from '../../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { CartApi } from './cart.api';
 import {
   cartErrorText, checkoutTarget, orderOutcome, resultTarget, subscriptionTarget,

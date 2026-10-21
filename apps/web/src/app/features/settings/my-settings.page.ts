@@ -8,7 +8,7 @@ import { AppContext } from '../../core/context/app-context';
 import { AuthService } from '../../core/auth/auth.service';
 import { Toast } from '../../core/feedback/toast.service';
 import { formState } from '../../core/forms/form-state';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { LoginPipe } from '../../core/i18n/pipes';
 import { PAGE_SIZES, UserPrefs } from '../../core/prefs/user-prefs.service';
 import { PageHeader } from '../../core/ui/page-header';

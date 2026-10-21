@@ -8,7 +8,7 @@ import {
   DEFAULT_QUIZ_SETTINGS, LRN_TID, QUESTION_TYPE_LABELS, REVIEW_MODES, SCORE_POLICIES, type L, type LrnBankDto, type LrnDoc, type LrnQuizDto, type LrnQuizItemDto, type LrnQuizPool,
 } from '@ecms/shared';
 import { Toast } from '../../core/feedback/toast.service';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { EcmsDialogs } from '../../core/ui/dialogs';
 import { PageHeader } from '../../core/ui/page-header';
 import { LrnEditor } from '../../shared/learning-editor/lrn-editor';
