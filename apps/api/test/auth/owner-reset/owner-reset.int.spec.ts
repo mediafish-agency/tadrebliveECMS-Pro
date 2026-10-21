@@ -286,7 +286,7 @@ describe.skipIf(!w.up)('owner password reset', () => {
     setOtpDeliveryModeForTests('off');
     const owner = await request(PHONES.OWNER1);
     const nobody = await request(PHONES.NOBODY);
-    const noRid = (b: Record<string, unknown>) => ({ ...b, details: { ...(b['details'] as object), requestId: null } });
+    const noRid = (b: object) => ({ ...b, details: { ...(b as { details?: object }).details, requestId: null } });
     expect(owner.status).toBe(503);
     expect(nobody.status).toBe(503);
     expect(noRid(owner.body)).toEqual(noRid(nobody.body));

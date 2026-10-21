@@ -96,8 +96,8 @@ describe('the generic list and form with a format', () => {
 
   it('a group\'s header: the grouped field\'s words for its raw key, else the server\'s label', () => {
     const f = service();
-    const store = { meta: () => ({ name: 'widget' }) as ModelDef, groupBy: () => [{ field: 'kind' }, { field: 'size' }] };
-    const row = (key: unknown[], labels: string[]): GroupRow => ({ key, labels, count: 1, sums: {}, domain: [] });
+    const store = { meta: () => ({ name: 'widget' }), groupBy: () => [{ field: 'kind' }, { field: 'size' }] };
+    const row = (key: unknown[], labels: string[]): GroupRow => ({ key, labels, count: 1, sums: {}, domain: [] as unknown as GroupRow['domain'] });
     expect(groupLabelOf(row(['big'], ['big']), store, f)).toBe('كبير');
     expect(groupLabelOf(row(['small'], ['small']), store, f)).toBe('small'); // no words for it
     expect(groupLabelOf(row(['big', 3], ['big', '3']), store, f)).toBe('3'); // the second level has no format

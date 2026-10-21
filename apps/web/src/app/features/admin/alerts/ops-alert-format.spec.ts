@@ -1,3 +1,4 @@
+/// <reference types="node" />
 /**
  * The console's `ops-alert` display format (ops-alert-format.ts, alert-details.ts, dashboard-figures.ts alertSubjectText)
  * read with the real translation files (apps/web/public/i18n/{,platform/}<lang>.json): every kind the API raises has its

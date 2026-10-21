@@ -98,7 +98,9 @@ export class ListTable {
 }
 
 /** A group's header: the server's label, or the words of the grouped field's display format for its raw key. */
-export function groupLabelOf(row: GroupRow, store: Pick<ListStore, 'meta' | 'groupBy'>, formats: DisplayFormats): string {
+export function groupLabelOf(
+  row: GroupRow, store: { meta: () => { name: string } | null; groupBy: () => readonly { field: string }[] }, formats: DisplayFormats,
+): string {
   const level = row.key.length - 1;
   const fmt = formats.text(store.meta()?.name, store.groupBy()[level]?.field);
   const key = row.key[level];
