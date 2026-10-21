@@ -269,3 +269,20 @@ describe.skipIf(!w.up)('PortalAuthConfig.learning', () => {
     expect((await w.call('GET', '/api/portal/auth/config', { center: w.c2 })).text).not.toContain('learning');
   });
 });
+
+describe.skipIf(!w.up)('the security review\'s case (p9-int)', () => {
+  it('parallel guesses of one code count one by one: 15 wrong PINs at once → at most 10 learn_code_invalid, the rest locked; then even the right PIN is locked', async () => {
+    await clearAttempts();
+    const { pin } = (await issue()).body;
+    const answers = await Promise.all(Array.from({ length: 15 }, () => signIn({ code, pin: '000000' }, { ip: freshIp() })));
+    const invalid = answers.filter((r) => r.body.code === 'learn_code_invalid').length;
+    const locked = answers.filter((r) => r.status === 429 && r.body.code === 'learn_code_locked').length;
+    expect(invalid).toBeLessThanOrEqual(10);
+    expect(invalid + locked).toBe(15);
+    expect(locked).toBeGreaterThanOrEqual(5);
+    expect(await signIn({ code, pin }, { ip: freshIp() })).toMatchObject({ status: 429, body: { code: 'learn_code_locked' } });
+    // the staff's reset unlocks it (as before)
+    const fresh = (await issue()).body.pin;
+    expect((await signIn({ code, pin: fresh }, { ip: freshIp() })).status).toBe(200);
+  }, 60_000);
+});

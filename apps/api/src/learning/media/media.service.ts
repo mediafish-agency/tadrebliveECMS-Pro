@@ -270,12 +270,17 @@ export class LearningMediaService {
     }
   }
 
-  /** The upload row of this user's scope, still uploading (404 otherwise). */
+  /**
+   * The upload row of this user's scope, still uploading and not expired (404 otherwise). Past its expiry (24 h) an
+   * upload no longer holds its reservation (storage-quota.ts), so it can never complete either (p9-int, the security
+   * review: completing it then would settle bytes nobody reserved); R44 removes it.
+   */
   private async uploading(id: number): Promise<{ s: AuthorScope; row: ListedRow }> {
     const s = authorScope();
     const row = await loadRow(tdb(), id);
     assertOwnFile(s, row);
     if (row.status !== 'uploading' || !row.srcKey) throw learnError('learn_item_not_found');
+    if (row.uploadExpiresAt && new Date(row.uploadExpiresAt).getTime() <= Date.now()) throw learnError('learn_item_not_found');
     return { s, row };
   }
 

@@ -24,6 +24,9 @@
 		request_body @learnFiles {
 			max_size 50MB
 		}
+		# …and their token is a credential (a PDF link for 5 minutes, an upload PUT for an hour): never in the access log
+		# (p9-int; the API's own request log writes it as :token)
+		log_skip @learnFiles
 		@apiBody not path /api/public/learn-files/*
 		request_body @apiBody {
 			max_size 12MB

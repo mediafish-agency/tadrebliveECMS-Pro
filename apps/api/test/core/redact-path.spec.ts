@@ -8,6 +8,11 @@ import { redactPath } from '../../src/core/http/request-log.js';
 const TOKEN = 'AbCdEfGhIjKlMnOpQrSt_-';
 
 describe('redactPath', () => {
+  it('hides the local learning store\'s file token (Phase 9, p9-int: a PDF link, an upload PUT)', () => {
+    expect(redactPath('/api/public/learn-files/eyJ2IjoxfQ.abc_DEF-123')).toBe('/api/public/learn-files/:token');
+    expect(redactPath('/api/public/learn-files/eyJ2IjoxfQ.abc?x=1')).toBe('/api/public/learn-files/:token?x=1');
+  });
+
   it('hides the token of the web route and of the API', () => {
     expect(redactPath(`/r/${TOKEN}`)).toBe('/r/:token');
     expect(redactPath(`/api/public/receipts/${TOKEN}`)).toBe('/api/public/receipts/:token');

@@ -25,7 +25,7 @@
 import { sql } from 'drizzle-orm';
 import { eq } from 'drizzle-orm';
 import {
-  LEARN_CATALOG_LIMITS, LRN_YOUTUBE_ID_RE, LrnDocSchema, checkLrnDoc, learningAvailableFor, lrnDocsMediaIds, portalAvailableFor,
+  LEARN_CATALOG_LIMITS, LRN_YOUTUBE_ID_RE, LrnDocSchema, cairoToday, checkLrnDoc, learningAvailableFor, lrnDocsMediaIds, portalAvailableFor,
   type L, type LearningPlatformSetting, type LrnDoc, type LrnDocMedia, type PublicLearnCatalog, type PublicLearnCourse,
 } from '@ecms/shared';
 import { accessModeOf } from '../../auth/subscription-access.js';
@@ -86,6 +86,22 @@ interface LessonRow {
   freePreview: boolean;
   youtubeId: string | null;
   body: unknown;
+  unitRelease: unknown;
+  release: unknown;
+}
+
+/**
+ * Is a preview's lesson released today (Cairo)? Its unit's release and its own: `now` / none, or a `date` on or before
+ * today; a `drip` or `session` release depends on the learner — never public (p9-int, the security review: a preview
+ * scheduled for next week was on the site at once while the portal kept it locked).
+ */
+function releasedToday(...releases: unknown[]): boolean {
+  const today = cairoToday();
+  return releases.every((r) => {
+    const x = r && typeof r === 'object' ? (r as { type?: unknown; at?: unknown }) : null;
+    if (!x || x.type === 'now' || x.type === undefined) return true;
+    return x.type === 'date' && typeof x.at === 'string' && x.at.slice(0, 10) <= today;
+  });
 }
 
 const str = (v: unknown, max = 5000): string => (typeof v === 'string' ? v.slice(0, max) : '');
@@ -184,7 +200,7 @@ export async function buildPublicLearn(conn: TenantConn, budgetBytes: number = L
   const lessons = await rows<LessonRow>(conn, sql`
     select l.course_id as "courseId", u.id as "unitId", u.title as "unitTitle", l.id, l.kind, l.title, l.duration_sec as "durationSec",
       l.free_preview as "freePreview", case when l.free_preview and l.kind = 'youtube' then l.youtube_id end as "youtubeId",
-      case when l.free_preview and l.kind = 'text' then l.body end as body
+      case when l.free_preview and l.kind = 'text' then l.body end as body, u.release as "unitRelease", l.release
     from lrn_lessons l join lrn_units u on u.id = l.unit_id
     where l.course_id = any(${`{${ids.join(',')}}`}::int[]) and l.status = 'published'
     order by l.course_id, u.sort, u.id, l.sort, l.id`);
@@ -207,7 +223,7 @@ export async function buildPublicLearn(conn: TenantConn, budgetBytes: number = L
       }
       shown++;
       let preview: number | null = null;
-      if (l.freePreview && previews.length < L.previewsPerCourse) {
+      if (l.freePreview && previews.length < L.previewsPerCourse && releasedToday(l.unitRelease, l.release)) {
         const title = asL(l.title, 200);
         let p: PublicLearnCourse['previews'][number] | null = null;
         if (l.kind === 'youtube' && l.youtubeId && LRN_YOUTUBE_ID_RE.test(l.youtubeId)) p = { kind: 'youtube', title, youtubeId: l.youtubeId };

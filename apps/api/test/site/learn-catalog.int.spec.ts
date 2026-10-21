@@ -195,6 +195,22 @@ describe.skipIf(!env.up)('what the catalog holds (the whitelist)', () => {
     }
   });
 
+  it('a free preview whose lesson or unit is not released yet stays off the site (p9-int, the security review); released, it shows', async () => {
+    const math = courses.math;
+    const u1 = Number(((await q(sql`select unit_id as u from lrn_lessons where course_id = ${math} and title->>'ar' = 'معاينة نصية'`)).rows[0] as { u: number }).u);
+    const previews = async () => (await payload()).learn!.courses.find((x) => x.slug === 'math-online')!.previews.map((p) => p.kind);
+    expect(await previews()).toEqual(['text', 'youtube']);
+    await q(sql`update lrn_units set release = '{"type":"date","at":"2099-01-01"}'::jsonb where id = ${u1}`);
+    expect(await previews()).toEqual([]);
+    expect(JSON.stringify((await payload()).learn)).not.toContain('AAAAAAAAAAA');
+    await q(sql`update lrn_units set release = '{"type":"now"}'::jsonb where id = ${u1}`);
+    await q(sql`update lrn_lessons set release = '{"type":"drip","days":3}'::jsonb where course_id = ${math} and title->>'ar' = 'معاينة يوتيوب'`);
+    expect(await previews()).toEqual(['text']);
+    await q(sql`update lrn_lessons set release = '{"type":"date","at":"2020-01-01"}'::jsonb where course_id = ${math} and title->>'ar' = 'معاينة يوتيوب'`);
+    expect(await previews()).toEqual(['text', 'youtube']);
+    await q(sql`update lrn_lessons set release = '{"type":"now"}'::jsonb where course_id = ${math} and title->>'ar' = 'معاينة يوتيوب'`);
+  });
+
   it('docMedia: the live images shown (the cover, the description\'s), of this center; a deleted one is left out, a dead cover is none', async () => {
     const learn = (await payload()).learn!;
     expect(Object.keys(learn.docMedia).map(Number).sort((a, b) => a - b)).toEqual([img.cover, img.inDoc].sort((a, b) => a - b));

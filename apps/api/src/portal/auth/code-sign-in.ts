@@ -88,17 +88,27 @@ export class PortalCodeSignIn {
     if (!learning || !CODE_SIGN_IN.includes(learning.studentSignIn)) throw learnError('learn_code_off');
     if (await ipCodeLocked(conn, meta.ip, now)) throw learnError('learn_code_locked');
     const hash = codeHash(b.code);
-    const pin = await pinByCode(conn, b.code);
-    const since = pin?.issuedAt ? new Date(pin.issuedAt) : null;
-    if (await codeLockedUntil(conn, hash, since, now)) throw learnError('learn_code_locked');
-    const usable = !!pin && pin.status === 'active' && !!pin.pinHash;
-    // the same scrypt work whether the code has a PIN or not
-    const matches = await verifyPassword(b.pin, usable ? pin.pinHash! : await standInHash());
-    if (!usable || !matches) {
-      await recordAttempt(conn, { kind: 'code_verify', phoneHash: hash, ip: meta.ip, success: false }, now);
-      if (pin?.pinHash) await markPinFailure(conn, pin.studentId, hash, since, now);
-      throw learnError('learn_code_invalid');
-    }
+    // ONE check at a time per code (p9-int, the security review): the lock check, the PIN check and the failure's record
+    // under the code's transaction lock — parallel guesses of one code otherwise all passed the check before any failure
+    // was counted (N guesses a window instead of 10). Other codes never wait.
+    const checked = await runInTx(async (tx): Promise<{ locked: true } | { invalid: true } | { pin: PinRow }> => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`lrn_code:${hash}`}))`);
+      const pin = await pinByCode(tx, b.code);
+      const since = pin?.issuedAt ? new Date(pin.issuedAt) : null;
+      if (await codeLockedUntil(tx, hash, since, now)) return { locked: true };
+      const usable = !!pin && pin.status === 'active' && !!pin.pinHash;
+      // the same scrypt work whether the code has a PIN or not
+      const matches = await verifyPassword(b.pin, usable ? pin.pinHash! : await standInHash());
+      if (!usable || !matches) {
+        await recordAttempt(tx, { kind: 'code_verify', phoneHash: hash, ip: meta.ip, success: false }, now);
+        if (pin?.pinHash) await markPinFailure(tx, pin.studentId, hash, since, now);
+        return { invalid: true };
+      }
+      return { pin };
+    });
+    if ('locked' in checked) throw learnError('learn_code_locked');
+    if ('invalid' in checked) throw learnError('learn_code_invalid');
+    const { pin } = checked;
     const lang = b.lang ?? ctx().lang;
     const result = await runInTx(async (tx) => {
       const settings = await loadPortalSettings(tx);

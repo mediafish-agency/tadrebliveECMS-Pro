@@ -176,6 +176,9 @@ describe.skipIf(!world.up)('uploads: the quota and the rates', () => {
     // past its 24 h the upload stops holding the slot; R44 removes it 2 days after its start (retention.spec: the details)
     await world.db.execute(sql`update lrn_media set upload_expires_at = now() - interval '1 minute' where id = ${b.body.mediaId}`);
     expect((await pdfStart(6 * MB)).status).toBe(200);
+    // …and it can never complete (p9-int, the security review: it would settle bytes nobody reserved any more)
+    expect(await h!.call('POST', `/api/learning/uploads/${b.body.mediaId}/complete`, { token: as(world.users.teacher), body: { parts: [] } }))
+      .toMatchObject({ status: 404, code: 'learn_item_not_found' });
   });
 
   it('≤ 3 open uploads per center (429 learn_uploads_busy); ≤ 30 starts per user an hour (429 learn_upload_rate)', async (t) => {

@@ -11,10 +11,11 @@ const RID_RE = /^[A-Za-z0-9._-]{8,64}$/;
 
 /**
  * Paths that carry a secret in their next segment: a receipt's public link and a student's results link (web route
- * and API), a CMS draft preview (`/__preview/<token>`, the editor's frame and the 24-hour share link), and a center's
- * WhatsApp Business webhook key (`/api/public/wa/hook/<key>`, Phase 5).
+ * and API), a CMS draft preview (`/__preview/<token>`, the editor's frame and the 24-hour share link), a center's
+ * WhatsApp Business webhook key (`/api/public/wa/hook/<key>`, Phase 5), and the local learning store's file tokens
+ * (`/api/public/learn-files/<token>`, Phase 9: a PDF link for 5 minutes, an upload PUT for an hour — p9-int).
  */
-const SECRET_PATHS = /^(\/+[rs]|\/+__preview|\/+api\/+public\/+(?:receipts|results|wa\/+hook))\/+[^/?#]*/i;
+const SECRET_PATHS = /^(\/+[rs]|\/+__preview|\/+api\/+public\/+(?:receipts|results|wa\/+hook|learn-files))\/+[^/?#]*/i;
 /** A signup's public id (`/api/public/signup/<id>/…`): it reads the signup's status, which carries the handoff link. */
 const SIGNUP_ID = /^(\/+api\/+public\/+signup)\/+(?!(?:start|slug)(?:[/?#]|$))[^/?#]+/i;
 /**

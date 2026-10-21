@@ -183,6 +183,8 @@ describe('the snippets', () => {
     expect(bodies).toEqual([['@learnFiles', LRN_UPLOAD_LIMITS.pdfMaxBytes], ['@apiBody', 12_000_000]]);
     expect(api.match(/request_body/g)).toHaveLength(2);
     expect(api).toContain('\t\t@learnFiles path /api/public/learn-files/*\n');
+    // the file tokens are credentials: never in the access log (p9-int)
+    expect(api).toContain('\t\tlog_skip @learnFiles\n');
     expect(api).toContain('\t\t@apiBody not path /api/public/learn-files/*\n');
     expect(LRN_UPLOAD_LIMITS.partBytes).toBeLessThanOrEqual(LRN_UPLOAD_LIMITS.pdfMaxBytes);
     // inside the /api/* handle: no new top-level route (their order keeps /__site first)
