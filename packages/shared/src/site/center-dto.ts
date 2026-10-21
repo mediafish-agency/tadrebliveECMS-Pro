@@ -114,6 +114,8 @@ export interface PublicCatalog {
 export const CENTER_PUBLIC_FORBIDDEN_KEYS = [
   'room', 'roomId', 'rooms', 'phone', 'whatsapp', 'teacherPhone', 'shareType', 'shareValue', 'notes', 'students', 'studentId', 'enrollments',
   'enrolled', 'enrolledCount', 'capacity', 'roster', 'nationalId', 'guardianPhone', 'balance', 'payments', 'searchText',
+  // Phase 9 «التعلّم» (the `learn` catalog): never a question, an answer, an attempt or a learner
+  'questions', 'answer', 'attempts', 'learners',
 ] as const;
 
 /** Every forbidden key found in `value` (dotted paths); [] = safe. Contact phones live under `settings.contact.phones` and are allowed there only. */
@@ -465,9 +467,57 @@ export interface CenterSitePayload {
    * snapshot before Phase 4). Switching the portal on / off queues the center's site refresh (`site_refresh_queue`).
    */
   portalOpen?: boolean;
+  /**
+   * Phase 9 «التعلّم» (p9-0 contract, L-S1 fills it in snapshot.ts / public-learn.ts): the public course catalog of
+   * `/learn` and `/learn/<slug>`. ABSENT while learning is not open for the center or it has no public course, so every
+   * payload before it is byte for byte unchanged (a spec pins it). ≤ LEARN_CATALOG_LIMITS.bytes of the payload.
+   */
+  learn?: PublicLearnCatalog;
 }
 
 export const CENTER_PAYLOAD_VERSION = 1 as const;
+
+/* ------------------------------------------------------------------ «التعلّم»: the public catalog (Phase 9, §9.3) */
+
+/**
+ * The `learn` catalog's budget inside the 512 KB payload: the snapshot builder measures and trims IN THIS ORDER — at
+ * most 60 public courses (the newest first; the rest stay visible in the portal), outlines of at most 120 lessons each
+ * («و{{n}} درسًا آخر»), at most 2 free previews per course, each ≤ 8 KB of JSON — and the publish check reports it.
+ */
+export const LEARN_CATALOG_LIMITS = { bytes: 160 * 1024, courses: 60, lessonsPerCourse: 120, previewsPerCourse: 2, previewBytes: 8 * 1024 } as const;
+
+/**
+ * One public course (`lrn_courses.visibility = 'public'`, published). The WHITELIST: slug, title, summary, the teacher's
+ * public display name (public-catalog.ts's rule), grade, subject, cover media id, counts, durations, outline titles,
+ * free-preview documents, the price text. NEVER a learner count, a student, a quiz, a question, a media path of a
+ * non-preview lesson, a YouTube id of a non-preview lesson.
+ */
+export interface PublicLearnCourse {
+  slug: string;
+  title: L;
+  summary: L;
+  /** the description document (learning/content.ts LrnDoc; math allowed) */
+  description: unknown;
+  teacher: { displayName: L; slug: string | null } | null;
+  grade: { id: number; name: L } | null;
+  subject: { id: number; name: L } | null;
+  coverMediaId: number | null;
+  lessonCount: number;
+  durationSec: number;
+  /** «نص السعر» only when the center typed one */
+  priceText: L | null;
+  outline: { title: L; lessons: { title: L; kind: 'video' | 'youtube' | 'text' | 'pdf' | 'quiz'; durationSec: number | null; preview: number | null }[]; more: number }[];
+  /** free previews (text / YouTube lessons with free_preview), referenced by `outline[].lessons[].preview` = the index */
+  previews: ({ kind: 'text'; title: L; body: unknown } | { kind: 'youtube'; title: L; youtubeId: string })[];
+}
+/** CenterSitePayload.learn */
+export interface PublicLearnCatalog {
+  courses: PublicLearnCourse[];
+  /** courses left out by the budget (still visible in the portal) */
+  more: number;
+  /** a course document has math: the page loads KaTeX's CSS (`needs.math`) */
+  math: boolean;
+}
 
 /* ------------------------------------------------------------------ inquiries (POST API.publicSite.inquiries) */
 

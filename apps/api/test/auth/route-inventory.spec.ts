@@ -162,7 +162,9 @@ describe('route inventory: the portal (Phase 4)', () => {
   const all = apiRoutes();
   const under = (prefix: string) => all.filter((r) => r.path === prefix || r.path.startsWith(`${prefix}/`));
   const auth = under('/api/portal/auth');
-  const session = under('/api/portal').filter((r) => !auth.includes(r));
+  // «التعلّم»'s learner and playback routes (Phase 9) have their own rules below (@AllowReadOnly writes, @PortalPlay)
+  const isLearn = (r: (typeof all)[number]) => r.path === '/api/portal/learn' || r.path.startsWith('/api/portal/learn/') || /^\/api\/portal\/student\/:[^/]+\/learn(?:\/|$)/.test(r.path);
+  const session = under('/api/portal').filter((r) => !auth.includes(r) && !isLearn(r));
   const staff = under('/api/portal-admin');
 
   it('finds the portal\'s routes (sanity)', () => {
@@ -185,7 +187,7 @@ describe('route inventory: the portal (Phase 4)', () => {
   });
 
   it('no portal gate outside those prefixes', () => {
-    expect(all.filter((r) => r.portal && !auth.includes(r) && !session.includes(r) && !staff.includes(r)).map(routeKey)).toEqual([]);
+    expect(all.filter((r) => r.portal && !auth.includes(r) && !session.includes(r) && !staff.includes(r) && !isLearn(r)).map(routeKey)).toEqual([]);
   });
 
   it('only the identity\'s own routes are callable before the privacy notice is accepted', () => {
@@ -237,5 +239,52 @@ describe('route inventory: WhatsApp Business and the inbox (Phase 5)', () => {
       ['GET /api/reminders/delivery', null, null, null],
       ['POST /api/reminders/send', null, null, 'read_only'],
     ]);
+  });
+});
+
+/*
+ * «التعلّم» (Phase 9, p9-0; auth/decorators.ts LEARNING_GATE, PortalPlay, WORKER_GATE). Step 0 holds NO learning route:
+ * these rules bind every route the work packages add (L-Q raises the sanity counts at integration).
+ */
+describe('route inventory: «التعلّم» (Phase 9)', () => {
+  const all = apiRoutes();
+  const under = (prefix: string) => all.filter((r) => r.path === prefix || r.path.startsWith(`${prefix}/`));
+  const staff = under('/api/learning');
+  const play = under('/api/portal/learn/play');
+  const playTicket = play.filter((r) => /\/(?:[^/]+\.m3u8|k\/:[^/]+)$/.test(r.path));
+  const learner = [...under('/api/portal/learn').filter((r) => !playTicket.includes(r)), ...all.filter((r) => /^\/api\/portal\/student\/:[^/]+\/learn(?:\/|$)/.test(r.path))];
+  const worker = under('/api/worker/v1');
+  const STAFF_PERMS = ['learning:teach', 'learning:manage', 'quiz:grade'];
+  /** handler-checked permission (an OR @Can cannot express): «بيانات الدخول إلى التعلّم» = learning:manage or portal:access */
+  const HANDLER_CHECKED = ['POST /api/learning/students/:id/credential', 'DELETE /api/learning/students/:id/credential'];
+  /** staff POSTs that only read (open in read_only); every other staff write is untagged (402 in read_only, D17) */
+  const STAFF_READ_POSTS = ['POST /api/learning/content/check'];
+  const isRead = (r: (typeof all)[number]) => r.method === 'GET' || r.method === 'HEAD';
+
+  it('/api/learning/* is @LearningStaff() + @Can(learning:teach | learning:manage | quiz:grade), center hosts, never public', () => {
+    expect(staff.filter((r) => r.learning !== 'staff' || r.isPublic || r.kind !== 'tenant' || r.portal || r.wa || r.worker
+      || (!HANDLER_CHECKED.includes(routeKey(r)) && !STAFF_PERMS.includes(r.can ?? ''))).map(routeKey)).toEqual([]);
+  });
+
+  it('staff learning writes stay untagged (402 in read_only) except the read-only POSTs; GETs carry no tag', () => {
+    expect(staff.filter((r) => (isRead(r) ? r.access !== null : (STAFF_READ_POSTS.includes(routeKey(r)) ? r.access !== 'read' : r.access !== null))).map(routeKey)).toEqual([]);
+  });
+
+  it('the learner routes are @PortalApi() + @LearningLearner(); their writes @AllowReadOnly() (D17), never a staff permission', () => {
+    expect(learner.filter((r) => r.portal !== 'session' || r.learning !== 'learner' || r.isPublic || r.can || r.kind !== 'tenant'
+      || (isRead(r) ? r.access !== null : r.access !== 'read_only')).map(routeKey)).toEqual([]);
+    // only the identity's own learning routes are callable before the learning privacy addendum
+    expect(learner.filter((r) => r.learningNoticeExempt).map(routeKey).filter((k) => !['GET /api/portal/learn/me', 'POST /api/portal/learn/notice'].includes(k))).toEqual([]);
+  });
+
+  it('playlists and keys are @PortalPlay() (public, portal gate `play`, GET only); nothing else is', () => {
+    expect(playTicket.filter((r) => r.portal !== 'play' || !r.isPublic || r.method !== 'GET' || r.can || r.kind !== 'tenant').map(routeKey)).toEqual([]);
+    expect(all.filter((r) => r.portal === 'play' && !playTicket.includes(r)).map(routeKey)).toEqual([]);
+  });
+
+  it('/api/worker/v1/* is @PlatformApi() @Public() @WorkerApi() (P2); no learning or worker gate anywhere else', () => {
+    expect(worker.filter((r) => !r.worker || !r.isPublic || r.kind !== 'platform' || r.can || r.portal || r.learning).map(routeKey)).toEqual([]);
+    expect(all.filter((r) => r.worker && !worker.includes(r)).map(routeKey)).toEqual([]);
+    expect(all.filter((r) => r.learning && !staff.includes(r) && !learner.includes(r)).map(routeKey)).toEqual([]);
   });
 });

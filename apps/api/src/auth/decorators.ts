@@ -91,7 +91,8 @@ export const BillingAccess = () => SetMetadata(ACCESS_TAG, 'billing' satisfies A
  */
 export const PORTAL_GATE = 'ecms:portal';
 export const PORTAL_NOTICE = 'ecms:portal-notice';
-export type PortalGate = 'public' | 'session' | 'staff';
+/** `play` (Phase 9, P2): `@PortalPlay()` — the playlists and keys of a playback session (see below). */
+export type PortalGate = 'public' | 'session' | 'staff' | 'play';
 
 /** /api/portal/auth/*: public, only while the portal is open for the center. */
 export const PortalPublic = () => applyDecorators(Public(), SetMetadata(PORTAL_GATE, 'public' satisfies PortalGate));
@@ -105,6 +106,14 @@ export const PortalApi = (opts: { notice?: boolean } = {}) =>
     : SetMetadata(PORTAL_GATE, 'session' satisfies PortalGate);
 /** /api/portal-admin/*: staff routes that exist only while the portal is available to the center. */
 export const PortalStaff = () => SetMetadata(PORTAL_GATE, 'staff' satisfies PortalGate);
+/**
+ * Phase 9, P2 (docs/PHASE9-LMS-PLAN.md §4.5; INERT in P1: no route carries it): GET /api/portal/learn/play/:sid/{master,
+ * <rendition>}.m3u8 and …/k/:group — the portal OPEN, then a valid ticket `t` (HMAC of the session, the path kind and the
+ * group) checked by L-V1's PORTAL_PLAY_VERIFIER (portal/contracts.ts; without it every call is 404 learn_not_found). A
+ * bearer token is OPTIONAL (an iPhone's native HLS cannot send one); when present it must be the session's identity.
+ * Implies @Public() (JwtAuthGuard skips it).
+ */
+export const PortalPlay = () => applyDecorators(Public(), SetMetadata(PORTAL_GATE, 'play' satisfies PortalGate));
 
 /*
  * «واتساب للأعمال» and «المحادثات» (Phase 5, wa-0; docs/CONTRACTS.md «Phase 5 — step 0 wa-0»). One metadata key, read by
@@ -134,3 +143,36 @@ export const ChatApi = () => SetMetadata(WA_GATE, 'chat' satisfies WaGate);
 export const WaDisconnect = () => SetMetadata(WA_GATE, 'disconnect' satisfies WaGate);
 /** DELETE /api/chat/conversations/:id: available, the inbox on or off (see above). */
 export const ChatErase = () => SetMetadata(WA_GATE, 'erase' satisfies WaGate);
+
+/*
+ * «التعلّم» (Phase 9, p9-0; docs/CONTRACTS.md «Phase 9 — step 0»). One metadata key, read by the global
+ * LearningGateGuard (learning/learning-gate.guard.ts, right after WaGateGuard):
+ *   staff    @LearningStaff()    /api/learning/*: staff routes (the staff token and @Can as on every route) that exist
+ *                                only while the platform made learning AVAILABLE to the center (platform setting
+ *                                `learning`), else 404 `learn_disabled`;
+ *   learner  @LearningLearner()  /api/portal/learn/* and /api/portal/student/:id/learn/*: together with @PortalApi() —
+ *                                learning OPEN for the center (available + lrn_settings.enabled; the portal's own gate
+ *                                ran first), else 404 `learn_disabled`; then — unless @LearningLearner({notice: false})
+ *                                — the identity accepted the current LEARNING_PRIVACY_NOTICE, else 403
+ *                                `learn_notice_required`. Learner WRITES are also @AllowReadOnly() (D17).
+ * The route inventory (test/auth/route-inventory.spec.ts) checks every route under those prefixes carries its gate.
+ */
+export const LEARNING_GATE = 'ecms:learning';
+export const LEARNING_NOTICE = 'ecms:learning-notice';
+export type LearningGate = 'staff' | 'learner';
+/** /api/learning/*: only while the platform made learning available to the center. */
+export const LearningStaff = () => SetMetadata(LEARNING_GATE, 'staff' satisfies LearningGate);
+/** The learner routes (with @PortalApi()): learning open + the learning privacy addendum (`notice: false`: me, notice). */
+export const LearningLearner = (opts: { notice?: boolean } = {}) =>
+  opts.notice === false
+    ? applyDecorators(SetMetadata(LEARNING_GATE, 'learner' satisfies LearningGate), SetMetadata(LEARNING_NOTICE, false))
+    : SetMetadata(LEARNING_GATE, 'learner' satisfies LearningGate);
+
+/**
+ * Phase 9, P2 (INERT in P1): the transcoding worker's routes /api/worker/v1/* — always with @PlatformApi() (the console
+ * host only) and @Public() (no staff token). The global WorkerAuthGuard (learning/worker-auth.guard.ts) checks the
+ * bearer against LEARN_WORKER_TOKEN_SHA256 (401 worker_unauthorized; refused outright while it is unset), the optional
+ * LEARN_WORKER_ALLOWED_IPS, and `X-ECMS-Worker: <id>/<semver>` (426 worker_protocol for another major).
+ */
+export const WORKER_GATE = 'ecms:worker';
+export const WorkerApi = () => SetMetadata(WORKER_GATE, true);

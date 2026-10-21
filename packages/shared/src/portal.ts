@@ -238,6 +238,19 @@ export interface PortalAuthConfig {
   privacyNoticeVersion: number;
   /** API.portal.auth.manifest (the per-center web manifest for «إضافة إلى الشاشة الرئيسية») */
   manifestUrl: string;
+  /**
+   * Phase 9 «التعلّم» (L-A2 fills it): how students may sign in themselves — `studentPhone` = their own mobile number
+   * through the code above (a learning-scoped link even while `allowStudents` is off), `code` = «الدخول بكود الطالب»
+   * (code + PIN). ABSENT while learning is not open for the center, so the answer's bytes are exactly the ones before
+   * Phase 9 (a spec pins it).
+   */
+  learning?: PortalAuthLearning;
+}
+
+/** PortalAuthConfig.learning (Phase 9). */
+export interface PortalAuthLearning {
+  studentPhone: boolean;
+  code: boolean;
 }
 
 /**
@@ -312,6 +325,36 @@ export interface PortalSessionDto {
 /** How a phone reaches a student (never which phone: the user's own is the only one they see, masked). */
 export const PORTAL_LINK_KINDS = ['guardian', 'student', 'contact'] as const;
 export type PortalLinkKind = (typeof PORTAL_LINK_KINDS)[number];
+/**
+ * Phase 9: how an identity reaches a student it may STUDY — a phone's PortalLinkKind, or `code` (a center-issued code
+ * identity's own student). `code` only ever studies, so the follow scope (PortalChild.via) never holds it.
+ */
+export type PortalStudyVia = PortalLinkKind | 'code';
+
+/** `portal_identities.kind` (Phase 9, D4): a verified phone, or a center-issued student code + PIN. */
+export const PORTAL_IDENTITY_KINDS = ['phone', 'code'] as const;
+export type PortalIdentityKind = (typeof PORTAL_IDENTITY_KINDS)[number];
+
+/**
+ * The two scopes of a link (Phase 9, docs/PHASE9-LMS-PLAN.md §3.3, D5) — PortalAccessResolver.linksFor (L-A2):
+ *   via        follow (progress, results: every existing portal route)         study (lessons, playback, quizzes)
+ *   guardian   yes (while allow_guardians)                                      only with lrn_settings.guardians_can_study
+ *   contact    yes                                                              only with guardians_can_study
+ *   student    only while allow_students                                        while allow_students OR student_sign_in ∈ {phone, phone_code}
+ *   code       no                                                               while student_sign_in ∈ {code, phone_code}
+ * The portal's `allowed_statuses` applies to the follow scope and learning's (`lrn_settings.allowed_statuses`) to the
+ * study scope, on every via; `portal_blocks` (keyed by phone) to every phone via. While learning is not OPEN for the center, `study` is false everywhere (nothing changes before Phase 9).
+ * ctx().portal: `studentIds` = the follow scope (every existing route unchanged), `learnerIds` = the study scope; the
+ * guard answers 401 portal_no_access only when BOTH are empty.
+ */
+export interface PortalLinkScopes {
+  follow: boolean;
+  study: boolean;
+}
+export interface PortalLink extends PortalLinkScopes {
+  studentId: number;
+  via: PortalStudyVia;
+}
 
 /** One student card on `/portal` (the child switcher). Names and grade in the request language. */
 export interface PortalChild {
@@ -462,6 +505,9 @@ export interface PortalReceiptRow {
  */
 export const PORTAL_ROUTE_KEYS = [
   'children', 'overview', 'attendance', 'marks', 'results', 'exams', 'schedule', 'lms', 'balance', 'receipts',
+  // Phase 9 «التعلّم»: one row per course view, lesson view, playback start, attempt start and submit, summary view —
+  // never per beat, key, playlist or autosave
+  'learn',
 ] as const;
 export type PortalRouteKey = (typeof PORTAL_ROUTE_KEYS)[number];
 

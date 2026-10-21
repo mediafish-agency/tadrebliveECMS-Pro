@@ -19,6 +19,15 @@ export const SITE_PATHS = [
   '/news', '/news/*', '/p/*', '/robots.txt', '/sitemap.xml',
 ] as const;
 
+/**
+ * Phase 9 «التعلّم» (docs/PHASE9-LMS-PLAN.md §9.3): the public catalog `/learn` and `/learn/<slug>` (English under
+ * `/en/*` already). Step 0 keeps them OUT of SITE_PATHS: L-X (Caddy's `@centerSite` matcher, whose spec pins equality
+ * with SITE_PATHS) and L-S1 (ecms-site's handler: `/learn*` of a payload WITHOUT `learn` answers the SPA's index.html
+ * bytes, fail-open — exactly what Caddy serves there today) add `...LEARN_SITE_PATHS` to SITE_PATHS in ONE integration
+ * commit. The staff route `/learning` never collides (`/learn/*` needs the slash, and SITE_PATHS never prefix-match).
+ */
+export const LEARN_SITE_PATHS = ['/learn', '/learn/*'] as const;
+
 /** Platform host: always the SPA's index.html (Angular routes these). `/downloads` is the exact path only. */
 export const SPA_ROOT_PATHS = ['/admin', '/admin/*', '/signup', '/signup/*', '/subscription', '/download', '/downloads'] as const;
 

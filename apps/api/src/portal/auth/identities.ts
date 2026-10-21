@@ -14,7 +14,8 @@ import { portalError } from '../portal-http.js';
 
 export interface PortalIdentityRow {
   id: number;
-  phoneE164: string;
+  /** null = a center-issued code identity (Phase 9, kind `code`) */
+  phoneE164: string | null;
   status: 'active' | 'disabled';
   tokenVersion: number;
   acceptedNoticeVersion: number | null;
@@ -58,7 +59,8 @@ export async function acceptPrivacyNotice(conn: TenantConn, identityId: number, 
 /** PortalMe of an identity that sees `studentCount` students now. */
 export function portalMe(i: Pick<PortalIdentityRow, 'phoneE164' | 'lang' | 'acceptedNoticeVersion'>, studentCount: number): PortalMe {
   return {
-    phoneMasked: maskPortalPhone(i.phoneE164),
+    // a code identity (Phase 9, L-A2) has no phone
+    phoneMasked: i.phoneE164 ? maskPortalPhone(i.phoneE164) : '',
     lang: i.lang,
     notice: { required: PORTAL_PRIVACY_NOTICE.version, accepted: i.acceptedNoticeVersion },
     studentCount,

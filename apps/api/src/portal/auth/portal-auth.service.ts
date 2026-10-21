@@ -17,7 +17,7 @@
 import { type HttpException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import {
-  PORTAL_LIMITS, PORTAL_LINK_TOKEN_RE, type Lang, type OtpPrefer, type PlatformSettings, type PortalAuthResponse, type PortalOtpRequestResponse,
+  PORTAL_LIMITS, PORTAL_LINK_TOKEN_RE, type Lang, type OtpPrefer, type PlatformSettings, type PortalAuthResponse, type PortalLinkKind, type PortalOtpRequestResponse,
 } from '@ecms/shared';
 import { sql } from 'drizzle-orm';
 import { RefreshTokens, hashToken, isStaleFamily, newFamilyId, type IssuedToken, type SessionMeta } from '../../auth/refresh-tokens.js';
@@ -189,7 +189,8 @@ export class PortalAuthService {
         await rt.revokeFamily(r.familyId);
         return { refused: sessionEnded('refresh_invalid') };
       }
-      const ids = await this.studentIds(tx, identity.phoneE164, settings);
+      // a code identity (Phase 9, no phone) reaches no student here until L-A2's scopes: the session ends as before
+      const ids = identity.phoneE164 ? await this.studentIds(tx, identity.phoneE164, settings) : [];
       if (!ids.length) {
         // the phone no longer sees any student (corrected on the record, blocked…): the device's session ends
         await rt.revokeFamily(r.familyId);
@@ -219,7 +220,7 @@ export class PortalAuthService {
     return resolver ? resolver.studentIdsFor(conn, phoneE164, settings) : [];
   }
 
-  async links(conn: TenantConn, phoneE164: string, settings: PortalSettingsRow): Promise<{ studentId: number; via: 'guardian' | 'student' | 'contact' }[]> {
+  async links(conn: TenantConn, phoneE164: string, settings: PortalSettingsRow): Promise<{ studentId: number; via: PortalLinkKind }[]> {
     const resolver = this.resolver();
     return resolver ? resolver.linksFor(conn, phoneE164, settings) : [];
   }

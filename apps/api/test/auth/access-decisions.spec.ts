@@ -150,6 +150,8 @@ const routes = apiRoutes();
 /** Routes the gate looks at: center (or any) host, signed in staff (a portal session route is the portal gate's). */
 const gated = routes.filter((r) => r.kind !== 'platform' && !r.isPublic && r.portal !== 'session');
 const isRead = (r: ScannedRoute): boolean => r.method === 'GET' || r.method === 'HEAD';
+/** «التعلّم»'s staff routes (Phase 9): their access tags are route-inventory.spec.ts «التعلّم»'s rule. */
+const isLearningStaff = (r: ScannedRoute): boolean => r.path === '/api/learning' || r.path.startsWith('/api/learning/');
 /** The paths whose tags belong to other work packages (auth: p2-0 / A4; subscription: B1 / B3). */
 const othersOwn = (r: ScannedRoute): boolean => r.path.startsWith('/api/auth/') || r.path === '/api/subscription' || r.path.startsWith('/api/subscription/');
 
@@ -160,7 +162,9 @@ describe('access decisions («اشتراك المركز»)', () => {
   });
 
   it('every non-GET center route is tagged or listed as a write refused in read_only', () => {
-    const undecided = gated.filter((r) => !isRead(r) && !r.access && !(routeKey(r) in WRITES_REFUSED_IN_READ_ONLY) && !NOT_CENTER_ROUTES.has(routeKey(r)));
+    // «التعلّم»'s staff writes (Phase 9, /api/learning/*) are decided by their prefix — untagged = refused in read_only
+    // (D17: new content waits for the subscription) — and checked by route-inventory.spec.ts «التعلّم»
+    const undecided = gated.filter((r) => !isRead(r) && !r.access && !(routeKey(r) in WRITES_REFUSED_IN_READ_ONLY) && !NOT_CENTER_ROUTES.has(routeKey(r)) && !isLearningStaff(r));
     expect(undecided.map((r) => `${routeKey(r)}  ${r.handler}`)).toEqual([]);
   });
 
@@ -174,7 +178,7 @@ describe('access decisions («اشتراك المركز»)', () => {
   });
 
   it('@ReadOnlySafe and @AllowReadOnly sit exactly where decided (outside the auth and subscription routes)', () => {
-    const tagged = (tag: string) => gated.filter((r) => r.access === tag && !othersOwn(r)).map(routeKey).sort();
+    const tagged = (tag: string) => gated.filter((r) => r.access === tag && !othersOwn(r) && !isLearningStaff(r)).map(routeKey).sort();
     expect(tagged('read')).toEqual([...READ_ONLY_SAFE].sort());
     expect(tagged('read_only')).toEqual([...ALLOW_READ_ONLY].sort());
   });

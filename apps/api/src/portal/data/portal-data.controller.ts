@@ -41,6 +41,8 @@ const PageSchema = z.coerce.number().int().min(1).max(100_000).default(1);
 const SECTION_OF: Record<PortalRouteKey, PortalSection | 'money' | null> = {
   children: null, overview: null, attendance: 'attendance', marks: 'marks', results: 'results', exams: 'exams', schedule: 'schedule',
   lms: 'lms', balance: 'money', receipts: 'money',
+  // Phase 9: «التعلّم»'s access-log key (its routes are L-A4's learner controller, not this one)
+  learn: null,
 };
 
 function sectionOn(p: PortalPrincipal, key: PortalRouteKey): boolean {
@@ -59,7 +61,8 @@ export class PortalDataController {
   children(): Promise<PortalChildrenResponse> {
     const p = currentPortal();
     return runInTx(async (tx) => {
-      const links = (await this.resolver.linksFor(tx, p.phoneE164, p.settings)).filter((l) => p.studentIds.includes(l.studentId));
+      // a code identity (Phase 9: no phone) follows nobody
+      const links = (p.phoneE164 ? await this.resolver.linksFor(tx, p.phoneE164, p.settings) : []).filter((l) => p.studentIds.includes(l.studentId));
       const out = await childrenOf(this.scope(tx, p), links);
       await logPortalAccess(tx, p.identityId, null, 'children');
       return out;
@@ -69,7 +72,7 @@ export class PortalDataController {
   @Get('student/:id/overview')
   overview(@Param('id', ParseIntPipe) id: number): Promise<PortalOverview> {
     return this.read(id, 'overview', async (s, p, tx) => {
-      const link = (await this.resolver.linksFor(tx, p.phoneE164, p.settings)).find((l) => l.studentId === id);
+      const link = (p.phoneE164 ? await this.resolver.linksFor(tx, p.phoneE164, p.settings) : []).find((l) => l.studentId === id);
       if (!link) throw portalError('portal_student_not_found');
       return overviewOf(s, link);
     });

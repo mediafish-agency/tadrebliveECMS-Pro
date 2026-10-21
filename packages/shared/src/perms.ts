@@ -56,6 +56,15 @@ export const SPECIAL_PERMS: Record<string, L> = {
   'whatsapp:manage': { ar: 'إدارة واتساب للأعمال', en: 'Manage WhatsApp Business' },
   'chat:read': { ar: 'عرض محادثات واتساب', en: 'Read WhatsApp conversations' },
   'chat:reply': { ar: 'الرد على محادثات واتساب', en: 'Reply to WhatsApp conversations' },
+  /**
+   * «التعلّم» (Phase 9, learning/perms.ts LEARNING_PERMS; the roles editor lists them only while the platform made learning
+   * available to the center): `learning:manage` = every course, the settings, grants, the students' PINs, devices and
+   * protection alerts (never a teacher-limited user: canManageLearning); `learning:teach` = authoring courses, lessons,
+   * banks and quizzes (a teacher-limited user only their own); `quiz:grade` = attempts and grading (scoped likewise).
+   */
+  'learning:manage': { ar: 'إدارة التعلّم', en: 'Manage learning' },
+  'learning:teach': { ar: 'إعداد المقررات والاختبارات الإلكترونية', en: 'Author courses and online quizzes' },
+  'quiz:grade': { ar: 'تصحيح الاختبارات الإلكترونية', en: 'Grade online quizzes' },
 };
 
 export const perm = (model: string, action: CrudAction | string): string => `${model}:${action}`;
@@ -173,7 +182,7 @@ export const SEEDED_ROLES: RoleSeed[] = [
   { key: 'owner', nameAr: 'المالك', nameEn: 'Owner', permissions: ['*'] },
   {
     key: 'admin', nameAr: 'مدير المركز', nameEn: 'Administrator',
-    permissions: Object.keys(MODELS).flatMap((m) => CRUD_ACTIONS.map((a) => perm(m, a))).concat(['attendance:mark', 'payment:collect', 'payment:void', 'payment:refund', 'settings:center', 'users:manage', 'report:finance', 'reminder:send', 'announcement:send', 'lms:manage', 'lms:sync', 'exam:mark', 'result:send', 'kiosk:checkin', 'site:edit', 'site:publish', 'portal:manage', 'portal:access', 'whatsapp:manage', 'chat:read', 'chat:reply']),
+    permissions: Object.keys(MODELS).flatMap((m) => CRUD_ACTIONS.map((a) => perm(m, a))).concat(['attendance:mark', 'payment:collect', 'payment:void', 'payment:refund', 'settings:center', 'users:manage', 'report:finance', 'reminder:send', 'announcement:send', 'lms:manage', 'lms:sync', 'exam:mark', 'result:send', 'kiosk:checkin', 'site:edit', 'site:publish', 'portal:manage', 'portal:access', 'whatsapp:manage', 'chat:read', 'chat:reply', 'learning:manage', 'learning:teach', 'quiz:grade']),
   },
   {
     key: 'secretary', nameAr: 'السكرتير', nameEn: 'Secretary',
@@ -207,11 +216,14 @@ export const SEEDED_ROLES: RoleSeed[] = [
     permissions: [
       ...readAll(['student', 'group', 'enrollment', 'session', 'attendance', 'saved-filter']), 'attendance:mark', 'attendance:update', 'session:update', 'saved-filter:create', 'saved-filter:delete',
       'exam:read', 'exam:create', 'exam:update', 'exam:delete', 'exam-result:read', 'exam:mark', 'result:send',
+      // «التعلّم» (Phase 9): their own courses and quizzes (tenant migration 0017 grants existing centers)
+      'learning:teach', 'quiz:grade',
     ],
   },
   {
     key: 'assistant', nameAr: 'المساعد', nameEn: 'Assistant',
-    permissions: [...readAll(['student', 'group', 'enrollment', 'session', 'attendance', 'saved-filter']), 'attendance:mark', 'saved-filter:create', 'exam:read', 'exam-result:read', 'exam:mark'],
+    // «التعلّم» (Phase 9): quiz:grade (tenant migration 0017 grants existing centers)
+    permissions: [...readAll(['student', 'group', 'enrollment', 'session', 'attendance', 'saved-filter']), 'attendance:mark', 'saved-filter:create', 'exam:read', 'exam-result:read', 'exam:mark', 'quiz:grade'],
   },
   /**
    * The self check-in device «جهاز الحضور الذاتي» (tenant migration 0011 adds it to existing centers; a custom role

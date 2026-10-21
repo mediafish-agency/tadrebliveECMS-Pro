@@ -14,7 +14,11 @@
  *           → ctx().portal (PortalPrincipal);
  *           ctx().user stays unset, so no staff check ever passes on a portal request;
  *   staff   (@PortalStaff, /api/portal-admin/*)   the platform made the portal AVAILABLE to the center, else 404
- *           `portal_disabled` (the staff token and @Can are checked as on every staff route).
+ *           `portal_disabled` (the staff token and @Can are checked as on every staff route);
+ *   play    (@PortalPlay, Phase 9 P2: /api/portal/learn/play/:sid/{*.m3u8,k/:g})  OPEN, then L-V1's PORTAL_PLAY_VERIFIER
+ *           (the ticket and the live session; a bearer is optional) — none (P1) or false → 404 learn_not_found.
+ * Phase 9 (p9-0): a code identity (no phone) follows nobody here; `learnerIds` (the study scope) is L-A2's hunk — empty
+ * until then — and the guard answers portal_no_access only when both scopes are empty.
  * The resolver is A7's provider, found lazily (ModuleRef, not strict); without one, nobody sees anything.
  */
 import { type CanActivate, type ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
@@ -26,7 +30,8 @@ import { PORTAL_GATE, PORTAL_NOTICE, type PortalGate } from '../auth/decorators.
 import { bearerToken } from '../auth/guards/jwt-auth.guard.js';
 import { ctx } from '../core/tenancy/tenant-context.js';
 import { portalIdentities } from '../db/tenant.schema.js';
-import { PORTAL_ACCESS_RESOLVER, type PortalAccessResolver } from './contracts.js';
+import { learnError } from '../learning/learning-http.js';
+import { PORTAL_ACCESS_RESOLVER, PORTAL_PLAY_VERIFIER, type PortalAccessResolver, type PortalPlayVerifier } from './contracts.js';
 import { portalError } from './portal-http.js';
 import { portalState } from './portal-state.js';
 import { PortalTokens } from './portal-token.js';
@@ -34,6 +39,7 @@ import { PortalTokens } from './portal-token.js';
 @Injectable()
 export class PortalAuthGuard implements CanActivate {
   private resolver: PortalAccessResolver | null | undefined;
+  private playVerifier: PortalPlayVerifier | null | undefined;
 
   constructor(private readonly reflector: Reflector, private readonly tokens: PortalTokens, private readonly moduleRef: ModuleRef) {}
 
@@ -52,6 +58,12 @@ export class PortalAuthGuard implements CanActivate {
     }
     if (!state.open || !state.settings) throw portalError('portal_disabled');
     if (gate === 'public') return true;
+    if (gate === 'play') {
+      // Phase 9, P2 (@PortalPlay: playlists and keys): L-V1's verifier decides; none (P1) = nothing is served
+      const verifier = this.portalPlayVerifier();
+      if (!verifier || !(await verifier.verify(context.switchToHttp().getRequest<Request>()))) throw learnError('learn_not_found');
+      return true;
+    }
 
     const token = bearerToken(context.switchToHttp().getRequest<Request>());
     if (!token) throw new UnauthorizedException({ code: 'unauthenticated' });
@@ -60,8 +72,8 @@ export class PortalAuthGuard implements CanActivate {
     // one round trip: the identity and whether the token's device family still has a live refresh row
     // (portal_sessions_family_idx; the same rule as RefreshStore.familyHasLiveSession, bound to this identity)
     const [identity] = await db.select({
-      id: portalIdentities.id, phoneE164: portalIdentities.phoneE164, status: portalIdentities.status, tokenVersion: portalIdentities.tokenVersion,
-      acceptedNoticeVersion: portalIdentities.acceptedNoticeVersion,
+      id: portalIdentities.id, phoneE164: portalIdentities.phoneE164, kind: portalIdentities.kind, status: portalIdentities.status, tokenVersion: portalIdentities.tokenVersion,
+      acceptedNoticeVersion: portalIdentities.acceptedNoticeVersion, learningNoticeVersion: portalIdentities.learningNoticeVersion,
       // (spelled out: drizzle leaves the columns of a one-table select unqualified, which a subquery would misread)
       familyLive: sql<boolean>`exists (select 1 from portal_sessions ps where ps.family_id = ${claims.familyId}
         and ps.identity_id = ${claims.identityId} and ps.revoked_at is null and ps.expires_at > ${now.toISOString()}::timestamptz)`,
@@ -70,15 +82,29 @@ export class PortalAuthGuard implements CanActivate {
     if (identity.status !== 'active') throw portalError('portal_revoked');
     if (identity.tokenVersion !== claims.tokenVersion || !identity.familyLive) throw new UnauthorizedException({ code: 'token_revoked' });
     const resolver = this.accessResolver();
-    const studentIds = resolver ? await resolver.studentIdsFor(db, identity.phoneE164, state.settings) : [];
-    if (!studentIds.length) throw portalError('portal_no_access');
+    // a code identity (Phase 9: no phone) follows nobody; its study scope is L-A2's (learnerIds, empty until then)
+    const studentIds = resolver && identity.phoneE164 ? await resolver.studentIdsFor(db, identity.phoneE164, state.settings) : [];
+    const learnerIds: number[] = [];
+    if (!studentIds.length && !learnerIds.length) throw portalError('portal_no_access');
     const noticeExempt = this.reflector.getAllAndOverride<boolean | undefined>(PORTAL_NOTICE, targets) === false;
     if (!noticeExempt && identity.acceptedNoticeVersion !== PORTAL_PRIVACY_NOTICE.version) throw portalError('portal_notice_required');
     c.portal = {
-      identityId: identity.id, phoneE164: identity.phoneE164, tokenVersion: identity.tokenVersion, familyId: claims.familyId,
-      acceptedNoticeVersion: identity.acceptedNoticeVersion, studentIds, settings: state.settings,
+      identityId: identity.id, phoneE164: identity.phoneE164, identityKind: identity.kind, tokenVersion: identity.tokenVersion, familyId: claims.familyId,
+      acceptedNoticeVersion: identity.acceptedNoticeVersion, learningNoticeVersion: identity.learningNoticeVersion, studentIds, learnerIds,
+      settings: state.settings,
     };
     return true;
+  }
+
+  private portalPlayVerifier(): PortalPlayVerifier | null {
+    if (this.playVerifier === undefined) {
+      try {
+        this.playVerifier = this.moduleRef.get<PortalPlayVerifier>(PORTAL_PLAY_VERIFIER, { strict: false });
+      } catch {
+        this.playVerifier = null;
+      }
+    }
+    return this.playVerifier;
   }
 
   private accessResolver(): PortalAccessResolver | null {

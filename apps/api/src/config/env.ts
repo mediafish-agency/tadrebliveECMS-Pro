@@ -163,6 +163,31 @@ const EnvSchema = z.object({
    * it is set.
    */
   CMS_SEED_MEDIA_DIR: optionalText,
+
+  /* ---- Phase 9 «التعلّم» (docs/PHASE9-LMS-PLAN.md §5.2, §4.6, D8, D13); every key optional: without them the
+   * deployment behaves as before. P1 uses only the bucket for PDFs (locally MEDIA_STORAGE=local keeps them on disk);
+   * the worker keys and LEARN_CDN_BASE are P2's (protected video), inert in P1. */
+  /** the DEDICATED learning bucket (never the backups' / media bucket): the Spaces endpoint, e.g. https://fra1.digitaloceanspaces.com */
+  LEARN_S3_ENDPOINT: optionalText.refine((v) => v === undefined || /^https?:\/\/[^\s/]+\/?$/.test(v), 'LEARN_S3_ENDPOINT must be an http(s) origin'),
+  LEARN_S3_REGION: optionalText.refine((v) => v === undefined || /^[a-z0-9-]{2,32}$/.test(v), 'LEARN_S3_REGION: lowercase letters, digits and -'),
+  LEARN_S3_BUCKET: optionalText.refine((v) => v === undefined || /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(v), 'LEARN_S3_BUCKET is not a bucket name'),
+  /** a key with read / write / delete on that bucket only (scripts/ops/learning-bucket.mjs) */
+  LEARN_S3_KEY: optionalText,
+  LEARN_S3_SECRET: optionalText,
+  /** the learning bucket's CDN origin (P2: encrypted segments and posters), e.g. https://<bucket>.fra1.cdn.digitaloceanspaces.com */
+  LEARN_CDN_BASE: optionalText.refine((v) => v === undefined || /^https?:\/\/[^\s/]+\/?$/.test(v), 'LEARN_CDN_BASE must be an http(s) origin (no path)'),
+  /** P2: the transcoding worker's token(s), as sha256 hex, comma-separated for rotation (the token itself lives only in transcode.env) */
+  LEARN_WORKER_TOKEN_SHA256: optionalText.refine(
+    (v) => v === undefined || v.split(',').map((s) => s.trim()).filter(Boolean).every((s) => /^[0-9a-f]{64}$/.test(s)),
+    'LEARN_WORKER_TOKEN_SHA256: comma-separated sha256 hex digests',
+  ),
+  /** P2: the worker's allowed source addresses (comma-separated IPs; unset = any, the token still required) */
+  LEARN_WORKER_ALLOWED_IPS: optionalText.refine(
+    (v) => v === undefined || v.split(',').map((s) => s.trim()).filter(Boolean).every((s) => /^[0-9a-f:.]{2,45}$/i.test(s)),
+    'LEARN_WORKER_ALLOWED_IPS: comma-separated IP addresses',
+  ),
+  /** P3: the lowest Phase 8 app version that may play app-only lessons (semver) */
+  LEARN_APP_MIN_VERSION: optionalText.refine((v) => v === undefined || /^\d+\.\d+\.\d+$/.test(v), 'LEARN_APP_MIN_VERSION like 1.4.0'),
 }).superRefine((e, ctx) => {
   if (e.NODE_ENV === 'production' && !e.LMS_API_URL.startsWith('https://')) {
     ctx.addIssue({ code: 'custom', path: ['LMS_API_URL'], message: 'LMS_API_URL must be https in production' });
@@ -204,8 +229,16 @@ const EnvSchema = z.object({
   if (!!e.MEDIA_S3_KEY !== !!e.MEDIA_S3_SECRET) {
     ctx.addIssue({ code: 'custom', path: [e.MEDIA_S3_KEY ? 'MEDIA_S3_SECRET' : 'MEDIA_S3_KEY'], message: 'MEDIA_S3_KEY and MEDIA_S3_SECRET go together' });
   }
+  // Phase 9: the learning bucket goes all together (endpoint, region, bucket, key, secret) or not at all
+  const learnBucket = ['LEARN_S3_ENDPOINT', 'LEARN_S3_REGION', 'LEARN_S3_BUCKET', 'LEARN_S3_KEY', 'LEARN_S3_SECRET'] as const;
+  if (learnBucket.some((k) => e[k]) && !learnBucket.every((k) => e[k])) {
+    for (const key of learnBucket) if (!e[key]) ctx.addIssue({ code: 'custom', path: [key], message: `the learning bucket needs every LEARN_S3_* key (${key} is missing)` });
+  }
+  if (e.LEARN_S3_BUCKET && e.MEDIA_S3_BUCKET && e.LEARN_S3_BUCKET === e.MEDIA_S3_BUCKET) {
+    ctx.addIssue({ code: 'custom', path: ['LEARN_S3_BUCKET'], message: 'LEARN_S3_BUCKET must be a dedicated bucket, not MEDIA_S3_BUCKET (D8)' });
+  }
   if (e.NODE_ENV === 'production') {
-    for (const key of ['MEDIA_S3_ENDPOINT', 'MEDIA_CDN_BASE', 'WA_GRAPH_URL', 'GA4_MP_URL', 'TIKTOK_EVENTS_URL'] as const) {
+    for (const key of ['MEDIA_S3_ENDPOINT', 'MEDIA_CDN_BASE', 'WA_GRAPH_URL', 'GA4_MP_URL', 'TIKTOK_EVENTS_URL', 'LEARN_S3_ENDPOINT', 'LEARN_CDN_BASE'] as const) {
       const v = e[key];
       if (v && !v.startsWith('https://')) ctx.addIssue({ code: 'custom', path: [key], message: `${key} must be https in production` });
     }

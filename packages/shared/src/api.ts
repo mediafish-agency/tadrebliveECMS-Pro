@@ -1,5 +1,6 @@
 import type { PortalAuthConfig, PortalBootFlags } from './portal.js';
 import type { WaBootFlags, WaMessageStatus } from './whatsapp.js';
+import type { LearningBootFlags } from './learning/availability.js';
 import type { L, Lang } from './i18n.js';
 import type { M2O } from './model.js';
 import type { ScheduleSlot } from './eg/calendar.js';
@@ -69,6 +70,14 @@ export interface BootResponse {
    * `paused`, `chat` and the send mode of each kind (`api` / `link`).
    */
   whatsapp?: WaBootFlags;
+  /**
+   * Center hosts (Phase 9, learning/availability.ts): «التعلّم» — ABSENT while the platform has not made it available
+   * (platform setting `learning`, default no center): the answer is then byte for byte the one before Phase 9 and the
+   * staff app shows nothing of it (no menu entry, no permissions in the roles editor, no student tab). Present:
+   * `available` (true), `video` (protected video, P2), `app` (the learner area is open: the portal's «التعلّم» and
+   * Phase 8's app `learn` tab).
+   */
+  learning?: LearningBootFlags;
   /**
    * Phase 5 (Spaces + CDN): the media CDN origin while MEDIA_STORAGE=spaces (`MEDIA_CDN_BASE`); stored `/files/…` paths
    * are shown through it (cms.ts mediaHref). Absent with local storage: paths stay same-origin, as before.

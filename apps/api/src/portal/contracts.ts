@@ -8,6 +8,7 @@
  *  - PortalSettingsRow = portal_settings (portal-state.ts loads it with the platform's availability).
  */
 import { UnauthorizedException } from '@nestjs/common';
+import type { PortalIdentityKind, PortalLinkKind } from '@ecms/shared';
 import type { portalSettings } from '../db/tenant.schema.js';
 import type { TenantConn } from '../db/types.js';
 import { ctx } from '../core/tenancy/tenant-context.js';
@@ -17,15 +18,31 @@ export type PortalSettingsRow = typeof portalSettings.$inferSelect;
 /** The signed-in phone of a portal request (PortalAuthGuard). */
 export interface PortalPrincipal {
   identityId: number;
-  /** E.164; never logged, never returned (PortalMe has it masked) */
-  phoneE164: string;
+  /**
+   * E.164; never logged, never returned (PortalMe has it masked). Phase 9: null for a center-issued code identity
+   * (`identityKind = 'code'`).
+   */
+  phoneE164: string | null;
+  /** Phase 9 (p9-0): `phone` or `code` (portal_identities.kind) */
+  identityKind: PortalIdentityKind;
   tokenVersion: number;
   /** the refresh family of this device (the access token's `fam` claim): «الأجهزة» marks it `current` */
   familyId: string;
   /** PORTAL_PRIVACY_NOTICE version this identity accepted (null = never) */
   acceptedNoticeVersion: number | null;
-  /** the students this phone sees NOW (the resolver's answer for this request; never cached across requests) */
+  /** Phase 9: LEARNING_PRIVACY_NOTICE version this identity accepted (null = never); LearningGateGuard checks it */
+  learningNoticeVersion: number | null;
+  /**
+   * the students this identity FOLLOWS now (the resolver's answer for this request; never cached across requests): every
+   * existing portal route reads only this
+   */
   studentIds: number[];
+  /**
+   * Phase 9 (p9-0 contract; L-A2 fills it, L-A4 / L-Q1 read it): the students this identity may STUDY now (lessons,
+   * playback, quizzes) — portal.ts PortalLinkScopes. Empty while learning is not open for the center (and, until L-A2
+   * lands, always). The guard answers 401 portal_no_access only when studentIds AND learnerIds are empty.
+   */
+  learnerIds: number[];
   /** the center's portal settings as read for this request */
   settings: PortalSettingsRow;
 }
@@ -40,9 +57,19 @@ export interface PortalPrincipal {
  */
 export interface PortalAccessResolver {
   studentIdsFor(conn: TenantConn, phoneE164: string, settings: PortalSettingsRow): Promise<number[]>;
-  linksFor(conn: TenantConn, phoneE164: string, settings: PortalSettingsRow): Promise<{ studentId: number; via: 'guardian' | 'student' | 'contact' }[]>;
+  linksFor(conn: TenantConn, phoneE164: string, settings: PortalSettingsRow): Promise<{ studentId: number; via: PortalLinkKind }[]>;
 }
 export const PORTAL_ACCESS_RESOLVER = Symbol('PORTAL_ACCESS_RESOLVER');
+
+/**
+ * Phase 9, P2 (p9-0 contract; L-V1 provides it in learning/video/**; INERT in P1): the check of a `@PortalPlay()` request
+ * (playlists and keys) after the portal is found OPEN — the ticket `t`, the live session, and, when a bearer is sent,
+ * that it is the session's identity. `false` (or no provider) = 404 learn_not_found. Found lazily (ModuleRef, not strict).
+ */
+export interface PortalPlayVerifier {
+  verify(req: import('express').Request): Promise<boolean>;
+}
+export const PORTAL_PLAY_VERIFIER = Symbol('PORTAL_PLAY_VERIFIER');
 
 /** The portal principal of the current request; 401 outside a @PortalApi() route. */
 export function currentPortal(): PortalPrincipal {

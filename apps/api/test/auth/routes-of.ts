@@ -7,7 +7,10 @@ import 'reflect-metadata';
 import { RequestMethod } from '@nestjs/common';
 import { METHOD_METADATA, MODULE_METADATA, PATH_METADATA } from '@nestjs/common/constants.js';
 import { AppModule } from '../../src/app.module.js';
-import { ACCESS_TAG, IS_PUBLIC, PERMISSION, PORTAL_GATE, PORTAL_NOTICE, ROUTE_KIND, SITE_SAFE, WA_GATE, type AccessTag, type PortalGate, type WaGate } from '../../src/auth/decorators.js';
+import {
+  ACCESS_TAG, IS_PUBLIC, LEARNING_GATE, LEARNING_NOTICE, PERMISSION, PORTAL_GATE, PORTAL_NOTICE, ROUTE_KIND, SITE_SAFE, WA_GATE, WORKER_GATE, type AccessTag,
+  type LearningGate, type PortalGate, type WaGate,
+} from '../../src/auth/decorators.js';
 import type { RouteKind } from '../../src/core/tenancy/host.js';
 
 type Ctor = abstract new (...args: never[]) => unknown;
@@ -27,6 +30,12 @@ export interface ScannedRoute {
   portalNoticeExempt: boolean;
   /** the WhatsApp gate (Phase 5): manage | chat, null elsewhere */
   wa: WaGate | null;
+  /** the learning gate (Phase 9): staff | learner, null elsewhere */
+  learning: LearningGate | null;
+  /** @LearningLearner({notice: false}): callable before the learning privacy addendum is accepted */
+  learningNoticeExempt: boolean;
+  /** @WorkerApi() (Phase 9, P2) */
+  worker: boolean;
   handler: string;
 }
 
@@ -90,6 +99,9 @@ function routesOf(cls: Ctor): ScannedRoute[] {
           portal: meta<PortalGate>(PORTAL_GATE, fn, cls) ?? null,
           portalNoticeExempt: meta<boolean>(PORTAL_NOTICE, fn, cls) === false,
           wa: meta<WaGate>(WA_GATE, fn, cls) ?? null,
+          learning: meta<LearningGate>(LEARNING_GATE, fn, cls) ?? null,
+          learningNoticeExempt: meta<boolean>(LEARNING_NOTICE, fn, cls) === false,
+          worker: meta<boolean>(WORKER_GATE, fn, cls) === true,
           handler: `${cls.name}.${name}`,
         });
       }

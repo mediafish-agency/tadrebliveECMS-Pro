@@ -59,12 +59,14 @@ describe.skipIf(!up)('platform migration 0014_owner_password_reset (integration)
   };
   const purposeCheck = async () =>
     (await q<{ def: string }>(`select pg_get_constraintdef(oid) as def from pg_constraint where conname = 'otp_challenges_purpose_chk'`))[0]?.def ?? '';
+  // the tables of LATER migrations (0015_learning, Phase 9) are left out: `migrateDb` applies them too
+  const LATER = `'learning_jobs', 'learning_usage_daily'`;
   const shape = async () => ({
     cons: await q(`select conrelid::regclass::text as t, conname, pg_get_constraintdef(oid) as def from pg_constraint
-      where connamespace = 'public'::regnamespace order by 1, 2`),
-    idx: await q(`select tablename, indexname, indexdef from pg_indexes where schemaname = 'public' order by 1, 2`),
+      where connamespace = 'public'::regnamespace and conrelid::regclass::text not in (${LATER}) order by 1, 2`),
+    idx: await q(`select tablename, indexname, indexdef from pg_indexes where schemaname = 'public' and tablename not in (${LATER}) order by 1, 2`),
     cols: await q(`select table_name, column_name, data_type, is_nullable, column_default from information_schema.columns
-      where table_schema = 'public' order by 1, 2`),
+      where table_schema = 'public' and table_name not in (${LATER}) order by 1, 2`),
   });
   const challenge = (purpose: string, tenantId: number | null) =>
     q(`insert into otp_challenges (purpose, tenant_id, phone_hash, code_hmac, expires_at, send_count) values ($1, $2, 'ph', 'hm', now() + interval '5 minutes', 1)`, [purpose, tenantId]);

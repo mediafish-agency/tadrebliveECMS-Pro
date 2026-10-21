@@ -287,7 +287,11 @@ describe.skipIf(!world.up)('the portal gate: sessions and the two-way token isol
     const probe = await call('GET', '/api/portal/probe', { token });
     expect(probe.status).toBe(200);
     expect(probe.json).toEqual({
-      portal: { identityId: world.identityId, phoneE164: PHONE, tokenVersion: 0, familyId: identityFamily, acceptedNoticeVersion: PORTAL_PRIVACY_NOTICE.version, studentIds: [world.studentId] },
+      portal: {
+        identityId: world.identityId, phoneE164: PHONE, tokenVersion: 0, familyId: identityFamily, acceptedNoticeVersion: PORTAL_PRIVACY_NOTICE.version, studentIds: [world.studentId],
+        // Phase 9 (p9-0): the identity's kind, the learning addendum, the study scope (empty until L-A2)
+        identityKind: 'phone', learningNoticeVersion: null, learnerIds: [],
+      },
       user: null,
     });
     identityFamily = 'fam-2.v0';

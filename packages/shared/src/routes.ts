@@ -252,6 +252,8 @@ export const API = {
     delivery: '/api/reminders/delivery',
     // the WhatsApp Business settings / templates (WA_PATHS in whatsapp.ts) and the inbox (CHAT_PATHS in chat.ts) are NOT
     // here: this object is in the staff app's initial bundle, those routes are used by lazy screens only
+    // (likewise «التعلّم», Phase 9: LEARNING_PATHS / LEARN_PATHS / LEARN_SIGN_IN_PATHS / WORKER_PATHS /
+    // LEARNING_PLATFORM_PATHS in learning/routes.ts)
   },
   platform: {
     tenants: '/api/platform/tenants',

@@ -16,6 +16,12 @@ import {
   type SiteInquiryKind, type SiteInquiryStatus, type SiteThemeChoice, type SiteThemeKey, type StoredRefundBreakdown, type StudentBalance,
   WA_LIMITS, type WaMediaStatus, type WaMessageKind, type WaMessageSource, type WaMessageStatus, type WaOutboxStatus, type WaPauseReason,
   type WaQuality, type WaTemplateCategory, type WaTemplateKind, type WaTemplateStatus,
+  ATTEMPT_STATUSES, LRN_ACCESS_KINDS, LRN_MEDIA_FAILURES, LRN_MEDIA_KINDS, LRN_MEDIA_STATUSES, LRN_PLAY_CLIENTS, LRN_PLAY_END_REASONS,
+  LRN_SECURITY_EVENT_KINDS, QUESTION_TYPES, type AttemptLayoutItem, type AttemptStatus, type LrnAccessKind, type LrnAccessScope, type LrnCourseSettings,
+  type LrnCourseStatus, type LrnDoc, type LrnLessonKind, type LrnLessonStatus, type LrnMediaFailure, type LrnMediaKind, type LrnMediaStatus,
+  type LrnPlayClient, type LrnPlayEndReason, type LrnProtection, type LrnQuestionChoice, type LrnQuizPool, type LrnRelease, type LrnSecurityEventKind,
+  type LrnStudentSignIn, type LrnStudentStatus, type LrnVideoManifest, type LrnVisibility, type LrnWatermarkSettings, type QuestionAnswer,
+  type QuestionResponse, type QuestionScoring, type QuestionStatus, type QuestionType, type QuizSettings, type QuizStatus,
 } from '@ecms/shared';
 import {
   bigint, boolean, check, customType, date, index, integer, jsonb, numeric, pgTable, primaryKey, smallint, text, time, timestamp, uniqueIndex, uuid,
@@ -1119,10 +1125,21 @@ export const portalSettings = pgTable('portal_settings', {
   check('portal_settings_notice_chk', sql`not ${t.enabled} or ${t.processorNoticeVersion} is not null`),
 ]);
 
-/** A verified phone that signed in (created at its first successful login). `token_version` + 1 ends every session. */
+/**
+ * A verified phone that signed in (created at its first successful login). `token_version` + 1 ends every session.
+ * Phase 9 (0017, D4): or a center-issued student CODE (`kind = 'code'`: `phone_e164` null, `student_id` its student,
+ * the PIN in lrn_student_pins) — the previous release resolves a null phone to no student (401 portal_no_access).
+ */
 export const portalIdentities = pgTable('portal_identities', {
   id: id(),
-  phoneE164: text('phone_e164').notNull().unique(),
+  phoneE164: text('phone_e164').unique(),
+  /** Phase 9: `phone` (every row before 0017) or `code` */
+  kind: text().$type<'phone' | 'code'>().notNull().default('phone'),
+  /** Phase 9: a code identity's own student (null for phones); deleted with the student */
+  studentId: integer().references(() => students.id, { onDelete: 'cascade' }),
+  /** Phase 9: LEARNING_PRIVACY_NOTICE.version accepted, and when (§10.1) */
+  learningNoticeVersion: integer(),
+  learningNoticeAt: ts(),
   status: text().$type<'active' | 'disabled'>().notNull().default('active'),
   tokenVersion: integer().notNull().default(0),
   /** PORTAL_PRIVACY_NOTICE.version accepted at login, and when */
@@ -1133,7 +1150,9 @@ export const portalIdentities = pgTable('portal_identities', {
   createdAt: ts().notNull().defaultNow(),
   updatedAt: ts().notNull().defaultNow(),
 }, (t) => [
-  check('portal_identities_phone_chk', sql.raw(`"portal_identities"."phone_e164" ${PORTAL_PHONE_CHECK}`)),
+  check('portal_identities_phone_chk', sql.raw(`"portal_identities"."phone_e164" is null or "portal_identities"."phone_e164" ${PORTAL_PHONE_CHECK}`)),
+  check('portal_identities_kind_chk', sql`(${t.kind} = 'phone' and ${t.phoneE164} is not null and ${t.studentId} is null) or (${t.kind} = 'code' and ${t.phoneE164} is null and ${t.studentId} is not null)`),
+  uniqueIndex('portal_identities_code_student_uq').on(t.studentId).where(sql`${t.kind} = 'code'`),
   check('portal_identities_status_chk', sql`${t.status} in ('active','disabled')`),
   check('portal_identities_lang_chk', sql`${t.lang} is null or ${t.lang} in ('ar','en')`),
 ]);
@@ -1218,13 +1237,14 @@ export const portalAccessLog = pgTable('portal_access_log', {
  */
 export const portalAuthAttempts = pgTable('portal_auth_attempts', {
   id: bigint({ mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
-  kind: text().$type<'otp_request' | 'otp_verify' | 'link'>().notNull(),
+  /** Phase 9: `code_verify` = a student code + PIN sign-in (the code's HMAC in phone_hash, domain "code:") */
+  kind: text().$type<'otp_request' | 'otp_verify' | 'link' | 'code_verify'>().notNull(),
   phoneHash: text(),
   ipHash: text(),
   success: boolean().notNull(),
   at: ts().notNull().defaultNow(),
 }, (t) => [
-  check('portal_auth_attempts_kind_chk', sql`${t.kind} in ('otp_request','otp_verify','link')`),
+  check('portal_auth_attempts_kind_chk', sql`${t.kind} in ('otp_request','otp_verify','link','code_verify')`),
   index('portal_auth_attempts_phone_idx').on(t.phoneHash, sql`${t.at} desc`),
   index('portal_auth_attempts_ip_idx').on(t.ipHash, sql`${t.at} desc`),
 ]);
@@ -1500,3 +1520,491 @@ export const waOptouts = pgTable('wa_optouts', {
   check('wa_optouts_phone_chk', sql.raw(`"wa_optouts"."phone_e164" ${WA_PHONE_CHECK}`)),
   check('wa_optouts_source_chk', sql`${t.source} in ('keyword','staff')`),
 ]);
+
+/* ------------------------------------------------------------------ «التعلّم», the native LMS (Phase 9, 0017_learning) */
+/*
+ * docs/PHASE9-LMS-PLAN.md §2.1–§2.2 (contracts @ecms/shared learning/**, p9-0). NEW TABLES `lrn_*` (the namespace
+ * `learning`: `lms_*` is the external tadreb.live integration) plus the portal identity's code kind. Texts are `L` jsonb,
+ * content documents LrnDoc jsonb (validated by the API, never HTML). `created_by` / `updated_by` / `*_by` are plain user
+ * ids (the `std` convention: no foreign key to users). The access functions `ecms_course_access(student, on)` and
+ * `ecms_course_learners(course, on)`, the immutability triggers and the trigram index on lrn_questions.search_text are in
+ * the migration only (SQL; not modelled here). The previous release never reads a `lrn_*` table.
+ */
+const lrnIn = (col: string, values: readonly string[]) => sql.raw(`${col} in (${values.map((v) => `'${v}'`).join(',')})`);
+/** int4multirange (PostgreSQL 14+): the seconds watched, as ranges; node-pg reads it as its text form `{[0,30),[60,90)}` */
+const int4multirange = customType<{ data: string; driverData: string }>({ dataType: () => 'int4multirange' });
+const lrnNow = sql`(now() at time zone 'Africa/Cairo')::date`;
+
+/** The center's learning settings (singleton id = 1, inserted by the migration: OFF). */
+export const lrnSettings = pgTable('lrn_settings', {
+  id: smallint().primaryKey().default(1),
+  /** «تفعيل التعلّم»: needs the owner's processor addendum (lrn_settings_notice_chk); the platform's availability and the open portal come first */
+  enabled: boolean().notNull().default(false),
+  studentSignIn: text().$type<LrnStudentSignIn>().notNull().default('phone_code'),
+  guardiansCanStudy: boolean().notNull().default(false),
+  allowedStatuses: text().array().$type<LrnStudentStatus[]>().notNull().default(sql`'{active}'::text[]`),
+  deviceLimit: smallint().notNull().default(2),
+  concurrentStreams: smallint().notNull().default(1),
+  watermark: jsonb().$type<LrnWatermarkSettings>().notNull().default(jsonDefault({ fields: ['first_name', 'code', 'session', 'time'], opacity: 0.18 })),
+  keepSourceDays: smallint().notNull().default(30),
+  nativeHls: boolean().notNull().default(true),
+  resultsToExams: boolean().notNull().default(true),
+  completionPct: smallint().notNull().default(90),
+  /** LEARNING_PROCESSOR_NOTICE.version the OWNER accepted, when, who */
+  processorNoticeVersion: integer(),
+  processorNoticeAcceptedAt: ts(),
+  processorNoticeAcceptedBy: integer(),
+  updatedAt: ts().notNull().defaultNow(),
+  updatedBy: integer(),
+}, (t) => [
+  check('lrn_settings_singleton', sql`${t.id} = 1`),
+  check('lrn_settings_sign_in_chk', lrnIn('"lrn_settings"."student_sign_in"', ['off', 'phone', 'code', 'phone_code'])),
+  check('lrn_settings_statuses_chk', sql`${t.allowedStatuses} <@ array['active','suspended','graduated','withdrawn']::text[] and cardinality(${t.allowedStatuses}) >= 1`),
+  check('lrn_settings_devices_chk', sql`${t.deviceLimit} between 1 and 5`),
+  check('lrn_settings_streams_chk', sql`${t.concurrentStreams} between 1 and 2`),
+  check('lrn_settings_keep_chk', sql`${t.keepSourceDays} between 0 and 365`),
+  check('lrn_settings_completion_chk', sql`${t.completionPct} between 50 and 100`),
+  check('lrn_settings_notice_chk', sql`not ${t.enabled} or ${t.processorNoticeVersion} is not null`),
+]);
+
+/** «ملفات التعلّم»: videos (P2), PDFs and images. Quota: reserved at upload start, stored at completion (D10). */
+export const lrnMedia = pgTable('lrn_media', {
+  id: id(),
+  kind: text().$type<LrnMediaKind>().notNull(),
+  status: text().$type<LrnMediaStatus>().notNull().default('uploading'),
+  title: text().notNull().default(''),
+  mime: text(),
+  ownerTeacherId: integer().references(() => teachers.id, { onDelete: 'set null' }),
+  /** the source in the learning bucket (src/… or doc/…); never in a DTO */
+  srcKey: text(),
+  srcBytes: bigint({ mode: 'number' }),
+  srcSha256: text(),
+  /** the S3 multipart upload id while uploading */
+  uploadId: text(),
+  uploadExpiresAt: ts(),
+  /** video sources: deleted by the daily pass after keep_source_days (R34) */
+  srcDeleteAfter: ts(),
+  reservedBytes: bigint({ mode: 'number' }).notNull().default(0),
+  storedBytes: bigint({ mode: 'number' }).notNull().default(0),
+  durationMs: integer(),
+  width: integer(),
+  height: integer(),
+  /** video (P2): `lrn/v/<32 hex>/a<attempt>` (public-read, encrypted, unguessable) */
+  cdnPrefix: text(),
+  manifest: jsonb().$type<LrnVideoManifest>(),
+  keyGroups: integer(),
+  attempt: smallint().notNull().default(0),
+  posterPath: text(),
+  failure: text().$type<LrnMediaFailure>(),
+  /** image: the original's sha256 (content-addressed like site_media) and its public variants */
+  sha256: text(),
+  variants: jsonb().$type<{ w: number; h?: number; path: string; bytes: number; sha256: string }[]>(),
+  readyAt: ts(),
+  deletedAt: ts(),
+  ...std,
+}, (t) => [
+  check('lrn_media_kind_chk', lrnIn('"lrn_media"."kind"', LRN_MEDIA_KINDS)),
+  check('lrn_media_status_chk', lrnIn('"lrn_media"."status"', LRN_MEDIA_STATUSES)),
+  check('lrn_media_failure_chk', sql`${t.failure} is null or ${lrnIn('"lrn_media"."failure"', LRN_MEDIA_FAILURES)}`),
+  check('lrn_media_bytes_chk', sql`${t.storedBytes} >= 0 and ${t.reservedBytes} >= 0`),
+  uniqueIndex('lrn_media_cdn_prefix_uq').on(t.cdnPrefix),
+  uniqueIndex('lrn_media_image_sha_uq').on(t.sha256).where(sql`${t.kind} = 'image' and ${t.deletedAt} is null`),
+  index('lrn_media_status_idx').on(t.status),
+  index('lrn_media_kind_idx').on(t.kind, t.deletedAt),
+]);
+
+/** «المقرر»: a course. teacher_id null = a center-wide course (learning:manage only). */
+export const lrnCourses = pgTable('lrn_courses', {
+  id: id(),
+  slug: text().notNull().unique(),
+  title: lJson().notNull(),
+  summary: lJson().notNull().default(emptyLJson),
+  description: jsonb().$type<LrnDoc>(),
+  coverMediaId: integer().references(() => lrnMedia.id, { onDelete: 'set null' }),
+  teacherId: integer().references(() => teachers.id, { onDelete: 'restrict' }),
+  subjectId: integer().references(() => subjects.id, { onDelete: 'set null' }),
+  gradeId: integer().references(() => grades.id, { onDelete: 'set null' }),
+  status: text().$type<LrnCourseStatus>().notNull().default('draft'),
+  visibility: text().$type<LrnVisibility>().notNull().default('public'),
+  settings: jsonb().$type<LrnCourseSettings>().notNull().default(jsonDefault({ sequential: false, completionPct: null, priceText: null })),
+  sort: integer().notNull().default(0),
+  publishedAt: ts(),
+  rowVersion: integer().notNull().default(1),
+  ...std,
+}, (t) => [
+  check('lrn_courses_slug_chk', sql`${t.slug} ~ '^[a-z0-9]+(-[a-z0-9]+)*$' and char_length(${t.slug}) <= 60`),
+  check('lrn_courses_status_chk', lrnIn('"lrn_courses"."status"', ['draft', 'published', 'archived'])),
+  check('lrn_courses_visibility_chk', lrnIn('"lrn_courses"."visibility"', ['public', 'portal', 'hidden'])),
+  check('lrn_courses_texts_chk', sql`char_length(${t.title}->>'ar') <= 200 and char_length(coalesce(${t.title}->>'en','')) <= 200 and char_length(coalesce(${t.summary}->>'ar','')) <= 300 and char_length(coalesce(${t.summary}->>'en','')) <= 300`),
+  index('lrn_courses_teacher_idx').on(t.teacherId),
+  index('lrn_courses_status_idx').on(t.status, t.sort),
+]);
+
+/** «الوحدة» */
+export const lrnUnits = pgTable('lrn_units', {
+  id: id(),
+  courseId: integer().notNull().references(() => lrnCourses.id, { onDelete: 'cascade' }),
+  title: lJson().notNull(),
+  sort: integer().notNull().default(0),
+  release: jsonb().$type<LrnRelease>().notNull().default(jsonDefault({ type: 'now' })),
+  ...std,
+}, (t) => [index('lrn_units_course_idx').on(t.courseId, t.sort)]);
+
+/** «بنك الأسئلة»: a teacher's bank (`shared`: other teachers may draw from it). */
+export const lrnBanks = pgTable('lrn_banks', {
+  id: id(),
+  title: lJson().notNull(),
+  teacherId: integer().references(() => teachers.id, { onDelete: 'set null' }),
+  subjectId: integer().references(() => subjects.id, { onDelete: 'set null' }),
+  gradeId: integer().references(() => grades.id, { onDelete: 'set null' }),
+  shared: boolean().notNull().default(false),
+  archivedAt: ts(),
+  ...std,
+}, (t) => [index('lrn_banks_teacher_idx').on(t.teacherId)]);
+
+/** A question: a stable id; every edit is a new immutable version (current_version_id → the latest, deferred FK). */
+export const lrnQuestions = pgTable('lrn_questions', {
+  id: id(),
+  bankId: integer().notNull().references(() => lrnBanks.id, { onDelete: 'restrict' }),
+  currentVersionId: integer(),
+  type: text().$type<QuestionType>().notNull(),
+  gradeId: integer().references(() => grades.id, { onDelete: 'set null' }),
+  subjectId: integer().references(() => subjects.id, { onDelete: 'set null' }),
+  unitLabel: text(),
+  lessonLabel: text(),
+  tags: text().array().notNull().default(sql`'{}'::text[]`),
+  difficulty: smallint(),
+  status: text().$type<QuestionStatus>().notNull().default('draft'),
+  /** the normalized Arabic of the stem and choices (eg/arabic.ts), formulas' LaTeX kept */
+  searchText: text().notNull().default(''),
+  /** the bank's teacher (the record rule) */
+  teacherId: integer(),
+  ...std,
+}, (t) => [
+  check('lrn_questions_type_chk', lrnIn('"lrn_questions"."type"', QUESTION_TYPES)),
+  check('lrn_questions_status_chk', lrnIn('"lrn_questions"."status"', ['draft', 'active', 'retired'])),
+  check('lrn_questions_difficulty_chk', sql`${t.difficulty} is null or ${t.difficulty} between 1 and 5`),
+  check('lrn_questions_labels_chk', sql`char_length(coalesce(${t.unitLabel},'')) <= 120 and char_length(coalesce(${t.lessonLabel},'')) <= 120 and cardinality(${t.tags}) <= 20`),
+  index('lrn_questions_bank_idx').on(t.bankId, t.status),
+  index('lrn_questions_tags_idx').using('gin', t.tags),
+]);
+
+/** One immutable version of a question (trigger lrn_qv_immutable). Choice ids are stable across versions (regrade). */
+export const lrnQuestionVersions = pgTable('lrn_question_versions', {
+  id: id(),
+  questionId: integer().notNull().references(() => lrnQuestions.id, { onDelete: 'cascade' }),
+  versionNo: integer().notNull(),
+  stem: jsonb().$type<LrnDoc>().notNull(),
+  choices: jsonb().$type<LrnQuestionChoice[]>().notNull().default(sql`'[]'::jsonb`),
+  answer: jsonb().$type<QuestionAnswer>().notNull(),
+  explanation: jsonb().$type<LrnDoc>(),
+  points: numeric({ precision: 6, scale: 2, mode: 'number' }).notNull().default(1),
+  scoring: jsonb().$type<QuestionScoring>().notNull().default(jsonDefault({ mode: 'all_or_nothing' })),
+  /** sha256 of the canonical JSON (duplicates, «لم يتغير شيء») */
+  hash: text().notNull(),
+  createdAt: ts().notNull().defaultNow(),
+  createdBy: integer(),
+}, (t) => [
+  uniqueIndex('lrn_question_versions_no_uq').on(t.questionId, t.versionNo),
+  check('lrn_question_versions_points_chk', sql`${t.points} > 0 and ${t.points} <= 100`),
+]);
+
+/** «الاختبار الإلكتروني». teacher_id null = center-wide (learning:manage). publication_id = the live publication. */
+export const lrnQuizzes = pgTable('lrn_quizzes', {
+  id: id(),
+  courseId: integer().references(() => lrnCourses.id, { onDelete: 'set null' }),
+  teacherId: integer().references(() => teachers.id, { onDelete: 'set null' }),
+  title: lJson().notNull(),
+  instructions: jsonb().$type<LrnDoc>(),
+  status: text().$type<QuizStatus>().notNull().default('draft'),
+  settings: jsonb().$type<Partial<QuizSettings>>().notNull().default(sql`'{}'::jsonb`),
+  publicationId: integer().references((): AnyPgColumn => lrnQuizPublications.id, { onDelete: 'set null' }),
+  rowVersion: integer().notNull().default(1),
+  ...std,
+}, (t) => [
+  check('lrn_quizzes_status_chk', lrnIn('"lrn_quizzes"."status"', ['draft', 'published', 'closed', 'archived'])),
+  index('lrn_quizzes_course_idx').on(t.courseId),
+  index('lrn_quizzes_teacher_idx').on(t.teacherId),
+]);
+
+/** A quiz's items: a fixed question (pinned to its current version at publish) or a pool. */
+export const lrnQuizItems = pgTable('lrn_quiz_items', {
+  id: id(),
+  quizId: integer().notNull().references(() => lrnQuizzes.id, { onDelete: 'cascade' }),
+  sort: integer().notNull().default(0),
+  kind: text().$type<'question' | 'pool'>().notNull(),
+  questionId: integer().references(() => lrnQuestions.id, { onDelete: 'restrict' }),
+  pool: jsonb().$type<LrnQuizPool>(),
+  /** the item's points (null = the version's) */
+  points: numeric({ precision: 6, scale: 2, mode: 'number' }),
+}, (t) => [
+  check('lrn_quiz_items_kind_chk', sql`(${t.kind} = 'question' and ${t.questionId} is not null and ${t.pool} is null) or (${t.kind} = 'pool' and ${t.questionId} is null and ${t.pool} is not null and jsonb_typeof(${t.pool}->'count') = 'number' and (${t.pool}->>'count')::numeric between 1 and 100)`),
+  check('lrn_quiz_items_points_chk', sql`${t.points} is null or (${t.points} > 0 and ${t.points} <= 100)`),
+  index('lrn_quiz_items_quiz_idx').on(t.quizId, t.sort),
+]);
+
+/** A frozen publication of a quiz (immutable, trigger lrn_qp_immutable): items → version ids, pools → candidate version ids. */
+export const lrnQuizPublications = pgTable('lrn_quiz_publications', {
+  id: id(),
+  quizId: integer().notNull().references(() => lrnQuizzes.id, { onDelete: 'cascade' }),
+  versionNo: integer().notNull(),
+  items: jsonb().$type<({ kind: 'question'; qv: number; points: number } | { kind: 'pool'; candidates: number[]; count: number; points: number | null })[]>().notNull(),
+  totalPoints: numeric({ precision: 7, scale: 2, mode: 'number' }).notNull(),
+  settings: jsonb().$type<QuizSettings>().notNull(),
+  publishedAt: ts().notNull().defaultNow(),
+  publishedBy: integer(),
+}, (t) => [uniqueIndex('lrn_quiz_publications_no_uq').on(t.quizId, t.versionNo)]);
+
+/** «الدرس». Kind-specific columns; the presence checks hold once published (a draft video lesson waits for its upload). */
+export const lrnLessons = pgTable('lrn_lessons', {
+  id: id(),
+  /** denormalized for the scope checks */
+  courseId: integer().notNull().references(() => lrnCourses.id, { onDelete: 'cascade' }),
+  unitId: integer().notNull().references(() => lrnUnits.id, { onDelete: 'cascade' }),
+  kind: text().$type<LrnLessonKind>().notNull(),
+  title: lJson().notNull(),
+  /** a text lesson's body, or another kind's notes (LrnDoc ≤ 64 KB) */
+  body: jsonb().$type<LrnDoc>(),
+  mediaId: integer().references(() => lrnMedia.id, { onDelete: 'restrict' }),
+  youtubeId: text(),
+  quizId: integer().references(() => lrnQuizzes.id, { onDelete: 'restrict' }),
+  durationSec: integer(),
+  freePreview: boolean().notNull().default(false),
+  protection: text().$type<LrnProtection>().notNull().default('standard'),
+  allowDownload: boolean().notNull().default(false),
+  maxViews: smallint(),
+  release: jsonb().$type<LrnRelease>().notNull().default(jsonDefault({ type: 'now' })),
+  lessonNo: smallint(),
+  status: text().$type<LrnLessonStatus>().notNull().default('draft'),
+  sort: integer().notNull().default(0),
+  rowVersion: integer().notNull().default(1),
+  ...std,
+}, (t) => [
+  check('lrn_lessons_kind_chk', lrnIn('"lrn_lessons"."kind"', ['video', 'youtube', 'text', 'pdf', 'quiz'])),
+  check('lrn_lessons_status_chk', lrnIn('"lrn_lessons"."status"', ['draft', 'published'])),
+  check('lrn_lessons_youtube_chk', sql`${t.youtubeId} is null or ${t.youtubeId} ~ '^[A-Za-z0-9_-]{11}$'`),
+  check('lrn_lessons_published_chk', sql`${t.status} <> 'published' or ((${t.kind} not in ('video','pdf') or ${t.mediaId} is not null) and (${t.kind} <> 'youtube' or ${t.youtubeId} is not null) and (${t.kind} <> 'quiz' or ${t.quizId} is not null))`),
+  check('lrn_lessons_protection_chk', lrnIn('"lrn_lessons"."protection"', ['standard', 'app_only'])),
+  check('lrn_lessons_preview_chk', sql`not ${t.freePreview} or ${t.kind} in ('youtube','text')`),
+  check('lrn_lessons_views_chk', sql`${t.maxViews} is null or ${t.maxViews} between 1 and 50`),
+  check('lrn_lessons_no_chk', sql`${t.lessonNo} is null or ${t.lessonNo} > 0`),
+  index('lrn_lessons_unit_idx').on(t.unitId, t.sort),
+  index('lrn_lessons_course_idx').on(t.courseId),
+  index('lrn_lessons_media_idx').on(t.mediaId),
+]);
+
+/** Access rules of a course (or one unit): §3.1. Per-kind column checks; money kinds are canSeeBalances only (the API). */
+export const lrnAccessRules = pgTable('lrn_access_rules', {
+  id: id(),
+  courseId: integer().notNull().references(() => lrnCourses.id, { onDelete: 'cascade' }),
+  /** null = the whole course */
+  unitId: integer().references(() => lrnUnits.id, { onDelete: 'cascade' }),
+  kind: text().$type<LrnAccessKind>().notNull(),
+  scope: text().$type<LrnAccessScope>(),
+  groupId: integer().references(() => groups.id, { onDelete: 'cascade' }),
+  teacherId: integer().references(() => teachers.id, { onDelete: 'cascade' }),
+  subjectId: integer().references(() => subjects.id, { onDelete: 'cascade' }),
+  gradeId: integer().references(() => grades.id, { onDelete: 'cascade' }),
+  periodMonth: day(),
+  startsOn: day(),
+  endsOn: day(),
+  active: boolean().notNull().default(true),
+  ...std,
+}, (t) => [
+  check('lrn_access_rules_kind_chk', lrnIn('"lrn_access_rules"."kind"', LRN_ACCESS_KINDS)),
+  check('lrn_access_rules_scope_chk', sql`(${t.kind} in ('paid_month','paid_full')) = (${t.scope} is not null) and (${t.scope} is null or ${lrnIn('"lrn_access_rules"."scope"', ['group', 'family', 'grade'])})`),
+  check('lrn_access_rules_columns_chk', sql`case
+    when ${t.kind} = 'group' or ${t.scope} = 'group' then ${t.groupId} is not null
+    when ${t.kind} = 'group_family' or ${t.scope} = 'family' then ${t.teacherId} is not null and ${t.subjectId} is not null and ${t.gradeId} is not null
+    when ${t.kind} = 'grade' or ${t.scope} = 'grade' then ${t.gradeId} is not null
+    else true end`),
+  check('lrn_access_rules_month_chk', sql`(${t.kind} = 'paid_month') = (${t.periodMonth} is not null) and (${t.periodMonth} is null or ${t.periodMonth} = date_trunc('month', ${t.periodMonth})::date)`),
+  check('lrn_access_rules_dates_chk', sql`${t.endsOn} is null or ${t.startsOn} is null or ${t.endsOn} >= ${t.startsOn}`),
+  index('lrn_access_rules_course_idx').on(t.courseId),
+  index('lrn_access_rules_group_idx').on(t.groupId),
+  index('lrn_access_rules_kind_idx').on(t.kind),
+]);
+
+/** «إتاحة يدوية»: one student, one course (or unit), inside its dates, until revoked. */
+export const lrnGrants = pgTable('lrn_grants', {
+  id: id(),
+  studentId: integer().notNull().references(() => students.id, { onDelete: 'cascade' }),
+  courseId: integer().notNull().references(() => lrnCourses.id, { onDelete: 'cascade' }),
+  unitId: integer().references(() => lrnUnits.id, { onDelete: 'cascade' }),
+  startsOn: day().notNull().default(lrnNow),
+  endsOn: day(),
+  reason: text(),
+  grantedBy: integer(),
+  grantedAt: ts().notNull().defaultNow(),
+  revokedAt: ts(),
+  revokedBy: integer(),
+}, (t) => [
+  check('lrn_grants_reason_chk', sql`char_length(coalesce(${t.reason},'')) <= 200`),
+  check('lrn_grants_dates_chk', sql`${t.endsOn} is null or ${t.endsOn} >= ${t.startsOn}`),
+  index('lrn_grants_student_idx').on(t.studentId).where(sql`${t.revokedAt} is null`),
+  index('lrn_grants_course_idx').on(t.courseId),
+]);
+
+/** A student's progress in a lesson (coalesced writes; `watched` merged with multirange union). */
+export const lrnProgress = pgTable('lrn_progress', {
+  studentId: integer().notNull().references(() => students.id, { onDelete: 'cascade' }),
+  lessonId: integer().notNull().references(() => lrnLessons.id, { onDelete: 'cascade' }),
+  courseId: integer().notNull().references(() => lrnCourses.id, { onDelete: 'cascade' }),
+  status: text().$type<'started' | 'completed'>().notNull().default('started'),
+  positionSec: integer().notNull().default(0),
+  watched: int4multirange().notNull().default(sql`'{}'::int4multirange`),
+  watchedSec: integer().notNull().default(0),
+  views: numeric({ precision: 5, scale: 2, mode: 'number' }).notNull().default(0),
+  firstAt: ts().notNull().defaultNow(),
+  lastAt: ts().notNull().defaultNow(),
+  completedAt: ts(),
+}, (t) => [
+  primaryKey({ columns: [t.studentId, t.lessonId] }),
+  check('lrn_progress_status_chk', sql`${t.status} in ('started','completed')`),
+  index('lrn_progress_course_idx').on(t.courseId, t.studentId),
+]);
+
+/** A learning device (P2): web = a portal refresh family, app = Phase 8's portal_devices row (only their sha256). */
+export const lrnDevices = pgTable('lrn_devices', {
+  id: id(),
+  studentId: integer().notNull().references(() => students.id, { onDelete: 'cascade' }),
+  kind: text().$type<'web' | 'app'>().notNull(),
+  refHash: text().notNull(),
+  label: text(),
+  firstSeen: ts().notNull().defaultNow(),
+  lastSeen: ts().notNull().defaultNow(),
+  releasedAt: ts(),
+  releasedBy: integer(),
+}, (t) => [
+  check('lrn_devices_kind_chk', sql`${t.kind} in ('web','app')`),
+  uniqueIndex('lrn_devices_ref_uq').on(t.studentId, t.kind, t.refHash),
+  index('lrn_devices_live_idx').on(t.studentId).where(sql`${t.releasedAt} is null`),
+]);
+
+/** Playback sessions (P2; mirrored from memory at start, end and every 60 s). Purged after 90 days (R30). */
+export const lrnPlaySessions = pgTable('lrn_play_sessions', {
+  id: uuid().primaryKey(),
+  /** null = a staff preview */
+  studentId: integer().references(() => students.id, { onDelete: 'cascade' }),
+  identityId: integer().references(() => portalIdentities.id, { onDelete: 'set null' }),
+  staffUserId: integer(),
+  lessonId: integer(),
+  mediaId: integer(),
+  deviceId: integer().references(() => lrnDevices.id, { onDelete: 'set null' }),
+  client: text().$type<LrnPlayClient>().notNull(),
+  startedAt: ts().notNull().defaultNow(),
+  lastBeatAt: ts(),
+  endedAt: ts(),
+  endReason: text().$type<LrnPlayEndReason>(),
+  ipHash: text(),
+  uaHash: text(),
+  keyGroupsFetched: integer().notNull().default(0),
+  flags: jsonb().$type<Record<string, number>>().notNull().default(sql`'{}'::jsonb`),
+  /** the 6-character code the watermark shows (staff search a leaked recording by it) */
+  wmCode: text(),
+}, (t) => [
+  check('lrn_play_sessions_client_chk', lrnIn('"lrn_play_sessions"."client"', LRN_PLAY_CLIENTS)),
+  check('lrn_play_sessions_end_chk', sql`${t.endReason} is null or ${lrnIn('"lrn_play_sessions"."end_reason"', LRN_PLAY_END_REASONS)}`),
+  index('lrn_play_sessions_student_idx').on(t.studentId, sql`${t.startedAt} desc`),
+  index('lrn_play_sessions_started_idx').on(t.startedAt),
+  index('lrn_play_sessions_wm_idx').on(t.wmCode),
+]);
+
+/** Protection events (P2): ids and counts only (≤ 1 KB). Purged after 180 days (R31). */
+export const lrnSecurityEvents = pgTable('lrn_security_events', {
+  id: bigint({ mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+  studentId: integer().references(() => students.id, { onDelete: 'cascade' }),
+  sessionId: uuid(),
+  kind: text().$type<LrnSecurityEventKind>().notNull(),
+  detail: jsonb().$type<Record<string, number | string | boolean>>().notNull().default(sql`'{}'::jsonb`),
+  at: ts().notNull().defaultNow(),
+}, (t) => [
+  check('lrn_security_events_kind_chk', lrnIn('"lrn_security_events"."kind"', LRN_SECURITY_EVENT_KINDS)),
+  check('lrn_security_events_detail_chk', sql`octet_length(${t.detail}::text) <= 1024`),
+  index('lrn_security_events_at_idx').on(sql`${t.at} desc`),
+  index('lrn_security_events_student_idx').on(t.studentId, sql`${t.at} desc`),
+]);
+
+/** A code identity's PIN (scrypt, auth/password.ts): «بيانات الدخول إلى التعلّم». */
+export const lrnStudentPins = pgTable('lrn_student_pins', {
+  studentId: integer().primaryKey().references(() => students.id, { onDelete: 'cascade' }),
+  pinHash: text().notNull(),
+  status: text().$type<'active' | 'disabled'>().notNull().default('active'),
+  issuedBy: integer(),
+  issuedAt: ts().notNull().defaultNow(),
+  lastUsedAt: ts(),
+  failedCount: smallint().notNull().default(0),
+  lockedUntil: ts(),
+}, (t) => [check('lrn_student_pins_status_chk', sql`${t.status} in ('active','disabled')`)]);
+
+/** «المحاولة»: one student's attempt at a publication (its layout stored at start). */
+export const lrnAttempts = pgTable('lrn_attempts', {
+  id: id(),
+  quizId: integer().notNull().references(() => lrnQuizzes.id, { onDelete: 'restrict' }),
+  publicationId: integer().notNull().references(() => lrnQuizPublications.id, { onDelete: 'restrict' }),
+  studentId: integer().notNull().references(() => students.id, { onDelete: 'restrict' }),
+  identityId: integer().references(() => portalIdentities.id, { onDelete: 'set null' }),
+  attemptNo: smallint().notNull(),
+  seed: integer().notNull(),
+  layout: jsonb().$type<AttemptLayoutItem[]>().notNull(),
+  /** one-per-page: the current item (0-based) */
+  cursor: smallint().notNull().default(0),
+  startedAt: ts().notNull().defaultNow(),
+  deadlineAt: ts(),
+  submittedAt: ts(),
+  status: text().$type<AttemptStatus>().notNull().default('in_progress'),
+  score: numeric({ precision: 7, scale: 2, mode: 'number' }),
+  maxScore: numeric({ precision: 7, scale: 2, mode: 'number' }),
+  needsGrading: boolean().notNull().default(false),
+  flags: jsonb().$type<Record<string, number>>().notNull().default(sql`'{}'::jsonb`),
+  gradedBy: integer(),
+  gradedAt: ts(),
+  regradedAt: ts(),
+  voidReason: text(),
+}, (t) => [
+  check('lrn_attempts_status_chk', lrnIn('"lrn_attempts"."status"', ATTEMPT_STATUSES)),
+  uniqueIndex('lrn_attempts_no_uq').on(t.quizId, t.studentId, t.attemptNo),
+  uniqueIndex('lrn_attempts_open_uq').on(t.quizId, t.studentId).where(sql`${t.status} = 'in_progress'`),
+  index('lrn_attempts_deadline_idx').on(t.status, t.deadlineAt).where(sql`${t.status} = 'in_progress'`),
+  index('lrn_attempts_student_idx').on(t.studentId),
+]);
+
+/** One saved answer of an attempt (≤ 4 KB), scored at submit. */
+export const lrnAttemptAnswers = pgTable('lrn_attempt_answers', {
+  attemptId: integer().notNull().references(() => lrnAttempts.id, { onDelete: 'cascade' }),
+  itemNo: smallint().notNull(),
+  qvId: integer().notNull(),
+  response: jsonb().$type<QuestionResponse>(),
+  savedAt: ts().notNull().defaultNow(),
+  correct: boolean(),
+  score: numeric({ precision: 6, scale: 2, mode: 'number' }),
+  manualScore: numeric({ precision: 6, scale: 2, mode: 'number' }),
+  feedback: text(),
+}, (t) => [
+  primaryKey({ columns: [t.attemptId, t.itemNo] }),
+  check('lrn_attempt_answers_size_chk', sql`${t.response} is null or octet_length(${t.response}::text) <= 4096`),
+]);
+
+/** Item analysis cache (P2). */
+export const lrnItemStats = pgTable('lrn_item_stats', {
+  quizId: integer().notNull().references(() => lrnQuizzes.id, { onDelete: 'cascade' }),
+  qvId: integer().notNull(),
+  n: integer().notNull().default(0),
+  p: numeric({ mode: 'number' }),
+  d: numeric({ mode: 'number' }),
+  rpb: numeric({ mode: 'number' }),
+  distractors: jsonb(),
+  computedAt: ts().notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.quizId, t.qvId] })]);
+
+/** The ONLY bridge to «الاختبارات» (D20): one exam per (quiz, group); results are upserted into exam_results. */
+export const lrnExamLinks = pgTable('lrn_exam_links', {
+  id: id(),
+  quizId: integer().notNull().references(() => lrnQuizzes.id, { onDelete: 'cascade' }),
+  examId: integer().notNull().unique().references(() => exams.id, { onDelete: 'cascade' }),
+  groupId: integer().notNull().references(() => groups.id, { onDelete: 'cascade' }),
+  /** the exam's max_score; null = the quiz total */
+  scaleTo: numeric({ precision: 6, scale: 2, mode: 'number' }),
+  createdAt: ts().notNull().defaultNow(),
+  createdBy: integer(),
+}, (t) => [index('lrn_exam_links_quiz_idx').on(t.quizId)]);

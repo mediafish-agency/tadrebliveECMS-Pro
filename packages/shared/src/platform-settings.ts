@@ -118,6 +118,29 @@ export const WhatsappPlatformSettingsSchema = z.object({
   tenantIds: z.array(z.number().int().positive()).max(500).refine((a) => new Set(a).size === a.length, { message: 'duplicate' }),
 });
 
+const centerList = z.array(z.number().int().positive()).max(500).refine((a) => new Set(a).size === a.length, { message: 'duplicate' });
+const HHMM = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
+
+/**
+ * «التعلّم» (Phase 9, learning/availability.ts LearningPlatformSetting; docs/PHASE9-LMS-PLAN.md §2.5): which centers have
+ * the native LMS (every center, or the listed ones — the pilot: demo), which of them protected video (P2), and the
+ * transcoding worker's controls (P2: the console's pause, the off-peak window in Africa/Cairo, the day duty, the queue
+ * share). Default: none, so a release changes nothing until the platform lists a center. No platform migration: a
+ * missing row reads as the default; every nested field has a zod default (a stored `{allCenters, tenantIds}` parses).
+ * Saving it queues a site refresh for the centers whose availability changed (the `/learn` catalog appears or goes).
+ */
+export const LearningPlatformSettingsSchema = z.object({
+  allCenters: z.boolean(),
+  tenantIds: centerList,
+  video: z.object({ allCenters: z.boolean(), tenantIds: centerList }).default({ allCenters: false, tenantIds: [] }),
+  worker: z.object({
+    paused: z.boolean().default(false),
+    offPeak: z.object({ from: HHMM, to: HHMM }).default({ from: '23:00', to: '08:00' }),
+    dayDuty: z.number().min(0).max(1).default(0.5),
+    maxQueuedPerCenter: z.number().int().min(1).max(100).default(10),
+  }).default({ paused: false, offPeak: { from: '23:00', to: '08:00' }, dayDuty: 0.5, maxQueuedPerCenter: 10 }),
+});
+
 /** Written once by migration 0002 (`to_jsonb(now())`): centers created before it are founding centers. */
 export const FoundingCutoffSchema = z.iso.datetime({ offset: true });
 
@@ -131,6 +154,7 @@ export const PLATFORM_SETTINGS_SCHEMAS = {
   brand: BrandSettingsSchema,
   portal: PortalPlatformSettingsSchema,
   whatsapp: WhatsappPlatformSettingsSchema,
+  learning: LearningPlatformSettingsSchema,
   founding_cutoff: FoundingCutoffSchema,
 } as const;
 
@@ -172,6 +196,10 @@ export const DEFAULT_PLATFORM_SETTINGS: Readonly<Omit<PlatformSettings, 'foundin
   brand: { productName: { ar: 'ECMS Pro', en: 'ECMS Pro' }, salesWhatsApp: null, supportEmail: null },
   portal: { allCenters: false, tenantIds: [] },
   whatsapp: { allCenters: false, tenantIds: [] },
+  learning: {
+    allCenters: false, tenantIds: [], video: { allCenters: false, tenantIds: [] },
+    worker: { paused: false, offPeak: { from: '23:00', to: '08:00' }, dayDuty: 0.5, maxQueuedPerCenter: 10 },
+  },
 };
 
 /** Parse a stored value; null when it does not match its key's schema (the caller falls back to the default). */

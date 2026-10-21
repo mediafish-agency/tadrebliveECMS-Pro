@@ -30,7 +30,7 @@ import type {
   SaasBillingAddress, SaasBillingEventSource, SaasBillingOpKind, SaasBillingOpState, SaasConsents, SaasInvoiceCancelReason, SaasInvoiceKind,
   SaasInvoiceState, SaasPaymentMethod, SaasPeriod, SaasPlanFeature, SaasReconcileStatus, SaasUtm, SignupStatus, SitePageDoc, SiteSeo, StudentsRange,
   SubscriptionBillingMode, SubscriptionState, TenantSource, SaasFirstTouch, TrackingAdContext,
-  OdooOrderState, SaasCartMethod, SaasOrderAttempt, SaasOrderCancelReason, SaasOrderState,
+  OdooOrderState, SaasCartMethod, SaasOrderAttempt, SaasOrderCancelReason, SaasOrderState, LearningJobKind, LearningJobStatus,
 } from '@ecms/shared';
 
 const ts = () => timestamp({ withTimezone: true });
@@ -1039,3 +1039,54 @@ export const waRoutes = pgTable('wa_routes', {
   check('wa_routes_mode_chk', sql`${t.mode} in ('byo','embedded')`),
   check('wa_routes_status_chk', sql`${t.status} in ('active','disabled')`),
 ]);
+
+/* ------------------------------------------------------------------ «التعلّم» (Phase 9, 0015_learning; P2 data) */
+/*
+ * docs/PHASE9-LMS-PLAN.md §2.3, D15 (contracts @ecms/shared learning/worker-protocol.ts, p9-0). The transcoding queue
+ * is a PLATFORM table so the worker claims across centers in one indexed query (no tenant pool opened); there is no
+ * foreign key into tenant databases: the API writes the tenant `lrn_media` row first and the job second, and a 10-minute
+ * sweep repairs a half-done pair. Both tables are P2's (no P1 code reads or writes them). ecms_site_ro reads neither.
+ */
+export const learningJobs = pgTable('learning_jobs', {
+  id: bigint({ mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+  tenantId: integer().notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+  mediaId: integer().notNull(),
+  kind: text().$type<LearningJobKind>().notNull().default('transcode'),
+  status: text().$type<LearningJobStatus>().notNull().default('queued'),
+  priority: smallint().notNull().default(0),
+  attempt: smallint().notNull().default(0),
+  maxAttempts: smallint().notNull().default(3),
+  notBefore: ts().notNull().defaultNow(),
+  leaseToken: uuid(),
+  leaseUntil: ts(),
+  workerId: text(),
+  stage: text(),
+  progress: numeric({ precision: 5, scale: 4, mode: 'number' }),
+  srcBytes: bigint({ mode: 'number' }),
+  durationMs: integer(),
+  ladder: text().array(),
+  lastError: text(),
+  createdAt: ts().notNull().defaultNow(),
+  updatedAt: ts().notNull().defaultNow(),
+  startedAt: ts(),
+  finishedAt: ts(),
+}, (t) => [
+  check('learning_jobs_kind_chk', sql`${t.kind} in ('transcode','repackage_drm','purge')`),
+  check('learning_jobs_status_chk', sql`${t.status} in ('queued','leased','done','failed','cancelled')`),
+  check('learning_jobs_progress_chk', sql`${t.progress} is null or (${t.progress} >= 0 and ${t.progress} <= 1)`),
+  uniqueIndex('learning_jobs_live_uq').on(t.tenantId, t.mediaId, t.kind).where(sql`${t.status} in ('queued','leased')`),
+  index('learning_jobs_queue_idx').on(t.status, sql`${t.priority} desc`, t.notBefore, t.id).where(sql`${t.status} = 'queued'`),
+  index('learning_jobs_tenant_idx').on(t.tenantId, sql`${t.createdAt} desc`),
+]);
+
+/** Per center and Cairo day: storage, ESTIMATED egress (§12.4), play seconds, sessions, uploads, transcode seconds. Kept 400 days (R35). */
+export const learningUsageDaily = pgTable('learning_usage_daily', {
+  tenantId: integer().notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+  day: day().notNull(),
+  storageBytes: bigint({ mode: 'number' }).notNull().default(0),
+  egressBytes: bigint({ mode: 'number' }).notNull().default(0),
+  playSeconds: bigint({ mode: 'number' }).notNull().default(0),
+  sessions: integer().notNull().default(0),
+  uploadedBytes: bigint({ mode: 'number' }).notNull().default(0),
+  transcodeSeconds: integer().notNull().default(0),
+}, (t) => [primaryKey({ columns: [t.tenantId, t.day] }), index('learning_usage_daily_day_idx').on(t.day)]);

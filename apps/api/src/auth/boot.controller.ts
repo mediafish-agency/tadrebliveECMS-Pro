@@ -14,6 +14,8 @@
  * the media CDN origin while MEDIA_STORAGE=spaces (core/storage/object-store.ts mediaCdnBase), absent with local storage.
  * The portal's `otp.available` asks OtpService.deliveryAvailableFor(center) (the central route, or — once M2 registers
  * OTP_CENTER_ROUTE — the center's own number).
+ * Phase 9 (p9-0): `learning` = «التعلّم»'s flags (learning/learning-state.ts) — ABSENT while the platform has not made it
+ * available (one platform read; nothing else read, and the answer is exactly as before): {available, video, app}.
  * Phase 7 (docs/PHASE7-PLAN.md §A.2): on the platform's hosts, once CONSOLE_HOST is set, `surface` (console | site |
  * both), `siteOrigin` and `consoleOrigin` — the SPA restores no session on `site` and sends its console routes to the
  * console origin. Without CONSOLE_HOST, and on center hosts always, the answer is exactly the one before. Answered on
@@ -35,6 +37,7 @@ import { mediaCdnBase } from '../core/storage/object-store.js';
 import { portalAuthConfig } from '../portal/portal-config.js';
 import { portalState } from '../portal/portal-state.js';
 import { waBootFlags, waState } from '../whatsapp/wa-state.js';
+import { learningBootFlags, learningState } from '../learning/learning-state.js';
 
 function readVersion(): string {
   if (process.env.ECMS_VERSION) return process.env.ECMS_VERSION;
@@ -74,6 +77,8 @@ export class BootController {
     const [site] = await c.db.select({ enabled: siteSettings.enabled }).from(siteSettings).where(eq(siteSettings.id, 1)).limit(1).catch(() => []);
     const portal = await portalState(c.db, t);
     const whatsapp = waBootFlags(await waState(c.db, t));
+    // Phase 9: absent while the platform has not made learning available (one platform read; nothing else read then)
+    const learning = learningBootFlags(await learningState(c.db, t));
     const tenant: TenantPublicInfo = {
       id: t.id, slug: t.slug, nameAr: s?.nameAr ?? t.nameAr, nameEn: s?.nameEn ?? t.nameEn,
       // only the uploaded logo (a same-origin path): the CSP blocks a link to another site anyway
@@ -87,6 +92,7 @@ export class BootController {
       portal: { available: portal.available, enabled: portal.enabled },
       ...(portalConfig ? { portalConfig } : {}),
       ...(whatsapp ? { whatsapp } : {}),
+      ...(learning ? { learning } : {}),
     };
   }
 

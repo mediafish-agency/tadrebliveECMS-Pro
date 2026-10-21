@@ -5,6 +5,7 @@ import { hasPerm } from '@ecms/shared';
 import { platformDb } from '../../db/platform-db.js';
 import type { PlatformConn, PlatformDb, TenantConn, TenantDb, TenantRecord } from '../../db/types.js';
 import type { PortalPrincipal } from '../../portal/contracts.js';
+import type { LearningState } from '../../learning/learning-state.js';
 import type { Surface } from './host.js';
 
 export interface AuthUser {
@@ -48,6 +49,11 @@ export interface ReqCtx {
    * `user`, so every staff check (assertCan, currentUser) refuses a portal request.
    */
   portal?: PortalPrincipal;
+  /**
+   * «التعلّم» (Phase 9): the center's learning state as LearningGateGuard read it for this request (@LearningStaff /
+   * @LearningLearner routes only; learning/learning-state.ts). Handlers read it instead of reading the settings again.
+   */
+  learning?: LearningState;
   lang: Lang;
   host: string;
   ip?: string;
