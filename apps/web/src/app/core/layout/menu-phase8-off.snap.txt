@@ -1,0 +1,34 @@
+tenant owner -: home,notifications,pos,kiosk,student,enrollment,site-inquiry,group,session,attendance,attendance-log,exam,reminders,payment,installment,refund,payment-plan,teacher,subject,grade,room,lms-subscriptions,lms-courses,lms-settings,settings,announcements,website
+tenant owner chat: home,notifications,chat,pos,kiosk,student,enrollment,site-inquiry,group,session,attendance,attendance-log,exam,reminders,payment,installment,refund,payment-plan,teacher,subject,grade,room,lms-subscriptions,lms-courses,lms-settings,settings,announcements,website
+tenant owner learning: home,notifications,learning,pos,kiosk,student,enrollment,site-inquiry,group,session,attendance,attendance-log,exam,reminders,payment,installment,refund,payment-plan,teacher,subject,grade,room,lms-subscriptions,lms-courses,lms-settings,settings,announcements,website
+tenant owner both: home,notifications,chat,learning,pos,kiosk,student,enrollment,site-inquiry,group,session,attendance,attendance-log,exam,reminders,payment,installment,refund,payment-plan,teacher,subject,grade,room,lms-subscriptions,lms-courses,lms-settings,settings,announcements,website
+tenant admin -: home,notifications,pos,kiosk,student,enrollment,site-inquiry,group,session,attendance,attendance-log,exam,reminders,payment,installment,refund,payment-plan,teacher,subject,grade,room,lms-subscriptions,lms-courses,lms-settings,settings,announcements,website
+tenant admin chat: home,notifications,chat,pos,kiosk,student,enrollment,site-inquiry,group,session,attendance,attendance-log,exam,reminders,payment,installment,refund,payment-plan,teacher,subject,grade,room,lms-subscriptions,lms-courses,lms-settings,settings,announcements,website
+tenant admin learning: home,notifications,learning,pos,kiosk,student,enrollment,site-inquiry,group,session,attendance,attendance-log,exam,reminders,payment,installment,refund,payment-plan,teacher,subject,grade,room,lms-subscriptions,lms-courses,lms-settings,settings,announcements,website
+tenant admin both: home,notifications,chat,learning,pos,kiosk,student,enrollment,site-inquiry,group,session,attendance,attendance-log,exam,reminders,payment,installment,refund,payment-plan,teacher,subject,grade,room,lms-subscriptions,lms-courses,lms-settings,settings,announcements,website
+tenant secretary -: home,notifications,pos,student,enrollment,site-inquiry,group,session,attendance,attendance-log,exam,reminders,payment,installment,payment-plan,teacher,subject,grade,room,lms-subscriptions
+tenant secretary chat: home,notifications,chat,pos,student,enrollment,site-inquiry,group,session,attendance,attendance-log,exam,reminders,payment,installment,payment-plan,teacher,subject,grade,room,lms-subscriptions
+tenant secretary learning: home,notifications,pos,student,enrollment,site-inquiry,group,session,attendance,attendance-log,exam,reminders,payment,installment,payment-plan,teacher,subject,grade,room,lms-subscriptions
+tenant secretary both: home,notifications,chat,pos,student,enrollment,site-inquiry,group,session,attendance,attendance-log,exam,reminders,payment,installment,payment-plan,teacher,subject,grade,room,lms-subscriptions
+tenant accountant -: home,notifications,pos,student,enrollment,group,session,attendance-log,exam,reminders,payment,installment,refund,payment-plan,teacher,subject,grade,room,lms-subscriptions
+tenant accountant chat: home,notifications,pos,student,enrollment,group,session,attendance-log,exam,reminders,payment,installment,refund,payment-plan,teacher,subject,grade,room,lms-subscriptions
+tenant accountant learning: home,notifications,pos,student,enrollment,group,session,attendance-log,exam,reminders,payment,installment,refund,payment-plan,teacher,subject,grade,room,lms-subscriptions
+tenant accountant both: home,notifications,pos,student,enrollment,group,session,attendance-log,exam,reminders,payment,installment,refund,payment-plan,teacher,subject,grade,room,lms-subscriptions
+tenant teacher -: home,notifications,pos,student,enrollment,group,session,attendance,attendance-log,exam
+tenant teacher chat: home,notifications,pos,student,enrollment,group,session,attendance,attendance-log,exam
+tenant teacher learning: home,notifications,learning,pos,student,enrollment,group,session,attendance,attendance-log,exam
+tenant teacher both: home,notifications,learning,pos,student,enrollment,group,session,attendance,attendance-log,exam
+tenant assistant -: home,notifications,pos,student,enrollment,group,session,attendance,attendance-log,exam
+tenant assistant chat: home,notifications,pos,student,enrollment,group,session,attendance,attendance-log,exam
+tenant assistant learning: home,notifications,learning,pos,student,enrollment,group,session,attendance,attendance-log,exam
+tenant assistant both: home,notifications,learning,pos,student,enrollment,group,session,attendance,attendance-log,exam
+tenant kiosk -: home,notifications,kiosk
+tenant kiosk chat: home,notifications,kiosk
+tenant kiosk learning: home,notifications,kiosk
+tenant kiosk both: home,notifications,kiosk
+platform owner: dashboard,tenant,new-center,subscriptions,plans,billing-invoices,billing-orders,billing-payments,billing-revenue,billing-aging,billing-reconciliation,leads,leads-board,signups,content-pages,content-blog,content-help,content-media,content-navigation,content-signup-texts,platform-settings,staff,audit,health,me
+platform sales: dashboard,tenant,subscriptions,plans,leads,leads-board,signups,me
+platform support: dashboard,tenant,new-center,subscriptions,plans,billing-invoices,billing-orders,billing-payments,billing-revenue,billing-aging,billing-reconciliation,signups,health,me
+platform accounting: dashboard,tenant,subscriptions,plans,billing-invoices,billing-orders,billing-payments,billing-revenue,billing-aging,billing-reconciliation,platform-settings,audit,health,me
+platform content: dashboard,leads,leads-board,content-pages,content-blog,content-help,content-media,content-navigation,content-signup-texts,me
+platform none: me

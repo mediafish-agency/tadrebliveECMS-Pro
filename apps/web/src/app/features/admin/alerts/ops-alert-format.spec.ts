@@ -180,7 +180,7 @@ describe('the ops-alert display format: the console list and record read like th
       ...['center', 'subjects.odoo', 'subjects.platform', 'subjects.page', 'subjects.post', 'subjects.invoiceId', 'subjects.orderOpenUnknown',
         'subjects.pause.billing_addon', 'subjects.pause.payment_sink_missing', 'subjects.cardSetup.return_url', 'subjects.cardSetup.plugin_url',
         'subjects.invalidSignature', 'subjects.envSwitch', 'subjects.ipShare', 'subjects.portalCenter', 'env.test', 'env.production',
-        ...['signup', 'find_center', 'portal_login', 'password_reset'].map((p) => `purposes.${p}`),
+        ...['signup', 'find_center', 'portal_login', 'password_reset', 'app_find_center'].map((p) => `purposes.${p}`),
         ...SAAS_BILLING_OP_KINDS.map((op) => `ops.${op}`),
         ...[...ALERT_DETAIL_KEYS.map(detailLabelName), 'isOrder'].map((k) => `details.${k}`)].map((k) => `platform.alerts.${k}`),
       'common.yes', 'common.no',

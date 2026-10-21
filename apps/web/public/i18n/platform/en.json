@@ -132,7 +132,8 @@
       "signup": "Signup codes",
       "find_center": "“Find my center” codes",
       "portal_login": "Portal sign-in codes",
-      "password_reset": "“Forgot your password?” codes"
+      "password_reset": "“Forgot your password?” codes",
+      "app_find_center": "“Forgot your center's address?” codes (app)"
     },
     "subjects": {
       "platform": "The platform site",
@@ -944,7 +945,8 @@
       "find_center": "“Forgot your center's link?”",
       "portal_login": "Student portal",
       "admin_test": "Test codes",
-      "password_reset": "Owners’ “Forgot your password?”"
+      "password_reset": "Owners’ “Forgot your password?”",
+      "app_find_center": "“Forgot your center's address?” in the app"
     },
     "renderer": "Platform site",
     "rendererHint": "Page cache and refreshes after publishing",

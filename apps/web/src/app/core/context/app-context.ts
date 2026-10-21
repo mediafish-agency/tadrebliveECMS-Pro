@@ -2,8 +2,8 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { HttpClient, type HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import {
-  API, type AccessMode, type BootResponse, type BootSurface, type L, type LearningBootFlags, type PortalAuthConfig, type PortalBootFlags, type TenantPublicInfo,
-  type WaBootFlags,
+  API, type AccessMode, type AppBootFlags, type BootResponse, type BootSurface, type L, type LearningBootFlags, type PortalAuthConfig, type PortalBootFlags,
+  type TenantPublicInfo, type WaBootFlags,
 } from '@ecms/shared';
 import { PORTAL_PATH } from '../http/public-link';
 
@@ -84,6 +84,17 @@ export class AppContext {
     const b = this.boot();
     return b?.kind === 'tenant' && b.learning?.available === true ? b.learning : null;
   });
+  /**
+   * The «ECMS Pro» app (BootResponse.app, Phase 8): null while the platform setting `apps` does not list the center (the
+   * default) — then the web shows nothing of Phase 8 (P8-W: the devices panels list web sessions only, no kiosk pairing,
+   * no «تطبيق المحمول» settings section, `/app` says «قريبًا»). Else `push`.
+   */
+  readonly app = computed<AppBootFlags | null>(() => {
+    const b = this.boot();
+    return b?.kind === 'tenant' && b.app?.mobile === true ? b.app : null;
+  });
+  /** The center's own subdomain (BootResponse.primaryHost, sent only with `app`): the pairing QR's and the poster's host. */
+  readonly primaryHost = computed<string | null>(() => (this.app() ? (this.boot()?.primaryHost ?? null) : null));
   /** The media CDN origin while the server stores media on Spaces (BootResponse.mediaBase; mediaHref), else null. */
   readonly mediaBase = computed<string | null>(() => this.boot()?.mediaBase ?? null);
   /** Boot error code (see BootErrorCode) or null when the host resolved fine. */
