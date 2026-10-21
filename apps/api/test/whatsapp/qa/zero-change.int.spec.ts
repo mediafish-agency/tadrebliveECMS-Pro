@@ -183,6 +183,9 @@ const EXPECTED: { why: string; test: (d: { key: string; path: string }) => boole
   // cart payments (cart-api, C0–B2): new owner-only routes — production has none (404); the owner gets 404
   // order_not_found for an unknown ref, any other user 403 owner_only
   { why: 'GET /api/subscription/orders/*: the cart\'s order routes (cart payments)', test: (d) => d.key.includes('GET /api/subscription/orders/') },
+  // «التعلّم» (Phase 9): new routes — production has none (404 not_found); a center the platform does not list answers
+  // 404 learn_disabled on /api/learning/*, and the learner routes the portal gate's own answers (a staff token: 401)
+  { why: '«التعلّم»\'s routes (Phase 9, OFF)', test: (d) => /\/api\/(learning\/|portal\/learn\/|portal\/student\/[^/]+\/learn\/)/.test(d.key) },
 ];
 
 const json = (v: unknown) => JSON.stringify(v);
