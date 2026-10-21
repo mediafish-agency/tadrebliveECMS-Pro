@@ -1,17 +1,17 @@
 /**
- * «التعلّم»'s retention (L-A1; docs/PHASE9-LMS-PLAN.md §10.3, docs/PRIVACY.md R30–R35): run once a day per center by the
+ * «التعلّم»'s retention (L-A1; docs/PHASE9-LMS-PLAN.md §10.3, docs/PRIVACY.md R40–R45): run once a day per center by the
  * daily center pass (LearningSettingsModule registers it with registerDailyCenterHook), whether learning is available /
  * on or not (data left from a center switched off still ages out). What goes:
- *   R30 lrn_play_sessions     sessions started more than 90 days ago;
- *   R31 lrn_security_events   events older than 180 days (the access log's R18 period);
- *   R32 learner data          a student's lrn_progress and lrn_attempts (their lrn_attempt_answers cascade) once the
+ *   R40 lrn_play_sessions     sessions started more than 90 days ago;
+ *   R41 lrn_security_events   events older than 180 days (the access log's R18 period);
+ *   R42 learner data          a student's lrn_progress and lrn_attempts (their lrn_attempt_answers cascade) once the
  *                             student's LAST learning activity (progress `last_at`, an attempt's submit or start) is older
  *                             than LEARNING_RETENTION.learnerDataYears (3) years — while the student record exists;
  *                             deleted with the student otherwise (FK cascade on progress; attempts RESTRICT the
  *                             student's deletion, see 0017);
- *   R33 lrn_devices           a RELEASED device 30 days after its release; a live one unused for 12 months (last_seen);
- *   R35 learning_usage_daily  (platform) this center's rows older than 400 days;
- *   R34 video sources / deleted files / abandoned uploads live in the learning bucket: the owners of the files (L-A3's
+ *   R43 lrn_devices           a RELEASED device 30 days after its release; a live one unused for 12 months (last_seen);
+ *   R45 learning_usage_daily  (platform) this center's rows older than 400 days;
+ *   R44 video sources / deleted files / abandoned uploads live in the learning bucket: the owners of the files (L-A3's
  *       media, L-V1's video sources) plug their steps in with registerLearningRetentionStep() — they run after these,
  *       with the same bounds and the same error handling.
  * Bounded like the portal's purge (portal/retention.ts): batches of LEARNING_RETENTION.batchSize rows, each in its own
@@ -28,17 +28,17 @@ import type { PlatformConn, TenantConn, TenantRecord } from '../../db/types.js';
 const DAY_MS = 86_400_000;
 
 export const LEARNING_RETENTION = {
-  /** R30 */
+  /** R40 */
   playSessionDays: 90,
-  /** R31 */
+  /** R41 */
   securityEventDays: 180,
-  /** R32: since the student's last learning activity ([owner]: «3 academic years») */
+  /** R42: since the student's last learning activity ([owner]: «3 academic years») */
   learnerDataYears: 3,
-  /** R33: a released device, after its release */
+  /** R43: a released device, after its release */
   releasedDeviceDays: 30,
-  /** R33: a live device, since its last use */
+  /** R43: a live device, since its last use */
   idleDeviceMonths: 12,
-  /** R35 (platform) */
+  /** R45 (platform) */
   usageDays: 400,
   batchSize: 2000,
   maxBatches: 50,
@@ -50,11 +50,11 @@ export const LEARNING_RETENTION = {
 export interface LearningPurgeResult {
   playSessions: number;
   securityEvents: number;
-  /** R32: progress rows + attempts deleted */
+  /** R42: progress rows + attempts deleted */
   learnerData: number;
   devices: number;
   usage: number;
-  /** registered steps (R34), by name */
+  /** registered steps (R44), by name */
   extra: Record<string, number>;
   done: boolean;
 }
@@ -64,11 +64,11 @@ export interface LearningPurgeOptions {
   maxBatches?: number;
   budgetMs?: number;
   clock?: () => number;
-  /** the platform connection for R35 (default platformDb()) */
+  /** the platform connection for R45 (default platformDb()) */
   platform?: PlatformConn;
 }
 
-/** A further retention step (R34: the learning bucket's files): deletes at most `batchSize` items, returns how many. */
+/** A further retention step (R44: the learning bucket's files): deletes at most `batchSize` items, returns how many. */
 export interface LearningRetentionStep {
   name: string;
   batch(conn: TenantConn, tenant: Pick<TenantRecord, 'id' | 'dbName'>, now: Date, batchSize: number): Promise<number>;
@@ -179,7 +179,7 @@ export async function purgeLearningData(
   for (const { table, batch } of batches(now)) {
     await loop(table, () => runBatch(conn, batch(batchSize)), (n) => (result[table] += n));
   }
-  // R35, on the platform: this center's rows only (the cutoff is a Cairo day)
+  // R45, on the platform: this center's rows only (the cutoff is a Cairo day)
   const usageBefore = cairoToday(daysBefore(now, LEARNING_RETENTION.usageDays));
   const platform = opts.platform ?? platformDb();
   await loop('usage', async () => (await platform.execute(sql`

@@ -1,9 +1,9 @@
 /**
- * L-A1 — «التعلّم»'s retention boundaries (learning/retention/retention.ts; docs/PHASE9-LMS-PLAN.md §10.3, R30–R35) on
- * a real center database: each rule deletes what is past its period and keeps what is just inside it; R32 goes by the
- * student's LAST activity (an old progress row stays while the student has a recent attempt); R35 deletes this center's
+ * L-A1 — «التعلّم»'s retention boundaries (learning/retention/retention.ts; docs/PHASE9-LMS-PLAN.md §10.3, R40–R45) on
+ * a real center database: each rule deletes what is past its period and keeps what is just inside it; R42 goes by the
+ * student's LAST activity (an old progress row stays while the student has a recent attempt); R45 deletes this center's
  * platform usage rows only; bounded batches leave the rest for the next run (`done: false`); a second run deletes
- * nothing; a registered step (R34's owners) runs after them, and a failing table does not stop the others.
+ * nothing; a registered step (R44's owners) runs after them, and a failing table does not stop the others.
  */
 import { addCourse, addStudent, openLearningWorld, platformDb, sql, type Center } from './access-world.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -45,7 +45,7 @@ const attempt = (student: number, started: string, submitted: string | null, no 
 const progress = (student: number, last: string) => c.db.execute(sql`
   insert into lrn_progress (student_id, lesson_id, course_id, first_at, last_at) values (${student}, ${lesson}, ${course}, ${last}::timestamptz, ${last}::timestamptz)`);
 
-describe.skipIf(!w.up)('R30–R35 boundaries', () => {
+describe.skipIf(!w.up)('R40–R45 boundaries', () => {
   it('each rule deletes past its period and keeps what is just inside', async () => {
     const s = await addStudent(c);
     const session = (started: string) => c.db.execute(sql`insert into lrn_play_sessions (id, student_id, client, started_at) values (gen_random_uuid(), ${s}, 'mse', ${started}::timestamptz)`);
@@ -60,7 +60,7 @@ describe.skipIf(!w.up)('R30–R35 boundaries', () => {
     await device('released-new', ago(LEARNING_RETENTION.releasedDeviceDays - 1), ago(40));
     await device('idle-old', null, monthsAgo(LEARNING_RETENTION.idleDeviceMonths, 1));
     await device('idle-new', null, monthsAgo(LEARNING_RETENTION.idleDeviceMonths - 1));
-    // R32: stale (everything old), active (an old progress row but a recent attempt), recent
+    // R42: stale (everything old), active (an old progress row but a recent attempt), recent
     const stale = await addStudent(c);
     await progress(stale, monthsAgo(36, 1));
     await attempt(stale, monthsAgo(37), monthsAgo(37));
@@ -69,7 +69,7 @@ describe.skipIf(!w.up)('R30–R35 boundaries', () => {
     await attempt(active, monthsAgo(35), monthsAgo(35));
     const inProgressOld = await addStudent(c);
     await attempt(inProgressOld, monthsAgo(36, 2), null);
-    // R35: this center's rows past 400 days go, the others stay
+    // R45: this center's rows past 400 days go, the others stay
     const day = (d: number) => new Date(NOW.getTime() - d * DAY).toISOString().slice(0, 10);
     await platformDb().execute(sql`insert into learning_usage_daily (tenant_id, day) values
       (${c.tenant.id}, ${day(LEARNING_RETENTION.usageDays + 1)}::date), (${c.tenant.id}, ${day(LEARNING_RETENTION.usageDays - 1)}::date),
@@ -102,7 +102,7 @@ describe.skipIf(!w.up)('R30–R35 boundaries', () => {
     expect((await purgeLearningData(c.db, c.tenant, NOW, { budgetMs: 0 })).done).toBe(false);
   });
 
-  it('a registered step (R34\'s owners) runs after them; a failing one is named and the others still run', async () => {
+  it('a registered step (R44\'s owners) runs after them; a failing one is named and the others still run', async () => {
     const seen: number[] = [];
     registerLearningRetentionStep({ name: 'lw-files', batch: async (_conn, t) => { seen.push(t.id); return 0; } });
     registerLearningRetentionStep({ name: 'lw-broken', batch: async () => { throw new Error('bucket down'); } });
