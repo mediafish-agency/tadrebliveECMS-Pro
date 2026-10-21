@@ -200,6 +200,21 @@ const EXPECTED: { why: string; test: (d: { key: string; path: string }) => boole
 
 const json = (v: unknown) => JSON.stringify(v);
 
+/**
+ * Wait for the process's first daily center pass (monthly-billing.job.ts, 5 s after the start: the dues digest and
+ * yesterday's session digests land as notifications) before the scenario reads anything (p9-int): otherwise
+ * GET /api/notifications answers depending on how soon the sweep reaches it — later on this branch, whose «التعلّم»
+ * routes come first in the sweep's order — a timing difference, not a change (the edges group saw it as a «digest»
+ * difference).
+ */
+async function dailyPass(st: WaStack): Promise<void> {
+  const until = Date.now() + 60_000;
+  while (!/monthly charges \d{4}-\d{2}-\d{2}: \d+ center/.test(st.api?.output() ?? '')) {
+    if (Date.now() > until) throw new Error(`no daily pass in 60 s:\n${st.api?.output().slice(-2000)}`);
+    await new Promise((r) => setTimeout(r, 200));
+  }
+}
+
 describe.skipIf(!s.up)('the zero-change invariant on the real processes (development mode, MEDIA_STORAGE=local)', () => {
   let prod: Recording;
   let mine: Recording;
@@ -209,11 +224,13 @@ describe.skipIf(!s.up)('the zero-change invariant on the real processes (develop
     await s.snapshot();
     RUN_START.at = Date.now();
     await s.start('prod');
+    await dailyPass(s);
     prod = await scenario(s);
     await s.stop();
     await s.restore();
     RUN_START.at = Math.min(RUN_START.at, Date.now());
     await s.start('new');
+    await dailyPass(s);
     mine = await scenario(s);
     // the platform's `whatsapp` setting was never written: nothing listed
     const wa = await platformDb().execute(sql`select value from platform_settings where key = 'whatsapp'`);
