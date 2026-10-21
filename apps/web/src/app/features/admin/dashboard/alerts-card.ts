@@ -9,6 +9,7 @@ import type { PlatformAlertItem } from '@ecms/shared';
 import { Toast } from '../../../core/feedback/toast.service';
 import { I18N_PIPES } from '../../../core/i18n/pipes';
 import { I18nService } from '../../../core/i18n/i18n.service';
+import { DisplayFormats } from '../../../engine/display/display-formats';
 import { AdminApi, isMissingEndpoint } from '../admin-api';
 import { ADMIN_TID } from '../admin-tid';
 import { PlatformAccess } from '../platform-access';
@@ -47,13 +48,13 @@ const SEVERITY_ICON: Record<string, string> = { critical: 'siren', warning: 'tri
                 </div>
                 <div class="meta">
                   @if (a.subject) {
-                    @let text = subjectText(a.subject, a.kind);
+                    @let text = subjectText(a);
                     @if (centerLink(a); as to) {
                       <a class="subject" [routerLink]="to.link" [queryParams]="to.query">
-                        @if (text) { {{ text.key | transloco: text.params }}@if (text.ref) { · <bdi dir="ltr">{{ text.ref }}</bdi> } } @else { <bdi dir="ltr">{{ a.subject }}</bdi> }
+                        @if (text) { {{ text.words }}@if (text.ref) { · <bdi dir="ltr">{{ text.ref }}</bdi> } } @else { <bdi dir="ltr">{{ a.subject }}</bdi> }
                       </a>
                     } @else if (text) {
-                      <span class="subject">{{ text.key | transloco: text.params }}@if (text.ref) { · <bdi dir="ltr">{{ text.ref }}</bdi> }</span>
+                      <span class="subject">{{ text.words }}@if (text.ref) { · <bdi dir="ltr">{{ text.ref }}</bdi> }</span>
                     } @else { <bdi class="subject" dir="ltr">{{ a.subject }}</bdi> }
                   }
                   <span>{{ 'platform.alerts.lastAt' | transloco }} {{ a.lastAt | appDate: 'datetime' }}</span>
@@ -124,6 +125,7 @@ export class AlertsCard {
   private i18n = inject(I18nService);
   private access = inject(PlatformAccess);
   private badges = inject(PlatformBadgesStore);
+  private display = inject(DisplayFormats);
   /** acknowledged here, hidden until the page reloads */
   private readonly gone = signal<ReadonlySet<number>>(new Set());
   protected readonly busy = signal<number | null>(null);
@@ -147,8 +149,11 @@ export class AlertsCard {
     return alertSubjectLink(a);
   }
 
-  protected subjectText(subject: string, kind: string) {
-    return alertSubjectText(subject, kind);
+  /** the subject's words (a param may be words itself: DisplayFormats.words), null = the subject as it is */
+  protected subjectText(a: PlatformAlertItem): { words: string; ref: string | null } | null {
+    const t = alertSubjectText(a.subject, a.kind, a.details);
+    const words = this.display.words(t);
+    return words === null ? null : { words, ref: t!.ref ?? null };
   }
 
   protected async ack(a: PlatformAlertItem): Promise<void> {

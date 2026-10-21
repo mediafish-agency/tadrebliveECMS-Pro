@@ -6,11 +6,13 @@ import { whatsappNumber, type FieldDef, type M2O } from '@ecms/shared';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { AppDatePipe, MoneyPipe, NumPipe, PhonePipe } from '../../core/i18n/pipes';
 import { StatusBadge } from '../../shared/ui/status-badge';
+import { DisplayFormats, type TextFormat } from '../display/display-formats';
 
 const isM2O = (v: unknown): v is M2O => typeof v === 'object' && v !== null && 'display' in v;
 
 /** One list cell rendered by field type. Free text and many2one names are <bdi class="trunc">: an Arabic name in the
- * English UI lines up with the column and truncates at its own logical end. */
+ * English UI lines up with the column and truncates at its own logical end. A field with a display format
+ * (engine/display/display-formats.ts; `fmt` + the row's `record`) shows its words, then its reference left to right. */
 @Component({
   selector: 'ecms-cell',
   imports: [TuiChip, TuiIcon, TranslocoPipe, StatusBadge, AppDatePipe, MoneyPipe, NumPipe, PhonePipe],
@@ -31,11 +33,14 @@ const isM2O = (v: unknown): v is M2O => typeof v === 'object' && v !== null && '
     .bool.off { color: var(--ecms-border-strong); }
     .tags { display: inline-flex; gap: 4px; }
     .muted { color: var(--ecms-text-3); }
+    .ref { color: var(--ecms-text-2); font-variant-numeric: tabular-nums; }
   `,
   template: `
     @let v = value();
     @if (v === null || v === undefined || v === '') {
       <span class="muted" aria-hidden="true"></span>
+    } @else if (shown(); as s) {
+      <bdi class="trunc">{{ s.words }}</bdi>@if (s.ref) { · <bdi dir="ltr" class="ref">{{ s.ref }}</bdi> }
     } @else {
       @switch (def().type) {
         @case ('money') { <span class="num" [class.neg]="+v < 0">{{ $any(v) | money }}</span> }
@@ -69,7 +74,19 @@ const isM2O = (v: unknown): v is M2O => typeof v === 'object' && v !== null && '
 export class ListCell {
   readonly def = input.required<FieldDef>();
   readonly value = input<unknown>(null);
+  /** the field's display format, if the model has one (DisplayFormats.text), and the row it reads for context */
+  readonly fmt = input<TextFormat | null>(null);
+  readonly record = input<Readonly<Record<string, unknown>> | null>(null);
   private i18n = inject(I18nService);
+  private formats = inject(DisplayFormats);
+  /** the format's words (null: none, or not translated yet → the value as the engine renders it) */
+  protected readonly shown = computed(() => {
+    const f = this.fmt();
+    const v = this.value();
+    const t = f && v !== null && v !== undefined && v !== '' ? f(v, this.record() ?? {}) : null;
+    const words = this.formats.words(t);
+    return words === null ? null : { words, ref: t!.ref ?? null };
+  });
   protected readonly m2o = computed(() => {
     const v = this.value();
     return isM2O(v) ? v.display : v === null || v === undefined ? '' : String(v);

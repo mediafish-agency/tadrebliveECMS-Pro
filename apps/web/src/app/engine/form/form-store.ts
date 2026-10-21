@@ -10,6 +10,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { Toast } from '../../core/feedback/toast.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { validatorsFor } from '../../shared/forms/validators';
+import { DisplayFormats } from '../display/display-formats';
 import { canDo, resolveModel } from '../domain/model-meta';
 import { m2oOf, toControlValue, toPayloadValue, valueKey } from './form-values';
 import { PendingChanges } from './pending-changes';
@@ -31,6 +32,8 @@ export class FormStore {
   private toast = inject(Toast);
   private i18n = inject(I18nService);
   private router = inject(Router);
+  /** the models' display formats (engine/display): the record's name, the read-only fields' words */
+  readonly formats = inject(DisplayFormats);
 
   readonly model = signal('');
   readonly meta = signal<ModelDef | null>(null);
@@ -63,13 +66,15 @@ export class FormStore {
     return !!m && !this.isNew() && !!m.archivable && canDo(this.auth, m, 'update');
   });
   readonly archived = computed(() => this.record()?.['active'] === false);
-  /** display name of the record (breadcrumbs) */
+  /** display name of the record (breadcrumbs, the tab title): the record-name field's display format first */
   readonly displayName = computed(() => {
     const m = this.meta();
     const r = this.record();
     if (!m || !r) return '';
     const v = r[m.rec];
-    return m2oOf(v)?.display ?? (v === null || v === undefined || v === '' ? `#${r.id}` : String(v));
+    const fmt = v === null || v === undefined || v === '' ? null : this.formats.text(m.name, m.rec);
+    const words = fmt ? this.formats.plain(fmt(v, r)) : null;
+    return words ?? m2oOf(v)?.display ?? (v === null || v === undefined || v === '' ? `#${r.id}` : String(v));
   });
 
   /** {id, display} of many2one values known locally (record, defaults, picks) */
@@ -78,6 +83,8 @@ export class FormStore {
   private loadSeq = 0;
 
   constructor() {
+    // the words of the model's display formats (engine/display): their translation scope, with the record
+    this.formats.useScope(() => this.model());
     const unregister = inject(PendingChanges).register({ dirty: () => this.dirty() });
     const sub = this.form.valueChanges.subscribe(() => this.refreshState());
     inject(DestroyRef).onDestroy(() => {

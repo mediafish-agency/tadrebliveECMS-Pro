@@ -5,6 +5,7 @@ import { TuiButtonLoading, TuiSkeleton } from '@taiga-ui/kit';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { TID, type FieldDef, type GroupRow } from '@ecms/shared';
 import { LabelPipe, MoneyPipe, NumPipe } from '../../core/i18n/pipes';
+import { DisplayFormats, type TextFormat } from '../display/display-formats';
 import type { GroupedRow } from './group-tree';
 import { ListCell } from './list-cell';
 import { ListStore, type ListRecord } from './list-store';
@@ -16,7 +17,7 @@ export interface RowOpenEvent {
   index: number;
 }
 
-interface Column { key: string; def: FieldDef; end: boolean; sortable: boolean; sort: 'asc' | 'desc' | null; sortIndex: number }
+interface Column { key: string; def: FieldDef; end: boolean; sortable: boolean; sort: 'asc' | 'desc' | null; sortIndex: number; fmt: TextFormat | null }
 
 const END_ALIGNED = new Set(['money', 'int', 'decimal']);
 
@@ -32,6 +33,7 @@ const END_ALIGNED = new Set(['money', 'int', 'decimal']);
 })
 export class ListTable {
   protected readonly store = inject(ListStore);
+  private readonly formats = inject(DisplayFormats);
   protected readonly tid = TID;
   readonly open = output<RowOpenEvent>();
   protected readonly skeleton = Array.from({ length: 8 }, (_, i) => i);
@@ -43,7 +45,10 @@ export class ListTable {
     return this.store.columns().map((key) => {
       const def = m.fields[key]!;
       const i = order.findIndex((o) => o.field === key);
-      return { key, def, end: END_ALIGNED.has(def.type), sortable: !!def.sort, sort: i >= 0 ? order[i]!.dir : null, sortIndex: order.length > 1 && i >= 0 ? i + 1 : 0 };
+      return {
+        key, def, end: END_ALIGNED.has(def.type), sortable: !!def.sort, sort: i >= 0 ? order[i]!.dir : null, sortIndex: order.length > 1 && i >= 0 ? i + 1 : 0,
+        fmt: this.formats.text(m.name, key),
+      };
     });
   });
 
@@ -78,7 +83,7 @@ export class ListTable {
   }
 
   protected groupLabel(row: GroupRow): string {
-    return row.labels[row.labels.length - 1] ?? '';
+    return groupLabelOf(row, this.store, this.formats);
   }
 
   protected more(row: Extract<GroupedRow, { kind: 'more' }>): void {
@@ -90,4 +95,13 @@ export class ListTable {
     const v = row.sums?.[key];
     return typeof v === 'number' ? v : null;
   }
+}
+
+/** A group's header: the server's label, or the words of the grouped field's display format for its raw key. */
+export function groupLabelOf(row: GroupRow, store: Pick<ListStore, 'meta' | 'groupBy'>, formats: DisplayFormats): string {
+  const level = row.key.length - 1;
+  const fmt = formats.text(store.meta()?.name, store.groupBy()[level]?.field);
+  const key = row.key[level];
+  const text = fmt && key !== null && key !== undefined && key !== '' ? formats.plain(fmt(key, {})) : null;
+  return text ?? row.labels[row.labels.length - 1] ?? '';
 }

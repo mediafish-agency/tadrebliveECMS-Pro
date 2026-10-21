@@ -4,10 +4,11 @@
  * served yet. Unit-tested in dashboard-figures.spec.ts.
  */
 import {
-  LEAD_STATUSES, PLATFORM_FUNNEL_STEPS, PLATFORM_KPI_KEYS, SAAS_ORDER_RECONCILE_FINDINGS, SAAS_RECONCILE_MISMATCHES,
+  LEAD_STATUSES, PLATFORM_FUNNEL_STEPS, PLATFORM_KPI_KEYS, SAAS_BILLING_OP_KINDS, SAAS_ORDER_NUMBER_RE, SAAS_ORDER_RECONCILE_FINDINGS, SAAS_RECONCILE_MISMATCHES,
   type LeadStatus, type OpsAlertSeverityLevel, type PlatformAlertItem, type PlatformDashboardDto, type PlatformFunnelStep,
   type PlatformKpi, type PlatformKpiKey, type PlatformKpiUnit, type PlatformMetricsDay,
 } from '@ecms/shared';
+import type { DisplayText } from '../../../engine/display/display-text';
 import { encodeJson } from '../../../engine/domain/url-state';
 import { odooCodeKey } from '../settings/odoo-checklist';
 
@@ -206,67 +207,133 @@ export function vitalRating(key: VitalKey, value: number | null | undefined): Vi
 
 /* ------------------------------------------------------------------ alerts */
 
-/** alert kinds with their own text (platform.alerts.kinds.*, the kinds the API raises); others show the raw kind */
+/**
+ * alert kinds with their own text (platform.alerts.kinds.*): every kind the API raises (apps/api/src/platform/ops-alerts.ts
+ * OPS_ALERT_KINDS); a later one shows its code until it gets its words
+ */
 export const KNOWN_ALERT_KINDS: ReadonlySet<string> = new Set([
   'provisioning_failed', 'otp_failure_rate', 'otp_budget', 'reserved_slug_collision', 'purge_failed', 'tenant_without_subscription',
   'shadow_transition', 'cms_publish_failed',
+  'billing_paused', 'billing_amount_mismatch', 'billing_overpaid', 'billing_refund_manual', 'billing_callback_forged', 'billing_reconcile',
+  'billing_env_switch', 'billing_op_dead', 'billing_invoice_failed', 'billing_card_abuse', 'billing_card_setup',
+  'site_payload_full', 'whatsapp_webhook_forged',
 ]);
 /** kinds whose subject is a center's slug */
 const SLUG_SUBJECT_KINDS: ReadonlySet<string> = new Set(['provisioning_failed', 'reserved_slug_collision', 'tenant_without_subscription']);
 
 /** OTP purposes an alert's subject can name (otp_budget, otp_failure_rate). */
 const OTP_PURPOSE_SUBJECTS: ReadonlySet<string> = new Set(['signup', 'find_center', 'portal_login', 'password_reset']);
+/** billing_paused's own causes (billing-worker.ts: no Phase 2 add-on in the billing system, the lifecycle seam missing) */
+const PAUSE_SUBJECTS: ReadonlySet<string> = new Set(['billing_addon', 'payment_sink_missing']);
+/** billing_card_setup: the billing system refused the card page as its return URL / answered a plugin URL off the allowlist */
+const CARD_SETUP_SUBJECTS: ReadonlySet<string> = new Set(['return_url', 'plugin_url']);
+/** the two billing environments (ODOO_ENV) */
+const BILLING_ENVS: ReadonlySet<string> = new Set(['test', 'production']);
+
+/** A billing environment in words (platform.alerts.env.*), or null. */
+export const billingEnvText = (env: unknown): DisplayText | null =>
+  (typeof env === 'string' && BILLING_ENVS.has(env) ? { key: `platform.alerts.env.${env}` } : null);
+
+/** A billing op kind in words (platform.alerts.ops.*: SAAS_BILLING_OP_KINDS), or null. */
+export const billingOpText = (op: unknown): DisplayText | null =>
+  (typeof op === 'string' && (SAAS_BILLING_OP_KINDS as readonly string[]).includes(op) ? { key: `platform.alerts.ops.${op}` } : null);
 
 /**
  * The words of a billing finding an alert's subject opens with (`billing_reconcile`: `<finding>:<number>`): the
- * reconciliation page's own (platform.billing.reconcile.kinds / orderKinds), so the finding's code never shows.
+ * reconciliation page's own (platform.billing.reconcile.kinds / orderKinds), so the finding's code never shows. An
+ * order's (`order` in the details, or an ORD-… number) reads in the orders' words when they have that finding.
  */
-function findingKey(code: string): string | null {
+function findingKey(code: string, order: boolean): string | null {
+  const orderKind = (SAAS_ORDER_RECONCILE_FINDINGS as readonly string[]).includes(code) || code === 'odoo_open_ecms_void';
+  if (order && orderKind) return `platform.billing.reconcile.orderKinds.${code}`;
   if ((SAAS_RECONCILE_MISMATCHES as readonly string[]).includes(code)) return `platform.billing.reconcile.kinds.${code}`;
-  if ((SAAS_ORDER_RECONCILE_FINDINGS as readonly string[]).includes(code) || code === 'odoo_open_ecms_void') {
-    return `platform.billing.reconcile.orderKinds.${code}`;
-  }
+  if (orderKind) return `platform.billing.reconcile.orderKinds.${code}`;
+  // the billing system keeps another open order for the center, one ECMS does not know (billing-worker.ts create_order)
+  if (code === 'order_open_unknown') return 'platform.alerts.subjects.orderOpenUnknown';
   return null;
 }
 
-/** How an alert's subject reads: a text (i18n key + params) and, after it, a reference shown as it is (left to right). */
-export interface AlertSubjectText {
+/** How an alert's subject reads: words (an i18n key + params, a param may be words itself) and a reference shown as it is. */
+export interface AlertSubjectText extends DisplayText {
   key: string;
   params: Record<string, unknown>;
-  /** a document number or a code, after the text */
-  ref?: string;
+}
+
+const text = (key: string, params: Record<string, unknown> = {}, ref?: string): AlertSubjectText => (ref ? { key, params, ref } : { key, params });
+
+/** An OTP subject (otp_budget / otp_failure_rate): a purpose, a center's portal codes (`portal_login:t<id>`), or one IP's share. */
+function otpSubjectText(subject: string): AlertSubjectText | null {
+  const share = /^(.+):ip_share$/.exec(subject);
+  if (share) {
+    const inner = otpSubjectText(share[1]!);
+    return inner ? text('platform.alerts.subjects.ipShare', { what: inner }) : null;
+  }
+  const portal = /^portal_login:t(\d+)$/.exec(subject);
+  if (portal) return text('platform.alerts.subjects.portalCenter', { id: portal[1] });
+  return OTP_PURPOSE_SUBJECTS.has(subject) ? text(`platform.alerts.purposes.${subject}`) : null;
 }
 
 /**
- * How an alert's subject reads: `t:<id>` → «المركز رقم 9», an OTP purpose → its name, the billing system's error of an
- * `otp_failure_rate` (`odoo:<code>`) → what the code means (an unknown code after «خطأ من mediafish»), a billing
- * finding (`<finding>:<number>`) → its words and the number, a failed purge's `platform` scope → «موقع المنصة», a
- * failed scheduled publish (`page:<id>` / `post:<id>`) → «الصفحة رقم 4»; anything else (a slug, an unknown code) as
- * it is, left to right.
+ * How an alert's subject reads: `t:<id>` / `tenant:<id>` → «المركز رقم 9», an OTP purpose → its name (a center's portal
+ * codes, one IP's share), the billing system's error (`odoo:<code>`, billing_paused's cause) → what the code means (an
+ * unknown code after «خطأ من mediafish»), a billing finding (`<finding>:<number>`) → its words and the number, the card
+ * plugin's setup, a forged callback's cause, the environment switch (`test->production`), a billing op given up
+ * (`<op>:<ref>`) → its words and the reference, `invoice:<id>` → «الفاتورة رقم 5», a failed purge's `platform` scope →
+ * «موقع المنصة», a failed scheduled publish (`page:<id>` / `post:<id>`) → «الصفحة رقم 4»; anything else (a slug, a
+ * document number, an unknown code) as it is, left to right (null).
  */
-export function alertSubjectText(subject: string, kind?: string): AlertSubjectText | null {
-  const t = /^t:(\d+)$/.exec(subject);
-  if (t) return { key: 'platform.alerts.center', params: { id: t[1] } };
+export function alertSubjectText(subject: string, kind?: string, details?: Readonly<Record<string, unknown>> | null): AlertSubjectText | null {
+  const t = /^t(?:enant)?:(\d+)$/.exec(subject);
+  if (t) return text('platform.alerts.center', { id: t[1] });
+  const inv = /^invoice:(\d+)$/.exec(subject);
+  if (inv) return text('platform.alerts.subjects.invoiceId', { id: inv[1] });
   const odoo = /^odoo:(.+)$/.exec(subject);
   if (odoo) {
     const key = odooCodeKey(odoo[1]);
-    return key ? { key, params: {} } : { key: 'platform.alerts.subjects.odoo', params: {}, ref: odoo[1] };
+    return key ? text(key) : text('platform.alerts.subjects.odoo', {}, odoo[1]);
   }
-  const finding = kind === 'billing_reconcile' ? /^([a-z_]+):(.+)$/.exec(subject) : null;
-  const fKey = finding ? findingKey(finding[1]!) : null;
-  if (fKey) return { key: fKey, params: {}, ref: finding![2] };
-  if (kind === 'purge_failed' && subject === 'platform') return { key: 'platform.alerts.subjects.platform', params: {} };
-  const cms = kind === 'cms_publish_failed' ? /^(page|post):(\d+)$/.exec(subject) : null;
-  if (cms) return { key: `platform.alerts.subjects.${cms[1]}`, params: { id: cms[2] } };
-  return OTP_PURPOSE_SUBJECTS.has(subject) ? { key: `platform.alerts.purposes.${subject}`, params: {} } : null;
+  switch (kind) {
+    case 'billing_reconcile': {
+      const f = /^([a-z_]+):(.+)$/.exec(subject);
+      const key = f ? findingKey(f[1]!, details?.['order'] === true || SAAS_ORDER_NUMBER_RE.test(f[2]!)) : null;
+      return key ? text(key, {}, f![2]) : null;
+    }
+    case 'billing_paused': {
+      if (PAUSE_SUBJECTS.has(subject)) return text(`platform.alerts.subjects.pause.${subject}`);
+      const key = odooCodeKey(subject);
+      return key ? text(key) : /^[a-z][a-z0-9_]*$/.test(subject) ? text('platform.alerts.subjects.odoo', {}, subject) : null;
+    }
+    case 'billing_card_setup':
+      return CARD_SETUP_SUBJECTS.has(subject) ? text(`platform.alerts.subjects.cardSetup.${subject}`) : null;
+    case 'billing_callback_forged':
+      return subject === 'invalid_signature' ? text('platform.alerts.subjects.invalidSignature') : null;
+    case 'billing_env_switch': {
+      const sw = /^([a-z]+)->([a-z]+)$/.exec(subject);
+      const from = sw ? billingEnvText(sw[1]) : null;
+      const to = sw ? billingEnvText(sw[2]) : null;
+      return from && to ? text('platform.alerts.subjects.envSwitch', { from, to }) : null;
+    }
+    case 'billing_op_dead': {
+      const op = /^([a-z_]+):(.*)$/.exec(subject);
+      const words = op ? billingOpText(op[1]) : null;
+      return words ? text(words.key!, {}, op![2] || undefined) : null;
+    }
+    case 'purge_failed':
+      return subject === 'platform' ? text('platform.alerts.subjects.platform') : null;
+    case 'cms_publish_failed': {
+      const cms = /^(page|post):(\d+)$/.exec(subject);
+      return cms ? text(`platform.alerts.subjects.${cms[1]}`, { id: cms[2] }) : null;
+    }
+  }
+  return otpSubjectText(subject);
 }
 
 /**
- * Where an alert's subject leads: `t:<id>` (a subscription's shadow move) → that center's page; a center slug → the
- * centers list searched for it; anything else (an OTP purpose, a billing error or finding) → nowhere.
+ * Where an alert's subject leads: `t:<id>` / `tenant:<id>` / a center's portal codes → that center's page; a center slug
+ * → the centers list searched for it; anything else (an OTP purpose, a billing error or finding) → nowhere.
  */
 export function alertSubjectLink(a: Pick<PlatformAlertItem, 'kind' | 'subject'>): { link: string; query: Record<string, string> | null } | null {
-  const t = /^t:(\d+)$/.exec(a.subject);
+  const t = /^(?:t|tenant):(\d+)$/.exec(a.subject) ?? /^portal_login:t(\d+)(?::ip_share)?$/.exec(a.subject);
   if (t) return { link: `/m/tenant/${t[1]}`, query: null };
   if (!SLUG_SUBJECT_KINDS.has(a.kind) || !a.subject) return null;
   // the list's own URL state (engine/domain/url-state.ts): a «المعرّف = slug» search chip

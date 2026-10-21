@@ -72,7 +72,7 @@
               }
               @for (c of cols(); track c.key; let first = $first) {
                 <td [class.end]="c.end" [style.padding-inline-start.px]="first ? 14 + (r.depth) * 22 : null">
-                  <ecms-cell [def]="c.def" [value]="r.record[c.key]" />
+                  <ecms-cell [def]="c.def" [value]="r.record[c.key]" [fmt]="c.fmt" [record]="r.record" />
                 </td>
               }
             </tr>
@@ -100,7 +100,7 @@
             </td>
           }
           @for (c of cols(); track c.key) {
-            <td [class.end]="c.end"><ecms-cell [def]="c.def" [value]="rec[c.key]" /></td>
+            <td [class.end]="c.end"><ecms-cell [def]="c.def" [value]="rec[c.key]" [fmt]="c.fmt" [record]="rec" /></td>
           }
         </tr>
       }

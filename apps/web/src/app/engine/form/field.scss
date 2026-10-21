@@ -23,6 +23,12 @@
 .features li { display: flex; align-items: flex-start; gap: 8px; min-inline-size: 0; }
 .features tui-icon, .icon-value tui-icon { flex: none; font-size: 18px; color: var(--ecms-text-2); }
 .icon-value { display: inline-flex; align-items: center; gap: 8px; }
+// json value with a display format's rows: label | value, one per line (stacked on phones)
+.json-rows { display: flex; flex-direction: column; gap: 6px; margin: 0; padding-block: 4px; min-inline-size: 0; inline-size: 100%; }
+.json-row { display: grid; grid-template-columns: minmax(8rem, 30%) minmax(0, 1fr); gap: 4px var(--ecms-space-4); align-items: baseline; }
+.json-row dt { color: var(--ecms-text-2); font-size: 13px; }
+.json-row dd { margin: 0; min-inline-size: 0; overflow-wrap: anywhere; }
+@media (max-width: 599.98px) { .json-row { grid-template-columns: minmax(0, 1fr); } }
 
 .toggle {
   display: flex;
