@@ -23,7 +23,7 @@ import { ENV } from './e2e/helpers/env.js';
  * browser tags with stubbed vendors, the fake ad networks behind the API — E2E_ADS_URL, E2E_META_URL); Phase 9's site-learn
  * (L-S1: the public `/learn` pages from ecms-site, center_site mode).
  */
-const DOOR_ONLY = /\/(marketing|signup|find-center|admin-cms|links-regression|site-internal|center-site(?:-[a-z]+)?|portal-qa|whatsapp-qa|console-host|tracking|utm|site-learn)\.spec\.ts$/;
+const DOOR_ONLY = /\/(marketing|signup|find-center|admin-cms|links-regression|site-internal|center-site(?:-[a-z]+)?|portal-qa|whatsapp-qa|console-host|tracking|utm|site-learn|learning-off)\.spec\.ts$/;
 /**
  * Suites that run on both: the console, the /admin route move, the center website builder, the portal and Phase 5's
  * WhatsApp Business settings / sends and the inbox need only the SPA and the API; the console's TOTP (Phase 7: at the
