@@ -17,8 +17,9 @@
  *           `portal_disabled` (the staff token and @Can are checked as on every staff route);
  *   play    (@PortalPlay, Phase 9 P2: /api/portal/learn/play/:sid/{*.m3u8,k/:g})  OPEN, then L-V1's PORTAL_PLAY_VERIFIER
  *           (the ticket and the live session; a bearer is optional) — none (P1) or false → 404 learn_not_found.
- * Phase 9 (p9-0): a code identity (no phone) follows nobody here; `learnerIds` (the study scope) is L-A2's hunk — empty
- * until then — and the guard answers portal_no_access only when both scopes are empty.
+ * Phase 9 (p9-0 + L-A2's scope hunk): the identity's two scopes (data/access.service.ts identityReach): `studentIds` =
+ * the follow scope (a code identity follows nobody), `learnerIds` = the study scope while «التعلّم» is open for the
+ * center; the guard answers portal_no_access only when both scopes are empty.
  * The resolver is A7's provider, found lazily (ModuleRef, not strict); without one, nobody sees anything.
  */
 import { type CanActivate, type ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
@@ -32,6 +33,7 @@ import { ctx } from '../core/tenancy/tenant-context.js';
 import { portalIdentities } from '../db/tenant.schema.js';
 import { learnError } from '../learning/learning-http.js';
 import { PORTAL_ACCESS_RESOLVER, PORTAL_PLAY_VERIFIER, type PortalAccessResolver, type PortalPlayVerifier } from './contracts.js';
+import { identityReach } from './data/access.service.js';
 import { portalError } from './portal-http.js';
 import { portalState } from './portal-state.js';
 import { PortalTokens } from './portal-token.js';
@@ -72,7 +74,7 @@ export class PortalAuthGuard implements CanActivate {
     // one round trip: the identity and whether the token's device family still has a live refresh row
     // (portal_sessions_family_idx; the same rule as RefreshStore.familyHasLiveSession, bound to this identity)
     const [identity] = await db.select({
-      id: portalIdentities.id, phoneE164: portalIdentities.phoneE164, kind: portalIdentities.kind, status: portalIdentities.status, tokenVersion: portalIdentities.tokenVersion,
+      id: portalIdentities.id, phoneE164: portalIdentities.phoneE164, kind: portalIdentities.kind, studentId: portalIdentities.studentId, status: portalIdentities.status, tokenVersion: portalIdentities.tokenVersion,
       acceptedNoticeVersion: portalIdentities.acceptedNoticeVersion, learningNoticeVersion: portalIdentities.learningNoticeVersion,
       // (spelled out: drizzle leaves the columns of a one-table select unqualified, which a subquery would misread)
       familyLive: sql<boolean>`exists (select 1 from portal_sessions ps where ps.family_id = ${claims.familyId}
@@ -81,10 +83,9 @@ export class PortalAuthGuard implements CanActivate {
     if (!identity) throw new UnauthorizedException({ code: 'token_invalid' });
     if (identity.status !== 'active') throw portalError('portal_revoked');
     if (identity.tokenVersion !== claims.tokenVersion || !identity.familyLive) throw new UnauthorizedException({ code: 'token_revoked' });
-    const resolver = this.accessResolver();
-    // a code identity (Phase 9: no phone) follows nobody; its study scope is L-A2's (learnerIds, empty until then)
-    const studentIds = resolver && identity.phoneE164 ? await resolver.studentIdsFor(db, identity.phoneE164, state.settings) : [];
-    const learnerIds: number[] = [];
+    // Phase 9 (L-A2): both scopes — the follow scope (studentIds: every existing route, exactly the rule before Phase 9)
+    // and, while «التعلّم» is open for the center, the study scope (learnerIds); a code identity follows nobody
+    const { follow: studentIds, study: learnerIds } = await identityReach(db, this.accessResolver(), identity, state.settings, c.tenant.id);
     if (!studentIds.length && !learnerIds.length) throw portalError('portal_no_access');
     const noticeExempt = this.reflector.getAllAndOverride<boolean | undefined>(PORTAL_NOTICE, targets) === false;
     if (!noticeExempt && identity.acceptedNoticeVersion !== PORTAL_PRIVACY_NOTICE.version) throw portalError('portal_notice_required');

@@ -26,8 +26,15 @@
  *                 issued for); 401 portal_no_access (the phone sees no student); 429 portal_locked (30 redemptions an
  *                 hour from one ip, any outcome).
  * Verify and link end the browser's previous portal session (its cookie) before starting the new one.
+ * Phase 9 (L-A2, the code route's hunk):
+ *   POST code     PortalCodeSignInRequest → 200 PortalAuthResponse + cookie («الدخول بكود الطالب», code-sign-in.ts):
+ *                 the same timing floor for every outcome; 404 learn_code_off (learning not open, or the center's
+ *                 student_sign_in without `code`), 401 learn_code_invalid (one answer for an unknown code, a wrong PIN, a
+ *                 stopped credential), 429 learn_code_locked (10 failures of the code in an hour → 60 min; 30 failed
+ *                 checks of the address in an hour), 401 portal_no_access (the student is outside learning's statuses).
  */
 import { Body, Controller, HttpCode, Post, Req, Res } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import { Throttle } from '@nestjs/throttler';
 import { PortalOtpRequestSchema, PortalOtpVerifySchema, type PortalAuthResponse, type PortalOtpRequestResponse } from '@ecms/shared';
 import type { Request, Response } from 'express';
@@ -37,6 +44,8 @@ import { PortalPublic } from '../../auth/decorators.js';
 import type { SessionMeta } from '../../auth/refresh-tokens.js';
 import { ZodPipe } from '../../core/http/zod.pipe.js';
 import { clearPortalRefreshCookie, hasPortalRefreshCookie, readPortalRefreshCookie, setPortalRefreshCookie } from '../portal-http.js';
+import { PortalTokens } from '../portal-token.js';
+import { PortalCodeSignIn, PortalCodeSignInSchema } from './code-sign-in.js';
 import { PortalAuthService, type PortalAuthResult } from './portal-auth.service.js';
 import { withTimingFloor } from './timing.js';
 
@@ -44,6 +53,8 @@ import { withTimingFloor } from './timing.js';
 const REQUEST_LIMIT = { default: { limit: 10, ttl: 60_000 } };
 const VERIFY_LIMIT = { default: { limit: 20, ttl: 60_000 } };
 const LINK_LIMIT = { default: { limit: 10, ttl: 60_000 } };
+/** Phase 9: the code + PIN sign-in (the DB-counted locks are the real ones) */
+const CODE_LIMIT = { default: { limit: 20, ttl: 60_000 } };
 /** Every portal page load restores the session through refresh (as the staff's: floods only; tokens are 256-bit). */
 const REFRESH_LIMIT = { default: { limit: 120, ttl: 60_000 } };
 
@@ -51,7 +62,12 @@ const metaOf = (req: Request): SessionMeta => ({ ip: req.ip ?? null, userAgent: 
 
 @Controller('api/portal/auth')
 export class PortalAuthController {
-  constructor(private readonly auth: PortalAuthService) {}
+  /** Phase 9 (L-A2): the code + PIN sign-in (no module change: built from what this controller can inject) */
+  private readonly codeSignIn: PortalCodeSignIn;
+
+  constructor(private readonly auth: PortalAuthService, tokens: PortalTokens, moduleRef: ModuleRef) {
+    this.codeSignIn = new PortalCodeSignIn(tokens, moduleRef);
+  }
 
   @PortalPublic()
   @Throttle(REQUEST_LIMIT)
@@ -108,6 +124,18 @@ export class PortalAuthController {
     assertSameOriginApiCall(req);
     const token = body && typeof body === 'object' ? (body as { token?: unknown }).token : undefined;
     return this.withCookie(res, await this.auth.redeemLink(token, metaOf(req), readPortalRefreshCookie(req)));
+  }
+
+  /** Phase 9 (L-A2): «الدخول بكود الطالب». */
+  @PortalPublic()
+  @Throttle(CODE_LIMIT)
+  @Post('code')
+  @HttpCode(200)
+  async code(
+    @Body(new ZodPipe(PortalCodeSignInSchema)) body: z.infer<typeof PortalCodeSignInSchema>, @Req() req: Request, @Res({ passthrough: true }) res: Response,
+  ): Promise<PortalAuthResponse> {
+    assertSameOriginApiCall(req);
+    return this.withCookie(res, await withTimingFloor(() => this.codeSignIn.signIn(body, metaOf(req), readPortalRefreshCookie(req))));
   }
 
   private withCookie(res: Response, r: PortalAuthResult): PortalAuthResponse {

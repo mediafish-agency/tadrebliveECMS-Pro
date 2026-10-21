@@ -4,6 +4,7 @@
  * «Phase 9 — step 0». LearningModule imports it: never edit learning/learning.module.ts.)
  */
 import { Module } from '@nestjs/common';
+import { LearningCredentialsController } from './credentials.controller.js';
 
-@Module({})
+@Module({ controllers: [LearningCredentialsController] })
 export class LearningCredentialsModule {}

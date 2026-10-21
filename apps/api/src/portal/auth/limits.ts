@@ -21,15 +21,19 @@
  * address — all per center —, the center's daily cap) are counted by the commerce OTP service in the platform's
  * otp_challenges.
  * The ip salt turns at Cairo midnight: a window looks for every hash that can name the address over it.
+ * Phase 9 (L-A2): code + PIN sign-in counts `code_verify` rows keyed by codeHash() (below): a CODE locks after
+ * LRN_PIN_RULES.failuresPerCodeHour failures in an hour (any address) for lockMinutes, an ADDRESS after
+ * failuresPerIpHour failed code checks in an hour; both answer 429 learn_code_locked.
  */
-import { PORTAL_LIMITS } from '@ecms/shared';
+import { LRN_PIN_RULES, PORTAL_LIMITS } from '@ecms/shared';
 import { sql, type SQL } from 'drizzle-orm';
-import { ipHash } from '../../commerce/common/keys.js';
+import { ipHash, phoneHash } from '../../commerce/common/keys.js';
 import { portalAuthAttempts } from '../../db/tenant.schema.js';
 import type { TenantConn } from '../../db/types.js';
 import { pgArray } from '../../modules/billing/sql.js';
 
-export type PortalAttemptKind = 'otp_request' | 'otp_verify' | 'link';
+/** Phase 9 (L-A2): `code_verify` = a code + PIN sign-in (or a PIN change's current PIN), keyed by codeHash(). */
+export type PortalAttemptKind = 'otp_request' | 'otp_verify' | 'link' | 'code_verify';
 
 /** Failed code checks of one IP (hash) in an hour that lock that IP's code checks for the rest of the hour. */
 export const PORTAL_IP_FAILURES_PER_HOUR = 60;
@@ -98,4 +102,44 @@ export async function ipVerifyLocked(conn: TenantConn, ip: string | null | undef
 export async function ipLinkLocked(conn: TenantConn, ip: string | null | undefined, now: Date): Promise<boolean> {
   const n = await ipCount(conn, ipHashesOfLastHour(ip, now), now, sql`kind = 'link'`);
   return n >= PORTAL_LIMITS.linkAttemptsPerIpPerHour;
+}
+
+/* ------------------------------------------------------------------ Phase 9 (L-A2): code + PIN sign-in */
+
+/**
+ * The `phone_hash` of a student code's attempts: the same HMAC key as phones, over the domain-separated `code:<CODE>`
+ * (a phone is E.164 `+20…`, so the two never collide). The code is upper-cased and trimmed first.
+ */
+export const normalizeStudentCode = (code: string): string => code.trim().toUpperCase();
+export const codeHash = (code: string): string => phoneHash(`code:${normalizeStudentCode(code)}`);
+
+/**
+ * Until when a CODE is locked, or null: LRN_PIN_RULES.failuresPerCodeHour failed checks of it within an hour — from ANY
+ * address (a PIN is 6–8 digits: per address would let many addresses share the guessing) — counted after `since` (its
+ * last success, or the PIN's issue: a staff reset unlocks it) lock it for LRN_PIN_RULES.lockMinutes after the failure
+ * that reached the count. Known and unknown codes alike (nothing about the code is looked up).
+ */
+export async function codeLockedUntil(conn: TenantConn, hash: string, since: Date | null, now: Date): Promise<Date | null> {
+  const lockMs = LRN_PIN_RULES.lockMinutes * 60_000;
+  const from = new Date(Math.max(now.getTime() - lockMs - HOUR_MS, since?.getTime() ?? 0));
+  const r = await conn.execute(sql`
+    with last_ok as (
+      select max(at) as at from portal_auth_attempts where phone_hash = ${hash} and kind = 'code_verify' and success and at > ${from}::timestamptz
+    ), failures as (
+      select a.at, count(*) over (order by a.at range between interval '1 hour' preceding and current row) as n
+      from portal_auth_attempts a, last_ok
+      where a.phone_hash = ${hash} and a.kind = 'code_verify' and not a.success
+        and a.at > ${from}::timestamptz and a.at > coalesce(last_ok.at, '-infinity'::timestamptz)
+    )
+    select max(at) as "lockedAt" from failures where n >= ${LRN_PIN_RULES.failuresPerCodeHour}`);
+  const at = (r.rows[0] as { lockedAt: Date | string | null } | undefined)?.lockedAt;
+  if (!at) return null;
+  const until = new Date(new Date(at).getTime() + lockMs);
+  return until.getTime() > now.getTime() ? until : null;
+}
+
+/** The address failed LRN_PIN_RULES.failuresPerIpHour code checks this hour (any code). */
+export async function ipCodeLocked(conn: TenantConn, ip: string | null | undefined, now: Date): Promise<boolean> {
+  const n = await ipCount(conn, ipHashesOfLastHour(ip, now), now, sql`not success and kind = 'code_verify'`);
+  return n >= LRN_PIN_RULES.failuresPerIpHour;
 }

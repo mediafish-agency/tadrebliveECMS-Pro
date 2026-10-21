@@ -54,6 +54,8 @@ GET     /api/learning/settings  tenant  can=learning:teach  learning="staff"  Le
 PUT     /api/learning/settings  tenant  can=learning:manage  learning="staff"  LearningSettingsController.put
 POST    /api/learning/settings/accept-notice  tenant  can=learning:manage  learning="staff"  LearningSettingsController.accept
 GET     /api/learning/students/:id  tenant  can=learning:teach  learning="staff"  LearningAccessController.student
+DELETE  /api/learning/students/:id/credential  tenant  learning="staff"  LearningCredentialsController.disable
+POST    /api/learning/students/:id/credential  tenant  learning="staff"  LearningCredentialsController.issue
 DELETE  /api/learning/students/:id/devices  tenant  can=learning:manage  learning="staff"  LearningAccessController.releaseAll
 DELETE  /api/learning/students/:id/devices/:deviceId  tenant  can=learning:manage  learning="staff"  LearningAccessController.releaseOne
 GET     /api/learning/usage  tenant  can=learning:teach  learning="staff"  LearningSettingsController.usage
@@ -181,6 +183,7 @@ GET     /api/portal-admin/settings  tenant  can=portal:access  portal="staff"  P
 PUT     /api/portal-admin/settings  tenant  can=portal:manage  access="read_only"  portal="staff"  PortalAdminController.saveSettings
 POST    /api/portal-admin/settings/accept-notice  tenant  can=portal:manage  portal="staff"  PortalAdminController.acceptNotice
 GET     /api/portal-admin/students/:id  tenant  can=portal:access  portal="staff"  PortalAdminController.student
+POST    /api/portal/auth/code  tenant  public  portal="public"  PortalAuthController.code
 GET     /api/portal/auth/config  tenant  public  portal="public"  PortalPublicController.config
 POST    /api/portal/auth/link  tenant  public  portal="public"  PortalAuthController.link
 POST    /api/portal/auth/logout  tenant  public  portal="public"  PortalAuthController.logout
@@ -191,6 +194,7 @@ POST    /api/portal/auth/verify  tenant  public  portal="public"  PortalAuthCont
 GET     /api/portal/children  tenant  portal="session"  PortalDataController.children
 GET     /api/portal/me  tenant  portal="session"  portal-notice=false  PortalMeController.me
 POST    /api/portal/me/notice  tenant  portal="session"  portal-notice=false  PortalMeController.acceptNotice
+POST    /api/portal/me/pin  tenant  portal="session"  portal-notice=true  PortalMeController.changePin
 DELETE  /api/portal/sessions  tenant  portal="session"  portal-notice=false  PortalMeController.endOthers
 GET     /api/portal/sessions  tenant  portal="session"  portal-notice=false  PortalMeController.sessions
 DELETE  /api/portal/sessions/:id  tenant  portal="session"  portal-notice=false  PortalMeController.endOne
