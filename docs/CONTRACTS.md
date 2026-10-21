@@ -5702,3 +5702,76 @@ specs' own throw-away ones — all dropped at the end of stage 1.
   (`DOOR.odooUrl` defaults to API port + 200 = this worktree's ecms-site port: set `E2E_ODOO_URL`), and portal-admin's
   «بوابة أولياء الأمور» header test ran past its 60 s waiting on the refresher under load — both green on the rerun.
 - **Production build:** initial **995.28 kB** raw / 240.43 kB transfer (= p9-0: every learning screen still lazy).
+
+### Stage 1b — the edges merge (`p9-edge` 661a2e1: L-X, L-P, L-C1, L-S1)
+- **p9-edge → f06d33a** (`--no-ff`, onto the stage-1 HEAD b05286e): conflicts in the two generated route snapshots only
+  (C1's `GET` / `PUT /api/platform/tenants/:id/limits`) — regenerated with `-u`. The edges branch had p9-0 only up to
+  031879e and never touched the zero-change spec, so p9-int's version (p9-0 5949e03 + item 2) stays as it is. Its
+  intermediate merges of A1 (2c0b28d) and A3 (151a7e5) were already ancestors of p9-int. The merged tree typechecked at
+  once.
+
+13. **e2e** (fbf4e6b) — `site-learn` joins `DOOR_ONLY` and `admin-learning` joins `BOTH` (playwright.config.ts). Their
+    first door run (center_site, this worktree's ports and `apps/api/.env`) found three spec bugs, fixed: `site-learn`
+    expected NO renderer header on `/learn/<slug>` after «التعلّم» went off — but `/learn*` are SITE_PATHS since L-X, so
+    the answer is ecms-site's own fail-open (the SPA's bytes WITH `X-ECMS-Renderer: site`, center-site.spec's rule);
+    `admin-learning` looked for an `<input>` inside the add-center picker's test id (the m2o autocomplete puts the id on
+    its input) and signed in at 390 px (the sign-in helper waits for the sidebar, a drawer there: now 1440, then 390).
+    And `site-learn` logs console errors until W1 lands: `/media/katex/katex.min.css` is W1's
+    `scripts/sync-learning-assets.mjs` output (not on p9-int yet) — the run copied KaTeX 0.19.0's css + 20 woff2 fonts
+    into the web build by hand (build output only, nothing committed). Result: **admin-learning 4 / 4, site-learn 4 / 4**.
+14. **Zero-change** (701eb3d) — rerun on the merged tree with p9-0's learning entries: **3 / 3**. The edges group's
+    «notifications digest» difference is not a learning change: the API's first daily center pass (monthly-billing.job.ts,
+    5 s after the start) delivers the dues digest and yesterday's session digests as notifications, and whether a build's
+    sweep reaches `GET /api/notifications` before or after them is a race — later on this branch, whose ~110 learning
+    GET routes come first in the sweep's sorted order. The spec now waits, in each build, for the pass's line («monthly
+    charges <date>: N center(s)…», in both builds' code) before the scenario reads anything; no EXPECTED entry needed.
+15. **Site refresh on course changes** (32124cb) — the simpler correct one: SiteDataRefresher's activity check
+    fingerprints the `learn` catalog's sources (`LEARN_FINGERPRINT_SQL`: count + max(updated_at) of lrn_courses,
+    lrn_units, lrn_lessons, the image rows of lrn_media, and lrn_settings' switch), read only where tenant 0017 ran
+    (`to_regclass('public.lrn_courses')` in the base fingerprint; a center on an older schema keeps the base one). Every
+    A3 write moves its row's `updated_at` (a delete moves a count), so publish, unpublish, edit, archive, visibility
+    changes, lesson / unit edits reach a published site within a pass while staff work in the center — no hook in A3's
+    write paths. A learning change of a non-public course only costs an «unchanged» refresh. Spec
+    `test/site/learn-refresh.int.spec.ts`: a public course published, edited, a lesson added, the course made
+    portal-only — each marked and rewritten into `learn` (gone at the end), nothing else marked. OPS §15.4 updated.
+16. **Learning availability** (32124cb) — saving the platform setting `learning` marks (after the commit) the published
+    centers whose `learningAvailableFor` changed, reason `learning` (`markLearningSites`, like `markPortalSites`; the
+    video list is not the catalog's). Spec: platform-admin `settings.int` «saving `learning` marks…».
+17. **Header link — built** (65a471a) — «التعلّم الإلكتروني» / “Online learning” closes the header menu (and the
+    phone menu) while the snapshot's learn catalog lists a course: `CenterModel.learnCourses` (slug + title, parsed from
+    `payload.learn.courses`), `headerNav()` appends `/learn` (`/en/learn`) after the menu's own cap, never twice. A
+    snapshot without `learn` renders not one byte more (`site-off.int` 1 / 1 unchanged; `learn-pages` pins the same bytes
+    with an empty catalog too). Specs in `learn-pages.spec.ts` (2).
+18. **Inquiry form — built** (65a471a) — `?learn=<slug>` joins the center pages' query keys (`PAGE_QUERY_KEYS`; such a
+    page is never cached); the inquiry form's message starts «أودّ الاستفسار عن الاشتراك في المقرر الإلكتروني «…».» /
+    “I would like to ask about joining the online course “…”.” with the course's title FROM THE SNAPSHOT (an unknown or
+    hostile slug names nothing — the page's bytes are the plain page's). No API or DTO change (the message field).
+    Specs in `learn-pages.spec.ts` (2).
+19. **Registry label** (7b407b4) — `saas-plan.limits` reads «حدود الباقة» / “Plan limits” (C1's wording), not «(للعرض
+    فقط)» / “(not enforced)”.
+20. **The publish check's learn budget — open item.** The center pages' publish check (cms/center/publish-check.ts)
+    reports per-page issues; reporting how many courses the budget left out needs a new issue kind in the shared DTO
+    and the builder's UI — not trivial. `learnBudget()` / `fitLearn()` are exported for it.
+
+### Added by the coordinator (W3's findings)
+21. **«اختبارات متاحة» vs reachable()** (c36b60a) — ONE rule, `learning/learner/lesson-state.ts`: `courseGates()` (the
+    outline + its gates: access, the unit's then the lesson's release — `drip` included —, sequential with free previews
+    exempt and pending buffer reports counted) and `reachableQuizLesson()` (a published `quiz` lesson of a published
+    course whose gate is not locked). `AttemptsService.reachable()` keeps the errors (404 / 403 / 423 {opensAt | after})
+    but decides through it, and `upcomingQuizzes` lists only the candidates it opens (candidates = published quizzes with
+    a live publication and a published quiz lesson in an open course, in their window; the course named is the lesson's).
+    Two rule changes follow, both the outline's (A4) and the plan's: a `drip` release now opens a quiz lesson N days after
+    the first open (Q1 kept it locked), and the sequential rule exempts free previews. Q1's SQL fallback for a graph
+    without COURSE_ACCESS is now a `new CourseAccessService()` (the same SQL function). Specs:
+    `test/learning/quiz-lessons.int.spec.ts` «اختبارات متاحة…» (no lesson: not listed, intro 404; a lesson: listed and
+    200; a future unit release / the sequential rule: off the list, intro 423 {opensAt} / {after}; the lesson gone: off);
+    `learner.int`'s catalog check now adds the lesson first (it listed a lesson-less quiz: the bug);
+    `integration-seams` spies `forStudent`.
+22. **A quiz lesson done by its attempts** (c36b60a) — derived, never written: `lessonDoneSql()` = progress completed, or a
+    quiz lesson with a finalized attempt of its quiz that is not void (FINAL_ATTEMPT_STATUSES: submitted,
+    auto_submitted, graded). The plan's completion rule asks no passing score (`passPct` only labels a result «ناجح»;
+    §8.3, §4.4), so none is asked. Used by the outline (✓, the sequential rule, progressPct, the lesson view's
+    `progress` with the first submit's time), the course cards, the guardian's summary, and the staff's learners list,
+    student tab and analytics (a quiz lesson's funnel: students with a non-void attempt / with a finalized one). Spec
+    `quiz-lessons.int` «…done by its attempts»: in progress → open; submit → done, 67 % → 100 % on the outline, the card,
+    the summary and the staff's list, the lesson view `completed`, no lrn_progress row; void → open, 67 %.
