@@ -26,6 +26,10 @@ import { unsavedChangesGuard } from './engine/form/pending-changes';
  * its path. Staff link to it with ABSOLUTE URLs (`https://<host>/portal/…`, full page loads): under the `/admin` base a
  * router link would make `/admin/portal`.
  * Phase 5 seam (wa-0): `chat` → CHAT_ROUTES (W2's WhatsApp inbox, center hosts, inside the shell, lazy).
+ * Phase 9 seams (p9-0): `learning` → LEARNING_ROUTES («التعلّم»'s staff screens, L-W2: center hosts, inside the shell,
+ * lazy; home unless the boot carries `learning` and the user canSeeLearning) and `print/learning` →
+ * LEARNING_PRINT_ROUTES (the quiz and credential slips, outside the shell like the receipts). The learner area is the
+ * portal's `learn` (features/portal/portal.routes.ts → LEARN_ROUTES, L-W3).
  * Cart payments (docs/CART-PAYMENTS-PLAN.md §C): `subscription` loads SUBSCRIPTION_ROUTES (features/subscription/
  * subscription.routes.ts: the page plus checkout/:ref, pay/:ref/<method>, result/:ref) in BOTH the paywall block and the
  * full Shell, so a locked center pays from the paywall; each payment page is its own lazy chunk.
@@ -71,6 +75,8 @@ export const routes: Routes = [
   { path: 'print/cards', canActivate: [consoleOnly, authGuard], loadComponent: () => import('./features/pos/cards/cards.page').then((m) => m.CardsPage) }, // «بطاقة الطالب» ?ids=|groupId=
   // «إيصال استرداد» (the API checks payment:refund or refund:read)
   { path: 'print/refund/:id', canActivate: [consoleOnly, authGuard], loadComponent: () => import('./features/payments/receipt-pages').then((m) => m.RefundVoucherPage) },
+  // «التعلّم» (Phase 9, L-W2): /print/learning/quiz/:id (?form=A|B&key=1) and /print/learning/credentials?ids= — lazy
+  { path: 'print/learning', canMatch: [centerHostOnly], canActivate: [consoleOnly, authGuard], loadChildren: () => import('./features/learning/print/learning-print.routes').then((m) => m.LEARNING_PRINT_ROUTES) },
   // The reception screen «شاشة الاستقبال» (any of POS_PERMS) and the self check-in device «جهاز الحضور الذاتي»
   // (kiosk:checkin): full screen, outside the shell, each in its own lazy chunk.
   { path: 'pos', canActivate: [consoleOnly, authGuard, posGuard], loadComponent: () => import('./features/pos/pos.page').then((m) => m.PosPage) },
@@ -107,6 +113,9 @@ export const routes: Routes = [
       // «محادثات واتساب» (Phase 5): the WhatsApp inbox, a lazy seam W2 fills (features/chat/chat.routes.ts; open only while the
       // center's inbox is on and for canReadChat users)
       { path: 'chat', canMatch: [centerHostOnly], loadChildren: () => import('./features/chat/chat.routes').then((m) => m.CHAT_ROUTES) },
+      // «التعلّم» (Phase 9): the staff screens, a lazy seam L-W2 fills (features/learning/learning.routes.ts; open only while
+      // the platform made learning available and for canSeeLearning users)
+      { path: 'learning', canMatch: [centerHostOnly], loadChildren: () => import('./features/learning/learning.routes').then((m) => m.LEARNING_ROUTES) },
       // «الموقع الإلكتروني» (Phase 3): the center's website builder, a lazy seam W5 fills (features/website/website.routes.ts)
       { path: 'settings/website', canMatch: [centerHostOnly], loadChildren: () => import('./features/website/website.routes').then((m) => m.WEBSITE_ROUTES) },
       // the platform console's pages (platform host only): the CMS editor, then everything else W1 adds

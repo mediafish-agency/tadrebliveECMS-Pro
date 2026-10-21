@@ -1,0 +1,14 @@
+{
+  "title": "Learning",
+  "placeholder": {
+    "title": "Learning",
+    "message": "The learning screens will be available here soon."
+  },
+  "studentTab": {
+    "title": "Learning",
+    "message": "The student’s courses, progress and attempts will show here."
+  },
+  "print": {
+    "message": "This print page is not available yet."
+  }
+}

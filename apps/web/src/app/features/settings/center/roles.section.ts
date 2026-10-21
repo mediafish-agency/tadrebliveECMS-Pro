@@ -60,12 +60,14 @@ export class RolesSection {
   /**
    * The special permissions; the portal's (`portal:*`, Phase 4) only once the platform made the portal available to the
    * center (AppContext.portal), WhatsApp Business's (`whatsapp:manage`, `chat:*`, Phase 5) only once it made WhatsApp
-   * available (AppContext.whatsapp) — before that the roles editor looks exactly as it did. A role keeps what it holds
+   * available (AppContext.whatsapp), «التعلّم»'s (`learning:*`, `quiz:grade`, Phase 9) only once it made learning
+   * available (AppContext.learning) — before that the roles editor looks exactly as it did. A role keeps what it holds
    * either way.
    */
   protected readonly special = computed(() => Object.entries(SPECIAL_PERMS)
     .filter(([key]) => !key.startsWith('portal:') || this.ctx.portal().available)
     .filter(([key]) => !(key.startsWith('chat:') || key.startsWith('whatsapp:')) || this.ctx.whatsapp() !== null)
+    .filter(([key]) => !(key.startsWith('learning:') || key === 'quiz:grade') || this.ctx.learning() !== null)
     .map(([key, label]) => ({ key, label })));
   protected readonly roleLabel = roleLabel;
   protected readonly isOwner = isOwnerRole;

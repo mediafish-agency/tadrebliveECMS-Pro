@@ -10,6 +10,8 @@ import type { Routes } from '@angular/router';
  *   /portal         the student cards (the child switcher)
  *   /portal/s/:id   one student's tabs (?tab=)
  *   /portal/devices «الأجهزة» + «تسجيل الخروج من الأجهزة الأخرى»
+ *   /portal/learn/** «التعلّم» (Phase 9, L-W3: LEARN_ROUTES in ./learn/learn.routes.ts; the portal's home while the boot's
+ *                   `learning.app` is false)
  * NEVER import from engine/**, core/layout/** or another feature here: the portal's chunks carry no staff code
  * (portal-boundary.spec.ts).
  */
@@ -22,6 +24,7 @@ export const PORTAL_ROUTES: Routes = [
       { path: 'login', loadComponent: () => import('./login/portal-login.page').then((m) => m.PortalLoginPage) },
       { path: 's/:id', loadComponent: () => import('./student/portal-student.page').then((m) => m.PortalStudentPage) },
       { path: 'devices', loadComponent: () => import('./devices/portal-devices.page').then((m) => m.PortalDevicesPage) },
+      { path: 'learn', loadChildren: () => import('./learn/learn.routes').then((m) => m.LEARN_ROUTES) },
       { path: '**', redirectTo: '' },
     ],
   },

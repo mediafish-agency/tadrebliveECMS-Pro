@@ -195,9 +195,9 @@ describe('menu model', () => {
     }
   });
 
-  it('home stays on top; «الإشعارات», «محادثات واتساب», «شاشة الاستقبال» and «الحضور الذاتي» are top-level tenant items', () => {
+  it('home stays on top; «الإشعارات», «محادثات واتساب», «التعلّم», «شاشة الاستقبال» and «الحضور الذاتي» are top-level tenant items', () => {
     expect(TENANT_MENU[0]!.label).toBeNull();
-    expect(TENANT_MENU[0]!.items.map((i) => i.key)).toEqual(['home', 'notifications', 'chat', 'pos', 'kiosk']);
+    expect(TENANT_MENU[0]!.items.map((i) => i.key)).toEqual(['home', 'notifications', 'chat', 'learning', 'pos', 'kiosk']);
     expect(TENANT_MENU[0]!.items[1]).toMatchObject({ link: '/notifications', icon: 'bell', badge: 'unread' });
     expect(PLATFORM_MENU.flatMap((s) => s.items).some((i) => i.key === 'notifications')).toBe(false);
   });
@@ -377,5 +377,46 @@ describe('«محادثات واتساب» (Phase 5): the inbox item', () => {
     expect(TENANT_MENU.find((s) => s.items.includes(item))!.label).toBeNull();
     const without = keys(visibleMenu(TENANT_MENU, all));
     expect(keys(visibleMenu(TENANT_MENU, all, on)).filter((k) => k !== 'chat')).toEqual(without);
+  });
+});
+
+describe('«التعلّم» (Phase 9): the learning item', () => {
+  const role = (key: string) => SEEDED_ROLES.find((r) => r.key === key)!.permissions;
+  const user = (roles: string[], perms: string[], isOwner = false): PermUser => ({ isOwner, roles, perms });
+  const on = { features: (f: string) => f === 'learning' };
+  const LEARNING_PERMS = ['learning:teach', 'learning:manage', 'quiz:grade'];
+
+  it('is hidden while the platform has not made learning available (no features check, or it says no) — even for the owner', () => {
+    const owner = navCan(user([], [], true));
+    expect(keys(visibleMenu(TENANT_MENU, owner))).not.toContain('learning');
+    expect(keys(visibleMenu(TENANT_MENU, owner, { features: () => false }))).not.toContain('learning');
+    expect(keys(visibleMenu(TENANT_MENU, owner, on))).toContain('learning');
+  });
+
+  it('OFF, every role\'s menu is exactly the menu before Phase 9 (with the new role permissions or the old ones)', () => {
+    const before: MenuSection[] = TENANT_MENU.map((s) => ({ ...s, items: s.items.filter((i) => i.key !== 'learning') }));
+    for (const r of SEEDED_ROLES) {
+      for (const perms of [role(r.key), role(r.key).filter((p) => !LEARNING_PERMS.includes(p))]) {
+        const u = user([r.key], perms, r.key === 'owner');
+        for (const features of [undefined, (f: string) => f === 'chat']) {
+          expect(visibleMenu(TENANT_MENU, navCan(u), { features }), r.key).toEqual(visibleMenu(before, navCan(u), { features }));
+        }
+      }
+    }
+  });
+
+  it('on: owner, admin, a teacher and an assistant (quiz:grade) see it; the front desk and the accountant do not', () => {
+    for (const k of ['admin', 'teacher', 'assistant']) expect(keys(visibleMenu(TENANT_MENU, navCan(user([k], role(k))), on)), k).toContain('learning');
+    for (const k of ['secretary', 'accountant', 'kiosk']) expect(keys(visibleMenu(TENANT_MENU, navCan(user([k], role(k))), on)), k).not.toContain('learning');
+    // learning:manage alone is never a teacher-limited user's (canManageLearning)
+    expect(keys(visibleMenu(TENANT_MENU, navCan(user(['teacher'], ['learning:manage'])), on))).not.toContain('learning');
+  });
+
+  it('a top-level item at /learning; the other items do not depend on the feature', () => {
+    const item = TENANT_MENU.flatMap((s) => s.items).find((i) => i.key === 'learning')!;
+    expect(item).toMatchObject({ link: '/learning', label: 'nav.learning', perms: LEARNING_PERMS, feature: 'learning' });
+    expect(TENANT_MENU.find((s) => s.items.includes(item))!.label).toBeNull();
+    const without = keys(visibleMenu(TENANT_MENU, all));
+    expect(keys(visibleMenu(TENANT_MENU, all, on)).filter((k) => k !== 'learning')).toEqual(without);
   });
 });

@@ -227,5 +227,11 @@
     "good": "Good",
     "pass": "Pass",
     "weak": "Weak"
+  },
+  "learn": {
+    "placeholder": {
+      "title": "Learning",
+      "message": "Online learning will be available here soon."
+    }
   }
 }

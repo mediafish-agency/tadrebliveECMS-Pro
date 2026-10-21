@@ -119,7 +119,8 @@
     "billingRevenue": "Revenue",
     "billingAging": "AR aging",
     "billingReconciliation": "Reconciliation with mediafish",
-    "chat": "WhatsApp chats"
+    "chat": "WhatsApp chats",
+    "learning": "Learning"
   },
   "shell": {
     "navigation": "Main navigation",

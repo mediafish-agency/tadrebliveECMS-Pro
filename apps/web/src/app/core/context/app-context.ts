@@ -1,7 +1,10 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { HttpClient, type HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
-import { API, type AccessMode, type BootResponse, type BootSurface, type L, type PortalAuthConfig, type PortalBootFlags, type TenantPublicInfo, type WaBootFlags } from '@ecms/shared';
+import {
+  API, type AccessMode, type BootResponse, type BootSurface, type L, type LearningBootFlags, type PortalAuthConfig, type PortalBootFlags, type TenantPublicInfo,
+  type WaBootFlags,
+} from '@ecms/shared';
 import { PORTAL_PATH } from '../http/public-link';
 
 /** Why the host could not be booted. Values double as i18n keys under `errors.`. */
@@ -70,6 +73,16 @@ export class AppContext {
   readonly whatsapp = computed<WaBootFlags | null>(() => {
     const b = this.boot();
     return b?.kind === 'tenant' && b.whatsapp?.available === true ? b.whatsapp : null;
+  });
+  /**
+   * «التعلّم» (BootResponse.learning, Phase 9): null while the platform has not made it available (the platform host,
+   * before boot, every center not listed) — then the staff app shows nothing of it (no menu entry, no permissions in the
+   * roles editor, no student tab, `/learning` → home). Else `video` (protected video, P2) and `app` (the learner area is
+   * open: the portal's «التعلّم»).
+   */
+  readonly learning = computed<LearningBootFlags | null>(() => {
+    const b = this.boot();
+    return b?.kind === 'tenant' && b.learning?.available === true ? b.learning : null;
   });
   /** The media CDN origin while the server stores media on Spaces (BootResponse.mediaBase; mediaHref), else null. */
   readonly mediaBase = computed<string | null>(() => this.boot()?.mediaBase ?? null);

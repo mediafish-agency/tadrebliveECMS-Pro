@@ -1,6 +1,6 @@
 import {
-  KIOSK_PERM, POS_PERMS, TID, canManageLms, canManageWhatsApp, canReadChat, canReplyChat, canSyncLms, hasPerm, isPlatformRole, isTeacherLimited,
-  platformPermsFor, userCan, type NavBadgeKey, type PermUser, type PlatformBadges,
+  KIOSK_PERM, POS_PERMS, TID, canGradeQuiz, canManageLearning, canManageLms, canManageWhatsApp, canReadChat, canReplyChat, canSyncLms, canTeach, hasPerm,
+  isPlatformRole, isTeacherLimited, platformPermsFor, userCan, type NavBadgeKey, type PermUser, type PlatformBadges,
 } from '@ecms/shared';
 
 /**
@@ -34,13 +34,14 @@ export interface MenuItem {
   badge?: NavBadgeKey | PlatformBadgeKey;
   /**
    * Shown only while this feature of the center is on (visibleMenu's `features`; Phase 5): `chat` = the WhatsApp inbox
-   * (AppContext.whatsapp().chat). Hidden when the check is absent.
+   * (AppContext.whatsapp().chat); `learning` (Phase 9) = «التعلّم» is available (AppContext.learning() not null).
+   * Hidden when the check is absent.
    */
   feature?: MenuFeature;
 }
 
-/** Center features a menu item can depend on (Phase 5). */
-export type MenuFeature = 'chat';
+/** Center features a menu item can depend on (Phase 5, Phase 9). */
+export type MenuFeature = 'chat' | 'learning';
 
 /** The platform console's menu counters (new leads, signups awaiting approval, open alerts). */
 export type PlatformBadgeKey = keyof PlatformBadges;
@@ -67,6 +68,9 @@ export const TENANT_MENU: readonly MenuSection[] = [
       { key: 'notifications', label: 'nav.notifications', icon: 'bell', link: '/notifications', badge: 'unread' },
       // «محادثات واتساب» (Phase 5, W2's inbox): chat:read (never a teacher: navCan), only while the center's inbox is on
       { key: 'chat', label: 'nav.chat', icon: 'message-circle', link: '/chat', perms: ['chat:read'], badge: 'chatUnread', feature: 'chat' },
+      // «التعلّم» (Phase 9, W2's screens under /learning): any learning permission (navCan: canTeach / canManageLearning /
+      // canGradeQuiz), only while the platform made learning available to the center
+      { key: 'learning', label: 'nav.learning', icon: 'book-open-check', link: '/learning', perms: ['learning:teach', 'learning:manage', 'quiz:grade'], feature: 'learning' },
       // «شاشة الاستقبال»: the full-screen reception screen (/pos, outside the shell); any of its tabs' permissions
       { key: 'pos', label: 'nav.pos', icon: 'scan-line', link: '/pos', perms: POS_PERMS },
       // «الحضور الذاتي»: the self check-in screen (/kiosk, outside the shell) — the owner and roles granted kiosk:checkin
@@ -226,6 +230,10 @@ export function navCan(user: PermUser | null | undefined): (perm: string) => boo
     if (perm === 'chat:read') return canReadChat(user);
     if (perm === 'chat:reply') return canReplyChat(user);
     if (perm === 'whatsapp:manage') return canManageWhatsApp(user);
+    // «التعلّم» (Phase 9): manage never a teacher-limited user; teach / grade scoped to the teacher's own by the API
+    if (perm === 'learning:manage') return canManageLearning(user);
+    if (perm === 'learning:teach') return canTeach(user);
+    if (perm === 'quiz:grade') return canGradeQuiz(user);
     // site:edit / site:publish = canEditSite / canPublishSite; the inquiries' record rule shows a teacher no row
     if (teacher && (perm.startsWith('site:') || perm.startsWith('site-inquiry:'))) return false;
     if (teacher && MONEY_MODELS.has(perm.split(':')[0]!)) return false;

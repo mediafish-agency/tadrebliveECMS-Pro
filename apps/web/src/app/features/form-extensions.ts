@@ -1,5 +1,5 @@
 import { inject } from '@angular/core';
-import { canManagePortalAccess } from '@ecms/shared';
+import { canManagePortalAccess, canSeeLearning } from '@ecms/shared';
 import { AuthService } from '../core/auth/auth.service';
 import { AppContext } from '../core/context/app-context';
 import type { FormExtension } from '../engine/form/form-extensions';
@@ -24,5 +24,19 @@ export const FORM_EXTENSION_LIST: readonly FormExtension[] = [
     testId: 'form-tab-portal', // = TID.form.tab('portal')
     visible: () => inject(AppContext).portal().enabled && canManagePortalAccess(inject(AuthService).user()),
     load: () => import('./portal-admin/student-portal-panel').then((m) => m.StudentPortalPanel),
+  },
+  /**
+   * «التعلّم» on the student page (Phase 9, L-W2's panel): access sources per course, progress, attempts, devices,
+   * «بيانات الدخول إلى التعلّم». Only while the platform made learning available to the center and for users with a
+   * learning permission (canSeeLearning; a teacher sees only their own courses' data: the API scopes it).
+   */
+  {
+    key: 'learning',
+    model: 'student',
+    title: { ar: 'التعلّم', en: 'Learning' },
+    icon: 'book-open-check',
+    testId: 'form-tab-learning', // = TID.form.tab('learning')
+    visible: () => inject(AppContext).learning() !== null && canSeeLearning(inject(AuthService).user()),
+    load: () => import('./learning/student-learning-panel').then((m) => m.StudentLearningPanel),
   },
 ];

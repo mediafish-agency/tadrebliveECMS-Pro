@@ -295,10 +295,11 @@ export class Sidebar {
   readonly sections = computed<MenuSection[]>(() => {
     const user = this.auth.user(); // re-evaluate when the session/permissions change
     const platform = this.ctx.isPlatform();
-    // a center feature's item (Phase 5: the WhatsApp inbox) only while the boot says it is on
+    // a center feature's item (Phase 5: the WhatsApp inbox; Phase 9: «التعلّم») only while the boot says it is on
     const chat = this.ctx.whatsapp()?.chat === true;
+    const learning = this.ctx.learning() !== null;
     return visibleMenu(platform ? PLATFORM_MENU : TENANT_MENU, platform ? platformNavCan(user) : navCan(user), {
-      desktopApp: this.desktopApp, features: (f) => f === 'chat' && chat,
+      desktopApp: this.desktopApp, features: (f) => (f === 'chat' && chat) || (f === 'learning' && learning),
     });
   });
   /** the one menu row of the current page (longest prefix), and its accordion group */
