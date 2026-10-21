@@ -2,8 +2,8 @@ import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, injec
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { TuiButton, TuiError, TuiIcon, TuiInput, TuiLabel, TuiLoader, TuiTextfield } from '@taiga-ui/core';
-import { TuiButtonLoading, TuiProgress, TuiSegmented, TuiSwitch } from '@taiga-ui/kit';
+import { TuiButton, TuiCalendar, TuiDropdown, TuiError, TuiIcon, TuiInput, TuiLabel, TuiLoader, TuiTextfield } from '@taiga-ui/core';
+import { TuiButtonLoading, TuiInputDate, TuiInputNumber, TuiProgress, TuiSegmented, TuiSwitch } from '@taiga-ui/kit';
 import {
   LRN_TID, LRN_UPLOAD_LIMITS, type LrnLessonDto, type LrnMediaDto, type LrnPublishCheck, type LrnQuizRow, type LrnRelease,
 } from '@ecms/shared';
@@ -21,7 +21,7 @@ import { LearningApi } from './learning-api';
 import { LrnBackLink } from './ui/back-link';
 import type { LeavableLearningPage } from './learning-access';
 import { LESSON_KIND_ICONS, LESSON_STATUS_OPTIONS, MEDIA_STATUS_OPTIONS } from './learning-labels';
-import { LEARNING_SCOPE } from './learning.scope';
+import { LEARNING_EDIT_SCOPES } from './learning.scope';
 import { canPreviewFree, changedFields, hasNotes, lessonForm, lessonPatch, titleMissing, youtubeId, youtubeWatchUrl, type LessonForm } from './lesson-model';
 import { LrnUploader, pdfRefusal } from './lrn-upload';
 import { publishCheckText } from './publish-checks';
@@ -43,14 +43,15 @@ const AUTOSAVE_MS = 2000;
 @Component({
   selector: 'ecms-learning-lesson-page',
   imports: [
-    FormsModule, TranslocoPipe, TuiButton, TuiButtonLoading, TuiError, TuiIcon, TuiInput, TuiLabel, TuiLoader, TuiProgress, TuiSegmented,
+    FormsModule, TranslocoPipe, TuiButton, TuiButtonLoading, TuiCalendar, TuiDropdown, TuiInputDate, TuiInputNumber, TuiError, TuiIcon, TuiInput, TuiLabel, TuiLoader, TuiProgress, TuiSegmented,
     TuiSwitch, TuiTextfield, AppDatePipe, PageHeader, LrnBackLink, LrnContent, LrnEditor, BilingualText, FileDrop, StatusBadge,
   ],
-  providers: [LEARNING_SCOPE],
+  providers: [LEARNING_EDIT_SCOPES],
   styles: `
     .bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ecms-space-2); }
     .bar .state { margin-inline-end: auto; font: var(--ecms-font-label); color: var(--ecms-text-2); }
     .bar .state.dirty { color: var(--ecms-warn); }
+    .danger[data-appearance='secondary-destructive'] { color: var(--ecms-bad); }
     .grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--ecms-space-4); align-items: start; }
     .side { display: flex; flex-direction: column; gap: var(--ecms-space-4); position: sticky; inset-block-start: 16px; }
     .main { display: flex; flex-direction: column; gap: var(--ecms-space-4); min-inline-size: 0; }
@@ -99,7 +100,7 @@ const AUTOSAVE_MS = 2000;
           <button tuiButton type="button" size="s" appearance="secondary" [loading]="saving()" [disabled]="dirty() === 0 || titleIsMissing()" (click)="save()"
                   [attr.data-testid]="TID.lesson.save">{{ 'common.save' | transloco }}</button>
           @if (l.status === 'published') {
-            <button tuiButton type="button" size="s" appearance="secondary-destructive" [loading]="publishing()" (click)="unpublish()" [attr.data-testid]="TID.lesson.unpublish">{{ 'learning.lesson.unpublish' | transloco }}</button>
+            <button tuiButton type="button" size="s" appearance="secondary-destructive" class="danger" [loading]="publishing()" (click)="unpublish()" [attr.data-testid]="TID.lesson.unpublish">{{ 'learning.lesson.unpublish' | transloco }}</button>
           } @else {
             <button tuiButton type="button" size="s" appearance="accent" iconStart="@tui.send" [loading]="publishing()" (click)="publish()" [attr.data-testid]="TID.lesson.publish">{{ 'learning.lesson.publish' | transloco }}</button>
           }
@@ -132,8 +133,8 @@ const AUTOSAVE_MS = 2000;
                 <section class="card yt">
                   <div class="field">
                     <tui-textfield iconStart="@tui.link" [invalid]="!!ytText() && !ytParsed()">
-                      <label tuiLabel>{{ 'learning.lesson.youtubeLink' | transloco }}</label>
-                      <input tuiInput dir="ltr" inputmode="url" autocomplete="off" spellcheck="false" [ngModel]="ytText()" (ngModelChange)="setYoutube($event)"
+                      <label tuiLabel for="lrn-lesson-youtube">{{ 'learning.lesson.youtubeLink' | transloco }}</label>
+                      <input tuiInput id="lrn-lesson-youtube" dir="ltr" inputmode="url" autocomplete="off" spellcheck="false" [ngModel]="ytText()" (ngModelChange)="setYoutube($event)"
                              [attr.data-testid]="TID.lesson.youtube" />
                     </tui-textfield>
                     @if (ytText() && !ytParsed()) { <tui-error [error]="'learning.lesson.youtubeInvalid' | transloco" /> }
@@ -222,13 +223,14 @@ const AUTOSAVE_MS = 2000;
               </tui-segmented>
               @if (form().release.type === 'date') {
                 <tui-textfield>
-                  <label tuiLabel>{{ 'learning.release.dateLabel' | transloco }}</label>
-                  <input tuiInput type="date" [ngModel]="releaseDate()" (ngModelChange)="setReleaseDate($event)" [attr.data-testid]="TID.lesson.release + '-at'" />
+                  <label tuiLabel for="lrn-lesson-release-at">{{ 'learning.release.dateLabel' | transloco }}</label>
+                  <input tuiInputDate id="lrn-lesson-release-at" [ngModel]="releaseDate() || null" (ngModelChange)="setReleaseDate($event)" [attr.data-testid]="TID.lesson.release + '-at'" />
+                  <tui-calendar *tuiDropdown />
                 </tui-textfield>
               }
               <tui-textfield>
-                <label tuiLabel>{{ 'learning.lesson.duration' | transloco }}</label>
-                <input tuiInput type="number" inputmode="numeric" min="0" max="600" [ngModel]="form().durationMin" (ngModelChange)="setDuration($event)" />
+                <label tuiLabel for="lrn-lesson-duration">{{ 'learning.lesson.duration' | transloco }}</label>
+                <input tuiInputNumber id="lrn-lesson-duration" [min]="0" [max]="600" [ngModel]="form().durationMin" (ngModelChange)="setDuration($event)" [attr.data-testid]="TID.lesson.page + '-duration'" />
               </tui-textfield>
               @if (freePreviewAllowed()) {
                 <label class="switch">
@@ -344,8 +346,8 @@ export class LearningLessonPage implements LeavableLearningPage {
     this.patch({ release });
   }
 
-  protected setReleaseDate(v: string): void {
-    if (/^\d{4}-\d{2}-\d{2}$/.test(v)) this.patch({ release: { type: 'date', at: v } });
+  protected setReleaseDate(v: string | null): void {
+    if (v && /^\d{4}-\d{2}-\d{2}$/.test(v)) this.patch({ release: { type: 'date', at: v } });
   }
 
   protected setDuration(v: unknown): void {

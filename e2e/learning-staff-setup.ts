@@ -73,17 +73,27 @@ function axe(): string {
   return (axeSource = readFileSync(file, 'utf8'));
 }
 
-export interface AxeViolation { id: string; impact: string | null; help: string; targets: string[] }
+export interface AxeViolation { id: string; impact: string | null; help: string; targets: string[]; html: string[] }
+
+/**
+ * The app chrome around a feature's page (the staff top bar and side bar, F1's): left out of a feature's axe run — its
+ * findings belong to the shell's owner (known: the top bar's brand link names «<center> — الرئيسية» while showing only
+ * the monogram in English, label-content-name-mismatch; reported to the lead).
+ */
+export const SHELL_CHROME = ['ecms-topbar', 'ecms-sidebar'];
 
 /** axe-core on the page now: the serious / critical violations (moderate / minor are logged). */
-export async function axeCheck(page: Page, label: string): Promise<AxeViolation[]> {
+export async function axeCheck(page: Page, label: string, exclude: string[] = SHELL_CHROME): Promise<AxeViolation[]> {
   await page.evaluate(() => document.fonts.ready);
+  // let dialogs and transitions settle (axe measures contrast on what is painted)
+  await page.waitForFunction(() => [...document.querySelectorAll('tui-dialog, [role="dialog"]')].every((d) => getComputedStyle(d).opacity === '1'), undefined, { timeout: 5_000 }).catch(() => undefined);
+  await page.waitForTimeout(250);
   if (!(await page.evaluate(() => typeof (window as unknown as { axe?: unknown }).axe !== 'undefined'))) await page.evaluate(axe());
-  const violations = await page.evaluate(async () => {
-    const r = await (window as unknown as { axe: { run(d: Document, o: unknown): Promise<{ violations: { id: string; impact: string | null; help: string; nodes: { target: string[] }[] }[] }> } })
-      .axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] } });
-    return r.violations.map((v) => ({ id: v.id, impact: v.impact, help: v.help, targets: v.nodes.slice(0, 5).map((n) => n.target.join(' ')) }));
-  });
+  const violations = await page.evaluate(async (exclude) => {
+    const r = await (window as unknown as { axe: { run(d: unknown, o: unknown): Promise<{ violations: { id: string; impact: string | null; help: string; nodes: { target: string[]; html: string }[] }[] }> } })
+      .axe.run({ exclude: exclude.filter((sel) => document.querySelector(sel)).map((sel) => [sel]) }, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] } });
+    return r.violations.map((v) => ({ id: v.id, impact: v.impact, help: v.help, targets: v.nodes.slice(0, 5).map((n) => n.target.join(' ')), html: v.nodes.slice(0, 3).map((n) => n.html.slice(0, 240)) }));
+  }, exclude);
   const minor = violations.filter((v) => v.impact !== 'serious' && v.impact !== 'critical');
   if (minor.length) console.log(`axe ${label}: ${minor.map((v) => `${v.id} (${v.impact})`).join(', ')}`);
   return violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
