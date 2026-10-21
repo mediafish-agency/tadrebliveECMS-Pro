@@ -6,11 +6,20 @@
 export const LRN_TID = {
   /** «التعلّم» overview */
   overview: 'lrn-overview',
+  /** W2: the frame's tabs (`lrn-nav-<key>`) */
+  nav: 'lrn-nav',
   /** placeholder pages (step 0; W2 replaces them) */
   placeholder: 'lrn-placeholder',
   courses: { page: 'lrn-courses', create: 'lrn-course-create', row: 'lrn-course-row' },
   course: { page: 'lrn-course', publish: 'lrn-course-publish', tab: 'lrn-course-tab' },
-  lesson: { page: 'lrn-lesson', save: 'lrn-lesson-save', publish: 'lrn-lesson-publish' },
+  lesson: {
+    page: 'lrn-lesson', save: 'lrn-lesson-save', publish: 'lrn-lesson-publish',
+    /* W2 */
+    unpublish: 'lrn-lesson-unpublish', status: 'lrn-lesson-status', saveState: 'lrn-lesson-save-state', preview: 'lrn-lesson-preview',
+    checks: 'lrn-lesson-checks', title: 'lrn-lesson-title', body: 'lrn-lesson-body', youtube: 'lrn-lesson-youtube', upload: 'lrn-lesson-upload',
+    allowDownload: 'lrn-lesson-allow-download', quizOption: 'lrn-lesson-quiz-option', newQuiz: 'lrn-lesson-new-quiz', release: 'lrn-lesson-release',
+    freePreview: 'lrn-lesson-free-preview',
+  },
   bank: { page: 'lrn-bank', question: 'lrn-question', import: 'lrn-bank-import' },
   quiz: { page: 'lrn-quiz', publish: 'lrn-quiz-publish', print: 'lrn-quiz-print' },
   settings: { page: 'lrn-settings', enable: 'lrn-settings-enable', acceptNotice: 'lrn-settings-accept-notice' },
