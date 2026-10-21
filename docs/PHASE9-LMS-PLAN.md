@@ -7,6 +7,12 @@
 >
 > Every Phase 9 work package builds against this file. Where this file and the code disagree, verify against the code and
 > record the decision in `docs/CONTRACTS.md` «Phase 9».
+>
+> **Step 0 done (p9-0, 2026-10-21; the owner chose to build P1 first, Phase 8 later):** the contract is
+> `docs/CONTRACTS.md` «Phase 9 — step 0» — it wins over this file where they differ (its «Deviations» list every change).
+> The migrations are **tenant 0017 and platform 0015** (Phase 8, not built, takes the next free numbers); the pinned
+> versions are TipTap 3.31.4, ngx-tiptap 15.0.0, KaTeX 0.19.0, MathLive 0.111.0, ngx-image-cropper 9.1.7 (each ≥ 2 weeks
+> old on 2026-10-21); the spikes S1 and S2 passed, S3 and S4 are deferred to P2.
 
 ## The owner's request (2026-10-20)
 
@@ -150,9 +156,9 @@ adversarial review, then a staged rollout. Every claim in the product and its ma
 - **F18. Jobs run in-process.** The daily pass `registerDailyCenterHook` (portal, WhatsApp retention). DB connections:
   `ecms_app` may open 120 on the shared server; `TENANT_POOL_MAX` = 3 per center, `TENANT_POOLS_MAX` = 30,
   `PLATFORM_POOL_MAX` = 5. The API is **one** Node process.
-- **F19. Migrations.** Tenant migrations end at 0016, platform at 0011; cart payments takes platform 0012. **Phase 8
-  provisionally holds tenant 0017 and platform 0013** (`PHASE8-APPS-PLAN.md` §2.12). → Phase 9 is provisionally
-  **tenant `0018_learning.sql` and platform `0014_learning.sql`**; the lead fixes the numbers at step 0.
+- **F19. Migrations.** Tenant migrations end at 0016, platform at 0014 (0012 cart payments, 0013 invoice_close_missing,
+  0014 owner_password_reset). Phase 8 is not built (the owner built Phase 9 P1 first, 2026-10-21). → Phase 9 is **tenant
+  `0017_learning.sql` and platform `0015_learning.sql`** (fixed at step 0); Phase 8 takes the next free numbers.
 - **F20. CSP.**
   - The SPA (`deploy/caddy/common.caddy`) sends `default-src 'self'; img-src 'self' data: blob: <media CDN>; media-src
     'self' blob: <media CDN>; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self';
@@ -220,14 +226,15 @@ adversarial review, then a staged rollout. Every claim in the product and its ma
 | D18 | **Playback state is in memory** (one API process, F18), mirrored to `lrn_play_sessions` at start, end and every 60 s; **progress is coalesced** and flushed per center every 30 s | No DB write per heartbeat |
 | D19 | **Answer keys never leave the server before submission**, enforced by whitelisted DTOs and a `forbiddenLearnKeys()` walker in every learner spec | The portal's `forbiddenPortalKeys` pattern |
 | D20 | **Quiz results flow into «الاختبارات»** through a link table (`lrn_exam_links`), never a change to `exams`; publishing stays a staff action there, so the portal results and WhatsApp work unchanged | F15, expand-only |
-| D21 | **Math v1 is LTR**: KaTeX 0.19.0 + mhchem, a fixed macro set, MathLive 0.111.1 for input, bilingual template palettes; each formula is an LTR island (`dir="ltr"`, `unicode-bidi: isolate`) in Arabic text | Owner decision 3 |
-| D22 | **Editor: TipTap 3 + ngx-tiptap 15** with our own `inlineMath`, `blockMath`, `chem`, `image`, and later `diagram` and `molecule` nodes; staff chunk only | MIT, JSON output, Angular node views; rejected options in §7.1 |
+| D21 | **Math v1 is LTR**: KaTeX 0.19.0 + mhchem, a fixed macro set, MathLive 0.111.0 for input, bilingual template palettes; each formula is an LTR island (`dir="ltr"`, `unicode-bidi: isolate`) in Arabic text | Owner decision 3 |
+| D22 | **Editor: TipTap 3 (3.31.4) + ngx-tiptap 15.0.0** with our own `inlineMath`, `blockMath`, `chem`, `image`, and later `diagram` and `molecule` nodes; staff chunk only | MIT, JSON output, Angular node views; rejected options in §7.1 |
 | D23 | **App-only lessons are served only to Phase 8 app sessions** (`m:p:` token + live `portal_devices` row), and the key answer is later wrapped to a device key (P3). On desktop, app-only waits for a shell proof (§6.6); until then it is offered on Android and iOS only | F22–F24: a user-agent hint is not a trust signal |
 | D24 | **Phase 8 alignment requests** (none blocks Phase 8): rename the boot flag `boot.lms` → `boot.learning`; set `PROTECTED_PATH_PREFIXES = ['/portal/learn/play/']`; mobile CSP `connect-src` / `media-src` + the learning CDN origin; `POST /api/portal/auth/mobile/code` reusing A2's plumbing; a desktop «دخول الطلاب» entry; the joint desktop-proof spike (P3) | F22–F25 |
 | D25 | **Everything ships OFF.** The platform setting `learning` defaults to no center; `learning.video` to no center; the worker unit is installed only with the owner's approval | The portal / WhatsApp pattern |
 
 **Changes from the explorations, and why.**
-- The migrations are tenant 0018 and platform 0014, not 0017: Phase 8 holds 0017 and 0013 provisionally (F19).
+- The migrations are tenant 0017 and platform 0015 (fixed at step 0: Phase 8 is not built, so Phase 9 takes the next
+  free numbers; F19).
 - The worker is on the app VPS, not the DB server: the owner's correction.
 - The worker gets presigned URLs instead of Spaces keys (D13).
 - A dedicated bucket instead of the shared backups bucket (D8).
@@ -240,7 +247,7 @@ adversarial review, then a staged rollout. Every claim in the product and its ma
 
 ## 2. Data model
 
-### 2.1 Tenant migration `apps/api/drizzle/tenant/0018_learning.sql` (number fixed at step 0)
+### 2.1 Tenant migration `apps/api/drizzle/tenant/0017_learning.sql` (number fixed at step 0)
 
 Rules for the whole file:
 - **Expand-only**: new tables, new columns that are nullable or carry a constant default, and widened checks. The
@@ -334,7 +341,7 @@ ALTER TABLE portal_identities ADD COLUMN IF NOT EXISTS learning_notice_at timest
 Nothing on its staff side lists identities by anything but a phone, and retention R23 handles the rows as it does
 phone identities.
 
-### 2.3 Platform migration `apps/api/drizzle/platform/0014_learning.sql` (number fixed at step 0)
+### 2.3 Platform migration `apps/api/drizzle/platform/0015_learning.sql` (number fixed at step 0)
 
 | Table | Key columns | Constraints and notes |
 |---|---|---|
@@ -1236,9 +1243,9 @@ The claims audit (Phase 7's process) checks every text that mentions protection.
 
 | Need | Choice | Licence | Notes |
 |---|---|---|---|
-| Rich text | **TipTap 3** (`@tiptap/core`, `@tiptap/pm`, `@tiptap/starter-kit`, `extension-{image,table,subscript,superscript,underline,text-align,file-handler}`; 3.32.0 seen) + **ngx-tiptap 15.0.0** (peer `@angular/core ≥ 22`) | MIT | JSON output; `AngularNodeViewRenderer` for our nodes; `textDirection:'auto'`; no `eval`; staff chunk only (~122 KB gz, ~219 KB with image, table and math) |
+| Rich text | **TipTap 3** (`@tiptap/core`, `@tiptap/pm`, `@tiptap/starter-kit`, `extension-{image,table,subscript,superscript,text-align,file-handler,text-style,bubble-menu,floating-menu}` **3.31.4** (pinned at step 0: 3.32.0 was under two weeks old; StarterKit 3 includes underline) + **ngx-tiptap 15.0.0** (peer `@angular/core ≥ 22`) | MIT | JSON output; `AngularNodeViewRenderer` for our nodes; `textDirection:'auto'`; no `eval`; staff chunk only (~122 KB gz, ~219 KB with image, table and math) |
 | Math rendering | **KaTeX 0.19.0** (not 0.18.x, deprecated) + `contrib/mhchem` | MIT | server `renderToString`, SPA `katex.render` |
-| Math input | **MathLive 0.111.1** (`<math-field>`) | MIT | staff chunk; fonts self-hosted under `/media/mathlive/`; sounds off |
+| Math input | **MathLive 0.111.0** (`<math-field>`; pinned at step 0: 0.111.1 was under two weeks old) | MIT | staff chunk (its own dynamic import, ~223 KB gz); `fontsDirectory = '/media/katex/fonts'` (its woff2 fonts are KaTeX 0.19.0's, byte for byte: one copy); sounds off |
 | Image crop | **ngx-image-cropper 9.1.7** | MIT | then the existing `image-prepare.ts` pipeline |
 | Freehand (P3 annotation) | **perfect-freehand 1.2.3** | MIT | |
 | Structures (P3) | **OpenChemLib JS 9.x** (lazy, ~341 KB gz) | BSD-3 | SMILES / molfile → SVG |
@@ -1905,7 +1912,9 @@ pricing).
    - the student-page form-extension slot.
 6. **Spikes** (a throwaway branch `p9-spike`; results in CONTRACTS «S»):
    - **S1:** TipTap 3 + ngx-tiptap 15 on Angular 22.2.1 zoneless, under the production CSP.
-   - **S2:** MathLive 0.111.1 under the CSP (no `unsafe-eval`); KaTeX 0.19 fonts from `/media/katex/`.
+   - **S2:** MathLive 0.111.0 under the CSP (no `unsafe-eval`); KaTeX 0.19 fonts from `/media/katex/`.
+   - (S3 and S4 belong to P2, protected video: **deferred** at step 0 by the owner's decision of 2026-10-21; they run at
+     P2's start, before L-V1 / L-V2 / L-W4.)
    - **S3:** hls.js with `workerPath` playing AES-128 fMP4 with key rotation in Chrome, Firefox, Edge, Safari macOS,
      iPhone with iOS 17.1+ (ManagedMediaSource) and iOS 16 (native HLS with the ticketed key URIs), and Android Chrome.
    - **S4:** the local ffmpeg 6.1.1 benchmark of a 60-min lecture through the ladder, under

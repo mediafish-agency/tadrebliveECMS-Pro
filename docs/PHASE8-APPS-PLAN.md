@@ -541,8 +541,10 @@ Implementation:
 
 ### 2.12 Migrations (expand-only, NOWAIT preamble, idempotent; numbers fixed at step 0)
 
-The provisional numbers are **tenant `0017_mobile_apps.sql`** and **platform `0013_mobile_apps.sql`**. Cart payments use
-platform 0012, and Phase 9 may take numbers too; the lead assigns them.
+The provisional numbers were tenant 0017 and platform 0013. **They are taken** (2026-10-21): platform 0013 / 0014 by
+invoice_close_missing / owner_password_reset, tenant 0017 / platform 0015 by Phase 9 «التعلّم» (built first,
+docs/CONTRACTS.md «Phase 9 — step 0»). Phase 8 takes the next free numbers at its step 0 (today: **tenant
+`0018_mobile_apps.sql`** and **platform `0016_mobile_apps.sql`**); the lead assigns them.
 
 **Tenant**
 

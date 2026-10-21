@@ -5054,3 +5054,474 @@ Code HEAD 92997e5 (this docs commit changes no code).
   setting's wording if wanted).
 - The per-number / per-center hourly limits can be used up by someone else (the owner then waits an hour); a live code
   can be killed with 5 wrong tries (a new one is one request away). Inherent to a code keyed by the number alone.
+
+## Phase 9 — step 0 `p9-0` contracts («التعلّم», the native LMS: P1)
+
+Source of truth: `docs/PHASE9-LMS-PLAN.md` (§0–§4, §7, §8, §9, §11, §13, §14, §15.2 binding); this section wins where they
+differ (every difference is under «Deviations»). The owner's decision (2026-10-21): cart payments are live, so the LMS
+is built first, starting with **P1**; Phase 8 (apps) later and takes the next free migration numbers. Everything below
+exists on branch **`p9-0`** (from int fbb767a = production d4e25bb + docs), compiles and is covered by tests. Work
+packages build behind it and change ONLY their own files (the table at the end); a needed change to a p9-0 file goes to
+the lead with the exact diff in the WP's final report.
+
+**The invariant every WP keeps: «التعلّم» ships OFF (D25).** It exists for a center only when the platform setting
+`learning` lists it (default: no center). While it does not: every `/api/learning/*` answers 404 `learn_disabled`, every
+learner route (`/api/portal/learn/*`, `/api/portal/student/:id/learn/*`) 404 `learn_disabled`, `BootResponse.learning`
+is ABSENT (the boot is byte for byte the one before Phase 9), `PortalAuthConfig.learning` is absent, the center site
+payload has no `learn`, the staff menu shows no «التعلّم», the roles editor no learning permission, the student page no
+«التعلّم» tab, `/learning` and `/portal/learn` go home. **Specs pin it** — keep them green:
+`apps/api/test/learning/gate.int.spec.ts` (boot with and without `?portal=1`, PortalAuthConfig, every gate),
+`apps/api/test/learning/site-off.int.spec.ts` (the site payload), `apps/web/src/app/core/layout/menu.spec.ts` «التعلّم»
+(every seeded role's menu, OFF, equals the menu without the item, with the new and the old role permissions).
+Learners see it only when it is OPEN: available + `lrn_settings.enabled` (which needs the owner's processor addendum, a
+DB check) + the portal open (available + enabled + not billing_only).
+
+### Shared (`@ecms/shared`; read-only for every WP except: W1 fills `learning/palettes.ts`'s entries; P owns the WORDING of `learning-notices.ts`)
+- **`learning/`** (exported from the barrel; names prefixed `Lrn*` / `Learn*` / `LEARNING_*` / `LRN_*`, no clash):
+  - `perms.ts` — `LEARNING_PERMS` (`learning:manage`, `learning:teach`, `quiz:grade`), `LEARNING_PERM_LIST`,
+    `canManageLearning` (never teacher-limited), `canTeach` (teach or manage), `canGradeQuiz` (grade or manage),
+    `canSeeLearning` (the menu: teach or grade).
+  - `availability.ts` — `LearningPlatformSetting`, `learningAvailableFor()`, `learningVideoFor()`, **`LearningBootFlags`**
+    `{available: true, video, app}` (`app` = the learner area open: the portal's «التعلّم» and Phase 8's app tab, D24).
+  - `content.ts` (zod) — **`LrnDoc`** (ProseMirror JSON, `schemaVersion: 1`) and its node types; `LrnDocSchema` (STRICT:
+    unknown node / attribute / mark = error); `LRN_DOC_LIMITS` (bytes per kind: lessonBody 64 KB, description / stem /
+    explanation / instructions 32 KB, choice 8 KB, preview 8 KB; depth 8, nodes 2000, text 20 000, latex 2000, ce 500,
+    images 20); `checkLrnDoc(doc, kind)` → `{ok, doc} | {ok:false, issues: LrnContentIssue[]}`; `LRN_DOC_ISSUE_CODES`;
+    `docText()`, `docPreview()`, `lrnDocMediaIds()`, `lrnDocFormulas()` (A3's KaTeX check walks these), `emptyLrnDoc()`,
+    `isEmptyLrnDoc()`, `LRN_LINK_RE` (https only, no credentials). P1 nodes: paragraph `{dir?, align?: start|center|end}`,
+    heading 2–4, bulletList, orderedList `{start?}`, listItem, blockquote, horizontalRule, table (rows of cells of
+    paragraphs), blockMath `{latex}`, **chemBlock** `{ce}`, image `{mediaId, alt (required), width: auto|25|50|75|100,
+    caption?}`; inline: text (+ bold, italic, underline, subscript, superscript, link `{href}`), hardBreak, inlineMath
+    `{latex}`, **chem** `{ce}`. P2 adds `callout`, P3 `diagram`, `molecule`, `blank` — additively, same schemaVersion.
+  - `katex-options.ts` — `lrnKatexOptions(display)` (§7.4 OPTS: htmlAndMathml, throwOnError false, trust false, strict
+    ignore, maxSize 10, maxExpand 1000, `macros: freshMacros()`), `LRN_MATH_MACROS` (the fixed §7.5 list), `freshMacros()`
+    (a new object per render), `chemLatex(ce)`, `LRN_MATH_ASSETS` (`/media/katex/katex.min.css`, fonts
+    `/media/katex/fonts`, MathLive's fontsDirectory = the same folder).
+  - `palettes.ts` — `LrnPaletteEntry`, `LRN_PALETTE_GROUP_KEYS` (8 groups), `LRN_PALETTES` (labels; entries `[]` → W1).
+  - `media.ts` — `LRN_MEDIA_KINDS`, `LRN_MEDIA_STATUSES`, `LRN_MEDIA_FAILURES` + Arabic labels, `LRN_UPLOAD_LIMITS`
+    (single PUT ≤ 64 MiB, 16 MiB parts, 20 first part URLs, ≤ 50 more, URLs 1 h, 3 parts in flight, 3 open uploads per
+    center, 30 starts per user-hour, 24 h expiry, 64 KiB sniff, PDF ≤ 50 MB, PDF links 300 s, images ≤ 2 MB at 640 /
+    1280), `LRN_VIDEO_EXTENSIONS` / `_MIMES`, the upload / media DTOs (`LrnUploadStart`, `LrnUploadStartResponse`,
+    `LrnUploadPartsRequest/Response`, `LrnUploadCompleteRequest`, `LrnMediaDto` — never a key, a source URL or a content
+    key —, `LrnMediaListResponse`, `LrnMediaPatch`, `LrnImageUploadMeta`, `LrnFileLink`).
+  - `quiz.ts` (zod) — `QUESTION_TYPES` (P1: mcq_single, mcq_multi, true_false) + labels, `QUESTION_STATUSES`,
+    `QUIZ_STATUSES`, `ATTEMPT_STATUSES`, `FINAL_ATTEMPT_STATUSES`, `REVIEW_MODES`, `SCORE_POLICIES`, `SCORING_MODES`,
+    `QUIZ_LIMITS`, `CHOICE_ID_RE` (c1…c10), **`QuizSettingsSchema`** (strict, the §8.3 defaults; allowBack false only
+    with onePerPage; the window ordered) + `DEFAULT_QUIZ_SETTINGS`, `QuestionAnswer`, `QuestionScoring`,
+    `QuestionResponse` + `QuestionResponseSchema`, **`scoreResponse()`** (pure), **`mulberry32()`**, **`seededShuffle()`**
+    (pinned items keep their index), `PRINT_FORM_SEEDS` (A / B), `AttemptLayoutItem`, `QUESTION_IMPORT_COLUMNS` (the
+    Excel template's headers), `ANSWER_LETTERS`.
+  - `playback.ts` (**P2, inert**) — `LEARNING_PLAYBACK` (every number of §6.2–§6.5: beats, timeouts, mirror, 6 h,
+    segments / GOP / key groups, the key window and rates, the daily budget, rip thresholds, key retries, the opened-key
+    LRU, takeovers, devices, the bandwidth policy, throttles, the flush, the ticket, the watermark), `LRN_RENDITIONS`,
+    `LRN_LADDER`, `LRN_PLAY_CLIENTS`, `LRN_PLAY_END_REASONS`, `LRN_SECURITY_EVENT_KINDS` + labels, `LRN_PROTECTIONS`,
+    `PlayStartRequest`, `PlayStart`, `PlayBeat`, `PlayBeatAnswer`.
+  - `worker-protocol.ts` (zod, **P2, inert**) — `WORKER_PROTOCOL = 1`, `WORKER_HEADER` + `_RE`, `LEARNING_JOB_KINDS` /
+    `_STATUSES`, `WORKER_LIMITS`, `WORKER_UPLOAD_PATH_RE`, `WORKER_ERRORS`, the schemas of the nine calls of §4.6
+    (`WorkerConfigSchema`, `WorkerClaimRequestSchema`, `ClaimedJobSchema`, `WorkerHeartbeatSchema`, `WorkerProbeSchema`,
+    `WorkerKeysSchema`, `WorkerUploadUrlsSchema`, `WorkerRenditionSchema`, `WorkerCompleteSchema`, `WorkerFailSchema`)
+    and their answers, `LrnVideoManifest`.
+  - `errors.ts` — **`LEARNING_ERRORS`** (48 codes: status + bilingual MSA; `tableError`), `LEARN_LOCK_MESSAGES`.
+  - `forbidden.ts` — **`forbiddenLearnKeys(payload, phase)`**, phases `learn` (before submit: no answer / correct /
+    isCorrect / explanation / key / score / maxScore / points / scoring / totalPoints), `result` (score and right / wrong
+    allowed; never the key, explanations, scoring), `review` (full, after close); always banned: versions, bank(Id/s),
+    hash, searchText, keySealed, srcKey / srcUrl / srcSha256, uploadId, cdnPrefix, manifest, storageKey, pinHash, pin,
+    refHash, ipHash, uaHash, createdBy / updatedBy / grantedBy / issuedBy. Learner DTOs never use `key` as a field.
+  - `dto.ts` — every DTO of §4.2–§4.4 and §4.7: settings (`LRN_STUDENT_SIGN_IN`, `LRN_WATERMARK_FIELDS`,
+    `LrnSettingsValues` + `DEFAULT_LRN_SETTINGS` = the 0017 defaults, `LrnSettingsDto` (+ availability: platform, video,
+    portalOpen, processorAddendum), `LrnSettingsWrite`, `LrnAcceptNoticeRequest`, `LrnUsageDto`); courses (`LRN_COURSE_STATUSES`,
+    `LRN_VISIBILITIES`, `LRN_LESSON_KINDS`, `LRN_LESSON_STATUSES`, `LRN_SLUG_RE`, `LRN_COURSE_LIMITS`, `LRN_YOUTUBE_ID_RE`,
+    `LrnRelease`, `LrnCourseSettings` (+ `priceText`), `LrnCourseRow`, `LrnCourseDto`, `LrnCourseCreate`, `LrnCoursePatch`,
+    `LrnOutlineWrite`, `LrnUnitDto`, `LrnUnitWrite`, `LrnLessonRow`, `LrnLessonDto`, `LrnLessonCreate`, `LrnLessonPatch`,
+    `LRN_PUBLISH_CHECK_CODES`, `LrnPublishCheck`, `LrnContentCheckRequest/Response`); access (`LRN_ACCESS_KINDS`,
+    `LRN_MONEY_ACCESS_KINDS`, `LRN_ACCESS_SCOPES`, `LRN_ACCESS_KIND_LABELS` (+ `grant`, `money` «قاعدة إتاحة مالية»,
+    `allowed` «مسموح»), `LrnAccessRuleDto` (+ `masked`), `LrnAccessRuleInput`, `LrnAccessRulesWrite`,
+    `LrnAccessRulesResponse` (+ `matching`), `LrnLearnerSource`, `LrnCourseLearnerRow/Response`,
+    `LrnCourseAnalyticsDto`, `LrnGrantDto`, `LrnGrantCreate`); the student tab (`LrnStudentTabDto`, `LrnDeviceDto`,
+    `LrnCredentialState`, `LrnCredentialIssued`, `LrnSecurityEventRow`); bank and quizzes (`LrnBankDto/Write`,
+    `LrnQuestionChoice`, `LrnQuestionRow/ListResponse`, `LrnQuestionVersionDto`, `LrnQuestionDto`, `LrnQuestionWrite`,
+    `LrnQuestionSaveResponse` (+ `duplicateOf`), `LrnQuestionImportPreview/Result`, `LrnQuizPool`, `LrnQuizItemDto/Input`,
+    `LrnQuizDto`, `LrnQuizRow`, `LrnQuizWrite`, `LrnQuizExamsWrite`, `LrnAttemptRow`, `LrnAttemptDetailDto`,
+    `LrnAttemptGradeRequest`, `LrnAttemptVoidRequest`, `LrnPrintQuizDto`); the learner (`LearnLearner`, `LearnMe`,
+    `LearnNoticeAcceptRequest`, `LearnCourseCard`, `LearnCoursesResponse`, `LearnLessonItem`, `LearnCourseView`,
+    `LearnLessonView`, `LearnProgressRequest`, `LearnAttemptSummary`, `QuizIntro`, `AttemptItemView`, `AttemptView`,
+    `AttemptEvents`, `AttemptAnswersRequest`, `AttemptSaved`, `AttemptNextRequest`, `AttemptResult`, `AttemptReview`,
+    `LearnSummary`); sign-in (`PortalCodeSignInRequest`, `PortalPinChangeRequest`, `LRN_PIN_RULES`); console
+    (`TenantLimitsDto`, `TenantLimitsWrite`). Learner DTOs name the teacher `teacherName`, the study-scope students
+    `learners`, a lesson's notes `body` (forbiddenPortalKeys bans `teacherId`, `students`, `notes`).
+  - `routes.ts` — like WA_PATHS (Phase 5) NOT in `API` (the staff app's initial bundle): **`LEARNING_PATHS`** (staff),
+    **`LEARN_PATHS`** (learner; `student(id).*`), **`LEARN_SIGN_IN_PATHS`** (`code`, `mobileCode`, `pin`),
+    **`WORKER_PATHS`** (P2), **`LEARNING_PLATFORM_PATHS`** (console: `tenantLimits(id)`; P2 jobs / usage),
+    `LEARNING_WEB_PATHS`. Each comment names the DTO, the permission and the WP.
+  - `testids.ts` — **`LRN_TID`** (staff) and **`LEARN_TID`** (learner), lazy constants (not `TID`); W2 / W3 / C1 add keys
+    under their own branch. The menu entry keeps `nav-learning`; the student tab `form-tab-learning`.
+- **`limits.ts`** (zod) — `LIMIT_KEYS` (siteMediaBytes, siteMediaCount, learningStorageBytes, learningBandwidthBytes,
+  learningMaxSourceBytes, learningMaxVideoMinutes, learningTranscodeMinutes), `LimitKey`, `LimitSource` (center | plan |
+  default), `LIMIT_DEFAULTS` (300 MiB, 300, 5 GiB, 100 GiB / month, 4 GiB, 180 min, 1200 min / month), `LIMIT_UNITS`,
+  `LIMIT_LABELS`, `LimitsWriteSchema` (whitelist; positive integers; null = inherit), `readLimits()`,
+  **`resolveLimitValue(key, tenantLimits, planLimits)`**, `resolveAllLimits()`.
+- **`learning-notices.ts`** — `LEARNING_PRIVACY_NOTICE` (v1) and `LEARNING_PROCESSOR_NOTICE` (v1), `PortalNotice`
+  shapes; **DRAFT wording** — P completes v1 in place before any release carries learning, then versions as the
+  portal's rule.
+- **`platform-settings.ts`** key **`learning`** (`LearningPlatformSettingsSchema`: `{allCenters, tenantIds, video:
+  {allCenters, tenantIds}, worker: {paused, offPeak {from, to}, dayDuty, maxQueuedPerCenter}}`, nested zod defaults so
+  a stored `{allCenters, tenantIds}` parses); `DEFAULT_PLATFORM_SETTINGS.learning` = none, worker 23:00→08:00 / 0.5 / 10.
+  No migration (a missing row reads as the default). The console's generic settings endpoint serves it.
+- **`portal.ts`** — `PortalStudyVia` (= PortalLinkKind | `code`), `PORTAL_IDENTITY_KINDS` (`phone` | `code`),
+  **`PortalLinkScopes` `{follow, study}` / `PortalLink`** (the §3.3 scope table in its comment), `PORTAL_ROUTE_KEYS` +
+  `learn`, **`PortalAuthConfig.learning?: PortalAuthLearning {studentPhone, code}`** (absent while learning is not open).
+  `PORTAL_LINK_KINDS` / `PortalChild.via` are UNCHANGED (the follow scope never holds `code`).
+- **`site/center-dto.ts`** — `CenterSitePayload.learn?: PublicLearnCatalog`, `PublicLearnCourse` (the §9.3 whitelist),
+  `LEARN_CATALOG_LIMITS` (160 KB, 60 courses, 120 lessons, 2 previews × 8 KB); `CENTER_PUBLIC_FORBIDDEN_KEYS` +
+  `questions`, `answer`, `attempts`, `learners` (FAQ items are `q` / `a`: unaffected).
+- **`site/paths.ts`** — **`LEARN_SITE_PATHS`** = `['/learn', '/learn/*']`, NOT yet in `SITE_PATHS` (see Deviations 4).
+- **`api.ts`** — `BootResponse.learning?: LearningBootFlags`. **`routes.ts`** — a pointer comment only. **`perms.ts`** —
+  `SPECIAL_PERMS` + the three (labels «إدارة التعلّم», «إعداد المقررات والاختبارات الإلكترونية», «تصحيح الاختبارات
+  الإلكترونية»); `SEEDED_ROLES`: admin + all three, teacher + `learning:teach` + `quiz:grade`, assistant + `quiz:grade`.
+- Tests: `packages/shared/test/learning.spec.ts` (19).
+
+### Database: tenant `drizzle/tenant/0017_learning.sql` + platform `drizzle/platform/0015_learning.sql` (+ schemas + meta)
+Generated by drizzle-kit from `db/tenant.schema.ts` / `db/platform.schema.ts` (snapshots 0017 / 0015, journal `when`
+after 0016 / 0014), then made idempotent (CREATE … IF NOT EXISTS, every FK and check behind a pg_constraint guard, the
+two widened checks replaced only while they lack the new value) with a hand-written head and tail.
+- **Tenant 0017 (expand-only)** — 22 new tables: `lrn_settings` (singleton **inserted OFF**; checks: sign-in modes, the
+  statuses ⊆ the four and ≥ 1, devices 1–5, streams 1–2, keep 0–365, completion 50–100, **`not enabled or
+  processor_notice_version is not null`**), `lrn_media` (kind / status / failure checks, bytes ≥ 0, unique `cdn_prefix`,
+  unique live image `sha256`), `lrn_courses` (slug = the site's rule ≤ 60, unique; status, visibility; title ≤ 200 /
+  summary ≤ 300 per language; teacher RESTRICT, subject / grade / cover SET NULL), `lrn_units` (release default now),
+  `lrn_lessons` (kind / status / protection checks; youtube id format; **presence checks once published**: video / pdf ⇒
+  media, youtube ⇒ id, quiz ⇒ quiz; free preview only youtube / text; max_views 1–50; media / quiz RESTRICT),
+  `lrn_access_rules` (per-kind columns, `scope` ⟺ paid kinds, `period_month` ⟺ paid_month and the first of a month,
+  dates ordered; group / teacher / subject / grade CASCADE), `lrn_grants` (reason ≤ 200, dates; live-grant index),
+  `lrn_progress` (PK (student, lesson); **`watched int4multirange`**, union on conflict), `lrn_devices` (unique (student,
+  kind, ref_hash)), `lrn_play_sessions` (uuid; client / end-reason checks; wm_code, started indexes), `lrn_security_events`
+  (kind check; detail ≤ 1 KB), `lrn_student_pins`, `lrn_banks`, `lrn_questions` (P1 types; difficulty 1–5; labels ≤ 120;
+  ≤ 20 tags; GIN tags; **trigram search when pg_trgm exists**; `current_version_id` → versions **DEFERRABLE INITIALLY
+  DEFERRED**), `lrn_question_versions` (unique (question, no); points 0–100; **immutable: trigger `lrn_qv_immutable`**),
+  `lrn_quizzes` (`publication_id` → the live publication SET NULL), `lrn_quiz_items` (question XOR pool, pool count
+  1–100; question RESTRICT), `lrn_quiz_publications` (**immutable: `lrn_qp_immutable`**), `lrn_attempts` (unique (quiz,
+  student, no), **one in_progress per (quiz, student)**, the sweeper's index; quiz / publication / student RESTRICT,
+  identity SET NULL), `lrn_attempt_answers` (response ≤ 4 KB), `lrn_item_stats`, `lrn_exam_links` (exam unique,
+  CASCADE). **`portal_identities`**: `kind text not null default 'phone'`, `student_id` (→ students CASCADE),
+  `learning_notice_version`, `learning_notice_at`; `phone_e164` nullable; `portal_identities_phone_chk` replaced (null or
+  E.164 Egyptian), `portal_identities_kind_chk` (phone row: phone, no student; code row: student, no phone), unique code
+  per student. **`portal_auth_attempts_kind_chk`** + `code_verify`. Functions **`ecms_course_access(student, on)`** (§3.2
+  verbatim: STABLE, live, rules + grants of published courses, the student's status in `lrn_settings.allowed_statuses`)
+  and **`ecms_course_learners(course, on)`** (its set-based mirror: the spec checks they agree), `ecms_lrn_immutable()`.
+  Data: admin + 3, teacher + 2, assistant + 1 (appended only where missing, system roles only). `created_by` /
+  `updated_by` / `*_by` are plain user ids. ONE NOWAIT preamble takes students, groups, teachers, subjects, grades, exams
+  (SHARE ROW EXCLUSIVE) and portal_identities, portal_auth_attempts (ACCESS EXCLUSIVE) together, retried 60 s.
+- **Platform 0015 (expand-only)** — `learning_jobs` (kind / status / progress checks; **one live job per (center, media,
+  kind)**; the queue index (status, priority desc, not_before, id) where queued; tenant CASCADE) and `learning_usage_daily`
+  (PK (tenant, day); tenant CASCADE) — both P2's data, unused in P1. Guarded `REVOKE ALL … FROM ecms_site_ro`. NOWAIT on
+  tenants (SHARE ROW EXCLUSIVE).
+- Spec **`apps/api/test/learning/migration-0017.int.spec.ts`** (10): from 0016 with the pre-Phase-9 roles → 0017 (two
+  reruns, a later migrate no-op, a written settings row kept), the grants, every check and cascade, immutability,
+  RESTRICT (23001) on used media / questions / quizzes / students with attempts, the portal identity kinds, the
+  multirange union, the access function over every rule kind (window, status, archive, a voided payment closes the month
+  on the next call) and the mirror's agreement, the NOWAIT preamble (a writer on students: the migration waits, readers of
+  students / portal_identities / exams never block); platform from 0014 → 0015 (reruns no-op, one live job, the cascade).
+
+### API wiring
+- **Gates — `auth/decorators.ts`**: one key **`ecms:learning`** (`LEARNING_GATE`): **`@LearningStaff()`**
+  (`/api/learning/*`: 404 learn_disabled until the platform lists the center) and **`@LearningLearner(opts?)`** (with
+  `@PortalApi()` on the learner routes: learning OPEN, else 404 learn_disabled; then the learning privacy addendum, else
+  403 learn_notice_required, unless `{notice: false}` — only `GET me` and `POST notice`); `PortalGate` gains **`play`**:
+  **`@PortalPlay()`** (= @Public + portal gate `play`; P2's playlists / keys); **`@WorkerApi()`** (`ecms:worker`, P2).
+- **`learning/learning-gate.guard.ts` `LearningGateGuard`** and **`learning/worker-auth.guard.ts` `WorkerAuthGuard`** —
+  global, AuthModule, in this order: RouteKind → throttler → JwtAuthGuard → PortalAuthGuard → WaGateGuard →
+  **LearningGateGuard → WorkerAuthGuard** → SubscriptionAccess → Permissions. Untagged routes: untouched. The gate sets
+  **`ctx().learning`** (`LearningState`) for the handlers. The worker guard refuses everything while
+  `LEARN_WORKER_TOKEN_SHA256` is unset (it is, everywhere, in P1); then the sha256 match (constant time), the optional
+  IP allowlist and `X-ECMS-Worker` (426 for another major).
+- **`portal/portal-auth.guard.ts`** (step 0 hunks): `play` → the portal open, then L-V1's **`PORTAL_PLAY_VERIFIER`**
+  (`portal/contracts.ts`; none in P1 → 404 learn_not_found); a code identity (null phone) follows nobody (no resolver
+  call), so on this release it answers 401 portal_no_access exactly like the previous release; **`ctx().portal`** gains
+  `identityKind`, `learningNoticeVersion` and **`learnerIds`** (the study scope: `[]` until L-A2's hunk; the guard answers
+  portal_no_access only when `studentIds` AND `learnerIds` are empty); `phoneE164` is `string | null`. Minimal null
+  handling in `portal/auth/{identities,portal-auth.service}.ts` and `portal/data/portal-data.controller.ts` (a code
+  identity follows nobody; phone identities unchanged).
+- **`learning/learning-state.ts`** — `learningAvailability(tenantId)` (one platform read), `learningState(conn, tenant)`
+  `{available, video, enabled, open, settings, portal}` (fail-closed), `learningBootFlags()`; **`auth/boot.controller.ts`**
+  adds `learning` only when available. `learning/learning-http.ts` — `learnError(code, details)`, `workerError()`.
+- **`learning/contracts.ts`** — the seams between WPs (tokens + interfaces): **`LIMITS_RESOLVER`** (A1 → A3, C1, site
+  media, V1), **`COURSE_ACCESS`** (A1 → A4, Q1, V1: `forStudent`, `canStudyUnit`, `learners`; live, memoized per request
+  only), **`STORAGE_QUOTA`** (A3 → V1), **`LEARNING_STORE`** (A3 → A4's PDF links, V1).
+- **`learning/learning.module.ts` `LearningModule`** (in AppModule, last) imports one EMPTY module per WP, created at step
+  0 so no WP edits it: `core/limits/limits.module.ts` **LimitsModule** (A1), `learning/settings/learning-settings.module.ts`
+  **LearningSettingsModule** (A1), `learning/credentials/learning-credentials.module.ts` **LearningCredentialsModule**
+  (A2), `learning/authoring/learning-authoring.module.ts` **LearningAuthoringModule** (A3), `learning/learner/
+  learning-learner.module.ts` **LearningLearnerModule** (A4), `learning/quiz/learning-quiz.module.ts`
+  **LearningQuizModule** (Q1), `platform/limits/learning-platform.module.ts` **LearningPlatformModule** (C1),
+  `learning/video/learning-video.module.ts` **LearningVideoModule** (V1, P2; empty). Each file's header is its contract.
+- **`config/env.ts` + `deploy/api.env.example`**: `LEARN_S3_{ENDPOINT,REGION,BUCKET,KEY,SECRET}` (all five or none; never
+  `MEDIA_S3_BUCKET`; https in production), `LEARN_CDN_BASE` (an origin, https in production), `LEARN_WORKER_TOKEN_SHA256`
+  (comma-separated sha256 hex), `LEARN_WORKER_ALLOWED_IPS`, `LEARN_APP_MIN_VERSION` (semver). All optional and unset:
+  P1 runs with `MEDIA_STORAGE=local` locally and needs the bucket only for PDFs in production (R3).
+- **Route inventory** (`test/auth/route-inventory.spec.ts` «التعلّم (Phase 9)», `routes-of.ts` + `learning`,
+  `learningNoticeExempt`, `worker`): `/api/learning/*` = @LearningStaff + @Can(learning:teach | learning:manage |
+  quiz:grade) (the credential routes handler-checked: learning:manage OR portal:access), writes untagged except POST
+  `content/check` (@ReadOnlySafe), GETs untagged; learner routes = @PortalApi + @LearningLearner, writes @AllowReadOnly,
+  GETs untagged, no @Can; playlists / keys = @PortalPlay, GET; `/api/worker/v1/*` = @PlatformApi @Public @WorkerApi; no
+  learning / worker gate elsewhere. The Phase 4 portal rules skip the learn routes. `access-decisions.spec.ts` leaves
+  `/api/learning/*` to that rule. **The snapshot (`route-inventory.snap.txt`) is regenerated by every API WP with `-u`;
+  at integration the lead regenerates it once more (never hand-merge it).**
+- Specs: `apps/api/test/learning/{gate.int,site-off.int,migration-0017.int}.spec.ts`.
+
+### Web
+- **`app.routes.ts`** — inside the shell: `{ path: 'learning', canMatch: [centerHostOnly], loadChildren: → features/
+  learning/learning.routes.ts LEARNING_ROUTES }`; outside it: `{ path: 'print/learning', canMatch: [centerHostOnly],
+  canActivate: [consoleOnly, authGuard], loadChildren: → features/learning/print/learning-print.routes.ts }`.
+- **`features/portal/portal.routes.ts`** — `{ path: 'learn', loadChildren: → ./learn/learn.routes.ts LEARN_ROUTES }`
+  inside PortalShell (the portal boundary applies: portal-boundary.spec.ts).
+- **`core/context/app-context.ts`** — **`AppContext.learning()`**: `LearningBootFlags | null` (null while unavailable).
+- **The menu** (`core/layout/menu.ts`): `MenuFeature` + `learning`; the top-level item `{key: 'learning', label:
+  'nav.learning', icon: 'book-open-check', link: '/learning', perms: [learning:teach, learning:manage, quiz:grade],
+  feature: 'learning'}` after «محادثات واتساب»; `navCan`: learning:manage → canManageLearning, learning:teach → canTeach,
+  quiz:grade → canGradeQuiz; `sidebar.ts` shows it while `AppContext.learning()` is set. Core i18n `nav.learning`
+  («التعلّم» / Learning).
+- **The roles editor** (`features/settings/center/roles.section.ts`): `learning:*` and `quiz:grade` listed only while
+  learning is available (a role keeps what it holds).
+- **The student-page form extension** (`features/form-extensions.ts`): `learning` on `student` → `features/learning/
+  student-learning-panel.ts` (lazy), visible while available and `canSeeLearning`; test id `form-tab-learning`.
+- **Placeholders** (replaced by their owners): `features/learning/{learning.routes.ts (learningOpenGuard: available +
+  canSeeLearning, else home), learning-placeholder.page.ts, student-learning-panel.ts, learning.scope.ts
+  (LEARNING_SCOPE), print/learning-print.routes.ts, print/learning-print-placeholder.page.ts}` (W2);
+  `features/portal/learn/{learn.routes.ts (learnOpenGuard: boot.learning.app, else /portal — no API call),
+  learn-placeholder.page.ts}` (W3). i18n scope **`learning`** (`public/i18n/learning/{ar,en}.json`) and
+  `portal.learn.placeholder.*` in the portal scope.
+- Production build: initial **995.28 kB** raw / 240.43 kB transfer (int 994.23 / 239.98: +1.05 kB — the menu item, the
+  navCan rules, the three permission labels and helpers, AppContext.learning); every learning screen is lazy.
+
+### Pinned versions (verified in the npm registry on 2026-10-21; each ≥ 2 weeks old)
+| Package | Version | Published | Where | Phase |
+|---|---|---|---|---|
+| `@tiptap/{core,pm,starter-kit,extension-image,extension-table,extension-subscript,extension-superscript,extension-text-align,extension-file-handler,extension-text-style,extension-bubble-menu,extension-floating-menu}` | **3.31.4** (not 3.32.0: 2026-10-13, 8 days) | 2026-09-30 | web | P1 (W1) |
+| `ngx-tiptap` | **15.0.0** (peers @angular ≥ 22, @tiptap ^3.16, @floating-ui/dom ^1) | 2026-10-02 | web | P1 |
+| `@floating-ui/dom` | **1.8.0** | 2026-07-11 | web | P1 |
+| `katex` (mhchem = its own `katex/contrib/mhchem` → dist/contrib/mhchem.mjs) | **0.19.0** | 2026-10-01 | web + api | P1 (W1, A3, S1) |
+| `mathlive` | **0.111.0** (not 0.111.1: 2026-10-09, 12 days) | 2026-09-30 | web | P1 |
+| `ngx-image-cropper` | **9.1.7** | 2026-08-28 | web | P1 |
+| `hls.js` | 1.7.3 (candidate; re-verify at P2 step) | 2026-09-11 | web | P2 |
+| `perfect-freehand` | 1.2.3 (candidate) | 2026-02-01 | web | P3 |
+| `openchemlib` | 9.25.0 (candidate; 9.25.1 of 2026-10-05 is too new today) | 2026-08-14 | web + api | P3 |
+The P1 lines are INSTALLED at step 0 (`apps/web/package.json`, `apps/api/package.json` `katex`, one lockfile change), so
+no WP touches the lockfile; nothing imports them yet (bundles unchanged). W1 owns `scripts/sync-learning-assets.mjs` (KaTeX
+CSS + woff2 fonts → `apps/web/public/media/katex/`, gitignored) and the `angular.json` assets hunk.
+
+### Phase 9 — step 0 / S (the spikes, on throw-away branch `p9-spike` 08e1442, worktree `~/ecms-wt/s-l9-spike`)
+Under the EXACT production SPA CSP from `deploy/caddy/common.caddy` (`default-src 'self'; img-src 'self' data: blob:;
+media-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; frame-ancestors
+'none'`, no media CDN env), the production `ng build` served by a static server with that header + nosniff; Chromium
+153.0.8010.12 and WebKit 26.6 (Firefox's Playwright build is not installed here), 390×844 and 1440×900: **0 CSP
+violations, 0 console errors, 0 page errors, no 4xx / 5xx.**
+- **S1 PASS — TipTap 3.31.4 + ngx-tiptap 15.0.0 on Angular 22.2.1 zoneless.** `window.Zone` undefined; typing Arabic and
+  Latin updates a live `getJSON()` panel through a signal set in `onUpdate` (no zone, no markForCheck). StarterKit,
+  Image, TableKit, Subscript, Superscript, TextAlign, FileHandler, `textDirection: 'auto'` load. An `inlineMath` atom
+  through `AngularNodeViewRenderer(InlineMathView, {injector})` (the component extends `AngularNodeViewComponent`, an
+  `effect()` + `viewChild.required`) renders `katex.render` (DOM, no innerHTML) and `\ce{2H2 + O2 -> 2H2O}` (mhchem).
+  KaTeX CSS + woff2 fonts from `/media/katex/` (200; `document.fonts.check('20px KaTeX_Main')` true). Imports:
+  `import katex from 'katex'`, `import 'katex/contrib/mhchem'`, `TiptapEditorDirective` / `AngularNodeViewComponent` /
+  `AngularNodeViewRenderer` from `ngx-tiptap` (`<div tiptap [editor]="editor">`), `Editor` from `@tiptap/core`, `{
+  StarterKit }`, `{ Image }`, `{ TableKit }`, `{ Subscript }`, `{ Superscript }`, `{ TextAlign }`, `{ FileHandler }`.
+- **S2 PASS — MathLive 0.111.0 under the CSP, no `unsafe-eval`.** Lazy `const { MathfieldElement } = await
+  import('mathlive')` in its own chunk; typing gives `mf.value = 'x^2+1'`; the virtual keyboard opens and types; 0 sound
+  requests (`soundsDirectory = null`); its 20 woff2 fonts are **byte-identical to KaTeX 0.19.0's**, so
+  `fontsDirectory = '/media/katex/fonts'` (one copy, one cache; with KaTeX's CSS already on the page it loads none).
+- **No eval:** the TipTap and MathLive chunks hold no `new Function(` / `eval(` / Worker / blob worker / importScripts
+  (the only `new Function(` of the build is the existing zod chunk, handled by `zod-jitless`). MathLive uses innerHTML,
+  `adoptedStyleSheets` and `createObjectURL` (read-aloud, off); ProseMirror innerHTML for paste parsing — staff-only
+  chunks; it matters only if Trusted Types are ever enforced there.
+- **Sizes (gzip -9):** the editor chunk (TipTap + ProseMirror + KaTeX + mhchem + page) 231.6 KB; MathLive 223.1 KB;
+  KaTeX + mhchem 84.8 KB; TipTap core + StarterKit 120.8 KB, with all the extensions 139.3 KB; `katex.min.css` 3.5 KB
+  (23 KB raw); 20 woff2 fonts 260 KB in all (a math page loads ~5). The initial bundle is unchanged in substance (+0.85 kB
+  for a route entry; no editor code in any of the 45 initial chunks).
+- **Findings for the contract:** TipTap writes `dir: 'auto'` on every node, `textAlign: null`, table cells `colspan` /
+  `rowspan` / `colwidth` / `align` → the strict `LrnDoc` plus W1's `toLrnDoc()` / `fromLrnDoc()` mapper (content.ts
+  header); TextAlign configured with `start | center | end`. Gotchas: WebKit under Playwright needs the GIO_ / GTK_ / GDK_
+  / LOCPATH / GSETTINGS_ variables removed (`e2e/portal-qa.config.ts`'s clean env); `<math-field>` needs
+  `CUSTOM_ELEMENTS_SCHEMA` (or `new MathfieldElement()`), and typing right after focus drops characters (wait ~300 ms).
+- **S3 (hls.js) and S4 (the ffmpeg benchmark) are DEFERRED to P2** (the owner's decision of 2026-10-21): they run at P2's
+  start, before L-V1 / L-V2 / L-W4. The P2 contract pieces (`playback.ts`, `worker-protocol.ts`, `LEARN_S3_*`,
+  `LEARN_CDN_BASE`, `@WorkerApi()`, `@PortalPlay()`, the platform 0015 tables) are defined now and inert.
+
+### Deviations from `docs/PHASE9-LMS-PLAN.md` (decided at p9-0)
+1. **Migration numbers:** tenant **0017**, platform **0015** (0013 / 0014 were taken by invoice_close_missing /
+   owner_password_reset; Phase 8 is not built and takes the next free numbers — PHASE8-APPS-PLAN.md §2.12 updated).
+2. **Versions:** TipTap 3.31.4 (not 3.32.0) and MathLive 0.111.0 (not 0.111.1): the newer ones are under two weeks old.
+   MathLive's fonts come from `/media/katex/fonts` (identical files), not `/media/mathlive/`.
+3. **Routes and test ids are lazy constants** (`LEARNING_PATHS` …, `LRN_TID` / `LEARN_TID`) instead of `API.learning.*`
+   / `TID.learning.*`: `API` and `TID` are in the staff app's initial bundle (the Phase 5 WA_PATHS / WA_TID precedent).
+4. **`/learn`, `/learn/*` stay out of `SITE_PATHS`** (as `LEARN_SITE_PATHS`) until L-X and L-S1 land together: Caddy's
+   `@centerSite` matcher is pinned equal to SITE_PATHS (scripts/test/caddy-center-site.spec.ts) and ecms-site must answer
+   `/learn*` of a payload without `learn` with the SPA's index.html bytes (fail-open: what Caddy serves there today). The
+   integration adds `...LEARN_SITE_PATHS` to SITE_PATHS in the same commit as the matcher.
+5. **A learning gate guard** (not in the plan's text, implied by §4.1's route-inventory keys): `@LearningStaff` /
+   `@LearningLearner` + `LearningGateGuard` answer 404 learn_disabled before any handler and enforce the learning
+   addendum (403) centrally — no WP can forget the availability check (the portal's / WhatsApp's precedent). The plan's
+   `ecms:portal-play` key is the portal gate's new value `play` (`ecms:portal="play"` in the inventory).
+6. **Chemistry is two node types** (`chem` inline, `chemBlock` block) instead of one `chem {display}`: a ProseMirror node
+   type is inline or block, never both. `paragraph.dir` keeps `auto | rtl | ltr`; the mapper omits `auto`.
+7. **`lrn_lessons` presence checks hold once published** (`lrn_lessons_published_chk`): a draft video / PDF lesson exists
+   before its upload (the lesson editor uploads into an existing lesson).
+8. **`created_by` / `updated_by` / `*_by` are plain user ids** (the schema's `std` convention), not FKs to users: no
+   lock on `users` in the preamble. `lrn_quizzes.teacher_id` is SET NULL (a quiz becomes center-wide, learning:manage),
+   `lrn_access_rules` teacher / subject / grade CASCADE, `lrn_grants.granted_at` added, `lrn_attempts.void_reason`
+   added, `lrn_play_sessions.lesson_id` / `media_id` plain ids (a log), `lrn_play_sessions_started_idx` (R30's purge).
+9. **`PORTAL_LINK_KINDS` is unchanged**; the study scope's `via` is the new `PortalStudyVia` (`code` never follows, and
+   widening the follow scope's union would ripple through the staff portal panel).
+10. **`BootResponse.learning` is `{available: true, video, app}`, ABSENT while unavailable** (not `available: false`);
+    `app` = the learner area open (D24's Phase 8 flag).
+11. **The P1 dependencies are installed at step 0** (one lockfile change for every WP), not by W1.
+12. **The learning addenda's v1 texts are step 0's drafts** (`learning-notices.ts`), completed in place by P before any
+    release carries learning (the portal notices' precedent).
+13. Pre-existing on int, fixed here: `apps/api/test/auth/owner-reset/owner-reset.int.spec.ts` failed the API typecheck
+    (TS 6: an interface is not a `Record<string, unknown>`) — a one-line type fix, no behaviour change.
+
+### Gates (p9-0, 2026-10-21) — G0
+Code HEAD bfb3085 (the docs commit after it changes no code). Ports: API 3401 (the rehearsal's previous-release API),
+4401 (the spike's static server); DBs `ecms_platform_l90` (+ `_prod`), `ecms_t_l90_{fresh,a4,a3,a1,authz,wa,ops}`,
+`ecms_t_l90prod`, the specs' own throw-away ones — all dropped.
+- **Shared builds; everything typechecks:** `@ecms/shared` build; `apps/api` (specs included; the pre-existing TS 6 error
+  of owner-reset.int.spec.ts fixed — int had it too); `apps/api/tsconfig.site.json`; `apps/web` app (`ngc -p
+  tsconfig.app.json --noEmit`) and site; `e2e`. (`apps/web/tsconfig.spec.json`: 83 errors, the same count as int — the
+  known node-types class, none new.)
+- **Vitest, full, own DBs** (`PLATFORM_DB=ecms_platform_l90` migrated; `ECMS_{DOMAIN,IMPORT,ENGINE,AUTHZ,REMINDERS,OPS}_TEST_DB=l90_*`;
+  `--maxWorkers=5`, CADDY_BIN, git safe.directory per process): **499 files passed, 2 skipped; 5,262 tests passed, 20 skipped, 0 failed** (511 s). The first full run (before the last fixes)
+  met 4 failures, each an expected consequence of the contract, fixed in 11580f0 / 913de78: platform 0002's spec lists
+  the settings added without a migration (now `learning` too); platform 0014's spec compared the whole schema after
+  `migrate` (now 0015 too: its tables are left out); the portal gate spec's principal (+ identityKind,
+  learningNoticeVersion, learnerIds); host-guards' consoleOnly list (+ print/learning). New specs: shared `learning`
+  (19), `test/learning/{gate.int (9), site-off.int (1), migration-0017.int (10)}`, menu «التعلّم» (4), the route
+  inventory «التعلّم» (5).
+- **Migrations, fresh:** every tenant migration on an empty `ecms_t_l90_fresh` and 0017 again (no error, NOTICEs only);
+  `migrate --platform` (the CLI) on an empty `ecms_platform_l90`: `platform migrated (version 1792573815808)`, 16 journal
+  rows, the CMS seed; a second run a no-op. `migration-0017.int`: from 0016 → 0017 / from 0014 → 0015, two reruns
+  identical, a later migrate no-op.
+- **Migrations from production's state:** `git archive fbb767a` (int = production d4e25bb + docs; npm ci, its own build):
+  `migrate --platform` on an empty `ecms_platform_l90_prod` → `platform migrated (version 1792525319297)` (15 rows, the
+  CMS seed: 30 pages, 8 globals, 12 categories, 31 posts), `provision --slug l90prod` → tenant at 0016 (17 rows), then
+  production-like data (2 subjects, a teacher, a group, 50 students with guardian / own phones, 50 enrollments, 50
+  October installments half paid, the portal on with 10 phone identities, their sessions, auth attempts and access-log
+  rows). This branch's `migrate --all`: `platform migrated (version 1792573815808)`, `tenant l90prod migrated (version
+  1792573653498)`, `0 failed`; journals 15 → 16 and 17 → 18; **every existing table's row count unchanged** (tenant 63
+  tables → 85: the 22 `lrn_*`, lrn_settings 1 row OFF; platform 39 → 41); grants admin + learning:manage /
+  learning:teach / quiz:grade, teacher + learning:teach / quiz:grade, assistant + quiz:grade, every other role as it
+  was; the 10 identities `kind = 'phone'`. A rerun: nothing applied, counts identical; 0017's SQL run twice more by hand:
+  `pg_dump --schema-only` identical (only pg_dump's random `\restrict` token differs); 0015's twice: no error.
+- **The rollback rehearsal** (the previous release, fbb767a, on the migrated copy — a code identity present with its
+  session, a PIN, a `code_verify` attempt, `lrn_settings` enabled, a published course + an all_students rule, the
+  platform `learning` row listing the center): its API (`dist/main.js` on 3401) starts clean; boot 200 (the portal
+  flags, no `learning`), PortalAuthConfig 200, a phone identity's `/api/portal/children` 200, **the code identity's
+  `/api/portal/children` and `/api/portal/me` → 401 portal_no_access** (a null phone resolves to no student), the owner's
+  login, `/api/auth/me`, the student and role searches, `/api/portal-admin/students/50` all 200; no error logged.
+  **Its own portal specs** (27 files, 225 tests) on databases at 0017 / 0015 whose 0017 (rehearsal copy only) also
+  inserted a code identity, its student, a PIN, a course + rule and a code_verify attempt: **221 passed, 4 failed — all
+  harness artifacts**: three count / id assertions (`portal_identities` = 0; student ids shifted by the injected
+  student) pass when rerun at 0017 without the injected rows (`auth/limits`, `data/perf`, `qa/enumeration`), and the
+  old 0014 migration spec compares the admin role after `migrate` (to the latest) with the old SEEDED_ROLES and sees
+  exactly 0017's three appended learning permissions.
+- **Spikes:** S1 and S2 PASS (above); S3 and S4 deferred to P2 (the owner's decision).
+- **OFF is byte-identical** (the specs above): the boot (with / without `?portal=1`, portal closed / open) and
+  PortalAuthConfig the same bytes with the `learning` row missing, at its default, listing another center (and, for
+  the config, listing this center while learning is not enabled); the site payload the same bytes with the row missing /
+  default / another center / this center without a public course; every seeded role's menu without the item.
+- **Production build:** initial 995.28 kB raw / 240.43 kB transfer (int 994.23 / 239.98); the same bytes after the dependencies were installed (nothing imports them: no TipTap, MathLive or KaTeX in any built chunk). Every learning screen is lazy.
+
+### Ports, databases and the suggested grouping (Phase 9 P1 work packages)
+Free blocks (avoiding 3000, 3300 / 4300, 3310–3312, 3391–3399, 3401, 4391–4399, 4401, 3491–3499, 3501, 8018). Every
+WP uses its own throw-away databases: the platform DB below as `PLATFORM_DB` (create it, `migrate --platform` with this
+branch), tenant test DBs `ecms_t_l9<x>_{a4,a3,a1,authz,wa,ops}` for `ECMS_{DOMAIN,IMPORT,ENGINE,AUTHZ,REMINDERS,OPS}_TEST_DB`,
+the specs' own `ecms_platform_*` / `ecms_t_*` — dropped when done; never another agent's.
+| WP | Worktree / branch | API | web (ng serve) | fake Odoo | ecms-site | door (Caddy) | Platform DB |
+|---|---|---|---|---|---|---|---|
+| L-A1 access, settings, limits | `~/ecms-wt/s-l9-a1` `p9-a1` | 3410 | 4410 | 3510 | 3610 | 4610 | `ecms_platform_l9a1` |
+| L-A2 learner identity | `s-l9-a2` `p9-a2` | 3411 | 4411 | 3511 | 3611 | 4611 | `ecms_platform_l9a2` |
+| L-A3 authoring + files | `s-l9-a3` `p9-a3` | 3412 | 4412 | 3512 | 3612 | 4612 | `ecms_platform_l9a3` |
+| L-A4 learner API | `s-l9-a4` `p9-a4` | 3413 | 4413 | 3513 | 3613 | 4613 | `ecms_platform_l9a4` |
+| L-Q1 quiz engine | `s-l9-q1` `p9-q1` | 3414 | 4414 | 3514 | 3614 | 4614 | `ecms_platform_l9q1` |
+| L-S1 site catalog | `s-l9-s1` `p9-s1` | 3415 | 4415 | 3515 | 3615 | 4615 | `ecms_platform_l9s1` |
+| L-W1 content kit | `s-l9-w1` `p9-w1` | 3416 | 4416 | 3516 | 3616 | 4616 | `ecms_platform_l9w1` |
+| L-W2 staff UI | `s-l9-w2` `p9-w2` | 3417 | 4417 | 3517 | 3617 | 4617 | `ecms_platform_l9w2` |
+| L-W3 learner UI | `s-l9-w3` `p9-w3` | 3418 | 4418 | 3518 | 3618 | 4618 | `ecms_platform_l9w3` |
+| L-C1 console | `s-l9-c1` `p9-c1` | 3419 | 4419 | 3519 | 3619 | 4619 | `ecms_platform_l9c1` |
+| L-X infra | `s-l9-x` `p9-x` | 3420 | 4420 | 3520 | 3620 | 4620 | `ecms_platform_l9x` |
+| L-P privacy and docs | `s-l9-p` `p9-p` | 3421 | 4421 | 3521 | 3621 | 4621 | `ecms_platform_l9p` |
+
+**Suggested grouping (four agents; each group works its WPs in the order given, on ONE branch, using its first WP's
+ports and DB):**
+| Group | WPs (order) | Branch / worktree | Ports, DB | Shared files it touches (hunks only) |
+|---|---|---|---|---|
+| **api-core** | A1 → A2 → A4 | `p9-api` `~/ecms-wt/s-l9-api` | A1's (3410 / 4410 / 3510 / 3610 / 4610, `ecms_platform_l9a1`) | `cms/center/media.service.ts` (quotaLimits → LIMITS_RESOLVER), the comment in `packages/shared/src/site/center-blocks.ts` (comment only), `portal/data/access.service.ts`, `portal/contracts.ts` (linksFor's scopes), `portal/portal-auth.guard.ts` (the `learnerIds` / scope hunk only — **also Phase 8 A2's: whichever lands second rebases**), `portal/auth/{identities,limits}.ts` + new `code-sign-in.ts`, `portal-auth.controller.ts` (the code route), `portal-me.controller.ts` (PIN), `portal/portal-config.ts` (`learning?`), `test/auth/route-inventory.snap.txt` (-u) |
+| **authoring+quiz** | A3 + Q1 (A3 first: Q1's quiz lessons need lessons) | `p9-aq` `~/ecms-wt/s-l9-aq` | A3's (3412 / … / 4612, `ecms_platform_l9a3`) | `core/storage/{object-store,spaces-store}.ts` (presign, multipart, ListParts, ranged GET), new `core/storage/learn-store.ts`, `test/fakes/fake-s3.ts` (additive), `import-export/**` (the question import target), `modules/marks/exams.service.ts` (a create helper), the snapshot (-u) |
+| **web** | W1 → W2 → W3 | `p9-web` `~/ecms-wt/s-l9-web` | W1's (3416 / 4416 / … , `ecms_platform_l9w1`) | `angular.json` (assets), `scripts/sync-learning-assets.mjs` (new), `.gitignore` (the copied fonts), `packages/shared/src/learning/palettes.ts` (entries), `core/layout/menu.ts` (the learning item only), `features/portal/student/portal-tabs.ts` (the tab hunk), `features/portal/login/**` (the code hunk), `features/portal/home/**` (the redirect hunk), `public/i18n/portal/*` (learn keys) |
+| **edges** | S1 + C1 + X + P (X and P first; S1 after api-core's A1 and A3 are on `p9-int`; C1 after A1) | `p9-edge` `~/ecms-wt/s-l9-edge` | S1's (3415 / … / 4615, `ecms_platform_l9s1`) | `cms/center/snapshot.ts` (the `learn` hunk), `site/center-handler.ts` (the `/learn*` route hunk), `packages/shared/src/site/paths.ts` (`...LEARN_SITE_PATHS` into SITE_PATHS, with X's matcher, one commit), `deploy/caddy/{common,center,files}.caddy`, `deploy/local-caddy/*`, `scripts/test/caddy*.spec.ts`, `features/admin/settings/platform-settings.page.ts` (one section entry), `public/i18n/platform/**`, the plans' limits validation hunk (`platform/**` plans service), the CMS seed (help articles hunk), `packages/shared/src/learning-notices.ts` (wording) |
+
+**Merge order into `p9-int`** (the lead's): p9-0 → **api-core** (A1 first if split) → **authoring+quiz** → **edges** (X
+and P can go any time; S1 and C1 need A1 / A3) → **web** (W1 any time; W2 needs A3 + Q1; W3 needs A2 + A4 + Q1). After
+each merge: regenerate `route-inventory.snap.txt`, run the full vitest, the OFF specs above, and the portal suites.
+Then L-Q (the integration QA, the adversarial review, the claims audit) and the R1 rollout (P1 code, switched OFF).
+
+### Phase 9 P1 work-package ownership (exclusive; everything else read-only — the plan's §13.2 with step 0's files)
+| WP | Owns |
+|---|---|
+| **p9-0 lead** | `packages/shared/**` (but W1's palette entries and P's notice wording), `apps/api/src/db/*.schema.ts`, `apps/api/drizzle/**`, `package.json` files + lockfile, `apps/api/src/{app.module.ts,config/env.ts}`, `deploy/api.env.example`, `apps/api/src/auth/{decorators,auth.module,boot.controller}.ts`, `apps/api/src/core/tenancy/tenant-context.ts`, `apps/api/src/learning/*.ts` (module, contracts, state, http, the two guards) and every WP module file's NAME, `apps/api/src/portal/portal-auth.guard.ts` (the play and principal hunks), `apps/api/test/learning/{gate.int,site-off.int,migration-0017.int}.spec.ts`, `apps/api/test/auth/{route-inventory.spec.ts,routes-of.ts,access-decisions.spec.ts}`, `apps/web/src/app/{app.routes.ts,core/context/app-context.ts,core/layout/{menu.ts,sidebar.ts,menu.spec.ts},features/form-extensions.ts,features/settings/center/roles.section.ts,features/portal/portal.routes.ts}`, `apps/web/public/i18n/{ar,en}.json`, `docs/{CONTRACTS,PHASE9-LMS-PLAN}.md` |
+| **L-A1** | `apps/api/src/core/limits/**`, `apps/api/src/learning/{settings,access,retention}/**`, the `quotaLimits()` hunk of `cms/center/media.service.ts`, the `mediaQuotaBytes` comment of `packages/shared/src/site/center-blocks.ts`, `apps/api/test/learning/{access,settings,limits,retention}*.spec.ts` |
+| **L-A2** | `apps/api/src/portal/data/access.service.ts`, `portal/contracts.ts` (the resolver's scopes), the scope hunk of `portal/portal-auth.guard.ts`, `portal/auth/{code-sign-in.ts (new),identities.ts,limits.ts}`, the code route hunk of `portal-auth.controller.ts`, `portal/auth/portal-me.controller.ts`, `portal/portal-config.ts`, `apps/api/src/learning/credentials/**`, `apps/api/test/portal/{scope,code}*.spec.ts` |
+| **L-A3** | `apps/api/src/learning/{authoring,media}/**` (no video jobs), `apps/api/src/core/storage/{object-store,spaces-store,learn-store}.ts`, `apps/api/test/fakes/fake-s3.ts` (additive), `apps/api/test/learning/{authoring,uploads,images}*.spec.ts` |
+| **L-A4** | `apps/api/src/learning/learner/**`, `apps/api/test/learning/learner*.spec.ts` |
+| **L-Q1** | `apps/api/src/learning/quiz/**`, the import-target hunk in `apps/api/src/import-export/**`, a create-helper hunk in `apps/api/src/modules/marks/exams.service.ts`, `apps/api/test/learning/quiz*.spec.ts` |
+| **L-S1** | `apps/api/src/cms/center/public-learn.ts` (new) + the `learn` hunk of `snapshot.ts`, `apps/api/src/site-kit/learning-render.ts`, `apps/api/src/site-kit/learn/**`, the route hunk of `apps/api/src/site/center-handler.ts`, `apps/api/test/site/learn*.spec.ts`, `e2e/site-learn.spec.ts`; with L-X, the `...LEARN_SITE_PATHS` line of `packages/shared/src/site/paths.ts` |
+| **L-W1** | `apps/web/src/app/shared/{learning-content,learning-editor}/**`, the ENTRIES of `packages/shared/src/learning/palettes.ts`, `scripts/sync-learning-assets.mjs`, the `angular.json` assets hunk (+ `.gitignore` for the copied fonts) |
+| **L-W2** | `apps/web/src/app/features/learning/**` (the placeholders, the student tab panel, `print/learning/*`), the learning item of `core/layout/menu.ts` (label / icon only), `apps/web/public/i18n/learning/**`, `e2e/learning-staff*.spec.ts` |
+| **L-W3** | `apps/web/src/app/features/portal/learn/**`, `features/portal/student/portal-learning.tab.ts` + the tab hunk, the login code hunk, the home redirect hunk, the `learn.*` keys of `apps/web/public/i18n/portal/*`, `e2e/portal-learn*.spec.ts` |
+| **L-C1** | `apps/web/src/app/features/admin/**` (the limits editors, the `learning` settings section) + its `public/i18n/platform/**` keys, `apps/api/src/platform/limits/**`, the plans' limits validation hunk, `apps/api/test/platform/limits*.spec.ts`, `e2e/admin-learning.spec.ts` |
+| **L-X** | `deploy/caddy/{common,center,files}.caddy` (the CSP hunks, the `/learn` matcher, the `mediaMiss` widening), `deploy/local-caddy/*`, `scripts/test/caddy*.spec.ts`, `scripts/ops/learning-bucket.mjs`, `docs/OPS.md` «التعلّم»; with L-S1, the `...LEARN_SITE_PATHS` line |
+| **L-P** | the WORDING of `packages/shared/src/learning-notices.ts`, `docs/{PORTAL,PRIVACY}.md` chapters, `docs/LEARNING.md` (new), the help articles (the CMS seed hunk), `docs/design/copy/learning/**` |
+Every API WP regenerates `apps/api/test/auth/route-inventory.snap.txt` with `-u` (the lead regenerates it at each merge).
+
+### Briefs (what each group's prompt needs besides «read docs/CONTRACTS.md "Phase 9 — step 0" fully»)
+- **All groups:** the toolchain at the top of this file; branch from `p9-0` (until it is on int); never edit a p9-0 file
+  outside your hunks (list them in your report; changes go to the lead with the diff); the OFF invariant and its specs;
+  Egyptian MSA (docs/ARABIC-STYLE.md); never "Odoo" in a user-visible string («mediafish»; scripts/test/no-odoo-strings.
+  spec.ts); learner DTOs pass `forbiddenPortalKeys` + `forbiddenLearnKeys(phase)` in every spec; commits end with the
+  Co-Authored-By line; never merge into int, never push, never stash, never pkill (fuser -k); drop your DBs.
+- **api-core (A1 → A2 → A4)** — read the plan §0 (F3, F6, F10, F13–F19), §2.1–2.2, §2.4–2.5, §3 (all), §4.1, §4.2's
+  settings / access / grants / student-tab rows, §4.4 (all), §10.1–10.3 (notices, retention R30–R35), §11.6, §12.2, §13.2
+  rows A1 / A2 / A4, §15.2 items 1, 2, 6; CONTRACTS «Phase 4 (portal) — step 0» (the guard, the resolver, sessions,
+  notices, retention patterns) and «Portal erase action». Implement: LIMITS_RESOLVER (core/limits/**, the site-media
+  hunk), COURSE_ACCESS over the two SQL functions (the rule matrix + query-plan specs), the settings / accept-notice /
+  usage / access / learners / analytics / grants / student-tab routes (`learning/{settings,access,retention}/**`),
+  retention; A2: the scopes (`linksFor` returning PortalLink with follow / study; `learnerIds` in the guard), code + PIN
+  sign-in (`POST LEARN_SIGN_IN_PATHS.code`, the same timing floor, locks in portal_auth_attempts `code_verify`), PIN
+  change, credentials (issue / reset / disable), `PortalAuthConfig.learning` (absent while closed: the gate spec pins
+  it); A4: `learning/learner/**` (me, notice, courses, course, lesson, pdf via LEARNING_STORE, progress buffer + flush +
+  drain, the guardian summary — the follow scope), the access-log rows (`learn`). Gates: every existing portal spec
+  unchanged; the §3.3 table; the §3.4 gates; the walkers on every answer.
+- **authoring+quiz (A3 + Q1)** — read §2.1 (courses, lessons, media, the bank and quiz tables), §4.2 (authoring, bank and
+  quizzes), §4.3, §4.4's quiz / attempt rows, §5.1–5.2 (uploads and storage; video jobs are P2), §7.2–7.3 (validation),
+  §8 (all; P1 parts), §9.1's publish checks, §11.2–11.4, §12.2–12.3, §13.2 rows A3 / Q1; CONTRACTS «Phase 5 — S1 Spaces
+  + CDN media» (the stores, fake-s3) and the center-media pipeline in `cms/center/media.service.ts`. Implement: the
+  course / unit / lesson / outline / publish routes (teacherScope everywhere), the content check (checkLrnDoc + KaTeX
+  `throwOnError: true` over lrnDocFormulas + media resolution), uploads (PDF in P1; video uploads answer 409
+  learn_video_off — the platform setting lists no video center), images, «ملفات التعلّم», STORAGE_QUOTA (the reservation
+  race spec), LEARNING_STORE; Q1: banks, versioned questions, quizzes / pools / publications, attempts (seeded layout,
+  deadline + grace, one-per-page cursor, autosave, the sweeper, scoreResponse at submit, review modes), the exams link
+  (the exams.service hunk), the Excel import writer + template, the print DTO. Gates as §13.2.
+- **web (W1 → W2 → W3)** — read §7 (all), §8.4–8.5 (the taker and review), §9.1–9.2, §12.5, §13.2 rows W1–W3, §15.2 item
+  3; CONTRACTS «Phase 4 (portal) — step 0 / Web», «Web conventions», the spike results above (S1 / S2: imports, the
+  mapper, fonts, gotchas). W1: `shared/learning-content/**` (renderer: one component per node, `katex.render` directive,
+  LTR islands; no TipTap / MathLive), `shared/learning-editor/**` (TipTap + nodes + `toLrnDoc` / `fromLrnDoc`, the math
+  popover with MathLive in its own dynamic import, palettes' entries, the cropper), `scripts/sync-learning-assets.mjs`,
+  the bundle spec (no TipTap / MathLive in portal chunks); W2: `features/learning/**` + `print/learning/*` + the student
+  tab + `public/i18n/learning/*` (+ `LRN_TID` keys), e2e `learning-staff*`; W3: `features/portal/learn/**`, the guardian
+  tab, the code login, the home redirect, `portal.learn.*` keys (+ `LEARN_TID`), e2e `portal-learn*` (Chromium + WebKit,
+  390 × 844). Keep `learningOpenGuard` / `learnOpenGuard`.
+- **edges (X + P, then S1 + C1)** — X: §5.2's `files.caddy`, §9.3's paths, §11.1 (the CSP table: portal and staff
+  directives only while the origins are set; pinned with and without the env), `scripts/ops/learning-bucket.mjs`,
+  `docs/OPS.md` «التعلّم»; CONTRACTS «Phase 3 — Caddy» and «Phase 5 — S1». P: §6.7–6.8 (the honest limits and the claims
+  rules), §10 (all), the two addenda's wording, `docs/LEARNING.md`, `docs/{PORTAL,PRIVACY}.md` chapters, the help
+  articles, `docs/design/copy/learning/**`. S1: §9.3, §7.4 (the server renderer), §4.8; `cms/center/public-learn.ts`, the
+  `learn` hunk of `snapshot.ts` (ABSENT unless open AND a public course — site-off.int.spec.ts must stay green), the site
+  pages, `site-kit/learning-render.ts`, `/learn*` fail-open; C1: §2.4, §4.7 (P1 rows), §9.4 (P1 rows); the limits
+  editors, the `learning` settings section, `platform/limits/**`, the plans' limits validation.
