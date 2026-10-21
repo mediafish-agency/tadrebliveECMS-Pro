@@ -19,7 +19,7 @@ import { randomBytes } from 'node:crypto';
 import { Injectable, UnprocessableEntityException } from '@nestjs/common';
 import { and, eq, sql, type SQL } from 'drizzle-orm';
 import {
-  DEFAULT_LRN_COURSE_SETTINGS, LRN_COURSE_LIMITS, type L, type LrnContentCheckResponse, type LrnCourseDto, type LrnCourseRow, type LrnCourseSettings,
+  DEFAULT_LRN_COURSE_SETTINGS, LRN_COURSE_LIMITS, LRN_DEFAULT_VISIBILITY, type L, type LrnContentCheckResponse, type LrnCourseDto, type LrnCourseRow, type LrnCourseSettings,
   type LrnDoc, type LrnLessonDto, type LrnLessonKind, type LrnLessonRow, type LrnMediaStatus, type LrnPublishCheck, type LrnRelease, type LrnUnitDto,
 } from '@ecms/shared';
 import { ctx, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
@@ -199,7 +199,7 @@ export class LearningCoursesService {
       try {
         const [row] = await tx.insert(lrnCourses).values({
           slug: b.slug ?? draftSlug(), title: b.title, summary: b.summary ?? { ar: '', en: '' }, teacherId: owner, subjectId: b.subjectId ?? null,
-          gradeId: b.gradeId ?? null, visibility: b.visibility ?? 'public', settings: { ...DEFAULT_LRN_COURSE_SETTINGS }, createdBy: s.userId, updatedBy: s.userId,
+          gradeId: b.gradeId ?? null, visibility: b.visibility ?? LRN_DEFAULT_VISIBILITY, settings: { ...DEFAULT_LRN_COURSE_SETTINGS }, createdBy: s.userId, updatedBy: s.userId,
         }).returning({ id: lrnCourses.id });
         return row!.id;
       } catch (e) {

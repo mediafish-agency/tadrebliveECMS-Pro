@@ -107,6 +107,11 @@ export type LrnCourseStatus = (typeof LRN_COURSE_STATUSES)[number];
 /** `public` = also in the site's catalog (§9.3); `portal` = signed-in learners only; `hidden` = learners with access only */
 export const LRN_VISIBILITIES = ['public', 'portal', 'hidden'] as const;
 export type LrnVisibility = (typeof LRN_VISIBILITIES)[number];
+/**
+ * A new course's visibility (the create's default, the column's default): `portal` — listing a course on the center's
+ * public site is an explicit choice, never a default (p9-int; «مقرر جديد» preselects it).
+ */
+export const LRN_DEFAULT_VISIBILITY: LrnVisibility = 'portal';
 export const LRN_LESSON_KINDS = ['video', 'youtube', 'text', 'pdf', 'quiz'] as const;
 export type LrnLessonKind = (typeof LRN_LESSON_KINDS)[number];
 export const LRN_LESSON_STATUSES = ['draft', 'published'] as const;
@@ -202,6 +207,7 @@ export interface LrnCourseCreate {
   teacherId?: number | null;
   subjectId?: number | null;
   gradeId?: number | null;
+  /** default LRN_DEFAULT_VISIBILITY (`portal`) */
   visibility?: LrnVisibility;
 }
 /** PATCH LEARNING_PATHS.course(id): any subset + the loaded rowVersion (409 learn_stale otherwise). */

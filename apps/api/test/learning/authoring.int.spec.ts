@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, type TestContext } from 'vitest';
+import { LRN_DEFAULT_VISIBILITY } from '@ecms/shared';
 import { setLocalMediaRootsForTests } from '../../src/core/storage/object-store.js';
 import { LearningAuthoringModule } from '../../src/learning/authoring/learning-authoring.module.js';
 import { LearningMediaService } from '../../src/learning/media/media.service.js';
@@ -75,7 +76,8 @@ describe.skipIf(!world.up)('authoring: teacher scoping (gate)', () => {
     expect(a.status).toBe(201);
     expect(a.body.teacher).toEqual({ id: world.teacherA, name: 'أحمد سمير' });
     expect(a.body.slug).toMatch(/^draft-[0-9a-f]{8}$/);
-    expect(a.body).toMatchObject({ status: 'draft', visibility: 'public', rowVersion: 1, units: [], docMedia: {}, settings: { sequential: false, completionPct: null, priceText: null } });
+    // a new course is `portal` unless asked (p9-int: listing on the public site is an explicit choice)
+    expect(a.body).toMatchObject({ status: 'draft', visibility: 'portal', rowVersion: 1, units: [], docMedia: {}, settings: { sequential: false, completionPct: null, priceText: null } });
     courseA = a.body.id;
     const b = await h!.call('POST', '/api/learning/courses', { token: as(world.teacherB_user), body: { title: { ar: 'مقرر الكيمياء', en: '' }, teacherId: null } });
     expect(b.body.teacher.id).toBe(world.teacherB);
@@ -143,6 +145,24 @@ describe.skipIf(!world.up)('authoring: teacher scoping (gate)', () => {
   });
 });
 
+describe.skipIf(!world.up)('authoring: a new course\'s visibility (p9-int)', () => {
+  it('a new course is `portal` unless asked: never on the center\'s public site by default; the column\'s default too', async (t) => {
+    need(t);
+    const d = await h!.call('POST', '/api/learning/courses', { token: as(world.users.teacher), body: { title: { ar: 'مقرر بلا اختيار', en: '' } } });
+    expect(d).toMatchObject({ status: 201, body: { visibility: 'portal' } });
+    expect(LRN_DEFAULT_VISIBILITY).toBe('portal');
+    const p = await h!.call('POST', '/api/learning/courses', { token: as(world.users.teacher), body: { title: { ar: 'مقرر على الموقع', en: '' }, visibility: 'public' } });
+    expect(p).toMatchObject({ status: 201, body: { visibility: 'public' } });
+    // a portal course's publish asks for none of the public site's checks (slug, summary)
+    const blocked = await h!.call('POST', `/api/learning/courses/${d.body.id}/publish`, { token: as(world.users.teacher) });
+    expect(blocked.body.details.checks.map((x: { code: string }) => x.code)).toEqual(['no_published_lesson']);
+    // a row written without a visibility (any other writer): `portal`
+    const col = (await world.db.execute(sql`select column_default as d from information_schema.columns where table_name = 'lrn_courses' and column_name = 'visibility'`)).rows[0] as { d: string };
+    expect(col.d).toBe("'portal'::text");
+    for (const id of [d.body.id, p.body.id]) await h!.call('DELETE', `/api/learning/courses/${id}`, { token: as(world.users.teacher) });
+  });
+});
+
 describe.skipIf(!world.up)('authoring: courses, the outline, documents, publishing', () => {
   let course = 0;
   let unit1 = 0;
@@ -151,7 +171,7 @@ describe.skipIf(!world.up)('authoring: courses, the outline, documents, publishi
 
   it('create → units → lessons; the course DTO lists them in order with their chips', async (t) => {
     need(t);
-    const c = await h!.call('POST', '/api/learning/courses', { token: as(world.users.teacher), body: { title: { ar: 'الكهربية', en: 'Electricity' }, subjectId: world.subjectId, gradeId: world.gradeId } });
+    const c = await h!.call('POST', '/api/learning/courses', { token: as(world.users.teacher), body: { title: { ar: 'الكهربية', en: 'Electricity' }, subjectId: world.subjectId, gradeId: world.gradeId, visibility: 'public' } });
     course = c.body.id;
     expect(c.body.subject).toEqual({ id: world.subjectId, name: 'الفيزياء' });
     expect(c.body.grade).toEqual({ id: world.gradeId, name: 'الصف الثالث الثانوي' });

@@ -1625,7 +1625,7 @@ export const lrnCourses = pgTable('lrn_courses', {
   subjectId: integer().references(() => subjects.id, { onDelete: 'set null' }),
   gradeId: integer().references(() => grades.id, { onDelete: 'set null' }),
   status: text().$type<LrnCourseStatus>().notNull().default('draft'),
-  visibility: text().$type<LrnVisibility>().notNull().default('public'),
+  visibility: text().$type<LrnVisibility>().notNull().default('portal'),
   settings: jsonb().$type<LrnCourseSettings>().notNull().default(jsonDefault({ sequential: false, completionPct: null, priceText: null })),
   sort: integer().notNull().default(0),
   publishedAt: ts(),

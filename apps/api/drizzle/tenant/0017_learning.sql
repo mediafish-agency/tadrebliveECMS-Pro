@@ -143,7 +143,7 @@ CREATE TABLE IF NOT EXISTS "lrn_courses" (
 	"subject_id" integer,
 	"grade_id" integer,
 	"status" text DEFAULT 'draft' NOT NULL,
-	"visibility" text DEFAULT 'public' NOT NULL,
+	"visibility" text DEFAULT 'portal' NOT NULL,
 	"settings" jsonb DEFAULT '{"sequential":false,"completionPct":null,"priceText":null}'::jsonb NOT NULL,
 	"sort" integer DEFAULT 0 NOT NULL,
 	"published_at" timestamp with time zone,
