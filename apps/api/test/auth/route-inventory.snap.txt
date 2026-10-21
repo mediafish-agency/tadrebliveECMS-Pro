@@ -43,6 +43,34 @@ GET     /api/import/:jobId/errors.xlsx  tenant  ImportController.errors
 POST    /api/import/:jobId/sheet  tenant  ImportController.sheet
 POST    /api/import/:jobId/validate  tenant  ImportController.validate
 POST    /api/kiosk/check-in  tenant  can=kiosk:checkin  KioskController.checkIn
+POST    /api/learning/content/check  tenant  can=learning:teach  access="read"  learning="staff"  LearningCoursesController.contentCheck
+GET     /api/learning/courses  tenant  can=learning:teach  learning="staff"  LearningCoursesController.list
+POST    /api/learning/courses  tenant  can=learning:teach  learning="staff"  LearningCoursesController.create
+POST    /api/learning/courses/:courseId/units  tenant  can=learning:teach  learning="staff"  LearningCoursesController.createUnit
+DELETE  /api/learning/courses/:id  tenant  can=learning:teach  learning="staff"  LearningCoursesController.archive
+GET     /api/learning/courses/:id  tenant  can=learning:teach  learning="staff"  LearningCoursesController.get
+PATCH   /api/learning/courses/:id  tenant  can=learning:teach  learning="staff"  LearningCoursesController.patch
+PUT     /api/learning/courses/:id/outline  tenant  can=learning:teach  learning="staff"  LearningCoursesController.outline
+POST    /api/learning/courses/:id/publish  tenant  can=learning:teach  learning="staff"  LearningCoursesController.publish
+POST    /api/learning/courses/:id/unpublish  tenant  can=learning:teach  learning="staff"  LearningCoursesController.unpublish
+POST    /api/learning/images  tenant  can=learning:teach  learning="staff"  LearningMediaController.image
+DELETE  /api/learning/lessons/:id  tenant  can=learning:teach  learning="staff"  LearningCoursesController.deleteLesson
+GET     /api/learning/lessons/:id  tenant  can=learning:teach  learning="staff"  LearningCoursesController.getLesson
+PATCH   /api/learning/lessons/:id  tenant  can=learning:teach  learning="staff"  LearningCoursesController.patchLesson
+POST    /api/learning/lessons/:id/publish  tenant  can=learning:teach  learning="staff"  LearningCoursesController.publishLesson
+POST    /api/learning/lessons/:id/unpublish  tenant  can=learning:teach  learning="staff"  LearningCoursesController.unpublishLesson
+GET     /api/learning/media  tenant  can=learning:teach  learning="staff"  LearningMediaController.list
+DELETE  /api/learning/media/:id  tenant  can=learning:teach  learning="staff"  LearningMediaController.remove
+GET     /api/learning/media/:id  tenant  can=learning:teach  learning="staff"  LearningMediaController.get
+PATCH   /api/learning/media/:id  tenant  can=learning:teach  learning="staff"  LearningMediaController.patch
+GET     /api/learning/media/:id/file  tenant  can=learning:teach  learning="staff"  LearningMediaController.file
+DELETE  /api/learning/units/:id  tenant  can=learning:teach  learning="staff"  LearningCoursesController.deleteUnit
+PATCH   /api/learning/units/:id  tenant  can=learning:teach  learning="staff"  LearningCoursesController.patchUnit
+POST    /api/learning/units/:unitId/lessons  tenant  can=learning:teach  learning="staff"  LearningCoursesController.createLesson
+POST    /api/learning/uploads  tenant  can=learning:teach  learning="staff"  LearningMediaController.start
+DELETE  /api/learning/uploads/:mediaId  tenant  can=learning:teach  learning="staff"  LearningMediaController.abort
+POST    /api/learning/uploads/:mediaId/complete  tenant  can=learning:teach  learning="staff"  LearningMediaController.complete
+POST    /api/learning/uploads/:mediaId/parts  tenant  can=learning:teach  learning="staff"  LearningMediaController.parts
 GET     /api/lms/catalog  tenant  LmsController.catalog
 GET     /api/lms/mappings  tenant  LmsController.mappings
 PUT     /api/lms/mappings  tenant  LmsController.saveMappings
@@ -202,6 +230,8 @@ GET     /api/public/form-token  any  public  site-safe=true  FormTokenController
 GET     /api/public/health  any  public  site-safe=true  HealthController.health
 POST    /api/public/leads  site  public  PublicLeadsController.submit
 POST    /api/public/leads/form  site  public  PublicLeadsController.form
+GET     /api/public/learn-files/:token  tenant  public  LearnLocalFilesController.get
+PUT     /api/public/learn-files/:token  tenant  public  LearnLocalFilesController.put
 GET     /api/public/receipts/:token  tenant  public  PublicReceiptController.receipt
 GET     /api/public/results/:token  tenant  public  PublicResultsController.results
 POST    /api/public/rum  any  public  site-safe=true  PublicIntakeController.beacon
