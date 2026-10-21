@@ -8,11 +8,16 @@
  *  3. plans and prices: a new monthly price on the standard plan becomes the live one and, at the door, reaches
  *     /pricing and its JSON-LD Offer within 5 s;
  *  4. a center's subscription override needs a reason, then shows in the timeline and moves the trial's end;
- *  5. (door) the console's old paths answer 308 to /admin with the query kept.
+ *  5. (door) the console's old paths answer 308 to /admin with the query kept;
+ *  6. (door) the generic alerts list (/m/ops-alert) and an alert's record read like the dashboard card: the kind, the
+ *     subject (a finding and its number, the card plugin's setup, the billing system's error) and the details as labelled
+ *     rows — never their codes — on a desktop in Arabic and on a phone in English (small fixes 2026-10-21).
  */
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { API, TID, cairoToday, type PlatformRole } from '@ecms/shared';
 import { consolePath, createStaff, freshPage, ownerApi, provisionCenter, runStamp, signIn, target, type Target, type Watch } from './helpers/door.js';
+import { switchLanguage } from './helpers/auth.js';
+import { ackOpsAlerts, seedOpsAlerts } from './helpers/ops-alerts.js';
 import { fillIn } from './helpers/ui.js';
 
 test.describe.configure({ mode: 'serial' });
@@ -197,6 +202,67 @@ test('a center\'s subscription: an override needs a reason, then shows in the ti
   const after = (await api.get<{ subscription: { trialEndsAt: string } }>(API.platform.subscriptions.get(center.tenantId))).subscription.trialEndsAt;
   expect(Date.parse(after) - Date.parse(before), 'the trial moved by 7 days').toBe(7 * 86_400_000);
   expect(after.slice(0, 10) > cairoToday()).toBe(true);
+});
+
+test('the alerts list and an alert read in words: the kind, the subject, the details (door)', async ({ browser }) => {
+  test.skip(!t.door, 'alerts written into the e2e stack\'s platform DB: front door only');
+  test.setTimeout(2 * 60_000);
+  const stamp = runStamp();
+  const invoice = `SUB-2026-E${stamp}`;
+  const ids = seedOpsAlerts([
+    { kind: 'billing_reconcile', severity: 'critical', subject: `missing_in_odoo:${invoice}`, details: { ecmsState: 'open', odooState: null, expectedGross: 1140 } },
+    { kind: 'billing_card_setup', severity: 'critical', subject: 'plugin_url', details: { order: `ORD-2026-E${stamp}` } },
+    { kind: 'otp_failure_rate', severity: 'warning', subject: 'odoo:timeout', details: { code: 504, error: 'timeout', purpose: 'signup' } },
+  ]);
+  try {
+    // the list (Arabic, desktop): each row in words, its codes nowhere
+    const { page } = owner;
+    await page.goto(`${t.consoleUrl}/m/ops-alert`);
+    const table = page.getByTestId(TID.list.table);
+    const finding = table.locator('tr', { hasText: invoice });
+    await expect(finding).toContainText('غير موجودة في mediafish');
+    await expect(finding).toContainText('فرق في مطابقة الفوترة');
+    const card = table.locator('tr', { hasText: 'رابط صفحة الدفع من mediafish خارج النطاقات المسموح بها' });
+    await expect(card).toHaveCount(1);
+    await expect(card).toContainText('تعذّر بدء الدفع بالبطاقة');
+    const otp = table.locator('tr', { hasText: 'نسبة مرتفعة من رموز التحقق لم تصل' });
+    await expect(otp.first()).toBeVisible();
+    for (const [row, codes] of [[finding, ['missing_in_odoo', 'billing_reconcile']], [card, ['plugin_url', 'billing_card_setup']], [otp, ['odoo:', 'otp_failure_rate']]] as const) {
+      for (const code of codes) await expect(row, code).not.toContainText(code);
+    }
+    // the record: its name, the subject, the details as labelled rows
+    await finding.click();
+    await expect(page.getByTestId(TID.form.root)).toBeVisible();
+    await expect(page.locator('h1')).toContainText('فرق في مطابقة الفوترة');
+    const subject = page.getByTestId(TID.form.field('subject'));
+    await expect(subject).toContainText('غير موجودة في mediafish');
+    await expect(subject).toContainText(invoice);
+    await expect(page.getByTestId(TID.form.field('kind'))).toContainText('فرق في مطابقة الفوترة');
+    const details = page.getByTestId(TID.form.field('details'));
+    await expect(details).toContainText('الحالة في ECMS');
+    await expect(details).toContainText('مستحقة');
+    await expect(details).toContainText('المبلغ المتوقع');
+    await expect(details).toContainText('1140');
+    for (const key of ['ecmsState', 'odooState', 'expectedGross', 'missing_in_odoo']) await expect(page.locator('main'), key).not.toContainText(key);
+
+    // a phone, in English: the cards read the same
+    const phone = await signedIn(browser, t.ownerEmail!, t.ownerPassword!); // signed in on a desktop (its sidebar), then a phone's width
+    await switchLanguage(phone.page, 'en');
+    await phone.page.setViewportSize({ width: 390, height: 844 });
+    await phone.page.goto(`${t.consoleUrl}/m/ops-alert`);
+    const cards = phone.page.locator('ecms-mobile-cards');
+    await expect(cards.locator('button.card', { hasText: invoice })).toContainText('Missing in mediafish');
+    await expect(cards.locator('button.card', { hasText: invoice })).toContainText('A billing reconciliation finding');
+    await expect(cards.locator('button.card', { hasText: 'mediafish answered a payment page outside the allowed hosts' })).toHaveCount(1);
+    await expect(cards).not.toContainText('plugin_url');
+    await expect(cards).not.toContainText('missing_in_odoo');
+    // the owner's language back (a saved preference would follow the other tests' sessions)
+    await phone.page.setViewportSize({ width: 1440, height: 900 });
+    await switchLanguage(phone.page, 'ar');
+    await phone.ctx.close();
+  } finally {
+    ackOpsAlerts(ids);
+  }
 });
 
 test('every action above is in the platform audit log', async () => {

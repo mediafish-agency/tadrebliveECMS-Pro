@@ -7,10 +7,11 @@ import { TID, type FieldDef, type GroupRow } from '@ecms/shared';
 import { LabelPipe, MoneyPipe, NumPipe } from '../../core/i18n/pipes';
 import { StatusBadge } from '../../shared/ui/status-badge';
 import { statusField } from '../domain/model-meta';
+import { DisplayFormats, type TextFormat } from '../display/display-formats';
 import type { GroupedRow } from './group-tree';
 import { ListCell } from './list-cell';
 import { ListStore } from './list-store';
-import type { RowOpenEvent } from './list-table';
+import { groupLabelOf, type RowOpenEvent } from './list-table';
 
 /**
  * Phones (<600px): one card per record — display name, two secondary fields, the key amount and the status badge.
@@ -116,10 +117,10 @@ import type { RowOpenEvent } from './list-table';
         <button type="button" class="card" [attr.data-testid]="testid" (click)="open.emit({ record: rec, ids: ids, index: index })">
           <div class="body">
             <span class="name">
-              @if (title(); as tt) { <ecms-cell [def]="tt.def" [value]="rec[tt.key]" /> } @else { #{{ rec.id }} }
+              @if (title(); as tt) { <ecms-cell [def]="tt.def" [value]="rec[tt.key]" [fmt]="tt.fmt" [record]="rec" /> } @else { #{{ rec.id }} }
             </span>
             @for (f of secondary(); track f.key) {
-              <span class="line"><span class="k">{{ f.def.label | l }}</span><ecms-cell [def]="f.def" [value]="rec[f.key]" /></span>
+              <span class="line"><span class="k">{{ f.def.label | l }}</span><ecms-cell [def]="f.def" [value]="rec[f.key]" [fmt]="f.fmt" [record]="rec" /></span>
             }
           </div>
           @if (status() || money()) {
@@ -136,19 +137,21 @@ import type { RowOpenEvent } from './list-table';
 })
 export class MobileCards {
   protected readonly store = inject(ListStore);
+  private readonly formats = inject(DisplayFormats);
   protected readonly tid = TID;
   readonly open = output<RowOpenEvent>();
+  private readonly fmtOf = (key: string): TextFormat | null => this.formats.text(this.store.meta()?.name, key);
 
   /**
    * Card title: the model's display field; models without one (rec: 'id', e.g. enrollments) use their first
    * many2one column (the student on a group's enrollments) instead of «#16».
    */
-  protected readonly title = computed<{ key: string; def: FieldDef } | null>(() => {
+  protected readonly title = computed<{ key: string; def: FieldDef; fmt: TextFormat | null } | null>(() => {
     const m = this.store.meta();
     if (!m) return null;
-    if (m.fields[m.rec]) return { key: m.rec, def: m.fields[m.rec]! };
+    if (m.fields[m.rec]) return { key: m.rec, def: m.fields[m.rec]!, fmt: this.fmtOf(m.rec) };
     const key = this.store.columns().find((k) => m.fields[k]?.type === 'many2one');
-    return key ? { key, def: m.fields[key]! } : null;
+    return key ? { key, def: m.fields[key]!, fmt: this.fmtOf(key) } : null;
   });
   protected readonly status = computed(() => {
     const m = this.store.meta();
@@ -165,11 +168,11 @@ export class MobileCards {
     const m = this.store.meta();
     if (!m) return [];
     const skip = new Set([this.title()?.key, this.status()?.key, this.money()?.key]);
-    return this.store.columns().filter((k) => !skip.has(k)).slice(0, 2).map((key) => ({ key, def: m.fields[key]! }));
+    return this.store.columns().filter((k) => !skip.has(k)).slice(0, 2).map((key) => ({ key, def: m.fields[key]!, fmt: this.fmtOf(key) }));
   });
 
   protected groupLabel(row: GroupRow): string {
-    return row.labels[row.labels.length - 1] ?? '';
+    return groupLabelOf(row, this.store, this.formats);
   }
 
   protected sum(row: GroupRow, key: string): number | null {

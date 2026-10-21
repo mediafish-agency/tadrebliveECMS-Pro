@@ -153,6 +153,18 @@ export class FieldWidget {
 
   /** a plan-features value in display mode: its rows (icon + texts) */
   protected readonly featureRows = computed(() => planFeatureRows(this.displayValue()));
+  /** the field's display format (engine/display), if its model has one: the read-only value's words */
+  protected readonly fmt = computed(() => this.store.formats.text(this.store.model(), this.name()));
+  /** a json field's labelled rows (its display format's), in the current language; null = the field has none */
+  protected readonly jsonRows = computed(() => {
+    const rows = this.store.formats.rows(this.store.model(), this.name());
+    const v = this.displayValue();
+    if (!rows) return null;
+    if (v === null || v === undefined) return [];
+    return rows(v, this.store.record() ?? {}).map((r) => ({
+      key: r.key, value: r.value, label: this.store.formats.words(r.label), words: this.store.formats.plain(r.words),
+    }));
+  });
 
   /** selection / tags label for a stored value */
   protected readonly optionLabel: TuiStringHandler<unknown> = (value) =>

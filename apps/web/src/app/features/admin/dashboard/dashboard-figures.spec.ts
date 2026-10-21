@@ -144,7 +144,13 @@ describe('alerts', () => {
       .toEqual({ key: 'platform.billing.reconcile.orderKinds.odoo_open_ecms_void', params: {}, ref: 'ORD-2026-0002' });
     // only billing_reconcile subjects are findings; an unknown head stays as it is
     expect(alertSubjectText('missing_in_odoo:INV-2026-0003', 'billing_paused')).toBeNull();
-    expect(alertSubjectText('order_open_unknown:7', 'billing_reconcile')).toBeNull();
+    expect(alertSubjectText('order_brand_new:7', 'billing_reconcile')).toBeNull();
+    // the billing system's other open order (billing-worker.ts create_order), an order's finding in the orders' words
+    expect(alertSubjectText('order_open_unknown:7', 'billing_reconcile')).toEqual({ key: 'platform.alerts.subjects.orderOpenUnknown', params: {}, ref: '7' });
+    expect(alertSubjectText('missing_in_odoo:ORD-2026-000001', 'billing_reconcile'))
+      .toEqual({ key: 'platform.billing.reconcile.orderKinds.missing_in_odoo', params: {}, ref: 'ORD-2026-000001' });
+    expect(alertSubjectText('ecms_paid_odoo_unpaid:x1', 'billing_reconcile', { order: true }))
+      .toEqual({ key: 'platform.billing.reconcile.orderKinds.ecms_paid_odoo_unpaid', params: {}, ref: 'x1' });
   });
 
   it('every key a subject can read as exists in both languages', async () => {

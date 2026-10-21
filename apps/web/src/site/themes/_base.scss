@@ -17,6 +17,12 @@ body {
 html[lang='en'] body { line-height: 1.6; }
 img, svg { display: block; max-inline-size: 100%; }
 img { block-size: auto; }
+/* A lazy <img> keeps its box before it loads. The renderer always writes width and height (site-kit image() and the
+   Markdown images); the browser maps them to `aspect-ratio: auto w / h`, but once CSS makes the height auto (responsive
+   pictures) Chrome flags every lazy one, «Lazy-loaded images should have explicit dimensions». The same ratio, stated by
+   the author (Chrome ≥ 133; elsewhere ignored, the mapped one stays); :where() = no specificity, so every cropped picture
+   (.post-cover 16 / 9, .card-img, a gallery's masonry `auto`) keeps its own. */
+:where(img[width][height]) { aspect-ratio: attr(width type(<number>)) / attr(height type(<number>)); }
 h1, h2, h3, h4, p, ul, ol, dl, dd, figure, blockquote { margin: 0; }
 ul[role='list'], ol[role='list'] { list-style: none; padding: 0; }
 h1, h2, h3, h4 { font-family: var(--s-font-display); font-weight: var(--s-weight-display); line-height: var(--s-lh-display); text-wrap: balance; }

@@ -5055,6 +5055,76 @@ Code HEAD 92997e5 (this docs commit changes no code).
 - The per-number / per-center hourly limits can be used up by someone else (the owner then waits an hour); a live code
   can be killed with 5 wrong tries (a new one is one request away). Inherent to a code keyed by the number alone.
 
+## Small fixes 2026-10-21 (`small-fixes`; from int fbb767a)
+
+Four items left open by earlier phases. Ports: API 3402, door 4402, fake Odoo 3502, ecms-site 3602; DBs
+`ecms_platform_sf` (the e2e stack), `ecms_platform_sfv` + `ecms_t_sf{a1,a3,a4,authz,wa}` (vitest) — all dropped.
+
+### As built
+- **The engine's display formats** (`apps/web/src/app/engine/display/`): `DISPLAY_FORMATS`, registered in
+  `features/display-formats.ts` (the token's default, like `features/form-extensions.ts`; only the engine's lazy chunks
+  read it). A `DisplayFormat` is `{ model, scope?, text?: { [field]: (value, record) => DisplayText | null }, rows?:
+  { [jsonField]: (value, record) => DisplayRow[] } }`; `DisplayText` is an i18n key + params (a param may itself be a
+  DisplayText) or bilingual words, plus a `ref` shown after them left to right. TEXT formats are used by the list cell,
+  the phone cards, the form's read-only field, a group's header and the record's name (breadcrumbs, tab title); a json
+  field with ROWS is shown by the generic form as labelled rows (`autoFormFields(meta, status, jsonRows)`). The list and
+  form stores load the format's transloco scope; until it arrives (or for a value without words) the engine renders the
+  raw value as before. Nothing registered = byte-for-byte the old rendering.
+- **`ops-alert`** is its first user (`features/admin/alerts/`): the kind (`platform.alerts.kinds.*`, now every kind of
+  the API's `OPS_ALERT_KINDS`), the subject through the dashboard's `alertSubjectText` — extended to `tenant:<id>`,
+  `invoice:<id>`, billing_paused's causes, the card plugin's `return_url` / `plugin_url`, `invalid_signature`, the
+  environment switch (`test->production`), a billing op given up (`<op>:<ref>`, `platform.alerts.ops.*`), a center's
+  portal codes and one IP's share, `order_open_unknown`, an order's findings in the orders' words — and `details` as
+  labelled rows (`alert-details.ts`: every key the API writes → `platform.alerts.details.*`; yes / no, environments,
+  OTP purposes, billing ops, error codes, subscription / invoice / order states in words; other keys and values as
+  they are). The dashboard card and «الحالة» read the same words (`DisplayFormats.words`). No «Odoo» anywhere.
+  Before → after: `billing_reconcile` · `missing_in_odoo:SUB-2026-000004` · `{"ecmsState":"open",…}` →
+  «فرق في مطابقة الفوترة» · «غير موجودة في mediafish · SUB-2026-000004» · «الحالة في ECMS: مستحقة».
+- **Site pictures:** every `<img>` the renderer writes already had `width` / `height` (466 on the 126 sitemap URLs of
+  a cms-synced copy; site-kit `image()` from the media row, Markdown images from the variant they name). Chrome's issue
+  «Lazy-loaded images should have explicit dimensions» (8 on `/features/attendance`) came from the CSS: responsive
+  pictures get `block-size: auto`, and Chrome then counts only fixed sizes or an author aspect-ratio. `site.css` and
+  `center.css` now state the attributes' ratio: `:where(img[width][height]) { aspect-ratio: attr(width type(<number>)) /
+  attr(height type(<number>)); }` (no specificity: cropped pictures keep their own ratio; browsers without typed `attr()`
+  ignore it and keep the attribute-mapped ratio). Rendered sizes unchanged; Chromium crawl of all 126 URLs scrolled:
+  454 issues on 78 pages → 0. `site.css` 19.15 → 19.20 kB gzipped. Spec `apps/api/test/cms-seed/seed-images.spec.ts`.
+- **Flaky specs:** `pos-http.int` builds its codes from the fixtures' `RUN` (Date.now() under the pinned clock repeated
+  every run: reproduced 6/6); `billing-fixes/refund` checks the LMS queue against a control student (the LMS specs'
+  sweeps re-date every settled month of the shared DB; a row of the student may change only in the transaction that
+  changed the control's — reproduced with a sweep loop, a lone write still fails it); `center-site/publish.int` and
+  `platform/migration-0002.int` get the throw-away worlds' 120 s teardown (DROP DATABASE under a full parallel run).
+
+### Decisions / deviations
+- The display hook is a registration list + token (the form extensions' pattern), not per-model components: formats
+  are pure functions, testable against the real translation files, and the list stays one table.
+- Item 2 is fixed in the stylesheets, not the renderer: the renderer already emitted the intrinsic size; a per-image
+  `style="aspect-ratio:…"` would beat every class that crops a picture.
+- Two test-only hunks outside the four items, for clean typechecks: `owner-reset.int.spec.ts` `noRid` takes an object
+  (2 TS2345 inherited from int); the new web spec's `/// <reference types="node" />` also types the older specs'
+  `node:` imports (`tsconfig.spec.json` 83 → 17 errors, none new).
+
+### Gates
+Code HEAD 36c4bbc (this docs commit changes no code).
+- **Typechecks** clean: `@ecms/shared`; `apps/api` (specs included) and its site build; `apps/web` app
+  (`ngc -p tsconfig.app.json`) and `tsconfig.site.json`; `e2e`.
+- **vitest, full, own DBs** (`PLATFORM_DB=ecms_platform_sfv`, `ECMS_*_TEST_DB=sf*`, `--maxWorkers=5`): **498 files
+  passed, 2 skipped; 5,229 passed, 20 skipped, 0 failed** (502 s). A DROP DATABASE probe every 5 s during that run took
+  80 ms – 6.65 s (median 0.73 s; 0.1 s idle): the teardown hooks' 120 s.
+- **The flaky files, 5 runs each:** `pos-http.int` 5 × 6/6, `billing-fixes/refund` 5 × 26/26 (and 5 × 26/26 under a
+  20 ms LMS-sweep loop that failed it before), `center-site/publish.int` 5 × 14/14, `platform/migration-0002.int`
+  5 × 8/8.
+- **Guard spec** `scripts/test/no-odoo-strings.spec.ts` and `arabic-lint` pass. **Site render specs**
+  (`apps/api/test/site`, `apps/api/test/cms-seed`, `storage/site-render-cdn`): 29 files, 423 passed, 5 skipped.
+- **e2e** (stack on 3402 / 3502 / 3602, door 4402, `ecms_platform_sf`): `admin-console.spec.ts` **8 / 8** (the new
+  alerts test included, 0 console errors); `marketing.spec.ts` 8 / 8.
+- **Production build** `ng build`: initial **994.23 kB** (unchanged); `site.css` 19.20 kB gzipped (≤ 45).
+
+### Open / remaining
+- Chrome 153 also reports a «Document cookie» performance issue for site.js (it reads `document.cookie` for consent);
+  not in scope here.
+- Other generic lists still show stored codes where their models have no words yet; a model gets them by adding a
+  `DisplayFormat` to `features/display-formats.ts`.
+
 ## Phase 9 — step 0 `p9-0` contracts («التعلّم», the native LMS: P1)
 
 Source of truth: `docs/PHASE9-LMS-PLAN.md` (§0–§4, §7, §8, §9, §11, §13, §14, §15.2 binding); this section wins where they

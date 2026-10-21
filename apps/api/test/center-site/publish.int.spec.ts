@@ -79,10 +79,13 @@ beforeAll(async () => {
   });
 });
 
+// env.end() drops the two throw-away databases (DROP DATABASE … WITH (FORCE) waits for an immediate checkpoint): ~0.1 s
+// alone, but in a full parallel run every worker creates and drops databases and each drop queues behind the others'
+// checkpoints — past vitest's 10 s default. The throw-away worlds' usual 120 s (portal/**).
 afterAll(async () => {
   await purges?.close();
   await env.end();
-});
+}, 120_000);
 
 describe.skipIf(!env.up)('A5 center site — publish → snapshot', () => {
   let visibleGroup = 0;

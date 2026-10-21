@@ -22,11 +22,23 @@
               <span class="icon-value"><tui-icon [icon]="'@tui.' + displayValue()" /><bdi dir="ltr">{{ displayValue() }}</bdi></span>
             } @else { <span class="muted">—</span> }
           } @else if (f.type === 'json' && f.widget !== 'schedule') {
-            <span class="muted">—</span>
+            <!-- a json field with a display format's rows (engine/display): one labelled row per entry -->
+            @if (jsonRows(); as rows) {
+              @if (rows.length) {
+                <dl class="json-rows">
+                  @for (r of rows; track r.key) {
+                    <div class="json-row">
+                      <dt>@if (r.label) { {{ r.label }} } @else { <bdi dir="ltr" class="mono">{{ r.key }}</bdi> }</dt>
+                      <dd>@if (r.words) { <bdi>{{ r.words }}</bdi> } @else { <bdi dir="ltr" class="mono">{{ r.value }}</bdi> }</dd>
+                    </div>
+                  }
+                </dl>
+              } @else { <span class="muted">—</span> }
+            } @else { <span class="muted">—</span> }
           } @else if (f.widget === 'schedule' && c) {
             <ecms-schedule-editor [formControl]="c" />
           } @else {
-            <ecms-cell [def]="f" [value]="displayValue()" />
+            <ecms-cell [def]="f" [value]="displayValue()" [fmt]="fmt()" [record]="store.record()" />
             @if (displayValue() === null || displayValue() === '') { <span class="muted">—</span> }
           }
         </div>

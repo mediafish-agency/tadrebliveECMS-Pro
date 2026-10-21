@@ -566,6 +566,11 @@ describe.skipIf(!dbUp)('refunds («استرداد»)', () => {
     await enroll(sid, a.groupId);
     await enroll(sid, b.groupId);
     await pay(sid, 700); // two months and 100 credit
+    // the control student: the same groups and payments, never previewed (the LMS queue check below)
+    const ctl = await makeStudent(a.gradeId);
+    await enroll(ctl, a.groupId);
+    await enroll(ctl, b.groupId);
+    await pay(ctl, 700);
     const am0 = (await chargeOf(sid, a.groupId, M0))!;
     const enr = [await enrollmentIdOf(sid, a.groupId), await enrollmentIdOf(sid, b.groupId)];
 
@@ -577,11 +582,18 @@ describe.skipIf(!dbUp)('refunds («استرداد»)', () => {
       payments: await rows(tdb(), sql`select id, unallocated_amount, refunded_amount from payments where student_id = ${sid} order by id`),
       audit: await rows(tdb(), sql`select id from audit_log where (model = 'student' and record_id = ${sid})
         or (model = 'enrollment' and record_id = any(${pgArray(enr)}::int[])) or (model = 'refund' and changes ->> 'studentId' = ${String(sid)})`),
-      queue: await rows(tdb(), sql`select period_month, due_at from lms_queue where student_id = ${sid} order by period_month`),
       notifications: await rows(tdb(), sql`select id from notifications where ref ->> 'studentId' = ${String(sid)}`),
       refunds: await rows(tdb(), sql`select id from refunds where student_id = ${sid}`),
     }));
+    // lms_queue is not the student's alone: in the shared domain DB the LMS specs' sweeps (requeueScope when LMS is switched
+    // on, the daily safety net) re-date EVERY settled month in one statement, this student's too, at any moment — compared
+    // as a value it failed on a due_at moved by milliseconds. Such a sweep writes the control student's row (the same
+    // months) in the same transaction; the preview's trace would be a row of the student written without it. So: no month
+    // dequeued, and a month that is new or changed was written by a transaction that also wrote a control row (xmin).
+    const queueOf = (studentId: number) => inTenant(() => rows<{ month: string; dueAt: string; xmin: string }>(tdb(), sql`
+      select period_month::text as month, due_at::text as "dueAt", xmin::text as xmin from lms_queue where student_id = ${studentId} order by period_month`));
     const before = await snapshot();
+    const queueBefore = await queueOf(sid);
 
     // another session holds the refund sequence row: a preview that touched it would wait (and time out)
     const side = await pool.connect();
@@ -597,6 +609,13 @@ describe.skipIf(!dbUp)('refunds («استرداد»)', () => {
       side.release();
     }
     expect(await snapshot()).toEqual(before);
+    const [queueAfter, sweeps] = [await queueOf(sid), new Set((await queueOf(ctl)).map((q) => q.xmin))];
+    expect(queueBefore.filter((q) => !queueAfter.some((x) => x.month === q.month))).toEqual([]);
+    for (const q of queueAfter) {
+      const was = queueBefore.find((x) => x.month === q.month);
+      if (was?.xmin === q.xmin) continue; // untouched (the same row version: the same due_at)
+      expect(sweeps.has(q.xmin), `${q.month} written alone: ${was ? `${was.dueAt} → ${q.dueAt}` : `new, ${q.dueAt}`}`).toBe(true);
+    }
     expect(p.withdrawn).toHaveLength(2);
     expect(p.refundable).toBe(400); // 100 credit + this month of A (300) — B's month due day 1 stays paid
 

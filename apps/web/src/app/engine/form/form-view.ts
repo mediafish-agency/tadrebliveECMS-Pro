@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input } from '@an
 import { isWritable, type L, type ModelDef } from '@ecms/shared';
 import { AppContext } from '../../core/context/app-context';
 import { LabelPipe } from '../../core/i18n/pipes';
+import { DisplayFormats } from '../display/display-formats';
 import { resolveModel, statusField } from '../domain/model-meta';
 import { FieldWidget } from './field';
 import { FormExtensionOutlet } from './form-extension-outlet';
@@ -20,11 +21,12 @@ interface SectionView {
  * The automatic layout's fields (a model without ModelDef.form): every writable field and the record name. A model
  * with no writable field at all — a read-only record such as a center's subscription, an ops alert or a signup — shows
  * every field it can display instead (read-only), never an empty card. The status field is the statusbar's; json
- * fields only with an editor widget.
+ * fields only with an editor widget, or with a display format's rows (`jsonRows`, engine/display: the ops alert's
+ * details as labelled rows).
  */
-export function autoFormFields(meta: ModelDef, status: string | null): string[] {
+export function autoFormFields(meta: ModelDef, status: string | null, jsonRows: ReadonlySet<string> = new Set()): string[] {
   const shown = Object.entries(meta.fields).filter(([k, f]) =>
-    !f.virtual && k !== status && (f.type !== 'json' || JSON_EDITORS.has(f.widget ?? '')));
+    !f.virtual && k !== status && (f.type !== 'json' || JSON_EDITORS.has(f.widget ?? '') || jsonRows.has(k)));
   if (!shown.some(([, f]) => isWritable(f))) return shown.map(([k]) => k);
   return shown.filter(([k, f]) => isWritable(f) || k === meta.rec).map(([k]) => k);
 }
@@ -73,6 +75,7 @@ export class FormView {
   /** extra defaults for a new record */
   readonly defaults = input<Record<string, unknown> | null>(null);
   private ctx = inject(AppContext);
+  private formats = inject(DisplayFormats);
   /** the record's id once saved (null for 'new') */
   protected readonly savedId = computed(() => {
     const id = Number(this.recordId());
@@ -86,6 +89,6 @@ export class FormView {
     const status = statusField(meta);
     const known = (k: string) => !!meta.fields[k] && !meta.fields[k]!.virtual && k !== status;
     if (meta.form?.length) return meta.form.map((s) => ({ label: s.label ?? null, fields: s.fields.filter(known) }));
-    return [{ label: null, fields: autoFormFields(meta, status) }];
+    return [{ label: null, fields: autoFormFields(meta, status, this.formats.rowFields(meta.name)) }];
   });
 }

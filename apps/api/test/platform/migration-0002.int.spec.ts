@@ -94,6 +94,9 @@ describe.skipIf(!up)('platform migration 0002_sales_cms (integration)', () => {
     await migrateDb(DB, 'platform'); // applies 0002 (and the later migrations: 0003 has its own spec)
   });
 
+  // DROP DATABASE … WITH (FORCE) waits for an immediate checkpoint: ~0.1 s alone, but in a full parallel run every worker
+  // creates and drops databases and each drop queues behind the others' checkpoints — past vitest's 10 s default. The
+  // throw-away worlds' usual 120 s (portal/**).
   afterAll(async () => {
     await db?.end().catch(() => undefined);
     const admin = await client(ADMIN_DB);
@@ -103,7 +106,7 @@ describe.skipIf(!up)('platform migration 0002_sales_cms (integration)', () => {
       await admin.end();
     }
     // the role is never dropped (harmless NOLOGIN; locally scripts/dev/site-ro-role.sql makes it a LOGIN role)
-  });
+  }, 120_000);
 
   it('backfills the founding centers created before the cutoff, and nothing else', async () => {
     const s = await snapshot();

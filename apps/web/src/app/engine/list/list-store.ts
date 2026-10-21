@@ -17,6 +17,7 @@ import { canDo, defaultColumns, optionalColumns, resolveModel, statusField, view
 import { cycleSort, knownOrder, parseApiOrder, toApiOrder, type SortSpec } from '../domain/order';
 import { listUrlParams, readListUrl } from '../domain/url-state';
 import { CREATE_ROUTES } from '../../features/views';
+import { DisplayFormats } from '../display/display-formats';
 import { GroupTree } from './group-tree';
 
 export type ListRecord = Record<string, unknown> & { id: number };
@@ -62,6 +63,11 @@ export class ListStore {
   /** "select all N" → bulk actions use the domain instead of ids */
   readonly allMatching = signal(false);
   private readonly version = signal(0);
+
+  constructor() {
+    // the words of the model's display formats (engine/display): their translation scope, with the list
+    inject(DisplayFormats).useScope(() => this.modelName());
+  }
 
   /* ------------------------------------------------------------------ derived request */
   readonly compiled = computed(() => {
