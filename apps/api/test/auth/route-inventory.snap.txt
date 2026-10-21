@@ -43,6 +43,13 @@ GET     /api/import/:jobId/errors.xlsx  tenant  ImportController.errors
 POST    /api/import/:jobId/sheet  tenant  ImportController.sheet
 POST    /api/import/:jobId/validate  tenant  ImportController.validate
 POST    /api/kiosk/check-in  tenant  can=kiosk:checkin  KioskController.checkIn
+GET     /api/learning/attempts/:id  tenant  can=quiz:grade  learning="staff"  LearningQuizzesController.attempt
+POST    /api/learning/attempts/:id/grade  tenant  can=quiz:grade  learning="staff"  LearningQuizzesController.grade
+POST    /api/learning/attempts/:id/reopen  tenant  can=quiz:grade  learning="staff"  LearningQuizzesController.reopen
+POST    /api/learning/attempts/:id/void  tenant  can=quiz:grade  learning="staff"  LearningQuizzesController.void
+GET     /api/learning/banks  tenant  can=learning:teach  learning="staff"  LearningBankController.banks
+POST    /api/learning/banks  tenant  can=learning:teach  learning="staff"  LearningBankController.createBank
+PATCH   /api/learning/banks/:id  tenant  can=learning:teach  learning="staff"  LearningBankController.patchBank
 POST    /api/learning/content/check  tenant  can=learning:teach  access="read"  learning="staff"  LearningCoursesController.contentCheck
 GET     /api/learning/courses  tenant  can=learning:teach  learning="staff"  LearningCoursesController.list
 POST    /api/learning/courses  tenant  can=learning:teach  learning="staff"  LearningCoursesController.create
@@ -64,6 +71,24 @@ DELETE  /api/learning/media/:id  tenant  can=learning:teach  learning="staff"  L
 GET     /api/learning/media/:id  tenant  can=learning:teach  learning="staff"  LearningMediaController.get
 PATCH   /api/learning/media/:id  tenant  can=learning:teach  learning="staff"  LearningMediaController.patch
 GET     /api/learning/media/:id/file  tenant  can=learning:teach  learning="staff"  LearningMediaController.file
+GET     /api/learning/questions  tenant  can=learning:teach  learning="staff"  LearningBankController.list
+POST    /api/learning/questions  tenant  can=learning:teach  learning="staff"  LearningBankController.create
+GET     /api/learning/questions/:id  tenant  can=learning:teach  learning="staff"  LearningBankController.get
+PATCH   /api/learning/questions/:id  tenant  can=learning:teach  learning="staff"  LearningBankController.patch
+POST    /api/learning/questions/:id/activate  tenant  can=learning:teach  learning="staff"  LearningBankController.activate
+POST    /api/learning/questions/:id/retire  tenant  can=learning:teach  learning="staff"  LearningBankController.retire
+POST    /api/learning/questions/import  tenant  can=learning:teach  learning="staff"  LearningBankController.importPreview
+POST    /api/learning/questions/import/:jobId/commit  tenant  can=learning:teach  learning="staff"  LearningBankController.importCommit
+GET     /api/learning/questions/template  tenant  can=learning:teach  learning="staff"  LearningBankController.template
+GET     /api/learning/quizzes  tenant  can=learning:teach  learning="staff"  LearningQuizzesController.list
+POST    /api/learning/quizzes  tenant  can=learning:teach  learning="staff"  LearningQuizzesController.create
+GET     /api/learning/quizzes/:id  tenant  can=learning:teach  learning="staff"  LearningQuizzesController.get
+PATCH   /api/learning/quizzes/:id  tenant  can=learning:teach  learning="staff"  LearningQuizzesController.patch
+GET     /api/learning/quizzes/:id/attempts  tenant  can=quiz:grade  learning="staff"  LearningQuizzesController.attemptsOf
+POST    /api/learning/quizzes/:id/close  tenant  can=learning:teach  learning="staff"  LearningQuizzesController.close
+PUT     /api/learning/quizzes/:id/exams  tenant  can=learning:teach  learning="staff"  LearningQuizzesController.exams
+GET     /api/learning/quizzes/:id/print  tenant  can=learning:teach  learning="staff"  LearningQuizzesController.print
+POST    /api/learning/quizzes/:id/publish  tenant  can=learning:teach  learning="staff"  LearningQuizzesController.publish
 DELETE  /api/learning/units/:id  tenant  can=learning:teach  learning="staff"  LearningCoursesController.deleteUnit
 PATCH   /api/learning/units/:id  tenant  can=learning:teach  learning="staff"  LearningCoursesController.patchUnit
 POST    /api/learning/units/:unitId/lessons  tenant  can=learning:teach  learning="staff"  LearningCoursesController.createLesson
@@ -211,6 +236,13 @@ DELETE  /api/portal/sessions/:id  tenant  portal="session"  portal-notice=false 
 GET     /api/portal/student/:id/attendance  tenant  portal="session"  PortalDataController.attendance
 GET     /api/portal/student/:id/balance  tenant  portal="session"  PortalDataController.balance
 GET     /api/portal/student/:id/exams  tenant  portal="session"  PortalDataController.exams
+GET     /api/portal/student/:id/learn/attempts/:attemptId  tenant  learning="learner"  portal="session"  LearnerQuizController.get
+PUT     /api/portal/student/:id/learn/attempts/:attemptId/answers  tenant  access="read_only"  learning="learner"  portal="session"  LearnerQuizController.answers
+POST    /api/portal/student/:id/learn/attempts/:attemptId/next  tenant  access="read_only"  learning="learner"  portal="session"  LearnerQuizController.next
+GET     /api/portal/student/:id/learn/attempts/:attemptId/review  tenant  learning="learner"  portal="session"  LearnerQuizController.review
+POST    /api/portal/student/:id/learn/attempts/:attemptId/submit  tenant  access="read_only"  learning="learner"  portal="session"  LearnerQuizController.submit
+GET     /api/portal/student/:id/learn/quizzes/:quizId  tenant  learning="learner"  portal="session"  LearnerQuizController.intro
+POST    /api/portal/student/:id/learn/quizzes/:quizId/attempts  tenant  access="read_only"  learning="learner"  portal="session"  LearnerQuizController.start
 GET     /api/portal/student/:id/lms  tenant  portal="session"  PortalDataController.lms
 GET     /api/portal/student/:id/marks  tenant  portal="session"  PortalDataController.marks
 GET     /api/portal/student/:id/overview  tenant  portal="session"  PortalDataController.overview

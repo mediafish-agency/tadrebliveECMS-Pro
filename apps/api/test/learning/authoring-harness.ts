@@ -11,20 +11,21 @@
  */
 import { openPortalWorld, tenantRecord, type PortalWorld } from '../portal/fixtures.js';
 import type { AddressInfo } from 'node:net';
-import { Global, Module, type DynamicModule, type Provider, type Type } from '@nestjs/common';
-import { APP_FILTER } from '@nestjs/core';
+import { type CallHandler, type ExecutionContext, Global, Injectable, Module, type DynamicModule, type NestInterceptor, type Provider, type Type } from '@nestjs/common';
+import { APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import { sql } from 'drizzle-orm';
-import { DEFAULT_PLATFORM_SETTINGS } from '@ecms/shared';
+import { DEFAULT_PLATFORM_SETTINGS, LEARNING_PRIVACY_NOTICE, PORTAL_PRIVACY_NOTICE } from '@ecms/shared';
 import { AuthModule } from '../../src/auth/auth.module.js';
 import { TokenService } from '../../src/auth/token.service.js';
 import { putSetting } from '../../src/commerce/settings/platform-settings.js';
 import { AllExceptionsFilter } from '../../src/core/http/all-exceptions.filter.js';
 import { configureApp } from '../../src/core/http/app-setup.js';
 import { TenantResolver } from '../../src/core/tenancy/tenant-resolver.service.js';
-import { als, runWithContext, type AuthUser, type ReqCtx } from '../../src/core/tenancy/tenant-context.js';
+import { als, maybeCtx, runWithContext, type AuthUser, type ReqCtx } from '../../src/core/tenancy/tenant-context.js';
+import { PortalTokens } from '../../src/portal/portal-token.js';
 import { platformDb } from '../../src/db/platform-db.js';
 import { TenantPools } from '../../src/db/tenant-pools.js';
 import type { TenantRecord } from '../../src/db/types.js';
@@ -162,4 +163,29 @@ export function doc(text: string, o: { latex?: string; ce?: string; imageId?: nu
   const content: unknown[] = [{ type: 'paragraph', content: inline }];
   if (o.imageId) content.push({ type: 'image', attrs: { mediaId: o.imageId, alt: 'شكل توضيحي', width: 50 } });
   return { type: 'doc', schemaVersion: 1, content };
+}
+
+/* ------------------------------------------------------------------ the study scope (L-A2's, simulated) */
+
+/**
+ * L-A2 fills ctx().portal.learnerIds (the study scope) in PortalAuthGuard; it is not on this branch, so the learner specs
+ * set it per identity here — an interceptor runs after every guard and before the handler.
+ */
+export const studyScope = new Map<number, number[]>();
+
+@Injectable()
+class TestStudyScope implements NestInterceptor {
+  intercept(_c: ExecutionContext, next: CallHandler) {
+    const c = maybeCtx();
+    if (c?.portal) c.portal.learnerIds = studyScope.get(c.portal.identityId) ?? [];
+    return next.handle();
+  }
+}
+export const STUDY_SCOPE_PROVIDER: Provider = { provide: APP_INTERCEPTOR, useClass: TestStudyScope };
+
+/** A live portal session of `identityId` (both notices accepted) → its access token. */
+export async function portalToken(world: LearnWorld, identityId: number, family: string): Promise<string> {
+  await world.db.execute(sql`update portal_identities set accepted_notice_version = ${PORTAL_PRIVACY_NOTICE.version}, learning_notice_version = ${LEARNING_PRIVACY_NOTICE.version}, learning_notice_at = now() where id = ${identityId}`);
+  await world.db.execute(sql`insert into portal_sessions (identity_id, token_hash, family_id, expires_at) values (${identityId}, ${`h-${family}`}, ${family}, now() + interval '60 days') on conflict do nothing`);
+  return new PortalTokens(new JwtService({ secret: process.env['JWT_SECRET'] })).sign(1, { identityId, tokenVersion: 0, familyId: family });
 }
