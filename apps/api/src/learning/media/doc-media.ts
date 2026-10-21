@@ -1,0 +1,37 @@
+/**
+ * `docMedia` (@ecms/shared learning/content.ts LrnDocMedia; p9-0 b6cb0d8): a document stores only an image's
+ * `mediaId`, and the public file is content-addressed (`/files/t<id>/lrn/<aa>/<sha>-<w>.webp`), so every DTO that
+ * carries documents carries the variants of the images its documents reference — ONE query per DTO:
+ * `lrnDocsMediaIds(docs)` → `lrn_media where id = any(…)` and live (an image, ready, not deleted: THIS center's only, the
+ * tenant database is the center's). An id that is not live is left out (the renderers show its alt text).
+ * Callers pass only the documents the DTO actually shows: an attempt's view never passes the explanations, a review
+ * passes them only when its mode shows them (L-Q1).
+ */
+import { sql } from 'drizzle-orm';
+import { lrnDocsMediaIds, type LrnDoc, type LrnDocMedia } from '@ecms/shared';
+import type { TenantConn } from '../../db/types.js';
+import { pgArray } from '../../modules/billing/sql.js';
+
+type Variants = { w: number; path: string; bytes?: number; h?: number; sha256?: string }[] | null;
+
+/** The live image ids among `ids` (one query; an empty list costs nothing). */
+export async function liveImageIds(conn: TenantConn, ids: readonly number[]): Promise<Set<number>> {
+  const list = [...new Set(ids)].filter((n) => Number.isInteger(n) && n > 0 && n < 2 ** 31);
+  if (!list.length) return new Set();
+  const r = await conn.execute(sql`
+    select id from lrn_media where id = any(${pgArray(list)}::int[]) and kind = 'image' and status = 'ready' and deleted_at is null`);
+  return new Set((r.rows as { id: number }[]).map((x) => Number(x.id)));
+}
+
+/** The docMedia of a DTO's documents (null / undefined skipped). */
+export async function docMediaFor(conn: TenantConn, docs: readonly (LrnDoc | null | undefined)[]): Promise<LrnDocMedia> {
+  const ids = lrnDocsMediaIds(docs);
+  if (!ids.length) return {};
+  const r = await conn.execute(sql`
+    select id, variants from lrn_media where id = any(${pgArray(ids)}::int[]) and kind = 'image' and status = 'ready' and deleted_at is null`);
+  const out: LrnDocMedia = {};
+  for (const row of r.rows as { id: number; variants: Variants }[]) {
+    out[Number(row.id)] = (row.variants ?? []).map((v) => ({ w: v.w, path: v.path })).sort((a, b) => a.w - b.w);
+  }
+  return out;
+}

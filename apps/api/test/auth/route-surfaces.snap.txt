@@ -43,6 +43,34 @@ GET     /api/import/:jobId/errors.xlsx                        tenant -       -  
 POST    /api/import/:jobId/sheet                              tenant -       -    -     tenant
 POST    /api/import/:jobId/validate                           tenant -       -    -     tenant
 POST    /api/kiosk/check-in                                   tenant -       -    -     tenant
+POST    /api/learning/content/check                           tenant -       -    -     tenant
+GET     /api/learning/courses                                 tenant -       -    -     tenant
+POST    /api/learning/courses                                 tenant -       -    -     tenant
+POST    /api/learning/courses/:courseId/units                 tenant -       -    -     tenant
+DELETE  /api/learning/courses/:id                             tenant -       -    -     tenant
+GET     /api/learning/courses/:id                             tenant -       -    -     tenant
+PATCH   /api/learning/courses/:id                             tenant -       -    -     tenant
+PUT     /api/learning/courses/:id/outline                     tenant -       -    -     tenant
+POST    /api/learning/courses/:id/publish                     tenant -       -    -     tenant
+POST    /api/learning/courses/:id/unpublish                   tenant -       -    -     tenant
+POST    /api/learning/images                                  tenant -       -    -     tenant
+DELETE  /api/learning/lessons/:id                             tenant -       -    -     tenant
+GET     /api/learning/lessons/:id                             tenant -       -    -     tenant
+PATCH   /api/learning/lessons/:id                             tenant -       -    -     tenant
+POST    /api/learning/lessons/:id/publish                     tenant -       -    -     tenant
+POST    /api/learning/lessons/:id/unpublish                   tenant -       -    -     tenant
+GET     /api/learning/media                                   tenant -       -    -     tenant
+DELETE  /api/learning/media/:id                               tenant -       -    -     tenant
+GET     /api/learning/media/:id                               tenant -       -    -     tenant
+PATCH   /api/learning/media/:id                               tenant -       -    -     tenant
+GET     /api/learning/media/:id/file                          tenant -       -    -     tenant
+DELETE  /api/learning/units/:id                               tenant -       -    -     tenant
+PATCH   /api/learning/units/:id                               tenant -       -    -     tenant
+POST    /api/learning/units/:unitId/lessons                   tenant -       -    -     tenant
+POST    /api/learning/uploads                                 tenant -       -    -     tenant
+DELETE  /api/learning/uploads/:mediaId                        tenant -       -    -     tenant
+POST    /api/learning/uploads/:mediaId/complete               tenant -       -    -     tenant
+POST    /api/learning/uploads/:mediaId/parts                  tenant -       -    -     tenant
 GET     /api/lms/catalog                                      tenant -       -    -     tenant
 GET     /api/lms/mappings                                     tenant -       -    -     tenant
 PUT     /api/lms/mappings                                     tenant -       -    -     tenant
@@ -202,6 +230,8 @@ GET     /api/public/form-token                                tenant console sit
 GET     /api/public/health                                    tenant console site both  any  site-safe  public
 POST    /api/public/leads                                     -      -       site both  site  public
 POST    /api/public/leads/form                                -      -       site both  site  public
+GET     /api/public/learn-files/:token                        tenant -       -    -     tenant  public
+PUT     /api/public/learn-files/:token                        tenant -       -    -     tenant  public
 GET     /api/public/receipts/:token                           tenant -       -    -     tenant  public
 GET     /api/public/results/:token                            tenant -       -    -     tenant  public
 POST    /api/public/rum                                       tenant console site both  any  site-safe  public
