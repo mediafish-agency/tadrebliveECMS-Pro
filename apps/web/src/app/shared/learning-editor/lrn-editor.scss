@@ -1,0 +1,75 @@
+// «التعلّم» editor (L-W1): the frame, the toolbar (one scrolling row on a phone), the surface (the content look of
+// lrn-content.scss) and the node views. Logical properties only; RTL first.
+.lrn-editor { display: block; min-inline-size: 0; }
+
+.lrn-editor-frame {
+  border: 1px solid var(--ecms-border-strong);
+  border-radius: var(--ecms-radius-m);
+  background: var(--ecms-surface);
+  min-inline-size: 0;
+  &.lrn-editor-focused { border-color: var(--ecms-ink); box-shadow: 0 0 0 1px var(--ecms-ink); }
+}
+
+.lrn-toolbar {
+  display: flex; align-items: center; gap: 2px;
+  padding: var(--ecms-space-1);
+  border-block-end: 1px solid var(--ecms-border);
+  overflow-x: auto; scrollbar-width: thin;
+  position: sticky; inset-block-start: 0; z-index: 1;
+  background: var(--ecms-surface); border-start-start-radius: inherit; border-start-end-radius: inherit;
+  > button { flex: none; }
+  .lrn-tool-on { background: var(--ecms-ink-soft); color: var(--ecms-text); }
+  .lrn-tool-sep { flex: none; inline-size: 1px; block-size: 20px; margin-inline: var(--ecms-space-1); background: var(--ecms-border-strong); }
+  &.lrn-table-tools { gap: var(--ecms-space-1); background: var(--ecms-surface-2); position: static; }
+}
+
+@media (min-width: 900px) {
+  .lrn-editor:not(.lrn-editor-compact) .lrn-toolbar:not(.lrn-table-tools) { flex-wrap: wrap; overflow-x: visible; }
+}
+
+.lrn-editor-body { position: relative; }
+
+.lrn-editor-surface {
+  min-block-size: 160px;
+  padding: var(--ecms-space-3) var(--ecms-space-4);
+  outline: none;
+  white-space: pre-wrap;
+  .lrn-editor-compact & { min-block-size: 56px; padding: var(--ecms-space-2) var(--ecms-space-3); }
+  .lrn-editor-readonly & { background: var(--ecms-surface-2); }
+
+  // ProseMirror's own needs
+  &.ProseMirror { word-wrap: break-word; font-variant-ligatures: none; }
+  .ProseMirror-gapcursor { display: none; pointer-events: none; position: absolute; }
+  .ProseMirror-gapcursor::after {
+    content: ''; display: block; position: absolute; inset-block-start: -2px; inline-size: 20px;
+    border-block-start: 1px solid var(--ecms-text); animation: lrn-cursor-blink 1.1s steps(2, start) infinite;
+  }
+  &.ProseMirror-focused .ProseMirror-gapcursor { display: block; }
+  .ProseMirror-hideselection *::selection { background: transparent; }
+  .ProseMirror-selectednode { outline: 2px solid var(--ecms-info); outline-offset: 2px; }
+  .tableWrapper { overflow-x: auto; margin-block: 0 0.75em; }
+  .selectedCell { background: var(--ecms-info-bg); }
+  td, th { position: relative; min-inline-size: 3em; }
+  a { cursor: text; }
+}
+
+@keyframes lrn-cursor-blink { to { visibility: hidden; } }
+
+.lrn-editor-placeholder {
+  position: absolute; inset-block-start: var(--ecms-space-3); inset-inline: var(--ecms-space-4);
+  color: var(--ecms-text-3); pointer-events: none; font-size: 16px; line-height: 1.75;
+  .lrn-editor-compact & { inset-block-start: var(--ecms-space-2); inset-inline: var(--ecms-space-3); font-size: 15px; }
+}
+
+.lrn-editor-notice { margin: 0; padding: var(--ecms-space-1) var(--ecms-space-3); font: var(--ecms-font-caption); color: var(--ecms-info); border-block-start: 1px solid var(--ecms-border); }
+
+// node views
+.lrn-nv { cursor: pointer; border-radius: var(--ecms-radius-xs); }
+.lrn-nv-formula:not(.lrn-nv-block) { display: inline-block; padding-inline: 2px; }
+.lrn-nv-formula:not(.lrn-nv-block):hover { background: var(--ecms-surface-2); }
+.lrn-nv-block { display: block; }
+.lrn-nv-block.lrn-nv-formula:hover { background: var(--ecms-surface-2); }
+.lrn-nv-selected { outline: 2px solid var(--ecms-info); outline-offset: 2px; }
+.lrn-nv-image { margin-inline: auto; max-inline-size: 100%; }
+.lrn-nv-image .lrn-image { margin-block: 0.5em; }
+.lrn-nv-warn { display: block; text-align: center; color: var(--ecms-warn); font: var(--ecms-font-caption); }

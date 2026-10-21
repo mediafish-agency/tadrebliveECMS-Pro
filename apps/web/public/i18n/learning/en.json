@@ -10,5 +10,211 @@
   },
   "print": {
     "message": "This print page is not available yet."
+  },
+  "editor": {
+    "label": "Content editor",
+    "toolbar": "Formatting tools",
+    "tableTools": "Table tools",
+    "pasteCleaned": "Unsupported formatting was removed from the pasted text.",
+    "tools": {
+      "bold": "Bold",
+      "italic": "Italic",
+      "underline": "Underline",
+      "subscript": "Subscript",
+      "superscript": "Superscript",
+      "link": "Link",
+      "h2": "Heading",
+      "h3": "Subheading",
+      "h4": "Small heading",
+      "bulletList": "Bulleted list",
+      "orderedList": "Numbered list",
+      "blockquote": "Quote",
+      "hr": "Divider",
+      "table": "Table",
+      "alignStart": "Align to start",
+      "alignCenter": "Center",
+      "alignEnd": "Align to end",
+      "dir": {
+        "auto": "Paragraph direction: automatic",
+        "rtl": "Paragraph direction: right to left",
+        "ltr": "Paragraph direction: left to right"
+      },
+      "math": "Equation",
+      "chem": "Chemical equation",
+      "image": "Image",
+      "undo": "Undo",
+      "redo": "Redo",
+      "rowAfter": "Add row",
+      "colAfter": "Add column",
+      "headerRow": "Header row",
+      "deleteRow": "Delete row",
+      "deleteCol": "Delete column",
+      "deleteTable": "Delete table"
+    },
+    "nv": {
+      "math": "Equation: {{source}}",
+      "chem": "Chemical equation: {{source}}",
+      "image": "Image: {{alt}}"
+    },
+    "formula": {
+      "newTitle": "Insert equation",
+      "editTitle": "Edit equation",
+      "tabs": {
+        "visual": "Equation editor",
+        "latex": "LaTeX",
+        "chem": "Chemistry"
+      },
+      "loading": "Loading the equation editor…",
+      "loadFailed": "The equation editor could not be loaded. Use the LaTeX tab.",
+      "keyboard": "Keyboard",
+      "latexLabel": "LaTeX source",
+      "chemLabel": "Chemical equation",
+      "chemHint": "Type the formula in Latin symbols, for example:",
+      "display": "On its own line",
+      "preview": "Preview",
+      "empty": "Type the equation to see its preview here",
+      "parseError": "The equation could not be read: {{message}}",
+      "tooLong": "The equation is longer than allowed.",
+      "palettes": "Ready-made symbols",
+      "insert": "Insert"
+    },
+    "image": {
+      "newTitle": "Insert image",
+      "editTitle": "Image settings",
+      "cropFrame": "Image crop frame",
+      "rotateLeft": "Rotate left",
+      "rotateRight": "Rotate right",
+      "another": "Choose another image",
+      "alt": "Alternative text",
+      "altHint": "Briefly describe the image for people who cannot see it. Required.",
+      "altMissing": "Add alternative text for the image",
+      "width": "Width",
+      "widthAuto": "Automatic",
+      "caption": "Caption (optional)",
+      "insert": "Insert image",
+      "delete": "Delete image",
+      "errors": {
+        "unsupported": "This file type is not supported. Choose a PNG, JPEG or WebP image.",
+        "unreadable": "The image could not be read. Choose another file.",
+        "too_large": "The image is larger than allowed.",
+        "too_detailed": "The image could not be compressed to 2 MB. Crop part of it or choose a smaller image."
+      }
+    },
+    "link": {
+      "title": "Link",
+      "url": "Link address",
+      "hint": "The link must start with https://",
+      "invalid": "Enter a valid link that starts with https://",
+      "apply": "Apply",
+      "remove": "Remove link"
+    },
+    "issues": {
+      "title": "Content problems: {{n}}",
+      "schema": "The content has an unsupported element.",
+      "too_large": "The content is longer than allowed.",
+      "too_deep": "The lists are nested too deeply.",
+      "too_many_nodes": "The content has too many elements.",
+      "too_much_text": "The text is longer than allowed (20,000 characters).",
+      "too_many_images": "There are more images than allowed (20).",
+      "latex_invalid": "An equation is not valid.",
+      "media_unknown": "An image is not available."
+    }
+  },
+  "subtitle": "Courses, lessons and online quizzes",
+  "nav": {
+    "overview": "Overview",
+    "courses": "Courses",
+    "bank": "Question bank",
+    "quizzes": "Online quizzes",
+    "media": "Learning files",
+    "settings": "Learning settings"
+  },
+  "navHint": {
+    "overview": "Usage and limits",
+    "courses": "Courses, units and lessons",
+    "bank": "Questions and their tags",
+    "quizzes": "Quizzes and attempts",
+    "media": "Uploaded files",
+    "settings": "Switch on and sign-in"
+  },
+  "kinds": {
+    "video": "Video lesson",
+    "youtube": "YouTube video",
+    "text": "Text lesson",
+    "pdf": "PDF file",
+    "quiz": "Online quiz"
+  },
+  "quizStatus": {
+    "draft": "Draft",
+    "published": "Published",
+    "closed": "Closed",
+    "archived": "Archived"
+  },
+  "release": {
+    "now": "Available now",
+    "date": "From a date",
+    "dateLabel": "Available from"
+  },
+  "publish": {
+    "blocked": "Publishing needs these first:",
+    "checks": {
+      "no_published_lesson": "The course needs at least one published lesson.",
+      "content_invalid": "A lesson has content that is not valid.",
+      "media_not_ready": "A video lesson’s file is not ready yet.",
+      "quiz_not_published": "A lesson’s quiz is not published yet.",
+      "public_needs_slug": "A public course needs a website address.",
+      "public_needs_summary": "A public course needs a short summary."
+    }
+  },
+  "upload": {
+    "not_pdf": "Choose a PDF file.",
+    "pdf_too_large": "The PDF is larger than 50 MB."
+  },
+  "leave": {
+    "title": "There are unsaved changes",
+    "message": "Leave without saving these changes?",
+    "confirm": "Leave without saving"
+  },
+  "lesson": {
+    "loadFailed": "The lesson could not be loaded. Try again.",
+    "untitled": "Untitled lesson",
+    "backToCourse": "Back to the course",
+    "actions": "Lesson actions",
+    "saved": "Saved",
+    "stale": "Another user changed this lesson. Reload it before saving.",
+    "reload": "Reload",
+    "unsaved": "Unsaved changes: {{n}}",
+    "preview": "Preview",
+    "previewTitle": "Preview as the student sees it",
+    "publish": "Publish lesson",
+    "unpublish": "Unpublish",
+    "published": "The lesson is published",
+    "unpublishTitle": "Unpublish this lesson?",
+    "unpublishMessage": "Students will not see the lesson until you publish it again.",
+    "title": "Lesson title",
+    "body": "Lesson text",
+    "bodyPlaceholder": "Write the lesson here…",
+    "notes": "Lesson notes",
+    "notesPlaceholder": "Notes shown to the student under the lesson (optional)",
+    "youtubeLink": "YouTube video link",
+    "youtubeHint": "Paste the video link, like https://www.youtube.com/watch?v=…",
+    "youtubeInvalid": "This is not a valid YouTube video link.",
+    "youtubeOpen": "Open the video on YouTube",
+    "openFile": "Open file",
+    "replaceFile": "Replace file",
+    "uploading": "Uploading the file…",
+    "pdfDrop": "Drag a PDF here or click to choose",
+    "pdfHint": "One PDF file up to 50 MB",
+    "allowDownload": "Allow download",
+    "allowDownloadHint": "The student may download the file, not only view it.",
+    "quizPick": "This lesson’s online quiz",
+    "noQuizzes": "There are no quizzes in this course yet.",
+    "newQuiz": "New quiz",
+    "videoP2": "Protected video lessons come in a later phase. Use a YouTube lesson or a PDF file for now.",
+    "release": "Availability",
+    "duration": "Duration (minutes)",
+    "freePreview": "Free preview",
+    "freePreviewHint": "Everyone can see it without access; it shows on the center’s website for a public course.",
+    "updated": "Last changed"
   }
 }
