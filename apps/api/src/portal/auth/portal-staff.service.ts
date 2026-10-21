@@ -1,7 +1,7 @@
 /**
  * The staff side of sign-in (A6; the student page's «البوابة» panel, W7's screens):
  *  - a one-time login link «رابط الدخول إلى البوابة» for a phone linked to the student NOW (the live rule, A7's
- *    resolver): 32 random bytes (base64url, PORTAL_LINK_TOKEN_RE), only their sha256 stored, 24 hours, one use, and
+ *    resolver; Phase 9: or studying the student while «التعلّم» is open): 32 random bytes (base64url, PORTAL_LINK_TOKEN_RE), only their sha256 stored, 24 hours, one use, and
  *    one live link per phone (a new one ends the phone's earlier unused ones); the URL
  *    is ABSOLUTE on the request's own center host with the token in the fragment (portalLoginUrl), with a WhatsApp
  *    message ready for the existing wa.me flow (and the panel's QR code). The fallback while codes cannot be sent.
@@ -67,8 +67,11 @@ export class PortalStaffService {
   async issueLink(studentId: number, phoneE164: string, opts: { send?: boolean } = {}): Promise<PortalLoginLinkResponse> {
     const conn = tdb();
     const settings = await this.auth.settings(conn);
-    const links = await this.auth.links(conn, phoneE164, settings);
-    if (!links.some((l) => l.studentId === studentId)) throw portalError('portal_phone_not_linked');
+    // Phase 9 (p9-int): a phone that STUDIES the student (its own number while allow_students is off, «التعلّم» open) gets
+    // a link too — the redeem accepts exactly that (signIn: follow ∪ study); while learning is not open, the follow scope
+    // alone (the rule before Phase 9)
+    const reach = await this.auth.reach(conn, { phoneE164 }, settings);
+    if (!reach.follow.includes(studentId) && !reach.study.includes(studentId)) throw portalError('portal_phone_not_linked');
     const token = randomBytes(32).toString('base64url');
     const now = new Date();
     const expiresAt = new Date(now.getTime() + PORTAL_LIMITS.loginLinkTtlHours * 3_600_000);

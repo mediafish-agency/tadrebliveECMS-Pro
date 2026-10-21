@@ -27,7 +27,8 @@
  * Live access ends at once: an access token names the identity (its `sub`), which is gone — the guard answers 401
  * `token_invalid` on its next call (and so does the live-family check: no family is left); the refresh cookie names a
  * portal_sessions row, which is gone (401 `refresh_invalid`). The number may sign in again — a NEW identity, the privacy
- * notice shown again — while the live rule still links it to a student, unless `block`: `linkedStudents` says so.
+ * notice shown again — while the live rule still links it to a student, unless `block`: `linkedStudents` says so (Phase 9:
+ * the students it follows or, while «التعلّم» is open, studies — a sign-in accepts either).
  * By design the number's sign-in limits at this center start again (its attempts and challenges were what counted them),
  * and the center's daily code budget and the sending addresses' shares give those codes back.
  *
@@ -51,6 +52,7 @@ import type { Changes } from '../../registry/write/audit.js';
 import { lockIdentitySessions } from '../auth/sessions.js';
 import type { PortalAccessResolver } from '../contracts.js';
 import { loadPortalSettings } from '../portal-state.js';
+import { identityReach } from './access.service.js';
 
 export interface PortalEraseInput {
   /** E.164 (PortalEraseSchema normalized it) */
@@ -132,7 +134,10 @@ export async function erasePortalPhone(
       delete from otp_challenges where purpose = 'portal_login' and tenant_id = ${tenantId}::int and phone_hash = ${ph}`)));
 
     const settings = await loadPortalSettings(tx);
-    const linkedStudents = settings ? (await resolver.studentIdsFor(tx, phone, settings)).length : 0;
+    // Phase 9 (p9-int): the number can sign in again while it FOLLOWS or STUDIES a student (identityReach; while «التعلّم»
+    // is not open for the center that is the follow scope alone — exactly the count before Phase 9)
+    const reach = settings ? await identityReach(tx, resolver, { phoneE164: phone }, settings, tenantId) : { follow: [], study: [] };
+    const linkedStudents = new Set([...reach.follow, ...reach.study]).size;
     const result: PortalEraseResult = { identities, devices, sessions, accessLog, loginLinks, attempts, codes, contacts, blocks, linkedStudents };
     await audit(tx, actor.userId, 'portal-erase', identity?.id ?? null, 'delete', {
       phone: [masked, null],
