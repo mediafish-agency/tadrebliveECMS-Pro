@@ -4,8 +4,9 @@
  * bytes, sized, capped at 2 MB and stripped of its metadata; prepareUpload / checkMediaImage) stored under the center's
  * own directory (storage.ts: `/files/t<tenantId>/…`), content-addressed: the same picture uploaded twice is one item.
  *
- * Quota: CENTER_SITE_LIMITS.mediaQuotaBytes / mediaQuotaCount (`tenants.limits.siteMediaBytes` / `siteMediaCount`
- * override them), counted as SUM(total_bytes) / COUNT of the live items — every stored file of an item counts — under
+ * Quota: the limits `siteMediaBytes` / `siteMediaCount` through the limits resolver (core/limits: the center's own
+ * `tenants.limits` ?? its plan's `plans.limits` ?? LIMIT_DEFAULTS = CENTER_SITE_LIMITS.mediaQuotaBytes / mediaQuotaCount),
+ * counted as SUM(total_bytes) / COUNT of the live items — every stored file of an item counts — under
  * an advisory lock, so two uploads at once cannot both pass; 409 site_media_quota past it.
  *
  * Deletion is refused while anything uses the item (page drafts and live versions, the SEO defaults, teacher photos,
@@ -18,7 +19,8 @@ import { createHash } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { and, desc, eq, isNull, lt, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { CENTER_SITE_LIMITS, type CenterMediaDto, type CenterMediaQuota, type CmsMediaUploadMeta, type CmsMediaVariant, type L } from '@ecms/shared';
+import { type CenterMediaDto, type CenterMediaQuota, type CmsMediaUploadMeta, type CmsMediaVariant, type L } from '@ecms/shared';
+import { resolveTenantLimit } from '../../core/limits/limits.js';
 import { checkMediaImage } from '../../core/media/image.js';
 import { mediaPatchSchema, parseUploadMeta, prepareUpload, toMediaDto, type UploadedParts } from '../../core/media/media.service.js';
 import { relFromPublicPath } from '../../core/media/storage.js';
@@ -47,18 +49,20 @@ function remember<V>(map: Map<string, V>, key: string, value: V): void {
   if (map.size > POSTER_CACHE_MAX) for (const k of [...map.keys()].slice(0, POSTER_CACHE_MAX / 2)) map.delete(k);
 }
 
-/** The quota of a center (defaults, or the center's own limits). */
-export function quotaLimits(t: Pick<TenantRecord, 'limits'>): { maxBytes: number; maxCount: number } {
-  const lim = (t.limits ?? {}) as Record<string, unknown>;
-  const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : d);
-  return { maxBytes: num(lim['siteMediaBytes'], CENTER_SITE_LIMITS.mediaQuotaBytes), maxCount: num(lim['siteMediaCount'], CENTER_SITE_LIMITS.mediaQuotaCount) };
+/**
+ * The quota of a center (Phase 9 L-A1: through the limits resolver — the center's own limits, else its plan's, else the
+ * defaults, which are CENTER_SITE_LIMITS'). The tenant part is the record in hand (the request's cached TenantRecord).
+ */
+export async function quotaLimits(t: Pick<TenantRecord, 'id' | 'limits'>): Promise<{ maxBytes: number; maxCount: number }> {
+  const [bytes, count] = await Promise.all([resolveTenantLimit(t.id, 'siteMediaBytes', t), resolveTenantLimit(t.id, 'siteMediaCount', t)]);
+  return { maxBytes: bytes.value, maxCount: count.value };
 }
 
 /** What the live items use now. */
-export async function mediaQuota(conn: TenantConn, t: Pick<TenantRecord, 'limits'>): Promise<CenterMediaQuota> {
+export async function mediaQuota(conn: TenantConn, t: Pick<TenantRecord, 'id' | 'limits'>): Promise<CenterMediaQuota> {
   const r = await conn.execute(sql`select coalesce(sum(total_bytes), 0)::bigint as bytes, count(*)::int as n from site_media where deleted_at is null`);
   const row = r.rows[0] as { bytes: string | number; n: number };
-  const { maxBytes, maxCount } = quotaLimits(t);
+  const { maxBytes, maxCount } = await quotaLimits(t);
   return { usedBytes: Number(row.bytes), maxBytes, usedCount: Number(row.n), maxCount };
 }
 
@@ -147,7 +151,7 @@ export class CenterMediaService {
     const [live] = await conn.select().from(siteMedia).where(and(eq(siteMedia.sha256, p.sha256), isNull(siteMedia.deletedAt)));
     if (live) return toMediaDto(live as never);
     const totalBytes = p.files.reduce((n, f) => n + f.bytes.length, 0);
-    const { maxBytes, maxCount } = quotaLimits(t);
+    const { maxBytes, maxCount } = await quotaLimits(t);
     const fits = (q: CenterMediaQuota) => q.usedBytes + totalBytes <= maxBytes && q.usedCount + 1 <= maxCount;
     const before = await mediaQuota(conn, t);
     if (!fits(before)) throw quotaError(before);

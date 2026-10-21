@@ -9,14 +9,27 @@
  *   DELETE sessions       → 204 «تسجيل الخروج من الأجهزة الأخرى»: every family but this one revoked (their refresh
  *                         stops now, and PortalAuthGuard refuses their access tokens at once: 401 token_revoked)
  *   DELETE sessions/:id   → 204: one device of THIS identity (any live session id of the family); 404 not_found otherwise
+ *   POST   me/pin         Phase 9 (L-A2) PortalPinChangeRequest → 204: a CODE identity changes its PIN («تغيير الرقم
+ *                         السري»; after the privacy notice). 404 not_found for a phone identity (it has no PIN); 422
+ *                         learn_pin_invalid for a wrong current PIN (counted like a failed sign-in of the code: 429
+ *                         learn_code_locked past its limit); 422 learn_pin_weak unless 6–8 digits, not the code, not a run
+ *                         or a repeat. The identity's OTHER devices are signed out (this one stays).
  */
-import { Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseIntPipe, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseIntPipe, Post, Req, SetMetadata } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import type { Request } from 'express';
+import { sql } from 'drizzle-orm';
+import { hashPassword, verifyPassword } from '../../auth/password.js';
+import { learnError } from '../../learning/learning-http.js';
+import { one } from '../../modules/billing/sql.js';
+import { pinWeak } from './code-sign-in.js';
+import { codeHash, codeLockedUntil, recordAttempt } from './limits.js';
 import { PORTAL_PRIVACY_NOTICE, PortalNoticeAcceptSchema, type PortalMe, type PortalSessionDto } from '@ecms/shared';
 import { and, eq, gt, isNull } from 'drizzle-orm';
-import type { z } from 'zod';
-import { PortalApi } from '../../auth/decorators.js';
+import { z } from 'zod';
+import { PORTAL_NOTICE, PortalApi } from '../../auth/decorators.js';
 import { ZodPipe } from '../../core/http/zod.pipe.js';
-import { runInTx, tdb } from '../../core/tenancy/tenant-context.js';
+import { ctx, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
 import { portalSessions } from '../../db/tenant.schema.js';
 import type { TenantConn } from '../../db/types.js';
 import { currentPortal } from '../contracts.js';
@@ -31,6 +44,9 @@ async function familyLive(conn: TenantConn, identityId: number, familyId: string
     .limit(1);
   return r.length > 0;
 }
+
+/** POST me/pin = LEARN_SIGN_IN_PATHS.pin (Phase 9, L-A2) */
+const PinChangeSchema = z.strictObject({ current: z.string().max(16), next: z.string().max(16) });
 
 /** The notice posted is not the current one: 409 PORTAL_ERRORS.portal_notice_outdated, details {current}. */
 const noticeOutdated = () => portalError('portal_notice_outdated', { current: PORTAL_PRIVACY_NOTICE.version });
@@ -60,6 +76,41 @@ export class PortalMeController {
   sessions(): Promise<PortalSessionDto[]> {
     const p = currentPortal();
     return sessionDtos(tdb(), p.identityId, p.familyId, new Date());
+  }
+
+  /**
+   * Phase 9 (L-A2): a code identity changes its PIN. Requires the portal's privacy notice (this route only, unlike the
+   * class's other routes). The current PIN is checked like a sign-in (same lock); the other devices are signed out.
+   */
+  @Post('me/pin')
+  @SetMetadata(PORTAL_NOTICE, true)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @HttpCode(204)
+  async changePin(@Body(new ZodPipe(PinChangeSchema)) body: z.infer<typeof PinChangeSchema>, @Req() req: Request): Promise<void> {
+    const p = currentPortal();
+    if (p.identityKind !== 'code') throw new NotFoundException({ code: 'not_found' });
+    const conn = tdb();
+    const now = new Date();
+    const row = await one<{ studentId: number; code: string; pinHash: string; issuedAt: Date | string }>(conn, sql`
+      select s.id as "studentId", s.code, p.pin_hash as "pinHash", p.issued_at as "issuedAt"
+      from portal_identities i join students s on s.id = i.student_id join lrn_student_pins p on p.student_id = s.id and p.status = 'active'
+      where i.id = ${p.identityId} and i.kind = 'code'`);
+    if (!row) throw new NotFoundException({ code: 'not_found' });
+    const hash = codeHash(row.code);
+    if (await codeLockedUntil(conn, hash, new Date(row.issuedAt), now)) throw learnError('learn_code_locked');
+    if (!(await verifyPassword(body.current, row.pinHash))) {
+      await recordAttempt(conn, { kind: 'code_verify', phoneHash: hash, ip: req.ip ?? ctx().ip, success: false }, now);
+      throw learnError('learn_pin_invalid');
+    }
+    if (pinWeak(body.next, row.code) || body.next === body.current) throw learnError('learn_pin_weak');
+    const pinHash = await hashPassword(body.next);
+    await runInTx(async (tx) => {
+      await tx.execute(sql`update lrn_student_pins set pin_hash = ${pinHash}, failed_count = 0, locked_until = null where student_id = ${row.studentId}`);
+      await lockIdentitySessions(tx, p.identityId);
+      const others = (await liveFamilies(tx, p.identityId, now)).filter((f) => f.familyId !== p.familyId).map((f) => f.familyId);
+      await revokeFamilies(tx, p.identityId, others, now);
+      await tx.execute(sql`insert into audit_log (user_id, model, record_id, action, changes) values (null, 'lrn-credential', ${row.studentId}, 'update', ${JSON.stringify({ pin: ['changed_by_student', null], otherDevices: [others.length, 0] })}::jsonb)`);
+    });
   }
 
   /** After any refresh of this identity in flight (the identity's session lock): its successor ends too (Q7). */

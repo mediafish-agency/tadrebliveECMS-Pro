@@ -50,9 +50,16 @@ POST    /api/learning/courses/:courseId/units  tenant  can=learning:teach  learn
 DELETE  /api/learning/courses/:id  tenant  can=learning:teach  learning="staff"  LearningCoursesController.archive
 GET     /api/learning/courses/:id  tenant  can=learning:teach  learning="staff"  LearningCoursesController.get
 PATCH   /api/learning/courses/:id  tenant  can=learning:teach  learning="staff"  LearningCoursesController.patch
+GET     /api/learning/courses/:id/access  tenant  can=learning:teach  learning="staff"  LearningAccessController.rules
+PUT     /api/learning/courses/:id/access  tenant  can=learning:teach  learning="staff"  LearningAccessController.putRules
+GET     /api/learning/courses/:id/analytics  tenant  can=learning:teach  learning="staff"  LearningAccessController.analytics
+GET     /api/learning/courses/:id/learners  tenant  can=learning:teach  learning="staff"  LearningAccessController.learners
 PUT     /api/learning/courses/:id/outline  tenant  can=learning:teach  learning="staff"  LearningCoursesController.outline
 POST    /api/learning/courses/:id/publish  tenant  can=learning:teach  learning="staff"  LearningCoursesController.publish
 POST    /api/learning/courses/:id/unpublish  tenant  can=learning:teach  learning="staff"  LearningCoursesController.unpublish
+GET     /api/learning/grants  tenant  can=learning:manage  learning="staff"  LearningAccessController.grants
+POST    /api/learning/grants  tenant  can=learning:manage  learning="staff"  LearningAccessController.grant
+DELETE  /api/learning/grants/:id  tenant  can=learning:manage  learning="staff"  LearningAccessController.revoke
 POST    /api/learning/images  tenant  can=learning:teach  learning="staff"  LearningMediaController.image
 DELETE  /api/learning/lessons/:id  tenant  can=learning:teach  learning="staff"  LearningCoursesController.deleteLesson
 GET     /api/learning/lessons/:id  tenant  can=learning:teach  learning="staff"  LearningCoursesController.getLesson
@@ -64,6 +71,14 @@ DELETE  /api/learning/media/:id  tenant  can=learning:teach  learning="staff"  L
 GET     /api/learning/media/:id  tenant  can=learning:teach  learning="staff"  LearningMediaController.get
 PATCH   /api/learning/media/:id  tenant  can=learning:teach  learning="staff"  LearningMediaController.patch
 GET     /api/learning/media/:id/file  tenant  can=learning:teach  learning="staff"  LearningMediaController.file
+GET     /api/learning/settings  tenant  can=learning:teach  learning="staff"  LearningSettingsController.get
+PUT     /api/learning/settings  tenant  can=learning:manage  learning="staff"  LearningSettingsController.put
+POST    /api/learning/settings/accept-notice  tenant  can=learning:manage  learning="staff"  LearningSettingsController.accept
+GET     /api/learning/students/:id  tenant  can=learning:teach  learning="staff"  LearningAccessController.student
+DELETE  /api/learning/students/:id/credential  tenant  learning="staff"  LearningCredentialsController.disable
+POST    /api/learning/students/:id/credential  tenant  learning="staff"  LearningCredentialsController.issue
+DELETE  /api/learning/students/:id/devices  tenant  can=learning:manage  learning="staff"  LearningAccessController.releaseAll
+DELETE  /api/learning/students/:id/devices/:deviceId  tenant  can=learning:manage  learning="staff"  LearningAccessController.releaseOne
 DELETE  /api/learning/units/:id  tenant  can=learning:teach  learning="staff"  LearningCoursesController.deleteUnit
 PATCH   /api/learning/units/:id  tenant  can=learning:teach  learning="staff"  LearningCoursesController.patchUnit
 POST    /api/learning/units/:unitId/lessons  tenant  can=learning:teach  learning="staff"  LearningCoursesController.createLesson
@@ -71,6 +86,7 @@ POST    /api/learning/uploads  tenant  can=learning:teach  learning="staff"  Lea
 DELETE  /api/learning/uploads/:mediaId  tenant  can=learning:teach  learning="staff"  LearningMediaController.abort
 POST    /api/learning/uploads/:mediaId/complete  tenant  can=learning:teach  learning="staff"  LearningMediaController.complete
 POST    /api/learning/uploads/:mediaId/parts  tenant  can=learning:teach  learning="staff"  LearningMediaController.parts
+GET     /api/learning/usage  tenant  can=learning:teach  learning="staff"  LearningSettingsController.usage
 GET     /api/lms/catalog  tenant  LmsController.catalog
 GET     /api/lms/mappings  tenant  LmsController.mappings
 PUT     /api/lms/mappings  tenant  LmsController.saveMappings
@@ -195,6 +211,7 @@ GET     /api/portal-admin/settings  tenant  can=portal:access  portal="staff"  P
 PUT     /api/portal-admin/settings  tenant  can=portal:manage  access="read_only"  portal="staff"  PortalAdminController.saveSettings
 POST    /api/portal-admin/settings/accept-notice  tenant  can=portal:manage  portal="staff"  PortalAdminController.acceptNotice
 GET     /api/portal-admin/students/:id  tenant  can=portal:access  portal="staff"  PortalAdminController.student
+POST    /api/portal/auth/code  tenant  public  portal="public"  PortalAuthController.code
 GET     /api/portal/auth/config  tenant  public  portal="public"  PortalPublicController.config
 POST    /api/portal/auth/link  tenant  public  portal="public"  PortalAuthController.link
 POST    /api/portal/auth/logout  tenant  public  portal="public"  PortalAuthController.logout
@@ -203,14 +220,23 @@ POST    /api/portal/auth/refresh  tenant  public  portal="public"  PortalAuthCon
 POST    /api/portal/auth/request  tenant  public  portal="public"  PortalAuthController.request
 POST    /api/portal/auth/verify  tenant  public  portal="public"  PortalAuthController.verify
 GET     /api/portal/children  tenant  portal="session"  PortalDataController.children
+GET     /api/portal/learn/me  tenant  learning="learner"  learning-notice=false  portal="session"  LearningLearnerController.me
+POST    /api/portal/learn/notice  tenant  access="read_only"  learning="learner"  learning-notice=false  portal="session"  LearningLearnerController.notice
 GET     /api/portal/me  tenant  portal="session"  portal-notice=false  PortalMeController.me
 POST    /api/portal/me/notice  tenant  portal="session"  portal-notice=false  PortalMeController.acceptNotice
+POST    /api/portal/me/pin  tenant  portal="session"  portal-notice=true  PortalMeController.changePin
 DELETE  /api/portal/sessions  tenant  portal="session"  portal-notice=false  PortalMeController.endOthers
 GET     /api/portal/sessions  tenant  portal="session"  portal-notice=false  PortalMeController.sessions
 DELETE  /api/portal/sessions/:id  tenant  portal="session"  portal-notice=false  PortalMeController.endOne
 GET     /api/portal/student/:id/attendance  tenant  portal="session"  PortalDataController.attendance
 GET     /api/portal/student/:id/balance  tenant  portal="session"  PortalDataController.balance
 GET     /api/portal/student/:id/exams  tenant  portal="session"  PortalDataController.exams
+GET     /api/portal/student/:id/learn/courses  tenant  learning="learner"  portal="session"  LearningLearnerController.courses
+GET     /api/portal/student/:id/learn/courses/:courseId  tenant  learning="learner"  portal="session"  LearningLearnerController.course
+GET     /api/portal/student/:id/learn/lessons/:lessonId  tenant  learning="learner"  portal="session"  LearningLearnerController.lesson
+GET     /api/portal/student/:id/learn/lessons/:lessonId/pdf  tenant  learning="learner"  portal="session"  LearningLearnerController.pdf
+POST    /api/portal/student/:id/learn/lessons/:lessonId/progress  tenant  access="read_only"  learning="learner"  portal="session"  LearningLearnerController.progress
+GET     /api/portal/student/:id/learn/summary  tenant  learning="learner"  portal="session"  LearningLearnerController.summary
 GET     /api/portal/student/:id/lms  tenant  portal="session"  PortalDataController.lms
 GET     /api/portal/student/:id/marks  tenant  portal="session"  PortalDataController.marks
 GET     /api/portal/student/:id/overview  tenant  portal="session"  PortalDataController.overview
