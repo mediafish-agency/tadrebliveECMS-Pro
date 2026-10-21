@@ -3,7 +3,28 @@
  * (p9-0 created this file EMPTY; the owning work package fills it and keeps the class name. docs/CONTRACTS.md
  * «Phase 9 — step 0». LearningModule imports it: never edit learning/learning.module.ts.)
  */
-import { Module } from '@nestjs/common';
+import { Module, type OnModuleInit } from '@nestjs/common';
+import { LimitsModule } from '../../core/limits/limits.module.js';
+import { registerDailyCenterHook, type DailyCenterHook } from '../../modules/billing/monthly-billing.job.js';
+import { LearningAccessController } from '../access/access.controller.js';
+import { CourseAccessService } from '../access/course-access.service.js';
+import { COURSE_ACCESS } from '../contracts.js';
+import { purgeLearningData } from '../retention/retention.js';
+import { LearningSettingsController } from './settings.controller.js';
 
-@Module({})
-export class LearningSettingsModule {}
+/** The daily center pass (monthly-billing.job.ts): «التعلّم»'s retention (retention.ts). */
+const learningRetention: DailyCenterHook = async (db, t) => {
+  await purgeLearningData(db, t);
+};
+
+@Module({
+  imports: [LimitsModule],
+  controllers: [LearningSettingsController, LearningAccessController],
+  providers: [{ provide: COURSE_ACCESS, useClass: CourseAccessService }],
+  exports: [COURSE_ACCESS, LimitsModule],
+})
+export class LearningSettingsModule implements OnModuleInit {
+  onModuleInit(): void {
+    registerDailyCenterHook(learningRetention);
+  }
+}
