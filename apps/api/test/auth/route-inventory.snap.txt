@@ -87,11 +87,11 @@ POST    /api/learning/questions/:id/retire  tenant  can=learning:teach  learning
 POST    /api/learning/questions/import  tenant  can=learning:teach  learning="staff"  LearningBankController.importPreview
 POST    /api/learning/questions/import/:jobId/commit  tenant  can=learning:teach  learning="staff"  LearningBankController.importCommit
 GET     /api/learning/questions/template  tenant  can=learning:teach  learning="staff"  LearningBankController.template
-GET     /api/learning/quizzes  tenant  can=learning:teach  learning="staff"  LearningQuizzesController.list
+GET     /api/learning/quizzes  tenant  learning="staff"  LearningQuizzesController.list
 POST    /api/learning/quizzes  tenant  can=learning:teach  learning="staff"  LearningQuizzesController.create
-GET     /api/learning/quizzes/:id  tenant  can=learning:teach  learning="staff"  LearningQuizzesController.get
+GET     /api/learning/quizzes/:id  tenant  learning="staff"  LearningQuizzesController.get
 PATCH   /api/learning/quizzes/:id  tenant  can=learning:teach  learning="staff"  LearningQuizzesController.patch
-GET     /api/learning/quizzes/:id/attempts  tenant  can=quiz:grade  learning="staff"  LearningQuizzesController.attemptsOf
+GET     /api/learning/quizzes/:id/attempts  tenant  learning="staff"  LearningQuizzesController.attemptsOf
 POST    /api/learning/quizzes/:id/close  tenant  can=learning:teach  learning="staff"  LearningQuizzesController.close
 PUT     /api/learning/quizzes/:id/exams  tenant  can=learning:teach  learning="staff"  LearningQuizzesController.exams
 GET     /api/learning/quizzes/:id/print  tenant  can=learning:teach  learning="staff"  LearningQuizzesController.print

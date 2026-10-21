@@ -30,7 +30,7 @@ import type { TenantConn } from '../../db/types.js';
 import { actor } from '../../modules/billing/access.js';
 import { one, pgArray, rows } from '../../modules/billing/sql.js';
 import { assertContent } from '../authoring/content-check.js';
-import { assertRead, assertWrite, authorScope, canRead, ownerForNew, ownedFilter, type AuthorScope } from '../authoring/scope.js';
+import { assertRead, assertWrite, authorScope, canRead, ownerForNew, ownedFilter, quizReaderScope, type AuthorScope } from '../authoring/scope.js';
 import { learnError } from '../learning-http.js';
 import { docMediaFor } from '../media/doc-media.js';
 import { linkQuizExams } from './exam-link.js';
@@ -107,9 +107,9 @@ export class LearningQuizzesService {
     return out;
   }
 
-  /** GET LEARNING_PATHS.quiz(id) */
+  /** GET LEARNING_PATHS.quiz(id) — an author's or a grader's (quizReaderScope; also the writes' answer) */
   async get(id: number, conn: TenantConn = tdb()): Promise<LrnQuizDto> {
-    const s = authorScope();
+    const s = quizReaderScope();
     const q = await this.loadQuiz(conn, s, id);
     const items = await conn.select().from(lrnQuizItems).where(eq(lrnQuizItems.quizId, id)).orderBy(lrnQuizItems.sort, lrnQuizItems.id);
     const pub = q.publicationId ? await one<{ id: number; versionNo: number; publishedAt: Date; totalPoints: number }>(conn, sql`
@@ -128,9 +128,9 @@ export class LearningQuizzesService {
     };
   }
 
-  /** GET LEARNING_PATHS.quizzes ?status&courseId */
+  /** GET LEARNING_PATHS.quizzes ?status&courseId — an author's or a grader's (quizReaderScope) */
   async list(q: QuizListQuery): Promise<LrnQuizRow[]> {
-    const s = authorScope();
+    const s = quizReaderScope();
     const name = ctx().lang === 'en' ? sql`coalesce(t.name_en, t.name_ar)` : sql`t.name_ar`;
     const list = await rows<{ id: number; title: L; status: LrnQuizRow['status']; courseId: number | null; teacherId: number | null; teacherName: string | null; items: number; attempts: number; publishedAt: Date | null }>(tdb(), sql`
       select z.id, z.title, z.status, z.course_id as "courseId", z.teacher_id as "teacherId", ${name} as "teacherName",

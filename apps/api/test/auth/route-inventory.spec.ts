@@ -256,7 +256,10 @@ describe('route inventory: «التعلّم» (Phase 9)', () => {
   const worker = under('/api/worker/v1');
   const STAFF_PERMS = ['learning:teach', 'learning:manage', 'quiz:grade'];
   /** handler-checked permission (an OR @Can cannot express): «بيانات الدخول إلى التعلّم» = learning:manage or portal:access */
-  const HANDLER_CHECKED = ['POST /api/learning/students/:id/credential', 'DELETE /api/learning/students/:id/credential'];
+  const CREDENTIAL_ROUTES = ['POST /api/learning/students/:id/credential', 'DELETE /api/learning/students/:id/credential'];
+  /** handler-checked (p9-int): the quizzes' READ routes a grader needs = learning:teach or quiz:grade (quizReaderScope) */
+  const QUIZ_READ_ROUTES = ['GET /api/learning/quizzes', 'GET /api/learning/quizzes/:id', 'GET /api/learning/quizzes/:id/attempts'];
+  const HANDLER_CHECKED = [...CREDENTIAL_ROUTES, ...QUIZ_READ_ROUTES];
   /** staff POSTs that only read (open in read_only); every other staff write is untagged (402 in read_only, D17) */
   const STAFF_READ_POSTS = ['POST /api/learning/content/check'];
   const isRead = (r: (typeof all)[number]) => r.method === 'GET' || r.method === 'HEAD';
@@ -264,6 +267,18 @@ describe('route inventory: «التعلّم» (Phase 9)', () => {
   it('/api/learning/* is @LearningStaff() + @Can(learning:teach | learning:manage | quiz:grade), center hosts, never public', () => {
     expect(staff.filter((r) => r.learning !== 'staff' || r.isPublic || r.kind !== 'tenant' || r.portal || r.wa || r.worker
       || (!HANDLER_CHECKED.includes(routeKey(r)) && !STAFF_PERMS.includes(r.can ?? ''))).map(routeKey)).toEqual([]);
+  });
+
+  it('the handler-checked routes carry no @Can; the quizzes\' writes stay learning:teach, the attempt\'s detail and actions quiz:grade', () => {
+    const byKey = new Map(staff.map((r) => [routeKey(r), r]));
+    for (const k of HANDLER_CHECKED) expect(byKey.get(k)?.can, k).toBeNull();
+    const quizWrites = staff.filter((r) => /^\/api\/learning\/quizzes(\/|$)/.test(r.path) && !isRead(r));
+    expect(quizWrites.length).toBeGreaterThanOrEqual(5);
+    expect(quizWrites.filter((r) => r.can !== 'learning:teach').map(routeKey)).toEqual([]);
+    expect(byKey.get('GET /api/learning/quizzes/:id/print')?.can).toBe('learning:teach');
+    const attemptRoutes = staff.filter((r) => /^\/api\/learning\/attempts\//.test(r.path));
+    expect(attemptRoutes.map(routeKey).sort()).toEqual(['GET /api/learning/attempts/:id', 'POST /api/learning/attempts/:id/grade', 'POST /api/learning/attempts/:id/reopen', 'POST /api/learning/attempts/:id/void']);
+    expect(attemptRoutes.filter((r) => r.can !== 'quiz:grade').map(routeKey)).toEqual([]);
   });
 
   it('staff learning writes stay untagged (402 in read_only) except the read-only POSTs; GETs carry no tag', () => {

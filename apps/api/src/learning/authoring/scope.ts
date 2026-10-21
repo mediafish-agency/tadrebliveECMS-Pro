@@ -7,7 +7,8 @@
  *   - a center-wide item (teacher_id null) is written with `learning:manage` only (canManageLearning: never a
  *     teacher-limited user) → 403 learn_manage_only; a non-limited teach-only user reads it;
  *   - `learning:manage` — every item.
- * The route's @Can(learning:teach | …) ran first (PermissionsGuard); these checks are the record rule on top.
+ * The route's @Can(learning:teach | …) ran first (PermissionsGuard) — or, on the quizzes' read routes (p9-int),
+ * quizReaderScope() first thing in the handler (teach OR grade); these checks are the record rule on top.
  */
 import { ForbiddenException } from '@nestjs/common';
 import { sql, type SQL } from 'drizzle-orm';
@@ -40,6 +41,17 @@ export function authorScope(): AuthorScope {
 /** The grader's scope (403 without canGradeQuiz): a teacher-limited grader sees their own quizzes only. */
 export function graderScope(): AuthorScope {
   if (!canGradeQuiz(currentUser())) throw new ForbiddenException({ code: 'forbidden', details: { permission: 'quiz:grade' } });
+  return scopeOf();
+}
+
+/**
+ * The quizzes' READ scope (p9-int): an author OR a grader (canTeach || canGradeQuiz; 403 otherwise) — the quiz list, a
+ * quiz, its attempts list (a grader must reach a quiz to grade it). Handler-checked: @Can cannot say «or». The record
+ * rule is the same as everyone's: a teacher-limited user sees only the quizzes of their own teacher (`teacher_id`).
+ */
+export function quizReaderScope(): AuthorScope {
+  const u = currentUser();
+  if (!canTeach(u) && !canGradeQuiz(u)) throw new ForbiddenException({ code: 'forbidden', details: { permission: 'learning:teach' } });
   return scopeOf();
 }
 

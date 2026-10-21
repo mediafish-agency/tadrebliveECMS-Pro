@@ -161,6 +161,16 @@ describe('access decisions («اشتراك المركز»)', () => {
     expect(gated.some((r) => routeKey(r) === 'POST /api/m/:model/search')).toBe(true);
   });
 
+  it('«التعلّم»\'s quiz READ routes (p9-int: learning:teach or quiz:grade, handler-checked) are plain reads, the quiz writes untagged writes', () => {
+    const byKey = new Map(gated.map((r) => [routeKey(r), r]));
+    for (const k of ['GET /api/learning/quizzes', 'GET /api/learning/quizzes/:id', 'GET /api/learning/quizzes/:id/attempts']) {
+      expect(byKey.get(k), k).toMatchObject({ access: null, can: null, learning: 'staff' });
+    }
+    for (const k of ['POST /api/learning/quizzes', 'PATCH /api/learning/quizzes/:id', 'POST /api/learning/quizzes/:id/publish', 'POST /api/learning/quizzes/:id/close', 'PUT /api/learning/quizzes/:id/exams']) {
+      expect(byKey.get(k), k).toMatchObject({ access: null, can: 'learning:teach' });
+    }
+  });
+
   it('every non-GET center route is tagged or listed as a write refused in read_only', () => {
     // «التعلّم»'s staff writes (Phase 9, /api/learning/*) are decided by their prefix — untagged = refused in read_only
     // (D17: new content waits for the subscription) — and checked by route-inventory.spec.ts «التعلّم»

@@ -1,12 +1,15 @@
 /**
  * The quizzes' and the attempts' staff routes (L-Q1; @ecms/shared LEARNING_PATHS quizzes* / attempt*): @LearningStaff()
  * + @Can(learning:teach) for authoring, @Can(quiz:grade) for the attempts; writes untagged (402 in read_only).
- *   GET   quizzes ?status&courseId          LrnQuizRow[] · POST LrnQuizWrite → LrnQuizDto
- *   GET   quizzes/:id                        LrnQuizDto · PATCH LrnQuizWrite (rowVersion) → LrnQuizDto
+ * The READ routes a grader needs to reach a quiz — the list, a quiz, its attempts list — take learning:teach OR
+ * quiz:grade (p9-int; @Can cannot say «or»: handler-checked by quizReaderScope(), the services' first statement; the
+ * teacher scoping as everywhere). Every write stays @Can(learning:teach); the attempt's detail and actions quiz:grade.
+ *   GET   quizzes ?status&courseId          LrnQuizRow[] (teach | grade) · POST LrnQuizWrite → LrnQuizDto
+ *   GET   quizzes/:id                        LrnQuizDto (teach | grade) · PATCH LrnQuizWrite (rowVersion) → LrnQuizDto
  *   POST  quizzes/:id/publish | close        LrnQuizDto (422 learn_pool_too_small)
  *   PUT   quizzes/:id/exams                  LrnQuizExamsWrite → LrnQuizDto (+ exam:create, handler-checked)
  *   GET   quizzes/:id/print ?form&key        LrnPrintQuizDto
- *   GET   quizzes/:id/attempts ?status&flagged  LrnAttemptRow[] (quiz:grade)
+ *   GET   quizzes/:id/attempts ?status&flagged  LrnAttemptRow[] (teach | grade)
  *   GET   attempts/:id                       LrnAttemptDetailDto (quiz:grade)
  *   POST  attempts/:id/grade | void | reopen LrnAttemptDetailDto (quiz:grade)
  * (regrade and analysis are P2's, L-Q2.)
@@ -27,7 +30,7 @@ import {
 export class LearningQuizzesController {
   constructor(private readonly quizzes: LearningQuizzesService, private readonly attempts: LearningAttemptsService) {}
 
-  @Get('quizzes') @Can('learning:teach')
+  @Get('quizzes') // learning:teach OR quiz:grade — handler-checked (quizReaderScope)
   list(@Query(new ZodPipe(QuizListQuerySchema)) q: QuizListQuery): Promise<LrnQuizRow[]> {
     return this.quizzes.list(q);
   }
@@ -37,7 +40,7 @@ export class LearningQuizzesController {
     return this.quizzes.create(body);
   }
 
-  @Get('quizzes/:id') @Can('learning:teach')
+  @Get('quizzes/:id') // learning:teach OR quiz:grade — handler-checked (quizReaderScope)
   get(@Param('id', ParseIntPipe) id: number): Promise<LrnQuizDto> {
     return this.quizzes.get(id);
   }
@@ -69,7 +72,7 @@ export class LearningQuizzesController {
     return this.quizzes.print(id, q);
   }
 
-  @Get('quizzes/:id/attempts') @Can('quiz:grade')
+  @Get('quizzes/:id/attempts') // learning:teach OR quiz:grade — handler-checked (quizReaderScope)
   attemptsOf(@Param('id', ParseIntPipe) id: number, @Query(new ZodPipe(AttemptListQuerySchema)) q: AttemptListQuery): Promise<LrnAttemptRow[]> {
     return this.attempts.list(id, q);
   }

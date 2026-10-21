@@ -42,7 +42,7 @@ import type { TenantConn } from '../../db/types.js';
 import { actor } from '../../modules/billing/access.js';
 import { audit } from '../../modules/billing/ledger.js';
 import { one, pgArray, rows } from '../../modules/billing/sql.js';
-import { assertRead, graderScope } from '../authoring/scope.js';
+import { assertRead, graderScope, quizReaderScope, type AuthorScope } from '../authoring/scope.js';
 import { COURSE_ACCESS, type CourseAccess } from '../contracts.js';
 import { learnError } from '../learning-http.js';
 import { docMediaFor } from '../media/doc-media.js';
@@ -109,7 +109,11 @@ function released(r: LrnRelease | null | undefined): { open: boolean; opensAt: s
   return { open: false, opensAt: null };
 }
 
-/** The fallback of COURSE_ACCESS.canStudyUnit (the SQL function itself) until L-A1's provider is there. */
+/**
+ * The fallback of COURSE_ACCESS.canStudyUnit (the SQL function itself) for a module graph without L-A1's provider.
+ * Since the integration LearningSettingsModule's CourseAccessService is always injected in the app
+ * (test/learning/integration-seams.int.spec.ts); the plan does not remove the fallback, so it stays (the same rule).
+ */
 async function canStudyUnitSql(conn: TenantConn, studentId: number, courseId: number, unitId: number): Promise<boolean> {
   const r = await one<{ ok: boolean }>(conn, sql`
     select exists (select 1 from ecms_course_access(${studentId}::int) a where a.course_id = ${courseId} and (a.unit_id is null or a.unit_id = ${unitId})) as ok`);
@@ -476,9 +480,8 @@ export class LearningAttemptsService {
 
   /* ================================================================ the staff */
 
-  /** The quiz a grader may see (404 otherwise). */
-  private async gradedQuiz(conn: TenantConn, quizId: number): Promise<{ id: number; teacherId: number | null }> {
-    const s = graderScope();
+  /** The quiz a grader may see (404 otherwise); `s` the caller's scope (default: a grader's — 403 without quiz:grade). */
+  private async gradedQuiz(conn: TenantConn, quizId: number, s: AuthorScope = graderScope()): Promise<{ id: number; teacherId: number | null }> {
     const q = await one<{ id: number; teacherId: number | null }>(conn, sql`select id, teacher_id as "teacherId" from lrn_quizzes where id = ${quizId}`);
     if (!q) throw learnError('learn_item_not_found');
     assertRead(s, q.teacherId);
@@ -498,10 +501,14 @@ export class LearningAttemptsService {
     };
   }
 
-  /** GET LEARNING_PATHS.quizAttempts(id) ?status&flagged (expired attempts are finalized first). */
+  /**
+   * GET LEARNING_PATHS.quizAttempts(id) ?status&flagged (expired attempts are finalized first) — an author's or a
+   * grader's (quizReaderScope, p9-int); the detail and the grading stay quiz:grade.
+   */
   async list(quizId: number, q: AttemptListQuery): Promise<LrnAttemptRow[]> {
+    const s = quizReaderScope();
     const conn = tdb();
-    await this.gradedQuiz(conn, quizId);
+    await this.gradedQuiz(conn, quizId, s);
     await this.finalizeExpired(conn, { quizId });
     const list = await rows<AttemptRow & { code: string; name: string }>(conn, sql`
       select ${ATTEMPT_COLS}, s.code, s.name_ar as name from lrn_attempts a join students s on s.id = a.student_id

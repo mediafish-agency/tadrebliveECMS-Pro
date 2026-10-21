@@ -8,13 +8,15 @@
  * and grading (manual scores, void, reopen; the grader scope).
  */
 import { ADMIN_DB as _adminDb } from '../portal/admin-db.js';
-import { doc, guardianStudies, openLearnWorld, portalToken, setLearning, setPortal, startLearnApp, type LearnApp } from './authoring-harness.js';
+import { asStaff, doc, guardianStudies, openLearnWorld, portalToken, setLearning, setPortal, startLearnApp, type LearnApp } from './authoring-harness.js';
 import { courseWithQuiz, groupWith, question, quiz } from './quiz-harness.js';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, type TestContext } from 'vitest';
 import { docText } from '@ecms/shared';
 import { LearningAuthoringModule } from '../../src/learning/authoring/learning-authoring.module.js';
+import { LearningAttemptsService } from '../../src/learning/quiz/attempts.service.js';
 import { LearningQuizModule } from '../../src/learning/quiz/learning-quiz.module.js';
+import { LearningQuizzesService } from '../../src/learning/quiz/quizzes.service.js';
 import { PortalModule } from '../../src/portal/portal.module.js';
 
 void _adminDb;
@@ -268,5 +270,66 @@ describe.skipIf(!world.up)('results → «الاختبارات» (gate: the exam
     expect((await world.db.execute(sql`select score::float as s from exam_results where exam_id = ${linkExam.exam_id} and student_id = ${world.studentId}`)).rows).toEqual([{ s: 5 }]);
     const audit = await world.db.execute(sql`select action from audit_log where model = 'lrn-attempt' and record_id = ${a.attemptId}`);
     expect(audit.rows).toEqual([{ action: 'update' }]);
+  });
+});
+
+describe.skipIf(!world.up)('graders reach the quizzes they grade (p9-int: learning:teach OR quiz:grade on the quiz reads)', () => {
+  it('the assistant (quiz:grade only) lists quizzes, opens a quiz and its attempts, grades — and never writes a quiz or a bank', async (t) => {
+    need(t);
+    const bank = await bankOf(A());
+    const q1 = await question(h!, A(), bank, { correct: ['c1'], points: 2 });
+    const id = await quiz(h!, A(), { settings: { review: 'score' }, items: [{ kind: 'question', questionId: q1 }] });
+    await courseWithQuiz(h!, A(), world, id);
+    const L = (p: string) => `/api/portal/student/${world.studentId}/learn${p}`;
+    const a = (await h!.call('POST', L(`/quizzes/${id}/attempts`), { token: learner })).body;
+    await h!.call('POST', L(`/attempts/${a.attemptId}/submit`), { token: learner });
+    const g = () => h!.staff(world.assistant);
+    const list = await h!.call('GET', '/api/learning/quizzes', { token: g() });
+    expect(list.status).toBe(200);
+    expect(list.body.map((r: { id: number }) => r.id)).toContain(id);
+    const one = await h!.call('GET', `/api/learning/quizzes/${id}`, { token: g() });
+    expect(one).toMatchObject({ status: 200, body: { id, attempts: 1 } });
+    const attempts = await h!.call('GET', `/api/learning/quizzes/${id}/attempts`, { token: g() });
+    expect(attempts.body.map((r: { id: number }) => r.id)).toEqual([a.attemptId]);
+    expect((await h!.call('GET', `/api/learning/attempts/${a.attemptId}`, { token: g() })).status).toBe(200);
+    expect((await h!.call('POST', `/api/learning/attempts/${a.attemptId}/grade`, { token: g(), body: { items: [{ itemNo: 1, manualScore: 1 }] } })).body.status).toBe('graded');
+    const writes: [string, string, unknown][] = [
+      ['POST', '/api/learning/quizzes', { title: { ar: 'اختبار جديد', en: '' } }],
+      ['PATCH', `/api/learning/quizzes/${id}`, { rowVersion: one.body.rowVersion, title: { ar: 'عنوان آخر', en: '' } }],
+      ['POST', `/api/learning/quizzes/${id}/publish`, undefined],
+      ['POST', `/api/learning/quizzes/${id}/close`, undefined],
+      ['PUT', `/api/learning/quizzes/${id}/exams`, { groupIds: [], scaleTo: null }],
+      ['GET', `/api/learning/quizzes/${id}/print`, undefined],
+      ['GET', '/api/learning/banks', undefined],
+      ['POST', '/api/learning/banks', { title: { ar: 'بنك', en: '' } }],
+      ['GET', '/api/learning/questions', undefined],
+    ];
+    for (const [m, p, body] of writes) expect(await h!.call(m, p, { token: g(), body }), `${m} ${p}`).toMatchObject({ status: 403, code: 'forbidden' });
+    // without any learning permission, the reads stay closed
+    for (const p of ['/api/learning/quizzes', `/api/learning/quizzes/${id}`, `/api/learning/quizzes/${id}/attempts`]) {
+      expect(await h!.call('GET', p, { token: h!.staff(world.users.secretary) }), p).toMatchObject({ status: 403, code: 'forbidden' });
+    }
+    expect((await h!.call('GET', `/api/learning/quizzes/${id}`, { token: A() })).body).toMatchObject({ title: { ar: 'اختبار الوحدة الأولى' }, status: 'published' });
+  });
+
+  it('a teacher-limited grader (quiz:grade only) reads only their own teacher\'s quizzes — another\'s is 404, like a missing one', async (t) => {
+    need(t);
+    const mine = await quiz(h!, B(), { items: [{ kind: 'question', questionId: await question(h!, B(), await bankOf(B()), {}) }] });
+    const theirs = await quiz(h!, A(), { items: [{ kind: 'question', questionId: await question(h!, A(), await bankOf(A()), {}) }] });
+    const quizzes = h!.app.get(LearningQuizzesService);
+    const attempts = h!.app.get(LearningAttemptsService);
+    // teacher B's user with ONLY quiz:grade (the `teacher` role, as a center may edit it): teacher-limited
+    const grader = { id: world.teacherB_user, roles: ['teacher'], perms: new Set(['quiz:grade']), teacherId: world.teacherB };
+    const ids = (await asStaff(world, grader, () => quizzes.list({}))).map((r) => r.id);
+    expect(ids).toContain(mine);
+    expect(ids).not.toContain(theirs);
+    expect((await asStaff(world, grader, () => quizzes.get(mine))).id).toBe(mine);
+    await expect(asStaff(world, grader, () => quizzes.get(theirs))).rejects.toMatchObject({ response: { code: 'learn_item_not_found' } });
+    expect(await asStaff(world, grader, () => attempts.list(mine, { flagged: false }))).toEqual([]);
+    await expect(asStaff(world, grader, () => attempts.list(theirs, { flagged: false }))).rejects.toMatchObject({ response: { code: 'learn_item_not_found' } });
+    // the service's own write rule: an author's scope (403 without learning:teach)
+    await expect(asStaff(world, grader, () => quizzes.close(mine))).rejects.toMatchObject({ status: 403 });
+    // no permission at all
+    await expect(asStaff(world, { id: world.users.secretary, perms: new Set<string>() }, () => quizzes.list({}))).rejects.toMatchObject({ status: 403 });
   });
 });
