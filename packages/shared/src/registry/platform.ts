@@ -203,7 +203,8 @@ export const saasPlanModel: ModelDef = {
     isPublic: { type: 'bool', label: { ar: 'تظهر في صفحة الأسعار', en: 'Public' }, filter: true, list: true, default: false },
     trialDays: { type: 'int', label: { ar: 'أيام الفترة التجريبية', en: 'Trial days' }, min: 0, max: 90, list: true, default: 14 },
     highlight: { type: 'bool', label: { ar: 'مميزة', en: 'Highlighted' }, list: 'optional' },
-    limits: { type: 'json', label: { ar: 'الحدود (للعرض فقط)', en: 'Limits (not enforced)' } },
+    // enforced since Phase 9 (L-A1's LIMITS_RESOLVER: a center's own value, else its plan's, else the default)
+    limits: { type: 'json', label: { ar: 'حدود الباقة', en: 'Plan limits' } },
     sort: { type: 'int', label: { ar: 'الترتيب', en: 'Order' }, sort: true, list: 'optional' },
     active: ACTIVE_FIELD,
     createdAt: CREATED_AT,
