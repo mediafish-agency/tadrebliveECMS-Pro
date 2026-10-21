@@ -12,8 +12,8 @@
  *             center's quota lock, ≤ 3 open uploads (429 learn_uploads_busy) and the DECLARED size RESERVED
  *             (STORAGE_QUOTA: 409 learn_quota_exceeded {used, reserved, limit}) before any URL exists; ≤ 64 MiB → one
  *             presigned PUT, else a multipart upload in 16 MiB parts (the first 20 part URLs; more with …/parts). Every
- *             URL lives 1 h; an upload not completed within 24 h stops holding its reservation and is removed by the
- *             daily pass (the bucket's lifecycle aborts multipart uploads after 2 days too);
+ *             URL lives 1 h; an upload not completed within 24 h stops holding its reservation, and R44 removes it after
+ *             2 days (media/retention.ts; the bucket's lifecycle aborts multipart uploads after 2 days too);
  *   complete  ListParts is the truth (count, every part's size = the plan, no gap; the browser's list must agree) →
  *             422 learn_upload_incomplete {missing, wrongSize} (the browser resumes); CompleteMultipartUpload; HEAD = the
  *             declared size (a BIGGER object is deleted and the file failed: 413); a ranged sniff of the first 64 KiB
@@ -367,13 +367,6 @@ export class LearningMediaService {
       this.log.warn(`learning upload not aborted in the store (media ${row.id}): ${e instanceof Error ? e.message : String(e)}`);
     }
     await tdb().delete(lrnMedia).where(and(eq(lrnMedia.id, row.id), eq(lrnMedia.status, 'uploading')));
-  }
-
-  /** The daily pass: uploads past their 24 h are aborted and removed (their reservation stopped counting at expiry). */
-  async expireUploads(conn: TenantConn = tdb()): Promise<number> {
-    const stale = await conn.select().from(lrnMedia).where(sql`${lrnMedia.status} = 'uploading' and ${lrnMedia.uploadExpiresAt} < now()`).limit(500);
-    for (const row of stale) await this.dropUpload(row);
-    return stale.length;
   }
 
   /* ---------------------------------------------------------------- images */
