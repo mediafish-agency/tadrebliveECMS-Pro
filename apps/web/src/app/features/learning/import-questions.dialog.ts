@@ -78,7 +78,7 @@ export class ImportQuestionsDialog {
 
   protected async template(): Promise<void> {
     try {
-      const blob = await this.api.template();
+      const blob = await this.api.template(this.i18n.lang());
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
       a.download = `${this.i18n.t('learning.import.templateName')}.xlsx`;

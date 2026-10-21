@@ -39,7 +39,7 @@ export const LEARNING_ROUTES: Routes = [
           { path: '', pathMatch: 'full', loadComponent: () => import('./overview.page').then((m) => m.LearningOverviewPage) },
           { path: 'courses', canActivate: [learningTeachGuard], loadComponent: () => import('./courses.page').then((m) => m.LearningCoursesPage) },
           { path: 'bank', canActivate: [learningTeachGuard], loadComponent: () => import('./bank.page').then((m) => m.LearningBankPage) },
-          { path: 'quizzes', loadComponent: () => import('./quizzes.page').then((m) => m.LearningQuizzesPage) },
+          { path: 'quizzes', canActivate: [learningTeachGuard], loadComponent: () => import('./quizzes.page').then((m) => m.LearningQuizzesPage) },
           { path: 'media', canActivate: [learningTeachGuard], loadComponent: () => import('./media.page').then((m) => m.LearningMediaPage) },
           { path: 'settings', canActivate: [learningManageGuard], loadComponent: () => import('./settings.page').then((m) => m.LearningSettingsPage) },
         ],

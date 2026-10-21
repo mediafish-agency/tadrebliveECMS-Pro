@@ -37,8 +37,25 @@ export const LRN_TID = {
     allowDownload: 'lrn-lesson-allow-download', quizOption: 'lrn-lesson-quiz-option', newQuiz: 'lrn-lesson-new-quiz', release: 'lrn-lesson-release',
     freePreview: 'lrn-lesson-free-preview',
   },
-  bank: { page: 'lrn-bank', question: 'lrn-question', import: 'lrn-bank-import' },
-  quiz: { page: 'lrn-quiz', publish: 'lrn-quiz-publish', print: 'lrn-quiz-print' },
+  bank: {
+    page: 'lrn-bank', question: 'lrn-question', import: 'lrn-bank-import',
+    /* W2: the bank page, its dialogs and the question editor */
+    bank: 'lrn-bank-item', newBank: 'lrn-bank-new', bankTitle: 'lrn-bank-title', bankSave: 'lrn-bank-save', newQuestion: 'lrn-bank-new-question',
+    search: 'lrn-bank-search', row: 'lrn-bank-row', importDialog: 'lrn-bank-import-dialog', importFile: 'lrn-bank-import-file',
+    importCommit: 'lrn-bank-import-commit', questionSave: 'lrn-question-save', questionType: 'lrn-question-type', questionStem: 'lrn-question-stem',
+    questionTf: 'lrn-question-tf', questionChoice: 'lrn-question-choice', questionCorrect: 'lrn-question-correct', questionAddChoice: 'lrn-question-add-choice',
+    questionBank: 'lrn-question-bank', questionPoints: 'lrn-question-points',
+  },
+  quiz: {
+    page: 'lrn-quiz', publish: 'lrn-quiz-publish', print: 'lrn-quiz-print',
+    /* W2: the list, the builder, its dialogs and the attempts */
+    list: 'lrn-quizzes', create: 'lrn-quiz-create', row: 'lrn-quiz-row', status: 'lrn-quiz-status', save: 'lrn-quiz-save', close: 'lrn-quiz-close',
+    title: 'lrn-quiz-title', item: 'lrn-quiz-item', addQuestions: 'lrn-quiz-add-questions', addPool: 'lrn-quiz-add-pool', settings: 'lrn-quiz-settings',
+    time: 'lrn-quiz-time', review: 'lrn-quiz-review', pickDialog: 'lrn-quiz-pick', pickRow: 'lrn-quiz-pick-row', pickAdd: 'lrn-quiz-pick-add',
+    poolDialog: 'lrn-quiz-pool', poolCount: 'lrn-quiz-pool-count', poolAdd: 'lrn-quiz-pool-add',
+    attempts: 'lrn-quiz-attempts', attempt: 'lrn-quiz-attempt', attemptDetail: 'lrn-quiz-attempt-detail', attemptVoid: 'lrn-quiz-attempt-void',
+    attemptReason: 'lrn-quiz-attempt-reason', attemptVoidConfirm: 'lrn-quiz-attempt-void-confirm', attemptReopen: 'lrn-quiz-attempt-reopen',
+  },
   settings: {
     page: 'lrn-settings', enable: 'lrn-settings-enable', acceptNotice: 'lrn-settings-accept-notice',
     /* W2 */

@@ -103,7 +103,7 @@ export class LearningApi {
     return this.post<LrnQuestionImportPreview>(LEARNING_PATHS.questionsImport, form);
   };
   commitImport = (jobId: string) => this.post<LrnQuestionImportResult>(LEARNING_PATHS.questionsImportCommit(jobId));
-  template = () => firstValueFrom(this.http.get(LEARNING_PATHS.questionsTemplate, { responseType: 'blob' }));
+  template = (lang: 'ar' | 'en') => firstValueFrom(this.http.get(LEARNING_PATHS.questionsTemplate, { responseType: 'blob', params: { lang } }));
   quizzes = (q?: { status?: string | null; courseId?: number | null }) => this.get<LrnQuizRow[]>(LEARNING_PATHS.quizzes, q);
   createQuiz = (w: LrnQuizWrite) => this.post<LrnQuizDto>(LEARNING_PATHS.quizzes, w);
   quiz = (id: number) => this.get<LrnQuizDto>(LEARNING_PATHS.quiz(id));

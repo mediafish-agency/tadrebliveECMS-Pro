@@ -28,7 +28,7 @@ import { NewLessonDialog, type NewLessonData } from './new-lesson.dialog';
     :host { display: flex; flex-direction: column; gap: var(--ecms-space-4); }
     .unit { padding: 0; overflow: hidden; }
     .unit-head { display: flex; align-items: center; gap: var(--ecms-space-2); padding: var(--ecms-space-3) var(--ecms-space-4); border-block-end: 1px solid var(--ecms-border); }
-    .unit-head h3 { margin: 0; font: var(--ecms-font-heading); flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
+    .unit-head h2 { margin: 0; font: var(--ecms-font-heading); flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
     .unit-head .no { color: var(--ecms-text-3); font: var(--ecms-font-label); }
     .lessons { list-style: none; margin: 0; padding: var(--ecms-space-2); min-block-size: 48px; display: flex; flex-direction: column; gap: 2px; }
     .lesson { display: flex; align-items: center; gap: var(--ecms-space-2); padding: var(--ecms-space-2); border-radius: var(--ecms-radius-m); background: var(--ecms-surface); }
@@ -55,7 +55,7 @@ import { NewLessonDialog, type NewLessonData } from './new-lesson.dialog';
         <section class="card unit" [attr.aria-labelledby]="'lrn-unit-' + u.id" [attr.data-testid]="TID.course.unit">
           <header class="unit-head">
             <span class="no">{{ ui + 1 }}.</span>
-            <h3 [id]="'lrn-unit-' + u.id">{{ i18n.l(u.title) }}</h3>
+            <h2 [id]="'lrn-unit-' + u.id">{{ i18n.l(u.title) }}</h2>
             @if (u.release.type === 'date') { <span tuiBadge appearance="info" size="s">{{ 'learning.release.from' | transloco: { date: u.release.at } }}</span> }
             <button tuiIconButton type="button" size="s" appearance="flat" iconStart="@tui.arrow-up" [disabled]="ufirst || busy()" (click)="moveUnit(ui, -1)">{{ 'learning.outline.unitUp' | transloco }}</button>
             <button tuiIconButton type="button" size="s" appearance="flat" iconStart="@tui.arrow-down" [disabled]="ulast || busy()" (click)="moveUnit(ui, 1)">{{ 'learning.outline.unitDown' | transloco }}</button>
@@ -84,7 +84,7 @@ import { NewLessonDialog, type NewLessonData } from './new-lesson.dialog';
             }
           </ul>
           <div class="foot">
-            <button tuiButton type="button" size="s" appearance="secondary" iconStart="@tui.plus" [tuiDropdown]="kinds" [(tuiDropdownOpen)]="menuFor[u.id]"
+            <button tuiButton type="button" size="s" appearance="secondary" iconStart="@tui.plus" [tuiDropdown]="kinds" [tuiDropdownOpen]="menuFor() === u.id" (tuiDropdownOpenChange)="menuFor.set($event ? u.id : null)"
                     [attr.data-testid]="TID.course.addLesson">{{ 'learning.outline.addLesson' | transloco }}</button>
             <ng-template #kinds>
               <tui-data-list [attr.aria-label]="'learning.outline.addLesson' | transloco">
@@ -126,7 +126,8 @@ export class CourseOutline {
   protected readonly lessonStatusOptions = LESSON_STATUS_OPTIONS;
   protected readonly mediaStatusOptions = MEDIA_STATUS_OPTIONS;
   protected readonly busy = signal(false);
-  protected readonly menuFor: Record<number, boolean> = {};
+  /** the unit whose «إضافة درس» menu is open */
+  protected readonly menuFor = signal<number | null>(null);
   /** a working copy of the outline (drag moves items in it before the save answers) */
   protected readonly units = computed<LrnUnitDto[]>(() => this.course().units.map((u) => ({ ...u, lessons: [...u.lessons] })));
 
@@ -221,7 +222,7 @@ export class CourseOutline {
   }
 
   protected async addLesson(u: LrnUnitDto, kind: LrnLessonKind): Promise<void> {
-    this.menuFor[u.id] = false;
+    this.menuFor.set(null);
     const title = await this.dialogs.open<L, NewLessonData>(NewLessonDialog, {
       data: { kind }, label: this.i18n.t('learning.outline.newLesson', { kind: this.i18n.t(`learning.kinds.${kind}`) }), size: 's', injector: this.injector,
     });
