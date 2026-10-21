@@ -5,7 +5,7 @@
  * hidden, progress, resume, the cover); the outline's states and the gates of §3.4 (published, access, a free preview,
  * release dates, drip, sequential, unit-level access → 404 / 403 / 423 with their details); the lesson view (body,
  * YouTube, PDF availability, prev / next) and `docMedia` (live images of the center only); the PDF link through
- * LEARNING_STORE (none → 409); the progress buffer (204 with nothing written, coalesced, ONE statement per center at the
+ * L-A3's LEARNING_STORE (p9-int: the real store — a ready PDF's link opens its bytes; a file not ready → 409); the progress buffer (204 with nothing written, coalesced, ONE statement per center at the
  * flush, the multirange union, completion by `completed` or the watched share, a failed flush keeps its entries, drain);
  * the access-log rows (`learn`; never one per progress report); read_only keeps learners writing. BOTH walkers —
  * forbiddenPortalKeys and forbiddenLearnKeys — run over every answer.
@@ -19,6 +19,11 @@ import {
 import { TenantResolver } from '../../src/core/tenancy/tenant-resolver.service.js';
 import { CourseAccessService } from '../../src/learning/access/course-access.service.js';
 import { learnPdf } from '../../src/learning/learner/learner.service.js';
+import { contentDisposition } from '../../src/learning/media/media.service.js';
+import { LocalLearnStore, setLearnStoreForTests } from '../../src/core/storage/learn-store.js';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { flushStatement, mergeRanges, multirangeLiteral, progressBuffer } from '../../src/learning/learner/progress-buffer.js';
 
 const w = await openLearningWorld();
@@ -230,14 +235,40 @@ describe.skipIf(!w.up)('the catalog, the outline and the gates', () => {
     expect(pdf.body).toMatchObject({ kind: 'pdf', pdf: { download: true } });
     clean(pdf.body);
     expect(JSON.stringify(pdf.body)).not.toContain('doc/t');
-    // without LEARNING_STORE (L-A3) the link is 409 learn_media_not_ready; with it, a 5-minute presigned GET
-    expect((await get(S().pdf(u1[2]!))).body).toMatchObject({ code: 'learn_media_not_ready' });
+    // p9-int: L-A3's LEARNING_STORE is injected — through the API a READY PDF's link works (here the local store: its
+    // HMAC'd URL, which A3's /api/public/learn-files route serves with the lesson's disposition), never learn_media_not_ready
+    const dir = await mkdtemp(join(tmpdir(), 'lrn-a4-pdf-'));
+    setLearnStoreForTests(new LocalLearnStore(() => dir));
+    try {
+      const key = `doc/t${w.c1.tenant.id}/1/x.pdf`;
+      await mkdir(join(dir, `doc/t${w.c1.tenant.id}/1`), { recursive: true });
+      await writeFile(join(dir, key), '%PDF-1.7 a4');
+      const api = await get<{ url: string; expiresAt: string; disposition: string }>(S().pdf(u1[2]!));
+      expect(api.status).toBe(200);
+      clean(api.body);
+      expect(api.body.url).toMatch(/^\/api\/public\/learn-files\/[\w.-]+$/);
+      expect(api.body.disposition).toBe('attachment');
+      expect(JSON.stringify(api.body)).not.toContain('doc/t');
+      const file = await w.call('GET', api.body.url, { ecms: false });
+      expect(file.status).toBe(200);
+      expect(file.text).toBe('%PDF-1.7 a4');
+      expect(file.headers['content-type']).toBe('application/pdf');
+      expect(file.headers['content-disposition']).toBe(contentDisposition('attachment', 'مذكرة'));
+      // a file that is not ready (an upload in progress) is still 409 learn_media_not_ready
+      await w.c1.db.execute(sql`update lrn_media set status = 'uploading' where id = ${pdfMedia}`);
+      expect((await get(S().pdf(u1[2]!))).body).toMatchObject({ code: 'learn_media_not_ready' });
+      await w.c1.db.execute(sql`update lrn_media set status = 'ready' where id = ${pdfMedia}`);
+    } finally {
+      setLearnStoreForTests(null);
+      await rm(dir, { recursive: true, force: true });
+    }
+    // the link's builder is L-A3's pdfLink (one Content-Disposition rule), on the store it is given: a 5-minute GET
     const calls: unknown[] = [];
     const store = { presignGet: async (key: string, ttl: number, o?: unknown) => { calls.push([key, ttl, o]); return `https://bucket.example/${key}?sig=1`; } } as never;
     const link = await learnPdf(w.c1.db, w.c1.tenant.dbName, sid, u1[2]!, new CourseAccessService(), store);
     expect(link).toMatchObject({ url: `https://bucket.example/doc/t${w.c1.tenant.id}/1/x.pdf?sig=1`, disposition: 'attachment' });
     expect(new Date(link.expiresAt).getTime() - Date.now()).toBeLessThanOrEqual(300_000);
-    expect(calls).toEqual([[`doc/t${w.c1.tenant.id}/1/x.pdf`, 300, { disposition: `attachment; filename*=UTF-8''${encodeURIComponent('مذكرة.pdf')}`, contentType: 'application/pdf' }]]);
+    expect(calls).toEqual([[`doc/t${w.c1.tenant.id}/1/x.pdf`, 300, { disposition: contentDisposition('attachment', 'مذكرة'), contentType: 'application/pdf' }]]);
     clean(link);
     await expect(learnPdf(w.c1.db, w.c1.tenant.dbName, sid, u1[0]!, new CourseAccessService(), store)).rejects.toMatchObject({ response: { code: 'learn_not_found' } });
     // a PDF lesson's link through the API is gated like the lesson (another student 404)

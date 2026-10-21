@@ -52,7 +52,7 @@ import { lrnMedia } from '../../db/tenant.schema.js';
 import type { TenantConn } from '../../db/types.js';
 import { one, pgArray, rows } from '../../modules/billing/sql.js';
 import { pgError } from '../../registry/write/pg-errors.js';
-import { LIMITS_RESOLVER, type LimitsResolver } from '../contracts.js';
+import { LIMITS_RESOLVER, type LearningStore, type LimitsResolver } from '../contracts.js';
 import { learnError } from '../learning-http.js';
 import { authorScope, type AuthorScope } from '../authoring/scope.js';
 import { LearningStorageQuota, lockQuota, storageUsed } from './storage-quota.js';
@@ -189,6 +189,7 @@ export class LearningMediaService {
 
   constructor(
     private readonly quota: LearningStorageQuota,
+    // L-A1's LimitsModule (always injected in the app since p9-int); the fallback below is for a graph without it
     @Optional() @Inject(LIMITS_RESOLVER) private readonly limits?: LimitsResolver,
   ) {}
 
@@ -523,9 +524,12 @@ export class LearningMediaService {
   }
 }
 
-/** A PDF's short-lived link (LEARNING_STORE; L-A4 builds the learner's the same way, with the lesson's disposition). */
-export async function pdfLink(key: string, title: string, disposition: 'inline' | 'attachment'): Promise<LrnFileLink> {
-  const url = await learnStore().presignGet(key, U.pdfUrlTtlSec, { disposition: contentDisposition(disposition, title), contentType: LRN_PDF_MIME });
+/**
+ * A PDF's short-lived link (5 minutes): the staff's file link here, the learner's lesson link (L-A4's learnPdf, with the
+ * lesson's disposition and the injected LEARNING_STORE — one builder since p9-int).
+ */
+export async function pdfLink(key: string, title: string, disposition: 'inline' | 'attachment', store: LearningStore = learnStore()): Promise<LrnFileLink> {
+  const url = await store.presignGet(key, U.pdfUrlTtlSec, { disposition: contentDisposition(disposition, title), contentType: LRN_PDF_MIME });
   return { url, expiresAt: new Date(Date.now() + U.pdfUrlTtlSec * 1000).toISOString(), disposition };
 }
 

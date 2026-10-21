@@ -5,8 +5,9 @@
  *
  * As built (L-Q1): LearningBankController (banks, questions, the Excel import and template), LearningQuizzesController
  * (quizzes, publish / close, the exams link, print, the staff's attempts), LearnerQuizController (the portal's quiz
- * routes), LearningAttemptSweeper (every minute + the daily center pass). COURSE_ACCESS is injected when L-A1's
- * LearningSettingsModule exports it; until then attempts.service.ts calls ecms_course_access() itself (the same rule).
+ * routes), LearningAttemptSweeper (every minute + the daily center pass). COURSE_ACCESS is L-A1's (LearningSettingsModule,
+ * imported here; always injected since the integration); attempts.service.ts keeps its SQL fallback (the same rule) for a
+ * graph without it.
  */
 import { Module } from '@nestjs/common';
 import { LearningSettingsModule } from '../settings/learning-settings.module.js';

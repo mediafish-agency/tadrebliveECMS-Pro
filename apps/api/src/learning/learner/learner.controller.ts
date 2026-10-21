@@ -15,7 +15,7 @@
  * A student outside the scope → 404 portal_student_not_found (the portal's rule: the id is never looked up). The gates
  * of §3.4 are learner.service.ts's (404 learn_not_found, 403 learn_no_access, 423 learn_lesson_locked).
  */
-import { Body, Controller, Get, HttpCode, Inject, Optional, Param, ParseIntPipe, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Param, ParseIntPipe, Post } from '@nestjs/common';
 import {
   LEARNING_PRIVACY_NOTICE, type LearnCourseView, type LearnCoursesResponse, type LearnLessonView, type LearnMe, type LearnSummary, type LrnFileLink,
 } from '@ecms/shared';
@@ -43,7 +43,8 @@ function learner(id: number): void {
 export class LearningLearnerController {
   constructor(
     @Inject(COURSE_ACCESS) private readonly access: CourseAccess,
-    @Optional() @Inject(LEARNING_STORE) private readonly store?: LearningStore,
+    // L-A3's LearningAuthoringModule (imported by LearningLearnerModule) provides it: required since p9-int
+    @Inject(LEARNING_STORE) private readonly store: LearningStore,
   ) {}
 
   @Get('learn/me')
@@ -96,7 +97,7 @@ export class LearningLearnerController {
   @LearningLearner()
   pdf(@Param('id', ParseIntPipe) id: number, @Param('lessonId', ParseIntPipe) lessonId: number): Promise<LrnFileLink> {
     learner(id);
-    return learnPdf(tdb(), currentTenant().dbName, id, lessonId, this.access, this.store ?? null);
+    return learnPdf(tdb(), currentTenant().dbName, id, lessonId, this.access, this.store);
   }
 
   @Post('student/:id/learn/lessons/:lessonId/progress')

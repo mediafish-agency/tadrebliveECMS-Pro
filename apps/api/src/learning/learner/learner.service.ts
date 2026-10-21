@@ -13,8 +13,8 @@
  * the free previews; a hidden one without access is 404. Progress shown merges the reports still in the buffer.
  */
 import {
-  LEARNING_PRIVACY_NOTICE, LRN_UPLOAD_LIMITS, cairoToday, lrnDocsMediaIds, type L, type Lang, type LearnCourseCard, type LearnCourseView, type LearnCoursesResponse,
-  type LearnLessonItem, type LearnLessonView, type LearnMe, type LearnSummary, type LrnDoc, type LrnDocMedia, type LrnFileLink, type LrnLessonKind, type LrnProtection,
+  LEARNING_PRIVACY_NOTICE, cairoToday, type L, type Lang, type LearnCourseCard, type LearnCourseView, type LearnCoursesResponse,
+  type LearnLessonItem, type LearnLessonView, type LearnMe, type LearnSummary, type LrnDoc, type LrnFileLink, type LrnLessonKind, type LrnProtection,
   type LrnRelease, type ReviewMode,
 } from '@ecms/shared';
 import { sql } from 'drizzle-orm';
@@ -25,6 +25,8 @@ import type { PortalPrincipal } from '../../portal/contracts.js';
 import type { CourseAccess, LearningStore, StudentCourseAccess } from '../contracts.js';
 import { learnError } from '../learning-http.js';
 import { iso, nameIn } from '../settings/common.js';
+import { docMediaFor } from '../media/doc-media.js';
+import { pdfLink } from '../media/media.service.js';
 import { progressBuffer } from './progress-buffer.js';
 
 const DAY_MS = 86_400_000;
@@ -32,17 +34,7 @@ const lang = (): Lang => maybeCtx()?.lang ?? 'ar';
 const teacherL = (ar: string | null, en: string | null): L | null => (ar ? { ar, en: en ?? ar } : null);
 
 /* ------------------------------------------------------------------ images of documents (docMedia) */
-
-/** The public variants of every image of these documents: live images of this center only (lrnDocsMediaIds). */
-export async function docMediaOf(conn: TenantConn, docs: readonly (LrnDoc | null | undefined)[]): Promise<LrnDocMedia> {
-  const ids = lrnDocsMediaIds(docs);
-  if (!ids.length) return {};
-  const found = await rows<{ id: number; variants: { w: number; path: string }[] | null }>(conn, sql`
-    select id, variants from lrn_media where id = any(${pgArray(ids)}::int[]) and kind = 'image' and deleted_at is null and status = 'ready'`);
-  const out: LrnDocMedia = {};
-  for (const m of found) out[m.id] = (m.variants ?? []).map((v) => ({ w: v.w, path: v.path }));
-  return out;
-}
+// L-A3's docMediaFor (learning/media/doc-media.ts): live images of this center only, one query per DTO (p9-int dedupe).
 
 /** The cover's public path (the 640 variant, else the first). */
 const coverOf = (variants: { w: number; path: string }[] | null | undefined): string | null =>
@@ -216,7 +208,7 @@ export async function learnCourse(conn: TenantConn, dbName: string, studentId: n
   }
   const done = lessons.filter((l) => g.get(l.id)!.state === 'done').length;
   return {
-    docMedia: await docMediaOf(conn, [c.description]),
+    docMedia: await docMediaFor(conn, [c.description]),
     course: { id: c.id, title: c.title, summary: c.summary, description: c.description, teacherName: teacherL(c.teacherAr, c.teacherEn), coverUrl: coverOf(c.cover) },
     units,
     progressPct: a ? pct(done, lessons.length) : 0,
@@ -267,7 +259,7 @@ export async function learnLesson(conn: TenantConn, dbName: string, studentId: n
     video = { durationSec: lesson.durationSec ?? Math.round((m?.durationMs ?? 0) / 1000), protection: lesson.protection, posterUrl: m?.poster ?? null };
   }
   return {
-    docMedia: await docMediaOf(conn, [lesson.body]),
+    docMedia: await docMediaFor(conn, [lesson.body]),
     id: lesson.id, courseId: lesson.courseId, kind: lesson.kind, title: lesson.title, body: lesson.body,
     youtubeId: lesson.kind === 'youtube' ? lesson.youtubeId : null,
     pdf: lesson.kind === 'pdf' ? { download: lesson.allowDownload } : null,
@@ -283,17 +275,18 @@ export async function learnLesson(conn: TenantConn, dbName: string, studentId: n
 }
 
 /** GET LEARN_PATHS.student(id).pdf(lessonId): a 5-minute presigned GET of the PDF (attachment only when downloads are allowed). */
-export async function learnPdf(conn: TenantConn, dbName: string, studentId: number, lessonId: number, access: CourseAccess, store: LearningStore | null): Promise<LrnFileLink> {
+/**
+ * The PDF lesson's 5-minute link through LEARNING_STORE (L-A3's, injected; the learning bucket or the local store's HMAC'd
+ * URL) — built by L-A3's pdfLink() (one Content-Disposition rule: an ASCII `filename` + the UTF-8 `filename*`). A file
+ * that is not ready (still uploading, failed, deleted) is 409 learn_media_not_ready.
+ */
+export async function learnPdf(conn: TenantConn, dbName: string, studentId: number, lessonId: number, access: CourseAccess, store: LearningStore): Promise<LrnFileLink> {
   const { lesson } = await gatedLesson(conn, dbName, studentId, lessonId, access);
   if (lesson.kind !== 'pdf') throw learnError('learn_not_found');
   const m = (await rows<{ srcKey: string | null; status: string; title: string | null }>(conn, sql`
     select src_key as "srcKey", status, title from lrn_media where id = ${lesson.mediaId} and kind = 'pdf' and deleted_at is null`))[0];
-  if (!m || m.status !== 'ready' || !m.srcKey || !store) throw learnError('learn_media_not_ready');
-  const ttl = LRN_UPLOAD_LIMITS.pdfUrlTtlSec;
-  const disposition = lesson.allowDownload ? 'attachment' : 'inline';
-  const name = `${(m.title || 'lesson').replace(/["\\\r\n]/g, '').slice(0, 100)}.pdf`;
-  const url = await store.presignGet(m.srcKey, ttl, { disposition: `${disposition}; filename*=UTF-8''${encodeURIComponent(name)}`, contentType: 'application/pdf' });
-  return { url, expiresAt: new Date(Date.now() + ttl * 1000).toISOString(), disposition };
+  if (!m || m.status !== 'ready' || !m.srcKey) throw learnError('learn_media_not_ready');
+  return pdfLink(m.srcKey, m.title || 'lesson', lesson.allowDownload ? 'attachment' : 'inline', store);
 }
 
 /* ------------------------------------------------------------------ the guardian's summary (follow scope) */

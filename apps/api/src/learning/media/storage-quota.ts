@@ -9,8 +9,10 @@
  *   release   an abandoned / aborted / failed upload gives its reservation back.
  * Images are stored at once (reserve + settle in one transaction). `reserve` MUST run inside the caller's transaction
  * (runInTx): the lock lives until its commit, so the row it reserves on and the check commit together.
- * Until L-A1's LimitsModule provides LIMITS_RESOLVER (integration), the limit is the center's own `tenants.limits`
- * value, else the default (resolveLimitValue without the plan's).
+ * LIMITS_RESOLVER is L-A1's LimitsModule's (LearningAuthoringModule imports it): since the integration it is always
+ * injected in the app (test/learning/integration-seams.int.spec.ts: a plan's value decides). The @Optional fallback — the
+ * center's own `tenants.limits` value, else the default, without the plan's — is kept for a module graph without
+ * LimitsModule (none in AppModule; the plan does not remove it).
  */
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
