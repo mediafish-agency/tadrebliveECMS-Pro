@@ -39,9 +39,15 @@ own labels (`public/i18n/**`), quoted with «» in Arabic and “” in English.
 | 18 | `18-notifications.md` | admin | الإشعارات والإعلانات | Notifications and announcements |
 | 19 | `19-dashboard.md` | getting-started | الصفحة الرئيسية ومؤشراتها | The home page and its figures |
 | 20 | `20-center-settings.md` | admin | إعدادات المركز: الهوية والشعار والإيصال | Center settings: identity, logo and receipt |
+| 21 | `21-learning.md` | portal | التعلّم: المقررات والاختبارات الإلكترونية | Learning: online courses and quizzes |
 
 **Pictures (Phase 7):** every article shows the numbered screenshots of its steps (`help.<slug>.step<n>`, docs/SHOWCASE.md
 §3): the Arabic text the Arabic shots, the English text the English ones, each step's number the number on the shot's
 red ring. A figure is `![alt](media:<key> "browser: caption")` alone in its paragraph (`"phone: …"` for a phone shot, no
 frame for the signup's platform pages and the printed receipts); the alt says what the picture shows, the caption the
 step.
+
+**«التعلّم» (Phase 9, article 21):** no pictures yet — the showcase takes its shots once the staff screens ship (P1's
+W2 / W3); its protection paragraphs say only P1's limits (`docs/LEARNING.md` §2, `learning/claims.md`). The menu label
+«التعلّم» and the permission, notice, access-rule and question-type names are the app's own (`@ecms/shared`); the
+settings' own labels are matched to the staff screens at the claims audit.

@@ -134,10 +134,11 @@ export const CADDY = findCaddy();
 
 /**
  * Caddy keeps its state (autosave, storage) under XDG dirs: the temp dir's, never the developer's home. The media CDN
- * variables (/etc/caddy/caddy.env in production, Phase 5) are unset unless `extra` sets them.
+ * variables (/etc/caddy/caddy.env in production, Phase 5) and the learning switch and bucket's origins (Phase 9) are unset unless
+ * `extra` sets them.
  */
 export const caddyEnv = (dir: string, extra: Record<string, string> = {}) => {
-  const { ECMS_MEDIA_ORIGIN: _o, ECMS_MEDIA_CDN: _c, ...outer } = process.env;
+  const { ECMS_MEDIA_ORIGIN: _o, ECMS_MEDIA_CDN: _c, ECMS_LEARNING: _l, ECMS_LEARN_S3_ORIGIN: _ls, ECMS_LEARN_CDN_ORIGIN: _lc, ...outer } = process.env;
   return { ...outer, XDG_DATA_HOME: join(dir, 'xdg-data'), XDG_CONFIG_HOME: join(dir, 'xdg-config'), ...extra };
 };
 
@@ -301,6 +302,34 @@ export function hostRoutes(cfg: Adapted, host: string | null, errors = false): s
  * route plus the plain CSP is Release 0's merged route.
  */
 export const SPA_HEADER_MARKERS = ['"Content-Security-Policy":["default-src \'self\'; img-src', '"Referrer-Policy":["strict-origin"]'] as const;
+/**
+ * Phase 9 «التعلّم»: the centers' learning CSP (common.caddy `(learn_csp)`, center.caddy's fail-open pair) — routes whose
+ * expressions are false while the learning origins are unset (as in every comparison with Release 0), left out of those
+ * comparisons and checked on their own (scripts/test/caddy-learning.spec.ts).
+ */
+export const LEARN_CSP_MARKER = '"name":"learnCsp';
+/**
+ * Phase 9: a center host's effective routes as before Phase 9 — the learning CSP's routes dropped (they hold no
+ * sub-route) and the SPA's (spa) back at its old depth: center.caddy's `(center_spa)` wraps it in a catch-all handle of
+ * its own (the learning CSP first, then (spa)'s catch-all). Lines of `hostRoutes()`.
+ */
+export function withoutCenterLearnCsp(lines: string[]): string[] {
+  const kept = lines.filter((l) => !l.includes(LEARN_CSP_MARKER));
+  const out: string[] = [];
+  for (let i = 0; i < kept.length; i++) {
+    out.push(kept[i]!);
+    if (kept[i] !== '{"handle":[]}') continue;
+    let end = i + 1;
+    while (end < kept.length && kept[end]!.startsWith('  ')) end++;
+    const children = kept.slice(i + 1, end);
+    // (center_spa): its only direct child is (spa)'s catch-all handle — unwrap it
+    if (children.filter((l) => /^ {2}\S/.test(l)).length === 1 && children[0] === '  {"handle":[]}') {
+      out.push(...children.slice(1).map((l) => l.slice(2)));
+      i = end - 1;
+    }
+  }
+  return out;
+}
 export function expectSpaHeadersAsRelease0(r0: string[], now: string[], what: string): void {
   type Route = { match?: { expression?: { expr: string; name: string } }[]; handle: unknown[] };
   const tops = (lines: string[], m: string) => lines.filter((l) => !l.startsWith(' ') && l.includes(m)).map((l) => JSON.parse(l) as Route);
@@ -315,6 +344,30 @@ export function expectSpaHeadersAsRelease0(r0: string[], now: string[], what: st
   const plain = JSON.parse(JSON.stringify(nowCsp[1]!.handle).replace(SPA_CSP_MEDIA_SRC, '')) as unknown[];
   expect(JSON.stringify(nowCsp[1]!.handle), what).toContain(SPA_CSP_MEDIA_SRC);
   expect({ handle: [...nowHeaders[0]!.handle, ...plain] }, what).toEqual(r0Headers[0]);
+}
+
+/**
+ * Phase 9 (L-X): `/api/*` still caps a body at 12 MB but takes the local learning store's PUTs up to the largest PDF
+ * (api.caddy: two `request_body` routes with exclusive matchers, where Release 0 had one, merged into the proxy's route) —
+ * `lines` (of `hostRoutes()`) with them folded back as before.
+ */
+export function withApiBodyAsBefore(lines: string[]): string[] {
+  const learn = '{"match":[{"path":["/api/public/learn-files/*"]}],"handle":[{"handler":"request_body","max_size":50000000}]}';
+  const rest = '{"match":[{"not":[{"path":["/api/public/learn-files/*"]}]}],"handle":[{"handler":"request_body","max_size":12000000}]}';
+  const out: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i]!;
+    const indent = l.slice(0, l.length - l.trimStart().length);
+    if (l.trim() === learn) continue;
+    const next = lines[i + 1];
+    if (l.trim() === rest && next?.startsWith(`${indent}{"handle":[{"handler":"reverse_proxy"`)) {
+      out.push(`${indent}{"handle":[{"handler":"request_body","max_size":12000000},${next.trim().slice('{"handle":['.length)}`);
+      i++;
+      continue;
+    }
+    out.push(l);
+  }
+  return out;
 }
 
 /** `lines` without the top-level routes that mention one of `markers`, and their sub-routes. */

@@ -9,14 +9,20 @@
  *           and audits `active: false`, nothing else) and inserts the edited copy as a new row, so the record the
  *           engine answers is the archived one and the list shows the new price;
  *  - both:  bump the platform site epoch in the same transaction (the purge goes out after the commit).
+ *  - plan `limits` (Phase 9, L-C1; @ecms/shared limits.ts): only whitelisted keys with positive integer values (422
+ *           `limits`: limit_invalid otherwise; a null drops the key: the plan then gives no value and its centers fall
+ *           back to LIMIT_DEFAULTS). Enforced since Phase 9 (core/limits: the center's override ?? the plan's ?? the
+ *           default): after the commit of a change every center's cached values are dropped (bumpAllTenantLimits).
  */
 import { HttpException, Injectable, type OnModuleInit } from '@nestjs/common';
 import {
-  SAAS_CURRENCY, SAAS_FOUNDING_PLAN, SAAS_PLAN_CODE_RE, SAAS_STANDARD_PLAN, cairoToday, checkBilingual, checkPlanFeatures, type SaasPeriod,
+  LimitsWriteSchema, SAAS_CURRENCY, SAAS_FOUNDING_PLAN, SAAS_PLAN_CODE_RE, SAAS_STANDARD_PLAN, cairoToday, checkBilingual, checkPlanFeatures, type SaasPeriod,
 } from '@ecms/shared';
 import { and, eq, ne, or, sql } from 'drizzle-orm';
 import { saasPlanPrices, saasPlans, saasSubscriptions } from '../../db/platform.schema.js';
 import type { PlatformConn } from '../../db/types.js';
+import { bumpAllTenantLimits } from '../../core/limits/limits.js';
+import { queueAfterCommit } from '../../core/tenancy/tenant-context.js';
 import { registerHooks, type Values } from '../../registry/hooks.js';
 import { saasError } from '../common/messages.js';
 import { bumpSiteEpoch } from './site-epoch.js';
@@ -45,7 +51,20 @@ export function checkPlanJson(values: Values, creating: boolean): Values {
     out['features'] = r.value;
   }
   if ('code' in values && (typeof values['code'] !== 'string' || !SAAS_PLAN_CODE_RE.test(values['code']))) throw fieldError('code', 'plan_code');
+  if ('limits' in values) out['limits'] = checkPlanLimits(values['limits']);
   return out;
+}
+
+/** A plan's `limits` (Phase 9): the whitelist, positive integers; nulls dropped (the plan gives no value for the key). */
+export function checkPlanLimits(value: unknown): Record<string, number> {
+  const r = LimitsWriteSchema.safeParse(value ?? {});
+  if (!r.success) throw fieldError('limits', 'limit_invalid');
+  return Object.fromEntries(Object.entries(r.data).filter((e): e is [string, number] => e[1] !== null && e[1] !== undefined));
+}
+
+/** After a plan's limits change commits: every center's cached values go (core/limits). */
+function bumpLimitsAfterCommit(): void {
+  if (!queueAfterCommit(bumpAllTenantLimits)) bumpAllTenantLimits();
 }
 
 async function planUsed(tx: PlatformConn, planId: number): Promise<boolean> {
@@ -96,8 +115,9 @@ export function registerPlanHooks(): void {
     async afterCreate(_row, tx) {
       await bumpSiteEpoch(tx);
     },
-    async afterUpdate(_row, _changed, tx) {
+    async afterUpdate(_row, changed, tx) {
       await bumpSiteEpoch(tx);
+      if ('limits' in changed) bumpLimitsAfterCommit();
     },
   });
 

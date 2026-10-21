@@ -219,6 +219,8 @@ POST    /api/platform/tenants                                 -      console -  
 POST    /api/platform/tenants/:id/activate                    -      console -    both  platform
 GET     /api/platform/tenants/:id/domains                     -      console -    both  platform
 POST    /api/platform/tenants/:id/domains                     -      console -    both  platform
+GET     /api/platform/tenants/:id/limits                      -      console -    both  platform
+PUT     /api/platform/tenants/:id/limits                      -      console -    both  platform
 POST    /api/platform/tenants/:id/migrate                     -      console -    both  platform
 POST    /api/platform/tenants/:id/retry                       -      console -    both  platform
 GET     /api/platform/tenants/:id/status                      -      console -    both  platform

@@ -41,7 +41,7 @@ import { WindowLimiter } from '../../apps/api/src/site/limiter.js';
 import { createSiteHandler } from '../../apps/api/src/site/server.js';
 import { SiteStore, type SiteSource } from '../../apps/api/src/site/store.js';
 import {
-  CADDY, CADDYFILE, COMMITTED_CENTERS, COMMITTED_PLATFORM, LOCAL_CADDYFILE, ROOT, SNIPPETS, SPA_CSP, SPA_HEADER_MARKERS, adapt, cspOf, expectSpaHeadersAsRelease0, freePort, get, hostRoutes, localCaddyfile, matcherPaths, runCaddy,
+  CADDY, CADDYFILE, COMMITTED_CENTERS, COMMITTED_PLATFORM, LEARN_CSP_MARKER, LOCAL_CADDYFILE, ROOT, withApiBodyAsBefore, withoutCenterLearnCsp, SNIPPETS, SPA_CSP, SPA_HEADER_MARKERS, adapt, cspOf, expectSpaHeadersAsRelease0, freePort, get, hostRoutes, localCaddyfile, matcherPaths, runCaddy,
   sample, siteBlocks, snippet, spaRoutePaths, waitFor, withCenters, withoutRoutes, type Reply,
 } from './fixtures/caddy-harness.js';
 
@@ -92,15 +92,19 @@ describe('center hosts, Phase 3: the routing contract (static)', () => {
 
   it('`center` (the switch off) is Release 0\'s center plus /files/* and the draft preview (the builder works before the switch)', () => {
     expect(snippet('center').trim().split('\n').map((l) => l.trim())).toEqual([
-      'import common', 'import api {args[0]}', 'import preview {args[0]}', 'import files {args[3]}', 'import downloads {args[4]}', 'import robots_disallow', 'import spa {args[2]}',
+      'import common', 'import api {args[0]}', 'import preview {args[0]}', 'import files {args[3]}', 'import downloads {args[4]}', 'import robots_disallow',
+      // Phase 9: (spa) inside the center's own handle, the learning CSP first (caddy-learning.spec.ts)
+      'import center_spa {args[2]}',
     ]);
+    expect(snippet('center_spa').trim().split('\n').map((l) => l.trim())).toEqual(['handle {', 'import learn_csp', 'import spa {args[0]}', '}']);
   });
 
   it('center_site: one `@centerSite path …` matcher equal to SITE_PATHS → ecms-site ({args[1]}), marked, lb_try_duration 2s', () => {
     const cs = snippet('center_site');
     expect(matcherPaths(cs, 'centerSite')).toEqual([...SITE_PATHS]);
     expect(cs.match(/^\t@centerSite path /gm)).toHaveLength(1);
-    expect(cs).toMatch(/handle @centerSite \{\n\t\tvars ecms_upstream center\n\t\treverse_proxy \{args\[1\]\} \{\n\t\t\tlb_try_duration 2s\n/);
+    // Phase 9: its fallback answers (the SPA's index.html) carry the SPA's learning CSP (caddy-learning.spec.ts)
+    expect(cs).toMatch(/handle @centerSite \{\n\t\tvars ecms_upstream center\n(\t\t#[^\n]*\n)*\t\timport learn_csp\n\t\treverse_proxy \{args\[1\]\} \{\n\t\t\tlb_try_duration 2s\n/);
     // ecms-site gives up on a slow center page itself (its fallback) after CENTER_ANSWER_TIMEOUT_MS: Caddy waits a little
     // longer, so a slow page is the seam's fallback and only a hung process is Caddy's
     const timeout = Number(/response_header_timeout (\d+)s/.exec(cs)![1]) * 1000;
@@ -113,7 +117,7 @@ describe('center hosts, Phase 3: the routing contract (static)', () => {
     for (const line of ['import common', 'import api {args[0]}', 'import preview {args[0]}', 'import files {args[3]}', 'import downloads {args[4]}', 'import site_bundles {args[2]}']) {
       expect(cs).toContain(`\t${line}\n`);
     }
-    expect(cs.indexOf('handle @centerSite')).toBeLessThan(cs.indexOf('import spa {args[2]}'));
+    expect(cs.indexOf('handle @centerSite')).toBeLessThan(cs.indexOf('import center_spa {args[2]}'));
   });
 
   it('both states: /__preview/* → the API, noindex (the API\'s own X-Robots-Tag wins), log_skip', () => {
@@ -690,7 +694,10 @@ describe.skipIf(!CADDY)('center hosts on a real Caddy: center (the switch off) a
       // Phase 5: the SPA's CSP pair (one per state of ECMS_MEDIA_ORIGIN), checked apart below
       ...SPA_HEADER_MARKERS];
     const added = ['"/sitemap.xml"', '"path":["/__preview/*"]', '"path":["/media/*"]', '"path":["/files/*"]', '"/center.css"'];
-    const center = hostRoutes(on, null);
+    // Phase 9: the learning CSP's routes never match while its origins are unset (here), and (spa) sits in the center's
+    // own handle: compared as before Phase 9 (caddy-learning.spec.ts checks them)
+    expect(hostRoutes(on, null).filter((l) => l.includes(LEARN_CSP_MARKER))).toHaveLength(12);
+    const center = withApiBodyAsBefore(withoutCenterLearnCsp(hostRoutes(on, null)));
     for (const m of added) expect(center.join('\n'), m).toContain(m);
     expect(center.join('\n')).not.toContain('"path":["/robots.txt"]'); // the site's now
     // Phase 5: Meta's webhook out of the access log — a log rule inside the /api/* block (caddy.spec.ts checks it)

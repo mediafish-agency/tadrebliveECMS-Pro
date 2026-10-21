@@ -9,8 +9,9 @@ platform DPIA, retention).
   the Personal Data Protection Center ("PDPC"). Statements marked **[legal]** must be confirmed by a lawyer licensed in
   Egypt; statements marked **[owner]** need an owner decision. Nothing here is legal advice.
 - **Public texts** derived from this file: `docs/design/copy/legal/privacy.md` and `legal/cookies.md` (drafts).
-- **Extensions:** the student and guardian portal DPIA (`docs/PORTAL.md`, Phase 4) and the WhatsApp Business / inbox
-  DPIA (`docs/WHATSAPP.md`, Phase 5) extend this document; center websites (Phase 3) add the consent-stamp rules of §6 of
+- **Extensions:** the student and guardian portal DPIA (`docs/PORTAL.md`, Phase 4; «التعلّم», the built-in LMS, is its
+  §14, Phase 9 — with `docs/LEARNING.md`) and the WhatsApp Business / inbox DPIA (`docs/WHATSAPP.md`, Phase 5) extend
+  this document; center websites (Phase 3) add the consent-stamp rules of §6 of
   the design.
 - **Owners of the controls:** A1 (`commerce/retention.job.ts`, OTP, leads, analytics relay), S1 (consent banner,
   `site.js`, CSP), A2 (CMS media), W1 (admin tooling for requests), I1 (backups, logs, hosting), O1 (Odoo addons);
@@ -24,6 +25,7 @@ platform DPIA, retention).
 | Everything a center enters into its own tenant database: students (mostly minors), guardians, staff, payments, marks, attendance, WhatsApp send logs, LMS links | **Processor** on the center's instructions | The center |
 | Center websites' inquiries (Phase 3) and the portal's identities, devices, sign-in attempts, login links and access log (Phase 4, `docs/PORTAL.md` §1) | Processor | The center |
 | A center's own WhatsApp Business connection (Phase 5, `docs/WHATSAPP.md` §1): its messages, conversations, profile names, media files, statuses, send queue, Meta's raw events, opt-outs | Processor | The center (Meta is the center's own provider under its own contract, not a sub-processor of ours **[legal]**) |
+| «التعلّم» (Phase 9, `docs/PORTAL.md` §14): learners' progress and quiz attempts, code identities and PIN hashes, access rules and grants, lesson files; P2: viewing sessions, devices, protection events | Processor | The center |
 
 Consequences:
 - The terms of service carry a **data processing annex** (to be drafted **[legal]**) covering: processing only on
@@ -70,7 +72,12 @@ LMS account links. Things the platform does with it, on the center's behalf:
 - the student and guardian portal (Phase 4, closed unless the platform made it available and the center's owner
   accepted the processor notice): linked guardians and students see whitelisted views of a student's data; the portal
   keeps identities, devices, sign-in attempts, login links and an access log, each purged on schedule (R18, R20–R24).
-  Its own DPIA, processing inventory, minors, cross-border and requests: `docs/PORTAL.md`.
+  Its own DPIA, processing inventory, minors, cross-border and requests: `docs/PORTAL.md`;
+- «التعلّم» (Phase 9, closed unless the platform listed the center and its owner accepted the learning processor
+  addendum): learners study the center's courses in the portal — the portal then stores their progress and quiz
+  answers, and students may sign in themselves by their own number or a center-issued code + PIN; lesson files live in
+  a dedicated learning bucket (or the API's private disk without it). Purged on schedule (R40–R45). Its DPIA chapter:
+  `docs/PORTAL.md` §14.
 
 ## 3. Retention schedule
 
@@ -112,6 +119,15 @@ Implemented by `apps/api/src/commerce/retention.job.ts` (daily) unless noted. Ro
 | R27 | The WhatsApp send queue (`wa_outbox`: the number, the request body) | Terminal rows **30 days after their last update**; a portal login token in a terminal row is masked (`#t=…`) after **24 hours**; live rows never **[owner]** | daily center pass (`purgeWhatsappData`) |
 | R28 | Portal-code sends from a center's own number (`wa_otp_sends`: no code, no number) | **7 days** **[owner]** | daily center pass (`purgeWhatsappData`) |
 | R29 | The media bucket's encrypted off-site mirror (Phase 5, `MEDIA_REMOTE`): public images and the inbox's private files | A file deleted from the bucket leaves `media/current` at the next nightly sync and stays in `media/changed/<day>` for **30 nights** **[owner]** | `ecms-backup.sh` (`OFFSITE_DAILY_KEEP`) |
+| R40 | «التعلّم» (Phase 9; the center is the controller), P2: viewing sessions (`lrn_play_sessions`: times, a device reference's hash, IP / user-agent HMACs, counters, the watermark code) | **90 days** after their start | daily center pass (`learning/retention/retention.ts`); `docs/PORTAL.md` §14.5 |
+| R41 | «التعلّم», P2: protection events (`lrn_security_events`: kinds, counts and ids only) | **180 days** | daily center pass |
+| R42 | «التعلّم»: progress (`lrn_progress`), quiz attempts and their answers | **3 years after the student's last learning activity** **[owner]**; progress also goes with the student's record (attempts keep a student from being deleted, as attendance and payments do) | daily center pass |
+| R43 | «التعلّم», P2: viewing devices (`lrn_devices`) | a released device **30 days** after release; one unused for **12 months** | daily center pass |
+| R44 | «التعلّم»: lesson files in storage (the learning bucket, or the API's private disk) | while used; a deleted file removed from storage; P2: video sources «keep sources» days after processing (default 30); abandoned uploads after 1 day (the bucket aborts multipart after 2) | the file owners' steps of the daily pass; the bucket's lifecycle |
+| R45 | «التعلّم»: usage counters (platform `learning_usage_daily`: per center and day; no personal data) | **400 days** | daily center pass |
+
+The learning rules were drafted as R30–R35 in `docs/PHASE9-LMS-PLAN.md`'s first version; R30–R32 were already Phase 7's
+(above), so they are R40–R45 (the same last digit).
 
 Deletion means removal from the live database; backup copies age out under R16 and are never restored selectively to
 revive deleted personal data. **[legal]** confirm that this backup window is acceptable.
@@ -178,6 +194,8 @@ portal ship, and at least once a year. The portal's own assessment is `docs/PORT
 | Cloudflare | DNS only (no proxying) | none beyond DNS queries | — | Keep DNS-only (the media CDN is DigitalOcean's, below) |
 | Media bucket + CDN (Phase 5) | DigitalOcean Spaces in **the droplet's region** (e.g. `fra1`) **[owner: confirm]**; the CDN's edge worldwide | public site / CMS images (public-read, cached at the edge up to 1 day after deletion); the inbox's files as **private** objects (never through the CDN) | Same as hosting | One hosting decision (above) |
 | A center's own WhatsApp Business (Phase 5) | Meta, under the **center's** contract | the center's messages, files, profile names, statuses; portal codes when the center turns them on | The center's contract with Meta **[legal]** | `docs/WHATSAPP.md` §10 |
+| The learning bucket + CDN («التعلّم», Phase 9) | DigitalOcean Spaces, a bucket of its own in **the media bucket's region** **[owner: confirm]**; the CDN's edge worldwide (P2's encrypted segments only) | lesson PDFs and video sources as **private** objects (presigned links, minutes); P2: encrypted segments (public-read, unguessable, useless without the session's keys); lesson images go to the media bucket (above) | Same as hosting | One hosting decision (above); `docs/OPS.md` §15.2 |
+| YouTube lessons («التعلّم») | Google (outside Egypt), as **its own controller** for the learner's browser | what YouTube collects when the learner presses play (the player loads only then, from `youtube-nocookie.com`) | The center's choice of a YouTube lesson; named in the learning privacy addendum **[legal]** | `docs/PORTAL.md` §14.9 |
 
 The portal (Phase 4) adds no destination: its codes go through the same Odoo bridge to WhatsApp (and SMS only when the
 center allows it), and its data lives in the centers' databases on the same hosting (`docs/PORTAL.md` §8). Phase 5 adds
@@ -244,6 +262,8 @@ copies at Meta (the center's own account) and in the encrypted backups age out u
 | Cloudflare | DNS | — | — |
 | tadreb.live LMS (per center, opt-in) | course enrollment | student/guardian mobile, course | [location] |
 | *Not a sub-processor:* Meta (WhatsApp Business Cloud API, **per center**, Phase 5) | the center's own WhatsApp Business number, under the **center's** contract with Meta; listed for transparency | the center's messages, files, profile names, statuses; portal codes when turned on | outside Egypt **[legal: confirm the qualification]** |
+| DigitalOcean Spaces + CDN, the learning bucket («التعلّم», Phase 9) | lesson files: PDFs and video sources (private), P2's encrypted segments (public-read) behind the CDN | the center's content; a teacher's image or voice in a lecture | the media bucket's region **[owner: confirm]**; the CDN's edge worldwide |
+| *Not a sub-processor:* Google (YouTube, «التعلّم») | a YouTube lesson's player, loaded in the learner's browser only on press | what YouTube collects from the browser then | outside Egypt **[legal: confirm the qualification]** |
 
 Changes to this list are notified to centers per the processing annex **[legal]**.
 
@@ -290,3 +310,6 @@ Changes to this list are notified to centers per the processing annex **[legal]*
 7. Close WhatsApp Business's open items (`docs/WHATSAPP.md` §14) before it is made available beyond the pilot: the
    lawyer's review of its processor notice and of Meta's role, the centers' basis for messaging minors, the media
    bucket's region, the proposed periods R26–R29, and the production copy of the onboarding help article.
+8. Close «التعلّم»'s open items (`docs/PORTAL.md` §14.9, `docs/LEARNING.md` §7) before it is made available beyond the
+   demo pilot: the lawyer's review of the two learning addenda and of minors signing in themselves, the period R42, the
+   staff erase action for a student's learning data, and the learning bucket's region.

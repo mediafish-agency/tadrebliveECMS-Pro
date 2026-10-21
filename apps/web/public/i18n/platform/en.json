@@ -382,7 +382,9 @@
     "reactivateTitle": "Make this price live again?",
     "reactivateMessage": "This price replaces the current price of the same period on the pricing page, and the current one is archived. Centers already subscribed keep their price.",
     "archiveTitle": "Archive this price?",
-    "archiveMessage": "This period will have no price on the pricing page (“Contact us” shows instead). Subscriptions that use it keep it."
+    "archiveMessage": "This period will have no price on the pricing page (“Contact us” shows instead). Subscriptions that use it keep it.",
+    "limits": "Plan limits",
+    "limitsHint": "These limits apply to every center on the plan unless the center has its own limit, set on its page. Leave a field empty for the default to apply."
   },
   "leads": {
     "boardTitle": "Leads pipeline",
@@ -466,7 +468,8 @@
       "integrations": "Integrations",
       "billing": "Billing",
       "portal": "Student & guardian portal",
-      "whatsapp": "WhatsApp Business"
+      "whatsapp": "WhatsApp Business",
+      "learning": "Learning"
     },
     "hints": {
       "signup": "Signup mode and caps",
@@ -476,7 +479,8 @@
       "integrations": "mediafish and tests",
       "billing": "Invoicing on/off and the test centers",
       "portal": "The centers the portal is available to",
-      "whatsapp": "The centers that may connect their own number"
+      "whatsapp": "The centers that may connect their own number",
+      "learning": "Which centers get Learning"
     },
     "signup": {
       "mode": "Signup mode",
@@ -731,6 +735,25 @@
       "confirmCloseAll": "Every center not on the list goes back to WhatsApp links and central verification codes at once, and its conversations close. Connection details and saved conversations are kept.",
       "confirmCloseSome": "The centers you removed from the list go back to WhatsApp links and central verification codes at once, and their conversations close. Connection details and saved conversations are kept.",
       "confirmClose": "Remove availability"
+    },
+    "learning": {
+      "explain": "Making «Learning» available to a center does not turn it on: the center’s owner must accept the learning data processing notice and turn it on from the center’s «Learning» page, and students reach it only while the center’s portal is on. Taking it away stops «Learning» at the center at once; its courses and data stay.",
+      "all": "Make Learning available to every center",
+      "allOn": "Learning is available to every center, current and new.",
+      "allOff": "Learning is available only to the centers chosen below.",
+      "listTitle": "Chosen centers",
+      "listHint": "«Learning» appears in the menu of these centers only.",
+      "listIgnored": "Learning is available to every center, so this list has no effect while that option is on.",
+      "none": "No center chosen yet: Learning is not available to any center.",
+      "add": "Add a center",
+      "videoLater": "Protected video and the video processing controls come in a later phase.",
+      "confirmAllTitle": "Make Learning available to every center?",
+      "confirmAllMessage": "«Learning» will appear in every center, and students reach it only once the center’s owner accepts the learning data processing notice and turns it on.",
+      "confirmAll": "Make available to all",
+      "confirmCloseTitle": "Take Learning away?",
+      "confirmCloseAll": "«Learning» stops at once in every center not on the list; their courses and data stay.",
+      "confirmCloseSome": "«Learning» stops at once in the centers you removed from the list; their courses and data stay.",
+      "confirmClose": "Take away"
     }
   },
   "staff": {
@@ -1279,6 +1302,24 @@
           "subscription_free": "A founding (free) center"
         }
       }
+    }
+  },
+  "limits": {
+    "title": "Limits",
+    "edit": "Edit limits",
+    "editHint": "Leave a field empty for the center to take its plan’s limit, or the default when the plan sets none:",
+    "reason": "Reason for the change",
+    "reasonHint": "The reason is kept in the audit log with the old and new values.",
+    "saved": "Limits saved",
+    "emptyInherits": "Leave it empty for the center to take its plan’s limit",
+    "groups": {
+      "site": "Center website",
+      "learning": "Learning"
+    },
+    "source": {
+      "center": "Center’s own limit",
+      "plan": "From the plan",
+      "default": "Default"
     }
   }
 }

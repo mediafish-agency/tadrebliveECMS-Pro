@@ -346,10 +346,11 @@ describe('CMS seed: globals', () => {
 });
 
 describe('CMS seed: posts, categories, plan', () => {
-  it('11 blog posts and 20 help articles, each in an existing category of its kind', () => {
+  it('11 blog posts and 21 help articles, each in an existing category of its kind', () => {
     expect(BLOG_POSTS).toHaveLength(11);
-    expect(HELP_ARTICLES).toHaveLength(20);
-    expect(SEED_POSTS).toHaveLength(31);
+    // Phase 9 (L-P): the 21st, «التعلّم: المقررات والاختبارات الإلكترونية»
+    expect(HELP_ARTICLES).toHaveLength(21);
+    expect(SEED_POSTS).toHaveLength(32);
     const cats = new Set(SEED_CATEGORIES.map((c) => `${c.kind}:${c.slug}`));
     expect(cats.size).toBe(SEED_CATEGORIES.length);
     for (const p of SEED_POSTS) {

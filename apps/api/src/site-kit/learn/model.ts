@@ -1,0 +1,150 @@
+/**
+ * L-S1 — the render model of a center's PUBLIC learning catalog (`CenterSitePayload.learn`, @ecms/shared
+ * PublicLearnCatalog; written by cms/center/public-learn.ts). Like blocks/center/model.ts, the snapshot is re-read
+ * DEFENSIVELY into fresh objects that hold only the whitelisted fields the pages show: texts coerced to strings, slugs
+ * to CENTER_SLUG_RE, YouTube ids to LRN_YOUTUBE_ID_RE, lesson kinds to the five, the outline's preview references to
+ * the previews that exist, images to this center's `/files/t<id>/lrn/…` variants. Whatever else a payload carries never
+ * reaches a page. A malformed part is dropped, never thrown on. Built once per payload object (WeakMap). Pure.
+ */
+import { LEARN_CATALOG_LIMITS, LRN_YOUTUBE_ID_RE, isCenterSlug, type CenterSitePayload, type L, type LrnDocMedia, type PublicLearnCourse } from '@ecms/shared';
+import { LRN_IMAGE_PATH_RE } from '../learning-render.js';
+
+export type LearnLessonKind = PublicLearnCourse['outline'][number]['lessons'][number]['kind'];
+const KINDS: readonly LearnLessonKind[] = ['video', 'youtube', 'text', 'pdf', 'quiz'];
+
+export interface LearnLessonModel { title: L; kind: LearnLessonKind; durationSec: number | null; preview: number | null }
+export interface LearnUnitModel { title: L; lessons: LearnLessonModel[]; more: number }
+export type LearnPreviewModel = { kind: 'text'; title: L; body: unknown } | { kind: 'youtube'; title: L; youtubeId: string };
+
+export interface LearnCourseModel {
+  slug: string;
+  title: L;
+  summary: L;
+  /** the description document as stored (renderLrnDoc validates it again) */
+  description: unknown;
+  teacher: { displayName: L; slug: string | null } | null;
+  grade: { id: number; name: L } | null;
+  subject: { id: number; name: L } | null;
+  coverMediaId: number | null;
+  lessonCount: number;
+  durationSec: number;
+  priceText: L | null;
+  outline: LearnUnitModel[];
+  previews: LearnPreviewModel[];
+}
+
+export interface LearnModel {
+  courses: LearnCourseModel[];
+  /** courses the budget left out (still in the portal) */
+  more: number;
+  docMedia: LrnDocMedia;
+}
+
+type Rec = Record<string, unknown>;
+const rec = (v: unknown): Rec => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Rec) : {});
+const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+const str = (v: unknown, max: number): string => (typeof v === 'string' ? v.slice(0, max) : '');
+const count = (v: unknown, max = 1_000_000): number => (typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? Math.min(v, max) : 0);
+const posInt = (v: unknown): number | null => (typeof v === 'number' && Number.isSafeInteger(v) && v > 0 ? v : null);
+const lText = (v: unknown, max: number): L => {
+  const o = rec(v);
+  return { ar: str(o['ar'], max), en: str(o['en'], max) };
+};
+const filled = (l: L): boolean => l.ar.trim() !== '' || l.en.trim() !== '';
+const ref = (v: unknown): { id: number; name: L } | null => {
+  const o = rec(v);
+  const id = posInt(o['id']);
+  const name = lText(o['name'], 120);
+  return id && filled(name) ? { id, name } : null;
+};
+
+function teacherOf(v: unknown): LearnCourseModel['teacher'] {
+  const o = rec(v);
+  const displayName = lText(o['displayName'], 80);
+  if (!filled(displayName)) return null;
+  return { displayName, slug: isCenterSlug(o['slug']) ? o['slug'] : null };
+}
+
+function previewOf(v: unknown): LearnPreviewModel | null {
+  const o = rec(v);
+  const title = lText(o['title'], 200);
+  if (o['kind'] === 'youtube') return typeof o['youtubeId'] === 'string' && LRN_YOUTUBE_ID_RE.test(o['youtubeId']) ? { kind: 'youtube', title, youtubeId: o['youtubeId'] } : null;
+  if (o['kind'] === 'text') return o['body'] && typeof o['body'] === 'object' ? { kind: 'text', title, body: o['body'] } : null;
+  return null;
+}
+
+function courseOf(v: unknown): LearnCourseModel | null {
+  const o = rec(v);
+  if (!isCenterSlug(o['slug'])) return null;
+  const title = lText(o['title'], 200);
+  if (!filled(title)) return null;
+  // a preview the outline points at must exist; a missing one is dropped from both
+  const raw = arr(o['previews']).slice(0, LEARN_CATALOG_LIMITS.previewsPerCourse);
+  const kept = raw.map(previewOf);
+  const index = new Map<number, number>();
+  const previews: LearnPreviewModel[] = [];
+  kept.forEach((p, i) => {
+    if (p) {
+      index.set(i, previews.length);
+      previews.push(p);
+    }
+  });
+  let lessons = 0;
+  const outline: LearnUnitModel[] = arr(o['outline']).flatMap((u) => {
+    const ur = rec(u);
+    const list = arr(ur['lessons']).flatMap((x): LearnLessonModel[] => {
+      const lr = rec(x);
+      const kind = KINDS.find((k) => k === lr['kind']);
+      if (!kind || lessons >= LEARN_CATALOG_LIMITS.lessonsPerCourse) return [];
+      lessons++;
+      const p = typeof lr['preview'] === 'number' ? index.get(lr['preview']) : undefined;
+      const dur = lr['durationSec'];
+      return [{ title: lText(lr['title'], 200), kind, durationSec: typeof dur === 'number' && Number.isSafeInteger(dur) && dur > 0 ? dur : null, preview: p ?? null }];
+    });
+    const more = count(ur['more'], 100_000);
+    return list.length || more ? [{ title: lText(ur['title'], 200), lessons: list, more }] : [];
+  });
+  const price = o['priceText'] ? lText(o['priceText'], 120) : null;
+  return {
+    slug: o['slug'], title, summary: lText(o['summary'], 300), description: o['description'] && typeof o['description'] === 'object' ? o['description'] : null,
+    teacher: teacherOf(o['teacher']), grade: ref(o['grade']), subject: ref(o['subject']), coverMediaId: posInt(o['coverMediaId']),
+    lessonCount: count(o['lessonCount'], 100_000), durationSec: count(o['durationSec']), priceText: price && filled(price) ? price : null, outline, previews,
+  };
+}
+
+/** The image variants of THIS center only (`/files/t<tenantId>/lrn/…`), keyed by `lrn_media` id. */
+function mediaOf(v: unknown, tenantId: number): LrnDocMedia {
+  const out: LrnDocMedia = {};
+  for (const [k, list] of Object.entries(rec(v))) {
+    const id = /^[1-9][0-9]{0,9}$/.test(k) ? Number(k) : 0;
+    if (!id) continue;
+    const variants = arr(list).flatMap((x) => {
+      const r = rec(x);
+      const w = posInt(r['w']);
+      const path = typeof r['path'] === 'string' ? r['path'] : '';
+      return w && LRN_IMAGE_PATH_RE.exec(path)?.[1] === String(tenantId) ? [{ w, path }] : [];
+    });
+    if (variants.length) out[id] = variants;
+  }
+  return out;
+}
+
+const cache = new WeakMap<object, LearnModel | null>();
+
+/** The learn model of a payload, or null when it has none (or none left after the re-read). */
+export function learnModel(payload: CenterSitePayload): LearnModel | null {
+  const raw = (payload as { learn?: unknown }).learn;
+  if (!raw || typeof raw !== 'object') return null;
+  if (cache.has(raw)) return cache.get(raw)!;
+  const o = rec(raw);
+  const seen = new Set<string>();
+  const courses = arr(o['courses']).slice(0, LEARN_CATALOG_LIMITS.courses).flatMap((c) => {
+    const m = courseOf(c);
+    if (!m || seen.has(m.slug)) return [];
+    seen.add(m.slug);
+    return [m];
+  });
+  const model = courses.length ? { courses, more: count(o['more'], 100_000), docMedia: mediaOf(o['docMedia'], payload.tenantId) } : null;
+  cache.set(raw, model);
+  return model;
+}

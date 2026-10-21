@@ -2,7 +2,7 @@
  * «التعلّم»'s shared contract (Phase 9 step 0, p9-0; docs/CONTRACTS.md «Phase 9 — step 0»): the content schema (strict,
  * limits, docText), the KaTeX options, scoring and the seeded selection, the leak walker, the limits resolver, the
  * platform setting `learning` (OFF by default), the availability helpers, the permissions and the seeded roles, the
- * error table, the site paths (kept out of SITE_PATHS until L-X + L-S1) and the payload's forbidden keys.
+ * error table, the site paths (in SITE_PATHS since L-X + L-S1) and the payload's forbidden keys.
  */
 import { describe, expect, it } from 'vitest';
 import {
@@ -224,9 +224,9 @@ describe('errors, the site and the portal keys', () => {
       expect(e.message.ar, code).not.toMatch(/(?:^|\s)(?:مش|عايز|دلوقتي|عشان|ازاي|إزاي)(?:\s|$)/);
     }
   });
-  it('/learn and /learn/* are not SITE_PATHS yet (L-X + L-S1 add them together) and never shadow an SPA root', () => {
+  it('/learn and /learn/* are SITE_PATHS (L-X + L-S1 added them together) and never shadow an SPA root', () => {
     for (const path of ['/learn', '/learn/math-sec3']) {
-      expect(matchesAnyPath(SITE_PATHS, path), path).toBe(false);
+      expect(matchesAnyPath(SITE_PATHS, path), path).toBe(true);
       expect(matchesAnyPath(LEARN_SITE_PATHS, path), path).toBe(true);
     }
     expect(matchesAnyPath(LEARN_SITE_PATHS, '/learning')).toBe(false);

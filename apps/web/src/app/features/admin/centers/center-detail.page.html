@@ -63,6 +63,9 @@
 
           <ecms-subscription-panel [tenantId]="t.id" [centerName]="t.nameAr" />
 
+          <!-- Phase 9 (L-C1): the center's limits «الحدود» -->
+          <ecms-limits-panel [tenantId]="t.id" [centerName]="t.nameAr" />
+
           @if (canEdit()) {
           <section class="card">
             <header class="section-header">

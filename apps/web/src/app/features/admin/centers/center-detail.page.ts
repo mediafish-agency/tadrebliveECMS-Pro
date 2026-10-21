@@ -21,6 +21,7 @@ import { PLATFORM_SCOPE, PlatformApi, statusAppearance, type TenantAction, type 
 import { ProvisionChecklist } from '../../../shared/ui/provision-checklist';
 import { PlatformAccess } from '../platform-access';
 import { SubscriptionPanel } from './subscription-panel';
+import { LimitsPanel } from '../limits/limits-panel';
 import { LabelFor } from '../../../engine/form/label-for';
 
 const TENANT_FIELDS = ['slug', 'nameAr', 'nameEn', 'primaryDomain', 'status', 'ownerName', 'ownerPhone', 'dbName', 'schemaVersion', 'migrationError', 'createdAt'];
@@ -50,7 +51,7 @@ const ACTIONS: readonly ActionDef[] = [
   imports: [
     ReactiveFormsModule, RouterLink, TranslocoPipe, TuiButton, TuiError, TuiIcon, TuiInput, TuiLabel, LabelFor, TuiTextfield,
     TuiBadge, TuiButtonLoading, TuiProgress, TuiStatus, AppDatePipe, PhonePipe, CopyButton, DomainList, DomainVerificationSteps, PageHeader, ProvisionChecklist,
-    SubscriptionPanel,
+    SubscriptionPanel, LimitsPanel,
   ],
   providers: [PLATFORM_SCOPE],
   templateUrl: './center-detail.page.html',

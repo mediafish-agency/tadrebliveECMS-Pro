@@ -26,6 +26,11 @@
 #   ECMS_MEDIA_CDN  where a stored media file missing from ECMS_FILES is redirected (empty: a 404): an origin, followed
 #                   by the media prefix's path with MEDIA_S3_PREFIX (MEDIA_CDN_BASE's value); for a MEDIA_STORAGE=spaces
 #                   run, the fake CDN of apps/api/test/fakes/fake-s3.ts (http://127.0.0.1:<cdn port>[/<prefix>])
+#   ECMS_LEARNING   Phase 9 «التعلّم»: `on` gives the centers' SPA the learning CSP (common.caddy (learn_csp): YouTube's
+#                   frame, workers); empty: today's CSP. Production's comes from /etc/caddy/caddy.env (docs/OPS.md §15)
+#   ECMS_LEARN_S3_ORIGIN, ECMS_LEARN_CDN_ORIGIN  with ECMS_LEARNING=on, the learning bucket's endpoint and its CDN, bare
+#                   origins, both or neither (empty: no bucket — the API's own disk store); set, the learning CSP gains
+#                   them — for a run against the fake S3 / CDN of apps/api/test/fakes/fake-s3.ts
 #   CADDY_BIN       the Caddy binary (.tmp/caddy-bin/caddy, the pinned one of docs/OPS.md §4.6; else `caddy` on PATH)
 #   ECMS_DOOR_STATE its pid file, logs and Caddy's own state (.tmp/front-door)
 set -euo pipefail
@@ -66,12 +71,13 @@ export ECMS_CONSOLE_ORIGIN=${ECMS_CONSOLE_ORIGIN:-http://admin.ecms.localhost:$E
 PROD_CENTERS=$(sed -n 's/^\timport prod \(center_site\|center\)$/\1/p' "$ROOT/deploy/Caddyfile" | head -1)
 export ECMS_CENTER=${ECMS_CENTER:-${PROD_CENTERS:-center}}
 export ECMS_MEDIA_ORIGIN=${ECMS_MEDIA_ORIGIN:-} ECMS_MEDIA_CDN=${ECMS_MEDIA_CDN:-}
+export ECMS_LEARNING=${ECMS_LEARNING:-} ECMS_LEARN_S3_ORIGIN=${ECMS_LEARN_S3_ORIGIN:-} ECMS_LEARN_CDN_ORIGIN=${ECMS_LEARN_CDN_ORIGIN:-}
 export ECMS_ACCESS_LOG=$STATE/access.log
 # Caddy's own state (autosave, storage) stays in the worktree, never the developer's home
 export XDG_DATA_HOME=$STATE/xdg-data XDG_CONFIG_HOME=$STATE/xdg-config
 
 if [[ $MODE == --print-env ]]; then
-  env | grep -E '^ECMS_(DOOR_PORT|API|SITE|WEB|FILES|DOWNLOADS|STATIC|PLATFORM|CONSOLE_ORIGIN|CENTER|ACCESS_LOG|MEDIA_ORIGIN|MEDIA_CDN)=' | sort; exit 0
+  env | grep -E '^ECMS_(DOOR_PORT|API|SITE|WEB|FILES|DOWNLOADS|STATIC|PLATFORM|CONSOLE_ORIGIN|CENTER|ACCESS_LOG|MEDIA_ORIGIN|MEDIA_CDN|LEARNING|LEARN_S3_ORIGIN|LEARN_CDN_ORIGIN)=' | sort; exit 0
 fi
 
 CADDY=${CADDY_BIN:-}
@@ -91,6 +97,15 @@ for v in ECMS_API ECMS_SITE; do [[ ${!v} =~ ^[A-Za-z0-9.-]+:[0-9]+$ ]] || fail "
 [[ -z $ECMS_MEDIA_ORIGIN || $ECMS_MEDIA_ORIGIN =~ ^https?://[a-z0-9.-]+(:[0-9]{1,5})?$ ]] || fail "ECMS_MEDIA_ORIGIN must be an http(s) origin (got '$ECMS_MEDIA_ORIGIN')"
 [[ -z $ECMS_MEDIA_CDN || ( $ECMS_MEDIA_CDN =~ ^https?://[a-z0-9.-]+(:[0-9]{1,5})?(/[a-z0-9_-]+)*$ && ${#ECMS_MEDIA_CDN} -le 400 ) ]] ||
   fail "ECMS_MEDIA_CDN must be an http(s) origin, optionally followed by the media prefix's path (got '$ECMS_MEDIA_CDN')"
+# Phase 9: the learning switch and origins go into the CSP the same way (common.caddy (learn_csp)): `on` or nothing; bare
+# origins, only together, and only with the switch on (without it they would change nothing)
+[[ -z $ECMS_LEARNING || $ECMS_LEARNING == on ]] || fail "ECMS_LEARNING: on, or empty (got '$ECMS_LEARNING')"
+for v in ECMS_LEARN_S3_ORIGIN ECMS_LEARN_CDN_ORIGIN; do
+  [[ -z ${!v} || ${!v} =~ ^https?://[a-z0-9.-]+(:[0-9]{1,5})?$ ]] || fail "$v must be an http(s) origin (got '${!v}')"
+done
+[[ -z $ECMS_LEARN_S3_ORIGIN && -z $ECMS_LEARN_CDN_ORIGIN || -n $ECMS_LEARN_S3_ORIGIN && -n $ECMS_LEARN_CDN_ORIGIN ]] ||
+  fail "ECMS_LEARN_S3_ORIGIN and ECMS_LEARN_CDN_ORIGIN: both or neither (the learning bucket's two origins)"
+[[ -z $ECMS_LEARN_S3_ORIGIN || $ECMS_LEARNING == on ]] || fail "the learning bucket's origins need ECMS_LEARNING=on (they change nothing without it)"
 [[ -f $ECMS_WEB/index.html ]] || fail "no web build at $ECMS_WEB (cd apps/web && npx ng build --configuration production)"
 shopt -s nullglob; MAINS=("$ECMS_WEB"/main-*.js); shopt -u nullglob
 [[ ${#MAINS[@]} -gt 0 && ${MAINS[0]##*/} =~ ^main-[0-9A-Za-z_-]{8}\.js$ ]] || fail "$ECMS_WEB is not a production build (no main-<hash>.js)"

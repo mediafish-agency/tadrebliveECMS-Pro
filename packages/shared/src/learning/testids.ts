@@ -17,6 +17,15 @@ export const LRN_TID = {
   /** the student page's «التعلّم» tab (form extension `learning`) */
   studentTab: { panel: 'lrn-student-tab', issuePin: 'lrn-student-issue-pin' },
   editor: { root: 'lrn-editor', math: 'lrn-editor-math', image: 'lrn-editor-image' },
+  /** C1: the console — a center's «الحدود», a plan's «حدود الباقة», Settings → «التعلّم» */
+  console: {
+    limits: {
+      panel: 'lrn-console-limits', edit: 'lrn-console-limits-edit', row: (key: string) => `lrn-console-limit-${key}`,
+      field: (key: string) => `lrn-console-limit-field-${key}`, reason: 'lrn-console-limits-reason', save: 'lrn-console-limits-save',
+    },
+    planLimits: { section: 'lrn-console-plan-limits', field: (key: string) => `lrn-console-plan-limit-${key}` },
+    settings: { section: 'lrn-console-settings', all: 'lrn-console-settings-all', tenants: 'lrn-console-settings-tenants', add: 'lrn-console-settings-add' },
+  },
 } as const;
 
 export const LEARN_TID = {

@@ -15,7 +15,17 @@
 		# request-log.ts). Inside this block, so the hosts' top-level routes stay as they were.
 		@waHook path /api/public/wa/hook/*
 		log_skip @waHook
-		request_body {
+		# Bodies: 12 MB — but the local learning store's "presigned" PUTs (Phase 9 «التعلّم», L-A3's
+		# /api/public/learn-files/<token>: a pilot without the learning bucket uploads its lesson PDFs to the API itself), up
+		# to the largest PDF the limits allow (@ecms/shared LRN_UPLOAD_LIMITS.pdfMaxBytes, 50 MB; a multipart part is 16 MiB,
+		# under it). The two are exclusive (a body under both caps would get the smaller); the API cuts each PUT at its
+		# token's own byte cap. scripts/test/caddy-learning.spec.ts pins both.
+		@learnFiles path /api/public/learn-files/*
+		request_body @learnFiles {
+			max_size 50MB
+		}
+		@apiBody not path /api/public/learn-files/*
+		request_body @apiBody {
 			max_size 12MB
 		}
 		reverse_proxy {args[0]}
