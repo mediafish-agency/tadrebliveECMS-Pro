@@ -173,7 +173,7 @@ describe('scripts/ops/learning-bucket.mjs', () => {
     expect(state.seen.some((s) => s.method === 'OPTIONS')).toBe(true);
     // the values for api.env and caddy.env (the key and the secret named, never printed)
     for (const line of [`LEARN_S3_ENDPOINT=http://127.0.0.1:${s3Port}`, 'LEARN_S3_REGION=fra1', `LEARN_S3_BUCKET=${BUCKET}`, 'LEARN_S3_KEY=<the access key you just entered>',
-      'LEARN_S3_SECRET=<the secret you just entered>', `LEARN_CDN_BASE=http://127.0.0.1:${cdnPort}`, `ECMS_LEARN_S3_ORIGIN=http://127.0.0.1:${s3Port}`, `ECMS_LEARN_CDN_ORIGIN=http://127.0.0.1:${cdnPort}`]) {
+      'LEARN_S3_SECRET=<the secret you just entered>', `LEARN_CDN_BASE=http://127.0.0.1:${cdnPort}`, 'ECMS_LEARNING=on', `ECMS_LEARN_S3_ORIGIN=http://127.0.0.1:${s3Port}`, `ECMS_LEARN_CDN_ORIGIN=http://127.0.0.1:${cdnPort}`]) {
       expect(r.stdout, line).toContain(`       ${line}\n`);
     }
     expect(r.stdout).toContain('bash scripts/deploy-caddy.sh --dry-run && bash scripts/deploy-caddy.sh');

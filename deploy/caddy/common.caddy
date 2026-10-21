@@ -92,43 +92,50 @@
 	header @spaCspPlain ?Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
 }
 
-# «التعلّم» (Phase 9, docs/PHASE9-LMS-PLAN.md §11.1; docs/OPS.md «التعلّم»): the SPA's CSP on CENTER hosts only (the
-# console and the platform host never import this) while the learning bucket is set up — BOTH origins in
-# /etc/caddy/caddy.env (scripts/ops/learning-bucket.mjs prints them): ECMS_LEARN_S3_ORIGIN (the bucket's endpoint, where
-# the staff's browser PUTs a lesson file to a presigned URL) and ECMS_LEARN_CDN_ORIGIN (the bucket's CDN). Bare https
-# origins, pasted into this file when Caddy reads it. Unset or empty (either one): every expression below is false
+# «التعلّم» (Phase 9, docs/PHASE9-LMS-PLAN.md §11.1; docs/OPS.md §15.3): the SPA's CSP on CENTER hosts only (the console
+# and the platform host never import this), while learning runs on this server — ECMS_LEARNING=on in
+# /etc/caddy/caddy.env — and, once the learning bucket is set up, with its two origins there too (both or neither;
+# scripts/ops/learning-bucket.mjs prints the three lines): ECMS_LEARN_S3_ORIGIN (the bucket's endpoint, where the staff's
+# browser PUTs a lesson file to a presigned URL) and ECMS_LEARN_CDN_ORIGIN (the bucket's CDN). Bare https origins,
+# pasted into this file when Caddy reads it. ECMS_LEARNING unset (or anything but `on`): every expression below is false
 # from the start, nothing here applies, and the SPA's CSP is (common)'s pair, byte for byte.
-# Set: each policy is (common)'s plus, and only plus — the portal (`/portal`, `/portal/*`): the learning CDN in img-src,
-# media-src and connect-src (P2's encrypted segments and posters); the staff SPA (every other path): the same and the
-# bucket's endpoint in connect-src (uploads); both: `worker-src 'self'` and `frame-src 'self'
+# On, each policy is (common)'s plus, and only plus: `worker-src 'self'` and `frame-src 'self'
 # https://www.youtube-nocookie.com` (a YouTube lesson's player, after the press; 'self' as before, when frame-src fell
-# back to default-src: the website builder's preview frame). The portal never gets the bucket: a lesson's PDF opens as
-# a page of its own (a presigned link), never fetched by the SPA. Each a `?` default like the pair, so an upstream's
-# own CSP (the API's, ecms-site's pages) is never touched.
+# back to default-src: the website builder's preview frame) — all a pilot without the bucket needs (its files go
+# through the API itself, 'self'); with the bucket also, for the portal (`/portal`, `/portal/*`), the learning CDN in
+# img-src, media-src and connect-src (P2's encrypted segments and posters), and for the staff SPA (every other path) the
+# same plus the bucket's endpoint in connect-src (uploads). The portal never gets the bucket: a lesson's PDF opens as a
+# page of its own (a presigned link), never fetched by the SPA. Each a `?` default like the pair, so an upstream's own
+# CSP (the API's, ecms-site's pages) is never touched.
 # HOW they take the pair's place: center.caddy imports this INSIDE the handle blocks that answer the SPA on a center
 # host ((center_spa) around (spa), and ecms-site's route for its fallback answers), so these run inside (common)'s
 # defaults — of two `?` defaults for one header the inner one writes it (each wraps the response: the innermost finds
 # the header absent, the outer ones then find it present). By nesting, never by the order Caddy sorts a host's
-# top-level routes in (which these leave unchanged). One of the four applies at a time (the media CDN's state × the
-# path); scripts/test/caddy-learning.spec.ts pins every policy, with and without the origins, on a real Caddy.
+# top-level routes in (which these leave unchanged). One of the six applies at a time (the bucket × the media CDN's
+# state, and with the bucket the path); scripts/test/caddy-learning.spec.ts pins every policy, in every state of the
+# variables, on a real Caddy.
 (learn_csp) {
+	@learnCspLocal expression `"{$ECMS_LEARNING}" == "on" && !("{$ECMS_LEARN_S3_ORIGIN}" != "" && "{$ECMS_LEARN_CDN_ORIGIN}" != "") && "{$ECMS_MEDIA_ORIGIN}" == ""`
+	header @learnCspLocal ?Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; worker-src 'self'; frame-src 'self' https://www.youtube-nocookie.com; frame-ancestors 'none'"
+	@learnCspLocalMedia expression `"{$ECMS_LEARNING}" == "on" && !("{$ECMS_LEARN_S3_ORIGIN}" != "" && "{$ECMS_LEARN_CDN_ORIGIN}" != "") && "{$ECMS_MEDIA_ORIGIN}" != ""`
+	header @learnCspLocalMedia ?Content-Security-Policy "default-src 'self'; img-src 'self' data: blob: {$ECMS_MEDIA_ORIGIN}; media-src 'self' blob: {$ECMS_MEDIA_ORIGIN}; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; worker-src 'self'; frame-src 'self' https://www.youtube-nocookie.com; frame-ancestors 'none'"
 	@learnCspStaff {
-		expression `"{$ECMS_LEARN_S3_ORIGIN}" != "" && "{$ECMS_LEARN_CDN_ORIGIN}" != "" && "{$ECMS_MEDIA_ORIGIN}" == ""`
+		expression `"{$ECMS_LEARNING}" == "on" && "{$ECMS_LEARN_S3_ORIGIN}" != "" && "{$ECMS_LEARN_CDN_ORIGIN}" != "" && "{$ECMS_MEDIA_ORIGIN}" == ""`
 		not path /portal /portal/*
 	}
 	header @learnCspStaff ?Content-Security-Policy "default-src 'self'; img-src 'self' data: blob: {$ECMS_LEARN_CDN_ORIGIN}; media-src 'self' blob: {$ECMS_LEARN_CDN_ORIGIN}; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' {$ECMS_LEARN_S3_ORIGIN} {$ECMS_LEARN_CDN_ORIGIN}; worker-src 'self'; frame-src 'self' https://www.youtube-nocookie.com; frame-ancestors 'none'"
 	@learnCspStaffMedia {
-		expression `"{$ECMS_LEARN_S3_ORIGIN}" != "" && "{$ECMS_LEARN_CDN_ORIGIN}" != "" && "{$ECMS_MEDIA_ORIGIN}" != ""`
+		expression `"{$ECMS_LEARNING}" == "on" && "{$ECMS_LEARN_S3_ORIGIN}" != "" && "{$ECMS_LEARN_CDN_ORIGIN}" != "" && "{$ECMS_MEDIA_ORIGIN}" != ""`
 		not path /portal /portal/*
 	}
 	header @learnCspStaffMedia ?Content-Security-Policy "default-src 'self'; img-src 'self' data: blob: {$ECMS_MEDIA_ORIGIN} {$ECMS_LEARN_CDN_ORIGIN}; media-src 'self' blob: {$ECMS_MEDIA_ORIGIN} {$ECMS_LEARN_CDN_ORIGIN}; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' {$ECMS_LEARN_S3_ORIGIN} {$ECMS_LEARN_CDN_ORIGIN}; worker-src 'self'; frame-src 'self' https://www.youtube-nocookie.com; frame-ancestors 'none'"
 	@learnCspPortal {
-		expression `"{$ECMS_LEARN_S3_ORIGIN}" != "" && "{$ECMS_LEARN_CDN_ORIGIN}" != "" && "{$ECMS_MEDIA_ORIGIN}" == ""`
+		expression `"{$ECMS_LEARNING}" == "on" && "{$ECMS_LEARN_S3_ORIGIN}" != "" && "{$ECMS_LEARN_CDN_ORIGIN}" != "" && "{$ECMS_MEDIA_ORIGIN}" == ""`
 		path /portal /portal/*
 	}
 	header @learnCspPortal ?Content-Security-Policy "default-src 'self'; img-src 'self' data: blob: {$ECMS_LEARN_CDN_ORIGIN}; media-src 'self' blob: {$ECMS_LEARN_CDN_ORIGIN}; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' {$ECMS_LEARN_CDN_ORIGIN}; worker-src 'self'; frame-src 'self' https://www.youtube-nocookie.com; frame-ancestors 'none'"
 	@learnCspPortalMedia {
-		expression `"{$ECMS_LEARN_S3_ORIGIN}" != "" && "{$ECMS_LEARN_CDN_ORIGIN}" != "" && "{$ECMS_MEDIA_ORIGIN}" != ""`
+		expression `"{$ECMS_LEARNING}" == "on" && "{$ECMS_LEARN_S3_ORIGIN}" != "" && "{$ECMS_LEARN_CDN_ORIGIN}" != "" && "{$ECMS_MEDIA_ORIGIN}" != ""`
 		path /portal /portal/*
 	}
 	header @learnCspPortalMedia ?Content-Security-Policy "default-src 'self'; img-src 'self' data: blob: {$ECMS_MEDIA_ORIGIN} {$ECMS_LEARN_CDN_ORIGIN}; media-src 'self' blob: {$ECMS_MEDIA_ORIGIN} {$ECMS_LEARN_CDN_ORIGIN}; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' {$ECMS_LEARN_CDN_ORIGIN}; worker-src 'self'; frame-src 'self' https://www.youtube-nocookie.com; frame-ancestors 'none'"

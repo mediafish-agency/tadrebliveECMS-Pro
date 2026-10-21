@@ -205,7 +205,8 @@ Next (docs/OPS.md «التعلّم»), on the VPS, as root:
        LEARN_S3_SECRET=<the secret you just entered>
        LEARN_CDN_BASE=${cdnOrigin}
      then: systemctl restart ecms-api ecms-site
-  2. /etc/caddy/caddy.env (the SPA's CSP on center hosts — common.caddy (learn_csp); both lines or neither):
+  2. /etc/caddy/caddy.env (the SPA's CSP on center hosts — common.caddy (learn_csp); the two origins together, with the switch):
+       ECMS_LEARNING=on
        ECMS_LEARN_S3_ORIGIN=${endpointOrigin}
        ECMS_LEARN_CDN_ORIGIN=${cdnOrigin}
      then, from this machine: bash scripts/deploy-caddy.sh --dry-run && bash scripts/deploy-caddy.sh

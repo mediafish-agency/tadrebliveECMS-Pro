@@ -470,7 +470,7 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
     // — and the local learning store's bigger bodies on /api/* folded back (withApiBodyAsBefore)
     const nowRoutes = (host: string | null) => withApiBodyAsBefore(host === null ? withoutCenterLearnCsp(hostRoutes(now, null)) : hostRoutes(now, host));
     for (const host of [null, 'ecms.tadreb.live']) expectSpaHeadersAsRelease0(hostRoutes(r0, host), nowRoutes(host), `${host}`);
-    expect(hostRoutes(now, null).filter((l) => l.includes(LEARN_CSP_MARKER))).toHaveLength(4);
+    expect(hostRoutes(now, null).filter((l) => l.includes(LEARN_CSP_MARKER))).toHaveLength(6);
     expect(hostRoutes(now, 'ecms.tadreb.live').join('\n')).not.toContain(LEARN_CSP_MARKER);
     for (const host of [null, 'ecms.tadreb.live']) {
       for (const m of portalRules) {

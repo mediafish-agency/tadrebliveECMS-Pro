@@ -366,7 +366,7 @@ and directories, the access log, and the switches (the platform's state on its b
 
 | File | Snippets | Used by |
 |---|---|---|
-| `common.caddy` | `(site_internal)` — `/__site/*` → 404, and any path with a `__site` segment as sent (`/__site/..` and the like, which Caddy's matchers clean to `/` but the proxy forwards as sent), the first import of every host block; `(common)` — compression (not the SSE stream), `/r/*` `/s/*` (and under `/admin`) noindex + no access log, nor any request whose `Referer` is such a page (docs/QA.md Q1-B2), HSTS, nosniff, the `?` defaults (`X-Frame-Options DENY`, `Referrer-Policy`, the SPA's CSP — a pair since Phase 5: `@spaCspPlain` while `ECMS_MEDIA_ORIGIN` is unset, byte for byte the policy before, `@spaCspMedia` with the media CDN's origin in `img-src`, §12.4), each its own directive; `(learn_csp)` — Phase 9: the SPA's learning CSP, four `?` defaults that apply only while both learning origins are set (§15.3) | `(common)` every host; `(learn_csp)` center hosts only, inside `(center_spa)` and the site route |
+| `common.caddy` | `(site_internal)` — `/__site/*` → 404, and any path with a `__site` segment as sent (`/__site/..` and the like, which Caddy's matchers clean to `/` but the proxy forwards as sent), the first import of every host block; `(common)` — compression (not the SSE stream), `/r/*` `/s/*` (and under `/admin`) noindex + no access log, nor any request whose `Referer` is such a page (docs/QA.md Q1-B2), HSTS, nosniff, the `?` defaults (`X-Frame-Options DENY`, `Referrer-Policy`, the SPA's CSP — a pair since Phase 5: `@spaCspPlain` while `ECMS_MEDIA_ORIGIN` is unset, byte for byte the policy before, `@spaCspMedia` with the media CDN's origin in `img-src`, §12.4), each its own directive; `(learn_csp)` — Phase 9: the SPA's learning CSP, six `?` defaults that apply only while `ECMS_LEARNING=on` (§15.3) | `(common)` every host; `(learn_csp)` center hosts only, inside `(center_spa)` and the site route |
 | `api.caddy` | `(api)` — `/api/*` (12 MB bodies; Phase 9: the local learning store's `/api/public/learn-files/*` PUTs up to 50 MB, §15.2) and the unbuffered SSE stream; `(preview)` — `/__preview/*` → the API, noindex, no access log; `/media/*` fonts with `Access-Control-Allow-Origin: *` (the sandboxed preview frame) | `api` every host; `preview` the platform and the centers (both center states: the builder's preview and share links work before the switch) |
 | `files.caddy` | `(files)` — `/files/*` from `FILES_DIR`: PNG / JPEG / WebP names only, immutable, `default-src 'none'; sandbox`, any miss a plain uncached 404 — except a stored media name (`p/…`, `t<id>/…`, Phase 9 `t<id>/lrn/…`, the API's patterns), which imports `(files_miss)`: defined by the importing file (deploy/Caddyfile: a 302 to `ECMS_MEDIA_CDN` cached a day, else the 404; the door: its fake CDN), §12.4; `(downloads)` — `/downloads/*` as before | every host |
 | `spa.caddy` | `(spa)` — the SPA answers every path left (Release 0); `(spa_paths)` — `SPA_ROOT_PATHS` → `index.html`; `(assets)` — a file of the build (`@asset { file … ; not path */ /index.html }`), immutable when hashed or `?v=`; `(site_bundles)` — `/center.css?v=…` and `/site.js?v=…` immutable (the center sites' own bundles); `(robots_disallow)` | see the host snippets |
@@ -380,8 +380,9 @@ written by `scripts/ops/media-setup.sh` to `/etc/caddy/caddy.env`, which the sys
 unit load) are pasted into the Caddyfile when Caddy reads it — at a start, and at a `reload` (`deploy-caddy.sh`'s
 `systemctl reload caddy` runs the unit's `caddy reload`, which reads the file with them). Unset or empty, every answer
 is the one before Phase 5. Only a bare https origin is ever written there (a quote would change the configuration);
-`deploy/local-caddy/run.sh` refuses anything else. **Phase 9:** `ECMS_LEARN_S3_ORIGIN` and `ECMS_LEARN_CDN_ORIGIN` (the
-learning bucket's endpoint and CDN, §15.2) in the same file, the same way; both or neither (§15.3).
+`deploy/local-caddy/run.sh` refuses anything else. **Phase 9:** `ECMS_LEARNING` (`on`: the centers' learning CSP) and, with the
+bucket, `ECMS_LEARN_S3_ORIGIN` and `ECMS_LEARN_CDN_ORIGIN` (its endpoint and CDN, §15.2) in the same file, the same way;
+the two origins both or neither (§15.3).
 
 Every host snippet takes the same six arguments, in this order: the API, ecms-site, the SPA build, `FILES_DIR`, the
 desktop installers, the static pages. `deploy/Caddyfile` passes production's through `(prod)`
@@ -1584,7 +1585,7 @@ The plan is docs/PHASE9-LMS-PLAN.md (§5.2 the bucket, §9.3 the public catalog,
 the owner and the staff are told is docs/LEARNING.md. **It ships OFF:** a center has «التعلّم» only once the console's
 platform setting `learning` lists it (Settings → «التعلّم»); until then every learning route answers 404
 `learn_disabled`, the boot and the portal's configuration are byte for byte as before, the center sites carry no
-`learn`, and Caddy answers exactly as before unless the two learning origins below are set. P1 (courses, PDFs, YouTube
+`learn`, and Caddy answers exactly as before unless `ECMS_LEARNING=on` is set (§15.3). P1 (courses, PDFs, YouTube
 and text lessons, quizzes) needs the bucket for PDFs only; protected video (P2) adds the worker and the CDN's segments.
 
 ### 15.1 Order, before the first center is listed
@@ -1592,17 +1593,18 @@ and text lessons, quizzes) needs the bucket for PDFs only; protected video (P2) 
 1. The release with Phase 9 (P1) through `scripts/deploy.sh` (tenant migration 0017, platform 0015; expand-only, OFF).
 2. The learning bucket (§15.2) — `scripts/ops/learning-bucket.mjs` until its probes pass.
 3. `/etc/ecms/api.env` gets the `LEARN_S3_*` keys and `LEARN_CDN_BASE`, then `systemctl restart ecms-api ecms-site`.
-4. `/etc/caddy/caddy.env` gets `ECMS_LEARN_S3_ORIGIN` and `ECMS_LEARN_CDN_ORIGIN`, then `bash scripts/deploy-caddy.sh
-   --dry-run && bash scripts/deploy-caddy.sh` (the centers' SPA CSP, §15.3 — without it a PDF upload and a YouTube
-   lesson are refused by the browser). Check on a center: `curl -sI https://demo.ecms.tadreb.live/learning | grep -i
-   content-security-policy` names both origins and `frame-src 'self' https://www.youtube-nocookie.com`; the console's
-   (`https://admin.ecms.tadreb.live/`) does not.
+4. `/etc/caddy/caddy.env` gets `ECMS_LEARNING=on` and the bucket's `ECMS_LEARN_S3_ORIGIN` and `ECMS_LEARN_CDN_ORIGIN`,
+   then `bash scripts/deploy-caddy.sh --dry-run && bash scripts/deploy-caddy.sh` (the centers' SPA CSP, §15.3 — without
+   the switch a YouTube lesson, and without the origins an upload to the bucket, are refused by the browser). Check on a
+   center: `curl -sI https://demo.ecms.tadreb.live/learning | grep -i content-security-policy` names both origins and
+   `frame-src 'self' https://www.youtube-nocookie.com`; the console's (`https://admin.ecms.tadreb.live/`) does not.
+   **A pilot without the bucket** skips steps 2–3 and sets `ECMS_LEARNING=on` alone (§15.2 «Without the bucket»).
 5. The console: Settings → «التعلّم» → the center (protected video stays off in P1).
 6. In the center: its owner accepts «إشعار معالجة بيانات التعلّم» and turns «التعلّم» on (its settings; the database
    refuses `enabled` without the accepted notice); its learners accept «إشعار خصوصية التعلّم» at their first entry.
 
 The way back, fastest first: the center out of the platform setting (at once: 404 `learn_disabled` everywhere, the
-data kept); the two caddy.env lines removed and `deploy-caddy.sh` (the CSP of before) or `deploy-caddy.sh --rollback
+data kept); the caddy.env lines removed (or `ECMS_LEARNING` emptied) and `deploy-caddy.sh` (the CSP of before) or `deploy-caddy.sh --rollback
 <backup>`; the release rolled back (§5; 0017 / 0015 stay — expand-only, the previous release ignores them).
 
 ### 15.2 The learning bucket
@@ -1654,26 +1656,29 @@ the CSP's `connect-src` names that endpoint.
 
 ### 15.3 The SPA's CSP on center hosts (`common.caddy` `(learn_csp)`)
 
-While **both** `ECMS_LEARN_S3_ORIGIN` (= `LEARN_S3_ENDPOINT`) and `ECMS_LEARN_CDN_ORIGIN` (= `LEARN_CDN_BASE`) are in
-`/etc/caddy/caddy.env` (the systemd drop-in `ecms-media.conf` loads that file, §12.4; if `media-setup.sh` never ran,
-create it the same way: `[Service]` + `EnvironmentFile=-/etc/caddy/caddy.env`, then `systemctl daemon-reload`), the
-SPA's answers on center hosts (Caddy's `(spa)` and ecms-site's fallback, and the centers' fail-open) carry a policy that
-is today's plus, and only plus:
+While `ECMS_LEARNING=on` is in `/etc/caddy/caddy.env` (the systemd drop-in `ecms-media.conf` loads that file, §12.4;
+if `media-setup.sh` never ran, create it the same way: `[Service]` + `EnvironmentFile=-/etc/caddy/caddy.env`, then
+`systemctl daemon-reload`) — with the bucket also **both** `ECMS_LEARN_S3_ORIGIN` (= `LEARN_S3_ENDPOINT`) and
+`ECMS_LEARN_CDN_ORIGIN` (= `LEARN_CDN_BASE`) —, the SPA's answers on center hosts (Caddy's `(spa)` and ecms-site's
+fallback, and the centers' fail-open) carry a policy that is today's plus, and only plus:
 
 | Surface | Added (to today's policy, with the media CDN's origin when `ECMS_MEDIA_ORIGIN` is set) |
 |---|---|
-| Staff SPA (every center path but the portal's) | `connect-src` + the bucket's endpoint + the learning CDN (uploads, P2's playlists); `img-src`, `media-src` + the learning CDN; `worker-src 'self'`; `frame-src 'self' https://www.youtube-nocookie.com` |
-| Portal (`/portal`, `/portal/*`) | the same without the bucket's endpoint: a PDF opens as a page of its own (a presigned link), never fetched |
+| Staff SPA and portal, without the bucket (a pilot on the API's disk) | `worker-src 'self'`; `frame-src 'self' https://www.youtube-nocookie.com` (the files go through the API: `'self'`) |
+| Staff SPA (every center path but the portal's), with the bucket | the same, and `connect-src` + the bucket's endpoint + the learning CDN (uploads, P2's playlists); `img-src`, `media-src` + the learning CDN |
+| Portal (`/portal`, `/portal/*`), with the bucket | the same without the bucket's endpoint: a PDF opens as a page of its own (a presigned link), never fetched |
 | Console, platform host | unchanged (`(learn_csp)` is imported on center hosts only) |
 | Center site pages (`/learn*` included) | ecms-site's own CSP (KaTeX's CSS and fonts are self-hosted: nothing to add) |
 
 `frame-src` keeps `'self'` (before, frame-src fell back to `default-src 'self'`: the website builder's preview frame). No
-`unsafe-eval`, no `blob:` worker, no third-party script. Either origin unset or empty: every answer exactly as before
-(`scripts/test/caddy-learning.spec.ts` pins every policy, with and without the variables, on a real Caddy).
+`unsafe-eval`, no `blob:` worker, no third-party script. `ECMS_LEARNING` unset (or anything but `on`): every answer
+exactly as before, whatever the origins say; one origin alone is no bucket (`scripts/test/caddy-learning.spec.ts` pins
+every policy, in every state of the variables, on a real Caddy).
 Mechanics: `(learn_csp)` is imported INSIDE the handle blocks that answer the SPA (`(center_spa)` wraps `(spa)`; the site
 route), so its `?` defaults run inside `(common)`'s pair and take its place by nesting — the host's top-level routes stay
-as before (their order is what keeps `/__site` first, §4.1). Locally: `ECMS_LEARN_S3_ORIGIN=… ECMS_LEARN_CDN_ORIGIN=…
-deploy/local-caddy/run.sh` (both or neither; bare http(s) origins, e.g. the fake S3's).
+as before (their order is what keeps `/__site` first, §4.1). Locally: `ECMS_LEARNING=on [ECMS_LEARN_S3_ORIGIN=…
+ECMS_LEARN_CDN_ORIGIN=…] deploy/local-caddy/run.sh` (the origins both or neither, only with the switch; bare http(s)
+origins, e.g. the fake S3's).
 
 ### 15.4 `/learn` on center hosts, and the learning images
 

@@ -696,7 +696,7 @@ describe.skipIf(!CADDY)('center hosts on a real Caddy: center (the switch off) a
     const added = ['"/sitemap.xml"', '"path":["/__preview/*"]', '"path":["/media/*"]', '"path":["/files/*"]', '"/center.css"'];
     // Phase 9: the learning CSP's routes never match while its origins are unset (here), and (spa) sits in the center's
     // own handle: compared as before Phase 9 (caddy-learning.spec.ts checks them)
-    expect(hostRoutes(on, null).filter((l) => l.includes(LEARN_CSP_MARKER))).toHaveLength(8);
+    expect(hostRoutes(on, null).filter((l) => l.includes(LEARN_CSP_MARKER))).toHaveLength(12);
     const center = withApiBodyAsBefore(withoutCenterLearnCsp(hostRoutes(on, null)));
     for (const m of added) expect(center.join('\n'), m).toContain(m);
     expect(center.join('\n')).not.toContain('"path":["/robots.txt"]'); // the site's now

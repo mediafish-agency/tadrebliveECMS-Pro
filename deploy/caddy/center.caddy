@@ -11,13 +11,13 @@
 #                the SPA's index.html.
 # The path list mirrors @ecms/shared site/paths.ts SITE_PATHS; scripts/test/caddy-center-site.spec.ts keeps them equal.
 # Phase 9 «التعلّم»: the SPA's answers on a center host — (spa) and ecms-site's fallback — carry common.caddy's
-# (learn_csp) while the learning bucket is set up (nothing changes otherwise); `/learn`, `/learn/*` (the public catalog)
+# (learn_csp) while ECMS_LEARNING=on (nothing changes otherwise); `/learn`, `/learn/*` (the public catalog)
 # are SITE_PATHS, and ecms-site answers them with the SPA's index.html bytes for a center whose site has no `learn`
 # (fail-open: what Caddy served there before).
 
 # The SPA on a center host (Phase 9): (spa) inside a handle of its own whose first rules are the learning CSP
 # (common.caddy (learn_csp)). Nested, its `?` defaults run inside (common)'s and so take their place for the SPA's
-# answers only, while the learning origins are set; the host's top-level routes stay as they were (one catch-all handle,
+# answers only, while ECMS_LEARNING=on; the host's top-level routes stay as they were (one catch-all handle,
 # where (spa) was). {args[0]} = the web root.
 (center_spa) {
 	handle {
@@ -98,11 +98,16 @@
 			header @spaErrCspMedia Content-Security-Policy "default-src 'self'; img-src 'self' data: blob: {$ECMS_MEDIA_ORIGIN}; media-src 'self' blob: {$ECMS_MEDIA_ORIGIN}; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
 			@spaErrCspPlain expression `"{$ECMS_MEDIA_ORIGIN}" == ""`
 			header @spaErrCspPlain Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
-			# «التعلّم» (common.caddy (learn_csp)): with both learning origins set, the staff SPA's policy instead — set
-			# after the pair, so it replaces it (a site path is never the portal's)
-			@spaErrCspLearn expression `"{$ECMS_LEARN_S3_ORIGIN}" != "" && "{$ECMS_LEARN_CDN_ORIGIN}" != "" && "{$ECMS_MEDIA_ORIGIN}" == ""`
+			# «التعلّم» (common.caddy (learn_csp)): while ECMS_LEARNING=on, the staff SPA's policy instead — set after the
+			# pair, so it replaces it (the same directive, every one with a matcher: Caddy keeps their order; a site path is
+			# never the portal's)
+			@spaErrCspLearnLocal expression `"{$ECMS_LEARNING}" == "on" && !("{$ECMS_LEARN_S3_ORIGIN}" != "" && "{$ECMS_LEARN_CDN_ORIGIN}" != "") && "{$ECMS_MEDIA_ORIGIN}" == ""`
+			header @spaErrCspLearnLocal Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; worker-src 'self'; frame-src 'self' https://www.youtube-nocookie.com; frame-ancestors 'none'"
+			@spaErrCspLearnLocalMedia expression `"{$ECMS_LEARNING}" == "on" && !("{$ECMS_LEARN_S3_ORIGIN}" != "" && "{$ECMS_LEARN_CDN_ORIGIN}" != "") && "{$ECMS_MEDIA_ORIGIN}" != ""`
+			header @spaErrCspLearnLocalMedia Content-Security-Policy "default-src 'self'; img-src 'self' data: blob: {$ECMS_MEDIA_ORIGIN}; media-src 'self' blob: {$ECMS_MEDIA_ORIGIN}; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; worker-src 'self'; frame-src 'self' https://www.youtube-nocookie.com; frame-ancestors 'none'"
+			@spaErrCspLearn expression `"{$ECMS_LEARNING}" == "on" && "{$ECMS_LEARN_S3_ORIGIN}" != "" && "{$ECMS_LEARN_CDN_ORIGIN}" != "" && "{$ECMS_MEDIA_ORIGIN}" == ""`
 			header @spaErrCspLearn Content-Security-Policy "default-src 'self'; img-src 'self' data: blob: {$ECMS_LEARN_CDN_ORIGIN}; media-src 'self' blob: {$ECMS_LEARN_CDN_ORIGIN}; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' {$ECMS_LEARN_S3_ORIGIN} {$ECMS_LEARN_CDN_ORIGIN}; worker-src 'self'; frame-src 'self' https://www.youtube-nocookie.com; frame-ancestors 'none'"
-			@spaErrCspLearnMedia expression `"{$ECMS_LEARN_S3_ORIGIN}" != "" && "{$ECMS_LEARN_CDN_ORIGIN}" != "" && "{$ECMS_MEDIA_ORIGIN}" != ""`
+			@spaErrCspLearnMedia expression `"{$ECMS_LEARNING}" == "on" && "{$ECMS_LEARN_S3_ORIGIN}" != "" && "{$ECMS_LEARN_CDN_ORIGIN}" != "" && "{$ECMS_MEDIA_ORIGIN}" != ""`
 			header @spaErrCspLearnMedia Content-Security-Policy "default-src 'self'; img-src 'self' data: blob: {$ECMS_MEDIA_ORIGIN} {$ECMS_LEARN_CDN_ORIGIN}; media-src 'self' blob: {$ECMS_MEDIA_ORIGIN} {$ECMS_LEARN_CDN_ORIGIN}; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' {$ECMS_LEARN_S3_ORIGIN} {$ECMS_LEARN_CDN_ORIGIN}; worker-src 'self'; frame-src 'self' https://www.youtube-nocookie.com; frame-ancestors 'none'"
 			import robots_disallow
 			handle {

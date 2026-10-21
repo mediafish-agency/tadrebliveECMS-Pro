@@ -134,11 +134,11 @@ export const CADDY = findCaddy();
 
 /**
  * Caddy keeps its state (autosave, storage) under XDG dirs: the temp dir's, never the developer's home. The media CDN
- * variables (/etc/caddy/caddy.env in production, Phase 5) and the learning bucket's origins (Phase 9) are unset unless
+ * variables (/etc/caddy/caddy.env in production, Phase 5) and the learning switch and bucket's origins (Phase 9) are unset unless
  * `extra` sets them.
  */
 export const caddyEnv = (dir: string, extra: Record<string, string> = {}) => {
-  const { ECMS_MEDIA_ORIGIN: _o, ECMS_MEDIA_CDN: _c, ECMS_LEARN_S3_ORIGIN: _ls, ECMS_LEARN_CDN_ORIGIN: _lc, ...outer } = process.env;
+  const { ECMS_MEDIA_ORIGIN: _o, ECMS_MEDIA_CDN: _c, ECMS_LEARNING: _l, ECMS_LEARN_S3_ORIGIN: _ls, ECMS_LEARN_CDN_ORIGIN: _lc, ...outer } = process.env;
   return { ...outer, XDG_DATA_HOME: join(dir, 'xdg-data'), XDG_CONFIG_HOME: join(dir, 'xdg-config'), ...extra };
 };
 
