@@ -31,6 +31,7 @@ import { PORTAL_ACCESS_RESOLVER, PORTAL_REFRESH_TTL_MS, type PortalAccessResolve
 import { portalError } from '../portal-http.js';
 import { loadPortalSettings } from '../portal-state.js';
 import { PortalTokens } from '../portal-token.js';
+import { identityReach, type IdentityReach } from '../data/access.service.js';
 import { identityAtSignIn, loadIdentity, portalMe } from './identities.js';
 import { ipLinkLocked, ipVerifyLocked, phoneLockedUntil, recordAttempt } from './limits.js';
 import { PortalSessionStore, enforceSessionCap, lockIdentitySessions } from './sessions.js';
@@ -79,10 +80,11 @@ export class PortalAuthService {
       if (!c || c.purpose !== 'portal_login' || c.tenantId !== tenant.id) throw saasError('otp_invalid');
     }
     const settings = await this.settings(conn);
-    const [linked, otpSettings] = await Promise.all([this.studentIds(conn, b.phone, settings), getSetting('otp')]);
+    // Phase 9 (L-A2): a phone that only STUDIES (a student's own number while allow_students is off) gets its code too
+    const [reach, otpSettings] = await Promise.all([this.reach(conn, { phoneE164: b.phone }, settings), getSetting('otp')]);
     const input = {
       purpose: 'portal_login' as const, phoneE164: b.phone, lang: b.lang ?? ctx().lang, ip, tenantId: tenant.id, budgetCap: settings.dailyOtpCap,
-      prefer: portalOtpPrefer(settings, otpSettings), deliver: linked.length > 0, background: true,
+      prefer: portalOtpPrefer(settings, otpSettings), deliver: reach.follow.length + reach.study.length > 0, background: true,
     };
     let sent: Awaited<ReturnType<OtpService['issue']>>;
     try {
@@ -189,16 +191,16 @@ export class PortalAuthService {
         await rt.revokeFamily(r.familyId);
         return { refused: sessionEnded('refresh_invalid') };
       }
-      // a code identity (Phase 9, no phone) reaches no student here until L-A2's scopes: the session ends as before
-      const ids = identity.phoneE164 ? await this.studentIds(tx, identity.phoneE164, settings) : [];
-      if (!ids.length) {
+      // Phase 9 (L-A2): both scopes (a code identity, or a phone that only studies, keeps its session while it studies)
+      const reach = await this.reach(tx, identity, settings);
+      if (!reach.follow.length && !reach.study.length) {
         // the phone no longer sees any student (corrected on the record, blocked…): the device's session ends
         await rt.revokeFamily(r.familyId);
         return { refused: portalError('portal_no_access') };
       }
       const accessToken = await this.tokens.sign(tenant.id, { identityId: identity.id, tokenVersion: identity.tokenVersion, familyId: r.familyId });
       return {
-        response: { accessToken, expiresIn: PORTAL_LIMITS.accessTtlSec, me: portalMe(identity, ids.length) },
+        response: { accessToken, expiresIn: PORTAL_LIMITS.accessTtlSec, me: portalMe(identity, reach.follow.length) },
         refresh: { token: r.token, expiresAt: r.expiresAt, familyId: r.familyId },
       };
     });
@@ -218,6 +220,14 @@ export class PortalAuthService {
   async studentIds(conn: TenantConn, phoneE164: string, settings: PortalSettingsRow): Promise<number[]> {
     const resolver = this.resolver();
     return resolver ? resolver.studentIdsFor(conn, phoneE164, settings) : [];
+  }
+
+  /**
+   * Phase 9 (L-A2): both scopes of a phone or an identity (data/access.service.ts identityReach) — the follow scope alone,
+   * exactly as before, while «التعلّم» is not open for the center.
+   */
+  async reach(conn: TenantConn, who: { phoneE164: string | null; kind?: string | null; studentId?: number | null }, settings: PortalSettingsRow): Promise<IdentityReach> {
+    return identityReach(conn, this.resolver(), who, settings, currentTenant().id);
   }
 
   async links(conn: TenantConn, phoneE164: string, settings: PortalSettingsRow): Promise<{ studentId: number; via: PortalLinkKind }[]> {
@@ -245,7 +255,9 @@ export class PortalAuthService {
   private async signIn(
     tx: TenantConn, phone: string, settings: PortalSettingsRow, linkStudentId: number | null, meta: SessionMeta, priorRefresh: string | null, now: Date,
   ): Promise<PortalAuthResult & { phone: string }> {
-    const ids = await this.studentIds(tx, phone, settings);
+    // Phase 9 (L-A2): a phone signs in while it follows OR studies a student (the follow scope alone without learning)
+    const reach = await this.reach(tx, { phoneE164: phone }, settings);
+    const ids = [...new Set([...reach.follow, ...reach.study])];
     if (!ids.length) throw portalError('portal_no_access');
     if (linkStudentId !== null && !ids.includes(linkStudentId)) throw portalError('portal_link_invalid');
     const lang = ctx().lang;
@@ -257,7 +269,7 @@ export class PortalAuthService {
     const refresh = await rt.issue(identity.id, meta, newFamilyId(identity.tokenVersion));
     await enforceSessionCap(tx, identity.id, refresh.familyId, now);
     const accessToken = await this.tokens.sign(currentTenant().id, { identityId: identity.id, tokenVersion: identity.tokenVersion, familyId: refresh.familyId });
-    return { phone, response: { accessToken, expiresIn: PORTAL_LIMITS.accessTtlSec, me: portalMe(identity, ids.length) }, refresh };
+    return { phone, response: { accessToken, expiresIn: PORTAL_LIMITS.accessTtlSec, me: portalMe(identity, reach.follow.length) }, refresh };
   }
 
   private resolver(): PortalAccessResolver | null {

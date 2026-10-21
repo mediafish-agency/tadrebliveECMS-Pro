@@ -43,6 +43,22 @@ GET     /api/import/:jobId/errors.xlsx                        tenant -       -  
 POST    /api/import/:jobId/sheet                              tenant -       -    -     tenant
 POST    /api/import/:jobId/validate                           tenant -       -    -     tenant
 POST    /api/kiosk/check-in                                   tenant -       -    -     tenant
+GET     /api/learning/courses/:id/access                      tenant -       -    -     tenant
+PUT     /api/learning/courses/:id/access                      tenant -       -    -     tenant
+GET     /api/learning/courses/:id/analytics                   tenant -       -    -     tenant
+GET     /api/learning/courses/:id/learners                    tenant -       -    -     tenant
+GET     /api/learning/grants                                  tenant -       -    -     tenant
+POST    /api/learning/grants                                  tenant -       -    -     tenant
+DELETE  /api/learning/grants/:id                              tenant -       -    -     tenant
+GET     /api/learning/settings                                tenant -       -    -     tenant
+PUT     /api/learning/settings                                tenant -       -    -     tenant
+POST    /api/learning/settings/accept-notice                  tenant -       -    -     tenant
+GET     /api/learning/students/:id                            tenant -       -    -     tenant
+DELETE  /api/learning/students/:id/credential                 tenant -       -    -     tenant
+POST    /api/learning/students/:id/credential                 tenant -       -    -     tenant
+DELETE  /api/learning/students/:id/devices                    tenant -       -    -     tenant
+DELETE  /api/learning/students/:id/devices/:deviceId          tenant -       -    -     tenant
+GET     /api/learning/usage                                   tenant -       -    -     tenant
 GET     /api/lms/catalog                                      tenant -       -    -     tenant
 GET     /api/lms/mappings                                     tenant -       -    -     tenant
 PUT     /api/lms/mappings                                     tenant -       -    -     tenant
@@ -167,6 +183,7 @@ GET     /api/portal-admin/settings                            tenant -       -  
 PUT     /api/portal-admin/settings                            tenant -       -    -     tenant
 POST    /api/portal-admin/settings/accept-notice              tenant -       -    -     tenant
 GET     /api/portal-admin/students/:id                        tenant -       -    -     tenant
+POST    /api/portal/auth/code                                 tenant -       -    -     tenant  public
 GET     /api/portal/auth/config                               tenant -       -    -     tenant  public
 POST    /api/portal/auth/link                                 tenant -       -    -     tenant  public
 POST    /api/portal/auth/logout                               tenant -       -    -     tenant  public
@@ -175,14 +192,23 @@ POST    /api/portal/auth/refresh                              tenant -       -  
 POST    /api/portal/auth/request                              tenant -       -    -     tenant  public
 POST    /api/portal/auth/verify                               tenant -       -    -     tenant  public
 GET     /api/portal/children                                  tenant -       -    -     tenant
+GET     /api/portal/learn/me                                  tenant -       -    -     tenant
+POST    /api/portal/learn/notice                              tenant -       -    -     tenant
 GET     /api/portal/me                                        tenant -       -    -     tenant
 POST    /api/portal/me/notice                                 tenant -       -    -     tenant
+POST    /api/portal/me/pin                                    tenant -       -    -     tenant
 DELETE  /api/portal/sessions                                  tenant -       -    -     tenant
 GET     /api/portal/sessions                                  tenant -       -    -     tenant
 DELETE  /api/portal/sessions/:id                              tenant -       -    -     tenant
 GET     /api/portal/student/:id/attendance                    tenant -       -    -     tenant
 GET     /api/portal/student/:id/balance                       tenant -       -    -     tenant
 GET     /api/portal/student/:id/exams                         tenant -       -    -     tenant
+GET     /api/portal/student/:id/learn/courses                 tenant -       -    -     tenant
+GET     /api/portal/student/:id/learn/courses/:courseId       tenant -       -    -     tenant
+GET     /api/portal/student/:id/learn/lessons/:lessonId       tenant -       -    -     tenant
+GET     /api/portal/student/:id/learn/lessons/:lessonId/pdf   tenant -       -    -     tenant
+POST    /api/portal/student/:id/learn/lessons/:lessonId/progress  tenant -       -    -     tenant
+GET     /api/portal/student/:id/learn/summary                 tenant -       -    -     tenant
 GET     /api/portal/student/:id/lms                           tenant -       -    -     tenant
 GET     /api/portal/student/:id/marks                         tenant -       -    -     tenant
 GET     /api/portal/student/:id/overview                      tenant -       -    -     tenant

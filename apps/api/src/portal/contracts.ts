@@ -8,12 +8,13 @@
  *  - PortalSettingsRow = portal_settings (portal-state.ts loads it with the platform's availability).
  */
 import { UnauthorizedException } from '@nestjs/common';
-import type { PortalIdentityKind, PortalLinkKind } from '@ecms/shared';
-import type { portalSettings } from '../db/tenant.schema.js';
+import type { PortalIdentityKind, PortalLink, PortalLinkKind } from '@ecms/shared';
+import type { lrnSettings, portalSettings } from '../db/tenant.schema.js';
 import type { TenantConn } from '../db/types.js';
 import { ctx } from '../core/tenancy/tenant-context.js';
 
 export type PortalSettingsRow = typeof portalSettings.$inferSelect;
+type LrnSettingsRow = typeof lrnSettings.$inferSelect;
 
 /** The signed-in phone of a portal request (PortalAuthGuard). */
 export interface PortalPrincipal {
@@ -58,7 +59,19 @@ export interface PortalPrincipal {
 export interface PortalAccessResolver {
   studentIdsFor(conn: TenantConn, phoneE164: string, settings: PortalSettingsRow): Promise<number[]>;
   linksFor(conn: TenantConn, phoneE164: string, settings: PortalSettingsRow): Promise<{ studentId: number; via: PortalLinkKind }[]>;
+  /**
+   * Phase 9 (L-A2): BOTH scopes of an identity — a phone or a center-issued code — as PortalLink {studentId, via,
+   * follow, study} (@ecms/shared portal.ts PortalLinkScopes: the §3.3 table). `learning` = the center's lrn_settings
+   * while «التعلّم» is OPEN for it, else null: then `study` is false everywhere, a code identity reaches nobody, and the
+   * follow scope is exactly linksFor's. Optional: a resolver without it (a test's stand-in) gives the follow scope only.
+   */
+  scopesFor?(conn: TenantConn, who: PortalWho, settings: PortalSettingsRow, learning: PortalStudySettings | null): Promise<PortalLink[]>;
 }
+
+/** Phase 9 (L-A2): who an identity is, for PortalAccessResolver.scopesFor. */
+export type PortalWho = { kind: 'phone'; phoneE164: string } | { kind: 'code'; studentId: number };
+/** Phase 9 (L-A2): what of lrn_settings the study scope reads. */
+export type PortalStudySettings = Pick<LrnSettingsRow, 'studentSignIn' | 'guardiansCanStudy' | 'allowedStatuses'>;
 export const PORTAL_ACCESS_RESOLVER = Symbol('PORTAL_ACCESS_RESOLVER');
 
 /**
