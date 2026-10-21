@@ -100,7 +100,9 @@ in P1 and stay true in P2: P2 needs no new version unless it changes a period or
   impossible. Never promise more.
 - **«Can a student share their account?»** With protected video (P2): one playback at a time and a device limit make it
   impractical. In P1 the student's PIN is personal; the center can disable it at any time.
-- **«Who sees my child's answers?»** The child, their guardians, the course's teacher and the center's management.
+- **«Who sees my child's answers?»** The child, the course's teacher and the center's management. Guardians see the
+  scores (as the quiz's review mode allows), and the answers only when the center lets guardians open lessons («يستطيع
+  ولي الأمر فتح الدروس»).
 - **«How long is it kept?»** Progress, answers and results 3 years after the last activity in «التعلّم» (R42); viewing
   records (P2) 90 days (R40), protection records 180 days (R41).
 - **«Can I delete my child's learning data?»** Ask the center: it is the controller and the learner's records are its

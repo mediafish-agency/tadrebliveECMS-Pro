@@ -33,8 +33,8 @@ export const LEARNING_PRIVACY_NOTICE: PortalNotice = {
   title: { ar: 'إشعار خصوصية التعلّم', en: 'Learning privacy notice' },
   body: [
     {
-      ar: 'يتيح قسم «التعلّم» في بوابة {{center}} دروس المقررات والاختبارات الإلكترونية. ولمتابعة الدراسة يحفظ تقدّم الطالب في كل درس (آخر موضع وصل إليه، والأجزاء التي شاهدها أو قرأها، وإتمام الدرس)، وإجاباته في الاختبارات الإلكترونية ودرجاته فيها ووقت كل محاولة.',
-      en: 'The «Learning» area of {{center}}’s portal offers course lessons and online quizzes. To follow the student’s studies it keeps their progress in each lesson (where they stopped, the parts they watched or read, and whether the lesson is complete), and their answers in online quizzes, their scores and the time of each attempt.',
+      ar: 'يتيح قسم «التعلّم» في بوابة {{center}} دروس المقررات والاختبارات الإلكترونية. ولمتابعة الدراسة يحفظ تقدّم الطالب في كل درس (آخر موضع وصل إليه، والأجزاء التي شاهدها من الفيديو، وإتمام الدرس)، وإجاباته في الاختبارات الإلكترونية ودرجاته فيها ووقت كل محاولة.',
+      en: 'The «Learning» area of {{center}}’s portal offers course lessons and online quizzes. To follow the student’s studies it keeps their progress in each lesson (where they stopped, the parts of a video they watched, and whether the lesson is complete), and their answers in online quizzes, their scores and the time of each attempt.',
     },
     {
       ar: 'يرى الطالب تقدّمه ونتائجه، ويطّلع ولي الأمر على تقدّم أبنائه ونتائجهم، ويطّلع مدرس المقرر على تقدّم طلاب مقرراته ونتائجهم، وكذلك إدارة المركز.',
@@ -86,8 +86,8 @@ export const LEARNING_PROCESSOR_NOTICE: PortalNotice = {
       en: 'The center confirms that it has a lawful basis to process its students’ online-learning data and to show their progress and results to their guardians, that a student under 18 signs in themselves only with their guardian’s knowledge, and that the student code and PIN are handed to the student or their guardian and to no one else.',
     },
     {
-      ar: 'يطّلع المدرسون على طلاب مقرراتهم ونتائجهم فقط، ويطّلع على كل المقررات من يملك صلاحية «إدارة التعلّم»، ويرى ولي الأمر تقدّم أبنائه ونتائجهم.',
-      en: 'Teachers see only the students of their own courses and their results; staff with the «Manage learning» permission see every course; guardians see their children’s progress and results.',
+      ar: 'يطّلع المدرسون على طلاب مقرراتهم ونتائجهم فقط، ويطّلع على كل المقررات وطلابها ونتائجهم من يملك صلاحية «إدارة التعلّم»، وكذلك من يملك صلاحية «إعداد المقررات والاختبارات الإلكترونية» أو «تصحيح الاختبارات الإلكترونية» من غير المدرسين، ويرى ولي الأمر تقدّم أبنائه ونتائجهم.',
+      en: 'Teachers see only the students of their own courses and their results; staff with the «Manage learning» permission, and staff who are not teachers with the «Author courses and online quizzes» or «Grade online quizzes» permission, see every course, its students and their results; guardians see their children’s progress and results.',
     },
     {
       ar: 'تُحفظ ملفات الدروس (ملفات PDF والصور، والفيديو المحمي عند استخدامه) لدى خدمة DigitalOcean Spaces وشبكة توزيع المحتوى التابعة لها، وقد تكون خوادمهما خارج مصر. وتُعرض دروس YouTube من YouTube (Google) عند ضغط المتعلم على زر التشغيل فقط.',

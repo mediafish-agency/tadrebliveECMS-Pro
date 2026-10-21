@@ -35,7 +35,7 @@
     "slipsMissing": "Students without a visible PIN: {{n}}. A PIN shows only when it is issued.",
     "slipsIssue": "Issue new PINs for them",
     "slipsIssueTitle": "Issue new PINs?",
-    "slipsIssueMessage": "These students’ current PINs ({{n}}) stop working and they are signed out of their devices.",
+    "slipsIssueMessage": "These students’ current PINs ({{n}}) stop working and they are signed out of the devices where they signed in with their code.",
     "slipHow": "Open the center’s portal and choose «Sign in with the student code», or scan the code:",
     "quizToolbar": "Quiz print tools",
     "quizTitle": "Print the quiz",
@@ -200,7 +200,7 @@
     "checks": {
       "no_published_lesson": "The course needs at least one published lesson.",
       "content_invalid": "A lesson has content that is not valid.",
-      "media_not_ready": "A video lesson’s file is not ready yet.",
+      "media_not_ready": "A lesson’s file is not ready yet.",
       "quiz_not_published": "A lesson’s quiz is not published yet.",
       "public_needs_slug": "A public course needs a website address.",
       "public_needs_summary": "A public course needs a short summary."
@@ -246,7 +246,7 @@
     "pdfDrop": "Drag a PDF here or click to choose",
     "pdfHint": "One PDF file up to 50 MB",
     "allowDownload": "Allow download",
-    "allowDownloadHint": "The student may download the file, not only view it.",
+    "allowDownloadHint": "The student gets a «Download the file» button instead of «Open the file». A file can always be saved once opened.",
     "quizPick": "This lesson’s online quiz",
     "noQuizzes": "There are no quizzes in this course yet.",
     "newQuiz": "New quiz",
@@ -254,7 +254,7 @@
     "release": "Availability",
     "duration": "Duration (minutes)",
     "freePreview": "Free preview",
-    "freePreviewHint": "Everyone can see it without access; it shows on the center’s website for a public course.",
+    "freePreviewHint": "The center’s students open it in the portal without access to the course, unless the course is «Hidden»; it shows on the center’s website for a «Public» course (two previews a course at most).",
     "updated": "Last changed"
   },
   "loadFailed": "The data could not be loaded. Try again.",
@@ -340,7 +340,7 @@
     "saved": "The access rules are saved. Students with access: {{n}}",
     "unsaved": "There are unsaved rules",
     "add": "Add rule",
-    "empty": "No access rules yet, so no one sees the course except through manual access.",
+    "empty": "No access rules yet, so no one studies the course except through manual access, apart from its free previews.",
     "kind": "Rule type",
     "unit": "What the rule opens",
     "wholeCourse": "The whole course",
@@ -449,7 +449,7 @@
     "resultsToExams": "Record online quiz results in «Exams»",
     "resultsToExamsHint": "For quizzes linked to the groups’ exams.",
     "completionPct": "Lesson completion share",
-    "completionPctHint": "A lesson counts as complete once the student watched or read this share of it (50–100).",
+    "completionPctHint": "A YouTube lesson counts as complete once the student watched this share of its set duration, or when the video ends (50–100); the student completes a text or PDF lesson with «Done».",
     "saved": "The learning settings are saved"
   },
   "bank": {
