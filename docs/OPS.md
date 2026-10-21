@@ -975,11 +975,11 @@ and a PUT's temp file (`<name>.<hex>.tmp`). The lesson and question images are n
 |---|---|---|
 | `offsite: learning: none (<folder> holds no file); skipped` | no folder, or no file in it, and no copy on the remote: the normal state (nothing uploaded yet, or the files live in the learning bucket) | 0 |
 | `offsite ok learning` | mirrored | 0 |
-| `WARN: offsite: learning: <folder> holds no file but learning/current holds a copy; learning skipped (the copy is kept as it is)` | the folder had files and lists none (gone, or the API's `DATA_DIR` / `PRIVATE_MEDIA_DIR` changed): never followed | 1 |
+| `offsite: learning: <folder> holds no file; learning skipped, learning/current keeps its copy (nothing deleted)` | the folder had files and lists none — normal when a center's last PDF was deleted and purged (R44, 7 days); otherwise the folder is gone or the API's `DATA_DIR` / `PRIVATE_MEDIA_DIR` changed: never followed, so the copy can never be emptied by a lost folder | 0 |
 | `WARN: offsite: syncing <folder> failed (more than OFFSITE_MAX_DELETE=… deletions stop it)` | a mass delete, or rclone failed: nothing more deleted from the copy | 1 |
 | `WARN: offsite: learning: <folder> is not an absolute path (DATA_DIR, PRIVATE_MEDIA_DIR); learning skipped` | `api.env` names a relative root | 1 |
 
-After the WARN «holds no file»: check the disk (`ls -la /var/lib/ecms/private-media/learning`, `grep -E
+After «holds no file» while a copy exists (not a failure; check it when unexpected): check the disk (`ls -la /var/lib/ecms/private-media/learning`, `grep -E
 '^(DATA_DIR|PRIVATE_MEDIA_DIR)=' /etc/ecms/api.env`) and restore (below). If the files really are gone (every PDF
 deleted, or the pilot moved to the learning bucket), move the copy once into that night's changes, where it ages out
 with them: `rclone --config /etc/ecms/rclone.conf move ecms-offsite:learning/current ecms-offsite:learning/changed/<YYYY-MM-DD>`

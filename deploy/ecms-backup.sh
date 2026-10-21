@@ -21,7 +21,7 @@
 #                            way, uploads in progress left out (the newest OFFSITE_DAILY_KEEP nights kept)
 # The mirror never follows a FILES_DIR without a file, nor one that should be a mounted volume (FILES_VOLUME=1) and
 # is not, nor media that list nothing, nor a learning folder without a file (none at all is the normal state: `learning:
-# none`; none while learning/current holds a copy: WARN, exit 1, the copy kept); one night moves at most
+# none`; none while learning/current holds a copy: skipped, the copy kept, exit 0); one night moves at most
 # OFFSITE_MAX_DELETE files (default 1000) out of files/current (and as many out of media/current, and out of
 # learning/current), else that sync stops (exit 1). The media are read from their bucket,
 # or from their folder only (`<prefix>`, MEDIA_S3_PREFIX) — never anything else of it: when the media live in a folder
@@ -189,14 +189,15 @@ else
   fi
   # the learning files on the disk (Phase 9, the learning bucket not set up): mirrored like FILES_DIR. No folder, or no
   # file in it, is the normal state (nothing uploaded yet, or the files live in the learning bucket); it becomes a guard
-  # once learning/current holds a copy: never followed (the copy kept), WARN, exit 1. Uploads in progress stay out of
+  # once learning/current holds a copy: never followed (the copy kept; exit 0 — a center's last PDF deleted and purged
+  # is normal). Uploads in progress stay out of
   # it (learn-store.ts): a multipart upload's parts in .mpu/<upload id>/, a PUT's <name>.<hex>.tmp (no key ends in .tmp)
   LEARN_SKIP=(--exclude '/.mpu/**' --exclude '*.tmp')
   if [[ $LEARN_DIR != /* ]]; then
     log "WARN: offsite: learning: $LEARN_DIR is not an absolute path (DATA_DIR, PRIVATE_MEDIA_DIR); learning skipped"; FAIL=1
   elif [ ! -d "$LEARN_DIR" ] || [ -z "$(find "$LEARN_DIR" -path "$LEARN_DIR/.mpu" -prune -o -type f ! -name '*.tmp' -print -quit)" ]; then
     if [ -n "$(rcl lsf -R --files-only "${R}learning/current" 2>/dev/null | head -n 1)" ]; then
-      log "WARN: offsite: learning: $LEARN_DIR holds no file but learning/current holds a copy; learning skipped (the copy is kept as it is)"; FAIL=1
+      log "offsite: learning: $LEARN_DIR holds no file; learning skipped, learning/current keeps its copy (nothing deleted)"
     else
       log "offsite: learning: none ($LEARN_DIR holds no file); skipped"
     fi

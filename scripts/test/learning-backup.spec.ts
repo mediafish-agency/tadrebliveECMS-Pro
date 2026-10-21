@@ -6,7 +6,7 @@
  * none`, exit 0, nothing synced; files there → `rclone sync` into the encrypted remote's learning/current with the
  * night's changes in learning/changed/<day> (kept OFFSITE_DAILY_KEEP nights, as files/), uploads in progress left out
  * (`.mpu/<upload id>/`, `<name>.<hex>.tmp`), the OFFSITE_MAX_DELETE guard; a folder that lists no file while
- * learning/current holds a copy is never followed (WARN, exit 1, the copy kept); a relative root is refused.
+ * learning/current holds a copy is never followed (the copy kept, exit 0); a relative root is refused.
  * With a real rclone (RCLONE_BIN, the pinned one in .tmp/rclone-bin/ or `rclone` on PATH) and a local crypt remote:
  * the mirror encrypted and without the uploads in progress, a deleted PDF kept in learning/changed/<day>, a mass delete
  * stopped, a lost folder never followed, and OPS.md's restore (`rclone copy` back) byte for byte.
@@ -162,7 +162,7 @@ describe('deploy/ecms-backup.sh: the learning files on the disk (Phase 9, <priva
     expect(stopped.out).toContain('[ecms-backup] offsite ok db/daily/'); // the dumps still go
   });
 
-  it('a folder that lists no file while learning/current holds a copy is never followed: WARN, exit 1, the copy kept', () => {
+  it('a folder that lists no file while learning/current holds a copy is never followed: the copy kept, exit 0', () => {
     const cases: [string, ((learning: string) => void) | undefined][] = [
       ['the folder gone', undefined],
       ['empty directories only', (l) => mkdirSync(join(l, 'doc/t7/12'), { recursive: true })],
@@ -170,8 +170,9 @@ describe('deploy/ecms-backup.sh: the learning files on the disk (Phase 9, <priva
     ];
     for (const [what, setup] of cases) {
       const r = run({ FAKE_LEARN_COPY: PDF }, setup);
-      expect(r.status, `${what}\n${r.out}`).toBe(1);
-      expect(r.out, what).toContain(`[ecms-backup] WARN: offsite: learning: ${r.learning} holds no file but learning/current holds a copy; learning skipped (the copy is kept as it is)`);
+      expect(r.status, `${what}\n${r.out}`).toBe(0);
+      expect(r.out, what).toContain(`[ecms-backup] offsite: learning: ${r.learning} holds no file; learning skipped, learning/current keeps its copy (nothing deleted)`);
+      expect(r.out, what).not.toContain('WARN');
       expect(r.out, what).not.toContain('learning: none');
       expect(r.calls.filter((c) => c.includes('learning/')), what).toEqual(['lsf -R --files-only ecms-offsite:learning/current']);
       expect(r.out, what).toContain('[ecms-backup] offsite ok db/daily/');
@@ -271,8 +272,8 @@ describe.skipIf(!RCLONE)('deploy/ecms-backup.sh: the learning files with a real 
       rmSync(learning, { recursive: true });
       inProgress(learning);
       const lost = backup();
-      expect(lost.status).toBe(1);
-      expect(lost.stdout).toContain(`[ecms-backup] WARN: offsite: learning: ${learning} holds no file but learning/current holds a copy; learning skipped (the copy is kept as it is)`);
+      expect(lost.status).toBe(0);
+      expect(lost.stdout).toContain(`[ecms-backup] offsite: learning: ${learning} holds no file; learning skipped, learning/current keeps its copy (nothing deleted)`);
       expect(ls('learning/current')).toEqual(before);
 
       // a fresh remote and no folder yet (the pilot before its first upload): `learning: none`, nothing written for it
