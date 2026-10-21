@@ -6775,3 +6775,45 @@ iPhone; Keychain `afterFirstUnlockThisDeviceOnly` and a backup / restore carryin
 continuous camera scan of printed QR and Code128 cards (Android + iPhone); a low-end Android at minSdk 24 and an
 Android 13 / 14 mid-range; biometric, local notifications and keep-awake on iOS; **`cap sync` with the monorepo's
 hoisted node_modules** (the spike had its own; M1 verifies it first).
+
+## Phase 8 — C (`packages/client`, `@ecms/client`; branch `p8-web` 6453b8c + 6d1b22e)
+A pure move (plan §3) by **`scripts/codemod-client-imports.mjs`** (kept: a later move adds a `MOVES` row): `git mv`, then
+only module specifiers change. Specs move with their module unless they also test web files.
+- **Layout** — `packages/client/src/<area>/<file>.ts`, imported as **`@ecms/client/<area>/<file>`** (no barrel):
+  `pos/` scan-router, beep, wake-lock, kiosk.state, pos-api, pos.state + **terminal-settings, unconfirmed-payment**
+  (pos.state imports them); `payments/` collect-submission, fifo, payment-mismatch; `attendance/` attendance-api,
+  attendance-sheet.state, session-phase; `portal/` portal-api, -errors, -data, -config, -link + **portal-link-early**
+  (portal-link re-exports it; the web's startup imports it), portal-format, portal-home.store; `chat/` chat-api,
+  chat.model; `notifications/` sse, notification-text, nav-badges; `i18n/` i18n.service, ltr-number, transloco-loader;
+  `format/time12`; `http/access-402`. Specs left in the web (they test web files too): portal-format, portal-home.store,
+  chat.model, time12. `packages/client/styles/_tokens.base.scss` (mixins `raw()`, `status()`, `status-dark()`; Sass
+  variables for the brand and the surfaces) — the web's `styles/_tokens.scss` `@forward`s it (its CSS byte-identical).
+- **Compiling** — the web maps `@ecms/client/*` → `../../packages/client/src/*` (`apps/web/tsconfig.json` `paths`) and adds
+  the sources to `tsconfig.app.json` / `tsconfig.spec.json` `include`: the application builder compiles path-mapped
+  sources outside the project root (no ng-packagr). `packages/client/tsconfig.json` type-checks the package alone; the
+  root vitest runs `packages/client/src/**/*.spec.ts`; `boundary.spec.ts` keeps it to `@ecms/shared`, `@angular/core`,
+  `@angular/common/http`, `@angular/cdk/bidi`, `@jsverse/transloco`, `rxjs` (specs: + vitest, `@angular/compiler`, `node:*`)
+  and its portal modules to `portal/`, `i18n/`, `format/`.
+- **Ports** (abstract classes): `auth/staff-session.port.ts` **`StaffSessionPort`** {user, accessToken, can(), refreshOnce(),
+  expire()} — web: `{provide: StaffSessionPort, useExisting: AuthService}` in app.config.ts (AuthService implements it);
+  `portal/portal-session.port.ts` **`PortalSessionPort`** {state, me, epoch, accessToken(), refresh(), end()} with
+  `PortalSessionState`, `PortalEndReason`, `NoPortalSession`, `X_ECMS`, `endReason()` (moved out of the web's
+  portal-session.ts) — PortalApi and PortalData inject it; the web's cookie `PortalSession` implements it;
+  `pos/wake-lock.port.ts` **`WakeLockPort`** (web: ScreenWakeLock) and `pos/feedback.port.ts` **`FeedbackPort`** (web:
+  Beeper) — the web's pages construct them directly, the app provides its own.
+- **Deviation (accepted by the lead):** the web binds `PortalSessionPort` on the portal's lazy route, not in app.config —
+  `features/portal/portal.routes.ts` `providers: [{provide: PortalSessionPort, useExisting: PortalSession}, PortalApi,
+  PortalData]` (the two services stay `providedIn: 'root'`, so the app binds the port at its root and needs nothing
+  else): app.config importing PortalSession would break portal-boundary.spec and put the portal into the initial bundle.
+  `portal-harness.testing.ts` binds it too.
+- **Hunks outside C's files:** `features/portal/portal.routes.ts` (the providers), `features/portal/portal-session.ts`
+  (implements the port; its moved declarations), `features/portal/portal-harness.testing.ts` (one provider),
+  `core/auth/auth.service.ts` (`implements StaffSessionPort`), `scripts/test/no-odoo-strings.spec.ts` (+
+  `packages/client/src`, authorized by the lead); import lines only in `learn/learn-api.ts`, `portal-session.spec.ts`,
+  `portal-preload.spec.ts` (+ the early module's path it reads).
+- **Gates (2026-10-21):** ngc (web app) 0 errors; tsconfig.spec the known 17 (4 now under packages/client); web + client
+  vitest 161 files, 1,718 passed, 5 skipped; arabic-lint, no-odoo, shared 602 passed; production build initial
+  **999.95 kB** raw / 245.32 kB transfer (p8-0: 999.68 / 244.69 — esbuild splits one initial chunk in two since the
+  portal route imports its services), styles CSS byte-identical; `LRN_BUNDLE_STATS` learning-bundle 9 / 9; e2e (ng serve,
+  the stack's API, `E2E_CONSOLE_HOST=off`): full, pos, kiosk, receipt, marks 5 / 5, chat, notifications, portal 17
+  passed / 1 skipped.
