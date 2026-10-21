@@ -152,7 +152,7 @@ export const platformSecrets = pgTable('platform_secrets', {
   kid: text(),
   updatedAt: ts().notNull().defaultNow(),
   updatedBy: integer(),
-}, (t) => [check('platform_secrets_key_chk', sql`${t.key} in ('odoo.secret','odoo.callback_secret','ga4.api_secret','meta.capi_token','tiktok.events_token')`)]);
+}, (t) => [check('platform_secrets_key_chk', sql`${t.key} in ('odoo.secret','odoo.callback_secret','ga4.api_secret','meta.capi_token','tiktok.events_token','fcm.service_account')`)]);
 
 /* ------------------------------------------------------------------ plans, prices, subscriptions */
 
@@ -318,14 +318,17 @@ export const otpChallenges = pgTable('otp_challenges', {
   createdAt: ts().notNull().defaultNow(),
   /** Phase 5 (0008): who delivered the code — the central Odoo number, or the center's own WhatsApp Business number (M2) */
   route: text().$type<'central' | 'center'>().notNull().default('central'),
+  /** Phase 8 (0016): an app request's X-ECMS-Device HMAC (the per-device limits of §2.11, P8-A2); null for the web */
+  deviceHash: text(),
 }, (t) => [
-  // platform 0014: + password_reset («نسيت كلمة المرور؟» of a center owner)
-  check('otp_challenges_purpose_chk', sql`${t.purpose} in ('signup','find_center','portal_login','password_reset')`),
+  // platform 0014: + password_reset («نسيت كلمة المرور؟» of a center owner); 0016: + app_find_center (the app's «نسيت عنوان المركز؟»)
+  check('otp_challenges_purpose_chk', sql`${t.purpose} in ('signup','find_center','portal_login','password_reset','app_find_center')`),
   check('otp_challenges_route_chk', sql`${t.route} in ('central','center')`),
   check('otp_challenges_channel_chk', sql`${t.channel} is null or ${t.channel} in ('sms','whatsapp')`),
   index('otp_challenges_phone_idx').on(t.phoneHash, sql`${t.createdAt} desc`),
   index('otp_challenges_ip_idx').on(t.ipHash, sql`${t.createdAt} desc`),
   index('otp_challenges_purpose_idx').on(t.purpose, t.createdAt),
+  index('otp_challenges_device_idx').on(t.deviceHash, sql`${t.createdAt} desc`).where(sql`${t.deviceHash} is not null`),
 ]);
 
 /** Single-use signup → center handoffs (120 s; the jti stored hashed). */
@@ -1090,3 +1093,22 @@ export const learningUsageDaily = pgTable('learning_usage_daily', {
   uploadedBytes: bigint({ mode: 'number' }).notNull().default(0),
   transcodeSeconds: integer().notNull().default(0),
 }, (t) => [primaryKey({ columns: [t.tenantId, t.day] }), index('learning_usage_daily_day_idx').on(t.day)]);
+
+/* ------------------------------------------------------------------ «ECMS Pro» app (Phase 8, 0016_mobile_apps) */
+/*
+ * docs/PHASE8-APPS-PLAN.md §2.8 (contracts @ecms/shared mobile.ts, p8-0; the optional WP P8-A5). The phone directory of
+ * «نسيت عنوان المركز؟»: which centers know a phone, and as what — keyed by the platform's keyed phoneHash() HMAC, never a
+ * raw phone. CREATED NOW, FILLED ONLY when the platform setting `apps.directory` is on (a nightly diff job; OFF until the
+ * DPIA update and the owner's and the lawyer's yes). It only SUGGESTS: each center's own sign-in decides. ecms_site_ro
+ * reads none of it (a guarded REVOKE in the migration).
+ */
+export const appDirectory = pgTable('app_directory', {
+  phoneHash: text().notNull(),
+  tenantId: integer().notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+  kind: text().$type<'owner' | 'staff' | 'guardian' | 'student'>().notNull(),
+  refreshedAt: ts().notNull().defaultNow(),
+}, (t) => [
+  primaryKey({ columns: [t.phoneHash, t.tenantId, t.kind] }),
+  index('app_directory_tenant_idx').on(t.tenantId),
+  check('app_directory_kind_chk', sql`${t.kind} in ('owner','staff','guardian','student')`),
+]);
