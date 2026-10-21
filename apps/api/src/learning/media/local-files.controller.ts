@@ -4,18 +4,22 @@
  * token is refused (404). @Public() on center hosts: the TOKEN is the credential (an HMAC over center, key, method,
  * expiry, byte cap, type; constant-time check), exactly like a presigned URL — so the browser's upload carries no bearer
  * and a learner's PDF link opens in a new tab. Refused (404 learn_not_found, the same answer for every case): a bad or
- * expired token, another method, another center's host, a key not of that center. A PUT is streamed to disk and cut at
- * the token's byte cap (413 learn_upload_too_large); a GET streams the file with the token's type and disposition,
+ * expired token, another method, another center's host, a key not of that center — and (O1, p9-fix) a PUT that no
+ * upload in progress holds: its file (a single PUT's staging key `up/<key>` stands for `<key>`; a part's key is the
+ * file's) must be an `uploading` row of this center, not expired, so a PUT after the completion, the abort or the 24 h
+ * is refused, never a rewrite of a checked file. A PUT is streamed to disk and cut at the token's byte cap (the
+ * declared size; a part's planned size) (413 learn_upload_too_large); a GET streams the file with the token's type and disposition,
  * `Cache-Control: private, no-store`, nosniff, CORP same-origin. Never a JSON body parse: the bytes are the file.
  * Caddy caps `/api/*` bodies at 12 MB (deploy/caddy/api.caddy): a bigger PDF needs the learning bucket (or L-X's
  * `request_body` widening for this path).
  */
 import { Controller, Get, HttpCode, Param, Put, Req, Res } from '@nestjs/common';
+import { sql } from 'drizzle-orm';
 import type { Request, Response } from 'express';
 import { Public } from '../../auth/decorators.js';
-import { learnKeyTenant, learnStore, LocalLearnStore, verifyLocalToken, type LocalFileToken } from '../../core/storage/learn-store.js';
+import { learnKeyTenant, learnStore, LocalLearnStore, stagedTarget, verifyLocalToken, type LocalFileToken } from '../../core/storage/learn-store.js';
 import { LRN_UPLOAD_LIMITS } from '@ecms/shared';
-import { currentTenant } from '../../core/tenancy/tenant-context.js';
+import { currentTenant, tdb } from '../../core/tenancy/tenant-context.js';
 import { learnError } from '../learning-http.js';
 
 const notFound = () => learnError('learn_not_found');
@@ -28,6 +32,15 @@ function claims(token: string, method: 'GET' | 'PUT'): { t: LocalFileToken; stor
   return { t, store };
 }
 
+/** O1: is an upload of this center still in progress for the file this PUT token writes (its staging key or a part)? */
+async function uploadInProgress(t: LocalFileToken): Promise<boolean> {
+  const file = t.u === undefined ? (stagedTarget(t.k) ?? t.k) : t.k;
+  const r = await tdb().execute(sql`
+    select 1 from lrn_media where src_key = ${file} and status = 'uploading' and deleted_at is null
+      and (upload_expires_at is null or upload_expires_at > now()) limit 1`);
+  return r.rows.length > 0;
+}
+
 @Controller('api/public/learn-files')
 export class LearnLocalFilesController {
   @Put(':token')
@@ -35,9 +48,10 @@ export class LearnLocalFilesController {
   @HttpCode(200)
   async put(@Param('token') token: string, @Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<void> {
     const { t, store } = claims(token, 'PUT');
+    if (!(await uploadInProgress(t))) throw notFound();
     const type = String(req.headers['content-type'] ?? '').split(';')[0]!.trim().toLowerCase();
     if (t.c && type !== t.c) throw learnError('learn_file_invalid');
-    const cap = t.u !== undefined ? LRN_UPLOAD_LIMITS.partBytes : (t.b ?? LRN_UPLOAD_LIMITS.singlePutMaxBytes);
+    const cap = t.b ?? (t.u !== undefined ? LRN_UPLOAD_LIMITS.partBytes : LRN_UPLOAD_LIMITS.singlePutMaxBytes);
     const declared = Number(req.headers['content-length'] ?? NaN);
     if (Number.isFinite(declared) && declared > cap) throw learnError('learn_upload_too_large', { limit: cap });
     const r = await store.writeFromStream(t, req, cap);

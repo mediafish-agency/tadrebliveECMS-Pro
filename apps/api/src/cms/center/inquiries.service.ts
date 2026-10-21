@@ -34,7 +34,7 @@ import { Injectable } from '@nestjs/common';
 import { eq, sql } from 'drizzle-orm';
 import { SITE_INQUIRY_LIMITS, type SiteInquiryKind, type SiteInquiryStudentPrefill } from '@ecms/shared';
 import { checkFormToken, honeypotFilled } from '../../commerce/common/form-guard.js';
-import { ipHash } from '../../commerce/common/keys.js';
+import { ipHash, limitAddress } from '../../commerce/common/keys.js';
 import { currentTenant, pconn, queueAfterCommit, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
 import { sitePublications } from '../../db/platform.schema.js';
 import type { TenantConn } from '../../db/types.js';
@@ -67,22 +67,8 @@ export const CENTER_HOURLY_CAP = 60;
  */
 export const CENTER_HOURLY_STORE_CAP = 300;
 
-/**
- * The address the per-address limit counts: an IPv4 address as it is, an IPv6 one by its /64 (one subscriber's block:
- * a client rotating addresses inside it is still one client). null without an address.
- */
-export function limitAddress(ip: string | null | undefined): string | null {
-  if (!ip) return null;
-  const raw = ip.trim().replace(/%.*$/, '');
-  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(raw);
-  if (mapped) return mapped[1]!;
-  if (!raw.includes(':')) return raw;
-  const [head, tail] = raw.split('::') as [string, string | undefined];
-  const h = head ? head.split(':') : [];
-  const t = tail === undefined ? [] : tail ? tail.split(':') : [];
-  const groups = tail === undefined ? h : [...h, ...Array<string>(Math.max(0, 8 - h.length - t.length)).fill('0'), ...t];
-  return `${groups.slice(0, 4).map((g) => (parseInt(g || '0', 16) || 0).toString(16)).join(':')}::/64`;
-}
+/** The address the per-address limit counts (an IPv6 address by its /64): commerce/common/keys.ts, shared with the portal's limits (O2). */
+export { limitAddress };
 
 /** Whether the center's public site is live (platform `site_publications.published`). */
 async function sitePublished(tenantId: number): Promise<boolean> {

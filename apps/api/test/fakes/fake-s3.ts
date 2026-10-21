@@ -43,6 +43,14 @@
  *    InvalidPartOrder, EntityTooSmall below `minPartBytes` (5 MiB, settable) for every part but the last, NoSuchUpload);
  *    DELETE `<key>?uploadId=` → abort. Fault op `multipart`;
  *  - RANGES: GET with `Range: bytes=a-b` / `bytes=a-` → 206 + Content-Range (416 InvalidRange past the end).
+ * O1 (p9-fix, additive):
+ *  - COPY: PUT `<key>` with `x-amz-copy-source: /<bucket>/<key>` (URL-encoded) → CopyObjectResult (the source's bytes,
+ *    md5 and content type — `x-amz-metadata-directive: REPLACE` takes the request's Content-Type —, the request's
+ *    x-amz-acl, private by default); a missing source → 404 NoSuchKey, another bucket → 404 NoSuchBucket. Fault op `copy`;
+ *  - a presigned request's SIGNED headers are compared with what it carries (content-length and content-type included,
+ *    as the bucket does): a PUT of another size than its URL signed is 403 SignatureDoesNotMatch (nothing above changed:
+ *    verifyPresigned always read every signed header from the request);
+ *  - an UploadPart / ListParts / Complete on an upload that was completed or aborted is 404 NoSuchUpload (as above).
  */
 import { createHash, createHmac } from 'node:crypto';
 import { createServer } from 'node:http';
@@ -65,7 +73,7 @@ export interface FakeS3Object {
   lastModified: Date;
 }
 
-export type FakeS3Op = 'put' | 'get' | 'head' | 'delete' | 'list' | 'cdn' | 'multipart';
+export type FakeS3Op = 'put' | 'get' | 'head' | 'delete' | 'list' | 'cdn' | 'multipart' | 'copy';
 
 /** A multipart upload in progress (Phase 9). */
 export interface FakeS3Upload {
@@ -339,7 +347,8 @@ async function handleS3(fake: FakeS3, req: IncomingMessage, res: ServerResponse)
   const body = await readBody(req);
   // Phase 9: a multipart call is recognized by its query (`uploads` / `uploadId`) on a key
   const multipart = !!key && (url.searchParams.has('uploads') || url.searchParams.has('uploadId')) && method !== 'HEAD';
-  const op: FakeS3Op = multipart ? 'multipart'
+  const copySource = method === 'PUT' && typeof req.headers['x-amz-copy-source'] === 'string' ? req.headers['x-amz-copy-source'] : null;
+  const op: FakeS3Op = multipart ? 'multipart' : copySource !== null && key ? 'copy'
     : method === 'PUT' ? 'put' : method === 'DELETE' ? 'delete' : method === 'HEAD' ? 'head' : !key ? 'list' : 'get';
   const presigned = url.searchParams.has('X-Amz-Signature');
   const signed = typeof req.headers['authorization'] === 'string' || presigned;
@@ -390,6 +399,35 @@ async function handleS3(fake: FakeS3, req: IncomingMessage, res: ServerResponse)
     return void res.end();
   }
   if (op === 'multipart') return handleMultipart(fake, req, res, method, bucket, key, url, body, record);
+  if (op === 'copy') {
+    if (await faulted(fake, 'copy', res)) return record(0);
+    let source = copySource!;
+    try {
+      source = decodeURIComponent(source);
+    } catch {
+      /* as received */
+    }
+    const [srcBucket, ...srcRest] = source.replace(/^\/+/, '').split('/');
+    if (srcBucket !== fake.env.bucket) {
+      record(404);
+      return s3Error(res, 'NoSuchBucket');
+    }
+    const from = fake.objects.get(srcRest.join('/'));
+    if (!from) {
+      record(404);
+      return s3Error(res, 'NoSuchKey');
+    }
+    const replace = String(req.headers['x-amz-metadata-directive'] ?? 'COPY').toUpperCase() === 'REPLACE';
+    const at = new Date(fake.now());
+    fake.objects.set(key, {
+      key, acl: req.headers['x-amz-acl'] === 'public-read' ? 'public-read' : 'private', bytes: Buffer.from(from.bytes), md5: from.md5,
+      contentType: replace ? String(req.headers['content-type'] ?? 'application/octet-stream') : from.contentType,
+      cacheControl: replace ? (typeof req.headers['cache-control'] === 'string' ? req.headers['cache-control'] : null) : from.cacheControl, lastModified: at,
+    });
+    record(200);
+    res.writeHead(200, { 'content-type': 'application/xml' });
+    return void res.end(`<?xml version="1.0" encoding="UTF-8"?><CopyObjectResult><LastModified>${at.toISOString()}</LastModified><ETag>&quot;${from.md5}&quot;</ETag></CopyObjectResult>`);
+  }
   if (await faulted(fake, op, res)) return record(0);
   if (op === 'delete') {
     fake.objects.delete(key);

@@ -918,6 +918,8 @@ nothing leaves the box unencrypted. The script checks the remote's type (`rclone
 | `files/changed/<YYYY-MM-DD>/` | files deleted or replaced on the box that night | newest 30 |
 | `media/current/` | the media (Phase 5, `MEDIA_REMOTE=<remote>:<bucket>[/<prefix>]`: the bucket, or only its folder `MEDIA_S3_PREFIX`): `files/` (the public images) and `private/` (the inbox's files), mirrored | — |
 | `media/changed/<YYYY-MM-DD>/` | objects deleted or replaced in the media that night | newest 30 |
+| `learning/current/` | the learning files on the disk (Phase 9 without the learning bucket): `/var/lib/ecms/private-media/learning` (`<private media root>/learning`), mirrored without the uploads in progress | — |
+| `learning/changed/<YYYY-MM-DD>/` | learning files deleted or replaced on the box that night | newest 30 |
 
 Setup (on the VPS, once the owner has created the Spaces bucket and an access key):
 1. Install rclone from its release zip, checking `SHA256SUMS` (e.g. v1.68.2: `grep rclone-v1.68.2-linux-amd64.zip
@@ -958,6 +960,46 @@ volume mounted `nofail` that failed leaves an empty directory: WARN, exit 1). On
 `OFFSITE_MAX_DELETE` files (default 1000) out of `files/current`; more stops the sync (WARN, exit 1): check the box,
 then run it once with a higher value if the deletions are real.
 
+**The learning files on the disk (Phase 9, §15.2 «Without the bucket»):** while the learning bucket is not set up, the
+API keeps the lesson PDFs (and P2's video sources) under `<private media root>/learning/` — `PRIVATE_MEDIA_DIR`, else
+`DATA_DIR/private-media`, both read from `api.env` (which the unit loads): on the VPS
+`/var/lib/ecms/private-media/learning`, `ecms:ecms`, directories `0700`, files `0600`, keys
+`doc/t<id>/<mediaId>/<uuid>.pdf` and `src/t<id>/<mediaId>/<uuid>`. The same run mirrors that folder exactly like
+`FILES_DIR`: `learning/current/`, the night's deletions and replacements in `learning/changed/<day>/` (newest
+`OFFSITE_DAILY_KEEP`, 30), at most `OFFSITE_MAX_DELETE` deletions a night (more: WARN, exit 1, as for the files).
+Uploads in progress stay out: a multipart upload's parts (`.mpu/<upload id>/`; an abandoned one is purged after 2 days)
+and a PUT's temp file (`<name>.<hex>.tmp`). The lesson and question images are not there: they are public files under
+`FILES_DIR` (`t<id>/lrn/…`), in `files/current/` with the rest. Its lines in `journalctl -u ecms-backup`:
+
+| Line | Means | Exit |
+|---|---|---|
+| `offsite: learning: none (<folder> holds no file); skipped` | no folder, or no file in it, and no copy on the remote: the normal state (nothing uploaded yet, or the files live in the learning bucket) | 0 |
+| `offsite ok learning` | mirrored | 0 |
+| `offsite: learning: <folder> holds no file; learning skipped, learning/current keeps its copy (nothing deleted)` | the folder had files and lists none — normal when a center's last PDF was deleted and purged (R44, 7 days); otherwise the folder is gone or the API's `DATA_DIR` / `PRIVATE_MEDIA_DIR` changed: never followed, so the copy can never be emptied by a lost folder | 0 |
+| `WARN: offsite: syncing <folder> failed (more than OFFSITE_MAX_DELETE=… deletions stop it)` | a mass delete, or rclone failed: nothing more deleted from the copy | 1 |
+| `WARN: offsite: learning: <folder> is not an absolute path (DATA_DIR, PRIVATE_MEDIA_DIR); learning skipped` | `api.env` names a relative root | 1 |
+
+After «holds no file» while a copy exists (not a failure; check it when unexpected): check the disk (`ls -la /var/lib/ecms/private-media/learning`, `grep -E
+'^(DATA_DIR|PRIVATE_MEDIA_DIR)=' /etc/ecms/api.env`) and restore (below). If the files really are gone (every PDF
+deleted, or the pilot moved to the learning bucket), move the copy once into that night's changes, where it ages out
+with them: `rclone --config /etc/ecms/rclone.conf move ecms-offsite:learning/current ecms-offsite:learning/changed/<YYYY-MM-DD>`
+— the next night says `learning: none`.
+
+**Restoring the learning files** (as root; `copy`, never `sync`: it adds what the folder lacks and deletes nothing — a
+key is written once and never rewritten, so a file already there has the same bytes; the database's rows name the
+keys, so a restored center's dump and this copy line up):
+
+```bash
+install -d -o ecms -g ecms -m 0700 /var/lib/ecms/private-media /var/lib/ecms/private-media/learning
+rclone --config /etc/ecms/rclone.conf copy ecms-offsite:learning/current /var/lib/ecms/private-media/learning
+# one center only: copy ecms-offsite:learning/current/doc/t<id> /var/lib/ecms/private-media/learning/doc/t<id>
+# a PDF deleted on a night: copyto ecms-offsite:learning/changed/<day>/doc/t<id>/<mediaId>/<uuid>.pdf /var/lib/ecms/private-media/learning/doc/t<id>/<mediaId>/<uuid>.pdf
+chown -R ecms:ecms /var/lib/ecms/private-media/learning && chmod -R u=rwX,go= /var/lib/ecms/private-media/learning
+```
+
+`chmod u=rwX,go=` gives back the API's modes (directories `0700`, files `0600`; rclone writes `0755` / `0644` as root).
+`scripts/test/learning-backup.spec.ts` runs that `copy` against a real crypt remote and compares the tree byte for byte.
+
 **The media (Phase 5, §12.4):** with `MEDIA_REMOTE` in `/etc/ecms/backup.env` — the value `scripts/ops/media-setup.sh`
 prints: `media:<bucket>` (the `[media]` s3 remote it writes into `rclone.conf`, with a media bucket's own limited key),
 or, in the shared bucket, `spaces:<bucket>/ecms/media` (the backups' own remote reads the media's folder) or
@@ -974,16 +1016,17 @@ puts it back public-read and immutable (§12.4).
 
 **Never the backups into themselves (the shared bucket).** The crypt remote `ecms-offsite:` = `spaces:<bucket>/ecms`
 encrypts every file *and directory* name (`filename_encryption = standard`, `directory_name_encryption = true`): what
-lies directly under `<bucket>/ecms/` is `db`, `files` and `media` encrypted — 26 base32 characters each (`[0-9a-v]`,
-one AES block at least) — and the media's plain folder `ecms/media/` beside them. A plain name of fewer than 22
+lies directly under `<bucket>/ecms/` is `db`, `files`, `media` and `learning` (once a learning file is copied)
+encrypted — 26 base32 characters each (`[0-9a-v]`, one AES block at least) — and the media's plain folder `ecms/media/`
+beside them. A plain name of fewer than 22
 characters can never be one of crypt's (base32 26+, base64 22+), so `media` never collides; through the crypt it is
 «Skipping undecryptable dir name» and never one of the remote's own. Verified with rclone v1.68.2 on 2026-10-16 (the
 pinned version of offsite-setup.sh), pinned by `scripts/test/media-backup.spec.ts` with a real rclone: two nights of
 backups leave `ecms/media/` byte for byte as it was, and the mirror copies exactly its objects (with the night's
 changes). The rules that keep it so: **no backup command ever names the crypt remote's root** (`ecms-offsite:` alone) —
-every rclone call of `ecms-backup.sh` (dumps, files, media, the prunes) and of `offsite-setup.sh` is below `db/`,
-`files/` or `media/` (through the crypt, a listing, sync, delete or even a purge of the root skips the names it cannot
-decrypt — verified: the plain folder survived a purge of the root, which destroyed every backup); and the media mirror
+every rclone call of `ecms-backup.sh` (dumps, files, learning, media, the prunes) and of `offsite-setup.sh` is below
+`db/`, `files/`, `media/` or `learning/` (through the crypt, a listing, sync, delete or even a purge of the root skips
+the names it cannot decrypt — verified: the plain folder survived a purge of the root, which destroyed every backup); and the media mirror
 reads the media's folder only: when `MEDIA_REMOTE`'s bucket is the one
 the crypt remote writes to (read from `rclone config show ecms-offsite`, its `remote =` line only), the bucket's root,
 the crypt root `ecms` or a folder around it, and a crypt-shaped name below it (22+ characters) are refused (WARN, exit
@@ -1598,7 +1641,8 @@ and text lessons, quizzes) needs the bucket for PDFs only; protected video (P2) 
    the switch a YouTube lesson, and without the origins an upload to the bucket, are refused by the browser). Check on a
    center: `curl -sI https://demo.ecms.tadreb.live/learning | grep -i content-security-policy` names both origins and
    `frame-src 'self' https://www.youtube-nocookie.com`; the console's (`https://admin.ecms.tadreb.live/`) does not.
-   **A pilot without the bucket** skips steps 2–3 and sets `ECMS_LEARNING=on` alone (§15.2 «Without the bucket»).
+   **A pilot without the bucket** skips steps 2–3 and sets `ECMS_LEARNING=on` alone (§15.2 «Without the bucket»), and
+   installs the current `deploy/ecms-backup.sh` (§6.1) before the first upload: it mirrors the learning folder off-site.
 5. The console: Settings → «التعلّم» → the center (protected video stays off in P1).
 6. In the center: its owner accepts «إشعار معالجة بيانات التعلّم» and turns «التعلّم» on (its settings; the database
    refuses `enabled` without the accepted notice); its learners accept «إشعار خصوصية التعلّم» at their first entry.
@@ -1616,6 +1660,7 @@ the API refuses `LEARN_S3_BUCKET = MEDIA_S3_BUCKET` at boot. In the droplet's re
 |---|---|---|---|
 | `src/t<id>/<mediaId>/<uuid>` | private | uploaded video sources (P2) | presigned GET (the worker, 3 h) |
 | `doc/t<id>/<mediaId>/<uuid>.pdf` | private | lesson PDFs (P1) | presigned GET (learners and staff, 5 min), opened as a page of its own |
+| `up/{src,doc}/t<id>/…` | private | a single upload's staging key (the browser's 15-minute PUT URL; the size and type signed): copied to its `src/` / `doc/` key at completion, then deleted — a late PUT can only leave a stray object here (O1) | nobody (lifecycle: expired after 1 day) |
 | `lrn/v/<32 hex>/a<n>/<rendition>/…` | public-read, immutable | encrypted segments and posters (P2) | the learning CDN |
 | (media bucket) `t<id>/lrn/<aa>/<sha>-<w>.webp` | public-read | lesson and question images | the media CDN (`publicMedia()`, §12.4), `/files/t<id>/lrn/…` locally |
 
@@ -1629,15 +1674,18 @@ the secret (hidden); `--from-stdin` reads the same five answers, one per line, f
 nothing is written to a file: the answers become signed requests to the bucket only. Each step is idempotent (run it
 again at any time):
 1. refuses a bucket that is not there or that the key cannot reach, and **a bucket holding anything outside the learning
-   layout** (`src/`, `doc/`, `lrn/`, `ops-probe/`) — the media's or the backups', whatever its name; nothing changed;
+   layout** (`src/`, `doc/`, `lrn/`, `up/`, `ops-probe/`) — the media's or the backups', whatever its name; nothing changed;
 2. the bucket's ACL private (no anonymous listing);
 3. CORS: `AllowedOrigin *` for GET, HEAD and PUT, `AllowedHeader *`, `ExposeHeader ETag`, `MaxAgeSeconds 3000` — safe
    because every write needs a presigned signature, every public object is an encrypted, unguessable segment, and no
    cookie rides along; a constant `*` keeps the CDN's cached CORS answers right;
-4. lifecycle: incomplete multipart uploads aborted after 2 days;
+4. lifecycle: incomplete multipart uploads aborted after 2 days; the staging prefix `up/` expired after 1 day (O1);
 5. the probes (all must pass, else ✗ lines and exit 1): a public object through the CDN (fails while the CDN is off), a
    private one refused by the CDN and anonymously, anonymous listing refused, a browser's CORS preflight for a PUT
-   answered, the settings read back; the probe objects deleted;
+   answered, the settings read back, and **a presigned PUT bound to its signed Content-Length** (a longer and a shorter
+   body refused with 403, the exact one taken — every upload URL the API signs relies on it: docs/CONTRACTS.md «Phase 9
+   — fixes», O1); the probe objects deleted. A bucket set up before p9-fix needs the script run once more (the `up/`
+   rule and the size probe) before the API gets its keys;
 6. prints the values for `api.env` (`LEARN_S3_ENDPOINT=https://<region>.digitaloceanspaces.com`, `_REGION`, `_BUCKET`,
    `LEARN_CDN_BASE=https://<cdn host>`; `LEARN_S3_KEY` / `_SECRET` are the ones just typed — enter them with `sudoedit
    /etc/ecms/api.env` on the VPS, never into a chat or a file of the repository) and for `caddy.env`.
@@ -1648,9 +1696,12 @@ again at any time):
 private media root (`PRIVATE_MEDIA_DIR`, never `FILES_DIR`: Caddy never serves them), and its "presigned" URLs are its
 own `GET|PUT /api/public/learn-files/<token>` (an HMAC token per file, method and expiry). Caddy's `(api)` lets those PUTs
 carry up to **50 MB** (the largest PDF, `LRN_UPLOAD_LIMITS.pdfMaxBytes`; a multipart part is 16 MiB); every other
-`/api/*` body stays capped at 12 MB. **The disk copies are in no backup:** `deploy/ecms-backup.sh` copies `FILES_DIR` and
-the media bucket, not the private media root (§6) — a pilot on the disk keeps its PDFs' originals, and the bucket is the
-production answer.
+`/api/*` body stays capped at 12 MB. **The disk copies are backed up:** the nightly `deploy/ecms-backup.sh` mirrors
+`<private media root>/learning/` (`/var/lib/ecms/private-media/learning`) into the encrypted off-site copy like
+`FILES_DIR` — `learning/current/`, a night's deletions in `learning/changed/<day>/` for 30 nights, the uploads in
+progress left out; no folder yet is `learning: none` and no failure (§6.2 «The learning files on the disk», with the
+restore). Only that folder: the rest of the private media root (the inbox's files with local storage) is still in no
+copy. The bucket stays the production answer.
 The browser PUTs a file to a presigned URL **path-style on `LEARN_S3_ENDPOINT`** (as the API's stores sign), which is why
 the CSP's `connect-src` names that endpoint.
 

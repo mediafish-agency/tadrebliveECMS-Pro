@@ -61,6 +61,30 @@ export function sameHex(a: string, b: string): boolean {
   return x.length === y.length && x.length > 0 && timingSafeEqual(x, y);
 }
 
+/**
+ * The address a per-address LIMIT counts: an IPv4 address as it is (an IPv4-mapped IPv6 `::ffff:a.b.c.d` as that IPv4),
+ * an IPv6 one by its /64 (one subscriber's block — a home router's, a phone's mobile session —: a client rotating its
+ * addresses inside it is still one client). null without an address. The center site's inquiries (cms/center/
+ * inquiries.service.ts, which re-exports it) and, since p9-fix (O2), every per-address limit of the portal's sign-in
+ * (portal/auth/limits.ts: the OTP checks, the login links, the code + PIN sign-in, the PIN change; the portal's code
+ * sends counted by the OTP service) count this, never the full IPv6 address.
+ */
+export function limitAddress(ip: string | null | undefined): string | null {
+  if (!ip) return null;
+  const raw = ip.trim().replace(/%.*$/, '');
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(raw);
+  if (mapped) return mapped[1]!;
+  if (!raw.includes(':')) return raw;
+  const [head, tail] = raw.split('::') as [string, string | undefined];
+  const h = head ? head.split(':') : [];
+  const t = tail === undefined ? [] : tail ? tail.split(':') : [];
+  const groups = tail === undefined ? h : [...h, ...Array<string>(Math.max(0, 8 - h.length - t.length)).fill('0'), ...t];
+  return `${groups.slice(0, 4).map((g) => (parseInt(g || '0', 16) || 0).toString(16)).join(':')}::/64`;
+}
+
+/** The daily-salted hash of the address a limit counts (limitAddress): an IPv4 address's ipHash is unchanged by it. */
+export const limitIpHash = (ip: string | null | undefined, now: Date = new Date()): string | null => ipHash(limitAddress(ip), now);
+
 /** otp_challenges.phone_hash of an E.164 phone (the raw phone is never stored there). */
 export const phoneHash = (e164: string): string => hmacHex(derivedKey(KEY_INFO.phoneHash), e164);
 

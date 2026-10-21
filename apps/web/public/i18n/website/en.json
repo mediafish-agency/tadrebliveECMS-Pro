@@ -58,7 +58,20 @@
     "rollbackMessage": "The site’s pages and design go back to the previous publish; the drafts stay as they are.",
     "rolledBack": "The last publish was undone",
     "homeFirst": "Publish the home page first in «Pages», then publish the site.",
-    "settingsIssues": "The site could not be published: check the header and footer links in the settings ({{paths}})."
+    "settingsIssues": "The site could not be published: check the header and footer links in the settings ({{paths}}).",
+    "learnTrimmed": {
+      "title": "The site is published, but the “Online learning” page could not show everything",
+      "hint": "These are warnings only; they do not stop the publish.",
+      "courses_cap": "Courses not on the site (it shows {{max}} at most): {{names}}. They stay available in the portal.",
+      "bytes": "Courses the site had no room for beside its pages: {{names}}. They stay available in the portal. To show them, shorten the site's pages or publish fewer public courses.",
+      "previews_cap": "Free previews not shown ({{max}} at most per course): {{names}}.",
+      "preview_bytes": "Free previews not shown, their text being longer than the site allows: {{names}}. Shorten the lesson or choose another lesson as the preview.",
+      "lessons_cap": "The site's outline shows a course's first lessons only ({{max}} at most): {{names}}.",
+      "course": "“{{course}}”",
+      "previewOf": "“{{lesson}}” in “{{course}}”",
+      "lessonsOf": "“{{course}}” (lessons not shown: {{n}})",
+      "more": "other courses: {{n}}"
+    }
   },
   "enable": {
     "title": "Turn the website on",

@@ -11,12 +11,13 @@
  *   - the timing floor: every outcome leaves after the same floor;
  *   - me/pin: a code identity changes its PIN (weak 422 learn_pin_weak, a wrong current one 422 learn_pin_invalid),
  *     the other devices signed out; a phone identity 404;
- *   - PortalAuthConfig.learning: ABSENT (byte for byte) while learning is closed, {studentPhone, code} while open.
+ *   - PortalAuthConfig.learning: ABSENT (byte for byte) while learning is closed, {studentPhone, code} while open;
+ *   - O2 (p9-fix): an IPv6 address counts by its /64 (the sign-in's address lock, the PIN change's failures).
  */
 import { addStudent, cookieValue, freshIp, listLearning, openLearningWorld, phoneIdentity, prtCookie, setLearningEnabled, setPortalRequestFloorForTests, sql } from '../learning/access-world.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { LEARNING_PATHS, LEARN_SIGN_IN_PATHS, LEARNING_PRIVACY_NOTICE, PORTAL_PRIVACY_NOTICE, forbiddenLearnKeys, forbiddenPortalKeys, type LrnCredentialIssued, type LrnStudentTabDto } from '@ecms/shared';
-import { ipHash } from '../../src/commerce/common/keys.js';
+import { ipHash, limitIpHash } from '../../src/commerce/common/keys.js';
 import { pinWeak } from '../../src/portal/auth/code-sign-in.js';
 
 const w = await openLearningWorld();
@@ -285,4 +286,37 @@ describe.skipIf(!w.up)('the security review\'s case (p9-int)', () => {
     const fresh = (await issue()).body.pin;
     expect((await signIn({ code, pin: fresh }, { ip: freshIp() })).status).toBe(200);
   }, 60_000);
+});
+
+describe.skipIf(!w.up)('O2 (p9-fix): an IPv6 /64 is ONE address for the code sign-in and the PIN change', () => {
+  it('30 failed checks spread over a /64 lock every address of it (even the right PIN); another /64 signs in; IPv4 counts per address as before', async () => {
+    await clearAttempts();
+    const { pin } = (await issue()).body;
+    const at = (host: string) => `2001:db8:9:1::${host}`;
+    // 29 failures of the /64 within the hour (any codes: written as the sign-in writes them), then the 30th through the API
+    await w.c1.db.execute(sql`insert into portal_auth_attempts (kind, phone_hash, ip_hash, success, at)
+      select 'code_verify', md5(g::text) || md5(g::text), ${limitIpHash(at('1'))}, false, now() - (g || ' minutes')::interval from generate_series(1, 29) g`);
+    expect((await signIn({ code, pin: '000000' }, { ip: at('aaaa:bbbb') })).status).toBe(401);
+    const rows = (await w.c1.db.execute(sql`select ip_hash as h from portal_auth_attempts where kind = 'code_verify' and ip_hash is not null group by 1`)).rows as { h: string }[];
+    expect(rows.map((r) => r.h)).toEqual([limitIpHash(at('ffff:1:2'))]);
+    expect((await signIn({ code, pin }, { ip: at('cafe') })).body).toMatchObject({ code: 'learn_code_locked' });
+    expect((await signIn({ code, pin }, { ip: '2001:db8:9:2::1' })).status).toBe(200);
+    // IPv4: the same count from one address does not reach its neighbour
+    await clearAttempts();
+    await w.c1.db.execute(sql`insert into portal_auth_attempts (kind, phone_hash, ip_hash, success, at)
+      select 'code_verify', md5(g::text) || md5(g::text), ${ipHash('198.51.100.20')}, false, now() - (g || ' minutes')::interval from generate_series(1, 30) g`);
+    expect((await signIn({ code, pin }, { ip: '198.51.100.20' })).body).toMatchObject({ code: 'learn_code_locked' });
+    expect((await signIn({ code, pin }, { ip: '198.51.100.21' })).status).toBe(200);
+  }, 60_000);
+
+  it('a wrong current PIN on me/pin is counted for the /64 (it feeds the same address lock)', async () => {
+    await clearAttempts();
+    const { pin } = (await issue()).body;
+    const s = await signIn({ code, pin }, { ip: '2001:db8:9:3::1' });
+    await acceptNotices((await identityOf())!.id);
+    expect((await w.call('POST', LEARN_SIGN_IN_PATHS.pin, { token: s.body.accessToken, body: { current: '000000', next: '583921' }, ip: '2001:db8:9:3:1:2:3:4' })).body)
+      .toMatchObject({ code: 'learn_pin_invalid' });
+    const [row] = (await w.c1.db.execute(sql`select ip_hash as h from portal_auth_attempts where kind = 'code_verify' and not success`)).rows as { h: string }[];
+    expect(row!.h).toBe(limitIpHash('2001:db8:9:3::ffff'));
+  });
 });
