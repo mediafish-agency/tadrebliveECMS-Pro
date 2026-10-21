@@ -56,7 +56,8 @@ export class NewCourseDialog {
     this.ctx.busy(true);
     try {
       const t = this.title();
-      const c = await this.api.createCourse({ title: { ar: t.ar.trim(), en: t.en.trim() }, ...(this.ctx.data.pickTeacher ? { teacherId: this.teacherId() } : {}) });
+      // «في البوابة» by default: listing a course on the public site is an explicit choice (its settings)
+      const c = await this.api.createCourse({ title: { ar: t.ar.trim(), en: t.en.trim() }, visibility: 'portal', ...(this.ctx.data.pickTeacher ? { teacherId: this.teacherId() } : {}) });
       this.ctx.close(c);
     } catch (e) {
       this.toast.error(e);

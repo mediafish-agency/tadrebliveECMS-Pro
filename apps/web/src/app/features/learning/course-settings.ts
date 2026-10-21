@@ -33,8 +33,11 @@ interface Form {
   priceText: L;
 }
 
+/** The API's placeholder address of a course without one (`draft-<8 hex>`): shown as empty, a public course needs its own. */
+const DRAFT_SLUG_RE = /^draft-[0-9a-f]{8}$/;
+
 const formOf = (c: LrnCourseDto): Form => ({
-  title: { ...c.title }, slug: c.slug, summary: { ...c.summary }, description: c.description, coverMediaId: c.coverMediaId,
+  title: { ...c.title }, slug: DRAFT_SLUG_RE.test(c.slug) ? '' : c.slug, summary: { ...c.summary }, description: c.description, coverMediaId: c.coverMediaId,
   teacherId: c.teacher?.id ?? null, subjectId: c.subject?.id ?? null, gradeId: c.grade?.id ?? null, visibility: c.visibility,
   sequential: c.settings.sequential, completionPct: c.settings.completionPct, priceText: c.settings.priceText ?? { ar: '', en: '' },
 });
@@ -48,6 +51,7 @@ const same = (a: unknown, b: unknown): boolean => JSON.stringify(a ?? null) === 
 export function coursePatch(saved: Form, now: Form, rowVersion: number): LrnCoursePatch {
   const p: LrnCoursePatch = { rowVersion };
   for (const k of ['title', 'slug', 'summary', 'description', 'coverMediaId', 'teacherId', 'subjectId', 'gradeId', 'visibility'] as const) {
+    if (k === 'slug' && !now.slug) continue;
     if (!same(saved[k], now[k])) (p as unknown as Record<string, unknown>)[k] = now[k];
   }
   const settings: NonNullable<LrnCoursePatch['settings']> = {};

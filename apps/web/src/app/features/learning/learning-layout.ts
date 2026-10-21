@@ -97,9 +97,9 @@ export class LearningLayout {
 
   protected readonly tabs = computed<Tab[]>(() => {
     const a = learningAccess(this.auth.user());
-    // the quizzes list is learning:teach on the API (a grader reaches a quiz's attempts from it): teach for every tab but
-    // the overview (teach or grade) and the settings (manage)
-    return TABS.filter((t) => (t.key === 'settings' ? a.manage : t.key === 'overview' ? a.teach || a.grade : a.teach));
+    // authoring tabs: teach; the overview and the quizzes (graders read them and reach the attempts): teach or grade;
+    // the settings: manage
+    return TABS.filter((t) => (t.key === 'settings' ? a.manage : t.key === 'overview' || t.key === 'quizzes' ? a.teach || a.grade : a.teach));
   });
 
   private readonly url = toSignal(this.router.events.pipe(filter((e) => e instanceof NavigationEnd), map(() => this.router.url)), { initialValue: this.router.url });

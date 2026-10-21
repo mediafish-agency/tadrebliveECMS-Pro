@@ -33,6 +33,12 @@ export const learningManageGuard: CanActivateFn = () =>
 export const learningTeachGuard: CanActivateFn = () =>
   canTeach(inject(AuthService).user()) || inject(Router).parseUrl('/learning');
 
+/** Read screens of quizzes and attempts: learning:teach or quiz:grade (graders read; only authors write). */
+export const learningQuizzesGuard: CanActivateFn = () => {
+  const u = inject(AuthService).user();
+  return canTeach(u) || canGradeQuiz(u) || inject(Router).parseUrl('/learning');
+};
+
 /** Pages with unsaved work implement it; the guard asks them before leaving. */
 export interface LeavableLearningPage {
   canLeave(): boolean | Promise<boolean>;

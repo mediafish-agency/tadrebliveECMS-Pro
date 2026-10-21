@@ -4,11 +4,13 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiLoader } from '@taiga-ui/core';
 import { TuiButtonLoading, TuiSegmented } from '@taiga-ui/kit';
 import { LRN_TID, type LrnQuizRow, type QuizStatus } from '@ecms/shared';
+import { AuthService } from '../../core/auth/auth.service';
 import { Toast } from '../../core/feedback/toast.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { AppDatePipe } from '../../core/i18n/pipes';
 import { StatusBadge } from '../../shared/ui/status-badge';
 import { LearningApi } from './learning-api';
+import { learningAccess } from './learning-access';
 import { QUIZ_STATUS_OPTIONS } from './learning-labels';
 import { LEARNING_SCOPE } from './learning.scope';
 
@@ -16,7 +18,8 @@ const STATUSES: (QuizStatus | 'all')[] = ['all', 'draft', 'published', 'closed']
 
 /**
  * OWNER: L-W2. /learning/quizzes «الاختبارات الإلكترونية» (§9.1): the quizzes (a course's, or on their own) with their
- * status, items, attempts and publication; «اختبار جديد» opens the quiz builder.
+ * status, items, attempts and publication; «اختبار جديد» opens the quiz builder (authors). A grader (quiz:grade) reads the
+ * list and reaches each quiz's attempts.
  */
 @Component({
   selector: 'ecms-learning-quizzes-page',
@@ -39,9 +42,11 @@ const STATUSES: (QuizStatus | 'all')[] = ['all', 'draft', 'published', 'closed']
           @for (s of statuses; track s) { <button type="button">{{ 'learning.quizzes.statuses.' + s | transloco }}</button> }
         </tui-segmented>
       </div>
-      <button tuiButton type="button" size="m" appearance="accent" iconStart="@tui.plus" [loading]="creating()" (click)="create()" [attr.data-testid]="TID.quiz.create">
-        {{ 'learning.quizzes.new' | transloco }}
-      </button>
+      @if (access().teach) {
+        <button tuiButton type="button" size="m" appearance="accent" iconStart="@tui.plus" [loading]="creating()" (click)="create()" [attr.data-testid]="TID.quiz.create">
+          {{ 'learning.quizzes.new' | transloco }}
+        </button>
+      }
     </div>
     @if (rows() === null) {
       <tui-loader size="l" [attr.aria-label]="'common.loading' | transloco" />
@@ -73,6 +78,8 @@ export class LearningQuizzesPage {
   private readonly api = inject(LearningApi);
   private readonly toast = inject(Toast);
   private readonly router = inject(Router);
+  private readonly auth = inject(AuthService);
+  protected readonly access = computed(() => learningAccess(this.auth.user()));
   protected readonly statuses = STATUSES;
   protected readonly statusOptions = QUIZ_STATUS_OPTIONS;
   protected readonly status = signal<QuizStatus | 'all'>('all');

@@ -3,7 +3,7 @@ import { Router, type CanActivateFn, type Routes } from '@angular/router';
 import { canSeeLearning } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
 import { AppContext } from '../../core/context/app-context';
-import { leaveLearningGuard, learningManageGuard, learningTeachGuard } from './learning-access';
+import { leaveLearningGuard, learningManageGuard, learningQuizzesGuard, learningTeachGuard } from './learning-access';
 
 /**
  * «التعلّم» is reachable only while the platform made it available to the center (BootResponse.learning) and for users
@@ -30,8 +30,8 @@ export const LEARNING_ROUTES: Routes = [
       { path: 'courses/:id', canActivate: [learningTeachGuard], canDeactivate: [leaveLearningGuard], loadComponent: () => import('./course.page').then((m) => m.LearningCoursePage) },
       { path: 'lessons/:id', canActivate: [learningTeachGuard], canDeactivate: [leaveLearningGuard], loadComponent: () => import('./lesson.page').then((m) => m.LearningLessonPage) },
       { path: 'bank/questions/:id', canActivate: [learningTeachGuard], canDeactivate: [leaveLearningGuard], loadComponent: () => import('./question.page').then((m) => m.LearningQuestionPage) },
-      { path: 'quizzes/:id/attempts', loadComponent: () => import('./attempts.page').then((m) => m.LearningAttemptsPage) },
-      { path: 'quizzes/:id', canActivate: [learningTeachGuard], canDeactivate: [leaveLearningGuard], loadComponent: () => import('./quiz.page').then((m) => m.LearningQuizPage) },
+      { path: 'quizzes/:id/attempts', canActivate: [learningQuizzesGuard], loadComponent: () => import('./attempts.page').then((m) => m.LearningAttemptsPage) },
+      { path: 'quizzes/:id', canActivate: [learningQuizzesGuard], canDeactivate: [leaveLearningGuard], loadComponent: () => import('./quiz.page').then((m) => m.LearningQuizPage) },
       {
         path: '',
         loadComponent: () => import('./learning-layout').then((m) => m.LearningLayout),
@@ -39,7 +39,7 @@ export const LEARNING_ROUTES: Routes = [
           { path: '', pathMatch: 'full', loadComponent: () => import('./overview.page').then((m) => m.LearningOverviewPage) },
           { path: 'courses', canActivate: [learningTeachGuard], loadComponent: () => import('./courses.page').then((m) => m.LearningCoursesPage) },
           { path: 'bank', canActivate: [learningTeachGuard], loadComponent: () => import('./bank.page').then((m) => m.LearningBankPage) },
-          { path: 'quizzes', canActivate: [learningTeachGuard], loadComponent: () => import('./quizzes.page').then((m) => m.LearningQuizzesPage) },
+          { path: 'quizzes', canActivate: [learningQuizzesGuard], loadComponent: () => import('./quizzes.page').then((m) => m.LearningQuizzesPage) },
           { path: 'media', canActivate: [learningTeachGuard], loadComponent: () => import('./media.page').then((m) => m.LearningMediaPage) },
           { path: 'settings', canActivate: [learningManageGuard], loadComponent: () => import('./settings.page').then((m) => m.LearningSettingsPage) },
         ],

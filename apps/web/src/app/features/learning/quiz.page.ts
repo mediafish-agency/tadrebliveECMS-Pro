@@ -19,8 +19,9 @@ import { ConfirmService } from '../../shared/ui/confirm-dialog';
 import { M2oAutocomplete } from '../../shared/ui/m2o-autocomplete';
 import { StatusBadge } from '../../shared/ui/status-badge';
 import { TimeInput } from '../../shared/ui/time-input';
+import { AuthService } from '../../core/auth/auth.service';
 import { LearningApi } from './learning-api';
-import type { LeavableLearningPage } from './learning-access';
+import { learningAccess, type LeavableLearningPage } from './learning-access';
 import { QUIZ_STATUS_OPTIONS } from './learning-labels';
 import { LEARNING_EDIT_SCOPES } from './learning.scope';
 import { PickQuestionsDialog, PoolDialog, type PickQuestionsData, type PoolData } from './quiz-items.dialogs';
@@ -64,6 +65,7 @@ interface Draft {
     .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 160px); gap: var(--ecms-space-2); }
     .links { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
     .danger[data-appearance='secondary-destructive'] { color: var(--ecms-bad); }
+    fieldset.ro-set { border: 0; margin: 0; min-inline-size: 0; }
   `,
   template: `
     <div class="page enter" [attr.data-testid]="TID.quiz.page">
@@ -82,21 +84,23 @@ interface Draft {
             @if (dirty()) { <span role="status">{{ 'learning.access.unsaved' | transloco }}</span> }
           </span>
           <a tuiButton size="s" appearance="flat" iconStart="@tui.users" [routerLink]="['/learning/quizzes', qz.id, 'attempts']">{{ 'learning.quizzes.attemptsLink' | transloco }}</a>
-          <a tuiButton size="s" appearance="secondary" iconStart="@tui.printer" [routerLink]="['/print/learning/quiz', qz.id]" [attr.data-testid]="TID.quiz.print">{{ 'common.print' | transloco }}</a>
-          <button tuiButton type="button" size="s" appearance="secondary" [loading]="busy()" [disabled]="!dirty() || !!problem()" (click)="save()" [attr.data-testid]="TID.quiz.save">{{ 'common.save' | transloco }}</button>
-          @if (qz.status === 'published') {
-            <button tuiButton type="button" size="s" appearance="secondary-destructive" class="danger" (click)="close()" [attr.data-testid]="TID.quiz.close">{{ 'learning.quiz.close' | transloco }}</button>
+          @if (canEdit()) {
+            <a tuiButton size="s" appearance="secondary" iconStart="@tui.printer" [routerLink]="['/print/learning/quiz', qz.id]" [attr.data-testid]="TID.quiz.print">{{ 'common.print' | transloco }}</a>
+            <button tuiButton type="button" size="s" appearance="secondary" [loading]="busy()" [disabled]="!dirty() || !!problem()" (click)="save()" [attr.data-testid]="TID.quiz.save">{{ 'common.save' | transloco }}</button>
+            @if (qz.status === 'published') {
+              <button tuiButton type="button" size="s" appearance="secondary-destructive" class="danger" (click)="close()" [attr.data-testid]="TID.quiz.close">{{ 'learning.quiz.close' | transloco }}</button>
+            }
+            <button tuiButton type="button" size="s" appearance="accent" iconStart="@tui.send" [loading]="publishing()" [disabled]="!d().items.length" (click)="publish()" [attr.data-testid]="TID.quiz.publish">
+              {{ (qz.status === 'published' ? 'learning.quiz.republish' : 'learning.quiz.publish') | transloco }}
+            </button>
           }
-          <button tuiButton type="button" size="s" appearance="accent" iconStart="@tui.send" [loading]="publishing()" [disabled]="!d().items.length" (click)="publish()" [attr.data-testid]="TID.quiz.publish">
-            {{ (qz.status === 'published' ? 'learning.quiz.republish' : 'learning.quiz.publish') | transloco }}
-          </button>
         </div>
 
         <section class="card stack">
-          <ecms-bilingual-text [label]="'learning.quiz.title' | transloco" [value]="d().title" [max]="200" [required]="true" path="quiz.title"
+          <ecms-bilingual-text [label]="'learning.quiz.title' | transloco" [value]="d().title" [max]="200" [required]="true" path="quiz.title" [readonly]="!canEdit()"
                                [missing]="{ ar: !d().title.ar.trim(), en: false }" [testId]="TID.quiz.title" (valueChange)="patch({ title: $event })" />
           <span class="field-label">{{ 'learning.quiz.instructions' | transloco }}</span>
-          <ecms-lrn-editor kind="instructions" [value]="d().instructions" (valueChange)="patch({ instructions: $event })" [docMedia]="qz.docMedia"
+          <ecms-lrn-editor kind="instructions" [readonly]="!canEdit()" [value]="d().instructions" (valueChange)="patch({ instructions: $event })" [docMedia]="qz.docMedia"
                            [label]="'learning.quiz.instructions' | transloco" [placeholder]="'learning.quiz.instructionsHint' | transloco" />
         </section>
 
@@ -114,23 +118,25 @@ interface Draft {
                     <small class="hint">{{ 'learning.quiz.candidates' | transloco: { n: it.candidates } }}</small>
                     @if (short(it)) { <span class="short" style="display: block">{{ 'learning.quiz.poolShort' | transloco }}</span> }</span>
                 }
-                <tui-textfield class="pts">
+                <tui-textfield class="pts" [class.ro]="!canEdit()">
                   <label tuiLabel [for]="'lrn-item-pts-' + i">{{ 'learning.question.points' | transloco }}</label>
-                  <input tuiInputNumber [id]="'lrn-item-pts-' + i" [min]="0" [max]="100" [ngModel]="it.points" (ngModelChange)="setPoints(i, $event)" />
+                  <input tuiInputNumber [id]="'lrn-item-pts-' + i" [min]="0" [max]="100" [readOnly]="!canEdit()" [ngModel]="it.points" (ngModelChange)="setPoints(i, $event)" />
                 </tui-textfield>
-                <button tuiIconButton type="button" size="xs" appearance="flat" iconStart="@tui.arrow-up" [disabled]="first" (click)="move(i, -1)">{{ 'learning.outline.up' | transloco }}</button>
-                <button tuiIconButton type="button" size="xs" appearance="flat" iconStart="@tui.arrow-down" [disabled]="last" (click)="move(i, 1)">{{ 'learning.outline.down' | transloco }}</button>
-                <button tuiIconButton type="button" size="xs" appearance="flat" iconStart="@tui.trash-2" (click)="removeItem(i)">{{ 'common.remove' | transloco }}</button>
+                @if (canEdit()) {
+                  <button tuiIconButton type="button" size="xs" appearance="flat" iconStart="@tui.arrow-up" [disabled]="first" (click)="move(i, -1)">{{ 'learning.outline.up' | transloco }}</button>
+                  <button tuiIconButton type="button" size="xs" appearance="flat" iconStart="@tui.arrow-down" [disabled]="last" (click)="move(i, 1)">{{ 'learning.outline.down' | transloco }}</button>
+                  <button tuiIconButton type="button" size="xs" appearance="flat" iconStart="@tui.trash-2" (click)="removeItem(i)">{{ 'common.remove' | transloco }}</button>
+                }
               </li>
             } @empty { <li class="hint">{{ 'learning.quiz.noItems' | transloco }}</li> }
           </ol>
-          <div class="bar">
+          <div class="bar" [hidden]="!canEdit()">
             <button tuiButton type="button" size="s" appearance="secondary" iconStart="@tui.plus" (click)="addQuestions()" [attr.data-testid]="TID.quiz.addQuestions">{{ 'learning.quiz.addQuestions' | transloco }}</button>
             <button tuiButton type="button" size="s" appearance="secondary" iconStart="@tui.shuffle" (click)="addPool()" [attr.data-testid]="TID.quiz.addPool">{{ 'learning.quiz.addPool' | transloco }}</button>
           </div>
         </section>
 
-        <section class="card stack" [attr.aria-labelledby]="'lrn-quiz-settings'" [attr.data-testid]="TID.quiz.settings">
+        <fieldset class="card stack ro-set" [disabled]="!canEdit()" [attr.aria-labelledby]="'lrn-quiz-settings'" [attr.data-testid]="TID.quiz.settings">
           <h2 class="field-label" id="lrn-quiz-settings">{{ 'learning.quiz.settings' | transloco }}</h2>
           <div class="form-grid">
             <div class="field">
@@ -205,8 +211,9 @@ interface Draft {
               <small class="field-hint">{{ 'learning.quiz.graceHint' | transloco }}</small>
             </div>
           </div>
-        </section>
+        </fieldset>
 
+        @if (canEdit()) {
         <section class="card stack" [attr.aria-labelledby]="'lrn-quiz-exams'">
           <h2 class="field-label" id="lrn-quiz-exams">{{ 'learning.quiz.exams' | transloco }}</h2>
           <p class="hint">{{ 'learning.quiz.examsHint' | transloco }}</p>
@@ -222,6 +229,7 @@ interface Draft {
           </div>
           <div><button tuiButton type="button" size="s" appearance="secondary" [disabled]="!examGroup()" (click)="linkExam()">{{ 'learning.quiz.examLink' | transloco }}</button></div>
         </section>
+        }
       }
     </div>
   `,
@@ -236,6 +244,9 @@ export class LearningQuizPage implements LeavableLearningPage {
   private readonly dialogs = inject(EcmsDialogs);
   private readonly injector = inject(Injector);
   private readonly id = Number(inject(ActivatedRoute).snapshot.paramMap.get('id'));
+  private readonly auth = inject(AuthService);
+  /** authors edit; a grader (quiz:grade only) reads the quiz and goes on to its attempts */
+  protected readonly canEdit = computed(() => learningAccess(this.auth.user()).teach);
   protected readonly typeLabels = QUESTION_TYPE_LABELS;
   protected readonly statusOptions = QUIZ_STATUS_OPTIONS;
   protected readonly policies = SCORE_POLICIES;

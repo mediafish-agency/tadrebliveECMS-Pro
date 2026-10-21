@@ -215,15 +215,18 @@ test('course → lessons → access → publish', async ({ page }) => {
     await expect(page.getByTestId(LRN_TID.course.matching)).toHaveText('2');
   });
 
-  await test.step('«نشر» of a public course asks for its address and summary; «الإعدادات» gives them; published', async () => {
-    await page.getByTestId(`${LRN_TID.course.tab}-content`).click();
-    await page.getByTestId(LRN_TID.course.publish).click();
-    await expect(page.getByTestId(LRN_TID.course.checks)).toContainText('عنوان في الموقع');
-    await expect(page.getByTestId(LRN_TID.course.checks)).toContainText('نبذة مختصرة');
+  await test.step('a new course is «في البوابة»; made public, «نشر» asks for its address and summary; «الإعدادات» gives them; published', async () => {
     await page.getByTestId(`${LRN_TID.course.tab}-settings`).click();
-    await expect(page.getByTestId(`${LRN_TID.course.visibility}-public`)).toBeChecked();
-    await fillAr(page, LRN_TID.course.summary, 'التفاضل والتكامل للثالث الثانوي خطوة بخطوة');
+    await expect(page.getByTestId(`${LRN_TID.course.visibility}-portal`)).toBeChecked();
+    await page.getByTestId(`${LRN_TID.course.visibility}-public`).check();
+    // a public course needs its own address before it saves
+    await expect(page.getByTestId(LRN_TID.course.save)).toBeDisabled();
     await page.getByTestId(LRN_TID.course.slug).fill('math-3-calculus');
+    await page.getByTestId(LRN_TID.course.save).click();
+    await expect(page.getByTestId(LRN_TID.course.save)).toBeDisabled();
+    await page.getByTestId(LRN_TID.course.publish).click();
+    await expect(page.getByTestId(LRN_TID.course.checks)).toContainText('نبذة مختصرة');
+    await fillAr(page, LRN_TID.course.summary, 'التفاضل والتكامل للثالث الثانوي خطوة بخطوة');
     await page.getByTestId(LRN_TID.course.save).click();
     await expect(page.getByTestId(LRN_TID.course.save)).toBeDisabled();
     await page.getByTestId(LRN_TID.course.publish).click();
