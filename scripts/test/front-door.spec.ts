@@ -139,8 +139,8 @@ describe('docs/OPS.md §4.6: the front door as documented', () => {
     expect(mode.split(' ')[0]).toBe('100755');
   });
 
-  it('the documented production build is release.sh\'s: the Taiga icon sync first (a bare `ng build` ships no icon)', () => {
-    const release = /^\((cd apps\/web && node \.\.\/\.\.\/scripts\/sync-taiga-icons\.mjs && npx ng build --configuration production)\)$/m
+  it('the documented production build is release.sh\'s: the Taiga icon and learning asset syncs first (a bare `ng build` ships no icon)', () => {
+    const release = /^\((cd apps\/web && node \.\.\/\.\.\/scripts\/sync-taiga-icons\.mjs && node \.\.\/\.\.\/scripts\/sync-learning-assets\.mjs && npx ng build --configuration production)\)$/m
       .exec(readFileSync(join(ROOT, 'scripts/release.sh'), 'utf8'))?.[1];
     expect(release).toBeDefined();
     const ops = readFileSync(join(ROOT, 'docs/OPS.md'), 'utf8');

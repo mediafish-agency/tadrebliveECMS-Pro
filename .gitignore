@@ -41,3 +41,6 @@ dist-desktop/
 # desktop downloads: publish staging (scripts/publish-desktop.sh) and a local manifest preview for the /download page
 .deploy-downloads/
 apps/web/public/downloads/
+
+# generated (scripts/sync-learning-assets.mjs): KaTeX's stylesheet and woff2 fonts, MathLive's fonts are the same files
+apps/web/public/media/katex/

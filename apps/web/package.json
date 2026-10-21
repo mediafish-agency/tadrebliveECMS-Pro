@@ -7,10 +7,10 @@
     "start": "ng serve --host 0.0.0.0",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
-    "prebuild": "node ../../scripts/sync-taiga-icons.mjs",
+    "prebuild": "node ../../scripts/sync-taiga-icons.mjs && node ../../scripts/sync-learning-assets.mjs",
     "postbuild": "node ../../scripts/site-bundles.mjs dist/web/browser",
-    "prestart": "node ../../scripts/sync-taiga-icons.mjs",
-    "prewatch": "node ../../scripts/sync-taiga-icons.mjs"
+    "prestart": "node ../../scripts/sync-taiga-icons.mjs && node ../../scripts/sync-learning-assets.mjs",
+    "prewatch": "node ../../scripts/sync-taiga-icons.mjs && node ../../scripts/sync-learning-assets.mjs"
   },
   "dependencies": {
     "@angular/cdk": "22.2.1",

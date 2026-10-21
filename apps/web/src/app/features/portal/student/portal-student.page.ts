@@ -5,6 +5,7 @@ import { TranslocoDirective } from '@jsverse/transloco';
 import { TuiIcon } from '@taiga-ui/core';
 import { TuiSkeleton } from '@taiga-ui/kit';
 import { TID, type PortalChild, type PortalOverview } from '@ecms/shared';
+import { AppContext } from '../../../core/context/app-context';
 import { I18N_PIPES } from '../../../core/i18n/pipes';
 import { I18nService } from '../../../core/i18n/i18n.service';
 import { PortalData } from '../portal-data';
@@ -24,6 +25,7 @@ const TAB_LOADERS: Readonly<Record<Exclude<PortalTabKey, 'overview'>, () => Prom
   results: () => import('./portal-results.tab').then((m) => m.PortalResultsTab),
   schedule: () => import('./portal-schedule.tab').then((m) => m.PortalScheduleTab),
   lms: () => import('./portal-lms.tab').then((m) => m.PortalLmsTab),
+  learning: () => import('./portal-learning.tab').then((m) => m.PortalLearningTab),
   money: () => import('./portal-money.tab').then((m) => m.PortalMoneyTab),
 };
 
@@ -159,6 +161,7 @@ export class PortalStudentPage {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly i18n = inject(I18nService);
+  private readonly ctx = inject(AppContext);
 
   /** route param `:id` (withComponentInputBinding) */
   readonly id = input.required<string>();
@@ -171,7 +174,7 @@ export class PortalStudentPage {
   protected readonly overview = signal<PortalOverview | null>(null);
   protected readonly children = signal<PortalChild[]>([]);
   protected readonly others = computed(() => this.children().filter((c) => c.id !== this.studentId()));
-  protected readonly tabs = computed(() => portalTabs(this.overview()?.sections));
+  protected readonly tabs = computed(() => portalTabs(this.overview()?.sections, this.ctx.learning()?.app === true));
   protected readonly tab = computed<PortalTabKey>(() => tabFromQuery(this.tabParam(), this.tabs()));
   protected readonly money = computed(() => moneyParts(this.overview()?.sections));
   /** the open tab's component (null while its chunk loads) and its inputs */

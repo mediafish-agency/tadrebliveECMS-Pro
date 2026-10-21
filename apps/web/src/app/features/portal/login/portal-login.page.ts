@@ -1,11 +1,14 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
 import { MaskitoDirective } from '@maskito/angular';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { TuiButton, TuiIcon, TuiInput, TuiLabel, TuiLink, TuiLoader, TuiTextfield } from '@taiga-ui/core';
 import { TuiButtonLoading } from '@taiga-ui/kit';
-import { PORTAL_ERRORS, TID, formatEgPhone, type PortalAuthConfig } from '@ecms/shared';
+import { LEARN_TID, PORTAL_ERRORS, TID, formatEgPhone, type PortalAuthConfig } from '@ecms/shared';
 import { I18N_PIPES, ltrNumber } from '../../../core/i18n/pipes';
 import { I18nService } from '../../../core/i18n/i18n.service';
+import { LearnCodeLogin } from '../learn/learn-code-login';
+import { portalNext } from '../learn/learn-next';
 import { PortalConfig } from '../portal-config';
 import { PortalSession } from '../portal-session';
 import { PortalMessagePipe } from '../ui/portal-message.pipe';
@@ -22,12 +25,15 @@ import { PortalLoginStore } from './portal-login.store';
  *  - a staff login link (`#t=`, taken out of the address bar by the shell): «جارٍ الدخول…», then in — or why not;
  *  - a session that ended says why (the number unlinked / revoked, the session expired, signed out).
  * Signed in, the shell takes the visitor on (to /portal, or where they were going).
+ * Phase 9 (L-W3): «الدخول بكود الطالب» (code + PIN; learn/learn-code-login.ts) while PortalAuthConfig.learning.code —
+ * opened by its button, or at once by the slip's QR (`?code=`). `?next=` (the center website's «ابدأ التعلّم»:
+ * `?next=/portal/learn`) is where the sign-in continues — a path inside /portal only (learn/learn-next.ts).
  */
 @Component({
   selector: 'ecms-portal-login',
   imports: [
     MaskitoDirective, TranslocoDirective, TuiButton, TuiButtonLoading, TuiIcon, TuiInput, TuiLabel, TuiLink, TuiLoader, TuiTextfield,
-    PortalMessagePipe, PortalOtpInput, ...I18N_PIPES,
+    PortalMessagePipe, PortalOtpInput, LearnCodeLogin, ...I18N_PIPES,
   ],
   providers: [PortalLoginStore],
   template: `
@@ -37,13 +43,16 @@ import { PortalLoginStore } from './portal-login.store';
           @if (config()?.center?.logoUrl; as logo) {
             <img class="logo" [src]="logo" alt="" width="64" height="64" />
           }
-          <h1>{{ store.step() === 'code' ? t('portal.login.codeTitle') : t('portal.login.title') }}</h1>
+          <h1>{{ studentCode() ? t('portal.learn.code.title') : store.step() === 'code' ? t('portal.login.codeTitle') : t('portal.login.title') }}</h1>
         </header>
 
         @if (endedText(); as ended) {
           <p class="note info" role="status"><tui-icon icon="@tui.info" />{{ ended }}</p>
         }
 
+        @if (studentCode()) {
+          <ecms-learn-code-login [prefill]="codePrefill()" (back)="studentCode.set(false)" />
+        } @else {
         @switch (store.step()) {
           @case ('link') {
             <div class="linking" [attr.data-testid]="TID.portal.linkLogin" aria-busy="true">
@@ -124,6 +133,12 @@ import { PortalLoginStore } from './portal-login.store';
             <p class="hint help">{{ t('portal.login.linkHelp') }}</p>
           }
         }
+        @if (codeLogin() && (store.step() === 'phone' || store.step() === 'off')) {
+          <div class="or"><span>{{ t('portal.learn.code.or') }}</span></div>
+          <button tuiButton type="button" appearance="secondary" size="m" class="primary" iconStart="@tui.id-card" (click)="studentCode.set(true)"
+                  [attr.data-testid]="LEARN_TID.codeLogin.open">{{ t('portal.learn.code.open') }}</button>
+        }
+        }
       </div>
     </section>
   `,
@@ -163,12 +178,15 @@ import { PortalLoginStore } from './portal-login.store';
     .off-ico { display: grid; place-items: center; inline-size: 56px; block-size: 56px; margin-block-start: 8px; border-radius: 18px;
       background: var(--portal-primary-tint, var(--ecms-surface-2)); color: var(--portal-primary-on-tint, var(--ecms-text)); tui-icon { font-size: 26px; } }
     .steps { margin: 16px 0 0; padding-inline-start: 1.25em; text-align: start; line-height: 1.8; align-self: stretch; }
+    .or { display: flex; align-items: center; gap: 12px; margin-block: 20px 4px; color: var(--ecms-text-3); font-size: 13px; }
+    .or::before, .or::after { content: ''; flex: 1 1 auto; border-block-start: 1px solid var(--ecms-border); }
     @media (min-width: 600px) { .card { padding: 36px 32px; } }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PortalLoginPage {
   protected readonly TID = TID;
+  protected readonly LEARN_TID = LEARN_TID;
   protected readonly store = inject(PortalLoginStore);
   private readonly session = inject(PortalSession);
   private readonly i18n = inject(I18nService);
@@ -176,6 +194,10 @@ export class PortalLoginPage {
   protected readonly mask = PORTAL_MOBILE_MASK;
 
   protected readonly code = signal('');
+  /** «الدخول بكود الطالب» is on screen; `?code=` (the slip's QR) opens it with the code filled */
+  protected readonly studentCode = signal(false);
+  protected readonly codePrefill = signal<string | null>(null);
+  protected readonly codeLogin = computed(() => this.config()?.learning?.code === true);
   private readonly now = signal(Date.now());
   private readonly otp = viewChild(PortalOtpInput);
 
@@ -195,6 +217,8 @@ export class PortalLoginPage {
   /** who signs in here: guardians and / or students (the center's settings) */
   protected readonly audienceKey = computed(() => {
     const c = this.config();
+    // Phase 9: students may sign in with their own number too
+    if (c?.learning?.studentPhone) return 'portal.login.subStudentPhone';
     if (c && c.allowGuardians && !c.allowStudents) return 'portal.login.subGuardians';
     if (c && !c.allowGuardians && c.allowStudents) return 'portal.login.subStudents';
     return 'portal.login.sub';
@@ -209,6 +233,18 @@ export class PortalLoginPage {
   });
 
   constructor() {
+    const query = inject(ActivatedRoute).snapshot.queryParamMap;
+    // where the sign-in continues (the shell follows returnTo once signed in); signed in already: there at once
+    const next = portalNext(query.get('next'));
+    if (next && this.session.state() === 'in') void inject(Router).navigateByUrl(next, { replaceUrl: true });
+    else if (next) this.session.returnTo.set(next);
+    const slipCode = query.get('code');
+    effect(() => {
+      if (slipCode && this.codeLogin()) untracked(() => {
+        this.codePrefill.set(slipCode.slice(0, 40));
+        this.studentCode.set(true);
+      });
+    });
     const timer = setInterval(() => this.now.set(this.store.now()), 1000);
     inject(DestroyRef).onDestroy(() => clearInterval(timer));
     // the page's start, and a login link opened while it is on screen (the shell takes it from the address bar)

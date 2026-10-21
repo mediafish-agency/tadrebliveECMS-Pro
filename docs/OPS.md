@@ -585,7 +585,7 @@ web build, so the production headers and CSP apply. The marketing e2e suites run
 dev server (:4300).
 
 ```bash
-(cd apps/web && node ../../scripts/sync-taiga-icons.mjs && npx ng build --configuration production)   # as release.sh: the Taiga icons, hashed chunks, site.css / site.js
+(cd apps/web && node ../../scripts/sync-taiga-icons.mjs && node ../../scripts/sync-learning-assets.mjs && npx ng build --configuration production)   # as release.sh: the Taiga icons, KaTeX's CSS and fonts (/media/katex), hashed chunks, site.css / site.js
 bash scripts/dev-api-restart.sh                                    # the API on PORT of apps/api/.env
 (cd apps/api && SITE_PORT=<site port> node --env-file=.env dist/site/main.js &)   # ecms-site
 ECMS_SITE=127.0.0.1:<site port> deploy/local-caddy/run.sh --background

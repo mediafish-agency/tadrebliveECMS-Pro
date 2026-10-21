@@ -55,6 +55,7 @@
     "sub": "Enter the guardian's or the student's mobile number registered at the center.",
     "subGuardians": "Enter the guardian's mobile number registered at the center.",
     "subStudents": "Enter the student's mobile number registered at the center.",
+    "subStudentPhone": "Enter your own mobile number or your guardian’s.",
     "phone": "Mobile number",
     "phoneHint": "You will receive the verification code on WhatsApp.",
     "phoneHintSms": "You will receive the verification code on WhatsApp, or by SMS if WhatsApp is not available.",
@@ -124,6 +125,7 @@
     "results": "Results",
     "schedule": "Schedule",
     "lms": "Learning platform",
+    "learning": "Learning",
     "money": "Dues"
   },
   "status": {
@@ -229,9 +231,208 @@
     "weak": "Weak"
   },
   "learn": {
-    "placeholder": {
-      "title": "Learning",
-      "message": "Online learning will be available here soon."
+    "title": "Learning",
+    "entry": "Courses, lessons and online quizzes",
+    "pick": "Choose a student to see their courses.",
+    "none": "No student can study with this account.",
+    "noneHint": "The center decides who can use «Learning». Contact the center to ask.",
+    "myCourses": "My courses",
+    "resume": "Continue where you stopped",
+    "lessons": "Lessons: {{n}}",
+    "minutes": "Minutes: {{n}}",
+    "progress": "Completed: {{n}}",
+    "quizzes": "Available quizzes",
+    "until": "Open until {{date}}",
+    "lockedCourses": "Other courses at the center",
+    "lockedHint": "Not available to you: ask the center",
+    "noCourses": "No courses are available to you yet",
+    "noCoursesHint": "The courses the center opens for you will appear here.",
+    "backToCourse": "Back to the course",
+    "start": "Start learning",
+    "continue": "Continue learning",
+    "courseDone": "You have completed every lesson of this course. Well done!",
+    "outline": "Course content",
+    "unitDone": "Lessons completed: {{done}} of {{n}}",
+    "noLessons": "This course has no lessons yet.",
+    "kind": {
+      "text": "Text lesson",
+      "pdf": "PDF file",
+      "youtube": "YouTube video",
+      "video": "Video",
+      "quiz": "Online quiz"
+    },
+    "freePreview": "Free preview",
+    "done": "Completed",
+    "lock": {
+      "session": "This lesson opens after the group’s session",
+      "views": "You have used all the views allowed for this lesson",
+      "later": "This lesson is not available yet"
+    },
+    "markDone": "Done",
+    "completed": "Lesson marked as completed.",
+    "notes": "Lesson notes",
+    "pager": "Lesson navigation",
+    "prev": "Previous",
+    "next": "Next",
+    "quizLesson": "This lesson is an online quiz. Open it to read its instructions and start.",
+    "openQuiz": "Open the quiz",
+    "videoLater": "Protected video is not available in this release yet.",
+    "youtube": {
+      "play": "Play video",
+      "hint": "The video loads from YouTube only when you press play.",
+      "missing": "This video cannot be shown. Contact the center."
+    },
+    "pdf": {
+      "open": "Open the file",
+      "download": "Download the file",
+      "hint": "The lesson’s file opens in a new page.",
+      "hintDownload": "You can open the lesson’s file or download it to your device."
+    },
+    "close": "Close",
+    "notice": {
+      "lead": "Before you start, read how learning data is handled.",
+      "later": "Not now"
+    },
+    "problem": {
+      "gone": {
+        "title": "This content is not available",
+        "hint": "The center may have removed it or stopped offering it."
+      },
+      "no_access": {
+        "title": "Not available to you",
+        "hint": "This course is not available to you. Ask the center how to subscribe."
+      },
+      "locked": {
+        "title": "Not open yet",
+        "hint": "This lesson is not available yet."
+      },
+      "notice": {
+        "title": "Learning privacy notice",
+        "hint": "Accept the learning privacy notice to continue."
+      }
+    },
+    "quiz": {
+      "kind": "Online quiz",
+      "questions": "Questions: {{n}}",
+      "time": "Time limit in minutes: {{n}}",
+      "noTime": "No time limit",
+      "attempts": "Attempts used: {{used}} of {{n}}",
+      "until": "The quiz closes on {{date}}",
+      "from": "The quiz opens on {{date}}",
+      "onePerPage": "One question per page; you can go back to earlier questions",
+      "noBack": "One question per page; you cannot go back to an earlier question",
+      "review": {
+        "none": "The result is not shown after submitting",
+        "score": "Your score appears after submitting",
+        "answers_after_submit": "Your score and your right and wrong answers appear after submitting",
+        "full_after_close": "Your score appears after submitting, and the right answers once the quiz closes"
+      },
+      "instructions": "Quiz instructions",
+      "start": "Start the quiz",
+      "resume": "Resume the attempt",
+      "timerNote": "The clock starts when you start the quiz and keeps running even if you close the page.",
+      "blocked": {
+        "not_open": "This quiz has not opened yet.",
+        "closed": "This quiz has closed.",
+        "attempts_used": "You have used all the allowed attempts."
+      },
+      "previous": "Previous attempts",
+      "attemptNo": "Attempt {{n}}",
+      "status": {
+        "in_progress": "In progress",
+        "submitted": "Submitted",
+        "auto_submitted": "Submitted automatically when the time ran out",
+        "graded": "Graded",
+        "void": "Voided"
+      },
+      "score": "Score: {{score}} of {{max}}",
+      "openReview": "Review answers"
+    },
+    "attempt": {
+      "title": "Taking the quiz",
+      "status": "Attempt status",
+      "answered": "Answered: {{n}} of {{total}}",
+      "saving": "Saving…",
+      "saved": "Saved",
+      "offline": "Offline: your answers will be saved when the connection is back",
+      "saveFailed": "Could not save. It will be tried again.",
+      "timeLeft": "Time left",
+      "warn": "{{n}} minutes left.",
+      "warnLast": "One minute left.",
+      "map": "Question map",
+      "mapAnswered": "Question {{n}}: answered",
+      "mapOpen": "Question {{n}}: not answered",
+      "question": "Question {{i}} of {{n}}",
+      "multi": "You can choose more than one answer.",
+      "true": "True",
+      "false": "False",
+      "allDone": "No questions left. You can submit the quiz now.",
+      "submit": "Submit",
+      "noBackHint": "You cannot go back to a question after moving to the next one.",
+      "confirmTitle": "Submit the quiz?",
+      "missing": "Questions without an answer: {{list}}",
+      "allAnswered": "You have answered every question.",
+      "confirmText": "Answers cannot be changed after submitting.",
+      "submitNow": "Submit",
+      "keepGoing": "Keep working",
+      "submitted": "Quiz submitted",
+      "timeUp": "Time is up; your saved answers were submitted",
+      "noScore": "Your answers were saved. The result is shown as the center decides.",
+      "passed": "Passed",
+      "notPassed": "Below the pass mark",
+      "pending": "Some questions are waiting to be graded.",
+      "backToQuiz": "Quiz page",
+      "ended": "This attempt has ended"
+    },
+    "review": {
+      "title": "Review answers",
+      "only": {
+        "none": "This quiz does not show its results.",
+        "score": "This quiz shows the score only.",
+        "answers_after_submit": "There are no questions to show.",
+        "full_after_close": "The right answers appear once the quiz closes."
+      },
+      "right": "Right",
+      "wrong": "Wrong",
+      "unanswered": "Not answered",
+      "yourAnswer": "Your answer",
+      "rightAnswer": "Right answer",
+      "explanation": "Explanation"
+    },
+    "code": {
+      "title": "Sign in with a student code",
+      "open": "Sign in with a student code",
+      "or": "or",
+      "sub": "Enter the student code and PIN written on the slip the center handed you.",
+      "code": "Student code",
+      "pin": "PIN",
+      "pinHint": "6 to 8 digits.",
+      "help": "Forgot the PIN? Ask the center to reset it.",
+      "byPhone": "Sign in with a mobile number",
+      "missing": "Enter the student code and the PIN."
+    },
+    "pin": {
+      "title": "Change PIN",
+      "hint": "Choose a PIN of {{min}} to {{max}} digits, not in sequence and not repeated.",
+      "current": "Current PIN",
+      "next": "New PIN",
+      "again": "Confirm the new PIN",
+      "save": "Save",
+      "done": "PIN changed.",
+      "currentInvalid": "Enter the current PIN.",
+      "nextInvalid": "The new PIN must be {{min}} to {{max}} digits.",
+      "mismatch": "The new PIN and its confirmation do not match."
+    },
+    "guardian": {
+      "courses": "Courses",
+      "coursesCount": "Courses: {{n}}",
+      "lessonsDone": "Lessons completed: {{done}} of {{n}}",
+      "last": "Last activity: {{date}}",
+      "notStarted": "Not started yet",
+      "noCourses": "This student has no courses yet",
+      "quizzes": "Online quiz results",
+      "noQuizzes": "No online quiz results yet",
+      "submitted": "Submitted"
     }
   }
 }
