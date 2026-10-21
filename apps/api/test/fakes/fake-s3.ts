@@ -30,6 +30,19 @@
  *                                 drop (the socket closed at once; `applied: true` stores a PUT first)
  *   GET|POST /__env {…}           FakeS3Env (bucket, region, key, secret: shown masked)
  *   GET  /__health                {ok: true}
+ *   GET  /__uploads               [{uploadId, key, parts: [{n, bytes, md5}]}] (multipart uploads in progress; Phase 9)
+ *
+ * PHASE 9 «التعلّم» (L-A3, additive: everything above is unchanged):
+ *  - PRESIGNED requests (SigV4 in the query, as aws4fetch `signQuery` builds them: X-Amz-Algorithm, -Credential, -Date,
+ *    -Expires ≤ 7 days, -SignedHeaders, -Signature; the payload is UNSIGNED-PAYLOAD) are verified like header-signed ones;
+ *    an expired URL → 403 AccessDenied, a tampered one → 403 SignatureDoesNotMatch. A presigned GET honours
+ *    `response-content-disposition` / `response-content-type`;
+ *  - MULTIPART: POST `<key>?uploads` → InitiateMultipartUploadResult; PUT `<key>?partNumber=&uploadId=` (Content-MD5
+ *    checked) → ETag; GET `<key>?uploadId=` → ListPartsResult (paged: max-parts, part-number-marker); POST
+ *    `<key>?uploadId=` + CompleteMultipartUpload → the object (ETag `"<md5 of the parts' md5s>-<n>"`; InvalidPart,
+ *    InvalidPartOrder, EntityTooSmall below `minPartBytes` (5 MiB, settable) for every part but the last, NoSuchUpload);
+ *    DELETE `<key>?uploadId=` → abort. Fault op `multipart`;
+ *  - RANGES: GET with `Range: bytes=a-b` / `bytes=a-` → 206 + Content-Range (416 InvalidRange past the end).
  */
 import { createHash, createHmac } from 'node:crypto';
 import { createServer } from 'node:http';
@@ -52,7 +65,17 @@ export interface FakeS3Object {
   lastModified: Date;
 }
 
-export type FakeS3Op = 'put' | 'get' | 'head' | 'delete' | 'list' | 'cdn';
+export type FakeS3Op = 'put' | 'get' | 'head' | 'delete' | 'list' | 'cdn' | 'multipart';
+
+/** A multipart upload in progress (Phase 9). */
+export interface FakeS3Upload {
+  uploadId: string;
+  key: string;
+  acl: 'public-read' | 'private';
+  contentType: string;
+  cacheControl: string | null;
+  parts: Map<number, { bytes: Buffer; md5: string }>;
+}
 export interface FakeS3Fault {
   op?: FakeS3Op;
   kind: 'http500' | 'http503' | 'timeout' | 'drop';
@@ -71,6 +94,8 @@ export interface FakeS3Call {
   signed: boolean;
   /** a listing's `prefix` parameter (op `list` only): what it asked to see */
   prefix?: string;
+  /** signed in the query string (a presigned URL; Phase 9) */
+  presigned?: boolean;
 }
 
 export const FAKE_S3_DEFAULT_ENV: FakeS3Env = { bucket: 'ecms-media', region: 'fra1', key: 'FAKEKEY00000000000000', secret: 'fakesecret0000000000000000000000000000000' };
@@ -89,11 +114,72 @@ export class FakeS3 {
   calls: FakeS3Call[] = [];
   /** the clock SigV4 dates are compared with (tests may move it) */
   now: () => number = () => Date.now();
+  /** multipart uploads in progress (Phase 9) */
+  readonly uploads = new Map<string, FakeS3Upload>();
+  /** S3's EntityTooSmall rule: every part but the last at least this (5 MiB; tests may lower it) */
+  minPartBytes = 5 * 1024 * 1024;
+  private uploadSeq = 0;
 
   reset(): void {
     this.objects.clear();
     this.faults = [];
     this.calls = [];
+    this.uploads.clear();
+  }
+
+  newUploadId(): string {
+    return `fake-mpu-${(++this.uploadSeq).toString(36)}-${createHash('sha256').update(String(Math.random())).digest('hex').slice(0, 16)}`;
+  }
+
+  uploadList(): { uploadId: string; key: string; parts: { n: number; bytes: number; md5: string }[] }[] {
+    return [...this.uploads.values()].map((u) => ({
+      uploadId: u.uploadId, key: u.key, parts: [...u.parts].sort(([a], [b]) => a - b).map(([n, p]) => ({ n, bytes: p.bytes.length, md5: p.md5 })),
+    }));
+  }
+
+  /**
+   * Check a PRESIGNED request (SigV4 in the query string, as aws4fetch `signQuery` signs it). Null when valid, else the
+   * S3 error code (an expired URL is AccessDenied, as S3 answers).
+   */
+  verifyPresigned(method: string, rawPath: string, search: string, headers: IncomingMessage['headers']): string | null {
+    const q = new URLSearchParams(search);
+    if (q.get('X-Amz-Algorithm') !== 'AWS4-HMAC-SHA256') return 'AccessDenied';
+    const cred = /^([^/]+)\/(\d{8})\/([^/]+)\/s3\/aws4_request$/.exec(q.get('X-Amz-Credential') ?? '');
+    const amzDate = q.get('X-Amz-Date') ?? '';
+    const expires = Number(q.get('X-Amz-Expires') ?? 'x');
+    const signedHeaders = q.get('X-Amz-SignedHeaders') ?? '';
+    const signature = q.get('X-Amz-Signature') ?? '';
+    if (!cred || !/^[0-9a-f]{64}$/.test(signature) || !/^[a-z0-9;-]+$/.test(signedHeaders)) return 'AccessDenied';
+    const [, key, date, region] = cred;
+    if (key !== this.env.key) return 'InvalidAccessKeyId';
+    const t = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/.exec(amzDate);
+    if (!t || amzDate.slice(0, 8) !== date || !Number.isInteger(expires) || expires < 1 || expires > 604800) return 'AccessDenied';
+    const at = Date.UTC(+t[1]!, +t[2]! - 1, +t[3]!, +t[4]!, +t[5]!, +t[6]!);
+    if (at - this.now() > 15 * 60_000) return 'AccessDenied';
+    if (this.now() > at + expires * 1000) return 'AccessDenied';
+    let decoded = rawPath;
+    try {
+      decoded = decodeURIComponent(rawPath.replace(/\+/g, ' '));
+    } catch {
+      /* as received */
+    }
+    const path = rfc3986(encodeURIComponent(decoded).replace(/%2F/g, '/'));
+    const seen = new Set<string>();
+    const query = [...q].filter(([k]) => k && k !== 'X-Amz-Signature' && !seen.has(k) && seen.add(k))
+      .map((p) => p.map((x) => rfc3986(encodeURIComponent(x))))
+      .sort(([k1, v1], [k2, v2]) => (k1! < k2! ? -1 : k1! > k2! ? 1 : v1! < v2! ? -1 : v1! > v2! ? 1 : 0))
+      .map((p) => p.join('=')).join('&');
+    const names = signedHeaders.split(';');
+    if (!names.includes('host')) return 'AccessDenied';
+    const canonicalHeaders = names.map((h) => `${h}:${String(headers[h] ?? '').replace(/\s+/g, ' ')}`).join('\n');
+    const canonical = [method.toUpperCase(), path, query, `${canonicalHeaders}\n`, signedHeaders, 'UNSIGNED-PAYLOAD'].join('\n');
+    const scope = `${date}/${region}/s3/aws4_request`;
+    const toSign = ['AWS4-HMAC-SHA256', amzDate, scope, sha256hex(canonical)].join('\n');
+    const kDate = hmac(`AWS4${this.env.secret}`, date!);
+    const kSigning = hmac(hmac(hmac(kDate, region!), 's3'), 'aws4_request');
+    const expected = createHmac('sha256', kSigning).update(toSign, 'utf8').digest('hex');
+    if (region !== this.env.region || expected !== signature) return 'SignatureDoesNotMatch';
+    return null;
   }
 
   takeFault(op: FakeS3Op): FakeS3Fault | null {
@@ -157,6 +243,8 @@ export class FakeS3 {
 const STATUS: Record<string, number> = {
   AccessDenied: 403, InvalidAccessKeyId: 403, SignatureDoesNotMatch: 403, RequestTimeTooSkewed: 403, XAmzContentSHA256Mismatch: 400,
   NoSuchKey: 404, NoSuchBucket: 404, BadDigest: 400, InternalError: 500, SlowDown: 503, MethodNotAllowed: 405,
+  // Phase 9: multipart and ranges
+  NoSuchUpload: 404, InvalidPart: 400, InvalidPartOrder: 400, EntityTooSmall: 400, MalformedXML: 400, InvalidRange: 416, InvalidArgument: 400,
 };
 
 function s3Error(res: ServerResponse, code: string, head = false): void {
@@ -217,6 +305,7 @@ async function handleS3(fake: FakeS3, req: IncomingMessage, res: ServerResponse)
     }
     if (method === 'GET' && url.pathname === '/__objects') return sendJson(res, 200, fake.objectList(url.searchParams.get('prefix') ?? ''));
     if (method === 'GET' && url.pathname === '/__calls') return sendJson(res, 200, fake.calls);
+    if (method === 'GET' && url.pathname === '/__uploads') return sendJson(res, 200, fake.uploadList());
     if (method === 'POST' && url.pathname === '/__faults') {
       const b = JSON.parse((await readBody(req)).toString() || '{}') as FakeS3Fault | FakeS3Fault[];
       fake.faults.push(...(Array.isArray(b) ? b : [b]));
@@ -248,11 +337,18 @@ async function handleS3(fake: FakeS3, req: IncomingMessage, res: ServerResponse)
     /* as received */
   }
   const body = await readBody(req);
-  const op: FakeS3Op = method === 'PUT' ? 'put' : method === 'DELETE' ? 'delete' : method === 'HEAD' ? 'head' : !key ? 'list' : 'get';
-  const signed = typeof req.headers['authorization'] === 'string';
+  // Phase 9: a multipart call is recognized by its query (`uploads` / `uploadId`) on a key
+  const multipart = !!key && (url.searchParams.has('uploads') || url.searchParams.has('uploadId')) && method !== 'HEAD';
+  const op: FakeS3Op = multipart ? 'multipart'
+    : method === 'PUT' ? 'put' : method === 'DELETE' ? 'delete' : method === 'HEAD' ? 'head' : !key ? 'list' : 'get';
+  const presigned = url.searchParams.has('X-Amz-Signature');
+  const signed = typeof req.headers['authorization'] === 'string' || presigned;
   const listPrefix = op === 'list' ? (url.searchParams.get('prefix') ?? '') : undefined;
   const record = (status: number): void => {
-    fake.calls.push({ at: new Date(fake.now()).toISOString(), method, key, op, status, signed, ...(listPrefix === undefined ? {} : { prefix: listPrefix }) });
+    fake.calls.push({
+      at: new Date(fake.now()).toISOString(), method, key, op, status, signed, ...(listPrefix === undefined ? {} : { prefix: listPrefix }),
+      ...(presigned ? { presigned: true } : {}),
+    });
   };
 
   if (bucket !== fake.env.bucket) {
@@ -260,7 +356,7 @@ async function handleS3(fake: FakeS3, req: IncomingMessage, res: ServerResponse)
     return s3Error(res, 'NoSuchBucket', method === 'HEAD');
   }
   if (signed) {
-    const err = fake.verifySigV4(method, rawPath, url.search, req.headers, body);
+    const err = presigned ? fake.verifyPresigned(method, rawPath, url.search, req.headers) : fake.verifySigV4(method, rawPath, url.search, req.headers, body);
     if (err) {
       record(STATUS[err] ?? 403);
       return s3Error(res, err, method === 'HEAD');
@@ -293,6 +389,7 @@ async function handleS3(fake: FakeS3, req: IncomingMessage, res: ServerResponse)
     res.writeHead(200, { etag: `"${md5hex(body)}"` });
     return void res.end();
   }
+  if (op === 'multipart') return handleMultipart(fake, req, res, method, bucket, key, url, body, record);
   if (await faulted(fake, op, res)) return record(0);
   if (op === 'delete') {
     fake.objects.delete(key);
@@ -321,9 +418,108 @@ async function handleS3(fake: FakeS3, req: IncomingMessage, res: ServerResponse)
     record(404);
     return s3Error(res, 'NoSuchKey', op === 'head');
   }
+  // Phase 9: a presigned GET's response overrides, and ranges
+  const headers = objectHeaders(o);
+  if (op === 'get' && signed) {
+    const disp = url.searchParams.get('response-content-disposition');
+    const type = url.searchParams.get('response-content-type');
+    if (disp) headers['content-disposition'] = disp;
+    if (type) headers['content-type'] = type;
+  }
+  const range = op === 'get' ? /^bytes=(\d+)-(\d*)$/.exec(String(req.headers['range'] ?? '')) : null;
+  if (range) {
+    const start = Number(range[1]);
+    const end = Math.min(o.bytes.length - 1, range[2] ? Number(range[2]) : o.bytes.length - 1);
+    if (start >= o.bytes.length || end < start) {
+      record(416);
+      res.writeHead(416, { 'content-type': 'application/xml', 'content-range': `bytes */${o.bytes.length}` });
+      return void res.end(`<?xml version="1.0" encoding="UTF-8"?><Error><Code>InvalidRange</Code><Message>InvalidRange</Message></Error>`);
+    }
+    const part = o.bytes.subarray(start, end + 1);
+    record(206);
+    res.writeHead(206, { ...headers, 'content-length': String(part.length), 'content-range': `bytes ${start}-${end}/${o.bytes.length}`, 'accept-ranges': 'bytes' });
+    return void res.end(part);
+  }
   record(200);
-  res.writeHead(200, objectHeaders(o));
+  res.writeHead(200, headers);
   res.end(op === 'head' ? undefined : o.bytes);
+}
+
+/** Phase 9: the multipart calls (create, upload part, list parts, complete, abort). */
+async function handleMultipart(
+  fake: FakeS3, req: IncomingMessage, res: ServerResponse, method: string, bucket: string, key: string, url: URL, body: Buffer, record: (status: number) => void,
+): Promise<void> {
+  if (await faulted(fake, 'multipart', res)) return record(0);
+  const q = url.searchParams;
+  const xmlOk = (status: number, text: string) => {
+    record(status);
+    res.writeHead(status, { 'content-type': 'application/xml' });
+    res.end(`<?xml version="1.0" encoding="UTF-8"?>${text}`);
+  };
+  const fail = (code: string) => {
+    record(STATUS[code] ?? 400);
+    return s3Error(res, code);
+  };
+  if (method === 'POST' && q.has('uploads')) {
+    const uploadId = fake.newUploadId();
+    fake.uploads.set(uploadId, {
+      uploadId, key, acl: req.headers['x-amz-acl'] === 'public-read' ? 'public-read' : 'private',
+      contentType: String(req.headers['content-type'] ?? 'application/octet-stream'),
+      cacheControl: typeof req.headers['cache-control'] === 'string' ? req.headers['cache-control'] : null, parts: new Map(),
+    });
+    return xmlOk(200, `<InitiateMultipartUploadResult><Bucket>${xml(bucket)}</Bucket><Key>${xml(key)}</Key><UploadId>${xml(uploadId)}</UploadId></InitiateMultipartUploadResult>`);
+  }
+  const u = fake.uploads.get(q.get('uploadId') ?? '');
+  if (!u || u.key !== key) return fail('NoSuchUpload');
+  if (method === 'PUT') {
+    const n = Number(q.get('partNumber'));
+    if (!Number.isInteger(n) || n < 1 || n > 10_000) return fail('InvalidArgument');
+    const contentMd5 = req.headers['content-md5'];
+    if (typeof contentMd5 === 'string' && contentMd5 !== createHash('md5').update(body).digest('base64')) return fail('BadDigest');
+    const md5 = md5hex(body);
+    u.parts.set(n, { bytes: body, md5 });
+    record(200);
+    res.writeHead(200, { etag: `"${md5}"` });
+    return void res.end();
+  }
+  if (method === 'GET') {
+    const max = Math.min(1000, Math.max(1, Number(q.get('max-parts') ?? 1000) || 1000));
+    const marker = Number(q.get('part-number-marker') ?? 0) || 0;
+    const all = [...u.parts].sort(([a], [b]) => a - b).filter(([n]) => n > marker);
+    const page = all.slice(0, max);
+    const truncated = all.length > page.length;
+    return xmlOk(200, `<ListPartsResult><Bucket>${xml(bucket)}</Bucket><Key>${xml(key)}</Key><UploadId>${xml(u.uploadId)}</UploadId>`
+      + `<PartNumberMarker>${marker}</PartNumberMarker><MaxParts>${max}</MaxParts><IsTruncated>${truncated}</IsTruncated>`
+      + (truncated ? `<NextPartNumberMarker>${page[page.length - 1]![0]}</NextPartNumberMarker>` : '')
+      + page.map(([n, p]) => `<Part><PartNumber>${n}</PartNumber><LastModified>${new Date(fake.now()).toISOString()}</LastModified><ETag>&quot;${p.md5}&quot;</ETag><Size>${p.bytes.length}</Size></Part>`).join('')
+      + '</ListPartsResult>');
+  }
+  if (method === 'DELETE') {
+    fake.uploads.delete(u.uploadId);
+    record(204);
+    res.writeHead(204);
+    return void res.end();
+  }
+  if (method === 'POST') {
+    const text = body.toString('utf8');
+    if (!/^\s*(?:<\?xml[^>]*\?>)?\s*<CompleteMultipartUpload>/.test(text)) return fail('MalformedXML');
+    const listed = [...text.matchAll(/<Part>\s*<PartNumber>(\d+)<\/PartNumber>\s*<ETag>([^<]*)<\/ETag>\s*<\/Part>/g)]
+      .map((m) => ({ n: Number(m[1]), etag: m[2]!.replace(/&quot;|"/g, '').toLowerCase() }));
+    if (!listed.length) return fail('MalformedXML');
+    for (let i = 1; i < listed.length; i++) if (listed[i]!.n <= listed[i - 1]!.n) return fail('InvalidPartOrder');
+    for (let i = 0; i < listed.length; i++) {
+      const p = listed[i]!;
+      const have = u.parts.get(p.n);
+      if (!have || have.md5 !== p.etag) return fail('InvalidPart');
+      if (i < listed.length - 1 && have.bytes.length < fake.minPartBytes) return fail('EntityTooSmall');
+    }
+    const bytes = Buffer.concat(listed.map((p) => u.parts.get(p.n)!.bytes));
+    const etag = `${createHash('md5').update(Buffer.concat(listed.map((p) => Buffer.from(p.etag, 'hex')))).digest('hex')}-${listed.length}`;
+    fake.objects.set(key, { key, acl: u.acl, bytes, md5: etag, contentType: u.contentType, cacheControl: u.cacheControl, lastModified: new Date(fake.now()) });
+    fake.uploads.delete(u.uploadId);
+    return xmlOk(200, `<CompleteMultipartUploadResult><Bucket>${xml(bucket)}</Bucket><Key>${xml(key)}</Key><ETag>&quot;${etag}&quot;</ETag></CompleteMultipartUploadResult>`);
+  }
+  return fail('MethodNotAllowed');
 }
 
 /** The CDN port's handler: public-read objects only, by key. */

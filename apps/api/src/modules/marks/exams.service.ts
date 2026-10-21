@@ -71,8 +71,13 @@ export async function examGroups(conn: TenantConn, groupId: number, teacherId: n
  * POST API.exams.create — the same exam in every requested group, one `series_key` for all the copies. Every group must
  * be in the user's scope, open (not closed, not archived) and equivalent to the first one (same teacher, subject and
  * grade): otherwise 422 exam_groups_invalid (details.groupIds) and nothing is created. Each copy is audited.
+ * Phase 9 (L-Q1's create helper): `opts.seriesKey` adds the copies to an EXISTING series (a quiz linked to «الاختبارات»
+ * that gains a group keeps one series for its exams; learning/quiz/exam-link.ts checks the equivalence with the series'
+ * groups itself); absent = a new series, exactly as before.
  */
-export async function createExams(tx: TenantConn, input: CreateExamsInput, teacherId: number | null, actor: Actor): Promise<CreateExamsResponse> {
+export async function createExams(
+  tx: TenantConn, input: CreateExamsInput, teacherId: number | null, actor: Actor, opts: { seriesKey?: string } = {},
+): Promise<CreateExamsResponse> {
   // FOR SHARE: a group cannot be closed or re-assigned while its exam is created
   const groups = await rows<{ id: number; name: string; teacherId: number; subjectId: number; gradeId: number; state: string; active: boolean }>(tx, sql`
     select g.id, g.name, g.teacher_id as "teacherId", g.subject_id as "subjectId", g.grade_id as "gradeId", g.state, g.active
@@ -88,7 +93,7 @@ export async function createExams(tx: TenantConn, input: CreateExamsInput, teach
   });
   if (invalid.length) throw tableError(EXAM_ERRORS, 'exam_groups_invalid', { groupIds: invalid });
 
-  const seriesKey = randomUUID();
+  const seriesKey = opts.seriesKey ?? randomUUID();
   const created = await rows<{ id: number; groupId: number }>(tx, sql`
     insert into exams (group_id, title, exam_date, max_score, series_key, notes, created_by, updated_by)
     select v.group_id, ${input.title}, ${input.examDate}::date, ${input.maxScore}::numeric, ${seriesKey}::uuid, ${input.notes},

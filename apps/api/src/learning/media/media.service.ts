@@ -1,0 +1,541 @@
+/**
+ * «ملفات التعلّم» (L-A3; docs/PHASE9-LMS-PLAN.md §4.3, §5.1–§5.2, §5.5, §11.4; @ecms/shared learning/media.ts):
+ * uploads of PDFs (P1) and video sources (P2's content; their transcoding jobs are L-V1's), learning images, and the
+ * staff's list of files.
+ *
+ * UPLOADS go straight from the browser to the learning store (core/storage/learn-store.ts: the learning bucket, or the
+ * disk + the API's HMAC'd local route) with presigned URLs — the API never holds the bytes (F8) and never trusts the
+ * browser (D9):
+ *   start     kind / type / size checked (PDF ≤ 50 MB `application/pdf`; video only while the platform setting
+ *             `learning.video` lists the center — else 409 learn_video_off — up to `learningMaxSourceBytes`; 413
+ *             learn_upload_too_large {limit}); ≤ 30 starts per user an hour (429 learn_upload_rate); then, under the
+ *             center's quota lock, ≤ 3 open uploads (429 learn_uploads_busy) and the DECLARED size RESERVED
+ *             (STORAGE_QUOTA: 409 learn_quota_exceeded {used, reserved, limit}) before any URL exists; ≤ 64 MiB → one
+ *             presigned PUT, else a multipart upload in 16 MiB parts (the first 20 part URLs; more with …/parts). Every
+ *             URL lives 1 h; an upload not completed within 24 h stops holding its reservation, and R44 removes it after
+ *             2 days (media/retention.ts; the bucket's lifecycle aborts multipart uploads after 2 days too);
+ *   complete  ListParts is the truth (count, every part's size = the plan, no gap; the browser's list must agree) →
+ *             422 learn_upload_incomplete {missing, wrongSize} (the browser resumes); CompleteMultipartUpload; HEAD = the
+ *             declared size (a BIGGER object is deleted and the file failed: 413); a ranged sniff of the first 64 KiB
+ *             (`%PDF-` in the first 1 KiB; video: `ftyp` at 4 or EBML) → else the object is deleted, the file failed
+ *             (unsupported / not_video) and 422 learn_file_invalid; then the reservation is SETTLED as stored bytes and
+ *             the file is `ready` (PDF) or `uploaded` (video: L-V1 queues it in P2);
+ *   abort     the multipart upload aborted / the object deleted, the reservation released, the row deleted.
+ * IMAGES (POST LEARNING_PATHS.images): the center-media pipeline — the browser prepares WebP variants (`v640`, and
+ * `v1280` for an image wider than 640 px), each ≤ 2 MB, sniffed and stripped by checkMediaImage (core/media/image.ts);
+ * the item's address is the sha256 of its LARGEST stored variant computed HERE (the client's `sha256` is never trusted:
+ * a lying client cannot write under another image's name); stored in the PUBLIC media store (publicMedia(): FILES_DIR or
+ * the media bucket) as `t<id>/lrn/<aa>/<sha>-<w>.webp`, content-addressed (the same image twice is one row), counted in
+ * learningStorageBytes (reserved and settled in one transaction under the quota lock).
+ * LIST / PATCH / DELETE: a teacher-limited user sees and changes only files they own (owner_teacher_id); a file in
+ * use (a lesson's video / PDF, a course cover, an image in any document) is never deleted (409 learn_media_in_use);
+ * DELETE soft-deletes (status `deleted`: its bytes stop counting at once; the files are purged by L-A1's retention).
+ * GET …/file: a PDF's 5-minute presigned GET (inline). The DTO never carries a key, a source URL or an upload id.
+ */
+import { createHash, randomUUID } from 'node:crypto';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { and, eq, sql } from 'drizzle-orm';
+import { z } from 'zod';
+import {
+  LRN_PDF_MIME, LRN_UPLOAD_LIMITS, LRN_VIDEO_EXTENSIONS, LRN_VIDEO_MIMES, MEDIA_STORAGE_ERRORS, resolveLimitValue,
+  type LrnFileLink, type LrnMediaDto, type LrnMediaFailure, type LrnMediaKind, type LrnMediaListResponse, type LrnMediaStatus,
+  type LrnUploadPartsResponse, type LrnUploadStartResponse,
+} from '@ecms/shared';
+import { tableError } from '../../core/http/errors.js';
+import { checkMediaImage } from '../../core/media/image.js';
+import type { UploadedParts } from '../../core/media/media.service.js';
+import { putPublicMediaFile } from '../../core/media/storage.js';
+import { learnStore } from '../../core/storage/learn-store.js';
+import { publicMedia } from '../../core/storage/object-store.js';
+import { ctx, currentTenant, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
+import { lrnMedia } from '../../db/tenant.schema.js';
+import type { TenantConn } from '../../db/types.js';
+import { one, pgArray, rows } from '../../modules/billing/sql.js';
+import { pgError } from '../../registry/write/pg-errors.js';
+import { LIMITS_RESOLVER, type LimitsResolver } from '../contracts.js';
+import { learnError } from '../learning-http.js';
+import { authorScope, type AuthorScope } from '../authoring/scope.js';
+import { LearningStorageQuota, lockQuota, storageUsed } from './storage-quota.js';
+
+type MediaRow = typeof lrnMedia.$inferSelect;
+type Variant = NonNullable<MediaRow['variants']>[number];
+
+const U = LRN_UPLOAD_LIMITS;
+const IMAGE_FIELDS = { v640: 640, v1280: 1280 } as const;
+/** Multipart field names of POST LEARNING_PATHS.images. */
+export const LRN_IMAGE_FIELDS = ['v640', 'v1280'] as const;
+export const LRN_IMAGE_META_FIELD = 'meta';
+
+/* ------------------------------------------------------------------ request schemas */
+
+export const UploadStartSchema = z.strictObject({
+  kind: z.enum(['video', 'pdf']),
+  name: z.string().trim().min(1).max(200),
+  bytes: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+  mime: z.string().trim().toLowerCase().max(100),
+});
+export const UploadPartsSchema = z.strictObject({ from: z.number().int().min(1).max(10_000), count: z.number().int().min(1).max(U.morePartsMax) });
+export const UploadCompleteSchema = z.strictObject({
+  parts: z.array(z.strictObject({ n: z.number().int().min(1).max(10_000), bytes: z.number().int().min(0) })).max(10_000),
+});
+export const MediaListQuerySchema = z.object({
+  kind: z.enum(['video', 'pdf', 'image']).optional(),
+  status: z.enum(['uploading', 'uploaded', 'queued', 'processing', 'ready', 'failed']).optional(),
+  q: z.string().trim().max(80).optional(),
+  before: z.coerce.number().int().positive().optional(),
+});
+export const MediaPatchSchema = z.strictObject({ title: z.string().trim().min(1).max(200).optional() });
+const ImageMetaSchema = z.strictObject({
+  sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  width: z.number().int().positive().max(20_000),
+  height: z.number().int().positive().max(20_000),
+  name: z.string().trim().max(200).default(''),
+});
+
+export type UploadStartBody = z.infer<typeof UploadStartSchema>;
+export type UploadPartsBody = z.infer<typeof UploadPartsSchema>;
+export type UploadCompleteBody = z.infer<typeof UploadCompleteSchema>;
+export type MediaListQuery = z.infer<typeof MediaListQuerySchema>;
+export type MediaPatchBody = z.infer<typeof MediaPatchSchema>;
+
+/* ------------------------------------------------------------------ helpers */
+
+const PAGE = 60;
+const sha256 = (b: Buffer): string => createHash('sha256').update(b).digest('hex');
+const partCountOf = (bytes: number): number => Math.max(1, Math.ceil(bytes / U.partBytes));
+const partSizeOf = (bytes: number, n: number, count: number): number => (n < count ? U.partBytes : bytes - (count - 1) * U.partBytes);
+const extOf = (name: string): string => name.slice(name.lastIndexOf('.') + 1).toLowerCase();
+const storageUnavailable = () => tableError(MEDIA_STORAGE_ERRORS, 'media_storage_unavailable');
+
+/** A file name for Content-Disposition (RFC 5987, Arabic kept in filename*). */
+export function contentDisposition(kind: 'inline' | 'attachment', name: string): string {
+  const base = (name.trim() || 'file').replace(/[\r\n"\\/]/g, ' ').slice(0, 150);
+  const fileName = /\.pdf$/i.test(base) ? base : `${base}.pdf`;
+  const ascii = fileName.replace(/[^\x20-\x7e]/g, '_');
+  return `${kind}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(fileName)}`;
+}
+
+/** Does the sniff look like the kind? PDF: `%PDF-` in the first KiB; video: an ISO-BMFF `ftyp` box or EBML (MKV / WebM). */
+export function sniffKind(kind: 'pdf' | 'video', head: Buffer): boolean {
+  if (kind === 'pdf') return head.subarray(0, 1024).includes(Buffer.from('%PDF-'));
+  if (head.length >= 8 && head.subarray(4, 8).toString('latin1') === 'ftyp') return true;
+  return head.length >= 4 && head[0] === 0x1a && head[1] === 0x45 && head[2] === 0xdf && head[3] === 0xa3;
+}
+
+interface ListedRow extends MediaRow {
+  ownerName: string | null;
+}
+
+/** How many uses each file has: lessons (video / PDF), course covers, image ids in any document. */
+export async function mediaUsage(conn: TenantConn, ids: readonly number[]): Promise<Map<number, number>> {
+  if (!ids.length) return new Map();
+  const r = await conn.execute(sql`
+    with docs as (
+      select body as doc from lrn_lessons where body is not null
+      union all select description from lrn_courses where description is not null
+      union all select jsonb_build_array(stem, choices, explanation) from lrn_question_versions
+      union all select instructions from lrn_quizzes where instructions is not null
+    ), refs as (
+      select (x #>> '{}') as mid from docs d cross join lateral jsonb_path_query(d.doc, 'lax $.**.mediaId') x
+      union all select media_id::text from lrn_lessons where media_id = any(${pgArray(ids)}::int[])
+      union all select cover_media_id::text from lrn_courses where cover_media_id = any(${pgArray(ids)}::int[])
+    )
+    select mid::int as id, count(*)::int as n from refs where mid ~ '^[0-9]{1,9}$' and mid::int = any(${pgArray(ids)}::int[]) group by 1`);
+  return new Map((r.rows as { id: number; n: number }[]).map((x) => [Number(x.id), Number(x.n)]));
+}
+
+/** The DTO of a file (never a key, a source URL or an upload id). */
+export function toLrnMediaDto(row: MediaRow, usedBy: number, owner: { id: number; name: string } | null): LrnMediaDto {
+  const variants = row.kind === 'image' ? [...(row.variants ?? [])].sort((a, b) => a.w - b.w).map((v) => ({ w: v.w, path: v.path })) : null;
+  return {
+    id: row.id, kind: row.kind, status: row.status, title: row.title, mime: row.mime ?? null,
+    bytes: row.kind === 'image' ? row.storedBytes : (row.srcBytes ?? 0),
+    quotaBytes: row.storedBytes + row.reservedBytes,
+    durationSec: row.durationMs === null || row.durationMs === undefined ? null : Math.round(row.durationMs / 1000),
+    width: row.width ?? null, height: row.height ?? null,
+    progress: null, stage: null, queuePosition: null, etaSec: null,
+    failure: row.failure ?? null,
+    thumbUrl: variants?.[0]?.path ?? row.posterPath ?? null,
+    variants,
+    usedBy,
+    ownerTeacher: owner,
+    createdAt: row.createdAt.toISOString(),
+    readyAt: row.readyAt ? row.readyAt.toISOString() : null,
+  };
+}
+
+/** One file of this center with its owner's name (null when missing or deleted). */
+async function loadRow(conn: TenantConn, id: number): Promise<ListedRow | null> {
+  const [row] = await conn.select().from(lrnMedia).where(and(eq(lrnMedia.id, id), sql`${lrnMedia.deletedAt} is null`)).limit(1);
+  if (!row) return null;
+  const owner = row.ownerTeacherId ? await one<{ name: string }>(conn, sql`select name_ar as name from teachers where id = ${row.ownerTeacherId}`) : undefined;
+  return { ...row, ownerName: owner?.name ?? null };
+}
+
+const ownerOf = (r: ListedRow): { id: number; name: string } | null => (r.ownerTeacherId ? { id: r.ownerTeacherId, name: r.ownerName ?? '' } : null);
+
+/** A teacher-limited user's files only (404 otherwise: the same answer as a missing file). */
+function assertOwnFile(s: AuthorScope, row: ListedRow | null): asserts row is ListedRow {
+  if (!row || (s.limited && row.ownerTeacherId !== s.teacherId)) throw learnError('learn_item_not_found');
+}
+
+/* ------------------------------------------------------------------ the service */
+
+@Injectable()
+export class LearningMediaService {
+  private readonly log = new Logger('LearningMedia');
+  /** upload starts per `<tenant>:<user>` in the last hour (≤ LRN_UPLOAD_LIMITS.startsPerUserHour) */
+  private readonly starts = new Map<string, number[]>();
+
+  constructor(
+    private readonly quota: LearningStorageQuota,
+    @Optional() @Inject(LIMITS_RESOLVER) private readonly limits?: LimitsResolver,
+  ) {}
+
+  private async maxSourceBytes(): Promise<number> {
+    const t = currentTenant();
+    return this.limits ? (await this.limits.resolve(t.id, 'learningMaxSourceBytes')).value : resolveLimitValue('learningMaxSourceBytes', t.limits, null).value;
+  }
+
+  /** ≤ startsPerUserHour starts per user an hour (in this process: the API is one process, F18). */
+  private rate(tenantId: number, userId: number, now = Date.now()): void {
+    const key = `${tenantId}:${userId}`;
+    const list = (this.starts.get(key) ?? []).filter((t) => now - t < 3600_000);
+    if (list.length >= U.startsPerUserHour) {
+      this.starts.set(key, list);
+      throw learnError('learn_upload_rate');
+    }
+    list.push(now);
+    this.starts.set(key, list);
+    if (this.starts.size > 5000) for (const k of [...this.starts.keys()].slice(0, 2500)) this.starts.delete(k);
+  }
+
+  /** Tests: forget the start counts. */
+  resetRateForTests(): void {
+    this.starts.clear();
+  }
+
+  /** POST LEARNING_PATHS.uploads */
+  async start(b: UploadStartBody): Promise<LrnUploadStartResponse> {
+    const s = authorScope();
+    const t = currentTenant();
+    if (b.kind === 'video') {
+      if (!ctx().learning?.video) throw learnError('learn_video_off');
+      if (!(LRN_VIDEO_MIMES as readonly string[]).includes(b.mime) && !(LRN_VIDEO_EXTENSIONS as readonly string[]).includes(extOf(b.name))) throw learnError('learn_file_invalid');
+      const limit = await this.maxSourceBytes();
+      if (b.bytes > limit) throw learnError('learn_upload_too_large', { limit });
+    } else {
+      if (b.mime !== LRN_PDF_MIME) throw learnError('learn_file_invalid');
+      if (b.bytes > U.pdfMaxBytes) throw learnError('learn_upload_too_large', { limit: U.pdfMaxBytes });
+    }
+    this.rate(t.id, s.userId);
+    const mime = b.kind === 'pdf' ? LRN_PDF_MIME : b.mime;
+    const owner = s.limited ? s.teacherId : null;
+
+    const { mediaId, key } = await runInTx(async (tx) => {
+      await lockQuota(tx);
+      const open = await one<{ n: number }>(tx, sql`
+        select count(*)::int as n from lrn_media where status = 'uploading' and deleted_at is null and upload_expires_at > now()`);
+      if ((open?.n ?? 0) >= U.openPerCenter) throw learnError('learn_uploads_busy');
+      const [row] = await tx.insert(lrnMedia).values({
+        kind: b.kind, status: 'uploading', title: b.name, mime, ownerTeacherId: owner && owner > 0 ? owner : null, srcBytes: b.bytes,
+        uploadExpiresAt: sql`now() + make_interval(hours => ${U.expiresHours})` as unknown as Date, createdBy: s.userId, updatedBy: s.userId,
+      }).returning({ id: lrnMedia.id });
+      const id = row!.id;
+      const k = b.kind === 'pdf' ? `doc/t${t.id}/${id}/${randomUUID()}.pdf` : `src/t${t.id}/${id}/${randomUUID()}`;
+      await tx.update(lrnMedia).set({ srcKey: k }).where(eq(lrnMedia.id, id));
+      const r = await this.quota.reserve(tx, id, b.bytes);
+      if (!r.ok) throw learnError('learn_quota_exceeded', { used: r.used, reserved: r.reserved, limit: r.limit });
+      return { mediaId: id, key: k };
+    });
+
+    const store = learnStore();
+    try {
+      if (b.bytes <= U.singlePutMaxBytes) {
+        const put = await store.presignPut(key, U.urlTtlSec, { contentType: mime, bytes: b.bytes });
+        return { mediaId, mode: 'single', url: put.url, headers: put.headers };
+      }
+      const uploadId = await store.createMultipart(key, mime);
+      await tdb().update(lrnMedia).set({ uploadId }).where(eq(lrnMedia.id, mediaId));
+      const partCount = partCountOf(b.bytes);
+      const parts = [];
+      for (let n = 1; n <= Math.min(U.firstPartUrls, partCount); n++) parts.push({ n, url: await store.presignPart(key, uploadId, n, U.urlTtlSec) });
+      return { mediaId, mode: 'multipart', partSize: U.partBytes, partCount, parts };
+    } catch (e) {
+      if ((e as { getStatus?: unknown }).getStatus) throw e;
+      this.log.error(`learning upload not started (media ${mediaId}): ${e instanceof Error ? e.message : String(e)}`);
+      await tdb().delete(lrnMedia).where(eq(lrnMedia.id, mediaId));
+      throw storageUnavailable();
+    }
+  }
+
+  /** The upload row of this user's scope, still uploading (404 otherwise). */
+  private async uploading(id: number): Promise<{ s: AuthorScope; row: ListedRow }> {
+    const s = authorScope();
+    const row = await loadRow(tdb(), id);
+    assertOwnFile(s, row);
+    if (row.status !== 'uploading' || !row.srcKey) throw learnError('learn_item_not_found');
+    return { s, row };
+  }
+
+  /** POST LEARNING_PATHS.uploadParts(id): more part URLs (multipart only). */
+  async parts(id: number, b: UploadPartsBody): Promise<LrnUploadPartsResponse> {
+    const { row } = await this.uploading(id);
+    if (!row.uploadId || !row.srcBytes) throw learnError('learn_item_not_found');
+    const count = partCountOf(row.srcBytes);
+    const store = learnStore();
+    const parts = [];
+    for (let n = b.from; n < b.from + b.count && n <= count; n++) parts.push({ n, url: await store.presignPart(row.srcKey!, row.uploadId, n, U.urlTtlSec) });
+    return { parts };
+  }
+
+  /** Mark a file failed (its object gone, its reservation released). */
+  private async fail(row: MediaRow, failure: LrnMediaFailure): Promise<void> {
+    await learnStore().delete(row.srcKey!).catch(() => undefined);
+    await runInTx(async (tx) => {
+      await this.quota.release(tx, row.id);
+      await tx.update(lrnMedia).set({ status: 'failed', failure, uploadId: null, uploadExpiresAt: null, updatedAt: sql`now()` as unknown as Date }).where(eq(lrnMedia.id, row.id));
+    });
+  }
+
+  /** POST LEARNING_PATHS.uploadComplete(id) */
+  async complete(id: number, b: UploadCompleteBody): Promise<LrnMediaDto> {
+    const { s, row } = await this.uploading(id);
+    const store = learnStore();
+    const key = row.srcKey!;
+    const declared = row.srcBytes ?? 0;
+    if (row.uploadId) {
+      const count = partCountOf(declared);
+      const listed = await store.listParts(key, row.uploadId);
+      if (!listed) throw learnError('learn_upload_incomplete', { missing: Array.from({ length: count }, (_, i) => i + 1), wrongSize: [] });
+      const byN = new Map(listed.map((p) => [p.n, p]));
+      const missing: number[] = [];
+      const wrongSize: number[] = [];
+      for (let n = 1; n <= count; n++) {
+        const p = byN.get(n);
+        if (!p) missing.push(n);
+        else if (p.bytes !== partSizeOf(declared, n, count)) wrongSize.push(n);
+      }
+      for (const p of listed) if (p.n > count) wrongSize.push(p.n);
+      // the browser's own list must agree with the plan too (it resumes from what it believes it sent)
+      const told = new Map(b.parts.map((p) => [p.n, p.bytes]));
+      for (let n = 1; n <= count; n++) if (byN.has(n) && told.has(n) && told.get(n) !== partSizeOf(declared, n, count) && !wrongSize.includes(n)) wrongSize.push(n);
+      if (missing.length || wrongSize.length) throw learnError('learn_upload_incomplete', { missing, wrongSize: wrongSize.sort((x, y) => x - y) });
+      try {
+        await store.completeMultipart(key, row.uploadId, listed.filter((p) => p.n <= count));
+      } catch (e) {
+        this.log.warn(`learning upload not completed (media ${id}): ${e instanceof Error ? e.message : String(e)}`);
+        throw learnError('learn_upload_incomplete', { missing: [], wrongSize: [] });
+      }
+      await tdb().update(lrnMedia).set({ uploadId: null }).where(eq(lrnMedia.id, id));
+    }
+    const head = await store.head(key);
+    if (!head) throw learnError('learn_upload_incomplete', { missing: [1], wrongSize: [] });
+    if (head.bytes > declared) {
+      await this.fail(row, 'too_large');
+      throw learnError('learn_upload_too_large', { limit: declared });
+    }
+    if (head.bytes < declared) throw learnError('learn_upload_incomplete', { missing: [], wrongSize: row.uploadId ? [] : [1] });
+    const sniff = await store.getRange(key, 0, U.sniffBytes);
+    const kind = row.kind as 'pdf' | 'video';
+    if (!sniff || !sniffKind(kind, sniff)) {
+      await this.fail(row, kind === 'pdf' ? 'unsupported' : 'not_video');
+      throw learnError('learn_file_invalid');
+    }
+    await runInTx(async (tx) => {
+      await this.quota.settle(tx, id, declared);
+      await tx.update(lrnMedia).set({
+        status: kind === 'pdf' ? 'ready' : 'uploaded', uploadId: null, uploadExpiresAt: null, failure: null,
+        readyAt: kind === 'pdf' ? (sql`now()` as unknown as Date) : null, updatedAt: sql`now()` as unknown as Date, updatedBy: s.userId,
+      }).where(eq(lrnMedia.id, id));
+    });
+    return this.get(id);
+  }
+
+  /** DELETE LEARNING_PATHS.upload(id): abort; the reservation goes with the row. */
+  async abort(id: number): Promise<void> {
+    const { row } = await this.uploading(id);
+    await this.dropUpload(row);
+  }
+
+  private async dropUpload(row: MediaRow): Promise<void> {
+    const store = learnStore();
+    try {
+      if (row.uploadId) await store.abortMultipart(row.srcKey!, row.uploadId);
+      if (row.srcKey) await store.delete(row.srcKey);
+    } catch (e) {
+      this.log.warn(`learning upload not aborted in the store (media ${row.id}): ${e instanceof Error ? e.message : String(e)}`);
+    }
+    await tdb().delete(lrnMedia).where(and(eq(lrnMedia.id, row.id), eq(lrnMedia.status, 'uploading')));
+  }
+
+  /* ---------------------------------------------------------------- images */
+
+  /** POST LEARNING_PATHS.images (multipart: `meta` + `v640` [+ `v1280`]). */
+  async uploadImage(parts: UploadedParts, metaRaw: unknown): Promise<LrnMediaDto> {
+    const s = authorScope();
+    const t = currentTenant();
+    let metaJson: unknown;
+    try {
+      metaJson = typeof metaRaw === 'string' ? JSON.parse(metaRaw) : metaRaw;
+    } catch {
+      throw learnError('learn_file_invalid');
+    }
+    const meta = ImageMetaSchema.safeParse(metaJson);
+    if (!meta.success) throw learnError('learn_file_invalid');
+    const checked: { w: number; h: number; bytes: Buffer }[] = [];
+    for (const field of LRN_IMAGE_FIELDS) {
+      const list = parts[field];
+      if (!list?.length) continue;
+      if (list.length > 1) throw learnError('learn_file_invalid');
+      const raw = list[0]!.buffer;
+      if (raw.length > U.imageMaxBytes) throw learnError('learn_upload_too_large', { limit: U.imageMaxBytes });
+      const v = checkMediaImage(raw);
+      if (!v.ok || v.image.mime !== 'image/webp' || v.image.width > IMAGE_FIELDS[field]) throw learnError('learn_file_invalid');
+      checked.push({ w: v.image.width, h: v.image.height, bytes: v.bytes });
+    }
+    const small = checked[0];
+    if (!small || !parts.v640?.length) throw learnError('learn_file_invalid');
+    const large = checked[1];
+    if (large) {
+      // a 1280 variant only for an image wider than 640, whose 640 variant is exactly 640 wide, same aspect
+      if (small.w !== 640 || large.w <= 640 || Math.abs(small.h - Math.round((640 * large.h) / large.w)) > 2) throw learnError('learn_file_invalid');
+    }
+    const top = large ?? small;
+    const sha = sha256(top.bytes);
+    const rel = (w: number) => `t${t.id}/lrn/${sha.slice(0, 2)}/${sha}-${w}.webp`;
+    const files = checked.map((c) => ({ rel: rel(c.w), bytes: c.bytes, w: c.w, h: c.h }));
+    const variants: Variant[] = files.map((f) => ({ w: f.w, h: f.h, path: `/files/${f.rel}`, bytes: f.bytes.length, sha256: sha256(f.bytes) }));
+    const total = files.reduce((n, f) => n + f.bytes.length, 0);
+
+    const live = async (conn: TenantConn) => (await conn.select({ id: lrnMedia.id }).from(lrnMedia)
+      .where(sql`${lrnMedia.kind} = 'image' and ${lrnMedia.sha256} = ${sha} and ${lrnMedia.deletedAt} is null`).limit(1))[0];
+    // the same image already here (any teacher's: images are shared content, content-addressed) is that row
+    const existing = await live(tdb());
+    if (existing) return this.dto(existing.id);
+    const { value: limit } = await this.quota.limit();
+    const before = await storageUsed(tdb());
+    if (before.used + before.reserved + total > limit) throw learnError('learn_quota_exceeded', { used: before.used, reserved: before.reserved, limit });
+    for (const f of files) await putPublicMediaFile(f.rel, f.bytes);
+
+    const save = () => runInTx(async (tx) => {
+      await lockQuota(tx);
+      const again = await live(tx);
+      if (again) return again.id;
+      const q = await storageUsed(tx);
+      if (q.used + q.reserved + total > limit) throw learnError('learn_quota_exceeded', { used: q.used, reserved: q.reserved, limit });
+      const [row] = await tx.insert(lrnMedia).values({
+        kind: 'image', status: 'ready', title: meta.data.name || sha.slice(0, 12), mime: 'image/webp', ownerTeacherId: s.limited && s.teacherId! > 0 ? s.teacherId : null,
+        sha256: sha, variants, width: top.w, height: top.h, storedBytes: total, readyAt: sql`now()` as unknown as Date, createdBy: s.userId, updatedBy: s.userId,
+      }).returning({ id: lrnMedia.id });
+      return row!.id;
+    });
+    let id: number;
+    try {
+      try {
+        id = await save();
+      } catch (e) {
+        if (pgError(e)?.code !== '23505') throw e;
+        id = await save(); // the same image uploaded at the same moment: the other upload's row
+      }
+    } catch (e) {
+      // the files were written for nothing: remove them unless a live row holds this content
+      if (!(await live(tdb()))) await publicMedia().delete(files.map((f) => f.rel));
+      throw e;
+    }
+    return this.dto(id);
+  }
+
+  /** A file's DTO without the record rule (the image just stored, or the same image someone else stored). */
+  private async dto(id: number): Promise<LrnMediaDto> {
+    const conn = tdb();
+    const row = await loadRow(conn, id);
+    if (!row) throw learnError('learn_item_not_found');
+    return toLrnMediaDto(row, (await mediaUsage(conn, [id])).get(id) ?? 0, ownerOf(row));
+  }
+
+  /* ---------------------------------------------------------------- the list */
+
+  /** GET LEARNING_PATHS.media ?kind&status&q&before (newest first, 60 a page). */
+  async list(q: MediaListQuery): Promise<LrnMediaListResponse> {
+    const s = authorScope();
+    const conn = tdb();
+    const like = q.q ? `%${q.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null;
+    const list = await rows<ListedRow & Record<string, unknown>>(conn, sql`
+      select m.*, t.name_ar as "ownerName" from lrn_media m left join teachers t on t.id = m.owner_teacher_id
+      where m.deleted_at is null
+        ${q.kind ? sql`and m.kind = ${q.kind}` : sql``}
+        ${q.status ? sql`and m.status = ${q.status}` : sql``}
+        ${like ? sql`and m.title ilike ${like}` : sql``}
+        ${q.before ? sql`and m.id < ${q.before}` : sql``}
+        ${s.limited ? sql`and m.owner_teacher_id = ${s.teacherId}` : sql``}
+      order by m.id desc limit ${PAGE + 1}`);
+    const page = list.slice(0, PAGE).map(camelRow);
+    const usage = await mediaUsage(conn, page.map((r) => r.id));
+    return {
+      items: page.map((r) => toLrnMediaDto(r, usage.get(r.id) ?? 0, ownerOf(r))),
+      next: list.length > PAGE ? page[page.length - 1]!.id : null,
+    };
+  }
+
+  /** GET LEARNING_PATHS.mediaItem(id) */
+  async get(id: number): Promise<LrnMediaDto> {
+    const s = authorScope();
+    const conn = tdb();
+    const row = await loadRow(conn, id);
+    assertOwnFile(s, row);
+    const usage = await mediaUsage(conn, [id]);
+    return toLrnMediaDto(row, usage.get(id) ?? 0, ownerOf(row));
+  }
+
+  /** PATCH LEARNING_PATHS.mediaItem(id): the title. */
+  async patch(id: number, b: MediaPatchBody): Promise<LrnMediaDto> {
+    const s = authorScope();
+    const row = await loadRow(tdb(), id);
+    assertOwnFile(s, row);
+    if (b.title !== undefined) await tdb().update(lrnMedia).set({ title: b.title, updatedAt: sql`now()` as unknown as Date, updatedBy: s.userId }).where(eq(lrnMedia.id, id));
+    return this.get(id);
+  }
+
+  /** DELETE LEARNING_PATHS.mediaItem(id): never while used (409); an upload in progress is aborted. */
+  async remove(id: number): Promise<void> {
+    const s = authorScope();
+    const row = await loadRow(tdb(), id);
+    assertOwnFile(s, row);
+    if (row.status === 'uploading') return this.dropUpload(row);
+    await runInTx(async (tx) => {
+      await tx.execute(sql`select id from lrn_media where id = ${id} for update`);
+      const used = (await mediaUsage(tx, [id])).get(id) ?? 0;
+      if (used > 0) throw learnError('learn_media_in_use', { lessons: used });
+      await tx.update(lrnMedia).set({
+        status: 'deleted', deletedAt: sql`now()` as unknown as Date, reservedBytes: 0, updatedAt: sql`now()` as unknown as Date, updatedBy: s.userId,
+      }).where(eq(lrnMedia.id, id));
+    });
+  }
+
+  /** GET LEARNING_PATHS.mediaFile(id): a PDF's short-lived link (inline). */
+  async fileLink(id: number): Promise<LrnFileLink> {
+    const s = authorScope();
+    const row = await loadRow(tdb(), id);
+    assertOwnFile(s, row);
+    if (row.kind !== 'pdf' || row.status !== 'ready' || !row.srcKey) throw learnError('learn_item_not_found');
+    return pdfLink(row.srcKey, row.title, 'inline');
+  }
+}
+
+/** A PDF's short-lived link (LEARNING_STORE; L-A4 builds the learner's the same way, with the lesson's disposition). */
+export async function pdfLink(key: string, title: string, disposition: 'inline' | 'attachment'): Promise<LrnFileLink> {
+  const url = await learnStore().presignGet(key, U.pdfUrlTtlSec, { disposition: contentDisposition(disposition, title), contentType: LRN_PDF_MIME });
+  return { url, expiresAt: new Date(Date.now() + U.pdfUrlTtlSec * 1000).toISOString(), disposition };
+}
+
+/** A raw `select m.*` row (snake_case) as the drizzle row shape. */
+function camelRow(r: Record<string, unknown>): ListedRow {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(r)) out[k.replace(/_([a-z0-9])/g, (_, c: string) => c.toUpperCase())] = v;
+  for (const k of ['srcBytes', 'reservedBytes', 'storedBytes']) if (out[k] !== null && out[k] !== undefined) out[k] = Number(out[k]);
+  for (const k of ['createdAt', 'updatedAt', 'readyAt', 'deletedAt', 'uploadExpiresAt', 'srcDeleteAfter']) if (out[k] && !(out[k] instanceof Date)) out[k] = new Date(out[k] as string);
+  return out as unknown as ListedRow;
+}
+
+export type { LrnMediaKind, LrnMediaStatus };

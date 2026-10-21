@@ -43,13 +43,59 @@ GET     /api/import/:jobId/errors.xlsx                        tenant -       -  
 POST    /api/import/:jobId/sheet                              tenant -       -    -     tenant
 POST    /api/import/:jobId/validate                           tenant -       -    -     tenant
 POST    /api/kiosk/check-in                                   tenant -       -    -     tenant
+GET     /api/learning/attempts/:id                            tenant -       -    -     tenant
+POST    /api/learning/attempts/:id/grade                      tenant -       -    -     tenant
+POST    /api/learning/attempts/:id/reopen                     tenant -       -    -     tenant
+POST    /api/learning/attempts/:id/void                       tenant -       -    -     tenant
+GET     /api/learning/banks                                   tenant -       -    -     tenant
+POST    /api/learning/banks                                   tenant -       -    -     tenant
+PATCH   /api/learning/banks/:id                               tenant -       -    -     tenant
+POST    /api/learning/content/check                           tenant -       -    -     tenant
+GET     /api/learning/courses                                 tenant -       -    -     tenant
+POST    /api/learning/courses                                 tenant -       -    -     tenant
+POST    /api/learning/courses/:courseId/units                 tenant -       -    -     tenant
+DELETE  /api/learning/courses/:id                             tenant -       -    -     tenant
+GET     /api/learning/courses/:id                             tenant -       -    -     tenant
+PATCH   /api/learning/courses/:id                             tenant -       -    -     tenant
 GET     /api/learning/courses/:id/access                      tenant -       -    -     tenant
 PUT     /api/learning/courses/:id/access                      tenant -       -    -     tenant
 GET     /api/learning/courses/:id/analytics                   tenant -       -    -     tenant
 GET     /api/learning/courses/:id/learners                    tenant -       -    -     tenant
+PUT     /api/learning/courses/:id/outline                     tenant -       -    -     tenant
+POST    /api/learning/courses/:id/publish                     tenant -       -    -     tenant
+POST    /api/learning/courses/:id/unpublish                   tenant -       -    -     tenant
 GET     /api/learning/grants                                  tenant -       -    -     tenant
 POST    /api/learning/grants                                  tenant -       -    -     tenant
 DELETE  /api/learning/grants/:id                              tenant -       -    -     tenant
+POST    /api/learning/images                                  tenant -       -    -     tenant
+DELETE  /api/learning/lessons/:id                             tenant -       -    -     tenant
+GET     /api/learning/lessons/:id                             tenant -       -    -     tenant
+PATCH   /api/learning/lessons/:id                             tenant -       -    -     tenant
+POST    /api/learning/lessons/:id/publish                     tenant -       -    -     tenant
+POST    /api/learning/lessons/:id/unpublish                   tenant -       -    -     tenant
+GET     /api/learning/media                                   tenant -       -    -     tenant
+DELETE  /api/learning/media/:id                               tenant -       -    -     tenant
+GET     /api/learning/media/:id                               tenant -       -    -     tenant
+PATCH   /api/learning/media/:id                               tenant -       -    -     tenant
+GET     /api/learning/media/:id/file                          tenant -       -    -     tenant
+GET     /api/learning/questions                               tenant -       -    -     tenant
+POST    /api/learning/questions                               tenant -       -    -     tenant
+GET     /api/learning/questions/:id                           tenant -       -    -     tenant
+PATCH   /api/learning/questions/:id                           tenant -       -    -     tenant
+POST    /api/learning/questions/:id/activate                  tenant -       -    -     tenant
+POST    /api/learning/questions/:id/retire                    tenant -       -    -     tenant
+POST    /api/learning/questions/import                        tenant -       -    -     tenant
+POST    /api/learning/questions/import/:jobId/commit          tenant -       -    -     tenant
+GET     /api/learning/questions/template                      tenant -       -    -     tenant
+GET     /api/learning/quizzes                                 tenant -       -    -     tenant
+POST    /api/learning/quizzes                                 tenant -       -    -     tenant
+GET     /api/learning/quizzes/:id                             tenant -       -    -     tenant
+PATCH   /api/learning/quizzes/:id                             tenant -       -    -     tenant
+GET     /api/learning/quizzes/:id/attempts                    tenant -       -    -     tenant
+POST    /api/learning/quizzes/:id/close                       tenant -       -    -     tenant
+PUT     /api/learning/quizzes/:id/exams                       tenant -       -    -     tenant
+GET     /api/learning/quizzes/:id/print                       tenant -       -    -     tenant
+POST    /api/learning/quizzes/:id/publish                     tenant -       -    -     tenant
 GET     /api/learning/settings                                tenant -       -    -     tenant
 PUT     /api/learning/settings                                tenant -       -    -     tenant
 POST    /api/learning/settings/accept-notice                  tenant -       -    -     tenant
@@ -58,6 +104,13 @@ DELETE  /api/learning/students/:id/credential                 tenant -       -  
 POST    /api/learning/students/:id/credential                 tenant -       -    -     tenant
 DELETE  /api/learning/students/:id/devices                    tenant -       -    -     tenant
 DELETE  /api/learning/students/:id/devices/:deviceId          tenant -       -    -     tenant
+DELETE  /api/learning/units/:id                               tenant -       -    -     tenant
+PATCH   /api/learning/units/:id                               tenant -       -    -     tenant
+POST    /api/learning/units/:unitId/lessons                   tenant -       -    -     tenant
+POST    /api/learning/uploads                                 tenant -       -    -     tenant
+DELETE  /api/learning/uploads/:mediaId                        tenant -       -    -     tenant
+POST    /api/learning/uploads/:mediaId/complete               tenant -       -    -     tenant
+POST    /api/learning/uploads/:mediaId/parts                  tenant -       -    -     tenant
 GET     /api/learning/usage                                   tenant -       -    -     tenant
 GET     /api/lms/catalog                                      tenant -       -    -     tenant
 GET     /api/lms/mappings                                     tenant -       -    -     tenant
@@ -203,11 +256,18 @@ DELETE  /api/portal/sessions/:id                              tenant -       -  
 GET     /api/portal/student/:id/attendance                    tenant -       -    -     tenant
 GET     /api/portal/student/:id/balance                       tenant -       -    -     tenant
 GET     /api/portal/student/:id/exams                         tenant -       -    -     tenant
+GET     /api/portal/student/:id/learn/attempts/:attemptId     tenant -       -    -     tenant
+PUT     /api/portal/student/:id/learn/attempts/:attemptId/answers  tenant -       -    -     tenant
+POST    /api/portal/student/:id/learn/attempts/:attemptId/next  tenant -       -    -     tenant
+GET     /api/portal/student/:id/learn/attempts/:attemptId/review  tenant -       -    -     tenant
+POST    /api/portal/student/:id/learn/attempts/:attemptId/submit  tenant -       -    -     tenant
 GET     /api/portal/student/:id/learn/courses                 tenant -       -    -     tenant
 GET     /api/portal/student/:id/learn/courses/:courseId       tenant -       -    -     tenant
 GET     /api/portal/student/:id/learn/lessons/:lessonId       tenant -       -    -     tenant
 GET     /api/portal/student/:id/learn/lessons/:lessonId/pdf   tenant -       -    -     tenant
 POST    /api/portal/student/:id/learn/lessons/:lessonId/progress  tenant -       -    -     tenant
+GET     /api/portal/student/:id/learn/quizzes/:quizId         tenant -       -    -     tenant
+POST    /api/portal/student/:id/learn/quizzes/:quizId/attempts  tenant -       -    -     tenant
 GET     /api/portal/student/:id/learn/summary                 tenant -       -    -     tenant
 GET     /api/portal/student/:id/lms                           tenant -       -    -     tenant
 GET     /api/portal/student/:id/marks                         tenant -       -    -     tenant
@@ -228,6 +288,8 @@ GET     /api/public/form-token                                tenant console sit
 GET     /api/public/health                                    tenant console site both  any  site-safe  public
 POST    /api/public/leads                                     -      -       site both  site  public
 POST    /api/public/leads/form                                -      -       site both  site  public
+GET     /api/public/learn-files/:token                        tenant -       -    -     tenant  public
+PUT     /api/public/learn-files/:token                        tenant -       -    -     tenant  public
 GET     /api/public/receipts/:token                           tenant -       -    -     tenant  public
 GET     /api/public/results/:token                            tenant -       -    -     tenant  public
 POST    /api/public/rum                                       tenant console site both  any  site-safe  public
