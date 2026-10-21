@@ -21,7 +21,7 @@ export interface LrnMathfield extends HTMLElement {
 
 interface MathliveModule {
   MathfieldElement: {
-    new (): LrnMathfield;
+    new (options?: Record<string, unknown>): LrnMathfield;
     fontsDirectory: string | null;
     soundsDirectory: string | null;
     locale: string;
@@ -53,16 +53,28 @@ export function mathliveMacros(): Record<string, { def: string; args: number; ca
   return out;
 }
 
-/** A new math-field for `lang`, holding `latex`. */
-export async function createMathfield(latex: string, lang: 'ar' | 'en'): Promise<LrnMathfield> {
+/**
+ * A new math-field for `lang`, mounted in `host`, holding `latex`. MathLive refuses most properties before the element
+ * is mounted ("Mathfield not mounted"), so it is mounted first and configured on its `mount` event (only the keyboard policy is a constructor option). Its own
+ * toolbar toggles the virtual keyboard (Arabic labels with `locale = 'ar'`).
+ */
+export async function createMathfield(latex: string, lang: 'ar' | 'en', host: HTMLElement, attrs: Record<string, string> = {}): Promise<LrnMathfield> {
   const { MathfieldElement } = await loadMathlive();
   MathfieldElement.locale = lang;
-  const mf = new MathfieldElement();
+  const mf = new MathfieldElement({ mathVirtualKeyboardPolicy: 'manual' });
+  mf.setAttribute('dir', 'ltr');
+  for (const [k, v] of Object.entries(attrs)) mf.setAttribute(k, v);
+  // appended outside Angular's style scoping: its look through the CSSOM (no inline style attribute for the CSP)
+  Object.assign(mf.style, {
+    display: 'block', inlineSize: '100%', boxSizing: 'border-box', fontSize: '1.5em', padding: '8px 12px',
+    border: '1px solid var(--ecms-border-strong)', borderRadius: 'var(--ecms-radius-m)', background: 'var(--ecms-surface)',
+  } satisfies Partial<CSSStyleDeclaration>);
+  const mounted = new Promise<void>((resolve) => mf.addEventListener('mount', () => resolve(), { once: true }));
+  host.appendChild(mf);
+  await Promise.race([mounted, new Promise((r) => setTimeout(r, 1500))]);
   mf.macros = { ...mf.macros, ...mathliveMacros() };
-  mf.mathVirtualKeyboardPolicy = 'manual';
   mf.smartFence = true;
   mf.value = latex;
-  mf.setAttribute('dir', 'ltr');
   return mf;
 }
 

@@ -8,8 +8,8 @@ import { LrnEditorBridge } from './lrn-editor-bridge';
 /**
  * The editor's node views (ngx-tiptap AngularNodeViewRenderer): formulas and chemistry rendered by the SAME KaTeX
  * directive as the renderer (what the teacher sees is what learners see), images from their public variants. A click
- * (or Enter on the selected node, lrn-extensions.ts) opens the popover / dialog through LrnEditorBridge. Each view is a
- * focusable-looking button for screen readers (role="button", an aria-label naming the formula or the image).
+ * (or Enter on the selected node, lrn-extensions.ts) opens the popover / dialog through LrnEditorBridge. For screen
+ * readers each view is one image (role="img") named by its source or its alt text («معادلة: F = ma»).
  */
 
 /** inlineMath / blockMath / chem / chemBlock */
@@ -20,7 +20,7 @@ import { LrnEditorBridge } from './lrn-editor-bridge';
     class: 'lrn-nv lrn-nv-formula',
     '[class.lrn-nv-block]': 'block()',
     '[class.lrn-nv-selected]': 'selected()',
-    role: 'button',
+    role: 'img',
     '[attr.aria-label]': 'label()',
     '[attr.contenteditable]': '"false"',
     '(click)': 'edit()',
@@ -56,7 +56,7 @@ export class LrnFormulaNodeView extends AngularNodeViewComponent {
     class: 'lrn-nv lrn-nv-block lrn-nv-image',
     '[class.lrn-nv-selected]': 'selected()',
     '[style.inline-size]': 'widthCss()',
-    role: 'button',
+    role: 'img',
     '[attr.aria-label]': 'label()',
     '[attr.contenteditable]': '"false"',
     '[attr.data-drag-handle]': '""',

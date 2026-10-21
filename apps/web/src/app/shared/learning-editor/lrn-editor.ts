@@ -63,7 +63,7 @@ interface ToolButton {
             @for (b of group; track b.key) {
               <button tuiIconButton type="button" size="s" appearance="flat" [iconStart]="b.icon" [class.rtl-flip]="b.flip"
                       [class.lrn-tool-on]="b.active?.()" [attr.aria-pressed]="b.active ? b.active() : null"
-                      [tuiHint]="('learning.editor.tools.' + b.label) | transloco" [attr.data-testid]="TID.editor.root + '-' + b.key"
+                      [tuiHint]="('learning.editor.tools.' + b.label) | transloco" [attr.data-testid]="TID.editor.root + '-tool-' + b.key"
                       (mousedown)="$event.preventDefault()" (click)="b.run()">{{ ('learning.editor.tools.' + b.label) | transloco }}</button>
             }
             @if (!last) { <span class="lrn-tool-sep" aria-hidden="true"></span> }
@@ -73,7 +73,7 @@ interface ToolButton {
           <div class="lrn-toolbar lrn-table-tools" role="toolbar" [attr.aria-label]="'learning.editor.tableTools' | transloco">
             @for (b of tableTools; track b.key) {
               <button tuiButton type="button" size="xs" appearance="secondary" [iconStart]="b.icon" (mousedown)="$event.preventDefault()" (click)="b.run()"
-                      [attr.data-testid]="TID.editor.root + '-' + b.key">{{ ('learning.editor.tools.' + b.label) | transloco }}</button>
+                      [attr.data-testid]="TID.editor.root + '-tool-' + b.key">{{ ('learning.editor.tools.' + b.label) | transloco }}</button>
             }
           </div>
         }

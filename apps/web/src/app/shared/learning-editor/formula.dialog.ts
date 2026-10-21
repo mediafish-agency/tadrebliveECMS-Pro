@@ -1,5 +1,5 @@
 import {
-  ChangeDetectionStrategy, Component, DOCUMENT, ElementRef, afterNextRender, computed, effect, inject, signal, viewChild, type OnDestroy,
+  ChangeDetectionStrategy, Component, DOCUMENT, ElementRef, afterNextRender, computed, effect, inject, signal, untracked, viewChild, type OnDestroy,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TranslocoPipe } from '@jsverse/transloco';
@@ -28,8 +28,8 @@ type Tab = 'visual' | 'latex' | 'chem';
 /**
  * The equation popover (L-W1; docs/PHASE9-LMS-PLAN.md §7.6), opened by Ctrl/⌘ + M, the toolbar's «معادلة» /
  * «معادلة كيميائية» or a click on a formula:
- *  - «محرر المعادلات»: MathLive's <math-field> (its own lazy chunk, mathlive-loader.ts) with its virtual keyboard; an
- *    RTL page around an LTR field;
+ *  - «محرر المعادلات»: MathLive's <math-field> (its own lazy chunk, mathlive-loader.ts) with its virtual keyboard (the
+ *    field's own toggle); an RTL page around an LTR field;
  *  - «LaTeX»: a monospace field with a live KaTeX preview and KaTeX's parse error;
  *  - «كيمياء»: mhchem text (`2H2 + O2 -> 2H2O`), previewed as `\ce{…}` (a `chem` / `chemBlock` node).
  * The palettes (LRN_PALETTES) insert into the active tab. «في سطر مستقل» = a block formula. A formula KaTeX cannot
@@ -43,11 +43,6 @@ type Tab = 'visual' | 'latex' | 'chem';
     :host { display: block; }
     .tabs { margin-block-end: var(--ecms-space-3); }
     .mf-host { min-block-size: 64px; }
-    .mf-host math-field {
-      display: block; inline-size: 100%; box-sizing: border-box; font-size: 1.5em; padding: var(--ecms-space-2) var(--ecms-space-3);
-      border: 1px solid var(--ecms-border-strong); border-radius: var(--ecms-radius-m); background: var(--ecms-surface);
-    }
-    .mf-host math-field:focus-within { outline: 2px solid var(--ecms-focus); outline-offset: 1px; }
     .mono textarea, .mono input { font-family: ui-monospace, Menlo, Consolas, monospace; }
     .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ecms-space-2); justify-content: space-between; }
     .switch { display: inline-flex; align-items: center; gap: var(--ecms-space-2); font: var(--ecms-font-label); }
@@ -68,6 +63,8 @@ type Tab = 'visual' | 'latex' | 'chem';
     .entry:focus-visible { outline: 2px solid var(--ecms-focus); outline-offset: 1px; }
     .actions { display: flex; flex-wrap: wrap; gap: var(--ecms-space-2); justify-content: flex-end; margin-block-start: var(--ecms-space-3); }
     .actions .danger { margin-inline-end: auto; }
+    /* Taiga's destructive red on its tint is under 4.5:1 (axe): the app's darker red */
+    .danger[data-appearance='secondary-destructive'] { color: var(--ecms-bad); }
   `,
   template: `
     <div [attr.data-testid]="TID.editor.math">
@@ -77,28 +74,24 @@ type Tab = 'visual' | 'latex' | 'chem';
         }
       </tui-tabs>
 
+      <!-- the math-field mounts once and stays (MathLive re-mounting on every tab switch loses its state) -->
+      <div class="mf-host" #mfHost dir="ltr" [hidden]="tab() !== 'visual'"></div>
       @switch (tab()) {
         @case ('visual') {
-          <div class="mf-host" #mfHost dir="ltr"></div>
           @if (mfState() === 'loading') { <tui-loader size="s" [attr.aria-label]="'learning.editor.formula.loading' | transloco" /> }
           @if (mfState() === 'failed') { <p class="err" role="alert">{{ 'learning.editor.formula.loadFailed' | transloco }}</p> }
-          @if (mfState() === 'ready') {
-            <div class="row">
-              <button tuiButton type="button" size="s" appearance="secondary" iconStart="@tui.keyboard" (click)="toggleKeyboard()">{{ 'learning.editor.formula.keyboard' | transloco }}</button>
-            </div>
-          }
         }
         @case ('latex') {
           <tui-textfield class="mono">
-            <label tuiLabel>{{ 'learning.editor.formula.latexLabel' | transloco }}</label>
-            <textarea #latexField tuiTextarea dir="ltr" spellcheck="false" autocomplete="off" [min]="3" [max]="8" [attr.maxlength]="latexMax"
+            <label tuiLabel for="lrn-formula-latex">{{ 'learning.editor.formula.latexLabel' | transloco }}</label>
+            <textarea #latexField tuiTextarea id="lrn-formula-latex" dir="ltr" spellcheck="false" autocomplete="off" [min]="3" [max]="8" [attr.maxlength]="latexMax"
                       [ngModel]="latex()" (ngModelChange)="latex.set($event)" [attr.data-testid]="TID.editor.math + '-latex'"></textarea>
           </tui-textfield>
         }
         @case ('chem') {
           <tui-textfield class="mono">
-            <label tuiLabel>{{ 'learning.editor.formula.chemLabel' | transloco }}</label>
-            <input #chemField tuiInput dir="ltr" spellcheck="false" autocomplete="off" [maxLength]="ceMax" [ngModel]="ce()" (ngModelChange)="ce.set($event)"
+            <label tuiLabel for="lrn-formula-chem">{{ 'learning.editor.formula.chemLabel' | transloco }}</label>
+            <input #chemField tuiInput id="lrn-formula-chem" dir="ltr" spellcheck="false" autocomplete="off" [maxLength]="ceMax" [ngModel]="ce()" (ngModelChange)="ce.set($event)"
                    [attr.data-testid]="TID.editor.math + '-chem'" />
           </tui-textfield>
           <small class="field-hint">{{ 'learning.editor.formula.chemHint' | transloco }} <bdi dir="ltr">2H2 + O2 -> 2H2O</bdi></small>
@@ -131,8 +124,8 @@ type Tab = 'visual' | 'latex' | 'chem';
         </div>
         <div class="entries">
           @for (e of entries(); track e.latex) {
-            <button type="button" class="entry" [attr.aria-label]="i18n.l(e.label)" [tuiHint]="i18n.l(e.label)" (click)="insert(e)">
-              <span ecmsLrnMath aria-hidden="true" [latex]="preview(e)"></span>
+            <button type="button" class="entry" [tuiHint]="i18n.l(e.label)" (click)="insert(e)">
+              <span ecmsLrnMath aria-hidden="true" [latex]="preview(e)"></span><span class="sr-only">{{ i18n.l(e.label) }}</span>
             </button>
           }
         </div>
@@ -207,10 +200,15 @@ export class LrnFormulaDialog implements OnDestroy {
       const keys = this.groups().map((g) => g.key as string);
       if (!keys.includes(this.groupKey())) this.groupKey.set(keys[0] ?? 'algebra');
     });
-    // MathLive mounts into the visual tab's host whenever it is shown (the host is recreated per tab switch)
+    // MathLive mounts into its host the first time the visual tab shows; later visits only refresh its value
     effect(() => {
       const host = this.mfHost()?.nativeElement;
-      if (this.tab() === 'visual' && host) void this.mountMathfield(host);
+      if (this.tab() !== 'visual' || !host) return;
+      if (!this.mf) void this.mountMathfield(host);
+      else {
+        untracked(() => { this.mf!.value = this.latex(); });
+        setTimeout(() => this.mf?.focus(), 50);
+      }
     });
     afterNextRender(() => this.focusField());
   }
@@ -227,22 +225,25 @@ export class LrnFormulaDialog implements OnDestroy {
   }
 
   private async mountMathfield(host: HTMLElement): Promise<void> {
-    if (host.firstChild) return;
-    this.mfState.set(this.mf ? 'ready' : 'loading');
+    if (this.mfState() === 'loading') return;
+    this.mfState.set('loading');
     try {
-      const mf = this.mf ?? await createMathfield(this.latex(), this.i18n.lang());
-      if (!this.mf) {
-        mf.setAttribute('aria-label', this.i18n.t('learning.editor.formula.tabs.visual'));
-        mf.setAttribute('data-testid', `${LRN_TID.editor.math}-field`);
-        mf.addEventListener('input', () => this.latex.set(mf.value));
-        this.mf = mf;
-      }
-      mf.value = this.latex();
-      if (this.tab() !== 'visual' || this.mfHost()?.nativeElement !== host) return;
-      host.appendChild(mf);
+      const mf = await createMathfield(this.latex(), this.i18n.lang(), host, {
+        'aria-label': this.i18n.t('learning.editor.formula.tabs.visual'),
+        'data-testid': `${LRN_TID.editor.math}-field`,
+      });
+      mf.addEventListener('input', () => this.latex.set(mf.value));
+      // MathLive keeps Escape for itself: in this dialog it closes the dialog, as everywhere else (captured first)
+      mf.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          e.stopPropagation();
+          this.ctx.dismiss();
+        }
+      }, { capture: true });
+      this.mf = mf;
       this.mfState.set('ready');
       // focusing right after mounting drops the first keystrokes (S2): give it a moment
-      setTimeout(() => mf.focus(), 300);
+      setTimeout(() => this.tab() === 'visual' && this.mf?.focus(), 300);
     } catch {
       this.mfState.set('failed');
     }
@@ -255,14 +256,6 @@ export class LrnFormulaDialog implements OnDestroy {
 
   private keyboard(): { visible: boolean; show(): void; hide(): void } | null {
     return (this.doc.defaultView as unknown as { mathVirtualKeyboard?: { visible: boolean; show(): void; hide(): void } } | null)?.mathVirtualKeyboard ?? null;
-  }
-
-  protected toggleKeyboard(): void {
-    const kb = this.keyboard();
-    if (!kb || !this.mf) return;
-    this.mf.focus();
-    if (kb.visible) kb.hide();
-    else kb.show();
   }
 
   private hideKeyboard(): void {

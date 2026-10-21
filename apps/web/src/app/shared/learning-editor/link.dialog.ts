@@ -16,13 +16,14 @@ export type LrnLinkDialogResult = string;
 @Component({
   selector: 'ecms-lrn-link-dialog',
   imports: [FormsModule, TranslocoPipe, TuiButton, TuiError, TuiInput, TuiLabel, TuiTextfield],
-  styles: `.actions { display: flex; flex-wrap: wrap; gap: var(--ecms-space-2); justify-content: flex-end; } .actions .danger { margin-inline-end: auto; }`,
+  styles: `.actions { display: flex; flex-wrap: wrap; gap: var(--ecms-space-2); justify-content: flex-end; } .actions .danger { margin-inline-end: auto; }
+    .danger[data-appearance='secondary-destructive'] { color: var(--ecms-bad); }`,
   template: `
     <form class="dialog-form" (ngSubmit)="apply()">
       <div class="field">
         <tui-textfield iconStart="@tui.link" [invalid]="shown() && !valid()">
-          <label tuiLabel>{{ 'learning.editor.link.url' | transloco }}</label>
-          <input tuiInput name="href" type="url" dir="ltr" inputmode="url" autocomplete="off" spellcheck="false" [maxLength]="max"
+          <label tuiLabel for="lrn-link-url">{{ 'learning.editor.link.url' | transloco }}</label>
+          <input tuiInput id="lrn-link-url" name="href" type="url" dir="ltr" inputmode="url" autocomplete="off" spellcheck="false" [maxLength]="max"
                  [ngModel]="href()" (ngModelChange)="href.set($event)" (blur)="touched.set(true)" [attr.data-testid]="TID.editor.root + '-link-url'" />
         </tui-textfield>
         @if (shown() && !valid()) { <tui-error [error]="'learning.editor.link.invalid' | transloco" /> }

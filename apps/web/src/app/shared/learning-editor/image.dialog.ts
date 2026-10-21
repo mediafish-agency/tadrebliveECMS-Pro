@@ -47,6 +47,8 @@ const MAX_INPUT_MB = 30;
     .widths { max-inline-size: 100%; overflow-x: auto; }
     .actions { display: flex; flex-wrap: wrap; gap: var(--ecms-space-2); justify-content: flex-end; }
     .actions .danger { margin-inline-end: auto; }
+    /* Taiga's destructive red on its tint is under 4.5:1 (axe): the app's darker red */
+    .danger[data-appearance='secondary-destructive'] { color: var(--ecms-bad); }
   `,
   template: `
     <div class="dialog-form" [attr.data-testid]="TID.editor.image">
@@ -71,8 +73,8 @@ const MAX_INPUT_MB = 30;
 
       <div class="field">
         <tui-textfield [invalid]="altShown() && !alt().trim()">
-          <label tuiLabel>{{ 'learning.editor.image.alt' | transloco }}</label>
-          <input tuiInput dir="auto" required [maxLength]="altMax" [ngModel]="alt()" (ngModelChange)="alt.set($event)" (blur)="altTouched.set(true)"
+          <label tuiLabel for="lrn-image-alt">{{ 'learning.editor.image.alt' | transloco }}</label>
+          <input tuiInput id="lrn-image-alt" dir="auto" required [maxLength]="altMax" [ngModel]="alt()" (ngModelChange)="alt.set($event)" (blur)="altTouched.set(true)"
                  [attr.data-testid]="TID.editor.image + '-alt'" />
         </tui-textfield>
         @if (altShown() && !alt().trim()) { <tui-error [error]="'learning.editor.image.altMissing' | transloco" /> }
@@ -91,8 +93,8 @@ const MAX_INPUT_MB = 30;
       </div>
 
       <tui-textfield>
-        <label tuiLabel>{{ 'learning.editor.image.caption' | transloco }}</label>
-        <input tuiInput dir="auto" [maxLength]="captionMax" [ngModel]="caption()" (ngModelChange)="caption.set($event)" [attr.data-testid]="TID.editor.image + '-caption'" />
+        <label tuiLabel for="lrn-image-caption">{{ 'learning.editor.image.caption' | transloco }}</label>
+        <input tuiInput id="lrn-image-caption" dir="auto" [maxLength]="captionMax" [ngModel]="caption()" (ngModelChange)="caption.set($event)" [attr.data-testid]="TID.editor.image + '-caption'" />
       </tui-textfield>
 
       <div class="actions">
