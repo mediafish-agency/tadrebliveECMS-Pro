@@ -19,6 +19,7 @@ import type { CmsMediaDto, CmsPageNav, CmsPublishIssue, CmsPublishState } from '
 import type { SiteLink } from './blocks.js';
 import type { CenterPageDoc, CenterPageKind } from './center-blocks.js';
 import type { CenterThemeTokens, SiteThemeChoice, SiteThemeKey } from './themes.js';
+import type { LrnDocMedia } from '../learning/content.js';
 
 /* ------------------------------------------------------------------ the public catalog (the whitelist) */
 
@@ -517,6 +518,12 @@ export interface PublicLearnCatalog {
   more: number;
   /** a course document has math: the page loads KaTeX's CSS (`needs.math`) */
   math: boolean;
+  /**
+   * (L-S1, the contract's docMedia rule, b6cb0d8) the public variants of every image the courses show — the covers
+   * (`coverMediaId`) and the images of the descriptions and the text previews —, keyed by `lrn_media` id: live images
+   * of this center only; an id missing here renders as its alt text (a cover: none).
+   */
+  docMedia: LrnDocMedia;
 }
 
 /* ------------------------------------------------------------------ inquiries (POST API.publicSite.inquiries) */

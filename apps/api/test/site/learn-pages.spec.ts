@@ -1,0 +1,337 @@
+/**
+ * L-S1 — the public learning pages through ecms-site's center handler (site/center-handler.ts → site-kit/learn/**;
+ * docs/PHASE9-LMS-PLAN.md §9.3), on the demo center with the demo catalog (learn-fixtures.ts):
+ *  1. `/learn`: one card per course (cover, title, summary, chips, teacher, the lesson count, the total duration, the
+ *     price text only when typed), the «أحدث المقررات» note when the budget left courses out, «ابدأ التعلّم»;
+ *  2. `/learn/<slug>`: the description (KaTeX, its stylesheet linked only then), the outline («و{{n}} دروس أخرى» where
+ *     cut), the free previews (a text rendered, a YouTube facade — frame-src youtube-nocookie only then), the two CTAs
+ *     (`/portal/login?next=/portal/learn`, `/register?learn=<slug>`), JSON-LD Course + BreadcrumbList, canonical, hreflang;
+ *  3. English under `/en/learn…` while the site offers it (a course's Arabic-only texts marked `lang="ar"`), else 404;
+ *  4. an unknown slug, a deeper path → the center's 404 page, never stored; a trailing slash → 301; a locked center →
+ *     the 503 page; the HTML cache and 304s; `?sent=1` never stored;
+ *  5. the sitemap lists `/learn` and every course, per language;
+ *  6. the model's whitelist: whatever else a snapshot's `learn` carries (a learner count, a student, an answer, a media
+ *     path of another center, a bad YouTube id, a preview the outline does not hold) never reaches a page;
+ *  7. a `learn` the re-read leaves empty fails open, like none.
+ */
+import '../core/test-env.js';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { CenterSitePayload } from '@ecms/shared';
+import type { WebAssets } from '../../src/site/assets.js';
+import { HtmlCache, PayloadCache } from '../../src/site/cache.js';
+import { createCenterSiteHandler } from '../../src/site/center-handler.js';
+import type { CenterAnswer, CenterSiteRequest } from '../../src/site/center-seam.js';
+import type { CenterHostRow, CenterPublicationRow, CenterPublicationStamp, CenterSource } from '../../src/site/center-source.js';
+import { LEARN_START_HREF } from '../../src/site-kit/learn/views.js';
+import { demoPayload } from './center-fixtures.js';
+import { YOUTUBE_ID, demoLearn, demoLearnPayload, lrnImage } from './learn-fixtures.js';
+
+const BASE = 'ecms.tadreb.live';
+const ORIGIN = `https://nour.${BASE}`;
+const assets: WebAssets = {
+  urls: { css: '/site.css?v=11111111', js: '/site.js?v=22222222' }, spaIndex: Buffer.from('<!doctype html><app-root></app-root>'), dir: null,
+  center: { css: '/center.css?v=33333333', js: '/site.js?v=22222222', fonts: { rubik: { ar: ['/media/rubik-arabic-wght-normal-A.woff2'] } } },
+};
+
+class MemorySource implements CenterSource {
+  hosts = new Map<string, CenterHostRow>();
+  rows = new Map<number, CenterPublicationRow>();
+  async resolveHost(host: string) { return this.hosts.get(host) ?? null; }
+  async publication(tenantId: number) { return this.rows.get(tenantId) ?? null; }
+  async stamp(tenantId: number): Promise<CenterPublicationStamp | null> {
+    const r = this.rows.get(tenantId);
+    return r ? { version: r.version, published: r.published, publishedAt: r.publishedAt, dataRefreshedAt: r.dataRefreshedAt } : null;
+  }
+  publish(tenantId: number, payload: unknown) {
+    const prev = this.rows.get(tenantId);
+    this.rows.set(tenantId, {
+      tenantId, version: (prev?.version ?? 0) + 1, published: true, payloadText: JSON.stringify(payload),
+      publishedAt: '2026-10-10T12:00:00.000Z', dataRefreshedAt: '2026-10-11T08:00:00.000Z',
+    });
+  }
+}
+
+let src: MemorySource;
+let html: HtmlCache;
+let handler: ReturnType<typeof createCenterSiteHandler>;
+const logs: { level: string; msg: string }[] = [];
+function setup(payload: unknown = demoLearnPayload(), row: Partial<CenterHostRow> = {}) {
+  src = new MemorySource();
+  html = new HtmlCache(8 * 1024 * 1024);
+  logs.length = 0;
+  handler = createCenterSiteHandler({
+    pool: undefined as never, payloads: new PayloadCache(), html, assets, production: true, platformHost: BASE, tenantBaseDomain: BASE,
+    log: (level, msg) => logs.push({ level, msg }), source: src, now: () => Date.parse('2026-10-21T10:00:00Z'),
+  });
+  src.hosts.set(`nour.${BASE}`, { tenantId: 7, slug: 'nour', status: 'active', access: 'full', ...row });
+  src.publish(7, payload);
+}
+const ask = (path: string, o: Partial<CenterSiteRequest> = {}): Promise<CenterAnswer | null> => {
+  const q = path.indexOf('?');
+  return handler.answer({
+    method: 'GET', host: `nour.${BASE}`, hostHeader: `nour.${BASE}`, path: q < 0 ? path : path.slice(0, q), search: q < 0 ? '' : path.slice(q + 1),
+    ifNoneMatch: undefined, clientIp: '127.0.0.1', raw: {} as CenterSiteRequest['raw'], ...o,
+  });
+};
+const page = async (path: string): Promise<{ status: number; headers: Record<string, string>; body: string }> => {
+  const a = await ask(path);
+  expect(a, path).not.toBeNull();
+  return { status: a!.status, headers: a!.headers, body: a!.body.toString('utf8') };
+};
+const jsonLd = (body: string): Record<string, unknown>[] => {
+  const m = /<script type="application\/ld\+json">(.*?)<\/script>/.exec(body);
+  return m ? (JSON.parse(m[1]!) as { '@graph': Record<string, unknown>[] })['@graph'] : [];
+};
+
+beforeEach(() => setup());
+
+describe('/learn «التعلّم الإلكتروني»', () => {
+  it('one card per course, each a link to its page; the facts shown and only those', async () => {
+    const r = await page('/learn');
+    expect(r.status).toBe(200);
+    expect(r.headers['Content-Type']).toBe('text/html; charset=utf-8');
+    expect(r.headers['Cache-Control']).toBe('public, max-age=0, must-revalidate');
+    expect(r.body).toContain('<h1 id="page-title">التعلّم الإلكتروني</h1>');
+    expect(r.body).toContain('<title>التعلّم الإلكتروني | مركز النور التعليمي</title>');
+    expect(r.body).toContain(`<link rel="canonical" href="${ORIGIN}/learn">`);
+    expect(r.body).toContain(`hreflang="en" href="${ORIGIN}/en/learn"`);
+    const cards = r.body.match(/<li class="card course lrn-card">/g) ?? [];
+    expect(cards).toHaveLength(3);
+    for (const slug of ['math-sec3-online', 'chem-sec2-online', 'physics-sec1-online']) expect(r.body).toContain(`<a class="card-link-main" href="/learn/${slug}">`);
+    // the cover from docMedia (lazy on the list), the chips, the summary, the facts
+    expect(r.body).toContain(`src="${lrnImage(7, 10, 1280)}" srcset="${lrnImage(7, 10, 640)} 640w, ${lrnImage(7, 10, 1280)} 1280w"`);
+    expect(r.body).toContain('<span class="chip chip-accent">الرياضيات</span><span class="chip">الثالث الثانوي</span>');
+    expect(r.body).toContain('<p class="card-text">شرح كامل للتفاضل والتكامل مع اختبارات بعد كل وحدة.</p>');
+    expect(r.body).toContain('<span>عدد الدروس</span></dt><dd><bdi dir="ltr">5</bdi></dd>');
+    expect(r.body).toContain('<span>المدة الإجمالية</span></dt><dd>ساعتان و<bdi dir="ltr">15</bdi> دقيقة</dd>');
+    expect(r.body).toContain('<span>المدة الإجمالية</span></dt><dd>دقيقة واحدة</dd>');
+    expect(r.body).toContain('<span>السعر</span></dt><dd><bdi dir="ltr">350</bdi> ج.م شهريًا</dd>');
+    // the price only where typed: one course has one
+    expect(r.body.match(/<span>السعر<\/span>/g)).toHaveLength(1);
+    // a duration of 0 is not shown
+    expect(r.body.match(/<span>المدة الإجمالية<\/span>/g)).toHaveLength(2);
+    // the courses the budget left out, and the portal's CTA
+    expect(r.body).toContain('تعرض هذه الصفحة أحدث المقررات: <bdi dir="ltr">3</bdi> من <bdi dir="ltr">5</bdi>.');
+    expect(r.body).toContain(`<a class="btn btn-primary btn-l" href="${LEARN_START_HREF}" rel="nofollow"><span>ابدأ التعلّم</span></a>`);
+    expect(LEARN_START_HREF).toBe('/portal/login?next=/portal/learn');
+    // no formula on the list: neither KaTeX's stylesheet nor a frame
+    expect(r.body).not.toContain('katex.min.css');
+    expect(r.headers['Content-Security-Policy']).not.toContain('frame-src');
+    expect(r.body).toContain('<style>:root{--lrn-math-error:var(--s-bad)}');
+    const ld = jsonLd(r.body);
+    expect(ld.map((x) => x['@type'])).toEqual(['ItemList', 'BreadcrumbList']);
+    expect((ld[0]!['itemListElement'] as { url: string }[]).map((x) => x.url)).toEqual([`${ORIGIN}/learn/math-sec3-online`, `${ORIGIN}/learn/chem-sec2-online`, `${ORIGIN}/learn/physics-sec1-online`]);
+  });
+
+  it('no «أحدث المقررات» note when every course is on the page', async () => {
+    setup({ ...demoPayload(), learn: { ...demoLearn(), more: 0 } });
+    expect((await page('/learn')).body).not.toContain('تعرض هذه الصفحة');
+  });
+});
+
+describe('/learn/<slug>', () => {
+  it('the description with its formulas, image and table; KaTeX\'s stylesheet in the head', async () => {
+    const r = await page('/learn/math-sec3-online');
+    expect(r.status).toBe(200);
+    expect(r.body).toContain('<h1 id="page-title">الرياضيات البحتة أونلاين\u00A0– الثالث الثانوي</h1>');
+    expect(r.body).toMatch(/<head>.*<link rel="stylesheet" href="\/media\/katex\/katex\.min\.css"><style>.*<\/style><\/head>/s);
+    expect(r.body).toContain('<h2 class="s-title"><span class="mark" aria-hidden="true"></span><span>عن المقرر</span></h2><div class="prose lrn-doc"><h3 dir="auto">ماذا ستتعلم؟</h3>');
+    expect(r.body).toContain('<span class="lrn-math" dir="ltr"><span class="katex">');
+    expect(r.body).toContain('<div class="lrn-math-block" dir="ltr"><span class="katex-display">');
+    expect(r.body).toContain(`<figure class="lrn-img lrn-w-75"><img src="${lrnImage(7, 11, 640)}"`);
+    expect(r.body).toContain('<figcaption dir="auto">منحنى الدالة التربيعية</figcaption>');
+    expect(r.body).toContain('<a href="https://moe.gov.eg/books" rel="noopener noreferrer nofollow ugc" target="_blank">كتاب الوزارة</a>');
+    // the cover: the page's first image, never lazy
+    expect(r.body).toContain(`<div class="detail-media"><img class="detail-img" src="${lrnImage(7, 10, 1280)}"`);
+    expect(r.body).toMatch(/class="detail-img"[^>]*fetchpriority="high"/);
+    expect(r.body).not.toMatch(/class="detail-img"[^>]*loading="lazy"/);
+  });
+
+  it('the outline: units, titles, kinds and durations; a free preview links to it; an untitled unit is numbered', async () => {
+    const r = await page('/learn/math-sec3-online');
+    expect(r.body).toContain('<h2 class="s-title"><span class="mark" aria-hidden="true"></span><span>محتوى المقرر</span></h2><ol class="lrn-outline" role="list">');
+    expect(r.body).toContain('<li class="lrn-unit"><h3>التفاضل</h3>');
+    expect(r.body).toContain('<span class="lrn-lesson-title">مقدمة في المشتقات</span><span class="lrn-lesson-meta">درس نصي · <bdi dir="ltr">15</bdi> دقيقة</span><a class="chip chip-accent lrn-free" href="#preview-1">معاينة مجانية</a>');
+    expect(r.body).toContain('<span class="lrn-lesson-meta">فيديو YouTube · <bdi dir="ltr">30</bdi> دقيقة</span><a class="chip chip-accent lrn-free" href="#preview-2">');
+    expect(r.body).toContain('<span class="lrn-lesson-title">ملخص الوحدة</span><span class="lrn-lesson-meta">ملف PDF</span></li>');
+    expect(r.body).toContain('<li class="lrn-unit"><h3>الوحدة <bdi dir="ltr">2</bdi></h3>');
+    expect(r.body).toContain('<span class="lrn-lesson-meta">فيديو · ساعة واحدة و<bdi dir="ltr">10</bdi> دقائق</span>');
+    expect(r.body).toContain('<span class="lrn-lesson-meta">اختبار إلكتروني · <bdi dir="ltr">20</bdi> دقيقة</span>');
+  });
+
+  it('the free previews: the text rendered (math), the YouTube facade (frame-src only on this page); nothing from YouTube before a click', async () => {
+    const r = await page('/learn/math-sec3-online');
+    expect(r.body).toContain('<article class="lrn-preview" id="preview-1" aria-labelledby="pv-1"><h3 id="pv-1">مقدمة في المشتقات</h3><div class="prose lrn-doc"><p dir="auto">مثال محلول: إذا كان <span class="lrn-math" dir="ltr">');
+    expect(r.body).toContain(`<a class="video-facade no-poster" href="https://www.youtube.com/watch?v=${YOUTUBE_ID}" data-youtube="${YOUTUBE_ID}" aria-label="تشغيل الفيديو: شرح المشتقة بالفيديو" rel="noopener" target="_blank"><span class="video-play" aria-hidden="true">`);
+    expect(r.body).toContain('<p class="lrn-note">يُحمَّل الفيديو من YouTube بعد الضغط فقط.</p>');
+    expect(r.headers['Content-Security-Policy']).toContain("frame-src https://www.youtube-nocookie.com; frame-ancestors 'none'");
+    // no src, srcset or stylesheet on any other host
+    for (const m of r.body.matchAll(/\s(?:src|srcset)="([^"]+)"/g)) expect(m[1]!.startsWith('/'), m[1]).toBe(true);
+    expect(r.body).not.toMatch(/<(img|script|iframe|link)[^>]+(src|href)="https?:\/\/(?!nour\.)/);
+  });
+
+  it('the two CTAs: «ابدأ التعلّم» to the portal, «استفسر عن الاشتراك» to the inquiry form with the course named', async () => {
+    const r = await page('/learn/math-sec3-online');
+    expect(r.body).toContain(`<div class="actions"><a class="btn btn-primary btn-l" href="/portal/login?next=/portal/learn" rel="nofollow"><span>ابدأ التعلّم</span></a><a class="btn btn-secondary btn-l" href="/register?learn=math-sec3-online"><span>استفسر عن الاشتراك</span></a></div>`);
+    expect(r.body).toContain('<p class="lrn-note">لطلاب المركز: الدخول من بوابة المركز.</p>');
+    // the facts: subject, grade, the teacher's public page, lessons, duration, price
+    expect(r.body).toContain('<a class="link" href="/teachers/ahmed-abdelrahman"><span>أ. أحمد عبد الرحمن</span></a>');
+  });
+
+  it('without the register page the CTA asks through the contact page, without both through WhatsApp', async () => {
+    const noRegister = demoLearnPayload();
+    noRegister.pages = noRegister.pages.filter((p) => p.kind !== 'register');
+    setup(noRegister);
+    expect((await page('/learn/math-sec3-online')).body).toContain('<a class="btn btn-secondary btn-l" href="/contact"><span>استفسر عن الاشتراك</span></a>');
+    const neither = demoLearnPayload();
+    neither.pages = neither.pages.filter((p) => p.kind !== 'register' && p.kind !== 'contact');
+    setup(neither);
+    expect((await page('/learn/math-sec3-online')).body).toMatch(/<a class="btn btn-secondary btn-l" href="https:\/\/wa\.me\/201012345678\?text=[^"]+" rel="noopener" target="_blank"><span>استفسر عن الاشتراك<\/span><\/a>/);
+  });
+
+  it('a course cut by the budget: «و5 دروس أخرى»; chemistry through mhchem; no preview, no frame-src', async () => {
+    const r = await page('/learn/chem-sec2-online');
+    expect(r.body).toContain('<p class="lrn-unit-more">و<bdi dir="ltr">5</bdi> دروس أخرى</p>');
+    expect(r.body).toContain('katex.min.css');
+    expect(r.body).toContain('<annotation encoding="application/x-tex">\\ce{2H2 + O2 -&gt; 2H2O}</annotation>');
+    expect(r.body).not.toContain('class="lrn-preview"');
+    expect(r.headers['Content-Security-Policy']).not.toContain('frame-src');
+    // no cover, no summary: the lead is the subject and the grade
+    expect(r.body).not.toContain('detail-media');
+    expect(r.body).toContain('<p class="lead">الكيمياء · الثاني الثانوي</p>');
+  });
+
+  it('a course without description, teacher, grade or subject: the outline and the CTAs only; no KaTeX', async () => {
+    const r = await page('/learn/physics-sec1-online');
+    expect(r.status).toBe(200);
+    expect(r.body).not.toContain('عن المقرر');
+    expect(r.body).not.toContain('class="katex');
+    expect(r.body).not.toContain('katex.min.css');
+    expect(r.body).not.toContain('<span>المدرس</span>');
+    expect(r.body).toContain('href="/register?learn=physics-sec1-online"');
+  });
+
+  it('JSON-LD: an online Course by the center with the teacher, and the breadcrumb through the catalog', async () => {
+    const ld = jsonLd((await page('/learn/math-sec3-online')).body);
+    expect(ld[0]).toEqual({
+      '@type': 'Course', name: 'الرياضيات البحتة أونلاين – الثالث الثانوي', description: 'شرح كامل للتفاضل والتكامل مع اختبارات بعد كل وحدة.', url: `${ORIGIN}/learn/math-sec3-online`, inLanguage: 'ar',
+      provider: { '@type': 'EducationalOrganization', '@id': `${ORIGIN}/#org`, name: 'مركز النور التعليمي', url: `${ORIGIN}/` },
+      about: 'الرياضيات', educationalLevel: 'الثالث الثانوي',
+      hasCourseInstance: { '@type': 'CourseInstance', courseMode: 'online', instructor: { '@type': 'Person', name: 'أ. أحمد عبد الرحمن' } },
+    });
+    expect((ld[1]!['itemListElement'] as { item: string }[]).map((x) => x.item)).toEqual([`${ORIGIN}/`, `${ORIGIN}/learn`, `${ORIGIN}/learn/math-sec3-online`]);
+    // without a summary: the description's text
+    const chem = jsonLd((await page('/learn/chem-sec2-online')).body)[0]!;
+    expect(chem['description']).toBe('احتراق الهيدروجين: \\ce{2H2 + O2 -> 2H2O} \\ce{CH4 + 2O2 -> CO2 + 2H2O}');
+  });
+});
+
+describe('English, errors, caching', () => {
+  it('/en/learn…: English chrome; a course\'s Arabic-only texts fall back, marked lang="ar"', async () => {
+    const r = await page('/en/learn/math-sec3-online');
+    expect(r.status).toBe(200);
+    expect(r.body).toContain('<html lang="en" dir="ltr"');
+    expect(r.body).toContain('<h1 id="page-title">Pure Mathematics online\u00A0– Secondary <bdi dir="ltr">3</bdi></h1>');
+    expect(r.body).toContain('<span>About the course</span>');
+    expect(r.body).toContain('<span class="lrn-lesson-title"><span lang="ar" dir="rtl">مقدمة في المشتقات</span></span><span class="lrn-lesson-meta">Text lesson · <bdi dir="ltr">15</bdi> min</span>');
+    expect(r.body).toContain('<span class="lrn-lesson-meta">Video · <bdi dir="ltr">1</bdi> h <bdi dir="ltr">10</bdi> min</span>');
+    expect(r.body).toContain('href="/en/register?learn=math-sec3-online"><span>Ask about enrolling</span>');
+    expect(r.body).toContain('<span>Start learning</span>');
+    expect(r.body).toContain('<a class="btn btn-quiet btn-s lang-switch" href="/learn/math-sec3-online" lang="ar"');
+    const list = await page('/en/learn');
+    expect(list.body).toContain('<h1 id="page-title">Online learning</h1>');
+    expect(list.body).toContain('This page shows the newest courses: <bdi dir="ltr">3</bdi> of <bdi dir="ltr">5</bdi>.');
+    // a site without English: the 404 page, as before
+    setup({ ...demoPayload({ english: false }), learn: demoLearn() });
+    expect((await page('/en/learn')).status).toBe(404);
+    expect((await page('/learn')).body).not.toContain('hreflang');
+  });
+
+  it('an unknown slug, a bad one, a deeper path → the center\'s 404 page (never stored); a trailing slash → 301', async () => {
+    for (const path of ['/learn/nope', '/learn/Math', '/learn/math-sec3-online/x', '/en/learn/nope']) {
+      const r = await page(path);
+      expect(r.status, path).toBe(404);
+      expect(r.headers['Cache-Control'], path).toBe('no-store');
+      expect(r.body, path).toContain('noindex');
+    }
+    const r = await ask('/learn/math-sec3-online/');
+    expect(r!.status).toBe(301);
+    expect(r!.headers['Location']).toBe('/learn/math-sec3-online');
+    // a course of the CENTERS' catalog is not a learn course
+    expect((await page('/learn/math-sec3')).status).toBe(404);
+  });
+
+  it('a locked or suspended center with a catalog: the 503 page on /learn too', async () => {
+    for (const row of [{ status: 'suspended' }, { access: 'billing_only' }] as Partial<CenterHostRow>[]) {
+      setup(demoLearnPayload(), row);
+      for (const path of ['/learn', '/learn/math-sec3-online']) {
+        const r = await page(path);
+        expect(r.status, path).toBe(503);
+        expect(r.headers['Retry-After']).toBe('3600');
+      }
+    }
+  });
+
+  it('pages come from the HTML cache with a weak ETag and 304s; ?sent=1 is never stored; HEAD answers', async () => {
+    const first = await ask('/learn/math-sec3-online');
+    const etag = first!.headers['ETag']!;
+    expect(etag).toMatch(/^W\//);
+    const again = await ask('/learn/math-sec3-online', { ifNoneMatch: etag });
+    expect(again!.status).toBe(304);
+    const sent = await ask('/learn/math-sec3-online?sent=1');
+    expect(sent!.headers['Cache-Control']).toBe('no-store');
+    expect((await ask('/learn', { method: 'HEAD' }))!.status).toBe(200);
+  });
+
+  it('the sitemap lists /learn and every course, in both languages', async () => {
+    const r = await page('/sitemap.xml');
+    for (const p of ['/learn', '/learn/math-sec3-online', '/learn/chem-sec2-online', '/learn/physics-sec1-online']) {
+      expect(r.body).toContain(`<loc>${ORIGIN}${p}</loc>`);
+      expect(r.body).toContain(`hreflang="en" href="${ORIGIN}/en${p}"`);
+    }
+    // without a catalog: as before
+    setup(demoPayload());
+    expect((await page('/sitemap.xml')).body).not.toContain('/learn');
+  });
+});
+
+describe('the model\'s whitelist and fail-open', () => {
+  it('whatever else a snapshot\'s `learn` carries never reaches a page', async () => {
+    const learn = demoLearn() as unknown as Record<string, unknown> & { courses: Record<string, unknown>[] };
+    const math = learn.courses[0]!;
+    Object.assign(learn, { learners: 98765, students: [{ name: 'طالب سري', phone: '01099999999' }] });
+    Object.assign(math, { learnerCount: 98765, quizzes: [{ answer: 'SECRET-ANSWER' }], pdfPath: '/files/t7/lrn/aa/secret.pdf' });
+    (math['outline'] as Record<string, unknown>[])[0]!['lessons'] = [
+      ...((math['outline'] as Record<string, unknown>[])[0]!['lessons'] as unknown[]),
+      { title: { ar: 'درس بنوع غريب', en: '' }, kind: 'html', durationSec: 60, preview: null },
+      { title: { ar: 'معاينة غير موجودة', en: '' }, kind: 'text', durationSec: 60, preview: 7, mediaPath: '/files/t7/lrn/zz.webp' },
+    ];
+    (math['previews'] as Record<string, unknown>[])[1]!['youtubeId'] = 'bad"><script>';
+    (learn['docMedia'] as Record<string, unknown>)['11'] = [{ w: 640, path: lrnImage(8, 11, 640) }];
+    learn.courses.push({ slug: 'Bad Slug', title: { ar: 'مقرر بعنوان مقبول', en: '' } }, { slug: 'no-title', title: { ar: '', en: '' } });
+    setup({ ...demoPayload(), learn });
+    const list = (await page('/learn')).body;
+    const course = (await page('/learn/math-sec3-online')).body;
+    for (const body of [list, course]) {
+      for (const secret of ['طالب سري', '01099999999', '98765', 'learner', 'SECRET-ANSWER', 'secret.pdf', 'درس بنوع غريب', 'zz.webp', '<script>', 'Bad Slug', 'مقرر بعنوان مقبول', '/t8/']) {
+        expect(body, secret).not.toContain(secret);
+      }
+    }
+    expect(list.match(/<li class="card course lrn-card">/g)).toHaveLength(3);
+    // the bad YouTube preview is dropped, and the lesson pointing at it is no longer a preview
+    expect(course).not.toContain('video-facade');
+    expect(course.match(/class="chip chip-accent lrn-free"/g)).toHaveLength(1);
+    expect(course).toContain('<span class="lrn-lesson-title">معاينة غير موجودة</span><span class="lrn-lesson-meta">درس نصي · دقيقة واحدة</span></li>');
+    // the image of another center renders its alt text
+    expect(course).toContain('<span>رسم بياني لمنحنى الدالة</span>');
+  });
+
+  it('a `learn` with no course left after the re-read fails open (null), like none', async () => {
+    for (const learn of [{ courses: [{ slug: 'Bad Slug', title: { ar: 'x', en: '' } }], more: 0, math: false, docMedia: {} }, { courses: [] }, 'learn', 5]) {
+      setup({ ...demoPayload(), learn } as unknown as CenterSitePayload);
+      expect(await ask('/learn'), JSON.stringify(learn)).toBeNull();
+      expect(await ask('/learn/math-sec3-online')).toBeNull();
+      expect((await ask('/'))!.status).toBe(200);
+    }
+  });
+});

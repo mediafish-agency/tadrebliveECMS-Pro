@@ -13,6 +13,9 @@
  *   media       the site_media items the pages, the SEO defaults and the catalog reference
  *   portalOpen  Phase 4 (W7): `true` only while the portal is open (available + switched on) — the header's «بوابة أولياء
  *               الأمور» link; ABSENT otherwise, so a center without the portal keeps the very same payload
+ *   learn       Phase 9 (L-S1, public-learn.ts): the public course catalog of `/learn` — only while «التعلّم» is OPEN
+ *               for the center and it has a public course, within its share of the payload (learnBudget: the pages
+ *               always win); ABSENT otherwise (the payload of before, byte for byte); refreshed with the data
  *
  * Writes (one runInPlatformTx each; the row locked, so publishes of one center never interleave; the `t:<id>` epoch
  * bumped in the same transaction and ecms-site purged after the commit through cms/site-purge.ts):
@@ -33,7 +36,7 @@ import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import {
   CENTER_PAGE_KINDS, CENTER_PAYLOAD_VERSION, CENTER_SITE_LIMITS, forbiddenPublicKeys, portalAvailableFor, resolveCenterTheme, siteScopeForTenant,
   type CenterPageKind, type CenterSiteHeader, type CenterSiteMediaView, type CenterSitePageView, type CenterSitePayload, type CmsMediaMime, type CmsPageNav,
-  type L, type Lang, type PublicCatalog,
+  type L, type Lang, type PublicCatalog, type PublicLearnCatalog,
 } from '@ecms/shared';
 import { accessModeOf } from '../../auth/subscription-access.js';
 import { getSetting, platformConn } from '../../commerce/settings/platform-settings.js';
@@ -50,6 +53,7 @@ import { liveCanonical } from './canonical.js';
 import { canonicalJson } from './common.js';
 import { siteError } from './errors.js';
 import { buildPublicCatalog, catalogMediaIds } from './public-catalog.js';
+import { buildPublicLearn, learnBudget, siteLearnOpen } from './public-learn.js';
 import { storedCenterDoc } from './schemas.js';
 import type { SettingsRow } from './settings.service.js';
 import { centerMediaFileExists, centerMediaPublicPath, centerMediaRelPath, writeCenterMediaFile } from './storage.js';
@@ -158,6 +162,21 @@ export const withPortalOpen = <P extends CenterSitePayload>(p: P, open: boolean 
   return (open ? { ...rest, portalOpen: true } : rest) as P;
 };
 
+/** `learn` as the payload carries it: the key only with a catalog (absent = none, as in every pre-Phase 9 snapshot). */
+export const withLearn = <P extends CenterSitePayload>(p: P, learn: PublicLearnCatalog | null | undefined): P => {
+  const { learn: _was, ...rest } = p;
+  return (learn ? { ...rest, learn } : rest) as P;
+};
+
+/**
+ * The learn catalog of a center for `payload` (its share of the cap measured without any `learn`), or null: «التعلّم»
+ * not open, no public course, or no room left.
+ */
+async function learnFor(conn: TenantConn, pconn: PlatformConn, payload: CenterSitePayload): Promise<PublicLearnCatalog | null> {
+  if (!(await siteLearnOpen(conn, payload.tenantId, pconn))) return null;
+  return buildPublicLearn(conn, learnBudget(withLearn(payload, null), CENTER_SITE_LIMITS.payloadMaxBytes));
+}
+
 /**
  * The whole payload from the tenant database as it is now (inside the caller's transaction: a consistent view) and the
  * platform's domain rows. `version` is set by the write (writeSnapshot).
@@ -176,7 +195,7 @@ export async function buildSitePayload(
   const live = new Set(media.map((m) => m.id));
   const at = now.toISOString();
   const portalOpen = await sitePortalOpen(conn, t.id, pconn);
-  return withPortalOpen({
+  const base = withPortalOpen({
     v: CENTER_PAYLOAD_VERSION,
     tenantId: t.id,
     slug: t.slug,
@@ -206,6 +225,7 @@ export async function buildSitePayload(
     catalog,
     media,
   }, portalOpen);
+  return withLearn(base, await learnFor(conn, pconn, base));
 }
 
 /** Refuse a payload over the cap (422) or holding a forbidden key (500: a bug, never published). */
@@ -283,12 +303,14 @@ export interface SnapshotData {
   showSeats: boolean;
   /** Phase 4: the portal is open (CenterSitePayload.portalOpen); undefined = closed */
   portalOpen?: boolean;
+  /** Phase 9: the learn catalog (CenterSitePayload.learn); undefined = none */
+  learn?: PublicLearnCatalog;
 }
 
 export type RefreshOutcome = 'refreshed' | 'unchanged' | 'unpublished' | 'stale';
 
 /** The data part of a payload (what a refresh compares). */
-const dataOf = (p: CenterSitePayload): string => canonicalJson([p.catalog, p.media, p.settings.showFees, p.settings.showSeats, p.portalOpen === true]);
+const dataOf = (p: CenterSitePayload): string => canonicalJson([p.catalog, p.media, p.settings.showFees, p.settings.showSeats, p.portalOpen === true, p.learn ?? null]);
 
 /**
  * The data refresher's write: `data` into the published payload of `tenantId` when the row is still the one read at
@@ -299,10 +321,10 @@ export function refreshSnapshotData(tenantId: number, data: SnapshotData, readUp
     const [row] = await tx.select().from(sitePublications).where(eq(sitePublications.tenantId, tenantId)).for('update');
     if (!row || !row.published || !row.payload) return 'unpublished';
     if (row.updatedAt.getTime() !== readUpdatedAt.getTime()) return 'stale';
-    const next: CenterSitePayload = withPortalOpen({
+    const next: CenterSitePayload = withLearn(withPortalOpen({
       ...row.payload, catalog: data.catalog, media: data.media,
       settings: { ...row.payload.settings, showFees: data.showFees, showSeats: data.showSeats }, dataRefreshedAt: now.toISOString(),
-    }, data.portalOpen);
+    }, data.portalOpen), data.learn);
     if (dataOf(next) === dataOf(row.payload)) {
       await tx.update(sitePublications).set({ dataRefreshedAt: now }).where(eq(sitePublications.tenantId, tenantId));
       return 'unchanged';
@@ -327,5 +349,9 @@ export async function rebuildSnapshotData(
   if (payload.settings.seoDefaults.ogImageMediaId) ids.add(payload.settings.seoDefaults.ogImageMediaId);
   for (const id of catalogMediaIds(catalog)) ids.add(id);
   const portalOpen = await sitePortalOpen(conn, payload.tenantId, pconn);
-  return { catalog, media: await mediaViews(conn, ids), showFees: settings.showFees, showSeats: settings.showSeats, ...(portalOpen ? { portalOpen } : {}) };
+  const media = await mediaViews(conn, ids);
+  // the learn catalog's share is measured on the payload this data goes into
+  const next = withPortalOpen({ ...payload, catalog, media, settings: { ...payload.settings, showFees: settings.showFees, showSeats: settings.showSeats } }, portalOpen);
+  const learn = await learnFor(conn, pconn ?? platformConn(), next);
+  return { catalog, media, showFees: settings.showFees, showSeats: settings.showSeats, ...(portalOpen ? { portalOpen } : {}), ...(learn ? { learn } : {}) };
 }

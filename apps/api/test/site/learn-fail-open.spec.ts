@@ -1,7 +1,7 @@
 /**
  * Phase 9 «التعلّم» (L-X + L-S1, the integration commit; docs/CONTRACTS.md «Phase 9 — step 0», Deviations 4): `/learn`
  * and `/learn/*` are SITE_PATHS, so Caddy sends them to ecms-site. For a center whose snapshot has NO `learn` (learning
- * not open, or no public course — the only snapshots there are until L-S1's catalog) ecms-site must answer them exactly
+ * not open for the center, or no public course: learn-pages.spec.ts has the pages of one that has) ecms-site must answer them exactly
  * as Caddy did before: the SPA's index.html bytes (fail-open: the handler answers null, the seam's fallback) — for a
  * published, an unpublished and a locked center alike — while every other page answers as before.
  */

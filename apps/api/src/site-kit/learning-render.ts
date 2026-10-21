@@ -1,0 +1,202 @@
+/**
+ * L-S1 — the SERVER renderer of «التعلّم» documents (docs/PHASE9-LMS-PLAN.md §7.4 «one renderer per surface», §11.2):
+ * ecms-site's `/learn/<slug>` shows a course's description and its free text previews through it. A document is JSON
+ * (@ecms/shared learning/content.ts LrnDoc), never HTML, and it is re-validated here (checkLrnDoc: the strict schema and
+ * the limits — a snapshot is never trusted blindly; a document that does not pass renders nothing). Every node is
+ * written through site-kit's `html` tagged template, so every text, alt, caption and link is escaped; the only markup
+ * not built here is KaTeX's:
+ *  - math (`inlineMath`, `blockMath`) and chemistry (`chem`, `chemBlock` = mhchem `\ce{…}`) through
+ *    `katex.renderToString(source, lrnKatexOptions(display))` — `trust: false` (no \href, \url, \includegraphics,
+ *    \htmlClass …: KaTeX prints them as error text), `throwOnError: false` (a bad formula renders as KaTeX's escaped
+ *    error, never a failed page), fresh macros per render (a `\gdef` never leaks), `maxExpand` against loops; KaTeX
+ *    escapes its input, so its output is wrapped as trusted (the plan's §7.4 rule). Each formula is an LTR island
+ *    (`dir="ltr"`, center.css-free: the page's learn styles isolate it). An LRU keeps 2000 renders;
+ *  - images resolve ONLY through `media` (PublicLearnCatalog.docMedia: the live `lrn_media` variants of this center,
+ *    `/files/t<tenantId>/lrn/<aa>/<sha>-<w>.webp`, the path re-checked here); an id missing there renders its alt text;
+ *  - links are `https:` only (LRN_LINK_RE again), `rel="noopener noreferrer nofollow ugc" target="_blank"`;
+ *  - no `style` from the model (alignment and widths are enums → classes); headings shift below the page's own;
+ *  - the bidi embedding / override / isolate controls (U+202A–U+202E, U+2066–U+2069) are dropped from every text: the
+ *    renderer sets the direction (`dir`), and an override inside a line could reorder what a visitor reads.
+ * Pure (no I/O): site-kit's rule.
+ */
+import katex from 'katex';
+import 'katex/contrib/mhchem';
+import { LRUCache } from 'lru-cache';
+import {
+  LRN_LINK_RE, checkLrnDoc, chemLatex, lrnKatexOptions,
+  type Lang, type LrnAlign, type LrnBlock, type LrnDir, type LrnDoc, type LrnDocKind, type LrnDocMedia, type LrnInline, type LrnMark, type LrnParagraph,
+} from '@ecms/shared';
+import { mediaSrc } from './context.js';
+import { EMPTY, attrs, esc, html, join, trusted, type SafeHtml } from './html.js';
+import { icon } from './icons.js';
+import { numText } from './num.js';
+
+export interface LrnRenderOpts {
+  lang: Lang;
+  /** the center whose images these are: a variant path of another tenant never renders */
+  tenantId: number;
+  /** the public variants of the images (PublicLearnCatalog.docMedia) */
+  media: LrnDocMedia;
+  /** the media CDN the stored `/files/…` paths are linked through (CenterCtx.mediaBase); null = same-origin */
+  mediaBase: string | null;
+  /** the document's limits (default 'lessonBody', the largest) */
+  kind?: LrnDocKind;
+  /** the level the document's level-2 heading takes on the page (default 3: under the page's h2) */
+  topHeading?: 3 | 4;
+  /** the images' `sizes` */
+  imageSizes?: string;
+}
+
+/** The public path of a learning image variant (media.service.ts): `/files/t<id>/lrn/<aa>/<sha256>-<w>.webp`. */
+export const LRN_IMAGE_PATH_RE = /^\/files\/t([1-9][0-9]*)\/lrn\/[0-9a-f]{2}\/[0-9a-f]{64}-[1-9][0-9]{0,4}\.webp$/;
+
+/** The rel of a document's links (§7.3). */
+export const LRN_LINK_REL = 'noopener noreferrer nofollow ugc';
+
+/* ------------------------------------------------------------------ math */
+
+const MATH = new LRUCache<string, string>({ max: 2000 });
+
+/**
+ * One formula as KaTeX's HTML + MathML (cached). The source is LaTeX (`chem` passes `chemLatex(ce)`). A throw that
+ * `throwOnError: false` does not cover renders the source as escaped code.
+ */
+export function katexHtml(source: string, display: boolean): string {
+  const key = `${display ? 'd' : 'i'}:${source}`;
+  let out = MATH.get(key);
+  if (out === undefined) {
+    try {
+      out = katex.renderToString(source, lrnKatexOptions(display));
+    } catch {
+      out = `<code class="lrn-math-src">${esc(source)}</code>`;
+    }
+    MATH.set(key, out);
+  }
+  return out;
+}
+
+const inlineFormula = (source: string): SafeHtml => html`<span class="lrn-math" dir="ltr">${trusted(katexHtml(source, false))}</span>`;
+const blockFormula = (source: string): SafeHtml => html`<div class="lrn-math-block" dir="ltr">${trusted(katexHtml(source, true))}</div>`;
+
+/** Does a (valid) document hold a formula? (the page then links KaTeX's stylesheet) */
+export function lrnDocHasMath(doc: unknown): boolean {
+  if (!doc || typeof doc !== 'object') return false;
+  const n = doc as { type?: unknown; content?: unknown };
+  if (n.type === 'inlineMath' || n.type === 'blockMath' || n.type === 'chem' || n.type === 'chemBlock') return true;
+  return Array.isArray(n.content) && n.content.some(lrnDocHasMath);
+}
+
+/* ------------------------------------------------------------------ inline */
+
+/** A text without the bidi controls that would let it reorder the line around it. */
+const BIDI_CONTROLS = /[\u202A-\u202E\u2066-\u2069]/g;
+const clean = (s: string): string => s.replace(BIDI_CONTROLS, '');
+
+function marked(inner: SafeHtml, marks: readonly LrnMark[] | undefined): SafeHtml {
+  let out = inner;
+  // the first mark is the outermost (TipTap's order); a link that is not https is left out, its text stays
+  for (const m of [...(marks ?? [])].reverse()) {
+    switch (m.type) {
+      case 'bold': out = html`<strong>${out}</strong>`; break;
+      case 'italic': out = html`<em>${out}</em>`; break;
+      case 'underline': out = html`<u>${out}</u>`; break;
+      case 'subscript': out = html`<sub>${out}</sub>`; break;
+      case 'superscript': out = html`<sup>${out}</sup>`; break;
+      case 'link':
+        if (typeof m.attrs?.href === 'string' && m.attrs.href.length <= 500 && LRN_LINK_RE.test(m.attrs.href)) {
+          out = html`<a href="${m.attrs.href}" rel="${LRN_LINK_REL}" target="_blank">${out}</a>`;
+        }
+        break;
+    }
+  }
+  return out;
+}
+
+function inlines(content: readonly LrnInline[] | undefined): SafeHtml {
+  return join((content ?? []).map((n) => {
+    switch (n.type) {
+      case 'text': return marked(numText(clean(n.text)), n.marks);
+      case 'hardBreak': return html`<br>`;
+      case 'inlineMath': return inlineFormula(n.attrs.latex);
+      case 'chem': return inlineFormula(chemLatex(n.attrs.ce));
+      default: return EMPTY;
+    }
+  }));
+}
+
+/* ------------------------------------------------------------------ blocks */
+
+const dirAttr = (d: LrnDir | undefined): string => (d === 'rtl' || d === 'ltr' ? d : 'auto');
+const alignClass = (a: LrnAlign | undefined): string | null => (a === 'center' ? 'lrn-al-center' : a === 'end' ? 'lrn-al-end' : null);
+
+const TEXTS = {
+  table: { ar: 'جدول', en: 'Table' },
+} as const;
+
+function paragraph(p: LrnParagraph): SafeHtml {
+  if (!p.content?.length) return EMPTY;
+  return html`<p${attrs({ dir: dirAttr(p.attrs?.dir), class: alignClass(p.attrs?.align) })}>${inlines(p.content)}</p>`;
+}
+
+function image(b: Extract<LrnBlock, { type: 'image' }>, o: LrnRenderOpts): SafeHtml {
+  const { mediaId, width, caption } = b.attrs;
+  const alt = clean(b.attrs.alt);
+  const cap = caption && clean(caption).trim() ? html`<figcaption dir="auto">${numText(clean(caption).trim())}</figcaption>` : EMPTY;
+  const cls = `lrn-img lrn-w-${width === 'auto' ? 'auto' : width}`;
+  const own = (path: unknown): path is string => typeof path === 'string' && LRN_IMAGE_PATH_RE.exec(path)?.[1] === String(o.tenantId);
+  const variants = (Array.isArray(o.media[mediaId]) ? o.media[mediaId]! : [])
+    .filter((v) => !!v && Number.isInteger(v.w) && v.w > 0 && own(v.path))
+    .sort((a, b) => a.w - b.w);
+  if (!variants.length) {
+    // not a live image of this center (deleted since, or never one): its alt text in its place
+    return html`<figure class="${cls} lrn-img-missing"><p class="lrn-img-alt" dir="auto">${icon('image')}<span>${numText(alt)}</span></p>${cap}</figure>`;
+  }
+  const src = mediaSrc(o, (variants.find((v) => v.w >= 1280) ?? variants[variants.length - 1]!).path);
+  const srcset = variants.map((v) => `${mediaSrc(o, v.path)} ${v.w}w`).join(', ');
+  return html`<figure class="${cls}"><img${attrs({ src, srcset, sizes: o.imageSizes ?? '(max-width: 760px) 100vw, 720px', alt, loading: 'lazy', decoding: 'async' })}>${cap}</figure>`;
+}
+
+function block(b: LrnBlock, o: LrnRenderOpts): SafeHtml {
+  switch (b.type) {
+    case 'paragraph': return paragraph(b);
+    case 'heading': {
+      if (!b.content?.length) return EMPTY;
+      const level = Math.min(6, b.attrs.level - 2 + (o.topHeading ?? 3));
+      const tag = trusted(`h${level}`);
+      return html`<${tag}${attrs({ dir: dirAttr(b.attrs.dir), class: alignClass(b.attrs.align) })}>${inlines(b.content)}</${tag}>`;
+    }
+    case 'bulletList': return html`<ul>${b.content.map((li) => html`<li>${blocks(li.content, o)}</li>`)}</ul>`;
+    case 'orderedList': {
+      const start = b.attrs?.start && b.attrs.start > 1 ? b.attrs.start : null;
+      return html`<ol${attrs({ start })}>${b.content.map((li) => html`<li>${blocks(li.content, o)}</li>`)}</ol>`;
+    }
+    case 'blockquote': return html`<blockquote>${blocks(b.content, o)}</blockquote>`;
+    case 'horizontalRule': return html`<hr>`;
+    case 'table': {
+      // a wide table scrolls inside its own region (reachable by keyboard), never the page
+      const rows = b.content.map((r) => html`<tr>${r.content.map((cell) => {
+        const inner = join(cell.content.map(paragraph));
+        return cell.type === 'tableHeader' ? html`<th>${inner}</th>` : html`<td>${inner}</td>`;
+      })}</tr>`);
+      return html`<div class="lrn-table" role="region" tabindex="0" aria-label="${TEXTS.table[o.lang]}"><table><tbody>${rows}</tbody></table></div>`;
+    }
+    case 'blockMath': return blockFormula(b.attrs.latex);
+    case 'chemBlock': return blockFormula(chemLatex(b.attrs.ce));
+    case 'image': return image(b, o);
+    default: return EMPTY;
+  }
+}
+
+const blocks = (list: readonly LrnBlock[], o: LrnRenderOpts): SafeHtml => join(list.map((b) => block(b, o)));
+
+/**
+ * A document as HTML (`<div class="lrn-doc">…`), or EMPTY when it is not a valid LrnDoc of its kind (or has nothing to
+ * show). Validated again here: the snapshot builder checked it, the renderer never relies on that alone.
+ */
+export function renderLrnDoc(doc: unknown, o: LrnRenderOpts): SafeHtml {
+  if (!doc) return EMPTY;
+  const r = checkLrnDoc(doc, o.kind ?? 'lessonBody');
+  if (!r.ok) return EMPTY;
+  const body = blocks((r.doc as LrnDoc).content, o);
+  return body.html ? html`<div class="prose lrn-doc">${body}</div>` : EMPTY;
+}

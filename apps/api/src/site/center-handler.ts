@@ -15,6 +15,9 @@
  *    a trailing slash → 301; an unavailable center (cms/center/availability.ts, A5's rule: `status ≠ 'active'` or
  *    `access = 'billing_only'`; read_only stays live) → the neutral 503 page (Retry-After, noindex) on every page of its
  *    published site — its `/r`, `/s` links are not SITE_PATHS and keep working;
+ *  - Phase 9 (L-S1): the learning catalog `/learn` and its courses `/learn/<slug>` (site-kit/learn/**) from the
+ *    snapshot's `learn` only — a snapshot without one answers null there (fail-open: the SPA, as before), its sitemap
+ *    lists them;
  *  - every page from the HTML LRU when the query does not change it (key: tenant + language + path + allowlisted query
  *    + snapshot version; utm_* / fbclid / gclid never reach it), with a weak ETag and 304s;
  *  - ANY failure (the DB, a render, a bug) → logged and null: fail-open, a renderer problem never breaks a center's `/`.
@@ -26,6 +29,8 @@ import type { pg } from '../db/pg.js';
 import { centerModel, type CenterModel } from '../site-kit/blocks/center/model.js';
 import { centerSitemapEntries, isCenterSitePath, pageOf, pageOffered, resolveCenterRoute } from '../site-kit/blocks/center/routes.js';
 import { renderCenterPage, renderCenterView, type CenterView, type RenderResult } from '../site-kit/center-api.js';
+import { learnModel } from '../site-kit/learn/model.js';
+import { learnSitemapEntries, renderLearnView, resolveLearnRoute } from '../site-kit/learn/render.js';
 import { robotsTxt, sitemapXml } from '../site-kit/sitemap.js';
 import type { SiteAssetUrls } from '../site-kit/types.js';
 import { centerAssets, type WebAssets } from './assets.js';
@@ -227,7 +232,8 @@ export function createCenterSiteHandler(deps: CenterHandlerDeps): CenterSiteHand
     // «التعلّم» (Phase 9, L-S1): `/learn`, `/learn/<slug>` of a site whose snapshot has no `learn` (learning not open for
     // the center, or no public course) fail open — null, the SPA's index.html bytes: exactly what Caddy served there
     // before these were SITE_PATHS, whatever the center's state (a locked center's 503 page belongs to its site's pages)
-    if (matchesAnyPath(LEARN_SITE_PATHS, path) && !payload.learn) return null;
+    const learn = learnModel(payload);
+    if (matchesAnyPath(LEARN_SITE_PATHS, path) && !learn) return null;
     const origin = await originOf(m, req.hostHeader);
 
     if (trailing) {
@@ -256,7 +262,7 @@ export function createCenterSiteHandler(deps: CenterHandlerDeps): CenterSiteHand
     if (path === '/sitemap.xml') {
       return respond(req, `${keyBase}|sitemap`, () => ({
         status: 200, headers: { 'Content-Type': 'application/xml; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': REVALIDATE },
-        body: sitemapXml(origin, centerSitemapEntries(m)),
+        body: sitemapXml(origin, [...centerSitemapEntries(m), ...learnSitemapEntries(m, learn)]),
       }));
     }
 
@@ -266,6 +272,23 @@ export function createCenterSiteHandler(deps: CenterHandlerDeps): CenterSiteHand
     const q: Record<string, string> = {};
     for (const k of PAGE_QUERY_KEYS) if (Object.hasOwn(query, k)) q[k] = query[k]!.slice(0, 40);
 
+    // «التعلّم» (L-S1): the catalog `/learn` and a course `/learn/<slug>` (English under `/en`) from the snapshot's
+    // `learn` only; a slug it does not hold (or a deeper path) is the center's 404 page, never stored
+    const lr = resolveLearnRoute(m, learn, path);
+    if (lr) {
+      const lv = lr.view;
+      if (!lv) {
+        return respond(req, null, () => {
+          const r = view(lr.lang, { kind: 'not-found' }, path);
+          return { status: r.status, headers: r.headers, body: r.html };
+        });
+      }
+      const key = htmlCacheKey(keyBase, lr.lang, path, {}, [], 0);
+      return respond(req, Object.keys(q).length ? null : key, () => {
+        const r = renderLearnView({ ...base, lang: lr.lang, path, query: q, view: lv, preview: false, csp: 'site' });
+        return { status: r.status, headers: r.headers, body: r.html };
+      });
+    }
     if (route.kind === 'not-found') {
       // never stored per path: random paths must not fill the cache
       return respond(req, null, () => {
