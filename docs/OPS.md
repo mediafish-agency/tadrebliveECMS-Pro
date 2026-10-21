@@ -1694,9 +1694,12 @@ source is never a file Caddy serves.
 the portal is listed and on, «التعلّم» on, not `billing_only`) and a course is published as public; then `/learn` lists
 the public courses and `/learn/<slug>` shows one (description, outline, free previews, «ابدأ التعلّم» → the portal's
 sign-in, «استفسر عن الاشتراك» → `/register?learn=<slug>`), and the sitemap lists them. It is built when the site is
-published («نشر الموقع») and with the data refresher's rebuild; the refresher's activity check does not watch the
-learning tables, so a course published, changed or hidden reaches the site with the next «نشر الموقع» or data refresh
-of that center. `learn` takes at most 160 KB of the 512 KB payload and never the room the pages need (the oldest courses
+published («نشر الموقع») and with the data refresher's rebuild, which also follows a course change without a publish
+(p9-int): the refresher's activity check fingerprints the learning tables too (courses, units, lessons, cover images,
+the center's switch), so a course published, unpublished, edited, archived or made / no longer public — or a lesson or
+unit of it — reaches the published site within about two minutes while staff are working in the center (the daily
+sweep is the backstop); a change of the platform's «التعلّم» availability marks the centers it adds or removes, like
+the portal's. `learn` takes at most 160 KB of the 512 KB payload and never the room the pages need (the oldest courses
 go first). Formulas are drawn on the server (KaTeX); a page with one links `/media/katex/katex.min.css` and its fonts
 from the web build (the SPA's own copy, W1's `scripts/sync-learning-assets.mjs`): after a deploy,
 `curl -sI https://<center>/media/katex/katex.min.css` → 200 **`text/css`** (a missing file answers the SPA's

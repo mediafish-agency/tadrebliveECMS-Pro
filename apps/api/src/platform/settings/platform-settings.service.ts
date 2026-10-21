@@ -17,7 +17,7 @@ import { Injectable } from '@nestjs/common';
 import { eq, sql } from 'drizzle-orm';
 import {
   ADMIN_SETTABLE_SECRET_KEYS, DEFAULT_PLATFORM_SETTINGS, EDITABLE_PLATFORM_SETTING_KEYS, PLATFORM_SECRET_KEYS, PLATFORM_SETTINGS_SCHEMAS,
-  PLATFORM_SETTING_KEYS, parsePlatformSetting, portalAvailableFor,
+  PLATFORM_SETTING_KEYS, learningAvailableFor, parsePlatformSetting, portalAvailableFor, type LearningPlatformSetting,
   type PlatformSecretKey, type PortalPlatformSetting, type PlatformSecretStatus, type PlatformSettingDto, type PlatformSettingKey, type PlatformSettings,
 } from '@ecms/shared';
 import { z } from 'zod';
@@ -83,6 +83,16 @@ async function markPortalSites(tx: PlatformConn, before: PortalPlatformSetting, 
   for (const { id } of published) if (portalAvailableFor(before, id) !== portalAvailableFor(after, id)) markSiteDirtyAfterCommit(id, 'portal');
 }
 
+/**
+ * Phase 9 (p9-int): the published center sites whose «التعلّم» availability differs between `before` and `after` — a
+ * dirty mark each, after the commit (the snapshot's `learn` catalog, cms/center/public-learn.ts, follows like the
+ * portal's header link).
+ */
+async function markLearningSites(tx: PlatformConn, before: LearningPlatformSetting, after: LearningPlatformSetting): Promise<void> {
+  const published = await tx.select({ id: sitePublications.tenantId }).from(sitePublications).where(eq(sitePublications.published, true));
+  for (const { id } of published) if (learningAvailableFor(before, id) !== learningAvailableFor(after, id)) markSiteDirtyAfterCommit(id, 'learning');
+}
+
 @Injectable()
 export class PlatformSettingsService {
   async get(key: string): Promise<PlatformSettingDto> {
@@ -134,6 +144,7 @@ export class PlatformSettingsService {
       }
       if (SITE_SETTING_KEYS.has(key)) await bumpPlatformSiteEpoch(tx);
       if (key === 'portal') await markPortalSites(tx, before as PortalPlatformSetting, value as PortalPlatformSetting);
+      if (key === 'learning') await markLearningSites(tx, before as LearningPlatformSetting, value as LearningPlatformSetting);
       return { key, value, version: saved!.version, updatedAt: saved!.updatedAt.toISOString() };
     }).catch((e: unknown) => {
       // two first writes of a key that has no row yet: the loser hits the primary key

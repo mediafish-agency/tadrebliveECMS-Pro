@@ -144,6 +144,38 @@ describe.skipIf(!h)('platform settings (integration)', () => {
     await platformDb().delete(siteRefreshQueue);
   });
 
+  it('saving `learning` marks the published center sites whose «التعلّم» availability changed (p9-int: the site\'s `learn` catalog follows)', async () => {
+    const center = async (slug: string, published: boolean) => {
+      const [t] = await platformDb().insert(tenants).values({ slug, nameAr: slug, dbName: `ecms_t_${slug}`, status: 'active' }).returning({ id: tenants.id });
+      await platformDb().insert(sitePublications).values({ tenantId: t!.id, version: 1, published, payload: {} as never });
+      return t!.id;
+    };
+    const a = await center(`l9mark${Date.now() % 100000}a`, true);
+    const b = await center(`l9mark${Date.now() % 100000}b`, true);
+    const unpublished = await center(`l9mark${Date.now() % 100000}c`, false);
+    const marked = async () => (await platformDb().select({ id: siteRefreshQueue.tenantId, reason: siteRefreshQueue.reason }).from(siteRefreshQueue))
+      .filter((r) => [a, b, unpublished].includes(r.id)).map((r) => `${r.id}:${r.reason}`).sort();
+    const save = async (lists: { allCenters: boolean; tenantIds: number[]; video?: number[] }) => {
+      const cur = await get('learning');
+      const value = { ...DEFAULT_PLATFORM_SETTINGS.learning, allCenters: lists.allCenters, tenantIds: lists.tenantIds, video: { allCenters: false, tenantIds: lists.video ?? [] } };
+      const r = await put('learning', { version: cur.body.version, value });
+      expect(r.status, r.raw).toBe(200);
+    };
+    await platformDb().delete(siteRefreshQueue);
+    await save({ allCenters: false, tenantIds: [a] });
+    await expect.poll(marked).toEqual([`${a}:learning`]);
+    await platformDb().delete(siteRefreshQueue);
+    await save({ allCenters: true, tenantIds: [] }); // b and the unpublished one become available: only b has a site
+    await expect.poll(marked).toEqual([`${b}:learning`]);
+    await platformDb().delete(siteRefreshQueue);
+    await save({ allCenters: false, tenantIds: [a, b], video: [a] }); // nobody's availability changes (video is not the catalog's)
+    await new Promise((r) => setTimeout(r, 200));
+    expect(await marked()).toEqual([]);
+    await save({ allCenters: false, tenantIds: [] });
+    await expect.poll(marked).toEqual([`${a}:learning`, `${b}:learning`].sort());
+    await platformDb().delete(siteRefreshQueue);
+  });
+
   it('a key the site renders sends the renderer purge after the commit (cms/site-purge.ts); the others send none', async () => {
     const site = await recordSitePurges(async () => epoch());
     try {

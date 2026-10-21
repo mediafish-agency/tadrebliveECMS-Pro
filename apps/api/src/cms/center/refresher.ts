@@ -13,7 +13,8 @@
  *  - the website's own editors (teacher profiles, group publication, media alt text, the visibility settings);
  *  - an ACTIVITY check every pass for the centers in use right now (tenant-activity.ts) whose pool is already open
  *    (tenantPools().leaseIfOpen(): never opens one): a cheap fingerprint of the catalog's source tables catches what no
- *    hook sees (the enrolment endpoint's direct inserts, grade / subject renames, SQL services);
+ *    hook sees (the enrolment endpoint's direct inserts, grade / subject renames, SQL services) — and, since p9-int,
+ *    every change of «التعلّم»'s public catalog (the `learn` part: courses, units, lessons, covers; LEARN_FINGERPRINT_SQL);
  *  - a DAILY sweep (Cairo day) that marks every published center, the backstop.
  *
  * The worker: every 60 s, claims up to BATCH marks with `FOR UPDATE SKIP LOCKED` and a lease (attempts + 1), rebuilds
@@ -139,6 +140,20 @@ const FINGERPRINT_SQL = sql`select md5(concat_ws('|',
   (select count(*) || ':' || coalesce(max(updated_at)::text, '') from group_public),
   (select coalesce(md5(string_agg(concat_ws(',', id, alt::text, deleted_at), ';' order by id)), '') from site_media),
   (select concat_ws(',', show_fees, show_seats, auto_publish_groups) from site_settings where id = 1)
+)) as fp, to_regclass('public.lrn_courses') is not null as lrn`;
+
+/**
+ * Phase 9 (p9-int): the sources of the snapshot's `learn` catalog (public-learn.ts: courses, units, lessons, their cover
+ * images, the center's switch) — read only where tenant 0017 created them (`lrn` above). Every authoring write moves its
+ * row's `updated_at` (a delete moves a count), so a course published, unpublished, edited, archived or made / no longer
+ * public, a lesson or a unit of it, reaches the published site within a pass like the catalog's own sources.
+ */
+const LEARN_FINGERPRINT_SQL = sql`select md5(concat_ws('|',
+  (select count(*) || ':' || coalesce(max(updated_at)::text, '') from lrn_courses),
+  (select count(*) || ':' || coalesce(max(updated_at)::text, '') from lrn_units),
+  (select count(*) || ':' || coalesce(max(updated_at)::text, '') from lrn_lessons),
+  (select count(*) || ':' || coalesce(max(updated_at)::text, '') from lrn_media where kind = 'image'),
+  (select concat_ws(',', enabled, updated_at) from lrn_settings where id = 1)
 )) as fp`;
 
 @Injectable()
@@ -224,7 +239,8 @@ export class SiteDataRefresher implements OnApplicationBootstrap, OnModuleDestro
       const lease = tenantPools().leaseIfOpen(t.dbName);
       if (!lease) continue;
       try {
-        const fp = String(((await lease.db.execute(FINGERPRINT_SQL)).rows[0] as { fp: string }).fp);
+        const base = (await lease.db.execute(FINGERPRINT_SQL)).rows[0] as { fp: string; lrn: boolean };
+        const fp = base.lrn ? `${base.fp}|${String(((await lease.db.execute(LEARN_FINGERPRINT_SQL)).rows[0] as { fp: string }).fp)}` : String(base.fp);
         if (this.fingerprints.get(t.id) !== fp) {
           this.fingerprints.set(t.id, fp);
           await markSiteDirty(t.id, 'activity', db);
