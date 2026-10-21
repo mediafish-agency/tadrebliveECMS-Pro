@@ -1689,3 +1689,15 @@ unpublished and a locked center alike; with the switch off (`center`) they stay 
 never a site path. A lesson or question image is stored like the site's (`t<id>/lrn/<aa>/<sha>-<w>.webp`): a name
 missing from disk is a media miss (`files.caddy`: the 302 to the media CDN with `ECMS_MEDIA_CDN`, §12.4); a PDF or a
 source is never a file Caddy serves.
+
+**The pages (L-S1).** The snapshot carries `learn` only while learning is OPEN for the center (the platform lists it,
+the portal is listed and on, «التعلّم» on, not `billing_only`) and a course is published as public; then `/learn` lists
+the public courses and `/learn/<slug>` shows one (description, outline, free previews, «ابدأ التعلّم» → the portal's
+sign-in, «استفسر عن الاشتراك» → `/register?learn=<slug>`), and the sitemap lists them. It is built when the site is
+published («نشر الموقع») and with the data refresher's rebuild; the refresher's activity check does not watch the
+learning tables, so a course published, changed or hidden reaches the site with the next «نشر الموقع» or data refresh
+of that center. `learn` takes at most 160 KB of the 512 KB payload and never the room the pages need (the oldest courses
+go first). Formulas are drawn on the server (KaTeX); a page with one links `/media/katex/katex.min.css` and its fonts
+from the web build (the SPA's own copy, W1's `scripts/sync-learning-assets.mjs`): after a deploy,
+`curl -sI https://<center>/media/katex/katex.min.css` → 200 **`text/css`** (a missing file answers the SPA's
+`index.html`, `text/html`: the formulas then show unstyled).
