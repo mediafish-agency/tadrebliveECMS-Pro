@@ -20,8 +20,9 @@ export const LEARN_SITE_PATHS = ['/learn', '/learn/*'] as const;
  * `/teachers`, `/teachers/<slug>`, `/schedule`, `/about`, `/contact`, `/register`, `/gallery`, `/results`, `/news`,
  * `/p/<slug>`), the learning catalog (LEARN_SITE_PATHS, Phase 9), English under `/en` (off by default), robots.txt and
  * sitemap.xml. ecms-site answers the SPA's `index.html` bytes for an unpublished center and for ANY failure while
- * rendering (fail-open: an existing center sees no change), and the 503 page for a locked / suspended one. `/news/*` is reserved (news items have no page of their own
- * in v1). Never a prefix match: `/coursesX` is the SPA's (the p1-0 list had `/courses*`).
+ * rendering (fail-open: an existing center sees no change), and the 503 page for a locked / suspended one. `/news/*` is
+ * reserved (news items have no page of their own in v1). Never a prefix match: `/coursesX` is the SPA's (the p1-0 list
+ * had `/courses*`).
  */
 export const SITE_PATHS = [
   '/', '/en', '/en/*', '/about', '/courses', '/courses/*', '/teachers', '/teachers/*', '/schedule', '/gallery', '/results', '/contact', '/register',
