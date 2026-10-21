@@ -4,6 +4,19 @@ export const TID = {
     form: 'login-form', login: 'login-input', password: 'password-input', submit: 'login-submit', error: 'login-error',
     /** Phase 2 (A4): the two-step code step of a platform sign-in */
     totp: 'login-totp', totpSubmit: 'login-totp-submit',
+    /** «نسيت كلمة المرور؟» under the form (a center host): the link to /forgot-password */
+    forgot: 'login-forgot',
+  },
+  /** «نسيت كلمة المرور؟» of a center owner (/forgot-password; owner-reset.ts) */
+  forgot: {
+    page: 'forgot-page',
+    /** step 1: the mobile number and «إرسال الرمز» */
+    requestForm: 'forgot-request-form', mobile: 'forgot-mobile', send: 'forgot-send',
+    /** step 2: the generic «إذا كان هذا الرقم لمالك هذا المركز…» line, the six code boxes, the new password twice */
+    sent: 'forgot-sent', confirmForm: 'forgot-confirm-form', code: 'forgot-code', password: 'forgot-password', password2: 'forgot-password2',
+    confirm: 'forgot-confirm', resend: 'forgot-resend', changeNumber: 'forgot-change-number',
+    /** the error line of either step; the success line on the login page after a reset */
+    error: 'forgot-error', done: 'login-reset-done', back: 'forgot-back',
   },
   shell: {
     sidebar: 'shell-sidebar', langToggle: 'lang-toggle', userMenu: 'user-menu', logout: 'logout', nav: (key: string) => `nav-${key}`,

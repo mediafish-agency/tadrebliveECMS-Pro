@@ -8,6 +8,8 @@ POST    /api/auth/handoff  tenant  public  HandoffController.redeem
 POST    /api/auth/login  any  public  AuthController.login
 POST    /api/auth/logout  any  public  AuthController.logout
 GET     /api/auth/me  any  access="billing"  AuthController.me
+POST    /api/auth/password-reset/confirm  tenant  public  OwnerPasswordResetController.confirm
+POST    /api/auth/password-reset/request  tenant  public  OwnerPasswordResetController.request
 POST    /api/auth/refresh  any  public  AuthController.refresh
 GET     /api/auth/totp  any  TotpController.status
 POST    /api/auth/totp/confirm  any  TotpController.confirm

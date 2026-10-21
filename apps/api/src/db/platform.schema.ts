@@ -319,7 +319,8 @@ export const otpChallenges = pgTable('otp_challenges', {
   /** Phase 5 (0008): who delivered the code — the central Odoo number, or the center's own WhatsApp Business number (M2) */
   route: text().$type<'central' | 'center'>().notNull().default('central'),
 }, (t) => [
-  check('otp_challenges_purpose_chk', sql`${t.purpose} in ('signup','find_center','portal_login')`),
+  // platform 0014: + password_reset («نسيت كلمة المرور؟» of a center owner)
+  check('otp_challenges_purpose_chk', sql`${t.purpose} in ('signup','find_center','portal_login','password_reset')`),
   check('otp_challenges_route_chk', sql`${t.route} in ('central','center')`),
   check('otp_challenges_channel_chk', sql`${t.channel} is null or ${t.channel} in ('sms','whatsapp')`),
   index('otp_challenges_phone_idx').on(t.phoneHash, sql`${t.createdAt} desc`),

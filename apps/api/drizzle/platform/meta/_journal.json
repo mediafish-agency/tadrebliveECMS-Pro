@@ -99,6 +99,13 @@
       "when": 1792518941944,
       "tag": "0013_invoice_close_missing",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1792525319297,
+      "tag": "0014_owner_password_reset",
+      "breakpoints": true
     }
   ]
 }

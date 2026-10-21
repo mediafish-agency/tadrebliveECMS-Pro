@@ -626,6 +626,7 @@ export const PLATFORM_AUDIT_ACTION_OPTIONS: SelectionOption[] = [
   opt('auth.totp_recovery_regenerated', 'إنشاء رموز استرداد جديدة', 'Recovery codes regenerated'),
   opt('auth.totp_recovery_used', 'الدخول برمز استرداد', 'Recovery code used'),
   opt('auth.totp_failed', 'رمز تحقق خاطئ', 'Wrong verification code'),
+  opt('auth.owner_password_reset', 'إعادة تعيين كلمة مرور مالك المركز برمز التحقق', 'Center owner password reset (verification code)'),
   // Phase 2 (B1): the console's invoice actions
   opt('billing.invoice.resync', 'مزامنة فاتورة اشتراك', 'Subscription invoice synced'),
   opt('billing.invoice.cancel', 'إلغاء فاتورة اشتراك', 'Subscription invoice cancelled'),

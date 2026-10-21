@@ -66,6 +66,7 @@ describe.skipIf(!h)('platform health (integration)', () => {
       { purpose: 'signup', sent: 3, budget: DEFAULT_PLATFORM_SETTINGS.otp.budgets.signup, failed: 1 },
       { purpose: 'find_center', sent: 0, budget: DEFAULT_PLATFORM_SETTINGS.otp.budgets.find_center, failed: 0 },
       { purpose: 'portal_login', sent: 0, budget: null, failed: 0 },
+      { purpose: 'password_reset', sent: 0, budget: null, failed: 0 },
     ]);
     expect(['off', 'log', 'odoo']).toContain(b.otpDelivery);
     expect('odooHost' in b).toBe(true);

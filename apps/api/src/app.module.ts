@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TenancyModule } from './core/tenancy/tenancy.module.js';
 import { AuthModule } from './auth/auth.module.js';
+import { OwnerPasswordResetModule } from './auth/password-reset/password-reset.module.js';
 import { PlatformModule } from './platform/platform.module.js';
 import { HealthModule } from './health/health.module.js';
 import { RegistryModule } from './registry/registry.module.js';
@@ -34,7 +35,7 @@ import { WhatsAppModule } from './whatsapp/whatsapp.module.js';
  */
 @Module({
   imports: [
-    TenancyModule, AuthModule, PlatformModule, HealthModule,
+    TenancyModule, AuthModule, OwnerPasswordResetModule, PlatformModule, HealthModule,
     RegistryModule, ImportExportModule, SettingsModule, UsersModule,
     GroupsModule, AttendanceModule, BillingModule, DashboardModule, RemindersModule, NotificationsModule, LmsModule,
     MarksModule, ExamsModule, PosModule, OnboardingModule,

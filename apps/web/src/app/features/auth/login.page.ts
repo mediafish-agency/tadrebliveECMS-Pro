@@ -83,6 +83,11 @@ export class HandoffNotice {
  * (POST API.saas.handoff, `X-ECMS: 1` + the browser's Origin) and the owner lands on their home page. When that fails
  * (expired, already used), the form stays with the mobile number prefilled. `?phone=` prefills it too (any link that
  * knows the owner's number); only a valid Egyptian mobile is ever put in the field.
+ *
+ * «نسيت كلمة المرور؟» (a center host): a link to /forgot-password (forgot-password.page.ts — the owner's reset with a
+ * code to their own mobile; a number already typed here goes along as `?phone=`) and the staff line «إن لم تكن مالك
+ * المركز فاطلب كلمة مرور جديدة من إدارة المركز.». Back from a reset (`?reset=1&phone=`) the page says «تم تغيير كلمة
+ * المرور…» with the number filled in. The platform console keeps its CLI line.
  */
 @Component({
   selector: 'ecms-login-page',
@@ -130,6 +135,8 @@ export class LoginPage {
   private readonly totpForm = viewChild(LoginTotpStep);
   /** the signup → center handoff on this page load */
   readonly handoff = signal<HandoffState>('none');
+  /** back from «نسيت كلمة المرور؟» (`?reset=1`): «تم تغيير كلمة المرور. سجّل الدخول بكلمة المرور الجديدة.» */
+  readonly resetDone = signal(false);
   readonly siteName = computed(() => this.i18n.l(this.ctx.displayName()));
   readonly perks = computed(() => (this.ctx.isPlatform() ? PLATFORM_PERKS : CENTER_PERKS));
   private langChanged = false;
@@ -154,6 +161,12 @@ export class LoginPage {
     const c = this.form.controls.password;
     return c.touched && c.hasError('required') ? 'auth.passwordRequired' : null;
   });
+  /** «نسيت كلمة المرور؟» carries a mobile number already typed in the sign-in field (never a username) */
+  readonly forgotParams = computed(() => {
+    this.formTick();
+    const phone = loginPhone(cleanDigits(this.form.controls.login.value));
+    return phone ? { phone } : {};
+  });
 
   constructor() {
     inject(PageTitle).set('');
@@ -163,6 +176,7 @@ export class LoginPage {
     // the signup wizard's language: this center's sign-in page is a new origin (nothing remembered here yet)
     if (fragment?.lang) this.i18n.setLang(fragment.lang);
     if (this.ctx.isPlatform() || this.ctx.error()) return;
+    this.resetDone.set(this.route.snapshot.queryParamMap.get('reset') === '1');
     const phone = fragment?.phone ?? loginPhone(this.route.snapshot.queryParamMap.get('phone'));
     if (phone) {
       this.form.controls.login.setValue(phone);
@@ -222,6 +236,7 @@ export class LoginPage {
     this.busy.set(true);
     this.error.set(null);
     this.handoff.set('none');
+    this.resetDone.set(false);
     try {
       await this.signIn();
     } catch (e) {
