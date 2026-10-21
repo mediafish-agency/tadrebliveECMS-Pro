@@ -18,6 +18,7 @@ import { one, pgArray, rows } from '../../modules/billing/sql.js';
 import { iso, lrnViewer, nameIn, staffCourse } from '../settings/common.js';
 import { assertMoneySource, matchingCount } from './access-rules.service.js';
 import { shownSources } from './course-access.service.js';
+import { QUIZ_DONE_STATUSES, lessonDoneSql } from '../learner/lesson-state.js';
 
 export const LRN_LEARNERS_PAGE = 50;
 
@@ -49,9 +50,9 @@ export async function courseLearners(conn: TenantConn, courseId: number, q: { so
       coalesce(p.completed, 0)::int as completed, p.last_at as "lastAt", count(*) over ()::int as total
     from l join students s on s.id = l.student_id
     left join lateral (
-      select count(*) filter (where pr.status = 'completed' and ls.status = 'published') as completed, max(pr.last_at) as last_at
-      from lrn_progress pr join lrn_lessons ls on ls.id = pr.lesson_id
-      where pr.course_id = ${course.id} and pr.student_id = s.id
+      -- done: learner/lesson-state.ts lessonDoneSql (a quiz lesson by its attempts; p9-int)
+      select (select count(*) from lrn_lessons ls where ls.course_id = ${course.id} and ls.status = 'published' and ${lessonDoneSql('ls', sql`s.id`)}) as completed,
+        (select max(pr.last_at) from lrn_progress pr where pr.course_id = ${course.id} and pr.student_id = s.id) as last_at
     ) p on true
     where ${source} and ${search}
     order by s.name_ar, s.id
@@ -77,8 +78,12 @@ export async function courseAnalytics(conn: TenantConn, courseId: number): Promi
   const learners = await matchingCount(course.status === 'published' ? course : { ...course, status: 'archived' }, conn);
   const [lessons, quizzes] = [
     await rows<{ lessonId: number; title: L; kind: LrnCourseAnalyticsDto['lessons'][number]['kind']; started: number; completed: number; avgWatchPct: number | null }>(conn, sql`
-      select l.id as "lessonId", l.title, l.kind, count(p.student_id)::int as started,
-        (count(p.student_id) filter (where p.status = 'completed'))::int as completed,
+      select l.id as "lessonId", l.title, l.kind,
+        -- a quiz lesson's funnel from its attempts (learner/lesson-state.ts: done = a finalized, non-void attempt; p9-int)
+        case when l.kind = 'quiz' then (select count(distinct a.student_id) from lrn_attempts a where a.quiz_id = l.quiz_id and a.status <> 'void')::int
+          else count(p.student_id)::int end as started,
+        case when l.kind = 'quiz' then (select count(distinct a.student_id) from lrn_attempts a where a.quiz_id = l.quiz_id and a.status = any(${pgArray([...QUIZ_DONE_STATUSES])}::text[]))::int
+          else (count(p.student_id) filter (where p.status = 'completed'))::int end as completed,
         case when l.kind in ('video', 'youtube') and coalesce(l.duration_sec, 0) > 0
           then round(avg(least(100.0, p.watched_sec * 100.0 / l.duration_sec)), 1)::float8 end as "avgWatchPct"
       from lrn_lessons l join lrn_units u on u.id = l.unit_id left join lrn_progress p on p.lesson_id = l.id

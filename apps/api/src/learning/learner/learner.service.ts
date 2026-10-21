@@ -13,23 +13,23 @@
  * the free previews; a hidden one without access is 404. Progress shown merges the reports still in the buffer.
  */
 import {
-  LEARNING_PRIVACY_NOTICE, cairoToday, type L, type Lang, type LearnCourseCard, type LearnCourseView, type LearnCoursesResponse,
+  LEARNING_PRIVACY_NOTICE, type L, type Lang, type LearnCourseCard, type LearnCourseView, type LearnCoursesResponse,
   type LearnLessonItem, type LearnLessonView, type LearnMe, type LearnSummary, type LrnDoc, type LrnFileLink, type LrnLessonKind, type LrnProtection,
-  type LrnRelease, type ReviewMode,
+  type ReviewMode,
 } from '@ecms/shared';
 import { sql } from 'drizzle-orm';
 import { maybeCtx } from '../../core/tenancy/tenant-context.js';
 import type { TenantConn } from '../../db/types.js';
 import { pgArray, rows } from '../../modules/billing/sql.js';
 import type { PortalPrincipal } from '../../portal/contracts.js';
-import type { CourseAccess, LearningStore, StudentCourseAccess } from '../contracts.js';
+import type { CourseAccess, LearningStore } from '../contracts.js';
 import { learnError } from '../learning-http.js';
 import { iso, nameIn } from '../settings/common.js';
 import { docMediaFor } from '../media/doc-media.js';
 import { pdfLink } from '../media/media.service.js';
+import { courseGates, lessonDoneSql, pct, reachableQuizLesson, type CourseGates, type LessonRow } from './lesson-state.js';
 import { progressBuffer } from './progress-buffer.js';
 
-const DAY_MS = 86_400_000;
 const lang = (): Lang => maybeCtx()?.lang ?? 'ar';
 const teacherL = (ar: string | null, en: string | null): L | null => (ar ? { ar, en: en ?? ar } : null);
 
@@ -62,21 +62,6 @@ interface CourseRow {
   id: number; title: L; summary: L; description: LrnDoc | null; status: string; visibility: string; settings: { sequential?: boolean } | null;
   teacherAr: string | null; teacherEn: string | null; cover: { w: number; path: string }[] | null;
 }
-interface LessonRow {
-  id: number; unitId: number; unitTitle: L; unitRelease: LrnRelease | null; kind: LrnLessonKind; title: L; durationSec: number | null; freePreview: boolean;
-  release: LrnRelease | null; status: 'started' | 'completed' | null; positionSec: number | null; completedAt: Date | string | null;
-}
-
-export interface LessonGate {
-  state: 'locked' | 'open' | 'done';
-  lock: 'date' | 'sequential' | 'session' | 'views' | null;
-  opensAt: string | null;
-  /** sequential: the lesson to complete first */
-  after: number | null;
-  /** the course (or the lesson's unit) is open to the student, or the lesson is a free preview */
-  accessible: boolean;
-}
-
 async function courseRow(conn: TenantConn, courseId: number): Promise<CourseRow | null> {
   return (await rows<CourseRow>(conn, sql`
     select c.id, c.title, c.summary, c.description, c.status, c.visibility, c.settings, t.name_ar as "teacherAr", t.name_en as "teacherEn", m.variants as cover
@@ -85,62 +70,6 @@ async function courseRow(conn: TenantConn, courseId: number): Promise<CourseRow 
     where c.id = ${courseId}`))[0] ?? null;
 }
 
-/** The published lessons of a course in outline order (units by sort, lessons by sort), with the student's progress. */
-async function outline(conn: TenantConn, courseId: number, studentId: number): Promise<LessonRow[]> {
-  return rows<LessonRow>(conn, sql`
-    select l.id, l.unit_id as "unitId", u.title as "unitTitle", u.release as "unitRelease", l.kind, l.title, l.duration_sec as "durationSec",
-      l.free_preview as "freePreview", l.release, p.status, p.position_sec as "positionSec", p.completed_at as "completedAt"
-    from lrn_lessons l join lrn_units u on u.id = l.unit_id
-      left join lrn_progress p on p.lesson_id = l.id and p.student_id = ${studentId}
-    where l.course_id = ${courseId} and l.status = 'published'
-    order by u.sort, u.id, l.sort, l.id`);
-}
-
-/** When the student first opened the course (the earliest progress of its lessons), for `drip` releases. */
-async function firstOpened(conn: TenantConn, courseId: number, studentId: number): Promise<Date | null> {
-  const r = await rows<{ at: Date | string | null }>(conn, sql`select min(first_at) as at from lrn_progress where course_id = ${courseId} and student_id = ${studentId}`);
-  return r[0]?.at ? new Date(r[0].at) : null;
-}
-
-const cairoDayOf = (d: Date): string => cairoToday(d);
-
-/** The release check of one release (null = open), as of today (Cairo). */
-function released(r: LrnRelease | null | undefined, today: string, first: Date | null): { lock: LessonGate['lock']; opensAt: string | null } | null {
-  if (!r || r.type === 'now') return null;
-  if (r.type === 'date') {
-    const at = String(r.at).slice(0, 10);
-    return at > today ? { lock: 'date', opensAt: at } : null;
-  }
-  if (r.type === 'drip') {
-    const opens = cairoDayOf(new Date((first ?? new Date()).getTime() + Math.max(0, r.days) * DAY_MS));
-    return opens > today ? { lock: 'date', opensAt: opens } : null;
-  }
-  // `session` (P2): opens once the student's group held that session — not in P1
-  return { lock: 'session', opensAt: null };
-}
-
-/** Every lesson's gate (outline order), with the pending reports merged. */
-function gates(lessons: LessonRow[], access: StudentCourseAccess | undefined, sequential: boolean, first: Date | null, pendingDone: Set<number>): Map<number, LessonGate> {
-  const today = cairoToday();
-  const out = new Map<number, LessonGate>();
-  let prev: { id: number; done: boolean } | null = null;
-  for (const l of lessons) {
-    const done = l.status === 'completed' || pendingDone.has(l.id);
-    const accessible = l.freePreview || (!!access && (access.whole || access.unitIds.includes(l.unitId)));
-    let g: LessonGate = { state: done ? 'done' : 'open', lock: null, opensAt: null, after: null, accessible };
-    if (!accessible) g = { ...g, state: 'locked' };
-    else {
-      const rel = released(l.unitRelease, today, first) ?? released(l.release, today, first);
-      if (rel) g = { ...g, state: 'locked', lock: rel.lock, opensAt: rel.opensAt };
-      else if (!done && sequential && !l.freePreview && prev && !prev.done) g = { ...g, state: 'locked', lock: 'sequential', after: prev.id };
-    }
-    out.set(l.id, g);
-    if (!l.freePreview) prev = { id: l.id, done };
-  }
-  return out;
-}
-
-const pct = (done: number, total: number) => (total ? Math.min(100, Math.round((done * 100) / total)) : 0);
 
 /* ------------------------------------------------------------------ courses */
 
@@ -155,8 +84,7 @@ export async function learnCourses(conn: TenantConn, dbName: string, studentId: 
     select c.id, c.title, c.summary, c.visibility, t.name_ar as "teacherAr", t.name_en as "teacherEn", m.variants as cover,
       (select count(*)::int from lrn_lessons l where l.course_id = c.id and l.status = 'published') as lessons,
       (select coalesce(sum(l.duration_sec), 0)::int from lrn_lessons l where l.course_id = c.id and l.status = 'published') as "durationSec",
-      array(select p.lesson_id from lrn_progress p join lrn_lessons l on l.id = p.lesson_id
-        where p.course_id = c.id and p.student_id = ${studentId} and p.status = 'completed' and l.status = 'published') as completed,
+      array(select l.id from lrn_lessons l where l.course_id = c.id and l.status = 'published' and ${lessonDoneSql('l', studentId)}) as completed,
       array(select l.id from lrn_lessons l where l.course_id = c.id and l.status = 'published') as "lessonIds"
     from lrn_courses c left join teachers t on t.id = c.teacher_id
       left join lrn_media m on m.id = c.cover_media_id and m.kind = 'image' and m.deleted_at is null
@@ -177,16 +105,35 @@ export async function learnCourses(conn: TenantConn, dbName: string, studentId: 
       join lrn_courses c on c.id = p.course_id and c.status = 'published'
     where p.student_id = ${studentId} and p.status = 'started' and p.course_id = any(${pgArray(openIds)}::int[])
     order by p.last_at desc limit 1`))[0] ?? null;
+  return { mine, locked, resume, upcomingQuizzes: await upcomingQuizzes(conn, dbName, studentId, openIds, access) };
+}
+
+/**
+ * «اختبارات متاحة» (p9-int item 21): the published quizzes with a published quiz lesson in an open course, still in their
+ * window — each kept only when reachableQuizLesson() opens it now, the very rule the quiz's intro and attempt start
+ * apply (quiz/attempts.service.ts reachable()): a quiz listed here never answers 404 / 403 / 423 when opened. The
+ * course named is the lesson's that opens it.
+ */
+async function upcomingQuizzes(conn: TenantConn, dbName: string, studentId: number, openIds: number[], access: CourseAccess): Promise<LearnCoursesResponse['upcomingQuizzes']> {
+  if (!openIds.length) return [];
   const now = new Date().toISOString();
-  const quizzes = openIds.length
-    ? await rows<{ quizId: number; courseId: number | null; title: L; availableUntil: string | null }>(conn, sql`
-        select q.id as "quizId", q.course_id as "courseId", q.title, coalesce(qp.settings, q.settings)->>'availableUntil' as "availableUntil"
-        from lrn_quizzes q left join lrn_quiz_publications qp on qp.id = q.publication_id
-        where q.status = 'published' and q.course_id = any(${pgArray(openIds)}::int[])
-          and (coalesce(qp.settings, q.settings)->>'availableUntil' is null or coalesce(qp.settings, q.settings)->>'availableUntil' > ${now})
-        order by coalesce(qp.settings, q.settings)->>'availableUntil' nulls last, q.id limit 20`)
-    : [];
-  return { mine, locked, resume, upcomingQuizzes: quizzes };
+  const until = sql`coalesce(qp.settings, q.settings)->>'availableUntil'`;
+  const candidates = await rows<{ quizId: number; title: L; availableUntil: string | null }>(conn, sql`
+    select q.id as "quizId", q.title, ${until} as "availableUntil"
+    from lrn_quizzes q left join lrn_quiz_publications qp on qp.id = q.publication_id
+    where q.status = 'published' and q.publication_id is not null
+      and exists (select 1 from lrn_lessons l join lrn_courses c on c.id = l.course_id
+        where l.quiz_id = q.id and l.kind = 'quiz' and l.status = 'published' and c.status = 'published' and l.course_id = any(${pgArray(openIds)}::int[]))
+      and (${until} is null or ${until} > ${now})
+    order by ${until} nulls last, q.id limit 40`);
+  const memo = new Map<number, Promise<CourseGates>>();
+  const out: LearnCoursesResponse['upcomingQuizzes'] = [];
+  for (const q of candidates) {
+    const r = await reachableQuizLesson(conn, dbName, studentId, q.quizId, access, memo);
+    if (r.kind === 'open') out.push({ quizId: q.quizId, courseId: r.courseId, title: q.title, availableUntil: q.availableUntil });
+    if (out.length >= 20) break;
+  }
+  return out;
 }
 
 /** GET LEARN_PATHS.student(id).course(courseId) */
@@ -195,9 +142,7 @@ export async function learnCourse(conn: TenantConn, dbName: string, studentId: n
   if (!c || c.status !== 'published') throw learnError('learn_not_found');
   const a = (await access.forStudent(conn, studentId)).find((x) => x.courseId === courseId);
   if (!a && c.visibility === 'hidden') throw learnError('learn_not_found');
-  const lessons = await outline(conn, courseId, studentId);
-  const pendingDone = new Set(progressBuffer.pendingOfStudent(dbName, studentId).filter((e) => e.completed).map((e) => e.lessonId));
-  const g = gates(lessons, a, c.settings?.sequential === true, await firstOpened(conn, courseId, studentId), pendingDone);
+  const { lessons, gates: g } = await courseGates(conn, dbName, studentId, courseId, c.settings?.sequential === true, access);
   const units: LearnCourseView['units'] = [];
   for (const l of lessons) {
     let u = units.at(-1);
@@ -231,10 +176,8 @@ export async function gatedLesson(conn: TenantConn, dbName: string, studentId: n
     from lrn_lessons l join lrn_courses c on c.id = l.course_id where l.id = ${lessonId}`))[0];
   if (!lesson || lesson.status !== 'published' || lesson.courseStatus !== 'published') throw learnError('learn_not_found');
   const course = (await rows<{ settings: { sequential?: boolean } | null; visibility: string }>(conn, sql`select settings, visibility from lrn_courses where id = ${lesson.courseId}`))[0]!;
-  const a = (await access.forStudent(conn, studentId)).find((x) => x.courseId === lesson.courseId);
-  const order = await outline(conn, lesson.courseId, studentId);
-  const pendingDone = new Set(progressBuffer.pendingOfStudent(dbName, studentId).filter((e) => e.completed).map((e) => e.lessonId));
-  const g = gates(order, a, course.settings?.sequential === true, await firstOpened(conn, lesson.courseId, studentId), pendingDone).get(lessonId);
+  const { lessons: order, gates: all, access: a } = await courseGates(conn, dbName, studentId, lesson.courseId, course.settings?.sequential === true, access);
+  const g = all.get(lessonId);
   if (!g || !g.accessible) {
     // a hidden course says nothing about its lessons
     if (!a && course.visibility === 'hidden') throw learnError('learn_not_found');
@@ -296,8 +239,7 @@ export async function learnSummary(conn: TenantConn, studentId: number, access: 
   const courses = await rows<{ courseId: number; title: L; lessons: number; completed: number; lastAt: Date | string | null }>(conn, sql`
     select c.id as "courseId", c.title,
       (select count(*)::int from lrn_lessons l where l.course_id = c.id and l.status = 'published') as lessons,
-      (select count(*)::int from lrn_progress p join lrn_lessons l on l.id = p.lesson_id
-        where p.course_id = c.id and p.student_id = ${studentId} and p.status = 'completed' and l.status = 'published') as completed,
+      (select count(*)::int from lrn_lessons l where l.course_id = c.id and l.status = 'published' and ${lessonDoneSql('l', studentId)}) as completed,
       (select max(p.last_at) from lrn_progress p where p.course_id = c.id and p.student_id = ${studentId}) as "lastAt"
     from lrn_courses c
     where c.status = 'published' and (c.id = any(${pgArray(openIds)}::int[]) or exists (select 1 from lrn_progress p where p.course_id = c.id and p.student_id = ${studentId}))

@@ -98,13 +98,13 @@ describe.skipIf(!w.up)('COURSE_ACCESS decides who reaches a quiz (L-Q1 through L
     const sid = await addStudent(c, { name: 'منة الله' });
     const token = await w.portal(await codeIdentity(c, sid));
     const access = w.app.get<CourseAccess>(COURSE_ACCESS, { strict: false });
-    const spy = vi.spyOn(access, 'canStudyUnit');
+    const spy = vi.spyOn(access, 'forStudent');
     try {
       const intro = await w.call('GET', LEARN_PATHS.student(sid).quiz(quiz.body.id), { token });
       expect(intro.status).toBe(200);
-      expect(spy).toHaveBeenCalledWith(expect.anything(), sid, course.id, course.units[0]);
+      expect(spy).toHaveBeenCalledWith(expect.anything(), sid);
       // the SQL says yes (an all_students rule); the injected service says no → closed
-      spy.mockResolvedValue(false);
+      spy.mockResolvedValue([]);
       expect((await w.call('GET', LEARN_PATHS.student(sid).quiz(quiz.body.id), { token })).body).toMatchObject({ code: 'learn_no_access' });
     } finally {
       spy.mockRestore();

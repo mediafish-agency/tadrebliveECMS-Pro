@@ -397,9 +397,20 @@ describe.skipIf(!w.up)('the guardian\'s summary (follow scope)', () => {
       { quizId: quiz, title: { ar: 'اختبار الوحدة', en: 'Unit quiz' }, submittedAt: expect.any(String), score: 7, maxScore: 10 },
     ]);
     expect(Number(((await w.c1.db.execute(sql`select count(*)::int as n from portal_access_log where route_key = 'learn' and student_id = ${sid}`)).rows[0] as { n: number }).n)).toBe(before + 1);
-    // the student's catalog lists the published quiz of its course (open: no window)
+    // p9-int (item 21): the student's catalog lists a quiz only through a published quiz lesson it reaches (the attempt
+    // routes' own rule) — a course-bound quiz alone is not listed
     const courses = await get<LearnCoursesResponse>(S().courses);
-    expect(courses.body.upcomingQuizzes).toContainEqual({ quizId: quiz, courseId: main.id, title: { ar: 'اختبار الوحدة', en: 'Unit quiz' }, availableUntil: null });
+    expect(courses.body.upcomingQuizzes.map((q) => q.quizId)).not.toContain(quiz);
     clean(courses.body);
+    await w.c1.db.execute(sql`update lrn_quizzes set publication_id = ${pubScore} where id = ${quiz}`);
+    const lesson = ((await w.c1.db.execute(sql`insert into lrn_lessons (course_id, unit_id, kind, title, status, sort, quiz_id)
+      values (${main.id}, ${main.units[0]}, 'quiz', '{"ar":"الاختبار","en":"Quiz"}'::jsonb, 'published', 99, ${quiz}) returning id`)).rows[0] as { id: number }).id;
+    try {
+      const listed = await get<LearnCoursesResponse>(S().courses);
+      expect(listed.body.upcomingQuizzes).toContainEqual({ quizId: quiz, courseId: main.id, title: { ar: 'اختبار الوحدة', en: 'Unit quiz' }, availableUntil: null });
+      clean(listed.body);
+    } finally {
+      await w.c1.db.execute(sql`delete from lrn_lessons where id = ${lesson}`);
+    }
   });
 });

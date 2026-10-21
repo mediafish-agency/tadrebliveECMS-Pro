@@ -21,6 +21,7 @@ import type { CourseAccess } from '../contracts.js';
 import { learnError } from '../learning-http.js';
 import { assertManage, iso, lrnAudit, lrnViewer } from '../settings/common.js';
 import { shownSources } from './course-access.service.js';
+import { lessonDoneSql } from '../learner/lesson-state.js';
 
 /** The credential state of a student's code identity (A2's tables: lrn_student_pins + the code identity). */
 export async function credentialState(conn: TenantConn, studentId: number): Promise<NonNullable<LrnStudentTabDto['credential']>> {
@@ -41,8 +42,7 @@ export async function studentTab(conn: TenantConn, studentId: number, access: Co
   const courses = await rows<{ courseId: number; title: L; lessons: number; completed: number; lastAt: Date | string | null }>(conn, sql`
     select c.id as "courseId", c.title,
       (select count(*)::int from lrn_lessons l where l.course_id = c.id and l.status = 'published') as lessons,
-      (select count(*)::int from lrn_progress p join lrn_lessons l on l.id = p.lesson_id
-        where p.course_id = c.id and p.student_id = ${studentId} and p.status = 'completed' and l.status = 'published') as completed,
+      (select count(*)::int from lrn_lessons l where l.course_id = c.id and l.status = 'published' and ${lessonDoneSql('l', studentId)}) as completed,
       (select max(p.last_at) from lrn_progress p where p.course_id = c.id and p.student_id = ${studentId}) as "lastAt"
     from lrn_courses c
     where (c.id = any(${pgArray(open.map((c) => c.courseId))}::int[])

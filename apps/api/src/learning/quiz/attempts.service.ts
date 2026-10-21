@@ -2,10 +2,11 @@
  * «المحاولة» — attempts (L-Q1; docs/PHASE9-LMS-PLAN.md §8.4–§8.5, §11.3, D19; @ecms/shared quiz.ts / dto.ts).
  *
  * THE LEARNER (the study scope; the controller checks `:id ∈ ctx().portal.learnerIds`):
- *   - a quiz is reached through a PUBLISHED quiz lesson of a PUBLISHED course the student may study now (COURSE_ACCESS,
- *     L-A1: live, never cached; the lesson's and its unit's release — `now` / a Cairo date; P2's drip / session stay
- *     locked —; the course's sequential rule: every earlier published lesson completed): else 404 learn_not_found
- *     (no such quiz lesson) / 403 learn_no_access / 423 learn_lesson_locked {opensAt | after};
+ *   - a quiz is reached through a PUBLISHED quiz lesson of a PUBLISHED course whose gate is open for the student
+ *     (learner/lesson-state.ts reachableQuizLesson — since p9-int the learner outline's own rule: COURSE_ACCESS, live;
+ *     the unit's and the lesson's release, `drip` included; the sequential rule, free previews exempt, a quiz lesson
+ *     done by its attempts): else 404 learn_not_found (no such quiz lesson) / 403 learn_no_access / 423
+ *     learn_lesson_locked {opensAt | after};
  *   - START (one transaction, the student's quiz lock): the window (409 learn_quiz_not_open {opensAt} /
  *     learn_quiz_closed), the attempts left (settings.attempts + the extra ones staff opened: 409 learn_attempts_used);
  *     an attempt in progress is RESUMED (any device); a `seed` from crypto.randomInt, the LAYOUT stored (layout.ts:
@@ -30,20 +31,22 @@ import { Inject, Injectable, Optional, UnprocessableEntityException } from '@nes
 import { ThrottlerException } from '@nestjs/throttler';
 import { sql } from 'drizzle-orm';
 import {
-  cairoToday, FINAL_ATTEMPT_STATUSES, scoreResponse,
+  FINAL_ATTEMPT_STATUSES, scoreResponse,
   type AttemptAnswersRequest, type AttemptItemView, type AttemptLayoutItem, type AttemptResult, type AttemptReview, type AttemptStatus, type AttemptView,
-  type L, type LearnAttemptSummary, type LrnAttemptDetailDto, type LrnAttemptRow, type LrnCourseSettings, type LrnDoc, type LrnRelease, type QuestionResponse,
+  type L, type LearnAttemptSummary, type LrnAttemptDetailDto, type LrnAttemptRow, type LrnDoc, type QuestionResponse,
   type QuizIntro, type QuizSettings,
 } from '@ecms/shared';
 import { currentPortal } from '../../portal/contracts.js';
 import { logPortalAccess } from '../../portal/data/access-log.js';
-import { runInTx, tdb } from '../../core/tenancy/tenant-context.js';
+import { currentTenant, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
 import type { TenantConn } from '../../db/types.js';
 import { actor } from '../../modules/billing/access.js';
 import { audit } from '../../modules/billing/ledger.js';
 import { one, pgArray, rows } from '../../modules/billing/sql.js';
 import { assertRead, graderScope, quizReaderScope, type AuthorScope } from '../authoring/scope.js';
+import { CourseAccessService } from '../access/course-access.service.js';
 import { COURSE_ACCESS, type CourseAccess } from '../contracts.js';
+import { reachableQuizLesson } from '../learner/lesson-state.js';
 import { learnError } from '../learning-http.js';
 import { docMediaFor } from '../media/doc-media.js';
 import { syncQuizResults } from './exam-link.js';
@@ -102,23 +105,12 @@ function fits(type: string, perm: readonly string[], r: QuestionResponse): boole
   return new Set(r.choices).size === r.choices.length && r.choices.every((c) => perm.includes(c));
 }
 
-/** Is a release open today (P1: now / a Cairo date; P2's drip and session are not yet)? `opensAt` when dated. */
-function released(r: LrnRelease | null | undefined): { open: boolean; opensAt: string | null } {
-  if (!r || r.type === 'now') return { open: true, opensAt: null };
-  if (r.type === 'date') return { open: r.at <= cairoToday(), opensAt: r.at };
-  return { open: false, opensAt: null };
-}
-
 /**
- * The fallback of COURSE_ACCESS.canStudyUnit (the SQL function itself) for a module graph without L-A1's provider.
- * Since the integration LearningSettingsModule's CourseAccessService is always injected in the app
+ * COURSE_ACCESS for a module graph without L-A1's provider: the same class over the same SQL functions (a fresh
+ * instance, no state). Since the integration LearningSettingsModule's CourseAccessService is always injected in the app
  * (test/learning/integration-seams.int.spec.ts); the plan does not remove the fallback, so it stays (the same rule).
  */
-async function canStudyUnitSql(conn: TenantConn, studentId: number, courseId: number, unitId: number): Promise<boolean> {
-  const r = await one<{ ok: boolean }>(conn, sql`
-    select exists (select 1 from ecms_course_access(${studentId}::int) a where a.course_id = ${courseId} and (a.unit_id is null or a.unit_id = ${unitId})) as ok`);
-  return !!r?.ok;
-}
+const fallbackAccess: CourseAccess = new CourseAccessService();
 
 @Injectable()
 export class LearningAttemptsService {
@@ -129,49 +121,25 @@ export class LearningAttemptsService {
 
   /* ================================================================ access */
 
-  /** The quiz (published or closed, with a live publication) the student may take now — or the reason why not. */
+  /**
+   * The quiz (published or closed, with a live publication) the student may take now — or the reason why not. The
+   * path is learner/lesson-state.ts reachableQuizLesson() (p9-int item 21): a published quiz lesson of a published
+   * course, gated exactly as the learner's outline shows it (access, the unit's and the lesson's release, sequential —
+   * a quiz lesson done by its attempts counts), the very rule «اختبارات متاحة» lists by.
+   */
   async reachable(conn: TenantConn, studentId: number, quizId: number): Promise<{ quiz: { id: number; title: L; instructions: LrnDoc | null; status: string; publicationId: number }; pub: { id: number; items: PubItem[]; settings: QuizSettings } }> {
     const quiz = await one<{ id: number; title: L; instructions: LrnDoc | null; status: string; publicationId: number | null }>(conn, sql`
       select id, title, instructions, status, publication_id as "publicationId" from lrn_quizzes where id = ${quizId}`);
     if (!quiz || !quiz.publicationId || (quiz.status !== 'published' && quiz.status !== 'closed')) throw learnError('learn_not_found');
-    const lessons = await rows<{ id: number; courseId: number; unitId: number; lessonRelease: LrnRelease; unitRelease: LrnRelease; courseSettings: Partial<LrnCourseSettings> | null }>(conn, sql`
-      select l.id, l.course_id as "courseId", l.unit_id as "unitId", l.release as "lessonRelease", u.release as "unitRelease", c.settings as "courseSettings"
-      from lrn_lessons l join lrn_units u on u.id = l.unit_id join lrn_courses c on c.id = l.course_id
-      where l.quiz_id = ${quizId} and l.kind = 'quiz' and l.status = 'published' and c.status = 'published'
-      order by l.id`);
-    if (!lessons.length) throw learnError('learn_not_found');
-    let locked: Record<string, unknown> | null = null;
-    let studied = false;
-    for (const l of lessons) {
-      const ok = this.access ? await this.access.canStudyUnit(conn, studentId, l.courseId, l.unitId) : await canStudyUnitSql(conn, studentId, l.courseId, l.unitId);
-      if (!ok) continue;
-      studied = true;
-      const u = released(l.unitRelease);
-      const r = released(l.lessonRelease);
-      if (!u.open || !r.open) {
-        locked ??= { opensAt: [u.opensAt, r.opensAt].filter(Boolean).sort().at(-1) ?? null };
-        continue;
-      }
-      if (l.courseSettings?.sequential) {
-        const before = await one<{ id: number }>(conn, sql`
-          with ordered as (
-            select l.id, row_number() over (order by u.sort, u.id, l.sort, l.id) as n
-            from lrn_lessons l join lrn_units u on u.id = l.unit_id where l.course_id = ${l.courseId} and l.status = 'published'
-          )
-          select o.id from ordered o, ordered me
-          where me.id = ${l.id} and o.n < me.n
-            and not exists (select 1 from lrn_progress p where p.student_id = ${studentId} and p.lesson_id = o.id and p.status = 'completed')
-          order by o.n desc limit 1`);
-        if (before) {
-          locked ??= { after: before.id };
-          continue;
-        }
-      }
-      const pub = await one<{ id: number; items: PubItem[]; settings: unknown }>(conn, sql`select id, items, settings from lrn_quiz_publications where id = ${quiz.publicationId}`);
-      return { quiz: { ...quiz, publicationId: quiz.publicationId }, pub: { id: pub!.id, items: pub!.items, settings: readQuizSettings(pub!.settings) } };
+    const r = await reachableQuizLesson(conn, currentTenant().dbName, studentId, quizId, this.access ?? fallbackAccess);
+    if (r.kind === 'none') throw learnError('learn_not_found');
+    if (r.kind === 'no_access') throw learnError('learn_no_access');
+    if (r.kind === 'locked') {
+      const g = r.gate;
+      throw learnError('learn_lesson_locked', g.lock === 'sequential' ? { after: g.after } : { opensAt: g.opensAt });
     }
-    if (locked) throw learnError('learn_lesson_locked', locked);
-    throw learnError(studied ? 'learn_lesson_locked' : 'learn_no_access');
+    const pub = await one<{ id: number; items: PubItem[]; settings: unknown }>(conn, sql`select id, items, settings from lrn_quiz_publications where id = ${quiz.publicationId}`);
+    return { quiz: { ...quiz, publicationId: quiz.publicationId }, pub: { id: pub!.id, items: pub!.items, settings: readQuizSettings(pub!.settings) } };
   }
 
   /* ================================================================ finalizing */
