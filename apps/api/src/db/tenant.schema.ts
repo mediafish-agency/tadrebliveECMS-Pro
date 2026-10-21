@@ -1582,7 +1582,7 @@ export const lrnMedia = pgTable('lrn_media', {
   /** the S3 multipart upload id while uploading */
   uploadId: text(),
   uploadExpiresAt: ts(),
-  /** video sources: deleted by the daily pass after keep_source_days (R34) */
+  /** video sources: deleted by the daily pass after keep_source_days (R44) */
   srcDeleteAfter: ts(),
   reservedBytes: bigint({ mode: 'number' }).notNull().default(0),
   storedBytes: bigint({ mode: 'number' }).notNull().default(0),
@@ -1881,7 +1881,7 @@ export const lrnDevices = pgTable('lrn_devices', {
   index('lrn_devices_live_idx').on(t.studentId).where(sql`${t.releasedAt} is null`),
 ]);
 
-/** Playback sessions (P2; mirrored from memory at start, end and every 60 s). Purged after 90 days (R30). */
+/** Playback sessions (P2; mirrored from memory at start, end and every 60 s). Purged after 90 days (R40). */
 export const lrnPlaySessions = pgTable('lrn_play_sessions', {
   id: uuid().primaryKey(),
   /** null = a staff preview */
@@ -1910,7 +1910,7 @@ export const lrnPlaySessions = pgTable('lrn_play_sessions', {
   index('lrn_play_sessions_wm_idx').on(t.wmCode),
 ]);
 
-/** Protection events (P2): ids and counts only (≤ 1 KB). Purged after 180 days (R31). */
+/** Protection events (P2): ids and counts only (≤ 1 KB). Purged after 180 days (R41). */
 export const lrnSecurityEvents = pgTable('lrn_security_events', {
   id: bigint({ mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
   studentId: integer().references(() => students.id, { onDelete: 'cascade' }),
