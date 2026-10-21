@@ -44,7 +44,7 @@ export const CENTER_SITE_LIMITS = {
   versionsKept: 30,
   /** the published snapshot (platform site_publications.payload, DB CHECK pg_column_size ≤ 512 KB) */
   payloadMaxBytes: 512 * 1024,
-  /** site_media quota per center unless plans.limits says otherwise (A5 checks SUM(bytes) / COUNT on upload) */
+  /** site_media quota per center = LIMIT_DEFAULTS.siteMediaBytes / siteMediaCount (limits.ts): the center's own `tenants.limits`, else its plan's `plans.limits`, else these (the API's limits resolver; A5 checks SUM(bytes) / COUNT on upload) */
   mediaQuotaBytes: 300 * 1024 * 1024,
   mediaQuotaCount: 300,
   /** a page / profile / course slug */
