@@ -605,8 +605,13 @@ export interface FindCenterVerifyResponse {
  * `otp_challenges.purpose`; each purpose has its own daily budget (the portal's is derived from the centers' caps).
  * `password_reset` («نسيت كلمة المرور؟» of a center owner, owner-reset.ts) has no daily budget: its hourly limits per
  * number, address and center (OWNER_RESET_LIMITS) bound it, and only a center owner's own number is ever sent a code.
+ * `app_find_center` (Phase 8 §2.8, «نسيت عنوان المركز؟» in the app; platform migration 0016 widens the CHECK): its own
+ * count against the SAME daily number as find_center (`otp.budgets.find_center`), per number with signup / find_center
+ * (OTP_LIMITS.perPhonePer15Min / perPhonePerDay), per address in a group of its own (perIpPerHourAppFind) and per device
+ * (perDevicePerHourAppFind, counted on `otp_challenges.device_hash`: P8-A2). Delivered only when the phone matches a
+ * center (the owner's, or the directory's when on); the same answer and timing for every phone.
  */
-export const OTP_PURPOSES = ['signup', 'find_center', 'portal_login', 'password_reset'] as const;
+export const OTP_PURPOSES = ['signup', 'find_center', 'portal_login', 'password_reset', 'app_find_center'] as const;
 export type OtpPurpose = (typeof OTP_PURPOSES)[number];
 
 export const OTP_CHANNELS = ['sms', 'whatsapp'] as const;
@@ -643,6 +648,10 @@ export const OTP_LIMITS = {
    * network can no longer spend a center's whole budget); refused like an exhausted budget (503 otp_budget_exhausted)
    */
   perIpPerDayPortal: 10,
+  /** the app's find-center (`app_find_center`, Phase 8): per address an hour, apart from signup / find-center (carrier NAT) */
+  perIpPerHourAppFind: 40,
+  /** … and per device (X-ECMS-Device's hash) an hour */
+  perDevicePerHourAppFind: 5,
   /** challenges are purged after this many days */
   retentionDays: 7,
 } as const;

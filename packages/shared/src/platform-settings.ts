@@ -10,6 +10,7 @@
 import { z } from 'zod';
 import { DEFAULT_LIFECYCLE, ENFORCEMENT_MODES, OTP_CHANNELS, SIGNUP_LIMITS, SIGNUP_MODES } from './commerce.js';
 import { SAAS_BILLING_MODES } from './saas-orders.js';
+import { MOBILE_PLATFORMS, SEMVER_RE, compareSemver, isStoreUrl, type AppReleaseSetting, type AppsPlatformSetting, type MobilePlatform } from './mobile.js';
 
 const lText = (max: number) => z.object({ ar: z.string().max(max), en: z.string().max(max) });
 const days = (max: number) => z.number().int().min(0).max(max);
@@ -141,6 +142,45 @@ export const LearningPlatformSettingsSchema = z.object({
   }).default({ paused: false, offPeak: { from: '23:00', to: '08:00' }, dayDuty: 0.5, maxQueuedPerCenter: 10 }),
 });
 
+/**
+ * «تطبيق ECMS Pro» (Phase 8, mobile.ts AppsPlatformSetting; docs/PHASE8-APPS-PLAN.md D12): the pilot list of the app
+ * (staff, kiosk, portal — every center, or the listed ones), push (FCM; a center must also be listed) and the optional
+ * phone directory of «نسيت عنوان المركز؟» (P8-A5; OFF until the DPIA update and the owner's and the lawyer's yes).
+ * Default: nothing on, so a release changes nothing until the platform lists a center; clearing `mobile` closes the app
+ * everywhere at once (the guards' live check; each API process caches the setting ≤ 60 s). No platform migration: a
+ * missing row reads as the default; every field has a zod default.
+ */
+export const AppsSettingsSchema = z.object({
+  mobile: z.object({ allCenters: z.boolean(), tenantIds: centerList }).default({ allCenters: false, tenantIds: [] }),
+  push: z.boolean().default(false),
+  directory: z.boolean().default(false),
+}) satisfies z.ZodType<AppsPlatformSetting, unknown>;
+
+const semverOrNull = z.string().regex(SEMVER_RE).nullable();
+const releaseOf = (platform: MobilePlatform) => z.object({
+  latest: semverOrNull,
+  min: semverOrNull,
+  soft: semverOrNull,
+  storeUrl: z.string().max(300).refine((u) => isStoreUrl(platform, u), { message: 'store_url' }).nullable(),
+}).refine((r) => !(r.min && r.latest) || compareSemver(r.min, r.latest) <= 0, { message: 'min_above_latest', path: ['min'] })
+  .refine((r) => !(r.soft && r.latest) || compareSemver(r.soft, r.latest) <= 0, { message: 'soft_above_latest', path: ['soft'] })
+  .refine((r) => !(r.min && r.soft) || compareSemver(r.min, r.soft) <= 0, { message: 'min_above_soft', path: ['min'] });
+const NO_RELEASE = { latest: null, min: null, soft: null, storeUrl: null };
+
+/**
+ * The app's update gate (Phase 8 §2.10, mobile.ts appVersionStatus): per platform the latest, the minimum (below it the
+ * app shows a full-screen «تحديث» wall) and the soft threshold (below it a dismissible card), the store page (https on
+ * play.google.com / apps.apple.com only) and the release notes. Edited in the console's «التطبيقات». Default: all null
+ * → every version is `ok`. No migration (a missing row reads as the default).
+ */
+export const AppReleaseSettingsSchema = z.object({
+  android: releaseOf('android').default(NO_RELEASE),
+  ios: releaseOf('ios').default(NO_RELEASE),
+  notes: lText(500).nullable().default(null),
+}) satisfies z.ZodType<AppReleaseSetting, unknown>;
+/** The app platforms the release setting covers (one entry each). */
+export const APP_RELEASE_PLATFORMS = MOBILE_PLATFORMS;
+
 /** Written once by migration 0002 (`to_jsonb(now())`): centers created before it are founding centers. */
 export const FoundingCutoffSchema = z.iso.datetime({ offset: true });
 
@@ -155,6 +195,8 @@ export const PLATFORM_SETTINGS_SCHEMAS = {
   portal: PortalPlatformSettingsSchema,
   whatsapp: WhatsappPlatformSettingsSchema,
   learning: LearningPlatformSettingsSchema,
+  apps: AppsSettingsSchema,
+  app_release: AppReleaseSettingsSchema,
   founding_cutoff: FoundingCutoffSchema,
 } as const;
 
@@ -200,6 +242,12 @@ export const DEFAULT_PLATFORM_SETTINGS: Readonly<Omit<PlatformSettings, 'foundin
     allCenters: false, tenantIds: [], video: { allCenters: false, tenantIds: [] },
     worker: { paused: false, offPeak: { from: '23:00', to: '08:00' }, dayDuty: 0.5, maxQueuedPerCenter: 10 },
   },
+  apps: { mobile: { allCenters: false, tenantIds: [] }, push: false, directory: false },
+  app_release: {
+    android: { latest: null, min: null, soft: null, storeUrl: null },
+    ios: { latest: null, min: null, soft: null, storeUrl: null },
+    notes: null,
+  },
 };
 
 /** Parse a stored value; null when it does not match its key's schema (the caller falls back to the default). */
@@ -208,8 +256,13 @@ export function parsePlatformSetting<K extends PlatformSettingKey>(key: K, value
   return r.success ? (r.data as PlatformSettings[K]) : null;
 }
 
-/** `platform_secrets.key` (sealed with secret-box `v1.*`, AAD `ecms:platform-secret:<key>`; write-only, never granted to ecms_site_ro). */
-export const PLATFORM_SECRET_KEYS = ['odoo.secret', 'odoo.callback_secret', 'ga4.api_secret', 'meta.capi_token', 'tiktok.events_token'] as const;
+/**
+ * `platform_secrets.key` (sealed with secret-box `v1.*`, AAD `ecms:platform-secret:<key>`; write-only, never granted to
+ * ecms_site_ro). Phase 8: `fcm.service_account` = the Firebase service account's JSON (FCM HTTP v1, A3), written ONLY by
+ * `cli/push-credentials.ts set` over stdin (never from the UI: not in ADMIN_SETTABLE_SECRET_KEYS; platform migration
+ * 0016 widens the key check).
+ */
+export const PLATFORM_SECRET_KEYS = ['odoo.secret', 'odoo.callback_secret', 'ga4.api_secret', 'meta.capi_token', 'tiktok.events_token', 'fcm.service_account'] as const;
 export type PlatformSecretKey = (typeof PLATFORM_SECRET_KEYS)[number];
 /**
  * The secrets an admin may set from /admin (owner only): the analytics ones (Phase 7: the TikTok Events API token; the

@@ -37,3 +37,6 @@ export * from './tracking.js';
 export * from './limits.js';
 export * from './learning-notices.js';
 export * from './learning/index.js';
+export * from './mobile.js';
+export * from './mobile-routes.js';
+export * from './mobile-testids.js';
