@@ -13,8 +13,9 @@ as built), `packages/shared/src/portal.ts` (the limits and the whitelisted DTOs)
 own WhatsApp Business number, `docs/WHATSAPP.md`) adds one delivery path for the codes and the login links (§6) and
 version 2 of both notices (§11).
 
-**What the portal is.** A read-only web app on the center's own host (`https://<center>/portal`) where a guardian, or a
-student when the center allows it, signs in with the mobile number the center recorded and sees that student's
+**What the portal is.** A read-only web app (Phase 9: except «التعلّم» where a center runs it — learners then write
+their progress and quiz answers, and students may sign in by their own number or a code: §14) on the center's own host
+(`https://<center>/portal`) where a guardian, or a student when the center allows it, signs in with the mobile number the center recorded and sees that student's
 attendance, marks, published results, exams, schedule and learning-platform status — and, only when the center turns it
 on, dues and receipts. Nothing about a student can be entered or changed there: a user only accepts the privacy
 notice and manages their own devices.
@@ -381,3 +382,163 @@ decisions (P; `docs/WHATSAPP.md` §9):
 12. **[legal]** The code-delivery path through the center's own WhatsApp Business number (Phase 5): Meta's role under
     the center's contract, and whether the privacy notice v2's wording («من رقم المركز أو من خدمة الرسائل التي تستخدمها
     المنصة») tells guardians enough (`docs/WHATSAPP.md` §14).
+13. «التعلّم» (Phase 9): its own open items are §14.9.
+
+## 14. «التعلّم» (Phase 9, the built-in LMS)
+
+`docs/PHASE9-LMS-PLAN.md` §3.3 and §10 are the design; `docs/LEARNING.md` is what the owner, the staff and the learners
+are told. «التعلّم» exists for a center only when the platform lists it (console setting `learning`, default: none);
+then the center's owner accepts «إشعار معالجة بيانات التعلّم» and turns it on, and learners reach it through this
+portal (`/portal/learn`) while the portal is open. Closed, every learning route answers 404 and nothing below is
+processed; the portal itself is byte for byte as before. The law, the roles (§1), the hosting (§8), breaches (§12) and
+the rest of this file apply unchanged; this chapter adds what learning changes. **Protected video is P2** (not built):
+its rows below are marked P2 and hold no data until it ships.
+
+### 14.1 What changes
+
+- **The portal stops being read-only** where learning runs: learners write their progress in lessons and their quiz
+  answers. Guardians still change nothing (they follow; they study only if the center turns «guardians can study» on).
+- **Students sign in themselves**, minors included, by their own mobile number (the same OTP sign-in, §6) or by a
+  **student code + PIN** the center issues — a new kind of portal identity with no phone (`portal_identities.kind =
+  'code'`, its own `student_id`). A code identity follows nobody: it reaches only that student's learning, never the
+  rest of the portal.
+- **Two scopes.** The portal's existing views use the *follow* scope (as before, §3); learning uses the *study* scope:
+
+  | Who | Follows (progress, results) | Studies (lessons, quizzes) |
+  |---|---|---|
+  | The guardian's number, an extra number | yes, as before | only while the center turns «guardians can study» on (default off) |
+  | The student's own number | only while the portal allows students (§4) | while the learning settings allow sign-in by mobile |
+  | A student code + PIN | no | while the learning settings allow sign-in by code |
+
+  The statuses the center allows apply to every way in; «منع الوصول» (a number's stop) to every number; a code identity
+  is stopped by disabling its PIN, which ends its sessions.
+- **A learning addendum, not a new portal notice** (§14.8): asked only where learning runs. The portal's notices stay
+  version 2, word for word.
+
+### 14.2 The processing inventory (additions)
+
+| # | Activity | Data subjects | Data | Where | Purpose | Expected basis (center) | Who sees it | Retention |
+|---|---|---|---|---|---|---|---|---|
+| PT14 | Lesson progress | Learners (mostly minors) | per lesson: the last position, the watched or read ranges (no per-second log), completion, first and last time, views | `lrn_progress` | Resume, completion, the teacher's and the guardian's view | The education service contract **[legal]** | the learner; their guardians (a summary); the course's teachers and `learning:manage` (per-lesson figures and completion) | R42 |
+| PT15 | Online quiz attempts | Learners | each attempt: its question order, answers, score, start / submit times, status; P2: anti-cheat flags (signals only, never an automatic fail) | `lrn_attempts`, `lrn_attempt_answers` | Assessment; with a linked exam, the marks in «الاختبارات» | Contract | the learner (per the quiz's review mode); guardians (scores); the course's teachers with `quiz:grade`; `learning:manage` | R42 (a linked exam's marks follow the exam's own rules) |
+| PT16 | Code identities and PINs | Students the center issues a code + PIN to | the identity (student id, notice versions, language, last sign-in); the PIN's **hash only**, who issued it and when | `portal_identities` (`kind='code'`), `lrn_student_pins` | Sign-in without a mobile | Contract; legitimate interest (security) | nobody sees a PIN (shown once, at issue); staff see «issued / disabled» | identity: R23; PIN: until disabled, reissued or the student deleted |
+| PT17 | Code sign-in attempts | Anyone trying a code | kind `code_verify`, HMACs of the code and the IP, success, time | `portal_auth_attempts` | Lock guessing (per code and per IP) | Legitimate interest (security) | — | R20 |
+| PT18 | The learning privacy addendum | Every identity entering «التعلّم» | the version accepted and when | `portal_identities.learning_notice_version`, `_at` | Proof that it was shown and accepted | Legal obligation (transparency) | — | with the identity (R23) |
+| PT19 | The learning processor addendum | The center's owner | version, time, the owner's user id | `lrn_settings.processor_notice_*` | The center's instruction; proof of acceptance | Contract | the center's managers | the center's record (as R24) |
+| PT20 | The access log of learning pages | As PT8 | identity, student, page `learn`, time — never a number | `portal_access_log` | Accountability | Legitimate interest | as PT8 | R18 |
+| PT21 | Access rules and grants | Students granted by name | the rules (group, grade, teacher, subject, paid month…), a manual grant's student, reason, dates, staff member | `lrn_access_rules`, `lrn_grants` | Who studies what | The center's instruction | staff with the course | the center's records; a grant ends with its dates |
+| PT22 | Lesson files | Teachers (their image or voice in a lecture); otherwise the center's content, not personal data | PDFs, images; P2: video sources and encrypted segments | the learning bucket (`doc/`, `src/`, `lrn/`), images in the media bucket (`t<id>/lrn/`), or the API's private disk without the bucket | Teaching | The center's content | per the access rules; images are public files (content-addressed) | while used; deleted files removed from storage (R44) |
+| PT23 | P2: viewing sessions | Learners | session id, times, a device reference's hash, HMACs of the IP and the user agent, counters, the watermark code | `lrn_play_sessions` | One playback at a time, devices, tracing a leak | Legitimate interest (protecting the content) **[legal]** | `learning:manage` | R40 |
+| PT24 | P2: protection events | Learners | kind (an extra device, a takeover, key velocity…), counts and ids only (≤ 1 KB) | `lrn_security_events` | Abuse investigation | Legitimate interest **[legal]** | `learning:manage` | R41 |
+| PT25 | P2: viewing devices | Learners | a label («Chrome على Android»), first / last seen, released | `lrn_devices` | The device limit | Legitimate interest | the learner (their own); `learning:manage` | R43 |
+| PT26 | Usage counters | — (per center, no personal data) | storage, estimated traffic, play time, uploads, per day | platform `learning_usage_daily` | Limits and billing | — | the platform | R45 |
+
+The watermark (P2) shows the learner's own data on their own screen only: by default the first name, the code, the
+session code and the time — never the mobile number; a center may add the full name or the last 4 digits of the mobile
+**[legal]**.
+
+### 14.3 Who sees a student's learning data
+
+The learner sees their own progress and results (answers per the quiz's review mode); the student's guardians a summary
+of progress and results (the follow scope); staff with `learning:manage` every course; teachers (`learning:teach`,
+`quiz:grade`) only their own courses' learners and attempts — the same teacher scope on every staff route (specs). No
+learner ever sees another learner. The public site shows public courses' outlines and free previews only, never a
+learner, a count of learners, a quiz or a question (`docs/PHASE9-LMS-PLAN.md` §9.3). Platform staff have no screen over
+it.
+
+### 14.4 Minors
+
+- **Self sign-in is the center's choice** (learning settings) and its responsibility: the owner confirms, in the
+  processor addendum, that a student under 18 signs in only with the guardian's knowledge, and that codes and PINs go
+  to the student or the guardian only. The platform does not check ages.
+- **A student's own number may open «التعلّم» while the portal does not allow students** (§4): then it reaches learning
+  only, never the student's other data. A guardian can still stop it with «منع الوصول».
+- **Codes:** issued, reissued and disabled by staff only; a PIN of 6–8 digits, locked after 10 wrong tries in an hour
+  per code (and 30 per IP), the same answer and timing for every outcome, HMACs only in the attempts.
+- **Plain language:** the learning privacy addendum is shown to the learner as to a guardian, in plain Egyptian MSA (and
+  English), before any learning data.
+- **No profiling:** progress keeps ranges and totals, never a per-second log; P2's sessions go after 90 days; teachers see
+  per-lesson figures and completion, not timelines.
+
+### 14.5 Retention (R40–R45; the plan's R30–R35)
+
+Run once a day for every center by the daily center pass (`learning/retention/retention.ts`), whether learning is on or
+not, bounded like §9 (batches of 2,000, short transactions, at most 20 seconds a center; the rest the next day).
+
+| Rule | Data | Kept |
+|---|---|---|
+| **R40** | P2: viewing sessions (`lrn_play_sessions`) | **90 days** after their start |
+| **R41** | P2: protection events (`lrn_security_events`) | **180 days** (the access log's R18) |
+| **R42** | Progress, quiz attempts and their answers | **3 years after the student's last learning activity** (the latest progress, attempt start or submit) **[owner]**; progress also goes with the student's record. A student with quiz attempts cannot be deleted (as with attendance or payments): the records stay the center's educational records until R42 |
+| **R43** | P2: viewing devices (`lrn_devices`) | a released device **30 days** after release; a device unused for **12 months** |
+| **R44** | Lesson files in storage | while used; a deleted file removed from storage; P2: video sources the center's «keep sources» days after processing (default 30); abandoned uploads after 1 day (the bucket aborts unfinished multipart uploads after 2) |
+| **R45** | Usage counters (platform, no personal data) | **400 days** |
+| R18, R20, R23 | The access log (learning pages too), code sign-in attempts, code identities | as §9 |
+
+The learning privacy addendum states R40–R43 and R42; the processor addendum R40–R43, R45 and R44's "removed once
+deleted". **Changing any of these periods needs a new version of the addendum that states it.**
+
+### 14.6 Requests
+
+As §10, with these additions:
+- **Access / copy:** the learner sees their own progress and results; staff see the student's learning tab. A full
+  export is P2's (the staff export of the student's tab); until then, support exports on the center's written
+  instruction.
+- **Deletion:** «حذف بيانات البوابة لهذا الرقم» (§10.1) removes the number's portal account (its learning addendum
+  acceptance with it), devices and access log — learning pages included — but **not** the learner's progress and
+  attempts: those are the center's educational records, erased by R42, or by a staff action «حذف بيانات التعلّم لهذا
+  الطالب» that is **not built in P1** **[owner]** (until then, support erases on the center's written instruction)
+  **[legal]**: whether a guardian's erasure request must reach them. A code identity has no number: the center disables
+  its PIN.
+- **Objection / restriction:** «منع الوصول» for a number; disabling a PIN; switching «التعلّم» off (the data kept, nothing
+  shown).
+
+### 14.7 Risks and controls (additions)
+
+| Risk | Controls | Residual |
+|---|---|---|
+| Profiling minors through viewing data | no per-second log (ranges and totals only); P2 sessions deleted after 90 days; teachers see per-lesson figures, not timelines | Low |
+| False accusations from anti-cheat flags (P2) | signals with an explanation, never an automatic fail; only `quiz:grade` sees them | Low |
+| The watermark shows a learner's name when a recording leaks (P2) | the learner's own data on their own screen; defaults without the mobile; the purpose in the addendum **[legal]** | Low–medium |
+| Minors signing in alone | the center's choice and confirmation (processor addendum); «منع الوصول»; codes issued and revoked by staff | Medium (the center's) |
+| Guessed student codes | a PIN required; locks per code and per IP; the same timing for every outcome; HMACs only | Low |
+| A PIN handed to the wrong person | issued by staff only, shown once; reissue or disable at once (sessions end) | Low–medium |
+| YouTube as a third party | the player loads only on press, from `youtube-nocookie.com` (the CSP allows no other frame); named in the addendum **[legal]** | Low |
+| Answer keys leaking to learners | learner answers pass a key walker (`forbiddenLearnKeys`) in every spec; review modes | Low |
+| Teachers seeing other teachers' learners | the teacher scope on every staff route; specs | Low |
+| Cross-border transfer (the learning bucket, the CDN's edges) | §8; the bucket in the media's region **[owner]** | **Open** with §8 |
+| Over-retention | the daily pass, bounded and tested | Low |
+
+### 14.8 The two learning addenda (`packages/shared/src/learning-notices.ts`)
+
+- **«إشعار خصوصية التعلّم»** (`LEARNING_PRIVACY_NOTICE`, **version 1**) — every identity at its first entry into
+  «التعلّم» (a code identity sees the portal's notice, then this one) and again after a new version; recorded in
+  `portal_identities.learning_notice_version` + `_at`; no learning data is answered until it is accepted (403
+  `learn_notice_required`). It states, in Arabic and English: what is kept (PT14, PT15); who sees it (§14.3); self
+  sign-in by mobile or code + PIN (the PIN unrecoverable, the lock); protected video's records and watermark **as the
+  center's option** (true before P2 and after it); that YouTube loads only on press and Google then receives what it
+  collects; the controller, the processor and hosting possibly outside Egypt; R40, R41, R43 and R42; requests go to the
+  center.
+- **«إشعار معالجة بيانات التعلّم»** (`LEARNING_PROCESSOR_NOTICE`, **version 1**) — the center's owner, before learning
+  can be turned on; recorded in `lrn_settings.processor_notice_*`; a database check refuses `enabled` without it. It
+  states: the processing on the center's behalf and its instructions (the learning settings); the center's
+  confirmations (a lawful basis, a student under 18 only with the guardian's knowledge, codes and PINs to the student or
+  the guardian only); teachers see only their own courses' learners; DigitalOcean Spaces + CDN for lesson files and
+  YouTube on press; the honest protection limits (`docs/LEARNING.md` §2); R40–R43, R45 and files removed once deleted;
+  the center's controls and the platform's duties; that it completes the annex and the portal's processor notice.
+
+Both are the final v1 of 2026-10-21 (no release carried the step-0 draft). From the first release that carries them a
+change is a new version, kept word for word. The lawyer's review of the portal's notices (§13 item 1) covers them; the
+portal's version 3 may fold them in.
+
+### 14.9 Open items for the owner and the lawyer
+
+1. **[legal]** Review §14, both addenda, minors signing in themselves (by number while the portal does not allow
+   students, and by code), the watermark's content, and whether a guardian's erasure request must reach the learning
+   records.
+2. **[owner]** R42 («3 years after the last activity»), stated in both addenda.
+3. **[owner]** The staff action «حذف بيانات التعلّم لهذا الطالب» (not in P1), and the staff export of a student's
+   learning data (P2).
+4. **[owner]** The learning bucket's region (the media's), recorded in `docs/PRIVACY.md` §5.
+5. **[legal]** YouTube (Google) as an independent controller for a learner who presses play: whether the addendum's
+   wording is enough.
