@@ -49,9 +49,11 @@ describe('the snippets', () => {
     const errors = snippet('center_site').split('handle_errors 502 503 504 {')[1]!;
     expect(cspOf(errors, 'spaErrCspPlain')).toBe(SPA_CSP);
     expect(cspOf(errors, 'spaErrCspMedia')).toBe(spaCspWith('{$ECMS_MEDIA_ORIGIN}'));
-    // the variable appears nowhere else: in the two conditions and the media policy of each place
+    // the variable appears nowhere else: in the two conditions and the media policy of each place — and, Phase 9, in the
+    // centers' learning CSP, which repeats the media CDN's state (caddy-learning.spec.ts)
+    const learning = (l: string) => l.includes('{$ECMS_LEARN_');
     for (const [file, text] of [...SNIPPETS, ['Caddyfile', CADDYFILE], ['local-caddy/Caddyfile', LOCAL_CADDYFILE]] as const) {
-      const uses = text.split('\n').filter((l) => !/^\s*#/.test(l) && l.includes('{$ECMS_MEDIA_ORIGIN}'));
+      const uses = text.split('\n').filter((l) => !/^\s*#/.test(l) && l.includes('{$ECMS_MEDIA_ORIGIN}') && !learning(l));
       expect(uses.length, file).toBe(file === 'common.caddy' || file === 'center.caddy' ? 3 : 0);
     }
   });

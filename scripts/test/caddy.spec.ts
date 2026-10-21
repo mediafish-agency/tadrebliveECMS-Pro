@@ -28,8 +28,8 @@ import {
 } from '@ecms/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  CADDY, CADDYFILE, COMMITTED_CENTERS, COMMITTED_PLATFORM, LOCAL_CADDYFILE, PROD_LINE, PROD_MARKETING_LINE, ROOT, SNIPPETS, SNIPPET_DIR, SNIPPET_FILES, SPA_CSP, SPA_HEADER_MARKERS,
-  adapt, caddyEnv, expectSpaHeadersAsRelease0, freePort, get, hasConsoleBlock, hostRoutes, localCaddyfile as harnessCaddyfile, matcherPaths, runCaddy, sample, siteBlocks,
+  CADDY, CADDYFILE, COMMITTED_CENTERS, COMMITTED_PLATFORM, LEARN_CSP_MARKER, LOCAL_CADDYFILE, PROD_LINE, PROD_MARKETING_LINE, ROOT, SNIPPETS, SNIPPET_DIR, SNIPPET_FILES, SPA_CSP,
+  SPA_HEADER_MARKERS, adapt, withoutCenterLearnCsp, caddyEnv, expectSpaHeadersAsRelease0, freePort, get, hasConsoleBlock, hostRoutes, localCaddyfile as harnessCaddyfile, matcherPaths, runCaddy, sample, siteBlocks,
   snippet, spaRoutePaths, waitFor, withCenters, withPlatform, withoutConsoleBlock, withoutRoutes, writeConfDir, type Adapted, type CenterWord, type PlatformState, type Running,
 } from './fixtures/caddy-harness.js';
 
@@ -464,14 +464,20 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
     // Phase 5: the SPA's CSP — a pair of `?` defaults, one per state of ECMS_MEDIA_ORIGIN — compared apart (caddy-harness.ts)
     const others = (lines: string[], also: string[] = []) =>
       withoutRoutes(lines, [siteRule, asSent, tokenReferer, ...SPA_HEADER_MARKERS, ...portalRules, ...also]).filter((l) => !l.includes(waHook));
-    for (const host of [null, 'ecms.tadreb.live']) expectSpaHeadersAsRelease0(hostRoutes(r0, host), hostRoutes(now, host), `${host}`);
+    // Phase 9: the centers' learning CSP — routes that never match while the learning origins are unset (here), inside
+    // the SPA's own handle (center.caddy (center_spa)) — apart (caddy-learning.spec.ts checks them); never on the
+    // platform host
+    const nowRoutes = (host: string | null) => (host === null ? withoutCenterLearnCsp(hostRoutes(now, null)) : hostRoutes(now, host));
+    for (const host of [null, 'ecms.tadreb.live']) expectSpaHeadersAsRelease0(hostRoutes(r0, host), nowRoutes(host), `${host}`);
+    expect(hostRoutes(now, null).filter((l) => l.includes(LEARN_CSP_MARKER))).toHaveLength(4);
+    expect(hostRoutes(now, 'ecms.tadreb.live').join('\n')).not.toContain(LEARN_CSP_MARKER);
     for (const host of [null, 'ecms.tadreb.live']) {
       for (const m of portalRules) {
         expect(hostRoutes(now, host).join('\n'), `${host} ${m}`).toContain(m);
         expect(hostRoutes(r0, host).join('\n'), `${host} ${m}`).not.toContain(m);
       }
     }
-    const center = hostRoutes(now, null);
+    const center = nowRoutes(null);
     expect(center.join('\n')).toContain('"path":["/files/*"]');
     // Phase 3: the builder's draft preview (and its fonts in CORS mode) on center hosts, the center-site switch off too
     const centerAdded = ['"/files/*"', '"/__preview/*"', '"/media/*"'];

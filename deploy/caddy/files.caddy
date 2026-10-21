@@ -11,6 +11,10 @@
 # media CDN (the file lives on Spaces once MEDIA_STORAGE=spaces; old links and pages cached with /files/… paths keep
 # working, and a rollback to local storage stays possible), the front door's too when it has a (fake) CDN; without a
 # CDN both answer the plain 404 above. Any other miss is that 404 everywhere.
+# Phase 9 «التعلّم» (docs/PHASE9-LMS-PLAN.md §5.2): a center's lesson and question images are stored the same way under
+# `t<id>/lrn/<aa>/<sha256>-<w>.<ext>` (a width only: no og, logo or video there), so a missing one falls through to the
+# media CDN too. Nothing else of learning is ever a file here: the learning bucket's PDFs and sources are private (a
+# presigned link from the API only), and no other type than the four above is ever served from this directory.
 (files) {
 	handle_path /files/* {
 		root * {args[0]}
@@ -23,7 +27,7 @@
 			header Cache-Control "public, max-age=31536000, immutable"
 			file_server
 		}
-		@mediaMiss path_regexp mediaMiss ^/(p|t[1-9][0-9]{0,9})/[0-9a-f]{2}/[0-9a-f]{64}-([1-9][0-9]{0,4}|og|logo)\.(webp|jpg|png|mp4)$
+		@mediaMiss path_regexp mediaMiss ^/((p|t[1-9][0-9]{0,9})/[0-9a-f]{2}/[0-9a-f]{64}-([1-9][0-9]{0,4}|og|logo)\.(webp|jpg|png|mp4)|t[1-9][0-9]{0,9}/lrn/[0-9a-f]{2}/[0-9a-f]{64}-[1-9][0-9]{0,4}\.(webp|jpg|png))$
 		handle @mediaMiss {
 			import files_miss
 		}

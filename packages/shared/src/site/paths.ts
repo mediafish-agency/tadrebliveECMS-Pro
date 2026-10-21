@@ -6,27 +6,27 @@
  */
 
 /**
+ * Phase 9 «التعلّم» (docs/PHASE9-LMS-PLAN.md §9.3): the public catalog `/learn` and `/learn/<slug>` (English under
+ * `/en/*` already). Part of SITE_PATHS since L-X + L-S1 (ONE commit with Caddy's `@centerSite` matcher, whose spec pins
+ * equality with SITE_PATHS, and ecms-site's fail-open: `/learn*` of a payload WITHOUT `learn` answers the SPA's
+ * index.html bytes — exactly what Caddy served there before). The staff route `/learning` never collides (`/learn/*`
+ * needs the slash, and SITE_PATHS never prefix-match).
+ */
+export const LEARN_SITE_PATHS = ['/learn', '/learn/*'] as const;
+
+/**
  * Center hosts, Phase 3+ (the contract of p3-0; Caddy's center block routes exactly these to ecms-site, I2): the pages
  * of a published center site (site/center-blocks.ts CENTER_PAGE_PATHS: `/`, `/courses`, `/courses/<slug>`,
  * `/teachers`, `/teachers/<slug>`, `/schedule`, `/about`, `/contact`, `/register`, `/gallery`, `/results`, `/news`,
- * `/p/<slug>`), English under `/en` (off by default), robots.txt and sitemap.xml. ecms-site answers the SPA's
- * `index.html` bytes for an unpublished center and for ANY failure while rendering (fail-open: an existing center sees
- * no change), and the 503 page for a locked / suspended one. `/news/*` is reserved (news items have no page of their own
+ * `/p/<slug>`), the learning catalog (LEARN_SITE_PATHS, Phase 9), English under `/en` (off by default), robots.txt and
+ * sitemap.xml. ecms-site answers the SPA's `index.html` bytes for an unpublished center and for ANY failure while
+ * rendering (fail-open: an existing center sees no change), and the 503 page for a locked / suspended one. `/news/*` is reserved (news items have no page of their own
  * in v1). Never a prefix match: `/coursesX` is the SPA's (the p1-0 list had `/courses*`).
  */
 export const SITE_PATHS = [
   '/', '/en', '/en/*', '/about', '/courses', '/courses/*', '/teachers', '/teachers/*', '/schedule', '/gallery', '/results', '/contact', '/register',
-  '/news', '/news/*', '/p/*', '/robots.txt', '/sitemap.xml',
+  '/news', '/news/*', '/p/*', ...LEARN_SITE_PATHS, '/robots.txt', '/sitemap.xml',
 ] as const;
-
-/**
- * Phase 9 «التعلّم» (docs/PHASE9-LMS-PLAN.md §9.3): the public catalog `/learn` and `/learn/<slug>` (English under
- * `/en/*` already). Step 0 keeps them OUT of SITE_PATHS: L-X (Caddy's `@centerSite` matcher, whose spec pins equality
- * with SITE_PATHS) and L-S1 (ecms-site's handler: `/learn*` of a payload WITHOUT `learn` answers the SPA's index.html
- * bytes, fail-open — exactly what Caddy serves there today) add `...LEARN_SITE_PATHS` to SITE_PATHS in ONE integration
- * commit. The staff route `/learning` never collides (`/learn/*` needs the slash, and SITE_PATHS never prefix-match).
- */
-export const LEARN_SITE_PATHS = ['/learn', '/learn/*'] as const;
 
 /** Platform host: always the SPA's index.html (Angular routes these). `/downloads` is the exact path only. */
 export const SPA_ROOT_PATHS = ['/admin', '/admin/*', '/signup', '/signup/*', '/subscription', '/download', '/downloads'] as const;

@@ -10,6 +10,21 @@
 #                for such a center; every other path exactly as `center`. FAIL-OPEN: ecms-site down, hung or broken →
 #                the SPA's index.html.
 # The path list mirrors @ecms/shared site/paths.ts SITE_PATHS; scripts/test/caddy-center-site.spec.ts keeps them equal.
+# Phase 9 «التعلّم»: the SPA's answers on a center host — (spa) and ecms-site's fallback — carry common.caddy's
+# (learn_csp) while the learning bucket is set up (nothing changes otherwise); `/learn`, `/learn/*` (the public catalog)
+# are SITE_PATHS, and ecms-site answers them with the SPA's index.html bytes for a center whose site has no `learn`
+# (fail-open: what Caddy served there before).
+
+# The SPA on a center host (Phase 9): (spa) inside a handle of its own whose first rules are the learning CSP
+# (common.caddy (learn_csp)). Nested, its `?` defaults run inside (common)'s and so take their place for the SPA's
+# answers only, while the learning origins are set; the host's top-level routes stay as they were (one catch-all handle,
+# where (spa) was). {args[0]} = the web root.
+(center_spa) {
+	handle {
+		import learn_csp
+		import spa {args[0]}
+	}
+}
 
 (center) {
 	import common
@@ -18,7 +33,7 @@
 	import files {args[3]}
 	import downloads {args[4]}
 	import robots_disallow
-	import spa {args[2]}
+	import center_spa {args[2]}
 }
 
 (center_site) {
@@ -35,9 +50,11 @@
 	# (the SPA's index.html, no CSP header) get the SPA's headers from those same defaults. A restart is covered by
 	# retrying for 2 s; ecms-site gives up on a slow center page itself after 3 s (its fallback), so a process that does
 	# not answer within 5 s is hung. The var marks the request as the site's: only its failures get the fallback below.
-	@centerSite path / /en /en/* /about /courses /courses/* /teachers /teachers/* /schedule /gallery /results /contact /register /news /news/* /p/* /robots.txt /sitemap.xml
+	@centerSite path / /en /en/* /about /courses /courses/* /teachers /teachers/* /schedule /gallery /results /contact /register /news /news/* /p/* /learn /learn/* /robots.txt /sitemap.xml
 	handle @centerSite {
 		vars ecms_upstream center
+		# its fallback answers (the SPA's index.html, no CSP of their own): the SPA's learning CSP, as (center_spa)
+		import learn_csp
 		reverse_proxy {args[1]} {
 			lb_try_duration 2s
 			transport http {
@@ -59,7 +76,7 @@
 		}
 	}
 
-	import spa {args[2]}
+	import center_spa {args[2]}
 
 	# FAIL-OPEN (docs/SAAS-DESIGN.md §1.2, §6): ecms-site down (no answer within the 2 s retry: 502 / 503), hung (504) or
 	# broken (above) → what the center answered before Phase 3: robots.txt `Disallow: /`, every other site path the SPA's
@@ -81,6 +98,12 @@
 			header @spaErrCspMedia Content-Security-Policy "default-src 'self'; img-src 'self' data: blob: {$ECMS_MEDIA_ORIGIN}; media-src 'self' blob: {$ECMS_MEDIA_ORIGIN}; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
 			@spaErrCspPlain expression `"{$ECMS_MEDIA_ORIGIN}" == ""`
 			header @spaErrCspPlain Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
+			# «التعلّم» (common.caddy (learn_csp)): with both learning origins set, the staff SPA's policy instead — set
+			# after the pair, so it replaces it (a site path is never the portal's)
+			@spaErrCspLearn expression `"{$ECMS_LEARN_S3_ORIGIN}" != "" && "{$ECMS_LEARN_CDN_ORIGIN}" != "" && "{$ECMS_MEDIA_ORIGIN}" == ""`
+			header @spaErrCspLearn Content-Security-Policy "default-src 'self'; img-src 'self' data: blob: {$ECMS_LEARN_CDN_ORIGIN}; media-src 'self' blob: {$ECMS_LEARN_CDN_ORIGIN}; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' {$ECMS_LEARN_S3_ORIGIN} {$ECMS_LEARN_CDN_ORIGIN}; worker-src 'self'; frame-src 'self' https://www.youtube-nocookie.com; frame-ancestors 'none'"
+			@spaErrCspLearnMedia expression `"{$ECMS_LEARN_S3_ORIGIN}" != "" && "{$ECMS_LEARN_CDN_ORIGIN}" != "" && "{$ECMS_MEDIA_ORIGIN}" != ""`
+			header @spaErrCspLearnMedia Content-Security-Policy "default-src 'self'; img-src 'self' data: blob: {$ECMS_MEDIA_ORIGIN} {$ECMS_LEARN_CDN_ORIGIN}; media-src 'self' blob: {$ECMS_MEDIA_ORIGIN} {$ECMS_LEARN_CDN_ORIGIN}; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' {$ECMS_LEARN_S3_ORIGIN} {$ECMS_LEARN_CDN_ORIGIN}; worker-src 'self'; frame-src 'self' https://www.youtube-nocookie.com; frame-ancestors 'none'"
 			import robots_disallow
 			handle {
 				root * {args[2]}

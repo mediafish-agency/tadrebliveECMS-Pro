@@ -21,7 +21,7 @@
  * NEVER a tenant database, never an API call: rendering reads the snapshot only (0 tenant pools on a crawl).
  */
 import { LRUCache } from 'lru-cache';
-import { CENTER_PAYLOAD_VERSION, SITE_RENDERER_HEADER, SITE_RENDERER_VALUE, type CenterSitePayload, type Lang } from '@ecms/shared';
+import { CENTER_PAYLOAD_VERSION, LEARN_SITE_PATHS, SITE_RENDERER_HEADER, SITE_RENDERER_VALUE, matchesAnyPath, type CenterSitePayload, type Lang } from '@ecms/shared';
 import type { pg } from '../db/pg.js';
 import { centerModel, type CenterModel } from '../site-kit/blocks/center/model.js';
 import { centerSitemapEntries, isCenterSitePath, pageOf, pageOffered, resolveCenterRoute } from '../site-kit/blocks/center/routes.js';
@@ -224,6 +224,10 @@ export function createCenterSiteHandler(deps: CenterHandlerDeps): CenterSiteHand
     if (!site.stamp.published || !site.model || !site.payload) return null;
     const m = site.model;
     const payload = site.payload;
+    // «التعلّم» (Phase 9, L-S1): `/learn`, `/learn/<slug>` of a site whose snapshot has no `learn` (learning not open for
+    // the center, or no public course) fail open — null, the SPA's index.html bytes: exactly what Caddy served there
+    // before these were SITE_PATHS, whatever the center's state (a locked center's 503 page belongs to its site's pages)
+    if (matchesAnyPath(LEARN_SITE_PATHS, path) && !payload.learn) return null;
     const origin = await originOf(m, req.hostHeader);
 
     if (trailing) {
