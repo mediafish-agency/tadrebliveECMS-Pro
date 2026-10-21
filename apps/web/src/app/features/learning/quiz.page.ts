@@ -26,6 +26,7 @@ import { LEARNING_EDIT_SCOPES } from './learning.scope';
 import { PickQuestionsDialog, PoolDialog, type PickQuestionsData, type PoolData } from './quiz-items.dialogs';
 import { itemCount, itemsInput, poolShort, settingsForm, settingsProblem, settingsWrite, type SettingsForm } from './quiz-model';
 import { LrnBackLink } from './ui/back-link';
+import { LRN_FORM_STYLES } from './ui/lrn-styles';
 
 interface Draft {
   title: L;
@@ -48,24 +49,31 @@ interface Draft {
     TuiLoader, TuiRadio, TuiSegmented, TuiSwitch, TuiTextfield, PageHeader, LrnEditor, BilingualText, M2oAutocomplete, StatusBadge, TimeInput, LrnBackLink,
   ],
   providers: [LEARNING_EDIT_SCOPES, LrnEditorMedia],
-  styles: `
+  styles: [LRN_FORM_STYLES, `
     .bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ecms-space-2); }
     .bar .meta { margin-inline-end: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--ecms-space-3); color: var(--ecms-text-2); font: var(--ecms-font-label); }
+    .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ecms-space-2); }
     .items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ecms-space-2); }
     .item { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ecms-space-2) var(--ecms-space-3); padding: var(--ecms-space-2) var(--ecms-space-3); border: 1px solid var(--ecms-border); border-radius: var(--ecms-radius-m); }
-    .item .no { font-weight: 700; color: var(--ecms-text-2); }
-    .item .text { flex: 1 1 220px; min-inline-size: 0; overflow-wrap: anywhere; }
-    .item .pts { inline-size: 120px; }
+    .item .no { flex: none; min-inline-size: 1.5em; font-weight: 700; color: var(--ecms-text-2); }
+    .item .text { flex: 1 1 220px; min-inline-size: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; overflow-wrap: anywhere; }
+    .item .tools { display: flex; align-items: center; gap: var(--ecms-space-1); margin-inline-start: auto; }
+    .item .pts { inline-size: 120px; flex: none; }
     .short { color: var(--ecms-bad); font: var(--ecms-font-caption); }
-    .opt { display: flex; align-items: flex-start; gap: var(--ecms-space-2); }
-    .opt small { display: block; color: var(--ecms-text-3); font: var(--ecms-font-caption); }
-    fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--ecms-space-2); }
-    legend { padding: 0; }
-    .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 160px); gap: var(--ecms-space-2); }
+    .empty { padding: var(--ecms-space-2) 0; }
+    .group { display: flex; flex-direction: column; gap: var(--ecms-space-3); padding-block-start: var(--ecms-space-4); border-block-start: 1px solid var(--ecms-border); }
+    .group:first-of-type { padding-block-start: 0; border-block-start: 0; }
+    .dt { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 180px); gap: var(--ecms-space-2); }
     .links { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
     .danger[data-appearance='secondary-destructive'] { color: var(--ecms-bad); }
-    fieldset.ro-set { border: 0; margin: 0; min-inline-size: 0; }
-  `,
+    .settings { display: flex; flex-direction: column; gap: var(--ecms-space-4); }
+    fieldset.ro-set { border: 0; padding: 0; margin: 0; min-inline-size: 0; display: flex; flex-direction: column; gap: var(--ecms-space-4); }
+    @media (max-width: 599.98px) {
+      .dt { grid-template-columns: minmax(0, 1fr); }
+      .bar .actions { inline-size: 100%; }
+      .item .pts { flex: 1 1 120px; }
+    }
+  `],
   template: `
     <div class="page enter" [attr.data-testid]="TID.quiz.page">
       <ecms-lrn-back link="/learning/quizzes" [label]="'learning.quiz.back' | transloco" />
@@ -82,52 +90,63 @@ interface Draft {
             <span>{{ 'learning.quizzes.attempts' | transloco: { n: qz.attempts } }}</span>
             @if (dirty()) { <span role="status">{{ 'learning.access.unsaved' | transloco }}</span> }
           </span>
-          <a tuiButton size="s" appearance="flat" iconStart="@tui.users" [routerLink]="['/learning/quizzes', qz.id, 'attempts']">{{ 'learning.quizzes.attemptsLink' | transloco }}</a>
-          @if (canEdit()) {
-            <a tuiButton size="s" appearance="secondary" iconStart="@tui.printer" [routerLink]="['/print/learning/quiz', qz.id]" [attr.data-testid]="TID.quiz.print">{{ 'common.print' | transloco }}</a>
-            <button tuiButton type="button" size="s" appearance="secondary" [loading]="busy()" [disabled]="!dirty() || !!problem()" (click)="save()" [attr.data-testid]="TID.quiz.save">{{ 'common.save' | transloco }}</button>
-            @if (qz.status === 'published') {
-              <button tuiButton type="button" size="s" appearance="secondary-destructive" class="danger" (click)="close()" [attr.data-testid]="TID.quiz.close">{{ 'learning.quiz.close' | transloco }}</button>
+          <span class="actions">
+            <a tuiButton size="s" appearance="flat" iconStart="@tui.users" [routerLink]="['/learning/quizzes', qz.id, 'attempts']">{{ 'learning.quizzes.attemptsLink' | transloco }}</a>
+            @if (canEdit()) {
+              <a tuiButton size="s" appearance="secondary" iconStart="@tui.printer" [routerLink]="['/print/learning/quiz', qz.id]" [attr.data-testid]="TID.quiz.print">{{ 'common.print' | transloco }}</a>
+              <button tuiButton type="button" size="s" appearance="secondary" [loading]="busy()" [disabled]="!dirty() || !!problem()" (click)="save()" [attr.data-testid]="TID.quiz.save">{{ 'common.save' | transloco }}</button>
+              @if (qz.status === 'published') {
+                <button tuiButton type="button" size="s" appearance="secondary-destructive" class="danger" (click)="close()" [attr.data-testid]="TID.quiz.close">{{ 'learning.quiz.close' | transloco }}</button>
+              }
+              <button tuiButton type="button" size="s" appearance="accent" iconStart="@tui.send" [loading]="publishing()" [disabled]="!d().items.length" (click)="publish()" [attr.data-testid]="TID.quiz.publish">
+                {{ (qz.status === 'published' ? 'learning.quiz.republish' : 'learning.quiz.publish') | transloco }}
+              </button>
             }
-            <button tuiButton type="button" size="s" appearance="accent" iconStart="@tui.send" [loading]="publishing()" [disabled]="!d().items.length" (click)="publish()" [attr.data-testid]="TID.quiz.publish">
-              {{ (qz.status === 'published' ? 'learning.quiz.republish' : 'learning.quiz.publish') | transloco }}
-            </button>
-          }
+          </span>
         </div>
 
         <section class="card stack">
           <ecms-bilingual-text [label]="'learning.quiz.title' | transloco" [value]="d().title" [max]="200" [required]="true" path="quiz.title" [readonly]="!canEdit()"
                                [missing]="{ ar: !d().title.ar.trim(), en: false }" [testId]="TID.quiz.title" (valueChange)="patch({ title: $event })" />
-          <span class="field-label">{{ 'learning.quiz.instructions' | transloco }}</span>
-          <ecms-lrn-editor kind="instructions" [readonly]="!canEdit()" [value]="d().instructions" (valueChange)="patch({ instructions: $event })" [docMedia]="qz.docMedia"
-                           [label]="'learning.quiz.instructions' | transloco" [placeholder]="'learning.quiz.instructionsHint' | transloco" />
+          <div class="field">
+            <span class="field-label">{{ 'learning.quiz.instructions' | transloco }}</span>
+            <ecms-lrn-editor kind="instructions" [readonly]="!canEdit()" [value]="d().instructions" (valueChange)="patch({ instructions: $event })" [docMedia]="qz.docMedia"
+                             [label]="'learning.quiz.instructions' | transloco" [placeholder]="'learning.quiz.instructionsHint' | transloco" />
+          </div>
         </section>
 
         <section class="card stack" [attr.aria-labelledby]="'lrn-quiz-items'">
-          <h2 class="field-label" id="lrn-quiz-items">{{ 'learning.quiz.items' | transloco: { n: count() } }}</h2>
+          <h2 class="lrn-title" id="lrn-quiz-items">{{ 'learning.quiz.items' | transloco: { n: count() } }}</h2>
           <ol class="items">
             @for (it of d().items; track $index; let i = $index; let first = $first; let last = $last) {
               <li class="item" [attr.data-testid]="TID.quiz.item">
                 <span class="no">{{ i + 1 }}.</span>
                 @if (it.kind === 'question') {
-                  <span class="text"><span dir="auto">{{ it.stemPreview }}</span> <small class="hint">{{ i18n.l(typeLabels[it.type]) }}</small>
-                    @if (it.status !== 'active') { <span tuiBadge appearance="warning" size="s">{{ 'learning.quiz.notActive' | transloco }}</span> }</span>
+                  <span class="text">
+                    <span dir="auto">{{ it.stemPreview }}</span>
+                    <span class="hint">{{ i18n.l(typeLabels[it.type]) }}</span>
+                    @if (it.status !== 'active') { <span tuiBadge appearance="warning" size="s">{{ 'learning.quiz.notActive' | transloco }}</span> }
+                  </span>
                 } @else {
-                  <span class="text">{{ 'learning.quiz.poolText' | transloco: { n: it.pool.count, banks: bankNames(it.pool) } }}
-                    <small class="hint">{{ 'learning.quiz.candidates' | transloco: { n: it.candidates } }}</small>
-                    @if (short(it)) { <span class="short" style="display: block">{{ 'learning.quiz.poolShort' | transloco }}</span> }</span>
+                  <span class="text">
+                    <span>{{ 'learning.quiz.poolText' | transloco: { n: it.pool.count, banks: bankNames(it.pool) } }}</span>
+                    <span class="hint">{{ 'learning.quiz.candidates' | transloco: { n: it.candidates } }}</span>
+                    @if (short(it)) { <span class="short">{{ 'learning.quiz.poolShort' | transloco }}</span> }
+                  </span>
                 }
-                <tui-textfield class="pts" [class.ro]="!canEdit()">
-                  <label tuiLabel [for]="'lrn-item-pts-' + i">{{ 'learning.question.points' | transloco }}</label>
-                  <input tuiInputNumber [id]="'lrn-item-pts-' + i" [min]="0" [max]="100" [readOnly]="!canEdit()" [ngModel]="it.points" (ngModelChange)="setPoints(i, $event)" />
-                </tui-textfield>
-                @if (canEdit()) {
-                  <button tuiIconButton type="button" size="xs" appearance="flat" iconStart="@tui.arrow-up" [disabled]="first" (click)="move(i, -1)">{{ 'learning.outline.up' | transloco }}</button>
-                  <button tuiIconButton type="button" size="xs" appearance="flat" iconStart="@tui.arrow-down" [disabled]="last" (click)="move(i, 1)">{{ 'learning.outline.down' | transloco }}</button>
-                  <button tuiIconButton type="button" size="xs" appearance="flat" iconStart="@tui.trash-2" (click)="removeItem(i)">{{ 'common.remove' | transloco }}</button>
-                }
+                <span class="tools">
+                  <tui-textfield class="pts" [class.ro]="!canEdit()">
+                    <label tuiLabel [for]="'lrn-item-pts-' + i">{{ 'learning.question.points' | transloco }}</label>
+                    <input tuiInputNumber [id]="'lrn-item-pts-' + i" [min]="0" [max]="100" [readOnly]="!canEdit()" [ngModel]="it.points" (ngModelChange)="setPoints(i, $event)" />
+                  </tui-textfield>
+                  @if (canEdit()) {
+                    <button tuiIconButton type="button" size="xs" appearance="flat" iconStart="@tui.arrow-up" [disabled]="first" (click)="move(i, -1)">{{ 'learning.outline.up' | transloco }}</button>
+                    <button tuiIconButton type="button" size="xs" appearance="flat" iconStart="@tui.arrow-down" [disabled]="last" (click)="move(i, 1)">{{ 'learning.outline.down' | transloco }}</button>
+                    <button tuiIconButton type="button" size="xs" appearance="flat" iconStart="@tui.trash-2" (click)="removeItem(i)">{{ 'common.remove' | transloco }}</button>
+                  }
+                </span>
               </li>
-            } @empty { <li class="hint">{{ 'learning.quiz.noItems' | transloco }}</li> }
+            } @empty { <li class="hint empty">{{ 'learning.quiz.noItems' | transloco }}</li> }
           </ol>
           <div class="bar" [hidden]="!canEdit()">
             <button tuiButton type="button" size="s" appearance="secondary" iconStart="@tui.plus" (click)="addQuestions()" [attr.data-testid]="TID.quiz.addQuestions">{{ 'learning.quiz.addQuestions' | transloco }}</button>
@@ -135,90 +154,161 @@ interface Draft {
           </div>
         </section>
 
-        <fieldset class="card stack ro-set" [disabled]="!canEdit()" [attr.aria-labelledby]="'lrn-quiz-settings'" [attr.data-testid]="TID.quiz.settings">
-          <h2 class="field-label" id="lrn-quiz-settings">{{ 'learning.quiz.settings' | transloco }}</h2>
-          <div class="form-grid">
-            <div class="field">
-              <tui-textfield>
-                <label tuiLabel for="lrn-quiz-time">{{ 'learning.quiz.timeMin' | transloco }}</label>
-                <input tuiInputNumber id="lrn-quiz-time" [min]="0" [max]="240" [ngModel]="s().timeMin" (ngModelChange)="setS({ timeMin: $event === null ? null : +$event })" [attr.data-testid]="TID.quiz.time" />
-              </tui-textfield>
-              <small class="field-hint">{{ 'learning.quiz.timeHint' | transloco }}</small>
-            </div>
-            <div class="field">
-              <tui-textfield>
-                <label tuiLabel for="lrn-quiz-attempts">{{ 'learning.quiz.attempts' | transloco }}</label>
-                <input tuiInputNumber id="lrn-quiz-attempts" [min]="1" [max]="10" [ngModel]="s().attempts" (ngModelChange)="setS({ attempts: +$event || 1 })" />
-              </tui-textfield>
-            </div>
-            <div class="field span-2">
-              <span class="field-label">{{ 'learning.quiz.from' | transloco }}</span>
-              <div class="pair">
-                <tui-textfield>
-                  <label tuiLabel for="lrn-quiz-from">{{ 'learning.quiz.date' | transloco }}</label>
-                  <input tuiInputDate id="lrn-quiz-from" [ngModel]="s().fromDate" (ngModelChange)="setS({ fromDate: $event })" />
-                  <tui-calendar *tuiDropdown />
-                </tui-textfield>
-                <ecms-time-input [ngModel]="s().fromTime" (ngModelChange)="setS({ fromTime: $event ?? '00:00' })" [label]="'learning.quiz.time' | transloco" />
+        <section class="card settings" [attr.aria-labelledby]="'lrn-quiz-settings'" [attr.data-testid]="TID.quiz.settings">
+          <h2 class="lrn-title" id="lrn-quiz-settings">{{ 'learning.quiz.settings' | transloco }}</h2>
+          <fieldset class="ro-set" [disabled]="!canEdit()">
+            <!-- the time and the attempts: four numbers, each with its hint -->
+            <div class="group" role="group" aria-labelledby="lrn-quiz-g-timing">
+              <h3 class="lrn-sub" id="lrn-quiz-g-timing">{{ 'learning.quiz.groups.timing' | transloco }}</h3>
+              <div class="form-grid">
+                <div class="field">
+                  <tui-textfield>
+                    <label tuiLabel for="lrn-quiz-time">{{ 'learning.quiz.timeMin' | transloco }}</label>
+                    <input tuiInputNumber id="lrn-quiz-time" [min]="0" [max]="240" [ngModel]="s().timeMin" (ngModelChange)="setS({ timeMin: $event === null ? null : +$event })"
+                           aria-describedby="lrn-quiz-time-hint" [attr.data-testid]="TID.quiz.time" />
+                  </tui-textfield>
+                  <small class="field-hint" id="lrn-quiz-time-hint">{{ 'learning.quiz.timeHint' | transloco }}</small>
+                </div>
+                <div class="field">
+                  <tui-textfield>
+                    <label tuiLabel for="lrn-quiz-attempts">{{ 'learning.quiz.attempts' | transloco }}</label>
+                    <input tuiInputNumber id="lrn-quiz-attempts" [min]="1" [max]="10" [ngModel]="s().attempts" (ngModelChange)="setS({ attempts: +$event || 1 })"
+                           aria-describedby="lrn-quiz-attempts-hint" />
+                  </tui-textfield>
+                  <small class="field-hint" id="lrn-quiz-attempts-hint">{{ 'learning.quiz.attemptsHint' | transloco }}</small>
+                </div>
+                <div class="field">
+                  <tui-textfield>
+                    <label tuiLabel for="lrn-quiz-grace">{{ 'learning.quiz.grace' | transloco }}</label>
+                    <input tuiInputNumber id="lrn-quiz-grace" [min]="0" [max]="300" [ngModel]="s().graceSec" (ngModelChange)="setS({ graceSec: +$event || 0 })"
+                           aria-describedby="lrn-quiz-grace-hint" />
+                  </tui-textfield>
+                  <small class="field-hint" id="lrn-quiz-grace-hint">{{ 'learning.quiz.graceHint' | transloco }}</small>
+                </div>
+                <div class="field">
+                  <tui-textfield>
+                    <label tuiLabel for="lrn-quiz-pass">{{ 'learning.quiz.passPct' | transloco }}</label>
+                    <input tuiInputNumber id="lrn-quiz-pass" [min]="0" [max]="100" postfix=" %" [ngModel]="s().passPct" (ngModelChange)="setS({ passPct: $event === null ? null : +$event })"
+                           aria-describedby="lrn-quiz-pass-hint" />
+                  </tui-textfield>
+                  <small class="field-hint" id="lrn-quiz-pass-hint">{{ 'learning.quiz.passPctHint' | transloco }}</small>
+                </div>
+                <div class="field span-2">
+                  <span class="field-label" id="lrn-quiz-policy">{{ 'learning.quiz.scorePolicy' | transloco }}</span>
+                  <tui-segmented size="s" class="lrn-seg fill" aria-labelledby="lrn-quiz-policy" aria-describedby="lrn-quiz-policy-hint" [disabled]="!canEdit() || s().attempts <= 1"
+                                 [activeItemIndex]="policies.indexOf(s().scorePolicy)" (activeItemIndexChange)="setS({ scorePolicy: policies[$event]! })">
+                    @for (p of policies; track p) { <button type="button">{{ 'learning.quiz.policies.' + p | transloco }}</button> }
+                  </tui-segmented>
+                  <small class="field-hint" id="lrn-quiz-policy-hint">{{ (s().attempts <= 1 ? 'learning.quiz.scorePolicyOne' : 'learning.quiz.scorePolicyHint') | transloco }}</small>
+                </div>
               </div>
             </div>
-            <div class="field span-2">
-              <span class="field-label">{{ 'learning.quiz.until' | transloco }}</span>
-              <div class="pair">
-                <tui-textfield>
-                  <label tuiLabel for="lrn-quiz-until">{{ 'learning.quiz.date' | transloco }}</label>
-                  <input tuiInputDate id="lrn-quiz-until" [ngModel]="s().untilDate" (ngModelChange)="setS({ untilDate: $event })" />
-                  <tui-calendar *tuiDropdown />
-                </tui-textfield>
-                <ecms-time-input [ngModel]="s().untilTime" (ngModelChange)="setS({ untilTime: $event ?? '23:59' })" [label]="'learning.quiz.time' | transloco" />
+
+            <!-- when the quiz opens and closes: a date, then its time (no time is shown before a date) -->
+            <div class="group" role="group" aria-labelledby="lrn-quiz-g-window">
+              <h3 class="lrn-sub" id="lrn-quiz-g-window">{{ 'learning.quiz.groups.window' | transloco }}</h3>
+              <div class="form-grid">
+                <fieldset class="lrn-set" aria-describedby="lrn-quiz-from-hint">
+                  <legend class="field-label">{{ 'learning.quiz.from' | transloco }}</legend>
+                  <div class="dt">
+                    <tui-textfield [tuiTextfieldCleaner]="true">
+                      <label tuiLabel for="lrn-quiz-from">{{ 'learning.quiz.date' | transloco }}</label>
+                      <input tuiInputDate id="lrn-quiz-from" [ngModel]="s().fromDate" (ngModelChange)="setWindow('from', $event)" />
+                      <tui-calendar *tuiDropdown />
+                    </tui-textfield>
+                    <!-- the time belongs to a date: none is shown (nor a default «12:00 ص») before one is picked -->
+                    @if (s().fromDate) {
+                      <ecms-time-input [ngModel]="s().fromTime" [disabled]="!canEdit()" (ngModelChange)="setS({ fromTime: $event ?? '00:00' })" [label]="'learning.quiz.time' | transloco" />
+                    }
+                  </div>
+                  <small class="field-hint" id="lrn-quiz-from-hint">{{ (s().fromDate ? 'learning.quiz.fromSet' : 'learning.quiz.fromHint') | transloco }}</small>
+                </fieldset>
+                <fieldset class="lrn-set" aria-describedby="lrn-quiz-until-hint">
+                  <legend class="field-label">{{ 'learning.quiz.until' | transloco }}</legend>
+                  <div class="dt">
+                    <tui-textfield [tuiTextfieldCleaner]="true" [invalid]="!!problem()">
+                      <label tuiLabel for="lrn-quiz-until">{{ 'learning.quiz.date' | transloco }}</label>
+                      <input tuiInputDate id="lrn-quiz-until" [ngModel]="s().untilDate" (ngModelChange)="setWindow('until', $event)" />
+                      <tui-calendar *tuiDropdown />
+                    </tui-textfield>
+                    @if (s().untilDate) {
+                      <ecms-time-input [ngModel]="s().untilTime" [disabled]="!canEdit()" (ngModelChange)="setS({ untilTime: $event ?? '23:59' })" [label]="'learning.quiz.time' | transloco" />
+                    }
+                  </div>
+                  @if (problem()) {
+                    <small class="short" role="alert" id="lrn-quiz-until-hint">{{ 'learning.quiz.windowOrder' | transloco }}</small>
+                  } @else {
+                    <small class="field-hint" id="lrn-quiz-until-hint">{{ (s().untilDate ? 'learning.quiz.untilSet' : 'learning.quiz.untilHint') | transloco }}</small>
+                  }
+                </fieldset>
               </div>
-              @if (problem()) { <small class="short">{{ 'learning.quiz.windowOrder' | transloco }}</small> }
             </div>
-          </div>
-          <div class="field">
-            <span class="field-label" id="lrn-quiz-policy">{{ 'learning.quiz.scorePolicy' | transloco }}</span>
-            <tui-segmented size="s" aria-labelledby="lrn-quiz-policy" [activeItemIndex]="policies.indexOf(s().scorePolicy)" (activeItemIndexChange)="setS({ scorePolicy: policies[$event]! })">
-              @for (p of policies; track p) { <button type="button">{{ 'learning.quiz.policies.' + p | transloco }}</button> }
-            </tui-segmented>
-          </div>
-          <label class="opt"><input tuiSwitch type="checkbox" [ngModel]="s().shuffleItems" (ngModelChange)="setS({ shuffleItems: !!$event })" /><span>{{ 'learning.quiz.shuffleItems' | transloco }}</span></label>
-          <label class="opt"><input tuiSwitch type="checkbox" [ngModel]="s().shuffleChoices" (ngModelChange)="setS({ shuffleChoices: !!$event })" /><span>{{ 'learning.quiz.shuffleChoices' | transloco }}<small>{{ 'learning.quiz.shuffleChoicesHint' | transloco }}</small></span></label>
-          <label class="opt"><input tuiSwitch type="checkbox" [ngModel]="s().onePerPage" (ngModelChange)="setS({ onePerPage: !!$event })" /><span>{{ 'learning.quiz.onePerPage' | transloco }}</span></label>
-          @if (s().onePerPage) {
-            <label class="opt"><input tuiSwitch type="checkbox" [ngModel]="s().allowBack" (ngModelChange)="setS({ allowBack: !!$event })" /><span>{{ 'learning.quiz.allowBack' | transloco }}<small>{{ 'learning.quiz.allowBackHint' | transloco }}</small></span></label>
-          }
-          <fieldset>
-            <legend class="field-label">{{ 'learning.quiz.review' | transloco }}</legend>
-            @for (r of reviews; track r) {
-              <label class="opt"><input tuiRadio type="radio" name="review" [value]="r" [ngModel]="s().review" (ngModelChange)="setS({ review: $event })" [attr.data-testid]="TID.quiz.review + '-' + r" />
-                <span>{{ 'learning.quiz.reviews.' + r | transloco }}<small>{{ 'learning.quiz.reviewHints.' + r | transloco }}</small></span></label>
-            }
+
+            <!-- how the questions are shown -->
+            <div class="group" role="group" aria-labelledby="lrn-quiz-g-display">
+              <h3 class="lrn-sub" id="lrn-quiz-g-display">{{ 'learning.quiz.groups.display' | transloco }}</h3>
+              <div class="lrn-toggles">
+                <label class="lrn-toggle">
+                  <input tuiSwitch type="checkbox" [ngModel]="s().shuffleItems" (ngModelChange)="setS({ shuffleItems: !!$event })" />
+                  <span class="lrn-text"><span class="lrn-label">{{ 'learning.quiz.shuffleItems' | transloco }}</span>
+                    <span class="lrn-hint">{{ 'learning.quiz.shuffleItemsHint' | transloco }}</span></span>
+                </label>
+                <label class="lrn-toggle">
+                  <input tuiSwitch type="checkbox" [ngModel]="s().shuffleChoices" (ngModelChange)="setS({ shuffleChoices: !!$event })" />
+                  <span class="lrn-text"><span class="lrn-label">{{ 'learning.quiz.shuffleChoices' | transloco }}</span>
+                    <span class="lrn-hint">{{ 'learning.quiz.shuffleChoicesHint' | transloco }}</span></span>
+                </label>
+                <label class="lrn-toggle">
+                  <input tuiSwitch type="checkbox" [ngModel]="s().onePerPage" (ngModelChange)="setS({ onePerPage: !!$event })" />
+                  <span class="lrn-text"><span class="lrn-label">{{ 'learning.quiz.onePerPage' | transloco }}</span>
+                    <span class="lrn-hint">{{ 'learning.quiz.onePerPageHint' | transloco }}</span></span>
+                </label>
+                <!-- going back is a choice of one-per-page only: off, the switch says why -->
+                <label class="lrn-toggle">
+                  <input tuiSwitch type="checkbox" [ngModel]="s().onePerPage ? s().allowBack : true" [disabled]="!canEdit() || !s().onePerPage"
+                         (ngModelChange)="setS({ allowBack: !!$event })" />
+                  <span class="lrn-text"><span class="lrn-label">{{ 'learning.quiz.allowBack' | transloco }}</span>
+                    <span class="lrn-hint">{{ (s().onePerPage ? 'learning.quiz.allowBackHint' : 'learning.quiz.allowBackNeeds') | transloco }}</span></span>
+                </label>
+              </div>
+            </div>
+
+            <!-- what the student sees after submitting -->
+            <div class="group">
+              <fieldset class="lrn-set">
+                <legend class="lrn-sub">{{ 'learning.quiz.review' | transloco }}</legend>
+                <div class="lrn-choices" role="radiogroup" [attr.aria-label]="'learning.quiz.review' | transloco">
+                  @for (r of reviews; track r) {
+                    <label class="lrn-choice" [class.on]="s().review === r">
+                      <input tuiRadio type="radio" name="review" [value]="r" [ngModel]="s().review" (ngModelChange)="setS({ review: $event })" [attr.data-testid]="TID.quiz.review + '-' + r" />
+                      <span class="lrn-text"><span class="lrn-label">{{ 'learning.quiz.reviews.' + r | transloco }}</span>
+                        <span class="lrn-hint">{{ 'learning.quiz.reviewHints.' + r | transloco }}</span></span>
+                    </label>
+                  }
+                </div>
+              </fieldset>
+              <!-- the explanations come with the full review only: otherwise the switch says why -->
+              <label class="lrn-toggle">
+                <input tuiSwitch type="checkbox" [ngModel]="s().review === 'full_after_close' && s().showExplanations" [disabled]="!canEdit() || s().review !== 'full_after_close'"
+                       (ngModelChange)="setS({ showExplanations: !!$event })" />
+                <span class="lrn-text"><span class="lrn-label">{{ 'learning.quiz.showExplanations' | transloco }}</span>
+                  <span class="lrn-hint">{{ (s().review === 'full_after_close' ? 'learning.quiz.showExplanationsHint' : 'learning.quiz.showExplanationsNeeds') | transloco }}</span></span>
+              </label>
+            </div>
           </fieldset>
-          @if (s().review === 'full_after_close') {
-            <label class="opt"><input tuiSwitch type="checkbox" [ngModel]="s().showExplanations" (ngModelChange)="setS({ showExplanations: !!$event })" /><span>{{ 'learning.quiz.showExplanations' | transloco }}</span></label>
-          }
-          <div class="form-grid">
-            <tui-textfield>
-              <label tuiLabel for="lrn-quiz-pass">{{ 'learning.quiz.passPct' | transloco }}</label>
-              <input tuiInputNumber id="lrn-quiz-pass" [min]="0" [max]="100" postfix=" %" [ngModel]="s().passPct" (ngModelChange)="setS({ passPct: $event === null ? null : +$event })" />
-            </tui-textfield>
-            <div class="field">
-              <tui-textfield>
-                <label tuiLabel for="lrn-quiz-grace">{{ 'learning.quiz.grace' | transloco }}</label>
-                <input tuiInputNumber id="lrn-quiz-grace" [min]="0" [max]="300" [ngModel]="s().graceSec" (ngModelChange)="setS({ graceSec: +$event || 0 })" />
-              </tui-textfield>
-              <small class="field-hint">{{ 'learning.quiz.graceHint' | transloco }}</small>
-            </div>
-          </div>
-        </fieldset>
+        </section>
 
         @if (canEdit()) {
         <section class="card stack" [attr.aria-labelledby]="'lrn-quiz-exams'">
-          <h2 class="field-label" id="lrn-quiz-exams">{{ 'learning.quiz.exams' | transloco }}</h2>
-          <p class="hint">{{ 'learning.quiz.examsHint' | transloco }}</p>
-          <ul class="links">
-            @for (x of qz.examLinks; track x.examId) { <li>{{ x.groupName }}@if (x.scaleTo) { · {{ 'learning.quiz.scaleTo' | transloco: { n: x.scaleTo } }} }</li> }
-          </ul>
+          <div class="lrn-head">
+            <h2 class="lrn-title" id="lrn-quiz-exams">{{ 'learning.quiz.exams' | transloco }}</h2>
+            <p class="hint">{{ 'learning.quiz.examsHint' | transloco }}</p>
+          </div>
+          @if (qz.examLinks.length) {
+            <ul class="links">
+              @for (x of qz.examLinks; track x.examId) { <li>{{ x.groupName }}@if (x.scaleTo) { · {{ 'learning.quiz.scaleTo' | transloco: { n: x.scaleTo } }} }</li> }
+            </ul>
+          }
           <div class="form-grid">
             <ecms-m2o-autocomplete model="group" [label]="'learning.quiz.examGroup' | transloco" [ngModel]="examGroup()" (ngModelChange)="examGroup.set($event)" />
             <tui-textfield>
@@ -226,7 +316,7 @@ interface Draft {
               <input tuiInputNumber id="lrn-quiz-scale" [min]="1" [max]="1000" [ngModel]="scaleTo()" (ngModelChange)="scaleTo.set($event === null ? null : +$event)" />
             </tui-textfield>
           </div>
-          <div><button tuiButton type="button" size="s" appearance="secondary" [disabled]="!examGroup()" (click)="linkExam()">{{ 'learning.quiz.examLink' | transloco }}</button></div>
+          <div><button tuiButton type="button" size="s" appearance="secondary" iconStart="@tui.link" [disabled]="!examGroup()" (click)="linkExam()">{{ 'learning.quiz.examLink' | transloco }}</button></div>
         </section>
         }
       }
@@ -298,6 +388,12 @@ export class LearningQuizPage implements LeavableLearningPage {
 
   protected setS(p: Partial<SettingsForm>): void {
     this.d.update((d) => ({ ...d, settings: { ...d.settings, ...p } }));
+  }
+
+  /** A bound's date; cleared, its time goes back to the day's default (the start or the end of the day). */
+  protected setWindow(bound: 'from' | 'until', date: string | null): void {
+    if (bound === 'from') this.setS(date ? { fromDate: date } : { fromDate: null, fromTime: '00:00' });
+    else this.setS(date ? { untilDate: date } : { untilDate: null, untilTime: '23:59' });
   }
 
   protected bankNames(pool: LrnQuizPool): string {
