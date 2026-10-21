@@ -5,6 +5,11 @@
 >
 > Every Phase 8 work package builds against this file. Where this file and the code disagree, verify against the code
 > and record the decision in `docs/CONTRACTS.md` «Phase 8».
+>
+> **Step 0 done (`p8-0`, 2026-10-21; cart payments live, Phase 9 P1 deployed with learning OFF):** the contract is
+> `docs/CONTRACTS.md` «Phase 8 — step 0», the spike's result «Phase 8 — S0». The migrations are **tenant
+> `0018_mobile_apps.sql` and platform `0016_mobile_apps.sql`**. Where this file and «Phase 8 — step 0» differ, the
+> contract wins (every difference is listed under its «Deviations»; the edits below follow them).
 
 ## Owner decisions (binding, 2026-10-20)
 
@@ -116,21 +121,24 @@
 **Tooling and the mobile stack**
 
 17. **The current versions on npm (2026-10-20):**
-    - `@ionic/angular` 9.0.8 (9.0.0 shipped 2026-08-19) and 8.8.19. Both list `zone.js >=0.13` as a peer.
+    - `@ionic/angular` 9.0.8 (9.0.0 shipped 2026-08-19) and 8.8.19. Both list `zone.js >=0.13` as a peer. *(Step 0 pins
+      9.0.7: 9.0.8 of 2026-10-14 was under two weeks old.)*
     - `@capacitor/*` 8.5.3, whose CLI wants Node ≥ 22.
     - `@capacitor-mlkit/barcode-scanning` 8.2.1 ships **only a podspec** on iOS, with no `Package.swift`, while
       Capacitor 8 defaults to SPM.
     - `@aparajita/capacitor-secure-storage` 8.0.1 stores with AndroidKeyStore AES-GCM and the Keychain (with
       `accessibleAfterFirstUnlockThisDeviceOnly`).
     - `@capacitor/privacy-screen` 2.0.1 offers Android `FLAG_SECURE` and the iOS app-switcher cover, but no capture
-      events.
+      events. *(S0: on Android it ALWAYS sets `FLAG_SECURE` — `preventScreenshots` is ignored — so Phase 8 uses it on iOS
+      only; Android's app-switcher cover is capture-guard's `setRecentsHidden`.)*
     - The `tauri-plugin-updater` crate is 2.14.0.
 18. **The monorepo fits.** The root workspaces are `packages/*` and `apps/*` minus `apps/desktop`, so `apps/mobile`
     joins automatically. The web is Angular 22.2.1 and zoneless. Its i18n is Transloco scopes:
     `apps/web/public/i18n/<scope>/<lang>.json`.
 19. **This machine:**
     - the Android SDK is in `~/Android/Sdk` (`ANDROID_SDK_ROOT` is set, `ANDROID_HOME` is not);
-    - JDK 17 is on the PATH and `JAVA_HOME` points at 11, but Capacitor 8 needs **JDK 21**;
+    - JDK 17 is on the PATH and `JAVA_HOME` points at 11, but Capacitor 8 needs **JDK 21** *(S0: JDK 21 is installed at
+      `/usr/lib/jvm/java-21-openjdk-amd64`; KVM works and two API 37 emulators exist)*;
     - there is no Xcode, so iOS builds run only on GitHub macOS runners.
 20. **The store rules forbid paying for the center's ECMS subscription inside the app.** The cart's 3DS redirect does
     `location.assign` to the `FAWRY_REDIRECT_HOSTS` (CART §C), which affects the desktop navigation guard.
@@ -232,6 +240,7 @@ Every route is `@PortalPublic() @MobileApi()`: 404 `portal_disabled` while the p
 | `POST /api/portal/auth/mobile/link` | `{token, device}` → `MobilePortalAuthResponse` | Redeems a staff login link opened as an App Link |
 | `POST /api/portal/auth/mobile/refresh` | `{refreshToken, deviceId}` | `PortalSessionStore` with the identity lock, plus device binding |
 | `POST /api/portal/auth/mobile/logout` | `{refreshToken, deviceId}` → 204 | |
+| `POST /api/portal/auth/mobile/code` | `MobilePortalCodeRequest {code, pin, lang?, device}` → `MobilePortalAuthResponse` | Phase 9 D24 (`LEARN_SIGN_IN_PATHS.mobileCode`): a student's center-issued code + PIN, the checks, locks and timing floor of `/api/portal/auth/code` (L-A2's `code-sign-in.ts`) + the device; added at step 0 |
 
 - **The guard.** `PortalAuthGuard` accepts `m:p:<id>` too and adds the `portal_devices` live check to its existing
   query (one round trip).
@@ -303,7 +312,8 @@ Each revocation also clears `push_token` and calls `invalidateUserCache`, so the
 - **`@MobileApi()`** (`auth/decorators.ts`, metadata `ecms:mobile`) is read by the global `MobileGateGuard`, which
   runs after `RouteKindGuard` and before `JwtAuthGuard`:
   1. the center is listed in `apps.mobile`, else 404 `mobile_disabled`; on the marketing host, the `/api/public/app/*`
-     routes skip this check;
+     @MobileApi routes answer only while `apps.mobile` lists ANY center (step 0 ships this step; find-center sends codes,
+     so it stays closed while the app is off);
   2. `X-ECMS-Client` parses, else 400 `mobile_client_required`;
   3. Origin is absent or in `MOBILE_APP_ORIGINS`, else 403 `bad_origin`;
   4. on login, verify, link and pair: the version is not below `app_release.<platform>.min`, else **426
@@ -336,12 +346,14 @@ Each revocation also clears `push_token` and calls `invalidateUserCache`, so the
 
 **`BootResponse` (center hosts)** gains two fields:
 
-- `primaryHost: string`: `slugHost(tenant)`, always sent.
+- `primaryHost: string`: `slugHost(tenant)`, sent **only together with `app`** (step 0: an unlisted center's boot stays
+  byte for byte the one before Phase 8).
 - `app?: { mobile: boolean; push: boolean }`: present only while the center is listed in `apps.mobile`. The answer is
   otherwise byte-identical to today's. The desktop's serde ignores unknown fields; `live_boot.rs` checks it.
 
-**Portal login links** move to `https://<primaryHost>/portal/login#t=…` (`portal-staff.service.ts`). The receipts
-already do this. A custom-domain link still works in a browser; only the subdomain opens the app.
+**Portal login links** move to `https://<primaryHost>/portal/login#t=…` (`portal-staff.service.ts`) **while the center is
+listed in `apps.mobile`** (step 0: an unlisted custom-domain center keeps today's links). The receipts already do this.
+A custom-domain link still works in a browser; only the subdomain opens the app.
 
 **New SPA routes on center hosts** (`apps/web`, `features/app-landing/**`):
 
@@ -490,7 +502,7 @@ identity and push rows per device. It is a no-op unless `apps.push`, the center 
 ```
 message: { token,
   data: { v:"1", s:"<device public id>", k:"<kind>", r:"<route key>", id?:"<notification id>", sid?:"<student id>" },
-  android: { priority, ttl, collapse_key?, notification: { title_loc_key:"push_<kind>_t", body_loc_key:"push_<kind>_b",
+  android: { priority, ttl, collapse_key?, notification: { title_loc_key:"push_<s|p>_<kind>_t", body_loc_key:"push_<s|p>_<kind>_b",
              channel_id:"ecms_<category>", visibility:"PRIVATE", tag? } },
   apns: { headers: { "apns-priority", "apns-expiration", "apns-collapse-id"? },
           payload: { aps: { alert: { "title-loc-key", "loc-key" }, sound:"default", "thread-id":"<s>" } } } }
@@ -599,7 +611,7 @@ these routes.
 | `PUT /api/auth/devices/current/push` | center | `@AllowReadOnly` | m:t: only | A3 |
 | `GET /api/users/:id/devices`, `DELETE /api/users/:id/devices[/:deviceId]` | center | `@Can('users:manage')` | staff | A1 |
 | `POST\|DELETE /api/users/:id/kiosk-pairing` | center | `@Can('users:manage')` | staff | A1 |
-| `POST /api/portal/auth/mobile/{request,verify,link,refresh,logout}` | center | `@PortalPublic @MobileApi` | body | A2 |
+| `POST /api/portal/auth/mobile/{request,verify,link,code,refresh,logout}` | center | `@PortalPublic @MobileApi` (verify, link, code: `versionGate`) | body | A2 |
 | `POST /api/portal/me/erase` | center | `@PortalApi({notice:false})` | p: or m:p: | A2 |
 | `PUT /api/portal/devices/current/push`, `GET\|PUT /api/portal/push/prefs` | center | `@PortalApi` | m:p: (prefs: either) | A3 |
 | `GET /api/portal/notifications`, `POST …/:id/read`, `POST …/read-all` | center | `@PortalApi` | p: or m:p: | A3 |
@@ -689,7 +701,8 @@ these routes.
 signal forms, `ion-infinite-scroll`, `ion-refresher`, a 1,000-row list, and an RTL toggle. It is built twice:
 
 - **Angular 22.2.1 + `@ionic/angular` 9.0.8** with `provideZonelessChangeDetection()` and `zone.js` **not** loaded,
-  using standalone `@ionic/angular/standalone`;
+  using standalone `@ionic/angular/standalone` *(S0: 9.0.7; Ionic 9's standalone components import from `@ionic/angular`
+  itself — `/standalone` is gone);*
 - the same with `zone.js` 0.15.x.
 
 **What it checks:**
@@ -757,7 +770,7 @@ apps/mobile/
   - `MEDIA_ORIGIN` is a build-time constant from the deploy config (the Spaces CDN).
   - Phase 9 adds its media origin here.
 - **Android:**
-  - `allowBackup="false"`, plus `dataExtractionRules` that exclude everything;
+  - `allowBackup="false"`, plus `dataExtractionRules` that exclude everything (S0: Capacitor's template sets `true`);
   - the default network security config (no cleartext, no user CAs).
 - **iOS:**
   - ATS default;
@@ -778,18 +791,18 @@ The versions were checked on npm on 2026-10-20. Re-verify them at step 0 and pin
 | `@capacitor/status-bar`, `@capacitor/splash-screen`, `@capacitor/keyboard` | 8.0.4 / 8.0.2 / 8.0.6 | chrome |
 | `@capacitor/haptics`, `@capacitor/device` | 8.0.2 / 8.0.3 | scan feedback; `DeviceInfo.label`, OS version |
 | `@capacitor/browser`, `@capacitor/app-launcher` | 8.0.5 / 8.0.1 | external https pages; `tel:` and `wa.me` |
-| `@capacitor/share`, `@capacitor/filesystem` | 8.0.3 / 8.1.5 | receipt link sharing; chat media saves |
+| `@capacitor/share`, `@capacitor/filesystem` | 8.0.3 / 8.1.4 (8.1.5 too new at step 0) | receipt link sharing; chat media saves |
 | `@capacitor/local-notifications` | 8.3.1 | Android channels; a foreground notice when needed |
 | `@capacitor-firebase/messaging` | 8.5.2 (`firebase` ^12.6 peer, loaded lazily on web only) | FCM tokens and taps (D8) |
 | `@capacitor-mlkit/barcode-scanning` | 8.2.1 | QR + CODE_128 scanning, continuous `startScan` (S0 decides iOS packaging) |
 | `@aparajita/capacitor-secure-storage` | 8.0.1 | refresh tokens, cache keys, kiosk exit PIN hash |
 | `@aparajita/capacitor-biometric-auth` | 10.0.0 | optional app lock |
-| `@capacitor/privacy-screen` | 2.0.1 | app-switcher cover; `FLAG_SECURE` when asked |
+| `@capacitor/privacy-screen` | 2.0.1 | **iOS only**: the app-switcher cover (S0: on Android it always sets `FLAG_SECURE`) |
 | `@capacitor-community/keep-awake` | 8.0.1 | kiosk and scanning |
 | `@capacitor/screen-orientation` | 8.0.2 | kiosk landscape lock |
-| `@capawesome/capacitor-app-update` | 8.1.1 (optional) | Android in-app update flow for `force` |
+| `@capawesome/capacitor-app-update` | 8.1.0 (optional; 8.1.1 too new at step 0) | Android in-app update flow for `force` |
 | `@capacitor/assets` | 3.0.5 (dev) | icons and splash |
-| `@ionic/angular` | 9.0.8 (or 8.8.19) | UI; `@ionic/angular-toolkit` 13.0.0 (dev) |
+| `@ionic/angular` | 9.0.7 (or 8.8.19; 9.0.8 too new at step 0) | UI; `@ionic/angular-toolkit` 13.0.0 (dev) |
 | `@jsverse/transloco` | 8.4.0 (web's) | i18n |
 | `@fontsource-variable/rubik` | 5.3.0 (web's) | font |
 
@@ -955,7 +968,9 @@ list of `TabDef {key, icon, labelKey, route, when(ctx)}`, with at most 5 tabs; t
 
 **The kiosk** has no tabs (§4.15).
 
-**The `learn` tab** is a registry entry with `when: ctx => !!ctx.boot.lms?.app` (the Phase 9 flag), hidden today.
+**The `learn` tab** is a registry entry with `when: ctx => !!ctx.boot.learning?.app` (the Phase 9 flag, `LearningBootFlags.app`:
+Phase 9 D24 renamed `boot.lms`), hidden today. Its screens call `LEARN_PATHS` and use `LEARN_TID`
+(`packages/shared/src/learning/{routes,testids}.ts`); a code identity signs in through `MOBILE_PATHS.portal.code`.
 
 ### 4.13 Staff screens
 
@@ -1087,8 +1102,9 @@ addListener('screenshotTaken', () => …);                    // iOS userDidTake
 - The web implementation answers `{applied:false}` and fires no events.
 - **`core/platform/capture-guard.ts`** wraps it in a `ProtectedSurface` service: enter/leave reference counting, and a
   `captured` signal the player uses to blank itself.
-- `@capacitor/privacy-screen` covers the app-switcher in Phase 8. The local plugin exists because no maintained plugin
-  exposes capture events.
+- `@capacitor/privacy-screen` covers the app-switcher on iOS in Phase 8; on Android `setRecentsHidden` does (S0:
+  privacy-screen 2.0.1 always sets `FLAG_SECURE` there). The local plugin exists because no maintained plugin exposes
+  capture events.
 
 ## 5. Desktop (`apps/desktop`, WP P8-D)
 
@@ -1206,8 +1222,9 @@ addListener('screenshotTaken', () => …);                    // iOS userDidTake
 
 ### 5.6 The Phase 9 seam: protected windows
 
-- **`src/protect.rs` (new)** holds `PROTECTED_PATH_PREFIXES: &[&str]`, empty in Phase 8. Phase 9 sets it, for example
-  `/learn/play/`.
+- **`src/protect.rs` (new)** holds `PROTECTED_PATH_PREFIXES: &[&str]`. Phase 9 D24 asks for
+  `['/portal/learn/play/']` (its player's own window; inert until Phase 9 P2 serves that path): P8-D sets it. Phase 9 D24
+  also asks the picker for a «دخول الطلاب» entry (the center's `/portal/login`, the code sign-in included) — P8-D.
 - **`open_popup`** builds a pop-up whose URL path matches with `.content_protected(true)` and a fixed title. On Linux,
   this is a no-op.
 - **The rule:** the player opens in its own same-center window (`window.open`), so SPA route changes never need IPC.
@@ -1222,7 +1239,7 @@ addListener('screenshotTaken', () => …);                    // iOS userDidTake
 
 `scripts/mobile/android.sh {debug|release}`:
 
-1. Exports `JAVA_HOME=<JDK 21>` (installs Temurin 21 if missing; prints the path) and
+1. Exports `JAVA_HOME=<JDK 21>` (this machine: `/usr/lib/jvm/java-21-openjdk-amd64`; installs Temurin 21 only if missing; prints the path) and
    `ANDROID_HOME=$HOME/Android/Sdk`.
 2. `sdkmanager "platforms;android-36" "build-tools;36.0.0"` (the Capacitor 8 targets, verified in S0).
 3. `npm run build -w @ecms/mobile`, then `npx cap sync android`.
@@ -1279,9 +1296,11 @@ Release signing reads `~/.ecms-secrets/android/{upload.jks,keystore.properties}`
   `CFBundleShortVersionString`; the CI sets the build numbers.
 - **The icons and splash** come from `resources/` through `npx capacitor-assets generate` (owner-approved artwork,
   starting from `apps/web/public/brand/mark-1024.png`, with an Android adaptive icon).
-- **`native-strings.mjs`** (§4.6) generates the push strings: `push_<kind>_t` / `push_<kind>_b` for every kind in
+- **`native-strings.mjs`** (§4.6) generates the push strings: `push_s_<kind>_t` / `push_s_<kind>_b` (staff) and
+  `push_p_<kind>_t` / `push_p_<kind>_b` (portal; the kind's dots → underscores: Android resource names; @ecms/shared
+  `pushLocKey`) for every kind in
   `STAFF_PUSH_KINDS` and `PORTAL_PUSH_KINDS`. A spec fails when a kind lacks a string in either language.
-  - Example: `push_attendance.absent_t` «الحضور», `push_attendance.absent_b` «تم تسجيل غياب في حصة اليوم. افتح
+  - Example: `push_p_attendance_absent_t` «الحضور», `push_p_attendance_absent_b` «تم تسجيل غياب في حصة اليوم. افتح
     التطبيق للتفاصيل.»
 
 ### 6.6 Store listings
@@ -1355,7 +1374,7 @@ tracking, and deletion (the portal self-erase, or the center for staff). The law
 | **Push payload privacy** | Loc-keys + ids only; `visibility: PRIVATE`; re-check at send time; tokens never returned by any API; cleared on sign-out and revoke; quiet hours for the portal | Spec on `fake-fcm` bodies: no Arabic letters, digits ≥ 4 only in id fields, no `+20`, no `@` |
 | **Rate-limit bypass by device rotation** | Every per-device counter has an IP ceiling; the per-phone and per-center caps are unchanged | Specs: 50 device ids from one IP stop at the IP ceiling |
 | **Jailbreak / root** | No detection or blocking in Phase 8 (false positives, little value); server-side revocation and short tokens are the defence. Play Integrity / App Attest are planned for the kiosk and the Phase 9 player | Decision recorded |
-| **Screenshots of sensitive screens** | The app-switcher cover is always on (`@capacitor/privacy-screen` / `setRecentsHidden`). **No `FLAG_SECURE` by default**: staff share receipts by screenshot. `FLAG_SECURE` is reserved for the Phase 9 player through `capture-guard` | Device QA |
+| **Screenshots of sensitive screens** | The app-switcher cover is always on (`@capacitor/privacy-screen` on iOS / `setRecentsHidden` on Android). **No `FLAG_SECURE` by default**: staff share receipts by screenshot. `FLAG_SECURE` is reserved for the Phase 9 player through `capture-guard` | Device QA |
 | **WebView hardening** | Strict CSP, no remote navigation, external links only through Browser / App Launcher with a scheme allowlist (`https`, `tel`, `wa.me`, `mailto`); WebView debugging off in release; no `eval` | Release-build check in device QA |
 | **Store payment rules** | No checkout, link or price of the ECMS subscription in the app; `billing_only` shows static text | Review checklist |
 | **Kiosk** | Kiosk-only accounts; 80-bit single-use codes, 10 minutes, hashed; immediate revoke; exit PIN | Integration specs |
@@ -1382,20 +1401,23 @@ tracking, and deletion (the portal self-erase, or the center for staff). The law
      `pairing_not_kiosk`, `push_unavailable`.
 2. **`api.ts`:** `BootResponse.primaryHost` and `app`.
 3. **`routes.ts`:** `API.mobile.*`, `API.auth.devices.*`, `API.users.devices / kioskPairing`,
-   `API.portal.{mobile,notifications,push,erase}`, `API.publicApp.*`.
+   `API.portal.{mobile,notifications,push,erase}`, `API.publicApp.*`. *(Done as lazy constants outside `API` —
+   `MOBILE_PATHS`, `DEVICE_PATHS`, `PORTAL_APP_PATHS` in `mobile-routes.ts` — the Phase 5 / 9 precedent: `API` is in the
+   staff app's initial bundle.)*
 4. **`platform-settings.ts`:**
    - `AppsSettingsSchema {mobile: {allCenters, tenantIds}, push, directory}` (default all off);
    - `AppReleaseSettingsSchema`;
    - `PLATFORM_SECRET_KEYS` + `fcm.service_account`.
 5. **`commerce.ts`:** OTP purpose `app_find_center` and its `OTP_LIMITS` row.
-6. **`testids.ts`:** the mobile ids.
+6. **`testids.ts`:** the mobile ids. *(Done as lazy `MOBILE_TID` / `APP_WEB_TID` in `mobile-testids.ts`.)*
 7. **API scaffolding:**
    - `auth/decorators.ts` `MobileApi()` (key `ecms:mobile`);
    - **both migrations' full DDL** + `tenant.schema.ts` / `platform.schema.ts` tables (§2.12), so no WP edits a
      migration;
    - the env keys `MOBILE_DEV_ORIGINS`, `FCM_API_BASE`, `GOOGLE_TOKEN_URL` and the `APP_REVIEW_*` keys in
      `config/env.ts` + `deploy/api.env.example`;
-   - ports for each WP's worktree (proposed `337x`; the lead confirms they are free).
+   - ports for each WP's worktree (proposed `337x`; the lead confirms they are free). *(Assigned at step 0: API
+     3440–3452, web 4440–4452, fake Odoo 3540–3552, site 3640–3652, door 4640–4652 — CONTRACTS «Phase 8 — step 0».)*
 8. **Gates:** shared builds, the typecheck, and the migrations applied on a copy of production's state (expand-only,
    with a rerun showing no change).
 
