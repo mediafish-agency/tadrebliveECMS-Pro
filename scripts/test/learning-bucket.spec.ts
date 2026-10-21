@@ -8,12 +8,16 @@
  * values; a second run sets the same; `--check` writes nothing; refusals before any request (bad answers) and before
  * any write (no such bucket, a key that cannot reach it, a bucket holding anything but the learning layout — the media's
  * or the backups'); a CDN that is off fails the run; the key and the secret never in the output.
+ * O1 (p9-fix): the lifecycle's second rule (`up/` expired after 1 day), `up/` in the layout, and the signed-size probe —
+ * presigned PUTs are checked as SigV4 by the API's fake S3 (test/fakes/fake-s3.ts verifyPresigned: the canonical request
+ * from the headers RECEIVED); a stand-in that does not bind the signed size fails the run.
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { FakeS3 } from '../../apps/api/test/fakes/fake-s3.js';
 
 const ROOT = resolve(__dirname, '../..');
 const SCRIPT = join(ROOT, 'scripts/ops/learning-bucket.mjs');
@@ -22,7 +26,7 @@ const SECRET = 'bGVhcm5pbmdTZWNyZXQrZm9yL3RoZS9idWNrZXQva2V5MDA=';
 const BUCKET = 'ecms-learn';
 
 interface Obj { body: string; acl: string }
-interface Seen { method: string; url: string; signed: boolean; md5: string | undefined; body: string; acl: string | undefined }
+interface Seen { method: string; url: string; signed: boolean; presigned: boolean; md5: string | undefined; body: string; acl: string | undefined }
 const state = {
   buckets: new Set<string>([BUCKET]),
   objects: new Map<string, Obj>(),
@@ -30,6 +34,8 @@ const state = {
   cors: null as string | null,
   lifecycle: null as string | null,
   cdnOn: true,
+  /** O1: a stand-in that takes a presigned PUT of any size (as a bucket that would not bind the signed Content-Length) */
+  unboundSize: false,
   seen: [] as Seen[],
 };
 const reset = () => {
@@ -39,8 +45,12 @@ const reset = () => {
   state.cors = null;
   state.lifecycle = null;
   state.cdnOn = true;
+  state.unboundSize = false;
   state.seen = [];
 };
+/** SigV4 in the query, verified exactly (the API's fake S3). */
+const presign = new FakeS3();
+presign.env = { bucket: BUCKET, region: 'fra1', key: KEY, secret: SECRET };
 
 const bodyOf = (req: IncomingMessage) => new Promise<string>((done) => {
   const chunks: Buffer[] = [];
@@ -59,9 +69,11 @@ beforeAll(async () => {
     const body = await bodyOf(req);
     const url = new URL(req.url ?? '/', 'http://x');
     const auth = String(req.headers['authorization'] ?? '');
-    const signed = auth.startsWith(`AWS4-HMAC-SHA256 Credential=${KEY}/`) && !!req.headers['x-amz-date'];
+    const presigned = url.searchParams.has('X-Amz-Signature');
+    const signed = (auth.startsWith(`AWS4-HMAC-SHA256 Credential=${KEY}/`) && !!req.headers['x-amz-date'])
+      || (presigned && (url.searchParams.get('X-Amz-Credential') ?? '').startsWith(`${KEY}/`));
     const md5 = req.headers['content-md5'] as string | undefined;
-    state.seen.push({ method: req.method ?? '', url: req.url ?? '', signed, md5, body, acl: req.headers['x-amz-acl'] as string | undefined });
+    state.seen.push({ method: req.method ?? '', url: req.url ?? '', signed, presigned, md5, body, acl: req.headers['x-amz-acl'] as string | undefined });
     const [, bucket = '', ...rest] = url.pathname.split('/');
     const key = decodeURIComponent(rest.join('/'));
     const send = (status: number, text = '', headers: Record<string, string> = {}) => void res.writeHead(status, { 'Content-Type': 'application/xml', ...headers }).end(text);
@@ -99,6 +111,10 @@ beforeAll(async () => {
     }
     if (req.method === 'PUT') {
       if (!signed) return send(403, xmlError('AccessDenied'));
+      if (presigned && !state.unboundSize) {
+        const err = presign.verifyPresigned('PUT', (req.url ?? '/').split('?')[0]!, url.search, req.headers);
+        if (err) return send(403, xmlError(err));
+      }
       state.objects.set(key, { body, acl: String(req.headers['x-amz-acl'] ?? 'private') });
       return send(200, '', { ETag: `"${createHash('md5').update(body).digest('hex')}"` });
     }
@@ -162,13 +178,21 @@ describe('scripts/ops/learning-bucket.mjs', () => {
     expect(state.cors!.match(/<CORSRule>/g)).toHaveLength(1);
     expect(state.lifecycle).toContain('<AbortIncompleteMultipartUpload><DaysAfterInitiation>2</DaysAfterInitiation></AbortIncompleteMultipartUpload>');
     expect(state.lifecycle).toContain('<Prefix></Prefix><Status>Enabled</Status>');
-    // every request signed but the anonymous probes; every body with its Content-MD5; nothing left behind
+    expect(state.lifecycle).toContain('<Rule><ID>ecms-expire-staged-uploads</ID><Prefix>up/</Prefix><Status>Enabled</Status><Expiration><Days>1</Days></Expiration></Rule>');
+    // every request signed but the anonymous probes; every body with its Content-MD5 (but the presigned size probe's:
+    // a browser's upload carries none); nothing left behind
     for (const s of state.seen.filter((x) => x.method !== 'OPTIONS' && x.method !== 'GET')) expect(s.signed, `${s.method} ${s.url}`).toBe(true);
-    for (const s of state.seen.filter((x) => x.body)) expect(s.md5, s.url).toBe(createHash('md5').update(s.body).digest('base64'));
+    for (const s of state.seen.filter((x) => x.body && !x.presigned)) expect(s.md5, s.url).toBe(createHash('md5').update(s.body).digest('base64'));
     expect(state.objects.size).toBe(0);
-    const probes = state.seen.filter((s) => s.method === 'PUT' && s.url.startsWith(`/${BUCKET}/ops-probe/`));
+    const probes = state.seen.filter((s) => s.method === 'PUT' && s.url.startsWith(`/${BUCKET}/ops-probe/`) && !s.presigned);
     expect(probes.map((p) => p.acl).sort()).toEqual(['private', 'public-read']);
-    expect(state.seen.filter((s) => s.method === 'DELETE').map((s) => s.url).sort()).toEqual(probes.map((p) => p.url).sort());
+    // O1: the size probe — signed content-length;content-type;host, a longer and a shorter body refused, the exact one stored
+    const sized = state.seen.filter((s) => s.method === 'PUT' && s.presigned);
+    expect(sized).toHaveLength(3);
+    expect(new URL(sized[0]!.url, 'http://x').searchParams.get('X-Amz-SignedHeaders')).toBe('content-length;content-type;host');
+    const sizedPath = sized[0]!.url.split('?')[0]!;
+    expect(sizedPath).toMatch(new RegExp(`^/${BUCKET}/ops-probe/[0-9a-f]{16}-sized\\.txt$`));
+    expect(state.seen.filter((s) => s.method === 'DELETE').map((s) => s.url).sort()).toEqual([...probes.map((p) => p.url), sizedPath].sort());
     expect(state.seen.some((s) => s.method === 'GET' && !s.signed && s.url === `/${BUCKET}?list-type=2`)).toBe(true);
     expect(state.seen.some((s) => s.method === 'OPTIONS')).toBe(true);
     // the values for api.env and caddy.env (the key and the secret named, never printed)
@@ -196,6 +220,7 @@ describe('scripts/ops/learning-bucket.mjs', () => {
     expect(r.status).not.toBe(0);
     expect(r.stdout).toContain('✗ CORS read back without');
     expect(r.stdout).toContain('✗ the lifecycle read back without the 2-day abort');
+    expect(r.stdout).toContain('✗ the lifecycle read back without the 1-day expiry of up/');
     expect(r.stdout).toContain('✗ listing the bucket anonymously answered 200');
     expect(writes()).toEqual([]);
   });
@@ -213,9 +238,9 @@ describe('scripts/ops/learning-bucket.mjs', () => {
     }
     // the learning layout itself is fine
     reset();
-    for (const k of ['src/t7/5/u', 'doc/t7/5/u.pdf', 'lrn/v/0123/a1/720p/init.mp4']) state.objects.set(k, { body: 'x', acl: k.startsWith('lrn/') ? 'public-read' : 'private' });
+    for (const k of ['src/t7/5/u', 'doc/t7/5/u.pdf', 'lrn/v/0123/a1/720p/init.mp4', 'up/doc/t7/6/v.pdf']) state.objects.set(k, { body: 'x', acl: k.startsWith('lrn/') ? 'public-read' : 'private' });
     expect((await run(ANSWERS)).status).toBe(0);
-    expect(state.objects.size).toBe(3);
+    expect(state.objects.size).toBe(4);
   });
 
   it('no such bucket, or a key that cannot reach it: refused before any write', async () => {
@@ -242,6 +267,14 @@ describe('scripts/ops/learning-bucket.mjs', () => {
       expect(r.stderr, `${i} ${bad}`).toContain(msg || 'the key and the secret are the same');
       expect(state.seen, `${i} ${bad}`).toEqual([]);
     }
+  });
+
+  it('O1: a bucket that does not bind a presigned PUT to its signed Content-Length fails the run (the uploads rely on it); the probes are still deleted', async () => {
+    state.unboundSize = true;
+    const r = await run(ANSWERS);
+    expect(r.status).not.toBe(0);
+    expect(r.stdout).toContain('✗ a presigned PUT of another length than its signed Content-Length answered 200 / 200 (must be 403');
+    expect(state.objects.size).toBe(0);
   });
 
   it('the CDN off: the run fails on the CDN probe and names it; the probes are still deleted', async () => {

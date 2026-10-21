@@ -11,11 +11,15 @@
  *             learn_upload_too_large {limit}); ≤ 30 starts per user an hour (429 learn_upload_rate); then, under the
  *             center's quota lock, ≤ 3 open uploads (429 learn_uploads_busy) and the DECLARED size RESERVED
  *             (STORAGE_QUOTA: 409 learn_quota_exceeded {used, reserved, limit}) before any URL exists; ≤ 64 MiB → one
- *             presigned PUT, else a multipart upload in 16 MiB parts (the first 20 part URLs; more with …/parts). Every
- *             URL lives 1 h; an upload not completed within 24 h stops holding its reservation, and R44 removes it after
- *             2 days (media/retention.ts; the bucket's lifecycle aborts multipart uploads after 2 days too);
+ *             presigned PUT to the file's STAGING key `up/<key>` (O1, below) for LRN_UPLOAD_LIMITS.singlePutTtlSec
+ *             (15 min), else a multipart upload in 16 MiB parts (the first 20 part URLs; more with …/parts; each part URL
+ *             1 h). Every URL's size is signed (the declared size; a part's planned size): the bucket takes no other
+ *             length, the disk cuts at it. An upload not completed within 24 h stops holding its reservation, and R44
+ *             removes it after 2 days (media/retention.ts; the bucket's lifecycle aborts multipart uploads after 2 days);
  *   complete  ListParts is the truth (count, every part's size = the plan, no gap; the browser's list must agree) →
- *             422 learn_upload_incomplete {missing, wrongSize} (the browser resumes); CompleteMultipartUpload; HEAD = the
+ *             422 learn_upload_incomplete {missing, wrongSize} (the browser resumes); CompleteMultipartUpload — or, for a
+ *             single PUT, the staged object PROMOTED to the file's key (learn-store.ts promote: a copy + delete on the
+ *             bucket, a rename on disk), so every check below reads an object no URL names; HEAD = the
  *             declared size (a BIGGER object is deleted and the file failed: 413); a ranged sniff of the first 64 KiB
  *             (`%PDF-` in the first 1 KiB; video: `ftyp` at 4 or EBML) → else the object is deleted, the file failed
  *             (unsupported / not_video) and 422 learn_file_invalid; then the reservation is SETTLED as stored bytes and
@@ -31,9 +35,17 @@
  * use (a lesson's video / PDF, a course cover, an image in any document) is never deleted (409 learn_media_in_use);
  * DELETE soft-deletes (status `deleted`: its bytes stop counting at once; the files are purged by L-A1's retention).
  * GET …/file: a PDF's 5-minute presigned GET (inline). The DTO never carries a key, a source URL or an upload id.
+ *
+ * O1 (p9-fix, the security review's open item): a presigned URL cannot be revoked, so a single PUT's URL outlived the
+ * completion and could replace the checked object (or, its size unsigned, park a bigger one, uncounted). Now its size
+ * and type are signed, it lives 15 minutes, and it names the STAGING key only: a late PUT rewrites `up/<key>` — never
+ * the file — with exactly the declared size, and that stray object is deleted once the URL is dead (sweepStaged,
+ * in this process; the bucket's lifecycle expires `up/` after a day for a restart in between). On the disk the local
+ * route refuses the late PUT itself (local-files.controller.ts: no upload in progress holds the key). A part URL after
+ * the completion is S3's NoSuchUpload.
  */
 import { createHash, randomUUID } from 'node:crypto';
-import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional, type OnModuleDestroy } from '@nestjs/common';
 import { and, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
@@ -45,7 +57,7 @@ import { tableError } from '../../core/http/errors.js';
 import { checkMediaImage } from '../../core/media/image.js';
 import type { UploadedParts } from '../../core/media/media.service.js';
 import { putPublicMediaFile } from '../../core/media/storage.js';
-import { learnStore } from '../../core/storage/learn-store.js';
+import { learnStore, stagingKeyOf, type LearnObjectStore } from '../../core/storage/learn-store.js';
 import { publicMedia } from '../../core/storage/object-store.js';
 import { ctx, currentTenant, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
 import { lrnMedia } from '../../db/tenant.schema.js';
@@ -106,6 +118,12 @@ const partCountOf = (bytes: number): number => Math.max(1, Math.ceil(bytes / U.p
 const partSizeOf = (bytes: number, n: number, count: number): number => (n < count ? U.partBytes : bytes - (count - 1) * U.partBytes);
 const extOf = (name: string): string => name.slice(name.lastIndexOf('.') + 1).toLowerCase();
 const storageUnavailable = () => tableError(MEDIA_STORAGE_ERRORS, 'media_storage_unavailable');
+
+/**
+ * O1: when a promoted single PUT's staging key is swept again — its URL's life (from the start) twice over: a PUT that
+ * started just before the URL died may still be writing (S3 and the local route check the expiry at the request's start).
+ */
+export const STAGED_SWEEP_AFTER_MS = 2 * U.singlePutTtlSec * 1000;
 
 /** A file name for Content-Disposition (RFC 5987, Arabic kept in filename*). */
 export function contentDisposition(kind: 'inline' | 'attachment', name: string): string {
@@ -182,10 +200,12 @@ function assertOwnFile(s: AuthorScope, row: ListedRow | null): asserts row is Li
 /* ------------------------------------------------------------------ the service */
 
 @Injectable()
-export class LearningMediaService {
+export class LearningMediaService implements OnModuleDestroy {
   private readonly log = new Logger('LearningMedia');
   /** upload starts per `<tenant>:<user>` in the last hour (≤ LRN_UPLOAD_LIMITS.startsPerUserHour) */
   private readonly starts = new Map<string, number[]>();
+  /** O1: the staging keys to delete again once their PUT URL is dead (bucket only), by timer */
+  private readonly sweeps = new Map<ReturnType<typeof setTimeout>, () => Promise<void>>();
 
   constructor(
     private readonly quota: LearningStorageQuota,
@@ -214,6 +234,40 @@ export class LearningMediaService {
   /** Tests: forget the start counts. */
   resetRateForTests(): void {
     this.starts.clear();
+  }
+
+  /**
+   * O1: delete `staged` again at `at` (its PUT URL dead): a late PUT with the URL may have written it after the
+   * promotion. Best effort, in this process (a timer, unref'd); the bucket's lifecycle expires `up/` after a day
+   * should the process restart in between. The bucket only — the disk's route refuses a late PUT.
+   */
+  private sweepStaged(store: LearnObjectStore, staged: string, at: number): void {
+    if (store.kind !== 'spaces') return;
+    const run = async () => {
+      await store.delete(staged).catch((e: unknown) => this.log.warn(`learning staging object not removed: ${e instanceof Error ? e.message : String(e)}`));
+    };
+    const timer = setTimeout(() => {
+      this.sweeps.delete(timer);
+      void run();
+    }, Math.max(0, at - Date.now()));
+    timer.unref?.();
+    this.sweeps.set(timer, run);
+  }
+
+  /** Tests: run the pending sweeps now (their URLs taken as dead). */
+  async runStagedSweepsForTests(): Promise<number> {
+    const list = [...this.sweeps];
+    this.sweeps.clear();
+    for (const [timer, run] of list) {
+      clearTimeout(timer);
+      await run();
+    }
+    return list.length;
+  }
+
+  onModuleDestroy(): void {
+    for (const timer of this.sweeps.keys()) clearTimeout(timer);
+    this.sweeps.clear();
   }
 
   /** POST LEARNING_PATHS.uploads */
@@ -253,14 +307,17 @@ export class LearningMediaService {
     const store = learnStore();
     try {
       if (b.bytes <= U.singlePutMaxBytes) {
-        const put = await store.presignPut(key, U.urlTtlSec, { contentType: mime, bytes: b.bytes });
+        // O1: the staging key, the size and the type signed, 15 minutes — the completion promotes it to `key`
+        const put = await store.presignPut(stagingKeyOf(key), U.singlePutTtlSec, { contentType: mime, bytes: b.bytes });
         return { mediaId, mode: 'single', url: put.url, headers: put.headers };
       }
       const uploadId = await store.createMultipart(key, mime);
       await tdb().update(lrnMedia).set({ uploadId }).where(eq(lrnMedia.id, mediaId));
       const partCount = partCountOf(b.bytes);
       const parts = [];
-      for (let n = 1; n <= Math.min(U.firstPartUrls, partCount); n++) parts.push({ n, url: await store.presignPart(key, uploadId, n, U.urlTtlSec) });
+      for (let n = 1; n <= Math.min(U.firstPartUrls, partCount); n++) {
+        parts.push({ n, url: await store.presignPart(key, uploadId, n, U.urlTtlSec, partSizeOf(b.bytes, n, partCount)) });
+      }
       return { mediaId, mode: 'multipart', partSize: U.partBytes, partCount, parts };
     } catch (e) {
       if ((e as { getStatus?: unknown }).getStatus) throw e;
@@ -291,13 +348,15 @@ export class LearningMediaService {
     const count = partCountOf(row.srcBytes);
     const store = learnStore();
     const parts = [];
-    for (let n = b.from; n < b.from + b.count && n <= count; n++) parts.push({ n, url: await store.presignPart(row.srcKey!, row.uploadId, n, U.urlTtlSec) });
+    for (let n = b.from; n < b.from + b.count && n <= count; n++) {
+      parts.push({ n, url: await store.presignPart(row.srcKey!, row.uploadId, n, U.urlTtlSec, partSizeOf(row.srcBytes, n, count)) });
+    }
     return { parts };
   }
 
-  /** Mark a file failed (its object gone, its reservation released). */
+  /** Mark a file failed (its object — and a staged one — gone, its reservation released). */
   private async fail(row: MediaRow, failure: LrnMediaFailure): Promise<void> {
-    await learnStore().delete(row.srcKey!).catch(() => undefined);
+    for (const k of [row.srcKey!, stagingKeyOf(row.srcKey!)]) await learnStore().delete(k).catch(() => undefined);
     await runInTx(async (tx) => {
       await this.quota.release(tx, row.id);
       await tx.update(lrnMedia).set({ status: 'failed', failure, uploadId: null, uploadExpiresAt: null, updatedAt: sql`now()` as unknown as Date }).where(eq(lrnMedia.id, row.id));
@@ -334,6 +393,18 @@ export class LearningMediaService {
         throw learnError('learn_upload_incomplete', { missing: [], wrongSize: [] });
       }
       await tdb().update(lrnMedia).set({ uploadId: null }).where(eq(lrnMedia.id, id));
+    } else {
+      // O1: the browser's PUT went to the staging key; from here on every check reads the file's own key, which no URL
+      // names (a complete called again finds nothing staged and checks what was promoted before)
+      const staged = stagingKeyOf(key);
+      let promoted: boolean;
+      try {
+        promoted = await store.promote(staged, key);
+      } catch (e) {
+        this.log.warn(`learning upload not promoted (media ${id}): ${e instanceof Error ? e.message : String(e)}`);
+        throw storageUnavailable();
+      }
+      if (promoted) this.sweepStaged(store, staged, new Date(row.createdAt).getTime() + STAGED_SWEEP_AFTER_MS);
     }
     const head = await store.head(key);
     if (!head) throw learnError('learn_upload_incomplete', { missing: [1], wrongSize: [] });
@@ -369,6 +440,7 @@ export class LearningMediaService {
     try {
       if (row.uploadId) await store.abortMultipart(row.srcKey!, row.uploadId);
       if (row.srcKey) await store.delete(row.srcKey);
+      if (row.srcKey) await store.delete(stagingKeyOf(row.srcKey));
     } catch (e) {
       this.log.warn(`learning upload not aborted in the store (media ${row.id}): ${e instanceof Error ? e.message : String(e)}`);
     }

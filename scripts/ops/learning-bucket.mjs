@@ -11,15 +11,19 @@
 // The answers never leave this process but as the signed requests to the bucket (never an argument, never printed,
 // never written anywhere). Then, every step idempotent (run it again at any time: each one sets the same thing):
 //   1. refuses a bucket that is not there or not reachable with the key, and a bucket that holds anything but the
-//      learning layout (src/, doc/, lrn/, ops-probe/): the learning bucket is DEDICATED (D8) — never the media's or the
-//      backups' bucket, whatever its name;
+//      learning layout (src/, doc/, lrn/, up/ — single uploads' staging keys —, ops-probe/): the learning bucket is
+//      DEDICATED (D8) — never the media's or the backups' bucket, whatever its name;
 //   2. the bucket's ACL private: listing it anonymously is refused (403), as «Restrict File Listing» does;
 //   3. CORS: one rule, AllowedOrigin * for GET, HEAD and PUT, AllowedHeader *, ExposeHeader ETag, MaxAgeSeconds 3000 —
 //      safe because every write needs a presigned signature, every public object is an encrypted, unguessable segment,
 //      and no cookie ever rides along; a constant `*` keeps the CDN's cached CORS answers right (§5.2);
-//   4. lifecycle: incomplete multipart uploads aborted after 2 days (the whole bucket);
+//   4. lifecycle: incomplete multipart uploads aborted after 2 days (the whole bucket), and the staging prefix `up/`
+//      expired after 1 day (O1, docs/CONTRACTS.md «Phase 9 — fixes»: a single PUT's URL names `up/<key>`; the API
+//      copies it to `<key>` at completion and deletes it — a late PUT can only leave a stray object there);
 //   5. the probes: a public object readable through the CDN, a private one refused (CDN and anonymous), anonymous
-//      listing refused, a browser's CORS preflight for a PUT answered, the settings read back — the probes deleted;
+//      listing refused, a browser's CORS preflight for a PUT answered, the settings read back, and (O1) a presigned
+//      PUT whose Content-Length is signed: the bucket must refuse any other length (the API's uploads rely on it) —
+//      the probes deleted;
 //   6. prints what goes into /etc/ecms/api.env and /etc/caddy/caddy.env (the values, never the key or the secret).
 // --check: steps 1, 5's read-only part (listing, CORS, lifecycle read back; no probe object) and 6; nothing written.
 // Rehearsal only (scripts/test/learning-bucket.spec.ts): LEARN_BUCKET_ENDPOINT (instead of
@@ -40,13 +44,15 @@ const die = (msg) => { console.error(`✗ ${msg}`); process.exit(1); };
 const ok = (msg) => console.log(`✓ ${msg}`);
 
 /** The learning bucket's layout (§5.2): sources, PDFs, encrypted segments; the probes of this script. */
-const LEARNING_PREFIXES = ['src/', 'doc/', 'lrn/', 'ops-probe/'];
+const LEARNING_PREFIXES = ['src/', 'doc/', 'lrn/', 'up/', 'ops-probe/'];
 const CORS_XML = '<?xml version="1.0" encoding="UTF-8"?>\n<CORSConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><CORSRule>'
   + '<AllowedOrigin>*</AllowedOrigin><AllowedMethod>GET</AllowedMethod><AllowedMethod>HEAD</AllowedMethod><AllowedMethod>PUT</AllowedMethod>'
   + '<AllowedHeader>*</AllowedHeader><ExposeHeader>ETag</ExposeHeader><MaxAgeSeconds>3000</MaxAgeSeconds></CORSRule></CORSConfiguration>';
 const LIFECYCLE_XML = '<?xml version="1.0" encoding="UTF-8"?>\n<LifecycleConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Rule>'
   + '<ID>ecms-abort-incomplete-uploads</ID><Prefix></Prefix><Status>Enabled</Status>'
-  + '<AbortIncompleteMultipartUpload><DaysAfterInitiation>2</DaysAfterInitiation></AbortIncompleteMultipartUpload></Rule></LifecycleConfiguration>';
+  + '<AbortIncompleteMultipartUpload><DaysAfterInitiation>2</DaysAfterInitiation></AbortIncompleteMultipartUpload></Rule>'
+  + '<Rule><ID>ecms-expire-staged-uploads</ID><Prefix>up/</Prefix><Status>Enabled</Status><Expiration><Days>1</Days></Expiration></Rule>'
+  + '</LifecycleConfiguration>';
 
 /** One line from a pipe, or a question on the terminal (`hidden`: nothing echoed). */
 async function answers() {
@@ -150,7 +156,7 @@ async function main() {
     // 4. lifecycle
     const life = await signed('PUT', '?lifecycle', { body: LIFECYCLE_XML, headers: { 'Content-Type': 'application/xml' } });
     if (life.status !== 200) die(`setting the lifecycle: HTTP ${life.status} ${await s3Code(life)}`);
-    ok('lifecycle: incomplete multipart uploads aborted after 2 days');
+    ok('lifecycle: incomplete multipart uploads aborted after 2 days; staged uploads (up/) expired after 1 day');
   }
 
   // 5. the probes
@@ -163,12 +169,14 @@ async function main() {
   const lifeBack = await signed('GET', '?lifecycle');
   const lifeXml = lifeBack.status === 200 ? await lifeBack.text() : '';
   if (!/<AbortIncompleteMultipartUpload>\s*<DaysAfterInitiation>2<\/DaysAfterInitiation>/.test(lifeXml)) failures.push(`the lifecycle read back without the 2-day abort (HTTP ${lifeBack.status})`);
+  if (!/<Prefix>up\/<\/Prefix>\s*<Status>Enabled<\/Status>\s*<Expiration>\s*<Days>1<\/Days>/.test(lifeXml)) failures.push(`the lifecycle read back without the 1-day expiry of up/ (HTTP ${lifeBack.status})`);
   const listing = await anon(`${base}?list-type=2`);
   if (listing.status !== 403) failures.push(`listing the bucket anonymously answered ${listing.status} (must be 403: «Restrict File Listing» / the private ACL)`);
   if (!CHECK) {
     const id = randomBytes(8).toString('hex');
     const pub = `ops-probe/${id}.txt`;
     const priv = `ops-probe/${id}-private.txt`;
+    const sized = `ops-probe/${id}-sized.txt`;
     const text = `ecms learning probe ${id}`;
     const put1 = await signed('PUT', `/${pub}`, { body: text, headers: { 'x-amz-acl': 'public-read', 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' } });
     const put2 = await signed('PUT', `/${priv}`, { body: text, headers: { 'x-amz-acl': 'private', 'Content-Type': 'text/plain' } });
@@ -185,13 +193,24 @@ async function main() {
       const allowOrigin = pre.headers.get('access-control-allow-origin');
       if (pre.status !== 200 || (allowOrigin !== '*' && allowOrigin !== 'https://demo.ecms.tadreb.live')) failures.push(`a browser's CORS preflight for a PUT answered ${pre.status} (Access-Control-Allow-Origin: ${allowOrigin ?? 'none'})`);
     }
-    for (const k of [pub, priv]) await signed('DELETE', `/${k}`);
+    // O1: a presigned PUT with its Content-Length signed (as the API signs every upload URL: aws4fetch allHeaders) —
+    // the bucket must take exactly that length and refuse any other, or an upload's size would not be bound
+    const sizedBody = `ecms learning size probe ${id}`;
+    const sizedUrl = new URL(`${base}/${sized}`);
+    sizedUrl.searchParams.set('X-Amz-Expires', '120');
+    const sizedSigned = await client.sign(sizedUrl.toString(), { method: 'PUT', headers: { 'content-length': String(Buffer.byteLength(sizedBody)), 'content-type': 'text/plain' }, aws: { signQuery: true, allHeaders: true } });
+    const bigger = await anon(sizedSigned.url, { method: 'PUT', headers: { 'content-type': 'text/plain' }, body: `${sizedBody}+more bytes than signed` });
+    const smaller = await anon(sizedSigned.url, { method: 'PUT', headers: { 'content-type': 'text/plain' }, body: sizedBody.slice(1) });
+    const exact = await anon(sizedSigned.url, { method: 'PUT', headers: { 'content-type': 'text/plain' }, body: sizedBody });
+    if (bigger.status !== 403 || smaller.status !== 403) failures.push(`a presigned PUT of another length than its signed Content-Length answered ${bigger.status} / ${smaller.status} (must be 403: the bucket must bind the signed size — do not use it for uploads until it does)`);
+    if (exact.status !== 200) failures.push(`a presigned PUT of exactly its signed Content-Length answered ${exact.status} (must be 200)`);
+    for (const k of [pub, priv, sized]) await signed('DELETE', `/${k}`);
   }
   if (failures.length) {
     for (const f of failures) console.log(`✗ ${f}`);
     die(`the learning bucket is not ready: fix what the lines above name in the DigitalOcean console, then run this again`);
   }
-  ok(CHECK ? 'the settings read back as they must, and anonymous listing is refused' : 'the probes pass: public through the CDN, private refused, no anonymous listing, the browser\'s PUT preflight answered; probes deleted');
+  ok(CHECK ? 'the settings read back as they must, and anonymous listing is refused' : 'the probes pass: public through the CDN, private refused, no anonymous listing, the browser\'s PUT preflight answered, a presigned PUT bound to its signed size; probes deleted');
 
   // 6. what the VPS needs (values only; the key and the secret are the ones you just typed)
   const endpointOrigin = new URL(endpoint).origin;

@@ -29,8 +29,16 @@
  *   - presign(GET | PUT): SigV4 in the query (aws4fetch signQuery), `X-Amz-Expires` ≤ 7 days; a GET may carry
  *     `response-content-disposition` / `response-content-type`; a PUT returns the headers the uploader must send
  *     (signed ones such as x-amz-acl / cache-control, and content-type, which SigV4 leaves unsigned);
+ *   - `signAll` (O1, p9-fix): EVERY header given is signed — aws4fetch's `allHeaders`, which lifts its default
+ *     exclusion of content-length and content-type. A presigned PUT / UploadPart that names `content-length` then
+ *     takes exactly that many bytes: the server builds the canonical request from the Content-Length it RECEIVED
+ *     (Ceph RGW, under Spaces: rgw_auth_s3.cc get_v4_canonical_headers reads CONTENT_LENGTH; AWS S3 alike), so any
+ *     other length — or none (chunked) — is 403 SignatureDoesNotMatch. The browser cannot set Content-Length itself:
+ *     it sends the body's size, which is why the size is signed and never returned as a header to send;
  *   - multipart: CreateMultipartUpload, presigned UploadPart URLs, ListParts (paged, the truth at completion: the API
  *     never trusts the browser's list), CompleteMultipartUpload (an XML error inside a 200 is an error), Abort;
+ *   - copy (O1): CopyObject inside the bucket (`x-amz-copy-source`, metadata copied, the ACL set) — a single PUT's
+ *     staged object becomes the file's own key, which no URL ever names;
  *   - getRange: a ranged GET (the 64 KiB sniff at completion), 206 or a whole 200 cut to the range.
  */
 import { createHash } from 'node:crypto';
@@ -85,7 +93,7 @@ export interface ListedObject {
   lastModified: Date | null;
 }
 
-type Op = 'put' | 'get' | 'head' | 'delete' | 'list' | 'multipart';
+type Op = 'put' | 'get' | 'head' | 'delete' | 'list' | 'multipart' | 'copy';
 
 /** One uploaded part of a multipart upload (ListParts): its number, size and ETag (hex MD5, unquoted). */
 export interface SpacesPart {
@@ -408,15 +416,19 @@ export class SpacesStore implements ObjectStore {
   /**
    * A presigned URL for `key` (no request is made): SigV4 in the query string, valid `ttlSec` (1 s … 7 days). `query`
    * joins the signed query (`response-content-disposition`, `partNumber` + `uploadId`); `headers` are signed too
-   * (x-amz-acl, cache-control …) except content-type, which SigV4 leaves unsigned — the uploader sends them all as given.
+   * (x-amz-acl, cache-control …) except content-type and content-length, which aws4fetch leaves unsigned — unless
+   * `signAll` (O1): then every header given is signed, content-length and content-type included (the header above).
+   * The uploader sends them as given (content-length is the body's own size: never a header to set).
    */
-  async presign(method: 'GET' | 'PUT', key: string, ttlSec: number, o: { query?: Record<string, string>; headers?: Record<string, string> } = {}): Promise<{ url: string; headers: Record<string, string> }> {
+  async presign(
+    method: 'GET' | 'PUT', key: string, ttlSec: number, o: { query?: Record<string, string>; headers?: Record<string, string>; signAll?: boolean } = {},
+  ): Promise<{ url: string; headers: Record<string, string> }> {
     const bk = this.bucketKey(key);
     const u = new URL(this.url(bk));
     u.searchParams.set('X-Amz-Expires', String(Math.max(1, Math.min(PRESIGN_MAX_SEC, Math.floor(ttlSec)))));
     for (const [k, v] of Object.entries(o.query ?? {})) u.searchParams.set(k, v);
     const headers = { ...(o.headers ?? {}) };
-    const signed = await this.aws.sign(u.toString(), { method, headers, aws: { signQuery: true } });
+    const signed = await this.aws.sign(u.toString(), { method, headers, aws: { signQuery: true, ...(o.signAll ? { allHeaders: true } : {}) } });
     return { url: signed.url, headers };
   }
 
@@ -431,10 +443,15 @@ export class SpacesStore implements ObjectStore {
     return id;
   }
 
-  /** A presigned UploadPart URL (part `n`, 1 … 10 000). */
-  async presignPart(key: string, uploadId: string, n: number, ttlSec: number): Promise<string> {
+  /**
+   * A presigned UploadPart URL (part `n`, 1 … 10 000); with `bytes`, its Content-Length is signed (O1): the part takes
+   * exactly that many bytes, so no part URL can park a bigger part in the bucket before the completion's checks.
+   */
+  async presignPart(key: string, uploadId: string, n: number, ttlSec: number, bytes?: number): Promise<string> {
     if (!Number.isInteger(n) || n < 1 || n > 10_000) throw new Error('spaces: bad part number');
-    return (await this.presign('PUT', key, ttlSec, { query: { partNumber: String(n), uploadId } })).url;
+    if (bytes !== undefined && (!Number.isSafeInteger(bytes) || bytes < 0)) throw new Error('spaces: bad part size');
+    const sized = bytes === undefined ? {} : { headers: { 'content-length': String(bytes) }, signAll: true };
+    return (await this.presign('PUT', key, ttlSec, { query: { partNumber: String(n), uploadId }, ...sized })).url;
   }
 
   /** ListParts (every page) → the uploaded parts in order; null when the upload does not exist (aborted, completed). */
@@ -468,6 +485,31 @@ export class SpacesStore implements ObjectStore {
     }, [200], (res) => res.text());
     if (/<Error[\s>]/.test(xml.slice(0, 1024))) throw new SpacesError('multipart', bk, 200, tag(xml.slice(0, 4096), 'Code') ?? 'error');
     this.heads.delete(bk);
+  }
+
+  /**
+   * CopyObject `srcKey` → `dstKey` inside this bucket (O1): server side, the metadata (content type) copied, the ACL set
+   * (`acl`, else the store's). 'missing' when the source is not there (S3's 404 NoSuchKey); an `<Error>` inside a 200
+   * (S3 may answer a copy that failed late that way) throws.
+   */
+  async copy(srcKey: string, dstKey: string, o: { acl?: 'private' | 'public-read' } = {}): Promise<'copied' | 'missing'> {
+    const src = this.bucketKey(srcKey);
+    const dst = this.bucketKey(dstKey);
+    const headers = {
+      'x-amz-copy-source': `/${encodeURIComponent(this.bucket)}/${src.split('/').map(encodeURIComponent).join('/')}`,
+      'x-amz-metadata-directive': 'COPY',
+      'x-amz-acl': o.acl ?? (this.visibility === 'public' ? 'public-read' : 'private'),
+    };
+    const xml = await this.request('copy', dst, this.url(dst), { method: 'PUT', headers }, [200, 404], async (res) => {
+      const text = (await res.text()).slice(0, 4096);
+      if (res.status === 200) return text;
+      if (tag(text, 'Code') === 'NoSuchKey') return null;
+      throw new SpacesError('copy', dst, 404, tag(text, 'Code') ?? '');
+    }, { timeoutMs: this.t.putMs });
+    if (xml === null) return 'missing';
+    if (/<Error[\s>]/.test(xml.slice(0, 1024))) throw new SpacesError('copy', dst, 200, tag(xml, 'Code') ?? 'error');
+    this.heads.delete(dst);
+    return 'copied';
   }
 
   /** AbortMultipartUpload (a missing upload is fine). */

@@ -6,16 +6,21 @@
  * the platform lists the center for video; a bigger object than declared is deleted and the file failed (413); a file
  * that is not what it says is deleted (422 learn_file_invalid) and its reservation released; ≤ 3 open uploads; ≤ 30
  * starts an hour; abort; the daily expiry; a file in use is never deleted; nothing in a DTO names a key or a URL.
+ * O1 (p9-fix): a single PUT's URL names the STAGING key (`up/<key>`), signs its size and type and lives 15 minutes; the
+ * completion promotes the staged object to the file's key, so a late PUT never changes the file (the bucket: it can only
+ * rewrite `up/<key>`, with exactly the declared size, swept after the URL's life; the disk: refused); a part URL's size
+ * is signed and, after the completion, the upload is gone (NoSuchUpload).
  */
 import { ADMIN_DB as _adminDb } from '../portal/admin-db.js';
 import { openLearnWorld, setLearning, startLearnApp, type LearnApp } from './authoring-harness.js';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, type TestContext } from 'vitest';
 import { LRN_UPLOAD_LIMITS } from '@ecms/shared';
-import { LocalLearnStore, SpacesLearnStore, setLearnStoreForTests } from '../../src/core/storage/learn-store.js';
+import { LocalLearnStore, SpacesLearnStore, setLearnStoreForTests, verifyLocalToken } from '../../src/core/storage/learn-store.js';
 import { setLocalMediaRootsForTests } from '../../src/core/storage/object-store.js';
 import { LearningAuthoringModule } from '../../src/learning/authoring/learning-authoring.module.js';
 import { LearningMediaService } from '../../src/learning/media/media.service.js';
@@ -55,6 +60,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   if (!world.up) return;
+  await h?.app.get(LearningMediaService).runStagedSweepsForTests(); // the earlier tests' (O1)
   s3.fake.reset();
   s3.fake.now = () => Date.now();
   setLearnStoreForTests(bucket);
@@ -82,7 +88,12 @@ describe.skipIf(!world.up)('uploads: PDFs to the learning bucket', () => {
     const r = await pdfStart(body.length);
     expect(r.status).toBe(200);
     expect(r.body).toMatchObject({ mode: 'single', mediaId: expect.any(Number), headers: { 'content-type': 'application/pdf' } });
-    expect(new URL(r.body.url).searchParams.get('X-Amz-Expires')).toBe(String(LRN_UPLOAD_LIMITS.urlTtlSec));
+    // O1: 15 minutes, the size and the type signed, the staging key (never the file's own)
+    const url = new URL(r.body.url);
+    expect(url.searchParams.get('X-Amz-Expires')).toBe(String(LRN_UPLOAD_LIMITS.singlePutTtlSec));
+    expect(url.searchParams.get('X-Amz-SignedHeaders')).toBe('content-length;content-type;host');
+    expect(url.pathname).toMatch(new RegExp(`^/ecms-learn/up/doc/t${world.tenant.id}/${r.body.mediaId}/[0-9a-f-]{36}\\.pdf$`));
+    expect(Object.keys(r.body.headers)).toEqual(['content-type']);
     expect(await quota()).toMatchObject({ stored: 0, reserved: body.length });
     expect((await put(r.body.url, r.body.headers, body)).status).toBe(200);
     const done = await h!.call('POST', `/api/learning/uploads/${r.body.mediaId}/complete`, { token: as(world.users.teacher), body: { parts: [] } });
@@ -91,6 +102,8 @@ describe.skipIf(!world.up)('uploads: PDFs to the learning bucket', () => {
     expect(done.text).not.toMatch(FORBIDDEN_IN_DTO);
     expect(await quota()).toMatchObject({ stored: body.length, reserved: 0 });
     expect(s3.fake.calls.some((c) => c.op === 'get' && c.status === 206)).toBe(true);
+    // promoted: the file's own key holds it, private, and nothing is left under up/
+    expect(s3.fake.objectList().map((o) => [o.key.replace(/[0-9a-f-]{36}/, 'U'), o.acl])).toEqual([[`doc/t${world.tenant.id}/${r.body.mediaId}/U.pdf`, 'private']]);
     // the staff's link: a 5-minute presigned GET, inline, typed
     const link = await h!.call('GET', `/api/learning/media/${r.body.mediaId}/file`, { token: as(world.users.teacher) });
     expect(link.body).toMatchObject({ disposition: 'inline', url: expect.stringContaining('X-Amz-Expires=300') });
@@ -111,20 +124,28 @@ describe.skipIf(!world.up)('uploads: PDFs to the learning bucket', () => {
     expect(await start({ kind: 'pdf', name: 'x.pdf', bytes: 0, mime: 'application/pdf' })).toMatchObject({ status: 422, code: 'validation' });
   });
 
-  it('a BIGGER object than declared is deleted and the file failed (413); a SMALLER one is incomplete (the PUT is retried)', async (t) => {
+  it('a BIGGER or SMALLER PUT is refused by the bucket (the size is signed: 403); a bigger object all the same is deleted and the file failed (413)', async (t) => {
     need(t);
     const r = await pdfStart(1000);
-    await put(r.body.url, r.body.headers, pdfBytes(2000));
+    const bigger = await put(r.body.url, r.body.headers, pdfBytes(2000));
+    expect(bigger.status).toBe(403);
+    expect(await bigger.text()).toContain('SignatureDoesNotMatch');
+    expect((await put(r.body.url, { 'content-type': 'text/html' }, pdfBytes(1000))).status).toBe(403); // the type is signed too
+    expect(s3.fake.objects.size).toBe(0);
+    // a bucket that let it through anyway (defence in depth): the completion's HEAD of the promoted object decides
+    const staged = decodeURIComponent(new URL(r.body.url).pathname.replace('/ecms-learn/', ''));
+    const big = pdfBytes(2000);
+    s3.fake.objects.set(staged, { key: staged, acl: 'private', bytes: big, md5: createHash('md5').update(big).digest('hex'), contentType: 'application/pdf', cacheControl: null, lastModified: new Date() });
     expect(await h!.call('POST', `/api/learning/uploads/${r.body.mediaId}/complete`, { token: as(world.users.teacher), body: { parts: [] } }))
       .toMatchObject({ status: 413, code: 'learn_upload_too_large' });
     const [row] = (await world.db.execute(sql`select status, failure, reserved_bytes::int as reserved from lrn_media where id = ${r.body.mediaId}`)).rows as { status: string; failure: string; reserved: number }[];
     expect(row).toEqual({ status: 'failed', failure: 'too_large', reserved: 0 });
     expect(s3.fake.objects.size).toBe(0);
     const small = await pdfStart(1000);
-    await put(small.body.url, small.body.headers, pdfBytes(500));
+    expect((await put(small.body.url, small.body.headers, pdfBytes(500))).status).toBe(403);
     expect(await h!.call('POST', `/api/learning/uploads/${small.body.mediaId}/complete`, { token: as(world.users.teacher), body: { parts: [] } }))
       .toMatchObject({ status: 422, code: 'learn_upload_incomplete' });
-    await put(small.body.url, small.body.headers, pdfBytes(1000));
+    expect((await put(small.body.url, small.body.headers, pdfBytes(1000))).status).toBe(200);
     const again = await h!.call('POST', `/api/learning/uploads/${small.body.mediaId}/complete`, { token: as(world.users.teacher), body: { parts: [] } });
     expect(again.body?.status, again.text).toBe('ready');
     // nothing uploaded at all
@@ -142,6 +163,62 @@ describe.skipIf(!world.up)('uploads: PDFs to the learning bucket', () => {
       .toMatchObject({ status: 422, code: 'learn_file_invalid' });
     expect(s3.fake.objects.size).toBe(0);
     expect(await quota()).toMatchObject({ reserved: 0, stored: 0 });
+  });
+});
+
+describe.skipIf(!world.up)('O1 — a single PUT\'s URL after the completion (the learning bucket)', () => {
+  it('a late PUT never changes the file: it can only rewrite the staging key, with exactly the declared size; swept once the URL is dead; refused after 15 minutes', async (t) => {
+    need(t);
+    const body = pdfBytes(4000);
+    const r = await pdfStart(body.length);
+    expect((await put(r.body.url, r.body.headers, body)).status).toBe(200);
+    const complete = () => h!.call('POST', `/api/learning/uploads/${r.body.mediaId}/complete`, { token: as(world.users.teacher), body: { parts: [] } });
+    expect((await complete()).body.status).toBe('ready');
+    const staged = decodeURIComponent(new URL(r.body.url).pathname.replace('/ecms-learn/', ''));
+    const file = staged.replace(/^up\//, '');
+    expect(s3.fake.objects.has(staged)).toBe(false);
+    const checked = s3.fake.objects.get(file)!;
+    expect(checked.bytes).toEqual(body);
+    // S3 cannot revoke a presigned URL: another file of the same size is taken — into up/ only, never the file
+    const other = Buffer.alloc(body.length, 0x41);
+    expect((await put(r.body.url, r.body.headers, other)).status).toBe(200);
+    expect(s3.fake.objects.get(file)!.md5).toBe(checked.md5);
+    expect(s3.fake.objects.get(staged)!.bytes.length).toBe(body.length);
+    // a bigger (or smaller) one is refused: the size is signed
+    expect((await put(r.body.url, r.body.headers, pdfBytes(body.length * 4))).status).toBe(403);
+    expect((await put(r.body.url, r.body.headers, pdfBytes(body.length - 1))).status).toBe(403);
+    // the stray object is never promoted (the file is not uploading any more) and every link serves the checked file
+    expect(await complete()).toMatchObject({ status: 404, code: 'learn_item_not_found' });
+    const link = await h!.call('GET', `/api/learning/media/${r.body.mediaId}/file`, { token: as(world.users.teacher) });
+    expect(Buffer.from(await (await fetch(link.body.url)).arrayBuffer())).toEqual(body);
+    expect(await quota()).toMatchObject({ stored: body.length, reserved: 0 });
+    // once the URL is dead, the sweep deletes it (the bucket's lifecycle expires up/ after a day too)
+    expect(await h!.app.get(LearningMediaService).runStagedSweepsForTests()).toBe(1);
+    expect(s3.fake.objectList().map((o) => o.key)).toEqual([file]);
+    // past its 15 minutes the URL is refused at the bucket
+    s3.fake.now = () => Date.now() + (LRN_UPLOAD_LIMITS.singlePutTtlSec + 1) * 1000;
+    const dead = await put(r.body.url, r.body.headers, other);
+    expect(dead.status).toBe(403);
+    expect(await dead.text()).toContain('AccessDenied');
+    expect(s3.fake.objectList().map((o) => o.key)).toEqual([file]);
+  });
+
+  it('an abort deletes the staged object; a complete called again checks what was promoted (nothing staged)', async (t) => {
+    need(t);
+    const a = await pdfStart(2000);
+    expect((await put(a.body.url, a.body.headers, pdfBytes(2000))).status).toBe(200);
+    expect(s3.fake.objects.size).toBe(1);
+    expect((await h!.call('DELETE', `/api/learning/uploads/${a.body.mediaId}`, { token: as(world.users.teacher) })).status).toBe(204);
+    expect(s3.fake.objects.size).toBe(0);
+    // the staged object promoted, then the completion failed later (the sniff's GET: a 503 twice) → the browser completes again
+    const b = await pdfStart(2000);
+    expect((await put(b.body.url, b.body.headers, pdfBytes(2000))).status).toBe(200);
+    s3.fake.faults.push({ op: 'get', kind: 'http503', times: 2 });
+    const first = await h!.call('POST', `/api/learning/uploads/${b.body.mediaId}/complete`, { token: as(world.users.teacher), body: { parts: [] } });
+    expect(first.status).toBeGreaterThanOrEqual(500);
+    expect(s3.fake.objectList().map((o) => o.key.split('/')[0])).toEqual(['doc']);
+    const again = await h!.call('POST', `/api/learning/uploads/${b.body.mediaId}/complete`, { token: as(world.users.teacher), body: { parts: [] } });
+    expect(again.body?.status, again.text).toBe('ready');
   });
 });
 
@@ -223,7 +300,15 @@ describe.skipIf(!world.up)('uploads: video sources (P2 content) and multipart', 
       };
       const P = LRN_UPLOAD_LIMITS.partBytes;
       for (const n of [1, 2, 4]) expect((await fetch(urls.get(n)!, { method: 'PUT', body: part(n, P) })).status).toBe(200);
-      await fetch(urls.get(5)!, { method: 'PUT', body: part(5, 9) }); // one byte short
+      // O1: every part URL signs its planned size — the bucket refuses a part one byte short or one byte over
+      expect(new URL(urls.get(5)!).searchParams.get('X-Amz-SignedHeaders')).toBe('content-length;host');
+      expect((await fetch(urls.get(5)!, { method: 'PUT', body: part(5, 9) })).status).toBe(403);
+      expect((await fetch(urls.get(5)!, { method: 'PUT', body: part(5, 11) })).status).toBe(403);
+      expect((await fetch(more.body.parts[0].url, { method: 'PUT', body: part(4, P + 1) })).status).toBe(403);
+      // ListParts stays the truth (a bucket that took a wrong-size part all the same: put there by hand)
+      const uploadId = new URL(urls.get(5)!).searchParams.get('uploadId')!;
+      const short = part(5, 9);
+      s3.fake.uploads.get(uploadId)!.parts.set(5, { bytes: short, md5: createHash('md5').update(short).digest('hex') });
       const complete = (parts: { n: number; bytes: number }[]) => h!.call('POST', `/api/learning/uploads/${r.body.mediaId}/complete`, { token: as(world.users.teacher), body: { parts } });
       const declared = [{ n: 1, bytes: P }, { n: 2, bytes: P }, { n: 3, bytes: P }, { n: 4, bytes: P }, { n: 5, bytes: 10 }];
       expect(await complete(declared)).toMatchObject({ status: 422, code: 'learn_upload_incomplete', body: { details: { missing: [3], wrongSize: [5] } } });
@@ -237,6 +322,16 @@ describe.skipIf(!world.up)('uploads: video sources (P2 content) and multipart', 
       expect(s3.fake.objects.size).toBe(1);
       expect(s3.fake.uploads.size).toBe(0);
       expect(done.text).not.toMatch(FORBIDDEN_IN_DTO);
+      // O1: a part URL after the completion — the upload is gone (S3's NoSuchUpload): the completed object never changes
+      const [obj] = [...s3.fake.objects.values()];
+      const md5 = obj!.md5;
+      for (const n of [1, 5]) {
+        const late = await fetch(urls.get(n)!, { method: 'PUT', body: Buffer.alloc(n === 5 ? 10 : P, 0x41) });
+        expect(late.status, `part ${n}`).toBe(404);
+        expect(await late.text()).toContain('NoSuchUpload');
+      }
+      expect([...s3.fake.objects.values()].map((o) => o.md5)).toEqual([md5]);
+      expect(s3.fake.uploads.size).toBe(0);
     } finally {
       await setLearning(world, { listed: true, video: false });
     }
@@ -300,6 +395,69 @@ describe.skipIf(!world.up)('uploads: the disk store (LEARN_S3_* unset) and its l
     expect(Buffer.from(await got.arrayBuffer())).toEqual(body);
     expect((await fetch(h!.base + link.body.url, { method: 'PUT', headers: { 'content-type': 'application/pdf', 'x-test-host': 'a' }, body })).status).toBe(404);
     expect((await fetch(h!.base + link.body.url, { headers: { 'x-test-host': 'b' } })).status).toBe(404);
+  });
+});
+
+describe.skipIf(!world.up)('O1 — the disk store refuses a PUT that no upload in progress holds', () => {
+  it('a single PUT: staged until the completion; then the same token is refused (404) and the file is unchanged; after an abort and past the 24 h too', async (t) => {
+    need(t);
+    setLearnStoreForTests(local);
+    const body = pdfBytes(3000);
+    const r = await pdfStart(body.length);
+    const token = verifyLocalToken(r.body.url.split('/').at(-1)!)!;
+    expect(token).toMatchObject({ m: 'PUT', b: body.length, c: 'application/pdf' });
+    expect(token.k).toMatch(new RegExp(`^up/doc/t${world.tenant.id}/${r.body.mediaId}/`));
+    expect(token.e - Math.floor(Date.now() / 1000)).toBeLessThanOrEqual(LRN_UPLOAD_LIMITS.singlePutTtlSec);
+    expect((await put(r.body.url, r.body.headers, pdfBytes(3001))).status).toBe(413); // the cap, as before
+    expect((await put(r.body.url, r.body.headers, body)).status).toBe(200);
+    expect((await readFile(local.path(token.k))).equals(body)).toBe(true);
+    expect((await h!.call('POST', `/api/learning/uploads/${r.body.mediaId}/complete`, { token: as(world.users.teacher), body: { parts: [] } })).body.status).toBe('ready');
+    const file = token.k.slice('up/'.length);
+    expect(await local.head(token.k)).toBeNull();
+    expect((await readFile(local.path(file))).equals(body)).toBe(true);
+    const late = await put(r.body.url, r.body.headers, pdfBytes(3000).fill(0x41, 20));
+    expect(late.status).toBe(404);
+    expect(await late.json()).toMatchObject({ code: 'learn_not_found' });
+    expect(await local.head(token.k)).toBeNull();
+    expect((await readFile(local.path(file))).equals(body)).toBe(true);
+    // after an abort
+    const a = await pdfStart(1000);
+    expect((await h!.call('DELETE', `/api/learning/uploads/${a.body.mediaId}`, { token: as(world.users.teacher) })).status).toBe(204);
+    expect((await put(a.body.url, a.body.headers, pdfBytes(1000))).status).toBe(404);
+    // past the upload's 24 h
+    const e = await pdfStart(1000);
+    await world.db.execute(sql`update lrn_media set upload_expires_at = now() - interval '1 minute' where id = ${e.body.mediaId}`);
+    expect((await put(e.body.url, e.body.headers, pdfBytes(1000))).status).toBe(404);
+  });
+
+  it('multipart on disk: a part token carries its planned size (the cap); after the completion every part token is refused (404)', async (t) => {
+    need(t);
+    setLearnStoreForTests(local);
+    await setLearning(world, { listed: true, video: true });
+    try {
+      const P = LRN_UPLOAD_LIMITS.partBytes;
+      const size = 4 * P + 10;
+      const r = await start({ kind: 'video', name: 'محاضرة.mp4', bytes: size, mime: 'video/mp4' });
+      expect(r.body).toMatchObject({ mode: 'multipart', partCount: 5 });
+      const urls = new Map<number, string>(r.body.parts.map((p: { n: number; url: string }) => [p.n, p.url]));
+      expect(verifyLocalToken(urls.get(5)!.split('/').at(-1)!)).toMatchObject({ n: 5, b: 10 });
+      expect(verifyLocalToken(urls.get(1)!.split('/').at(-1)!)).toMatchObject({ n: 1, b: P });
+      expect((await put(urls.get(5)!, {}, Buffer.alloc(11, 5))).status).toBe(413);
+      for (let n = 1; n <= 5; n++) {
+        const b = Buffer.alloc(n === 5 ? 10 : P, n);
+        if (n === 1) b.write('\0\0\0\x20ftypisom', 0, 'latin1');
+        expect((await put(urls.get(n)!, {}, b)).status, `part ${n}`).toBe(200);
+      }
+      const parts = Array.from({ length: 5 }, (_, i) => ({ n: i + 1, bytes: i === 4 ? 10 : P }));
+      const done = await h!.call('POST', `/api/learning/uploads/${r.body.mediaId}/complete`, { token: as(world.users.teacher), body: { parts } });
+      expect(done.body?.status, done.text).toBe('uploaded');
+      for (const n of [1, 5]) expect((await put(urls.get(n)!, {}, Buffer.alloc(n === 5 ? 10 : P, 0x41))).status, `late part ${n}`).toBe(404);
+      const key = verifyLocalToken(urls.get(1)!.split('/').at(-1)!)!.k;
+      expect((await local.head(key))!.bytes).toBe(size);
+      expect((await local.getRange(key, 4, 4))!.toString('latin1')).toBe('ftyp');
+    } finally {
+      await setLearning(world, { listed: true, video: false });
+    }
   });
 });
 

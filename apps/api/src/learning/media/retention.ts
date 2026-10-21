@@ -6,7 +6,8 @@
  *     same picture uploaded again after a delete is the same files), then the row;
  *   - an upload still `uploading` more than LRN_FILES_RETENTION.abandonedDays (2) days after its start (its URLs died
  *     after 1 h, its reservation stopped counting at its 24 h expiry; the bucket's lifecycle aborts the multipart upload
- *     after 2 days too): the multipart upload aborted / the object deleted, then the row.
+ *     after 2 days too): the multipart upload aborted / the object and a single PUT's staged object (`up/<key>`, O1)
+ *     deleted, then the row.
  * Video sources of LIVE videos (keep_source_days) are L-V1's step (P2).
  * The shape is L-A1's LearningRetentionStep (learning/retention/retention.ts: `batch(conn, tenant, now, batchSize)` → how
  * many rows it handled, called until it answers fewer than batchSize, within the run's budget). Since the integration
@@ -17,7 +18,7 @@
  * transaction; a store failure leaves the row for the next day.
  */
 import { sql } from 'drizzle-orm';
-import { learnStore } from '../../core/storage/learn-store.js';
+import { learnStore, stagingKeyOf } from '../../core/storage/learn-store.js';
 import { publicMedia } from '../../core/storage/object-store.js';
 import type { TenantConn, TenantRecord } from '../../db/types.js';
 import { pgError } from '../../registry/write/pg-errors.js';
@@ -64,6 +65,7 @@ export async function purgeLearningFilesBatch(conn: TenantConn, tenant: Pick<Ten
     try {
       if (r.src_key && r.upload_id) await store.abortMultipart(r.src_key, r.upload_id);
       if (r.src_key) await store.delete(r.src_key);
+      if (r.src_key) await store.delete(stagingKeyOf(r.src_key));
     } catch (e) {
       console.warn(JSON.stringify({ level: 'warn', msg: 'learning upload not aborted', tenantId: tenant.id, mediaId: r.id, err: e instanceof Error ? e.message : String(e) }));
       continue;

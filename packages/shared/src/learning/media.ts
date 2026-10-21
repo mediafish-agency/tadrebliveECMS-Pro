@@ -7,6 +7,9 @@
  * Storage (the dedicated learning bucket, LEARN_S3_*; locally MEDIA_STORAGE=local keeps it on disk):
  *   src/t<tenantId>/<mediaId>/<uuid>            private   the uploaded video source (P2)
  *   doc/t<tenantId>/<mediaId>/<uuid>.pdf        private   PDFs (5-minute presigned GETs)
+ *   up/{src,doc}/t<tenantId>/…                  private   a single PUT's staging key (the browser's URL): copied to the
+ *                                                         file's own key at completion, then deleted (O1; the bucket's
+ *                                                         lifecycle expires `up/` after a day)
  *   lrn/v/<32 hex>/a<attempt>/<rendition>/…     public    encrypted segments (P2)
  *   t<id>/lrn/<aa>/<sha>-<w>.webp               public    images, in the MEDIA bucket through publicMedia() (§5.2)
  */
@@ -52,8 +55,13 @@ export const LRN_UPLOAD_LIMITS = {
   /** part URLs in the start answer; more with POST …/parts (count ≤ morePartsMax) */
   firstPartUrls: 20,
   morePartsMax: 50,
-  /** every presigned URL (PUT, part) lives this long */
+  /** a multipart upload's part URLs live this long (a part URL is dead once the upload completes: S3's NoSuchUpload) */
   urlTtlSec: 3600,
+  /**
+   * a single PUT's URL lives this long (O1, p9-fix): the browser PUTs at once after the start, and S3 (and the local
+   * route) checks the expiry when the request starts — 15 minutes cover a slow start and the clocks' skew, not an hour
+   */
+  singlePutTtlSec: 900,
   /** at most this many parts in flight in the browser */
   parallelParts: 3,
   /** open uploads (status uploading) per center */
