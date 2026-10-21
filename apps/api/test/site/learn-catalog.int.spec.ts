@@ -12,17 +12,21 @@
  *  3. THE BUDGET, trimmed in the contract's order: 60 courses (newest first, the rest in `more`), 120 outline lessons
  *     a course (`more` per unit), 2 previews of ≤ 8 KB, then the oldest courses until `learn` fits its share — never
  *     more than the rest of the payload leaves under 512 KB (the site's pages always win);
- *  4. the teacher's public name follows public-catalog.ts's rule (the visible profile's, else «أ. <name>»).
+ *  4. the teacher's public name follows public-catalog.ts's rule (the visible profile's, else «أ. <name>»);
+ *  5. item 20 (p9-fix): every trim of (3) is REPORTED (`trims`: CenterLearnTrim, for the publish's `learn_trimmed`
+ *     warnings) — the courses past the cap by name, each outline cut with its count, each preview past 2 or over 8 KB,
+ *     each course the bytes dropped — and reporting changes no byte of the catalog.
  */
 import '../cms/cms-test-env.js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { eq, sql } from 'drizzle-orm';
 import {
-  CENTER_SITE_LIMITS, DEFAULT_PLATFORM_SETTINGS, LEARN_CATALOG_LIMITS, forbiddenPublicKeys, type LrnDoc, type PublicLearnCatalog, type PublicLearnCourse,
+  CENTER_LEARN_TRIM_NAMED, CENTER_SITE_LIMITS, DEFAULT_PLATFORM_SETTINGS, LEARN_CATALOG_LIMITS, forbiddenPublicKeys, type CenterLearnTrim, type LrnDoc,
+  type PublicLearnCatalog, type PublicLearnCourse,
 } from '@ecms/shared';
 import { openSiteTestEnv, type Center } from '../center-site/fixtures.js';
 import { putSetting } from '../../src/commerce/settings/platform-settings.js';
-import { buildPublicLearn, fitLearn, learnBudget, learnWhitelistIssues, siteLearnOpen } from '../../src/cms/center/public-learn.js';
+import { buildPublicLearn, fitLearn, learnBudget, learnTrimIssues, learnWhitelistIssues, siteLearnOpen } from '../../src/cms/center/public-learn.js';
 import { buildSitePayload, rebuildSnapshotData, withLearn } from '../../src/cms/center/snapshot.js';
 import { siteSettings } from '../../src/db/tenant.schema.js';
 import { tenants } from '../../src/db/platform.schema.js';
@@ -244,7 +248,16 @@ describe.skipIf(!env.up)('the budget', () => {
       await q(sql`insert into lrn_lessons (course_id, unit_id, kind, title, body, free_preview, status, sort) values ${sql.join(values(a, 1, 2, true), sql`, `)}`);
       await q(sql`insert into lrn_lessons (course_id, unit_id, kind, title, body, free_preview, status, sort) values ${sql.join(values(a, 3, 98), sql`, `)}`);
       await q(sql`insert into lrn_lessons (course_id, unit_id, kind, title, body, free_preview, status, sort) values ${sql.join(values(b, 101, 30), sql`, `)}`);
-      const learn = (await buildPublicLearn(c.db))!;
+      const trims: CenterLearnTrim[] = [];
+      const learn = (await buildPublicLearn(c.db, LEARN_CATALOG_LIMITS.bytes, trims))!;
+      // item 20: reporting changes no byte; what was left out, in the builder's order
+      expect(JSON.stringify(await buildPublicLearn(c.db))).toBe(JSON.stringify(learn));
+      const named = { slug: 'big-outline', title: L('مقرر big-outline', 'Course big-outline') };
+      expect(trims).toEqual([
+        { reason: 'preview_bytes', course: named, lesson: L('معاينة كبيرة'), count: 1 },
+        { reason: 'lessons_cap', course: named, lesson: null, count: 11 },
+      ]);
+      expect(learnTrimIssues(trims)).toEqual(trims.map((t) => ({ sectionId: null, path: 'learn', lang: null, code: 'learn_trimmed', learn: t })));
       const x = learn.courses.find((y) => y.slug === 'big-outline')!;
       expect(x.lessonCount).toBe(131);
       expect(x.outline.map((u) => [u.lessons.length, u.more])).toEqual([[101, 0], [19, 11]]);
@@ -253,6 +266,11 @@ describe.skipIf(!env.up)('the budget', () => {
       expect(x.outline[0]!.lessons[0]).toEqual({ title: L('معاينة كبيرة'), kind: 'text', durationSec: null, preview: null });
       for (const p of x.previews) expect(Buffer.byteLength(JSON.stringify(p))).toBeLessThanOrEqual(LEARN_CATALOG_LIMITS.previewBytes);
       expect(learnWhitelistIssues(learn)).toEqual([]);
+      // a third free preview past the first two: previews_cap
+      await q(sql`insert into lrn_lessons (course_id, unit_id, kind, title, body, free_preview, status, sort) values (${big}, ${a}, 'text', ${json(L('معاينة ثالثة'))}, ${json(doc(para('ثالثة')))}, true, 'published', 3)`);
+      const more: CenterLearnTrim[] = [];
+      await buildPublicLearn(c.db, LEARN_CATALOG_LIMITS.bytes, more);
+      expect(more.filter((t) => t.reason === 'previews_cap')).toEqual([{ reason: 'previews_cap', course: named, lesson: L('معاينة ثالثة'), count: 1 }]);
     } finally {
       await q(sql`delete from lrn_courses where id = ${big}`);
     }
@@ -262,13 +280,25 @@ describe.skipIf(!env.up)('the budget', () => {
     const ids: number[] = [];
     try {
       for (let i = 0; i < 60; i++) ids.push(await course(`bulk-${i}`, { publishedAt: new Date(Date.parse('2026-08-01T00:00:00Z') + i * 3600_000).toISOString() }));
-      const learn = (await buildPublicLearn(c.db))!;
+      const trims: CenterLearnTrim[] = [];
+      const learn = (await buildPublicLearn(c.db, LEARN_CATALOG_LIMITS.bytes, trims))!;
       expect(learn.courses).toHaveLength(LEARN_CATALOG_LIMITS.courses);
       expect(learn.more).toBe(2);
+      // item 20: the two left out, by name, newest first (the order `more` counts them in)
+      expect(trims).toEqual([
+        { reason: 'courses_cap', course: { slug: 'bulk-1', title: L('مقرر bulk-1', 'Course bulk-1') }, lesson: null, count: 1 },
+        { reason: 'courses_cap', course: { slug: 'bulk-0', title: L('مقرر bulk-0', 'Course bulk-0') }, lesson: null, count: 1 },
+      ]);
       expect(learn.courses.slice(0, 2).map((x) => x.slug)).toEqual(['chem-online', 'math-online']);
       // the two oldest bulk courses are the ones left out
       expect(learn.courses.map((x) => x.slug)).not.toContain('bulk-0');
       expect(learn.courses.map((x) => x.slug)).not.toContain('bulk-1');
+      // past CENTER_LEARN_TRIM_NAMED of them, the rest is one entry with their count
+      for (let i = 60; i < 60 + CENTER_LEARN_TRIM_NAMED + 3; i++) ids.push(await course(`bulk-${i}`, { publishedAt: new Date(Date.parse('2026-07-01T00:00:00Z') + i * 60_000).toISOString() }));
+      const many: CenterLearnTrim[] = [];
+      expect((await buildPublicLearn(c.db, LEARN_CATALOG_LIMITS.bytes, many))!.more).toBe(2 + CENTER_LEARN_TRIM_NAMED + 3);
+      expect(many.filter((t) => t.course).length).toBe(CENTER_LEARN_TRIM_NAMED);
+      expect(many.at(-1)).toEqual({ reason: 'courses_cap', course: null, lesson: null, count: 5 });
     } finally {
       if (ids.length) await q(sql`delete from lrn_courses where id in ${sql`(${sql.join(ids.map((n) => sql`${n}`), sql`, `)})`}`);
     }
@@ -277,9 +307,17 @@ describe.skipIf(!env.up)('the budget', () => {
   it('bytes: the oldest courses go until `learn` fits its share; the share is what the rest of the payload leaves', async () => {
     const full = (await buildPublicLearn(c.db))!;
     const size = Buffer.byteLength(JSON.stringify(full));
-    const cut = (await buildPublicLearn(c.db, size - 1))!;
+    const trims: CenterLearnTrim[] = [];
+    const cut = (await buildPublicLearn(c.db, size - 1, trims))!;
     expect(cut.courses.map((x) => x.slug)).toEqual(['chem-online']);
     expect(cut.more).toBe(1);
+    expect(trims).toEqual([{ reason: 'bytes', course: { slug: 'math-online', title: L('مقرر math-online', 'Course math-online') }, lesson: null, count: 1 }]);
+    const none: CenterLearnTrim[] = [];
+    expect(await buildPublicLearn(c.db, 10, none)).toBeNull();
+    expect(none.map((t) => [t.reason, t.course?.slug])).toEqual([['bytes', 'chem-online'], ['bytes', 'math-online']]);
+    const fits: CenterLearnTrim[] = [];
+    await buildPublicLearn(c.db, LEARN_CATALOG_LIMITS.bytes, fits);
+    expect(fits).toEqual([]);
     // docMedia follows the courses kept (chem has no image)
     expect(cut.docMedia).toEqual({});
     expect(cut.math).toBe(false);

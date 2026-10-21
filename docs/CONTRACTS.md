@@ -6005,10 +6005,11 @@ Code HEAD 0f780ac (the docs commit after it changes no code). Ports 3422 / 4422 
    https://www.youtube-nocookie.com` and the console's does not.
 2. **Files:** either the learning bucket (`scripts/ops/learning-bucket.mjs`, then the `LEARN_S3_*` / `LEARN_CDN_BASE`
    keys in `api.env` + `ECMS_LEARN_S3_ORIGIN` / `ECMS_LEARN_CDN_ORIGIN` in `caddy.env`, OPS §15.2) — **or** the disk
-   (no keys: PDFs under the private media root's `learning/`), which `deploy/ecms-backup.sh` mirrors off-site since
-   learning-backup (`learning/current/` + `learning/changed/<day>/`, OPS §6.2): install it (OPS §6.1) before a teacher
-   uploads.
-   Before the bucket is used for real (R3), fix open item O1 (the presigned PUT's size).
+    (no keys: PDFs under the private media root's `learning/`), which `deploy/ecms-backup.sh` mirrors off-site since
+    learning-backup (`learning/current/` + `learning/changed/<day>/`, OPS §6.2): install it (OPS §6.1) before a teacher
+    uploads (installed on the VPS 2026-10-21).
+    Before the bucket is used for real (R3): open item O1 (the presigned PUT's size) is fixed in `p9-fix` — run
+    `scripts/ops/learning-bucket.mjs` on the bucket (its new size probe and the `up/` rule) before the keys go in.
 3. **List demo** in the console: Settings → «التعلّم» → «مركز ديمو» (protected video off).
 4. **The demo's owner** accepts «إشعار معالجة بيانات التعلّم» and turns «التعلّم» on (the database refuses `enabled`
    before the accepted notice); its learners accept «إشعار خصوصية التعلّم» at their first entry. The lawyer's review of
@@ -6017,7 +6018,9 @@ Code HEAD 0f780ac (the docs commit after it changes no code). Ports 3422 / 4422 
 
 #### Open items (after stage 2)
 1. **O1** (security, before R3): the single-PUT presigned URL's size (above). **O2**: IPv6 /64 per-address limit.
+   — both fixed in `p9-fix` («Phase 9 — fixes» below; R3 also re-runs `scripts/ops/learning-bucket.mjs`).
 2. **Item 20:** the publish check's learn budget (`learnBudget` / `fitLearn` exported) — a new issue kind + the builder's UI.
+   — done in `p9-fix` («Phase 9 — fixes» below).
 3. **R2 prerequisites:** `ECMS_LEARNING=on` via deploy-caddy; the bucket, or the backup extended to the disk-mode files;
    demo listed; the demo owner's processor notice; the lawyer's review of the addenda.
 4. **Flaky (not fixed here):** `billing-saas/faults/transport.int`, `money-flow-sink-cart` (fake Odoo under load),
@@ -6031,3 +6034,159 @@ Code HEAD 0f780ac (the docs commit after it changes no code). Ports 3422 / 4422 
    unreleased; the API always writes it).
 8. Design notes from the review (staff help): `answers_after_submit` with several attempts reveals right / wrong; a
    re-published closed quiz can be retaken by students who saw the full review.
+
+## Phase 9 — fixes (O1, O2, item 20) (`p9-fix`; from int a581ef0)
+
+The integration's three open items (stage 2 «Open»: O1 medium, O2 low; stage 1b item 20), on branch `p9-fix` (worktree
+`~/ecms-wt/s-p9fix`, ports API 3432, `ng serve` 4432, fake Odoo 3532, ecms-site 3632, door 4632; DBs
+`ecms_platform_p9f` + `ecms_t_p9f_{a4,a3,a1,authz,wa,ops}`, the door stack's `ecms_platform_p9f_e2e` and the specs'
+throw-away ones — all dropped at the end). No migration, no shared file of Phase 8 step 0 (`p8-0`) touched.
+
+### O1 — a single PUT's URL after the completion (d89257a)
+**The choice: copy on complete, not verify on read.** S3 has no way to revoke a presigned URL before it expires, so the
+only sound rule is that **no URL the browser holds ever names an object the API has checked**. Checking the ETag / size
+at every read would leave a window between the HEAD and the 5-minute GET (and a HEAD per learner link), and a swapped
+object would still be served until then. So:
+- **The size and type are signed.** `SpacesStore.presign(…, { signAll })` passes aws4fetch's `allHeaders` (its default
+  excludes content-length and content-type: that is what «aws4fetch cannot sign content-length» meant — it can, with
+  this flag). The learning store's `presignPut` signs `content-length;content-type;host` (+ x-amz-acl / cache-control
+  when given) whenever `bytes` is given; `presignPart(…, bytes)` signs `content-length;host`. **What Spaces honours:**
+  the server rebuilds the canonical request from the Content-Length it RECEIVED — Ceph RGW, under Spaces,
+  `rgw_auth_s3.cc get_v4_canonical_headers` maps the signed `content-length` to `CONTENT_LENGTH` (and a signed header the
+  request lacks — a chunked body — drops out of the canonical request, so the signature fails too); AWS S3 does the
+  same. Any other size is 403 SignatureDoesNotMatch, and it cannot silently pass: a server that ignored the header would
+  fail EVERY upload. DigitalOcean documents nothing either way, so `scripts/ops/learning-bucket.mjs` now **proves it on
+  the real bucket**: a presigned PUT with a signed Content-Length, a longer and a shorter body must be 403 and the exact
+  one 200, or the run fails (✗, exit 1) — run once more on a bucket set up before p9-fix (it also adds the `up/` rule).
+  The browser sends the body's own size (Content-Length is never a header to set: the answer's `headers` stay
+  `{content-type}`), so the web's `putWithProgress` is unchanged. The URLs stay path-style on `LEARN_S3_ENDPOINT`
+  (`uploads-s3.spec` unchanged).
+- **15 minutes.** `LRN_UPLOAD_LIMITS.singlePutTtlSec` = 900 (the browser PUTs at once after the start; S3 and the local
+  route check the expiry when the request STARTS, so a slow upload that started in time finishes; 15 minutes also cover
+  the clocks' skew). Part URLs keep `urlTtlSec` = 1 h (a multipart upload's later parts start late; P2).
+- **The staging key.** A single PUT's URL names `up/<key>` (`stagingKeyOf`; `up/` holds `src/` / `doc/` keys only,
+  `learnKeyTenant` reads through it). `complete` **promotes** it — `LearnObjectStore.promote(staged, key)`: on the bucket
+  CopyObject (`SpacesStore.copy`: `x-amz-copy-source`, metadata COPY, ACL private; a missing source is `false`, any other
+  error throws: 503 `media_storage_unavailable`) then a delete of `up/<key>`; on the disk a `rename` — and only then
+  HEADs (size = declared; a bigger object is still deleted and the file failed, 413) and sniffs `<key>`, which no URL
+  names. A `complete` called again finds nothing staged and checks what was promoted (a later failure is retryable).
+  **A late PUT** with the URL (until its 15 minutes) can only rewrite `up/<key>` — never the file — and only with exactly
+  the declared size; the file is no longer `uploading`, so it is never promoted; the API deletes `up/<key>` again once
+  the URL is dead (`STAGED_SWEEP_AFTER_MS` = 2 × 15 min after the start, a timer in the process, cleared on shutdown)
+  and the bucket's new lifecycle rule expires `up/` after 1 day (a restart in between). `fail` / `abort` / R44's
+  abandoned uploads delete `up/<key>` too.
+- **Multipart: S3 already guarantees it.** After CompleteMultipartUpload (or Abort) the upload id is gone: any UploadPart
+  with it is 404 NoSuchUpload, so a part URL cannot touch the completed object; and the completion names the ETags
+  ListParts returned, so a part swapped between the check and the completion fails it (InvalidPart) — nothing unchecked
+  is ever assembled. The part sizes are now signed as well (no part URL can park a bigger part — up to 5 GiB each —
+  in the bucket until the abort).
+- **The disk** keeps its caps (a PUT cut at the token's `b`: the declared size; a part token now carries its planned
+  size) and its local route now **refuses a PUT that no upload in progress holds**: the file the token writes (a
+  staging key stands for its `<key>`; a part's key is the file's) must be an `uploading` row of the host's center, not
+  past `upload_expires_at` — after the completion, an abort or the 24 h the answer is 404 `learn_not_found`, the file
+  untouched.
+- **fake S3** (additive): CopyObject (`x-amz-copy-source`, COPY / REPLACE, the request's ACL; NoSuchKey / NoSuchBucket;
+  fault op `copy`). Its presigned check always read every signed header from the request, so the signed size needed
+  nothing new.
+- Specs: `learning/uploads-s3.spec` «O1 — a sized presigned PUT…» (one byte more / less, a hundred times more, another
+  type, no type: 403; without `bytes` P2's worker PUTs sign their headers, content-type included), «…a sized part URL…»,
+  «…S3 semantics: a part URL after the completion is NoSuchUpload…; a part re-uploaded after ListParts fails the
+  completion», «…promote…» (bucket and disk), «…the staging keys…», the disk's part token after its completion;
+  `learning/uploads.int` (fake S3 + the disk route): the start's URL (`X-Amz-Expires` 900, the signed headers, `up/doc/…`)
+  and the promoted object (nothing left under `up/`); a bigger / smaller PUT refused by the bucket (403) and a bigger
+  object put there anyway still failed (413); the multipart gate (signed part sizes; ListParts still the truth, a
+  wrong-size part put in by hand), a part URL after the completion (NoSuchUpload, the object unchanged); «O1 — a single
+  PUT's URL after the completion» (a late PUT of the same size lands in `up/` only, the file and every link unchanged,
+  a bigger one 403, `complete` again 404, the sweep removes it, past 15 minutes 403 AccessDenied; an abort deletes the
+  staged object; a completion retried after a failed sniff); «O1 — the disk store refuses…» (the same token after the
+  completion 404 and the file unchanged, after an abort, past the 24 h; multipart part tokens with their sizes, refused
+  after the completion); `fakes/fake-s3.spec` CopyObject; `scripts/test/learning-bucket.spec` (the `up/` rule, `up/` in
+  the layout, the size probe verified as SigV4 by the fake's `verifyPresigned`, a stand-in that does not bind the size
+  fails the run). docs/OPS.md §15.2 (the `up/` prefix, the lifecycle, the probe).
+
+### O2 — the per-address limits and IPv6 (6ffe611)
+`limitAddress()` (an IPv4 address as it is, `::ffff:a.b.c.d` as that IPv4, an IPv6 one by its /64) existed for the
+center site's inquiries; it moved to `commerce/common/keys.ts` (re-exported by `cms/center/inquiries.service.ts`) with
+`limitIpHash()` = `ipHash(limitAddress(ip))`. **The portal's OTP limits share the code sign-in's helpers**
+(`portal/auth/limits.ts` `recordAttempt` writes every `portal_auth_attempts` row, `ipHashesSince` reads every window), so
+the change is made there once and applies **consistently** to all of them: the OTP checks (60 failed an hour per
+address), the phone lock on an address (Q2's per (phone, address)), the login links (30 an hour), the code + PIN sign-in
+(30 failed an hour) and the PIN change's failures. The portal's **code sends** are counted by the OTP service in
+`otp_challenges` with the raw `ipHash` (shared with signup / find-center / password reset, not touched): the portal's
+`requestCode` now hands it `limitAddress(ip)`, so 60 / hour, 10 / day and 3 / 15 min per (phone, address) count the /64
+for the portal only. And the in-memory first line (`auth/guards/throttler.guard.ts`, every route: login 10 / min, the
+code sign-in 20 / min, the PIN change 10 / min) keys by `host|limitAddress(ip)`. **IPv4 hashes exactly as before** (no
+stored row changes meaning; every existing portal spec seeds IPv4 rows with `ipHash`); IPv6 rows written before the
+deploy (full address) simply stop counting — every window is ≤ a day. A /64 is one subscriber (a home router's prefix,
+a phone's mobile session), the same sharing as one IPv4 address behind NAT. Not changed: signup / find-center /
+password-reset OTP sends (not the portal's), the device list's `ip_hash` (not a limit).
+Specs: `portal/auth/ipv6-limits.int` (8: the helper — spellings of one /64, IPv4 = ipHash, mapped IPv4 —; the rows'
+hash; 60 failed checks over a /64 lock all of it, another /64 not; the phone lock spread over five addresses of a /64;
+30 links; 60 code sends; IPv4 neighbours apart; the throttler's 10 requests a minute over a /64);
+`portal/code-sign-in.int` «O2…» (2: 30 failures spread over a /64 lock it even for the right PIN, another /64 signs in,
+IPv4 per address; a wrong current PIN on `me/pin` recorded for the /64).
+
+### Item 20 — the publish check reports the learn budget (f6da3a7)
+- **@ecms/shared** (`site/center-dto.ts`): `CenterPublishIssue.code` gains `learn_trimmed` with `learn:
+  CenterLearnTrim` — `{reason, course: {slug, title} | null, lesson: L | null, count}`, `CENTER_LEARN_TRIM_REASONS` in
+  the builder's order: `courses_cap` (past the newest 60; named up to `CENTER_LEARN_TRIM_NAMED` = 20, the rest one entry
+  with `course: null` and their count), `lessons_cap` (an outline past 120: the count left out), `previews_cap` (a free
+  preview past its course's first 2), `preview_bytes` (a free preview over 8 KB — the text body's `checkLrnDoc(…,
+  'preview')` too_large, or the preview's JSON), `bytes` (the oldest courses the payload share dropped; a course dropped
+  this way takes its own outline / preview trims with it). `CenterPublishResponse.warnings?: CenterPublishIssue[]`:
+  **a warning, never a refusal** — the publish goes ahead; the key is ABSENT when there is none.
+- **API:** `buildPublicLearn(conn, budget, trims?)` / `fitLearn(…, trims?)` push the trims into the caller's array
+  (reporting changes no byte of the catalog: the spec compares the JSON with and without); `learnTrimIssues()` makes
+  them issues (path `learn`). `buildSitePayload(…, now, learnTrims?)`; `CenterPagesService.rebuild()` collects them and
+  «نشر الموقع» (`publishSite`) and a page's publish (`publishPage`, which rebuilds the same snapshot) answer
+  `warnings`. The rollback and the data refresher report nothing (no publish check).
+- **Byte-identical while learning is off:** a closed «التعلّم» never reaches public-learn.ts (`learnFor` stops at
+  `siteLearnOpen`), so no trim exists and the answer has no `warnings` key — `site-off.int` unchanged and green.
+- **The builder** («الموقع الإلكتروني» → «نظرة عامة», `overview.page.ts` + `learn-trims.ts`): after «نشر الموقع» a
+  `notice warn` (`role="status"`, test id `website-learn-trimmed`, no TID change) lists, one line per reason, what was
+  left out — the names in «…» / “…”, the limit as «label: n» (ARABIC-STYLE rule 10) — until the next publish; the
+  success toast is unchanged. Texts `website.overview.learnTrimmed.*` (AR / EN): «تم نشر الموقع، ولم تتّسع صفحة
+  «التعلّم الإلكتروني» لكل المحتوى», «مقررات لم تظهر على الموقع (الحد الأقصى للمقررات المعروضة: {{max}}): {{names}}.
+  تبقى متاحة في البوابة.», «مقررات لم يتّسع لها الموقع مع صفحاته: …», «معاينات مجانية لم تظهر (الحد الأقصى لكل
+  مقرر: {{max}}): …», «معاينات مجانية لم تظهر لأن نصّها أطول من المسموح على الموقع: … اختصر نص الدرس أو اختر درسًا
+  آخر للمعاينة.», «يعرض فهرس المقرر على الموقع أول دروسه فقط (الحد الأقصى: {{max}}): «…» (دروس لم تظهر: n).», «هذه
+  تنبيهات فقط، ولا تمنع النشر.» The page editor's publish (the shared site editor) does not show them (its answer
+  type is the platform CMS's).
+- Specs: `site/learn-catalog.int` (the trims of each budget test: preview_bytes + lessons_cap, previews_cap, the two
+  courses past 60 by name then 20 named + one counted entry, bytes, none when it fits; reporting changes no byte);
+  `site/learn-publish-warnings.int` (3: closed → the four keys of before for the site's and the page's publish, no
+  `learn`; open → published AND warned, the snapshot as the warnings say, the page's publish the same; nothing left out
+  → no key); web `learn-trims.spec` (3: the lines in Arabic and English with the real texts), `website-i18n.spec` (the
+  new keys); e2e `website.spec` «A. «نشر الموقع» and the learn catalog» (the mock's additive `publishWarnings`: the
+  notice at 1440 and 390 px, no side scroll, 0 console errors, gone after a publish without warnings).
+
+### Gates (code HEAD of the fixes)
+- **Typechecks** clean: `@ecms/shared` build; `apps/api` (specs included); `apps/api/tsconfig.site.json`; `apps/web` app
+  (`ngc -p tsconfig.app.json --noEmit`) and site (`tsconfig.site.json`); `e2e`.
+- **Vitest, full** (`PLATFORM_DB=ecms_platform_p9f` migrated, `ECMS_{DOMAIN,IMPORT,ENGINE,AUTHZ,REMINDERS,OPS}_TEST_DB=p9f_*`,
+  `--maxWorkers=4`, CADDY_BIN, git safe.directory per process; load average ~15 from the other worktrees):
+  **548 files — 546 passed, 2 skipped; 5,714 tests — 5,691 passed, 23 skipped, 0 failed** (832 s). No load flake met
+  this time. Every learning spec (21 files), every portal spec (31), the site and center-site specs (37), the bucket
+  script's, `arabic-lint`, `no-odoo-strings` — in it, green.
+- **The OFF / guard specs, verbose:** `learning/gate.int` 9 / 9, `learning/site-off.int` 1 / 1, `portal/gate.int`
+  11 / 11, `auth/route-inventory` 22 / 22, `auth/route-surfaces` 10 / 10, `auth/access-decisions` 9 / 9,
+  `whatsapp/qa/zero-change.int` 3 / 3, `core/layout/menu.spec` 46 / 46 (2 skipped, as before). No route was added or
+  changed (the snapshots are untouched).
+- **e2e through the door** (center_site; API 3432, ecms-site 3632, fake Odoo 3532, door 4632; `E2E_PLATFORM_DB=ecms_platform_p9f_e2e`;
+  production web build): `center-site-builder` **2 / 2** (1440 and 390: «نشر الموقع» with learning closed),
+  `website` **9 / 9**, then the new item-20 test **1 / 1** on its own (its first run had screenshotted the confirm
+  dialog's fade-out: the screenshot now waits for it; screenshots `.tmp/qa/website-learn-trimmed-{1440,390}.png`). On `ng serve` 4432 (the stack's API, `E2E_CONSOLE_HOST=off`): `learning-staff`
+  **4 / 4** — its PDF lesson uploads through the browser on the disk store: the staging token, the promotion, the
+  link (O1 end to end).
+- **Production `ng build`:** initial **999.71 kB** raw / **244.66 kB** transfer (int: 999.71 / 244.64; the notice is
+  in the lazy website chunk).
+
+### Open / remaining
+1. **R3:** run `node scripts/ops/learning-bucket.mjs` on the real learning bucket before `LEARN_S3_*` go into
+   `api.env`: its size probe is the proof that Spaces binds a presigned PUT to its signed Content-Length (by Ceph RGW's
+   code it does; DigitalOcean documents nothing), and it adds the `up/` lifecycle rule. A ✗ on the probe = do not use
+   the bucket for uploads (the disk keeps working).
+2. The in-memory throttler now counts an IPv6 /64 as one client on every route (O2): a center whose staff share one
+   IPv6 /64 share the 300 / min and the login's 10 / min, exactly as staff behind one IPv4 NAT always did.
+3. Signup / find-center / password-reset OTP sends still count the full IPv6 address (the commerce OTP service's raw
+   `ipHash`; not the portal's) — the same /64 rule could be applied there with `limitAddress` at their callers if wanted.

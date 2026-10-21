@@ -2,6 +2,9 @@
  * L-A3 gate «fake-S3 multipart» — the store layer, no database: core/storage/spaces-store.ts' Phase 9 hunk (presign,
  * multipart, ListParts, ranged GET) against test/fakes/fake-s3.ts (SigV4 checked exactly as aws4fetch signs, now also in
  * the query string), and the disk store (core/storage/learn-store.ts LocalLearnStore + its HMAC'd local tokens).
+ * O1 (p9-fix): the signed size and type of a presigned PUT / UploadPart (the fake builds the canonical request from the
+ * headers it RECEIVED, as the bucket does), the staging keys, promote (CopyObject + delete; a rename on disk), and S3's
+ * guarantee that a part URL cannot touch a completed upload (NoSuchUpload; ListParts' ETags pin the completion).
  */
 import '../core/test-env.js';
 import { createHash } from 'node:crypto';
@@ -10,7 +13,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { LocalLearnStore, SpacesLearnStore, signLocalToken, verifyLocalToken } from '../../src/core/storage/learn-store.js';
+import {
+  LocalLearnStore, SpacesLearnStore, assertLearnKey, learnKeyTenant, signLocalToken, stagedTarget, stagingKeyOf, verifyLocalToken,
+} from '../../src/core/storage/learn-store.js';
 import { SpacesStore } from '../../src/core/storage/spaces-store.js';
 import { startFakeS3, type FakeS3Servers } from '../fakes/fake-s3.js';
 
@@ -153,6 +158,110 @@ describe('the learning bucket: a SpacesStore at the bucket root', () => {
     await store.abortMultipart(key, uploadId); // a missing upload is fine
   });
 
+  it('O1 — a sized presigned PUT signs content-length and content-type: the bucket takes exactly that size and type, nothing else', async () => {
+    const body = Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(991, 0x20)]);
+    const put = await store.presignPut('up/doc/t1/5/a.pdf', 900, { contentType: 'application/pdf', bytes: body.length });
+    const u = new URL(put.url);
+    expect(u.searchParams.get('X-Amz-SignedHeaders')).toBe('content-length;content-type;host');
+    expect(u.searchParams.get('X-Amz-Expires')).toBe('900');
+    expect(put.headers).toEqual({ 'content-type': 'application/pdf' }); // never content-length: the browser sends the body's size
+    for (const [what, init] of [
+      ['one byte more', { headers: put.headers, body: Buffer.concat([body, Buffer.from('x')]) }],
+      ['one byte less', { headers: put.headers, body: body.subarray(1) }],
+      ['a hundred times more', { headers: put.headers, body: Buffer.alloc(body.length * 100, 1) }],
+      ['another type', { headers: { 'content-type': 'text/html' }, body }],
+      ['no type', { headers: {}, body }],
+    ] as const) {
+      const res = await fetch(put.url, { method: 'PUT', ...init });
+      expect(res.status, what).toBe(403);
+      expect(await res.text(), what).toContain('SignatureDoesNotMatch');
+    }
+    expect(s3.fake.objects.size).toBe(0);
+    expect((await fetch(put.url, { method: 'PUT', headers: put.headers, body })).status).toBe(200);
+    expect(s3.fake.objects.get('up/doc/t1/5/a.pdf')).toMatchObject({ contentType: 'application/pdf', md5: md5(body) });
+    // without `bytes` (P2's worker PUTs) the size stays unsigned; the headers given are signed as before
+    const open = await store.presignPut('lrn/v/0123456789abcdef0123456789abcdef/a1/720p/init.mp4', 60, { contentType: 'video/mp4', acl: 'public-read', cacheControl: 'public, max-age=31536000, immutable' });
+    expect(new URL(open.url).searchParams.get('X-Amz-SignedHeaders')).toBe('cache-control;content-type;host;x-amz-acl');
+    expect((await fetch(open.url, { method: 'PUT', headers: open.headers, body: Buffer.alloc(77, 2) })).status).toBe(200);
+  });
+
+  it('O1 — a sized part URL signs content-length: a part of any other size is refused before it is stored', async () => {
+    s3.fake.minPartBytes = 1;
+    const key = 'src/t1/20/u';
+    const uploadId = await store.createMultipart(key, 'video/mp4');
+    const url = await store.presignPart(key, uploadId, 2, 3600, 300);
+    expect(new URL(url).searchParams.get('X-Amz-SignedHeaders')).toBe('content-length;host');
+    for (const size of [299, 301, 300 * 1024]) expect((await fetch(url, { method: 'PUT', body: Buffer.alloc(size, 2) })).status, String(size)).toBe(403);
+    expect(s3.fake.uploads.get(uploadId)!.parts.size).toBe(0);
+    expect((await fetch(url, { method: 'PUT', body: Buffer.alloc(300, 2) })).status).toBe(200);
+    expect(await store.listParts(key, uploadId)).toEqual([{ n: 2, bytes: 300, etag: md5(Buffer.alloc(300, 2)) }]);
+    await expect(store.presignPart(key, uploadId, 3, 60, -1)).rejects.toThrow(/bad part size/);
+  });
+
+  it('O1 — S3 semantics: a part URL after the completion is NoSuchUpload (the completed object never changes); a part re-uploaded after ListParts fails the completion (its ETag)', async () => {
+    s3.fake.minPartBytes = 1;
+    const key = 'src/t1/21/u';
+    const uploadId = await store.createMultipart(key, 'video/mp4');
+    const parts = [Buffer.alloc(100, 1), Buffer.alloc(50, 2)];
+    const urls = await Promise.all(parts.map((p, i) => store.presignPart(key, uploadId, i + 1, 3600, p.length)));
+    for (let i = 0; i < parts.length; i++) expect((await fetch(urls[i]!, { method: 'PUT', body: parts[i] })).status).toBe(200);
+    const listed = (await store.listParts(key, uploadId))!;
+    // between the check (ListParts) and the completion the browser swaps part 1 (same size, other bytes): the completion
+    // names the ETags it checked, so S3 refuses it (InvalidPart) — nothing unchecked is ever assembled
+    expect((await fetch(urls[0]!, { method: 'PUT', body: Buffer.alloc(100, 9) })).status).toBe(200);
+    await expect(store.completeMultipart(key, uploadId, listed)).rejects.toThrow(/InvalidPart/);
+    expect(s3.fake.objects.has(key)).toBe(false);
+    // the checked bytes again, then the completion
+    expect((await fetch(urls[0]!, { method: 'PUT', body: parts[0] })).status).toBe(200);
+    await store.completeMultipart(key, uploadId, listed);
+    const done = s3.fake.objects.get(key)!;
+    expect(done.bytes).toEqual(Buffer.concat(parts));
+    // every part URL is dead now: the upload is gone (an aborted one alike)
+    for (const [i, url] of urls.entries()) {
+      const late = await fetch(url, { method: 'PUT', body: Buffer.alloc(parts[i]!.length, 0x41) });
+      expect(late.status).toBe(404);
+      expect(await late.text()).toContain('NoSuchUpload');
+    }
+    expect(s3.fake.objects.get(key)!.md5).toBe(done.md5);
+    expect(s3.fake.objects.get(key)!.bytes).toEqual(Buffer.concat(parts));
+    expect(await store.listParts(key, uploadId)).toBeNull();
+    const aborted = await store.createMultipart('src/t1/22/u', 'video/mp4');
+    const partUrl = await store.presignPart('src/t1/22/u', aborted, 1, 3600, 10);
+    await store.abortMultipart('src/t1/22/u', aborted);
+    expect((await fetch(partUrl, { method: 'PUT', body: Buffer.alloc(10) })).status).toBe(404);
+    expect(s3.fake.objects.has('src/t1/22/u')).toBe(false);
+  });
+
+  it('O1 — promote: CopyObject to the file\'s key (private, the type kept), then the staged object deleted; nothing staged → false', async () => {
+    const body = Buffer.from('%PDF-1.7 staged');
+    const put = await store.presignPut('up/doc/t1/30/a.pdf', 900, { contentType: 'application/pdf', bytes: body.length });
+    expect((await fetch(put.url, { method: 'PUT', headers: put.headers, body })).status).toBe(200);
+    expect(await store.promote('up/doc/t1/30/a.pdf', 'doc/t1/30/a.pdf')).toBe(true);
+    expect(s3.fake.objectList()).toEqual([expect.objectContaining({ key: 'doc/t1/30/a.pdf', acl: 'private', contentType: 'application/pdf', md5: md5(body) })]);
+    const copy = s3.fake.calls.find((c) => c.op === 'copy')!;
+    expect(copy).toMatchObject({ method: 'PUT', key: 'doc/t1/30/a.pdf', status: 200, signed: true });
+    expect(copy.presigned).toBeUndefined();
+    expect(await store.head('doc/t1/30/a.pdf')).toMatchObject({ bytes: body.length, etag: md5(body) });
+    // again: nothing staged — the file stays as promoted
+    expect(await store.promote('up/doc/t1/30/a.pdf', 'doc/t1/30/a.pdf')).toBe(false);
+    expect(s3.fake.objectList().map((o) => o.key)).toEqual(['doc/t1/30/a.pdf']);
+    // a copy that S3 refuses for another reason throws (never taken for «nothing staged»)
+    await expect(raw.copy('up/doc/t1/30/x.pdf', 'doc/t1/30/x.pdf')).resolves.toBe('missing');
+    s3.fake.faults.push({ op: 'copy', kind: 'http500', times: 2 });
+    await expect(raw.copy('doc/t1/30/a.pdf', 'doc/t1/30/b.pdf')).rejects.toThrow(/spaces copy doc\/t1\/30\/b\.pdf: HTTP 500/);
+  });
+
+  it('O1 — the staging keys: up/<src|doc key> only, the same center', () => {
+    expect(stagingKeyOf('doc/t7/5/a.pdf')).toBe('up/doc/t7/5/a.pdf');
+    expect(stagingKeyOf('src/t7/6/u')).toBe('up/src/t7/6/u');
+    expect(stagedTarget('up/doc/t7/5/a.pdf')).toBe('doc/t7/5/a.pdf');
+    expect(stagedTarget('doc/t7/5/a.pdf')).toBeNull();
+    expect(learnKeyTenant('up/doc/t7/5/a.pdf')).toBe(7);
+    for (const bad of ['lrn/v/abc/a1/720p/init.mp4', 'up/doc/t7/5/a.pdf', 'files/x']) expect(() => stagingKeyOf(bad), bad).toThrow();
+    for (const bad of ['up/lrn/v/abc', 'up/x/t1/a', 'up/up/doc/t1/a', 'up/../doc/t1/a']) expect(() => assertLearnKey(bad), bad).toThrow();
+    expect(stagedTarget('up/lrn/v/x')).toBeNull();
+  });
+
   it('a multipart call that meets a 503 is retried once (idempotent ListParts)', async () => {
     const key = 'src/t1/12/u';
     const uploadId = await store.createMultipart(key, 'video/mp4');
@@ -215,5 +324,21 @@ describe('the disk store (LEARN_S3_* unset): files under the private root, HMAC\
     await local.completeMultipart(key, uploadId, listed!);
     expect((await local.getRange(key, 0, 1000))!).toEqual(Buffer.concat(parts));
     expect(await local.listParts(key, uploadId)).toBeNull();
+    // O1: a part token after the completion finds no upload (the local route also refuses it: no upload in progress)
+    const late = verifyLocalToken((await local.presignPart(key, uploadId, 1, 60, 300)).split('/').at(-1)!)!;
+    expect(late).toMatchObject({ b: 300, n: 1 });
+    expect(await local.writeFromStream(late, Readable.from([Buffer.alloc(300, 9)]), 300)).toBe('no_upload');
+    expect((await local.getRange(key, 0, 1000))!).toEqual(Buffer.concat(parts));
+  });
+
+  it('O1 — promote on disk: a rename of the staged file onto the file\'s path (replacing it); nothing staged → false', async () => {
+    const t = verifyLocalToken((await local.presignPut('up/doc/t3/9/z.pdf', 900, { contentType: 'application/pdf', bytes: 9 })).url.split('/').at(-1)!)!;
+    expect(t).toMatchObject({ t: 3, k: 'up/doc/t3/9/z.pdf', b: 9 });
+    expect(await local.writeFromStream(t, Readable.from([Buffer.from('%PDF-1234')]), 9)).toBe('ok');
+    expect(await local.promote('up/doc/t3/9/z.pdf', 'doc/t3/9/z.pdf')).toBe(true);
+    expect(await local.head('up/doc/t3/9/z.pdf')).toBeNull();
+    expect((await local.getRange('doc/t3/9/z.pdf', 0, 20))!.toString()).toBe('%PDF-1234');
+    expect(await local.promote('up/doc/t3/9/z.pdf', 'doc/t3/9/z.pdf')).toBe(false);
+    expect((await local.getRange('doc/t3/9/z.pdf', 0, 20))!.toString()).toBe('%PDF-1234');
   });
 });

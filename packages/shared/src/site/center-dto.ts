@@ -317,9 +317,40 @@ export interface CenterSitePublishRequest {
   rollback?: boolean;
 }
 
-/** A publish problem: the CMS's, plus a missing guardian consent and an over-size snapshot. */
+/**
+ * Phase 9 (item 20, p9-fix): why the public learn catalog (`/learn`, PublicLearnCatalog) left something out — the
+ * snapshot builder's trims, in its order (LEARN_CATALOG_LIMITS):
+ *   courses_cap    a public course past the newest 60 (not on the site; still in the portal)
+ *   lessons_cap    a course's outline past 120 lessons (the site shows the rest as a count: «و{{n}} درسًا آخر»)
+ *   previews_cap   a free preview past its course's first 2
+ *   preview_bytes  a free preview over 8 KB of JSON
+ *   bytes          one of the oldest courses that did not fit the catalog's share of the payload (still in the portal)
+ */
+export const CENTER_LEARN_TRIM_REASONS = ['courses_cap', 'lessons_cap', 'previews_cap', 'preview_bytes', 'bytes'] as const;
+export type CenterLearnTrimReason = (typeof CENTER_LEARN_TRIM_REASONS)[number];
+
+/** What one trim left out: a course (by its title), a preview (its lesson's title too), or a count of either. */
+export interface CenterLearnTrim {
+  reason: CenterLearnTrimReason;
+  /** the course's slug and title; null = public courses past the cap that are not named one by one (`count` of them) */
+  course: { slug: string; title: L } | null;
+  /** previews_cap / preview_bytes: the free preview's lesson */
+  lesson: L | null;
+  /** 1 for a named course or preview; lessons_cap: the lessons left out of the outline; an unnamed entry: its courses */
+  count: number;
+}
+
+/** Courses past the 60-course cap named one by one in a publish's warnings (the rest: one entry with their count). */
+export const CENTER_LEARN_TRIM_NAMED = 20;
+
+/**
+ * A publish problem: the CMS's, plus a missing guardian consent and an over-size snapshot — and (Phase 9, item 20) a
+ * WARNING that never refuses a publish: `learn_trimmed` (path `learn`, `learn` saying what and why; one per item).
+ */
 export interface CenterPublishIssue extends Omit<CmsPublishIssue, 'code'> {
-  code: CmsPublishIssue['code'] | 'consent_missing' | 'site_payload_too_large';
+  code: CmsPublishIssue['code'] | 'consent_missing' | 'site_payload_too_large' | 'learn_trimmed';
+  /** `learn_trimmed` only */
+  learn?: CenterLearnTrim;
 }
 
 export interface CenterPublishResponse {
@@ -330,6 +361,11 @@ export interface CenterPublishResponse {
   siteVersion: number;
   /** the snapshot's size (≤ CENTER_SITE_LIMITS.payloadMaxBytes) */
   payloadBytes: number;
+  /**
+   * Phase 9 (item 20): what the publish went ahead WITH — `learn_trimmed` issues, the public learn catalog's trims.
+   * ABSENT when there is none (every publish while «التعلّم» is closed: the answer of before, byte for byte).
+   */
+  warnings?: CenterPublishIssue[];
 }
 
 /** Why a center's site answers the 503 page: `suspended` (tenants.status ≠ active), `locked` (access billing_only). */

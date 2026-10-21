@@ -21,12 +21,18 @@
  * at most 2 previews a course each ≤ 8 KB of JSON; then the whole `learn` is measured and the oldest courses go until it
  * fits its share (≤ 160 KB, and never more than what the rest of the payload leaves under the 512 KB cap: the site's
  * own pages always win).
+ *
+ * Item 20 (p9-fix): the publish check REPORTS each trim — `trims` (an array the caller passes; the publish's) gets a
+ * CenterLearnTrim per course or preview left out (courses past the cap named up to CENTER_LEARN_TRIM_NAMED, the rest
+ * counted), per outline cut, per course the byte budget dropped; learnTrimIssues() makes them the publish's
+ * `learn_trimmed` WARNINGS (never a refusal). Reporting changes no byte of the catalog, and a closed «التعلّم» never
+ * reaches this file: the publish's answer is the one of before.
  */
 import { sql } from 'drizzle-orm';
 import { eq } from 'drizzle-orm';
 import {
-  LEARN_CATALOG_LIMITS, LRN_YOUTUBE_ID_RE, LrnDocSchema, cairoToday, checkLrnDoc, learningAvailableFor, lrnDocsMediaIds, portalAvailableFor,
-  type L, type LearningPlatformSetting, type LrnDoc, type LrnDocMedia, type PublicLearnCatalog, type PublicLearnCourse,
+  CENTER_LEARN_TRIM_NAMED, LEARN_CATALOG_LIMITS, LRN_YOUTUBE_ID_RE, LrnDocSchema, cairoToday, checkLrnDoc, learningAvailableFor, lrnDocsMediaIds, portalAvailableFor,
+  type CenterLearnTrim, type CenterPublishIssue, type L, type LearningPlatformSetting, type LrnDoc, type LrnDocMedia, type PublicLearnCatalog, type PublicLearnCourse,
 } from '@ecms/shared';
 import { accessModeOf } from '../../auth/subscription-access.js';
 import { getSetting } from '../../commerce/settings/platform-settings.js';
@@ -156,18 +162,37 @@ function mediaFor(courses: readonly PublicLearnCourse[], all: LrnDocMedia): LrnD
 
 /**
  * The catalog of the courses, cut to `budgetBytes`: the oldest courses go (counted in `more`) until it fits. null when
- * no course is left.
+ * no course is left. `trims` (item 20): each course dropped (newest first, as the catalog lists them) as a `bytes` trim.
  */
-export function fitLearn(courses: readonly PublicLearnCourse[], more: number, all: LrnDocMedia, budgetBytes: number): PublicLearnCatalog | null {
+export function fitLearn(courses: readonly PublicLearnCourse[], more: number, all: LrnDocMedia, budgetBytes: number, trims?: CenterLearnTrim[]): PublicLearnCatalog | null {
   const kept = [...courses];
   let left = more;
+  const dropped: PublicLearnCourse[] = [];
+  const report = () => {
+    if (!trims || !dropped.length) return;
+    // a course off the site entirely: its outline's and previews' trims say nothing more
+    const gone = new Set(dropped.map((c) => c.slug));
+    for (let i = trims.length - 1; i >= 0; i--) if (trims[i]!.reason !== 'courses_cap' && gone.has(trims[i]!.course?.slug ?? '')) trims.splice(i, 1);
+    for (const c of dropped.reverse()) trims.push({ reason: 'bytes', course: { slug: c.slug, title: c.title }, lesson: null, count: 1 });
+  };
   for (;;) {
-    if (!kept.length) return null;
+    if (!kept.length) {
+      report();
+      return null;
+    }
     const out: PublicLearnCatalog = { courses: kept, more: left, math: kept.some((c) => docsOf(c).some(hasMath)), docMedia: mediaFor(kept, all) };
-    if (bytesOf(out) <= budgetBytes) return out;
-    kept.pop();
+    if (bytesOf(out) <= budgetBytes) {
+      report();
+      return out;
+    }
+    dropped.push(kept.pop()!);
     left++;
   }
+}
+
+/** Item 20: the publish's `learn_trimmed` warnings, one per trim (path `learn`; never a refusal). */
+export function learnTrimIssues(trims: readonly CenterLearnTrim[]): CenterPublishIssue[] {
+  return trims.map((learn) => ({ sectionId: null, path: 'learn', lang: null, code: 'learn_trimmed', learn }));
 }
 
 /* ------------------------------------------------------------------ the catalog */
@@ -175,8 +200,10 @@ export function fitLearn(courses: readonly PublicLearnCourse[], more: number, al
 /**
  * Build the public learn catalog of the center behind `conn` (read only), or null when it has no public course. The
  * caller decides whether «التعلّم» is open (siteLearnOpen) and the share of the payload it may take (`budgetBytes`).
+ * `trims` (item 20, the publish's): what was left out and why, in the builder's order (CenterLearnTrim) — the catalog
+ * is the same with or without it (the names of the courses past the cap are read only when it is given).
  */
-export async function buildPublicLearn(conn: TenantConn, budgetBytes: number = LEARN_CATALOG_LIMITS.bytes): Promise<PublicLearnCatalog | null> {
+export async function buildPublicLearn(conn: TenantConn, budgetBytes: number = LEARN_CATALOG_LIMITS.bytes, trims?: CenterLearnTrim[]): Promise<PublicLearnCatalog | null> {
   const L = LEARN_CATALOG_LIMITS;
   const all = await rows<CourseRow>(conn, sql`
     select c.id, c.slug, c.title, c.summary, c.description, c.cover_media_id as cover, c.settings,
@@ -196,6 +223,15 @@ export async function buildPublicLearn(conn: TenantConn, budgetBytes: number = L
   if (!all.length) return null;
   const total = Number(((await rows<{ n: number }>(conn, sql`select count(*)::int as n from lrn_courses where status = 'published' and visibility = 'public'`))[0]?.n) ?? all.length);
   const list = all.slice(0, L.courses);
+  if (trims && total > list.length) {
+    // the public courses past the cap: the newest of them named, the rest counted (the oldest go first, as `more` says)
+    const past = await rows<{ slug: string; title: unknown }>(conn, sql`
+      select c.slug, c.title from lrn_courses c where c.status = 'published' and c.visibility = 'public'
+      order by c.published_at desc nulls last, c.id desc offset ${L.courses} limit ${CENTER_LEARN_TRIM_NAMED}`);
+    for (const p of past) trims.push({ reason: 'courses_cap', course: { slug: p.slug, title: asL(p.title, 200) }, lesson: null, count: 1 });
+    const unnamed = total - list.length - past.length;
+    if (unnamed > 0) trims.push({ reason: 'courses_cap', course: null, lesson: null, count: unnamed });
+  }
   const ids = list.map((c) => Number(c.id));
   const lessons = await rows<LessonRow>(conn, sql`
     select l.course_id as "courseId", u.id as "unitId", u.title as "unitTitle", l.id, l.kind, l.title, l.duration_sec as "durationSec",
@@ -211,6 +247,8 @@ export async function buildPublicLearn(conn: TenantConn, budgetBytes: number = L
     const previews: PublicLearnCourse['previews'] = [];
     let unitId: number | null = null;
     let shown = 0;
+    let cut = 0;
+    const named = { slug: c.slug, title: asL(c.title, 200) };
     for (const l of own) {
       if (unitId !== Number(l.unitId)) {
         unitId = Number(l.unitId);
@@ -219,25 +257,33 @@ export async function buildPublicLearn(conn: TenantConn, budgetBytes: number = L
       const unit = outline[outline.length - 1]!;
       if (shown >= L.lessonsPerCourse) {
         unit.more++;
+        cut++;
         continue;
       }
       shown++;
       let preview: number | null = null;
-      if (l.freePreview && previews.length < L.previewsPerCourse && releasedToday(l.unitRelease, l.release)) {
+      if (l.freePreview && releasedToday(l.unitRelease, l.release)) {
         const title = asL(l.title, 200);
         let p: PublicLearnCourse['previews'][number] | null = null;
+        // (item 20) a text body over the preview's 8 KB (checkLrnDoc's too_large) is a size trim, not a bad document
+        let tooLarge = false;
         if (l.kind === 'youtube' && l.youtubeId && LRN_YOUTUBE_ID_RE.test(l.youtubeId)) p = { kind: 'youtube', title, youtubeId: l.youtubeId };
-        else if (l.kind === 'text') {
-          const body = cleanDoc(l.body, 'preview');
-          if (body) p = { kind: 'text', title, body };
+        else if (l.kind === 'text' && l.body) {
+          const r = checkLrnDoc(l.body, 'preview');
+          if (r.ok) p = { kind: 'text', title, body: r.doc };
+          else tooLarge = r.issues.some((i) => i.code === 'too_large');
         }
-        if (p && bytesOf(p) <= L.previewBytes) {
+        // (item 20) a preview past the first 2 or over 8 KB is reported; the catalog is the one of before, byte for byte
+        if ((p || tooLarge) && previews.length >= L.previewsPerCourse) trims?.push({ reason: 'previews_cap', course: named, lesson: title, count: 1 });
+        else if (tooLarge || (p && bytesOf(p) > L.previewBytes)) trims?.push({ reason: 'preview_bytes', course: named, lesson: title, count: 1 });
+        else if (p) {
           preview = previews.length;
           previews.push(p);
         }
       }
       unit.lessons.push({ title: asL(l.title, 200), kind: l.kind, durationSec: l.durationSec === null ? null : Number(l.durationSec), preview });
     }
+    if (cut) trims?.push({ reason: 'lessons_cap', course: named, lesson: null, count: cut });
     const settings = (c.settings && typeof c.settings === 'object' ? c.settings : {}) as { priceText?: unknown };
     const price = settings.priceText ? asL(settings.priceText, 120) : null;
     return {
@@ -260,7 +306,7 @@ export async function buildPublicLearn(conn: TenantConn, budgetBytes: number = L
   // the images shown: the descriptions', the text previews' and the covers — live ones only (a dead cover goes)
   const media = await docMediaFor(conn, [...courses.flatMap(docsOf), ...courses.flatMap((c) => (c.coverMediaId ? [coverDoc(c.coverMediaId)] : []))]);
   for (const c of courses) if (c.coverMediaId && !media[c.coverMediaId]) c.coverMediaId = null;
-  return fitLearn(courses, Math.max(0, total - courses.length), media, budgetBytes);
+  return fitLearn(courses, Math.max(0, total - courses.length), media, budgetBytes, trims);
 }
 
 /** A one-image document, so the cover goes through the same live-image query as the documents' images. */

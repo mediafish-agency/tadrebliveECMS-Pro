@@ -21,7 +21,7 @@ import {
 } from '@ecms/shared';
 import { sql } from 'drizzle-orm';
 import { RefreshTokens, hashToken, isStaleFamily, newFamilyId, type IssuedToken, type SessionMeta } from '../../auth/refresh-tokens.js';
-import { phoneHash, sameHex } from '../../commerce/common/keys.js';
+import { limitAddress, phoneHash, sameHex } from '../../commerce/common/keys.js';
 import { saasError } from '../../commerce/common/messages.js';
 import { OtpService } from '../../commerce/otp/otp.service.js';
 import { getSetting } from '../../commerce/settings/platform-settings.js';
@@ -83,7 +83,8 @@ export class PortalAuthService {
     // Phase 9 (L-A2): a phone that only STUDIES (a student's own number while allow_students is off) gets its code too
     const [reach, otpSettings] = await Promise.all([this.reach(conn, { phoneE164: b.phone }, settings), getSetting('otp')]);
     const input = {
-      purpose: 'portal_login' as const, phoneE164: b.phone, lang: b.lang ?? ctx().lang, ip, tenantId: tenant.id, budgetCap: settings.dailyOtpCap,
+      // O2: the OTP service counts this address per hour / day / phone: an IPv6 client by its /64, like limits.ts
+      purpose: 'portal_login' as const, phoneE164: b.phone, lang: b.lang ?? ctx().lang, ip: limitAddress(ip), tenantId: tenant.id, budgetCap: settings.dailyOtpCap,
       prefer: portalOtpPrefer(settings, otpSettings), deliver: reach.follow.length + reach.study.length > 0, background: true,
     };
     let sent: Awaited<ReturnType<OtpService['issue']>>;

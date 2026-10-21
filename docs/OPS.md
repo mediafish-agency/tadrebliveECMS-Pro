@@ -1660,6 +1660,7 @@ the API refuses `LEARN_S3_BUCKET = MEDIA_S3_BUCKET` at boot. In the droplet's re
 |---|---|---|---|
 | `src/t<id>/<mediaId>/<uuid>` | private | uploaded video sources (P2) | presigned GET (the worker, 3 h) |
 | `doc/t<id>/<mediaId>/<uuid>.pdf` | private | lesson PDFs (P1) | presigned GET (learners and staff, 5 min), opened as a page of its own |
+| `up/{src,doc}/t<id>/…` | private | a single upload's staging key (the browser's 15-minute PUT URL; the size and type signed): copied to its `src/` / `doc/` key at completion, then deleted — a late PUT can only leave a stray object here (O1) | nobody (lifecycle: expired after 1 day) |
 | `lrn/v/<32 hex>/a<n>/<rendition>/…` | public-read, immutable | encrypted segments and posters (P2) | the learning CDN |
 | (media bucket) `t<id>/lrn/<aa>/<sha>-<w>.webp` | public-read | lesson and question images | the media CDN (`publicMedia()`, §12.4), `/files/t<id>/lrn/…` locally |
 
@@ -1673,15 +1674,18 @@ the secret (hidden); `--from-stdin` reads the same five answers, one per line, f
 nothing is written to a file: the answers become signed requests to the bucket only. Each step is idempotent (run it
 again at any time):
 1. refuses a bucket that is not there or that the key cannot reach, and **a bucket holding anything outside the learning
-   layout** (`src/`, `doc/`, `lrn/`, `ops-probe/`) — the media's or the backups', whatever its name; nothing changed;
+   layout** (`src/`, `doc/`, `lrn/`, `up/`, `ops-probe/`) — the media's or the backups', whatever its name; nothing changed;
 2. the bucket's ACL private (no anonymous listing);
 3. CORS: `AllowedOrigin *` for GET, HEAD and PUT, `AllowedHeader *`, `ExposeHeader ETag`, `MaxAgeSeconds 3000` — safe
    because every write needs a presigned signature, every public object is an encrypted, unguessable segment, and no
    cookie rides along; a constant `*` keeps the CDN's cached CORS answers right;
-4. lifecycle: incomplete multipart uploads aborted after 2 days;
+4. lifecycle: incomplete multipart uploads aborted after 2 days; the staging prefix `up/` expired after 1 day (O1);
 5. the probes (all must pass, else ✗ lines and exit 1): a public object through the CDN (fails while the CDN is off), a
    private one refused by the CDN and anonymously, anonymous listing refused, a browser's CORS preflight for a PUT
-   answered, the settings read back; the probe objects deleted;
+   answered, the settings read back, and **a presigned PUT bound to its signed Content-Length** (a longer and a shorter
+   body refused with 403, the exact one taken — every upload URL the API signs relies on it: docs/CONTRACTS.md «Phase 9
+   — fixes», O1); the probe objects deleted. A bucket set up before p9-fix needs the script run once more (the `up/`
+   rule and the size probe) before the API gets its keys;
 6. prints the values for `api.env` (`LEARN_S3_ENDPOINT=https://<region>.digitaloceanspaces.com`, `_REGION`, `_BUCKET`,
    `LEARN_CDN_BASE=https://<cdn host>`; `LEARN_S3_KEY` / `_SECRET` are the ones just typed — enter them with `sudoedit
    /etc/ecms/api.env` on the VPS, never into a chat or a file of the repository) and for `caddy.env`.

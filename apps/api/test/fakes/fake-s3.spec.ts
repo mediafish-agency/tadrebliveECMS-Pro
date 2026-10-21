@@ -3,7 +3,7 @@
  * the media CLIs trust it, so it is pinned here — SigV4 checked (a wrong secret / key / clock refused), public-read vs
  * private on the S3 port and on the CDN port, Content-MD5, the ETag = MD5, listing (signed only, paged), delete, an
  * unknown bucket, keys with characters to encode, and the failure controls (500 / 503 / a dropped answer after the PUT
- * reached the bucket).
+ * reached the bucket); CopyObject (O1, p9-fix).
  */
 import { createHash } from 'node:crypto';
 import { AwsClient } from 'aws4fetch';
@@ -84,6 +84,24 @@ describe('the fake Spaces (S3 port) and its CDN', () => {
     expect((await aws.fetch(url('files/t1/a.webp'))).status).toBe(404);
     expect((await fetch(`${s.cdnBase}/files/t1/a.webp`)).status).toBe(404);
     expect((await aws.fetch(`${s.endpoint}/another-bucket/x`)).status).toBe(404);
+  });
+
+  it('O1 (p9-fix): CopyObject — the source\'s bytes and type (REPLACE: the request\'s), the request\'s ACL; a missing source / another bucket 404; anonymous refused', async () => {
+    expect((await put('doc/t1/1/a b.pdf', '%PDF-x', { 'content-type': 'application/pdf', 'x-amz-acl': 'public-read' })).status).toBe(200);
+    const copy = (key: string, source: string, h: Record<string, string> = {}) => aws.fetch(url(key), { method: 'PUT', headers: { 'x-amz-copy-source': source, ...h } });
+    const r = await copy('doc/t1/1/b.pdf', `/${env.bucket}/doc/t1/1/a%20b.pdf`);
+    expect(r.status).toBe(200);
+    expect(await r.text()).toMatch(/<CopyObjectResult><LastModified>[^<]+<\/LastModified><ETag>&quot;[0-9a-f]{32}&quot;<\/ETag><\/CopyObjectResult>/);
+    const objects = await control<{ key: string; acl: string; contentType: string; md5: string }[]>('/__objects?prefix=doc/');
+    expect(objects.map((o) => [o.key, o.acl, o.contentType])).toEqual([['doc/t1/1/a b.pdf', 'public-read', 'application/pdf'], ['doc/t1/1/b.pdf', 'private', 'application/pdf']]);
+    expect(objects[1]!.md5).toBe(objects[0]!.md5);
+    expect((await copy('doc/t1/1/c.pdf', `${env.bucket}/doc/t1/1/b.pdf`, { 'x-amz-metadata-directive': 'REPLACE', 'content-type': 'text/plain' })).status).toBe(200);
+    expect((await control<{ key: string; contentType: string }[]>('/__objects?prefix=doc/t1/1/c')).map((o) => o.contentType)).toEqual(['text/plain']);
+    const missing = await copy('doc/t1/1/d.pdf', `/${env.bucket}/doc/t1/1/nope.pdf`);
+    expect([missing.status, await missing.text()]).toEqual([404, expect.stringContaining('<Code>NoSuchKey</Code>')]);
+    expect((await copy('doc/t1/1/d.pdf', '/other-bucket/doc/t1/1/b.pdf')).status).toBe(404);
+    expect((await fetch(url('doc/t1/1/e.pdf'), { method: 'PUT', headers: { 'x-amz-copy-source': `/${env.bucket}/doc/t1/1/b.pdf` } })).status).toBe(403);
+    expect((await control<{ op: string }[]>('/__calls')).filter((c) => c.op === 'copy').length).toBe(5);
   });
 
   it('signs and serves keys with characters to encode (spaces, Arabic, parentheses)', async () => {

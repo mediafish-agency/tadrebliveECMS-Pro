@@ -53,6 +53,8 @@ export interface MockSite {
   prefills: Map<number, unknown>;
   /** availability of the site to visitors (a suspended / locked center) */
   availability: { available: boolean; reason: 'suspended' | 'locked' | null };
+  /** Phase 9 item 20 (p9-fix): the `warnings` the next site publishes answer (absent / [] = none: the answer of before) */
+  publishWarnings?: CenterPublishIssue[];
 }
 
 export interface MockSeed {
@@ -233,7 +235,10 @@ async function handle(route: Route, site: MockSite): Promise<void> {
     site.status.publishedAt = now();
     site.status.dataRefreshedAt = now();
     site.status.payloadBytes = 4096;
-    return json(200, { versionNo: 0, publishedAt: site.status.publishedAt, siteVersion: site.status.siteVersion, payloadBytes: 4096 });
+    return json(200, {
+      versionNo: 0, publishedAt: site.status.publishedAt, siteVersion: site.status.siteVersion, payloadBytes: 4096,
+      ...(site.publishWarnings?.length ? { warnings: site.publishWarnings } : {}),
+    });
   }
   if (p === '/starter' && method === 'POST') {
     const b = body();

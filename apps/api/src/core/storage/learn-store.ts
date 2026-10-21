@@ -17,6 +17,19 @@
  *     the method, the center of the host (`t`) and that the key is that center's; a PUT is cut at `b` bytes. Multipart
  *     on disk: parts under `<root>/.mpu/<uploadId>/<n>`, ListParts reads them, completion concatenates in order.
  * Nothing here is ever logged with a URL (a presigned URL is a credential for its life).
+ *
+ * O1 (p9-fix; docs/CONTRACTS.md «Phase 9 — fixes»): a presigned URL cannot be revoked before it expires, so no URL the
+ * browser holds may name an object the API has checked:
+ *   - a single PUT goes to the file's STAGING key `up/<key>` (stagingKeyOf), its Content-Length and Content-Type signed
+ *     (the bucket refuses any other size: spaces-store.ts `signAll`; the disk cuts at the token's byte cap), for
+ *     LRN_UPLOAD_LIMITS.singlePutTtlSec; the completion PROMOTES it — CopyObject to `<key>` then a delete of `up/<key>`
+ *     on the bucket, a rename on the disk — and checks the promoted object. A late PUT with the same URL can only write
+ *     `up/<key>` again: the bucket's copy of the file never changes, the stray object is exactly the declared size,
+ *     deleted after the URL's life (media.service.ts) and by the bucket's lifecycle (`up/`: 1 day); the disk's route
+ *     refuses it outright (no upload in progress holds that key);
+ *   - multipart: the parts' sizes are signed too, and a part URL after CompleteMultipartUpload (or Abort) is S3's 404
+ *     NoSuchUpload — it can never touch the completed object (ListParts' ETags pin the completion: a part re-uploaded
+ *     after the check fails it with InvalidPart).
  */
 import { createHash, createHmac, hkdfSync, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
@@ -43,8 +56,8 @@ export interface LearnObjectStore extends LearningStore {
   readonly kind: LearnStoreKind;
   /** CreateMultipartUpload → the upload id */
   createMultipart(key: string, contentType: string): Promise<string>;
-  /** a short-lived URL for part `n` of an upload */
-  presignPart(key: string, uploadId: string, n: number, ttlSec: number): Promise<string>;
+  /** a short-lived URL for part `n` of an upload; `bytes`: the part's exact size (signed on the bucket, the cap on disk) */
+  presignPart(key: string, uploadId: string, n: number, ttlSec: number, bytes?: number): Promise<string>;
   /** the uploaded parts in order (the truth at completion); null = no such upload */
   listParts(key: string, uploadId: string): Promise<LearnPart[] | null>;
   completeMultipart(key: string, uploadId: string, parts: readonly LearnPart[]): Promise<void>;
@@ -52,20 +65,40 @@ export interface LearnObjectStore extends LearningStore {
   abortMultipart(key: string, uploadId: string): Promise<void>;
   /** `length` bytes from `start`; null = no object */
   getRange(key: string, start: number, length: number): Promise<Buffer | null>;
+  /**
+   * O1: the staged object `staged` becomes `key` (the bucket: CopyObject, then the staged object deleted; the disk: a
+   * rename), replacing `key`. false = nothing staged (never uploaded, or promoted already).
+   */
+  promote(staged: string, key: string): Promise<boolean>;
 }
 
-/** The learning bucket's top-level folders (a key outside them is refused). */
-const LEARN_KEY_RE = /^(?:src|doc|lrn)\/[A-Za-z0-9_.\-/]{1,400}$/;
+/** The learning bucket's top-level folders (a key outside them is refused); `up/` holds only staged src / doc files. */
+const LEARN_KEY_RE = /^(?:(?:up\/)?(?:src|doc)|lrn)\/[A-Za-z0-9_.\-/]{1,400}$/;
 
 export function assertLearnKey(key: string): void {
   assertObjectKey(key);
   if (!LEARN_KEY_RE.test(key)) throw new Error('learning store: bad key');
 }
 
-/** The center a `src/t<id>/…` / `doc/t<id>/…` key belongs to (null for other keys). */
+/** The center a `src/t<id>/…` / `doc/t<id>/…` key (or its staging key `up/…`) belongs to (null for other keys). */
 export function learnKeyTenant(key: string): number | null {
-  const m = /^(?:src|doc)\/t([1-9][0-9]{0,9})\//.exec(key);
+  const m = /^(?:up\/)?(?:src|doc)\/t([1-9][0-9]{0,9})\//.exec(key);
   return m ? Number(m[1]) : null;
+}
+
+/** O1: the staging prefix of single PUTs (the bucket's lifecycle expires it after a day: scripts/ops/learning-bucket.mjs). */
+export const LEARN_STAGING_PREFIX = 'up/';
+
+/** O1: the key a single PUT's URL names for the file `key` (`src/…` / `doc/…`): `up/<key>`. */
+export function stagingKeyOf(key: string): string {
+  assertLearnKey(key);
+  if (key.startsWith(LEARN_STAGING_PREFIX) || learnKeyTenant(key) === null) throw new Error('learning store: no staging key for this key');
+  return LEARN_STAGING_PREFIX + key;
+}
+
+/** O1: the file a staging key stands for (`up/<key>` → `<key>`), or null for any other key. */
+export function stagedTarget(key: string): string | null {
+  return key.startsWith(LEARN_STAGING_PREFIX) && learnKeyTenant(key) !== null ? key.slice(LEARN_STAGING_PREFIX.length) : null;
 }
 
 /* ------------------------------------------------------------------ the bucket */
@@ -93,14 +126,21 @@ export class SpacesLearnStore implements LearnObjectStore {
     return (await this.s.presign('GET', key, ttlSec, { query })).url;
   }
 
+  /**
+   * Every header the uploader sends is signed (O1): content-type, x-amz-acl / cache-control when given — and, with
+   * `bytes`, the Content-Length (the browser sends the body's size; any other size is 403 at the bucket). The answer's
+   * headers are the ones to SET (never content-length: the browser computes it).
+   */
   async presignPut(key: string, ttlSec: number, opts: { contentType: string; bytes?: number; acl?: 'private' | 'public-read'; cacheControl?: string }): Promise<{ url: string; headers: Record<string, string> }> {
     assertLearnKey(key);
-    const headers: Record<string, string> = {};
-    // signed: the uploader must send them exactly; private is the bucket's default ACL (no header to send)
+    // private is the bucket's default ACL (no header to send)
+    const headers: Record<string, string> = { 'content-type': opts.contentType };
     if (opts.acl === 'public-read') headers['x-amz-acl'] = 'public-read';
     if (opts.cacheControl) headers['cache-control'] = opts.cacheControl;
-    const signed = await this.s.presign('PUT', key, ttlSec, { headers });
-    return { url: signed.url, headers: { ...headers, 'content-type': opts.contentType } };
+    if (opts.bytes !== undefined && (!Number.isSafeInteger(opts.bytes) || opts.bytes < 0)) throw new Error('learning store: bad size');
+    const sized = opts.bytes === undefined ? headers : { ...headers, 'content-length': String(opts.bytes) };
+    const signed = await this.s.presign('PUT', key, ttlSec, { headers: sized, signAll: true });
+    return { url: signed.url, headers };
   }
 
   async head(key: string): Promise<{ bytes: number; etag: string | null; contentType: string | null } | null> {
@@ -119,9 +159,17 @@ export class SpacesLearnStore implements LearnObjectStore {
     return this.s.createMultipart(key, { contentType, acl: 'private' });
   }
 
-  presignPart(key: string, uploadId: string, n: number, ttlSec: number): Promise<string> {
+  presignPart(key: string, uploadId: string, n: number, ttlSec: number, bytes?: number): Promise<string> {
     assertLearnKey(key);
-    return this.s.presignPart(key, uploadId, n, ttlSec);
+    return this.s.presignPart(key, uploadId, n, ttlSec, bytes);
+  }
+
+  async promote(staged: string, key: string): Promise<boolean> {
+    assertLearnKey(staged);
+    assertLearnKey(key);
+    if ((await this.s.copy(staged, key, { acl: 'private' })) === 'missing') return false;
+    await this.s.delete([staged]);
+    return true;
   }
 
   listParts(key: string, uploadId: string): Promise<LearnPart[] | null> {
@@ -277,10 +325,24 @@ export class LocalLearnStore implements LearnObjectStore {
     return uploadId;
   }
 
-  async presignPart(key: string, uploadId: string, n: number, ttlSec: number): Promise<string> {
+  async presignPart(key: string, uploadId: string, n: number, ttlSec: number, bytes?: number): Promise<string> {
     assertLearnKey(key);
     this.partPath(uploadId, n);
-    return this.url({ k: key, m: 'PUT', u: uploadId, n }, ttlSec);
+    return this.url({ k: key, m: 'PUT', u: uploadId, n, ...(bytes !== undefined ? { b: bytes } : {}) }, ttlSec);
+  }
+
+  /** O1: a rename (atomic on one file system) of the staged file onto the file's own path; false = nothing staged. */
+  async promote(staged: string, key: string): Promise<boolean> {
+    const from = this.path(staged);
+    const to = this.path(key);
+    await mkdir(dirname(to), { recursive: true, mode: 0o700 });
+    try {
+      await rename(from, to);
+      return true;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return false;
+      throw e;
+    }
   }
 
   private async uploadKey(uploadId: string): Promise<string | null> {

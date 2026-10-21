@@ -17,7 +17,7 @@
  * (`npx playwright test --project=front-door e2e/website.spec.ts`, docs/QA.md).
  */
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { API, TID, type CenterSitePageListItem, type CenterSiteStatus } from '@ecms/shared';
+import { API, TID, type CenterLearnTrim, type CenterPublishIssue, type CenterSitePageListItem, type CenterSiteStatus } from '@ecms/shared';
 import { Api, freshPage, ownerApi, provisionCenter, signIn, target, uniqueMobile, type DoorCenter, type Target } from './helpers/door.js';
 import { createMockSite, installWebsiteMock, type MockSite } from './website-api-mock.js';
 
@@ -203,6 +203,51 @@ test.describe('A. the builder (website API mocked)', () => {
     // no horizontal overflow at 390
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
     await ctx.close();
+  });
+});
+
+test.describe('A. «نشر الموقع» and the learn catalog (Phase 9 item 20, mocked)', () => {
+  test('a publish that left courses out of «التعلّم الإلكتروني» lists them under the button, at 1440 and 390 px; the next publish without warnings clears it', async ({ browser }) => {
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+      const { ctx, page, site } = await ownerWithMock(browser, viewport);
+      const errors: string[] = [];
+      page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+      const course = { slug: 'physics', title: { ar: 'الفيزياء الحديثة', en: 'Modern physics' } };
+      const issue = (learn: CenterLearnTrim): CenterPublishIssue => ({ sectionId: null, path: 'learn', lang: null, code: 'learn_trimmed', learn });
+      site.publishWarnings = [
+        issue({ reason: 'courses_cap', course, lesson: null, count: 1 }),
+        issue({ reason: 'courses_cap', course: null, lesson: null, count: 4 }),
+        issue({ reason: 'preview_bytes', course, lesson: { ar: 'مقدمة طويلة', en: 'A long introduction' }, count: 1 }),
+      ];
+      await page.goto(builder());
+      // a site with pages (the publish button waits for them): the starter, as the first test makes it
+      await page.getByTestId(TID.website.starter).first().click();
+      await page.getByTestId(TID.website.theme('academic')).click();
+      await page.getByTestId(TID.website.starterConfirm).click();
+      await expect(page).toHaveURL(/\/settings\/website\/pages$/);
+      await page.goto(builder());
+      await expect(page.getByTestId('website-learn-trimmed')).toHaveCount(0);
+      await page.getByTestId(TID.website.publishSite).click();
+      await page.getByTestId('website-publish-confirm').click();
+      const notice = page.getByTestId('website-learn-trimmed');
+      await expect(notice).toBeVisible();
+      await expect(notice).toContainText('تم نشر الموقع، ولم تتّسع صفحة «التعلّم الإلكتروني» لكل المحتوى');
+      await expect(notice.locator('li')).toHaveText([
+        /^مقررات لم تظهر على الموقع \(الحد الأقصى للمقررات المعروضة: .*60.*\): «الفيزياء الحديثة»، مقررات أخرى: .*4.*\. تبقى متاحة في البوابة\.$/,
+        /^معاينات مجانية لم تظهر لأن نصّها أطول من المسموح على الموقع: «مقدمة طويلة» من «الفيزياء الحديثة»\./,
+      ]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+      await expect(page.getByTestId('website-publish-confirm')).toHaveCount(0);
+      await notice.scrollIntoViewIfNeeded();
+      await notice.screenshot({ path: `.tmp/qa/website-learn-trimmed-${viewport.width}.png` });
+      // the next publish without warnings: the notice goes
+      site.publishWarnings = [];
+      await page.getByTestId(TID.website.publishSite).click();
+      await page.getByTestId('website-publish-confirm').click();
+      await expect(notice).toHaveCount(0);
+      expect(errors).toEqual([]);
+      await ctx.close();
+    }
   });
 });
 

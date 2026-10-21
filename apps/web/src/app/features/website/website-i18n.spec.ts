@@ -41,6 +41,8 @@ describe('the website i18n scope', () => {
       ...['facebook', 'instagram', 'youtube', 'tiktok', 'x'].map((k) => `settings.social.${k}`),
       ...['suspended', 'locked'].map((k) => `availability.${k}`),
       ...['consent_missing', 'site_payload_too_large'].map((k) => `editor.issue.${k}`),
+      // item 20 (learn-trims.ts): the notice's lines and names
+      ...['courses_cap', 'bytes', 'previews_cap', 'preview_bytes', 'lessons_cap', 'course', 'previewOf', 'lessonsOf', 'more'].map((k) => `overview.learnTrimmed.${k}`),
     ];
     const missing = [...usedKeys(), ...dynamic].filter((k) => !have.has(k));
     expect(missing).toEqual([]);
