@@ -196,16 +196,24 @@ const EXPECTED: { why: string; test: (d: { key: string; path: string }) => boole
   // 401 (the portal gate first)
   { why: '«التعلّم»: /api/learning/* and /api/public/learn-files/* (404, the learning codes)', test: (d) => /GET \/api\/(learning|public\/learn-files)\//.test(d.key) && d.path !== '.status' },
   { why: '«التعلّم»: the learner routes /api/portal/learn/* and /api/portal/student/:id/learn/* (a staff token: 401)', test: (d) => /GET \/api\/portal\/(learn|student\/\d+\/learn)\//.test(d.key) },
+  // the harness, not a change (p9-int; dailyPass above): production's build skips the centers of this branch's schema in
+  // its daily pass, this branch's delivers the dues digest (and its unread count, the poll's cursor)
+  {
+    why: 'the first daily center pass: the dues digest on this branch only (production\'s build skips centers of another schema)',
+    test: (d) => /GET \/api\/notifications(\/poll|\/badges)?$/.test(d.key) && (/^\.(unread|lastId)$/.test(d.path)
+      || (/^\.items\.\d+$/.test(d.path) && (d as { a?: unknown }).a === undefined && /_digest$/.test(String(((d as { b?: unknown }).b as { kind?: unknown } | undefined)?.kind ?? '')))),
+  },
 ];
 
 const json = (v: unknown) => JSON.stringify(v);
 
 /**
- * Wait for the process's first daily center pass (monthly-billing.job.ts, 5 s after the start: the dues digest and
- * yesterday's session digests land as notifications) before the scenario reads anything (p9-int): otherwise
- * GET /api/notifications answers depending on how soon the sweep reaches it — later on this branch, whose «التعلّم»
- * routes come first in the sweep's order — a timing difference, not a change (the edges group saw it as a «digest»
- * difference).
+ * Wait for the process's first daily center pass (monthly-billing.job.ts, 5 s after the start) before the scenario reads
+ * anything (p9-int). The two builds' passes differ by design — production's build finds the centers on THIS branch's
+ * tenant schema and skips them («other schema version»: no billing, no notifications), this branch's delivers the dues
+ * digest — and before the wait, whether a build's sweep reached GET /api/notifications before that digest landed was a
+ * race (lost more often since «التعلّم»'s routes come first in the sweep's order: the edges group's «digest» difference).
+ * Now the digest is always there on this branch, never on production's: the EXPECTED row below.
  */
 async function dailyPass(st: WaStack): Promise<void> {
   const until = Date.now() + 60_000;
@@ -225,6 +233,8 @@ describe.skipIf(!s.up)('the zero-change invariant on the real processes (develop
     RUN_START.at = Date.now();
     await s.start('prod');
     await dailyPass(s);
+    // production's pass skipped the centers (their schema is this branch's) — the reason of the notifications row
+    expect(s.api!.output()).toMatch(/monthly charges \S+: 0 center\(s\), 0 month\(s\) billed, 0 failed, 2 skipped \(other schema version\)/);
     prod = await scenario(s);
     await s.stop();
     await s.restore();
