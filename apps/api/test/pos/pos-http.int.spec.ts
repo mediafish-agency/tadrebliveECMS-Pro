@@ -36,12 +36,14 @@ import { registerDomainHooks } from '../../src/modules/groups/domain-hooks.js';
 import { PosModule } from '../../src/modules/pos/pos.module.js';
 import { DashboardModule } from '../../src/modules/dashboard/dashboard.module.js';
 import { devTenantDb } from '../helpers/tenant-ctx.js';
-import { DB_NAME, TEST_TENANT, keepActive, mkStudent, mkTeacher, mkUser, openNotifDb, type TestUser } from '../notifications/fixtures.js';
+import { DB_NAME, RUN, TEST_TENANT, keepActive, mkStudent, mkTeacher, mkUser, openNotifDb, type TestUser } from '../notifications/fixtures.js';
 
 // A FIXED clock (Date only: timers and the database stay real), for the server too (same process): the session below
 // runs 00:00–23:59 today and the kiosk's answer is «متأخر» only past 00:00 + lateAfterMin, so the real clock made this
 // spec fail between 00:00 and 00:15 Cairo (and after 23:59). Today's noon in Cairo (10:00 UTC: 12:00 or 13:00 there),
-// moving on with real time from there.
+// moving on with real time from there. So never build a unique code from Date.now() below: it repeats on every run
+// (the same fake instant plus the same few ticks), and a reused tenant DB already holds the last run's rows — RUN
+// (fixtures: the real clock at import + a random part) tells the runs apart.
 vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
 vi.setSystemTime(new Date(`${cairoToday()}T10:00:00Z`));
 
@@ -84,11 +86,11 @@ beforeAll(async () => {
   for (const [k, u] of Object.entries(users)) tok[k] = await tokens.signAccess(u.id, 0, audience);
 
   // a group of the teacher with a session today, one of another teacher, and a member student
-  const subject = ((await db.execute(sql`insert into subjects (name_ar, code) values ('مادة الاستقبال', ${`POS${Date.now()}`}) returning id`)).rows[0] as { id: number }).id;
+  const subject = ((await db.execute(sql`insert into subjects (name_ar, code) values ('مادة الاستقبال', ${`POS${RUN}`}) returning id`)).rows[0] as { id: number }).id;
   const grade = ((await db.execute(sql`select id from grades order by id limit 1`)).rows[0] as { id: number }).id;
   const mkGroup = async (t: number) => ((await db.execute(sql`
     insert into groups (code, name, subject_id, grade_id, teacher_id, capacity, state, start_date, schedule, default_plan_id)
-    values (${`GH-${t}-${Date.now()}`}, ${`مجموعة HTTP ${t} ${Date.now()}`}, ${subject}, ${grade}, ${t}, 20, 'active', ${cairoToday()}::date, '[]'::jsonb,
+    values (${`GH-${t}-${RUN}`}, ${`مجموعة HTTP ${t} ${RUN}`}, ${subject}, ${grade}, ${t}, 20, 'active', ${cairoToday()}::date, '[]'::jsonb,
       (select id from payment_plans order by id limit 1)) returning id`)).rows[0] as { id: number }).id;
   ownGroup = await mkGroup(teacherId);
   otherGroup = await mkGroup(await mkTeacher(db));
@@ -226,7 +228,7 @@ describe('POS / kiosk / cards over HTTP', () => {
     // checked in at the reception already (the session started at 00:00: «متأخر»)
     expect(r.json as KioskCheckInResult).toMatchObject({ ok: true, result: 'already', status: 'late', startTime: '00:00' });
     expect(Object.keys(r.json as object).sort()).toEqual(['firstName', 'groupName', 'ok', 'result', 'startTime', 'status', 'subject']);
-    expect((await call('POST', API.kiosk.checkIn, { token: tok['owner'], body: { code: `NOPE${Date.now()}` } })).json).toEqual({ ok: false, reason: 'not_found' });
+    expect((await call('POST', API.kiosk.checkIn, { token: tok['owner'], body: { code: `NOPE${RUN}` } })).json).toEqual({ ok: false, reason: 'not_found' });
     expect((await call('POST', API.kiosk.checkIn, { token: tok['kiosk'], body: { code: '' } })).status).toBe(422);
 
     let status = 0;
