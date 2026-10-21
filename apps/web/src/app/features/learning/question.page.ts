@@ -25,6 +25,7 @@ import {
   blankQuestion, newChoice, parseTags, questionForm, questionProblems, questionWrite, removeChoice, toggleCorrect, withType, type QuestionForm,
 } from './question-model';
 import { LrnBackLink } from './ui/back-link';
+import { LRN_FORM_STYLES } from './ui/lrn-styles';
 
 /**
  * OWNER: L-W2. /learning/bank/questions/:id (or `new?bankId=`) — the question editor (docs/PHASE9-LMS-PLAN.md §8.1–§8.2,
@@ -40,25 +41,26 @@ import { LrnBackLink } from './ui/back-link';
     TuiLoader, TuiRadio, TuiSegmented, TuiSelect, TuiSwitch, TuiTextfield, AppDatePipe, PageHeader, LrnContent, LrnEditor, M2oAutocomplete, StatusBadge, LrnBackLink,
   ],
   providers: [LEARNING_EDIT_SCOPES, LrnEditorMedia],
-  styles: `
+  styles: [LRN_FORM_STYLES, `
     .grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: var(--ecms-space-4); align-items: start; }
     .main, .side { display: flex; flex-direction: column; gap: var(--ecms-space-4); min-inline-size: 0; }
     .side { position: sticky; inset-block-start: 16px; }
     .bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ecms-space-2); }
     .bar .grow { flex: 1; }
-    .types { max-inline-size: 100%; overflow-x: auto; }
     .choice { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--ecms-space-2) var(--ecms-space-3); padding-block: var(--ecms-space-3); border-block-end: 1px solid var(--ecms-border); }
     .choice:last-of-type { border-block-end: 0; }
     .letter { font-weight: 700; inline-size: 2em; text-align: center; padding-block-start: var(--ecms-space-2); }
     .choice-tools { grid-column: 2; display: flex; flex-wrap: wrap; gap: var(--ecms-space-3); align-items: center; }
     .opt { display: inline-flex; align-items: center; gap: var(--ecms-space-2); font: var(--ecms-font-label); }
     .tf { display: flex; gap: var(--ecms-space-4); }
+    .choices-card > .lrn-title { margin-block-end: var(--ecms-space-2); }
+    .choices-card > button { margin-block-start: var(--ecms-space-3); }
     .problems { margin: 0; padding-inline-start: 1.2em; color: var(--ecms-warn); font: var(--ecms-font-label); }
     .preview { display: flex; flex-direction: column; gap: var(--ecms-space-2); }
     .preview .pc { display: flex; gap: var(--ecms-space-2); align-items: flex-start; padding: var(--ecms-space-2) var(--ecms-space-3); border: 1px solid var(--ecms-border); border-radius: var(--ecms-radius-m); }
     .history { list-style: none; margin: 0; padding: 0; font: var(--ecms-font-label); color: var(--ecms-text-2); }
     @media (max-width: 1099.98px) { .grid { grid-template-columns: minmax(0, 1fr); } .side { position: static; } }
-  `,
+  `],
   template: `
     <div class="page enter" [attr.data-testid]="TID.bank.question">
       <ecms-lrn-back [link]="['/learning/bank']" [label]="'learning.question.back' | transloco" />
@@ -92,8 +94,8 @@ import { LrnBackLink } from './ui/back-link';
           <div class="main">
             <section class="card stack">
               <span class="field-label" id="lrn-q-type">{{ 'learning.question.type' | transloco }}</span>
-              <div class="types">
-                <tui-segmented size="s" aria-labelledby="lrn-q-type" [activeItemIndex]="types.indexOf(f().type)" (activeItemIndexChange)="setType(types[$event]!)">
+              <div class="lrn-scroll">
+                <tui-segmented size="s" class="lrn-seg wide col-sm" aria-labelledby="lrn-q-type" [activeItemIndex]="types.indexOf(f().type)" (activeItemIndexChange)="setType(types[$event]!)">
                   @for (t of types; track t) { <button type="button" [attr.data-testid]="TID.bank.questionType + '-' + t">{{ i18n.l(typeLabels[t]) }}</button> }
                 </tui-segmented>
               </div>
@@ -102,8 +104,8 @@ import { LrnBackLink } from './ui/back-link';
                                [testId]="TID.bank.questionStem" />
             </section>
 
-            <section class="card" [attr.aria-label]="'learning.question.choices' | transloco">
-              <h2 class="field-label">{{ (f().type === 'true_false' ? 'learning.question.tfAnswer' : 'learning.question.choices') | transloco }}</h2>
+            <section class="card choices-card" [attr.aria-label]="'learning.question.choices' | transloco">
+              <h2 class="lrn-title">{{ (f().type === 'true_false' ? 'learning.question.tfAnswer' : 'learning.question.choices') | transloco }}</h2>
               @if (f().type === 'true_false') {
                 <div class="tf" role="radiogroup" [attr.aria-label]="'learning.question.tfAnswer' | transloco">
                   <label class="opt"><input tuiRadio type="radio" name="tf" [value]="true" [ngModel]="f().value" (ngModelChange)="patch({ value: true })" [attr.data-testid]="TID.bank.questionTf + '-true'" />{{ 'learning.question.true' | transloco }}</label>
@@ -143,7 +145,7 @@ import { LrnBackLink } from './ui/back-link';
             </section>
 
             <section class="card stack">
-              <h2 class="field-label">{{ 'learning.question.explanation' | transloco }}</h2>
+              <h2 class="lrn-title">{{ 'learning.question.explanation' | transloco }}</h2>
               <ecms-lrn-editor kind="explanation" [value]="f().explanation" (valueChange)="patch({ explanation: $event })" [docMedia]="media()"
                                [label]="'learning.question.explanation' | transloco" [placeholder]="'learning.question.explanationHint' | transloco" />
             </section>
@@ -163,7 +165,7 @@ import { LrnBackLink } from './ui/back-link';
               @if (f().type === 'mcq_multi') {
                 <div class="field">
                   <span class="field-label" id="lrn-q-scoring">{{ 'learning.question.scoring' | transloco }}</span>
-                  <tui-segmented size="s" aria-labelledby="lrn-q-scoring" [activeItemIndex]="f().scoring === 'proportional' ? 1 : 0" (activeItemIndexChange)="patch({ scoring: $event ? 'proportional' : 'all_or_nothing' })">
+                  <tui-segmented size="s" class="lrn-seg" aria-labelledby="lrn-q-scoring" [activeItemIndex]="f().scoring === 'proportional' ? 1 : 0" (activeItemIndexChange)="patch({ scoring: $event ? 'proportional' : 'all_or_nothing' })">
                     <button type="button">{{ 'learning.question.allOrNothing' | transloco }}</button>
                     <button type="button">{{ 'learning.question.proportional' | transloco }}</button>
                   </tui-segmented>
@@ -171,7 +173,7 @@ import { LrnBackLink } from './ui/back-link';
               }
               <div class="field">
                 <span class="field-label" id="lrn-q-diff">{{ 'learning.question.difficulty' | transloco }}</span>
-                <tui-segmented size="s" aria-labelledby="lrn-q-diff" [activeItemIndex]="f().difficulty ?? 0" (activeItemIndexChange)="patch({ difficulty: $event || null })">
+                <tui-segmented size="s" class="lrn-seg" aria-labelledby="lrn-q-diff" [activeItemIndex]="f().difficulty ?? 0" (activeItemIndexChange)="patch({ difficulty: $event || null })">
                   <button type="button">—</button>
                   @for (d of difficulties; track d) { <button type="button">{{ d }}</button> }
                 </tui-segmented>
@@ -193,7 +195,7 @@ import { LrnBackLink } from './ui/back-link';
             </section>
 
             <section class="card preview" [attr.aria-label]="'learning.question.preview' | transloco">
-              <h2 class="field-label">{{ 'learning.question.preview' | transloco }}</h2>
+              <h2 class="lrn-title">{{ 'learning.question.preview' | transloco }}</h2>
               <ecms-lrn-content [doc]="f().stem" [docMedia]="media()" [compact]="true" />
               @if (f().type === 'true_false') {
                 <div class="pc">{{ 'learning.question.true' | transloco }}</div><div class="pc">{{ 'learning.question.false' | transloco }}</div>
@@ -205,8 +207,8 @@ import { LrnBackLink } from './ui/back-link';
             </section>
 
             @if (q(); as qq) {
-              <section class="card">
-                <h2 class="field-label">{{ 'learning.question.history' | transloco }}</h2>
+              <section class="card stack">
+                <h2 class="lrn-title">{{ 'learning.question.history' | transloco }}</h2>
                 <ul class="history">@for (h of qq.history; track h.id) { <li>{{ 'learning.question.version' | transloco: { n: h.versionNo } }} · {{ h.createdAt | appDate: 'datetime' }}</li> }</ul>
               </section>
             }

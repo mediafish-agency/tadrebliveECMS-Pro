@@ -16,6 +16,7 @@ import { learningAccess } from './learning-access';
 import { COURSE_STATUS_OPTIONS } from './learning-labels';
 import { LEARNING_EDIT_SCOPES } from './learning.scope';
 import { NewCourseDialog, type NewCourseData } from './new-course.dialog';
+import { LRN_FORM_STYLES } from './ui/lrn-styles';
 
 const STATUSES: (LrnCourseStatus | 'all')[] = ['all', 'draft', 'published', 'archived'];
 
@@ -28,10 +29,9 @@ const STATUSES: (LrnCourseStatus | 'all')[] = ['all', 'draft', 'published', 'arc
   selector: 'ecms-learning-courses-page',
   imports: [FormsModule, RouterLink, TranslocoPipe, TuiButton, TuiIcon, TuiInput, TuiLabel, TuiLoader, TuiSegmented, TuiTextfield, AppDatePipe, EmptyState, StatusBadge],
   providers: [LEARNING_EDIT_SCOPES],
-  styles: `
+  styles: [LRN_FORM_STYLES, `
     .bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ecms-space-3); }
     .bar .search { flex: 1 1 220px; min-inline-size: 0; }
-    .filters { max-inline-size: 100%; overflow-x: auto; }
     .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: var(--ecms-space-4); margin: 0; padding: 0; list-style: none; }
     .course { display: flex; flex-direction: column; gap: var(--ecms-space-2); text-decoration: none; color: inherit; block-size: 100%; box-sizing: border-box; }
     .course:hover { box-shadow: var(--ecms-elevation-2); }
@@ -45,7 +45,7 @@ const STATUSES: (LrnCourseStatus | 'all')[] = ['all', 'draft', 'published', 'arc
     .meta dt { color: var(--ecms-text-3); }
     .meta dd { margin: 0; }
     .top { display: flex; align-items: center; justify-content: space-between; gap: var(--ecms-space-2); }
-  `,
+  `],
   template: `
     <section class="stack" [attr.data-testid]="TID.courses.page">
       <div class="card bar">
@@ -53,8 +53,8 @@ const STATUSES: (LrnCourseStatus | 'all')[] = ['all', 'draft', 'published', 'arc
           <label tuiLabel for="lrn-courses-q">{{ 'learning.courses.search' | transloco }}</label>
           <input tuiInput id="lrn-courses-q" type="search" [ngModel]="q()" (ngModelChange)="q.set($event)" [attr.data-testid]="TID.courses.search" />
         </tui-textfield>
-        <div class="filters">
-          <tui-segmented size="s" [activeItemIndex]="statusIndex()" (activeItemIndexChange)="status.set(statuses[$event]!)" [attr.aria-label]="'learning.courses.status' | transloco">
+        <div class="lrn-scroll">
+          <tui-segmented size="s" class="lrn-seg wide" [activeItemIndex]="statusIndex()" (activeItemIndexChange)="status.set(statuses[$event]!)" [attr.aria-label]="'learning.courses.status' | transloco">
             @for (s of statuses; track s) { <button type="button" [attr.data-testid]="TID.courses.filterStatus + '-' + s">{{ 'learning.courses.statuses.' + s | transloco }}</button> }
           </tui-segmented>
         </div>

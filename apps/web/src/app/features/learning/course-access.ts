@@ -9,6 +9,7 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import { M2oAutocomplete } from '../../shared/ui/m2o-autocomplete';
 import { blankDraft, fromDto, isMoneyKind, kindsFor, missing, monthChoices, monthLabel, needs, toInput, type RuleDraft } from './access-model';
 import { LearningApi } from './learning-api';
+import { LRN_FORM_STYLES } from './ui/lrn-styles';
 
 /**
  * OWNER: L-W2. The course builder's «الإتاحة» (docs/PHASE9-LMS-PLAN.md §3.1, §9.1): the rules that open the course (or one
@@ -22,7 +23,7 @@ import { LearningApi } from './learning-api';
     FormsModule, TranslocoPipe, TuiButton, TuiButtonLoading, TuiCalendar, TuiChevron, TuiDataList, TuiDropdown, TuiIcon, TuiInputDate, TuiLabel, TuiLoader,
     TuiSegmented, TuiSelect, TuiSwitch, TuiTextfield, M2oAutocomplete,
   ],
-  styles: `
+  styles: [LRN_FORM_STYLES, `
     :host { display: flex; flex-direction: column; gap: var(--ecms-space-4); }
     .count { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ecms-space-3); }
     .count strong { font: var(--ecms-font-kpi); }
@@ -33,7 +34,7 @@ import { LearningApi } from './learning-api';
     .masked { color: var(--ecms-text-2); }
     .switch { display: inline-flex; align-items: center; gap: var(--ecms-space-2); font: var(--ecms-font-label); }
     .err { color: var(--ecms-bad); font: var(--ecms-font-caption); margin: 0; }
-  `,
+  `],
   template: `
     @if (load() === 'loading') {
       <tui-loader size="l" [attr.aria-label]="'common.loading' | transloco" />
@@ -83,7 +84,7 @@ import { LearningApi } from './learning-api';
               @if (isMoney(r.kind)) {
                 <div class="field span-2">
                   <span class="field-label" [id]="'lrn-rule-scope-' + r.id">{{ 'learning.access.scope' | transloco }}</span>
-                  <tui-segmented size="s" [attr.aria-labelledby]="'lrn-rule-scope-' + r.id" [activeItemIndex]="scopes.indexOf(r.scope ?? 'group')"
+                  <tui-segmented size="s" class="lrn-seg" [attr.aria-labelledby]="'lrn-rule-scope-' + r.id" [activeItemIndex]="scopes.indexOf(r.scope ?? 'group')"
                                  (activeItemIndexChange)="patch(i, { scope: scopes[$event]! })">
                     @for (s of scopes; track s) { <button type="button">{{ 'learning.access.scopes.' + s | transloco }}</button> }
                   </tui-segmented>
@@ -113,12 +114,12 @@ import { LearningApi } from './learning-api';
                   </tui-data-list>
                 </tui-textfield>
               }
-              <tui-textfield>
+              <tui-textfield [tuiTextfieldCleaner]="true">
                 <label tuiLabel [for]="'lrn-rule-from-' + r.id">{{ 'learning.access.startsOn' | transloco }}</label>
                 <input tuiInputDate [id]="'lrn-rule-from-' + r.id" [ngModel]="r.startsOn" (ngModelChange)="patch(i, { startsOn: $event })" />
                 <tui-calendar *tuiDropdown />
               </tui-textfield>
-              <tui-textfield>
+              <tui-textfield [tuiTextfieldCleaner]="true">
                 <label tuiLabel [for]="'lrn-rule-to-' + r.id">{{ 'learning.access.endsOn' | transloco }}</label>
                 <input tuiInputDate [id]="'lrn-rule-to-' + r.id" [ngModel]="r.endsOn" (ngModelChange)="patch(i, { endsOn: $event })" />
                 <tui-calendar *tuiDropdown />

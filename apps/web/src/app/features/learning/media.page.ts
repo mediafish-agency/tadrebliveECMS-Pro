@@ -11,6 +11,7 @@ import { StatusBadge } from '../../shared/ui/status-badge';
 import { LearningApi } from './learning-api';
 import { MEDIA_KIND_OPTIONS, MEDIA_STATUS_OPTIONS } from './learning-labels';
 import { LEARNING_SCOPE } from './learning.scope';
+import { LRN_FORM_STYLES } from './ui/lrn-styles';
 import { bytesText } from './overview.page';
 
 const KINDS: (LrnMediaKind | 'all')[] = ['all', 'pdf', 'image', 'video'];
@@ -24,10 +25,9 @@ const KINDS: (LrnMediaKind | 'all')[] = ['all', 'pdf', 'image', 'video'];
   selector: 'ecms-learning-media-page',
   imports: [TranslocoPipe, TuiButton, TuiIcon, TuiLoader, TuiSegmented, AppDatePipe, StatusBadge],
   providers: [LEARNING_SCOPE],
-  styles: `
+  styles: [LRN_FORM_STYLES, `
     :host { display: flex; flex-direction: column; gap: var(--ecms-space-4); }
     .bar { display: flex; flex-wrap: wrap; gap: var(--ecms-space-3); align-items: center; }
-    .filters { max-inline-size: 100%; overflow-x: auto; }
     ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ecms-space-2); }
     li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ecms-space-3); }
     .thumb { inline-size: 56px; block-size: 56px; flex: none; border-radius: var(--ecms-radius-m); background: var(--ecms-surface-2); display: grid; place-items: center; overflow: hidden; color: var(--ecms-text-2); }
@@ -37,11 +37,11 @@ const KINDS: (LrnMediaKind | 'all')[] = ['all', 'pdf', 'image', 'video'];
     .info .meta { font: var(--ecms-font-caption); color: var(--ecms-text-2); }
     .fail { color: var(--ecms-bad); font: var(--ecms-font-caption); }
     .acts { display: flex; gap: var(--ecms-space-1); }
-  `,
+  `],
   template: `
     <div class="card bar" [attr.data-testid]="TID.media.page">
-      <div class="filters">
-        <tui-segmented size="s" [activeItemIndex]="kindIndex()" (activeItemIndexChange)="kind.set(kinds[$event]!)" [attr.aria-label]="'learning.media.kind' | transloco">
+      <div class="lrn-scroll">
+        <tui-segmented size="s" class="lrn-seg wide" [activeItemIndex]="kindIndex()" (activeItemIndexChange)="kind.set(kinds[$event]!)" [attr.aria-label]="'learning.media.kind' | transloco">
           @for (k of kinds; track k) { <button type="button">{{ 'learning.media.kinds.' + k | transloco }}</button> }
         </tui-segmented>
       </div>

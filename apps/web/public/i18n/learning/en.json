@@ -614,7 +614,25 @@
     "examGroup": "Group",
     "scale": "Exam maximum (optional)",
     "examLink": "Link the group",
-    "poolTooSmall": "Random set no. {{i}}: {{n}} questions are available, fewer than the {{count}} required."
+    "poolTooSmall": "Random set no. {{i}}: {{n}} questions are available, fewer than the {{count}} required.",
+    "groups": {
+      "timing": "Time and attempts",
+      "window": "When it is open",
+      "display": "How questions are shown"
+    },
+    "attemptsHint": "How many times a student may take the quiz.",
+    "passPctHint": "Leave it empty for a quiz without a pass mark.",
+    "scorePolicyHint": "Which of the student’s attempts gives the recorded score.",
+    "scorePolicyOne": "Used when more than one attempt is allowed.",
+    "fromHint": "Leave it empty to open the quiz once it is published.",
+    "fromSet": "The quiz opens at this time, Cairo time.",
+    "untilHint": "Leave it empty to keep the quiz open until you close it.",
+    "untilSet": "The quiz closes at this time, Cairo time.",
+    "shuffleItemsHint": "Each student sees the questions in a different order.",
+    "onePerPageHint": "The student sees one question, then moves on to the next.",
+    "allowBackNeeds": "Works with «One question per page»: turn it on first.",
+    "showExplanationsHint": "Each question’s explanation shows with its correct answer.",
+    "showExplanationsNeeds": "Works with «The correct answers after the quiz closes»."
   },
   "attempts": {
     "back": "Back to the quiz",

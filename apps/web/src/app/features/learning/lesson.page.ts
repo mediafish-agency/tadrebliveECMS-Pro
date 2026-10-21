@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, injec
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { TuiButton, TuiCalendar, TuiDropdown, TuiError, TuiIcon, TuiInput, TuiLabel, TuiLoader, TuiTextfield } from '@taiga-ui/core';
+import { TuiButton, TuiCalendar, TuiDropdown, TuiError, TuiIcon, TuiInput, TuiLabel, TuiLoader, TuiRadio, TuiTextfield } from '@taiga-ui/core';
 import { TuiButtonLoading, TuiInputDate, TuiInputNumber, TuiProgress, TuiSegmented, TuiSwitch } from '@taiga-ui/kit';
 import {
   LRN_TID, LRN_UPLOAD_LIMITS, type LrnLessonDto, type LrnMediaDto, type LrnPublishCheck, type LrnQuizRow, type LrnRelease,
@@ -20,11 +20,12 @@ import { StatusBadge } from '../../shared/ui/status-badge';
 import { LearningApi } from './learning-api';
 import { LrnBackLink } from './ui/back-link';
 import type { LeavableLearningPage } from './learning-access';
-import { LESSON_KIND_ICONS, LESSON_STATUS_OPTIONS, MEDIA_STATUS_OPTIONS } from './learning-labels';
+import { LESSON_KIND_ICONS, LESSON_STATUS_OPTIONS, MEDIA_STATUS_OPTIONS, QUIZ_STATUS_OPTIONS } from './learning-labels';
 import { LEARNING_EDIT_SCOPES } from './learning.scope';
 import { canPreviewFree, changedFields, hasNotes, lessonForm, lessonPatch, titleMissing, youtubeId, youtubeWatchUrl, type LessonForm } from './lesson-model';
 import { LrnUploader, pdfRefusal } from './lrn-upload';
 import { publishCheckText } from './publish-checks';
+import { LRN_FORM_STYLES } from './ui/lrn-styles';
 
 const AUTOSAVE_MS = 2000;
 
@@ -43,14 +44,16 @@ const AUTOSAVE_MS = 2000;
 @Component({
   selector: 'ecms-learning-lesson-page',
   imports: [
-    FormsModule, TranslocoPipe, TuiButton, TuiButtonLoading, TuiCalendar, TuiDropdown, TuiInputDate, TuiInputNumber, TuiError, TuiIcon, TuiInput, TuiLabel, TuiLoader, TuiProgress, TuiSegmented,
-    TuiSwitch, TuiTextfield, AppDatePipe, PageHeader, LrnBackLink, LrnContent, LrnEditor, BilingualText, FileDrop, StatusBadge,
+    FormsModule, TranslocoPipe, TuiButton, TuiButtonLoading, TuiCalendar, TuiDropdown, TuiInputDate, TuiInputNumber, TuiError, TuiIcon, TuiInput, TuiLabel, TuiLoader, TuiProgress, TuiRadio,
+    TuiSegmented, TuiSwitch, TuiTextfield, AppDatePipe, PageHeader, LrnBackLink, LrnContent, LrnEditor, BilingualText, FileDrop, StatusBadge,
   ],
   providers: [LEARNING_EDIT_SCOPES],
-  styles: `
+  styles: [LRN_FORM_STYLES, `
     .bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ecms-space-2); }
     .bar .state { margin-inline-end: auto; font: var(--ecms-font-label); color: var(--ecms-text-2); }
     .bar .state.dirty { color: var(--ecms-warn); }
+    .bar .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ecms-space-2); }
+    @media (max-width: 599.98px) { .bar .actions { inline-size: 100%; } }
     .danger[data-appearance='secondary-destructive'] { color: var(--ecms-bad); }
     .grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--ecms-space-4); align-items: start; }
     .side { display: flex; flex-direction: column; gap: var(--ecms-space-4); position: sticky; inset-block-start: 16px; }
@@ -65,12 +68,14 @@ const AUTOSAVE_MS = 2000;
     .yt-facade:focus-visible { outline: 3px solid var(--ecms-focus); outline-offset: 2px; }
     .file { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ecms-space-3); }
     .file .name { font-weight: 500; overflow-wrap: anywhere; }
-    .switch { display: flex; align-items: flex-start; gap: var(--ecms-space-3); }
-    .switch small { display: block; color: var(--ecms-text-3); font: var(--ecms-font-caption); }
+    .pdf { display: flex; flex-direction: column; gap: var(--ecms-space-4); }
+    .quiz-pick { display: flex; flex-direction: column; gap: var(--ecms-space-3); align-items: stretch; }
+    .quiz-pick > button { align-self: flex-start; }
+    .lrn-choice ecms-status-badge { flex: none; align-self: center; }
     .checks { margin: 0; padding-inline-start: 1.2em; display: grid; gap: var(--ecms-space-1); }
     .preview { border: 1px dashed var(--ecms-border-strong); border-radius: var(--ecms-radius-m); padding: var(--ecms-space-4); }
     @media (max-width: 1099.98px) { .grid { grid-template-columns: minmax(0, 1fr); } .side { position: static; } }
-  `,
+  `],
   template: `
     <div class="page enter" [attr.data-testid]="TID.lesson.page">
       @if (load() === 'loading') {
@@ -92,18 +97,20 @@ const AUTOSAVE_MS = 2000;
               @default { @if (dirty() > 0) { {{ 'learning.lesson.unsaved' | transloco: { n: dirty() } }} } }
             }
           </span>
-          @if (saveState() === 'stale') {
-            <button tuiButton type="button" size="s" appearance="secondary" iconStart="@tui.refresh-cw" (click)="reload()">{{ 'learning.lesson.reload' | transloco }}</button>
-          }
-          <button tuiButton type="button" size="s" appearance="secondary" iconStart="@tui.eye" [attr.aria-pressed]="showPreview()" (click)="showPreview.set(!showPreview())"
-                  [attr.data-testid]="TID.lesson.preview">{{ 'learning.lesson.preview' | transloco }}</button>
-          <button tuiButton type="button" size="s" appearance="secondary" [loading]="saving()" [disabled]="dirty() === 0 || titleIsMissing()" (click)="save()"
-                  [attr.data-testid]="TID.lesson.save">{{ 'common.save' | transloco }}</button>
-          @if (l.status === 'published') {
-            <button tuiButton type="button" size="s" appearance="secondary-destructive" class="danger" [loading]="publishing()" (click)="unpublish()" [attr.data-testid]="TID.lesson.unpublish">{{ 'learning.lesson.unpublish' | transloco }}</button>
-          } @else {
-            <button tuiButton type="button" size="s" appearance="accent" iconStart="@tui.send" [loading]="publishing()" (click)="publish()" [attr.data-testid]="TID.lesson.publish">{{ 'learning.lesson.publish' | transloco }}</button>
-          }
+          <span class="actions">
+            @if (saveState() === 'stale') {
+              <button tuiButton type="button" size="s" appearance="secondary" iconStart="@tui.refresh-cw" (click)="reload()">{{ 'learning.lesson.reload' | transloco }}</button>
+            }
+            <button tuiButton type="button" size="s" appearance="secondary" iconStart="@tui.eye" [attr.aria-pressed]="showPreview()" (click)="showPreview.set(!showPreview())"
+                    [attr.data-testid]="TID.lesson.preview">{{ 'learning.lesson.preview' | transloco }}</button>
+            <button tuiButton type="button" size="s" appearance="secondary" [loading]="saving()" [disabled]="dirty() === 0 || titleIsMissing()" (click)="save()"
+                    [attr.data-testid]="TID.lesson.save">{{ 'common.save' | transloco }}</button>
+            @if (l.status === 'published') {
+              <button tuiButton type="button" size="s" appearance="secondary-destructive" class="danger" [loading]="publishing()" (click)="unpublish()" [attr.data-testid]="TID.lesson.unpublish">{{ 'learning.lesson.unpublish' | transloco }}</button>
+            } @else {
+              <button tuiButton type="button" size="s" appearance="accent" iconStart="@tui.send" [loading]="publishing()" (click)="publish()" [attr.data-testid]="TID.lesson.publish">{{ 'learning.lesson.publish' | transloco }}</button>
+            }
+          </span>
         </div>
 
         @if (checks().length) {
@@ -141,7 +148,7 @@ const AUTOSAVE_MS = 2000;
                     @else { <small class="field-hint">{{ 'learning.lesson.youtubeHint' | transloco }}</small> }
                   </div>
                   @if (form().youtubeId; as id) {
-                    <a class="yt-facade" [href]="watchUrl(id)" target="_blank" rel="noopener noreferrer" [attr.aria-label]="'learning.lesson.youtubeOpen' | transloco">
+                    <a class="yt-facade" [href]="watchUrl(id)" target="_blank" rel="noopener noreferrer">
                       <tui-icon icon="@tui.circle-play" aria-hidden="true" />
                       <span>{{ 'learning.lesson.youtubeOpen' | transloco }}</span>
                       <bdi dir="ltr" class="mono">{{ id }}</bdi>
@@ -150,7 +157,7 @@ const AUTOSAVE_MS = 2000;
                 </section>
               }
               @case ('pdf') {
-                <section class="card">
+                <section class="card pdf">
                   @if (pdfMedia(); as m) {
                     <div class="file">
                       <tui-icon icon="@tui.file-type" />
@@ -168,28 +175,31 @@ const AUTOSAVE_MS = 2000;
                     <ecms-file-drop accept=".pdf,application/pdf" [maxSizeMb]="pdfMaxMb" [label]="'learning.lesson.pdfDrop' | transloco"
                                     [hint]="'learning.lesson.pdfHint' | transloco" [testId]="TID.lesson.upload" (file)="uploadPdf($event)" />
                   }
-                  <label class="switch" style="margin-block-start: var(--ecms-space-4)">
+                  <label class="lrn-toggle">
                     <input tuiSwitch type="checkbox" [ngModel]="form().allowDownload" (ngModelChange)="patch({ allowDownload: !!$event })" [attr.data-testid]="TID.lesson.allowDownload" />
-                    <span>{{ 'learning.lesson.allowDownload' | transloco }}<small>{{ 'learning.lesson.allowDownloadHint' | transloco }}</small></span>
+                    <span class="lrn-text"><span class="lrn-label">{{ 'learning.lesson.allowDownload' | transloco }}</span>
+                      <span class="lrn-hint">{{ 'learning.lesson.allowDownloadHint' | transloco }}</span></span>
                   </label>
                 </section>
               }
               @case ('quiz') {
-                <section class="card">
-                  <span class="field-label" id="lrn-quiz-pick">{{ 'learning.lesson.quizPick' | transloco }}</span>
+                <section class="card quiz-pick">
+                  <h2 class="lrn-title" id="lrn-quiz-pick">{{ 'learning.lesson.quizPick' | transloco }}</h2>
                   @if (quizzes().length) {
-                    <div class="stack" role="radiogroup" aria-labelledby="lrn-quiz-pick">
+                    <div class="lrn-choices one" role="radiogroup" aria-labelledby="lrn-quiz-pick">
                       @for (q of quizzes(); track q.id) {
-                        <label class="switch">
-                          <input type="radio" name="quiz" [value]="q.id" [checked]="form().quizId === q.id" (change)="patch({ quizId: q.id })" [attr.data-testid]="TID.lesson.quizOption" />
-                          <span>{{ i18n.l(q.title) }} <small>{{ 'learning.quizStatus.' + q.status | transloco }}</small></span>
+                        <label class="lrn-choice" [class.on]="form().quizId === q.id">
+                          <input tuiRadio type="radio" name="quiz" [value]="q.id" [ngModel]="form().quizId" (ngModelChange)="patch({ quizId: q.id })" [attr.data-testid]="TID.lesson.quizOption" />
+                          <span class="lrn-text"><span class="lrn-label">{{ i18n.l(q.title) }}</span>
+                            <span class="lrn-hint">{{ 'learning.quizzes.items' | transloco: { n: q.items } }}</span></span>
+                          <ecms-status-badge [value]="q.status" [options]="quizStatusOptions" />
                         </label>
                       }
                     </div>
                   } @else {
                     <p class="hint">{{ 'learning.lesson.noQuizzes' | transloco }}</p>
                   }
-                  <button tuiButton type="button" size="s" appearance="secondary" iconStart="@tui.plus" style="margin-block-start: var(--ecms-space-3)" [loading]="creatingQuiz()"
+                  <button tuiButton type="button" size="s" appearance="secondary" iconStart="@tui.plus" [loading]="creatingQuiz()"
                           (click)="newQuiz()" [attr.data-testid]="TID.lesson.newQuiz">{{ 'learning.lesson.newQuiz' | transloco }}</button>
                 </section>
               }
@@ -199,16 +209,16 @@ const AUTOSAVE_MS = 2000;
             }
 
             @if (notes()) {
-              <section class="card">
-                <h2 class="field-label">{{ 'learning.lesson.notes' | transloco }}</h2>
+              <section class="card stack">
+                <h2 class="lrn-title">{{ 'learning.lesson.notes' | transloco }}</h2>
                 <ecms-lrn-editor [value]="form().body" (valueChange)="patch({ body: $event })" kind="lessonBody" [label]="'learning.lesson.notes' | transloco"
                                  [placeholder]="'learning.lesson.notesPlaceholder' | transloco" [docMedia]="l.docMedia" />
               </section>
             }
 
             @if (showPreview()) {
-              <section class="card" [attr.aria-label]="'learning.lesson.preview' | transloco">
-                <h2 class="field-label">{{ 'learning.lesson.previewTitle' | transloco }}</h2>
+              <section class="card stack" [attr.aria-label]="'learning.lesson.preview' | transloco">
+                <h2 class="lrn-title">{{ 'learning.lesson.previewTitle' | transloco }}</h2>
                 <div class="preview"><ecms-lrn-content [doc]="form().body" [docMedia]="l.docMedia" /></div>
               </section>
             }
@@ -216,8 +226,8 @@ const AUTOSAVE_MS = 2000;
 
           <aside class="side">
             <section class="card stack">
-              <h2 class="field-label">{{ 'learning.lesson.release' | transloco }}</h2>
-              <tui-segmented size="s" [activeItemIndex]="form().release.type === 'date' ? 1 : 0" (activeItemIndexChange)="setRelease($event === 1 ? 'date' : 'now')">
+              <h2 class="lrn-title">{{ 'learning.lesson.release' | transloco }}</h2>
+              <tui-segmented size="s" class="lrn-seg" [activeItemIndex]="form().release.type === 'date' ? 1 : 0" (activeItemIndexChange)="setRelease($event === 1 ? 'date' : 'now')">
                 <button type="button" [attr.data-testid]="TID.lesson.release + '-now'">{{ 'learning.release.now' | transloco }}</button>
                 <button type="button" [attr.data-testid]="TID.lesson.release + '-date'">{{ 'learning.release.date' | transloco }}</button>
               </tui-segmented>
@@ -233,9 +243,10 @@ const AUTOSAVE_MS = 2000;
                 <input tuiInputNumber id="lrn-lesson-duration" [min]="0" [max]="600" [ngModel]="form().durationMin" (ngModelChange)="setDuration($event)" [attr.data-testid]="TID.lesson.page + '-duration'" />
               </tui-textfield>
               @if (freePreviewAllowed()) {
-                <label class="switch">
+                <label class="lrn-toggle">
                   <input tuiSwitch type="checkbox" [ngModel]="form().freePreview" (ngModelChange)="patch({ freePreview: !!$event })" [attr.data-testid]="TID.lesson.freePreview" />
-                  <span>{{ 'learning.lesson.freePreview' | transloco }}<small>{{ 'learning.lesson.freePreviewHint' | transloco }}</small></span>
+                  <span class="lrn-text"><span class="lrn-label">{{ 'learning.lesson.freePreview' | transloco }}</span>
+                    <span class="lrn-hint">{{ 'learning.lesson.freePreviewHint' | transloco }}</span></span>
                 </label>
               }
             </section>
@@ -279,6 +290,7 @@ export class LearningLessonPage implements LeavableLearningPage {
   protected readonly uploading = signal(false);
   protected readonly progress = signal(0);
   protected readonly quizzes = signal<LrnQuizRow[]>([]);
+  protected readonly quizStatusOptions = QUIZ_STATUS_OPTIONS;
   protected readonly creatingQuiz = signal(false);
 
   protected readonly dirty = computed(() => {

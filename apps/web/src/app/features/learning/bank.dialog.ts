@@ -8,6 +8,7 @@ import { Toast } from '../../core/feedback/toast.service';
 import { dialogContext } from '../../core/ui/dialogs';
 import { BilingualText } from '../../shared/site-editor/bilingual-text';
 import { LearningApi } from './learning-api';
+import { LRN_FORM_STYLES } from './ui/lrn-styles';
 
 export interface BankDialogData {
   bank: LrnBankDto | null;
@@ -17,18 +18,19 @@ export interface BankDialogData {
 @Component({
   selector: 'ecms-learning-bank-dialog',
   imports: [FormsModule, TranslocoPipe, TuiButton, TuiButtonLoading, TuiSwitch, BilingualText],
-  styles: `.opt { display: flex; align-items: flex-start; gap: var(--ecms-space-2); } .opt small { display: block; color: var(--ecms-text-3); font: var(--ecms-font-caption); }`,
+  styles: [LRN_FORM_STYLES, `.archive { margin-inline-end: auto; }`],
   template: `
     <form ngNoForm class="dialog-form" (submit.prevent)="save()">
       <ecms-bilingual-text [label]="'learning.bank.title' | transloco" [value]="title()" [max]="200" [required]="true" path="bank.title"
                            [missing]="{ ar: touched() && !title().ar.trim(), en: false }" [testId]="TID.bank.bankTitle" (valueChange)="title.set($event)" />
-      <label class="opt">
+      <label class="lrn-toggle">
         <input tuiSwitch type="checkbox" [ngModel]="shared()" (ngModelChange)="shared.set(!!$event)" />
-        <span>{{ 'learning.bank.shared' | transloco }}<small>{{ 'learning.bank.sharedHint' | transloco }}</small></span>
+        <span class="lrn-text"><span class="lrn-label">{{ 'learning.bank.shared' | transloco }}</span>
+          <span class="lrn-hint">{{ 'learning.bank.sharedHint' | transloco }}</span></span>
       </label>
       <div class="dialog-actions">
         @if (ctx.data.bank) {
-          <button tuiButton type="button" appearance="flat" iconStart="@tui.archive" (click)="archive()" style="margin-inline-end: auto">{{ 'common.archive' | transloco }}</button>
+          <button tuiButton type="button" appearance="flat" iconStart="@tui.archive" class="archive" (click)="archive()">{{ 'common.archive' | transloco }}</button>
         }
         <button tuiButton type="button" appearance="secondary" (click)="ctx.dismiss()">{{ 'common.cancel' | transloco }}</button>
         <button tuiButton type="submit" appearance="accent" [loading]="busy()" [attr.data-testid]="TID.bank.bankSave">{{ 'common.save' | transloco }}</button>

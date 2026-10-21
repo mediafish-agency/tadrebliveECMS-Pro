@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  WatchRanges, clockText, firstOpenLesson, isAnswered, isPicked, isYoutubeId, minutesOf, remainingMs, tapChoice, unanswered, warningDue, youtubeInfo,
+  WatchRanges, clockText, firstOpenLesson, isAnswered, learnStarted, isPicked, isYoutubeId, minutesOf, remainingMs, tapChoice, unanswered, warningDue, youtubeInfo,
 } from './learn-model';
 
 describe('the learner pages\' helpers', () => {
@@ -10,6 +10,14 @@ describe('the learner pages\' helpers', () => {
     expect(minutesOf(20)).toBe(1);
     expect(minutesOf(600)).toBe(10);
     expect(minutesOf(629)).toBe(10);
+  });
+
+  it('the resume card: «ابدأ التعلّم» until a course has any progress, then «تابع من حيث توقفت»', () => {
+    const c = (progressPct: number) => ({ progressPct }) as never;
+    expect(learnStarted(null)).toBe(false);
+    expect(learnStarted({ mine: [] })).toBe(false);
+    expect(learnStarted({ mine: [c(0), c(0)] })).toBe(false);
+    expect(learnStarted({ mine: [c(0), c(20)] })).toBe(true);
   });
 
   it('the first open lesson of a course', () => {

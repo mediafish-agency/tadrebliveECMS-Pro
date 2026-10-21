@@ -238,6 +238,7 @@
     "noneHint": "The center decides who can use «Learning». Contact the center to ask.",
     "myCourses": "My courses",
     "resume": "Continue where you stopped",
+    "resumeStart": "Start learning",
     "lessons": "Lessons: {{n}}",
     "minutes": "Minutes: {{n}}",
     "progress": "Completed: {{n}}",

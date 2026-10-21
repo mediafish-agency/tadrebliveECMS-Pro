@@ -1,4 +1,4 @@
-import type { AttemptItemView, LearnLessonItem, LrnLessonKind, QuestionResponse, QuestionType } from '@ecms/shared';
+import type { AttemptItemView, LearnCoursesResponse, LearnLessonItem, LrnLessonKind, QuestionResponse, QuestionType } from '@ecms/shared';
 
 /**
  * OWNER: L-W3. The learner pages' pure helpers (learn-model.spec.ts): durations, the YouTube watch ranges, the quiz
@@ -23,6 +23,14 @@ export const CHOICE_LETTERS = {
 export function minutesOf(sec: number | null | undefined): number | null {
   if (!sec || sec <= 0) return null;
   return Math.max(1, Math.round(sec / 60));
+}
+
+/**
+ * «مقرراتي»'s resume card: has the student made any progress yet? A lesson only opened (a few seconds of a video) leaves
+ * every course at 0 %: the card then says «ابدأ التعلّم», and «تابع من حيث توقفت» once something counts.
+ */
+export function learnStarted(d: Pick<LearnCoursesResponse, 'mine'> | null | undefined): boolean {
+  return !!d?.mine.some((c) => c.progressPct > 0);
 }
 
 /** The lesson the course page's «ابدأ» / «تابع» button opens: the API's next one, else the first open one. */

@@ -15,6 +15,7 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import { AppDatePipe } from '../../core/i18n/pipes';
 import { LearningApi } from './learning-api';
 import { LEARNING_SCOPE } from './learning.scope';
+import { LRN_FORM_STYLES } from './ui/lrn-styles';
 
 type Editable = Pick<LrnSettingsValues, 'enabled' | 'studentSignIn' | 'guardiansCanStudy' | 'allowedStatuses' | 'resultsToExams' | 'completionPct'>;
 const KEYS: (keyof Editable)[] = ['enabled', 'studentSignIn', 'guardiansCanStudy', 'allowedStatuses', 'resultsToExams', 'completionPct'];
@@ -41,7 +42,7 @@ export function settingsWrite(saved: Editable, now: Editable): LrnSettingsWrite 
   selector: 'ecms-learning-settings-page',
   imports: [FormsModule, RouterLink, TranslocoPipe, TuiButton, TuiButtonLoading, TuiCheckbox, TuiIcon, TuiInputNumber, TuiLabel, TuiLoader, TuiRadio, TuiSwitch, TuiTextfield, AppDatePipe],
   providers: [LEARNING_SCOPE],
-  styles: `
+  styles: [LRN_FORM_STYLES, `
     :host { display: flex; flex-direction: column; gap: var(--ecms-space-4); }
     .req { display: flex; gap: var(--ecms-space-3); align-items: flex-start; }
     .req.ok { color: var(--ecms-ok); }
@@ -49,18 +50,16 @@ export function settingsWrite(saved: Editable, now: Editable): LrnSettingsWrite 
     .req p { margin: 0; color: var(--ecms-text); }
     .notice-text { max-block-size: 320px; overflow-y: auto; padding: var(--ecms-space-3); border: 1px solid var(--ecms-border); border-radius: var(--ecms-radius-m); }
     .notice-text p { margin-block: 0 0.6em; line-height: 1.7; }
-    .opt { display: flex; align-items: flex-start; gap: var(--ecms-space-2); }
-    .opt small { display: block; color: var(--ecms-text-3); font: var(--ecms-font-caption); }
-    fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--ecms-space-2); }
-    legend { padding: 0; }
-    .checks { display: flex; flex-wrap: wrap; gap: var(--ecms-space-2) var(--ecms-space-4); }
-  `,
+    .checks { display: flex; flex-wrap: wrap; gap: var(--ecms-space-3) var(--ecms-space-5); }
+    form.card { gap: var(--ecms-space-5); }
+    .form-actions { margin-block-start: 0; }
+  `],
   template: `
     @if (!dto()) {
       <tui-loader size="l" [attr.aria-label]="'common.loading' | transloco" />
     } @else {
       <section class="card stack" [attr.data-testid]="TID.settings.page">
-        <h2 class="field-label">{{ 'learning.settings.before' | transloco }}</h2>
+        <h2 class="lrn-title">{{ 'learning.settings.before' | transloco }}</h2>
         <div class="req" [class.ok]="dto()!.availability.portalOpen" [class.no]="!dto()!.availability.portalOpen">
           <tui-icon [icon]="dto()!.availability.portalOpen ? '@tui.circle-check' : '@tui.circle-alert'" />
           <div>
@@ -90,51 +89,59 @@ export function settingsWrite(saved: Editable, now: Editable): LrnSettingsWrite 
       </section>
 
       <form ngNoForm class="card stack" (submit.prevent)="save()">
-        <label class="opt">
+        <label class="lrn-toggle">
           <input tuiSwitch type="checkbox" [ngModel]="form().enabled" (ngModelChange)="patch({ enabled: !!$event })" [disabled]="!canEnable() && !form().enabled"
                  [attr.data-testid]="TID.settings.enable" />
-          <span><strong>{{ 'learning.settings.enabled' | transloco }}</strong><small>{{ (canEnable() ? 'learning.settings.enabledHint' : 'learning.settings.enableBlocked') | transloco }}</small></span>
+          <span class="lrn-text"><span class="lrn-label strong">{{ 'learning.settings.enabled' | transloco }}</span>
+            <span class="lrn-hint">{{ (canEnable() ? 'learning.settings.enabledHint' : 'learning.settings.enableBlocked') | transloco }}</span></span>
         </label>
 
-        <fieldset>
+        <fieldset class="lrn-set">
           <legend class="field-label">{{ 'learning.settings.signIn' | transloco }}</legend>
-          @for (m of signInModes; track m) {
-            <label class="opt">
-              <input tuiRadio type="radio" name="signin" [value]="m" [ngModel]="form().studentSignIn" (ngModelChange)="patch({ studentSignIn: $event })" [attr.data-testid]="TID.settings.signIn + '-' + m" />
-              <span>{{ 'learning.settings.signInModes.' + m | transloco }}<small>{{ 'learning.settings.signInHints.' + m | transloco }}</small></span>
-            </label>
-          }
-        </fieldset>
-
-        <label class="opt">
-          <input tuiSwitch type="checkbox" [ngModel]="form().guardiansCanStudy" (ngModelChange)="patch({ guardiansCanStudy: !!$event })" />
-          <span>{{ 'learning.settings.guardiansCanStudy' | transloco }}<small>{{ 'learning.settings.guardiansCanStudyHint' | transloco }}</small></span>
-        </label>
-
-        <fieldset>
-          <legend class="field-label">{{ 'learning.settings.statuses' | transloco }}</legend>
-          <div class="checks">
-            @for (s of statuses; track s) {
-              <label class="opt">
-                <input tuiCheckbox type="checkbox" [ngModel]="form().allowedStatuses.includes(s)" (ngModelChange)="toggleStatus(s, $event)" />
-                <span>{{ 'learning.settings.statusNames.' + s | transloco }}</span>
+          <div class="lrn-choices" role="radiogroup" [attr.aria-label]="'learning.settings.signIn' | transloco">
+            @for (m of signInModes; track m) {
+              <label class="lrn-choice" [class.on]="form().studentSignIn === m">
+                <input tuiRadio type="radio" name="signin" [value]="m" [ngModel]="form().studentSignIn" (ngModelChange)="patch({ studentSignIn: $event })" [attr.data-testid]="TID.settings.signIn + '-' + m" />
+                <span class="lrn-text"><span class="lrn-label">{{ 'learning.settings.signInModes.' + m | transloco }}</span>
+                  <span class="lrn-hint">{{ 'learning.settings.signInHints.' + m | transloco }}</span></span>
               </label>
             }
           </div>
-          @if (!form().allowedStatuses.length) { <p class="hint" role="alert">{{ 'learning.settings.statusesNeeded' | transloco }}</p> }
         </fieldset>
 
-        <label class="opt">
-          <input tuiSwitch type="checkbox" [ngModel]="form().resultsToExams" (ngModelChange)="patch({ resultsToExams: !!$event })" />
-          <span>{{ 'learning.settings.resultsToExams' | transloco }}<small>{{ 'learning.settings.resultsToExamsHint' | transloco }}</small></span>
+        <label class="lrn-toggle">
+          <input tuiSwitch type="checkbox" [ngModel]="form().guardiansCanStudy" (ngModelChange)="patch({ guardiansCanStudy: !!$event })" />
+          <span class="lrn-text"><span class="lrn-label">{{ 'learning.settings.guardiansCanStudy' | transloco }}</span>
+            <span class="lrn-hint">{{ 'learning.settings.guardiansCanStudyHint' | transloco }}</span></span>
         </label>
 
+        <fieldset class="lrn-set">
+          <legend class="field-label">{{ 'learning.settings.statuses' | transloco }}</legend>
+          <div class="checks">
+            @for (s of statuses; track s) {
+              <label class="lrn-toggle">
+                <input tuiCheckbox type="checkbox" [ngModel]="form().allowedStatuses.includes(s)" (ngModelChange)="toggleStatus(s, $event)" />
+                <span class="lrn-label">{{ 'learning.settings.statusNames.' + s | transloco }}</span>
+              </label>
+            }
+          </div>
+          @if (!form().allowedStatuses.length) { <p class="hint bad" role="alert">{{ 'learning.settings.statusesNeeded' | transloco }}</p> }
+        </fieldset>
+
+        <label class="lrn-toggle">
+          <input tuiSwitch type="checkbox" [ngModel]="form().resultsToExams" (ngModelChange)="patch({ resultsToExams: !!$event })" />
+          <span class="lrn-text"><span class="lrn-label">{{ 'learning.settings.resultsToExams' | transloco }}</span>
+            <span class="lrn-hint">{{ 'learning.settings.resultsToExamsHint' | transloco }}</span></span>
+        </label>
+
+        <div class="form-grid">
         <div class="field">
           <tui-textfield>
             <label tuiLabel for="lrn-settings-completion">{{ 'learning.settings.completionPct' | transloco }}</label>
             <input tuiInputNumber id="lrn-settings-completion" [min]="50" [max]="100" postfix=" %" [ngModel]="form().completionPct" (ngModelChange)="patch({ completionPct: +$event || 90 })" />
           </tui-textfield>
           <small class="field-hint">{{ 'learning.settings.completionPctHint' | transloco }}</small>
+        </div>
         </div>
 
         <div class="form-actions">

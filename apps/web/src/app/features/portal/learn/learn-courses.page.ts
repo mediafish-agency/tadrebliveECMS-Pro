@@ -8,7 +8,7 @@ import { I18N_PIPES } from '../../../core/i18n/pipes';
 import { I18nService } from '../../../core/i18n/i18n.service';
 import { LearnApi } from './learn-api';
 import { LearnLoad } from './learn-load';
-import { minutesOf } from './learn-model';
+import { learnStarted, minutesOf } from './learn-model';
 import { LearnPin } from './learn-pin';
 import { LearnState } from './learn-state';
 import { LEARN_STYLES, LearnBack, LearnProblemView } from './learn-ui';
@@ -50,7 +50,7 @@ import { LEARN_STYLES, LearnBack, LearnProblemView } from './learn-ui';
               <a class="card resume" [routerLink]="['/portal/learn/s', studentId(), 'l', r.lessonId]" [attr.data-testid]="TID.courses.resume">
                 <span class="resume-ico" aria-hidden="true"><tui-icon icon="@tui.play" /></span>
                 <span class="resume-text">
-                  <span class="muted small">{{ t('portal.learn.resume') }}</span>
+                  <span class="muted small">{{ t(started() ? 'portal.learn.resume' : 'portal.learn.resumeStart') }}</span>
                   <span class="resume-title">{{ r.title | l }}</span>
                 </span>
                 <tui-icon class="go" icon="@tui.chevron-right" aria-hidden="true" />
@@ -179,6 +179,8 @@ export class LearnCoursesPage {
   protected readonly load = new LearnLoad<LearnCoursesResponse>();
   protected readonly pinOpen = signal(false);
   protected readonly minutes = minutesOf;
+  /** any progress at all: «تابع من حيث توقفت»; a lesson only opened (0 % everywhere): «ابدأ التعلّم» */
+  protected readonly started = computed(() => learnStarted(this.load.data()));
   /** the way back: the picker (several students), else the portal's home (someone it follows), else none */
   protected readonly back = computed<{ link: string; label: string } | null>(() => {
     const me = this.state.me();

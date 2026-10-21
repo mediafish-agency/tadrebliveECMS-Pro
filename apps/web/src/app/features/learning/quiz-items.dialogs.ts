@@ -8,6 +8,7 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import { dialogContext } from '../../core/ui/dialogs';
 import { LearningApi } from './learning-api';
 import { parseTags } from './question-model';
+import { LRN_FORM_STYLES } from './ui/lrn-styles';
 
 export interface PickQuestionsData {
   banks: LrnBankDto[];
@@ -19,12 +20,12 @@ export interface PickQuestionsData {
 @Component({
   selector: 'ecms-learning-pick-questions',
   imports: [FormsModule, TranslocoPipe, TuiButton, TuiCheckbox, TuiChevron, TuiDataList, TuiDropdown, TuiInput, TuiLabel, TuiLoader, TuiSelect, TuiTextfield],
-  styles: `
+  styles: [LRN_FORM_STYLES, `
     .rows { list-style: none; margin: 0; padding: 0; max-block-size: 50vh; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
-    .rows label { display: flex; gap: var(--ecms-space-2); align-items: flex-start; padding: var(--ecms-space-2); border-radius: var(--ecms-radius-s); cursor: pointer; }
+    .rows label { display: flex; gap: var(--ecms-space-3); align-items: flex-start; padding: var(--ecms-space-2) var(--ecms-space-3); border-radius: var(--ecms-radius-s); cursor: pointer; }
     .rows label:hover { background: var(--ecms-surface-2); }
-    .rows small { display: block; color: var(--ecms-text-3); font: var(--ecms-font-caption); }
-  `,
+    .rows input { flex: none; margin: 2px 0 0; }
+  `],
   template: `
     <div class="dialog-form" [attr.data-testid]="TID.quiz.pickDialog">
       <tui-textfield tuiChevron [stringify]="bankLabel">
@@ -47,7 +48,7 @@ export interface PickQuestionsData {
               <label>
                 <input tuiCheckbox type="checkbox" [disabled]="ctx.data.taken.includes(r.id)" [ngModel]="picked().includes(r.id) || ctx.data.taken.includes(r.id)" (ngModelChange)="toggle(r.id, $event)"
                        [attr.data-testid]="TID.quiz.pickRow" />
-                <span><span dir="auto">{{ r.stemPreview }}</span><small>{{ i18n.l(typeLabels[r.type]) }}</small></span>
+                <span class="lrn-text"><span class="lrn-label" dir="auto">{{ r.stemPreview }}</span><span class="lrn-hint">{{ i18n.l(typeLabels[r.type]) }}</span></span>
               </label>
             </li>
           }
@@ -102,28 +103,30 @@ export interface PoolData {
 @Component({
   selector: 'ecms-learning-pool-dialog',
   imports: [FormsModule, TranslocoPipe, TuiButton, TuiCheckbox, TuiInput, TuiInputNumber, TuiLabel, TuiTextfield],
-  styles: `
-    fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: var(--ecms-space-2) var(--ecms-space-4); }
-    legend { padding: 0; }
-    label.opt { display: inline-flex; gap: var(--ecms-space-2); align-items: center; }
-  `,
+  styles: [LRN_FORM_STYLES, `
+    .checks { display: flex; flex-wrap: wrap; gap: var(--ecms-space-3) var(--ecms-space-5); }
+  `],
   template: `
     <div class="dialog-form" [attr.data-testid]="TID.quiz.poolDialog">
-      <fieldset>
+      <fieldset class="lrn-set">
         <legend class="field-label">{{ 'learning.quiz.poolBanks' | transloco }}</legend>
-        @for (b of ctx.data.banks; track b.id) {
-          <label class="opt"><input tuiCheckbox type="checkbox" [ngModel]="bankIds().includes(b.id)" (ngModelChange)="toggleBank(b.id, $event)" />{{ i18n.l(b.title) }}</label>
-        }
+        <div class="checks">
+          @for (b of ctx.data.banks; track b.id) {
+            <label class="lrn-toggle"><input tuiCheckbox type="checkbox" [ngModel]="bankIds().includes(b.id)" (ngModelChange)="toggleBank(b.id, $event)" /><span class="lrn-label">{{ i18n.l(b.title) }}</span></label>
+          }
+        </div>
       </fieldset>
       <tui-textfield>
         <label tuiLabel for="lrn-pool-tags">{{ 'learning.question.tags' | transloco }}</label>
         <input tuiInput id="lrn-pool-tags" dir="auto" [ngModel]="tags()" (ngModelChange)="tags.set($event)" />
       </tui-textfield>
-      <fieldset>
+      <fieldset class="lrn-set">
         <legend class="field-label">{{ 'learning.question.difficulty' | transloco }}</legend>
-        @for (d of difficulties; track d) {
-          <label class="opt"><input tuiCheckbox type="checkbox" [ngModel]="diff().includes(d)" (ngModelChange)="toggleDiff(d, $event)" />{{ d }}</label>
-        }
+        <div class="checks">
+          @for (d of difficulties; track d) {
+            <label class="lrn-toggle"><input tuiCheckbox type="checkbox" [ngModel]="diff().includes(d)" (ngModelChange)="toggleDiff(d, $event)" /><span class="lrn-label">{{ d }}</span></label>
+          }
+        </div>
       </fieldset>
       <tui-textfield>
         <label tuiLabel for="lrn-pool-count">{{ 'learning.quiz.poolCount' | transloco }}</label>
