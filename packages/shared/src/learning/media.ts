@@ -17,7 +17,7 @@ export type LrnMediaKind = (typeof LRN_MEDIA_KINDS)[number];
 
 /**
  * `lrn_media.status`: uploading → uploaded → (video) queued → processing → ready | failed; PDFs go uploaded → ready;
- * images are ready at once. `deleted` = soft-deleted (files purged within 7 days, R34).
+ * images are ready at once. `deleted` = soft-deleted (files purged within 7 days, R44).
  */
 export const LRN_MEDIA_STATUSES = ['uploading', 'uploaded', 'queued', 'processing', 'ready', 'failed', 'deleted'] as const;
 export type LrnMediaStatus = (typeof LRN_MEDIA_STATUSES)[number];

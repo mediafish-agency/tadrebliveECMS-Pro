@@ -5076,6 +5076,8 @@ payload has no `learn`, the staff menu shows no «التعلّم», the roles ed
 Learners see it only when it is OPEN: available + `lrn_settings.enabled` (which needs the owner's processor addendum, a
 DB check) + the portal open (available + enabled + not billing_only).
 
+**Retention numbers (2026-10-21):** the learning rules are **R40–R45** (the plan's first draft said R30–R35, which Phase 7 already uses for the ad context, UTM cookies and vendor cookies in docs/PRIVACY.md §3). Map: R30→R40 play sessions, R31→R41 security events, R32→R42 progress / attempts / answers, R33→R43 devices, R34→R44 video sources and deleted files, R35→R45 usage. The comments inside the already-applied migration files `tenant/0017_learning.sql` and `platform/0015_learning.sql` keep the old numbers (a migration file is never edited once applied).
+
 ### Shared (`@ecms/shared`; read-only for every WP except: W1 fills `learning/palettes.ts`'s entries; P owns the WORDING of `learning-notices.ts`)
 - **`learning/`** (exported from the barrel; names prefixed `Lrn*` / `Learn*` / `LEARNING_*` / `LRN_*`, no clash):
   - `perms.ts` — `LEARNING_PERMS` (`learning:manage`, `learning:teach`, `quiz:grade`), `LEARNING_PERM_LIST`,
@@ -5367,7 +5369,7 @@ violations, 0 console errors, 0 page errors, no 4xx / 5xx.**
 8. **`created_by` / `updated_by` / `*_by` are plain user ids** (the schema's `std` convention), not FKs to users: no
    lock on `users` in the preamble. `lrn_quizzes.teacher_id` is SET NULL (a quiz becomes center-wide, learning:manage),
    `lrn_access_rules` teacher / subject / grade CASCADE, `lrn_grants.granted_at` added, `lrn_attempts.void_reason`
-   added, `lrn_play_sessions.lesson_id` / `media_id` plain ids (a log), `lrn_play_sessions_started_idx` (R30's purge).
+   added, `lrn_play_sessions.lesson_id` / `media_id` plain ids (a log), `lrn_play_sessions_started_idx` (R40's purge).
 9. **`PORTAL_LINK_KINDS` is unchanged**; the study scope's `via` is the new `PortalStudyVia` (`code` never follows, and
    widening the follow scope's union would ripple through the staff portal panel).
 10. **`BootResponse.learning` is `{available: true, video, app}`, ABSENT while unavailable** (not `available: false`);
@@ -5487,7 +5489,7 @@ Every API WP regenerates `apps/api/test/auth/route-inventory.snap.txt` with `-u`
   spec.ts); learner DTOs pass `forbiddenPortalKeys` + `forbiddenLearnKeys(phase)` in every spec; commits end with the
   Co-Authored-By line; never merge into int, never push, never stash, never pkill (fuser -k); drop your DBs.
 - **api-core (A1 → A2 → A4)** — read the plan §0 (F3, F6, F10, F13–F19), §2.1–2.2, §2.4–2.5, §3 (all), §4.1, §4.2's
-  settings / access / grants / student-tab rows, §4.4 (all), §10.1–10.3 (notices, retention R30–R35), §11.6, §12.2, §13.2
+  settings / access / grants / student-tab rows, §4.4 (all), §10.1–10.3 (notices, retention R40–R45), §11.6, §12.2, §13.2
   rows A1 / A2 / A4, §15.2 items 1, 2, 6; CONTRACTS «Phase 4 (portal) — step 0» (the guard, the resolver, sessions,
   notices, retention patterns) and «Portal erase action». Implement: LIMITS_RESOLVER (core/limits/**, the site-media
   hunk), COURSE_ACCESS over the two SQL functions (the rule matrix + query-plan specs), the settings / accept-notice /
