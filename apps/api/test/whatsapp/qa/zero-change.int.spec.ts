@@ -141,8 +141,11 @@ async function scenario(st: WaStack): Promise<Recording> {
   return rec;
 }
 
-/** The learning routes («التعلّم», Phase 9): compared LAST, so their expected rows never take the cap's slots from another. */
-const LEARNING_KEY = /^GET \/api\/(learning|public\/learn-files)\/|^GET \/api\/portal\/student\/\d+\/learn\//;
+/**
+ * The learning routes («التعلّم», Phase 9): compared LAST, so their expected rows never take the cap's slots from another.
+ * The recording's keys read `<step> <who> GET <path>` (not anchored at GET: p9-0's `^GET` never matched).
+ */
+const LEARNING_KEY = / GET \/api\/(learning\/|public\/learn-files\/|portal\/learn\/|portal\/student\/\d+\/learn\/)/;
 
 /** Keys / JSON paths where two recordings differ (the first 400; the learning routes' keys last). */
 function differences(x: Recording, y: Recording): { key: string; path: string; a: unknown; b: unknown }[] {
@@ -189,9 +192,10 @@ const EXPECTED: { why: string; test: (d: { key: string; path: string }) => boole
   { why: 'GET /api/subscription/orders/*: the cart\'s order routes (cart payments)', test: (d) => d.key.includes('GET /api/subscription/orders/') },
   // «التعلّم» (Phase 9): new routes — production has none (404). With no center listed in the platform setting `learning`:
   // /api/learning/* answers 404 learn_disabled and /api/public/learn-files/:token 404 learn_not_found (the same status,
-  // the learning codes); the learner routes /api/portal/student/:id/learn/* answer a STAFF token 401 (the portal gate first)
+  // the learning codes); the learner routes /api/portal/learn/* and /api/portal/student/:id/learn/* answer a STAFF token
+  // 401 (the portal gate first)
   { why: '«التعلّم»: /api/learning/* and /api/public/learn-files/* (404, the learning codes)', test: (d) => /GET \/api\/(learning|public\/learn-files)\//.test(d.key) && d.path !== '.status' },
-  { why: '«التعلّم»: the learner routes /api/portal/student/:id/learn/* (a staff token: 401)', test: (d) => /GET \/api\/portal\/student\/\d+\/learn\//.test(d.key) },
+  { why: '«التعلّم»: the learner routes /api/portal/learn/* and /api/portal/student/:id/learn/* (a staff token: 401)', test: (d) => /GET \/api\/portal\/(learn|student\/\d+\/learn)\//.test(d.key) },
 ];
 
 const json = (v: unknown) => JSON.stringify(v);
