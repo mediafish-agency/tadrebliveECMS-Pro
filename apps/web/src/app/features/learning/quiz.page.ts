@@ -64,6 +64,7 @@ interface Draft {
     .group { display: flex; flex-direction: column; gap: var(--ecms-space-3); padding-block-start: var(--ecms-space-4); border-block-start: 1px solid var(--ecms-border); }
     .group:first-of-type { padding-block-start: 0; border-block-start: 0; }
     .dt { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 180px); gap: var(--ecms-space-2); }
+    .dt > :only-child { grid-column: 1 / -1; }
     .links { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
     .danger[data-appearance='secondary-destructive'] { color: var(--ecms-bad); }
     .settings { display: flex; flex-direction: column; gap: var(--ecms-space-4); }

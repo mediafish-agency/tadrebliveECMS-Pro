@@ -36,7 +36,8 @@ export function bytesText(n: number, lang: 'ar' | 'en'): string {
     .meter h2 { margin: 0; font: var(--ecms-font-heading); }
     .meter .nums { font: var(--ecms-font-label); color: var(--ecms-text-2); }
     .meter .src { font: var(--ecms-font-caption); color: var(--ecms-text-3); }
-    .state { display: flex; align-items: flex-start; gap: var(--ecms-space-3); }
+    .state { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--ecms-space-3); }
+    .state > div { flex: 1 1 220px; min-inline-size: 0; }
     .state.on { color: var(--ecms-ok); }
     .state p { margin: 0; color: var(--ecms-text); }
     .state .go { margin-inline-start: auto; flex: none; }

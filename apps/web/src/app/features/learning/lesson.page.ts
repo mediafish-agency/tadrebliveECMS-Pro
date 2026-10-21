@@ -148,7 +148,7 @@ const AUTOSAVE_MS = 2000;
                     @else { <small class="field-hint">{{ 'learning.lesson.youtubeHint' | transloco }}</small> }
                   </div>
                   @if (form().youtubeId; as id) {
-                    <a class="yt-facade" [href]="watchUrl(id)" target="_blank" rel="noopener noreferrer" [attr.aria-label]="'learning.lesson.youtubeOpen' | transloco">
+                    <a class="yt-facade" [href]="watchUrl(id)" target="_blank" rel="noopener noreferrer">
                       <tui-icon icon="@tui.circle-play" aria-hidden="true" />
                       <span>{{ 'learning.lesson.youtubeOpen' | transloco }}</span>
                       <bdi dir="ltr" class="mono">{{ id }}</bdi>
