@@ -67,8 +67,11 @@ const HOST_MISS_TTL_MS = 30_000;
 
 const TEXT = { 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff' } as const;
 const REVALIDATE = 'public, max-age=0, must-revalidate';
-/** the query keys a center page reads (`?sent=1` / `?error=` after a no-JS inquiry); anything else is ignored */
-const PAGE_QUERY_KEYS = ['sent', 'error'] as const;
+/**
+ * the query keys a center page reads (`?sent=1` / `?error=` after a no-JS inquiry; Phase 9 `?learn=<slug>`: the inquiry
+ * form names a course of the learn catalog); anything else is ignored. A page asked with one is never stored.
+ */
+const PAGE_QUERY_KEYS = ['sent', 'error', 'learn'] as const;
 
 /** A snapshot in the payload LRU: the stamp it was read with, its render model, when it was last checked. */
 interface CachedSite {
@@ -270,7 +273,7 @@ export function createCenterSiteHandler(deps: CenterHandlerDeps): CenterSiteHand
     if (!route || route.kind === 'robots' || route.kind === 'sitemap') return null;
     const query = parseQuery(req.search);
     const q: Record<string, string> = {};
-    for (const k of PAGE_QUERY_KEYS) if (Object.hasOwn(query, k)) q[k] = query[k]!.slice(0, 40);
+    for (const k of PAGE_QUERY_KEYS) if (Object.hasOwn(query, k)) q[k] = query[k]!.slice(0, k === 'learn' ? 60 : 40);
 
     // «التعلّم» (L-S1): the catalog `/learn` and a course `/learn/<slug>` (English under `/en`) from the snapshot's
     // `learn` only; a slug it does not hold (or a deeper path) is the center's 404 page, never stored

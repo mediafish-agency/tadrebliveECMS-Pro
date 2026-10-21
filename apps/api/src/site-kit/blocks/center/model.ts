@@ -60,6 +60,12 @@ export interface CenterModel {
    * header's «بوابة أولياء الأمور» link needs it AND `settings.header.portalLogin`.
    */
   portalOpen: boolean;
+  /**
+   * Phase 9 (p9-int): the courses the snapshot's public learn catalog lists (CenterSitePayload.learn; [] = none — a center
+   * without «التعلّم» open or without a public course): the header's «التعلّم الإلكتروني» link needs one, and the
+   * inquiry form names the one of `?learn=<slug>` (its title from here, never from the query).
+   */
+  learnCourses: { slug: string; title: L }[];
   pages: CenterPageModel[];
   courses: PublicCourse[];
   teachers: PublicTeacher[];
@@ -144,6 +150,11 @@ function build(p: Rec): CenterModel {
     themeKey: theme.key,
     settings: settingsOf(rec(p['settings'])),
     portalOpen: p['portalOpen'] === true,
+    learnCourses: arr(rec(p['learn'])['courses']).flatMap((v) => {
+      const c = rec(v);
+      const slug = str(c['slug'], 60);
+      return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) ? [{ slug, title: lText(c['title'], 200) }] : [];
+    }),
     pages: arr(p['pages']).map(centerPageModel).filter((x): x is CenterPageModel => !!x),
     ...catalogOf(rec(p['catalog'])),
     media,

@@ -22,6 +22,8 @@ export const CT = {
   staffLogin: l('دخول المركز', 'Staff sign-in'),
   /** Phase 4: the portal's sign-in page (only while the portal is open and the center shows the link) */
   portalLogin: l('بوابة أولياء الأمور', 'Parent portal'),
+  /** Phase 9: the public course catalog `/learn` (only while the snapshot's learn catalog lists a course) */
+  learn: l('التعلّم الإلكتروني', 'Online learning'),
   langName: l('العربية', 'English'),
   breadcrumb: l('مسار التنقل', 'Breadcrumb'),
   rights: l('جميع الحقوق محفوظة.', 'All rights reserved.'),
@@ -101,6 +103,8 @@ export const CT = {
   choose: l('اختر', 'Choose'),
   message: l('رسالتك', 'Your message'),
   messageHint: l('اكتب استفسارك أو أي ملاحظة', 'Your question or any note'),
+  /** Phase 9: the message a course page's «استفسر عن الاشتراك» (`?learn=<slug>`) starts with */
+  learnInquiry: l('أودّ الاستفسار عن الاشتراك في المقرر الإلكتروني «{{title}}».', 'I would like to ask about joining the online course “{{title}}”.'),
   consent: l('أوافق على أن يتواصل معي المركز بخصوص هذا الطلب.', 'I agree that the center may contact me about this request.'),
   formInquiry: l('نموذج الاستفسار', 'Inquiry form'),
   formRegistration: l('نموذج طلب التسجيل', 'Registration request form'),

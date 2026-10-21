@@ -6,7 +6,9 @@
  */
 import { CENTER_PAGE_PATHS, CENTER_PAGE_TITLES, SITE_PATHS, centerPagePath, isCenterSlug, matchesAnyPath, type CenterPageKind, type Lang } from '@ecms/shared';
 import type { SitemapEntry } from '../../sitemap.js';
+import { CT } from './i18n.js';
 import type { CenterModel, CenterPageModel } from './model.js';
+import { centerLangPath } from './ui.js';
 import { centerPageComplete, tlOr } from './seo.js';
 
 export type CenterRoute =
@@ -65,6 +67,17 @@ export function pageTitleOf(page: CenterPageModel, lang: Lang): string {
 
 export interface NavItem { label: string; href: string }
 
+/**
+ * Phase 9 (p9-int; docs/PHASE9-LMS-PLAN.md §9.3): «التعلّم الإلكتروني» (`/learn`) closes the header menu while the
+ * snapshot's learn catalog lists a course — never cut by the menu's own cap, never twice (a center's own link to it
+ * stays as it is). A snapshot without `learn` (learning not open, no public course) gets not one byte more.
+ */
+function withLearnLink(m: CenterModel, lang: Lang, items: NavItem[]): NavItem[] {
+  if (!m.learnCourses.length) return items;
+  const href = centerLangPath('/learn', lang);
+  return items.some((x) => x.href === href) ? items : [...items, { label: CT.learn[lang], href }];
+}
+
 /** The header menu: site_settings.header.nav when set, else the published pages marked for the header (then all fixed pages). */
 export function headerNav(m: CenterModel, lang: Lang): NavItem[] {
   const offered = (p: CenterPageModel | null): p is CenterPageModel => !!p && pageOffered(m, p, lang);
@@ -89,11 +102,11 @@ export function headerNav(m: CenterModel, lang: Lang): NavItem[] {
         if (label) out.push({ label, href: n.link.href });
       }
     }
-    return out.slice(0, 8);
+    return withLearnLink(m, lang, out.slice(0, 8));
   }
   const marked = m.pages.filter((p) => p.nav.header && p.kind !== 'home' && offered(p)).sort((a, b) => a.nav.order - b.nav.order);
   const pages = marked.length ? marked : FIXED_ORDER.map((k) => pageOf(m, k)).filter(offered);
-  return pages.map(item).filter((x): x is NavItem => !!x).slice(0, 7);
+  return withLearnLink(m, lang, pages.map(item).filter((x): x is NavItem => !!x).slice(0, 7));
 }
 
 const FIXED_ORDER: Exclude<CenterPageKind, 'custom' | 'home'>[] = ['courses', 'teachers', 'schedule', 'results', 'gallery', 'news', 'about', 'contact', 'register'];

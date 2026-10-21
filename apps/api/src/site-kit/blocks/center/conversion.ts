@@ -10,6 +10,7 @@
  */
 import { API, EG_LANDLINE_RE, EG_MOBILE_RE, SITE_INQUIRY_LIMITS, TRACKING_QUERY_KEYS, formatEgPhone, toLocalEgPhone, type SiteLink } from '@ecms/shared';
 import { attrs, html, type SafeHtml } from '../../html.js';
+import { fill } from '../../i18n.js';
 import { icon } from '../../icons.js';
 import { num, numText } from '../../num.js';
 import { CT, ct } from './i18n.js';
@@ -149,9 +150,14 @@ export const renderInquiryForm: CenterBlockRenderer<'inquiry-form'> = ({ s, ctx,
     fields.push(select(`${p}-course`, 'courseSlug', CT.group[lang], ctx.m.courses.map((c) => ({ value: c.slug, label: label(c) })), CT.choose[lang], optional));
   }
   const msgErr = `${p}-msg-err`;
+  // Phase 9 (p9-int): a course page's «استفسر عن الاشتراك» → `?learn=<slug>`: the message names that course — its title
+  // from the snapshot's learn catalog (an unknown slug names nothing; the query's text is never echoed)
+  const learnCourse = ctx.query['learn'] ? ctx.m.learnCourses.find((c) => c.slug === ctx.query['learn']) : undefined;
+  const learnTitle = learnCourse ? lt(ctx, learnCourse.title) : '';
+  const prefill = learnTitle ? fill(CT.learnInquiry[lang], { title: learnTitle }).slice(0, SITE_INQUIRY_LIMITS.messageMax) : '';
   fields.push(html`<div class="field field-wide"><label for="${p}-msg">${CT.message[lang]} <span class="opt">${optional}</span></label><textarea${attrs({
     id: `${p}-msg`, name: 'message', rows: 3, maxlength: SITE_INQUIRY_LIMITS.messageMax, placeholder: CT.messageHint[lang], 'aria-describedby': msgErr,
-  })}></textarea><p class="field-error" id="${msgErr}" hidden></p></div>`);
+  })}>${prefill}</textarea><p class="field-error" id="${msgErr}" hidden></p></div>`);
 
   // the landing URL's campaign keys ride along with the no-JS post (site.js sends its own `utm` object instead)
   const tracking = TRACKING_QUERY_KEYS.filter((k) => ctx.tracking[k]).map((k) => html`<input type="hidden" name="${k}" value="${ctx.tracking[k]!}">`);

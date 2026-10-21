@@ -335,3 +335,52 @@ describe('the model\'s whitelist and fail-open', () => {
     }
   });
 });
+
+describe('the header link «التعلّم الإلكتروني» (p9-int; plan §9.3)', () => {
+  const navOf = (body: string) => /<nav class="main-nav"[^>]*>(.*?)<\/nav>/s.exec(body)?.[1] ?? '';
+  it('closes the header menu (and the phone menu) while the learn catalog lists a course; current on /learn', async () => {
+    const home = await page('/');
+    expect(navOf(home.body)).toMatch(/<a href="\/learn">التعلّم الإلكتروني<\/a>$/);
+    expect(home.body.match(/<a href="\/learn">التعلّم الإلكتروني<\/a>/g)).toHaveLength(2);
+    expect(navOf((await page('/en')).body)).toMatch(/<a href="\/en\/learn">Online learning<\/a>$/);
+    expect(navOf((await page('/learn')).body)).toContain('<a href="/learn" aria-current="page">التعلّم الإلكتروني</a>');
+  });
+
+  it('a snapshot without `learn` (learning not open, no public course): not one byte of the header changes', async () => {
+    setup(demoPayload());
+    const off = await page('/');
+    expect(off.body).not.toContain('التعلّم الإلكتروني');
+    expect(off.body).not.toMatch(/href="\/learn/);
+    // the same payload with an empty catalog (never written by the builder) renders the same bytes
+    const bytes = off.body;
+    setup({ ...demoPayload(), learn: { courses: [], more: 0, math: false, docMedia: {} } });
+    expect((await page('/')).body).toBe(bytes);
+  });
+});
+
+describe('the inquiry form names the course of `?learn=<slug>` (p9-int)', () => {
+  const message = (body: string) => /<textarea[^>]*name="message"[^>]*>([^<]*)<\/textarea>/.exec(body)?.[1];
+  it('a course of the learn catalog: the message starts with its title (from the snapshot); never cached', async () => {
+    const r = await page('/register?learn=math-sec3-online');
+    expect(r.status).toBe(200);
+    expect(message(r.body)).toBe('أودّ الاستفسار عن الاشتراك في المقرر الإلكتروني «الرياضيات البحتة أونلاين – الثالث الثانوي».');
+    expect(r.headers['Cache-Control']).toBe('no-store');
+    expect(message((await page('/en/register?learn=math-sec3-online')).body)).toBe('I would like to ask about joining the online course “Pure Mathematics online – Secondary 3”.');
+    // the plain page is the same as ever: an empty message, cacheable
+    const plain = await page('/register');
+    expect(message(plain.body)).toBe('');
+    expect(plain.headers['Cache-Control']).not.toBe('no-store');
+  });
+
+  it('an unknown or hostile slug names nothing and is never echoed; without a learn catalog nothing either', async () => {
+    const plain = (await page('/register')).body;
+    for (const q of ['no-such-course', '%3Cscript%3Ealert(1)%3C%2Fscript%3E', 'math-sec3-online%22%3E%3Csvg%20onload%3Dalert(2)%3E']) {
+      const r = await page(`/register?learn=${q}`);
+      expect(message(r.body), q).toBe('');
+      // the very page without the query: nothing of it is echoed
+      expect(r.body, q).toBe(plain);
+    }
+    setup(demoPayload());
+    expect(message((await page('/register?learn=math-sec3-online')).body)).toBe('');
+  });
+});
