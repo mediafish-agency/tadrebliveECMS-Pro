@@ -3,9 +3,11 @@ import { PORTAL_SECTIONS, type PortalSection, type PortalSectionsView } from '@e
 /**
  * OWNER: W6 (Phase 4). The student page's tabs: «نظرة عامة» always, then each section the center shows (PORTAL_SECTIONS
  * order), then «المستحقات والإيصالات» ONLY when the API says money is shown (`sections.balance` / `receipts`, the
- * center's «إظهار المستحقات والإيصالات», off by default) — no money tab, no money request otherwise.
+ * center's «إظهار المستحقات والإيصالات», off by default) — no money tab, no money request otherwise. Phase 9 (L-W3):
+ * «التعلّم» (the student's courses and quiz results) after the sections while the center's learner area is open
+ * (BootResponse.learning.app) — no tab, no request otherwise.
  */
-export type PortalTabKey = 'overview' | PortalSection | 'money';
+export type PortalTabKey = 'overview' | PortalSection | 'learning' | 'money';
 
 export const PORTAL_TAB_ICONS: Readonly<Record<PortalTabKey, string>> = {
   overview: '@tui.layout-dashboard',
@@ -15,13 +17,15 @@ export const PORTAL_TAB_ICONS: Readonly<Record<PortalTabKey, string>> = {
   results: '@tui.chart-no-axes-column',
   schedule: '@tui.calendar-days',
   lms: '@tui.monitor-play',
+  learning: '@tui.book-open-check',
   money: '@tui.receipt-text',
 };
 
-/** The tabs of a student for the center's sections (null sections → only the overview). */
-export function portalTabs(sections: PortalSectionsView | null | undefined): PortalTabKey[] {
+/** The tabs of a student for the center's sections (null sections → only the overview); `learning`: the area is open. */
+export function portalTabs(sections: PortalSectionsView | null | undefined, learning = false): PortalTabKey[] {
   if (!sections) return ['overview'];
   const tabs: PortalTabKey[] = ['overview', ...PORTAL_SECTIONS.filter((s) => sections[s] === true)];
+  if (learning) tabs.push('learning');
   if (sections.balance === true || sections.receipts === true) tabs.push('money');
   return tabs;
 }

@@ -1,11 +1,13 @@
-import { ChangeDetectionStrategy, Component, effect, inject, signal, untracked } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { TuiButton, TuiIcon } from '@taiga-ui/core';
 import { TuiSkeleton } from '@taiga-ui/kit';
-import { TID, type PortalChild } from '@ecms/shared';
+import { LEARN_TID, TID, type PortalChild } from '@ecms/shared';
+import { AppContext } from '../../../core/context/app-context';
 import { I18N_PIPES } from '../../../core/i18n/pipes';
 import { I18nService } from '../../../core/i18n/i18n.service';
+import { LearnState } from '../learn/learn-state';
 import { PortalInstall } from '../portal-install';
 import { PortalSession } from '../portal-session';
 import { PortalProblem } from '../ui/portal-problem';
@@ -18,6 +20,8 @@ import { PortalHomeStore, type CardFigures } from './portal-home.store';
  * /portal/s/:id. The masked number of the signed-in user («رقم المحمول: 010****5678», the only phone the portal shows),
  * skeleton cards while loading, a kind empty state, and «إضافة إلى الشاشة الرئيسية» where the browser offers it (a small
  * button below the cards: the iPhone steps open on a tap).
+ * Phase 9 (L-W3): while the learner area is open, «التعلّم» above the cards for an identity that may study, and an
+ * identity that follows nobody (a center-issued student code, a student's own number) goes straight to /portal/learn.
  */
 @Component({
   selector: 'ecms-portal-home',
@@ -32,6 +36,14 @@ import { PortalHomeStore, type CardFigures } from './portal-home.store';
           }
         </div>
       </header>
+
+      @if (learnEntry()) {
+        <a class="card learn-entry" routerLink="/portal/learn" [attr.data-testid]="LEARN_TID.entry">
+          <span class="learn-ico" aria-hidden="true"><tui-icon icon="@tui.book-open-check" /></span>
+          <span class="learn-text"><span class="name">{{ t('portal.learn.title') }}</span><span class="meta">{{ t('portal.learn.entry') }}</span></span>
+          <tui-icon class="go" icon="@tui.chevron-right" aria-hidden="true" />
+        </a>
+      }
 
       @switch (store.state()) {
         @case ('loading') {
@@ -139,6 +151,13 @@ import { PortalHomeStore, type CardFigures } from './portal-home.store';
     .me { margin: 4px 0 0; color: var(--ecms-text-2); font-size: 13px; }
     .num { font-variant-numeric: tabular-nums; }
 
+    .learn-entry { flex-direction: row; align-items: center; gap: 12px; margin-block-end: 12px; color: inherit; text-decoration: none; block-size: auto; }
+    .learn-entry:hover { box-shadow: var(--portal-card-shadow-hover, var(--ecms-elevation-2)); }
+    .learn-entry:focus-visible { outline: 2px solid var(--ecms-focus); outline-offset: 2px; }
+    .learn-ico { display: grid; place-items: center; flex: none; inline-size: 48px; block-size: 48px; border-radius: var(--ecms-radius-m);
+      background: var(--portal-primary-tint, var(--ecms-surface-2)); color: var(--portal-primary-on-tint, var(--ecms-text)); tui-icon { font-size: 24px; } }
+    .learn-text { flex: 1 1 auto; min-inline-size: 0; display: flex; flex-direction: column; gap: 2px; }
+    .learn-text .meta { white-space: normal; }
     .install { display: flex; justify-content: center; align-items: center; gap: 2px; margin-block-start: 16px; }
     .ios-help { display: flex; align-items: flex-start; gap: 8px; margin: 8px 0 0; padding: 10px 12px; border-radius: var(--ecms-radius-m);
       background: var(--ecms-surface); box-shadow: var(--portal-card-shadow, var(--ecms-elevation-1)); font-size: 13px; line-height: 1.7;
@@ -188,10 +207,16 @@ import { PortalHomeStore, type CardFigures } from './portal-home.store';
 })
 export class PortalHomePage {
   protected readonly TID = TID;
+  protected readonly LEARN_TID = LEARN_TID;
   protected readonly session = inject(PortalSession);
   protected readonly install = inject(PortalInstall);
   protected readonly store = inject(PortalHomeStore);
   private readonly i18n = inject(I18nService);
+  private readonly router = inject(Router);
+  private readonly learn = inject(LearnState);
+  private readonly learningOpen = inject(AppContext).learning()?.app === true;
+  /** «التعلّم» for an identity that may study (LearnMe.learners) */
+  protected readonly learnEntry = computed(() => this.learningOpen && this.learn.learners().length > 0);
   /** the iPhone steps «مشاركة» → «إضافة إلى الشاشة الرئيسية», opened from the button */
   protected readonly iosHelp = signal(false);
 
@@ -199,7 +224,15 @@ export class PortalHomePage {
     // names and grades come in the reader's language: a language switch reads them again
     effect(() => {
       this.i18n.lang();
-      untracked(() => void this.store.load());
+      untracked(() => {
+        // nobody to follow (a code, a student's own number) and the learner area open: «التعلّم» is this identity's home
+        if (this.learningOpen && this.session.me()?.studentCount === 0) {
+          void this.router.navigateByUrl('/portal/learn', { replaceUrl: true });
+          return;
+        }
+        void this.store.load();
+        if (this.learningOpen) void this.learn.load();
+      });
     });
   }
 

@@ -9,7 +9,6 @@ import {
 } from '@ecms/shared';
 import { Toast } from '../../core/feedback/toast.service';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { AppDatePipe } from '../../core/i18n/pipes';
 import { EcmsDialogs } from '../../core/ui/dialogs';
 import { PageHeader } from '../../core/ui/page-header';
 import { LrnEditor } from '../../shared/learning-editor/lrn-editor';
@@ -46,7 +45,7 @@ interface Draft {
   selector: 'ecms-learning-quiz-page',
   imports: [
     FormsModule, RouterLink, TranslocoPipe, TuiBadge, TuiButton, TuiButtonLoading, TuiCalendar, TuiDropdown, TuiIcon, TuiInputDate, TuiInputNumber, TuiLabel,
-    TuiLoader, TuiRadio, TuiSegmented, TuiSwitch, TuiTextfield, AppDatePipe, PageHeader, LrnEditor, BilingualText, M2oAutocomplete, StatusBadge, TimeInput, LrnBackLink,
+    TuiLoader, TuiRadio, TuiSegmented, TuiSwitch, TuiTextfield, PageHeader, LrnEditor, BilingualText, M2oAutocomplete, StatusBadge, TimeInput, LrnBackLink,
   ],
   providers: [LEARNING_EDIT_SCOPES, LrnEditorMedia],
   styles: `

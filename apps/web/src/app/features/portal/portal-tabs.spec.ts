@@ -32,11 +32,20 @@ describe('the student page\'s tabs', () => {
     expect(portalTabs(null)).toEqual(['overview']);
   });
 
+  it('«التعلّم» (Phase 9) only while the learner area is open: after the sections, before the money tab', () => {
+    expect(portalTabs(view(false))).not.toContain('learning');
+    expect(portalTabs(view(false), true)).toEqual(['overview', ...PORTAL_SECTIONS, 'learning']);
+    expect(portalTabs(view(true), true).slice(-2)).toEqual(['learning', 'money']);
+    // no sections (the overview failed) → no tab either
+    expect(portalTabs(null, true)).toEqual(['overview']);
+    expect(tabFromQuery('learning', portalTabs(view(false)))).toBe('overview');
+  });
+
   it('the address picks a tab the student has, else the overview', () => {
     const tabs = portalTabs(view(false));
     expect(tabFromQuery('exams', tabs)).toBe('exams');
     expect(tabFromQuery('money', tabs)).toBe('overview');
     expect(tabFromQuery(undefined, tabs)).toBe('overview');
-    expect(Object.keys(PORTAL_TAB_ICONS).sort()).toEqual(['overview', ...PORTAL_SECTIONS, 'money'].sort());
+    expect(Object.keys(PORTAL_TAB_ICONS).sort()).toEqual(['overview', ...PORTAL_SECTIONS, 'learning', 'money'].sort());
   });
 });

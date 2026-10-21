@@ -80,15 +80,31 @@ export const LRN_TID = {
 } as const;
 
 export const LEARN_TID = {
-  /** placeholder (step 0; W3 replaces it) */
-  placeholder: 'learn-placeholder',
+  /** /portal/learn: the frame (LearnMe + the addendum), the study scope's picker, a learner's card; /portal's entry */
+  frame: 'learn-frame',
   home: 'learn-home',
+  learner: 'learn-learner',
+  entry: 'learn-entry',
   notice: { panel: 'learn-notice', accept: 'learn-notice-accept' },
-  course: { card: 'learn-course-card', page: 'learn-course' },
-  lesson: { page: 'learn-lesson', done: 'learn-lesson-done' },
-  quiz: { intro: 'learn-quiz-intro', start: 'learn-quiz-start', submit: 'learn-quiz-submit', timer: 'learn-quiz-timer' },
+  /** «مقرراتي» */
+  courses: { page: 'learn-courses', resume: 'learn-resume', locked: 'learn-locked-course', upcoming: 'learn-upcoming-quiz', pin: 'learn-pin-open' },
+  course: { card: 'learn-course-card', page: 'learn-course', next: 'learn-next', unit: 'learn-unit' },
+  lesson: {
+    page: 'learn-lesson', done: 'learn-lesson-done', completed: 'learn-lesson-completed', youtube: 'learn-youtube', youtubePlay: 'learn-youtube-play',
+    pdf: 'learn-pdf-open', quiz: 'learn-lesson-quiz', prev: 'learn-prev', next: 'learn-next-lesson',
+  },
+  quiz: {
+    intro: 'learn-quiz-intro', start: 'learn-quiz-start', submit: 'learn-quiz-submit', timer: 'learn-quiz-timer', blocked: 'learn-quiz-blocked',
+    previous: 'learn-quiz-previous', taker: 'learn-attempt', item: 'learn-quiz-item', choice: 'learn-choice', save: 'learn-save-state',
+    warning: 'learn-timer-warning', next: 'learn-quiz-next', prev: 'learn-quiz-prev', confirm: 'learn-submit-confirm', confirmYes: 'learn-submit-confirm-yes',
+    result: 'learn-quiz-result', score: 'learn-quiz-score', openReview: 'learn-open-review',
+  },
+  review: { page: 'learn-review', item: 'learn-review-item', score: 'learn-review-score' },
   /** /portal/login «الدخول بكود الطالب» */
-  codeLogin: { open: 'learn-code-login', code: 'learn-code', pin: 'learn-pin', submit: 'learn-code-submit' },
+  codeLogin: { open: 'learn-code-login', code: 'learn-code', pin: 'learn-pin', submit: 'learn-code-submit', error: 'learn-code-error' },
+  /** «تغيير الرقم السري» (a code identity) */
+  pin: { form: 'learn-pin-form' },
   /** the guardian's tab /portal/s/:id?tab=learning */
   guardianTab: 'learn-guardian-tab',
+  guardian: { course: 'learn-guardian-course', quiz: 'learn-guardian-quiz' },
 } as const;

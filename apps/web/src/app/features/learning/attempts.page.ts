@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, u
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { TuiButton, TuiIcon, TuiLabel, TuiLoader, TuiTextfield } from '@taiga-ui/core';
+import { TuiButton, TuiLabel, TuiLoader, TuiTextfield } from '@taiga-ui/core';
 import { TuiBadge, TuiButtonLoading, TuiSegmented, TuiTextarea } from '@taiga-ui/kit';
 import { ANSWER_LETTERS, LRN_TID, type AttemptStatus, type LrnAttemptDetailDto, type LrnAttemptRow, type QuestionResponse } from '@ecms/shared';
 import { Toast } from '../../core/feedback/toast.service';
@@ -37,7 +37,7 @@ export function durationText(sec: number | null): string {
  */
 @Component({
   selector: 'ecms-learning-attempts-page',
-  imports: [FormsModule, TranslocoPipe, TuiBadge, TuiButton, TuiButtonLoading, TuiIcon, TuiLabel, TuiLoader, TuiSegmented, TuiTextarea, TuiTextfield, AppDatePipe, PageHeader, LrnContent, StatusBadge, LrnBackLink],
+  imports: [FormsModule, TranslocoPipe, TuiBadge, TuiButton, TuiButtonLoading, TuiLabel, TuiLoader, TuiSegmented, TuiTextarea, TuiTextfield, AppDatePipe, PageHeader, LrnContent, StatusBadge, LrnBackLink],
   providers: [LEARNING_SCOPE],
   styles: `
     .filters { max-inline-size: 100%; overflow-x: auto; }
