@@ -7,7 +7,7 @@ import { I18nService } from '../i18n/i18n.service';
   selector: 'ecms-brand-mark',
   template: `
     @if (logo() && !broken()) {
-      <img [src]="logo()" [alt]="alt()" [style.inline-size.px]="size()" [style.block-size.px]="size()" (error)="broken.set(true)" />
+      <img [src]="logo()" [alt]="decorative() ? '' : alt()" [style.inline-size.px]="size()" [style.block-size.px]="size()" (error)="broken.set(true)" />
     } @else if (ctx.tenant()) {
       <span class="tile" [style.inline-size.px]="size()" [style.block-size.px]="size()" [style.font-size.px]="size() * 0.46"
             aria-hidden="true">{{ letter() }}</span>
@@ -28,6 +28,8 @@ import { I18nService } from '../i18n/i18n.service';
 })
 export class BrandMark {
   readonly size = input(40);
+  /** the center's name is written next to the mark (the topbar's brand link): the logo's alt is empty, so it is not read twice */
+  readonly decorative = input(false);
   protected readonly ctx = inject(AppContext);
   private i18n = inject(I18nService);
   readonly logo = computed(() => this.ctx.logoUrl());

@@ -24,10 +24,12 @@ import { UserMenu } from './user-menu';
             aria-controls="app-sidebar" [attr.aria-expanded]="menuOpen()" [tuiHint]="'shell.toggleMenu' | transloco"
             data-testid="shell-menu-toggle">{{ 'shell.toggleMenu' | transloco }}</button>
 
-    <!-- its name starts with the visible one (WCAG 2.5.3, axe label-content-name-mismatch) -->
-    <a class="brand" routerLink="/" [attr.aria-label]="i18n.l(ctx.displayName()) + ' — ' + ('nav.home' | transloco)">
-      <ecms-brand-mark [size]="34" />
+    <!-- named by its own text, never an aria-label: on phones the name is clipped to nothing and the visible text is the
+         mark alone, so a label could not contain it (WCAG 2.5.3, axe label-content-name-mismatch) -->
+    <a class="brand" routerLink="/">
+      <ecms-brand-mark [size]="34" [decorative]="true" />
       <span class="name">{{ i18n.l(ctx.displayName()) }}</span>
+      <span class="sr-only"> — {{ 'nav.home' | transloco }}</span>
     </a>
 
     <span class="spacer"></span>
