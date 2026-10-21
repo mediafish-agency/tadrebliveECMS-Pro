@@ -22,7 +22,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, type TestContext } from 'vitest';
-import { forbiddenLearnKeys, forbiddenPortalKeys, type LearnPhase } from '@ecms/shared';
+import { docText, forbiddenLearnKeys, forbiddenPortalKeys, type LearnPhase } from '@ecms/shared';
 import { setLocalMediaRootsForTests } from '../../src/core/storage/object-store.js';
 import { LearningAuthoringModule } from '../../src/learning/authoring/learning-authoring.module.js';
 import { LearningMediaService } from '../../src/learning/media/media.service.js';
@@ -95,6 +95,13 @@ function clean(r: CallResult, phase: LearnPhase): CallResult {
   return r;
 }
 const call = (m: string, p: string, body?: unknown) => h!.call(m, L(p), { token: learner, body });
+/**
+ * The place (`c1` = the first shown) at which an item of `view` shows the choice stored as `stored` — p9-int: the
+ * learner names choices by place, never by stored id (the choices' text is «اختيار <n>» for the stored `c<n>`).
+ */
+type ViewItems = { items: { itemNo: number; choices: { id: string; doc: unknown }[] }[] };
+const place = (view: ViewItems, itemNo: number, stored: string): string =>
+  view.items.find((i) => i.itemNo === itemNo)!.choices.find((c) => docText(c.doc as never).trim() === `اختيار ${stored.slice(1)}`)!.id;
 
 async function setup(settings: Record<string, unknown>, items?: unknown[]): Promise<{ quizId: number; lessonId: number; courseId: number; unitId: number }> {
   const quizId = await quiz(h!, teacher(), {
@@ -121,7 +128,8 @@ describe.skipIf(!world.up)('the learner\'s quiz: a whole attempt through the wal
     expect(new Date(v.deadlineAt).getTime() - new Date(v.serverNow).getTime()).toBeGreaterThan(590_000);
     expect(v.items).toHaveLength(6);
     for (const it of v.items) expect(Object.keys(it).sort()).toEqual(['choices', 'itemNo', 'response', 'stem', 'type']);
-    expect(v.items[0].choices.at(-1).id).toBe('c4'); // pinned
+    expect(docText(v.items[0].choices.at(-1).doc)).toBe('اختيار 4'); // pinned: the last place
+    expect(v.items[0].choices.map((c: { id: string }) => c.id)).toEqual(['c1', 'c2', 'c3', 'c4']); // places, never the stored ids
     // docMedia: the stem's image, never the explanation's (not shown)
     expect(Object.keys(v.docMedia)).toEqual([String(imgStem)]);
     expect(JSON.stringify(v)).not.toContain(`"mediaId":${imgExplain}`);
@@ -133,12 +141,14 @@ describe.skipIf(!world.up)('the learner\'s quiz: a whole attempt through the wal
     expect((await call('PUT', `/attempts/${v.attemptId}/answers`, { answers: [{ item: 1, response: { choice: 'c9' } }] })).status).toBe(422);
     expect((await call('PUT', `/attempts/${v.attemptId}/answers`, { answers: [{ item: 4, response: { choice: 'c1' } }] })).status).toBe(422);
     const saved = clean(await call('PUT', `/attempts/${v.attemptId}/answers`, {
-      answers: [{ item: 1, response: { choice: 'c3' } }, { item: 2, response: { choice: 'c4' } }, { item: 3, response: { choices: ['c1'] } }, { item: 4, response: { value: false } }],
+      answers: [{ item: 1, response: { choice: place(v, 1, 'c3') } }, { item: 2, response: { choice: place(v, 2, 'c4') } }, { item: 3, response: { choices: [place(v, 3, 'c1')] } }, { item: 4, response: { value: false } }],
       events: { hidden: 2, blur: 1 },
     }), 'learn');
     expect(saved.body.savedAt).toEqual(expect.any(String));
     const view = clean(await call('GET', `/attempts/${v.attemptId}`), 'learn');
-    expect(view.body.items.map((i: { response: unknown }) => i.response)).toEqual([{ choice: 'c3' }, { choice: 'c4' }, { choices: ['c1'] }, { value: false }, null, null]);
+    expect(view.body.items.map((i: { response: unknown }) => i.response)).toEqual([{ choice: place(v, 1, 'c3') }, { choice: place(v, 2, 'c4') }, { choices: [place(v, 3, 'c1')] }, { value: false }, null, null]);
+    // stored by the stored ids (scored against the key)
+    expect((await world.db.execute(sql`select response from lrn_attempt_answers where attempt_id = ${v.attemptId} and item_no = 1`)).rows).toEqual([{ response: { choice: 'c3' } }]);
     expect(view.body.savedAt).toEqual(expect.any(String));
     const res = clean(await call('POST', `/attempts/${v.attemptId}/submit`), 'result');
     // q0 right (2) + q1 wrong + q2 one of two (all-or-nothing: 0) + q3 right (1)
@@ -166,13 +176,13 @@ describe.skipIf(!world.up)('the learner\'s quiz: a whole attempt through the wal
     need(t);
     const { quizId } = await setup({ review: 'full_after_close', showExplanations: true });
     const v = (await call('POST', `/quizzes/${quizId}/attempts`)).body;
-    await call('PUT', `/attempts/${v.attemptId}/answers`, { answers: [{ item: 1, response: { choice: 'c3' } }] });
+    await call('PUT', `/attempts/${v.attemptId}/answers`, { answers: [{ item: 1, response: { choice: place(v, 1, 'c3') } }] });
     clean(await call('POST', `/attempts/${v.attemptId}/submit`), 'result');
     const before = clean(await call('GET', `/attempts/${v.attemptId}/review`), 'result');
     expect(before.body).toMatchObject({ review: 'full_after_close', score: 2, items: [], docMedia: {} });
     expect((await h!.call('POST', `/api/learning/quizzes/${quizId}/close`, { token: teacher() })).body.status).toBe('closed');
     const after = clean(await call('GET', `/attempts/${v.attemptId}/review`), 'review');
-    expect(after.body.items[0]).toMatchObject({ answer: { correct: ['c3'] }, correct: true, explanation: { type: 'doc' } });
+    expect(after.body.items[0]).toMatchObject({ answer: { correct: [place(v, 1, 'c3')] }, response: { choice: place(v, 1, 'c3') }, correct: true, explanation: { type: 'doc' } });
     expect(forbiddenLearnKeys(after.json, 'result').length).toBeGreaterThan(0); // it IS the key: only after the close
     expect(Object.keys(after.body.docMedia).sort()).toEqual([String(imgStem), String(imgExplain)].sort());
     // closed: no new attempt
@@ -204,7 +214,7 @@ describe.skipIf(!world.up)('deadline + grace (gate)', () => {
     const { quizId } = await setup({ timeLimitSec: 60, graceSec: 30, review: 'score', attempts: 3 });
     const v = (await call('POST', `/quizzes/${quizId}/attempts`)).body;
     await world.db.execute(sql`update lrn_attempts set deadline_at = now() - interval '10 seconds' where id = ${v.attemptId}`);
-    expect((await call('PUT', `/attempts/${v.attemptId}/answers`, { answers: [{ item: 1, response: { choice: 'c3' } }] })).status).toBe(200);
+    expect((await call('PUT', `/attempts/${v.attemptId}/answers`, { answers: [{ item: 1, response: { choice: place(v, 1, 'c3') } }] })).status).toBe(200);
     await world.db.execute(sql`update lrn_attempts set deadline_at = now() - interval '40 seconds' where id = ${v.attemptId}`);
     expect(await call('PUT', `/attempts/${v.attemptId}/answers`, { answers: [{ item: 2, response: { choice: 'c1' } }] })).toMatchObject({ status: 409, code: 'learn_attempt_closed' });
     const [row] = (await world.db.execute(sql`select status, score::float as score from lrn_attempts where id = ${v.attemptId}`)).rows as { status: string; score: number }[];
@@ -237,7 +247,7 @@ describe.skipIf(!world.up)('one per page without going back (gate: the cursor)',
       .toMatchObject({ status: 422, body: { issues: [{ code: 'item_not_current' }] } });
     expect((await call('PUT', `/attempts/${v.attemptId}/answers`, { answers: [{ item: 1, response: { choice: 'c1' } }] })).status).toBe(200);
     expect(await call('POST', `/attempts/${v.attemptId}/next`, { item: 2, response: null })).toMatchObject({ status: 422 });
-    let cur = clean(await call('POST', `/attempts/${v.attemptId}/next`, { item: 1, response: { choice: 'c3' } }), 'learn').body;
+    let cur = clean(await call('POST', `/attempts/${v.attemptId}/next`, { item: 1, response: { choice: place(v, 1, 'c3') } }), 'learn').body;
     expect(cur).toMatchObject({ cursor: 2, items: [{ itemNo: 2 }] });
     const reread = clean(await call('GET', `/attempts/${v.attemptId}`), 'learn').body;
     expect(reread.items.map((i: { itemNo: number }) => i.itemNo)).toEqual([2]);
@@ -344,6 +354,59 @@ describe.skipIf(!world.up)('the learner\'s access, the window, the attempts', ()
       expect(await call('GET', `/quizzes/${quizId}`)).toMatchObject({ status: 403, code: 'learn_notice_required' });
     } finally {
       learner = await portalToken(world, world.identityId, 'fam-ql');
+    }
+  });
+});
+
+describe.skipIf(!world.up)('the security review\'s cases (p9-int)', () => {
+  it('full_after_close: the key waits while any attempt of the quiz can still be written — a close leaves running attempts their time', async (t) => {
+    need(t);
+    const { quizId } = await setup({ review: 'full_after_close', timeLimitSec: 3600, attempts: 2 });
+    const first = (await call('POST', `/quizzes/${quizId}/attempts`)).body;
+    await call('POST', `/attempts/${first.attemptId}/submit`);
+    const second = (await call('POST', `/quizzes/${quizId}/attempts`)).body;
+    expect(second.attemptId).not.toBe(first.attemptId);
+    expect((await h!.call('POST', `/api/learning/quizzes/${quizId}/close`, { token: teacher() })).body.status).toBe('closed');
+    // the second attempt still has its hour: the first one's review shows the score only, never the key
+    const early = clean(await call('GET', `/attempts/${first.attemptId}/review`), 'result');
+    expect(early.body).toMatchObject({ review: 'full_after_close', items: [] });
+    expect((await call('PUT', `/attempts/${second.attemptId}/answers`, { answers: [{ item: 1, response: { choice: 'c1' } }] })).status).toBe(200);
+    // once nothing can be written any more, the key
+    await call('POST', `/attempts/${second.attemptId}/submit`);
+    const after = clean(await call('GET', `/attempts/${first.attemptId}/review`), 'review');
+    expect(after.body.items[0]).toHaveProperty('answer');
+  });
+
+  it('full_after_close follows the quiz\'s LIVE window: an attempt of an old publication whose window passed gets no key while the extended one runs', async (t) => {
+    need(t);
+    const until = new Date(Date.now() + 3_000).toISOString();
+    const { quizId } = await setup({ review: 'full_after_close', attempts: 2, availableUntil: until, graceSec: 0 });
+    const a = (await call('POST', `/quizzes/${quizId}/attempts`)).body;
+    await call('POST', `/attempts/${a.attemptId}/submit`);
+    // the teacher extends the window (publication 2); then publication 1's window passes
+    const dto = (await h!.call('GET', `/api/learning/quizzes/${quizId}`, { token: teacher() })).body;
+    expect((await h!.call('PATCH', `/api/learning/quizzes/${quizId}`, { token: teacher(), body: { rowVersion: dto.rowVersion, settings: { availableUntil: new Date(Date.now() + 86_400_000).toISOString() } } })).status).toBe(200);
+    expect((await h!.call('POST', `/api/learning/quizzes/${quizId}/publish`, { token: teacher() })).status).toBe(200);
+    await new Promise((r) => setTimeout(r, Math.max(0, new Date(until).getTime() - Date.now()) + 300));
+    const r = clean(await call('GET', `/attempts/${a.attemptId}/review`), 'result');
+    expect(r.body).toMatchObject({ items: [] });
+  });
+
+  it('a classmate\'s requests on another student\'s attempt id (404) never throttle that student\'s autosave', async (t) => {
+    need(t);
+    const { quizId } = await setup({ review: 'score', attempts: 3 });
+    // a second child of the same guardian: it studies too (its own path)
+    const victim = ((await world.db.execute(sql`insert into students (code, name_ar, guardian_phone) values ('ST09002', 'طالبة أخرى', ${PHONE}) returning id`)).rows[0] as { id: number }).id;
+    const V = (p: string) => `/api/portal/student/${victim}/learn${p}`;
+    try {
+      const va = (await h!.call('POST', V(`/quizzes/${quizId}/attempts`), { token: learner })).body;
+      expect(va.attemptId).toEqual(expect.any(Number));
+      for (let i = 0; i < 61; i++) {
+        expect((await call('PUT', `/attempts/${va.attemptId}/answers`, { answers: [] })).status).toBe(404);
+      }
+      expect((await h!.call('PUT', V(`/attempts/${va.attemptId}/answers`), { token: learner, body: { answers: [{ item: 1, response: { choice: 'c1' } }] } })).status).toBe(200);
+    } finally {
+      await world.db.execute(sql`update students set guardian_phone = null where id = ${victim}`);
     }
   });
 });

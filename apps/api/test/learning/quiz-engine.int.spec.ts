@@ -43,6 +43,10 @@ const A = () => h!.staff(world.users.teacher);
 const B = () => h!.staff(world.teacherB_user);
 const admin = () => h!.staff(world.users.admin);
 const choices = (n: number, pinnedLast = false) => Array.from({ length: n }, (_, i) => ({ id: `c${i + 1}`, doc: doc(`اختيار ${i + 1}`), pinned: pinnedLast && i === n - 1 }));
+/** The place (`c1` = first shown) of the choice stored as `stored` in an attempt view (the choices read «اختيار <n>»; p9-int). */
+type ViewItems = { items: { itemNo: number; choices: { id: string; doc: unknown }[] }[] };
+const place = (view: ViewItems, itemNo: number, stored: string): string =>
+  view.items.find((i) => i.itemNo === itemNo)!.choices.find((c) => docText(c.doc as never).trim() === `اختيار ${stored.slice(1)}`)!.id;
 const bankOf = async (token: Promise<string>, shared = false) => (await h!.call('POST', '/api/learning/banks', { token, body: { title: { ar: 'بنك', en: '' }, shared } })).body.id as number;
 
 describe.skipIf(!world.up)('the bank: versioned questions', () => {
@@ -220,13 +224,13 @@ describe.skipIf(!world.up)('results → «الاختبارات» (gate: the exam
     // attempt 1: one of two right → 10/20
     const L = (p: string) => `/api/portal/student/${world.studentId}/learn${p}`;
     const a1 = (await h!.call('POST', L(`/quizzes/${id}/attempts`), { token: learner })).body;
-    await h!.call('PUT', L(`/attempts/${a1.attemptId}/answers`), { token: learner, body: { answers: [{ item: 1, response: { choice: 'c1' } }, { item: 2, response: { choice: 'c1' } }] } });
+    await h!.call('PUT', L(`/attempts/${a1.attemptId}/answers`), { token: learner, body: { answers: [{ item: 1, response: { choice: place(a1, 1, 'c1') } }, { item: 2, response: { choice: place(a1, 2, 'c1') } }] } });
     await h!.call('POST', L(`/attempts/${a1.attemptId}/submit`), { token: learner });
     const res = async () => (await world.db.execute(sql`select score::float as score, note from exam_results where exam_id = ${examId} and student_id = ${world.studentId}`)).rows;
     expect(await res()).toEqual([{ score: 10, note: 'اختبار إلكتروني' }]);
     // attempt 2: both right → best = 20
     const a2 = (await h!.call('POST', L(`/quizzes/${id}/attempts`), { token: learner })).body;
-    await h!.call('PUT', L(`/attempts/${a2.attemptId}/answers`), { token: learner, body: { answers: [{ item: 1, response: { choice: 'c1' } }, { item: 2, response: { choice: 'c2' } }] } });
+    await h!.call('PUT', L(`/attempts/${a2.attemptId}/answers`), { token: learner, body: { answers: [{ item: 1, response: { choice: place(a2, 1, 'c1') } }, { item: 2, response: { choice: place(a2, 2, 'c2') } }] } });
     await h!.call('POST', L(`/attempts/${a2.attemptId}/submit`), { token: learner });
     expect(await res()).toEqual([{ score: 20, note: 'اختبار إلكتروني' }]);
     // void the best → back to 10; void both → the quiz's result goes

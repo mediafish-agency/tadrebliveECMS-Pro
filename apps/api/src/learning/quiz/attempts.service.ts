@@ -33,7 +33,7 @@ import { sql } from 'drizzle-orm';
 import {
   FINAL_ATTEMPT_STATUSES, scoreResponse,
   type AttemptAnswersRequest, type AttemptItemView, type AttemptLayoutItem, type AttemptResult, type AttemptReview, type AttemptStatus, type AttemptView,
-  type L, type LearnAttemptSummary, type LrnAttemptDetailDto, type LrnAttemptRow, type LrnDoc, type QuestionResponse,
+  type L, type LearnAttemptSummary, type LrnAttemptDetailDto, type LrnAttemptRow, type LrnDoc, type QuestionAnswer, type QuestionResponse,
   type QuizIntro, type QuizSettings,
 } from '@ecms/shared';
 import { currentPortal } from '../../portal/contracts.js';
@@ -97,7 +97,44 @@ export const quizClosed = (status: string, s: Pick<QuizSettings, 'availableUntil
 /** One-per-page WITHOUT going back: only the cursor's item is served. */
 const cursorMode = (s: Pick<QuizSettings, 'onePerPage' | 'allowBack'>): boolean => s.onePerPage && !s.allowBack;
 
-/** A response fits the item (its type, the attempt's own choice ids). */
+/**
+ * The learner names a choice by its PLACE in the attempt (`c1` = the first shown, …), never by its stored id (p9-int,
+ * the security review; plan §8.4: the choice ids' meaning is never in a learner DTO): stored ids keep the order the
+ * teacher wrote them in (often the right answer first; the Excel import's column «أ» is c1), so serving them would undo
+ * the shuffle. The attempt's layout `perm` (stored ids in display order) translates both ways; responses are stored and
+ * scored with the stored ids.
+ */
+const shownId = (perm: readonly string[], stored: string): string => {
+  const i = perm.indexOf(stored);
+  return i < 0 ? stored : `c${i + 1}`;
+};
+const storedId = (perm: readonly string[], shown: string): string | null => {
+  const m = /^c([1-9][0-9]?)$/.exec(shown);
+  const n = m ? Number(m[1]) : 0;
+  return n >= 1 && n <= perm.length ? perm[n - 1]! : null;
+};
+/** A learner's response (places) → the stored ids (null: a place the item does not have). */
+function toStored(perm: readonly string[], r: QuestionResponse): QuestionResponse | null {
+  if ('value' in r) return r;
+  if ('choice' in r) {
+    const c = storedId(perm, r.choice);
+    return c ? { choice: c } : null;
+  }
+  const cs = r.choices.map((c) => storedId(perm, c));
+  return cs.every((c): c is string => !!c) ? { choices: cs } : null;
+}
+/** A stored response → the learner's places. */
+function toShown(perm: readonly string[], r: QuestionResponse | null): QuestionResponse | null {
+  if (!r || 'value' in r) return r;
+  if ('choice' in r) return { choice: shownId(perm, r.choice) };
+  return { choices: r.choices.map((c) => shownId(perm, c)) };
+}
+/** The key in the learner's places (the full review). */
+function answerShown(perm: readonly string[], a: QuestionAnswer): QuestionAnswer {
+  return 'value' in a ? a : { correct: a.correct.map((c) => shownId(perm, c)) };
+}
+
+/** A response fits the item (its type, the attempt's own choice ids — stored ids). */
 function fits(type: string, perm: readonly string[], r: QuestionResponse): boolean {
   if (type === 'true_false') return 'value' in r;
   if (type === 'mcq_single') return 'choice' in r && perm.includes(r.choice);
@@ -115,7 +152,7 @@ const fallbackAccess: CourseAccess = new CourseAccessService();
 @Injectable()
 export class LearningAttemptsService {
   /** saves per attempt in the last minute */
-  private readonly saves = new Map<number, number[]>();
+  private readonly saves = new Map<string, number[]>();
 
   constructor(@Optional() @Inject(COURSE_ACCESS) private readonly access?: CourseAccess) {}
 
@@ -227,8 +264,8 @@ export class LearningAttemptsService {
       const v = versions.get(l.qv)!;
       return {
         itemNo: i + 1, type: v.type, stem: v.stem,
-        choices: l.perm.map((id) => ({ id, doc: v.choicesFull.find((c) => c.id === id)!.doc })),
-        response: byNo.get(i + 1) ?? null,
+        choices: l.perm.map((id, k) => ({ id: `c${k + 1}`, doc: v.choicesFull.find((c) => c.id === id)!.doc })),
+        response: toShown(l.perm, byNo.get(i + 1) ?? null),
       };
     });
     const last = answers.reduce<Date | null>((m, x) => (!m || new Date(x.savedAt) > m ? new Date(x.savedAt) : m), null);
@@ -321,15 +358,21 @@ export class LearningAttemptsService {
     return this.view(conn, a, settings);
   }
 
-  /** ≤ 60 saves a minute per attempt (the IP bucket is skipped on these routes: a classroom shares one address). */
+  /**
+   * ≤ 60 saves a minute per attempt (the IP bucket is skipped on these routes: a classroom shares one address). Counted
+   * only AFTER the attempt is known to be this student's and writable, per center (p9-int, the security review: keyed by
+   * the bare attempt id and counted first, a classmate's 404s could throttle another student's autosave — attempt ids
+   * are sequential and repeat in every center).
+   */
   private rate(attemptId: number, now = Date.now()): void {
-    const list = (this.saves.get(attemptId) ?? []).filter((t) => now - t < 60_000);
+    const key = `${currentTenant().dbName}:${attemptId}`;
+    const list = (this.saves.get(key) ?? []).filter((t) => now - t < 60_000);
     if (list.length >= SAVES_PER_MINUTE) {
-      this.saves.set(attemptId, list);
+      this.saves.set(key, list);
       throw new ThrottlerException();
     }
     list.push(now);
-    this.saves.set(attemptId, list);
+    this.saves.set(key, list);
     if (this.saves.size > 20_000) for (const k of [...this.saves.keys()].slice(0, 10_000)) this.saves.delete(k);
   }
 
@@ -340,9 +383,11 @@ export class LearningAttemptsService {
     return { a, settings };
   }
 
-  private async saveOne(tx: TenantConn, a: AttemptRow, itemNo: number, response: QuestionResponse | null): Promise<void> {
+  private async saveOne(tx: TenantConn, a: AttemptRow, itemNo: number, shown: QuestionResponse | null): Promise<void> {
     const l = a.layout[itemNo - 1];
     if (!l) throw validation('answers', 'item');
+    const response = shown === null ? null : toStored(l.perm, shown);
+    if (shown !== null && response === null) throw validation('answers', 'response');
     if (response !== null) {
       const v = (await layoutVersions(tx, [l.qv])).get(l.qv)!;
       if (!fits(v.type, l.perm, response)) throw validation('answers', 'response');
@@ -355,8 +400,8 @@ export class LearningAttemptsService {
 
   /** PUT LEARN_PATHS.student(id).answers(attemptId) — the batch autosave. */
   async saveAnswers(studentId: number, attemptId: number, b: AttemptAnswersRequest): Promise<{ savedAt: string }> {
-    this.rate(attemptId);
     const { a, settings } = await this.writable(studentId, attemptId);
+    this.rate(attemptId);
     const cm = cursorMode(settings);
     await runInTx(async (tx) => {
       const locked = await one<{ status: string; cursor: number }>(tx, sql`select status, cursor from lrn_attempts where id = ${attemptId} for update`);
@@ -379,8 +424,8 @@ export class LearningAttemptsService {
 
   /** POST LEARN_PATHS.student(id).next(attemptId) — one per page without going back: save the current item, advance. */
   async next(studentId: number, attemptId: number, b: AttemptNextBody): Promise<AttemptView> {
-    this.rate(attemptId);
     const { a, settings } = await this.writable(studentId, attemptId);
+    this.rate(attemptId);
     if (!cursorMode(settings)) throw validation('item', 'not_one_per_page');
     await runInTx(async (tx) => {
       const locked = await one<{ status: string; cursor: number }>(tx, sql`select status, cursor from lrn_attempts where id = ${attemptId} for update`);
@@ -419,16 +464,37 @@ export class LearningAttemptsService {
     return this.result(a, settings);
   }
 
+  /**
+   * The key opens (`full_after_close`) only once nobody can still use it (p9-int, the security review; plan §8.5): the
+   * quiz closed by its CURRENT state — `closed`, or the LIVE publication's `availableUntil` + graceSec passed (never an
+   * old publication's window: a teacher may have extended it) — and no attempt of the quiz still writable (in progress
+   * with no deadline, or before its deadline + grace: a close leaves running attempts their time).
+   */
+  private async fullReviewOpen(conn: TenantConn, quizId: number): Promise<boolean> {
+    const q = await one<{ status: string; settings: unknown }>(conn, sql`
+      select q.status, p.settings from lrn_quizzes q left join lrn_quiz_publications p on p.id = q.publication_id where q.id = ${quizId}`);
+    if (!q) return false;
+    const s = readQuizSettings(q.settings);
+    const closed = q.status === 'closed' || (!!s.availableUntil && new Date(s.availableUntil).getTime() + s.graceSec * 1000 < Date.now());
+    if (!closed) return false;
+    const writing = await one<{ x: number }>(conn, sql`
+      select 1 as x from lrn_attempts a join lrn_quiz_publications p on p.id = a.publication_id
+      where a.quiz_id = ${quizId} and a.status = 'in_progress'
+        and (a.deadline_at is null or a.deadline_at + make_interval(secs => coalesce((p.settings->>'graceSec')::int, 30)) > now())
+      limit 1`);
+    return !writing;
+  }
+
   /** GET LEARN_PATHS.student(id).review(attemptId) — per the review mode (phase 'result', or 'review' after close). */
   async review(studentId: number, attemptId: number): Promise<AttemptReview> {
     const conn = tdb();
-    const { a, settings, quizStatus } = await this.attemptOf(conn, studentId, attemptId);
+    const { a, settings } = await this.attemptOf(conn, studentId, attemptId);
     if (!FINAL.has(a.status)) throw learnError('learn_not_found');
     const mode = settings.review;
     const base: AttemptReview = { attemptId: a.id, review: mode, items: [], docMedia: {} };
     if (mode === 'none') return base;
     const scored = a.score !== null ? { score: a.score, maxScore: a.maxScore ?? 0 } : {};
-    const full = mode === 'full_after_close' && quizClosed(quizStatus, settings);
+    const full = mode === 'full_after_close' && (await this.fullReviewOpen(conn, a.quizId));
     if (mode === 'score' || (mode === 'full_after_close' && !full)) return { ...base, ...scored };
     const versions = await layoutVersions(conn, a.layout.map((l) => l.qv));
     const answers = new Map((await rows<{ itemNo: number; response: QuestionResponse | null; correct: boolean | null }>(conn, sql`
@@ -437,9 +503,9 @@ export class LearningAttemptsService {
       const v = versions.get(l.qv)!;
       const ans = answers.get(i + 1);
       return {
-        itemNo: i + 1, type: v.type, stem: v.stem, choices: l.perm.map((id) => ({ id, doc: v.choicesFull.find((c) => c.id === id)!.doc })),
-        response: ans?.response ?? null, correct: ans?.correct ?? null,
-        ...(full ? { answer: v.answer, ...(settings.showExplanations ? { explanation: v.explanation ?? null } : {}) } : {}),
+        itemNo: i + 1, type: v.type, stem: v.stem, choices: l.perm.map((id, k) => ({ id: `c${k + 1}`, doc: v.choicesFull.find((c) => c.id === id)!.doc })),
+        response: toShown(l.perm, ans?.response ?? null), correct: ans?.correct ?? null,
+        ...(full ? { answer: answerShown(l.perm, v.answer), ...(settings.showExplanations ? { explanation: v.explanation ?? null } : {}) } : {}),
       };
     });
     const docs = items.flatMap((it) => [it.stem, ...it.choices.map((c) => c.doc), ...(full && settings.showExplanations ? [it.explanation ?? null] : [])]);
