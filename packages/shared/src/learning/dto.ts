@@ -9,7 +9,7 @@
  * names the teacher `teacherName`, the study-scope students `learners`, a lesson's notes `body`.
  */
 import type { L, Lang } from '../i18n.js';
-import type { LrnContentIssue, LrnDoc, LrnDocKind } from './content.js';
+import type { LrnContentIssue, LrnDoc, LrnDocKind, LrnDocMedia } from './content.js';
 import type { LrnMediaDto, LrnMediaStatus } from './media.js';
 import type { LrnProtection } from './playback.js';
 import type {
@@ -184,6 +184,8 @@ export interface LrnUnitDto {
 
 /** GET/PATCH LEARNING_PATHS.course(id) */
 export interface LrnCourseDto extends Omit<LrnCourseRow, 'units'> {
+  /** the variants of every image in this DTO's documents (LrnDocMedia; lrnDocsMediaIds of them) */
+  docMedia: LrnDocMedia;
   summary: L;
   description: LrnDoc | null;
   coverMediaId: number | null;
@@ -225,6 +227,8 @@ export interface LrnUnitWrite {
 
 /** GET/PATCH LEARNING_PATHS.lesson(id) — kind-specific fields per §2.1 (the others null). */
 export interface LrnLessonDto extends LrnLessonRow {
+  /** the variants of every image in this DTO's documents (LrnDocMedia; lrnDocsMediaIds of them) */
+  docMedia: LrnDocMedia;
   courseId: number;
   /** text lesson: the body; other kinds: the notes («ملاحظات الدرس») */
   body: LrnDoc | null;
@@ -498,6 +502,8 @@ export interface LrnQuestionVersionDto {
 
 /** GET LEARNING_PATHS.question(id) */
 export interface LrnQuestionDto {
+  /** the variants of every image in this DTO's documents (LrnDocMedia; lrnDocsMediaIds of them) */
+  docMedia: LrnDocMedia;
   id: number;
   bankId: number;
   type: QuestionType;
@@ -570,6 +576,8 @@ export type LrnQuizItemInput = { kind: 'question'; questionId: number; points?: 
 
 /** GET/PATCH LEARNING_PATHS.quiz(id) */
 export interface LrnQuizDto {
+  /** the variants of every image in this DTO's documents (LrnDocMedia; lrnDocsMediaIds of them) */
+  docMedia: LrnDocMedia;
   id: number;
   courseId: number | null;
   teacher: LrnRef | null;
@@ -655,6 +663,8 @@ export interface LrnAttemptVoidRequest {
 
 /** GET LEARNING_PATHS.quizPrint(id) ?form=A|B&key=1 (learning:teach): the SPA lays it out (/print/learning/quiz/:id). */
 export interface LrnPrintQuizDto {
+  /** the variants of every image in this DTO's documents (LrnDocMedia; lrnDocsMediaIds of them) */
+  docMedia: LrnDocMedia;
   center: { name: L; logoUrl: string | null };
   quiz: { id: number; title: L; instructions: LrnDoc | null; timeLimitSec: number | null; totalPoints: number };
   form: 'A' | 'B';
@@ -728,6 +738,8 @@ export interface LearnLessonItem {
 }
 /** GET LEARN_PATHS.student(id).course(courseId) */
 export interface LearnCourseView {
+  /** the variants of every image in this DTO's documents (LrnDocMedia; lrnDocsMediaIds of them) */
+  docMedia: LrnDocMedia;
   course: { id: number; title: L; summary: L; description: LrnDoc | null; teacherName: L | null; coverUrl: string | null };
   units: { id: number; title: L; lessons: LearnLessonItem[] }[];
   progressPct: number;
@@ -736,6 +748,8 @@ export interface LearnCourseView {
 }
 /** GET LEARN_PATHS.student(id).lesson(lessonId) */
 export interface LearnLessonView {
+  /** the variants of every image in this DTO's documents (LrnDocMedia; lrnDocsMediaIds of them) */
+  docMedia: LrnDocMedia;
   id: number;
   courseId: number;
   kind: LrnLessonKind;
@@ -775,6 +789,8 @@ export interface LearnAttemptSummary {
 }
 /** GET LEARN_PATHS.student(id).quiz(quizId) — forbiddenLearnKeys phase `result` */
 export interface QuizIntro {
+  /** the variants of every image in this DTO's documents (LrnDocMedia; lrnDocsMediaIds of them) */
+  docMedia: LrnDocMedia;
   quizId: number;
   title: L;
   instructions: LrnDoc | null;
@@ -804,6 +820,8 @@ export interface AttemptItemView {
 }
 /** POST LEARN_PATHS.student(id).attempts(quizId) (start or resume) / GET …attempt(attemptId) — phase `learn` */
 export interface AttemptView {
+  /** the variants of every image in this DTO's documents (LrnDocMedia; lrnDocsMediaIds of them) */
+  docMedia: LrnDocMedia;
   attemptId: number;
   quizId: number;
   status: AttemptStatus;
@@ -858,6 +876,8 @@ export interface AttemptResult {
 }
 /** GET LEARN_PATHS.student(id).review(attemptId) — phase `result` (answers_after_submit) or `review` (full, after close) */
 export interface AttemptReview {
+  /** the variants of every image in this DTO's documents (LrnDocMedia; lrnDocsMediaIds of them) */
+  docMedia: LrnDocMedia;
   attemptId: number;
   review: ReviewMode;
   score?: number;

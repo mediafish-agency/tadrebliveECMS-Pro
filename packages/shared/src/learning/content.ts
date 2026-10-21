@@ -260,6 +260,21 @@ export function lrnDocMediaIds(doc: LrnDoc): number[] {
   return out;
 }
 
+/**
+ * The public variants of every image a DTO's documents reference, keyed by `mediaId`. A document stores only the id and
+ * the public file is content-addressed (`/files/t<id>/lrn/<aa>/<sha>-<w>.webp`), so every DTO that carries documents
+ * carries this map too (as `docMedia`): the producer fills it from `lrn_media` for `lrnDocsMediaIds()` of its documents (live images of
+ * this center only); a renderer shows an id missing from it as its alt text.
+ */
+export type LrnDocMedia = Record<number, { w: number; path: string }[]>;
+
+/** Every image `mediaId` of several documents (null / undefined skipped), without duplicates: what a DTO's `media` covers. */
+export function lrnDocsMediaIds(docs: readonly (LrnDoc | null | undefined)[]): number[] {
+  const out: number[] = [];
+  for (const d of docs) if (d) for (const id of lrnDocMediaIds(d)) if (!out.includes(id)) out.push(id);
+  return out;
+}
+
 /** Every formula of a document with its path (A3's KaTeX check; `display` = a block formula). */
 export function lrnDocFormulas(doc: LrnDoc): { path: string; kind: 'math' | 'chem'; source: string; display: boolean }[] {
   const out: { path: string; kind: 'math' | 'chem'; source: string; display: boolean }[] = [];
