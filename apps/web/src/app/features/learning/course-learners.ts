@@ -8,6 +8,7 @@ import { LRN_ACCESS_KIND_LABELS, LRN_ACCESS_KINDS, LRN_TID, type LrnCourseAnalyt
 import { I18nService } from '../../core/i18n/i18n.service';
 import { AppDatePipe } from '../../core/i18n/pipes';
 import { LearningApi } from './learning-api';
+import { LRN_FORM_STYLES } from './ui/lrn-styles';
 
 const PAGE = 50;
 
@@ -15,7 +16,7 @@ const PAGE = 50;
 @Component({
   selector: 'ecms-learning-course-learners',
   imports: [FormsModule, RouterLink, TranslocoPipe, TuiBadge, TuiButton, TuiChevron, TuiDataList, TuiDropdown, TuiInput, TuiLabel, TuiLoader, TuiProgress, TuiSelect, TuiTextfield, AppDatePipe],
-  styles: `
+  styles: [LRN_FORM_STYLES, `
     :host { display: flex; flex-direction: column; gap: var(--ecms-space-4); }
     .bar { display: flex; flex-wrap: wrap; gap: var(--ecms-space-3); align-items: center; }
     .bar > * { flex: 1 1 200px; min-inline-size: 0; }
@@ -23,7 +24,9 @@ const PAGE = 50;
     .prog progress { flex: 1; }
     .pager { display: flex; justify-content: space-between; align-items: center; gap: var(--ecms-space-2); }
     .sources { display: flex; flex-wrap: wrap; gap: 4px; }
-  `,
+    .who { display: flex; flex-direction: column; align-items: flex-start; min-inline-size: 140px; }
+    .pages { display: flex; gap: var(--ecms-space-2); }
+  `],
   template: `
     <div class="card bar">
       <tui-textfield iconStart="@tui.search">
@@ -56,7 +59,7 @@ const PAGE = 50;
           <tbody>
             @for (r of data()!.rows; track r.studentId) {
               <tr>
-                <td><a [routerLink]="['/students', r.studentId]">{{ r.name }}</a> <bdi dir="ltr" class="small muted">{{ r.code }}</bdi></td>
+                <td><span class="who"><a [routerLink]="['/m/student', r.studentId]">{{ r.name }}</a><bdi dir="ltr" class="small muted">{{ r.code }}</bdi></span></td>
                 <td>{{ r.group ?? '—' }}</td>
                 <td><span class="sources">@for (s of r.sources; track s) { <span tuiBadge appearance="neutral" size="s">{{ sourceLabel(s) }}</span> }</span></td>
                 <td><span class="prog"><progress tuiProgressBar size="s" max="100" [value]="r.progressPct" [attr.aria-label]="'learning.learners.progress' | transloco"></progress><span>{{ r.progressPct }}%</span></span></td>
@@ -68,7 +71,7 @@ const PAGE = 50;
       </div>
       <div class="pager">
         <span class="hint">{{ 'learning.learners.total' | transloco: { n: data()!.total } }}</span>
-        <span>
+        <span class="pages">
           <button tuiButton type="button" size="s" appearance="secondary" [disabled]="page() <= 1" (click)="page.set(page() - 1)">{{ 'common.back' | transloco }}</button>
           <button tuiButton type="button" size="s" appearance="secondary" [disabled]="page() * pageSize >= data()!.total" (click)="page.set(page() + 1)">{{ 'common.next' | transloco }}</button>
         </span>
@@ -111,6 +114,7 @@ export class CourseLearners {
 @Component({
   selector: 'ecms-learning-course-analytics',
   imports: [TranslocoPipe, TuiLoader],
+  styles: [LRN_FORM_STYLES],
   template: `
     @if (!data()) {
       <tui-loader size="l" [attr.aria-label]="'common.loading' | transloco" />

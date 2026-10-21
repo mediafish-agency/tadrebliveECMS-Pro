@@ -14,6 +14,7 @@ import { ImportQuestionsDialog, type ImportQuestionsData } from './import-questi
 import { LearningApi } from './learning-api';
 import { QUESTION_STATUS_OPTIONS } from './learning-labels';
 import { LEARNING_EDIT_SCOPES } from './learning.scope';
+import { LRN_FORM_STYLES } from './ui/lrn-styles';
 
 /**
  * OWNER: L-W2. /learning/bank «بنك الأسئلة» (docs/PHASE9-LMS-PLAN.md §8.1, §9.1): the banks on the side («بنك جديد»,
@@ -25,7 +26,7 @@ import { LEARNING_EDIT_SCOPES } from './learning.scope';
   selector: 'ecms-learning-bank-page',
   imports: [FormsModule, RouterLink, TranslocoPipe, TuiBadge, TuiButton, TuiCheckbox, TuiChevron, TuiDataList, TuiDropdown, TuiIcon, TuiInput, TuiLabel, TuiLoader, TuiSelect, TuiTextfield, StatusBadge],
   providers: [LEARNING_EDIT_SCOPES],
-  styles: `
+  styles: [LRN_FORM_STYLES, `
     .layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: var(--ecms-space-4); align-items: start; }
     .banks { display: flex; flex-direction: column; gap: 2px; padding: var(--ecms-space-2); }
     .bank { display: flex; align-items: center; gap: var(--ecms-space-2); padding: var(--ecms-space-2) var(--ecms-space-3); border-radius: var(--ecms-radius-m); border: 0;
@@ -36,7 +37,9 @@ import { LEARNING_EDIT_SCOPES } from './learning.scope';
     .bank .n { margin-inline-start: auto; color: var(--ecms-text-3); font: var(--ecms-font-caption); }
     .main { display: flex; flex-direction: column; gap: var(--ecms-space-4); min-inline-size: 0; }
     .bar { display: flex; flex-wrap: wrap; gap: var(--ecms-space-3); align-items: center; }
-    .bar > tui-textfield { flex: 1 1 180px; min-inline-size: 0; }
+    .bar > tui-textfield { flex: 1 1 150px; min-inline-size: 0; }
+    .bar > tui-textfield.search { flex: 2 1 200px; }
+    .bar .grow { flex: 1; }
     .rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ecms-space-2); }
     .row { display: flex; gap: var(--ecms-space-3); align-items: flex-start; }
     .row a { color: var(--ecms-text); text-decoration: none; font-weight: 500; overflow-wrap: anywhere; }
@@ -49,7 +52,7 @@ import { LEARNING_EDIT_SCOPES } from './learning.scope';
       .banks { flex-direction: row; overflow-x: auto; }
       .bank { inline-size: auto; flex: none; border: 1px solid var(--ecms-border); border-radius: var(--ecms-radius-pill); }
     }
-  `,
+  `],
   template: `
     <div class="layout" [attr.data-testid]="TID.bank.page">
       <nav class="card banks" [attr.aria-label]="'learning.bank.banks' | transloco">
@@ -68,12 +71,12 @@ import { LEARNING_EDIT_SCOPES } from './learning.scope';
             <strong>{{ i18n.l(b.title) }}</strong>
             @if (b.shared) { <span tuiBadge appearance="info" size="s">{{ 'learning.bank.shared' | transloco }}</span> }
             <button tuiIconButton type="button" size="s" appearance="flat" iconStart="@tui.pencil" (click)="editBank(b)">{{ 'learning.bank.edit' | transloco }}</button>
-            <span style="flex: 1"></span>
+            <span class="grow"></span>
             <button tuiButton type="button" size="s" appearance="secondary" iconStart="@tui.file-spreadsheet" (click)="importExcel(b)" [attr.data-testid]="TID.bank.import">{{ 'learning.bank.import' | transloco }}</button>
             <a tuiButton size="s" appearance="accent" iconStart="@tui.plus" [routerLink]="['/learning/bank/questions', 'new']" [queryParams]="{ bankId: b.id }" [attr.data-testid]="TID.bank.newQuestion">{{ 'learning.bank.newQuestion' | transloco }}</a>
           </div>
           <div class="card bar">
-            <tui-textfield iconStart="@tui.search">
+            <tui-textfield iconStart="@tui.search" class="search">
               <label tuiLabel for="lrn-bank-q">{{ 'learning.bank.search' | transloco }}</label>
               <input tuiInput id="lrn-bank-q" type="search" [ngModel]="q()" (ngModelChange)="q.set($event)" [attr.data-testid]="TID.bank.search" />
             </tui-textfield>

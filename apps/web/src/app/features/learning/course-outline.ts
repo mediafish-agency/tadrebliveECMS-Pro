@@ -14,6 +14,7 @@ import { LearningApi } from './learning-api';
 import { LESSON_KIND_ICONS, LESSON_STATUS_OPTIONS, MEDIA_STATUS_OPTIONS } from './learning-labels';
 import { UnitDialog, type UnitDialogData, type UnitDialogResult } from './unit.dialog';
 import { NewLessonDialog, type NewLessonData } from './new-lesson.dialog';
+import { LRN_FORM_STYLES } from './ui/lrn-styles';
 
 /**
  * OWNER: L-W2. The course builder's «المحتوى» (docs/PHASE9-LMS-PLAN.md §9.1): units and their lessons, reordered by drag
@@ -24,7 +25,7 @@ import { NewLessonDialog, type NewLessonData } from './new-lesson.dialog';
 @Component({
   selector: 'ecms-learning-course-outline',
   imports: [CdkDrag, CdkDragHandle, CdkDropList, CdkDropListGroup, RouterLink, TranslocoPipe, TuiBadge, TuiButton, TuiDataList, TuiDropdown, TuiIcon, StatusBadge],
-  styles: `
+  styles: [LRN_FORM_STYLES, `
     :host { display: flex; flex-direction: column; gap: var(--ecms-space-4); }
     .unit { padding: 0; overflow: hidden; }
     .unit-head { display: flex; align-items: center; gap: var(--ecms-space-2); padding: var(--ecms-space-3) var(--ecms-space-4); border-block-end: 1px solid var(--ecms-border); }
@@ -45,7 +46,7 @@ import { NewLessonDialog, type NewLessonData } from './new-lesson.dialog';
     .foot { padding: var(--ecms-space-2) var(--ecms-space-4) var(--ecms-space-3); display: flex; flex-wrap: wrap; gap: var(--ecms-space-2); }
     .actions { display: flex; flex-wrap: wrap; gap: var(--ecms-space-2); }
     @media (max-width: 599.98px) { .lesson { flex-wrap: wrap; } .chips { inline-size: 100%; justify-content: flex-start; } }
-  `,
+  `],
   template: `
     @if (!course().units.length) {
       <div class="card"><p class="hint">{{ 'learning.outline.empty' | transloco }}</p></div>

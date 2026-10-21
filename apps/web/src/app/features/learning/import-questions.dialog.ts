@@ -8,6 +8,7 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import { dialogContext } from '../../core/ui/dialogs';
 import { FileDrop } from '../../shared/ui/file-drop';
 import { LearningApi } from './learning-api';
+import { LRN_FORM_STYLES } from './ui/lrn-styles';
 
 export interface ImportQuestionsData {
   bank: LrnBankDto;
@@ -21,14 +22,17 @@ export interface ImportQuestionsData {
 @Component({
   selector: 'ecms-learning-import-questions',
   imports: [TranslocoPipe, TuiButton, TuiButtonLoading, TuiIcon, FileDrop],
-  styles: `
+  styles: [LRN_FORM_STYLES, `
     .rows { list-style: none; margin: 0; padding: 0; max-block-size: 50vh; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
     .rows li { display: flex; gap: var(--ecms-space-2); align-items: flex-start; padding: var(--ecms-space-2); border-radius: var(--ecms-radius-s); background: var(--ecms-surface-2); }
     .rows li.bad { background: var(--ecms-bad-bg); }
     .rows .no { font: var(--ecms-font-caption); color: var(--ecms-text-2); flex: none; min-inline-size: 3em; }
     .rows .issues { color: var(--ecms-bad); font: var(--ecms-font-caption); }
-    .sum { display: flex; gap: var(--ecms-space-4); font: var(--ecms-font-label); }
-  `,
+    .sum { display: flex; flex-wrap: wrap; gap: var(--ecms-space-2) var(--ecms-space-4); font: var(--ecms-font-label); }
+    .sum span { display: inline-flex; align-items: center; gap: var(--ecms-space-1); }
+    .sum tui-icon { font-size: 18px; }
+    .sum .ok { color: var(--ecms-ok); } .sum .bad { color: var(--ecms-bad); }
+  `],
   template: `
     <div class="dialog-form" [attr.data-testid]="TID.bank.importDialog">
       <p class="hint">{{ 'learning.import.hint' | transloco }}</p>
@@ -38,8 +42,8 @@ export interface ImportQuestionsData {
         @if (busy()) { <p class="hint" role="status">{{ 'learning.import.reading' | transloco }}</p> }
       } @else {
         <div class="sum" role="status">
-          <span><tui-icon icon="@tui.circle-check" /> {{ 'learning.import.valid' | transloco: { n: preview()!.valid } }}</span>
-          <span><tui-icon icon="@tui.circle-alert" /> {{ 'learning.import.invalid' | transloco: { n: preview()!.invalid } }}</span>
+          <span><tui-icon class="ok" icon="@tui.circle-check" />{{ 'learning.import.valid' | transloco: { n: preview()!.valid } }}</span>
+          <span><tui-icon class="bad" icon="@tui.circle-alert" />{{ 'learning.import.invalid' | transloco: { n: preview()!.invalid } }}</span>
         </div>
         <ul class="rows">
           @for (r of preview()!.rows; track r.row) {
