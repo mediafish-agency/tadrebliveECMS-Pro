@@ -353,12 +353,14 @@ export function expectSpaHeadersAsRelease0(r0: string[], now: string[], what: st
  */
 export function withApiBodyAsBefore(lines: string[]): string[] {
   const learn = '{"match":[{"path":["/api/public/learn-files/*"]}],"handle":[{"handler":"request_body","max_size":50000000}]}';
+  // …and their tokens kept out of the access log (p9-int): part of the same learning hunk
+  const learnLogSkip = '{"match":[{"path":["/api/public/learn-files/*"]}],"handle":[{"handler":"vars","log_skip":true}]}';
   const rest = '{"match":[{"not":[{"path":["/api/public/learn-files/*"]}]}],"handle":[{"handler":"request_body","max_size":12000000}]}';
   const out: string[] = [];
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i]!;
     const indent = l.slice(0, l.length - l.trimStart().length);
-    if (l.trim() === learn) continue;
+    if (l.trim() === learn || l.trim() === learnLogSkip) continue;
     const next = lines[i + 1];
     if (l.trim() === rest && next?.startsWith(`${indent}{"handle":[{"handler":"reverse_proxy"`)) {
       out.push(`${indent}{"handle":[{"handler":"request_body","max_size":12000000},${next.trim().slice('{"handle":['.length)}`);
