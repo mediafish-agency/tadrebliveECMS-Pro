@@ -53,6 +53,8 @@ export const LEARNING_ERRORS = {
   learn_file_invalid: { status: 422, message: { ar: 'الملف غير صالح أو من نوع غير مدعوم.', en: 'The file is not valid or its type is not supported.' } },
   /** the center is not listed in the platform setting `learning.video` */
   learn_video_off: { status: 409, message: { ar: 'الفيديو المحمي غير متاح لهذا المركز.', en: 'Protected video is not available for this center.' } },
+  /** DELETE a unit that still has lessons; details {lessons: n} */
+  learn_unit_not_empty: { status: 409, message: { ar: 'لا يمكن حذف وحدة بها دروس. انقل الدروس أو احذفها أولًا.', en: 'A unit that has lessons cannot be deleted. Move or delete its lessons first.' } },
   /** details {lessons: n} */
   learn_media_in_use: { status: 409, message: { ar: 'هذا الملف مستخدم في درس، ولا يمكن حذفه.', en: 'This file is used in a lesson and cannot be deleted.' } },
   /** P2: the monthly transcode minutes are used up */
