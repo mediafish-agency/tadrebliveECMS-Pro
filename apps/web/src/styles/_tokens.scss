@@ -1,52 +1,13 @@
 // App design tokens. Components use ONLY --ecms-* (and --tui-* typography); never --mat-sys-* or hex colors.
 // See docs/DESIGN.md §2 for the scale. Everything below re-resolves on [tuiTheme] (light/dark islands).
+// The raw values (spacing, radii, brand, type scale, motion, status) live in @ecms/client's tokens.base (Phase 8, P8-C:
+// shared with the «ECMS Pro» app); this module forwards them and keeps the web's Taiga aliases.
+@forward '../../../../packages/client/styles/tokens.base';
+@use '../../../../packages/client/styles/tokens.base' as base;
+
 @mixin apply() {
   :root {
-    // 4/8 spacing rhythm (12 is the one 4-step between 8 and 16)
-    --ecms-space-1: 4px;
-    --ecms-space-2: 8px;
-    --ecms-space-3: 12px;
-    --ecms-space-4: 16px;
-    --ecms-space-5: 24px;
-    --ecms-space-6: 32px;
-    --ecms-space-7: 48px;
-
-    // radii: controls are small, containers are round
-    --ecms-radius-xs: 6px; // chips inside controls, tags
-    --ecms-radius-s: 8px; // small controls, menu items
-    --ecms-radius-m: 10px; // inputs, buttons, icon tiles, notices
-    --ecms-radius-l: 16px; // cards, panels, dialogs
-    --ecms-radius-xl: 20px; // hero panels, bottom sheets
-    --ecms-radius-pill: 999px;
-
-    --ecms-topbar-h: 60px;
-    --ecms-sidebar-w: 260px;
-    --ecms-rail-w: 72px;
-    --ecms-page-max: 1320px;
-    --ecms-form-max: 1100px;
-
-    // brand
-    --ecms-charcoal: #444444;
-    --ecms-ink-strong: #2b2b2b;
-    --ecms-red: #dc0022;
-    --ecms-red-hover: #c4001f;
-    --ecms-red-pressed: #a3001a;
-
-    // typography (Rubik Variable for Arabic and Latin; Arabic needs the taller lines)
-    --ecms-font: 'Rubik Variable', 'Rubik', system-ui, sans-serif;
-    --ecms-font-display: 600 28px / 1.3 var(--ecms-font); // dashboard greeting, hero titles
-    --ecms-font-title: 600 22px / 1.35 var(--ecms-font); // page title (h1)
-    --ecms-font-heading: 600 16px / 1.5 var(--ecms-font); // card / section title (h2)
-    --ecms-font-subheading: 600 14px / 1.5 var(--ecms-font); // group titles inside a card (h3)
-    --ecms-font-body: 400 14px / 1.6 var(--ecms-font);
-    --ecms-font-label: 500 13px / 1.5 var(--ecms-font); // field labels, table headers, KPI labels
-    --ecms-font-caption: 400 12px / 1.5 var(--ecms-font); // hints, meta lines
-    --ecms-font-overline: 500 12px / 1.4 var(--ecms-font); // sidebar section labels
-    --ecms-font-kpi: 600 28px / 1.2 var(--ecms-font); // big numbers (tabular)
-
-    // motion
-    --ecms-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
-    --ecms-dur: 200ms;
+    @include base.raw();
 
     // App shell: charcoal sidebar (always a dark surface, also in light mode) + white top bar.
     --ecms-sidebar-bg: #2b2b2b;
@@ -102,16 +63,7 @@
     --ecms-elevation-3: var(--ecms-ring), 0 18px 44px -12px rgb(24 24 24 / 24%), 0 4px 12px -4px rgb(24 24 24 / 8%);
 
     // status: foreground + soft background (always pair with an icon)
-    --ecms-ok: #18794e;
-    --ecms-ok-bg: #e7f4ec;
-    --ecms-warn: #9a5b00;
-    --ecms-warn-bg: #fff3df;
-    --ecms-bad: #c4001f;
-    --ecms-bad-bg: #fde9ec;
-    --ecms-info: #2b5c8a;
-    --ecms-info-bg: #e8f0f8;
-    --ecms-muted: #5f5f5f;
-    --ecms-muted-bg: rgba(68, 68, 68, 0.08);
+    @include base.status();
   }
 
   [tuiTheme='dark'] {
@@ -125,15 +77,6 @@
     --ecms-elevation-1: var(--ecms-ring), 0 1px 2px rgb(0 0 0 / 40%);
     --ecms-elevation-2: var(--ecms-ring), 0 10px 28px -10px rgb(0 0 0 / 70%), 0 2px 6px -2px rgb(0 0 0 / 40%);
     --ecms-elevation-3: var(--ecms-ring), 0 18px 44px -12px rgb(0 0 0 / 80%), 0 4px 12px -4px rgb(0 0 0 / 50%);
-    --ecms-ok: #6fd39c;
-    --ecms-ok-bg: #12301f;
-    --ecms-warn: #ffc670;
-    --ecms-warn-bg: #3a2906;
-    --ecms-bad: #ff8090;
-    --ecms-bad-bg: #431018;
-    --ecms-info: #9cc4ee;
-    --ecms-info-bg: #13283f;
-    --ecms-muted: #bdbdbd;
-    --ecms-muted-bg: rgba(255, 255, 255, 0.08);
+    @include base.status-dark();
   }
 }
