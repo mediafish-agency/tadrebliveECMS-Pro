@@ -29,6 +29,7 @@ import { CenterSiteModule } from './cms/center/center-site.module.js';
 import { PortalModule } from './portal/portal.module.js';
 import { WhatsAppModule } from './whatsapp/whatsapp.module.js';
 import { LearningModule } from './learning/learning.module.js';
+import { MobileModule } from './mobile/mobile.module.js';
 
 /**
  * Root module. Routes are declared with FULL paths on each controller ('api/...', 'internal/...'):
@@ -52,6 +53,8 @@ import { LearningModule } from './learning/learning.module.js';
     WhatsAppModule,
     // Phase 9 «التعلّم» (p9-0's frame; one module per work package inside it; everything OFF by default)
     LearningModule,
+    // «ECMS Pro» app (Phase 8, p8-0): the frame of the four API work packages' modules
+    MobileModule,
   ],
 })
 export class AppModule {}

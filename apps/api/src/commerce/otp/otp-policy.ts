@@ -18,6 +18,10 @@
  *    of the center whatever its route (and every per-phone / per-ip limit applies to both);
  *  - TTL (`otp.ttlSec`, 5 min), 5 attempts per code, 60 s between sends of one challenge, and a challenge may be re-sent
  *    only during its first CHALLENGE_RESEND_WINDOW_SEC (sends are counted per challenge creation time);
+ *  - `app_find_center` (Phase 8, the app's «نسيت عنوان المركز؟»): per number with signup and find-center (the phone
+ *    group above), per address in its own group (OTP_LIMITS.perIpPerHourAppFind, 40 an hour: carrier NAT), and its own
+ *    count against find-center's daily number (`budgets.find_center`); per device (perDevicePerHourAppFind) is P8-A2's
+ *    (otp_challenges.device_hash);
  *  - `password_reset` («نسيت كلمة المرور؟» of a center owner, @ecms/shared owner-reset.ts) has rules of its own
  *    (ownerResetSendDecision): per number ON ONE CENTER 3 requests a rolling hour and 60 s between two, per address 10 an
  *    hour (every center), per center 20 an hour — all counted on every request, delivered or not, so a limit never tells
@@ -58,11 +62,13 @@ export type OtpSendDecision =
   /** `ipShare`: the portal's per-address share of the center's budget, not the budget itself (its own ops warning) */
   | { ok: false; code: 'otp_rate_limited' | 'otp_budget_exhausted'; ipShare?: true };
 
-/** The per-IP hourly limit of a purpose. */
-export const perIpPerHour = (purpose: OtpPurpose): number => (purpose === 'portal_login' ? OTP_LIMITS.perIpPerHourPortal : OTP_LIMITS.perIpPerHourSignup);
+/** The per-IP hourly limit of a purpose (Phase 8: the app's find-center has its own, OTP_LIMITS.perIpPerHourAppFind). */
+export const perIpPerHour = (purpose: OtpPurpose): number =>
+  purpose === 'portal_login' ? OTP_LIMITS.perIpPerHourPortal : purpose === 'app_find_center' ? OTP_LIMITS.perIpPerHourAppFind : OTP_LIMITS.perIpPerHourSignup;
 
-/** Purposes that share an ip limit (the portal counts alone). */
-export const ipGroupOf = (purpose: OtpPurpose): OtpPurpose[] => (purpose === 'portal_login' ? ['portal_login'] : ['signup', 'find_center']);
+/** Purposes that share an ip limit (the portal and the app's find-center each count alone). */
+export const ipGroupOf = (purpose: OtpPurpose): OtpPurpose[] =>
+  purpose === 'portal_login' ? ['portal_login'] : purpose === 'app_find_center' ? ['app_find_center'] : ['signup', 'find_center'];
 
 /**
  * The daily budget of a purpose (`portal_login` per center). `cap` (the portal: the center's own
@@ -71,7 +77,8 @@ export const ipGroupOf = (purpose: OtpPurpose): OtpPurpose[] => (purpose === 'po
  */
 export function budgetOf(purpose: OtpPurpose, otp: PlatformSettings['otp'], cap?: number | null, route: OtpRoute = 'central'): number {
   if (purpose === 'signup') return otp.budgets.signup;
-  if (purpose === 'find_center') return otp.budgets.find_center;
+  // Phase 8 (p8-0): the app's «نسيت عنوان المركز؟» counts on its own against find-center's daily number
+  if (purpose === 'find_center' || purpose === 'app_find_center') return otp.budgets.find_center;
   const platform = otp.budgets.portalPerCenterDaily;
   if (cap === undefined || cap === null) return platform;
   const own = Math.max(0, Math.floor(cap));

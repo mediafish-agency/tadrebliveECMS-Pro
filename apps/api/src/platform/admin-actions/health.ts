@@ -77,9 +77,10 @@ export class PlatformHealthService {
       getSetting('otp', conn),
     ]);
     const rows = r.rows as { purpose: string; sent: number; failed: number }[];
-    return OTP_PURPOSES.map((purpose) => {
+    // Phase 8: the app's find-center shows only on a day it sent codes (the console is unchanged while the app is off)
+    return OTP_PURPOSES.filter((p) => p !== 'app_find_center' || rows.some((x) => x.purpose === p)).map((purpose) => {
       const row = rows.find((x) => x.purpose === purpose);
-      const budget = purpose === 'signup' ? settings.budgets.signup : purpose === 'find_center' ? settings.budgets.find_center : null;
+      const budget = purpose === 'signup' ? settings.budgets.signup : purpose === 'find_center' || purpose === 'app_find_center' ? settings.budgets.find_center : null;
       return { purpose, sent: Number(row?.sent ?? 0), budget, failed: Number(row?.failed ?? 0) };
     });
   }
