@@ -21,13 +21,19 @@
  * address — all per center —, the center's daily cap) are counted by the commerce OTP service in the platform's
  * otp_challenges.
  * The ip salt turns at Cairo midnight: a window looks for every hash that can name the address over it.
+ * O2 (p9-fix): «an address» is limitAddress()'s (commerce/common/keys.ts) — an IPv4 address as it is, an IPv6 one BY
+ * ITS /64 — in every row written and every window read here (recordAttempt, ipHashesSince), so one client rotating
+ * through its /64 is one address for every limit above (the OTP checks, the phone lock on an address, the links, the
+ * code sign-in and the PIN change); the portal's code sends are counted the same way (portal-auth.service.ts passes the
+ * OTP service the /64). An IPv4 address hashes exactly as before; IPv6 rows written before p9-fix (by full address)
+ * stop counting at the deploy — every window here is at most a day.
  * Phase 9 (L-A2): code + PIN sign-in counts `code_verify` rows keyed by codeHash() (below): a CODE locks after
  * LRN_PIN_RULES.failuresPerCodeHour failures in an hour (any address) for lockMinutes, an ADDRESS after
  * failuresPerIpHour failed code checks in an hour; both answer 429 learn_code_locked.
  */
 import { LRN_PIN_RULES, PORTAL_LIMITS } from '@ecms/shared';
 import { sql, type SQL } from 'drizzle-orm';
-import { ipHash, phoneHash } from '../../commerce/common/keys.js';
+import { limitIpHash, phoneHash } from '../../commerce/common/keys.js';
 import { portalAuthAttempts } from '../../db/tenant.schema.js';
 import type { TenantConn } from '../../db/types.js';
 import { pgArray } from '../../modules/billing/sql.js';
@@ -40,10 +46,13 @@ export const PORTAL_IP_FAILURES_PER_HOUR = 60;
 
 const HOUR_MS = 3_600_000;
 
-/** The ip hashes that may name `ip` over the last `ms` (≤ a day: one, or two across Cairo midnight); [] without an ip. */
+/**
+ * The ip hashes that may name `ip` (its limit address: an IPv6 address's /64) over the last `ms` (≤ a day: one, or two
+ * across Cairo midnight); [] without an ip.
+ */
 export function ipHashesSince(ip: string | null | undefined, now: Date, ms: number): string[] {
-  const a = ipHash(ip, now);
-  const b = ipHash(ip, new Date(now.getTime() - ms));
+  const a = limitIpHash(ip, now);
+  const b = limitIpHash(ip, new Date(now.getTime() - ms));
   return [...new Set([a, b].filter((h): h is string => !!h))];
 }
 
@@ -53,7 +62,7 @@ export const ipHashesOfLastHour = (ip: string | null | undefined, now: Date): st
 export async function recordAttempt(
   conn: TenantConn, a: { kind: PortalAttemptKind; phoneHash: string | null; ip: string | null | undefined; success: boolean }, now: Date,
 ): Promise<void> {
-  await conn.insert(portalAuthAttempts).values({ kind: a.kind, phoneHash: a.phoneHash, ipHash: ipHash(a.ip, now), success: a.success, at: now });
+  await conn.insert(portalAuthAttempts).values({ kind: a.kind, phoneHash: a.phoneHash, ipHash: limitIpHash(a.ip, now), success: a.success, at: now });
 }
 
 /**
