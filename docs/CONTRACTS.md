@@ -6005,8 +6005,9 @@ Code HEAD 0f780ac (the docs commit after it changes no code). Ports 3422 / 4422 
    https://www.youtube-nocookie.com` and the console's does not.
 2. **Files:** either the learning bucket (`scripts/ops/learning-bucket.mjs`, then the `LEARN_S3_*` / `LEARN_CDN_BASE`
    keys in `api.env` + `ECMS_LEARN_S3_ORIGIN` / `ECMS_LEARN_CDN_ORIGIN` in `caddy.env`, OPS §15.2) — **or** the disk
-   (no keys: PDFs under `PRIVATE_MEDIA_DIR`), which `deploy/ecms-backup.sh` does NOT copy today: extend the backup to the
-   private media root's `learning/` before a teacher uploads, or accept that the pilot's PDF originals live only there.
+   (no keys: PDFs under the private media root's `learning/`), which `deploy/ecms-backup.sh` mirrors off-site since
+   learning-backup (`learning/current/` + `learning/changed/<day>/`, OPS §6.2): install it (OPS §6.1) before a teacher
+   uploads.
    Before the bucket is used for real (R3), fix open item O1 (the presigned PUT's size).
 3. **List demo** in the console: Settings → «التعلّم» → «مركز ديمو» (protected video off).
 4. **The demo's owner** accepts «إشعار معالجة بيانات التعلّم» and turns «التعلّم» on (the database refuses `enabled`

@@ -16,15 +16,21 @@
 #   files/changed/<date>/    moves here first)                   (the newest OFFSITE_DAILY_KEEP nights kept)
 #   media/current/           the media (Phase 5, MEDIA_REMOTE=<remote>:<bucket>[/<prefix>], the s3 remote
 #   media/changed/<date>/    scripts/ops/media-setup.sh names) mirrored the same way (the newest OFFSITE_DAILY_KEEP nights kept)
+#   learning/current/        the learning files on the disk (Phase 9 «التعلّم» without its bucket: <private media root>/learning,
+#   learning/changed/<date>/ the root PRIVATE_MEDIA_DIR, else DATA_DIR/private-media — learn-store.ts) mirrored the same
+#                            way, uploads in progress left out (the newest OFFSITE_DAILY_KEEP nights kept)
 # The mirror never follows a FILES_DIR without a file, nor one that should be a mounted volume (FILES_VOLUME=1) and
-# is not, nor media that list nothing; one night moves at most OFFSITE_MAX_DELETE files (default 1000) out of
-# files/current (and as many out of media/current), else that sync stops (exit 1). The media are read from their bucket,
+# is not, nor media that list nothing, nor a learning folder without a file (none at all is the normal state: `learning:
+# none`; none while learning/current holds a copy: skipped, the copy kept, exit 0); one night moves at most
+# OFFSITE_MAX_DELETE files (default 1000) out of files/current (and as many out of media/current, and out of
+# learning/current), else that sync stops (exit 1). The media are read from their bucket,
 # or from their folder only (`<prefix>`, MEDIA_S3_PREFIX) — never anything else of it: when the media live in a folder
 # of the backups' own bucket (media-setup.sh --shared-backup-bucket: `ecms/media` beside the crypt remote's encrypted
 # `ecms/<names>`), MEDIA_REMOTE must name that folder, never the bucket's root, the crypt root or a folder around it,
 # nor a name the crypt could have written: the backups are never copied into themselves. MEDIA_REMOTE set without
 # OFFSITE_REMOTE, not `<remote>:<bucket>[/<prefix>]`, not an s3 remote, or reading the backups: exit 1. No command here
-# names the crypt remote's root: every rclone call is below db/, files/ or media/ (scripts/test/media-backup.spec.ts).
+# names the crypt remote's root: every rclone call is below db/, files/, media/ or learning/
+# (scripts/test/media-backup.spec.ts).
 set -uo pipefail
 export LC_ALL=C.UTF-8
 
@@ -42,6 +48,10 @@ FILES_DIR=${FILES_DIR:-/var/lib/ecms/files}
 FILES_VOLUME=${FILES_VOLUME:-0}
 OFFSITE_MAX_DELETE=${OFFSITE_MAX_DELETE:-1000}
 MEDIA_REMOTE=${MEDIA_REMOTE:-}
+# the learning files on the disk, where the API keeps them (learn-store.ts; DATA_DIR / PRIVATE_MEDIA_DIR come from api.env)
+DATA_DIR=${DATA_DIR:-/var/lib/ecms}
+LEARN_DIR=${PRIVATE_MEDIA_DIR:-$DATA_DIR/private-media}
+LEARN_DIR=${LEARN_DIR%/}/learning
 export RCLONE_CONFIG=${RCLONE_CONFIG:-/etc/ecms/rclone.conf}
 # the unit's ProtectSystem=strict leaves only the backup directory writable
 export RCLONE_CACHE_DIR=${RCLONE_CACHE_DIR:-$BACKUP_ROOT/.rclone-cache}
@@ -176,6 +186,26 @@ else
     prune_remote "${R}files/changed" "$OFFSITE_DAILY_KEEP"
   else
     log "WARN: offsite: syncing $FILES_DIR failed (more than OFFSITE_MAX_DELETE=$OFFSITE_MAX_DELETE deletions stop it)"; FAIL=1
+  fi
+  # the learning files on the disk (Phase 9, the learning bucket not set up): mirrored like FILES_DIR. No folder, or no
+  # file in it, is the normal state (nothing uploaded yet, or the files live in the learning bucket); it becomes a guard
+  # once learning/current holds a copy: never followed (the copy kept; exit 0 — a center's last PDF deleted and purged
+  # is normal). Uploads in progress stay out of
+  # it (learn-store.ts): a multipart upload's parts in .mpu/<upload id>/, a PUT's <name>.<hex>.tmp (no key ends in .tmp)
+  LEARN_SKIP=(--exclude '/.mpu/**' --exclude '*.tmp')
+  if [[ $LEARN_DIR != /* ]]; then
+    log "WARN: offsite: learning: $LEARN_DIR is not an absolute path (DATA_DIR, PRIVATE_MEDIA_DIR); learning skipped"; FAIL=1
+  elif [ ! -d "$LEARN_DIR" ] || [ -z "$(find "$LEARN_DIR" -path "$LEARN_DIR/.mpu" -prune -o -type f ! -name '*.tmp' -print -quit)" ]; then
+    if [ -n "$(rcl lsf -R --files-only "${R}learning/current" 2>/dev/null | head -n 1)" ]; then
+      log "offsite: learning: $LEARN_DIR holds no file; learning skipped, learning/current keeps its copy (nothing deleted)"
+    else
+      log "offsite: learning: none ($LEARN_DIR holds no file); skipped"
+    fi
+  elif rcl sync "$LEARN_DIR" "${R}learning/current" "${LEARN_SKIP[@]}" --backup-dir "${R}learning/changed/$DAY" --max-delete "$OFFSITE_MAX_DELETE"; then
+    log "offsite ok learning"
+    prune_remote "${R}learning/changed" "$OFFSITE_DAILY_KEEP"
+  else
+    log "WARN: offsite: syncing $LEARN_DIR failed (more than OFFSITE_MAX_DELETE=$OFFSITE_MAX_DELETE deletions stop it)"; FAIL=1
   fi
   # the media (Phase 5): their bucket, or their folder of it, read with an s3 remote, mirrored into the encrypted remote
   if [ -n "$MEDIA_REMOTE" ]; then

@@ -9,7 +9,8 @@
  * beside the crypt remote's encrypted `ecms/<names>`): the mirror reads that folder only — never the bucket's root, the
  * crypt root, a folder around it or a crypt-shaped name (no recursion of the backups into themselves) —, with the
  * media key's `[media]` remote or the backups' `[spaces]`; and no rclone call of a whole run ever names the crypt
- * remote's root: every one is below db/, files/ or media/ (as are the rclone lines of offsite-setup.sh and OPS.md).
+ * remote's root: every one is below db/, files/, media/ or learning/ (the learning files on the disk, Phase 9; as are
+ * the rclone lines of offsite-setup.sh and OPS.md).
  * With a real rclone (RCLONE_BIN, the pinned one in .tmp/rclone-bin/ or `rclone` on PATH), the shared layout itself:
  * a local stand-in for the bucket, the crypt remote over `<bucket>/ecms` exactly as offsite-setup.sh writes it, and the
  * plaintext `ecms/media/` beside its encrypted names — crypt's names are 26 base32 characters, so the plain `media`
@@ -72,7 +73,7 @@ function run(env: Record<string, string>) {
     encoding: 'utf8',
     env: {
       PATH: `${bin}:${process.env['PATH']}`, HOME: r0, FAKE_LOG: r0, BACKUP_ROOT: join(r0, 'backups'), DB_HOST: 'db.invalid', PGPASSFILE: '/dev/null',
-      FILES_DIR: join(r0, 'no-files'), OFFSITE_REMOTE: 'ecms-offsite:', FAKE_MEDIA_LSF: 'files/\nprivate/\n', FAKE_LSF_changed: '', FAKE_LSF_DIRS: '', FAKE_MEDIA_LSF_FAIL: '',
+      FILES_DIR: join(r0, 'no-files'), PRIVATE_MEDIA_DIR: join(r0, 'no-private'), OFFSITE_REMOTE: 'ecms-offsite:', FAKE_MEDIA_LSF: 'files/\nprivate/\n', FAKE_LSF_changed: '', FAKE_LSF_DIRS: '', FAKE_MEDIA_LSF_FAIL: '',
       FAKE_SYNC_FAIL: '', FAKE_CRYPT_TARGET: '', FAKE_CONFIG_SHOW_FAIL: '', ...env,
     },
   });
@@ -168,19 +169,23 @@ describe('deploy/ecms-backup.sh: the media in a folder of the backups\' own buck
       const r0 = mkdtempSync(join(dir, 'files-'));
       mkdirSync(join(r0, 'p', 'ab'), { recursive: true });
       writeFileSync(join(r0, 'p', 'ab', 'x.webp'), 'x');
-      const r = run({ MEDIA_REMOTE: media, FILES_DIR: r0, FAKE_LSF_changed: NIGHTS, FAKE_LSF_DIRS: NIGHTS });
+      // the learning files on the disk too (Phase 9): <private media root>/learning
+      const priv = mkdtempSync(join(dir, 'private-'));
+      mkdirSync(join(priv, 'learning', 'doc', 't7', '12'), { recursive: true });
+      writeFileSync(join(priv, 'learning', 'doc', 't7', '12', 'a.pdf'), '%PDF');
+      const r = run({ MEDIA_REMOTE: media, FILES_DIR: r0, PRIVATE_MEDIA_DIR: priv, FAKE_LSF_changed: NIGHTS, FAKE_LSF_DIRS: NIGHTS });
       expect(r.status, r.out).toBe(0);
-      for (const ok of ['offsite ok db/daily/', 'offsite ok files', 'offsite ok media', 'offsite pruned ecms-offsite:db/daily/', 'offsite pruned ecms-offsite:files/changed/', 'offsite pruned ecms-offsite:media/changed/']) {
+      for (const ok of ['offsite ok db/daily/', 'offsite ok files', 'offsite ok learning', 'offsite ok media', 'offsite pruned ecms-offsite:db/daily/', 'offsite pruned ecms-offsite:files/changed/', 'offsite pruned ecms-offsite:learning/changed/', 'offsite pruned ecms-offsite:media/changed/']) {
         expect(r.out, ok).toContain(ok);
       }
       const paths = remotePaths(r.rclone);
       expect(paths.length).toBeGreaterThan(10);
       for (const p of paths) {
-        if (p.startsWith('ecms-offsite:')) expect(p, p).toMatch(/^ecms-offsite:(db|files|media)\/./);
+        if (p.startsWith('ecms-offsite:')) expect(p, p).toMatch(/^ecms-offsite:(db|files|media|learning)\/./);
         else expect(p, p).toBe(media);
       }
-      // every purge is a dated night below db/, files/changed or media/changed
-      for (const l of r.rclone.filter((x) => / purge /.test(x))) expect(l, l).toMatch(/ purge ecms-offsite:(db\/daily|db\/monthly|files\/changed|media\/changed)\/20\d\d-\d\d(-\d\d)?$/);
+      // every purge is a dated night below db/, files/changed, learning/changed or media/changed
+      for (const l of r.rclone.filter((x) => / purge /.test(x))) expect(l, l).toMatch(/ purge ecms-offsite:(db\/daily|db\/monthly|files\/changed|learning\/changed|media\/changed)\/20\d\d-\d\d(-\d\d)?$/);
     }
   });
 
@@ -212,12 +217,13 @@ describe('deploy/ecms-backup.sh: the media in a folder of the backups\' own buck
     for (const file of ['scripts/ops/offsite-setup.sh', 'deploy/ecms-backup.sh', 'docs/OPS.md']) {
       const lines = readFileSync(join(ROOT, file), 'utf8').split('\n').filter((l) => /\b(rclone|rcl)\s/.test(l) && l.includes('ecms-offsite:'));
       if (file !== 'deploy/ecms-backup.sh') expect(lines.length, file).toBeGreaterThan(1);
-      for (const l of lines) for (const m of l.matchAll(/ecms-offsite:(\S*)/g)) expect(m[1], `${file}: ${l.trim()}`).toMatch(/^(db|files|media)\//);
+      for (const l of lines) for (const m of l.matchAll(/ecms-offsite:(\S*)/g)) expect(m[1], `${file}: ${l.trim()}`).toMatch(/^(db|files|media|learning)\//);
     }
-    // the backup script itself names the remote's paths through \${R}: always followed by db/, files/ or media/
+    // the backup script itself names the remote's paths through \${R}: always followed by db/, files/, media/ or learning/
     const paths = [...readFileSync(BACKUP, 'utf8').matchAll(/\$\{R\}(\S*)/g)].map((m) => m[1]!);
-    expect(paths.length).toBeGreaterThan(8);
-    for (const p of paths) expect(p).toMatch(/^(db|files|media)\//);
+    expect(paths.length).toBeGreaterThan(11);
+    for (const p of paths) expect(p).toMatch(/^(db|files|media|learning)\//);
+    expect(paths.filter((p) => p.startsWith('learning/')).map((p) => p.replace(/"$/, ''))).toEqual(['learning/current', 'learning/current', 'learning/changed/$DAY', 'learning/changed']);
   });
 });
 
