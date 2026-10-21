@@ -12,6 +12,7 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { API, LEARNING_PLATFORM_PATHS, LRN_TID, TID, type LearningPlatformSetting, type TenantLimitsDto } from '@ecms/shared';
 import { createStaff, freshPage, getPlatformSetting, ownerApi, provisionCenter, setPlatformSetting, signIn, target, type Api, type DoorCenter, type Target, type Watch } from './helpers/door.js';
+import { axeCheck } from './learning-staff-setup.js';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -69,6 +70,7 @@ test('a center\'s «الحدود»: the defaults, then «تعديل الحدود
   const panel = page.getByTestId(L.limits.panel);
   await expect(panel.getByTestId(L.limits.row('learningStorageBytes'))).toHaveAttribute('data-source', /^(default|plan)$/);
   await expect(panel.getByTestId(L.limits.row('learningMaxVideoMinutes'))).toContainText('180');
+  expect(await axeCheck(page, 'the center\'s limits')).toEqual([]);
 
   await panel.getByTestId(L.limits.edit).click();
   await typeNumber(page, L.limits.field('learningStorageBytes'), '50');
@@ -115,6 +117,7 @@ test('Settings → «التعلّم»: a center added is saved (video and worker
   await page.goto(`${t.consoleUrl}/settings/learning`);
   const section = page.getByTestId(L.settings.section);
   await expect(section).toBeVisible();
+  expect(await axeCheck(page, 'Settings → التعلّم')).toEqual([]);
   // the m2o autocomplete carries its test id on the input itself (shared/ui/m2o-autocomplete.ts)
   const add = section.getByTestId(L.settings.add);
   await add.click();
@@ -155,8 +158,10 @@ test('support reads a center\'s limits without «تعديل الحدود»; at 3
   await expect(panel).toBeVisible();
   const overflow = () => phone.page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(await overflow()).toBeLessThanOrEqual(0);
+  expect(await axeCheck(phone.page, 'the limits at 390')).toEqual([]);
   await panel.getByTestId(L.limits.edit).click();
   await expect(phone.page.getByTestId(L.limits.reason)).toBeVisible();
   expect(await overflow()).toBeLessThanOrEqual(0);
+  expect(await axeCheck(phone.page, 'the limits dialog at 390')).toEqual([]);
   await phone.ctx.close();
 });

@@ -76,14 +76,11 @@ function axe(): string {
 export interface AxeViolation { id: string; impact: string | null; help: string; targets: string[]; html: string[] }
 
 /**
- * The app chrome around a feature's page (the staff top bar and side bar, F1's): left out of a feature's axe run — its
- * findings belong to the shell's owner (known: the top bar's brand link names «<center> — الرئيسية» while showing only
- * the monogram in English, label-content-name-mismatch; reported to the lead).
+ * axe-core on the page now — the shell included (p9-int: int 4cbd776 fixed the top bar's brand link, which W2 had to
+ * leave out: label-content-name-mismatch): the serious / critical violations (moderate / minor are logged). `exclude`:
+ * selectors a caller leaves out on purpose.
  */
-export const SHELL_CHROME = ['ecms-topbar', 'ecms-sidebar'];
-
-/** axe-core on the page now: the serious / critical violations (moderate / minor are logged). */
-export async function axeCheck(page: Page, label: string, exclude: string[] = SHELL_CHROME): Promise<AxeViolation[]> {
+export async function axeCheck(page: Page, label: string, exclude: string[] = []): Promise<AxeViolation[]> {
   await page.evaluate(() => document.fonts.ready);
   // let dialogs and transitions settle (axe measures contrast on what is painted)
   await page.waitForFunction(() => [...document.querySelectorAll('tui-dialog, [role="dialog"]')].every((d) => getComputedStyle(d).opacity === '1'), undefined, { timeout: 5_000 }).catch(() => undefined);

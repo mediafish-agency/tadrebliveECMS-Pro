@@ -315,3 +315,37 @@ test('6 · axe: every learner page, Arabic and English, 390 and 1440', async ({ 
   expect(found, JSON.stringify(found, null, 1)).toEqual({});
   expect(errors).toEqual([]);
 });
+
+test('7 · «تغيير الرقم السري» (p9-int): the student changes the PIN; the new one signs in, the old one no more', async ({ page, context }) => {
+  watch(context);
+  const fresh = f.pin === '58219347' ? '69318420' : '58219347';
+  const change = async (from: string, to: string) => {
+    await page.getByTestId(LEARN_TID.courses.pin).click();
+    const form = page.getByTestId(LEARN_TID.pin.form);
+    await form.locator('#learn-pin-current').fill(from);
+    await form.locator('#learn-pin-next').fill(to);
+    await form.locator('#learn-pin-again').fill(to);
+    await form.locator('button[type="submit"]').click();
+    await expect(form.locator('.note.ok')).toBeVisible();
+    expect(await axeCheck(page, 'the PIN form, done', [])).toEqual([]);
+  };
+  await signInByCode(page);
+  await expect(page.getByTestId(LEARN_TID.courses.page)).toBeVisible();
+  await change(f.pin, fresh);
+  await page.goto(`${f.center.url}/portal`);
+  await page.getByTestId(TID.portal.logout).click();
+  await expect(page).toHaveURL(/\/portal\/login/);
+  // the old PIN is refused, the new one signs in
+  await page.goto(`${f.center.url}/portal/login?code=${encodeURIComponent(f.code)}`);
+  await page.getByTestId(LEARN_TID.codeLogin.pin).fill(f.pin);
+  await page.getByTestId(LEARN_TID.codeLogin.submit).click();
+  await expect(page.getByTestId(LEARN_TID.codeLogin.error)).toHaveAttribute('data-code', 'learn_code_invalid');
+  errors.splice(0); // the browser's own line for the 401
+  await page.getByTestId(LEARN_TID.codeLogin.pin).fill(fresh);
+  await page.getByTestId(LEARN_TID.codeLogin.submit).click();
+  await expect(page.getByTestId(LEARN_TID.courses.page)).toBeVisible();
+  // back to the slip's PIN (the fixture's)
+  await change(fresh, f.pin);
+  expect(leaks).toEqual([]);
+  expect(errors).toEqual([]);
+});

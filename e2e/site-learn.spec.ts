@@ -26,6 +26,7 @@ import {
 } from '@ecms/shared';
 import { freshPage, getPlatformSetting, ownerApi, setPlatformSetting, type Api, type Watch } from './helpers/door.js';
 import { CENTER_SITE_DOOR_HINT, buildCenterSite, centerSiteDoor, publishSite, type CenterSite } from './helpers/center-site.js';
+import { axeCheck } from './learning-staff-setup.js';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -119,6 +120,8 @@ test('/learn and /learn/<slug>, Arabic and English, 1440 and 390: ecms-site\'s p
       await expect(page.locator('h1')).toHaveCount(1);
       expect(await overflow(page), `${path} @${viewport.width}`).toBeLessThanOrEqual(0);
       expect(await cspOf(page), path).toEqual([]);
+      // axe: 0 serious / critical on every learning page, AR and EN, 1440 and 390 (p9-int)
+      expect(await axeCheck(page, `${path} ${viewport.width}`), `${path} @${viewport.width}`).toEqual([]);
       if (path.includes(slug)) {
         await expect(page.locator('.lrn-doc .katex').first()).toBeVisible();
         await expect(page.locator('.lrn-math-block .katex-display')).toHaveCount(2);
