@@ -162,7 +162,7 @@ function mediaFor(courses: readonly PublicLearnCourse[], all: LrnDocMedia): LrnD
 
 /**
  * The catalog of the courses, cut to `budgetBytes`: the oldest courses go (counted in `more`) until it fits. null when
- * no course is left. `trims` (item 20): each course dropped, oldest first, as a `bytes` trim.
+ * no course is left. `trims` (item 20): each course dropped (newest first, as the catalog lists them) as a `bytes` trim.
  */
 export function fitLearn(courses: readonly PublicLearnCourse[], more: number, all: LrnDocMedia, budgetBytes: number, trims?: CenterLearnTrim[]): PublicLearnCatalog | null {
   const kept = [...courses];
