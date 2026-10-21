@@ -5045,7 +5045,7 @@ Code HEAD 92997e5 (this docs commit changes no code).
 3. A code arrives by SMS (a repeat within the hour: WhatsApp first) within a minute; he types it in the six boxes, the
    new password twice → «تغيير كلمة المرور».
 4. The sign-in page says «تم تغيير كلمة المرور. سجّل الدخول بكلمة المرور الجديدة.» with his number filled in; he signs
-   in. Every old session of his ended. The console's «سجل المنصة» shows `auth.owner_password_reset` for the center.
+   in. Every old session of his ended. The console's «سجل العمليات» (/admin/audit) shows `auth.owner_password_reset` for the center.
 - No code within a minute: «إعادة إرسال الرمز» after the countdown (3 a number an hour on the center); «تعذّر إرسال
   الرمز الآن» means the OTP delivery is unavailable (`/admin` health: OTP delivery, Odoo).
 
