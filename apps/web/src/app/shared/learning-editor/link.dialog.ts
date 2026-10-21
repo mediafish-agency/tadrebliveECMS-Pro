@@ -19,7 +19,7 @@ export type LrnLinkDialogResult = string;
   styles: `.actions { display: flex; flex-wrap: wrap; gap: var(--ecms-space-2); justify-content: flex-end; } .actions .danger { margin-inline-end: auto; }
     .danger[data-appearance='secondary-destructive'] { color: var(--ecms-bad); }`,
   template: `
-    <form class="dialog-form" (ngSubmit)="apply()">
+    <form ngNoForm class="dialog-form" (submit.prevent)="apply()">
       <div class="field">
         <tui-textfield iconStart="@tui.link" [invalid]="shown() && !valid()">
           <label tuiLabel for="lrn-link-url">{{ 'learning.editor.link.url' | transloco }}</label>

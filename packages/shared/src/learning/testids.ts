@@ -10,8 +10,25 @@ export const LRN_TID = {
   nav: 'lrn-nav',
   /** placeholder pages (step 0; W2 replaces them) */
   placeholder: 'lrn-placeholder',
-  courses: { page: 'lrn-courses', create: 'lrn-course-create', row: 'lrn-course-row' },
-  course: { page: 'lrn-course', publish: 'lrn-course-publish', tab: 'lrn-course-tab' },
+  courses: {
+    page: 'lrn-courses', create: 'lrn-course-create', row: 'lrn-course-row',
+    /* W2 */
+    search: 'lrn-courses-search', filterStatus: 'lrn-courses-status', createTitle: 'lrn-course-create-title', createTeacher: 'lrn-course-create-teacher',
+    createSave: 'lrn-course-create-save',
+  },
+  course: {
+    page: 'lrn-course', publish: 'lrn-course-publish', tab: 'lrn-course-tab',
+    /* W2: the header, the outline, the settings, the access rules, the learners */
+    unpublish: 'lrn-course-unpublish', status: 'lrn-course-status', checks: 'lrn-course-checks',
+    unit: 'lrn-course-unit', unitEdit: 'lrn-course-unit-edit', unitTitle: 'lrn-course-unit-title', unitSave: 'lrn-course-unit-save', addUnit: 'lrn-course-add-unit',
+    lesson: 'lrn-course-lesson', addLesson: 'lrn-course-add-lesson', lessonKind: 'lrn-course-lesson-kind', lessonTitle: 'lrn-course-lesson-title',
+    lessonCreate: 'lrn-course-lesson-create',
+    settings: 'lrn-course-settings', summary: 'lrn-course-summary', visibility: 'lrn-course-visibility', slug: 'lrn-course-slug',
+    sequential: 'lrn-course-sequential', save: 'lrn-course-save',
+    access: 'lrn-course-access', matching: 'lrn-course-matching', accessSave: 'lrn-course-access-save', accessRule: 'lrn-course-access-rule',
+    accessKind: 'lrn-course-access-kind', accessAdd: 'lrn-course-access-add', accessGroup: 'lrn-course-access-group', accessGrade: 'lrn-course-access-grade',
+    learners: 'lrn-course-learners',
+  },
   lesson: {
     page: 'lrn-lesson', save: 'lrn-lesson-save', publish: 'lrn-lesson-publish',
     /* W2 */
@@ -22,9 +39,26 @@ export const LRN_TID = {
   },
   bank: { page: 'lrn-bank', question: 'lrn-question', import: 'lrn-bank-import' },
   quiz: { page: 'lrn-quiz', publish: 'lrn-quiz-publish', print: 'lrn-quiz-print' },
-  settings: { page: 'lrn-settings', enable: 'lrn-settings-enable', acceptNotice: 'lrn-settings-accept-notice' },
+  settings: {
+    page: 'lrn-settings', enable: 'lrn-settings-enable', acceptNotice: 'lrn-settings-accept-notice',
+    /* W2 */
+    notice: 'lrn-settings-notice', signIn: 'lrn-settings-sign-in', save: 'lrn-settings-save',
+  },
+  /** W2: «ملفات التعلّم» */
+  media: { page: 'lrn-media', row: 'lrn-media-row', delete: 'lrn-media-delete' },
   /** the student page's «التعلّم» tab (form extension `learning`) */
-  studentTab: { panel: 'lrn-student-tab', issuePin: 'lrn-student-issue-pin' },
+  studentTab: {
+    panel: 'lrn-student-tab', issuePin: 'lrn-student-issue-pin',
+    /* W2 */
+    disablePin: 'lrn-student-disable-pin', credState: 'lrn-student-cred-state', slip: 'lrn-student-slip', slipCode: 'lrn-student-slip-code',
+    slipPin: 'lrn-student-slip-pin', print: 'lrn-student-slip-print',
+  },
+  /** W2: the print pages */
+  print: {
+    slips: 'lrn-print-slips', slip: 'lrn-print-slip', slipsPrint: 'lrn-print-slips-print', slipsMissing: 'lrn-print-slips-missing',
+    slipsIssue: 'lrn-print-slips-issue', form: 'lrn-print-form', formBadge: 'lrn-print-form-badge', key: 'lrn-print-key', keyPage: 'lrn-print-key-page',
+    item: 'lrn-print-item',
+  },
   editor: { root: 'lrn-editor', math: 'lrn-editor-math', image: 'lrn-editor-image' },
 } as const;
 

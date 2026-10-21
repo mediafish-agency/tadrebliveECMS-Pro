@@ -49,7 +49,8 @@ interface ToolButton {
   imports: [TiptapEditorDirective, TranslocoPipe, TuiButton, TuiHint],
   providers: [
     provideTranslocoScope('learning'),
-    LrnEditorMedia,
+    // the page's LrnEditorMedia when it provides one (a question's stem, choices and preview share their images), else its own
+    { provide: LrnEditorMedia, useFactory: () => inject(LrnEditorMedia, { skipSelf: true, optional: true }) ?? new LrnEditorMedia() },
     { provide: LrnEditorBridge, useExisting: forwardRef(() => LrnEditor) },
   ],
   encapsulation: ViewEncapsulation.None,

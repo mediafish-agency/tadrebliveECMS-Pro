@@ -1,15 +1,54 @@
 {
   "title": "Learning",
-  "placeholder": {
-    "title": "Learning",
-    "message": "The learning screens will be available here soon."
-  },
   "studentTab": {
     "title": "Learning",
-    "message": "The student’s courses, progress and attempts will show here."
+    "message": "The student’s courses, progress and attempts will show here.",
+    "credential": "Learning sign-in details",
+    "issuedAt": "Issued on {{date}}",
+    "lastUsed": "Last used: {{date}}",
+    "slip": "The student’s sign-in details",
+    "qrAlt": "QR code of the sign-in page with the student code",
+    "code": "Student code",
+    "pin": "PIN",
+    "pinOnce": "The PIN shows this one time only. Print it or hand it to the student now.",
+    "issue": "Issue a PIN",
+    "reset": "Reset the PIN",
+    "resetTitle": "Issue a new PIN?",
+    "resetMessage": "The current PIN stops working and the student is signed out of the devices they signed in to with the code.",
+    "disable": "Stop the sign-in details",
+    "disableTitle": "Stop the student signing in with the code?",
+    "disableMessage": "The student cannot sign in with the code until a new PIN is issued.",
+    "courses": "Courses",
+    "noCourses": "No courses are open to this student.",
+    "noActivity": "Not started",
+    "attempts": "Online quizzes",
+    "noAttempts": "No attempts.",
+    "devices": "Devices",
+    "device": "Device",
+    "resetDevices": "Reset devices"
   },
   "print": {
-    "message": "This print page is not available yet."
+    "message": "This print page is not available yet.",
+    "slipsToolbar": "Print tools",
+    "slipsTitle": "Students’ learning sign-in details",
+    "close": "Close",
+    "slipsMissing": "Students without a visible PIN: {{n}}. A PIN shows only when it is issued.",
+    "slipsIssue": "Issue new PINs for them",
+    "slipsIssueTitle": "Issue new PINs?",
+    "slipsIssueMessage": "These students’ current PINs ({{n}}) stop working and they are signed out of their devices.",
+    "slipHow": "Open the center’s portal and choose «Sign in with the student code», or scan the code:",
+    "quizToolbar": "Quiz print tools",
+    "quizTitle": "Print the quiz",
+    "form": "Form",
+    "formN": "Form {{f}}",
+    "answerKey": "Answer key",
+    "time": "Time: {{n}} minutes",
+    "total": "Total points: {{n}}",
+    "studentName": "Student name",
+    "date": "Date",
+    "points": "Points: {{n}}",
+    "question": "Question",
+    "answer": "Answer"
   },
   "editor": {
     "label": "Content editor",
@@ -153,7 +192,8 @@
   "release": {
     "now": "Available now",
     "date": "From a date",
-    "dateLabel": "Available from"
+    "dateLabel": "Available from",
+    "from": "From {{date}}"
   },
   "publish": {
     "blocked": "Publishing needs these first:",
@@ -216,5 +256,200 @@
     "freePreview": "Free preview",
     "freePreviewHint": "Everyone can see it without access; it shows on the center’s website for a public course.",
     "updated": "Last changed"
+  },
+  "loadFailed": "The data could not be loaded. Try again.",
+  "courses": {
+    "search": "Search courses",
+    "status": "Course status",
+    "statuses": {
+      "all": "All",
+      "draft": "Draft",
+      "published": "Published",
+      "archived": "Archived"
+    },
+    "new": "New course",
+    "create": "Create course",
+    "titleLabel": "Course title",
+    "teacher": "Teacher",
+    "teacherHint": "Leave it empty for a center-wide course run by the learning manager.",
+    "lessons": "Published lessons",
+    "learners": "Learners",
+    "updated": "Last changed",
+    "empty": "No courses yet",
+    "emptyHint": "Create the first course, then add its units and lessons.",
+    "noMatch": "No matching courses"
+  },
+  "course": {
+    "back": "Back to courses",
+    "publish": "Publish course",
+    "unpublish": "Unpublish",
+    "published": "The course is published",
+    "saved": "The course settings are saved",
+    "unpublishTitle": "Unpublish this course?",
+    "unpublishMessage": "Students will not see the course until you publish it again; their data is kept.",
+    "tabs": {
+      "content": "Content",
+      "settings": "Settings",
+      "access": "Access",
+      "learners": "Learners",
+      "analytics": "Analytics"
+    },
+    "summary": "Short summary",
+    "summaryHint": "Shown on the course card and, for a public course, on the center’s website.",
+    "description": "Course description",
+    "cover": "Cover image",
+    "coverPick": "Choose a cover image",
+    "coverRemove": "Remove image",
+    "subject": "Subject",
+    "grade": "Grade",
+    "visibility": "Visibility",
+    "slug": "Course address on the website",
+    "slugHint": "Lowercase English letters, digits and hyphens. The link:",
+    "slugRequired": "A public course needs a website address.",
+    "slugInvalid": "Use lowercase English letters, digits and hyphens only.",
+    "priceText": "Price text (optional)",
+    "priceTextHint": "Shown as written on the center’s website, like “EGP 150 a month”.",
+    "sequential": "Complete lessons in order",
+    "sequentialHint": "A lesson opens only after the one before it is complete.",
+    "completionPct": "Lesson completion share",
+    "completionPctHint": "Leave it empty to apply the share set in the learning settings."
+  },
+  "outline": {
+    "empty": "No units yet. Add a unit, then add lessons to it.",
+    "unitEmpty": "No lessons in this unit.",
+    "addUnit": "Add unit",
+    "unitEdit": "Edit unit",
+    "unitDelete": "Delete unit",
+    "unitDeleteTitle": "Delete this unit?",
+    "unitNotEmpty": "Move or delete the unit’s lessons first, then delete the unit.",
+    "unitTitle": "Unit title",
+    "unitUp": "Move unit up",
+    "unitDown": "Move unit down",
+    "up": "Move up",
+    "down": "Move down",
+    "addLesson": "Add lesson",
+    "newLesson": "New lesson: {{kind}}",
+    "createLesson": "Create lesson",
+    "lessonDelete": "Delete lesson",
+    "lessonDeleteTitle": "Delete this lesson?",
+    "freePreview": "Free preview"
+  },
+  "access": {
+    "matching": "Students with access:",
+    "save": "Save rules",
+    "saved": "The access rules are saved. Students with access: {{n}}",
+    "unsaved": "There are unsaved rules",
+    "add": "Add rule",
+    "empty": "No access rules yet, so no one sees the course except through manual access.",
+    "kind": "Rule type",
+    "unit": "What the rule opens",
+    "wholeCourse": "The whole course",
+    "scope": "At the level of",
+    "scopes": {
+      "group": "The student’s group",
+      "family": "The teacher’s groups of the subject and grade",
+      "grade": "The grade"
+    },
+    "group": "Group",
+    "month": "Month",
+    "startsOn": "From (optional)",
+    "endsOn": "Until (optional)",
+    "active": "On",
+    "incomplete": "Complete the rule before saving.",
+    "maskedHint": "A payment-based access rule; its details are not shown to you and it stays as it is."
+  },
+  "learners": {
+    "search": "Search by name or code",
+    "source": "Access source",
+    "allSources": "All sources",
+    "empty": "No matching learners.",
+    "student": "Student",
+    "group": "Group",
+    "progress": "Progress",
+    "last": "Last activity",
+    "total": "Total: {{n}}"
+  },
+  "analytics": {
+    "learners": "Learners: {{n}}",
+    "lessons": "Lessons",
+    "lesson": "Lesson",
+    "started": "Started",
+    "completed": "Completed",
+    "rate": "Completion rate",
+    "none": "No lessons yet.",
+    "quizzes": "Quizzes",
+    "quiz": "Quiz",
+    "attempts": "Attempts",
+    "average": "Average score"
+  },
+  "overview": {
+    "on": "Learning is on for students",
+    "off": "Learning is not on for students yet",
+    "onHint": "Students and guardians see the courses open to them in the portal.",
+    "offHint": "You can prepare courses and quizzes now; students will not see them until learning is switched on in the settings.",
+    "storage": "Storage",
+    "used": "Used: {{used}} of {{limit}}",
+    "source": {
+      "plan": "From the plan",
+      "center": "Set for this center",
+      "default": "Default limit"
+    },
+    "next": "Start here"
+  },
+  "media": {
+    "kind": "File type",
+    "kinds": {
+      "all": "All",
+      "pdf": "PDF files",
+      "image": "Images",
+      "video": "Videos"
+    },
+    "empty": "No files yet.",
+    "usedBy": "Used in: {{n}}",
+    "inUse": "Used in a lesson",
+    "deleteTitle": "Delete this file?",
+    "more": "Show more"
+  },
+  "settings": {
+    "before": "Before students see «Learning»",
+    "portalOpen": "The student and guardian portal is on.",
+    "portalClosed": "The student and guardian portal is off.",
+    "portalLink": "Portal settings",
+    "noticeAccepted": "The center owner accepted the learning data processing notice on {{date}}.",
+    "noticeNeeded": "The center owner must accept the learning data processing notice:",
+    "accept": "Accept the notice",
+    "ownerOnly": "Only the center owner can accept this notice.",
+    "noticeDone": "The notice is accepted",
+    "enabled": "Switch learning on for students",
+    "enabledHint": "The open courses show in the portal for students and guardians.",
+    "enableBlocked": "Available once the portal is on and the notice is accepted.",
+    "signIn": "Students signing in themselves",
+    "signInModes": {
+      "off": "Students do not sign in",
+      "phone": "With their mobile number",
+      "code": "With the student code and a PIN",
+      "phone_code": "With their mobile number or the student code"
+    },
+    "signInHints": {
+      "off": "Only guardians follow.",
+      "phone": "The student signs in with the mobile number the center has.",
+      "code": "The center hands the student the code and a PIN.",
+      "phone_code": "The student picks whichever suits them."
+    },
+    "guardiansCanStudy": "Guardians may open lessons",
+    "guardiansCanStudyHint": "Otherwise guardians see progress and results only.",
+    "statuses": "Student statuses that keep access",
+    "statusNames": {
+      "active": "Active",
+      "suspended": "Suspended",
+      "graduated": "Graduated",
+      "withdrawn": "Withdrawn"
+    },
+    "statusesNeeded": "Choose at least one status.",
+    "resultsToExams": "Record online quiz results in «Exams»",
+    "resultsToExamsHint": "For quizzes linked to the groups’ exams.",
+    "completionPct": "Lesson completion share",
+    "completionPctHint": "A lesson counts as complete once the student watched or read this share of it (50–100).",
+    "saved": "The learning settings are saved"
   }
 }

@@ -9,9 +9,8 @@ const NONE: Signal<null> = signal(null).asReadonly();
 /**
  * The images an editor shows (L-W1): the document's `docMedia` (from its DTO), the images uploaded in this session
  * (POST LEARNING_PATHS.images → LrnMediaDto.variants) and, for an id neither knows (pasted from another document),
- * GET LEARNING_PATHS.mediaItem(id) once. Provided by each `<ecms-lrn-editor>` (several editors on one page — a
- * question's stem and choices — each have their own; uploads are shared through the editor's input `docMedia` the page
- * keeps).
+ * GET LEARNING_PATHS.mediaItem(id) once. A page with several editors (a question's stem, choices, explanation and its
+ * preview) provides one for all of them; an editor on its own makes its own.
  */
 @Injectable()
 export class LrnEditorMedia {
