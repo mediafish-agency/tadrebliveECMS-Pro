@@ -8,7 +8,8 @@
  *     verify and refresh answers carry studentCount = studentIdsFor's; a number that would only STUDY (a student's own
  *     phone while allow_students is off) gets no code, no staff link (422 portal_phone_not_linked) and counts 0 in the
  *     erase's `linkedStudents`;
- *   - while it IS open: that number gets its code and signs in (studentCount 0: it follows nobody), a staff login link for
+ *   - while it IS open the FOLLOW scope is still exactly studentIdsFor's (every phone × portal × learning settings);
+ *     the number that only studies gets its code and signs in (studentCount 0: it follows nobody), a staff login link for
  *     the pair is issued and redeemed (the redeem already accepted follow ∪ study), and the erase counts it in
  *     `linkedStudents` (it can sign in again) — the two gaps api-core left (fixed at p9-int).
  */
@@ -16,7 +17,7 @@ import { addStudent, cookieValue, lastLoggedOtp, listLearning, openLearningWorld
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { forbiddenPortalKeys } from '@ecms/shared';
 import { portalSettings } from '../../src/db/tenant.schema.js';
-import { PORTAL_ACCESS_RESOLVER, type PortalAccessResolver, type PortalSettingsRow } from '../../src/portal/contracts.js';
+import { PORTAL_ACCESS_RESOLVER, type PortalAccessResolver, type PortalSettingsRow, type PortalStudySettings } from '../../src/portal/contracts.js';
 import { identityReach } from '../../src/portal/data/access.service.js';
 
 const w = await openLearningWorld();
@@ -37,6 +38,11 @@ beforeAll(async () => {
     const k = await addStudent(c, { name: 'طالب برقم إضافي' });
     await c.db.execute(sql`insert into portal_contacts (student_id, phone_e164) values (${k}, ${P.contact})`);
     kids.set(c.n, { g, own, c: k });
+    // the rule's edges on the same numbers: a suspended child, a blocked pair, an archived child (none follows by default)
+    await addStudent(c, { name: 'ابن موقوف', guardianPhone: P.guardian, status: 'suspended', phone: P.own });
+    const blocked = await addStudent(c, { name: 'ابن محجوب', guardianPhone: P.guardian });
+    await c.db.execute(sql`insert into portal_blocks (phone_e164, student_id) values (${P.guardian}, ${blocked})`);
+    await addStudent(c, { name: 'ابن مؤرشف', guardianPhone: P.guardian, active: false });
   }
 });
 
@@ -106,6 +112,33 @@ describe.skipIf(!w.up)('learning NOT open: the portal sign-in is the rule before
 });
 
 describe.skipIf(!w.up)('learning OPEN: a number that only studies signs in, gets a staff link, counts in the erase (p9-int)', () => {
+  it('the FOLLOW scope never changes with learning: for every phone × portal settings × learning settings, follow = studentIdsFor', async () => {
+    const c = w.c1;
+    const base = await settingsOf(c);
+    const portals: PortalSettingsRow[] = [
+      base, { ...base, allowStudents: true }, { ...base, allowGuardians: false }, { ...base, allowGuardians: false, allowStudents: true },
+      { ...base, allowedStatuses: ['active', 'suspended'] }, { ...base, allowedStatuses: [] },
+    ];
+    const learnings: PortalStudySettings[] = [
+      { studentSignIn: 'phone_code', guardiansCanStudy: false, allowedStatuses: ['active'] },
+      { studentSignIn: 'off', guardiansCanStudy: true, allowedStatuses: ['active', 'suspended'] },
+      { studentSignIn: 'phone', guardiansCanStudy: true, allowedStatuses: ['graduated'] },
+      { studentSignIn: 'code', guardiansCanStudy: false, allowedStatuses: ['suspended'] },
+    ];
+    let checked = 0;
+    for (const st of portals) {
+      for (const l of learnings) {
+        for (const phone of Object.values(P)) {
+          const links = await resolver().scopesFor!(c.db, { kind: 'phone', phoneE164: phone }, st, l);
+          expect(links.filter((x) => x.follow).map((x) => x.studentId), `${phone} ${JSON.stringify(st.allowedStatuses)} ${st.allowGuardians}/${st.allowStudents} ${JSON.stringify(l)}`)
+            .toEqual(await resolver().studentIdsFor(c.db, phone, st));
+          checked++;
+        }
+      }
+    }
+    expect(checked).toBe(portals.length * learnings.length * Object.keys(P).length);
+  });
+
   it('its code is delivered, it signs in following nobody; a staff link for the pair is issued and redeemed; the erase counts it', async () => {
     const c = w.c1;
     const k = kids.get(c.n)!;

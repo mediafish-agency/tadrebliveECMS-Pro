@@ -67,11 +67,13 @@ export class PortalStaffService {
   async issueLink(studentId: number, phoneE164: string, opts: { send?: boolean } = {}): Promise<PortalLoginLinkResponse> {
     const conn = tdb();
     const settings = await this.auth.settings(conn);
+    const links = await this.auth.links(conn, phoneE164, settings);
     // Phase 9 (p9-int): a phone that STUDIES the student (its own number while allow_students is off, «التعلّم» open) gets
-    // a link too — the redeem accepts exactly that (signIn: follow ∪ study); while learning is not open, the follow scope
-    // alone (the rule before Phase 9)
-    const reach = await this.auth.reach(conn, { phoneE164 }, settings);
-    if (!reach.follow.includes(studentId) && !reach.study.includes(studentId)) throw portalError('portal_phone_not_linked');
+    // a link too — the redeem accepts exactly that (signIn: follow ∪ study); while learning is not open the study scope is
+    // empty, so the answer is the rule before Phase 9 (the follow scope alone)
+    if (!links.some((l) => l.studentId === studentId) && !(await this.auth.reach(conn, { phoneE164 }, settings)).study.includes(studentId)) {
+      throw portalError('portal_phone_not_linked');
+    }
     const token = randomBytes(32).toString('base64url');
     const now = new Date();
     const expiresAt = new Date(now.getTime() + PORTAL_LIMITS.loginLinkTtlHours * 3_600_000);
