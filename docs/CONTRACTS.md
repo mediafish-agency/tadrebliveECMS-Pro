@@ -5845,3 +5845,188 @@ specs' own throw-away ones — all dropped at the end of stage 1.
     student tab and analytics (a quiz lesson's funnel: students with a non-void attempt / with a finalized one). Spec
     `quiz-lessons.int` «…done by its attempts»: in progress → open; submit → done, 67 % → 100 % on the outline, the card,
     the summary and the staff's list, the lesson view `completed`, no lrn_progress row; void → open, 67 %.
+
+### Stage 2 — the web merge, int, and the full QA
+- **p9-web → 876d1d5** (`--no-ff`, b521ef8: W1–W3 and their authorized shared hunks — apps/web/package.json's
+  sync-learning-assets pre-hooks, scripts/release.sh line 17, the front-door.spec regex, OPS §4.6, the palettes' entries,
+  LRN_TID / LEARN_TID, portal-tabs, the portal login's `?code` / `?next`, the portal home, the portal i18n): no
+  conflict; the route snapshots regenerated with `-u`: unchanged.
+- **int (5372509) → 7036b53** (`--no-ff`: small-fixes cb4cb23, the top-bar a11y fix 4cbd776, docs), so p9-int → int is
+  clean: `owner-reset.int.spec.ts` (both fixed one TS 6 typing: int's line) and docs/CONTRACTS.md (both appended after
+  «Owner password reset»: both kept, «Small fixes 2026-10-21» first).
+
+#### The adversarial security review (plan §11; two independent read-only reviewers, findings verified, each fix with a spec)
+Fixed:
+- **S1 (high) — the full review's key while attempts still run** (8d948cf): `full_after_close` opened on `status =
+  closed` alone, but a close leaves running attempts their own deadline (up to 4 h) + grace — a student who submitted
+  could read the key and pass it on (or read it while taking a second attempt). Now `fullReviewOpen()`: the quiz closed
+  by its CURRENT state (`closed`, or the live publication's `availableUntil` + graceSec passed) AND no attempt of it
+  still writable. Spec `quiz-learner.int` «…the key waits while any attempt…».
+- **S2 (medium) — an old publication's window** (8d948cf): the review judged «closed» by the attempt's own publication;
+  a teacher who extended the window (publication 2) left v1's attempts showing the key while the quiz ran. Now the live
+  publication (S1's rule). Spec «…follows the quiz's LIVE window…».
+- **S3 (medium) — stored choice ids undid the shuffle** (8d948cf): learners received `c1…c10` as stored (the author's
+  order; the Excel import's «أ» is c1). Now learners name choices by PLACE (`c1` = the first shown), translated through
+  the attempt's `perm` both ways (view, autosave, next, review incl. the key); stored and scored by the stored ids; the
+  staff's detail keeps the stored ids. Spec: the walkers' attempt asserts places on the wire and stored ids in
+  `lrn_attempt_answers`; every quiz spec now answers by place (`place()`).
+- **S4 (medium) — a classmate could throttle another's autosave** (8d948cf): the 60-a-minute bucket was keyed by the
+  bare attempt id (sequential, repeated in every center) and counted before the ownership check, on a `@SkipThrottle`
+  route. Now per center and only after `writable()`. Spec «…a classmate's requests on another student's attempt id…».
+- **S5 (medium) — parallel PIN guesses** (d81369b): N concurrent wrong PINs for one code all passed the lock check
+  before any failure was recorded. Now check → scrypt → record under `pg_advisory_xact_lock(hashtext('lrn_code:'||hash))`
+  (other codes never wait). Spec `code-sign-in.int` «parallel guesses…»: 15 at once → ≤ 10 invalid, the rest locked,
+  then even the right PIN is locked.
+- **S6 (low) — file tokens in logs** (d81369b): `/api/public/learn-files/<token>` (a 5-minute PDF link, a 1-hour upload
+  PUT) reached the API's request log and Caddy's access log. Now `SECRET_PATHS` (`:token`) and `log_skip @learnFiles`
+  in api.caddy. Specs `redact-path`, `caddy-learning` (+ the Release 0 fold in `caddy-harness.ts`).
+- **S7 (low) — completing an expired upload** (d81369b): past its 24 h an upload's reservation stops counting, but it
+  could still complete and settle bytes nobody reserved. Now 404 `learn_item_not_found` past `upload_expires_at`. Spec
+  `uploads.int`.
+- **S8 (low) — an unreleased free preview on the public site** (d81369b): `/learn/<slug>` showed a preview whose unit or
+  lesson release was in the future (the portal kept it locked). Now only previews released today (Cairo; `drip` /
+  `session` never public). Spec `learn-catalog.int`.
+Open (with the risk):
+- **O1 (medium, cost; only with the learning bucket, R3):** a single-PUT presigned URL stays valid for its hour after
+  `complete`, and Spaces does not bind its size (aws4fetch cannot sign `content-length`): a teacher could PUT a bigger
+  object to the same key after the size check, uncounted. Not reachable in R1 / R2 (no bucket: the local store cuts
+  every PUT at its token's byte cap). Before R3: sign the length (a hand-built SigV4 with `content-length` signed, or a
+  POST policy with `content-length-range`), or copy to a fresh key at completion and delete the upload key.
+- **O2 (low):** the per-address code-sign-in limit hashes the full IP — an IPv6 /64 gives many addresses (the per-code
+  lock, now race-free, still caps guesses at 10 an hour per code).
+- Design notes, not bugs: with `answers_after_submit` and several attempts, right / wrong per item reveals a
+  true / false key and, over attempts, an MCQ's (the plan's mode); publishing a closed quiz again after its full review
+  lets students retake it knowing the key — the staff help could warn.
+Checked and clean (the reviewers' lists): the strict LrnDoc schema on every write (course, lesson, quiz, question,
+the Excel import at commit), KaTeX `trust: false` / fresh macros / limits, the server renderer's escaping and the
+JSON-LD, the SPA renderer (no innerHTML / bypassSecurityTrust), the editor's paste (links href-only; the server is the
+boundary), the attempt view (no key / correctness / score / explanation; cursor mode), docMedia per phase, the intro and
+result per review mode, the print DTO (teach + `?key=1`), the learner web calling LEARN_PATHS only; teacher scoping in
+authoring, media, banks (shared ones read / draw only), pools, publishing, exam links (own groups), access rules (money
+rules need canSeeBalances), grants, credentials (never a teacher; reset / disable end sessions), the learner routes'
+`learnerIds` and the summary's `studentIds`, cross-tenant (audiences, per-database buffers, local tokens bound to
+tenant + key prefix), learn-store paths and its HMAC (160 bits, constant time, expiry / method / tenant / byte cap),
+Content-Disposition, `?next=` (portal paths only), `?code=` (fills a box), the CSP (`script-src` unchanged; learning
+origins on center hosts only), no PIN / code / phone / presigned URL in any log line.
+
+#### The claims audit (help article, both addenda, LEARNING.md, claims.md, the site copy, the staff / learner / console i18n)
+69 true, 9 false (all fixed in d6c5cad), 8 unverifiable (legal / owner: controller and processor wording, the
+center's confirmations, the platform's duties, the annex still to be drafted, the requests process, and the hosting
+sentence — PDFs stay on the server's disk until the learning bucket exists). Fixed: the privacy addendum recorded «the
+parts they watched or read» (reading is never measured: «the parts of a video they watched»); the processor addendum's
+who-sees-all-courses list (non-teacher staff with «إعداد المقررات…» or «تصحيح…» see every course too); LEARNING.md's
+«Who sees my child's answers?» (guardians see scores; answers only with «يستطيع ولي الأمر فتح الدروس»); the staff
+hints for «السماح بالتنزيل» (a button, not a protection), «معاينة مجانية» (not for a hidden course; two on the site),
+the completion share (YouTube lessons only; text / PDF by «تم»), access with no rule (previews still open), a PIN
+reissue (only code sessions end), the publish check's «media_not_ready» (any lesson's file). The help article, the
+retention numbers (R40–R45 and R44's 7 / 2 days), the review modes, the PIN rules and every quoted label match the code;
+no P2 / P3 capability is offered as available; no "Odoo" in visible text.
+
+#### Also at stage 2
+- **axe with the shell** (a40501a): W2's helper left the top bar and side bar out (the brand-link mismatch int 4cbd776
+  fixed) — now nothing is left out; axe added to `site-learn` (every `/learn` page, AR / EN, 1440 / 390) and
+  `admin-learning` (the limits card and dialog, 1440 / 390; Settings → «التعلّم»).
+- **PIN change e2e** (a40501a): `portal-learn` 7 «تغيير الرقم السري» — Chromium and WebKit.
+- **learning-off** (0f780ac, door-only): the OFF invariant in a browser on a center not listed (portal on, site
+  published): no «التعلّم» in the staff app, the portal or the website; 0 console errors.
+- **The Release 0 Caddy comparison** (0cf51fa) folds the learn-files `log_skip` with the learning body hunk.
+
+#### The gates (final HEAD)
+Code HEAD 0f780ac (the docs commit after it changes no code). Ports 3422 / 4422 / 3522 / 3622 / 4622; DBs
+`ecms_platform_l9int` + `ecms_t_l9int_{a4,a3,a1,authz,wa,ops}` (fresh), `ecms_platform_l9int_e2e` (+ its centers),
+`ecms_platform_l9int_bill`, `ecms_platform_l9int_prod` + `ecms_t_l9int_p_l9intprod` — all dropped at the end.
+- **Typechecks** clean: `@ecms/shared` build; `apps/api` (specs included); `apps/api/tsconfig.site.json`; `apps/web` app
+  (`ngc -p tsconfig.app.json`) and site; `e2e`. (`apps/web/tsconfig.spec.json`: 17 errors, all in non-learning specs —
+  sse, subscription-view, attendance-sheet, website-models, wa-send —, the known class; int has them too.)
+- **Vitest, full, fresh DBs** (`--maxWorkers=4`, CADDY_BIN, git safe.directory per process): **545 files — 542 passed,
+  2 skipped, 1 failed; 5,686 tests — 5,662 passed, 23 skipped, 1 failed** (700 s). The one: `scripts/test/caddy-media`'s
+  media-miss check (a real Caddy on the fixed port 4999 answered 403 under the parallel load) — **11 / 11 alone**. The run
+  before (on a40501a) met caddy / caddy-center-site's Release 0 comparison (the new learn-files `log_skip`: fixed in
+  0cf51fa); the stage-1b run, `money-flow-sink-cart` (a 503 from the fake Odoo under load, green alone).
+- **OFF:** `learning/gate.int`, `learning/site-off.int`, `core/layout/menu.spec`, every portal spec, `zero-change`
+  (+ its documented daily-pass row), `arabic-lint`, `no-odoo-strings` — green in the full run; in a browser,
+  `learning-off` 3 / 3 (a center not listed: nothing of «التعلّم» in the staff app, the portal or the website).
+- **Migrations from production's state** (`git archive cb4cb23`, its own `npm ci` + build): `migrate --platform` →
+  15 journal rows, `provision --slug l9intprod` → tenant at 0016 (17 rows), production-like data (20 students with
+  guardian / own phones, a group, 20 enrollments, 20 installments half paid, the portal on with 5 phone identities, their
+  sessions and auth attempts). This branch's `migrate --all`: platform → 16 rows, tenant → 18 rows, `0 failed`; **every
+  existing table's row count unchanged** (tenant 63 tables → 85: the 22 `lrn_*`; platform 39 → 41); `lrn_settings` one
+  row OFF; the identities `kind = phone`; admin + learning:manage / learning:teach / quiz:grade, teacher + teach / grade,
+  assistant + grade; `lrn_courses.visibility` default `'portal'`. A second run: nothing applied.
+- **The rollback rehearsal:** cb4cb23's `dist/main.js` on the migrated copy, with a code identity + a PIN, «التعلّم» on,
+  a published course + an all_students rule and the platform listing the center: boot (and `?portal=1`) and
+  PortalAuthConfig 200 without `learning`; the owner's login, `/api/auth/me`, the student search, `/api/portal-admin/
+  students/:id` 200; a phone identity's `/api/portal/children` and `/me` 200; the code identity's 401 `portal_no_access`;
+  nothing logged at error. Its own portal specs on databases migrated with THIS branch's migrations (0017 / 0015):
+  **224 / 225** — the one is the old 0014 spec comparing the admin role after `migrate` with its own SEEDED_ROLES (it
+  sees 0017's three learning permissions; G0's artifact).
+- **e2e** (on this worktree's ports and `apps/api/.env`): chromium core on `ng serve` (the door stack's API, no console
+  host, links on 4422) — `full`, `pos`, `kiosk`, `receipt`, `marks` **5 / 5**; `learning-staff` + `learning-staff-editor`
+  **5 / 5** (axe AR / EN at 390 and 1440, shell included); `portal-learn` (its config) **14 / 14** (Chromium + WebKit
+  iPhone 13, the PIN change included). The door (center_site, the console host, `E2E_PORTAL_API=1`): the whole
+  **front-door project 119 passed, 11 skipped, 3 failed** — `center-site-builder` 1440's «live within 15 s» (the known
+  load flake: green alone), `learning-off` (its first sign-in under /admin: fixed, 3 / 3), `tracking` (needs its fake ad
+  networks, E2E_ADS_URL / GA4 / TikTok — not set up here; not learning's); then `site-learn` **4 / 4**, `admin-learning`
+  **4 / 4** (the first run's first test timed out after a cold axe-core load: green on the rerun), `portal-qa` **7 / 7**
+  (Chromium + WebKit). The billing stack (cart, then invoice): `subscription-cart` **1 / 1**, `admin-orders` **1 / 1**,
+  `subscription-billing` **1 / 1**, `owner-password-reset` **2 / 2**. Stage 1's `portal` + `portal-admin` B **19 / 19**
+  (the door run above includes them too). Not run: WhatsApp / chat parts B (their fake Meta), `center-site-seed`.
+- **axe:** 0 serious / critical on every learning page — staff (W2), editor (W1), learner (W3), the public `/learn`,
+  the console's pieces — Arabic and English, 390 and 1440, the shell included.
+- **Production `ng build`:** initial **999.71 kB** raw / 244.64 kB transfer against int's **994.23 / 239.92** (+5.48 kB):
+  esbuild's metafile shows learning code in the initial chunks only as before (the route entries, the permission labels,
+  AppContext.learning: ≈ 1 kB) — the rest is shared library code (Taiga's dropdown / dialog / scrollbar portals, Angular
+  common) that the lazy learning screens also use and esbuild now keeps in the initial chunk. The portal chunks' static
+  closure (39 roots, 113 chunks) holds no TipTap, ProseMirror, MathLive or KaTeX (`learning-bundle.spec` too).
+
+#### R1 — P1 code, switched OFF (docs/OPS.md §5 deploy, §15.1 step 1)
+1. A backup (as every release). `scripts/deploy.sh` from int after p9-int is merged: it builds locally (the web's
+   pre-build hook copies KaTeX's CSS + woff2 fonts to `apps/web/public/media/katex/`, W1's sync-learning-assets), rsyncs,
+   runs `migrate --all` (tenant 0017, platform 0015: expand-only, the NOWAIT preamble), health-checks, rolls back on
+   failure.
+2. **Nothing else is needed for R1:** no `api.env` key (every `LEARN_*` is optional and stays unset), no Caddy change
+   (`ECMS_LEARNING` stays unset: the centers' CSP is Release 0's), the platform setting `learning` stays at its default
+   (no center).
+3. **cms-sync for help article 21** (the CMS is seeded once; OPS §14): `node --env-file=.env dist/cli/cms-sync.js`
+   (dry run: expect `create help/learning` and nothing `skipped`), then
+   `--apply --only posts,categories`. The article is safe to publish OFF (it describes a feature the console turns on per
+   center) — or hold it until R2.
+4. Verify: every center's `PortalAuthConfig` and site payload byte-identical to before (spot-check a few, and the boot
+   has no `learning`); `/api/learning/settings` → 404 `learn_disabled` on a center; the route inventory as reviewed; the
+   production smoke + a Playwright browser check on https://demo.ecms.tadreb.live with 0 console errors under the real CSP
+   (and `curl -sI https://demo.ecms.tadreb.live/media/katex/katex.min.css` → 200 `text/css`).
+5. The way back: `deploy.sh --rollback` (0017 / 0015 stay; rehearsed: the previous release cb4cb23 on the migrated
+   copy — its API and its own portal specs, 224 / 225, the one failure the old 0014 spec's role comparison).
+
+#### R2 — the demo pilot (OPS §15.1 steps 4–6)
+1. **The CSP switch:** `/etc/caddy/caddy.env` `ECMS_LEARNING=on` (alone: the pilot without the bucket — YouTube's
+   frame, workers), then `bash scripts/deploy-caddy.sh --dry-run && bash scripts/deploy-caddy.sh`; check `curl -sI
+   https://demo.ecms.tadreb.live/learning | grep -i content-security-policy` shows `frame-src 'self'
+   https://www.youtube-nocookie.com` and the console's does not.
+2. **Files:** either the learning bucket (`scripts/ops/learning-bucket.mjs`, then the `LEARN_S3_*` / `LEARN_CDN_BASE`
+   keys in `api.env` + `ECMS_LEARN_S3_ORIGIN` / `ECMS_LEARN_CDN_ORIGIN` in `caddy.env`, OPS §15.2) — **or** the disk
+   (no keys: PDFs under `PRIVATE_MEDIA_DIR`), which `deploy/ecms-backup.sh` does NOT copy today: extend the backup to the
+   private media root's `learning/` before a teacher uploads, or accept that the pilot's PDF originals live only there.
+   Before the bucket is used for real (R3), fix open item O1 (the presigned PUT's size).
+3. **List demo** in the console: Settings → «التعلّم» → «مركز ديمو» (protected video off).
+4. **The demo's owner** accepts «إشعار معالجة بيانات التعلّم» and turns «التعلّم» on (the database refuses `enabled`
+   before the accepted notice); its learners accept «إشعار خصوصية التعلّم» at their first entry. The lawyer's review of
+   both addenda runs in parallel (their v1 wording was corrected in place: no release has carried them yet).
+5. The pilot's course, a PIN slip, a code sign-in, a quiz linked to «الاختبارات», the site's `/learn` (a public course).
+
+#### Open items (after stage 2)
+1. **O1** (security, before R3): the single-PUT presigned URL's size (above). **O2**: IPv6 /64 per-address limit.
+2. **Item 20:** the publish check's learn budget (`learnBudget` / `fitLearn` exported) — a new issue kind + the builder's UI.
+3. **R2 prerequisites:** `ECMS_LEARNING=on` via deploy-caddy; the bucket, or the backup extended to the disk-mode files;
+   demo listed; the demo owner's processor notice; the lawyer's review of the addenda.
+4. **Flaky (not fixed here):** `billing-saas/faults/transport.int`, `money-flow-sink-cart` (fake Odoo under load),
+   `portal/qa/enumeration.int`'s timing p90, eight specs' `afterAll` DB drops past 10 s under load, `caddy-media` on its
+   fixed port, e2e `center-site-builder` 1440's 15 s publish window. `pos-http` / `refresher.int` are int's small-fixes
+   (merged at stage 2: green).
+5. **Perf note:** every portal call (the guard) and sign-in now reads the platform setting `learning` once (uncached by
+   design); negligible at P1's scale — cache it with the portal's own settings read if the portal's p95 moves.
+6. **Phase 8 rebase:** P8-A2 rebases onto «Phase 9 — L-A2» (the guard, portal-erase.ts, portal-staff.service.ts).
+7. **Dev / test databases migrated before p9-int** keep `lrn_courses.visibility` default `'public'` (0017 re-edited
+   unreleased; the API always writes it).
+8. Design notes from the review (staff help): `answers_after_submit` with several attempts reveals right / wrong; a
+   re-published closed quiz can be retaken by students who saw the full review.
