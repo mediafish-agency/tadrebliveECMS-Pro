@@ -27,7 +27,6 @@ import { lrnCourses, lrnLessons, lrnUnits } from '../../db/tenant.schema.js';
 import type { TenantConn } from '../../db/types.js';
 import { isUniqueViolation, one, pgArray, rows } from '../../modules/billing/sql.js';
 import { learnError } from '../learning-http.js';
-import { unitNotEmpty } from './errors.js';
 import { docMediaFor, liveImageIds } from '../media/doc-media.js';
 import { mediaUsage, toLrnMediaDto } from '../media/media.service.js';
 import { assertContent, checkContent, storedContentOk } from './content-check.js';
@@ -413,7 +412,7 @@ export class LearningCoursesService {
     await runInTx(async (tx) => {
       await this.lockUnit(tx, s, unitId);
       const n = await one<{ n: number }>(tx, sql`select count(*)::int as n from lrn_lessons where unit_id = ${unitId}`);
-      if ((n?.n ?? 0) > 0) throw unitNotEmpty(n!.n);
+      if ((n?.n ?? 0) > 0) throw learnError('learn_unit_not_empty', { lessons: n!.n });
       await tx.delete(lrnUnits).where(eq(lrnUnits.id, unitId));
     });
   }

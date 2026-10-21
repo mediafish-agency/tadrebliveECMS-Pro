@@ -6,31 +6,29 @@
  * As built (L-A3): LearningCoursesController (courses, units, lessons, outline, publish, content/check),
  * LearningMediaController (uploads, images, media), LearnLocalFilesController (`/api/public/learn-files/:token`: the
  * local store's URLs while LEARN_S3_* are unset). STORAGE_QUOTA = LearningStorageQuota (learningStorageBytes through
- * LIMITS_RESOLVER when L-A1 provides it); LEARNING_STORE = the current learn store (core/storage/learn-store.ts). The
- * daily center pass removes uploads left unfinished for 24 h.
+ * LIMITS_RESOLVER when L-A1 provides it); LEARNING_STORE = the current learn store (core/storage/learn-store.ts). R44
+ * (media/retention.ts: deleted files after 7 days, abandoned uploads after 2) runs on the daily center pass.
  */
 import { Module, type OnModuleInit } from '@nestjs/common';
 import { LimitsModule } from '../../core/limits/limits.module.js';
 import { learningStoreProxy } from '../../core/storage/learn-store.js';
-import { runWithContext, type ReqCtx } from '../../core/tenancy/tenant-context.js';
-import { platformDb } from '../../db/platform-db.js';
 import type { TenantDb, TenantRecord } from '../../db/types.js';
 import { registerDailyCenterHook } from '../../modules/billing/monthly-billing.job.js';
 import { LEARNING_STORE, STORAGE_QUOTA } from '../contracts.js';
 import { LearnLocalFilesController } from '../media/local-files.controller.js';
 import { LearningMediaController } from '../media/media.controller.js';
 import { LearningMediaService } from '../media/media.service.js';
+import { purgeLearningFiles } from '../media/retention.js';
 import { LearningStorageQuota } from '../media/storage-quota.js';
 import { LearningCoursesController } from './courses.controller.js';
 import { LearningCoursesService } from './courses.service.js';
 
-let dailyMedia: LearningMediaService | null = null;
-/** The daily center pass (registered once per process): abandoned uploads go. */
-async function expireUploadsDaily(db: TenantDb, t: TenantRecord): Promise<void> {
-  const media = dailyMedia;
-  if (!media) return;
-  const c: ReqCtx = { kind: 'tenant', tenant: t, db, platformDb: platformDb(), lang: 'ar', host: '' };
-  await runWithContext(c, () => media.expireUploads(db));
+/**
+ * R44 (media/retention.ts) on the daily center pass — until the integration, where it is registered with L-A1's
+ * registerLearningRetentionStep(LRN_FILES_RETENTION_STEP) instead (learning/retention/retention.ts, L-A1's branch).
+ */
+async function learningFilesDaily(db: TenantDb, t: TenantRecord): Promise<void> {
+  await purgeLearningFiles(db, t);
 }
 
 @Module({
@@ -44,10 +42,7 @@ async function expireUploadsDaily(db: TenantDb, t: TenantRecord): Promise<void> 
   exports: [STORAGE_QUOTA, LEARNING_STORE, LearningCoursesService, LearningMediaService, LearningStorageQuota],
 })
 export class LearningAuthoringModule implements OnModuleInit {
-  constructor(private readonly media: LearningMediaService) {}
-
   onModuleInit(): void {
-    dailyMedia = this.media;
-    registerDailyCenterHook(expireUploadsDaily);
+    registerDailyCenterHook(learningFilesDaily);
   }
 }

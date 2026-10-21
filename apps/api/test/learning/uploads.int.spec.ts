@@ -17,8 +17,6 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, type TestContext
 import { LRN_UPLOAD_LIMITS } from '@ecms/shared';
 import { LocalLearnStore, SpacesLearnStore, setLearnStoreForTests } from '../../src/core/storage/learn-store.js';
 import { setLocalMediaRootsForTests } from '../../src/core/storage/object-store.js';
-import { runWithContext, type ReqCtx } from '../../src/core/tenancy/tenant-context.js';
-import { platformDb } from '../../src/db/platform-db.js';
 import { LearningAuthoringModule } from '../../src/learning/authoring/learning-authoring.module.js';
 import { LearningMediaService } from '../../src/learning/media/media.service.js';
 import { startFakeS3, type FakeS3Servers } from '../fakes/fake-s3.js';
@@ -175,13 +173,9 @@ describe.skipIf(!world.up)('uploads: the quota and the rates', () => {
     expect(await quota()).toMatchObject({ n: 0 });
     const b = await pdfStart(6 * MB);
     expect(b.status).toBe(200);
-    // past its 24 h the upload stops holding the slot; the daily pass removes it
+    // past its 24 h the upload stops holding the slot; R44 removes it 2 days after its start (retention.spec: the details)
     await world.db.execute(sql`update lrn_media set upload_expires_at = now() - interval '1 minute' where id = ${b.body.mediaId}`);
     expect((await pdfStart(6 * MB)).status).toBe(200);
-    const svc = h!.app.get(LearningMediaService);
-    const c: ReqCtx = { kind: 'tenant', tenant: world.tenant, db: world.db, platformDb: platformDb(), lang: 'ar', host: '' };
-    expect(await runWithContext(c, () => svc.expireUploads(world.db))).toBe(1);
-    expect((await world.db.execute(sql`select 1 from lrn_media where id = ${b.body.mediaId}`)).rows).toEqual([]);
   });
 
   it('≤ 3 open uploads per center (429 learn_uploads_busy); ≤ 30 starts per user an hour (429 learn_upload_rate)', async (t) => {

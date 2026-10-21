@@ -45,6 +45,26 @@ describe('the learning bucket: a SpacesStore at the bucket root', () => {
     expect(s3.fake.calls).toEqual([]);
   });
 
+  it('every browser URL is PATH-STYLE on LEARN_S3_ENDPOINT (the staff CSP lists that origin: connect-src), never <bucket>.<region>…', async () => {
+    const real = new SpacesLearnStore({ endpoint: 'https://fra1.digitaloceanspaces.com', region: 'fra1', bucket: 'ecms-learn', key: 'K', secret: 'S' });
+    const urls = [
+      (await real.presignPut('doc/t1/5/a.pdf', 3600, { contentType: 'application/pdf' })).url,
+      await real.presignPart('src/t1/6/u', 'upload-1', 3, 3600),
+      await real.presignGet('doc/t1/5/a.pdf', 300, { disposition: 'inline; filename="a.pdf"', contentType: 'application/pdf' }),
+    ];
+    for (const u of urls) {
+      const url = new URL(u);
+      expect(url.origin).toBe('https://fra1.digitaloceanspaces.com');
+      expect(url.pathname.startsWith('/ecms-learn/')).toBe(true);
+      expect(url.host).not.toContain('ecms-learn');
+      expect(url.searchParams.get('X-Amz-Algorithm')).toBe('AWS4-HMAC-SHA256');
+    }
+    expect(new URL(urls[1]!).searchParams.get('partNumber')).toBe('3');
+    // a trailing slash on the endpoint changes nothing
+    const slash = new SpacesLearnStore({ endpoint: 'https://fra1.digitaloceanspaces.com/', region: 'fra1', bucket: 'ecms-learn', key: 'K', secret: 'S' });
+    expect(new URL(await slash.presignGet('doc/t1/5/a.pdf', 60)).pathname).toBe('/ecms-learn/doc/t1/5/a.pdf');
+  });
+
   it('a presigned PUT uploads (no credential in the request but the query signature); HEAD and a ranged GET read it back', async () => {
     const body = Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(70_000, 7)]);
     const put = await store.presignPut('doc/t1/5/a.pdf', 3600, { contentType: 'application/pdf' });
