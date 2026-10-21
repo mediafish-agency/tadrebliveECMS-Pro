@@ -16,16 +16,18 @@
  *    test/site/learn-fail-open.spec.ts).
  *  - files.caddy: a center's learning image (`t<id>/lrn/<aa>/<sha256>-<w>.<ext>`) missing from disk falls through to the
  *    media CDN like the site's; a PDF or a source is never a file there.
+ *  - api.caddy: request bodies stay capped at 12 MB, but the local learning store's PUTs (L-A3's
+ *    `/api/public/learn-files/<token>`, a pilot without the bucket) take up to the largest PDF (LRN_UPLOAD_LIMITS).
  * Real Caddy (CADDY_BIN, else .tmp/caddy-bin/caddy): the production Caddyfile rewritten for plain http on local ports
  * (caddy-harness.ts), with and without the variables, in front of stand-ins.
  */
 import { spawnSync, type ChildProcess } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer, type Server } from 'node:http';
+import { createServer, request, type Server } from 'node:http';
 import { createServer as createNetServer, type Server as NetServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { LEARN_SITE_PATHS, SITE_PATHS } from '@ecms/shared';
+import { LEARN_SITE_PATHS, LRN_UPLOAD_LIMITS, SITE_PATHS } from '@ecms/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   CADDY, CADDYFILE, LEARN_CSP_MARKER, LOCAL_CADDYFILE, ROOT, SNIPPETS, SPA_CSP, adapt, caddyEnv, cspOf, freePort, get, hostRoutes, localCaddyfile, matcherPaths, runCaddy,
@@ -153,6 +155,18 @@ describe('the snippets', () => {
     for (const rel of [`doc/t7/5/x.pdf`, `src/t7/5/abc`, `t7/lrn/ab/x.pdf`, `lrn/v/x/a1/720p/00001.m4s`]) expect(media.test(`/${rel}`), rel).toBe(false);
     expect(media.test(`/t7/lrn/ab/${sha}-640.webp`)).toBe(true);
   });
+
+  it('api.caddy: request bodies 12 MB, but the local learning store\'s PUTs up to the largest PDF (and a multipart part fits)', () => {
+    const api = snippet('api');
+    const bodies = [...api.matchAll(/request_body (@\w+) \{\n\t\t\tmax_size (\d+)MB\n\t\t\}/g)].map((m) => [m[1], Number(m[2]) * 1_000_000]);
+    expect(bodies).toEqual([['@learnFiles', LRN_UPLOAD_LIMITS.pdfMaxBytes], ['@apiBody', 12_000_000]]);
+    expect(api.match(/request_body/g)).toHaveLength(2);
+    expect(api).toContain('\t\t@learnFiles path /api/public/learn-files/*\n');
+    expect(api).toContain('\t\t@apiBody not path /api/public/learn-files/*\n');
+    expect(LRN_UPLOAD_LIMITS.partBytes).toBeLessThanOrEqual(LRN_UPLOAD_LIMITS.pdfMaxBytes);
+    // inside the /api/* handle: no new top-level route (their order keeps /__site first)
+    expect(api.split('handle /api/* {')[1]!.split('\n\t}')[0]).toContain('@learnFiles');
+  });
 });
 
 describe.skipIf(!CADDY)('adapted: the learning CSP never matches while its origins are unset, and only on center hosts', () => {
@@ -225,9 +239,13 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy: the learning CSP', ()
       writeFileSync(join(files, rel), text);
     }
     api = createServer((req, res) => {
-      if (req.url === '/api/own-csp') res.setHeader('Content-Security-Policy', "default-src 'none'");
-      res.setHeader('Content-Type', 'application/json');
-      res.end(req.url === '/api/public/health' ? '{"ok":true}' : `{"path":"${req.url}"}`);
+      let bytes = 0;
+      req.on('data', (c: Buffer) => { bytes += c.length; });
+      req.on('end', () => {
+        if (req.url === '/api/own-csp') res.setHeader('Content-Security-Policy', "default-src 'none'");
+        res.setHeader('Content-Type', 'application/json');
+        res.end(req.url === '/api/public/health' ? '{"ok":true}' : req.method === 'PUT' ? `{"bytes":${bytes}}` : `{"path":"${req.url}"}`);
+      });
     });
     // ecms-site: a published center's page with its own CSP; any other center its fallback (the SPA's index.html, no CSP)
     site = createServer((req, res) => {
@@ -342,6 +360,26 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy: the learning CSP', ()
       }
     }
   });
+
+  it('request bodies: 12 MB on /api/*; the local learning store\'s PUTs up to the largest PDF (50 MB), not a byte more', async () => {
+    /** a PUT of `size` bytes: the status and the API's answer */
+    const put = (path: string, size: number) => new Promise<{ status: number; body: string }>((done, fail) => {
+      const req = request({ host: '127.0.0.1', port: port.plain, path, method: 'PUT', agent: false, headers: { Host: CENTER, 'Content-Type': 'application/pdf', 'Content-Length': String(size) } }, (res) => {
+        let body = '';
+        res.on('data', (c: Buffer) => { body += c.toString(); });
+        res.on('end', () => done({ status: res.statusCode ?? 0, body }));
+      });
+      // Caddy may answer (413) and close before the whole body is sent
+      req.on('error', (e: NodeJS.ErrnoException) => (e.code === 'EPIPE' || e.code === 'ECONNRESET' ? done({ status: -1, body: '' }) : fail(e)));
+      req.end(Buffer.alloc(size, 0x25));
+    });
+    const max = LRN_UPLOAD_LIMITS.pdfMaxBytes;
+    expect(await put('/api/public/learn-files/tok', 13_000_000)).toEqual({ status: 200, body: '{"bytes":13000000}' });
+    expect(await put('/api/public/learn-files/tok', max)).toEqual({ status: 200, body: `{"bytes":${max}}` });
+    expect([413, -1]).toContain((await put('/api/public/learn-files/tok', max + 1)).status);
+    expect(await put('/api/learning/uploads', 12_000_000)).toEqual({ status: 200, body: '{"bytes":12000000}' });
+    for (const path of ['/api/learning/uploads', '/api/public/learn-filesX/tok', '/api/public/site/inquiries']) expect([413, -1], path).toContain((await put(path, 12_000_001)).status);
+  }, 60_000);
 
   it('run.sh: the learning origins are bare http(s) origins, both or neither; --print-env shows them', () => {
     const state = join(dir, 'door-state');

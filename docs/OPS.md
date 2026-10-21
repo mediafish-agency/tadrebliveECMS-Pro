@@ -367,7 +367,7 @@ and directories, the access log, and the switches (the platform's state on its b
 | File | Snippets | Used by |
 |---|---|---|
 | `common.caddy` | `(site_internal)` — `/__site/*` → 404, and any path with a `__site` segment as sent (`/__site/..` and the like, which Caddy's matchers clean to `/` but the proxy forwards as sent), the first import of every host block; `(common)` — compression (not the SSE stream), `/r/*` `/s/*` (and under `/admin`) noindex + no access log, nor any request whose `Referer` is such a page (docs/QA.md Q1-B2), HSTS, nosniff, the `?` defaults (`X-Frame-Options DENY`, `Referrer-Policy`, the SPA's CSP — a pair since Phase 5: `@spaCspPlain` while `ECMS_MEDIA_ORIGIN` is unset, byte for byte the policy before, `@spaCspMedia` with the media CDN's origin in `img-src`, §12.4), each its own directive; `(learn_csp)` — Phase 9: the SPA's learning CSP, four `?` defaults that apply only while both learning origins are set (§15.3) | `(common)` every host; `(learn_csp)` center hosts only, inside `(center_spa)` and the site route |
-| `api.caddy` | `(api)` — `/api/*` (12 MB bodies) and the unbuffered SSE stream; `(preview)` — `/__preview/*` → the API, noindex, no access log; `/media/*` fonts with `Access-Control-Allow-Origin: *` (the sandboxed preview frame) | `api` every host; `preview` the platform and the centers (both center states: the builder's preview and share links work before the switch) |
+| `api.caddy` | `(api)` — `/api/*` (12 MB bodies; Phase 9: the local learning store's `/api/public/learn-files/*` PUTs up to 50 MB, §15.2) and the unbuffered SSE stream; `(preview)` — `/__preview/*` → the API, noindex, no access log; `/media/*` fonts with `Access-Control-Allow-Origin: *` (the sandboxed preview frame) | `api` every host; `preview` the platform and the centers (both center states: the builder's preview and share links work before the switch) |
 | `files.caddy` | `(files)` — `/files/*` from `FILES_DIR`: PNG / JPEG / WebP names only, immutable, `default-src 'none'; sandbox`, any miss a plain uncached 404 — except a stored media name (`p/…`, `t<id>/…`, Phase 9 `t<id>/lrn/…`, the API's patterns), which imports `(files_miss)`: defined by the importing file (deploy/Caddyfile: a 302 to `ECMS_MEDIA_CDN` cached a day, else the 404; the door: its fake CDN), §12.4; `(downloads)` — `/downloads/*` as before | every host |
 | `spa.caddy` | `(spa)` — the SPA answers every path left (Release 0); `(spa_paths)` — `SPA_ROOT_PATHS` → `index.html`; `(assets)` — a file of the build (`@asset { file … ; not path */ /index.html }`), immutable when hashed or `?v=`; `(site_bundles)` — `/center.css?v=…` and `/site.js?v=…` immutable (the center sites' own bundles); `(robots_disallow)` | see the host snippets |
 | `platform.caddy` | `(platform_spa)` — Release 0's platform; `(platform_site)` — M1.0 (§4.2); Phase 7 (§4.8): `(platform_console)` — the console's own host, `(platform_marketing)` — the platform host once the console moved (7 arguments: the console's origin last) | the platform host; `admin.ecms.tadreb.live` |
@@ -1641,6 +1641,14 @@ again at any time):
    /etc/ecms/api.env` on the VPS, never into a chat or a file of the repository) and for `caddy.env`.
 
 `node scripts/ops/learning-bucket.mjs --check` reads the settings back and probes the listing without writing anything.
+
+**Without the bucket** (development, or a pilot before it): the API keeps the learning files on its own disk, under the
+private media root (`PRIVATE_MEDIA_DIR`, never `FILES_DIR`: Caddy never serves them), and its "presigned" URLs are its
+own `GET|PUT /api/public/learn-files/<token>` (an HMAC token per file, method and expiry). Caddy's `(api)` lets those PUTs
+carry up to **50 MB** (the largest PDF, `LRN_UPLOAD_LIMITS.pdfMaxBytes`; a multipart part is 16 MiB); every other
+`/api/*` body stays capped at 12 MB. **The disk copies are in no backup:** `deploy/ecms-backup.sh` copies `FILES_DIR` and
+the media bucket, not the private media root (§6) — a pilot on the disk keeps its PDFs' originals, and the bucket is the
+production answer.
 The browser PUTs a file to a presigned URL **path-style on `LEARN_S3_ENDPOINT`** (as the API's stores sign), which is why
 the CSP's `connect-src` names that endpoint.
 

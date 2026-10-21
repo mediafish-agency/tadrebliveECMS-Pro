@@ -29,7 +29,7 @@ import {
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   CADDY, CADDYFILE, COMMITTED_CENTERS, COMMITTED_PLATFORM, LEARN_CSP_MARKER, LOCAL_CADDYFILE, PROD_LINE, PROD_MARKETING_LINE, ROOT, SNIPPETS, SNIPPET_DIR, SNIPPET_FILES, SPA_CSP,
-  SPA_HEADER_MARKERS, adapt, withoutCenterLearnCsp, caddyEnv, expectSpaHeadersAsRelease0, freePort, get, hasConsoleBlock, hostRoutes, localCaddyfile as harnessCaddyfile, matcherPaths, runCaddy, sample, siteBlocks,
+  SPA_HEADER_MARKERS, adapt, withApiBodyAsBefore, withoutCenterLearnCsp, caddyEnv, expectSpaHeadersAsRelease0, freePort, get, hasConsoleBlock, hostRoutes, localCaddyfile as harnessCaddyfile, matcherPaths, runCaddy, sample, siteBlocks,
   snippet, spaRoutePaths, waitFor, withCenters, withPlatform, withoutConsoleBlock, withoutRoutes, writeConfDir, type Adapted, type CenterWord, type PlatformState, type Running,
 } from './fixtures/caddy-harness.js';
 
@@ -467,7 +467,8 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
     // Phase 9: the centers' learning CSP — routes that never match while the learning origins are unset (here), inside
     // the SPA's own handle (center.caddy (center_spa)) — apart (caddy-learning.spec.ts checks them); never on the
     // platform host
-    const nowRoutes = (host: string | null) => (host === null ? withoutCenterLearnCsp(hostRoutes(now, null)) : hostRoutes(now, host));
+    // — and the local learning store's bigger bodies on /api/* folded back (withApiBodyAsBefore)
+    const nowRoutes = (host: string | null) => withApiBodyAsBefore(host === null ? withoutCenterLearnCsp(hostRoutes(now, null)) : hostRoutes(now, host));
     for (const host of [null, 'ecms.tadreb.live']) expectSpaHeadersAsRelease0(hostRoutes(r0, host), nowRoutes(host), `${host}`);
     expect(hostRoutes(now, null).filter((l) => l.includes(LEARN_CSP_MARKER))).toHaveLength(4);
     expect(hostRoutes(now, 'ecms.tadreb.live').join('\n')).not.toContain(LEARN_CSP_MARKER);
@@ -495,7 +496,7 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
       }
     }
     expect(others(center, centerAdded)).toEqual(others(hostRoutes(r0, null)));
-    const platform = hostRoutes(now, 'ecms.tadreb.live');
+    const platform = nowRoutes('ecms.tadreb.live');
     const added = ['"/files/*"', '"/__preview/*"', '"/media/*"', asSent];
     for (const m of added) expect(platform.join('\n'), m).toContain(m);
     for (const m of added) expect(hostRoutes(r0, 'ecms.tadreb.live').join('\n'), m).not.toContain(m);

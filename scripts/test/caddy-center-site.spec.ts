@@ -41,7 +41,7 @@ import { WindowLimiter } from '../../apps/api/src/site/limiter.js';
 import { createSiteHandler } from '../../apps/api/src/site/server.js';
 import { SiteStore, type SiteSource } from '../../apps/api/src/site/store.js';
 import {
-  CADDY, CADDYFILE, COMMITTED_CENTERS, COMMITTED_PLATFORM, LEARN_CSP_MARKER, LOCAL_CADDYFILE, ROOT, withoutCenterLearnCsp, SNIPPETS, SPA_CSP, SPA_HEADER_MARKERS, adapt, cspOf, expectSpaHeadersAsRelease0, freePort, get, hostRoutes, localCaddyfile, matcherPaths, runCaddy,
+  CADDY, CADDYFILE, COMMITTED_CENTERS, COMMITTED_PLATFORM, LEARN_CSP_MARKER, LOCAL_CADDYFILE, ROOT, withApiBodyAsBefore, withoutCenterLearnCsp, SNIPPETS, SPA_CSP, SPA_HEADER_MARKERS, adapt, cspOf, expectSpaHeadersAsRelease0, freePort, get, hostRoutes, localCaddyfile, matcherPaths, runCaddy,
   sample, siteBlocks, snippet, spaRoutePaths, waitFor, withCenters, withoutRoutes, type Reply,
 } from './fixtures/caddy-harness.js';
 
@@ -697,7 +697,7 @@ describe.skipIf(!CADDY)('center hosts on a real Caddy: center (the switch off) a
     // Phase 9: the learning CSP's routes never match while its origins are unset (here), and (spa) sits in the center's
     // own handle: compared as before Phase 9 (caddy-learning.spec.ts checks them)
     expect(hostRoutes(on, null).filter((l) => l.includes(LEARN_CSP_MARKER))).toHaveLength(8);
-    const center = withoutCenterLearnCsp(hostRoutes(on, null));
+    const center = withApiBodyAsBefore(withoutCenterLearnCsp(hostRoutes(on, null)));
     for (const m of added) expect(center.join('\n'), m).toContain(m);
     expect(center.join('\n')).not.toContain('"path":["/robots.txt"]'); // the site's now
     // Phase 5: Meta's webhook out of the access log — a log rule inside the /api/* block (caddy.spec.ts checks it)

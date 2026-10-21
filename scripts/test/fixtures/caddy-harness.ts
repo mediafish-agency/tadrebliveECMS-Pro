@@ -346,6 +346,30 @@ export function expectSpaHeadersAsRelease0(r0: string[], now: string[], what: st
   expect({ handle: [...nowHeaders[0]!.handle, ...plain] }, what).toEqual(r0Headers[0]);
 }
 
+/**
+ * Phase 9 (L-X): `/api/*` still caps a body at 12 MB but takes the local learning store's PUTs up to the largest PDF
+ * (api.caddy: two `request_body` routes with exclusive matchers, where Release 0 had one, merged into the proxy's route) —
+ * `lines` (of `hostRoutes()`) with them folded back as before.
+ */
+export function withApiBodyAsBefore(lines: string[]): string[] {
+  const learn = '{"match":[{"path":["/api/public/learn-files/*"]}],"handle":[{"handler":"request_body","max_size":50000000}]}';
+  const rest = '{"match":[{"not":[{"path":["/api/public/learn-files/*"]}]}],"handle":[{"handler":"request_body","max_size":12000000}]}';
+  const out: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i]!;
+    const indent = l.slice(0, l.length - l.trimStart().length);
+    if (l.trim() === learn) continue;
+    const next = lines[i + 1];
+    if (l.trim() === rest && next?.startsWith(`${indent}{"handle":[{"handler":"reverse_proxy"`)) {
+      out.push(`${indent}{"handle":[{"handler":"request_body","max_size":12000000},${next.trim().slice('{"handle":['.length)}`);
+      i++;
+      continue;
+    }
+    out.push(l);
+  }
+  return out;
+}
+
 /** `lines` without the top-level routes that mention one of `markers`, and their sub-routes. */
 export function withoutRoutes(lines: string[], markers: string[]): string[] {
   const out: string[] = [];
