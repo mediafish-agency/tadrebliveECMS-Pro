@@ -63,6 +63,7 @@ import { recordSecurityEvent } from './security-events.js';
 import { all, exec, first } from './sql-util.js';
 import { playTicket } from './tickets.js';
 import { videoStore } from './video-store.js';
+import { videoViewsUsed } from './views.js';
 import { addUsage } from './worker.service.js';
 
 export const LEARNER_PLAY_BASE = '/api/portal/learn/play';
@@ -258,16 +259,11 @@ export class PlayService {
     };
   }
 
-  /** «عدد مرات المشاهدة» used: Σ the student's play seconds of the lesson ÷ its duration (2 decimals). */
+  /** «عدد مرات المشاهدة» used (views.ts) + what live sessions played since their last mirror. */
   async viewsUsed(conn: TenantConn, studentId: number, lessonId: number, durationSec: number): Promise<number> {
-    const r = await first<{ s: number }>(conn, sql`select coalesce(sum((flags->>'play_sec')::float8), 0)::float8 as s from lrn_play_sessions
-      where student_id = ${studentId} and lesson_id = ${lessonId}`);
-    const mirrored = new Set((await all<{ id: string }>(conn, sql`select id::text as id from lrn_play_sessions where student_id = ${studentId} and lesson_id = ${lessonId}`)).map((x) => x.id));
-    let mem = 0;
-    for (const s of this.sessions.liveOf(currentTenant().id, studentId)) {
-      if (s.lessonId === lessonId && mirrored.has(s.sid)) mem += Math.max(0, s.playSec - Number(s.flags['play_sec'] ?? 0));
-    }
-    return Math.floor(((Number(r?.s ?? 0) + mem) / Math.max(1, durationSec)) * 100) / 100;
+    const live = this.sessions.liveOf(currentTenant().id, studentId).filter((s) => s.lessonId === lessonId)
+      .reduce((t, s) => t + Math.max(0, s.playSec - s.accounted.play), 0);
+    return videoViewsUsed(conn, studentId, lessonId, durationSec, live);
   }
 
   /** The bandwidth policy (§6.4): undefined, or the 480p cap; 429 past the refusal threshold. Staff told once per stage a month. */
