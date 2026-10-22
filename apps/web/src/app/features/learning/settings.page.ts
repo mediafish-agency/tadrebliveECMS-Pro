@@ -73,7 +73,12 @@ export function settingsWrite(saved: Editable, now: Editable): LrnSettingsWrite 
             @if (accepted()) {
               <p>{{ 'learning.settings.noticeAccepted' | transloco: { date: (dto()!.availability.processorAddendum.acceptedAt | appDate) } }}</p>
             } @else {
-              <p>{{ 'learning.settings.noticeNeeded' | transloco }}</p>
+              @if (noticeUpdated()) {
+                <!-- Phase 9b (player-embeds): the owner accepted an earlier version; «التعلّم» stays on, a lesson from a platform other than YouTube waits for this one -->
+                <p class="updated" [attr.data-testid]="'lrn-settings-notice-updated'"><strong>{{ 'learning.settings.noticeUpdatedBadge' | transloco }}</strong> {{ 'learning.settings.noticeUpdated' | transloco }}</p>
+              } @else {
+                <p>{{ 'learning.settings.noticeNeeded' | transloco }}</p>
+              }
               <div class="notice-text" tabindex="0" role="region" [attr.aria-label]="i18n.l(notice.title)" [attr.data-testid]="TID.settings.notice">
                 <p><strong>{{ i18n.l(notice.title) }}</strong></p>
                 @for (p of noticeParagraphs(); track $index) { <p>{{ p }}</p> }
@@ -172,6 +177,11 @@ export class LearningSettingsPage {
   protected readonly accepted = computed(() => {
     const a = this.dto()?.availability.processorAddendum;
     return !!a && a.accepted === a.current;
+  });
+  /** an earlier version accepted, a newer one in force (Phase 9b: v2 names the outside video platforms) */
+  protected readonly noticeUpdated = computed(() => {
+    const a = this.dto()?.availability.processorAddendum;
+    return !!a && a.accepted !== null && a.accepted < a.current;
   });
   protected readonly canEnable = computed(() => this.accepted() && !!this.dto()?.availability.portalOpen);
   protected readonly dirty = computed(() => { const s = this.saved(); return !!s && Object.keys(settingsWrite(s, this.form())).length > 0; });

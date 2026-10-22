@@ -6,7 +6,7 @@ import {
   type LrnAccessRulesResponse, type LrnAccessRulesWrite, type LrnAcceptNoticeRequest, type LrnAttemptDetailDto, type LrnAttemptRow,
   type LrnAttemptVoidRequest, type LrnBankDto, type LrnBankWrite, type LrnContentCheckRequest, type LrnContentCheckResponse,
   type LrnCourseAnalyticsDto, type LrnCourseCreate, type LrnCourseDto, type LrnCourseLearnersResponse, type LrnCoursePatch, type LrnCourseRow,
-  type LrnCredentialIssued, type LrnFileLink, type LrnLessonCreate, type LrnLessonDto, type LrnLessonPatch, type LrnMediaDto,
+  type LrnCredentialIssued, type LrnFileLink, type LrnEmbedCheckResponse, type LrnEmbedInput, type LrnLessonCreate, type LrnLessonDto, type LrnLessonPatch, type LrnMediaDto,
   type LrnMediaListResponse, type LrnMediaPatch, type LrnOutlineWrite, type LrnPrintQuizDto, type LrnQuestionDto,
   type LrnQuestionImportPreview, type LrnQuestionImportResult, type LrnQuestionListResponse, type LrnQuestionSaveResponse,
   type LrnQuestionWrite, type LrnQuizDto, type LrnQuizExamsWrite, type LrnQuizRow, type LrnQuizWrite, type LrnSettingsDto,
@@ -64,6 +64,8 @@ export class LearningApi {
   deleteLesson = (id: number) => this.del(LEARNING_PATHS.lesson(id));
   publishLesson = (id: number) => this.post<LrnLessonDto>(LEARNING_PATHS.lessonPublish(id));
   unpublishLesson = (id: number) => this.post<LrnLessonDto>(LEARNING_PATHS.lessonUnpublish(id));
+  /** Phase 9b (player-embeds): the server's parse of a pasted link / embed code (nothing saved) */
+  embedCheck = (b: LrnEmbedInput) => this.post<LrnEmbedCheckResponse>(LEARNING_PATHS.embedCheck, b);
   contentCheck = (r: LrnContentCheckRequest) => this.post<LrnContentCheckResponse>(LEARNING_PATHS.contentCheck, r);
 
   /* ---- access, learners, analytics, grants, the student tab (A1) and credentials (A2) */
