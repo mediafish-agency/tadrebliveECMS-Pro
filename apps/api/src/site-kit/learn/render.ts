@@ -18,6 +18,7 @@ import { buildCsp, type CspNeeds } from '../csp.js';
 import type { SitemapEntry } from '../sitemap.js';
 import { learnModel, type LearnModel } from './model.js';
 import { LEARN_CSS } from './styles.js';
+import { LRN_DOC_DEPTH_CSS } from '../learning-render.js';
 import { catalogView, courseView, learnPath, type LearnViewResult } from './views.js';
 
 export type LearnView = { kind: 'catalog' } | { kind: 'course'; slug: string };
@@ -78,10 +79,11 @@ function contextOf(input: LearnRenderInput, m: CenterModel): CenterCtx {
  * The learning styles (and KaTeX's stylesheet on a page with a formula) into the document's `<head>`. Its first
  * `</head>` is the real one: every text in the head is escaped and the JSON-LD block escapes `<`.
  */
-function withLearnHead(doc: string, math: boolean): string {
+function withLearnHead(doc: string, math: boolean, depth = false): string {
   const at = doc.indexOf('</head>');
   if (at < 0) return doc;
-  const head = `${math ? `<link rel="stylesheet" href="${LRN_MATH_ASSETS.katexCss}">` : ''}<style>${LEARN_CSS}</style>`;
+  // Phase 9b (depth): the callout / diagram / molecule styles only on a page that shows one (every other page: as before)
+  const head = `${math ? `<link rel="stylesheet" href="${LRN_MATH_ASSETS.katexCss}">` : ''}<style>${LEARN_CSS}${depth ? LRN_DOC_DEPTH_CSS : ''}</style>`;
   return doc.slice(0, at) + head + doc.slice(at);
 }
 
@@ -97,5 +99,5 @@ export function renderLearnView(input: LearnRenderInput): RenderResult {
     ctx, main: v.main, pageType: 'page', assets: input.assets, fontPreloads: input.fontPreloads, otherLangPath: v.otherLangPath, jsonLd: v.jsonLd,
     seo: { title: v.title, description: v.description, path: input.path, alternates: v.alternates, ogType: 'website', ogImageMediaId: null, noindex: false },
   });
-  return { status: 200, headers: liveHeaders(ctx), html: withLearnHead(doc, v.math) };
+  return { status: 200, headers: liveHeaders(ctx), html: withLearnHead(doc, v.math, /\sclass="[^"]*\blrn-(?:callout|diagram|molecule)\b/.test(v.main.html)) };
 }

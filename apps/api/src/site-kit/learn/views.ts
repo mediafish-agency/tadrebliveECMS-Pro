@@ -24,7 +24,7 @@ import { pageHead } from '../blocks/center/index.js';
 import { pageOf, pageOffered } from '../blocks/center/routes.js';
 import type { CenterCtx } from '../blocks/center/types.js';
 import { centerLangPath, keepDash } from '../blocks/center/ui.js';
-import { renderLrnDoc } from '../learning-render.js';
+import { LRN_SITE_DOC_NODES, renderLrnDoc } from '../learning-render.js';
 import { KIND_ICONS, KIND_LABELS, LT, counted, lt2 } from './i18n.js';
 import type { LearnCourseModel, LearnLessonModel, LearnModel, LearnPreviewModel } from './model.js';
 
@@ -198,7 +198,7 @@ function preview(ctx: CenterCtx, learn: LearnModel, p: LearnPreviewModel, i: num
 function describe(ctx: CenterCtx, c: LearnCourseModel): string {
   const summary = plain(ctx, c.summary);
   if (summary) return summary.slice(0, 300);
-  const r = c.description ? checkLrnDoc(c.description, 'description') : null;
+  const r = c.description ? checkLrnDoc(c.description, 'description', { nodes: LRN_SITE_DOC_NODES }) : null;
   return r?.ok ? docPreview(r.doc as LrnDoc, 300) : '';
 }
 

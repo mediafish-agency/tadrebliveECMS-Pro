@@ -31,7 +31,8 @@
 import { sql } from 'drizzle-orm';
 import { eq } from 'drizzle-orm';
 import {
-  CENTER_LEARN_TRIM_NAMED, LEARN_CATALOG_LIMITS, LRN_YOUTUBE_ID_RE, LrnDocSchema, cairoToday, checkLrnDoc, learningAvailableFor, lrnDocsMediaIds, portalAvailableFor,
+  CENTER_LEARN_TRIM_NAMED, LEARN_CATALOG_LIMITS, LRN_YOUTUBE_ID_RE, cairoToday, checkLrnDoc, learningAvailableFor, lrnDocDiagrams, lrnDocSchemaFor, lrnDocsMediaIds,
+  portalAvailableFor,
   type CenterLearnTrim, type CenterPublishIssue, type L, type LearningPlatformSetting, type LrnDoc, type LrnDocMedia, type PublicLearnCatalog, type PublicLearnCourse,
 } from '@ecms/shared';
 import { accessModeOf } from '../../auth/subscription-access.js';
@@ -42,6 +43,8 @@ import { docMediaFor } from '../../learning/media/doc-media.js';
 import { loadLrnSettings } from '../../learning/learning-state.js';
 import { rows } from '../../modules/billing/sql.js';
 import { loadPortalSettings } from '../../portal/portal-state.js';
+// Phase 9b (depth): the opt-in nodes the site draws (callout, diagram, molecule) and the diagrams' docMedia keys
+import { LRN_DIAGRAM_SVG_PATH_RE, LRN_SITE_DOC_NODES, lrnDiagramMediaKey } from '../../site-kit/learning-render.js';
 
 /**
  * Is «التعلّم» OPEN for the center (what the learn catalog needs)? The platform first: a center it has not listed costs
@@ -132,7 +135,7 @@ function teacherOf(r: CourseRow): PublicLearnCourse['teacher'] {
 /** A document that passes the strict schema and its kind's limits, else null (never published half-checked). */
 function cleanDoc(v: unknown, kind: 'description' | 'preview'): LrnDoc | null {
   if (!v) return null;
-  const r = checkLrnDoc(v, kind);
+  const r = checkLrnDoc(v, kind, { nodes: LRN_SITE_DOC_NODES });
   return r.ok ? r.doc : null;
 }
 
@@ -157,6 +160,13 @@ function mediaFor(courses: readonly PublicLearnCourse[], all: LrnDocMedia): LrnD
   const ids = new Set<number>([...lrnDocsMediaIds(courses.flatMap(docsOf)), ...courses.flatMap((c) => (c.coverMediaId ? [c.coverMediaId] : []))]);
   const out: LrnDocMedia = {};
   for (const id of [...ids].sort((a, b) => a - b)) if (all[id]) out[id] = all[id]!;
+  // Phase 9b (depth): the diagrams the kept documents show (`d<id>v<version>` keys, after the numeric ids)
+  const byKey = all as unknown as Record<string, { w: number; path: string }[] | undefined>;
+  const into = out as unknown as Record<string, { w: number; path: string }[]>;
+  for (const d of courses.flatMap(docsOf).flatMap(lrnDocDiagrams)) {
+    const key = lrnDiagramMediaKey(d.diagramId, d.version);
+    if (byKey[key] && !into[key]) into[key] = byKey[key]!;
+  }
   return out;
 }
 
@@ -269,7 +279,7 @@ export async function buildPublicLearn(conn: TenantConn, budgetBytes: number = L
         let tooLarge = false;
         if (l.kind === 'youtube' && l.youtubeId && LRN_YOUTUBE_ID_RE.test(l.youtubeId)) p = { kind: 'youtube', title, youtubeId: l.youtubeId };
         else if (l.kind === 'text' && l.body) {
-          const r = checkLrnDoc(l.body, 'preview');
+          const r = checkLrnDoc(l.body, 'preview', { nodes: LRN_SITE_DOC_NODES });
           if (r.ok) p = { kind: 'text', title, body: r.doc };
           else tooLarge = r.issues.some((i) => i.code === 'too_large');
         }
@@ -357,7 +367,7 @@ export function learnWhitelistIssues(learn: unknown): string[] {
     if (keys(v, 'l', path) && (typeof v['ar'] !== 'string' || typeof v['en'] !== 'string')) out.push(`${path}: not texts`);
   };
   const doc = (v: unknown, path: string) => {
-    if (v !== null && !LrnDocSchema.safeParse(v).success) out.push(`${path}: not a strict LrnDoc`);
+    if (v !== null && !lrnDocSchemaFor(LRN_SITE_DOC_NODES).safeParse(v).success) out.push(`${path}: not a strict LrnDoc`);
   };
   if (!keys(learn, 'catalog', 'learn')) return out;
   const courses = Array.isArray(learn['courses']) ? learn['courses'] : [];
@@ -393,9 +403,11 @@ export function learnWhitelistIssues(learn: unknown): string[] {
   const media = learn['docMedia'];
   if (!obj(media)) out.push('learn.docMedia: not an object');
   else for (const [id, list] of Object.entries(media)) {
-    if (!/^[1-9][0-9]*$/.test(id)) out.push(`learn.docMedia.${id}`);
+    // Phase 9b (depth): a diagram's key `d<id>v<version>` (its SVG first), and a molecule's SVG under its numeric id
+    if (!/^[1-9][0-9]*$/.test(id) && !/^d[1-9][0-9]*v[1-9][0-9]*$/.test(id)) out.push(`learn.docMedia.${id}`);
     (Array.isArray(list) ? list : []).forEach((v, k) => {
-      if (keys(v, 'variant', `learn.docMedia.${id}.${k}`) && (typeof v['path'] !== 'string' || !/^\/files\/t[1-9][0-9]*\/lrn\/[0-9a-f]{2}\/[0-9a-f]{64}-[1-9][0-9]{0,4}\.webp$/.test(v['path']))) {
+      if (keys(v, 'variant', `learn.docMedia.${id}.${k}`) && (typeof v['path'] !== 'string'
+        || !(/^\/files\/t[1-9][0-9]*\/lrn\/[0-9a-f]{2}\/[0-9a-f]{64}-[1-9][0-9]{0,4}\.webp$/.test(v['path']) || LRN_DIAGRAM_SVG_PATH_RE.test(v['path'])))) {
         out.push(`learn.docMedia.${id}.${k}.path`);
       }
     });

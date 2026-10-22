@@ -153,10 +153,15 @@ export async function mediaUsage(conn: TenantConn, ids: readonly number[]): Prom
       union all select description from lrn_courses where description is not null
       union all select jsonb_build_array(stem, choices, explanation) from lrn_question_versions
       union all select instructions from lrn_quizzes where instructions is not null
+      -- Phase 9b (depth, L-D): a diagram version's background picture (its spec's background.mediaId)
+      union all select spec from lrn_diagram_versions
     ), refs as (
       select (x #>> '{}') as mid from docs d cross join lateral jsonb_path_query(d.doc, 'lax $.**.mediaId') x
       union all select media_id::text from lrn_lessons where media_id = any(${pgArray(ids)}::int[])
       union all select cover_media_id::text from lrn_courses where cover_media_id = any(${pgArray(ids)}::int[])
+      -- Phase 9b (depth, L-D): a diagram version's SVG and raster copy
+      union all select svg_media_id::text from lrn_diagram_versions where svg_media_id = any(${pgArray(ids)}::int[])
+      union all select png_media_id::text from lrn_diagram_versions where png_media_id = any(${pgArray(ids)}::int[])
     )
     select mid::int as id, count(*)::int as n from refs where mid ~ '^[0-9]{1,9}$' and mid::int = any(${pgArray(ids)}::int[]) group by 1`);
   return new Map((r.rows as { id: number; n: number }[]).map((x) => [Number(x.id), Number(x.n)]));
