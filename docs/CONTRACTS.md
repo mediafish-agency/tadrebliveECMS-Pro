@@ -7367,7 +7367,9 @@ NOWAIT preamble. **Their `when` (tenant 1792667452508, platform 1792667425162) a
   the video (Safari requires it for MMS without an AirPlay source). (5) e2e harness: Playwright's `waitForFunction`
   closes the WebKit page while a video plays — WebKit specs poll with plain waits (`spike/s3/run-webkit.mjs`).
 - **S4 — the 60-minute benchmark under the unit's limits** (`systemd-run --user --scope -p CPUQuota=100% -p
-  MemoryMax=700M -p MemorySwapMax=0`; ffmpeg 6.1.1 (Ubuntu's, the version the VPS will install); the plan's §5.3
+  MemoryMax=700M -p MemorySwapMax=0`; ffmpeg 6.1.1 (Ubuntu 24.04's — the VPS turned out to run Ubuntu 26.04.1, whose
+  8.0.1-3ubuntu2 the worker was verified against on 2026-10-22: every spec passes, the ladder ≈ 8 % faster, peak RSS
+  ≈ +20 MB, no argument changed; docs/OPS.md §16.1); the plan's §5.3
   command per rendition, largest first, `-threads 2`; no real lecture was available, so a SYNTHETIC one,
   `spike/s4/gen-source.sh`: 60 min of 1920 × 1080, 30 fps, H.264 High at 7.2 Mbit/s like a phone recording — a dark board
   with changing text, a moving 480 × 720 "teacher" (testsrc2: more motion than a person), temporal camera noise over the
@@ -7738,7 +7740,7 @@ the DB server (159.89.183.70) never touched. **Order (R3 → R4 of the plan's §
    CSP has the endpoint + CDN in `connect-src`, the portal's the CDN only. **Not set:** `LEARN_DRM_SYSTEMS` (stays unset),
    `LEARN_APP_MIN_VERSION` (app-only stays refused).
 6. **The worker** (owner present, off-peak, plan §5.8 as the worker group writes it into docs/OPS.md): backup;
-   `lsb_release -a`, `apt-cache policy ffmpeg` (Ubuntu 24.04: 6.1.1, the version benchmarked), `df -h /` (≥ 20 GB free),
+   `lsb_release -a`, `apt-cache policy ffmpeg` (Ubuntu 26.04.1: 7:8.0.1-3ubuntu2, the version verified — OPS §16.1), `df -h /` (≥ 20 GB free),
    `free -m` (the 4 GB); `apt-get install -y --no-install-recommends ffmpeg`; `useradd --system … ecms-transcode`; the
    work dir 0700; `/etc/ecms/transcode.env` (root:root 0600: `ECMS_API_URL=https://admin.ecms.tadreb.live`,
    `WORKER_ID=vps1`, NO token) and `/etc/ecms/transcode.token` (root:root 0600: the token generated ON THE SERVER, never

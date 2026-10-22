@@ -17,7 +17,7 @@ import { Worker } from './worker.js';
 
 const log = makeLogger();
 
-/** `ffmpeg -version`'s version word (6.1.1-3ubuntu5), null when it does not run. */
+/** `ffmpeg -version`'s version word (8.0.1-3ubuntu2 on the VPS's Ubuntu 26.04; 6.1.1-3ubuntu5 on 24.04), null when it does not run. */
 export async function binVersion(bin: string): Promise<string | null> {
   const c = runChild(bin, ['-hide_banner', '-version'], { collectStdout: true, timeoutMs: 10_000 });
   const r = await c.done;

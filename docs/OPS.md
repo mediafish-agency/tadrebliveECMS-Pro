@@ -1910,19 +1910,32 @@ the 4 GB resize comes later and is no prerequisite), under hard limits, and **th
 
 ### 16.1 ffmpeg: the distro package (decided)
 
-**Ubuntu 24.04's `ffmpeg` package (6.1.1-3ubuntu5), installed with apt — not a static build.** It is the build S4
-benchmarked (docs/CONTRACTS.md «Phase 9b — step 0»); apt verifies its signatures (the checksum a static build would
-need by hand); and ffmpeg parses files the centers upload, so its **security updates must keep arriving** through
-`unattended-upgrades` with the rest of the system — a pinned static binary would need a person to follow every ffmpeg
-CVE. No `apt-mark hold`. The worker reports its ffmpeg version with every claim (stored with its `learning_workers` row), and
-`node dist/main.js check` refuses an ffmpeg below 6. The cost: about 120 MB of packages, nothing compiled. A static
-build (johnvansickle's, pinned by sha256 in this section) is the fallback only for a droplet that is not Ubuntu.
+**The VPS runs Ubuntu 26.04.1 LTS (read on the VPS, 2026-10-22): its `ffmpeg` package is 7:8.0.1-3ubuntu2, installed
+with apt — not a static build.** S4 benchmarked Ubuntu 24.04's 6.1.1-3ubuntu5 on the workstation (docs/CONTRACTS.md
+«Phase 9b — step 0»); the worker was then verified against the real target in an `ubuntu:26.04` container with
+`apt-get install --no-install-recommends ffmpeg nodejs` (ffmpeg 8.0.1-3ubuntu2, node 22.22.1, Ubuntu's): every spec of
+apps/transcode that runs the real ffmpeg passes unchanged — the encode / probe / ladder / poster arguments, the
+`-progress` `out_time_us` lines, ffprobe's JSON fields, the scale rounding, the AES-128 fMP4 HLS output decrypted and
+read back, the duration-spoof refusals — and with `-loglevel warning` 8.0.1 prints no deprecation for any of our
+arguments (no `-vsync`, no removed HLS flag); the outputs are the same streams (H.264 High at levels 3.1 / 3.0, AAC-LC
+48 kHz stereo, the same playlists). On the 2-minute 1080p30 sample at one core / 700 MB (the bench, `-threads 1`):
+the ladder in 216 s with 8.0.1 vs 235 s with 6.1.1 (≈ 8 % faster), ffmpeg's peak RSS 282 MB vs 263 MB (≈ +20 MB, inside
+S4's 310 MB and the unit's 700M), the same segment sizes; no argument changed. apt verifies its signatures (the
+checksum a static build would need by hand); and ffmpeg parses files the centers upload, so its **security updates must
+keep arriving** through `unattended-upgrades` with the rest of the system — a pinned static binary would need a person to
+follow every ffmpeg CVE. No `apt-mark hold`. The worker reports its ffmpeg version with every claim (stored with its
+`learning_workers` row), and `node dist/main.js check` refuses an ffmpeg below 6 (6.1.1 keeps working: the specs pass
+on both). The cost: about 120 MB of packages, nothing compiled. A static build (johnvansickle's, pinned by sha256 in this
+section) is the fallback only for a droplet that is not Ubuntu.
 
 ### 16.2 Install (the owner present, off-peak 23:00–08:00 Cairo; each step checked before the next)
 
 0. **Backup and facts:** `ssh root@162.243.84.124 'systemctl start ecms-backup && journalctl -u ecms-backup -n 30 --no-pager'`;
-   then `lsb_release -ds; apt-cache policy ffmpeg | head -3; nproc; free -m; df -h /; /usr/bin/node -v` — Ubuntu 24.04,
-   candidate 6.1.1-3ubuntu5, 2 CPUs, ≥ 1.4 GB available, **≥ 20 GB free** (a 4 GiB source needs 4 × 2.2 + 8 GiB), node v22.
+   then `lsb_release -ds; apt-cache policy ffmpeg | head -3; nproc; free -m; df -h /; /usr/bin/node -v; cat /proc/sys/kernel/yama/ptrace_scope`
+   — **Ubuntu 26.04.1 LTS, ffmpeg `Installed: (none)` / `Candidate: 7:8.0.1-3ubuntu2`** (read 2026-10-22: the version §16.1
+   verified; another candidate → `bash apps/transcode/test/e2e/distro-check.sh 26.04` here first: the specs against that
+   release's own ffmpeg and node, `BENCH=<sample>` for the timing), 2 CPUs,
+   ≥ 1.4 GB available, **≥ 20 GB free** (a 4 GiB source needs 4 × 2.2 + 8 GiB), node v22, ptrace_scope 1 (§16.3).
 1. **ffmpeg:** `apt-get update && apt-get install -y --no-install-recommends ffmpeg && ffmpeg -hide_banner -version | head -1 && ffprobe -hide_banner -version | head -1`.
 2. **The user and directories:**
    ```bash
@@ -1967,7 +1980,7 @@ build (johnvansickle's, pinned by sha256 in this section) is the fallback only f
    ssh root@162.243.84.124 'systemd-analyze verify /etc/systemd/system/ecms-transcode.service && systemctl daemon-reload && systemctl enable --now ecms-transcode && sleep 5 && systemctl is-active ecms-transcode && cat /run/ecms-transcode/state.json'
    ```
    → `active`, `"state":"idle"` (or `"paused"` with `off_peak_only` / `day_duty` by day). `journalctl -u ecms-transcode -n 20`:
-   `worker started` (ffmpeg 6.1.1-…, threads 1), `config received`.
+   `worker started` (ffmpeg 8.0.1-3ubuntu2, threads 1), `config received`.
 7. **The first real job** (R4, a demo lecture), with the owner: `journalctl -u ecms-transcode -f`, the console's
    «معالجة الفيديو», `free -m` and the API's p95 (`GET config`'s `api.p95Ms`, in the worker's `guards:` lines).
 
