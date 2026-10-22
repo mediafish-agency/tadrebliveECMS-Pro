@@ -118,8 +118,8 @@ npx playwright test -c e2e/showcase/showcase.config.ts --project='app-*'        
 - The shot list is `e2e/showcase/shots/app.ts`. A shot names what it `needs` (A1, A2, M2, M3, M4); until those are merged
   it is skipped and listed under `waiting` — never mocked. The first screens (M1: «إضافة مركز») need no sign-in.
 - The signed-in shots need the stack's API to allow the app's origin and the center to be listed: the stack's `api.env`
-  needs `MOBILE_DEV_ORIGINS=http://localhost:4492` (scripts/showcase/stack.sh writes that file: a hunk for its owner),
-  and the console's «التطبيقات» must list `alnour` in `apps.mobile`.
+  has `MOBILE_DEV_ORIGINS=http://localhost:4492` (scripts/showcase/stack.sh writes it, `SHOWCASE_APP_PORT` to change
+  the port; ecms-site's copy leaves it out), and the console's «التطبيقات» must list `alnour` in `apps.mobile`.
 - Devices (pixels): `app-iphone` 1320 × 2868, `app-ipad` 2064 × 2752, `app-android` 1080 × 2400, `app-android-tablet`
   1600 × 2560; `?ionic:mode=ios|md` per platform.
 
