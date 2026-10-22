@@ -2,7 +2,7 @@ import {
   ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterNextRender, computed, inject, input, signal, viewChild,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { TuiButton, TuiDataList, TuiDropdown, TuiIcon, TuiLoader, TuiSlider } from '@taiga-ui/core';
+import { TuiButton, TuiIcon, TuiLoader, TuiSlider } from '@taiga-ui/core';
 import { LEARNING_ERRORS, type L } from '@ecms/shared';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { LrnPlayerCore, type HlsStatic, type LrnPlayTransport, type LrnPlayerSnapshot } from '@ecms/client/learn/player-core';
@@ -37,13 +37,13 @@ const HIDE_CONTROLS_MS = 3000;
  */
 @Component({
   selector: 'ecms-lrn-player',
-  imports: [FormsModule, TuiButton, TuiDataList, TuiDropdown, TuiIcon, TuiLoader, TuiSlider],
+  imports: [FormsModule, TuiButton, TuiIcon, TuiLoader, TuiSlider],
   template: `
     <div #box class="lrn-player" tabindex="-1" role="region" [attr.aria-label]="t(text.player)" [class.pseudo-fs]="s().pseudoFullscreen" [class.fs]="s().fullscreen"
          [class.quiet]="quiet()" [attr.data-testid]="TID.root" [attr.data-status]="s().status" [attr.data-stop]="s().stop" [attr.data-engine]="s().engine"
          [attr.data-session]="s().sessionCode" (pointermove)="wake()" (pointerdown)="wake()" (keydown)="onKey($event)">
       <video #video playsinline webkit-playsinline disablepictureinpicture disableremoteplayback x-webkit-airplay="deny" preload="none"
-             [attr.poster]="posterUrl() || null" (click)="core?.toggle()"></video>
+             [attr.poster]="posterUrl() || null" (click)="tapVideo()"></video>
       <div #wm class="lrn-wm" data-lrn-watermark aria-hidden="true" [attr.data-testid]="TID.watermark"></div>
 
       @if (s().status === 'idle' || (s().status === 'ready' && s().needsPress)) {
@@ -66,27 +66,11 @@ const HIDE_CONTROLS_MS = 3000;
             <button tuiIconButton type="button" size="s" appearance="flat" class="ctl" iconStart="@tui.rotate-cw" (click)="core?.skip(10)" [attr.data-testid]="TID.forward">{{ t(text.forward10) }}</button>
             <span class="time" [attr.data-testid]="TID.time">{{ clock(s().time) }} / {{ clock(max()) }}</span>
             <span class="grow"></span>
-            <button tuiButton type="button" size="s" appearance="flat" class="ctl txt" [tuiDropdown]="speeds" [tuiDropdownOpen]="menu() === 'speed'"
-                    (tuiDropdownOpenChange)="menu.set($event ? 'speed' : null)" [attr.aria-label]="t(text.speed)" [attr.data-testid]="TID.speed">{{ s().speed }}×</button>
-            <ng-template #speeds>
-              <tui-data-list [attr.aria-label]="t(text.speed)" size="s">
-                @for (r of speedList; track r) {
-                  <button tuiOption type="button" [attr.aria-checked]="s().speed === r" role="menuitemradio" (click)="setSpeed(r)">{{ r }}×</button>
-                }
-              </tui-data-list>
-            </ng-template>
+            <button tuiButton type="button" size="s" appearance="flat" class="ctl txt" aria-haspopup="menu" [attr.aria-expanded]="menu() === 'speed'"
+                    (click)="toggleMenu('speed')" [attr.aria-label]="t(text.speed) + ': ' + s().speed + '×'" [attr.data-testid]="TID.speed">{{ s().speed }}×</button>
             @if (s().levels.length > 1) {
-              <button tuiButton type="button" size="s" appearance="flat" class="ctl txt" [tuiDropdown]="qualities" [tuiDropdownOpen]="menu() === 'quality'"
-                      (tuiDropdownOpenChange)="menu.set($event ? 'quality' : null)" [attr.aria-label]="t(text.quality)" [attr.data-testid]="TID.quality">{{ qualityLabel() }}</button>
-              <ng-template #qualities>
-                <tui-data-list [attr.aria-label]="t(text.quality)" size="s">
-                  <button tuiOption type="button" role="menuitemradio" [attr.aria-checked]="s().level === -1" (click)="setLevel(-1)" [attr.data-testid]="TID.qualityOption + '-auto'">{{ t(text.auto) }}</button>
-                  @for (q of s().levels; track q.index) {
-                    <button tuiOption type="button" role="menuitemradio" [attr.aria-checked]="s().level === q.index" (click)="setLevel(q.index)"
-                            [attr.data-testid]="TID.qualityOption + '-' + q.height">{{ q.height }}p</button>
-                  }
-                </tui-data-list>
-              </ng-template>
+              <button tuiButton type="button" size="s" appearance="flat" class="ctl txt" aria-haspopup="menu" [attr.aria-expanded]="menu() === 'quality'"
+                      (click)="toggleMenu('quality')" [attr.aria-label]="t(text.quality) + ': ' + qualityLabel()" [attr.data-testid]="TID.quality">{{ qualityLabel() }}</button>
             }
             <button tuiIconButton type="button" size="s" appearance="flat" class="ctl" [iconStart]="s().fullscreen || s().pseudoFullscreen ? '@tui.minimize' : '@tui.maximize'"
                     (click)="core?.toggleFullscreen()" [attr.data-testid]="TID.fullscreen">{{ t(s().fullscreen || s().pseudoFullscreen ? text.exitFullscreen : text.fullscreen) }}</button>
@@ -94,10 +78,31 @@ const HIDE_CONTROLS_MS = 3000;
         </div>
       }
 
+      @if (s().status === 'ready' && menu(); as which) {
+        <div class="menu" role="menu" [attr.aria-label]="t(which === 'speed' ? text.speed : text.quality)" (click)="$event.stopPropagation()" (keydown.escape)="menu.set(null)">
+          @if (which === 'speed') {
+            @for (r of speedList; track r) {
+              <button type="button" role="menuitemradio" class="item" [attr.aria-checked]="s().speed === r" (click)="setSpeed(r)">{{ r }}×</button>
+            }
+          } @else {
+            <button type="button" role="menuitemradio" class="item" [attr.aria-checked]="s().level === -1" (click)="setLevel(-1)" [attr.data-testid]="TID.qualityOption + '-auto'">{{ t(text.auto) }}</button>
+            @for (q of s().levels; track q.index) {
+              <button type="button" role="menuitemradio" class="item" [attr.aria-checked]="s().level === q.index" (click)="setLevel(q.index)"
+                      [attr.data-testid]="TID.qualityOption + '-' + q.height">{{ q.height }}p</button>
+            }
+          }
+        </div>
+      }
+
       @if (message(); as m) {
         <div class="msg" role="alert" [attr.data-testid]="TID.message">
           <tui-icon icon="@tui.shield-alert" aria-hidden="true" />
           <p>{{ m.text }}</p>
+          @if (m.devices.length) {
+            <ul class="devices" [attr.aria-label]="t(text.devices)">
+              @for (d of m.devices; track $index) { <li><bdi>{{ d }}</bdi></li> }
+            </ul>
+          }
           @if (m.action; as a) {
             <button tuiButton type="button" size="m" appearance="primary" (click)="act(a.kind)" [attr.data-testid]="TID.action">{{ t(a.label) }}</button>
           }
@@ -136,8 +141,17 @@ const HIDE_CONTROLS_MS = 3000;
     .txt { min-inline-size: 44px; font-variant-numeric: tabular-nums; }
     .time { font-size: 12px; font-variant-numeric: tabular-nums; padding-inline: 6px; white-space: nowrap; }
     .grow { flex: 1 1 auto; }
+    /* one row above the controls (a phone's 16:9 player is short); it wraps, and scrolls if it must */
+    .menu { position: absolute; inset-inline: 8px; inset-block-end: 56px; z-index: 6; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px;
+      max-block-size: calc(100% - 64px); overflow-y: auto; }
+    .menu .item { background: rgba(20, 20, 20, 0.92) !important; }
+    .menu .item { border: 0; background: none; color: #fff; font: inherit; font-size: 14px; text-align: start; padding: 8px 12px; border-radius: 6px; cursor: pointer;
+      font-variant-numeric: tabular-nums; min-block-size: 36px; }
+    .menu .item[aria-checked='true'] { background: #fff !important; color: #111; font-weight: 600; }
+    .menu .item:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
     .msg { position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px;
       background: rgba(0, 0, 0, 0.85); text-align: center; tui-icon { font-size: 32px; } p { margin: 0; max-inline-size: 46ch; line-height: 1.7; } }
+    .devices { margin: 0; padding: 0; list-style: none; font-size: 13px; opacity: 0.9; }
     .below { display: flex; flex-direction: column; gap: 6px; margin-block-start: 8px; }
     .below p { margin: 0; display: flex; align-items: flex-start; gap: 6px; font-size: 13px; line-height: 1.6; color: var(--ecms-text-2, #555); }
     .below .ok { color: var(--ecms-ok, #1a7f37); }
@@ -179,24 +193,28 @@ export class LrnPlayer {
     return s.level === -1 ? this.t(this.text.auto) : `${s.levels.find((l) => l.index === s.level)?.height ?? ''}p`;
   });
   /** The stop's or the refusal's message and its action. */
-  protected readonly message = computed<{ text: string; action: { kind: 'restart' | 'reload'; label: L } | null } | null>(() => {
+  protected readonly message = computed<{ text: string; devices: string[]; action: { kind: 'restart' | 'reload'; label: L } | null } | null>(() => {
     const s = this.s();
     const err = (code: keyof typeof LEARNING_ERRORS) => this.t(LEARNING_ERRORS[code].message);
+    const say = (text: string, action: { kind: 'restart' | 'reload'; label: L } | null = null, devices: string[] = []) => ({ text, devices, action });
     if (s.status === 'failed') {
-      const code = (s.failure as { error?: { code?: string }; code?: string } | null)?.error?.code ?? (s.failure as { code?: string } | null)?.code;
-      const known = code && code in LEARNING_ERRORS ? err(code as keyof typeof LEARNING_ERRORS) : this.t(this.text.failed);
-      const final = code === 'learn_app_only' || code === 'learn_video_off' || code === 'learn_views_used';
-      return { text: known, action: final ? null : { kind: 'restart', label: this.text.retry } };
+      const f = s.failure as { error?: { code?: string; message?: unknown; details?: { devices?: { label?: unknown }[] } }; code?: string } | null;
+      const code = f?.error?.code ?? f?.code;
+      // the API's own sentence for a code shared does not list (learn_native_off, too_many_requests…), else ours
+      const text = code && code in LEARNING_ERRORS ? err(code as keyof typeof LEARNING_ERRORS) : typeof f?.error?.message === 'string' ? f.error.message : this.t(this.text.failed);
+      const devices = code === 'learn_device_limit' ? (f?.error?.details?.devices ?? []).map((d) => String(d.label ?? '')).filter(Boolean).slice(0, 5) : [];
+      const final = code === 'learn_app_only' || code === 'learn_video_off' || code === 'learn_views_used' || code === 'learn_native_off' || code === 'learn_device_limit';
+      return say(text, final ? null : { kind: 'restart', label: this.text.retry }, devices);
     }
     if (s.status !== 'stopped') return null;
     switch (s.stop) {
-      case 'taken_over': return { text: err('learn_play_taken_over'), action: { kind: 'restart', label: this.text.takenOverAction } };
-      case 'revoked': return { text: err('learn_play_revoked'), action: null };
-      case 'expired': return { text: err('learn_play_expired'), action: { kind: 'restart', label: this.text.restart } };
-      case 'limit': return { text: err('learn_views_used'), action: null };
-      case 'tamper': return { text: this.t(this.text.tamper), action: { kind: 'reload', label: this.text.reload } };
-      case 'unsupported': return { text: this.t(this.text.unsupported), action: null };
-      default: return { text: this.t(this.text.network), action: { kind: 'restart', label: this.text.retry } };
+      case 'taken_over': return say(err('learn_play_taken_over'), { kind: 'restart', label: this.text.takenOverAction });
+      case 'revoked': return say(err('learn_play_revoked'));
+      case 'expired': return say(err('learn_play_expired'), { kind: 'restart', label: this.text.restart });
+      case 'limit': return say(err('learn_views_used'));
+      case 'tamper': return say(this.t(this.text.tamper), { kind: 'reload', label: this.text.reload });
+      case 'unsupported': return say(this.t(this.text.unsupported));
+      default: return say(this.t(this.text.network), { kind: 'restart', label: this.text.retry });
     }
   });
 
@@ -246,9 +264,21 @@ export class LrnPlayer {
     this.box().nativeElement.focus({ preventScroll: true });
   }
 
+  /** A tap on the picture: the controls first when they are hidden (a phone), else play / pause. */
+  protected tapVideo(): void {
+    if (this.menu()) return void this.menu.set(null);
+    if (this.quiet()) this.wake();
+    else this.core?.toggle();
+  }
+
   protected act(kind: 'restart' | 'reload'): void {
     if (kind === 'reload') location.reload();
     else void this.core?.restart();
+  }
+
+  protected toggleMenu(which: 'speed' | 'quality'): void {
+    this.menu.set(this.menu() === which ? null : which);
+    this.wake();
   }
 
   protected setSpeed(r: number): void {

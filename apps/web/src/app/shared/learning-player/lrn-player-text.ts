@@ -30,6 +30,7 @@ export const LRN_PLAYER_TEXT = {
   staffNotice: l('معاينة: تظهر العلامة المائية باسمك كما تظهر للطالب باسمه.', 'Preview: the watermark shows your name, as it shows the student’s.'),
   views: l('مرات المشاهدة: {{used}} من {{max}}', 'Views: {{used}} of {{max}}'),
   ended: l('تم تسجيل مشاهدتك.', 'Your viewing has been recorded.'),
+  devices: l('الأجهزة المسجّلة', 'Registered devices'),
   // the stops
   takenOverAction: l('المشاهدة على هذا الجهاز', 'Watch on this device'),
   restart: l('إعادة التشغيل', 'Play again'),

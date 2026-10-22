@@ -97,11 +97,17 @@ export function watermarkClock(now: Date): string {
 }
 
 /**
- * The overlay's text: the account's lines (as the API sends them; at most two, each ≤ 40 characters — never more
- * than the screen needs), then «<session code> · HH:MM».
+ * The overlay's text: the API's lines (video-core: `['<first name> · <student code>', '<session code> · {time}']`; a
+ * staff preview `['<member name>', '<code> · {time}']`), each literal `{time}` replaced by the Cairo HH:MM (Western
+ * digits), live. At most 3 lines of ≤ 48 characters (never more than the screen needs). Lines without `{time}` get
+ * «<session code> · HH:MM» added (the code and the time are what identify a leak).
  */
 export function watermarkLines(w: { lines: readonly string[]; code: string }, now: Date): string[] {
-  const own = w.lines.map((l) => String(l).replace(/\s+/g, ' ').trim().slice(0, 40)).filter(Boolean).slice(0, 2);
+  const time = watermarkClock(now);
+  const raw = w.lines.map((l) => String(l)).slice(0, 3);
+  const timed = raw.some((l) => l.includes('{time}'));
+  const own = raw.map((l) => l.replaceAll('{time}', time).replace(/\s+/g, ' ').trim().slice(0, 48)).filter(Boolean);
+  if (timed) return own;
   const code = String(w.code).replace(/[^A-Za-z0-9]/g, '').slice(0, 12);
-  return [...own, `${code} · ${watermarkClock(now)}`];
+  return [...own.slice(0, 2), `${code} · ${time}`];
 }

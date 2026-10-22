@@ -268,7 +268,7 @@ export class LearnLessonPage {
       const video = v.video;
       this.playerInputs.set({
         transport, title: this.i18n.l(v.title), durationSec: video?.durationSec ?? 0, posterUrl: video?.posterUrl ?? null, audience: 'learner',
-        views: video?.maxViews ? { used: video.viewsUsed ?? 0, max: video.maxViews } : null,
+        views: video?.maxViews ? { used: Math.floor((video.viewsUsed ?? 0) * 10) / 10, max: video.maxViews } : null,
       });
       this.player.set(LrnPlayer);
     } catch {

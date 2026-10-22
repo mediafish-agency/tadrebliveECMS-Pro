@@ -118,7 +118,6 @@ export class LrnPlayerCore {
   private lastEventBeat = 0;
   private restarts: number[] = [];
   private lines: string[] = [];
-  private written = { left: '', top: '', opacity: '', fontSize: '', text: '', flash: '' };
   private networkRetries = 0;
   private lastMediaRecover = 0;
   private devtoolsSeen = false;
@@ -486,41 +485,39 @@ export class LrnPlayerCore {
     }
   }
 
-  /** The overlay where the schedule says, on the PICTURE (letterboxing left out); only changed values are written. */
+  /**
+   * The overlay where the schedule says, on the PICTURE (letterboxing left out), with its own text. Values are compared
+   * with what the element HOLDS (not with what was written last), so whatever moved or re-wrote it is put back — it
+   * cannot be dragged away; only a change is written (the tamper observer then sees the player's own writes only).
+   */
   place(): void {
     const { overlay, video, container } = this.o;
     if (!this.motion) return;
-    const text = this.lines.join('\n');
-    if (text !== this.written.text) {
+    if (overlay.textContent !== this.lines.join('') || overlay.children.length !== this.lines.length) {
       overlay.replaceChildren(...this.lines.map((l) => {
         const span = document.createElement('span');
         span.textContent = l;
         return span;
       }));
-      this.written.text = text;
     }
     const c = container.getBoundingClientRect();
     const r = video.getBoundingClientRect();
     const pic = pictureBox({ left: r.left - c.left, top: r.top - c.top, width: r.width, height: r.height }, video.videoWidth, video.videoHeight);
     const st = this.motion.at(Date.now() - this.sessionStartedAt);
     const font = `${Math.round(Math.min(18, Math.max(14, pic.width / 45)))}px`;
-    this.write('fontSize', font, () => (overlay.style.fontSize = font));
+    if (overlay.style.fontSize !== font) overlay.style.fontSize = font;
     const ow = overlay.offsetWidth;
     const oh = overlay.offsetHeight;
     const left = `${Math.round(pic.left + st.x * Math.max(0, pic.width - ow))}px`;
     const top = `${Math.round(pic.top + st.y * Math.max(0, pic.height - oh))}px`;
     const opacity = String(st.opacity);
-    this.write('left', left, () => (overlay.style.left = left));
-    this.write('top', top, () => (overlay.style.top = top));
-    this.write('opacity', opacity, () => (overlay.style.opacity = opacity));
-    const flash = st.flash ? '1' : '';
-    this.write('flash', flash, () => (flash ? overlay.setAttribute('data-flash', '') : overlay.removeAttribute('data-flash')));
-  }
-
-  private write(k: keyof LrnPlayerCore['written'], value: string, apply: () => void): void {
-    if (this.written[k] === value) return;
-    this.written[k] = value;
-    apply();
+    if (overlay.style.left !== left) overlay.style.left = left;
+    if (overlay.style.top !== top) overlay.style.top = top;
+    if (overlay.style.opacity !== opacity) overlay.style.opacity = opacity;
+    if (st.flash !== overlay.hasAttribute('data-flash')) {
+      if (st.flash) overlay.setAttribute('data-flash', '');
+      else overlay.removeAttribute('data-flash');
+    }
   }
 
   private async onTamper(reasons: TamperReason[]): Promise<void> {

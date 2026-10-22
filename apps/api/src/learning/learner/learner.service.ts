@@ -32,6 +32,7 @@ import { embedBlockedHosts, lessonEmbed } from '../authoring/embeds.js';
 import { pdfLink } from '../media/media.service.js';
 import { courseGates, lessonDoneSql, pct, reachableQuizLesson, type CourseGates, type LessonRow } from './lesson-state.js';
 import { progressBuffer } from './progress-buffer.js';
+import { videoViewsUsed } from '../video/views.js';
 
 const lang = (): Lang => maybeCtx()?.lang ?? 'ar';
 const teacherL = (ar: string | null, en: string | null): L | null => (ar ? { ar, en: en ?? ar } : null);
@@ -169,6 +170,8 @@ export async function learnCourse(conn: TenantConn, dbName: string, studentId: n
 interface LessonFull {
   id: number; courseId: number; kind: LrnLessonKind; title: L; body: LrnDoc | null; youtubeId: string | null; quizId: number | null; durationSec: number | null;
   protection: LrnProtection; allowDownload: boolean; mediaId: number | null; status: string; courseStatus: string;
+  /** P2: «عدد مرات المشاهدة» (null = unlimited) */
+  maxViews: number | null;
   /** Phase 9b: the stored frame (youtube / embed lessons; read through lessonEmbed()) */
   embed: unknown;
 }
@@ -177,7 +180,7 @@ interface LessonFull {
 export async function gatedLesson(conn: TenantConn, dbName: string, studentId: number, lessonId: number, access: CourseAccess): Promise<{ lesson: LessonFull; order: LessonRow[] }> {
   const lesson = (await rows<LessonFull>(conn, sql`
     select l.id, l.course_id as "courseId", l.kind, l.title, l.body, l.youtube_id as "youtubeId", l.quiz_id as "quizId", l.duration_sec as "durationSec",
-      l.protection, l.allow_download as "allowDownload", l.media_id as "mediaId", l.status, c.status as "courseStatus", l.embed
+      l.protection, l.allow_download as "allowDownload", l.media_id as "mediaId", l.status, c.status as "courseStatus", l.embed, l.max_views as "maxViews"
     from lrn_lessons l join lrn_courses c on c.id = l.course_id where l.id = ${lessonId}`))[0];
   if (!lesson || lesson.status !== 'published' || lesson.courseStatus !== 'published') throw learnError('learn_not_found');
   const course = (await rows<{ settings: { sequential?: boolean } | null; visibility: string }>(conn, sql`select settings, visibility from lrn_courses where id = ${lesson.courseId}`))[0]!;
@@ -204,7 +207,12 @@ export async function learnLesson(conn: TenantConn, dbName: string, studentId: n
   let video: LearnLessonView['video'] = null;
   if (lesson.kind === 'video') {
     const m = (await rows<{ durationMs: number | null; poster: string | null }>(conn, sql`select duration_ms as "durationMs", poster_path as poster from lrn_media where id = ${lesson.mediaId}`))[0];
-    video = { durationSec: lesson.durationSec ?? Math.round((m?.durationMs ?? 0) / 1000), protection: lesson.protection, posterUrl: m?.poster ?? null };
+    const durationSec = lesson.durationSec ?? Math.round((m?.durationMs ?? 0) / 1000);
+    video = {
+      durationSec, protection: lesson.protection, posterUrl: m?.poster ?? null,
+      // Phase 9b (player-embeds' learner hunk, video-core's views.ts): «عدد مرات المشاهدة» and «في التطبيق فقط»
+      maxViews: lesson.maxViews, viewsUsed: lesson.maxViews ? await videoViewsUsed(conn, studentId, lessonId, durationSec) : 0, appOnly: lesson.protection === 'app_only',
+    };
   }
   return {
     docMedia: await docMediaFor(conn, [lesson.body]),

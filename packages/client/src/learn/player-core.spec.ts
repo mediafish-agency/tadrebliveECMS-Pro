@@ -132,6 +132,10 @@ describe('the watermark (§6.5)', () => {
     expect(clampOpacity(null)).toBe(W.opacityDefault);
     const at = new Date('2026-10-22T18:05:00Z'); // 21:05 in Cairo (EEST, UTC+3)
     expect(watermarkClock(at)).toBe('21:05');
+    // the API's lines (video-core): `{time}` replaced, live
+    expect(watermarkLines({ lines: ['يوسف · ST00007', 'A7K2QX · {time}'], code: 'A7K2QX' }, at)).toEqual(['يوسف · ST00007', 'A7K2QX · 21:05']);
+    expect(watermarkLines({ lines: ['أ. سارة', 'A7K2QX · {time}'], code: 'A7K2QX' }, at)).toEqual(['أ. سارة', 'A7K2QX · 21:05']);
+    // lines without the time: the session code and the time are added
     expect(watermarkLines({ lines: ['مريم', 'ST00012'], code: 'A1B2C3' }, at)).toEqual(['مريم', 'ST00012', 'A1B2C3 · 21:05']);
     expect(watermarkLines({ lines: ['a', 'b', 'c', ' '], code: 'X<y>' }, at)).toEqual(['a', 'b', 'Xy · 21:05']);
   });
