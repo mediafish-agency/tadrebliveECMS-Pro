@@ -10,7 +10,7 @@ import { BLOG_POSTS } from './content/blog.js';
 import { HELP_ARTICLES } from './content/help.js';
 import { l, noText } from './kit.js';
 import type { SeedMedia } from './media/types.js';
-import type { SeedArticle, SeedCategory } from './types.js';
+import type { SeedArticle, SeedCategory, SeedRequires } from './types.js';
 
 export const SEED_CATEGORIES: SeedCategory[] = [
   { kind: 'help', slug: 'getting-started', sort: 1, icon: 'rocket', name: l('البدء', 'Getting started'),
@@ -62,6 +62,8 @@ export interface SeedPost {
    * it from the media library (the fresh seed and cms-sync), null when the manifest has no such item.
    */
   ogKey?: string | null;
+  /** Phase 9b (item 7): held — never seeded or synced — until this is offered (held.ts; SeedArticle.requires) */
+  requires?: SeedRequires;
 }
 
 /** A seed post's SEO with its share image resolved from the media library (`ogKey`, optional). */
@@ -105,10 +107,10 @@ const BLOG_OG: Readonly<Record<string, string>> = {
 export const SEED_POSTS: SeedPost[] = [
   ...[...BLOG_POSTS].sort((a, b) => blogRank(a.slug) - blogRank(b.slug)).map((p, i): SeedPost => ({
     kind: 'blog', slug: p.slug, category: p.category, title: p.title, excerpt: p.excerpt, body: p.body, author: p.author, tags: [...p.tags],
-    seo: postSeo(p), featured: i === 0, ogKey: BLOG_OG[p.slug] ?? null,
+    seo: postSeo(p), featured: i === 0, ogKey: BLOG_OG[p.slug] ?? null, ...(p.requires ? { requires: p.requires } : {}),
   })),
   ...HELP_ARTICLES.map((a, i): SeedPost => ({
     kind: 'help', slug: a.slug, category: a.category, title: a.title, excerpt: a.excerpt, body: a.body, author: null, tags: [],
-    seo: postSeo(a), featured: i === 0, ogKey: `og.help.${a.category}`,
+    seo: postSeo(a), featured: i === 0, ogKey: `og.help.${a.category}`, ...(a.requires ? { requires: a.requires } : {}),
   })),
 ];

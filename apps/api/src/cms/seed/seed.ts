@@ -18,9 +18,13 @@
  * Phase 7 (P7-C, docs/PHASE7-PLAN.md §C.5): the manifest's media (cms/seed/media/manifest.ts) are imported first — only
  * when CMS_SEED_MEDIA_DIR is set (their files checked and written before the transaction, as cms-sync does) — and the
  * documents use their ids; without it every `m.ref(key)` is null and every Markdown `media:` reference line is dropped.
+ * Phase 9b (item 7): content that needs the app is held as cms-sync holds it (held.ts): the platform setting `apps` is
+ * read in the transaction (seedOffer(); on a fresh platform it lists no center), a post with `requires` is not written
+ * and a page with a held form (the privacy policy) is written in it.
  */
 import { and, eq, sql } from 'drizzle-orm';
-import { CMS_SLUG_RE, SITE_SCOPE_PLATFORM, checkPlanFeatures, parsePageDoc, siteSeoSchema, type SitePageDoc } from '@ecms/shared';
+import { CMS_SLUG_RE, SITE_SCOPE_PLATFORM, appsAnyMobile, checkPlanFeatures, parsePageDoc, siteSeoSchema, type SitePageDoc } from '@ecms/shared';
+import { getSetting } from '../../commerce/settings/platform-settings.js';
 import { env } from '../../config/env.js';
 import { MediaService, type PreparedItem } from '../../core/media/media.service.js';
 import { writeMediaFiles } from '../../core/media/storage.js';
@@ -28,8 +32,9 @@ import { runInPlatformTx } from '../../core/tenancy/tenant-context.js';
 import { platformDb } from '../../db/platform-db.js';
 import { migratePlatform } from '../../db/migrator.js';
 import { cmsCategories, cmsGlobals, cmsPages, cmsPageVersions, cmsPosts, saasPlans, siteState } from '../../db/platform.schema.js';
-import type { PlatformDb } from '../../db/types.js';
+import type { PlatformConn, PlatformDb } from '../../db/types.js';
 import { SEED_GLOBAL_KEYS, seedGlobals } from './globals.js';
+import { HELD_REASON, NOTHING_OFFERED, isOffered, pageHeld, pageUnder, type SeedOffer } from './held.js';
 import { SEED_PAGES } from './pages/index.js';
 import { PLAN_TAGLINE_0002, SEED_PLAN_CODE, SEED_PLAN_FEATURES, SEED_PLAN_TAGLINE } from './plans.js';
 import { SEED_CATEGORIES, SEED_POSTS, seedPostSeo } from './posts.js';
@@ -37,7 +42,7 @@ import { loadSeedMedia } from './media/load.js';
 import { SEED_MEDIA } from './media/manifest.js';
 import { NO_SEED_MEDIA, manifestByKey, resolveSeedMarkdown, resolveSeedMarkdownIn, seedMediaOf } from './media/resolve.js';
 import type { SeedMedia, SeedMediaItem } from './media/types.js';
-import type { SeedPage } from './types.js';
+import type { SeedPage, SeedRequires } from './types.js';
 
 /** pg_advisory_xact_lock key of the seed (the migrator's session lock is 727001). */
 const SEED_LOCK_KEY = 727102;
@@ -57,6 +62,20 @@ export interface CmsSeedResult {
   plan: boolean;
   /** the platform site epoch after the seed (null when skipped) */
   epoch: number | null;
+  /** Phase 9b (item 7): what was held (held.ts): `post:<kind>/<slug>`, `page:<slug> «<section>»` */
+  held: string[];
+}
+
+/**
+ * Phase 9b (item 7): what the platform offers now, for the seed's held content (held.ts) — `apps` once the platform
+ * setting `apps` lists a center (appsAnyMobile). Fail-closed: a read error offers nothing.
+ */
+export async function seedOffer(conn: PlatformConn): Promise<SeedOffer> {
+  try {
+    return appsAnyMobile(await getSetting('apps', conn)) ? new Set<SeedRequires>(['apps']) : NOTHING_OFFERED;
+  } catch {
+    return NOTHING_OFFERED;
+  }
 }
 
 /**
@@ -107,7 +126,7 @@ function checkPosts(): void {
 /** A post body (both languages) with its media references resolved. */
 const seedBody = (body: { ar: string; en: string }, m: SeedMediaContext) => ({ ar: seedMarkdown(body.ar, m), en: seedMarkdown(body.en, m) });
 
-const skipped = (): CmsSeedResult => ({ seeded: false, pages: 0, globals: 0, categories: 0, posts: 0, plan: false, epoch: null });
+const skipped = (): CmsSeedResult => ({ seeded: false, pages: 0, globals: 0, categories: 0, posts: 0, plan: false, epoch: null, held: [] });
 
 /**
  * Seed the CMS when `cms_pages` is empty. `db`: a platform database handle (tests); `now`: the publish time of every
@@ -153,13 +172,20 @@ export async function seedCms(opts: { db?: PlatformDb; now?: Date; pages?: reado
     const mctx: SeedMediaContext = prepared.size
       ? { media: seedMediaOf(ids), items: manifestByKey(manifest), available: (k) => ids.has(k) }
       : NO_MEDIA_CONTEXT;
+    // Phase 9b (item 7): the app's content only once the platform offers the app
+    const offer = await seedOffer(tx);
+    const held = [
+      ...pages.filter((p) => pageHeld(p, offer)).map((p) => `page:${p.slug} ${p.whileHeld!.sections.map((x) => `«${x}»`).join(' ')}`),
+      ...SEED_POSTS.filter((p) => !isOffered(offer, p.requires)).map((p) => `post:${p.kind}/${p.slug}`),
+    ];
+    const shown = pages.map((p) => pageUnder(p, offer));
     // validated only now that they will be written; a failure rolls the (still empty) transaction back
-    const docs = new Map(checkedSeedPages(pages, mctx).map((p) => [p.slug, p.doc]));
+    const docs = new Map(checkedSeedPages(shown, mctx).map((p) => [p.slug, p.doc]));
     checkPosts();
     const now = opts.now ?? new Date();
 
     const pageIds = new Map<string, number>();
-    for (const p of pages) {
+    for (const p of shown) {
       const doc = docs.get(p.slug)!;
       const [page] = await tx.insert(cmsPages).values({
         slug: p.slug, kind: p.kind, title: p.title, nav: p.nav, langs: p.langs, draft: doc, draftRev: 1, draftUpdatedAt: now,
@@ -184,7 +210,7 @@ export async function seedCms(opts: { db?: PlatformDb; now?: Date; pages?: reado
       .map((c) => [`${c.kind}:${c.slug}`, c.id]));
 
     const rank = { blog: 0, help: 0 };
-    const postRows = await tx.insert(cmsPosts).values(SEED_POSTS.map((p) => ({
+    const postRows = await tx.insert(cmsPosts).values(SEED_POSTS.filter((p) => isOffered(offer, p.requires)).map((p) => ({
       kind: p.kind, slug: p.slug, categoryId: categoryIds.get(`${p.kind}:${p.category}`) ?? null, title: p.title, excerpt: p.excerpt,
       bodyMd: seedBody(p.body, mctx), bodyPublished: seedBody(p.body, mctx), authorName: p.author, tags: p.tags, seo: seedPostSeo(p, mctx.media), langs: ['ar', 'en'], status: 'published' as const,
       publishedAt: new Date(now.getTime() - 60_000 * rank[p.kind]++), featured: p.featured, createdAt: now, updatedAt: now,
@@ -201,16 +227,16 @@ export async function seedCms(opts: { db?: PlatformDb; now?: Date; pages?: reado
 
     return {
       seeded: true, pages: pageIds.size, globals: globalRows.length, categories: categoryRows.length, posts: postRows.length,
-      plan: features.length + tagline.length > 0, epoch: state!.epoch,
+      plan: features.length + tagline.length > 0, epoch: state!.epoch, held,
     };
   }, opts.db);
 }
 
 /** The CLI's line for a seed result. */
 export function describeSeed(r: CmsSeedResult): string {
-  return r.seeded
-    ? `cms seeded: ${r.pages} pages, ${r.globals} globals, ${r.categories} categories, ${r.posts} posts${r.plan ? ', plan texts' : ''} (site epoch ${r.epoch})`
-    : 'cms seed skipped: cms_pages already has content';
+  if (!r.seeded) return 'cms seed skipped: cms_pages already has content';
+  const held = r.held.length ? `; held (${HELD_REASON.apps}): ${r.held.join(', ')}` : '';
+  return `cms seeded: ${r.pages} pages, ${r.globals} globals, ${r.categories} categories, ${r.posts} posts${r.plan ? ', plan texts' : ''} (site epoch ${r.epoch})${held}`;
 }
 
 /** `migrate.js --platform`: the platform migrations, then the seed (a no-op once there is content). */
