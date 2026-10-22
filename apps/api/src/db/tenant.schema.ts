@@ -1624,6 +1624,22 @@ export const lrnMedia = pgTable('lrn_media', {
   index('lrn_media_kind_idx').on(t.kind, t.deletedAt),
 ]);
 
+/**
+ * Phase 9b (tenant 0019): a video attempt's AES-128 content keys, one per 60-s group, SEALED (SecretBox, AAD
+ * `ecms:lrn-key:{db}:{media}:{attempt}:{group}`); written by the worker's PUT /jobs/:id/keys BEFORE any segment upload;
+ * never in a DTO, a log or an export (forbiddenLearnKeys bans `keySealed`).
+ */
+export const lrnMediaKeys = pgTable('lrn_media_keys', {
+  mediaId: integer().notNull().references(() => lrnMedia.id, { onDelete: 'cascade' }),
+  attempt: smallint().notNull(),
+  groupNo: integer().notNull(),
+  keySealed: text().notNull(),
+  createdAt: ts().notNull().defaultNow(),
+}, (t) => [
+  primaryKey({ columns: [t.mediaId, t.attempt, t.groupNo] }),
+  check('lrn_media_keys_chk', sql`${t.attempt} >= 0 and ${t.groupNo} >= 0 and char_length(${t.keySealed}) <= 512`),
+]);
+
 /** «المقرر»: a course. teacher_id null = a center-wide course (learning:manage only). */
 export const lrnCourses = pgTable('lrn_courses', {
   id: id(),

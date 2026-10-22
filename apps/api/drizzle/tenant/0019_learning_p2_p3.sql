@@ -182,3 +182,21 @@ BEGIN
 			CHECK ("lrn_questions"."type" in ('mcq_single','mcq_multi','true_false','numeric','short_text','cloze','matching','ordering','essay'));
 	END IF;
 END $$;
+--> statement-breakpoint
+-- lrn_media_keys (added by the lead before 0019's release, 2026-10-22): a video attempt's AES-128 content keys, one per
+-- 60-s group, sealed; the worker's PUT /jobs/:id/keys writes them before any segment upload. lrn_media is already held
+-- SHARE ROW EXCLUSIVE by this migration's preamble (the foreign key below).
+CREATE TABLE IF NOT EXISTS "lrn_media_keys" (
+	"media_id" integer NOT NULL,
+	"attempt" smallint NOT NULL,
+	"group_no" integer NOT NULL,
+	"key_sealed" text NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "lrn_media_keys_media_id_attempt_group_no_pk" PRIMARY KEY("media_id","attempt","group_no"),
+	CONSTRAINT "lrn_media_keys_chk" CHECK ("lrn_media_keys"."attempt" >= 0 and "lrn_media_keys"."group_no" >= 0 and char_length("lrn_media_keys"."key_sealed") <= 512)
+);--> statement-breakpoint
+DO $$ BEGIN
+	IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'lrn_media_keys_media_id_lrn_media_id_fk' AND conrelid = '"lrn_media_keys"'::regclass) THEN
+		ALTER TABLE "lrn_media_keys" ADD CONSTRAINT "lrn_media_keys_media_id_lrn_media_id_fk" FOREIGN KEY ("media_id") REFERENCES "public"."lrn_media"("id") ON DELETE cascade ON UPDATE no action;
+	END IF;
+END $$;

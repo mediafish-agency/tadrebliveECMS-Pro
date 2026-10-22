@@ -6146,6 +6146,78 @@
       },
       "isRLSEnabled": false
     },
+    "public.lrn_media_keys": {
+      "name": "lrn_media_keys",
+      "schema": "",
+      "columns": {
+        "media_id": {
+          "name": "media_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "attempt": {
+          "name": "attempt",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "group_no": {
+          "name": "group_no",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "key_sealed": {
+          "name": "key_sealed",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "lrn_media_keys_media_id_lrn_media_id_fk": {
+          "name": "lrn_media_keys_media_id_lrn_media_id_fk",
+          "tableFrom": "lrn_media_keys",
+          "tableTo": "lrn_media",
+          "columnsFrom": [
+            "media_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "lrn_media_keys_media_id_attempt_group_no_pk": {
+          "name": "lrn_media_keys_media_id_attempt_group_no_pk",
+          "columns": [
+            "media_id",
+            "attempt",
+            "group_no"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "lrn_media_keys_chk": {
+          "name": "lrn_media_keys_chk",
+          "value": "\"lrn_media_keys\".\"attempt\" >= 0 and \"lrn_media_keys\".\"group_no\" >= 0 and char_length(\"lrn_media_keys\".\"key_sealed\") <= 512"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.lrn_play_sessions": {
       "name": "lrn_play_sessions",
       "schema": "",
@@ -11907,14 +11979,14 @@
           "type": "jsonb",
           "primaryKey": false,
           "notNull": true,
-          "default": "'{\"ar\":\"الصفحة التي تبحث عنها غير موجودة. تأكد من الرابط أو ارجع إلى الصفحة الرئيسية.\",\"en\":\"The page you are looking for does not exist. Check the link or go back to the home page.\"}'::jsonb"
+          "default": "'{\"ar\":\"\u0627\u0644\u0635\u0641\u062d\u0629 \u0627\u0644\u062a\u064a \u062a\u0628\u062d\u062b \u0639\u0646\u0647\u0627 \u063a\u064a\u0631 \u0645\u0648\u062c\u0648\u062f\u0629. \u062a\u0623\u0643\u062f \u0645\u0646 \u0627\u0644\u0631\u0627\u0628\u0637 \u0623\u0648 \u0627\u0631\u062c\u0639 \u0625\u0644\u0649 \u0627\u0644\u0635\u0641\u062d\u0629 \u0627\u0644\u0631\u0626\u064a\u0633\u064a\u0629.\",\"en\":\"The page you are looking for does not exist. Check the link or go back to the home page.\"}'::jsonb"
         },
         "unavailable_text": {
           "name": "unavailable_text",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": true,
-          "default": "'{\"ar\":\"موقع المركز غير متاح الآن. حاول مرة أخرى لاحقًا.\",\"en\":\"The center’s website is not available right now. Please try again later.\"}'::jsonb"
+          "default": "'{\"ar\":\"\u0645\u0648\u0642\u0639 \u0627\u0644\u0645\u0631\u0643\u0632 \u063a\u064a\u0631 \u0645\u062a\u0627\u062d \u0627\u0644\u0622\u0646. \u062d\u0627\u0648\u0644 \u0645\u0631\u0629 \u0623\u062e\u0631\u0649 \u0644\u0627\u062d\u0642\u064b\u0627.\",\"en\":\"The center\u2019s website is not available right now. Please try again later.\"}'::jsonb"
         },
         "show_fees": {
           "name": "show_fees",
