@@ -4,8 +4,8 @@
  * and the fake worker (apps/api/test/fakes/fake-worker.ts) speaking protocol v1 on the console host:
  *   1. a video lesson: the upload from the browser (the presigned PUT to the bucket) → «في قائمة انتظار المعالجة» with its
  *      place; the worker processes a REAL ffmpeg ladder (when ffmpeg is installed; else synthetic segments) → «الفيديو
- *      جاهز للنشر» → «معاينة الفيديو» plays the encrypted HLS in hls.js (the keys from the staff key route) under the
- *      moving watermark; «عدد مرات المشاهدة»;
+ *      جاهز للنشر» → «معاينة الفيديو» plays the encrypted HLS in the learners' player (ecms-lrn-player on the staff
+ *      transport: hls.js, the keys from the staff key route) under the moving watermark; «عدد مرات المشاهدة»;
  *   2. «ملفات التعلّم»: a video the worker rejects shows its reason and «إعادة المحاولة» puts it back in the queue;
  *   3. «إعدادات التعلّم»: the protected-video settings saved;
  *   4. «تنبيهات الحماية»: the search by the session code finds the preview; «إيقاف الجلسة»;
@@ -137,18 +137,24 @@ test('a video lesson: upload → queued → processed → the staff preview play
     await expect(page.getByTestId('lrn-video-status')).toContainText('جاهز', { timeout: 30_000 });
   });
 
-  await test.step('«معاينة الفيديو»: hls.js plays the encrypted segments; the watermark moves over it', async () => {
+  await test.step('«معاينة الفيديو»: the learners\' player (ecms-lrn-player, staff transport) plays the encrypted segments; the watermark moves over it', async () => {
     test.skip(!ladder, 'no ffmpeg: synthetic segments do not play');
-    await page.getByTestId('lrn-video-preview-open').click();
-    const video = page.getByTestId('lrn-video-preview').locator('video');
-    await video.evaluate((v: HTMLVideoElement) => { v.muted = true; return v.play(); });
+    const preview = page.getByTestId('lrn-video-preview');
+    const video = preview.locator('video');
+    await preview.getByTestId('learn-player-start').click();
+    await video.evaluate((v: HTMLVideoElement) => { v.muted = true; });
+    await expect(preview.getByTestId('learn-player')).toHaveAttribute('data-status', 'ready', { timeout: 30_000 });
+    await expect(preview.getByTestId('learn-player-notice')).toBeVisible();
     await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime), { timeout: 30_000 }).toBeGreaterThan(1.5);
-    const wm = await page.getByTestId('lrn-video-preview').locator('.wm').innerText();
+    const wm = await preview.getByTestId('learn-player-watermark').innerText();
     expect(wm).toMatch(/[A-HJ-NP-Z2-9]{6} · \d{2}:\d{2}/);
     wmCode = /([A-HJ-NP-Z2-9]{6})/.exec(wm)![1]!;
     // seek into the second key group: a seek beat moves the window first, the key follows
     await video.evaluate((v: HTMLVideoElement) => { v.currentTime = 7; });
     await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime), { timeout: 20_000 }).toBeGreaterThan(7.5);
+    // «إغلاق المعاينة»: the session ends, a fresh idle player is back
+    await page.getByTestId('lrn-video-preview-close').click();
+    await expect(preview.getByTestId('learn-player-start')).toBeVisible();
   });
 
   await test.step('«عدد مرات المشاهدة» saved with the lesson', async () => {

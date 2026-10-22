@@ -26,8 +26,8 @@ const ACCEPT = '.mp4,.mov,.m4v,.mkv,.webm,video/mp4,video/quicktime,video/x-m4v,
  *   - uploading: the progress over the whole file (multipart, resumable in this tab: video-upload.ts) and «إلغاء الرفع»;
  *   - processing: its state (waiting and why / its place and ETA / the worker's stage and progress — video-state.ts),
  *     read again every 10 s; a failure's reason and «إعادة المحاولة»;
- *   - ready: the poster, the duration, the staff preview (video-preview.ts), «استبدال الفيديو» (the lesson keeps its
- *     video until a new one is uploaded).
+ *   - ready: the poster, the duration, the staff preview (video-preview.ts: the learners' ecms-lrn-player on the staff
+ *     transport), «استبدال الفيديو» (the lesson keeps its video until a new one is uploaded).
  * A new upload is handed to the page (`mediaChange`), which saves its id with the lesson.
  */
 @Component({
@@ -60,8 +60,8 @@ const ACCEPT = '.mp4,.mov,.m4v,.mkv,.webm,video/mp4,video/quicktime,video/x-m4v,
         <ecms-status-badge [value]="m.status" [options]="statusOptions" data-testid="lrn-video-status" />
       </div>
       @if (m.status !== 'ready') { <ecms-lrn-video-state [media]="m" /> }
+      @else { <ecms-lrn-video-preview [mediaId]="m.id" [poster]="m.thumbUrl" [title]="m.title" [durationSec]="m.durationSec ?? 0" /> }
       <div class="acts">
-        @if (m.status === 'ready') { <ecms-lrn-video-preview [mediaId]="m.id" [poster]="m.thumbUrl" /> }
         @if (m.status === 'failed') {
           <button tuiButton type="button" size="s" appearance="secondary" iconStart="@tui.refresh-cw" [disabled]="busy()" (click)="retry(m)" data-testid="lrn-video-retry">{{ 'learning.video.retry' | transloco }}</button>
         }

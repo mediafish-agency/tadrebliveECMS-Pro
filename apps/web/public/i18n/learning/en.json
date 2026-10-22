@@ -1014,6 +1014,7 @@
     "keepCurrent": "Keep the current video",
     "preview": "Preview video",
     "closePreview": "Close preview",
+    "previewFailed": "The video player could not be loaded. Try again.",
     "maxViews": "Views allowed",
     "maxViewsHint": "Leave empty for unlimited viewing. One view is the full length of the video.",
     "place": "Place in the queue: {{n}}",
