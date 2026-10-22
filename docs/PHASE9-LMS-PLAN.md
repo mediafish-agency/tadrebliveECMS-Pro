@@ -13,6 +13,12 @@
 > The migrations are **tenant 0017 and platform 0015** (Phase 8, not built, takes the next free numbers); the pinned
 > versions are TipTap 3.31.4, ngx-tiptap 15.0.0, KaTeX 0.19.0, MathLive 0.111.0, ngx-image-cropper 9.1.7 (each ≥ 2 weeks
 > old on 2026-10-21); the spikes S1 and S2 passed, S3 and S4 are deferred to P2.
+>
+> **Phase 9b step 0 done (p9b-0, 2026-10-22: P2, P3's buildable part, lessons from any video platform):** the contract is
+> `docs/CONTRACTS.md` «Phase 9b — step 0» — it wins over this file where they differ (its «Deviations»). The migrations
+> are **tenant 0019 and platform 0017** (Phase 8 holds 0018 / 0016); a new lesson kind `embed` (any platform, parsed
+> to a canonical privacy-friendly embed URL; YouTube stays its own kind); the P3 question types are in shared and the
+> database; L-M and L-DRM are seams only; L-DK moved to «later, with the apps»; S3, S4 and the RTL spike ran («S»).
 
 ## The owner's request (2026-10-20)
 
