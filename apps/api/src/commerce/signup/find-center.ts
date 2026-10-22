@@ -20,7 +20,7 @@ import { Public, SiteApi } from '../../auth/decorators.js';
 import { ZodPipe } from '../../core/http/zod.pipe.js';
 import { tenants } from '../../db/platform.schema.js';
 import { honeypotFilled } from '../common/form-guard.js';
-import { phoneHash } from '../common/keys.js';
+import { limitAddress, phoneHash } from '../common/keys.js';
 import { saasError } from '../common/messages.js';
 import { assertSameSite } from '../common/request.js';
 import { EgMobileSchema, LangSchema } from '../common/schemas.js';
@@ -74,7 +74,8 @@ export class FindCenterController {
   @HttpCode(200)
   start(@Body(new ZodPipe(FindCenterStartSchema)) b: z.infer<typeof FindCenterStartSchema>, @Req() req: Request): Promise<FindCenterStartResponse> {
     assertSameSite(req);
-    return this.find.start(b.phone, b.lang, req.ip ?? null, b.website);
+    // the per-address OTP limits count an IPv6 client by its /64 (limitAddress), as the app's find-center (P8-Q)
+    return this.find.start(b.phone, b.lang, limitAddress(req.ip ?? null), b.website);
   }
 
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
