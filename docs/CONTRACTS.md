@@ -6818,3 +6818,35 @@ only module specifiers change. Specs move with their module unless they also tes
   portal route imports its services), styles CSS byte-identical; `LRN_BUNDLE_STATS` learning-bundle 9 / 9; e2e (ng serve,
   the stack's API, `E2E_CONSOLE_HOST=off`): full, pos, kiosk, receipt, marks 5 / 5, chat, notifications, portal 17
   passed / 1 skipped.
+
+## Phase 8 — W (the web's «ECMS Pro» screens; branch `p8-web`, on C + P8-A1 `acbe15b` + p8-0 `4a55ca8`)
+Everything app-specific is hidden while `AppContext.app()` is null (the boot, the menus — `menu-phase8-off.snap.txt` —
+unchanged): app rows, kiosk pairing, the «تطبيق المحمول» tab, `/app`'s store buttons. While OFF the devices panels list
+the browser sessions only (plan §9 R1; the lead's ruling 2026-10-22) and no center page asks for an app route.
+- **«أجهزتي»** (`features/settings/devices/my-devices.ts`, in `my-settings.page.html`, center hosts): GET / DELETE
+  DEVICE_PATHS.mine / mineOne / mineOthers (asked first). Every role that opens /settings/me (teacher included); a
+  kiosk-only account never reaches it (kioskLockGuard). `my-settings.page.ts` imports LabelFor (axe «label»).
+- **A user's «الأجهزة»** (`devices/user-devices.dialog.ts`, lazy): Settings → المستخدمون → the row's actions «الأجهزة»
+  (`APP_WEB_TID.devices.userOpen(id)`) — DEVICE_PATHS.user / userOne / user (DELETE: every device, asked first; a kiosk
+  tablet asked first). **«ربط جهاز»** (`devices/kiosk-pairing.dialog.ts`) only while the app is available AND the account
+  is kiosk-only (its roles' permissions, `isKioskOnly`): POST kioskPairing → the lean-qr QR of `url` and the code
+  (`formatPairingCode`) with the minutes left, shown once; the user's devices read every 3 s until a new kiosk device
+  appears («تم ربط الجهاز»); «إلغاء» / closing it DELETEs the code; a 409 `pairing_not_kiosk` shows its message.
+- **The console's «التطبيقات»** (`features/admin/settings/apps.section.ts`, key `apps` in `platform-settings.page.ts`):
+  `apps` (all / the list — taking centers off asked first —, push, directory — asked first) and `app_release` (per
+  platform latest / min / soft / storeUrl, notes; every field checked as AppReleaseSettingsSchema: `apps-settings.ts`).
+- **Settings → «تطبيق المحمول»** (`settings/center/mobile-app.section.ts`, extra section `app`, settings:center, visible
+  while `app()`): the poster QR to `https://<primaryHost>/app`, the address, «طباعة الملصق» (`features/app-landing/
+  app-poster.ts`: one A4 page appended for the print only), pairing hint, push.
+- **`/app`, `/app/pair`** (`features/app-landing/**`, `app.routes.ts` `app`, center hosts, public; `...APP_SPA_PATHS` in
+  CENTER_SPA_ROOT_PATHS): `/app` — app ON: the store buttons from `GET MOBILE_PATHS.publicApp.version` (`storeUrl`, store
+  hosts only; A4) else «قريبًا على Google Play وApp Store», «فتح المركز في التطبيق» (`mobileSchemeUrl`), how to add the
+  center; app OFF: «قريبًا», no request. `/app/pair`: the instruction, `#c=` out of the address bar, noindex / no Referer.
+- **i18n:** `settings.devices.*`, `settings.center.{sections,hints}.app`, `settings.center.app.*`;
+  `platform.settings.{sections,hints}.apps`, `platform.settings.apps.*`; the new scope **`app-landing`** (`appLanding.*`;
+  not `app`: the mobile app's own scope is `app`). New glossary terms: «أجهزتي»، «ربط جهاز حضور ذاتي» / «ربط جهاز»،
+  «تطبيق المحمول»، «ملصق التطبيق»، «التطبيقات» (console)، «اقتراح التحديث تحت»، «فتح المركز في التطبيق».
+- **Hunks outside W's files:** `features/settings/center/users.section.ts` (the «الأجهزة» menu item and its lazy open);
+  `packages/shared/test/mobile.spec.ts` (`/app` is now in CENTER_SPA_ROOT_PATHS; the App Links files still A4's).
+- **e2e** `devices.spec.ts`, `kiosk-pairing.spec.ts`, `admin-apps.spec.ts` (+ `helpers/app-web.ts`): part A against a
+  stand-in of the device routes, part B against A1 (live); `/app`'s store call answered by a stand-in until A4 is merged.
