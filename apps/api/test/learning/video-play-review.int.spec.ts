@@ -4,6 +4,9 @@
  *   #3  restarting playback cannot exhaust the API's memory: starts per STUDENT (not per address) → 429
  *       learn_play_starts; ONE parsed manifest per (center, media, attempt); an ended session drops its manifest and
  *       buffers once mirrored; the session map's ceiling (oldest ended first, 503 learn_play_busy when all are live);
+ *   #4  «عدد مرات المشاهدة» counted on the server: Σ_sessions max(play seconds, the seconds of the key groups served);
+ *       the session's budget at start; past it `stop: 'limit'` and 423 on keys — the unmodified client rewatching, and
+ *       a client that always beats `playing: false`; the resume credit; the learner page's number;
  */
 import { addCourse, addRule, addStudent, codeIdentity, enroll, openLearningWorld, platformDb, sql, type Center, type CourseSeed } from './access-world.js';
 import { randomBytes } from 'node:crypto';
@@ -64,6 +67,21 @@ const start = (tok = token, lesson = lessonId, o: { ip?: string; student?: numbe
 const beat = (sid: string, b: Partial<{ pos: number; playing: boolean; level: string | null; bytes: number }> = {}, tok = token) =>
   w.call<{ ok?: true; stop?: string; code?: string }>('POST', LEARN_PATHS.playBeat(sid), { token: tok, body: { pos: 0, playing: true, level: '720p', bytes: 0, buffered: 10, visible: true, fullscreen: false, events: {}, ...b } });
 const keyPath = (sid: string, g: number) => `${LEARN_PATHS.playKey(sid, g)}?t=${ticketFor(sid, 'k', g)}`;
+const endPlay = (sid: string, pos: number, tok = token) => w.call('POST', LEARN_PATHS.playEnd(sid), { token: tok, body: { pos } });
+/** The learner page's «عدد مرات المشاهدة». */
+const viewsShown = async (lesson: number): Promise<{ maxViews: number | null; viewsUsed: number }> =>
+  ((await w.call<{ video: { maxViews: number | null; viewsUsed: number } }>('GET', S().lesson(lesson), { token })).body).video;
+/** Fetch key group `g` with the session's position moved to it (as a seek beat would), the per-minute rule satisfied. */
+async function keyAt(sid: string, g: number): Promise<{ status: number; code?: string }> {
+  const s = store().get(sid);
+  if (s && s.endedAt === null) {
+    s.pos = g * 60;
+    s.newGroupTimes = s.newGroupTimes.map((t) => t - 61_000);
+    s.startedAt = Math.min(s.startedAt, Date.now() - 30 * 60_000);
+    s.hits = { beat: [], key: [], playlist: [] };
+  }
+  return fetchKey(keyPath(sid, g));
+}
 
 /** A key request: its status and error code. */
 async function fetchKey(path: string): Promise<{ status: number; bytes: Buffer; code?: string }> {
@@ -206,5 +224,103 @@ describe.skipIf(!w.up)('#3 — restarting playback stays bounded in memory and r
     expect([...manifests][0]!.renditions[0]!.durations).toHaveLength(600);
     expect(store().all().filter((s) => s.mediaId === hour.id && s.endedAt !== null).every((s) => s.manifest === ENDED_MANIFEST)).toBe(true);
     expect(ids).toHaveLength(10);
+  });
+});
+
+describe.skipIf(!w.up)('#4 — «عدد مرات المشاهدة» on the server', () => {
+  it('the unmodified client rewatching with its cached key: limit 1, 100 s used → the session stops when its PLAY reaches the 85 s left (keys 423, a new start 423)', async () => {
+    const l = await videoLesson(w.c1, mediaId, { maxViews: 1 }); // 185 s
+    // an earlier session played 100 s
+    await w.c1.db.execute(sql`insert into lrn_play_sessions (id, student_id, identity_id, lesson_id, media_id, client, started_at, ended_at, end_reason, flags)
+      values (gen_random_uuid(), ${studentId}, ${identityId}, ${l}, ${mediaId}, 'mse', now() - interval '1 day', now() - interval '1 day', 'ended', '{"play_sec": 100}'::jsonb)`);
+    expect(await viewsShown(l)).toMatchObject({ maxViews: 1, viewsUsed: 0.54 });
+    const p = (await start(token, l)).body;
+    expect(store().get(p.sessionId)!.viewLimit).toEqual({ maxViews: 1, maxSec: 185, prior: 100 });
+    expect((await keyAt(p.sessionId, 0)).status).toBe(200); // 60 s unlocked: 160 < 185
+    expect((await beat(p.sessionId, { pos: 0, playing: true })).body).toEqual({ ok: true });
+    const s = store().get(p.sessionId)!;
+    s.lastBeat -= 30_000;
+    expect((await beat(p.sessionId, { pos: 30, playing: true })).body).toEqual({ ok: true }); // 30 s played: max(30, 60) → 160
+    // the same minute again and again (a rewatch with the key hls.js keeps): no new key — the PLAY seconds end it
+    s.hits.beat = [];
+    s.lastBeat -= 60_000;
+    expect((await beat(p.sessionId, { pos: 10, playing: true })).body).toEqual({ stop: 'limit' }); // 90 s played → 190 ≥ 185
+    expect(await keyAt(p.sessionId, 1)).toMatchObject({ status: 423, code: 'learn_views_used' });
+    expect((await beat(p.sessionId, { pos: 11 })).body).toEqual({ stop: 'limit' });
+    expect((await q(sql`select end_reason, flags from lrn_play_sessions where id = ${p.sessionId}`))[0]).toMatchObject({ end_reason: 'limit', flags: { views: 1, play_sec: 90, view_sec: 60 } });
+    expect(await start(token, l)).toMatchObject({ status: 423, body: { code: 'learn_views_used', details: { maxViews: 1 } } });
+    // the learner page: 100 + max(90 played, 60 unlocked) = 190 s of 185
+    expect(await viewsShown(l)).toMatchObject({ maxViews: 1, viewsUsed: 1.02 });
+    // before this fix the start was the only check: the session played on for its 6 hours
+  });
+
+  it('… and when the keys say more than the beats: limit 1, 167 s used → the first group (60 s) leaves nothing; the next beat stops', async () => {
+    const l = await videoLesson(w.c1, mediaId, { maxViews: 1 });
+    await w.c1.db.execute(sql`insert into lrn_play_sessions (id, student_id, identity_id, lesson_id, media_id, client, started_at, ended_at, end_reason, flags)
+      values (gen_random_uuid(), ${studentId}, ${identityId}, ${l}, ${mediaId}, 'mse', now() - interval '1 day', now() - interval '1 day', 'ended', '{"play_sec": 167}'::jsonb)`);
+    const p = (await start(token, l)).body;
+    expect((await keyAt(p.sessionId, 0)).status).toBe(200);
+    expect((await beat(p.sessionId, { pos: 1, playing: true })).body).toEqual({ stop: 'limit' });
+  });
+
+  it('a client that always beats `playing: false`: the views come from the keys — limit 2 of a 185-s lesson ends during the third pass', async () => {
+    const l = await videoLesson(w.c1, mediaId, { maxViews: 2 });
+    const pass = async (): Promise<{ sid: string; served: number[]; refused: string | null }> => {
+      const r = await start(token, l);
+      if (r.status !== 200) return { sid: '', served: [], refused: r.body.code ?? String(r.status) };
+      const sid = r.body.sessionId;
+      const served: number[] = [];
+      let refused: string | null = null;
+      for (const g of [0, 1, 2, 3]) {
+        expect((await beat(sid, { pos: g * 60, playing: false })).body).toMatchObject({});
+        const k = await keyAt(sid, g);
+        if (k.status !== 200) {
+          refused = k.code ?? String(k.status);
+          break;
+        }
+        served.push(g);
+      }
+      await endPlay(sid, 185);
+      return { sid, served, refused };
+    };
+    const one = await pass();
+    expect(one).toMatchObject({ served: [0, 1, 2, 3], refused: null });
+    expect((await q<{ flags: Record<string, number> }>(sql`select flags from lrn_play_sessions where id = ${one.sid}`))[0]!.flags).toMatchObject({ play_sec: 0, view_sec: 185 });
+    expect((await viewsShown(l)).viewsUsed).toBe(1);
+    const two = await pass(); // a rewatch from the start: nothing credited (the last one ended at group 3)
+    expect(two).toMatchObject({ served: [0, 1, 2, 3], refused: null });
+    expect((await viewsShown(l)).viewsUsed).toBe(2);
+    const three = await pass();
+    expect(three).toMatchObject({ served: [], refused: 'learn_views_used' }); // 2 views used: no third start
+    // before this fix: play seconds 0 forever → 0 views, any number of passes
+  });
+
+  it('the budget ends a session on the keys alone (no beat needed): limit 1 — once the groups served reach it, the next new group is 423', async () => {
+    const l = await videoLesson(w.c1, mediaId, { maxViews: 1 });
+    const p = (await start(token, l)).body;
+    for (const g of [0, 1]) expect((await keyAt(p.sessionId, g)).status).toBe(200);
+    await endPlay(p.sessionId, 100);
+    const q2 = (await start(token, l)).body; // 120 s of 185 used
+    expect(store().get(q2.sessionId)!.viewLimit!.prior).toBe(120);
+    expect((await keyAt(q2.sessionId, 2)).status).toBe(200); // 120 + 60 = 180 < 185
+    expect((await keyAt(q2.sessionId, 3)).status).toBe(200); // 180 < 185: served → 185, used up
+    expect(await keyAt(q2.sessionId, 0)).toMatchObject({ status: 423, code: 'learn_views_used' }); // a seek back for more
+    expect((await beat(q2.sessionId)).body).toEqual({ stop: 'limit' });
+  });
+
+  it('the resume credit: the next session\'s first two groups at the last position are not counted twice; elsewhere they are', async () => {
+    const hour = await seedVideo(w.c1, 3600);
+    const l = await videoLesson(w.c1, hour.id, { maxViews: 3 });
+    const a = (await start(token, l)).body;
+    for (const g of [0, 1, 2, 3, 4, 5]) expect((await keyAt(a.sessionId, g)).status).toBe(200); // watched to 4:50, group 5 the look-ahead
+    await endPlay(a.sessionId, 290);
+    expect((await q<{ flags: Record<string, number> }>(sql`select flags from lrn_play_sessions where id = ${a.sessionId}`))[0]!.flags.view_sec).toBe(360);
+    const b = (await start(token, l)).body; // resumes at 4:50: groups 4 and 5 again, then 6
+    for (const g of [4, 5, 6]) expect((await keyAt(b.sessionId, g)).status).toBe(200);
+    expect(store().get(b.sessionId)!.viewSec).toBe(60);
+    await endPlay(b.sessionId, 400);
+    const c = (await start(token, l)).body; // jumps back to the start: counted in full
+    for (const g of [0, 1]) expect((await keyAt(c.sessionId, g)).status).toBe(200);
+    expect(store().get(c.sessionId)!.viewSec).toBe(120);
   });
 });

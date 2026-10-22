@@ -7657,6 +7657,14 @@ What the Phase 9b security review's playback / worker findings changed on the wi
   256), drops an ended session's manifest and request buffers once its end is mirrored, and caps the session map at
   10,000 entries (the oldest ended first); a start that finds every entry live answers **503 `learn_play_busy`** (an
   API-only code like `learn_native_off`: the player shows the API's sentence).
+- **#4 — «عدد مرات المشاهدة» counted on the server** (`learning/video/views.ts`): views = Σ over the student's sessions
+  of the lesson of max(`flags.play_sec`, `flags.view_sec`) ÷ the duration, where `view_sec` (new key in the session
+  row's `flags`, mirrored like `play_sec`) = the seconds of the distinct key groups the session was served, less a
+  resume credit (a session's first two groups, when the previous session of the lesson had them at its last position).
+  Rows mirrored before have no `view_sec` and count their `play_sec`, as before. The start gives the session the rest
+  of `max_views × duration` as its budget; once used up the session ends `limit` (flag `views`): beats answer
+  `{stop: 'limit'}`, keys **423 `learn_views_used`** (the player's existing `limit` stop and message), a new start 423.
+  `LearnLessonView.video.viewsUsed` is the same number.
 
 ### Production readiness checklist (the lead; with the owner where marked)
 Everything runs with `scripts/deploy.sh` / `deploy-caddy.sh` only, a backup before each step, nothing built on the VPS,

@@ -6,7 +6,8 @@
  *        learn_play_starts; security review #3 — per student, never per address), and room in the session map (503
  *        learn_play_busy only when every entry is live);
  *     1. study access and the lesson's gates (gatedLesson: 404 / 403 / 423), a `video` lesson, protected video on for the
- *        center (409 learn_video_off), «عدد مرات المشاهدة» left (423 learn_views_used);
+ *        center (409 learn_video_off), «عدد مرات المشاهدة» left (423 learn_views_used; views.ts: the larger of the seconds
+ *        played and the seconds of key groups served) — the rest becomes the session's budget (security review #4);
  *     2. the media `ready` (409 learn_media_not_ready);
  *     3. app-only (409 learn_app_only: an app token of this center on a live Android / iOS device at ≥
  *        LEARN_APP_MIN_VERSION — unset everywhere, so app-only is refused everywhere as shipped);
@@ -27,6 +28,9 @@
  *   session stops), the daily budget (900 distinct groups per student per Cairo day → `key_budget`, 429, the session
  *   stops); ≥ 90 % of the groups faster than 0.6 × real time records `rip_suspect` (a flag only). Then 16 bytes from the
  *   opened-key LRU. Staff previews follow the same window and rate (no budget, no device, one per member).
+ * VIEWS (security review #4): a session with a view budget ends (`limit`; beats answer {stop: 'limit'}, keys 423
+ *   learn_views_used) once max(its play seconds, the seconds of the key groups it was served) + what the student's
+ *   other sessions of the lesson used reaches max_views × the duration; no new key group is served past it.
  * BEATS (≤ 6 a minute): position, playing, level, bytes (the egress estimate: min(reported, groups × 60 s × the highest
  *   bitrate served)), visibility; watched ranges go to the progress buffer (A4's, coalesced: no DB write per beat);
  *   `events.tamper` stops the session (`tamper` event), devtools / capture / screenshot are recorded. An ended session
@@ -66,7 +70,7 @@ import { recordSecurityEvent } from './security-events.js';
 import { all, exec, first } from './sql-util.js';
 import { playTicket } from './tickets.js';
 import { videoStore } from './video-store.js';
-import { videoViewsUsed } from './views.js';
+import { groupSeconds, mirroredViewSeconds, sessionViewSec, VIEW_RESUME_CREDIT_GROUPS, viewsOf } from './views.js';
 import { addUsage } from './worker.service.js';
 
 export const LEARNER_PLAY_BASE = '/api/portal/learn/play';
@@ -76,7 +80,14 @@ export const STAFF_PLAY_BASE = '/api/learning/play';
 export function endedError(s: PlaySession): HttpException {
   if (s.endReason === 'taken_over') return learnError('learn_play_taken_over');
   if (s.endReason === 'revoked') return learnError('learn_play_revoked');
+  if (s.endReason === 'limit' && s.flags['views']) return learnError('learn_views_used', s.viewLimit ? { maxViews: s.viewLimit.maxViews } : undefined);
   return learnError('learn_play_expired');
+}
+
+/** Has the session used up its view budget (security review #4)? */
+export function viewsSpent(s: Pick<PlaySession, 'viewLimit' | 'playSec' | 'viewSec'>): boolean {
+  const l = s.viewLimit;
+  return !!l && l.prior + sessionViewSec(s) >= l.maxSec;
 }
 
 /** The beat's stop of an ended session. */
@@ -180,9 +191,11 @@ export class PlayService {
       const m = await loadReadyVideo(tx, tenant.dbName, this.sessions, lesson.mediaId);
       const durationSec = Math.max(1, Math.round((m.durationMs ?? 0) / 1000));
       if (!extra?.durationSec) await exec(tx, sql`update lrn_lessons set duration_sec = ${durationSec} where id = ${lessonId} and duration_sec is null`);
+      let viewLimit: PlaySession['viewLimit'] = null;
       if (extra?.maxViews) {
-        const used = await this.viewsUsed(tx, studentId, lessonId, durationSec);
-        if (used >= extra.maxViews) throw learnError('learn_views_used', { maxViews: extra.maxViews });
+        const prior = await this.viewSeconds(tx, studentId, lessonId);
+        if (viewsOf(prior, durationSec) >= extra.maxViews) throw learnError('learn_views_used', { maxViews: extra.maxViews });
+        viewLimit = { maxViews: extra.maxViews, maxSec: extra.maxViews * durationSec, prior };
       }
       // the client: the web says mse | native; an app token's device decides app_android / app_ios
       const app = c.device?.kind === 'portal' ? await first<{ platform: string; appVersion: string }>(tx, sql`select platform, app_version as "appVersion" from portal_devices
@@ -218,6 +231,8 @@ export class PlayService {
         tenant, studentId, staffUserId: null, identityId: p.identityId, familyId: p.familyId, deviceId, lessonId, courseId: lesson.courseId,
         media: m, durationSec, client: cl, levelsCap,
       }, now);
+      s.viewLimit = viewLimit;
+      s.credit = this.sessions.prevGroupsOf(tenant.id, studentId, lessonId);
       await this.sessions.add(tx, s, deviceIpHash(c.ip, new Date(now)), uaHash(req.header('user-agent')));
       await logPortalAccess(tx, p.identityId, studentId, 'learn');
       const progress = await first<{ pos: number }>(tx, sql`select position_sec as pos from lrn_progress where student_id = ${studentId} and lesson_id = ${lessonId}`);
@@ -264,7 +279,7 @@ export class PlayService {
       durationSec: o.durationSec, client: o.client, ...(o.levelsCap ? { levelsCap: o.levelsCap } : {}), wmCode: newWmCode(randomBytes),
       startedAt: now, lastBeat: now, pos: 0, playing: false, endedAt: null, endReason: null,
       groups: new Set(), groupsGone: 0, newGroupTimes: [], breaks: [], hits: { beat: [], key: [], playlist: [] },
-      bytes: 0, maxBandwidth: 0, playSec: 0, accounted: { egress: 0, play: 0 }, flags: {}, ripFlagged: false, dirty: false,
+      bytes: 0, maxBandwidth: 0, playSec: 0, viewSec: 0, viewLimit: null, credit: null, accounted: { egress: 0, play: 0, view: 0 }, flags: {}, ripFlagged: false, dirty: false,
     };
   }
 
@@ -277,11 +292,24 @@ export class PlayService {
     };
   }
 
-  /** «عدد مرات المشاهدة» used (views.ts) + what live sessions played since their last mirror. */
+  /** «عدد مرات المشاهدة»'s used seconds (views.ts): the mirror + what live sessions used since their last mirror. */
+  async viewSeconds(conn: TenantConn, studentId: number, lessonId: number): Promise<number> {
+    let used = await mirroredViewSeconds(conn, studentId, lessonId);
+    for (const s of this.sessions.liveOf(currentTenant().id, studentId)) {
+      if (s.lessonId === lessonId) used += Math.max(0, sessionViewSec(s) - Math.max(s.accounted.play, s.accounted.view));
+    }
+    return used;
+  }
+
+  /** «عدد مرات المشاهدة» used (views.ts) + what live sessions did since their last mirror. */
   async viewsUsed(conn: TenantConn, studentId: number, lessonId: number, durationSec: number): Promise<number> {
-    const live = this.sessions.liveOf(currentTenant().id, studentId).filter((s) => s.lessonId === lessonId)
-      .reduce((t, s) => t + Math.max(0, s.playSec - s.accounted.play), 0);
-    return videoViewsUsed(conn, studentId, lessonId, durationSec, live);
+    return viewsOf(await this.viewSeconds(conn, studentId, lessonId), durationSec);
+  }
+
+  /** The view budget used up: the session ends (`limit`, flagged `views`) — its beats stop, its keys answer 423. */
+  private async endForViews(conn: TenantConn, s: PlaySession, now: number): Promise<void> {
+    s.flags['views'] = 1;
+    await this.sessions.end(s, 'limit', conn, now);
   }
 
   /** The bandwidth policy (§6.4): undefined, or the 480p cap; 429 past the refusal threshold. Staff told once per stage a month. */
@@ -365,6 +393,10 @@ export class PlayService {
       }
       throw keyWindowError();
     }
+    if (isNew && viewsSpent(s)) {
+      await this.endForViews(conn, s, now);
+      throw endedError(s);
+    }
     if (isNew && s.studentId !== null) {
       const b = await this.sessions.budgetOf(conn, s.tenant.id, s.studentId);
       const k = `${s.mediaId}:${g}`;
@@ -381,6 +413,9 @@ export class PlayService {
       s.groups.add(g);
       s.newGroupTimes.push(now);
       s.dirty = true;
+      // the views from the keys (views.ts): the group's seconds — unless it is one of the session's first two groups and
+      // the student's previous session of the lesson had it at its last position (the resume point, the look-ahead)
+      if (!(s.credit && s.groups.size <= VIEW_RESUME_CREDIT_GROUPS && s.credit.has(g))) s.viewSec += groupSeconds(g, s.durationSec);
       const elapsed = (now - s.startedAt) / 1000;
       if (!s.ripFlagged && groupCount(s) >= Math.ceil(P.ripShare * s.keyGroups) && elapsed < P.ripSpeed * groupCount(s) * P.keyGroupSec) {
         s.ripFlagged = true;
@@ -400,6 +435,11 @@ export class PlayService {
     const elapsedMs = Math.max(0, now - s.lastBeat);
     const pos = Math.min(Math.max(0, b.pos), s.durationSec);
     if (s.playing && b.playing) s.playSec += Math.min(elapsedMs, 2 * P.heartbeatSec * 1000) / 1000;
+    if (viewsSpent(s)) {
+      s.lastBeat = now;
+      await this.endForViews(conn, s, now);
+      return { stop: 'limit' };
+    }
     const maxBw = Math.max(0, ...s.manifest.renditions.map((r) => r.bandwidth));
     s.bytes += Math.min(Math.max(0, b.bytes), Math.ceil(((elapsedMs / 1000) * 2 * maxBw) / 8) + 10_000_000);
     if (b.level) s.maxBandwidth = Math.max(s.maxBandwidth, PlaySessions.bandwidthOf(s, b.level));
@@ -431,6 +471,7 @@ export class PlayService {
 
   async end(conn: TenantConn, s: PlaySession, pos: number, now = Date.now()): Promise<void> {
     if (s.endedAt !== null) return;
+    s.pos = Math.min(Math.max(0, pos), s.durationSec);
     if (s.studentId !== null && s.lessonId !== null && s.courseId !== null) {
       progressBuffer.add(s.tenant.dbName, s.studentId, s.lessonId, s.courseId, { position: Math.floor(Math.min(Math.max(0, pos), s.durationSec)), watched: [], completed: false });
     }
