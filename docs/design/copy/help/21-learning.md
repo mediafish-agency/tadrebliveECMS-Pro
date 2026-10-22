@@ -26,7 +26,7 @@ excerpt_en: Courses, lessons and online quizzes in your center’s portal: turni
 ### 3. أنشئ مقررًا وأضف دروسه
 
 المقرر وحدات، وكل وحدة دروس من خمسة أنواع:
-- **درس نصي:** فقرات وعناوين وجداول وصور، ومعادلات رياضية وفيزيائية ورموز كيميائية.
+- **درس نصي:** فقرات وعناوين وجداول وصور، ومعادلات رياضية وفيزيائية ورموز كيميائية، وإطارات ملاحظة ورسوم توضيحية وصيغ بنائية (انظر [أدوات كتابة الدروس](/help/portal/lesson-content-tools)).
 - **ملف PDF** يفتحه الطالب من الدرس.
 - **فيديو YouTube** برابطه.
 - **فيديو من منصة أخرى:** الصق رابط الفيديو أو كود التضمين من Vimeo أو Google Drive أو Facebook أو أي منصة أخرى، فيظهر اسم المنصة ومعاينة للفيديو.
@@ -34,7 +34,7 @@ excerpt_en: Courses, lessons and online quizzes in your center’s portal: turni
 
 يمكنك جعل درس نصي، أو درس فيديو من YouTube أو من منصة أخرى، معاينة مجانية تظهر لمن لم يُتح له المقرر بعد. وعندما يكتمل المقرر انشره، فيظهر لطلابه.
 
-لا يُحمَّل مشغّل YouTube أو المنصة الأخرى عند الطالب إلا بعد ضغطه على زر التشغيل، ويظهر له اسم المنصة قبل الضغط. وقبل نشر أول درس من منصة غير YouTube يقبل مالك المركز النسخة المحدّثة من «إشعار معالجة بيانات التعلّم».
+لا يُحمَّل مشغّل YouTube أو المنصة الأخرى عند الطالب إلا بعد ضغطه على زر التشغيل، ويظهر له اسم المنصة قبل الضغط. وفي درس من منصة أخرى يبقى عنوان الموقع الذي يُعرض منه الفيديو ظاهرًا تحت الإطار بعد الضغط، وإذا لم يكن الموقع من المنصات المعروفة يظهر معه تنبيه ألا يكتب الطالب فيه رقم المحمول أو أي كلمة مرور. وقبل نشر أول درس من منصة غير YouTube يقبل مالك المركز النسخة المحدّثة من «إشعار معالجة بيانات التعلّم».
 
 ### 4. حدّد من يدرس كل مقرر
 
@@ -42,7 +42,7 @@ excerpt_en: Courses, lessons and online quizzes in your center’s portal: turni
 
 ### 5. أعدّ الاختبارات الإلكترونية
 
-اكتب أسئلتك في بنك الأسئلة: «اختيار من متعدد (إجابة واحدة)»، و«اختيار من متعدد (أكثر من إجابة)»، و«صواب أو خطأ». ثم أنشئ الاختبار من أسئلة تختارها أو تُسحب عشوائيًا من البنك، وحدد مدته ومواعيده وما يراه الطالب بعد التسليم. يُصحَّح الاختبار تلقائيًا، ويمكن ربطه باختبار في «الاختبارات» فتنتقل درجاته إليه.
+اكتب أسئلتك في بنك الأسئلة بتسعة أنواع، منها «اختيار من متعدد (إجابة واحدة)» و«صواب أو خطأ» و«إجابة رقمية» و«سؤال مقالي». ثم أنشئ الاختبار من أسئلة تختارها أو تُسحب عشوائيًا من البنك، وحدد مدته ومواعيده وما يراه الطالب بعد التسليم. يُصحَّح الاختبار تلقائيًا عدا الأسئلة المقالية التي يصححها المدرس، ويمكن ربطه باختبار في «الاختبارات» فتنتقل درجاته إليه. أنواع الأسئلة وتصحيحها في مقال [الاختبارات الإلكترونية: أنواع الأسئلة والتصحيح](/help/portal/quiz-questions-and-grading).
 
 ### 6. سلّم الطلاب أرقامهم السرية
 
@@ -76,7 +76,7 @@ At their first entry into “Learning”, every student or guardian reads the �
 ### 3. Create a course and add its lessons
 
 A course is made of units, and each unit of lessons of five kinds:
-- **Text lesson:** paragraphs, headings, tables and pictures, with math, physics and chemistry formulas.
+- **Text lesson:** paragraphs, headings, tables and pictures, with math, physics and chemistry formulas, note boxes, diagrams and structural formulas (see [Lesson tools](/help/portal/lesson-content-tools)).
 - **PDF file**, which the student opens from the lesson.
 - **YouTube video**, by its link.
 - **Video from another platform:** paste the video’s link or its embed code from Vimeo, Google Drive, Facebook or any other platform; the platform’s name and a preview of the video appear.
@@ -84,7 +84,7 @@ A course is made of units, and each unit of lessons of five kinds:
 
 You can make a text lesson, or a video lesson from YouTube or another platform, a free preview, shown to those who cannot open the course yet. When the course is ready, publish it, and its students see it.
 
-The player of YouTube or of the other platform loads for the student only once they press play, and the platform’s name is shown before. Before the first lesson from a platform other than YouTube is published, the center’s owner accepts the updated “Learning data processing notice”.
+The player of YouTube or of the other platform loads for the student only once they press play, and the platform’s name is shown before. In a lesson from another platform, the address of the site the video comes from stays visible under the frame after the press; if the site is not one of the known platforms, a warning shows with it not to type a phone number or any password into it. Before the first lesson from a platform other than YouTube is published, the center’s owner accepts the updated “Learning data processing notice”.
 
 ### 4. Choose who studies each course
 
@@ -92,7 +92,7 @@ You open a course with one or more rules: “All the center’s students”, “
 
 ### 5. Prepare the online quizzes
 
-Write your questions in the question bank: “Multiple choice (one answer)”, “Multiple choice (several answers)” and “True or false”. Then build the quiz from questions you pick or that are drawn at random from the bank, and set its duration, its dates and what the student sees after submitting. The quiz is graded automatically, and it can be linked to an exam in “Exams” so that its marks go there.
+Write your questions in the question bank, in nine types, among them “Multiple choice (one answer)”, “True or false”, “Numeric answer” and “Essay”. Then build the quiz from questions you pick or that are drawn at random from the bank, and set its duration, its dates and what the student sees after submitting. The quiz is graded automatically, except essays, which the teacher grades, and it can be linked to an exam in “Exams” so that its marks go there. The question types and their grading are in [Online quizzes: question types and grading](/help/portal/quiz-questions-and-grading).
 
 ### 6. Hand the students their PINs
 
