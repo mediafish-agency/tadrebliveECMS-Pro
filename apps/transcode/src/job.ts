@@ -64,7 +64,8 @@ export class JobRun {
   private waiters: (() => void)[] = [];
   private aborted: JobAbort | null = null;
   private finished = false;
-  private wake: (() => void) | null = null;
+  /** the pending sleeps (the heartbeat's, a retry's): an abort or the end wakes them all */
+  private wakers = new Set<() => void>();
   private srcUrl: string;
   private srcUrlAt = Date.now();
   private keys: Buffer[] = [];
@@ -112,7 +113,7 @@ export class JobRun {
     this.aborted = a;
     this.child?.kill();
     for (const w of this.waiters.splice(0)) w();
-    this.wake?.();
+    this.wakeAll();
   }
 
   /** Time spent running, pauses excluded. */
@@ -135,17 +136,20 @@ export class JobRun {
   }
 
   private sleep(ms: number): Promise<void> {
+    if (this.finished || this.aborted) return Promise.resolve();
     return new Promise((ok) => {
-      const t = setTimeout(() => {
-        this.wake = null;
-        ok();
-      }, ms);
-      this.wake = () => {
+      const wake = (): void => {
         clearTimeout(t);
-        this.wake = null;
+        this.wakers.delete(wake);
         ok();
       };
+      const t = setTimeout(wake, ms);
+      this.wakers.add(wake);
     });
+  }
+
+  private wakeAll(): void {
+    for (const w of [...this.wakers]) w();
   }
 
   /** A job call: an unreachable API is retried (5 s → 5 min) while the job pauses; the rest throws. */
@@ -210,13 +214,14 @@ export class JobRun {
     }
   }
 
+  /** POST fail, retried ~75 s while the API is unreachable (then the lease's expiry requeues the job anyway). */
   private async report(f: FailReport): Promise<void> {
-    for (let n = 0; n < 8; n++) {
+    for (let n = 0; n < 5; n++) {
       try {
         await this.d.api.call('POST', PATHS.fail(this.id), { leaseToken: this.job.leaseToken, code: f.code, retryable: f.retryable, detail: failDetail(f.detail, this.d.env.workDir) });
         return;
       } catch (e) {
-        if (!(e instanceof ApiDown)) return; // lease lost, refused: the API decides (the lease expiry requeues)
+        if (!(e instanceof ApiDown) || n === 4) return; // lease lost, refused: the API decides (the lease expiry requeues)
         await new Promise((ok) => setTimeout(ok, apiBackoffMs(n)));
       }
     }
@@ -235,8 +240,15 @@ export class JobRun {
     }
   }
 
-  /** Runs the job to its end; never throws. */
+  /** Runs the job to its end; never throws. The work directory is gone before a failure is reported. */
   async run(): Promise<JobOutcome> {
+    let report: FailReport | null = null;
+    const outcome = await this.attempt((f) => (report = f));
+    if (report) await this.report(report);
+    return outcome;
+  }
+
+  private async attempt(toReport: (f: FailReport) => void): Promise<JobOutcome> {
     const log = this.d.log;
     const hb = this.heartbeats();
     log('info', 'job started', { job: this.id, attempt: this.job.attempt, bytes: this.job.src.bytes, plan: this.job.ladderPlan.join(',') });
@@ -317,7 +329,7 @@ export class JobRun {
       if (a) {
         if (a.report) {
           log('warn', 'job failed', { job: this.id, code: a.report.code, retryable: a.report.retryable, detail: failDetail(a.report.detail, this.dir) });
-          await this.report(a.report);
+          toReport(a.report);
           return 'failed';
         }
         log('info', 'job dropped', { job: this.id, why: a.message });
@@ -334,11 +346,11 @@ export class JobRun {
       }
       const why = e instanceof Error ? e.message : String(e);
       log('error', 'job error', { job: this.id, stage: this.stage, err: failDetail(why, this.dir) });
-      await this.report({ code: this.stage === 'upload' || this.stage === 'complete' ? 'upload' : this.stage === 'keys' ? 'key_store' : 'encode', retryable: true, detail: why });
+      toReport({ code: this.stage === 'upload' || this.stage === 'complete' ? 'upload' : this.stage === 'keys' ? 'key_store' : 'encode', retryable: true, detail: why });
       return 'failed';
     } finally {
       this.finished = true;
-      this.wake?.();
+      this.wakeAll();
       this.child?.kill();
       for (const k of this.keys) k.fill(0);
       this.keys = [];
