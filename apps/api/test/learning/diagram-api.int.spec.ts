@@ -201,9 +201,12 @@ describe.skipIf(!world.up)('L-D diagrams and molecules', () => {
     // a choice: a diagram and a molecule, never a callout
     expect((await check({ ...good, content: good.content.slice(1) }, 'choice')).body).toEqual({ ok: true, issues: [] });
     expect((await check({ ...good, content: [good.content[0]] }, 'choice')).body).toMatchObject({ ok: false, issues: [{ code: 'schema' }] });
-    // a callout inside a callout, and a cloze blank outside quiz2's surface: the schema refuses them
+    // a callout inside a callout, and a cloze blank outside a stem: the schema refuses them (p9b-int: since quiz2's merge a
+    // stem takes a blank — LRN_DOC_NODES_ON is quiz2's blank + depth's nodes; the question service keeps it to a cloze)
+    const blankDoc = { type: 'doc', schemaVersion: 1, content: [{ type: 'paragraph', content: [{ type: 'blank', attrs: { id: 'b1' } }] }] };
     expect((await check({ type: 'doc', schemaVersion: 1, content: [{ type: 'callout', attrs: { tone: 'note' }, content: [good.content[0]] }] })).body).toMatchObject({ ok: false });
-    expect((await check({ type: 'doc', schemaVersion: 1, content: [{ type: 'paragraph', content: [{ type: 'blank', attrs: { id: 'b1' } }] }] }, 'stem')).body).toMatchObject({ ok: false, issues: [{ code: 'schema' }] });
+    for (const kind of ['lessonBody', 'choice', 'explanation']) expect((await check(blankDoc, kind)).body, kind).toMatchObject({ ok: false, issues: [{ code: 'schema' }] });
+    expect((await check(blankDoc, 'stem')).body).toEqual({ ok: true, issues: [] });
     // resolution against this center
     const bad = {
       type: 'doc', schemaVersion: 1, content: [
