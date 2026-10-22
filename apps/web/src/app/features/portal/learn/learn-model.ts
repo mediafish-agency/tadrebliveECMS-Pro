@@ -92,29 +92,8 @@ export class WatchRanges {
   }
 }
 
-/** A message from the YouTube player's frame (the widget protocol: JSON text) → its time and state, when it says. */
-export function youtubeInfo(data: unknown): { time?: number; state?: number; duration?: number } | null {
-  let m: unknown = data;
-  if (typeof data === 'string') {
-    try {
-      m = JSON.parse(data);
-    } catch {
-      return null;
-    }
-  }
-  if (!m || typeof m !== 'object') return null;
-  const o = m as { event?: unknown; info?: unknown };
-  if (o.event === 'onStateChange' && typeof o.info === 'number') return { state: o.info };
-  if ((o.event === 'infoDelivery' || o.event === 'initialDelivery') && o.info && typeof o.info === 'object') {
-    const i = o.info as { currentTime?: unknown; playerState?: unknown; duration?: unknown };
-    const out: { time?: number; state?: number; duration?: number } = {};
-    if (typeof i.currentTime === 'number') out.time = i.currentTime;
-    if (typeof i.playerState === 'number') out.state = i.playerState;
-    if (typeof i.duration === 'number') out.duration = i.duration;
-    return out;
-  }
-  return null;
-}
+/** YouTube's widget-protocol messages (the shared facade's parser: shared/learning-content/lrn-embed-model.ts). */
+export { youtubeWidgetInfo as youtubeInfo } from '../../../shared/learning-content/lrn-embed-model';
 
 /** YouTube ids are 11 characters of [A-Za-z0-9_-]: anything else never reaches a frame's address. */
 export const isYoutubeId = (id: string | null | undefined): id is string => !!id && /^[A-Za-z0-9_-]{11}$/.test(id);

@@ -3,10 +3,10 @@ import { RouterLink } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { TuiButton, TuiIcon } from '@taiga-ui/core';
 import { TuiButtonLoading, TuiSkeleton } from '@taiga-ui/kit';
-import { LEARN_PATHS, LEARN_TID, type LearnLessonView, type LrnFileLink } from '@ecms/shared';
+import { LEARN_PATHS, LEARN_TID, youtubeLrnEmbed, type LearnLessonView, type LrnEmbed, type LrnFileLink } from '@ecms/shared';
 import { I18N_PIPES } from '../../../core/i18n/pipes';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
-import { LrnContent } from '../../../shared/learning-content';
+import { LrnContent, LrnEmbedView } from '../../../shared/learning-content';
 import { type PortalMessage } from '@ecms/client/portal/portal-errors';
 import { PortalMessagePipe } from '../ui/portal-message.pipe';
 import { LearnApi } from './learn-api';
@@ -14,7 +14,9 @@ import { learnMessage } from './learn-errors';
 import { LearnLoad } from './learn-load';
 import { LEARN_KIND_ICONS, WatchRanges, isYoutubeId } from './learn-model';
 import { LEARN_STYLES, LearnBack, LearnProblemView, lockText } from './learn-ui';
-import { LearnYoutube } from './learn-youtube';
+
+/** The test ids of a lesson from another platform (web-local: LEARN_TID is step 0's). */
+export const LEARN_EMBED_TID = { frame: 'learn-embed', play: 'learn-embed-play', missing: 'learn-embed-missing' } as const;
 
 /** How often a YouTube lesson's watched ranges are reported (the API coalesces them). */
 const FLUSH_MS = 30_000;
@@ -24,8 +26,12 @@ const LINK_EARLY_MS = 20_000;
 /**
  * OWNER: L-W3. /portal/learn/s/:id/l/:lessonId — one lesson, by its kind:
  *  - text: the body (the content kit: math, chemistry, tables, images) and «تم» when read;
- *  - YouTube: the press-to-load player (learn-youtube.ts); what was watched is reported every 30 s, when leaving (a
- *    keepalive write) and at the end (completed);
+ *  - YouTube: the press-to-load player (the shared facade, shared/learning-content/lrn-embed.ts, listening to the
+ *    widget protocol); what was watched is reported every 30 s, when leaving (a keepalive write) and at the end
+ *    (completed);
+ *  - another platform (Phase 9b, `embed`): the same facade — nothing is asked of the platform before the press, which
+ *    names the platform and the host —, then its frame (sandboxed; embed.ts); «تم» when watched (its player tells us
+ *    nothing);
  *  - PDF: «فتح الملف» (or «تنزيل الملف» when the center allows downloading) opens the 5-minute link as a page of its
  *    own — the SPA never fetches nor frames the file —, and «تم»;
  *  - quiz: the way to the quiz's page; video (P2): not in this release.
@@ -34,7 +40,7 @@ const LINK_EARLY_MS = 20_000;
 @Component({
   selector: 'ecms-learn-lesson',
   imports: [
-    RouterLink, TranslocoDirective, TuiButton, TuiButtonLoading, TuiIcon, TuiSkeleton, LrnContent, LearnBack, LearnProblemView, LearnYoutube,
+    RouterLink, TranslocoDirective, TuiButton, TuiButtonLoading, TuiIcon, TuiSkeleton, LrnContent, LearnBack, LearnProblemView, LrnEmbedView,
     PortalMessagePipe, ...I18N_PIPES,
   ],
   template: `
@@ -70,11 +76,18 @@ const LINK_EARLY_MS = 20_000;
                 </article>
               }
               @case ('youtube') {
-                @if (validYoutube(v.youtubeId)) {
-                  <ecms-learn-youtube [videoId]="v.youtubeId!" [title]="v.title | l" [startAt]="v.progress.positionSec"
-                                      (tick)="watched.tick($event.time, $event.playing)" (ended)="youtubeEnded()" />
+                @if (youtubeEmbed(v); as e) {
+                  <ecms-lrn-embed [embed]="e" [title]="v.title | l" [listen]="true" [startAt]="v.progress.positionSec" [testId]="TID.lesson.youtube"
+                                  [playTestId]="TID.lesson.youtubePlay" (tick)="watched.tick($event.time, $event.playing)" (ended)="youtubeEnded()" />
                 } @else {
                   <p class="note warn"><tui-icon icon="@tui.triangle-alert" />{{ t('portal.learn.youtube.missing') }}</p>
+                }
+              }
+              @case ('embed') {
+                @if (v.embed) {
+                  <ecms-lrn-embed [embed]="v.embed" [title]="v.title | l" [testId]="EMBED_TID.frame" [playTestId]="EMBED_TID.play" />
+                } @else {
+                  <p class="note warn" [attr.data-testid]="EMBED_TID.missing"><tui-icon icon="@tui.triangle-alert" />{{ t('portal.learn.youtube.missing') }}</p>
                 }
               }
               @case ('pdf') {
@@ -115,7 +128,7 @@ const LINK_EARLY_MS = 20_000;
               </section>
             }
 
-            @if (v.kind === 'text' || v.kind === 'pdf') {
+            @if (v.kind === 'text' || v.kind === 'pdf' || v.kind === 'embed') {
               <div class="done-row">
                 @if (completed()) {
                   <p class="note ok" role="status" [attr.data-testid]="TID.lesson.completed"><tui-icon icon="@tui.circle-check" />{{ t('portal.learn.completed') }}</p>
@@ -216,8 +229,12 @@ export class LearnLessonPage {
     });
   }
 
-  protected validYoutube(id: string | null): boolean {
-    return isYoutubeId(id);
+  protected readonly EMBED_TID = LEARN_EMBED_TID;
+
+  /** A YouTube lesson's frame: its stored embed (start, title), else the P1 id's (a malformed id: none). */
+  protected youtubeEmbed(v: LearnLessonView): LrnEmbed | null {
+    if (v.embed?.provider === 'youtube') return v.embed;
+    return isYoutubeId(v.youtubeId) ? youtubeLrnEmbed(v.youtubeId) : null;
   }
 
   protected reload(): void {
