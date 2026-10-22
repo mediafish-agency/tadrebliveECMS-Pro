@@ -105,7 +105,8 @@ describe.skipIf(!cms.up)('cms-sync media step (integration, throw-away platform 
     lines.length = 0;
     return runCmsSync({ db, out: (l) => lines.push(l), mediaDir: fx.dir, ...opts });
   };
-  const plan = (r: CmsSyncOutcome) => Object.fromEntries(r.items.filter((i) => i.action !== 'unchanged').map((i) => [`${i.type}:${i.key}`, i.action]));
+  // Phase 9b (item 7): help/kiosk-tablet is `held` in every plan here (no center in the setting `apps`): cms-sync-held.int.spec.ts
+  const plan = (r: CmsSyncOutcome) => Object.fromEntries(r.items.filter((i) => i.action !== 'unchanged' && i.action !== 'held').map((i) => [`${i.type}:${i.key}`, i.action]));
   const mediaPlan = (r: CmsSyncOutcome) => Object.fromEntries(r.items.filter((i) => i.type === 'media').map((i) => [i.key, `${i.action}${i.media?.id ? `#${i.media.id}` : ''}`]));
   const TABLES = ['cms_media', 'cms_pages', 'cms_page_versions', 'cms_globals', 'cms_posts', 'cms_sync_state', 'site_state'];
   const snapshot = async () => {
