@@ -94,10 +94,10 @@ describe.skipIf(GROUP !== ME)('scripts/deploy-transcode.sh, rehearsed on a temp 
     // systemctl: the unit is a process started from <vps>/current (FAKE/unit = installed)
     script(join(bin, 'systemctl'), `echo "$*" >> "$FAKE/systemctl.log"
 [[ $1 == show ]] && { [ -f "$FAKE/pid" ] && kill -0 "$(cat "$FAKE/pid")" 2>/dev/null && cat "$FAKE/pid" || echo 0; exit 0; }
-[[ $2 == --quiet ]] && set -- "$1" "$3"
+quiet=0; [[ $2 == --quiet ]] && { quiet=1; set -- "$1" "$3"; }
 case $1 in
   cat) [ -f "$FAKE/unit" ] ;;
-  is-active) [ -f "$FAKE/pid" ] && kill -0 "$(cat "$FAKE/pid")" 2>/dev/null && { echo active; exit 0; }; echo inactive; exit 3 ;;
+  is-active) [ -f "$FAKE/pid" ] && kill -0 "$(cat "$FAKE/pid")" 2>/dev/null && { [ $quiet = 1 ] || echo active; exit 0; }; [ $quiet = 1 ] || echo inactive; exit 3 ;;
   restart)
     if [ -f "$FAKE/pid" ]; then p=$(cat "$FAKE/pid"); kill "$p" 2>/dev/null; while kill -0 "$p" 2>/dev/null; do sleep 0.05; done; rm -f "$FAKE/pid"; fi
     cd "$FAKE/srv/current" || exit 1
@@ -128,12 +128,14 @@ esac
   function src(o: { broken?: boolean; tag?: string } = {}): string {
     const s = mkdtempSync(join(dir, 'src-'));
     mkdirSync(join(s, 'dist'));
-    writeFileSync(join(s, 'dist/main.js'), `import { existsSync, writeFileSync, appendFileSync } from 'node:fs';
+    writeFileSync(join(s, 'dist/main.js'), `import { existsSync, readFileSync, writeFileSync, appendFileSync } from 'node:fs';
 if (process.argv[2] === '--version') { console.log('1.0.0'); process.exit(0); }
 ${o.broken ? "console.error('boom'); process.exit(1);" : ''}
 const run = process.env.FAKE_RUN;
 appendFileSync(run + '/../starts.log', '${o.tag ?? 'x'} drain=' + (existsSync(run + '/drain') ? 1 : 0) + '\\n');
-const tick = () => writeFileSync(run + '/state.json', JSON.stringify({ v: 1, pid: process.pid, version: '1.0.0', state: 'idle', job: existsSync(run + '/../busy') ? 7 : null }));
+// FAKE/busy: on job 7 (until the epoch ms it holds, when it holds one)
+const busy = () => { try { const until = Number(readFileSync(run + '/../busy', 'utf8') || Infinity); return Date.now() < until; } catch { return false; } };
+const tick = () => writeFileSync(run + '/state.json', JSON.stringify({ v: 1, pid: process.pid, version: '1.0.0', state: 'idle', job: busy() ? 7 : null }));
 tick();
 setInterval(tick, 100);
 process.on('SIGTERM', () => process.exit(0));
@@ -174,6 +176,17 @@ process.on('SIGTERM', () => process.exit(0));
     expect(r.out).not.toContain('x'.repeat(43)); // the token never
     expect(releases()).toEqual([]);
     expect(current()).toBeNull();
+  });
+
+  it('the build (no --skip-build): apps/transcode compiled and staged — dist/, an ESM package.json, VERSION with the worker\'s version', async () => {
+    const stage = join(dir, 'stage');
+    const r = await deploy(['--dry-run'], { DEPLOY_SRC: stage });
+    expect(r.status, r.out).toBe(0);
+    expect(existsSync(join(stage, 'dist/main.js'))).toBe(true);
+    expect(JSON.parse(readFileSync(join(stage, 'package.json'), 'utf8'))).toMatchObject({ private: true, type: 'module' });
+    expect(readFileSync(join(stage, 'VERSION'), 'utf8')).toMatch(/^\d{14} \S+\nworker=1\.0\.0\n$/);
+    expect(readdirSync(join(stage, 'dist')).filter((f) => f.endsWith('.spec.js'))).toEqual([]);
+    expect(releases()).toEqual([]);
   });
 
   it('pre-flight refusals before anything is uploaded: the env file\'s mode, no ffmpeg, another node', async () => {
@@ -225,9 +238,10 @@ process.on('SIGTERM', () => process.exit(0));
     expect(releases()).toHaveLength(count);
     expect(drained()).toBe(false);
     // the job ends during the wait: the deploy goes on
-    setTimeout(() => rmSync(join(dir, 'busy'), { force: true }), 1200);
+    writeFileSync(join(dir, 'busy'), String(Date.now() + 2500));
     const ok = await deploy(['--skip-build'], { DEPLOY_SRC: src({ tag: 'after' }), IDLE_WAIT: '20' });
     expect(ok.status, ok.out).toBe(0);
+    expect(ok.out).toContain('waiting for job 7 to finish');
     expect(current()).toBe(newest());
     expect(drained()).toBe(false);
   });
