@@ -128,7 +128,7 @@ export const GradingQueueQuerySchema = z.object({ quizId: z.coerce.number().int(
 /** POST LEARNING_PATHS.questionsBulk (LrnQuestionBulkRequest): every question is a full write (checked one by one). */
 export const QuestionBulkSchema = z.strictObject({
   bankId: id,
-  questions: z.array(z.unknown()).min(1).max(500),
+  questions: z.array(z.unknown()).min(1).max(200),
   commit: z.boolean(),
 });
 /** GET LEARNING_PATHS.questionsExport ?bankId&lang */
