@@ -12,11 +12,14 @@
  *  5. the sitemap lists `/learn` and every course, per language;
  *  6. the model's whitelist: whatever else a snapshot's `learn` carries (a learner count, a student, an answer, a media
  *     path of another center, a bad YouTube id, a preview the outline does not hold) never reaches a page;
- *  7. a `learn` the re-read leaves empty fails open, like none.
+ *  7. a `learn` the re-read leaves empty fails open, like none;
+ *  8. Phase 9b: a free preview from another platform — the facade names the platform and the host, nothing is asked of
+ *     the platform before the click, the frame's address / sandbox in data attributes, `frame-src https:` on that page
+ *     only; a non-canonical embed is no preview; a YouTube preview's start.
  */
 import '../core/test-env.js';
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { CenterSitePayload } from '@ecms/shared';
+import { parseLrnEmbed, type CenterSitePayload, type LrnEmbed, type PublicLearnCatalog } from '@ecms/shared';
 import type { WebAssets } from '../../src/site/assets.js';
 import { HtmlCache, PayloadCache } from '../../src/site/cache.js';
 import { createCenterSiteHandler } from '../../src/site/center-handler.js';
@@ -382,5 +385,119 @@ describe('the inquiry form names the course of `?learn=<slug>` (p9-int)', () => 
     }
     setup(demoPayload());
     expect(message((await page('/register?learn=math-sec3-online')).body)).toBe('');
+  });
+});
+
+describe('Phase 9b: a free preview from another platform (the facade; frame-src https: on that page only)', () => {
+  const embed = (input: string): LrnEmbed => {
+    const r = parseLrnEmbed(input);
+    if (!r.ok) throw new Error(`fixture ${input}: ${r.error}`);
+    return r.embed;
+  };
+  const VIMEO = embed('https://vimeo.com/76979871');
+  const TWITCH = embed('https://www.twitch.tv/videos/123456789');
+  const SOUNDCLOUD = embed('https://soundcloud.com/artist/track-name');
+  const TIKTOK = embed('https://www.tiktok.com/@user/video/7212345678901234567');
+  const GENERIC = embed('https://lessons.example.org/player/42?x=1');
+  /** the math course with its YouTube preview at 90 s, and a course of previews from other platforms */
+  function payload(previews: PublicLearnCatalog['courses'][number]['previews'], extra: Partial<PublicLearnCatalog['courses'][number]> = {}): CenterSitePayload {
+    const learn = demoLearn();
+    const math = learn.courses[0]!;
+    math.previews = [math.previews[0]!, { kind: 'youtube', title: { ar: 'شرح المشتقة بالفيديو', en: '' }, youtubeId: YOUTUBE_ID, start: 90 }];
+    learn.courses.push({
+      ...learn.courses[2]!, slug: 'embeds-online', title: { ar: 'دروس من منصات أخرى', en: 'Lessons from other platforms' },
+      outline: [{ title: { ar: 'الوحدة الأولى', en: '' }, lessons: previews.map((pv, i) => ({ title: pv.title, kind: pv.kind === 'embed' ? 'embed' as const : pv.kind, durationSec: 600, preview: i })), more: 0 }],
+      previews, ...extra,
+    });
+    return { ...demoPayload(), learn };
+  }
+  const pv = (title: string, e: LrnEmbed) => ({ kind: 'embed' as const, title: { ar: title, en: '' }, embed: e });
+
+  it('the facade: the platform and its host named, the frame\'s address and sandbox in data attributes; no request to the platform before the click', async () => {
+    setup(payload([pv('شرح من Vimeo', VIMEO), pv('بث مسجّل', TWITCH)]));
+    const r = await page('/learn/embeds-online');
+    expect(r.status).toBe(200);
+    const frame = 'https://player.vimeo.com/video/76979871?dnt=1&amp;autoplay=1';
+    expect(r.body).toContain(`<div class="video lrn-embed"><a class="video-facade no-poster lrn-embed-facade lrn-a-16x9" href="https://player.vimeo.com/video/76979871?dnt=1" data-embed="${frame}" data-embed-sandbox="allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox" rel="noopener noreferrer" target="_blank"><span class="video-play" aria-hidden="true">`);
+    expect(r.body).toContain('<span class="sr-only">تشغيل الفيديو: شرح من Vimeo</span><span class="lrn-embed-from"><strong>Vimeo</strong><span>يُعرض من: <bdi dir="ltr">player.vimeo.com</bdi></span></span></a></div><p class="lrn-note">يُحمَّل الفيديو من Vimeo بعد الضغط فقط.</p>');
+    // Twitch's player needs the embedding page's host (`parent`)
+    expect(r.body).toContain('data-embed="https://player.twitch.tv/?video=v123456789&amp;autoplay=true&amp;parent=nour.ecms.tadreb.live"');
+    // the outline's kind and its preview link
+    expect(r.body).toContain('<span class="lrn-lesson-meta">فيديو من منصة أخرى · <bdi dir="ltr">10</bdi> دقائق</span><a class="chip chip-accent lrn-free" href="#preview-1">');
+    // nothing loads from another host: no frame, no image, no script before the click
+    expect(r.body).not.toContain('<iframe');
+    for (const m of r.body.matchAll(/\s(?:src|srcset)="([^"]+)"/g)) expect(m[1]!.startsWith('/'), m[1]).toBe(true);
+    expect(r.body).not.toMatch(/<(img|script|iframe|link)[^>]+(src|href)="https?:\/\/(?!nour\.)/);
+    // the scheme, alone, on this page
+    expect(r.headers['Content-Security-Policy']).toContain("; frame-src https:; frame-ancestors 'none'");
+    expect(r.headers['Content-Security-Policy']).not.toContain('youtube');
+  });
+
+  it('frame-src https: only on a page with such a preview: the catalog, the home, a YouTube-only course and a course without previews keep their bytes', async () => {
+    setup();
+    const home = (await page('/')).headers['Content-Security-Policy'];
+    setup(payload([pv('شرح من Vimeo', VIMEO)]));
+    expect((await page('/learn')).headers['Content-Security-Policy']).not.toContain('frame-src');
+    expect((await page('/')).headers['Content-Security-Policy']).toBe(home);
+    expect(home).not.toContain('https:;');
+    expect((await page('/learn/chem-sec2-online')).headers['Content-Security-Policy']).not.toContain('frame-src');
+    expect((await page('/learn/math-sec3-online')).headers['Content-Security-Policy']).toContain("frame-src https://www.youtube-nocookie.com; frame-ancestors 'none'");
+    // a YouTube facade on the same page as another platform's: https: covers both
+    setup(payload([pv('شرح من Vimeo', VIMEO), { kind: 'youtube', title: { ar: 'فيديو', en: '' }, youtubeId: YOUTUBE_ID, start: null as unknown as number }]));
+    const both = await page('/learn/embeds-online');
+    expect(both.headers['Content-Security-Policy']).toContain("; frame-src https:; frame-ancestors 'none'");
+    expect(both.body).toContain(`data-youtube="${YOUTUBE_ID}"`);
+  });
+
+  it('a YouTube preview\'s start: the facade starts there (and its link without JS); absent, the bytes of before', async () => {
+    setup(payload([]));
+    const r = await page('/learn/math-sec3-online');
+    expect(r.body).toContain(`<a class="video-facade no-poster" href="https://www.youtube.com/watch?v=${YOUTUBE_ID}&amp;t=90s" data-youtube="${YOUTUBE_ID}" data-start="90" aria-label="تشغيل الفيديو: شرح المشتقة بالفيديو" rel="noopener" target="_blank">`);
+    setup();
+    expect((await page('/learn/math-sec3-online')).body).toContain(`<a class="video-facade no-poster" href="https://www.youtube.com/watch?v=${YOUTUBE_ID}" data-youtube="${YOUTUBE_ID}" aria-label=`);
+  });
+
+  it('the shapes: an audio strip (SoundCloud 166 px), a vertical video (TikTok), a page from another website; English', async () => {
+    setup(payload([pv('حلقة صوتية', SOUNDCLOUD), pv('فيديو قصير', TIKTOK)]));
+    const r = await page('/learn/embeds-online');
+    expect(r.body).toContain('class="video-facade no-poster lrn-embed-facade lrn-a-audio lrn-h-166"');
+    expect(r.body).toContain('<span class="sr-only">تشغيل المقطع الصوتي: حلقة صوتية</span><span class="lrn-embed-from"><strong>SoundCloud</strong>');
+    expect(r.body).toContain('<p class="lrn-note">يُحمَّل المقطع الصوتي من SoundCloud بعد الضغط فقط.</p>');
+    expect(r.body).toContain('class="video-facade no-poster lrn-embed-facade lrn-a-9x16"');
+    setup(payload([pv('درس من موقع المدرس', GENERIC)]));
+    const g = await page('/learn/embeds-online');
+    // a page from another website: a frame without popups, named as such
+    expect(g.body).toContain('data-embed-sandbox="allow-scripts allow-same-origin allow-presentation"');
+    expect(g.body).toContain('<strong>موقع آخر</strong><span>يُعرض من: <bdi dir="ltr">lessons.example.org</bdi></span>');
+    const en = await page('/en/learn/embeds-online');
+    expect(en.body).toContain('<strong>Another website</strong><span>Shown from: <bdi dir="ltr">lessons.example.org</bdi></span>');
+    expect(en.body).toContain('<p class="lrn-note">The video loads from Another website only after you click.</p>');
+  });
+
+  it('an embed that is not canonical (or YouTube\'s under `embed`) is no preview: never framed, the lesson not marked, no frame-src', async () => {
+    const bad: unknown[] = [
+      { ...VIMEO, src: 'javascript:alert(1)' },
+      { ...VIMEO, src: 'http://player.vimeo.com/video/76979871?dnt=1' },
+      { ...VIMEO, src: 'https://vimeo.com/76979871' },
+      { ...VIMEO, provider: 'generic' },
+      { ...GENERIC, src: 'https://127.0.0.1/x' },
+      { ...GENERIC, src: 'https://evil.example/"><script>alert(1)</script>' },
+      embed('https://youtu.be/dQw4w9WgXcQ'),
+      { ...VIMEO, v: 2 },
+      { ...VIMEO, aspect: '3:2' },
+      { ...VIMEO, extra: 'x', title: 'x'.repeat(300) },
+      'https://player.vimeo.com/video/76979871?dnt=1',
+      null,
+    ];
+    for (const e of bad) {
+      setup(payload([{ kind: 'embed', title: { ar: 'معاينة مرفوضة', en: '' }, embed: e as LrnEmbed }]));
+      const r = await page('/learn/embeds-online');
+      expect(r.status, JSON.stringify(e)).toBe(200);
+      expect(r.body, JSON.stringify(e)).not.toContain('class="video lrn-embed"');
+      expect(r.body, JSON.stringify(e)).not.toContain('data-embed');
+      expect(r.body, JSON.stringify(e)).not.toContain('class="chip chip-accent lrn-free"');
+      expect(r.body).not.toContain('<script>alert');
+      expect(r.headers['Content-Security-Policy'], JSON.stringify(e)).not.toContain('frame-src');
+    }
   });
 });

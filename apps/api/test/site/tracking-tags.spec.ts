@@ -69,6 +69,10 @@ describe('csp.ts: the non-tag policies are pinned (byte for byte Phase 6)', () =
     ['video file + media', { videoFile: true, mediaOrigin: 'https://cdn.example/ecms/media' }, "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://cdn.example; media-src 'self' https://cdn.example; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; upgrade-insecure-requests"],
     // tags named but none enabled: still a non-tag page
     ['no vendor', { tags: { ga4: false, gads: false, meta: false, tiktok: false } }, `${BASE}; frame-ancestors 'none'; upgrade-insecure-requests`],
+    // Phase 9b («The CSP decision»): a /learn/<slug> page with a preview from another platform — the https scheme, alone
+    ['embed', { embed: true }, `${BASE}; frame-src https:; frame-ancestors 'none'; upgrade-insecure-requests`],
+    ['embed + youtube + map', { embed: true, youtube: true, map: true }, `${BASE}; frame-src https:; frame-ancestors 'none'; upgrade-insecure-requests`],
+    ['embed: false', { embed: false, youtube: true }, `${BASE}; frame-src https://www.youtube-nocookie.com; frame-ancestors 'none'; upgrade-insecure-requests`],
   ];
   it.each(PINNED)('%s', (_name, needs, expected) => {
     expect(buildCsp('site', needs)).toBe(expected);
@@ -99,6 +103,13 @@ describe('csp.ts: a tag page adds its enabled vendors only', () => {
     expect(directive(csp, 'img-src').startsWith("img-src 'self' data: https://cdn.example ")).toBe(true);
     expect(csp).not.toMatch(/unsafe-eval|'unsafe-inline' https/);
     expect(directive(csp, 'script-src')).not.toContain('unsafe');
+  });
+  it('Phase 9b: a tag page with an embed preview — frame-src https: covers the vendors\' frames; nothing else changes', () => {
+    const tags = { ga4: true, gads: true, meta: true, tiktok: true } as const;
+    const withEmbed = buildCsp('site', { tags, youtube: true, embed: true, mediaOrigin: 'https://cdn.example' });
+    const without = buildCsp('site', { tags, youtube: true, mediaOrigin: 'https://cdn.example' });
+    expect(directive(withEmbed, 'frame-src')).toBe('frame-src https:');
+    expect(withEmbed.replace('frame-src https:', 'X')).toBe(without.replace(directive(without, 'frame-src'), 'X'));
   });
   it('a tag page with a video file (P7-Q merge): media-src is the media origin only, never a vendor', () => {
     const csp = buildCsp('site', { tags: { ga4: true, gads: true, meta: true, tiktok: true }, videoFile: true, mediaOrigin: 'https://cdn.example' });

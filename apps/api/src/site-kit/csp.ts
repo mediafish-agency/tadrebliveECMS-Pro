@@ -12,6 +12,10 @@
  *  - Phase 7 (P7-B): a TAG page (`needs.tags`: the browser tags of tracking.ts, after consent) adds the origins of its
  *    ENABLED vendors only (TAG_ORIGINS) to script / connect / img / frame-src, and `report-uri /api/public/csp-report`
  *    (counted in /admin/health). Every other page's policy is byte for byte the one before Phase 7 (csp-pin spec).
+ *  - Phase 9b («The CSP decision», docs/CONTRACTS.md): a `/learn/<slug>` page that shows a free preview from a platform
+ *    other than YouTube (`needs.embed`: its facade frames that platform's player on click; the owner allows any https
+ *    platform, and a player may redirect its frame to another of its hosts) gets `frame-src https:` — alone, since the
+ *    scheme covers a YouTube or a map facade (or a tag's frame) on the same page. Every other page keeps its bytes.
  */
 import type { TrackingVendor } from '@ecms/shared';
 
@@ -27,6 +31,11 @@ export interface CspNeeds {
   videoFile?: boolean;
   /** the page has a map facade (google.com/maps embed; center sites, Phase 3) */
   map?: boolean;
+  /**
+   * Phase 9b: the page has a facade of a lesson from another platform (a `/learn/<slug>` free preview of kind `embed`):
+   * `frame-src https:` (the scheme covers the other facades' origins)
+   */
+  embed?: boolean;
   /**
    * a host-source the page's form may be redirected to (`/signin`: its GET answers 302 to the center's own
    * `https://<slug>.<base>/admin/login`, and browsers enforce `form-action` on a form's redirects too)
@@ -93,6 +102,8 @@ export const PREVIEW_CSP = "sandbox allow-scripts allow-popups; frame-ancestors 
 
 /** The frame origins a facade may open. */
 export const FRAME_ORIGINS = { video: 'https://www.youtube-nocookie.com', map: 'https://www.google.com' } as const;
+/** Phase 9b: the frame source of a page with a facade of another platform's player (any https origin, after the click). */
+export const EMBED_FRAME_SOURCE = 'https:';
 
 /**
  * The CSP host-source of a media base (`https://cdn.example/` → `https://cdn.example`); null for nothing, or for
@@ -114,9 +125,12 @@ export function buildCsp(mode: SiteCspMode, needs: CspNeeds = {}): string {
   const vendors = tagVendors(needs.tags);
   const extra = (d: TagDirective): string[] => [...new Set(vendors.flatMap((v) => TAG_ORIGINS[v][d] ?? []))];
   const frames: string[] = [];
-  if (needs.youtube) frames.push(FRAME_ORIGINS.video);
-  if (needs.map) frames.push(FRAME_ORIGINS.map);
-  for (const f of extra('frame')) if (!frames.includes(f)) frames.push(f);
+  if (needs.embed) frames.push(EMBED_FRAME_SOURCE);
+  else {
+    if (needs.youtube) frames.push(FRAME_ORIGINS.video);
+    if (needs.map) frames.push(FRAME_ORIGINS.map);
+    for (const f of extra('frame')) if (!frames.includes(f)) frames.push(f);
+  }
   const directives: string[] = [...SITE_DIRECTIVES];
   const widen = (from: string, add: readonly string[]) => {
     if (add.length) directives[directives.indexOf(from)] = `${from} ${add.join(' ')}`;

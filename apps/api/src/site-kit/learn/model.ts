@@ -2,19 +2,27 @@
  * L-S1 — the render model of a center's PUBLIC learning catalog (`CenterSitePayload.learn`, @ecms/shared
  * PublicLearnCatalog; written by cms/center/public-learn.ts). Like blocks/center/model.ts, the snapshot is re-read
  * DEFENSIVELY into fresh objects that hold only the whitelisted fields the pages show: texts coerced to strings, slugs
- * to CENTER_SLUG_RE, YouTube ids to LRN_YOUTUBE_ID_RE, lesson kinds to the five, the outline's preview references to
- * the previews that exist, images to this center's `/files/t<id>/lrn/…` variants. Whatever else a payload carries never
+ * to CENTER_SLUG_RE, YouTube ids to LRN_YOUTUBE_ID_RE, lesson kinds to the six (Phase 9b: + `embed`, a lesson from
+ * another platform), the outline's preview references to the previews that exist, a preview from another platform to
+ * its canonical frame (isCanonicalLrnEmbed: what the parser makes of its own src — never YouTube's, never anything
+ * else), images to this center's `/files/t<id>/lrn/…` variants. Whatever else a payload carries never
  * reaches a page. A malformed part is dropped, never thrown on. Built once per payload object (WeakMap). Pure.
  */
-import { LEARN_CATALOG_LIMITS, LRN_YOUTUBE_ID_RE, isCenterSlug, type CenterSitePayload, type L, type LrnDocMedia, type PublicLearnCourse } from '@ecms/shared';
+import {
+  LEARN_CATALOG_LIMITS, LRN_YOUTUBE_ID_RE, isCanonicalLrnEmbed, isCenterSlug, type CenterSitePayload, type L, type LrnDocMedia, type LrnEmbed, type PublicLearnCourse,
+} from '@ecms/shared';
 import { LRN_IMAGE_PATH_RE } from '../learning-render.js';
 
 export type LearnLessonKind = PublicLearnCourse['outline'][number]['lessons'][number]['kind'];
-const KINDS: readonly LearnLessonKind[] = ['video', 'youtube', 'text', 'pdf', 'quiz'];
+const KINDS: readonly LearnLessonKind[] = ['video', 'youtube', 'text', 'pdf', 'quiz', 'embed'];
 
 export interface LearnLessonModel { title: L; kind: LearnLessonKind; durationSec: number | null; preview: number | null }
 export interface LearnUnitModel { title: L; lessons: LearnLessonModel[]; more: number }
-export type LearnPreviewModel = { kind: 'text'; title: L; body: unknown } | { kind: 'youtube'; title: L; youtubeId: string };
+export type LearnPreviewModel =
+  | { kind: 'text'; title: L; body: unknown }
+  | { kind: 'youtube'; title: L; youtubeId: string; /** Phase 9b: seconds (the stored embed's start) */ start: number | null }
+  /** Phase 9b: a lesson from another platform (never YouTube's: that is `youtube`) */
+  | { kind: 'embed'; title: L; embed: LrnEmbed };
 
 export interface LearnCourseModel {
   slug: string;
@@ -68,7 +76,16 @@ function teacherOf(v: unknown): LearnCourseModel['teacher'] {
 function previewOf(v: unknown): LearnPreviewModel | null {
   const o = rec(v);
   const title = lText(o['title'], 200);
-  if (o['kind'] === 'youtube') return typeof o['youtubeId'] === 'string' && LRN_YOUTUBE_ID_RE.test(o['youtubeId']) ? { kind: 'youtube', title, youtubeId: o['youtubeId'] } : null;
+  if (o['kind'] === 'youtube') {
+    if (typeof o['youtubeId'] !== 'string' || !LRN_YOUTUBE_ID_RE.test(o['youtubeId'])) return null;
+    const start = o['start'];
+    return { kind: 'youtube', title, youtubeId: o['youtubeId'], start: typeof start === 'number' && Number.isSafeInteger(start) && start > 0 && start < 10_000_000 ? start : null };
+  }
+  if (o['kind'] === 'embed') {
+    const e = o['embed'];
+    if (!isCanonicalLrnEmbed(e) || e.provider === 'youtube') return null;
+    return { kind: 'embed', title, embed: { v: e.v, provider: e.provider, src: e.src, title: e.title, aspect: e.aspect } };
+  }
   if (o['kind'] === 'text') return o['body'] && typeof o['body'] === 'object' ? { kind: 'text', title, body: o['body'] } : null;
   return null;
 }

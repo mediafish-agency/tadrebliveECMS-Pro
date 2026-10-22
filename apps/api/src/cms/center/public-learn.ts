@@ -7,7 +7,9 @@
  *           summary, the description document (re-validated strictly; dropped when it does not pass), the teacher's
  *           public display name (public-catalog.ts's rule: the visible profile's name and slug, else «أ. <name>»), grade,
  *           subject, the cover (a live image), the count and total duration of the published lessons, the outline (unit
- *           and lesson titles, kinds, durations), at most 2 free previews (text bodies ≤ 8 KB, YouTube ids), the «نص
+ *           and lesson titles, kinds, durations), at most 2 free previews (text bodies ≤ 8 KB, YouTube ids, Phase 9b: a
+ *           lesson from another platform as its canonical LrnEmbed — only one isCanonicalLrnEmbed() accepts, never framed
+ *           otherwise — and a YouTube preview's start time when its stored embed has one), the «نص
  *           السعر» only when the center typed one, and `docMedia` (the variants of the images shown: live images only);
  *   never   a learner (or a count of them), a student, a quiz, a question, an answer, an attempt, a media path or a
  *           YouTube id of a lesson that is not a free preview, a PDF, an access rule, a draft or a hidden course.
@@ -31,8 +33,9 @@
 import { sql } from 'drizzle-orm';
 import { eq } from 'drizzle-orm';
 import {
-  CENTER_LEARN_TRIM_NAMED, LEARN_CATALOG_LIMITS, LRN_YOUTUBE_ID_RE, LrnDocSchema, cairoToday, checkLrnDoc, learningAvailableFor, lrnDocsMediaIds, portalAvailableFor,
-  type CenterLearnTrim, type CenterPublishIssue, type L, type LearningPlatformSetting, type LrnDoc, type LrnDocMedia, type PublicLearnCatalog, type PublicLearnCourse,
+  CENTER_LEARN_TRIM_NAMED, LEARN_CATALOG_LIMITS, LRN_YOUTUBE_ID_RE, LrnDocSchema, cairoToday, checkLrnDoc, isCanonicalLrnEmbed, learningAvailableFor, lrnDocsMediaIds,
+  portalAvailableFor, type CenterLearnTrim, type CenterPublishIssue, type L, type LearningPlatformSetting, type LrnDoc, type LrnDocMedia, type LrnEmbed,
+  type PublicLearnCatalog, type PublicLearnCourse,
 } from '@ecms/shared';
 import { accessModeOf } from '../../auth/subscription-access.js';
 import { getSetting } from '../../commerce/settings/platform-settings.js';
@@ -92,6 +95,8 @@ interface LessonRow {
   freePreview: boolean;
   youtubeId: string | null;
   body: unknown;
+  /** Phase 9b (tenant 0019): a free preview's frame — a YouTube lesson's (its start), an `embed` lesson's */
+  embed: unknown;
   unitRelease: unknown;
   release: unknown;
 }
@@ -137,6 +142,25 @@ function cleanDoc(v: unknown, kind: 'description' | 'preview'): LrnDoc | null {
 }
 
 const bytesOf = (v: unknown): number => Buffer.byteLength(JSON.stringify(v), 'utf8');
+
+/**
+ * Phase 9b: a free preview's frame from another platform, field by field — only a canonical one (isCanonicalLrnEmbed:
+ * what the parser makes of its own src), never YouTube's (that is the `youtube` preview), else null (never framed).
+ */
+export function publicEmbed(v: unknown): LrnEmbed | null {
+  if (!isCanonicalLrnEmbed(v) || v.provider === 'youtube') return null;
+  return { v: v.v, provider: v.provider, src: v.src, title: v.title, aspect: v.aspect };
+}
+
+/**
+ * Phase 9b: a YouTube preview's start (seconds) from its stored embed — the canonical youtube-nocookie address of THIS
+ * video with `?start=n`; null when it has none (the preview's bytes are then the ones of before).
+ */
+export function youtubeStart(v: unknown, youtubeId: string): number | null {
+  if (!isCanonicalLrnEmbed(v) || v.provider !== 'youtube') return null;
+  const m = /^https:\/\/www\.youtube-nocookie\.com\/embed\/([A-Za-z0-9_-]{11})\?start=([1-9][0-9]{0,6})$/.exec(v.src);
+  return m && m[1] === youtubeId ? Number(m[2]) : null;
+}
 
 /** Does a document hold a formula (the page loads KaTeX's CSS)? */
 function hasMath(doc: unknown): boolean {
@@ -236,7 +260,8 @@ export async function buildPublicLearn(conn: TenantConn, budgetBytes: number = L
   const lessons = await rows<LessonRow>(conn, sql`
     select l.course_id as "courseId", u.id as "unitId", u.title as "unitTitle", l.id, l.kind, l.title, l.duration_sec as "durationSec",
       l.free_preview as "freePreview", case when l.free_preview and l.kind = 'youtube' then l.youtube_id end as "youtubeId",
-      case when l.free_preview and l.kind = 'text' then l.body end as body, u.release as "unitRelease", l.release
+      case when l.free_preview and l.kind = 'text' then l.body end as body,
+      case when l.free_preview and l.kind in ('youtube', 'embed') then l.embed end as embed, u.release as "unitRelease", l.release
     from lrn_lessons l join lrn_units u on u.id = l.unit_id
     where l.course_id = any(${`{${ids.join(',')}}`}::int[]) and l.status = 'published'
     order by l.course_id, u.sort, u.id, l.sort, l.id`);
@@ -267,8 +292,15 @@ export async function buildPublicLearn(conn: TenantConn, budgetBytes: number = L
         let p: PublicLearnCourse['previews'][number] | null = null;
         // (item 20) a text body over the preview's 8 KB (checkLrnDoc's too_large) is a size trim, not a bad document
         let tooLarge = false;
-        if (l.kind === 'youtube' && l.youtubeId && LRN_YOUTUBE_ID_RE.test(l.youtubeId)) p = { kind: 'youtube', title, youtubeId: l.youtubeId };
-        else if (l.kind === 'text' && l.body) {
+        if (l.kind === 'youtube' && l.youtubeId && LRN_YOUTUBE_ID_RE.test(l.youtubeId)) {
+          // Phase 9b: `start` only when the stored embed has one (absent: the preview's bytes of before)
+          const start = youtubeStart(l.embed, l.youtubeId);
+          p = start ? { kind: 'youtube', title, youtubeId: l.youtubeId, start } : { kind: 'youtube', title, youtubeId: l.youtubeId };
+        } else if (l.kind === 'embed') {
+          // Phase 9b: a lesson from another platform — its canonical frame only (a row that fails the check is no preview)
+          const embed = publicEmbed(l.embed);
+          if (embed) p = { kind: 'embed', title, embed };
+        } else if (l.kind === 'text' && l.body) {
           const r = checkLrnDoc(l.body, 'preview');
           if (r.ok) p = { kind: 'text', title, body: r.doc };
           else tooLarge = r.issues.some((i) => i.code === 'too_large');
@@ -333,7 +365,9 @@ const KEYS: Record<string, readonly string[]> = {
   unit: ['title', 'lessons', 'more'],
   lesson: ['title', 'kind', 'durationSec', 'preview'],
   previewText: ['kind', 'title', 'body'],
-  previewYoutube: ['kind', 'title', 'youtubeId'],
+  previewYoutube: ['kind', 'title', 'youtubeId', 'start'],
+  previewEmbed: ['kind', 'title', 'embed'],
+  embed: ['v', 'provider', 'src', 'title', 'aspect'],
   variant: ['w', 'path'],
 };
 
@@ -386,6 +420,11 @@ export function learnWhitelistIssues(learn: unknown): string[] {
       } else if (pv['kind'] === 'youtube') {
         keys(pv, 'previewYoutube', pp);
         if (typeof pv['youtubeId'] !== 'string' || !LRN_YOUTUBE_ID_RE.test(pv['youtubeId'])) out.push(`${pp}.youtubeId`);
+        if ('start' in pv && !(typeof pv['start'] === 'number' && Number.isSafeInteger(pv['start']) && pv['start'] > 0)) out.push(`${pp}.start`);
+      } else if (pv['kind'] === 'embed') {
+        keys(pv, 'previewEmbed', pp);
+        // only the canonical frame of another platform, field for field
+        if (keys(pv['embed'], 'embed', `${pp}.embed`) && !publicEmbed(pv['embed'])) out.push(`${pp}.embed: not a canonical frame of another platform`);
       } else out.push(`${pp}.kind`);
       lText(pv['title'], `${pp}.title`);
     });
