@@ -48,6 +48,16 @@ export interface JobDeps {
 
 export type JobOutcome = 'done' | 'failed' | 'dropped';
 
+/**
+ * A heartbeat's `activeSec`: the job's active time (pauses excluded) not yet reported, at most 600 s a beat (the rest
+ * carried to the next one), in tenths of a second; `reportedMs` advances by exactly what is sent (no drift).
+ */
+export function activeChunk(activeMs: number, reportedMs: number): { sec: number; reportedMs: number } {
+  const ms = Math.min(600_000, Math.max(0, activeMs - reportedMs));
+  const sec = Math.floor(ms / 100) / 10;
+  return { sec, reportedMs: reportedMs + sec * 1000 };
+}
+
 const PROBE_TIMEOUT_MS = 60_000;
 const POSTER_TIMEOUT_MS = 120_000;
 
@@ -72,6 +82,8 @@ export class JobRun {
   private readonly startedAt = Date.now();
   private pausedMs = 0;
   private pausedSince: number | null = null;
+  /** the active time the API has been told of (heartbeats' activeSec) */
+  private reportedActiveMs = 0;
   private durationMs: number | null = null;
   private weights: { done: number; total: number; cur: number } = { done: 0, total: 1, cur: 0 };
 
@@ -170,11 +182,15 @@ export class JobRun {
   }
 
   private async beat(needSrcUrl = false): Promise<void> {
+    // the active seconds since the previous beat the API took (a beat that failed leaves its chunk to the next one)
+    const chunk = activeChunk(this.activeMs(), this.reportedActiveMs);
     const r = await this.d.api.call<HeartbeatAnswer>('POST', PATHS.heartbeat(this.id), {
       leaseToken: this.job.leaseToken, stage: this.stage, ...(this.rendition ? { rendition: this.rendition } : {}),
       progress: Math.round(Math.min(1, Math.max(0, this.progress)) * 1000) / 1000, paused: !!this.pausedBy,
       ...(this.pausedBy ? { pauseReason: this.pausedBy.slice(0, 60) } : {}), ...(needSrcUrl ? { needSrcUrl: true } : {}),
+      activeSec: chunk.sec,
     });
+    this.reportedActiveMs = chunk.reportedMs;
     this.apiDown = false;
     if (r.body?.srcUrl) {
       this.srcUrl = r.body.srcUrl;
@@ -315,6 +331,8 @@ export class JobRun {
       const posterBytes = await this.uploadPoster(poster);
       this.stage = 'complete';
       this.setProgress(0);
+      // the last beat: the active seconds since the previous one reach the API before the job is done
+      await this.beat().catch(() => undefined);
       try {
         await this.call('POST', PATHS.complete(this.id), { poster: { bytes: posterBytes } });
       } catch (e) {

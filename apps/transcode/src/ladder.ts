@@ -22,7 +22,8 @@ export interface LadderStep {
 export const LADDER: Readonly<Record<Rendition, LadderStep>> = {
   '1080p': { short: 1080, minSource: 1000, crf: 23, level: '4.1', maxrateK: 3500, bufsizeK: 7000, audioK: 128, weight: 1.8 },
   '720p': { short: 720, minSource: 700, crf: 23, level: '3.1', maxrateK: 1800, bufsizeK: 3600, audioK: 96, weight: 1 },
-  '480p': { short: 480, minSource: 470, crf: 24, level: '3.0', maxrateK: 900, bufsizeK: 1800, audioK: 64, weight: 0.8 },
+  // 3.1: 854 × 480 at 30 fps is 48,600 macroblocks/s, over level 3.0's 40,500 (p9b-0 e758f261)
+  '480p': { short: 480, minSource: 470, crf: 24, level: '3.1', maxrateK: 900, bufsizeK: 1800, audioK: 64, weight: 0.8 },
   '360p': { short: 360, minSource: 0, crf: 26, level: '3.0', maxrateK: 500, bufsizeK: 1000, audioK: 64, weight: 0.57 },
 };
 

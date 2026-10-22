@@ -62,7 +62,10 @@ describe('the ladder', () => {
 
   it('RFC 6381 codecs from the ladder\'s level', () => {
     expect(codecsOf('720p', true)).toBe('avc1.64001f,mp4a.40.2');
-    expect(codecsOf('480p', true)).toBe('avc1.64001e,mp4a.40.2');
+    // 480p is level 3.1 (854 × 480 × 30 fps = 48,600 macroblocks/s, over 3.0's 40,500): LRN_LADDER since e758f261
+    expect(codecsOf('480p', true)).toBe('avc1.64001f,mp4a.40.2');
+    expect(encodeArgs({ src: 's', demuxer: 'mov', rendition: '480p', displayW: 1920, displayH: 1080, srcFps: 30, hasAudio: true, outDir: 'o', threads: 1 }).join(' ')).toContain('-level:v 3.1 -crf 24 -maxrate 900k');
+    expect(encodeArgs({ src: 's', demuxer: 'mov', rendition: '360p', displayW: 1920, displayH: 1080, srcFps: 30, hasAudio: true, outDir: 'o', threads: 1 }).join(' ')).toContain('-level:v 3.0 -crf 26');
     expect(codecsOf('360p', false)).toBe('avc1.64001e');
     expect(codecsOf('1080p', true)).toBe('avc1.640029,mp4a.40.2');
   });

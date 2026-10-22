@@ -88,6 +88,8 @@ export interface Heartbeat {
   paused: boolean;
   pauseReason?: string;
   needSrcUrl?: boolean;
+  /** the seconds the job ran (pauses excluded) since this worker's previous heartbeat: a delta, never cumulative (0–600) */
+  activeSec?: number;
 }
 export interface HeartbeatAnswer { leaseSec: number; cancel: boolean; srcUrl?: string }
 

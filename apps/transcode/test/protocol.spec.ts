@@ -7,8 +7,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   ClaimedJobSchema, LRN_MEDIA_FAILURES, LRN_RENDITIONS, WORKER_HEADER, WORKER_HEADER_RE, WORKER_LIMITS, WORKER_PATHS, WORKER_PROTOCOL,
-  WORKER_UPLOAD_PATH_RE, WorkerConfigSchema,
+  WORKER_UPLOAD_PATH_RE, WorkerConfigSchema, WorkerHeartbeatSchema,
 } from '@ecms/shared';
+import { activeChunk } from '../src/job.js';
 import { DEFAULT_THRESHOLDS, EnvError, readEnv } from '../src/config.js';
 import {
   FAILURES, LIMITS, PATHS, PROTOCOL, RENDITIONS, UPLOAD_PATH_RE, WORKER_HEADER as MY_HEADER, WORKER_VERSION, isClaimedJob, isWorkerConfig,
@@ -60,6 +61,21 @@ describe('the protocol copy = @ecms/shared worker-protocol.ts', () => {
     expect(isClaimedJob({ ...job, segmentSec: 4 })).toBe(false);
     expect(isClaimedJob({ ...job, leaseToken: 'x' })).toBe(false);
     expect(isClaimedJob({ ...job, src: { url: 1, bytes: 1 } })).toBe(false);
+  });
+});
+
+describe('the heartbeat\'s activeSec (a per-beat delta of active time)', () => {
+  it('what the API has not been told, in tenths, at most 600 a beat (the rest carried), never negative; schema-valid', () => {
+    expect(activeChunk(12_345, 0)).toEqual({ sec: 12.3, reportedMs: 12_300 });
+    // the remaining 45 ms ride on the next beat
+    expect(activeChunk(42_000, 12_300)).toEqual({ sec: 29.7, reportedMs: 42_000 });
+    expect(activeChunk(42_000, 42_000)).toEqual({ sec: 0, reportedMs: 42_000 });
+    // a long gap (the API down for 15 minutes while the job ran): 600 now, the rest next time
+    const a = activeChunk(900_000, 0);
+    expect(a).toEqual({ sec: 600, reportedMs: 600_000 });
+    expect(activeChunk(900_000, a.reportedMs)).toEqual({ sec: 300, reportedMs: 900_000 });
+    expect(activeChunk(1_000, 5_000).sec).toBe(0);
+    for (const sec of [0, 12.3, 600]) expect(WorkerHeartbeatSchema.safeParse({ leaseToken: '3f1c2a4e-9b8d-4c7e-a1f2-0123456789ab', stage: 'encode', progress: 0.5, paused: false, activeSec: sec }).success).toBe(true);
   });
 });
 

@@ -147,7 +147,7 @@ describe.skipIf(!FFMPEG || !FFPROBE)('a job against the fake API, with the real 
     // largest first; per rendition: init + 11 segments (6 s each, the last 6), the bodies as the API needs them
     expect(api.renditions.map((r) => r.name)).toEqual(['480p', '360p']);
     for (const r of api.renditions) {
-      expect(r).toMatchObject({ leaseToken: job.leaseToken, frameRate: 25, codecs: r.name === '480p' ? 'avc1.64001e,mp4a.40.2' : 'avc1.64001e,mp4a.40.2' });
+      expect(r).toMatchObject({ leaseToken: job.leaseToken, frameRate: 25, codecs: r.name === '480p' ? 'avc1.64001f,mp4a.40.2' : 'avc1.64001e,mp4a.40.2' });
       expect(r.resolution).toBe(r.name === '480p' ? '854x480' : '640x360');
       expect(r.segments.map((s) => s.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
       expect(r.segments.reduce((t, s) => t + s.dur, 0)).toBeCloseTo(66, 0);
@@ -188,6 +188,13 @@ describe.skipIf(!FFMPEG || !FFPROBE)('a job against the fake API, with the real 
     const stages = [...new Set(api.heartbeats.map((h) => h.stage))];
     expect(stages[0]).toBe('download');
     expect(stages).toContain('encode');
+    // activeSec: a delta every beat (0–600), the last one just before complete; together the job's active time
+    expect(api.heartbeats.every((h) => typeof h.activeSec === 'number' && h.activeSec >= 0 && h.activeSec <= 600)).toBe(true);
+    expect(api.heartbeats.at(-1)!.stage).toBe('complete');
+    const done = JSON.parse(lines.find((l) => l.includes('"job done"'))!) as { activeSec: number };
+    const sum = api.heartbeats.reduce((t, h) => t + h.activeSec!, 0);
+    expect(Math.abs(sum - done.activeSec)).toBeLessThanOrEqual(1);
+    expect(sum).toBeGreaterThan(1);
     // nothing secret in the logs: the token, a key (base64 or hex), a signature
     const all = lines.join('\n');
     expect(all).not.toContain(TOKEN);
@@ -213,6 +220,11 @@ describe.skipIf(!FFMPEG || !FFPROBE)('a job against the fake API, with the real 
       await new Promise((r) => setTimeout(r, 1500));
       expect(procState(pid)).toBe('T');
       await until('a paused heartbeat', () => api.heartbeats.some((h) => h.paused && h.pauseReason === 'deploy'), 5000);
+      // a beat whose whole interval was paused reports (almost) no active time
+      const before = api.heartbeats.length;
+      await until('another paused heartbeat', () => api.heartbeats.length > before, 5000);
+      expect(api.heartbeats.at(-1)).toMatchObject({ paused: true });
+      expect(api.heartbeats.at(-1)!.activeSec).toBeLessThan(0.3);
       rmSync(join(run, 'pause'));
       await until('ffmpeg running again', () => procState(pid) !== 'T', 2000);
       await until('complete', () => api.completes.length > 0, 60_000);
