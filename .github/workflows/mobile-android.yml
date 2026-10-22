@@ -98,7 +98,7 @@ jobs:
       - name: Debug APK (manual runs)
         if: env.IS_TAG != 'true'
         working-directory: apps/mobile/android
-        run: ./gradlew --no-daemon assembleDebug
+        run: bash ./gradlew --no-daemon assembleDebug
 
       # The upload key through AGP's injected signing properties (Gradle project properties from the environment):
       # android/app/build.gradle needs no signingConfig, and nothing is written to the repository.
@@ -119,11 +119,13 @@ jobs:
                 "ORG_GRADLE_PROJECT_android.injected.signing.store.password=$KEYSTORE_PASSWORD" \
                 "ORG_GRADLE_PROJECT_android.injected.signing.key.alias=$KEY_ALIAS" \
                 "ORG_GRADLE_PROJECT_android.injected.signing.key.password=$KEY_PASSWORD" \
-                ./gradlew --no-daemon bundleRelease
+                bash ./gradlew --no-daemon bundleRelease
             rm -f "$RUNNER_TEMP/upload.jks"
-            jarsigner -verify app/build/outputs/bundle/release/app-release.aab > /dev/null
+            # jarsigner exits 0 for an unsigned jar too: its verdict is read
+            jarsigner -verify app/build/outputs/bundle/release/app-release.aab 2>&1 | grep -q '^jar verified\.' \
+              || { echo "::error::the AAB is not signed"; exit 1; }
           else
-            ./gradlew --no-daemon bundleRelease
+            bash ./gradlew --no-daemon bundleRelease
           fi
 
       - uses: actions/upload-artifact@v4
