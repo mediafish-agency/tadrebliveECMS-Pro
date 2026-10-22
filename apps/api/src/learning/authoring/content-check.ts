@@ -14,6 +14,10 @@
  *   molecule; never in a learner's essay, no callout in a choice). A molecule's `mediaId` must be a live SVG of this center (its server-rendered structure)
  *   and an image's a live picture that is NOT one; a diagram's `{diagramId, version}` a version of this center whose SVG
  *   is live (doc-diagrams.ts liveDiagramVersions) → `media_unknown` with the node's path otherwise.
+ * Security review #10 — the AUTHOR's scope (scope.ts canReference): a teacher-limited writer's documents reference only
+ * images, molecule drawings and diagrams of their own teacher or of the center (no owner); another teacher's answers
+ * `media_unknown` with the same message as an id that does not exist (no oracle). The scope defaults to the staff user
+ * writing now (writerScope); the publish checks (storedContentOk) pass none: they ask whether the files still exist.
  * Writers call assertContent(): 422 learn_latex_invalid {path, message} when only formulas fail, else 422
  * learn_content_invalid {issues} (paths prefixed with the field: `description.content.2…`). POST
  * LEARNING_PATHS.contentCheck answers checkContent()'s issues as they are (LrnContentCheckResponse).
@@ -30,6 +34,7 @@ import { lrnDiagramMediaKey, liveDiagramVersions } from '../diagrams/doc-diagram
 import { LRN_SVG_MIME } from '../diagrams/svg-media.js';
 import { learnError } from '../learning-http.js';
 import { liveImageIds } from '../media/doc-media.js';
+import { writerScope, type AuthorScope } from './scope.js';
 
 export type ContentCheck = { ok: true; doc: LrnDoc } | { ok: false; issues: LrnContentIssue[] };
 
@@ -120,8 +125,11 @@ async function svgIds(conn: TenantConn, ids: readonly number[]): Promise<Set<num
   return new Set((r.rows as { id: number }[]).map((x) => Number(x.id)));
 }
 
-/** The full check of one document of `kind` (schema + limits, KaTeX, media of this center). */
-export async function checkContent(conn: TenantConn, input: unknown, kind: LrnDocKind): Promise<ContentCheck> {
+/**
+ * The full check of one document of `kind` (schema + limits, KaTeX, media of this center that `scope` may reference —
+ * by default the staff user writing now; null = any).
+ */
+export async function checkContent(conn: TenantConn, input: unknown, kind: LrnDocKind, scope: AuthorScope | null = writerScope()): Promise<ContentCheck> {
   const shape = checkLrnDoc(input, kind, { nodes: lrnDocNodesFor(kind) });
   if (!shape.ok) return shape;
   const issues = formulaIssues(shape.doc);
@@ -129,13 +137,13 @@ export async function checkContent(conn: TenantConn, input: unknown, kind: LrnDo
   const molecules = moleculeNodes(shape.doc);
   if (images.length || molecules.length) {
     const ids = [...images, ...molecules].map((i) => i.mediaId);
-    const [live, svg] = await Promise.all([liveImageIds(conn, ids), svgIds(conn, ids)]);
+    const [live, svg] = await Promise.all([liveImageIds(conn, ids, scope), svgIds(conn, ids)]);
     for (const i of images) if (!live.has(i.mediaId) || svg.has(i.mediaId)) issues.push({ path: i.path, code: 'media_unknown', message: `image ${i.mediaId} is not a live image of this center` });
     for (const m of molecules) if (!live.has(m.mediaId) || !svg.has(m.mediaId)) issues.push({ path: m.path, code: 'media_unknown', message: `molecule drawing ${m.mediaId} is not a live structure of this center` });
   }
   const diagrams = diagramNodes(shape.doc);
   if (diagrams.length) {
-    const live = await liveDiagramVersions(conn, lrnDocDiagrams(shape.doc));
+    const live = await liveDiagramVersions(conn, lrnDocDiagrams(shape.doc), scope);
     for (const d of diagrams) {
       if (!live.has(lrnDiagramMediaKey(d.diagramId, d.version))) issues.push({ path: d.path, code: 'media_unknown', message: `diagram ${d.diagramId} version ${d.version} is not a diagram of this center` });
     }
@@ -180,10 +188,10 @@ export async function assertContents(conn: TenantConn, docs: readonly { field: s
   throw learnError('learn_content_invalid', { issues });
 }
 
-/** Is a stored document still valid (the publish checks: an image deleted since the save)? */
+/** Is a stored document still valid (the publish checks: an image deleted since the save; no author restriction)? */
 export async function storedContentOk(conn: TenantConn, doc: LrnDoc | null, kind: LrnDocKind): Promise<boolean> {
   if (!doc) return true;
-  return (await checkContent(conn, doc, kind)).ok;
+  return (await checkContent(conn, doc, kind, null)).ok;
 }
 
 /** For tests: KaTeX itself is loaded with mhchem (the `\ce` macro exists). */

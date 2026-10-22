@@ -22,10 +22,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, type TestContext } from 'vitest';
-import { LEARNING_PATHS, type LrnDiagramDto, type LrnDiagramSpec, type LrnMediaDto, type LrnMoleculeDto } from '@ecms/shared';
+import { LEARNING_PATHS, LRN_DIAGRAM_LIMITS, jsonbTextBytes, type LrnDiagramDto, type LrnDiagramSpec, type LrnMediaDto, type LrnMoleculeDto } from '@ecms/shared';
 import { setLocalMediaRootsForTests } from '../../src/core/storage/object-store.js';
 import { LearningAuthoringModule } from '../../src/learning/authoring/learning-authoring.module.js';
 import { renderLrnDiagramSvg } from '../../src/learning/diagrams/diagram-svg.js';
+import { moleculeDaily } from '../../src/learning/diagrams/diagrams.service.js';
 import { webpVp8 } from '../helpers/images.js';
 
 void _adminDb;
@@ -172,6 +173,75 @@ describe.skipIf(!world.up)('L-D diagrams and molecules', () => {
     expect(await h!.call('POST', LEARNING_PATHS.molecules, { token: teacherA(), body: { smiles: 'CCO', molfile: 'x' } })).toMatchObject({ status: 422, code: 'validation' });
   });
 
+  it('security review #1: the star SMILES answers 422 at once; the center\'s day of drawings → 429 learn_molecule_limit', async (t) => {
+    need(t);
+    const tag = (i: number) => (i < 10 ? String(i) : `%${i}`);
+    const star = (n: number) => `${Array.from({ length: n }, (_, i) => `C${tag(i + 1)}`).join('')}C${Array.from({ length: n }, (_, i) => tag(i + 1)).join('')}`;
+    for (const [n, reason] of [[20, 'too_many_neighbours'], [36, 'too_many_rings'], [99, 'too_many_rings']] as const) {
+      const t0 = performance.now();
+      const r = await h!.call('POST', LEARNING_PATHS.molecules, { token: teacherA(), body: { smiles: star(n).slice(0, 1000) } });
+      expect(r, `star ${n}`).toMatchObject({ status: 422, code: 'learn_molecule_invalid', json: { details: { reason } } });
+      expect(performance.now() - t0, `star ${n}`).toBeLessThan(1500);
+    }
+    try {
+      // the day's drawings used up: a drawing answers 429; a text refused on its own (no drawing) still answers 422
+      for (;;) {
+        try {
+          moleculeDaily.take(1);
+        } catch {
+          break;
+        }
+      }
+      expect(await h!.call('POST', LEARNING_PATHS.molecules, { token: teacherA(), body: { smiles: 'CCN' } })).toMatchObject({ status: 429, code: 'learn_molecule_limit', json: { details: { limit: 300 } } });
+      expect(await h!.call('POST', LEARNING_PATHS.molecules, { token: teacherA(), body: { smiles: star(36) } })).toMatchObject({ status: 422, json: { details: { reason: 'too_many_rings' } } });
+      moleculeDaily.clear();
+      for (let i = 0; i < 10; i++) moleculeDaily.timedOut(1);
+      expect(await h!.call('POST', LEARNING_PATHS.molecules, { token: teacherA(), body: { smiles: 'CCN' } })).toMatchObject({ status: 429, code: 'learn_molecule_limit' });
+    } finally {
+      moleculeDaily.clear();
+    }
+    expect((await h!.call('POST', LEARNING_PATHS.molecules, { token: teacherA(), body: { smiles: 'CCN' } })).status).toBe(200);
+  });
+
+  it('security review #14d: the size counted as PostgreSQL counts it; a refused spec and a failed write leave no SVG row counted', async (t) => {
+    need(t);
+    // jsonbTextBytes = octet_length(value::jsonb::text), on values the database stores
+    const label = { kind: 'label', at: [100, 100], text: 'م'.repeat(130), color: 'ink', size: 'md', anchor: 'start' };
+    const corpus: unknown[] = [
+      SPEC, { ...SPEC, shapes: Array.from({ length: 40 }, () => label) },
+      { ...SPEC, shapes: [{ kind: 'freehand', points: [[1e-7, 1.5e-7], [0.1, 4096], [5e-324, 3.25], [1e-6, 0.000123]], color: 'ink', stroke: 1 }] },
+      { a: 'a"b\\\n\t\u0001\u001f\u007f😀/</script>', b: [true, false, null, -1.5, 0], c: {}, d: [], 'مفتاح': 'قيمة' },
+    ];
+    for (const v of corpus) {
+      const db = Number(((await world.db.execute(sql`select octet_length(${JSON.stringify(v)}::jsonb::text) as n`)).rows[0] as { n: number }).n);
+      expect(jsonbTextBytes(v), JSON.stringify(v).slice(0, 60)).toBe(db);
+    }
+    const media = async () => (await world.db.execute(sql`select count(*)::int as n, coalesce(sum(stored_bytes), 0)::bigint as b from lrn_media`)).rows[0];
+    const diagrams = async () => (await world.db.execute(sql`select count(*)::int as n from lrn_diagram_versions`)).rows[0];
+    // 300 Arabic labels: under 64 KB as JSON.stringify counts, over as the database does → 422 at once, nothing written
+    const big = { ...SPEC, shapes: Array.from({ length: 300 }, () => label) };
+    expect(JSON.stringify(big).length).toBeLessThan(LRN_DIAGRAM_LIMITS.specBytes);
+    const [m0, d0] = [await media(), await diagrams()];
+    expect(await h!.call('POST', LEARNING_PATHS.diagrams, { token: teacherA(), body: { spec: big } })).toMatchObject({ status: 422, code: 'learn_diagram_invalid' });
+    expect([await media(), await diagrams()]).toEqual([m0, d0]);
+    // a write that fails after the SVG's row (here: the version's insert refused by a trigger) rolls the row back too
+    const d = (await h!.call('POST', LEARNING_PATHS.diagrams, { token: teacherA(), body: { spec: { ...SPEC, width: 671 } } })).body as LrnDiagramDto;
+    await world.db.execute(sql.raw(`create or replace function ecms_test_refuse() returns trigger language plpgsql as $$ begin raise exception 'refused by the spec'; end $$;
+      create trigger ecms_test_refuse before insert on lrn_diagram_versions for each row execute function ecms_test_refuse()`));
+    try {
+      const [m1, d1] = [await media(), await diagrams()];
+      for (const [method, path, spec] of [['POST', LEARNING_PATHS.diagrams, { ...SPEC, width: 672 }], ['PUT', LEARNING_PATHS.diagram(d.id), { ...SPEC, width: 673 }]] as const) {
+        const r = await h!.call(method, path, { token: teacherA(), body: { spec } });
+        expect(r.status, `${method} ${r.text}`).toBe(500);
+        expect([await media(), await diagrams()], method).toEqual([m1, d1]);
+      }
+    } finally {
+      await world.db.execute(sql.raw('drop trigger if exists ecms_test_refuse on lrn_diagram_versions; drop function if exists ecms_test_refuse()'));
+    }
+    // and the same writes go through once nothing refuses them
+    expect((await h!.call('PUT', LEARNING_PATHS.diagram(d.id), { token: teacherA(), body: { spec: { ...SPEC, width: 673 } } })).body).toMatchObject({ currentVersion: 2 });
+  });
+
   it('the quota: a diagram past learningStorageBytes → 409 learn_quota_exceeded, nothing written', async (t) => {
     need(t);
     world.tenant.limits = { learningStorageBytes: 1 } as never;
@@ -219,6 +289,58 @@ describe.skipIf(!world.up)('L-D diagrams and molecules', () => {
     const r = (await check(bad)).body as { ok: boolean; issues: { path: string; code: string }[] };
     expect(r.ok).toBe(false);
     expect(r.issues.map((i) => [i.path, i.code])).toEqual([['content.3', 'media_unknown'], ['content.2', 'media_unknown'], ['content.0', 'media_unknown'], ['content.1', 'media_unknown']]);
+  });
+
+  it('security review #10: a teacher-limited author references only their own teacher\'s or the center\'s pictures, drawings and diagrams; another\'s answers like a missing id', async (t) => {
+    need(t);
+    // teacher B's picture, diagram and molecule; a picture of the center (the owner's: no owner teacher)
+    const bPic = await picture(410, 230, world.teacherB_user);
+    const bDiagram = (await h!.call('POST', LEARNING_PATHS.diagrams, { token: teacherB(), body: { spec: { ...SPEC, width: 611 } } })).body as LrnDiagramDto;
+    const bMol = (await h!.call('POST', LEARNING_PATHS.molecules, { token: teacherB(), body: { smiles: 'CC(C)O' } })).body as LrnMoleculeDto;
+    const centerPic = await picture(420, 240, world.users.owner);
+    const aPic = await picture(430, 250);
+    const owners = async (ids: number[]) => Object.fromEntries(((await world.db.execute(sql`select id, owner_teacher_id as o from lrn_media where id = any(${`{${ids.join(',')}}`}::int[])`)).rows as { id: number; o: number | null }[]).map((r) => [Number(r.id), r.o === null ? null : Number(r.o)]));
+    expect(await owners([bPic.id, bMol.mediaId, centerPic.id, aPic.id])).toEqual({ [bPic.id]: world.teacherB, [bMol.mediaId]: world.teacherB, [centerPic.id]: null, [aPic.id]: world.teacherA });
+
+    const doc = (...content: unknown[]) => ({ type: 'doc', schemaVersion: 1, content });
+    const img = (id: number) => ({ type: 'image', attrs: { mediaId: id, alt: 'صورة', width: 50 } });
+    const check = (body: unknown, token = teacherA()) => h!.call('POST', LEARNING_PATHS.contentCheck, { token, body: { doc: body, kind: 'lessonBody' } });
+    const missing = 2_000_000;
+    // another teacher's picture / molecule drawing / diagram: the same answer as an id that does not exist
+    const r = (await check(doc(img(bPic.id), img(missing), { type: 'molecule', attrs: { smiles: bMol.smiles, mediaId: bMol.mediaId, alt: 'م', width: 50 } },
+      { type: 'molecule', attrs: { smiles: 'CCO', mediaId: missing, alt: 'م', width: 50 } },
+      { type: 'diagram', attrs: { diagramId: bDiagram.id, version: 1, alt: 'ر', width: 50 } }, { type: 'diagram', attrs: { diagramId: missing, version: 1, alt: 'ر', width: 50 } }))).body as { ok: boolean; issues: { path: string; code: string; message: string }[] };
+    expect(r.ok).toBe(false);
+    const byPath = Object.fromEntries(r.issues.map((i) => [i.path, i]));
+    for (const [theirs, unknown, id] of [['content.0', 'content.1', bPic.id], ['content.2', 'content.3', bMol.mediaId], ['content.4', 'content.5', bDiagram.id]] as const) {
+      expect(byPath[theirs]?.code, theirs).toBe('media_unknown');
+      expect(byPath[theirs]!.message.replace(String(id), '#'), theirs).toBe(byPath[unknown]!.message.replace(String(missing), '#'));
+    }
+    // their own, the center's: fine; B with its own: fine; the owner (not limited): anything of the center
+    expect((await check(doc(img(aPic.id), img(centerPic.id)))).body).toEqual({ ok: true, issues: [] });
+    expect((await check(doc(img(bPic.id), { type: 'diagram', attrs: { diagramId: bDiagram.id, version: 1, alt: 'ر', width: 50 } }), teacherB())).body).toEqual({ ok: true, issues: [] });
+    expect((await check(doc(img(bPic.id), img(aPic.id), { type: 'diagram', attrs: { diagramId: bDiagram.id, version: 1, alt: 'ر', width: 50 } }), owner())).body).toEqual({ ok: true, issues: [] });
+    // a real write: A's course description with B's picture → 422; the course cover → 422 media_unknown
+    const c = await h!.call('POST', LEARNING_PATHS.courses, { token: teacherA(), body: { title: { ar: 'فيزياء أ', en: '' } } });
+    expect(c.status, c.text).toBe(201);
+    const course = c.body as { id: number; rowVersion: number };
+    expect(await h!.call('PATCH', LEARNING_PATHS.course(course.id), { token: teacherA(), body: { rowVersion: course.rowVersion, description: doc(img(bPic.id)) } }))
+      .toMatchObject({ status: 422, code: 'learn_content_invalid', json: { details: { issues: [{ path: 'description.content.0', code: 'media_unknown' }] } } });
+    expect(await h!.call('PATCH', LEARNING_PATHS.course(course.id), { token: teacherA(), body: { rowVersion: course.rowVersion, coverMediaId: bPic.id } })).toMatchObject({ status: 422 });
+    expect((await h!.call('PATCH', LEARNING_PATHS.course(course.id), { token: teacherA(), body: { rowVersion: course.rowVersion, coverMediaId: centerPic.id } })).status).toBe(200);
+    // a diagram over B's picture (its background, its raster copy): refused like a missing picture
+    for (const body of [{ spec: { ...SPEC, width: 612, background: { mediaId: bPic.id } } }, { spec: { ...SPEC, width: 613 }, pngMediaId: bPic.id }]) {
+      expect(await h!.call('POST', LEARNING_PATHS.diagrams, { token: teacherA(), body }), JSON.stringify(body).slice(0, 60)).toMatchObject({ status: 422, code: 'learn_diagram_invalid' });
+    }
+    // the same bytes stored by both teachers (a molecule both draw, a picture both upload): the row becomes the
+    // center's, and both may use it
+    const aMol = (await h!.call('POST', LEARNING_PATHS.molecules, { token: teacherA(), body: { smiles: 'CC(C)O' } })).body as LrnMoleculeDto;
+    expect(aMol.mediaId).toBe(bMol.mediaId);
+    const aSame = await picture(410, 230);
+    expect(aSame.id).toBe(bPic.id);
+    expect(await owners([bPic.id, bMol.mediaId])).toEqual({ [bPic.id]: null, [bMol.mediaId]: null });
+    expect((await check(doc(img(bPic.id), { type: 'molecule', attrs: { smiles: aMol.smiles, mediaId: aMol.mediaId, alt: 'م', width: 50 } }))).body).toEqual({ ok: true, issues: [] });
+    expect((await check(doc(img(bPic.id)), teacherB())).body).toEqual({ ok: true, issues: [] });
   });
 
   it('docMedia: a course\'s description with a diagram (over a picture) and a molecule; usedBy; their files are «in use»', async (t) => {

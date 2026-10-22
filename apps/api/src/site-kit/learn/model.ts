@@ -73,7 +73,7 @@ function teacherOf(v: unknown): LearnCourseModel['teacher'] {
   return { displayName, slug: isCenterSlug(o['slug']) ? o['slug'] : null };
 }
 
-function previewOf(v: unknown): LearnPreviewModel | null {
+function previewOf(v: unknown, blockedHosts: readonly string[]): LearnPreviewModel | null {
   const o = rec(v);
   const title = lText(o['title'], 200);
   if (o['kind'] === 'youtube') {
@@ -83,21 +83,22 @@ function previewOf(v: unknown): LearnPreviewModel | null {
   }
   if (o['kind'] === 'embed') {
     const e = o['embed'];
-    if (!isCanonicalLrnEmbed(e) || e.provider === 'youtube') return null;
+    // security review #13: never a frame of this site's own hosts (the renderer passes them), as the snapshot's builder
+    if (!isCanonicalLrnEmbed(e, { blockedHosts }) || e.provider === 'youtube') return null;
     return { kind: 'embed', title, embed: { v: e.v, provider: e.provider, src: e.src, title: e.title, aspect: e.aspect } };
   }
   if (o['kind'] === 'text') return o['body'] && typeof o['body'] === 'object' ? { kind: 'text', title, body: o['body'] } : null;
   return null;
 }
 
-function courseOf(v: unknown): LearnCourseModel | null {
+function courseOf(v: unknown, blockedHosts: readonly string[]): LearnCourseModel | null {
   const o = rec(v);
   if (!isCenterSlug(o['slug'])) return null;
   const title = lText(o['title'], 200);
   if (!filled(title)) return null;
   // a preview the outline points at must exist; a missing one is dropped from both
   const raw = arr(o['previews']).slice(0, LEARN_CATALOG_LIMITS.previewsPerCourse);
-  const kept = raw.map(previewOf);
+  const kept = raw.map((p) => previewOf(p, blockedHosts));
   const index = new Map<number, number>();
   const previews: LearnPreviewModel[] = [];
   kept.forEach((p, i) => {
@@ -152,22 +153,30 @@ function mediaOf(v: unknown, tenantId: number): LrnDocMedia {
   return out;
 }
 
-const cache = new WeakMap<object, LearnModel | null>();
+const cache = new WeakMap<object, Map<string, LearnModel | null>>();
 
-/** The learn model of a payload, or null when it has none (or none left after the re-read). */
-export function learnModel(payload: CenterSitePayload): LearnModel | null {
+/**
+ * The learn model of a payload, or null when it has none (or none left after the re-read). `blockedHosts` (security
+ * review #13): hosts no preview may frame — the renderer passes the site's own (its origin, the canonical domain, the
+ * platform's); a preview naming one is left out. Routing (which slugs exist) does not depend on them.
+ */
+export function learnModel(payload: CenterSitePayload, blockedHosts: readonly string[] = []): LearnModel | null {
   const raw = (payload as { learn?: unknown }).learn;
   if (!raw || typeof raw !== 'object') return null;
-  if (cache.has(raw)) return cache.get(raw)!;
+  const key = blockedHosts.join(' ');
+  let byHosts = cache.get(raw);
+  if (byHosts?.has(key)) return byHosts.get(key)!;
   const o = rec(raw);
   const seen = new Set<string>();
   const courses = arr(o['courses']).slice(0, LEARN_CATALOG_LIMITS.courses).flatMap((c) => {
-    const m = courseOf(c);
+    const m = courseOf(c, blockedHosts);
     if (!m || seen.has(m.slug)) return [];
     seen.add(m.slug);
     return [m];
   });
   const model = courses.length ? { courses, more: count(o['more'], 100_000), docMedia: mediaOf(o['docMedia'], payload.tenantId) } : null;
-  cache.set(raw, model);
+  if (!byHosts) cache.set(raw, (byHosts = new Map()));
+  if (byHosts.size > 8) byHosts.clear();
+  byHosts.set(key, model);
   return model;
 }

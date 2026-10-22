@@ -21,19 +21,20 @@ import { Inject, Injectable, Optional } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
-  LRN_DIAGRAM_LIMITS, checkLrnDiagram, type LrnDiagramDto, type LrnDiagramSpec, type LrnMoleculeDto,
+  LRN_DIAGRAM_LIMITS, LRN_MOLECULE_DAILY, cairoToday, checkLrnDiagram, type LrnDiagramDto, type LrnDiagramSpec, type LrnMoleculeDto,
 } from '@ecms/shared';
-import { runInTx, tdb } from '../../core/tenancy/tenant-context.js';
+import { currentTenant, tdb } from '../../core/tenancy/tenant-context.js';
 import { lrnDiagramVersions, lrnDiagrams } from '../../db/tenant.schema.js';
 import type { TenantConn } from '../../db/types.js';
 import { one, pgArray, rows } from '../../modules/billing/sql.js';
 import { LIMITS_RESOLVER, type LimitsResolver } from '../contracts.js';
 import { learnError } from '../learning-http.js';
-import { authorScope, canRead, type AuthorScope } from '../authoring/scope.js';
+import { authorScope, canRead, referenceFilter, type AuthorScope } from '../authoring/scope.js';
 import { LearningStorageQuota } from '../media/storage-quota.js';
 import { renderLrnDiagramSvg } from './diagram-svg.js';
-import { LRN_MOLECULE_LIMITS, renderMolecule } from './molecule-svg.js';
-import { LRN_SVG_MIME, storeLrnSvg } from './svg-media.js';
+import { LRN_MOLECULE_LIMITS, precheckMolecule, runMolecule } from './molecule-svg.js';
+import { LRN_SVG_MIME, prepareLrnSvg, storeLrnSvg, withLrnSvg } from './svg-media.js';
+import { pgError } from '../../registry/write/pg-errors.js';
 
 /* ------------------------------------------------------------------ request schemas */
 
@@ -57,6 +58,53 @@ export type DiagramWriteBody = z.infer<typeof DiagramWriteSchema>;
 export type MoleculeRequestBody = z.infer<typeof MoleculeRequestSchema>;
 
 /* ------------------------------------------------------------------ helpers */
+
+/**
+ * The centers' structures today (LRN_MOLECULE_DAILY; security review #1): the drawings sent to the molecule worker and,
+ * of them, the ones that ran out of time — per center and Cairo day, in this process's memory.
+ */
+export class MoleculeDaily {
+  private readonly days = new Map<string, { drawings: number; timeouts: number }>();
+
+  private entry(tenantId: number, now: Date): { drawings: number; timeouts: number } {
+    const day = cairoToday(now);
+    const k = `${tenantId}:${day}`;
+    let e = this.days.get(k);
+    if (!e) {
+      // yesterday's counts go when a new day starts (the map holds one day per active center)
+      for (const key of this.days.keys()) if (!key.endsWith(`:${day}`)) this.days.delete(key);
+      e = { drawings: 0, timeouts: 0 };
+      this.days.set(k, e);
+    }
+    return e;
+  }
+
+  /** One more drawing for the center (429 learn_molecule_limit past either daily count). */
+  take(tenantId: number, now = new Date()): void {
+    const e = this.entry(tenantId, now);
+    if (e.drawings >= LRN_MOLECULE_DAILY.drawings || e.timeouts >= LRN_MOLECULE_DAILY.timeouts) {
+      throw learnError('learn_molecule_limit', { limit: LRN_MOLECULE_DAILY.drawings });
+    }
+    e.drawings++;
+  }
+
+  /** The drawing ran out of time. */
+  timedOut(tenantId: number, now = new Date()): void {
+    this.entry(tenantId, now).timeouts++;
+  }
+
+  /** The drawing never ran (the worker's queue was full): not counted. */
+  giveBack(tenantId: number, now = new Date()): void {
+    const e = this.entry(tenantId, now);
+    e.drawings = Math.max(0, e.drawings - 1);
+  }
+
+  /** Specs only. */
+  clear(): void {
+    this.days.clear();
+  }
+}
+export const moleculeDaily = new MoleculeDaily();
 
 const PAGE = 20;
 
@@ -87,10 +135,15 @@ interface VersionRow {
 
 const iso = (d: Date | string): string => (d instanceof Date ? d : new Date(d)).toISOString();
 
-/** Is `id` a live picture of this center (a WebP image: never an SVG, never a PDF or a video)? */
-async function livePicture(conn: TenantConn, id: number): Promise<boolean> {
+/**
+ * Is `id` a live picture of this center (a WebP image: never an SVG, never a PDF or a video) that the author may use
+ * (security review #10: a teacher-limited author's own teacher's or the center's — another teacher's answers like a
+ * missing one)?
+ */
+async function livePicture(conn: TenantConn, id: number, s: AuthorScope): Promise<boolean> {
   return !!(await one(conn, sql`
-    select 1 from lrn_media where id = ${id} and kind = 'image' and status = 'ready' and deleted_at is null and coalesce(mime, '') <> ${LRN_SVG_MIME}`));
+    select 1 from lrn_media where id = ${id} and kind = 'image' and status = 'ready' and deleted_at is null and coalesce(mime, '') <> ${LRN_SVG_MIME}
+      and ${referenceFilter(s, sql`owner_teacher_id`)}`));
 }
 
 /** Documents referencing each diagram (any version): lessons, course descriptions, question versions, quiz instructions. */
@@ -107,6 +160,22 @@ async function diagramUsage(conn: TenantConn, ids: readonly number[]): Promise<M
     )
     select did::int as id, count(*)::int as n from refs where did ~ '^[0-9]{1,9}$' and did::int = any(${pgArray(ids)}::int[]) group by 1`);
   return new Map((r.rows as { id: number; n: number }[]).map((x) => [Number(x.id), Number(x.n)]));
+}
+
+/**
+ * A write whose spec the database still refuses (its checks: a size the shared check missed would be a bug — #14d made
+ * them count alike) answers 422 learn_diagram_invalid, never a 500; the transaction rolled back with the SVG's row.
+ */
+async function specRefused<T>(write: () => Promise<T>): Promise<T> {
+  try {
+    return await write();
+  } catch (e) {
+    const pg = pgError(e);
+    if (pg?.code === '23514' || pg?.code === '22P02' || pg?.code === '22P05') {
+      throw learnError('learn_diagram_invalid', { issues: [{ path: 'spec', message: 'the drawing is larger than allowed or not valid' }] });
+    }
+    throw e;
+  }
 }
 
 @Injectable()
@@ -191,14 +260,14 @@ export class LearningDiagramsService {
   /* ---------------------------------------------------------------- writes */
 
   /** The spec of a write (422 learn_diagram_invalid {issues}) with its pictures checked. */
-  private async checked(conn: TenantConn, body: DiagramWriteBody): Promise<LrnDiagramSpec> {
+  private async checked(conn: TenantConn, s: AuthorScope, body: DiagramWriteBody): Promise<LrnDiagramSpec> {
     const c = checkLrnDiagram(body.spec);
     if (!c.ok) throw learnError('learn_diagram_invalid', { issues: c.issues });
     const issues: { path: string; message: string }[] = [];
-    if (c.spec.background && !(await livePicture(conn, c.spec.background.mediaId))) {
+    if (c.spec.background && !(await livePicture(conn, c.spec.background.mediaId, s))) {
       issues.push({ path: 'spec.background.mediaId', message: `image ${c.spec.background.mediaId} is not a live picture of this center` });
     }
-    if (body.pngMediaId && !(await livePicture(conn, body.pngMediaId))) issues.push({ path: 'pngMediaId', message: `image ${body.pngMediaId} is not a live picture of this center` });
+    if (body.pngMediaId && !(await livePicture(conn, body.pngMediaId, s))) issues.push({ path: 'pngMediaId', message: `image ${body.pngMediaId} is not a live picture of this center` });
     if (issues.length) throw learnError('learn_diagram_invalid', { issues });
     return c.spec;
   }
@@ -206,18 +275,19 @@ export class LearningDiagramsService {
   /** POST LEARNING_PATHS.diagrams — a new diagram at version 1. */
   async create(body: DiagramWriteBody): Promise<LrnDiagramDto> {
     const s = authorScope();
-    const spec = await this.checked(tdb(), body);
+    const spec = await this.checked(tdb(), s, body);
     const title = body.title ?? '';
-    const svg = await storeLrnSvg(this.quota, s, renderLrnDiagramSvg(spec), { title: title || 'diagram', width: spec.width, height: spec.height });
-    const id = await runInTx(async (tx) => {
+    const svg = await prepareLrnSvg(this.quota, renderLrnDiagramSvg(spec), { title: title || 'diagram', width: spec.width, height: spec.height });
+    // the SVG's row and the diagram's commit together (security review #14d: never an SVG row counted without its diagram)
+    const id = await specRefused(() => withLrnSvg(svg, s, async (tx, svgId) => {
       const [d] = await tx.insert(lrnDiagrams).values({
         title, ownerTeacherId: s.limited && s.teacherId! > 0 ? s.teacherId : null, currentVersion: 1, createdBy: s.userId, updatedBy: s.userId,
       }).returning({ id: lrnDiagrams.id });
       await tx.insert(lrnDiagramVersions).values({
-        diagramId: d!.id, versionNo: 1, spec, svgMediaId: svg.id, pngMediaId: body.pngMediaId ?? null, hash: specHash(spec), createdBy: s.userId,
+        diagramId: d!.id, versionNo: 1, spec, svgMediaId: svgId, pngMediaId: body.pngMediaId ?? null, hash: specHash(spec), createdBy: s.userId,
       });
       return d!.id;
-    });
+    }));
     return this.get(id, {});
   }
 
@@ -225,7 +295,7 @@ export class LearningDiagramsService {
   async update(id: number, body: DiagramWriteBody): Promise<LrnDiagramDto> {
     const s = authorScope();
     await this.load(tdb(), s, id);
-    const spec = await this.checked(tdb(), body);
+    const spec = await this.checked(tdb(), s, body);
     const hash = specHash(spec);
     const current = await one<{ hash: string; png_media_id: number | null }>(tdb(), sql`
       select v.hash, v.png_media_id from lrn_diagram_versions v join lrn_diagrams d on d.id = v.diagram_id and v.version_no = d.current_version where d.id = ${id}`);
@@ -233,24 +303,37 @@ export class LearningDiagramsService {
       if (body.title !== undefined) await tdb().execute(sql`update lrn_diagrams set title = ${body.title}, updated_at = now(), updated_by = ${s.userId} where id = ${id}`);
       return this.get(id, {});
     }
-    const svg = await storeLrnSvg(this.quota, s, renderLrnDiagramSvg(spec), { title: body.title || 'diagram', width: spec.width, height: spec.height });
-    await runInTx(async (tx) => {
+    const svg = await prepareLrnSvg(this.quota, renderLrnDiagramSvg(spec), { title: body.title || 'diagram', width: spec.width, height: spec.height });
+    await specRefused(() => withLrnSvg(svg, s, async (tx, svgId) => {
       const d = await this.load(tx, s, id, true);
       const next = Number(d.current_version) + 1;
       await tx.insert(lrnDiagramVersions).values({
-        diagramId: id, versionNo: next, spec, svgMediaId: svg.id, pngMediaId: body.pngMediaId ?? null, hash, createdBy: s.userId,
+        diagramId: id, versionNo: next, spec, svgMediaId: svgId, pngMediaId: body.pngMediaId ?? null, hash, createdBy: s.userId,
       });
       await tx.execute(sql`
         update lrn_diagrams set current_version = ${next}, ${body.title !== undefined ? sql`title = ${body.title},` : sql``} updated_at = now(), updated_by = ${s.userId}
         where id = ${id}`);
-    });
+    }));
     return this.get(id, {});
   }
 
-  /** POST LEARNING_PATHS.molecules — a structure's canonical SMILES and its stored SVG. */
+  /**
+   * POST LEARNING_PATHS.molecules — a structure's canonical SMILES and its stored SVG. The text is checked first (an
+   * answer at once, nothing counted); a drawing then counts toward the center's day (429 learn_molecule_limit) and runs
+   * in the molecule worker (503 learn_molecule_busy when its queue is full; 422 {reason: too_complex} past its time).
+   */
   async molecule(body: MoleculeRequestBody): Promise<LrnMoleculeDto> {
     const s = authorScope();
-    const r = await renderMolecule(body);
+    const pre = precheckMolecule(body);
+    if (!pre.ok) throw learnError('learn_molecule_invalid', { reason: pre.reason });
+    const tenantId = currentTenant().id;
+    moleculeDaily.take(tenantId);
+    const r = await runMolecule(pre.job);
+    if (!r.ok && r.reason === 'too_complex') moleculeDaily.timedOut(tenantId);
+    if (!r.ok && (r.reason === 'busy' || r.reason === 'unavailable')) {
+      moleculeDaily.giveBack(tenantId);
+      throw learnError('learn_molecule_busy');
+    }
     if (!r.ok) throw learnError('learn_molecule_invalid', { reason: r.reason });
     const svg = await storeLrnSvg(this.quota, s, r.svg, { title: r.smiles.slice(0, 200), width: r.width, height: r.height });
     return { smiles: r.smiles, mediaId: svg.id, svgPath: svg.path };

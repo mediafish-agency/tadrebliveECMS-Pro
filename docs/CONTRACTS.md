@@ -7202,7 +7202,7 @@ the site's `/learn/<slug>` pages that hold such a preview; (b) the learning noti
     {accepted, required} | null}`; short_text `{texts, match}`; cloze `{blanks: {b1: {texts, match}}}`; matching
     `{pairs: {p1: 'c3'}}`; ordering `{order: ['c2', …]}`; essay `{manual: true, guide}`. Responses: numeric `{number:
     '<the text typed>', unit?}`; short_text `{text}`; cloze `{blanks: {b1: '…'}}`; matching `{pairs}`; ordering `{order}`;
-    essay `{doc}` (≤ 12 KB, text / math / chemistry only).
+    essay `{doc}` (≤ 12 KB, text / math / chemistry only — `lrnEssayDocOk`, a whitelist since the security review #9).
   - **`scoreResponse()` scores all nine** (P1's results unchanged — the P1 specs pin them): numeric within any key's
     tolerance (+ the unit when required; Arabic-Indic digits, «٫», ONE «,» = the decimal point — Egyptian schools write
     «2,5», so `1,250` is 1.25; «٬» / spaces / grouped commas = thousands; `a/b`; exponents); short_text normalized
@@ -7226,7 +7226,7 @@ the site's `/learn/<slug>` pages that hold such a preview; (b) the learning noti
   size, color, stroke, fill?}`, `label {at, text ≤ 200, color, size, anchor}` (drawn `dir="auto"`), `freehand {points ≤
   2000, color, stroke}` (perfect-freehand on render), `circuit {symbol, at, rotate, color, label?}`), colors by NAME
   (`LRN_DIAGRAM_COLORS` → `LRN_DIAGRAM_COLOR_HEX`; never a CSS string), `LRN_DIAGRAM_STROKES`, `LRN_CIRCUIT_SYMBOLS` (15,
-  Arabic labels), `checkLrnDiagram()` (spec ≤ 64 KB).
+  Arabic labels), `checkLrnDiagram()` (spec ≤ 64 KB as the database counts it: `jsonbTextBytes`, security review #14d).
 - **`learning/seams.ts`** (new) — **L-M** (contract only): the §6.6 server rule as the pure `appOnlyAllowed({tenantId,
   audience 'm:p:<id>', device {live, platform android|ios, appVersion}, minVersion})` + `semverAtLeast` (an unset
   LEARN_APP_MIN_VERSION refuses app-only everywhere); `LrnAppDeviceKey` (a P-256 SPKI + Play Integrity / App Attest at
@@ -7259,7 +7259,8 @@ the site's `/learn/<slug>` pages that hold such a preview; (b) the learning noti
   `molecules`; `LEARNING_PLATFORM_PATHS.usageCsv`; `LEARNING_WEB_PATHS.learnerPlayer` (the L-DK seam, served later).
 - **`learning/errors.ts`** + `learn_embed_invalid` (422, details `{reason: LrnEmbedError}`), `learn_embed_notice_required`
   (409), `learn_session_ended` (409), `learn_regrade_invalid` (422), `learn_grade_invalid` (422), `learn_diagram_invalid`
-  (422), `learn_molecule_invalid` (422).
+  (422), `learn_molecule_invalid` (422, details `{reason: LrnMoleculeReason}`); since the security review (p9b-fb)
+  `learn_molecule_busy` (503) and `learn_molecule_limit` (429, details `{limit}`) — «Security review fixes» below.
 - **`learning/forbidden.ts`** — before the full review also `texts`, `tolerance`, `guide` (+ `manualScore` before submit):
   the P3 keys' inner names, defense in depth beside `answer` (`accepted` is NOT banned: LearnMe's `notice.accepted`).
 - **`site/center-dto.ts`** — `PublicLearnCourse.outline[].lessons[].kind` + `embed`; `previews` + `{kind: 'embed', title,
@@ -7647,6 +7648,82 @@ cached 60 s like `auth/apps-state.ts`, invalidated by the console's save (video-
   chunk) → SMILES → the server's `toSVG`, the `callout` / `diagram` / `molecule` nodes in the editor and BOTH renderers,
   `files.caddy`'s SVG rule, the content check's node list; items 2 and 3. Optional (no build): self-host an OFL math
   font with an `rtlm` feature (e.g. XITS Math) in the RTL spike page and retest Chromium — a yes reopens v2 RTL.
+
+### Security review fixes (`p9b-fb`: the authoring, quiz, embed and diagram findings of the Phase 9b review)
+Wire changes and new rules (everything else keeps its shape):
+- **#1 molecules off the event loop** — OpenChemLib runs ONLY in a `worker_threads` Worker
+  (`learning/diagrams/molecule-ocl.ts`, run by `molecule-runner.ts`): one job at a time (≤ 4 waiting), 2.5 s each (the
+  worker is terminated past it), its heap capped at 192 MB, ended after 60 s idle. Before any coordinate, SMILES or SVG
+  work the structure is checked on its TEXT (the SMILES's ring-closure labels outside bracket atoms; a molfile's V2000
+  / V3000 counts and bond block) and again on the structure parsed WITHOUT coordinates: ≤ 250 atoms, ≤ 300 bonds, no
+  atom with more than 8 neighbours, ≤ 32 rings (bonds − atoms + fragments; C60 has 31). `@ecms/shared`:
+  `LRN_MOLECULE_REASONS` + `LRN_MOLECULE_REASON_LABELS` (Egyptian MSA; new reasons `too_many_bonds`,
+  `too_many_neighbours`, `too_many_rings`, `too_complex` = out of time or memory; a molfile the text check cannot read is
+  `unreadable`), `LRN_MOLECULE_DAILY` (a center's 300 drawings and 10 time-outs per Cairo day, in the API's memory),
+  `learn_molecule_busy` (503: the queue is full or no worker starts) and `learn_molecule_limit` (429 `{limit}`). The
+  dialog shows the reason's sentence under the SMILES field. Normal structures draw byte for byte as before (the spec's
+  corpus; OpenChemLib lays taxol's fused rings out differently from call to call, before and after).
+- **#5 ordering shuffled uniformly** — `layout.ts` shuffles an ordering question's items with the plain seeded
+  Fisher–Yates (the turn by one place when the shuffle landed on the key is gone: it gave the key away — 2 items were
+  always shown reversed); the order shown equals the key 1 time in n!, like any other. `QUIZ_LIMITS.orderingMin` = 3:
+  `questionAnswerSchemaFor('ordering')` needs 3 ids, the API's save answers 422 validation `choices` / `ordering_count`,
+  the editor shows «يحتاج سؤال الترتيب إلى 3 عناصر على الأقل» and tops a switched question up to 3 items. **Existing
+  2-item ordering questions:** never published as a fixed item (422 validation `items.<i>` / `ordering_too_few`, the
+  quiz page names the question) and never a pool's candidate; publications made before keep them (uniform now, so the
+  order shown tells nothing; the learner's «اعتماد هذا الترتيب» covers a shuffle that lands on the key). New attempts
+  and the print forms lay ordering items out anew; stored attempts keep their layout.
+- **#9 essays: what the box writes, nothing else** — `lrnEssayDocOk` is a whitelist: blocks `paragraph`, `blockMath`,
+  `chemBlock`; inline `text` WITHOUT marks, `hardBreak`, `inlineMath`, `chem` (a link, any mark, a heading, a list, a
+  table, a quote, a callout, an image, a blank → the save answers 422 validation `answers` / `response`; the portal's
+  essay box already writes only these).
+- **#14b a save's shape by its item's type first** — `attempts.service.ts` checks `questionResponseSchemaFor(type)`
+  before `toStored` reads the response (a string where a list goes reached `.map`: 500); a bad shape answers the save's
+  usual 422 validation `answers` / `response` (the API's fixed code for a malformed body — ZodPipe's too — not a 400);
+  `toStored` itself answers null for any other shape, never a throw.
+- **#14c the leak walker** — `LEARN_ALWAYS_FORBIDDEN_KEYS` + `perm`, `promptPerm`, `layout`, `qv`, `qvId`, `qv_id` (no
+  learner DTO carries them: dto.ts Learn* / Attempt* / QuizIntro, playback.ts, the API's learner builders checked).
+  `LEARN_KEY_SHAPES` (`order`, `pairs`, `blanks`): before the full review a hit everywhere EXCEPT as the direct children
+  of a `response` (the learner's own answer carries them). Not banned: `seed` (PlayStart's `watermark.seed` is a
+  learner field).
+- **#10 the author's scope in every reference** — `scope.ts` `canReference` / `referenceFilter` / `writerScope`: a
+  teacher-limited author's documents (the content check of every write and of POST `contentCheck`), a diagram's
+  background and raster copy, and a course cover reference only images, molecule drawings and diagrams of their own
+  teacher or of the center (no owner); another teacher's answers `media_unknown` (documents, cover: 422 validation
+  `coverMediaId` / `media_unknown`) or `learn_diagram_invalid`, with the same message as an id that does not exist.
+  The publish checks (`storedContentOk`) keep no author restriction (they ask whether the files still exist). **Content
+  addressing:** images and SVGs stay one row per content; when a teacher-limited author stores bytes another teacher's
+  row holds (the same picture, a molecule both drew), the row becomes the center's (`owner_teacher_id` null) so both
+  may use it — it then leaves the first teacher's own «ملفات التعلّم» list (`shareContentWith`).
+- **#14d a diagram's size and its SVG row** — `@ecms/shared` `jsonbTextBytes(value)` = PostgreSQL's
+  `octet_length(value::jsonb::text)` (UTF-8, `", "` / `": "`, numbers in plain decimals); `checkLrnDiagram` measures
+  the parsed spec with it (the editor's live check too) and refuses a text with a lone surrogate (jsonb refuses it). A
+  diagram write is ONE transaction with its SVG's `lrn_media` row (`svg-media.ts` `prepareLrnSvg` writes the file and
+  pre-checks the quota outside it, `insertLrnSvgRow` / `withLrnSvg` insert the row inside it): a failed write counts
+  nothing; a check the database still refuses answers 422 `learn_diagram_invalid`. The content-addressed file stays
+  after a failed write (another request may be storing it; never counted without its row).
+- **#14e the attempts export** — «الإجابات» reads every final attempt's items in three queries (`attempts.service.ts`
+  `exportItems`: the layouts, the answers, the versions' types) instead of one detail per attempt; the same rows.
+- **#13 the embed block list fails closed** — `embeds.ts` `embedBlockedHosts(tenantId, {strict})`: every WRITE (a
+  paste on create / patch, POST `embedCheck`, the lesson and course publish checks) is strict: when the center's
+  domains cannot be read (and are not cached) it answers **503 `learn_embed_unavailable`** (new in `LEARNING_ERRORS`,
+  Egyptian MSA); a read (the staff and learner DTOs) uses the last domains known even past their minute, else the
+  platform's hosts. **The public side:** the snapshot's catalog (`buildPublicLearn(…, blockedHosts)` from
+  `centerEmbedHosts(pconn, tenantId)`: the platform's hosts + `tenant_domains`, read inside the publish — a failed read
+  fails it) and ecms-site's model (`learnModel(payload, blockedHosts)`; the renderer passes TENANT_BASE_DOMAIN,
+  PLATFORM_HOST, the page's origin and the canonical domain: `learnBlockedHosts`) never frame them. Routing (which
+  slugs exist) does not depend on the hosts.
+- **#12 the host named outside a pressed frame** — the SPA's facade (`shared/learning-content/lrn-embed.ts`, the staff
+  preview and the learner's lesson): once pressed, a line UNDER the frame (outside its box: what the framed page draws
+  cannot cover it) — «يُعرض من: <host>» for every kind, plus for a page of any other website (`generic`) «موقع خارجي: لا
+  تكتب فيه رقم المحمول أو أي كلمة مرور.» (`LRN_EMBED_TEXT.external`, test id `lrn-embed-source`). The public site's
+  preview (`site-kit/learn/views.ts`): its note under the box names the host (and warns for another website), so it
+  stays when the click replaces the facade by the frame (`.lrn-embed-source`, `.lrn-embed-external`).
+- **#11 learning SVGs sandboxed on Spaces too** — `deploy/caddy/files.caddy`: a `t<id>/lrn/<aa>/<sha>.svg` missing
+  from disk while `ECMS_MEDIA_CDN` is an https origin (the media on Spaces) is PROXIED from the CDN (`(lrn_svg_cdn)`,
+  the CDN read when Caddy reads the file, like `files_miss`) with `image/svg+xml`, the sandbox CSP (the CDN's dropped),
+  nosniff and immutable forced; no cookie / authorization to the CDN, none of its cookies kept, its certificate
+  verified; a CDN answer other than 2xx / 304 → the plain uncached 404. No CDN: the 404 as before; an http CDN (the
+  door's fake): the 302 as before. `deploy/Caddyfile` unchanged but a comment; `api.caddy` untouched.
 
 ### Production readiness checklist (the lead; with the owner where marked)
 Everything runs with `scripts/deploy.sh` / `deploy-caddy.sh` only, a backup before each step, nothing built on the VPS,

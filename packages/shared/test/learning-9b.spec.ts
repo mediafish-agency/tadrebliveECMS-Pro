@@ -9,7 +9,7 @@ import {
   ALL_QUESTION_TYPES, LEARNING_ERRORS, LEARNING_PRIVACY_NOTICE, LEARNING_PRIVACY_NOTICE_V1, LEARNING_PRIVACY_NOTICE_V2, LEARNING_PROCESSOR_NOTICE,
   LEARNING_PROCESSOR_NOTICE_V1, LEARNING_PROCESSOR_NOTICE_V2, LRN_ALL_LESSON_KINDS, LRN_EMBED_ALLOW, LRN_EMBED_ERRORS, LRN_EMBED_ERROR_LABELS,
   LRN_EMBED_PROVIDERS, LRN_EMBED_PROVIDER_INFO, LRN_EMBED_SANDBOX_BASE, LRN_LESSON_KINDS, QUESTION_TYPES, QUESTION_TYPE_LABELS, appOnlyAllowed,
-  checkLrnDiagram, checkLrnDoc, docText, forbiddenLearnKeys, isCanonicalLrnEmbed, lrnDocBlanks, lrnDocDiagrams, lrnDocMediaIds, lrnEmbedFrameSrc,
+  LRN_DIAGRAM_LIMITS, checkLrnDiagram, checkLrnDoc, docText, forbiddenLearnKeys, jsonbTextBytes, isCanonicalLrnEmbed, lrnDocBlanks, lrnDocDiagrams, lrnDocMediaIds, lrnEmbedFrameSrc,
   lrnEmbedHost, lrnEmbedSandbox, lrnEssayDocOk, normalizeAnswerText, parseAnswerNumber, parseDrmSystems, parseLrnEmbed, questionAnswerSchemaFor,
   questionResponseSchemaFor, scoreResponse, semverAtLeast, youtubeLrnEmbed, type LrnDoc, type LrnEmbedProvider,
 } from '../src/index.js';
@@ -258,6 +258,20 @@ describe('P3 question types: keys, responses, scoring', () => {
     // LearnMe's notice {required, accepted} stays clean
     expect(forbiddenLearnKeys({ notice: { required: 1, accepted: 1 } }, 'learn')).toEqual([]);
   });
+
+  it('security review #14c: the layout\'s names everywhere; order / pairs / blanks only as a response', () => {
+    for (const phase of ['learn', 'result', 'review'] as const) {
+      expect(forbiddenLearnKeys({ items: [{ qv: 7, perm: ['c2', 'c1'], promptPerm: ['p1'] }], layout: [], qvId: 1, qv_id: 2 }, phase))
+        .toEqual(['items[0].qv', 'items[0].perm', 'items[0].promptPerm', 'layout', 'qvId', 'qv_id']);
+      // the learner's own response (and the watermark's seed) stay clean
+      expect(forbiddenLearnKeys({ items: [{ response: { order: ['c1'] } }, { response: { pairs: { p1: 'c1' } } }, { response: { blanks: { b1: 'x' } } }] }, phase)).toEqual([]);
+      expect(forbiddenLearnKeys({ watermark: { lines: [], code: 'A1', seed: 42, opacity: 0.2 } }, phase)).toEqual([]);
+    }
+    // key data under any other name is a hit before the full review
+    const leak = { items: [{ expected: { order: ['c2', 'c1'] }, hint: { pairs: { p1: 'c2' } }, blanks: { b1: { texts: ['x'] } } }] };
+    for (const phase of ['learn', 'result'] as const) expect(forbiddenLearnKeys(leak, phase), phase).toEqual(['items[0].expected.order', 'items[0].hint.pairs', 'items[0].blanks', 'items[0].blanks.b1.texts']);
+    expect(forbiddenLearnKeys(leak, 'review')).toEqual([]);
+  });
 });
 
 describe('opt-in document nodes (P2 callout, P3 diagram / molecule / blank)', () => {
@@ -290,8 +304,32 @@ describe('opt-in document nodes (P2 callout, P3 diagram / molecule / blank)', ()
     expect(lrnDocDiagrams(d)).toEqual([{ diagramId: 4, version: 2 }]);
     expect(lrnDocBlanks(d)).toEqual(['b1']);
     expect(docText(d)).toBe('نصيحة\n[دائرة]\n[البنزين]\nعاصمة مصر هي ____');
-    expect(lrnEssayDocOk(doc(blankP) as unknown as LrnDoc)).toBe(true);
+    // an essay holds only what its box writes (security review #9): never a blank, a molecule, a diagram
+    expect(lrnEssayDocOk(doc(blankP) as unknown as LrnDoc)).toBe(false);
     expect(lrnEssayDocOk(doc(molecule) as unknown as LrnDoc)).toBe(false);
+  });
+
+  it('security review #9: an essay is paragraphs of plain text, hard breaks, math and chemistry — nothing else', () => {
+    const p = (...content: unknown[]) => ({ type: 'paragraph', content });
+    const t = (text: string, marks?: unknown[]) => ({ type: 'text', text, ...(marks ? { marks } : {}) });
+    const ok = (...blocks: unknown[]) => lrnEssayDocOk({ type: 'doc', schemaVersion: 1, content: blocks } as unknown as LrnDoc);
+    expect(ok(p(t('المقاومة '), { type: 'inlineMath', attrs: { latex: 'R = V/I' } }, { type: 'hardBreak' }, { type: 'chem', attrs: { ce: 'H2O' } }),
+      { type: 'blockMath', attrs: { latex: 'x^2' } }, { type: 'chemBlock', attrs: { ce: '2H2 + O2 -> 2H2O' } }, { type: 'paragraph' })).toBe(true);
+    // a link (any https URL, clickable in the grader's view), and every other mark: the box writes none
+    expect(ok(p(t('اضغط هنا', [{ type: 'link', attrs: { href: 'https://evil.example/login' } }])))).toBe(false);
+    expect(ok(p(t('عريض', [{ type: 'bold' }])))).toBe(false);
+    for (const block of [
+      { type: 'heading', attrs: { level: 2 }, content: [t('عنوان')] },
+      { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [p(t('خلية'))] }] }] },
+      { type: 'bulletList', content: [{ type: 'listItem', content: [p(t('بند'))] }] },
+      { type: 'orderedList', content: [{ type: 'listItem', content: [p(t('بند'))] }] },
+      { type: 'blockquote', content: [p(t('اقتباس'))] },
+      { type: 'horizontalRule' },
+      { type: 'callout', attrs: { tone: 'note' }, content: [p(t('ملاحظة'))] },
+      { type: 'image', attrs: { mediaId: 1, alt: 'صورة', width: 'auto' } },
+    ]) expect(ok(p(t('نص')), block), block.type).toBe(false);
+    expect(lrnEssayDocOk({ type: 'nope' } as unknown as LrnDoc)).toBe(false);
+    expect(lrnEssayDocOk(null as unknown as LrnDoc)).toBe(false);
   });
 
   it('the diagram spec: shapes by palette names, bounded coordinates and sizes', () => {
@@ -309,6 +347,31 @@ describe('opt-in document nodes (P2 callout, P3 diagram / molecule / blank)', ()
     expect(checkLrnDiagram({ ...spec, shapes: [{ ...spec.shapes[0], to: [5000, 1] }] }).ok).toBe(false);
     expect(checkLrnDiagram({ ...spec, shapes: [{ ...spec.shapes[1], style: 'x' }] }).ok).toBe(false);
     expect(checkLrnDiagram({ ...spec, shapes: Array(301).fill(spec.shapes[0]) }).ok).toBe(false);
+  });
+
+  it('security review #14d: the spec\'s size counted as the database counts it (jsonb text, UTF-8)', () => {
+    // jsonb writes `", "` and `": "` and numbers in plain decimals; strings in UTF-8 (Arabic: 2 bytes a letter)
+    expect(jsonbTextBytes({ a: 1, b: [1, 2] })).toBe('{"a": 1, "b": [1, 2]}'.length);
+    expect(jsonbTextBytes({})).toBe(2);
+    expect(jsonbTextBytes([])).toBe(2);
+    expect(jsonbTextBytes('قوة')).toBe(2 + 6);
+    expect(jsonbTextBytes('a"b\\\n\u0001😀')).toBe('"a\\"b\\\\\\n\\u0001'.length + 4 + 1);
+    expect(jsonbTextBytes([1e-7, 1.5e-7, 0.1, 4096, -0, 1e21, true, null])).toBe('[0.0000001, 0.00000015, 0.1, 4096, 0, 1000000000000000000000, true, null]'.length);
+    expect(jsonbTextBytes(5e-324)).toBe(2 + 323 + 1);
+    // 300 Arabic labels: under 64 KB as JSON.stringify counts (UTF-16), far over as the database counts → refused here
+    const label = { kind: 'label', at: [100, 100], text: 'م'.repeat(130), color: 'ink', size: 'md', anchor: 'start' };
+    const big = { v: 1, width: 800, height: 600, background: null, shapes: Array.from({ length: 300 }, () => label) };
+    expect(JSON.stringify(big).length).toBeLessThan(LRN_DIAGRAM_LIMITS.specBytes);
+    expect(jsonbTextBytes(big)).toBeGreaterThan(LRN_DIAGRAM_LIMITS.specBytes);
+    expect(checkLrnDiagram(big)).toEqual({ ok: false, issues: [{ path: '', message: `spec over ${LRN_DIAGRAM_LIMITS.specBytes} bytes` }] });
+    expect(checkLrnDiagram({ ...big, shapes: big.shapes.slice(0, 150) }).ok).toBe(true);
+    // tiny coordinates written as `5e-324` by JSON are 326 characters each in jsonb
+    const dots = { v: 1, width: 800, height: 600, background: null, shapes: [{ kind: 'freehand', points: Array.from({ length: 300 }, () => [5e-324, 1]), color: 'ink', stroke: 1 }] };
+    expect(JSON.stringify(dots).length).toBeLessThan(5000);
+    expect(checkLrnDiagram(dots).ok).toBe(false);
+    // a lone surrogate (jsonb refuses it): never stored
+    expect(checkLrnDiagram({ ...big, shapes: [{ ...label, text: 'a\ud800b' }] }).ok).toBe(false);
+    expect(checkLrnDiagram({ ...big, shapes: [{ ...label, text: 'a😀b' }] }).ok).toBe(true);
   });
 });
 

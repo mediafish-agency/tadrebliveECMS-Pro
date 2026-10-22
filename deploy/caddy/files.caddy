@@ -19,12 +19,45 @@
 # shapes, a molecule's structure (learning/diagrams/svg-media.ts: an escaping template / a whitelist re-serializer, never
 # bytes from a request) — at `t<id>/lrn/<aa>/<sha256>.svg`, under that path ONLY (an `.svg` anywhere else stays the 404),
 # as image/svg+xml with the same sandbox CSP and nosniff: shown as `<img>` by the renderers (where it runs nothing), and
-# opened directly it is a sandboxed document without scripts, styles or any other request. A missing one falls through
-# to the media CDN like the images.
+# opened directly it is a sandboxed document without scripts, styles or any other request.
+# Phase 9b security review #11: once the media live on Spaces (the API writes the SVGs to the media bucket, so none is
+# on disk), a learning SVG is PROXIED from the media CDN — never redirected there, where it would be served without the
+# sandbox CSP and nosniff — with this rule's headers forced on the answer: image/svg+xml, the sandbox CSP (the CDN's own
+# dropped), nosniff, immutable; no cookie or authorization sent to the CDN, none of its cookies kept; a CDN answer other
+# than 2xx / 304 is the plain uncached 404. The CDN is ECMS_MEDIA_CDN as Caddy read it with this file (a start or a
+# reload, like files_miss's; unset = the images' path below, the 404): an https origin with or without a port and the
+# media prefix's path (scripts/ops/media-setup.sh's), in lower case; its TLS certificate is verified. An http CDN (the
+# local front door's fake) keeps the images' 302.
+(lrn_svg_cdn) {
+	rewrite * {args[1]}/files{path}
+	reverse_proxy {args[0]} {
+		transport http {
+			tls
+			dial_timeout 5s
+			response_header_timeout 10s
+		}
+		header_up Host {args[2]}
+		header_up -Cookie
+		header_up -Authorization
+		header_down -Set-Cookie
+		header_down -Content-Security-Policy
+		header_down Content-Type "image/svg+xml"
+		header_down X-Content-Type-Options "nosniff"
+		header_down Cache-Control "public, max-age=31536000, immutable"
+		@cdnRefused status 1xx 300 301 302 303 305 307 308 4xx 5xx
+		handle_response @cdnRefused {
+			header Cache-Control "no-store"
+			respond 404
+		}
+	}
+}
+
 (files) {
 	handle_path /files/* {
 		root * {args[0]}
 		header Content-Security-Policy "default-src 'none'; sandbox"
+		# the media CDN of the learning SVGs' proxy below, pasted when Caddy reads this file (like files_miss's)
+		vars lrn_media_cdn "{$ECMS_MEDIA_CDN}"
 		@lrnSvg {
 			path_regexp lrnSvg ^/t[1-9][0-9]{0,9}/lrn/[0-9a-f]{2}/[0-9a-f]{64}\.svg$
 			file
@@ -34,6 +67,20 @@
 			header X-Content-Type-Options "nosniff"
 			header Cache-Control "public, max-age=31536000, immutable"
 			file_server
+		}
+		@lrnSvgCdnPort {
+			path_regexp lrnSvgCdnPort ^/t[1-9][0-9]{0,9}/lrn/[0-9a-f]{2}/[0-9a-f]{64}\.svg$
+			vars_regexp cdnp {vars.lrn_media_cdn} ^https://([a-z0-9.-]+):([0-9]{1,5})((?:/[a-z0-9_-]+)*)$
+		}
+		handle @lrnSvgCdnPort {
+			import lrn_svg_cdn {re.cdnp.1}:{re.cdnp.2} {re.cdnp.3} {re.cdnp.1}:{re.cdnp.2}
+		}
+		@lrnSvgCdn {
+			path_regexp lrnSvgCdn ^/t[1-9][0-9]{0,9}/lrn/[0-9a-f]{2}/[0-9a-f]{64}\.svg$
+			vars_regexp cdn {vars.lrn_media_cdn} ^https://([a-z0-9.-]+)((?:/[a-z0-9_-]+)*)$
+		}
+		handle @lrnSvgCdn {
+			import lrn_svg_cdn {re.cdn.1}:443 {re.cdn.2} {re.cdn.1}
 		}
 		@media {
 			path_regexp media ^/[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*\.(webp|jpe?g|png|mp4)$

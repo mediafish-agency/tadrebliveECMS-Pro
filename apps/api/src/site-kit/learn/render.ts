@@ -27,6 +27,25 @@ export type LearnRoute = { lang: Lang; view: LearnView } | { lang: Lang; view: n
 
 export interface LearnRenderInput extends Omit<CenterViewRenderInput, 'view'> {
   view: LearnView;
+  /**
+   * security review #13: hosts no preview may frame besides the page's own (its origin, the platform's, the canonical
+   * domain — always): ecms-site passes TENANT_BASE_DOMAIN and PLATFORM_HOST (every center's subdomain, the console)
+   */
+  blockedHosts?: readonly string[];
+}
+
+const hostOfUrl = (u: string | null | undefined): string | null => {
+  try {
+    return u ? new URL(u).hostname.toLowerCase() : null;
+  } catch {
+    return null;
+  }
+};
+
+/** The hosts a preview of this page may never frame (its own origin's, the platform's, the center's canonical domain). */
+export function learnBlockedHosts(input: Pick<LearnRenderInput, 'origin' | 'platformOrigin' | 'site' | 'blockedHosts'>): string[] {
+  const hosts = [...(input.blockedHosts ?? []), hostOfUrl(input.origin), hostOfUrl(input.platformOrigin ?? 'https://ecms.tadreb.live'), input.site.canonicalDomain];
+  return [...new Set(hosts.filter((h): h is string => !!h).map((h) => h.toLowerCase()))].sort();
 }
 
 /**
@@ -90,7 +109,7 @@ function withLearnHead(doc: string, math: boolean, depth = false): string {
 /** Render `/learn` or `/learn/<slug>` of a published center (an unknown course → the center's 404 page). */
 export function renderLearnView(input: LearnRenderInput): RenderResult {
   const m = centerModel(input.site);
-  const learn = learnModel(input.site);
+  const learn = learnModel(input.site, learnBlockedHosts(input));
   const course = input.view.kind === 'course' ? learn?.courses.find((c) => c.slug === (input.view as { slug: string }).slug) : null;
   if (!learn || (input.view.kind === 'course' && !course)) return renderCenterView({ ...input, view: { kind: 'not-found' } });
   const ctx = contextOf(input, m);

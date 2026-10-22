@@ -10,7 +10,10 @@
  *   moment (active questions matching the filters, minus the fixed items' questions), the settings, the total points;
  *   then the quiz points at it. A pool that could come up short is refused (422 learn_pool_too_small {poolIndex,
  *   candidates, count}): each pool must have its `count` plus every EARLIER overlapping pool's count (they may take
- *   from the same questions; layout.ts draws in item order). Editing a published quiz edits the draft; the next publish
+ *   from the same questions; layout.ts draws in item order). An ordering question of fewer than 3 items (saved before
+ *   security review #5's rule) is refused as a fixed item (422 validation `ordering_too_few` at `items.<i>`) and never a
+ *   pool's candidate; publications made before keep it (its items are shuffled uniformly, so the order shown tells
+ *   nothing). Editing a published quiz edits the draft; the next publish
  *   makes version n + 1; attempts keep the publication they started on.
  * - CLOSE ends availability at once (no new attempt; those running finalize at their deadline); the review
  *   `full_after_close` opens. Publishing again reopens it.
@@ -20,7 +23,7 @@
 import { Injectable, UnprocessableEntityException } from '@nestjs/common';
 import { eq, sql } from 'drizzle-orm';
 import {
-  ANSWER_LETTERS, docPreview, PRINT_FORM_SEEDS, QuizSettingsSchema,
+  ANSWER_LETTERS, docPreview, PRINT_FORM_SEEDS, QUIZ_LIMITS, QuizSettingsSchema,
   type AttemptLayoutItem, type LrnBubbleSheetDto, type AnyQuestionAnswer, type AnyQuestionType, type L, type LrnDoc, type LrnPrintQuizDto, type LrnQuestionPrompt, type LrnQuizDto, type LrnQuizItemDto,
   type LrnQuizPool, type LrnQuizRow, type QuestionScoring, type QuestionStatus, type QuizSettings,
 } from '@ecms/shared';
@@ -63,6 +66,8 @@ export async function poolCandidates(conn: TenantConn, pool: LrnQuizPool, exclud
       ${pool.subjectId ? sql`and q.subject_id = ${pool.subjectId}` : sql``}
       ${pool.unitLabel ? sql`and q.unit_label = ${pool.unitLabel}` : sql``}
       ${exclude.length ? sql`and q.id <> all(${pgArray([...exclude])}::int[])` : sql``}
+      -- security review #5: an ordering question of fewer than 3 items (saved before the rule) never enters a pool
+      and not (q.type = 'ordering' and jsonb_array_length(v.choices) < ${QUIZ_LIMITS.orderingMin})
     order by q.id`);
 }
 
@@ -258,8 +263,9 @@ export class LearningQuizzesService {
     const items = await conn.select().from(lrnQuizItems).where(eq(lrnQuizItems.quizId, q.id)).orderBy(lrnQuizItems.sort, lrnQuizItems.id);
     if (!items.length) throw validation([{ path: 'items', code: 'empty' }]);
     const fixedIds = items.filter((i) => i.kind === 'question').map((i) => i.questionId!);
-    const fixed = fixedIds.length ? await rows<{ id: number; status: QuestionStatus; qv: number; points: number }>(conn, sql`
-      select q.id, q.status, q.current_version_id as qv, v.points from lrn_questions q join lrn_question_versions v on v.id = q.current_version_id
+    const fixed = fixedIds.length ? await rows<{ id: number; status: QuestionStatus; qv: number; points: number; type: AnyQuestionType; items: number }>(conn, sql`
+      select q.id, q.status, q.current_version_id as qv, v.points, q.type, jsonb_array_length(v.choices)::int as items
+      from lrn_questions q join lrn_question_versions v on v.id = q.current_version_id
       where q.id = any(${pgArray(fixedIds)}::int[])`) : [];
     const out: PubItem[] = [];
     const earlier: { set: Set<number>; count: number }[] = [];
@@ -269,6 +275,8 @@ export class LearningQuizzesService {
       if (it.kind === 'question') {
         const f = fixed.find((x) => x.id === it.questionId);
         if (!f || f.status !== 'active') throw validation([{ path: `items.${i}`, code: f ? 'question_not_active' : 'question_missing' }]);
+        // security review #5: an ordering question of fewer than 3 items (saved before the rule) is not published
+        if (f.type === 'ordering' && Number(f.items) < QUIZ_LIMITS.orderingMin) throw validation([{ path: `items.${i}`, code: 'ordering_too_few' }]);
         await this.questions.loadQuestion(conn, s, f.id);
         const pts = it.points ?? f.points;
         out.push({ kind: 'question', qv: f.qv, points: pts });

@@ -67,6 +67,7 @@ import { pgError } from '../../registry/write/pg-errors.js';
 import { LIMITS_RESOLVER, type LearningStore, type LimitsResolver } from '../contracts.js';
 import { learnError } from '../learning-http.js';
 import { authorScope, type AuthorScope } from '../authoring/scope.js';
+import { shareContentWith } from './doc-media.js';
 import { LearningStorageQuota, lockQuota, storageUsed } from './storage-quota.js';
 // Phase 9b (L-V1's hunk): protected video — a completed source is queued for the worker (it waits `uploaded` without
 // the bucket + CDN: video-store.ts), a deleted video's job / keys / segments go, and the DTO carries the queue's stage,
@@ -504,9 +505,13 @@ export class LearningMediaService implements OnModuleDestroy {
 
     const live = async (conn: TenantConn) => (await conn.select({ id: lrnMedia.id }).from(lrnMedia)
       .where(sql`${lrnMedia.kind} = 'image' and ${lrnMedia.sha256} = ${sha} and ${lrnMedia.deletedAt} is null`).limit(1))[0];
-    // the same image already here (any teacher's: images are shared content, content-addressed) is that row
+    // the same image already here (any teacher's: images are shared content, content-addressed) is that row — and when
+    // another teacher held it, it becomes the center's so that both may use it (security review #10)
     const existing = await live(tdb());
-    if (existing) return this.dto(existing.id);
+    if (existing) {
+      await shareContentWith(tdb(), existing.id, s);
+      return this.dto(existing.id);
+    }
     const { value: limit } = await this.quota.limit();
     const before = await storageUsed(tdb());
     if (before.used + before.reserved + total > limit) throw learnError('learn_quota_exceeded', { used: before.used, reserved: before.reserved, limit });
@@ -515,7 +520,10 @@ export class LearningMediaService implements OnModuleDestroy {
     const save = () => runInTx(async (tx) => {
       await lockQuota(tx);
       const again = await live(tx);
-      if (again) return again.id;
+      if (again) {
+        await shareContentWith(tx, again.id, s);
+        return again.id;
+      }
       const q = await storageUsed(tx);
       if (q.used + q.reserved + total > limit) throw learnError('learn_quota_exceeded', { used: q.used, reserved: q.reserved, limit });
       const [row] = await tx.insert(lrnMedia).values({

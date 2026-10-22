@@ -49,8 +49,10 @@ phone or a computer. The staff author them under «التعلّم» in the cente
 - **The facade.** Nothing is asked of the platform before the learner presses play: the lesson shows the platform's name
   and the address the video comes from («يُعرض من: vimeo.com»), then, on the press, the platform's player in a sandboxed
   frame (scripts and the platform's own storage, its links opening in a new tab; never forms, top navigation, downloads),
-  which receives the center's site address only (`strict-origin-when-cross-origin`). The same facade serves the staff
-  preview, the portal and the free previews of the public site (`/learn/<slug>`).
+  which receives the center's site address only (`strict-origin-when-cross-origin`). After the press the address stays
+  named UNDER the frame, outside it («يُعرض من: …»: a page shown in the frame cannot cover it), and a page of any other
+  website adds «موقع خارجي: لا تكتب فيه رقم المحمول أو أي كلمة مرور.». The same facade serves the staff preview, the
+  portal and the free previews of the public site (`/learn/<slug>`).
 - **Progress.** YouTube reports its time (as in P1). Other platforms report nothing to the portal: the learner marks the
   lesson «تم».
 - **The notices v2 (§4).** Publishing a lesson from a platform other than YouTube needs the owner's acceptance of

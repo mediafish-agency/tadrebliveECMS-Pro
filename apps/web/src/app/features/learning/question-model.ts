@@ -140,7 +140,16 @@ export function withType(f: QuestionForm, type: AnyQuestionType): QuestionForm {
     const prompts = f.prompts.length ? f.prompts : [1, 2, 3].map((i) => ({ id: `p${i}`, doc: emptyLrnDoc() }));
     return { ...f, type, choices: choices.map((c) => ({ ...c, pinned: false })), prompts, correct: [] };
   }
-  if (type === 'ordering') return { ...f, type, choices: choices.map((c) => ({ ...c, pinned: false })), correct: [] };
+  if (type === 'ordering') {
+    // at least 3 items (security review #5): the missing ones are added empty
+    const items = choices.map((c) => ({ ...c, pinned: false }));
+    while (items.length < QUIZ_LIMITS.orderingMin) {
+      const c = newChoice(items, f.knownIds);
+      if (!c) break;
+      items.push(c);
+    }
+    return { ...f, type, choices: items, correct: [] };
+  }
   return { ...f, type, correct: type === 'mcq_single' ? f.correct.slice(0, 1) : f.correct, choices };
 }
 
@@ -187,7 +196,7 @@ export const cleanTexts = (texts: readonly string[]): string[] =>
 
 export type QuestionProblem =
   | 'bank' | 'stem' | 'choices_count' | 'choice_empty' | 'correct' | 'value' | 'points'
-  | 'numeric_key' | 'unit' | 'texts' | 'blanks' | 'blank_texts' | 'prompts_count' | 'prompt_empty' | 'pairs';
+  | 'numeric_key' | 'unit' | 'texts' | 'blanks' | 'blank_texts' | 'prompts_count' | 'prompt_empty' | 'pairs' | 'ordering_count';
 
 /** What blocks saving (empty = it can be saved). */
 export function questionProblems(f: QuestionForm): QuestionProblem[] {
@@ -214,7 +223,8 @@ export function questionProblems(f: QuestionForm): QuestionProblem[] {
     case 'essay':
       break;
     default: {
-      if (f.choices.length < QUIZ_LIMITS.choicesMin || f.choices.length > QUIZ_LIMITS.choicesMax) out.push('choices_count');
+      if (f.type === 'ordering' && (f.choices.length < QUIZ_LIMITS.orderingMin || f.choices.length > QUIZ_LIMITS.choicesMax)) out.push('ordering_count');
+      else if (f.choices.length < QUIZ_LIMITS.choicesMin || f.choices.length > QUIZ_LIMITS.choicesMax) out.push('choices_count');
       if (f.choices.some((c) => isEmptyLrnDoc(c.doc))) out.push('choice_empty');
       if (f.type === 'mcq_single' || f.type === 'mcq_multi') {
         const correct = f.correct.filter((id) => f.choices.some((c) => c.id === id));

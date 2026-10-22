@@ -115,9 +115,11 @@ export class LearningQuizExportsService {
       { header: t('من', 'Out of'), key: 'points', width: 10 }, { header: t('صحيحة', 'Right'), key: 'right', width: 10 },
       { header: t('درجة المصحح', "Grader's score"), key: 'manual', width: 14 }, { header: t('ملاحظة المصحح', "Grader's note"), key: 'feedback', width: 40 },
     ]);
-    for (const r of list.filter((x) => (FINAL_ATTEMPT_STATUSES as readonly string[]).includes(x.status))) {
-      const d = await this.attempts.detail(r.id);
-      for (const it of d.items) {
+    const finals = list.filter((x) => (FINAL_ATTEMPT_STATUSES as readonly string[]).includes(x.status));
+    // every final attempt's items in three queries (security review #14e: one detail() per attempt before)
+    const itemsOf = await this.attempts.exportItems(quizId, finals.map((r) => r.id));
+    for (const r of finals) {
+      for (const it of itemsOf.get(r.id) ?? []) {
         items.addRow({
           name: r.student.name, code: r.student.code, no: r.attemptNo, item: it.itemNo, type: QUESTION_TYPE_LABELS[it.type][lang],
           score: it.manualScore ?? it.score, points: it.points, right: it.correct === null ? '—' : (it.correct ? YES : NO)[lang],

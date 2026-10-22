@@ -13,7 +13,7 @@
  *     numeric `{numeric: [{value, tolerance, mode}], unit}` (a required unit names its accepted spellings); short_text
  *     `{texts, match}`; cloze `{blanks}` naming EXACTLY the stem's `blank` nodes (a blank anywhere else is refused);
  *     matching 2–10 prompts + 2–10 options (`choices`; extra options are distractors), `{pairs}` gives every prompt one
- *     option; ordering 2–10 items (`choices`), `{order}` is all of them; essay `{manual: true, guide}` (a grader's guide,
+ *     option; ordering 3–10 items (`choices`; fewer: `ordering_count`, security review #5), `{order}` is all of them; essay `{manual: true, guide}` (a grader's guide,
  *     a document). Pins only on the choice types. Proportional scoring: mcq_multi, cloze, matching, ordering.
  *   points 0 < p ≤ 100 (2 decimals). Every document (stem, each choice and prompt, explanation, an essay's guide)
  *   passes the content check (KaTeX, live images).
@@ -114,6 +114,8 @@ export async function checkQuestion(
   if (type !== 'matching' && promptsIn.length) throw validation('prompts', 'matching_only');
   if (new Set(pids).size !== pids.length) throw validation('prompts', 'duplicate_id');
   if (pids.some((x) => retiredPrompts.has(x))) throw validation('prompts', 'prompt_retired');
+  // security review #5: an ordering question needs at least 3 items (2 = a coin toss)
+  if (type === 'ordering' && b.choices.length < QUIZ_LIMITS.orderingMin) throw validation('choices', 'ordering_count');
   // mcq_single is read with mcq_multi's shape so that two correct choices answer `one_correct` (P1's code)
   const parsed = questionAnswerSchemaFor(type === 'mcq_single' ? 'mcq_multi' : type).safeParse(b.answer);
   if (!parsed.success) throw validation('answer', type === 'true_false' ? 'true_false_value' : type === 'mcq_single' || type === 'mcq_multi' ? 'correct' : 'shape');

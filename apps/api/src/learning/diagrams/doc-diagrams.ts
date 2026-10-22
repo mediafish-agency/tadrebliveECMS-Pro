@@ -13,6 +13,7 @@ import { sql } from 'drizzle-orm';
 import { lrnDocDiagrams, type LrnDoc, type LrnDocMedia } from '@ecms/shared';
 import type { TenantConn } from '../../db/types.js';
 import { pgArray } from '../../modules/billing/sql.js';
+import { referenceFilter, type AuthorScope } from '../authoring/scope.js';
 import { LRN_DIAGRAM_SVG_PATH_RE, lrnDiagramMediaKey } from '../../site-kit/learning-render.js';
 
 export { lrnDiagramMediaKey };
@@ -29,12 +30,16 @@ export function docsDiagrams(docs: readonly (LrnDoc | null | undefined)[]): Ref[
 
 const validRef = (r: Ref): boolean => [r.diagramId, r.version].every((n) => Number.isInteger(n) && n > 0 && n < 2 ** 31);
 
-/** The versions among `refs` that exist in this center (the content check; one query). */
-export async function liveDiagramVersions(conn: TenantConn, refs: readonly Ref[]): Promise<Set<string>> {
+/**
+ * The versions among `refs` that exist in this center (the content check; one query) — of the diagrams `scope` may
+ * reference (security review #10: a teacher-limited author only their own teacher's and the center's; null = any).
+ */
+export async function liveDiagramVersions(conn: TenantConn, refs: readonly Ref[], scope: AuthorScope | null = null): Promise<Set<string>> {
   const list = refs.filter(validRef);
   if (!list.length) return new Set();
   const r = await conn.execute(sql`
     select v.diagram_id, v.version_no from lrn_diagram_versions v
+    join lrn_diagrams d on d.id = v.diagram_id and ${referenceFilter(scope, sql`d.owner_teacher_id`)}
     join lrn_media m on m.id = v.svg_media_id and m.kind = 'image' and m.status = 'ready' and m.deleted_at is null
     where (v.diagram_id, v.version_no) in (select * from unnest(${pgArray(list.map((x) => x.diagramId))}::int[], ${pgArray(list.map((x) => x.version))}::int[]))`);
   return new Set((r.rows as { diagram_id: number; version_no: number }[]).map((x) => lrnDiagramMediaKey(Number(x.diagram_id), Number(x.version_no))));

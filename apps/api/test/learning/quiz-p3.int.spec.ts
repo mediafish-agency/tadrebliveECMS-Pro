@@ -129,7 +129,9 @@ describe.skipIf(!world.up)('authoring the P3 types: each key checked by its type
     await bad({ type: 'matching', stem: doc('س'), choices: opts('x', 3), prompts: [{ id: 'p1', doc: doc('a') }, { id: 'p2', doc: doc('b') }, { id: 'p3', doc: doc('c') }], answer: { pairs: { p1: 'c1', p2: 'c2' } } }, 'every_prompt');
     await bad({ type: 'matching', stem: doc('س'), choices: opts('x', 3), prompts: [{ id: 'p1', doc: doc('a') }, { id: 'p2', doc: doc('b') }], answer: { pairs: { p1: 'c1', p2: 'c9' } } }, 'unknown_choice');
     await bad({ type: 'mcq_single', stem: doc('س'), choices: opts('x', 2), prompts: [{ id: 'p1', doc: doc('a') }], answer: { correct: ['c1'] } }, 'matching_only');
-    await bad({ type: 'ordering', stem: doc('س'), choices: opts('x', 3), answer: { order: ['c1', 'c2'] } }, 'order_all_items');
+    await bad({ type: 'ordering', stem: doc('س'), choices: opts('x', 4), answer: { order: ['c1', 'c2', 'c3'] } }, 'order_all_items');
+    // security review #5: an ordering question needs at least 3 items (2 = a coin toss)
+    await bad({ type: 'ordering', stem: doc('س'), choices: opts('x', 2), answer: { order: ['c1', 'c2'] } }, 'ordering_count');
     await bad({ type: 'essay', stem: doc('س'), answer: { manual: true, guide: null }, choices: opts('x', 2) }, 'no_choices');
     // the list filters by the new types
     const list = await h!.call('GET', `/api/learning/questions?bankId=${bank}&type=cloze`, { token: A() });
@@ -145,6 +147,42 @@ describe.skipIf(!world.up)('authoring the P3 types: each key checked by its type
     const back = await h!.call('PATCH', `/api/learning/questions/${qid}`, { token: A(), body: { ...body, bankId: bank, points: 2 } });
     expect(back).toMatchObject({ status: 422 });
     expect(back.text).toContain('prompt_retired');
+  });
+});
+
+describe.skipIf(!world.up)('security review #5: an ordering question of 2 items saved before the rule', () => {
+  it('is never published as a fixed item (422 ordering_too_few at its place), never drawn by a pool; with 3 items it is', async (t) => {
+    need(t);
+    const own = (await h!.call('POST', '/api/learning/banks', { token: A(), body: { title: { ar: 'بنك الترتيب', en: '' } } })).body.id as number;
+    const make = (n: number) => h!.call('POST', '/api/learning/questions', { token: A(), body: {
+      bankId: own, type: 'ordering', points: 1, stem: doc('رتّب'), choices: opts('خطوة', n), answer: { order: opts('خطوة', n).map((c) => c.id) },
+    } });
+    const old = id(await make(3));
+    const fine = id(await make(4));
+    // what a save before the rule could store: a version of 2 items (versions are immutable: a new one, made current)
+    await world.db.execute(sql`
+      with v as (select * from lrn_question_versions where id = (select current_version_id from lrn_questions where id = ${old})),
+      n as (
+        insert into lrn_question_versions (question_id, version_no, stem, choices, prompts, answer, explanation, points, scoring, hash, created_by)
+        select question_id, version_no + 1, stem, choices - 2, prompts, jsonb_build_object('order', jsonb_build_array('c1', 'c2')), explanation, points, scoring, 'two-items', created_by from v
+        returning id
+      )
+      update lrn_questions set current_version_id = (select id from n) where id = ${old}`);
+    // a fixed item: the publish names it
+    const fixed = await h!.call('POST', '/api/learning/quizzes', { token: A(), body: { title: { ar: 'ترتيب', en: '' }, items: [fine, old].map((questionId) => ({ kind: 'question', questionId })) } });
+    expect(fixed.status, fixed.text).toBe(201);
+    const pub = await h!.call('POST', `/api/learning/quizzes/${fixed.body.id}/publish`, { token: A() });
+    expect(pub.status, pub.text).toBe(422);
+    expect(pub.json).toMatchObject({ code: 'validation', issues: [{ path: 'items.1', code: 'ordering_too_few' }] });
+    // a pool over the bank: only the 4-item question is a candidate (2 asked → too small; 1 asked → published, never the old one)
+    const pool = (count: number) => h!.call('POST', '/api/learning/quizzes', { token: A(), body: { title: { ar: 'مجموعة', en: '' }, items: [{ kind: 'pool', pool: { bankIds: [own], count } }] } });
+    const two = (await pool(2)).body.id as number;
+    expect(await h!.call('POST', `/api/learning/quizzes/${two}/publish`, { token: A() })).toMatchObject({ status: 422, code: 'learn_pool_too_small', json: { details: { candidates: 1, count: 2 } } });
+    const one = (await pool(1)).body.id as number;
+    expect((await h!.call('POST', `/api/learning/quizzes/${one}/publish`, { token: A() })).status).toBe(200);
+    const cands = await world.db.execute(sql`select items from lrn_quiz_publications where quiz_id = ${one}`);
+    const fineQv = (await world.db.execute(sql`select current_version_id as qv from lrn_questions where id = ${fine}`)).rows[0] as { qv: number };
+    expect((cands.rows[0] as { items: { candidates: number[] }[] }).items[0]!.candidates).toEqual([Number(fineQv.qv)]);
   });
 });
 
@@ -176,6 +214,29 @@ describe.skipIf(!world.up)('taking the P3 types (the key never served; places; p
     // a save of another type's shape is refused; then every answer BY PLACE
     expect(await call('PUT', `/attempts/${v.attemptId}/answers`, { answers: [{ item: 1, response: { text: '9.8' } }] })).toMatchObject({ status: 422 });
     expect(await call('PUT', `/attempts/${v.attemptId}/answers`, { answers: [{ item: 5, response: { order: ['c1', 'c2'] } }] })).toMatchObject({ status: 422 });
+    // security review #14b: a response of another type's shape (or a string where a list goes) reached toStored's
+    // `.map` and answered 500 — now 422 validation answers / response, checked by the item's type first
+    for (const [item, response] of [
+      [5, { choices: 'c1' }], [5, { order: 5 }], [5, { order: 'c1c2' }], [4, { order: 'abc' }], [4, { pairs: ['c1'] }], [7, { choices: 'abc' }],
+      [7, { choice: 3 }], [1, { choices: [1, 2] }], [6, { doc: 'نص' }], [3, { blanks: 'x' }],
+    ] as const) {
+      const r = await call('PUT', `/attempts/${v.attemptId}/answers`, { answers: [{ item, response }] });
+      expect(r, `${item} ${JSON.stringify(response)}`).toMatchObject({ status: 422, code: 'validation', json: { issues: [{ path: 'answers', code: 'response' }] } });
+      const n = await call('POST', `/attempts/${v.attemptId}/next`, { item, response });
+      expect(n.status, `next ${item} ${JSON.stringify(response)}: ${n.text}`).toBeLessThan(500);
+    }
+    // security review #9: a hand-made autosave whose essay carries what the box never writes — a link, a heading, a
+    // table, a list, a mark — is refused (the grader's view and the review would draw it)
+    for (const bad of [
+      para({ type: 'text', text: 'سجّل دخولك هنا', marks: [{ type: 'link', attrs: { href: 'https://evil.example/login' } }] }),
+      { type: 'doc', schemaVersion: 1, content: [{ type: 'heading', attrs: { level: 2 }, content: [text('عنوان')] }] },
+      { type: 'doc', schemaVersion: 1, content: [{ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [para(text('خلية')).content[0]] }] }] }] },
+      { type: 'doc', schemaVersion: 1, content: [{ type: 'bulletList', content: [{ type: 'listItem', content: [para(text('بند')).content[0]] }] }] },
+      para({ type: 'text', text: 'عريض', marks: [{ type: 'bold' }] }),
+    ]) {
+      const r = await call('PUT', `/attempts/${v.attemptId}/answers`, { answers: [{ item: 6, response: { doc: bad } }] });
+      expect(r, JSON.stringify(bad).slice(0, 80)).toMatchObject({ status: 422, code: 'validation' });
+    }
     const essayDoc = para(text('المقاومة تساوي الجهد مقسومًا على التيار '), { type: 'inlineMath', attrs: { latex: 'R = \\frac{V}{I}' } });
     const answers = [
       { item: 1, response: { number: '٩٫٨٥', unit: 'م/ث²' } },

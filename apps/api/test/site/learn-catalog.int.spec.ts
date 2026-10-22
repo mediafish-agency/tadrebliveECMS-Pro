@@ -32,7 +32,7 @@ import { putSetting } from '../../src/commerce/settings/platform-settings.js';
 import { buildPublicLearn, fitLearn, learnBudget, learnTrimIssues, learnWhitelistIssues, siteLearnOpen } from '../../src/cms/center/public-learn.js';
 import { buildSitePayload, rebuildSnapshotData, withLearn } from '../../src/cms/center/snapshot.js';
 import { siteSettings } from '../../src/db/tenant.schema.js';
-import { tenants } from '../../src/db/platform.schema.js';
+import { tenantDomains, tenants } from '../../src/db/platform.schema.js';
 
 const env = await openSiteTestEnv(1);
 const c = env.centers[0] as Center;
@@ -399,6 +399,27 @@ describe.skipIf(!env.up)('Phase 9b: previews from other platforms', () => {
         expect(y.outline[0]!.lessons[0], JSON.stringify(bad)).toEqual({ title: L('معاينة Vimeo'), kind: 'embed', durationSec: 300, preview: null });
       }
     } finally {
+      await q(sql`delete from lrn_courses where id = ${cid}`);
+    }
+  });
+
+  it('security review #13: a preview never frames the center\'s own domains (tenant_domains, read at the build)', async () => {
+    const cid = await course('embeds-own', { publishedAt: '2026-10-16T10:00:00Z' });
+    const own = 'www.own-center.com';
+    await env.platform.insert(tenantDomains).values({ tenantId: c.tenant.id, domain: own, kind: 'custom', isPrimary: false });
+    try {
+      const u = await unit(cid, 'إطارات');
+      const cases = [embed(`https://${own}/lesson/1`), embed(`https://academy.${own}/lesson/2`), embed('https://lessons.example.org/player/42')];
+      for (const [i, e] of cases.entries()) await embedLesson(cid, u, { kind: 'embed', title: `معاينة ${i + 1}`, embed: e, free: true, sort: i + 1 });
+      const x = (await payload()).learn!.courses.find((y) => y.slug === 'embeds-own')!;
+      // only the other website's frame (the free-preview cap is 2: the blocked ones never take a place)
+      expect(x.previews).toEqual([{ kind: 'embed', title: L('معاينة 3'), embed: cases[2] }]);
+      expect(x.outline[0]!.lessons.map((l) => l.preview)).toEqual([null, null, 0]);
+      // the same rows without the hosts (what buildPublicLearn alone would do): the center's own domain was a preview
+      const loose = (await buildPublicLearn(c.db))!.courses.find((y) => y.slug === 'embeds-own')!;
+      expect(loose.previews.map((p) => (p.kind === 'embed' ? p.embed.src : p.kind))).toEqual([cases[0]!.src, cases[1]!.src]);
+    } finally {
+      await env.platform.delete(tenantDomains).where(eq(tenantDomains.domain, own));
       await q(sql`delete from lrn_courses where id = ${cid}`);
     }
   });

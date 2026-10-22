@@ -209,7 +209,8 @@ test('Phase 9b: a preview from another platform — named with its host, nothing
     await expect(facade).toContainText('Vimeo');
     await expect(facade).toContainText('يُعرض من: player.vimeo.com');
     await expect(facade).toHaveAttribute('href', VIMEO_FRAME);
-    await expect(page.locator('.lrn-preview .lrn-note')).toHaveText('يُحمَّل الفيديو من Vimeo بعد الضغط فقط.');
+    // the note under the box names the host too (security review #12): it stays once the frame replaces the facade
+    await expect(page.locator('.lrn-preview .lrn-note')).toHaveText('يُعرض من: player.vimeo.com يُحمَّل الفيديو من Vimeo بعد الضغط فقط.');
     // nothing asked of Vimeo (or any host) before the click, and no frame on the page
     expect(w.thirdParty, 'before the click').toEqual([]);
     await expect(page.locator('iframe')).toHaveCount(0);
@@ -222,6 +223,12 @@ test('Phase 9b: a preview from another platform — named with its host, nothing
     await expect(frame).toHaveAttribute('allow', 'autoplay; fullscreen; picture-in-picture; encrypted-media');
     await expect(frame).toHaveAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
     await expect(frame).toHaveAttribute('title', 'تشغيل الفيديو: شرح من Vimeo');
+    // after the click: the host still visible, OUTSIDE the frame (below it), never covered by what the frame draws
+    const source = page.locator('.lrn-preview .lrn-embed-source');
+    await expect(source).toBeVisible();
+    await expect(source).toHaveText('يُعرض من: player.vimeo.com');
+    const [fb, sb] = [await frame.boundingBox(), await source.boundingBox()];
+    expect(sb!.y, 'the host line is under the frame').toBeGreaterThanOrEqual(fb!.y + fb!.height - 1);
     expect(await cspOf(page), 'no CSP violation').toEqual([]);
     expect(await overflow(page)).toBeLessThanOrEqual(0);
     await ctx.close();

@@ -26,6 +26,8 @@ import { createCenterSiteHandler } from '../../src/site/center-handler.js';
 import type { CenterAnswer, CenterSiteRequest } from '../../src/site/center-seam.js';
 import type { CenterHostRow, CenterPublicationRow, CenterPublicationStamp, CenterSource } from '../../src/site/center-source.js';
 import { LEARN_START_HREF } from '../../src/site-kit/learn/views.js';
+import { learnModel } from '../../src/site-kit/learn/model.js';
+import { learnBlockedHosts } from '../../src/site-kit/learn/render.js';
 import { demoPayload } from './center-fixtures.js';
 import { YOUTUBE_ID, demoLearn, demoLearnPayload, lrnImage } from './learn-fixtures.js';
 
@@ -419,7 +421,8 @@ describe('Phase 9b: a free preview from another platform (the facade; frame-src 
     expect(r.status).toBe(200);
     const frame = 'https://player.vimeo.com/video/76979871?dnt=1&amp;autoplay=1';
     expect(r.body).toContain(`<div class="video lrn-embed"><a class="video-facade no-poster lrn-embed-facade lrn-a-16x9" href="https://player.vimeo.com/video/76979871?dnt=1" data-embed="${frame}" data-embed-sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" rel="noopener noreferrer" target="_blank"><span class="video-play" aria-hidden="true">`);
-    expect(r.body).toContain('<span class="sr-only">تشغيل الفيديو: شرح من Vimeo</span><span class="lrn-embed-from"><strong>Vimeo</strong><span>يُعرض من: <bdi dir="ltr">player.vimeo.com</bdi></span></span></a></div><p class="lrn-note">يُحمَّل الفيديو من Vimeo بعد الضغط فقط.</p>');
+    // security review #12: the note under the box names the host too — it stays when the click replaces the facade by the frame
+    expect(r.body).toContain('<span class="sr-only">تشغيل الفيديو: شرح من Vimeo</span><span class="lrn-embed-from"><strong>Vimeo</strong><span>يُعرض من: <bdi dir="ltr">player.vimeo.com</bdi></span></span></a></div><p class="lrn-note"><span class="lrn-embed-source">يُعرض من: <bdi dir="ltr">player.vimeo.com</bdi></span> يُحمَّل الفيديو من Vimeo بعد الضغط فقط.</p>');
     // Twitch's player needs the embedding page's host (`parent`)
     expect(r.body).toContain('data-embed="https://player.twitch.tv/?video=v123456789&amp;autoplay=true&amp;parent=nour.ecms.tadreb.live"');
     // the outline's kind and its preview link
@@ -462,16 +465,40 @@ describe('Phase 9b: a free preview from another platform (the facade; frame-src 
     const r = await page('/learn/embeds-online');
     expect(r.body).toContain('class="video-facade no-poster lrn-embed-facade lrn-a-audio lrn-h-166"');
     expect(r.body).toContain('<span class="sr-only">تشغيل المقطع الصوتي: حلقة صوتية</span><span class="lrn-embed-from"><strong>SoundCloud</strong>');
-    expect(r.body).toContain('<p class="lrn-note">يُحمَّل المقطع الصوتي من SoundCloud بعد الضغط فقط.</p>');
+    expect(r.body).toContain('<p class="lrn-note"><span class="lrn-embed-source">يُعرض من: <bdi dir="ltr">w.soundcloud.com</bdi></span> يُحمَّل المقطع الصوتي من SoundCloud بعد الضغط فقط.</p>');
     expect(r.body).toContain('class="video-facade no-poster lrn-embed-facade lrn-a-9x16"');
     setup(payload([pv('درس من موقع المدرس', GENERIC)]));
     const g = await page('/learn/embeds-online');
     // a page from another website: a frame without popups, named as such
     expect(g.body).toContain('data-embed-sandbox="allow-scripts allow-same-origin"');
     expect(g.body).toContain('<strong>موقع آخر</strong><span>يُعرض من: <bdi dir="ltr">lessons.example.org</bdi></span>');
+    // under the box: the host, and for another website the warning (security review #12)
+    expect(g.body).toContain('<p class="lrn-note"><span class="lrn-embed-source">يُعرض من: <bdi dir="ltr">lessons.example.org</bdi></span> <strong class="lrn-embed-external">موقع خارجي: لا تكتب فيه رقم المحمول أو أي كلمة مرور.</strong> يُحمَّل الفيديو من موقع آخر بعد الضغط فقط.</p>');
     const en = await page('/en/learn/embeds-online');
     expect(en.body).toContain('<strong>Another website</strong><span>Shown from: <bdi dir="ltr">lessons.example.org</bdi></span>');
-    expect(en.body).toContain('<p class="lrn-note">The video loads from Another website only after you click.</p>');
+    expect(en.body).toContain('<p class="lrn-note"><span class="lrn-embed-source">Shown from: <bdi dir="ltr">lessons.example.org</bdi></span> <strong class="lrn-embed-external">An outside website: do not type a phone number or any password into it.</strong> The video loads from Another website only after you click.</p>');
+  });
+
+  it('security review #13: no preview frames a host of the platform or of this site (its origin, the canonical domain)', async () => {
+    const theirs = [embed('https://demo.ecms.tadreb.live/portal/learn'), embed('https://nour.ecms.tadreb.live/learn'), embed('https://ecms.tadreb.live/')];
+    // (a course shows at most 2 previews: two pages)
+    for (const list of [[theirs[0]!, GENERIC], [theirs[1]!, theirs[2]!]]) {
+      setup(payload(list.map((e, i) => pv(`إطار ${i + 1}`, e))));
+      const r = await page('/learn/embeds-online');
+      expect(r.status).toBe(200);
+      const frames = [...r.body.matchAll(/data-embed="([^"]+)"/g)].map((m) => m[1]!);
+      expect(frames, list.map((e) => e.src).join(' ')).toEqual(list.includes(GENERIC) ? [expect.stringContaining('https://lessons.example.org/player/42')] : []);
+      for (const e of theirs) expect(r.body, e.src).not.toContain(`data-embed="${e.src}`);
+    }
+    // the model alone: the site's own hosts (origin, platform, canonical domain) given, those previews are left out
+    const p = payload([pv('نطاق المركز', embed('https://www.alnour-center.com/v/1')), pv('موقع آخر', GENERIC)]);
+    const withDomain = { ...p, canonicalDomain: 'www.alnour-center.com' } as CenterSitePayload;
+    const hosts = learnBlockedHosts({ origin: 'https://www.alnour-center.com', platformOrigin: 'https://ecms.tadreb.live', site: withDomain, blockedHosts: ['ecms.tadreb.live'] });
+    expect(hosts).toEqual(['ecms.tadreb.live', 'www.alnour-center.com']);
+    const m = learnModel(withDomain, hosts)!.courses.find((c) => c.slug === 'embeds-online')!;
+    expect(m.previews.map((x) => (x.kind === 'embed' ? x.embed.src : x.kind))).toEqual([GENERIC.src]);
+    // without the hosts (routing only): both, as stored
+    expect(learnModel(withDomain)!.courses.find((c) => c.slug === 'embeds-online')!.previews).toHaveLength(2);
   });
 
   it('an embed that is not canonical (or YouTube\'s under `embed`) is no preview: never framed, the lesson not marked, no frame-src', async () => {

@@ -13,7 +13,7 @@
 import { ForbiddenException } from '@nestjs/common';
 import { sql, type SQL } from 'drizzle-orm';
 import { canGradeQuiz, canManageLearning, canTeach, isTeacherLimited } from '@ecms/shared';
-import { currentUser } from '../../core/tenancy/tenant-context.js';
+import { currentUser, maybeUser } from '../../core/tenancy/tenant-context.js';
 import { learnError } from '../learning-http.js';
 
 export interface AuthorScope {
@@ -85,3 +85,20 @@ export function ownerForNew(s: AuthorScope, requested: number | null | undefined
 
 /** The SQL filter of a list on a `teacher_id` column. */
 export const ownedFilter = (s: AuthorScope, column: SQL): SQL => (s.limited ? sql`${column} = ${s.teacherId}` : sql`true`);
+
+/**
+ * Security review #10 — what a document (or a diagram, a course cover) may REFERENCE: a teacher-limited user only items
+ * of their own teacher or of the center (no owner); everyone else any item of the center. `null` = no author restriction
+ * (a check outside a staff write: the publish checks, a daily job).
+ */
+export const canReference = (s: AuthorScope | null, ownerTeacherId: number | null): boolean =>
+  !s || !s.limited || ownerTeacherId === null || ownerTeacherId === s.teacherId;
+
+/** The SQL filter of what `s` may reference on an `owner_teacher_id` column (`true` without a limited author). */
+export const referenceFilter = (s: AuthorScope | null, column: SQL): SQL =>
+  (s?.limited ? sql`(${column} is null or ${column} = ${s.teacherId})` : sql`true`);
+
+/** The scope of the staff user writing now (null outside a staff request: no author restriction). */
+export function writerScope(): AuthorScope | null {
+  return maybeUser() ? scopeOf() : null;
+}

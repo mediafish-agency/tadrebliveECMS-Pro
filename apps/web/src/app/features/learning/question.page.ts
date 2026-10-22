@@ -255,7 +255,7 @@ const lines = (s: string): string[] => s.split(/\r?\n/).map((x) => x.trim()).fil
                       <div class="choice-tools">
                         <button tuiIconButton type="button" size="xs" appearance="flat" iconStart="@tui.arrow-up" [disabled]="first" (click)="patchF(moveChoice(f(), i, -1))" [attr.data-testid]="Q2.question.orderUp">{{ 'learning.outline.up' | transloco }}</button>
                         <button tuiIconButton type="button" size="xs" appearance="flat" iconStart="@tui.arrow-down" [disabled]="last" (click)="patchF(moveChoice(f(), i, 1))" [attr.data-testid]="Q2.question.orderDown">{{ 'learning.outline.down' | transloco }}</button>
-                        <button tuiButton type="button" size="xs" appearance="flat" iconStart="@tui.trash-2" [disabled]="f().choices.length <= minChoices" (click)="remove(c.id)">{{ 'learning.question.ordering.remove' | transloco }}</button>
+                        <button tuiButton type="button" size="xs" appearance="flat" iconStart="@tui.trash-2" [disabled]="f().choices.length <= minOrdering" (click)="remove(c.id)">{{ 'learning.question.ordering.remove' | transloco }}</button>
                       </div>
                     </div>
                   }
@@ -411,6 +411,8 @@ export class LearningQuestionPage implements LeavableLearningPage {
   protected readonly statusOptions = QUESTION_STATUS_OPTIONS;
   protected readonly difficulties = [1, 2, 3, 4, 5];
   protected readonly minChoices = QUIZ_LIMITS.choicesMin;
+  /** an ordering question keeps at least 3 items (security review #5) */
+  protected readonly minOrdering = QUIZ_LIMITS.orderingMin;
   protected readonly maxChoices = QUIZ_LIMITS.choicesMax;
   protected readonly promptsMax = QUIZ_LIMITS.promptsMax;
   protected readonly numericMax = QUIZ_LIMITS.numericKeysMax;

@@ -11,17 +11,35 @@ import { sql } from 'drizzle-orm';
 import { lrnDocsMediaIds, type LrnDoc, type LrnDocMedia } from '@ecms/shared';
 import type { TenantConn } from '../../db/types.js';
 import { pgArray } from '../../modules/billing/sql.js';
+import { referenceFilter, type AuthorScope } from '../authoring/scope.js';
 import { diagramMediaFor } from '../diagrams/doc-diagrams.js';
 
 type Variants = { w: number; path: string; bytes?: number; h?: number; sha256?: string }[] | null;
 
-/** The live image ids among `ids` (one query; an empty list costs nothing). */
-export async function liveImageIds(conn: TenantConn, ids: readonly number[]): Promise<Set<number>> {
+/**
+ * The live image ids among `ids` (one query; an empty list costs nothing) — those `scope` may reference (security
+ * review #10: a teacher-limited author only their own teacher's images and the center's; an id they may not use is
+ * left out exactly like an unknown one, so the answer never tells which ids exist). No scope: every live image.
+ */
+export async function liveImageIds(conn: TenantConn, ids: readonly number[], scope: AuthorScope | null = null): Promise<Set<number>> {
   const list = [...new Set(ids)].filter((n) => Number.isInteger(n) && n > 0 && n < 2 ** 31);
   if (!list.length) return new Set();
   const r = await conn.execute(sql`
-    select id from lrn_media where id = any(${pgArray(list)}::int[]) and kind = 'image' and status = 'ready' and deleted_at is null`);
+    select id from lrn_media where id = any(${pgArray(list)}::int[]) and kind = 'image' and status = 'ready' and deleted_at is null
+      and ${referenceFilter(scope, sql`owner_teacher_id`)}`);
   return new Set((r.rows as { id: number }[]).map((x) => Number(x.id)));
+}
+
+/**
+ * Content-addressed images and SVGs are ONE row per content (whoever stored it first owns it). When a teacher-limited
+ * author stores bytes another teacher already holds, they hold those bytes too: the row becomes the center's (no
+ * owner), so both may reference it (security review #10's rule) — it then leaves the first teacher's own list.
+ */
+export async function shareContentWith(conn: TenantConn, id: number, s: AuthorScope): Promise<void> {
+  if (!s.limited) return;
+  await conn.execute(sql`
+    update lrn_media set owner_teacher_id = null, updated_at = now(), updated_by = ${s.userId}
+    where id = ${id} and owner_teacher_id is not null and owner_teacher_id is distinct from ${s.teacherId}`);
 }
 
 /**

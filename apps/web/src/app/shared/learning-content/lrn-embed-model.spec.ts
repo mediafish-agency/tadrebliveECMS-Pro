@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import {
   LRN_EMBED_ALLOW, LRN_EMBED_PROVIDERS, LRN_EMBED_REFERRER_POLICY, LRN_EMBED_SANDBOX_BASE, lrnEmbedSandbox, parseLrnEmbed, youtubeLrnEmbed, type LrnEmbed,
 } from '@ecms/shared';
-import { embedBox, embedFrameFor, embedFrameable, embedHost, embedPlatform, embedPlayText, frameAttributes, youtubeWidgetInfo } from './lrn-embed-model';
+import { LRN_EMBED_SOURCE_TID, LRN_EMBED_TEXT, embedBox, embedFrameFor, embedFrameable, embedHost, embedPlatform, embedPlayText, frameAttributes, youtubeWidgetInfo } from './lrn-embed-model';
 
 const parse = (s: string): LrnEmbed => {
   const r = parseLrnEmbed(s);
@@ -93,5 +93,14 @@ describe('the embed facade', () => {
     expect(youtubeWidgetInfo({ event: 'infoDelivery', info: { currentTime: 12.5, playerState: 2, duration: 300 } })).toEqual({ time: 12.5, state: 2, duration: 300 });
     expect(youtubeWidgetInfo('not json')).toBeNull();
     expect(youtubeWidgetInfo({ event: 'other' })).toBeNull();
+  });
+});
+
+describe('security review #12: the line under a pressed frame', () => {
+  it('«يُعرض من:» and, for another website, a warning in Egyptian MSA (رقم المحمول) and English; a fixed test id', () => {
+    expect(LRN_EMBED_TEXT.from).toEqual({ ar: 'يُعرض من:', en: 'Shown from:' });
+    expect(LRN_EMBED_TEXT.external.ar).toContain('رقم المحمول');
+    expect(LRN_EMBED_TEXT.external.en).toContain('phone number');
+    expect(LRN_EMBED_SOURCE_TID).toBe('lrn-embed-source');
   });
 });

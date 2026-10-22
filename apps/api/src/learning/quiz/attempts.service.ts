@@ -41,8 +41,8 @@ import { Inject, Injectable, Optional, UnprocessableEntityException } from '@nes
 import { ThrottlerException } from '@nestjs/throttler';
 import { sql } from 'drizzle-orm';
 import {
-  FINAL_ATTEMPT_STATUSES, MANUAL_QUESTION_TYPES, scoreResponse,
-  type AnyQuestionResponse, type AttemptAnswersRequest, type AttemptItemView, type AttemptLayoutItem, type AttemptResult, type AttemptReview,
+  FINAL_ATTEMPT_STATUSES, MANUAL_QUESTION_TYPES, questionResponseSchemaFor, scoreResponse,
+  type AnyQuestionResponse, type AnyQuestionType, type AttemptAnswersRequest, type AttemptItemView, type AttemptLayoutItem, type AttemptResult, type AttemptReview,
   type AttemptStatus, type AttemptView, type L, type LearnAttemptSummary, type LrnAttemptDetailDto, type LrnAttemptRow, type LrnDoc, type QuizIntro,
   type QuizSettings,
 } from '@ecms/shared';
@@ -69,6 +69,17 @@ import type { AttemptAnswersBody, AttemptGradeBody, AttemptListQuery, AttemptNex
 const round2 = (n: number): number => Math.round(n * 100) / 100;
 const iso = (v: Date | string | null): string | null => (v === null || v === undefined ? null : (v instanceof Date ? v : new Date(v)).toISOString());
 const validation = (path: string, code: string) => new UnprocessableEntityException({ code: 'validation', issues: [{ path, code }] });
+
+/** One item of an attempt as the Excel export writes it (exportItems). */
+export interface ExportItem {
+  itemNo: number;
+  type: AnyQuestionType;
+  points: number;
+  score: number;
+  correct: boolean | null;
+  manualScore: number | null;
+  feedback: string | null;
+}
 
 interface AttemptRow {
   id: number;
@@ -394,11 +405,14 @@ export class LearningAttemptsService {
   private async saveOne(tx: TenantConn, a: AttemptRow, itemNo: number, shown: AnyQuestionResponse | null): Promise<void> {
     const l = a.layout[itemNo - 1];
     if (!l) throw validation('answers', 'item');
-    const response = shown === null ? null : toStored(l, shown as AnyQuestionResponse);
-    if (shown !== null && response === null) throw validation('answers', 'response');
-    if (response !== null) {
+    let response: AnyQuestionResponse | null = null;
+    if (shown !== null) {
       const v = (await layoutVersions(tx, [l.qv])).get(l.qv)!;
-      if (responseProblem(v, l, response)) throw validation('answers', 'response');
+      // security review #14b: the shape BY THE ITEM'S TYPE before anything reads it (`{choices: 'x'}` on an ordering
+      // item reached toStored's `.map` and answered 500): 422 validation answers / response, like every other bad save
+      if (!questionResponseSchemaFor(v.type).safeParse(shown).success) throw validation('answers', 'response');
+      response = toStored(l, shown);
+      if (response === null || responseProblem(v, l, response)) throw validation('answers', 'response');
     }
     await tx.execute(sql`
       insert into lrn_attempt_answers (attempt_id, item_no, qv_id, response, saved_at) values (${a.id}, ${itemNo}, ${l.qv}, ${response === null ? null : JSON.stringify(response)}::jsonb, now())
@@ -562,6 +576,38 @@ export class LearningAttemptsService {
       where a.quiz_id = ${quizId} ${q.status ? sql`and a.status = ${q.status}` : sql``} ${q.needsGrading ? sql`and a.needs_grading` : sql``}
       order by s.name_ar, a.attempt_no`);
     return list.map((a) => this.rowOf(a)).filter((r) => !q.flagged || Object.keys(r.flags).length > 0);
+  }
+
+  /**
+   * The per-item rows of a quiz's attempts for the Excel export (security review #14e: three queries for any number of
+   * attempts — the layouts, the answers, the versions' types — where the export read every attempt's detail one by one).
+   * The same values as detail()'s items: the type of the layout's version, the item's points, the automatic score
+   * (0 without an answer), right / wrong (null without one), the grader's score and feedback. The caller checked the
+   * quiz (list()); attempts of another quiz are left out.
+   */
+  async exportItems(quizId: number, attemptIds: readonly number[], conn: TenantConn = tdb()): Promise<Map<number, ExportItem[]>> {
+    const out = new Map<number, ExportItem[]>();
+    if (!attemptIds.length) return out;
+    const attempts = await rows<{ id: number; layout: AttemptLayoutItem[] }>(conn, sql`
+      select id, layout from lrn_attempts where quiz_id = ${quizId} and id = any(${pgArray([...attemptIds])}::int[])`);
+    const answers = await rows<{ attemptId: number; itemNo: number; correct: boolean | null; score: number | null; manualScore: number | null; feedback: string | null }>(conn, sql`
+      select attempt_id as "attemptId", item_no as "itemNo", correct, score, manual_score as "manualScore", feedback
+      from lrn_attempt_answers where attempt_id = any(${pgArray(attempts.map((a) => Number(a.id)))}::int[])`);
+    const qvs = [...new Set(attempts.flatMap((a) => a.layout.map((l) => l.qv)))];
+    const types = new Map((qvs.length ? await rows<{ id: number; type: AnyQuestionType }>(conn, sql`
+      select v.id, q.type from lrn_question_versions v join lrn_questions q on q.id = v.question_id where v.id = any(${pgArray(qvs)}::int[])`) : [])
+      .map((v) => [Number(v.id), v.type]));
+    const byItem = new Map(answers.map((x) => [`${Number(x.attemptId)}:${Number(x.itemNo)}`, x]));
+    for (const a of attempts) {
+      out.set(Number(a.id), a.layout.map((l, i) => {
+        const x = byItem.get(`${Number(a.id)}:${i + 1}`);
+        return {
+          itemNo: i + 1, type: types.get(l.qv)!, points: l.points, score: x?.score ?? 0, correct: x?.correct ?? null,
+          manualScore: x?.manualScore ?? null, feedback: x?.feedback ?? null,
+        };
+      }));
+    }
+    return out;
   }
 
   /** GET LEARNING_PATHS.attempt(id) — the staff's full view (the key included; stored ids, in the attempt's order). */

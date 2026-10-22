@@ -5,8 +5,8 @@ import { TuiIcon } from '@taiga-ui/core';
 import type { LrnEmbed } from '@ecms/shared';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
 import {
-  LRN_EMBED_TEXT, YT_ENDED, YT_PLAYING, embedBox, embedFrameFor, embedFrameable, embedHost, embedPlatform, embedPlayText, fillEmbedText, frameAttributes,
-  frameOrigin, youtubeWidgetInfo,
+  LRN_EMBED_SOURCE_TID, LRN_EMBED_TEXT, YT_ENDED, YT_PLAYING, embedBox, embedFrameFor, embedFrameable, embedHost, embedPlatform, embedPlayText, fillEmbedText,
+  frameAttributes, frameOrigin, youtubeWidgetInfo,
 } from './lrn-embed-model';
 
 /** A window of our own origin (reading its address throws for any other). */
@@ -30,6 +30,9 @@ function sameOrigin(w: Window): boolean {
  * With `listen` a YouTube frame speaks the widget protocol (enablejsapi + this origin): its time and state come back
  * as `tick` / `ended` (the portal's progress). Messages are taken only from the frame's own origin and window.
  * Used by the staff lesson editor's preview and the learner's lesson page.
+ * Security review #12: once pressed, the line «يُعرض من: <host>» stays visible UNDER the frame — outside it, so a framed
+ * page cannot draw over it (a fake «انتهت الجلسة» panel still shows whose page it is) — with, for a page of any other
+ * website (`generic`), «موقع خارجي: لا تكتب فيه رقم المحمول أو أي كلمة مرور.».
  */
 @Component({
   selector: 'ecms-lrn-embed',
@@ -52,6 +55,13 @@ function sameOrigin(w: Window): boolean {
         <p class="missing" role="status">{{ i18n.l(text.missing) }}</p>
       }
     </div>
+    @if (frame()) {
+      <p class="source" [attr.data-testid]="sourceTid" [attr.data-host]="hostName()">
+        <tui-icon icon="@tui.globe" class="source-icon" />
+        <span>{{ i18n.l(text.from) }} <bdi dir="ltr" class="host">{{ hostName() }}</bdi></span>
+        @if (external()) { <span class="external">{{ i18n.l(text.external) }}</span> }
+      </p>
+    }
   `,
   styles: `
     :host { display: block; }
@@ -69,6 +79,10 @@ function sameOrigin(w: Window): boolean {
     .host { font-family: var(--ecms-font-mono, ui-monospace, monospace); }
     .hint { font-size: 12px; color: #ddd; max-inline-size: 42ch; line-height: 1.6; }
     .missing { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 16px; color: #fff; text-align: center; }
+    .source { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 8px 0 0; font-size: 13px; line-height: 1.6; color: var(--ecms-text-2, #4b5563); }
+    .source-icon { font-size: 16px; }
+    .source .host { font-family: var(--ecms-font-mono, ui-monospace, monospace); color: var(--ecms-text, #111827); }
+    .source .external { font-weight: 600; color: var(--ecms-text, #111827); }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -102,6 +116,9 @@ export class LrnEmbedView {
   protected readonly playText = computed(() => embedPlayText(this.embed()));
   protected readonly platform = computed(() => this.i18n.l(embedPlatform(this.embed())));
   protected readonly hostName = computed(() => embedHost(this.embed()));
+  /** a page of any other website (not a known platform): the line under the frame warns about typing into it */
+  protected readonly external = computed(() => this.embed()?.provider === 'generic');
+  protected readonly sourceTid = LRN_EMBED_SOURCE_TID;
   protected readonly hint = computed(() => fillEmbedText(this.i18n.l(LRN_EMBED_TEXT.hint), { platform: this.platform() }));
   protected readonly frameTitle = computed(() => fillEmbedText(this.i18n.l(LRN_EMBED_TEXT.frameTitle), { title: this.title().trim() || this.platform(), platform: this.platform() }));
 

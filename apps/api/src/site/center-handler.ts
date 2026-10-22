@@ -288,7 +288,8 @@ export function createCenterSiteHandler(deps: CenterHandlerDeps): CenterSiteHand
       }
       const key = htmlCacheKey(keyBase, lr.lang, path, {}, [], 0);
       return respond(req, Object.keys(q).length ? null : key, () => {
-        const r = renderLearnView({ ...base, lang: lr.lang, path, query: q, view: lv, preview: false, csp: 'site' });
+        // security review #13: no preview frames a host of the platform (every center's subdomain, the console) or this site
+        const r = renderLearnView({ ...base, lang: lr.lang, path, query: q, view: lv, preview: false, csp: 'site', blockedHosts: [deps.tenantBaseDomain, deps.platformHost] });
         return { status: r.status, headers: r.headers, body: r.html };
       });
     }
