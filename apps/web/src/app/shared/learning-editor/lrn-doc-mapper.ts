@@ -374,5 +374,20 @@ export function fromLrnDoc(doc: LrnDoc | null | undefined): TipTapJson {
   return { type: 'doc', content: content.map(fromBlock) };
 }
 
+/**
+ * A document's canonical JSON: object keys sorted at every depth. The API stores documents as Postgres `jsonb`, which
+ * hands them back with its own key order, so a document the editor sent and the one the save answers are the same
+ * document with different JSON strings: the editor compares THIS form, and never resets its content (and the
+ * teacher's cursor) for a reordering.
+ */
+export function canonicalDocJson(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(canonicalDocJson).join(',')}]`;
+  if (v && typeof v === 'object') {
+    const o = v as Record<string, unknown>;
+    return `{${Object.keys(o).filter((k) => o[k] !== undefined).sort().map((k) => `${JSON.stringify(k)}:${canonicalDocJson(o[k])}`).join(',')}}`;
+  }
+  return JSON.stringify(v ?? null);
+}
+
 /** Block types the mapper knows (the paste spec's corpus checks nothing else survives). */
 export const LRN_MAPPED_TYPES: ReadonlySet<string> = new Set([...BLOCK_TYPES, ...INLINE_TYPES]);

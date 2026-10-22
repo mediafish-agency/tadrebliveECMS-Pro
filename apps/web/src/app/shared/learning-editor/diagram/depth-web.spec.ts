@@ -11,7 +11,7 @@
 import { describe, expect, it } from 'vitest';
 import { LRN_DIAGRAM_LIMITS, checkLrnDoc, type LrnDoc } from '@ecms/shared';
 import { diagramSources, lrnDiagramMediaKey, moleculeSource } from '../../learning-content/lrn-render';
-import { fromLrnDoc, lrnEditorNodesFor, toLrnDoc, type LrnDropReport } from '../lrn-doc-mapper';
+import { canonicalDocJson, fromLrnDoc, lrnEditorNodesFor, toLrnDoc, type LrnDropReport } from '../lrn-doc-mapper';
 import {
   DEFAULT_STYLE, DiagramHistory, canvasForPicture, clampPt, diagramToSave, dragShape, isDrawn, moveShape, newDiagramSpec, restyle, startShape,
 } from './diagram-model';
@@ -64,6 +64,24 @@ describe('the mapper (lrn-doc-mapper.ts): callout, diagram, molecule', () => {
     expect(checkLrnDoc(DOC, 'lessonBody').ok).toBe(false);
     expect(lrnEditorNodesFor('choice')).toEqual(['diagram', 'molecule']);
     expect(lrnEditorNodesFor('essay')).toEqual([]);
+  });
+
+  it('canonical JSON: the document a save answers (jsonb\'s key order) equals the one the editor sent; a real change does not', () => {
+    const sent = JSON.parse(JSON.stringify(DOC)) as LrnDoc;
+    // what Postgres jsonb gives back: shorter keys first, then by bytes
+    const reorder = (v: unknown): unknown => {
+      if (Array.isArray(v)) return v.map(reorder);
+      if (v && typeof v === 'object') {
+        const o = v as Record<string, unknown>;
+        return Object.fromEntries(Object.keys(o).sort((a, b) => a.length - b.length || (a < b ? -1 : 1)).map((k) => [k, reorder(o[k])]));
+      }
+      return v;
+    };
+    const back = reorder(sent);
+    expect(JSON.stringify(back)).not.toBe(JSON.stringify(sent));
+    expect(canonicalDocJson(back)).toBe(canonicalDocJson(sent));
+    expect(canonicalDocJson({ ...sent, content: sent.content.slice(1) })).not.toBe(canonicalDocJson(sent));
+    expect(canonicalDocJson(null)).toBe('null');
   });
 
   it('a callout inside a callout (directly, in a list, in a quote) is unwrapped; its blocks stay', () => {

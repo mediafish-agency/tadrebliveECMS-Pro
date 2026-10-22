@@ -18,7 +18,7 @@ import type { LrnDiagramAttrs, LrnDiagramDialogData, LrnDiagramDialogResult } fr
 import { LrnEditorBridge, type LrnImageAttrs } from './lrn-editor-bridge';
 import type { LrnMoleculeAttrs, LrnMoleculeDialogData, LrnMoleculeDialogResult } from './molecule/molecule-types';
 import { LrnEditorMedia } from './lrn-editor-media';
-import { fromLrnDoc, lrnEditorNodesFor, toLrnDoc } from './lrn-doc-mapper';
+import { canonicalDocJson, fromLrnDoc, lrnEditorNodesFor, toLrnDoc } from './lrn-doc-mapper';
 import { lrnExtensions } from './lrn-extensions';
 import { LrnDiagramNodeView, LrnFormulaNodeView, LrnImageNodeView, LrnMoleculeNodeView } from './node-views';
 
@@ -239,10 +239,11 @@ export class LrnEditor extends LrnEditorBridge {
 
   constructor() {
     super();
-    // the page's value → the editor (only when it differs from what the editor itself emitted)
+    // the page's value → the editor (only when it differs from what the editor itself emitted — compared as canonical
+    // JSON: a save answers the same document with jsonb's key order, which must not reset the content and the cursor)
     effect(() => {
       const v = this.value();
-      const json = JSON.stringify(v ?? null);
+      const json = canonicalDocJson(v ?? null);
       if (json === this.lastJson) return;
       untracked(() => {
         this.lastJson = json;
@@ -262,7 +263,7 @@ export class LrnEditor extends LrnEditorBridge {
   private emit(editor: Editor): void {
     const report: string[] = [];
     const doc = toLrnDoc(editor.getJSON(), report);
-    const json = JSON.stringify(doc);
+    const json = canonicalDocJson(doc);
     if (this.pasted) {
       this.pasted = false;
       this.notice.set(report.length ? this.i18n.t('learning.editor.pasteCleaned') : '');
