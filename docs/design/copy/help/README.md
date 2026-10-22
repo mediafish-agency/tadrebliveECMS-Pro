@@ -42,6 +42,7 @@ own labels (`public/i18n/**`), quoted with «» in Arabic and “” in English.
 | 21 | `21-learning.md` | portal | التعلّم: المقررات والاختبارات الإلكترونية | Learning: online courses and quizzes |
 | 22 | `22-kiosk-tablet.md` | attendance | جهاز لوحي للحضور الذاتي بتطبيق المحمول | A self check-in tablet with the mobile app |
 | 24 | `24-quiz-questions-and-grading.md` | portal | الاختبارات الإلكترونية: أنواع الأسئلة والتصحيح | Online quizzes: question types and grading |
+| 25 | `25-lesson-content-tools.md` | portal | أدوات كتابة الدروس: الإطارات والرسوم والصيغ | Lesson tools: boxes, diagrams and formulas |
 
 **Held until the app ships (R5, 2026-10-22):** article 22 describes the mobile app, which the owner paused. Its front
 matter says `requires: apps` (`cms/seed/content/help.ts`, `cms/seed/gates.ts`): the fresh seed leaves it out and
