@@ -421,7 +421,8 @@ describe('Phase 9b: a free preview from another platform (the facade; frame-src 
     expect(r.status).toBe(200);
     const frame = 'https://player.vimeo.com/video/76979871?dnt=1&amp;autoplay=1';
     expect(r.body).toContain(`<div class="video lrn-embed"><a class="video-facade no-poster lrn-embed-facade lrn-a-16x9" href="https://player.vimeo.com/video/76979871?dnt=1" data-embed="${frame}" data-embed-sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" rel="noopener noreferrer" target="_blank"><span class="video-play" aria-hidden="true">`);
-    expect(r.body).toContain('<span class="sr-only">تشغيل الفيديو: شرح من Vimeo</span><span class="lrn-embed-from"><strong>Vimeo</strong><span>يُعرض من: <bdi dir="ltr">player.vimeo.com</bdi></span></span></a></div><p class="lrn-note">يُحمَّل الفيديو من Vimeo بعد الضغط فقط.</p>');
+    // security review #12: the note under the box names the host too — it stays when the click replaces the facade by the frame
+    expect(r.body).toContain('<span class="sr-only">تشغيل الفيديو: شرح من Vimeo</span><span class="lrn-embed-from"><strong>Vimeo</strong><span>يُعرض من: <bdi dir="ltr">player.vimeo.com</bdi></span></span></a></div><p class="lrn-note"><span class="lrn-embed-source">يُعرض من: <bdi dir="ltr">player.vimeo.com</bdi></span> يُحمَّل الفيديو من Vimeo بعد الضغط فقط.</p>');
     // Twitch's player needs the embedding page's host (`parent`)
     expect(r.body).toContain('data-embed="https://player.twitch.tv/?video=v123456789&amp;autoplay=true&amp;parent=nour.ecms.tadreb.live"');
     // the outline's kind and its preview link
@@ -464,16 +465,18 @@ describe('Phase 9b: a free preview from another platform (the facade; frame-src 
     const r = await page('/learn/embeds-online');
     expect(r.body).toContain('class="video-facade no-poster lrn-embed-facade lrn-a-audio lrn-h-166"');
     expect(r.body).toContain('<span class="sr-only">تشغيل المقطع الصوتي: حلقة صوتية</span><span class="lrn-embed-from"><strong>SoundCloud</strong>');
-    expect(r.body).toContain('<p class="lrn-note">يُحمَّل المقطع الصوتي من SoundCloud بعد الضغط فقط.</p>');
+    expect(r.body).toContain('<p class="lrn-note"><span class="lrn-embed-source">يُعرض من: <bdi dir="ltr">w.soundcloud.com</bdi></span> يُحمَّل المقطع الصوتي من SoundCloud بعد الضغط فقط.</p>');
     expect(r.body).toContain('class="video-facade no-poster lrn-embed-facade lrn-a-9x16"');
     setup(payload([pv('درس من موقع المدرس', GENERIC)]));
     const g = await page('/learn/embeds-online');
     // a page from another website: a frame without popups, named as such
     expect(g.body).toContain('data-embed-sandbox="allow-scripts allow-same-origin"');
     expect(g.body).toContain('<strong>موقع آخر</strong><span>يُعرض من: <bdi dir="ltr">lessons.example.org</bdi></span>');
+    // under the box: the host, and for another website the warning (security review #12)
+    expect(g.body).toContain('<p class="lrn-note"><span class="lrn-embed-source">يُعرض من: <bdi dir="ltr">lessons.example.org</bdi></span> <strong class="lrn-embed-external">موقع خارجي: لا تكتب فيه رقم المحمول أو أي كلمة مرور.</strong> يُحمَّل الفيديو من موقع آخر بعد الضغط فقط.</p>');
     const en = await page('/en/learn/embeds-online');
     expect(en.body).toContain('<strong>Another website</strong><span>Shown from: <bdi dir="ltr">lessons.example.org</bdi></span>');
-    expect(en.body).toContain('<p class="lrn-note">The video loads from Another website only after you click.</p>');
+    expect(en.body).toContain('<p class="lrn-note"><span class="lrn-embed-source">Shown from: <bdi dir="ltr">lessons.example.org</bdi></span> <strong class="lrn-embed-external">An outside website: do not type a phone number or any password into it.</strong> The video loads from Another website only after you click.</p>');
   });
 
   it('security review #13: no preview frames a host of the platform or of this site (its origin, the canonical domain)', async () => {

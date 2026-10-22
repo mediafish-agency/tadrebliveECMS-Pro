@@ -7712,6 +7712,12 @@ Wire changes and new rules (everything else keeps its shape):
   fails it) and ecms-site's model (`learnModel(payload, blockedHosts)`; the renderer passes TENANT_BASE_DOMAIN,
   PLATFORM_HOST, the page's origin and the canonical domain: `learnBlockedHosts`) never frame them. Routing (which
   slugs exist) does not depend on the hosts.
+- **#12 the host named outside a pressed frame** — the SPA's facade (`shared/learning-content/lrn-embed.ts`, the staff
+  preview and the learner's lesson): once pressed, a line UNDER the frame (outside its box: what the framed page draws
+  cannot cover it) — «يُعرض من: <host>» for every kind, plus for a page of any other website (`generic`) «موقع خارجي: لا
+  تكتب فيه رقم المحمول أو أي كلمة مرور.» (`LRN_EMBED_TEXT.external`, test id `lrn-embed-source`). The public site's
+  preview (`site-kit/learn/views.ts`): its note under the box names the host (and warns for another website), so it
+  stays when the click replaces the facade by the frame (`.lrn-embed-source`, `.lrn-embed-external`).
 
 ### Production readiness checklist (the lead; with the owner where marked)
 Everything runs with `scripts/deploy.sh` / `deploy-caddy.sh` only, a backup before each step, nothing built on the VPS,

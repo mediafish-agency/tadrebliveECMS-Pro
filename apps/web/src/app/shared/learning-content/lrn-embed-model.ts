@@ -24,11 +24,19 @@ export const LRN_EMBED_TEXT = {
   playSlides: l('عرض الشرائح', 'Show the slides'),
   /** «يُعرض من: vimeo.com» — the host is drawn left to right after it */
   from: l('يُعرض من:', 'Shown from:'),
+  /**
+   * security review #12: after the press, under the frame (outside it: nothing the framed page draws can cover it), for a
+   * page of any other website (`generic`)
+   */
+  external: l('موقع خارجي: لا تكتب فيه رقم المحمول أو أي كلمة مرور.', 'An outside website: do not type a phone number or any password into it.'),
   /** {{platform}}: the platform's name */
   hint: l('لا يُحمَّل مشغّل {{platform}} إلا بعد الضغط.', 'The {{platform}} player loads only after you press.'),
   missing: l('تعذّر عرض هذا الفيديو.', 'This video cannot be shown.'),
   frameTitle: l('{{title}} — من {{platform}}', '{{title}} — from {{platform}}'),
 } as const;
+
+/** The line under a pressed frame (security review #12): «يُعرض من: <host>», for every kind of embed. */
+export const LRN_EMBED_SOURCE_TID = 'lrn-embed-source';
 
 /** The frame a press opens (null: not canonical, or no frame can be built — the facade says it cannot be shown). */
 export interface LrnEmbedFrame {

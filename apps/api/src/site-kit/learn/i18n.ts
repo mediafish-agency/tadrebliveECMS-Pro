@@ -39,6 +39,8 @@ export const LT = {
   embedNoteVideo: l('يُحمَّل الفيديو من {{platform}} بعد الضغط فقط.', 'The video loads from {{platform}} only after you click.'),
   embedNoteAudio: l('يُحمَّل المقطع الصوتي من {{platform}} بعد الضغط فقط.', 'The audio loads from {{platform}} only after you click.'),
   embedNoteSlides: l('تُحمَّل الشرائح من {{platform}} بعد الضغط فقط.', 'The slides load from {{platform}} only after you click.'),
+  /** security review #12: a page of any other website — the line under its frame (the SPA's LRN_EMBED_TEXT.external) */
+  embedExternal: l('موقع خارجي: لا تكتب فيه رقم المحمول أو أي كلمة مرور.', 'An outside website: do not type a phone number or any password into it.'),
   subject: l('المادة', 'Subject'),
   grade: l('الصف الدراسي', 'Grade'),
   teacher: l('المدرس', 'Teacher'),

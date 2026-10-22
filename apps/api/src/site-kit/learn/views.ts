@@ -200,7 +200,9 @@ export function embedShapeClasses(e: Pick<LrnEmbed, 'provider' | 'aspect'>): str
 /**
  * Phase 9b: a free preview from another platform — the facade (a drawn placeholder naming the platform and the host,
  * a link to the player's page without JS); site.js frames `data-embed` on the click only. EMPTY when the frame's address
- * cannot be built (never a frame of anything else).
+ * cannot be built (never a frame of anything else). Security review #12: the note UNDER the box names the host too
+ * («يُعرض من: …»), so once the click replaced the facade by the frame the host stays visible outside it (a framed page
+ * cannot draw over it); a page of any other website (`generic`) adds «موقع خارجي: …».
  */
 function embedFacade(ctx: CenterCtx, e: LrnEmbed, label: string): SafeHtml {
   const { lang } = ctx;
@@ -218,7 +220,9 @@ function embedFacade(ctx: CenterCtx, e: LrnEmbed, label: string): SafeHtml {
     class: `video-facade no-poster lrn-embed-facade ${embedShapeClasses(e)}`, href: e.src, 'data-embed': frame, 'data-embed-sandbox': lrnEmbedSandbox(e.provider),
     rel: 'noopener noreferrer', target: '_blank',
   })}><span class="video-play" aria-hidden="true">${icon('play')}</span><span class="sr-only">${play}</span><span class="lrn-embed-from"><strong>${platform}</strong>${
-    host ? html`<span>${from[0]}<bdi dir="ltr">${host}</bdi>${from[1] ?? ''}</span>` : ''}</span></a></div><p class="lrn-note">${note}</p>`;
+    host ? html`<span>${from[0]}<bdi dir="ltr">${host}</bdi>${from[1] ?? ''}</span>` : ''}</span></a></div><p class="lrn-note">${
+    host ? html`<span class="lrn-embed-source">${from[0]}<bdi dir="ltr">${host}</bdi>${from[1] ?? ''}</span> ` : ''}${
+    e.provider === 'generic' ? html`<strong class="lrn-embed-external">${LT.embedExternal[lang]}</strong> ` : ''}${note}</p>`;
 }
 
 function preview(ctx: CenterCtx, learn: LearnModel, p: LearnPreviewModel, i: number): SafeHtml {
