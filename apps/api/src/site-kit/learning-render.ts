@@ -17,6 +17,12 @@
  *  - no `style` from the model (alignment and widths are enums → classes); headings shift below the page's own;
  *  - the bidi embedding / override / isolate controls (U+202A–U+202E, U+2066–U+2069) are dropped from every text: the
  *    renderer sets the direction (`dir`), and an override inside a line could reorder what a visitor reads.
+ * Phase 9b (depth): the opt-in nodes LRN_SITE_DOC_NODES (content.ts) — `callout` (a «ملاحظة» / «نصيحة» / «تنبيه» box
+ * around ordinary blocks, `role="note"`, its tone a class and a label in the page's language), `diagram` (the version's
+ * server-rendered SVG laid over its background picture: both `<img>` from `media[lrnDiagramMediaKey(id, version)]`,
+ * this center's `/files/t<id>/lrn/…` paths only — an SVG is never inlined) and `molecule` (its SVG `media[mediaId]`, an
+ * `<img>`). A missing one renders its alt text, like an image. An older release draws these nodes as nothing (the
+ * schemaVersion rule).
  * Pure (no I/O): site-kit's rule.
  */
 import katex from 'katex';
@@ -24,7 +30,8 @@ import 'katex/contrib/mhchem';
 import { LRUCache } from 'lru-cache';
 import {
   LRN_LINK_RE, checkLrnDoc, chemLatex, lrnKatexOptions,
-  type Lang, type LrnAlign, type LrnBlock, type LrnDir, type LrnDoc, type LrnDocKind, type LrnDocMedia, type LrnInline, type LrnMark, type LrnParagraph,
+  type Lang, type LrnAlign, type LrnBlock, type LrnDir, type LrnDoc, type LrnDocKind, type LrnDocMedia, type LrnDocOptionalNode, type LrnImageWidth,
+  type LrnInline, type LrnMark, type LrnParagraph,
 } from '@ecms/shared';
 import { mediaSrc } from './context.js';
 import { EMPTY, attrs, esc, html, join, trusted, type SafeHtml } from './html.js';
@@ -49,6 +56,21 @@ export interface LrnRenderOpts {
 
 /** The public path of a learning image variant (media.service.ts): `/files/t<id>/lrn/<aa>/<sha256>-<w>.webp`. */
 export const LRN_IMAGE_PATH_RE = /^\/files\/t([1-9][0-9]*)\/lrn\/[0-9a-f]{2}\/[0-9a-f]{64}-[1-9][0-9]{0,4}\.webp$/;
+
+/**
+ * Phase 9b (depth): the public path of a server-rendered SVG — a diagram version's, a molecule's
+ * (learning/diagrams/svg-media.ts): `/files/t<id>/lrn/<aa>/<sha256>.svg`.
+ */
+export const LRN_DIAGRAM_SVG_PATH_RE = /^\/files\/t([1-9][0-9]*)\/lrn\/[0-9a-f]{2}\/[0-9a-f]{64}\.svg$/;
+
+/**
+ * The docMedia key of a diagram version's files (learning/diagrams/doc-diagrams.ts): `[{w, path: <svg>}, …the
+ * background's WebP variants]`, beside the images' numeric ids.
+ */
+export const lrnDiagramMediaKey = (diagramId: number, version: number): string => `d${diagramId}v${version}`;
+
+/** The opt-in nodes this renderer draws (content.ts LRN_DOC_OPTIONAL_NODES; the server's content check accepts them). */
+export const LRN_SITE_DOC_NODES: readonly LrnDocOptionalNode[] = ['callout', 'diagram', 'molecule'];
 
 /** The rel of a document's links (§7.3). */
 export const LRN_LINK_REL = 'noopener noreferrer nofollow ugc';
@@ -131,7 +153,13 @@ const alignClass = (a: LrnAlign | undefined): string | null => (a === 'center' ?
 
 const TEXTS = {
   table: { ar: 'جدول', en: 'Table' },
+  note: { ar: 'ملاحظة', en: 'Note' },
+  tip: { ar: 'نصيحة', en: 'Tip' },
+  warning: { ar: 'تنبيه', en: 'Warning' },
 } as const;
+
+/** A callout's icon by tone (site-kit's sprite). */
+const CALLOUT_ICON = { note: 'info', tip: 'sparkles', warning: 'triangle-alert' } as const;
 
 function paragraph(p: LrnParagraph): SafeHtml {
   if (!p.content?.length) return EMPTY;
@@ -154,6 +182,53 @@ function image(b: Extract<LrnBlock, { type: 'image' }>, o: LrnRenderOpts): SafeH
   const src = mediaSrc(o, (variants.find((v) => v.w >= 1280) ?? variants[variants.length - 1]!).path);
   const srcset = variants.map((v) => `${mediaSrc(o, v.path)} ${v.w}w`).join(', ');
   return html`<figure class="${cls}"><img${attrs({ src, srcset, sizes: o.imageSizes ?? '(max-width: 760px) 100vw, 720px', alt, loading: 'lazy', decoding: 'async' })}>${cap}</figure>`;
+}
+
+/** A missing drawing (diagram / molecule): its alt text in its place, as a missing image. */
+const missing = (cls: string, alt: string): SafeHtml => html`<figure class="${cls} lrn-img-missing"><p class="lrn-img-alt" dir="auto">${icon('image')}<span>${numText(alt)}</span></p></figure>`;
+
+const widthClass = (width: LrnImageWidth): string => `lrn-w-${width === 'auto' ? 'auto' : width}`;
+
+/** This center's SVG path (a diagram's, a molecule's) or null. */
+function ownSvg(o: LrnRenderOpts, path: unknown): string | null {
+  return typeof path === 'string' && LRN_DIAGRAM_SVG_PATH_RE.exec(path)?.[1] === String(o.tenantId) ? path : null;
+}
+
+/**
+ * A diagram: the version's SVG over its background picture, one box (`.lrn-diagram-box`: the SVG gives it its aspect,
+ * the picture fills it behind). The SVG carries the alt text; the picture is decoration (alt="").
+ */
+function diagram(b: Extract<LrnBlock, { type: 'diagram' }>, o: LrnRenderOpts): SafeHtml {
+  const alt = clean(b.attrs.alt);
+  const cls = `lrn-img lrn-diagram ${widthClass(b.attrs.width)}`;
+  const entry = (o.media as unknown as Record<string, { w: number; path: string }[] | undefined>)[lrnDiagramMediaKey(b.attrs.diagramId, b.attrs.version)];
+  const list = Array.isArray(entry) ? entry : [];
+  const svg = ownSvg(o, list[0]?.path);
+  if (!svg) return missing(cls, alt);
+  const own = (path: unknown): path is string => typeof path === 'string' && LRN_IMAGE_PATH_RE.exec(path)?.[1] === String(o.tenantId);
+  const bg = list.slice(1).filter((v) => !!v && Number.isInteger(v.w) && v.w > 0 && own(v.path)).sort((a, z) => a.w - z.w);
+  const back = bg.length
+    ? html`<img${attrs({
+      class: 'lrn-diagram-bg', src: mediaSrc(o, (bg.find((v) => v.w >= 1280) ?? bg[bg.length - 1]!).path), srcset: bg.map((v) => `${mediaSrc(o, v.path)} ${v.w}w`).join(', '),
+      sizes: o.imageSizes ?? '(max-width: 760px) 100vw, 720px', alt: '', loading: 'lazy', decoding: 'async',
+    })}>`
+    : EMPTY;
+  return html`<figure class="${cls}"><span class="lrn-diagram-box">${back}<img${attrs({ class: 'lrn-diagram-svg', src: mediaSrc(o, svg), alt, loading: 'lazy', decoding: 'async' })}></span></figure>`;
+}
+
+/** A molecule: its server-rendered SVG as an `<img>`. */
+function molecule(b: Extract<LrnBlock, { type: 'molecule' }>, o: LrnRenderOpts): SafeHtml {
+  const alt = clean(b.attrs.alt);
+  const cls = `lrn-img lrn-molecule ${widthClass(b.attrs.width)}`;
+  const svg = ownSvg(o, (Array.isArray(o.media[b.attrs.mediaId]) ? o.media[b.attrs.mediaId]! : [])[0]?.path);
+  if (!svg) return missing(cls, alt);
+  return html`<figure class="${cls}"><img${attrs({ src: mediaSrc(o, svg), alt, loading: 'lazy', decoding: 'async' })}></figure>`;
+}
+
+/** A callout: «ملاحظة» / «نصيحة» / «تنبيه» (its label in the page's language) around its blocks. */
+function callout(b: Extract<LrnBlock, { type: 'callout' }>, o: LrnRenderOpts): SafeHtml {
+  const tone = b.attrs.tone === 'tip' || b.attrs.tone === 'warning' ? b.attrs.tone : 'note';
+  return html`<div class="lrn-callout lrn-callout-${tone}" role="note"><p class="lrn-callout-title">${icon(CALLOUT_ICON[tone])}<span>${TEXTS[tone][o.lang]}</span></p>${blocks(b.content, o)}</div>`;
 }
 
 function block(b: LrnBlock, o: LrnRenderOpts): SafeHtml {
@@ -183,6 +258,9 @@ function block(b: LrnBlock, o: LrnRenderOpts): SafeHtml {
     case 'blockMath': return blockFormula(b.attrs.latex);
     case 'chemBlock': return blockFormula(chemLatex(b.attrs.ce));
     case 'image': return image(b, o);
+    case 'callout': return callout(b, o);
+    case 'diagram': return diagram(b, o);
+    case 'molecule': return molecule(b, o);
     default: return EMPTY;
   }
 }
@@ -195,8 +273,28 @@ const blocks = (list: readonly LrnBlock[], o: LrnRenderOpts): SafeHtml => join(l
  */
 export function renderLrnDoc(doc: unknown, o: LrnRenderOpts): SafeHtml {
   if (!doc) return EMPTY;
-  const r = checkLrnDoc(doc, o.kind ?? 'lessonBody');
+  const r = checkLrnDoc(doc, o.kind ?? 'lessonBody', { nodes: LRN_SITE_DOC_NODES });
   if (!r.ok) return EMPTY;
   const body = blocks((r.doc as LrnDoc).content, o);
   return body.html ? html`<div class="prose lrn-doc">${body}</div>` : EMPTY;
 }
+
+/**
+ * Phase 9b (depth): the styles of the callout, diagram and molecule nodes, appended to the learning pages' `<style>`
+ * (site-kit/learn/styles.ts LEARN_CSS). Theme tokens only (`--s-*`), logical properties (RTL first).
+ */
+export const LRN_DOC_DEPTH_CSS = [
+  '.lrn-callout{margin-block:var(--s-3);padding:var(--s-3) var(--s-4);border:1px solid var(--s-line);border-inline-start-width:4px;border-radius:var(--s-ctl-radius);background:var(--s-surface-2)}',
+  '.lrn-callout>:last-child{margin-block-end:0}',
+  '.lrn-callout-title{display:flex;align-items:center;gap:var(--s-2);margin:0 0 var(--s-2);font-weight:600}',
+  '.lrn-callout-title svg.i{inline-size:18px;block-size:18px;flex:none}',
+  '.lrn-callout-note{border-inline-start-color:var(--s-primary)}',
+  '.lrn-callout-tip{border-inline-start-color:var(--s-ok);background:var(--s-ok-bg)}',
+  '.lrn-callout-warning{border-inline-start-color:var(--s-warn);background:var(--s-warn-bg)}',
+  '.lrn-diagram-box{position:relative;display:block;inline-size:100%;max-inline-size:100%;line-height:0}',
+  '.lrn-diagram-box img{display:block;inline-size:100%;block-size:auto}',
+  '.lrn-diagram-box .lrn-diagram-bg{position:absolute;inset:0;block-size:100%;object-fit:fill}',
+  '.lrn-diagram-box .lrn-diagram-svg{position:relative}',
+  '.lrn-diagram.lrn-w-25 .lrn-diagram-box{inline-size:25%}.lrn-diagram.lrn-w-50 .lrn-diagram-box{inline-size:50%}.lrn-diagram.lrn-w-75 .lrn-diagram-box{inline-size:75%}',
+  '.lrn-molecule img{max-inline-size:100%;block-size:auto;background:#fff;border-radius:var(--s-ctl-radius)}',
+].join('');
