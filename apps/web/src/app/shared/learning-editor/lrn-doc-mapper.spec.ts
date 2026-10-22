@@ -184,4 +184,14 @@ describe('toLrnDoc / fromLrnDoc (the editor ⇄ the strict LrnDoc)', () => {
       { type: 'orderedList', attrs: { start: 4 }, content: [{ type: 'listItem', content: [{ type: 'paragraph', attrs: { textAlign: null } }] }] },
     ]);
   });
+
+  it('a cloze\'s blank (L-T): kept by its id both ways, a bad id dropped; a stem with blanks passes the cloze check, a lesson body never', () => {
+    const cloze = doc({ type: 'paragraph', content: [{ type: 'text', text: 'يغلي الماء عند ' }, { type: 'blank', attrs: { id: 'b2' } }, { type: 'text', text: ' درجة' }] });
+    expect(toLrnDoc(fromLrnDoc(cloze))).toEqual(cloze);
+    expect(fromLrnDoc(cloze).content![0]!.content![1]).toEqual({ type: 'blank', attrs: { id: 'b2' } });
+    const bad: TipTapJson = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'x' }, { type: 'blank', attrs: { id: 'b99' } }] }] };
+    expect(toLrnDoc(bad)).toEqual(doc({ type: 'paragraph', content: [{ type: 'text', text: 'x' }] }));
+    expect(checkLrnDoc(cloze, 'stem', { nodes: ['blank'] }).ok).toBe(true);
+    expect(checkLrnDoc(cloze, 'lessonBody', { nodes: ['blank'] }).ok).toBe(false);
+  });
 });
