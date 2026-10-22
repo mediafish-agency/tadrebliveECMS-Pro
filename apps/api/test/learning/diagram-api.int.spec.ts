@@ -1,0 +1,250 @@
+/**
+ * L-D — diagrams and molecules on the real API (learning/diagrams/**; docs/PHASE9-LMS-PLAN.md §7.7, §11.2):
+ *  - OFF: while the platform does not list the center every route answers 404 learn_disabled (nothing is written);
+ *  - a diagram: POST = version 1, PUT = the next (an unchanged spec: the same version), GET ?version = that version;
+ *    the SVG is the server's (diagram-svg.ts) stored content-addressed as an image/svg+xml lrn_media row at
+ *    `t<id>/lrn/<aa>/<sha>.svg`, counted in the quota; versions are IMMUTABLE (the 0019 trigger); a bad spec, a background
+ *    or raster that is not a live picture of this center → 422 learn_diagram_invalid {issues};
+ *  - the record rule: a teacher-limited user lists / reads / changes only their own (another's: 404, as a missing one);
+ *  - a molecule: SMILES / molfile → the canonical SMILES + its stored SVG (the same structure twice = one row); an
+ *    unreadable one → 422 learn_molecule_invalid {reason};
+ *  - the content check accepts callout / diagram / molecule (not a callout in a choice; `blank` still refused): a
+ *    diagram must be a version of this center, a molecule's mediaId a live SVG, an image's a live picture that is NOT an
+ *    SVG → media_unknown with the node's path;
+ *  - docMedia: a course whose description shows a diagram and a molecule carries `d<id>v<n>` = [its SVG, its background's
+ *    variants] and the molecule's SVG under its id;
+ *  - «ملفات التعلّم»: a diagram's SVG, raster and background are «in use» (409 learn_media_in_use).
+ */
+import { ADMIN_DB as _adminDb } from '../portal/admin-db.js';
+import { openLearnWorld, setLearning, startLearnApp, type LearnApp } from './authoring-harness.js';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { sql } from 'drizzle-orm';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, type TestContext } from 'vitest';
+import { LEARNING_PATHS, type LrnDiagramDto, type LrnDiagramSpec, type LrnMediaDto, type LrnMoleculeDto } from '@ecms/shared';
+import { setLocalMediaRootsForTests } from '../../src/core/storage/object-store.js';
+import { LearningAuthoringModule } from '../../src/learning/authoring/learning-authoring.module.js';
+import { renderLrnDiagramSvg } from '../../src/learning/diagrams/diagram-svg.js';
+import { webpVp8 } from '../helpers/images.js';
+
+void _adminDb;
+const world = await openLearnWorld();
+let h: LearnApp | undefined;
+let filesDir = '';
+const need = (t: TestContext) => { if (!h) t.skip(); };
+
+beforeAll(async () => {
+  if (!world.up) return;
+  filesDir = await mkdtemp(join(tmpdir(), 'lrn-dg-'));
+  setLocalMediaRootsForTests({ public: filesDir, private: join(filesDir, '..', `${filesDir.split('/').at(-1)}-private`) });
+  h = await startLearnApp(world, { imports: [LearningAuthoringModule] });
+  await setLearning(world, { listed: true });
+});
+afterAll(async () => {
+  await h?.close();
+  setLocalMediaRootsForTests({ public: null, private: null });
+  if (filesDir) await rm(filesDir, { recursive: true, force: true });
+  if (world.up) await world.end();
+}, 120_000);
+beforeEach(() => {
+  if (world.up) world.tenant.limits = {} as never;
+});
+
+const as = (user: number) => h!.staff(user);
+const owner = () => as(world.users.owner);
+const teacherA = () => as(world.users.teacher);
+const teacherB = () => as(world.teacherB_user);
+
+const SPEC: LrnDiagramSpec = {
+  v: 1, width: 640, height: 400, background: null,
+  shapes: [
+    { kind: 'arrow', from: [40, 40], to: [300, 200], color: 'red', stroke: 3 },
+    { kind: 'label', at: [320, 220], text: 'القوة المحصلة', color: 'ink', size: 'md', anchor: 'start' },
+    { kind: 'circuit', symbol: 'resistor', at: [200, 320], rotate: 0, color: 'blue', label: 'R1' },
+  ],
+};
+
+async function picture(w = 640, hgt = 400, user = world.users.teacher): Promise<LrnMediaDto> {
+  const form = new FormData();
+  form.set('meta', JSON.stringify({ sha256: 'f'.repeat(64), width: w, height: hgt, name: 'خلفية' }));
+  form.set('v640', new Blob([new Uint8Array(webpVp8(Math.min(640, w), Math.min(640, w) === w ? hgt : Math.round((640 * hgt) / w)))], { type: 'image/webp' }), 'v640.webp');
+  const r = await h!.call('POST', LEARNING_PATHS.images, { token: as(user), form });
+  expect(r.status, r.text).toBe(200);
+  return r.body as LrnMediaDto;
+}
+
+const svgRel = (path: string) => path.replace(/^\/files\//, '');
+
+describe.skipIf(!world.up)('L-D diagrams and molecules', () => {
+  it('OFF: a center the platform does not list gets 404 learn_disabled on every route, and nothing is written', async (t) => {
+    need(t);
+    await setLearning(world, { listed: false });
+    try {
+      for (const [m, p, body] of [
+        ['GET', LEARNING_PATHS.diagrams, undefined], ['POST', LEARNING_PATHS.diagrams, { spec: SPEC }], ['GET', LEARNING_PATHS.diagram(1), undefined],
+        ['PUT', LEARNING_PATHS.diagram(1), { spec: SPEC }], ['POST', LEARNING_PATHS.molecules, { smiles: 'CCO' }],
+      ] as const) {
+        const r = await h!.call(m, p, { token: owner(), body });
+        expect(r, `${m} ${p}`).toMatchObject({ status: 404, code: 'learn_disabled' });
+      }
+      expect((await world.db.execute(sql`select count(*)::int as n from lrn_diagrams`)).rows).toEqual([{ n: 0 }]);
+    } finally {
+      await setLearning(world, { listed: true });
+    }
+  });
+
+  it('a diagram: version 1 with the server\'s SVG stored content-addressed; the next version; an unchanged spec keeps it; GET ?version', async (t) => {
+    need(t);
+    const r = await h!.call('POST', LEARNING_PATHS.diagrams, { token: teacherA(), body: { title: 'دائرة كهربية', spec: SPEC } });
+    expect(r.status, r.text).toBe(200);
+    const d = r.body as LrnDiagramDto;
+    expect(d).toMatchObject({ title: 'دائرة كهربية', ownerTeacher: { id: world.teacherA }, currentVersion: 1, versions: [{ versionNo: 1 }], spec: SPEC, pngPath: null, usedBy: 0 });
+    expect(d.svgPath).toMatch(/^\/files\/t1\/lrn\/[0-9a-f]{2}\/[0-9a-f]{64}\.svg$/);
+    expect(await readFile(join(filesDir, svgRel(d.svgPath)), 'utf8')).toBe(renderLrnDiagramSvg(SPEC));
+    const media = (await world.db.execute(sql`select kind, mime, status, stored_bytes, variants from lrn_media where variants->0->>'path' = ${d.svgPath}`)).rows;
+    expect(media).toMatchObject([{ kind: 'image', mime: 'image/svg+xml', status: 'ready' }]);
+    expect(Number((media[0] as { stored_bytes: number }).stored_bytes)).toBe(Buffer.byteLength(renderLrnDiagramSvg(SPEC)));
+
+    const spec2: LrnDiagramSpec = { ...SPEC, shapes: [...SPEC.shapes, { kind: 'rect', at: [10, 10], size: [50, 30], color: 'green', stroke: 2, fill: null }] };
+    const v2 = await h!.call('PUT', LEARNING_PATHS.diagram(d.id), { token: teacherA(), body: { spec: spec2 } });
+    expect(v2.status, v2.text).toBe(200);
+    expect(v2.body).toMatchObject({ currentVersion: 2, versions: [{ versionNo: 1 }, { versionNo: 2 }], spec: spec2, title: 'دائرة كهربية' });
+    expect((v2.body as LrnDiagramDto).svgPath).not.toBe(d.svgPath);
+    const same = await h!.call('PUT', LEARNING_PATHS.diagram(d.id), { token: teacherA(), body: { spec: spec2, title: 'دائرة' } });
+    expect(same.body).toMatchObject({ currentVersion: 2, title: 'دائرة' });
+    const old = await h!.call('GET', `${LEARNING_PATHS.diagram(d.id)}?version=1`, { token: teacherA() });
+    expect(old.body).toMatchObject({ currentVersion: 2, spec: SPEC, svgPath: d.svgPath });
+    expect(await h!.call('GET', `${LEARNING_PATHS.diagram(d.id)}?version=9`, { token: teacherA() })).toMatchObject({ status: 404, code: 'learn_item_not_found' });
+    // versions are immutable (tenant 0019's trigger)
+    await expect(world.db.execute(sql`update lrn_diagram_versions set spec = '{}'::jsonb where diagram_id = ${d.id}`)).rejects.toThrow();
+  });
+
+  it('a bad spec, a background or raster that is not a live picture → 422 learn_diagram_invalid {issues}; a picture background is fine', async (t) => {
+    need(t);
+    for (const spec of [{ ...SPEC, v: 2 }, { ...SPEC, shapes: [{ kind: 'image', href: 'https://evil.example/x.png' }] }, { ...SPEC, shapes: [{ ...SPEC.shapes[0], color: '#ff0000' }] }, 'not a spec']) {
+      const r = await h!.call('POST', LEARNING_PATHS.diagrams, { token: teacherA(), body: { spec } });
+      expect(r, JSON.stringify(spec).slice(0, 80)).toMatchObject({ status: 422, code: 'learn_diagram_invalid' });
+      expect((r.json!['details'] as { issues: unknown[] }).issues.length).toBeGreaterThan(0);
+    }
+    const molecule = (await h!.call('POST', LEARNING_PATHS.molecules, { token: teacherA(), body: { smiles: 'CCO' } })).body as LrnMoleculeDto;
+    for (const body of [{ spec: { ...SPEC, background: { mediaId: 999_999 } } }, { spec: { ...SPEC, background: { mediaId: molecule.mediaId } } }, { spec: SPEC, pngMediaId: molecule.mediaId }]) {
+      expect(await h!.call('POST', LEARNING_PATHS.diagrams, { token: teacherA(), body })).toMatchObject({ status: 422, code: 'learn_diagram_invalid' });
+    }
+    const bg = await picture();
+    const raster = await picture(320, 200);
+    const ok = await h!.call('POST', LEARNING_PATHS.diagrams, { token: teacherA(), body: { spec: { ...SPEC, background: { mediaId: bg.id } }, pngMediaId: raster.id } });
+    expect(ok.status, ok.text).toBe(200);
+    expect((ok.body as LrnDiagramDto).pngPath).toBe(raster.variants![0]!.path);
+    // the SVG of a background diagram is transparent (the renderers lay it over the picture)
+    expect(await readFile(join(filesDir, svgRel((ok.body as LrnDiagramDto).svgPath)), 'utf8')).not.toContain('<rect width="640" height="400"');
+  });
+
+  it('the record rule: teacher B neither lists, reads nor changes teacher A\'s diagram; the owner sees every one', async (t) => {
+    need(t);
+    const a = (await h!.call('POST', LEARNING_PATHS.diagrams, { token: teacherA(), body: { title: 'رسم أ', spec: SPEC } })).body as LrnDiagramDto;
+    const b = (await h!.call('POST', LEARNING_PATHS.diagrams, { token: teacherB(), body: { title: 'رسم ب', spec: SPEC } })).body as LrnDiagramDto;
+    expect(b.ownerTeacher).toEqual({ id: world.teacherB, name: 'منى خالد' });
+    const listB = (await h!.call('GET', LEARNING_PATHS.diagrams, { token: teacherB() })).body as LrnDiagramDto[];
+    expect(listB.map((x) => x.id)).toEqual([b.id]);
+    expect(await h!.call('GET', LEARNING_PATHS.diagram(a.id), { token: teacherB() })).toMatchObject({ status: 404, code: 'learn_item_not_found' });
+    expect(await h!.call('PUT', LEARNING_PATHS.diagram(a.id), { token: teacherB(), body: { spec: { ...SPEC, width: 700 } } })).toMatchObject({ status: 404, code: 'learn_item_not_found' });
+    const all = (await h!.call('GET', LEARNING_PATHS.diagrams, { token: owner() })).body as LrnDiagramDto[];
+    expect(all.map((x) => x.id)).toEqual(expect.arrayContaining([a.id, b.id]));
+    const q = (await h!.call('GET', `${LEARNING_PATHS.diagrams}?q=${encodeURIComponent('رسم ب')}`, { token: owner() })).body as LrnDiagramDto[];
+    expect(q.map((x) => x.id)).toEqual([b.id]);
+    // a user without learning:teach
+    expect((await h!.call('GET', LEARNING_PATHS.diagrams, { token: as(world.assistant) })).status).toBe(403);
+  });
+
+  it('a molecule: the canonical SMILES and its stored SVG (the same structure twice = one row); unreadable → 422 {reason}', async (t) => {
+    need(t);
+    const r = await h!.call('POST', LEARNING_PATHS.molecules, { token: teacherA(), body: { smiles: 'OC(=O)c1ccccc1' } });
+    expect(r.status, r.text).toBe(200);
+    const m = r.body as LrnMoleculeDto;
+    expect(m.svgPath).toMatch(/^\/files\/t1\/lrn\/[0-9a-f]{2}\/[0-9a-f]{64}\.svg$/);
+    const svg = await readFile(join(filesDir, svgRel(m.svgPath)), 'utf8');
+    expect(svg).toMatch(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
+    expect(svg).not.toMatch(/style|class=|onload|<script/);
+    const again = (await h!.call('POST', LEARNING_PATHS.molecules, { token: teacherB(), body: { smiles: 'c1ccccc1C(O)=O' } })).body as LrnMoleculeDto;
+    expect(again).toEqual(m);
+    expect(await h!.call('POST', LEARNING_PATHS.molecules, { token: teacherA(), body: { smiles: 'C1CC' } })).toMatchObject({ status: 422, code: 'learn_molecule_invalid', json: { details: { reason: 'unreadable' } } });
+    expect(await h!.call('POST', LEARNING_PATHS.molecules, { token: teacherA(), body: { smiles: 'CCO', molfile: 'x' } })).toMatchObject({ status: 422, code: 'validation' });
+  });
+
+  it('the quota: a diagram past learningStorageBytes → 409 learn_quota_exceeded, nothing written', async (t) => {
+    need(t);
+    world.tenant.limits = { learningStorageBytes: 1 } as never;
+    const before = (await world.db.execute(sql`select count(*)::int as n from lrn_diagrams`)).rows;
+    const r = await h!.call('POST', LEARNING_PATHS.diagrams, { token: teacherA(), body: { spec: { ...SPEC, width: 641 } } });
+    expect(r).toMatchObject({ status: 409, code: 'learn_quota_exceeded' });
+    expect((await world.db.execute(sql`select count(*)::int as n from lrn_diagrams`)).rows).toEqual(before);
+  });
+
+  it('the content check: callout / diagram / molecule accepted where they belong, resolved against this center', async (t) => {
+    need(t);
+    const d = (await h!.call('POST', LEARNING_PATHS.diagrams, { token: teacherA(), body: { spec: { ...SPEC, width: 660 } } })).body as LrnDiagramDto;
+    const m = (await h!.call('POST', LEARNING_PATHS.molecules, { token: teacherA(), body: { smiles: 'CC(=O)O' } })).body as LrnMoleculeDto;
+    const pic = await picture(500, 300);
+    const para = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
+    const good = {
+      type: 'doc', schemaVersion: 1, content: [
+        { type: 'callout', attrs: { tone: 'warning' }, content: [para('انتبه لاتجاه التيار'), { type: 'blockMath', attrs: { latex: 'V = IR' } }] },
+        { type: 'diagram', attrs: { diagramId: d.id, version: 1, alt: 'دائرة كهربية بسيطة', width: 75 } },
+        { type: 'molecule', attrs: { smiles: m.smiles, mediaId: m.mediaId, alt: 'حمض الأسيتيك', width: 'auto' } },
+        { type: 'image', attrs: { mediaId: pic.id, alt: 'صورة', width: 50 } },
+      ],
+    };
+    const check = (doc: unknown, kind = 'lessonBody') => h!.call('POST', LEARNING_PATHS.contentCheck, { token: teacherA(), body: { doc, kind } });
+    expect((await check(good)).body).toEqual({ ok: true, issues: [] });
+    for (const kind of ['description', 'stem', 'explanation', 'instructions', 'preview']) expect((await check(good, kind)).body, kind).toEqual({ ok: true, issues: [] });
+    // a choice: a diagram and a molecule, never a callout
+    expect((await check({ ...good, content: good.content.slice(1) }, 'choice')).body).toEqual({ ok: true, issues: [] });
+    expect((await check({ ...good, content: [good.content[0]] }, 'choice')).body).toMatchObject({ ok: false, issues: [{ code: 'schema' }] });
+    // a callout inside a callout, and a cloze blank outside quiz2's surface: the schema refuses them
+    expect((await check({ type: 'doc', schemaVersion: 1, content: [{ type: 'callout', attrs: { tone: 'note' }, content: [good.content[0]] }] })).body).toMatchObject({ ok: false });
+    expect((await check({ type: 'doc', schemaVersion: 1, content: [{ type: 'paragraph', content: [{ type: 'blank', attrs: { id: 'b1' } }] }] }, 'stem')).body).toMatchObject({ ok: false, issues: [{ code: 'schema' }] });
+    // resolution against this center
+    const bad = {
+      type: 'doc', schemaVersion: 1, content: [
+        { type: 'diagram', attrs: { diagramId: d.id, version: 7, alt: 'نسخة غير موجودة', width: 50 } },
+        { type: 'diagram', attrs: { diagramId: 999_999, version: 1, alt: 'رسم غير موجود', width: 50 } },
+        { type: 'molecule', attrs: { smiles: 'CCO', mediaId: pic.id, alt: 'ليست صيغة', width: 50 } },
+        { type: 'image', attrs: { mediaId: m.mediaId, alt: 'ليست صورة', width: 50 } },
+      ],
+    };
+    const r = (await check(bad)).body as { ok: boolean; issues: { path: string; code: string }[] };
+    expect(r.ok).toBe(false);
+    expect(r.issues.map((i) => [i.path, i.code])).toEqual([['content.3', 'media_unknown'], ['content.2', 'media_unknown'], ['content.0', 'media_unknown'], ['content.1', 'media_unknown']]);
+  });
+
+  it('docMedia: a course\'s description with a diagram (over a picture) and a molecule; usedBy; their files are «in use»', async (t) => {
+    need(t);
+    const bg = await picture(640, 400);
+    const raster = await picture(320, 200);
+    const d = (await h!.call('POST', LEARNING_PATHS.diagrams, { token: teacherA(), body: { spec: { ...SPEC, width: 642, background: { mediaId: bg.id } }, pngMediaId: raster.id } })).body as LrnDiagramDto;
+    const m = (await h!.call('POST', LEARNING_PATHS.molecules, { token: teacherA(), body: { smiles: 'O=C=O' } })).body as LrnMoleculeDto;
+    const description = {
+      type: 'doc', schemaVersion: 1, content: [
+        { type: 'callout', attrs: { tone: 'tip' }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'نصيحة' }] }] },
+        { type: 'diagram', attrs: { diagramId: d.id, version: 1, alt: 'دائرة', width: 100 } },
+        { type: 'molecule', attrs: { smiles: m.smiles, mediaId: m.mediaId, alt: 'ثاني أكسيد الكربون', width: 25 } },
+      ],
+    };
+    const c = await h!.call('POST', LEARNING_PATHS.courses, { token: owner(), body: { title: { ar: 'كيمياء', en: '' } } });
+    expect(c.status, c.text).toBe(201);
+    const id = (c.body as { id: number; rowVersion: number }).id;
+    const p = await h!.call('PATCH', LEARNING_PATHS.course(id), { token: owner(), body: { rowVersion: (c.body as { rowVersion: number }).rowVersion, description } });
+    expect(p.status, p.text).toBe(200);
+    const course = await h!.call('GET', LEARNING_PATHS.course(id), { token: owner() });
+    const media = (course.body as { docMedia: Record<string, { w: number; path: string }[]> }).docMedia;
+    expect(media[`d${d.id}v1`]).toEqual([{ w: 642, path: d.svgPath }, ...bg.variants!.map((v) => ({ w: v.w, path: v.path }))]);
+    expect(media[String(m.mediaId)]).toEqual([{ w: expect.any(Number), path: m.svgPath }]);
+    expect((await h!.call('GET', LEARNING_PATHS.diagram(d.id), { token: teacherA() })).body).toMatchObject({ usedBy: 1 });
+    // «ملفات التعلّم»: the diagram's SVG, its raster and its background, and the molecule's SVG are in use
+    const svgId = Number(((await world.db.execute(sql`select id from lrn_media where variants->0->>'path' = ${d.svgPath}`)).rows[0] as { id: number }).id);
+    for (const id of [svgId, raster.id, bg.id, m.mediaId]) {
+      expect(await h!.call('DELETE', LEARNING_PATHS.mediaItem(id), { token: owner() }), String(id)).toMatchObject({ status: 409, code: 'learn_media_in_use' });
+    }
+  });
+});

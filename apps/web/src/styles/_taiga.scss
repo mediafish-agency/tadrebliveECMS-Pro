@@ -89,6 +89,23 @@
     color: var(--tui-text-primary);
   }
 
+  // The OFF switch's track (every tuiSwitch, app-wide; Phase 9b item 3): Taiga paints it with neutral-2, almost white on
+  // a card (1.1:1), so an off switch read as a disabled one. A mid grey keeps ≥ 3:1 against the card and against the
+  // white thumb (WCAG 1.4.11); hover / pressed darken it. Only the off state carries data-appearance='secondary' (on =
+  // 'primary': the charcoal accent), and disabled keeps Taiga's own fade. Doubled attribute: Taiga's appearance
+  // styles load after ours with the same specificity.
+  input[type='checkbox'][tuiSwitch][data-appearance='secondary'][data-appearance='secondary'] {
+    --tui-background-neutral-1: rgba(68, 68, 68, 0.6);
+    --tui-background-neutral-1-hover: rgba(68, 68, 68, 0.7);
+    --tui-background-neutral-1-pressed: rgba(68, 68, 68, 0.78);
+  }
+  // dark: the thumb is the dark base colour, so the track goes light
+  [tuiTheme='dark'] input[type='checkbox'][tuiSwitch][data-appearance='secondary'][data-appearance='secondary'] {
+    --tui-background-neutral-1: rgba(255, 255, 255, 0.42);
+    --tui-background-neutral-1-hover: rgba(255, 255, 255, 0.5);
+    --tui-background-neutral-1-pressed: rgba(255, 255, 255, 0.58);
+  }
+
   // Notification badges (the menu's counts): Taiga's negative status red (#ff4d4d) under white text is 3.3:1 — the
   // brand red keeps the 4.5:1 a 14px count needs (axe color-contrast); [data-size] outweighs the component's :host
   tui-badge-notification[data-size] {

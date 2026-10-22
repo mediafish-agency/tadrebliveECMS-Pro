@@ -11,7 +11,7 @@
 import {
   LEARN_CATALOG_LIMITS, LRN_YOUTUBE_ID_RE, isCanonicalLrnEmbed, isCenterSlug, type CenterSitePayload, type L, type LrnDocMedia, type LrnEmbed, type PublicLearnCourse,
 } from '@ecms/shared';
-import { LRN_IMAGE_PATH_RE } from '../learning-render.js';
+import { LRN_DIAGRAM_SVG_PATH_RE, LRN_IMAGE_PATH_RE } from '../learning-render.js';
 
 export type LearnLessonKind = PublicLearnCourse['outline'][number]['lessons'][number]['kind'];
 const KINDS: readonly LearnLessonKind[] = ['video', 'youtube', 'text', 'pdf', 'quiz', 'embed'];
@@ -132,16 +132,22 @@ function courseOf(v: unknown): LearnCourseModel | null {
 /** The image variants of THIS center only (`/files/t<tenantId>/lrn/…`), keyed by `lrn_media` id. */
 function mediaOf(v: unknown, tenantId: number): LrnDocMedia {
   const out: LrnDocMedia = {};
+  const own = (re: RegExp, path: string): boolean => re.exec(path)?.[1] === String(tenantId);
   for (const [k, list] of Object.entries(rec(v))) {
     const id = /^[1-9][0-9]{0,9}$/.test(k) ? Number(k) : 0;
-    if (!id) continue;
-    const variants = arr(list).flatMap((x) => {
+    // Phase 9b (depth): a diagram's `d<id>v<version>` (its SVG first, then its background's variants)
+    const diagram = /^d[1-9][0-9]{0,9}v[1-9][0-9]{0,9}$/.test(k);
+    if (!id && !diagram) continue;
+    const variants = arr(list).flatMap((x, i) => {
       const r = rec(x);
       const w = posInt(r['w']);
       const path = typeof r['path'] === 'string' ? r['path'] : '';
-      return w && LRN_IMAGE_PATH_RE.exec(path)?.[1] === String(tenantId) ? [{ w, path }] : [];
+      // an image's WebP variants; a molecule's SVG (its one entry); a diagram's SVG (the first entry) then WebP variants
+      const ok = diagram ? (i === 0 ? own(LRN_DIAGRAM_SVG_PATH_RE, path) : own(LRN_IMAGE_PATH_RE, path)) : own(LRN_IMAGE_PATH_RE, path) || own(LRN_DIAGRAM_SVG_PATH_RE, path);
+      return w && ok ? [{ w, path }] : [];
     });
-    if (variants.length) out[id] = variants;
+    if (diagram && !own(LRN_DIAGRAM_SVG_PATH_RE, variants[0]?.path ?? '')) continue;
+    if (variants.length) (out as unknown as Record<string, { w: number; path: string }[]>)[diagram ? k : String(id)] = variants;
   }
   return out;
 }

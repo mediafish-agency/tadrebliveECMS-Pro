@@ -72,6 +72,10 @@ GET     /api/learning/courses/:id/learners  tenant  can=learning:teach  learning
 PUT     /api/learning/courses/:id/outline  tenant  can=learning:teach  learning="staff"  LearningCoursesController.outline
 POST    /api/learning/courses/:id/publish  tenant  can=learning:teach  learning="staff"  LearningCoursesController.publish
 POST    /api/learning/courses/:id/unpublish  tenant  can=learning:teach  learning="staff"  LearningCoursesController.unpublish
+GET     /api/learning/diagrams  tenant  can=learning:teach  learning="staff"  LearningDiagramsController.list
+POST    /api/learning/diagrams  tenant  can=learning:teach  learning="staff"  LearningDiagramsController.create
+GET     /api/learning/diagrams/:id  tenant  can=learning:teach  learning="staff"  LearningDiagramsController.get
+PUT     /api/learning/diagrams/:id  tenant  can=learning:teach  learning="staff"  LearningDiagramsController.update
 POST    /api/learning/embeds/check  tenant  can=learning:teach  access="read"  learning="staff"  LearningCoursesController.embedCheck
 GET     /api/learning/grading  tenant  can=quiz:grade  learning="staff"  LearningQuizzesController.gradingQueue
 GET     /api/learning/grants  tenant  can=learning:manage  learning="staff"  LearningAccessController.grants
@@ -90,6 +94,7 @@ PATCH   /api/learning/media/:id  tenant  can=learning:teach  learning="staff"  L
 GET     /api/learning/media/:id/file  tenant  can=learning:teach  learning="staff"  LearningMediaController.file
 POST    /api/learning/media/:id/play  tenant  can=learning:teach  learning="staff"  VideoStaffController.preview
 POST    /api/learning/media/:id/retry  tenant  can=learning:teach  learning="staff"  VideoStaffController.retry
+POST    /api/learning/molecules  tenant  can=learning:teach  learning="staff"  LearningDiagramsController.molecule
 GET     /api/learning/play-sessions  tenant  can=learning:manage  learning="staff"  VideoStaffController.sessions
 POST    /api/learning/play-sessions/:sid/revoke  tenant  can=learning:manage  learning="staff"  VideoStaffController.revoke
 GET     /api/learning/play/:sid/:rendition.m3u8  tenant  can=learning:teach  learning="staff"  VideoStaffController.mediaPlaylist

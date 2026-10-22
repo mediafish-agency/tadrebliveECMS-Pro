@@ -11,6 +11,7 @@ import { sql } from 'drizzle-orm';
 import { lrnDocsMediaIds, type LrnDoc, type LrnDocMedia } from '@ecms/shared';
 import type { TenantConn } from '../../db/types.js';
 import { pgArray } from '../../modules/billing/sql.js';
+import { diagramMediaFor } from '../diagrams/doc-diagrams.js';
 
 type Variants = { w: number; path: string; bytes?: number; h?: number; sha256?: string }[] | null;
 
@@ -23,15 +24,19 @@ export async function liveImageIds(conn: TenantConn, ids: readonly number[]): Pr
   return new Set((r.rows as { id: number }[]).map((x) => Number(x.id)));
 }
 
-/** The docMedia of a DTO's documents (null / undefined skipped). */
+/**
+ * The docMedia of a DTO's documents (null / undefined skipped). Phase 9b (depth, L-D): the documents' diagrams too, under
+ * their `d<id>v<version>` keys (learning/diagrams/doc-diagrams.ts; one more query only when a document holds a diagram).
+ */
 export async function docMediaFor(conn: TenantConn, docs: readonly (LrnDoc | null | undefined)[]): Promise<LrnDocMedia> {
+  const diagrams = await diagramMediaFor(conn, docs);
   const ids = lrnDocsMediaIds(docs);
-  if (!ids.length) return {};
+  if (!ids.length) return diagrams;
   const r = await conn.execute(sql`
     select id, variants from lrn_media where id = any(${pgArray(ids)}::int[]) and kind = 'image' and status = 'ready' and deleted_at is null`);
   const out: LrnDocMedia = {};
   for (const row of r.rows as { id: number; variants: Variants }[]) {
     out[Number(row.id)] = (row.variants ?? []).map((v) => ({ w: v.w, path: v.path })).sort((a, b) => a.w - b.w);
   }
-  return out;
+  return Object.assign(out, diagrams);
 }

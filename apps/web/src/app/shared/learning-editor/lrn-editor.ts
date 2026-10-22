@@ -14,13 +14,17 @@ import { imageSources } from '../learning-content/lrn-render';
 import { LrnFormulaDialog, type LrnFormulaDialogData, type LrnFormulaDialogResult } from './formula.dialog';
 import { LrnImageDialog, type LrnImageDialogData, type LrnImageDialogResult } from './image.dialog';
 import { LrnLinkDialog, type LrnLinkDialogData, type LrnLinkDialogResult } from './link.dialog';
+import type { LrnDiagramAttrs, LrnDiagramDialogData, LrnDiagramDialogResult } from './diagram/diagram-types';
 import { LrnEditorBridge, type LrnImageAttrs } from './lrn-editor-bridge';
+import type { LrnMoleculeAttrs, LrnMoleculeDialogData, LrnMoleculeDialogResult } from './molecule/molecule-types';
 import { LrnEditorMedia } from './lrn-editor-media';
-import { fromLrnDoc, toLrnDoc } from './lrn-doc-mapper';
+import { canonicalDocJson, fromLrnDoc, lrnEditorNodesFor, toLrnDoc } from './lrn-doc-mapper';
 import { lrnExtensions } from './lrn-extensions';
-import { LrnFormulaNodeView, LrnImageNodeView } from './node-views';
+import { LrnDiagramNodeView, LrnFormulaNodeView, LrnImageNodeView, LrnMoleculeNodeView } from './node-views';
 
 const FORMULA_TYPES = ['inlineMath', 'blockMath', 'chem', 'chemBlock'];
+
+const CALLOUT_TONES = ['note', 'tip', 'warning'] as const;
 let nextId = 0;
 
 interface ToolButton {
@@ -70,6 +74,14 @@ interface ToolButton {
             @if (!last) { <span class="lrn-tool-sep" aria-hidden="true"></span> }
           }
         </div>
+        @if (inCallout()) {
+          <div class="lrn-toolbar lrn-callout-tools" role="toolbar" [attr.aria-label]="'learning.editor.callout.tools' | transloco">
+            @for (b of calloutTools(); track b.key) {
+              <button tuiButton type="button" size="xs" [appearance]="b.active?.() ? 'primary' : 'secondary'" [iconStart]="b.icon" (mousedown)="$event.preventDefault()" (click)="b.run()"
+                      [attr.aria-pressed]="b.active ? b.active() : null" [attr.data-testid]="TID.editor.root + '-tool-' + b.key">{{ ('learning.editor.' + b.label) | transloco }}</button>
+            }
+          </div>
+        }
         @if (inTable()) {
           <div class="lrn-toolbar lrn-table-tools" role="toolbar" [attr.aria-label]="'learning.editor.tableTools' | transloco">
             @for (b of tableTools; track b.key) {
@@ -128,6 +140,11 @@ export class LrnEditor extends LrnEditorBridge {
         chem: AngularNodeViewRenderer(LrnFormulaNodeView, { injector: this.injector }),
         chemBlock: AngularNodeViewRenderer(LrnFormulaNodeView, { injector: this.injector }),
         image: AngularNodeViewRenderer(LrnImageNodeView, { injector: this.injector }),
+        diagram: AngularNodeViewRenderer(LrnDiagramNodeView, { injector: this.injector }),
+        molecule: AngularNodeViewRenderer(LrnMoleculeNodeView, { injector: this.injector }),
+      },
+      calloutLabels: {
+        note: this.i18n.t('learning.editor.callout.note'), tip: this.i18n.t('learning.editor.callout.tip'), warning: this.i18n.t('learning.editor.callout.warning'),
       },
       onImageFiles: (files, pos) => void this.insertImage(files[0] ?? null, pos),
       onMathShortcut: () => {
@@ -150,12 +167,13 @@ export class LrnEditor extends LrnEditorBridge {
   readonly issues: Signal<LrnContentIssue[]> = computed(() => {
     const v = this.value();
     if (!v) return [];
-    const c = checkLrnDoc(v, this.kind());
+    const c = checkLrnDoc(v, this.kind(), { nodes: lrnEditorNodesFor(this.kind()) });
     return c.ok ? [] : c.issues;
   });
 
   protected readonly empty = computed(() => (this.tick(), this.editor.isEmpty));
   protected readonly inTable = computed(() => (this.tick(), this.editor.isActive('table')));
+  protected readonly inCallout = computed(() => (this.tick(), this.editor.isActive('callout')));
 
   private readonly is = (name: string, attrs?: Record<string, unknown>) => (): boolean => (this.tick(), this.editor.isActive(name, attrs));
   private readonly chain = () => this.editor.chain().focus();
@@ -171,6 +189,8 @@ export class LrnEditor extends LrnEditorBridge {
     { key: 'math', icon: '@tui.sigma', label: 'math', run: () => void this.insertFormula('math') },
     { key: 'chem', icon: '@tui.flask-conical', label: 'chem', run: () => void this.insertFormula('chem') },
     { key: 'image', icon: '@tui.image-plus', label: 'image', run: () => void this.insertImage(null, null) },
+    { key: 'diagram', icon: '@tui.pen-tool', label: 'diagram', run: () => void this.openDiagram(null) },
+    { key: 'molecule', icon: '@tui.hexagon', label: 'molecule', run: () => void this.openMolecule(null) },
   ];
   private readonly blankTools: ToolButton[] = [{ key: 'blank', icon: '@tui.rectangle-ellipsis', label: 'blank', run: () => this.insertBlank() }];
   protected readonly groups = computed<ToolButton[][]>(() => {
@@ -187,6 +207,7 @@ export class LrnEditor extends LrnEditorBridge {
         { key: 'blockquote', icon: '@tui.text-quote', label: 'blockquote', active: this.is('blockquote'), run: () => this.chain().toggleBlockquote().run(), flip: true },
         { key: 'hr', icon: '@tui.minus', label: 'hr', run: () => this.chain().setHorizontalRule().run() },
         { key: 'table', icon: '@tui.table', label: 'table', run: () => this.chain().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
+        { key: 'callout', icon: '@tui.message-square-text', label: 'callout', active: this.is('callout'), run: () => this.toggleCallout() },
       ],
       [
         { key: 'alignStart', icon: '@tui.text-align-start', label: 'alignStart', active: this.is('paragraph', { textAlign: 'start' }), run: () => this.align('start'), flip: true },
@@ -203,6 +224,15 @@ export class LrnEditor extends LrnEditorBridge {
     ];
   });
 
+  /** inside a callout: its tone (one of three, pressed) and «إزالة الإطار» */
+  protected readonly calloutTools = computed<ToolButton[]>(() => [
+    ...CALLOUT_TONES.map((tone) => ({
+      key: `callout-${tone}`, icon: { note: '@tui.info', tip: '@tui.lightbulb', warning: '@tui.triangle-alert' }[tone], label: `callout.${tone}`,
+      active: this.is('callout', { tone }), run: () => this.chain().updateAttributes('callout', { tone }).run(),
+    })),
+    { key: 'callout-remove', icon: '@tui.square-dashed', label: 'callout.remove', run: () => this.chain().unsetCallout().run() },
+  ]);
+
   protected readonly tableTools: ToolButton[] = [
     { key: 'rowAfter', icon: '@tui.between-horizontal-end', label: 'rowAfter', run: () => this.chain().addRowAfter().run() },
     { key: 'colAfter', icon: '@tui.between-vertical-end', label: 'colAfter', run: () => this.chain().addColumnAfter().run() },
@@ -214,10 +244,11 @@ export class LrnEditor extends LrnEditorBridge {
 
   constructor() {
     super();
-    // the page's value → the editor (only when it differs from what the editor itself emitted)
+    // the page's value → the editor (only when it differs from what the editor itself emitted — compared as canonical
+    // JSON: a save answers the same document with jsonb's key order, which must not reset the content and the cursor)
     effect(() => {
       const v = this.value();
-      const json = JSON.stringify(v ?? null);
+      const json = canonicalDocJson(v ?? null);
       if (json === this.lastJson) return;
       untracked(() => {
         this.lastJson = json;
@@ -237,7 +268,7 @@ export class LrnEditor extends LrnEditorBridge {
   private emit(editor: Editor): void {
     const report: string[] = [];
     const doc = toLrnDoc(editor.getJSON(), report);
-    const json = JSON.stringify(doc);
+    const json = canonicalDocJson(doc);
     if (this.pasted) {
       this.pasted = false;
       this.notice.set(report.length ? this.i18n.t('learning.editor.pasteCleaned') : '');
@@ -338,8 +369,79 @@ export class LrnEditor extends LrnEditorBridge {
     if (!(sel instanceof NodeSelection)) return false;
     if (FORMULA_TYPES.includes(sel.node.type.name)) this.editFormula(sel.from);
     else if (sel.node.type.name === 'image') this.editImage(sel.from);
+    else if (sel.node.type.name === 'diagram') this.editDiagram(sel.from);
+    else if (sel.node.type.name === 'molecule') this.editMolecule(sel.from);
     else return false;
     return true;
+  }
+
+  /* ------------------------------------------------------------------ Phase 9b (depth): callout, diagram, molecule */
+
+  /** «إطار ملاحظة»: wrap the selection in a note callout, or lift it out of the one it is in. */
+  private toggleCallout(): void {
+    if (this.editor.isActive('callout')) this.chain().unsetCallout().run();
+    else this.chain().setCallout('note').run();
+  }
+
+  /**
+   * Where a new block goes: after a selected node (a picture, a diagram, a formula); in place of the empty paragraph the
+   * cursor is in (exactly that range: ProseMirror's fitting would otherwise slip the block into the callout or list just
+   * before it); else at the cursor (splitting its paragraph).
+   */
+  private insertAt(): number | { from: number; to: number } {
+    const sel = this.editor.state.selection;
+    if (sel instanceof NodeSelection) return sel.to;
+    const { $from } = sel;
+    if (sel.empty && $from.depth >= 1 && $from.parent.type.name === 'paragraph' && $from.parent.content.size === 0) return { from: $from.before(), to: $from.after() };
+    return sel.from;
+  }
+
+  /** The diagram editor (its own lazy chunk: perfect-freehand and the canvas load on first use). */
+  private async openDiagram(pos: number | null): Promise<void> {
+    const node = pos === null ? null : this.editor.state.doc.nodeAt(pos);
+    const attrs = node?.type.name === 'diagram' ? (node.attrs as LrnDiagramAttrs) : null;
+    const { LrnDiagramDialog } = await import('./diagram/diagram.dialog');
+    const r = await this.dialogs.open<LrnDiagramDialogResult, LrnDiagramDialogData>(LrnDiagramDialog, {
+      data: { attrs: attrs ? { ...attrs } : null, media: this.media }, label: this.i18n.t(`learning.editor.diagram.${attrs ? 'editTitle' : 'newTitle'}`),
+      size: 'l', injector: this.injector,
+    });
+    if (!r) return void this.editor.commands.focus();
+    if (pos !== null && node) {
+      if ('delete' in r) this.chain().deleteRange({ from: pos, to: pos + node.nodeSize }).run();
+      else this.chain().setNodeSelection(pos).updateAttributes('diagram', { ...r.attrs }).run();
+    } else if (!('delete' in r)) {
+      this.chain().insertContentAt(this.insertAt(), { type: 'diagram', attrs: { ...r.attrs } }).run();
+    }
+  }
+
+  override editDiagram(pos: number): void {
+    void this.openDiagram(pos);
+  }
+
+  /** «صيغة بنائية»: OpenChemLib's editor or a SMILES (its own lazy chunk), the server's drawing. */
+  private async openMolecule(pos: number | null): Promise<void> {
+    const node = pos === null ? null : this.editor.state.doc.nodeAt(pos);
+    const attrs = node?.type.name === 'molecule' ? (node.attrs as LrnMoleculeAttrs) : null;
+    const { LrnMoleculeDialog } = await import('./molecule/molecule.dialog');
+    const r = await this.dialogs.open<LrnMoleculeDialogResult, LrnMoleculeDialogData>(LrnMoleculeDialog, {
+      data: { attrs: attrs ? { ...attrs } : null, media: this.media }, label: this.i18n.t(`learning.editor.molecule.${attrs ? 'editTitle' : 'newTitle'}`),
+      size: 'l', injector: this.injector,
+    });
+    if (!r) return void this.editor.commands.focus();
+    if (pos !== null && node) {
+      if ('delete' in r) this.chain().deleteRange({ from: pos, to: pos + node.nodeSize }).run();
+      else this.chain().setNodeSelection(pos).updateAttributes('molecule', { ...r.attrs }).run();
+    } else if (!('delete' in r)) {
+      this.chain().insertContentAt(this.insertAt(), { type: 'molecule', attrs: { ...r.attrs } }).run();
+    }
+  }
+
+  override editMolecule(pos: number): void {
+    void this.openMolecule(pos);
+  }
+
+  override diagramFiles(diagramId: number | null, version: number | null): Signal<{ w: number; path: string }[] | null> {
+    return this.media.diagram(diagramId, version);
   }
 
   /* ------------------------------------------------------------------ images */

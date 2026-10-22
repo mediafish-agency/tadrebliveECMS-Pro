@@ -24,7 +24,9 @@ export const LRN_IMAGE_INPUT_TYPES = ['image/png', 'image/jpeg', 'image/webp', '
 
 export interface LrnExtensionOptions {
   /** Angular node views (lrn-editor.ts); absent = renderHTML (the paste spec) */
-  nodeViews?: Partial<Record<'inlineMath' | 'blockMath' | 'chem' | 'chemBlock' | 'image', NodeViewRenderer>>;
+  nodeViews?: Partial<Record<'inlineMath' | 'blockMath' | 'chem' | 'chemBlock' | 'image' | 'diagram' | 'molecule', NodeViewRenderer>>;
+  /** Phase 9b: the callout's tone labels in the editor's language (its visible title; renderHTML's data-label) */
+  calloutLabels?: Partial<Record<'note' | 'tip' | 'warning', string>>;
   /** image files pasted or dropped (`pos` = the drop position) */
   onImageFiles?: (files: File[], pos: number | null) => void;
   /** Ctrl/⌘ + M: the equation popover (true = handled) */
@@ -175,6 +177,117 @@ export const LrnBlankNode = Node.create<LrnExtensionOptions>({
   renderText: () => '____',
 });
 
+/* ------------------------------------------------------------------ Phase 9b (depth): callout, diagram, molecule */
+
+declare module '@tiptap/core' {
+  interface Commands<ReturnType> {
+    callout: {
+      /** wrap the selected blocks in a callout of `tone` */
+      setCallout: (tone: 'note' | 'tip' | 'warning') => ReturnType;
+      /** lift the selected blocks out of their callout */
+      unsetCallout: () => ReturnType;
+    };
+  }
+}
+
+const TONES = ['note', 'tip', 'warning'] as const;
+const toneOf = (v: unknown): 'note' | 'tip' | 'warning' => ((TONES as readonly unknown[]).includes(v) ? (v as 'note' | 'tip' | 'warning') : 'note');
+
+/**
+ * «ملاحظة» / «نصيحة» / «تنبيه» around ordinary blocks (content.ts LrnCallout; P2). Its content is every block BUT a
+ * callout (no callout inside a callout — the schema's rule; a callout met deeper, in a list inside one, is unwrapped by
+ * the mapper). The tone's label is a visible title drawn from `data-label` (lrn-editor.scss), never editable text.
+ */
+export const LrnCalloutNode = Node.create<LrnExtensionOptions>({
+  name: 'callout',
+  group: 'block',
+  content: '(paragraph | heading | bulletList | orderedList | blockquote | horizontalRule | table | blockMath | chemBlock | image | diagram | molecule)+',
+  defining: true,
+  addAttributes: () => ({
+    tone: {
+      default: 'note',
+      parseHTML: (el: HTMLElement) => toneOf(el.getAttribute('data-tone')),
+      renderHTML: (a: Record<string, unknown>) => ({ 'data-tone': toneOf(a['tone']) }),
+    },
+  }),
+  parseHTML: () => [{ tag: 'div[data-lrn="callout"]' }],
+  renderHTML({ node, HTMLAttributes }) {
+    const tone = toneOf(node.attrs['tone']);
+    return ['div', mergeAttributes(HTMLAttributes, {
+      'data-lrn': 'callout', class: `lrn-callout lrn-callout-${tone}`, 'data-label': this.options.calloutLabels?.[tone] ?? tone,
+    }), 0];
+  },
+  addCommands() {
+    return {
+      setCallout: (tone) => ({ commands }) => (commands.wrapIn(this.name, { tone })),
+      unsetCallout: () => ({ commands }) => commands.lift(this.name),
+    };
+  },
+  addKeyboardShortcuts() {
+    return {
+      // Enter on an EMPTY last paragraph of a callout leaves it (as a list does): the paragraph moves out after it
+      Enter: () => {
+        const { $from, empty } = this.editor.state.selection;
+        if (!empty || $from.parent.type.name !== 'paragraph' || $from.parent.content.size !== 0 || $from.depth < 2) return false;
+        const box = $from.node($from.depth - 1);
+        if (box.type.name !== this.name || $from.index($from.depth - 1) !== box.childCount - 1 || box.childCount < 2) return false;
+        return this.editor.commands.lift(this.name);
+      },
+    };
+  },
+});
+
+const intAttr = (name: string) => ({
+  default: null,
+  parseHTML: (el: HTMLElement) => Number(el.getAttribute(`data-${name}`)) || null,
+  renderHTML: (a: Record<string, unknown>) => ({ [`data-${name}`]: a[name.replace(/-([a-z])/g, (_m, c: string) => c.toUpperCase())] }),
+});
+const widthAttr = (fallback: 'auto' | 100) => ({
+  default: fallback,
+  parseHTML: (el: HTMLElement) => { const w = el.getAttribute('data-width'); return w === 'auto' ? 'auto' : Number(w) || fallback; },
+  renderHTML: (a: Record<string, unknown>) => ({ 'data-width': String(a['width'] ?? fallback) }),
+});
+const textAttr = (name: string) => ({
+  default: '',
+  parseHTML: (el: HTMLElement) => el.getAttribute(`data-${name}`) ?? '',
+  renderHTML: (a: Record<string, unknown>) => ({ [`data-${name}`]: String(a[name] ?? '') }),
+});
+
+/**
+ * An annotated diagram (content.ts LrnDiagramNode; P3, L-D): `{diagramId, version, alt, width}` — the drawing lives in
+ * lrn_diagrams (immutable versions); the node view shows the server's SVG. It parses only its own serialization.
+ */
+export const LrnDiagramNodeExt = Node.create<LrnExtensionOptions>({
+  name: 'diagram',
+  group: 'block',
+  atom: true,
+  selectable: true,
+  draggable: true,
+  addAttributes: () => ({ diagramId: intAttr('diagram-id'), version: intAttr('version'), alt: textAttr('alt'), width: widthAttr(100) }),
+  parseHTML: () => [{ tag: 'figure[data-lrn="diagram"]' }],
+  renderHTML: ({ node, HTMLAttributes }) => ['figure', mergeAttributes(HTMLAttributes, { 'data-lrn': 'diagram' }), String(node.attrs['alt'] ?? '')],
+  renderText: ({ node }) => `[${String(node.attrs['alt'] ?? '')}]`,
+  addNodeView() {
+    return this.options.nodeViews?.diagram ?? null;
+  },
+});
+
+/** A chemical structure (content.ts LrnMoleculeNode; P3, L-D): `{smiles, mediaId, alt, width}` — its SVG is the server's. */
+export const LrnMoleculeNodeExt = Node.create<LrnExtensionOptions>({
+  name: 'molecule',
+  group: 'block',
+  atom: true,
+  selectable: true,
+  draggable: true,
+  addAttributes: () => ({ smiles: textAttr('smiles'), mediaId: intAttr('media-id'), alt: textAttr('alt'), width: widthAttr('auto') }),
+  parseHTML: () => [{ tag: 'figure[data-lrn="molecule"]' }],
+  renderHTML: ({ node, HTMLAttributes }) => ['figure', mergeAttributes(HTMLAttributes, { 'data-lrn': 'molecule' }), String(node.attrs['alt'] ?? '')],
+  renderText: ({ node }) => `[${String(node.attrs['alt'] ?? '')}]`,
+  addNodeView() {
+    return this.options.nodeViews?.molecule ?? null;
+  },
+});
+
 /** A fragment with every link mark rebuilt from its href alone (our target / rel defaults; a paste's own are dropped). */
 function linksHrefOnly(fragment: Fragment): Fragment {
   const nodes: PmNode[] = [];
@@ -232,6 +345,9 @@ export function lrnExtensions(o: LrnExtensionOptions = {}): AnyExtension[] {
     LrnChemBlock.configure(o),
     LrnImageNode.configure(o),
     LrnBlankNode.configure(o),
+    LrnCalloutNode.configure(o),
+    LrnDiagramNodeExt.configure(o),
+    LrnMoleculeNodeExt.configure(o),
     FileHandler.configure({
       allowedMimeTypes: [...LRN_IMAGE_INPUT_TYPES],
       onPaste: (_editor, files) => o.onImageFiles?.(files, null),

@@ -28,9 +28,6 @@ export const LRN_FORM_STYLES = `
   .lrn-toggle:has(> input:disabled) { cursor: default; }
   .lrn-toggle:has(> input:disabled) .lrn-label { color: var(--ecms-text-2); }
 
-  /* an «off» switch reads as a control that can be turned on (Taiga's neutral track is almost white on a card) */
-  input[tuiSwitch][data-appearance][data-appearance]:not(:checked):not(:disabled) { background: var(--ecms-border-strong); }
-
   .lrn-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ecms-space-3); }
   .lrn-choices.one { grid-template-columns: minmax(0, 1fr); }
   .lrn-choices.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
