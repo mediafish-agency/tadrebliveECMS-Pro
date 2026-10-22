@@ -59,8 +59,9 @@ describe.skipIf(!up)('platform migration 0014_owner_password_reset (integration)
   };
   const purposeCheck = async () =>
     (await q<{ def: string }>(`select pg_get_constraintdef(oid) as def from pg_constraint where conname = 'otp_challenges_purpose_chk'`))[0]?.def ?? '';
-  // the tables of LATER migrations (0015_learning, Phase 9) are left out: `migrateDb` applies them too
-  const LATER = `'learning_jobs', 'learning_usage_daily'`;
+  // the tables of LATER migrations (0015_learning, Phase 9; 0017_learning_workers, Phase 9b) are left out: `migrateDb`
+  // applies them too
+  const LATER = `'learning_jobs', 'learning_usage_daily', 'learning_workers'`;
   const shape = async () => ({
     cons: await q(`select conrelid::regclass::text as t, conname, pg_get_constraintdef(oid) as def from pg_constraint
       where connamespace = 'public'::regnamespace and conrelid::regclass::text not in (${LATER}) order by 1, 2`),

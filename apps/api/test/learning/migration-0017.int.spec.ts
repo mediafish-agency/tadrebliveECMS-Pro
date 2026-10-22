@@ -157,7 +157,8 @@ describe.skipIf(!up)('tenant migration 0017_learning (integration)', () => {
     expect(first.tables.map((r) => r['table_name'])).toEqual(TABLES);
     expect(first.constraints.every((c) => c['convalidated'] === true)).toBe(true);
     expect(first.functions.map((f) => f['proname'])).toEqual(['ecms_course_access', 'ecms_course_learners', 'ecms_lrn_immutable']);
-    expect(first.triggers).toEqual([{ tgname: 'lrn_qp_immutable', t: 'lrn_quiz_publications' }, { tgname: 'lrn_qv_immutable', t: 'lrn_question_versions' }]);
+    // migrateDb applies the LATER migrations too (Phase 9b's 0019 adds lrn_dv_immutable; migration-0019.int.spec.ts)
+    expect(first.triggers).toEqual([{ tgname: 'lrn_dv_immutable', t: 'lrn_diagram_versions' }, { tgname: 'lrn_qp_immutable', t: 'lrn_quiz_publications' }, { tgname: 'lrn_qv_immutable', t: 'lrn_question_versions' }]);
     expect(first.indexes.map((i) => i['indexname'])).toEqual(expect.arrayContaining([
       'lrn_questions_search_trgm_idx', 'lrn_attempts_open_uq', 'lrn_media_image_sha_uq', 'portal_identities_code_student_uq', 'lrn_courses_slug_unique',
     ]));
@@ -340,7 +341,8 @@ describe.skipIf(!up)('tenant migration 0017_learning (integration)', () => {
     await expect(q(`update lrn_question_versions set points = 2 where id = $1`, [qv])).rejects.toMatchObject({ code: '23001' });
     await expect(q(`insert into lrn_question_versions (question_id, version_no, stem, answer, hash) values ($1, 1, '{}', '{}', 'h')`, [question])).rejects.toMatchObject({ code: '23505' });
     await expect(q(`insert into lrn_question_versions (question_id, version_no, stem, answer, hash, points) values ($1, 2, '{}', '{}', 'h', 0)`, [question])).rejects.toMatchObject({ constraint: 'lrn_question_versions_points_chk' });
-    await expect(q(`update lrn_questions set type = 'essay'`)).rejects.toMatchObject({ constraint: 'lrn_questions_type_chk' });
+    // 'essay' is a P3 type since 0019 (applied by migrateDb too): an unknown type is still refused
+    await expect(q(`update lrn_questions set type = 'drawing'`)).rejects.toMatchObject({ constraint: 'lrn_questions_type_chk' });
     await expect(q(`update lrn_questions set difficulty = 6`)).rejects.toMatchObject({ constraint: 'lrn_questions_difficulty_chk' });
     await expect(q(`update lrn_questions set tags = $1`, [Array.from({ length: 21 }, (_, i) => `t${i}`)])).rejects.toMatchObject({ constraint: 'lrn_questions_labels_chk' });
     await expect(q('BEGIN; insert into lrn_questions (bank_id, type, current_version_id) values ($1, \'mcq_single\', 999999); COMMIT;'.replace('$1', String(bank)))).rejects.toMatchObject({ code: '23503' });
@@ -361,7 +363,7 @@ describe.skipIf(!up)('tenant migration 0017_learning (integration)', () => {
     await expect(attempt(1, 'submitted')).rejects.toMatchObject({ code: '23505' }); // attempt numbers
     await expect(q(`update lrn_attempts set status = 'abandoned'`)).rejects.toMatchObject({ constraint: 'lrn_attempts_status_chk' });
     await q(`insert into lrn_attempt_answers (attempt_id, item_no, qv_id, response) values ($1, 1, $2, '{"choice":"c1"}')`, [a1!['id'], qv]);
-    await expect(q(`insert into lrn_attempt_answers (attempt_id, item_no, qv_id, response) values ($1, 2, $2, $3)`, [a1!['id'], qv, JSON.stringify({ x: 'y'.repeat(4100) })])).rejects.toMatchObject({ constraint: 'lrn_attempt_answers_size_chk' });
+    await expect(q(`insert into lrn_attempt_answers (attempt_id, item_no, qv_id, response) values ($1, 2, $2, $3)`, [a1!['id'], qv, JSON.stringify({ x: 'y'.repeat(16_400) })])).rejects.toMatchObject({ constraint: 'lrn_attempt_answers_size_chk' }); // 16 KB since 0019
     // an exam link: one quiz per exam; the exam's deletion takes the link
     const exam = (await one<{ id: number }>(`insert into exams (group_id, title, exam_date, max_score) values ($1, 'اختبار إلكتروني', '2026-10-21', 10) returning id`, [ids.group])).id;
     await q(`insert into lrn_exam_links (quiz_id, exam_id, group_id) values ($1, $2, $3)`, [quiz, exam, ids.group]);
