@@ -3,8 +3,6 @@
  * bracketed fields «[…]» are the owner's to complete. pages/legal.ts puts each under the visible draft notice and the
  * page's `legal_version`. Markdown (markdown-it, html:false), one source line per string so the Arabic lint reads every
  * line. docs/design/copy/legal/<file> mirrors each text: apps/api/test/cms-seed/deck-sync.spec.ts keeps them equal.
- * Phase 9b (item 7): `heldSections` names a section written only once its requirement is offered (held.ts) — the text
- * here stays whole.
  */
 import { md } from '../kit.js';
 import type { SeedLegalText } from '../types.js';
@@ -211,8 +209,6 @@ export const LEGAL_TEXTS: readonly SeedLegalText[] = [
   {
     file: 'privacy.md',
     key: 'privacy',
-    // Phase 9b (item 7): the apps' section is left out of the page until the platform offers the app (held.ts)
-    heldSections: [{ requires: 'apps', heading: { ar: '### ١١. تطبيقات ECMS Pro', en: '### 11. The ECMS Pro apps' } }],
     body: {
       ar: md(
         '### ١. نطاق هذه السياسة',

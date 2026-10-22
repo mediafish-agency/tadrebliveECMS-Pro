@@ -9,7 +9,6 @@
  */
 import type { L } from '@ecms/shared';
 import { LEGAL_TEXTS } from '../content/legal.js';
-import { NOTHING_OFFERED, heldLegalText, heldSectionsOf } from '../held.js';
 import { l, md, noText, pageHero, section, seo } from '../kit.js';
 import type { SeedLegalText, SeedPage } from '../types.js';
 
@@ -55,35 +54,6 @@ const LEGAL: LegalCopy[] = [
 /** The rich text of a legal page: the draft notice, then the text. */
 export const legalBody = (text: L): L => ({ ar: `${LEGAL_DRAFT_NOTE.ar}\n\n${text.ar}`, en: `${LEGAL_DRAFT_NOTE.en}\n\n${text.en}` });
 
-/** A legal page's document with `text` as its body. */
-function legalDoc(c: LegalCopy, title: L, text: L): SeedPage['doc'] {
-  return {
-    sections: [
-      section(`legal${c.key}hero`, 'hero', 'centered', pageHero(title, noText()), { band: 'paper' }),
-      section(`legal${c.key}body`, 'rich-text', 'narrow', { body: legalBody(text) }, { band: 'white' }),
-    ],
-    // a draft stays out of search results until the lawyer's review (see above)
-    seo: seo(...c.seo, true),
-  };
-}
-
-/**
- * Phase 9b (item 7): a legal text with held sections (the privacy policy's «تطبيقات ECMS Pro») also carries its held
- * form — the same page without them, renumbered (held.ts) — which cms-sync and the first seed write while the platform
- * offers no app. `doc` stays the full text (the copy deck's).
- */
-function heldForm(c: LegalCopy, title: L, text: SeedLegalText): Pick<SeedPage, 'whileHeld'> {
-  const held = heldSectionsOf(text, NOTHING_OFFERED);
-  if (!held.length) return {};
-  const requires = held[0]!.requires;
-  if (held.some((h) => h.requires !== requires)) throw new Error(`cms seed: legal text '${c.key}' holds sections for more than one requirement`);
-  return {
-    whileHeld: {
-      requires, doc: legalDoc(c, title, heldLegalText(text, NOTHING_OFFERED)), sections: held.map((h) => h.heading.ar.replace(/^#+ /, '')),
-    },
-  };
-}
-
 function legalPage(c: LegalCopy): SeedPage {
   const text = LEGAL_TEXTS.find((t) => t.key === c.key);
   if (!text) throw new Error(`cms seed: no legal text '${c.key}'`);
@@ -95,8 +65,14 @@ function legalPage(c: LegalCopy): SeedPage {
     nav: { header: false, footer: true, order: c.order },
     langs: ['ar', 'en'],
     legalVersion: SEED_LEGAL_VERSION,
-    doc: legalDoc(c, title, text.body),
-    ...heldForm(c, title, text),
+    doc: {
+      sections: [
+        section(`legal${c.key}hero`, 'hero', 'centered', pageHero(title, noText()), { band: 'paper' }),
+        section(`legal${c.key}body`, 'rich-text', 'narrow', { body: legalBody(text.body) }, { band: 'white' }),
+      ],
+      // a draft stays out of search results until the lawyer's review (see above)
+      seo: seo(...c.seo, true),
+    },
   };
 }
 

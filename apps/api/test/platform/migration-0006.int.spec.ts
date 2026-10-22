@@ -150,8 +150,7 @@ describe.skipIf(!up)('platform migration 0006_help_placeholders (integration)', 
     // library writes it (Phase 7: its figures dropped), the two articles as this spec set them
     const written = (p: (typeof SEED_POSTS)[number]): Body => (p.kind === 'help' && (p.slug === 'take-attendance' || p.slug === 'self-check-in-and-cards')
       ? { ar: p.body.ar, en: p.body.en } : { ar: seedMarkdown(p.body.ar, NO_MEDIA_CONTEXT), en: seedMarkdown(p.body.en, NO_MEDIA_CONTEXT) });
-    // (Phase 9b item 7: a post that needs the app is not seeded while the platform offers none — cms/seed/held.ts)
-    for (const p of SEED_POSTS.filter((x) => !x.requires)) expect(after.get(p.slug)!.body_published, p.slug).toEqual(written(p));
+    for (const p of SEED_POSTS) expect(after.get(p.slug)!.body_published, p.slug).toEqual(written(p));
     expect(await epoch()).toBe(epochBefore + 1);
     expect((await db.query(`select count(*)::int as n from drizzle.__drizzle_migrations`)).rows[0]).toEqual({ n: JOURNAL.length });
   });

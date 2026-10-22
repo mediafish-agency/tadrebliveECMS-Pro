@@ -26,33 +26,6 @@ export interface SeedPage {
    * cms-sync and the fresh seed use it when present. Write both with `...withMedia((m) => ({ … }))` (media/resolve.ts).
    */
   media?: (m: SeedMedia) => SitePageDoc;
-  /**
-   * Phase 9b (item 7): the document to write instead of `doc` while its `requires` is not offered (held.ts) — the
-   * privacy policy without its section on the apps. Data, like `doc` (a spec clones the seed).
-   */
-  whileHeld?: SeedHeldPage;
-}
-
-/**
- * Phase 9b (item 7, the CMS seed's app gate): seed content that describes something the platform does not offer yet.
- * `apps` = the «ECMS Pro» mobile and desktop apps (Phase 8, paused): offered once the platform setting `apps` lists a
- * center (`appsAnyMobile`). Until then cms-sync and the first seed never write such content (held.ts, seed.ts
- * seedOffer(), cli/cms-sync.ts «held (app not offered)»).
- */
-export type SeedRequires = 'apps';
-
-/** A section of a legal text held while its `requires` is not offered: its `### ` heading line in each language. */
-export interface SeedHeldSection {
-  requires: SeedRequires;
-  heading: L;
-}
-
-/** A page's held form (SeedPage.whileHeld). */
-export interface SeedHeldPage {
-  requires: SeedRequires;
-  doc: SitePageDoc;
-  /** the held sections' Arabic headings (without `### `), for the sync's plan line */
-  sections: string[];
 }
 
 /** A blog or help category (`cms_categories`). */
@@ -79,8 +52,6 @@ export interface SeedArticle {
   excerpt: L;
   /** Markdown */
   body: L;
-  /** Phase 9b (item 7): held — never synced or seeded — until this is offered (SeedRequires) */
-  requires?: SeedRequires;
 }
 
 /** A launch post: content/blog.ts (docs/design/copy/blog/<file> mirrors it). */
@@ -95,10 +66,4 @@ export interface SeedLegalText {
   key: 'terms' | 'privacy' | 'refund' | 'cookies';
   /** Markdown */
   body: L;
-  /**
-   * Phase 9b (item 7): sections left out of the page while their `requires` is not offered (held.ts heldLegalText():
-   * the heading through the line before the next heading; the later sections renumbered). `body` stays the full text
-   * (the deck mirror).
-   */
-  heldSections?: readonly SeedHeldSection[];
 }

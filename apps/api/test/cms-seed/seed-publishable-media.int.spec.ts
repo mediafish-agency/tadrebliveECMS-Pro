@@ -37,8 +37,7 @@ describe.skipIf(!up)('the seed with its media: a full create publishes everythin
 
   it('seeds an empty CMS, importing every manifest item', async () => {
     const r = await seedCms({ mediaDir: MEDIA_DIR });
-    // Phase 9b (item 7): the app's content is held on a fresh platform (no center in the setting `apps`)
-    expect(r).toMatchObject({ seeded: true, pages: SEED_PAGES.length, posts: SEED_POSTS.filter((p) => !p.requires).length });
+    expect(r).toMatchObject({ seeded: true, pages: SEED_PAGES.length, posts: SEED_POSTS.length });
     const [n] = await platformDb().select({ n: sql<number>`count(*)::int` }).from(cmsMedia);
     expect(n!.n).toBe(SEED_MEDIA.length);
     ctx = await loadLinkContext(platformDb());

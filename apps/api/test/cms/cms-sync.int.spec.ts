@@ -14,9 +14,6 @@
  *  - removed items are reported, archived only with --archive-removed and only once nothing live links to them, and
  *    restored when the seed brings them back; an admin's own page is never archived;
  *  - --only, two syncs at once, the CLI's arguments, the plans table never written.
- * Phase 9b (item 7): the seed's app content is held here (no platform setting `apps`: no center): help/kiosk-tablet is
- * `held` in every plan (never written, no fingerprint) and the privacy page is the held form the first seed wrote
- * (cms-sync-held.int.spec.ts covers the gate itself).
  * Skipped when the local Postgres is not reachable.
  */
 import './cms-test-env.js';
@@ -183,14 +180,12 @@ describe.skipIf(!cms.up)('cms-sync (integration, throw-away platform DB)', () =>
     expect(r.applied).toBe(false);
     const all = defaultSyncSeed();
     expect(r.items).toHaveLength(all.categories.length + all.pages.length + all.posts.length + 8);
-    expect(Object.keys(actions(r))).toEqual(['unchanged', 'held']);
-    expect(actions(r)['held']).toEqual(['post:help/kiosk-tablet']);
+    expect(Object.keys(actions(r))).toEqual(['unchanged']);
     expect(await snapshot()).toEqual(before);
     expect(await purgesSince(seen)).toEqual([]);
     expect(lines[0]).toMatch(/dry run \(nothing is written/);
     expect(lines.some((l) => /^plans: not synced — .*tagline and features match/.test(l))).toBe(true);
-    expect(lines.some((l) => /^totals: 0 create, 0 update, \d+ unchanged, 0 skipped, 0 removed-from-seed, 1 held; 0 to archive$/.test(l))).toBe(true);
-    expect(lines).toContain('  held              help/kiosk-tablet (app not offered)');
+    expect(lines.some((l) => /^totals: 0 create, 0 update, \d+ unchanged, 0 skipped, 0 removed-from-seed/.test(l))).toBe(true);
   });
 
   it('--apply with nothing to change records the fingerprints only (no content, no epoch, no purge); a rerun writes nothing at all', async () => {
@@ -202,17 +197,15 @@ describe.skipIf(!cms.up)('cms-sync (integration, throw-away platform DB)', () =>
     expect(r.purge).toBe('none');
     expect(await epoch()).toBe(e0);
     expect((await db.select({ n: sql<number>`count(*)::int` }).from(cmsPageVersions))[0]!.n).toBe(versions0);
-    // the held post has no fingerprint (nothing of it is in the CMS)
-    const settled = r.items.filter((i) => i.action !== 'held').length;
-    expect((await db.select().from(cmsSyncState)).length).toBe(settled);
+    expect((await db.select().from(cmsSyncState)).length).toBe(r.items.length);
     const [audit] = await syncAudits();
-    expect(audit).toMatchObject({ adminId: null, details: { counts: { create: 0, update: 0, unchanged: settled, skipped: 0, held: 1 }, held: ['post:help/kiosk-tablet'], fingerprints: settled } });
+    expect(audit).toMatchObject({ adminId: null, details: { counts: { create: 0, update: 0, unchanged: r.items.length, skipped: 0 }, fingerprints: r.items.length } });
     // the audit carries counts and keys only, never content
     expect(JSON.stringify(audit!.details)).not.toMatch(/sections|bodyMd|ar":/);
 
     const before = await snapshot();
     const again = await sync({ apply: true });
-    expect(again.items.every((i) => i.action === 'unchanged' || i.action === 'held')).toBe(true);
+    expect(again.items.every((i) => i.action === 'unchanged')).toBe(true);
     expect(lines).toContain('nothing to apply: the CMS already matches the seed (nothing was written)');
     expect(await snapshot()).toEqual(before);
     expect(await purgesSince(seen)).toEqual([]);
@@ -278,7 +271,7 @@ describe.skipIf(!cms.up)('cms-sync (integration, throw-away platform DB)', () =>
     const before = await snapshot();
     const seen = site.seen.length;
     const r = await sync({ apply: true, seed: seedOf(...v2) });
-    expect(r.items.every((i) => i.action === 'unchanged' || i.action === 'held')).toBe(true);
+    expect(r.items.every((i) => i.action === 'unchanged')).toBe(true);
     expect(await snapshot()).toEqual(before);
     expect(await purgesSince(seen)).toEqual([]);
   });
@@ -374,7 +367,7 @@ describe.skipIf(!cms.up)('cms-sync (integration, throw-away platform DB)', () =>
     expect((await syncAudits()).at(-1)!.details).toMatchObject({ created: ['category:help/inbox', `page:${NEW_PAGE}`, 'post:help/use-the-inbox'] });
     // and again: nothing to do
     const again = await sync({ apply: true, seed: seedOf(...v4) });
-    expect(again.items.filter((i) => i.action !== 'unchanged' && i.action !== 'skipped' && i.action !== 'held')).toEqual([]);
+    expect(again.items.filter((i) => i.action !== 'unchanged' && i.action !== 'skipped')).toEqual([]);
     expect(lines).toContain('nothing to apply: the CMS already matches the seed (nothing was written)');
   });
 

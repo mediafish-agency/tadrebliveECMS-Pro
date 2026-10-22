@@ -56,15 +56,6 @@
  * item's deterministic file. A reference to a key the manifest does not have is a warning of the dry run and refuses
  * --apply (as does a `missing` item), unless --allow-missing-media: then the reference resolves to nothing (a block keeps
  * its mock screen, a Markdown line is dropped).
- *
- * Phase 9b (item 7) — the app gate (cms/seed/held.ts): seed content that needs the «ECMS Pro» app is HELD until the
- * platform setting `apps` lists a center (read in the run's transaction: cms/seed/seed.ts seedOffer(), fail-closed). A
- * held post (help article 22 «جهاز لوحي للحضور الذاتي بتطبيق المحمول») is never created or updated: its line says
- * `held (app not offered)` (counted in the totals); one already in the CMS is never touched — `--archive-removed`
- * archives it when it is untouched and nothing live links to it. A page with a held form (the privacy policy without
- * its section «تطبيقات ECMS Pro», the later sections renumbered) is synced in that form, its line naming the held
- * section; once the setting lists a center the next run updates it to the full text and creates the post. No CLI flag:
- * the setting is the one switch, so a later run never strips the content again.
  */
 import { createHash } from 'node:crypto';
 import { parseArgs } from 'node:util';
@@ -91,8 +82,6 @@ import {
   checkedSeedPages, loadSeedMedia, manifestByKey, resolveSeedMarkdownIn, seedGlobals, seedManifestProblems, seedMarkdown, seedMediaOf,
   type SeedCategory, type SeedMedia, type SeedMediaContext, type SeedMediaItem, type SeedMediaLoad, type SeedPage, type SeedPost,
 } from '../cms/seed/index.js';
-import { HELD_REASON, isOffered, pageHeld, pageUnder, type SeedOffer } from '../cms/seed/held.js';
-import { seedOffer } from '../cms/seed/seed.js';
 import { seedPostSeo } from '../cms/seed/posts.js';
 import { bumpSiteEpoch, purgeTarget, sitePurgeStats, type SitePurgeStats } from '../cms/site-purge.js';
 import { env } from '../config/env.js';
@@ -111,13 +100,13 @@ import { runCli, UsageError } from './run.js';
 const USAGE = 'cms-sync.js [--dry-run | --apply] [--only media,pages,globals,posts,categories] [--archive-removed] [--media-dir <dir>] [--allow-missing-media]';
 
 export type SyncItemType = 'media' | 'category' | 'page' | 'post' | 'global';
-export type SyncAction = 'create' | 'revive' | 'update' | 'unchanged' | 'skipped' | 'missing' | 'removed-from-seed' | 'held';
+export type SyncAction = 'create' | 'revive' | 'update' | 'unchanged' | 'skipped' | 'missing' | 'removed-from-seed';
 
 /** The order of the plan and of the writes: the media first (the documents use their ids), a post needs its category, a global's links the pages. */
 const ORDER: readonly SyncItemType[] = ['media', 'category', 'page', 'post', 'global'];
 const ONLY_NAMES: Readonly<Record<string, SyncItemType>> = { media: 'media', categories: 'category', pages: 'page', posts: 'post', globals: 'global' };
 const GROUP: Readonly<Record<SyncItemType, string>> = { media: 'media', category: 'categories', page: 'pages', post: 'posts', global: 'globals' };
-const ACTIONS: readonly SyncAction[] = ['create', 'revive', 'update', 'unchanged', 'skipped', 'missing', 'removed-from-seed', 'held'];
+const ACTIONS: readonly SyncAction[] = ['create', 'revive', 'update', 'unchanged', 'skipped', 'missing', 'removed-from-seed'];
 
 /** `cms_page_versions.note` of the versions this tool publishes (the seed's are «seed»). */
 export const CMS_SYNC_NOTE = 'cms-sync';
@@ -169,13 +158,8 @@ export interface SyncItem {
   note: string | null;
   /** publish problems: predicted (dry run) or found (--apply, which then writes nothing) */
   issues: string[];
-  /** removed-from-seed (or a held post in the CMS): archived (by --apply) or to be archived (dry run) */
+  /** removed-from-seed: archived (by --apply) or to be archived (dry run) */
   archive: boolean;
-  /**
-   * Phase 9b (item 7): what is held — a held post's reason («app not offered»), or a page's held sections, written in
-   * its held form (cms/seed/held.ts)
-   */
-  held?: string;
   /** unchanged, untouched and without its fingerprint: --apply records it */
   baseline: boolean;
   rowId: number | null;
@@ -594,8 +578,6 @@ interface PlanCtx {
   media: SeedMediaContext;
   /** Phase 7: keys the documents name that the manifest does not have */
   unknown: Set<string>;
-  /** Phase 9b (item 7): what the platform offers (the platform setting `apps`): the rest of the app's content is held */
-  offer: SeedOffer;
 }
 
 /* ------------------------------------------------------------------ Phase 7: the media step */
@@ -744,23 +726,16 @@ function findPage(s: DbState, p: SeedPage): PageRow | undefined {
 
 function planPages(c: PlanCtx): SyncItem[] {
   const { state } = c;
-  // Phase 9b (item 7): a page with a held form is written in it while its requirement is not offered
-  const shown = c.seed.pages.map((p) => pageUnder(p, c.offer));
-  const docs = new Map(checkedSeedPages(shown, c.media).map((p) => [p.slug, p.doc]));
+  const docs = new Map(checkedSeedPages(c.seed.pages, c.media).map((p) => [p.slug, p.doc]));
   const items: SyncItem[] = [];
   const matched = new Set<number>();
-  for (const [n, p] of shown.entries()) {
+  for (const p of c.seed.pages) {
     const doc = docs.get(p.slug)!;
-    const seedPage = c.seed.pages[n]!;
     const create = parsed(createPageSchema, { slug: p.slug, kind: p.kind, title: p.title }, `page '${p.slug}'`);
     const draft = parsed(savePageDraftSchema, { draft: doc, title: p.title, nav: p.nav, langs: p.langs, legalVersion: p.legalVersion }, `page '${p.slug}'`);
     const row = findPage(state, p);
     const path = cmsPagePath(p.kind, p.slug);
     const item = newItem('page', p.slug, row?.id ?? null, path ? [path] : []);
-    if (pageHeld(seedPage, c.offer)) {
-      const h = seedPage.whileHeld!;
-      item.held = `held (${HELD_REASON[h.requires]}): ${h.sections.map((x) => `«${x}»`).join(' ')}, the later sections renumbered`;
-    }
     // a singleton found under another slug takes the seed's (the home page's path is `/` whatever its slug)
     item.page = { create, draft: row && row.slug !== p.slug ? { ...draft, slug: p.slug } : draft, doc };
     items.push(item);
@@ -820,14 +795,8 @@ function planPosts(c: PlanCtx, categoryPlan: readonly SyncItem[]): SyncItem[] {
     const row = state.posts.find((r) => r.kind === p.kind && r.slug === p.slug);
     const path = cmsPostPath(p.kind, p.slug, p.category)!;
     const item = newItem('post', key, row?.id ?? null, [path]);
-    items.push(item);
-    if (!isOffered(c.offer, p.requires)) {
-      // Phase 9b (item 7): never created or updated while held; one already in the CMS is left as it is
-      heldPost(item, p.requires!, row, c);
-      if (row) matched.add(row.id);
-      continue;
-    }
     item.post = { kind: p.kind, slug: p.slug, category: p.category, input };
+    items.push(item);
     const taken = redirectedFrom(state, path);
     if (!row) {
       if (!known(category)) skip(item, `its category ${category} is not in the CMS yet (sync the categories too)`);
@@ -856,31 +825,6 @@ function planPosts(c: PlanCtx, categoryPlan: readonly SyncItem[]): SyncItem[] {
     items.push(item);
   }
   return items;
-}
-
-/**
- * Phase 9b (item 7): a post held until its requirement is offered — absent: nothing to do; in the CMS (an earlier sync,
- * or an admin): never written; live and untouched, --archive-removed takes it off the site (unless live content links
- * to it: holdLinkedArchives).
- */
-function heldPost(item: SyncItem, requires: NonNullable<SeedPost['requires']>, row: PostRow | undefined, c: PlanCtx): void {
-  item.action = 'held';
-  item.held = HELD_REASON[requires];
-  if (!row) return;
-  if (row.status === 'archived') {
-    item.note = 'archived in the CMS';
-    return;
-  }
-  if (!isPostLive(row)) {
-    item.note = `in the CMS (${row.status}), not live`;
-    return;
-  }
-  const key = item.key;
-  const v = verdict(c.state, 'post', key, row.id, postRaw(row), postWho(row, c.state));
-  if (!v.untouched) item.note = `live in the CMS: kept (${whoText(v.who!, c.state)})`;
-  else if (row.publishAt) item.note = 'live in the CMS: kept (scheduled by an admin)';
-  else if (!c.archiveRemoved) item.note = 'live in the CMS: kept (--archive-removed archives it)';
-  else item.archive = true;
 }
 
 /** The globals; `pageIds`: page slug → id as the links should carry them. */
@@ -1206,11 +1150,9 @@ interface ApplyResult {
   fingerprints: number;
   /** Phase 7: keys the seed names that the manifest does not have (written without them under --allow-missing-media) */
   unknown: string[];
-  /** Phase 9b (item 7): what the platform offered (the platform setting `apps`, read in the transaction) */
-  offer: SeedOffer;
 }
 
-async function applyAll(tx: PlatformConn, base: Omit<PlanCtx, 'state' | 'conn' | 'media' | 'unknown' | 'offer'>, svc: Services, allowMissing: boolean): Promise<ApplyResult> {
+async function applyAll(tx: PlatformConn, base: Omit<PlanCtx, 'state' | 'conn' | 'media' | 'unknown'>, svc: Services, allowMissing: boolean): Promise<ApplyResult> {
   await tx.execute(sql`select pg_advisory_xact_lock(${CMS_WRITE_LOCK})`);
   const state = await loadState(tx, true, (base.seed.media ?? []).map((m) => m.sha256));
   // an item whose row went since its files were checked (a console delete in between): check and store them now
@@ -1221,7 +1163,7 @@ async function applyAll(tx: PlatformConn, base: Omit<PlanCtx, 'state' | 'conn' |
       if ((!r || r.deletedAt) && !files.has(m.key)) files.set(m.key, await checkOne(m, base.mediaDir));
     }
   }
-  const c: PlanCtx = { ...base, files, state, conn: tx, media: NO_MEDIA_CONTEXT, unknown: new Set(), offer: await seedOffer(tx) };
+  const c: PlanCtx = { ...base, files, state, conn: tx, media: NO_MEDIA_CONTEXT, unknown: new Set() };
   // the media first, so the documents are planned with the real ids
   const ids = new Map<string, number>();
   const mediaPlan = mediaStep(c, ids);
@@ -1281,7 +1223,7 @@ async function applyAll(tx: PlatformConn, base: Omit<PlanCtx, 'state' | 'conn' |
     fingerprints++;
   }
   const published = items.some((i) => isWrite(i) || i.archive);
-  return { items, epochBefore: state.epoch, wrote: fingerprints > 0, published, fingerprints, unknown: [...c.unknown], offer: c.offer };
+  return { items, epochBefore: state.epoch, wrote: fingerprints > 0, published, fingerprints, unknown: [...c.unknown] };
 }
 
 /* ------------------------------------------------------------------ the run */
@@ -1314,25 +1256,9 @@ export interface CmsSyncOutcome {
 }
 
 function lineOf(i: SyncItem): string {
-  // Phase 9b (item 7): «held (app not offered)», and what a held post in the CMS becomes
-  if (i.action === 'held') return clip(`  ${i.action.padEnd(17)} ${i.key} (${i.held ?? 'held'})${i.note ? ` — ${i.note}` : ''}`, LINE_MAX);
   const changes = i.changes.join('; ');
-  const detail = [(i.action === 'skipped' || i.action === 'missing') && changes ? `seed differs: ${changes}` : changes, i.note ?? '', i.held ?? ''].filter(Boolean).join(' — ');
+  const detail = [(i.action === 'skipped' || i.action === 'missing') && changes ? `seed differs: ${changes}` : changes, i.note ?? ''].filter(Boolean).join(' — ');
   return clip(`  ${i.action.padEnd(17)} ${i.key}${detail ? `: ${detail}` : ''}`, LINE_MAX);
-}
-
-/**
- * Phase 9b (item 7): the app gate's line — what the platform offers and what is held because of it (nothing when the
- * seed has no app content).
- */
-function offerLine(seed: CmsSyncSeed, offer: SeedOffer): string | null {
-  const posts = seed.posts.filter((p) => p.requires);
-  const pages = seed.pages.filter((p) => p.whileHeld);
-  if (!posts.length && !pages.length) return null;
-  const what = [...posts.map((p) => `${p.kind}/${p.slug}`), ...pages.map((p) => `${p.slug} ${p.whileHeld!.sections.map((x) => `«${x}»`).join(' ')}`)].join(', ');
-  return offer.has('apps')
-    ? `app content: offered (the platform setting \`apps\` lists a center): ${what}`
-    : `app content: held (${HELD_REASON.apps}: the platform setting \`apps\` lists no center): ${what}`;
 }
 
 function report(items: readonly SyncItem[], out: (l: string) => void, applied: boolean): void {
@@ -1341,7 +1267,7 @@ function report(items: readonly SyncItem[], out: (l: string) => void, applied: b
     if (!group.length) continue;
     out(`${GROUP[type]} (${group.length})`);
     for (const i of group) {
-      if ((i.action === 'removed-from-seed' || i.action === 'held') && i.archive) i.note = applied ? 'archived' : 'would be archived';
+      if (i.action === 'removed-from-seed' && i.archive) i.note = applied ? 'archived' : 'would be archived';
       out(lineOf(i));
       for (const issue of i.issues.slice(0, 8)) out(`      ! ${clip(issue, LINE_MAX - 8)}`);
       if (i.issues.length > 8) out(`      ! … and ${i.issues.length - 8} more`);
@@ -1418,16 +1344,14 @@ export async function runCmsSync(opts: CmsSyncOptions = {}): Promise<CmsSyncOutc
     const r = await db.transaction(async (t) => {
       const conn = t as unknown as PlatformConn;
       const state = await loadState(conn, false, manifest.map((m) => m.sha256));
-      const c: PlanCtx = { ...base, state, conn, media: NO_MEDIA_CONTEXT, unknown: new Set(), offer: await seedOffer(conn) };
+      const c: PlanCtx = { ...base, state, conn, media: NO_MEDIA_CONTEXT, unknown: new Set() };
       const ids = new Map<string, number>();
       const mediaPlan = mediaStep(c, ids);
       c.media = mediaContextOf(c, ids);
       const items = await planAll(c, mediaPlan);
       await predictIssues(c, items);
-      return { items, epoch: state.epoch, notice: await planNotice(conn, seed), unknown: [...c.unknown], offer: c.offer };
+      return { items, epoch: state.epoch, notice: await planNotice(conn, seed), unknown: [...c.unknown] };
     }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
-    const gate = offerLine(seed, r.offer);
-    if (gate) out(gate);
     report(r.items, out, false);
     reportUnknown(r.unknown, out, allow, false);
     if (r.notice) out(r.notice);
@@ -1467,8 +1391,6 @@ export async function runCmsSync(opts: CmsSyncOptions = {}): Promise<CmsSyncOutc
   const { items } = result;
   // Phase 7: a revived item's files again (a console delete committed in between may have removed them; content-addressed)
   for (const i of items) if (i.action === 'revive' && i.media?.prepared) await writeMediaFiles(i.media.prepared.files);
-  const gate = offerLine(seed, result.offer);
-  if (gate) out(gate);
   report(items, out, true);
   reportUnknown(result.unknown, out, allow, true);
   const notice = await planNotice(db as unknown as PlatformConn, seed);
@@ -1494,9 +1416,9 @@ export async function runCmsSync(opts: CmsSyncOptions = {}): Promise<CmsSyncOutc
     only: [...only], archiveRemoved: base.archiveRemoved,
     counts: {
       create: count('create'), revive: count('revive'), update: count('update'), unchanged: count('unchanged'), skipped: count('skipped'), missing: count('missing'),
-      removed: count('removed-from-seed'), archived: archived.length, held: count('held'),
+      removed: count('removed-from-seed'), archived: archived.length,
     },
-    created, revived, updated, archived, skipped: keys((i) => i.action === 'skipped'), held: keys((i) => i.action === 'held'), fingerprints: result.fingerprints,
+    created, revived, updated, archived, skipped: keys((i) => i.action === 'skipped'), fingerprints: result.fingerprints,
     epoch: { from: result.epochBefore, to: epochAfter }, purge,
   });
   out('audit: cms.sync');
