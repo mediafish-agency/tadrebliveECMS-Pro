@@ -7254,7 +7254,7 @@ NOWAIT preamble. **Their `when` (tenant 1792667452508, platform 1792667425162) a
 | `openchemlib` | **9.25.1** (17 days) | 2026-10-05 | web + api | L-D (CanvasEditor; the server's `toSVG`) |
 | `fflate` | **0.8.3** | 2026-05-16 | web | Q2 (the Word import, in the browser) |
 
-### Phase 9b — step 0 / S (the spikes; throw-away branch `p9b-spike` fc555f0b, worktree `~/ecms-wt/s-p9b-spike`)
+### Phase 9b — step 0 / S (the spikes; throw-away branch `p9b-spike` 7a42493d, worktree `~/ecms-wt/s-p9b-spike`)
 - **S3 PASS — hls.js 1.7.3 (light) with `workerPath`, AES-128 fMP4, a new key every 60 s, under the production portal
   CSP** (`(learn_csp)`'s portal policy with the bucket: `default-src 'self'; img-src 'self' data: blob: {CDN}; media-src
   'self' blob: {CDN}; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' {CDN}; worker-src
