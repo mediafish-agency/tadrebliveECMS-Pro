@@ -12,7 +12,16 @@
  *   (a centred block); math is `inlineMath` / `blockMath`. Formulas are LTR islands (renderers wrap them in
  *   `dir="ltr"` + `unicode-bidi: isolate`).
  * - P2 adds `callout`, P3 `diagram`, `molecule` and the inline `blank` (cloze) — additively, under the same
- *   `schemaVersion: 1` (an older document stays valid). They are NOT accepted in P1.
+ *   `schemaVersion: 1` (an older document stays valid). Phase 9b step 0 (p9b-0) defines them here (types + zod), but
+ *   they are OPT-IN: `LrnDocSchema` and `checkLrnDoc(doc, kind)` without options stay the P1 schema byte for byte (an
+ *   optional node is a `schema` issue there, as before). A surface accepts one only once its editor and BOTH renderers
+ *   (the SPA's shared/learning-content, the site's site-kit/learning-render.ts) draw it: the API's content check passes
+ *   `{nodes: LRN_DOC_NODES_ON}`-style lists of its own (the group that ships the node adds it). `blank` is accepted in a
+ *   question's stem only (a cloze), whatever the options say.
+ * - THE SCHEMA-VERSION RULE: an additive node never bumps `schemaVersion` — every renderer draws an unknown node as
+ *   NOTHING (the site's `default: EMPTY`, the SPA's @switch without a default, docText's `''`), so a rollback past the
+ *   release that introduced a node hides it instead of failing. `schemaVersion: 2` is kept for a change an older
+ *   renderer would draw WRONGLY (a changed meaning of an existing node or attribute); none is planned.
  * - What the server adds on top of this file (A3's content check, `POST LEARNING_PATHS.contentCheck`): every `latex` /
  *   `ce` parsed with KaTeX (`throwOnError: true` in the check only → `latex_invalid`), every image `mediaId` resolved to
  *   a live `lrn_media` image of this center (`media_unknown`).
@@ -39,6 +48,8 @@ export const LRN_DOC_LIMITS = {
     choice: 8 * 1024,
     /** a free-preview lesson body inside the public site payload (§9.3) */
     preview: 8 * 1024,
+    /** a learner's essay answer (P3; QUIZ_LIMITS.essayMaxBytes): text, math and chemistry only (lrnEssayDocOk) */
+    essay: 12 * 1024,
   },
   maxDepth: 8,
   maxNodes: 2000,
@@ -54,6 +65,9 @@ export const LRN_DOC_LIMITS = {
   /** rows × cells of one table */
   tableRowsMax: 50,
   tableCellsMax: 12,
+  /** P3: a molecule's SMILES; diagrams and molecules per document (each counts as an image too) */
+  smilesMax: 1000,
+  maxBlanks: 20,
 } as const;
 
 /** Which limit set applies (LRN_DOC_LIMITS.bytes). */
@@ -75,7 +89,9 @@ export interface LrnHardBreak { type: 'hardBreak' }
 export interface LrnInlineMath { type: 'inlineMath'; attrs: { latex: string } }
 /** mhchem `\ce{…}` source WITHOUT the `\ce{}` wrapper: `2H2 + O2 -> 2H2O` */
 export interface LrnChem { type: 'chem'; attrs: { ce: string } }
-export type LrnInline = LrnText | LrnHardBreak | LrnInlineMath | LrnChem;
+/** P3 (L-T, cloze): a blank to fill in a question's STEM only; its key is the version's `answer.blanks[id]`. */
+export interface LrnBlank { type: 'blank'; attrs: { id: string; size?: 'short' | 'medium' | 'long' } }
+export type LrnInline = LrnText | LrnHardBreak | LrnInlineMath | LrnChem | LrnBlank;
 
 export interface LrnParagraph { type: 'paragraph'; attrs?: { dir?: LrnDir; align?: LrnAlign }; content?: LrnInline[] }
 export interface LrnHeading { type: 'heading'; attrs: { level: 2 | 3 | 4; dir?: LrnDir; align?: LrnAlign }; content?: LrnInline[] }
@@ -96,9 +112,26 @@ export interface LrnChemBlock { type: 'chemBlock'; attrs: { ce: string } }
  */
 export interface LrnImage { type: 'image'; attrs: { mediaId: number; alt: string; width: LrnImageWidth; caption?: string } }
 
+/** P2: «ملاحظة» / «نصيحة» / «تنبيه» around ordinary blocks (no callout inside a callout). */
+export interface LrnCallout { type: 'callout'; attrs: { tone: 'note' | 'tip' | 'warning' }; content: LrnBlock[] }
+/**
+ * P3 (L-D): an annotated diagram — `diagramId` + its immutable `version` (lrn_diagram_versions; diagram.ts's spec); the
+ * renderers show the version's server-rendered SVG as an `<img>` (never inline SVG), `alt` required.
+ */
+export interface LrnDiagramNode { type: 'diagram'; attrs: { diagramId: number; version: number; alt: string; width: LrnImageWidth } }
+/**
+ * P3 (L-D): a chemical structure — its SMILES and `mediaId` = the SVG OpenChemLib rendered on the server (an
+ * `lrn_media` image, mime image/svg+xml), shown as an `<img>`; `alt` required.
+ */
+export interface LrnMoleculeNode { type: 'molecule'; attrs: { smiles: string; mediaId: number; alt: string; width: LrnImageWidth } }
+
 export type LrnBlock =
   | LrnParagraph | LrnHeading | LrnBulletList | LrnOrderedList | LrnBlockquote | LrnHorizontalRule | LrnTable
-  | LrnBlockMath | LrnChemBlock | LrnImage;
+  | LrnBlockMath | LrnChemBlock | LrnImage | LrnCallout | LrnDiagramNode | LrnMoleculeNode;
+
+/** The opt-in nodes (checkLrnDoc's `nodes`): none is accepted unless named. */
+export const LRN_DOC_OPTIONAL_NODES = ['callout', 'diagram', 'molecule', 'blank'] as const;
+export type LrnDocOptionalNode = (typeof LRN_DOC_OPTIONAL_NODES)[number];
 
 /** The stored document. */
 export interface LrnDoc { type: 'doc'; schemaVersion: typeof LRN_DOC_SCHEMA_VERSION; content: LrnBlock[] }
@@ -121,63 +154,110 @@ const markSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('link'), attrs: z.strictObject({ href: z.string().max(LRN_DOC_LIMITS.linkMax).regex(LRN_LINK_RE) }) }),
 ]);
 
-const inlineSchema = z.discriminatedUnion('type', [
-  z.strictObject({ type: z.literal('text'), text: z.string().min(1), marks: z.array(markSchema).max(6).optional() }),
-  z.strictObject({ type: z.literal('hardBreak') }),
-  z.strictObject({ type: z.literal('inlineMath'), attrs: z.strictObject({ latex }) }),
-  z.strictObject({ type: z.literal('chem'), attrs: z.strictObject({ ce }) }),
-]);
+const imageWidth = z.union([z.literal('auto'), z.literal(25), z.literal(50), z.literal(75), z.literal(100)]);
+const alt = z.string().trim().min(1).max(LRN_DOC_LIMITS.altMax);
 
-const paragraphSchema = z.strictObject({
-  type: z.literal('paragraph'),
-  attrs: z.strictObject({ dir: dir.optional(), align: align.optional() }).optional(),
-  content: z.array(inlineSchema).optional(),
-});
+/** The document schema with the given optional nodes (P1 = none). Built once per set (docSchemaFor's cache). */
+function buildDocSchema(opt: ReadonlySet<LrnDocOptionalNode>): z.ZodType<LrnDoc> {
+  const inlineSchema = z.discriminatedUnion('type', [
+    z.strictObject({ type: z.literal('text'), text: z.string().min(1), marks: z.array(markSchema).max(6).optional() }),
+    z.strictObject({ type: z.literal('hardBreak') }),
+    z.strictObject({ type: z.literal('inlineMath'), attrs: z.strictObject({ latex }) }),
+    z.strictObject({ type: z.literal('chem'), attrs: z.strictObject({ ce }) }),
+    ...(opt.has('blank') ? [z.strictObject({
+      type: z.literal('blank'),
+      attrs: z.strictObject({ id: z.string().regex(/^b(?:[1-9]|1[0-9]|20)$/), size: z.enum(['short', 'medium', 'long']).optional() }),
+    })] : []),
+  ]);
 
-const blockSchema: z.ZodType<LrnBlock> = z.lazy(() => z.discriminatedUnion('type', [
-  paragraphSchema,
-  z.strictObject({
-    type: z.literal('heading'),
-    attrs: z.strictObject({ level: z.union([z.literal(2), z.literal(3), z.literal(4)]), dir: dir.optional(), align: align.optional() }),
+  const paragraphSchema = z.strictObject({
+    type: z.literal('paragraph'),
+    attrs: z.strictObject({ dir: dir.optional(), align: align.optional() }).optional(),
     content: z.array(inlineSchema).optional(),
-  }),
-  z.strictObject({ type: z.literal('bulletList'), content: z.array(listItemSchema).min(1) }),
-  z.strictObject({
-    type: z.literal('orderedList'),
-    attrs: z.strictObject({ start: z.number().int().min(1).max(LRN_DOC_LIMITS.listStartMax).optional() }).optional(),
-    content: z.array(listItemSchema).min(1),
-  }),
-  z.strictObject({ type: z.literal('blockquote'), content: z.array(blockSchema).min(1) }),
-  z.strictObject({ type: z.literal('horizontalRule') }),
-  z.strictObject({
-    type: z.literal('table'),
-    content: z.array(z.strictObject({
-      type: z.literal('tableRow'),
-      content: z.array(z.strictObject({ type: z.enum(['tableCell', 'tableHeader']), content: z.array(paragraphSchema).min(1) }))
-        .min(1).max(LRN_DOC_LIMITS.tableCellsMax),
-    })).min(1).max(LRN_DOC_LIMITS.tableRowsMax),
-  }),
-  z.strictObject({ type: z.literal('blockMath'), attrs: z.strictObject({ latex }) }),
-  z.strictObject({ type: z.literal('chemBlock'), attrs: z.strictObject({ ce }) }),
-  z.strictObject({
-    type: z.literal('image'),
-    attrs: z.strictObject({
-      mediaId: z.number().int().positive(),
-      alt: z.string().trim().min(1).max(LRN_DOC_LIMITS.altMax),
-      width: z.union([z.literal('auto'), z.literal(25), z.literal(50), z.literal(75), z.literal(100)]),
-      caption: z.string().max(LRN_DOC_LIMITS.captionMax).optional(),
+  });
+
+  const blockList = (inCallout: boolean): z.ZodType<LrnBlock> => z.lazy(() => z.discriminatedUnion('type', [
+    paragraphSchema,
+    z.strictObject({
+      type: z.literal('heading'),
+      attrs: z.strictObject({ level: z.union([z.literal(2), z.literal(3), z.literal(4)]), dir: dir.optional(), align: align.optional() }),
+      content: z.array(inlineSchema).optional(),
     }),
-  }),
-]) as unknown as z.ZodType<LrnBlock>);
+    z.strictObject({ type: z.literal('bulletList'), content: z.array(listItem(inCallout)).min(1) }),
+    z.strictObject({
+      type: z.literal('orderedList'),
+      attrs: z.strictObject({ start: z.number().int().min(1).max(LRN_DOC_LIMITS.listStartMax).optional() }).optional(),
+      content: z.array(listItem(inCallout)).min(1),
+    }),
+    z.strictObject({ type: z.literal('blockquote'), content: z.array(blocks(inCallout)).min(1) }),
+    z.strictObject({ type: z.literal('horizontalRule') }),
+    z.strictObject({
+      type: z.literal('table'),
+      content: z.array(z.strictObject({
+        type: z.literal('tableRow'),
+        content: z.array(z.strictObject({ type: z.enum(['tableCell', 'tableHeader']), content: z.array(paragraphSchema).min(1) }))
+          .min(1).max(LRN_DOC_LIMITS.tableCellsMax),
+      })).min(1).max(LRN_DOC_LIMITS.tableRowsMax),
+    }),
+    z.strictObject({ type: z.literal('blockMath'), attrs: z.strictObject({ latex }) }),
+    z.strictObject({ type: z.literal('chemBlock'), attrs: z.strictObject({ ce }) }),
+    z.strictObject({
+      type: z.literal('image'),
+      attrs: z.strictObject({
+        mediaId: z.number().int().positive(),
+        alt,
+        width: imageWidth,
+        caption: z.string().max(LRN_DOC_LIMITS.captionMax).optional(),
+      }),
+    }),
+    ...(opt.has('callout') && !inCallout ? [z.strictObject({
+      type: z.literal('callout'),
+      attrs: z.strictObject({ tone: z.enum(['note', 'tip', 'warning']) }),
+      content: z.array(blocks(true)).min(1),
+    })] : []),
+    ...(opt.has('diagram') ? [z.strictObject({
+      type: z.literal('diagram'),
+      attrs: z.strictObject({ diagramId: z.number().int().positive(), version: z.number().int().positive(), alt, width: imageWidth }),
+    })] : []),
+    ...(opt.has('molecule') ? [z.strictObject({
+      type: z.literal('molecule'),
+      attrs: z.strictObject({ smiles: z.string().min(1).max(LRN_DOC_LIMITS.smilesMax).regex(/^[A-Za-z0-9@+\-[\]()\\/%=#$:.*~]+$/), mediaId: z.number().int().positive(), alt, width: imageWidth }),
+    })] : []),
+  ]) as unknown as z.ZodType<LrnBlock>);
 
-const listItemSchema: z.ZodType<LrnListItem> = z.lazy(() => z.strictObject({ type: z.literal('listItem'), content: z.array(blockSchema).min(1) }));
+  const memo = new Map<boolean, z.ZodType<LrnBlock>>();
+  const blocks = (inCallout: boolean): z.ZodType<LrnBlock> => {
+    let b = memo.get(inCallout);
+    if (!b) {
+      b = blockList(inCallout);
+      memo.set(inCallout, b);
+    }
+    return b;
+  };
+  const listItem = (inCallout: boolean): z.ZodType<LrnListItem> =>
+    z.lazy(() => z.strictObject({ type: z.literal('listItem'), content: z.array(blocks(inCallout)).min(1) })) as unknown as z.ZodType<LrnListItem>;
 
-/** The document schema (strict; the limits beyond its shape are checkLrnDoc's). */
-export const LrnDocSchema: z.ZodType<LrnDoc> = z.strictObject({
-  type: z.literal('doc'),
-  schemaVersion: z.literal(LRN_DOC_SCHEMA_VERSION),
-  content: z.array(blockSchema),
-});
+  return z.strictObject({
+    type: z.literal('doc'),
+    schemaVersion: z.literal(LRN_DOC_SCHEMA_VERSION),
+    content: z.array(blocks(false)),
+  }) as unknown as z.ZodType<LrnDoc>;
+}
+
+const schemaCache = new Map<string, z.ZodType<LrnDoc>>();
+/** The schema accepting exactly these optional nodes (in any order; cached). */
+export function lrnDocSchemaFor(nodes: readonly LrnDocOptionalNode[] = []): z.ZodType<LrnDoc> {
+  const key = LRN_DOC_OPTIONAL_NODES.filter((n) => nodes.includes(n)).join(',');
+  let sc = schemaCache.get(key);
+  if (!sc) {
+    sc = buildDocSchema(new Set(key ? (key.split(',') as LrnDocOptionalNode[]) : []));
+    schemaCache.set(key, sc);
+  }
+  return sc;
+}
+
+/** The document schema (strict; the limits beyond its shape are checkLrnDoc's) — P1's: no optional node. */
+export const LrnDocSchema: z.ZodType<LrnDoc> = lrnDocSchemaFor([]);
 
 /* ------------------------------------------------------------------ limits beyond the shape, and the issues */
 
@@ -212,12 +292,21 @@ const utf8Bytes = (s: string): number => {
  * Validate a document of the given kind: the strict schema, then the size, depth, node, text and image limits. Pure and
  * synchronous (no KaTeX, no DB): the API's content check adds the KaTeX parse and the media resolution.
  */
-export function checkLrnDoc(input: unknown, kind: LrnDocKind): LrnDocCheck {
+export interface LrnDocCheckOptions {
+  /**
+   * the optional nodes this surface draws (P2 / P3; none = P1). `blank` counts only for kind `stem` (a cloze's stem);
+   * elsewhere it stays refused.
+   */
+  nodes?: readonly LrnDocOptionalNode[];
+}
+
+export function checkLrnDoc(input: unknown, kind: LrnDocKind, opts: LrnDocCheckOptions = {}): LrnDocCheck {
   const raw = JSON.stringify(input ?? null);
   if (utf8Bytes(raw) > LRN_DOC_LIMITS.bytes[kind]) {
     return { ok: false, issues: [{ path: '', code: 'too_large', message: `document over ${LRN_DOC_LIMITS.bytes[kind]} bytes` }] };
   }
-  const parsed = LrnDocSchema.safeParse(input);
+  const allowed = (opts.nodes ?? []).filter((n) => n !== 'blank' || kind === 'stem');
+  const parsed = (allowed.length ? lrnDocSchemaFor(allowed) : LrnDocSchema).safeParse(input);
   if (!parsed.success) {
     return { ok: false, issues: parsed.error.issues.slice(0, 20).map((i) => ({ path: i.path.join('.'), code: 'schema' as const, message: i.message })) };
   }
@@ -225,17 +314,20 @@ export function checkLrnDoc(input: unknown, kind: LrnDocKind): LrnDocCheck {
   let nodes = 0;
   let text = 0;
   let images = 0;
+  let blanks = 0;
   const walk = (n: { type: string; content?: unknown[]; text?: string }, depth: number, path: string): void => {
     nodes++;
     if (depth > LRN_DOC_LIMITS.maxDepth && !issues.some((x) => x.code === 'too_deep')) issues.push({ path, code: 'too_deep', message: `deeper than ${LRN_DOC_LIMITS.maxDepth}` });
     if (n.type === 'text') text += n.text?.length ?? 0;
-    if (n.type === 'image') images++;
+    if (n.type === 'image' || n.type === 'diagram' || n.type === 'molecule') images++;
+    if (n.type === 'blank') blanks++;
     (n.content as { type: string }[] | undefined)?.forEach((c, i) => walk(c, depth + 1, path ? `${path}.content.${i}` : `content.${i}`));
   };
   walk(parsed.data as unknown as { type: string; content?: unknown[] }, 0, '');
   if (nodes > LRN_DOC_LIMITS.maxNodes) issues.push({ path: '', code: 'too_many_nodes', message: `more than ${LRN_DOC_LIMITS.maxNodes} nodes` });
   if (text > LRN_DOC_LIMITS.maxTextChars) issues.push({ path: '', code: 'too_much_text', message: `more than ${LRN_DOC_LIMITS.maxTextChars} characters` });
   if (images > LRN_DOC_LIMITS.maxImages) issues.push({ path: '', code: 'too_many_images', message: `more than ${LRN_DOC_LIMITS.maxImages} images` });
+  if (blanks > LRN_DOC_LIMITS.maxBlanks) issues.push({ path: '', code: 'too_many_nodes', message: `more than ${LRN_DOC_LIMITS.maxBlanks} blanks` });
   return issues.length ? { ok: false, issues } : { ok: true, doc: parsed.data };
 }
 
@@ -249,11 +341,14 @@ export function isEmptyLrnDoc(doc: LrnDoc | null | undefined): boolean {
   return !doc || docText(doc).trim() === '' && !lrnDocMediaIds(doc).length;
 }
 
-/** Every image `mediaId` of a document, in order, without duplicates (the server resolves them; the renderers look them up). */
+/**
+ * Every image `mediaId` of a document — images and (P3) molecules' SVGs — in order, without duplicates (the server
+ * resolves them; the renderers look them up). Diagrams are resolved by their (diagramId, version): lrnDocDiagrams.
+ */
 export function lrnDocMediaIds(doc: LrnDoc): number[] {
   const out: number[] = [];
   const walk = (n: { type: string; attrs?: { mediaId?: number }; content?: unknown[] }): void => {
-    if (n.type === 'image' && n.attrs?.mediaId && !out.includes(n.attrs.mediaId)) out.push(n.attrs.mediaId);
+    if ((n.type === 'image' || n.type === 'molecule') && n.attrs?.mediaId && !out.includes(n.attrs.mediaId)) out.push(n.attrs.mediaId);
     (n.content as typeof n[] | undefined)?.forEach(walk);
   };
   walk(doc as unknown as { type: string; content?: unknown[] });
@@ -272,6 +367,30 @@ export type LrnDocMedia = Record<number, { w: number; path: string }[]>;
 export function lrnDocsMediaIds(docs: readonly (LrnDoc | null | undefined)[]): number[] {
   const out: number[] = [];
   for (const d of docs) if (d) for (const id of lrnDocMediaIds(d)) if (!out.includes(id)) out.push(id);
+  return out;
+}
+
+/** Every diagram a document shows (P3; L-D's resolver checks each is a live version of this center's diagram). */
+export function lrnDocDiagrams(doc: LrnDoc): { diagramId: number; version: number }[] {
+  const out: { diagramId: number; version: number }[] = [];
+  const walk = (n: { type: string; attrs?: { diagramId?: number; version?: number }; content?: unknown[] }): void => {
+    if (n.type === 'diagram' && n.attrs?.diagramId && n.attrs.version && !out.some((d) => d.diagramId === n.attrs!.diagramId && d.version === n.attrs!.version)) {
+      out.push({ diagramId: n.attrs.diagramId, version: n.attrs.version });
+    }
+    (n.content as typeof n[] | undefined)?.forEach(walk);
+  };
+  walk(doc as unknown as { type: string; content?: unknown[] });
+  return out;
+}
+
+/** The blank ids of a cloze stem, in order (P3; the key's `answer.blanks` must name exactly these). */
+export function lrnDocBlanks(doc: LrnDoc): string[] {
+  const out: string[] = [];
+  const walk = (n: { type: string; attrs?: { id?: string }; content?: unknown[] }): void => {
+    if (n.type === 'blank' && n.attrs?.id && !out.includes(n.attrs.id)) out.push(n.attrs.id);
+    (n.content as typeof n[] | undefined)?.forEach(walk);
+  };
+  walk(doc as unknown as { type: string; content?: unknown[] });
   return out;
 }
 
@@ -300,6 +419,8 @@ export function docText(doc: LrnDoc | null | undefined): string {
       case 'hardBreak': return '\n';
       case 'inlineMath': return `$${n.attrs.latex}$`;
       case 'chem': return `\\ce{${n.attrs.ce}}`;
+      case 'blank': return '____';
+      default: return '';
     }
   }).join('');
   const block = (b: LrnBlock): string => {
@@ -312,6 +433,9 @@ export function docText(doc: LrnDoc | null | undefined): string {
       case 'blockMath': return `$$${b.attrs.latex}$$`;
       case 'chemBlock': return `\\ce{${b.attrs.ce}}`;
       case 'image': return `[${b.attrs.alt}]`;
+      case 'callout': return b.content.map(block).join('\n');
+      case 'diagram': case 'molecule': return `[${b.attrs.alt}]`;
+      default: return '';
     }
   };
   return doc.content.map(block).filter((s) => s !== '').join('\n');

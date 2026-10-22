@@ -188,6 +188,15 @@ const EnvSchema = z.object({
   ),
   /** P3: the lowest Phase 8 app version that may play app-only lessons (semver) */
   LEARN_APP_MIN_VERSION: optionalText.refine((v) => v === undefined || /^\d+\.\d+\.\d+$/.test(v), 'LEARN_APP_MIN_VERSION like 1.4.0'),
+  /**
+   * Phase 9b, the L-DRM seam (@ecms/shared learning/seams.ts): the hardware DRM systems the API may offer (comma list of
+   * widevine, playready, fairplay). UNSET / EMPTY = OFF — the only production value until the agreements are signed:
+   * no `repackage_drm` job is ever created and PlayStart never carries `drm`.
+   */
+  LEARN_DRM_SYSTEMS: optionalText.refine(
+    (v) => v === undefined || v.split(',').map((s) => s.trim()).filter(Boolean).every((s) => ['widevine', 'playready', 'fairplay'].includes(s)),
+    'LEARN_DRM_SYSTEMS: comma-separated widevine, playready, fairplay',
+  ),
 }).superRefine((e, ctx) => {
   if (e.NODE_ENV === 'production' && !e.LMS_API_URL.startsWith('https://')) {
     ctx.addIssue({ code: 'custom', path: ['LMS_API_URL'], message: 'LMS_API_URL must be https in production' });

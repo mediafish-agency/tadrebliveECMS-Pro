@@ -100,6 +100,22 @@ export const LEARNING_ERRORS = {
   learn_pin_weak: { status: 422, message: { ar: 'الرقم السري ضعيف. اختر من 6 إلى 8 أرقام غير متتالية وغير مكررة.', en: 'The PIN is too weak. Choose 6 to 8 digits that are not in sequence or repeated.' } },
   learn_pin_invalid: { status: 422, message: { ar: 'الرقم السري الحالي غير صحيح.', en: 'The current PIN is incorrect.' } },
 
+  /* ---- Phase 9b (p9b-0): other platforms' videos, P2, P3 */
+  /** a paste that is not an allowed embed; details {reason: LrnEmbedError} (LRN_EMBED_ERROR_LABELS has the sentence) */
+  learn_embed_invalid: { status: 422, message: { ar: 'تعذّر استخدام هذا الرابط لعرض الفيديو.', en: 'This link cannot be used to show the video.' } },
+  /** publishing a lesson from another platform (not YouTube) before the owner accepted the processor addendum v2 */
+  learn_embed_notice_required: { status: 409, message: { ar: 'يجب أن يقبل مالك المركز النسخة المحدّثة من إشعار معالجة بيانات التعلّم قبل نشر فيديو من منصة أخرى.', en: 'The center owner must accept the updated learning data processing notice before a video from another platform can be published.' } },
+  /** P2: staff stopped this viewing session («إيقاف الجلسة») — the player's message is learn_play_revoked */
+  learn_session_ended: { status: 409, message: { ar: 'انتهت جلسة المشاهدة هذه بالفعل.', en: 'This viewing session has already ended.' } },
+  /** P2 regrade: the version is not one of the question's, or the question is not in the quiz; details {questionId} */
+  learn_regrade_invalid: { status: 422, message: { ar: 'تعذّرت إعادة التصحيح: السؤال أو نسخته غير مستخدمة في هذا الاختبار.', en: 'The regrade is not possible: the question or its version is not used in this quiz.' } },
+  /** P3 grading: a manual score below 0 or above the item's points; details {itemNo, points} */
+  learn_grade_invalid: { status: 422, message: { ar: 'الدرجة أكبر من درجة السؤال أو أقل من صفر.', en: 'The score is above the question’s points or below zero.' } },
+  /** P3 diagrams: the drawing's data is not valid; details {issues} */
+  learn_diagram_invalid: { status: 422, message: { ar: 'يحتوي الرسم على عنصر غير صالح.', en: 'The drawing has an invalid element.' } },
+  /** P3 molecules: the structure could not be read */
+  learn_molecule_invalid: { status: 422, message: { ar: 'تعذّرت قراءة الصيغة البنائية.', en: 'The structure could not be read.' } },
+
   /* ---- limits (console) */
   /** an unknown key or a value that is not a positive integer */
   learn_limit_invalid: { status: 422, message: { ar: 'قيمة الحد غير صالحة.', en: 'The limit value is not valid.' } },

@@ -85,6 +85,22 @@ export const LEARNING_PATHS = {
   mediaFile: (id: number) => `/api/learning/media/${id}/file`,
   /** POST (PlayStart): a staff preview session (P2) — V1 */
   mediaPlay: (id: number) => `/api/learning/media/${id}/play`,
+  /**
+   * Phase 9b (V1): the staff preview's playlists and keys — the same machinery as LEARN_PATHS.play* under the staff
+   * token (no device limit, one preview per user, the member's name in the watermark). GET, `?t=` ticket.
+   */
+  staffPlayMaster: (sid: string) => `/api/learning/play/${sid}/master.m3u8`,
+  staffPlayMedia: (sid: string, rendition: string) => `/api/learning/play/${sid}/${rendition}.m3u8`,
+  staffPlayKey: (sid: string, group: number) => `/api/learning/play/${sid}/k/${group}`,
+  /** POST PlayBeat (PlayBeatAnswer) / POST {pos} (204) */
+  staffPlayBeat: (sid: string) => `/api/learning/play/${sid}/beat`,
+  staffPlayEnd: (sid: string) => `/api/learning/play/${sid}/end`,
+  /** GET ?studentId&wmCode&before (LrnPlaySessionsResponse; learning:manage) — V1 */
+  playSessions: '/api/learning/play-sessions',
+  /** POST (204; learning:manage): «إيقاف الجلسة» — its next beat / key answers learn_play_revoked — V1 */
+  playSessionRevoke: (sid: string) => `/api/learning/play-sessions/${sid}/revoke`,
+  /** POST LrnEmbedInput (LrnEmbedCheckResponse; learning:teach; @ReadOnlySafe): the editor's server-side parse — player-embeds */
+  embedCheck: '/api/learning/embeds/check',
 
   /* ---- question bank and quizzes (Q1) */
   /** GET (LrnBankDto[]) · POST LrnBankWrite (LrnBankDto) */
@@ -121,6 +137,20 @@ export const LEARNING_PATHS = {
   quizRegrade: (id: number) => `/api/learning/quizzes/${id}/regrade`,
   /** GET (P2) item analysis */
   quizAnalysis: (id: number) => `/api/learning/quizzes/${id}/analysis`,
+  /** GET ?status&flagged&needsGrading=1 (Excel; quiz:grade) — Q2 */
+  quizAttemptsExport: (id: number) => `/api/learning/quizzes/${id}/attempts/export`,
+  /** POST LrnQuestionBulkRequest (LrnQuestionBulkResponse): the Word import's check / commit — Q2 */
+  questionsBulk: '/api/learning/questions/bulk',
+  /** GET ?bankId (the bank as the Excel template, xlsx) — Q2 */
+  questionsExport: '/api/learning/questions/export',
+  /** GET ?quizId (LrnGradingQueueRow[]; quiz:grade) — L-T */
+  gradingQueue: '/api/learning/grading',
+  /** GET ?q&before (LrnDiagramDto[]) · POST LrnDiagramWrite (LrnDiagramDto) — L-D */
+  diagrams: '/api/learning/diagrams',
+  /** GET (LrnDiagramDto) · PUT LrnDiagramWrite (LrnDiagramDto: a new version) — L-D */
+  diagram: (id: number) => `/api/learning/diagrams/${id}`,
+  /** POST LrnMoleculeRequest (LrnMoleculeDto) — L-D */
+  molecules: '/api/learning/molecules',
   /** GET (LrnAttemptDetailDto; quiz:grade) */
   attempt: (id: number) => `/api/learning/attempts/${id}`,
   /** POST grade LrnAttemptGradeRequest · void LrnAttemptVoidRequest · reopen (an extra attempt) (LrnAttemptDetailDto; quiz:grade) */
@@ -206,6 +236,8 @@ export const LEARNING_PLATFORM_PATHS = {
   jobAction: (id: number, action: 'retry' | 'cancel' | 'prioritize') => `/api/platform/learning/jobs/${id}/${action}`,
   /** GET ?month= (P2) — C2 */
   usage: '/api/platform/learning/usage',
+  /** GET ?month= (text/csv; centers:read) — C2 */
+  usageCsv: '/api/platform/learning/usage.csv',
 } as const;
 
 /** The SPA's routes (staff under the shell; learner inside the portal; print outside the shell). */
@@ -213,4 +245,9 @@ export const LEARNING_WEB_PATHS = {
   staff: '/learning',
   print: { quiz: (id: number) => `/print/learning/quiz/${id}`, credentials: '/print/learning/credentials' },
   learner: '/portal/learn',
+  /**
+   * Phase 9b (L-DK): the player-only page — the desktop shell opens it in its PROTECTED pop-up (apps/desktop
+   * src/protect.rs PROTECTED_PATH_PREFIXES = ['/portal/learn/play/'], Phase 8 p8-rel), and small screens may use it.
+   */
+  learnerPlayer: (studentId: number, lessonId: number) => `/portal/learn/play/${studentId}/${lessonId}`,
 } as const;
