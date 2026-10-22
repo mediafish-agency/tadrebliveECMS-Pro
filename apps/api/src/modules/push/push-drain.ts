@@ -56,6 +56,12 @@ export function setPushAccessResolver(r: PortalAccessResolver | null): void {
   resolver = r ?? new PortalAccessService();
 }
 
+let quietOverride: Date | null | undefined;
+/** Tests: the quiet hours (undefined = the clock's; null = never quiet; a date = quiet until then). */
+export function setPushQuietForTests(v: Date | null | undefined): void {
+  quietOverride = v;
+}
+
 let clientOverride: (() => Promise<FcmClient | null>) | null = null;
 /** Tests: the sender (null = the stored credentials). */
 export function setPushSenderForTests(fn: (() => Promise<FcmClient | null>) | null): void {
@@ -86,8 +92,8 @@ interface ClaimedRow {
   expiresAt: Date;
 }
 
-/** Why a row is not sent (its last_error), or the device to send to. */
-type Check = { drop: string } | { quiet: true } | { device: { publicId: string; token: string; id: number } };
+/** Why a row is not sent (its last_error), the end of the quiet hours it waits for, or the device to send to. */
+type Check = { drop: string } | { quiet: Date } | { device: { publicId: string; token: string; id: number } };
 
 /* ------------------------------------------------------------------ steps 1–2 */
 
@@ -172,7 +178,7 @@ async function eventStillTrue(db: TenantConn, kind: PortalPushKind, params: Reco
 }
 
 /** The portal rows' checks (see the module comment). */
-async function checkPortal(db: TenantConn, list: ClaimedRow[], settings: PortalSettingsRow, quietNow: boolean): Promise<Map<number, Check>> {
+async function checkPortal(db: TenantConn, list: ClaimedRow[], settings: PortalSettingsRow, quietUntil: Date | null): Promise<Map<number, Check>> {
   const out = new Map<number, Check>();
   if (!list.length) return out;
   const found = await rows<{
@@ -222,7 +228,7 @@ async function checkPortal(db: TenantConn, list: ClaimedRow[], settings: PortalS
       out.set(row.id, { drop: 'stale' });
       continue;
     }
-    out.set(row.id, quietNow ? { quiet: true } : { device: { publicId: f.publicId, token: f.token, id: row.deviceId } });
+    out.set(row.id, quietUntil ? { quiet: quietUntil } : { device: { publicId: f.publicId, token: f.token, id: row.deviceId } });
   }
   return out;
 }
@@ -240,7 +246,7 @@ async function settle(db: TenantConn, token: string, row: ClaimedRow, check: Che
     return;
   }
   if ('quiet' in check) {
-    await db.execute(sql`update push_outbox set status = 'queued', due_at = ${quietSql(sql`now()`)}, ${done} where ${mine}`);
+    await db.execute(sql`update push_outbox set status = 'queued', due_at = ${check.quiet.toISOString()}::timestamptz, ${done} where ${mine}`);
     res.quiet++;
     return;
   }
@@ -305,7 +311,9 @@ export async function drainPushCenter(db: TenantConn, tenant: TenantRecord, o: P
     return res;
   }
   const portal = await portalState(db, tenant);
-  const quietNow = !!(await one<{ quiet: boolean }>(db, sql`select ${quietSql(sql`now()`)} > now() as quiet`))?.quiet;
+  // the portal's quiet hours: their end when now is inside them (one read per pass)
+  const q = await one<{ until: Date | string; now: Date | string }>(db, sql`select ${quietSql(sql`now()`)} as until, now() as now`);
+  const quietUntil = quietOverride !== undefined ? quietOverride : q && new Date(q.until) > new Date(q.now) ? new Date(q.until) : null;
   const max = o.maxSends ?? PUSH_DRAIN_MAX_SENDS;
   const token = randomUUID();
   let handled = 0;
@@ -316,7 +324,7 @@ export async function drainPushCenter(db: TenantConn, tenant: TenantRecord, o: P
     const staff = await checkStaff(db, batch.filter((r) => r.target === 'staff'));
     const portalRows = batch.filter((r) => r.target === 'portal');
     const checks = portal.open && portal.settings
-      ? await checkPortal(db, portalRows, portal.settings, quietNow)
+      ? await checkPortal(db, portalRows, portal.settings, quietUntil)
       : new Map(portalRows.map((r) => [r.id, { drop: 'portal_closed' } as Check]));
     for (const [k, v] of staff) checks.set(k, v);
     const sends = batch.map(async (row) => {
@@ -333,7 +341,7 @@ export async function drainPushCenter(db: TenantConn, tenant: TenantRecord, o: P
     });
     await Promise.all(sends);
   }
-  if (res.failed || res.dropped) log.debug?.(`push ${tenant.slug}: sent ${res.sent}, dropped ${res.dropped}, failed ${res.failed}, retried ${res.retried}`);
+  if (res.failed) log.warn(`push ${tenant.slug}: sent ${res.sent}, dropped ${res.dropped}, failed ${res.failed}, retried ${res.retried}`);
   res.nextDueInMs = await nextDue(db);
   return res;
 }
