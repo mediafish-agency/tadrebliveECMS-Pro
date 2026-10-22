@@ -86,6 +86,7 @@ DELETE  /api/learning/media/:id  tenant  can=learning:teach  learning="staff"  L
 GET     /api/learning/media/:id  tenant  can=learning:teach  learning="staff"  LearningMediaController.get
 PATCH   /api/learning/media/:id  tenant  can=learning:teach  learning="staff"  LearningMediaController.patch
 GET     /api/learning/media/:id/file  tenant  can=learning:teach  learning="staff"  LearningMediaController.file
+POST    /api/learning/media/:id/retry  tenant  can=learning:teach  learning="staff"  VideoStaffController.retry
 GET     /api/learning/questions  tenant  can=learning:teach  learning="staff"  LearningBankController.list
 POST    /api/learning/questions  tenant  can=learning:teach  learning="staff"  LearningBankController.create
 GET     /api/learning/questions/:id  tenant  can=learning:teach  learning="staff"  LearningBankController.get
@@ -429,4 +430,13 @@ POST    /api/whatsapp/settings/webhook  tenant  can=whatsapp:manage  wa="manage"
 GET     /api/whatsapp/templates  tenant  can=whatsapp:manage  wa="manage"  WaTemplatesController.list
 POST    /api/whatsapp/templates/submit  tenant  can=whatsapp:manage  wa="manage"  WaTemplatesController.submit
 POST    /api/whatsapp/templates/sync  tenant  can=whatsapp:manage  access="read_only"  wa="manage"  WaTemplatesController.sync
+POST    /api/worker/v1/claim  platform  public  worker=true  WorkerController.claim
+GET     /api/worker/v1/config  platform  public  worker=true  WorkerController.config
+POST    /api/worker/v1/jobs/:id/complete  platform  public  worker=true  WorkerController.complete
+POST    /api/worker/v1/jobs/:id/fail  platform  public  worker=true  WorkerController.fail
+POST    /api/worker/v1/jobs/:id/heartbeat  platform  public  worker=true  WorkerController.heartbeat
+PUT     /api/worker/v1/jobs/:id/keys  platform  public  worker=true  WorkerController.keys
+POST    /api/worker/v1/jobs/:id/probe  platform  public  worker=true  WorkerController.probe
+POST    /api/worker/v1/jobs/:id/rendition  platform  public  worker=true  WorkerController.rendition
+POST    /api/worker/v1/jobs/:id/upload-urls  platform  public  worker=true  WorkerController.uploadUrls
 GET     /internal/tls-ask  any  public  TlsAskController.ask

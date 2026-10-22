@@ -120,7 +120,9 @@
     "billingAging": "AR aging",
     "billingReconciliation": "Reconciliation with mediafish",
     "chat": "WhatsApp chats",
-    "learning": "Learning"
+    "learning": "Learning",
+    "learningVideo": "Video processing",
+    "learningUsage": "Learning usage"
   },
   "shell": {
     "navigation": "Main navigation",
@@ -526,6 +528,24 @@
         "quality_low": {
           "title": "The quality rating of the WhatsApp Business number dropped",
           "body": "Meta’s current rating: {{quality}}. Review the messages sent and avoid repeating them."
+        }
+      },
+      "learning": {
+        "video_ready": {
+          "title": "The video is ready to publish",
+          "body": "Processing of “{{title}}” is complete; you can publish the lesson now."
+        },
+        "video_failed": {
+          "title": "The video could not be processed",
+          "body": "Video: “{{title}}”. Open «Learning files» to see why and retry."
+        },
+        "security_digest": {
+          "title": "New protection alerts",
+          "body": "New protection alerts: {{count}}. Review them in «Protection alerts»."
+        },
+        "bandwidth": {
+          "title": "Viewing is nearing the plan's limit",
+          "body": "Viewing this month: {{pct}}% of the limit. At 100% new playback is capped at 480p; at 125% new playback is refused."
         }
       }
     }
