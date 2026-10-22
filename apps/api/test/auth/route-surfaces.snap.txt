@@ -86,6 +86,7 @@ DELETE  /api/learning/media/:id                               tenant -       -  
 GET     /api/learning/media/:id                               tenant -       -    -     tenant
 PATCH   /api/learning/media/:id                               tenant -       -    -     tenant
 GET     /api/learning/media/:id/file                          tenant -       -    -     tenant
+POST    /api/learning/media/:id/retry                         tenant -       -    -     tenant
 GET     /api/learning/questions                               tenant -       -    -     tenant
 POST    /api/learning/questions                               tenant -       -    -     tenant
 GET     /api/learning/questions/:id                           tenant -       -    -     tenant
@@ -429,4 +430,13 @@ POST    /api/whatsapp/settings/webhook                        tenant -       -  
 GET     /api/whatsapp/templates                               tenant -       -    -     tenant
 POST    /api/whatsapp/templates/submit                        tenant -       -    -     tenant
 POST    /api/whatsapp/templates/sync                          tenant -       -    -     tenant
+POST    /api/worker/v1/claim                                  -      console -    both  platform  public
+GET     /api/worker/v1/config                                 -      console -    both  platform  public
+POST    /api/worker/v1/jobs/:id/complete                      -      console -    both  platform  public
+POST    /api/worker/v1/jobs/:id/fail                          -      console -    both  platform  public
+POST    /api/worker/v1/jobs/:id/heartbeat                     -      console -    both  platform  public
+PUT     /api/worker/v1/jobs/:id/keys                          -      console -    both  platform  public
+POST    /api/worker/v1/jobs/:id/probe                         -      console -    both  platform  public
+POST    /api/worker/v1/jobs/:id/rendition                     -      console -    both  platform  public
+POST    /api/worker/v1/jobs/:id/upload-urls                   -      console -    both  platform  public
 GET     /internal/tls-ask                                     tenant console site both  any  public
