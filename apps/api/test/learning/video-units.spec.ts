@@ -22,7 +22,7 @@ const manifest: LrnVideoManifest = {
   v: 1, segmentSec: 6, keyGroupSegments: 10, prefix: 'lrn/v/0123456789abcdef0123456789abcdef/a2',
   renditions: [
     { name: '720p', bandwidth: 2_000_000, avgBandwidth: 1_400_000, codecs: 'avc1.64001f,mp4a.40.2', resolution: '1280x720', frameRate: 30, segments: 21, durations: [...Array(20).fill(6), 4.5] },
-    { name: '480p', bandwidth: 1_000_000, avgBandwidth: 700_000, codecs: 'avc1.64001e,mp4a.40.2', resolution: '854x480', frameRate: 25, segments: 21, durations: [...Array(20).fill(6), 4.5] },
+    { name: '480p', bandwidth: 1_000_000, avgBandwidth: 700_000, codecs: 'avc1.64001f,mp4a.40.2', resolution: '854x480', frameRate: 25, segments: 21, durations: [...Array(20).fill(6), 4.5] },
     { name: '360p', bandwidth: 600_000, avgBandwidth: 400_000, codecs: 'avc1.64001e,mp4a.40.2', resolution: '640x360', frameRate: 25, segments: 21, durations: [...Array(20).fill(6.006), 4.5] },
   ],
 };

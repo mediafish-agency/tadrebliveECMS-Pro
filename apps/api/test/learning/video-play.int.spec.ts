@@ -61,7 +61,7 @@ function clean(body: unknown): void {
 async function seedVideo(c: Center, seconds: number, renditions: ('720p' | '480p' | '360p')[] = ['720p', '480p', '360p']): Promise<{ id: number; keys: Buffer[]; manifest: LrnVideoManifest }> {
   const hex = randomBytes(16).toString('hex');
   const segs = Math.ceil(seconds / 6);
-  const bw = { '720p': [2_100_000, 1_500_000, '1280x720', 'avc1.64001f,mp4a.40.2'], '480p': [1_100_000, 800_000, '854x480', 'avc1.64001e,mp4a.40.2'], '360p': [700_000, 500_000, '640x360', 'avc1.64001e,mp4a.40.2'] } as const;
+  const bw = { '720p': [2_100_000, 1_500_000, '1280x720', 'avc1.64001f,mp4a.40.2'], '480p': [1_100_000, 800_000, '854x480', 'avc1.64001f,mp4a.40.2'], '360p': [700_000, 500_000, '640x360', 'avc1.64001e,mp4a.40.2'] } as const;
   const manifest: LrnVideoManifest = {
     v: 1, segmentSec: 6, keyGroupSegments: 10, prefix: `lrn/v/${hex}/a1`,
     renditions: renditions.map((r) => ({ name: r, bandwidth: bw[r][0], avgBandwidth: bw[r][1], codecs: bw[r][3], resolution: bw[r][2], frameRate: 30, segments: segs, durations: Array.from({ length: segs }, (_, i) => (i < segs - 1 ? 6 : seconds - 6 * (segs - 1) || 6)) })),
@@ -137,7 +137,7 @@ describe.skipIf(!w.up)('the start and the playlists', () => {
     expect(p.masterUrl).toBe(`/api/portal/learn/play/${p.sessionId}/master.m3u8?t=${ticketFor(p.sessionId, 'm')}`);
     expect(p).toMatchObject({ heartbeatSec: 30, resumeAt: 0, watermark: { code: expect.stringMatching(/^[A-HJ-NP-Z2-9]{6}$/), opacity: 0.18 } });
     expect(p.watermark.lines).toEqual([`يوسف · ${(await q<{ code: string }>(sql`select code from students where id = ${studentId}`))[0]!.code}`, `${p.watermark.code} · {time}`]);
-    expect(JSON.stringify(p)).not.toMatch(/777|\+20/);
+    expect(JSON.stringify(p)).not.toMatch(/0*1000000777|\+20/); // the phone, in any form
     expect(p.levelsCap).toBeUndefined();
     expect(p.drm).toBeUndefined();
     expect(new Date(p.expiresAt).getTime() - Date.now()).toBeGreaterThan(6 * 3600_000 - 60_000);

@@ -87,6 +87,9 @@ export const md5Hex = (b: Buffer): string => createHash('md5').update(b).digest(
 const pad5 = (n: number): string => String(n).padStart(5, '0');
 
 const LADDER_RES: Record<Rendition, string> = { '1080p': '1920x1080', '720p': '1280x720', '480p': '854x480', '360p': '640x360' };
+/** H.264 High at LRN_LADDER's level per rendition (4.1 / 3.1 / 3.1 / 3.0 — 480p is 3.1: 854×480 at 30 fps is over 3.0's
+ * macroblock rate) + AAC-LC: the CODECS the real worker reports. */
+const LADDER_CODECS: Record<Rendition, string> = { '1080p': 'avc1.640029,mp4a.40.2', '720p': 'avc1.64001f,mp4a.40.2', '480p': 'avc1.64001f,mp4a.40.2', '360p': 'avc1.64001e,mp4a.40.2' };
 
 /** A synthetic source: `seconds` long, random "segments" of `segBytes` per rendition up to `height`. */
 export function syntheticSource(seconds: number, o: { height?: number; segBytes?: number; renditions?: Rendition[]; vCodec?: string } = {}): FakeSource {
@@ -99,7 +102,7 @@ export function syntheticSource(seconds: number, o: { height?: number; segBytes?
       init: randomBytes(700),
       segments: Array.from({ length: count }, () => randomBytes(o.segBytes ?? 1500)),
       durations: Array.from({ length: count }, (_, i) => (i < count - 1 ? 6 : seconds - 6 * (count - 1) || 6)),
-      codecs: 'avc1.64001f,mp4a.40.2', resolution: LADDER_RES[r], frameRate: 30,
+      codecs: LADDER_CODECS[r], resolution: LADDER_RES[r], frameRate: 30,
     };
   }
   return { durationMs: Math.round(seconds * 1000), width: Math.round((height * 16) / 9), height, fps: 30, vCodec: o.vCodec ?? 'h264', aCodec: 'aac', ladder, poster: randomBytes(2048) };
@@ -122,7 +125,7 @@ export function clearLadderFromDir(dir: string, poster?: Buffer): FakeSource {
     const segs = names.filter((f) => /^\d{5}\.m4s$/.test(f)).sort();
     ladder[r] = {
       init: readFileSync(join(dir, r, 'init.mp4')), segments: segs.map((f) => readFileSync(join(dir, r, f))), durations,
-      codecs: r === '360p' ? 'avc1.64001e,mp4a.40.2' : 'avc1.64001f,mp4a.40.2', resolution: LADDER_RES[r], frameRate: 30,
+      codecs: LADDER_CODECS[r], resolution: LADDER_RES[r], frameRate: 30,
     };
     durationMs = Math.max(durationMs, Math.round(durations.reduce((a, b) => a + b, 0) * 1000));
     height = Math.max(height, Number(LADDER_RES[r].split('x')[1]));

@@ -255,7 +255,7 @@ export class WorkerService {
    * the interval, one of them paused (the day duty's 60-s encode / 60-s stop, a guard rail) → half of it, both paused →
    * nothing; each capped at 2 × the heartbeat period (a missed beat is not a long encode).
    */
-  async heartbeat(workerId: string, version: string, id: number, b: WorkerHeartbeat & { activeSec?: number }): Promise<WorkerHeartbeatAnswer> {
+  async heartbeat(workerId: string, version: string, id: number, b: WorkerHeartbeat): Promise<WorkerHeartbeatAnswer> {
     const { job, tenant } = await this.leased(id, b.leaseToken);
     const m = await onCenter(tenant, (db) => this.media(db, job));
     if (!m) {
