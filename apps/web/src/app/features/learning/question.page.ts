@@ -114,14 +114,18 @@ const lines = (s: string): string[] => s.split(/\r?\n/).map((x) => x.trim()).fil
               @if (q()) {
                 <p class="hint" [attr.data-testid]="Q2.question.typeFixed"><strong>{{ 'learning.question.type' | transloco }}:</strong> {{ i18n.l(typeLabels[f().type]) }}</p>
               } @else {
-                <tui-textfield tuiChevron [stringify]="typeLabel">
-                  <label tuiLabel for="lrn-q-type">{{ 'learning.question.type' | transloco }}</label>
-                  <input tuiSelect id="lrn-q-type" [ngModel]="f().type" (ngModelChange)="setType($event)" [attr.data-testid]="Q2.question.typeSelect" />
-                  <tui-data-list *tuiDropdown>
-                    @for (t of types; track t) { <button tuiOption type="button" [value]="t" [attr.data-testid]="Q2.question.typeOption + '-' + t">{{ i18n.l(typeLabels[t]) }}</button> }
-                  </tui-data-list>
-                </tui-textfield>
-                <small class="hint">{{ 'learning.question.typeHints.' + f().type | transloco }}</small>
+                <fieldset class="lrn-set">
+                  <legend class="field-label" id="lrn-q-type">{{ 'learning.question.type' | transloco }}</legend>
+                  <div class="lrn-choices three" role="radiogroup" aria-labelledby="lrn-q-type" [attr.data-testid]="Q2.question.typeSelect">
+                    @for (t of types; track t) {
+                      <label class="lrn-choice" [class.on]="f().type === t">
+                        <input tuiRadio type="radio" name="lrn-q-type" [value]="t" [ngModel]="f().type" (ngModelChange)="setType(t)" [attr.data-testid]="TID.bank.questionType + '-' + t" />
+                        <span class="lrn-text"><span class="lrn-label">{{ i18n.l(typeLabels[t]) }}</span>
+                          <span class="lrn-hint">{{ 'learning.question.typeHints.' + t | transloco }}</span></span>
+                      </label>
+                    }
+                  </div>
+                </fieldset>
               }
               <span class="field-label">{{ 'learning.question.stem' | transloco }}</span>
               <ecms-lrn-editor kind="stem" [value]="f().stem" (valueChange)="patch({ stem: $event ?? f().stem })" [docMedia]="media()" [label]="'learning.question.stem' | transloco"
@@ -434,7 +438,6 @@ export class LearningQuestionPage implements LeavableLearningPage {
   protected readonly pins = computed(() => hasPins(this.f().type));
 
   protected readonly bankLabel = (id: number | null): string => this.i18n.l(this.banks().find((b) => b.id === id)?.title);
-  protected readonly typeLabel = (t: AnyQuestionType | null): string => (t ? this.i18n.l(QUESTION_TYPE_LABELS[t]) : '');
   protected readonly parse = parseTags;
 
   constructor() {

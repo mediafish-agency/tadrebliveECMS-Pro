@@ -5,7 +5,8 @@
  */
 export const LRN_Q2_TID = {
   question: {
-    typeSelect: 'lrn-q2-type', typeOption: 'lrn-q2-type-option', typeFixed: 'lrn-q2-type-fixed',
+    /** the type's radio group (each radio keeps P1's LRN_TID.bank.questionType + '-' + type) */
+    typeSelect: 'lrn-q2-type', typeFixed: 'lrn-q2-type-fixed',
     numericValue: 'lrn-q2-num-value', numericTolerance: 'lrn-q2-num-tolerance', numericMode: 'lrn-q2-num-mode', numericAdd: 'lrn-q2-num-add',
     unitRequired: 'lrn-q2-unit-required', units: 'lrn-q2-units',
     texts: 'lrn-q2-texts', match: 'lrn-q2-match', blank: 'lrn-q2-blank', blankTexts: 'lrn-q2-blank-texts', blankHint: 'lrn-q2-blank-hint',

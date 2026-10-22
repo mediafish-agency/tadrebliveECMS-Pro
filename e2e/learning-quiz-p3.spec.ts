@@ -85,8 +85,7 @@ async function typeInto(page: Page, testId: string, text: string): Promise<void>
 /** The question editor's new question of `type`; returns its id once saved. */
 async function newQuestion(page: Page, type: string, fill: () => Promise<void>): Promise<number> {
   await page.goto(`${fx.center.url}/learning/bank/questions/new?bankId=${fx.bankId}`);
-  await page.getByTestId(Q2.question.typeSelect).click();
-  await page.getByTestId(`${Q2.question.typeOption}-${type}`).click();
+  await page.getByTestId(`${LRN_TID.bank.questionType}-${type}`).check();
   await fill();
   await page.getByTestId(LRN_TID.bank.questionSave).click();
   await page.waitForURL(/\/learning\/bank\/questions\/\d+$/);
