@@ -59,6 +59,8 @@ const WRITES_REFUSED_IN_READ_ONLY: Record<string, string> = {
   'POST /api/users': 'users',
   'POST /api/users/:id/password': 'users',
   'PUT /api/users/:id/roles': 'users',
+  // «ECMS Pro» (Phase 8, P8-A1): a kiosk pairing code GIVES a tablet access — closed while read_only
+  'POST /api/users/:id/kiosk-pairing': 'a kiosk pairing (a new device)',
   // «الموقع الإلكتروني» (Phase 3, p3-0's skeleton, A5's bodies): the builder is closed while the center is read_only
   'PUT /api/website/settings': 'website settings',
   'POST /api/website/publish': 'publishes the website',
@@ -131,6 +133,11 @@ const ALLOW_READ_ONLY = [
   'DELETE /api/whatsapp/settings',
   'POST /api/whatsapp/settings/rotate-hook',
   'POST /api/whatsapp/templates/sync',
+  // «ECMS Pro» (Phase 8, P8-A1): the user form's «الأجهزة» — ending a device or a session, cancelling a pairing only
+  // takes access away (the staff's own «أجهزتي», /api/auth/devices*, is the auth routes' decision)
+  'DELETE /api/users/:id/devices',
+  'DELETE /api/users/:id/devices/:deviceId',
+  'DELETE /api/users/:id/kiosk-pairing',
   'DELETE /api/portal-admin/contacts/:id',
   'POST /api/portal-admin/blocks',
   'POST /api/portal-admin/erase',

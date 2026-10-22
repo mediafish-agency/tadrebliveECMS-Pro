@@ -78,7 +78,13 @@ export class AuthController {
   @Post('change-password')
   @HttpCode(200)
   async changePassword(@Body(new ZodPipe(ChangePasswordSchema)) body: z.infer<typeof ChangePasswordSchema>, @Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<AuthResponse> {
-    return this.withCookie(res, await this.auth.changePassword(body.current, body.next, metaOf(req)));
+    const r = await this.auth.changePassword(body.current, body.next, metaOf(req));
+    // Phase 8 (P8-A1): from the «ECMS Pro» app the answer is a MobileAuthResponse — the new refresh token in the BODY, never a cookie
+    if ('refreshToken' in r.response) {
+      res.setHeader('Cache-Control', 'no-store');
+      return r.response;
+    }
+    return this.withCookie(res, r);
   }
 
   private withCookie(res: Response, r: AuthResult): AuthResponse {

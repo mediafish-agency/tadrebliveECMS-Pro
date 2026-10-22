@@ -17,6 +17,12 @@ import type { Delivery } from './deliver.js';
 /** Process-wide timers must not keep the request context they were created in alive (AsyncLocalStorage). */
 const detached = <T>(fn: () => T): T => als.exit(fn);
 
+/** The «ECMS Pro» app device's family of the current request (Phase 8: an `m:t:` token), else null. */
+const appFamilyOfRequest = (): string | null => {
+  const d = als.getStore()?.device;
+  return d?.kind === 'staff' ? d.familyId : null;
+};
+
 /** What the hub writes to (an Express Response in production, a fake in unit tests). */
 export interface StreamSink {
   write(chunk: string): boolean;
@@ -34,6 +40,11 @@ export interface HubStream {
   readonly tokenVersion: number;
   /** expiry of that access token (ms since epoch) */
   readonly expiresAt: number;
+  /**
+   * Phase 8 (P8-A1): the refresh family of an «ECMS Pro» app token (its device's — ctx().device when the stream opened);
+   * null for a web token. The re-check judges an app stream by its own family and device, not by «any session».
+   */
+  readonly familyId: string | null;
   readonly openedAt: number;
   readonly sink: StreamSink;
   /** which menu badges the user sees (badge hints go only to streams that care); undefined = every hint */
@@ -190,7 +201,7 @@ export class NotificationHub {
    * Register a new stream (not ready yet: frames are held until ready()). Past the per-user cap the user's oldest
    * stream is closed (bye limit); a full center or process refuses (the caller answers 503 stream_busy).
    */
-  open(p: { tenant: TenantRecord; userId: number; tokenVersion: number; expiresAt: number; sink: StreamSink; see?: StreamSee }): OpenResult {
+  open(p: { tenant: TenantRecord; userId: number; tokenVersion: number; expiresAt: number; sink: StreamSink; see?: StreamSee; familyId?: string | null }): OpenResult {
     if (!this.accepting) return { ok: false, reason: 'closing' }; // shutting down: a new stream would hold the close
     const t = this.tenants.get(p.tenant.id);
     const mine = t?.users.get(p.userId) ?? [];
@@ -205,6 +216,8 @@ export class NotificationHub {
     }
     const stream: HubStream = {
       id: ++this.seq, tenantId: p.tenant.id, userId: p.userId, tokenVersion: p.tokenVersion, expiresAt: p.expiresAt,
+      // an app stream: its device's family (the opening request's ctx().device, set by JwtAuthGuard for an `m:t:` token)
+      familyId: p.familyId !== undefined ? p.familyId : appFamilyOfRequest(),
       openedAt: this.o.now(), sink: p.sink, see: p.see, closed: false, held: [], replayUpTo: 0,
     };
     let entry = this.tenants.get(p.tenant.id);

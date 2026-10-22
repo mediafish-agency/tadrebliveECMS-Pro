@@ -4,10 +4,17 @@ GET     /api/announcements  tenant  can=announcement:send  AnnouncementsControll
 POST    /api/announcements  tenant  can=announcement:send  AnnouncementsController.create
 GET     /api/attendance/day  tenant  AttendanceController.day
 POST    /api/auth/change-password  any  access="read_only"  AuthController.changePassword
+DELETE  /api/auth/devices  tenant  access="read_only"  DevicesController.others
+GET     /api/auth/devices  tenant  access="read_only"  DevicesController.list
+DELETE  /api/auth/devices/:id  tenant  access="read_only"  DevicesController.one
 POST    /api/auth/handoff  tenant  public  HandoffController.redeem
 POST    /api/auth/login  any  public  AuthController.login
 POST    /api/auth/logout  any  public  AuthController.logout
 GET     /api/auth/me  any  access="billing"  AuthController.me
+POST    /api/auth/mobile/login  tenant  public  mobile={"versionGate":true}  MobileAuthController.login
+POST    /api/auth/mobile/logout  tenant  public  mobile={"versionGate":false}  MobileAuthController.logout
+POST    /api/auth/mobile/pair  tenant  public  mobile={"versionGate":true}  MobileAuthController.pair
+POST    /api/auth/mobile/refresh  tenant  public  mobile={"versionGate":false}  MobileAuthController.refresh
 POST    /api/auth/password-reset/confirm  tenant  public  OwnerPasswordResetController.confirm
 POST    /api/auth/password-reset/request  tenant  public  OwnerPasswordResetController.request
 POST    /api/auth/refresh  any  public  AuthController.refresh
@@ -359,6 +366,11 @@ POST    /api/subscription/orders/:ref/reset  tenant  access="billing"  CenterOrd
 GET     /api/subscription/orders/:ref/saved-cards  tenant  access="billing"  CenterOrdersController.savedCards
 DELETE  /api/subscription/saved-cards/:tokenId  tenant  access="billing"  CenterOrdersController.deleteSavedCard
 POST    /api/users  tenant  can=users:manage  UsersController.create
+DELETE  /api/users/:id/devices  tenant  can=users:manage  access="read_only"  UserDevicesController.revokeAll
+GET     /api/users/:id/devices  tenant  can=users:manage  UserDevicesController.list
+DELETE  /api/users/:id/devices/:deviceId  tenant  can=users:manage  access="read_only"  UserDevicesController.revokeOne
+DELETE  /api/users/:id/kiosk-pairing  tenant  can=users:manage  access="read_only"  UserDevicesController.cancelPairing
+POST    /api/users/:id/kiosk-pairing  tenant  can=users:manage  UserDevicesController.pair
 POST    /api/users/:id/password  tenant  can=users:manage  UsersController.setPassword
 GET     /api/users/:id/roles  tenant  can=users:manage  UsersController.roles
 PUT     /api/users/:id/roles  tenant  can=users:manage  UsersController.setRoles

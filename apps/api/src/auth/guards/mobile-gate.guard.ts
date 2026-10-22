@@ -10,13 +10,16 @@
  *   3. (P8-A1) Origin absent or in MOBILE_APP_ORIGINS (+ MOBILE_DEV_ORIGINS outside production), else 403 `bad_origin`;
  *   4. (P8-A1) `versionGate` routes: the version not below `app_release.<platform>.min`, else 426 `app_update_required`.
  */
-import { type CanActivate, type ExecutionContext, Injectable } from '@nestjs/common';
+import { type CanActivate, type ExecutionContext, ForbiddenException, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import type { Request } from 'express';
 import { MOBILE_ERRORS } from '@ecms/shared';
 import { tableError } from '../../core/http/errors.js';
 import { ctx } from '../../core/tenancy/tenant-context.js';
 import { appsAnyListed, appsMobileListed } from '../apps-state.js';
 import { MOBILE_GATE, type MobileGateOptions } from '../decorators.js';
+import { belowMinimum } from '../mobile/app-release.js';
+import { appRequestOf, isAppOrigin } from '../mobile/app-request.js';
 
 @Injectable()
 export class MobileGateGuard implements CanActivate {
@@ -30,7 +33,17 @@ export class MobileGateGuard implements CanActivate {
     // step 1: the app exists for this center (a platform host: for any center)
     const open = c.kind === 'tenant' && c.tenant ? await appsMobileListed(c.tenant.id) : await appsAnyListed();
     if (!open) throw tableError(MOBILE_ERRORS, 'mobile_disabled');
-    // steps 2–4: P8-A1 (the client header and ctx().app, the Origin, the version gate on opts.versionGate routes)
+    // steps 2–4 (P8-A1)
+    const req = context.switchToHttp().getRequest<Request>();
+    // 2. the app's client header (ctx().app: the per-device limits read it)
+    const app = appRequestOf(req);
+    if (!app) throw tableError(MOBILE_ERRORS, 'mobile_client_required');
+    c.app = app;
+    // 3. no Origin (a native HTTP stack) or the app's WebView origins — never a browser page of another site
+    const origin = req.header('origin');
+    if (origin !== undefined && !isAppOrigin(origin)) throw new ForbiddenException({ code: 'bad_origin' });
+    // 4. the sign-ins refuse a version below app_release.<platform>.min (fail-open on a missing or unreadable setting)
+    if (opts.versionGate && (await belowMinimum(app.client))) throw tableError(MOBILE_ERRORS, 'app_update_required');
     return true;
   }
 }
