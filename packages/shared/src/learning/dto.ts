@@ -14,7 +14,7 @@ import type { LrnEmbed, LrnEmbedAspect, LrnEmbedProvider } from './embed.js';
 import type { LrnMediaDto, LrnMediaStatus } from './media.js';
 import type { LrnPlayClient, LrnPlayEndReason, LrnProtection, LrnRendition, LrnSecurityEventKind } from './playback.js';
 import type {
-  AttemptStatus, QuestionAnswer, QuestionResponse, QuestionScoring, QuestionStatus, QuestionType, QuizSettings, QuizStatus, ReviewMode,
+  AnyQuestionAnswer, AnyQuestionResponse, AnyQuestionType, AttemptStatus, QuestionScoring, QuestionStatus, QuizSettings, QuizStatus, ReviewMode,
 } from './quiz.js';
 import type { LearningJobKind, LearningJobStatus } from './worker-protocol.js';
 import type { LimitKey, LimitSource } from '../limits.js';
@@ -528,7 +528,7 @@ export interface LrnQuestionChoice {
 export interface LrnQuestionRow {
   id: number;
   bankId: number;
-  type: QuestionType;
+  type: AnyQuestionType;
   status: QuestionStatus;
   difficulty: number | null;
   tags: string[];
@@ -559,7 +559,7 @@ export interface LrnQuestionVersionDto {
   choices: LrnQuestionChoice[];
   /** P3 matching (lrn_question_versions.prompts, tenant 0019); absent / null for every other type */
   prompts?: LrnQuestionPrompt[] | null;
-  answer: QuestionAnswer;
+  answer: AnyQuestionAnswer;
   explanation: LrnDoc | null;
   points: number;
   scoring: QuestionScoring;
@@ -572,7 +572,7 @@ export interface LrnQuestionDto {
   docMedia: LrnDocMedia;
   id: number;
   bankId: number;
-  type: QuestionType;
+  type: AnyQuestionType;
   status: QuestionStatus;
   gradeId: number | null;
   subjectId: number | null;
@@ -590,7 +590,7 @@ export interface LrnQuestionDto {
  */
 export interface LrnQuestionWrite {
   bankId: number;
-  type: QuestionType;
+  type: AnyQuestionType;
   gradeId?: number | null;
   subjectId?: number | null;
   unitLabel?: string | null;
@@ -601,7 +601,7 @@ export interface LrnQuestionWrite {
   choices: LrnQuestionChoice[];
   /** P3 matching only (2–10 prompts; each a `choice`-sized document) */
   prompts?: LrnQuestionPrompt[] | null;
-  answer: QuestionAnswer;
+  answer: AnyQuestionAnswer;
   explanation?: LrnDoc | null;
   points: number;
   scoring?: QuestionScoring;
@@ -638,7 +638,7 @@ export interface LrnQuizPool {
   count: number;
 }
 export type LrnQuizItemDto =
-  | { kind: 'question'; questionId: number; points: number | null; type: QuestionType; stemPreview: string; status: QuestionStatus }
+  | { kind: 'question'; questionId: number; points: number | null; type: AnyQuestionType; stemPreview: string; status: QuestionStatus }
   | { kind: 'pool'; pool: LrnQuizPool; points: number | null; candidates: number };
 export type LrnQuizItemInput = { kind: 'question'; questionId: number; points?: number | null } | { kind: 'pool'; pool: LrnQuizPool; points?: number | null };
 
@@ -709,13 +709,13 @@ export interface LrnAttemptDetailDto extends LrnAttemptRow {
   items: {
     itemNo: number;
     qv: number;
-    type: QuestionType;
+    type: AnyQuestionType;
     stem: LrnDoc;
     choices: LrnQuestionChoice[];
     /** P3 matching */
     prompts?: LrnQuestionPrompt[] | null;
-    answer: QuestionAnswer;
-    response: QuestionResponse | null;
+    answer: AnyQuestionAnswer;
+    response: AnyQuestionResponse | null;
     correct: boolean | null;
     score: number;
     points: number;
@@ -741,8 +741,12 @@ export interface LrnPrintQuizDto {
   center: { name: L; logoUrl: string | null };
   quiz: { id: number; title: L; instructions: LrnDoc | null; timeLimitSec: number | null; totalPoints: number };
   form: 'A' | 'B';
-  items: { no: number; type: QuestionType; stem: LrnDoc; choices: { letter: string; doc: LrnDoc }[]; points: number }[];
-  /** with key=1: the answer letters per item */
+  /**
+   * L-T: matching's `prompts` (the left column, numbered 1…, in the form's order; its choices are the lettered right
+   * column); ordering's choices are the items to number; numeric / short_text / cloze / essay print answer space.
+   */
+  items: { no: number; type: AnyQuestionType; stem: LrnDoc; choices: { letter: string; doc: LrnDoc }[]; prompts?: { letter: string; doc: LrnDoc }[]; points: number }[];
+  /** with key=1: the answer letters per item (P3 types: the key as short text — «1-ب، 2-أ», «9.8 ± 0.1», the accepted words) */
   answerKey: { no: number; letters: string[] }[] | null;
   /** P2 (Q2): with sheet=1, the bubble sheet's rows */
   sheet?: LrnBubbleSheetDto;
@@ -901,12 +905,12 @@ export interface QuizIntro {
  */
 export interface AttemptItemView {
   itemNo: number;
-  type: QuestionType;
+  type: AnyQuestionType;
   stem: LrnDoc;
   choices: { id: string; doc: LrnDoc }[];
   prompts?: { id: string; doc: LrnDoc }[];
   unitRequired?: boolean;
-  response: QuestionResponse | null;
+  response: AnyQuestionResponse | null;
 }
 /** POST LEARN_PATHS.student(id).attempts(quizId) (start or resume) / GET …attempt(attemptId) — phase `learn` */
 export interface AttemptView {
@@ -940,7 +944,7 @@ export interface AttemptEvents {
 }
 /** PUT LEARN_PATHS.student(id).answers(attemptId) (batch autosave) → {savedAt}; accepted until deadline + graceSec */
 export interface AttemptAnswersRequest {
-  answers: { item: number; response: QuestionResponse | null }[];
+  answers: { item: number; response: AnyQuestionResponse | null }[];
   events?: AttemptEvents;
 }
 export interface AttemptSaved {
@@ -949,7 +953,7 @@ export interface AttemptSaved {
 /** POST LEARN_PATHS.student(id).next(attemptId) (one-per-page without going back): save the current item, get the next */
 export interface AttemptNextRequest {
   item: number;
-  response: QuestionResponse | null;
+  response: AnyQuestionResponse | null;
 }
 /** POST LEARN_PATHS.student(id).submit(attemptId) — phase `result` */
 export interface AttemptResult {
@@ -974,19 +978,19 @@ export interface AttemptReview {
   maxScore?: number;
   items: {
     itemNo: number;
-    type: QuestionType;
+    type: AnyQuestionType;
     stem: LrnDoc;
     choices: { id: string; doc: LrnDoc }[];
     /** P3 matching */
     prompts?: { id: string; doc: LrnDoc }[];
-    response: QuestionResponse | null;
+    response: AnyQuestionResponse | null;
     /** answers_after_submit and full */
     correct?: boolean | null;
     /** P3: a graded essay's score and the grader's feedback (when the review mode shows scores) */
     manualScore?: number | null;
     feedback?: string | null;
     /** full_after_close only */
-    answer?: QuestionAnswer;
+    answer?: AnyQuestionAnswer;
     explanation?: LrnDoc | null;
   }[];
 }
@@ -1116,7 +1120,7 @@ export interface LrnItemAnalysisDto {
     qv: number;
     questionId: number;
     versionNo: number;
-    type: QuestionType;
+    type: AnyQuestionType;
     stemPreview: string;
     n: number;
     /** difficulty: the share of full-credit answers */

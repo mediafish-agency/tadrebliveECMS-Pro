@@ -48,7 +48,11 @@
     "date": "Date",
     "points": "Points: {{n}}",
     "question": "Question",
-    "answer": "Answer"
+    "answer": "Answer",
+    "bubbleSheet": "Answer sheet",
+    "bubbleHint": "Fill one circle per question (or more for a question with several answers). Written questions are answered on the question paper.",
+    "writeOnPaper": "Answered on the question paper",
+    "studentCode": "Student code"
   },
   "editor": {
     "label": "Content editor",
@@ -88,7 +92,8 @@
       "headerRow": "Header row",
       "deleteRow": "Delete row",
       "deleteCol": "Delete column",
-      "deleteTable": "Delete table"
+      "deleteTable": "Delete table",
+      "blank": "Blank"
     },
     "nv": {
       "math": "Equation: {{source}}",
@@ -494,7 +499,9 @@
     "questions": "Questions",
     "select": "Select question",
     "noStem": "Question without text",
-    "difficulty": "Difficulty: {{n}}"
+    "difficulty": "Difficulty: {{n}}",
+    "importWord": "Import from Word",
+    "export": "Export to Excel"
   },
   "question": {
     "back": "Back to the question bank",
@@ -537,7 +544,90 @@
       "choice_empty": "Write every choice’s text or remove it.",
       "correct": "Mark the correct answer.",
       "value": "Mark whether the statement is true or false.",
-      "points": "Points are 0 to 100."
+      "points": "Points are 0 to 100.",
+      "numeric_key": "Enter the correct value.",
+      "unit": "Enter the accepted units or turn «The unit is required» off.",
+      "texts": "Enter at least one accepted answer.",
+      "blanks": "Add at least one blank to the question's text.",
+      "blank_texts": "Enter the accepted answers of every blank.",
+      "prompts_count": "Matching needs 2 to 10 items.",
+      "prompt_empty": "Write every item or remove it.",
+      "pairs": "Pick the match of every item."
+    },
+    "typeHints": {
+      "mcq_single": "The student picks one answer.",
+      "mcq_multi": "The student picks every correct answer.",
+      "true_false": "The student says whether the statement is true or false.",
+      "numeric": "The student types a number, accepted within the tolerance you set.",
+      "short_text": "The student types a word or a short phrase, compared with the accepted answers.",
+      "cloze": "A text with blanks; the student fills each one.",
+      "matching": "The student matches each item of the first column with the second column.",
+      "ordering": "The student puts the items in the right order.",
+      "essay": "The student writes an open answer, graded by the teacher."
+    },
+    "answerTitles": {
+      "mcq_single": "Choices",
+      "mcq_multi": "Choices",
+      "true_false": "Correct answer",
+      "numeric": "Numeric answer",
+      "short_text": "Accepted answers",
+      "cloze": "The blanks' answers",
+      "matching": "Matching",
+      "ordering": "Correct order",
+      "essay": "Grading guide"
+    },
+    "numeric": {
+      "hint": "Enter the correct value and the tolerance. Arabic and Western digits are read, with «٫» or «,» as the decimal point.",
+      "value": "Correct value",
+      "tolerance": "Tolerance (±)",
+      "tolerancePct": "Tolerance (%)",
+      "mode": "Tolerance type",
+      "abs": "Fixed difference",
+      "rel": "Percentage",
+      "add": "Add another accepted value",
+      "unitRequired": "The unit is required",
+      "unitHint": "The student types the unit in its own box; the accepted units are never shown.",
+      "units": "Accepted units (separated by commas)",
+      "previewUnit": "with a box for the unit"
+    },
+    "texts": "Accepted answers",
+    "textsHint": "One accepted answer per line.",
+    "exact": "Exact match",
+    "exactHint": "When off, grading ignores diacritics, hamza forms, taa marbuta, letter case and extra spaces.",
+    "cloze": {
+      "hint": "Place the cursor where the blank goes, then press «Blank» in the toolbar.",
+      "none": "The question's text has no blank yet.",
+      "blank": "Blank {{n}}"
+    },
+    "matching": {
+      "hint": "Write the first column's items, then pick the match of each one from the second column. Extra options may be added as distractors.",
+      "prompts": "First column",
+      "options": "Second column",
+      "promptN": "Item {{n}}",
+      "pairFor": "Match of item {{n}}",
+      "pick": "Choose…",
+      "addPrompt": "Add an item",
+      "removePrompt": "Remove the item",
+      "addOption": "Add an option"
+    },
+    "ordering": {
+      "hint": "Write the items in the right order; the student sees them shuffled.",
+      "itemN": "Item {{n}}",
+      "add": "Add an item",
+      "remove": "Remove the item",
+      "preview": "Shown to the student in a random order."
+    },
+    "essay": {
+      "hint": "The student writes text and formulas; the teacher grades it by hand in «Grading».",
+      "guide": "Grading guide (optional)",
+      "guideHint": "The points expected and how the marks are shared. Shown to the grader, and to the student only in the full review."
+    },
+    "scoringP3": "Scoring",
+    "scoringHints": {
+      "mcq_multi": "Proportional: right answers minus wrong ones.",
+      "cloze": "Proportional: the share of blanks right.",
+      "matching": "Proportional: the share of pairs right.",
+      "ordering": "Proportional: the share of neighbouring items in the right order."
     }
   },
   "import": {
@@ -654,7 +744,19 @@
     "onePerPageHint": "The student sees one question, then moves on to the next.",
     "allowBackNeeds": "Works with «One question per page»: turn it on first.",
     "showExplanationsHint": "Each question’s explanation shows with its correct answer.",
-    "showExplanationsNeeds": "Works with «The correct answers after the quiz closes»."
+    "showExplanationsNeeds": "Works with «The correct answers after the quiz closes».",
+    "warnings": {
+      "reviewAttempts": "With several attempts, the student learns after the first one which answers were right («Whether each answer was right»), so the next attempt can be answered from that — true / false questions most of all. Choose «The score only» or «The correct answers after the quiz closes», or allow one attempt.",
+      "republish": "This quiz is closed. Publishing it again lets students start new attempts, and those who saw the correct answers in the review after closing will know them. To give one student another try use «Allow one more attempt» in «Attempts and grading», or make a new quiz with other questions.",
+      "republishTitle": "Publish a closed quiz again?",
+      "republishConfirm": "Publish anyway"
+    },
+    "help": {
+      "title": "Important notes on the review",
+      "reviewAttempts": "«Whether each answer was right» with several attempts shows the student whether each answer was right: a true / false key is known after one attempt, a multiple-choice key after a few.",
+      "republish": "Publishing a closed quiz again after its full review lets students retake it knowing the correct answers.",
+      "fullAfterClose": "«The correct answers after the quiz closes» show only once the quiz is closed and every running attempt has ended."
+    }
   },
   "attempts": {
     "back": "Back to the quiz",
@@ -664,7 +766,10 @@
       "in_progress": "In progress",
       "submitted": "Submitted",
       "auto_submitted": "Auto-submitted",
-      "void": "Void"
+      "void": "Void",
+      "needs_grading": "Waiting for grading",
+      "flagged": "With signals",
+      "graded": "Graded"
     },
     "empty": "No attempts.",
     "no": "Attempt {{n}}",
@@ -682,7 +787,125 @@
     "unanswered": "Unanswered",
     "tf": "Correct: {{answer}} · The student’s answer: {{response}}",
     "chosen": "The student’s choice",
-    "key": "The correct answer"
+    "key": "The correct answer",
+    "export": "Export to Excel",
+    "pending": "Waiting for grading",
+    "flagsNote": "Signals (leaving the page, copying, very fast answers…) are worth a look; they are not proof of cheating and never change a score.",
+    "flagsTitle": "Signals to review (not proof)",
+    "p3": {
+      "response": "The student's answer",
+      "accepted": "Accepted",
+      "order": "The student's order",
+      "waiting": "Waiting for grading",
+      "graded": "Graded by the teacher",
+      "gradedBy": "Graded by {{name}}",
+      "score": "Score (of {{max}})",
+      "feedback": "A note for the student (optional)",
+      "saveGrade": "Save the score",
+      "clearGrade": "Remove the manual score",
+      "editGrade": "Change the score",
+      "scoreRange": "A score from 0 to {{max}}, with two decimals at most.",
+      "gradeSaved": "Score saved"
+    }
+  },
+  "word": {
+    "hint": "Choose a Word file (.docx). It is read on your device and never uploaded; you review the questions before saving. Numbered questions and their «A) B) C)» choices are read automatically; the answer comes from a *, bold, highlighting or an «Answers» table.",
+    "reading": "Reading the file…",
+    "valid": "Ready to save: {{n}}",
+    "invalid": "Need a look: {{n}}",
+    "mathType": "MathType equations: {{n}}",
+    "question": "Question {{n}}",
+    "duplicate": "A similar question is already in the bank",
+    "tfKey": "Correct answer: {{v}}",
+    "uploading": "Uploading images: {{n}} of {{total}}",
+    "commit": "Save {{n}} questions",
+    "done": "{{n}} questions saved to the bank",
+    "inStem": "in the question",
+    "inChoice": "in a choice",
+    "inExplanation": "in the explanation",
+    "errors": {
+      "not_docx": "This is not a Word (.docx) file. Save it as .docx and try again.",
+      "too_large": "The file is too large. Split the questions into several files.",
+      "unreadable": "The file could not be read.",
+      "empty": "No questions were found in this file. Number the questions and letter their choices A) B) C)."
+    },
+    "issues": {
+      "no_choices": "This question has no choices.",
+      "one_choice": "The question has one choice only.",
+      "too_many_choices": "More than 10 choices: the first ten were kept.",
+      "no_key": "The correct answer was not found. Put a * before it or write it in an «Answers» table.",
+      "key_unknown_choice": "The written answer matches no choice.",
+      "empty_stem": "The question's text is empty.",
+      "mathtype": "Convert MathType equations to Office equations, then import again.",
+      "math_unsupported": "An equation could not be read; it shows as «[معادلة غير مدعومة]». Edit it after saving or rewrite it in Word.",
+      "image_unreadable": "An image that cannot be read (such as EMF or WMF) was left out.",
+      "content_invalid": "Invalid content",
+      "latex_invalid": "Invalid formula",
+      "invalid": "The question's data is incomplete.",
+      "duplicate_in_file": "The question is repeated in the file.",
+      "answer_invalid": "The answer is not valid.",
+      "choices_required": "The question needs at least two choices."
+    }
+  },
+  "grading": {
+    "link": "Grading",
+    "title": "Grading",
+    "hint": "Attempts with essay answers waiting for a grade, oldest first. Open an attempt and grade each question; the score is counted and sent to «Exams» once grading is complete.",
+    "empty": "No attempts are waiting for grading.",
+    "pending": "Waiting: {{n}}"
+  },
+  "analysis": {
+    "link": "Item analysis",
+    "title": "Item analysis",
+    "quiz": "The quiz's figures",
+    "empty": "No submitted attempts yet.",
+    "approximate": "The results are approximate: fewer than {{n}} attempts.",
+    "attempts": "submitted attempts",
+    "mean": "Mean score",
+    "sd": "Standard deviation",
+    "kr20": "Reliability (KR-20)",
+    "lowReliability": "low reliability",
+    "computedAt": "Computed at:",
+    "noText": "A question without text",
+    "n": "Answered by",
+    "p": "Correct",
+    "d": "Discrimination",
+    "rpb": "Correlation with the score",
+    "distractors": "How the choices were picked",
+    "chosen": "All {{all}} · upper {{upper}} · lower {{lower}}",
+    "flags": {
+      "too_hard": "Too hard",
+      "too_easy": "Too easy",
+      "low_discrimination": "Weak discrimination",
+      "negative_rpb": "Disagrees with the total score",
+      "distractor_unused": "A choice nobody picked",
+      "distractor_upper": "Top students preferred a wrong choice"
+    },
+    "legendTitle": "How to read these numbers",
+    "legend": {
+      "p": "Correct: the share of full-credit answers. Below 20% is too hard, above 95% too easy.",
+      "d": "Discrimination: the share correct in the top 27% of students minus the bottom 27%. Below 0.20 the question does not tell them apart.",
+      "rpb": "Correlation with the score: do students who score well on the rest of the quiz get this one right? Zero or below deserves a look; the key may be wrong.",
+      "kr20": "Reliability: how consistent the whole quiz is. Below 0.6 means low reliability."
+    }
+  },
+  "regrade": {
+    "button": "Regrade",
+    "title": "Regrade",
+    "hint": "If a question's key was wrong, fix it first in the question bank (a new version is saved), then pick it here: the students' saved answers are graded again with the new key. Scores a grader set by hand stay as they are.",
+    "none": "There are no submitted attempts to regrade.",
+    "question": "Question",
+    "pick": "Choose the question…",
+    "preview": "Preview the changes",
+    "apply": "Apply the regrade",
+    "summary": "{{changed}} attempts change, {{unchanged}} do not. From version {{from}} to version {{to}}.",
+    "student": "Student",
+    "before": "Before",
+    "after": "After",
+    "exam": "«Exams»",
+    "examYes": "Updated",
+    "examNo": "—",
+    "done": "{{n}} attempts regraded"
   },
   "video": {
     "off": "Protected video is not enabled for this center. Contact the platform team to enable it.",

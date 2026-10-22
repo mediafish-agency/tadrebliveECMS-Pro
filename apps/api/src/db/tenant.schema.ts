@@ -20,8 +20,8 @@ import {
   LRN_SECURITY_EVENT_KINDS, ALL_QUESTION_TYPES, LRN_ALL_LESSON_KINDS, type AttemptLayoutItem, type AttemptStatus, type LrnAccessKind, type LrnAccessScope, type LrnCourseSettings,
   type LrnCourseStatus, type LrnDoc, type LrnLessonKind, type LrnLessonStatus, type LrnMediaFailure, type LrnMediaKind, type LrnMediaStatus,
   type LrnPlayClient, type LrnPlayEndReason, type LrnProtection, type LrnQuestionChoice, type LrnQuizPool, type LrnRelease, type LrnSecurityEventKind,
-  type LrnStudentSignIn, type LrnStudentStatus, type LrnVideoManifest, type LrnVisibility, type LrnWatermarkSettings, type QuestionAnswer,
-  type QuestionResponse, type QuestionScoring, type LrnEmbed, type LrnQuestionPrompt, type QuestionStatus, type QuestionType, type QuizSettings, type QuizStatus,
+  type LrnStudentSignIn, type LrnStudentStatus, type LrnVideoManifest, type LrnVisibility, type LrnWatermarkSettings, type AnyQuestionAnswer,
+  type AnyQuestionResponse, type AnyQuestionType, type QuestionScoring, type LrnEmbed, type LrnQuestionPrompt, type QuestionStatus, type QuizSettings, type QuizStatus,
   DEVICE_REVOKE_REASONS, PORTAL_PUSH_KIND_LIST, type DeviceMode, type DeviceRevokeReason, type MobilePlatform, type PortalNotifParams,
   type PortalPushKind, type PortalPushPrefs,
 } from '@ecms/shared';
@@ -1694,8 +1694,8 @@ export const lrnQuestions = pgTable('lrn_questions', {
   id: id(),
   bankId: integer().notNull().references(() => lrnBanks.id, { onDelete: 'restrict' }),
   currentVersionId: integer(),
-  /** P1's QuestionType until L-T (the check holds every AnyQuestionType since tenant 0019) */
-  type: text().$type<QuestionType>().notNull(),
+  /** every AnyQuestionType (tenant 0019 widened the check; L-T switched the type) */
+  type: text().$type<AnyQuestionType>().notNull(),
   gradeId: integer().references(() => grades.id, { onDelete: 'set null' }),
   subjectId: integer().references(() => subjects.id, { onDelete: 'set null' }),
   unitLabel: text(),
@@ -1726,7 +1726,7 @@ export const lrnQuestionVersions = pgTable('lrn_question_versions', {
   choices: jsonb().$type<LrnQuestionChoice[]>().notNull().default(sql`'[]'::jsonb`),
   /** Phase 9b (tenant 0019): matching's prompts `[{id: 'p1', doc}]` (≤ 10); null for every other type */
   prompts: jsonb().$type<LrnQuestionPrompt[]>(),
-  answer: jsonb().$type<QuestionAnswer>().notNull(),
+  answer: jsonb().$type<AnyQuestionAnswer>().notNull(),
   explanation: jsonb().$type<LrnDoc>(),
   points: numeric({ precision: 6, scale: 2, mode: 'number' }).notNull().default(1),
   scoring: jsonb().$type<QuestionScoring>().notNull().default(jsonDefault({ mode: 'all_or_nothing' })),
@@ -2049,7 +2049,7 @@ export const lrnAttemptAnswers = pgTable('lrn_attempt_answers', {
   attemptId: integer().notNull().references(() => lrnAttempts.id, { onDelete: 'cascade' }),
   itemNo: smallint().notNull(),
   qvId: integer().notNull(),
-  response: jsonb().$type<QuestionResponse>(),
+  response: jsonb().$type<AnyQuestionResponse>(),
   savedAt: ts().notNull().defaultNow(),
   correct: boolean(),
   score: numeric({ precision: 6, scale: 2, mode: 'number' }),

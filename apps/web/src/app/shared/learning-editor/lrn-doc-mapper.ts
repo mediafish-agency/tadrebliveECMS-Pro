@@ -107,6 +107,13 @@ function inlines(nodes: TipTapJson[] | undefined, report?: LrnDropReport): LrnIn
         else note(report, 'node:chem');
         break;
       }
+      case 'blank': {
+        // a cloze's blank (P3, L-T): its id only (b1 … b20); the API keeps it to a cloze question's stem
+        const id = str(n.attrs?.['id']);
+        if (/^b(?:[1-9]|1[0-9]|20)$/.test(id)) push({ type: 'blank', attrs: { id } });
+        else note(report, 'node:blank');
+        break;
+      }
       default:
         // an unknown inline (or a block where inline content belongs): keep its text, drop the wrapper
         note(report, `node:${n?.type ?? '?'}`);
@@ -278,8 +285,9 @@ function fromInline(n: LrnInline): TipTapJson {
     case 'hardBreak': return { type: 'hardBreak' };
     case 'inlineMath': return { type: 'inlineMath', attrs: { latex: n.attrs.latex } };
     case 'chem': return { type: 'chem', attrs: { ce: n.attrs.ce } };
+    case 'blank': return { type: 'blank', attrs: { id: n.attrs.id } };
     // Phase 9b (p9b-0): an opt-in node (content.ts LRN_DOC_OPTIONAL_NODES) — the API refuses each until the group that
-    // ships it maps it here (quiz2: blank)
+    // ships it maps it here
     default: return { type: 'text', text: ' ' };
   }
 }

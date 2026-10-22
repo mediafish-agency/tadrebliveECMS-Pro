@@ -9,6 +9,8 @@
  *   POST  questions/import/:jobId/commit → LrnQuestionImportResult
  *   GET   questions/:id               LrnQuestionDto · PATCH LrnQuestionWrite → LrnQuestionSaveResponse (a new version)
  *   POST  questions/:id/retire | activate → LrnQuestionDto
+ * Q2: POST questions/bulk  LrnQuestionBulkRequest → LrnQuestionBulkResponse (the Word import's check / commit, bulk.ts)
+ *     GET  questions/export ?bankId&lang  the bank in the import template (xlsx, exports.ts)
  */
 import {
   type ArgumentsHost, Body, Catch, Controller, type ExceptionFilter, Get, HttpCode, Param, ParseIntPipe, Patch, PayloadTooLargeException, Post, Query,
@@ -21,14 +23,19 @@ import multer from 'multer';
 import { z } from 'zod';
 import {
   IMPORT_LIMITS, LEARNING_ERRORS,
-  type LrnBankDto, type LrnQuestionDto, type LrnQuestionImportPreview, type LrnQuestionImportResult, type LrnQuestionListResponse, type LrnQuestionSaveResponse,
+  type LrnBankDto, type LrnQuestionBulkResponse, type LrnQuestionDto, type LrnQuestionImportPreview, type LrnQuestionImportResult, type LrnQuestionListResponse, type LrnQuestionSaveResponse,
 } from '@ecms/shared';
 import { Can, LearningStaff } from '../../auth/decorators.js';
 import { ZodPipe } from '../../core/http/zod.pipe.js';
 import { attachmentDisposition, XLSX_MIME } from '../../import-export/xlsx/styles.js';
+import { LearningQuestionBulkService } from './bulk.js';
+import { LearningQuizExportsService } from './exports.js';
 import { LearningQuestionImportService, questionTemplate } from './import.js';
 import { LearningQuestionsService } from './questions.service.js';
-import { BankWriteSchema, QuestionListQuerySchema, QuestionWriteSchema, type BankWriteBody, type QuestionListQuery, type QuestionWriteBody } from './schemas.js';
+import {
+  BankWriteSchema, QuestionBulkSchema, QuestionExportQuerySchema, QuestionListQuerySchema, QuestionWriteSchema,
+  type BankWriteBody, type QuestionBulkBody, type QuestionExportQuery, type QuestionListQuery, type QuestionWriteBody,
+} from './schemas.js';
 
 /** Multer's size limit answers 413 learn_upload_too_large {limit}. */
 @Catch(PayloadTooLargeException)
@@ -44,7 +51,10 @@ const TemplateQuery = z.object({ lang: z.enum(['ar', 'en']).default('ar') });
 @LearningStaff()
 @Controller('api/learning')
 export class LearningBankController {
-  constructor(private readonly questions: LearningQuestionsService, private readonly imports: LearningQuestionImportService) {}
+  constructor(
+    private readonly questions: LearningQuestionsService, private readonly imports: LearningQuestionImportService,
+    private readonly bulks: LearningQuestionBulkService, private readonly exports: LearningQuizExportsService,
+  ) {}
 
   @Get('banks') @Can('learning:teach')
   banks(): Promise<LrnBankDto[]> {
@@ -69,6 +79,20 @@ export class LearningBankController {
   @Post('questions') @Can('learning:teach')
   create(@Body(new ZodPipe(QuestionWriteSchema)) body: QuestionWriteBody): Promise<LrnQuestionSaveResponse> {
     return this.questions.create(body);
+  }
+
+  @Post('questions/bulk') @Can('learning:teach')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  bulk(@Body(new ZodPipe(QuestionBulkSchema)) body: QuestionBulkBody): Promise<LrnQuestionBulkResponse> {
+    return this.bulks.bulk(body);
+  }
+
+  @Get('questions/export') @Can('learning:teach')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  async export(@Query(new ZodPipe(QuestionExportQuerySchema)) q: QuestionExportQuery): Promise<StreamableFile> {
+    const f = await this.exports.bankWorkbook(q);
+    return new StreamableFile(f.buffer, { type: XLSX_MIME, disposition: attachmentDisposition(f.name), length: f.buffer.length });
   }
 
   @Get('questions/template') @Can('learning:teach')

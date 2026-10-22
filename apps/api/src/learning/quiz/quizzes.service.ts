@@ -21,8 +21,8 @@ import { Injectable, UnprocessableEntityException } from '@nestjs/common';
 import { eq, sql } from 'drizzle-orm';
 import {
   ANSWER_LETTERS, docPreview, PRINT_FORM_SEEDS, QuizSettingsSchema,
-  type L, type LrnDoc, type LrnPrintQuizDto, type LrnQuizDto, type LrnQuizItemDto, type LrnQuizPool, type LrnQuizRow, type QuestionAnswer, type QuestionStatus,
-  type QuestionType, type QuizSettings,
+  type AttemptLayoutItem, type LrnBubbleSheetDto, type AnyQuestionAnswer, type AnyQuestionType, type L, type LrnDoc, type LrnPrintQuizDto, type LrnQuestionPrompt, type LrnQuizDto, type LrnQuizItemDto,
+  type LrnQuizPool, type LrnQuizRow, type QuestionScoring, type QuestionStatus, type QuizSettings,
 } from '@ecms/shared';
 import { can, ctx, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
 import { lrnQuizItems, lrnQuizPublications, lrnQuizzes } from '../../db/tenant.schema.js';
@@ -66,13 +66,27 @@ export async function poolCandidates(conn: TenantConn, pool: LrnQuizPool, exclud
     order by q.id`);
 }
 
-/** The versions a layout needs (type, choices, points, question). */
-export async function layoutVersions(conn: TenantConn, qvIds: readonly number[]): Promise<Map<number, LayoutVersion & { stem: LrnDoc; choicesFull: { id: string; doc: LrnDoc; pinned: boolean }[]; answer: QuestionAnswer; explanation: LrnDoc | null; scoring: { mode: 'all_or_nothing' | 'proportional' } }>> {
+/** A version as the attempts, the review, the regrade and the print read it (layoutVersions). */
+export type FullVersion = LayoutVersion & {
+  stem: LrnDoc;
+  choicesFull: { id: string; doc: LrnDoc; pinned: boolean }[];
+  promptsFull: LrnQuestionPrompt[] | null;
+  answer: AnyQuestionAnswer;
+  explanation: LrnDoc | null;
+  scoring: QuestionScoring;
+  versionNo: number;
+};
+
+/** The versions a layout needs (type, choices, prompts, points, question, the key). */
+export async function layoutVersions(conn: TenantConn, qvIds: readonly number[]): Promise<Map<number, FullVersion>> {
   if (!qvIds.length) return new Map();
-  const list = await rows<{ id: number; questionId: number; type: QuestionType; choices: { id: string; doc: LrnDoc; pinned: boolean }[]; points: number; stem: LrnDoc; answer: QuestionAnswer; explanation: LrnDoc | null; scoring: { mode: 'all_or_nothing' | 'proportional' } }>(conn, sql`
-    select v.id, v.question_id as "questionId", q.type, v.choices, v.points, v.stem, v.answer, v.explanation, v.scoring
+  const list = await rows<{ id: number; questionId: number; versionNo: number; type: AnyQuestionType; choices: { id: string; doc: LrnDoc; pinned: boolean }[]; prompts: LrnQuestionPrompt[] | null; points: number; stem: LrnDoc; answer: AnyQuestionAnswer; explanation: LrnDoc | null; scoring: QuestionScoring }>(conn, sql`
+    select v.id, v.question_id as "questionId", v.version_no as "versionNo", q.type, v.choices, v.prompts, v.points, v.stem, v.answer, v.explanation, v.scoring
     from lrn_question_versions v join lrn_questions q on q.id = v.question_id where v.id = any(${pgArray([...new Set(qvIds)])}::int[])`);
-  return new Map(list.map((v) => [v.id, { ...v, choicesFull: v.choices, choices: v.choices.map((c) => ({ id: c.id, pinned: c.pinned })) }]));
+  return new Map(list.map((v) => [v.id, {
+    ...v, choicesFull: v.choices, promptsFull: v.prompts ?? null, choices: v.choices.map((c) => ({ id: c.id, pinned: c.pinned })),
+    prompts: v.prompts ? v.prompts.map((p) => ({ id: p.id })) : null, order: 'order' in v.answer ? v.answer.order : null,
+  }]));
 }
 
 @Injectable()
@@ -92,7 +106,7 @@ export class LearningQuizzesService {
 
   private async itemsDto(conn: TenantConn, items: ItemRow[]): Promise<LrnQuizItemDto[]> {
     const qids = items.filter((i) => i.kind === 'question').map((i) => i.questionId!);
-    const qs = qids.length ? await rows<{ id: number; type: QuestionType; status: QuestionStatus; stem: LrnDoc }>(conn, sql`
+    const qs = qids.length ? await rows<{ id: number; type: AnyQuestionType; status: QuestionStatus; stem: LrnDoc }>(conn, sql`
       select q.id, q.type, q.status, v.stem from lrn_questions q join lrn_question_versions v on v.id = q.current_version_id where q.id = any(${pgArray(qids)}::int[])`) : [];
     const out: LrnQuizItemDto[] = [];
     for (const it of items) {
@@ -321,7 +335,12 @@ export class LearningQuizzesService {
     return this.get(id);
   }
 
-  /** GET LEARNING_PATHS.quizPrint(id) ?form&key — the live publication (else the draft, frozen on the fly). */
+  /**
+   * GET LEARNING_PATHS.quizPrint(id) ?form&key&sheet — the live publication (else the draft, frozen on the fly). L-T:
+   * matching prints its prompts numbered and its options lettered; ordering its items lettered; numeric / short_text /
+   * cloze / essay print answer space; the key of a P3 item is short text (printKey). Q2: `sheet=1` adds the bubble sheet's
+   * rows (choice items: a bubble per choice, true / false two; the other types write on the paper: none).
+   */
   async print(id: number, p: PrintQuery): Promise<LrnPrintQuizDto> {
     const s = authorScope();
     const conn = tdb();
@@ -337,31 +356,62 @@ export class LearningQuizzesService {
     const qvs = frozen.items.flatMap((it) => (it.kind === 'question' ? [it.qv] : it.candidates));
     const versions = await layoutVersions(conn, qvs);
     const layout = buildLayout(frozen.items, versions, frozen.settings, PRINT_FORM_SEEDS[p.form]);
-    const lang = ctx().lang;
-    const letters = ANSWER_LETTERS[lang === 'en' ? 'en' : 'ar'];
-    const tf = lang === 'en' ? { true: 'True', false: 'False' } : { true: 'صواب', false: 'خطأ' };
-    const letterOf = (perm: string[], id: string) => letters[perm.indexOf(id)] ?? String(perm.indexOf(id) + 1);
+    const lang = ctx().lang === 'en' ? 'en' : 'ar';
+    const letters = ANSWER_LETTERS[lang];
+    const letterAt = (k: number): string => letters[k] ?? SHEET_LETTERS[lang][k] ?? String(k + 1);
     const items = layout.map((l, i) => {
       const v = versions.get(l.qv)!;
       return {
         no: i + 1, type: v.type, stem: v.stem, points: l.points,
-        choices: l.perm.map((cid, k) => ({ letter: letters[k] ?? String(k + 1), doc: v.choicesFull.find((c) => c.id === cid)!.doc })),
+        choices: l.perm.map((cid, k) => ({ letter: letterAt(k), doc: v.choicesFull.find((c) => c.id === cid)!.doc })),
+        ...(v.type === 'matching' ? { prompts: (l.promptPerm ?? []).map((pid, k) => ({ letter: String(k + 1), doc: v.promptsFull?.find((x) => x.id === pid)?.doc ?? v.stem })) } : {}),
       };
     });
-    const answerKey = p.key ? layout.map((l, i) => {
-      const v = versions.get(l.qv)!;
-      const a = v.answer;
-      return { no: i + 1, letters: 'value' in a ? [a.value ? tf.true : tf.false] : a.correct.map((cid) => letterOf(l.perm, cid)) };
-    }) : null;
+    const answerKey = p.key ? layout.map((l, i) => ({ no: i + 1, letters: printKey(versions.get(l.qv)!, l, lang, letterAt) })) : null;
     const center = await one<{ nameAr: string; nameEn: string | null; logoUrl: string | null }>(conn, sql`
       select name_ar as "nameAr", name_en as "nameEn", logo_url as "logoUrl" from center_settings where id = 1`);
     return {
-      docMedia: await docMediaFor(conn, [q.instructions, ...items.flatMap((it) => [it.stem, ...it.choices.map((c) => c.doc)])]),
+      docMedia: await docMediaFor(conn, [q.instructions, ...items.flatMap((it) => [it.stem, ...it.choices.map((c) => c.doc), ...(it.prompts ?? []).map((x) => x.doc)])]),
       center: { name: { ar: center?.nameAr ?? '', en: center?.nameEn ?? '' }, logoUrl: center?.logoUrl ?? null },
       quiz: { id: q.id, title: q.title as L, instructions: q.instructions ?? null, timeLimitSec: frozen.settings.timeLimitSec, totalPoints: frozen.totalPoints },
       form: p.form, items, answerKey,
+      ...(p.sheet ? { sheet: bubbleSheet(items, lang) } : {}),
     };
   }
+}
+
+/** The bubbles' letters (up to ten choices). */
+const SHEET_LETTERS = { ar: ['أ', 'ب', 'ج', 'د', 'هـ', 'و', 'ز', 'ح', 'ط', 'ي'], en: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'] } as const;
+
+/** The bubble sheet (Q2): a row per item — its choices' bubbles (true / false: two; the written types: none). */
+export function bubbleSheet(items: readonly { no: number; type: AnyQuestionType; choices: unknown[] }[], lang: 'ar' | 'en'): LrnBubbleSheetDto {
+  const rows = items.map((it) => ({
+    no: it.no,
+    bubbles: it.type === 'true_false' ? 2 : it.type === 'mcq_single' || it.type === 'mcq_multi' ? it.choices.length : 0,
+  }));
+  const max = Math.max(0, ...rows.map((r) => r.bubbles));
+  const tf = lang === 'en' ? ['T', 'F'] : ['ص', 'خ'];
+  return { rows, letters: max ? SHEET_LETTERS[lang].slice(0, Math.max(max, 2)) : tf };
+}
+
+const num = (n: number, lang: 'ar' | 'en'): string => new Intl.NumberFormat(lang === 'en' ? 'en-US' : 'ar-EG-u-nu-latn', { maximumFractionDigits: 6 }).format(n);
+
+/** The key of one printed item as short texts (the answer-key page). */
+export function printKey(v: FullVersion, l: Pick<AttemptLayoutItem, 'perm' | 'promptPerm'>, lang: 'ar' | 'en', letterAt: (k: number) => string): string[] {
+  const a = v.answer;
+  const letterOf = (cid: string): string => letterAt(l.perm.indexOf(cid));
+  const or = lang === 'en' ? ' or ' : ' أو ';
+  if ('value' in a) return [lang === 'en' ? (a.value ? 'True' : 'False') : (a.value ? 'صواب' : 'خطأ')];
+  if ('correct' in a) return a.correct.map(letterOf);
+  if ('numeric' in a) {
+    const unit = a.unit?.required ? ` ${a.unit.accepted[0] ?? ''}`.trimEnd() : '';
+    return [a.numeric.map((k) => (k.tolerance > 0 ? `${num(k.value, lang)} ± ${k.mode === 'rel' ? `${num(k.tolerance * 100, lang)}%` : num(k.tolerance, lang)}` : num(k.value, lang)) + unit).join(or)];
+  }
+  if ('texts' in a) return [a.texts.join(or)];
+  if ('blanks' in a) return Object.entries(a.blanks).map(([, b], i) => `(${i + 1}) ${b.texts.join(or)}`);
+  if ('pairs' in a) return (l.promptPerm ?? Object.keys(a.pairs)).map((pid, i) => `${i + 1}-${a.pairs[pid] ? letterOf(a.pairs[pid]!) : '?'}`);
+  if ('order' in a) return a.order.map(letterOf);
+  return [lang === 'en' ? 'Graded by the teacher' : 'يصححه المدرس'];
 }
 
 export { publicationSize };

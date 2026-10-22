@@ -119,6 +119,8 @@ function inlines(content: readonly LrnInline[] | undefined): SafeHtml {
       case 'hardBreak': return html`<br>`;
       case 'inlineMath': return inlineFormula(n.attrs.latex);
       case 'chem': return inlineFormula(chemLatex(n.attrs.ce));
+      // a cloze's blank (P3, L-T; a question's stem only — never in the site's lesson previews: checkLrnDoc refuses it there)
+      case 'blank': return html`<span class="lrn-blank" aria-hidden="true">____</span>`;
       default: return EMPTY;
     }
   }));

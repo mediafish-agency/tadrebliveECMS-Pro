@@ -73,6 +73,7 @@ PUT     /api/learning/courses/:id/outline                     tenant -       -  
 POST    /api/learning/courses/:id/publish                     tenant -       -    -     tenant
 POST    /api/learning/courses/:id/unpublish                   tenant -       -    -     tenant
 POST    /api/learning/embeds/check                            tenant -       -    -     tenant
+GET     /api/learning/grading                                 tenant -       -    -     tenant
 GET     /api/learning/grants                                  tenant -       -    -     tenant
 POST    /api/learning/grants                                  tenant -       -    -     tenant
 DELETE  /api/learning/grants/:id                              tenant -       -    -     tenant
@@ -102,6 +103,8 @@ GET     /api/learning/questions/:id                           tenant -       -  
 PATCH   /api/learning/questions/:id                           tenant -       -    -     tenant
 POST    /api/learning/questions/:id/activate                  tenant -       -    -     tenant
 POST    /api/learning/questions/:id/retire                    tenant -       -    -     tenant
+POST    /api/learning/questions/bulk                          tenant -       -    -     tenant
+GET     /api/learning/questions/export                        tenant -       -    -     tenant
 POST    /api/learning/questions/import                        tenant -       -    -     tenant
 POST    /api/learning/questions/import/:jobId/commit          tenant -       -    -     tenant
 GET     /api/learning/questions/template                      tenant -       -    -     tenant
@@ -109,11 +112,14 @@ GET     /api/learning/quizzes                                 tenant -       -  
 POST    /api/learning/quizzes                                 tenant -       -    -     tenant
 GET     /api/learning/quizzes/:id                             tenant -       -    -     tenant
 PATCH   /api/learning/quizzes/:id                             tenant -       -    -     tenant
+GET     /api/learning/quizzes/:id/analysis                    tenant -       -    -     tenant
 GET     /api/learning/quizzes/:id/attempts                    tenant -       -    -     tenant
+GET     /api/learning/quizzes/:id/attempts/export             tenant -       -    -     tenant
 POST    /api/learning/quizzes/:id/close                       tenant -       -    -     tenant
 PUT     /api/learning/quizzes/:id/exams                       tenant -       -    -     tenant
 GET     /api/learning/quizzes/:id/print                       tenant -       -    -     tenant
 POST    /api/learning/quizzes/:id/publish                     tenant -       -    -     tenant
+POST    /api/learning/quizzes/:id/regrade                     tenant -       -    -     tenant
 GET     /api/learning/security-events                         tenant -       -    -     tenant
 GET     /api/learning/settings                                tenant -       -    -     tenant
 PUT     /api/learning/settings                                tenant -       -    -     tenant

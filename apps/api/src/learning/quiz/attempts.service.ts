@@ -23,22 +23,32 @@
  *     (closed, or past availableUntil) — before that, the score only. docMedia covers only what is shown.
  *   - The SWEEPER (sweeper.ts, every minute) and every read finalize attempts past deadline + grace.
  * THE STAFF (quiz:grade, a teacher-limited grader's own quizzes): the attempts list (flags), the detail WITH the key,
- * grade (manual scores per item; P3 types — any type in P1), void with a reason (audited; the exams follow), reopen
- * («إتاحة محاولة إضافية»: one extra attempt for that student, kept as flags.extraAttempts on the attempt).
+ * grade (manual scores per item), void with a reason (audited; the exams follow), reopen («إتاحة محاولة إضافية»: one
+ * extra attempt for that student, kept as flags.extraAttempts on the attempt).
+ *
+ * L-T (the P3 types end to end): every save is checked BY THE ITEM'S TYPE (places.ts: @ecms/shared
+ * questionResponseSchemaFor, the ids of the attempt's own layout, ≤ 4 KB — an essay's document ≤ 12 KB, text / math /
+ * chemistry only); matching's prompts and ordering's items go by place through `promptPerm` / `perm`; a numeric item says
+ * only whether a unit is required (never the accepted ones); an ANSWERED essay sets `needs_grading` at submit (the score
+ * is provisional — «بانتظار التصحيح» — and stays out of «الاختبارات» until graded); grading is per item (manual_score,
+ * feedback, graded_by / graded_at), an attempt is `graded` once no answered essay waits; the review shows a graded item's
+ * score and feedback and, in the full review, the key in places (and an essay's guide).
+ * Q2: the anti-cheat flags (anti-cheat.ts: flags only, never a fail); the key a review or the detail shows is the one the
+ * item was scored against (`lrn_attempt_answers.qv_id`: a regrade moves it to the new version).
  */
 import { randomInt } from 'node:crypto';
 import { Inject, Injectable, Optional, UnprocessableEntityException } from '@nestjs/common';
 import { ThrottlerException } from '@nestjs/throttler';
 import { sql } from 'drizzle-orm';
 import {
-  FINAL_ATTEMPT_STATUSES, scoreResponse,
-  type AttemptAnswersRequest, type AttemptItemView, type AttemptLayoutItem, type AttemptResult, type AttemptReview, type AttemptStatus, type AttemptView,
-  type L, type LearnAttemptSummary, type LrnAttemptDetailDto, type LrnAttemptRow, type LrnDoc, type QuestionAnswer, type QuestionResponse,
-  type QuizIntro, type QuizSettings,
+  FINAL_ATTEMPT_STATUSES, MANUAL_QUESTION_TYPES, scoreResponse,
+  type AnyQuestionResponse, type AttemptAnswersRequest, type AttemptItemView, type AttemptLayoutItem, type AttemptResult, type AttemptReview,
+  type AttemptStatus, type AttemptView, type L, type LearnAttemptSummary, type LrnAttemptDetailDto, type LrnAttemptRow, type LrnDoc, type QuizIntro,
+  type QuizSettings,
 } from '@ecms/shared';
 import { currentPortal } from '../../portal/contracts.js';
 import { logPortalAccess } from '../../portal/data/access-log.js';
-import { currentTenant, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
+import { ctx, currentTenant, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
 import type { TenantConn } from '../../db/types.js';
 import { actor } from '../../modules/billing/access.js';
 import { audit } from '../../modules/billing/ledger.js';
@@ -49,10 +59,12 @@ import { COURSE_ACCESS, type CourseAccess } from '../contracts.js';
 import { reachableQuizLesson } from '../learner/lesson-state.js';
 import { learnError } from '../learning-http.js';
 import { docMediaFor } from '../media/doc-media.js';
+import { addEvents, medianAnswerMs, noteWriter, samePattern, signalFlags, writerPrint } from './anti-cheat.js';
 import { syncQuizResults } from './exam-link.js';
 import { buildLayout, layoutMax, publicationSize, type PubItem } from './layout.js';
-import { layoutVersions, readQuizSettings } from './quizzes.service.js';
-import type { AttemptGradeBody, AttemptListQuery, AttemptNextBody, AttemptVoidBody } from './schemas.js';
+import { answerShown, hasAnswer, responseProblem, toShown, toStored } from './places.js';
+import { layoutVersions, readQuizSettings, type FullVersion } from './quizzes.service.js';
+import type { AttemptAnswersBody, AttemptGradeBody, AttemptListQuery, AttemptNextBody, AttemptVoidBody } from './schemas.js';
 
 const round2 = (n: number): number => Math.round(n * 100) / 100;
 const iso = (v: Date | string | null): string | null => (v === null || v === undefined ? null : (v instanceof Date ? v : new Date(v)).toISOString());
@@ -82,8 +94,6 @@ const ATTEMPT_COLS = sql`a.id, a.quiz_id as "quizId", a.publication_id as "publi
   a.max_score as "maxScore", a.needs_grading as "needsGrading", a.flags`;
 
 const FINAL = new Set<AttemptStatus>(FINAL_ATTEMPT_STATUSES);
-/** flags that are not anti-cheat signals */
-const NON_SIGNAL_FLAGS = new Set(['extraAttempts']);
 const SAVES_PER_MINUTE = 60;
 
 /** The end of an attempt's saving window: deadline + grace (null = none). */
@@ -97,49 +107,14 @@ export const quizClosed = (status: string, s: Pick<QuizSettings, 'availableUntil
 /** One-per-page WITHOUT going back: only the cursor's item is served. */
 const cursorMode = (s: Pick<QuizSettings, 'onePerPage' | 'allowBack'>): boolean => s.onePerPage && !s.allowBack;
 
-/**
- * The learner names a choice by its PLACE in the attempt (`c1` = the first shown, …), never by its stored id (p9-int,
- * the security review; plan §8.4: the choice ids' meaning is never in a learner DTO): stored ids keep the order the
- * teacher wrote them in (often the right answer first; the Excel import's column «أ» is c1), so serving them would undo
- * the shuffle. The attempt's layout `perm` (stored ids in display order) translates both ways; responses are stored and
- * scored with the stored ids.
- */
-const shownId = (perm: readonly string[], stored: string): string => {
-  const i = perm.indexOf(stored);
-  return i < 0 ? stored : `c${i + 1}`;
-};
-const storedId = (perm: readonly string[], shown: string): string | null => {
-  const m = /^c([1-9][0-9]?)$/.exec(shown);
-  const n = m ? Number(m[1]) : 0;
-  return n >= 1 && n <= perm.length ? perm[n - 1]! : null;
-};
-/** A learner's response (places) → the stored ids (null: a place the item does not have). */
-function toStored(perm: readonly string[], r: QuestionResponse): QuestionResponse | null {
-  if ('value' in r) return r;
-  if ('choice' in r) {
-    const c = storedId(perm, r.choice);
-    return c ? { choice: c } : null;
-  }
-  const cs = r.choices.map((c) => storedId(perm, c));
-  return cs.every((c): c is string => !!c) ? { choices: cs } : null;
-}
-/** A stored response → the learner's places. */
-function toShown(perm: readonly string[], r: QuestionResponse | null): QuestionResponse | null {
-  if (!r || 'value' in r) return r;
-  if ('choice' in r) return { choice: shownId(perm, r.choice) };
-  return { choices: r.choices.map((c) => shownId(perm, c)) };
-}
-/** The key in the learner's places (the full review). */
-function answerShown(perm: readonly string[], a: QuestionAnswer): QuestionAnswer {
-  return 'value' in a ? a : { correct: a.correct.map((c) => shownId(perm, c)) };
-}
+const MANUAL: ReadonlySet<string> = new Set(MANUAL_QUESTION_TYPES);
 
-/** A response fits the item (its type, the attempt's own choice ids — stored ids). */
-function fits(type: string, perm: readonly string[], r: QuestionResponse): boolean {
-  if (type === 'true_false') return 'value' in r;
-  if (type === 'mcq_single') return 'choice' in r && perm.includes(r.choice);
-  if (!('choices' in r)) return false;
-  return new Set(r.choices).size === r.choices.length && r.choices.every((c) => perm.includes(c));
+/** A layout item's view of its version for the learner: choices (and matching's prompts) by place. */
+function placedDocs(l: AttemptLayoutItem, v: FullVersion): Pick<AttemptItemView, 'choices' | 'prompts'> {
+  return {
+    choices: l.perm.map((id, k) => ({ id: `c${k + 1}`, doc: v.choicesFull.find((c) => c.id === id)!.doc })),
+    ...(v.type === 'matching' ? { prompts: (l.promptPerm ?? []).map((id, k) => ({ id: `p${k + 1}`, doc: v.promptsFull?.find((p) => p.id === id)?.doc ?? v.stem })) } : {}),
+  };
 }
 
 /**
@@ -182,23 +157,30 @@ export class LearningAttemptsService {
   /* ================================================================ finalizing */
 
   /**
-   * Score and close one attempt (in `tx`): every layout item scored against its version's key; the score, the max, the
-   * status; the exams. A no-op unless it is still in progress.
+   * Score and close one attempt (in `tx`): every layout item scored against its version's key (an essay waits for a
+   * grader: `needs_grading` when one was answered); the score, the max, the status; the anti-cheat flags of the server
+   * (anti-cheat.ts: fast answers, the same pattern); the exams. A no-op unless it is still in progress.
    */
   async finalize(tx: TenantConn, attemptId: number, status: 'submitted' | 'auto_submitted'): Promise<void> {
-    const a = await one<AttemptRow>(tx, sql`select ${ATTEMPT_COLS} from lrn_attempts a where a.id = ${attemptId} for update`);
+    const a = await one<AttemptRow & { settings: unknown }>(tx, sql`
+      select ${ATTEMPT_COLS}, p.settings from lrn_attempts a join lrn_quiz_publications p on p.id = a.publication_id where a.id = ${attemptId} for update of a`);
     if (!a || a.status !== 'in_progress') return;
+    const settings = readQuizSettings(a.settings);
     const versions = await layoutVersions(tx, a.layout.map((l) => l.qv));
-    const saved = new Map((await rows<{ itemNo: number; response: QuestionResponse | null }>(tx, sql`
-      select item_no as "itemNo", response from lrn_attempt_answers where attempt_id = ${attemptId}`)).map((x) => [x.itemNo, x.response]));
+    const savedRows = await rows<{ itemNo: number; response: AnyQuestionResponse | null; savedAt: Date }>(tx, sql`
+      select item_no as "itemNo", response, saved_at as "savedAt" from lrn_attempt_answers where attempt_id = ${attemptId}`);
+    const saved = new Map(savedRows.map((x) => [x.itemNo, x.response]));
     let total = 0;
+    let pending = false;
     const itemNos: number[] = [];
     const qvs: number[] = [];
     const correct: (boolean | null)[] = [];
     const scores: number[] = [];
     a.layout.forEach((l, i) => {
       const v = versions.get(l.qv);
-      const r = v ? scoreResponse(v.type, v.answer, v.scoring, l.points, saved.get(i + 1) ?? null) : { correct: null, score: 0 };
+      const response = saved.get(i + 1) ?? null;
+      const r = v ? scoreResponse(v.type, v.answer, v.scoring, l.points, response) : { correct: null, score: 0 };
+      if (v && MANUAL.has(v.type) && hasAnswer(response)) pending = true;
       total += r.score;
       itemNos.push(i + 1);
       qvs.push(l.qv);
@@ -212,10 +194,38 @@ export class LearningAttemptsService {
         from unnest(${pgArray(itemNos)}::int[], ${pgArray(qvs)}::int[], ${pgArray(correct)}::boolean[], ${pgArray(scores)}::numeric[]) as v(item_no, qv, correct, score)
         on conflict (attempt_id, item_no) do update set correct = excluded.correct, score = excluded.score, qv_id = excluded.qv_id`);
     }
+    const flags = settings.antiCheat.recordEvents ? await this.serverFlags(tx, a, settings, savedRows) : a.flags;
     await tx.execute(sql`
-      update lrn_attempts set status = ${status}, submitted_at = now(), score = ${round2(total)}, max_score = ${layoutMax(a.layout)}
+      update lrn_attempts set status = ${status}, submitted_at = now(), score = ${round2(total)}, max_score = ${layoutMax(a.layout)}, needs_grading = ${pending},
+        flags = ${JSON.stringify(flags)}::jsonb
       where id = ${attemptId}`);
     await syncQuizResults(tx, a.quizId, { userId: null, ip: null }, [a.studentId]);
+  }
+
+  /** The server's flags at submit (anti-cheat.ts): fast answers; the same pattern as another student's attempt. */
+  private async serverFlags(tx: TenantConn, a: AttemptRow, settings: QuizSettings, saves: { itemNo: number; response: AnyQuestionResponse | null; savedAt: Date }[]): Promise<Record<string, number>> {
+    const flags = { ...a.flags };
+    const median = medianAnswerMs({
+      cursor: cursorMode(settings), startedAt: new Date(a.startedAt).getTime(), submittedAt: Date.now(), hiddenMs: Number(flags['hidden_ms'] ?? flags['hiddenMs'] ?? 0),
+      saves: saves.map((x) => ({ itemNo: x.itemNo, savedAt: new Date(x.savedAt).getTime(), answered: hasAnswer(x.response) })),
+    });
+    if (median !== null) {
+      flags['_median_ms'] = Math.round(median);
+      if (median < settings.antiCheat.fastAnswerSec * 1000) flags['fast_answers'] = 1;
+    }
+    const pairs = await rows<{ other: number; common: number; same: number; wrongSame: number }>(tx, sql`
+      select o.attempt_id as other, count(*)::int as common, count(*) filter (where o.response = m.response)::int as same,
+        count(*) filter (where o.response = m.response and o.correct = false and m.correct = false)::int as "wrongSame"
+      from lrn_attempt_answers m
+      join lrn_attempts oa on oa.quiz_id = ${a.quizId} and oa.id <> ${a.id} and oa.student_id <> ${a.studentId}
+        and oa.status = any(${pgArray([...FINAL_ATTEMPT_STATUSES])}::text[])
+      join lrn_attempt_answers o on o.attempt_id = oa.id and o.qv_id = m.qv_id and o.response is not null
+      where m.attempt_id = ${a.id} and m.response is not null
+      group by o.attempt_id having count(*) >= 5
+      order by count(*) filter (where o.response = m.response and o.correct = false and m.correct = false) desc, o.attempt_id desc limit 20`);
+    const match = pairs.find((x) => samePattern(x));
+    if (match) flags['same_pattern'] = match.other;
+    return flags;
   }
 
   /**
@@ -256,21 +266,18 @@ export class LearningAttemptsService {
     const cm = cursorMode(settings);
     const indexes = a.status !== 'in_progress' ? [] : cm ? (a.cursor < total ? [a.cursor] : []) : a.layout.map((_, i) => i);
     const versions = await layoutVersions(conn, indexes.map((i) => a.layout[i]!.qv));
-    const answers = await rows<{ itemNo: number; response: QuestionResponse | null; savedAt: Date }>(conn, sql`
+    const answers = await rows<{ itemNo: number; response: AnyQuestionResponse | null; savedAt: Date }>(conn, sql`
       select item_no as "itemNo", response, saved_at as "savedAt" from lrn_attempt_answers where attempt_id = ${a.id} order by item_no`);
     const byNo = new Map(answers.map((x) => [x.itemNo, x.response]));
     const items: AttemptItemView[] = indexes.map((i) => {
       const l = a.layout[i]!;
       const v = versions.get(l.qv)!;
-      return {
-        itemNo: i + 1, type: v.type, stem: v.stem,
-        choices: l.perm.map((id, k) => ({ id: `c${k + 1}`, doc: v.choicesFull.find((c) => c.id === id)!.doc })),
-        response: toShown(l.perm, byNo.get(i + 1) ?? null),
-      };
+      const unit = v.type === 'numeric' && 'numeric' in v.answer && !!v.answer.unit?.required;
+      return { itemNo: i + 1, type: v.type, stem: v.stem, ...placedDocs(l, v), ...(unit ? { unitRequired: true } : {}), response: toShown(l, byNo.get(i + 1) ?? null) };
     });
     const last = answers.reduce<Date | null>((m, x) => (!m || new Date(x.savedAt) > m ? new Date(x.savedAt) : m), null);
     return {
-      docMedia: await docMediaFor(conn, items.flatMap((it) => [it.stem, ...it.choices.map((c) => c.doc)])),
+      docMedia: await docMediaFor(conn, items.flatMap((it) => [it.stem, ...it.choices.map((c) => c.doc), ...(it.prompts ?? []).map((p) => p.doc)])),
       attemptId: a.id, quizId: a.quizId, status: a.status, serverNow: new Date().toISOString(), deadlineAt: iso(a.deadlineAt),
       onePerPage: settings.onePerPage, allowBack: settings.allowBack, cursor: cm ? a.cursor + 1 : 0, total, items, savedAt: iso(last),
     };
@@ -340,10 +347,11 @@ export class LearningAttemptsService {
       const windowEnd = s.availableUntil ? new Date(s.availableUntil).getTime() : null;
       const deadline = limitEnd !== null || windowEnd !== null ? new Date(Math.min(limitEnd ?? Infinity, windowEnd ?? Infinity)) : null;
       const no = await one<{ n: number }>(tx, sql`select coalesce(max(attempt_no), 0)::int as n from lrn_attempts where quiz_id = ${quizId} and student_id = ${studentId}`);
+      const flags = s.antiCheat.recordEvents ? noteWriter({}, writerPrint(p.familyId, ctx().ip, new Date(now))) : {};
       const row = await one<{ id: number }>(tx, sql`
-        insert into lrn_attempts (quiz_id, publication_id, student_id, identity_id, attempt_no, seed, layout, deadline_at, max_score)
+        insert into lrn_attempts (quiz_id, publication_id, student_id, identity_id, attempt_no, seed, layout, deadline_at, max_score, flags)
         values (${quizId}, ${pub.id}, ${studentId}, ${p.identityId}, ${(no?.n ?? 0) + 1}, ${seed}, ${JSON.stringify(layout)}::jsonb,
-          ${deadline ? deadline.toISOString() : null}::timestamptz, ${layoutMax(layout)})
+          ${deadline ? deadline.toISOString() : null}::timestamptz, ${layoutMax(layout)}, ${JSON.stringify(flags)}::jsonb)
         returning id`);
       await logPortalAccess(tx, p.identityId, studentId, 'learn');
       return row!.id;
@@ -383,23 +391,32 @@ export class LearningAttemptsService {
     return { a, settings };
   }
 
-  private async saveOne(tx: TenantConn, a: AttemptRow, itemNo: number, shown: QuestionResponse | null): Promise<void> {
+  private async saveOne(tx: TenantConn, a: AttemptRow, itemNo: number, shown: AnyQuestionResponse | null): Promise<void> {
     const l = a.layout[itemNo - 1];
     if (!l) throw validation('answers', 'item');
-    const response = shown === null ? null : toStored(l.perm, shown);
+    const response = shown === null ? null : toStored(l, shown as AnyQuestionResponse);
     if (shown !== null && response === null) throw validation('answers', 'response');
     if (response !== null) {
       const v = (await layoutVersions(tx, [l.qv])).get(l.qv)!;
-      if (!fits(v.type, l.perm, response)) throw validation('answers', 'response');
-      if (Buffer.byteLength(JSON.stringify(response)) > 4096) throw validation('answers', 'response');
+      if (responseProblem(v, l, response)) throw validation('answers', 'response');
     }
     await tx.execute(sql`
       insert into lrn_attempt_answers (attempt_id, item_no, qv_id, response, saved_at) values (${a.id}, ${itemNo}, ${l.qv}, ${response === null ? null : JSON.stringify(response)}::jsonb, now())
       on conflict (attempt_id, item_no) do update set response = excluded.response, saved_at = now()`);
   }
 
+  /** The anti-cheat flags after a write (the client's counters; the writer's session and address), when recorded. */
+  private async noteFlags(tx: TenantConn, a: AttemptRow, settings: QuizSettings, events: AttemptAnswersRequest['events']): Promise<void> {
+    if (!settings.antiCheat.recordEvents) return;
+    const cur = await one<{ flags: Record<string, number> }>(tx, sql`select flags from lrn_attempts where id = ${a.id}`);
+    let flags = cur?.flags ?? {};
+    if (events) flags = addEvents(flags, events);
+    flags = noteWriter(flags, writerPrint(currentPortal().familyId, ctx().ip, a.startedAt));
+    if (JSON.stringify(flags) !== JSON.stringify(cur?.flags ?? {})) await tx.execute(sql`update lrn_attempts set flags = ${JSON.stringify(flags)}::jsonb where id = ${a.id}`);
+  }
+
   /** PUT LEARN_PATHS.student(id).answers(attemptId) — the batch autosave. */
-  async saveAnswers(studentId: number, attemptId: number, b: AttemptAnswersRequest): Promise<{ savedAt: string }> {
+  async saveAnswers(studentId: number, attemptId: number, b: AttemptAnswersBody | AttemptAnswersRequest): Promise<{ savedAt: string }> {
     const { a, settings } = await this.writable(studentId, attemptId);
     this.rate(attemptId);
     const cm = cursorMode(settings);
@@ -408,16 +425,9 @@ export class LearningAttemptsService {
       if (locked?.status !== 'in_progress') throw learnError('learn_attempt_closed');
       for (const x of b.answers) {
         if (cm && x.item !== locked.cursor + 1) throw validation('answers', 'item_not_current');
-        await this.saveOne(tx, a, x.item, x.response);
+        await this.saveOne(tx, a, x.item, x.response as AnyQuestionResponse | null);
       }
-      if (b.events && settings.antiCheat.recordEvents) {
-        const add = Object.entries(b.events).filter(([, n]) => typeof n === 'number' && n > 0);
-        if (add.length) {
-          const flags = { ...a.flags };
-          for (const [k, n] of add) flags[k] = Math.min(1e9, (flags[k] ?? 0) + (n as number));
-          await tx.execute(sql`update lrn_attempts set flags = ${JSON.stringify(flags)}::jsonb where id = ${attemptId}`);
-        }
-      }
+      await this.noteFlags(tx, a, settings, b.events);
     });
     return { savedAt: new Date().toISOString() };
   }
@@ -431,8 +441,9 @@ export class LearningAttemptsService {
       const locked = await one<{ status: string; cursor: number }>(tx, sql`select status, cursor from lrn_attempts where id = ${attemptId} for update`);
       if (locked?.status !== 'in_progress') throw learnError('learn_attempt_closed');
       if (b.item !== locked.cursor + 1 || locked.cursor >= a.layout.length) throw validation('item', 'item_not_current');
-      await this.saveOne(tx, a, b.item, b.response);
+      await this.saveOne(tx, a, b.item, b.response as AnyQuestionResponse | null);
       await tx.execute(sql`update lrn_attempts set cursor = cursor + 1 where id = ${attemptId}`);
+      await this.noteFlags(tx, a, settings, undefined);
     });
     return this.get(studentId, attemptId);
   }
@@ -496,20 +507,26 @@ export class LearningAttemptsService {
     const scored = a.score !== null ? { score: a.score, maxScore: a.maxScore ?? 0 } : {};
     const full = mode === 'full_after_close' && (await this.fullReviewOpen(conn, a.quizId));
     if (mode === 'score' || (mode === 'full_after_close' && !full)) return { ...base, ...scored };
-    const versions = await layoutVersions(conn, a.layout.map((l) => l.qv));
-    const answers = new Map((await rows<{ itemNo: number; response: QuestionResponse | null; correct: boolean | null }>(conn, sql`
-      select item_no as "itemNo", response, correct from lrn_attempt_answers where attempt_id = ${a.id}`)).map((x) => [x.itemNo, x]));
+    const answers = new Map((await rows<{ itemNo: number; qvId: number; response: AnyQuestionResponse | null; correct: boolean | null; manualScore: number | null; feedback: string | null }>(conn, sql`
+      select item_no as "itemNo", qv_id as "qvId", response, correct, manual_score as "manualScore", feedback from lrn_attempt_answers where attempt_id = ${a.id}`)).map((x) => [x.itemNo, x]));
+    const versions = await layoutVersions(conn, [...a.layout.map((l) => l.qv), ...[...answers.values()].map((x) => x.qvId)]);
+    const keyDocs: (LrnDoc | null)[] = [];
     const items: AttemptReview['items'] = a.layout.map((l, i) => {
       const v = versions.get(l.qv)!;
       const ans = answers.get(i + 1);
+      // the key the item was scored against (a regrade moves qv_id to the new version)
+      const k = versions.get(ans?.qvId ?? l.qv) ?? v;
+      if (full && 'manual' in k.answer) keyDocs.push(k.answer.guide);
       return {
-        itemNo: i + 1, type: v.type, stem: v.stem, choices: l.perm.map((id, k) => ({ id: `c${k + 1}`, doc: v.choicesFull.find((c) => c.id === id)!.doc })),
-        response: toShown(l.perm, ans?.response ?? null), correct: ans?.correct ?? null,
-        ...(full ? { answer: answerShown(l.perm, v.answer), ...(settings.showExplanations ? { explanation: v.explanation ?? null } : {}) } : {}),
+        itemNo: i + 1, type: v.type, stem: v.stem, ...placedDocs(l, v),
+        response: toShown(l, ans?.response ?? null), correct: ans?.correct ?? null,
+        ...(ans?.manualScore !== null && ans?.manualScore !== undefined ? { manualScore: ans.manualScore } : {}),
+        ...(ans?.feedback ? { feedback: ans.feedback } : {}),
+        ...(full ? { answer: answerShown(l, k.answer), ...(settings.showExplanations ? { explanation: k.explanation ?? null } : {}) } : {}),
       };
     });
-    const docs = items.flatMap((it) => [it.stem, ...it.choices.map((c) => c.doc), ...(full && settings.showExplanations ? [it.explanation ?? null] : [])]);
-    return { ...base, ...scored, items, docMedia: await docMediaFor(conn, docs) };
+    const docs = items.flatMap((it) => [it.stem, ...it.choices.map((c) => c.doc), ...(it.prompts ?? []).map((p) => p.doc), ...(full && settings.showExplanations ? [it.explanation ?? null] : [])]);
+    return { ...base, ...scored, items, docMedia: await docMediaFor(conn, [...docs, ...keyDocs]) };
   }
 
   /* ================================================================ the staff */
@@ -522,16 +539,12 @@ export class LearningAttemptsService {
     return q;
   }
 
-  private signals(flags: Record<string, number>): Record<string, number> {
-    return Object.fromEntries(Object.entries(flags ?? {}).filter(([k, v]) => !NON_SIGNAL_FLAGS.has(k) && typeof v === 'number' && v > 0));
-  }
-
   private rowOf(a: AttemptRow & { code: string; name: string }): LrnAttemptRow {
     return {
       id: a.id, student: { id: a.studentId, code: a.code, name: a.name }, attemptNo: a.attemptNo, status: a.status, score: a.score, maxScore: a.maxScore,
       needsGrading: a.needsGrading, startedAt: iso(a.startedAt)!, submittedAt: iso(a.submittedAt),
       durationSec: a.submittedAt ? Math.max(0, Math.round((new Date(a.submittedAt).getTime() - new Date(a.startedAt).getTime()) / 1000)) : null,
-      flags: this.signals(a.flags),
+      flags: signalFlags(a.flags) as Record<string, number>,
     };
   }
 
@@ -539,41 +552,50 @@ export class LearningAttemptsService {
    * GET LEARNING_PATHS.quizAttempts(id) ?status&flagged (expired attempts are finalized first) — an author's or a
    * grader's (quizReaderScope, p9-int); the detail and the grading stay quiz:grade.
    */
-  async list(quizId: number, q: AttemptListQuery): Promise<LrnAttemptRow[]> {
+  async list(quizId: number, q: Pick<AttemptListQuery, 'status' | 'flagged'> & { needsGrading?: boolean }): Promise<LrnAttemptRow[]> {
     const s = quizReaderScope();
     const conn = tdb();
     await this.gradedQuiz(conn, quizId, s);
     await this.finalizeExpired(conn, { quizId });
     const list = await rows<AttemptRow & { code: string; name: string }>(conn, sql`
       select ${ATTEMPT_COLS}, s.code, s.name_ar as name from lrn_attempts a join students s on s.id = a.student_id
-      where a.quiz_id = ${quizId} ${q.status ? sql`and a.status = ${q.status}` : sql``}
+      where a.quiz_id = ${quizId} ${q.status ? sql`and a.status = ${q.status}` : sql``} ${q.needsGrading ? sql`and a.needs_grading` : sql``}
       order by s.name_ar, a.attempt_no`);
     return list.map((a) => this.rowOf(a)).filter((r) => !q.flagged || Object.keys(r.flags).length > 0);
   }
 
-  /** GET LEARNING_PATHS.attempt(id) — the staff's full view (the key included). */
+  /** GET LEARNING_PATHS.attempt(id) — the staff's full view (the key included; stored ids, in the attempt's order). */
   async detail(attemptId: number, conn: TenantConn = tdb()): Promise<LrnAttemptDetailDto> {
     const a = await one<AttemptRow & { code: string; name: string }>(conn, sql`
       select ${ATTEMPT_COLS}, s.code, s.name_ar as name from lrn_attempts a join students s on s.id = a.student_id where a.id = ${attemptId}`);
     if (!a) throw learnError('learn_item_not_found');
     await this.gradedQuiz(conn, a.quizId);
-    const versions = await layoutVersions(conn, a.layout.map((l) => l.qv));
-    const answers = new Map((await rows<{ itemNo: number; response: QuestionResponse | null; correct: boolean | null; score: number | null; manualScore: number | null; feedback: string | null }>(conn, sql`
-      select item_no as "itemNo", response, correct, score, manual_score as "manualScore", feedback from lrn_attempt_answers where attempt_id = ${attemptId}`)).map((x) => [x.itemNo, x]));
+    const answers = new Map((await rows<{ itemNo: number; qvId: number; response: AnyQuestionResponse | null; correct: boolean | null; score: number | null; manualScore: number | null; feedback: string | null; gradedBy: string | null; gradedAt: Date | null }>(conn, sql`
+      select x.item_no as "itemNo", x.qv_id as "qvId", x.response, x.correct, x.score, x.manual_score as "manualScore", x.feedback, u.name as "gradedBy", x.graded_at as "gradedAt"
+      from lrn_attempt_answers x left join users u on u.id = x.graded_by where x.attempt_id = ${attemptId}`)).map((x) => [x.itemNo, x]));
+    const versions = await layoutVersions(conn, [...a.layout.map((l) => l.qv), ...[...answers.values()].map((x) => x.qvId)]);
     return {
       ...this.rowOf(a), quizId: a.quizId,
       items: a.layout.map((l, i) => {
         const v = versions.get(l.qv)!;
         const x = answers.get(i + 1);
+        const k = versions.get(x?.qvId ?? l.qv) ?? v;
         return {
-          itemNo: i + 1, qv: l.qv, type: v.type, stem: v.stem, choices: l.perm.map((id) => v.choicesFull.find((c) => c.id === id)!), answer: v.answer,
-          response: x?.response ?? null, correct: x?.correct ?? null, score: x?.score ?? 0, points: l.points, manualScore: x?.manualScore ?? null, feedback: x?.feedback ?? null,
+          itemNo: i + 1, qv: l.qv, type: v.type, stem: v.stem, choices: l.perm.map((id) => v.choicesFull.find((c) => c.id === id)!),
+          ...(v.type === 'matching' ? { prompts: (l.promptPerm ?? []).map((id) => v.promptsFull?.find((p) => p.id === id) ?? { id, doc: v.stem }) } : {}),
+          answer: k.answer, response: x?.response ?? null, correct: x?.correct ?? null, score: x?.score ?? 0, points: l.points,
+          manualScore: x?.manualScore ?? null, feedback: x?.feedback ?? null, gradedBy: x?.gradedBy ?? null, gradedAt: iso(x?.gradedAt ?? null),
         };
       }),
     };
   }
 
-  /** POST LEARNING_PATHS.attemptAction(id, 'grade') — manual scores (≤ the item's points); the exams follow. */
+  /**
+   * POST LEARNING_PATHS.attemptAction(id, 'grade') — per-item manual scores (0 … the item's points: else 422
+   * learn_grade_invalid {itemNo, points}; null clears one), the grader's feedback, who and when; the attempt's score is
+   * Σ (manual ?? automatic); `graded` once no answered essay waits (until then `needs_grading`, the score provisional and
+   * out of «الاختبارات»); audited; the exams follow.
+   */
   async grade(attemptId: number, b: AttemptGradeBody): Promise<LrnAttemptDetailDto> {
     const who = actor();
     await runInTx(async (tx) => {
@@ -584,16 +606,25 @@ export class LearningAttemptsService {
       for (const it of b.items) {
         const l = a.layout[it.itemNo - 1];
         if (!l) throw validation('items', 'item');
-        if (it.manualScore !== null && it.manualScore > l.points) throw validation('items', 'over_points');
+        if (it.manualScore !== null && (it.manualScore > l.points || it.manualScore < 0)) throw learnError('learn_grade_invalid', { itemNo: it.itemNo, points: l.points });
         await tx.execute(sql`
-          insert into lrn_attempt_answers (attempt_id, item_no, qv_id, manual_score, feedback) values (${attemptId}, ${it.itemNo}, ${l.qv}, ${it.manualScore}, ${it.feedback ?? null})
-          on conflict (attempt_id, item_no) do update set manual_score = excluded.manual_score, feedback = coalesce(excluded.feedback, lrn_attempt_answers.feedback)`);
+          insert into lrn_attempt_answers (attempt_id, item_no, qv_id, manual_score, feedback, graded_by, graded_at)
+          values (${attemptId}, ${it.itemNo}, ${l.qv}, ${it.manualScore}, ${it.feedback ?? null}, ${it.manualScore === null ? null : who.userId}, ${it.manualScore === null ? null : sql`now()`})
+          on conflict (attempt_id, item_no) do update set manual_score = excluded.manual_score, feedback = coalesce(excluded.feedback, lrn_attempt_answers.feedback),
+            graded_by = excluded.graded_by, graded_at = excluded.graded_at`);
       }
-      const total = await one<{ t: number }>(tx, sql`select coalesce(sum(coalesce(manual_score, score, 0)), 0) as t from lrn_attempt_answers where attempt_id = ${attemptId}`);
+      const t = await one<{ t: number; pending: number }>(tx, sql`
+        select coalesce(sum(coalesce(x.manual_score, x.score, 0)), 0) as t,
+          count(*) filter (where q.type = any(${pgArray([...MANUAL])}::text[]) and x.response is not null and x.manual_score is null)::int as pending
+        from lrn_attempt_answers x left join lrn_question_versions v on v.id = x.qv_id left join lrn_questions q on q.id = v.question_id
+        where x.attempt_id = ${attemptId}`);
+      const pendingLeft = (t?.pending ?? 0) > 0;
+      const score = round2(Number(t?.t ?? 0));
+      const status = pendingLeft ? a.status : 'graded';
       await tx.execute(sql`
-        update lrn_attempts set score = ${round2(Number(total?.t ?? 0))}, status = 'graded', needs_grading = false, graded_by = ${who.userId}, graded_at = now()
+        update lrn_attempts set score = ${score}, status = ${status}, needs_grading = ${pendingLeft}, graded_by = ${who.userId}, graded_at = now()
         where id = ${attemptId}`);
-      await audit(tx, { userId: who.userId, model: 'lrn-attempt', recordId: attemptId, action: 'update', ip: who.ip, changes: { score: [a.score, round2(Number(total?.t ?? 0))], status: [a.status, 'graded'] } });
+      await audit(tx, { userId: who.userId, model: 'lrn-attempt', recordId: attemptId, action: 'update', ip: who.ip, changes: { score: [a.score, score], status: [a.status, status], items: b.items.map((x) => x.itemNo) } });
       await syncQuizResults(tx, a.quizId, who, [a.studentId]);
     });
     return this.detail(attemptId);

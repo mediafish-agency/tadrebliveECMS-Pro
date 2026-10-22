@@ -101,6 +101,8 @@ export class LrnEditor extends LrnEditorBridge {
   readonly toolbar = input<'full' | 'compact'>('full');
   readonly readonly = input(false);
   readonly testId = input<string | null>(null);
+  /** P3 (L-T): a cloze question's stem — the toolbar's «فراغ» inserts a blank (b1 … b20, the lowest free id) */
+  readonly blanks = input(false);
 
   protected readonly TID = LRN_TID;
   private readonly injector = inject(Injector);
@@ -170,8 +172,10 @@ export class LrnEditor extends LrnEditorBridge {
     { key: 'chem', icon: '@tui.flask-conical', label: 'chem', run: () => void this.insertFormula('chem') },
     { key: 'image', icon: '@tui.image-plus', label: 'image', run: () => void this.insertImage(null, null) },
   ];
+  private readonly blankTools: ToolButton[] = [{ key: 'blank', icon: '@tui.rectangle-ellipsis', label: 'blank', run: () => this.insertBlank() }];
   protected readonly groups = computed<ToolButton[][]>(() => {
-    if (this.toolbar() === 'compact') return [this.inlineTools, this.formulaTools];
+    const extra = this.blanks() ? [this.blankTools] : [];
+    if (this.toolbar() === 'compact') return [this.inlineTools, this.formulaTools, ...extra];
     return [
       [...this.inlineTools, { key: 'link', icon: '@tui.link', label: 'link', active: this.is('link'), run: () => void this.editLink() }],
       [
@@ -191,6 +195,7 @@ export class LrnEditor extends LrnEditorBridge {
         { key: 'dir', icon: this.dirIcon(), label: `dir.${this.dir()}`, run: () => this.cycleDir() },
       ],
       this.formulaTools,
+      ...extra,
       [
         { key: 'undo', icon: '@tui.undo-2', label: 'undo', run: () => this.chain().undo().run(), flip: true },
         { key: 'redo', icon: '@tui.redo-2', label: 'redo', run: () => this.chain().redo().run(), flip: true },
@@ -280,6 +285,16 @@ export class LrnEditor extends LrnEditorBridge {
   }
 
   /* ------------------------------------------------------------------ formulas */
+
+  /** A cloze's blank at the cursor: the lowest free id of b1 … b20 (none past twenty). */
+  private insertBlank(): void {
+    const used = new Set<string>();
+    this.editor.state.doc.descendants((n) => {
+      if (n.type.name === 'blank') used.add(String(n.attrs['id']));
+    });
+    const id = Array.from({ length: 20 }, (_, i) => `b${i + 1}`).find((b) => !used.has(b));
+    if (id) this.chain().insertContent({ type: 'blank', attrs: { id } }).run();
+  }
 
   private async insertFormula(kind: 'math' | 'chem'): Promise<void> {
     const { from, to, empty } = this.editor.state.selection;
