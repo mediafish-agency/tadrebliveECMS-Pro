@@ -15,10 +15,26 @@
 # `t<id>/lrn/<aa>/<sha256>-<w>.<ext>` (a width only: no og, logo or video there), so a missing one falls through to the
 # media CDN too. Nothing else of learning is ever a file here: the learning bucket's PDFs and sources are private (a
 # presigned link from the API only), and no other type than the four above is ever served from this directory.
+# Phase 9b «التعلّم» L-D (docs/PHASE9-LMS-PLAN.md §7.7, §11.2): the SVGs the API renders itself — a diagram version's
+# shapes, a molecule's structure (learning/diagrams/svg-media.ts: an escaping template / a whitelist re-serializer, never
+# bytes from a request) — at `t<id>/lrn/<aa>/<sha256>.svg`, under that path ONLY (an `.svg` anywhere else stays the 404),
+# as image/svg+xml with the same sandbox CSP and nosniff: shown as `<img>` by the renderers (where it runs nothing), and
+# opened directly it is a sandboxed document without scripts, styles or any other request. A missing one falls through
+# to the media CDN like the images.
 (files) {
 	handle_path /files/* {
 		root * {args[0]}
 		header Content-Security-Policy "default-src 'none'; sandbox"
+		@lrnSvg {
+			path_regexp lrnSvg ^/t[1-9][0-9]{0,9}/lrn/[0-9a-f]{2}/[0-9a-f]{64}\.svg$
+			file
+		}
+		handle @lrnSvg {
+			header Content-Type "image/svg+xml"
+			header X-Content-Type-Options "nosniff"
+			header Cache-Control "public, max-age=31536000, immutable"
+			file_server
+		}
 		@media {
 			path_regexp media ^/[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*\.(webp|jpe?g|png|mp4)$
 			file
@@ -27,7 +43,7 @@
 			header Cache-Control "public, max-age=31536000, immutable"
 			file_server
 		}
-		@mediaMiss path_regexp mediaMiss ^/((p|t[1-9][0-9]{0,9})/[0-9a-f]{2}/[0-9a-f]{64}-([1-9][0-9]{0,4}|og|logo)\.(webp|jpg|png|mp4)|t[1-9][0-9]{0,9}/lrn/[0-9a-f]{2}/[0-9a-f]{64}-[1-9][0-9]{0,4}\.(webp|jpg|png))$
+		@mediaMiss path_regexp mediaMiss ^/((p|t[1-9][0-9]{0,9})/[0-9a-f]{2}/[0-9a-f]{64}-([1-9][0-9]{0,4}|og|logo)\.(webp|jpg|png|mp4)|t[1-9][0-9]{0,9}/lrn/[0-9a-f]{2}/[0-9a-f]{64}(-[1-9][0-9]{0,4}\.(webp|jpg|png)|\.svg))$
 		handle @mediaMiss {
 			import files_miss
 		}
