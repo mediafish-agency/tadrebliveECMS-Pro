@@ -47,6 +47,8 @@ export class FakeApi {
   /** the answer to the probe (default: the job's plan, ceil(duration / 60 s) key groups) */
   onProbe: (p: z.infer<typeof WorkerProbeSchema>, job: ClaimedJob) => Answer | null = () => null;
   onKeys: () => void = () => undefined;
+  /** the answer to PUT keys instead of storing them (e.g. 503 learn_key_store) */
+  onKeysAnswer: () => Answer | null = () => null;
   onPut: (path: string) => void = () => undefined;
   onRendition: (r: RenditionBody) => void = () => undefined;
   /** the source URL's origin (another host: the SSRF check) */
@@ -86,6 +88,7 @@ export class FakeApi {
     this.onHeartbeat = () => null;
     this.onProbe = () => null;
     this.onKeys = () => undefined;
+    this.onKeysAnswer = () => null;
     this.onPut = () => undefined;
     this.onRendition = () => undefined;
   }
@@ -169,6 +172,8 @@ export class FakeApi {
       case 'keys': {
         const k = this.check(WorkerKeysSchema, body, 'keys');
         if (!k) return this.send(res, { status: 400 });
+        const instead = this.onKeysAnswer();
+        if (instead) return this.send(res, instead);
         if (this.keys && JSON.stringify(this.keys) !== JSON.stringify(k.groups)) return this.send(res, { status: 409, body: { code: 'worker_keys_conflict' } });
         this.keys = k.groups;
         this.keysAt ??= Date.now();

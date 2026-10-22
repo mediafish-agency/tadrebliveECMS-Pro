@@ -426,9 +426,10 @@ export class JobRun {
         durationMs: p.durationMs, width: p.width, height: p.height, fps: p.fps, rotation: p.rotation, vCodec: p.vCodec, aCodec: p.aCodec, hasAudio: p.hasAudio,
       });
     } catch (e) {
-      const reject = e instanceof ApiRefused ? (e.body as { reject?: ProbeReject } | null)?.reject : undefined;
-      if (reject) throw fail(reject, false, `refused by the API (${reject})`);
-      if (e instanceof ApiRefused) throw fail('encode', true, `probe refused (${e.status})`);
+      // 422 worker_probe_rejected {details.reject}: the API has already failed the job and the media — only clean up
+      const reject = e instanceof ApiRefused ? (e.body as { details?: { reject?: ProbeReject } } | null)?.details?.reject : undefined;
+      if (reject) throw new JobAbort(null, `the API rejected the source (${reject})`);
+      if (e instanceof ApiRefused) throw fail('encode', true, `probe refused (${e.status}${e.code ? ` ${e.code}` : ''})`);
       throw e;
     }
     if (!a || 'reject' in a) throw fail(a?.reject ?? 'unsupported', false, `refused by the API (${a?.reject ?? 'no answer'})`);

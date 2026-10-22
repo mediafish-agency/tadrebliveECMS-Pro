@@ -81,6 +81,8 @@ export class Api {
     if (res.status === 409 && code === 'lease_lost') throw new LeaseLost();
     if (res.status === 426) throw new ProtocolMismatch();
     if (res.status === 401) throw new Unauthorized();
+    // 503 learn_key_store: the API has no KEK — an answer, not an outage (the job fails key_store, retryable)
+    if (res.status === 503 && code === 'learn_key_store') throw new ApiRefused(res.status, code, parsed);
     if (res.status === 429 || res.status >= 500 || (res.status === 404 && !code)) throw new ApiDown(`HTTP ${res.status}`);
     throw new ApiRefused(res.status, code, parsed);
   }

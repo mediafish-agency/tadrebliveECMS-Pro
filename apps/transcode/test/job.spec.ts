@@ -273,13 +273,26 @@ describe.skipIf(!FFMPEG || !FFPROBE)('a job against the fake API, with the real 
   });
 
   it('refusals: the API\'s probe reject (permanent), not a video, a source host the worker refuses, a corrupt download', async () => {
-    // the API refuses the probe: the reject is the failure, not retryable
+    // the API rejects the probe (it has failed the job and the media already): cleaned up, nothing reported
     let job = api.enqueue({ id: ++jobId });
-    api.onProbe = () => ({ status: 422, body: { code: 'learn_probe_reject', reject: 'too_long' } });
+    api.onProbe = () => ({ status: 422, body: { code: 'worker_probe_rejected', details: { reject: 'too_long' } } });
+    let w = worker();
+    await drive(w, () => w.outcomes.length > 0);
+    expect(w.outcomes).toEqual([{ id: job.id, outcome: 'dropped' }]);
+    expect(api.fails).toEqual([]);
+    expect(readdirSync(work)).toEqual([]);
+
+    // 503 learn_key_store (the API has no KEK): an answer, not an outage — failed key_store, retryable
+    api.reset();
+    api.src = source;
+    job = api.enqueue({ id: ++jobId, ladderPlan: ['360p'] });
+    api.onKeysAnswer = () => ({ status: 503, body: { code: 'learn_key_store' } });
     await drive(worker(), () => api.fails.length > 0);
-    expect(api.fails).toEqual([{ leaseToken: job.leaseToken, code: 'too_long', retryable: false, detail: expect.any(String) }]);
+    expect(api.fails).toEqual([{ leaseToken: job.leaseToken, code: 'key_store', retryable: true, detail: expect.any(String) }]);
+    expect(api.puts).toEqual([]);
 
     // not a video: ffprobe refuses it
+    w = worker();
     api.reset();
     api.src = Buffer.from('this is not a video at all, only text'.repeat(100));
     job = api.enqueue({ id: ++jobId });

@@ -20,7 +20,9 @@ const calm = (over: Partial<Readings> = {}): Readings => ({
 });
 const healthy: ApiHealth = { p95Ms: 40, rssBytes: 200 * MiB, memMaxBytes: 650 * MiB, psiMemSome10: 0 };
 
-function ctx(over: Partial<GuardContext> & { r?: Partial<Readings> } = {}): GuardContext {
+type Over = Omit<Partial<GuardContext>, 'r'> & { r?: Partial<Readings> };
+
+function ctx(over: Over = {}): GuardContext {
   const { r, ...rest } = over;
   return {
     now: T0, r: calm(r), cfg: { paused: false, offPeak: ALL_DAY, dayDuty: 0.5, minFreeDiskBytes: 8 * GiB }, api: healthy, apiDown: false, job: true, ...rest,
@@ -28,7 +30,7 @@ function ctx(over: Partial<GuardContext> & { r?: Partial<Readings> } = {}): Guar
 }
 
 /** Feeds a sequence of (ms offset, context overrides), returning each decision. */
-function run(steps: [number, Partial<GuardContext> & { r?: Partial<Readings> }][], dayDutyMax = 0.5) {
+function run(steps: [number, Over][], dayDutyMax = 0.5) {
   let s: GuardState = initialGuardState();
   return steps.map(([dt, o]) => {
     const c = ctx({ ...o, now: T0 + dt });
@@ -208,7 +210,7 @@ describe('deploy / backup / console / drain', () => {
 
 describe('the off-peak window (23:00–08:00 Africa/Cairo) and the day duty cycle', () => {
   const W = { from: '23:00', to: '08:00', tz: 'Africa/Cairo' };
-  const at = (iso: string, o: Partial<GuardContext> = {}, dayDutyMax = 0.5) => {
+  const at = (iso: string, o: Over = {}, dayDutyMax = 0.5) => {
     const now = Date.parse(iso);
     const c = ctx({ cfg: { paused: false, offPeak: W, dayDuty: 0.5, minFreeDiskBytes: 8 * GiB }, ...o, now });
     return evaluateGuards(initialGuardState(), c, TH, dayDutyMax).decision;

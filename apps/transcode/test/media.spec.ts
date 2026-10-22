@@ -122,7 +122,10 @@ describe('the probe\'s verdicts', () => {
     expect(parseProbe(ff([a]))).toMatchObject({ ok: false, reject: 'no_video' });
     expect(parseProbe(ff([v({ codec_name: 'mjpeg', disposition: { attached_pic: 1 } }), a]))).toMatchObject({ ok: false, reject: 'no_video' });
     expect(parseProbe(ff([v({ codec_name: 'cinepak' })]))).toMatchObject({ ok: false, reject: 'unsupported' });
-    expect(parseProbe(ff([v({ width: 160, height: 90 })]))).toMatchObject({ ok: false, reject: 'too_small' });
+    // the API's rule: h264, hevc, vp9, av1 only; a side under 144
+    expect(parseProbe(ff([v({ codec_name: 'mpeg4' })]))).toMatchObject({ ok: false, reject: 'unsupported' });
+    expect(parseProbe(ff([v({ width: 256, height: 143 })]))).toMatchObject({ ok: false, reject: 'too_small' });
+    expect(parseProbe(ff([v({ width: 256, height: 144 })])).ok).toBe(true);
     expect(parseProbe(ff([v()], { format_name: 'mov,mp4', duration: 'N/A' }))).toMatchObject({ ok: false, reject: 'unsupported' });
     expect(parseProbe('not json')).toMatchObject({ ok: false, reject: 'unsupported' });
   });

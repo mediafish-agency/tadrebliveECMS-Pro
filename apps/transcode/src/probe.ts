@@ -10,8 +10,10 @@ export const probeArgs = (src: string): string[] => [
   '-v', 'error', '-protocol_whitelist', 'file', '-format_whitelist', FORMAT_WHITELIST, '-show_streams', '-show_format', '-of', 'json', src,
 ];
 
-/** Video and audio codecs the worker encodes from (what phones, cameras and screen recorders write). */
-export const VIDEO_CODECS = ['h264', 'hevc', 'vp8', 'vp9', 'av1', 'mpeg4', 'mjpeg', 'prores'] as const;
+/** Video codecs the worker encodes from = the API's probe rule (worker.service.ts): what phones, cameras and screen recorders write. */
+export const VIDEO_CODECS = ['h264', 'hevc', 'vp9', 'av1'] as const;
+/** The smallest side the API accepts (smaller: too_small). */
+export const MIN_SIDE = 144;
 export const AUDIO_CODECS = ['aac', 'mp3', 'opus', 'vorbis', 'ac3', 'eac3', 'alac', 'flac', 'pcm_s16le', 'pcm_s16be', 'pcm_s24le', 'pcm_f32le', 'amr_nb', 'amr_wb'] as const;
 
 export interface ProbeResult {
@@ -93,7 +95,7 @@ export function parseProbe(json: string): { ok: true; probe: ProbeResult } | { o
   const swap = rotation === 90 || rotation === 270;
   const displayW = swap ? v.height : w;
   const displayH = swap ? w : v.height;
-  if (Math.min(displayW, displayH) < 120) return { ok: false, reject: 'too_small', detail: `${displayW}x${displayH}` };
+  if (Math.min(displayW, displayH) < MIN_SIDE) return { ok: false, reject: 'too_small', detail: `${displayW}x${displayH}` };
   return {
     ok: true,
     probe: {
