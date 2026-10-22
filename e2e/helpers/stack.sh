@@ -22,6 +22,9 @@
 #                          existing suites on `ng serve`, e.g. E2E_LINK_PORT=4300)
 #   E2E_WA_GRAPH_URL       the API's WA_GRAPH_URL (Phase 5: the fake Meta Graph, apps/api/test/fakes/fake-meta-graph.ts,
 #                          for the WhatsApp suites' part B); the API only — ecms-site runs in production mode (https only)
+#   E2E_FCM_URL            the API's FCM_API_BASE (Phase 8 P8-A3: the fake FCM, apps/api/test/fakes/fake-fcm.ts, for
+#                          e2e/mobile-api.spec.ts's push test); the API only — ecms-site gets neither FCM_API_BASE nor
+#                          GOOGLE_TOKEN_URL (its production env refuses an http URL there)
 #   E2E_CONSOLE_HOST       the console's own host (Phase 7, docs/PHASE7-PLAN.md §A: the API's CONSOLE_HOST; default
 #                          admin.ecms.localhost, the door's console block); `off` = no console host: the API as before Phase 7
 #                          and the door in platform_site (the console under /admin) — run the suites with the same value
@@ -125,9 +128,9 @@ case "$CMD" in
       OTP_DELIVERY=log ODOO_API_URL="http://127.0.0.1:$ODOO_PORT/ecms/api/v1" ODOO_ENV=test ECMS_INSTANCE_ID=e2e \
       CONSOLE_HOST="$CONSOLE" CONSOLE_ALSO_ON_PLATFORM="$ALSO" \
       ${GA4_MP_URL:+GA4_MP_URL=$GA4_MP_URL} ${TIKTOK_EVENTS_URL:+TIKTOK_EVENTS_URL=$TIKTOK_EVENTS_URL} ${WA_GRAPH_URL:+WA_GRAPH_URL=$WA_GRAPH_URL} \
-      ${E2E_WA_GRAPH_URL:+WA_GRAPH_URL=$E2E_WA_GRAPH_URL} node --env-file=.env dist/main.js
+      ${E2E_WA_GRAPH_URL:+WA_GRAPH_URL=$E2E_WA_GRAPH_URL} ${E2E_FCM_URL:+FCM_API_BASE=$E2E_FCM_URL} node --env-file=.env dist/main.js
     # ecms-site never gets the API's fake vendor URLs (its production env refuses plain http there)
-    start site "$SITE_PORT" "$ROOT/apps/api" env -u GA4_MP_URL -u TIKTOK_EVENTS_URL -u WA_GRAPH_URL NODE_ENV=production PLATFORM_DB="$DB" SITE_PORT="$SITE_PORT" SITE_DATABASE_URL="$SITE_DB_URL" FILES_DIR="$FILES" \
+    start site "$SITE_PORT" "$ROOT/apps/api" env -u GA4_MP_URL -u TIKTOK_EVENTS_URL -u WA_GRAPH_URL -u FCM_API_BASE -u GOOGLE_TOKEN_URL NODE_ENV=production PLATFORM_DB="$DB" SITE_PORT="$SITE_PORT" SITE_DATABASE_URL="$SITE_DB_URL" FILES_DIR="$FILES" \
       WEB_DIST_DIR="$ROOT/apps/web/dist/web/browser" OTP_DELIVERY=off LMS_API_URL=https://lms.invalid/lms/api/developer \
       CONSOLE_HOST="$CONSOLE" CONSOLE_ALSO_ON_PLATFORM="$ALSO" \
       node --env-file=.env dist/site/main.js
