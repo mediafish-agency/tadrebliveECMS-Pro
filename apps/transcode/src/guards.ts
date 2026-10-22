@@ -11,7 +11,7 @@
  * | api_down       | the API's calls fail (the job's heartbeat)               | the next call that answers                        |
  * | memory         | MemAvailable < 350 MB or memory PSI some avg10 > 10 %    | 120 s above 450 MB and below 5 %; 15 min → stop   |
  * | disk           | free < the floor (8 GiB) during a job                    | free ≥ floor + 1 GiB; 30 min → failed `disk`      |
- * | api            | the API's p95 > 300 ms, RSS > 85 % of its MemoryMax, or its memory PSI > 10 % | 120 s below 200 ms, 80 %, 5 % |
+ * | api            | the API's p95 > 300 ms (sustained: the lower of the last two GET config answers, a minute apart), RSS > 85 % of its MemoryMax, or its memory PSI > 10 % | 120 s below 200 ms, 80 %, 5 % |
  * | load           | load1 − the worker's own runnable threads > 1.5          | 120 s below 1.0                                   |
  * | cpu_pressure   | /proc/pressure/cpu some avg10 > 40 %                     | 120 s below 20 %                                  |
  * | off_peak_only  | outside the off-peak window with a day duty of 0         | the window opens                                  |

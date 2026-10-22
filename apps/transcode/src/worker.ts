@@ -37,6 +37,8 @@ export class Worker {
   readonly api: Api;
   private cfg: WorkerConfig | null = null;
   private cfgAt = 0;
+  /** the API's p95 of the last two config answers */
+  private p95s: number[] = [];
   private guard: GuardState = initialGuardState();
   decision: Decision | null = null;
   private last: Readings | null = null;
@@ -83,7 +85,10 @@ export class Worker {
 
   private apiHealth(now: number): ApiHealth | null {
     // numbers older than 5 minutes say nothing about the API now
-    return this.cfg && now - this.cfgAt < 5 * 60_000 ? this.cfg.api : null;
+    if (!this.cfg || now - this.cfgAt >= 5 * 60_000) return null;
+    // the p95 as SUSTAINED over two readings a minute apart (the lower of the last two): a single slow request — the
+    // worker's own POST rendition / complete on a quiet night, when it is most of the 60-s window — never pauses alone
+    return { ...this.cfg.api, p95Ms: Math.min(...this.p95s) };
   }
 
   /** Cleans the work directory (what a crash left), then loops until stop(). */
@@ -147,6 +152,8 @@ export class Worker {
     }
     if (full) this.nextFullAt = now + (this.d.fullEveryMs ?? 5000);
     this.last = r;
+    // the decision and the claim use the same config (one arriving meanwhile waits for the next tick)
+    const known = this.cfg;
     const cfg = this.effective();
     const { state, decision } = evaluateGuards(this.guard, {
       now, r, cfg, api: this.apiHealth(now), apiDown: this.job?.apiDown ?? false, job: !!this.job,
@@ -171,7 +178,7 @@ export class Worker {
       if (decision.abort) this.job.abort(new JobAbort({ code: decision.abort.code, retryable: true, detail: decision.abort.detail }, decision.abort.detail));
     }
     await this.state.write(this.snapshot());
-    if (!this.job && !this.stopping && this.cfg && decision.mayClaim && now >= this.nextClaimAt && now >= this.idleUntil) await this.claim(now, r);
+    if (!this.job && !this.stopping && known && decision.mayClaim && now >= this.nextClaimAt && now >= this.idleUntil) await this.claim(now, r);
   }
 
   private async refreshConfig(now: number): Promise<void> {
@@ -183,6 +190,7 @@ export class Worker {
         const first = !this.cfg;
         this.cfg = a.body;
         this.cfgAt = Date.now();
+        this.p95s = [...this.p95s, a.body.api.p95Ms].slice(-2);
         this.configFailures = 0;
         if (first) log('info', 'config received', { paused: a.body.paused, offPeak: `${a.body.offPeak.from}-${a.body.offPeak.to}`, dayDuty: a.body.dayDuty });
       } else log('warn', 'config answer malformed; the last good one stays');
