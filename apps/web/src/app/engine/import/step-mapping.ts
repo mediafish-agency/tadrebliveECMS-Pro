@@ -8,7 +8,7 @@ import { TuiButtonLoading, TuiChevron, TuiChip, TuiComboBox, TuiInputNumber, Tui
 import { TranslocoDirective } from '@jsverse/transloco';
 import { TID, type ImportColumn, type ImportOptions, type ImportUploadResponse } from '@ecms/shared';
 import { I18N_PIPES } from '../../core/i18n/pipes';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { ImportStore, type ImportField } from './import-store';
 
 /** sentinel option values (Taiga selects keep the dropdown open on falsy values) */

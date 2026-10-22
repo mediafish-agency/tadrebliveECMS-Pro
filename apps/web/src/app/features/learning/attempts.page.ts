@@ -6,7 +6,7 @@ import { TuiButton, TuiLabel, TuiLoader, TuiTextfield } from '@taiga-ui/core';
 import { TuiBadge, TuiButtonLoading, TuiSegmented, TuiTextarea } from '@taiga-ui/kit';
 import { ANSWER_LETTERS, LRN_TID, type AttemptStatus, type LrnAttemptDetailDto, type LrnAttemptRow, type QuestionResponse } from '@ecms/shared';
 import { Toast } from '../../core/feedback/toast.service';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { AppDatePipe } from '../../core/i18n/pipes';
 import { PageHeader } from '../../core/ui/page-header';
 import { LrnContent } from '../../shared/learning-content/lrn-content';

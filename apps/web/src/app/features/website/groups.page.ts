@@ -7,7 +7,7 @@ import { catchError, firstValueFrom, map, of } from 'rxjs';
 import { SEAT_BUCKET_LABELS, TID, type GroupPublicDto, type SeatBucket } from '@ecms/shared';
 import { ModelApi } from '../../core/api/model-api.service';
 import { Toast } from '../../core/feedback/toast.service';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { LabelPipe } from '../../core/i18n/pipes';
 import { EcmsDialogs } from '../../core/ui/dialogs';
 import { EmptyState } from '../../shared/ui/empty-state';

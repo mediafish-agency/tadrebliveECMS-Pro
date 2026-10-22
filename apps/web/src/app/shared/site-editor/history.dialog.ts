@@ -6,7 +6,7 @@ import { firstValueFrom, type Observable } from 'rxjs';
 import { TID, type CmsVersionDto } from '@ecms/shared';
 import { ConfirmService } from '../../core/feedback/confirm.dialog';
 import { Toast } from '../../core/feedback/toast.service';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { AppDatePipe, NumPipe } from '../../core/i18n/pipes';
 import { dialogContext } from '../../core/ui/dialogs';
 import { EmptyState } from '../ui/empty-state';

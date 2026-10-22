@@ -8,7 +8,7 @@ import { LRN_TID, type M2O } from '@ecms/shared';
 import { ModelApi } from '../../../core/api/model-api.service';
 import { AppContext } from '../../../core/context/app-context';
 import { Toast } from '../../../core/feedback/toast.service';
-import { I18nService } from '../../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { ConfirmService } from '../../../shared/ui/confirm-dialog';
 import { LearningApi } from '../learning-api';
 import { LEARNING_SCOPE } from '../learning.scope';

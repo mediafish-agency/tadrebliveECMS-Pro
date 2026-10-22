@@ -7,7 +7,7 @@ import { TuiButtonLoading } from '@taiga-ui/kit';
 import { map } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
 import { Toast } from '../../core/feedback/toast.service';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { dialogContext } from '../../core/ui/dialogs';
 import { SETTINGS_SCOPE } from './center/center-section.base';
 

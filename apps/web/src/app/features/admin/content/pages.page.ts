@@ -8,7 +8,7 @@ import { firstValueFrom } from 'rxjs';
 import { TID, type CmsPageListItem } from '@ecms/shared';
 import { AuthService } from '../../../core/auth/auth.service';
 import { Toast } from '../../../core/feedback/toast.service';
-import { I18nService } from '../../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { AppDatePipe } from '../../../core/i18n/pipes';
 import { PageHeader } from '../../../core/ui/page-header';
 import { EcmsDialogs } from '../../../core/ui/dialogs';

@@ -1,7 +1,7 @@
 import '@angular/compiler'; // JIT for the partially compiled Angular packages (no TestBed in these node tests)
 import { describe, expect, it } from 'vitest';
 import { MARK_RATINGS } from '@ecms/shared';
-import { RATING_TONE, initials, monthDate } from './portal-format';
+import { RATING_TONE, initials, monthDate } from '@ecms/client/portal/portal-format';
 import { localDigits } from './portal-phone-mask';
 import { codeDigits, secondsUntil } from './portal-otp-input';
 

@@ -3,7 +3,7 @@ import { TuiIcon } from '@taiga-ui/core';
 import { TuiChip } from '@taiga-ui/kit';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { whatsappNumber, type FieldDef, type M2O } from '@ecms/shared';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { AppDatePipe, MoneyPipe, NumPipe, PhonePipe } from '../../core/i18n/pipes';
 import { StatusBadge } from '../../shared/ui/status-badge';
 import { DisplayFormats, type TextFormat } from '../display/display-formats';

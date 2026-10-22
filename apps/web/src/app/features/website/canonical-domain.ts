@@ -9,7 +9,7 @@ import {
 } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
 import { Toast } from '../../core/feedback/toast.service';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 
 /* kept apart from the builder's WebsiteApi: «إعدادات المركز» loads only these two calls, not the editor's code */
 const errStatus = (e: unknown): number | null => (e as { status?: number } | null)?.status ?? null;

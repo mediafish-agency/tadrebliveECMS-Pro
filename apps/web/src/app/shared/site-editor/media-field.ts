@@ -3,7 +3,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiIcon } from '@taiga-ui/core';
 import type { CmsMediaKind, L, SiteMediaRef } from '@ecms/shared';
 import { AppContext } from '../../core/context/app-context';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { BilingualText } from './bilingual-text';
 import { ALT_MAX } from './media-edit.dialog';
 import { openMediaPicker } from './media-picker.dialog';

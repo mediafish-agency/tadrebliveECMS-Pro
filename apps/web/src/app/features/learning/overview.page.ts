@@ -5,7 +5,7 @@ import { TuiButton, TuiIcon, TuiLoader } from '@taiga-ui/core';
 import { TuiProgress } from '@taiga-ui/kit';
 import { LRN_TID, type LrnSettingsDto, type LrnUsageDto, type LrnUsageMeter } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { LearningApi } from './learning-api';
 import { learningAccess } from './learning-access';
 import { LEARNING_SCOPE } from './learning.scope';

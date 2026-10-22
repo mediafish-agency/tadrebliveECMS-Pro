@@ -6,7 +6,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiHint, TuiInput, TuiLabel, TuiLoader, TuiTextfield } from '@taiga-ui/core';
 import { TuiSwitch, TuiTabs, TuiTextarea } from '@taiga-ui/kit';
 import { LRN_DOC_LIMITS, LRN_TID, chemLatex, lrnKatexOptions, type LrnPaletteEntry } from '@ecms/shared';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { dialogContext } from '../../core/ui/dialogs';
 import { loadKatex, type KatexApi } from '../learning-content/katex-loader';
 import { LrnMathDirective } from '../learning-content/lrn-math.directive';

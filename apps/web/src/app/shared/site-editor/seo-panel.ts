@@ -5,7 +5,7 @@ import { TuiIcon } from '@taiga-ui/core';
 import { TuiSegmented, TuiSwitch } from '@taiga-ui/kit';
 import { CMS_LIMITS, SEO_LIMITS, TID, mediaHref, seoTitle, type L, type Lang, type SiteSeo } from '@ecms/shared';
 import { AppContext } from '../../core/context/app-context';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { BilingualText } from './bilingual-text';
 import { englishPath } from './links';
 import { MediaField } from './media-field';

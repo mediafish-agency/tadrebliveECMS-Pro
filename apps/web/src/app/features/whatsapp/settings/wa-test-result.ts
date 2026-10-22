@@ -3,7 +3,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiIcon } from '@taiga-ui/core';
 import { WA_TID, type WaQuality } from '@ecms/shared';
 import { AppDatePipe, NumPipe } from '../../../core/i18n/pipes';
-import { I18nService } from '../../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import type { WaTestView } from '../wa-settings.store';
 import { WA_TEST_CHECKS, firstFailedCheck, testFailureText, tierCount, tokenAppInfo, type WaTestCheck } from '../wa-settings.model';
 

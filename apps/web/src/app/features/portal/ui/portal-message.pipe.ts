@@ -1,6 +1,6 @@
 import { Pipe, inject, type PipeTransform } from '@angular/core';
-import { I18nService } from '../../../core/i18n/i18n.service';
-import type { PortalMessage } from '../portal-errors';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
+import type { PortalMessage } from '@ecms/client/portal/portal-errors';
 
 /** A PortalMessage (portal-errors.ts) as text in the reader's language: `{{ store.error() | portalMessage }}`. */
 @Pipe({ name: 'portalMessage', pure: false })

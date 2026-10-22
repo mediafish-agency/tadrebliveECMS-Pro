@@ -2,7 +2,7 @@ import { Injectable, computed, inject } from '@angular/core';
 import { NOTIF_LIMITS, type NavPin } from '@ecms/shared';
 import { AppContext } from '../context/app-context';
 import { Toast } from '../feedback/toast.service';
-import { I18nService } from '../i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { UserPrefs } from '../prefs/user-prefs.service';
 import { PLATFORM_MENU, TENANT_MENU, matchMenuItem, urlPath } from './menu';
 

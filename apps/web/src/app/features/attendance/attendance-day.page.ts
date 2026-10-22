@@ -10,9 +10,9 @@ import { Toast } from '../../core/feedback/toast.service';
 import { I18N_PIPES } from '../../core/i18n/pipes';
 import { dayToIso, isoToDay } from '../../core/ui/taiga.providers';
 import { EmptyState } from '../../shared/ui/empty-state';
-import { AttendanceApi } from './attendance-api';
+import { AttendanceApi } from '@ecms/client/attendance/attendance-api';
 import { SessionCardView } from './session-card';
-import { injectCairoClock, sessionPhase } from './session-phase';
+import { injectCairoClock, sessionPhase } from '@ecms/client/attendance/session-phase';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 

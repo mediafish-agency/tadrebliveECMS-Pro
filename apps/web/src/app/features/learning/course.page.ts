@@ -6,7 +6,7 @@ import { TuiButtonLoading, TuiTabs } from '@taiga-ui/kit';
 import { LRN_TID, type LrnCourseDto, type LrnPublishCheck } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
 import { Toast } from '../../core/feedback/toast.service';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { PageHeader } from '../../core/ui/page-header';
 import { LrnEditorMedia } from '../../shared/learning-editor/lrn-editor-media';
 import { ConfirmService } from '../../shared/ui/confirm-dialog';

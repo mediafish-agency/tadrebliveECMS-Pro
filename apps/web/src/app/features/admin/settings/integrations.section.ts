@@ -8,7 +8,7 @@ import { OTP_PREFER, normalizeEgMobile, type OdooPingResult, type OdooTestOtpRes
 import { Toast } from '../../../core/feedback/toast.service';
 import { egMobileValidator } from '../../../core/forms/eg-validators';
 import { I18N_PIPES } from '../../../core/i18n/pipes';
-import { I18nService } from '../../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { PhoneInput } from '../../../shared/ui/phone-input';
 import { SettingsSection } from '../../settings/center/settings-section';
 import { AdminApi, isMissingEndpoint } from '../admin-api';

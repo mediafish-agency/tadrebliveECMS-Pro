@@ -2,7 +2,7 @@ import { Injectable, effect, inject, untracked } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, map } from 'rxjs';
 import { TranslocoService, provideTranslocoScope } from '@jsverse/transloco';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { API, type CreateTenantRequest, type CreateTenantResponse, type ProvisionStatus, type TenantDomainInfo } from '@ecms/shared';
 
 export const PLATFORM_SCOPE = provideTranslocoScope('platform');

@@ -1,0 +1,22 @@
+/* @ecms/client (Phase 8, P8-C): a source package — each app compiles it with its own builder through tsconfig `paths`
+ * (`@ecms/client/*` → `packages/client/src/*`). This file only type-checks it on its own (specs included):
+ * `npx tsc -p packages/client/tsconfig.json`. The options are the web's (apps/web/tsconfig.json). */
+{
+  "compilerOptions": {
+    "noEmit": true,
+    "strict": true,
+    "noImplicitOverride": true,
+    "noPropertyAccessFromIndexSignature": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "experimentalDecorators": true,
+    "importHelpers": true,
+    "target": "ES2022",
+    "module": "preserve",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["node"]
+  },
+  "include": ["src/**/*.ts"]
+}

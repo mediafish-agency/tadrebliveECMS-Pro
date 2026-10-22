@@ -3,8 +3,8 @@ import { type TuiPortalContext } from '@taiga-ui/cdk';
 import { TuiLink, type TuiNotificationOptions, TuiNotificationService } from '@taiga-ui/core';
 import { PolymorpheusComponent, injectContext } from '@taiga-ui/polymorpheus';
 import type { ApiError, NotifSeverity, NotificationItem } from '@ecms/shared';
-import { I18nService } from '../i18n/i18n.service';
-import { NotificationText } from '../notifications/notification-text';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
+import { NotificationText } from '@ecms/client/notifications/notification-text';
 
 interface LiveToastData {
   body: string;

@@ -3,6 +3,8 @@
  * open (asked again when the tab comes back, since the browser drops it when hidden). A request that resolves after the
  * page is gone is released at once. Silently nothing where unsupported or refused (an insecure origin, a battery saver).
  */
+import type { WakeLockPort } from './wake-lock.port';
+
 export interface WakeLockLike {
   release(): Promise<void>;
   addEventListener?: (type: 'release', listener: () => void) => void;
@@ -12,7 +14,7 @@ export interface WakeLockApi {
   request(type: 'screen'): Promise<WakeLockLike>;
 }
 
-export class ScreenWakeLock {
+export class ScreenWakeLock implements WakeLockPort {
   private lock: WakeLockLike | null = null;
   private asking = false;
   private released = false;

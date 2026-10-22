@@ -3,7 +3,7 @@ import { Router, RouterLink } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { TuiIcon } from '@taiga-ui/core';
 import { LEARN_TID } from '@ecms/shared';
-import { initials } from '../ui/portal-format';
+import { initials } from '@ecms/client/portal/portal-format';
 import { LearnState } from './learn-state';
 import { LEARN_STYLES } from './learn-ui';
 

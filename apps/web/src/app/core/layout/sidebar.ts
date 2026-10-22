@@ -9,9 +9,9 @@ import { AppContext } from '../context/app-context';
 import { IS_DESKTOP_APP } from '../context/desktop-shell';
 import { AuthService } from '../auth/auth.service';
 import { Toast } from '../feedback/toast.service';
-import { I18nService } from '../i18n/i18n.service';
-import { ltrNumber } from '../i18n/ltr-number';
-import { NAV_BADGES } from '../notifications/nav-badges';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
+import { ltrNumber } from '@ecms/client/i18n/ltr-number';
+import { NAV_BADGES } from '@ecms/client/notifications/nav-badges';
 import { UserPrefs } from '../prefs/user-prefs.service';
 import { PlatformBadgesStore } from '../../features/admin/platform-badges';
 import {

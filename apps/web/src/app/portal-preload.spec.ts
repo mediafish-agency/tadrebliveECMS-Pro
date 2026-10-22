@@ -17,7 +17,7 @@ vi.mock('./features/portal/student/portal-student.page', () => ({}));
 vi.mock('./features/portal/devices/portal-devices.page', () => ({}));
 
 const { preloadPortal } = await import('./portal-preload');
-const { takeHeldLinkToken } = await import('./core/http/portal-link-early');
+const { takeHeldLinkToken } = await import('@ecms/client/portal/portal-link-early');
 
 const TOKEN = 'AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcde';
 const history = () => {
@@ -54,9 +54,9 @@ describe('the startup takes a login link\'s token out of the address bar first (
 
   it('the fragment parameter is the shared one; the early module imports nothing (the initial bundle stays lean)', async () => {
     const { PORTAL_LINK_FRAGMENT_PARAM } = await import('@ecms/shared');
-    const { LINK_FRAGMENT_PARAM } = await import('./core/http/portal-link-early');
+    const { LINK_FRAGMENT_PARAM } = await import('@ecms/client/portal/portal-link-early');
     expect(LINK_FRAGMENT_PARAM).toBe(PORTAL_LINK_FRAGMENT_PARAM);
-    const src = readFileSync(fileURLToPath(new URL('./core/http/portal-link-early.ts', import.meta.url)), 'utf8');
+    const src = readFileSync(fileURLToPath(new URL('../../../../packages/client/src/portal/portal-link-early.ts', import.meta.url)), 'utf8');
     expect(src).not.toMatch(/^import /m);
   });
 

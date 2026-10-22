@@ -24,8 +24,8 @@ export const APP_LINK_PATHS = ['/.well-known/apple-app-site-association', '/.wel
 
 /**
  * Phase 8 (§2.7): the SPA's `/app` («تطبيق ECMS Pro للمحمول», the store badges) and `/app/pair` (the kiosk pairing QR's
- * landing) on center hosts — the App Links paths. Never a site page (`/app*` is not in SITE_PATHS). NOT yet in
- * CENTER_SPA_ROOT_PATHS: P8-W adds `...APP_SPA_PATHS` there in the commit that adds the SPA route (host-guards.spec).
+ * landing) on center hosts — the App Links paths. Never a site page (`/app*` is not in SITE_PATHS). In
+ * CENTER_SPA_ROOT_PATHS since P8-W's SPA route (app.routes.ts `app`).
  */
 export const APP_SPA_PATHS = ['/app', '/app/*'] as const;
 
@@ -94,6 +94,7 @@ export function consoleMovedRedirect(url: string, consoleOrigin: string): string
 /** Center hosts: the SPA routes that keep working at the root (they never become site pages). */
 export const CENTER_SPA_ROOT_PATHS = [
   '/admin', '/admin/*', '/login', '/subscription', '/m/*', '/pos', '/kiosk', '/r/*', '/s/*', '/print/*', '/portal', '/portal/*', '/download', '/downloads',
+  ...APP_SPA_PATHS,
 ] as const;
 
 /**

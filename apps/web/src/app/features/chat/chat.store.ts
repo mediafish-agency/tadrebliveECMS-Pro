@@ -6,17 +6,17 @@ import type {
   ChatConversationDto, ChatEventKind, ChatFilter, ChatMessageDto, ChatPatchRequest, ChatStreamEvent, ChatTemplateOption, ChatUserRef, WaStatusEvent,
   WaTemplateKind,
 } from '@ecms/shared';
-import { isAccess402 } from '../../core/api/access-402';
+import { isAccess402 } from '@ecms/client/http/access-402';
 import { AuthService } from '../../core/auth/auth.service';
 import { AppContext } from '../../core/context/app-context';
 import { Toast } from '../../core/feedback/toast.service';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { NotificationsStore, type NotifConnection } from '../../core/notifications/notifications.store';
-import { ChatApi } from './chat-api';
+import { ChatApi } from '@ecms/client/chat/chat-api';
 import {
   appendPage, applyStatus, attachKind, chatAbilities, mergeMessages, newClientKey, removeConversation, replyWindow, searchParam, threadItems,
   upsertConversation, type AttachKind,
-} from './chat.model';
+} from '@ecms/client/chat/chat.model';
 
 /** A send shown before (or instead of) the API's answer: the optimistic bubble, «إعادة الإرسال» when it failed. */
 export interface LocalSend {

@@ -7,6 +7,10 @@
  *     changed) → `reauth`: the client refreshes, and the refresh decides — the device that changed its own password
  *     holds the new session and reconnects; a revoked device fails to refresh and signs out;
  *   - anything else (a settings change, another role's permissions) → nothing.
+ * Phase 8 (P8-A1): an «ECMS Pro» app stream (HubStream.familyId) is judged by ITS OWN device and family, not by «any
+ * session» — the device ended (logout, «تسجيل الخروج من الأجهزة الأخرى», an admin's revoke, a password change or
+ * reset, the cap, reuse…), its absolute cap passed, or its family has no live row left → `bye signed_out` at once (its
+ * refresh is refused anyway); a token_version change → `reauth`; another device's revocation leaves it open.
  */
 import { Logger } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
@@ -27,6 +31,16 @@ interface Standing {
   hasSession: boolean;
 }
 
+/** The app streams' families that still have a live device and a live refresh row. */
+async function liveAppFamilies(conn: TenantConn, families: string[]): Promise<Set<string>> {
+  if (!families.length) return new Set();
+  const live = await rows<{ familyId: string }>(conn, sql`
+    select d.family_id as "familyId" from staff_devices d
+    where d.family_id = any(${pgArray(families)}::text[]) and d.revoked_at is null and d.hard_expires_at > now()
+      and exists (select 1 from user_sessions s where s.family_id = d.family_id and s.user_id = d.user_id and s.revoked_at is null and s.expires_at > now())`);
+  return new Set(live.map((r) => r.familyId));
+}
+
 /** Re-check the streams of a user (or a center) against the database. Returns how many were closed / re-authed. */
 export async function recheckStreams(conn: TenantConn, tenantId: number, userId?: number, hub: NotificationHub = notificationHub()): Promise<number> {
   const streams = hub.streams(tenantId, userId);
@@ -37,12 +51,23 @@ export async function recheckStreams(conn: TenantConn, tenantId: number, userId?
       exists (select 1 from user_sessions s where s.user_id = u.id and s.revoked_at is null and s.expires_at > now()) as "hasSession"
     from users u where u.id = any(${pgArray(ids)}::int[])`);
   const by = new Map(list.map((r) => [r.id, r]));
+  const appFamilies = [...new Set(streams.map((s) => s.familyId).filter((f): f is string => !!f))];
+  const liveFamilies = await liveAppFamilies(conn, appFamilies);
   let n = 0;
   for (const s of streams) {
     const u = by.get(s.userId);
     if (!u || !u.active) {
       hub.close(s, 'signed_out');
       n++;
+    } else if (s.familyId) {
+      // an app stream: its own device and family decide
+      if (!liveFamilies.has(s.familyId)) {
+        hub.close(s, 'signed_out');
+        n++;
+      } else if (u.tokenVersion !== s.tokenVersion) {
+        hub.reauth(s);
+        n++;
+      }
     } else if (u.tokenVersion !== s.tokenVersion || !u.hasSession) {
       hub.reauth(s);
       n++;

@@ -4,7 +4,7 @@ import { TranslocoPipe, provideTranslocoScope } from '@jsverse/transloco';
 import { TuiButton, TuiError, TuiIcon, TuiInput, TuiLabel, TuiTextfield } from '@taiga-ui/core';
 import { TuiSwitch, TuiTabs } from '@taiga-ui/kit';
 import type { CmsNavLink, ContactGlobal, FooterGlobal, L, SocialGlobal } from '@ecms/shared';
-import { I18nService } from '../../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { NumPipe } from '../../../core/i18n/pipes';
 import { BilingualText } from '../../../shared/site-editor/bilingual-text';
 import { moveItem, removeAt } from '../../../shared/site-editor/doc-ops';

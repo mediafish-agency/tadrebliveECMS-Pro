@@ -11,7 +11,7 @@ import { TID } from '@ecms/shared';
 import { AppContext } from '../../core/context/app-context';
 import { IS_DESKTOP_APP } from '../../core/context/desktop-shell';
 import { AuthService } from '../../core/auth/auth.service';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { I18N_PIPES } from '../../core/i18n/pipes';
 import { PageTitle } from '../../core/layout/page-title.service';
 import { UserPrefs } from '../../core/prefs/user-prefs.service';

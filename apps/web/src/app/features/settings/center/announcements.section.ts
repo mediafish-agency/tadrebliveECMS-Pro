@@ -10,9 +10,9 @@ import { API, NOTIF_LIMITS, TID, type AnnouncementRequest, type AnnouncementRow 
 import { ModelApi } from '../../../core/api/model-api.service';
 import { ConfirmService } from '../../../core/feedback/confirm.dialog';
 import { Toast } from '../../../core/feedback/toast.service';
-import { I18nService } from '../../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { AppDatePipe, NumPipe } from '../../../core/i18n/pipes';
-import { isolate } from '../../../core/notifications/notification-text';
+import { isolate } from '@ecms/client/notifications/notification-text';
 import { CheckChips, type CheckChipOption } from '../../../core/ui/check-chips';
 import { ROLE_FIELDS, roleLabel, type RoleRow } from './roles.model';
 import { SettingsSection } from './settings-section';

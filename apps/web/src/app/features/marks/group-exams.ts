@@ -4,7 +4,7 @@ import { TuiButton } from '@taiga-ui/core';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { TID, type Domain } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { EcmsDialogs } from '../../core/ui/dialogs';
 import { ListView } from '../../engine/list/list-view';
 import { openExamCreate } from './exam-create.dialog';

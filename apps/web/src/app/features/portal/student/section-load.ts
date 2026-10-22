@@ -1,5 +1,5 @@
 import { signal } from '@angular/core';
-import { loadProblem, type LoadProblem } from '../portal-errors';
+import { loadProblem, type LoadProblem } from '@ecms/client/portal/portal-errors';
 
 /**
  * OWNER: W6 (Phase 4). One tab's data: loading → ready / failed (offline, not found, switched off, other). A newer load

@@ -1,8 +1,8 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { OTP_LIMITS, PORTAL_ERRORS, normalizeEgMobile, type Lang, type PortalAuthConfig } from '@ecms/shared';
-import { PortalApi } from '../portal-api';
-import { errorCode, errorDetails, portalMessage, type PortalMessage } from '../portal-errors';
-import { isLinkToken } from '../portal-link';
+import { PortalApi } from '@ecms/client/portal/portal-api';
+import { errorCode, errorDetails, portalMessage, type PortalMessage } from '@ecms/client/portal/portal-errors';
+import { isLinkToken } from '@ecms/client/portal/portal-link';
 import { PortalSession } from '../portal-session';
 
 /**

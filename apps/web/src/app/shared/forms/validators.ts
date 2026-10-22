@@ -1,6 +1,6 @@
 import type { AbstractControl, ValidationErrors, ValidatorFn } from '@angular/forms';
 import { BILINGUAL_DEFAULT_MAX, checkBilingual, isValidNationalId, normalizeEgMobile, normalizeEgPhone, type FieldDef } from '@ecms/shared';
-import { TIME24_RE } from './time12';
+import { TIME24_RE } from '@ecms/client/format/time12';
 
 const empty = (v: unknown) => v === null || v === undefined || v === '';
 

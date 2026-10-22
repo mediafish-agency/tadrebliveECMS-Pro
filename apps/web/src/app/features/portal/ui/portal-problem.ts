@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
 import { RouterLink } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { TuiButton, TuiIcon } from '@taiga-ui/core';
-import type { LoadProblem } from '../portal-errors';
+import type { LoadProblem } from '@ecms/client/portal/portal-errors';
 
 const ICONS: Record<LoadProblem, string> = { offline: '@tui.wifi-off', not_found: '@tui.user-x', section_off: '@tui.eye-off', error: '@tui.circle-alert' };
 

@@ -4,7 +4,7 @@ import { TuiButtonLoading } from '@taiga-ui/kit';
 import { TuiButton, TuiIcon } from '@taiga-ui/core';
 import type { CmsMediaDto, CmsMediaKind, L } from '@ecms/shared';
 import { Toast } from '../../core/feedback/toast.service';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { EcmsDialogs, dialogContext } from '../../core/ui/dialogs';
 import { BilingualText } from './bilingual-text';
 import { SITE_EDITOR_ACCESS } from './editor-api';

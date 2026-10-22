@@ -18,7 +18,7 @@ import { AppContext } from '../../core/context/app-context';
 import { IS_DESKTOP_APP } from '../../core/context/desktop-shell';
 import { ConfirmService } from '../../core/feedback/confirm.dialog';
 import { Toast } from '../../core/feedback/toast.service';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { NotificationsStore } from '../../core/notifications/notifications.store';
 import {
   adoptLastWa, applyDelivery, chipView, deliveryBatches, newClientKey, newestDelivery, parseDeliveries, sendFailure, serializeDeliveries, sheetLastWa,

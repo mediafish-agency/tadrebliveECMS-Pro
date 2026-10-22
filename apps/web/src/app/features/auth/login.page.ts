@@ -13,7 +13,7 @@ import { AppContext } from '../../core/context/app-context';
 import { IS_DESKTOP_APP } from '../../core/context/desktop-shell';
 import { AuthService } from '../../core/auth/auth.service';
 import { isSafeReturnUrl, landingUrl, staffEntryHref } from '../../core/auth/home';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { UserPrefs } from '../../core/prefs/user-prefs.service';
 import { ThemeService } from '../../core/theme/theme.service';
 import { Toast } from '../../core/feedback/toast.service';

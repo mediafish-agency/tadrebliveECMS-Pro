@@ -1,9 +1,9 @@
 import { Pipe, inject, type PipeTransform } from '@angular/core';
 import { cairoToday, formatEgPhone, toArabicDigits } from '@ecms/shared';
-import { I18nService } from '../../core/i18n/i18n.service';
-import { ltrNumber } from '../../core/i18n/ltr-number';
-import { cairoHhmm, formatTime12 } from '../../shared/forms/time12';
-import { dayKind, fileSize, listTimeKind } from './chat.model';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
+import { ltrNumber } from '@ecms/client/i18n/ltr-number';
+import { cairoHhmm, formatTime12 } from '@ecms/client/format/time12';
+import { dayKind, fileSize, listTimeKind } from '@ecms/client/chat/chat.model';
 
 /**
  * OWNER: W2. The inbox's display formats, in the viewer's language and numerals (docs/DESIGN.md §3): numbers and times

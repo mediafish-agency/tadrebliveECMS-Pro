@@ -58,6 +58,8 @@ export const APP_WEB_TID = {
   devices: {
     panel: 'devices-panel', row: 'devices-row', revoke: 'devices-revoke', revokeOthers: 'devices-revoke-others', revokeAll: 'devices-revoke-all',
     current: 'devices-current', empty: 'devices-empty',
+    /** the users section's row action «الأجهزة»; the confirmation's button (sign out of others / all / a tablet) */
+    userOpen: (userId: number) => `user-devices-${userId}`, confirm: 'devices-confirm',
   },
   /** «ربط جهاز حضور ذاتي» on a kiosk-only user's form */
   kioskPairing: {
@@ -68,6 +70,8 @@ export const APP_WEB_TID = {
   consoleApps: {
     section: 'console-apps', mobileAll: 'console-apps-all', mobileCenters: 'console-apps-centers', push: 'console-apps-push',
     directory: 'console-apps-directory', release: (platform: string) => `console-apps-release-${platform}`, save: 'console-apps-save',
+    /** the centers' picker, the versions card's save, the confirmation's button */
+    add: 'console-apps-add', releaseSave: 'console-apps-release-save', confirm: 'console-apps-confirm',
   },
   /** `/app` and `/app/pair` on center hosts */
   appLanding: { page: 'app-landing', badges: 'app-landing-badges', soon: 'app-landing-soon', staff: 'app-landing-staff', portal: 'app-landing-portal', pair: 'app-pair' },

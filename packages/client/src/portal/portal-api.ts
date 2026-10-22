@@ -9,7 +9,7 @@ import {
   type PortalSessionDto,
 } from '@ecms/shared';
 import { errorCode } from './portal-errors';
-import { PortalSession, X_ECMS, endReason } from './portal-session';
+import { PortalSessionPort, X_ECMS, endReason } from './portal-session.port';
 
 type Method = 'GET' | 'POST' | 'DELETE';
 
@@ -25,7 +25,7 @@ type Method = 'GET' | 'POST' | 'DELETE';
 @Injectable({ providedIn: 'root' })
 export class PortalApi {
   private http = inject(HttpClient);
-  private session = inject(PortalSession);
+  private session = inject(PortalSessionPort);
 
   /* ------------------------------------------------------------------ public */
 

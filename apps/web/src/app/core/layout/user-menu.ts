@@ -7,7 +7,7 @@ import { TID } from '@ecms/shared';
 import { AppContext } from '../context/app-context';
 import { IS_DESKTOP_APP } from '../context/desktop-shell';
 import { AuthService } from '../auth/auth.service';
-import { I18nService } from '../i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { LoginPipe } from '../i18n/pipes';
 import { DESKTOP_DOWNLOADS_ENABLED } from './menu';
 

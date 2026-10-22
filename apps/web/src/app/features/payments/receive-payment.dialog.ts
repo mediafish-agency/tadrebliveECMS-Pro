@@ -13,15 +13,15 @@ import {
 import { AuthService } from '../../core/auth/auth.service';
 import { Toast } from '../../core/feedback/toast.service';
 import { I18N_PIPES, MoneyPipe } from '../../core/i18n/pipes';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { dialogContext } from '../../core/ui/dialogs';
 import { isoToDay } from '../../core/ui/taiga.providers';
 import { RecordPicker, type PickedRecord } from '../students/record-picker';
 import { BillingApi, newIdempotencyKey } from './billing-api';
-import { CollectSubmission } from './collect-submission';
+import { CollectSubmission } from '@ecms/client/payments/collect-submission';
 import { routeDismissThrough } from './dialog-guard';
-import { previewFifo } from './fifo';
-import { paymentMismatch, type PaymentMismatch } from './payment-mismatch';
+import { previewFifo } from '@ecms/client/payments/fifo';
+import { paymentMismatch, type PaymentMismatch } from '@ecms/client/payments/payment-mismatch';
 
 export interface ReceivePaymentData {
   studentId?: number | null;

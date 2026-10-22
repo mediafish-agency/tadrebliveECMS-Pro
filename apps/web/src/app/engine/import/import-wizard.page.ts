@@ -5,7 +5,7 @@ import { TuiStepper } from '@taiga-ui/kit';
 import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { I18N_PIPES } from '../../core/i18n/pipes';
 import { AuthService } from '../../core/auth/auth.service';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { EmptyState } from '../../shared/ui/empty-state';
 import { ImportStore } from './import-store';
 import { ImportStepDone } from './step-done';

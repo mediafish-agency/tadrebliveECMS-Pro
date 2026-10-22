@@ -1,6 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import type { LearnLearner, LearnMe } from '@ecms/shared';
-import { I18nService } from '../../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { PortalSession } from '../portal-session';
 import { LearnApi } from './learn-api';
 import { learnProblem, type LearnProblem } from './learn-errors';

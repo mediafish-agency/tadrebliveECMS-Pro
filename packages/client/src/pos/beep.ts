@@ -4,6 +4,8 @@
  * Browsers start audio suspended until the page is touched; the kiosk shortcut of docs/POS-SETUP.md allows it at once
  * (--autoplay-policy=no-user-gesture-required). Never throws: no audio is just silence.
  */
+import type { FeedbackPort } from './feedback.port';
+
 export type BeepKind = 'success' | 'warn' | 'error';
 
 interface Tone {
@@ -23,7 +25,7 @@ const VOLUME = 0.12;
 
 type AudioCtor = new () => AudioContext;
 
-export class Beeper {
+export class Beeper implements FeedbackPort {
   private ctx: AudioContext | null = null;
 
   constructor(private readonly enabled: () => boolean = () => true) {}

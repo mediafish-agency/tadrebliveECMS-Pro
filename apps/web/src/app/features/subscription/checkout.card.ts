@@ -5,7 +5,7 @@ import { TuiButton, TuiIcon, TuiRadio } from '@taiga-ui/core';
 import { TuiBadge, TuiButtonLoading } from '@taiga-ui/kit';
 import { TID, normalizeEgMobile, type CenterSubscriptionView, type SaasCenterBillingView, type SaasInvoiceDto, type SaasPeriod } from '@ecms/shared';
 import { AppContext } from '../../core/context/app-context';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { AuthService } from '../../core/auth/auth.service';
 import { I18N_PIPES } from '../../core/i18n/pipes';
 import { BillingDetailsForm } from './billing-details.form';

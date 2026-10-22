@@ -5,11 +5,11 @@ import { Router } from '@angular/router';
 import type { NotificationItem } from '@ecms/shared';
 import { AppContext } from '../context/app-context';
 import { Toast } from '../feedback/toast.service';
-import { I18nService } from '../i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { UserPrefs } from '../prefs/user-prefs.service';
 import { DESKTOP_ICON, DesktopNotifier, RateGate } from './desktop-notifier';
 import { NotifPresenter } from './notif-presenter';
-import { NotificationText } from './notification-text';
+import { NotificationText } from '@ecms/client/notifications/notification-text';
 
 /** A stand-in for the browser's Notification API that records every popup. */
 function fakeNotificationApi(permission: NotificationPermission) {

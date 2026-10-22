@@ -3,7 +3,7 @@ import { Router, RouterOutlet } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { TuiLoader } from '@taiga-ui/core';
 import { LEARN_TID } from '@ecms/shared';
-import { I18nService } from '../../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { PortalSession } from '../portal-session';
 import { LearnNotice } from './learn-notice';
 import { LearnState } from './learn-state';

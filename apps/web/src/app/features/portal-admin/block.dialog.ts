@@ -5,7 +5,7 @@ import { TuiButton, TuiIcon, TuiLabel, TuiTextfield } from '@taiga-ui/core';
 import { TuiButtonLoading, TuiTextarea } from '@taiga-ui/kit';
 import { PORTAL_LIMITS, TID } from '@ecms/shared';
 import { Toast } from '../../core/feedback/toast.service';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { dialogContext } from '../../core/ui/dialogs';
 import { PORTAL_ADMIN_SCOPE } from './portal-admin.scope';
 import type { StudentPortalStore } from './student-portal.store';

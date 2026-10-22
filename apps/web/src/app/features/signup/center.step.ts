@@ -7,7 +7,7 @@ import { TuiButtonLoading, TuiChevron, TuiPassword, TuiSelect } from '@taiga-ui/
 import { catchError, debounceTime, distinctUntilChanged, firstValueFrom, map, of, switchMap } from 'rxjs';
 import { GOVERNORATES, SIGNUP_LIMITS, STUDENTS_RANGES, TID, cleanName, type StudentsRange } from '@ecms/shared';
 import { AppContext } from '../../core/context/app-context';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { checkPassword } from './password-strength';
 import { SignupApi } from './signup-api';
 import { formTick } from './form-tick';

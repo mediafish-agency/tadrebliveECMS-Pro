@@ -3,7 +3,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiIcon, TuiLoader } from '@taiga-ui/core';
 import { CHAT_TID, type ChatTemplateOption, type WaTemplateKind } from '@ecms/shared';
 import { dialogContext } from '../../core/ui/dialogs';
-import { fillTemplate, pickable, templateStudents } from './chat.model';
+import { fillTemplate, pickable, templateStudents } from '@ecms/client/chat/chat.model';
 import { CHAT_SCOPE, CHAT_TID_W2 } from './chat.scope';
 import { ChatStore } from './chat.store';
 

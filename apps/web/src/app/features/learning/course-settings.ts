@@ -7,7 +7,7 @@ import {
   LRN_COURSE_LIMITS, LRN_SLUG_RE, LRN_TID, LRN_VISIBILITIES, type L, type LrnCourseDto, type LrnCoursePatch, type LrnDoc, type LrnVisibility,
 } from '@ecms/shared';
 import { Toast } from '../../core/feedback/toast.service';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { LrnEditor } from '../../shared/learning-editor/lrn-editor';
 import { LrnEditorMedia } from '../../shared/learning-editor/lrn-editor-media';
 import { prepareLrnImage } from '../../shared/learning-editor/lrn-image-prepare';

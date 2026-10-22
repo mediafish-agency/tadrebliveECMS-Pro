@@ -5,7 +5,7 @@ import { TranslocoDirective } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
 import { TID, toLatinDigits, type M2O } from '@ecms/shared';
 import { ModelApi } from '../../core/api/model-api.service';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { EngineText } from '../../shared/i18n/engine-text';
 import { ListStore } from '../list/list-store';
 import { facetView } from './facet-labels';

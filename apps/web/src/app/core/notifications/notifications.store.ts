@@ -8,7 +8,7 @@ import {
 } from '@ecms/shared';
 import { AuthService, NoSessionError } from '../auth/auth.service';
 import { AppContext } from '../context/app-context';
-import { SseParser, readSse, type SseMessage } from './sse';
+import { SseParser, readSse, type SseMessage } from '@ecms/client/notifications/sse';
 
 /**
  * In-app notifications: unread count, the latest items, side-menu badge counts and the live connection.

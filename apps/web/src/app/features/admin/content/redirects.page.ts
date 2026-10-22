@@ -9,7 +9,7 @@ import { AuthService } from '../../../core/auth/auth.service';
 import { ModelApi } from '../../../core/api/model-api.service';
 import { ConfirmService } from '../../../core/feedback/confirm.dialog';
 import { Toast } from '../../../core/feedback/toast.service';
-import { I18nService } from '../../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { EcmsDialogs, dialogContext } from '../../../core/ui/dialogs';
 import { PageHeader } from '../../../core/ui/page-header';
 import { ListView } from '../../../engine/list/list-view';
