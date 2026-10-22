@@ -7202,7 +7202,7 @@ the site's `/learn/<slug>` pages that hold such a preview; (b) the learning noti
     {accepted, required} | null}`; short_text `{texts, match}`; cloze `{blanks: {b1: {texts, match}}}`; matching
     `{pairs: {p1: 'c3'}}`; ordering `{order: ['c2', …]}`; essay `{manual: true, guide}`. Responses: numeric `{number:
     '<the text typed>', unit?}`; short_text `{text}`; cloze `{blanks: {b1: '…'}}`; matching `{pairs}`; ordering `{order}`;
-    essay `{doc}` (≤ 12 KB, text / math / chemistry only).
+    essay `{doc}` (≤ 12 KB, text / math / chemistry only — `lrnEssayDocOk`, a whitelist since the security review #9).
   - **`scoreResponse()` scores all nine** (P1's results unchanged — the P1 specs pin them): numeric within any key's
     tolerance (+ the unit when required; Arabic-Indic digits, «٫», ONE «,» = the decimal point — Egyptian schools write
     «2,5», so `1,250` is 1.25; «٬» / spaces / grouped commas = thousands; `a/b`; exponents); short_text normalized
@@ -7672,6 +7672,10 @@ Wire changes and new rules (everything else keeps its shape):
   quiz page names the question) and never a pool's candidate; publications made before keep them (uniform now, so the
   order shown tells nothing; the learner's «اعتماد هذا الترتيب» covers a shuffle that lands on the key). New attempts
   and the print forms lay ordering items out anew; stored attempts keep their layout.
+- **#9 essays: what the box writes, nothing else** — `lrnEssayDocOk` is a whitelist: blocks `paragraph`, `blockMath`,
+  `chemBlock`; inline `text` WITHOUT marks, `hardBreak`, `inlineMath`, `chem` (a link, any mark, a heading, a list, a
+  table, a quote, a callout, an image, a blank → the save answers 422 validation `answers` / `response`; the portal's
+  essay box already writes only these).
 
 ### Production readiness checklist (the lead; with the owner where marked)
 Everything runs with `scripts/deploy.sh` / `deploy-caddy.sh` only, a backup before each step, nothing built on the VPS,

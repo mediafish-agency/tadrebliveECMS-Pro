@@ -290,8 +290,32 @@ describe('opt-in document nodes (P2 callout, P3 diagram / molecule / blank)', ()
     expect(lrnDocDiagrams(d)).toEqual([{ diagramId: 4, version: 2 }]);
     expect(lrnDocBlanks(d)).toEqual(['b1']);
     expect(docText(d)).toBe('نصيحة\n[دائرة]\n[البنزين]\nعاصمة مصر هي ____');
-    expect(lrnEssayDocOk(doc(blankP) as unknown as LrnDoc)).toBe(true);
+    // an essay holds only what its box writes (security review #9): never a blank, a molecule, a diagram
+    expect(lrnEssayDocOk(doc(blankP) as unknown as LrnDoc)).toBe(false);
     expect(lrnEssayDocOk(doc(molecule) as unknown as LrnDoc)).toBe(false);
+  });
+
+  it('security review #9: an essay is paragraphs of plain text, hard breaks, math and chemistry — nothing else', () => {
+    const p = (...content: unknown[]) => ({ type: 'paragraph', content });
+    const t = (text: string, marks?: unknown[]) => ({ type: 'text', text, ...(marks ? { marks } : {}) });
+    const ok = (...blocks: unknown[]) => lrnEssayDocOk({ type: 'doc', schemaVersion: 1, content: blocks } as unknown as LrnDoc);
+    expect(ok(p(t('المقاومة '), { type: 'inlineMath', attrs: { latex: 'R = V/I' } }, { type: 'hardBreak' }, { type: 'chem', attrs: { ce: 'H2O' } }),
+      { type: 'blockMath', attrs: { latex: 'x^2' } }, { type: 'chemBlock', attrs: { ce: '2H2 + O2 -> 2H2O' } }, { type: 'paragraph' })).toBe(true);
+    // a link (any https URL, clickable in the grader's view), and every other mark: the box writes none
+    expect(ok(p(t('اضغط هنا', [{ type: 'link', attrs: { href: 'https://evil.example/login' } }])))).toBe(false);
+    expect(ok(p(t('عريض', [{ type: 'bold' }])))).toBe(false);
+    for (const block of [
+      { type: 'heading', attrs: { level: 2 }, content: [t('عنوان')] },
+      { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [p(t('خلية'))] }] }] },
+      { type: 'bulletList', content: [{ type: 'listItem', content: [p(t('بند'))] }] },
+      { type: 'orderedList', content: [{ type: 'listItem', content: [p(t('بند'))] }] },
+      { type: 'blockquote', content: [p(t('اقتباس'))] },
+      { type: 'horizontalRule' },
+      { type: 'callout', attrs: { tone: 'note' }, content: [p(t('ملاحظة'))] },
+      { type: 'image', attrs: { mediaId: 1, alt: 'صورة', width: 'auto' } },
+    ]) expect(ok(p(t('نص')), block), block.type).toBe(false);
+    expect(lrnEssayDocOk({ type: 'nope' } as unknown as LrnDoc)).toBe(false);
+    expect(lrnEssayDocOk(null as unknown as LrnDoc)).toBe(false);
   });
 
   it('the diagram spec: shapes by palette names, bounded coordinates and sizes', () => {

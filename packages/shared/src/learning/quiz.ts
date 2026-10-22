@@ -240,11 +240,27 @@ export function questionAnswerSchemaFor(type: AnyQuestionType): z.ZodType<AnyQue
   }
 }
 
-/** An essay's document: any text, math and chemistry, never an image or a diagram (learners upload nothing). */
+/** The blocks and inline nodes an essay may hold (what the essay box writes: textToEssayDoc). */
+const ESSAY_BLOCKS: ReadonlySet<string> = new Set(['paragraph', 'blockMath', 'chemBlock']);
+const ESSAY_INLINES: ReadonlySet<string> = new Set(['text', 'hardBreak', 'inlineMath', 'chem']);
+
+/**
+ * An essay's document (after checkLrnDoc's schema): ONLY what the essay box writes — paragraphs of plain text (no mark:
+ * no link, no bold), hard breaks, math and chemistry, inline or as a block. Security review #9: a hand-made autosave
+ * could carry a link (any https URL, clickable in the grader's view and the review), headings, lists, tables, quotes,
+ * callouts; never an image, a diagram or a molecule either (learners upload nothing).
+ */
 export function lrnEssayDocOk(doc: LrnDoc): boolean {
-  const walk = (n: { type: string; content?: unknown[] }): boolean =>
-    n.type !== 'image' && n.type !== 'diagram' && n.type !== 'molecule' && (n.content as typeof n[] | undefined ?? []).every(walk);
-  return walk(doc as unknown as { type: string; content?: unknown[] });
+  const d = doc as unknown as { type?: unknown; content?: unknown };
+  if (!d || d.type !== 'doc' || !Array.isArray(d.content)) return false;
+  return (d.content as { type?: unknown; content?: unknown }[]).every((b) => {
+    if (!b || typeof b.type !== 'string' || !ESSAY_BLOCKS.has(b.type)) return false;
+    if (b.type !== 'paragraph') return true;
+    if (b.content === undefined) return true;
+    if (!Array.isArray(b.content)) return false;
+    return (b.content as { type?: unknown; marks?: unknown }[]).every((n) =>
+      !!n && typeof n.type === 'string' && ESSAY_INLINES.has(n.type) && (n.marks === undefined || (Array.isArray(n.marks) && n.marks.length === 0)));
+  });
 }
 
 /**

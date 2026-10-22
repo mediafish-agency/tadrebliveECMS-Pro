@@ -214,6 +214,18 @@ describe.skipIf(!world.up)('taking the P3 types (the key never served; places; p
     // a save of another type's shape is refused; then every answer BY PLACE
     expect(await call('PUT', `/attempts/${v.attemptId}/answers`, { answers: [{ item: 1, response: { text: '9.8' } }] })).toMatchObject({ status: 422 });
     expect(await call('PUT', `/attempts/${v.attemptId}/answers`, { answers: [{ item: 5, response: { order: ['c1', 'c2'] } }] })).toMatchObject({ status: 422 });
+    // security review #9: a hand-made autosave whose essay carries what the box never writes — a link, a heading, a
+    // table, a list, a mark — is refused (the grader's view and the review would draw it)
+    for (const bad of [
+      para({ type: 'text', text: 'سجّل دخولك هنا', marks: [{ type: 'link', attrs: { href: 'https://evil.example/login' } }] }),
+      { type: 'doc', schemaVersion: 1, content: [{ type: 'heading', attrs: { level: 2 }, content: [text('عنوان')] }] },
+      { type: 'doc', schemaVersion: 1, content: [{ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [para(text('خلية')).content[0]] }] }] }] },
+      { type: 'doc', schemaVersion: 1, content: [{ type: 'bulletList', content: [{ type: 'listItem', content: [para(text('بند')).content[0]] }] }] },
+      para({ type: 'text', text: 'عريض', marks: [{ type: 'bold' }] }),
+    ]) {
+      const r = await call('PUT', `/attempts/${v.attemptId}/answers`, { answers: [{ item: 6, response: { doc: bad } }] });
+      expect(r, JSON.stringify(bad).slice(0, 80)).toMatchObject({ status: 422, code: 'validation' });
+    }
     const essayDoc = para(text('المقاومة تساوي الجهد مقسومًا على التيار '), { type: 'inlineMath', attrs: { latex: 'R = \\frac{V}{I}' } });
     const answers = [
       { item: 1, response: { number: '٩٫٨٥', unit: 'م/ث²' } },
