@@ -7714,3 +7714,99 @@ are then missing locally: copy them back with the CLI's reverse mode or keep the
 `systemctl disable --now ecms-transcode` (uploads stay queued; nothing else changes; `apt-get remove ffmpeg` optional);
 protected video → unlist the center in `learning.video` (data and files stay); the resize → the DigitalOcean snapshot /
 resize back + the previous API unit.
+
+## Phase 9b — integration (`p9b-int`, from int 398c6d20 = production 622c524b + R5; worktree `~/ecms-wt/s-p9b-int`)
+
+**Merges** (`--no-ff`, in order): p9b-0 a9c5b2a5 → 3bbac27d · p9b-vc d835ed62 → 7d325223 · p9b-wk 695ea39e → f3583f96 ·
+p9b-pe ae2a658a → 84986967 (its item 7 stays reverted, 254b0ae6: R5's `cms/seed/gates.ts` is the app gate) · p9b-q2
+fe2414b2 → 8c4d7677 · p9b-dp e4a6cedc → 1f7a2815 (its d329b943 «lead-diff» taken).
+
+**Conflicts and how they were resolved** (both sides' intent kept):
+- `features/learning/lesson-model.ts`, `lesson.page.ts` (vc × pe): the form holds both `maxViews` (video) and `embed` (the
+  paste field); `FIELDS` lists both; the page imports both `LrnVideoLesson` and `LrnEmbedView` / `TuiTextarea`.
+- `route-inventory.snap.txt` / `route-surfaces.snap.txt` (pe × q2, × dp): regenerated with `-u` — no change, and the file is
+  exactly int's routes + the union of the groups' new ones (vc 29, pe 26 incl. vc's 868ecd3a, q2 6, dp 5; checked by
+  script against each branch's snapshot).
+- `public/i18n/learning/{ar,en}.json` (pe × q2, × dp): a three-way JSON merge (git's stages 1/2/3), 0 key conflicts, the
+  files' format kept.
+- `learning/authoring/content-check.ts` (q2 × dp; git merged both `LRN_DOC_NODES_ON` definitions without a marker): ONE list
+  = `blank` (quiz2) + `callout`, `diagram`, `molecule` (depth); `checkContent` uses depth's `lrnDocNodesFor(kind)` (none in
+  an essay, no callout in a choice; `checkLrnDoc` keeps `blank` to a stem by itself).
+- `cms/center/public-learn.ts`, `site-kit/learn/model.ts` (pe × dp): the imports united; pe's youtube `start` / `embed`
+  previews with depth's `{nodes: LRN_SITE_DOC_NODES}` on the text preview.
+- `shared/learning-content/lrn-content.scss`, `shared/learning-editor/lrn-extensions.ts` (q2 × dp): both blocks (the
+  cloze blank's counter + the callout / diagram styles; `LrnBlankNode` + callout / diagram / molecule nodes, all four
+  registered). `lrn-editor.ts`, `lrn-doc-mapper.ts`, `node-views.ts`, `lrn-blocks.ts`, `learning-bundle.spec.ts`,
+  `learning.routes.ts`, `docs/OPS.md` (§15 / §16), `docs/CONTRACTS.md`: merged by git, checked.
+
+**Lead commits:** a 92023f3f (vitest includes `apps/transcode/test`), b f842115e (learning-9b: notices v2 in force), c
+9c748837 (`numeric`, `match`, `manual` in the walker's pre-submit and result lists — no learner DTO has such a field),
+d (quiz2's `LrnPrintQuizDto.items[].prompts?` approved: typechecks, nothing to change), e 2aab69ef (`allow-presentation`
+out of `LRN_EMBED_SANDBOX_BASE`), f 205a9503 (the staff preview = `ecms-lrn-player` on `staffPlayTransport`), g d6e35382
++ 924984e0 (the learning CDN's CORS for the players: `learning-bucket.mjs` playback rule + `--cors-only`; OPS §15.2), h
+fc01d40e (R44 purges the learning SVGs), i 63e57bca (Shaka's CJS build allowed). Integration fixes: f53686af (the
+editor's node list = the API's union), 98f3fc45 (unused imports: the production build warning-free), b3ccb72b (depth's
+spec: a stem takes a blank since quiz2), 01d7be88 (the e2e browsers muted), 573d0e68 (Phase 8's push sweep test no
+longer depends on the time of day). 7917c151: the lawyer approved both learning
+notices v2 as written (2026-10-22).
+
+**Gates (2026-10-22; ports 3466 / 4466 / 3566 / 3666 / door 4666, fakes 23666–23670; DBs `ecms_platform_9bi*`,
+`ecms_t_9bi*`, the specs' own throw-away ones — all dropped at the end):**
+- **Typechecks:** `@ecms/shared` build; API with specs, API site, web app (`ngc -p tsconfig.app.json`), web site, e2e,
+  `apps/transcode` — 0 errors; `packages/client` 4 errors = int 398c6d20's 4 (the known attendance-sheet / sse spec
+  class).
+- **Vitest, full, own DBs** (`--maxWorkers=3`, CADDY_BIN), the last run at 573d0e68: **620 files passed, 2 skipped;
+  6,503 tests passed, 27 skipped, 0 failed** (1,021 s) — one file, `site/center-db.int`, failed in its `afterAll` only (a
+  DROP DATABASE meeting «permission denied to terminate process»: the read-only role's session still open under load);
+  alone 2 / 2. Earlier runs: the first (on 01d7be88's ancestors) found depth's `diagram-api.int` assertion «a blank refused
+  in a stem» (written before quiz2's node was on — fixed in b3ccb72b) and two load-only failures that pass alone
+  (`core/provisioning.int`, the same DROP DATABASE teardown; `apps/transcode/test/job.spec`, the SIGKILL test's 60 s
+  wait); the second (evening) found Phase 8's `push/portal-push.int` «the sweep's absences» failing every day after 21:00
+  Cairo (its fixed «yesterday 20:00–21:00» session falls out of the sweep's 24-hour window; unchanged since int — fixed in
+  573d0e68, 17 / 17).
+- **OFF invariant** (learning off): `learning/gate.int` 9, `learning/site-off.int` 1, `portal/gate.int`, `core/layout/
+  menu.spec` 47 (+2 skipped as on int), `whatsapp/qa/zero-change.int` 3, route inventory 29 / surfaces 10 (the union
+  above), `access-decisions`, `no-odoo-strings`, `arabic-lint`, `caddy-learning` 18 — 11 files, 143 passed.
+- **Migrations from production's state:** `git archive 398c6d20` (its own build) → `migrate --platform` (CMS seeded
+  with the showcase media), two centers provisioned (`provision.js`), production-like data (the P1 pilot: 30 students,
+  portal identities with learning notice 1, codes + PINs, «التعلّم» ON with processor notice 1, a public course with
+  YouTube / text / PDF / quiz lessons, attempts, progress; the Phase 8 center data: 50 students, users, sessions, portal
+  sessions), platform `learning` = allCenters. Journals 17 / 19 → this branch's `migrate --all`: `tenant prod-pa migrated
+  (version 1792667452508)`, `2 center(s) migrated, 0 failed`; journals **18 / 20**; every existing table's row count
+  unchanged (platform 42 → 43 tables: + learning_workers; tenants 90 → 93: + lrn_diagrams, lrn_diagram_versions,
+  lrn_media_keys — all empty); lessons' `embed` null, `video_1080p` false, notices as before. A second `migrate --all`:
+  nothing applied, `pg_dump --schema-only` identical; 0019 / 0017 by hand once more: identical.
+- **e2e** (Chromium unless named; axe 0 serious / critical where the suites check it): learning-video-staff 4/4 (a real
+  ffmpeg ladder; the preview through `ecms-lrn-player`), admin-learning-video 2/2, `e2e/learn-player.config.ts` 48/48
+  (portal-learn-video 8, portal-learn-video-api 6 on video-core's real API + the fake bucket, learning-embeds 2 — each
+  in Chromium, WebKit and Firefox), learning-quiz-p3 4/4, learning-staff 4/4, learning-staff-editor 1/1,
+  learning-diagram 1/1 and learning-diagram-learner 1/1 (at the door: on `ng serve` the stack's dev proxy sends /files to
+  the production-mode ecms-site, which serves no files — both fail there on the SVG's load, an environment limit),
+  portal-learn 7/7 Chromium + 7/7 WebKit (the API on the disk: the suite pins the disk's PDF link; one Chromium run hit
+  `net::ERR_NETWORK_CHANGED` at a page load, the rerun 7/7), front door: site-learn 5/5, learning-off 3/3, admin-learning
+  4/4 (first run: the limits dialog's save sent nothing within 15 s; rerun 4/4, no Phase 9b change in that feature),
+  marketing 8/8, tracking 5/5, console-host 5/5. After 01d7be88 (muted browsers): portal-learn-video's test 1 in the
+  three engines 3/3.
+- **Production `ng build`:** initial **1,008.83 kB raw / 246.64 kB transfer** (int 398c6d20: 1,000.03 / 245.37); no
+  initial chunk holds hls.js, Shaka, OpenChemLib, perfect-freehand, fflate, KaTeX or the player; no build warning. The
+  player's lazy budget: the player + core chunk 13.8 kB gz + hls.js light 116.1 kB gz + `hls.worker.js` 40.8 kB gz =
+  **170.6 kB ≤ 180 kB** (Shaka 269.6 kB gz only behind `PlayStart.drm`, inert).
+- **cms-sync plan** (a platform DB migrated and seeded by 398c6d20 with the showcase media — R5's state —, then this
+  branch's `cms-sync --dry-run`, exit 0): `app content: held — app not offered`; `update help/learning: body(ar,en)`
+  (article 21, player-embeds' lessons from other platforms); `held help/kiosk-tablet: app not offered`; `totals: 0 create,
+  0 revive, 1 update, 460 unchanged, 0 skipped, 0 missing, 0 removed-from-seed, 1 held; 0 to archive`.
+- **Caddy:** `caddy validate` of `deploy/Caddyfile` + `deploy/caddy/*` with `ECMS_LEARNING` unset, `on` without the
+  bucket, `on` with both origins — all valid; `caddy-learning.spec` 18/18; the diff to production: `frame-src 'self'
+  https:` in `(learn_csp)` / the center 404 pages' learning CSPs (was `https://www.youtube-nocookie.com`), `files.caddy`
+  `@lrnSvg` + the media miss for `.svg`.
+
+**Production notes** (the lead's readiness checklist above stands; what integration adds):
+- **CORS on the learning CDN before the first protected video** (step 2's bucket was created 2026-10-22 without any CORS
+  rule): `node scripts/ops/learning-bucket.mjs --from-stdin --cors-only` (or the full run), then the probe of OPS §15.2
+  `curl -sI -H 'Origin: https://demo.ecms.tadreb.live' https://tadreb-ecms-learn.nyc3.cdn.digitaloceanspaces.com/<a
+  key under lrn/v/…>` → `access-control-allow-origin: *` — always WITH an Origin (the CDN keeps its first answer for a
+  week).
+- The release: tenant 0019 + platform 0017 (expand-only, NOWAIT); no new env key but `LEARN_DRM_SYSTEMS` (stays unset);
+  `deploy-caddy.sh --dry-run` then `deploy-caddy.sh` for the CSP and the SVG rule; `cms-sync --dry-run` / `--apply` (the
+  plan above). The worker is not installed: `deploy.sh` and `ecms-backup.sh` find no `/run/ecms-transcode` and skip the
+  pause (exit 3 / no flag — `deploy.spec`'s other cases run exactly that path).
