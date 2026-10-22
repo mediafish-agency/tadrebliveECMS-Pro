@@ -20,10 +20,13 @@ export async function loginAs(page: Page, baseUrl: string, login: string, passwo
     const error = await page.getByTestId(TID.login.error).textContent().catch(() => null);
     throw new Error(`login as ${login} on ${baseUrl} failed: HTTP ${res.status()} ${error ?? ''}`.trim());
   }
+  // the body is read before the app navigates away from /login: once the shell loads, the browser may drop the
+  // response's buffer (`No resource with given identifier found`) — the core suites' flake (P8-Q item 4)
+  const body = (await res.json()) as AuthResponse;
 
   await expect(page).not.toHaveURL(/\/login(\?|$)/);
   await expect(page.getByTestId(TID.shell.sidebar)).toBeVisible();
-  return (await res.json()) as AuthResponse;
+  return body;
 }
 
 /** Switches the UI language with the top-bar toggle (a direct toggle or a small language menu). */
