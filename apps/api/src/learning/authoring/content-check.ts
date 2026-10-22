@@ -9,14 +9,25 @@
  *      `freshMacros()` per formula, so a `\gdef` never reaches the next one, and `maxExpand` stops expansion loops;
  *   3. every image `mediaId` resolved to a LIVE image of THIS center (`lrn_media` kind image, ready, not deleted) →
  *      `media_unknown` with the image node's path.
+ *   Phase 9b (the opt-in nodes, content.ts LRN_DOC_OPTIONAL_NODES): the server accepts LRN_DOC_NODES_ON — each named by
+ *   the group that ships its editor AND both renderers (depth: callout, diagram, molecule; never in a learner's essay,
+ *   no callout in a choice). A molecule's `mediaId` must be a live SVG of this center (its server-rendered structure)
+ *   and an image's a live picture that is NOT one; a diagram's `{diagramId, version}` a version of this center whose SVG
+ *   is live (doc-diagrams.ts liveDiagramVersions) → `media_unknown` with the node's path otherwise.
  * Writers call assertContent(): 422 learn_latex_invalid {path, message} when only formulas fail, else 422
  * learn_content_invalid {issues} (paths prefixed with the field: `description.content.2…`). POST
  * LEARNING_PATHS.contentCheck answers checkContent()'s issues as they are (LrnContentCheckResponse).
  */
 import katex from 'katex';
 import 'katex/contrib/mhchem';
-import { chemLatex, checkLrnDoc, lrnDocFormulas, lrnKatexOptions, type LrnContentIssue, type LrnDoc, type LrnDocKind } from '@ecms/shared';
+import { sql } from 'drizzle-orm';
+import {
+  chemLatex, checkLrnDoc, lrnDocDiagrams, lrnDocFormulas, lrnKatexOptions, type LrnContentIssue, type LrnDoc, type LrnDocKind, type LrnDocOptionalNode,
+} from '@ecms/shared';
 import type { TenantConn } from '../../db/types.js';
+import { pgArray } from '../../modules/billing/sql.js';
+import { lrnDiagramMediaKey, liveDiagramVersions } from '../diagrams/doc-diagrams.js';
+import { LRN_SVG_MIME } from '../diagrams/svg-media.js';
 import { learnError } from '../learning-http.js';
 import { liveImageIds } from '../media/doc-media.js';
 
@@ -63,15 +74,69 @@ export function imageNodes(doc: LrnDoc): { path: string; mediaId: number }[] {
   return out;
 }
 
+/**
+ * The opt-in nodes this server accepts (content.ts LRN_DOC_OPTIONAL_NODES), one line per group that ships a node's editor
+ * and both renderers — without them checkLrnDoc is P1's schema byte for byte.
+ */
+export const LRN_DOC_NODES_ON: readonly LrnDocOptionalNode[] = [
+  'callout', 'diagram', 'molecule', // depth (Phase 9b: L-D + the callout)
+];
+
+/** The opt-in nodes of a document kind: none in a learner's essay (text, math, chemistry), no callout in a choice. */
+export function lrnDocNodesFor(kind: LrnDocKind): LrnDocOptionalNode[] {
+  if (kind === 'essay') return [];
+  return LRN_DOC_NODES_ON.filter((n) => kind !== 'choice' || n !== 'callout');
+}
+
+/** Every molecule node of a document with its path (its SVG is resolved like an image). */
+export function moleculeNodes(doc: LrnDoc): { path: string; mediaId: number }[] {
+  const out: { path: string; mediaId: number }[] = [];
+  const walk = (n: { type: string; attrs?: { mediaId?: number }; content?: unknown[] }, path: string): void => {
+    if (n.type === 'molecule' && typeof n.attrs?.mediaId === 'number') out.push({ path, mediaId: n.attrs.mediaId });
+    (n.content as typeof n[] | undefined)?.forEach((c, i) => walk(c, path ? `${path}.content.${i}` : `content.${i}`));
+  };
+  walk(doc as unknown as { type: string; content?: unknown[] }, '');
+  return out;
+}
+
+/** Every diagram node of a document with its path. */
+function diagramNodes(doc: LrnDoc): { path: string; diagramId: number; version: number }[] {
+  const out: { path: string; diagramId: number; version: number }[] = [];
+  const walk = (n: { type: string; attrs?: { diagramId?: number; version?: number }; content?: unknown[] }, path: string): void => {
+    if (n.type === 'diagram' && typeof n.attrs?.diagramId === 'number' && typeof n.attrs.version === 'number') out.push({ path, diagramId: n.attrs.diagramId, version: n.attrs.version });
+    (n.content as typeof n[] | undefined)?.forEach((c, i) => walk(c, path ? `${path}.content.${i}` : `content.${i}`));
+  };
+  walk(doc as unknown as { type: string; content?: unknown[] }, '');
+  return out;
+}
+
+/** The SVG images among `ids` (molecules' and diagrams' drawings: never a lesson picture). */
+async function svgIds(conn: TenantConn, ids: readonly number[]): Promise<Set<number>> {
+  const list = [...new Set(ids)].filter((n) => Number.isInteger(n) && n > 0 && n < 2 ** 31);
+  if (!list.length) return new Set();
+  const r = await conn.execute(sql`select id from lrn_media where id = any(${pgArray(list)}::int[]) and mime = ${LRN_SVG_MIME}`);
+  return new Set((r.rows as { id: number }[]).map((x) => Number(x.id)));
+}
+
 /** The full check of one document of `kind` (schema + limits, KaTeX, media of this center). */
 export async function checkContent(conn: TenantConn, input: unknown, kind: LrnDocKind): Promise<ContentCheck> {
-  const shape = checkLrnDoc(input, kind);
+  const shape = checkLrnDoc(input, kind, { nodes: lrnDocNodesFor(kind) });
   if (!shape.ok) return shape;
   const issues = formulaIssues(shape.doc);
   const images = imageNodes(shape.doc);
-  if (images.length) {
-    const live = await liveImageIds(conn, images.map((i) => i.mediaId));
-    for (const i of images) if (!live.has(i.mediaId)) issues.push({ path: i.path, code: 'media_unknown', message: `image ${i.mediaId} is not a live image of this center` });
+  const molecules = moleculeNodes(shape.doc);
+  if (images.length || molecules.length) {
+    const ids = [...images, ...molecules].map((i) => i.mediaId);
+    const [live, svg] = await Promise.all([liveImageIds(conn, ids), svgIds(conn, ids)]);
+    for (const i of images) if (!live.has(i.mediaId) || svg.has(i.mediaId)) issues.push({ path: i.path, code: 'media_unknown', message: `image ${i.mediaId} is not a live image of this center` });
+    for (const m of molecules) if (!live.has(m.mediaId) || !svg.has(m.mediaId)) issues.push({ path: m.path, code: 'media_unknown', message: `molecule drawing ${m.mediaId} is not a live structure of this center` });
+  }
+  const diagrams = diagramNodes(shape.doc);
+  if (diagrams.length) {
+    const live = await liveDiagramVersions(conn, lrnDocDiagrams(shape.doc));
+    for (const d of diagrams) {
+      if (!live.has(lrnDiagramMediaKey(d.diagramId, d.version))) issues.push({ path: d.path, code: 'media_unknown', message: `diagram ${d.diagramId} version ${d.version} is not a diagram of this center` });
+    }
   }
   return issues.length ? { ok: false, issues } : { ok: true, doc: shape.doc };
 }

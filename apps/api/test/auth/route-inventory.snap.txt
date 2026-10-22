@@ -72,6 +72,10 @@ GET     /api/learning/courses/:id/learners  tenant  can=learning:teach  learning
 PUT     /api/learning/courses/:id/outline  tenant  can=learning:teach  learning="staff"  LearningCoursesController.outline
 POST    /api/learning/courses/:id/publish  tenant  can=learning:teach  learning="staff"  LearningCoursesController.publish
 POST    /api/learning/courses/:id/unpublish  tenant  can=learning:teach  learning="staff"  LearningCoursesController.unpublish
+GET     /api/learning/diagrams  tenant  can=learning:teach  learning="staff"  LearningDiagramsController.list
+POST    /api/learning/diagrams  tenant  can=learning:teach  learning="staff"  LearningDiagramsController.create
+GET     /api/learning/diagrams/:id  tenant  can=learning:teach  learning="staff"  LearningDiagramsController.get
+PUT     /api/learning/diagrams/:id  tenant  can=learning:teach  learning="staff"  LearningDiagramsController.update
 GET     /api/learning/grants  tenant  can=learning:manage  learning="staff"  LearningAccessController.grants
 POST    /api/learning/grants  tenant  can=learning:manage  learning="staff"  LearningAccessController.grant
 DELETE  /api/learning/grants/:id  tenant  can=learning:manage  learning="staff"  LearningAccessController.revoke
@@ -86,6 +90,7 @@ DELETE  /api/learning/media/:id  tenant  can=learning:teach  learning="staff"  L
 GET     /api/learning/media/:id  tenant  can=learning:teach  learning="staff"  LearningMediaController.get
 PATCH   /api/learning/media/:id  tenant  can=learning:teach  learning="staff"  LearningMediaController.patch
 GET     /api/learning/media/:id/file  tenant  can=learning:teach  learning="staff"  LearningMediaController.file
+POST    /api/learning/molecules  tenant  can=learning:teach  learning="staff"  LearningDiagramsController.molecule
 GET     /api/learning/questions  tenant  can=learning:teach  learning="staff"  LearningBankController.list
 POST    /api/learning/questions  tenant  can=learning:teach  learning="staff"  LearningBankController.create
 GET     /api/learning/questions/:id  tenant  can=learning:teach  learning="staff"  LearningBankController.get

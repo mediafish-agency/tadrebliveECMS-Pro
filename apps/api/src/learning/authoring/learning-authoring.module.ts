@@ -15,6 +15,7 @@ import { Module, type OnModuleInit } from '@nestjs/common';
 import { LimitsModule } from '../../core/limits/limits.module.js';
 import { learningStoreProxy } from '../../core/storage/learn-store.js';
 import { LEARNING_STORE, STORAGE_QUOTA } from '../contracts.js';
+import { LearningDiagramsModule } from '../diagrams/learning-diagrams.module.js';
 import { LearnLocalFilesController } from '../media/local-files.controller.js';
 import { LearningMediaController } from '../media/media.controller.js';
 import { LearningMediaService } from '../media/media.service.js';
@@ -25,7 +26,8 @@ import { LearningCoursesController } from './courses.controller.js';
 import { LearningCoursesService } from './courses.service.js';
 
 @Module({
-  imports: [LimitsModule],
+  // Phase 9b (depth, L-D): diagrams and molecules (learning/diagrams/**)
+  imports: [LimitsModule, LearningDiagramsModule],
   controllers: [LearningCoursesController, LearningMediaController, LearnLocalFilesController],
   providers: [
     LearningCoursesService, LearningMediaService, LearningStorageQuota,

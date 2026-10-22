@@ -72,6 +72,10 @@ GET     /api/learning/courses/:id/learners                    tenant -       -  
 PUT     /api/learning/courses/:id/outline                     tenant -       -    -     tenant
 POST    /api/learning/courses/:id/publish                     tenant -       -    -     tenant
 POST    /api/learning/courses/:id/unpublish                   tenant -       -    -     tenant
+GET     /api/learning/diagrams                                tenant -       -    -     tenant
+POST    /api/learning/diagrams                                tenant -       -    -     tenant
+GET     /api/learning/diagrams/:id                            tenant -       -    -     tenant
+PUT     /api/learning/diagrams/:id                            tenant -       -    -     tenant
 GET     /api/learning/grants                                  tenant -       -    -     tenant
 POST    /api/learning/grants                                  tenant -       -    -     tenant
 DELETE  /api/learning/grants/:id                              tenant -       -    -     tenant
@@ -86,6 +90,7 @@ DELETE  /api/learning/media/:id                               tenant -       -  
 GET     /api/learning/media/:id                               tenant -       -    -     tenant
 PATCH   /api/learning/media/:id                               tenant -       -    -     tenant
 GET     /api/learning/media/:id/file                          tenant -       -    -     tenant
+POST    /api/learning/molecules                               tenant -       -    -     tenant
 GET     /api/learning/questions                               tenant -       -    -     tenant
 POST    /api/learning/questions                               tenant -       -    -     tenant
 GET     /api/learning/questions/:id                           tenant -       -    -     tenant
