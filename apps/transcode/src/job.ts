@@ -12,7 +12,7 @@ import { Api, ApiDown, ApiRefused, LeaseLost, ProtocolMismatch, Unauthorized, ap
 import type { WorkerEnv } from './config.js';
 import { encryptSegment, groupOf, md5hex, newKeys } from './crypt.js';
 import { parseClearPlaylist } from './hls.js';
-import { LADDER, codecsOf, eligible, encodeArgs, largestFirst, outputFps, outputSize, posterArgs } from './ladder.js';
+import { LADDER, OVERRUN_ABORT_MS, codecsOf, eligible, encodeArgs, largestFirst, outputFps, outputSize, posterArgs, renditionLimitMs } from './ladder.js';
 import { failDetail, type Logger } from './log.js';
 import { probeArgs, parseProbe, type ProbeResult } from './probe.js';
 import { runChild, type ChildHandle } from './proc.js';
@@ -44,6 +44,8 @@ export interface JobDeps {
   /** the worker's cgroup directory (memory.events: an OOM kill), null when unknown */
   cgroupDir: string | null;
   heartbeatMs?: number;
+  /** tests: the per-rendition watchdog (default ladder.ts renditionLimitMs) */
+  renditionLimitMs?: (durationMs: number, r: Rendition) => number;
 }
 
 export type JobOutcome = 'done' | 'failed' | 'dropped';
@@ -424,14 +426,18 @@ export class JobRun {
     const res = await c.done;
     this.child = null;
     if (this.aborted) throw this.aborted;
-    if (res.timedOut) throw fail(what === 'probe' ? 'unsupported' : 'encode', what !== 'probe', `${what} timed out`);
+    if (res.timedOut) {
+      // a rendition past its watchdog costs more than its duration explains (security review #2): never retried
+      if (what === 'encode') throw fail('resources', false, 'the encode ran longer than the source\'s duration allows');
+      throw fail(what === 'probe' ? 'unsupported' : 'encode', what !== 'probe', `${what} timed out`);
+    }
     return { ...res, stdout: c.stdout() };
   }
 
   /** The poster at 10 % of the duration (at 0 s when that fails: a broken frame there). */
   private async makePoster(src: string, p: ProbeResult, out: string): Promise<void> {
-    for (const at of [p.durationMs, 0]) {
-      const r = await this.runFfmpeg(this.d.env.ffmpeg, posterArgs(src, p.demuxer, at, out), POSTER_TIMEOUT_MS, 'poster');
+    for (const fromStart of [false, true]) {
+      const r = await this.runFfmpeg(this.d.env.ffmpeg, posterArgs(src, p.demuxer, p.durationMs, out, fromStart), POSTER_TIMEOUT_MS, 'poster');
       if (r.code === 0 && (await stat(out).catch(() => null))?.size) return;
     }
     throw fail('encode', true, 'the poster could not be made');
@@ -469,22 +475,37 @@ export class JobRun {
     return { ladder: a.ladder, keyGroups: a.keyGroups };
   }
 
-  /** One rendition's ffmpeg; one retry after an error, one after an OOM kill (a shorter lookahead), then failed. */
+  /**
+   * One rendition's ffmpeg; one retry after an error, one after an OOM kill (a shorter lookahead), then failed. Held to
+   * the probed duration (security review #2): `-t` caps the output, the progress's `out_time_us` past the duration +
+   * OVERRUN_ABORT_MS kills it (`unsupported`, permanent: the source runs longer than it declares), and the watchdog
+   * (renditionLimitMs, running time only) ends a decode that costs more than the duration explains.
+   */
   private async encode(r: Rendition, src: string, out: string, p: ProbeResult): Promise<void> {
     let errors = 0;
     let ooms = 0;
+    const limitMs = (this.d.renditionLimitMs ?? renditionLimitMs)(p.durationMs, r);
+    const overrunUs = (p.durationMs + OVERRUN_ABORT_MS) * 1000;
     for (;;) {
       await rm(out, { recursive: true, force: true });
       await mkdir(out, { recursive: true });
       const before = await oomKills(this.d.cgroupDir);
       const args = encodeArgs({
-        src, demuxer: p.demuxer, rendition: r, displayW: p.displayW, displayH: p.displayH, srcFps: p.fps, hasAudio: p.hasAudio,
+        src, durationMs: p.durationMs, demuxer: p.demuxer, rendition: r, displayW: p.displayW, displayH: p.displayH, srcFps: p.fps, hasAudio: p.hasAudio,
         outDir: out, threads: this.d.env.threads, lowMemory: ooms > 0,
       });
-      const res = await this.runFfmpeg(this.d.env.ffmpeg, args, undefined, 'encode', (line) => {
+      let overrun = false;
+      const res = await this.runFfmpeg(this.d.env.ffmpeg, args, limitMs, 'encode', (line) => {
         const m = /^out_time_us=(\d+)/.exec(line);
-        if (m) this.setProgress(Math.min(1, Number(m[1]) / 1000 / p.durationMs));
+        if (!m) return;
+        const us = Number(m[1]);
+        if (us > overrunUs && !overrun) {
+          overrun = true;
+          this.child?.kill();
+        }
+        this.setProgress(Math.min(1, us / 1000 / p.durationMs));
       });
+      if (overrun) throw fail('unsupported', false, `${r}: the source runs past its declared duration`);
       if (res.code === 0) return;
       const oom = res.signal === 'SIGKILL' && (await oomKills(this.d.cgroupDir)) > before;
       const last = res.stderrTail.split('\n').filter(Boolean).pop() ?? `exit ${res.code ?? res.signal}`;

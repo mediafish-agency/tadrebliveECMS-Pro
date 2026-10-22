@@ -64,25 +64,25 @@ describe('the ladder', () => {
     expect(codecsOf('720p', true)).toBe('avc1.64001f,mp4a.40.2');
     // 480p is level 3.1 (854 × 480 × 30 fps = 48,600 macroblocks/s, over 3.0's 40,500): LRN_LADDER since e758f261
     expect(codecsOf('480p', true)).toBe('avc1.64001f,mp4a.40.2');
-    expect(encodeArgs({ src: 's', demuxer: 'mov', rendition: '480p', displayW: 1920, displayH: 1080, srcFps: 30, hasAudio: true, outDir: 'o', threads: 1 }).join(' ')).toContain('-level:v 3.1 -crf 24 -maxrate 900k');
-    expect(encodeArgs({ src: 's', demuxer: 'mov', rendition: '360p', displayW: 1920, displayH: 1080, srcFps: 30, hasAudio: true, outDir: 'o', threads: 1 }).join(' ')).toContain('-level:v 3.0 -crf 26');
+    expect(encodeArgs({ src: 's', durationMs: 60_000, demuxer: 'mov', rendition: '480p', displayW: 1920, displayH: 1080, srcFps: 30, hasAudio: true, outDir: 'o', threads: 1 }).join(' ')).toContain('-level:v 3.1 -crf 24 -maxrate 900k');
+    expect(encodeArgs({ src: 's', durationMs: 60_000, demuxer: 'mov', rendition: '360p', displayW: 1920, displayH: 1080, srcFps: 30, hasAudio: true, outDir: 'o', threads: 1 }).join(' ')).toContain('-level:v 3.0 -crf 26');
     expect(codecsOf('360p', false)).toBe('avc1.64001e');
     expect(codecsOf('1080p', true)).toBe('avc1.640029,mp4a.40.2');
   });
 
   it('the encode command: §5.3 with S4\'s -threads 1, the input forced to the probed demuxer, local files only', () => {
-    const a = encodeArgs({ src: '/w/job-7/src', demuxer: 'mov', rendition: '720p', displayW: 1920, displayH: 1080, srcFps: 30, hasAudio: true, outDir: '/w/job-7/720p', threads: 1 });
+    const a = encodeArgs({ src: '/w/job-7/src', durationMs: 3_600_500, demuxer: 'mov', rendition: '720p', displayW: 1920, displayH: 1080, srcFps: 30, hasAudio: true, outDir: '/w/job-7/720p', threads: 1 });
     expect(a.join(' ')).toBe([
       '-nostdin -hide_banner -loglevel error -nostats -progress pipe:1 -stats_period 5',
       `-protocol_whitelist file -format_whitelist ${FORMAT_WHITELIST} -f mov -i /w/job-7/src`,
       '-map 0:v:0 -map 0:a:0? -sn -dn -vf scale=1280:720:flags=bicubic,setsar=1,fps=30',
       '-c:v libx264 -preset veryfast -profile:v high -level:v 3.1 -crf 23 -maxrate 1800k -bufsize 3600k',
       '-g 60 -keyint_min 60 -sc_threshold 0 -force_key_frames expr:gte(t,n_forced*2) -threads 1',
-      '-c:a aac -b:a 96k -ac 2 -ar 48000',
+      '-c:a aac -b:a 96k -ac 2 -ar 48000 -t 3602.500',
       '-f hls -hls_time 6 -hls_playlist_type vod -hls_segment_type fmp4 -start_number 1 -hls_fmp4_init_filename init.mp4',
       '-hls_segment_filename /w/job-7/720p/%05d.m4s /w/job-7/720p/clear.m3u8',
     ].join(' '));
-    const b = encodeArgs({ src: 's', demuxer: 'matroska', rendition: '360p', displayW: 1280, displayH: 720, srcFps: 50, hasAudio: false, outDir: 'o', threads: 1, lowMemory: true });
+    const b = encodeArgs({ src: 's', durationMs: 60_000, demuxer: 'matroska', rendition: '360p', displayW: 1280, displayH: 720, srcFps: 50, hasAudio: false, outDir: 'o', threads: 1, lowMemory: true });
     expect(b).toEqual(expect.arrayContaining(['-an', '-rc-lookahead', '10', '-f', 'matroska']));
     expect(b.join(' ')).toContain('scale=640:360:flags=bicubic,setsar=1,fps=25 ');
     expect(b.join(' ')).toContain('-g 50 -keyint_min 50 ');
@@ -93,7 +93,9 @@ describe('the ladder', () => {
     expect(probeArgs('/w/src')).toEqual(['-v', 'error', '-protocol_whitelist', 'file', '-format_whitelist', FORMAT_WHITELIST, '-show_streams', '-show_format', '-of', 'json', '/w/src']);
     const p = posterArgs('/w/src', 'mov', 600_000, '/w/poster.jpg');
     expect(p.join(' ')).toContain('-ss 60.000 -f mov -i /w/src -map 0:v:0 -frames:v 1 -vf scale=w=min(640\\,iw):h=-2');
+    expect(p.join(' ')).toContain(' -q:v 4 -t 602.000 -f image2 ');
     expect(posterArgs('/w/src', 'mov', 0, '/w/p.jpg')).toContain('0.000');
+    expect(posterArgs('/w/src', 'mov', 600_000, '/w/p.jpg', true).join(' ')).toContain('-ss 0.000 -f mov -i /w/src');
   });
 });
 

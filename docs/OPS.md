@@ -2032,6 +2032,8 @@ ssh root@162.243.84.124 'systemd-run --unit=ecms-transcode-bench --wait --pipe -
 | CPU pressure | /proc/pressure/cpu some avg10 > 40 % | 120 s below 20 % | `TRANSCODE_CPU_PSI_*` |
 | the time | outside 23:00–08:00 Cairo: the day duty (the console's `dayDuty`, 0.5 = 60 s on / 60 s off), capped by `TRANSCODE_DAY_DUTY` (0.5); 0 = night only | — | the console, `TRANSCODE_DAY_DUTY`, `TRANSCODE_OFF_PEAK_FROM/TO` (until the first config) |
 | wall clock | a job active (pauses excluded) longer than its duration × 8 (≥ 30 min, ≤ 24 h) | — | failed `timeout` (retried) |
+| a source's length (security review #2) | the probe: the container's duration, the video stream's (or Matroska's DURATION tag), its samples ÷ fps, and an audio track running past the picture disagree by more than max(12 s, 5 %) → failed `unsupported` (permanent; the longest agreeing measure is the duration the API checks against «أقصى مدة للفيديو»). Every encode and the poster write at most that duration + 2 s (`-t`, an output option); ffmpeg's `out_time` past it + 12 s → killed, failed `unsupported` (permanent) | — | — |
+| a rendition's watchdog (security review #2) | one rendition's ffmpeg RUNNING (its SIGSTOPped time — the day duty, every pause — not counted) longer than max(20 min, duration × 3 × its weight: 1080p 1.8, 720p 1, 480p 0.8, 360p 0.57; ≈ twice S4's slowest rate on a VPS core) → its group killed, failed `resources` (permanent) | — | — |
 
 Every change of the reasons is one `guards:` line in the journal (load1, the others' load, PSI, MemAvailable, free
 disk, the API's p95). `TRANSCODE_THREADS` (1) stays 1 under `CPUQuota=100%` (S4); raise both only on a droplet.

@@ -128,7 +128,7 @@ export async function bench(o: BenchOpts, say: (s: string) => void = (s) => proc
     for (const r of ladder) {
       const out = join(dir, r);
       await mkdir(out, { recursive: true });
-      const args = encodeArgs({ src, demuxer: p.demuxer, rendition: r, displayW: p.displayW, displayH: p.displayH, srcFps: p.fps, hasAudio: p.hasAudio, outDir: out, threads: o.threads });
+      const args = encodeArgs({ src, durationMs: p.durationMs, demuxer: p.demuxer, rendition: r, displayW: p.displayW, displayH: p.displayH, srcFps: p.fps, hasAudio: p.hasAudio, outDir: out, threads: o.threads });
       const t0 = Date.now();
       const c = runChild(o.ffmpeg, args, { onStdoutLine: () => undefined });
       let cpu = 0;
