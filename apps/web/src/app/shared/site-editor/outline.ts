@@ -3,7 +3,7 @@ import { CdkDrag, CdkDragHandle, CdkDragPlaceholder, CdkDropList, type CdkDragDr
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiHint, TuiIcon } from '@taiga-ui/core';
 import { TID, type AnySection } from '@ecms/shared';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { NumPipe } from '../../core/i18n/pipes';
 import { sectionCaption } from './doc-ops';
 import { SITE_EDITOR_CATALOG } from './editor-api';

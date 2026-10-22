@@ -25,8 +25,9 @@
 }
 
 # Every host: compression, the token pages' rules, the security headers and their `?` defaults — Release 0's rules
-# unchanged (center hosts must answer exactly as before Phase 1, /files/* aside). What only the platform host needs
-# (the draft preview, its fonts in CORS mode) is in api.caddy `(preview)`.
+# unchanged (center hosts must answer exactly as before Phase 1, /files/* aside) — and, Phase 8, the app's two
+# well-known files while ECMS_APP_LINKS_DIR is set. What only the platform host needs (the draft preview, its fonts in
+# CORS mode) is in api.caddy `(preview)`.
 (common) {
 	# the live notification stream (SSE) must never be compressed: encoders buffer, the client would see nothing
 	@compressible not path /api/notifications/stream
@@ -66,6 +67,19 @@
 	@portalLoginReferer header_regexp Referer (?i)^https?://[^/]+/portal/login
 	log_skip @portalLoginReferer
 
+	# The «ECMS Pro» app's App Links / Universal Links files (Phase 8, docs/PHASE8-APPS-PLAN.md §2.6, §2.8; @ecms/shared
+	# APP_LINK_PATHS): on every host, before ecms-site, the API and the SPA, the named route `app_links` below — the two
+	# files of deploy/caddy/static/well-known/. Only while ECMS_APP_LINKS_DIR (/etc/caddy/caddy.env) is set: unset or
+	# empty, the expression is false from the start and these paths answer exactly as before (ecms-site's 404 on the
+	# platform host, the SPA on a center). An `invoke`, not a `handle`: Caddy runs it before every handle block, and it is
+	# no handle block of its own (a new one would re-sort a host's others by their paths; this moves only the platform
+	# host's /__preview/* after the /__site/* rules — scripts/test/caddy.spec.ts pins every host's order).
+	@appLinks {
+		path /.well-known/apple-app-site-association /.well-known/assetlinks.json
+		expression `"{$ECMS_APP_LINKS_DIR}" != ""`
+	}
+	invoke @appLinks app_links
+
 	header {
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options "nosniff"
@@ -90,6 +104,22 @@
 	header @spaCspMedia ?Content-Security-Policy "default-src 'self'; img-src 'self' data: blob: {$ECMS_MEDIA_ORIGIN}; media-src 'self' blob: {$ECMS_MEDIA_ORIGIN}; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
 	@spaCspPlain expression `"{$ECMS_MEDIA_ORIGIN}" == ""`
 	header @spaCspPlain ?Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
+}
+
+# Phase 8: the «ECMS Pro» app's two well-known files, invoked by (common) — JSON, an hour, never a redirect (for the
+# wildcard `*.ecms.tadreb.live` Android and iOS fetch them from the base domain itself, and follow no redirect). Where
+# they are: ECMS_APP_LINKS_DIR from /etc/caddy/caddy.env (/etc/caddy/caddy/static/well-known, set at R3 once the files
+# hold the app's real ids — docs/OPS.md; the front door: run.sh), pasted into this file when Caddy reads it. Each path is
+# rewritten to its own file's name (never a name taken from the request), so nothing else of the directory is served.
+&(app_links) {
+	root * "{$ECMS_APP_LINKS_DIR}"
+	@aasa path /.well-known/apple-app-site-association
+	rewrite @aasa /apple-app-site-association
+	@assetLinks path /.well-known/assetlinks.json
+	rewrite @assetLinks /assetlinks.json
+	header Content-Type application/json
+	header Cache-Control "public, max-age=3600"
+	file_server
 }
 
 # «التعلّم» (Phase 9, docs/PHASE9-LMS-PLAN.md §11.1; docs/OPS.md §15.3): the SPA's CSP on CENTER hosts only (the console

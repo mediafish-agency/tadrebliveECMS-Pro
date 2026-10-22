@@ -5,7 +5,7 @@ import type { ApiError, CenterSubscriptionView, SaasInvoiceDto, SaasInvoiceRefre
 import { AppContext } from '../../core/context/app-context';
 import { ConfirmService } from '../../core/feedback/confirm.dialog';
 import { Toast } from '../../core/feedback/toast.service';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { EcmsDialogs } from '../../core/ui/dialogs';
 import type { BillingDetailsForm } from './billing-details.form';
 import { CenterBillingStore } from './billing.store';

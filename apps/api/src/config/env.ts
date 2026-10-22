@@ -197,6 +197,28 @@ const EnvSchema = z.object({
     (v) => v === undefined || v.split(',').map((s) => s.trim()).filter(Boolean).every((s) => ['widevine', 'playready', 'fairplay'].includes(s)),
     'LEARN_DRM_SYSTEMS: comma-separated widevine, playready, fairplay',
   ),
+
+  /* ---- Phase 8 «ECMS Pro» app (docs/PHASE8-APPS-PLAN.md §2.6, §2.9, §6.6); every key optional: without them the
+   * deployment behaves as before (the app ships OFF: the platform setting `apps` lists no center). */
+  /**
+   * DEVELOPMENT ONLY (refused in production): extra origins CORS allows next to MOBILE_APP_ORIGINS — the app's web build
+   * in the browser e2e and the showcase (`http://localhost:4377`), comma-separated http(s) origins (P8-A1, core/http/cors.ts)
+   */
+  MOBILE_DEV_ORIGINS: optionalText.refine(
+    (v) => v === undefined || v.split(',').map((s) => s.trim()).filter(Boolean).every((s) => /^https?:\/\/[a-z0-9.-]+(?::\d{1,5})?$/.test(s)),
+    'MOBILE_DEV_ORIGINS: comma-separated http(s) origins (no path)',
+  ),
+  /** FCM HTTP v1's base (P8-A3, modules/push/fcm-client.ts); a test points it at apps/api/test/fakes/fake-fcm.ts */
+  FCM_API_BASE: z.string().url().default('https://fcm.googleapis.com'),
+  /** the OAuth token endpoint; unset = the service account's own `token_uri` (a test points it at the fake) */
+  GOOGLE_TOKEN_URL: optionalText.refine((v) => v === undefined || /^https?:\/\/[^\s]+$/.test(v), 'GOOGLE_TOKEN_URL must be an http(s) URL'),
+  /**
+   * App Review access (§6.6; the owner's decision): ONE fictitious review center (its slug) where ONE portal number signs
+   * in with a FIXED code — honoured only on that center, logged, rate-limited and alerted (P8-A2). All three or none.
+   */
+  APP_REVIEW_TENANT: optionalText.refine((v) => v === undefined || /^[a-z][a-z0-9-]{2,30}$/.test(v), 'APP_REVIEW_TENANT: a center slug'),
+  APP_REVIEW_PHONE: optionalText.refine((v) => v === undefined || /^\+201[0125]\d{8}$/.test(v), 'APP_REVIEW_PHONE: an Egyptian mobile in E.164 (+2010…)'),
+  APP_REVIEW_CODE: optionalText.refine((v) => v === undefined || (/^\d{6}$/.test(v) && !/^(\d)\1{5}$/.test(v) && !['123456', '654321', '012345'].includes(v)), 'APP_REVIEW_CODE: 6 digits, not a run or a repeat'),
 }).superRefine((e, ctx) => {
   if (e.NODE_ENV === 'production' && !e.LMS_API_URL.startsWith('https://')) {
     ctx.addIssue({ code: 'custom', path: ['LMS_API_URL'], message: 'LMS_API_URL must be https in production' });
@@ -247,10 +269,18 @@ const EnvSchema = z.object({
     ctx.addIssue({ code: 'custom', path: ['LEARN_S3_BUCKET'], message: 'LEARN_S3_BUCKET must be a dedicated bucket, not MEDIA_S3_BUCKET (D8)' });
   }
   if (e.NODE_ENV === 'production') {
-    for (const key of ['MEDIA_S3_ENDPOINT', 'MEDIA_CDN_BASE', 'WA_GRAPH_URL', 'GA4_MP_URL', 'TIKTOK_EVENTS_URL', 'LEARN_S3_ENDPOINT', 'LEARN_CDN_BASE'] as const) {
+    for (const key of ['MEDIA_S3_ENDPOINT', 'MEDIA_CDN_BASE', 'WA_GRAPH_URL', 'GA4_MP_URL', 'TIKTOK_EVENTS_URL', 'LEARN_S3_ENDPOINT', 'LEARN_CDN_BASE', 'FCM_API_BASE', 'GOOGLE_TOKEN_URL'] as const) {
       const v = e[key];
       if (v && !v.startsWith('https://')) ctx.addIssue({ code: 'custom', path: [key], message: `${key} must be https in production` });
     }
+  }
+  // Phase 8: the app's development origins never reach production; the App Review account goes all together or not at all
+  if (e.NODE_ENV === 'production' && e.MOBILE_DEV_ORIGINS) {
+    ctx.addIssue({ code: 'custom', path: ['MOBILE_DEV_ORIGINS'], message: 'MOBILE_DEV_ORIGINS is development only: refused in production' });
+  }
+  const review = ['APP_REVIEW_TENANT', 'APP_REVIEW_PHONE', 'APP_REVIEW_CODE'] as const;
+  if (review.some((k) => e[k]) && !review.every((k) => e[k])) {
+    for (const key of review) if (!e[key]) ctx.addIssue({ code: 'custom', path: [key], message: `the App Review account needs every APP_REVIEW_* key (${key} is missing)` });
   }
   // the console's own host (Phase 7 §A.1): never the platform host, never a center's address
   if (e.CONSOLE_HOST) {

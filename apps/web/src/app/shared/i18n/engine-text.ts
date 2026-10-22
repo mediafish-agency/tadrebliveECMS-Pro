@@ -3,7 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslocoService } from '@jsverse/transloco';
 import { filter } from 'rxjs';
 import type { L } from '@ecms/shared';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 
 /** Minimal text API used by engine helpers (errorText, facet labels). */
 export interface TextSource {

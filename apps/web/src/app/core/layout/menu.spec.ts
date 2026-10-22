@@ -420,3 +420,25 @@ describe('«التعلّم» (Phase 9): the learning item', () => {
     expect(keys(visibleMenu(TENANT_MENU, all, on)).filter((k) => k !== 'learning')).toEqual(without);
   });
 });
+
+describe('Phase 8 (the «ECMS Pro» app) ships OFF: the menus are the ones before it', () => {
+  // p8-0's G0 pin: every seeded role's staff menu (with no feature, the inbox, «التعلّم», both) and every platform role's
+  // console menu, written once from the menus BEFORE Phase 8 (menu-phase8-off.snap.txt). A Phase 8 work package that
+  // needs a menu entry shows it only while BootResponse.app is present (AppContext.app()); the menu without `app` must
+  // stay these lines. «تطبيق الكمبيوتر» stays hidden until R2 (DESKTOP_DOWNLOADS_ENABLED).
+  it('every role\'s menu while BootResponse.app is absent', async () => {
+    const lines: string[] = [];
+    for (const r of SEEDED_ROLES) {
+      const u: PermUser = { isOwner: r.key === 'owner', roles: [r.key], perms: r.permissions };
+      for (const [name, features] of [['-', undefined], ['chat', (f: string) => f === 'chat'], ['learning', (f: string) => f === 'learning'], ['both', (f: string) => f === 'chat' || f === 'learning']] as const) {
+        lines.push(`tenant ${r.key} ${name}: ${keys(visibleMenu(TENANT_MENU, navCan(u), { features }))}`);
+      }
+    }
+    for (const role of [...PLATFORM_ROLES, null]) {
+      const u = ({ id: 5, roles: role ? [role] : [], perms: [...platformPermsFor(role)], isOwner: role === 'owner' }) as unknown as PermUser;
+      lines.push(`platform ${role ?? 'none'}: ${keys(visibleMenu(PLATFORM_MENU, platformNavCan(u)))}`);
+    }
+    expect(DESKTOP_DOWNLOADS_ENABLED).toBe(false);
+    await expect(`${lines.join('\n')}\n`).toMatchFileSnapshot('./menu-phase8-off.snap.txt');
+  });
+});

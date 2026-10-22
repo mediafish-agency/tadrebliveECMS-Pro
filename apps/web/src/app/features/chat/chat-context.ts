@@ -5,11 +5,11 @@ import { TuiButton, TuiDataList, TuiDropdown, TuiIcon } from '@taiga-ui/core';
 import { TuiAvatar, TuiButtonLoading, TuiChevron } from '@taiga-ui/kit';
 import { CHAT_TID, type ChatUserRef } from '@ecms/shared';
 import { ConfirmService } from '../../core/feedback/confirm.dialog';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { CopyButton } from '../../core/ui/copy-button';
-import { CHAT_ASSIGNEES_PATH } from './chat-api';
+import { CHAT_ASSIGNEES_PATH } from '@ecms/client/chat/chat-api';
 import { CHAT_PIPES, chatFormat } from './chat-format';
-import { avatarName, contactName, contextActions, initials, type ChatAction } from './chat.model';
+import { avatarName, contactName, contextActions, initials, type ChatAction } from '@ecms/client/chat/chat.model';
 import { CHAT_SCOPE, CHAT_TID_W2 } from './chat.scope';
 import { ChatStore } from './chat.store';
 

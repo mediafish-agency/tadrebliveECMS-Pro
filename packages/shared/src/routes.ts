@@ -253,7 +253,9 @@ export const API = {
     // the WhatsApp Business settings / templates (WA_PATHS in whatsapp.ts) and the inbox (CHAT_PATHS in chat.ts) are NOT
     // here: this object is in the staff app's initial bundle, those routes are used by lazy screens only
     // (likewise «التعلّم», Phase 9: LEARNING_PATHS / LEARN_PATHS / LEARN_SIGN_IN_PATHS / WORKER_PATHS /
-    // LEARNING_PLATFORM_PATHS in learning/routes.ts)
+    // LEARNING_PLATFORM_PATHS in learning/routes.ts; and the «ECMS Pro» app, Phase 8: MOBILE_PATHS / DEVICE_PATHS /
+    // PORTAL_APP_PATHS in mobile-routes.ts — the app's sign-ins, devices, kiosk pairing, push, the portal's
+    // notifications and self-erase, find-center and the app version)
   },
   platform: {
     tenants: '/api/platform/tenants',

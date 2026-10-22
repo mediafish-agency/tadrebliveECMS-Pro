@@ -4,7 +4,7 @@ import { TuiButton, TuiIcon, TuiLoader } from '@taiga-ui/core';
 import { CHAT_TID, type ChatMessageDto } from '@ecms/shared';
 import { CHAT_PIPES } from './chat-format';
 import { ChatMedia } from './chat-media';
-import { TICK_ICON, bubbleParts, mapLink, type ReactionChip } from './chat.model';
+import { TICK_ICON, bubbleParts, mapLink, type ReactionChip } from '@ecms/client/chat/chat.model';
 import { CHAT_SCOPE, CHAT_TID_W2 } from './chat.scope';
 import type { LocalSend } from './chat.store';
 

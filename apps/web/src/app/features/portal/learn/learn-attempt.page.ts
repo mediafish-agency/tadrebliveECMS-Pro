@@ -9,9 +9,9 @@ import {
   LEARN_PATHS, LEARN_TID, QUIZ_LIMITS, type AttemptItemView, type AttemptResult, type AttemptView, type QuestionResponse,
 } from '@ecms/shared';
 import { I18N_PIPES } from '../../../core/i18n/pipes';
-import { I18nService } from '../../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { LrnContent } from '../../../shared/learning-content';
-import { errorCode, isOffline, type PortalMessage } from '../portal-errors';
+import { errorCode, isOffline, type PortalMessage } from '@ecms/client/portal/portal-errors';
 import { PortalMessagePipe } from '../ui/portal-message.pipe';
 import { LearnApi } from './learn-api';
 import { learnMessage } from './learn-errors';

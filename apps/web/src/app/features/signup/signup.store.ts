@@ -4,7 +4,7 @@ import {
   type FoundCenter, type OtpChallengeInfo, type SaasErrorCode, type SaasPeriod, type SaasPlansResponse, type SaasPublicPlan, type SaasUtm, type SaasFirstTouch,
   type SignupCompleteRequest, type SignupStartResponse, type SignupStatusResponse, type StudentsRange,
 } from '@ecms/shared';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { type FormTokenResponse, SignupApi, type SignupConfig } from './signup-api';
 import { type QueryLike, type StorageLike, readAnalyticsCid, readFirstTouch, readPlanChoice, readSessionUtm, readUtm } from './signup-context';
 import { SESSION_LOST_CODES, deliveryFailure, retryAfterSec, signupError, type SignupError } from './signup-errors';

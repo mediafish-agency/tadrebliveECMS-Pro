@@ -1,11 +1,11 @@
 import { DestroyRef, Injectable, inject } from '@angular/core';
 import { AuthService } from '../../core/auth/auth.service';
 import { Toast } from '../../core/feedback/toast.service';
-import { I18nService } from '../../core/i18n/i18n.service';
-import { AttendanceApi } from './attendance-api';
-import { AttendanceSheetState } from './attendance-sheet.state';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
+import { AttendanceApi } from '@ecms/client/attendance/attendance-api';
+import { AttendanceSheetState } from '@ecms/client/attendance/attendance-sheet.state';
 
-export { STATUS_ORDER, type SaveState, type ScanResult } from './attendance-sheet.state';
+export { STATUS_ORDER, type SaveState, type ScanResult } from '@ecms/client/attendance/attendance-sheet.state';
 
 /**
  * State of one attendance sheet: marks per student, dirty tracking and a debounced (1 s) batched autosave

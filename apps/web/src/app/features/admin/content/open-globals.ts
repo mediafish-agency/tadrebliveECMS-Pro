@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import type { CanDeactivateFn } from '@angular/router';
 import type { CmsGlobalKey } from '@ecms/shared';
 import { ConfirmService } from '../../../core/feedback/confirm.dialog';
-import { I18nService } from '../../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import type { GlobalEditorState } from './global-editor.state';
 
 /**

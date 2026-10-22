@@ -14,6 +14,8 @@
  *                         learn_pin_invalid for a wrong current PIN (counted like a failed sign-in of the code: 429
  *                         learn_code_locked past its limit); 422 learn_pin_weak unless 6–8 digits, not the code, not a run
  *                         or a repeat. The identity's OTHER devices are signed out (this one stays).
+ * Phase 8 (P8-A2): «الأجهزة» marks the app's families (`app`: platform, version, push); ending a family ends its app
+ * device too (`others`), at once for its `m:p:` token (the guard's device check).
  */
 import { Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseIntPipe, Post, Req, SetMetadata } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';

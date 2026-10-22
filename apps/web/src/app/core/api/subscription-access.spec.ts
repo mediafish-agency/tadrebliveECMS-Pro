@@ -10,7 +10,7 @@ import { Observable, firstValueFrom, of, throwError } from 'rxjs';
 import type { AccessMode } from '@ecms/shared';
 import { AuthService } from '../auth/auth.service';
 import { AppContext } from '../context/app-context';
-import { I18nService } from '../i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { apiInterceptor } from './api.interceptor';
 import { BOOT_RELOAD_FRESH_MS, READ_ONLY_NOTICE_EVERY_MS, SubscriptionAccess, isAccess402 } from './subscription-access';
 

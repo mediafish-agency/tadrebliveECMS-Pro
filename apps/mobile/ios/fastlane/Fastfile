@@ -1,0 +1,100 @@
+# «ECMS Pro» iOS lanes (docs/PHASE8-APPS-PLAN.md §6.3, P8-R; docs/MOBILE.md «iOS»). Run from apps/mobile/ios after
+# `npm run build:mobile` and `npx cap sync ios` (which runs `pod install`):
+#   bundle exec fastlane ios simulator   an unsigned simulator build (no secret; every CI run)
+#   bundle exec fastlane ios build       the App Store archive and IPA, signed (no upload: the TestFlight dry run)
+#   bundle exec fastlane ios beta        build + upload_to_testflight
+# Signing is automatic with the App Store Connect API key (cloud-managed distribution certificate, no .p12 in CI):
+#   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8_B64 (the .p8, base64), APPLE_TEAM_ID — the `release` environment's secrets.
+# The build number is MOBILE_BUILD_NUMBER (the CI's run number); the version is apps/mobile/package.json's
+# (scripts/mobile/version.mjs writes MARKETING_VERSION).
+require 'base64'
+require 'tmpdir'
+
+default_platform(:ios)
+
+WORKSPACE = 'App/App.xcworkspace'
+PROJECT = 'App/App.xcodeproj'
+OUTPUT = 'build/fastlane'
+
+platform :ios do
+  def asc_key
+    %w[ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8_B64 APPLE_TEAM_ID].each do |k|
+      UI.user_error!("#{k} is not set (the release environment's secrets)") if ENV[k].to_s.empty?
+    end
+    app_store_connect_api_key(
+      key_id: ENV['ASC_KEY_ID'],
+      issuer_id: ENV['ASC_ISSUER_ID'],
+      key_content: ENV['ASC_KEY_P8_B64'],
+      is_key_content_base64: true,
+      in_house: false
+    )
+  end
+
+  def build_number!
+    number = ENV['MOBILE_BUILD_NUMBER'].to_s
+    UI.user_error!('MOBILE_BUILD_NUMBER must be a positive integer') unless number.match?(/\A[1-9][0-9]*\z/)
+    increment_build_number(xcodeproj: PROJECT, build_number: number, skip_info_plist: true)
+  end
+
+  desc 'An unsigned simulator build: the project, the pods and the web bundle compile (no secret)'
+  lane :simulator do
+    xcodebuild(
+      workspace: WORKSPACE,
+      scheme: 'App',
+      configuration: 'Debug',
+      sdk: 'iphonesimulator',
+      destination: 'generic/platform=iOS Simulator',
+      derivedDataPath: "#{OUTPUT}/derived",
+      xcargs: 'CODE_SIGNING_ALLOWED=NO',
+      build: true
+    )
+  end
+
+  desc 'The signed App Store build (archive + IPA), not uploaded'
+  lane :build do
+    key = asc_key
+    setup_ci if ENV['CI']
+    build_number!
+    key_path = File.join(Dir.tmpdir, "AuthKey_#{ENV['ASC_KEY_ID']}.p8")
+    File.write(key_path, Base64.decode64(ENV['ASC_KEY_P8_B64']))
+    File.chmod(0o600, key_path)
+    begin
+      build_app(
+        workspace: WORKSPACE,
+        scheme: 'App',
+        configuration: 'Release',
+        export_method: 'app-store',
+        output_directory: OUTPUT,
+        output_name: 'ECMS-Pro.ipa',
+        clean: true,
+        include_bitcode: false,
+        export_team_id: ENV['APPLE_TEAM_ID'],
+        export_options: { signingStyle: 'automatic', teamID: ENV['APPLE_TEAM_ID'] },
+        # automatic signing with the API key: Xcode fetches (or creates) the cloud-managed distribution certificate
+        # and the App Store profile
+        xcargs: [
+          '-allowProvisioningUpdates',
+          "-authenticationKeyPath #{key_path}",
+          "-authenticationKeyID #{ENV['ASC_KEY_ID']}",
+          "-authenticationKeyIssuerID #{ENV['ASC_ISSUER_ID']}",
+          "DEVELOPMENT_TEAM=#{ENV['APPLE_TEAM_ID']}",
+          'CODE_SIGN_STYLE=Automatic'
+        ].join(' ')
+      )
+    ensure
+      File.delete(key_path) if File.exist?(key_path)
+    end
+    key
+  end
+
+  desc 'build + upload to TestFlight (internal testers; external ones after the beta review, by hand)'
+  lane :beta do
+    key = build
+    upload_to_testflight(
+      api_key: key,
+      ipa: "#{OUTPUT}/ECMS-Pro.ipa",
+      skip_waiting_for_build_processing: true,
+      distribute_external: false
+    )
+  end
+end

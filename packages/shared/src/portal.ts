@@ -318,6 +318,12 @@ export interface PortalSessionDto {
   lastUsedAt: string | null;
   /** this device (the access token's family) */
   current: boolean;
+  /**
+   * Phase 8 (P8-A2): present only for a family of the «ECMS Pro» app (a live portal_devices row) — the label is then the
+   * app's («تطبيق ECMS Pro على Android», or the device's manufacturer and model). Absent for browsers: a web-only
+   * identity's answer is byte for byte the one before Phase 8.
+   */
+  app?: { platform: 'ios' | 'android'; appVersion: string; push: boolean };
 }
 
 /* ------------------------------------------------------------------ guardian / student side: data (A7) */

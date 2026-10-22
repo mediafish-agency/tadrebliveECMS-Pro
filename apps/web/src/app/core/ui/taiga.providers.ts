@@ -10,7 +10,7 @@ import { TUI_ARABIC_LANGUAGE } from '@taiga-ui/i18n/languages/arabic';
 import { TUI_ENGLISH_LANGUAGE } from '@taiga-ui/i18n/languages/english';
 import { translateSignal } from '@jsverse/transloco';
 import { toLatinDigits } from '@ecms/shared';
-import { I18nService } from '../i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 
 /** Taiga's Arabic pack in the app's wording (docs/ARABIC-STYLE.md), with its spelling slips fixed (الْإلغاء, الصفحه, الايام, إثنين). */
 const TUI_ARABIC_EG: TuiLanguage = {

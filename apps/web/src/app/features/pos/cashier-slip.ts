@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input } from '@an
 import { TranslocoDirective } from '@jsverse/transloco';
 import { PAYMENT_METHODS, type CashierLine, type CashierSummary, type ReceiptPaper } from '@ecms/shared';
 import { I18N_PIPES } from '../../core/i18n/pipes';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 
 /**
  * The «ملخص اليوم» closing slip (presentational, printed by PosPrinter in the page's print-only slot): the center, the

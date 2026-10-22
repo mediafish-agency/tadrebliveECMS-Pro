@@ -1,0 +1,4 @@
+# «ECMS Pro» (P8-R). No secret here: the team id and the App Store Connect API key come from the CI's `release`
+# environment (.github/workflows/mobile-ios.yml).
+app_identifier('live.tadreb.ecms.app')
+team_id(ENV['APPLE_TEAM_ID']) if ENV['APPLE_TEAM_ID'].to_s != ''

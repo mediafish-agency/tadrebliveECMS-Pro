@@ -4,17 +4,18 @@ import { provideRouter, withComponentInputBinding, withRouterConfig } from '@ang
 import { TranslocoService, provideTransloco } from '@jsverse/transloco';
 import { routes } from './app.routes';
 import { apiInterceptor } from './core/api/api.interceptor';
-import { TranslocoHttpLoader } from './core/i18n/transloco-loader';
+import { TranslocoHttpLoader } from '@ecms/client/i18n/transloco-loader';
 import { AppContext } from './core/context/app-context';
 import { AuthService } from './core/auth/auth.service';
-import { I18nService } from './core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { ThemeService } from './core/theme/theme.service';
 import { provideEcmsTaiga } from './core/ui/taiga.providers';
 import { UserPrefs } from './core/prefs/user-prefs.service';
-import { NAV_BADGES } from './core/notifications/nav-badges';
+import { NAV_BADGES } from '@ecms/client/notifications/nav-badges';
 import { NotificationsStore } from './core/notifications/notifications.store';
 import { PORTAL_PATH, SESSION_FREE_PATH, isSessionFreePath } from './core/http/public-link';
 import { provideAppBaseHref } from './core/context/app-base';
+import { StaffSessionPort } from '@ecms/client/auth/staff-session.port';
 
 /** Public links (`/r/<token>`, `/s/<token>`), the signup wizard and the portal (`/portal`): no staff session restore there (core/http/public-link.ts). */
 export { SESSION_FREE_PATH };
@@ -22,6 +23,9 @@ export { SESSION_FREE_PATH };
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
+    // the staff session of the shared code (@ecms/client, Phase 8 P8-C); the portal's session port is bound on the
+    // portal's lazy route (features/portal/portal.routes.ts), so nothing of the portal joins the initial code
+    { provide: StaffSessionPort, useExisting: AuthService },
     // '/admin' when the app was entered under /admin, else '/': the same routes under both (core/context/app-base.ts)
     provideAppBaseHref(),
     // side-menu badges: the store's counts with the live unread total (the store runs only for a signed-in center user)

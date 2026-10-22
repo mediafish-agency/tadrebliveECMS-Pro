@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { ListView } from '../../../engine/list/list-view';
-import { I18nService } from '../../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { EcmsDialogs } from '../../../core/ui/dialogs';
 import { PLATFORM_SCOPE, loadPlatformScope } from '../platform-api';
 import { PlatformAccess } from '../platform-access';

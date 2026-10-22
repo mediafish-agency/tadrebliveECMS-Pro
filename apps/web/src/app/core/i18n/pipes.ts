@@ -1,8 +1,8 @@
 import { Pipe, type PipeTransform, inject } from '@angular/core';
 import { formatEgPhone, toArabicDigits, toLatinDigits, type L } from '@ecms/shared';
-import { TIME24_RE, cairoHhmm, formatTime12 } from '../../shared/forms/time12';
-import { I18nService } from './i18n.service';
-import { ltrNumber } from './ltr-number';
+import { TIME24_RE, cairoHhmm, formatTime12 } from '@ecms/client/format/time12';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
+import { ltrNumber } from '@ecms/client/i18n/ltr-number';
 
 export { ltrNumber };
 

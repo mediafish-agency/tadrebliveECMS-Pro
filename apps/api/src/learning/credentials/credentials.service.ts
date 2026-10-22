@@ -14,14 +14,16 @@
  */
 import { canManageLearning, canManagePortalAccess, type LrnCredentialIssued } from '@ecms/shared';
 import { ForbiddenException } from '@nestjs/common';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { hashPassword } from '../../auth/password.js';
 import { env, isProd } from '../../config/env.js';
 import { publicUrl } from '../../core/tenancy/host.js';
 import { ctx, currentUser, runInTx } from '../../core/tenancy/tenant-context.js';
+import { portalDevices } from '../../db/tenant.schema.js';
 import type { TenantConn } from '../../db/types.js';
 import { one } from '../../modules/billing/sql.js';
 import { newPin } from '../../portal/auth/code-sign-in.js';
+import { revokePortalDevices } from '../../portal/auth/sessions.js';
 import { learnError } from '../learning-http.js';
 import { lrnAudit } from '../settings/common.js';
 
@@ -37,10 +39,14 @@ async function lockedStudent(tx: TenantConn, studentId: number): Promise<{ id: n
   return s;
 }
 
-/** End every session of the identity now (refresh rows revoked; access tokens refused: token_version + 1 by the caller). */
+/**
+ * End every session of the identity now (refresh rows revoked; access tokens refused: token_version + 1 by the caller)
+ * and its «ECMS Pro» app devices (`identity`, their push token cleared — Phase 8's revocation matrix; P8-Q).
+ */
 async function endSessions(tx: TenantConn, identityId: number): Promise<number> {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext('portal_sessions'), ${identityId}::int)`);
   const r = await tx.execute(sql`update portal_sessions set revoked_at = now() where identity_id = ${identityId} and revoked_at is null`);
+  await revokePortalDevices(tx, eq(portalDevices.identityId, identityId), new Date(), 'identity');
   return r.rowCount ?? 0;
 }
 

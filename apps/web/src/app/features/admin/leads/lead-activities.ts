@@ -9,7 +9,7 @@ import { LEAD_ACTIVITY_KINDS, LEAD_CLOSED_STATUSES, LEAD_STATUSES, LEAD_STATUS_O
 import { ModelApi } from '../../../core/api/model-api.service';
 import { Toast } from '../../../core/feedback/toast.service';
 import { I18N_PIPES } from '../../../core/i18n/pipes';
-import { I18nService } from '../../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { FormStore } from '../../../engine/form/form-store';
 import { StatusBadge } from '../../../shared/ui/status-badge';
 import { TimeInput } from '../../../shared/ui/time-input';

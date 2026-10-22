@@ -1,11 +1,11 @@
 import { ChangeDetectionStrategy, Component, Injector, type OnInit, afterNextRender, computed, inject, input, signal } from '@angular/core';
 import type { ControlValueAccessor } from '@angular/forms';
 import { TuiError, TuiInput, TuiLabel, TuiTextfield } from '@taiga-ui/core';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { EngineText } from '../i18n/engine-text';
 import { ControlBridge } from '../forms/control-bridge';
 import { errorText } from '../forms/errors';
-import { PERIOD_LABELS, commitTime12, parseTime12, periodOf, stepTime, to12, type DayPeriod } from '../forms/time12';
+import { PERIOD_LABELS, commitTime12, parseTime12, periodOf, stepTime, to12, type DayPeriod } from '@ecms/client/format/time12';
 import { time24Validator } from '../forms/validators';
 
 const PERIODS: readonly DayPeriod[] = ['am', 'pm'];

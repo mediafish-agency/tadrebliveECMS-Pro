@@ -7,7 +7,7 @@ import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import type { SaasOrderDto, SaasOrderView } from '@ecms/shared';
 import { ConfirmService } from '../../../core/feedback/confirm.dialog';
 import { Toast } from '../../../core/feedback/toast.service';
-import { I18nService } from '../../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { CartApi } from './cart.api';
 import { OrderSession } from './order-session';
 import { CartPayCardPage } from './pay-card.page';

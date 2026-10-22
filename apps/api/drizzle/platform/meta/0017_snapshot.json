@@ -1,9 +1,91 @@
 {
-  "id": "cf0f74c2-2e48-46f6-b1c3-b4071c56fd0d",
-  "prevId": "6788a1d4-6363-43c0-a19f-1c61f346537b",
+  "id": "f2655d3c-aa10-427b-aacc-fb375f925c96",
+  "prevId": "ffcafcec-39dc-4970-b5e9-5ca56414d7f3",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
+    "public.app_directory": {
+      "name": "app_directory",
+      "schema": "",
+      "columns": {
+        "phone_hash": {
+          "name": "phone_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "refreshed_at": {
+          "name": "refreshed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "app_directory_tenant_idx": {
+          "name": "app_directory_tenant_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "app_directory_tenant_id_tenants_id_fk": {
+          "name": "app_directory_tenant_id_tenants_id_fk",
+          "tableFrom": "app_directory",
+          "tableTo": "tenants",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "app_directory_phone_hash_tenant_id_kind_pk": {
+          "name": "app_directory_phone_hash_tenant_id_kind_pk",
+          "columns": [
+            "phone_hash",
+            "tenant_id",
+            "kind"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "app_directory_kind_chk": {
+          "name": "app_directory_kind_chk",
+          "value": "\"app_directory\".\"kind\" in ('owner','staff','guardian','student')"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.auth_handoffs": {
       "name": "auth_handoffs",
       "schema": "",
@@ -2279,6 +2361,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'central'"
+        },
+        "device_hash": {
+          "name": "device_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -2344,6 +2432,28 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "otp_challenges_device_idx": {
+          "name": "otp_challenges_device_idx",
+          "columns": [
+            {
+              "expression": "device_hash",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "\"created_at\" desc",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"otp_challenges\".\"device_hash\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {},
@@ -2353,7 +2463,7 @@
       "checkConstraints": {
         "otp_challenges_purpose_chk": {
           "name": "otp_challenges_purpose_chk",
-          "value": "\"otp_challenges\".\"purpose\" in ('signup','find_center','portal_login','password_reset')"
+          "value": "\"otp_challenges\".\"purpose\" in ('signup','find_center','portal_login','password_reset','app_find_center')"
         },
         "otp_challenges_route_chk": {
           "name": "otp_challenges_route_chk",
@@ -2665,7 +2775,7 @@
       "checkConstraints": {
         "platform_secrets_key_chk": {
           "name": "platform_secrets_key_chk",
-          "value": "\"platform_secrets\".\"key\" in ('odoo.secret','odoo.callback_secret','ga4.api_secret','meta.capi_token','tiktok.events_token')"
+          "value": "\"platform_secrets\".\"key\" in ('odoo.secret','odoo.callback_secret','ga4.api_secret','meta.capi_token','tiktok.events_token','fcm.service_account')"
         }
       },
       "isRLSEnabled": false

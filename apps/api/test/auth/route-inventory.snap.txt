@@ -4,10 +4,18 @@ GET     /api/announcements  tenant  can=announcement:send  AnnouncementsControll
 POST    /api/announcements  tenant  can=announcement:send  AnnouncementsController.create
 GET     /api/attendance/day  tenant  AttendanceController.day
 POST    /api/auth/change-password  any  access="read_only"  AuthController.changePassword
+DELETE  /api/auth/devices  tenant  access="read_only"  DevicesController.others
+GET     /api/auth/devices  tenant  access="read_only"  DevicesController.list
+DELETE  /api/auth/devices/:id  tenant  access="read_only"  DevicesController.one
+PUT     /api/auth/devices/current/push  tenant  access="read_only"  PushRegisterController.staffDevice
 POST    /api/auth/handoff  tenant  public  HandoffController.redeem
 POST    /api/auth/login  any  public  AuthController.login
 POST    /api/auth/logout  any  public  AuthController.logout
 GET     /api/auth/me  any  access="billing"  AuthController.me
+POST    /api/auth/mobile/login  tenant  public  mobile={"versionGate":true}  MobileAuthController.login
+POST    /api/auth/mobile/logout  tenant  public  mobile={"versionGate":false}  MobileAuthController.logout
+POST    /api/auth/mobile/pair  tenant  public  mobile={"versionGate":true}  MobileAuthController.pair
+POST    /api/auth/mobile/refresh  tenant  public  mobile={"versionGate":false}  MobileAuthController.refresh
 POST    /api/auth/password-reset/confirm  tenant  public  OwnerPasswordResetController.confirm
 POST    /api/auth/password-reset/request  tenant  public  OwnerPasswordResetController.request
 POST    /api/auth/refresh  any  public  AuthController.refresh
@@ -243,15 +251,28 @@ GET     /api/portal/auth/config  tenant  public  portal="public"  PortalPublicCo
 POST    /api/portal/auth/link  tenant  public  portal="public"  PortalAuthController.link
 POST    /api/portal/auth/logout  tenant  public  portal="public"  PortalAuthController.logout
 GET     /api/portal/auth/manifest  tenant  public  portal="public"  PortalPublicController.manifest
+POST    /api/portal/auth/mobile/code  tenant  public  mobile={"versionGate":true}  portal="public"  PortalMobileController.code
+POST    /api/portal/auth/mobile/link  tenant  public  mobile={"versionGate":true}  portal="public"  PortalMobileController.link
+POST    /api/portal/auth/mobile/logout  tenant  public  mobile={"versionGate":false}  portal="public"  PortalMobileController.logout
+POST    /api/portal/auth/mobile/refresh  tenant  public  mobile={"versionGate":false}  portal="public"  PortalMobileController.refresh
+POST    /api/portal/auth/mobile/request  tenant  public  mobile={"versionGate":false}  portal="public"  PortalMobileController.request
+POST    /api/portal/auth/mobile/verify  tenant  public  mobile={"versionGate":true}  portal="public"  PortalMobileController.verify
 POST    /api/portal/auth/refresh  tenant  public  portal="public"  PortalAuthController.refresh
 POST    /api/portal/auth/request  tenant  public  portal="public"  PortalAuthController.request
 POST    /api/portal/auth/verify  tenant  public  portal="public"  PortalAuthController.verify
 GET     /api/portal/children  tenant  portal="session"  PortalDataController.children
+PUT     /api/portal/devices/current/push  tenant  portal="session"  PushRegisterController.portalDevice
 GET     /api/portal/learn/me  tenant  learning="learner"  learning-notice=false  portal="session"  LearningLearnerController.me
 POST    /api/portal/learn/notice  tenant  access="read_only"  learning="learner"  learning-notice=false  portal="session"  LearningLearnerController.notice
 GET     /api/portal/me  tenant  portal="session"  portal-notice=false  PortalMeController.me
+POST    /api/portal/me/erase  tenant  portal="session"  portal-notice=false  PortalSelfEraseController.erase
 POST    /api/portal/me/notice  tenant  portal="session"  portal-notice=false  PortalMeController.acceptNotice
 POST    /api/portal/me/pin  tenant  portal="session"  portal-notice=true  PortalMeController.changePin
+GET     /api/portal/notifications  tenant  portal="session"  PortalNotificationsController.list
+POST    /api/portal/notifications/:id/read  tenant  portal="session"  PortalNotificationsController.read
+POST    /api/portal/notifications/read-all  tenant  portal="session"  PortalNotificationsController.readAll
+GET     /api/portal/push/prefs  tenant  portal="session"  PushRegisterController.prefs
+PUT     /api/portal/push/prefs  tenant  portal="session"  PushRegisterController.setPrefs
 DELETE  /api/portal/sessions  tenant  portal="session"  portal-notice=false  PortalMeController.endOthers
 GET     /api/portal/sessions  tenant  portal="session"  portal-notice=false  PortalMeController.sessions
 DELETE  /api/portal/sessions/:id  tenant  portal="session"  portal-notice=false  PortalMeController.endOne
@@ -280,6 +301,9 @@ GET     /api/portal/student/:id/schedule  tenant  portal="session"  PortalDataCo
 GET     /api/pos/lookup  tenant  PosController.lookup
 GET     /api/pos/students/:studentId  tenant  PosController.student
 GET     /api/pos/summary  tenant  PosController.summary
+POST    /api/public/app/find-center/start  site  public  mobile={"versionGate":false}  AppFindCenterController.start
+POST    /api/public/app/find-center/verify  site  public  mobile={"versionGate":false}  AppFindCenterController.verify
+GET     /api/public/app/version  any  public  site-safe=true  AppVersionController.version
 POST    /api/public/billing/odoo-events  any  public  OdooEventsController.receive
 GET     /api/public/center-logo  tenant  public  CenterLogoController.logo
 POST    /api/public/collect  any  public  site-safe=true  PublicIntakeController.collect
@@ -359,6 +383,11 @@ POST    /api/subscription/orders/:ref/reset  tenant  access="billing"  CenterOrd
 GET     /api/subscription/orders/:ref/saved-cards  tenant  access="billing"  CenterOrdersController.savedCards
 DELETE  /api/subscription/saved-cards/:tokenId  tenant  access="billing"  CenterOrdersController.deleteSavedCard
 POST    /api/users  tenant  can=users:manage  UsersController.create
+DELETE  /api/users/:id/devices  tenant  can=users:manage  access="read_only"  UserDevicesController.revokeAll
+GET     /api/users/:id/devices  tenant  can=users:manage  UserDevicesController.list
+DELETE  /api/users/:id/devices/:deviceId  tenant  can=users:manage  access="read_only"  UserDevicesController.revokeOne
+DELETE  /api/users/:id/kiosk-pairing  tenant  can=users:manage  access="read_only"  UserDevicesController.cancelPairing
+POST    /api/users/:id/kiosk-pairing  tenant  can=users:manage  UserDevicesController.pair
 POST    /api/users/:id/password  tenant  can=users:manage  UsersController.setPassword
 GET     /api/users/:id/roles  tenant  can=users:manage  UsersController.roles
 PUT     /api/users/:id/roles  tenant  can=users:manage  UsersController.setRoles

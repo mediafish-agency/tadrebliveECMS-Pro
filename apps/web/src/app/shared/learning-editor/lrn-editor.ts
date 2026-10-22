@@ -8,7 +8,7 @@ import { Editor } from '@tiptap/core';
 import { NodeSelection } from '@tiptap/pm/state';
 import { AngularNodeViewRenderer, TiptapEditorDirective } from 'ngx-tiptap';
 import { LRN_TID, checkLrnDoc, type LrnContentIssue, type LrnDoc, type LrnDocKind, type LrnDocMedia } from '@ecms/shared';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { EcmsDialogs } from '../../core/ui/dialogs';
 import { imageSources } from '../learning-content/lrn-render';
 import { LrnFormulaDialog, type LrnFormulaDialogData, type LrnFormulaDialogResult } from './formula.dialog';

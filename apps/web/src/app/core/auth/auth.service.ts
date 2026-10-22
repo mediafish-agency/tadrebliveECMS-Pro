@@ -3,6 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { Observable, finalize, firstValueFrom, map, shareReplay } from 'rxjs';
 import { API, hasPerm, type AuthResponse, type ChangePasswordRequest, type LoginRequest, type SessionUser } from '@ecms/shared';
+import type { StaffSessionPort } from '@ecms/client/auth/staff-session.port';
 
 /** /api/auth/refresh answered 204: this browser has no refresh cookie, so there is no session to restore. */
 export class NoSessionError extends Error {
@@ -17,7 +18,7 @@ export class NoSessionError extends Error {
  * (so every center is isolated automatically). Public API below is a contract used by all features.
  */
 @Injectable({ providedIn: 'root' })
-export class AuthService {
+export class AuthService implements StaffSessionPort {
   private http = inject(HttpClient);
   private router = inject(Router);
   readonly accessToken = signal<string | null>(null);

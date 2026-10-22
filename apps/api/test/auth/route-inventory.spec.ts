@@ -192,7 +192,10 @@ describe('route inventory: the portal (Phase 4)', () => {
 
   it('only the identity\'s own routes are callable before the privacy notice is accepted', () => {
     expect(session.filter((r) => r.portalNoticeExempt).map(routeKey).sort()).toEqual([
-      'DELETE /api/portal/sessions', 'DELETE /api/portal/sessions/:id', 'GET /api/portal/me', 'GET /api/portal/sessions', 'POST /api/portal/me/notice',
+      'DELETE /api/portal/sessions', 'DELETE /api/portal/sessions/:id', 'GET /api/portal/me', 'GET /api/portal/sessions',
+      // Phase 8 (P8-A2): «حذف حسابي في البوابة» from the app (PORTAL_APP_PATHS.erase) — before the notice too
+      'POST /api/portal/me/erase',
+      'POST /api/portal/me/notice',
     ]);
   });
 });
@@ -301,5 +304,55 @@ describe('route inventory: «التعلّم» (Phase 9)', () => {
     expect(worker.filter((r) => !r.worker || !r.isPublic || r.kind !== 'platform' || r.can || r.portal || r.learning).map(routeKey)).toEqual([]);
     expect(all.filter((r) => r.worker && !worker.includes(r)).map(routeKey)).toEqual([]);
     expect(all.filter((r) => r.learning && !staff.includes(r) && !learner.includes(r)).map(routeKey)).toEqual([]);
+  });
+});
+
+describe('route inventory: the «ECMS Pro» app (Phase 8)', () => {
+  // p8-0's rules for the app's routes (docs/PHASE8-APPS-PLAN.md §2.13; docs/CONTRACTS.md «Phase 8 — step 0»). Step 0 ships
+  // no app route: each rule binds the work packages that add them (A1 / A2 / A3 / A4).
+  const all = apiRoutes();
+  const under = (prefix: string) => all.filter((r) => r.path === prefix || r.path.startsWith(`${prefix}/`));
+  const staffMobile = under('/api/auth/mobile');
+  const portalMobile = under('/api/portal/auth/mobile');
+  const findCenter = under('/api/public/app/find-center');
+  const version = all.filter((r) => r.path === '/api/public/app/version');
+  const myDevices = under('/api/auth/devices');
+  const userDevices = all.filter((r) => /^\/api\/users\/:[^/]+\/(?:devices|kiosk-pairing)(?:\/|$)/.test(r.path));
+  const portalApp = [...under('/api/portal/notifications'), ...under('/api/portal/push'), ...under('/api/portal/devices/current/push'), ...under('/api/portal/me/erase')];
+  /** the sign-ins that refuse versions below app_release.<platform>.min (426 app_update_required) */
+  const SIGN_INS = ['/api/auth/mobile/login', '/api/auth/mobile/pair', '/api/portal/auth/mobile/verify', '/api/portal/auth/mobile/link', '/api/portal/auth/mobile/code'];
+
+  it('/api/auth/mobile/* is @Public() @MobileApi(): POST, center hosts, no permission, no other gate', () => {
+    expect(staffMobile.filter((r) => !r.mobile || !r.isPublic || r.method !== 'POST' || r.kind !== 'tenant' || r.can || r.portal || r.wa || r.learning || r.worker)
+      .map(routeKey)).toEqual([]);
+  });
+
+  it('/api/portal/auth/mobile/* is @PortalPublic() @MobileApi(): POST, center hosts, no permission', () => {
+    expect(portalMobile.filter((r) => !r.mobile || r.portal !== 'public' || !r.isPublic || r.method !== 'POST' || r.kind !== 'tenant' || r.can || r.learning)
+      .map(routeKey)).toEqual([]);
+  });
+
+  it('find-center is @SiteApi() @Public() @MobileApi() (POST, the marketing host); the version is @Public() @AnyHost() @SiteSafe() GET without @MobileApi', () => {
+    expect(findCenter.filter((r) => !r.mobile || !r.isPublic || r.method !== 'POST' || r.kind !== 'site' || r.can).map(routeKey)).toEqual([]);
+    expect(version.filter((r) => r.mobile || !r.isPublic || r.method !== 'GET' || r.kind !== 'any' || !r.siteSafe || r.can).map(routeKey)).toEqual([]);
+  });
+
+  it('no @MobileApi anywhere else (the devices, push and notification routes are session routes the web may call too)', () => {
+    expect(all.filter((r) => r.mobile && !staffMobile.includes(r) && !portalMobile.includes(r) && !findCenter.includes(r)).map(routeKey)).toEqual([]);
+  });
+
+  it('versionGate only on the sign-ins (login, pair, verify, link, code)', () => {
+    expect(all.filter((r) => r.mobile?.versionGate && !SIGN_INS.includes(r.path)).map(routeKey)).toEqual([]);
+    expect(all.filter((r) => r.mobile && SIGN_INS.includes(r.path) && !r.mobile.versionGate).map(routeKey)).toEqual([]);
+  });
+
+  it('«أجهزتي» is a staff session route open in read_only; the user form\'s devices and kiosk pairing are @Can(users:manage)', () => {
+    expect(myDevices.filter((r) => r.isPublic || r.kind !== 'tenant' || r.can || r.access !== 'read_only' || r.portal).map(routeKey)).toEqual([]);
+    expect(userDevices.filter((r) => r.isPublic || r.kind !== 'tenant' || r.can !== 'users:manage' || r.portal).map(routeKey)).toEqual([]);
+  });
+
+  it('the portal\'s app routes are @PortalApi() (no permission); only the self-erase is callable before the privacy notice', () => {
+    expect(portalApp.filter((r) => r.portal !== 'session' || r.isPublic || r.can || r.kind !== 'tenant').map(routeKey)).toEqual([]);
+    expect(portalApp.filter((r) => r.portalNoticeExempt && r.path !== '/api/portal/me/erase').map(routeKey)).toEqual([]);
   });
 });

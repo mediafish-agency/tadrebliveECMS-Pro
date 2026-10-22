@@ -6,7 +6,7 @@ import { TuiButton, TuiError, TuiIcon, TuiInput, TuiLabel, TuiTextfield } from '
 import { TuiChip, TuiSegmented } from '@taiga-ui/kit';
 import { catchError, map, of } from 'rxjs';
 import { isSafeHref, isWhatsAppHref, type L, type SiteLink } from '@ecms/shared';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { EcmsDialogs, dialogContext } from '../../core/ui/dialogs';
 import { BilingualText } from './bilingual-text';
 import { SITE_EDITOR_API } from './editor-api';

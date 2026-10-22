@@ -1,0 +1,24 @@
+{
+  "name": "@ecms/client",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Taiga-free Angular services and state shared by the web app and the «ECMS Pro» mobile app (Phase 8, P8-C; docs/PHASE8-APPS-PLAN.md §3). A source package: each app compiles it through tsconfig paths.",
+  "sideEffects": false,
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@ecms/shared": "0.1.0"
+  },
+  "peerDependencies": {
+    "@angular/cdk": "22.2.1",
+    "@angular/common": "22.2.1",
+    "@angular/core": "22.2.1",
+    "@jsverse/transloco": "8.4.0",
+    "rxjs": "7.8.2"
+  }
+}

@@ -5,7 +5,7 @@ import { DomSanitizer, type SafeResourceUrl } from '@angular/platform-browser';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { TuiIcon } from '@taiga-ui/core';
 import { LEARN_TID } from '@ecms/shared';
-import { I18nService } from '../../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { isYoutubeId, youtubeInfo } from './learn-model';
 
 /** The player's origin: the frame's address, the messages' check and the CSP's frame-src (L-X) are this one. */

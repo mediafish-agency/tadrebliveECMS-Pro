@@ -16,5 +16,7 @@ import { PortalStaffService } from './portal-staff.service.js';
   imports: [AuthModule, CommerceModule],
   controllers: [PortalAuthController, PortalMeController, PortalLinksAdminController],
   providers: [PortalAuthService, PortalStaffService],
+  // Phase 8 (P8-A2): the app's sign-in (portal/auth/mobile, PortalMobileModule) reuses the web's service
+  exports: [PortalAuthService],
 })
 export class PortalAuthModule {}

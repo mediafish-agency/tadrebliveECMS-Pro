@@ -15,6 +15,23 @@
 export const LEARN_SITE_PATHS = ['/learn', '/learn/*'] as const;
 
 /**
+ * Phase 8 (docs/PHASE8-APPS-PLAN.md §2.6, §2.8): the App Links / Universal Links files. Caddy (`common.caddy`
+ * `@appLinks`, every host) answers them from `deploy/caddy/static/well-known/` (JSON, 1 hour, no redirect) BEFORE
+ * ecms-site and the SPA, while ECMS_APP_LINKS_DIR is set in Caddy's env (production: from R3, with the app's real ids).
+ * In PLATFORM_SITE_PATHS (never an SPA route or a CMS page on the platform host; ecms-site's 404 answers them while the
+ * variable is unset) and CENTER_NEVER_SITE_PATHS (never a site page) since P8-A4 — ONE commit with the Caddy hunk and
+ * its specs (scripts/test/caddy.spec.ts pins the matcher to this list; the disjointness specs cover both lists).
+ */
+export const APP_LINK_PATHS = ['/.well-known/apple-app-site-association', '/.well-known/assetlinks.json'] as const;
+
+/**
+ * Phase 8 (§2.7): the SPA's `/app` («تطبيق ECMS Pro للمحمول», the store badges) and `/app/pair` (the kiosk pairing QR's
+ * landing) on center hosts — the App Links paths. Never a site page (`/app*` is not in SITE_PATHS). In
+ * CENTER_SPA_ROOT_PATHS since P8-W's SPA route (app.routes.ts `app`).
+ */
+export const APP_SPA_PATHS = ['/app', '/app/*'] as const;
+
+/**
  * Center hosts, Phase 3+ (the contract of p3-0; Caddy's center block routes exactly these to ecms-site, I2): the pages
  * of a published center site (site/center-blocks.ts CENTER_PAGE_PATHS: `/`, `/courses`, `/courses/<slug>`,
  * `/teachers`, `/teachers/<slug>`, `/schedule`, `/about`, `/contact`, `/register`, `/gallery`, `/results`, `/news`,
@@ -79,24 +96,29 @@ export function consoleMovedRedirect(url: string, consoleOrigin: string): string
 /** Center hosts: the SPA routes that keep working at the root (they never become site pages). */
 export const CENTER_SPA_ROOT_PATHS = [
   '/admin', '/admin/*', '/login', '/subscription', '/m/*', '/pos', '/kiosk', '/r/*', '/s/*', '/print/*', '/portal', '/portal/*', '/download', '/downloads',
+  ...APP_SPA_PATHS,
 ] as const;
 
 /**
  * Center hosts: paths that are never a site page whatever the center publishes — the API (incl. the inquiry intake
  * `/api/public/site/inquiries`), uploaded files, the draft preview (the API's, on the center's own host: Phase 3), the
  * renderer's internal endpoints (Caddy: 404), the installers, and the SPA build's own files (fonts, i18n, boot scripts,
- * the site bundles: site.css / site.js, and the center sites' center.css). The disjointness spec (packages/shared/test/center-site.spec.ts, I2's caddy spec) checks SITE_PATHS
+ * the site bundles: site.css / site.js, and the center sites' center.css), and the app's well-known files (Phase 8,
+ * APP_LINK_PATHS: Caddy's). The disjointness spec (packages/shared/test/center-site.spec.ts, I2's caddy spec) checks SITE_PATHS
  * against these and against every top-level route of the SPA.
  */
 export const CENTER_NEVER_SITE_PATHS = [
   '/api/*', '/files/*', '/__preview/*', '/__site/*', '/downloads/*', '/media/*', '/i18n/*', '/boot/*', '/brand/*', '/site.css', '/site.js', '/center.css',
-  '/favicon.ico',
+  '/favicon.ico', ...APP_LINK_PATHS,
 ] as const;
 
-/** Platform host: the marketing routes ecms-site serves (anything else there is ecms-site's 404 page). */
+/**
+ * Platform host: the marketing routes ecms-site serves (anything else there is ecms-site's 404 page) — and, Phase 8, the
+ * app's well-known files (APP_LINK_PATHS), which Caddy answers first while ECMS_APP_LINKS_DIR is set.
+ */
 export const PLATFORM_SITE_PATHS = [
   '/', '/en', '/en/*', '/features', '/features/*', '/pricing', '/demo', '/contact', '/blog', '/blog/*', '/help', '/help/*', '/legal/*', '/about',
-  '/p/*', '/signin', '/robots.txt', '/sitemap.xml', '/.well-known/security.txt',
+  '/p/*', '/signin', '/robots.txt', '/sitemap.xml', '/.well-known/security.txt', ...APP_LINK_PATHS,
 ] as const;
 
 /** Renderer-internal endpoints: Caddy answers 404 on every host; ecms-site accepts them only from loopback with the site key. */

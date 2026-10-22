@@ -4,7 +4,8 @@
  *   DELETE /api/settings/center/logo   (settings:center)
  *   GET    /api/public/center-logo     no sign-in: the bytes with their stored type; ETag / If-None-Match → 304;
  *                                      `?v=<current etag>` → cached for a year (the URL changes with the logo)
- * The image is never sniffed as anything else by the browser (nosniff) and can run nothing (CSP sandbox).
+ * The image is never sniffed as anything else by the browser (nosniff) and can run nothing (CSP sandbox). Phase 8: its
+ * answers carry `Cross-Origin-Resource-Policy: cross-origin` (the app's WebView shows it from another origin).
  */
 import {
   type ArgumentsHost, Catch, Controller, Delete, type ExceptionFilter, Get, Headers, PayloadTooLargeException, Put, Query, Res, UploadedFile,
@@ -70,6 +71,9 @@ export class CenterLogoController {
   async logo(@Query('v') v: string | undefined, @Headers('if-none-match') ifNoneMatch: string | undefined, @Res() res: Response): Promise<void> {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+    // Phase 8 (P8-A4, docs/PHASE8-APPS-PLAN.md §2.6): a public image any page may show — the «ECMS Pro» app's WebView
+    // (capacitor://localhost, https://localhost) included, whose <img> helmet's `same-origin` default would block
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     // a revalidation needs only the etag: the bytes (up to 300 KB) are read just for a 200
     const meta = await this.settings.getLogoMeta();
     if (meta && matches(ifNoneMatch, meta.etag)) {

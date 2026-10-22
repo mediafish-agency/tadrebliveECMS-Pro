@@ -7,7 +7,7 @@ import { TuiBadge, TuiButtonLoading, TuiSkeleton, TuiStatus } from '@taiga-ui/ki
 import type { PlatformTotpSetupResponse, PlatformTotpStatus } from '@ecms/shared';
 import { AuthService } from '../../../core/auth/auth.service';
 import { Toast } from '../../../core/feedback/toast.service';
-import { I18nService } from '../../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { CopyButton } from '../../../core/ui/copy-button';
 import { EcmsDialogs } from '../../../core/ui/dialogs';
 import { PageHeader } from '../../../core/ui/page-header';

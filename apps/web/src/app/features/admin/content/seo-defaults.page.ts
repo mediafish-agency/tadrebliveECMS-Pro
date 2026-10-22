@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { TranslocoPipe, provideTranslocoScope } from '@jsverse/transloco';
 import { TuiError, TuiInput, TuiLabel, TuiTextfield } from '@taiga-ui/core';
 import { VERIFICATION_META_NAMES, type SeoDefaultsGlobal, type VerificationMetaName } from '@ecms/shared';
-import { I18nService } from '../../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { BilingualText } from '../../../shared/site-editor/bilingual-text';
 import { MediaField } from '../../../shared/site-editor/media-field';
 import { MediaStore } from '../../../shared/site-editor/media-store';

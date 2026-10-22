@@ -10,13 +10,13 @@ import { REMINDER_MESSAGE_MAX, TID, WA_TID, addDays, reminderKey, type DueRemind
 import { AppContext } from '../../core/context/app-context';
 import { AuthService } from '../../core/auth/auth.service';
 import { Toast } from '../../core/feedback/toast.service';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { I18N_PIPES } from '../../core/i18n/pipes';
 import { PageHeader } from '../../core/ui/page-header';
 import { dayToIso, isoToDay } from '../../core/ui/taiga.providers';
 import { EmptyState } from '../../shared/ui/empty-state';
 import { BillingApi } from '../payments/billing-api';
-import { cairoNow, injectCairoClock } from '../attendance/session-phase';
+import { cairoNow, injectCairoClock } from '@ecms/client/attendance/session-phase';
 import { WaSendService } from '../whatsapp/wa-send.service';
 import { WaStatusChip } from '../whatsapp/wa-status-chip';
 import { ReminderAccess, RemindersApi } from './reminders-api';

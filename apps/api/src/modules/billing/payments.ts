@@ -10,6 +10,7 @@ import { nextSequence } from '../../db/sequences.js';
 import { apiError } from '../../core/http/errors.js';
 import { notify, notifyBadges } from '../notifications/bus.js';
 import { paymentCollected, paymentVoided } from '../notifications/events.js';
+import { portalPushEvent } from '../push/hooks.js';
 import { allocate, validateManualAllocations, type AllocationResult } from './billing.logic.js';
 import { applyCredit, audit, lockStudents, openItems, postAllocations, studentBalance } from './ledger.js';
 import { ensureMonthlyCharges } from './plans.js';
@@ -194,6 +195,8 @@ export async function collectPayment(tx: TenantConn, req: CollectPaymentRequest,
     },
   });
   await notify(paymentCollected({ paymentId, receiptNo: receiptNo!, amount, method: req.method, studentId: req.studentId }, actor.userId));
+  // Phase 8 (P8-A3): the portal's `payment.recorded` — ids only, never the amount (a no-op unless the app's push is on)
+  await portalPushEvent(tx, { kind: 'payment.recorded', studentIds: [req.studentId], params: { paymentId }, key: `payment.recorded:${paymentId}` });
   notifyBadges({ money: true });
 
   return { paymentId, receiptNo: receiptNo!, allocations: result.allocations, unallocated: result.leftover, balance };

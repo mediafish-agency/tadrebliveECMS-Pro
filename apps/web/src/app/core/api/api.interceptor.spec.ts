@@ -6,7 +6,7 @@ import { Router } from '@angular/router';
 import { Observable, Subject, firstValueFrom, of, throwError } from 'rxjs';
 import type { AuthResponse } from '@ecms/shared';
 import { AuthService } from '../auth/auth.service';
-import { I18nService } from '../i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { apiInterceptor } from './api.interceptor';
 
 const AUTH: AuthResponse = {

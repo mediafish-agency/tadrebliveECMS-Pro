@@ -7,7 +7,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { OTP_CODE_PLACEHOLDER, type OtpChannel, type PlatformSettings } from '@ecms/shared';
 import { formState } from '../../../core/forms/form-state';
 import { I18N_PIPES } from '../../../core/i18n/pipes';
-import { I18nService } from '../../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { SettingsSection } from '../../settings/center/settings-section';
 import { ADMIN_TID } from '../admin-tid';
 import { PlatformAccess } from '../platform-access';

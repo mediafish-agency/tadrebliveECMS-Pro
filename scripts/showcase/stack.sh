@@ -5,7 +5,8 @@
 #
 #   front door  http://ecms.localhost:4490 and http://alnour.ecms.localhost:4490 (deploy/local-caddy, center_site)
 #   API         127.0.0.1:3390  NODE_ENV=development, DEV_ALLOW_RESERVED_SLUGS=alnour (the console may provision the
-#                               reserved example slug), OTP_DELIVERY=log, the links it builds carry the door's port
+#                               reserved example slug), OTP_DELIVERY=log, the links it builds carry the door's port,
+#                               MOBILE_DEV_ORIGINS=http://localhost:4492 (the app's web build for its screenshots)
 #   ecms-site   127.0.0.1:3490  production mode (Caddy serves its assets)
 #   fake Odoo   127.0.0.1:3590  billing on in the PRODUCTION environment (the screens show no «البيئة التجريبية»), signed
 #                               callbacks to the API, the keys stored by the CLI
@@ -38,6 +39,9 @@ ODOO_PORT=${SHOWCASE_ODOO_PORT:-3590}
 DOOR_PORT=${SHOWCASE_DOOR_PORT:-4490}
 META_PORT=${SHOWCASE_META_PORT:-3690}
 LMS_PORT=${SHOWCASE_LMS_PORT:-3691}
+# the «ECMS Pro» app's web build for its store screenshots (e2e/showcase/app-shots.spec.ts serves it there): an origin
+# the API allows outside production (MOBILE_DEV_ORIGINS; the CORS rule still needs the center listed in `apps.mobile`)
+APP_PORT=${SHOWCASE_APP_PORT:-4492}
 DB=ecms_platform_showcase
 PREFIX=ecms_t_sc_
 EMAIL=admin@showcase.local
@@ -95,13 +99,14 @@ ODOO_ENV=production
 ECMS_INSTANCE_ID=$INSTANCE
 OTP_DELIVERY=log
 DEV_ALLOW_RESERVED_SLUGS=$SLUG
+MOBILE_DEV_ORIGINS=http://localhost:$APP_PORT
 ENV
 }
 
 # ecms-site runs in production mode, which refuses the dev-only keys and plain-http outside parties: its own copy of the
 # settings without them (it calls none of those parties)
 write_site_env() {
-  grep -vE '^(NODE_ENV|LMS_API_URL|ODOO_API_URL|ODOO_ENV|WA_GRAPH_URL|DEV_ALLOW_RESERVED_SLUGS|OTP_DELIVERY)=' "$ENV_FILE" >"$SITE_ENV_FILE"
+  grep -vE '^(NODE_ENV|LMS_API_URL|ODOO_API_URL|ODOO_ENV|WA_GRAPH_URL|DEV_ALLOW_RESERVED_SLUGS|OTP_DELIVERY|MOBILE_DEV_ORIGINS)=' "$ENV_FILE" >"$SITE_ENV_FILE"
   printf 'NODE_ENV=production\nOTP_DELIVERY=off\nLMS_API_URL=https://lms.invalid/lms/api/developer\n' >>"$SITE_ENV_FILE"
 }
 

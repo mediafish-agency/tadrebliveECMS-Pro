@@ -6,10 +6,10 @@ import { TuiButton, TuiIcon, TuiInput, TuiLabel, TuiLink, TuiLoader, TuiTextfiel
 import { TuiButtonLoading } from '@taiga-ui/kit';
 import { LEARN_TID, PORTAL_ERRORS, TID, formatEgPhone, type PortalAuthConfig } from '@ecms/shared';
 import { I18N_PIPES, ltrNumber } from '../../../core/i18n/pipes';
-import { I18nService } from '../../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { LearnCodeLogin } from '../learn/learn-code-login';
 import { portalNext } from '../learn/learn-next';
-import { PortalConfig } from '../portal-config';
+import { PortalConfig } from '@ecms/client/portal/portal-config';
 import { PortalSession } from '../portal-session';
 import { PortalMessagePipe } from '../ui/portal-message.pipe';
 import { PortalOtpInput, secondsUntil } from '../ui/portal-otp-input';

@@ -5,7 +5,7 @@
  * carried — the place it was taken). A small JPEG / PNG is sent as it is. The API sniffs the bytes again and keeps its
  * own ≤ 10 MB rule; nothing here is trusted by it.
  */
-import { COMPRESSIBLE } from './chat.model';
+import { COMPRESSIBLE } from '@ecms/client/chat/chat.model';
 
 export const CHAT_IMAGE = {
   /** the longer side after scaling (WhatsApp shows photos at about this size) */

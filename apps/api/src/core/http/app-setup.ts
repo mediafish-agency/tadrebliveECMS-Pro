@@ -6,13 +6,19 @@ import express from 'express';
 import helmet from 'helmet';
 import { WA_HOOK_PATH_PREFIX } from '@ecms/shared';
 import { drainOnClose } from './drain.js';
+import { mobileCors, type CorsHostResolver } from './cors.js';
 import { portalResponseHeaders } from './portal-headers.js';
 import { cardBodyParser, cartNoStore } from '../../commerce/billing/orders/pci.js';
+import { TenantResolver } from '../tenancy/tenant-resolver.service.js';
 
 export function configureApp(app: NestExpressApplication): NestExpressApplication {
   // Caddy runs on the same box: trust X-Forwarded-* only from loopback (req.hostname / req.ip).
   app.set('trust proxy', 'loopback');
   app.disable('x-powered-by');
+  // the «ECMS Pro» app's CORS (Phase 8, P8-A1; cors.ts): FIRST, so every later answer (errors included) carries it — only
+  // for the app's origins on a host the platform setting `apps` lists; nothing changes anywhere else
+  let resolver: CorsHostResolver | null | undefined;
+  app.use(mobileCors(() => (resolver ??= tenantResolverOf(app))));
   app.use(helmet({ contentSecurityPolicy: false }));
   app.use(cookieParser());
   // the portal's answers: no-store + noindex, errors included (portal-headers.ts, Phase 4)
@@ -33,4 +39,14 @@ export function configureApp(app: NestExpressApplication): NestExpressApplicatio
   // app.close() waits for the requests in flight, never for idle keep-alive connections (see drain.ts)
   drainOnClose(app.getHttpServer());
   return app;
+}
+
+/** The app's TenantResolver for the CORS rule; null when the module tree has none (some test apps). */
+function tenantResolverOf(app: NestExpressApplication): CorsHostResolver | null {
+  try {
+    const r = app.get(TenantResolver, { strict: false }) as unknown as Partial<CorsHostResolver> | undefined;
+    return r && typeof r.resolve === 'function' ? (r as CorsHostResolver) : null;
+  } catch {
+    return null;
+  }
 }

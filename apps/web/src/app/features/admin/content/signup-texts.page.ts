@@ -3,7 +3,7 @@ import { TranslocoPipe, provideTranslocoScope } from '@jsverse/transloco';
 import { TuiIcon } from '@taiga-ui/core';
 import { TuiSegmented } from '@taiga-ui/kit';
 import type { Lang, SignupTextsGlobal } from '@ecms/shared';
-import { I18nService } from '../../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { BilingualText } from '../../../shared/site-editor/bilingual-text';
 import { SIGNUP_TEXT_GROUPS, linkSegments, withTemplateTokens } from './content-meta';
 import { missingMarks } from './global-editor.state';

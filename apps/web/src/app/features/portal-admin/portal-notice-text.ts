@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { renderPortalNotice, type PortalNotice } from '@ecms/shared';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 
 /**
  * OWNER: W7 (Phase 4). One of the portal's versioned legal texts (portal-notices.ts: the processor notice the owner

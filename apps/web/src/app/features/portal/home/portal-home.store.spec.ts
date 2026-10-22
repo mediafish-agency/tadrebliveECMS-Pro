@@ -1,11 +1,11 @@
 import '@angular/compiler'; // JIT for the partially compiled Angular packages (no TestBed in these node tests)
 import { describe, expect, it } from 'vitest';
 import { API, type PortalChild } from '@ecms/shared';
-import { PortalApi } from '../portal-api';
-import { PortalData } from '../portal-data';
+import { PortalApi } from '@ecms/client/portal/portal-api';
+import { PortalData } from '@ecms/client/portal/portal-data';
 import { apiError, offline, portalHarness, type Reply } from '../portal-harness.testing';
 import { PortalSession } from '../portal-session';
-import { PortalHomeStore } from './portal-home.store';
+import { PortalHomeStore } from '@ecms/client/portal/portal-home.store';
 
 const kid = (id: number, name: string): PortalChild => ({ id, code: `S-${id}`, name, grade: 'الثالث الثانوي', via: 'guardian' });
 const SECTIONS = { attendance: true, marks: true, results: true, exams: true, schedule: true, lms: true, balance: false, receipts: false };

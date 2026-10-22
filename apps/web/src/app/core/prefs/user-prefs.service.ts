@@ -3,7 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { API, mergeUserSettings, normalizeUserSettings, type UserSettings, type UserSettingsPatch } from '@ecms/shared';
 import { AuthService } from '../auth/auth.service';
-import { I18nService, writeLocalPrefs } from '../i18n/i18n.service';
+import { I18nService, writeLocalPrefs } from '@ecms/client/i18n/i18n.service';
 
 export const PAGE_SIZES = [20, 40, 80, 200] as const;
 

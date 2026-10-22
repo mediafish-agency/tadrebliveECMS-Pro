@@ -4,10 +4,18 @@ GET     /api/announcements                                    tenant -       -  
 POST    /api/announcements                                    tenant -       -    -     tenant
 GET     /api/attendance/day                                   tenant -       -    -     tenant
 POST    /api/auth/change-password                             tenant console -    both  any
+DELETE  /api/auth/devices                                     tenant -       -    -     tenant
+GET     /api/auth/devices                                     tenant -       -    -     tenant
+DELETE  /api/auth/devices/:id                                 tenant -       -    -     tenant
+PUT     /api/auth/devices/current/push                        tenant -       -    -     tenant
 POST    /api/auth/handoff                                     tenant -       -    -     tenant  public
 POST    /api/auth/login                                       tenant console -    both  any  public
 POST    /api/auth/logout                                      tenant console -    both  any  public
 GET     /api/auth/me                                          tenant console -    both  any
+POST    /api/auth/mobile/login                                tenant -       -    -     tenant  public
+POST    /api/auth/mobile/logout                               tenant -       -    -     tenant  public
+POST    /api/auth/mobile/pair                                 tenant -       -    -     tenant  public
+POST    /api/auth/mobile/refresh                              tenant -       -    -     tenant  public
 POST    /api/auth/password-reset/confirm                      tenant -       -    -     tenant  public
 POST    /api/auth/password-reset/request                      tenant -       -    -     tenant  public
 POST    /api/auth/refresh                                     tenant console -    both  any  public
@@ -243,15 +251,28 @@ GET     /api/portal/auth/config                               tenant -       -  
 POST    /api/portal/auth/link                                 tenant -       -    -     tenant  public
 POST    /api/portal/auth/logout                               tenant -       -    -     tenant  public
 GET     /api/portal/auth/manifest                             tenant -       -    -     tenant  public
+POST    /api/portal/auth/mobile/code                          tenant -       -    -     tenant  public
+POST    /api/portal/auth/mobile/link                          tenant -       -    -     tenant  public
+POST    /api/portal/auth/mobile/logout                        tenant -       -    -     tenant  public
+POST    /api/portal/auth/mobile/refresh                       tenant -       -    -     tenant  public
+POST    /api/portal/auth/mobile/request                       tenant -       -    -     tenant  public
+POST    /api/portal/auth/mobile/verify                        tenant -       -    -     tenant  public
 POST    /api/portal/auth/refresh                              tenant -       -    -     tenant  public
 POST    /api/portal/auth/request                              tenant -       -    -     tenant  public
 POST    /api/portal/auth/verify                               tenant -       -    -     tenant  public
 GET     /api/portal/children                                  tenant -       -    -     tenant
+PUT     /api/portal/devices/current/push                      tenant -       -    -     tenant
 GET     /api/portal/learn/me                                  tenant -       -    -     tenant
 POST    /api/portal/learn/notice                              tenant -       -    -     tenant
 GET     /api/portal/me                                        tenant -       -    -     tenant
+POST    /api/portal/me/erase                                  tenant -       -    -     tenant
 POST    /api/portal/me/notice                                 tenant -       -    -     tenant
 POST    /api/portal/me/pin                                    tenant -       -    -     tenant
+GET     /api/portal/notifications                             tenant -       -    -     tenant
+POST    /api/portal/notifications/:id/read                    tenant -       -    -     tenant
+POST    /api/portal/notifications/read-all                    tenant -       -    -     tenant
+GET     /api/portal/push/prefs                                tenant -       -    -     tenant
+PUT     /api/portal/push/prefs                                tenant -       -    -     tenant
 DELETE  /api/portal/sessions                                  tenant -       -    -     tenant
 GET     /api/portal/sessions                                  tenant -       -    -     tenant
 DELETE  /api/portal/sessions/:id                              tenant -       -    -     tenant
@@ -280,6 +301,9 @@ GET     /api/portal/student/:id/schedule                      tenant -       -  
 GET     /api/pos/lookup                                       tenant -       -    -     tenant
 GET     /api/pos/students/:studentId                          tenant -       -    -     tenant
 GET     /api/pos/summary                                      tenant -       -    -     tenant
+POST    /api/public/app/find-center/start                     -      -       site both  site  public
+POST    /api/public/app/find-center/verify                    -      -       site both  site  public
+GET     /api/public/app/version                               tenant console site both  any  site-safe  public
 POST    /api/public/billing/odoo-events                       tenant console site both  any  public
 GET     /api/public/center-logo                               tenant -       -    -     tenant  public
 POST    /api/public/collect                                   tenant console site both  any  site-safe  public
@@ -359,6 +383,11 @@ POST    /api/subscription/orders/:ref/reset                   tenant -       -  
 GET     /api/subscription/orders/:ref/saved-cards             tenant -       -    -     tenant
 DELETE  /api/subscription/saved-cards/:tokenId                tenant -       -    -     tenant
 POST    /api/users                                            tenant -       -    -     tenant
+DELETE  /api/users/:id/devices                                tenant -       -    -     tenant
+GET     /api/users/:id/devices                                tenant -       -    -     tenant
+DELETE  /api/users/:id/devices/:deviceId                      tenant -       -    -     tenant
+DELETE  /api/users/:id/kiosk-pairing                          tenant -       -    -     tenant
+POST    /api/users/:id/kiosk-pairing                          tenant -       -    -     tenant
 POST    /api/users/:id/password                               tenant -       -    -     tenant
 GET     /api/users/:id/roles                                  tenant -       -    -     tenant
 PUT     /api/users/:id/roles                                  tenant -       -    -     tenant

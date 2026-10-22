@@ -1,6 +1,6 @@
 {
-  "id": "a8a5119d-09f3-44f2-b7a7-12900781f302",
-  "prevId": "334198fe-ad7f-4054-a594-93e404429953",
+  "id": "49a40469-4d46-4a28-b4fc-8e15eb67d49e",
+  "prevId": "c85ed6b7-2eea-49a9-a67c-7e59bbd403aa",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -957,6 +957,180 @@
         "class_sessions_lesson_no_chk": {
           "name": "class_sessions_lesson_no_chk",
           "value": "\"class_sessions\".\"lesson_no\" > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.device_pairings": {
+      "name": "device_pairings",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "byDefault",
+            "name": "device_pairings_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "2147483647",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "code_hash": {
+          "name": "code_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "used_at": {
+          "name": "used_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "failures": {
+          "name": "failures",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "device_id": {
+          "name": "device_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "device_pairings_user_idx": {
+          "name": "device_pairings_user_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "\"created_at\" desc",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "device_pairings_expires_idx": {
+          "name": "device_pairings_expires_idx",
+          "columns": [
+            {
+              "expression": "expires_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "device_pairings_user_id_users_id_fk": {
+          "name": "device_pairings_user_id_users_id_fk",
+          "tableFrom": "device_pairings",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "device_pairings_created_by_users_id_fk": {
+          "name": "device_pairings_created_by_users_id_fk",
+          "tableFrom": "device_pairings",
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "device_pairings_device_id_staff_devices_id_fk": {
+          "name": "device_pairings_device_id_staff_devices_id_fk",
+          "tableFrom": "device_pairings",
+          "tableTo": "staff_devices",
+          "columnsFrom": [
+            "device_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "device_pairings_codeHash_unique": {
+          "name": "device_pairings_codeHash_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "code_hash"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "device_pairings_expiry_chk": {
+          "name": "device_pairings_expiry_chk",
+          "value": "\"device_pairings\".\"expires_at\" > \"device_pairings\".\"created_at\""
+        },
+        "device_pairings_failures_chk": {
+          "name": "device_pairings_failures_chk",
+          "value": "\"device_pairings\".\"failures\" >= 0"
         }
       },
       "isRLSEnabled": false
@@ -8556,6 +8730,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "device_hash": {
+          "name": "device_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -8597,6 +8777,28 @@
             }
           ],
           "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "portal_auth_attempts_device_idx": {
+          "name": "portal_auth_attempts_device_idx",
+          "columns": [
+            {
+              "expression": "device_hash",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "\"at\" desc",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"portal_auth_attempts\".\"device_hash\" is not null",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -8843,6 +9045,258 @@
       },
       "isRLSEnabled": false
     },
+    "public.portal_devices": {
+      "name": "portal_devices",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "byDefault",
+            "name": "portal_devices_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "2147483647",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "public_id": {
+          "name": "public_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "identity_id": {
+          "name": "identity_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "family_id": {
+          "name": "family_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "device_hash": {
+          "name": "device_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "platform": {
+          "name": "platform",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "app_version": {
+          "name": "app_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "build": {
+          "name": "build",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "os_version": {
+          "name": "os_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "label": {
+          "name": "label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "push_token": {
+          "name": "push_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "push_enabled": {
+          "name": "push_enabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "push_lang": {
+          "name": "push_lang",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'ar'"
+        },
+        "push_token_at": {
+          "name": "push_token_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "hard_expires_at": {
+          "name": "hard_expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "last_seen_at": {
+          "name": "last_seen_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "revoked_at": {
+          "name": "revoked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "revoke_reason": {
+          "name": "revoke_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "portal_devices_identity_device_live_uq": {
+          "name": "portal_devices_identity_device_live_uq",
+          "columns": [
+            {
+              "expression": "identity_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "device_hash",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"portal_devices\".\"revoked_at\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "portal_devices_push_token_uq": {
+          "name": "portal_devices_push_token_uq",
+          "columns": [
+            {
+              "expression": "push_token",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"portal_devices\".\"push_token\" is not null and \"portal_devices\".\"revoked_at\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "portal_devices_revoked_idx": {
+          "name": "portal_devices_revoked_idx",
+          "columns": [
+            {
+              "expression": "revoked_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"portal_devices\".\"revoked_at\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "portal_devices_identity_id_portal_identities_id_fk": {
+          "name": "portal_devices_identity_id_portal_identities_id_fk",
+          "tableFrom": "portal_devices",
+          "tableTo": "portal_identities",
+          "columnsFrom": [
+            "identity_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "portal_devices_publicId_unique": {
+          "name": "portal_devices_publicId_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "public_id"
+          ]
+        },
+        "portal_devices_familyId_unique": {
+          "name": "portal_devices_familyId_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "family_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "portal_devices_platform_chk": {
+          "name": "portal_devices_platform_chk",
+          "value": "\"portal_devices\".\"platform\" in ('ios','android')"
+        },
+        "portal_devices_push_lang_chk": {
+          "name": "portal_devices_push_lang_chk",
+          "value": "\"portal_devices\".\"push_lang\" in ('ar','en')"
+        },
+        "portal_devices_version_chk": {
+          "name": "portal_devices_version_chk",
+          "value": "\"portal_devices\".\"app_version\" ~ '^(0|[1-9][0-9]{0,2})[.](0|[1-9][0-9]{0,2})[.](0|[1-9][0-9]{0,3})$'"
+        },
+        "portal_devices_label_chk": {
+          "name": "portal_devices_label_chk",
+          "value": "\"portal_devices\".\"label\" is null or char_length(\"portal_devices\".\"label\") <= 60"
+        },
+        "portal_devices_os_chk": {
+          "name": "portal_devices_os_chk",
+          "value": "\"portal_devices\".\"os_version\" is null or char_length(\"portal_devices\".\"os_version\") <= 32"
+        },
+        "portal_devices_revoke_chk": {
+          "name": "portal_devices_revoke_chk",
+          "value": "(\"portal_devices\".\"revoked_at\" is null) = (\"portal_devices\".\"revoke_reason\" is null) and (\"portal_devices\".\"revoke_reason\" is null or \"portal_devices\".\"revoke_reason\" in ('logout','others','admin','password','deactivated','token_version','cap','reuse','mismatch','expired','unlisted','replaced','portal_off','identity','erase'))"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.portal_identities": {
       "name": "portal_identities",
       "schema": "",
@@ -8946,6 +9400,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "push_prefs": {
+          "name": "push_prefs",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
         }
       },
       "indexes": {
@@ -9116,6 +9577,190 @@
         "portal_login_links_expiry_chk": {
           "name": "portal_login_links_expiry_chk",
           "value": "\"portal_login_links\".\"expires_at\" > \"portal_login_links\".\"created_at\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.portal_notifications": {
+      "name": "portal_notifications",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "byDefault",
+            "name": "portal_notifications_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "identity_id": {
+          "name": "identity_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "student_id": {
+          "name": "student_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "params": {
+          "name": "params",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "dedupe_key": {
+          "name": "dedupe_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "read_at": {
+          "name": "read_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "portal_notifications_identity_idx": {
+          "name": "portal_notifications_identity_idx",
+          "columns": [
+            {
+              "expression": "identity_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "\"id\" desc",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "portal_notifications_student_idx": {
+          "name": "portal_notifications_student_idx",
+          "columns": [
+            {
+              "expression": "student_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "portal_notifications_created_idx": {
+          "name": "portal_notifications_created_idx",
+          "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "portal_notifications_dedupe_uq": {
+          "name": "portal_notifications_dedupe_uq",
+          "columns": [
+            {
+              "expression": "identity_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "dedupe_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"portal_notifications\".\"dedupe_key\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "portal_notifications_identity_id_portal_identities_id_fk": {
+          "name": "portal_notifications_identity_id_portal_identities_id_fk",
+          "tableFrom": "portal_notifications",
+          "tableTo": "portal_identities",
+          "columnsFrom": [
+            "identity_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "portal_notifications_student_id_students_id_fk": {
+          "name": "portal_notifications_student_id_students_id_fk",
+          "tableFrom": "portal_notifications",
+          "tableTo": "students",
+          "columnsFrom": [
+            "student_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "portal_notifications_kind_chk": {
+          "name": "portal_notifications_kind_chk",
+          "value": "\"portal_notifications\".\"kind\" in ('attendance.absent','attendance.late','attendance.arrived','exam.results_published','session.cancelled','session.moved','payment.recorded')"
+        },
+        "portal_notifications_params_chk": {
+          "name": "portal_notifications_params_chk",
+          "value": "octet_length(\"portal_notifications\".\"params\"::text) <= 1024"
         }
       },
       "isRLSEnabled": false
@@ -9390,6 +10035,221 @@
         "portal_settings_notice_chk": {
           "name": "portal_settings_notice_chk",
           "value": "not \"portal_settings\".\"enabled\" or \"portal_settings\".\"processor_notice_version\" is not null"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.push_outbox": {
+      "name": "push_outbox",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "byDefault",
+            "name": "push_outbox_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "target": {
+          "name": "target",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "device_id": {
+          "name": "device_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "data": {
+          "name": "data",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "collapse_key": {
+          "name": "collapse_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "dedupe_key": {
+          "name": "dedupe_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ttl_sec": {
+          "name": "ttl_sec",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "due_at": {
+          "name": "due_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'queued'"
+        },
+        "attempts": {
+          "name": "attempts",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "lease_until": {
+          "name": "lease_until",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "lock_token": {
+          "name": "lock_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_error": {
+          "name": "last_error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "sent_at": {
+          "name": "sent_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "push_outbox_due_idx": {
+          "name": "push_outbox_due_idx",
+          "columns": [
+            {
+              "expression": "due_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"push_outbox\".\"status\" in ('queued','sending')",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "push_outbox_terminal_idx": {
+          "name": "push_outbox_terminal_idx",
+          "columns": [
+            {
+              "expression": "updated_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"push_outbox\".\"status\" in ('sent','failed','dropped','expired')",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "push_outbox_device_idx": {
+          "name": "push_outbox_device_idx",
+          "columns": [
+            {
+              "expression": "target",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "device_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"push_outbox\".\"status\" in ('queued','sending')",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "push_outbox_dedupeKey_unique": {
+          "name": "push_outbox_dedupeKey_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "dedupe_key"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "push_outbox_target_chk": {
+          "name": "push_outbox_target_chk",
+          "value": "\"push_outbox\".\"target\" in ('staff','portal')"
+        },
+        "push_outbox_status_chk": {
+          "name": "push_outbox_status_chk",
+          "value": "\"push_outbox\".\"status\" in ('queued','sending','sent','failed','dropped','expired')"
+        },
+        "push_outbox_ttl_chk": {
+          "name": "push_outbox_ttl_chk",
+          "value": "\"push_outbox\".\"ttl_sec\" between 60 and 2419200"
+        },
+        "push_outbox_attempts_chk": {
+          "name": "push_outbox_attempts_chk",
+          "value": "\"push_outbox\".\"attempts\" >= 0"
+        },
+        "push_outbox_data_chk": {
+          "name": "push_outbox_data_chk",
+          "value": "octet_length(\"push_outbox\".\"data\"::text) <= 2048"
         }
       },
       "isRLSEnabled": false
@@ -11132,6 +11992,269 @@
       },
       "isRLSEnabled": false
     },
+    "public.staff_devices": {
+      "name": "staff_devices",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "byDefault",
+            "name": "staff_devices_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "2147483647",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "public_id": {
+          "name": "public_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "family_id": {
+          "name": "family_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "device_hash": {
+          "name": "device_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "mode": {
+          "name": "mode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'staff'"
+        },
+        "platform": {
+          "name": "platform",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "app_version": {
+          "name": "app_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "build": {
+          "name": "build",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "os_version": {
+          "name": "os_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "label": {
+          "name": "label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "push_token": {
+          "name": "push_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "push_enabled": {
+          "name": "push_enabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "push_lang": {
+          "name": "push_lang",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'ar'"
+        },
+        "push_token_at": {
+          "name": "push_token_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "hard_expires_at": {
+          "name": "hard_expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "last_seen_at": {
+          "name": "last_seen_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "revoked_at": {
+          "name": "revoked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "revoke_reason": {
+          "name": "revoke_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "staff_devices_user_device_live_uq": {
+          "name": "staff_devices_user_device_live_uq",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "device_hash",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"staff_devices\".\"revoked_at\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "staff_devices_push_token_uq": {
+          "name": "staff_devices_push_token_uq",
+          "columns": [
+            {
+              "expression": "push_token",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"staff_devices\".\"push_token\" is not null and \"staff_devices\".\"revoked_at\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "staff_devices_revoked_idx": {
+          "name": "staff_devices_revoked_idx",
+          "columns": [
+            {
+              "expression": "revoked_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"staff_devices\".\"revoked_at\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "staff_devices_user_id_users_id_fk": {
+          "name": "staff_devices_user_id_users_id_fk",
+          "tableFrom": "staff_devices",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "staff_devices_publicId_unique": {
+          "name": "staff_devices_publicId_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "public_id"
+          ]
+        },
+        "staff_devices_familyId_unique": {
+          "name": "staff_devices_familyId_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "family_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "staff_devices_mode_chk": {
+          "name": "staff_devices_mode_chk",
+          "value": "\"staff_devices\".\"mode\" in ('staff','kiosk')"
+        },
+        "staff_devices_platform_chk": {
+          "name": "staff_devices_platform_chk",
+          "value": "\"staff_devices\".\"platform\" in ('ios','android')"
+        },
+        "staff_devices_push_lang_chk": {
+          "name": "staff_devices_push_lang_chk",
+          "value": "\"staff_devices\".\"push_lang\" in ('ar','en')"
+        },
+        "staff_devices_version_chk": {
+          "name": "staff_devices_version_chk",
+          "value": "\"staff_devices\".\"app_version\" ~ '^(0|[1-9][0-9]{0,2})[.](0|[1-9][0-9]{0,2})[.](0|[1-9][0-9]{0,3})$'"
+        },
+        "staff_devices_label_chk": {
+          "name": "staff_devices_label_chk",
+          "value": "\"staff_devices\".\"label\" is null or char_length(\"staff_devices\".\"label\") <= 60"
+        },
+        "staff_devices_os_chk": {
+          "name": "staff_devices_os_chk",
+          "value": "\"staff_devices\".\"os_version\" is null or char_length(\"staff_devices\".\"os_version\") <= 32"
+        },
+        "staff_devices_revoke_chk": {
+          "name": "staff_devices_revoke_chk",
+          "value": "(\"staff_devices\".\"revoked_at\" is null) = (\"staff_devices\".\"revoke_reason\" is null) and (\"staff_devices\".\"revoke_reason\" is null or \"staff_devices\".\"revoke_reason\" in ('logout','others','admin','password','deactivated','token_version','cap','reuse','mismatch','expired','unlisted','replaced','portal_off','identity','erase'))"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.student_plans": {
       "name": "student_plans",
       "schema": "",
@@ -12215,6 +13338,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "client": {
+          "name": "client",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'web'"
         }
       },
       "indexes": {
@@ -12260,7 +13390,12 @@
         }
       },
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "user_sessions_client_chk": {
+          "name": "user_sessions_client_chk",
+          "value": "\"user_sessions\".\"client\" in ('web','app')"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.user_settings": {

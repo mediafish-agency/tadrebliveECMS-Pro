@@ -3,10 +3,10 @@ import { Router } from '@angular/router';
 import { TuiNotificationService } from '@taiga-ui/core';
 import type { L } from '@ecms/shared';
 import { AppContext } from '../context/app-context';
-import { I18nService } from '../i18n/i18n.service';
-import type { Access402Code } from './access-402';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
+import type { Access402Code } from '@ecms/client/http/access-402';
 
-export { ACCESS_402_CODES, isAccess402, type Access402Code } from './access-402';
+export { ACCESS_402_CODES, isAccess402, type Access402Code } from '@ecms/client/http/access-402';
 
 /**
  * At most one read-only notice per this many ms: it explains the mode once; after that the shell's banner says it and

@@ -176,3 +176,26 @@ export const LearningLearner = (opts: { notice?: boolean } = {}) =>
  */
 export const WORKER_GATE = 'ecms:worker';
 export const WorkerApi = () => SetMetadata(WORKER_GATE, true);
+
+/*
+ * «ECMS Pro» app (Phase 8, p8-0; docs/CONTRACTS.md «Phase 8 — step 0»; docs/PHASE8-APPS-PLAN.md §2.6). One metadata key,
+ * read by the global MobileGateGuard (auth/guards/mobile-gate.guard.ts, right after the throttler, BEFORE JwtAuthGuard).
+ * On the app's own endpoints — `/api/auth/mobile/*` (with @Public), `/api/portal/auth/mobile/*` (with @PortalPublic) and
+ * the marketing host's `/api/public/app/find-center/*` (with @SiteApi @Public):
+ *   1. the platform setting `apps.mobile` lists the center (on a platform host: lists ANY center), else 404
+ *      `mobile_disabled` — step 0 ships this step, so every @MobileApi route is closed while the app is OFF;
+ *   2. X-ECMS-Client parses (MOBILE_CLIENT_RE), else 400 `mobile_client_required`;
+ *   3. Origin is absent or one of MOBILE_APP_ORIGINS (+ MOBILE_DEV_ORIGINS outside production), else 403 `bad_origin`;
+ *   4. on login, verify, link, code and pair (`@MobileApi({ versionGate: true })`): the version is not below
+ *      `app_release.<platform>.min`, else 426 `app_update_required`.
+ * Steps 2–4 are P8-A1's (the same file). The device routes, push and the portal's notifications are NOT @MobileApi (the
+ * web calls some of them too): a route only an APP token may call checks the token's audience in its handler.
+ * The route inventory (test/auth/route-inventory.spec.ts «ECMS Pro app (Phase 8)») checks where the key is.
+ */
+export const MOBILE_GATE = 'ecms:mobile';
+export interface MobileGateOptions {
+  /** step 4: refuse versions below `app_release.<platform>.min` (426 app_update_required) — sign-in routes only */
+  versionGate?: boolean;
+}
+/** The app's own endpoints: closed (404 mobile_disabled) unless the platform lists the center in `apps.mobile`. */
+export const MobileApi = (opts: MobileGateOptions = {}) => SetMetadata(MOBILE_GATE, { versionGate: opts.versionGate === true } satisfies Required<MobileGateOptions>);

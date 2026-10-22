@@ -16,6 +16,9 @@
  * OTP_CENTER_ROUTE — the center's own number).
  * Phase 9 (p9-0): `learning` = «التعلّم»'s flags (learning/learning-state.ts) — ABSENT while the platform has not made it
  * available (one platform read; nothing else read, and the answer is exactly as before): {available, video, app}.
+ * Phase 8 (p8-0): `app` = the «ECMS Pro» app's flags {mobile, push} and `primaryHost` = the center's own subdomain
+ * (cms/center/canonical.ts slugHost) — BOTH ABSENT while the platform setting `apps.mobile` does not list the center
+ * (auth/apps-state.ts: one cached platform read; the answer is then byte for byte the one before Phase 8).
  * Phase 7 (docs/PHASE7-PLAN.md §A.2): on the platform's hosts, once CONSOLE_HOST is set, `surface` (console | site |
  * both), `siteOrigin` and `consoleOrigin` — the SPA restores no session on `site` and sends its console routes to the
  * console origin. Without CONSOLE_HOST, and on center hosts always, the answer is exactly the one before. Answered on
@@ -38,6 +41,8 @@ import { portalAuthConfig } from '../portal/portal-config.js';
 import { portalState } from '../portal/portal-state.js';
 import { waBootFlags, waState } from '../whatsapp/wa-state.js';
 import { learningBootFlags, learningState } from '../learning/learning-state.js';
+import { slugHost } from '../cms/center/canonical.js';
+import { appBoot } from './apps-state.js';
 
 function readVersion(): string {
   if (process.env.ECMS_VERSION) return process.env.ECMS_VERSION;
@@ -79,6 +84,8 @@ export class BootController {
     const whatsapp = waBootFlags(await waState(c.db, t));
     // Phase 9: absent while the platform has not made learning available (one platform read; nothing else read then)
     const learning = learningBootFlags(await learningState(c.db, t));
+    // Phase 8: absent (and so is primaryHost) while `apps.mobile` does not list the center
+    const app = await appBoot(t.id);
     const tenant: TenantPublicInfo = {
       id: t.id, slug: t.slug, nameAr: s?.nameAr ?? t.nameAr, nameEn: s?.nameEn ?? t.nameEn,
       // only the uploaded logo (a same-origin path): the CSP blocks a link to another site anyway
@@ -93,6 +100,7 @@ export class BootController {
       ...(portalConfig ? { portalConfig } : {}),
       ...(whatsapp ? { whatsapp } : {}),
       ...(learning ? { learning } : {}),
+      ...(app ? { app, primaryHost: slugHost(t) } : {}),
     };
   }
 

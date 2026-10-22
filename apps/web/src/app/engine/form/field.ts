@@ -12,7 +12,7 @@ import {
 import { TranslocoPipe, provideTranslocoScope } from '@jsverse/transloco';
 import { EMPTY, merge, of, scan, switchMap } from 'rxjs';
 import { TID, isWritable, type FieldDef, type NationalIdInfo } from '@ecms/shared';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { LabelPipe } from '../../core/i18n/pipes';
 import { errorText } from '../../shared/forms/errors';
 import { useLatinDigits } from '../../shared/forms/latin-digits';

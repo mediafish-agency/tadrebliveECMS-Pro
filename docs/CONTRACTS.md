@@ -6190,3 +6190,837 @@ IPv4 per address; a wrong current PIN on `me/pin` recorded for the /64).
    IPv6 /64 share the 300 / min and the login's 10 / min, exactly as staff behind one IPv4 NAT always did.
 3. Signup / find-center / password-reset OTP sends still count the full IPv6 address (the commerce OTP service's raw
    `ipHash`; not the portal's) — the same /64 rule could be applied there with `limitAddress` at their callers if wanted.
+
+## Phase 8 — step 0 `p8-0` contracts («ECMS Pro»: the mobile app for staff, guardians and students + the kiosk tablet; the desktop app update)
+
+Source of truth: `docs/PHASE8-APPS-PLAN.md` (the owner decisions, §0–§9 binding); this section wins where they differ
+(every difference is under «Deviations»; the plan's text was updated to match). The owner's order (2026-10-21): LMS
+first, then Phase 8 — cart payments are live, Phase 9 «التعلّم» P1 is deployed with learning OFF, and Phase 9 P2
+(protected video) waits for owner decisions, so Phase 8 starts now. Everything below exists on branch **`p8-0`** (from
+int 0aa6735 = production 6dd0a07 + docs), compiles and is covered by tests. Work packages build behind it and change
+ONLY their own files (the tables at the end); a needed change to a p8-0 file goes to the lead with the exact diff in the
+WP's final report.
+
+**The invariant every WP keeps: the app ships OFF (D12).** It exists for a center only when the platform setting `apps`
+lists it in `apps.mobile` (default: no center). While it does not: every `@MobileApi()` route of that center answers 404
+`mobile_disabled` (auth/guards/mobile-gate.guard.ts); its `BootResponse` carries neither `app` nor `primaryHost` (byte
+for byte the boot before Phase 8); `PortalAuthConfig` is unchanged; CORS allows NO new origin on its host (no
+`Access-Control-*` header on any answer, for any origin: preflights, the boot, the portal config, errors, the cookie
+endpoints' 403 `bad_origin`); the web shows nothing of Phase 8 (the staff and console menus are the ones before it;
+the devices panels list web sessions only); the marketing host's `/api/public/app/*` @MobileApi routes are closed while
+NO center is listed. **Specs pin it — keep them green:** `apps/api/test/mobile/gate.int.spec.ts` (in-process: the boot
+with and without `?portal=1`, the portal closed / open, the setting missing / default / listing another center with push
+and the directory on; PortalAuthConfig; every probe 404 mobile_disabled), `apps/api/test/mobile/off-cors.int.spec.ts`
+(the REAL API process, restarted per state: every answer's status, headers and bytes the same in the three states and
+never an `Access-Control-*` header, for the two Capacitor origins, a development origin and a stranger; the platform
+host while nothing is listed), `apps/web/src/app/core/layout/menu.spec.ts` «Phase 8 … ships OFF» (every seeded role's
+staff menu with each feature set, every platform role's console menu = `menu-phase8-off.snap.txt`, written from the
+menus before Phase 8; `DESKTOP_DOWNLOADS_ENABLED` false until R2).
+
+### Shared (`@ecms/shared`; read-only for every WP)
+- **`mobile.ts`** (plain TS, NO zod; its request-body schemas live in **`mobile-schemas.ts`** so an app chunk that imports only
+  constants never pulls zod in; both exported from the barrel; names `Mobile*` / `MOBILE_*` / `App*` / `APP_*` / `Push*` /
+  `PUSH_*` / `Device*` / `DEVICE_*` / `Kiosk*` / `PAIRING_*` / `PortalPush*` / `PortalNotif*` / `STAFF_PUSH_*` /
+  `PORTAL_PUSH_*`, no clash):
+  - availability: `AppsPlatformSetting {mobile: {allCenters, tenantIds}, push, directory}`, **`appsMobileFor(s, id)`**,
+    **`appsAnyMobile(s)`** (the marketing host's routes), `appsPushFor(s, id)`, **`AppBootFlags {mobile: true, push}`** +
+    `appBootFlags(s, id)` (undefined unless listed);
+  - identity: `MOBILE_APP_ID` = `live.tadreb.ecms.app` (permanent: owner item), `MOBILE_APP_NAME` «ECMS Pro»,
+    `MOBILE_APP_SCHEME` `ecmspro`, `mobileSchemeUrl(host)` (`ecmspro://center?h=<host>`, never a token);
+  - headers / origins / versions: **`MOBILE_APP_ORIGINS`** (`capacitor://localhost`, `https://localhost`),
+    `MOBILE_CLIENT_HEADER` (`X-ECMS-Client`), **`DEVICE_HEADER`** (`X-ECMS-Device`), `MOBILE_CORS_{ALLOW_HEADERS,
+    EXPOSE_HEADERS,METHODS,MAX_AGE_SEC}` (§2.6's lists), `MOBILE_PLATFORMS`, `SEMVER_RE` / `isSemver` / `compareSemver`,
+    **`MOBILE_CLIENT_RE`** + **`parseMobileClient(header)`** (`ECMS-App/<x.y.z> (<ios|android> <os>; <build>)`, ≤ 120
+    characters, else null) + `formatMobileClient`, **`DEVICE_ID_RE`** (a lowercase UUID v4), `MOBILE_REFRESH_TOKEN_RE`
+    (43 base64url);
+  - sessions: **`mobileAudience(kind, tenantId)`** (`m:t:<id>` / `m:p:<id>`), `MobileAccessClaims {sub, aud, ver, fam,
+    dev}` (`dev` = the device's PUBLIC id), `DEVICE_MODES` (`staff`, `kiosk`), **`DEVICE_REVOKE_REASONS`** (the §2.4
+    matrix: logout, others, admin, password, deactivated, token_version, cap, reuse, mismatch, expired, unlisted,
+    replaced, portal_off, identity, erase — a CHECK in tenant 0018);
+  - **`MOBILE_LIMITS`** — every number of §2.1 / §2.11 and the app's: access 15 min; staff 30 d sliding / 180 d absolute /
+    5 live devices; kiosk 365 d / 20 per kiosk user; portal 60 d / 180 d (families with the web: 5); reuse grace 120 s
+    single-live; throttle 300 / min per host + IP + device and 1,200 per host + IP; staff login 10 / min per device, 40 per
+    IP; refresh 30 / 600; portal codes 3 / 15 min and 6 / day per (number, device), 120 / h per IP, the center budget's
+    share 5 / day per device and 30 / day per IP; locks (number, device) 10 / h, device 30, IP 120 → 60 min; pairing 10
+    min, 10 / min per IP, 5 failures per pairing; label ≤ 60; settings cache 60 s; version cache 300 s; push (10 s
+    timeout, 4 in flight, 5 attempts, 500 ms wake debounce, 60 s sweep, OAuth refresh 5 min early, portal quiet hours
+    22:00–07:00, token ≤ 4096); retention (revoked devices 30 d, terminal outbox 7, portal notifications 90, pairings 7);
+    the notifications page 30; the app's (10 slots, update check 15 min, lock after 5 min / 3 failures, cache 7 d / 2 MB
+    per slot, scan de-dupe 1.5 s, kiosk exit PIN 6 digits, 3 s hold, 5 failures → 15 min);
+  - pairing: `PAIRING_CODE_ALPHABET` (Crockford), **`PAIRING_CODE_RE`** (16 = 80 bits), **`normalizePairingCode()`**
+    (case, spaces, hyphens, I / L → 1, O → 0), `formatPairingCode()` (`XXXX-XXXX-XXXX-XXXX`), **`pairingUrl(primaryHost,
+    code)`** (`https://<primary host>/app/pair#c=<code>`);
+  - zod bodies + types: **`DeviceInfoSchema`** `{id, platform, appVersion, build, osVersion, label?}`,
+    `MobileLoginSchema`, `MobileRefreshSchema` / `MobileLogoutSchema` `{refreshToken, deviceId}`,
+    `MobilePortalOtpRequestSchema` (= PortalOtpRequestSchema; the device from the header), `MobilePortalVerifySchema`,
+    `MobilePortalLinkSchema`, **`MobilePortalCodeSchema`** (Phase 9 D24), `KioskPairSchema` (normalizes the code),
+    `PushRegisterSchema` `{token | null, enabled, lang}`, `PortalSelfEraseSchema` `{confirm: true}`,
+    `AppVersionQuerySchema`, `AppFindCenterStartSchema` / `AppFindCenterVerifySchema`, `PortalPushPrefsSchema` (strict);
+  - answers: **`MobileAuthResponse`** (= AuthResponse + `refreshToken`, `refreshExpiresAt` (the sooner of the sliding and
+    the absolute expiry), `device {id, mode}`), **`MobilePortalAuthResponse`**, `KioskPairingCreateResponse {code, url,
+    expiresAt}`, **`StaffDeviceDto`** (`id` = public id or `web:<sessionId>`; kind, label, platform, appVersion, mode,
+    push, createdAt, lastSeenAt, current — never a token or a hash), `AppVersionDto`, `AppFoundCenter {slug,
+    primaryHost, nameAr, nameEn, roles}`, `AppFindCenter{Start,Verify}Response`, `PortalNotificationItem` / `Page`,
+    `PortalNotifParams` (ids and dates only);
+  - the update rule: `AppReleasePlatform`, `AppReleaseSetting`, **`appVersionStatus(rel, version)`** (force < min, soft <
+    soft ?? latest, else ok; anything missing or malformed → ok), `APP_STORE_HOSTS` + `isStoreUrl()` (https on
+    play.google.com / apps.apple.com only);
+  - push: `PUSH_CHANNELS` (`ecms_attendance|money|groups|chat|system|portal`), **`PUSH_ROUTES`** (`notifications`,
+    `attendance`, `reminders`, `chat`, `p.notifications`, `p.attendance`, `p.results`, `p.schedule`, `p.receipts` — the
+    app's push-router maps them; an unknown key → the slot's notifications), **`STAFF_PUSH_KINDS`** (§2.9's list: 14
+    NotifKinds + the push-only `chat.inbound`; channel, TTL chat 1 h / attendance 6 h / others 24 h, route, priority),
+    **`PORTAL_PUSH_KINDS`** (the seven of §2.9 with their `pref`), `PortalPushPrefs` + `DEFAULT_PORTAL_PUSH_PREFS`
+    (`arrived` off) + `portalPushPrefs(stored)`, **`pushLocKey(target, kind, 't'|'b')`** (`push_s_…` / `push_p_…`, dots
+    → underscores), **`PushData`** `{v, s, k, r, id?, sid?}`, **`pushPrivacyViolations(message)`** (A3's payload spec);
+  - **`MOBILE_ERRORS`** (status + Egyptian-MSA / English): `mobile_disabled` 404, `mobile_client_required` 400,
+    `device_mismatch` 401, `refresh_expired` 401, `app_update_required` 426, `pairing_required` 409, `pairing_invalid`
+    422, `pairing_not_kiosk` 409, `push_unavailable` 409; thrown with `tableError(MOBILE_ERRORS, code)`. The existing codes
+    keep their meaning (401 `token_revoked` for a revoked device / family / an unlisted center, `refresh_reused`,
+    `refresh_invalid`, 403 `bad_origin`, `portal_no_access`); `appDeviceLabel(platform, lang)` («تطبيق ECMS Pro على
+    Android»).
+- **`mobile-routes.ts`** — like WA_PATHS (Phase 5) / LEARNING_PATHS (Phase 9) NOT in `API` (the staff app's initial
+  bundle; the shared spec checks no Phase 8 path is in `API`): **`MOBILE_PATHS`** (`staff.{login, refresh, logout, pair}`
+  `/api/auth/mobile/*`; `portal.{request, verify, link, code, refresh, logout}` `/api/portal/auth/mobile/*` — `code` IS
+  Phase 9's `LEARN_SIGN_IN_PATHS.mobileCode`; `publicApp.{findCenterStart, findCenterVerify, version}`
+  `/api/public/app/*`), **`DEVICE_PATHS`** (`mine`, `mineOne(id)`, `mineOthers`, `currentPush`, `user(id)`,
+  `userOne(id, deviceId)`, `kioskPairing(id)`), **`PORTAL_APP_PATHS`** (`devicePush`, `pushPrefs`, `notifications`,
+  `notificationRead(id)`, `notificationsReadAll`, `erase`). Each comment names the DTO, the gate and the WP.
+- **`mobile-testids.ts`** — lazy **`MOBILE_TID`** (the app, `m-*`: picker, login, shell, update, offline, lock, problem →
+  M1; staff → M2; portal → M3; kiosk → M4; `learnTab`) and **`APP_WEB_TID`** (the web's devices panel, kiosk pairing
+  dialog, console «التطبيقات», `/app`, the center's «تطبيق المحمول» section → W). A WP adds keys under its own branch.
+- **`platform-settings.ts`** — key **`apps`** (`AppsSettingsSchema`, every field a zod default: `{}` parses to all off)
+  and key **`app_release`** (`AppReleaseSettingsSchema`: per platform `latest`, `min`, `soft`, `storeUrl` (store hosts
+  only), refined min ≤ soft ≤ latest; `notes` L ≤ 500); `DEFAULT_PLATFORM_SETTINGS.apps` = nothing on, `.app_release` =
+  all null; no migration (a missing row reads as the default; the console's generic settings endpoint serves both —
+  W adds the section). **`PLATFORM_SECRET_KEYS` + `fcm.service_account`** (NOT in ADMIN_SETTABLE_SECRET_KEYS: only
+  `cli/push-credentials.ts set` over stdin writes it).
+- **`commerce.ts`** — **OTP purpose `app_find_center`** (its own count against `otp.budgets.find_center`'s number; per
+  number with signup / find-center; per address in a group of its own) and the `OTP_LIMITS` rows
+  **`perIpPerHourAppFind` 40**, **`perDevicePerHourAppFind` 5**.
+- **`api.ts`** — `BootResponse.app?: AppBootFlags` and **`BootResponse.primaryHost?: string`** (sent ONLY together with
+  `app`). **`portal.ts`** — `PortalSessionDto.app?: {platform, appVersion, push}` (present only for an app family).
+  **`site/paths.ts`** — `APP_LINK_PATHS` (the two well-known files) and `APP_SPA_PATHS` (`/app`, `/app/*`), NOT yet in any
+  list (A4 / W add them with Caddy / the SPA route). **`routes.ts`** — a pointer comment only.
+- Tests: `packages/shared/test/mobile.spec.ts` (18).
+
+### Database: tenant `drizzle/tenant/0018_mobile_apps.sql` + platform `drizzle/platform/0016_mobile_apps.sql` (+ schemas + meta)
+Generated by drizzle-kit from `db/tenant.schema.ts` / `db/platform.schema.ts` (snapshots 0018 / 0016, journal `when`
+after 0017 / 0015), then made idempotent (CREATE … IF NOT EXISTS, every FK and check behind a pg_constraint guard, the
+two widened checks replaced only while they lack the new value) with a hand-written head (the contract) and the NOWAIT
+preamble. **Expand-only**: the previous release names none of it.
+- **Tenant 0018** — **`staff_devices`** (`id`; `public_id` uuid unique default gen_random_uuid(); `user_id` → users
+  CASCADE; `family_id` text UNIQUE (the user_sessions family: one device per family); `device_hash` (sha256 hex of
+  X-ECMS-Device); `mode` staff | kiosk; `platform` ios | android; `app_version` (semver CHECK), `build`, `os_version`
+  (≤ 32), `label` (≤ 60); `push_token`, `push_enabled` default true, `push_lang` ar | en default ar, `push_token_at`;
+  `hard_expires_at` NOT NULL; `created_at`, `last_seen_at`; `revoked_at` + `revoke_reason` — both or neither, the reason
+  ∈ DEVICE_REVOKE_REASONS; **unique (user_id, device_hash) where live** (a new sign-in of the same device revokes the
+  older row first: `replaced`; also the user's live list), **unique push_token where set and live**, a revoked index
+  for retention), **`portal_devices`** (the same with `identity_id` → portal_identities CASCADE, no `mode`),
+  **`device_pairings`** (`user_id` → users CASCADE; `code_hash` UNIQUE; `created_by` → users SET NULL; `expires_at` >
+  `created_at`; `used_at`; `failures` ≥ 0; `device_id` → staff_devices SET NULL; indexes (user, created desc), expires),
+  **`push_outbox`** (bigint id; `target` staff | portal; `device_id` a plain id by target; `kind`; `data` jsonb ≤ 2 KB;
+  `collapse_key`; `dedupe_key` UNIQUE; `ttl_sec` 60 … 28 days; `due_at`; `status` queued | sending | sent | failed |
+  dropped | expired; `attempts` ≥ 0; `lease_until`, `lock_token`, `last_error`, `sent_at`; the due index over queued /
+  sending, the terminal index, the per-device live index), **`portal_notifications`** (bigint id; `identity_id` →
+  portal_identities CASCADE; `student_id` → students CASCADE; `kind` ∈ PORTAL_PUSH_KINDS; `params` jsonb ≤ 1 KB;
+  `dedupe_key` unique per identity; `read_at`; indexes (identity, id desc), student, created). **ALTERs:**
+  `user_sessions.client` text NOT NULL default 'web' + CHECK web | app; `portal_identities.push_prefs` jsonb NOT NULL
+  default '{}'; `portal_auth_attempts.device_hash` + its partial index. ONE NOWAIT preamble takes users, students
+  (SHARE ROW EXCLUSIVE) and user_sessions, portal_identities, portal_auth_attempts (ACCESS EXCLUSIVE) together, retried
+  60 s.
+- **Platform 0016** — `otp_challenges.device_hash` + its partial index; **`otp_challenges_purpose_chk` + app_find_center**;
+  **`platform_secrets_key_chk` + fcm.service_account**; **`app_directory`** (`phone_hash`, `tenant_id` → tenants CASCADE,
+  `kind` owner | staff | guardian | student, `refreshed_at`; PK (phone_hash, tenant_id, kind); a tenant index) — created
+  now, filled only when `apps.directory` is on (P8-A5). Guarded `REVOKE ALL ON app_directory, otp_challenges FROM
+  ecms_site_ro`. NOWAIT on tenants (SHARE ROW EXCLUSIVE), otp_challenges and platform_secrets (ACCESS EXCLUSIVE).
+- Spec **`apps/api/test/mobile/migration-0018.int.spec.ts`** (9): from 0017 (a user with web sessions, a phone identity
+  with a session and attempts) → 0018 (the rows unchanged; `client` web, `push_prefs` {}, `device_hash` null; two reruns
+  identical; a later migrate no-op); every check, unique and cascade of the five tables; the NOWAIT preamble (a writer
+  on users: the migration waits, readers of user_sessions / portal_identities / users never block); platform 0015 →
+  0016 (the purpose and key refused before, accepted after, other values still refused; reruns identical; the
+  directory's PK, kinds and cascade; ecms_site_ro reads neither table). Adjusted: `platform/migration-0014.int.spec.ts`
+  (its whole-schema comparison leaves 0016's objects out), `platform/migration-0002.int.spec.ts` (`apps`, `app_release`
+  added without a migration).
+
+### API wiring
+- **The gate — `auth/decorators.ts` key `ecms:mobile` (`MOBILE_GATE`): `@MobileApi(opts?)`**, `opts.versionGate` on the
+  sign-ins (login, pair, verify, link, code). Read by **`auth/guards/mobile-gate.guard.ts` `MobileGateGuard`** — global,
+  AuthModule, **right after the throttler and before JwtAuthGuard** (order: RouteKind → throttler → **MobileGate** →
+  JwtAuth → PortalAuth → WaGate → LearningGate → WorkerAuth → SubscriptionAccess → Permissions). **Step 1 is p8-0's**:
+  a center host → `apps.mobile` lists the center, a platform host → lists ANY center, else 404 `mobile_disabled`. Steps
+  2–4 are **P8-A1's** in the same file (below the step-1 lines): X-ECMS-Client (400 `mobile_client_required`; sets
+  `ctx().app`), Origin (absent or an app origin, + MOBILE_DEV_ORIGINS outside production; else 403 `bad_origin`),
+  `versionGate` (426 `app_update_required` below `app_release.<platform>.min`). Untagged routes: untouched.
+- **`auth/apps-state.ts`** — `appsSetting()` (one platform read per process every 60 s, de-duplicated; a read error =
+  the default, not cached), **`invalidateAppsSetting()`** (called by the console's save of `apps`:
+  `platform/settings/platform-settings.service.ts`, after the commit), `appsMobileListed(id)`, `appsAnyListed()`,
+  `appsPushOn(id)`, `appBoot(id)`. Every Phase 8 reader of the setting goes through it (the gate, A1's / A2's live checks,
+  A1's CORS rule, A3's producers).
+- **`auth/boot.controller.ts`** — `app` + `primaryHost` (`slugHost(tenant)`) only while listed (one cached read).
+- **`core/tenancy/tenant-context.ts`** — **`ctx().app?: {client: MobileClient, deviceHash: string | null}`** (an app
+  request: A1 sets it — the gate on @MobileApi routes, the throttler's tracker, the guards on app tokens; the per-device
+  limits read it) and **`ctx().device?: {kind: 'staff' | 'portal', id, publicId, mode, familyId}`** (the live device of an
+  `m:t:` token — A1's JwtAuthGuard — or an `m:p:` token — A2's PortalAuthGuard).
+- **The WP modules — `mobile/mobile.module.ts` `MobileModule`** (in AppModule) imports one EMPTY module per WP, created at
+  step 0 so no WP edits app.module.ts: `auth/mobile/auth-mobile.module.ts` **AuthMobileModule** (A1),
+  `portal/auth/mobile/portal-mobile.module.ts` **PortalMobileModule** (A2), `modules/push/push.module.ts` **PushModule**
+  (A3), `platform/app-public/app-public.module.ts` **AppPublicModule** (A4, + A5's directory). Each file's header is
+  its contract.
+- **OTP** — `commerce/otp/otp-policy.ts`: `app_find_center` → `perIpPerHour` 40 (perIpPerHourAppFind), `ipGroupOf` its
+  own, `budgetOf` = `budgets.find_center` (its own count); the phone group of signup / find-center (unchanged query).
+  Per device (perDevicePerHourAppFind) is A2's (`otp_challenges.device_hash`). `platform/admin-actions/health.ts` lists
+  the purpose only on a day it sent codes (the console unchanged while the app is off).
+- **`config/env.ts` + `deploy/api.env.example`** (all optional; ops.spec lists them): **`MOBILE_DEV_ORIGINS`**
+  (comma-separated http(s) origins; refused in production), **`FCM_API_BASE`** (default https://fcm.googleapis.com) and
+  **`GOOGLE_TOKEN_URL`** (unset = the service account's `token_uri`) — https in production; **`APP_REVIEW_TENANT`**
+  (a slug), **`APP_REVIEW_PHONE`** (+201…), **`APP_REVIEW_CODE`** (6 digits, not a run or a repeat) — all three or none.
+  Spec: `test/core/env.spec.ts` «Phase 8 keys» (4).
+- **Route inventory** (`test/auth/route-inventory.spec.ts` «the «ECMS Pro» app (Phase 8)», `routes-of.ts` + `mobile`):
+  `/api/auth/mobile/*` = @Public @MobileApi, POST, center hosts, no permission; `/api/portal/auth/mobile/*` =
+  @PortalPublic @MobileApi, POST; `/api/public/app/find-center/*` = @SiteApi @Public @MobileApi, POST; `GET
+  /api/public/app/version` = @Public @AnyHost @SiteSafe WITHOUT @MobileApi; no @MobileApi elsewhere; `versionGate`
+  exactly on login / pair / verify / link / code; `/api/auth/devices*` a staff session route @AllowReadOnly;
+  `/api/users/:id/{devices,kiosk-pairing}*` @Can(users:manage); the portal's app routes @PortalApi (only the self-erase
+  notice-exempt). Step 0 adds no route (the snapshot is unchanged). **Every API WP regenerates
+  `route-inventory.snap.txt` and `route-surfaces.snap.txt` with `-u`; at integration the lead regenerates them once more
+  (never hand-merge them).**
+- Specs: `apps/api/test/mobile/{gate.int (7), off-cors.int (3), migration-0018.int (9)}.spec.ts`,
+  `test/commerce/otp-policy.spec.ts` (+1), `test/core/env.spec.ts` (+4), `test/auth/route-inventory.spec.ts` (+7).
+
+### Web
+- **`core/context/app-context.ts`** — **`AppContext.app()`** (`AppBootFlags | null`: null on the platform host, before
+  boot and for every unlisted center) and **`AppContext.primaryHost()`** (null unless `app`). W shows every Phase 8
+  piece only while `app()` is set.
+- The console's labels of the new OTP purpose: `public/i18n/platform/{ar,en}.json` `health.purpose.app_find_center`,
+  `alerts.purposes.app_find_center`; the purpose sets of `features/admin/{alerts/alert-details,dashboard/dashboard-figures}.ts`
+  (+ ops-alert-format.spec's list).
+- **The OFF pin:** `core/layout/menu.spec.ts` «Phase 8 … ships OFF» + `core/layout/menu-phase8-off.snap.txt`.
+
+### Dependencies (pinned in the npm registry on 2026-10-21; each published on or before 2026-10-07 = ≥ 2 weeks old)
+Verified by the S0 spike in the npm registry (`npm view <pkg> time`, peers, engines; 2026-10-21 18:06 UTC); the cutoff
+2026-10-07 makes each ≥ 14 days old. **Installed at step 0** in the workspace manifests (`apps/mobile/package.json`,
+`packages/client/package.json`, `apps/mobile/plugins/capture-guard/package.json`; one lockfile change), nothing imports
+them yet. Angular stays **22.2.1**, TypeScript 6.0.3, rxjs 7.8.2, tslib 2.8.1 (the web's: one Angular upgrade path).
+| Package | Pin | Published | Peers / engines that matter | vs the plan |
+|---|---|---|---|---|
+| `@capacitor/core`, `android`, `ios`, `cli` (dev) | **8.5.3** | 2026-10-07 14:20Z | cli: node ≥ 22 | = |
+| `@capacitor/app` | 8.1.2 | 10-02 | core ≥ 8 | = |
+| `@capacitor/preferences` / `network` | 8.0.1 / 8.0.1 | 02-12 | | = |
+| `@capacitor/status-bar` / `splash-screen` / `keyboard` | 8.0.4 / 8.0.2 / 8.0.6 | 10-02 / 07-15 / 10-02 | | = |
+| `@capacitor/haptics` / `device` | 8.0.2 / 8.0.3 | 03-27 / 07-15 | | = |
+| `@capacitor/browser` / `app-launcher` | 8.0.5 / 8.0.1 | 10-02 / 02-12 | | = |
+| `@capacitor/share` / `filesystem` | 8.0.3 / **8.1.4** | 10-02 / 10-02 | | filesystem: the plan's 8.1.5 (10-15) too new |
+| `@capacitor/local-notifications` | 8.3.1 | 08-19 | | = |
+| `@capacitor-firebase/messaging` | 8.5.2 | 09-17 | `firebase` ^12.6.0, core ≥ 8 | = |
+| `firebase` (web peer, loaded lazily on web only) | **12.19.0** | 09-09 | — | 13.0.0 (10-07) is outside the plugin's ^12.6 |
+| `@capacitor-mlkit/barcode-scanning` | 8.2.1 | 09-10 | iOS: CocoaPods only (Deviation 16) | = |
+| `@aparajita/capacitor-secure-storage` | 8.0.1 | 09-23 | `@capacitor/app` ^8, `@capacitor/keyboard` ^8, core / android / ios ^8.0.2 | = |
+| `@aparajita/capacitor-biometric-auth` | 10.0.0 | 02-09 | `@capacitor/app` ^8, core / android / ios ^8.0.2 | = |
+| `@capacitor/privacy-screen` | 2.0.1 | 02-11 | iOS only (Deviation 15) | = |
+| `@capacitor-community/keep-awake` | 8.0.1 | 04-16 | | = |
+| `@capacitor/screen-orientation` | 8.0.2 | 10-02 | | = |
+| `@capawesome/capacitor-app-update` | **8.1.0** | 10-05 | | the plan's 8.1.1 (10-16) too new |
+| `@ionic/angular` (→ `@ionic/core`, ionicons 8.1.0, @stencil/core 4.45.2) | **9.0.7** | 10-07 17:19Z | @angular ≥ 18; zone.js ≥ 0.13 optional (unused: zoneless) | the plan's 9.0.8 (10-14) too new |
+| `@jsverse/transloco` / `@fontsource-variable/rubik` / `@maskito/{angular,core,kit}` | 8.4.0 / 5.3.0 / 5.6.0 | (the web's) | | = |
+| NOT installed: `@capacitor/assets` 3.0.5 (dev; R runs it with `npx @capacitor/assets@3.0.5`: it pulls `sharp`), `@ionic/angular-toolkit` 13.0.0 (schematics; not needed), `@capacitor/barcode-scanner` 3.1.3 (the iOS fallback, only if the CI matrix needs it), `@ionic/angular` 8.8.19 (the fallback, unused), `zone.js` (zoneless) | | | | |
+
+### Phase 9 seams (D24 of docs/PHASE9-LMS-PLAN.md; Phase 9 P1 is deployed, learning OFF)
+- **The `learn` tab** (M1's tab registry): `when: ctx => !!ctx.boot.learning?.app` (`LearningBootFlags.app`, Phase 9 —
+  not the plan's `boot.lms`). Its screens (Phase 9's L-M later; Phase 8 ships the empty lazy `features/learn/` route with a
+  `canMatch` on the flag) call **`LEARN_PATHS`** (learner) and use **`LEARN_TID`** (`packages/shared/src/learning/
+  {routes,testids}.ts`), with `m:p:` tokens through the same interceptors.
+- **The code sign-in in the app:** `POST /api/portal/auth/mobile/code` (`MOBILE_PATHS.portal.code` =
+  `LEARN_SIGN_IN_PATHS.mobileCode`, `MobilePortalCodeSchema`) — A2, reusing L-A2's `portal/auth/code-sign-in.ts` (its
+  checks, `code_verify` locks and timing floor) + the device; a code identity's study scope (`learnerIds`) is L-A2's.
+- **The portal guard, `portal-erase.ts`, `portal-staff.service.ts`:** P8-A2 REBASES onto «Phase 9 — L-A2» (the exact hunk is
+  recorded there): keep the `identityReach()` call wherever A2's hunk computes `studentIds`; a mobile principal's
+  fields go next to `learnerIds`; the erase's `linkedStudents` stays |follow ∪ study|; `issueLink` keeps `reach()`.
+- **Learning devices:** `lrn_devices.ref_hash` (Phase 9) = sha256 of `portal_devices.public_id` for `kind = 'app'`.
+  Phase 9's player sends `client: app_*` under X-ECMS-Client / X-ECMS-Device (`LRN_PLAY_CLIENTS`).
+- **The app's CSP:** `connect-src` / `media-src` gain the learning CDN origin (`LEARN_CDN_BASE`) as a build-time constant
+  next to MEDIA_ORIGIN (M1; empty until Phase 9 P2).
+- **The desktop (P8-D):** `PROTECTED_PATH_PREFIXES = ['/portal/learn/play/']` (inert until P2 serves that path) and a
+  «دخول الطلاب» entry in the picker (the center's `/portal/login`, code sign-in included).
+- **capture-guard** (M1): `setSecure`, `setRecentsHidden`, `getState`, `captureChanged`, `screenshotTaken` as §4.18; Phase 9
+  P3 adds `unwrapKey` with the Phase 8 owner.
+
+### Deviations from `docs/PHASE8-APPS-PLAN.md` (decided at p8-0; the plan's text updated)
+1. **Migration numbers:** tenant **0018**, platform **0016** (the plan's provisional tenant 0017 / platform 0013: taken by
+   Phase 9 and by invoice_close_missing / owner_password_reset; 0014 owner_password_reset, 0015 learning).
+2. **Paths and test ids are lazy constants** (`MOBILE_PATHS`, `DEVICE_PATHS`, `PORTAL_APP_PATHS`, `MOBILE_TID`,
+   `APP_WEB_TID`) instead of `API.mobile.*` / `API.auth.devices.*` / `TID.*`: `API` and `TID` are in the staff app's
+   initial bundle (the Phase 5 / 9 precedent); every Phase 8 path is read by the app, the API or a lazy web chunk.
+3. **The gate's step 1 ships at step 0** (`MobileGateGuard`, `auth/apps-state.ts`): every @MobileApi route is closed
+   while the app is off from day one, so A2 and A4 never depend on A1 for it (the plan had A2 wait for A1's guard). A1
+   adds steps 2–4 in the same file.
+4. **The marketing host's `/api/public/app/*` @MobileApi routes answer only while `apps.mobile` lists ANY center** (the
+   plan: «skip this check») — find-center sends codes, so it stays closed while the app is off.
+5. **`primaryHost` is sent only together with `app`** (the plan: «always sent») — the boot of an unlisted center is byte
+   for byte the one before Phase 8 (G0). The desktop reads it as optional anyway; the app needs it only for listed
+   centers (an unlisted one answers 404 mobile_disabled to every app call). The boot hunk is step 0's: A4 no longer edits
+   `auth/boot.controller.ts`.
+6. **CORS is per host and only while listed** (P8-A1's rule): the app origins (+ MOBILE_DEV_ORIGINS outside production)
+   are allowed on a center host only while `apps.mobile` lists that center, on a platform host only while it lists any
+   center — never otherwise (`off-cors.int.spec.ts` pins it). The plan's R1 probe «OPTIONS from capacitor://localhost →
+   204 with ACAO» therefore runs on a listed center (R3), and R1 probes the opposite (no ACAO anywhere).
+7. **Portal login links move to the primary host only while the center is listed** (A2) — an unlisted custom-domain
+   center keeps today's links (the app cannot use them anyway).
+8. **Push loc-keys** are `push_s_<kind>_t|b` (staff) / `push_p_<kind>_t|b` (portal), the kind's dots → underscores
+   (`pushLocKey`): an Android string resource name is `[a-z][a-z0-9_]*` (the plan's `push_attendance.absent_t` is not
+   one), and `session.cancelled` / `session.moved` exist on both sides with different texts.
+9. **`app_find_center`'s daily budget** is find-center's number, counted on its own (no new `otp.budgets` key, no console
+   field); per number with signup / find-center; per address its own group (40 / h); per device A2's (5 / h).
+10. **One live device row per (user | identity, device hash)** (a unique partial index) instead of the plan's plain
+    `(user_id) where revoked_at is null` index — the same index serves the live list; a re-sign-in of the same device
+    revokes the older row (`replaced`). `build` and `revoke_reason` CHECKs added; `device_pairings.failures` added (the
+    plan's «5 failures per code»); `portal_notifications.dedupe_key` (one row per identity and event) and a student index
+    (the cascade); `push_outbox` per-device live index (drop on revoke) and size / TTL checks.
+11. **Empty WP modules at step 0** (`MobileModule` + four, the Phase 9 precedent): no WP edits `app.module.ts`.
+12. **`ctx().app` / `ctx().device` are typed at step 0** (`tenant-context.ts` is a core file every API WP would touch).
+13. **`POST /api/portal/auth/mobile/code`** joins A2's routes (Phase 9 D24), with `versionGate`.
+14. **Versions** (the spike's registry check): `@ionic/angular` **9.0.7** (not 9.0.8: 2026-10-14), `@capacitor/filesystem`
+    **8.1.4** (not 8.1.5), `@capawesome/capacitor-app-update` **8.1.0** (not 8.1.1), `firebase` **12.19.0** (the plugin's
+    `^12.6` peer; 13.0.0 is outside it). **Ionic 9 imports from `@ionic/angular`** (standalone is the default;
+    `@ionic/angular/standalone` is gone). Zoneless (S0) — no zone.js in apps/mobile.
+15. **`@capacitor/privacy-screen` is iOS-only** (S0: on Android 2.0.1 always sets FLAG_SECURE, which would block staff's
+    receipt screenshots): Android's app-switcher cover is capture-guard's `setRecentsHidden` (M1).
+16. **The iOS project uses CocoaPods** unless the CI matrix proves SPM works with `@capacitor-mlkit/barcode-scanning`
+    8.2.1 (podspec only; Capacitor 8's SPM project drops it). `@capacitor/barcode-scanner` 3.1.3 is the fallback but is a
+    one-shot native UI, not the kiosk's continuous scan.
+17. **`optimization.styles.inlineCritical: false`** in apps/mobile's angular.json (S0: beasties' inline `onload` script is
+    blocked by `script-src 'self'`; the web has the same setting).
+18. **Detail routes live inside their tab's stack** (`tabs/<tab>/:id`; S0: Ionic lifecycle hooks fire only on the outlet
+    that navigates).
+19. **JDK 21 is on this machine** (`/usr/lib/jvm/java-21-openjdk-amd64`; the plan's §0 fact 19 said only 17 / 11), with
+    KVM and two API 37 emulators: `scripts/mobile/android.sh` uses it; Temurin only where missing.
+20. **The app's dependencies are installed at step 0** (one lockfile change; the Phase 9 precedent): `packages/client`,
+    `apps/mobile` and `apps/mobile/plugins/capture-guard` exist as workspace packages with their manifests only (the
+    root `workspaces` + `apps/mobile/plugins/*`); nothing imports them (the web build unchanged). C / M1 own the rest of
+    those trees; a dependency change goes to the lead.
+
+### Gates (p8-0, 2026-10-21) — G0
+Ports: API 3431 (the rollback rehearsal's previous-release API), 4431 (the spike's static server); DBs
+`ecms_platform_p80`, `ecms_platform_p80_prod`, `ecms_t_p80prod`, `ecms_t_p80_fresh`, `ecms_t_p80_{a4,a3,a1,authz,wa,ops}`,
+the specs' own throw-away ones — all dropped at the end.
+- **Shared builds; everything typechecks:** `@ecms/shared` build; `apps/api` (specs included) and its build;
+  `apps/api/tsconfig.site.json`; `apps/web` app (`ngc -p tsconfig.app.json --noEmit`) and site; `e2e` — 0 errors each.
+  (`apps/web/tsconfig.spec.json`: 17 errors, the known class in sse, subscription-view, attendance-sheet, website-models,
+  wa-send — the same as int; none in a Phase 8 file.)
+- **Vitest, full, own DBs** (`PLATFORM_DB=ecms_platform_p80` migrated; `ECMS_{DOMAIN,IMPORT,ENGINE,AUTHZ,REMINDERS,OPS}_TEST_DB=p80_*`;
+  `--maxWorkers=4`, CADDY_BIN, git safe.directory per process; the machine shared with other agents, load ≈ 12):
+  on the final code HEAD 821809c (the docs commit after it changes no code) **547 files passed, 2 skipped;
+  5,713 tests passed, 23 skipped, 0 failed** (842 s) — no load flake met. The run before the WP modules and the dependency install (the same contract and specs): **547 files passed,
+  2 skipped; 5,713 tests passed, 23 skipped, 0 failed** (945 s). New specs: shared `mobile` (18),
+  `test/mobile/{gate.int (7), off-cors.int (3), migration-0018.int (9)}`, the route inventory «Phase 8» (7), env «Phase 8»
+  (4), otp-policy (+1), menu «Phase 8 OFF» (1); adjusted: platform 0002's settings list, platform 0014's whole-schema
+  comparison (0016's objects left out), ops-alert-format's purpose list.
+- **Migrations, fresh:** `migrate --platform` (the CLI) on an empty `ecms_platform_p80`: `platform migrated (version
+  1792609940505)`, 17 journal rows, the CMS seed; a second run a no-op. Every tenant migration on an empty
+  `ecms_t_p80_fresh` (`scripts/dev-tenant-db.sh`: 90 tables), then 0018 twice more by hand: `pg_dump --schema-only`
+  identical. `migration-0018.int`: from 0017 → 0018 / from 0015 → 0016, two reruns identical, a later migrate no-op.
+- **Migrations from production's state:** `git archive 6dd0a07` (production; int 0aa6735 = it + docs), its own `npm ci` +
+  build: `migrate --platform` on an empty `ecms_platform_p80_prod` → 16 journal rows (version 1792573815808) + the CMS
+  seed; `provision --slug p80prod` → tenant at 0017 (18 rows); production-like data (2 subjects, a teacher, a group, 50
+  students with guardian / own numbers, 50 enrollments, 50 October installments half paid, 3 staff users with 9 web
+  sessions, the portal on with 10 phone identities, their sessions, 20 auth attempts, access-log rows; 12 OTP challenges
+  of every purpose, 2 platform secrets, the `portal` setting). This branch's `migrate --all`: `platform migrated (version
+  1792609940505)`, `tenant p80prod migrated (version 1792609943364)`, `0 failed`; journals 16 → 17 and 18 → 19; **every
+  existing table's row count unchanged** (tenant 85 tables → 90: the five new ones empty; platform 41 → 42); the 9
+  sessions `client = 'web'`, the 10 identities `push_prefs = {}`, every `device_hash` null; `tenants.schema_version` =
+  the new version, no migration error. A second `migrate --all`: nothing applied, counts identical; 0018's SQL twice
+  more by hand and 0016's twice: `pg_dump --schema-only` identical (only pg_dump's random `\restrict` token differs).
+- **The rollback rehearsal** (the previous release, 6dd0a07, on the migrated copy): its API (`dist/main.js` on 3431)
+  starts clean; boot 200 (no `app`, no `primaryHost`), the owner's login, `/api/auth/me`, the student search,
+  PortalAuthConfig all 200; nothing logged at error.
+- **OFF is byte-identical** (the specs above): the boot (with / without `?portal=1`, the portal closed / open) and
+  PortalAuthConfig the same bytes with `apps` missing, at its default and listing another center (push and the
+  directory on), no `app` / `primaryHost`; over the real API process, every probed answer (preflights from the two
+  Capacitor origins, a development origin and a stranger; the boot; PortalAuthConfig; a 404 route; an unknown host; the
+  staff and portal cookie refreshes' 403 `bad_origin`) the same status, headers and bytes in the three states, and never
+  an `Access-Control-*` header; the platform host the same while nothing is listed; every seeded role's staff menu and
+  every platform role's console menu = the snapshot of the menus before Phase 8.
+- **Spike S0:** below («Phase 8 — S0»): Ionic 9 zoneless chosen; the iOS simulator build and the FCM token wait for CI and
+  the owner's Firebase project.
+- **Production build:** initial **999.68 kB** raw / **244.65 kB** transfer (int 0aa6735: 999.71 / 244.64 — the same
+  within ±0.05 kB: AppContext's two signals; the shared barrel's new modules are tree-shaken); the bytes are **identical
+  before and after the dependency install** (`diff -rq` of the two builds: no difference — nothing imports the app's
+  packages). The lockfile: +199 packages, no existing entry's version changed (5 entries lost a dev / peer flag: the
+  app uses them at runtime).
+
+### Ports, databases and the suggested grouping (Phase 8 work packages)
+Blocks (avoiding 3000, 3300 / 4300, 3401, 3410–3422, 4410–4422, 3510–3522, 3610–3622, 4610–4622, 3431–3432,
+4431–4432, 3531–3532, 8018 — p8-0 used 3431 / 4431 / 3531 and `ecms_platform_p80`). Every WP uses its own throw-away
+databases: the platform DB below as `PLATFORM_DB` (create it over a connection to `ecms_platform`, then `migrate
+--platform` with the branch), tenant test DBs `ecms_t_p8<x>_{a4,a3,a1,authz,wa,ops}` (`scripts/dev-tenant-db.sh`) for
+`ECMS_{DOMAIN,IMPORT,ENGINE,AUTHZ,REMINDERS,OPS}_TEST_DB`, the specs' own `ecms_platform_*` / `ecms_t_*` — dropped
+when done; never another agent's. The app's browser e2e serves its web build on the WP's web port (with
+`MOBILE_DEV_ORIGINS=http://localhost:<that port>` in the API's env); a fake FCM listens on the WP's fake-Odoo port + 20.
+| WP | Worktree / branch | API | web / app (`ng serve`) | fake Odoo | ecms-site | door (Caddy) | Platform DB |
+|---|---|---|---|---|---|---|---|
+| P8-A1 staff mobile auth | `~/ecms-wt/s-p8-a1` `p8-a1` | 3440 | 4440 | 3540 | 3640 | 4640 | `ecms_platform_p8a1` |
+| P8-A2 portal mobile | `s-p8-a2` `p8-a2` | 3441 | 4441 | 3541 | 3641 | 4641 | `ecms_platform_p8a2` |
+| P8-A3 push | `s-p8-a3` `p8-a3` | 3442 | 4442 | 3542 | 3642 | 4642 | `ecms_platform_p8a3` |
+| P8-A4 discovery + public | `s-p8-a4` `p8-a4` | 3443 | 4443 | 3543 | 3643 | 4643 | `ecms_platform_p8a4` |
+| P8-A5 directory (optional) | `s-p8-a5` `p8-a5` | 3444 | 4444 | 3544 | 3644 | 4644 | `ecms_platform_p8a5` |
+| P8-C client | `s-p8-c` `p8-c` | 3445 | 4445 | 3545 | 3645 | 4645 | `ecms_platform_p8c` |
+| P8-W web | `s-p8-w` `p8-w` | 3446 | 4446 | 3546 | 3646 | 4646 | `ecms_platform_p8w` |
+| P8-M1 mobile foundation | `s-p8-m1` `p8-m1` | 3447 | 4447 | 3547 | 3647 | 4647 | `ecms_platform_p8m1` |
+| P8-M2 staff screens | `s-p8-m2` `p8-m2` | 3448 | 4448 | 3548 | 3648 | 4648 | `ecms_platform_p8m2` |
+| P8-M3 portal screens | `s-p8-m3` `p8-m3` | 3449 | 4449 | 3549 | 3649 | 4649 | `ecms_platform_p8m3` |
+| P8-M4 kiosk | `s-p8-m4` `p8-m4` | 3450 | 4450 | 3550 | 3650 | 4650 | `ecms_platform_p8m4` |
+| P8-D desktop + P8-R release | `s-p8-d` `p8-d` / `s-p8-r` `p8-r` | 3451 | 4451 | 3551 | 3651 | 4651 | `ecms_platform_p8d` |
+| P8-Q integration | `s-p8-int` `p8-int` | 3452 | 4452 | 3552 | 3652 | 4652 | `ecms_platform_p8int` |
+
+**Suggested grouping (five agents; each group works its WPs in the order given, on ONE branch, using its first WP's
+ports and DB):**
+| Group | WPs (order) | Branch / worktree | Ports, DB | Starts |
+|---|---|---|---|---|
+| **api-auth** | A1 → A2 | `p8-api` `~/ecms-wt/s-p8-api` | A1's (3440 / 4440 / 3540 / 3640 / 4640, `ecms_platform_p8a1`) | now |
+| **api-edge** | A4 → A3 (→ A5 only after the owner's and the lawyer's yes) | `p8-edge` `~/ecms-wt/s-p8-edge` | A4's (3443 / … / 4643, `ecms_platform_p8a4`) | now (A4); A3 once A1 is on `p8-int` (its staff half), rebased onto A2 for the portal half |
+| **web** | C → W | `p8-web` `~/ecms-wt/s-p8-web` | C's (3445 / … / 4645, `ecms_platform_p8c`) | now (C); W after C, its live e2e once A1 is on `p8-int` |
+| **mobile** | M1 → M2 → M3 → M4 | `p8-mobile` `~/ecms-wt/s-p8-mobile` | M1's (3447 / … / 4647, `ecms_platform_p8m1`) | now (M1's parts that need neither C nor A1: the project, Capacitor, slots, links, the update gate, secure storage); `@ecms/client` once C is on `p8-int`; M2 / M4 after A1, M3 after A2 + A3 |
+| **release** | D → R | `p8-rel` `~/ecms-wt/s-p8-rel` | D's (3451 / … / 4651, `ecms_platform_p8d`) | now (D, independent); R once M1 builds |
+
+**Merge order into `p8-int`** (the lead's; `--no-ff`, each followed by the route snapshots `-u`, the full vitest, the OFF
+specs above, the portal suites): p8-0 → **web C** (a pure move, deployable alone) → **api-auth A1** → **release D** (any
+time) → **api-edge A4** → **api-auth A2** (rebased onto Phase 9's L-A2 hunks: «Phase 9 — L-A2») → **web W** →
+**api-edge A3** → **mobile M1** → **M2, M3, M4** → **release R** → (A5) → P8-Q (the integration QA, the adversarial
+review of §7, the docs of §2.14, the device QA matrix) → R1.
+
+### Phase 8 work-package ownership (exclusive; everything else read-only — the plan's §8 with step 0's files)
+| WP | Owns |
+|---|---|
+| **p8-0 lead** | `packages/shared/**`, `apps/api/src/db/*.schema.ts`, `apps/api/drizzle/**`, every `package.json` + the lockfile (the dependency lists; C / M1 own their manifests' other fields), `apps/api/src/{app.module.ts,config/env.ts}`, `deploy/api.env.example`, `apps/api/src/auth/{decorators,apps-state,boot.controller}.ts`, the step-1 lines of `auth/guards/mobile-gate.guard.ts`, `apps/api/src/core/tenancy/tenant-context.ts`, `apps/api/src/mobile/mobile.module.ts` and every WP module file's NAME, the `app_find_center` lines of `commerce/otp/otp-policy.ts` and `platform/admin-actions/health.ts`, the `apps` line of `platform/settings/platform-settings.service.ts`, `apps/api/test/mobile/{gate.int,off-cors.int,migration-0018.int}.spec.ts`, `apps/api/test/auth/{route-inventory.spec.ts,routes-of.ts}`, `apps/web/src/app/core/context/app-context.ts` (the `app` / `primaryHost` signals), `apps/web/src/app/core/layout/{menu.spec.ts,menu-phase8-off.snap.txt}`, `docs/{CONTRACTS,PHASE8-APPS-PLAN}.md` |
+| **P8-A1** | `apps/api/src/auth/mobile/**`, `auth/devices.controller.ts`, steps 2–4 of `auth/guards/mobile-gate.guard.ts`, `auth/guards/{jwt-auth,throttler}.guard.ts`, `auth/{token.service,refresh-tokens,session-stores,auth.service}.ts` (the mobile hunks), `auth/auth.module.ts` (providers / controllers), `core/http/{cors,app-setup}.ts`, `modules/users/user-devices.controller.ts` + the pairing service, the revocation hunks in `modules/users/**` (password change / reset, deactivation, roles → token_version), `modules/notifications/{stream-auth,hub}.ts` (the family hunk), `apps/api/test/mobile/staff-*.spec.ts`, `test/auth/**` additions, the route snapshots (-u) |
+| **P8-A2** | `apps/api/src/portal/auth/mobile/**`, `portal/portal-auth.guard.ts` (the `m:p:` hunk, rebased onto L-A2), `portal/portal-token.ts`, `portal/auth/{limits,sessions,device,portal-me.controller,portal-staff.service,portal-auth.module,code-sign-in}.ts` (the mobile hunks), `portal/data/portal-erase.ts` (the self-erase reuse), the portal's sessions list (`app?`), `commerce/otp/{otp-policy,otp.service}.ts` (the device key: the portal's per-device rows and `app_find_center`'s per-device limit), `apps/api/test/portal/mobile-*.spec.ts`, the route snapshots (-u) |
+| **P8-A3** | `apps/api/src/modules/push/**` (incl. `push-register.controller.ts`: PUT DEVICE_PATHS.currentPush and the portal's push routes — never A1's devices controller), `portal/data/portal-notifications.controller.ts`, `apps/api/src/cli/push-credentials.ts`, `apps/api/test/fakes/fake-fcm.ts`, the ONE-LINE hooks (separate small hunks) in `modules/notifications/bus.ts`, `whatsapp/chat/chat-live.ts`, `modules/notifications/attendance-sweep.job.ts`, `modules/attendance/attendance.service.ts`, `modules/pos/kiosk.ts`, `modules/marks/exams.service.ts` (publish), `modules/groups/sessions.ts`, `modules/billing/payments.ts`; the retention hunks (devices 30 d, outbox 7, portal notifications 90, pairings 7), `apps/api/test/push/**`, the route snapshots (-u) |
+| **P8-A4** | `apps/api/src/platform/app-public/**` (the version controller; the module), `apps/api/src/commerce/signup/app-find-center.ts`, `modules/settings/center-logo.controller.ts` (the CORP hunk), `deploy/caddy/common.caddy` (the well-known hunk) + `deploy/caddy/static/well-known/*` (templates; real ids at R3), `deploy/local-caddy/*` (if needed), the `APP_LINK_PATHS` lines of `packages/shared/src/site/paths.ts` (one commit with Caddy), `scripts/test/caddy*.spec.ts`, `e2e/mobile-api.spec.ts`, the route snapshots (-u) |
+| **P8-A5** | `apps/api/src/platform/app-directory/**`, the directory branch of `app-find-center.ts` (after A4) |
+| **P8-C** | `packages/client/**` (but its manifest's dependencies), the moved web files and the web's import lines, `apps/web/src/app/app.config.ts` (the port providers), `apps/web/tsconfig*.json`, `apps/web/src/styles/_tokens.scss` (`@forward`), the root `vitest.config.ts`, `scripts/codemod-client-imports.mjs` |
+| **P8-W** | `apps/web/src/app/features/settings/my-settings.*` («أجهزتي»), the user form's devices panel + kiosk pairing dialog, `features/admin/settings/apps.section.ts` + its entry in `platform-settings.page.ts`, `features/app-landing/**` (`/app`, `/app/pair` + their lines in `app.routes.ts`), the `...APP_SPA_PATHS` line of `packages/shared/src/site/paths.ts` (with the route), the center settings «تطبيق المحمول» section (+ its `extra-sections.ts` entry), i18n scopes (new `app` keys) + the Arabic lint, `APP_WEB_TID` keys, e2e `devices.spec.ts`, `kiosk-pairing.spec.ts`, `admin-apps.spec.ts` |
+| **P8-M1** | `apps/mobile/**` except `src/app/features/{staff,portal,kiosk}/**` and the manifest's dependencies, `apps/mobile/plugins/capture-guard/**`, the root `package.json` scripts `build:mobile`, `mobile:sync`, `mobile:android`, `scripts/mobile/{native-strings,version}.mjs`, `MOBILE_TID` keys (its branches) |
+| **P8-M2 / M3 / M4** | `apps/mobile/src/app/features/staff/**` / `features/portal/**` / `features/kiosk/**`, their `MOBILE_TID` branches |
+| **P8-D** | `apps/desktop/**`, `.github/workflows/desktop.yml`, `scripts/{publish-desktop.sh,desktop-manifest.mjs,desktop-version.mjs}`, `deploy/caddy/files.caddy` (the `latest.json` hunk), `scripts/test/desktop-*.spec.ts` |
+| **P8-R** | `.github/workflows/mobile-{android,ios}.yml`, `apps/mobile/ios/fastlane/**`, `scripts/mobile/android.sh`, `scripts/test/mobile-bundle-secrets.spec.ts`, `e2e/showcase/**` (the app projects), `docs/design/copy/app-store/**`, `docs/MOBILE.md`, the CMS legal and help hunks (the app section, the kiosk pinning article) |
+| **P8-Q** | `p8-int`: the merges, the snapshots, `docs/{SAAS-PLAN,SAAS-DESIGN,PORTAL,PRIVACY,OPS}.md` (§2.14), the device QA runs |
+
+### Briefs (what each group's prompt needs besides «read docs/CONTRACTS.md "Phase 8 — step 0" and "Phase 8 — S0" fully»)
+- **All groups:** the toolchain at the top of this file; branch from `p8-0` (until it is on int); never edit a p8-0 file
+  outside your hunks (list them in your report; changes go to the lead with the diff); the OFF invariant and its three
+  specs; Egyptian MSA (docs/ARABIC-STYLE.md; the glossary: «جهاز الحضور الذاتي», «رمز QR», «رقم المحمول», «تسجيل الدخول»,
+  «المركز»; new terms reported for the glossary); **never "Odoo" in a user-visible string — write «mediafish»**
+  (`scripts/test/no-odoo-strings.spec.ts`); no secret, token, device id or phone in a log line (`request-log.ts` logs
+  paths only); commits end with the Co-Authored-By line; never merge into int, never push, never stash, never pkill
+  (`fuser -k`); your ports and DBs only, dropped at the end. Payment flows are never shown in the app (D13).
+- **api-auth (A1 → A2)** — read the plan §0 (facts 1–5, 11–13), §2.1–2.7, §2.11, §2.13, §7 (rows: device binding, CORS,
+  kiosk, logs, rate limits), §9 gate 2; CONTRACTS «Phase 4 (portal) — step 0» (the guard, sessions, limits), «Portal erase
+  action», **«Phase 9 — L-A2»** (the exact hunks A2 rebases onto: `portal-auth.guard.ts`, `portal-erase.ts`,
+  `portal-staff.service.ts`) and «Phase 9 — step 0» API wiring (the code sign-in, `identityReach`). A1: the mobile auth
+  endpoints (login with AuthService's lockout + dummy hash, refresh with `RefreshTokens {reuseGraceMs, singleLive}`,
+  logout, pair), `staff_devices` + the 5-device LRU cap, `signMobileAccess` / `verifyAccess(token, audiences)`,
+  JwtAuthGuard `m:t:` (one indexed query: device live + family live + listed; `ctx().device`), the gate's steps 2–4,
+  CORS (`core/http/cors.ts`, per host and only while listed — `off-cors.int.spec.ts` must stay green), the throttler's
+  device tracker + the named `ip` throttler, the devices routes and the user form's, kiosk pairing (codes hashed, 10 min,
+  10 / min per IP, 5 failures), the revocation matrix (each path clears push and invalidates the user cache), SSE's
+  family re-check; A2: the portal mobile endpoints (request / verify / link / **code** / refresh / logout; the web's
+  answers and timing floors), `portal_devices`, the `m:p:` guard hunk (one round trip), the per-device limits of §2.11
+  (`portal/auth/limits.ts`, `otp-policy` / `otp.service` device key incl. `app_find_center`'s 5 / h), the self-erase,
+  the sessions list's `app?`, login links on the primary host while listed, the App Review code (APP_REVIEW_*: that
+  center only, logged, rate-limited, an ops alert). Gates: every existing auth and portal spec unchanged; the §2.4 matrix,
+  the lifetimes table, the limits table (50 device ids from one IP stop at the IP ceiling), the 120 s grace, the CORS and
+  error-header specs, a cookie endpoint's 403 for a Capacitor origin.
+- **api-edge (A4 → A3)** — read §0 facts 6–10, 12–13, §2.7–2.10, §2.13, §6.4, §7 (deep links, push payload privacy),
+  §9 gates 2 and 6; CONTRACTS «Phase 5 — step 0» (the outbox / wake / sweep / drain pattern, fake servers),
+  «Phase 7 — P7-A console host» (the marketing host's API paths), «Phase 3 — Caddy». A4: `GET /api/public/app/version`
+  (appVersionStatus; any failure → ok; Cache-Control 5 min), find-center for the app (OTP `app_find_center`, the same
+  answer and timing for every phone, owners only without the directory), the center logo's CORP `cross-origin`, the
+  well-known files (templates with placeholders; `APP_LINK_PATHS` into the lists in one commit with Caddy; `caddy
+  validate` + the caddy specs), `e2e/mobile-api.spec.ts` through the door (preflights run once A1's CORS is on p8-int);
+  A3: `modules/push/**` (fcm-client with node:crypto only — RS256 JWT, cached OAuth token, 4 in flight, 10 s; the errors
+  table; the outbox, wake, sweep, drain with the re-checks; quiet hours; TTLs), the staff hook in `bus.ts` (kinds of
+  STAFF_PUSH_KINDS, muted categories), the chat inbound hook, the portal producers (one `portal_notifications` row per
+  following identity, `dedupe_key`), the portal notifications routes (the follow scope NOW), the push registration
+  routes (app tokens only), `cli/push-credentials.ts` (stdin, sealed, never printed), `test/fakes/fake-fcm.ts`, the
+  retention hunks. Gates: payload privacy (`pushPrivacyViolations` = [] on every fake-fcm body), enqueue → send → token
+  cleanup, re-check drops, quiet hours, a no-op when `apps.push` is off.
+- **web (C → W)** — read §3 (all), §2.4–2.5 (the UI side), §2.7 (`/app`), §2.10 (the console's release section), §4.5
+  (tokens), §9 gate 1; CONTRACTS «Web conventions», «Phase 4 (portal) — step 0 / Web». C: a PURE move into
+  `packages/client` (git mv, the codemod, the two session ports with `useExisting`, no behaviour change; the gates: web
+  bundle ±1 KB, typecheck, full vitest, the e2e core + portal-qa + pos + kiosk + chat + notifications suites
+  unchanged, the Arabic lint) — verify the application builder compiles the path-mapped sources (else ng-packagr partial
+  Ivy, recorded); W: «أجهزتي» (web sessions; app devices only while `AppContext.app()`), the user form's devices panel and
+  the kiosk pairing dialog (lean-qr, the code shown once with `formatPairingCode`), the console «التطبيقات» (`apps`,
+  `app_release`), `/app` and `/app/pair`, the center settings «تطبيق المحمول» (the printable poster QR to
+  `https://<primaryHost>/app`) — everything hidden while `app()` is null; the menu snapshot unchanged. Gates: e2e green,
+  axe 0 serious (AR / EN, 390 / 1440).
+- **mobile (M1 → M2 → M3 → M4)** — read §4 (all), §2.1 (the app side), §2.8 (deep links), §6.1, §6.5, §7, §9 gates 3–4;
+  «Phase 8 — S0» (every finding; the spike's sources on branch `p8-spike` 9dcb15e are the reference for the Ionic 9 /
+  Capacitor 8 setup, CSP, signal forms, `inlineCritical: false`, the device-check script). M1: the project (Angular
+  22.2.1 zoneless, Ionic 9.0.7, Capacitor 8.5.3; verify `cap sync` with the hoisted workspace node_modules first and
+  record it), the CSP, the theme (tokens from `packages/client/styles`), i18n (Transloco + the `app` scope, native
+  strings for every push loc-key in both languages), slots and the picker, sessions over the ports, the interceptors,
+  secure storage, the biometric lock, the update gate, `parseAppLink` with its fuzz corpus, push registration and taps,
+  the encrypted cache, capture-guard (the Android app-switcher cover = `setRecentsHidden`; privacy-screen iOS only),
+  the `learn` tab seam; M2–M4: the screens of §4.13–4.15. Gates: vitest (slots, links fuzz, update gate, interceptors,
+  refresh-retry, cache crypto), the browser e2e (Chromium + WebKit, 390 × 844 and a tablet), axe 0 serious, the Android
+  device / emulator checks.
+- **release (D → R)** — read §5 (all), §6 (all), §7 (certificates and keys, supply chain, desktop), §9 gates 5 and 7, §10;
+  «Phase 8 — S0» (the iOS workflow draft on `p8-spike`). D: 0.2.0 (`/admin` and the console host, the recent store
+  migration, `freezePrototype` by QA, `backgroundThrottling`, payment mode, `desktop-version.mjs`), the updater (Rust
+  only; the `latest.json` 204), signing hooks (secrets in the `release` environment), the Linux job,
+  `PROTECTED_PATH_PREFIXES = ['/portal/learn/play/']` and «دخول الطلاب» (Phase 9 D24); R: the Android / iOS workflows
+  (CocoaPods unless the CI matrix proves SPM), fastlane, `android.sh` (the machine's JDK 21), the bundle-secrets spec,
+  the showcase app projects, the store texts (MSA, no testimonials, no counts, every claim true), `docs/MOBILE.md`.
+
+### For the owner (before Phase 8 can be released)
+From the plan's §10 and §11, with step 0's findings. Nothing here blocks the build; each blocks a release step (R1 needs
+none of them).
+1. **App identity** — confirm the permanent app id **`live.tadreb.ecms.app`** (Android package and iOS bundle id), the
+   name «ECMS Pro» on both stores (check it is free), and approve the icon, adaptive icon and splash (from the brand
+   mark). **(Before R3.)**
+2. **Firebase** — a NEW project «ecms-pro» (not the tadreb.live one), analytics off; add the Android app
+   (`live.tadreb.ecms.app`) and the iOS app; upload the **APNs auth key (.p8)**; create a service account with only
+   *Firebase Cloud Messaging API Admin* and hand its JSON over for `cli push-credentials set` (stdin; never in a file in
+   the repo); `google-services.json` / `GoogleService-Info.plist` go to CI secrets (API key restricted to the package and
+   bundle). **(Before R3; the FCM token checks of S0 wait for it.)**
+3. **Apple Developer Program** — ORGANIZATION enrollment (a D-U-N-S number, US$99 / year): iOS, TestFlight, the
+   macOS Developer ID and notarization; the **Team ID** (the AASA file), an **App Store Connect API key** (App Manager)
+   for CI, Push and Associated Domains on the identifier. **(Before R4; R3's well-known files need the Team ID.)**
+4. **Google Play Console** — ORGANIZATION account (D-U-N-S, US$25 once: no 12-tester / 14-day closed test), a public
+   contact email for the listing, Play App Signing (its SHA-256 for `assetlinks.json`), the **upload key** (`upload.jks`
+   kept offline + a GitHub secret), a service account for CI uploads to the internal track. **(Before R3.)**
+5. **Signing for the desktop** — Windows: check Azure Trusted Signing eligibility for the company (≈ US$10 / month), else
+   an OV certificate with cloud signing (SSL.com eSigner or Certum, ≈ US$150–400 / year); macOS: the Developer ID
+   Application certificate (item 3). The **updater private key** (`tauri signer generate`, with a password): two offline
+   copies (the owner's password manager + an encrypted USB key) — losing it ends auto-update for every installed copy.
+   **(Before R2.)**
+6. **GitHub** — a spending limit for macOS minutes (10× rate, ≈ US$0.06–0.08 / min) and the `release` environment with
+   required reviewers holding the signing / updater / store secrets; **push the throw-away branch `p8-spike` and run
+   `.github/workflows/mobile-spike-ios.yml`** once (the iOS simulator build, SPM vs CocoaPods: S0's open check).
+7. **Devices for QA** (§9 gate 4) — an Android phone of the owner's (the FCM token, a live camera scan of printed QR and
+   Code128 cards, Keystore backup / restore), an iPhone and an iPad for TestFlight (VoiceOver in Arabic, the kiosk with
+   Guided Access), a low-end Android at the minSdk (24).
+8. **Privacy and legal** (the lawyer) — the app section of the privacy policy; the DPIA changes (Google FCM and Apple APNs
+   as sub-processors: they receive the device token, the kind and internal ids — never a name, a phone or an amount);
+   whether the portal notice needs a new version; the self-erase wording «حذف حسابي في البوابة»; the store audience
+   (**13+** recommended; under-13s bring the Families policy); the phone directory (only if wanted). **(Before R5; the
+   portal push for guardians starts only after.)**
+9. **App Review access** — approve a fictitious review center with ONE portal test number and a fixed code
+   (`APP_REVIEW_TENANT` / `_PHONE` / `_CODE` in api.env: that center only, logged, rate-limited, alerted) and a staff
+   account on it. **(Before the first store submission.)**
+10. **Store texts and screenshots** — approve the AR / EN listings (MSA, no testimonials, no counts, every claim true) and
+    the screenshot sets from the showcase pipeline («مركز النور التعليمي»).
+11. **The open questions of plan §11** (the defaults step 0 assumed, all reversible before R3): a new Firebase project
+    (yes); the phone directory (OFF; P8-A5 not built unless wanted); students in the app at launch (yes, 13+); session caps
+    180 / 365 days; the biometric lock suggested, not forced; staff push kinds = STAFF_PUSH_KINDS (no `payment.collected`;
+    no staff quiet hours); the kiosk exit = a local PIN; thermal printing and an offline attendance queue left for 8b;
+    custom-domain centers use their subdomain in the app (links move only for listed centers); macOS 13+; `.deb` updates
+    from the download page unless the updater supports them; the web portal does not show the new notifications list
+    yet; versions supported: the last 2 minor versions or 90 days; no center-level switch (the platform list is enough).
+12. **Availability** for R3 (push credentials over stdin, the first device install) and the Play / App Store submissions.
+
+## Phase 8 — S0 (the spike; throw-away branch `p8-spike` 9dcb15e, worktree `~/ecms-wt/s-p8-spike`)
+The plan's §4.1 spike, run on this machine (Linux, no Xcode). The spike app `spike/mobile` (its own package.json and
+lockfile, outside the root workspaces): Angular 22.2.1 + `@ionic/angular` 9.0.7 + Capacitor 8.5.3 + the §4.4 plugins —
+two tabs (`ion-tabs`, `ion-router-outlet`), a modal, an alert, a toast, Angular signal forms (`form()` + `[formField]`,
+public API in 22.0) on `ion-input`, `ion-refresher`, `ion-infinite-scroll`, 1,000 rows, an RTL toggle; all state in
+signals; `ionViewWillEnter` hooks. Built zoneless (`provideZonelessChangeDetection()`, no zone.js) AND with zone.js
+0.15.1, under §4.3's CSP. Scripts: `spike/check.mjs` (browser), `spike/check-device.mjs` (the Android WebView over its
+DevTools socket), `spike/serve.mjs`; the iOS workflow draft `.github/workflows/mobile-spike-ios.yml` (manual; macos-15;
+matrix SPM / CocoaPods; simulator build, launch, screenshot, logs as artifacts). The spike's appId is
+`live.tadreb.ecms.spike` on purpose (a throw-away build never uses the permanent id).
+
+**Decision: Ionic 9 + zoneless** (§4.1 rule 1): every check runnable here passes zoneless; zone.js is not needed.
+
+| Check | Result |
+|---|---|
+| Production builds | zoneless initial **846.28 kB raw / 182.90 kB transfer**, 0 warnings; the zone.js variant 887.70 / 195.26 (polyfills 34.59 kB); pages lazy |
+| Browser, 390×844: Chromium + WebKit, both builds | **21 / 21 in each of the 4 runs**: Zone absent / present; `ionViewWillEnter` (first, back, tab switch); a bare `setInterval` → signal → view; 1,000 rows; infinite scroll (+100 in ~300 ms); push / back; RTL; pull to refresh; the signal form's value + validity through Ionic's CVA; the modal's didDismiss; the alert's awaited role; the toast; a Network listener → signal (offline / online); **0 console errors, 0 CSP violations, 0 HTTP ≥ 400** |
+| Android build | `cap add android` → minSdk **24**, compile / target **36**, AGP 8.13.0, Gradle 8.14.3; `assembleDebug` with JDK 21 → **32.4 MB debug APK** (first build ~11 min with downloads, incremental 82 s); google-services applies only when `google-services.json` exists, so the build passes without it |
+| Android 17 / API 37 emulator (Pixel_10_Pro_XL, 16 KB pages, WebView 145; run `-read-only -no-snapshot`) | zoneless (`Zone` absent, Ionic `md`, origin `https://localhost`); the device check **13 / 14** — navigation, overlays, the signal form, RTL, infinite scroll, `ionViewWillEnter`; the 14th is the debug bridge's console logging (finding 6). The `resume` listener → signal → view (screenshot `resume=1`); hardware Back pops the Ionic stack |
+| Edge-to-edge safe areas | Capacitor 8 `SystemBars.insetsHandling: 'css'` + `viewport-fit=cover` → `--safe-area-inset-top` 53 px / bottom 24 px → Ionic's toolbar padding 53 px, the tab bar 24 px; screenshot correct |
+| Plugins on the emulator | secure storage set / get / remove with `KeychainAccess.afterFirstUnlockThisDeviceOnly` ✓; ML Kit `isSupported` ✓ and **decoded a QR (a receipt URL) and a Code128 made by the web's own `code128.ts`** (`readBarcodesFromImage`) ✓; keep-awake ✓; privacy-screen enable / disable ✓ (but finding 3); device info ✓; FCM loads, `getToken` rejects cleanly without a Firebase config (no crash) |
+| 16 KB page size | every 64-bit `.so` (ML Kit barhopper, CameraX, datastore) 0x4000-aligned; `zipalign -c -P 16` OK (the 32-bit barhopper 4 KB: not covered by the rule) |
+| iOS | `cap add ios` works on Linux (SPM default; no Xcode here). **Not run: the simulator build — the owner pushes `p8-spike` and starts the draft workflow** |
+
+**Findings (each now a contract item — Deviations 14–19):**
+1. **Ionic 9 imports from `@ionic/angular`** (standalone is the default); `@ionic/angular/standalone` no longer exists;
+   the NgModule build moved to `@ionic/angular/lazy`; per-component entry points exist (`@ionic/angular/ion-button`).
+   Angular 22 defaults to OnPush, so lifecycle hooks write signals.
+2. **`optimization.styles.inlineCritical: false`** is required (as on the web): beasties' inline `onload` script is
+   blocked by `script-src 'self'`, the stylesheet stays `media=print`, overlays and clicks break.
+3. **`@capacitor/privacy-screen` 2.0.1 ALWAYS sets FLAG_SECURE on Android** (`preventScreenshots` is deprecated and
+   ignored; screencap came back black) — it cannot give §7's «app-switcher cover, no FLAG_SECURE»: Android →
+   capture-guard's `setRecentsHidden`; iOS → privacy-screen (or capture-guard's cover).
+4. **`@capacitor-mlkit/barcode-scanning` 8.2.1 is CocoaPods-only on iOS** (podspec, `GoogleMLKit/BarcodeScanning ~>
+   8.0.0`); Capacitor 8's SPM project drops it with a warning. Every other plugin has both a podspec and a
+   `Package.swift`. → the iOS project on **CocoaPods** (`cap add ios --packagemanager CocoaPods`; the Podfile is
+   generated with all 21 pods) unless the CI matrix proves otherwise; `@capacitor/barcode-scanner` 3.1.3 (SPM) is a
+   one-shot native UI, not the kiosk's continuous scan.
+5. **Ionic lifecycle hooks fire only on the outlet that navigates:** detail routes live inside their tab's stack
+   (`tabs/<tab>/:id`); a root-level detail gives the tab page no `ionViewWillEnter` on back.
+6. **Debug builds log handled plugin rejections as console errors** (Capacitor's debug bridge): Ionic core probes the
+   iOS-only `Keyboard.getResizeMode` on Android; FCM rejects without a Firebase config; Capacitor's first safe-area CSS
+   injection runs before the document exists. M1's device «0 console errors» gate allow-lists exactly these.
+7. **Capacitor's template sets `android:allowBackup="true"`** → M1 sets `false` + `dataExtractionRules` (§4.3).
+8. **This machine has JDK 21** (`/usr/lib/jvm/java-21-openjdk-amd64`, 21.0.12.1; the PATH's `java` is 17, `JAVA_HOME`
+   11), usable KVM (an ACL on `/dev/kvm`) and two API 37 AVDs (Medium_Phone, Pixel_10_Pro_XL; 16 KB, x86_64). The
+   Android SDK: platforms 29, 31, 34, 36, 37.0; build-tools 35.0.0, 36.0.0, 37.0.0; NDK 30.0.14904198; emulator
+   37.1.11.0; cmdline-tools latest; system images API 30–37 (35 includes a tablet image). `ANDROID_SDK_ROOT` is set,
+   `ANDROID_HOME` is not. No Xcode or CocoaPods: iOS builds run on a GitHub macOS runner.
+
+**Still needs CI or the owner's devices** (each is a later gate, none blocks the build): the iOS simulator builds (SPM
+vs CocoaPods) and launch; an FCM token on Android and iOS (the owner's Firebase project: `google-services.json`,
+`GoogleService-Info.plist`, the APNs key) and the foreground `presentationOptions` suppression; safe areas on a notched
+iPhone; Keychain `afterFirstUnlockThisDeviceOnly` and a backup / restore carrying no session, on real phones; a live
+continuous camera scan of printed QR and Code128 cards (Android + iPhone); a low-end Android at minSdk 24 and an
+Android 13 / 14 mid-range; biometric, local notifications and keep-awake on iOS; **`cap sync` with the monorepo's
+hoisted node_modules** (the spike had its own; M1 verifies it first).
+
+## Phase 8 — C (`packages/client`, `@ecms/client`; branch `p8-web` 6453b8c + 6d1b22e)
+A pure move (plan §3) by **`scripts/codemod-client-imports.mjs`** (kept: a later move adds a `MOVES` row): `git mv`, then
+only module specifiers change. Specs move with their module unless they also test web files.
+- **Layout** — `packages/client/src/<area>/<file>.ts`, imported as **`@ecms/client/<area>/<file>`** (no barrel):
+  `pos/` scan-router, beep, wake-lock, kiosk.state, pos-api, pos.state + **terminal-settings, unconfirmed-payment**
+  (pos.state imports them); `payments/` collect-submission, fifo, payment-mismatch; `attendance/` attendance-api,
+  attendance-sheet.state, session-phase; `portal/` portal-api, -errors, -data, -config, -link + **portal-link-early**
+  (portal-link re-exports it; the web's startup imports it), portal-format, portal-home.store; `chat/` chat-api,
+  chat.model; `notifications/` sse, notification-text, nav-badges; `i18n/` i18n.service, ltr-number, transloco-loader;
+  `format/time12`; `http/access-402`. Specs left in the web (they test web files too): portal-format, portal-home.store,
+  chat.model, time12. `packages/client/styles/_tokens.base.scss` (mixins `raw()`, `status()`, `status-dark()`; Sass
+  variables for the brand and the surfaces) — the web's `styles/_tokens.scss` `@forward`s it (its CSS byte-identical).
+- **Compiling** — the web maps `@ecms/client/*` → `../../packages/client/src/*` (`apps/web/tsconfig.json` `paths`) and adds
+  the sources to `tsconfig.app.json` / `tsconfig.spec.json` `include`: the application builder compiles path-mapped
+  sources outside the project root (no ng-packagr). `packages/client/tsconfig.json` type-checks the package alone; the
+  root vitest runs `packages/client/src/**/*.spec.ts`; `boundary.spec.ts` keeps it to `@ecms/shared`, `@angular/core`,
+  `@angular/common/http`, `@angular/cdk/bidi`, `@jsverse/transloco`, `rxjs` (specs: + vitest, `@angular/compiler`, `node:*`)
+  and its portal modules to `portal/`, `i18n/`, `format/`.
+- **Ports** (abstract classes): `auth/staff-session.port.ts` **`StaffSessionPort`** {user, accessToken, can(), refreshOnce(),
+  expire()} — web: `{provide: StaffSessionPort, useExisting: AuthService}` in app.config.ts (AuthService implements it);
+  `portal/portal-session.port.ts` **`PortalSessionPort`** {state, me, epoch, accessToken(), refresh(), end()} with
+  `PortalSessionState`, `PortalEndReason`, `NoPortalSession`, `X_ECMS`, `endReason()` (moved out of the web's
+  portal-session.ts) — PortalApi and PortalData inject it; the web's cookie `PortalSession` implements it;
+  `pos/wake-lock.port.ts` **`WakeLockPort`** (web: ScreenWakeLock) and `pos/feedback.port.ts` **`FeedbackPort`** (web:
+  Beeper) — the web's pages construct them directly, the app provides its own.
+- **Deviation (accepted by the lead):** the web binds `PortalSessionPort` on the portal's lazy route, not in app.config —
+  `features/portal/portal.routes.ts` `providers: [{provide: PortalSessionPort, useExisting: PortalSession}, PortalApi,
+  PortalData]` (the two services stay `providedIn: 'root'`, so the app binds the port at its root and needs nothing
+  else): app.config importing PortalSession would break portal-boundary.spec and put the portal into the initial bundle.
+  `portal-harness.testing.ts` binds it too.
+- **Hunks outside C's files:** `features/portal/portal.routes.ts` (the providers), `features/portal/portal-session.ts`
+  (implements the port; its moved declarations), `features/portal/portal-harness.testing.ts` (one provider),
+  `core/auth/auth.service.ts` (`implements StaffSessionPort`), `scripts/test/no-odoo-strings.spec.ts` (+
+  `packages/client/src`, authorized by the lead); import lines only in `learn/learn-api.ts`, `portal-session.spec.ts`,
+  `portal-preload.spec.ts` (+ the early module's path it reads).
+- **Gates (2026-10-21):** ngc (web app) 0 errors; tsconfig.spec the known 17 (4 now under packages/client); web + client
+  vitest 161 files, 1,718 passed, 5 skipped; arabic-lint, no-odoo, shared 602 passed; production build initial
+  **999.95 kB** raw / 245.32 kB transfer (p8-0: 999.68 / 244.69 — esbuild splits one initial chunk in two since the
+  portal route imports its services), styles CSS byte-identical; `LRN_BUNDLE_STATS` learning-bundle 9 / 9; e2e (ng serve,
+  the stack's API, `E2E_CONSOLE_HOST=off`): full, pos, kiosk, receipt, marks 5 / 5, chat, notifications, portal 17
+  passed / 1 skipped.
+
+## Phase 8 — W (the web's «ECMS Pro» screens; branch `p8-web`, on C + P8-A1 `acbe15b` + p8-0 `4a55ca8`)
+Everything app-specific is hidden while `AppContext.app()` is null (the boot, the menus — `menu-phase8-off.snap.txt` —
+unchanged): app rows, kiosk pairing, the «تطبيق المحمول» tab, `/app`'s store buttons. While OFF the devices panels list
+the browser sessions only (plan §9 R1; the lead's ruling 2026-10-22) and no center page asks for an app route.
+- **«أجهزتي»** (`features/settings/devices/my-devices.ts`, in `my-settings.page.html`, center hosts): GET / DELETE
+  DEVICE_PATHS.mine / mineOne / mineOthers (asked first). Every role that opens /settings/me (teacher included); a
+  kiosk-only account never reaches it (kioskLockGuard). `my-settings.page.ts` imports LabelFor (axe «label»).
+- **A user's «الأجهزة»** (`devices/user-devices.dialog.ts`, lazy): Settings → المستخدمون → the row's actions «الأجهزة»
+  (`APP_WEB_TID.devices.userOpen(id)`) — DEVICE_PATHS.user / userOne / user (DELETE: every device, asked first; a kiosk
+  tablet asked first). **«ربط جهاز»** (`devices/kiosk-pairing.dialog.ts`) only while the app is available AND the account
+  is kiosk-only (its roles' permissions, `isKioskOnly`): POST kioskPairing → the lean-qr QR of `url` and the code
+  (`formatPairingCode`) with the minutes left, shown once; the user's devices read every 3 s until a new kiosk device
+  appears («تم ربط الجهاز»); «إلغاء» / closing it DELETEs the code; a 409 `pairing_not_kiosk` shows its message.
+- **The console's «التطبيقات»** (`features/admin/settings/apps.section.ts`, key `apps` in `platform-settings.page.ts`):
+  `apps` (all / the list — taking centers off asked first —, push, directory — asked first) and `app_release` (per
+  platform latest / min / soft / storeUrl, notes; every field checked as AppReleaseSettingsSchema: `apps-settings.ts`).
+- **Settings → «تطبيق المحمول»** (`settings/center/mobile-app.section.ts`, extra section `app`, settings:center, visible
+  while `app()`): the poster QR to `https://<primaryHost>/app`, the address, «طباعة الملصق» (`features/app-landing/
+  app-poster.ts`: one A4 page appended for the print only), pairing hint, push.
+- **`/app`, `/app/pair`** (`features/app-landing/**`, `app.routes.ts` `app`, center hosts, public; `...APP_SPA_PATHS` in
+  CENTER_SPA_ROOT_PATHS): `/app` — app ON: the store buttons from `GET MOBILE_PATHS.publicApp.version` (`storeUrl`, store
+  hosts only; A4) else «قريبًا على Google Play وApp Store», «فتح المركز في التطبيق» (`mobileSchemeUrl`), how to add the
+  center; app OFF: «قريبًا», no request. `/app/pair`: the instruction, `#c=` out of the address bar, noindex / no Referer.
+- **i18n:** `settings.devices.*`, `settings.center.{sections,hints}.app`, `settings.center.app.*`;
+  `platform.settings.{sections,hints}.apps`, `platform.settings.apps.*`; the new scope **`app-landing`** (`appLanding.*`;
+  not `app`: the mobile app's own scope is `app`). New glossary terms: «أجهزتي»، «ربط جهاز حضور ذاتي» / «ربط جهاز»،
+  «تطبيق المحمول»، «ملصق التطبيق»، «التطبيقات» (console)، «اقتراح التحديث تحت»، «فتح المركز في التطبيق».
+- **Hunks outside W's files:** `features/settings/center/users.section.ts` (the «الأجهزة» menu item and its lazy open);
+  `packages/shared/test/mobile.spec.ts` (`/app` is now in CENTER_SPA_ROOT_PATHS; the App Links files still A4's).
+- **e2e** `devices.spec.ts`, `kiosk-pairing.spec.ts`, `admin-apps.spec.ts` (+ `helpers/app-web.ts`): part A against a
+  stand-in of the device routes, part B against A1 (live); `/app`'s store call answered by a stand-in until A4 is merged.
+
+## Phase 8 — integration (`p8-int`, P8-Q; from p8-0 4a55ca8; worktree `~/ecms-wt/s-p8-int`)
+**Scope (the owner, 2026-10-22: «do mobile apps later, finish now all web phases»):** the integration of the four finished
+groups — web (C + W), api-auth (A1 + A2), release (D + R) and api-edge (A4 + A3) — plus int, is the FINAL p8-int.
+There is no stage 2: `p8-mobile` (M1–M4) is NOT merged; `apps/mobile` stays the step-0 manifests;
+`packages/shared/src/mobile-testids.ts` and the root `vitest.config.ts` stay as p8-0 / C left them (the mobile branch's
+additions come later). D's desktop 0.2.0 code is merged but unpublished (`DESKTOP_DOWNLOADS_ENABLED` false, no
+`latest.json`, no updater key). Everything ships OFF.
+
+**The merges (`--no-ff`, never a rebase), in the planned order:** p8-0 → **p8-web 2dd490f** (C + W; it carried A1
+acbe15b) = aa93a33 → **p8-api 61500aa** (A1 + A2) = 18c7f29 → **p8-rel 03b45f1** (D + R) = 49b9462 → **p8-edge 70849d9**
+(A4 + A3; it carried p8-api) = c25aa2e → **int 1e205fe** (production 1cf3926 + docs) = f98ceed. Conflicts: only in the
+edge merge — `packages/shared/test/mobile.spec.ts` (A4's «App Links files in PLATFORM_SITE_PATHS / CENTER_NEVER_SITE_PATHS»
+test and W's «`/app` in CENTER_SPA_ROOT_PATHS», both kept as two tests) and `scripts/test/caddy.spec.ts` (D's
+`latest.json` and A4's well-known route, both compared apart from Release 0). `npm ci` after the merges (the lockfile is
+step 0's; no group changed it — p8-web added `packages/client`'s `typecheck` script, p8-rel the desktop's version).
+An earlier, interrupted attempt of this branch (merged in another order from older tips, no commit of its own) is kept as
+the local branch **`p8-int-prev`** (3ba9d24) for reference only.
+
+### The items given to the lead (each recorded here)
+1. **Route snapshots and zero-change.** `route-inventory.snap.txt` / `route-surfaces.snap.txt` regenerated with `-u`
+   after each merge: the merges produced them already (git's merge of the groups' `-u` files = the regenerated ones;
+   `-u` changed nothing). Zero-change's EXPECTED rows (whatsapp/qa/zero-change.int.spec.ts): A4's
+   `GET /api/public/app/version`, A1's `GET /api/auth/devices` + `/api/users/:id/devices`, A3's
+   `GET /api/portal/notifications` + `/api/portal/push/prefs` — once each; A2 added no GET (its routes are POSTs, its
+   sessions-list field `app?` is absent for web families); the two «التعلّم» rows from int kept; the run passes (3 / 3).
+2. **The portal switched off** (`portal/data/portal-admin.service.ts` endEverySession): `revokePortalDevices(tx,
+   undefined, now, 'portal_off')` in the same transaction as the sessions — every app device ends at once, its push
+   token cleared (the guard refused the family before, but the rows stayed live with their tokens). Spec:
+   `test/portal/mobile-auth.int` «the center switches its portal off…» (fails without it). d15d64f.
+3. **`e2e/helpers/stack.sh`:** the API gets `${E2E_FCM_URL:+FCM_API_BASE=$E2E_FCM_URL}`; ecms-site starts with
+   `-u FCM_API_BASE -u GOOGLE_TOKEN_URL` (its production env refuses an http URL). 39f5359.
+4. **`loginAs` race** (`e2e/helpers/auth.ts`): the login response's body is read right after it arrives, before the app
+   leaves `/login` (after the navigation Chromium may drop the buffer: «No resource with given identifier found» — the
+   receipt / kiosk / marks flake). 285b862.
+5. **Seed counts:** release's 3de07f0 (seed-content.spec: **22 help articles, 33 posts**) holds after int: int's
+   «التعلّم» article is `21-learning.md`, R's kiosk article `22-kiosk-tablet.md` (22 help + 11 blog = 33 posts);
+   cms-seed 100 % green.
+6. **Showcase stack:** `scripts/showcase/stack.sh` writes `MOBILE_DEV_ORIGINS=http://localhost:4492`
+   (`SHOWCASE_APP_PORT`) into the API's env and leaves it out of ecms-site's copy (production refuses it); docs/MOBILE.md
+   says so. 27315f7.
+7. **Cross-group deviations (reviewed, accepted):**
+   - the web binds `PortalSessionPort` on the portal's lazy route (C): keeps the portal out of the initial bundle and
+     portal-boundary.spec green; the app (later) binds it at its root;
+   - A3's session push hook lives in `modules/groups/session-hooks.ts` (where a session edit is processed — the plan said
+     `groups/sessions.ts`): one line after the staff `notify()`, inside the transaction, in a SAVEPOINT that never throws
+     into the business write; a no-op without PushModule or while `apps.push` is off;
+   - `whatsapp/chat/chat-live.ts` is untouched: PushModule registers its own `onWaCoreEvent` listener
+     (push-producers.ts `chatInbound`), the inbox's own rule (canReadChat) for the recipients;
+   - `portal/qa/closed.int`: the app's @MobileApi portal routes answer 404 `mobile_disabled` (the app's gate runs before
+     the portal's) instead of `portal_disabled` — still 404, no-store, noindex; the OFF invariant;
+   - the notice exemption of `POST /api/portal/me/erase` (@PortalApi({notice: false})): a data subject can always
+     delete their account (Apple 5.1.1(v)); the route inventory pins it as the only notice-exempt app route. P8-Q adds:
+     404 `mobile_disabled` while the center is not listed, and the number's limits kept (security review below).
+8. **Leftover local DBs** of api-edge's killed vitest: `ecms_platform_t_mvje6adm3280`, `ecms_t_m1wmvje6b6p9532a`,
+   `ecms_platform_q4_mvje5skk9425`, `ecms_t_q4mvje5skk9425a` / `b`, `ecms_platform_a5_mvjdywhi9029` — no connection in
+   `pg_stat_activity`: dropped.
+
+### The security review (plan §7; three independent read-only reviewers + the lead; each real finding fixed with a spec that fails without it)
+| # | Finding | Severity | Fix (commit) | Spec |
+|---|---|---|---|---|
+| S1 | The web's cookie refresh / logout found ANY family's row: an app refresh token sent as the browser's cookie (X-ECMS, no Origin — curl) rotated into a web session, past the device binding, the absolute cap and the `apps.mobile` switch (and minted a parallel live chain inside the web's 10 s grace) — staff and portal | **high** | `TenantSessionStore.find` reads only its own `client`; the browser's `PortalSessionStore` (`families: 'web'`: refresh, logout, the sign-ins' revoke of the prior cookie) never finds a family bound to a `portal_devices` row (24c5c54) | mobile/q-review.int (2) |
+| S2 | The self-erase deleted the number's `portal_auth_attempts` and `otp_challenges`, which every OTP limit counts (per number, per address, per device, the center's budget): sign in → erase → again = codes without limit (SMS / WhatsApp cost), on any center, the app OFF included | medium | a self-erase keeps them (HMACs only, purged by retention; the staff's erase unchanged); the route answers 404 `mobile_disabled` while the center is not listed (24c5c54) | mobile/q-review.int (2), portal/mobile-auth.int (updated) |
+| S3 | Push went to a device while its row was live and before its absolute cap, even after its family's sliding expiry — a phone unused 60 days kept receiving up to 120 days more, and «الأجهزة» (live families only) could not end it | medium | queueing and the send re-check need a live refresh row of the device's family (`STAFF_FAMILY_LIVE` / `PORTAL_FAMILY_LIVE`, the guards' rule) (065d4e2) | push/staff-push.int (+1), push/portal-push.int (+1, the drop table +1) |
+| S4 | The portal's push and «الإشعارات» ignored the center's portal settings: `payment.recorded` went out with `showMoney` off (the default); a hidden attendance / results / schedule section was told too | medium | `@ecms/shared` `PORTAL_PUSH_KIND_SECTION` + `portalPushKindShown` / `portalPushKindsShown` — no row and no push; dropped `section_off` at send; not listed, counted or marked (065d4e2) | push/portal-push.int (+1, the list, the drop table), shared mobile (+1) |
+| S5 | A paired kiosk tablet kept working when its account stopped being kiosk-only (a role widened) — the tablet in the lobby got the new permissions for up to 365 days | low | JwtAuthGuard refuses it (401 `token_revoked`); its refresh ends it (`token_version`) (24c5c54) | mobile/q-review.int |
+| S6 | A kiosk token could list and sign out its sibling tablets (`GET` / `DELETE /api/auth/devices`) | low | 403 `forbidden` for a kiosk device or a kiosk-only account on «أجهزتي»'s three routes; the staff use the user's «الأجهزة» (24c5c54) | mobile/q-review.int |
+| S7 | A learning code + PIN reset or «إيقاف» ended the code identity's sessions but not its app devices (push token kept) — a §2.4 matrix row | low | `revokePortalDevices(…, 'identity')` in `learning/credentials` endSessions (24c5c54) | learning/credential-devices.int |
+| S8 | The app's find-center passed the raw address to the OTP service: IPv6 counted per address, not per /64 (the 40 / h ceiling rotated away inside one /64; the budget exhausted in ~30 min) | low | `limitAddress(req.ip)` as the portal's since p9-fix O2 (24c5c54) | mobile/app-public.int (+1) |
+| S9 | The push worker and sweep logged a DrizzleQueryError's message, which quotes the parameters (an FCM token, a phone) | low | `loggableError(e).msg` (065d4e2) | — (the filter's own spec) |
+| S10 | `push.tokenMax` 4096: a long random token answered 500 (the unique push_token btree entry, ≤ 2,704 bytes) | low | `MOBILE_LIMITS.push.tokenMax` 2048 (real tokens ~150–200) (065d4e2) | push/staff-push.int (fails with 4096) |
+| S11 | `pushPrivacyViolations` ran in specs only; the message copied `r` / `id` / `sid` from the row unchecked | low (hardening) | `pushRowPayloadOk` at send: integer ids, a PUSH_ROUTES key of the row's target, `chat:<id>`, no other key — else dropped `payload` (065d4e2) | push/payload-privacy (+1) |
+| S12 | A pass crossing 22:00 sent portal rows in the quiet hours (read once per pass); a production service account could name any https `token_uri` | low (hardening) | quiet hours per batch; production accepts only `https://oauth2.googleapis.com/token` (065d4e2) | push/fcm-client (+1) |
+
+**Checked and sound** (the reviewers' coverage): audiences — a center host's JwtAuthGuard takes only `t:<id>` /
+`m:t:<id>`, PortalTokens only `p:<id>` / `m:p:<id>`, every `m:*` token needs `fam` + a UUID `dev`; one query checks the
+device (family, user, public id, not revoked, before its cap), its live family, the listing and token_version; the SSE
+stream binds the app's own family; refresh binds the body `deviceId` (mismatch ends family + device), the cap before
+rotation, reuse after the 120 s single-live grace ends family + device; one device per family, `replaced`, the LRU cap
+under the user-row lock; pairing codes 80 bits (Crockford without I / L / O / U, so normalisation loses nothing),
+domain-separated sha256, 10 min, single use under FOR UPDATE, re-checked kiosk-only at redemption, never logged; CORS —
+never credentials, only the exact allowlisted origins, `/api/*` only, never the console host, fail-closed, the same
+normalised host as tenancy, `trust proxy` loopback (Caddy overwrites X-Forwarded-*), the cookie endpoints 403 for app
+origins; the find-center answer and work identical for every phone, the challenge bound to phone + purpose, 5 tries
+under FOR UPDATE, ≤ 6 challenges / number / day; the throttler's per-device counters each with an address ceiling,
+/64-grouped; the well-known files (fixed rewrite targets, `invoke` before every handle, JSON, 1 h, never a redirect, off
+while `ECMS_APP_LINKS_DIR` is unset); the self-erase bearer-only (no CSRF), `{confirm: true}`, the caller's identity only,
+serialized with sign-ins; the FCM message (loc-keys + ids, `visibility: PRIVATE`, no loc-args / image / analytics
+label), staff / chat / portal recipients and their send-time re-checks, tenant isolation, registration by app tokens
+only, tokens never answered, cleared on every revocation; the credentials sealed, stdin-only, never printed; the
+version endpoint (store hosts only, any failure `ok`); the logo's CORP.
+
+**Open (low; risk accepted for R1, the app OFF):**
+- **O1 — staff refreshes are not serialized with revocations** (the portal's Q7 lock has no staff twin): a web refresh
+  in flight while «أجهزتي» ends that web session (P8-A1's `DELETE /api/auth/devices/web:<id>`, `?others=1`, the admin's
+  «الأجهزة») can leave its successor live — a narrow race, as before Phase 8 for the web's own logout. For an app family
+  the device row is the anchor (the guard and the app's refresh refuse an ended device; S1 closes the web path). Fix
+  later: an advisory lock per user around refresh and every revocation.
+- **O2 — the named `ip` throttler counts apart from the web's default**: on a listed center, web + app headers double
+  one address's per-minute share on the web's sign-in routes (account lockout still applies per account). Fix later: a
+  shared key.
+- **O3 — `chat.inbound` is not re-checked against `chat:read` at send** (a role edit within the row's 1 h TTL; the payload
+  is a loc-key and a conversation id).
+- **O4 — unlisting a center is a pause:** its app families and devices stay (refused while unlisted; S1 closed the web
+  path); listing it again revives sessions still inside their windows. Documented, not changed (the plan's «unlisted»
+  revoke reason stays unused).
+- **Contract text corrected:** «5 failures per pairing» counts a RIGHT code whose account is no longer kiosk-only; an
+  unknown code counts against nothing (it is looked up by hash) — brute force is bounded by 80 bits and 10 / min per
+  address.
+
+### Hunks outside the integration's own files
+`portal/data/portal-admin.service.ts` (item 2), `e2e/helpers/{stack.sh,auth.ts}`, `scripts/showcase/stack.sh`,
+`docs/MOBILE.md` (one sentence), and the security fixes: `auth/{session-stores,devices.controller}.ts`,
+`auth/guards/jwt-auth.guard.ts`, `auth/mobile/mobile-auth.service.ts`, `portal/auth/{sessions,portal-auth.service,
+code-sign-in}.ts`, `portal/auth/mobile/portal-self-erase.controller.ts`, `portal/data/{portal-erase,
+portal-notifications.controller}.ts`, `learning/credentials/credentials.service.ts` (Phase 9's file: one hunk in
+`endSessions`), `commerce/signup/app-find-center.ts`, `modules/push/{push-outbox,push-drain,portal-events,push-message,
+fcm-client,push-wake,push-sweep.job}.ts`, `packages/shared/src/mobile.ts` (`PORTAL_PUSH_KIND_SECTION`,
+`portalPushKindShown(s)`, `push.tokenMax` 2048) — and their specs.
+
+### Gates (2026-10-22, on the code HEAD 065d4e2; the commits after it are docs)
+Ports API 3452, web 4452, fake Odoo 3552, fake FCM 3572, ecms-site 3652, door 4652; DBs `ecms_platform_p8int`,
+`ecms_t_p8int_{a4,a3,a1,authz,wa,ops}`, `ecms_platform_p8int_prod` + `ecms_t_p8intprod` (the rehearsal),
+`ecms_platform_p8int_{e2e,bill}` and their centers, the specs' own — all dropped at the end.
+- **Typechecks, 0 errors:** shared (build), `apps/api` with specs, `apps/api/tsconfig.site.json`, the web app
+  (`ngc -p tsconfig.app.json`), the web site, `e2e`, `packages/client` (its sources 0; its 4 spec errors are the known
+  class C moved from the web — `apps/web/tsconfig.spec.json` still 17 in all, as int).
+- **Vitest, full, own DBs** (`--maxWorkers=4`, CADDY_BIN, git safe.directory per process): on 065d4e2 **583 files: 580
+  passed, 2 skipped, 1 failed — `portal/qa/enumeration.int` (the 60 + 60 timing sample's p90 82 ms apart under load:
+  the rehearsal's production API and migrations ran beside it), 6 / 6 alone**; tests **5,981 passed, 26 skipped, 1 failed
+  (that one)**. The run before the security fixes (27315f7): 579 passed, 2 skipped, 0 failed; 5,968 / 26 / 0. Groups
+  alone on the HEAD: the OFF set (`mobile/gate.int` 7, `mobile/off-cors.int` 3 — the real API process —, the menu's
+  «Phase 8 … ships OFF», zero-change 3) 4 files, 60 passed (+2 skipped: the desktop link until R2); the portal (API, web,
+  client) 51 files, 404 passed; «التعلّم» (API + web) 28 files, 234 passed; the external LMS 8 files, 151 passed
+  (+1 skipped: the real-environment smoke); mobile + push 20 files, 167 passed; Caddy 4 files, 107 passed / 1 skipped.
+- **Migrations:** fresh — `migrate --platform` on an empty `ecms_platform_p8int` (17 journal rows, the CMS seed; a rerun a
+  no-op), every tenant migration on the six `ecms_t_p8int_*` (90 tables). **From production's state:** `git archive
+  1cf3926` (production; int 1e205fe = it + docs), its own `npm ci` + build; `migrate --platform` on an empty
+  `ecms_platform_p8int_prod` (16 rows) and its `provision` → `ecms_t_p8intprod` at 0017 (18 rows); production-like data
+  (2 subjects, a teacher, a group, 50 students with guardian / own numbers, 50 enrollments, 50 October installments half
+  paid, 3 staff with 9 web sessions, the portal on with 10 identities, their sessions, 20 attempts, access-log rows; 12
+  OTP challenges of every purpose, 2 platform secrets, the `portal` setting). This branch's `migrate --all`: platform
+  16 → 17 rows, tenant 18 → 19, 0 failed; **every existing table's row count unchanged** (tenant 85 → 90 tables, the five
+  new empty; platform 41 → 42); the 9 sessions `client = 'web'`, the 10 identities `push_prefs = {}`, no `device_hash`.
+  A second `migrate --all`: counts identical; 0018 and 0016 by hand twice more: `pg_dump --schema-only` identical.
+- **Rollback rehearsal:** 1cf3926's API (`dist/main.js` on 3452) on the migrated copy: boot 200 (no `app`, no
+  `primaryHost`), the owner's login, `/api/auth/me`, the student search, PortalAuthConfig and `boot?portal=1` 200, the
+  new routes 404 (as production), its new session row `client = 'web'`; nothing logged at error.
+- **e2e** (the stack on this branch's builds; `ng serve` 4452 for `chromium`, the door 4652 for `front-door`):
+  core **full, pos, kiosk, receipt, marks 5 / 5** (`E2E_CONSOLE_HOST=off`, the loginAs fix in); W's **devices 5 / 5,
+  kiosk-pairing 5 / 5, admin-apps 4 / 4** (part B live against A1, axe included); edge's **mobile-api 7 / 7** (the push
+  test through the real API and the fake FCM: `E2E_FCM_URL`) and **find-center 3 / 3** at the door; the LMS —
+  **learning-staff 4 / 4, portal-learn 7 / 7, site-learn 4 / 4 (door), admin-learning 4 / 4 (chromium and door)** — its
+  first test failed once in each first batch right after the servers started (the limits dialog closed without its
+  PUT), green on every rerun (3 runs); billing on `billing-stack.sh up --cart` — **subscription-cart 1 / 1,
+  admin-orders 1 / 1** — and **owner-password-reset 2 / 2**. (Environment, not code: the door specs need
+  `E2E_ODOO_URL` when the fake Odoo is not on API port + 200.)
+- **axe** on W's screens (in its specs): «أجهزتي» and a user's «الأجهزة», the pairing dialog, the console «التطبيقات»,
+  «تطبيق المحمول», `/app`, `/app/pair` — Arabic and English, 1440 and 390: 0 serious / critical.
+- **Caddy:** the pinned 2.11.7 — `caddy validate` of production's set in every platform state × both center states ×
+  with / without the console block × with `ECMS_APP_LINKS_DIR` (caddy.spec), and the four Caddy specs: 107 passed /
+  1 skipped.
+- **Production build:** initial **1,000.03 kB raw / 245.40 kB transfer**; int 1e205fe built the same way: 999.66 /
+  244.66 (+0.37 / +0.74 kB: C's split of an initial chunk and W's lazy entries; within the ±1 KB budget).
+- **Supply chain:** the lockfile is step 0's (no group changed it; reviewed at p8-0).
+
+### R1 (the server and web parts, all OFF) — docs/OPS.md §2.9
+`bash scripts/deploy.sh` (tenant 0018 / platform 0016, the env unchanged — every Phase 8 key unset) → optionally the
+inert Caddy hunks (`deploy-caddy.sh --dry-run`, then for real) → the probes (no `Access-Control-*` on a Capacitor
+preflight, 404 `mobile_disabled` on the app's sign-ins and find-center, 403 `bad_origin` on the cookie refresh, the
+update gate `ok`, desktop 0.1.0's boot, the web smoke with 0 console errors). **Leave the console's «التطبيقات»
+untouched** (the `apps` row stays absent) and **do not `cms-sync --apply` posts or pages** with this release: the seed
+carries the kiosk-tablet help article and the privacy policy's apps section, which describe an app that is not offered.
+

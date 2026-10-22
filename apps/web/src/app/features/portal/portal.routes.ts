@@ -1,4 +1,8 @@
 import type { Routes } from '@angular/router';
+import { PortalApi } from '@ecms/client/portal/portal-api';
+import { PortalData } from '@ecms/client/portal/portal-data';
+import { PortalSessionPort } from '@ecms/client/portal/portal-session.port';
+import { PortalSession } from './portal-session';
 
 /**
  * OWNER: W6 (Phase 4). «بوابة الطلاب وأولياء الأمور» — mounted at `/portal` by app.routes.ts (center hosts, lazy, above
@@ -18,6 +22,9 @@ import type { Routes } from '@angular/router';
 export const PORTAL_ROUTES: Routes = [
   {
     path: '',
+    // the portal's calls use the web's cookie session (@ecms/client PortalSessionPort, Phase 8 P8-C): bound here, with
+    // the services that inject it, so nothing of the portal joins the app's initial code (app.config stays portal-free)
+    providers: [{ provide: PortalSessionPort, useExisting: PortalSession }, PortalApi, PortalData],
     loadComponent: () => import('./portal-shell').then((m) => m.PortalShell),
     children: [
       { path: '', pathMatch: 'full', loadComponent: () => import('./home/portal-home.page').then((m) => m.PortalHomePage) },

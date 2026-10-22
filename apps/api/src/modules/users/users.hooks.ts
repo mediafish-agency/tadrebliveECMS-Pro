@@ -85,7 +85,7 @@ export class UsersHooks implements OnModuleInit {
       },
       async afterUpdate(row, changed, tx) {
         // a deactivated account keeps no signed-in device (restoring it later must not revive old sessions)
-        if (changed['active'] === false) await revokeSessions(tx, row.id);
+        if (changed['active'] === false) await revokeSessions(tx, row.id, 'deactivated');
         invalidate(row.id);
       },
       async beforeDelete(ids, tx) {

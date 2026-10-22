@@ -1,5 +1,5 @@
 import { inject, type Type } from '@angular/core';
-import { canManagePortal, canManageWhatsApp, WA_SETTINGS_SECTION, type PermUser } from '@ecms/shared';
+import { canManagePortal, canManageWhatsApp, userCan, WA_SETTINGS_SECTION, type PermUser } from '@ecms/shared';
 import { AppContext } from '../../../core/context/app-context';
 
 /**
@@ -41,5 +41,17 @@ export const EXTRA_SETTINGS_SECTIONS: readonly ExtraSettingsSection[] = [
     allowed: (u) => canManageWhatsApp(u),
     visible: () => inject(AppContext).whatsapp() !== null,
     load: () => import('./whatsapp-business.section').then((m) => m.WhatsappBusinessSection),
+  },
+  /**
+   * «تطبيق المحمول» (Phase 8, P8-W's section, settings:center): the «ECMS Pro» app — the center's printable poster (a QR to
+   * `https://<primary host>/app`), pairing a self check-in tablet, push. Only while the platform made the app available
+   * to the center (AppContext.app(); the OFF invariant).
+   */
+  {
+    key: 'app',
+    icon: 'tablet-smartphone',
+    allowed: (u) => userCan(u, 'settings:center'),
+    visible: () => inject(AppContext).app() !== null,
+    load: () => import('./mobile-app.section').then((m) => m.MobileAppSection),
   },
 ];

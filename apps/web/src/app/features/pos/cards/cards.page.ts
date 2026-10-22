@@ -9,7 +9,7 @@ import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { API, POS_LIMITS, TID, type StudentCardsResponse } from '@ecms/shared';
 import { PageTitle } from '../../../core/layout/page-title.service';
 import { I18N_PIPES } from '../../../core/i18n/pipes';
-import { I18nService } from '../../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { EmptyState } from '../../../shared/ui/empty-state';
 import { printWhenReady } from '../../payments/receipt-print';
 import { CARDS_LAYOUTS, cropMarks, isCardsLayout, paginate, parseIds, type CardsLayout } from './card-layout';

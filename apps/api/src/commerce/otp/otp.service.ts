@@ -24,6 +24,10 @@
  * request is a new challenge); its step 1 (ownerResetStep) also takes the center's lock, counts the hourly limits of
  * OWNER_RESET_LIMITS (ownerResetSendDecision: per number on the center, per address, per center — delivered or not) and
  * ends the number's earlier codes on the center (`consumed_at`) before the new challenge is stored, 10 minutes long.
+ *
+ * Phase 8 (P8-A2): `deviceHash` (an «ECMS Pro» app request's X-ECMS-Device sha256) is stored on the challenge
+ * (otp_challenges.device_hash) and counted: a portal code's per-number windows per (number, device), its budget share
+ * per device beside the address's; app_find_center per device an hour (otp-policy.ts). Without it nothing changes.
  */
 import { randomUUID } from 'node:crypto';
 import { Injectable, Logger, Optional } from '@nestjs/common';
@@ -64,6 +68,8 @@ export interface OtpSendInput {
    * it and the platform's per-center budget. `portal_login` must carry `tenantId` (its sends are counted per center).
    */
   budgetCap?: number | null;
+  /** Phase 8 (P8-A2): an «ECMS Pro» app request's device (the sha256 of X-ECMS-Device): the per-device limits; null = the web */
+  deviceHash?: string | null;
 }
 
 /** The ops-alert subject of a purpose's budget: the portal's is per center (`portal_login:t<id>`), so one center never hides another's. */
@@ -122,7 +128,7 @@ async function countOwnerResetSends(tx: PlatformConn, ph: string, ipHashes: stri
  * for the ceiling (`phoneDayAll`). The portal's ip windows count this center only (`ipHour`, `ipToday`).
  * A resend moves its challenge to the resending address (ip_hash): one person changing networks mid-sign-in.
  */
-async function countSends(tx: PlatformConn, purpose: OtpPurpose, ph: string, ih: string | null, tenantId: number | null, now: Date): Promise<OtpSendCounts> {
+async function countSends(tx: PlatformConn, purpose: OtpPurpose, ph: string, ih: string | null, tenantId: number | null, now: Date, dh: string | null = null): Promise<OtpSendCounts> {
   const day = cairoToday(now);
   const portal = purpose === 'portal_login';
   const ipPurposes = sql.join(ipGroupOf(purpose).map((p) => sql`${p}`), sql`, `);
@@ -130,8 +136,8 @@ async function countSends(tx: PlatformConn, purpose: OtpPurpose, ph: string, ih:
   const phoneScope = portal
     ? sql`purpose = 'portal_login' and tenant_id is not distinct from ${tenantId}::int`
     : sql`purpose <> 'portal_login'`;
-  // the portal's per-number windows are per (number, address); signup's per number
-  const sameIp = portal ? sql`and ip_hash is not distinct from ${ih}::text` : sql``;
+  // the portal's per-number windows are per (number, address) — an app request's per (number, DEVICE) (Phase 8); signup's per number
+  const sameIp = portal ? (dh ? sql`and device_hash = ${dh}::text` : sql`and ip_hash is not distinct from ${ih}::text`) : sql``;
   const today = sql`created_at >= (${day}::date)::timestamp at time zone 'Africa/Cairo'`;
   const r = await tx.execute(sql`
     select
@@ -143,13 +149,20 @@ async function countSends(tx: PlatformConn, purpose: OtpPurpose, ph: string, ih:
       coalesce(sum(send_count) filter (where ${portal}::boolean and ${ih}::text is not null and ip_hash = ${ih} and purpose = 'portal_login' ${sameTenant}
         and ${today}), 0)::int as "ipToday",
       coalesce(sum(send_count) filter (where purpose = ${purpose} ${sameTenant} and ${today}), 0)::int as "purposeToday",
-      coalesce(sum(send_count) filter (where purpose = ${purpose} ${sameTenant} and ${today} and route <> 'center'), 0)::int as "purposeTodayCentral"
+      coalesce(sum(send_count) filter (where purpose = ${purpose} ${sameTenant} and ${today} and route <> 'center'), 0)::int as "purposeTodayCentral",
+      coalesce(sum(send_count) filter (where ${portal}::boolean and ${dh}::text is not null and device_hash = ${dh}::text and purpose = 'portal_login' ${sameTenant}
+        and ${today}), 0)::int as "deviceToday",
+      coalesce(sum(send_count) filter (where ${dh}::text is not null and device_hash = ${dh}::text and purpose = ${purpose}
+        and created_at > ${now}::timestamptz - interval '1 hour'), 0)::int as "deviceHour"
     from otp_challenges
     where created_at > ${now}::timestamptz - interval '1 day'`);
-  const row = r.rows[0] as { phone15m: number; phoneDay: number; phoneDayAll: number; ipHour: number; ipToday: number; purposeToday: number; purposeTodayCentral: number };
+  const row = r.rows[0] as {
+    phone15m: number; phoneDay: number; phoneDayAll: number; ipHour: number; ipToday: number; purposeToday: number; purposeTodayCentral: number; deviceToday: number; deviceHour: number;
+  };
   return {
     phone15m: Number(row.phone15m), phoneDay: Number(row.phoneDay), phoneDayAll: Number(row.phoneDayAll), ipHour: Number(row.ipHour),
     ipToday: Number(row.ipToday), purposeToday: Number(row.purposeToday), purposeTodayCentral: Number(row.purposeTodayCentral),
+    ...(dh ? { deviceToday: Number(row.deviceToday), deviceHour: Number(row.deviceHour) } : {}),
   };
 }
 
@@ -268,8 +281,9 @@ export class OtpService {
         if (wait > 0) return { blocked: 'otp_resend_too_soon', retryAfterSec: wait };
         existing = c;
       }
-      const counts = await countSends(tx, i.purpose, ph, ih, i.tenantId ?? null, now);
-      const decision = otpSendDecision(i.purpose, counts, otp, i.budgetCap, route);
+      const dh = i.deviceHash ?? null;
+      const counts = await countSends(tx, i.purpose, ph, ih, i.tenantId ?? null, now, dh);
+      const decision = otpSendDecision(i.purpose, counts, otp, i.budgetCap, route, dh !== null);
       if (!decision.ok) return { blocked: decision.code, used: counts.purposeToday, ...(decision.ipShare ? { ipShare: true as const } : {}) };
       const id = existing?.id ?? i.id ?? randomUUID();
       const values = {
@@ -279,11 +293,12 @@ export class OtpService {
       let sendCount: number;
       if (existing) {
         sendCount = existing.sendCount + 1;
-        await tx.update(otpChallenges).set({ ...values, sendCount, ipHash: ih ?? existing.ipHash }).where(eq(otpChallenges.id, id));
+        await tx.update(otpChallenges).set({ ...values, sendCount, ipHash: ih ?? existing.ipHash, ...(i.deviceHash ? { deviceHash: i.deviceHash } : {}) }).where(eq(otpChallenges.id, id));
       } else {
         sendCount = 1;
         await tx.insert(otpChallenges).values({
           id, purpose: i.purpose, tenantId: i.tenantId ?? null, phoneHash: ph, ipHash: ih, maxAttempts: OTP_LIMITS.maxAttempts, sendCount, createdAt: now, ...values,
+          ...(i.deviceHash ? { deviceHash: i.deviceHash } : {}),
         });
       }
       return { id, sendCount, budgetAlert: decision.budgetAlert, counts, route, fallbackOk: route === 'center' && centralFallbackAllowed(counts, otp) };

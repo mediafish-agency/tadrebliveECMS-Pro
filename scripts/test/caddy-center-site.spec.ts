@@ -41,7 +41,7 @@ import { WindowLimiter } from '../../apps/api/src/site/limiter.js';
 import { createSiteHandler } from '../../apps/api/src/site/server.js';
 import { SiteStore, type SiteSource } from '../../apps/api/src/site/store.js';
 import {
-  CADDY, CADDYFILE, COMMITTED_CENTERS, COMMITTED_PLATFORM, LEARN_CSP_MARKER, LOCAL_CADDYFILE, ROOT, withApiBodyAsBefore, withoutCenterLearnCsp, SNIPPETS, SPA_CSP, SPA_HEADER_MARKERS, adapt, cspOf, expectSpaHeadersAsRelease0, freePort, get, hostRoutes, localCaddyfile, matcherPaths, runCaddy,
+  APP_LINKS_MARKER, CADDY, CADDYFILE, COMMITTED_CENTERS, COMMITTED_PLATFORM, LEARN_CSP_MARKER, LOCAL_CADDYFILE, ROOT, withApiBodyAsBefore, withoutCenterLearnCsp, SNIPPETS, SPA_CSP, SPA_HEADER_MARKERS, adapt, cspOf, expectSpaHeadersAsRelease0, freePort, get, hostRoutes, localCaddyfile, matcherPaths, runCaddy,
   sample, siteBlocks, snippet, spaRoutePaths, waitFor, withCenters, withoutRoutes, type Reply,
 } from './fixtures/caddy-harness.js';
 
@@ -692,7 +692,9 @@ describe.skipIf(!CADDY)('center hosts on a real Caddy: center (the switch off) a
       // Phase 4 (Q4-B2): /portal is a path Release 0 never had (caddy.spec.ts checks them present now, absent then)
       '"/portal/*"', '"/portal/login*"', '"name":"portalLoginReferer"',
       // Phase 5: the SPA's CSP pair (one per state of ECMS_MEDIA_ORIGIN), checked apart below
-      ...SPA_HEADER_MARKERS];
+      ...SPA_HEADER_MARKERS,
+      // Phase 8: the app's well-known files — never matching while ECMS_APP_LINKS_DIR is unset (caddy.spec.ts checks them)
+      APP_LINKS_MARKER];
     const added = ['"/sitemap.xml"', '"path":["/__preview/*"]', '"path":["/media/*"]', '"path":["/files/*"]', '"/center.css"'];
     // Phase 9: the learning CSP's routes never match while its origins are unset (here), and (spa) sits in the center's
     // own handle: compared as before Phase 9 (caddy-learning.spec.ts checks them)
@@ -701,7 +703,9 @@ describe.skipIf(!CADDY)('center hosts on a real Caddy: center (the switch off) a
     for (const m of added) expect(center.join('\n'), m).toContain(m);
     expect(center.join('\n')).not.toContain('"path":["/robots.txt"]'); // the site's now
     // Phase 5: Meta's webhook out of the access log — a log rule inside the /api/* block (caddy.spec.ts checks it)
-    const noHook = (lines: string[]) => lines.filter((l) => !l.includes('"path":["/api/public/wa/hook/*"]'));
+    // Phase 8 (P8-D): the desktop updater's /downloads/latest.json, rules inside the downloads block on a path Release 0
+    // never had (caddy.spec.ts checks them present now, absent then)
+    const noHook = (lines: string[]) => lines.filter((l) => !l.includes('"path":["/api/public/wa/hook/*"]') && !l.includes('"/latest.json"'));
     expect(noHook(withoutRoutes(center, [...unchanged, ...added]))).toEqual(withoutRoutes(hostRoutes(r0, null), [...unchanged, '"path":["/robots.txt"]']));
     expectSpaHeadersAsRelease0(hostRoutes(r0, null), center, 'centers');
     // the site route: SITE_PATHS, marked, to ecms-site, after every other rule but the SPA's catch-all

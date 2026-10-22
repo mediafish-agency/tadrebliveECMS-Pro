@@ -16,8 +16,9 @@ import { PlatformSignupSection } from './signup.section';
 import { PlatformPortalSection } from '../../portal-admin/console-portal.section';
 import { PlatformWhatsappSection } from '../../whatsapp/console-whatsapp.section';
 import { PlatformLearningSection } from './learning.section';
+import { PlatformAppsSection } from './apps.section';
 
-export type PlatformSettingsSectionKey = 'signup' | 'lifecycle' | 'enforcement' | 'otp' | 'billing' | 'portal' | 'whatsapp' | 'learning' | 'integrations';
+export type PlatformSettingsSectionKey = 'signup' | 'lifecycle' | 'enforcement' | 'otp' | 'billing' | 'portal' | 'whatsapp' | 'learning' | 'apps' | 'integrations';
 
 interface SectionDef {
   key: PlatformSettingsSectionKey;
@@ -39,6 +40,8 @@ const SECTIONS: readonly SectionDef[] = [
   { key: 'whatsapp', icon: 'message-circle-more', perms: ['settings:platform'] },
   // Phase 9 (L-C1): which centers «التعلّم» exists for (./learning.section)
   { key: 'learning', icon: 'book-open-check', perms: ['settings:platform'] },
+  // Phase 8 (P8-W): which centers the «ECMS Pro» app works for, push, and the app's versions (./apps.section)
+  { key: 'apps', icon: 'tablet-smartphone', perms: ['settings:platform'] },
   { key: 'integrations', icon: 'plug', perms: ['settings:platform', 'integrations:test'] },
 ];
 
@@ -65,7 +68,7 @@ function revealTab(tab: HTMLElement): void {
     RouterLink, TranslocoPipe, TuiAvatar, TuiCell, TuiIcon, TuiTitle, PageHeader,
     PlatformSignupSection, PlatformLifecycleSection, PlatformEnforcementSection, PlatformOtpSection, PlatformBillingSection, PlatformIntegrationsSection,
     PlatformPortalSection,
-    PlatformWhatsappSection, PlatformLearningSection,
+    PlatformWhatsappSection, PlatformLearningSection, PlatformAppsSection,
   ],
   providers: [PLATFORM_SCOPE, tuiCellOptionsProvider({ size: 'm' })],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -98,6 +101,7 @@ function revealTab(tab: HTMLElement): void {
               @case ('portal') { <ecms-platform-portal-section /> }
               @case ('whatsapp') { <ecms-platform-whatsapp-section /> }
               @case ('learning') { <ecms-platform-learning-section /> }
+              @case ('apps') { <ecms-platform-apps-section /> }
               @case ('integrations') { <ecms-platform-integrations-section /> }
             }
           </div>

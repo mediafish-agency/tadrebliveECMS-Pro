@@ -9,7 +9,7 @@ import { TID, cairoToday } from '@ecms/shared';
 import { AppContext } from '../context/app-context';
 import { AuthService } from '../auth/auth.service';
 import { I18N_PIPES } from '../i18n/pipes';
-import { I18nService } from '../i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { CenterSubscriptionStore } from '../../features/subscription/subscription.store';
 import { CartApi } from '../../features/subscription/cart/cart.api';
 import { type BannerRouteLabel, type SubscriptionBannerModel, isSubscriptionPage, subscriptionBanner } from '../../features/subscription/subscription.view';

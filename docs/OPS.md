@@ -262,6 +262,39 @@ the owner touches api.tadreb.live; nothing here runs Odoo commands from this rep
    `aboelella`'s trial ends 2026-11-02: if cart payments are not live before its grace ends, extend its trial from the
    console (the invoice flow is the fallback).
 
+### 2.9 Phase 8 R1: the «ECMS Pro» server and web parts, all OFF (the mobile app paused by the owner, 2026-10-22)
+
+Contracts: `docs/CONTRACTS.md` «Phase 8 — step 0» and «Phase 8 — integration»; plan `docs/PHASE8-APPS-PLAN.md` §9 R1.
+The code ships inert and stays so: the mobile app (`p8-mobile`) is not part of this release, the desktop 0.2.0 code is
+merged but not published (`DESKTOP_DOWNLOADS_ENABLED` false, no `latest.json`, no updater key), and the platform
+setting `apps` is left absent (= no center listed, push off, no directory).
+1. **Code:** `bash scripts/deploy.sh` (the backup first, as always) — tenant migration **0018** on every center and
+   platform **0016** (expand-only, idempotent; one NOWAIT preamble retried 60 s takes users / students and
+   user_sessions / portal_identities / portal_auth_attempts briefly; rehearsed on a copy of production's state: every
+   row count unchanged, a rerun a no-op, the previous release clean on the migrated DBs). **The env is unchanged:** every
+   Phase 8 key is optional and stays unset in production — `MOBILE_DEV_ORIGINS` (refused in production anyway),
+   `FCM_API_BASE`, `GOOGLE_TOKEN_URL`, `APP_REVIEW_TENANT` / `_PHONE` / `_CODE`; Caddy's `ECMS_APP_LINKS_DIR` too.
+   Nothing changes for anyone: every `@MobileApi` route answers 404 `mobile_disabled`; the boot carries neither `app`
+   nor `primaryHost`; CORS allows no new origin; the staff and console menus are the ones before Phase 8; «أجهزتي» and a
+   user's «الأجهزة» list the browser sessions only; the console's «الإعدادات» gains the «التطبيقات» section — **leave
+   it untouched** (saving it writes the `apps` row; a listed center would open the app's API).
+2. **Caddy (inert; with R1 or later):** `deploy-caddy.sh --dry-run` shows `common.caddy`'s app-links route (never
+   matches while `ECMS_APP_LINKS_DIR` is unset) and `files.caddy`'s `/downloads/latest.json` (204 while none is
+   published), then for real.
+3. **Probes:** on demo — `OPTIONS /api/boot` with `Origin: capacitor://localhost` → no `Access-Control-*` header at all
+   (Deviation 6: CORS opens only for a listed center); `POST /api/auth/mobile/login` → 404 `mobile_disabled`;
+   `POST /api/auth/refresh` with that Origin → 403 `bad_origin`; `GET /api/public/app/version` → 200 `"status":"ok"`;
+   the marketing host's `POST /api/public/app/find-center/start` → 404 `mobile_disabled`; desktop 0.1.0 still opens a
+   center (the boot parses); the production web smoke (demo: 0 console errors, a correct screenshot, «أجهزتي» on
+   /settings/me).
+4. **Content: do NOT `cms-sync --apply` the posts or pages with this release.** The seed now carries the help article
+   «جهاز لوحي للحضور الذاتي بتطبيق المحمول» (`help/kiosk-tablet`: «نزّل تطبيق ECMS Pro من Google Play أو App Store») and
+   the privacy policy's «١١. تطبيقات ECMS Pro» (a lawyer's draft) — both describe an app that is not offered. A
+   `--dry-run` lists them (create `help/kiosk-tablet`, update the privacy page); until the app ships, any other content
+   sync runs with `--only globals,categories`, or waits.
+5. **Ways back:** the code rollback (§5) — the previous release ignores 0018 / 0016's objects; the `apps` row stays
+   absent.
+
 ## 3. Release markers (`VERSION`)
 
 `scripts/release.sh` writes `.deploy/VERSION`:

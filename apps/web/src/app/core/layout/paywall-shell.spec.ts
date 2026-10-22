@@ -6,7 +6,7 @@ import type { AccessMode } from '@ecms/shared';
 import { AuthService } from '../auth/auth.service';
 import { SubscriptionAccess } from '../api/subscription-access';
 import { AppContext } from '../context/app-context';
-import { I18nService } from '../i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { ThemeService } from '../theme/theme.service';
 import { PAYWALL_MEMBER, PaywallShell } from './paywall-shell';
 

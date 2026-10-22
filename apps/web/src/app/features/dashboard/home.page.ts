@@ -12,10 +12,10 @@ import { API, TID, canCollectAtPos, isTeacherLimited, round2, type DashboardData
 import { AuthService } from '../../core/auth/auth.service';
 import { AppContext } from '../../core/context/app-context';
 import { I18N_PIPES, MoneyPipe, NumPipe } from '../../core/i18n/pipes';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { EmptyState } from '../../shared/ui/empty-state';
 import { KpiCard } from '../../shared/ui/kpi-card';
-import { PHASE_ICON, injectCairoClock, sessionPhase } from '../attendance/session-phase';
+import { PHASE_ICON, injectCairoClock, sessionPhase } from '@ecms/client/attendance/session-phase';
 import { PaymentDialogs } from '../payments/payment-dialogs';
 import { CollectionsChart } from './collections-chart';
 import { netCollections } from './dashboard-figures';
