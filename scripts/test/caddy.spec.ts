@@ -462,8 +462,15 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
     // block, on a path Release 0 never had: present now, absent then, compared apart
     const waHook = '"path":["/api/public/wa/hook/*"]';
     // Phase 5: the SPA's CSP — a pair of `?` defaults, one per state of ECMS_MEDIA_ORIGIN — compared apart (caddy-harness.ts)
+    // Phase 8 (P8-D): the desktop updater's /downloads/latest.json (no-cache; a 204 while none is published) — a path
+    // Release 0 never had: present now, absent then, compared apart (desktop-downloads.spec.ts probes it)
+    const latestJson = '"/latest.json"';
     const others = (lines: string[], also: string[] = []) =>
-      withoutRoutes(lines, [siteRule, asSent, tokenReferer, ...SPA_HEADER_MARKERS, ...portalRules, ...also]).filter((l) => !l.includes(waHook));
+      withoutRoutes(lines, [siteRule, asSent, tokenReferer, ...SPA_HEADER_MARKERS, ...portalRules, ...also]).filter((l) => !l.includes(waHook) && !l.includes(latestJson));
+    for (const host of [null, 'ecms.tadreb.live']) {
+      expect(hostRoutes(now, host).filter((l) => l.includes(latestJson)), `${host}`).toHaveLength(2);
+      expect(hostRoutes(r0, host).join('\n'), `${host}`).not.toContain(latestJson);
+    }
     // Phase 9: the centers' learning CSP — routes that never match while the learning origins are unset (here), inside
     // the SPA's own handle (center.caddy (center_spa)) — apart (caddy-learning.spec.ts checks them); never on the
     // platform host

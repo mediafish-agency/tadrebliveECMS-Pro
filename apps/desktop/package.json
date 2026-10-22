@@ -1,13 +1,13 @@
 {
   "name": "@ecms/desktop",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "ECMS Pro desktop app: a thin Tauri 2 shell with a center picker. Not a root workspace; uses the root's @tauri-apps/cli.",
   "license": "UNLICENSED",
   "scripts": {
     "dev": "../../node_modules/.bin/tauri dev",
-    "build": "../../node_modules/.bin/tauri build",
-    "build:linux": "../../node_modules/.bin/tauri build --bundles deb,appimage",
+    "build": "../../node_modules/.bin/tauri build --config src-tauri/unsigned.conf.json",
+    "build:linux": "../../node_modules/.bin/tauri build --bundles deb,appimage --config src-tauri/unsigned.conf.json",
     "icons": "../../node_modules/.bin/tauri icon ../web/public/brand/mark-1024.png -o src-tauri/icons && rm -rf src-tauri/icons/android src-tauri/icons/ios",
     "test": "cd src-tauri && cargo test",
     "lint": "cd src-tauri && cargo clippy --all-targets -- -D warnings"

@@ -701,7 +701,9 @@ describe.skipIf(!CADDY)('center hosts on a real Caddy: center (the switch off) a
     for (const m of added) expect(center.join('\n'), m).toContain(m);
     expect(center.join('\n')).not.toContain('"path":["/robots.txt"]'); // the site's now
     // Phase 5: Meta's webhook out of the access log — a log rule inside the /api/* block (caddy.spec.ts checks it)
-    const noHook = (lines: string[]) => lines.filter((l) => !l.includes('"path":["/api/public/wa/hook/*"]'));
+    // Phase 8 (P8-D): the desktop updater's /downloads/latest.json, rules inside the downloads block on a path Release 0
+    // never had (caddy.spec.ts checks them present now, absent then)
+    const noHook = (lines: string[]) => lines.filter((l) => !l.includes('"path":["/api/public/wa/hook/*"]') && !l.includes('"/latest.json"'));
     expect(noHook(withoutRoutes(center, [...unchanged, ...added]))).toEqual(withoutRoutes(hostRoutes(r0, null), [...unchanged, '"path":["/robots.txt"]']));
     expectSpaHeadersAsRelease0(hostRoutes(r0, null), center, 'centers');
     // the site route: SITE_PATHS, marked, to ecms-site, after every other rule but the SPA's catch-all

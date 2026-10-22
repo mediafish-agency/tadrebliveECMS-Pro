@@ -40,6 +40,7 @@ own labels (`public/i18n/**`), quoted with «» in Arabic and “” in English.
 | 19 | `19-dashboard.md` | getting-started | الصفحة الرئيسية ومؤشراتها | The home page and its figures |
 | 20 | `20-center-settings.md` | admin | إعدادات المركز: الهوية والشعار والإيصال | Center settings: identity, logo and receipt |
 | 21 | `21-learning.md` | portal | التعلّم: المقررات والاختبارات الإلكترونية | Learning: online courses and quizzes |
+| 22 | `22-kiosk-tablet.md` | attendance | جهاز لوحي للحضور الذاتي بتطبيق المحمول | A self check-in tablet with the mobile app |
 
 **Pictures (Phase 7):** every article shows the numbered screenshots of its steps (`help.<slug>.step<n>`, docs/SHOWCASE.md
 §3): the Arabic text the Arabic shots, the English text the English ones, each step's number the number on the shot's
