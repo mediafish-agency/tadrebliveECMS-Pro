@@ -21,40 +21,26 @@
  */
 import { ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { and, eq, isNull, sql } from 'drizzle-orm';
-import {
-  MOBILE_ERRORS, MOBILE_LIMITS, formatMobileClient, isKioskOnly, type DeviceInfo, type DeviceMode, type DeviceRevokeReason, type MobileAuthResponse,
-} from '@ecms/shared';
+import { MOBILE_ERRORS, MOBILE_LIMITS, isKioskOnly, type DeviceInfo, type DeviceMode, type DeviceRevokeReason, type MobileAuthResponse } from '@ecms/shared';
 import { tableError } from '../../core/http/errors.js';
-import { ctx, currentTenant, queueAfterCommit, runInTx, tdb, type AuthUser } from '../../core/tenancy/tenant-context.js';
-import { devicePairings, staffDevices, users } from '../../db/tenant.schema.js';
+import { ctx, currentTenant, runInTx, tdb, type AuthUser } from '../../core/tenancy/tenant-context.js';
+import { devicePairings, staffDevices } from '../../db/tenant.schema.js';
 import type { TenantConn } from '../../db/types.js';
 import { TenantAccounts } from '../accounts.js';
 import { AuthService } from '../auth.service.js';
-import { RefreshTokens, hashToken, isStaleFamily, newFamilyId, type IssuedToken, type SessionMeta } from '../refresh-tokens.js';
-import { TenantSessionStore } from '../session-stores.js';
-import { ACCESS_TTL_SEC, TokenService } from '../token.service.js';
+import { hashToken, isStaleFamily, type SessionMeta } from '../refresh-tokens.js';
+import type { TenantSessionStore } from '../session-stores.js';
+import { TokenService } from '../token.service.js';
 import { invalidateUserCache } from '../user-cache.js';
+import { appRefreshTokens, appSessionStore, mobileAuthResponse, startStaffDevice, type StartedDevice } from './app-session.js';
 import { pairingCodeHash } from './kiosk-pairing.js';
-import { deviceHashOf, deviceOfFamily, liveDevicesOf, liveDevicesWithHash, type StaffDeviceRow } from './staff-devices.js';
+import { deviceHashOf, deviceOfFamily, type StaffDeviceRow } from './staff-devices.js';
 
-const DAY_MS = 24 * 3600_000;
+export { appSessionMeta } from './app-session.js';
 const SESSION_ENDED = { ar: 'انتهت الجلسة. سجّل الدخول مرة أخرى.', en: 'Your session ended, please sign in again' };
 const DISABLED = { ar: 'هذا الحساب موقوف. تواصل مع إدارة المركز.', en: 'This account is disabled' };
 
 const sessionEnded = (code: 'refresh_invalid' | 'refresh_reused'): UnauthorizedException => new UnauthorizedException({ code, message: SESSION_ENDED });
-
-/** The app's sessions: user_sessions rows marked `client = 'app'`; revoking a family ends its device. */
-export const appSessionStore = (conn: TenantConn): TenantSessionStore => new TenantSessionStore(conn, { client: 'app' });
-/** RefreshTokens for the app: 30 days sliding, the 120 s grace with one live row per family. */
-export const appRefreshTokens = (conn: TenantConn, now: Date): RefreshTokens =>
-  new RefreshTokens(appSessionStore(conn), () => now, MOBILE_LIMITS.staff.refreshTtlDays * DAY_MS, { reuseGraceMs: MOBILE_LIMITS.reuseGraceMs, singleLive: true });
-
-interface Started {
-  refresh: IssuedToken;
-  device: { id: number; publicId: string; mode: DeviceMode; hardExpiresAt: Date };
-  /** older devices this sign-in ended (the same device, the cap) */
-  ended: number;
-}
 
 @Injectable()
 export class MobileAuthService {
@@ -116,7 +102,7 @@ export class MobileAuthService {
     await db.update(staffDevices).set({
       lastSeenAt: now, ...(client ? { appVersion: client.version, build: client.build, osVersion: client.osVersion } : {}),
     }).where(and(eq(staffDevices.id, device.id), isNull(staffDevices.revokedAt)));
-    return this.respond(user, { refresh: r, device: { id: device.id, publicId: device.publicId, mode: device.mode, hardExpiresAt: device.hardExpiresAt }, ended: 0 });
+    return this.respond(user, { refresh: r, device: { id: device.id, publicId: device.publicId, mode: device.mode, hardExpiresAt: device.hardExpiresAt } });
   }
 
   /** POST MOBILE_PATHS.staff.logout — 204 whatever the token (an unknown or a web family's token changes nothing). */
@@ -134,7 +120,7 @@ export class MobileAuthService {
   async pair(code: string, info: DeviceInfo, meta: SessionMeta): Promise<MobileAuthResponse> {
     const tenant = currentTenant();
     const now = new Date();
-    const out = await runInTx(async (tx): Promise<{ user: AuthUser; started: Started } | null> => {
+    const out = await runInTx(async (tx): Promise<{ user: AuthUser; started: StartedDevice } | null> => {
       const [p] = await tx.select().from(devicePairings).where(eq(devicePairings.codeHash, pairingCodeHash(code))).for('update').limit(1);
       if (!p || p.usedAt || p.expiresAt.getTime() <= now.getTime() || p.failures >= MOBILE_LIMITS.pairing.failuresPerPairing) return null;
       const user = await new TenantAccounts(tx, tenant).loadAuthUser(p.userId);
@@ -151,39 +137,13 @@ export class MobileAuthService {
     return this.respond(out.user, out.started);
   }
 
-  /**
-   * A new device and its family, inside the caller's transaction. The user's row is locked first (FOR NO KEY UPDATE:
-   * a concurrent session insert's foreign key still passes), so the same-device replacement and the cap see every live
-   * device of the user.
-   */
-  private async startDevice(tx: TenantConn, user: AuthUser, info: DeviceInfo, mode: DeviceMode, meta: SessionMeta): Promise<Started> {
-    const now = new Date();
-    const limits = mode === 'kiosk' ? MOBILE_LIMITS.kiosk : MOBILE_LIMITS.staff;
-    const deviceHash = deviceHashOf(info.id);
-    const store = appSessionStore(tx);
-    await tx.select({ id: users.id }).from(users).where(eq(users.id, user.id)).for('no key update');
-    let ended = 0;
-    // the same device signing in again: its older row (and family) ends
-    for (const d of await liveDevicesWithHash(tx, user.id, deviceHash)) {
-      await store.revokeFamily(d.familyId, now, 'replaced');
-      ended++;
-    }
-    // the cap: the least recently seen live devices beyond max − 1 end (LRU)
-    const live = await liveDevicesOf(tx, user.id);
-    for (const d of live.slice(Math.max(0, limits.maxLiveDevices - 1))) {
-      await store.revokeFamily(d.familyId, now, 'cap');
-      ended++;
-    }
-    const refresh = await new RefreshTokens(store, () => now, limits.refreshTtlDays * DAY_MS).issue(user.id, meta, newFamilyId(user.tokenVersion));
-    const hardExpiresAt = new Date(now.getTime() + limits.hardCapDays * DAY_MS);
+  /** A new device of this sign-in: the body's DeviceInfo, the client header's facts first. */
+  private startDevice(tx: TenantConn, user: AuthUser, info: DeviceInfo, mode: DeviceMode, meta: SessionMeta): Promise<StartedDevice> {
     const client = ctx().app?.client;
-    const [row] = await tx.insert(staffDevices).values({
-      userId: user.id, familyId: refresh.familyId, deviceHash, mode, platform: info.platform,
-      appVersion: client?.version ?? info.appVersion, build: client?.build ?? info.build, osVersion: client?.osVersion ?? info.osVersion,
-      label: info.label?.trim() || null, hardExpiresAt, createdAt: now, lastSeenAt: now,
-    }).returning({ id: staffDevices.id, publicId: staffDevices.publicId });
-    if (ended) invalidateAfter(currentTenant().id, user.id);
-    return { refresh, device: { id: row!.id, publicId: row!.publicId, mode, hardExpiresAt }, ended };
+    return startStaffDevice(tx, user, {
+      deviceHash: deviceHashOf(info.id), platform: info.platform, appVersion: client?.version ?? info.appVersion, build: client?.build ?? info.build,
+      osVersion: client?.osVersion ?? info.osVersion, label: info.label?.trim() || null,
+    }, mode, meta);
   }
 
   /** End a device's family and the device (one reason), then the user's streams re-check. */
@@ -192,33 +152,12 @@ export class MobileAuthService {
     invalidateUserCache(currentTenant().id, device.userId);
   }
 
-  private async respond(user: AuthUser, s: Started): Promise<MobileAuthResponse> {
-    const c = ctx();
-    const tenant = currentTenant();
-    const accessToken = await this.tokens.signMobileAccess(user.id, user.tokenVersion, tenant.id, s.refresh.familyId, s.device.publicId);
-    c.user = user;
-    c.device = { kind: 'staff', id: s.device.id, publicId: s.device.publicId, mode: s.device.mode, familyId: s.refresh.familyId };
-    const expires = Math.min(s.refresh.expiresAt.getTime(), s.device.hardExpiresAt.getTime());
-    return {
-      accessToken, expiresIn: ACCESS_TTL_SEC, user: await this.accounts().sessionUser(user),
-      refreshToken: s.refresh.token, refreshExpiresAt: new Date(expires).toISOString(), device: { id: s.device.publicId, mode: s.device.mode },
-    };
+  private respond(user: AuthUser, s: Pick<StartedDevice, 'refresh' | 'device'>): Promise<MobileAuthResponse> {
+    return mobileAuthResponse(this.tokens, user, s);
   }
 
   private accounts(): TenantAccounts {
     const c = ctx();
     return new TenantAccounts(c.tx ?? tdb(), currentTenant());
   }
-}
-
-/** The meta of an app session row: the address and the app's client header (never the device id). */
-export function appSessionMeta(ip: string | undefined): SessionMeta {
-  const client = ctx().app?.client;
-  return { ip: ip ?? null, userAgent: client ? formatMobileClient(client) : null };
-}
-
-/** invalidateUserCache once the transaction committed (now when none is open): the streams re-check sees the committed state. */
-function invalidateAfter(tenantId: number, userId: number): void {
-  const run = () => invalidateUserCache(tenantId, userId);
-  if (!queueAfterCommit(run)) run();
 }

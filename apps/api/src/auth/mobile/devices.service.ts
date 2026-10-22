@@ -20,7 +20,7 @@ import type { TenantConn } from '../../db/types.js';
 import { rows } from '../../modules/billing/sql.js';
 import { hashToken } from '../refresh-tokens.js';
 import { invalidateUserCache } from '../user-cache.js';
-import { appSessionStore } from './mobile-auth.service.js';
+import { appSessionStore } from './app-session.js';
 import { listedDevicesOf, liveDeviceByPublicId, liveDevicesOf } from './staff-devices.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
