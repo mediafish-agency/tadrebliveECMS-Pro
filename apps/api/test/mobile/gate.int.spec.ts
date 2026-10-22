@@ -89,7 +89,8 @@ const need = (t: TestContext) => { if (!app) t.skip(); };
 
 type Host = 'a' | 'b' | 'platform';
 async function call(method: string, path: string, host: Host = 'a') {
-  const res = await fetch(base + path, { method, headers: { 'x-test-host': host } });
+  // the app's client header (P8-A1's step 2 answers 400 mobile_client_required without it; staff-gate.int.spec.ts)
+  const res = await fetch(base + path, { method, headers: { 'x-test-host': host, 'x-ecms-client': 'ECMS-App/1.0.0 (android 14; 1)' } });
   const text = await res.text();
   const json = (res.headers.get('content-type') ?? '').includes('json') && text ? JSON.parse(text) as Record<string, unknown> : null;
   return { status: res.status, code: (json?.['code'] as string | undefined) ?? null, text, toString: () => `${res.status} ${text}` };
