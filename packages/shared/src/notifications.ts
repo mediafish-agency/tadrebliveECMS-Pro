@@ -70,6 +70,13 @@ export const NOTIF_KINDS = {
    * Link: /m/site-inquiry/<inquiryId>.
    */
   'inquiry.new': { category: 'system', severity: 'info', icon: 'inbox' },
+  /* «التعلّم» protected video (Phase 9b, V1). Params: mediaId + title (video_*), count (security_digest), pct (bandwidth).
+     Links: /learning/media, /learning/security, /learning. Audiences built by V1: video_* → the uploader + learning:manage;
+     the digest and bandwidth → learning:manage (never teacher-limited users). */
+  'learning.video_ready': { category: 'system', severity: 'success', icon: 'circle-play' },
+  'learning.video_failed': { category: 'system', severity: 'danger', icon: 'video-off' },
+  'learning.security_digest': { category: 'system', severity: 'warning', icon: 'shield-alert' },
+  'learning.bandwidth': { category: 'system', severity: 'warning', icon: 'gauge' },
   /* LMS integration (lms.ts LmsNotifParams has the params; audience perms ['lms:sync'], never teacher-limited users) */
   /** a subscription row ended `failed`, or the center's LMS calls are paused (401 / 403) */
   'lms.sync_failed': { category: 'system', severity: 'danger', icon: 'cloud-off' },
