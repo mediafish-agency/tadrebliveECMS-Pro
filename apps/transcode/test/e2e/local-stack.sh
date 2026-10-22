@@ -165,7 +165,8 @@ EOF
     "$(command -v node)" --max-old-space-size=128 dist/main.js
   local t0=$SECONDS st=''
   for _ in $(seq 1 1440); do
-    st=$("${PSQL[@]}" -d "$tdb" -c "select status from lrn_media where id = $media")
+    # a blip of the shared local Postgres (it restarts under the team's parallel tests) is not the worker's failure
+    st=$("${PSQL[@]}" -d "$tdb" -c "select status from lrn_media where id = $media" 2>/dev/null || true)
     [[ $st == ready || $st == failed ]] && break
     sleep 5
   done
