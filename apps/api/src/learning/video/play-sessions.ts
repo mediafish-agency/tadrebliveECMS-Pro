@@ -59,8 +59,6 @@ export interface PlaySession {
   groups: Set<number>;
   /** groups served but no longer listed in `groups` (a released ended entry; a reloaded one: the count is mirrored, not the groups) */
   groupsGone: number;
-  /** when each NEW group was first served (the per-minute rule) */
-  newGroupTimes: number[];
   /** window / rate breaks (the velocity rule) */
   breaks: number[];
   /** request times per kind (the per-session throttles) */
@@ -85,7 +83,6 @@ export interface PlaySession {
   accounted: { egress: number; play: number; view: number };
   /** event counters (tamper, devtools, …) and play_sec, as mirrored into lrn_play_sessions.flags */
   flags: Record<string, number>;
-  ripFlagged: boolean;
   /** the last mirror wrote everything */
   dirty: boolean;
 }
@@ -99,6 +96,22 @@ export const egressOf = (s: Pick<PlaySession, 'bytes' | 'groups' | 'maxBandwidth
 
 /** What an ended entry keeps instead of its manifest (nothing reads it: an ended session serves no playlist or key). */
 export const ENDED_MANIFEST: LrnVideoManifest = Object.freeze({ v: 1, segmentSec: 6, keyGroupSegments: 10, prefix: '', renditions: Object.freeze([]) as unknown as LrnVideoManifest['renditions'] }) as LrnVideoManifest;
+/**
+ * The key pace of a student (a staff preview: a member) for one video on one Cairo day, ACROSS sessions (security
+ * review #6: start → keys → end → start no longer resets it): the plan's per-minute and elapsed rules and the rip
+ * detector of §6.3 count the groups first served that day.
+ */
+export interface DayPace {
+  /** when the day's first session of the video started (the elapsed rule's origin) */
+  firstAt: number;
+  /** group → its first serve today, in serve order */
+  firstServed: Map<number, number>;
+  /** the day's new groups within the last minute */
+  newTimes: number[];
+  /** rip_suspect recorded (once a day) */
+  ripRecorded: boolean;
+}
+
 /** Parsed manifests kept for sharing (one per center, media and attempt). */
 export const LRN_MANIFEST_CACHE = 256;
 /** The session map's ceiling (entries, live and ended). */
@@ -135,6 +148,10 @@ export class PlaySessions implements OnModuleInit, OnModuleDestroy {
   private readonly manifests = new LRUCache<string, LrnVideoManifest>({ max: LRN_MANIFEST_CACHE });
   /** `${tenantId}:s${studentId}` / `${tenantId}:u${userId}` → the play starts of the window */
   private readonly starts = new Map<string, number[]>();
+  /** `${tenantId}:${day}:s${studentId}|u${userId}:${mediaId}` → the day's key pace (security review #6) */
+  private readonly pace = new Map<string, DayPace>();
+  /** `${tenantId}:${day}:${studentId}` → starts per video today, and whether the restart event was recorded */
+  private readonly restarts = new Map<string, { perMedia: Map<number, number>; recorded: boolean }>();
   /** `${tenantId}:${studentId}:${lessonId}` → the resume credit the student's last ended session of the lesson leaves (views.ts) */
   private readonly lastGroups = new Map<string, { at: number; groups: ReadonlySet<number> }>();
   private maxSessions = MAX_SESSIONS;
@@ -224,7 +241,6 @@ export class PlaySessions implements OnModuleInit, OnModuleDestroy {
     s.manifest = ENDED_MANIFEST;
     s.groupsGone += s.groups.size;
     s.groups = new Set();
-    s.newGroupTimes = [];
     s.breaks = [];
     s.hits = { beat: [], key: [], playlist: [] };
   }
@@ -321,6 +337,8 @@ export class PlaySessions implements OnModuleInit, OnModuleDestroy {
       const day = cairoToday(new Date(now));
       for (const k of this.budget.keys()) if (!k.includes(`:${day}:`)) this.budget.delete(k);
       for (const k of this.takeovers.keys()) if (!k.includes(`:${day}:`)) this.takeovers.delete(k);
+      for (const k of this.pace.keys()) if (!k.includes(`:${day}:`)) this.pace.delete(k);
+      for (const k of this.restarts.keys()) if (!k.includes(`:${day}:`)) this.restarts.delete(k);
     })().finally(() => {
       this.mirroring = null;
     });
@@ -395,11 +413,11 @@ export class PlaySessions implements OnModuleInit, OnModuleDestroy {
       durationSec: Math.round(Number(row.durationMs ?? 0) / 1000), client: row.client, wmCode: row.wmCode ?? '',
       startedAt: started, lastBeat: beat, pos: 0, playing: false,
       endedAt: live ? null : (row.endedAt ? new Date(row.endedAt).getTime() : now), endReason: live ? null : (row.endReason ?? 'expired'),
-      groups: new Set(), groupsGone: Number(row.groups ?? 0), newGroupTimes: [], breaks: [], hits: { beat: [], key: [], playlist: [] },
+      groups: new Set(), groupsGone: Number(row.groups ?? 0), breaks: [], hits: { beat: [], key: [], playlist: [] },
       bytes: Number(row.bytes ?? 0), maxBandwidth: Number(row.maxBandwidth ?? 0), playSec: Number(row.flags?.['play_sec'] ?? 0),
       viewSec: Number(row.flags?.['view_sec'] ?? 0), viewLimit: null, credit: null,
       accounted: { egress: 0, play: Number(row.flags?.['play_sec'] ?? 0), view: Number(row.flags?.['view_sec'] ?? 0) }, flags: { ...(row.flags ?? {}) },
-      ripFlagged: false, dirty: !live && !row.endedAt,
+      dirty: !live && !row.endedAt,
       // the family is not mirrored: a reloaded session takes the bearer's identity check only
     };
     s.accounted.egress = egressOf(s);
@@ -442,6 +460,37 @@ export class PlaySessions implements OnModuleInit, OnModuleDestroy {
     return false;
   }
 
+  /** The day's key pace of the session's student (or staff member) for its video (security review #6). */
+  paceOf(s: Pick<PlaySession, 'tenant' | 'studentId' | 'staffUserId' | 'mediaId' | 'startedAt'>, now = Date.now()): DayPace {
+    const who = s.studentId !== null ? `s${s.studentId}` : `u${s.staffUserId}`;
+    const k = `${s.tenant.id}:${cairoToday(new Date(now))}:${who}:${s.mediaId}`;
+    let p = this.pace.get(k);
+    if (!p) {
+      p = { firstAt: Math.min(s.startedAt, now), firstServed: new Map(), newTimes: [], ripRecorded: false };
+      this.pace.set(k, p);
+    }
+    return p;
+  }
+
+  /**
+   * One more start of a video by the student today, or (media null) a start the start limit refused: true once a day
+   * when it is time for the restart signal (more than LEARNING_PLAYBACK.restartsPerDayEvent starts of one video, or
+   * any refused start) — the caller records a `takeover` event; `n` = the day's starts of that video.
+   */
+  noteRestart(tenantId: number, studentId: number, mediaId: number | null, now = new Date()): { record: boolean; n: number } {
+    const k = `${tenantId}:${cairoToday(now)}:${studentId}`;
+    const r = this.restarts.get(k) ?? { perMedia: new Map<number, number>(), recorded: false };
+    this.restarts.set(k, r);
+    const n = mediaId === null ? Math.max(0, ...r.perMedia.values()) : (r.perMedia.get(mediaId) ?? 0) + 1;
+    if (mediaId !== null) r.perMedia.set(mediaId, n);
+    const due = mediaId === null || n > P.restartsPerDayEvent;
+    if (due && !r.recorded) {
+      r.recorded = true;
+      return { record: true, n };
+    }
+    return { record: false, n };
+  }
+
   /** Tests only. */
   clearForTests(): void {
     this.bySid.clear();
@@ -451,6 +500,8 @@ export class PlaySessions implements OnModuleInit, OnModuleDestroy {
     this.manifests.clear();
     this.starts.clear();
     this.lastGroups.clear();
+    this.pace.clear();
+    this.restarts.clear();
     this.maxSessions = MAX_SESSIONS;
   }
 

@@ -23,11 +23,15 @@
  * PLAYLISTS (@PortalPlay; PlayVerifier checked the ticket and the bearer): the master and media playlists of the session
  *   (playlists.ts), ≤ 10 a minute per session; the media playlist of a rendition above the session's cap is 404.
  * KEYS (§6.3): live (else 409 learn_play_taken_over / 410 learn_play_expired / 410 learn_play_revoked), ≤ 20 requests a
- *   minute, the POSITION WINDOW g ∈ [group(pos) − 1, group(pos) + 2], ≤ 6 NEW groups a minute and ≤ 2 × elapsed minutes +
- *   10 distinct groups (a break → 429 learn_key_window; more than 6 breaks in 2 minutes → a `velocity` event and the
- *   session stops), the daily budget (900 distinct groups per student per Cairo day → `key_budget`, 429, the session
- *   stops); ≥ 90 % of the groups faster than 0.6 × real time records `rip_suspect` (a flag only). Then 16 bytes from the
- *   opened-key LRU. Staff previews follow the same window and rate (no budget, no device, one per member).
+ *   minute, the POSITION WINDOW g ∈ [group(pos) − 1, group(pos) + 2]; the PACE per student, video and Cairo day across
+ *   sessions (security review #6: a restart does not reset it — PlaySessions.paceOf): ≤ 6 groups first served a minute
+ *   and ≤ 2 × the minutes since the day's first session of the video + 10 distinct groups that day (a break → 429
+ *   learn_key_window; more than 6 breaks in 2 minutes of a session → a `velocity` event and the session stops), the
+ *   daily budget (900 distinct groups per student per Cairo day → `key_budget`, 429, the session stops); ≥ 90 % of the
+ *   video's groups first served that day faster than 0.6 × real time records `rip_suspect` once a day (a flag only).
+ *   Then 16 bytes from the opened-key LRU. Staff previews follow the same window and pace (no budget, no device, one per
+ *   member). A student starting one video more than 20 times a day, or refused by the start limit, records a
+ *   `takeover` event (`detail.restarts`, once a day).
  * VIEWS (security review #4): a session with a view budget ends (`limit`; beats answer {stop: 'limit'}, keys 423
  *   learn_views_used) once max(its play seconds, the seconds of the key groups it was served) + what the student's
  *   other sessions of the lesson used reaches max_views × the duration; no new key group is served past it.
@@ -178,7 +182,12 @@ export class PlayService {
     const c = ctx();
     const now = Date.now();
     // security review #3: per STUDENT (one family's address, a class behind one NAT: never per IP), before any read
-    if (!this.sessions.startAllowed(tenant.id, `s${studentId}`, now)) throw learnError('learn_play_starts');
+    if (!this.sessions.startAllowed(tenant.id, `s${studentId}`, now)) {
+      // the restart signal (security review #6), once a day
+      const r = this.sessions.noteRestart(tenant.id, studentId, null);
+      if (r.record) await recordSecurityEvent(c.db as unknown as TenantConn, { studentId, sessionId: null, kind: 'takeover', detail: { restarts: this.sessions.startsOf(tenant.id, `s${studentId}`, now), refused: 1 } }).catch(() => undefined);
+      throw learnError('learn_play_starts');
+    }
     if (!this.sessions.hasRoom()) throw busyError();
     // the bandwidth policy first, outside the transaction (its notification must not roll back with a refusal)
     const levelsCap = c.learning?.video ? await this.bandwidthPolicy(tenant) : undefined;
@@ -232,6 +241,8 @@ export class PlayService {
         media: m, durationSec, client: cl, levelsCap,
       }, now);
       s.viewLimit = viewLimit;
+      const restart = this.sessions.noteRestart(tenant.id, studentId, m.id);
+      if (restart.record) await recordSecurityEvent(c.db as unknown as TenantConn, { studentId, sessionId: s.sid, kind: 'takeover', detail: { restarts: restart.n, lessonId } });
       s.credit = this.sessions.prevGroupsOf(tenant.id, studentId, lessonId);
       await this.sessions.add(tx, s, deviceIpHash(c.ip, new Date(now)), uaHash(req.header('user-agent')));
       await logPortalAccess(tx, p.identityId, studentId, 'learn');
@@ -278,8 +289,8 @@ export class PlayService {
       lessonId: o.lessonId, courseId: o.courseId, mediaId: o.media.id, attempt: o.media.attempt, manifest: o.media.manifest, keyGroups: o.media.keyGroups,
       durationSec: o.durationSec, client: o.client, ...(o.levelsCap ? { levelsCap: o.levelsCap } : {}), wmCode: newWmCode(randomBytes),
       startedAt: now, lastBeat: now, pos: 0, playing: false, endedAt: null, endReason: null,
-      groups: new Set(), groupsGone: 0, newGroupTimes: [], breaks: [], hits: { beat: [], key: [], playlist: [] },
-      bytes: 0, maxBandwidth: 0, playSec: 0, viewSec: 0, viewLimit: null, credit: null, accounted: { egress: 0, play: 0, view: 0 }, flags: {}, ripFlagged: false, dirty: false,
+      groups: new Set(), groupsGone: 0, breaks: [], hits: { beat: [], key: [], playlist: [] },
+      bytes: 0, maxBandwidth: 0, playSec: 0, viewSec: 0, viewLimit: null, credit: null, accounted: { egress: 0, play: 0, view: 0 }, flags: {}, dirty: false,
     };
   }
 
@@ -381,9 +392,12 @@ export class PlayService {
     if (!Number.isInteger(g) || g < 0 || g >= s.keyGroups) throw learnError('learn_not_found');
     const cur = groupOf(s.pos, s.manifest);
     const isNew = !s.groups.has(g);
-    const elapsedMin = (now - s.startedAt) / 60_000;
+    // the pace of the day (security review #6): what this student / member was first served of this video today
+    const pace = this.sessions.paceOf(s, now);
+    const dayNew = !pace.firstServed.has(g);
+    const elapsedMin = (now - pace.firstAt) / 60_000;
     const inWindow = g >= cur - P.keyWindowBehind && g <= cur + P.keyWindowAhead;
-    const rateOk = !isNew || (within(s.newGroupTimes, now, 60_000) < P.newGroupsPerMinute && groupCount(s) + 1 <= Math.floor(P.groupsPerElapsedMinute * elapsedMin + P.groupsBase));
+    const rateOk = !dayNew || (within(pace.newTimes, now, 60_000) < P.newGroupsPerMinute && pace.firstServed.size + 1 <= Math.floor(P.groupsPerElapsedMinute * elapsedMin + P.groupsBase));
     if (!inWindow || !rateOk) {
       s.breaks.push(now);
       if (within(s.breaks, now, 120_000) > 6) {
@@ -409,19 +423,27 @@ export class PlayService {
     }
     const key = await this.keys.get(conn, s.tenant.dbName, s.mediaId, s.attempt, g);
     if (!key) throw learnError('learn_not_found');
+    if (dayNew) {
+      pace.firstServed.set(g, now);
+      pace.newTimes.push(now);
+      // rip_suspect (once a day): the video's last ⌈90 %⌉ groups first served within 0.6 × their real time
+      const need = Math.max(1, Math.ceil(P.ripShare * s.keyGroups));
+      if (!pace.ripRecorded && pace.firstServed.size >= need) {
+        const firsts = [...pace.firstServed.values()];
+        const spanSec = (now - firsts[firsts.length - need]!) / 1000;
+        if (spanSec < P.ripSpeed * need * P.keyGroupSec) {
+          pace.ripRecorded = true;
+          s.flags['rip_suspect'] = 1;
+          await recordSecurityEvent(conn, { studentId: s.studentId, sessionId: s.sid, kind: 'rip_suspect', detail: { groups: pace.firstServed.size, keyGroups: s.keyGroups, elapsedSec: Math.round(spanSec) } });
+        }
+      }
+    }
     if (isNew) {
       s.groups.add(g);
-      s.newGroupTimes.push(now);
       s.dirty = true;
       // the views from the keys (views.ts): the group's seconds — unless it is one of the session's first two groups and
       // the student's previous session of the lesson had it at its last position (the resume point, the look-ahead)
       if (!(s.credit && s.groups.size <= VIEW_RESUME_CREDIT_GROUPS && s.credit.has(g))) s.viewSec += groupSeconds(g, s.durationSec);
-      const elapsed = (now - s.startedAt) / 1000;
-      if (!s.ripFlagged && groupCount(s) >= Math.ceil(P.ripShare * s.keyGroups) && elapsed < P.ripSpeed * groupCount(s) * P.keyGroupSec) {
-        s.ripFlagged = true;
-        s.flags['rip_suspect'] = 1;
-        await recordSecurityEvent(conn, { studentId: s.studentId, sessionId: s.sid, kind: 'rip_suspect', detail: { groups: groupCount(s), keyGroups: s.keyGroups, elapsedSec: Math.round(elapsed) } });
-      }
     }
     return key;
   }

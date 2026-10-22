@@ -7,6 +7,8 @@
  *   #4  «عدد مرات المشاهدة» counted on the server: Σ_sessions max(play seconds, the seconds of the key groups served);
  *       the session's budget at start; past it `stop: 'limit'` and 423 on keys — the unmodified client rewatching, and
  *       a client that always beats `playing: false`; the resume credit; the learner page's number;
+ *   #6  the anti-ripping pace per (student, video, Cairo day) across sessions: the start → keys → end → start loop held
+ *       to 6 new groups a minute and 2 × elapsed minutes + 10; rip_suspect across sessions; the restart signal;
  */
 import { addCourse, addRule, addStudent, codeIdentity, enroll, openLearningWorld, platformDb, sql, type Center, type CourseSeed } from './access-world.js';
 import { randomBytes } from 'node:crypto';
@@ -76,8 +78,9 @@ async function keyAt(sid: string, g: number): Promise<{ status: number; code?: s
   const s = store().get(sid);
   if (s && s.endedAt === null) {
     s.pos = g * 60;
-    s.newGroupTimes = s.newGroupTimes.map((t) => t - 61_000);
-    s.startedAt = Math.min(s.startedAt, Date.now() - 30 * 60_000);
+    const pace = store().paceOf(s);
+    pace.newTimes = [];
+    pace.firstAt = Math.min(pace.firstAt, Date.now() - 30 * 60_000);
     s.hits = { beat: [], key: [], playlist: [] };
   }
   return fetchKey(keyPath(sid, g));
@@ -159,7 +162,7 @@ describe.skipIf(!w.up)('#3 — restarting playback stays bounded in memory and r
     expect(all.filter((s) => s.endedAt === null)).toHaveLength(1);
     for (const s of all.filter((x) => x.endedAt !== null)) {
       expect(s.manifest).toBe(ENDED_MANIFEST);
-      expect(s.groups.size + s.newGroupTimes.length + s.breaks.length + s.hits.beat.length + s.hits.key.length + s.hits.playlist.length).toBe(0);
+      expect(s.groups.size + s.breaks.length + s.hits.beat.length + s.hits.key.length + s.hits.playlist.length).toBe(0);
     }
     // the window is per student: ten minutes later the student starts again; another student of the center meanwhile too
     expect(store().startAllowed(w.c1.tenant.id, `s${studentId}`, Date.now() + P.throttles.startsWindowSec * 1000 + 1000)).toBe(true);
@@ -322,5 +325,79 @@ describe.skipIf(!w.up)('#4 — «عدد مرات المشاهدة» on the serve
     const c = (await start(token, l)).body; // jumps back to the start: counted in full
     for (const g of [0, 1]) expect((await keyAt(c.sessionId, g)).status).toBe(200);
     expect(store().get(c.sessionId)!.viewSec).toBe(120);
+  });
+});
+
+describe.skipIf(!w.up)('#6 — the key pace per student, video and day: a restart does not reset it', () => {
+  /** One loop turn: start, ask for `groups` (each at its position), end. */
+  async function turn(l: number, groups: number[]): Promise<{ served: number[]; refused: string[] }> {
+    const r = await start(token, l);
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    const sid = r.body.sessionId;
+    const served: number[] = [];
+    const refused: string[] = [];
+    for (const g of groups) {
+      const s = store().get(sid)!;
+      s.pos = g * 60;
+      s.hits = { beat: [], key: [], playlist: [] };
+      const k = await fetchKey(keyPath(sid, g));
+      if (k.status === 200) served.push(g);
+      else refused.push(k.code ?? String(k.status));
+    }
+    await endPlay(sid, groups.at(-1)! * 60);
+    return { served, refused };
+  }
+
+  it('start → keys → end → start: 6 new groups a minute and 2 × elapsed minutes + 10 a day, whatever the number of sessions', async () => {
+    const v = await seedVideo(w.c1, 30 * 60);
+    const l = await videoLesson(w.c1, v.id);
+    const turns = [];
+    for (let i = 0; i < 4; i++) turns.push(await turn(l, [3 * i, 3 * i + 1, 3 * i + 2]));
+    // one minute, four sessions, twelve groups asked: six served (before: three per session, all twelve)
+    expect(turns.flatMap((t) => t.served)).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(turns.flatMap((t) => t.refused)).toEqual(Array(6).fill('learn_key_window'));
+    // the minute passed: the day's elapsed rule (2 × 0 min + 10 = 10 groups) holds the next sessions to 4 more
+    const pace = store().paceOf({ tenant: w.c1.tenant, studentId, staffUserId: null, mediaId: v.id, startedAt: Date.now() });
+    expect(pace.firstServed.size).toBe(6);
+    pace.newTimes = pace.newTimes.map((t) => t - 61_000);
+    const more = [await turn(l, [6, 7, 8]), await turn(l, [9, 10, 11])];
+    expect(more.flatMap((t) => t.served)).toEqual([6, 7, 8, 9]);
+    expect(more.flatMap((t) => t.refused)).toEqual(['learn_key_window', 'learn_key_window']);
+    // a group served earlier today is no new group: a rewatch in a new session is never held back
+    expect((await turn(l, [0, 1])).served).toEqual([0, 1]);
+    // one minute after the day's first session: 12
+    pace.firstAt -= 60_000;
+    pace.newTimes = [];
+    expect((await turn(l, [10, 11, 12])).served).toEqual([10, 11]);
+    // the pace is per video: another lesson's video starts fresh
+    const other = await seedVideo(w.c1, 10 * 60);
+    expect((await turn(await videoLesson(w.c1, other.id), [0, 1, 2])).served).toEqual([0, 1, 2]);
+  });
+
+  it('rip_suspect across sessions: one group per session, four sessions → 90 % of the video in seconds → the event, once', async () => {
+    const l = await videoLesson(w.c1, mediaId); // 185 s: 4 groups
+    for (const g of [0, 1, 2, 3]) expect((await turn(l, [g])).served).toEqual([g]);
+    expect(await q(sql`select kind, detail from lrn_security_events`)).toEqual([{ kind: 'rip_suspect', detail: { groups: 4, keyGroups: 4, elapsedSec: expect.any(Number) } }]);
+    await turn(l, [0]);
+    expect(await q(sql`select kind from lrn_security_events`)).toHaveLength(1);
+  });
+
+  it('the restart signal: more than 20 starts of one video a day, or a start the limit refuses → one `takeover` event a day', async () => {
+    const limiter = (store() as unknown as { starts: Map<string, number[]> }).starts;
+    for (let i = 0; i < 21; i++) {
+      if (i % 10 === 0) limiter.clear(); // ten minutes passed
+      const r = await start();
+      expect(r.status).toBe(200);
+      await endPlay(r.body.sessionId, 0); // start → end → start: no takeover
+    }
+    const ev = await q<{ kind: string; detail: Record<string, number> }>(sql`select kind, detail from lrn_security_events`);
+    expect(ev).toEqual([{ kind: 'takeover', detail: { restarts: 21, lessonId } }]);
+    // another day (the state cleared): the limit's refusal is the signal
+    store().clearForTests();
+    await w.c1.db.execute(sql`delete from lrn_security_events`);
+    for (let i = 0; i < 10; i++) await endPlay((await start()).body.sessionId, 0);
+    expect((await start()).body).toMatchObject({ code: 'learn_play_starts' });
+    expect((await start()).body).toMatchObject({ code: 'learn_play_starts' });
+    expect(await q(sql`select kind, detail from lrn_security_events`)).toEqual([{ kind: 'takeover', detail: { restarts: 10, refused: 1 } }]);
   });
 });

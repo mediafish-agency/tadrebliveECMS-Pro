@@ -263,7 +263,7 @@ describe.skipIf(!w.up)('the key rules (§6.3)', () => {
     expect((await fetchKey(keyPath(p.sessionId, 1))).status).toBe(200);
   });
 
-  it('≤ 6 new groups a minute and ≤ 2 × elapsed minutes + 10 distinct groups per session', async () => {
+  it('≤ 6 new groups a minute and ≤ 2 × elapsed minutes + 10 distinct groups (per student, video and Cairo day: security review #6)', async () => {
     const v = await seedVideo(w.c1, 30 * 60);
     const l = await videoLesson(w.c1, v.id);
     const p = (await start(token, l)).body;
@@ -278,7 +278,8 @@ describe.skipIf(!w.up)('the key rules (§6.3)', () => {
     expect((await fetchKey(keyPath(p.sessionId, 5))).status).toBe(200); // a group already served: not new
     // the per-minute window passed (the session itself is seconds old): 4 more groups pass (10 distinct), the 11th waits
     // for elapsed time (2 a minute + 10)
-    s.newGroupTimes = s.newGroupTimes.map((t) => t - 61_000);
+    const pace = store().paceOf(s);
+    pace.newTimes = pace.newTimes.map((t) => t - 61_000);
     unthrottle(p.sessionId);
     for (const g of [6, 7, 8, 9]) {
       at(g);
@@ -286,7 +287,7 @@ describe.skipIf(!w.up)('the key rules (§6.3)', () => {
     }
     at(10);
     expect(await fetchKey(keyPath(p.sessionId, 10))).toMatchObject({ status: 429 });
-    s.startedAt -= 60_000; // 1 min elapsed → 2 × 1 + 10 = 12 groups allowed
+    pace.firstAt -= 60_000; // 1 min since the day's first session of the video → 2 × 1 + 10 = 12 groups allowed
     expect((await fetchKey(keyPath(p.sessionId, 10))).status).toBe(200);
   });
 

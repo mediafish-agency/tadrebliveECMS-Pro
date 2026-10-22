@@ -7665,6 +7665,15 @@ What the Phase 9b security review's playback / worker findings changed on the wi
   of `max_views × duration` as its budget; once used up the session ends `limit` (flag `views`): beats answer
   `{stop: 'limit'}`, keys **423 `learn_views_used`** (the player's existing `limit` stop and message), a new start 423.
   `LearnLessonView.video.viewsUsed` is the same number.
+- **#6 — the key pace per (student or staff member, video, Cairo day), across sessions**: §6.3's «≤ 6 new groups a
+  minute», «≤ 2 × elapsed minutes + 10» (elapsed since the day's first session of the video) and `rip_suspect` (⌈90 %⌉ of
+  the video's groups first served within 0.6 × their real time, once a day) count the groups FIRST served that day, so
+  start → keys → end → start no longer resets them (a group served earlier that day is no new group: a rewatch is never
+  held back); the position window, the 20 keys a minute and `velocity` stay per session. **The restart signal:** a
+  student starting one video more than `LEARNING_PLAYBACK.restartsPerDayEvent` (20) times a Cairo day, or refused by the
+  start limit, records a `takeover` event (`detail.restarts`, once a student a day); its label became «إعادة تشغيل
+  متكررة أو من أجهزة مختلفة» / "Repeated restarts or playback from different devices" (no new kind: the DB's check
+  constraint lists the kinds).
 
 ### Production readiness checklist (the lead; with the owner where marked)
 Everything runs with `scripts/deploy.sh` / `deploy-caddy.sh` only, a backup before each step, nothing built on the VPS,
