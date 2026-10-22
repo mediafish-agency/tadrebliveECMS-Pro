@@ -7,6 +7,7 @@ import { TuiButtonLoading, TuiInputDate, TuiInputNumber, TuiProgress, TuiSegment
 import {
   LRN_TID, LRN_UPLOAD_LIMITS, type LrnLessonDto, type LrnMediaDto, type LrnPublishCheck, type LrnQuizRow, type LrnRelease,
 } from '@ecms/shared';
+import { AppContext } from '../../core/context/app-context';
 import { Toast } from '../../core/feedback/toast.service';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { AppDatePipe } from '../../core/i18n/pipes';
@@ -24,6 +25,7 @@ import { LESSON_KIND_ICONS, LESSON_STATUS_OPTIONS, MEDIA_STATUS_OPTIONS, QUIZ_ST
 import { LEARNING_EDIT_SCOPES } from './learning.scope';
 import { canPreviewFree, changedFields, hasNotes, lessonForm, lessonPatch, titleMissing, youtubeId, youtubeWatchUrl, type LessonForm } from './lesson-model';
 import { LrnUploader, pdfRefusal } from './lrn-upload';
+import { LrnVideoLesson } from './video-lesson';
 import { publishCheckText } from './publish-checks';
 import { LRN_FORM_STYLES } from './ui/lrn-styles';
 
@@ -35,7 +37,8 @@ const AUTOSAVE_MS = 2000;
  *  - YouTube: a link → the video id; the preview opens the video on YouTube (the staff app embeds no third-party frame);
  *  - PDF: the upload (progress) → «فتح الملف», «السماح بالتنزيل»;
  *  - quiz: a published quiz of the course, or «اختبار جديد» (the quiz builder);
- *  - video: P2 (protected video) — a notice in P1.
+ *  - video (Phase 9b, video-core): upload → processing → the ready preview (video-lesson.ts) and «عدد مرات المشاهدة»;
+ *    a notice while protected video is off for the center.
  * For every kind: the bilingual title, the notes (all but text), «معاينة مجانية» (YouTube / text), the release (now /
  * from a date; drip and «بعد الحصة رقم» come with P2), «المدة». A DRAFT autosaves 2 s after the last change; a
  * published lesson saves with «حفظ». «تعديلات غير محفوظة: {{n}}» and the leave guard keep work; a stale save (409
@@ -45,7 +48,7 @@ const AUTOSAVE_MS = 2000;
   selector: 'ecms-learning-lesson-page',
   imports: [
     FormsModule, TranslocoPipe, TuiButton, TuiButtonLoading, TuiCalendar, TuiDropdown, TuiInputDate, TuiInputNumber, TuiError, TuiIcon, TuiInput, TuiLabel, TuiLoader, TuiProgress, TuiRadio,
-    TuiSegmented, TuiSwitch, TuiTextfield, AppDatePipe, PageHeader, LrnBackLink, LrnContent, LrnEditor, BilingualText, FileDrop, StatusBadge,
+    TuiSegmented, TuiSwitch, TuiTextfield, AppDatePipe, PageHeader, LrnBackLink, LrnContent, LrnEditor, BilingualText, FileDrop, StatusBadge, LrnVideoLesson,
   ],
   providers: [LEARNING_EDIT_SCOPES],
   styles: [LRN_FORM_STYLES, `
@@ -204,7 +207,14 @@ const AUTOSAVE_MS = 2000;
                 </section>
               }
               @case ('video') {
-                <div class="notice" role="status"><tui-icon icon="@tui.clapperboard" /><span>{{ 'learning.lesson.videoP2' | transloco }}</span></div>
+                <!-- Phase 9b (video-core): upload → processing → the ready preview (video-lesson.ts) -->
+                <section class="card">
+                  @if (videoOn()) {
+                    <ecms-lrn-video-lesson [media]="pdfMedia()" (mediaChange)="onVideo($event)" />
+                  } @else {
+                    <div class="notice" role="status"><tui-icon icon="@tui.clapperboard" /><span>{{ 'learning.video.off' | transloco }}</span></div>
+                  }
+                </section>
               }
             }
 
@@ -242,6 +252,15 @@ const AUTOSAVE_MS = 2000;
                 <label tuiLabel for="lrn-lesson-duration">{{ 'learning.lesson.duration' | transloco }}</label>
                 <input tuiInputNumber id="lrn-lesson-duration" [min]="0" [max]="600" [ngModel]="form().durationMin" (ngModelChange)="setDuration($event)" [attr.data-testid]="TID.lesson.page + '-duration'" />
               </tui-textfield>
+              @if (l.kind === 'video') {
+                <!-- Phase 9b (video-core): «عدد مرات المشاهدة» (empty = no limit) -->
+                <tui-textfield>
+                  <label tuiLabel for="lrn-lesson-max-views">{{ 'learning.video.maxViews' | transloco }}</label>
+                  <input tuiInputNumber id="lrn-lesson-max-views" [min]="1" [max]="50" [ngModel]="form().maxViews" (ngModelChange)="patch({ maxViews: $event === null || $event === '' ? null : +$event })"
+                         data-testid="lrn-lesson-max-views" />
+                </tui-textfield>
+                <small class="field-hint">{{ 'learning.video.maxViewsHint' | transloco }}</small>
+              }
               @if (freePreviewAllowed()) {
                 <label class="lrn-toggle">
                   <input tuiSwitch type="checkbox" [ngModel]="form().freePreview" (ngModelChange)="patch({ freePreview: !!$event })" [attr.data-testid]="TID.lesson.freePreview" />
@@ -278,7 +297,7 @@ export class LearningLessonPage implements LeavableLearningPage {
   protected readonly load = signal<'loading' | 'ready' | 'failed'>('loading');
   protected readonly lesson = signal<LrnLessonDto | null>(null);
   private readonly saved = signal<LessonForm | null>(null);
-  protected readonly form = signal<LessonForm>({ title: { ar: '', en: '' }, body: null, youtubeId: null, mediaId: null, quizId: null, durationMin: null, freePreview: false, allowDownload: false, release: { type: 'now' } });
+  protected readonly form = signal<LessonForm>({ title: { ar: '', en: '' }, body: null, youtubeId: null, mediaId: null, quizId: null, durationMin: null, freePreview: false, allowDownload: false, release: { type: 'now' }, maxViews: null });
   protected readonly saveState = signal<'idle' | 'saving' | 'saved' | 'stale'>('idle');
   protected readonly saving = computed(() => this.saveState() === 'saving');
   protected readonly publishing = signal(false);
@@ -298,6 +317,9 @@ export class LearningLessonPage implements LeavableLearningPage {
     return s ? changedFields(s, this.form()).length : 0;
   });
   protected readonly titleIsMissing = computed(() => titleMissing(this.form().title));
+  private readonly appContext = inject(AppContext);
+  /** Phase 9b (video-core): protected video is on for the center (the boot's learning.video) */
+  protected readonly videoOn = computed(() => this.appContext.learning()?.video === true);
   protected readonly kindIcon = computed(() => LESSON_KIND_ICONS[this.lesson()?.kind ?? 'text']);
   protected readonly notes = computed(() => !!this.lesson() && hasNotes(this.lesson()!.kind));
   protected readonly freePreviewAllowed = computed(() => !!this.lesson() && canPreviewFree(this.lesson()!.kind));
@@ -457,6 +479,12 @@ export class LearningLessonPage implements LeavableLearningPage {
     } finally {
       this.uploading.set(false);
     }
+  }
+
+  /** Phase 9b (video-core): a new video for this lesson (its id is saved with the lesson). */
+  protected onVideo(m: LrnMediaDto | null): void {
+    this.pdfMedia.set(m);
+    this.patch({ mediaId: m?.id ?? null });
   }
 
   protected async openPdf(mediaId: number): Promise<void> {

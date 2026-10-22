@@ -11,6 +11,7 @@ import { AppDatePipe } from '../../core/i18n/pipes';
 import { ConfirmService } from '../../shared/ui/confirm-dialog';
 import { StatusBadge } from '../../shared/ui/status-badge';
 import { LearningApi } from './learning-api';
+import { VideoApi } from './video-api';
 import { learningAccess } from './learning-access';
 import { ATTEMPT_STATUS_OPTIONS, CREDENTIAL_STATE_OPTIONS } from './learning-labels';
 import { LEARNING_SCOPE } from './learning.scope';
@@ -116,8 +117,12 @@ import { LrnSlipStore, slipQr } from './lrn-slips';
             <h3>{{ 'learning.studentTab.devices' | transloco }}</h3>
             <ul>
               @for (d of tab()!.devices; track d.id) {
-                <li><tui-icon [icon]="d.kind === 'app' ? '@tui.smartphone' : '@tui.monitor'" /><span class="grow">{{ d.label ?? ('learning.studentTab.device' | transloco) }}</span>
-                  <span class="muted">{{ d.lastSeen | appDate: 'datetime' }}</span></li>
+                <!-- Phase 9b (video-core): a released device is shown as such; one device can be released alone -->
+                <li [class.muted]="d.released" data-testid="lrn-student-device"><tui-icon [icon]="d.kind === 'app' ? '@tui.smartphone' : '@tui.monitor'" /><span class="grow">{{ d.label ?? ('learning.studentTab.device' | transloco) }}</span>
+                  <span class="muted">{{ d.lastSeen | appDate: 'datetime' }}</span>
+                  @if (d.released) { <span class="muted">{{ 'learning.video.deviceReleased' | transloco }}</span> }
+                  @else { <button tuiButton type="button" size="xs" appearance="flat" (click)="releaseDevice(d.id, d.label)">{{ 'learning.video.releaseDevice' | transloco }}</button> }
+                </li>
               }
             </ul>
             <button tuiButton type="button" size="s" appearance="secondary" iconStart="@tui.rotate-ccw" (click)="resetDevices()">{{ 'learning.studentTab.resetDevices' | transloco }}</button>
@@ -133,6 +138,7 @@ export class StudentLearningPanel {
   protected readonly TID = LRN_TID;
   protected readonly i18n = inject(I18nService);
   private readonly api = inject(LearningApi);
+  private readonly videoApi = inject(VideoApi);
   private readonly toast = inject(Toast);
   private readonly confirm = inject(ConfirmService);
   private readonly slips = inject(LrnSlipStore);
@@ -203,6 +209,18 @@ export class StudentLearningPanel {
     if (!id || !(await this.confirm.ask({ title: this.i18n.t('learning.studentTab.resetDevices') }))) return;
     try {
       await this.api.resetDevices(id);
+      await this.load(id);
+    } catch (e) {
+      this.toast.error(e);
+    }
+  }
+
+  /** Phase 9b (video-core): «إلغاء الجهاز» — one device's slot freed (the student signs in there again to use it). */
+  protected async releaseDevice(deviceId: number, label: string | null): Promise<void> {
+    const id = this.recordId();
+    if (!id || !(await this.confirm.ask({ title: this.i18n.t('learning.video.releaseDevice'), message: label ?? '' }))) return;
+    try {
+      await this.videoApi.releaseDevice(id, deviceId);
       await this.load(id);
     } catch (e) {
       this.toast.error(e);

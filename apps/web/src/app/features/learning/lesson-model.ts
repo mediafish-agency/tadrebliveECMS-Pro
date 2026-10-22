@@ -40,6 +40,8 @@ export interface LessonForm {
   freePreview: boolean;
   allowDownload: boolean;
   release: LrnRelease;
+  /** Phase 9b (video-core): «عدد مرات المشاهدة» of a video lesson (1–50; null = no limit) */
+  maxViews: number | null;
 }
 
 export function lessonForm(l: LrnLessonDto): LessonForm {
@@ -53,11 +55,12 @@ export function lessonForm(l: LrnLessonDto): LessonForm {
     freePreview: l.freePreview,
     allowDownload: l.allowDownload,
     release: l.release.type === 'date' ? { type: 'date', at: l.release.at } : l.release.type === 'now' ? { type: 'now' } : l.release,
+    maxViews: l.maxViews ?? null,
   };
 }
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
-const FIELDS = ['title', 'body', 'youtubeId', 'mediaId', 'quizId', 'durationMin', 'freePreview', 'allowDownload', 'release'] as const;
+const FIELDS = ['title', 'body', 'youtubeId', 'mediaId', 'quizId', 'durationMin', 'freePreview', 'allowDownload', 'release', 'maxViews'] as const;
 
 /** The fields that differ from the loaded lesson. */
 export function changedFields(saved: LessonForm, now: LessonForm): (typeof FIELDS)[number][] {

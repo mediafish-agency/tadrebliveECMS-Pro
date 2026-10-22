@@ -68,6 +68,13 @@ import { LIMITS_RESOLVER, type LearningStore, type LimitsResolver } from '../con
 import { learnError } from '../learning-http.js';
 import { authorScope, type AuthorScope } from '../authoring/scope.js';
 import { LearningStorageQuota, lockQuota, storageUsed } from './storage-quota.js';
+// Phase 9b (L-V1's hunk): protected video — a completed source is queued for the worker (it waits `uploaded` without
+// the bucket + CDN: video-store.ts), a deleted video's job / keys / segments go, and the DTO carries the queue's stage,
+// progress, place and ETA
+import { videoJobInfo } from '../video/jobs.js';
+import { enqueueVideo, videoDeleted, videoWaitReason } from '../video/video-jobs.js';
+import { addUsage } from '../video/worker.service.js';
+import { platformDb } from '../../db/platform-db.js';
 
 type MediaRow = typeof lrnMedia.$inferSelect;
 type Variant = NonNullable<MediaRow['variants']>[number];
@@ -426,6 +433,10 @@ export class LearningMediaService implements OnModuleDestroy {
         readyAt: kind === 'pdf' ? (sql`now()` as unknown as Date) : null, updatedAt: sql`now()` as unknown as Date, updatedBy: s.userId,
       }).where(eq(lrnMedia.id, id));
     });
+    // Phase 9b (L-V1): a video source goes to the worker's queue (or waits `uploaded`: budget / queue cap; the sweep);
+    // the day's uploaded bytes (the console's «استهلاك التعلّم»)
+    if (kind === 'video') await enqueueVideo(tdb(), currentTenant(), id).catch((e: unknown) => this.log.warn(`video not queued (media ${id}): ${e instanceof Error ? e.message : String(e)}`));
+    await addUsage(platformDb(), currentTenant().id, { uploadedBytes: declared }).catch(() => undefined);
     return this.get(id);
   }
 
@@ -551,7 +562,7 @@ export class LearningMediaService implements OnModuleDestroy {
     const page = list.slice(0, PAGE).map(camelRow);
     const usage = await mediaUsage(conn, page.map((r) => r.id));
     return {
-      items: page.map((r) => toLrnMediaDto(r, usage.get(r.id) ?? 0, ownerOf(r))),
+      items: await withVideoQueue(page.map((r) => toLrnMediaDto(r, usage.get(r.id) ?? 0, ownerOf(r)))),
       next: list.length > PAGE ? page[page.length - 1]!.id : null,
     };
   }
@@ -563,7 +574,7 @@ export class LearningMediaService implements OnModuleDestroy {
     const row = await loadRow(conn, id);
     assertOwnFile(s, row);
     const usage = await mediaUsage(conn, [id]);
-    return toLrnMediaDto(row, usage.get(id) ?? 0, ownerOf(row));
+    return (await withVideoQueue([toLrnMediaDto(row, usage.get(id) ?? 0, ownerOf(row))]))[0]!;
   }
 
   /** PATCH LEARNING_PATHS.mediaItem(id): the title. */
@@ -589,6 +600,8 @@ export class LearningMediaService implements OnModuleDestroy {
         status: 'deleted', deletedAt: sql`now()` as unknown as Date, reservedBytes: 0, updatedAt: sql`now()` as unknown as Date, updatedBy: s.userId,
       }).where(eq(lrnMedia.id, id));
     });
+    // Phase 9b (L-V1): a video's live job, keys and segments (R44's video step again daily)
+    if (row.kind === 'video') await videoDeleted(tdb(), currentTenant(), id).catch(() => undefined);
   }
 
   /** GET LEARNING_PATHS.mediaFile(id): a PDF's short-lived link (inline). */
@@ -608,6 +621,32 @@ export class LearningMediaService implements OnModuleDestroy {
 export async function pdfLink(key: string, title: string, disposition: 'inline' | 'attachment', store: LearningStore = learnStore()): Promise<LrnFileLink> {
   const url = await store.presignGet(key, U.pdfUrlTtlSec, { disposition: contentDisposition(disposition, title), contentType: LRN_PDF_MIME });
   return { url, expiresAt: new Date(Date.now() + U.pdfUrlTtlSec * 1000).toISOString(), disposition };
+}
+
+/**
+ * Phase 9b (L-V1): the videos' queue state on their DTOs — a queued / processing one's stage, progress, place and ETA
+ * (the platform's learning_jobs); an `uploaded` one waiting for the month's processing budget or the queue cap says
+ * so in `stage` (`budget` | `full` | `off`). Best effort: the platform unreachable leaves the DTOs as they are.
+ */
+async function withVideoQueue(items: LrnMediaDto[]): Promise<LrnMediaDto[]> {
+  const live = items.filter((d) => d.kind === 'video' && (d.status === 'queued' || d.status === 'processing'));
+  const waiting = items.filter((d) => d.kind === 'video' && d.status === 'uploaded');
+  if (!live.length && !waiting.length) return items;
+  try {
+    const t = currentTenant();
+    const info = await videoJobInfo(t.id, live.map((d) => d.id));
+    for (const d of live) {
+      const j = info.get(d.id);
+      if (j) Object.assign(d, { stage: j.stage, progress: j.progress, queuePosition: j.queuePosition, etaSec: j.etaSec });
+    }
+    if (waiting.length) {
+      const why = await videoWaitReason(t.id);
+      for (const d of waiting) d.stage = why ?? 'queued';
+    }
+  } catch {
+    // the queue's view is an extra: the files list answers without it
+  }
+  return items;
 }
 
 /** A raw `select m.*` row (snake_case) as the drizzle row shape. */

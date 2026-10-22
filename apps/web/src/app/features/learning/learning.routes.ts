@@ -15,6 +15,9 @@ export const learningOpenGuard: CanActivateFn = () => {
   return on || inject(Router).parseUrl('/');
 };
 
+/** Phase 9b (video-core): the protected-video screens exist only while the platform's `learning.video` lists the center. */
+export const learningVideoGuard: CanActivateFn = () => inject(AppContext).learning()?.video === true || inject(Router).parseUrl('/learning');
+
 /**
  * OWNER: L-W2 (Phase 9 staff UI; docs/PHASE9-LMS-PLAN.md §9.1). «التعلّم» — mounted at `/learning` by app.routes.ts
  * (center hosts, inside the staff shell, lazy: the initial bundle carries none of it). `learningOpenGuard` on the
@@ -42,6 +45,8 @@ export const LEARNING_ROUTES: Routes = [
           { path: 'quizzes', canActivate: [learningQuizzesGuard], loadComponent: () => import('./quizzes.page').then((m) => m.LearningQuizzesPage) },
           { path: 'media', canActivate: [learningTeachGuard], loadComponent: () => import('./media.page').then((m) => m.LearningMediaPage) },
           { path: 'settings', canActivate: [learningManageGuard], loadComponent: () => import('./settings.page').then((m) => m.LearningSettingsPage) },
+          // Phase 9b (video-core): «تنبيهات الحماية» — learning:manage, while protected video is on for the center
+          { path: 'security', canActivate: [learningManageGuard, learningVideoGuard], loadComponent: () => import('./security.page').then((m) => m.LearningSecurityPage) },
         ],
       },
       { path: '**', redirectTo: '' },
