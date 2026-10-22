@@ -1,5 +1,6 @@
-// «التعلّم» editor (L-W1): the frame, the toolbar (one scrolling row on a phone), the surface (the content look of
-// lrn-content.scss) and the node views. Logical properties only; RTL first.
+// «التعلّم» editor (L-W1): the frame, the toolbar (its buttons wrap onto as many rows as the width needs — Phase 9b
+// item 2: a phone used to hide two thirds of them past the edge of a row that scrolled without any cue), the surface
+// (the content look of lrn-content.scss) and the node views. Logical properties only; RTL first.
 .lrn-editor { display: block; min-inline-size: 0; }
 
 .lrn-editor-frame {
@@ -11,20 +12,16 @@
 }
 
 .lrn-toolbar {
-  display: flex; align-items: center; gap: 2px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 2px;
   padding: var(--ecms-space-1);
   border-block-end: 1px solid var(--ecms-border);
-  overflow-x: auto; scrollbar-width: thin;
+  min-inline-size: 0;
   position: sticky; inset-block-start: 0; z-index: 1;
   background: var(--ecms-surface); border-start-start-radius: inherit; border-start-end-radius: inherit;
   > button { flex: none; }
   .lrn-tool-on { background: var(--ecms-ink-soft); color: var(--ecms-text); }
   .lrn-tool-sep { flex: none; inline-size: 1px; block-size: 20px; margin-inline: var(--ecms-space-1); background: var(--ecms-border-strong); }
   &.lrn-table-tools { gap: var(--ecms-space-1); background: var(--ecms-surface-2); position: static; }
-}
-
-@media (min-width: 900px) {
-  .lrn-editor:not(.lrn-editor-compact) .lrn-toolbar:not(.lrn-table-tools) { flex-wrap: wrap; overflow-x: visible; }
 }
 
 .lrn-editor-body { position: relative; }
