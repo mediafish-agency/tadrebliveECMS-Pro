@@ -18,6 +18,7 @@ import type { TenantConn } from '../../db/types.js';
 import { pgError } from '../../registry/write/pg-errors.js';
 import { learnError } from '../learning-http.js';
 import type { AuthorScope } from '../authoring/scope.js';
+import { shareContentWith } from '../media/doc-media.js';
 import { lockQuota, storageUsed, type LearningStorageQuota } from '../media/storage-quota.js';
 
 export const LRN_SVG_MIME = 'image/svg+xml';
@@ -59,7 +60,11 @@ export async function storeLrnSvg(
   const rel = lrnSvgRel(t.id, sha);
   const path = `/files/${rel}`;
   const existing = await liveSvg(tdb(), sha);
-  if (existing) return { id: existing, path };
+  if (existing) {
+    // another teacher's same drawing (a molecule both drew): the row becomes the center's, so both may use it (review #10)
+    await shareContentWith(tdb(), existing, s);
+    return { id: existing, path };
+  }
   const { value: limit } = await quota.limit();
   const before = await storageUsed(tdb());
   if (before.used + before.reserved + bytes.length > limit) throw learnError('learn_quota_exceeded', { used: before.used, reserved: before.reserved, limit });
@@ -69,7 +74,10 @@ export async function storeLrnSvg(
   const save = () => runInTx(async (tx) => {
     await lockQuota(tx);
     const again = await liveSvg(tx, sha);
-    if (again) return again;
+    if (again) {
+      await shareContentWith(tx, again, s);
+      return again;
+    }
     const q = await storageUsed(tx);
     if (q.used + q.reserved + bytes.length > limit) throw learnError('learn_quota_exceeded', { used: q.used, reserved: q.reserved, limit });
     const [row] = await tx.insert(lrnMedia).values({

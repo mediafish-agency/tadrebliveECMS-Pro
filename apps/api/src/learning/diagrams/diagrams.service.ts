@@ -29,7 +29,7 @@ import type { TenantConn } from '../../db/types.js';
 import { one, pgArray, rows } from '../../modules/billing/sql.js';
 import { LIMITS_RESOLVER, type LimitsResolver } from '../contracts.js';
 import { learnError } from '../learning-http.js';
-import { authorScope, canRead, type AuthorScope } from '../authoring/scope.js';
+import { authorScope, canRead, referenceFilter, type AuthorScope } from '../authoring/scope.js';
 import { LearningStorageQuota } from '../media/storage-quota.js';
 import { renderLrnDiagramSvg } from './diagram-svg.js';
 import { LRN_MOLECULE_LIMITS, precheckMolecule, runMolecule } from './molecule-svg.js';
@@ -134,10 +134,15 @@ interface VersionRow {
 
 const iso = (d: Date | string): string => (d instanceof Date ? d : new Date(d)).toISOString();
 
-/** Is `id` a live picture of this center (a WebP image: never an SVG, never a PDF or a video)? */
-async function livePicture(conn: TenantConn, id: number): Promise<boolean> {
+/**
+ * Is `id` a live picture of this center (a WebP image: never an SVG, never a PDF or a video) that the author may use
+ * (security review #10: a teacher-limited author's own teacher's or the center's — another teacher's answers like a
+ * missing one)?
+ */
+async function livePicture(conn: TenantConn, id: number, s: AuthorScope): Promise<boolean> {
   return !!(await one(conn, sql`
-    select 1 from lrn_media where id = ${id} and kind = 'image' and status = 'ready' and deleted_at is null and coalesce(mime, '') <> ${LRN_SVG_MIME}`));
+    select 1 from lrn_media where id = ${id} and kind = 'image' and status = 'ready' and deleted_at is null and coalesce(mime, '') <> ${LRN_SVG_MIME}
+      and ${referenceFilter(s, sql`owner_teacher_id`)}`));
 }
 
 /** Documents referencing each diagram (any version): lessons, course descriptions, question versions, quiz instructions. */
@@ -238,14 +243,14 @@ export class LearningDiagramsService {
   /* ---------------------------------------------------------------- writes */
 
   /** The spec of a write (422 learn_diagram_invalid {issues}) with its pictures checked. */
-  private async checked(conn: TenantConn, body: DiagramWriteBody): Promise<LrnDiagramSpec> {
+  private async checked(conn: TenantConn, s: AuthorScope, body: DiagramWriteBody): Promise<LrnDiagramSpec> {
     const c = checkLrnDiagram(body.spec);
     if (!c.ok) throw learnError('learn_diagram_invalid', { issues: c.issues });
     const issues: { path: string; message: string }[] = [];
-    if (c.spec.background && !(await livePicture(conn, c.spec.background.mediaId))) {
+    if (c.spec.background && !(await livePicture(conn, c.spec.background.mediaId, s))) {
       issues.push({ path: 'spec.background.mediaId', message: `image ${c.spec.background.mediaId} is not a live picture of this center` });
     }
-    if (body.pngMediaId && !(await livePicture(conn, body.pngMediaId))) issues.push({ path: 'pngMediaId', message: `image ${body.pngMediaId} is not a live picture of this center` });
+    if (body.pngMediaId && !(await livePicture(conn, body.pngMediaId, s))) issues.push({ path: 'pngMediaId', message: `image ${body.pngMediaId} is not a live picture of this center` });
     if (issues.length) throw learnError('learn_diagram_invalid', { issues });
     return c.spec;
   }
@@ -253,7 +258,7 @@ export class LearningDiagramsService {
   /** POST LEARNING_PATHS.diagrams — a new diagram at version 1. */
   async create(body: DiagramWriteBody): Promise<LrnDiagramDto> {
     const s = authorScope();
-    const spec = await this.checked(tdb(), body);
+    const spec = await this.checked(tdb(), s, body);
     const title = body.title ?? '';
     const svg = await storeLrnSvg(this.quota, s, renderLrnDiagramSvg(spec), { title: title || 'diagram', width: spec.width, height: spec.height });
     const id = await runInTx(async (tx) => {
@@ -272,7 +277,7 @@ export class LearningDiagramsService {
   async update(id: number, body: DiagramWriteBody): Promise<LrnDiagramDto> {
     const s = authorScope();
     await this.load(tdb(), s, id);
-    const spec = await this.checked(tdb(), body);
+    const spec = await this.checked(tdb(), s, body);
     const hash = specHash(spec);
     const current = await one<{ hash: string; png_media_id: number | null }>(tdb(), sql`
       select v.hash, v.png_media_id from lrn_diagram_versions v join lrn_diagrams d on d.id = v.diagram_id and v.version_no = d.current_version where d.id = ${id}`);

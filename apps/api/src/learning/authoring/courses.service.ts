@@ -249,7 +249,8 @@ export class LearningCoursesService {
       if (b.sort !== undefined) set.sort = b.sort;
       if (b.description !== undefined) set.description = await assertContent(tx, b.description, 'description', 'description');
       if (b.coverMediaId !== undefined) {
-        if (b.coverMediaId !== null && !(await liveImageIds(tx, [b.coverMediaId])).has(b.coverMediaId)) throw validation('coverMediaId', 'media_unknown');
+        // security review #10: a teacher-limited author's own teacher's picture or the center's (another's = unknown)
+        if (b.coverMediaId !== null && !(await liveImageIds(tx, [b.coverMediaId], s)).has(b.coverMediaId)) throw validation('coverMediaId', 'media_unknown');
         set.coverMediaId = b.coverMediaId;
       }
       if (b.settings) set.settings = { ...courseSettings(c.settings), ...Object.fromEntries(Object.entries(b.settings).filter(([, v]) => v !== undefined)) };

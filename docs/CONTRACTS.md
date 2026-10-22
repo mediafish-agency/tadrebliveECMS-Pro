@@ -7685,6 +7685,15 @@ Wire changes and new rules (everything else keeps its shape):
   `LEARN_KEY_SHAPES` (`order`, `pairs`, `blanks`): before the full review a hit everywhere EXCEPT as the direct children
   of a `response` (the learner's own answer carries them). Not banned: `seed` (PlayStart's `watermark.seed` is a
   learner field).
+- **#10 the author's scope in every reference** — `scope.ts` `canReference` / `referenceFilter` / `writerScope`: a
+  teacher-limited author's documents (the content check of every write and of POST `contentCheck`), a diagram's
+  background and raster copy, and a course cover reference only images, molecule drawings and diagrams of their own
+  teacher or of the center (no owner); another teacher's answers `media_unknown` (documents, cover: 422 validation
+  `coverMediaId` / `media_unknown`) or `learn_diagram_invalid`, with the same message as an id that does not exist.
+  The publish checks (`storedContentOk`) keep no author restriction (they ask whether the files still exist). **Content
+  addressing:** images and SVGs stay one row per content; when a teacher-limited author stores bytes another teacher's
+  row holds (the same picture, a molecule both drew), the row becomes the center's (`owner_teacher_id` null) so both
+  may use it — it then leaves the first teacher's own «ملفات التعلّم» list (`shareContentWith`).
 
 ### Production readiness checklist (the lead; with the owner where marked)
 Everything runs with `scripts/deploy.sh` / `deploy-caddy.sh` only, a backup before each step, nothing built on the VPS,
