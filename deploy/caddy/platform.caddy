@@ -147,6 +147,10 @@
 			header Cache-Control "no-store"
 			respond 404
 		}
+		# Protected video's session paths are a 404 here, but their ticket stays out of the access log all the same
+		# (security review #7; api.caddy `(api)` on every other host)
+		@learnPlay path /api/portal/learn/play/* /api/learning/play/*
+		log_skip @learnPlay
 		@marketingApi path /api/public/* /api/boot
 		handle @marketingApi {
 			# WhatsApp Business (Phase 5): Meta's webhook carries a center's hook key in its path — never in the access log

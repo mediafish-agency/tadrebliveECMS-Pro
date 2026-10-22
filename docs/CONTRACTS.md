@@ -7680,6 +7680,13 @@ What the Phase 9b security review's playback / worker findings changed on the wi
   previews too), and a student's when the center switched «التعلّم» off, the lesson is no longer a published video lesson
   of a published course, its video is no longer ready, or COURSE_ACCESS no longer opens the lesson's unit to the
   student. A failed read (the platform setting, the center's DB) ends nothing that tick.
+- **#7 — Caddy's access log**: `deploy/caddy/api.caddy` `(api)` (every host that imports it: centers in both states, the
+  console, the platform's SPA / site states) and the marketing state's own `/api/*` block in `platform.caddy`:
+  `@learnPlay path /api/portal/learn/play/* /api/learning/play/*` + `log_skip @learnPlay` — the session id and the
+  ticket never reach `/var/log/caddy/ecms.log` (the API's request log already scrubbed them). Pinned by
+  `caddy-learning.spec` (the snippets; a real Caddy's log on center / published center / marketing / console hosts with
+  ECMS_LEARNING unset and on, case and dot-segment spellings included; `caddy validate` of the production file in both
+  states); `caddy.spec` / `caddy-center-site.spec` compare it apart from Release 0.
 
 ### Production readiness checklist (the lead; with the owner where marked)
 Everything runs with `scripts/deploy.sh` / `deploy-caddy.sh` only, a backup before each step, nothing built on the VPS,
