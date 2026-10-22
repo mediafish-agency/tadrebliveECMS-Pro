@@ -37,7 +37,7 @@ import { TenantsService } from '../../platform/tenants.service.js';
 import { slugProblem } from '../../platform/validation.js';
 import { ServerEvents, type LiveRequest } from '../analytics/server-events.js';
 import { assertHuman, FORM_TOKEN_MIN_SEC } from '../common/form-guard.js';
-import { ipHash, phoneHash } from '../common/keys.js';
+import { limitAddress, limitIpHash, phoneHash } from '../common/keys.js';
 import { saasError, TRIAL_USED_MESSAGE } from '../common/messages.js';
 import { visitorAudit } from '../common/request.js';
 import { insertLead } from '../leads/leads.service.js';
@@ -109,7 +109,9 @@ export class SignupService {
     const settings = await getSetting('signup');
     if (settings.mode === 'off') throw saasError('signup_closed');
     assertHuman(i, now);
-    const ih = ipHash(ip, now);
+    // the per-address limits (signups an hour, the OTP sends) count an IPv6 client by its /64 (limitAddress; IPv4 as
+    // before: its hash unchanged) — as the portal's since p9-fix (O2) and the app's find-center (P8-Q)
+    const ih = limitIpHash(ip, now);
 
     const plan = i.planCode ? await planByCode(i.planCode) : null;
     const planCode = plan && plan.active && plan.isPublic && plan.billable ? plan.code : SAAS_STANDARD_PLAN;
@@ -128,7 +130,7 @@ export class SignupService {
 
     if (mode === 'instant') {
       try {
-        const r = await this.otp.issue({ purpose: 'signup', phoneE164: i.phoneE164, lang: i.lang, ip, id: publicId, prefer: 'sms_first' });
+        const r = await this.otp.issue({ purpose: 'signup', phoneE164: i.phoneE164, lang: i.lang, ip: limitAddress(ip), id: publicId, prefer: 'sms_first' });
         if (r.delivery?.unavailable) mode = 'assisted';
         else {
           // only from `started`: a complete racing this start (while the code was on its way) already made it an
@@ -154,7 +156,7 @@ export class SignupService {
   async resend(publicId: string, lang: Lang, ip: string | null) {
     const s = await this.byPublicId(publicId);
     if (s.status !== 'otp_sent') throw saasError('signup_bad_state');
-    const r = await this.otp.resend(publicId, { purpose: 'signup', phoneE164: s.phoneE164, lang, ip, prefer: 'whatsapp_only' });
+    const r = await this.otp.resend(publicId, { purpose: 'signup', phoneE164: s.phoneE164, lang, ip: limitAddress(ip), prefer: 'whatsapp_only' });
     if (r.delivery && !r.delivery.sent) throw saasError(r.delivery.unavailable ? 'otp_not_configured' : 'otp_delivery_failed');
     return r.info;
   }
