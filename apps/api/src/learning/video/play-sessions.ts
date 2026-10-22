@@ -1,0 +1,330 @@
+/**
+ * Playback sessions in memory (L-V1; docs/PHASE9-LMS-PLAN.md §6.2, §12.2; D18): one entry per live session — who, which
+ * video and attempt, the device, the last beat, the position, the key groups fetched (the window / rate / budget / rip
+ * rules of §6.3), the reported bytes and play seconds (the egress estimate, §12.4; «عدد مرات المشاهدة») — with an index by
+ * (center, student) for the takeover and by (center, staff user) for the one-preview rule. NO database write per beat or
+ * key: the entries are MIRRORED to `lrn_play_sessions` at start, at end and every LEARNING_PLAYBACK.mirrorSec (60 s), one
+ * statement per center; the same tick ends the sessions without a beat for beatTimeoutSec (75 s) or older than
+ * sessionMaxSec (6 h) as `expired`, and adds each session's new egress / play seconds to `learning_usage_daily`.
+ * After an API restart a session comes back from its mirror on its next call while the mirror is ≤ 90 s old (`reload`);
+ * an ended one comes back ENDED (its reason answers the player). Ended entries stay 15 minutes for that, then go.
+ * The daily key budget (distinct groups per student per Cairo day, across sessions) lives here too, seeded from the
+ * day's mirrored sessions after a restart.
+ */
+import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
+import { sql } from 'drizzle-orm';
+import { cairoToday, LEARNING_PLAYBACK as P, type LrnPlayClient, type LrnPlayEndReason, type LrnRendition, type LrnVideoManifest } from '@ecms/shared';
+import { platformDb } from '../../db/platform-db.js';
+import type { TenantConn, TenantRecord } from '../../db/types.js';
+import { monthlyBillingJobEnabled } from '../../modules/billing/monthly-billing.job.js';
+import { onCenter } from './centers.js';
+import { all, exec, first } from './sql-util.js';
+import { addUsage } from './worker.service.js';
+
+export interface PlaySession {
+  sid: string;
+  tenant: TenantRecord;
+  /** null = a staff preview */
+  studentId: number | null;
+  staffUserId: number | null;
+  identityId: number | null;
+  /** the portal refresh family the session started on (the bearer, when sent, must be of it) */
+  familyId: string | null;
+  deviceId: number | null;
+  lessonId: number | null;
+  courseId: number | null;
+  mediaId: number;
+  attempt: number;
+  manifest: LrnVideoManifest;
+  keyGroups: number;
+  durationSec: number;
+  client: LrnPlayClient;
+  levelsCap?: '480p';
+  wmCode: string;
+  startedAt: number;
+  lastBeat: number;
+  pos: number;
+  playing: boolean;
+  endedAt: number | null;
+  endReason: LrnPlayEndReason | null;
+  /** distinct key groups served */
+  groups: Set<number>;
+  /** when each NEW group was first served (the per-minute rule) */
+  newGroupTimes: number[];
+  /** window / rate breaks (the velocity rule) */
+  breaks: number[];
+  /** request times per kind (the per-session throttles) */
+  hits: { beat: number[]; key: number[]; playlist: number[] };
+  /** the player's reported bytes, the highest bandwidth served (bits/s), the seconds actually playing */
+  bytes: number;
+  maxBandwidth: number;
+  playSec: number;
+  /** what the usage table already holds of this session */
+  accounted: { egress: number; play: number };
+  /** event counters (tamper, devtools, …) and play_sec, as mirrored into lrn_play_sessions.flags */
+  flags: Record<string, number>;
+  ripFlagged: boolean;
+  /** the last mirror wrote everything */
+  dirty: boolean;
+}
+
+/** The estimated egress of a session (§12.4): min(the player's bytes, groups × 60 s × the highest bitrate served). */
+export const egressOf = (s: Pick<PlaySession, 'bytes' | 'groups' | 'maxBandwidth'>): number =>
+  Math.round(Math.min(s.bytes, (s.groups.size * P.keyGroupSec * s.maxBandwidth) / 8));
+
+/** Keep the times within the last `ms` (in place) and say how many remain. */
+export function within(times: number[], now: number, ms: number): number {
+  let i = 0;
+  while (i < times.length && now - times[i]! > ms) i++;
+  if (i) times.splice(0, i);
+  return times.length;
+}
+
+const ENDED_KEEP_MS = 15 * 60_000;
+const WM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+/** A 6-character watermark code (no 0 / O / 1 / I). */
+export function newWmCode(rand: (n: number) => Buffer): string {
+  const b = rand(P.watermark.codeLength);
+  return [...b].map((x) => WM_ALPHABET[x % WM_ALPHABET.length]).join('');
+}
+
+@Injectable()
+export class PlaySessions implements OnModuleInit, OnModuleDestroy {
+  private readonly log = new Logger('LearningPlay');
+  private readonly bySid = new Map<string, PlaySession>();
+  /** `${tenantId}:${studentId}` → sids */
+  private readonly byStudent = new Map<string, Set<string>>();
+  /** `${tenantId}:${day}:${studentId}` → the day's distinct `${media}:${group}` (+ what earlier processes served) */
+  private readonly budget = new Map<string, { seeded: number; set: Set<string> }>();
+  /** `${tenantId}:${day}:${studentId}` → takeovers today, and whether the event was recorded */
+  private readonly takeovers = new Map<string, { n: number; recorded: boolean }>();
+  private timer: NodeJS.Timeout | null = null;
+  private mirroring: Promise<void> | null = null;
+
+  onModuleInit(): void {
+    if (!monthlyBillingJobEnabled()) return;
+    this.timer = setInterval(() => void this.tick().catch((e: unknown) => this.log.warn(`play mirror: ${e instanceof Error ? e.message : String(e)}`)), P.mirrorSec * 1000);
+    this.timer.unref();
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    if (this.timer) clearInterval(this.timer);
+    await this.tick().catch(() => undefined);
+  }
+
+  /* ---------------------------------------------------------------- the map */
+
+  get(sid: string): PlaySession | undefined {
+    return this.bySid.get(sid);
+  }
+
+  /** The student's sessions not ended (this process). */
+  liveOf(tenantId: number, studentId: number): PlaySession[] {
+    return [...(this.byStudent.get(`${tenantId}:${studentId}`) ?? [])].map((sid) => this.bySid.get(sid)!).filter((s) => s && s.endedAt === null);
+  }
+
+  /** A staff member's previews not ended. */
+  staffLiveOf(tenantId: number, userId: number): PlaySession[] {
+    return [...this.bySid.values()].filter((s) => s.tenant.id === tenantId && s.staffUserId === userId && s.endedAt === null);
+  }
+
+  /** Every session in memory (tests, the console). */
+  all(): PlaySession[] {
+    return [...this.bySid.values()];
+  }
+
+  size(): number {
+    return this.bySid.size;
+  }
+
+  /** Is the session live now (not ended, a beat within 75 s, within its 6 h)? */
+  isLive(s: PlaySession, now = Date.now()): boolean {
+    return s.endedAt === null && now - s.lastBeat <= P.beatTimeoutSec * 1000 && now - s.startedAt <= P.sessionMaxSec * 1000;
+  }
+
+  /** Add a new session and write its row (the start's transaction or connection). */
+  async add(conn: TenantConn, s: PlaySession, ipHash: string | null, uaHash: string | null): Promise<void> {
+    await exec(conn, sql`insert into lrn_play_sessions (id, student_id, identity_id, staff_user_id, lesson_id, media_id, device_id, client, started_at,
+        last_beat_at, ip_hash, ua_hash, wm_code, max_bandwidth)
+      values (${s.sid}::uuid, ${s.studentId}, ${s.identityId}, ${s.staffUserId}, ${s.lessonId}, ${s.mediaId}, ${s.deviceId}, ${s.client},
+        ${new Date(s.startedAt).toISOString()}::timestamptz, ${new Date(s.lastBeat).toISOString()}::timestamptz, ${ipHash}, ${uaHash}, ${s.wmCode}, ${s.maxBandwidth || null})`);
+    this.bySid.set(s.sid, s);
+    if (s.studentId !== null) {
+      const k = `${s.tenant.id}:${s.studentId}`;
+      if (!this.byStudent.has(k)) this.byStudent.set(k, new Set());
+      this.byStudent.get(k)!.add(s.sid);
+    }
+  }
+
+  /** End a session (memory now; its row on the given connection, else at once on the center's). */
+  async end(s: PlaySession, reason: LrnPlayEndReason, conn?: TenantConn, now = Date.now()): Promise<void> {
+    if (s.endedAt !== null) return;
+    s.endedAt = now;
+    s.endReason = reason;
+    s.dirty = true;
+    await this.mirrorCenter(s.tenant, [s], conn).catch((e: unknown) => this.log.warn(`play session not mirrored at its end: ${e instanceof Error ? e.message : String(e)}`));
+  }
+
+  private forget(s: PlaySession): void {
+    this.bySid.delete(s.sid);
+    if (s.studentId !== null) {
+      const k = `${s.tenant.id}:${s.studentId}`;
+      this.byStudent.get(k)?.delete(s.sid);
+      if (!this.byStudent.get(k)?.size) this.byStudent.delete(k);
+    }
+  }
+
+  /* ---------------------------------------------------------------- the mirror */
+
+  /** One mirror pass: expire, write the dirty sessions per center, account usage, drop old ended entries. */
+  async tick(now = Date.now()): Promise<void> {
+    if (this.mirroring) return this.mirroring;
+    this.mirroring = (async () => {
+      const byTenant = new Map<number, { t: TenantRecord; list: PlaySession[] }>();
+      for (const s of this.bySid.values()) {
+        if (s.endedAt === null && !this.isLive(s, now)) {
+          s.endedAt = now;
+          s.endReason = 'expired';
+          s.dirty = true;
+        }
+        if (s.dirty) {
+          const e = byTenant.get(s.tenant.id) ?? { t: s.tenant, list: [] };
+          e.list.push(s);
+          byTenant.set(s.tenant.id, e);
+        } else if (s.endedAt !== null && now - s.endedAt > ENDED_KEEP_MS) {
+          this.forget(s);
+        }
+      }
+      for (const { t, list } of byTenant.values()) {
+        await this.mirrorCenter(t, list).catch((e: unknown) => this.log.warn(`play sessions of ${t.slug} not mirrored: ${e instanceof Error ? e.message : String(e)}`));
+      }
+      const day = cairoToday(new Date(now));
+      for (const k of this.budget.keys()) if (!k.includes(`:${day}:`)) this.budget.delete(k);
+      for (const k of this.takeovers.keys()) if (!k.includes(`:${day}:`)) this.takeovers.delete(k);
+    })().finally(() => {
+      this.mirroring = null;
+    });
+    return this.mirroring;
+  }
+
+  /** Write sessions of one center (one statement) and add their usage deltas. */
+  private async mirrorCenter(t: TenantRecord, list: PlaySession[], conn?: TenantConn): Promise<void> {
+    if (!list.length) return;
+    const write = async (db: TenantConn) => {
+      const values = list.map((s) => sql`(${s.sid}::uuid, ${new Date(s.lastBeat).toISOString()}::timestamptz,
+        ${s.endedAt === null ? null : new Date(s.endedAt).toISOString()}::timestamptz, ${s.endReason}::text, ${s.groups.size}::int,
+        ${JSON.stringify({ ...s.flags, play_sec: Math.round(s.playSec) })}::jsonb, ${Math.round(s.bytes)}::bigint, ${s.maxBandwidth || null}::int, ${s.deviceId}::int)`);
+      await exec(db, sql`update lrn_play_sessions p set last_beat_at = v.last_beat, ended_at = coalesce(p.ended_at, v.ended_at),
+          end_reason = coalesce(p.end_reason, v.end_reason), key_groups_fetched = greatest(p.key_groups_fetched, v.groups), flags = v.flags,
+          bytes = greatest(p.bytes, v.bytes), max_bandwidth = coalesce(v.max_bandwidth, p.max_bandwidth)
+        from (values ${sql.join(values, sql`, `)}) as v(id, last_beat, ended_at, end_reason, groups, flags, bytes, max_bandwidth, device_id)
+        where p.id = v.id`);
+      // the device's last use (one row per device)
+      const devices = [...new Set(list.map((s) => s.deviceId).filter((d): d is number => d !== null))];
+      if (devices.length) await exec(db, sql`update lrn_devices set last_seen = now() where id in (${sql.join(devices.map((d) => sql`${d}`), sql`, `)}) and released_at is null`);
+    };
+    if (conn) await write(conn);
+    else await onCenter(t, write);
+    for (const s of list) s.dirty = false;
+    // usage: the egress estimate and play seconds since the last mirror (students' sessions and staff previews alike)
+    let egress = 0;
+    let play = 0;
+    for (const s of list) {
+      const e = egressOf(s);
+      egress += Math.max(0, e - s.accounted.egress);
+      play += Math.max(0, Math.round(s.playSec) - s.accounted.play);
+      s.accounted = { egress: Math.max(e, s.accounted.egress), play: Math.max(Math.round(s.playSec), s.accounted.play) };
+    }
+    if (egress || play) await addUsage(platformDb(), t.id, { egressBytes: egress, playSeconds: play }).catch(() => undefined);
+  }
+
+  /* ---------------------------------------------------------------- after a restart */
+
+  /**
+   * A session this process does not hold: its mirror (the request's center). Live and mirrored within 90 s → back in the
+   * map; ended (or too old) → an ENDED entry, so the caller answers its reason. null = no such session here.
+   */
+  async reload(conn: TenantConn, tenant: TenantRecord, sid: string, now = Date.now()): Promise<PlaySession | null> {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(sid)) return null;
+    const row = await first<{
+      studentId: number | null; identityId: number | null; staffUserId: number | null; lessonId: number | null; mediaId: number | null; deviceId: number | null;
+      client: LrnPlayClient; startedAt: string; lastBeatAt: string | null; endedAt: string | null; endReason: LrnPlayEndReason | null; wmCode: string | null;
+      groups: number; flags: Record<string, number>; bytes: number; maxBandwidth: number | null;
+      manifest: LrnVideoManifest | null; attempt: number | null; keyGroups: number | null; durationMs: number | null; courseId: number | null;
+    }>(conn, sql`select p.student_id as "studentId", p.identity_id as "identityId", p.staff_user_id as "staffUserId", p.lesson_id as "lessonId",
+        p.media_id as "mediaId", p.device_id as "deviceId", p.client, p.started_at as "startedAt", p.last_beat_at as "lastBeatAt", p.ended_at as "endedAt",
+        p.end_reason as "endReason", p.wm_code as "wmCode", p.key_groups_fetched as groups, p.flags, p.bytes::float8 as bytes, p.max_bandwidth as "maxBandwidth",
+        m.manifest, m.attempt, m.key_groups as "keyGroups", m.duration_ms as "durationMs", l.course_id as "courseId"
+      from lrn_play_sessions p left join lrn_media m on m.id = p.media_id left join lrn_lessons l on l.id = p.lesson_id
+      where p.id = ${sid}::uuid`);
+    if (!row || !row.mediaId) return null;
+    const started = new Date(row.startedAt).getTime();
+    const beat = row.lastBeatAt ? new Date(row.lastBeatAt).getTime() : started;
+    const live = !row.endedAt && now - beat <= P.reloadMirrorMaxAgeSec * 1000 && now - started <= P.sessionMaxSec * 1000 && !!row.manifest;
+    const s: PlaySession = {
+      sid, tenant, studentId: row.studentId, staffUserId: row.staffUserId, identityId: row.identityId, familyId: null, deviceId: row.deviceId,
+      lessonId: row.lessonId, courseId: row.courseId, mediaId: row.mediaId, attempt: Number(row.attempt ?? 0),
+      manifest: row.manifest ?? { v: 1, segmentSec: 6, keyGroupSegments: 10, prefix: '', renditions: [] }, keyGroups: Number(row.keyGroups ?? 0),
+      durationSec: Math.round(Number(row.durationMs ?? 0) / 1000), client: row.client, wmCode: row.wmCode ?? '',
+      startedAt: started, lastBeat: beat, pos: 0, playing: false,
+      endedAt: live ? null : (row.endedAt ? new Date(row.endedAt).getTime() : now), endReason: live ? null : (row.endReason ?? 'expired'),
+      groups: new Set(), newGroupTimes: [], breaks: [], hits: { beat: [], key: [], playlist: [] },
+      bytes: Number(row.bytes ?? 0), maxBandwidth: Number(row.maxBandwidth ?? 0), playSec: Number(row.flags?.['play_sec'] ?? 0),
+      accounted: { egress: 0, play: Number(row.flags?.['play_sec'] ?? 0) }, flags: { ...(row.flags ?? {}) }, ripFlagged: false, dirty: !live && !row.endedAt,
+      // the family is not mirrored: a reloaded session takes the bearer's identity check only
+    };
+    s.accounted.egress = egressOf({ bytes: s.bytes, groups: new Set(Array.from({ length: row.groups }, (_, i) => i)), maxBandwidth: s.maxBandwidth });
+    for (let i = 0; i < row.groups; i++) s.groups.add(-1 - i); // the count survives; the groups themselves are not mirrored
+    this.bySid.set(sid, s);
+    if (s.studentId !== null) {
+      const k = `${tenant.id}:${s.studentId}`;
+      if (!this.byStudent.has(k)) this.byStudent.set(k, new Set());
+      this.byStudent.get(k)!.add(sid);
+    }
+    return s;
+  }
+
+  /* ---------------------------------------------------------------- the daily budget and the takeovers */
+
+  /** The student's distinct groups today (seeded once from the day's mirrored sessions). */
+  async budgetOf(conn: TenantConn, tenantId: number, studentId: number, now = new Date()): Promise<{ seeded: number; set: Set<string> }> {
+    const k = `${tenantId}:${cairoToday(now)}:${studentId}`;
+    let b = this.budget.get(k);
+    if (!b) {
+      const day = cairoToday(now);
+      const mine = new Set([...this.bySid.values()].filter((s) => s.tenant.id === tenantId && s.studentId === studentId).map((s) => s.sid));
+      const r = await all<{ id: string; n: number }>(conn, sql`select id::text as id, key_groups_fetched as n from lrn_play_sessions
+        where student_id = ${studentId} and started_at >= (${day}::date::timestamp at time zone 'Africa/Cairo')`);
+      b = { seeded: r.filter((x) => !mine.has(x.id)).reduce((t, x) => t + Number(x.n), 0), set: new Set() };
+      this.budget.set(k, b);
+    }
+    return b;
+  }
+
+  /** One more takeover of the student today; true once the day passes LEARNING_PLAYBACK.takeoversPerDayEvent (record it once). */
+  noteTakeover(tenantId: number, studentId: number, now = new Date()): boolean {
+    const k = `${tenantId}:${cairoToday(now)}:${studentId}`;
+    const t = this.takeovers.get(k) ?? { n: 0, recorded: false };
+    t.n++;
+    this.takeovers.set(k, t);
+    if (t.n > P.takeoversPerDayEvent && !t.recorded) {
+      t.recorded = true;
+      return true;
+    }
+    return false;
+  }
+
+  /** Tests only. */
+  clearForTests(): void {
+    this.bySid.clear();
+    this.byStudent.clear();
+    this.budget.clear();
+    this.takeovers.clear();
+  }
+
+  /** A rendition's bandwidth in the session's manifest (0 when unknown). */
+  static bandwidthOf(s: Pick<PlaySession, 'manifest'>, r: LrnRendition | null): number {
+    return r ? (s.manifest.renditions.find((x) => x.name === r)?.bandwidth ?? 0) : 0;
+  }
+}

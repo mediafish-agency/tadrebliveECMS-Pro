@@ -18,20 +18,17 @@ import { AuthModule } from '../../src/auth/auth.module.js';
 import { TokenService } from '../../src/auth/token.service.js';
 import { AllExceptionsFilter } from '../../src/core/http/all-exceptions.filter.js';
 import { configureApp } from '../../src/core/http/app-setup.js';
-import { SpacesLearnStore, setLearnStoreForTests } from '../../src/core/storage/learn-store.js';
 import { TenantResolver } from '../../src/core/tenancy/tenant-resolver.service.js';
 import { als, type ReqCtx } from '../../src/core/tenancy/tenant-context.js';
 import { platformDb } from '../../src/db/platform-db.js';
 import { TenantPools } from '../../src/db/tenant-pools.js';
 import type { TenantRecord } from '../../src/db/types.js';
 import { setVideoCenterDbForTests } from '../../src/learning/video/centers.js';
-import { setVideoStoreForTests } from '../../src/learning/video/video-store.js';
 import { PortalTokens } from '../../src/portal/portal-token.js';
-import { startFakeS3, type FakeS3Servers } from '../fakes/fake-s3.js';
 import type { LearnWorld } from './authoring-harness.js';
 import { VIDEO_WORKER_TOKEN } from './video-env.js';
+export { LEARN_BUCKET, startVideoBucket, stopVideoBucket } from './video-bucket.js';
 
-export const LEARN_BUCKET = 'ecms-learn';
 
 @Global()
 @Module({ providers: [{ provide: TenantResolver, useValue: {} }, { provide: TenantPools, useValue: {} }], exports: [TenantResolver, TenantPools] })
@@ -44,21 +41,6 @@ export async function insertTenantRows(): Promise<void> {
     await platformDb().execute(sql`insert into tenants (id, slug, name_ar, name_en, status, db_name) overriding system value
       values (${id}, ${t.slug}, ${t.nameAr}, ${t.nameEn}, 'active', ${id === 1 ? TENANT_DB : `${TENANT_DB}_other`}) on conflict (id) do nothing`);
   }
-}
-
-/** The fake bucket + CDN as the learning store (uploads) and the video store (the worker's URLs, the playlists). */
-export async function startVideoBucket(): Promise<FakeS3Servers> {
-  const s3 = await startFakeS3(0, 0);
-  s3.fake.env.bucket = LEARN_BUCKET;
-  const bucket = { endpoint: s3.endpoint, region: s3.fake.env.region, bucket: LEARN_BUCKET, key: s3.fake.env.key, secret: s3.fake.env.secret };
-  setLearnStoreForTests(new SpacesLearnStore(bucket));
-  setVideoStoreForTests({ bucket, cdnBase: s3.cdnBase });
-  return s3;
-}
-
-export function stopVideoBucket(): void {
-  setLearnStoreForTests(null);
-  setVideoStoreForTests(undefined);
 }
 
 export interface Res {
