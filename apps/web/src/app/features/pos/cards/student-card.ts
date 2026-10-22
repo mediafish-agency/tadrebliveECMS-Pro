@@ -3,7 +3,7 @@ import {
 } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { TID, type StudentCardData, type StudentCardsResponse } from '@ecms/shared';
-import { I18nService } from '../../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { NAME_PT, nameFontPt } from './card-layout';
 import { cardQr } from './card-qr';
 import { barcodeWidthMm, code128 } from './code128';

@@ -1,7 +1,10 @@
 //! Live checks against production `/api/boot` (needs internet). They exercise exactly what the
 //! `check_center` command runs: normalization → HTTPS GET → classification, plus the offline/not-found probe.
 //! Skip with `ECMS_SKIP_LIVE=1` when working offline.
-use ecms_pro_lib::center::{check, http_client, CenterKind, ErrorCode};
+//!
+//! Since Phase 7 the platform console has its own host (`admin.ecms.tadreb.live`) and `ecms.tadreb.live` is the
+//! marketing site, whose boot says `surface: "site"` and names the console's origin.
+use ecms_pro_lib::center::{check, check_host, entry_url, http_client, Boot, CenterKind, Entry, ErrorCode, CONSOLE_HOST, PLATFORM_HOST};
 
 fn skip() -> bool {
     std::env::var_os("ECMS_SKIP_LIVE").is_some()
@@ -19,19 +22,40 @@ async fn demo_center_is_a_tenant() {
         assert_eq!(info.kind, CenterKind::Tenant);
         assert_eq!(info.slug.as_deref(), Some("demo"));
         assert!(info.name_ar.as_deref().is_some_and(|n| !n.is_empty()));
+        // the staff app lives at /admin (demo's website is on: `/` is its public site)
+        assert_eq!(entry_url(&info, Entry::Staff).unwrap().as_str(), "https://demo.ecms.tadreb.live/admin");
     }
 }
 
 #[tokio::test]
-async fn platform_console_is_allowed() {
+async fn the_marketing_host_names_the_console() {
     if skip() {
         return;
     }
     let client = http_client().unwrap();
-    let info = check(&client, "https://ecms.tadreb.live").await.unwrap();
-    assert_eq!(info.host, "ecms.tadreb.live");
-    assert_eq!(info.kind, CenterKind::Platform);
-    assert_eq!(info.slug, None);
+    // its own boot: the marketing site, pointing at the console's host
+    assert_eq!(check_host(&client, PLATFORM_HOST).await.unwrap(), Boot::Console(CONSOLE_HOST.into()));
+    // what a user types for it opens the console
+    for input in ["https://ecms.tadreb.live", "ecms.tadreb.live", "https://ecms.tadreb.live/admin"] {
+        let info = check(&client, input).await.unwrap_or_else(|e| panic!("{input}: {e:?}"));
+        assert_eq!(info.host, CONSOLE_HOST, "{input}");
+        assert_eq!(info.kind, CenterKind::Platform);
+    }
+}
+
+#[tokio::test]
+async fn the_console_host_is_the_platform_console() {
+    if skip() {
+        return;
+    }
+    let client = http_client().unwrap();
+    for input in ["admin", "admin.ecms.tadreb.live", "https://admin.ecms.tadreb.live/centers"] {
+        let info = check(&client, input).await.unwrap_or_else(|e| panic!("{input}: {e:?}"));
+        assert_eq!(info.host, CONSOLE_HOST, "{input}");
+        assert_eq!(info.kind, CenterKind::Platform);
+        assert_eq!(info.slug, None);
+        assert_eq!(entry_url(&info, Entry::Staff).unwrap().as_str(), "https://admin.ecms.tadreb.live/");
+    }
 }
 
 #[tokio::test]

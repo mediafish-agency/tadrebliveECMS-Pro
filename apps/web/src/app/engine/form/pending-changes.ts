@@ -1,6 +1,6 @@
 import { DOCUMENT, Injectable, inject } from '@angular/core';
 import type { CanDeactivateFn } from '@angular/router';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { ConfirmService } from '../../shared/ui/confirm-dialog';
 
 export interface DirtySource {

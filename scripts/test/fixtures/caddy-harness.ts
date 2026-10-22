@@ -134,13 +134,21 @@ export const CADDY = findCaddy();
 
 /**
  * Caddy keeps its state (autosave, storage) under XDG dirs: the temp dir's, never the developer's home. The media CDN
- * variables (/etc/caddy/caddy.env in production, Phase 5) and the learning switch and bucket's origins (Phase 9) are unset unless
- * `extra` sets them.
+ * variables (/etc/caddy/caddy.env in production, Phase 5), the learning switch and bucket's origins (Phase 9) and the
+ * app's well-known directory (Phase 8, ECMS_APP_LINKS_DIR) are unset unless `extra` sets them.
  */
 export const caddyEnv = (dir: string, extra: Record<string, string> = {}) => {
-  const { ECMS_MEDIA_ORIGIN: _o, ECMS_MEDIA_CDN: _c, ECMS_LEARNING: _l, ECMS_LEARN_S3_ORIGIN: _ls, ECMS_LEARN_CDN_ORIGIN: _lc, ...outer } = process.env;
+  const {
+    ECMS_MEDIA_ORIGIN: _o, ECMS_MEDIA_CDN: _c, ECMS_LEARNING: _l, ECMS_LEARN_S3_ORIGIN: _ls, ECMS_LEARN_CDN_ORIGIN: _lc, ECMS_APP_LINKS_DIR: _al, ...outer
+  } = process.env;
   return { ...outer, XDG_DATA_HOME: join(dir, 'xdg-data'), XDG_CONFIG_HOME: join(dir, 'xdg-config'), ...extra };
 };
+/**
+ * Phase 8: the «ECMS Pro» app's well-known files (common.caddy `@appLinks`) — one route on every host that imports
+ * (common), whose expression is false while ECMS_APP_LINKS_DIR is unset (as in every comparison with Release 0): left out
+ * of those comparisons and checked on their own (caddy.spec.ts).
+ */
+export const APP_LINKS_MARKER = '"name":"appLinks"';
 
 export function freePort(): Promise<number> {
   return new Promise((ok, fail) => {

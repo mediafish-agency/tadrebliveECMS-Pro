@@ -13,7 +13,7 @@ import {
   composeProblem, composerMode, contactName, contextActions, dayKind, fileSize, fillTemplate, initials, isSkipped, listTimeKind, mapLink,
   matchesFilter, mergeMessages, newClientKey, pickable, previewOf, removeConversation, replyWindow, searchParam, sendsOnEnter, snippet,
   studentNumbers, takesCaption, templateStudents, threadItems, tickOf, upsertConversation,
-} from './chat.model';
+} from '@ecms/client/chat/chat.model';
 import { cspAllowsBlobMedia } from './media-csp';
 import { fitEdge, jpegName, keepAsIs } from './image-compress';
 import { NOW, conv, msg } from './chat-harness.testing';

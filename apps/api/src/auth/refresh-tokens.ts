@@ -7,8 +7,13 @@
  *   grace window while the family still has a live successor (two tabs refreshing at the same moment).
  * - A family id records the subject's token_version at sign-in (`<uuid>.v<n>`, see newFamilyId), so a
  *   later credential reset (token_version bump) ends every older family even if a row was not revoked.
+ * - Phase 8 (P8-A1, the «ECMS Pro» app's body refresh): `{reuseGraceMs, singleLive}` — a phone is ONE client per family,
+ *   so the grace is longer (MOBILE_LIMITS.reuseGraceMs, 120 s: a lost answer and its retry never end the session) and a
+ *   benign-race reissue revokes the family's other live rows (one live row per family). The revocations name a reason
+ *   (`DeviceRevokeReason`): a store that binds devices to families (staff_devices / portal_devices) ends them with it.
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import type { DeviceRevokeReason } from '@ecms/shared';
 
 export const REFRESH_TTL_MS = 30 * 24 * 3600_000;
 export const REUSE_GRACE_MS = 10_000;
@@ -24,6 +29,11 @@ export interface RefreshSession {
 export interface SessionMeta {
   ip?: string | null;
   userAgent?: string | null;
+  /**
+   * Phase 8 (P8-A2): the portal session's label of an «ECMS Pro» app sign-in («تطبيق ECMS Pro على Android»); `null` keeps
+   * the family's label (the app's refresh); absent = derived from the user agent (the web). Other stores ignore it.
+   */
+  deviceLabel?: string | null;
 }
 
 export interface RefreshStore {
@@ -31,9 +41,20 @@ export interface RefreshStore {
   insert(row: { subjectId: number; familyId: string; tokenHash: string; expiresAt: Date } & SessionMeta): Promise<void>;
   /** Revoke if still active; true when THIS call revoked it (atomic compare-and-set). */
   revoke(id: number, at: Date): Promise<boolean>;
-  revokeFamily(familyId: string, at: Date): Promise<void>;
-  revokeSubject(subjectId: number, at: Date): Promise<void>;
+  /** `reason` (Phase 8): a store with app devices ends the family's device with it (default: the store's own) */
+  revokeFamily(familyId: string, at: Date, reason?: DeviceRevokeReason): Promise<void>;
+  revokeSubject(subjectId: number, at: Date, reason?: DeviceRevokeReason): Promise<void>;
   familyHasLiveSession(familyId: string, now: Date): Promise<boolean>;
+  /** `singleLive` (Phase 8): revoke the family's live rows except the one with this token hash */
+  revokeFamilyExcept?(familyId: string, keepTokenHash: string, at: Date): Promise<void>;
+}
+
+/** Phase 8 (the app's body refresh): a longer reuse grace, and one live row per family. */
+export interface RefreshOptions {
+  /** default REUSE_GRACE_MS (10 s, the web's two tabs) */
+  reuseGraceMs?: number;
+  /** a benign-race reissue revokes the family's other live rows (the store must implement revokeFamilyExcept) */
+  singleLive?: boolean;
 }
 
 export interface IssuedToken {
@@ -72,7 +93,12 @@ export function isStaleFamily(familyId: string, currentTokenVersion: number): bo
 }
 
 export class RefreshTokens {
-  constructor(private readonly store: RefreshStore, private readonly now: () => Date = () => new Date(), private readonly ttlMs: number = REFRESH_TTL_MS) {}
+  constructor(
+    private readonly store: RefreshStore,
+    private readonly now: () => Date = () => new Date(),
+    private readonly ttlMs: number = REFRESH_TTL_MS,
+    private readonly opts: RefreshOptions = {},
+  ) {}
 
   async issue(subjectId: number, meta: SessionMeta = {}, familyId: string = randomUUID()): Promise<IssuedToken> {
     const token = newRefreshToken();
@@ -100,24 +126,30 @@ export class RefreshTokens {
   /** Logout: kill the family this token belongs to (that device's login). */
   async revoke(token: string): Promise<void> {
     const s = await this.store.find(hashToken(token));
-    if (s) await this.store.revokeFamily(s.familyId, this.now());
+    if (s) await this.store.revokeFamily(s.familyId, this.now(), 'logout');
   }
 
-  /** Password change / deactivation: kill every session of the subject. */
-  revokeAll(subjectId: number): Promise<void> {
-    return this.store.revokeSubject(subjectId, this.now());
+  /** Password change / deactivation: kill every session of the subject (`reason`: its app devices', Phase 8). */
+  revokeAll(subjectId: number, reason?: DeviceRevokeReason): Promise<void> {
+    return this.store.revokeSubject(subjectId, this.now(), reason);
   }
 
   /** End one family (e.g. a family issued before the subject's current token_version). */
-  revokeFamily(familyId: string): Promise<void> {
-    return this.store.revokeFamily(familyId, this.now());
+  revokeFamily(familyId: string, reason: DeviceRevokeReason = 'token_version'): Promise<void> {
+    return this.store.revokeFamily(familyId, this.now(), reason);
   }
 
   private async onRevokedPresented(s: RefreshSession, now: Date, meta: SessionMeta): Promise<RotateResult> {
     const age = now.getTime() - (s.revokedAt?.getTime() ?? 0);
-    const benignRace = age <= REUSE_GRACE_MS && s.expiresAt.getTime() > now.getTime() && (await this.store.familyHasLiveSession(s.familyId, now));
-    if (benignRace) return { ok: true, subjectId: s.subjectId, ...(await this.issue(s.subjectId, meta, s.familyId)) };
-    await this.store.revokeFamily(s.familyId, now);
+    const grace = this.opts.reuseGraceMs ?? REUSE_GRACE_MS;
+    const benignRace = age <= grace && s.expiresAt.getTime() > now.getTime() && (await this.store.familyHasLiveSession(s.familyId, now));
+    if (benignRace) {
+      const issued = await this.issue(s.subjectId, meta, s.familyId);
+      // one client per family (the app): the retry's token is the only live one — the lost answer's successor dies
+      if (this.opts.singleLive && this.store.revokeFamilyExcept) await this.store.revokeFamilyExcept(s.familyId, hashToken(issued.token), now);
+      return { ok: true, subjectId: s.subjectId, ...issued };
+    }
+    await this.store.revokeFamily(s.familyId, now, 'reuse');
     return { ok: false, reason: 'reused' };
   }
 }

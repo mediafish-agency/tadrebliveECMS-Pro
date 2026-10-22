@@ -64,6 +64,9 @@
             <span class="spinner" aria-hidden="true"></span>
             <span class="btn-label" id="submit-label" data-i18n="open"></span>
           </button>
+          <!-- Phase 9 D24: the center's /portal/login (students and guardians; the code sign-in when learning is on) -->
+          <button type="button" class="btn btn-secondary btn-wide" id="students" data-i18n="students" aria-describedby="students-hint"></button>
+          <p class="hint" id="students-hint" data-i18n="studentsHint"></p>
         </form>
 
         <section class="recent" id="recent" hidden aria-labelledby="recent-title">
@@ -91,6 +94,7 @@
           <span class="recent-name"></span>
           <span class="recent-host" dir="ltr"></span>
         </span>
+        <span class="recent-tag" hidden></span>
         <span class="chevron" aria-hidden="true"></span>
       </button>
       <button type="button" class="recent-remove" aria-label="">

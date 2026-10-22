@@ -14,7 +14,7 @@ import { ConfirmService } from '../../../core/feedback/confirm.dialog';
 import { Toast } from '../../../core/feedback/toast.service';
 import { formState } from '../../../core/forms/form-state';
 import { I18N_PIPES } from '../../../core/i18n/pipes';
-import { I18nService } from '../../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { LmsApi } from '../../lms/lms-api';
 import { LmsStatusService } from '../../lms/lms-status.service';
 import { SettingsSection } from './settings-section';

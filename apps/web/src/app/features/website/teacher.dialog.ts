@@ -6,7 +6,7 @@ import { TuiButtonLoading, TuiSwitch } from '@taiga-ui/kit';
 import { firstValueFrom } from 'rxjs';
 import { CENTER_SITE_LIMITS, TID, type L, type TeacherProfileDto } from '@ecms/shared';
 import { Toast } from '../../core/feedback/toast.service';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { AppDatePipe } from '../../core/i18n/pipes';
 import { dialogContext } from '../../core/ui/dialogs';
 import { BilingualText } from '../../shared/site-editor/bilingual-text';

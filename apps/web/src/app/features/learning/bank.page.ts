@@ -6,7 +6,7 @@ import { TuiButton, TuiCheckbox, TuiDataList, TuiDropdown, TuiIcon, TuiInput, Tu
 import { TuiBadge, TuiChevron, TuiSelect } from '@taiga-ui/kit';
 import { LRN_TID, QUESTION_STATUSES, QUESTION_TYPES, QUESTION_TYPE_LABELS, type LrnBankDto, type LrnQuestionRow, type QuestionStatus, type QuestionType } from '@ecms/shared';
 import { Toast } from '../../core/feedback/toast.service';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { EcmsDialogs } from '../../core/ui/dialogs';
 import { StatusBadge } from '../../shared/ui/status-badge';
 import { BankDialog, type BankDialogData } from './bank.dialog';

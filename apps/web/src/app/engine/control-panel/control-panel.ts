@@ -7,7 +7,7 @@ import { TuiSheetDialog } from '@taiga-ui/addon-mobile/components/sheet-dialog';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { map } from 'rxjs';
 import { TID } from '@ecms/shared';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { LabelPipe } from '../../core/i18n/pipes';
 import { listPinLabel } from '../../core/layout/nav-pins';
 import { PinToggle } from '../../core/layout/pin-toggle';

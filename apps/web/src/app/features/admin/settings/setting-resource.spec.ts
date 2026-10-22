@@ -5,7 +5,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { of, throwError } from 'rxjs';
 import { DEFAULT_PLATFORM_SETTINGS } from '@ecms/shared';
 import { Toast } from '../../../core/feedback/toast.service';
-import { I18nService } from '../../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { AdminApi } from '../admin-api';
 import { settingResource } from './setting-resource';
 

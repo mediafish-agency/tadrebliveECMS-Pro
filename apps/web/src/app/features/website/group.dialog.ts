@@ -6,7 +6,7 @@ import { TuiButtonLoading, TuiSegmented, TuiSwitch } from '@taiga-ui/kit';
 import { firstValueFrom } from 'rxjs';
 import { CENTER_SITE_LIMITS, TID, type GroupPublicDto, type L } from '@ecms/shared';
 import { Toast } from '../../core/feedback/toast.service';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { dialogContext } from '../../core/ui/dialogs';
 import { BilingualText } from '../../shared/site-editor/bilingual-text';
 import { apiCode } from '../../shared/site-editor/draft-saver';

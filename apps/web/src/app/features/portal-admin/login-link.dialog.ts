@@ -6,7 +6,7 @@ import { firstValueFrom } from 'rxjs';
 import { TID, WA_TID, type ApiError } from '@ecms/shared';
 import { AppContext } from '../../core/context/app-context';
 import { Toast } from '../../core/feedback/toast.service';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { AppDatePipe } from '../../core/i18n/pipes';
 import { CopyButton } from '../../core/ui/copy-button';
 import { dialogContext } from '../../core/ui/dialogs';

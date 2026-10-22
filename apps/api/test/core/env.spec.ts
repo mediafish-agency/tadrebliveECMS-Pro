@@ -117,3 +117,37 @@ describe('env: Phase 5 keys (media storage, the Graph API)', () => {
     expect(issues({ DATA_DIR: '/srv/files', FILES_DIR: '/srv/files' })).toEqual(['PRIVATE_MEDIA_DIR']);
   });
 });
+
+describe('env: Phase 8 keys (the «ECMS Pro» app)', () => {
+  it('boots with none of them: Google\'s FCM base, no dev origins, no review account', () => {
+    const e = parseEnv(BASE);
+    expect(e.FCM_API_BASE).toBe('https://fcm.googleapis.com');
+    expect(e.GOOGLE_TOKEN_URL).toBeUndefined();
+    expect(e.MOBILE_DEV_ORIGINS).toBeUndefined();
+    expect(e.APP_REVIEW_TENANT).toBeUndefined();
+  });
+
+  it('MOBILE_DEV_ORIGINS: origins only, development only', () => {
+    expect(issues({ MOBILE_DEV_ORIGINS: 'http://localhost:4377, http://127.0.0.1:4377' })).toEqual([]);
+    expect(issues({ MOBILE_DEV_ORIGINS: 'http://localhost:4377/app' })).toEqual(['MOBILE_DEV_ORIGINS']);
+    expect(issues({ MOBILE_DEV_ORIGINS: 'capacitor://localhost' })).toEqual(['MOBILE_DEV_ORIGINS']);
+    expect(issues({ NODE_ENV: 'production', MOBILE_DEV_ORIGINS: 'http://localhost:4377' })).toEqual(['MOBILE_DEV_ORIGINS']);
+  });
+
+  it('FCM and the token endpoint: https in production (a fake over http in development)', () => {
+    expect(issues({ FCM_API_BASE: 'http://127.0.0.1:3599', GOOGLE_TOKEN_URL: 'http://127.0.0.1:3599/token' })).toEqual([]);
+    expect(issues({ NODE_ENV: 'production', FCM_API_BASE: 'http://127.0.0.1:3599' })).toEqual(['FCM_API_BASE']);
+    expect(issues({ NODE_ENV: 'production', GOOGLE_TOKEN_URL: 'http://127.0.0.1:3599/token' })).toEqual(['GOOGLE_TOKEN_URL']);
+  });
+
+  it('the App Review account: all three or none; a slug, an Egyptian mobile in E.164, 6 digits that are not a run or a repeat', () => {
+    const ok = { APP_REVIEW_TENANT: 'review-center', APP_REVIEW_PHONE: '+201000000123', APP_REVIEW_CODE: '480913' };
+    expect(issues(ok)).toEqual([]);
+    expect(issues({ NODE_ENV: 'production', ...ok })).toEqual([]);
+    expect(issues({ APP_REVIEW_TENANT: 'review-center' }).sort()).toEqual(['APP_REVIEW_CODE', 'APP_REVIEW_PHONE']);
+    expect(issues({ ...ok, APP_REVIEW_CODE: '111111' })).toEqual(['APP_REVIEW_CODE']);
+    expect(issues({ ...ok, APP_REVIEW_CODE: '123456' })).toEqual(['APP_REVIEW_CODE']);
+    expect(issues({ ...ok, APP_REVIEW_PHONE: '01000000123' })).toEqual(['APP_REVIEW_PHONE']);
+    expect(issues({ ...ok, APP_REVIEW_TENANT: 'Review' })).toEqual(['APP_REVIEW_TENANT']);
+  });
+});

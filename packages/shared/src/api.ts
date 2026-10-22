@@ -1,6 +1,7 @@
 import type { PortalAuthConfig, PortalBootFlags } from './portal.js';
 import type { WaBootFlags, WaMessageStatus } from './whatsapp.js';
 import type { LearningBootFlags } from './learning/availability.js';
+import type { AppBootFlags } from './mobile.js';
 import type { L, Lang } from './i18n.js';
 import type { M2O } from './model.js';
 import type { ScheduleSlot } from './eg/calendar.js';
@@ -78,6 +79,19 @@ export interface BootResponse {
    * Phase 8's app `learn` tab).
    */
   learning?: LearningBootFlags;
+  /**
+   * Center hosts (Phase 8, mobile.ts): the «ECMS Pro» app — ABSENT while the platform setting `apps.mobile` does not list
+   * the center (the default: no center), and then the boot is byte for byte the one before Phase 8. Present: `mobile`
+   * (true) and `push` (`apps.push`). The app shows «أنا من فريق المركز» only while it is present, and the web shows
+   * nothing of Phase 8 (the devices panels list web sessions only, no «تطبيق المحمول» section) while it is absent.
+   */
+  app?: AppBootFlags;
+  /**
+   * Center hosts (Phase 8), sent ONLY together with `app`: the center's own subdomain `<slug>.<TENANT_BASE_DOMAIN>`
+   * (cms/center/canonical.ts slugHost) — the only host the app talks to (D7). A custom domain's boot names it, and the
+   * app re-boots there and requires the same `tenant.id`. A host name, never a scheme or a port.
+   */
+  primaryHost?: string;
   /**
    * Phase 5 (Spaces + CDN): the media CDN origin while MEDIA_STORAGE=spaces (`MEDIA_CDN_BASE`); stored `/files/…` paths
    * are shown through it (cms.ts mediaHref). Absent with local storage: paths stay same-origin, as before.

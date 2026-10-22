@@ -22,6 +22,7 @@ import {
 } from '@ecms/shared';
 import { z } from 'zod';
 import { invalidateRelayConfig } from '../../commerce/analytics/relay.js';
+import { invalidateAppsSetting } from '../../auth/apps-state.js';
 import { platformSecretAad, secretBox } from '../../core/crypto/secret-box.js';
 import { apiError } from '../../core/http/errors.js';
 import { findPgError } from '../../core/http/error-mapping.js';
@@ -153,6 +154,8 @@ export class PlatformSettingsService {
     });
     // P7-Q: the server relay reads the new ids / switches at its next event (not up to a minute later)
     if (key === 'analytics') invalidateRelayConfig();
+    // Phase 8: the app's gate and live checks read `apps` at once in this process (others within their 60 s cache)
+    if (key === 'apps') invalidateAppsSetting();
     return out;
   }
 

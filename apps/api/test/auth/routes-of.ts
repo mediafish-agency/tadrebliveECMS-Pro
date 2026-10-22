@@ -8,8 +8,8 @@ import { RequestMethod } from '@nestjs/common';
 import { METHOD_METADATA, MODULE_METADATA, PATH_METADATA } from '@nestjs/common/constants.js';
 import { AppModule } from '../../src/app.module.js';
 import {
-  ACCESS_TAG, IS_PUBLIC, LEARNING_GATE, LEARNING_NOTICE, PERMISSION, PORTAL_GATE, PORTAL_NOTICE, ROUTE_KIND, SITE_SAFE, WA_GATE, WORKER_GATE, type AccessTag,
-  type LearningGate, type PortalGate, type WaGate,
+  ACCESS_TAG, IS_PUBLIC, LEARNING_GATE, LEARNING_NOTICE, MOBILE_GATE, PERMISSION, PORTAL_GATE, PORTAL_NOTICE, ROUTE_KIND, SITE_SAFE, WA_GATE, WORKER_GATE,
+  type AccessTag, type LearningGate, type MobileGateOptions, type PortalGate, type WaGate,
 } from '../../src/auth/decorators.js';
 import type { RouteKind } from '../../src/core/tenancy/host.js';
 
@@ -36,6 +36,8 @@ export interface ScannedRoute {
   learningNoticeExempt: boolean;
   /** @WorkerApi() (Phase 9, P2) */
   worker: boolean;
+  /** @MobileApi() (Phase 8): the app's own endpoints; `versionGate` on the sign-ins — null elsewhere */
+  mobile: Required<MobileGateOptions> | null;
   handler: string;
 }
 
@@ -102,6 +104,7 @@ function routesOf(cls: Ctor): ScannedRoute[] {
           learning: meta<LearningGate>(LEARNING_GATE, fn, cls) ?? null,
           learningNoticeExempt: meta<boolean>(LEARNING_NOTICE, fn, cls) === false,
           worker: meta<boolean>(WORKER_GATE, fn, cls) === true,
+          mobile: meta<Required<MobileGateOptions>>(MOBILE_GATE, fn, cls) ?? null,
           handler: `${cls.name}.${name}`,
         });
       }

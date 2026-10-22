@@ -4,11 +4,14 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // the publish script is plain ESM (JSDoc-typed); the web parser is the other side of the manifest contract
-import { buildManifest, classifyInstaller, parseSha256Sums, publishedUrl, releaseStamp, sha256SumsText } from '../desktop-manifest.mjs';
+import {
+  buildLatest, buildManifest, classifyAppTar, classifyInstaller, latestStamp, parseSha256Sums, publishedUrl, releaseStamp, sha256SumsText, updaterArchs,
+} from '../desktop-manifest.mjs';
 import { parseManifest } from '../../apps/web/src/app/features/download/desktop-manifest';
 
 const ROOT = resolve(__dirname, '../..');
 const PUBLISH = join(ROOT, 'scripts/publish-desktop.sh');
+const MANIFEST = join(ROOT, 'scripts/desktop-manifest.mjs');
 
 /** The bundles collected in dist-desktop/ for 0.1.0 (Tauri names, with spaces). */
 const BUNDLES = [
@@ -99,6 +102,144 @@ describe('releaseStamp', () => {
   });
 });
 
+/** What CI collects for 0.2.0 (desktop.yml): the installers, their updater signatures and macOS's updater bundle. */
+const BUNDLES_020 = [
+  'ECMS Pro_0.2.0_x64-setup.exe', 'ECMS Pro_0.2.0_x64-setup.exe.sig',
+  'ECMS Pro_0.2.0_x64_en-US.msi', 'ECMS Pro_0.2.0_x64_en-US.msi.sig',
+  'ECMS Pro_0.2.0_universal.dmg', 'ECMS Pro.app.tar.gz', 'ECMS Pro.app.tar.gz.sig',
+  'ECMS Pro_0.2.0_amd64.deb', 'ECMS Pro_0.2.0_amd64.deb.sig',
+  'ECMS Pro_0.2.0_amd64.AppImage', 'ECMS Pro_0.2.0_amd64.AppImage.sig',
+];
+const SIG = (name: string) => `sig-of-${name.replace(/[^A-Za-z0-9]/g, '')}`;
+const PUB = '2026-10-21T19:12:00.000Z';
+/** classified 0.2.0 artifacts with fake signatures, as main() hands them to buildLatest */
+function artifacts020(withSig: (name: string) => boolean = () => true) {
+  const installers = BUNDLES_020.map((n) => classifyInstaller(n)).filter((i): i is NonNullable<typeof i> => !!i);
+  const tar = classifyAppTar('ECMS Pro.app.tar.gz', installers)!;
+  return [...installers, tar].map((a) => ({ ...a, signature: withSig(a.source) ? SIG(a.source) : undefined }));
+}
+
+describe('the updater artifacts (0.2.0)', () => {
+  it('names macOS\'s updater bundle after the .dmg of the same build', () => {
+    const dmg = [classifyInstaller('ECMS Pro_0.2.0_universal.dmg')!];
+    expect(classifyAppTar('ECMS Pro.app.tar.gz', dmg)).toMatchObject({ os: 'macos', kind: 'app', arch: 'universal', version: '0.2.0', name: 'ecms-pro-0.2.0-universal.app.tar.gz' });
+    expect(classifyAppTar('notes.txt', dmg)).toBeNull();
+    expect(() => classifyAppTar('ECMS Pro.app.tar.gz', [])).toThrow(/exactly one \.dmg version/);
+    expect(() => classifyAppTar('ECMS Pro.app.tar.gz', [...dmg, classifyInstaller('ECMS Pro_0.2.1_universal.dmg')!])).toThrow(/exactly one/);
+    // a .sig is never an installer
+    expect(classifyInstaller('ECMS Pro_0.2.0_amd64.AppImage.sig')).toBeNull();
+  });
+
+  it('maps bundle architectures to the updater\'s', () => {
+    expect(updaterArchs('universal')).toEqual(['aarch64', 'x86_64']);
+    expect(updaterArchs('x64')).toEqual(['x86_64']);
+    expect(updaterArchs('amd64')).toEqual(['x86_64']);
+    expect(updaterArchs('aarch64')).toEqual(['aarch64']);
+    expect(updaterArchs('sparc')).toEqual([]);
+  });
+
+  it('writes latest.json with the default and per-installer keys, absolute URLs and each .sig', () => {
+    const latest = buildLatest(artifacts020(), { pubDate: PUB });
+    expect(latest.version).toBe('0.2.0');
+    expect(latest.notes).toBe('ECMS Pro 0.2.0');
+    expect(latest.pub_date).toBe(PUB);
+    const url = (name: string) => `https://ecms.tadreb.live/downloads/${name}`;
+    const exe = { signature: SIG('ECMS Pro_0.2.0_x64-setup.exe'), url: url('ecms-pro-0.2.0-x64-setup.exe') };
+    const app = { signature: SIG('ECMS Pro.app.tar.gz'), url: url('ecms-pro-0.2.0-universal.app.tar.gz') };
+    const appimage = { signature: SIG('ECMS Pro_0.2.0_amd64.AppImage'), url: url('ecms-pro-0.2.0-amd64.AppImage') };
+    expect(latest.platforms).toEqual({
+      'darwin-aarch64': app, 'darwin-aarch64-app': app, 'darwin-x86_64': app, 'darwin-x86_64-app': app,
+      'linux-x86_64': appimage, 'linux-x86_64-appimage': appimage,
+      'linux-x86_64-deb': { signature: SIG('ECMS Pro_0.2.0_amd64.deb'), url: url('ecms-pro-0.2.0-amd64.deb') },
+      'windows-x86_64': exe, 'windows-x86_64-nsis': exe,
+      'windows-x86_64-msi': { signature: SIG('ECMS Pro_0.2.0_x64_en-US.msi'), url: url('ecms-pro-0.2.0-x64.msi') },
+    });
+    // the plan's four default keys are there: Windows → the NSIS setup, both Macs → the universal bundle, Linux → AppImage
+    expect(Object.keys(latest.platforms)).toEqual(expect.arrayContaining(['windows-x86_64', 'darwin-aarch64', 'darwin-x86_64', 'linux-x86_64']));
+    expect(latestStamp(JSON.stringify(latest))).toBe(`0.2.0 ${PUB}`);
+  });
+
+  it('leaves an unsigned .deb out (its users update from the download page) but refuses any other unsigned artifact', () => {
+    const latest = buildLatest(artifacts020((n) => !n.endsWith('.deb')), { pubDate: PUB, baseUrl: 'http://127.0.0.1:4651/', notes: 'x' });
+    expect(latest.platforms['linux-x86_64-deb']).toBeUndefined();
+    expect(latest.platforms['linux-x86_64']!.url).toBe('http://127.0.0.1:4651/downloads/ecms-pro-0.2.0-amd64.AppImage');
+    expect(latest.notes).toBe('x');
+    for (const unsigned of ['ECMS Pro_0.2.0_x64-setup.exe', 'ECMS Pro_0.2.0_x64_en-US.msi', 'ECMS Pro.app.tar.gz', 'ECMS Pro_0.2.0_amd64.AppImage']) {
+      expect(() => buildLatest(artifacts020((n) => n !== unsigned), { pubDate: PUB }), unsigned).toThrow(/no updater signature/);
+    }
+    expect(() => buildLatest([], { pubDate: PUB })).toThrow(/different versions: none/);
+    expect(() => buildLatest(artifacts020(), { pubDate: PUB, baseUrl: 'ftp://x' })).toThrow(/bad --base-url/);
+  });
+
+  it('latestStamp is null for anything that is not a latest.json', () => {
+    for (const text of ['', '<!doctype html>', '{"version":"0.2.0","pub_date":"x"}', '{"version":"0.2.0","platforms":{}}', 'null', '[]', '{"version":"0 2","pub_date":"x","platforms":{}}']) {
+      expect(latestStamp(text), text).toBeNull();
+    }
+    // a manifest.json is not a latest.json, nor the reverse
+    expect(latestStamp('{"version":"0.2.0","publishedAt":"x","files":[]}')).toBeNull();
+    expect(releaseStamp('{"version":"0.2.0","pub_date":"x","platforms":{}}')).toBeNull();
+  });
+
+  it('lists the updater bundle in SHA256SUMS after the installers', () => {
+    const manifest = buildManifest(hashed(BUNDLES.slice(0, 1)), { publishedAt: PUB });
+    expect(sha256SumsText(manifest, [{ name: 'ecms-pro-0.1.0-universal.app.tar.gz', sha256: 'f'.repeat(64) }])).toBe(
+      `${'0'.repeat(64)}  ecms-pro-0.1.0-x64-setup.exe\n${'f'.repeat(64)}  ecms-pro-0.1.0-universal.app.tar.gz\n`,
+    );
+  });
+
+  describe('the command', () => {
+    let dir: string;
+    beforeAll(() => {
+      dir = mkdtempSync(join(tmpdir(), 'ecms-manifest-'));
+      mkdirSync(join(dir, 'src'));
+      for (const n of BUNDLES_020) writeFileSync(join(dir, 'src', n), n.endsWith('.sig') ? `${SIG(n.slice(0, -4))}\n` : `bytes of ${n}`);
+    });
+    afterAll(() => rmSync(dir, { recursive: true, force: true }));
+    const run = (args: string[]) => spawnSync(process.execPath, [MANIFEST, ...args], { encoding: 'utf8' });
+
+    it('stages the renamed files, never a .sig, and latest.json with --updater', () => {
+      const out = join(dir, 'out');
+      const r = run([join(dir, 'src'), out, '--updater', '--published-at', PUB, '--base-url', 'https://ecms.tadreb.live']);
+      expect(r.stderr).toBe('');
+      expect(r.status).toBe(0);
+      expect(readdirSync(out).sort()).toEqual([
+        'SHA256SUMS', 'ecms-pro-0.2.0-amd64.AppImage', 'ecms-pro-0.2.0-amd64.deb', 'ecms-pro-0.2.0-universal.app.tar.gz', 'ecms-pro-0.2.0-universal.dmg',
+        'ecms-pro-0.2.0-x64-setup.exe', 'ecms-pro-0.2.0-x64.msi', 'latest.json', 'manifest.json',
+      ]);
+      const manifest = JSON.parse(readFileSync(join(out, 'manifest.json'), 'utf8'));
+      // the download page's manifest lists the installers only (the web parser round-trips it)
+      expect(manifest.files.map((f: { kind: string }) => f.kind)).toEqual(['exe', 'msi', 'dmg', 'deb', 'appimage']);
+      expect(parseManifest(manifest)).toEqual(manifest);
+      const latest = JSON.parse(readFileSync(join(out, 'latest.json'), 'utf8'));
+      expect(latest).toEqual(buildLatest(artifacts020(), { pubDate: PUB }));
+      expect(readFileSync(join(out, 'SHA256SUMS'), 'utf8')).toContain('  ecms-pro-0.2.0-universal.app.tar.gz\n');
+      // a run without --updater removes the stale latest.json (an unsigned release must not announce old files)
+      expect(run([join(dir, 'src'), out, '--published-at', PUB]).status).toBe(0);
+      expect(existsSync(join(out, 'latest.json'))).toBe(false);
+    });
+
+    it('refuses a .sig without its file and an updater option without --updater', () => {
+      const src = join(dir, 'orphan');
+      mkdirSync(src);
+      writeFileSync(join(src, 'ECMS Pro_0.2.0_amd64.AppImage'), 'x');
+      writeFileSync(join(src, 'ECMS Pro_0.2.0_x64-setup.exe.sig'), 'x');
+      const r = run([src, join(dir, 'out-orphan'), '--updater']);
+      expect(r.status).toBe(1);
+      expect(r.stderr).toMatch(/ECMS Pro_0\.2\.0_x64-setup\.exe\.sig: no ECMS Pro_0\.2\.0_x64-setup\.exe beside it/);
+      expect(run([join(dir, 'src'), join(dir, 'out-x'), '--notes', 'x']).stderr).toMatch(/need --updater/);
+      expect(run([join(dir, 'src'), join(dir, 'out-x'), '--manifest-only', '--updater']).stderr).toMatch(/exclude each other/);
+    });
+
+    it('prints a latest.json\'s stamp', () => {
+      const r = spawnSync(process.execPath, [MANIFEST, '--stamp-latest'], { input: readFileSync(join(dir, 'out', 'manifest.json')), encoding: 'utf8' });
+      expect(r.status).toBe(1);
+      const latest = JSON.stringify(buildLatest(artifacts020(), { pubDate: PUB }));
+      const ok = spawnSync(process.execPath, [MANIFEST, '--stamp-latest'], { input: latest, encoding: 'utf8' });
+      expect(ok.stdout.trim()).toBe(`0.2.0 ${PUB}`);
+    });
+  });
+});
+
 describe('publish-desktop.sh', () => {
   it('is executable in git', () => {
     const entry = execFileSync('git', ['ls-files', '-s', 'scripts/publish-desktop.sh'], { cwd: ROOT, encoding: 'utf8' });
@@ -142,14 +283,25 @@ describe('publish-desktop.sh', () => {
           '',
         ].join('\n'),
       );
-      writeFileSync(join(bin, 'curl'), '#!/bin/sh\n[ -n "$FAKE_LIVE" ] || { echo "curl: (22) 404" >&2; exit 22; }\ncat "$FAKE_LIVE"\n');
+      // FAKE_LIVE_DIR: each URL answers the file of its last path segment from that folder (the live /downloads/)
+      writeFileSync(
+        join(bin, 'curl'),
+        [
+          '#!/bin/sh',
+          'for a do url=$a; done',
+          'if [ -n "$FAKE_LIVE_DIR" ]; then f="$FAKE_LIVE_DIR/${url##*/}"; [ -f "$f" ] || { echo "curl: (22) 404" >&2; exit 22; }; exec cat "$f"; fi',
+          '[ -n "$FAKE_LIVE" ] || { echo "curl: (22) 404" >&2; exit 22; }',
+          'cat "$FAKE_LIVE"',
+          '',
+        ].join('\n'),
+      );
       chmodSync(join(bin, 'rsync'), 0o755);
       chmodSync(join(bin, 'curl'), 0o755);
     });
     afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-    const run = (args: string[], env: Record<string, string>) =>
-      spawnSync('bash', [PUBLISH, src, ...args], {
+    const run = (args: string[], env: Record<string, string>, from = src) =>
+      spawnSync('bash', [PUBLISH, from, ...args], {
         cwd: ROOT,
         encoding: 'utf8',
         env: {
@@ -161,6 +313,7 @@ describe('publish-desktop.sh', () => {
           FAKE_LOG: join(dir, 'rsync.log'),
           REAL_RSYNC: '',
           FAKE_LIVE: '',
+          FAKE_LIVE_DIR: '',
           FAKE_LATE: '',
           ...env,
         },
@@ -223,20 +376,55 @@ describe('publish-desktop.sh', () => {
       }
     });
 
-    it.skipIf(!REAL_RSYNC)('uploads only the published names and prunes only older installers (real rsync)', () => {
+    it.skipIf(!REAL_RSYNC)('uploads only the published names and prunes older installers but the version live before (real rsync)', () => {
       const folder = join(dir, 'stage-real');
       const remote = join(dir, 'remote');
       mkdirSync(remote);
-      writeFileSync(join(remote, 'ecms-pro-0.0.9-x64-setup.exe'), 'older'); // the previous release: pruned
+      writeFileSync(join(remote, 'ecms-pro-0.0.9-x64-setup.exe'), 'previous'); // live before this upload: kept
+      writeFileSync(join(remote, 'manifest.json'), JSON.stringify({ version: '0.0.9', publishedAt: '2026-09-01T00:00:00.000Z', files: [] }));
+      writeFileSync(join(remote, 'ecms-pro-0.0.8-x64-setup.exe'), 'older'); // older than that: pruned
       writeFileSync(join(remote, 'robots.txt'), 'kept'); // not ours: left alone
-      const live = join(remote, 'manifest.json'); // the stand-in curl serves what was just uploaded
+      const live = join(remote, 'manifest.json'); // the stand-in curl serves what is in the remote folder
       const r = run(['--yes', '--published-at', PUBLISHED_AT], { STAGE_DIR: folder, DOWNLOADS_DIR: remote, REAL_RSYNC, FAKE_LIVE: live, FAKE_LATE: folder });
       expect(r.stderr).toBe('');
       expect(r.status).toBe(0);
+      expect(r.stdout).toContain('→ 4/4 prune older versions (keeping 0.0.9)');
       expect(existsSync(join(folder, 'leak.txt'))).toBe(true); // the late arrival really was in the staging folder
-      expect(readdirSync(remote).sort()).toEqual(['SHA256SUMS', 'ecms-pro-0.1.0-amd64.AppImage', 'ecms-pro-0.1.0-x64-setup.exe', 'manifest.json', 'robots.txt']);
+      expect(readdirSync(remote).sort()).toEqual([
+        'SHA256SUMS', 'ecms-pro-0.0.9-x64-setup.exe', 'ecms-pro-0.1.0-amd64.AppImage', 'ecms-pro-0.1.0-x64-setup.exe', 'manifest.json', 'robots.txt',
+      ]);
       expect(readFileSync(join(remote, 'ecms-pro-0.1.0-x64-setup.exe'), 'utf8')).toBe('exe');
       expect(JSON.parse(readFileSync(live, 'utf8'))).toMatchObject({ version: '0.1.0', publishedAt: PUBLISHED_AT });
+    });
+
+    it.skipIf(!REAL_RSYNC)('a signed release: latest.json goes up after the files and before manifest.json, and both are checked live (real rsync)', () => {
+      const signed = join(dir, 'src-signed');
+      mkdirSync(signed);
+      for (const n of BUNDLES_020) writeFileSync(join(signed, n), n.endsWith('.sig') ? SIG(n.slice(0, -4)) : `bytes of ${n}`);
+      const folder = join(dir, 'stage-signed');
+      const remote = join(dir, 'remote-signed');
+      mkdirSync(remote);
+      // nothing was live before (no manifest): nothing is pruned
+      writeFileSync(join(remote, 'ecms-pro-0.1.0-x64-setup.exe'), 'unknown age');
+      writeFileSync(join(dir, 'rsync.log'), '');
+      const r = run(['--yes', '--published-at', PUB, '--notes', 'تحديث تجريبي'], { STAGE_DIR: folder, DOWNLOADS_DIR: remote, REAL_RSYNC, FAKE_LIVE_DIR: remote }, signed);
+      expect(r.stderr).toBe('');
+      expect(r.status).toBe(0);
+      expect(r.stdout).toContain('(with latest.json)');
+      expect(r.stdout).toContain('→ 4/4 prune skipped');
+      expect(r.stdout).toContain(`✓ latest.json: 0.2.0 ${PUB}`);
+      expect(r.stdout).toContain(`✓ published 0.2.0 ${PUB}`);
+      const latest = JSON.parse(readFileSync(join(remote, 'latest.json'), 'utf8'));
+      expect(latest.notes).toBe('تحديث تجريبي');
+      expect(latest.platforms['windows-x86_64'].url).toBe('https://publish.invalid/downloads/ecms-pro-0.2.0-x64-setup.exe');
+      expect(readdirSync(remote).filter((n) => n.endsWith('.sig'))).toEqual([]);
+      expect(readdirSync(remote)).toContain('ecms-pro-0.1.0-x64-setup.exe');
+      // the order of the uploads
+      const calls = readFileSync(join(dir, 'rsync.log'), 'utf8').trim().split('\n');
+      expect(calls).toHaveLength(3);
+      expect(calls[0]).toContain('--exclude=/latest.json');
+      expect(calls[1]).toMatch(/latest\.json \S+:\S+\/latest\.json$/);
+      expect(calls[2]).toMatch(/manifest\.json \S+:\S+\/manifest\.json$/);
     });
   });
 });

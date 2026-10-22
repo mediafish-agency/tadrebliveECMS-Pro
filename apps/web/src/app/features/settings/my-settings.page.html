@@ -153,4 +153,9 @@
               [attr.data-testid]="TID.settings.save">{{ 'common.save' | transloco }}</button>
     </div>
   </form>
+
+  <!-- «أجهزتي» (Phase 8, P8-W): the browser sessions; the «ECMS Pro» app devices only while the app exists for the center -->
+  @if (!ctx.isPlatform()) {
+    <ecms-my-devices class="devices" />
+  }
 </div>

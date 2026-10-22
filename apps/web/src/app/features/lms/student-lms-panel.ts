@@ -9,7 +9,7 @@ import {
   type LmsStudentLms, type LmsSubscriptionRow,
 } from '@ecms/shared';
 import { I18N_PIPES } from '../../core/i18n/pipes';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { EcmsDialogs } from '../../core/ui/dialogs';
 import { StatusBadge } from '../../shared/ui/status-badge';
 import { LmsRowActions } from './lms-actions';

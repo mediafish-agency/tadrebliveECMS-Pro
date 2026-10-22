@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { renderWhatsappNotice, type WhatsappNotice } from '@ecms/shared';
-import { I18nService } from '../../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 
 /**
  * OWNER: W1 (Phase 5). The text of WHATSAPP_PROCESSOR_NOTICE in the viewer's language with the center's name inserted

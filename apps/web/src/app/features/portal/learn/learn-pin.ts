@@ -4,7 +4,7 @@ import { TuiButton, TuiIcon, TuiInput, TuiLabel, TuiTextfield } from '@taiga-ui/
 import { TuiButtonLoading } from '@taiga-ui/kit';
 import { LEARN_TID, LRN_PIN_RULES } from '@ecms/shared';
 import { I18N_PIPES } from '../../../core/i18n/pipes';
-import { type PortalMessage } from '../portal-errors';
+import { type PortalMessage } from '@ecms/client/portal/portal-errors';
 import { PortalMessagePipe } from '../ui/portal-message.pipe';
 import { LearnApi } from './learn-api';
 import { learnMessage } from './learn-errors';

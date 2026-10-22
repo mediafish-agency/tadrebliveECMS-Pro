@@ -4,7 +4,7 @@ import { TuiButton, TuiIcon, TuiLink } from '@taiga-ui/core';
 import { TuiButtonLoading } from '@taiga-ui/kit';
 import { OTP_LIMITS, TID } from '@ecms/shared';
 import { I18N_PIPES, PhonePipe, ltrNumber } from '../../core/i18n/pipes';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { countForm } from '../subscription/subscription.view';
 import { OtpInput, secondsUntil } from './otp-input';
 import { SignupStore } from './signup.store';

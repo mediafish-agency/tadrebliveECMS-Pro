@@ -5,7 +5,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import type {
   SaasPlansResponse, SignupCompleteRequest, SignupStartRequest, SignupStartResponse, SignupStatusResponse, SignupVerifyResponse,
 } from '@ecms/shared';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { type FormTokenResponse, SignupApi, type SignupConfig } from './signup-api';
 import { type SignupDetails, SignupStore, pollDelayMs } from './signup.store';
 

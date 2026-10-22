@@ -6,7 +6,7 @@ import { TuiChevron, TuiComboBox } from '@taiga-ui/kit';
 import { catchError, debounceTime, distinctUntilChanged, of, switchMap, tap } from 'rxjs';
 import { TID, getModelDef, type Domain } from '@ecms/shared';
 import { ModelApi } from '../../core/api/model-api.service';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 
 export type PickedRecord = Record<string, unknown> & { id: number };
 

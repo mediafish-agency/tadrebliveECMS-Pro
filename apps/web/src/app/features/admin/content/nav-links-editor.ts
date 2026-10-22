@@ -5,7 +5,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiIcon } from '@taiga-ui/core';
 import { catchError, of } from 'rxjs';
 import type { CmsNavLink, CmsPageListItem, SiteLink } from '@ecms/shared';
-import { I18nService } from '../../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { NumPipe } from '../../../core/i18n/pipes';
 import { moveItem, removeAt } from '../../../shared/site-editor/doc-ops';
 import { SITE_EDITOR_API } from '../../../shared/site-editor/editor-api';

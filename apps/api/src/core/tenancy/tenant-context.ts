@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { ForbiddenException, NotFoundException, UnauthorizedException } from '@nestjs/common';
-import type { Lang } from '@ecms/shared';
+import type { DeviceMode, Lang, MobileClient } from '@ecms/shared';
 import { hasPerm } from '@ecms/shared';
 import { platformDb } from '../../db/platform-db.js';
 import type { PlatformConn, PlatformDb, TenantConn, TenantDb, TenantRecord } from '../../db/types.js';
@@ -54,6 +54,17 @@ export interface ReqCtx {
    * @LearningLearner routes only; learning/learning-state.ts). Handlers read it instead of reading the settings again.
    */
   learning?: LearningState;
+  /**
+   * «ECMS Pro» app (Phase 8): the request came from the app — a VALID X-ECMS-Client header (parseMobileClient) and the
+   * sha256 of X-ECMS-Device (null when absent or not a DEVICE_ID_RE). Set by P8-A1 (MobileGateGuard on @MobileApi
+   * routes, the throttler's tracker, the guards on app tokens); the per-device limits read it (§2.11). Never the raw id.
+   */
+  app?: { client: MobileClient; deviceHash: string | null };
+  /**
+   * The live device of an APP token (`m:t:` staff / kiosk — P8-A1's JwtAuthGuard; `m:p:` portal — P8-A2's
+   * PortalAuthGuard): its row id, public id and mode (`kind` says which table). Absent for web tokens.
+   */
+  device?: { kind: 'staff' | 'portal'; id: number; publicId: string; mode: DeviceMode | null; familyId: string };
   lang: Lang;
   host: string;
   ip?: string;

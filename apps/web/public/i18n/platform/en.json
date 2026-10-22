@@ -132,7 +132,8 @@
       "signup": "Signup codes",
       "find_center": "“Find my center” codes",
       "portal_login": "Portal sign-in codes",
-      "password_reset": "“Forgot your password?” codes"
+      "password_reset": "“Forgot your password?” codes",
+      "app_find_center": "“Forgot your center's address?” codes (app)"
     },
     "subjects": {
       "platform": "The platform site",
@@ -576,7 +577,8 @@
       "billing": "Billing",
       "portal": "Student & guardian portal",
       "whatsapp": "WhatsApp Business",
-      "learning": "Learning"
+      "learning": "Learning",
+      "apps": "Apps"
     },
     "hints": {
       "signup": "Signup mode and caps",
@@ -587,7 +589,8 @@
       "billing": "Invoicing on/off and the test centers",
       "portal": "The centers the portal is available to",
       "whatsapp": "The centers that may connect their own number",
-      "learning": "Which centers get Learning"
+      "learning": "Which centers get Learning",
+      "apps": "The ECMS Pro app: availability, notifications and versions"
     },
     "signup": {
       "mode": "Signup mode",
@@ -861,6 +864,56 @@
       "confirmCloseAll": "«Learning» stops at once in every center not on the list; their courses and data stay.",
       "confirmCloseSome": "«Learning» stops at once in the centers you removed from the list; their courses and data stay.",
       "confirmClose": "Take away"
+    },
+    "apps": {
+      "availabilityTitle": "ECMS Pro app availability",
+      "explain": "The ECMS Pro app (for the center's team, self check-in devices, guardians and students) works only for the chosen centers. Taking a center off stops the app there at once and signs its devices out; the center's data stays as it is.",
+      "all": "Make the app available to every center",
+      "allOn": "The app works for every center, current and new.",
+      "allOff": "The app works only for the centers chosen below.",
+      "listTitle": "Chosen centers",
+      "listHint": "The app works only for these centers.",
+      "listIgnored": "The app is available to every center, so this list has no effect while that option is on.",
+      "none": "No center chosen yet: the app is not available to any center.",
+      "add": "Add a center",
+      "servicesTitle": "Services",
+      "push": "Notifications",
+      "pushHint": "Send notifications to the app's devices at the centers the app is available to.",
+      "directory": "Find a center by mobile number",
+      "directoryHint": "Lets “Forgot your center's address?” in the app search every center by mobile number. Do not turn it on before the privacy impact assessment is updated and the owner and the lawyer agree.",
+      "confirmAllTitle": "Make the app available to every center?",
+      "confirmAllMessage": "The app will work for every center, and its team, guardians and students can sign in from it.",
+      "confirmAll": "Make available to every center",
+      "confirmCloseTitle": "Take the app away?",
+      "confirmCloseAll": "The app stops at once at every center not chosen in the list, and their devices are signed out. The centers' data stays as it is.",
+      "confirmCloseSome": "The app stops at once at the centers you removed from the list, and their devices are signed out. The centers' data stays as it is.",
+      "confirmClose": "Take away",
+      "confirmDirectoryTitle": "Turn on searching every center by mobile number?",
+      "confirmDirectoryMessage": "A directory of the mobile numbers of every center will be kept. Turn it on only after the privacy impact assessment is updated and the owner and the lawyer agree.",
+      "confirmDirectory": "Turn on",
+      "releaseTitle": "App versions",
+      "releaseHint": "The app asks for updates by these numbers",
+      "latest": "Latest version",
+      "min": "Minimum version",
+      "minHint": "Below it, the app works only after an update.",
+      "soft": "Suggest updating below",
+      "softHint": "Below it, the app suggests an update. Empty: the latest version.",
+      "storeUrl": "Store link",
+      "storeUrlHint": {
+        "android": "An https link on play.google.com",
+        "ios": "An https link on apps.apple.com"
+      },
+      "notesAr": "Release notes in Arabic",
+      "notesEn": "Release notes in English",
+      "notesHint": "Shown in the app with the update suggestion.",
+      "errors": {
+        "version": "Write the version as 1.2.0",
+        "storeUrl": "The link must be on this platform's store (https).",
+        "minAboveLatest": "The minimum is above the latest version.",
+        "minAboveSoft": "The minimum is above the update suggestion.",
+        "softAboveLatest": "The update suggestion is above the latest version.",
+        "tooLong": "The text is longer than 500 characters."
+      }
     }
   },
   "staff": {
@@ -944,7 +997,8 @@
       "find_center": "“Forgot your center's link?”",
       "portal_login": "Student portal",
       "admin_test": "Test codes",
-      "password_reset": "Owners’ “Forgot your password?”"
+      "password_reset": "Owners’ “Forgot your password?”",
+      "app_find_center": "“Forgot your center's address?” in the app"
     },
     "renderer": "Platform site",
     "rendererHint": "Page cache and refreshes after publishing",

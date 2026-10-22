@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { and, asc, eq, inArray, ne, or, sql } from 'drizzle-orm';
-import { e164ToLocal, normalizeEgMobile } from '@ecms/shared';
+import { e164ToLocal, normalizeEgMobile, type DeviceRevokeReason } from '@ecms/shared';
 import { apiError } from '../../core/http/errors.js';
 import { ctx, currentTenant, currentUser, runInTx } from '../../core/tenancy/tenant-context.js';
 import { generatePassword, hashPassword } from '../../auth/password.js';
@@ -39,9 +39,14 @@ function uniqueToHttp(e: unknown): never {
   throw e;
 }
 
-/** Revoke every refresh session (all devices) of a user, inside the caller's transaction. */
-export async function revokeSessions(tx: TenantConn, userId: number): Promise<void> {
-  await new TenantSessionStore(tx).revokeSubject(userId, new Date());
+/**
+ * Revoke every refresh session (all devices) of a user, inside the caller's transaction. Phase 8 (P8-A1): the user's
+ * «ECMS Pro» app devices end with them (their push tokens cleared) with `reason` — a password reset or change
+ * `password` (the default: the owner's reset by code calls it too), a deactivation `deactivated`, a roles change
+ * `token_version`; the callers invalidate the user's cache after the commit (the streams re-check).
+ */
+export async function revokeSessions(tx: TenantConn, userId: number, reason: DeviceRevokeReason = 'password'): Promise<void> {
+  await new TenantSessionStore(tx).revokeSubject(userId, new Date(), reason);
 }
 
 function sameIds(a: number[], b: number[]): boolean {
@@ -119,7 +124,7 @@ export class UsersService {
       if (next.length) await tx.insert(userRoles).values(next.map((r) => ({ userId, roleId: r.id })));
       await tx.update(users).set({ isOwner: hasOwner, updatedBy: actor.id, updatedAt: sql`now()` }).where(eq(users.id, userId));
       // a privilege change ends every signed-in device of that user (they sign in again with the new roles)
-      if (changed) await revokeSessions(tx, userId);
+      if (changed) await revokeSessions(tx, userId, 'token_version');
       await tx.insert(auditLog).values({
         userId: actor.id, model: 'user', recordId: userId, action: 'update', ip: ctx().ip ?? null,
         changes: { roles: [before.roles.map((r) => r.key), next.map((r) => r.key)] },
@@ -145,7 +150,7 @@ export class UsersService {
         .set({ passwordHash, tokenVersion: sql`${users.tokenVersion} + 1`, failedLogins: 0, lockedUntil: null, updatedBy: actor.id, updatedAt: sql`now()` })
         .where(eq(users.id, userId));
       // the reset is the kill switch for a lost phone / a dismissed employee: no old refresh token survives it
-      await revokeSessions(tx, userId);
+      await revokeSessions(tx, userId, 'password');
       await tx.insert(auditLog).values({ userId: actor.id, model: 'user', recordId: userId, action: 'update', ip: ctx().ip ?? null, changes: { password: ['***', '***'] } });
       await notify(passwordReset(userId));
     });

@@ -2,8 +2,8 @@ import { type HttpErrorResponse, type HttpInterceptorFn } from '@angular/common/
 import { Injector, inject } from '@angular/core';
 import { catchError, switchMap, throwError } from 'rxjs';
 import { AuthService, NoSessionError } from '../auth/auth.service';
-import { I18nService } from '../i18n/i18n.service';
-import { isAccess402 } from './access-402';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
+import { isAccess402 } from '@ecms/client/http/access-402';
 
 /**
  * Adds Bearer token + Accept-Language to /api calls; on a 401 refreshes once and retries with the new token.

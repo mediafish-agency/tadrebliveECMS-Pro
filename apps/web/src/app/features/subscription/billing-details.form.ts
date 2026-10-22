@@ -9,7 +9,7 @@ import {
   type Lang, type SaasBillingDetails, type SaasBillingDetailsRequest,
 } from '@ecms/shared';
 import { I18N_PIPES } from '../../core/i18n/pipes';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { LatinDigits } from '../../shared/forms/latin-digits';
 import { PhoneInput } from '../../shared/ui/phone-input';
 import { EG_NID_MASK } from '../../shared/ui/nid-input';

@@ -23,6 +23,7 @@ import type { TenantConn } from '../../db/types.js';
 import { invalidateBadgeCache } from './badge-cache.js';
 import { deliver, type Delivery, type NotifEvent } from './deliver.js';
 import { mergeBadgeHints, notificationHub, type BadgeHint } from './hub.js';
+import { pushStaffDelivered } from '../push/hooks.js';
 
 const log = new Logger('Notifications');
 
@@ -56,6 +57,8 @@ export function publish(tenantId: number, deliveries: readonly Delivery[]): void
   } catch (e) {
     log.warn(`publish failed: ${errText(e)}`);
   }
+  // Phase 8 (P8-A3): the app's staff push — the STAFF_PUSH_KINDS among these receipts, after the commit (never throws)
+  pushStaffDelivered(tenantId, deliveries);
 }
 
 /**

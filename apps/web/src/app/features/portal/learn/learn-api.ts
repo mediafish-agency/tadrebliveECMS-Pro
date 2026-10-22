@@ -7,8 +7,9 @@ import {
   type LearnCourseView, type LearnCoursesResponse, type LearnLessonView, type LearnMe, type LearnProgressRequest, type LearnSummary,
   type LrnFileLink, type PortalAuthResponse, type PortalCodeSignInRequest, type PortalPinChangeRequest, type QuizIntro,
 } from '@ecms/shared';
-import { errorCode } from '../portal-errors';
-import { PortalSession, X_ECMS, endReason } from '../portal-session';
+import { errorCode } from '@ecms/client/portal/portal-errors';
+import { X_ECMS, endReason } from '@ecms/client/portal/portal-session.port';
+import { PortalSession } from '../portal-session';
 
 type Method = 'GET' | 'POST' | 'PUT';
 

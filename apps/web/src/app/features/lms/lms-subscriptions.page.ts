@@ -6,7 +6,7 @@ import { TuiBadge, TuiButtonLoading, TuiChip, TuiSkeleton } from '@taiga-ui/kit'
 import { LMS_ENVIRONMENT_LABELS, LMS_ERRORS, TID } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
 import { I18N_PIPES } from '../../core/i18n/pipes';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { PageHeader } from '../../core/ui/page-header';
 import { ListView } from '../../engine/list/list-view';
 import { EmptyState } from '../../shared/ui/empty-state';

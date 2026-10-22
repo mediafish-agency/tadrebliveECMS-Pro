@@ -49,6 +49,17 @@ describe('send limits and budgets', () => {
     expect(otpSendDecision('portal_login', { ...zero, ipHour: 60 }, OTP)).toEqual({ ok: false, code: 'otp_rate_limited' });
   });
 
+  it('Phase 8 (p8-0): the app\'s find-center — its own address group (40 an hour), the phone limits of signup, find-center\'s daily number', () => {
+    expect(perIpPerHour('app_find_center')).toBe(OTP_LIMITS.perIpPerHourAppFind);
+    expect(ipGroupOf('app_find_center')).toEqual(['app_find_center']);
+    expect(ipGroupOf('signup')).toEqual(['signup', 'find_center']);
+    expect(budgetOf('app_find_center', OTP)).toBe(OTP.budgets.find_center);
+    expect(otpSendDecision('app_find_center', { ...zero, ipHour: OTP_LIMITS.perIpPerHourAppFind - 1 }, OTP).ok).toBe(true);
+    expect(otpSendDecision('app_find_center', { ...zero, ipHour: OTP_LIMITS.perIpPerHourAppFind }, OTP)).toEqual({ ok: false, code: 'otp_rate_limited' });
+    expect(otpSendDecision('app_find_center', { ...zero, phone15m: OTP_LIMITS.perPhonePer15Min }, OTP)).toEqual({ ok: false, code: 'otp_rate_limited' });
+    expect(otpSendDecision('app_find_center', { ...zero, purposeToday: OTP.budgets.find_center }, OTP)).toEqual({ ok: false, code: 'otp_budget_exhausted' });
+  });
+
   it('the portal (Phase 4 final follow-up): per (number, address) under a per-number ceiling of 12 a day; an address\'s share of 10 a day answered like the budget', () => {
     // phone15m / phoneDay count (number, address) there; phoneDayAll the number from any address
     expect(otpSendDecision('portal_login', { ...zero, phone15m: 2, phoneDay: 5, phoneDayAll: 11 }, OTP)).toEqual({ ok: true, budgetAlert: false });

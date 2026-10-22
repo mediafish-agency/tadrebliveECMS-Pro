@@ -2,26 +2,13 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { API, type PortalAuthResponse, type PortalMe } from '@ecms/shared';
-import { errorCode, isOffline } from './portal-errors';
-
-/** Whether the portal knows its session yet: `unknown` until the shell restored it (or a sign-in decided it). */
-export type PortalSessionState = 'unknown' | 'out' | 'in';
-
-/** Why a session ended — the login page says so: the center unlinked / revoked the number, the session ran out, or a sign-out. */
-export type PortalEndReason = 'portal_no_access' | 'portal_revoked' | 'expired' | 'logged_out';
-
-/** No portal session in this browser (refresh answered 204, or the session ended). */
-export class NoPortalSession extends Error {
-  constructor(readonly reason: PortalEndReason) {
-    super(`no portal session (${reason})`);
-  }
-}
+import { isOffline } from '@ecms/client/portal/portal-errors';
+import {
+  NoPortalSession, PortalSessionPort, X_ECMS, endReason, type PortalEndReason, type PortalSessionState,
+} from '@ecms/client/portal/portal-session.port';
 
 /** A refresh within this many ms of the token's expiry is done before the call rather than after its 401. */
 const EARLY_REFRESH_MS = 30_000;
-
-/** The X-ECMS header the cookie endpoints require (with the Origin: assertSameOriginApiCall). */
-export const X_ECMS = { 'X-ECMS': '1' } as const;
 
 /**
  * OWNER: W6 (Phase 4). The portal's own session — never the staff's (the app's interceptor sends no staff token to
@@ -33,7 +20,7 @@ export const X_ECMS = { 'X-ECMS': '1' } as const;
  *  - a session that ends (a revoked / unlinked number, a refused refresh, sign-out) clears everything and records why.
  */
 @Injectable({ providedIn: 'root' })
-export class PortalSession {
+export class PortalSession implements PortalSessionPort {
   private http = inject(HttpClient);
 
   readonly state = signal<PortalSessionState>('unknown');
@@ -156,10 +143,4 @@ export class PortalSession {
     }
     this.end('logged_out');
   }
-}
-
-/** The reason of a refused session call: the center unlinked / revoked the number, else the session simply ended. */
-export function endReason(e: unknown): PortalEndReason {
-  const code = errorCode(e);
-  return code === 'portal_no_access' || code === 'portal_revoked' ? code : 'expired';
 }

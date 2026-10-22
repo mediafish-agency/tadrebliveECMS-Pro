@@ -7,7 +7,7 @@ import { TuiButton } from '@taiga-ui/core';
 import { TuiSkeleton, TuiStepper } from '@taiga-ui/kit';
 import { TID } from '@ecms/shared';
 import { I18N_PIPES, ltrNumber } from '../../core/i18n/pipes';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { countForm, whatsappLink } from '../subscription/subscription.view';
 import { CenterStep } from './center.step';
 import { DetailsStep } from './details.step';

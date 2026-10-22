@@ -87,7 +87,7 @@ describe('no visible text says Odoo (it is «mediafish»)', () => {
   });
 
   it('the shared registry labels and every { ar, en } text of the shared package, the API and the web app', () => {
-    const sources = [...tsFiles('packages/shared/src'), ...tsFiles('apps/api/src'), ...tsFiles('apps/web/src')];
+    const sources = [...tsFiles('packages/shared/src'), ...tsFiles('apps/api/src'), ...tsFiles('apps/web/src'), ...tsFiles('packages/client/src')];
     expect(sources.some((f) => f.includes('/registry/'))).toBe(true);
     // only a file that mentions odoo at all can have such a label: the others are not parsed (fast)
     const texts = (file: string) => {

@@ -6,7 +6,7 @@ import { TuiChevron, TuiSelect, TuiSkeleton } from '@taiga-ui/kit';
 import { firstValueFrom } from 'rxjs';
 import { cairoToday, type SaasRevenueReport } from '@ecms/shared';
 import { I18N_PIPES } from '../../../core/i18n/pipes';
-import { I18nService } from '../../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { PageHeader } from '../../../core/ui/page-header';
 import { EmptyState } from '../../../shared/ui/empty-state';
 import { KpiCard } from '../../../shared/ui/kpi-card';

@@ -10,7 +10,7 @@ import { API, TID, type OnboardingState, type OnboardingStepKey } from '@ecms/sh
 import { ConfirmService } from '../../core/feedback/confirm.dialog';
 import { Toast } from '../../core/feedback/toast.service';
 import { I18N_PIPES } from '../../core/i18n/pipes';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 
 /** Where a step's link goes, and the verbal noun on it (docs/ARABIC-STYLE.md rule 2). */
 export interface OnboardingLink {

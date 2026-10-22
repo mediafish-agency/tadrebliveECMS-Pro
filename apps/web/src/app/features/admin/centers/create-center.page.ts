@@ -15,7 +15,7 @@ import { ModelApi } from '../../../core/api/model-api.service';
 import { AppContext } from '../../../core/context/app-context';
 import { Toast } from '../../../core/feedback/toast.service';
 import { egMobileValidator, slugValidator, slugify, toE164 } from '../../../core/forms/eg-validators';
-import { I18nService } from '../../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { NumPipe } from '../../../core/i18n/pipes';
 import { CopyButton } from '../../../core/ui/copy-button';
 import { PageHeader } from '../../../core/ui/page-header';

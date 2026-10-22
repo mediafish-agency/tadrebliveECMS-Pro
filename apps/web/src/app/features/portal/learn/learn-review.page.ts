@@ -4,7 +4,7 @@ import { TuiIcon } from '@taiga-ui/core';
 import { TuiSkeleton } from '@taiga-ui/kit';
 import { LEARN_TID, type AttemptReview, type QuestionAnswer, type QuestionResponse } from '@ecms/shared';
 import { I18N_PIPES } from '../../../core/i18n/pipes';
-import { I18nService } from '../../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { LrnContent } from '../../../shared/learning-content';
 import { LearnApi } from './learn-api';
 import { LearnLoad } from './learn-load';

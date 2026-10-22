@@ -9,7 +9,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { CHAT_FILTERS, WA_MESSAGE_KINDS, WA_TEMPLATE_KINDS } from '@ecms/shared';
-import { TICK_ICON } from './chat.model';
+import { TICK_ICON } from '@ecms/client/chat/chat.model';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const I18N = resolve(HERE, '../../../../public/i18n');

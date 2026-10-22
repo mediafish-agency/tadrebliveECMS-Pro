@@ -4,7 +4,7 @@ import { TuiButton, TuiIcon, TuiLoader } from '@taiga-ui/core';
 import { TuiSegmented } from '@taiga-ui/kit';
 import { LRN_MEDIA_FAILURE_LABELS, LRN_TID, type LrnMediaDto, type LrnMediaKind } from '@ecms/shared';
 import { Toast } from '../../core/feedback/toast.service';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { AppDatePipe } from '../../core/i18n/pipes';
 import { ConfirmService } from '../../shared/ui/confirm-dialog';
 import { StatusBadge } from '../../shared/ui/status-badge';

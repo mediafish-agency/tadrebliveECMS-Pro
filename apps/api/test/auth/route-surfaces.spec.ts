@@ -54,7 +54,8 @@ const line = (r: ScannedRoute): string => {
 describe('route surfaces (Phase 7)', () => {
   it('finds the routes (sanity)', () => {
     expect(routes.length).toBeGreaterThan(250);
-    expect(routes.filter((r) => r.kind === 'site').length).toBe(12); // signup 7, leads 2, plans 1, find-center 2
+    // signup 7, leads 2, plans 1, find-center 2; Phase 8 (P8-A4): the app's find-center 2
+    expect(routes.filter((r) => r.kind === 'site').length).toBe(14);
   });
 
   it('matches the committed snapshot (update with -u after reviewing the change)', async () => {
@@ -68,9 +69,13 @@ describe('route surfaces (Phase 7)', () => {
     const site = routes.filter((r) => answersAt(r, 'site'));
     expect(site.filter((r) => !r.isPublic).map(routeKey)).toEqual([]);
     // the whole list, reviewed: the marketing endpoints, the beacons and webhooks, boot, the form token, health (the
-    // draft preview's one release for old share links is over: P7-Q dropped it, §A.4)
+    // draft preview's one release for old share links is over: P7-Q dropped it, §A.4); Phase 8 (P8-A4): the «ECMS Pro»
+    // app's find-center (@SiteApi @MobileApi: closed while no center is listed) and its update gate (@AnyHost @SiteSafe)
     expect(site.map(routeKey)).toEqual([
       'GET /api/boot',
+      'POST /api/public/app/find-center/start',
+      'POST /api/public/app/find-center/verify',
+      'GET /api/public/app/version',
       'POST /api/public/billing/odoo-events',
       'POST /api/public/collect',
       'POST /api/public/csp-report',

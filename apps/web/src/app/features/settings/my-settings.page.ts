@@ -8,7 +8,7 @@ import { AppContext } from '../../core/context/app-context';
 import { AuthService } from '../../core/auth/auth.service';
 import { Toast } from '../../core/feedback/toast.service';
 import { formState } from '../../core/forms/form-state';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { LoginPipe } from '../../core/i18n/pipes';
 import { PAGE_SIZES, UserPrefs } from '../../core/prefs/user-prefs.service';
 import { PageHeader } from '../../core/ui/page-header';
@@ -17,6 +17,8 @@ import { initialsOf } from '../../core/layout/user-menu';
 import { DesktopNotifier } from '../../core/notifications/desktop-notifier';
 import { SETTINGS_SCOPE } from './center/center-section.base';
 import { ChangePasswordDialog } from './change-password.dialog';
+import { MyDevices } from './devices/my-devices';
+import { LabelFor } from '../../engine/form/label-for';
 
 interface HomeOption {
   value: string;
@@ -66,7 +68,9 @@ const CATEGORY_ICON: Record<NotifCategory, string> = {
   selector: 'ecms-my-settings',
   imports: [
     ReactiveFormsModule, TranslocoPipe, TuiButton, TuiDataList, TuiDropdown, TuiIcon, TuiLabel, TuiTextfield, TuiAvatar, TuiButtonLoading,
-    TuiChevron, TuiSegmented, TuiSelect, TuiSwitch, PageHeader, LoginPipe,
+    TuiChevron, TuiSegmented, TuiSelect, TuiSwitch, PageHeader, LoginPipe, MyDevices,
+    // the two selects' labels name their inputs (Taiga 5.26 leaves `for` empty inside <tui-textfield>: axe «label»)
+    LabelFor,
   ],
   providers: [SETTINGS_SCOPE],
   templateUrl: './my-settings.page.html',

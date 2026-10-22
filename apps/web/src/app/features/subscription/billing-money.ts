@@ -1,7 +1,7 @@
 import { Pipe, type PipeTransform, inject } from '@angular/core';
 import { SAAS_VAT_RATE, saasNetOf, type Lang } from '@ecms/shared';
-import { I18nService } from '../../core/i18n/i18n.service';
-import { ltrNumber } from '../../core/i18n/ltr-number';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
+import { ltrNumber } from '@ecms/client/i18n/ltr-number';
 
 /**
  * Money of «اشتراك المركز» (docs/ARABIC-STYLE.md «ج.م»; DESIGN.md §3 numbers read left to right): «1,140 ج.م» in the

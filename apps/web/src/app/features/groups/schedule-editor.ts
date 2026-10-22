@@ -8,7 +8,7 @@ import { TuiChevron, TuiSelect } from '@taiga-ui/kit';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { TID, WEEKDAYS_EG_ORDER, WEEKDAY_LABELS, type ScheduleSlot } from '@ecms/shared';
 import { AppDatePipe, I18N_PIPES } from '../../core/i18n/pipes';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { nextRowId, normalizeSchedule, reconcileRows, type ScheduleRow } from '../../shared/forms/schedule-slots';
 import { TimeInput } from '../../shared/ui/time-input';
 

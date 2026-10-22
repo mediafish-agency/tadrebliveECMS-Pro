@@ -22,6 +22,8 @@ import {
   type LrnPlayClient, type LrnPlayEndReason, type LrnProtection, type LrnQuestionChoice, type LrnQuizPool, type LrnRelease, type LrnSecurityEventKind,
   type LrnStudentSignIn, type LrnStudentStatus, type LrnVideoManifest, type LrnVisibility, type LrnWatermarkSettings, type QuestionAnswer,
   type QuestionResponse, type QuestionScoring, type QuestionStatus, type QuestionType, type QuizSettings, type QuizStatus,
+  DEVICE_REVOKE_REASONS, PORTAL_PUSH_KIND_LIST, type DeviceMode, type DeviceRevokeReason, type MobilePlatform, type PortalNotifParams,
+  type PortalPushKind, type PortalPushPrefs,
 } from '@ecms/shared';
 import {
   bigint, boolean, check, customType, date, index, integer, jsonb, numeric, pgTable, primaryKey, smallint, text, time, timestamp, uniqueIndex, uuid,
@@ -90,7 +92,9 @@ export const userSessions = pgTable('user_sessions', {
   userAgent: text(),
   ip: text(),
   createdAt: ts().notNull().defaultNow(),
-}, (t) => [index('user_sessions_family_idx').on(t.familyId)]);
+  /** Phase 8 (0018): `app` = a family of the «ECMS Pro» app (its device in staff_devices.family_id); every row before is `web` */
+  client: text().$type<'web' | 'app'>().notNull().default('web'),
+}, (t) => [index('user_sessions_family_idx').on(t.familyId), check('user_sessions_client_chk', sql`${t.client} in ('web','app')`)]);
 
 export const userSettings = pgTable('user_settings', {
   userId: integer().primaryKey().references(() => users.id, { onDelete: 'cascade' }),
@@ -1149,6 +1153,8 @@ export const portalIdentities = pgTable('portal_identities', {
   lastLoginAt: ts(),
   createdAt: ts().notNull().defaultNow(),
   updatedAt: ts().notNull().defaultNow(),
+  /** Phase 8 (0018): the app's push preferences (PortalPushPrefs; `{}` = the defaults: @ecms/shared portalPushPrefs) */
+  pushPrefs: jsonb().$type<Partial<PortalPushPrefs>>().notNull().default({}),
 }, (t) => [
   check('portal_identities_phone_chk', sql.raw(`"portal_identities"."phone_e164" is null or "portal_identities"."phone_e164" ${PORTAL_PHONE_CHECK}`)),
   check('portal_identities_kind_chk', sql`(${t.kind} = 'phone' and ${t.phoneE164} is not null and ${t.studentId} is null) or (${t.kind} = 'code' and ${t.phoneE164} is null and ${t.studentId} is not null)`),
@@ -1243,10 +1249,13 @@ export const portalAuthAttempts = pgTable('portal_auth_attempts', {
   ipHash: text(),
   success: boolean().notNull(),
   at: ts().notNull().defaultNow(),
+  /** Phase 8 (0018): an app request's X-ECMS-Device HMAC (the per-device locks, §2.11); null for the web */
+  deviceHash: text(),
 }, (t) => [
   check('portal_auth_attempts_kind_chk', sql`${t.kind} in ('otp_request','otp_verify','link','code_verify')`),
   index('portal_auth_attempts_phone_idx').on(t.phoneHash, sql`${t.at} desc`),
   index('portal_auth_attempts_ip_idx').on(t.ipHash, sql`${t.at} desc`),
+  index('portal_auth_attempts_device_idx').on(t.deviceHash, sql`${t.at} desc`).where(sql`${t.deviceHash} is not null`),
 ]);
 
 /* ------------------------------------------------------------------ WhatsApp Business + the inbox (Phase 5, 0015_whatsapp) */
@@ -2008,3 +2017,166 @@ export const lrnExamLinks = pgTable('lrn_exam_links', {
   createdAt: ts().notNull().defaultNow(),
   createdBy: integer(),
 }, (t) => [index('lrn_exam_links_quiz_idx').on(t.quizId)]);
+
+/* ------------------------------------------------------------------ «ECMS Pro» app (Phase 8, 0018_mobile_apps) */
+/*
+ * docs/PHASE8-APPS-PLAN.md §2.1–§2.5, §2.9 (contracts @ecms/shared mobile.ts, p8-0). App DEVICES bound to refresh
+ * families (staff: user_sessions; portal: portal_sessions — `family_id` is the family's id, one device per family), the
+ * kiosk pairing codes, the push outbox and the portal's notifications. `device_hash` = sha256 hex of the slot's
+ * X-ECMS-Device (never the raw id); `public_id` is what the API and the app name (JWT `dev`, «الأجهزة»). The guards
+ * check a device LIVE on every app request (revoked_at null, hard_expires_at in the future, its family live). Only the
+ * Phase 8 code reads these tables: the previous release never does.
+ */
+const appIn = (col: string, values: readonly string[]) => sql.raw(`${col} in (${values.map((v) => `'${v}'`).join(',')})`);
+const SEMVER_CHECK = "~ '^(0|[1-9][0-9]{0,2})[.](0|[1-9][0-9]{0,2})[.](0|[1-9][0-9]{0,3})$'";
+
+/** A staff app device (a phone, or a paired kiosk tablet: `mode = 'kiosk'`). */
+export const staffDevices = pgTable('staff_devices', {
+  id: id(),
+  publicId: uuid().notNull().unique().defaultRandom(),
+  userId: integer().notNull().references(() => users.id, { onDelete: 'cascade' }),
+  /** the user_sessions family this device signs in with (one device per family) */
+  familyId: text().notNull().unique(),
+  deviceHash: text().notNull(),
+  mode: text().$type<DeviceMode>().notNull().default('staff'),
+  platform: text().$type<MobilePlatform>().notNull(),
+  appVersion: text().notNull(),
+  build: integer(),
+  osVersion: text(),
+  /** manufacturer and model (≤ 60) */
+  label: text(),
+  /** the install's FCM token (cleared on sign-out / revoke / UNREGISTERED); never returned by any API */
+  pushToken: text(),
+  pushEnabled: boolean().notNull().default(true),
+  pushLang: text().$type<Lang>().notNull().default('ar'),
+  pushTokenAt: ts(),
+  /** the absolute cap (MOBILE_LIMITS: 180 days, a kiosk 365) */
+  hardExpiresAt: ts().notNull(),
+  createdAt: ts().notNull().defaultNow(),
+  lastSeenAt: ts().notNull().defaultNow(),
+  revokedAt: ts(),
+  revokeReason: text().$type<DeviceRevokeReason>(),
+}, (t) => [
+  /** one live row per (user, device): a new sign-in of the same device revokes the older row first (`replaced`); also the user's live-device list */
+  uniqueIndex('staff_devices_user_device_live_uq').on(t.userId, t.deviceHash).where(sql`${t.revokedAt} is null`),
+  /** a token re-registered on a new row is first cleared from the older rows */
+  uniqueIndex('staff_devices_push_token_uq').on(t.pushToken).where(sql`${t.pushToken} is not null and ${t.revokedAt} is null`),
+  index('staff_devices_revoked_idx').on(t.revokedAt).where(sql`${t.revokedAt} is not null`),
+  check('staff_devices_mode_chk', sql`${t.mode} in ('staff','kiosk')`),
+  check('staff_devices_platform_chk', sql`${t.platform} in ('ios','android')`),
+  check('staff_devices_push_lang_chk', sql`${t.pushLang} in ('ar','en')`),
+  check('staff_devices_version_chk', sql.raw(`"staff_devices"."app_version" ${SEMVER_CHECK}`)),
+  check('staff_devices_label_chk', sql`${t.label} is null or char_length(${t.label}) <= 60`),
+  check('staff_devices_os_chk', sql`${t.osVersion} is null or char_length(${t.osVersion}) <= 32`),
+  check('staff_devices_revoke_chk', sql`(${t.revokedAt} is null) = (${t.revokeReason} is null) and (${t.revokeReason} is null or ${appIn('"staff_devices"."revoke_reason"', DEVICE_REVOKE_REASONS)})`),
+]);
+
+/** A portal app device (a guardian's or a student's phone): the staff_devices shape without `mode`. */
+export const portalDevices = pgTable('portal_devices', {
+  id: id(),
+  publicId: uuid().notNull().unique().defaultRandom(),
+  identityId: integer().notNull().references(() => portalIdentities.id, { onDelete: 'cascade' }),
+  /** the portal_sessions family (the 5 families per identity count web + app together) */
+  familyId: text().notNull().unique(),
+  deviceHash: text().notNull(),
+  platform: text().$type<MobilePlatform>().notNull(),
+  appVersion: text().notNull(),
+  build: integer(),
+  osVersion: text(),
+  label: text(),
+  pushToken: text(),
+  pushEnabled: boolean().notNull().default(true),
+  pushLang: text().$type<Lang>().notNull().default('ar'),
+  pushTokenAt: ts(),
+  hardExpiresAt: ts().notNull(),
+  createdAt: ts().notNull().defaultNow(),
+  lastSeenAt: ts().notNull().defaultNow(),
+  revokedAt: ts(),
+  revokeReason: text().$type<DeviceRevokeReason>(),
+}, (t) => [
+  uniqueIndex('portal_devices_identity_device_live_uq').on(t.identityId, t.deviceHash).where(sql`${t.revokedAt} is null`),
+  uniqueIndex('portal_devices_push_token_uq').on(t.pushToken).where(sql`${t.pushToken} is not null and ${t.revokedAt} is null`),
+  index('portal_devices_revoked_idx').on(t.revokedAt).where(sql`${t.revokedAt} is not null`),
+  check('portal_devices_platform_chk', sql`${t.platform} in ('ios','android')`),
+  check('portal_devices_push_lang_chk', sql`${t.pushLang} in ('ar','en')`),
+  check('portal_devices_version_chk', sql.raw(`"portal_devices"."app_version" ${SEMVER_CHECK}`)),
+  check('portal_devices_label_chk', sql`${t.label} is null or char_length(${t.label}) <= 60`),
+  check('portal_devices_os_chk', sql`${t.osVersion} is null or char_length(${t.osVersion}) <= 32`),
+  check('portal_devices_revoke_chk', sql`(${t.revokedAt} is null) = (${t.revokeReason} is null) and (${t.revokeReason} is null or ${appIn('"portal_devices"."revoke_reason"', DEVICE_REVOKE_REASONS)})`),
+]);
+
+/** «ربط جهاز حضور ذاتي»: a one-time kiosk pairing code (only its sha256), 10 minutes, for a kiosk-only user. */
+export const devicePairings = pgTable('device_pairings', {
+  id: id(),
+  userId: integer().notNull().references(() => users.id, { onDelete: 'cascade' }),
+  codeHash: text().notNull().unique(),
+  createdBy: integer().references(() => users.id, { onDelete: 'set null' }),
+  expiresAt: ts().notNull(),
+  usedAt: ts(),
+  /** failed checks of this pairing (its user no longer an active kiosk-only account…): 5 end it */
+  failures: smallint().notNull().default(0),
+  /** the tablet it paired */
+  deviceId: integer().references(() => staffDevices.id, { onDelete: 'set null' }),
+  createdAt: ts().notNull().defaultNow(),
+}, (t) => [
+  index('device_pairings_user_idx').on(t.userId, sql`${t.createdAt} desc`),
+  index('device_pairings_expires_idx').on(t.expiresAt),
+  check('device_pairings_expiry_chk', sql`${t.expiresAt} > ${t.createdAt}`),
+  check('device_pairings_failures_chk', sql`${t.failures} >= 0`),
+]);
+
+/**
+ * The push queue (the wa_outbox pattern): producers insert rows IN their transaction, pushWake(tenant) after the commit;
+ * SKIP LOCKED claims with a lease and a token; the drain re-checks the device, the mute, the user / identity and the
+ * student before sending (a failed check → `dropped`). `device_id` is a staff_devices or portal_devices id by `target`
+ * (a plain id: two tables). `data` = PushData without `s` (the drain adds the device's public id). Terminal rows: 7 days.
+ */
+export const pushOutbox = pgTable('push_outbox', {
+  id: bigint({ mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+  target: text().$type<'staff' | 'portal'>().notNull(),
+  deviceId: integer().notNull(),
+  kind: text().notNull(),
+  data: jsonb().$type<Record<string, string>>().notNull(),
+  collapseKey: text(),
+  /** e.g. `n:<notificationId>:<deviceId>` — a producer that runs twice queues one row */
+  dedupeKey: text().unique(),
+  ttlSec: integer().notNull(),
+  dueAt: ts().notNull().defaultNow(),
+  status: text().$type<'queued' | 'sending' | 'sent' | 'failed' | 'dropped' | 'expired'>().notNull().default('queued'),
+  attempts: smallint().notNull().default(0),
+  leaseUntil: ts(),
+  lockToken: text(),
+  lastError: text(),
+  createdAt: ts().notNull().defaultNow(),
+  updatedAt: ts().notNull().defaultNow(),
+  sentAt: ts(),
+}, (t) => [
+  index('push_outbox_due_idx').on(t.dueAt).where(sql`${t.status} in ('queued','sending')`),
+  index('push_outbox_terminal_idx').on(t.updatedAt).where(sql`${t.status} in ('sent','failed','dropped','expired')`),
+  index('push_outbox_device_idx').on(t.target, t.deviceId).where(sql`${t.status} in ('queued','sending')`),
+  check('push_outbox_target_chk', sql`${t.target} in ('staff','portal')`),
+  check('push_outbox_status_chk', sql`${t.status} in ('queued','sending','sent','failed','dropped','expired')`),
+  check('push_outbox_ttl_chk', sql`${t.ttlSec} between 60 and 2419200`),
+  check('push_outbox_attempts_chk', sql`${t.attempts} >= 0`),
+  check('push_outbox_data_chk', sql`octet_length(${t.data}::text) <= 2048`),
+]);
+
+/** The portal's notifications (the app's «الإشعارات»; ids and dates only). Shown only for students the identity follows NOW; 90 days. */
+export const portalNotifications = pgTable('portal_notifications', {
+  id: bigint({ mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+  identityId: integer().notNull().references(() => portalIdentities.id, { onDelete: 'cascade' }),
+  studentId: integer().notNull().references(() => students.id, { onDelete: 'cascade' }),
+  kind: text().$type<PortalPushKind>().notNull(),
+  params: jsonb().$type<PortalNotifParams>().notNull().default({}),
+  /** e.g. `attendance.absent:<sessionId>:<studentId>` — one row per identity and event */
+  dedupeKey: text(),
+  createdAt: ts().notNull().defaultNow(),
+  readAt: ts(),
+}, (t) => [
+  index('portal_notifications_identity_idx').on(t.identityId, sql`${t.id} desc`),
+  index('portal_notifications_student_idx').on(t.studentId),
+  index('portal_notifications_created_idx').on(t.createdAt),
+  uniqueIndex('portal_notifications_dedupe_uq').on(t.identityId, t.dedupeKey).where(sql`${t.dedupeKey} is not null`),
+  check('portal_notifications_kind_chk', appIn('"portal_notifications"."kind"', PORTAL_PUSH_KIND_LIST)),
+  check('portal_notifications_params_chk', sql`octet_length(${t.params}::text) <= 1024`),
+]);

@@ -1,0 +1,10 @@
+{
+  "name": "@ecms/capacitor-capture-guard",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The local Capacitor plugin of «ECMS Pro» (Phase 8, P8-M1; docs/PHASE8-APPS-PLAN.md §4.18): setSecure (Android FLAG_SECURE, ref-counted), setRecentsHidden (the app-switcher cover), getState and the captureChanged / screenshotTaken events. Phase 8 uses setRecentsHidden; Phase 9's player the rest.",
+  "peerDependencies": {
+    "@capacitor/core": "8.5.3"
+  }
+}

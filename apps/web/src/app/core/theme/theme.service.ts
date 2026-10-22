@@ -3,7 +3,7 @@ import { TUI_DARK_MODE } from '@taiga-ui/core';
 import type { UserSettings } from '@ecms/shared';
 import { AppContext } from '../context/app-context';
 import { AuthService } from '../auth/auth.service';
-import { readLocalPrefs, writeLocalPrefs } from '../i18n/i18n.service';
+import { readLocalPrefs, writeLocalPrefs } from '@ecms/client/i18n/i18n.service';
 import { UserPrefs } from '../prefs/user-prefs.service';
 import { brandKey } from './brands';
 

@@ -1,5 +1,5 @@
 import { LIMIT_KEYS, LIMIT_UNITS, type Lang, type LimitKey, type LimitSource } from '@ecms/shared';
-import { ltrNumber } from '../../../core/i18n/ltr-number';
+import { ltrNumber } from '@ecms/client/i18n/ltr-number';
 
 /**
  * L-C1 — how the console shows and edits a limit (@ecms/shared limits.ts): bytes as GB (the learning keys) or MB (the

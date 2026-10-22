@@ -13,11 +13,11 @@ import { AuthService } from '../../core/auth/auth.service';
 import { ConfirmService } from '../../core/feedback/confirm.dialog';
 import { Toast } from '../../core/feedback/toast.service';
 import { I18N_PIPES, MoneyPipe } from '../../core/i18n/pipes';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { dialogContext } from '../../core/ui/dialogs';
 import { isoToDay } from '../../core/ui/taiga.providers';
 import { BillingApi, newIdempotencyKey } from './billing-api';
-import { CollectSubmission } from './collect-submission';
+import { CollectSubmission } from '@ecms/client/payments/collect-submission';
 import { routeDismissThrough } from './dialog-guard';
 import { chosenIds, followMax, isTicked, notEligibleIds, readDeduction, refundRequest, refundSplit, total } from './refund-form';
 

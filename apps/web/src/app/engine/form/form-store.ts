@@ -8,7 +8,7 @@ import { ModelApi } from '../../core/api/model-api.service';
 import { AppContext } from '../../core/context/app-context';
 import { AuthService } from '../../core/auth/auth.service';
 import { Toast } from '../../core/feedback/toast.service';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { validatorsFor } from '../../shared/forms/validators';
 import { DisplayFormats } from '../display/display-formats';
 import { canDo, resolveModel } from '../domain/model-meta';

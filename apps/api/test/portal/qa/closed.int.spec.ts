@@ -57,7 +57,10 @@ async function expectClosed(c: Center, label: string): Promise<void> {
     for (const t of [token, null]) {
       const res: Res = await s.call(r.method, fill(r.path).replace('/student/1/', `/student/${c.seed.students.A1}/`), { center: c, token: t, body: r.method === 'POST' ? {} : undefined });
       const code = (res.body as { code?: string } | null)?.code;
-      if (res.status !== 404 || code !== 'portal_disabled' || res.headers['cache-control'] !== 'no-store' || res.headers['x-robots-tag'] !== 'noindex, nofollow') {
+      // Phase 8 (P8-A2): the «ECMS Pro» app's routes (@MobileApi) are closed by the app's gate first — the platform
+      // setting `apps` lists no center in this world: 404 mobile_disabled (p8-0's gate.int pins it, the portal open or not)
+      const closedCode = r.mobile ? 'mobile_disabled' : 'portal_disabled';
+      if (res.status !== 404 || code !== closedCode || res.headers['cache-control'] !== 'no-store' || res.headers['x-robots-tag'] !== 'noindex, nofollow') {
         bad.push(`${label}: ${r.method} ${r.path} ${t ? '(token)' : ''} → ${res.status} ${code} ${String(res.headers['cache-control'])}`);
       }
     }

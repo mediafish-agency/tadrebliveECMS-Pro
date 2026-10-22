@@ -5,7 +5,7 @@ import { TuiButton, TuiIcon, TuiLoader } from '@taiga-ui/core';
 import { TuiSegmented, TuiSwitch } from '@taiga-ui/kit';
 import { FormsModule } from '@angular/forms';
 import { LRN_TID, type LrnPrintQuizDto } from '@ecms/shared';
-import { I18nService } from '../../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { LrnContent } from '../../../shared/learning-content/lrn-content';
 import { LearningApi } from '../learning-api';
 import { LEARNING_SCOPE } from '../learning.scope';

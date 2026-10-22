@@ -11,6 +11,7 @@ import type { TenantConn } from '../../db/types.js';
 import { checkInLocked, lockSession } from '../attendance/attendance.service.js';
 import { loadCenter, one, rows } from '../billing/sql.js';
 import { membersOn } from '../marks/roster.js';
+import { portalPushEvent } from '../push/hooks.js';
 import { pickKioskSession, type KioskSessionOption } from './kiosk-session.js';
 
 interface KioskSessionRow extends KioskSessionOption {
@@ -59,6 +60,8 @@ export async function kioskCheckIn(tx: TenantConn, rawCode: string, userId: numb
   try {
     const s = await lockSession(tx, pick.session.sessionId, null);
     const r = await checkInLocked(tx, s, { studentId: st.id }, userId, now);
+    // Phase 8 (P8-A3): the portal's `attendance.arrived` (the guardian's switch, off by default; a no-op unless the app's push is on)
+    if (r.result === 'checked_in') await portalPushEvent(tx, { kind: 'attendance.arrived', studentIds: [st.id], params: { sessionId: s.id, groupId: s.groupId, date: s.date, at: now.toISOString() }, key: `attendance.arrived:${s.id}` });
     return greet(st.nameAr, pick.session, r.result === 'checked_in' ? 'checked_in' : 'already', r.status);
   } catch (e) {
     // the session was cancelled, or the student left the group, since the choice: no session for them now (the guards

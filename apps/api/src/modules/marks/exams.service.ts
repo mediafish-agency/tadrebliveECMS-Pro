@@ -24,6 +24,7 @@ import { hasTwoDecimals, type CreateExamsInput, type SaveExamResultsInput } from
 import { resultsPublicUrl } from './results-link.js';
 import { membersOn } from './roster.js';
 import { runWaAutoHook } from '../../whatsapp/contracts.js';
+import { portalPushEvent } from '../push/hooks.js';
 import { lastWaSql, sentOk, withLastWaKinds } from '../reminders/reminders.service.js';
 
 export interface Actor {
@@ -321,6 +322,8 @@ export async function setExamPublished(
     });
     // Phase 5 seam (whatsapp/contracts.ts; a no-op until M2 registers its automatic sends)
     if (publish) await runWaAutoHook('onExamPublished', tx, { examId, userId: actor.userId });
+    // Phase 8 (P8-A3): the portal's `exam.results_published` to the followers of every student with a result (a no-op unless the app's push is on)
+    if (publish) await portalPushEvent(tx, { kind: 'exam.results_published', studentIds: [], params: { examId }, key: `exam.results_published:${examId}` });
   }
   const now = await one<{ publishedAt: Date | string | null; publishedBy: string | null }>(tx, sql`
     select x.published_at as "publishedAt", u.name as "publishedBy" from exams x left join users u on u.id = x.published_by where x.id = ${examId}`);

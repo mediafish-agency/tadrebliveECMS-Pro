@@ -16,6 +16,7 @@ import { tenantPools } from '../../db/tenant-pools.js';
 import type { TenantConn, TenantRecord } from '../../db/types.js';
 import { monthlyBillingJobEnabled } from '../billing/monthly-billing.job.js';
 import { ensureSessionsForDate } from '../groups/sessions.js';
+import { portalPushAbsences } from '../push/hooks.js';
 import { publish } from './bus.js';
 import { deliverSessionDigests } from './digests.js';
 import { notificationHub } from './hub.js';
@@ -92,6 +93,8 @@ export class AttendanceSweepJob implements OnModuleInit, OnModuleDestroy {
     const only = this.onlySessions();
     const d = await deliverSessionDigests(db, { recent: true }, only ? { sessionIds: only } : {});
     publish(t.id, d);
+    // Phase 8 (P8-A3): the portal's `attendance.absent` of the sessions now over (a no-op unless the app's push is on)
+    await portalPushAbsences(db, t);
     return d.length;
   }
 

@@ -2,7 +2,7 @@ import { Directive, effect, inject, untracked } from '@angular/core';
 import type { FormGroup } from '@angular/forms';
 import { provideTranslocoScope } from '@jsverse/transloco';
 import { type CenterSettings, TID } from '@ecms/shared';
-import { I18nService } from '../../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { errorKey } from '../../../core/forms/form-state';
 import { CenterSettingsStore } from './center-settings.store';
 

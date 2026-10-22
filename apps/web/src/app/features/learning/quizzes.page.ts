@@ -6,7 +6,7 @@ import { TuiButtonLoading, TuiSegmented } from '@taiga-ui/kit';
 import { LRN_TID, type LrnQuizRow, type QuizStatus } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
 import { Toast } from '../../core/feedback/toast.service';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { AppDatePipe } from '../../core/i18n/pipes';
 import { StatusBadge } from '../../shared/ui/status-badge';
 import { LearningApi } from './learning-api';

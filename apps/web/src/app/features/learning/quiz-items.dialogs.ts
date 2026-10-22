@@ -4,7 +4,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiCheckbox, TuiDataList, TuiDropdown, TuiInput, TuiLabel, TuiLoader, TuiTextfield } from '@taiga-ui/core';
 import { TuiChevron, TuiInputNumber, TuiSelect } from '@taiga-ui/kit';
 import { LRN_TID, QUESTION_TYPE_LABELS, QUIZ_LIMITS, type LrnBankDto, type LrnQuestionRow, type LrnQuizPool } from '@ecms/shared';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { dialogContext } from '../../core/ui/dialogs';
 import { LearningApi } from './learning-api';
 import { parseTags } from './question-model';

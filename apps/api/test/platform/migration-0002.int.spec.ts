@@ -132,8 +132,8 @@ describe.skipIf(!up)('platform migration 0002_sales_cms (integration)', () => {
   it('writes the default settings (= DEFAULT_PLATFORM_SETTINGS), owners and center defaults', async () => {
     const rows = await q<{ key: PlatformSettingKey; value: unknown }>(`select key, value from platform_settings where key <> 'founding_cutoff' order by key`);
     // keys added later without a migration (a missing row reads as its default): `portal` (Phase 4, p4-0), `whatsapp` (Phase 5, wa-0),
-    // `learning` (Phase 9, p9-0)
-    const { portal: _addedLater, whatsapp: _addedInPhase5, learning: _addedInPhase9, ...seeded } = DEFAULT_PLATFORM_SETTINGS;
+    // `learning` (Phase 9, p9-0), `apps` and `app_release` (Phase 8, p8-0)
+    const { portal: _addedLater, whatsapp: _addedInPhase5, learning: _addedInPhase9, apps: _addedInPhase8, app_release: _alsoInPhase8, ...seeded } = DEFAULT_PLATFORM_SETTINGS;
     // fields added later with a zod default (Phase 7 `analytics`: TikTok, Google Ads, testCodes, browserTags): the 0002
     // row lacks them and PARSES to the full default
     const stored = Object.fromEntries(rows.map((r) => [r.key, r.value])) as Record<string, unknown>;

@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiIcon, TuiInput, TuiLabel, TuiTextfield } from '@taiga-ui/core';
 import { BLOCK_GROUPS, BLOCK_GROUP_LABELS, TID, type BlockDef } from '@ecms/shared';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { LabelPipe } from '../../core/i18n/pipes';
 import { dialogContext } from '../../core/ui/dialogs';
 import { BlockThumb } from './block-thumb';

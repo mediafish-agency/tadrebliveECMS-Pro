@@ -222,7 +222,7 @@ export const KNOWN_ALERT_KINDS: ReadonlySet<string> = new Set([
 const SLUG_SUBJECT_KINDS: ReadonlySet<string> = new Set(['provisioning_failed', 'reserved_slug_collision', 'tenant_without_subscription']);
 
 /** OTP purposes an alert's subject can name (otp_budget, otp_failure_rate). */
-const OTP_PURPOSE_SUBJECTS: ReadonlySet<string> = new Set(['signup', 'find_center', 'portal_login', 'password_reset']);
+const OTP_PURPOSE_SUBJECTS: ReadonlySet<string> = new Set(['signup', 'find_center', 'portal_login', 'password_reset', 'app_find_center']);
 /** billing_paused's own causes (billing-worker.ts: no Phase 2 add-on in the billing system, the lifecycle seam missing) */
 const PAUSE_SUBJECTS: ReadonlySet<string> = new Set(['billing_addon', 'payment_sink_missing']);
 /** billing_card_setup: the billing system refused the card page as its return URL / answered a plugin URL off the allowlist */

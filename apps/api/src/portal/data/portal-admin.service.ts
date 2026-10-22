@@ -28,6 +28,7 @@ import { sameJson } from '../../cms/center/common.js';
 import { markSiteDirtyAfterCommit } from '../../cms/center/dirty.js';
 import { isUniqueViolation, one, pgArray, rows, toIso } from '../../modules/billing/sql.js';
 import type { Changes } from '../../registry/write/audit.js';
+import { revokePortalDevices } from '../auth/sessions.js';
 import type { PortalSettingsRow } from '../contracts.js';
 import { portalError } from '../portal-http.js';
 
@@ -116,13 +117,15 @@ export function settingsWiden(row: SettingsValues, next: SettingsValues): boolea
 
 /**
  * The portal switched off: every identity's token_version + 1 (access tokens die at their next call, older families can
- * never refresh) and every live session revoked (refresh dies now) — in the caller's transaction, with an audit row
+ * never refresh), every live session revoked (refresh dies now) and every live app device ended with the reason
+ * `portal_off` (its push token cleared at once; Phase 8 P8-A2 / P8-Q) — in the caller's transaction, with an audit row
  * like the staff's «إنهاء جميع الجلسات» (A6's portal-staff.service.ts endAll).
  */
 async function endEverySession(tx: TenantConn, actor: PortalActor): Promise<void> {
   const now = new Date();
   const r = await tx.execute(sql`update portal_identities set token_version = token_version + 1, updated_at = ${now}::timestamptz`);
   await tx.execute(sql`update portal_sessions set revoked_at = ${now}::timestamptz where revoked_at is null`);
+  await revokePortalDevices(tx, undefined, now, 'portal_off');
   await audit(tx, actor, 'portal-identity', null, 'update', { allSessions: ['live', 'ended'], identities: [null, r.rowCount ?? 0], reason: [null, 'portal_off'] });
 }
 

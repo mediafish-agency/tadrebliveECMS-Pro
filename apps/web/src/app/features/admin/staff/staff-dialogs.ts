@@ -8,7 +8,7 @@ import { PLATFORM_ROLES, PLATFORM_ROLE_LABELS, normalizeEgMobile, type PlatformR
 import { Toast } from '../../../core/feedback/toast.service';
 import { emailValidator } from '../../../shared/forms/validators';
 import { LabelPipe } from '../../../core/i18n/pipes';
-import { I18nService } from '../../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { CopyButton } from '../../../core/ui/copy-button';
 import { dialogContext } from '../../../core/ui/dialogs';
 import { PhoneInput } from '../../../shared/ui/phone-input';

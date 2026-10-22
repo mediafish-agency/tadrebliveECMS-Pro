@@ -12,7 +12,7 @@ import { EmptyState } from '../../../shared/ui/empty-state';
 import { ADMIN_TID } from '../admin-tid';
 import { PLATFORM_SCOPE } from '../platform-api';
 import { PlatformAccess } from '../platform-access';
-import { I18nService } from '../../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { NumPipe } from '../../../core/i18n/pipes';
 import { cardPrices, daysText, type CardPrices, type PriceRow } from './plan-pricing';
 import { PRICE_FIELDS } from './plan-prices.store';

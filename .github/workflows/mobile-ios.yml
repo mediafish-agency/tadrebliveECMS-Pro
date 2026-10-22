@@ -1,0 +1,125 @@
+# «ECMS Pro» iOS (apps/mobile, Capacitor 8 + CocoaPods — S0 / Deviation 16; docs/PHASE8-APPS-PLAN.md §6.3, P8-R;
+# docs/MOBILE.md «iOS»). Runs ONLY when started by hand (Actions → "Mobile iOS" → Run workflow) or when a `mobile-v*`
+# tag is pushed. macOS minutes bill at 10× (owner item 6: a spending limit).
+#   • manual run (no tag), `lane` input:
+#       simulator (default)  an unsigned simulator build: the project, the 22 pods and the web bundle compile; no secret
+#       build                the signed App Store IPA, not uploaded — the TestFlight dry run (needs the release
+#                            environment's approval: its secrets)
+#   • tag `mobile-v1.0.0` → the `release` environment: the tag must equal apps/mobile/package.json's version; fastlane
+#     `beta` builds, signs (automatic signing with the App Store Connect API key: a cloud-managed distribution
+#     certificate, no .p12 in CI) and uploads to TestFlight (internal testers).
+#
+# The `release` environment (the owner's, CONTRACTS «For the owner» items 2 and 3; none of these exists yet):
+#   secrets  ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8_B64 (the .p8, base64)   an App Store Connect API key (App Manager)
+#            APPLE_TEAM_ID                                               the Developer Program team
+#            GOOGLE_SERVICE_INFO_PLIST_B64                               Firebase's GoogleService-Info.plist (iOS app)
+#   vars     ECMS_MEDIA_ORIGIN, ECMS_LEARN_CDN_ORIGIN                     the app's CSP origins (as for Android)
+# CFBundleVersion = the run number (MOBILE_BUILD_NUMBER); CFBundleShortVersionString = package.json's version.
+name: Mobile iOS
+
+on:
+  workflow_dispatch:
+    inputs:
+      lane:
+        description: 'simulator (no secret) or build (signed IPA, no upload: needs the release environment)'
+        type: choice
+        options: [simulator, build]
+        default: simulator
+  push:
+    tags:
+      - 'mobile-v*'
+
+concurrency:
+  group: mobile-ios-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    name: iOS (${{ startsWith(github.ref, 'refs/tags/mobile-v') && 'TestFlight' || inputs.lane }})
+    runs-on: macos-15
+    environment: ${{ (startsWith(github.ref, 'refs/tags/mobile-v') || inputs.lane == 'build') && 'release' || '' }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      IS_TAG: ${{ startsWith(github.ref, 'refs/tags/mobile-v') }}
+      LANE: ${{ startsWith(github.ref, 'refs/tags/mobile-v') && 'beta' || inputs.lane }}
+      ECMS_MEDIA_ORIGIN: ${{ vars.ECMS_MEDIA_ORIGIN }}
+      ECMS_LEARN_CDN_ORIGIN: ${{ vars.ECMS_LEARN_CDN_ORIGIN }}
+      BUNDLE_GEMFILE: ${{ github.workspace }}/apps/mobile/ios/fastlane/Gemfile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      # the newest stable Xcode: the App Store requires the current SDK
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      # fastlane and CocoaPods at the versions of apps/mobile/ios/fastlane/Gemfile.lock
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+          bundler-cache: true
+
+      - name: npm ci
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Version and build number
+        run: |
+          node scripts/mobile/version.mjs --check
+          version=$(node -p "require('./apps/mobile/package.json').version")
+          if [ "$IS_TAG" = "true" ] && [ "${GITHUB_REF#refs/tags/mobile-v}" != "$version" ]; then
+            echo "::error::tag ${GITHUB_REF#refs/tags/} ≠ apps/mobile/package.json $version"; exit 1
+          fi
+          echo "MOBILE_BUILD_NUMBER=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+          echo "version $version, build $GITHUB_RUN_NUMBER, lane $LANE"
+
+      - name: Web build
+        run: npm run build:mobile
+
+      # cap sync copies the web build and runs `pod install` (the Podfile's paths reach the hoisted node_modules)
+      - name: cap sync ios
+        working-directory: apps/mobile
+        run: bundle exec npx cap sync ios
+
+      - name: Bundle secrets
+        run: npx vitest run scripts/test/mobile-bundle-secrets.spec.ts
+
+      - name: Firebase config
+        if: env.LANE != 'simulator'
+        env:
+          GOOGLE_SERVICE_INFO_PLIST_B64: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST_B64 }}
+        run: |
+          if [ -n "$GOOGLE_SERVICE_INFO_PLIST_B64" ]; then
+            printf '%s' "$GOOGLE_SERVICE_INFO_PLIST_B64" | base64 -d > apps/mobile/ios/App/App/GoogleService-Info.plist
+          else
+            echo "::warning::no GoogleService-Info.plist: push is off in this build"
+          fi
+
+      - name: fastlane ${{ env.LANE }}
+        working-directory: apps/mobile/ios
+        env:
+          ASC_KEY_ID: ${{ env.LANE != 'simulator' && secrets.ASC_KEY_ID || '' }}
+          ASC_ISSUER_ID: ${{ env.LANE != 'simulator' && secrets.ASC_ISSUER_ID || '' }}
+          ASC_KEY_P8_B64: ${{ env.LANE != 'simulator' && secrets.ASC_KEY_P8_B64 || '' }}
+          APPLE_TEAM_ID: ${{ env.LANE != 'simulator' && secrets.APPLE_TEAM_ID || '' }}
+        run: bundle exec fastlane ios "$LANE"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ecms-pro-ios-${{ env.LANE }}-${{ github.run_number }}
+          path: |
+            apps/mobile/ios/build/fastlane/*.ipa
+            apps/mobile/ios/build/fastlane/*.log
+            ~/Library/Logs/gym/*.log
+          if-no-files-found: ignore
+          retention-days: 14

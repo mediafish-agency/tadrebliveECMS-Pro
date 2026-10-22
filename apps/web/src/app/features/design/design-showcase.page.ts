@@ -16,7 +16,7 @@ import { ECMS_CARD_OPTIONS } from '../../core/ui/card-options';
 import { MaskitoDirective } from '@maskito/angular';
 import type { MaskitoOptions } from '@maskito/core';
 import { normalizeEgMobile } from '@ecms/shared';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { ThemeService } from '../../core/theme/theme.service';
 import { Toast } from '../../core/feedback/toast.service';
 import { ConfirmService } from '../../core/feedback/confirm.dialog';

@@ -4,7 +4,7 @@ import { TuiLabel, TuiNumberFormat, TuiTextfield } from '@taiga-ui/core';
 import { TuiInputNumber } from '@taiga-ui/kit';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { LIMIT_DEFAULTS, LIMIT_KEYS, LIMIT_LABELS, LRN_TID, readLimits, type LimitKey } from '@ecms/shared';
-import { I18nService } from '../../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { LabelPipe } from '../../../core/i18n/pipes';
 import { FormStore } from '../../../engine/form/form-store';
 import { LabelFor } from '../../../engine/form/label-for';

@@ -3,7 +3,7 @@ import type { AbstractControl } from '@angular/forms';
 import type { FieldDef } from '@ecms/shared';
 import {
   cairoHhmm, commitTime12, formatTime12, from12, fromMinutes, minutesOf, parseTime12, periodOf, stepTime, to12, type DayPeriod,
-} from './time12';
+} from '@ecms/client/format/time12';
 import { time24Validator, validatorsFor } from './validators';
 
 describe('from12 (what the input shows → the stored HH:mm)', () => {

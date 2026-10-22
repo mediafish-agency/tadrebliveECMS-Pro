@@ -6,7 +6,7 @@ import { TranslocoDirective, provideTranslocoScope } from '@jsverse/transloco';
 import { RECEIPT_TOKEN_RE, TID, type PublicReceiptData } from '@ecms/shared';
 import { usePublicLinkMeta } from '../../core/http/public-link';
 import { providePublicLinkIcons } from '../../core/http/public-link-icons';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { PageTitle } from '../../core/layout/page-title.service';
 import { EmptyState } from '../../shared/ui/empty-state';
 import { BillingApi } from './billing-api';

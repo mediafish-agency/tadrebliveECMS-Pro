@@ -9,6 +9,7 @@ pub const ZOOM_OUT: &str = "zoom-out";
 pub const ZOOM_RESET: &str = "zoom-reset";
 pub const QUIT: &str = "quit";
 pub const WEBSITE: &str = "website";
+pub const CHECK_UPDATES: &str = "check-updates";
 
 struct Labels {
     file: &'static str,
@@ -24,11 +25,12 @@ struct Labels {
     about: &'static str,
     website: &'static str,
     window: &'static str,
+    check_updates: &'static str,
 }
 
 const AR: Labels = Labels {
     file: "الملف",
-    switch: "تغيير السنتر",
+    switch: "تغيير المركز",
     quit: "خروج",
     edit: "تحرير",
     view: "عرض",
@@ -40,6 +42,7 @@ const AR: Labels = Labels {
     about: "عن ECMS Pro",
     website: "موقع tadreb.live",
     window: "النافذة",
+    check_updates: "التحقق من التحديثات",
 };
 
 const EN: Labels = Labels {
@@ -56,13 +59,14 @@ const EN: Labels = Labels {
     about: "About ECMS Pro",
     website: "tadreb.live website",
     window: "Window",
+    check_updates: "Check for updates…",
 };
 
 fn about<R: Runtime>(app: &AppHandle<R>) -> AboutMetadata<'_> {
     AboutMetadata {
         name: Some("ECMS Pro".into()),
         version: Some(app.package_info().version.to_string()),
-        comments: Some("Powered by tadreb.live — منصة إدارة السناتر التعليمية".into()),
+        comments: Some("Powered by tadreb.live — منصة إدارة المراكز التعليمية".into()),
         copyright: Some("© tadreb.live".into()),
         website: Some("https://tadreb.live".into()),
         website_label: Some("tadreb.live".into()),
@@ -80,6 +84,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, arabic: bool) -> tauri::Result<Menu
     let zoom_out = MenuItemBuilder::with_id(ZOOM_OUT, l.zoom_out).accelerator("CmdOrCtrl+-").build(app)?;
     let zoom_reset = MenuItemBuilder::with_id(ZOOM_RESET, l.zoom_reset).accelerator("CmdOrCtrl+0").build(app)?;
     let website = MenuItemBuilder::with_id(WEBSITE, l.website).build(app)?;
+    let check_updates = MenuItemBuilder::with_id(CHECK_UPDATES, l.check_updates).build(app)?;
     let about_item = PredefinedMenuItem::about(app, Some(l.about), Some(about(app)))?;
     let sep = || PredefinedMenuItem::separator(app);
 
@@ -95,6 +100,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, arabic: bool) -> tauri::Result<Menu
             true,
             &[
                 &about_item,
+                &check_updates,
                 &sep()?,
                 &switch,
                 &sep()?,
@@ -138,7 +144,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, arabic: bool) -> tauri::Result<Menu
         let _ = (l.edit, l.window);
         let quit = MenuItemBuilder::with_id(QUIT, l.quit).accelerator("CmdOrCtrl+Q").build(app)?;
         let file = Submenu::with_items(app, l.file, true, &[&switch, &sep()?, &quit])?;
-        let help = Submenu::with_items(app, l.help, true, &[&website, &sep()?, &about_item])?;
+        let help = Submenu::with_items(app, l.help, true, &[&website, &check_updates, &sep()?, &about_item])?;
         Menu::with_items(app, &[&file, &view, &help])
     }
 }

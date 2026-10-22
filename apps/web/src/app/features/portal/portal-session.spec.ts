@@ -5,9 +5,10 @@ import { of } from 'rxjs';
 import { API, type PortalAuthResponse, type PortalMe } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
 import { apiInterceptor } from '../../core/api/api.interceptor';
-import { PortalApi } from './portal-api';
+import { PortalApi } from '@ecms/client/portal/portal-api';
 import { apiError, flush, noContent, offline, portalHarness } from './portal-harness.testing';
-import { NoPortalSession, PortalSession } from './portal-session';
+import { NoPortalSession } from '@ecms/client/portal/portal-session.port';
+import { PortalSession } from './portal-session';
 
 const me = (accepted: number | null = 1): PortalMe => ({ phoneMasked: '010****5678', lang: 'ar', notice: { required: 1, accepted }, studentCount: 2 });
 const auth = (token: string, accepted: number | null = 1): PortalAuthResponse => ({ accessToken: token, expiresIn: 900, me: me(accepted) });
