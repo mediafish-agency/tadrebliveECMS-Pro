@@ -196,26 +196,6 @@ test('the CTAs: «ابدأ التعلّم» → the portal\'s sign-in; «است�
   await ctx.close();
 });
 
-test('the sitemap lists the catalog; «التعلّم» off + «نشر الموقع»: /learn is the SPA\'s index.html again', async ({ request }) => {
-  const sitemap = await (await request.get(`${site.center.url}/sitemap.xml`)).text();
-  expect(sitemap).toContain(`/learn/${slug}</loc>`);
-  await site.api.put(LEARNING_PATHS.settings, { enabled: false });
-  await publishSite(site.api);
-  const index = readFileSync(resolve(ROOT, 'apps/web/dist/web/browser/index.html'));
-  await expect.poll(async () => {
-    const r = await request.get(`${site.center.url}/learn`);
-    return Buffer.from(await r.body()).equals(index);
-  }, { timeout: 20_000 }).toBe(true);
-  // ecms-site's own fail-open answer (`/learn*` are SITE_PATHS since L-X): the SPA's bytes, with its renderer header
-  // (center-site.spec.ts's rule for a site path of a center without the page)
-  const r = await request.get(`${site.center.url}/learn/${slug}`);
-  expect(r.headers()[RENDERER]).toBe('site');
-  expect(Buffer.from(await r.body()).equals(index)).toBe(true);
-  expect(await (await request.get(`${site.center.url}/sitemap.xml`)).text()).not.toContain('/learn');
-  // the platform's own setting back as the test found it (afterAll), and the course stays (a throw-away center)
-  expect((await getPlatformSetting<LearningPlatformSetting>(owner, 'learning')).tenantIds).toContain(site.center.tenantId);
-});
-
 test('Phase 9b: a preview from another platform — named with its host, nothing from it before the click, frame-src https: on that page only, the frame sandboxed', async ({ browser }) => {
   for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     const { ctx, page, w } = await open(browser, viewport);
@@ -254,3 +234,24 @@ test('Phase 9b: a preview from another platform — named with its host, nothing
   expect(yt.headers()['content-security-policy']).toContain("frame-src https://www.youtube-nocookie.com; frame-ancestors 'none'");
   await ctx.close();
 });
+
+test('the sitemap lists the catalog; «التعلّم» off + «نشر الموقع»: /learn is the SPA\'s index.html again', async ({ request }) => {
+  const sitemap = await (await request.get(`${site.center.url}/sitemap.xml`)).text();
+  expect(sitemap).toContain(`/learn/${slug}</loc>`);
+  await site.api.put(LEARNING_PATHS.settings, { enabled: false });
+  await publishSite(site.api);
+  const index = readFileSync(resolve(ROOT, 'apps/web/dist/web/browser/index.html'));
+  await expect.poll(async () => {
+    const r = await request.get(`${site.center.url}/learn`);
+    return Buffer.from(await r.body()).equals(index);
+  }, { timeout: 20_000 }).toBe(true);
+  // ecms-site's own fail-open answer (`/learn*` are SITE_PATHS since L-X): the SPA's bytes, with its renderer header
+  // (center-site.spec.ts's rule for a site path of a center without the page)
+  const r = await request.get(`${site.center.url}/learn/${slug}`);
+  expect(r.headers()[RENDERER]).toBe('site');
+  expect(Buffer.from(await r.body()).equals(index)).toBe(true);
+  expect(await (await request.get(`${site.center.url}/sitemap.xml`)).text()).not.toContain('/learn');
+  // the platform's own setting back as the test found it (afterAll), and the course stays (a throw-away center)
+  expect((await getPlatformSetting<LearningPlatformSetting>(owner, 'learning')).tenantIds).toContain(site.center.tenantId);
+});
+
