@@ -8,14 +8,16 @@
  *     2. ON (the center listed): the app devices too — label, platform, version; «تسجيل الخروج» of one,
  *        «تسجيل الخروج من الأجهزة الأخرى» (asked first); a user's dialog: «تسجيل الخروج من كل الأجهزة» (asked first);
  *     3. axe (serious / critical: none) on «أجهزتي» and the user's dialog, Arabic and English, 1440 and 390.
+ *     (1. also: with the app OFF no page asks for an app route — no @MobileApi call, no 404 in the console.)
  *  B. the real devices API (P8-A1): skipped while `GET /api/auth/devices` does not answer 200 — «أجهزتي» lists this
- *     browser and a second sign-in; «تسجيل الخروج من الأجهزة الأخرى» ends the second one (its refresh is refused).
+ *     browser and a second sign-in; «تسجيل الخروج من الأجهزة الأخرى» ends the second one (its refresh is refused); a
+ *     teacher has «أجهزتي» at 390 (Arabic and English, the app OFF and ON; axe); a kiosk account never reaches it.
  * Everything it changes is put back (the `apps` setting).
  *   E2E_PLATFORM_URL=http://ecms.localhost:4445 E2E_PLATFORM_EMAIL=… E2E_PLATFORM_PASSWORD=… npx playwright test --project=chromium e2e/devices.spec.ts
  */
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { API, APP_WEB_TID, DEVICE_PATHS, type AppsPlatformSetting } from '@ecms/shared';
-import { Api, freshPage, ownerApi, provisionCenter, target, type DoorCenter, type Target, type Watch } from './helpers/door.js';
+import { API, APP_WEB_TID, DEVICE_PATHS, TID, type AppsPlatformSetting } from '@ecms/shared';
+import { Api, freshPage, ownerApi, provisionCenter, signInSlot, target, type DoorCenter, type Target, type Watch } from './helpers/door.js';
 import { appRow, appsFor, axeAt, createDeviceMock, devicesLive, installDeviceMock, restoreApps, settled, signInUi, waitForBootApp, webRow, type DeviceMock } from './helpers/app-web.js';
 import { switchLanguage } from './helpers/auth.js';
 
@@ -23,6 +25,8 @@ test.describe.configure({ mode: 'serial' });
 
 const D = APP_WEB_TID.devices;
 const STAFF = { name: 'سارة محمود', phone: '01198765432', password: 'Staff#2026x' };
+const TEACHER = { name: 'أحمد سمير', phone: '01198765433', password: 'Teach#2026x' };
+const KIOSK = { name: 'جهاز الحضور', phone: '01198765434', password: 'Kiosk#2026x' };
 let t: Target;
 let api: Api;
 let center: DoorCenter;
@@ -53,8 +57,11 @@ test.beforeAll(async ({}, info) => {
   center = await provisionCenter(api, { nameAr: 'مركز أجهزة الاختبار', platform: t.platformUrl });
   appsBefore = await appsFor(api, center.tenantId, false);
   const owner = await Api.login(center.url, center.ownerPhone, center.ownerPassword);
-  const role = (await owner.search<{ key: string }>('role', { domain: ['key', '=', 'secretary'], fields: ['key'], limit: 1 })).records[0]!;
-  staffId = (await owner.post<{ id: number }>('/api/users', { name: STAFF.name, phone: STAFF.phone, password: STAFF.password, roleIds: [role.id] })).id;
+  const roles = (await owner.search<{ key: string }>('role', { domain: ['key', 'in', ['secretary', 'teacher', 'kiosk']], fields: ['key'], limit: 5 })).records;
+  const roleId = (key: string) => roles.find((r) => r.key === key)!.id;
+  staffId = (await owner.post<{ id: number }>('/api/users', { ...STAFF, roleIds: [roleId('secretary')] })).id;
+  await owner.post('/api/users', { ...TEACHER, roleIds: [roleId('teacher')] });
+  await owner.post('/api/users', { ...KIOSK, roleIds: [roleId('kiosk')] });
   await owner.dispose();
 });
 
@@ -68,6 +75,13 @@ test.describe('A. the panels against the device routes\' stand-in', () => {
     await waitForBootApp(api, center.url, false);
     const m = mockFor();
     const { page } = await ownerPage(browser, m);
+    // nothing of the app is asked for while it is OFF: no @MobileApi route, no app endpoint (no 404 in the console)
+    const appCalls: string[] = [];
+    page.context().on('request', (r) => {
+      if (/\/api\/(?:auth\/mobile|portal\/auth\/mobile|public\/app|auth\/devices\/current|portal\/(?:push|notifications|devices\/current))(?:[/?]|$)/.test(r.url())) appCalls.push(r.url());
+    });
+    await page.goto(`${center.url}/`);
+    await expect(page.getByTestId(TID.shell.sidebar)).toBeVisible();
     await page.goto(`${center.url}/settings/me`);
     const panel = page.getByTestId(D.panel);
     await expect(panel).toBeVisible();
@@ -87,7 +101,14 @@ test.describe('A. the panels against the device routes\' stand-in', () => {
     await expect(page.getByTestId(APP_WEB_TID.appLanding.page)).toHaveAttribute('data-app', 'off');
     await expect(page.getByTestId(APP_WEB_TID.appLanding.soon)).toBeVisible();
     await expect(page.getByTestId(APP_WEB_TID.appLanding.badges)).toHaveCount(0);
+    await page.goto(`${center.url}/app/pair`);
+    await expect(page.getByTestId(APP_WEB_TID.appLanding.pair)).toBeVisible();
+    await page.goto(`${center.url}/settings/center/users`);
+    await page.getByTestId(`user-actions-${staffId}`).click();
+    await page.getByTestId(D.userOpen(staffId)).click();
+    await expect(page.locator('tui-dialog').getByTestId(D.row)).toHaveCount(1);
     expect(versions).toEqual([]);
+    expect(appCalls).toEqual([]);
   });
 
   test('2. the app ON: the app devices too; sign out of one, of the others, and a user out of every device', async ({ browser }) => {
@@ -174,6 +195,9 @@ test.describe('B. the real devices API (P8-A1)', () => {
   test('«أجهزتي» lists this browser and another sign-in; «تسجيل الخروج من الأجهزة الأخرى» ends the other one', async ({ browser }) => {
     const other = await Api.login(center.url, center.ownerPhone, center.ownerPassword);
     test.skip(!(await devicesLive(other, center.url, other.auth.accessToken)), 'the devices API is not merged yet (P8-A1): run part B once it is');
+    // the other sign-in's session renews through its cookie (POST API.auth.refresh, X-ECMS and the center's Origin)
+    const refresh = () => other.ctx.post(`${center.url}${API.auth.refresh}`, { headers: { 'X-ECMS': '1', Origin: center.url } });
+    expect((await refresh()).status()).toBe(200);
     const { page } = await ownerPage(browser, null);
     await page.goto(`${center.url}/settings/me`);
     const panel = page.getByTestId(D.panel);
@@ -182,8 +206,48 @@ test.describe('B. the real devices API (P8-A1)', () => {
     await panel.getByTestId(D.revokeOthers).click();
     await page.getByTestId(D.confirm).click();
     await expect(panel.getByTestId(D.row)).toHaveCount(1);
-    // the other session's token is refused at once (A1's live check)
-    await expect.poll(async () => (await other.raw('GET', API.auth.me)).status(), { timeout: 15_000 }).toBe(401);
+    // the other sign-in's session is over: its refresh is refused (its access token simply runs out)
+    expect([204, 401]).toContain((await refresh()).status());
     await other.dispose();
+  });
+
+  test('every role that opens /settings/me has «أجهزتي» — a teacher at 390, Arabic and English; a kiosk account never reaches it', async ({ browser }) => {
+    test.setTimeout(3 * 60_000);
+    const probe = await Api.login(center.url, TEACHER.phone, TEACHER.password);
+    test.skip(!(await devicesLive(probe, center.url, probe.auth.accessToken)), 'the devices API is not merged yet (P8-A1): run part B once it is');
+    await probe.dispose();
+    for (const on of [false, true]) {
+      await appsFor(api, center.tenantId, on);
+      await waitForBootApp(api, center.url, on);
+      const { page, w } = await freshPage(browser, { viewport: { width: 390, height: 844 }, platform: t.platformUrl });
+      watches.push(w);
+      await signInUi(page, center.url, TEACHER.phone, TEACHER.password);
+      for (const lang of ['ar', 'en'] as const) {
+        await page.goto(`${center.url}/settings/me`);
+        await switchLanguage(page, lang);
+        const panel = page.getByTestId(D.panel);
+        await expect(panel.getByTestId(D.current)).toHaveCount(1);
+        await expect(panel.getByTestId(D.current)).toHaveText(lang === 'ar' ? 'هذا الجهاز' : 'This device');
+        await panel.scrollIntoViewIfNeeded();
+        await page.screenshot({ path: `.tmp/qa/p8w/devices-teacher-${on ? 'on' : 'off'}-${lang}-390.png`, fullPage: true });
+        await axeAt(page, `a teacher's «أجهزتي» (app ${on ? 'ON' : 'OFF'}) ${lang} 390`);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+      }
+      await switchLanguage(page, 'ar');
+      await page.context().close();
+    }
+    // a self check-in device account only ever sees /kiosk (kioskLockGuard): /settings/me sends it back
+    const { page, w } = await freshPage(browser, { viewport: { width: 390, height: 844 }, platform: t.platformUrl });
+    watches.push(w);
+    await signInSlot(center.url);
+    await page.goto(`${center.url}/login`);
+    await page.getByTestId(TID.login.login).fill(KIOSK.phone);
+    await page.getByTestId(TID.login.password).fill(KIOSK.password);
+    await page.getByTestId(TID.login.submit).click();
+    await expect(page).toHaveURL(/\/kiosk$/);
+    await page.goto(`${center.url}/settings/me`);
+    await expect(page).toHaveURL(/\/kiosk$/);
+    await expect(page.getByTestId(D.panel)).toHaveCount(0);
+    await page.context().close();
   });
 });

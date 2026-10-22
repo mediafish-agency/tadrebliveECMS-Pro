@@ -172,6 +172,8 @@ test.describe('B. the real pairing API (P8-A1)', () => {
     const owner = await Api.login(center.url, center.ownerPhone, center.ownerPassword);
     const probe = await owner.raw('GET', DEVICE_PATHS.user(kioskId));
     test.skip(probe.status() !== 200, 'the devices API is not merged yet (P8-A1): run part B once it is');
+    await appsFor(api, center.tenantId, true);
+    primaryHost = (await waitForBootApp(api, center.url, true)).primaryHost ?? '';
     const page = await ownerPage(browser, null);
     await openDevices(page, kioskId);
     await page.getByTestId(P.open).click();
@@ -187,6 +189,20 @@ test.describe('B. the real pairing API (P8-A1)', () => {
     });
     expect(res.status(), await res.text()).toBe(200);
     await expect(page.getByTestId(P.dialog)).toHaveAttribute('data-state', 'paired', { timeout: 15_000 });
+    await page.getByTestId(P.dialog).getByRole('button', { name: 'إغلاق' }).click();
+    const kiosk = page.locator('tui-dialog').getByTestId(D.panel).locator(`[data-testid="${D.row}"][data-mode="kiosk"]`);
+    await expect(kiosk).toHaveCount(1);
+    await expect(kiosk).toContainText('Lenovo Tab M10');
+    // the code was used: a second pair with it is refused
+    const again = await owner.ctx.post(`${center.url}${MOBILE_PATHS.staff.pair}`, {
+      headers: { [MOBILE_CLIENT_HEADER]: 'ECMS-App/1.0.0 (android 15; 100)', [DEVICE_HEADER]: randomUUID() },
+      data: { code, device: { id: randomUUID(), platform: 'android', appVersion: '1.0.0', build: 100, osVersion: '15' } },
+    });
+    expect(again.status()).toBe(422);
+    // the admin signs the tablet out (asked first): gone from the list
+    await kiosk.getByTestId(D.revoke).click();
+    await page.getByTestId(D.confirm).click();
+    await expect(kiosk).toHaveCount(0);
     await owner.dispose();
   });
 });

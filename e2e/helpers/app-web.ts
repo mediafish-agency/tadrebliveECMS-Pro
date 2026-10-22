@@ -8,7 +8,7 @@
  */
 import { expect, type BrowserContext, type Page, type Route } from '@playwright/test';
 import {
-  API, DEVICE_PATHS, MOBILE_ERRORS, pairingUrl, type AppsPlatformSetting, type BootResponse, type KioskPairingCreateResponse, type StaffDeviceDto,
+  API, DEVICE_PATHS, MOBILE_ERRORS, MOBILE_PATHS, pairingUrl, type AppsPlatformSetting, type BootResponse, type KioskPairingCreateResponse, type StaffDeviceDto,
 } from '@ecms/shared';
 import { TID } from '@ecms/shared';
 import { getPlatformSetting, setPlatformSetting, signInSlot, type Api } from './door.js';
@@ -169,5 +169,19 @@ export async function signInUi(page: Page, baseUrl: string, login: string, passw
   await page.getByTestId(TID.login.password).fill(password);
   await page.getByTestId(TID.login.submit).click();
   await expect(page).not.toHaveURL(/\/login(\?|$)/, { timeout: 20_000 });
-  await expect(page.getByTestId(TID.shell.sidebar)).toBeVisible();
+  // (at 390 px the side menu is a closed drawer: in the page, not visible)
+  await expect(page.getByTestId(TID.shell.sidebar)).toBeAttached();
+}
+
+/**
+ * `/app`'s store buttons read `GET MOBILE_PATHS.publicApp.version` (P8-A4). Until A4 is merged it answers 404 — the
+ * browser would log it as a console error — so a context gets A4's «nothing published» answer instead while the real
+ * endpoint is not there (`live` = it answers).
+ */
+export async function versionStandIn(ctx: BrowserContext, api: Api, centerUrl: string): Promise<{ live: boolean }> {
+  const probe = await api.ctx.get(`${centerUrl}${MOBILE_PATHS.publicApp.version}?platform=android&version=0.0.0`);
+  if (probe.status() === 200) return { live: true };
+  await ctx.route((url) => url.pathname.endsWith(MOBILE_PATHS.publicApp.version), (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'ok', latest: null, min: null, storeUrl: null }) }));
+  return { live: false };
 }

@@ -182,8 +182,9 @@ export class AppLandingPage {
       // the pairing code never stays in the address bar or the history (a fragment: no request ever carried it)
       win.history.replaceState(win.history.state, '', `${win.location.pathname}${win.location.search}`);
     }
+    // (the route's `mode` input is not set yet here: the address says which page this is)
     if (win?.location.pathname.replace(/\/+$/, '').endsWith('/app/pair')) usePublicLinkMeta();
-    if (this.ctx.app()) void this.loadStores();
+    else if (this.ctx.app()) void this.loadStores();
   }
 
   private async loadStores(): Promise<void> {
