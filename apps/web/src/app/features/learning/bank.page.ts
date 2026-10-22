@@ -4,7 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiCheckbox, TuiDataList, TuiDropdown, TuiIcon, TuiInput, TuiLabel, TuiLoader, TuiTextfield } from '@taiga-ui/core';
 import { TuiBadge, TuiChevron, TuiSelect } from '@taiga-ui/kit';
-import { LRN_TID, QUESTION_STATUSES, QUESTION_TYPES, QUESTION_TYPE_LABELS, type LrnBankDto, type LrnQuestionRow, type QuestionStatus, type QuestionType } from '@ecms/shared';
+import { ALL_QUESTION_TYPES, LRN_TID, QUESTION_STATUSES, QUESTION_TYPE_LABELS, type AnyQuestionType, type LrnBankDto, type LrnQuestionRow, type QuestionStatus } from '@ecms/shared';
 import { Toast } from '../../core/feedback/toast.service';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { EcmsDialogs } from '../../core/ui/dialogs';
@@ -13,6 +13,9 @@ import { BankDialog, type BankDialogData } from './bank.dialog';
 import { ImportQuestionsDialog, type ImportQuestionsData } from './import-questions.dialog';
 import { LearningApi } from './learning-api';
 import { QUESTION_STATUS_OPTIONS } from './learning-labels';
+import { LearningQuizApi, saveBlob } from './quiz-api';
+import { LRN_Q2_TID } from './quiz2-tids';
+import { WordImportDialog, type WordImportData } from './word-import.dialog';
 import { LEARNING_EDIT_SCOPES } from './learning.scope';
 import { LRN_FORM_STYLES } from './ui/lrn-styles';
 
@@ -73,6 +76,8 @@ import { LRN_FORM_STYLES } from './ui/lrn-styles';
             <button tuiIconButton type="button" size="s" appearance="flat" iconStart="@tui.pencil" (click)="editBank(b)">{{ 'learning.bank.edit' | transloco }}</button>
             <span class="grow"></span>
             <button tuiButton type="button" size="s" appearance="secondary" iconStart="@tui.file-spreadsheet" (click)="importExcel(b)" [attr.data-testid]="TID.bank.import">{{ 'learning.bank.import' | transloco }}</button>
+            <button tuiButton type="button" size="s" appearance="secondary" iconStart="@tui.file-text" (click)="importWord(b)" [attr.data-testid]="Q2.bank.wordImport">{{ 'learning.bank.importWord' | transloco }}</button>
+            <button tuiButton type="button" size="s" appearance="flat" iconStart="@tui.download" (click)="exportExcel(b)" [attr.data-testid]="Q2.bank.export">{{ 'learning.bank.export' | transloco }}</button>
             <a tuiButton size="s" appearance="accent" iconStart="@tui.plus" [routerLink]="['/learning/bank/questions', 'new']" [queryParams]="{ bankId: b.id }" [attr.data-testid]="TID.bank.newQuestion">{{ 'learning.bank.newQuestion' | transloco }}</a>
           </div>
           <div class="card bar">
@@ -144,7 +149,9 @@ export class LearningBankPage {
   private readonly dialogs = inject(EcmsDialogs);
   private readonly injector = inject(Injector);
   private readonly router = inject(Router);
-  protected readonly types = QUESTION_TYPES;
+  protected readonly Q2 = LRN_Q2_TID;
+  private readonly quizApi = inject(LearningQuizApi);
+  protected readonly types = ALL_QUESTION_TYPES;
   protected readonly statuses = QUESTION_STATUSES;
   protected readonly statusOptions = QUESTION_STATUS_OPTIONS;
   protected readonly banks = signal<LrnBankDto[]>([]);
@@ -152,14 +159,14 @@ export class LearningBankPage {
   protected readonly bankId = signal<number | null>(null);
   protected readonly bank = computed(() => this.banks().find((b) => b.id === this.bankId()) ?? null);
   protected readonly q = signal('');
-  protected readonly type = signal<QuestionType | ''>('');
+  protected readonly type = signal<AnyQuestionType | ''>('');
   protected readonly status = signal<QuestionStatus | ''>('');
   protected readonly rows = signal<LrnQuestionRow[] | null>(null);
   protected readonly next = signal<number | null>(null);
   protected readonly selected = signal<number[]>([]);
   private timer: ReturnType<typeof setTimeout> | null = null;
 
-  protected readonly typeLabel = (t: QuestionType | ''): string => (t ? this.i18n.l(QUESTION_TYPE_LABELS[t]) : this.i18n.t('learning.bank.all'));
+  protected readonly typeLabel = (t: AnyQuestionType | ''): string => (t ? this.i18n.l(QUESTION_TYPE_LABELS[t]) : this.i18n.t('learning.bank.all'));
   protected readonly statusLabel = (s: QuestionStatus | ''): string => (s ? this.i18n.l(QUESTION_STATUS_OPTIONS.find((o) => o.value === s)!.label) : this.i18n.t('learning.bank.all'));
 
   constructor() {
@@ -233,6 +240,24 @@ export class LearningBankPage {
     if (created) {
       await this.loadBanks(bank.id);
       void this.fetch({ bankId: bank.id, q: '', type: '', status: '' }, null);
+    }
+  }
+
+  /** «استيراد من Word» (Q2): parsed in the browser, reviewed, then saved. */
+  protected async importWord(bank: LrnBankDto): Promise<void> {
+    const created = await this.dialogs.open<number, WordImportData>(WordImportDialog, { data: { bank }, label: this.i18n.t('learning.bank.importWord'), size: 'l', injector: this.injector });
+    if (created) {
+      await this.loadBanks(bank.id);
+      void this.fetch({ bankId: bank.id, q: '', type: '', status: '' }, null);
+    }
+  }
+
+  /** «تصدير إلى Excel» (Q2): the bank in the import template. */
+  protected async exportExcel(bank: LrnBankDto): Promise<void> {
+    try {
+      saveBlob(await this.quizApi.bankExport(bank.id, this.i18n.lang()), `${this.i18n.l(bank.title) || 'bank'}.xlsx`);
+    } catch (e) {
+      this.toast.error(e);
     }
   }
 }

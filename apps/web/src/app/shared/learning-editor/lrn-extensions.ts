@@ -156,6 +156,25 @@ export const LrnImageNode = Node.create<LrnExtensionOptions>({
   },
 });
 
+/**
+ * A cloze question's blank (P3, L-T; content.ts LrnBlank `{id: b1 … b20}`): an inline atom drawn as the renderer draws
+ * it (a line numbered in the document's order by lrn-content.scss's counter). The question editor inserts it
+ * («فراغ»: `[blanks]` on ecms-lrn-editor); the API keeps it to a cloze's stem.
+ */
+export const LrnBlankNode = Node.create<LrnExtensionOptions>({
+  name: 'blank',
+  group: 'inline',
+  inline: true,
+  atom: true,
+  selectable: true,
+  addAttributes: () => ({
+    id: { default: 'b1', parseHTML: (el: HTMLElement) => el.getAttribute('data-blank-id') ?? 'b1', renderHTML: (a: Record<string, unknown>) => ({ 'data-blank-id': String(a['id'] ?? 'b1') }) },
+  }),
+  parseHTML: () => [{ tag: 'span[data-lrn="blank"]' }],
+  renderHTML: ({ HTMLAttributes }) => ['span', mergeAttributes(HTMLAttributes, { 'data-lrn': 'blank', class: 'lrn-blank', contenteditable: 'false' }), ['span', { class: 'lrn-blank-line' }]],
+  renderText: () => '____',
+});
+
 /** A fragment with every link mark rebuilt from its href alone (our target / rel defaults; a paste's own are dropped). */
 function linksHrefOnly(fragment: Fragment): Fragment {
   const nodes: PmNode[] = [];
@@ -212,6 +231,7 @@ export function lrnExtensions(o: LrnExtensionOptions = {}): AnyExtension[] {
     LrnChem.configure(o),
     LrnChemBlock.configure(o),
     LrnImageNode.configure(o),
+    LrnBlankNode.configure(o),
     FileHandler.configure({
       allowedMimeTypes: [...LRN_IMAGE_INPUT_TYPES],
       onPaste: (_editor, files) => o.onImageFiles?.(files, null),

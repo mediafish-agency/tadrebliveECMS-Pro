@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, ElementRef, Renderer2, effect, inject, input } from '@angular/core';
-import type { LrnChem, LrnInline, LrnInlineMath, LrnMark, LrnText } from '@ecms/shared';
+import type { LrnBlank, LrnChem, LrnInline, LrnInlineMath, LrnMark, LrnText } from '@ecms/shared';
 import { LRN_LINK_REL, orderedMarks, safeHref } from './lrn-render';
 import { LrnMathDirective } from './lrn-math.directive';
 
@@ -61,12 +61,25 @@ export class LrnInlineMathView {}
 export class LrnChemView {}
 
 /**
+ * `<span ecms-lrn-blank>` — a cloze question's blank (P3, L-T; only in a stem): a line to fill, numbered in the
+ * document's order by a CSS counter (lrn-content.scss `lrn-blank`), so «(2)» here is «الفراغ 2» in the taker's inputs.
+ * Nothing of the key is ever near it (the key is the version's `answer.blanks`).
+ */
+@Component({
+  selector: 'span[ecms-lrn-blank]',
+  host: { class: 'lrn-blank' },
+  template: '<span class="lrn-blank-line" aria-hidden="true"></span>',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class LrnBlankView {}
+
+/**
  * `<ecms-lrn-inline [content]>` — a run of inline nodes (a paragraph's, a heading's, a cell's): text, hard breaks,
- * formulas and chemistry. `display: contents`, so it adds no box of its own.
+ * formulas, chemistry and (P3) a cloze's blanks. `display: contents`, so it adds no box of its own.
  */
 @Component({
   selector: 'ecms-lrn-inline',
-  imports: [LrnTextView, LrnInlineMathView, LrnChemView],
+  imports: [LrnTextView, LrnInlineMathView, LrnChemView, LrnBlankView],
   host: { style: 'display: contents' },
   template: `
     @for (n of content(); track $index) {
@@ -75,6 +88,7 @@ export class LrnChemView {}
         @case ('hardBreak') { <br /> }
         @case ('inlineMath') { <span ecms-lrn-inline-math [latex]="asMath(n).attrs.latex"></span> }
         @case ('chem') { <span ecms-lrn-chem [chem]="asChem(n).attrs.ce"></span> }
+        @case ('blank') { <span ecms-lrn-blank [attr.data-blank]="asBlank(n).attrs.id"></span> }
       }
     }
   `,
@@ -85,4 +99,5 @@ export class LrnInlineView {
   protected asText = (n: LrnInline) => n as LrnText;
   protected asMath = (n: LrnInline) => n as LrnInlineMath;
   protected asChem = (n: LrnInline) => n as LrnChem;
+  protected asBlank = (n: LrnInline) => n as LrnBlank;
 }

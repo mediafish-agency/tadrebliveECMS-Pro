@@ -13,6 +13,7 @@ import { LearningApi } from './learning-api';
 import { learningAccess } from './learning-access';
 import { QUIZ_STATUS_OPTIONS } from './learning-labels';
 import { LEARNING_SCOPE } from './learning.scope';
+import { LRN_Q2_TID } from './quiz2-tids';
 import { LRN_FORM_STYLES } from './ui/lrn-styles';
 
 const STATUSES: (QuizStatus | 'all')[] = ['all', 'draft', 'published', 'closed'];
@@ -43,6 +44,8 @@ const STATUSES: (QuizStatus | 'all')[] = ['all', 'draft', 'published', 'closed']
           @for (s of statuses; track s) { <button type="button">{{ 'learning.quizzes.statuses.' + s | transloco }}</button> }
         </tui-segmented>
       </div>
+      <!-- L-T: the grading queue (answered essays waiting for a grader) -->
+      <a tuiButton size="m" appearance="secondary" iconStart="@tui.clipboard-check" routerLink="/learning/grading" [attr.data-testid]="Q2.quiz.gradingLink">{{ 'learning.grading.link' | transloco }}</a>
       @if (access().teach) {
         <button tuiButton type="button" size="m" appearance="accent" iconStart="@tui.plus" [loading]="creating()" (click)="create()" [attr.data-testid]="TID.quiz.create">
           {{ 'learning.quizzes.new' | transloco }}
@@ -75,6 +78,7 @@ const STATUSES: (QuizStatus | 'all')[] = ['all', 'draft', 'published', 'closed']
 })
 export class LearningQuizzesPage {
   protected readonly TID = LRN_TID;
+  protected readonly Q2 = LRN_Q2_TID;
   protected readonly i18n = inject(I18nService);
   private readonly api = inject(LearningApi);
   private readonly toast = inject(Toast);

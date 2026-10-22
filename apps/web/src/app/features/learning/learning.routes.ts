@@ -31,6 +31,9 @@ export const LEARNING_ROUTES: Routes = [
       { path: 'lessons/:id', canActivate: [learningTeachGuard], canDeactivate: [leaveLearningGuard], loadComponent: () => import('./lesson.page').then((m) => m.LearningLessonPage) },
       { path: 'bank/questions/:id', canActivate: [learningTeachGuard], canDeactivate: [leaveLearningGuard], loadComponent: () => import('./question.page').then((m) => m.LearningQuestionPage) },
       { path: 'quizzes/:id/attempts', canActivate: [learningQuizzesGuard], loadComponent: () => import('./attempts.page').then((m) => m.LearningAttemptsPage) },
+      // Q2 / L-T (Phase 9b quiz2): the item analysis and the grading queue (quiz:grade on the API)
+      { path: 'quizzes/:id/analysis', canActivate: [learningQuizzesGuard], loadComponent: () => import('./analysis.page').then((m) => m.LearningAnalysisPage) },
+      { path: 'grading', canActivate: [learningQuizzesGuard], loadComponent: () => import('./grading.page').then((m) => m.LearningGradingPage) },
       { path: 'quizzes/:id', canActivate: [learningQuizzesGuard], canDeactivate: [leaveLearningGuard], loadComponent: () => import('./quiz.page').then((m) => m.LearningQuizPage) },
       {
         path: '',
