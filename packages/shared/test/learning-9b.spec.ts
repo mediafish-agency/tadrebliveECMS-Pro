@@ -312,10 +312,10 @@ describe('opt-in document nodes (P2 callout, P3 diagram / molecule / blank)', ()
   });
 });
 
-describe('the learning notices: v2 drafts for other platforms, v1 still in force', () => {
-  it('v1 is in force until the player-embeds group switches both', () => {
-    expect(LEARNING_PRIVACY_NOTICE).toBe(LEARNING_PRIVACY_NOTICE_V1);
-    expect(LEARNING_PROCESSOR_NOTICE).toBe(LEARNING_PROCESSOR_NOTICE_V1);
+describe('the learning notices: v2 for other platforms, in force since the player-embeds merge', () => {
+  it('v2 is in force (the player-embeds merge switched both); v1 kept', () => {
+    expect(LEARNING_PRIVACY_NOTICE).toBe(LEARNING_PRIVACY_NOTICE_V2);
+    expect(LEARNING_PROCESSOR_NOTICE).toBe(LEARNING_PROCESSOR_NOTICE_V2);
     expect(LEARNING_PRIVACY_NOTICE_V1.version).toBe(1);
     expect(LEARNING_PRIVACY_NOTICE_V2.version).toBe(2);
     expect(LEARNING_PROCESSOR_NOTICE_V2.version).toBe(2);
