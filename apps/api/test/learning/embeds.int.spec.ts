@@ -22,7 +22,7 @@ import {
 } from '@ecms/shared';
 import { env } from '../../src/config/env.js';
 import { tenantDomains } from '../../src/db/platform.schema.js';
-import { embedBlockedHosts, forgetEmbedHosts, parseEmbedInput } from '../../src/learning/authoring/embeds.js';
+import { ageEmbedHostsForTests, embedBlockedHosts, forgetEmbedHosts, parseEmbedInput, setEmbedDomainsReadForTests } from '../../src/learning/authoring/embeds.js';
 
 const w = await openLearningWorld();
 afterAll(async () => {
@@ -114,6 +114,39 @@ describe.skipIf(!w.up)('OFF and the editor\'s check', () => {
     } catch (e) {
       expect((e as { getResponse(): unknown }).getResponse()).toMatchObject({ code: 'learn_embed_invalid', details: { reason: 'blocked_host' } });
     }
+  });
+});
+
+describe.skipIf(!w.up)('security review #13: the blocked hosts fail closed on writes', () => {
+  it('the center\'s domains unreadable: a paste, its check and a publish answer 503 learn_embed_unavailable; reads keep the last domains known', async () => {
+    const id = w.c1.tenant.id;
+    forgetEmbedHosts();
+    const known = await embedBlockedHosts(id);
+    expect(known).toContain(CUSTOM);
+    const vimeoLesson = (await addLesson({ kind: 'embed', embed: { input: 'https://vimeo.com/123456789' } })).body as LrnLessonDto;
+    setEmbedDomainsReadForTests(async () => {
+      throw new Error('platform database unreachable');
+    });
+    try {
+      // a read past the minute: the last domains known (stale), never fewer
+      ageEmbedHostsForTests(id);
+      expect(await embedBlockedHosts(id)).toEqual(known);
+      // nothing known at all: a read gets the platform's hosts; a write is refused
+      forgetEmbedHosts();
+      expect(await embedBlockedHosts(id)).toEqual(expect.arrayContaining([env().TENANT_BASE_DOMAIN.toLowerCase(), env().PLATFORM_HOST.toLowerCase()]));
+      await expect(embedBlockedHosts(id, { strict: true })).rejects.toMatchObject({ response: { code: 'learn_embed_unavailable' } });
+      expect(await staff('POST', LEARNING_PATHS.embedCheck, { input: 'https://vimeo.com/123456789' })).toMatchObject({ status: 503, body: { code: 'learn_embed_unavailable' } });
+      expect(await addLesson({ kind: 'embed', embed: { input: 'https://vimeo.com/987654321' } })).toMatchObject({ status: 503, body: { code: 'learn_embed_unavailable' } });
+      const l = await lesson(vimeoLesson.id);
+      expect(await staff('PATCH', LEARNING_PATHS.lesson(vimeoLesson.id), { rowVersion: l.rowVersion, embed: { input: 'https://vimeo.com/111111111' } })).toMatchObject({ status: 503, body: { code: 'learn_embed_unavailable' } });
+      expect(await staff('POST', LEARNING_PATHS.lessonPublish(vimeoLesson.id))).toMatchObject({ status: 503, body: { code: 'learn_embed_unavailable' } });
+      // the staff's read of the lesson still answers (its frame checked against the platform's hosts)
+      expect((await staff('GET', LEARNING_PATHS.lesson(vimeoLesson.id))).status).toBe(200);
+    } finally {
+      setEmbedDomainsReadForTests(null);
+      forgetEmbedHosts();
+    }
+    expect((await staff('POST', LEARNING_PATHS.embedCheck, { input: 'https://vimeo.com/123456789' })).status).toBe(200);
   });
 });
 

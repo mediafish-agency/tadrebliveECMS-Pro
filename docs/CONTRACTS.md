@@ -7703,6 +7703,15 @@ Wire changes and new rules (everything else keeps its shape):
   after a failed write (another request may be storing it; never counted without its row).
 - **#14e the attempts export** — «الإجابات» reads every final attempt's items in three queries (`attempts.service.ts`
   `exportItems`: the layouts, the answers, the versions' types) instead of one detail per attempt; the same rows.
+- **#13 the embed block list fails closed** — `embeds.ts` `embedBlockedHosts(tenantId, {strict})`: every WRITE (a
+  paste on create / patch, POST `embedCheck`, the lesson and course publish checks) is strict: when the center's
+  domains cannot be read (and are not cached) it answers **503 `learn_embed_unavailable`** (new in `LEARNING_ERRORS`,
+  Egyptian MSA); a read (the staff and learner DTOs) uses the last domains known even past their minute, else the
+  platform's hosts. **The public side:** the snapshot's catalog (`buildPublicLearn(…, blockedHosts)` from
+  `centerEmbedHosts(pconn, tenantId)`: the platform's hosts + `tenant_domains`, read inside the publish — a failed read
+  fails it) and ecms-site's model (`learnModel(payload, blockedHosts)`; the renderer passes TENANT_BASE_DOMAIN,
+  PLATFORM_HOST, the page's origin and the canonical domain: `learnBlockedHosts`) never frame them. Routing (which
+  slugs exist) does not depend on the hosts.
 
 ### Production readiness checklist (the lead; with the owner where marked)
 Everything runs with `scripts/deploy.sh` / `deploy-caddy.sh` only, a backup before each step, nothing built on the VPS,

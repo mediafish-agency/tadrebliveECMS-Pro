@@ -289,7 +289,7 @@ export class LearningCoursesService {
     if (l.kind === 'youtube' && !l.youtubeId) out.push({ code: 'content_invalid', target });
     // Phase 9b: an embed lesson needs a canonical frame, and (another platform than YouTube) the processor addendum v2
     if (l.kind === 'embed') {
-      if (!lessonEmbed(l, await embedBlockedHosts())) out.push({ code: 'embed_missing', target });
+      if (!lessonEmbed(l, await embedBlockedHosts(undefined, { strict: true }))) out.push({ code: 'embed_missing', target });
       else if (!(await embedsNoticeAccepted(conn))) out.push({ code: 'embed_notice', target });
     }
     return out;
@@ -491,7 +491,7 @@ export class LearningCoursesService {
       let embed: LessonFull['embed'] = null;
       if (b.embed) {
         if (kind !== 'youtube' && kind !== 'embed') throw validation('embed', 'kind');
-        const p = parseEmbedInput(b.embed, await embedBlockedHosts());
+        const p = parseEmbedInput(b.embed, await embedBlockedHosts(undefined, { strict: true }));
         kind = p.kind;
         youtubeId = p.youtubeId;
         embed = p.embed;
@@ -538,7 +538,7 @@ export class LearningCoursesService {
         if (l.kind !== 'youtube' && l.kind !== 'embed') throw validation('embed', 'kind');
         if (b.embed === null) set.embed = null;
         else {
-          const p = parseEmbedInput(b.embed, await embedBlockedHosts());
+          const p = parseEmbedInput(b.embed, await embedBlockedHosts(undefined, { strict: true }));
           if (p.kind !== l.kind) throw learnError('learn_embed_invalid', { reason: 'unsupported' });
           set.embed = p.embed;
           if (p.youtubeId) set.youtubeId = p.youtubeId;

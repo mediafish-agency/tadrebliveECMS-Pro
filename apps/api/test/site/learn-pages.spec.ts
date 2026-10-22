@@ -26,6 +26,8 @@ import { createCenterSiteHandler } from '../../src/site/center-handler.js';
 import type { CenterAnswer, CenterSiteRequest } from '../../src/site/center-seam.js';
 import type { CenterHostRow, CenterPublicationRow, CenterPublicationStamp, CenterSource } from '../../src/site/center-source.js';
 import { LEARN_START_HREF } from '../../src/site-kit/learn/views.js';
+import { learnModel } from '../../src/site-kit/learn/model.js';
+import { learnBlockedHosts } from '../../src/site-kit/learn/render.js';
 import { demoPayload } from './center-fixtures.js';
 import { YOUTUBE_ID, demoLearn, demoLearnPayload, lrnImage } from './learn-fixtures.js';
 
@@ -472,6 +474,28 @@ describe('Phase 9b: a free preview from another platform (the facade; frame-src 
     const en = await page('/en/learn/embeds-online');
     expect(en.body).toContain('<strong>Another website</strong><span>Shown from: <bdi dir="ltr">lessons.example.org</bdi></span>');
     expect(en.body).toContain('<p class="lrn-note">The video loads from Another website only after you click.</p>');
+  });
+
+  it('security review #13: no preview frames a host of the platform or of this site (its origin, the canonical domain)', async () => {
+    const theirs = [embed('https://demo.ecms.tadreb.live/portal/learn'), embed('https://nour.ecms.tadreb.live/learn'), embed('https://ecms.tadreb.live/')];
+    // (a course shows at most 2 previews: two pages)
+    for (const list of [[theirs[0]!, GENERIC], [theirs[1]!, theirs[2]!]]) {
+      setup(payload(list.map((e, i) => pv(`إطار ${i + 1}`, e))));
+      const r = await page('/learn/embeds-online');
+      expect(r.status).toBe(200);
+      const frames = [...r.body.matchAll(/data-embed="([^"]+)"/g)].map((m) => m[1]!);
+      expect(frames, list.map((e) => e.src).join(' ')).toEqual(list.includes(GENERIC) ? [expect.stringContaining('https://lessons.example.org/player/42')] : []);
+      for (const e of theirs) expect(r.body, e.src).not.toContain(`data-embed="${e.src}`);
+    }
+    // the model alone: the site's own hosts (origin, platform, canonical domain) given, those previews are left out
+    const p = payload([pv('نطاق المركز', embed('https://www.alnour-center.com/v/1')), pv('موقع آخر', GENERIC)]);
+    const withDomain = { ...p, canonicalDomain: 'www.alnour-center.com' } as CenterSitePayload;
+    const hosts = learnBlockedHosts({ origin: 'https://www.alnour-center.com', platformOrigin: 'https://ecms.tadreb.live', site: withDomain, blockedHosts: ['ecms.tadreb.live'] });
+    expect(hosts).toEqual(['ecms.tadreb.live', 'www.alnour-center.com']);
+    const m = learnModel(withDomain, hosts)!.courses.find((c) => c.slug === 'embeds-online')!;
+    expect(m.previews.map((x) => (x.kind === 'embed' ? x.embed.src : x.kind))).toEqual([GENERIC.src]);
+    // without the hosts (routing only): both, as stored
+    expect(learnModel(withDomain)!.courses.find((c) => c.slug === 'embeds-online')!.previews).toHaveLength(2);
   });
 
   it('an embed that is not canonical (or YouTube\'s under `embed`) is no preview: never framed, the lesson not marked, no frame-src', async () => {

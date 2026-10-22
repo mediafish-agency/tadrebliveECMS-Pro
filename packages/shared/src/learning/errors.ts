@@ -103,6 +103,8 @@ export const LEARNING_ERRORS = {
   /* ---- Phase 9b (p9b-0): other platforms' videos, P2, P3 */
   /** a paste that is not an allowed embed; details {reason: LrnEmbedError} (LRN_EMBED_ERROR_LABELS has the sentence) */
   learn_embed_invalid: { status: 422, message: { ar: 'تعذّر استخدام هذا الرابط لعرض الفيديو.', en: 'This link cannot be used to show the video.' } },
+  /** security review #13: the center's own domains (never framed) could not be read — a paste is refused until they can */
+  learn_embed_unavailable: { status: 503, message: { ar: 'تعذّر التحقق من رابط الفيديو الآن. حاول مرة أخرى بعد قليل.', en: 'The video link cannot be checked right now. Try again in a moment.' } },
   /** publishing a lesson from another platform (not YouTube) before the owner accepted the processor addendum v2 */
   learn_embed_notice_required: { status: 409, message: { ar: 'يجب أن يقبل مالك المركز النسخة المحدّثة من إشعار معالجة بيانات التعلّم قبل نشر فيديو من منصة أخرى.', en: 'The center owner must accept the updated learning data processing notice before a video from another platform can be published.' } },
   /** P2: staff stopped this viewing session («إيقاف الجلسة») — the player's message is learn_play_revoked */

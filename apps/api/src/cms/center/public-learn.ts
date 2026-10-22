@@ -149,9 +149,11 @@ const bytesOf = (v: unknown): number => Buffer.byteLength(JSON.stringify(v), 'ut
 /**
  * Phase 9b: a free preview's frame from another platform, field by field — only a canonical one (isCanonicalLrnEmbed:
  * what the parser makes of its own src), never YouTube's (that is the `youtube` preview), else null (never framed).
+ * Security review #13: never a frame of `blockedHosts` either (the platform's hosts and the center's own domains: a
+ * same-origin frame would escape its sandbox) — the snapshot passes them (snapshot.ts learnFor).
  */
-export function publicEmbed(v: unknown): LrnEmbed | null {
-  if (!isCanonicalLrnEmbed(v) || v.provider === 'youtube') return null;
+export function publicEmbed(v: unknown, blockedHosts: readonly string[] = []): LrnEmbed | null {
+  if (!isCanonicalLrnEmbed(v, { blockedHosts }) || v.provider === 'youtube') return null;
   return { v: v.v, provider: v.provider, src: v.src, title: v.title, aspect: v.aspect };
 }
 
@@ -237,7 +239,11 @@ export function learnTrimIssues(trims: readonly CenterLearnTrim[]): CenterPublis
  * `trims` (item 20, the publish's): what was left out and why, in the builder's order (CenterLearnTrim) — the catalog
  * is the same with or without it (the names of the courses past the cap are read only when it is given).
  */
-export async function buildPublicLearn(conn: TenantConn, budgetBytes: number = LEARN_CATALOG_LIMITS.bytes, trims?: CenterLearnTrim[]): Promise<PublicLearnCatalog | null> {
+export async function buildPublicLearn(
+  conn: TenantConn, budgetBytes: number = LEARN_CATALOG_LIMITS.bytes, trims?: CenterLearnTrim[],
+  /** security review #13: the hosts no preview may frame (embeds.ts centerEmbedHosts: the platform's + the center's domains) */
+  blockedHosts: readonly string[] = [],
+): Promise<PublicLearnCatalog | null> {
   const L = LEARN_CATALOG_LIMITS;
   const all = await rows<CourseRow>(conn, sql`
     select c.id, c.slug, c.title, c.summary, c.description, c.cover_media_id as cover, c.settings,
@@ -308,7 +314,7 @@ export async function buildPublicLearn(conn: TenantConn, budgetBytes: number = L
           p = start ? { kind: 'youtube', title, youtubeId: l.youtubeId, start } : { kind: 'youtube', title, youtubeId: l.youtubeId };
         } else if (l.kind === 'embed') {
           // Phase 9b: a lesson from another platform — its canonical frame only (a row that fails the check is no preview)
-          const embed = publicEmbed(l.embed);
+          const embed = publicEmbed(l.embed, blockedHosts);
           if (embed) p = { kind: 'embed', title, embed };
         } else if (l.kind === 'text' && l.body) {
           const r = checkLrnDoc(l.body, 'preview', { nodes: LRN_SITE_DOC_NODES });

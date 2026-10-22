@@ -6,7 +6,10 @@
  *    kind `embed` (create corrects the kind, patch refuses a mismatch: 422 learn_embed_invalid {reason:'unsupported'});
  *  - `blockedHosts` = the platform's own hosts (TENANT_BASE_DOMAIN with every center's subdomain, PLATFORM_HOST,
  *    CONSOLE_HOST) + THIS center's domains (its subdomain and custom domains, any state): a frame of our own origin
- *    with `allow-scripts allow-same-origin` would escape its sandbox;
+ *    with `allow-scripts allow-same-origin` would escape its sandbox. Security review #13: FAIL-CLOSED on writes — a
+ *    paste, its check and a publish answer 503 learn_embed_unavailable when the center's domains cannot be read (and are
+ *    not cached); a read (the DTOs) uses the last domains known, else the platform's hosts. The public site's catalog
+ *    (cms/center/public-learn.ts) and its renderer (site-kit/learn) check every preview's frame against the same hosts;
  *  - the read side (staff DTOs, the learner's lesson) never returns a frame the parser would not make of its own src
  *    (isCanonicalLrnEmbed with the same hosts): such a row reads as `embed: null` (the facade shows nothing to frame);
  *  - publishing a NON-YouTube embed lesson needs the owner's processor addendum v2
@@ -22,7 +25,7 @@ import { env } from '../../config/env.js';
 import { maybeCtx } from '../../core/tenancy/tenant-context.js';
 import { platformDb } from '../../db/platform-db.js';
 import { tenantDomains } from '../../db/platform.schema.js';
-import type { TenantConn } from '../../db/types.js';
+import type { PlatformConn, TenantConn } from '../../db/types.js';
 import { one } from '../../modules/billing/sql.js';
 import { learnError } from '../learning-http.js';
 import type { EmbedInputBody } from './schemas.js';
@@ -32,30 +35,60 @@ const DOMAINS_TTL_MS = 60_000;
 const domainCache = new Map<number, { at: number; hosts: string[] }>();
 
 /** The platform's own hosts (every center's subdomain is under TENANT_BASE_DOMAIN). */
-function platformHosts(): string[] {
+export function platformHosts(): string[] {
   const e = env();
   return [e.TENANT_BASE_DOMAIN, e.PLATFORM_HOST, e.CONSOLE_HOST].filter((h): h is string => typeof h === 'string' && h.trim() !== '').map((h) => h.trim().toLowerCase());
 }
 
-/** The hosts a lesson may never frame: the platform's and this center's (fail-closed: a read error blocks nothing more but is not cached). */
-export async function embedBlockedHosts(tenantId: number | null | undefined = maybeCtx()?.tenant?.id): Promise<string[]> {
+/** A center's domains (tenant_domains, any state) read through `pconn` (the platform's pool, or a publish's connection). */
+async function centerDomains(pconn: PlatformConn, tenantId: number): Promise<string[]> {
+  const rows = await pconn.select({ domain: tenantDomains.domain }).from(tenantDomains).where(eq(tenantDomains.tenantId, tenantId));
+  return [...new Set(rows.map((r) => r.domain.trim().toLowerCase()).filter(Boolean))];
+}
+
+/**
+ * The hosts a lesson may never frame: the platform's and this center's. `strict` (every WRITE — a paste, its check, a
+ * publish; security review #13): a failed read of the center's domains answers 503 learn_embed_unavailable instead of
+ * leaving them out. Not strict (a read): the last domains known even past their minute, else the platform's hosts.
+ */
+export async function embedBlockedHosts(tenantId: number | null | undefined = maybeCtx()?.tenant?.id, o: { strict?: boolean } = {}): Promise<string[]> {
   const own = platformHosts();
   if (!tenantId) return own;
   const hit = domainCache.get(tenantId);
   if (hit && Date.now() - hit.at < DOMAINS_TTL_MS) return [...own, ...hit.hosts];
   try {
-    const rows = await platformDb().select({ domain: tenantDomains.domain }).from(tenantDomains).where(eq(tenantDomains.tenantId, tenantId));
-    const hosts = [...new Set(rows.map((r) => r.domain.trim().toLowerCase()).filter(Boolean))];
+    const hosts = await (readDomainsForTests ?? centerDomains)(platformDb(), tenantId);
     domainCache.set(tenantId, { at: Date.now(), hosts });
     return [...own, ...hosts];
   } catch {
-    return own;
+    if (o.strict) throw learnError('learn_embed_unavailable');
+    return hit ? [...own, ...hit.hosts] : own;
   }
+}
+
+/**
+ * The hosts the PUBLIC site's previews may never frame (cms/center/snapshot.ts, inside the publish: a failed read fails
+ * the publish): the platform's and the center's own domains, read now.
+ */
+export async function centerEmbedHosts(pconn: PlatformConn, tenantId: number): Promise<string[]> {
+  return [...platformHosts(), ...(await centerDomains(pconn, tenantId))];
 }
 
 /** Forget the cached domains (specs; a domain change takes effect within DOMAINS_TTL_MS otherwise). */
 export function forgetEmbedHosts(): void {
   domainCache.clear();
+}
+
+let readDomainsForTests: ((pconn: PlatformConn, tenantId: number) => Promise<string[]>) | null = null;
+/** Specs only: read the center's domains another way (a failing read: the fail-closed paths). null = the real read. */
+export function setEmbedDomainsReadForTests(read: typeof readDomainsForTests): void {
+  readDomainsForTests = read;
+}
+
+/** Specs only: make the cached domains of a center older than their minute (the stale read). */
+export function ageEmbedHostsForTests(tenantId: number): void {
+  const hit = domainCache.get(tenantId);
+  if (hit) hit.at -= DOMAINS_TTL_MS + 1;
 }
 
 /** What a paste becomes: the kind to store, the frame, YouTube's id. */
@@ -72,9 +105,9 @@ export function parseEmbedInput(b: EmbedInputBody, blockedHosts: readonly string
   return r.youtubeId ? { kind: 'youtube', embed: r.embed, youtubeId: r.youtubeId } : { kind: 'embed', embed: r.embed, youtubeId: null };
 }
 
-/** POST LEARNING_PATHS.embedCheck: the editor's server-side preview (nothing saved). */
+/** POST LEARNING_PATHS.embedCheck: the editor's server-side preview (nothing saved; fail-closed like the save). */
 export async function checkEmbed(b: EmbedInputBody): Promise<LrnEmbedCheckResponse> {
-  const r = parseLrnEmbed(b.input, { blockedHosts: await embedBlockedHosts(), title: b.title ?? null, aspect: b.aspect ?? null });
+  const r = parseLrnEmbed(b.input, { blockedHosts: await embedBlockedHosts(undefined, { strict: true }), title: b.title ?? null, aspect: b.aspect ?? null });
   if (!r.ok) return { ok: false, embed: null, kind: null, reason: r.error };
   return { ok: true, embed: r.embed, kind: r.youtubeId ? 'youtube' : 'embed', reason: null };
 }
