@@ -250,6 +250,12 @@ GET     /api/portal/auth/config                               tenant -       -  
 POST    /api/portal/auth/link                                 tenant -       -    -     tenant  public
 POST    /api/portal/auth/logout                               tenant -       -    -     tenant  public
 GET     /api/portal/auth/manifest                             tenant -       -    -     tenant  public
+POST    /api/portal/auth/mobile/code                          tenant -       -    -     tenant  public
+POST    /api/portal/auth/mobile/link                          tenant -       -    -     tenant  public
+POST    /api/portal/auth/mobile/logout                        tenant -       -    -     tenant  public
+POST    /api/portal/auth/mobile/refresh                       tenant -       -    -     tenant  public
+POST    /api/portal/auth/mobile/request                       tenant -       -    -     tenant  public
+POST    /api/portal/auth/mobile/verify                        tenant -       -    -     tenant  public
 POST    /api/portal/auth/refresh                              tenant -       -    -     tenant  public
 POST    /api/portal/auth/request                              tenant -       -    -     tenant  public
 POST    /api/portal/auth/verify                               tenant -       -    -     tenant  public
@@ -257,6 +263,7 @@ GET     /api/portal/children                                  tenant -       -  
 GET     /api/portal/learn/me                                  tenant -       -    -     tenant
 POST    /api/portal/learn/notice                              tenant -       -    -     tenant
 GET     /api/portal/me                                        tenant -       -    -     tenant
+POST    /api/portal/me/erase                                  tenant -       -    -     tenant
 POST    /api/portal/me/notice                                 tenant -       -    -     tenant
 POST    /api/portal/me/pin                                    tenant -       -    -     tenant
 DELETE  /api/portal/sessions                                  tenant -       -    -     tenant

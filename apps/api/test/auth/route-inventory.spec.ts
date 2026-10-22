@@ -192,7 +192,10 @@ describe('route inventory: the portal (Phase 4)', () => {
 
   it('only the identity\'s own routes are callable before the privacy notice is accepted', () => {
     expect(session.filter((r) => r.portalNoticeExempt).map(routeKey).sort()).toEqual([
-      'DELETE /api/portal/sessions', 'DELETE /api/portal/sessions/:id', 'GET /api/portal/me', 'GET /api/portal/sessions', 'POST /api/portal/me/notice',
+      'DELETE /api/portal/sessions', 'DELETE /api/portal/sessions/:id', 'GET /api/portal/me', 'GET /api/portal/sessions',
+      // Phase 8 (P8-A2): «حذف حسابي في البوابة» from the app (PORTAL_APP_PATHS.erase) — before the notice too
+      'POST /api/portal/me/erase',
+      'POST /api/portal/me/notice',
     ]);
   });
 });
