@@ -29,12 +29,16 @@
 //      listing refused, a browser's CORS preflight for a PUT answered, the settings read back, and (O1) a presigned
 //      PUT whose Content-Length is signed: the bucket must refuse any other length (the API's uploads rely on it), and
 //      (p9b-int) a GET and a HEAD with an Origin, through the CDN and on the bucket, answered
-//      `Access-Control-Allow-Origin: *` without credentials — the probes deleted;
+//      `Access-Control-Allow-Origin: *` without credentials, and (p9b-fa) the CDN's behaviour on a NEW cacheable public
+//      object of this run, read through the CDN first WITHOUT an Origin, then WITH one: reported, never a failure — «the
+//      CDN varies by Origin: yes / no» (its `Vary`) and whether that second answer still carried `*` (docs/OPS.md §15.2
+//      says what each means) — the probes deleted;
 //   6. prints what goes into /etc/ecms/api.env and /etc/caddy/caddy.env (the values, never the key or the secret).
 // --check: steps 1, 5's read-only part (listing, CORS, lifecycle read back; no probe object) and 6; nothing written.
 // --cors-only (p9b-int; a bucket set up before the playback rule): steps 1 and 3 only, then the CORS probes (the rules
-// read back, one public probe object read with an Origin through the CDN and on the bucket, the PUT preflight; the probe
-// deleted) — the ACL, the lifecycle, the listing and the other probes untouched; idempotent like the rest.
+// read back, one public probe object read with an Origin through the CDN and on the bucket, the PUT preflight, the CDN's
+// Origin behaviour on a second probe object; both deleted) — the ACL, the lifecycle, the listing and the other probes
+// untouched; idempotent like the rest. (--check writes nothing, so it cannot run the CDN probe: --cors-only does.)
 // Rehearsal only (scripts/test/learning-bucket.spec.ts): LEARN_BUCKET_ENDPOINT (instead of
 // https://<region>.digitaloceanspaces.com) and LEARN_BUCKET_CDN_ORIGIN (instead of https://<CDN hostname>), plain http.
 import { createHash, randomBytes } from 'node:crypto';
@@ -228,6 +232,7 @@ async function main() {
     const priv = `ops-probe/${id}-private.txt`;
     const sized = `ops-probe/${id}-sized.txt`;
     const text = `ecms learning probe ${id}`;
+    let varyKey = null;
     const put1 = await signed('PUT', `/${pub}`, { body: text, headers: { 'x-amz-acl': 'public-read', 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' } });
     const put2 = CORS_ONLY ? null : await signed('PUT', `/${priv}`, { body: text, headers: { 'x-amz-acl': 'private', 'Content-Type': 'text/plain' } });
     if (put1.status !== 200 || (put2 && put2.status !== 200)) failures.push(`the probe uploads answered ${put1.status}${put2 ? ` / ${put2.status}` : ''} (the key needs write access)`);
@@ -251,6 +256,32 @@ async function main() {
         const privAnon = await anon(`${base}/${priv}`);
         if (privAnon.status !== 403) failures.push(`a private object read anonymously answered ${privAnon.status} (must be 403)`);
       }
+      // the CDN's own behaviour (p9b-fa): a NEW object of this run (nothing cached for it anywhere), cacheable like a
+      // segment, read through the CDN FIRST WITHOUT an Origin — what a media element without `crossorigin` sends —, then
+      // WITH one. A CDN that keys its cache on Origin (`Vary: Origin`) answers the second with `*`; one that does not may
+      // answer it from the first, without the header: then a single fetch without an Origin breaks that object for every
+      // hls.js viewer until it is purged. Reported (docs/OPS.md §15.2), not a failure: the players always send one.
+      const vary = `ops-probe/${id}-vary.txt`;
+      varyKey = vary;
+      const putVary = await signed('PUT', `/${vary}`, { body: text, headers: { 'x-amz-acl': 'public-read', 'Content-Type': 'text/plain', 'Cache-Control': 'public, max-age=600' } });
+      if (putVary.status !== 200) failures.push(`the CDN probe's upload answered ${putVary.status}`);
+      else {
+        const plain = await anon(`${cdnOrigin}/${vary}`);
+        const withOrigin = await anon(`${cdnOrigin}/${vary}`, { headers: { Origin: PROBE_ORIGIN } });
+        const varyHeader = [...new Set([plain.headers.get('vary'), withOrigin.headers.get('vary')].flatMap((v) => (v ?? '').split(',')).map((v) => v.trim()).filter(Boolean))].join(', ');
+        const varies = /(^|,)\s*origin\s*(,|$)/i.test(varyHeader);
+        const allow = withOrigin.headers.get('access-control-allow-origin');
+        if (plain.status !== 200 || withOrigin.status !== 200) {
+          console.log(`! the CDN's Origin behaviour could not be read: the probe through the CDN answered ${plain.status} / ${withOrigin.status}`);
+        } else {
+          console.log(`• the CDN varies by Origin: ${varies ? 'yes' : 'no'} (Vary: ${varyHeader || 'none'}); read with an Origin right after a read without one, it answered Access-Control-Allow-Origin: ${allow ?? 'none'}`);
+          if (allow !== '*') {
+            console.log('! the CDN kept the answer of the read without an Origin: every fetcher must send one (the players do: crossorigin="anonymous", hls.js by XHR), and any object first read without one must be purged (docs/OPS.md §15.2)');
+          } else if (!varies) {
+            console.log('• no Vary: Origin, but the CORS answer came through: this CDN did not serve the first answer to the second read — still, never read a segment without an Origin (docs/OPS.md §15.2)');
+          }
+        }
+      }
       // what a browser asks before it PUTs a lesson file to a presigned URL
       const pre = await anon(`${base}/src/t1/1/${id}`, { method: 'OPTIONS', headers: { Origin: PROBE_ORIGIN, 'Access-Control-Request-Method': 'PUT', 'Access-Control-Request-Headers': 'content-type' } });
       const allowOrigin = pre.headers.get('access-control-allow-origin');
@@ -269,7 +300,7 @@ async function main() {
       if (bigger.status !== 403 || smaller.status !== 403) failures.push(`a presigned PUT of another length than its signed Content-Length answered ${bigger.status} / ${smaller.status} (must be 403: the bucket must bind the signed size — do not use it for uploads until it does)`);
       if (exact.status !== 200) failures.push(`a presigned PUT of exactly its signed Content-Length answered ${exact.status} (must be 200)`);
     }
-    for (const k of CORS_ONLY ? [pub] : [pub, priv, sized]) await signed('DELETE', `/${k}`);
+    for (const k of [...(CORS_ONLY ? [pub] : [pub, priv, sized]), ...(varyKey ? [varyKey] : [])]) await signed('DELETE', `/${k}`);
   }
   if (failures.length) {
     for (const f of failures) console.log(`✗ ${f}`);

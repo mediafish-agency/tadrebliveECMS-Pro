@@ -17,6 +17,9 @@
  * strips it when told to); the probes read a public object with an Origin through the CDN and on the bucket (`*`, no
  * credentials); `--check` names a configuration from before (the upload rule alone); `--cors-only` writes the CORS rules
  * and its probe only (no ACL, no lifecycle), idempotent, and prints the curl probe of OPS §15.2.
+ * p9b-fa (the CDN's Origin behaviour): a second, cacheable probe object read through the CDN without an Origin, then with
+ * one — the stand-in CDN passes through, caches the first answer whatever the Origin, or varies by Origin — reported as
+ * «the CDN varies by Origin: yes / no» and whether the second answer carried `*`; never a failure; deleted after.
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -43,6 +46,9 @@ const state = {
   /** p9b-int: a CDN that drops the bucket's CORS headers */
   cdnStripsCors: false,
   cdnSeen: [] as { method: string; url: string; origin: string | undefined }[],
+  /** p9b-fa: the CDN's cache — none (every read passed through), first (the first answer kept whatever the Origin), vary (kept per Origin, `Vary: Origin`) */
+  cdnCache: 'none' as 'none' | 'first' | 'vary',
+  cdnCached: new Map<string, { status: number; headers: Record<string, string>; body: string }>(),
   /** O1: a stand-in that takes a presigned PUT of any size (as a bucket that would not bind the signed Content-Length) */
   unboundSize: false,
   seen: [] as Seen[],
@@ -56,6 +62,8 @@ const reset = () => {
   state.cdnOn = true;
   state.cdnStripsCors = false;
   state.cdnSeen = [];
+  state.cdnCache = 'none';
+  state.cdnCached = new Map();
   state.unboundSize = false;
   state.seen = [];
 };
@@ -158,9 +166,15 @@ beforeAll(async () => {
     const o = state.objects.get(decodeURIComponent((req.url ?? '/').slice(1)));
     if (!o) return void res.writeHead(404).end();
     if (o.acl !== 'public-read') return void res.writeHead(403).end();
-    // the edge passes the bucket's CORS answer on (DigitalOcean's CDN forwards the Origin), unless told to strip it
+    // the edge passes the bucket's CORS answer on (DigitalOcean's CDN forwards the Origin), unless told to strip it;
+    // a caching edge keeps the first answer per path (or per path and Origin when it varies)
+    const cacheKey = state.cdnCache === 'vary' ? `${req.url} ${origin ?? ''}` : String(req.url);
+    const hit = state.cdnCache === 'none' ? undefined : state.cdnCached.get(cacheKey);
+    if (hit) return void res.writeHead(hit.status, hit.headers).end(hit.body);
     const c = state.cdnStripsCors ? null : corsFor(origin, req.method ?? 'GET');
-    res.writeHead(200, { 'Content-Type': 'text/plain', ...(c ? { 'Access-Control-Allow-Origin': c.origin } : {}) }).end(o.body);
+    const headers: Record<string, string> = { 'Content-Type': 'text/plain', ...(c ? { 'Access-Control-Allow-Origin': c.origin } : {}), ...(state.cdnCache === 'vary' ? { Vary: 'Origin' } : {}) };
+    if (state.cdnCache !== 'none' && req.method === 'GET') state.cdnCached.set(cacheKey, { status: 200, headers, body: o.body });
+    res.writeHead(200, headers).end(o.body);
   });
   await Promise.all([s3, cdn].map((s) => new Promise<void>((ok) => s.listen(0, '127.0.0.1', ok))));
   s3Port = (s3.address() as { port: number }).port;
@@ -221,7 +235,9 @@ describe('scripts/ops/learning-bucket.mjs', () => {
     for (const s of state.seen.filter((x) => x.body && !x.presigned)) expect(s.md5, s.url).toBe(createHash('md5').update(s.body).digest('base64'));
     expect(state.objects.size).toBe(0);
     const probes = state.seen.filter((s) => s.method === 'PUT' && s.url.startsWith(`/${BUCKET}/ops-probe/`) && !s.presigned);
-    expect(probes.map((p) => p.acl).sort()).toEqual(['private', 'public-read']);
+    expect(probes.map((p) => p.acl).sort()).toEqual(['private', 'public-read', 'public-read']);
+    // p9b-fa: the CDN's Origin behaviour, reported (this stand-in passes every read through: no Vary, `*` all the same)
+    expect(r.stdout).toContain('• the CDN varies by Origin: no (Vary: none); read with an Origin right after a read without one, it answered Access-Control-Allow-Origin: *');
     // O1: the size probe — signed content-length;content-type;host, a longer and a shorter body refused, the exact one stored
     const sized = state.seen.filter((s) => s.method === 'PUT' && s.presigned);
     expect(sized).toHaveLength(3);
@@ -345,7 +361,8 @@ describe('scripts/ops/learning-bucket.mjs', () => {
     expect(state.bucketAcl).toBe('public-read');
     expect(state.lifecycle).toBe(lifecycle);
     const w = writes().map((x) => `${x.method} ${x.url.replace(/[0-9a-f]{16}/, '<id>')}`);
-    expect(w).toEqual([`PUT /${BUCKET}?cors`, `PUT /${BUCKET}/ops-probe/<id>.txt`, `DELETE /${BUCKET}/ops-probe/<id>.txt`]);
+    expect(w).toEqual([`PUT /${BUCKET}?cors`, `PUT /${BUCKET}/ops-probe/<id>.txt`, `PUT /${BUCKET}/ops-probe/<id>-vary.txt`,
+      `DELETE /${BUCKET}/ops-probe/<id>.txt`, `DELETE /${BUCKET}/ops-probe/<id>-vary.txt`]);
     expect(state.objects.size).toBe(0);
     expect(r.stdout).toContain(`curl -sI -H 'Origin: https://demo.ecms.tadreb.live' http://127.0.0.1:${cdnPort}/<a key under lrn/v/…>   → access-control-allow-origin: *`);
     expect(r.stdout).not.toContain('LEARN_S3_ENDPOINT');
@@ -367,6 +384,39 @@ describe('scripts/ops/learning-bucket.mjs', () => {
       expect(r.stdout).not.toContain('on the bucket answered');
       expect(state.objects.size).toBe(0);
     }
+  });
+
+  it('p9b-fa: the CDN\'s Origin behaviour on a fresh object of the run — read without an Origin, then with one: «varies by Origin» yes / no, the second answer\'s `*`; reported, never a failure; deleted', async () => {
+    // a CDN that keeps the first answer whatever the Origin: the read without one poisons the object
+    state.cdnCache = 'first';
+    let r = await run(ANSWERS, ['--cors-only']);
+    expect(r.status, r.all).toBe(0);
+    expect(r.stdout).toContain('• the CDN varies by Origin: no (Vary: none); read with an Origin right after a read without one, it answered Access-Control-Allow-Origin: none');
+    expect(r.stdout).toContain('! the CDN kept the answer of the read without an Origin: every fetcher must send one');
+    const vary = state.cdnSeen.filter((c) => /-vary\.txt$/.test(c.url));
+    expect(vary.map((c) => [c.method, c.origin ?? null])).toEqual([['GET', null], ['GET', 'https://demo.ecms.tadreb.live']]);
+    expect(state.objects.size).toBe(0);
+    // a CDN that varies by Origin: the second read gets its own CORS answer
+    reset();
+    state.cdnCache = 'vary';
+    r = await run(ANSWERS);
+    expect(r.status, r.all).toBe(0);
+    expect(r.stdout).toContain('• the CDN varies by Origin: yes (Vary: Origin); read with an Origin right after a read without one, it answered Access-Control-Allow-Origin: *');
+    expect(r.stdout).not.toContain('! the CDN kept');
+    expect(state.objects.size).toBe(0);
+    // each run a NEW object: never one an earlier run may have left in the CDN's cache
+    const ids = state.cdnSeen.filter((c) => /-vary\.txt$/.test(c.url)).map((c) => c.url);
+    reset();
+    expect((await run(ANSWERS, ['--cors-only'])).status).toBe(0);
+    expect(state.cdnSeen.filter((c) => /-vary\.txt$/.test(c.url)).map((c) => c.url)[0]).not.toBe(ids[0]);
+    // --check writes nothing, so it never runs it
+    reset();
+    expect((await run(ANSWERS)).status).toBe(0);
+    state.cdnSeen = [];
+    const check = await run(ANSWERS, ['--check']);
+    expect(check.status).toBe(0);
+    expect(check.stdout).not.toContain('varies by Origin');
+    expect(state.cdnSeen).toEqual([]);
   });
 
   it('its arguments: only --from-stdin, --check and --cors-only (never --check with --cors-only); --help', async () => {

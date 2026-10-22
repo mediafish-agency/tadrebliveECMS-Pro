@@ -1820,6 +1820,26 @@ curl -sI -H 'Origin: https://demo.ecms.tadreb.live' https://tadreb-ecms-learn.ny
 # → HTTP 200 … access-control-allow-origin: *   (and no access-control-allow-credentials)
 ```
 
+**The CDN and the Origin header (p9b-fa).** The full run and `--cors-only` also print the CDN's own behaviour, read on
+a NEW cacheable probe object of that run (deleted after; `--check` writes nothing, so it does not): one read through the
+CDN WITHOUT an `Origin`, then one WITH `Origin: https://demo.ecms.tadreb.live`:
+- `• the CDN varies by Origin: yes (Vary: Origin) … Access-Control-Allow-Origin: *` — the edge keeps an answer per
+  Origin: a read without an Origin cannot spoil the answer the players get. Nothing to do.
+- `• the CDN varies by Origin: no … Access-Control-Allow-Origin: *` — no `Vary: Origin`, but this time the second read
+  was answered on its own (not from the first). Treat it as the next case all the same: the edge is not documented to
+  vary, so what it did once is no promise.
+- `• the CDN varies by Origin: no … Access-Control-Allow-Origin: none` + `! the CDN kept the answer of the read without
+  an Origin` — the edge served the second read from the first: **one fetch of an object without an `Origin` keeps an
+  answer without `Access-Control-Allow-Origin` for the edge's TTL (a week), and every hls.js viewer of that file then
+  fails** («تعذّر تشغيل الفيديو»). What keeps us safe is that every fetcher sends an `Origin`: hls.js fetches by XHR
+  (always CORS), and the player's `<video>` carries `crossorigin="anonymous"` (packages/client `corsVideo`, also on the
+  browser's own HLS of an older iPhone, which fetches the CDN itself). So: never `curl` a segment, an init or a poster
+  without `-H 'Origin: …'`, never open one in a browser tab; and if one was read without an Origin (a support check, a
+  crawler), purge that path (Spaces → the bucket → Settings → CDN → Purge Cache) — purging `lrn/v/<32 hex>/` purges a
+  whole video.
+- `! the CDN's Origin behaviour could not be read` — the probe through the CDN failed (the CDN off: the run's other
+  probes name it).
+
 A rendition's key: `select cdn_prefix from lrn_media where kind='video' and status='ready' limit 1` in a center's
 database gives `lrn/v/<32 hex>/a<n>`; a segment is `<that>/720p/init.mp4` or `<that>/720p/00001.m4s` (the renditions
 `1080p` / `720p` / `480p` / `360p`, `poster.jpg` beside them; the playlists themselves come from the API, not the CDN). Then a full
