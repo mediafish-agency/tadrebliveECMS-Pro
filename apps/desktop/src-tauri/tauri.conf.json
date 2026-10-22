@@ -78,6 +78,7 @@
     "updater": {
       "pubkey": "UPDATER_PUBLIC_KEY_NOT_SET",
       "endpoints": ["https://ecms.tadreb.live/downloads/latest.json"],
+      "requireSignedVersion": true,
       "windows": {
         "installMode": "passive"
       }

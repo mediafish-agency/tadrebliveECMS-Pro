@@ -5,7 +5,8 @@
 //!   and from the menu item «التحقق من التحديثات».
 //! * `latest.json` (scripts/desktop-manifest.mjs `--updater`) is read from `plugins.updater.endpoints`; a 204 (nothing
 //!   published, deploy/caddy/files.caddy) means "no update". Every artifact is checked against `plugins.updater.pubkey`
-//!   (minisign) before anything is installed.
+//!   (minisign) before anything is installed, and its signature must name the announced version
+//!   (`requireSignedVersion`: an older, validly signed release announced as a newer one is refused).
 //! * A new version downloads in the background; then a native dialog asks «تم تنزيل الإصدار X. إعادة التشغيل الآن؟».
 //!   «إعادة التشغيل الآن» installs and restarts (Windows: the passive NSIS / MSI installer closes the app, so it runs only
 //!   after the user accepts). «لاحقًا» keeps the download; the next check asks again without downloading it twice.

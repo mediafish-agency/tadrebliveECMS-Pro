@@ -23,6 +23,9 @@ describe('the committed desktop version', () => {
     expect(conf.plugins.updater.pubkey).toBe(PUBKEY_PLACEHOLDER);
     expect(conf.plugins.updater.endpoints).toEqual(['https://ecms.tadreb.live/downloads/latest.json']);
     expect(conf.plugins.updater.windows).toEqual({ installMode: 'passive' });
+    // every signature names its version (the CLI writes `version:<x.y.z>` in the trusted comment): an old, validly
+    // signed artifact announced under a newer version is refused (no downgrade through a crafted latest.json)
+    expect(conf.plugins.updater.requireSignedVersion).toBe(true);
     expect(conf.bundle.createUpdaterArtifacts).toBe(true);
     expect(releaseProblems(ROOT)).toEqual([`${FILES.tauriConf}: plugins.updater.pubkey is not set (the owner's updater key, §5.2)`]);
   });

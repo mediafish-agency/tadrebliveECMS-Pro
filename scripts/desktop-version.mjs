@@ -84,6 +84,7 @@ export function releaseProblems(root) {
   if (!endpoints.length) out.push(`${FILES.tauriConf}: plugins.updater.endpoints is empty`);
   for (const e of endpoints) if (!/^https:\/\//.test(String(e))) out.push(`${FILES.tauriConf}: updater endpoint ${e} is not https`);
   if (updater.dangerousInsecureTransportProtocol) out.push(`${FILES.tauriConf}: plugins.updater.dangerousInsecureTransportProtocol is on`);
+  if (updater.requireSignedVersion !== true) out.push(`${FILES.tauriConf}: plugins.updater.requireSignedVersion is off`);
   return out;
 }
 
