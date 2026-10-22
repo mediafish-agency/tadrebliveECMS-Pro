@@ -18,6 +18,7 @@ import { one, rows } from '../billing/sql.js';
 import { releaseSessionCharges, resettleSession } from '../attendance/settlement.js';
 import { notify } from '../notifications/bus.js';
 import { sessionChanged } from '../notifications/events.js';
+import { portalPushEvent, portalSessionChange } from '../push/hooks.js';
 import { movedNote } from './sessions.js';
 
 interface StoredSession {
@@ -168,6 +169,8 @@ async function sessionAfterUpdate(row: Row, changed: Values, tx: TenantConn): Pr
   }
   // moved / cancelled / another teacher: told to the teachers involved
   await notify(sessionChanged(old, now));
+  // Phase 8 (P8-A3): cancelled / moved, to the followers of the group's members (a no-op unless the app's push is on)
+  await portalPushEvent(tx, portalSessionChange(old, now));
 }
 
 async function sessionBeforeDelete(ids: number[], tx: TenantConn): Promise<void> {

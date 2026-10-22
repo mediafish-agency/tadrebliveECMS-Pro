@@ -21,6 +21,7 @@ import { notify, notifyBadges } from '../notifications/bus.js';
 import { guestsJoined } from '../notifications/events.js';
 import { membersOn } from '../marks/roster.js';
 import { runWaAutoHook } from '../../whatsapp/contracts.js';
+import { LATE_PUSH_DELAY_MS, portalPushEvent } from '../push/hooks.js';
 import { lastWaSql, sentOk, withLastWaKinds } from '../reminders/reminders.service.js';
 import { classifyGuests, parallelSessions, studentArchived, studentInactive, studentNotFound } from './guests.js';
 import { sessionCoverage, suggestLessonNo } from './lessons.js';
@@ -398,6 +399,8 @@ async function saveLocked(
   if (markTaken) await runWaAutoHook('onAttendanceSaved', tx, { sessionId: s.id, studentIds: saved.map((r) => r.studentId), userId });
   const marked = marksChangedFor(marks, marksRejected, [...saved, ...kept]);
   if (marked.length) await runWaAutoHook('onMarksSaved', tx, { sessionId: s.id, studentIds: marked, userId });
+  // Phase 8 (P8-A3): the portal's `attendance.late`, 5 minutes after the mark (a no-op unless the app's push is on)
+  await portalPushEvent(tx, { kind: 'attendance.late', studentIds: saved.filter((m) => m.status === 'late').map((m) => m.studentId), params: { sessionId: s.id, groupId: s.groupId, date: s.date }, key: `attendance.late:${s.id}`, dueAt: new Date(Date.now() + LATE_PUSH_DELAY_MS) });
   return { saved: saved.length, charged, rejected, marksRejected, savedMarks, kept: kept.map(toKept) };
 }
 
