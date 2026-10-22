@@ -101,6 +101,10 @@ export const WorkerHeartbeatSchema = z.strictObject({
   paused: z.boolean(),
   pauseReason: z.string().max(60).optional(),
   needSrcUrl: z.boolean().optional(),
+  /** Phase 9b: the seconds the job was ACTIVELY encoding since this worker's previous heartbeat (day-duty / guard-rail
+   * pauses excluded) — a per-interval delta, never cumulative; the API adds it to learning_jobs.active_sec, bounded by
+   * the wall time since that beat (the ETA, the 24-h fairness). A retried heartbeat may count its chunk twice. */
+  activeSec: z.number().min(0).max(600).optional(),
 });
 export type WorkerHeartbeat = z.infer<typeof WorkerHeartbeatSchema>;
 export interface WorkerHeartbeatAnswer { leaseSec: number; cancel: boolean; srcUrl?: string }
