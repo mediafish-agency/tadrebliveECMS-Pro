@@ -4196,6 +4196,87 @@ language, the AR / EN keys paired one to one; the manifest requires both alts pe
   CLS hold): expected at R5.
 - (g) After R4 never roll the code below R3 (the old renderer does not know the video and frame fields): «استعادة» first.
 
+## Phase 7 — R5 publish (`r5-publish`, from int b382f9a8 = production 622c524b + docs; worktree `~/ecms-wt/s-r5`)
+
+**Owner (2026-10-22):** the lawyer approved `docs/design/copy/drafts/{consent,cookies,privacy,home-trust}-v2.md`; Meta's
+domain verification for tadreb.live is done; the Meta pixel 1592197298774594 and its CAPI token are saved, `metaEnabled`
+and `browserTags` are on — the tags still load nowhere because production publishes `consent_texts` version 1.
+
+**Published in the seed and the deck (Egyptian MSA; no «Odoo» — the texts already say «mediafish»):**
+- `cms/seed/globals.ts` `consent_texts`: **version 2**, the approved body (it names Google Analytics, Google Ads, Meta
+  (فيسبوك وإنستجرام) and TikTok); the buttons and titles unchanged; the dialog's category texts were already version 2
+  in `site-kit/i18n.ts`. `consent.md`: the version-1 table reduced to a note. **Re-consent:** the code's rule stands —
+  site.js keeps a stored choice only for the published version (`readConsent`), so every visitor is asked again; the
+  server relay keeps treating a `v1.…` cookie (or a signup's recorded v1) under Phase 6's flows (`requestsFor`).
+- `content/legal.ts` + `legal/{cookies,privacy}.md`: the approved texts, `version: '2.0'` (new `SeedLegalText.version`
+  → the page's `legal_version`; the effective date is the version's `published_at`; new signups record 2.0 through
+  `/api/public/signup/config`). The draft notice and `noindex` stay (every legal page): the bracketed owner fields «[…]»
+  are still open — removing them is the owner's next step (pages/legal.ts says how). The texts are published verbatim,
+  their «[للمراجعة]» notes included, as the lawyer approved them.
+- `pages/home.ts` + `home.md` row 6: the trust card's v2 title «سريع، ومواقع المراكز دون أدوات تتبع» / “Fast, and center
+  sites with no trackers” (the draft's main option, not its alternative); the text unchanged.
+- `drafts/*.md`: kept, each marked «نُشر في 2026-10-22» — the record of what the lawyer approved and of the questions put
+  to them. `deck-sync.spec.ts` checks that the published privacy and cookie texts are EXACTLY `drafts/*-v2.md`.
+
+**The app-content gate (`cms/seed/gates.ts`; docs/OPS.md §14.2):** the gate `apps` is closed unless the platform
+setting `apps.mobile` lists a center (`appsAnyMobile`: the app then works for someone, so the privacy policy must
+describe it) or a run says `--include-app-content`.
+- `SeedArticle.requires` / `SeedPost.requires`: help 22 `help/kiosk-tablet` (`requires: 'apps'`; front matter
+  `requires: apps`, compared by deck-sync). The fresh seed (`seedCms`, `gates` option for specs) leaves it out;
+  `cms-sync` plans it `held` («app not offered») — never created, updated, fingerprinted or archived (one already in the
+  CMS is left as it is, even with `--archive-removed`, and the line says `in the CMS already (#id, live)`); the audit
+  counts it (`counts.held`, `held`). The totals print `N held` only when something is held.
+- `SeedLegalText.gated` (`{ requires, heading }`): the privacy policy's «١١. تطبيقات ECMS Pro» / “11. The ECMS Pro
+  apps”. `legalTextFor()` / `withoutSections()` leave a closed gate's `### <n>.` section out and number the later ones
+  down (Arabic-Indic and ASCII digits), and refuse a text that refers to a moved number («البند ١٢», “section 12”).
+  `SeedPage.gated` = the page WITH the section; `doc` is the page without it — what anything gate-unaware publishes.
+  The deck file keeps the full text (§11 apps, §12 contact) with a header note; the published policy = the approved
+  v2, §1–§11. §11 is not part of an approved version: the lawyer reviews it before the app ships.
+- `seed-content.spec.ts`: only `help/kiosk-tablet` and the privacy page are gated, and with every gate closed nothing
+  the site publishes mentions the mobile app (Google Play / App Store / «تطبيق المحمول» / «تطبيق ECMS Pro» …).
+
+**Specs added or changed:** `cms-sync-gates.int.spec.ts` (new, 6: fresh seed holds; dry run `held` + the privacy line;
+apply writes nothing for it and audits it; `--include-app-content` CLI; `apps.mobile` listing a center opens it — create +
+§11/§12; closed again: held, never archived, the policy back to the approved text); `site/consent-v2.spec.ts` (new, 6:
+the seed's v2 banner AR/EN with three equal buttons and the dialog's v2 texts, config version 2; the Meta pixel only on
+the marketing page types + blog, its CSP origins / report-uri / tag headers, no vendor script in the HTML; never on help,
+an article, help search, legal, signin, 404 / 500 or the preview — the non-tag CSP byte for byte; v1 texts → no tags);
+`tracking.int.spec.ts` (+1: a lead under a `v1.11` cookie → GA4 + Meta without em / ph / external_id, no TikTok; under v2
+all three with the hashes); `deck-sync.spec.ts` (held vs gated docs, the approved drafts, `requires`), `seed-content`,
+`seed.int`, `seed-publishable-media.int`, `migration-0006.int`, `cms-sync.int` (its seed without the gated posts) for the
+held article; `e2e/marketing.spec.ts` (consent version 2; +1: a stored `v1.11` choice asks again, nothing collected).
+No `site-kit/csp.ts` change: `TAG_ORIGINS` is the plan's table (§B.4) and the pins hold.
+
+**Rehearsal (gate 4):** a platform DB migrated and seeded by `git archive 622c524b` (its own `migrate.js --platform`,
+`CMS_SEED_MEDIA_DIR` = the showcase output: 379 media, 30 pages, 12 categories, 33 posts — help 22 included, as that
+seed wrote it), then this branch's `cms-sync --dry-run`, exit 0:
+```
+app content: held — app not offered (the platform setting apps.mobile lists no center; --include-app-content publishes it)
+  update            home: sections ~homesafe(items)
+  update            legal/privacy: legalVersion; sections ~legalprivacybody(body) — the section «11. The ECMS Pro apps» held (app not offered)
+  update            legal/cookies: legalVersion; sections ~legalcookiesbody(body)
+  held              help/kiosk-tablet: app not offered — in the CMS already (#33, live): left as it is
+  update            consent_texts: version; body «نستخدم ملفات تعريف الارتباط الضروري…» → «نستخدم ملفات تعريف الارتباط الضروري…»
+totals: 0 create, 0 revive, 4 update, 457 unchanged, 0 skipped, 0 missing, 0 removed-from-seed, 1 held; 0 to archive
+```
+`--apply`: «0 created, 4 updated, 0 archived, 461 fingerprint(s) recorded; site epoch 1 → 5»; the rerun: 461 unchanged,
+1 held. Production never synced help 22 (OPS §2.9: no posts / pages sync since 622c524b; the seed changed since its last
+syncs — c2cd11b's pages, 6dd0a07's posts — only by help 22 and privacy §11), so its line reads
+`held help/kiosk-tablet: app not offered` (checked: the rehearsal without that row prints exactly that), with the same
+totals.
+
+**Gates:** typecheck (shared, API + tests, e2e; the production web build) clean; the Arabic lint clean, `seo.py` 0 over;
+the seed and deck specs 166 + the cms-sync specs green; the full vitest (585 files, 6,025 tests; this worktree's own tenant test DBs `ecms_t_r5*`) 5,997 passed / 26 skipped, the 10 files that failed under the machine's load (8 `beforeAll` timeouts creating databases, `whatsapp/qa/zero-change` outside its «now» window — load average 15–21 from the other worktrees; an earlier run exhausted the docker Postgres's /dev/shm) green on their own (51 / 51): **0 failed**; front door (stack on
+3470 / 3670 / 3570 / door 4670, fake-ads 3772, fake-meta 3773): `tracking` 5/5, `utm` 4/4, `console-host` 5/5,
+`marketing` 8/8 (+ door-setup), `site-media` 3/3 in Chrome (there is no `landing` spec; the landing pages are covered by
+`tracking`'s tag-page list and `site-media`); Lighthouse mobile through the door in R5's state (Meta pixel on,
+`browserTags` on, consent v2, a first visit's banner), medians of 3: `/` 99, `/pricing` 100, `/en` 98, `/en/pricing`
+100 — a11y / BP / SEO 100, LCP ≤ 1.88 s, CLS 0, site.js 9.8 KB gz; axe (4.14): the pages 0 serious (14 runs) and the
+consent banner + the OPEN settings dialog + the page under it 0 serious (24 runs: `/`, `/pricing`, AR + EN, 390 / 1440).
+
+**Shared files:** `cli/cms-sync.ts` (P7-C's: the `held` action, the gate, `--include-app-content`); no `site-kit/**`
+edit (no `csp.ts` hunk); `e2e/marketing.spec.ts` (consent version 2).
+
 ## Cart payments — C0/T1/B1/B2 (`cart-api`, from int 29a2b55)
 
 Source of truth: `docs/CART-PAYMENTS-PLAN.md` (owner decisions 2026-10-20) and the wire contract

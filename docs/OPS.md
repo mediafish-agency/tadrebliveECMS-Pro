@@ -181,9 +181,54 @@ and frame fields (put the pages back with «استعادة» first).
 *Back:* a page with «استعادة» in `/admin/content`; the media are ordinary library items; the backup only as a last
 resort (§14).
 
-**R5 (later, the owner):** the vendor ids and secrets with test codes on the admin host, consent v2 published (after the
-lawyer), then `browserTags` on. Until consent v2 is published the server relay keeps Phase 6's flows for every
-visitor (no TikTok, no hashed identifiers: docs/PRIVACY.md P8).
+**R5 — tracking on (2026-10-22: the lawyer approved the texts, Meta's domain verification is done; the owner saved the
+Meta pixel 1592197298774594 and its CAPI token and switched `metaEnabled` and `browserTags` on).** The browser tags load
+only once the published `consent_texts.version` is 2 (`TAGS_MIN_CONSENT_VERSION`), and until then the server relay keeps
+Phase 6's flows for every visitor (no TikTok, no hashed identifiers: docs/PRIVACY.md P8). Branch `r5-publish` carries
+the version-2 texts in the seed: the consent texts (version 2), the cookie and privacy policies (`legal_version` 2.0), the
+home trust card — and the gate that holds the app content (§14.2).
+1. Backup (R3 step 1), then `bash scripts/deploy.sh` with the release that carries `r5-publish` (no migration, no env
+   change; the seed travels in `dist/cms/seed`).
+2. The plan, read-only (no media file is read: all 379 are in the library since R4):
+   `ssh root@162.243.84.124 'cd /srv/ecms/current/api && sudo -u ecms node --env-file=/etc/ecms/api.env dist/cli/cms-sync.js --dry-run' | tee .tmp/r5-dry.txt`
+   — exit 0, and exactly (the rehearsal on a CMS seeded by 622c524b, docs/CONTRACTS.md «Phase 7 — R5»):
+   ```
+   app content: held — app not offered (the platform setting apps.mobile lists no center; --include-app-content publishes it)
+     update            home: sections ~homesafe(items)
+     update            legal/privacy: legalVersion; sections ~legalprivacybody(body) — the section «11. The ECMS Pro apps» held (app not offered)
+     update            legal/cookies: legalVersion; sections ~legalcookiesbody(body)
+     held              help/kiosk-tablet: app not offered
+     update            consent_texts: version; body «نستخدم ملفات تعريف الارتباط الضروري…» → «نستخدم ملفات تعريف الارتباط الضروري…»
+   totals: 0 create, 0 revive, 4 update, 457 unchanged, 0 skipped, 0 missing, 0 removed-from-seed, 1 held; 0 to archive
+   ```
+   every other line `unchanged`; no `warning:`, no publish issue. A `skipped` line (an admin edited one of the four —
+   e.g. «طلب الموافقة من جديد» in «الموافقة والتحليلات»): stop and decide with the owner (the console's editor is the
+   way then). A `create help/kiosk-tablet` would mean the gate is open (`apps.mobile` lists a center): stop.
+3. The same with `--apply` — `applied in one transaction: 0 created, 4 updated, 0 archived, … fingerprint(s) recorded`,
+   `site purge: sent`, `audit: cms.sync`; then `--dry-run` again: `totals: 0 create, 0 revive, 0 update, 461 unchanged,
+   0 skipped, 0 missing, 0 removed-from-seed, 1 held`.
+4. Checks, logged out, in a fresh browser profile (no `ecms_consent`): `https://ecms.tadreb.live/` shows the banner with
+   the version-2 text (it names Google Analytics, Google Ads, Meta and TikTok); `curl -sI https://ecms.tadreb.live/` →
+   the CSP has `https://connect.facebook.net` and `report-uri /api/public/csp-report`, plus `Permissions-Policy`;
+   `curl -sI https://ecms.tadreb.live/legal/privacy` and `/help` → neither; `curl -s
+   https://ecms.tadreb.live/api/public/signup/config` → `"legalVersions":{…"privacy":"2.0"…"cookies":"2.0"…}` (what new
+   signups record); `/legal/privacy` has no «تطبيقات ECMS Pro» and ends with «١١. التعديلات والتواصل»;
+   `/help/attendance/kiosk-tablet` → 404.
+5. **Meta Test Events** (Events Manager ← the dataset 1592197298774594 ← «Test events»): put the code in the console
+   («الموافقة والتحليلات» ← «Meta (فيسبوك وإنستجرام)» ← «رمز الاختبار» `TEST…`), then on `https://ecms.tadreb.live/` press «قبول الكل»: a browser
+   PageView, then the server PageView with the SAME event id («Deduplicated»); `/pricing` → ViewContent (both); a wa.me
+   click → Contact; a demo request at `/demo` → Lead from both, the server's with hashed `em` / `ph` (advanced matching
+   stays OFF in the dataset's settings — the browser sends none). «رفض الكل» in a new profile → nothing at all. Then
+   clear the test code.
+6. **GA4 DebugView / TikTok Test Events** only once their ids are saved and switched on (same steps; GA4: the
+   `page_view` from gtag, `generate_lead` from the Measurement Protocol, never twice).
+7. **CSP reports:** the console's «حالة المنصة» (`https://admin.ecms.tadreb.live/health`) ← «تتبّع الإعلانات» — «بلاغات
+   سياسة أمان المحتوى» stays at «لا توجد بلاغات» (or only the vendors' expected origins) over the first day, and the Meta
+   row counts «قُبل», none «رُفض أو تعذّر»; a blocked vendor origin is a `TAG_ORIGINS` fix (`site-kit/csp.ts`), never a
+   wider policy. Browser check at 390 / 1440 with consent: 0 console errors.
+*Back:* `browserTags` off in the console (immediate: the next render has no tags); the texts with «استعادة» in
+`/admin/content` (the global: «الموافقة والتحليلات» ← «نافذة الموافقة على ملفات تعريف الارتباط») — a return to version 1 asks
+every visitor again too.
 
 ### 2.8 Cart payments go-live (`billing.mode = cart`), in order
 
@@ -287,11 +332,11 @@ setting `apps` is left absent (= no center listed, push off, no directory).
    the marketing host's `POST /api/public/app/find-center/start` → 404 `mobile_disabled`; desktop 0.1.0 still opens a
    center (the boot parses); the production web smoke (demo: 0 console errors, a correct screenshot, «أجهزتي» on
    /settings/me).
-4. **Content: do NOT `cms-sync --apply` the posts or pages with this release.** The seed now carries the help article
-   «جهاز لوحي للحضور الذاتي بتطبيق المحمول» (`help/kiosk-tablet`: «نزّل تطبيق ECMS Pro من Google Play أو App Store») and
-   the privacy policy's «١١. تطبيقات ECMS Pro» (a lawyer's draft) — both describe an app that is not offered. A
-   `--dry-run` lists them (create `help/kiosk-tablet`, update the privacy page); until the app ships, any other content
-   sync runs with `--only globals,categories`, or waits.
+4. **Content:** the seed carries the help article «جهاز لوحي للحضور الذاتي بتطبيق المحمول» (`help/kiosk-tablet`: «نزّل
+   تطبيق ECMS Pro من Google Play أو App Store») and the privacy policy's «١١. تطبيقات ECMS Pro» — both describe an app
+   that is not offered. Since R5 (`r5-publish`) they are gated (§14.2): a sync holds them (`held (app not offered)`, the
+   policy without §11) until `apps.mobile` lists a center or `--include-app-content`. A release BEFORE R5 has no gate:
+   never `cms-sync --apply` its posts or pages.
 5. **Ways back:** the code rollback (§5) — the previous release ignores 0018 / 0016's objects; the `apps` row stays
    absent.
 
@@ -1547,7 +1592,7 @@ production's pages, globals, posts and categories were seeded once (2026-10-10).
 through `dist/cli/cms-sync.js` (Phase 6 WP-C; `docs/PHASE6-MARKETING-PLAN.md` «C — content shipping»):
 
 ```
-node --env-file=.env dist/cli/cms-sync.js [--dry-run (default) | --apply] [--only pages,globals,posts,categories] [--archive-removed]
+node --env-file=.env dist/cli/cms-sync.js [--dry-run (default) | --apply] [--only pages,globals,posts,categories] [--archive-removed] [--include-app-content]
 ```
 
 - **Matching:** a page by its slug (home, 404 and 500 by their kind), a global by its key, a post and a category by
@@ -1654,6 +1699,31 @@ node --env-file=.env dist/cli/cms-sync.js [--dry-run | --apply] [--only media,pa
 
 The way back: the media rows are ordinary library items (`/admin/content/media`); a page goes back with «استعادة». The
 files stay (content-addressed; `--prune` only drops what neither manifest names).
+
+### 14.2 Content held until the app ships (R5, 2026-10-22)
+
+The owner paused the ECMS Pro mobile app, but the seed still carries Phase 8's texts about it. They are **gated**
+(`apps/api/src/cms/seed/gates.ts`) so that no sync can publish them by accident:
+
+- **What is gated** (gate `apps`): the help article «جهاز لوحي للحضور الذاتي بتطبيق المحمول» (`help/kiosk-tablet`,
+  `requires: 'apps'` in `cms/seed/content/help.ts` and in the front matter of `docs/design/copy/help/22-kiosk-tablet.md`:
+  «نزّل تطبيق ECMS Pro من Google Play أو App Store») and the privacy policy's «١١. تطبيقات ECMS Pro» (`gated` in
+  `cms/seed/content/legal.ts`; the mobile and desktop apps). Nothing else in the seed talks about the app (a spec checks
+  it: `seed-content.spec.ts` «the app content is gated»).
+- **While the gate is closed** (the default): `cms-sync` plans the article `held` — `  held              help/kiosk-tablet:
+  app not offered` — and never creates, updates or archives it (one already in the CMS is left as it is, even with
+  `--archive-removed`; the line then says `in the CMS already (#<id>, live)` — archive it by hand in `/admin/content` if
+  it should not show); the privacy policy is synced **without** §11 and its §12 becomes §11, which is exactly the version
+  2 the lawyer approved (its line says `the section «11. The ECMS Pro apps» held (app not offered)`). The run says
+  `app content: held — app not offered (…)` under its `seed:` line, and the totals gain `1 held` (after
+  `removed-from-seed`). The fresh seed (`migrate` on an empty CMS) writes neither the article nor §11.
+- **The gate opens** when the platform setting `apps.mobile` lists a center (or every center: the app then works for
+  someone, so the privacy policy must describe it — the console's «الإعدادات» ← «التطبيقات»), or for one run with
+  `--include-app-content`. Then the article is created and the policy gains §11 «تطبيقات ECMS Pro» and §12; the run says
+  `app content: published (…)`. Before that: the lawyer reviews §11 (it is not part of an approved version), and the
+  store pages exist. Closing the setting again holds them again (the policy goes back to the approved text at the next
+  sync; the article stays as it is — archive it by hand).
+- The audit `cms.sync` counts the held items (`counts.held`, `held: [post:help/kiosk-tablet]`).
 
 ## 15. «التعلّم», the built-in LMS (Phase 9)
 
