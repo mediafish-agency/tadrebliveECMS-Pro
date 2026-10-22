@@ -18,6 +18,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { bench, parseBenchArgs } from '../src/bench.js';
 import { readEnv, type WorkerEnv } from '../src/config.js';
 import { segmentIv } from '../src/crypt.js';
 import { makeLogger } from '../src/log.js';
@@ -317,6 +318,30 @@ describe.skipIf(!FFMPEG || !FFPROBE)('a job against the fake API, with the real 
     expect(api.fails[0]).toMatchObject({ code: 'upload', retryable: true });
     expect(readdirSync(work)).toEqual([]);
     expect(api.schemaErrors).toEqual([]);
+  });
+});
+
+describe.skipIf(!FFMPEG || !FFPROBE)('bench: the job\'s own commands measured', { timeout: 180_000 }, () => {
+  it('on a given source: per rendition wall / CPU / fps / peak RSS / segments, the ETA and the daily capacity; nothing left behind', async () => {
+    const src = join(tmp, 'bench-src.mp4');
+    writeFileSync(src, source);
+    const said: string[] = [];
+    const o = parseBenchArgs(['--source', src, '--renditions', '360p,480p', '--day-duty', '0.5'], { TRANSCODE_WORK_DIR: work, FFMPEG_BIN: FFMPEG, FFPROBE_BIN: FFPROBE });
+    expect(o).toMatchObject({ source: src, renditions: ['480p', '360p'], threads: 1, dayDuty: 0.5, nightHours: 9, keep: false, api: false });
+    const r = await bench(o, (x) => said.push(x));
+    expect(r.results.map((x) => [x.rendition, x.exit, x.segments])).toEqual([['480p', 0, 11], ['360p', 0, 11]]);
+    for (const x of r.results) {
+      expect(x.wallSec).toBeGreaterThanOrEqual(0);
+      expect(x.fps).toBeGreaterThan(0);
+      expect(x.peakRssMb).toBeGreaterThan(10);
+    }
+    expect(r.summary).toMatchObject({ sourceMin: 1.1, oomKills: 0, dayDuty: 0.5, threads: 1 });
+    expect(Number(r.summary['lectureHoursPerDay'])).toBeGreaterThan(0);
+    expect(said.at(-1)).toMatch(/^BENCH \{/);
+    expect(existsSync(src)).toBe(true); // a given source is never deleted
+    expect(readdirSync(work)).toEqual([]);
+    expect(() => parseBenchArgs(['--renditions', '4k'], {})).toThrow('--renditions');
+    expect(() => parseBenchArgs(['--minutes', '0'], {})).toThrow('--minutes');
   });
 });
 
