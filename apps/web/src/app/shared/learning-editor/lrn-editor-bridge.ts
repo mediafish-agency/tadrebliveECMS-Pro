@@ -16,6 +16,11 @@ export abstract class LrnEditorBridge {
   abstract imageVariants(mediaId: number | null): Signal<{ w: number; path: string }[] | null>;
   /** the editor's labels (the `learning` scope, already translated) */
   abstract text(key: string, params?: Record<string, unknown>): string;
+  /** Phase 9b (depth): edit the diagram / molecule node at `pos` */
+  abstract editDiagram(pos: number): void;
+  abstract editMolecule(pos: number): void;
+  /** a diagram version's files: its SVG + its background's variants (docMedia's `d<id>v<n>`; null while unknown) */
+  abstract diagramFiles(diagramId: number | null, version: number | null): Signal<{ w: number; path: string }[] | null>;
 }
 
 /** The image node's attributes as the editor holds them. */

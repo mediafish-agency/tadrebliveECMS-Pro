@@ -88,12 +88,17 @@
       "headerRow": "Header row",
       "deleteRow": "Delete row",
       "deleteCol": "Delete column",
-      "deleteTable": "Delete table"
+      "deleteTable": "Delete table",
+      "callout": "Callout box",
+      "diagram": "Diagram",
+      "molecule": "Structural formula"
     },
     "nv": {
       "math": "Equation: {{source}}",
       "chem": "Chemical equation: {{source}}",
-      "image": "Image: {{alt}}"
+      "image": "Image: {{alt}}",
+      "diagram": "Diagram: {{alt}}",
+      "molecule": "Structural formula: {{alt}}"
     },
     "formula": {
       "newTitle": "Insert equation",
@@ -157,6 +162,95 @@
       "too_many_images": "There are more images than allowed (20).",
       "latex_invalid": "An equation is not valid.",
       "media_unknown": "An image is not available."
+    },
+    "callout": {
+      "tools": "Callout tools",
+      "note": "Note",
+      "tip": "Tip",
+      "warning": "Warning",
+      "remove": "Remove the box"
+    },
+    "diagram": {
+      "newTitle": "New diagram",
+      "editTitle": "Edit the diagram",
+      "toolbar": "Drawing tools",
+      "tools": {
+        "select": "Select and move",
+        "line": "Line",
+        "arrow": "Arrow",
+        "double_arrow": "Two-way arrow",
+        "rect": "Rectangle",
+        "ellipse": "Ellipse",
+        "label": "Text",
+        "freehand": "Freehand",
+        "circuit": "Circuit symbol"
+      },
+      "kinds": {
+        "line": "Line",
+        "arrow": "Arrow",
+        "double_arrow": "Two-way arrow",
+        "rect": "Rectangle",
+        "ellipse": "Ellipse",
+        "label": "Text",
+        "freehand": "Freehand",
+        "circuit": "Circuit symbol"
+      },
+      "color": "Colour",
+      "colors": {
+        "ink": "Black",
+        "red": "Red",
+        "blue": "Blue",
+        "green": "Green",
+        "orange": "Orange",
+        "purple": "Purple",
+        "gray": "Grey",
+        "white": "White"
+      },
+      "stroke": "Line width",
+      "dash": "Dashed line",
+      "fill": "Fill",
+      "labelText": "Label text",
+      "labelFirst": "Type the label text first, then click where it goes on the canvas.",
+      "labelSize": "Text size",
+      "sizes": {
+        "sm": "Small",
+        "md": "Medium",
+        "lg": "Large"
+      },
+      "symbol": "Symbol",
+      "rotate": "Rotation",
+      "symbolLabel": "Symbol label (optional)",
+      "background": "Background picture",
+      "backgroundRemove": "Remove the background",
+      "deleteShape": "Delete the shape",
+      "canvas": "Drawing canvas",
+      "canvasHint": "Choose a tool, then draw on the canvas. To pick a shape use “Select and move” or the list of shapes, then move it with the arrow keys or remove it with Delete.",
+      "shapes": "Shapes: {{n}}",
+      "tooMany": "You have reached the maximum number of shapes (300).",
+      "title": "Diagram title (optional)",
+      "alt": "Alt text",
+      "altHint": "Describe what the diagram shows for someone who cannot see it. This field is required.",
+      "altMissing": "Add alt text for the diagram",
+      "insert": "Insert the diagram",
+      "delete": "Delete the diagram",
+      "loadFailed": "This diagram could not be opened for editing. You can change its alt text and width only.",
+      "invalid": "The diagram has an invalid shape ({{message}})."
+    },
+    "molecule": {
+      "newTitle": "New structural formula",
+      "editTitle": "Edit the structural formula",
+      "canvasLabel": "Structural formula editor",
+      "editorLoading": "Loading the formula editor…",
+      "editorFailed": "The formula editor could not be loaded. Type the formula as SMILES.",
+      "smiles": "Formula as SMILES",
+      "smilesHint": "For example: CCO for ethanol, c1ccccc1 for benzene.",
+      "render": "Show the formula",
+      "invalid": "The formula could not be read. Check it and try again.",
+      "alt": "Alt text",
+      "altHint": "Type the compound’s name or describe the formula for someone who cannot see it. This field is required.",
+      "altMissing": "Add alt text for the formula",
+      "insert": "Insert the formula",
+      "delete": "Delete the formula"
     }
   },
   "subtitle": "Courses, lessons and online quizzes",

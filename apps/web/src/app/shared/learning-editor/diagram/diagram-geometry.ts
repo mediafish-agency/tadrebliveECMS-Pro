@@ -22,9 +22,9 @@ export function diagramUnit(width: number, height: number): number {
   return Math.max(1, Math.round((Math.min(width, height) / 400) * 100) / 100);
 }
 
-/** A label's font size in diagram units. */
+/** A label's font size in diagram units (md = 1/20 of the shorter side: legible when a phone shows the diagram at 1/3). */
 export function labelFontSize(size: 'sm' | 'md' | 'lg', width: number, height: number): number {
-  const base = Math.max(16, Math.min(width, height) / 28);
+  const base = Math.max(16, Math.min(width, height) / 20);
   return Math.round(base * { sm: 0.8, md: 1, lg: 1.4 }[size]);
 }
 
