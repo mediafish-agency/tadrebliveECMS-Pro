@@ -31,7 +31,7 @@ import { runCli, UsageError } from './run.js';
 
 const USAGE = 'push-credentials.js set [--no-test] < service-account.json | status | test | clear';
 
-async function readStdin(): Promise<string> {
+async function readProcessStdin(): Promise<string> {
   if (process.stdin.isTTY) throw new UsageError('pipe the service account\'s JSON file to stdin; it is never accepted as an argument');
   const chunks: Buffer[] = [];
   let size = 0;
@@ -43,69 +43,87 @@ async function readStdin(): Promise<string> {
   return Buffer.concat(chunks).toString('utf8');
 }
 
+/** Where the CLI reads and prints (a spec passes its own). */
+export interface PushCredentialsIo {
+  stdin?: () => Promise<string>;
+  out?: (line: string) => void;
+}
+
 /** `fcm-sender@…iam.gserviceaccount.com` → `…@ecms-pro.iam.gserviceaccount.com` (the domain only). */
 const accountHint = (sa: FcmServiceAccount): string => `…@${sa.clientEmail.split('@')[1] ?? ''}`;
 
-async function oauthTest(sa: FcmServiceAccount): Promise<boolean> {
-  const e = env();
-  const client = new FcmClient(sa, { apiBase: e.FCM_API_BASE, tokenUrl: e.GOOGLE_TOKEN_URL ?? null });
+async function oauthTest(sa: FcmServiceAccount, out: (l: string) => void, endpoints?: { apiBase: string; tokenUrl: string | null }): Promise<boolean> {
+  const e = endpoints ?? { apiBase: env().FCM_API_BASE, tokenUrl: env().GOOGLE_TOKEN_URL ?? null };
+  const client = new FcmClient(sa, e);
   try {
     await client.accessToken(true);
-    console.log('oauth test: ok (an access token was issued; nothing was sent)');
+    out('oauth test: ok (an access token was issued; nothing was sent)');
     return true;
   } catch (err) {
-    console.log(`oauth test: failed (${err instanceof Error ? err.message.replace(/\s+/g, ' ').slice(0, 120) : 'error'})`);
+    out(`oauth test: failed (${err instanceof Error ? err.message.replace(/\s+/g, ' ').slice(0, 120) : 'error'})`);
     return false;
   }
 }
 
-runCli(USAGE, async () => {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { 'no-test': { type: 'boolean' } } });
+let testEndpoints: { apiBase: string; tokenUrl: string | null } | undefined;
+/** Tests: the fake's OAuth endpoint (env() is read once per process). */
+export function setPushCredentialsEndpointsForTests(e: { apiBase: string; tokenUrl: string | null } | undefined): void {
+  testEndpoints = e;
+}
+
+/** The CLI (see the module comment); resolves its exit code. */
+export async function pushCredentials(argv: string[], io: PushCredentialsIo = {}): Promise<number> {
+  const out = io.out ?? ((l: string) => console.log(l));
+  const stdin = io.stdin ?? readProcessStdin;
+  const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: { 'no-test': { type: 'boolean' } } });
   const cmd = positionals[0];
   if (!cmd || positionals.length > 1 || !['set', 'status', 'test', 'clear'].includes(cmd)) throw new UsageError('one command: set, status, test or clear');
   if (!secretBox().ready) throw new Error('ECMS_SECRET_KEY is not set: the credentials cannot be sealed or opened');
 
   if (cmd === 'set') {
-    const input = await readStdin();
+    const input = (await stdin()).trim();
     let sa: FcmServiceAccount;
     try {
-      sa = parseServiceAccount(input.trim());
+      sa = parseServiceAccount(input);
     } catch (err) {
       if (err instanceof FcmServiceAccountError) throw new UsageError(`not saved: ${err.message}`);
       throw err;
     }
-    console.log(`project: ${sa.projectId}`);
-    console.log(`service account: ${accountHint(sa)}`);
-    if (!values['no-test'] && !(await oauthTest(sa))) {
-      console.log('nothing saved');
+    out(`project: ${sa.projectId}`);
+    out(`service account: ${accountHint(sa)}`);
+    if (!values['no-test'] && !(await oauthTest(sa, out, testEndpoints))) {
+      out('nothing saved');
       return 1;
     }
-    await writePlatformSecret('fcm.service_account', input.trim(), platformDb());
+    await writePlatformSecret('fcm.service_account', input, platformDb());
     await platformDb().insert(platformAudit).values({ action: 'secret.set', details: { key: 'fcm.service_account', kid: secretBox().currentKid, via: 'cli', projectId: sa.projectId } });
-    console.log('saved: platform_secrets fcm.service_account (the API uses it within 5 minutes)');
+    out('saved: platform_secrets fcm.service_account (the API uses it within 5 minutes)');
     return 0;
   }
 
   if (cmd === 'clear') {
     const r = await platformDb().delete(platformSecrets).where(eq(platformSecrets.key, 'fcm.service_account')).returning({ key: platformSecrets.key });
     if (r.length) await platformDb().insert(platformAudit).values({ action: 'secret.set', details: { key: 'fcm.service_account', via: 'cli', cleared: true } });
-    console.log(r.length ? 'cleared: platform_secrets fcm.service_account' : 'nothing stored');
+    out(r.length ? 'cleared: platform_secrets fcm.service_account' : 'nothing stored');
     return 0;
   }
 
   const stored = await readPlatformSecret('fcm.service_account', platformDb());
   if (!stored) {
-    console.log('push credentials: none stored');
+    out('push credentials: none stored');
     return cmd === 'test' ? 1 : 0;
   }
   let sa: FcmServiceAccount;
   try {
     sa = parseServiceAccount(stored);
   } catch (err) {
-    console.log(`push credentials: stored but not usable (${err instanceof FcmServiceAccountError ? err.message : 'invalid'})`);
+    out(`push credentials: stored but not usable (${err instanceof FcmServiceAccountError ? err.message : 'invalid'})`);
     return 1;
   }
-  console.log(`push credentials: stored · project ${sa.projectId} · service account ${accountHint(sa)}`);
-  if (cmd === 'test') return (await oauthTest(sa)) ? 0 : 1;
+  out(`push credentials: stored · project ${sa.projectId} · service account ${accountHint(sa)}`);
+  if (cmd === 'test') return (await oauthTest(sa, out, testEndpoints)) ? 0 : 1;
   return 0;
-});
+}
+
+// run as a script (node dist/cli/push-credentials.js), never when a spec imports it
+if (process.argv[1] && /push-credentials\.[jt]s$/.test(process.argv[1])) runCli(USAGE, () => pushCredentials(process.argv.slice(2)));
