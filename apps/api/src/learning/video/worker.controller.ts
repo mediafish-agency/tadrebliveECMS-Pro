@@ -5,7 +5,7 @@
  * `X-ECMS-Worker: <id>/<semver>` (426 worker_protocol for another major). Bodies are the shared zod schemas (strict).
  *   GET  config                    → WorkerConfig
  *   POST claim                     WorkerClaimRequest → 204 | 200 ClaimedJob
- *   POST jobs/:id/heartbeat        WorkerHeartbeat → WorkerHeartbeatAnswer
+ *   POST jobs/:id/heartbeat        WorkerHeartbeat (+ optional activeSec) → WorkerHeartbeatAnswer
  *   POST jobs/:id/probe            WorkerProbe → {ladder, keyGroups} | 422 worker_probe_rejected {details: {reject}} (permanent)
  *   PUT  jobs/:id/keys             WorkerKeys → 204 (409 worker_keys_conflict; 422 worker_keys_invalid)
  *   POST jobs/:id/upload-urls      WorkerUploadUrls → WorkerUploadUrlsAnswer (409 worker_keys_missing before the keys)
@@ -21,12 +21,21 @@ import type { Response } from 'express';
 import {
   WORKER_HEADER, WORKER_HEADER_RE, WorkerClaimRequestSchema, WorkerCompleteSchema, WorkerFailSchema, WorkerHeartbeatSchema, WorkerKeysSchema,
   WorkerProbeSchema, WorkerRenditionSchema, WorkerUploadUrlsSchema,
-  type ClaimedJob, type WorkerClaimRequest, type WorkerComplete, type WorkerConfig, type WorkerFail, type WorkerHeartbeat, type WorkerHeartbeatAnswer,
+  type ClaimedJob, type WorkerClaimRequest, type WorkerComplete, type WorkerConfig, type WorkerFail, type WorkerHeartbeatAnswer,
   type WorkerKeys, type WorkerProbe, type WorkerProbeAnswer, type WorkerRendition, type WorkerUploadUrls, type WorkerUploadUrlsAnswer,
 } from '@ecms/shared';
+import { z } from 'zod';
 import { PlatformApi, Public, WorkerApi } from '../../auth/decorators.js';
 import { ZodPipe } from '../../core/http/zod.pipe.js';
 import { WorkerService } from './worker.service.js';
+
+/**
+ * The heartbeat as the API reads it: the shared schema + `activeSec` (additive, optional; proposed for
+ * worker-protocol.ts) — the seconds the job was ACTIVELY encoding since this worker's previous heartbeat, measured by the
+ * worker (its day duty and guard-rail pauses excluded). Without it the API estimates from the beats' `paused` flags.
+ */
+export const HeartbeatBodySchema = WorkerHeartbeatSchema.extend({ activeSec: z.number().min(0).max(600).optional() });
+export type HeartbeatBody = z.infer<typeof HeartbeatBodySchema>;
 
 /** `<id>/<semver>` of X-ECMS-Worker (the guard checked it). */
 const who = (h: string | undefined): { id: string; version: string } => {
@@ -64,7 +73,7 @@ export class WorkerController {
 
   @Post('jobs/:id/heartbeat')
   @HttpCode(200)
-  heartbeat(@Param('id', ParseIntPipe) id: number, @Body(new ZodPipe(WorkerHeartbeatSchema)) body: WorkerHeartbeat, @Headers(WORKER_HEADER) h?: string): Promise<WorkerHeartbeatAnswer> {
+  heartbeat(@Param('id', ParseIntPipe) id: number, @Body(new ZodPipe(HeartbeatBodySchema)) body: HeartbeatBody, @Headers(WORKER_HEADER) h?: string): Promise<WorkerHeartbeatAnswer> {
     const w = who(h);
     return this.worker.heartbeat(w.id, w.version, id, body);
   }

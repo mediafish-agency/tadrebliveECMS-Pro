@@ -183,10 +183,11 @@ export class FakeWorker {
     });
   }
 
-  heartbeat(job: Pick<ClaimedJobLike, 'id' | 'leaseToken'>, b: { stage?: string; rendition?: Rendition; progress?: number; paused?: boolean; pauseReason?: string; needSrcUrl?: boolean } = {}): Promise<CallResult> {
+  heartbeat(job: Pick<ClaimedJobLike, 'id' | 'leaseToken'>, b: { stage?: string; rendition?: Rendition; progress?: number; paused?: boolean; pauseReason?: string; needSrcUrl?: boolean; activeSec?: number } = {}): Promise<CallResult> {
     return this.call('POST', `/api/worker/v1/jobs/${job.id}/heartbeat`, {
       leaseToken: job.leaseToken, stage: b.stage ?? 'encode', progress: b.progress ?? 0.1, paused: b.paused ?? false,
       ...(b.rendition ? { rendition: b.rendition } : {}), ...(b.pauseReason ? { pauseReason: b.pauseReason } : {}), ...(b.needSrcUrl ? { needSrcUrl: true } : {}),
+      ...(b.activeSec !== undefined ? { activeSec: b.activeSec } : {}),
     });
   }
 

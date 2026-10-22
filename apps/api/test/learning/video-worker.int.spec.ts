@@ -378,6 +378,21 @@ describe.skipIf(!world.up)('the claim: pause, disk, listing, fairness, priority;
     const paused = (await job(id))!.active_sec;
     expect(paused).toBeLessThan(45);
     expect((await pq(sql`select state, pause_reason from learning_workers`))[0]).toMatchObject({ state: 'paused', pause_reason: 'load' });
+    // the day duty: a beat while running after a paused one counts half the interval (an estimate) …
+    await platformDb().execute(sql`update learning_jobs set heartbeat_at = now() - interval '30 seconds' where id = ${c.id}`);
+    await fw.heartbeat(c, { paused: false });
+    const half = (await job(id))!.active_sec - paused;
+    expect(half).toBeGreaterThanOrEqual(14);
+    expect(half).toBeLessThanOrEqual(16);
+    // … and the worker's own measurement wins when it sends one, bounded by the wall time since its previous beat
+    await platformDb().execute(sql`update learning_jobs set heartbeat_at = now() - interval '30 seconds' where id = ${c.id}`);
+    await fw.heartbeat(c, { paused: true, activeSec: 27 });
+    expect((await job(id))!.active_sec - paused - half).toBe(27);
+    await platformDb().execute(sql`update learning_jobs set heartbeat_at = now() - interval '10 seconds' where id = ${c.id}`);
+    const before = (await job(id))!.active_sec;
+    await fw.heartbeat(c, { activeSec: 500 });
+    expect((await job(id))!.active_sec - before).toBeLessThanOrEqual(16);
+    expect((await fw.heartbeat(c, { activeSec: 601 })).status).toBe(422);
     const fresh = await fw.heartbeat(c, { needSrcUrl: true });
     expect(fresh.body.srcUrl.startsWith(s3.endpoint)).toBe(true);
     // the staff delete the (unused) video: the next heartbeat cancels and the prefix is purged

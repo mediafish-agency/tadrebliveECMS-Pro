@@ -4,9 +4,10 @@
  * playback paths.
  */
 import '../core/test-env.js';
+import { EventEmitter } from 'node:events';
 import { describe, expect, it } from 'vitest';
 import { createSecretBox, setSecretBoxForTests } from '../../src/core/crypto/secret-box.js';
-import { recordRequestDuration, redactPath, resetRollingP95, rollingP95 } from '../../src/core/http/request-log.js';
+import { attachRequestLog, P95_EXCLUDED, P95_MIN_SAMPLES, recordRequestDuration, redactPath, resetRollingP95, rollingP95 } from '../../src/core/http/request-log.js';
 import { parsePsiSome10 } from '../../src/learning/video/api-health.js';
 import { lrnKeyAad, openContentKey, sealContentKey } from '../../src/learning/video/content-keys.js';
 import { egressOf, newWmCode, within } from '../../src/learning/video/play-sessions.js';
@@ -127,15 +128,40 @@ describe('the request log: playback paths and the rolling p95', () => {
     expect(redactPath('/api/portal/student/3/learn/lessons/9/play')).toBe('/api/portal/student/3/learn/lessons/9/play');
   });
 
-  it('the p95 of the last 60 s (nearest rank); older samples drop out', () => {
+  it('the p95 of the last 60 s (nearest rank); older samples drop out; under 20 samples it is 0 (unknown)', () => {
     resetRollingP95();
     expect(rollingP95(1_000_000)).toBe(0);
     for (let i = 1; i <= 100; i++) recordRequestDuration(i, 1_000_000);
     expect(rollingP95(1_000_000)).toBe(95);
     recordRequestDuration(5000, 1_030_000);
     expect(rollingP95(1_030_000)).toBe(96);
-    expect(rollingP95(1_070_001)).toBe(5000);
-    expect(rollingP95(1_100_001)).toBe(0);
+    expect(rollingP95(1_070_001)).toBe(0); // one slow request alone in the window: not a p95
+    for (let i = 0; i < P95_MIN_SAMPLES - 2; i++) recordRequestDuration(10, 1_070_000);
+    recordRequestDuration(4000, 1_070_000);
+    expect(rollingP95(1_070_001)).toBe(4000); // 20 samples, 2 slow ones: the 19th is the p95
+    expect(rollingP95(1_200_001)).toBe(0);
+    resetRollingP95();
+  });
+
+  it('the worker\'s own calls and the playback\'s playlists / keys never count in the p95', () => {
+    resetRollingP95();
+    const hit = (url: string) => {
+      const res = new EventEmitter() as EventEmitter & { statusCode: number; locals: Record<string, unknown> };
+      res.statusCode = 200;
+      res.locals = {};
+      attachRequestLog({ method: 'GET', originalUrl: url } as never, res as never, { kind: 'tenant', requestId: 'r' } as never);
+      res.emit('finish');
+    };
+    for (let i = 0; i < 30; i++) {
+      hit('/api/worker/v1/jobs/7/rendition');
+      hit(`/api/portal/learn/play/${'a'.repeat(8)}-0000-4000-8000-000000000000/k/3?t=x`);
+      hit('/api/learning/play/abc/master.m3u8?t=x');
+    }
+    expect(rollingP95()).toBe(0);
+    for (let i = 0; i < 25; i++) hit('/api/students');
+    expect(rollingP95()).toBeGreaterThanOrEqual(0);
+    expect(['/api/worker/v1/config', '/api//worker/v1/claim', '/api/portal/learn/play/x/beat', '/api/learning/play/x/k/1'].every((u) => P95_EXCLUDED.test(u))).toBe(true);
+    expect(['/api/students', '/api/learning/play-sessions', '/api/portal/student/3/learn/lessons/9/play', '/api/learning/media/3/play'].some((u) => P95_EXCLUDED.test(u))).toBe(false);
     resetRollingP95();
   });
 });

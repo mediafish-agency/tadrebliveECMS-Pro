@@ -62,6 +62,17 @@ export const EXPECTED_ERROR_LOCAL = 'ecmsExpectedError';
  * request is one sample (ms) in a fixed ring (no allocation per request); samples older than the window are skipped.
  */
 export const P95_WINDOW_MS = 60_000;
+/**
+ * Fewer requests than this in the window → p95 0 (unknown: never a pause). On a quiet night one slow call would
+ * otherwise BE the p95 (the worker group's e2e: 792 ms from a handful of samples paused the worker).
+ */
+export const P95_MIN_SAMPLES = 20;
+/**
+ * Not the API's health: the worker's own calls (a big rendition list or key set takes its time and would pause the very
+ * worker that sent it) and the playback's playlists / keys (tiny, frequent: they would drown the slow requests the guard
+ * is about).
+ */
+export const P95_EXCLUDED = /^\/+api\/+(?:worker\/|portal\/+learn\/+play\/|learning\/+play\/)/i;
 const P95_RING = 8192;
 const ringMs = new Float64Array(P95_RING);
 const ringAt = new Float64Array(P95_RING);
@@ -76,11 +87,11 @@ export function recordRequestDuration(ms: number, now = Date.now()): void {
   if (ringFill < P95_RING) ringFill++;
 }
 
-/** The p95 (ms, nearest rank) of the requests that finished in the last P95_WINDOW_MS; 0 when there were none. */
+/** The p95 (ms, nearest rank) of the requests that finished in the last P95_WINDOW_MS; 0 below P95_MIN_SAMPLES. */
 export function rollingP95(now = Date.now()): number {
   const xs: number[] = [];
   for (let i = 0; i < ringFill; i++) if (now - ringAt[i]! <= P95_WINDOW_MS) xs.push(ringMs[i]!);
-  if (!xs.length) return 0;
+  if (xs.length < P95_MIN_SAMPLES) return 0;
   xs.sort((a, b) => a - b);
   return xs[Math.min(xs.length - 1, Math.ceil(0.95 * xs.length) - 1)]!;
 }
@@ -95,7 +106,7 @@ export function attachRequestLog(req: Request, res: Response, c: ReqCtx): void {
   const started = process.hrtime.bigint();
   const verbose = isProd();
   res.on('finish', () => {
-    recordRequestDuration(Number(process.hrtime.bigint() - started) / 1e6);
+    if (!P95_EXCLUDED.test(req.originalUrl ?? '')) recordRequestDuration(Number(process.hrtime.bigint() - started) / 1e6);
     if (res.statusCode < 500 && (!verbose || (c.kind === 'public' && res.statusCode < 400))) return; // health / tls-ask probes are noise
     const entry = {
       rid: c.requestId,

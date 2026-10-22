@@ -249,7 +249,13 @@ export class WorkerService {
 
   /* ---------------------------------------------------------------- 3. heartbeat */
 
-  async heartbeat(workerId: string, version: string, id: number, b: WorkerHeartbeat): Promise<WorkerHeartbeatAnswer> {
+  /**
+   * 3. heartbeat. ACTIVE seconds: the worker's own `activeSec` (since its previous heartbeat) when it sends one — bounded
+   * by the wall time since that heartbeat (+ 5 s) — else an estimate from the two beats' `paused` flags: both running →
+   * the interval, one of them paused (the day duty's 60-s encode / 60-s stop, a guard rail) → half of it, both paused →
+   * nothing; each capped at 2 × the heartbeat period (a missed beat is not a long encode).
+   */
+  async heartbeat(workerId: string, version: string, id: number, b: WorkerHeartbeat & { activeSec?: number }): Promise<WorkerHeartbeatAnswer> {
     const { job, tenant } = await this.leased(id, b.leaseToken);
     const m = await onCenter(tenant, (db) => this.media(db, job));
     if (!m) {
@@ -258,9 +264,14 @@ export class WorkerService {
       return { leaseSec: 0, cancel: true };
     }
     const cap = 2 * WORKER_LIMITS.heartbeatSec;
+    const elapsed = sql`greatest(0, extract(epoch from now() - heartbeat_at))`;
+    const active = b.activeSec !== undefined
+      ? sql`case when heartbeat_at is null then 0 else least(${b.activeSec}::float8, ${elapsed} + 5)::int end`
+      : sql`case when heartbeat_at is null or (paused and ${b.paused}::boolean) then 0
+          when paused or ${b.paused}::boolean then (least(${cap}, ${elapsed}) / 2)::int
+          else least(${cap}, ${elapsed})::int end`;
     const n = await exec(platformDb(), sql`update learning_jobs set
-        active_sec = active_sec + case when paused or ${b.paused} or heartbeat_at is null then 0
-          else least(${cap}, greatest(0, extract(epoch from now() - heartbeat_at)))::int end,
+        active_sec = active_sec + ${active},
         heartbeat_at = now(), stage = ${b.stage}, rendition = ${b.rendition ?? null}, progress = ${b.progress},
         paused = ${b.paused}, pause_reason = ${b.paused ? (b.pauseReason ?? null) : null},
         lease_until = now() + make_interval(secs => ${WORKER_LIMITS.leaseSec}), updated_at = now()
