@@ -7439,7 +7439,7 @@ NOWAIT preamble. **Their `when` (tenant 1792667452508, platform 1792667425162) a
   https embed); `credentialless` iframes (Chromium-only; some players need their cookies). A future «known platforms
   only» switch would be an `ECMS_LEARN_FRAMES` value in caddy.env + a parser option — not needed now.
 
-### The notice v2 (**[legal]** — a lawyer item; drafts in `learning-notices.ts`)
+### The notice v2 (**[legal]** — closed: the owner's lawyer approved both v2 texts as written on 2026-10-22; `learning-notices.ts`)
 - **Privacy addendum v2** (every learner identity re-accepts once: the learner routes answer 403 `learn_notice_required`
   until the accepted version is the current one — P1's rule, unchanged): v1 word for word but the 5th paragraph, which
   named YouTube only: «قد تُعرض بعض الدروس من منصات فيديو خارجية يختارها المركز، مثل YouTube وVimeo وGoogle Drive
@@ -7458,7 +7458,8 @@ NOWAIT preamble. **Their `when` (tenant 1792667452508, platform 1792667425162) a
   docs/PRIVACY.md and docs/LEARNING.md follow in the same merge.
 - **For the lawyer:** the third platforms as recipients the CENTER chooses (independent controllers of what they collect
   after the press), the referrer (the center's host reaches the platform), cookies after the press, and whether the
-  processor annex must list them.
+  processor annex must list them. **Closed (p9b-int, 2026-10-22):** the lawyer approved both v2 texts AS WRITTEN (privacy
+  ¶5, processor ¶4 and ¶5) — no wording change, so no new version; the annex's list stays with its drafting.
 
 ### Deviations from `docs/PHASE9-LMS-PLAN.md` (decided at p9b-0)
 1. **Numbers:** tenant **0019**, platform **0017** (Phase 8 took 0018 / 0016); their `when` above Phase 8's.

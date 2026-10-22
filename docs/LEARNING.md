@@ -154,10 +154,10 @@ only and a center can now add lessons from any platform (a new recipient):
   accepted v2 are asked v1 again (one more tap, nothing lost).
 
 From now on a change is a new version and the version accepted stays in the file word for word. A change of a retention
-period, a recipient or a kind of data they state needs a new version. **[legal]** Both v2 texts go to the lawyer with
-the portal's notices (the outside platforms as recipients the center chooses — independent controllers of what they
-collect after the press —, the center's address they receive, their cookies, and whether the processing annex must list
-them); the lawyer may fold them into the portal's version 3.
+period, a recipient or a kind of data they state needs a new version. **[legal] — closed (2026-10-22):** the owner's
+lawyer approved both v2 texts **as written** (the privacy addendum's 5th paragraph, the processor addendum's 4th and 5th:
+the outside platforms as recipients the center chooses — independent controllers of what they collect after the press
+—, the center's address they receive, their cookies). The texts are unchanged, so there is no new version.
 
 | Notice | Asked of | Recorded in | Enforced by | It says |
 |---|---|---|---|---|
@@ -200,8 +200,8 @@ and the result. Until a row is here, its claim is not allowed (§3).
 
 1. **Approve** the claims copy (§3 and `docs/design/copy/learning/claims.md`) before P2 ships; the help article's P2
    paragraphs go live only after it.
-2. **The lawyer** reviews both addenda (v2: the outside platforms), the DPIA chapter (`docs/PORTAL.md` §14), minors signing in themselves, the
-   watermark's content, and R42's period.
+2. **The lawyer** reviews the DPIA chapter (`docs/PORTAL.md` §14), minors signing in themselves, the watermark's
+   content, and R42's period. (Both addenda v2 — the outside platforms — were approved as written on 2026-10-22.)
 3. **R42** («3 years after the last activity») is a proposal stated in both notices: confirm it, or decide before the
    first release that carries them (a later change is a new version).
 4. **An erase action for a student's learning data** («حذف بيانات التعلّم لهذا الطالب», the plan's §10.3) is not built in

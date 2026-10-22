@@ -11,7 +11,8 @@
  * docs/PORTAL.md §14 (the data, who sees it, sign-in, protected video, YouTube, the roles and the hosting, retention,
  * requests) and docs/LEARNING.md; the retention periods are docs/PRIVACY.md R40–R45 (the plan's R30–R35). A change of a
  * period, a recipient or a kind of data stated here needs a new version. **[legal]** both texts go to the lawyer with
- * the portal's notices (docs/PORTAL.md §13); a wording change after that review is version 2.
+ * the portal's notices (docs/PORTAL.md §13); a wording change after that review is version 2 (v2 below: the lawyer
+ * approved it as written on 2026-10-22).
  *
  *  - LEARNING_PRIVACY_NOTICE «إشعار خصوصية التعلّم»: every portal identity on its first entry into «التعلّم» (the
  *    learner area or the guardian's tab), and again after a new version; recorded in
@@ -35,7 +36,9 @@ import type { PortalNotice } from './portal-notices.js';
  *   - an enabled center stays enabled (the existing rule: the processor addendum's current version is asked when
  *     switching ON); the staff settings show «نسخة محدّثة» to the owner, and publishing a lesson from a platform OTHER
  *     than YouTube needs v2 accepted (409 learn_embed_notice_required; a YouTube lesson never does);
- *   - **[legal]** both v2 texts go to the lawyer (the third platforms as independent recipients chosen by the center).
+ *   - **[legal] — closed:** the owner's lawyer approved both v2 texts AS WRITTEN on 2026-10-22 (the privacy addendum's
+ *     5th paragraph, the processor addendum's 4th and 5th: the third platforms as independent recipients chosen by the
+ *     center). The texts are unchanged, so no new version.
  */
 
 /**

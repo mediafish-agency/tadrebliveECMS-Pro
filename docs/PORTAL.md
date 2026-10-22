@@ -503,7 +503,7 @@ As §10, with these additions:
 | Minors signing in alone | the center's choice and confirmation (processor addendum); «منع الوصول»; codes issued and revoked by staff | Medium (the center's) |
 | Guessed student codes | a PIN required; locks per code and per IP; the same timing for every outcome; HMACs only | Low |
 | A PIN handed to the wrong person | issued by staff only, shown once; reissue or disable at once (sessions end) | Low–medium |
-| YouTube and other video platforms as third parties (Phase 9b: any platform the center chooses) | the player loads only on press, its platform and address named before it; the frame sandboxed (no forms, top navigation or downloads) and given the center's origin only; a platform's own address only (the API keeps the parser's canonical frame, never pasted HTML; the center's and the platform's own hosts refused); the CSP's `frame-src 'self' https:` only on center hosts while learning runs (the console never); named in the addenda v2 **[legal]** | Low–medium (each platform's own collection after the press) |
+| YouTube and other video platforms as third parties (Phase 9b: any platform the center chooses) | the player loads only on press, its platform and address named before it; the frame sandboxed (no forms, top navigation or downloads) and given the center's origin only; a platform's own address only (the API keeps the parser's canonical frame, never pasted HTML; the center's and the platform's own hosts refused); the CSP's `frame-src 'self' https:` only on center hosts while learning runs (the console never); named in the addenda v2 (approved as written by the lawyer, 2026-10-22) | Low–medium (each platform's own collection after the press) |
 | Answer keys leaking to learners | learner answers pass a key walker (`forbiddenLearnKeys`) in every spec; review modes | Low |
 | Teachers seeing other teachers' learners | the teacher scope on every staff route; specs | Low |
 | Cross-border transfer (the learning bucket, the CDN's edges) | §8; the bucket in the media's region **[owner]** | **Open** with §8 |
@@ -534,18 +534,20 @@ As §10, with these additions:
 v1 of both is the final wording of 2026-10-21 (accepted by the demo pilot). Version 2 (Phase 9b, player-embeds) changes
 only the paragraphs about YouTube (privacy: the 5th; processor: the 4th and the 5th's last sentence): every identity of a
 center with learning ON accepts once more at its next entry; the owner sees «نسخة محدّثة». A change is a new version,
-kept word for word. The lawyer's review of the portal's notices (§13 item 1) covers them; the
-portal's version 3 may fold them in.
+kept word for word. The lawyer approved both v2 texts **as written** on 2026-10-22 (the privacy addendum's 5th
+paragraph, the processor addendum's 4th and 5th): unchanged, so no new version.
 
 ### 14.9 Open items for the owner and the lawyer
 
-1. **[legal]** Review §14, both addenda, minors signing in themselves (by number while the portal does not allow
+1. **[legal]** Review §14, both addenda (v2's wording approved as written on 2026-10-22: item 5), minors signing in themselves (by number while the portal does not allow
    students, and by code), the watermark's content, and whether a guardian's erasure request must reach the learning
    records.
 2. **[owner]** R42 («3 years after the last activity»), stated in both addenda.
 3. **[owner]** The staff action «حذف بيانات التعلّم لهذا الطالب» (not in P1), and the staff export of a student's
    learning data (P2).
 4. **[owner]** The learning bucket's region (the media's), recorded in `docs/PRIVACY.md` §5.
-5. **[legal]** YouTube (Google) and every other platform a center chooses (Phase 9b) as independent controllers for a
+5. ~~**[legal]** YouTube (Google) and every other platform a center chooses (Phase 9b) as independent controllers for a
    learner who presses play: whether the v2 wording is enough, the center's site address they receive (the referrer),
-   their cookies after the press, and whether the processing annex must list them.
+   their cookies after the press~~ — CLOSED (2026-10-22): the owner's lawyer approved both addenda v2 **as written**
+   (privacy ¶5, processor ¶4–¶5); the texts unchanged, no new version. Whether the processing annex must list the
+   platforms stays with the annex's drafting (§14.8).
