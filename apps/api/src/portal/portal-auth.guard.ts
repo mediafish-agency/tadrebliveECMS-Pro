@@ -21,6 +21,11 @@
  * the follow scope (a code identity follows nobody), `learnerIds` = the study scope while «التعلّم» is open for the
  * center; the guard answers portal_no_access only when both scopes are empty.
  * The resolver is A7's provider, found lazily (ModuleRef, not strict); without one, nobody sees anything.
+ * Phase 8 (P8-A2): the «ECMS Pro» app's portal token (audience `m:p:<tenantId>`, claims fam + dev) is accepted too: the
+ * SAME round trip also reads its device — portal_devices of the family, the identity and the claimed public id, not
+ * revoked, before its absolute cap — and the platform setting `apps.mobile` must still list the center (cached 60 s):
+ * either missing → 401 token_revoked. Then ctx().device (kind `portal`) and ctx().app (the app's headers when they
+ * parse). A `p:` token reads null there; its checks are exactly as before.
  */
 import { type CanActivate, type ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
 import { ModuleRef, Reflector } from '@nestjs/core';
@@ -32,6 +37,8 @@ import { bearerToken } from '../auth/guards/jwt-auth.guard.js';
 import { ctx } from '../core/tenancy/tenant-context.js';
 import { portalIdentities } from '../db/tenant.schema.js';
 import { learnError } from '../learning/learning-http.js';
+import { appsMobileListed } from '../auth/apps-state.js';
+import { appRequestOf } from '../auth/mobile/app-request.js';
 import { PORTAL_ACCESS_RESOLVER, PORTAL_PLAY_VERIFIER, type PortalAccessResolver, type PortalPlayVerifier } from './contracts.js';
 import { identityReach } from './data/access.service.js';
 import { portalError } from './portal-http.js';
@@ -67,10 +74,17 @@ export class PortalAuthGuard implements CanActivate {
       return true;
     }
 
-    const token = bearerToken(context.switchToHttp().getRequest<Request>());
+    const req = context.switchToHttp().getRequest<Request>();
+    const token = bearerToken(req);
     if (!token) throw new UnauthorizedException({ code: 'unauthenticated' });
     const claims = await this.tokens.verify(token, c.tenant.id);
     const now = new Date();
+    // Phase 8: an app token's device, in the same round trip (portal_devices.family_id unique); a web token reads null
+    const dev = claims.devicePublicId;
+    const deviceId = dev
+      ? sql<number | null>`(select pd.id from portal_devices pd where pd.family_id = ${claims.familyId} and pd.identity_id = ${claims.identityId}
+          and pd.public_id = ${dev}::uuid and pd.revoked_at is null and pd.hard_expires_at > ${now.toISOString()}::timestamptz)`
+      : sql<number | null>`null`;
     // one round trip: the identity and whether the token's device family still has a live refresh row
     // (portal_sessions_family_idx; the same rule as RefreshStore.familyHasLiveSession, bound to this identity)
     const [identity] = await db.select({
@@ -79,10 +93,16 @@ export class PortalAuthGuard implements CanActivate {
       // (spelled out: drizzle leaves the columns of a one-table select unqualified, which a subquery would misread)
       familyLive: sql<boolean>`exists (select 1 from portal_sessions ps where ps.family_id = ${claims.familyId}
         and ps.identity_id = ${claims.identityId} and ps.revoked_at is null and ps.expires_at > ${now.toISOString()}::timestamptz)`,
+      deviceId,
     }).from(portalIdentities).where(eq(portalIdentities.id, claims.identityId)).limit(1);
     if (!identity) throw new UnauthorizedException({ code: 'token_invalid' });
     if (identity.status !== 'active') throw portalError('portal_revoked');
     if (identity.tokenVersion !== claims.tokenVersion || !identity.familyLive) throw new UnauthorizedException({ code: 'token_revoked' });
+    if (dev) {
+      if (!identity.deviceId || !(await appsMobileListed(c.tenant.id))) throw new UnauthorizedException({ code: 'token_revoked' });
+      c.device = { kind: 'portal', id: Number(identity.deviceId), publicId: dev, mode: null, familyId: claims.familyId };
+      c.app ??= appRequestOf(req) ?? undefined;
+    }
     // Phase 9 (L-A2): both scopes — the follow scope (studentIds: every existing route, exactly the rule before Phase 9)
     // and, while «التعلّم» is open for the center, the study scope (learnerIds); a code identity follows nobody
     const { follow: studentIds, study: learnerIds } = await identityReach(db, this.accessResolver(), identity, state.settings, c.tenant.id);

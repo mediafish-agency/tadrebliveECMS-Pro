@@ -29,6 +29,11 @@ export interface RefreshSession {
 export interface SessionMeta {
   ip?: string | null;
   userAgent?: string | null;
+  /**
+   * Phase 8 (P8-A2): the portal session's label of an «ECMS Pro» app sign-in («تطبيق ECMS Pro على Android»); `null` keeps
+   * the family's label (the app's refresh); absent = derived from the user agent (the web). Other stores ignore it.
+   */
+  deviceLabel?: string | null;
 }
 
 export interface RefreshStore {
