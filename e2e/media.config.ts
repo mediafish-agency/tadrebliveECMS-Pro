@@ -12,7 +12,9 @@ import { defineConfig, devices } from '@playwright/test';
 import { DOOR } from './helpers/door.js';
 
 const local = { locale: 'ar-EG', timezoneId: 'Africa/Cairo' };
-const chrome = { ...devices['Desktop Chrome'], ...local, channel: 'chrome' as const, baseURL: DOOR.url };
+/** The test videos carry a 440 Hz tone (the suites test their audio track): the browsers play them muted (WebKit has no switch). */
+const muteChromium = { args: ['--mute-audio'] };
+const chrome = { ...devices['Desktop Chrome'], ...local, channel: 'chrome' as const, baseURL: DOOR.url, launchOptions: muteChromium };
 const metadata = { platformUrl: DOOR.url, ownerEmail: DOOR.ownerEmail, ownerPassword: DOOR.ownerPassword, door: true };
 
 export default defineConfig({

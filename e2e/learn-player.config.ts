@@ -12,6 +12,9 @@ import { ENV } from './helpers/env.js';
 const local = { locale: 'ar-EG', timezoneId: 'Africa/Cairo' };
 /** WebKit's network process fails on a VS Code snap terminal's GIO / GTK variables (docs/QA.md §6): launched without them. */
 const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(GIO_|GTK_|GDK_|LOCPATH$|GSETTINGS_)/.test(k))) as Record<string, string>;
+/** The test videos carry a 440 Hz tone (the suites test their audio track): the browsers play them muted (WebKit has no switch). */
+const muteChromium = { args: ['--mute-audio'] };
+const muteFirefox = { firefoxUserPrefs: { 'media.volume_scale': '0.0' } };
 const metadata = { platformUrl: ENV.platformUrl, ownerEmail: ENV.platformEmail, ownerPassword: ENV.platformPassword, door: false };
 
 export default defineConfig({
@@ -26,8 +29,8 @@ export default defineConfig({
   reporter: 'list',
   use: { ...local, baseURL: ENV.platformUrl, testIdAttribute: 'data-testid', actionTimeout: 15_000, navigationTimeout: 30_000, trace: 'retain-on-failure', screenshot: 'only-on-failure' },
   projects: [
-    { name: 'player-chromium', metadata, use: { ...devices['Desktop Chrome'], ...local, viewport: { width: 390, height: 844 }, hasTouch: true } },
+    { name: 'player-chromium', metadata, use: { ...devices['Desktop Chrome'], ...local, viewport: { width: 390, height: 844 }, hasTouch: true, launchOptions: muteChromium } },
     { name: 'player-webkit', metadata, use: { ...devices['iPhone 13'], ...local, launchOptions: { env: clean } } },
-    { name: 'player-firefox', metadata, use: { ...devices['Desktop Firefox'], ...local, viewport: { width: 390, height: 844 } } },
+    { name: 'player-firefox', metadata, use: { ...devices['Desktop Firefox'], ...local, viewport: { width: 390, height: 844 }, launchOptions: muteFirefox } },
   ],
 });

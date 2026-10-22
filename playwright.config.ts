@@ -32,7 +32,9 @@ const DOOR_ONLY = /\/(marketing|signup|find-center|admin-cms|links-regression|si
  */
 const BOTH = /\/(admin-console|route-move|website|portal|portal-admin|whatsapp-settings|chat|platform-totp|admin-learning)\.spec\.ts$/;
 
-const browser = { ...devices['Desktop Chrome'], locale: 'ar-EG', timezoneId: 'Africa/Cairo' };
+/** The test videos carry a 440 Hz tone (the suites test their audio track): the browsers play them muted (WebKit has no switch). */
+const muteChromium = { args: ['--mute-audio'] };
+const browser = { ...devices['Desktop Chrome'], locale: 'ar-EG', timezoneId: 'Africa/Cairo', launchOptions: muteChromium };
 
 export default defineConfig({
   testDir: './e2e',

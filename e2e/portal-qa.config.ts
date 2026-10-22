@@ -13,6 +13,8 @@ import { DOOR } from './helpers/door.js';
 const local = { locale: 'ar-EG', timezoneId: 'Africa/Cairo' };
 /** WebKit's network process fails on a VS Code snap terminal's GIO / GTK variables (docs/QA.md §6): launched without them. */
 const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(GIO_|GTK_|GDK_|LOCPATH$|GSETTINGS_)/.test(k))) as Record<string, string>;
+/** The test videos carry a 440 Hz tone (the suites test their audio track): the browsers play them muted (WebKit has no switch). */
+const muteChromium = { args: ['--mute-audio'] };
 const metadata = { platformUrl: DOOR.url, ownerEmail: DOOR.ownerEmail, ownerPassword: DOOR.ownerPassword, door: true };
 
 export default defineConfig({
@@ -26,10 +28,10 @@ export default defineConfig({
   reporter: 'list',
   use: { ...local, testIdAttribute: 'data-testid', actionTimeout: 15_000, navigationTimeout: 30_000, trace: 'retain-on-failure', screenshot: 'only-on-failure' },
   projects: [
-    { name: 'door-setup', testMatch: /\/door\.setup\.ts$/, use: { ...devices['Desktop Chrome'], ...local, baseURL: DOOR.url } },
+    { name: 'door-setup', testMatch: /\/door\.setup\.ts$/, use: { ...devices['Desktop Chrome'], ...local, baseURL: DOOR.url, launchOptions: muteChromium } },
     {
       name: 'portal-qa', testMatch: /\/portal-qa\.spec\.ts$/, grepInvert: /@iphone/, dependencies: ['door-setup'], metadata,
-      use: { ...devices['Desktop Chrome'], ...local, baseURL: DOOR.url },
+      use: { ...devices['Desktop Chrome'], ...local, baseURL: DOOR.url, launchOptions: muteChromium },
     },
     {
       name: 'portal-qa-iphone', testMatch: /\/portal-qa\.spec\.ts$/, grep: /@iphone/, dependencies: ['door-setup'], metadata,
