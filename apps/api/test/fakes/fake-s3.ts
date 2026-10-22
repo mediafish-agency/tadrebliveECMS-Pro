@@ -617,8 +617,9 @@ const listen = (server: Server, port: number): Promise<number> => new Promise((r
 /** Start the S3 port and the CDN port on 127.0.0.1 (0 = any free port). */
 export async function startFakeS3(port = 0, cdnPort = 0, fake: FakeS3 = new FakeS3()): Promise<FakeS3Servers> {
   const wrap = (h: (fake: FakeS3, req: IncomingMessage, res: ServerResponse) => Promise<void>) => createServer((req, res) => {
-    // Phase 9b (video-core, additive): the learning bucket's CORS rule (scripts/ops/learning-bucket.mjs: AllowedOrigin *,
-    // GET / HEAD / PUT, AllowedHeader *, ExposeHeader ETag, MaxAge 3000) — a browser's uploads and hls.js's CDN fetches
+    // Phase 9b (video-core, additive): the learning bucket's CORS rules (scripts/ops/learning-bucket.mjs: AllowedOrigin *
+    // — the playback rule GET / HEAD, then the upload rule GET / HEAD / PUT; AllowedHeader *, ExposeHeader ETag) — a
+    // browser's uploads and hls.js's CDN fetches (the preflight's max-age is the upload rule's here)
     if (req.headers['origin']) {
       res.setHeader('access-control-allow-origin', '*');
       res.setHeader('access-control-expose-headers', 'ETag');

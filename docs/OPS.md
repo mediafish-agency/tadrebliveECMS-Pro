@@ -1779,13 +1779,20 @@ again at any time):
 1. refuses a bucket that is not there or that the key cannot reach, and **a bucket holding anything outside the learning
    layout** (`src/`, `doc/`, `lrn/`, `up/`, `ops-probe/`) — the media's or the backups', whatever its name; nothing changed;
 2. the bucket's ACL private (no anonymous listing);
-3. CORS: `AllowedOrigin *` for GET, HEAD and PUT, `AllowedHeader *`, `ExposeHeader ETag`, `MaxAgeSeconds 3000` — safe
-   because every write needs a presigned signature, every public object is an encrypted, unguessable segment, and no
-   cookie rides along; a constant `*` keeps the CDN's cached CORS answers right;
+3. CORS, two rules, the same two every run: **first the playback rule** — `AllowedOrigin *` for GET and HEAD,
+   `AllowedHeader *`, `ExposeHeader` ETag / Content-Length / Content-Range, `MaxAgeSeconds 86400` (Phase 9b: hls.js
+   fetches the playlists' segments, the keys aside, from the learning CDN by XHR — without it no browser plays a protected
+   video) —, then the upload rule of before (`AllowedOrigin *` for GET, HEAD and PUT, `AllowedHeader *`, `ExposeHeader
+   ETag`, `MaxAgeSeconds 3000`: the browser's presigned PUTs). No credentials (S3 sends no `Allow-Credentials` with `*`).
+   Safe because every write needs a presigned signature and every public object is an AES-128-encrypted, unguessable
+   segment any non-browser client could read anyway; a constant `*` keeps the CDN's cached CORS answers the same for
+   every origin;
 4. lifecycle: incomplete multipart uploads aborted after 2 days; the staging prefix `up/` expired after 1 day (O1);
-5. the probes (all must pass, else ✗ lines and exit 1): a public object through the CDN (fails while the CDN is off), a
-   private one refused by the CDN and anonymously, anonymous listing refused, a browser's CORS preflight for a PUT
-   answered, the settings read back, and **a presigned PUT bound to its signed Content-Length** (a longer and a shorter
+5. the probes (all must pass, else ✗ lines and exit 1): a public object through the CDN (fails while the CDN is off),
+   **a GET and a HEAD with an `Origin` through the CDN and on the bucket answered `Access-Control-Allow-Origin: *`**
+   (Phase 9b; asked first, before any read without an Origin), a private one refused by the CDN and anonymously,
+   anonymous listing refused, a browser's CORS preflight for a PUT answered, the settings read back (both CORS rules,
+   the playback one first), and **a presigned PUT bound to its signed Content-Length** (a longer and a shorter
    body refused with 403, the exact one taken — every upload URL the API signs relies on it: docs/CONTRACTS.md «Phase 9
    — fixes», O1); the probe objects deleted. A bucket set up before p9-fix needs the script run once more (the `up/`
    rule and the size probe) before the API gets its keys;
@@ -1794,6 +1801,28 @@ again at any time):
    /etc/ecms/api.env` on the VPS, never into a chat or a file of the repository) and for `caddy.env`.
 
 `node scripts/ops/learning-bucket.mjs --check` reads the settings back and probes the listing without writing anything.
+
+**CORS for the players (Phase 9b — a production blocker of the P2 deploy; do it before the first protected video).**
+A bucket set up before Phase 9b (or never through this script) has no playback rule: hls.js then cannot read a single
+segment from the CDN («تعذّر تشغيل الفيديو»), whatever the API says. On the VPS (the script needs `aws4fetch`: run it
+from `/srv/ecms/current/api`, where the release's `node_modules` are), the five answers on standard input exactly as for
+the first run (the key and the secret through SSH's stdin, never an argument, never a file):
+`node scripts/ops/learning-bucket.mjs --from-stdin --cors-only` — steps 1 and 3 only (the bucket's ACL, lifecycle and
+other probes untouched): both rules written (idempotent: run it again at any time), read back, and one public probe
+object read with an `Origin` through the CDN and on the bucket (`*`, no credentials), then deleted. Then the probe on a
+real rendition, **always with an Origin** (the CDN keeps the first answer it fetched for its TTL — a week —, so a first
+read without an `Origin` would keep an answer without the header; if that ever happens, purge that path in the
+DigitalOcean console → Spaces → the bucket → Settings → CDN → Purge Cache):
+
+```
+curl -sI -H 'Origin: https://demo.ecms.tadreb.live' https://tadreb-ecms-learn.nyc3.cdn.digitaloceanspaces.com/<a key under lrn/v/…>
+# → HTTP 200 … access-control-allow-origin: *   (and no access-control-allow-credentials)
+```
+
+A rendition's key: `select cdn_prefix from lrn_media where kind='video' and status='ready' limit 1` in a center's
+database gives `lrn/v/<32 hex>/a<n>`; a segment is `<that>/720p/init.mp4` or `<that>/720p/00001.m4s` (the renditions
+`1080p` / `720p` / `480p` / `360p`, `poster.jpg` beside them; the playlists themselves come from the API, not the CDN). Then a full
+`--check` once the rest of §15.2 is done. Rehearsed by `scripts/test/learning-bucket.spec.ts` (never against production).
 
 **Without the bucket** (development, or a pilot before it): the API keeps the learning files on its own disk, under the
 private media root (`PRIVATE_MEDIA_DIR`, never `FILES_DIR`: Caddy never serves them), and its "presigned" URLs are its
