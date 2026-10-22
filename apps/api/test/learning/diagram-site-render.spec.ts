@@ -139,7 +139,7 @@ describe('a course page with the new nodes (payload → model → view → page)
       diagram(5, 2, 'منحنى الدالة'),
       molecule(31, 'ثاني أكسيد الكربون'),
     );
-    payload.learn!.docMedia = { ...payload.learn!.docMedia, ...(MEDIA as object) } as typeof payload.learn.docMedia;
+    payload.learn!.docMedia = { ...payload.learn!.docMedia, ...(MEDIA as object) } as NonNullable<typeof payload.learn>['docMedia'];
     const page = await handlerFor(payload)('/learn/math-sec3-online');
     expect(page).toContain(`<style>`);
     expect(page).toContain(LRN_DOC_DEPTH_CSS);
