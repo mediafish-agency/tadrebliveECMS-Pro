@@ -14,12 +14,16 @@
  *   PDF lesson's file `ready`; a quiz lesson's quiz published; a YouTube lesson's id; a public course's slug and summary.
  *   A lesson is published on its own (the same checks for that lesson); the database's lrn_lessons_published_chk holds
  *   the presence part too. DELETE of a course ARCHIVES it (attempts and progress are never lost).
+ * - Phase 9b (player-embeds): lessons from other platforms (embeds.ts) — a paste (`embed`: a share link or an embed
+ *   code) on create / patch is parsed server-side and only its result stored; YouTube stays the `youtube` kind; the
+ *   publish checks add `embed_missing` and `embed_notice` (a lesson's publish blocked only by the latter answers 409
+ *   learn_embed_notice_required); a free preview may be a youtube, embed or text lesson (LRN_PREVIEW_LESSON_KINDS).
  */
 import { randomBytes } from 'node:crypto';
 import { Injectable, UnprocessableEntityException } from '@nestjs/common';
 import { and, eq, sql, type SQL } from 'drizzle-orm';
 import {
-  DEFAULT_LRN_COURSE_SETTINGS, LRN_COURSE_LIMITS, LRN_DEFAULT_VISIBILITY, type L, type LrnContentCheckResponse, type LrnCourseDto, type LrnCourseRow, type LrnCourseSettings,
+  DEFAULT_LRN_COURSE_SETTINGS, LRN_COURSE_LIMITS, LRN_DEFAULT_VISIBILITY, LRN_PREVIEW_LESSON_KINDS, type L, type LrnContentCheckResponse, type LrnEmbedCheckResponse, type LrnCourseDto, type LrnCourseRow, type LrnCourseSettings,
   type LrnDoc, type LrnLessonDto, type LrnLessonKind, type LrnLessonRow, type LrnMediaStatus, type LrnPublishCheck, type LrnRelease, type LrnUnitDto,
 } from '@ecms/shared';
 import { ctx, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
@@ -30,8 +34,9 @@ import { learnError } from '../learning-http.js';
 import { docMediaFor, liveImageIds } from '../media/doc-media.js';
 import { mediaUsage, toLrnMediaDto } from '../media/media.service.js';
 import { assertContent, checkContent, storedContentOk } from './content-check.js';
+import { checkEmbed, embedBlockedHosts, embedProviderOf, embedsNoticeAccepted, lessonEmbed, parseEmbedInput } from './embeds.js';
 import { assertRead, assertWrite, authorScope, ownedFilter, ownerForNew, type AuthorScope } from './scope.js';
-import type { ContentCheckBody, CourseCreateBody, CourseListQuery, CoursePatchBody, LessonCreateBody, LessonPatchBody, OutlineBody, UnitWriteBody } from './schemas.js';
+import type { ContentCheckBody, CourseCreateBody, EmbedInputBody, CourseListQuery, CoursePatchBody, LessonCreateBody, LessonPatchBody, OutlineBody, UnitWriteBody } from './schemas.js';
 
 /** Auto slugs until the author picks one (a public course needs a chosen slug to publish). */
 export const DRAFT_SLUG_RE = /^draft-[0-9a-f]{8}$/;
@@ -116,18 +121,22 @@ interface LessonBase {
   lessonNo: number | null;
   sort: number;
   mediaStatus: LrnMediaStatus | null;
+  /** Phase 9b: the stored frame's provider (embed lessons) and the YouTube id (the outline's platform chip) */
+  embedProvider: string | null;
+  youtubeId: string | null;
 }
 
 const lessonRowsSql = (where: SQL): SQL => sql`
   select l.id, l.unit_id as "unitId", l.course_id as "courseId", l.kind, l.title, l.status, l.duration_sec as "durationSec",
-    l.free_preview as "freePreview", l.lesson_no as "lessonNo", l.sort, m.status as "mediaStatus"
+    l.free_preview as "freePreview", l.lesson_no as "lessonNo", l.sort, m.status as "mediaStatus",
+    l.embed->>'provider' as "embedProvider", l.youtube_id as "youtubeId"
   from lrn_lessons l left join lrn_media m on m.id = l.media_id
   where ${where}
   order by l.sort, l.id`;
 
 const toLessonRow = (l: LessonBase): LrnLessonRow => ({
   id: l.id, unitId: l.unitId, kind: l.kind, title: l.title, status: l.status, durationSec: l.durationSec, freePreview: l.freePreview,
-  lessonNo: l.lessonNo, sort: l.sort, mediaStatus: l.mediaStatus,
+  lessonNo: l.lessonNo, sort: l.sort, mediaStatus: l.mediaStatus, embedProvider: embedProviderOf(l.kind, l.embedProvider, l.youtubeId),
 });
 
 type LessonFull = typeof lrnLessons.$inferSelect;
@@ -264,7 +273,7 @@ export class LearningCoursesService {
   }
 
   /** The publish checks of one lesson (§9.1). */
-  async lessonChecks(conn: TenantConn, l: Pick<LessonFull, 'id' | 'kind' | 'body' | 'mediaId' | 'quizId' | 'youtubeId'>): Promise<LrnPublishCheck[]> {
+  async lessonChecks(conn: TenantConn, l: Pick<LessonFull, 'id' | 'kind' | 'body' | 'mediaId' | 'quizId' | 'youtubeId' | 'embed'>): Promise<LrnPublishCheck[]> {
     const target = { kind: 'lesson' as const, id: l.id };
     const out: LrnPublishCheck[] = [];
     if (!(await storedContentOk(conn, l.body, 'lessonBody'))) out.push({ code: 'content_invalid', target });
@@ -277,6 +286,11 @@ export class LearningCoursesService {
       if (!q?.ok) out.push({ code: 'quiz_not_published', target });
     }
     if (l.kind === 'youtube' && !l.youtubeId) out.push({ code: 'content_invalid', target });
+    // Phase 9b: an embed lesson needs a canonical frame, and (another platform than YouTube) the processor addendum v2
+    if (l.kind === 'embed') {
+      if (!lessonEmbed(l, await embedBlockedHosts())) out.push({ code: 'embed_missing', target });
+      else if (!(await embedsNoticeAccepted(conn))) out.push({ code: 'embed_notice', target });
+    }
     return out;
   }
 
@@ -426,7 +440,7 @@ export class LearningCoursesService {
       select l.id, l.course_id as "courseId", l.unit_id as "unitId", l.kind, l.title, l.body, l.media_id as "mediaId", l.youtube_id as "youtubeId",
         l.quiz_id as "quizId", l.duration_sec as "durationSec", l.free_preview as "freePreview", l.protection, l.allow_download as "allowDownload",
         l.max_views as "maxViews", l.release, l.lesson_no as "lessonNo", l.status, l.sort, l.row_version as "rowVersion", l.updated_at as "updatedAt",
-        m.status as "mediaStatus", c.teacher_id as "teacherId"
+        l.embed, m.status as "mediaStatus", c.teacher_id as "teacherId"
       from lrn_lessons l join lrn_courses c on c.id = l.course_id left join lrn_media m on m.id = l.media_id
       where l.id = ${id}`);
     if (!l) throw learnError('learn_item_not_found');
@@ -440,9 +454,10 @@ export class LearningCoursesService {
         media = toLrnMediaDto(row, used, row.ownerTeacherId ? { id: row.ownerTeacherId, name: String(m['owner_name'] ?? '') } : null);
       }
     }
+    const embed = lessonEmbed(l, await embedBlockedHosts());
     return {
       id: l.id, unitId: l.unitId, kind: l.kind, title: l.title, status: l.status, durationSec: l.durationSec, freePreview: l.freePreview, lessonNo: l.lessonNo,
-      sort: l.sort, mediaStatus: l.mediaStatus, docMedia: await docMediaFor(conn, [l.body]), courseId: l.courseId, body: l.body, mediaId: l.mediaId, media,
+      sort: l.sort, mediaStatus: l.mediaStatus, embedProvider: embedProviderOf(l.kind, embed?.provider ?? null, l.youtubeId), embed, docMedia: await docMediaFor(conn, [l.body]), courseId: l.courseId, body: l.body, mediaId: l.mediaId, media,
       youtubeId: l.youtubeId, quizId: l.quizId, protection: l.protection, allowDownload: l.allowDownload, maxViews: l.maxViews, release: l.release,
       rowVersion: l.rowVersion, updatedAt: iso(l.updatedAt as unknown as Date)!,
     };
@@ -469,14 +484,25 @@ export class LearningCoursesService {
     const s = authorScope();
     const id = await runInTx(async (tx) => {
       const u = await this.lockUnit(tx, s, unitId);
-      if (b.mediaId) await this.assertLessonMedia(tx, s, b.kind, b.mediaId);
-      if (b.youtubeId && b.kind !== 'youtube') throw validation('youtubeId', 'kind');
+      // Phase 9b: a paste decides the kind between `youtube` and `embed` (a YouTube video is always kind youtube)
+      let kind = b.kind;
+      let youtubeId = b.youtubeId ?? null;
+      let embed: LessonFull['embed'] = null;
+      if (b.embed) {
+        if (kind !== 'youtube' && kind !== 'embed') throw validation('embed', 'kind');
+        const p = parseEmbedInput(b.embed, await embedBlockedHosts());
+        kind = p.kind;
+        youtubeId = p.youtubeId;
+        embed = p.embed;
+      }
+      if (b.mediaId) await this.assertLessonMedia(tx, s, kind, b.mediaId);
+      if (youtubeId && kind !== 'youtube') throw validation('youtubeId', 'kind');
       if (b.quizId && b.kind !== 'quiz') throw validation('quizId', 'kind');
       if (b.quizId) await this.assertLessonQuiz(tx, s, b.quizId);
       const n = await one<{ n: number; top: number }>(tx, sql`select count(*)::int as n, coalesce(max(sort), -1)::int as top from lrn_lessons where unit_id = ${unitId}`);
       if ((n?.n ?? 0) >= LRN_COURSE_LIMITS.lessonsPerUnitMax) throw validation('lessons', 'too_many');
       const [row] = await tx.insert(lrnLessons).values({
-        courseId: u.courseId, unitId, kind: b.kind, title: b.title, mediaId: b.mediaId ?? null, youtubeId: b.youtubeId ?? null, quizId: b.quizId ?? null,
+        courseId: u.courseId, unitId, kind, title: b.title, mediaId: b.mediaId ?? null, youtubeId, embed, quizId: b.quizId ?? null,
         sort: (n?.top ?? -1) + 1, createdBy: s.userId, updatedBy: s.userId,
       }).returning({ id: lrnLessons.id });
       return row!.id;
@@ -506,9 +532,21 @@ export class LearningCoursesService {
         if (b.mediaId !== null) await this.assertLessonMedia(tx, s, l.kind, b.mediaId);
         set.mediaId = b.mediaId;
       }
-      if (b.youtubeId !== undefined) {
+      if (b.embed !== undefined) {
+        // Phase 9b: a new paste of the SAME kind (a YouTube video for a youtube lesson, another platform for an embed one)
+        if (l.kind !== 'youtube' && l.kind !== 'embed') throw validation('embed', 'kind');
+        if (b.embed === null) set.embed = null;
+        else {
+          const p = parseEmbedInput(b.embed, await embedBlockedHosts());
+          if (p.kind !== l.kind) throw learnError('learn_embed_invalid', { reason: 'unsupported' });
+          set.embed = p.embed;
+          if (p.youtubeId) set.youtubeId = p.youtubeId;
+        }
+      } else if (b.youtubeId !== undefined) {
         if (b.youtubeId !== null && l.kind !== 'youtube') throw validation('youtubeId', 'kind');
         set.youtubeId = b.youtubeId;
+        // P1's id field: the stored frame (start, title) was of the previous video
+        if (b.youtubeId !== l.youtubeId) set.embed = null;
       }
       if (b.quizId !== undefined) {
         if (b.quizId !== null && l.kind !== 'quiz') throw validation('quizId', 'kind');
@@ -516,7 +554,7 @@ export class LearningCoursesService {
         set.quizId = b.quizId;
       }
       if (b.freePreview !== undefined) {
-        if (b.freePreview && l.kind !== 'youtube' && l.kind !== 'text') throw validation('freePreview', 'kind');
+        if (b.freePreview && !LRN_PREVIEW_LESSON_KINDS.includes(l.kind)) throw validation('freePreview', 'kind');
         set.freePreview = b.freePreview;
       }
       if (b.durationSec !== undefined) set.durationSec = b.durationSec;
@@ -549,6 +587,8 @@ export class LearningCoursesService {
     await runInTx(async (tx) => {
       const l = await this.lockLesson(tx, s, id);
       const checks = await this.lessonChecks(tx, l);
+      // Phase 9b: what blocks only for the owner's processor addendum v2 is its own answer (the owner accepts it in the settings)
+      if (checks.length && checks.every((c) => c.code === 'embed_notice')) throw learnError('learn_embed_notice_required');
       if (checks.length) throw learnError('learn_publish_blocked', { checks });
       await tx.update(lrnLessons).set({ status: 'published', rowVersion: l.rowVersion + 1, updatedAt: now, updatedBy: s.userId }).where(eq(lrnLessons.id, id));
     });
@@ -563,6 +603,12 @@ export class LearningCoursesService {
       await tx.update(lrnLessons).set({ status: 'draft', rowVersion: l.rowVersion + 1, updatedAt: now, updatedBy: s.userId }).where(eq(lrnLessons.id, id));
     });
     return this.getLesson(id);
+  }
+
+  /** POST LEARNING_PATHS.embedCheck (@ReadOnlySafe): the paste as the API would store it (nothing saved). */
+  async embedCheck(b: EmbedInputBody): Promise<LrnEmbedCheckResponse> {
+    authorScope();
+    return checkEmbed(b);
   }
 
   /** POST LEARNING_PATHS.contentCheck (@ReadOnlySafe): the same check every write runs, answered as issues. */

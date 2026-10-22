@@ -11,6 +11,8 @@
  * previous published lesson completed; free previews exempt) → 423 learn_lesson_locked {opensAt} / {after}. A done
  * lesson stays reachable. Visible-but-locked courses (visibility ≠ hidden) show their outline, every lesson locked but
  * the free previews; a hidden one without access is 404. Progress shown merges the reports still in the buffer.
+ * Phase 9b (player-embeds): a youtube / embed lesson's view carries `embed`, the frame the facade opens on the press
+ * (authoring/embeds.ts lessonEmbed(): canonical only; null for every other kind).
  */
 import {
   LEARNING_PRIVACY_NOTICE, type L, type Lang, type LearnCourseCard, type LearnCourseView, type LearnCoursesResponse,
@@ -26,6 +28,7 @@ import type { CourseAccess, LearningStore } from '../contracts.js';
 import { learnError } from '../learning-http.js';
 import { iso, nameIn } from '../settings/common.js';
 import { docMediaFor } from '../media/doc-media.js';
+import { embedBlockedHosts, lessonEmbed } from '../authoring/embeds.js';
 import { pdfLink } from '../media/media.service.js';
 import { courseGates, lessonDoneSql, pct, reachableQuizLesson, type CourseGates, type LessonRow } from './lesson-state.js';
 import { progressBuffer } from './progress-buffer.js';
@@ -166,13 +169,15 @@ export async function learnCourse(conn: TenantConn, dbName: string, studentId: n
 interface LessonFull {
   id: number; courseId: number; kind: LrnLessonKind; title: L; body: LrnDoc | null; youtubeId: string | null; quizId: number | null; durationSec: number | null;
   protection: LrnProtection; allowDownload: boolean; mediaId: number | null; status: string; courseStatus: string;
+  /** Phase 9b: the stored frame (youtube / embed lessons; read through lessonEmbed()) */
+  embed: unknown;
 }
 
 /** A published lesson of a published course, gated for the student (§3.4). */
 export async function gatedLesson(conn: TenantConn, dbName: string, studentId: number, lessonId: number, access: CourseAccess): Promise<{ lesson: LessonFull; order: LessonRow[] }> {
   const lesson = (await rows<LessonFull>(conn, sql`
     select l.id, l.course_id as "courseId", l.kind, l.title, l.body, l.youtube_id as "youtubeId", l.quiz_id as "quizId", l.duration_sec as "durationSec",
-      l.protection, l.allow_download as "allowDownload", l.media_id as "mediaId", l.status, c.status as "courseStatus"
+      l.protection, l.allow_download as "allowDownload", l.media_id as "mediaId", l.status, c.status as "courseStatus", l.embed
     from lrn_lessons l join lrn_courses c on c.id = l.course_id where l.id = ${lessonId}`))[0];
   if (!lesson || lesson.status !== 'published' || lesson.courseStatus !== 'published') throw learnError('learn_not_found');
   const course = (await rows<{ settings: { sequential?: boolean } | null; visibility: string }>(conn, sql`select settings, visibility from lrn_courses where id = ${lesson.courseId}`))[0]!;
@@ -205,6 +210,8 @@ export async function learnLesson(conn: TenantConn, dbName: string, studentId: n
     docMedia: await docMediaFor(conn, [lesson.body]),
     id: lesson.id, courseId: lesson.courseId, kind: lesson.kind, title: lesson.title, body: lesson.body,
     youtubeId: lesson.kind === 'youtube' ? lesson.youtubeId : null,
+    // Phase 9b: the frame of a youtube / embed lesson (canonical only: a row that fails the check frames nothing)
+    embed: lessonEmbed(lesson, await embedBlockedHosts()),
     pdf: lesson.kind === 'pdf' ? { download: lesson.allowDownload } : null,
     quizId: lesson.kind === 'quiz' ? lesson.quizId : null,
     video,

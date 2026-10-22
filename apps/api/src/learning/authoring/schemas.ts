@@ -4,7 +4,9 @@
  * issues carry JSON paths: learn_content_invalid / learn_latex_invalid).
  */
 import { z } from 'zod';
-import { LRN_COURSE_LIMITS, LRN_LESSON_KINDS, LRN_SLUG_RE, LRN_VISIBILITIES, LRN_YOUTUBE_ID_RE, LRN_COURSE_STATUSES, LRN_PROTECTIONS } from '@ecms/shared';
+import {
+  LRN_ALL_LESSON_KINDS, LRN_COURSE_LIMITS, LRN_EMBED_ASPECTS, LRN_EMBED_LIMITS, LRN_SLUG_RE, LRN_VISIBILITIES, LRN_YOUTUBE_ID_RE, LRN_COURSE_STATUSES, LRN_PROTECTIONS,
+} from '@ecms/shared';
 
 const id = z.number().int().positive().max(2 ** 31 - 1);
 const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'v.date');
@@ -73,11 +75,24 @@ export const UnitWriteSchema = z.strictObject({
   release: ReleaseSchema.optional(),
 });
 
+/**
+ * Phase 9b: a pasted share link or embed code (LrnEmbedInput) — parsed by embeds.ts (parseLrnEmbed), never stored as
+ * typed. The input's length is the parser's (`too_long` → 422 learn_embed_invalid), capped here only far above it.
+ */
+export const EmbedInputSchema = z.strictObject({
+  input: z.string().max(LRN_EMBED_LIMITS.inputMax * 4),
+  title: z.string().max(LRN_EMBED_LIMITS.titleMax * 4).nullable().optional(),
+  aspect: z.enum(LRN_EMBED_ASPECTS).nullable().optional(),
+});
+
 export const LessonCreateSchema = z.strictObject({
-  kind: z.enum(LRN_LESSON_KINDS),
+  /** Phase 9b: + `embed` (LRN_ALL_LESSON_KINDS) — a lesson from another platform */
+  kind: z.enum(LRN_ALL_LESSON_KINDS),
   title: lText(LRN_COURSE_LIMITS.titleMax, { required: true }),
   mediaId: id.nullable().optional(),
   youtubeId: z.string().regex(LRN_YOUTUBE_ID_RE).nullable().optional(),
+  /** Phase 9b (`youtube` / `embed`): the paste; wins over youtubeId; the kind follows the platform */
+  embed: EmbedInputSchema.nullable().optional(),
   quizId: id.nullable().optional(),
 });
 
@@ -87,6 +102,8 @@ export const LessonPatchSchema = z.strictObject({
   body: z.unknown().optional(),
   mediaId: id.nullable().optional(),
   youtubeId: z.string().regex(LRN_YOUTUBE_ID_RE).nullable().optional(),
+  /** Phase 9b (`youtube` / `embed`): a new paste (null clears the frame: an embed lesson then cannot stay published) */
+  embed: EmbedInputSchema.nullable().optional(),
   quizId: id.nullable().optional(),
   durationSec: z.number().int().min(0).max(24 * 3600).nullable().optional(),
   freePreview: z.boolean().optional(),
@@ -109,4 +126,5 @@ export type UnitWriteBody = z.infer<typeof UnitWriteSchema>;
 export type LessonCreateBody = z.infer<typeof LessonCreateSchema>;
 export type LessonPatchBody = z.infer<typeof LessonPatchSchema>;
 export type ContentCheckBody = z.infer<typeof ContentCheckSchema>;
+export type EmbedInputBody = z.infer<typeof EmbedInputSchema>;
 export type CourseListQuery = z.infer<typeof CourseListQuerySchema>;
