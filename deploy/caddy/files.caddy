@@ -40,6 +40,8 @@
 
 # Desktop installers + manifest.json (uploaded by scripts/publish-desktop.sh), on every host; the /download page reads
 # /downloads/manifest.json. Installers are attachments; the manifest stays a normal JSON response.
+# The desktop app's auto-update (0.2.0, docs/PHASE8-APPS-PLAN.md §5.2) reads /downloads/latest.json: revalidated on
+# every check (no-cache), and a 204 while none is published, which tauri-plugin-updater reads as «no update».
 (downloads) {
 	handle_path /downloads/* {
 		root * {args[0]}
@@ -52,6 +54,13 @@
 			not file
 		}
 		respond @nomanifest 204
+		@latest path /latest.json
+		header @latest Cache-Control "no-cache"
+		@nolatest {
+			path /latest.json
+			not file
+		}
+		respond @nolatest 204
 		file_server
 	}
 }
