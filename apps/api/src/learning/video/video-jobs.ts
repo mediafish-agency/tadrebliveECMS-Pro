@@ -16,7 +16,7 @@
  */
 import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
-import { learningVideoFor, type LearningPlatformSetting } from '@ecms/shared';
+import { cairoToday, learningVideoFor, type LearningPlatformSetting } from '@ecms/shared';
 import { resolveTenantLimit } from '../../core/limits/limits.js';
 import { platformDb } from '../../db/platform-db.js';
 import type { TenantConn, TenantRecord } from '../../db/types.js';
@@ -68,6 +68,24 @@ export async function videoDeleted(conn: TenantConn, tenant: Pick<TenantRecord, 
     void store.deletePrefix(`lrn/v/${hex}/`).then(() => exec(conn, sql`update lrn_media set cdn_prefix = null, manifest = null where id = ${mediaId} and status = 'deleted'`))
       .catch(() => undefined);
   }
+}
+
+/**
+ * The center's storage of the day (the daily center pass): learning_usage_daily.storage_bytes = Σ stored + reserved of its
+ * live files — the console's «استهلاك التعلّم» shows the month's last snapshot. Written only for a center with files (or
+ * with a row today already).
+ */
+export async function storageSnapshot(conn: TenantConn, tenantId: number, now = new Date()): Promise<number> {
+  const r = await first<{ b: number }>(conn, sql`select coalesce(sum(stored_bytes + reserved_bytes), 0)::float8 as b from lrn_media where deleted_at is null`);
+  const bytes = Math.round(Number(r?.b ?? 0));
+  const day = cairoToday(now);
+  if (bytes > 0) {
+    await exec(platformDb(), sql`insert into learning_usage_daily (tenant_id, day, storage_bytes) values (${tenantId}, ${day}::date, ${bytes})
+      on conflict (tenant_id, day) do update set storage_bytes = excluded.storage_bytes`);
+  } else {
+    await exec(platformDb(), sql`update learning_usage_daily set storage_bytes = 0 where tenant_id = ${tenantId} and day = ${day}::date`);
+  }
+  return bytes;
 }
 
 export const LRN_VIDEO_RETENTION = { batchSize: 50 } as const;
@@ -131,7 +149,7 @@ export class VideoJobs implements OnModuleInit, OnModuleDestroy {
 
   /** Expired leases → a retryable `timeout` (or failed at max_attempts). How many. */
   async leaseSweep(): Promise<number> {
-    const expired = await all<JobRow>(platformDb(), sql`select ${JOB_COLUMNS} from learning_jobs where status = 'leased' and lease_until < now() order by id limit 50`);
+    const expired = await all<JobRow>(platformDb(), sql`select ${JOB_COLUMNS} from learning_jobs j where j.status = 'leased' and j.lease_until < now() order by j.id limit 50`);
     for (const j of expired) {
       const tenant = await centerRecord(j.tenantId);
       if (!tenant) {
@@ -176,8 +194,8 @@ export class VideoJobs implements OnModuleInit, OnModuleDestroy {
 
   private async repairCenter(db: TenantConn, tenant: TenantRecord): Promise<{ enqueued: number; repaired: number; cancelled: number }> {
     const r = { enqueued: 0, repaired: 0, cancelled: 0 };
-    const jobs = await all<JobRow>(platformDb(), sql`select distinct on (media_id) ${JOB_COLUMNS} from learning_jobs
-      where tenant_id = ${tenant.id} and kind = 'transcode' order by media_id, id desc`);
+    const jobs = await all<JobRow>(platformDb(), sql`select distinct on (j.media_id) ${JOB_COLUMNS} from learning_jobs j
+      where j.tenant_id = ${tenant.id} and j.kind = 'transcode' order by j.media_id, j.id desc`);
     const byMedia = new Map(jobs.map((j) => [Number(j.mediaId), j]));
     const media = await all<{ id: number; status: string }>(db, sql`select id, status from lrn_media where kind = 'video'
       and (status in ('uploaded','queued','processing') or (status = 'deleted' and id = any(${pgArray(jobs.filter((j) => j.status === 'queued' || j.status === 'leased').map((j) => Number(j.mediaId)))}::int[])))`);

@@ -215,6 +215,10 @@ POST    /api/platform/domains/:id/verify                      -      console -  
 GET     /api/platform/health                                  -      console -    both  platform
 POST    /api/platform/integrations/odoo/ping                  -      console -    both  platform
 POST    /api/platform/integrations/odoo/test-otp              -      console -    both  platform
+GET     /api/platform/learning/jobs                           -      console -    both  platform
+POST    /api/platform/learning/jobs/:id/:action               -      console -    both  platform
+GET     /api/platform/learning/usage                          -      console -    both  platform
+GET     /api/platform/learning/usage.csv                      -      console -    both  platform
 POST    /api/platform/ops-alerts/:id/ack                      -      console -    both  platform
 GET     /api/platform/secrets                                 -      console -    both  platform
 PUT     /api/platform/secrets/:key                            -      console -    both  platform

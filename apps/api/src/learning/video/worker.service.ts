@@ -234,7 +234,7 @@ export class WorkerService {
 
   /** The job of a call, its lease checked (409 lease_lost); `done` jobs pass only for an idempotent complete. */
   private async leased(id: number, token: string, o: { allowDone?: boolean } = {}): Promise<{ job: JobRow; tenant: TenantRecord }> {
-    const job = await first<JobRow>(platformDb(), sql`select ${JOB_COLUMNS} from learning_jobs where id = ${id}`);
+    const job = await first<JobRow>(platformDb(), sql`select ${JOB_COLUMNS} from learning_jobs j where j.id = ${id}`);
     if (!job || job.leaseToken !== token || !(job.status === 'leased' || (o.allowDone && job.status === 'done'))) throw leaseLost();
     const tenant = await centerRecord(job.tenantId);
     if (!tenant) throw leaseLost();

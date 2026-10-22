@@ -23,22 +23,25 @@ import { PlaySessions } from './play-sessions.js';
 import { PlayService } from './play.service.js';
 import { PlayVerifier } from './play-verifier.js';
 import { securityDigest } from './security-events.js';
-import { VideoJobs } from './video-jobs.js';
+import { storageSnapshot, VideoJobs } from './video-jobs.js';
 import { VideoStaffController } from './video-staff.controller.js';
 import { WorkerController } from './worker.controller.js';
 import { WorkerService } from './worker.service.js';
-import type { TenantConn } from '../../db/types.js';
+import { LearningConsoleController } from '../../platform/learning/learning-console.controller.js';
+import { LearningConsoleService } from '../../platform/learning/learning-console.service.js';
+import type { TenantConn, TenantRecord } from '../../db/types.js';
 
-/** The daily digest of «تنبيهات الحماية» (the daily center pass; best effort). */
-const lrnSecurityDigest = async (db: unknown): Promise<void> => {
+/** The daily center pass (best effort): the digest of «تنبيهات الحماية» and the storage snapshot of the usage table. */
+const lrnVideoDaily = async (db: unknown, t: TenantRecord): Promise<void> => {
   await securityDigest(db as TenantConn).catch(() => undefined);
+  await storageSnapshot(db as TenantConn, t.id).catch(() => undefined);
 };
 
 @Module({
   imports: [AuthModule, LearningAuthoringModule, LearningSettingsModule],
-  controllers: [WorkerController, VideoStaffController, LearnPlayController],
+  controllers: [WorkerController, VideoStaffController, LearnPlayController, LearningConsoleController],
   providers: [
-    WorkerService, VideoJobs, PlaySessions, PlayService, PlayVerifier,
+    WorkerService, VideoJobs, PlaySessions, PlayService, PlayVerifier, LearningConsoleService,
     { provide: OpenedKeys, useValue: new OpenedKeys() },
     { provide: PORTAL_PLAY_VERIFIER, useExisting: PlayVerifier },
   ],
@@ -50,6 +53,6 @@ export class LearningVideoModule implements OnModuleInit {
   onModuleInit(): void {
     this.worker.keys = this.keys;
     this.play.keys = this.keys;
-    registerDailyCenterHook(lrnSecurityDigest);
+    registerDailyCenterHook(lrnVideoDaily);
   }
 }

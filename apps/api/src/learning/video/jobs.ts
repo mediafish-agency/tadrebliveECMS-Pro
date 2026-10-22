@@ -55,11 +55,8 @@ export interface JobRow {
   finishedAt: Date | null;
 }
 
-/** The columns of a job as JobRow (camelCase, numbers). */
-export const JOB_COLUMNS = sql.raw(`id::int as "id", tenant_id as "tenantId", media_id as "mediaId", kind, status, priority, attempt, max_attempts as "maxAttempts",
-  not_before as "notBefore", lease_token as "leaseToken", lease_until as "leaseUntil", worker_id as "workerId", stage, progress::float8 as progress,
-  src_bytes::float8 as "srcBytes", duration_ms as "durationMs", ladder, last_error as "lastError", rendition, paused, pause_reason as "pauseReason",
-  heartbeat_at as "heartbeatAt", active_sec as "activeSec", created_at as "createdAt", updated_at as "updatedAt", started_at as "startedAt", finished_at as "finishedAt"`);
+/** The columns of a job as JobRow (camelCase, numbers) — the table aliased `j`. */
+export const JOB_COLUMNS = sql.raw(`j.id::int as "id", j.tenant_id as "tenantId", j.media_id as "mediaId", j.kind, j.status, j.priority, j.attempt, j.max_attempts as "maxAttempts", j.not_before as "notBefore", j.lease_token as "leaseToken", j.lease_until as "leaseUntil", j.worker_id as "workerId", j.stage, j.progress::float8 as progress, j.src_bytes::float8 as "srcBytes", j.duration_ms as "durationMs", j.ladder, j.last_error as "lastError", j.rendition, j.paused, j.pause_reason as "pauseReason", j.heartbeat_at as "heartbeatAt", j.active_sec as "activeSec", j.created_at as "createdAt", j.updated_at as "updatedAt", j.started_at as "startedAt", j.finished_at as "finishedAt"`);
 
 /** The first day of this Cairo month ('YYYY-MM-01'). */
 export const cairoMonthStart = (now = new Date()): string => `${cairoToday(now).slice(0, 7)}-01`;
