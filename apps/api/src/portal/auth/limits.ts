@@ -30,8 +30,13 @@
  * Phase 9 (L-A2): code + PIN sign-in counts `code_verify` rows keyed by codeHash() (below): a CODE locks after
  * LRN_PIN_RULES.failuresPerCodeHour failures in an hour (any address) for lockMinutes, an ADDRESS after
  * failuresPerIpHour failed code checks in an hour; both answer 429 learn_code_locked.
+ * Phase 8 (P8-A2, docs/PHASE8-APPS-PLAN.md §2.11): an «ECMS Pro» app request carries its device (`device_hash`, the
+ * sha256 of X-ECMS-Device) on every row, and its locks count per DEVICE instead of per address — the (number, device)
+ * lock (MOBILE_LIMITS.portalLock: 10 failures an hour), a device's own lock (30 an hour) and an address's ceiling of 120
+ * an hour (the web's 60): a device id is the client's choice, so the address keeps a ceiling above every device (rotating
+ * ids buys at most the address's 120). The web's rows and windows are exactly as before.
  */
-import { LRN_PIN_RULES, PORTAL_LIMITS } from '@ecms/shared';
+import { LRN_PIN_RULES, MOBILE_LIMITS, PORTAL_LIMITS } from '@ecms/shared';
 import { sql, type SQL } from 'drizzle-orm';
 import { limitIpHash, phoneHash } from '../../commerce/common/keys.js';
 import { portalAuthAttempts } from '../../db/tenant.schema.js';
@@ -60,9 +65,13 @@ export function ipHashesSince(ip: string | null | undefined, now: Date, ms: numb
 export const ipHashesOfLastHour = (ip: string | null | undefined, now: Date): string[] => ipHashesSince(ip, now, HOUR_MS);
 
 export async function recordAttempt(
-  conn: TenantConn, a: { kind: PortalAttemptKind; phoneHash: string | null; ip: string | null | undefined; success: boolean }, now: Date,
+  conn: TenantConn,
+  a: { kind: PortalAttemptKind; phoneHash: string | null; ip: string | null | undefined; success: boolean; /** Phase 8: an app request's device */ deviceHash?: string | null },
+  now: Date,
 ): Promise<void> {
-  await conn.insert(portalAuthAttempts).values({ kind: a.kind, phoneHash: a.phoneHash, ipHash: limitIpHash(a.ip, now), success: a.success, at: now });
+  await conn.insert(portalAuthAttempts).values({
+    kind: a.kind, phoneHash: a.phoneHash, ipHash: limitIpHash(a.ip, now), success: a.success, at: now, ...(a.deviceHash ? { deviceHash: a.deviceHash } : {}),
+  });
 }
 
 /**
@@ -70,11 +79,12 @@ export async function recordAttempt(
  * that address, closed a window of `failuresPerHourLock` failures within an hour (failures after the phone's last success
  * from that address only): until F + lockMinutes. Without an address: the rows without one.
  */
-export async function phoneLockedUntil(conn: TenantConn, phoneHash: string, ip: string | null | undefined, now: Date): Promise<Date | null> {
+export async function phoneLockedUntil(conn: TenantConn, phoneHash: string, ip: string | null | undefined, now: Date, deviceHash?: string | null): Promise<Date | null> {
   const lockMs = PORTAL_LIMITS.lockMinutes * 60_000;
   const since = new Date(now.getTime() - lockMs - HOUR_MS);
   const hashes = ipHashesSince(ip, now, lockMs + HOUR_MS);
-  const fromIp = hashes.length ? sql`ip_hash = any(${pgArray(hashes)}::text[])` : sql`ip_hash is null`;
+  // Phase 8: an app request's lock is per (number, DEVICE) — MOBILE_LIMITS.portalLock (the same 10 an hour, 60 minutes)
+  const fromIp = deviceHash ? sql`device_hash = ${deviceHash}` : hashes.length ? sql`ip_hash = any(${pgArray(hashes)}::text[])` : sql`ip_hash is null`;
   const r = await conn.execute(sql`
     with last_ok as (
       select max(at) as at from portal_auth_attempts
@@ -101,10 +111,18 @@ async function ipCount(conn: TenantConn, hashes: string[], now: Date, filter: SQ
   return Number((r.rows[0] as { n: number }).n);
 }
 
-/** The IP failed too many code checks this hour. */
-export async function ipVerifyLocked(conn: TenantConn, ip: string | null | undefined, now: Date): Promise<boolean> {
+/** The IP failed too many code checks this hour (Phase 8: an app request's ceiling is MOBILE_LIMITS.portalLock.ipFailuresPerHour). */
+export async function ipVerifyLocked(conn: TenantConn, ip: string | null | undefined, now: Date, app = false): Promise<boolean> {
   const n = await ipCount(conn, ipHashesOfLastHour(ip, now), now, sql`not success and kind in ('otp_verify', 'link')`);
-  return n >= PORTAL_IP_FAILURES_PER_HOUR;
+  return n >= (app ? MOBILE_LIMITS.portalLock.ipFailuresPerHour : PORTAL_IP_FAILURES_PER_HOUR);
+}
+
+/** Phase 8: the app's device failed MOBILE_LIMITS.portalLock.deviceFailuresPerHour code checks / links this hour (any number). */
+export async function deviceVerifyLocked(conn: TenantConn, deviceHash: string, now: Date): Promise<boolean> {
+  const r = await conn.execute(sql`
+    select count(*)::int as n from portal_auth_attempts
+    where device_hash = ${deviceHash} and at > ${new Date(now.getTime() - HOUR_MS)}::timestamptz and not success and kind in ('otp_verify', 'link')`);
+  return Number((r.rows[0] as { n: number }).n) >= MOBILE_LIMITS.portalLock.deviceFailuresPerHour;
 }
 
 /** The IP redeemed (or tried) PORTAL_LIMITS.linkAttemptsPerIpPerHour links this hour. */

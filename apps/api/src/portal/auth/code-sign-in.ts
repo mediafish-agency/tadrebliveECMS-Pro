@@ -15,10 +15,13 @@
  *     row mirrors the code's lock (`locked_until`, «مقفل» on the student tab) and its failures;
  *   - the right PIN of a student outside the study scope (archived, a status learning does not allow) → 401
  *     portal_no_access, like a phone that sees nobody.
+ * Phase 8 (P8-A2; Phase 9 D24): signInOnDevice() — POST MOBILE_PATHS.portal.code from the «ECMS Pro» app: the SAME checks
+ * and locks (check()), then the code identity's app device and family (portal/auth/mobile/portal-app-session.ts) and an
+ * `m:p:` token; the attempts carry the app's device.
  * Nothing here logs a code, a PIN or a token.
  */
 import { randomInt } from 'node:crypto';
-import { LRN_PIN_RULES, PORTAL_LIMITS, type Lang } from '@ecms/shared';
+import { LRN_PIN_RULES, PORTAL_LIMITS, type DeviceInfo, type Lang, type MobilePortalAuthResponse } from '@ecms/shared';
 import type { ModuleRef } from '@nestjs/core';
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
@@ -37,6 +40,7 @@ import { codeIdentityAtSignIn, portalMe } from './identities.js';
 import { codeHash, codeLockedUntil, ipCodeLocked, normalizeStudentCode, recordAttempt } from './limits.js';
 import type { PortalAuthResult } from './portal-auth.service.js';
 import { PortalSessionStore, enforceSessionCap, lockIdentitySessions } from './sessions.js';
+import { mobilePortalResponse, portalAppMeta, portalDeviceFacts, startPortalDevice } from './mobile/portal-app-session.js';
 
 /** POST LEARN_SIGN_IN_PATHS.code — PortalCodeSignInRequest (the PIN's format is not checked here: a wrong one is a wrong PIN). */
 export const PortalCodeSignInSchema = z.object({
@@ -80,13 +84,18 @@ export class PortalCodeSignIn {
 
   constructor(private readonly tokens: PortalTokens, private readonly moduleRef: ModuleRef) {}
 
-  async signIn(b: { code: string; pin: string; lang?: Lang | undefined }, meta: SessionMeta, priorRefresh: string | null): Promise<PortalAuthResult> {
+  /**
+   * The code + PIN check (the web's and the app's): learning open with code sign-in, the address's lock, then — under the
+   * code's transaction lock — the code's lock, the PIN (the same scrypt work whatever), a failure recorded (with the app's
+   * device). The PIN row of a right PIN, else the error.
+   */
+  private async check(b: { code: string; pin: string }, ip: string | null | undefined, now: Date): Promise<PinRow> {
     const tenant = currentTenant();
     const conn = tdb();
-    const now = new Date();
+    const deviceHash = ctx().app?.deviceHash ?? null;
     const learning = await studySettingsFor(conn, tenant.id);
     if (!learning || !CODE_SIGN_IN.includes(learning.studentSignIn)) throw learnError('learn_code_off');
-    if (await ipCodeLocked(conn, meta.ip, now)) throw learnError('learn_code_locked');
+    if (await ipCodeLocked(conn, ip, now)) throw learnError('learn_code_locked');
     const hash = codeHash(b.code);
     // ONE check at a time per code (p9-int, the security review): the lock check, the PIN check and the failure's record
     // under the code's transaction lock — parallel guesses of one code otherwise all passed the check before any failure
@@ -100,7 +109,7 @@ export class PortalCodeSignIn {
       // the same scrypt work whether the code has a PIN or not
       const matches = await verifyPassword(b.pin, usable ? pin.pinHash! : await standInHash());
       if (!usable || !matches) {
-        await recordAttempt(tx, { kind: 'code_verify', phoneHash: hash, ip: meta.ip, success: false }, now);
+        await recordAttempt(tx, { kind: 'code_verify', phoneHash: hash, ip, success: false, deviceHash }, now);
         if (pin?.pinHash) await markPinFailure(tx, pin.studentId, hash, since, now);
         return { invalid: true };
       }
@@ -108,7 +117,15 @@ export class PortalCodeSignIn {
     });
     if ('locked' in checked) throw learnError('learn_code_locked');
     if ('invalid' in checked) throw learnError('learn_code_invalid');
-    const { pin } = checked;
+    return checked.pin;
+  }
+
+  async signIn(b: { code: string; pin: string; lang?: Lang | undefined }, meta: SessionMeta, priorRefresh: string | null): Promise<PortalAuthResult> {
+    const tenant = currentTenant();
+    const conn = tdb();
+    const now = new Date();
+    const hash = codeHash(b.code);
+    const pin = await this.check(b, meta.ip, now);
     const lang = b.lang ?? ctx().lang;
     const result = await runInTx(async (tx) => {
       const settings = await loadPortalSettings(tx);
@@ -130,6 +147,30 @@ export class PortalCodeSignIn {
     // a success resets the code's failure count (the lock window starts after it)
     await recordAttempt(conn, { kind: 'code_verify', phoneHash: hash, ip: meta.ip, success: true }, now);
     return result;
+  }
+
+  /** Phase 8 (P8-A2): the same sign-in on a device of the «ECMS Pro» app (MOBILE_PATHS.portal.code). */
+  async signInOnDevice(b: { code: string; pin: string; lang?: Lang | undefined; device: DeviceInfo }, ip: string | null): Promise<MobilePortalAuthResponse> {
+    const tenant = currentTenant();
+    const conn = tdb();
+    const now = new Date();
+    const hash = codeHash(b.code);
+    const pin = await this.check(b, ip, now);
+    const lang = b.lang ?? ctx().lang;
+    const response = await runInTx(async (tx) => {
+      const settings = await loadPortalSettings(tx);
+      if (!settings) throw portalError('portal_disabled');
+      const identity = await codeIdentityAtSignIn(tx, pin.studentId, lang, now);
+      if (!identity) throw portalError('portal_revoked');
+      const reach = await identityReach(tx, this.resolver(), identity, settings, tenant.id);
+      if (!reach.study.length) throw portalError('portal_no_access');
+      await lockIdentitySessions(tx, identity.id);
+      const started = await startPortalDevice(tx, identity, portalDeviceFacts(b.device), portalAppMeta(ip, b.device.platform, lang), now);
+      await tx.execute(sql`update lrn_student_pins set last_used_at = ${now.toISOString()}::timestamptz, failed_count = 0, locked_until = null where student_id = ${pin.studentId}`);
+      return mobilePortalResponse(this.tokens, tenant.id, identity, reach.follow.length, started);
+    });
+    await recordAttempt(conn, { kind: 'code_verify', phoneHash: hash, ip, success: true, deviceHash: ctx().app?.deviceHash ?? null }, now);
+    return response;
   }
 
   private resolver(): PortalAccessResolver | null {

@@ -20,8 +20,12 @@
  *    only during its first CHALLENGE_RESEND_WINDOW_SEC (sends are counted per challenge creation time);
  *  - `app_find_center` (Phase 8, the app's «نسيت عنوان المركز؟»): per number with signup and find-center (the phone
  *    group above), per address in its own group (OTP_LIMITS.perIpPerHourAppFind, 40 an hour: carrier NAT), and its own
- *    count against find-center's daily number (`budgets.find_center`); per device (perDevicePerHourAppFind) is P8-A2's
- *    (otp_challenges.device_hash);
+ *    count against find-center's daily number (`budgets.find_center`); per device (perDevicePerHourAppFind, 5 an hour:
+ *    otp_challenges.device_hash, P8-A2);
+ *  - the «ECMS Pro» app's portal codes (Phase 8, P8-A2: `deviceHash` given, docs/PHASE8-APPS-PLAN.md §2.11): the
+ *    per-(number, address) windows become per (number, DEVICE) (MOBILE_LIMITS.portalOtp: 3 / 15 min, 6 / day), the
+ *    number's 12 a day stays, the address's hour is 120 (the web 60), and the center's budget's share is 5 a day per
+ *    device AND 30 a day per address (the web 10 per address) — every per-device count beside a per-address ceiling;
  *  - `password_reset` («نسيت كلمة المرور؟» of a center owner, @ecms/shared owner-reset.ts) has rules of its own
  *    (ownerResetSendDecision): per number ON ONE CENTER 3 requests a rolling hour and 60 s between two, per address 10 an
  *    hour (every center), per center 20 an hour — all counted on every request, delivered or not, so a limit never tells
@@ -29,7 +33,7 @@
  *    5 tries per code, every request a NEW challenge (the number's earlier codes on that center stop working).
  */
 import { randomInt } from 'node:crypto';
-import { OTP_LIMITS, OWNER_RESET_LIMITS, type L, type Lang, type OtpPrefer, type OtpPurpose, type PlatformSettings } from '@ecms/shared';
+import { MOBILE_LIMITS, OTP_LIMITS, OWNER_RESET_LIMITS, type L, type Lang, type OtpPrefer, type OtpPurpose, type PlatformSettings } from '@ecms/shared';
 
 export const CHALLENGE_RESEND_WINDOW_SEC = 15 * 60;
 
@@ -52,6 +56,10 @@ export interface OtpSendCounts {
   purposeToday: number;
   /** the portal: today's sends of this center through the CENTRAL route (route <> 'center'); else = purposeToday */
   purposeTodayCentral?: number;
+  /** Phase 8 (an app request): the portal — sends of this center from this DEVICE today (its share of the budget) */
+  deviceToday?: number;
+  /** Phase 8 (an app request): app_find_center — sends from this device in the last hour */
+  deviceHour?: number;
 }
 
 /** Who delivers a code: the central Odoo number, or the center's own WhatsApp Business number (portal only, Phase 5). */
@@ -105,14 +113,23 @@ const alertCrossed = (used: number, budget: number, pct: number): boolean => {
  * portal only — the address's share of the center's budget, answered exactly like the budget (one refusal, whoever asks).
  */
 export function otpSendDecision(
-  purpose: OtpPurpose, c: OtpSendCounts, otp: PlatformSettings['otp'], cap?: number | null, route: OtpRoute = 'central',
+  purpose: OtpPurpose, c: OtpSendCounts, otp: PlatformSettings['otp'], cap?: number | null, route: OtpRoute = 'central', app = false,
 ): OtpSendDecision {
-  if (c.phone15m >= OTP_LIMITS.perPhonePer15Min || c.phoneDay >= OTP_LIMITS.perPhonePerDay) return { ok: false, code: 'otp_rate_limited' };
+  // Phase 8: an app's portal code — (number, device) windows (counted so by countSends), the app's address ceilings
+  const portalApp = app && purpose === 'portal_login';
+  const per15 = portalApp ? MOBILE_LIMITS.portalOtp.perPhoneDevicePer15Min : OTP_LIMITS.perPhonePer15Min;
+  const perDay = portalApp ? MOBILE_LIMITS.portalOtp.perPhoneDevicePerDay : OTP_LIMITS.perPhonePerDay;
+  if (c.phone15m >= per15 || c.phoneDay >= perDay) return { ok: false, code: 'otp_rate_limited' };
   if (purpose === 'portal_login' && (c.phoneDayAll ?? c.phoneDay) >= OTP_LIMITS.perPhonePerDayPortal) return { ok: false, code: 'otp_rate_limited' };
-  if (c.ipHour >= perIpPerHour(purpose)) return { ok: false, code: 'otp_rate_limited' };
+  if (c.ipHour >= (portalApp ? MOBILE_LIMITS.portalOtp.perIpPerHour : perIpPerHour(purpose))) return { ok: false, code: 'otp_rate_limited' };
+  if (app && purpose === 'app_find_center' && (c.deviceHour ?? 0) >= OTP_LIMITS.perDevicePerHourAppFind) return { ok: false, code: 'otp_rate_limited' };
   const budgets = purpose === 'portal_login' ? portalBudgets(c, otp, cap, route) : [{ used: c.purposeToday, budget: budgetOf(purpose, otp, cap) }];
   if (budgets.some((b) => b.used >= b.budget)) return { ok: false, code: 'otp_budget_exhausted' };
-  if (purpose === 'portal_login' && (c.ipToday ?? 0) >= OTP_LIMITS.perIpPerDayPortal) return { ok: false, code: 'otp_budget_exhausted', ipShare: true };
+  if (portalApp) {
+    if ((c.deviceToday ?? 0) >= MOBILE_LIMITS.portalOtp.perDevicePerDayCenter || (c.ipToday ?? 0) >= MOBILE_LIMITS.portalOtp.perIpPerDayCenter) {
+      return { ok: false, code: 'otp_budget_exhausted', ipShare: true };
+    }
+  } else if (purpose === 'portal_login' && (c.ipToday ?? 0) >= OTP_LIMITS.perIpPerDayPortal) return { ok: false, code: 'otp_budget_exhausted', ipShare: true };
   // only the send that crosses the threshold of the tightest budget raises the alert (once per purpose and day)
   const tightest = budgets.reduce((a, b) => (b.budget < a.budget ? b : a));
   return { ok: true, budgetAlert: alertCrossed(tightest.used, tightest.budget, otp.alertAtPct) };

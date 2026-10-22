@@ -10,6 +10,9 @@
  *  - the live sessions of the phones of a student; ending one identity's sessions, or every portal session of the
  *    center: `token_version` + 1 (access tokens die at their next call) and every family revoked (refresh dies now).
  *    Ending a phone–student PAIR is A7's block «منع الوصول» (portal_blocks: the resolver drops the pair at once).
+ * Phase 8 (P8-A2): while the platform setting `apps.mobile` lists the center, a login link's URL is on the center's
+ * PRIMARY host (its own subdomain: the «ECMS Pro» app opens only those as App Links; CONTRACTS Deviation 7) — an
+ * unlisted center keeps the request's host as before; ending an identity's (or every) session also ends its app devices.
  * Every action is written to audit_log (never the token; the phone stays in the staff's own tables).
  * Never a teacher-limited user (canManagePortalAccess / canManagePortal), whatever the role grants.
  */
@@ -19,16 +22,19 @@ import {
   PORTAL_LIMITS, canManagePortal, canManagePortalAccess, portalLoginUrl, type Lang, type PortalAdminSessionDto, type PortalLoginLinkResponse,
 } from '@ecms/shared';
 import { eq, sql } from 'drizzle-orm';
+import { appsMobileListed } from '../../auth/apps-state.js';
 import { hashToken } from '../../auth/refresh-tokens.js';
+import { slugHost } from '../../cms/center/canonical.js';
 import { env, isProd } from '../../config/env.js';
 import { publicUrl } from '../../core/tenancy/host.js';
 import { ctx, currentTenant, currentUser, maybeCtx, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
-import { auditLog, portalIdentities, portalLoginLinks } from '../../db/tenant.schema.js';
+import { auditLog, portalDevices, portalIdentities, portalLoginLinks } from '../../db/tenant.schema.js';
 import type { TenantConn } from '../../db/types.js';
 import { loadCenter, rows } from '../../modules/billing/sql.js';
 import { sendPortalLink } from '../../whatsapp/send/wa-portal-link.js';
 import { portalError } from '../portal-http.js';
 import { PortalAuthService } from './portal-auth.service.js';
+import { revokePortalDevices } from './sessions.js';
 
 /** The WhatsApp message of a login link ({{center}}, {{url}}): Egyptian MSA, the 24 hours and the one use spelled out. */
 const LINK_MESSAGE = {
@@ -88,7 +94,9 @@ export class PortalStaffService {
       await audit(tx, 'portal-login-link', row!.id, { studentId: [null, studentId], expiresAt: [null, expiresAt.toISOString()] }, 'create');
       return row!.id;
     });
-    const url = portalLoginUrl(publicUrl(ctx().host, isProd(), env().DEV_WEB_PORT), token);
+    // Phase 8: the primary host while the app exists for the center (an App Link), else the request's host as before
+    const host = (await appsMobileListed(currentTenant().id)) ? slugHost(currentTenant()) : ctx().host;
+    const url = portalLoginUrl(publicUrl(host, isProd(), env().DEV_WEB_PORT), token);
     const lang = await this.messageLang(conn, phoneE164);
     const center = await loadCenter(conn);
     const name = (lang === 'en' ? center.nameEn : null) || center.nameAr || ctx().tenant?.nameAr || '';
@@ -131,6 +139,7 @@ export class PortalStaffService {
         .where(eq(portalIdentities.id, identityId)).returning({ tokenVersion: portalIdentities.tokenVersion });
       if (!row) throw new NotFoundException({ code: 'not_found' });
       await tx.execute(sql`update portal_sessions set revoked_at = ${now}::timestamptz where identity_id = ${identityId} and revoked_at is null`);
+      await revokePortalDevices(tx, eq(portalDevices.identityId, identityId), now, 'identity');
       await audit(tx, 'portal-identity', identityId, { tokenVersion: [row.tokenVersion - 1, row.tokenVersion] });
     });
   }
@@ -141,6 +150,7 @@ export class PortalStaffService {
     await runInTx(async (tx) => {
       const r = await tx.execute(sql`update portal_identities set token_version = token_version + 1, updated_at = ${now}::timestamptz`);
       await tx.execute(sql`update portal_sessions set revoked_at = ${now}::timestamptz where revoked_at is null`);
+      await revokePortalDevices(tx, undefined, now, 'identity');
       await audit(tx, 'portal-identity', null, { allSessions: ['live', 'ended'], identities: [null, r.rowCount ?? 0] });
     });
   }

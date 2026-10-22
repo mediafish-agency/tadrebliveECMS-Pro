@@ -40,6 +40,13 @@
  * the session lock and then finds its row gone. The identity's DELETE takes FOR UPDATE at the end, after the readers of
  * the identity (data calls logging their access) have committed. A sign-in that commits after the erase creates a fresh
  * identity: the number was still linked, which is the rule above (with `block`, the resolver refuses it on its first call).
+ *
+ * Phase 8 (P8-A2): «حذف حسابي في البوابة» — the SELF-erase from the app (POST PORTAL_APP_PATHS.erase, the caller's own
+ * identity; Apple 5.1.1(v)) reuses this: `actor.userId` null (no staff), no block, no contacts removal (the center's
+ * records), `self` in the audit. The identity's app devices (portal_devices) and its notifications (portal_notifications)
+ * go with it (the FK cascade). A CODE identity (no phone, Phase 9) erases itself through eraseCodeIdentity(): its
+ * sessions, access log, devices and notifications and the identity row — the credential (the PIN) is the center's and
+ * stays; a later code sign-in is a new identity.
  */
 import { PORTAL_PHONE_RE, maskPortalPhone, type PortalEraseResult } from '@ecms/shared';
 import { sql } from 'drizzle-orm';
@@ -63,14 +70,14 @@ export interface PortalEraseInput {
   contacts?: boolean | undefined;
 }
 
-const audit = (conn: TenantConn, userId: number, model: string, recordId: number | null, action: 'create' | 'delete', changes: Changes) =>
+const audit = (conn: TenantConn, userId: number | null, model: string, recordId: number | null, action: 'create' | 'delete', changes: Changes) =>
   conn.insert(auditLog).values({ userId, model, recordId, action, changes, ip: maybeCtx()?.ip ?? null });
 
 const affected = (r: { rowCount?: number | null }): number => r.rowCount ?? 0;
 
 /** The erase (see the module comment). `tenantId` scopes the platform's otp_challenges; `resolver` answers `linkedStudents`. */
 export async function erasePortalPhone(
-  tenantId: number, input: PortalEraseInput, actor: { userId: number }, resolver: PortalAccessResolver,
+  tenantId: number, input: PortalEraseInput, actor: { userId: number | null; self?: boolean }, resolver: PortalAccessResolver,
 ): Promise<PortalEraseResult> {
   const phone = input.phone;
   if (!PORTAL_PHONE_RE.test(phone)) throw new Error('erasePortalPhone: the phone must be E.164 (PortalEraseSchema)');
@@ -142,11 +149,32 @@ export async function erasePortalPhone(
     await audit(tx, actor.userId, 'portal-erase', identity?.id ?? null, 'delete', {
       phone: [masked, null],
       reason: [null, input.reason],
-      options: [null, { block: withBlock, contacts: withContacts }],
+      options: [null, { block: withBlock, contacts: withContacts, ...(actor.self ? { self: true } : {}) }],
       deleted: [{ identities, devices, sessions, accessLog, loginLinks, attempts, codes, contacts }, null],
       blocks: [null, blocks],
       linkedStudents: [null, linkedStudents],
     });
     return result;
+  });
+}
+
+/**
+ * Phase 8 (P8-A2): a CODE identity's own erase (see the module comment) — in one transaction under its session lock:
+ * its access log, sessions (every family), the identity (its app devices and notifications by the cascade); one audit row
+ * `portal-erase` (`self`, the counts). Idempotent (an identity already gone: zeros).
+ */
+export async function eraseCodeIdentity(identityId: number): Promise<{ identities: number; devices: number; sessions: number; accessLog: number }> {
+  return runInTx(async (tx) => {
+    const identity = await one<{ id: number }>(tx, sql`select id from portal_identities where id = ${identityId} and kind = 'code' for no key update`);
+    if (!identity) return { identities: 0, devices: 0, sessions: 0, accessLog: 0 };
+    await lockIdentitySessions(tx, identity.id);
+    const accessLog = affected(await tx.execute(sql`delete from portal_access_log where identity_id = ${identity.id}`));
+    const s = await one<{ rows: number; families: number }>(tx, sql`
+      with d as (delete from portal_sessions where identity_id = ${identity.id} returning family_id)
+      select count(*)::int as rows, count(distinct family_id)::int as families from d`);
+    const identities = affected(await tx.execute(sql`delete from portal_identities where id = ${identity.id}`));
+    const counts = { identities, devices: s?.families ?? 0, sessions: s?.rows ?? 0, accessLog };
+    await audit(tx, null, 'portal-erase', identity.id, 'delete', { options: [null, { self: true, kind: 'code' }], deleted: [counts, null] });
+    return counts;
   });
 }
