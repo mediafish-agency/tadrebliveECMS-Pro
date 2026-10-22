@@ -41,7 +41,7 @@ const HIDE_CONTROLS_MS = 3000;
   template: `
     <div #box class="lrn-player" tabindex="-1" role="region" [attr.aria-label]="t(text.player)" [class.pseudo-fs]="s().pseudoFullscreen" [class.fs]="s().fullscreen"
          [class.quiet]="quiet()" [attr.data-testid]="TID.root" [attr.data-status]="s().status" [attr.data-stop]="s().stop" [attr.data-engine]="s().engine"
-         [attr.data-session]="s().sessionCode" (pointermove)="wake()" (pointerdown)="wake()" (keydown)="onKey($event)">
+         [attr.data-session]="s().sessionCode" [attr.data-nudges]="s().nudges" (pointermove)="wake()" (pointerdown)="wake()" (keydown)="onKey($event)">
       <video #video playsinline webkit-playsinline disablepictureinpicture disableremoteplayback x-webkit-airplay="deny" preload="none"
              [attr.poster]="posterUrl() || null" (click)="tapVideo()"></video>
       <div #wm class="lrn-wm" data-lrn-watermark aria-hidden="true" [attr.data-testid]="TID.watermark"></div>
@@ -120,8 +120,10 @@ const HIDE_CONTROLS_MS = 3000;
     .lrn-player { position: relative; inline-size: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: var(--ecms-radius-m, 12px); overflow: hidden;
       color: #fff; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; outline: none; }
     .lrn-player:focus-visible { box-shadow: 0 0 0 3px var(--ecms-focus, #6aa0ff); }
-    .lrn-player.fs { border-radius: 0; aspect-ratio: auto; inline-size: 100%; block-size: 100%; }
-    .lrn-player.pseudo-fs { position: fixed; inset: 0; z-index: 2000; aspect-ratio: auto; inline-size: 100vw; block-size: 100dvh; border-radius: 0; }
+    .lrn-player.fs { border-radius: 0; aspect-ratio: auto; inline-size: 100%; block-size: 100%; max-block-size: 100vh; }
+    /* an iPhone (no element fullscreen): the container covers the visual viewport — inset 0 alone, never 100vw / 100dvh,
+       which can be larger than what is shown (the controls would fall off its bottom) */
+    .lrn-player.pseudo-fs { position: fixed; inset: 0; z-index: 2000; aspect-ratio: auto; inline-size: auto; block-size: auto; border-radius: 0; }
     video { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: contain; background: #000; }
     /* the watermark: placed by the core (left / top / opacity / font size only); nothing else may move or hide it */
     .lrn-wm { position: absolute; left: 0; top: 0; z-index: 3; pointer-events: none; color: #fff; font-weight: 600; line-height: 1.3; white-space: nowrap;
@@ -182,7 +184,7 @@ export class LrnPlayer {
   protected core: LrnPlayerCore | null = null;
   protected readonly s = signal<LrnPlayerSnapshot>({
     status: 'idle', stop: null, failure: null, engine: null, playing: false, waiting: false, ended: false, time: 0, duration: 0, buffered: 0, speed: 1,
-    levels: [], level: -1, playingHeight: null, fullscreen: false, pseudoFullscreen: false, sessionCode: null, needsPress: false,
+    levels: [], level: -1, playingHeight: null, fullscreen: false, pseudoFullscreen: false, sessionCode: null, needsPress: false, nudges: 0,
   });
   protected readonly menu = signal<'speed' | 'quality' | null>(null);
   protected readonly scrub = signal<number | null>(null);

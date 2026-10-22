@@ -33,6 +33,10 @@ const RENDITIONS = [
 
 export interface FakeMedia {
   dir: string;
+  /** the clear ladder (<rendition>/{init.mp4, NNNNN.m4s, clear.m3u8}): video-core's fake worker uploads it through the real API */
+  clearDir: string;
+  /** the source (an MP4 the staff upload sends) */
+  source: string;
   prefix: string;
   keys: Buffer[];
   renditions: { name: string; bandwidth: number; avg: number; codecs: string; res: string; durations: number[] }[];
@@ -40,10 +44,11 @@ export interface FakeMedia {
 
 /** The encrypted media (made once, then cached by its recipe's hash). */
 export function fakeMedia(): FakeMedia {
-  const recipe = createHash('sha256').update(JSON.stringify({ SECONDS, RENDITIONS, v: 1 })).digest('hex').slice(0, 12);
+  const recipe = createHash('sha256').update(JSON.stringify({ SECONDS, RENDITIONS, v: 2 })).digest('hex').slice(0, 12);
   const dir = join(ROOT, '.tmp/e2e-lrn-video', recipe);
   const manifest = join(dir, 'manifest.json');
-  if (existsSync(manifest)) return { ...JSON.parse(readFileSync(manifest, 'utf8')), dir, keys: (JSON.parse(readFileSync(join(dir, 'keys.json'), 'utf8')) as string[]).map((h) => Buffer.from(h, 'hex')) };
+  const paths = { clearDir: join(dir, 'clear'), source: join(dir, 'src.mp4') };
+  if (existsSync(manifest)) return { ...JSON.parse(readFileSync(manifest, 'utf8')), dir, ...paths, keys: (JSON.parse(readFileSync(join(dir, 'keys.json'), 'utf8')) as string[]).map((h) => Buffer.from(h, 'hex')) };
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(join(dir, 'clear'), { recursive: true });
   const ff = (args: string[]) => {
@@ -85,12 +90,10 @@ export function fakeMedia(): FakeMedia {
       writeFileSync(join(out, f), Buffer.concat([c.update(readFileSync(join(dir, 'clear', r.name, f))), c.final()]));
     }
   }
-  rmSync(join(dir, 'clear'), { recursive: true, force: true });
-  rmSync(join(dir, 'src.mp4'), { force: true });
   const renditions = RENDITIONS.map((r) => ({ name: r.name, bandwidth: r.bandwidth, avg: r.avg, codecs: r.codecs, res: r.res, durations: durations[r.name]! }));
   writeFileSync(join(dir, 'keys.json'), JSON.stringify(keys.map((k) => k.toString('hex'))));
   writeFileSync(manifest, JSON.stringify({ prefix, renditions }));
-  return { dir, prefix, keys, renditions };
+  return { dir, ...paths, prefix, keys, renditions };
 }
 
 /* ------------------------------------------------------------------ the fake learning CDN */
@@ -132,6 +135,39 @@ export async function fakeCdn(media: FakeMedia): Promise<{ origin: string; log: 
   });
   await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
   const port = (server.address() as AddressInfo).port;
+  return { origin: `http://127.0.0.1:${port}`, log, close: () => new Promise((ok) => server.close(() => ok())) };
+}
+
+/**
+ * A CORS front for a CDN that sends no CORS headers (the fake S3's CDN port, apps/api/test/fakes/fake-s3.ts): the real
+ * learning CDN answers `Access-Control-Allow-Origin` for the centers' origins (the bucket's CORS rule — hls.js fetches
+ * segments with XHR); every request recorded (a bearer there would be a leak).
+ */
+export async function corsFront(port: number, upstream: string): Promise<{ origin: string; log: CdnLog[]; close: () => Promise<void> }> {
+  const log: CdnLog[] = [];
+  const up = new URL(upstream);
+  const { request } = await import('node:http');
+  const server: Server = createServer((req, res) => {
+    const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': 'GET, HEAD', 'Access-Control-Max-Age': '3000' };
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, cors);
+      return res.end();
+    }
+    log.push({ path: (req.url ?? '').split('?')[0]!.split('/').slice(-2).join('/'), auth: !!req.headers.authorization, origin: req.headers.origin ?? null });
+    const fwd = request({ host: up.hostname, port: up.port, method: req.method, path: req.url, headers: { ...(req.headers.range ? { range: req.headers.range } : {}) } }, (r) => {
+      res.writeHead(r.statusCode ?? 502, { ...r.headers, ...cors });
+      r.pipe(res);
+    });
+    fwd.on('error', () => {
+      res.writeHead(502, cors);
+      res.end();
+    });
+    fwd.end();
+  });
+  await new Promise<void>((ok, fail) => {
+    server.once('error', fail);
+    server.listen(port, '127.0.0.1', ok);
+  });
   return { origin: `http://127.0.0.1:${port}`, log, close: () => new Promise((ok) => server.close(() => ok())) };
 }
 

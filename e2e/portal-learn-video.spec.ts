@@ -86,7 +86,9 @@ async function until<T>(page: Page, read: () => Promise<T>, cond: (v: T) => bool
 
 const videoState = (page: Page) => page.evaluate(() => {
   const v = document.querySelector<HTMLVideoElement>('[data-testid="learn-player"] video')!;
-  return { t: Math.round(v.currentTime * 10) / 10, paused: v.paused, rs: v.readyState, h: v.videoHeight };
+  const b: string[] = [];
+  for (let i = 0; i < v.buffered.length; i++) b.push(`${v.buffered.start(i).toFixed(1)}-${v.buffered.end(i).toFixed(1)}`);
+  return { t: Math.round(v.currentTime * 10) / 10, paused: v.paused, seeking: v.seeking, rs: v.readyState, h: v.videoHeight, b: b.join(','), ns: v.networkState, err: v.error?.code ?? null };
 });
 
 /** The watermark's box against the picture's (object-fit: contain). */
@@ -135,7 +137,12 @@ async function ctl(page: Page, testId: string): Promise<void> {
 async function press(o: Opened, toSec = 4): Promise<void> {
   await o.page.getByTestId(P.start).click();
   await expect(o.page.getByTestId(P.root)).toHaveAttribute('data-status', 'ready');
-  await until(o.page, () => videoState(o.page), (s) => s.t >= toSec && !s.paused && s.rs >= 3, `playing past ${toSec} s`, 40);
+  // a browser that refused to start the sound after the session's request shows the button again: one more press (a
+  // user's second tap — WebKit's autoplay rule)
+  await o.page.waitForTimeout(1500);
+  if (await o.page.getByTestId(P.start).isVisible()) await o.page.getByTestId(P.start).click();
+  await until(o.page, async () => ({ ...(await videoState(o.page)), nudges: await o.page.getByTestId(P.root).getAttribute('data-nudges') }),
+    (s) => s.t >= toSec && !s.paused && s.rs >= 3, `playing past ${toSec} s`, 40);
 }
 
 test.beforeEach(({ context }) => watchErrors(context, errors, [/the server responded with a status of 429/, /Failed to load resource.*\/k\/\d+/]));
@@ -184,7 +191,8 @@ test('1 · the press starts a protected session: hls.js light with the worker fi
   await until(page, async () => fake.log.beats.length, (n) => n > 0, 'a beat');
   const beat = fake.log.beats.at(-1)!.body;
   expect(beat).toMatchObject({ playing: false, visible: true, fullscreen: false });
-  expect(beat.bytes).toBeGreaterThan(0);
+  // the egress estimate: what the beats carried since the start (the last may carry none: the buffer is full)
+  expect(fake.log.beats.reduce((n, b) => n + b.body.bytes, 0)).toBeGreaterThan(0);
   await page.close();
 });
 
@@ -255,9 +263,9 @@ test('5 · expiry: a minute before the session\'s end a new one starts transpare
   const o = await openLesson(context, { expiresInSec: 66 });
   const { page, fake } = o;
   await press(o, 2);
-  const first = fake.current()!;
+  const first = fake.sessions[0]!;
   await until(page, async () => fake.log.starts.length, (n) => n >= 2, 'the renewal', 30);
-  const second = fake.current()!;
+  const second = fake.sessions.at(-1)!;
   expect(second.sid).not.toBe(first.sid);
   await expect(page.getByTestId(P.root)).toHaveAttribute('data-session', second.code);
   await expect(page.getByTestId(P.watermark)).toContainText(second.code);
@@ -307,6 +315,10 @@ test('7 · fullscreen is the container\'s: the watermark goes with it (a CSS ful
     return { element: document.fullscreenElement === box, pseudo: box.classList.contains('pseudo-fs'), other: !!document.fullscreenElement && document.fullscreenElement !== box };
   }), (s) => s.element || s.pseudo, 'fullscreen', 10);
   expect(fs.other).toBe(false);
+  // the controls stay on the screen (inside the viewport) in either fullscreen
+  const bar = await page.getByTestId(P.fullscreen).boundingBox();
+  const vp = page.viewportSize()!;
+  expect(bar && bar.y + bar.height <= vp.height + 1 && bar.y >= 0, `the fullscreen button on screen: ${JSON.stringify(bar)} in ${JSON.stringify(vp)} (${JSON.stringify(fs)})`).toBe(true);
   const w = await watermarkOnPicture(page);
   expect(w.inContainer && w.inside && w.display !== 'none').toBe(true);
   await expect(page.getByTestId(P.root)).toHaveAttribute('data-status', 'ready');

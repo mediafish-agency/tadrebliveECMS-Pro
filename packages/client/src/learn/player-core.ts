@@ -75,6 +75,8 @@ export interface LrnPlayerSnapshot {
   sessionCode: string | null;
   /** autoplay was refused (the press must be repeated) */
   needsPress: boolean;
+  /** stalled clocks nudged (see checkStall) */
+  nudges: number;
 }
 
 export interface LrnPlayerOptions {
@@ -95,6 +97,9 @@ const BEAT_EVENT_GAP_MS = 1500;
 const WATERMARK_TICK_MS = 500;
 const RENEW_CHECK_MS = 5000;
 const MEDIA_RECOVER_GAP_MS = 10_000;
+/** a picture that should be moving (playing, data enough, not seeking) but whose clock has not moved this long is nudged */
+const STALL_MS = 3000;
+const STALL_TICK_MS = 1000;
 
 /** The API error's `code` of whatever the transport threw. */
 function codeOf(e: unknown): string | null {
@@ -123,9 +128,10 @@ export class LrnPlayerCore {
   private devtoolsSeen = false;
   private destroyed = false;
   private renewing = false;
+  private stall = { at: 0, t: -1, tries: 0 };
   private snap: LrnPlayerSnapshot = {
     status: 'idle', stop: null, failure: null, engine: null, playing: false, waiting: false, ended: false, time: 0, duration: 0, buffered: 0,
-    speed: 1, levels: [], level: -1, playingHeight: null, fullscreen: false, pseudoFullscreen: false, sessionCode: null, needsPress: false,
+    speed: 1, levels: [], level: -1, playingHeight: null, fullscreen: false, pseudoFullscreen: false, sessionCode: null, needsPress: false, nudges: 0,
   };
 
   constructor(private readonly o: LrnPlayerOptions) {
@@ -332,6 +338,7 @@ export class LrnPlayerCore {
     this.timers.push(setInterval(() => void this.beatNow(), (this.session?.heartbeatSec ?? 30) * 1000));
     this.timers.push(setInterval(() => this.tickWatermark(), WATERMARK_TICK_MS));
     this.timers.push(setInterval(() => this.checkRenew(), RENEW_CHECK_MS));
+    this.timers.push(setInterval(() => this.checkStall(), STALL_TICK_MS));
   }
 
   private stopTimers(): void {
@@ -426,6 +433,35 @@ export class LrnPlayerCore {
     if (!ended) this.endSession();
     else this.session = null;
     this.set({ status: 'stopped', stop: reason, playing: false, waiting: false });
+  }
+
+  /**
+   * A stalled clock: playing, enough data (readyState ≥ 3, buffer ahead) or a seek that does not end — the position has not moved for
+   * 3 s (WebKit's MSE / MMS pipeline does this now and then at the start: the clock held at ~0.2 s). Nudged twice (0.3 s,
+   * then 1 s, inside the buffer: a seek restarts the pipeline), then paused and played again; hls.js's gap controller
+   * covers holes. Counted in the snapshot (`nudges`).
+   */
+  private checkStall(): void {
+    const v = this.o.video;
+    const now = Date.now();
+    let ahead = 0;
+    for (let i = 0; i < v.buffered.length; i++) if (v.buffered.start(i) <= v.currentTime + 0.25 && v.buffered.end(i) > v.currentTime) ahead = v.buffered.end(i) - v.currentTime;
+    // a seek that never completes counts too (WebKit: `seeking` stays true at the start's ~0.1 s jump)
+    if (this.snap.status !== 'ready' || v.paused || v.ended || (!v.seeking && v.readyState < 3) || ahead < 1 || v.currentTime !== this.stall.t) {
+      this.stall = { at: now, t: v.currentTime, tries: v.currentTime === this.stall.t ? this.stall.tries : 0 };
+      return;
+    }
+    if (now - this.stall.at < STALL_MS) return;
+    this.stall = { at: now, t: v.currentTime, tries: this.stall.tries + 1 };
+    this.set({ nudges: this.snap.nudges + 1 });
+    if (this.stall.tries <= 2) {
+      // a hundredth of a second is not enough for WebKit: a third, then a full second (inside the buffer)
+      v.currentTime = Math.min(v.currentTime + (this.stall.tries === 1 ? 0.3 : 1), v.currentTime + ahead - 0.1);
+      return;
+    }
+    this.stall.tries = 0;
+    v.pause();
+    void this.playNow();
   }
 
   /* ------------------------------------------------------------------ renewal (6 h) */
