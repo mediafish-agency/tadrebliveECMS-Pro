@@ -4,7 +4,9 @@ import { Router, RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiDataList, TuiDropdown, TuiIcon } from '@taiga-ui/core';
 import { TuiBadge } from '@taiga-ui/kit';
-import { LRN_LESSON_KINDS, LRN_TID, type L, type LrnCourseDto, type LrnLessonKind, type LrnLessonRow, type LrnUnitDto } from '@ecms/shared';
+import {
+  LRN_EMBED_PROVIDER_INFO, LRN_LESSON_KINDS, LRN_TID, type L, type LrnCourseDto, type LrnEmbedProvider, type LrnLessonKind, type LrnLessonRow, type LrnUnitDto,
+} from '@ecms/shared';
 import { Toast } from '../../core/feedback/toast.service';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { EcmsDialogs } from '../../core/ui/dialogs';
@@ -71,6 +73,7 @@ import { LRN_FORM_STYLES } from './ui/lrn-styles';
                 <a [routerLink]="['/learning/lessons', l.id]">{{ i18n.l(l.title) }}</a>
                 <span class="chips">
                   @if (l.freePreview) { <span tuiBadge appearance="info" size="s">{{ 'learning.outline.freePreview' | transloco }}</span> }
+                  @if (l.kind === 'embed' && l.embedProvider) { <span tuiBadge appearance="neutral" size="s" class="platform">{{ i18n.l(platformLabel(l.embedProvider)) }}</span> }
                   @if (l.mediaStatus && l.mediaStatus !== 'ready') { <ecms-status-badge [value]="l.mediaStatus" [options]="mediaStatusOptions" /> }
                   <ecms-status-badge [value]="l.status" [options]="lessonStatusOptions" />
                 </span>
@@ -93,6 +96,12 @@ import { LRN_FORM_STYLES } from './ui/lrn-styles';
                   <button tuiOption type="button" (click)="addLesson(u, k)" [attr.data-testid]="TID.course.lessonKind + '-' + k">
                     <tui-icon [icon]="kindIcon(k)" />{{ 'learning.kinds.' + k | transloco }}
                   </button>
+                  @if (k === 'youtube') {
+                    <!-- Phase 9b (player-embeds): a lesson from another platform, next to YouTube -->
+                    <button tuiOption type="button" (click)="addLesson(u, 'embed')" [attr.data-testid]="TID.course.lessonKind + '-embed'">
+                      <tui-icon [icon]="kindIcon('embed')" />{{ 'learning.kinds.embed' | transloco }}
+                    </button>
+                  }
                 }
               </tui-data-list>
             </ng-template>
@@ -124,6 +133,8 @@ export class CourseOutline {
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
   protected readonly lessonKinds = LRN_LESSON_KINDS.filter((k) => k !== 'video');
+  /** Phase 9b (player-embeds): the platform of a lesson from another platform (the outline's chip) */
+  protected platformLabel = (p: LrnEmbedProvider): L => LRN_EMBED_PROVIDER_INFO[p]?.label ?? LRN_EMBED_PROVIDER_INFO.generic.label;
   protected readonly lessonStatusOptions = LESSON_STATUS_OPTIONS;
   protected readonly mediaStatusOptions = MEDIA_STATUS_OPTIONS;
   protected readonly busy = signal(false);

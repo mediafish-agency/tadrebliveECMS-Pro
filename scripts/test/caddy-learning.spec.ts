@@ -7,8 +7,8 @@
  *    answer the SPA on a center host (center.caddy `(center_spa)` around `(spa)`, and ecms-site's route for its fallback
  *    answers), so its `?` defaults take the place of `(common)`'s pair by nesting; the centers' fail-open route (an error
  *    route) sets the same after its own pair. Each policy is the SPA's of today plus, and only plus: `worker-src 'self'`
- *    and `frame-src 'self' https://www.youtube-nocookie.com` ('self' as before, when frame-src fell back to default-src:
- *    the website builder's preview frame) — all a pilot without the bucket needs; with the bucket also the learning CDN
+ *    and `frame-src 'self' https:` (Phase 9b: a lesson's frame from any https platform, YouTube's included, created only
+ *    after the press; 'self' as before, when frame-src fell back to default-src: the website builder's preview frame) — all a pilot without the bucket needs; with the bucket also the learning CDN
  *    in img-src / media-src / connect-src and the bucket's endpoint in connect-src (the staff only: the portal opens a PDF
  *    as a page, never fetches it). ECMS_LEARNING unset: every answer exactly as before, whatever the origins.
  *  - The console and the platform host never get it; an upstream's own CSP (the API, ecms-site's pages, /files/*) is
@@ -38,7 +38,11 @@ import {
 const S3 = '{$ECMS_LEARN_S3_ORIGIN}';
 const CDN = '{$ECMS_LEARN_CDN_ORIGIN}';
 const MEDIA = '{$ECMS_MEDIA_ORIGIN}';
-const YOUTUBE = 'https://www.youtube-nocookie.com';
+/**
+ * Phase 9b («The CSP decision», docs/CONTRACTS.md): a lesson's frame from ANY https platform (YouTube's included), only
+ * after the press — the scheme source, never a list of hosts.
+ */
+const FRAMES = 'https:';
 
 /**
  * The learning policy of a surface: the SPA's CSP of today (with the media CDN's origin when `media` is set) plus
@@ -46,7 +50,7 @@ const YOUTUBE = 'https://www.youtube-nocookie.com';
  * img-src, media-src and connect-src, and the bucket's endpoint in connect-src for the staff only.
  */
 function learnCsp(surface: 'staff' | 'portal', media: string | null, bucket: { s3: string; cdn: string } | null): string {
-  let out = (media ? spaCspWith(media) : SPA_CSP).replace("frame-ancestors 'none'", `worker-src 'self'; frame-src 'self' ${YOUTUBE}; frame-ancestors 'none'`);
+  let out = (media ? spaCspWith(media) : SPA_CSP).replace("frame-ancestors 'none'", `worker-src 'self'; frame-src 'self' ${FRAMES}; frame-ancestors 'none'`);
   if (bucket) {
     out = out
       .replace(/(img-src [^;]+)/, `$1 ${bucket.cdn}`)
@@ -104,7 +108,10 @@ describe('the snippets', () => {
           expect([...now.keys()].filter((k) => !base.has(k)), what).toEqual(['worker-src', 'frame-src']);
           expect(now.get('worker-src')).toEqual(["'self'"]);
           // 'self' kept: before, frame-src fell back to default-src 'self' (the website builder's preview frame)
-          expect(now.get('frame-src')).toEqual(["'self'", YOUTUBE]);
+          expect(now.get('frame-src')).toEqual(["'self'", FRAMES]);
+          // a scheme source for frames only: no wildcard host, no http:, nothing third-party in any other directive
+          for (const [name, sources] of now) if (name !== 'frame-src') expect(sources, `${what} ${name}`).not.toContain('https:');
+          expect(learnCsp(surface, m, bucket)).not.toMatch(/youtube|http:(?!\/\/)/);
           expect(now.get('script-src')).toBeUndefined();
           expect(now.get('connect-src'), what).toEqual(!bucket ? ["'self'"] : surface === 'staff' ? ["'self'", bucket.s3, bucket.cdn] : ["'self'", bucket.cdn]);
           expect(now.get('frame-ancestors')).toEqual(["'none'"]);
@@ -327,7 +334,7 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy: the learning CSP', ()
     }
   });
 
-  it('on, without the bucket (a pilot on the API\'s disk): YouTube\'s frame and workers only, the staff and the portal alike; one origin alone is no bucket', async () => {
+  it('on, without the bucket (a pilot on the API\'s disk): lessons\' frames (https:) and workers only, the staff and the portal alike; one origin alone is no bucket', async () => {
     for (const [p, mediaOrigin] of [[port.local, null], [port.mediaLocal, ORIGIN], [port.s3Only, null]] as const) {
       for (const path of [...STAFF_PATHS, ...PORTAL_PATHS]) expect(await csp(p, CENTER, path), `${p} ${path}`).toBe(learnCsp('staff', mediaOrigin, null));
       expect(await csp(p, 'ecms.localhost', '/signup'), 'the platform').toBe(mediaOrigin ? spaCspWith(mediaOrigin) : SPA_CSP);

@@ -259,6 +259,7 @@
       "text": "Text lesson",
       "pdf": "PDF file",
       "youtube": "YouTube video",
+      "embed": "Video from another platform",
       "video": "Video",
       "quiz": "Online quiz"
     },

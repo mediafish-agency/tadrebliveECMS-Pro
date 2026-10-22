@@ -181,6 +181,7 @@
   "kinds": {
     "video": "Video lesson",
     "youtube": "YouTube video",
+    "embed": "Video from another platform",
     "text": "Text lesson",
     "pdf": "PDF file",
     "quiz": "Online quiz"
@@ -205,7 +206,9 @@
       "media_not_ready": "A lesson’s file is not ready yet.",
       "quiz_not_published": "A lesson’s quiz is not published yet.",
       "public_needs_slug": "A public course needs a website address.",
-      "public_needs_summary": "A public course needs a short summary."
+      "public_needs_summary": "A public course needs a short summary.",
+      "embed_missing": "A lesson from another platform has no valid link.",
+      "embed_notice": "Publishing a lesson from a platform other than YouTube needs the center owner to accept the updated learning data processing notice in «Learning settings»."
     }
   },
   "upload": {
@@ -239,6 +242,21 @@
     "notes": "Lesson notes",
     "notesPlaceholder": "Notes shown to the student under the lesson (optional)",
     "youtubeLink": "YouTube video link",
+    "embedLink": "Video link or embed code",
+    "embedHint": "Paste the platform’s share link or its embed code (Share → Embed). Platforms such as Vimeo, Google Drive, Facebook and TikTok are accepted, and any link that starts with https://.",
+    "embedPlatform": "Platform: {{platform}}",
+    "embedFrom": "Shown from:",
+    "embedChecking": "Checking the link…",
+    "embedNotYoutube": "This video is not from YouTube. Add it as a «Video from another platform» lesson.",
+    "embedIsYoutube": "This is a YouTube video. Add it as a «YouTube video» lesson so what the student watches counts.",
+    "embedAspect": "Frame shape",
+    "aspects": {
+      "wide": "Wide 16:9",
+      "classic": "4:3",
+      "square": "Square 1:1",
+      "tall": "Tall 9:16"
+    },
+    "embedPreviewHint": "A preview as the student sees it: the video loads from the platform only after a press.",
     "youtubeHint": "Paste the video link, like https://www.youtube.com/watch?v=…",
     "youtubeInvalid": "This is not a valid YouTube video link.",
     "youtubeOpen": "Open the video on YouTube",
@@ -419,6 +437,8 @@
     "portalLink": "Portal settings",
     "noticeAccepted": "The center owner accepted the learning data processing notice on {{date}}.",
     "noticeNeeded": "The center owner must accept the learning data processing notice:",
+    "noticeUpdatedBadge": "Updated version:",
+    "noticeUpdated": "The updated learning data processing notice covers lessons shown from outside video platforms. «Learning» stays on, but publishing a lesson from a platform other than YouTube needs this version accepted:",
     "accept": "Accept the notice",
     "ownerOnly": "Only the center owner can accept this notice.",
     "noticeDone": "The notice is accepted",

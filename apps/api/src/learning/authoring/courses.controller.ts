@@ -15,15 +15,16 @@
  *   GET    lessons/:id                        LrnLessonDto · PATCH LrnLessonPatch · DELETE 204
  *   POST   lessons/:id/publish | unpublish    LrnLessonDto
  *   POST   content/check                      LrnContentCheckRequest → LrnContentCheckResponse
+ *   POST   embeds/check                       LrnEmbedInput → LrnEmbedCheckResponse (Phase 9b; @ReadOnlySafe: nothing saved)
  */
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Patch, Post, Put, Query } from '@nestjs/common';
-import type { LrnContentCheckResponse, LrnCourseDto, LrnCourseRow, LrnLessonDto, LrnUnitDto } from '@ecms/shared';
+import type { LrnContentCheckResponse, LrnCourseDto, LrnEmbedCheckResponse, LrnCourseRow, LrnLessonDto, LrnUnitDto } from '@ecms/shared';
 import { Can, LearningStaff, ReadOnlySafe } from '../../auth/decorators.js';
 import { ZodPipe } from '../../core/http/zod.pipe.js';
 import { LearningCoursesService } from './courses.service.js';
 import {
-  ContentCheckSchema, CourseCreateSchema, CourseListQuerySchema, CoursePatchSchema, LessonCreateSchema, LessonPatchSchema, OutlineSchema, UnitWriteSchema,
-  type ContentCheckBody, type CourseCreateBody, type CourseListQuery, type CoursePatchBody, type LessonCreateBody, type LessonPatchBody, type OutlineBody,
+  ContentCheckSchema, CourseCreateSchema, EmbedInputSchema, CourseListQuerySchema, CoursePatchSchema, LessonCreateSchema, LessonPatchSchema, OutlineSchema, UnitWriteSchema,
+  type ContentCheckBody, type CourseCreateBody, type EmbedInputBody, type CourseListQuery, type CoursePatchBody, type LessonCreateBody, type LessonPatchBody, type OutlineBody,
   type UnitWriteBody,
 } from './schemas.js';
 
@@ -122,6 +123,14 @@ export class LearningCoursesController {
   @HttpCode(200)
   unpublishLesson(@Param('id', ParseIntPipe) id: number): Promise<LrnLessonDto> {
     return this.courses.unpublishLesson(id);
+  }
+
+  /** Phase 9b: the lesson editor's preview of a paste — the platform, the canonical frame, the kind (or why not). */
+  @Post('embeds/check') @Can('learning:teach')
+  @HttpCode(200)
+  @ReadOnlySafe()
+  embedCheck(@Body(new ZodPipe(EmbedInputSchema)) body: EmbedInputBody): Promise<LrnEmbedCheckResponse> {
+    return this.courses.embedCheck(body);
   }
 
   @Post('content/check') @Can('learning:teach')

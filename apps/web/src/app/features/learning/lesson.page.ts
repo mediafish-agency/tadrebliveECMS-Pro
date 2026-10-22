@@ -3,9 +3,10 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiCalendar, TuiDropdown, TuiError, TuiIcon, TuiInput, TuiLabel, TuiLoader, TuiRadio, TuiTextfield } from '@taiga-ui/core';
-import { TuiButtonLoading, TuiInputDate, TuiInputNumber, TuiProgress, TuiSegmented, TuiSwitch } from '@taiga-ui/kit';
+import { TuiButtonLoading, TuiInputDate, TuiInputNumber, TuiProgress, TuiSegmented, TuiSwitch, TuiTextarea } from '@taiga-ui/kit';
 import {
-  LRN_TID, LRN_UPLOAD_LIMITS, type LrnLessonDto, type LrnMediaDto, type LrnPublishCheck, type LrnQuizRow, type LrnRelease,
+  LRN_EMBED_ERROR_LABELS, LRN_EMBED_PROVIDER_INFO, LRN_TID, LRN_UPLOAD_LIMITS, lrnEmbedHost, type L, type LrnEmbed, type LrnEmbedAspect,
+  type LrnEmbedCheckResponse, type LrnEmbedError, type LrnLessonDto, type LrnMediaDto, type LrnPublishCheck, type LrnQuizRow, type LrnRelease,
 } from '@ecms/shared';
 import { AppContext } from '../../core/context/app-context';
 import { Toast } from '../../core/feedback/toast.service';
@@ -13,6 +14,7 @@ import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { AppDatePipe } from '../../core/i18n/pipes';
 import { PageHeader } from '../../core/ui/page-header';
 import { LrnContent } from '../../shared/learning-content/lrn-content';
+import { LrnEmbedView } from '../../shared/learning-content/lrn-embed';
 import { LrnEditor } from '../../shared/learning-editor/lrn-editor';
 import { BilingualText } from '../../shared/site-editor/bilingual-text';
 import { ConfirmService } from '../../shared/ui/confirm-dialog';
@@ -23,18 +25,36 @@ import { LrnBackLink } from './ui/back-link';
 import type { LeavableLearningPage } from './learning-access';
 import { LESSON_KIND_ICONS, LESSON_STATUS_OPTIONS, MEDIA_STATUS_OPTIONS, QUIZ_STATUS_OPTIONS } from './learning-labels';
 import { LEARNING_EDIT_SCOPES } from './learning.scope';
-import { canPreviewFree, changedFields, hasNotes, lessonForm, lessonPatch, titleMissing, youtubeId, youtubeWatchUrl, type LessonForm } from './lesson-model';
+import {
+  canPreviewFree, changedFields, embedParse, hasEmbed, hasNotes, lessonForm, lessonPatch, titleMissing, type LessonForm,
+} from './lesson-model';
 import { LrnUploader, pdfRefusal } from './lrn-upload';
 import { LrnVideoLesson } from './video-lesson';
 import { publishCheckText } from './publish-checks';
 import { LRN_FORM_STYLES } from './ui/lrn-styles';
 
 const AUTOSAVE_MS = 2000;
+/** The server's check of a paste waits for a pause in typing. */
+const EMBED_CHECK_MS = 400;
+
+/** The test ids of the pasted frame (web-local: LRN_TID is step 0's). */
+export const LRN_EMBED_TID = {
+  section: 'lrn-lesson-embed', input: 'lrn-lesson-embed-input', platform: 'lrn-lesson-embed-platform', aspect: 'lrn-lesson-embed-aspect', preview: 'lrn-lesson-embed-preview',
+} as const;
+
+/** The shapes staff may choose for a video from another platform (21:9 and the audio strips come from the paste). */
+const EMBED_ASPECTS: readonly LrnEmbedAspect[] = ['16:9', '4:3', '1:1', '9:16'];
+const ASPECT_KEYS: Readonly<Record<string, string>> = { '16:9': 'wide', '4:3': 'classic', '1:1': 'square', '9:16': 'tall' };
 
 /**
  * OWNER: L-W2. /learning/lessons/:id — the lesson editor (docs/PHASE9-LMS-PLAN.md §9.1), by kind:
  *  - text: the content editor, full width (L-W1's <ecms-lrn-editor>);
- *  - YouTube: a link → the video id; the preview opens the video on YouTube (the staff app embeds no third-party frame);
+ *  - YouTube and another platform (Phase 9b, player-embeds): a share link or an embed code is pasted; the editor parses
+ *    it as the API will (embed.ts), asks the server's check (`embeds/check`: it also blocks this platform's and the
+ *    center's own hosts), names the platform and the host, and previews it behind the press-to-load facade
+ *    (shared/learning-content/lrn-embed.ts: no request before the press; the SPA frames https: only while «التعلّم»
+ *    runs). A YouTube video belongs to a YouTube lesson, any other platform to «فيديو من منصة أخرى»; the API stores
+ *    only its own parse of the text;
  *  - PDF: the upload (progress) → «فتح الملف», «السماح بالتنزيل»;
  *  - quiz: a published quiz of the course, or «اختبار جديد» (the quiz builder);
  *  - video (Phase 9b, video-core): upload → processing → the ready preview (video-lesson.ts) and «عدد مرات المشاهدة»;
@@ -48,7 +68,8 @@ const AUTOSAVE_MS = 2000;
   selector: 'ecms-learning-lesson-page',
   imports: [
     FormsModule, TranslocoPipe, TuiButton, TuiButtonLoading, TuiCalendar, TuiDropdown, TuiInputDate, TuiInputNumber, TuiError, TuiIcon, TuiInput, TuiLabel, TuiLoader, TuiProgress, TuiRadio,
-    TuiSegmented, TuiSwitch, TuiTextfield, AppDatePipe, PageHeader, LrnBackLink, LrnContent, LrnEditor, BilingualText, FileDrop, StatusBadge, LrnVideoLesson,
+    TuiSegmented, TuiSwitch, TuiTextarea, TuiTextfield, AppDatePipe, PageHeader, LrnBackLink, LrnContent, LrnEmbedView, LrnEditor, BilingualText, FileDrop, StatusBadge,
+    LrnVideoLesson,
   ],
   providers: [LEARNING_EDIT_SCOPES],
   styles: [LRN_FORM_STYLES, `
@@ -63,12 +84,10 @@ const AUTOSAVE_MS = 2000;
     .main { display: flex; flex-direction: column; gap: var(--ecms-space-4); min-inline-size: 0; }
     .kind { display: inline-flex; align-items: center; gap: var(--ecms-space-1); font: var(--ecms-font-label); color: var(--ecms-text-2); }
     .yt { display: grid; gap: var(--ecms-space-3); }
-    .yt-facade {
-      display: grid; place-items: center; gap: var(--ecms-space-2); aspect-ratio: 16 / 9; max-inline-size: 560px; border-radius: var(--ecms-radius-m);
-      background: #111; color: #fff; text-decoration: none; text-align: center; padding: var(--ecms-space-4);
-    }
-    .yt-facade tui-icon { font-size: 48px; }
-    .yt-facade:focus-visible { outline: 3px solid var(--ecms-focus); outline-offset: 2px; }
+    .embed-found { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ecms-space-1) var(--ecms-space-3); margin: 0; font: var(--ecms-font-label); }
+    .embed-found .ok { display: inline-flex; align-items: center; gap: var(--ecms-space-1); color: var(--ecms-ok); }
+    .embed-preview { display: grid; gap: var(--ecms-space-1); max-inline-size: 560px; }
+    .embed-aspect { display: grid; gap: var(--ecms-space-1); overflow-x: auto; max-inline-size: 100%; }
     .file { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ecms-space-3); }
     .file .name { font-weight: 500; overflow-wrap: anywhere; }
     .pdf { display: flex; flex-direction: column; gap: var(--ecms-space-4); }
@@ -132,31 +151,46 @@ const AUTOSAVE_MS = 2000;
                                    [missing]="{ ar: titleIsMissing(), en: false }" [testId]="TID.lesson.title" (valueChange)="patch({ title: $event })" />
             </section>
 
+            @if (embedKind(); as kind) {
+              <section class="card yt" [attr.data-testid]="EMBED_TID.section">
+                <div class="field">
+                  <tui-textfield [invalid]="embedProblem() !== null">
+                    <label tuiLabel for="lrn-lesson-embed">{{ (kind === 'youtube' ? 'learning.lesson.youtubeLink' : 'learning.lesson.embedLink') | transloco }}</label>
+                    <textarea tuiTextarea id="lrn-lesson-embed" dir="ltr" [min]="2" [max]="6" autocomplete="off" spellcheck="false" maxlength="4000"
+                              [ngModel]="embedText()" (ngModelChange)="setEmbedText($event)"
+                              [attr.data-testid]="kind === 'youtube' ? TID.lesson.youtube : EMBED_TID.input"></textarea>
+                  </tui-textfield>
+                  @if (embedProblem(); as problem) { <tui-error [error]="problem" /> }
+                  @else { <small class="field-hint">{{ (kind === 'youtube' ? 'learning.lesson.youtubeHint' : 'learning.lesson.embedHint') | transloco }}</small> }
+                </div>
+                @if (embedShown(); as e) {
+                  <p class="embed-found" [attr.data-testid]="EMBED_TID.platform" [attr.data-provider]="e.provider">
+                    <span class="ok"><tui-icon icon="@tui.circle-check" />{{ 'learning.lesson.embedPlatform' | transloco: { platform: i18n.l(platformOf(e)) } }}</span>
+                    <span>{{ 'learning.lesson.embedFrom' | transloco }} <bdi dir="ltr" class="mono">{{ hostOf(e) }}</bdi></span>
+                    @if (embedChecking()) { <span class="hint">{{ 'learning.lesson.embedChecking' | transloco }}</span> }
+                  </p>
+                  @if (kind === 'embed' && e.aspect !== 'audio') {
+                    <div class="embed-aspect">
+                      <span class="field-label" id="lrn-embed-aspect">{{ 'learning.lesson.embedAspect' | transloco }}</span>
+                      <tui-segmented size="s" class="lrn-seg" [activeItemIndex]="aspectIndex(e.aspect)" (activeItemIndexChange)="setAspect($event)"
+                                     role="group" aria-labelledby="lrn-embed-aspect" [attr.data-testid]="EMBED_TID.aspect">
+                        @for (a of embedAspects; track a) { <button type="button">{{ 'learning.lesson.aspects.' + aspectKey(a) | transloco }}</button> }
+                      </tui-segmented>
+                    </div>
+                  }
+                  <div class="embed-preview" [attr.data-testid]="EMBED_TID.preview">
+                    <ecms-lrn-embed [embed]="e" [title]="i18n.l(form().title)" />
+                    <small class="field-hint">{{ 'learning.lesson.embedPreviewHint' | transloco }}</small>
+                  </div>
+                }
+              </section>
+            }
+
             @switch (l.kind) {
               @case ('text') {
                 <section class="card" [attr.aria-label]="'learning.lesson.body' | transloco">
                   <ecms-lrn-editor [value]="form().body" (valueChange)="patch({ body: $event })" kind="lessonBody" [label]="'learning.lesson.body' | transloco"
                                    [placeholder]="'learning.lesson.bodyPlaceholder' | transloco" [docMedia]="l.docMedia" [testId]="TID.lesson.body" />
-                </section>
-              }
-              @case ('youtube') {
-                <section class="card yt">
-                  <div class="field">
-                    <tui-textfield iconStart="@tui.link" [invalid]="!!ytText() && !ytParsed()">
-                      <label tuiLabel for="lrn-lesson-youtube">{{ 'learning.lesson.youtubeLink' | transloco }}</label>
-                      <input tuiInput id="lrn-lesson-youtube" dir="ltr" inputmode="url" autocomplete="off" spellcheck="false" [ngModel]="ytText()" (ngModelChange)="setYoutube($event)"
-                             [attr.data-testid]="TID.lesson.youtube" />
-                    </tui-textfield>
-                    @if (ytText() && !ytParsed()) { <tui-error [error]="'learning.lesson.youtubeInvalid' | transloco" /> }
-                    @else { <small class="field-hint">{{ 'learning.lesson.youtubeHint' | transloco }}</small> }
-                  </div>
-                  @if (form().youtubeId; as id) {
-                    <a class="yt-facade" [href]="watchUrl(id)" target="_blank" rel="noopener noreferrer">
-                      <tui-icon icon="@tui.circle-play" aria-hidden="true" />
-                      <span>{{ 'learning.lesson.youtubeOpen' | transloco }}</span>
-                      <bdi dir="ltr" class="mono">{{ id }}</bdi>
-                    </a>
-                  }
                 </section>
               }
               @case ('pdf') {
@@ -297,14 +331,53 @@ export class LearningLessonPage implements LeavableLearningPage {
   protected readonly load = signal<'loading' | 'ready' | 'failed'>('loading');
   protected readonly lesson = signal<LrnLessonDto | null>(null);
   private readonly saved = signal<LessonForm | null>(null);
-  protected readonly form = signal<LessonForm>({ title: { ar: '', en: '' }, body: null, youtubeId: null, mediaId: null, quizId: null, durationMin: null, freePreview: false, allowDownload: false, release: { type: 'now' }, maxViews: null });
+  protected readonly form = signal<LessonForm>({
+    title: { ar: '', en: '' }, body: null, youtubeId: null, mediaId: null, quizId: null, durationMin: null, freePreview: false, allowDownload: false, release: { type: 'now' },
+    maxViews: null, embed: null,
+  });
   protected readonly saveState = signal<'idle' | 'saving' | 'saved' | 'stale'>('idle');
   protected readonly saving = computed(() => this.saveState() === 'saving');
   protected readonly publishing = signal(false);
   protected readonly checks = signal<string[]>([]);
   protected readonly showPreview = signal(false);
-  protected readonly ytText = signal('');
-  protected readonly ytParsed = computed(() => youtubeId(this.ytText()));
+  /* Phase 9b (player-embeds): the pasted frame of a YouTube lesson or of a lesson from another platform */
+  protected readonly EMBED_TID = LRN_EMBED_TID;
+  protected readonly embedAspects = EMBED_ASPECTS;
+  protected readonly embedText = signal('');
+  /** the server's check of a text (the truth: it also blocks this platform's and the center's own hosts) */
+  private readonly embedServer = signal<{ text: string; r: LrnEmbedCheckResponse } | null>(null);
+  protected readonly embedChecking = signal(false);
+  protected readonly embedKind = computed(() => {
+    const k = this.lesson()?.kind;
+    return k && hasEmbed(k) ? k : null;
+  });
+  private readonly embedLocal = computed(() => {
+    const k = this.embedKind();
+    return k ? embedParse(this.embedText(), k, location.hostname) : null;
+  });
+  /** Why the text cannot be saved (null: empty, or it fits the lesson). */
+  protected readonly embedProblem = computed<string | null>(() => {
+    const k = this.embedKind();
+    const local = this.embedLocal();
+    const text = this.embedText().trim();
+    if (!k || !local || !text) return null;
+    const server = this.embedServer();
+    const reason = server && server.text === text && !server.r.ok ? server.r.reason : !local.parse.ok ? local.parse.error : null;
+    if (reason) return this.i18n.l(LRN_EMBED_ERROR_LABELS[reason as LrnEmbedError] ?? LRN_EMBED_ERROR_LABELS.not_url);
+    if (!local.fits) return this.i18n.t(k === 'youtube' ? 'learning.lesson.embedNotYoutube' : 'learning.lesson.embedIsYoutube');
+    return null;
+  });
+  /** The frame the preview shows: the paste's (the server's answer once it came), with the chosen shape. */
+  protected readonly embedShown = computed<LrnEmbed | null>(() => {
+    const text = this.embedText().trim();
+    const local = this.embedLocal();
+    if (!text || !local || this.embedProblem()) return null;
+    const server = this.embedServer();
+    const e = server && server.text === text && server.r.ok && server.r.embed ? server.r.embed : local.parse.ok ? local.parse.embed : null;
+    const aspect = this.form().embed?.aspect ?? null;
+    return e && aspect && e.aspect !== 'audio' ? { ...e, aspect } : e;
+  });
+  private embedTimer: ReturnType<typeof setTimeout> | null = null;
   protected readonly pdfMedia = signal<LrnMediaDto | null>(null);
   protected readonly uploading = signal(false);
   protected readonly progress = signal(0);
@@ -338,7 +411,10 @@ export class LearningLessonPage implements LeavableLearningPage {
         this.timer = n > 0 && draft && !this.titleIsMissing() && this.saveState() !== 'stale' ? setTimeout(() => void this.save(), AUTOSAVE_MS) : null;
       });
     });
-    inject(DestroyRef).onDestroy(() => this.timer && clearTimeout(this.timer));
+    inject(DestroyRef).onDestroy(() => {
+      if (this.timer) clearTimeout(this.timer);
+      if (this.embedTimer) clearTimeout(this.embedTimer);
+    });
   }
 
   protected async reload(): Promise<void> {
@@ -346,7 +422,8 @@ export class LearningLessonPage implements LeavableLearningPage {
     try {
       const l = await this.api.lesson(this.id);
       this.apply(l);
-      this.ytText.set(l.youtubeId ?? '');
+      this.embedText.set(this.form().embed?.text ?? '');
+      this.embedServer.set(null);
       this.pdfMedia.set(l.media);
       this.saveState.set('idle');
       this.load.set('ready');
@@ -369,10 +446,54 @@ export class LearningLessonPage implements LeavableLearningPage {
     this.checks.set([]);
   }
 
-  protected setYoutube(text: string): void {
-    this.ytText.set(text);
-    const id = youtubeId(text);
-    if (id || !text.trim()) this.patch({ youtubeId: id });
+  /**
+   * The paste field: the editor's own parse at once (the preview and the reason), the server's check after a pause.
+   * The form (and so the autosave) takes the text only when it parses and fits the lesson's kind, or is emptied.
+   */
+  protected setEmbedText(text: string): void {
+    this.embedText.set(text);
+    const f = this.form().embed;
+    const local = this.embedLocal();
+    if (!f || !local) return;
+    if (!text.trim() || local.fits) this.patch({ embed: { ...f, text } });
+    if (this.embedTimer) clearTimeout(this.embedTimer);
+    const t = text.trim();
+    if (!t || !local.parse.ok) return;
+    this.embedChecking.set(true);
+    this.embedTimer = setTimeout(() => void this.checkEmbed(t), EMBED_CHECK_MS);
+  }
+
+  private async checkEmbed(text: string): Promise<void> {
+    try {
+      const r = await this.api.embedCheck({ input: text });
+      if (this.embedText().trim() === text) this.embedServer.set({ text, r });
+    } catch {
+      // the check is a preview: the save's own parse decides
+    } finally {
+      if (this.embedText().trim() === text) this.embedChecking.set(false);
+    }
+  }
+
+  protected setAspect(i: number): void {
+    const f = this.form().embed;
+    const a = EMBED_ASPECTS[i];
+    if (f && a && f.text.trim() && !this.embedProblem()) this.patch({ embed: { ...f, aspect: a } });
+  }
+
+  protected aspectIndex(a: LrnEmbedAspect): number {
+    return EMBED_ASPECTS.indexOf(a);
+  }
+
+  protected aspectKey(a: LrnEmbedAspect): string {
+    return ASPECT_KEYS[a] ?? 'wide';
+  }
+
+  protected platformOf(e: LrnEmbed): L {
+    return LRN_EMBED_PROVIDER_INFO[e.provider].label;
+  }
+
+  protected hostOf(e: LrnEmbed): string {
+    return lrnEmbedHost(e);
   }
 
   protected setRelease(type: 'now' | 'date'): void {
@@ -389,8 +510,6 @@ export class LearningLessonPage implements LeavableLearningPage {
     this.patch({ durationMin: n === null || !Number.isFinite(n) || n < 0 ? null : Math.min(600, Math.round(n)) });
   }
 
-  protected watchUrl = youtubeWatchUrl;
-
   /** Save what changed (409 learn_stale: someone else saved — offer to reload). */
   async save(): Promise<boolean> {
     const l = this.lesson();
@@ -406,6 +525,7 @@ export class LearningLessonPage implements LeavableLearningPage {
       // keep what was typed during the save; the saved state is what the server now holds
       this.saved.set(lessonForm(fresh));
       this.form.set({ ...lessonForm(fresh), ...this.pendingSince(now) });
+      if (this.embedText() === now.embed?.text) this.embedText.set(this.form().embed?.text ?? '');
       this.saveState.set('saved');
       return true;
     } catch (e) {
@@ -445,6 +565,7 @@ export class LearningLessonPage implements LeavableLearningPage {
     } catch (e) {
       const err = (e as { error?: { code?: string; details?: { checks?: LrnPublishCheck[] } } }).error;
       if (err?.code === 'learn_publish_blocked' && err.details?.checks) this.checks.set(err.details.checks.map((c) => publishCheckText(c, this.i18n)));
+      else if (err?.code === 'learn_embed_notice_required') this.checks.set([this.i18n.t('learning.publish.checks.embed_notice')]);
       else this.toast.error(e);
     } finally {
       this.publishing.set(false);

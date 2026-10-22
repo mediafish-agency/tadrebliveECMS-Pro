@@ -503,7 +503,7 @@ As §10, with these additions:
 | Minors signing in alone | the center's choice and confirmation (processor addendum); «منع الوصول»; codes issued and revoked by staff | Medium (the center's) |
 | Guessed student codes | a PIN required; locks per code and per IP; the same timing for every outcome; HMACs only | Low |
 | A PIN handed to the wrong person | issued by staff only, shown once; reissue or disable at once (sessions end) | Low–medium |
-| YouTube as a third party | the player loads only on press, from `youtube-nocookie.com` (the CSP allows no other frame); named in the addendum **[legal]** | Low |
+| YouTube and other video platforms as third parties (Phase 9b: any platform the center chooses) | the player loads only on press, its platform and address named before it; the frame sandboxed (no forms, top navigation or downloads) and given the center's origin only; a platform's own address only (the API keeps the parser's canonical frame, never pasted HTML; the center's and the platform's own hosts refused); the CSP's `frame-src 'self' https:` only on center hosts while learning runs (the console never); named in the addenda v2 **[legal]** | Low–medium (each platform's own collection after the press) |
 | Answer keys leaking to learners | learner answers pass a key walker (`forbiddenLearnKeys`) in every spec; review modes | Low |
 | Teachers seeing other teachers' learners | the teacher scope on every staff route; specs | Low |
 | Cross-border transfer (the learning bucket, the CDN's edges) | §8; the bucket in the media's region **[owner]** | **Open** with §8 |
@@ -511,24 +511,30 @@ As §10, with these additions:
 
 ### 14.8 The two learning addenda (`packages/shared/src/learning-notices.ts`)
 
-- **«إشعار خصوصية التعلّم»** (`LEARNING_PRIVACY_NOTICE`, **version 1**) — every identity at its first entry into
+- **«إشعار خصوصية التعلّم»** (`LEARNING_PRIVACY_NOTICE`, **version 2** since Phase 9b; v1 kept word for word) — every identity at its first entry into
   «التعلّم» (a code identity sees the portal's notice, then this one) and again after a new version; recorded in
   `portal_identities.learning_notice_version` + `_at`; no learning data is answered until it is accepted (403
   `learn_notice_required`). It states, in Arabic and English: what is kept (PT14, PT15); who sees it (§14.3); self
   sign-in by mobile or code + PIN (the PIN unrecoverable, the lock); protected video's records and watermark **as the
-  center's option** (true before P2 and after it); that YouTube loads only on press and Google then receives what it
-  collects; the controller, the processor and hosting possibly outside Egypt; R40, R41, R43 and R42; requests go to the
+  center's option** (true before P2 and after it); (v2) that lessons may come from outside video platforms the center
+  chooses, whose player loads only on press, named before it, and that the platform then receives what it collects from
+  the browser and the center's site address, nothing else from the portal (v1 named YouTube only); the controller, the processor and hosting possibly outside Egypt; R40, R41, R43 and R42; requests go to the
   center.
-- **«إشعار معالجة بيانات التعلّم»** (`LEARNING_PROCESSOR_NOTICE`, **version 1**) — the center's owner, before learning
-  can be turned on; recorded in `lrn_settings.processor_notice_*`; a database check refuses `enabled` without it. It
+- **«إشعار معالجة بيانات التعلّم»** (`LEARNING_PROCESSOR_NOTICE`, **version 2** since Phase 9b; v1 kept word for word) —
+  the center's owner, before learning can be turned on, and v2 before a lesson from a platform other than YouTube is
+  published (409 `learn_embed_notice_required`); recorded in `lrn_settings.processor_notice_*`; a database check
+  refuses `enabled` without an accepted version (an enabled center that accepted v1 stays enabled). It
   states: the processing on the center's behalf and its instructions (the learning settings); the center's
   confirmations (a lawful basis, a student under 18 only with the guardian's knowledge, codes and PINs to the student or
   the guardian only); teachers see only their own courses' learners; DigitalOcean Spaces + CDN for lesson files and
-  YouTube on press; the honest protection limits (`docs/LEARNING.md` §2); R40–R43, R45 and files removed once deleted;
+  (v2) the outside platforms the center chooses on press, each under its own terms, a lesson there shareable by its
+  link; the honest protection limits (`docs/LEARNING.md` §2); R40–R43, R45 and files removed once deleted;
   the center's controls and the platform's duties; that it completes the annex and the portal's processor notice.
 
-Both are the final v1 of 2026-10-21 (no release carried the step-0 draft). From the first release that carries them a
-change is a new version, kept word for word. The lawyer's review of the portal's notices (§13 item 1) covers them; the
+v1 of both is the final wording of 2026-10-21 (accepted by the demo pilot). Version 2 (Phase 9b, player-embeds) changes
+only the paragraphs about YouTube (privacy: the 5th; processor: the 4th and the 5th's last sentence): every identity of a
+center with learning ON accepts once more at its next entry; the owner sees «نسخة محدّثة». A change is a new version,
+kept word for word. The lawyer's review of the portal's notices (§13 item 1) covers them; the
 portal's version 3 may fold them in.
 
 ### 14.9 Open items for the owner and the lawyer
@@ -540,5 +546,6 @@ portal's version 3 may fold them in.
 3. **[owner]** The staff action «حذف بيانات التعلّم لهذا الطالب» (not in P1), and the staff export of a student's
    learning data (P2).
 4. **[owner]** The learning bucket's region (the media's), recorded in `docs/PRIVACY.md` §5.
-5. **[legal]** YouTube (Google) as an independent controller for a learner who presses play: whether the addendum's
-   wording is enough.
+5. **[legal]** YouTube (Google) and every other platform a center chooses (Phase 9b) as independent controllers for a
+   learner who presses play: whether the v2 wording is enough, the center's site address they receive (the referrer),
+   their cookies after the press, and whether the processing annex must list them.

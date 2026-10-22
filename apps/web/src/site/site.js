@@ -23,7 +23,7 @@
  *    the registrable domain .tadreb.live) and reloads the page;
  *  - Core Web Vitals (LCP, CLS, INP) for a 20% sample, no cookie and no identifier, to /api/public/rum;
  *  - the mobile menu closing on Escape and on a click outside; the signup link following the monthly / yearly toggle;
- *    Home / End on the tour tabs; the YouTube facade; the lead forms and «نسيت رابط مركزك؟» through fetch; Phase 7: the
+ *    Home / End on the tour tabs; the YouTube facade (Phase 9b: and a learning preview's facade from another platform); the lead forms and «نسيت رابط مركزك؟» through fetch; Phase 7: the
  *    self-hosted video loops (videoLoops: only while on screen, never under reduced motion / Save-Data);
  *  - in the CMS editor's preview frame only (`preview: true`), the preview bridge (@ecms/shared site/preview-protocol.ts).
  */
@@ -590,11 +590,39 @@
     if (!a || !id || !/^[A-Za-z0-9_-]{11}$/.test(id)) return;
     e.preventDefault();
     const frame = d.createElement('iframe');
-    frame.src = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0`;
+    // Phase 9b: a learning preview's start (seconds), when its lesson has one
+    const start = a.getAttribute('data-start');
+    frame.src = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0${start && /^[1-9][0-9]{0,6}$/.test(start) ? `&start=${start}` : ''}`;
     frame.title = a.getAttribute('aria-label') || '';
     frame.allow = 'autoplay; encrypted-media; picture-in-picture';
     frame.allowFullscreen = true;
     frame.className = 'video-frame';
+    a.replaceWith(frame);
+    frame.focus();
+  });
+
+  // Phase 9b: a learning preview from another platform (`/learn/<slug>`): its frame — any https player, allowed by this
+  // page's `frame-src https:` only — loads on click only. The server built its address (lrnEmbedFrameSrc of a canonical
+  // embed) and its sandbox (lrnEmbedSandbox); this only creates the frame: https only, the sandbox's known tokens only,
+  // the page's origin as the referrer, never forms, top navigation or downloads
+  d.addEventListener('click', (e) => {
+    const a = /** @type {Element} */ (e.target).closest && /** @type {HTMLAnchorElement | null} */ (/** @type {Element} */ (e.target).closest('a.lrn-embed-facade[data-embed]'));
+    const src = a && a.getAttribute('data-embed');
+    if (!a || !src || !/^https:\/\/[^\s"'<>`]+$/.test(src)) return;
+    e.preventDefault();
+    const frame = d.createElement('iframe');
+    // the known tokens, and of them only what this browser knows (WebKit has no allow-presentation: it would log an error)
+    const sandbox = (a.getAttribute('data-embed-sandbox') || '').split(/\s+/)
+      .filter((t) => /^allow-(?:scripts|same-origin|presentation|popups|popups-to-escape-sandbox)$/.test(t))
+      .filter((t) => !frame.sandbox || typeof frame.sandbox.supports !== 'function' || frame.sandbox.supports(t));
+    frame.setAttribute('sandbox', sandbox.join(' '));
+    frame.allow = 'autoplay; fullscreen; picture-in-picture; encrypted-media';
+    frame.referrerPolicy = 'strict-origin-when-cross-origin';
+    frame.allowFullscreen = true;
+    const label = a.querySelector('.sr-only');
+    frame.title = (label && label.textContent) || '';
+    frame.className = ['video-frame', ...[...a.classList].filter((c) => /^lrn-[ah]-[a-z0-9]+$/.test(c))].join(' ');
+    frame.src = src;
     a.replaceWith(frame);
     frame.focus();
   });
@@ -622,7 +650,7 @@
       const target = /** @type {Element} */ (e.target);
       if (!target || !target.closest) return;
       const a = target.closest('a[href]');
-      if (a && !a.matches('a.video-facade[data-youtube]')) {
+      if (a && !a.matches('a.video-facade[data-youtube], a.lrn-embed-facade[data-embed]')) {
         e.preventDefault();
         const href = a.getAttribute('href') || '';
         if (href.length <= 500) post({ type: 'link', href });

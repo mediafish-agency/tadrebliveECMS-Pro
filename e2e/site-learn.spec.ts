@@ -10,7 +10,12 @@
  *  2. the YouTube preview loads youtube-nocookie.com only after a click (its frame allowed by that page's CSP);
  *  3. the CTAs: «ابدأ التعلّم» opens the portal's sign-in; «استفسر عن الاشتراك» the inquiry form with the course named;
  *  4. what the students only see never reaches the site (the other lesson's YouTube id);
- *  5. «التعلّم» turned off for the center (and «نشر الموقع»): `/learn` is the SPA's index.html again (fail-open).
+ *  5. «التعلّم» turned off for the center (and «نشر الموقع»): `/learn` is the SPA's index.html again (fail-open);
+ *  6. Phase 9b: a second public course with a free preview from Vimeo (another platform) and a lesson from Google Drive
+ *     for the students only: its page names the platform and the host, asks nothing of Vimeo before the click, gets
+ *     `frame-src https:` (that page only: the catalog and the YouTube course keep theirs), and the click frames the
+ *     player with the sandbox, `allow` and referrer policy of learning/embed.ts; the students' lesson never reaches the
+ *     site.
  * Everything it changes on the platform is put back.
  *
  *   ECMS_CENTER=center_site E2E_PLATFORM_DB=… ECMS_DOOR_PORT=… bash e2e/helpers/stack.sh up
@@ -34,12 +39,17 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const RENDERER = SITE_RENDERER_HEADER.toLowerCase();
 const YOUTUBE_PREVIEW = 'M7lc1UVf-VE';
 const YOUTUBE_STUDENTS = 'aqz-KE-bpKQ';
+/** Phase 9b: a free preview from another platform, and a lesson from one for the students only */
+const VIMEO_PREVIEW = 'https://vimeo.com/76979871';
+const VIMEO_FRAME = 'https://player.vimeo.com/video/76979871?dnt=1';
+const DRIVE_STUDENTS = '1AbCdEfGhIjKlMnOpQrStUvWxYz012345';
 const l = (ar: string, en: string) => ({ ar, en });
 const doc = (...content: unknown[]): LrnDoc => ({ type: 'doc', schemaVersion: 1, content } as LrnDoc);
 
 let owner: Api;
 let site: CenterSite;
 let slug = '';
+let embedSlug = '';
 let portalBefore: PortalPlatformSetting | null = null;
 let learningBefore: LearningPlatformSetting | null = null;
 const watches: Watch[] = [];
@@ -98,6 +108,23 @@ test.beforeAll(async () => {
   await lesson({ kind: 'youtube', title: l('شرح بالفيديو', 'A video'), youtubeId: YOUTUBE_PREVIEW }, { freePreview: true, durationSec: 900 });
   await lesson({ kind: 'youtube', title: l('فيديو للطلاب فقط', 'For the students'), youtubeId: YOUTUBE_STUDENTS }, { durationSec: 300 });
   await api.post(LEARNING_PATHS.coursePublish(course.id));
+
+  // Phase 9b: a public course with a free preview from Vimeo and a Google Drive lesson for the students only (the
+  // teacher pastes a link; the API stores the canonical frame — the owner accepted the processor notice in force above)
+  embedSlug = `embeds-online-${Date.now().toString(36)}`;
+  const other = await api.post<LrnCourseDto>(LEARNING_PATHS.courses, {
+    title: l('دروس من منصات أخرى', 'Lessons from other platforms'), slug: embedSlug, visibility: 'public', teacherId: null,
+    summary: l('شرح مسجّل على Vimeo وملفات على Google Drive.', 'Recorded lessons on Vimeo and files on Google Drive.'),
+  });
+  const otherUnit = await api.post<LrnUnitDto>(LEARNING_PATHS.courseUnits(other.id), { title: l('الوحدة الأولى', 'Unit one') });
+  const embedLesson = async (create: Record<string, unknown>, patch: Record<string, unknown>) => {
+    const x = await api.post<LrnLessonDto>(LEARNING_PATHS.unitLessons(otherUnit.id), create);
+    await api.patch(LEARNING_PATHS.lesson(x.id), { rowVersion: x.rowVersion, ...patch });
+    await api.post(LEARNING_PATHS.lessonPublish(x.id));
+  };
+  await embedLesson({ kind: 'embed', title: l('شرح من Vimeo', 'A lesson on Vimeo'), embed: { input: VIMEO_PREVIEW } }, { freePreview: true, durationSec: 600 });
+  await embedLesson({ kind: 'embed', title: l('ملف للطلاب فقط', 'For the students'), embed: { input: `https://drive.google.com/file/d/${DRIVE_STUDENTS}/view` } }, { durationSec: 300 });
+  await api.post(LEARNING_PATHS.coursePublish(other.id));
   await publishSite(api);
 });
 
@@ -106,14 +133,15 @@ test.afterAll(async () => {
   if (owner && learningBefore) await setPlatformSetting<LearningPlatformSetting>(owner, 'learning', () => learningBefore!).catch(() => undefined);
   for (const w of watches) {
     expect(w.errors, 'console errors').toEqual([]);
-    expect(w.thirdParty.filter((u) => !/youtube-nocookie\.com|ytimg\.com|googlevideo\.com|youtube\.com|google\.com|gstatic\.com|doubleclick\.net/.test(u)), 'other hosts').toEqual([]);
+    // (Phase 9b: and Vimeo's player, after its click)
+    expect(w.thirdParty.filter((u) => !/youtube-nocookie\.com|ytimg\.com|googlevideo\.com|youtube\.com|google\.com|gstatic\.com|doubleclick\.net|vimeo\.com|vimeocdn\.com|akamaized\.net/.test(u)), 'other hosts').toEqual([]);
   }
 });
 
 test('/learn and /learn/<slug>, Arabic and English, 1440 and 390: ecms-site\'s pages, KaTeX drawn, nothing from another host', async ({ browser }) => {
   for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     const { ctx, page, w } = await open(browser, viewport);
-    for (const path of ['/learn', `/learn/${slug}`, '/en/learn', `/en/learn/${slug}`]) {
+    for (const path of ['/learn', `/learn/${slug}`, '/en/learn', `/en/learn/${slug}`, `/learn/${embedSlug}`, `/en/learn/${embedSlug}`]) {
       const res = await page.goto(`${site.center.url}${path}`);
       expect(res?.status(), path).toBe(200);
       expect(res?.headers()[RENDERER], path).toBeDefined();
@@ -168,6 +196,45 @@ test('the CTAs: «ابدأ التعلّم» → the portal\'s sign-in; «است�
   await ctx.close();
 });
 
+test('Phase 9b: a preview from another platform — named with its host, nothing from it before the click, frame-src https: on that page only, the frame sandboxed', async ({ browser }) => {
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    const { ctx, page, w } = await open(browser, viewport);
+    const res = await page.goto(`${site.center.url}/learn/${embedSlug}`);
+    expect(res?.status()).toBe(200);
+    const csp = res?.headers()['content-security-policy'] ?? '';
+    expect(csp).toContain("; frame-src https:; frame-ancestors 'none'");
+    expect(csp).not.toContain('youtube');
+    const facade = page.locator('a.lrn-embed-facade[data-embed]');
+    await expect(facade).toHaveCount(1);
+    await expect(facade).toContainText('Vimeo');
+    await expect(facade).toContainText('يُعرض من: player.vimeo.com');
+    await expect(facade).toHaveAttribute('href', VIMEO_FRAME);
+    await expect(page.locator('.lrn-preview .lrn-note')).toHaveText('يُحمَّل الفيديو من Vimeo بعد الضغط فقط.');
+    // nothing asked of Vimeo (or any host) before the click, and no frame on the page
+    expect(w.thirdParty, 'before the click').toEqual([]);
+    await expect(page.locator('iframe')).toHaveCount(0);
+    // the students' lesson never reaches the site
+    expect(await page.content()).not.toContain(DRIVE_STUDENTS);
+    await facade.click();
+    const frame = page.locator(`iframe[src^="${VIMEO_FRAME}&autoplay=1"]`);
+    await expect(frame).toBeAttached();
+    await expect(frame).toHaveAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox');
+    await expect(frame).toHaveAttribute('allow', 'autoplay; fullscreen; picture-in-picture; encrypted-media');
+    await expect(frame).toHaveAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+    await expect(frame).toHaveAttribute('title', 'تشغيل الفيديو: شرح من Vimeo');
+    expect(await cspOf(page), 'no CSP violation').toEqual([]);
+    expect(await overflow(page)).toBeLessThanOrEqual(0);
+    await ctx.close();
+  }
+  // every other page keeps its policy: the catalog none, the YouTube course youtube-nocookie only
+  const ctx = await browser.newContext();
+  const list = await ctx.request.get(`${site.center.url}/learn`);
+  expect(list.headers()['content-security-policy']).not.toContain('frame-src');
+  const yt = await ctx.request.get(`${site.center.url}/learn/${slug}`);
+  expect(yt.headers()['content-security-policy']).toContain("frame-src https://www.youtube-nocookie.com; frame-ancestors 'none'");
+  await ctx.close();
+});
+
 test('the sitemap lists the catalog; «التعلّم» off + «نشر الموقع»: /learn is the SPA\'s index.html again', async ({ request }) => {
   const sitemap = await (await request.get(`${site.center.url}/sitemap.xml`)).text();
   expect(sitemap).toContain(`/learn/${slug}</loc>`);
@@ -187,3 +254,4 @@ test('the sitemap lists the catalog; «التعلّم» off + «نشر المو�
   // the platform's own setting back as the test found it (afterAll), and the course stays (a throw-away center)
   expect((await getPlatformSetting<LearningPlatformSetting>(owner, 'learning')).tenantIds).toContain(site.center.tenantId);
 });
+
