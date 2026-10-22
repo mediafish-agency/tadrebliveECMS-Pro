@@ -196,6 +196,9 @@ const EXPECTED: { why: string; test: (d: { key: string; path: string }) => boole
   // 401 (the portal gate first)
   { why: '«التعلّم»: /api/learning/* and /api/public/learn-files/* (404, the learning codes)', test: (d) => /GET \/api\/(learning|public\/learn-files)\//.test(d.key) && d.path !== '.status' },
   { why: '«التعلّم»: the learner routes /api/portal/learn/* and /api/portal/student/:id/learn/* (a staff token: 401)', test: (d) => /GET \/api\/portal\/(learn|student\/\d+\/learn)\//.test(d.key) },
+  // «ECMS Pro» (Phase 8, P8-A4): the app's update gate — a new public route on every host (production has none: 404);
+  // with `app_release` empty it answers 200 {status: 'ok', latest: null, min: null, storeUrl: null}
+  { why: '«ECMS Pro»: GET /api/public/app/version, the app\'s update gate (200 `ok` while nothing is released)', test: (d) => d.key.includes('GET /api/public/app/version') },
   // the harness, not a change (p9-int; dailyPass above): production's build skips the centers of this branch's schema in
   // its daily pass, this branch's delivers the dues digest (and its unread count, the poll's cursor)
   {
