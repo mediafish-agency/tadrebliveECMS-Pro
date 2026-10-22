@@ -1556,8 +1556,30 @@ node --env-file=.env dist/cli/cms-sync.js [--dry-run (default) | --apply] [--onl
   published, a new version) · `unchanged` · `skipped` (differs, but an admin edited it — who and when —, an admin
   scheduled it, or its address is taken by a redirect, a page of another kind or an admin's pending slug; the line
   says what the seed would change) · `removed-from-seed` (kept; `--archive-removed` archives it only when it is
-  untouched and nothing live links to it, a help category only when no live post is in it). Then the totals, the
-  publish issues if any, and whether the `standard` plan's texts still match `cms/seed/plans.ts`.
+  untouched and nothing live links to it, a help category only when no live post is in it) · `held` (content that
+  needs the app, below). Then the totals, the publish issues if any, and whether the `standard` plan's texts still
+  match `cms/seed/plans.ts`.
+- **Held content — the app gate (Phase 9b item 7; `apps/api/src/cms/seed/held.ts`).** Seed content that describes the
+  «ECMS Pro» apps (Phase 8, paused) is marked `requires: 'apps'`: help article 22 «جهاز لوحي للحضور الذاتي بتطبيق
+  المحمول» (`help/kiosk-tablet`: «نزّل تطبيق ECMS Pro من Google Play أو App Store») and the privacy policy's section
+  «١١. تطبيقات ECMS Pro». **The switch is the platform setting `apps`** (the console's «التطبيقات»): while it lists no
+  center (`mobile.allCenters` off and `mobile.tenantIds` empty — the default), every run prints
+  «app content: held (app not offered: the platform setting `apps` lists no center): help/kiosk-tablet, legal/privacy «١١. تطبيقات ECMS Pro»»,
+  the article's line is `held              help/kiosk-tablet (app not offered)` (counted in the totals: `…, 1 held`;
+  never created, updated or fingerprinted), and the privacy page is synced WITHOUT that section, the next one
+  renumbered (`### ١٢.` → `### ١١.`, `### 12.` → `### 11.`; its line ends `held (app not offered): «١١. تطبيقات ECMS Pro»,
+  the later sections renumbered`). The setting is read inside the run's transaction and fails closed (a read error =
+  held). Once the console lists a center, the next run prints `app content: offered …`, creates and publishes the
+  article and updates the privacy page to its full text — no flag to pass. **Why the setting and not a CLI flag:** the
+  sync brings every untouched item back to the seed on each run, so a flag forgotten on a later run would strip the
+  apps' section and hold the article again; the setting is the one place that says the app ships. A held article
+  already in the CMS (an earlier sync, an admin) is never written: its line says `live in the CMS: kept (--archive-removed
+  archives it)`, and `--archive-removed` archives it when it is untouched and nothing live links to it (an admin's edit
+  keeps it: `kept (<who>)`). Unlisting every center again holds them again (the privacy page goes back to its held
+  form on the next `--apply`). The first seed of an empty CMS (`migrate`) applies the same gate: its line ends `; held
+  (app not offered): page:legal/privacy «١١. تطبيقات ECMS Pro», post:help/kiosk-tablet`. The seed's files keep the full
+  texts (the copy deck mirrors them); a held link would be refused by the publish checks, and
+  `test/cms-seed/seed-held.spec.ts` checks that nothing else in the seed links to held content.
 - **Untouched** = no user ever saved or published it (`draft_updated_by` / `published_by` of the item and of every
   page version, `updated_by` of a post, no platform_audit entry of an admin about it), **or** its stored state still
   hashes to the fingerprint the sync recorded when it last wrote it (`cms_sync_state`, platform migration 0009). An
@@ -1584,7 +1606,9 @@ node --env-file=.env dist/cli/cms-sync.js [--dry-run (default) | --apply] [--onl
 2. The plan, read-only:
    `ssh root@162.243.84.124 'cd /srv/ecms/current/api && sudo -u ecms node --env-file=/etc/ecms/api.env dist/cli/cms-sync.js --dry-run'`
    — expect only `create`, `update` and `unchanged`, no `skipped` (nobody has edited production's content yet; a
-   `skipped` line names the admin: decide with the owner before going on), no publish issue, exit 0.
+   `skipped` line names the admin: decide with the owner before going on), no publish issue, exit 0. While no center
+   is listed in the platform setting `apps`, also the «app content: held …» line, «held help/kiosk-tablet (app not
+   offered)» and the privacy page in its held form (see «Held content» above) — expected, nothing to decide.
 3. Apply: the same with `--apply` — expect «applied in one transaction: … created, … updated», «site purge: sent»,
    «audit: cms.sync».
 4. Check: `--dry-run` again prints every item `unchanged`; then the browser checks of the release (390 / 1440, AR + EN,
