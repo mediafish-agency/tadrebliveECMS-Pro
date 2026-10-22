@@ -7,21 +7,27 @@
  * pattern (numbers, `rgb(…)` / `#hex` colours, point lists, path data of path letters and numbers), the texts escaped and
  * at most 12 characters. No `style`, no `class`, no `id`, no URL, no script or event attribute can survive: an unknown
  * element is dropped with its content, an unknown attribute or a value off its pattern is dropped.
- * OpenChemLib (~1.1 MB) is imported on the first molecule only (a dynamic import): the API's start and memory stay as
- * before until a teacher draws a structure.
+ *
+ * Phase 9b security review #1 (one «star» SMILES froze the API for minutes): OpenChemLib never runs on the API's event
+ * loop. `precheckMolecule` reads the TEXT here (the alphabet and length, the SMILES's ring-closure labels, a molfile's
+ * counts and bonds: molecule-ocl.ts MOLECULE_GRAPH_LIMITS) and refuses at once; what passes goes to the molecule worker
+ * (molecule-runner.ts: one job at a time, 2.5 s each, then the worker is terminated), which checks the same limits on
+ * the structure parsed WITHOUT coordinates before drawing it; the sanitizer runs here on its answer. The center's daily
+ * count (LRN_MOLECULE_DAILY) is the service's.
  */
-import { LRN_DOC_LIMITS } from '@ecms/shared';
+import { LRN_DOC_LIMITS, type LrnMoleculeReason } from '@ecms/shared';
 import { escXml } from './diagram-svg.js';
 import { fmt } from './diagram-geometry.js';
+import { LRN_SMILES_RE, MOLECULE_GRAPH_LIMITS, graphProblem, molfileGraph, smilesRingClosures, type OclJob } from './molecule-ocl.js';
+import { moleculeRunner, type MoleculeRunner } from './molecule-runner.js';
 
-/** The SMILES alphabet of the document node (content.ts's molecule schema). */
-export const LRN_SMILES_RE = /^[A-Za-z0-9@+\-[\]()\\/%=#$:.*~]+$/;
+export { LRN_SMILES_RE };
 
 export const LRN_MOLECULE_LIMITS = {
   /** a pasted / drawn molfile (V2000 / V3000) */
   molfileMax: 100_000,
   /** atoms of one structure (a coordinate inventor bound: textbook structures have far fewer) */
-  atomsMax: 250,
+  atomsMax: MOLECULE_GRAPH_LIMITS.atomsMax,
   /** the drawing's box before the crop (OpenChemLib scales the structure into it) */
   svgWidth: 480,
   svgHeight: 360,
@@ -29,59 +35,49 @@ export const LRN_MOLECULE_LIMITS = {
   svgBytesMax: 256 * 1024,
 } as const;
 
-interface OclMolecule {
-  getAllAtoms(): number;
-  toIsomericSmiles(): string;
-  toSVG(width: number, height: number, id?: string, options?: Record<string, unknown>): string;
-}
-interface OclApi {
-  Molecule: { fromSmiles(s: string): OclMolecule; fromMolfile(m: string): OclMolecule };
+/** Why there is no drawing: a reason of the structure (422), or the worker's state (`busy` / `unavailable`: 503). */
+export type MoleculeFailure = LrnMoleculeReason | 'busy' | 'unavailable';
+export type MoleculeResult = { ok: true; smiles: string; svg: string; width: number; height: number } | { ok: false; reason: MoleculeFailure };
+
+/** The text's checks (no OpenChemLib): the job for the worker, or why not — at once. */
+export function precheckMolecule(input: { smiles?: string; molfile?: string }): { ok: true; job: OclJob } | { ok: false; reason: LrnMoleculeReason } {
+  const base = { box: { width: LRN_MOLECULE_LIMITS.svgWidth, height: LRN_MOLECULE_LIMITS.svgHeight }, smilesMax: LRN_DOC_LIMITS.smilesMax };
+  if (input.molfile !== undefined) {
+    if (!input.molfile.trim() || input.molfile.length > LRN_MOLECULE_LIMITS.molfileMax) return { ok: false, reason: 'molfile_size' };
+    const g = molfileGraph(input.molfile);
+    if (!g) return { ok: false, reason: 'unreadable' };
+    if (g.atoms < 1) return { ok: false, reason: 'empty' };
+    const p = graphProblem(g);
+    if (p) return { ok: false, reason: p };
+    return { ok: true, job: { ...base, molfile: input.molfile } };
+  }
+  const s = (input.smiles ?? '').trim();
+  if (!s || s.length > LRN_DOC_LIMITS.smilesMax || !LRN_SMILES_RE.test(s)) return { ok: false, reason: 'smiles_syntax' };
+  if (smilesRingClosures(s) > MOLECULE_GRAPH_LIMITS.ringsMax) return { ok: false, reason: 'too_many_rings' };
+  return { ok: true, job: { ...base, smiles: s } };
 }
 
-let ocl: Promise<OclApi> | null = null;
-/** OpenChemLib, imported once (a failed import is retried next time). */
-export function loadOcl(): Promise<OclApi> {
-  ocl ??= import('openchemlib').then((m) => ((m as { default?: OclApi }).default ?? (m as unknown as OclApi))).catch((e: unknown) => {
-    ocl = null;
-    throw e;
-  });
-  return ocl;
+/** A checked job → OpenChemLib in the worker → the sanitized drawing (or why not). */
+export async function runMolecule(job: OclJob, runner: MoleculeRunner = moleculeRunner): Promise<MoleculeResult> {
+  const out = await runner.run(job);
+  switch (out.kind) {
+    case 'timeout': case 'crashed': return { ok: false, reason: 'too_complex' };
+    case 'busy': return { ok: false, reason: 'busy' };
+    case 'unavailable': return { ok: false, reason: 'unavailable' };
+    case 'done': break;
+  }
+  const r = out.result;
+  if (!r.ok) return { ok: false, reason: r.reason };
+  const clean = sanitizeMoleculeSvg(r.svg);
+  if (!clean) return { ok: false, reason: 'drawing' };
+  return { ok: true, smiles: r.smiles, ...clean };
 }
-
-export type MoleculeResult = { ok: true; smiles: string; svg: string; width: number; height: number } | { ok: false; reason: string };
 
 /** A SMILES or a molfile → the canonical SMILES and its sanitized SVG (or why not). */
-export async function renderMolecule(input: { smiles?: string; molfile?: string }): Promise<MoleculeResult> {
-  const { Molecule } = await loadOcl();
-  let mol: OclMolecule;
-  try {
-    if (input.molfile !== undefined) {
-      if (!input.molfile.trim() || input.molfile.length > LRN_MOLECULE_LIMITS.molfileMax) return { ok: false, reason: 'molfile_size' };
-      mol = Molecule.fromMolfile(input.molfile);
-    } else {
-      const s = (input.smiles ?? '').trim();
-      if (!s || s.length > LRN_DOC_LIMITS.smilesMax || !LRN_SMILES_RE.test(s)) return { ok: false, reason: 'smiles_syntax' };
-      mol = Molecule.fromSmiles(s);
-    }
-  } catch {
-    return { ok: false, reason: 'unreadable' };
-  }
-  const atoms = mol.getAllAtoms();
-  if (atoms < 1) return { ok: false, reason: 'empty' };
-  if (atoms > LRN_MOLECULE_LIMITS.atomsMax) return { ok: false, reason: 'too_large' };
-  let smiles: string;
-  let raw: string;
-  try {
-    smiles = mol.toIsomericSmiles();
-    if (!smiles || smiles.length > LRN_DOC_LIMITS.smilesMax || !LRN_SMILES_RE.test(smiles)) return { ok: false, reason: 'smiles_canonical' };
-    // drawn again from the canonical SMILES: the molfile's own texts never reach the picture
-    raw = Molecule.fromSmiles(smiles).toSVG(LRN_MOLECULE_LIMITS.svgWidth, LRN_MOLECULE_LIMITS.svgHeight, 'm', { autoCrop: true, autoCropMargin: 12 });
-  } catch {
-    return { ok: false, reason: 'unreadable' };
-  }
-  const clean = sanitizeMoleculeSvg(raw);
-  if (!clean) return { ok: false, reason: 'drawing' };
-  return { ok: true, smiles, ...clean };
+export async function renderMolecule(input: { smiles?: string; molfile?: string }, runner: MoleculeRunner = moleculeRunner): Promise<MoleculeResult> {
+  const pre = precheckMolecule(input);
+  if (!pre.ok) return pre;
+  return runMolecule(pre.job, runner);
 }
 
 /* ------------------------------------------------------------------ the sanitizer */

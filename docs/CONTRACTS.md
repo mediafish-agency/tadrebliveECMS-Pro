@@ -7259,7 +7259,8 @@ the site's `/learn/<slug>` pages that hold such a preview; (b) the learning noti
   `molecules`; `LEARNING_PLATFORM_PATHS.usageCsv`; `LEARNING_WEB_PATHS.learnerPlayer` (the L-DK seam, served later).
 - **`learning/errors.ts`** + `learn_embed_invalid` (422, details `{reason: LrnEmbedError}`), `learn_embed_notice_required`
   (409), `learn_session_ended` (409), `learn_regrade_invalid` (422), `learn_grade_invalid` (422), `learn_diagram_invalid`
-  (422), `learn_molecule_invalid` (422).
+  (422), `learn_molecule_invalid` (422, details `{reason: LrnMoleculeReason}`); since the security review (p9b-fb)
+  `learn_molecule_busy` (503) and `learn_molecule_limit` (429, details `{limit}`) — «Security review fixes» below.
 - **`learning/forbidden.ts`** — before the full review also `texts`, `tolerance`, `guide` (+ `manualScore` before submit):
   the P3 keys' inner names, defense in depth beside `answer` (`accepted` is NOT banned: LearnMe's `notice.accepted`).
 - **`site/center-dto.ts`** — `PublicLearnCourse.outline[].lessons[].kind` + `embed`; `previews` + `{kind: 'embed', title,
@@ -7647,6 +7648,21 @@ cached 60 s like `auth/apps-state.ts`, invalidated by the console's save (video-
   chunk) → SMILES → the server's `toSVG`, the `callout` / `diagram` / `molecule` nodes in the editor and BOTH renderers,
   `files.caddy`'s SVG rule, the content check's node list; items 2 and 3. Optional (no build): self-host an OFL math
   font with an `rtlm` feature (e.g. XITS Math) in the RTL spike page and retest Chromium — a yes reopens v2 RTL.
+
+### Security review fixes (`p9b-fb`: the authoring, quiz, embed and diagram findings of the Phase 9b review)
+Wire changes and new rules (everything else keeps its shape):
+- **#1 molecules off the event loop** — OpenChemLib runs ONLY in a `worker_threads` Worker
+  (`learning/diagrams/molecule-ocl.ts`, run by `molecule-runner.ts`): one job at a time (≤ 4 waiting), 2.5 s each (the
+  worker is terminated past it), its heap capped at 192 MB, ended after 60 s idle. Before any coordinate, SMILES or SVG
+  work the structure is checked on its TEXT (the SMILES's ring-closure labels outside bracket atoms; a molfile's V2000
+  / V3000 counts and bond block) and again on the structure parsed WITHOUT coordinates: ≤ 250 atoms, ≤ 300 bonds, no
+  atom with more than 8 neighbours, ≤ 32 rings (bonds − atoms + fragments; C60 has 31). `@ecms/shared`:
+  `LRN_MOLECULE_REASONS` + `LRN_MOLECULE_REASON_LABELS` (Egyptian MSA; new reasons `too_many_bonds`,
+  `too_many_neighbours`, `too_many_rings`, `too_complex` = out of time or memory; a molfile the text check cannot read is
+  `unreadable`), `LRN_MOLECULE_DAILY` (a center's 300 drawings and 10 time-outs per Cairo day, in the API's memory),
+  `learn_molecule_busy` (503: the queue is full or no worker starts) and `learn_molecule_limit` (429 `{limit}`). The
+  dialog shows the reason's sentence under the SMILES field. Normal structures draw byte for byte as before (the spec's
+  corpus; OpenChemLib lays taxol's fused rings out differently from call to call, before and after).
 
 ### Production readiness checklist (the lead; with the owner where marked)
 Everything runs with `scripts/deploy.sh` / `deploy-caddy.sh` only, a backup before each step, nothing built on the VPS,

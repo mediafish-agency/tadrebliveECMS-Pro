@@ -21,9 +21,9 @@ import { Inject, Injectable, Optional } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
-  LRN_DIAGRAM_LIMITS, checkLrnDiagram, type LrnDiagramDto, type LrnDiagramSpec, type LrnMoleculeDto,
+  LRN_DIAGRAM_LIMITS, LRN_MOLECULE_DAILY, cairoToday, checkLrnDiagram, type LrnDiagramDto, type LrnDiagramSpec, type LrnMoleculeDto,
 } from '@ecms/shared';
-import { runInTx, tdb } from '../../core/tenancy/tenant-context.js';
+import { currentTenant, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
 import { lrnDiagramVersions, lrnDiagrams } from '../../db/tenant.schema.js';
 import type { TenantConn } from '../../db/types.js';
 import { one, pgArray, rows } from '../../modules/billing/sql.js';
@@ -32,7 +32,7 @@ import { learnError } from '../learning-http.js';
 import { authorScope, canRead, type AuthorScope } from '../authoring/scope.js';
 import { LearningStorageQuota } from '../media/storage-quota.js';
 import { renderLrnDiagramSvg } from './diagram-svg.js';
-import { LRN_MOLECULE_LIMITS, renderMolecule } from './molecule-svg.js';
+import { LRN_MOLECULE_LIMITS, precheckMolecule, runMolecule } from './molecule-svg.js';
 import { LRN_SVG_MIME, storeLrnSvg } from './svg-media.js';
 
 /* ------------------------------------------------------------------ request schemas */
@@ -57,6 +57,53 @@ export type DiagramWriteBody = z.infer<typeof DiagramWriteSchema>;
 export type MoleculeRequestBody = z.infer<typeof MoleculeRequestSchema>;
 
 /* ------------------------------------------------------------------ helpers */
+
+/**
+ * The centers' structures today (LRN_MOLECULE_DAILY; security review #1): the drawings sent to the molecule worker and,
+ * of them, the ones that ran out of time — per center and Cairo day, in this process's memory.
+ */
+export class MoleculeDaily {
+  private readonly days = new Map<string, { drawings: number; timeouts: number }>();
+
+  private entry(tenantId: number, now: Date): { drawings: number; timeouts: number } {
+    const day = cairoToday(now);
+    const k = `${tenantId}:${day}`;
+    let e = this.days.get(k);
+    if (!e) {
+      // yesterday's counts go when a new day starts (the map holds one day per active center)
+      for (const key of this.days.keys()) if (!key.endsWith(`:${day}`)) this.days.delete(key);
+      e = { drawings: 0, timeouts: 0 };
+      this.days.set(k, e);
+    }
+    return e;
+  }
+
+  /** One more drawing for the center (429 learn_molecule_limit past either daily count). */
+  take(tenantId: number, now = new Date()): void {
+    const e = this.entry(tenantId, now);
+    if (e.drawings >= LRN_MOLECULE_DAILY.drawings || e.timeouts >= LRN_MOLECULE_DAILY.timeouts) {
+      throw learnError('learn_molecule_limit', { limit: LRN_MOLECULE_DAILY.drawings });
+    }
+    e.drawings++;
+  }
+
+  /** The drawing ran out of time. */
+  timedOut(tenantId: number, now = new Date()): void {
+    this.entry(tenantId, now).timeouts++;
+  }
+
+  /** The drawing never ran (the worker's queue was full): not counted. */
+  giveBack(tenantId: number, now = new Date()): void {
+    const e = this.entry(tenantId, now);
+    e.drawings = Math.max(0, e.drawings - 1);
+  }
+
+  /** Specs only. */
+  clear(): void {
+    this.days.clear();
+  }
+}
+export const moleculeDaily = new MoleculeDaily();
 
 const PAGE = 20;
 
@@ -247,10 +294,23 @@ export class LearningDiagramsService {
     return this.get(id, {});
   }
 
-  /** POST LEARNING_PATHS.molecules — a structure's canonical SMILES and its stored SVG. */
+  /**
+   * POST LEARNING_PATHS.molecules — a structure's canonical SMILES and its stored SVG. The text is checked first (an
+   * answer at once, nothing counted); a drawing then counts toward the center's day (429 learn_molecule_limit) and runs
+   * in the molecule worker (503 learn_molecule_busy when its queue is full; 422 {reason: too_complex} past its time).
+   */
   async molecule(body: MoleculeRequestBody): Promise<LrnMoleculeDto> {
     const s = authorScope();
-    const r = await renderMolecule(body);
+    const pre = precheckMolecule(body);
+    if (!pre.ok) throw learnError('learn_molecule_invalid', { reason: pre.reason });
+    const tenantId = currentTenant().id;
+    moleculeDaily.take(tenantId);
+    const r = await runMolecule(pre.job);
+    if (!r.ok && r.reason === 'too_complex') moleculeDaily.timedOut(tenantId);
+    if (!r.ok && (r.reason === 'busy' || r.reason === 'unavailable')) {
+      moleculeDaily.giveBack(tenantId);
+      throw learnError('learn_molecule_busy');
+    }
     if (!r.ok) throw learnError('learn_molecule_invalid', { reason: r.reason });
     const svg = await storeLrnSvg(this.quota, s, r.svg, { title: r.smiles.slice(0, 200), width: r.width, height: r.height });
     return { smiles: r.smiles, mediaId: svg.id, svgPath: svg.path };

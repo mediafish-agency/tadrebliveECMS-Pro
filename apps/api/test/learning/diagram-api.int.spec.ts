@@ -26,6 +26,7 @@ import { LEARNING_PATHS, type LrnDiagramDto, type LrnDiagramSpec, type LrnMediaD
 import { setLocalMediaRootsForTests } from '../../src/core/storage/object-store.js';
 import { LearningAuthoringModule } from '../../src/learning/authoring/learning-authoring.module.js';
 import { renderLrnDiagramSvg } from '../../src/learning/diagrams/diagram-svg.js';
+import { moleculeDaily } from '../../src/learning/diagrams/diagrams.service.js';
 import { webpVp8 } from '../helpers/images.js';
 
 void _adminDb;
@@ -170,6 +171,36 @@ describe.skipIf(!world.up)('L-D diagrams and molecules', () => {
     expect(again).toEqual(m);
     expect(await h!.call('POST', LEARNING_PATHS.molecules, { token: teacherA(), body: { smiles: 'C1CC' } })).toMatchObject({ status: 422, code: 'learn_molecule_invalid', json: { details: { reason: 'unreadable' } } });
     expect(await h!.call('POST', LEARNING_PATHS.molecules, { token: teacherA(), body: { smiles: 'CCO', molfile: 'x' } })).toMatchObject({ status: 422, code: 'validation' });
+  });
+
+  it('security review #1: the star SMILES answers 422 at once; the center\'s day of drawings → 429 learn_molecule_limit', async (t) => {
+    need(t);
+    const tag = (i: number) => (i < 10 ? String(i) : `%${i}`);
+    const star = (n: number) => `${Array.from({ length: n }, (_, i) => `C${tag(i + 1)}`).join('')}C${Array.from({ length: n }, (_, i) => tag(i + 1)).join('')}`;
+    for (const [n, reason] of [[20, 'too_many_neighbours'], [36, 'too_many_rings'], [99, 'too_many_rings']] as const) {
+      const t0 = performance.now();
+      const r = await h!.call('POST', LEARNING_PATHS.molecules, { token: teacherA(), body: { smiles: star(n).slice(0, 1000) } });
+      expect(r, `star ${n}`).toMatchObject({ status: 422, code: 'learn_molecule_invalid', json: { details: { reason } } });
+      expect(performance.now() - t0, `star ${n}`).toBeLessThan(1500);
+    }
+    try {
+      // the day's drawings used up: a drawing answers 429; a text refused on its own (no drawing) still answers 422
+      for (;;) {
+        try {
+          moleculeDaily.take(1);
+        } catch {
+          break;
+        }
+      }
+      expect(await h!.call('POST', LEARNING_PATHS.molecules, { token: teacherA(), body: { smiles: 'CCN' } })).toMatchObject({ status: 429, code: 'learn_molecule_limit', json: { details: { limit: 300 } } });
+      expect(await h!.call('POST', LEARNING_PATHS.molecules, { token: teacherA(), body: { smiles: star(36) } })).toMatchObject({ status: 422, json: { details: { reason: 'too_many_rings' } } });
+      moleculeDaily.clear();
+      for (let i = 0; i < 10; i++) moleculeDaily.timedOut(1);
+      expect(await h!.call('POST', LEARNING_PATHS.molecules, { token: teacherA(), body: { smiles: 'CCN' } })).toMatchObject({ status: 429, code: 'learn_molecule_limit' });
+    } finally {
+      moleculeDaily.clear();
+    }
+    expect((await h!.call('POST', LEARNING_PATHS.molecules, { token: teacherA(), body: { smiles: 'CCN' } })).status).toBe(200);
   });
 
   it('the quota: a diagram past learningStorageBytes → 409 learn_quota_exceeded, nothing written', async (t) => {

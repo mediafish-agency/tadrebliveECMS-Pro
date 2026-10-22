@@ -10,7 +10,7 @@ import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { Toast } from '../../../core/feedback/toast.service';
 import { dialogContext } from '../../../core/ui/dialogs';
 import { moleculeSource } from '../../learning-content/lrn-render';
-import type { LrnMoleculeDialogData, LrnMoleculeDialogResult } from './molecule-types';
+import { moleculeErrorText, type LrnMoleculeDialogData, type LrnMoleculeDialogResult } from './molecule-types';
 
 const WIDTHS: LrnImageWidth[] = ['auto', 25, 50, 75, 100];
 const SMILES_RE = /^[A-Za-z0-9@+\-[\]()\\/%=#$:.*~]+$/;
@@ -222,8 +222,9 @@ export class LrnMoleculeDialog {
       this.data.media.rememberSvg(r.mediaId, r.svgPath);
       return r;
     } catch (err) {
-      const code = (err as { error?: { code?: string } })?.error?.code;
-      if (code === 'learn_molecule_invalid' || code === 'validation') this.problem.set(this.i18n.t('learning.editor.molecule.invalid'));
+      // a fixed code → its sentence under the field (the structure's reason, the busy queue, the center's day)
+      const text = moleculeErrorText(err);
+      if (text) this.problem.set(this.i18n.l(text));
       else this.toast.error(err);
       return null;
     } finally {

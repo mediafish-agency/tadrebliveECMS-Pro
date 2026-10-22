@@ -1214,6 +1214,36 @@ export interface LrnMoleculeDto {
   mediaId: number;
   svgPath: string;
 }
+/**
+ * Why a structure is refused: 422 learn_molecule_invalid {reason} (Phase 9b security review #1). The limits are checked
+ * on the text and on the structure parsed WITHOUT coordinates, before any drawing work: ≤ 250 atoms, ≤ 300 bonds, no
+ * atom with more than 8 neighbours, ≤ 32 rings (C60 has 31); `too_complex` = OpenChemLib ran out of its time (2.5 s)
+ * or memory drawing it. The dialog shows LRN_MOLECULE_REASON_LABELS[reason]. Beside it: 503 learn_molecule_busy (the
+ * drawing queue is full) and 429 learn_molecule_limit (the center's structures for today).
+ */
+export const LRN_MOLECULE_REASONS = [
+  'smiles_syntax', 'molfile_size', 'unreadable', 'empty', 'too_large', 'too_many_bonds', 'too_many_neighbours', 'too_many_rings', 'too_complex',
+  'smiles_canonical', 'drawing',
+] as const;
+export type LrnMoleculeReason = (typeof LRN_MOLECULE_REASONS)[number];
+/**
+ * A center's structures per Cairo day (429 learn_molecule_limit past either): the drawings OpenChemLib makes, and of
+ * them the ones that ran out of time. Counted in the API's memory (a restart starts the day again).
+ */
+export const LRN_MOLECULE_DAILY = { drawings: 300, timeouts: 10 } as const;
+export const LRN_MOLECULE_REASON_LABELS: Readonly<Record<LrnMoleculeReason, L>> = {
+  smiles_syntax: { ar: 'الصيغة تحتوي على رموز لا تُستخدم في نظام SMILES، أو أطول من المسموح به.', en: 'The formula has characters SMILES does not use, or it is too long.' },
+  molfile_size: { ar: 'ملف الصيغة فارغ أو أكبر من المسموح به.', en: 'The molfile is empty or larger than allowed.' },
+  unreadable: { ar: 'تعذّرت قراءة الصيغة. راجعها وحاول مرة أخرى.', en: 'The formula could not be read. Check it and try again.' },
+  empty: { ar: 'لا تحتوي الصيغة على أي ذرة.', en: 'The formula has no atoms.' },
+  too_large: { ar: 'الصيغة أكبر من المسموح به: 250 ذرة على الأكثر.', en: 'The structure is too large: 250 atoms at most.' },
+  too_many_bonds: { ar: 'الصيغة أكبر من المسموح به: 300 رابطة على الأكثر.', en: 'The structure is too large: 300 bonds at most.' },
+  too_many_neighbours: { ar: 'إحدى الذرات مرتبطة بأكثر من 8 ذرات، وهذا غير مسموح به.', en: 'One atom is bonded to more than 8 atoms, which is not allowed.' },
+  too_many_rings: { ar: 'تحتوي الصيغة على حلقات أكثر من المسموح به: 32 حلقة على الأكثر.', en: 'The structure has too many rings: 32 at most.' },
+  too_complex: { ar: 'الصيغة معقدة جدًا ولا يمكن رسمها. بسّطها وحاول مرة أخرى.', en: 'The structure is too complex to draw. Simplify it and try again.' },
+  smiles_canonical: { ar: 'تعذّر حفظ الصيغة بعد قراءتها. راجعها وحاول مرة أخرى.', en: 'The formula could not be stored after reading it. Check it and try again.' },
+  drawing: { ar: 'تعذّر رسم الصيغة. راجعها وحاول مرة أخرى.', en: 'The structure could not be drawn. Check it and try again.' },
+};
 
 /* ---- console P2 (C2): «معالجة الفيديو», «استهلاك التعلّم» */
 
