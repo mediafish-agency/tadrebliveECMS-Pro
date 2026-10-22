@@ -31,8 +31,16 @@ export function quietSql(t: SQL): SQL {
     else ${t} end)`;
 }
 
+/**
+ * A staff device whose sign-in is still live (alias `d`): its family has a live refresh row — the guard's own rule
+ * (auth/mobile/staff-devices.ts liveStaffDevice). A phone not opened past the sliding expiry (30 days) is signed out even
+ * before its absolute cap, and gets no push (P8-Q).
+ */
+export const STAFF_FAMILY_LIVE = sql`exists (select 1 from user_sessions fs_live where fs_live.family_id = d.family_id
+  and fs_live.user_id = d.user_id and fs_live.revoked_at is null and fs_live.expires_at > now())`;
+
 /** A live device that can receive a push now (alias `d`). */
-const RECEIVES = sql`d.revoked_at is null and d.hard_expires_at > now() and d.push_token is not null and d.push_enabled`;
+const RECEIVES = sql`d.revoked_at is null and d.hard_expires_at > now() and d.push_token is not null and d.push_enabled and ${STAFF_FAMILY_LIVE}`;
 
 /** The staff hook's rows (see the module comment). Resolves how many were queued. */
 export async function enqueueStaffDeliveries(conn: TenantConn, deliveries: readonly Delivery[]): Promise<number> {

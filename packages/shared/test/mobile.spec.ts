@@ -259,3 +259,17 @@ describe('paths and test ids stay out of the staff app\'s initial bundle (lazy c
     }
   });
 });
+
+describe('the portal kinds follow the center\'s sections (P8-Q)', () => {
+  it('each kind has its section; money only with showMoney; a missing section key reads as on', async () => {
+    const { PORTAL_PUSH_KIND_SECTION, portalPushKindShown, portalPushKindsShown, PORTAL_SECTIONS } = await import('../src/index.js');
+    expect(Object.keys(PORTAL_PUSH_KIND_SECTION).sort()).toEqual(Object.keys(PORTAL_PUSH_KINDS).sort());
+    for (const s of Object.values(PORTAL_PUSH_KIND_SECTION)) expect([...PORTAL_SECTIONS, 'money']).toContain(s);
+    expect(portalPushKindShown('payment.recorded', { sections: {}, showMoney: false })).toBe(false);
+    expect(portalPushKindShown('payment.recorded', { sections: {}, showMoney: true })).toBe(true);
+    expect(portalPushKindShown('attendance.late', { sections: null, showMoney: false })).toBe(true);
+    expect(portalPushKindShown('attendance.late', { sections: { attendance: false }, showMoney: true })).toBe(false);
+    expect(portalPushKindsShown({ sections: { schedule: false, results: false, attendance: false }, showMoney: false })).toEqual([]);
+    expect(MOBILE_LIMITS.push.tokenMax).toBeLessThanOrEqual(2048);
+  });
+});

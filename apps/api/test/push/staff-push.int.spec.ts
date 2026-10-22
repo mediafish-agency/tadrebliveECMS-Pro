@@ -15,6 +15,7 @@
  */
 import { openWorld, listing, newDevice, sql, type Center, type StaffSignedIn, type UserKey } from '../mobile/staff-world.js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { randomBytes } from 'node:crypto';
 import { DEVICE_PATHS, MOBILE_LIMITS, pushPrivacyViolations } from '@ecms/shared';
 import { writePlatformSecret } from '../../src/commerce/settings/secrets.js';
 import { platformDb } from '../../src/db/platform-db.js';
@@ -121,6 +122,11 @@ describe.skipIf(!w.up)('staff push registration (PUT DEVICE_PATHS.currentPush)',
     expect((off.body as { code?: string }).code).toBe('push_unavailable');
     await w.setApps(listing([w.c1.tenant.id], { push: true }));
     expect((await register(owner, 'short')).status).toBe(422);
+    // the longest accepted token fits the unique index (P8-Q: 4096 characters answered a 500); one more is a 422
+    // (random characters: a repeated one would compress and fit any btree entry)
+    const junk = (n: number) => randomBytes(n).toString('base64url').slice(0, n);
+    expect((await register(owner, junk(MOBILE_LIMITS.push.tokenMax))).status).toBe(204);
+    expect((await register(owner, junk(MOBILE_LIMITS.push.tokenMax + 1))).status).toBe(422);
     expect((await register(owner, tokenOf(1))).status).toBe(204);
     expect(await pushTokenOf(w.c1, owner.devicePublicId)).toBe(tokenOf(1));
     // the same install's token registered by another slot: taken from the first
@@ -219,6 +225,29 @@ describe.skipIf(!w.up)('enqueue → send → token cleanup', () => {
     expect((await outbox(w.c1)).find((r) => r.status === 'dropped')!.lastError).toBe('device');
     admin = await signIn(w.c1, 'admin');
     expect((await register(admin, tokenOf(2))).status).toBe(204);
+  });
+
+  it('a device whose sign-in ended (its family expired before the absolute cap) is neither queued nor sent (P8-Q)', async () => {
+    const fam = ((await w.c1.db.execute(sql`select family_id from staff_devices where public_id = ${admin.devicePublicId}::uuid`)).rows[0] as { family_id: string }).family_id;
+    const expire = (on: boolean) => w.c1.db.execute(on
+      ? sql`update user_sessions set expires_at = now() - interval '1 second' where family_id = ${fam} and revoked_at is null`
+      : sql`update user_sessions set expires_at = now() + interval '30 days' where family_id = ${fam} and revoked_at is null`);
+    try {
+      // queued while live, the family expires before the send: dropped
+      await paused(w.c1);
+      await rowsUntil(w.c1, 2);
+      await expire(true);
+      expect(await drain(w.c1)).toMatchObject({ sent: 1, dropped: 1 });
+      expect((await outbox(w.c1)).find((r) => r.status === 'dropped')).toMatchObject({ deviceId: await deviceIdOf(w.c1, admin.devicePublicId), lastError: 'device' });
+      // expired already: never queued (the owner's device still is)
+      await w.c1.db.execute(sql`delete from push_outbox`);
+      await paused(w.c1);
+      await rowsUntil(w.c1, 1);
+      await settle();
+      expect((await outbox(w.c1)).map((r) => r.deviceId)).toEqual([await deviceIdOf(w.c1, owner.devicePublicId)]);
+    } finally {
+      await expire(false);
+    }
   });
 
   it('a retryable answer queues the row again (Retry-After), up to 5 attempts; then failed', async () => {

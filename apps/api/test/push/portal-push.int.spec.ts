@@ -48,6 +48,7 @@ const inTx = <T>(fn: (tx: TenantConn) => Promise<T>): Promise<T> => runWithConte
 const one = async <T>(q: ReturnType<typeof sql>): Promise<T> => (await c.db.execute(q)).rows[0] as T;
 const all = async <T>(q: ReturnType<typeof sql>): Promise<T[]> => (await c.db.execute(q)).rows as T[];
 
+const ALL_SECTIONS = { attendance: true, marks: true, results: true, exams: true, schedule: true, lms: true };
 const G1 = '+201000000201';
 const G3 = '+201000000203';
 const ST3 = '+201100000203';
@@ -88,9 +89,14 @@ beforeAll(async () => {
   const ident = async (phone: string, notice: number | null) =>
     (await one<{ id: number }>(sql`insert into portal_identities (phone_e164, accepted_notice_version) values (${phone}, ${notice}) returning id`)).id;
   ids = { g1: await ident(G1, accepted), g3: await ident(G3, null), st3: await ident(ST3, accepted) };
-  const dev = async (identityId: number, token: string) => (await one<{ id: number }>(sql`insert into portal_devices
+  // each device bound to a LIVE family (a portal_sessions row): a device whose sign-in ended gets no push (P8-Q)
+  const dev = async (identityId: number, token: string) => {
+    await c.db.execute(sql`insert into portal_sessions (identity_id, token_hash, family_id, expires_at)
+      values (${identityId}, ${`h-pfam-${identityId}`}, ${`pfam-${identityId}`}, now() + interval '60 days')`);
+    return (await one<{ id: number }>(sql`insert into portal_devices
     (identity_id, family_id, device_hash, platform, app_version, hard_expires_at, push_token) values
     (${identityId}, ${`pfam-${identityId}`}, ${`phash-${identityId}`}, 'android', '1.0.0', now() + interval '180 days', ${token}) returning id`)).id;
+  };
   devices = { g1: await dev(ids.g1, TOKENS.g1), st3: await dev(ids.st3, TOKENS.st3), g3: await dev(ids.g3, TOKENS.g3) };
   const subject = (await one<{ id: number }>(sql`insert into subjects (name_ar) values ('الرياضيات') returning id`)).id;
   const teacher = (await one<{ id: number }>(sql`insert into teachers (name_ar) values ('أ. سامي') returning id`)).id;
@@ -117,7 +123,8 @@ beforeEach(async () => {
   await c.db.execute(sql`delete from portal_notifications`);
   await c.db.execute(sql`update portal_identities set push_prefs = '{}'::jsonb, accepted_notice_version = case when id = ${ids.g3} then null else ${PORTAL_PRIVACY_NOTICE.version}::int end`);
   await c.db.execute(sql`delete from portal_blocks`);
-  await c.db.execute(sql`update portal_settings set enabled = true`);
+  // the portal's sections all on and money shown: the producers' kinds are all visible (P8-Q: a hidden one is never told)
+  await c.db.execute(sql`update portal_settings set enabled = true, show_money = true, sections = ${JSON.stringify(ALL_SECTIONS)}::jsonb`);
   await w.setApps(listing([c.tenant.id], { push: true }));
 });
 
@@ -195,6 +202,32 @@ describe.skipIf(!w.up)('the portal producers (their real code paths)', () => {
     expect(JSON.stringify(n)).not.toContain('150');
   });
 
+  it('a section the center hides is never told — money while `showMoney` is off (the default), attendance with its section off (P8-Q)', async () => {
+    await c.db.execute(sql`update portal_settings set show_money = false`);
+    await inTx((tx) => collectPayment(tx, { studentId: c.students.s1, amount: 150, method: 'cash' }, null, { userId: c.users.owner, ip: null }));
+    expect(await notes()).toEqual([]);
+    expect(await outbox()).toEqual([]);
+    await c.db.execute(sql`update portal_settings set sections = ${JSON.stringify({ ...ALL_SECTIONS, attendance: false })}::jsonb`);
+    const sid = await session(today, '12:30', '13:30');
+    await inTx(async (tx) => checkInStudent(tx, sid, { studentId: c.students.s1 }, null, c.users.owner, await at('12:50')));
+    expect(await notes()).toEqual([]);
+    // on again: the next event is told
+    await c.db.execute(sql`update portal_settings set show_money = true, sections = ${JSON.stringify(ALL_SECTIONS)}::jsonb`);
+    await inTx((tx) => collectPayment(tx, { studentId: c.students.s1, amount: 150, method: 'cash' }, null, { userId: c.users.owner, ip: null }));
+    expect((await notes()).map((n) => n.kind)).toEqual(['payment.recorded']);
+  });
+
+  it('a device whose sign-in ended (its family expired before the absolute cap) gets no push row (P8-Q)', async () => {
+    await c.db.execute(sql`update portal_sessions set expires_at = now() - interval '1 second' where family_id = ${`pfam-${ids.g1}`}`);
+    try {
+      await inTx((tx) => collectPayment(tx, { studentId: c.students.s1, amount: 150, method: 'cash' }, null, { userId: c.users.owner, ip: null }));
+      expect((await notes()).map((n) => n.kind)).toEqual(['payment.recorded']);
+      expect(await outbox()).toEqual([]);
+    } finally {
+      await c.db.execute(sql`update portal_sessions set expires_at = now() + interval '60 days' where family_id = ${`pfam-${ids.g1}`}`);
+    }
+  });
+
   it('the sweep\'s absences: a taken session over by 15 minutes, absent students, once', async () => {
     const yesterday = (await one<{ d: string }>(sql`select to_char(${today}::date - 1, 'YYYY-MM-DD') as d`)).d;
     const sid = await session(yesterday, '20:00', '21:00');
@@ -246,11 +279,16 @@ describe.skipIf(!w.up)('the portal rows at send', () => {
       ['stale', () => c.db.execute(sql`update payments set state = 'void', void_reason = 'test', voided_at = now() where student_id = ${c.students.s1} and state = 'posted'`)],
       ['portal_closed', () => c.db.execute(sql`update portal_settings set enabled = false`)],
       ['device', () => c.db.execute(sql`update portal_devices set revoked_at = now(), revoke_reason = 'logout', push_token = null where id = ${devices.g1}`)],
+      // P8-Q: the center hid money since the row was queued; the device's sign-in ended (its family expired) since
+      ['section_off', () => c.db.execute(sql`update portal_settings set show_money = false`)],
+      ['device', () => c.db.execute(sql`update portal_sessions set expires_at = now() - interval '1 second' where family_id = ${`pfam-${ids.g1}`}`)],
     ];
     for (const [why, apply] of cases) {
       await c.db.execute(sql`delete from push_outbox`);
       await c.db.execute(sql`delete from portal_blocks`);
-      await c.db.execute(sql`update portal_settings set enabled = true`);
+      await c.db.execute(sql`update portal_settings set enabled = true, show_money = true`);
+      await c.db.execute(sql`update portal_devices set revoked_at = null, revoke_reason = null, push_token = ${TOKENS.g1} where id = ${devices.g1}`);
+      await c.db.execute(sql`update portal_sessions set expires_at = now() + interval '60 days' where family_id = ${`pfam-${ids.g1}`}`);
       await c.db.execute(sql`update portal_identities set push_prefs = '{}'::jsonb, accepted_notice_version = ${PORTAL_PRIVACY_NOTICE.version} where id = ${ids.g1}`);
       const rows = await queued();
       expect(rows, why).toHaveLength(1);
@@ -260,6 +298,7 @@ describe.skipIf(!w.up)('the portal rows at send', () => {
       expect((await outbox())[0], why).toMatchObject({ status: 'dropped', lastError: why });
     }
     await c.db.execute(sql`update portal_devices set revoked_at = null, revoke_reason = null, push_token = ${TOKENS.g1} where id = ${devices.g1}`);
+    await c.db.execute(sql`update portal_sessions set expires_at = now() + interval '60 days' where family_id = ${`pfam-${ids.g1}`}`);
     expect(fake.messages).toEqual([]);
   });
 
@@ -307,6 +346,12 @@ describe.skipIf(!w.up)('PORTAL_APP_PATHS: notifications, prefs, the device', () 
     expect(scoped.body.items.every((i) => i.studentId === c.students.s1)).toBe(true);
     expect(scoped.body.unread).toBe(3);
     expect((await w.call('POST', PORTAL_APP_PATHS.notificationRead(scoped.body.items[0]!.id), { token })).status).toBe(204);
+    expect((await page()).body.unread).toBe(2);
+    // the center hides money (P8-Q): its rows leave the list and the count, and read-all leaves them unread
+    await c.db.execute(sql`update portal_settings set show_money = false`);
+    expect((await page()).body).toMatchObject({ items: [], unread: 0, nextBefore: null });
+    expect((await w.call('POST', PORTAL_APP_PATHS.notificationsReadAll, { token })).status).toBe(204);
+    await c.db.execute(sql`update portal_settings set show_money = true`);
     expect((await page()).body.unread).toBe(2);
     expect((await w.call('POST', PORTAL_APP_PATHS.notificationsReadAll, { token })).status).toBe(204);
     expect((await page()).body.unread).toBe(0);

@@ -16,6 +16,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { eq } from 'drizzle-orm';
 import { MOBILE_LIMITS } from '@ecms/shared';
 import { runWithContext, type ReqCtx } from '../../core/tenancy/tenant-context.js';
+import { loggableError } from '../../core/http/all-exceptions.filter.js';
 import { errorText } from '../../db/migrator.js';
 import { baseConn, pg } from '../../db/pg.js';
 import { platformDb } from '../../db/platform-db.js';
@@ -149,7 +150,8 @@ export async function runPushCenter(tenant: TenantRecord, o: RunPushCenterOption
       return true;
     }, 'ecms-push-worker');
   } catch (e) {
-    log.warn(`push worker (${tenant.slug}): ${errorText(e)}`);
+    // never a query's parameters (a token, a phone): loggableError keeps the SQL and scrubs the values (P8-Q)
+    log.warn(`push worker (${tenant.slug}): ${e instanceof Error ? loggableError(e).msg : errorText(e)}`);
     return false;
   } finally {
     inFlight.delete(tenant.id);

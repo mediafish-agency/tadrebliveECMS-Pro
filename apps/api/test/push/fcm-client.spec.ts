@@ -11,7 +11,7 @@
  */
 import { generateKeyPairSync } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { FcmClient, FcmServiceAccountError, fcmInFlight, parseServiceAccount, type FcmServiceAccount } from '../../src/modules/push/fcm-client.js';
+import { FcmClient, FcmServiceAccountError, GOOGLE_TOKEN_URI, fcmInFlight, parseServiceAccount, type FcmServiceAccount } from '../../src/modules/push/fcm-client.js';
 import { FAKE_FCM_PROJECT, startFakeFcm, type FakeFcm } from '../fakes/fake-fcm.js';
 
 let fake: FakeFcm;
@@ -54,6 +54,20 @@ describe('parseServiceAccount', () => {
     }
     // the real Google endpoint is https
     expect(parseServiceAccount(JSON.stringify({ ...good, token_uri: 'https://oauth2.googleapis.com/token' })).tokenUri).toBe('https://oauth2.googleapis.com/token');
+  });
+
+  it('in production only Google\'s token endpoint: the signed assertion never goes to a host the JSON names (P8-Q)', () => {
+    const good = fake.serviceAccount as unknown as Record<string, unknown>;
+    const before = process.env['NODE_ENV'];
+    process.env['NODE_ENV'] = 'production';
+    try {
+      for (const uri of [`${fake.url}/token`, 'https://evil.example/token', 'https://oauth2.googleapis.com.evil.example/token']) {
+        expect(() => parseServiceAccount(JSON.stringify({ ...good, token_uri: uri })), uri).toThrow(/must be Google's in production/);
+      }
+      expect(parseServiceAccount(JSON.stringify({ ...good, token_uri: GOOGLE_TOKEN_URI })).tokenUri).toBe(GOOGLE_TOKEN_URI);
+    } finally {
+      process.env['NODE_ENV'] = before;
+    }
   });
 });
 

@@ -19,7 +19,7 @@
  * sessions that ended 15 minutes ago or more (≤ 24 h), absent students not covered by the same lesson in another group.
  */
 import { sql, type SQL } from 'drizzle-orm';
-import { PORTAL_PRIVACY_NOTICE, PORTAL_PUSH_KINDS, portalPushPrefs, type PortalNotifParams, type PortalPushKind } from '@ecms/shared';
+import { PORTAL_PRIVACY_NOTICE, PORTAL_PUSH_KINDS, portalPushKindShown, portalPushPrefs, type PortalNotifParams, type PortalPushKind } from '@ecms/shared';
 import type { TenantConn, TenantRecord } from '../../db/types.js';
 import { portalState } from '../../portal/portal-state.js';
 import { one, pgArray, rows } from '../billing/sql.js';
@@ -65,6 +65,13 @@ export async function eventStudents(conn: TenantConn, kind: PortalPushKind, para
   }
 }
 
+/**
+ * A portal device whose sign-in is still live (alias `d`): its family has a live refresh row — a phone not opened past the
+ * sliding expiry (60 days) is signed out even before its absolute cap, and gets no push (P8-Q; the guard's own rule).
+ */
+export const PORTAL_FAMILY_LIVE = sql`exists (select 1 from portal_sessions fs_live where fs_live.family_id = d.family_id
+  and fs_live.identity_id = d.identity_id and fs_live.revoked_at is null and fs_live.expires_at > now())`;
+
 /** Steps 2–4 for the given students (see the module comment). */
 async function writeRows(conn: TenantConn, kind: PortalPushKind, params: PortalNotifParams, key: string, studentIds: readonly number[], dueAt: Date | null): Promise<PortalEventResult> {
   if (!studentIds.length) return { notifications: 0, queued: 0 };
@@ -105,6 +112,7 @@ async function writeRows(conn: TenantConn, kind: PortalPushKind, params: PortalN
       from n join fs on fs.identity_id = n.identity_id and fs.student_id = n.student_id
       join portal_devices d on d.identity_id = n.identity_id
         and d.revoked_at is null and d.hard_expires_at > now() and d.push_token is not null and d.push_enabled
+        and ${PORTAL_FAMILY_LIVE}
       where coalesce((fs.push_prefs ->> ${pref}::text)::boolean, ${prefDefault}::boolean)
       on conflict (dedupe_key) do nothing
       returning 1
@@ -116,7 +124,8 @@ async function writeRows(conn: TenantConn, kind: PortalPushKind, params: PortalN
 /** One portal event (hooks.ts portalPushEvent → here, in a savepoint). Nothing while the portal is not open. */
 export async function writePortalEvent(conn: TenantConn, tenant: Pick<TenantRecord, 'id' | 'access'>, ev: PortalPushEvent): Promise<PortalEventResult> {
   const st = await portalState(conn, tenant);
-  if (!st.open) return { notifications: 0, queued: 0 };
+  // a section the center hides (or money while `showMoney` is off) is never told (P8-Q)
+  if (!st.open || !st.settings || !portalPushKindShown(ev.kind, st.settings)) return { notifications: 0, queued: 0 };
   const students = await eventStudents(conn, ev.kind, ev.params, ev.studentIds);
   return writeRows(conn, ev.kind, ev.params, ev.key, students, ev.dueAt ?? null);
 }
@@ -127,7 +136,7 @@ export async function writePortalEvent(conn: TenantConn, tenant: Pick<TenantReco
  */
 export async function portalAbsencesDue(conn: TenantConn, tenant: Pick<TenantRecord, 'id' | 'access'>, o: { sessionIds?: readonly number[] } = {}): Promise<PortalEventResult> {
   const st = await portalState(conn, tenant);
-  if (!st.open) return { notifications: 0, queued: 0 };
+  if (!st.open || !st.settings || !portalPushKindShown('attendance.absent', st.settings)) return { notifications: 0, queued: 0 };
   const only = o.sessionIds ? sql`and x.id = any(${pgArray(o.sessionIds)}::int[])` : sql``;
   const due = await rows<{ sessionId: number; groupId: number; date: string; students: number[] }>(conn, sql`
     select x.id as "sessionId", x.group_id as "groupId", to_char(x.date, 'YYYY-MM-DD') as date, array_agg(a.student_id order by a.student_id) as students

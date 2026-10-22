@@ -9,7 +9,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { PORTAL_PUSH_KINDS, STAFF_PUSH_KINDS, pushLocKey, pushPrivacyViolations } from '@ecms/shared';
-import { buildFcmMessage, pushKindDef } from '../../src/modules/push/push-message.js';
+import { buildFcmMessage, pushKindDef, pushRowPayloadOk } from '../../src/modules/push/push-message.js';
 
 const DEVICE = { publicId: '3f2c9a10-4b7d-4e21-9f00-123456789abc', token: 'fcm-token:APA91bExampleTokenValue_with-symbols1234567890' };
 const NOW = new Date('2026-10-22T10:00:00Z');
@@ -81,5 +81,22 @@ describe('the FCM message of every kind: loc-keys and ids only', () => {
     expect(leak((m) => { (m['data'] as Record<string, string>)['amount'] = '1500'; })).toEqual(['data.amount: digits']);
     expect(leak((m) => { ((m['android'] as Record<string, Record<string, string>>)['notification']!)['title'] = 'Absent'; })).toEqual(['android.notification.title: text']);
     expect(leak((m) => { (m['data'] as Record<string, string>)['link'] = 'mailto:a@b.c'; })).toEqual(['data.link: contact']);
+  });
+});
+
+describe('the payload allowlist at send (P8-Q): only what the producers write', () => {
+  it('ids as integers, a route of the row\'s target, a chat collapse key, no other key', () => {
+    expect(pushRowPayloadOk({ target: 'staff', data: { v: '1', k: 'announcement', r: 'notifications', id: '42' }, collapseKey: null })).toBe(true);
+    expect(pushRowPayloadOk({ target: 'portal', data: { v: '1', k: 'payment.recorded', r: 'p.receipts', id: '7', sid: '3' }, collapseKey: null })).toBe(true);
+    expect(pushRowPayloadOk({ target: 'staff', data: { v: '1', k: 'chat.inbound', r: 'chat', id: '9' }, collapseKey: 'chat:9' })).toBe(true);
+    const bads: { target: 'staff' | 'portal'; data: Record<string, string>; collapseKey: string | null }[] = [
+      { target: 'staff', data: { v: '1', k: 'announcement', r: 'notifications', id: '01012345678x' }, collapseKey: null },
+      { target: 'portal', data: { v: '1', k: 'payment.recorded', r: 'p.receipts', id: '7', sid: '+201012345678' }, collapseKey: null },
+      { target: 'staff', data: { v: '1', k: 'announcement', r: 'p.receipts', id: '1' }, collapseKey: null },
+      { target: 'staff', data: { v: '1', k: 'announcement', r: 'notifications', id: '1', name: 'منى' }, collapseKey: null },
+      { target: 'staff', data: { v: '1', k: 'chat.inbound', r: 'chat', id: '1' }, collapseKey: 'chat:منى' },
+      { target: 'staff', data: { v: '1', k: 'announcement', r: 'toString', id: '1' }, collapseKey: null },
+    ];
+    for (const bad of bads) expect(pushRowPayloadOk(bad), JSON.stringify(bad)).toBe(false);
   });
 });

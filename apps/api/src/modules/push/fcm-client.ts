@@ -26,12 +26,16 @@ export interface FcmServiceAccount {
   tokenUri: string;
 }
 
+/** Google's OAuth 2.0 token endpoint: the only service-account `token_uri` accepted in production. */
+export const GOOGLE_TOKEN_URI = 'https://oauth2.googleapis.com/token';
+
 /** Why a service-account JSON is refused (never echoes a value). */
 export class FcmServiceAccountError extends Error {}
 
 /**
  * A Firebase service account's JSON (Google Cloud «Keys» → JSON): `type` service_account, `project_id`, `client_email`,
- * a PEM `private_key` that parses, an https `token_uri` (http only on loopback, for the fake). Throws
+ * a PEM `private_key` that parses, an https `token_uri` (http only on loopback, for the fake; in production only
+ * GOOGLE_TOKEN_URI). Throws
  * FcmServiceAccountError naming the field.
  */
 export function parseServiceAccount(text: string): FcmServiceAccount {
@@ -67,6 +71,8 @@ export function parseServiceAccount(text: string): FcmServiceAccount {
   }
   const loopback = u.hostname === '127.0.0.1' || u.hostname === 'localhost';
   if (u.protocol !== 'https:' && !(loopback && u.protocol === 'http:')) throw new FcmServiceAccountError('`token_uri` must be https');
+  // production: Google's endpoint only — the signed assertion never goes to a host the JSON names (P8-Q)
+  if (process.env['NODE_ENV'] === 'production' && tokenUri !== GOOGLE_TOKEN_URI) throw new FcmServiceAccountError('`token_uri` must be Google\'s in production');
   return { projectId, clientEmail, privateKey, tokenUri };
 }
 

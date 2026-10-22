@@ -27,7 +27,7 @@
 import { randomUUID } from 'node:crypto';
 import { Logger } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
-import { MOBILE_LIMITS, NOTIF_KINDS, PORTAL_PRIVACY_NOTICE, isMutableCategory, isNotifKind, portalPushPrefs, PORTAL_PUSH_KINDS, type PortalPushKind } from '@ecms/shared';
+import { MOBILE_LIMITS, NOTIF_KINDS, PORTAL_PRIVACY_NOTICE, isMutableCategory, isNotifKind, portalPushKindShown, portalPushPrefs, PORTAL_PUSH_KINDS, type PortalPushKind } from '@ecms/shared';
 import { appsPushOn } from '../../auth/apps-state.js';
 import type { TenantConn, TenantRecord } from '../../db/types.js';
 import type { PortalAccessResolver, PortalSettingsRow } from '../../portal/contracts.js';
@@ -36,8 +36,9 @@ import { portalState } from '../../portal/portal-state.js';
 import { one, pgArray, rows } from '../billing/sql.js';
 import type { FcmClient, FcmOutcome } from './fcm-client.js';
 import { fcmClient } from './fcm-credentials.js';
-import { buildFcmMessage, pushKindDef, type PushTarget } from './push-message.js';
-import { quietSql } from './push-outbox.js';
+import { buildFcmMessage, pushKindDef, pushRowPayloadOk, type PushTarget } from './push-message.js';
+import { PORTAL_FAMILY_LIVE } from './portal-events.js';
+import { STAFF_FAMILY_LIVE, quietSql } from './push-outbox.js';
 import { registerPushDrainer } from './push-wake.js';
 
 const log = new Logger('PushDrain');
@@ -133,7 +134,7 @@ async function checkStaff(db: TenantConn, list: ClaimedRow[]): Promise<Map<numbe
   if (!list.length) return out;
   const found = await rows<{ id: number; publicId: string | null; token: string | null; deviceOk: boolean; userOk: boolean; muted: string[] | null }>(db, sql`
     select o.id, d.public_id::text as "publicId", d.push_token as token,
-      coalesce(d.revoked_at is null and d.hard_expires_at > now() and d.push_token is not null and d.push_enabled and d.mode = 'staff', false) as "deviceOk",
+      coalesce(d.revoked_at is null and d.hard_expires_at > now() and d.push_token is not null and d.push_enabled and d.mode = 'staff' and ${STAFF_FAMILY_LIVE}, false) as "deviceOk",
       coalesce(u.active, false) as "userOk",
       (select array(select jsonb_array_elements_text(coalesce(us.notification_prefs -> 'muted', '[]'::jsonb)))
         from user_settings us where us.user_id = d.user_id) as muted
@@ -186,7 +187,7 @@ async function checkPortal(db: TenantConn, list: ClaimedRow[], settings: PortalS
     prefs: unknown; notifId: number | null; studentId: number | null; notifKind: string | null; params: Record<string, unknown> | null;
   }>(db, sql`
     select o.id, d.public_id::text as "publicId", d.push_token as token,
-      coalesce(d.revoked_at is null and d.hard_expires_at > now() and d.push_token is not null and d.push_enabled, false) as "deviceOk",
+      coalesce(d.revoked_at is null and d.hard_expires_at > now() and d.push_token is not null and d.push_enabled and ${PORTAL_FAMILY_LIVE}, false) as "deviceOk",
       i.id as "identityId", i.phone_e164 as phone,
       coalesce(i.status = 'active' and i.kind = 'phone' and i.accepted_notice_version = ${PORTAL_PRIVACY_NOTICE.version}::int, false) as "identityOk",
       i.push_prefs as prefs, pn.id as "notifId", pn.student_id as "studentId", pn.kind as "notifKind", pn.params
@@ -209,6 +210,11 @@ async function checkPortal(db: TenantConn, list: ClaimedRow[], settings: PortalS
     const def = PORTAL_PUSH_KINDS[kind];
     if (!def || f.notifId == null || f.studentId == null || f.notifKind !== row.kind) {
       out.set(row.id, { drop: 'notification' });
+      continue;
+    }
+    if (!portalPushKindShown(kind, settings)) {
+      // the center hid the kind's section (or money) since it was queued (P8-Q)
+      out.set(row.id, { drop: 'section_off' });
       continue;
     }
     if (!portalPushPrefs(f.prefs)[def.pref]) {
@@ -311,9 +317,13 @@ export async function drainPushCenter(db: TenantConn, tenant: TenantRecord, o: P
     return res;
   }
   const portal = await portalState(db, tenant);
-  // the portal's quiet hours: their end when now is inside them (one read per pass)
-  const q = await one<{ until: Date | string; now: Date | string }>(db, sql`select ${quietSql(sql`now()`)} as until, now() as now`);
-  const quietUntil = quietOverride !== undefined ? quietOverride : q && new Date(q.until) > new Date(q.now) ? new Date(q.until) : null;
+  // the portal's quiet hours: their end when now is inside them — read per batch, so a long pass that crosses 22:00
+  // holds its later portal rows (P8-Q)
+  const quietNow = async (): Promise<Date | null> => {
+    if (quietOverride !== undefined) return quietOverride;
+    const q = await one<{ until: Date | string; now: Date | string }>(db, sql`select ${quietSql(sql`now()`)} as until, now() as now`);
+    return q && new Date(q.until) > new Date(q.now) ? new Date(q.until) : null;
+  };
   const max = o.maxSends ?? PUSH_DRAIN_MAX_SENDS;
   const token = randomUUID();
   let handled = 0;
@@ -324,7 +334,7 @@ export async function drainPushCenter(db: TenantConn, tenant: TenantRecord, o: P
     const staff = await checkStaff(db, batch.filter((r) => r.target === 'staff'));
     const portalRows = batch.filter((r) => r.target === 'portal');
     const checks = portal.open && portal.settings
-      ? await checkPortal(db, portalRows, portal.settings, quietUntil)
+      ? await checkPortal(db, portalRows, portal.settings, portalRows.length ? await quietNow() : null)
       : new Map(portalRows.map((r) => [r.id, { drop: 'portal_closed' } as Check]));
     for (const [k, v] of staff) checks.set(k, v);
     const sends = batch.map(async (row) => {
@@ -333,6 +343,10 @@ export async function drainPushCenter(db: TenantConn, tenant: TenantRecord, o: P
       if ('device' in check) {
         if (!pushKindDef(row.target, row.kind)) {
           await settle(db, token, row, { drop: 'kind' }, null, res);
+          return;
+        }
+        if (!pushRowPayloadOk(row)) {
+          await settle(db, token, row, { drop: 'payload' }, null, res);
           return;
         }
         outcome = await client.send(buildFcmMessage({ target: row.target, kind: row.kind, data: row.data, collapseKey: row.collapseKey, expiresAt: row.expiresAt }, check.device));

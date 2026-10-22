@@ -15,7 +15,7 @@
  * chat's `chat:<conversationId>`) is the Android tag and the APNs collapse id too, so a newer push replaces the older one.
  * pushPrivacyViolations(message) is [] for every message built here (test/push/payload-privacy.spec.ts).
  */
-import { PORTAL_PUSH_KINDS, STAFF_PUSH_KINDS, pushLocKey, type PushData, type PushKindDef, type PushRouteKey } from '@ecms/shared';
+import { PORTAL_PUSH_KINDS, PUSH_ROUTES, STAFF_PUSH_KINDS, pushLocKey, type PushData, type PushKindDef, type PushRouteKey } from '@ecms/shared';
 
 export type PushTarget = 'staff' | 'portal';
 
@@ -23,6 +23,24 @@ export type PushTarget = 'staff' | 'portal';
 export function pushKindDef(target: PushTarget, kind: string): PushKindDef | null {
   const table = (target === 'staff' ? STAFF_PUSH_KINDS : PORTAL_PUSH_KINDS) as Record<string, PushKindDef>;
   return Object.prototype.hasOwnProperty.call(table, kind) ? table[kind]! : null;
+}
+
+/**
+ * Is the row's payload exactly what the producers write (P8-Q: an allowlist at send, not only the specs' checker)? `id` /
+ * `sid` internal integers, `r` a PUSH_ROUTES key of the row's target, a collapse key `chat:<id>`, no other data key. A
+ * row failing it is dropped (`payload`), never sent.
+ */
+export function pushRowPayloadOk(row: Pick<PushRowForMessage, 'target' | 'data' | 'collapseKey'>): boolean {
+  const int = (v: unknown) => typeof v === 'string' && /^\d{1,19}$/.test(v);
+  for (const [k, v] of Object.entries(row.data)) {
+    if (k === 'id' || k === 'sid') {
+      if (!int(v)) return false;
+    } else if (k === 'r') {
+      const route = Object.prototype.hasOwnProperty.call(PUSH_ROUTES, String(v)) ? PUSH_ROUTES[v as PushRouteKey] : null;
+      if (route?.target !== row.target) return false;
+    } else if (k !== 'v' && k !== 'k') return false;
+  }
+  return row.collapseKey === null || /^chat:\d{1,19}$/.test(row.collapseKey);
 }
 
 /** What the message needs of an outbox row. `data` = PushData without `s` (the drain adds the device's public id). */

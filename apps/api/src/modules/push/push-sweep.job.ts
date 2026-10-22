@@ -12,6 +12,7 @@ import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@ne
 import { and, inArray } from 'drizzle-orm';
 import { MOBILE_LIMITS, appsAnyMobile } from '@ecms/shared';
 import { appsSetting } from '../../auth/apps-state.js';
+import { loggableError } from '../../core/http/all-exceptions.filter.js';
 import { latestSchemaVersion } from '../../db/migrator.js';
 import { platformDb } from '../../db/platform-db.js';
 import { tenants } from '../../db/platform.schema.js';
@@ -70,7 +71,7 @@ export class PushSweepJob implements OnModuleInit, OnModuleDestroy {
     try {
       list = await this.listedCenters();
     } catch (e) {
-      this.log.warn(`push sweep: ${e instanceof Error ? e.message : String(e)}`);
+      this.log.warn(`push sweep: ${e instanceof Error ? loggableError(e).msg : String(e)}`);
       return 0;
     }
     if (!list.length) return 0;
@@ -82,7 +83,7 @@ export class PushSweepJob implements OnModuleInit, OnModuleDestroy {
     };
     const due = list.filter((t) => all || isOpen(t));
     const done = await Promise.all(due.map((t) => (this.stopped ? false : runPushCenter(t, { openOwnPool: all, precheck: hasPushWork }).catch((e: unknown) => {
-      this.log.warn(`push sweep (${t.slug}): ${e instanceof Error ? e.message : String(e)}`);
+      this.log.warn(`push sweep (${t.slug}): ${e instanceof Error ? loggableError(e).msg : String(e)}`);
       return false;
     }))));
     return done.filter(Boolean).length;

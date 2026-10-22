@@ -17,7 +17,7 @@
 import type { AuthResponse } from './api.js';
 import type { OtpChallengeInfo } from './commerce.js';
 import type { L, Lang } from './i18n.js';
-import type { PortalAuthResponse } from './portal.js';
+import type { PortalAuthResponse, PortalSection } from './portal.js';
 
 /* ------------------------------------------------------------------ availability (the platform setting `apps`) */
 
@@ -197,8 +197,11 @@ export const MOBILE_LIMITS = {
     sendTimeoutMs: 10_000, inFlightPerProcess: 4, maxAttempts: 5, wakeDebounceMs: 500, sweepSec: 60, oauthRefreshBeforeSec: 300,
     /** a portal row due in these Cairo hours waits until `to` */
     portalQuietHours: { from: '22:00', to: '07:00' },
-    /** an FCM registration token's longest accepted length */
-    tokenMax: 4096,
+    /**
+     * an FCM registration token's longest accepted length (real ones are ~150–200 characters): 2048, under the 2,704-byte
+     * btree entry limit of the unique push_token indexes (4096 answered a 500 to a long junk token; P8-Q)
+     */
+    tokenMax: 2048,
   },
   /** retention (the existing daily jobs): revoked devices 30 days, terminal outbox rows 7, portal notifications 90, used / expired pairings 7 */
   retention: { revokedDevicesDays: 30, outboxTerminalDays: 7, portalNotificationsDays: 90, pairingsDays: 7 },
@@ -444,6 +447,31 @@ export const PORTAL_PUSH_KINDS = {
 } as const satisfies Record<string, PortalPushKindDef>;
 export type PortalPushKind = keyof typeof PORTAL_PUSH_KINDS;
 export const PORTAL_PUSH_KIND_LIST = Object.keys(PORTAL_PUSH_KINDS) as PortalPushKind[];
+
+/**
+ * The portal section that governs each portal kind (P8-Q): a center that hides a section — or money (`showMoney`, off by
+ * default) — gets neither the notification row, nor the push, nor the item in «الإشعارات» for its kinds; the data routes
+ * answer 404 portal_section_off for the same sections.
+ */
+export const PORTAL_PUSH_KIND_SECTION = {
+  'attendance.absent': 'attendance',
+  'attendance.late': 'attendance',
+  'attendance.arrived': 'attendance',
+  'exam.results_published': 'results',
+  'session.cancelled': 'schedule',
+  'session.moved': 'schedule',
+  'payment.recorded': 'money',
+} as const satisfies Record<PortalPushKind, PortalSection | 'money'>;
+
+/** Does the center's portal show this kind now? (its section on — a missing key reads as on — or, for money, `showMoney`) */
+export function portalPushKindShown(kind: PortalPushKind, s: { sections: Partial<Record<PortalSection, boolean>> | null | undefined; showMoney: boolean }): boolean {
+  const section = PORTAL_PUSH_KIND_SECTION[kind];
+  return section === 'money' ? s.showMoney === true : s.sections?.[section] !== false;
+}
+
+/** The portal kinds the center shows now (portalPushKindShown). */
+export const portalPushKindsShown = (s: { sections: Partial<Record<PortalSection, boolean>> | null | undefined; showMoney: boolean }): PortalPushKind[] =>
+  PORTAL_PUSH_KIND_LIST.filter((k) => portalPushKindShown(k, s));
 
 export const isStaffPushKind = (k: string): k is StaffPushKind => Object.prototype.hasOwnProperty.call(STAFF_PUSH_KINDS, k);
 export const isPortalPushKind = (k: string): k is PortalPushKind => Object.prototype.hasOwnProperty.call(PORTAL_PUSH_KINDS, k);
