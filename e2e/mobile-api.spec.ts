@@ -10,17 +10,21 @@
  *     is listed, the owner's number gets a code (`app_find_center`) and the verify lists their center on its primary host;
  *  4. the center logo carries CORP `cross-origin` through Caddy (an <img> in the app's WebView);
  *  5. preflights from the app's origins through Caddy: no `Access-Control-*` header at all while the center is not
- *     listed (G0); listed, P8-A1's CORS answers 204 with the app origin — checked once A1's core/http/cors.ts is on the
- *     branch (p8-int), skipped before.
+ *     listed (G0); listed, P8-A1's CORS answers 204 with the app origin;
+ *  6. push (P8-A3) through the REAL API process and the fake FCM (test/fakes/fake-fcm.ts): an app sign-in registers its
+ *     FCM token, an announcement is pushed by the API's own worker (enqueue → wake → send), loc-keys and ids only, and
+ *     an UNREGISTERED answer clears the device's token. Needs E2E_FCM_URL (the fake, e.g. http://127.0.0.1:3563) and the
+ *     stack's API started with FCM_API_BASE at it; skipped otherwise.
  * The platform setting `apps` is restored afterwards.
  */
-import { existsSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, request as pwRequest, test, type APIRequestContext, type APIResponse } from '@playwright/test';
 import {
-  API, APP_LINK_PATHS, DEFAULT_PLATFORM_SETTINGS, MOBILE_APP_ID, MOBILE_APP_ORIGINS, MOBILE_CORS_ALLOW_HEADERS, MOBILE_CORS_MAX_AGE_SEC, MOBILE_CORS_METHODS,
-  MOBILE_PATHS, type AppFindCenterStartResponse, type AppFindCenterVerifyResponse, type AppsPlatformSetting, type AppVersionDto,
+  API, APP_LINK_PATHS, DEFAULT_PLATFORM_SETTINGS, DEVICE_PATHS, MOBILE_APP_ID, MOBILE_APP_ORIGINS, MOBILE_CORS_ALLOW_HEADERS, MOBILE_CORS_MAX_AGE_SEC,
+  MOBILE_CORS_METHODS, MOBILE_PATHS, pushPrivacyViolations, type AppFindCenterStartResponse, type AppFindCenterVerifyResponse, type AppsPlatformSetting,
+  type AppVersionDto, type MobileAuthResponse, type StaffDeviceDto,
 } from '@ecms/shared';
 import { Api, DOOR, getPlatformSetting, otpCode, ownerApi, provisionCenter, setPlatformSetting, uniqueMobile, type DoorCenter } from './helpers/door.js';
 import { logoPng } from './helpers/png.js';
@@ -28,8 +32,8 @@ import { logoPng } from './helpers/png.js';
 test.describe.configure({ mode: 'serial' });
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-/** P8-A1's CORS layer (core/http/cors.ts): the listed-center preflights run once it is on the branch. */
-const CORS_BUILT = existsSync(resolve(ROOT, 'apps/api/src/core/http/cors.ts'));
+/** The fake FCM the stack's API sends to (FCM_API_BASE); unset: the push test is skipped. */
+const FCM_URL = process.env['E2E_FCM_URL']?.replace(/\/+$/, '') || null;
 const APP_HEADERS = { 'X-ECMS-Client': 'ECMS-App/1.0.0 (android 15; 1)', 'X-ECMS-Device': '6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b' };
 const LISTED_NONE: AppsPlatformSetting = { ...DEFAULT_PLATFORM_SETTINGS.apps };
 
@@ -160,7 +164,6 @@ test('find-center for the app: 404 mobile_disabled while nothing is listed; list
 });
 
 test('preflights from the app\'s origins once the center is listed: P8-A1\'s CORS through Caddy (204, the origin, no credentials)', async () => {
-  test.skip(!CORS_BUILT, 'P8-A1\'s CORS (apps/api/src/core/http/cors.ts) is not on this branch yet');
   await setApps({ mobile: { allCenters: false, tenantIds: [center.tenantId] }, push: false, directory: false });
   for (const origin of MOBILE_APP_ORIGINS) {
     for (const [base, path, method] of [[center.url, API.boot, 'GET'], [center.url, MOBILE_PATHS.staff.login, 'POST'], [DOOR.url, MOBILE_PATHS.publicApp.findCenterStart, 'POST']] as const) {
@@ -183,4 +186,52 @@ test('preflights from the app\'s origins once the center is listed: P8-A1\'s COR
   }
   const stranger = await req.fetch(`${center.url}${API.boot}`, { method: 'OPTIONS', headers: { Origin: 'https://evil.example', 'Access-Control-Request-Method': 'GET' } });
   expect(accessControl(stranger)).toEqual([]);
+});
+
+test('push through the real API process: an app device registers its token; an announcement is pushed (ids only); UNREGISTERED clears the token', async () => {
+  test.skip(!FCM_URL, 'E2E_FCM_URL is not set: start the fake FCM and the stack with FCM_API_BASE at it');
+  test.setTimeout(2 * 60_000);
+  const fake = (path: string, body?: unknown) => req.fetch(`${FCM_URL}${path}`, { method: body === undefined ? 'GET' : 'POST', data: body });
+  // the server's credentials: the fake's service account, stored with the CLI over stdin (as on the VPS at R3)
+  const sa = await (await fake('/__service-account')).text();
+  execFileSync(process.execPath, ['--env-file=.env', 'dist/cli/push-credentials.js', 'set'], {
+    cwd: resolve(ROOT, 'apps/api'), input: sa, env: { ...process.env, PLATFORM_DB: process.env['E2E_PLATFORM_DB'] ?? 'ecms_platform_e2e' }, stdio: ['pipe', 'pipe', 'pipe'],
+  });
+  await fake('/__reset', {});
+  await setApps({ mobile: { allCenters: false, tenantIds: [center.tenantId] }, push: true, directory: false });
+  // a secretary signs in on the app (A1) and registers the install's FCM token
+  const staff = await Api.login(center.url, center.ownerPhone, center.ownerPassword);
+  const secretaryRole = (await staff.search<{ key: string }>('role')).records.find((r) => r.key === 'secretary')!;
+  const phone = uniqueMobile().local;
+  await staff.post('/api/users', { name: 'منى عبد الرحمن', phone, password: 'Secretary#2026x', roleIds: [secretaryRole.id] });
+  const deviceId = '7a1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4c';
+  const app = { 'X-ECMS-Client': 'ECMS-App/1.0.0 (android 15; 1)', 'X-ECMS-Device': deviceId };
+  const login = await req.post(`${center.url}${MOBILE_PATHS.staff.login}`, {
+    headers: app, data: { login: phone, password: 'Secretary#2026x', device: { id: deviceId, platform: 'android', appVersion: '1.0.0', build: 1, osVersion: '15' } },
+  });
+  expect(login.status(), await login.text()).toBe(200);
+  const auth = (await login.json()) as MobileAuthResponse;
+  const bearer = { ...app, Authorization: `Bearer ${auth.accessToken}` };
+  const token = `fcm-e2e-token-${'z'.repeat(48)}`;
+  const reg = await req.put(`${center.url}${DEVICE_PATHS.currentPush}`, { headers: bearer, data: { token, enabled: true, lang: 'ar' } });
+  expect(reg.status(), await reg.text()).toBe(204);
+  // the owner announces: the API's worker pushes it to the secretary's device
+  await staff.post(API.announcements.create, { title: 'اجتماع', body: 'اجتماع المعلمين غدًا', audience: { all: true } });
+  let sent: { message: Record<string, unknown> }[] = [];
+  await expect.poll(async () => {
+    sent = ((await (await fake('/__messages')).json()) as { message: Record<string, unknown> }[]).filter((m) => m.message['token'] === token);
+    return sent.length;
+  }, { timeout: 20_000, intervals: [250, 500, 1000] }).toBe(1);
+  const m = sent[0]!.message as { data: Record<string, string> };
+  expect(pushPrivacyViolations(m)).toEqual([]);
+  expect(m.data).toMatchObject({ v: '1', s: auth.device.id, k: 'announcement', r: 'notifications' });
+  expect(JSON.stringify(m)).not.toContain('اجتماع');
+  // the install was removed: FCM answers UNREGISTERED → the token is cleared («أجهزتي» shows push off)
+  await fake('/__unregister', { token });
+  await staff.post(API.announcements.create, { title: 'تذكير', body: 'نص', audience: { all: true } });
+  await expect.poll(async () => {
+    const mine = (await (await req.get(`${center.url}${DEVICE_PATHS.mine}`, { headers: bearer })).json()) as StaffDeviceDto[];
+    return mine.find((d) => d.current)?.push;
+  }, { timeout: 20_000, intervals: [250, 500, 1000] }).toBe(false);
+  await staff.dispose();
 });
