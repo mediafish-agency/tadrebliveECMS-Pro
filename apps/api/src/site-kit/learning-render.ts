@@ -291,7 +291,7 @@ export const LRN_DOC_DEPTH_CSS = [
   '.lrn-callout-note{border-inline-start-color:var(--s-primary)}',
   '.lrn-callout-tip{border-inline-start-color:var(--s-ok);background:var(--s-ok-bg)}',
   '.lrn-callout-warning{border-inline-start-color:var(--s-warn);background:var(--s-warn-bg)}',
-  '.lrn-diagram-box{position:relative;display:block;inline-size:100%;max-inline-size:100%;line-height:0}',
+  '.lrn-diagram-box{position:relative;display:block;inline-size:100%;max-inline-size:100%;line-height:0;border-radius:var(--s-ctl-radius);overflow:hidden;box-shadow:0 0 0 1px var(--s-line)}',
   '.lrn-diagram-box img{display:block;inline-size:100%;block-size:auto}',
   '.lrn-diagram-box .lrn-diagram-bg{position:absolute;inset:0;block-size:100%;object-fit:fill}',
   '.lrn-diagram-box .lrn-diagram-svg{position:relative}',
