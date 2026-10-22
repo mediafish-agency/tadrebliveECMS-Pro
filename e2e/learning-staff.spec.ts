@@ -309,6 +309,16 @@ test('bank → quiz → print', async ({ page }) => {
     await dialogGone(page);
     await expect(page.getByTestId(LRN_TID.quiz.item)).toHaveCount(2);
     await page.getByTestId(LRN_TID.quiz.time).fill('20');
+    // the window: no time (nor a default «12:00 ص») before its date; a setting that depends on another says why it is off
+    const settings = page.getByTestId(LRN_TID.quiz.settings);
+    await expect(settings.locator('ecms-time-input')).toHaveCount(0);
+    const from = settings.locator('#lrn-quiz-from');
+    await from.pressSequentially('01112026');
+    await expect(settings.locator('ecms-time-input')).toHaveCount(1);
+    await from.fill('');
+    await expect(settings.locator('ecms-time-input')).toHaveCount(0);
+    await expect(settings.getByRole('switch', { name: /السماح بالرجوع/ })).toBeDisabled();
+    await expect(settings.getByText('يعمل مع «سؤال واحد في كل صفحة»')).toBeVisible();
     await page.getByTestId(`${LRN_TID.quiz.review}-answers_after_submit`).check();
     await page.getByTestId(LRN_TID.quiz.save).click();
     await page.getByTestId(LRN_TID.quiz.publish).click();
@@ -324,6 +334,9 @@ test('bank → quiz → print', async ({ page }) => {
     await expect(page.getByTestId(LRN_TID.print.item)).toHaveCount(2);
     await expect(page.getByTestId(LRN_TID.print.formBadge)).toContainText('A');
     await expect(page.locator('.katex').first()).toBeVisible();
+    // the true / false question prints its two answers to circle
+    await expect(page.getByTestId(LRN_TID.print.item).filter({ hasText: 'صواب' })).toHaveCount(1);
+    await expect(page.getByTestId(LRN_TID.print.item).filter({ hasText: 'صواب' })).toContainText('خطأ');
     await page.getByTestId(`${LRN_TID.print.form}-B`).click();
     await expect(page.getByTestId(LRN_TID.print.formBadge)).toContainText('B');
     await page.getByTestId(LRN_TID.print.key).check();

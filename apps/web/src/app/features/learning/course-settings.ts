@@ -17,6 +17,7 @@ import { FileDrop } from '../../shared/ui/file-drop';
 import { M2oAutocomplete } from '../../shared/ui/m2o-autocomplete';
 import { LearningApi } from './learning-api';
 import { VISIBILITY_OPTIONS } from './learning-labels';
+import { LRN_FORM_STYLES } from './ui/lrn-styles';
 
 interface Form {
   title: L;
@@ -75,13 +76,13 @@ export { formOf as courseForm };
     FormsModule, TranslocoPipe, TuiButton, TuiButtonLoading, TuiError, TuiInput, TuiInputNumber, TuiLabel, TuiRadio, TuiSwitch, TuiTextfield,
     LrnEditor, BilingualText, FileDrop, M2oAutocomplete,
   ],
-  styles: `
+  styles: [LRN_FORM_STYLES, `
+    :host form { gap: var(--ecms-space-4); }
     .cover { display: flex; flex-wrap: wrap; gap: var(--ecms-space-3); align-items: center; }
     .cover img { inline-size: 220px; max-inline-size: 100%; aspect-ratio: 16 / 7; object-fit: cover; border-radius: var(--ecms-radius-m); }
-    .radios { display: flex; flex-direction: column; gap: var(--ecms-space-2); }
-    .radios label, .switch { display: flex; align-items: flex-start; gap: var(--ecms-space-2); }
-    .switch small { display: block; color: var(--ecms-text-3); font: var(--ecms-font-caption); }
-  `,
+    .cover ecms-file-drop { flex: 1 1 260px; max-inline-size: 420px; }
+    .form-actions { margin-block-start: var(--ecms-space-2); }
+  `],
   template: `
     <form ngNoForm class="card stack" (submit.prevent)="save()" [attr.data-testid]="TID.course.settings">
       <ecms-bilingual-text [label]="'learning.courses.titleLabel' | transloco" [value]="form().title" [max]="limits.titleMax" [required]="true" path="course.title"
@@ -116,14 +117,14 @@ export { formOf as courseForm };
                                [initial]="course().grade ? { id: course().grade!.id, display: course().grade!.name } : null"
                                [ngModel]="form().gradeId" (ngModelChange)="patch({ gradeId: $event })" />
       </div>
-      <fieldset class="field" style="border: 0; padding: 0; margin: 0">
+      <fieldset class="lrn-set">
         <legend class="field-label">{{ 'learning.course.visibility' | transloco }}</legend>
-        <div class="radios">
+        <div class="lrn-choices three" role="radiogroup" [attr.aria-label]="'learning.course.visibility' | transloco">
           @for (v of visibilities; track v) {
-            <label>
+            <label class="lrn-choice" [class.on]="form().visibility === v">
               <input tuiRadio type="radio" name="visibility" [value]="v" [ngModel]="form().visibility" (ngModelChange)="patch({ visibility: $event })"
                      [attr.data-testid]="TID.course.visibility + '-' + v" />
-              <span>{{ i18n.l(visibilityLabel(v)) }}</span>
+              <span class="lrn-text"><span class="lrn-label">{{ i18n.l(visibilityLabel(v)) }}</span></span>
             </label>
           }
         </div>
@@ -141,10 +142,12 @@ export { formOf as courseForm };
         <ecms-bilingual-text [label]="'learning.course.priceText' | transloco" [value]="form().priceText" [max]="limits.priceTextMax" path="course.priceText"
                              [hint]="'learning.course.priceTextHint' | transloco" (valueChange)="patch({ priceText: $event })" />
       }
-      <label class="switch">
+      <label class="lrn-toggle">
         <input tuiSwitch type="checkbox" name="sequential" [ngModel]="form().sequential" (ngModelChange)="patch({ sequential: !!$event })" [attr.data-testid]="TID.course.sequential" />
-        <span>{{ 'learning.course.sequential' | transloco }}<small>{{ 'learning.course.sequentialHint' | transloco }}</small></span>
+        <span class="lrn-text"><span class="lrn-label">{{ 'learning.course.sequential' | transloco }}</span>
+          <span class="lrn-hint">{{ 'learning.course.sequentialHint' | transloco }}</span></span>
       </label>
+      <div class="form-grid">
       <div class="field">
         <tui-textfield>
           <label tuiLabel for="lrn-course-completion">{{ 'learning.course.completionPct' | transloco }}</label>
@@ -152,6 +155,7 @@ export { formOf as courseForm };
                  (ngModelChange)="patch({ completionPct: $event === null || $event === '' ? null : +$event })" />
         </tui-textfield>
         <small class="field-hint">{{ 'learning.course.completionPctHint' | transloco }}</small>
+      </div>
       </div>
       <div class="form-actions">
         @if (dirty()) { <span class="hint" role="status">{{ 'learning.lesson.unsaved' | transloco: { n: dirty() } }}</span> }

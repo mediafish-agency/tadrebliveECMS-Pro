@@ -9,6 +9,7 @@ import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { LearningApi } from './learning-api';
 import { learningAccess } from './learning-access';
 import { LEARNING_SCOPE } from './learning.scope';
+import { LRN_FORM_STYLES } from './ui/lrn-styles';
 
 /** Bytes as «1.2 جيجابايت» / «1.2 GB». */
 export function bytesText(n: number, lang: 'ar' | 'en'): string {
@@ -28,18 +29,20 @@ export function bytesText(n: number, lang: 'ar' | 'en'): string {
   selector: 'ecms-learning-overview-page',
   imports: [RouterLink, TranslocoPipe, TuiButton, TuiIcon, TuiLoader, TuiProgress],
   providers: [LEARNING_SCOPE],
-  styles: `
+  styles: [LRN_FORM_STYLES, `
     :host { display: flex; flex-direction: column; gap: var(--ecms-space-4); }
     .meters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: var(--ecms-space-4); }
     .meter { display: flex; flex-direction: column; gap: var(--ecms-space-2); }
     .meter h2 { margin: 0; font: var(--ecms-font-heading); }
     .meter .nums { font: var(--ecms-font-label); color: var(--ecms-text-2); }
     .meter .src { font: var(--ecms-font-caption); color: var(--ecms-text-3); }
-    .state { display: flex; align-items: flex-start; gap: var(--ecms-space-3); }
+    .state { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--ecms-space-3); }
+    .state > div { flex: 1 1 220px; min-inline-size: 0; }
     .state.on { color: var(--ecms-ok); }
     .state p { margin: 0; color: var(--ecms-text); }
+    .state .go { margin-inline-start: auto; flex: none; }
     .links { display: flex; flex-wrap: wrap; gap: var(--ecms-space-2); }
-  `,
+  `],
   template: `
     <div [attr.data-testid]="TID.overview" class="stack">
       @if (!usage()) {
@@ -53,7 +56,7 @@ export function bytesText(n: number, lang: 'ar' | 'en'): string {
               <p class="hint">{{ (s.enabled ? 'learning.overview.onHint' : 'learning.overview.offHint') | transloco }}</p>
             </div>
             @if (access().manage) {
-              <a tuiButton size="s" appearance="secondary" routerLink="/learning/settings" style="margin-inline-start: auto">{{ 'learning.nav.settings' | transloco }}</a>
+              <a tuiButton size="s" appearance="secondary" class="go" routerLink="/learning/settings">{{ 'learning.nav.settings' | transloco }}</a>
             }
           </section>
         }
@@ -68,7 +71,7 @@ export function bytesText(n: number, lang: 'ar' | 'en'): string {
         </div>
         @if (access().teach) {
           <section class="card stack">
-            <h2 class="field-label">{{ 'learning.overview.next' | transloco }}</h2>
+            <h2 class="lrn-title">{{ 'learning.overview.next' | transloco }}</h2>
             <div class="links">
               <a tuiButton size="m" appearance="accent" iconStart="@tui.book-open" routerLink="/learning/courses">{{ 'learning.nav.courses' | transloco }}</a>
               <a tuiButton size="m" appearance="secondary" iconStart="@tui.library" routerLink="/learning/bank">{{ 'learning.nav.bank' | transloco }}</a>

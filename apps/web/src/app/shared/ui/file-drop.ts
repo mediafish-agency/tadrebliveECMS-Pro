@@ -34,8 +34,8 @@ import { I18nService } from '@ecms/client/i18n/i18n.service';
     input { display: none; }
   `,
   template: `
+    <!-- named by its content (the title, then the accepted files and the size): the visible words are the name -->
     <div class="zone" role="button" tabindex="0" [class.over]="over()" [class.disabled]="disabled()"
-      [attr.aria-label]="label() || ('engine.fileDrop.title' | transloco)"
       (click)="browse()" (keydown.enter)="browse()" (keydown.space)="$event.preventDefault(); browse()"
       (dragover)="onDragOver($event)" (dragleave)="over.set(false)" (drop)="onDrop($event)">
       <span class="badge" aria-hidden="true"><tui-icon icon="@tui.file-up" /></span>

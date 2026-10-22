@@ -16,6 +16,7 @@ import { LearningApi } from './learning-api';
 import { ATTEMPT_STATUS_OPTIONS } from './learning-labels';
 import { LEARNING_SCOPE } from './learning.scope';
 import { LrnBackLink } from './ui/back-link';
+import { LRN_FORM_STYLES } from './ui/lrn-styles';
 
 const FILTERS: (AttemptStatus | 'all')[] = ['all', 'in_progress', 'submitted', 'auto_submitted', 'void'];
 
@@ -39,8 +40,7 @@ export function durationText(sec: number | null): string {
   selector: 'ecms-learning-attempts-page',
   imports: [FormsModule, TranslocoPipe, TuiBadge, TuiButton, TuiButtonLoading, TuiLabel, TuiLoader, TuiSegmented, TuiTextarea, TuiTextfield, AppDatePipe, PageHeader, LrnContent, StatusBadge, LrnBackLink],
   providers: [LEARNING_SCOPE],
-  styles: `
-    .filters { max-inline-size: 100%; overflow-x: auto; }
+  styles: [LRN_FORM_STYLES, `
     .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: var(--ecms-space-4); align-items: start; }
     ul.rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ecms-space-2); }
     .row { display: flex; flex-wrap: wrap; gap: 4px var(--ecms-space-3); align-items: center; inline-size: 100%; text-align: start; border: 1px solid transparent; cursor: pointer; font: inherit; color: inherit; }
@@ -48,7 +48,12 @@ export function durationText(sec: number | null): string {
     .row:focus-visible { outline: 2px solid var(--ecms-focus); outline-offset: 2px; }
     .row .name { flex: 1 1 160px; font-weight: 500; }
     .meta { font: var(--ecms-font-caption); color: var(--ecms-text-2); display: flex; flex-wrap: wrap; gap: 4px var(--ecms-space-3); }
+    .head { display: flex; flex-wrap: wrap; gap: var(--ecms-space-2); align-items: center; }
+    .head strong { flex: 1 1 160px; min-inline-size: 0; overflow-wrap: anywhere; }
     .item { padding-block: var(--ecms-space-3); border-block-end: 1px solid var(--ecms-border); }
+    .q { display: flex; flex-wrap: wrap; gap: 4px var(--ecms-space-2); align-items: baseline; }
+    .q > ecms-lrn-content { flex: 1 1 200px; min-inline-size: 0; }
+    .q > .verdict { margin-inline-start: auto; }
     .item:last-child { border-block-end: 0; }
     .choices { list-style: none; margin: var(--ecms-space-2) 0 0; padding: 0; display: grid; gap: 4px; }
     .choices li { display: flex; gap: var(--ecms-space-2); align-items: flex-start; padding: 4px var(--ecms-space-2); border-radius: var(--ecms-radius-s); }
@@ -58,13 +63,13 @@ export function durationText(sec: number | null): string {
     .verdict.ok { color: var(--ecms-ok); } .verdict.bad { color: var(--ecms-bad); }
     .danger[data-appearance='secondary-destructive'] { color: var(--ecms-bad); }
     @media (max-width: 959.98px) { .layout { grid-template-columns: minmax(0, 1fr); } }
-  `,
+  `],
   template: `
     <div class="page enter" [attr.data-testid]="TID.quiz.attempts">
       <ecms-lrn-back [link]="['/learning/quizzes', quizId]" [label]="'learning.attempts.back' | transloco" />
       <ecms-page-header [title]="'learning.attempts.title' | transloco" [pinnable]="false" />
-      <div class="card filters">
-        <tui-segmented size="s" [activeItemIndex]="filters.indexOf(filter())" (activeItemIndexChange)="filter.set(filters[$event]!)" [attr.aria-label]="'learning.bank.status' | transloco">
+      <div class="card lrn-scroll">
+        <tui-segmented size="s" class="lrn-seg wide" [activeItemIndex]="filters.indexOf(filter())" (activeItemIndexChange)="filter.set(filters[$event]!)" [attr.aria-label]="'learning.bank.status' | transloco">
           @for (f of filters; track f) { <button type="button">{{ 'learning.attempts.filters.' + f | transloco }}</button> }
         </tui-segmented>
       </div>
@@ -97,8 +102,8 @@ export function durationText(sec: number | null): string {
         <section>
           @if (detail(); as a) {
             <div class="card stack" [attr.data-testid]="TID.quiz.attemptDetail">
-              <div class="bar" style="display: flex; flex-wrap: wrap; gap: var(--ecms-space-2); align-items: center">
-                <strong style="flex: 1">{{ a.student.name }}</strong>
+              <div class="head">
+                <strong>{{ a.student.name }}</strong>
                 @if (a.status !== 'void') {
                   <button tuiButton type="button" size="s" appearance="secondary-destructive" class="danger" (click)="voiding.set(!voiding())" [attr.data-testid]="TID.quiz.attemptVoid">{{ 'learning.attempts.void' | transloco }}</button>
                 }
@@ -115,9 +120,9 @@ export function durationText(sec: number | null): string {
               }
               @for (it of a.items; track it.itemNo) {
                 <div class="item">
-                  <div style="display: flex; gap: var(--ecms-space-2); align-items: baseline">
+                  <div class="q">
                     <strong>{{ it.itemNo }}.</strong>
-                    <ecms-lrn-content [doc]="it.stem" [compact]="true" style="flex: 1" />
+                    <ecms-lrn-content [doc]="it.stem" [compact]="true" />
                     <span class="verdict" [class.ok]="it.correct === true" [class.bad]="it.correct === false">
                       {{ (it.correct === null ? 'learning.attempts.unanswered' : it.correct ? 'learning.attempts.right' : 'learning.attempts.wrong') | transloco }} · <bdi dir="ltr">{{ it.score }} / {{ it.points }}</bdi>
                     </span>

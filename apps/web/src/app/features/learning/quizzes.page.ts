@@ -13,6 +13,7 @@ import { LearningApi } from './learning-api';
 import { learningAccess } from './learning-access';
 import { QUIZ_STATUS_OPTIONS } from './learning-labels';
 import { LEARNING_SCOPE } from './learning.scope';
+import { LRN_FORM_STYLES } from './ui/lrn-styles';
 
 const STATUSES: (QuizStatus | 'all')[] = ['all', 'draft', 'published', 'closed'];
 
@@ -25,20 +26,20 @@ const STATUSES: (QuizStatus | 'all')[] = ['all', 'draft', 'published', 'closed']
   selector: 'ecms-learning-quizzes-page',
   imports: [RouterLink, TranslocoPipe, TuiButton, TuiButtonLoading, TuiLoader, TuiSegmented, AppDatePipe, StatusBadge],
   providers: [LEARNING_SCOPE],
-  styles: `
+  styles: [LRN_FORM_STYLES, `
     :host { display: flex; flex-direction: column; gap: var(--ecms-space-4); }
     .bar { display: flex; flex-wrap: wrap; gap: var(--ecms-space-3); align-items: center; justify-content: space-between; }
-    .filters { max-inline-size: 100%; overflow-x: auto; }
+    .bar .lrn-scroll { min-inline-size: 0; }
     ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ecms-space-2); }
     li { display: flex; flex-wrap: wrap; gap: var(--ecms-space-2) var(--ecms-space-4); align-items: center; }
     li a.title { flex: 1 1 220px; min-inline-size: 0; font-weight: 500; color: var(--ecms-text); text-decoration: none; overflow-wrap: anywhere; }
     li a.title:hover { text-decoration: underline; }
     .meta { font: var(--ecms-font-caption); color: var(--ecms-text-2); display: flex; flex-wrap: wrap; gap: 4px var(--ecms-space-3); }
-  `,
+  `],
   template: `
     <div class="card bar" [attr.data-testid]="TID.quiz.list">
-      <div class="filters">
-        <tui-segmented size="s" [activeItemIndex]="statusIndex()" (activeItemIndexChange)="status.set(statuses[$event]!)" [attr.aria-label]="'learning.quizzes.status' | transloco">
+      <div class="lrn-scroll">
+        <tui-segmented size="s" class="lrn-seg wide" [activeItemIndex]="statusIndex()" (activeItemIndexChange)="status.set(statuses[$event]!)" [attr.aria-label]="'learning.quizzes.status' | transloco">
           @for (s of statuses; track s) { <button type="button">{{ 'learning.quizzes.statuses.' + s | transloco }}</button> }
         </tui-segmented>
       </div>

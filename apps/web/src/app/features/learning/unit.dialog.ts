@@ -6,6 +6,7 @@ import { TuiInputDate, TuiSegmented } from '@taiga-ui/kit';
 import { LRN_TID, type L, type LrnRelease } from '@ecms/shared';
 import { dialogContext } from '../../core/ui/dialogs';
 import { BilingualText } from '../../shared/site-editor/bilingual-text';
+import { LRN_FORM_STYLES } from './ui/lrn-styles';
 
 export interface UnitDialogData {
   title: L;
@@ -20,13 +21,14 @@ export interface UnitDialogResult {
 @Component({
   selector: 'ecms-learning-unit-dialog',
   imports: [FormsModule, TranslocoPipe, TuiButton, TuiCalendar, TuiDropdown, TuiInputDate, TuiLabel, TuiSegmented, TuiTextfield, BilingualText],
+  styles: [LRN_FORM_STYLES],
   template: `
     <form ngNoForm class="dialog-form" (submit.prevent)="save()">
       <ecms-bilingual-text [label]="'learning.outline.unitTitle' | transloco" [value]="title()" [max]="200" [required]="true" path="unit.title"
                            [missing]="{ ar: touched() && !title().ar.trim(), en: false }" [testId]="TID.course.unitTitle" (valueChange)="title.set($event)" />
       <div class="field">
         <span class="field-label" id="lrn-unit-release">{{ 'learning.lesson.release' | transloco }}</span>
-        <tui-segmented size="s" aria-labelledby="lrn-unit-release" [activeItemIndex]="dated() ? 1 : 0" (activeItemIndexChange)="setDated($event === 1)">
+        <tui-segmented size="s" class="lrn-seg" aria-labelledby="lrn-unit-release" [activeItemIndex]="dated() ? 1 : 0" (activeItemIndexChange)="setDated($event === 1)">
           <button type="button">{{ 'learning.release.now' | transloco }}</button>
           <button type="button">{{ 'learning.release.date' | transloco }}</button>
         </tui-segmented>

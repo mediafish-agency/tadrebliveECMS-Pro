@@ -9,6 +9,7 @@ import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { LrnContent } from '../../../shared/learning-content/lrn-content';
 import { LearningApi } from '../learning-api';
 import { LEARNING_SCOPE } from '../learning.scope';
+import { LRN_FORM_STYLES } from '../ui/lrn-styles';
 
 /**
  * OWNER: L-W2. /print/learning/quiz/:id?form=A|B&key=1 — an online quiz on paper (docs/PHASE9-LMS-PLAN.md §8.8): the
@@ -21,7 +22,7 @@ import { LEARNING_SCOPE } from '../learning.scope';
   selector: 'ecms-learning-quiz-print',
   imports: [FormsModule, RouterLink, TranslocoPipe, TuiButton, TuiIcon, TuiLoader, TuiSegmented, TuiSwitch, LrnContent],
   providers: [LEARNING_SCOPE],
-  styles: `
+  styles: [LRN_FORM_STYLES, `
     :host { display: block; background: var(--ecms-canvas); min-block-size: 100dvh; }
     .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ecms-space-3); padding: var(--ecms-space-4); }
     .toolbar h1 { margin: 0; font: var(--ecms-font-title); flex: 1 1 200px; }
@@ -31,7 +32,7 @@ import { LEARNING_SCOPE } from '../learning.scope';
     .head img { block-size: 48px; inline-size: auto; }
     .head h2 { margin: 0; font-size: 15pt; }
     .head .sub { margin: 0; font-size: 10pt; color: #333; }
-    .head .form { margin-inline-start: auto; font-size: 14pt; font-weight: 700; border: 2px solid #000; padding: 2px 10px; border-radius: 6px; }
+    .head .form { margin-inline-start: auto; flex: none; white-space: nowrap; font-size: 14pt; font-weight: 700; border: 2px solid #000; padding: 2px 10px; border-radius: 6px; }
     .blanks { display: flex; flex-wrap: wrap; gap: 8px 24px; font-size: 11pt; margin-block-end: 10px; }
     .blanks span { flex: 1 1 220px; border-block-end: 1px dotted #000; padding-block-end: 4px; }
     ol.items { margin: 0; padding: 0; list-style: none; counter-reset: q; }
@@ -42,15 +43,19 @@ import { LEARNING_SCOPE } from '../learning.scope';
     .choices { list-style: none; margin: 4px 0 0; padding-inline-start: 22px; display: grid; gap: 4px; }
     .choices li { display: flex; gap: 8px; align-items: baseline; }
     .letter { font-weight: 700; flex: none; inline-size: 1.6em; }
+    .choices.tf { display: flex; flex-wrap: wrap; gap: 4px 32px; }
+    .choices.tf li { align-items: center; }
+    .ring { flex: none; inline-size: 12px; block-size: 12px; border: 1.5px solid #000; border-radius: 50%; }
     .key { break-before: page; }
     .key table { border-collapse: collapse; inline-size: 100%; font-size: 11pt; }
     .key th, .key td { border: 1px solid #000; padding: 4px 8px; text-align: center; }
+    @media screen and (max-width: 599.98px) { .paper { padding: 20px 16px; } }
     @media print {
       :host { background: #fff; }
       .no-print { display: none !important; }
       .paper { padding: 0; margin: 0; max-inline-size: none; }
     }
-  `,
+  `],
   template: `
     <nav class="toolbar no-print" [attr.aria-label]="'learning.print.quizToolbar' | transloco">
       <h1>{{ 'learning.print.quizTitle' | transloco }}</h1>
@@ -91,11 +96,19 @@ import { LEARNING_SCOPE } from '../learning.scope';
                 <ecms-lrn-content [doc]="it.stem" [docMedia]="dto()!.docMedia" [compact]="true" />
                 <span class="pts">{{ 'learning.print.points' | transloco: { n: it.points } }}</span>
               </div>
-              <ul class="choices">
-                @for (c of it.choices; track c.letter) {
-                  <li><span class="letter">{{ c.letter }})</span><ecms-lrn-content [doc]="c.doc" [docMedia]="dto()!.docMedia" [compact]="true" /></li>
-                }
-              </ul>
+              @if (it.type === 'true_false') {
+                <!-- true / false: the two answers to circle (the API sends no choices for this type) -->
+                <ul class="choices tf">
+                  <li><span class="ring" aria-hidden="true"></span>{{ 'learning.question.true' | transloco }}</li>
+                  <li><span class="ring" aria-hidden="true"></span>{{ 'learning.question.false' | transloco }}</li>
+                </ul>
+              } @else {
+                <ul class="choices">
+                  @for (c of it.choices; track c.letter) {
+                    <li><span class="letter">{{ c.letter }})</span><ecms-lrn-content [doc]="c.doc" [docMedia]="dto()!.docMedia" [compact]="true" /></li>
+                  }
+                </ul>
+              }
             </li>
           }
         </ol>
