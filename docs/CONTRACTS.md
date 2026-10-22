@@ -7105,3 +7105,611 @@ update gate `ok`, desktop 0.1.0's boot, the web smoke with 0 console errors). **
 untouched** (the `apps` row stays absent) and **do not `cms-sync --apply` posts or pages** with this release: the seed
 carries the kiosk-tablet help article and the privacy policy's apps section, which describe an app that is not offered.
 
+
+## Phase 9b — step 0 `p9b-0` («التعلّم»: P2 protected video, the buildable part of P3, lessons from any video platform)
+
+Source of truth: `docs/PHASE9-LMS-PLAN.md` (§4.3–§4.7, §5, §6, §7.5, §7.7, §8.2, §8.6–§8.8, §9, §11, §12, §13.2 P2 / P3,
+§14, §15) and «Phase 9 — step 0» above (P1's contract, still in force); this section wins where they differ (every
+difference is under «Deviations»). Everything below exists on branch **`p9b-0`** (worktree `~/ecms-wt/s-p9b-0`, from int
+2d45f32b = production 1cf39263 + docs, then **int 622c524b merged in (d1e253bd): Phase 8's server and web parts, tenant
+0018, platform 0016, `@ecms/client`**), compiles and is covered by tests. Work packages build behind it and change ONLY
+their own files (the tables at the end); a needed change to a p9b-0 file goes to the lead with the exact diff.
+
+**The owner's decisions (2026-10-22, binding).**
+1. «Finish all LMS phases and make production ready»: P2 in full; from P3 L-D (diagram annotation + OpenChemLib), L-T
+   (the six question types + the manual grading UI) and the RTL spike (done here: «S» below). **L-M** (app-only playback)
+   waits for the mobile app: its seam contract only (`learning/seams.ts`). **L-DRM** waits for the Google / Microsoft /
+   Apple agreements: the upgrade path only, inert (`repackage_drm` exists since platform 0015, `LEARN_DRM_SYSTEMS` unset
+   = off, `PlayStart.drm` absent, Shaka Player pinned and installed, imported nowhere). **L-DK** (desktop protected
+   windows) — the owner's later decision of the same day («do mobile apps later, finish now all web phases»): **moved to
+   «later, with the apps»**; the only seam kept is `PROTECTED_PATH_PREFIXES = ['/portal/learn/play/']`, already on
+   Phase 8's `p8-rel` (`apps/desktop/src-tauri/src/protect.rs`); no desktop work is scheduled in Phase 9b, and the
+   player-only route `LEARNING_WEB_PATHS.learnerPlayer` stays a constant nobody serves.
+2. «Allow embedded videos from any platform, not just YouTube»: `learning/embed.ts` (below).
+3. Production for P2: the owner resizes 162.243.84.124 to 4 GB; the lead creates the learning bucket with the existing
+   Spaces key; `ecms-transcode` installed off-peak with strict limits; the benchmark. **Protection defaults accepted:**
+   2 devices, 1 playback at a time; watermark = first name + student code + session + time (no phone); sources kept 30
+   days; 1080p off (720p max: `lrn_settings.video_1080p` default false); Western digits.
+
+**The invariant every group keeps: Phase 9b ships OFF.** With `learning.video` listing no center and no lesson of kind
+`embed`, production answers byte for byte as 1cf39263: the boot (`BootResponse.learning` unchanged), PortalAuthConfig,
+every center's site payload, every seeded role's menu, every route's answer, and the CSP. At p9b-0 itself nothing
+changes at runtime (no route, no guard, no answer, no CSP: the specs of P1 pin it — `learning/gate.int`,
+`learning/site-off.int`, `core/layout/menu.spec`, `whatsapp/qa/zero-change.int`, the route inventory, green in G0
+below). **Two changes are deliberate and belong to the player-embeds group's merge, documented here:** (a) the CSP's
+`frame-src` for lessons from other platforms («The CSP decision»), only on center hosts while `ECMS_LEARNING=on` and on
+the site's `/learn/<slug>` pages that hold such a preview; (b) the learning notices' v2 (every learner of a center with
+«التعلّم» ON re-accepts once — the existing version rule).
+
+### Shared (`@ecms/shared`; read-only for every group except the authorized hunks in the ownership table)
+- **`learning/embed.ts`** (new) — lessons from other platforms:
+  - `LRN_EMBED_PROVIDERS` (18): `youtube`, `vimeo`, `gdrive`, `gslides`, `facebook`, `dailymotion`, `loom`, `wistia`,
+    `bunny`, `cloudflare`, `microsoft` (Stream on SharePoint / OneDrive), `tiktok`, `twitch`, `streamable`, `archive`
+    (Internet Archive), `soundcloud`, `spotify`, `generic`; `LRN_EMBED_PROVIDER_INFO` (label, kind video / audio /
+    slides, default aspect, popups, the press-time autoplay parameter, Twitch's `parent`).
+  - **`LrnEmbed {v: 1, provider, src, title, aspect}`** = `lrn_lessons.embed` and every DTO's `embed`; `LRN_EMBED_ASPECTS`
+    (16:9, 4:3, 1:1, 9:16, 21:9, audio; `LRN_EMBED_AUDIO_HEIGHT` SoundCloud 166 / Spotify 152 px), `LRN_EMBED_LIMITS`
+    (input ≤ 4000, src ≤ 2048, title ≤ 200, the stored JSON ≤ 4 KB).
+  - **`parseLrnEmbed(input, {blockedHosts?, title?, aspect?})`** → `{ok, embed, youtubeId?}` | `{ok: false, error}` —
+    THE parser spec: a share link or an embed code (`<iframe …>` → its `src` + `title` + width / height → the nearest
+    aspect; TikTok's `<blockquote class="tiktok-embed">` → its video id; NOTHING else of a code survives: never stored,
+    never rendered as HTML; attribute entities decoded before the checks) → a known platform's **canonical
+    privacy-friendly URL**: YouTube → `https://www.youtube-nocookie.com/embed/<id>[?start=n]`; Vimeo →
+    `https://player.vimeo.com/video/<id>?[h=<hash>&]dnt=1[#t=ns]`; Drive → `/file/d/<id>/preview`; Slides →
+    `/presentation/d/<id>/embed?start=false&loop=false`; Facebook → `/plugins/video.php?href=<the video's URL>&show_text=false`;
+    Dailymotion → `/embed/video/<x…>`; Loom → `/embed/<32 hex>`; Wistia → `fast.wistia.net/embed/iframe/<id>`; Bunny →
+    `iframe.mediadelivery.net/embed/<lib>/<guid>`; Cloudflare → `customer-<c>.cloudflarestream.com/<id>/iframe` or
+    `iframe.videodelivery.net/<id>`; SharePoint / OneDrive → their `embed.aspx` / `/embed` URL (a share link answers
+    `needs_embed_code`); TikTok → `www.tiktok.com/player/v1/<id>` (a `vm.` / `vt.` short link → `needs_full_link`);
+    Twitch → `player.twitch.tv/?video=v<id>|channel=<c>&autoplay=false` / `clips.twitch.tv/embed?clip=<slug>`;
+    Streamable → `/e/<id>`; archive.org → `/embed/<id>`; SoundCloud → `w.soundcloud.com/player/?url=…&visual=false&show_comments=false`;
+    Spotify → `open.spotify.com/embed/<type>/<id>`. A known platform's page that is not one video (a playlist, a
+    channel, a showcase) is `unsupported`. **Any other https URL is `generic`** (its `href` as the URL parser writes it).
+    The canonical form is a **fixed point** (`parseLrnEmbed(e.src).embed.src === e.src`; `isCanonicalLrnEmbed()` — the
+    API's read-side guard: a stored embed that fails it is never framed).
+  - Refused (`LRN_EMBED_ERRORS` + `LRN_EMBED_ERROR_LABELS`, Egyptian MSA): `empty`, `too_long`, `not_url`, `not_https` (an
+    http GENERIC URL; a known platform's http link is rebuilt as https), `bad_scheme` (`javascript:`, `data:`, `blob:`,
+    `file:` — also entity-encoded or split by a newline), `credentials`, `blocked_host` (IP literals in any spelling,
+    single-label hosts, `localhost`, `.local` / `.internal` / `.arpa` / `.test` / `.example` / `.invalid` / `.home` /
+    `.lan` / `.corp`, a trailing dot, and **`blockedHosts`** with their subdomains — the API passes ECMS_DOMAIN and the
+    center's own domains: a same-origin frame with `allow-scripts allow-same-origin` would escape its sandbox),
+    `bad_port` (any port but 443), `no_frame`, `unsupported`, `needs_embed_code`, `needs_full_link`.
+  - The frame (**`lrnEmbedFrameSrc(embed, {host, origin?, autoplay?})`**, built AT THE PRESS only): the canonical src +
+    the provider's autoplay parameter + Twitch's `parent=<page host>` + YouTube's `rel=0&playsinline=1` (and
+    `enablejsapi=1&origin=<page origin>` when the portal listens to its time); **`lrnEmbedSandbox(provider)`** =
+    `LRN_EMBED_SANDBOX_BASE` (`allow-scripts allow-same-origin allow-presentation`) + for a known platform
+    `allow-popups allow-popups-to-escape-sandbox` (its own links); never forms, top navigation, modals, downloads,
+    pointer lock or storage access; **`LRN_EMBED_ALLOW`** = `autoplay; fullscreen; picture-in-picture; encrypted-media`
+    (autoplay only matters because the frame exists only after the press); **`LRN_EMBED_REFERRER_POLICY`** =
+    `strict-origin-when-cross-origin` (cross-origin: the page's origin only — YouTube refuses an embed without a referrer
+    since 2025, Vimeo's domain privacy needs it); `allowfullscreen`; a `title`. `lrnEmbedHost()` = the host the facade
+    names («يُعرض من: vimeo.com»); `lrnEmbedOrigin()`; `youtubeLrnEmbed(id, start?, title?)` (a P1 YouTube row read as the
+    model).
+  - **YouTube stays the `youtube` kind** («keep it as a provider», no data moved): a YouTube VIDEO parses with
+    `youtubeId`, and the API stores it as kind `youtube` (+ `youtube_id`, + `embed` for its start / title); every other
+    provider is kind `embed`. P1 rows (embed null) read as `youtubeLrnEmbed(youtube_id)`. The progress of YouTube lessons
+    (the widget protocol, W3's `learn-youtube.ts`) and the site's YouTube facade keep working.
+- **`learning/quiz.ts`** — P3 types: `QUESTION_TYPES` (P1's three) **stays the list the API, the DTOs and the editor
+  accept, and `QuestionType` / `QuestionAnswer` / `QuestionResponse` stay P1's unions** (every P1 switch and form compiles
+  untouched); added: `QUESTION_TYPES_P3` (numeric, short_text, cloze, matching, ordering, essay), `ALL_QUESTION_TYPES`,
+  `AnyQuestionType`, `QuestionAnswerP3` / `AnyQuestionAnswer`, `QuestionResponseP3` / `AnyQuestionResponse`,
+  `MANUAL_QUESTION_TYPES` (essay), `CHOICE_BASED_QUESTION_TYPES`, labels for all nine, `PROMPT_ID_RE` (p1…p10),
+  `BLANK_ID_RE` (b1…b20), `TEXT_MATCH_MODES`, `NumericKey`, `questionResponseSchemaFor(type)` /
+  `questionAnswerSchemaFor(type)` (validate a save / a key by its type, never by a union of shapes), `lrnEssayDocOk`,
+  `normalizeAnswerText`, `parseAnswerNumber`, `QUIZ_LIMITS` + essay 12 KB / text 200 / number 40 / unit 20 / 20 accepted
+  / 20 blanks / 10 prompts / 5 numeric keys, `AttemptLayoutItem.promptPerm?` (matching's prompts in the attempt's order).
+  - The keys (each its own key name, so no shape overlaps): numeric `{numeric: [{value, tolerance, mode: abs|rel}], unit:
+    {accepted, required} | null}`; short_text `{texts, match}`; cloze `{blanks: {b1: {texts, match}}}`; matching
+    `{pairs: {p1: 'c3'}}`; ordering `{order: ['c2', …]}`; essay `{manual: true, guide}`. Responses: numeric `{number:
+    '<the text typed>', unit?}`; short_text `{text}`; cloze `{blanks: {b1: '…'}}`; matching `{pairs}`; ordering `{order}`;
+    essay `{doc}` (≤ 12 KB, text / math / chemistry only).
+  - **`scoreResponse()` scores all nine** (P1's results unchanged — the P1 specs pin them): numeric within any key's
+    tolerance (+ the unit when required; Arabic-Indic digits, «٫», ONE «,» = the decimal point — Egyptian schools write
+    «2,5», so `1,250` is 1.25; «٬» / spaces / grouped commas = thousands; `a/b`; exponents); short_text normalized
+    (Arabic folding of `eg/arabic.ts`, case, digits, spaces, end punctuation) or exact; cloze per blank (proportional or
+    all-or-nothing); matching per prompt; ordering exact, or proportional = the key's adjacent pairs kept in relative
+    order ÷ (n − 1); essay `{correct: null, score: 0, manual: true}` (the grader's `manual_score`).
+- **`learning/content.ts`** — the opt-in nodes: `callout {tone: note|tip|warning}` (P2; no callout inside a callout),
+  `diagram {diagramId, version, alt, width}`, `molecule {smiles, mediaId, alt, width}` (P3, L-D), the inline `blank {id,
+  size?}` (P3 cloze; **in a stem only**). `LRN_DOC_OPTIONAL_NODES`; `lrnDocSchemaFor(nodes)`; `checkLrnDoc(doc, kind,
+  {nodes})` — **without `nodes` it is P1's schema byte for byte** (an optional node is a `schema` issue there, as
+  before), so the API refuses each node until the group that ships its editor AND both renderers passes it from the
+  content check. `LRN_DOC_LIMITS.bytes.essay` 12 KB, `smilesMax` 1000, `maxBlanks` 20 (diagrams and molecules count as
+  images). `lrnDocMediaIds` covers molecules' SVGs; `lrnDocDiagrams()`, `lrnDocBlanks()`; `docText` draws them
+  (`[alt]`, `____`). **The schemaVersion rule:** an additive node never bumps `schemaVersion: 1` — every renderer draws an
+  unknown node as NOTHING (the site's `default: EMPTY`, the SPA's `@switch` without default, docText's `''`; checked on
+  1cf39263), so a rollback past the release that introduced a node hides it instead of failing. `schemaVersion: 2` is
+  kept for a change an older renderer would draw WRONGLY (a changed meaning of an existing node or attribute); none is
+  planned (an RTL mode's per-formula `dir`, if it ever ships, is drawn LTR by an older renderer — legible: no bump; «S»).
+- **`learning/diagram.ts`** (new, L-D) — `LrnDiagramSpecSchema` (strict: `{v: 1, width, height (64–4096), background:
+  {mediaId} | null, shapes ≤ 300}`; shapes `line|arrow|double_arrow {from, to, color, stroke, dash?}`, `rect|ellipse {at,
+  size, color, stroke, fill?}`, `label {at, text ≤ 200, color, size, anchor}` (drawn `dir="auto"`), `freehand {points ≤
+  2000, color, stroke}` (perfect-freehand on render), `circuit {symbol, at, rotate, color, label?}`), colors by NAME
+  (`LRN_DIAGRAM_COLORS` → `LRN_DIAGRAM_COLOR_HEX`; never a CSS string), `LRN_DIAGRAM_STROKES`, `LRN_CIRCUIT_SYMBOLS` (15,
+  Arabic labels), `checkLrnDiagram()` (spec ≤ 64 KB).
+- **`learning/seams.ts`** (new) — **L-M** (contract only): the §6.6 server rule as the pure `appOnlyAllowed({tenantId,
+  audience 'm:p:<id>', device {live, platform android|ios, appVersion}, minVersion})` + `semverAtLeast` (an unset
+  LEARN_APP_MIN_VERSION refuses app-only everywhere); `LrnAppDeviceKey` (a P-256 SPKI + Play Integrity / App Attest at
+  registration); `LrnWrappedKey` (ECDH-ES + A128GCM, `application/vnd.ecms.lrn-key+json`, unwrapped natively by
+  `CaptureGuard.unwrapKey`); the public key lives on **Phase 8's** `portal_devices` row (tenant 0018) — L-M's own later
+  tenant migration adds `portal_devices.lrn_key_spki` + `lrn_key_attested_at` (never in 0019). **L-DRM** (inert):
+  `LRN_DRM_SYSTEMS`, `LRN_DRM_LABELS` (SD / HD / AUDIO), `parseDrmSystems()`; `playback.ts` `PlayStart.drm?: LrnPlayDrm
+  {system, manifestUrl, licenseUrl, certificateUrl?}` — present only when `LEARN_DRM_SYSTEMS` lists a system and the
+  media has a DRM set: never as shipped.
+- **`learning/dto.ts`** — embeds: `LRN_LESSON_KINDS` **stays P1's five (the authoring list)**; `LRN_ALL_LESSON_KINDS` (+
+  `embed`) is the database's and `LrnLessonKind` is widened to it (three kind→icon maps got their `embed` entry, see
+  the compile hunks); `LRN_PREVIEW_LESSON_KINDS` (youtube, embed, text); `LrnEmbedInput {input, title?, aspect?}` (what
+  staff paste); `LrnEmbedCheckResponse`; `LrnLessonCreate.embed?` / `LrnLessonPatch.embed?`; optional (absent until
+  filled: P1's bytes kept) `LrnLessonRow.embedProvider`, `LrnLessonDto.embed`, `LearnLessonView.embed`,
+  `LearnLessonView.video.{maxViews, viewsUsed, appOnly}`, `LrnSettingsValues.video1080p`; `LRN_PUBLISH_CHECK_CODES` +
+  `embed_missing`, `embed_notice`. P2: `LrnPlaySessionRow` / `…Response` (the watermark-code search), `LrnSecurityEventsResponse`,
+  `LrnRegradeRequest` / `…Response`, `LRN_ATTEMPT_FLAG_KINDS` + `LRN_ATTEMPT_FLAG_LABELS` (§8.6, MSA), `LrnItemAnalysisDto`
+  (§8.7), `LrnQuestionBulkRequest` / `…Response` (the Word import's check / commit; the file never reaches the server),
+  `LrnBubbleSheetDto` (`LrnPrintQuizDto.sheet?`), console `LearningWorkerState`, `LearningJobRow`, `LearningJobsResponse`,
+  `LearningUsageRow`, `LearningUsageResponse`. P3: `LrnQuestionPrompt`, `prompts?` on the version DTO / write / staff
+  detail, `AttemptItemView.prompts?` + `unitRequired?` (accepted units are never listed: that would give them away),
+  `AttemptReview` items' `prompts?` / `manualScore?` / `feedback?`, `gradedBy?` / `gradedAt?`, `LrnGradingQueueRow`,
+  `LrnDiagramDto` / `LrnDiagramWrite`, `LrnMoleculeRequest` / `LrnMoleculeDto`.
+- **The player's home** (D16): `@ecms/client` (`packages/client`, Taiga-free, from Phase 8) is on int now, so the player
+  CORE (the session / beats / key-retry / watermark-motion logic, the hls.js wiring) goes to `packages/client/src/learn/**`
+  and the Angular component + controls to `apps/web/src/app/shared/learning-player/**` (the app reuses the core later).
+- **`learning/routes.ts`** — `LEARNING_PATHS` + `staffPlayMaster|Media|Key|Beat|End` (`/api/learning/play/:sid/*`,
+  the staff preview), `playSessions`, `playSessionRevoke`, `embedCheck` (`POST /api/learning/embeds/check`,
+  @ReadOnlySafe), `quizAttemptsExport`, `questionsBulk`, `questionsExport`, `gradingQueue`, `diagrams`, `diagram(id)`,
+  `molecules`; `LEARNING_PLATFORM_PATHS.usageCsv`; `LEARNING_WEB_PATHS.learnerPlayer` (the L-DK seam, served later).
+- **`learning/errors.ts`** + `learn_embed_invalid` (422, details `{reason: LrnEmbedError}`), `learn_embed_notice_required`
+  (409), `learn_session_ended` (409), `learn_regrade_invalid` (422), `learn_grade_invalid` (422), `learn_diagram_invalid`
+  (422), `learn_molecule_invalid` (422).
+- **`learning/forbidden.ts`** — before the full review also `texts`, `tolerance`, `guide` (+ `manualScore` before submit):
+  the P3 keys' inner names, defense in depth beside `answer` (`accepted` is NOT banned: LearnMe's `notice.accepted`).
+- **`site/center-dto.ts`** — `PublicLearnCourse.outline[].lessons[].kind` + `embed`; `previews` + `{kind: 'embed', title,
+  embed: LrnEmbed}` and the YouTube preview's optional `start`. Absent kinds keep every payload's bytes.
+- **`learning-notices.ts`** — `LEARNING_PRIVACY_NOTICE_V1` / `LEARNING_PROCESSOR_NOTICE_V1` (v1, word for word: accepted in
+  production by the pilot), **`…_V2` drafts**, the in-force pointers `LEARNING_PRIVACY_NOTICE` /
+  `LEARNING_PROCESSOR_NOTICE` (= v1 until the player-embeds group switches them), `LEARNING_PROCESSOR_NOTICE_EMBEDS_VERSION`
+  = 2. See «The notice v2».
+- Tests: `packages/shared/test/learning-9b.spec.ts` (51: every provider with its fixed point, embed codes, the refusals,
+  the frame and sandbox, P3 scoring and schemas, the walker, the opt-in nodes, the diagram spec, the notices, the seams).
+
+### Database: tenant `0019_learning_p2_p3.sql` + platform `0017_learning_workers.sql` (+ schemas + snapshots + journals)
+**The numbers:** Phase 8 holds tenant **0018** (`0018_mobile_apps`) and platform **0016** (`0016_mobile_apps`) — on int
+since 7118b4e2 and merged into p9b-0 (d1e253bd): never reused. Generated by drizzle-kit from the schemas, renamed to 0019 /
+0017 (journal idx 19 / 17, snapshots `0019_snapshot.json` / `0017_snapshot.json`), then made idempotent by hand with the
+NOWAIT preamble. **Their `when` (tenant 1792667452508, platform 1792667425162) are LATER than Phase 8's (1792609943364 /
+1792609940505)** — drizzle applies a migration only when its `when` is greater than the last applied one, so:
+- **done at the merge (d1e253bd):** the journals list 0018 / 0016 then 0019 / 0017; the 0019 / 0017 snapshots were
+  regenerated on top of Phase 8's (`prevId` = 0018's / 0016's id; the regenerated DDL is exactly 0019's / 0017's);
+  `npx drizzle-kit generate` answers «No schema changes» for both. Production runs 0016 → 0017 and 0018 → 0019 in order
+  (Phase 8's code ships with or before Phase 9b's: both are on int).
+- **A development / test database migrated with p9b-0 BEFORE the merge has 0017 / 0019 applied without 0016 / 0018,
+  and drizzle would now SKIP 0016 / 0018 for good (their `when` is older than the last applied): recreate it** (the
+  lead's were; the groups branch after the merge, so theirs start right).
+- A group never runs `drizzle-kit generate`: it asks the lead for DDL.
+- **Tenant 0019** (expand-only; the previous release reads none of it): `lrn_lessons.embed jsonb` + `lrn_lessons_embed_chk`
+  (null, or kind youtube / embed, an object ≤ 4 KB, `src ~ '^https://[^[:space:]"<>]+$'`, provider `^[a-z]{2,20}$`, a
+  youtube lesson's embed is YouTube's and an embed lesson's is not); `lrn_lessons_kind_chk` + `embed`;
+  `lrn_lessons_published_chk` + «an embed lesson has its frame»; `lrn_lessons_preview_chk` + `embed`;
+  `lrn_settings.video_1080p boolean default false`; `lrn_play_sessions.bytes bigint default 0`, `.max_bandwidth int` (the
+  egress estimate, §12.4); `lrn_questions_type_chk` + the six P3 types; `lrn_question_versions.prompts jsonb` +
+  `lrn_question_versions_prompts_chk` (an array ≤ 10); `lrn_attempt_answers_size_chk` 4 KB → **16 KB** (an essay; the API
+  keeps every other type ≤ 4 KB); `lrn_attempt_answers.graded_by`, `.graded_at`; **`lrn_diagrams`** (title ≤ 200,
+  owner teacher SET NULL, current_version, archived_at, std) and **`lrn_diagram_versions`** (diagram CASCADE, version_no
+  unique per diagram, spec jsonb object ≤ 64 KB, `svg_media_id` NOT NULL → lrn_media RESTRICT, `png_media_id` → lrn_media
+  RESTRICT, hash; **IMMUTABLE: trigger `lrn_dv_immutable`** through 0017's `ecms_lrn_immutable()`). No data written. ONE
+  NOWAIT preamble: teachers + lrn_media (SHARE ROW EXCLUSIVE) and lrn_lessons, lrn_questions, lrn_question_versions,
+  lrn_attempt_answers, lrn_settings, lrn_play_sessions (ACCESS EXCLUSIVE) together, retried every 50 ms for 60 s. Each
+  widened check is replaced only while its definition lacks the new value (a rerun is a no-op).
+- **Platform 0017** (expand-only): **`learning_workers`** (worker_id PK `^[a-z0-9][a-z0-9-]{0,31}$`, version ≤ 20,
+  last_seen_at, state idle | working | paused — offline is derived —, pause_reason ≤ 60, capacity jsonb ≤ 1 KB; guarded
+  `REVOKE ALL … FROM ecms_site_ro`); `learning_jobs` + `rendition`, `paused bool default false`, `pause_reason` (≤ 60),
+  `heartbeat_at`, `active_sec int default 0` (`learning_jobs_pause_chk`). NOWAIT on learning_jobs.
+- `apps/api/src/db/tenant.schema.ts` / `platform.schema.ts` mirror them (`lrnDiagrams`, `lrnDiagramVersions`,
+  `learningWorkers`; `lrn_questions.type` keeps its P1 `$type<QuestionType>` until L-T widens it).
+- Spec **`apps/api/test/learning/migration-0019.int.spec.ts`** (6): a P1 world at 0017 (published YouTube / text / PDF /
+  quiz lessons, a bank, a quiz, a submitted attempt, a play session, the settings ON) → 0019: every existing row of every
+  touched table identical as JSON, the new columns' defaults, two reruns + a later migrate change nothing; the embed rules
+  (parseLrnEmbed's objects accepted; http, `javascript:`, a quote / bracket, YouTube's embed on an embed lesson and
+  Vimeo's on a YouTube lesson, a string, 5000-character titles, a text lesson's embed, an unknown kind, a PDF preview:
+  refused); the P3 types, prompts ≤ 10, a 10 KB essay in / 17 KB out, per-item grading; diagram versions immutable
+  (23001), their SVG / PNG RESTRICT, the owner SET NULL, CASCADE from the diagram; the NOWAIT preamble (a writer holding
+  lrn_lessons: the migration waits; teachers, lrn_media, lrn_questions stay readable). Platform: a job at 0015 → 0017
+  gets the defaults, reruns no-op, the checks.
+
+### API wiring (p9b-0)
+- **`config/env.ts` + `deploy/api.env.example`:** `LEARN_DRM_SYSTEMS` (comma list of widevine / playready / fairplay;
+  unset = OFF, the only production value until the agreements). Nothing else: no route, guard, module or answer changes
+  at step 0 (the route inventory and its snapshots are untouched).
+- **The compile hunks of the widened lesson kind and the opt-in nodes** (in groups' files, recorded so nobody reverts
+  them): `site-kit/learn/i18n.ts` (`KIND_LABELS.embed` «فيديو من منصة أخرى» / “Video from another platform”,
+  `KIND_ICONS.embed`), `features/learning/learning-labels.ts` and `features/portal/learn/learn-model.ts` (`embed` →
+  `@tui.circle-play`), `shared/learning-editor/lrn-doc-mapper.ts` (a `default` for nodes it does not draw yet). Note:
+  `site-kit/learn/model.ts`'s `KINDS` still has P1's five — an embed lesson stays out of the site's outline until the
+  player-embeds group adds it (exactly what 1cf39263 does with it on a rollback).
+
+### Pinned versions (verified in the npm registry on 2026-10-22; each ≥ 2 weeks old; INSTALLED at p9b-0 — one lockfile change, nothing imports them yet)
+| Package | Version | Published | Where | For |
+|---|---|---|---|---|
+| `hls.js` | **1.7.3** (light build: `dist/hls.light.min.js` 119 KB gz + `dist/hls.worker.js` 41 KB gz = 160 KB ≤ the 180 KB budget; AES-128 is in the light build) | 2026-09-11 | web | W4 |
+| `shaka-player` | **5.2.12** (not 5.3.x: 2026-10-16) | 2026-09-25 | web | the L-DRM seam (lazy, behind `PlayStart.drm`) |
+| `perfect-freehand` | **1.2.3** | 2026-02-01 | web + api | L-D (the editor's strokes; the server's SVG) |
+| `openchemlib` | **9.25.1** (17 days) | 2026-10-05 | web + api | L-D (CanvasEditor; the server's `toSVG`) |
+| `fflate` | **0.8.3** | 2026-05-16 | web | Q2 (the Word import, in the browser) |
+
+### Phase 9b — step 0 / S (the spikes; throw-away branch `p9b-spike` 7a42493d, worktree `~/ecms-wt/s-p9b-spike`)
+- **S3 PASS — hls.js 1.7.3 (light) with `workerPath`, AES-128 fMP4, a new key every 60 s, under the production portal
+  CSP** (`(learn_csp)`'s portal policy with the bucket: `default-src 'self'; img-src 'self' data: blob: {CDN}; media-src
+  'self' blob: {CDN}; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' {CDN}; worker-src
+  'self'; frame-src 'self' https://www.youtube-nocookie.com; frame-ancestors 'none'`, the CDN a second origin with CORS
+  `*`). Media: a 3-minute clip through the plan's §5.3 command (720p + 360p, 6-s CMAF segments, 2-s GOP, sequence from 1),
+  each segment encrypted whole as the worker will (`spike/s3/encrypt.mjs`: AES-128-CBC + PKCS#7, the group `floor((n−1)/10)`'s
+  key, IV = n as 16 big-endian bytes; init.mp4 clear); playlists generated per session as §4.5 (`EXT-X-VERSION:7`,
+  `MEDIA-SEQUENCE:1`, `EXT-X-MAP` before the first `EXT-X-KEY`, a key line every 10 segments without `IV`, ticketed key
+  URIs, absolute CDN segment URLs). Each browser played, then seeked into key group 1 (65 s) and group 2 (125 s), at
+  390 × 844:
+  | Browser | Engine | 0→8 s · seek 65 · seek 125 | Keys (server) | Worker | CSP | Errors |
+  |---|---|---|---|---|---|---|
+  | Google Chrome 156 | hls.js on MSE | ok · 3.1 s · 3.1 s | 0, 1, 2 — once each, bearer + valid ticket | `/media/hls/hls.worker.js` (`Sec-Fetch-Dest: worker`), no blob: | 0 violations | none |
+  | Chrome 156, a 429 on group 2's first fetch | the same | ok · 3.1 s · 3.7 s | 2 fetched twice (429 then 200: `keyLoadPolicy` 3 × 500 ms; a non-fatal `keyLoadError`) | yes | 0 | non-fatal only |
+  | Chromium 153 (Playwright's) | hls.js on MSE (H.264 plays) | ok · 3.1 s · 3.1 s | 0, 1, 2 | yes | 0 | one non-fatal `bufferAppendNoProgress` |
+  | WebKit 26.6 (Playwright, Linux) | hls.js; MSE and ManagedMediaSource both present | ok · 3 s · 3 s | 0, 1, 2 | yes | 0 | none (a console WARNING about AES-CBC from WebCrypto) |
+  | Firefox 155 (Playwright) | hls.js on MSE | ok · 3.1 s · 3.1 s | 0, 1, 2 | yes | 0 | one non-fatal `bufferSeekOverHole` |
+  The CDN never received the bearer (`xhrSetup` adds it to same-origin `/api/` URLs only). **Not testable here:** native
+  HLS (the iPhone-without-MSE path: WebKitGTK answers `canPlayType('application/vnd.apple.mpegurl')` = "") — a device
+  test of the player-embeds group / the integration's §15.3 (an iOS 16 iPhone, or Safari with MSE disabled).
+  **Findings for W4 (binding):** (1) **buffering** — hls.js buffers `max(maxBufferLength, maxBufferSize / bitrate)`
+  seconds, capped by `maxMaxBufferLength` (600 s by default): at 360p that is the whole lecture, fetched at once with
+  every key far outside §6.3's window (`g ∈ [group(pos) − 1, group(pos) + 2]`), which the key route must refuse. With
+  `maxBufferLength: 30, maxBufferSize: 0, maxMaxBufferLength: 60, backBufferLength: 30` only group 0's fragments load
+  before the first seek, group 1 / 2 on their seeks (23 CDN requests instead of 31). (2) the **light** build
+  (`hls.light.min.js` 119 KB gz + `hls.worker.js` 41 KB gz = 160 KB ≤ the 180 KB budget) includes AES-128.
+  (3) `FRAG_DECRYPTED` is not emitted on this path (decryption in the transmuxer): telemetry must not rely on it.
+  (4) WebKit has `ManagedMediaSource`, which hls.js prefers (`preferManagedMediaSource`): keep `disableremoteplayback` on
+  the video (Safari requires it for MMS without an AirPlay source). (5) e2e harness: Playwright's `waitForFunction`
+  closes the WebKit page while a video plays — WebKit specs poll with plain waits (`spike/s3/run-webkit.mjs`).
+- **S4 — the 60-minute benchmark under the unit's limits** (`systemd-run --user --scope -p CPUQuota=100% -p
+  MemoryMax=700M -p MemorySwapMax=0`; ffmpeg 6.1.1 (Ubuntu's, the version the VPS will install); the plan's §5.3
+  command per rendition, largest first, `-threads 2`; no real lecture was available, so a SYNTHETIC one,
+  `spike/s4/gen-source.sh`: 60 min of 1920 × 1080, 30 fps, H.264 High at 7.2 Mbit/s like a phone recording — a dark board
+  with changing text, a moving 480 × 720 "teacher" (testsrc2: more motion than a person), temporal camera noise over the
+  whole frame, AAC; 3.2 GB). On this machine (Intel i9-8950HK, laptop, shared with other agents: load 3–7):
+  | Rendition (60-min source) | Wall | CPU (user + sys) | ffmpeg peak RSS | cgroup `memory.peak` | Segments | Output |
+  |---|---|---|---|---|---|---|
+  | 720p (CRF 23, ≤ 1800k) | 52 min 32 s | 3,146 s | 310 MB | 655 MB | 601 | 364 MB (≈ 0.81 Mbit/s) |
+  | 480p (CRF 24, ≤ 900k) | 42 min 2 s | 2,510 s | 248 MB | 393 MB | 601 | 171 MB (≈ 0.38 Mbit/s) |
+  | 360p (CRF 26, ≤ 500k) | 29 min 56 s | 1,783 s | 226 MB | 306 MB | 601 | 109 MB (≈ 0.24 Mbit/s) |
+  | **The ladder** | **2 h 4 min 30 s** | **7,439 s (2.07 h of one core)** | **310 MB** | **655 MB** | | **644 MB per lecture-hour** |
+  Every run exited 0, no OOM; the quota held the encode to one core (wall ≈ CPU). Side measurements on a 5-minute cut
+  (same limits): decoding the 1080p source alone costs 108 CPU-s (≈ 1.3 min per minute of a source decoded three
+  times: over half the ladder's CPU); the plan's per-rendition total 571 CPU-s; ONE ffmpeg decoding once and encoding the
+  three renditions (`split`) 561 CPU-s with a 402 MB RSS — no gain under a one-core quota; `-threads 1` at 720p 216 CPU-s
+  and 273 MB vs `-threads 2` 228 CPU-s and 294 MB.
+  **What it means for the VPS** (2 shared vCPUs, a Xeon class core ≈ 1.2–1.6 × slower single-threaded than this
+  laptop's under its load — to be recalibrated in place, §5.8 step 6): **a 60-minute lecture ≈ 2.5–3.4 h of encoding**
+  (the owner's 2.5–4 h holds). **Daily capacity:** the night (23:00–08:00, 9 h at full speed) ≈ 2.6–3.6 lecture-hours,
+  the day (15 h at the 50 % duty) ≈ 2.2–3.0 → **≈ 5 lecture-hours a day (4.8–6.6), less whenever the guard rails pause
+  for the API**; a center uploading more than that a day waits, and a 24-hour queue is the «move it to a droplet»
+  signal (§5.10). **Findings for V2 (binding):** (1) `-threads 1` ALWAYS under `CPUQuota=100%` (two threads buy nothing
+  inside one core and cost memory; `-threads 2` only on a droplet whose quota is raised); (2) keep one ffmpeg per
+  rendition, largest first (the split saves nothing under the quota and raises the RSS); (3) the cgroup's peak is mostly
+  PAGE CACHE (the 3.2 GB source read, the segments written): reclaimable and counted against `MemoryMax=700M` — keep
+  `MemoryHigh=550M` / `MemoryMax=700M` (cache is reclaimed before any OOM), delete each segment right after its upload,
+  and the source as soon as the last rendition is done; the 4 GB resize stays the prerequisite (on the 2 GB box that
+  cache squeezes the API's); (4) the output was ≈ 0.65 GB per lecture-hour (plan §12.4: 1.6 GB) and a 720p viewer-hour
+  ≈ 0.36 GB (plan: 0.85) for THIS source — real camera footage can be busier: keep the plan's figures for the limits until
+  the in-place benchmark with the owner's real 60-minute lecture.
+- **RTL — the Arabic notation spike (§7.5)** (`spike/rtl/`: MathML Core with `dir="rtl"`, Arabic letters س ص, جا / جتا,
+  Arabic-Indic digits, a radical, a superscript, a sum with limits, a fraction in parentheses, an arrow, and the same
+  through KaTeX's `output: 'mathml'` + `dir="rtl"`; Latin Modern Math + Amiri; Chrome 156, WebKit 26.6, Firefox 155;
+  screenshots on the branch):
+  | | Chrome 156 | WebKit 26.6 | Firefox 155 |
+  |---|---|---|---|
+  | `<mrow>` order right to left | yes | yes | yes |
+  | superscript on the left (`<msup>`) | yes | yes | yes |
+  | radical on the right (`<msqrt>`) | placed right, **glyph NOT mirrored** (the vinculum does not join the stroke: broken) | mirrored, correct | mirrored, correct |
+  | ∑ mirrored | no | no | **yes** |
+  | parentheses mirrored (bidi) | yes | yes | yes |
+  | → mirrored | no (not Bidi_Mirrored: authors must write ←) | no | no |
+  | KaTeX → MathML + `dir="rtl"` | the same as above | the same | the same |
+  **Verdict: not shippable yet** — the order and the scripts work in all three engines, but Chrome (most learners)
+  draws a broken radical with a font lacking the OpenType `rtlm` feature, and only Firefox mirrors ∑. A v2 RTL mode per
+  formula is FEASIBLE through KaTeX's MathML output (one parser, server and SPA alike: `inlineMath` / `blockMath` gain
+  `dir: 'rtl'`, which an older renderer draws LTR — legible, so no schemaVersion bump), on the condition that a
+  self-hosted OFL math font WITH `rtlm` (XITS Math, or a fork) fixes Chrome's radical — the depth group's optional
+  retest; the arrows need explicit ← in RTL. Western digits stay the owner's default (accepted 2026-10-22).
+
+### The CSP decision for lessons from other platforms (the player-embeds group implements it; pinned by its specs)
+- **The SPA on CENTER hosts while `ECMS_LEARNING=on`** (`deploy/caddy/common.caddy` `(learn_csp)`, all six policies):
+  `frame-src 'self' https://www.youtube-nocookie.com` becomes **`frame-src 'self' https:`** — the staff SPA (the lesson
+  editor's preview) and the portal (the learner's lesson). Why `https:` and not a list: the SPA's CSP is fixed when
+  index.html loads (Caddy cannot know which lessons a session opens), a known platform's player may redirect its frame
+  to another of its hosts (frame-src applies to the redirects), and ANY https embed is allowed by the owner. Why it is
+  safe: the SPA never renders HTML from data (Angular templates, no `innerHTML` — the P1 review checked it), so the only
+  frames are ours: the website builder's preview (same origin) and the embed component, whose src is built by
+  `lrnEmbedFrameSrc` from a canonical `LrnEmbed` the API stored (its `bypassSecurityTrustResourceUrl` takes that string
+  only — as `learn-youtube.ts` does for YouTube today; the component re-checks `isCanonicalLrnEmbed` before framing);
+  `frame-src` widens what the page may FRAME, never `script-src` / `connect-src` / `img-src` (unchanged: no third-party
+  request before the press, and none from our document after it); the sandbox, `allow` and referrer above; same-origin
+  frames refused by the parser. The console and the platform host never import `(learn_csp)`: unchanged. With
+  `ECMS_LEARNING` unset every answer stays byte for byte (the spec pins every state).
+- **ecms-site** (`site-kit/csp.ts`): `CspNeeds.embed` — a `/learn/<slug>` page that shows at least one NON-YouTube
+  preview facade adds **`frame-src https:`** (with a YouTube one or a map also there, `https:` covers them); every other
+  page keeps today's bytes (`youtube-nocookie` only with a YouTube facade, nothing otherwise). Per page, not per site: the
+  catalog page, the home and every page without an embed preview are unchanged (the csp-pin spec).
+- **Not chosen:** a per-provider origin list (breaks on redirects, needs a release per platform, and the owner allows any
+  https embed); `credentialless` iframes (Chromium-only; some players need their cookies). A future «known platforms
+  only» switch would be an `ECMS_LEARN_FRAMES` value in caddy.env + a parser option — not needed now.
+
+### The notice v2 (**[legal]** — a lawyer item; drafts in `learning-notices.ts`)
+- **Privacy addendum v2** (every learner identity re-accepts once: the learner routes answer 403 `learn_notice_required`
+  until the accepted version is the current one — P1's rule, unchanged): v1 word for word but the 5th paragraph, which
+  named YouTube only: «قد تُعرض بعض الدروس من منصات فيديو خارجية يختارها المركز، مثل YouTube وVimeo وGoogle Drive
+  وFacebook وغيرها. ولا يُحمَّل مشغّل المنصة إلا عند الضغط على زر التشغيل، ويظهر اسم المنصة وعنوانها قبل الضغط.
+  وعندها تتلقى المنصة ما تجمعه عادةً من المتصفح، مثل عنوان الشبكة ونوع المتصفح وملفات تعريف الارتباط التي قد تحفظها،
+  وفق سياستها هي، ولا تتلقى من البوابة أي بيانات أخرى عن الطالب.» (+ English).
+- **Processor addendum v2** (it named YouTube): the 4th paragraph — lessons from outside platforms the center adds are
+  shown from them only on the press; the center chooses them; each works under its own terms and privacy policy — and the
+  5th's last sentence (a PDF can be saved; a lesson from an outside platform can be shared by its link there, the platform
+  alone controls access). An ENABLED center stays enabled (P1's rule: the current version is asked to switch ON); the
+  settings show the owner «نسخة محدّثة»; **publishing a lesson from a platform other than YouTube needs v2 accepted** (409
+  `learn_embed_notice_required`; publish check `embed_notice`); a YouTube lesson never does.
+- **The flip** (`LEARNING_PRIVACY_NOTICE = …_V2`, `LEARNING_PROCESSOR_NOTICE = …_V2`) is the player-embeds group's, IN THE
+  MERGE that lets staff add a non-YouTube lesson; it may refine the drafts' wording until then (no release carried
+  them). The web's notice page (`learn-notice.ts`) reads the pointer: nothing else to change. docs/PORTAL.md §14,
+  docs/PRIVACY.md and docs/LEARNING.md follow in the same merge.
+- **For the lawyer:** the third platforms as recipients the CENTER chooses (independent controllers of what they collect
+  after the press), the referrer (the center's host reaches the platform), cookies after the press, and whether the
+  processor annex must list them.
+
+### Deviations from `docs/PHASE9-LMS-PLAN.md` (decided at p9b-0)
+1. **Numbers:** tenant **0019**, platform **0017** (Phase 8 took 0018 / 0016); their `when` above Phase 8's.
+2. **A new lesson kind `embed`** (the owner's decision 2); YouTube stays its own kind as the embed model's provider
+   (§2.1's `youtube_id` kept; no data moved).
+3. **P3 types are additive in shared** (`Any*` names): the P1 unions stay narrow so no P1 file changes; L-T widens the
+   DTOs, the jsonb types and the API schemas in one merge (authorized shared hunks).
+4. **Opt-in document nodes** behind `checkLrnDoc(…, {nodes})`; the schemaVersion rule written down (no bump for
+   additive nodes).
+5. **Diagrams get their own tables** (`lrn_diagrams` + immutable versions) — the plan's §7.7 named `diagramId, version`
+   without a table.
+6. **Platform 0017** adds `learning_workers` and the job's live columns (`paused`, `pause_reason`, `rendition`,
+   `heartbeat_at`, `active_sec`): the console's «معالجة الفيديو» needs the idle worker and the active time; not in the
+   plan's §2.3.
+7. **The player's buffering** (S3): `maxBufferSize: 0, maxMaxBufferLength: 60, backBufferLength: 30` with
+   `maxBufferLength: 30` — hls.js's defaults prefetch a whole low-bitrate lecture and fetch keys far outside §6.3's window.
+8. **L-DK** moved to «later, with the apps» (the owner, 2026-10-22); **L-M** contract only; **L-DRM** seam only.
+9. **The RTL mode is not built** (S: it needs a math font with an `rtlm` feature and a Chromium retest first).
+10. **The transcode's shape** — see S4's recommendation (one ffmpeg per rendition stays the plan's; the memory cap and the
+    page cache noted).
+11. **Embeds need the processor addendum v2 to be PUBLISHED** (a gate the plan could not foresee).
+
+### Gates (p9b-0, 2026-10-22) — G0
+Code HEAD d1e253bd (p9b-0 after the int merge) (the docs commit after it changes no code). Ports 3460 (API) / 3461 (the previous release's API in
+the rehearsal) / 4461–4463 (the spikes' servers); DBs `ecms_platform_9b0` + `ecms_t_9b0_{a4,a3,a1,authz,wa,ops}` (the
+vitest DBs), `ecms_t_p9b0_fresh`, `ecms_platform_9b0_prod` + `ecms_t_p9b0prod`, the specs' own throw-away ones — all
+dropped at the end.
+- **Shared builds; everything typechecks:** `@ecms/shared` build; `apps/api` (specs included); `apps/api/tsconfig.site.json`;
+  `apps/web` app (`ngc -p tsconfig.app.json --noEmit`) and site (`tsconfig.site.json`); `e2e`. (`apps/web/tsconfig.spec.json`:
+  17 errors, the known class — sse, subscription-view, attendance-sheet, website-models, wa-send — the same as int.)
+- **Vitest, full, own DBs** (`PLATFORM_DB=ecms_platform_9b0` migrated with this branch; `ECMS_{DOMAIN,IMPORT,ENGINE,AUTHZ,REMINDERS,OPS}_TEST_DB=9b0_*`;
+  `--maxWorkers=4`, CADDY_BIN, `GIT_CONFIG_*` safe.directory): **583 files passed, 2 skipped; 6,039 tests passed, 26 skipped, 0 failed** (726 s, on the merged HEAD d1e253bd). The first full run (on 00efa27d) met
+  three failures: platform `migration-0014.int` and tenant `migration-0017.int` compare the schema after `migrateDb`,
+  which now applies Phase 9b's 0017 / 0019 too (fixed in 282783c1: `learning_workers` left out like 0015's tables,
+  `lrn_dv_immutable` listed, an unknown question type and a 16 KB answer still refused — the p9-0 precedent), and
+  `center-site/media.int`'s `afterAll` past 10 s dropping its database under load (the known flake: 5 / 5 alone). New
+  specs: shared `learning-9b` (51), `test/learning/migration-0019.int` (6).
+- **The OFF specs (in the run, unchanged files):** `learning/gate.int`, `learning/site-off.int`, `portal/gate.int`,
+  `auth/route-inventory` + `route-surfaces` (no route added: the snapshots untouched), `auth/access-decisions`,
+  `whatsapp/qa/zero-change.int`, `core/layout/menu.spec`, every portal spec, `scripts/test/arabic-lint`,
+  `no-odoo-strings`, the Caddy specs (no Caddy change at step 0) — green. **Production `ng build`:** initial
+  **999.71 kB** raw / **244.68 kB** transfer before the int merge (int after p9-fix: 999.71 / 244.66 — compression noise);
+  after it, see below.
+- **Migrations, fresh:** every tenant migration on an empty `ecms_t_p9b0_fresh` (`scripts/dev-tenant-db.sh`), then 0019
+  twice more by hand: `pg_dump --schema-only` identical; `migrate --platform` on an empty `ecms_platform_9b0`: version
+  1792667425162, the CMS seed. `migration-0019.int`: from 0017 / 0015, two reruns identical, a later migrate a no-op.
+- **Migrations from production's state** (run before the int merge, then again on the merged HEAD — the second run is
+  the one that counts): `git archive 1cf39263` (production; its own `npm ci` + build): `migrate --platform` on an empty
+  `ecms_platform_9b0_prod` (16 journal rows), `provision --slug p9b0prod` (tenant at 0017, 18 rows), then
+  production-like data at 0017 — 30 students with guardian / own phones, a group, enrollments, October installments half
+  paid, 10 phone identities and 5 code identities with the learning notice v1 accepted, PINs, «التعلّم» ON with the
+  processor notice v1, a published public course with YouTube (free preview) / text (free preview) / PDF / quiz lessons,
+  an all_students rule, a bank, an MCQ, a published quiz, 12 submitted attempts with answers, 20 progress rows; the
+  platform `learning` = allCenters (as production) and `portal`. This branch's `migrate --all` (merged HEAD):
+  `tenant p9b0prod migrated (version 1792667452508)`, `0 failed`; journals 16 → **18** (0016 Phase 8, 0017 ours) and
+  18 → **20** (0018, 0019); **every existing table's row count unchanged** (tenant 85 tables → 92: Phase 8's five +
+  lrn_diagrams, lrn_diagram_versions; platform 41 → 43: app_directory, learning_workers — all empty); the lessons' rows
+  as before with `embed` null, `lrn_settings` ON / notice 1 / `video_1080p` false, the identities' kinds and notices as
+  before. A second `migrate --all`: nothing applied. 0019's and 0017's SQL twice more by hand: both `pg_dump
+  --schema-only` identical.
+- **The rollback rehearsal** (both runs; the merged one with 0018 applied too): 1cf39263's `dist/main.js` (port 3461) on that migrated copy after Phase 9b's kinds of rows
+  were written — a PUBLISHED `embed` lesson that is a free preview (Vimeo), the YouTube lesson's `embed` (start 90), an
+  essay and a matching question with versions (prompts), a diagram + version on an SVG media row, `video_1080p` on: boot,
+  `/api/auth/me`, the owner's login, `/api/learning/{settings, courses, courses/:id, lessons/<embed>, lessons/<youtube>,
+  questions?bankId, questions/<essay>, questions/<matching>, quizzes/:id, media, usage, students/:id}` all **200**, nothing
+  logged at error. On that release the site drops an unknown lesson kind from the outline (`site-kit/learn/model.ts`
+  KINDS) and the learner web shows an unknown kind as nothing: an embed lesson is hidden, never an error.
+- **After the int merge (d1e253bd):** the test DBs and `ecms_platform_9b0` recreated (they had 0017 / 0019 without
+  0016 / 0018: «Database»); `migration-0019.int`, `migration-0017.int`, platform `migration-0014.int` and Phase 8's
+  `mobile/migration-0018.int` 29 / 29; every typecheck again (API, site, web app and site, e2e; `@ecms/client`'s 3
+  spec-file errors are the moved attendance-sheet spec's known class); the full vitest above; the production build
+  initial **1.00 MB** raw / **245.37 kB** transfer (int after Phase 8: 1,000.03 kB / 245.40 kB — Phase 9b adds nothing to
+  the initial bundle; no chunk holds hls.js, Shaka, OpenChemLib or perfect-freehand).
+- **Spikes:** S3 PASS (Chrome, Chromium, WebKit, Firefox), S4 measured, RTL reported («S» above).
+
+### Ports, databases and the groups (Phase 9b)
+Ports checked free on 2026-10-22 (`ss -ltn`: 3460–3470, 4460–4470, 3560–3570, 3660–3670, 4660–4670 all free). Each group
+uses its own throw-away databases: its platform DB below (create it, `migrate --platform` with its branch), tenant test
+DBs `ecms_t_9b<x>_{a4,a3,a1,authz,wa,ops}` (`scripts/dev-tenant-db.sh 9b<x>_<n>`) for
+`ECMS_{DOMAIN,IMPORT,ENGINE,AUTHZ,REMINDERS,OPS}_TEST_DB`, the specs' own `ecms_platform_*` / `ecms_t_*` — dropped when
+done, never another agent's. Branch from `p9b-0` (until it is on int).
+| Group | WPs | Worktree / branch | API | web | fake Odoo | ecms-site | door | Platform DB |
+|---|---|---|---|---|---|---|---|---|
+| (lead) | step 0 | `~/ecms-wt/s-p9b-0` `p9b-0` | 3460 | 4460 | 3560 | 3660 | 4660 | `ecms_platform_9b0` |
+| **video-core** | V1 + C2 (+ the staff P2 screens) | `s-p9b-video` `p9b-video` | 3461 | 4461 | 3561 | 3661 | 4661 | `ecms_platform_9b1` |
+| **worker** | V2 (after S4) | `s-p9b-worker` `p9b-worker` | 3462 | 4462 | 3562 | 3662 | 4662 | `ecms_platform_9b2` |
+| **player-embeds** | W4 (after S3) + the embed feature (API / web / site / CSP) + notice v2 | `s-p9b-player` `p9b-player` | 3463 | 4463 | 3563 | 3663 | 4663 | `ecms_platform_9b3` |
+| **quiz2** | Q2 + L-T | `s-p9b-quiz` `p9b-quiz` | 3464 | 4464 | 3564 | 3664 | 4664 | `ecms_platform_9b4` |
+| **depth** | L-D + callout (+ the RTL follow-up note) | `s-p9b-depth` `p9b-depth` | 3465 | 4465 | 3565 | 3665 | 4665 | `ecms_platform_9b5` |
+| integration | L-Q (`p9b-int`) | `s-p9b-int` `p9b-int` | 3466 | 4466 | 3566 | 3666 | 4666 | `ecms_platform_9bint` |
+L-M and L-DRM are seams only (`learning/seams.ts`, done); L-DK is «later, with the apps».
+
+**Merge order into `p9b-int`:** p9b-0 → **video-core** (V1's protocol and playlists are what the worker and the player
+call) → **worker** and **player-embeds** (any order; each rebases on video-core) → **quiz2** and **depth** (independent:
+any time; quiz2 and depth both touch the content check's node list — one line each) → L-Q. After each merge: regenerate
+`route-inventory.snap.txt` / `route-surfaces.snap.txt` with `-u` (never hand-merged), the full vitest, the OFF specs, the
+portal suites. Whoever merges with Phase 8 second applies «Database» (the `when` and the snapshot chain).
+
+### Phase 9b work-package ownership (exclusive; everything else read-only)
+| Group | Owns |
+|---|---|
+| **p9b-0 lead** | `packages/shared/**` (but the authorized hunks below), `apps/api/src/db/*.schema.ts`, `apps/api/drizzle/**`, every `package.json` + the lockfile, `apps/api/src/config/env.ts`, `deploy/api.env.example`, `apps/api/test/learning/migration-0019.int.spec.ts`, `packages/shared/test/learning-9b.spec.ts`, `docs/{CONTRACTS,PHASE9-LMS-PLAN}.md` |
+| **video-core** | `apps/api/src/learning/video/**` (jobs, the worker controller `/api/worker/v1/*`, key sealing, play sessions, playlists, keys, beats, devices, security events, usage + the bandwidth policy, the play verifier for `@PortalPlay()`, the staff preview `/api/learning/play/*`, play-session search / revoke, `learning_workers`), `apps/api/src/platform/learning/**` (new: the console's jobs / usage routes), a `cli/learning-files.ts` (new: the disk → bucket copy), the `SECRET_PATHS` + rolling-p95 hunks of `core/http/request-log.ts`, the `learning/learning-state.ts` hunk (the 60-s cache, item 6) + the invalidation hunk in the platform settings' save, the video-upload hunk of `learning/media/**` (409 `learn_video_off` → the multipart video path for listed centers; the job enqueue), `features/admin/**` «معالجة الفيديو» + «استهلاك التعلّم» (+ their `public/i18n/platform/**` keys), the staff P2 screens in `features/learning/**` (the lesson editor's video upload / processing / ready preview, «ملفات التعلّم»'s processing states, «تنبيهات الحماية» with the watermark-code search, the P2 part of «إعدادات التعلّم» — devices, streams, watermark, keep sources, native HLS, «جودة 1080p», «عدد مرات المشاهدة» — and the student tab's devices), `test/learning/video*.spec.ts`, `test/fakes/fake-worker.ts`, `e2e/admin-learning-video*.spec.ts`, `e2e/learning-video-staff*.spec.ts` |
+| **worker** | `apps/transcode/**` (new package, zero runtime deps), `deploy/systemd/ecms-transcode.service`, `scripts/deploy-transcode.sh`, the pause hunks of `scripts/deploy.sh` and `deploy/ecms-backup.sh`, the `scripts/test/deploy.spec.ts` hunk, `docs/OPS.md` §«ecms-transcode»; and item 4 (the OTP sends' /64: `commerce/signup/{signup.service,find-center}.ts` and the owner password reset's caller of the OTP service + their specs; the app's find-center already does it, P8-Q) |
+| **player-embeds** | `packages/client/src/learn/**` (the player core, Taiga-free) + `apps/web/src/app/shared/learning-player/**` (the component), `apps/web/public/media/hls/**` (copied by a `scripts/sync-learning-assets.mjs` hunk, gitignored like KaTeX's), the lesson page's player / facade hunks in `features/portal/learn/**`, `shared/learning-content/lrn-embed*.ts` (new: the facade component, shared by staff preview and learner), the embed hunks of `learning/authoring/**` (create / patch with `LrnEmbedInput`, the kind flip to `LRN_ALL_LESSON_KINDS`, `embed_missing` / `embed_notice`, `POST embeds/check`), `learning/learner/**` (`LearnLessonView.embed`), `cms/center/public-learn.ts` (embed previews, `start`), `site-kit/learn/**` (KINDS + the facade), `site-kit/csp.ts` (`needs.embed`), `apps/web/src/site/site.js` (the generic facade), `deploy/caddy/common.caddy` `(learn_csp)` + `deploy/local-caddy/*` + `scripts/test/caddy-learning.spec.ts`, the lesson editor's «فيديو من منصة أخرى» hunk in `features/learning/**`, the pointer flip + wording of `packages/shared/src/learning-notices.ts`, `docs/{PORTAL,PRIVACY,LEARNING}.md` chapters, the help article (CMS seed hunk), the L-DRM player branch (Shaka behind `PlayStart.drm`, lazy), item 1 (`features/portal/student/**` tab strip), item 7
+(the CMS seed's app gate: `cms/seed/**` the `requires` field + `content/help.ts` article 22 + `content/legal.ts` the
+privacy policy's apps section, `cli/cms-sync.ts`, the privacy page's renderer hunk, `docs/OPS.md` §cms-sync, their specs), `e2e/portal-learn-video*.spec.ts`, `e2e/learning-embeds*.spec.ts`, `e2e/site-learn*.spec.ts` (hunks) |
+| **quiz2** | `apps/api/src/learning/quiz/**` (regrade, item analysis, anti-cheat flags, the bulk check / commit, Excel exports, the bubble sheet, the P3 types end to end, manual grading + the grading queue), `apps/web/src/app/shared/learning-editor/word-import/**`, the quiz / bank / question / attempts / analysis pages of `features/learning/**`, the taker's P3 hunks in `features/portal/learn/**` (attempt + review), the `blank` node in `shared/learning-editor/**` + `shared/learning-content/**` (+ the site renderer hunk), the authorized shared hunks (`dto.ts` fields → `Any*`, `tenant.schema.ts` jsonb `$type`s of answer / response / type), item 5 (the staff help notes + the quiz builder's two warnings), `test/learning/quiz*.spec.ts`, `e2e/learning-quiz*.spec.ts` |
+| **depth** | `apps/api/src/learning/diagrams/**` (new: diagrams, versions, the server SVG renderer, molecules with OpenChemLib), `shared/learning-editor/diagram/**` + `shared/learning-editor/molecule/**` + the callout node, their renderers in `shared/learning-content/**` and `site-kit/learning-render.ts`, the content check's node list hunk (`learning/authoring/content-check.ts`: callout, diagram, molecule; resolving `lrnDocDiagrams`), `deploy/caddy/files.caddy` (the SVG rule for `t<id>/lrn/` only, `default-src 'none'; sandbox`, nosniff) + `scripts/test/caddy-files*.spec.ts`, item 2 (the editor's toolbar at 390 px), item 3 (`apps/web/src/styles/_taiga.scss` the off-switch track app-wide, then the learning-only override in `features/learning/ui/lrn-styles.ts` removed), `test/learning/diagram*.spec.ts`, `e2e/learning-diagram*.spec.ts` |
+
+**The seven web / small items the coordinator added (2026-10-22), each in its owner's brief:** 1. the portal student
+page's tab strip scrolls the active «التعلّم» tab into view (player-embeds); 2. the shared lesson / document editor's
+toolbar wraps or scrolls at 390 px instead of clipping (depth); 3. the off switch's track, app-wide in the global Taiga
+theme (`apps/web/src/styles/_taiga.scss`), axe 0, then the learning-only override of `features/learning/ui/lrn-styles.ts`
+dropped (depth); 4. the OTP sends' IPv6 /64 for signup, the web find-center and the owner password reset (worker);
+5. the staff help's two quiz gotchas + a warning for each in the quiz builder (quiz2); 6. the platform `learning` read
+cached 60 s like `auth/apps-state.ts`, invalidated by the console's save (video-core); 7. the CMS seed's app gate (player-embeds).
+
+### Briefs (each group's prompt needs, besides «read docs/CONTRACTS.md "Phase 9 — step 0" and "Phase 9b — step 0" fully»)
+- **All groups:** the toolchain at the top of this file; branch from `p9b-0`; never edit a p9b-0 file outside your hunks
+  (list them in your report; changes go to the lead with the diff); **the OFF invariant** and its specs (gate.int,
+  site-off.int, menu.spec, zero-change, the route inventory) — a video route answers 409 `learn_video_off` for a center
+  `learning.video` does not list, an embed lesson exists only after the player-embeds merge; Egyptian MSA
+  (docs/ARABIC-STYLE.md; `scripts/test/arabic-lint.spec.ts`); never "Odoo" in visible text («mediafish»;
+  `scripts/test/no-odoo-strings.spec.ts`); learner DTOs pass `forbiddenPortalKeys` + `forbiddenLearnKeys(phase)` in
+  every spec; axe 0 serious / critical at 390 and 1440, AR and EN; commits end with the Co-Authored-By line; never merge
+  into int, never push, never stash, never pkill (`fuser -k`); drop your DBs; don't touch Phase 8's files (p8-*).
+- **video-core (V1 + C2)** — read the plan §4.3 (video rows), §4.5, §4.6, §4.7 (P2 rows), §5.1–§5.5, §5.10, §6.1–§6.5,
+  §9.1 (P2 rows), §9.4 (P2), §10.3 (R40, R41, R43–R45), §11.5, §12.2–§12.4, §15.3; this section's S3 / S4 findings and
+  the DTOs. Implement: the multipart video upload for listed centers (A3's path: STORAGE_QUOTA, `ListParts`), the job
+  enqueue + the 10-min sweep, the worker protocol v1 (WORKER_PATHS; the contract suite: every call, replays, lease loss;
+  `learning_workers`; `active_sec` from the heartbeats; the claim's fairness by 24-h active seconds; 204 when paused or
+  short of disk), key sealing (SecretBox AAD `ecms:lrn-key:{db}:{media}:{attempt}:{group}`), the play start (§4.5's
+  seven checks, `LEARNING_PLAYBACK`), the in-memory sessions mirrored every 60 s, playlists from the manifest (an LRU
+  per media / rendition; tickets HKDF `ecms:lrn-play`), the key route's §6.3 rules (window, rate, budget, rip), beats /
+  takeover / expiry, devices, security events + the daily digest, usage + the bandwidth policy, the staff preview, the
+  console's jobs / usage + CSV, the staff P2 screens, `cli/learning-files.ts` (dry run → copy → verify the disk files
+  into the bucket at the same keys; never deletes the disk copy), item 6 (cache the platform `learning` read 60 s like
+  Phase 8's `auth/apps-state.ts`, invalidated by the console's save; fail-closed, not cached on error). Gates: the plan's
+  V1 / C2 rows; log-scrub of keys; ticket forgery / cross-session / expiry; the PORTAL_PLAY_VERIFIER; `LEARN_DRM_SYSTEMS`
+  unset → no `drm`, no `repackage_drm` job ever.
+- **worker (V2)** — read §4.6, §5 (all), §11.5, §12.1, §15.1 R3, S4 below. Implement `apps/transcode` (Node 22, zero
+  runtime deps: config → guard rails → claim → run → report; ffprobe / ffmpeg children in their own process group; the
+  plan's ladder; encrypt each segment exactly as `spike/s3/encrypt.mjs` on `p9b-spike` does; 4 PUTs in flight; `state.json`;
+  the guard rails as pure functions over fake /proc readings; `bench` subcommand), the unit (§5.7 as written; keep
+  `MemoryHigh=550M` / `MemoryMax=700M` / `MemorySwapMax=0`, `CPUQuota=100%`), `scripts/deploy-transcode.sh`, the pause
+  hunks of `deploy.sh` (trap on every exit) and `ecms-backup.sh`, `systemd-analyze verify`, an end-to-end run against
+  the local stack (video-core's branch merged into yours, or its fake) with a 2-min sample under the unit's limits;
+  item 4: `limitAddress()` / `limitIpHash()` (`commerce/common/keys.ts`) for the signup (start, resend), the WEB
+  find-center and the owner password-reset OTP sends (the app's find-center already passes `limitAddress`, P8-Q) —
+  IPv4 exactly as before, their existing specs green, a /64 spec each.
+- **player-embeds (W4 + embeds + notice v2)** — read §4.5, §6.2–§6.5, §6.7–§6.8, §9.2 (the player), §9.3, §11.1, §12.5,
+  S3 below, «The CSP decision», «The notice v2», `learning/embed.ts` fully. Implement: the player (hls.js 1.7.3 LIGHT,
+  `workerPath: '/media/hls/hls.worker.js'`, S3's buffering config, `xhrSetup` bearer on same-origin `/api/` only,
+  `keyLoadPolicy` 3 × 500 ms, beats + seek beats, native HLS when MSE / MMS are missing and `native_hls`, our controls,
+  the container fullscreen, the watermark of §6.5 with the tamper checks, takeover / expiry / revoked messages, Shaka
+  only behind `PlayStart.drm` — a lazy import never reached), the facade component for every embed (no request before
+  the press; the platform's name and host; `lrnEmbedFrameSrc` / `lrnEmbedSandbox` / `LRN_EMBED_ALLOW` /
+  `LRN_EMBED_REFERRER_POLICY`; YouTube keeps its progress), the authoring (paste → `parseLrnEmbed` server-side with
+  `blockedHosts` = ECMS_DOMAIN + the center's domains; YouTube → kind youtube; `embed_missing` / `embed_notice`), the
+  learner DTO, the site's embed previews + facade + `needs.embed`, the Caddy `frame-src 'self' https:` with its spec in
+  every state, the notice flip + docs + help, item 1. **e2e:** Chromium + WebKit (WebKit: poll with plain waits — S3),
+  390 × 844 and 1440; the CSP pinned; a third-party request count of 0 before the press (the network log). **Item 7 —
+  the CMS seed's app gate** (int 7118b4e2 brought two seed items that describe the paused mobile app: help article 22
+  «جهاز الحضور الذاتي» — «نزّل تطبيق ECMS Pro من Google Play أو App Store» — and the privacy policy's section 11
+  «تطبيقات ECMS Pro» in `content/legal.ts`; your notice v2 / help changes need a `cms-sync --apply` of posts and pages,
+  which would publish both): mark app-only seed items `requires: 'apps'` (that post; the privacy policy's apps section —
+  a section-level marker in the legal page's model), `cli/cms-sync.ts` skips them and reports `held (app not offered)`
+  until a flag says the app ships (`--include-app-content`, or the platform setting `apps` listing a center — choose
+  one, document it), the privacy page renders without the apps section while held (its numbering stays coherent), specs
+  for the sync's dry run / apply and the page; keep `cms-seed/deck-sync.spec.ts` (the legal mirror in
+  docs/design/copy/legal) and the lint specs green; document it in docs/OPS.md's cms-sync section.
+- **quiz2 (Q2 + L-T)** — read §8 (all), §9.1 (bank / quiz / attempts / analysis rows), §9.2 (the taker), §11.3. Implement
+  regrade (dry run = apply; audit_log rows; linked exam results updated), item analysis (the fixture with known values;
+  KR-20; < 30 «تقريبية»), the anti-cheat flags (`LRN_ATTEMPT_FLAG_KINDS`; fast answers server-side), the Word import
+  (fflate in the browser; the OMML corpus; `questionsBulk`), the Excel exports, the bubble sheet, the six P3 types end
+  to end (switch the API schemas and the DTO fields to `Any*` in one merge; `questionResponseSchemaFor` per item; places
+  through `perm` / `promptPerm`; essays set `needs_grading`; the grading UI + queue; `blank` in stems), item 5 (the help
+  notes: `answers_after_submit` with several attempts reveals the key; re-publishing a closed quiz lets students retake it
+  after the full review — and a warning in the quiz builder for each).
+- **depth (L-D + callout)** — read §7.7, §7.2, §7.4, §11.2, the RTL result below. Implement the diagram tool (the
+  background, shapes, Arabic labels, freehand with perfect-freehand, circuit symbols) on `LrnDiagramSpecSchema`, the
+  server's SVG renderer (an escaping template: no user markup, fixed colors and symbol paths) stored as an
+  `image/svg+xml` lrn_media row, the browser's PNG copy through the image pipeline, OpenChemLib's CanvasEditor (lazy, staff
+  chunk) → SMILES → the server's `toSVG`, the `callout` / `diagram` / `molecule` nodes in the editor and BOTH renderers,
+  `files.caddy`'s SVG rule, the content check's node list; items 2 and 3. Optional (no build): self-host an OFL math
+  font with an `rtlm` feature (e.g. XITS Math) in the RTL spike page and retest Chromium — a yes reopens v2 RTL.
+
+### Production readiness checklist (the lead; with the owner where marked)
+Everything runs with `scripts/deploy.sh` / `deploy-caddy.sh` only, a backup before each step, nothing built on the VPS,
+the DB server (159.89.183.70) never touched. **Order (R3 → R4 of the plan's §15.1, as Phase 9b changes them):**
+1. **The VPS resize to 4 GB** (owner; docs/OPS.md §7): backup + off-site copy + DigitalOcean snapshot; a window; power
+   off → Resize «CPU and RAM only» → 2 vCPU / 4 GB (the disk kept: reversible); power on; `nproc; free -m`; health; the
+   smoke; a browser check under the real CSP; `journalctl -p err -b`. **Then the API's unit (§8)** — VERIFIED at p9b-0:
+   the repository's `deploy/systemd/ecms-api.service` already holds the 4 GB values (`--max-old-space-size=1024`,
+   `MemoryHigh=1.2G`, `MemoryMax=1.5G`; the installed one is 384 / 500M / 650M): `systemctl cat ecms-api | diff` (only
+   the three values may differ), `scp`, `daemon-reload`, restart, health. Rollback: the previous unit back. The worker's
+   700M cap + the API's 1.5G + ecms-site (~120 MB) + Caddy (~60 MB) fit in 4 GB with the page cache to spare; on the
+   2 GB box they do not (S4's cgroup peak).
+2. **The learning bucket** (the lead, with the owner's existing Spaces key — «O1 probe»): in the DigitalOcean console a
+   bucket FOR LEARNING ONLY in the droplet's region (e.g. `ecms-learn`), «Restrict File Listing» on, CDN on (edge TTL 1
+   week), a Limited-access key on that bucket only (or the existing key if the owner keeps one key: then
+   `LEARN_S3_BUCKET` ≠ `MEDIA_S3_BUCKET` is still enforced at boot). From a checkout with `npm ci`:
+   `node scripts/ops/learning-bucket.mjs` (or `--from-stdin`) — every line ✓, **including the size probe** (a presigned
+   PUT with a signed Content-Length: a longer and a shorter body 403, the exact one 200) and the CDN probe; `--check`
+   afterwards. A ✗ on the size probe = do not give the API the bucket (the disk keeps working). Keep the printed values.
+3. **The release** (`scripts/deploy.sh` from int after p9b-int is merged; tenant 0019 + platform 0017 expand-only,
+   NOWAIT): still OFF for video (no center in `learning.video`); the player-embeds merge flips the notices to v2 — the
+   demo pilot's learners re-accept «إشعار خصوصية التعلّم» once, the demo owner sees «نسخة محدّثة» and accepts it before
+   publishing a non-YouTube lesson. If Phase 8 merged first or after: the `when` / snapshot rule of «Database». Verify:
+   boot / PortalAuthConfig / a site payload spot-checked byte-identical for a center without learning; `/api/learning/
+   settings` on demo; a browser check under the real CSP (the portal's `frame-src 'self' https:` on center hosts only,
+   the console's unchanged): `curl -sI https://demo.ecms.tadreb.live/learning | grep -i content-security-policy`.
+4. **Disk → bucket** (only if the pilot uploaded PDFs on the disk, R2's «Without the bucket»): BEFORE the keys go into
+   `api.env`, `node --env-file=/etc/ecms/api.env dist/cli/learning-files.js --dry-run` (video-core's CLI, run with the
+   bucket's values passed for that run only) lists every `lrn_media` file of every center on the disk
+   (`/var/lib/ecms/private-media/learning/{doc,src}/t<id>/…`) and its bucket key (the SAME key: `src_key` never changes);
+   then without `--dry-run` it copies (private ACL, the stored size and sha256 checked after each PUT), then `--verify`
+   (HEAD every key: sizes equal). The disk copy stays until the next night's backup has run with the keys in place
+   (`deploy/ecms-backup.sh` then reports `learning: none`: the files live in the bucket) — never deleted by the CLI. A
+   staged single upload (`up/…`) is never copied (expired by design).
+5. **The keys** (`sudoedit /etc/ecms/api.env`, a backup of the file first): `LEARN_S3_ENDPOINT=https://<region>.digitaloceanspaces.com`,
+   `LEARN_S3_REGION`, `LEARN_S3_BUCKET`, `LEARN_S3_KEY`, `LEARN_S3_SECRET` (all five or none), `LEARN_CDN_BASE=https://<cdn host>`;
+   `systemctl restart ecms-api`; health; a PDF lesson opens (a 5-minute bucket link). Then `/etc/caddy/caddy.env`:
+   `ECMS_LEARNING=on` (already, since R2), `ECMS_LEARN_S3_ORIGIN=<LEARN_S3_ENDPOINT>`, `ECMS_LEARN_CDN_ORIGIN=<LEARN_CDN_BASE>`
+   (both or neither), `bash scripts/deploy-caddy.sh --dry-run && bash scripts/deploy-caddy.sh`; check the staff SPA's
+   CSP has the endpoint + CDN in `connect-src`, the portal's the CDN only. **Not set:** `LEARN_DRM_SYSTEMS` (stays unset),
+   `LEARN_APP_MIN_VERSION` (app-only stays refused).
+6. **The worker** (owner present, off-peak, plan §5.8 as the worker group writes it into docs/OPS.md): backup;
+   `lsb_release -a`, `apt-cache policy ffmpeg` (Ubuntu 24.04: 6.1.1, the version benchmarked), `df -h /` (≥ 20 GB free),
+   `free -m` (the 4 GB); `apt-get install -y --no-install-recommends ffmpeg`; `useradd --system … ecms-transcode`; the
+   work dir 0700; `/etc/ecms/transcode.env` (root:ecms-transcode 0640: `ECMS_API_URL=https://admin.ecms.tadreb.live`,
+   `WORKER_ID=vps1`, `WORKER_TOKEN` generated ON THE SERVER, never printed) and its sha256 into `api.env`
+   `LEARN_WORKER_TOKEN_SHA256` (stdin pattern of docs/LMS.md) + `LEARN_WORKER_ALLOWED_IPS=162.243.84.124`; restart
+   ecms-api; `scripts/deploy-transcode.sh`; the unit (`deploy/systemd/ecms-transcode.service`: CPUQuota=100%, Nice=19,
+   IOSchedulingClass=idle, MemoryHigh=550M, MemoryMax=700M, MemorySwapMax=0, OOMScoreAdjust=900, the sandbox) →
+   `systemd-analyze verify`, `daemon-reload`, `enable --now`; **the benchmark in place** (`node dist/main.js bench`
+   under the unit's limits — the 5-minute sample, then, with the owner's approval, the real 60-minute lecture he
+   provides) → recalibrate §5.10's ETA and the capacity table from its numbers before any promise; watch the first real
+   job (`journalctl -u ecms-transcode -f`, the console's «معالجة الفيديو», the API's p95 and `free -m`). The pause under
+   load is the worker's (load1 − own threads > 1.5, CPU PSI, the API's p95 > 300 ms or RSS > 85 %, MemAvailable < 350 MB).
+7. **Protected video on the demo** (R4): the console lists demo in `learning.video`; a real lecture uploaded and processed;
+   the §15.3 tests written up in docs/LEARNING.md; **the owner approves the protection copy (§6.8)** before the help
+   article goes live.
+
+**Rollback (each step alone):** the release → `deploy.sh --rollback` (0019 / 0017 stay: the previous release reads none of
+it — rehearsed at G0 with an embed lesson, P3 questions and a diagram present); the notices → the rollback restores v1
+as current, and identities that accepted v2 are asked v1 again (accepted_version ≠ current — one extra tap, no data
+lost); Caddy → `deploy-caddy.sh --rollback` (or `ECMS_LEARN_*_ORIGIN` removed: the bucket-less policy); the bucket keys →
+remove the six `LEARN_*` lines and restart (the API serves the disk again — only files uploaded while the keys were in
+are then missing locally: copy them back with the CLI's reverse mode or keep the keys); the worker →
+`systemctl disable --now ecms-transcode` (uploads stay queued; nothing else changes; `apt-get remove ffmpeg` optional);
+protected video → unlist the center in `learning.video` (data and files stay); the resize → the DigitalOcean snapshot /
+resize back + the previous API unit.

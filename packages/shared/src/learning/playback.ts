@@ -73,7 +73,7 @@ export type LrnRendition = (typeof LRN_RENDITIONS)[number];
 export const LRN_LADDER: Readonly<Record<LrnRendition, { minSourceHeight: number; crf: number; level: string; maxrateK: number; bufsizeK: number; audioK: number }>> = {
   '1080p': { minSourceHeight: 1000, crf: 23, level: '4.1', maxrateK: 3500, bufsizeK: 7000, audioK: 128 },
   '720p': { minSourceHeight: 700, crf: 23, level: '3.1', maxrateK: 1800, bufsizeK: 3600, audioK: 96 },
-  '480p': { minSourceHeight: 470, crf: 24, level: '3.0', maxrateK: 900, bufsizeK: 1800, audioK: 64 },
+  '480p': { minSourceHeight: 470, crf: 24, level: '3.1', maxrateK: 900, bufsizeK: 1800, audioK: 64 },
   '360p': { minSourceHeight: 0, crf: 26, level: '3.0', maxrateK: 500, bufsizeK: 1000, audioK: 64 },
 };
 
@@ -123,6 +123,23 @@ export interface PlayStart {
   watermark: { lines: string[]; code: string; seed: number; opacity: number };
   /** the bandwidth policy may cap the ladder */
   levelsCap?: '480p';
+  /**
+   * Phase 9b, L-DRM seam (seams.ts): present ONLY when the API's LEARN_DRM_SYSTEMS lists a system the device supports
+   * and the media has a DRM rendition set — never in P2 / P3 as shipped (the variable is empty: every answer's bytes
+   * are the AES-128 ones). The player then swaps hls.js for Shaka Player behind the same component.
+   */
+  drm?: LrnPlayDrm;
+}
+
+/** The DRM part of PlayStart (inert: seams.ts). */
+export interface LrnPlayDrm {
+  system: 'widevine' | 'playready' | 'fairplay';
+  /** the session's manifest (DASH for Widevine / PlayReady, HLS for FairPlay), ticketed like masterUrl */
+  manifestUrl: string;
+  /** the license route of this session: /api/portal/learn/play/<sid>/license/<system> (the same session checks as a key) */
+  licenseUrl: string;
+  /** FairPlay: the certificate's URL */
+  certificateUrl?: string;
 }
 
 /** POST LEARN_PATHS.beat(sid) */

@@ -10,11 +10,13 @@
  */
 import type { L, Lang } from '../i18n.js';
 import type { LrnContentIssue, LrnDoc, LrnDocKind, LrnDocMedia } from './content.js';
+import type { LrnEmbed, LrnEmbedAspect, LrnEmbedProvider } from './embed.js';
 import type { LrnMediaDto, LrnMediaStatus } from './media.js';
-import type { LrnProtection } from './playback.js';
+import type { LrnPlayClient, LrnPlayEndReason, LrnProtection, LrnRendition, LrnSecurityEventKind } from './playback.js';
 import type {
   AttemptStatus, QuestionAnswer, QuestionResponse, QuestionScoring, QuestionStatus, QuestionType, QuizSettings, QuizStatus, ReviewMode,
 } from './quiz.js';
+import type { LearningJobKind, LearningJobStatus } from './worker-protocol.js';
 import type { LimitKey, LimitSource } from '../limits.js';
 
 /* ================================================================== settings (lrn_settings, singleton) */
@@ -53,6 +55,12 @@ export interface LrnSettingsValues {
   resultsToExams: boolean;
   /** 50–100: a video / text lesson is completed at this share watched / read */
   completionPct: number;
+  /**
+   * Phase 9b (tenant 0019 `video_1080p`, default false — the owner's default «1080p off, 720p max»): «جودة 1080p» for
+   * boards and handwriting (doubles the stored bytes and the transcode time). OPTIONAL in the type so P1 answers keep
+   * their bytes until V1 reads the column; absent = false.
+   */
+  video1080p?: boolean;
 }
 
 export const DEFAULT_LRN_SETTINGS: Readonly<LrnSettingsValues> = {
@@ -112,8 +120,17 @@ export type LrnVisibility = (typeof LRN_VISIBILITIES)[number];
  * public site is an explicit choice, never a default (p9-int; «مقرر جديد» preselects it).
  */
 export const LRN_DEFAULT_VISIBILITY: LrnVisibility = 'portal';
+/**
+ * The kinds the authoring API accepts — P1's five. Phase 9b (p9b-0): `embed` («فيديو من منصة أخرى»: any platform but
+ * YouTube; embed.ts) is in the database (tenant 0019) and in `LrnLessonKind`, and the player-embeds group switches the
+ * authoring schemas to LRN_ALL_LESSON_KINDS with the editor, the learner's facade and the site's preview in one merge.
+ */
 export const LRN_LESSON_KINDS = ['video', 'youtube', 'text', 'pdf', 'quiz'] as const;
-export type LrnLessonKind = (typeof LRN_LESSON_KINDS)[number];
+/** Every kind the database accepts (tenant 0019's lrn_lessons_kind_chk). */
+export const LRN_ALL_LESSON_KINDS = [...LRN_LESSON_KINDS, 'embed'] as const;
+export type LrnLessonKind = (typeof LRN_ALL_LESSON_KINDS)[number];
+/** Kinds a free preview may be (lrn_lessons_preview_chk since tenant 0019): never protected video or PDF. */
+export const LRN_PREVIEW_LESSON_KINDS: readonly LrnLessonKind[] = ['youtube', 'embed', 'text'];
 export const LRN_LESSON_STATUSES = ['draft', 'published'] as const;
 export type LrnLessonStatus = (typeof LRN_LESSON_STATUSES)[number];
 /** The site's slug rule (CENTER_SLUG_RE): lowercase ASCII words joined by `-`, ≤ 60. */
@@ -176,6 +193,8 @@ export interface LrnLessonRow {
   sort: number;
   /** video / pdf: the media's status (the outline's chips) */
   mediaStatus: LrnMediaStatus | null;
+  /** Phase 9b: `embed` / `youtube` lessons: the platform (the outline's chip); absent before the player-embeds group */
+  embedProvider?: LrnEmbedProvider | null;
 }
 
 export interface LrnUnitDto {
@@ -241,6 +260,12 @@ export interface LrnLessonDto extends LrnLessonRow {
   mediaId: number | null;
   media: LrnMediaDto | null;
   youtubeId: string | null;
+  /**
+   * Phase 9b: the lesson's frame — an `embed` lesson's (never null once published), a `youtube` lesson's (its stored
+   * `embed` with the start / title, else youtubeLrnEmbed(youtubeId)); null for the other kinds. Absent before the
+   * player-embeds group fills it.
+   */
+  embed?: LrnEmbed | null;
   quizId: number | null;
   protection: LrnProtection;
   /** PDF: «السماح بالتنزيل» */
@@ -251,12 +276,35 @@ export interface LrnLessonDto extends LrnLessonRow {
   rowVersion: number;
   updatedAt: string;
 }
+/**
+ * Phase 9b: what staff paste for a `youtube` / `embed` lesson — a share link or an embed code (≤ 4000 characters). The
+ * API runs parseLrnEmbed(input, {blockedHosts: ECMS_DOMAIN + the center's domains}) and stores ONLY its result: a
+ * YouTube video → kind `youtube` (youtube_id + embed for the start / title), any other platform → kind `embed`; a
+ * refusal is 422 learn_embed_invalid {reason: LrnEmbedError}. A kind that does not match the paste's provider is
+ * corrected on create (`youtube` ⇄ `embed`) and refused on patch (422 learn_embed_invalid {reason:'unsupported'}).
+ */
+export interface LrnEmbedInput {
+  input: string;
+  title?: string | null;
+  aspect?: LrnEmbedAspect | null;
+}
+/** POST LEARNING_PATHS.embedCheck (learning:teach; @ReadOnlySafe): the editor's server-side preview of a paste. */
+export interface LrnEmbedCheckResponse {
+  ok: boolean;
+  embed: LrnEmbed | null;
+  /** the kind the API would store: `youtube` for a YouTube video, else `embed` */
+  kind: 'youtube' | 'embed' | null;
+  reason: string | null;
+}
+
 /** POST LEARNING_PATHS.unitLessons(unitId) */
 export interface LrnLessonCreate {
   kind: LrnLessonKind;
   title: L;
   mediaId?: number | null;
   youtubeId?: string | null;
+  /** Phase 9b (`youtube` / `embed`): the paste; wins over youtubeId */
+  embed?: LrnEmbedInput | null;
   quizId?: number | null;
 }
 /** PATCH LEARNING_PATHS.lesson(id) */
@@ -266,6 +314,8 @@ export interface LrnLessonPatch {
   body?: LrnDoc | null;
   mediaId?: number | null;
   youtubeId?: string | null;
+  /** Phase 9b (`youtube` / `embed`): a new paste (null clears an `embed` lesson's frame while it is a draft) */
+  embed?: LrnEmbedInput | null;
   quizId?: number | null;
   durationSec?: number | null;
   freePreview?: boolean;
@@ -279,6 +329,8 @@ export interface LrnLessonPatch {
 /** The publish checks (§9.1): every failing one is listed in learn_publish_blocked's details. */
 export const LRN_PUBLISH_CHECK_CODES = [
   'no_published_lesson', 'content_invalid', 'media_not_ready', 'quiz_not_published', 'public_needs_slug', 'public_needs_summary',
+  /** Phase 9b: an `embed` lesson without a valid frame; a non-YouTube embed before the owner accepted processor addendum v2 */
+  'embed_missing', 'embed_notice',
 ] as const;
 export type LrnPublishCheckCode = (typeof LRN_PUBLISH_CHECK_CODES)[number];
 export interface LrnPublishCheck {
@@ -494,11 +546,19 @@ export interface LrnQuestionListResponse {
   next: number | null;
 }
 
+/** P3 matching: one prompt of the left column (p1 … p10, stable across versions like choices). */
+export interface LrnQuestionPrompt {
+  id: string;
+  doc: LrnDoc;
+}
+
 export interface LrnQuestionVersionDto {
   id: number;
   versionNo: number;
   stem: LrnDoc;
   choices: LrnQuestionChoice[];
+  /** P3 matching (lrn_question_versions.prompts, tenant 0019); absent / null for every other type */
+  prompts?: LrnQuestionPrompt[] | null;
   answer: QuestionAnswer;
   explanation: LrnDoc | null;
   points: number;
@@ -539,6 +599,8 @@ export interface LrnQuestionWrite {
   difficulty?: number | null;
   stem: LrnDoc;
   choices: LrnQuestionChoice[];
+  /** P3 matching only (2–10 prompts; each a `choice`-sized document) */
+  prompts?: LrnQuestionPrompt[] | null;
   answer: QuestionAnswer;
   explanation?: LrnDoc | null;
   points: number;
@@ -650,6 +712,8 @@ export interface LrnAttemptDetailDto extends LrnAttemptRow {
     type: QuestionType;
     stem: LrnDoc;
     choices: LrnQuestionChoice[];
+    /** P3 matching */
+    prompts?: LrnQuestionPrompt[] | null;
     answer: QuestionAnswer;
     response: QuestionResponse | null;
     correct: boolean | null;
@@ -657,6 +721,9 @@ export interface LrnAttemptDetailDto extends LrnAttemptRow {
     points: number;
     manualScore: number | null;
     feedback: string | null;
+    /** P3: who graded this item and when (lrn_attempt_answers.graded_by / graded_at, tenant 0019) */
+    gradedBy?: string | null;
+    gradedAt?: string | null;
   }[];
 }
 /** POST LEARNING_PATHS.attemptAction(id, 'grade' | 'void' | 'reopen') */
@@ -677,6 +744,8 @@ export interface LrnPrintQuizDto {
   items: { no: number; type: QuestionType; stem: LrnDoc; choices: { letter: string; doc: LrnDoc }[]; points: number }[];
   /** with key=1: the answer letters per item */
   answerKey: { no: number; letters: string[] }[] | null;
+  /** P2 (Q2): with sheet=1, the bubble sheet's rows */
+  sheet?: LrnBubbleSheetDto;
 }
 
 /* ================================================================== the learner (portal, /api/portal/**) */
@@ -763,12 +832,20 @@ export interface LearnLessonView {
   /** text lessons: the body; other kinds: the lesson's notes */
   body: LrnDoc | null;
   youtubeId: string | null;
+  /**
+   * Phase 9b: the frame of a `youtube` / `embed` lesson (the facade frames it on the press only: embed.ts); absent
+   * before the player-embeds group fills it
+   */
+  embed?: LrnEmbed | null;
   /** PDF lessons: fetch the link with LEARN_PATHS.student(id).pdf(lessonId) */
   pdf: { download: boolean } | null;
   /** quiz lessons */
   quizId: number | null;
-  /** video lessons (P2) */
-  video: { durationSec: number; protection: LrnProtection; posterUrl: string | null } | null;
+  /**
+   * video lessons (P2). Phase 9b adds (optional, absent before V1): `maxViews` / `viewsUsed` («عدد مرات المشاهدة»: views
+   * = watched seconds ÷ duration, counted per session) and `appOnly` (the web shows «متاح في تطبيق ECMS Pro فقط»).
+   */
+  video: { durationSec: number; protection: LrnProtection; posterUrl: string | null; maxViews?: number | null; viewsUsed?: number; appOnly?: boolean } | null;
   prevLessonId: number | null;
   nextLessonId: number | null;
   progress: { status: 'none' | 'started' | 'completed'; positionSec: number; completedAt: string | null };
@@ -816,12 +893,19 @@ export interface QuizIntro {
   blocked: 'not_open' | 'closed' | 'attempts_used' | null;
 }
 
-/** One item as the taker sees it (never the key, the points, the version id). Choices in the attempt's own order. */
+/**
+ * One item as the taker sees it (never the key, the points, the version id). Choices in the attempt's own order, named
+ * by place. P3 (optional, absent for the P1 types): matching's `prompts` (in the attempt's promptPerm order, named by
+ * place p1…); a cloze's blanks are the stem's `blank` nodes; numeric asks for a unit only when the key requires one
+ * (`unitRequired`: a free text box — the accepted units are never listed, that would give them away).
+ */
 export interface AttemptItemView {
   itemNo: number;
   type: QuestionType;
   stem: LrnDoc;
   choices: { id: string; doc: LrnDoc }[];
+  prompts?: { id: string; doc: LrnDoc }[];
+  unitRequired?: boolean;
   response: QuestionResponse | null;
 }
 /** POST LEARN_PATHS.student(id).attempts(quizId) (start or resume) / GET …attempt(attemptId) — phase `learn` */
@@ -893,9 +977,14 @@ export interface AttemptReview {
     type: QuestionType;
     stem: LrnDoc;
     choices: { id: string; doc: LrnDoc }[];
+    /** P3 matching */
+    prompts?: { id: string; doc: LrnDoc }[];
     response: QuestionResponse | null;
     /** answers_after_submit and full */
     correct?: boolean | null;
+    /** P3: a graded essay's score and the grader's feedback (when the review mode shows scores) */
+    manualScore?: number | null;
+    feedback?: string | null;
     /** full_after_close only */
     answer?: QuestionAnswer;
     explanation?: LrnDoc | null;
@@ -936,4 +1025,257 @@ export interface TenantLimitsWrite {
   values: Partial<Record<LimitKey, number | null>>;
   /** the audit row's reason (≤ 200) */
   reason: string;
+}
+
+/* ================================================================== Phase 9b (p9b-0): P2 + P3 DTOs not defined at p9-0 */
+
+/* ---- playback, staff side (V1) */
+
+/** GET LEARNING_PATHS.playSessions ?studentId&wmCode&before (learning:manage): «ابحث برمز الجلسة الظاهر في الفيديو المسرّب». */
+export interface LrnPlaySessionRow {
+  id: string;
+  student: { id: number; code: string; name: string } | null;
+  /** a staff preview's member */
+  staff: string | null;
+  lesson: { id: number; title: L } | null;
+  client: LrnPlayClient;
+  device: { id: number; label: string | null } | null;
+  /** the 6-character code the watermark showed */
+  wmCode: string | null;
+  startedAt: string;
+  lastBeatAt: string | null;
+  endedAt: string | null;
+  endReason: LrnPlayEndReason | null;
+  keyGroupsFetched: number;
+  /** the estimated bytes (the bandwidth policy's figure) */
+  bytes: number;
+  flags: Record<string, number>;
+  live: boolean;
+}
+export interface LrnPlaySessionsResponse {
+  rows: LrnPlaySessionRow[];
+  next: string | null;
+}
+/** GET LEARNING_PATHS.securityEvents ?kind&studentId&before (learning:manage) — the page of LrnSecurityEventRow. */
+export interface LrnSecurityEventsResponse {
+  rows: LrnSecurityEventRow[];
+  next: number | null;
+  /** counts by kind over the last 30 days (the page's filter chips) */
+  counts: Partial<Record<LrnSecurityEventKind, number>>;
+}
+
+/* ---- quizzes P2 (Q2): regrade, item analysis, anti-cheat, Word import, exports */
+
+/** POST LEARNING_PATHS.quizRegrade(id) (quiz:grade): a dry run (`apply: false`) lists the changes; apply writes them. */
+export interface LrnRegradeRequest {
+  questionId: number;
+  /** the version to score against (its `versionNo`; default the question's current one) */
+  toVersionNo?: number;
+  /** only these attempts (default: every finalized attempt that drew this question) */
+  attemptIds?: number[];
+  apply: boolean;
+}
+export interface LrnRegradeResponse {
+  applied: boolean;
+  questionId: number;
+  fromVersionNos: number[];
+  toVersionNo: number;
+  changes: { attemptId: number; student: { id: number; code: string; name: string }; before: number; after: number; examUpdated: boolean }[];
+  unchanged: number;
+}
+
+/** The anti-cheat flags (§8.6; signals, never proof): `lrn_attempts.flags` keys and their labels («{{n}}» = the count). */
+export const LRN_ATTEMPT_FLAG_KINDS = ['hidden', 'blur', 'fullscreen_exit', 'copy', 'paste', 'context_menu', 'other_tab', 'device_change', 'reconnects', 'fast_answers', 'same_pattern'] as const;
+export type LrnAttemptFlagKind = (typeof LRN_ATTEMPT_FLAG_KINDS)[number];
+export const LRN_ATTEMPT_FLAG_LABELS: Readonly<Record<LrnAttemptFlagKind, L>> = {
+  hidden: { ar: 'خرج من صفحة الاختبار {{n}} مرة', en: 'Left the quiz page {{n}} times' },
+  blur: { ar: 'انتقل إلى نافذة أخرى {{n}} مرة', en: 'Switched to another window {{n}} times' },
+  fullscreen_exit: { ar: 'خرج من وضع ملء الشاشة {{n}} مرة', en: 'Left full screen {{n}} times' },
+  copy: { ar: 'محاولات النسخ: {{n}}', en: 'Copy attempts: {{n}}' },
+  paste: { ar: 'محاولات اللصق: {{n}}', en: 'Paste attempts: {{n}}' },
+  context_menu: { ar: 'فتح القائمة المختصرة: {{n}}', en: 'Context menu opened: {{n}}' },
+  other_tab: { ar: 'فتح المحاولة نفسها في تبويب آخر', en: 'Opened the same attempt in another tab' },
+  device_change: { ar: 'تغيّر الجهاز أثناء المحاولة', en: 'The device changed during the attempt' },
+  reconnects: { ar: 'إعادة الاتصال: {{n}}', en: 'Reconnections: {{n}}' },
+  fast_answers: { ar: 'إجابات سريعة جدًا', en: 'Very fast answers' },
+  same_pattern: { ar: 'نمط إجابات مطابق لمحاولة أخرى', en: 'Answer pattern identical to another attempt' },
+};
+
+/** GET LEARNING_PATHS.quizAnalysis(id) (quiz:grade): §8.7 over finalized attempts (cached in lrn_item_stats). */
+export interface LrnItemAnalysisDto {
+  quizId: number;
+  /** finalized attempts counted */
+  attempts: number;
+  /** below QUIZ_LIMITS.analysisMinAttempts: «النتائج تقريبية لقلة عدد المحاولات» */
+  approximate: boolean;
+  /** KR-20 on the dichotomous items (null below 2 items or with no variance); < 0.6 «ثبات منخفض» */
+  kr20: number | null;
+  mean: number | null;
+  sd: number | null;
+  items: {
+    qv: number;
+    questionId: number;
+    versionNo: number;
+    type: QuestionType;
+    stemPreview: string;
+    n: number;
+    /** difficulty: the share of full-credit answers */
+    p: number | null;
+    /** discrimination: p(upper 27 %) − p(lower 27 %) */
+    d: number | null;
+    /** corrected point-biserial (the total without the item) */
+    rpb: number | null;
+    flags: ('too_hard' | 'too_easy' | 'low_discrimination' | 'negative_rpb' | 'distractor_unused' | 'distractor_upper')[];
+    /** choice types: per choice (stored ids; `letter` by the authored order) */
+    distractors: { choiceId: string; letter: string; isKey: boolean; upper: number; lower: number; all: number }[];
+  }[];
+  computedAt: string;
+}
+
+/**
+ * POST LEARNING_PATHS.questionsBulk (learning:teach): the Word import (§8.8, parsed in the BROWSER: the file never
+ * reaches the server; images go through POST LEARNING_PATHS.images first). `commit: false` = the review screen's
+ * check (every row validated as a question write, duplicates flagged); `commit: true` = save the valid rows.
+ */
+export interface LrnQuestionBulkRequest {
+  bankId: number;
+  questions: LrnQuestionWrite[];
+  commit: boolean;
+}
+export interface LrnQuestionBulkResponse {
+  rows: { index: number; issues: string[]; duplicateOf: number | null }[];
+  valid: number;
+  invalid: number;
+  /** commit: the questions created */
+  created: number;
+}
+
+/* ---- the print page's bubble sheet (P2): GET LEARNING_PATHS.quizPrint(id)?sheet=1 adds this to LrnPrintQuizDto */
+export interface LrnBubbleSheetDto {
+  /** one row per item: its number and how many bubbles (choices; true_false 2) */
+  rows: { no: number; bubbles: number }[];
+  /** the letters of the bubbles in the request language */
+  letters: string[];
+}
+
+/* ---- manual grading (P3, L-T): the queue of essays to grade */
+
+/** GET LEARNING_PATHS.gradingQueue ?quizId (quiz:grade, scoped): attempts with needs_grading, oldest first. */
+export interface LrnGradingQueueRow {
+  attemptId: number;
+  quizId: number;
+  quizTitle: L;
+  student: { id: number; code: string; name: string };
+  submittedAt: string | null;
+  /** items still without a manual score */
+  pending: number;
+}
+
+/* ---- diagrams and molecules (P3, L-D) */
+
+/** GET LEARNING_PATHS.diagrams ?q&before · GET LEARNING_PATHS.diagram(id) (learning:teach, own ones for a teacher). */
+export interface LrnDiagramDto {
+  id: number;
+  title: string;
+  ownerTeacher: LrnRef | null;
+  /** the version a new doc node gets */
+  currentVersion: number;
+  versions: { versionNo: number; createdAt: string }[];
+  /** the current version's spec (diagram.ts LrnDiagramSpec) and its rendered files */
+  spec: unknown;
+  svgPath: string;
+  pngPath: string | null;
+  /** documents referencing any version (informative; a used diagram is never deleted) */
+  usedBy: number;
+  updatedAt: string;
+}
+/**
+ * POST LEARNING_PATHS.diagrams / PUT LEARNING_PATHS.diagram(id): ALWAYS a new immutable version (the server validates
+ * the spec, renders the SVG through an escaping template, stores it content-addressed; `pngMediaId` = the browser's
+ * raster copy, uploaded first through POST LEARNING_PATHS.images, for print and WhatsApp).
+ */
+export interface LrnDiagramWrite {
+  title?: string;
+  spec: unknown;
+  pngMediaId?: number | null;
+}
+/** POST LEARNING_PATHS.molecules (learning:teach): a SMILES or a molfile → the SVG OpenChemLib rendered on the server. */
+export interface LrnMoleculeRequest {
+  smiles?: string;
+  molfile?: string;
+}
+export interface LrnMoleculeDto {
+  /** canonical SMILES (OpenChemLib's) */
+  smiles: string;
+  mediaId: number;
+  svgPath: string;
+}
+
+/* ---- console P2 (C2): «معالجة الفيديو», «استهلاك التعلّم» */
+
+/** The worker as the API last heard it (platform learning_workers, tenant-free). */
+export interface LearningWorkerState {
+  workerId: string;
+  version: string;
+  lastSeenAt: string;
+  /** offline = no call for 3 × configEverySec */
+  state: 'idle' | 'working' | 'paused' | 'offline';
+  pauseReason: string | null;
+  capacity: { freeDiskBytes: number; memAvailBytes: number; load1: number; ffmpeg: string } | null;
+}
+export interface LearningJobRow {
+  id: number;
+  tenant: { id: number; slug: string; name: string };
+  mediaId: number;
+  kind: LearningJobKind;
+  status: LearningJobStatus;
+  priority: number;
+  attempt: number;
+  stage: string | null;
+  rendition: LrnRendition | null;
+  progress: number | null;
+  paused: boolean;
+  pauseReason: string | null;
+  srcBytes: number | null;
+  durationMs: number | null;
+  /** active encode seconds (pauses excluded) */
+  activeSec: number;
+  etaSec: number | null;
+  lastError: string | null;
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+}
+/** GET LEARNING_PLATFORM_PATHS.jobs ?status&tenantId (centers:read). */
+export interface LearningJobsResponse {
+  workers: LearningWorkerState[];
+  current: LearningJobRow[];
+  queue: LearningJobRow[];
+  /** the last 50 finished (done / failed / cancelled) */
+  finished: LearningJobRow[];
+  /** source hours encoded per day over the last 7 days (active time) */
+  throughput: { lectureHoursPerDay: number | null; days: number };
+  /** the queue's wait for its last item; > 24 h → «قائمة المعالجة طويلة» */
+  queueWaitSec: number | null;
+  /** the API's own health as the worker's pause rule reads it */
+  api: { p95Ms: number; rssBytes: number; memMaxBytes: number };
+}
+/** GET LEARNING_PLATFORM_PATHS.usage ?month=YYYY-MM (centers:read): per center, against its limits. */
+export interface LearningUsageRow {
+  tenant: { id: number; slug: string; name: string };
+  storageBytes: number;
+  storageLimit: number;
+  egressBytes: number;
+  bandwidthLimit: number;
+  playSeconds: number;
+  sessions: number;
+  uploadedBytes: number;
+  transcodeSeconds: number;
+  transcodeLimitMinutes: number;
+}
+export interface LearningUsageResponse {
+  month: string;
+  rows: LearningUsageRow[];
+  /** egress is ESTIMATED (§12.4): compare with the account's invoice monthly */
+  estimated: true;
 }

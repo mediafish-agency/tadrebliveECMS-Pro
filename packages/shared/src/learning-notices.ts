@@ -23,12 +23,27 @@
  */
 import type { PortalNotice } from './portal-notices.js';
 
+/*
+ * Phase 9b (p9b-0, 2026-10-22): the owner allowed lessons from ANY video platform (learning/embed.ts), not YouTube
+ * alone. v1 of both addenda names YouTube only, so each gets a v2 DRAFT below (step 0's wording: the paragraph about
+ * YouTube becomes «منصات فيديو خارجية يختارها المركز», loaded only on the press; every other paragraph is v1's, word
+ * for word). The versions IN FORCE stay v1 (LEARNING_PRIVACY_NOTICE / LEARNING_PROCESSOR_NOTICE below) until the
+ * player-embeds group switches both pointers to the v2 objects IN THE SAME MERGE that lets staff add a non-YouTube
+ * lesson (two lines; it may refine the drafts' wording until then — no release has carried them). From that release:
+ *   - every identity re-accepts the privacy addendum at its next entry into «التعلّم» (the existing rule: the learner
+ *     routes answer 403 learn_notice_required until the accepted version is the current one);
+ *   - an enabled center stays enabled (the existing rule: the processor addendum's current version is asked when
+ *     switching ON); the staff settings show «نسخة محدّثة» to the owner, and publishing a lesson from a platform OTHER
+ *     than YouTube needs v2 accepted (409 learn_embed_notice_required; a YouTube lesson never does);
+ *   - **[legal]** both v2 texts go to the lawyer (the third platforms as independent recipients chosen by the center).
+ */
+
 /**
  * v1 — L-P's final wording (2026-10-21). Shown to every portal identity (a guardian, a student by their own number or by
  * code) at its first entry into «التعلّم», after the portal's own notice. Protected video (P2) is described as the center's
  * option («إذا قدّم المركز…»): true before the center offers it, and true after, so P2 needs no new version.
  */
-export const LEARNING_PRIVACY_NOTICE: PortalNotice = {
+export const LEARNING_PRIVACY_NOTICE_V1: PortalNotice = {
   version: 1,
   title: { ar: 'إشعار خصوصية التعلّم', en: 'Learning privacy notice' },
   body: [
@@ -73,7 +88,7 @@ export const LEARNING_PRIVACY_NOTICE: PortalNotice = {
  * (docs/PORTAL.md §14.8 **[legal]: the annex is to be drafted**), and states the honest protection limits
  * (docs/LEARNING.md §2, the plan's §6.7) so no owner turns learning on believing a recording is impossible.
  */
-export const LEARNING_PROCESSOR_NOTICE: PortalNotice = {
+export const LEARNING_PROCESSOR_NOTICE_V1: PortalNotice = {
   version: 1,
   title: { ar: 'إشعار معالجة بيانات التعلّم', en: 'Learning data processing notice' },
   body: [
@@ -111,3 +126,38 @@ export const LEARNING_PROCESSOR_NOTICE: PortalNotice = {
     },
   ],
 };
+
+/**
+ * v2 — Phase 9b DRAFT (p9b-0, 2026-10-22): v1 with its YouTube paragraph (the 5th) replaced by any platform the center
+ * chooses. NOT in force until the player-embeds group points LEARNING_PRIVACY_NOTICE here.
+ */
+export const LEARNING_PRIVACY_NOTICE_V2: PortalNotice = {
+  version: 2,
+  title: LEARNING_PRIVACY_NOTICE_V1.title,
+  body: LEARNING_PRIVACY_NOTICE_V1.body.map((p, i) => (i !== 4 ? p : {
+    ar: 'قد تُعرض بعض الدروس من منصات فيديو خارجية يختارها المركز، مثل YouTube وVimeo وGoogle Drive وFacebook وغيرها. ولا يُحمَّل مشغّل المنصة إلا عند الضغط على زر التشغيل، ويظهر اسم المنصة وعنوانها قبل الضغط. وعندها تتلقى المنصة ما تجمعه عادةً من المتصفح، مثل عنوان الشبكة ونوع المتصفح وملفات تعريف الارتباط التي قد تحفظها، وفق سياستها هي، ولا تتلقى من البوابة أي بيانات أخرى عن الطالب.',
+    en: 'Some lessons may be shown from outside video platforms that the center chooses, such as YouTube, Vimeo, Google Drive, Facebook and others. A platform’s player loads only when you press play, and the platform’s name and address are shown before you press. The platform then receives what it normally collects from the browser, such as the network address, the browser type and any cookies it may set, under its own policy; it receives no other data about the student from the portal.',
+  })),
+};
+
+/**
+ * v2 — Phase 9b DRAFT (p9b-0, 2026-10-22): v1 with the platforms the center chooses in the hosting paragraph (the 4th)
+ * and in the honest limits (the 5th). NOT in force until the player-embeds group points LEARNING_PROCESSOR_NOTICE here.
+ */
+export const LEARNING_PROCESSOR_NOTICE_V2: PortalNotice = {
+  version: 2,
+  title: LEARNING_PROCESSOR_NOTICE_V1.title,
+  body: LEARNING_PROCESSOR_NOTICE_V1.body.map((p, i) => (i === 3 ? {
+    ar: 'تُحفظ ملفات الدروس (ملفات PDF والصور، والفيديو المحمي عند استخدامه) لدى خدمة DigitalOcean Spaces وشبكة توزيع المحتوى التابعة لها، وقد تكون خوادمهما خارج مصر. وتُعرض الدروس التي يضيفها المركز من منصات فيديو خارجية، مثل YouTube وVimeo وGoogle Drive وFacebook، من تلك المنصات عند ضغط المتعلم على زر التشغيل فقط. ويختار المركز هذه المنصات، وتعمل كل منها وفق شروطها وسياسة الخصوصية الخاصة بها.',
+    en: 'Lesson files (PDFs and images, and protected video when used) are stored with DigitalOcean Spaces and its content delivery network, whose servers may be outside Egypt. Lessons the center adds from outside video platforms, such as YouTube, Vimeo, Google Drive and Facebook, are shown from those platforms only when the learner presses play. The center chooses these platforms, and each works under its own terms and privacy policy.',
+  } : i === 4 ? {
+    ar: 'لا توجد وسيلة تمنع تسجيل الشاشة تمامًا في المتصفح، ويمكن دائمًا تصوير الشاشة بهاتف آخر، ويستطيع مستخدم متمكن تقنيًا تنزيل الفيديو المحمي بعد الدخول إلى حسابه. فالحماية تبطئ ذلك وتكشفه، وتجعل التسريب قابلًا للتتبع بالعلامة المائية ومشاركة الحساب غير عملية، لكنها لا تجعل النسخ مستحيلًا. ويمكن دائمًا حفظ ملف PDF بعد فتحه، ومشاركة الدرس المعروض من منصة خارجية برابطه على تلك المنصة، إذ تتحكم تلك المنصة وحدها في الوصول إليه.',
+    en: 'Nothing fully prevents screen recording in a browser, a screen can always be filmed with another phone, and a technically skilled user can download a protected video once signed in. The protection slows this down and flags it, and makes a leak traceable through the watermark and account sharing impractical, but it does not make copying impossible. A PDF can always be saved once opened, and a lesson shown from an outside platform can be shared by its link on that platform, which alone controls access to it.',
+  } : p)),
+};
+
+/** The versions in force (v1; the player-embeds group switches both to v2 in the merge that ships other platforms). */
+export const LEARNING_PRIVACY_NOTICE: PortalNotice = LEARNING_PRIVACY_NOTICE_V1;
+export const LEARNING_PROCESSOR_NOTICE: PortalNotice = LEARNING_PROCESSOR_NOTICE_V1;
+/** The processor addendum version that names other platforms (publishing a non-YouTube embed lesson needs it accepted). */
+export const LEARNING_PROCESSOR_NOTICE_EMBEDS_VERSION = 2 as const;

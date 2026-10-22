@@ -11,6 +11,8 @@ export const LEARN_KIND_ICONS: Readonly<Record<LrnLessonKind, string>> = {
   text: '@tui.file-text',
   pdf: '@tui.file-type',
   quiz: '@tui.list-checks',
+  /** Phase 9b (p9b-0's compile hunk; player-embeds owns it): a lesson from another platform */
+  embed: '@tui.circle-play',
 };
 
 /** The choices' letters, as on the printed paper (أ ب ج … / A B C …). */

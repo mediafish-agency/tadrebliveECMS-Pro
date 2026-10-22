@@ -17,11 +17,11 @@ import {
   WA_LIMITS, type WaMediaStatus, type WaMessageKind, type WaMessageSource, type WaMessageStatus, type WaOutboxStatus, type WaPauseReason,
   type WaQuality, type WaTemplateCategory, type WaTemplateKind, type WaTemplateStatus,
   ATTEMPT_STATUSES, LRN_ACCESS_KINDS, LRN_MEDIA_FAILURES, LRN_MEDIA_KINDS, LRN_MEDIA_STATUSES, LRN_PLAY_CLIENTS, LRN_PLAY_END_REASONS,
-  LRN_SECURITY_EVENT_KINDS, QUESTION_TYPES, type AttemptLayoutItem, type AttemptStatus, type LrnAccessKind, type LrnAccessScope, type LrnCourseSettings,
+  LRN_SECURITY_EVENT_KINDS, ALL_QUESTION_TYPES, LRN_ALL_LESSON_KINDS, type AttemptLayoutItem, type AttemptStatus, type LrnAccessKind, type LrnAccessScope, type LrnCourseSettings,
   type LrnCourseStatus, type LrnDoc, type LrnLessonKind, type LrnLessonStatus, type LrnMediaFailure, type LrnMediaKind, type LrnMediaStatus,
   type LrnPlayClient, type LrnPlayEndReason, type LrnProtection, type LrnQuestionChoice, type LrnQuizPool, type LrnRelease, type LrnSecurityEventKind,
   type LrnStudentSignIn, type LrnStudentStatus, type LrnVideoManifest, type LrnVisibility, type LrnWatermarkSettings, type QuestionAnswer,
-  type QuestionResponse, type QuestionScoring, type QuestionStatus, type QuestionType, type QuizSettings, type QuizStatus,
+  type QuestionResponse, type QuestionScoring, type LrnEmbed, type LrnQuestionPrompt, type QuestionStatus, type QuestionType, type QuizSettings, type QuizStatus,
   DEVICE_REVOKE_REASONS, PORTAL_PUSH_KIND_LIST, type DeviceMode, type DeviceRevokeReason, type MobilePlatform, type PortalNotifParams,
   type PortalPushKind, type PortalPushPrefs,
 } from '@ecms/shared';
@@ -1559,6 +1559,8 @@ export const lrnSettings = pgTable('lrn_settings', {
   nativeHls: boolean().notNull().default(true),
   resultsToExams: boolean().notNull().default(true),
   completionPct: smallint().notNull().default(90),
+  /** Phase 9b (tenant 0019): «جودة 1080p» — the ladder adds 1080p (boards, handwriting); the owner's default is off (720p max) */
+  video1080p: boolean('video_1080p').notNull().default(false),
   /** LEARNING_PROCESSOR_NOTICE.version the OWNER accepted, when, who */
   processorNoticeVersion: integer(),
   processorNoticeAcceptedAt: ts(),
@@ -1622,6 +1624,22 @@ export const lrnMedia = pgTable('lrn_media', {
   index('lrn_media_kind_idx').on(t.kind, t.deletedAt),
 ]);
 
+/**
+ * Phase 9b (tenant 0019): a video attempt's AES-128 content keys, one per 60-s group, SEALED (SecretBox, AAD
+ * `ecms:lrn-key:{db}:{media}:{attempt}:{group}`); written by the worker's PUT /jobs/:id/keys BEFORE any segment upload;
+ * never in a DTO, a log or an export (forbiddenLearnKeys bans `keySealed`).
+ */
+export const lrnMediaKeys = pgTable('lrn_media_keys', {
+  mediaId: integer().notNull().references(() => lrnMedia.id, { onDelete: 'cascade' }),
+  attempt: smallint().notNull(),
+  groupNo: integer().notNull(),
+  keySealed: text().notNull(),
+  createdAt: ts().notNull().defaultNow(),
+}, (t) => [
+  primaryKey({ columns: [t.mediaId, t.attempt, t.groupNo] }),
+  check('lrn_media_keys_chk', sql`${t.attempt} >= 0 and ${t.groupNo} >= 0 and char_length(${t.keySealed}) <= 512`),
+]);
+
 /** «المقرر»: a course. teacher_id null = a center-wide course (learning:manage only). */
 export const lrnCourses = pgTable('lrn_courses', {
   id: id(),
@@ -1676,6 +1694,7 @@ export const lrnQuestions = pgTable('lrn_questions', {
   id: id(),
   bankId: integer().notNull().references(() => lrnBanks.id, { onDelete: 'restrict' }),
   currentVersionId: integer(),
+  /** P1's QuestionType until L-T (the check holds every AnyQuestionType since tenant 0019) */
   type: text().$type<QuestionType>().notNull(),
   gradeId: integer().references(() => grades.id, { onDelete: 'set null' }),
   subjectId: integer().references(() => subjects.id, { onDelete: 'set null' }),
@@ -1690,7 +1709,7 @@ export const lrnQuestions = pgTable('lrn_questions', {
   teacherId: integer(),
   ...std,
 }, (t) => [
-  check('lrn_questions_type_chk', lrnIn('"lrn_questions"."type"', QUESTION_TYPES)),
+  check('lrn_questions_type_chk', lrnIn('"lrn_questions"."type"', ALL_QUESTION_TYPES)),
   check('lrn_questions_status_chk', lrnIn('"lrn_questions"."status"', ['draft', 'active', 'retired'])),
   check('lrn_questions_difficulty_chk', sql`${t.difficulty} is null or ${t.difficulty} between 1 and 5`),
   check('lrn_questions_labels_chk', sql`char_length(coalesce(${t.unitLabel},'')) <= 120 and char_length(coalesce(${t.lessonLabel},'')) <= 120 and cardinality(${t.tags}) <= 20`),
@@ -1705,6 +1724,8 @@ export const lrnQuestionVersions = pgTable('lrn_question_versions', {
   versionNo: integer().notNull(),
   stem: jsonb().$type<LrnDoc>().notNull(),
   choices: jsonb().$type<LrnQuestionChoice[]>().notNull().default(sql`'[]'::jsonb`),
+  /** Phase 9b (tenant 0019): matching's prompts `[{id: 'p1', doc}]` (≤ 10); null for every other type */
+  prompts: jsonb().$type<LrnQuestionPrompt[]>(),
   answer: jsonb().$type<QuestionAnswer>().notNull(),
   explanation: jsonb().$type<LrnDoc>(),
   points: numeric({ precision: 6, scale: 2, mode: 'number' }).notNull().default(1),
@@ -1716,6 +1737,42 @@ export const lrnQuestionVersions = pgTable('lrn_question_versions', {
 }, (t) => [
   uniqueIndex('lrn_question_versions_no_uq').on(t.questionId, t.versionNo),
   check('lrn_question_versions_points_chk', sql`${t.points} > 0 and ${t.points} <= 100`),
+  check('lrn_question_versions_prompts_chk', sql`${t.prompts} is null or (jsonb_typeof(${t.prompts}) = 'array' and jsonb_array_length(${t.prompts}) <= 10)`),
+]);
+
+/**
+ * Phase 9b (tenant 0019; L-D): an annotated diagram — a stable id; every save is a new IMMUTABLE version (trigger
+ * lrn_dv_immutable) holding the spec (@ecms/shared learning/diagram.ts) and its server-rendered SVG (an lrn_media
+ * image, mime image/svg+xml) + the browser's PNG copy. Documents reference (diagramId, version).
+ */
+export const lrnDiagrams = pgTable('lrn_diagrams', {
+  id: id(),
+  title: text().notNull().default(''),
+  ownerTeacherId: integer().references(() => teachers.id, { onDelete: 'set null' }),
+  currentVersion: integer().notNull().default(1),
+  archivedAt: ts(),
+  ...std,
+}, (t) => [
+  check('lrn_diagrams_title_chk', sql`char_length(${t.title}) <= 200`),
+  index('lrn_diagrams_owner_idx').on(t.ownerTeacherId),
+]);
+
+export const lrnDiagramVersions = pgTable('lrn_diagram_versions', {
+  id: id(),
+  diagramId: integer().notNull().references(() => lrnDiagrams.id, { onDelete: 'cascade' }),
+  versionNo: integer().notNull(),
+  spec: jsonb().notNull(),
+  svgMediaId: integer().notNull().references(() => lrnMedia.id, { onDelete: 'restrict' }),
+  pngMediaId: integer().references(() => lrnMedia.id, { onDelete: 'restrict' }),
+  /** sha256 of the canonical spec */
+  hash: text().notNull(),
+  createdAt: ts().notNull().defaultNow(),
+  createdBy: integer(),
+}, (t) => [
+  uniqueIndex('lrn_diagram_versions_no_uq').on(t.diagramId, t.versionNo),
+  check('lrn_diagram_versions_spec_chk', sql`jsonb_typeof(${t.spec}) = 'object' and octet_length(${t.spec}::text) <= 65536`),
+  index('lrn_diagram_versions_svg_idx').on(t.svgMediaId),
+  index('lrn_diagram_versions_png_idx').on(t.pngMediaId),
 ]);
 
 /** «الاختبار الإلكتروني». teacher_id null = center-wide (learning:manage). publication_id = the live publication. */
@@ -1776,6 +1833,11 @@ export const lrnLessons = pgTable('lrn_lessons', {
   body: jsonb().$type<LrnDoc>(),
   mediaId: integer().references(() => lrnMedia.id, { onDelete: 'restrict' }),
   youtubeId: text(),
+  /**
+   * Phase 9b (tenant 0019): the frame of an `embed` lesson (any platform but YouTube) or a `youtube` lesson's start /
+   * title — ONLY parseLrnEmbed()'s output (@ecms/shared learning/embed.ts), never HTML; null for the other kinds
+   */
+  embed: jsonb().$type<LrnEmbed>(),
   quizId: integer().references(() => lrnQuizzes.id, { onDelete: 'restrict' }),
   durationSec: integer(),
   freePreview: boolean().notNull().default(false),
@@ -1789,12 +1851,13 @@ export const lrnLessons = pgTable('lrn_lessons', {
   rowVersion: integer().notNull().default(1),
   ...std,
 }, (t) => [
-  check('lrn_lessons_kind_chk', lrnIn('"lrn_lessons"."kind"', ['video', 'youtube', 'text', 'pdf', 'quiz'])),
+  check('lrn_lessons_kind_chk', lrnIn('"lrn_lessons"."kind"', LRN_ALL_LESSON_KINDS)),
   check('lrn_lessons_status_chk', lrnIn('"lrn_lessons"."status"', ['draft', 'published'])),
   check('lrn_lessons_youtube_chk', sql`${t.youtubeId} is null or ${t.youtubeId} ~ '^[A-Za-z0-9_-]{11}$'`),
-  check('lrn_lessons_published_chk', sql`${t.status} <> 'published' or ((${t.kind} not in ('video','pdf') or ${t.mediaId} is not null) and (${t.kind} <> 'youtube' or ${t.youtubeId} is not null) and (${t.kind} <> 'quiz' or ${t.quizId} is not null))`),
+  check('lrn_lessons_published_chk', sql`${t.status} <> 'published' or ((${t.kind} not in ('video','pdf') or ${t.mediaId} is not null) and (${t.kind} <> 'youtube' or ${t.youtubeId} is not null) and (${t.kind} <> 'quiz' or ${t.quizId} is not null) and (${t.kind} <> 'embed' or ${t.embed} is not null))`),
+  check('lrn_lessons_embed_chk', sql`${t.embed} is null or (${t.kind} in ('youtube','embed') and jsonb_typeof(${t.embed}) = 'object' and octet_length(${t.embed}::text) <= 4096 and coalesce(${t.embed}->>'src', '') ~ '^https://[^[:space:]"<>]+$' and coalesce(${t.embed}->>'provider', '') ~ '^[a-z]{2,20}$' and (${t.kind} <> 'youtube' or ${t.embed}->>'provider' = 'youtube') and (${t.kind} <> 'embed' or ${t.embed}->>'provider' <> 'youtube'))`),
   check('lrn_lessons_protection_chk', lrnIn('"lrn_lessons"."protection"', ['standard', 'app_only'])),
-  check('lrn_lessons_preview_chk', sql`not ${t.freePreview} or ${t.kind} in ('youtube','text')`),
+  check('lrn_lessons_preview_chk', sql`not ${t.freePreview} or ${t.kind} in ('youtube','embed','text')`),
   check('lrn_lessons_views_chk', sql`${t.maxViews} is null or ${t.maxViews} between 1 and 50`),
   check('lrn_lessons_no_chk', sql`${t.lessonNo} is null or ${t.lessonNo} > 0`),
   index('lrn_lessons_unit_idx').on(t.unitId, t.sort),
@@ -1911,6 +1974,9 @@ export const lrnPlaySessions = pgTable('lrn_play_sessions', {
   flags: jsonb().$type<Record<string, number>>().notNull().default(sql`'{}'::jsonb`),
   /** the 6-character code the watermark shows (staff search a leaked recording by it) */
   wmCode: text(),
+  /** Phase 9b (tenant 0019): the player's reported bytes and the highest rendition bandwidth served (bits/s) — the egress estimate (§12.4) */
+  bytes: bigint({ mode: 'number' }).notNull().default(0),
+  maxBandwidth: integer(),
 }, (t) => [
   check('lrn_play_sessions_client_chk', lrnIn('"lrn_play_sessions"."client"', LRN_PLAY_CLIENTS)),
   check('lrn_play_sessions_end_chk', sql`${t.endReason} is null or ${lrnIn('"lrn_play_sessions"."end_reason"', LRN_PLAY_END_REASONS)}`),
@@ -1989,9 +2055,13 @@ export const lrnAttemptAnswers = pgTable('lrn_attempt_answers', {
   score: numeric({ precision: 6, scale: 2, mode: 'number' }),
   manualScore: numeric({ precision: 6, scale: 2, mode: 'number' }),
   feedback: text(),
+  /** Phase 9b (tenant 0019, P3 manual grading): who graded this item, when */
+  gradedBy: integer(),
+  gradedAt: ts(),
 }, (t) => [
   primaryKey({ columns: [t.attemptId, t.itemNo] }),
-  check('lrn_attempt_answers_size_chk', sql`${t.response} is null or octet_length(${t.response}::text) <= 4096`),
+  /** ≤ 16 KB since tenant 0019 (an essay's document ≤ 12 KB; every other type stays ≤ 4 KB: QUIZ_LIMITS, the API) */
+  check('lrn_attempt_answers_size_chk', sql`${t.response} is null or octet_length(${t.response}::text) <= 16384`),
 ]);
 
 /** Item analysis cache (P2). */

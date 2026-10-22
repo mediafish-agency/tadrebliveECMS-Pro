@@ -23,9 +23,13 @@ export const LEARN_ALWAYS_FORBIDDEN_KEYS = [
   'cdnPrefix', 'manifest', 'storageKey', 'pinHash', 'pin', 'refHash', 'ipHash', 'uaHash', 'createdBy', 'updatedBy', 'grantedBy', 'issuedBy',
 ] as const;
 /** Banned before submit (`learn`), on top of the always list. */
-export const LEARN_PRE_SUBMIT_KEYS = ['answer', 'answers_key', 'correct', 'isCorrect', 'explanation', 'key', 'score', 'maxScore', 'points', 'scoring', 'totalPoints'] as const;
+export const LEARN_PRE_SUBMIT_KEYS = [
+  'answer', 'answers_key', 'correct', 'isCorrect', 'explanation', 'key', 'score', 'maxScore', 'points', 'scoring', 'totalPoints',
+  /* Phase 9b: the P3 keys' inner names (quiz.ts QuestionAnswer), defense in depth beside `answer` */
+  'texts', 'tolerance', 'guide', 'manualScore',
+] as const;
 /** Banned in `result` (score and right / wrong allowed). */
-export const LEARN_RESULT_KEYS = ['answer', 'answers_key', 'explanation', 'key', 'scoring'] as const;
+export const LEARN_RESULT_KEYS = ['answer', 'answers_key', 'explanation', 'key', 'scoring', 'texts', 'tolerance', 'guide'] as const;
 
 /** The paths (`a.b[2].c`) of every forbidden key — [] = clean. */
 export function forbiddenLearnKeys(payload: unknown, phase: LearnPhase = 'learn'): string[] {

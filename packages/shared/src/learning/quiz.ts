@@ -1,18 +1,46 @@
 /**
  * The quiz engine's shared pieces (Phase 9 step 0; docs/PHASE9-LMS-PLAN.md §8): question types, statuses, the quiz
  * settings (zod, with the §8.3 defaults), the attempt layout, and the PURE scoring and selection helpers the API (Q1),
- * the print page and the specs share. P1 types are mcq_single, mcq_multi and true_false; P3 widens QUESTION_TYPES
- * (the tenant check `lrn_questions_type_chk` is widened by a later migration then).
+ * the print page and the specs share.
+ *
+ * Phase 9b step 0 (p9b-0, the plan's §8.2 P3 types): ALL_QUESTION_TYPES = the P1 choice types + numeric, short_text,
+ * cloze, matching, ordering and essay. The tenant check `lrn_questions_type_chk` is widened to them by tenant 0019
+ * (`AnyQuestionType`, `AnyQuestionAnswer`, `AnyQuestionResponse`), but QUESTION_TYPES / `QuestionType` — the list the
+ * authoring API, the DTOs and the editor ACCEPT — stay the P1 three until L-T (group quiz2) switches its schemas, the
+ * DTOs' fields and the schema's jsonb types to the Any* names with the editors, the taker and the grading UI in the
+ * same merge. Their keys, responses and scoring rules are below; `scoreResponse()` scores all nine.
  */
 import { z } from 'zod';
+import { normalizeArabic } from '../eg/arabic.js';
+import { toLatinDigits } from '../eg/digits.js';
 import type { L } from '../i18n.js';
+import type { LrnDoc } from './content.js';
 
+/** P1: the choice types — and the list the authoring API / editor accept until L-T switches to ALL_QUESTION_TYPES. */
 export const QUESTION_TYPES = ['mcq_single', 'mcq_multi', 'true_false'] as const;
+/** P3 (§8.2; L-T): answered by typing, matching, ordering or writing. */
+export const QUESTION_TYPES_P3 = ['numeric', 'short_text', 'cloze', 'matching', 'ordering', 'essay'] as const;
+/** Every type the database accepts (tenant 0019's lrn_questions_type_chk). */
+export const ALL_QUESTION_TYPES = [...QUESTION_TYPES, ...QUESTION_TYPES_P3] as const;
+/** P1's three (every P1 DTO, form and switch keeps it; L-T widens the DTOs to AnyQuestionType with its schemas). */
 export type QuestionType = (typeof QUESTION_TYPES)[number];
-export const QUESTION_TYPE_LABELS: Readonly<Record<QuestionType, L>> = {
+export type QuestionTypeP3 = (typeof QUESTION_TYPES_P3)[number];
+/** Every type the database may hold from tenant 0019 on. */
+export type AnyQuestionType = (typeof ALL_QUESTION_TYPES)[number];
+/** Types a person grades (`needs_grading`; the attempt is «بانتظار التصحيح» until graded): essay. */
+export const MANUAL_QUESTION_TYPES: readonly AnyQuestionType[] = ['essay'];
+/** Types whose versions use `choices` (c1…c10): the choice types, matching's options and ordering's items. */
+export const CHOICE_BASED_QUESTION_TYPES: readonly AnyQuestionType[] = ['mcq_single', 'mcq_multi', 'true_false', 'matching', 'ordering'];
+export const QUESTION_TYPE_LABELS: Readonly<Record<AnyQuestionType, L>> = {
   mcq_single: { ar: 'اختيار من متعدد (إجابة واحدة)', en: 'Multiple choice (one answer)' },
   mcq_multi: { ar: 'اختيار من متعدد (أكثر من إجابة)', en: 'Multiple choice (several answers)' },
   true_false: { ar: 'صواب أو خطأ', en: 'True or false' },
+  numeric: { ar: 'إجابة رقمية', en: 'Numeric answer' },
+  short_text: { ar: 'إجابة قصيرة', en: 'Short answer' },
+  cloze: { ar: 'أكمل الفراغات', en: 'Fill in the blanks' },
+  matching: { ar: 'توصيل', en: 'Matching' },
+  ordering: { ar: 'ترتيب', en: 'Ordering' },
+  essay: { ar: 'سؤال مقالي', en: 'Essay' },
 };
 
 export const QUESTION_STATUSES = ['draft', 'active', 'retired'] as const;
@@ -48,8 +76,18 @@ export const QUIZ_LIMITS = {
   itemsMax: 200,
   /** the client autosaves at least this often (and on page change / hidden / pagehide) */
   autosaveSec: 10,
-  /** a response's JSON */
+  /** a response's JSON (every type but essay) */
   responseMaxBytes: 4096,
+  /** an essay's response document (`{doc}`; lrn_attempt_answers_size_chk is 16 KB since tenant 0019) */
+  essayMaxBytes: 12 * 1024,
+  /** P3 limits: a typed answer, a number's text, a unit, accepted texts per key, blanks, prompts */
+  textMax: 200,
+  numberTextMax: 40,
+  unitMax: 20,
+  acceptedMax: 20,
+  blanksMax: 20,
+  promptsMax: 10,
+  numericKeysMax: 5,
   /** the sweeper finalizes attempts past deadline + grace this often (in-process) */
   sweeperSec: 60,
   /** the bank list's page */
@@ -60,6 +98,10 @@ export const QUIZ_LIMITS = {
 
 /** Stable choice ids across versions (regrade depends on it): c1 … c10, never renumbered (a removed choice is retired). */
 export const CHOICE_ID_RE = /^c(?:[1-9]|10)$/;
+/** matching: the prompts (the left column) p1 … p10, stable across versions like choices (`lrn_question_versions.prompts`). */
+export const PROMPT_ID_RE = /^p(?:[1-9]|10)$/;
+/** cloze: the stem's `blank` nodes b1 … b20 (content.ts LrnBlank; only in a stem). */
+export const BLANK_ID_RE = /^b(?:[1-9]|1[0-9]|20)$/;
 
 /* ------------------------------------------------------------------ quiz settings (lrn_quizzes.settings, zod) */
 
@@ -92,54 +134,259 @@ export const DEFAULT_QUIZ_SETTINGS: QuizSettings = QuizSettingsSchema.parse({});
 
 /* ------------------------------------------------------------------ questions: answers, responses, scoring */
 
-/** `lrn_question_versions.answer`: the key (never in a learner DTO before the review allows it). */
-export type QuestionAnswer = { correct: string[] } | { value: boolean };
-/** `lrn_question_versions.scoring` */
-export interface QuestionScoring { mode: ScoringMode }
-/** `lrn_attempt_answers.response` per type (≤ 4 KB): mcq_single {choice}, mcq_multi {choices}, true_false {value}. */
-export type QuestionResponse = { choice: string } | { choices: string[] } | { value: boolean };
+/** short_text / cloze: `normalized` = normalizeAnswerText (Arabic folding, case, digits, spaces); `exact` = trimmed text. */
+export const TEXT_MATCH_MODES = ['normalized', 'exact'] as const;
+export type TextMatchMode = (typeof TEXT_MATCH_MODES)[number];
+/** numeric: an accepted value within an absolute tolerance, or a relative one (0.05 = 5 %). */
+export interface NumericKey {
+  value: number;
+  tolerance: number;
+  mode: 'abs' | 'rel';
+}
 
+/**
+ * `lrn_question_versions.answer`: the key (never in a learner DTO before the review allows it). P1's three types:
+ * mcq_single / mcq_multi {correct}; true_false {value}. `QuestionAnswer` stays exactly P1's union (every P1 caller narrows
+ * it); the P3 keys are `QuestionAnswerP3`, and `AnyQuestionAnswer` is what the database may hold from tenant 0019 on —
+ * L-T switches the DTOs, the schema's jsonb type and the API to AnyQuestionAnswer with its schemas.
+ */
+export type QuestionAnswer = { correct: string[] } | { value: boolean };
+/**
+ * The P3 keys, one shape per type, each with its own key name (the shapes never overlap):
+ *   numeric {numeric, unit}; short_text {texts, match}; cloze {blanks: {b1: {texts, match}}}; matching {pairs: {p1: 'c3'}};
+ *   ordering {order: ['c2', 'c1', …]}; essay {manual: true, guide} (a guide for the grader, never shown to learners
+ *   before the full review).
+ */
+export type QuestionAnswerP3 =
+  | { numeric: NumericKey[]; unit: { accepted: string[]; required: boolean } | null }
+  | { texts: string[]; match: TextMatchMode }
+  | { blanks: Record<string, { texts: string[]; match: TextMatchMode }> }
+  | { pairs: Record<string, string> }
+  | { order: string[] }
+  | { manual: true; guide: LrnDoc | null };
+export type AnyQuestionAnswer = QuestionAnswer | QuestionAnswerP3;
+/** `lrn_question_versions.scoring`: all_or_nothing / proportional (mcq_multi, cloze, matching, ordering). */
+export interface QuestionScoring { mode: ScoringMode }
+/**
+ * `lrn_attempt_answers.response` per type (≤ 4 KB): mcq_single {choice}, mcq_multi {choices}, true_false {value} —
+ * P1's union, unchanged (`AnyQuestionResponse` adds P3's, as for the keys). Learners name choices and prompts by
+ * PLACE (c1 = the first shown; S3 of the P1 review): the API maps them through the attempt's `perm` / `promptPerm`.
+ */
+export type QuestionResponse = { choice: string } | { choices: string[] } | { value: boolean };
+/**
+ * P3 responses (an essay ≤ QUIZ_LIMITS.essayMaxBytes): numeric {number, unit?} (the TEXT typed: Arabic-Indic digits and
+ * «٫» are read), short_text {text}, cloze {blanks: {b1: '…'}}, matching {pairs: {p1: 'c2'}}, ordering {order}, essay {doc}.
+ */
+export type QuestionResponseP3 =
+  | { number: string; unit?: string }
+  | { text: string }
+  | { blanks: Record<string, string> }
+  | { pairs: Record<string, string> }
+  | { order: string[] }
+  | { doc: LrnDoc };
+export type AnyQuestionResponse = QuestionResponse | QuestionResponseP3;
+
+const shortText = z.string().max(QUIZ_LIMITS.textMax);
+const recordOf = (key: RegExp, value: z.ZodType<string>, max: number) =>
+  z.record(z.string().regex(key), value).refine((r) => Object.keys(r).length <= max, { message: 'too_many' });
+
+/** The P1 shapes (the union the P1 taker sends; kept as it was). */
 export const QuestionResponseSchema = z.union([
   z.strictObject({ choice: z.string().regex(CHOICE_ID_RE) }),
   z.strictObject({ choices: z.array(z.string().regex(CHOICE_ID_RE)).max(QUIZ_LIMITS.choicesMax) }),
   z.strictObject({ value: z.boolean() }),
 ]);
 
+/**
+ * The response schema of ONE type (the API knows each item's type: it validates a save with this, never with a union
+ * of every shape). An essay's `doc` is checked further with checkLrnDoc(doc, 'essay') (no images: lrnEssayDocOk).
+ */
+export function questionResponseSchemaFor(type: AnyQuestionType): z.ZodType<AnyQuestionResponse> {
+  switch (type) {
+    case 'mcq_single': return z.strictObject({ choice: z.string().regex(CHOICE_ID_RE) });
+    case 'mcq_multi': return z.strictObject({ choices: z.array(z.string().regex(CHOICE_ID_RE)).max(QUIZ_LIMITS.choicesMax) });
+    case 'true_false': return z.strictObject({ value: z.boolean() });
+    case 'numeric': return z.strictObject({ number: z.string().max(QUIZ_LIMITS.numberTextMax), unit: z.string().max(QUIZ_LIMITS.unitMax).optional() });
+    case 'short_text': return z.strictObject({ text: shortText });
+    case 'cloze': return z.strictObject({ blanks: recordOf(BLANK_ID_RE, z.string().max(100), QUIZ_LIMITS.blanksMax) });
+    case 'matching': return z.strictObject({ pairs: recordOf(PROMPT_ID_RE, z.string().regex(CHOICE_ID_RE), QUIZ_LIMITS.promptsMax) });
+    case 'ordering': return z.strictObject({ order: z.array(z.string().regex(CHOICE_ID_RE)).max(QUIZ_LIMITS.choicesMax) });
+    case 'essay': return z.strictObject({ doc: z.custom<LrnDoc>((d) => !!d && typeof d === 'object' && (d as { type?: unknown }).type === 'doc') });
+  }
+}
+
+/** The key schema of one type (the question editor's write; the API checks ids against the version's choices / prompts / blanks). */
+export function questionAnswerSchemaFor(type: AnyQuestionType): z.ZodType<AnyQuestionAnswer> {
+  const texts = z.array(z.string().trim().min(1).max(QUIZ_LIMITS.textMax)).min(1).max(QUIZ_LIMITS.acceptedMax);
+  const match = z.enum(TEXT_MATCH_MODES);
+  switch (type) {
+    case 'mcq_single': return z.strictObject({ correct: z.array(z.string().regex(CHOICE_ID_RE)).length(1) });
+    case 'mcq_multi': return z.strictObject({ correct: z.array(z.string().regex(CHOICE_ID_RE)).min(1).max(QUIZ_LIMITS.choicesMax) });
+    case 'true_false': return z.strictObject({ value: z.boolean() });
+    case 'numeric': return z.strictObject({
+      numeric: z.array(z.strictObject({ value: z.number().finite(), tolerance: z.number().finite().min(0), mode: z.enum(['abs', 'rel']) })).min(1).max(QUIZ_LIMITS.numericKeysMax),
+      unit: z.strictObject({ accepted: z.array(z.string().trim().min(1).max(QUIZ_LIMITS.unitMax)).max(QUIZ_LIMITS.acceptedMax), required: z.boolean() }).nullable(),
+    });
+    case 'short_text': return z.strictObject({ texts, match });
+    case 'cloze': return z.strictObject({ blanks: z.record(z.string().regex(BLANK_ID_RE), z.strictObject({ texts, match })).refine((r) => { const n = Object.keys(r).length; return n >= 1 && n <= QUIZ_LIMITS.blanksMax; }, { message: 'blanks_count' }) });
+    case 'matching': return z.strictObject({ pairs: z.record(z.string().regex(PROMPT_ID_RE), z.string().regex(CHOICE_ID_RE)).refine((r) => { const n = Object.keys(r).length; return n >= 2 && n <= QUIZ_LIMITS.promptsMax; }, { message: 'pairs_count' }) });
+    case 'ordering': return z.strictObject({ order: z.array(z.string().regex(CHOICE_ID_RE)).min(2).max(QUIZ_LIMITS.choicesMax).refine((o) => new Set(o).size === o.length, { message: 'duplicate' }) });
+    case 'essay': return z.strictObject({ manual: z.literal(true), guide: z.custom<LrnDoc>((d) => !!d && typeof d === 'object').nullable() });
+  }
+}
+
+/** An essay's document: any text, math and chemistry, never an image or a diagram (learners upload nothing). */
+export function lrnEssayDocOk(doc: LrnDoc): boolean {
+  const walk = (n: { type: string; content?: unknown[] }): boolean =>
+    n.type !== 'image' && n.type !== 'diagram' && n.type !== 'molecule' && (n.content as typeof n[] | undefined ?? []).every(walk);
+  return walk(doc as unknown as { type: string; content?: unknown[] });
+}
+
+/**
+ * A typed answer, folded for matching (short_text / cloze): `exact` = trimmed, inner spaces collapsed; `normalized`
+ * = that + normalizeArabic (tashkeel / tatweel removed, أ إ آ ٱ → ا, ى → ي, ة → ه, ؤ → و, ئ → ي, Eastern digits →
+ * Western, Latin lower-case) + the punctuation at either end removed.
+ */
+export function normalizeAnswerText(s: string, match: TextMatchMode): string {
+  const t = String(s ?? '').replace(/[\u200e\u200f\u061c\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim();
+  if (match === 'exact') return t;
+  return normalizeArabic(t).replace(/^[\s.,;:!?،؛؟"'«»()\-]+|[\s.,;:!?،؛؟"'«»()\-]+$/g, '');
+}
+
+/**
+ * A number as a learner types it → its value (null = not a number): Arabic-Indic / Persian digits; «٫», «.» or ONE «,»
+ * as the decimal point (Egyptian schools write «2,5»: `1,250` reads 1.25); «٬», spaces or SEVERAL «,» in groups of
+ * three as thousands (`300,000,000`); «−» for minus; a simple fraction `a/b`; an exponent `1.5e-3`. A teacher who wants
+ * `1,250` read as 1250 adds both values to the key.
+ */
+export function parseAnswerNumber(s: string): number | null {
+  let t = toLatinDigits(String(s ?? '').replace(/\u066c/g, '')).replace(/[\s_]/g, '').replace(/\u2212/g, '-');
+  if (!t) return null;
+  if (/^[+-]?\d+,\d+$/.test(t)) t = t.replace(',', '.');
+  else if (/^[+-]?\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(t)) t = t.replace(/,/g, '');
+  const frac = /^([+-]?\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?)$/.exec(t);
+  if (frac) {
+    const d = Number(frac[2]);
+    return d === 0 ? null : Number(frac[1]) / d;
+  }
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d{1,3})?$/i.test(t)) return null;
+  const n = Number(t);
+  return Number.isFinite(n) ? n : null;
+}
+
 export interface ScoredResponse {
-  /** null = no response (not answered) */
+  /** null = no response (not answered), or a type a person grades */
   correct: boolean | null;
   score: number;
+  /** essay: the score waits for a grader (`needs_grading`; manual_score) */
+  manual?: true;
 }
 
 const round2 = (n: number): number => Math.round(n * 100) / 100;
+const partial = (mode: ScoringMode, right: number, total: number, points: number): ScoredResponse => {
+  const exact = total > 0 && right === total;
+  if (mode === 'all_or_nothing' || total <= 0) return { correct: exact, score: exact ? points : 0 };
+  return { correct: exact, score: round2(Math.max(0, right / total) * points) };
+};
 
 /**
  * Score one response against its version's key (pure; the API at submit, regrade (P2) and the specs). `points` = the
- * item's points (the quiz item's override, else the version's). mcq_multi `proportional` = max(0, (right − wrong) /
- * correct count) × points; `all_or_nothing` = full points only for the exact set. A response of the wrong shape scores 0.
+ * item's points (the quiz item's override, else the version's). A response of the wrong shape scores 0.
+ *   mcq_single / true_false: full points if correct.
+ *   mcq_multi: `all_or_nothing` = only the exact set; `proportional` = max(0, (right − wrong) / correct count) × points.
+ *   numeric: full points when the number is within any key's tolerance (abs: |x − v| ≤ t; rel: |x − v| ≤ t × |v|) and,
+ *     when the key requires a unit, the unit is one of the accepted ones (normalized); else 0.
+ *   short_text: full points when normalizeAnswerText(text) equals one accepted text (same mode).
+ *   cloze: per blank as short_text; `proportional` = blanks right / blanks × points; `all_or_nothing` = every blank.
+ *   matching: per prompt of the key; `proportional` = pairs right / pairs × points (a wrong pair costs nothing more).
+ *   ordering: exact order = full points; `proportional` = the key's adjacent pairs (k[i], k[i+1]) found in that
+ *     relative order in the response / (n − 1) × points.
+ *   essay: { correct: null, score: 0, manual: true } — the grader's manual_score replaces it.
+ * `correct` is true only for full points.
  */
-export function scoreResponse(type: QuestionType, answer: QuestionAnswer, scoring: QuestionScoring, points: number, response: QuestionResponse | null | undefined): ScoredResponse {
+export function scoreResponse(type: AnyQuestionType, answer: AnyQuestionAnswer, scoring: QuestionScoring, points: number, response: AnyQuestionResponse | null | undefined): ScoredResponse {
+  if (type === 'essay') return { correct: null, score: 0, manual: true };
   if (!response) return { correct: null, score: 0 };
-  if (type === 'true_false') {
-    if (!('value' in answer) || !('value' in response)) return { correct: false, score: 0 };
-    const ok = answer.value === response.value;
-    return { correct: ok, score: ok ? points : 0 };
+  const no: ScoredResponse = { correct: false, score: 0 };
+  switch (type) {
+    case 'true_false': {
+      if (!('value' in answer) || !('value' in response)) return no;
+      const ok = answer.value === response.value;
+      return { correct: ok, score: ok ? points : 0 };
+    }
+    case 'mcq_single': {
+      if (!('correct' in answer) || !('choice' in response)) return no;
+      const key = new Set(answer.correct);
+      const ok = key.size === 1 && key.has(response.choice);
+      return { correct: ok, score: ok ? points : 0 };
+    }
+    case 'mcq_multi': {
+      if (!('correct' in answer) || !('choices' in response)) return no;
+      const key = new Set(answer.correct);
+      const chosen = new Set(response.choices);
+      if (!chosen.size) return { correct: null, score: 0 };
+      const right = [...chosen].filter((c) => key.has(c)).length;
+      const wrong = chosen.size - right;
+      const exact = wrong === 0 && right === key.size;
+      if (scoring.mode === 'all_or_nothing' || !key.size) return { correct: exact, score: exact ? points : 0 };
+      return { correct: exact, score: round2(Math.max(0, (right - wrong) / key.size) * points) };
+    }
+    case 'numeric': {
+      if (!('numeric' in answer) || !('number' in response)) return no;
+      if (!response.number.trim()) return { correct: null, score: 0 };
+      const x = parseAnswerNumber(response.number);
+      if (x === null) return no;
+      const near = answer.numeric.some((k) => Math.abs(x - k.value) <= (k.mode === 'abs' ? k.tolerance : k.tolerance * Math.abs(k.value)) + 1e-12);
+      const unitOk = !answer.unit?.required || answer.unit.accepted.some((u) => normalizeAnswerText(u, 'normalized') === normalizeAnswerText(response.unit ?? '', 'normalized'));
+      const ok = near && unitOk;
+      return { correct: ok, score: ok ? points : 0 };
+    }
+    case 'short_text': {
+      if (!('texts' in answer) || !('text' in response)) return no;
+      const got = normalizeAnswerText(response.text, answer.match);
+      if (!got) return { correct: null, score: 0 };
+      const ok = answer.texts.some((t) => normalizeAnswerText(t, answer.match) === got);
+      return { correct: ok, score: ok ? points : 0 };
+    }
+    case 'cloze': {
+      if (!('blanks' in answer) || !('blanks' in response) || typeof Object.values(answer.blanks)[0] !== 'object') return no;
+      const key = answer.blanks as Record<string, { texts: string[]; match: TextMatchMode }>;
+      const got = response.blanks as Record<string, string>;
+      const ids = Object.keys(key);
+      if (!ids.some((id) => (got[id] ?? '').trim())) return { correct: null, score: 0 };
+      const right = ids.filter((id) => {
+        const g = normalizeAnswerText(got[id] ?? '', key[id]!.match);
+        return !!g && key[id]!.texts.some((t) => normalizeAnswerText(t, key[id]!.match) === g);
+      }).length;
+      return partial(scoring.mode, right, ids.length, points);
+    }
+    case 'matching': {
+      if (!('pairs' in answer) || !('pairs' in response)) return no;
+      const ids = Object.keys(answer.pairs);
+      if (!Object.keys(response.pairs).length) return { correct: null, score: 0 };
+      const right = ids.filter((p) => response.pairs[p] === answer.pairs[p]).length;
+      return partial(scoring.mode, right, ids.length, points);
+    }
+    case 'ordering': {
+      if (!('order' in answer) || !('order' in response)) return no;
+      const key = answer.order;
+      const got = response.order;
+      if (!got.length) return { correct: null, score: 0 };
+      if (key.length < 2) return no;
+      const exact = got.length === key.length && key.every((c, i) => got[i] === c);
+      if (exact) return { correct: true, score: points };
+      if (scoring.mode === 'all_or_nothing') return no;
+      const at = new Map(got.map((c, i) => [c, i] as const));
+      let ordered = 0;
+      for (let i = 0; i + 1 < key.length; i++) {
+        const a = at.get(key[i]!);
+        const b = at.get(key[i + 1]!);
+        if (a !== undefined && b !== undefined && a < b) ordered++;
+      }
+      return { correct: false, score: round2((ordered / (key.length - 1)) * points) };
+    }
   }
-  if (!('correct' in answer)) return { correct: false, score: 0 };
-  const key = new Set(answer.correct);
-  if (type === 'mcq_single') {
-    if (!('choice' in response)) return { correct: false, score: 0 };
-    const ok = key.size === 1 && key.has(response.choice);
-    return { correct: ok, score: ok ? points : 0 };
-  }
-  if (!('choices' in response)) return { correct: false, score: 0 };
-  const chosen = new Set(response.choices);
-  if (!chosen.size) return { correct: null, score: 0 };
-  const right = [...chosen].filter((c) => key.has(c)).length;
-  const wrong = chosen.size - right;
-  const exact = wrong === 0 && right === key.size;
-  if (scoring.mode === 'all_or_nothing' || !key.size) return { correct: exact, score: exact ? points : 0 };
-  return { correct: exact, score: round2(Math.max(0, (right - wrong) / key.size) * points) };
+  return no;
 }
 
 /* ------------------------------------------------------------------ seeded selection (attempts, print forms) */
@@ -180,6 +427,8 @@ export interface AttemptLayoutItem {
   qv: number;
   perm: string[];
   points: number;
+  /** matching (P3): the prompts' order as shown (p ids); absent for every other type and every P1 attempt */
+  promptPerm?: string[];
 }
 
 /* ------------------------------------------------------------------ the Excel import (P1, §8.8) */

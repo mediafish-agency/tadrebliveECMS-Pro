@@ -51,10 +51,12 @@ export const KIND_LABELS: Readonly<Record<LearnLessonKind, L>> = {
   text: l('درس نصي', 'Text lesson'),
   pdf: l('ملف PDF', 'PDF'),
   quiz: l('اختبار إلكتروني', 'Online quiz'),
+  /** Phase 9b (p9b-0's compile hunk; the player-embeds group owns the wording): a lesson from another platform */
+  embed: l('فيديو من منصة أخرى', 'Video from another platform'),
 };
 
 export const KIND_ICONS: Readonly<Record<LearnLessonKind, string>> = {
-  video: 'video', youtube: 'circle-play', text: 'file-text', pdf: 'book', quiz: 'list-checks',
+  video: 'video', youtube: 'circle-play', text: 'file-text', pdf: 'book', quiz: 'list-checks', embed: 'circle-play',
 };
 
 /** Counted nouns (rule 10: a sentence that counts), one wording per arCountForm() form; `{{n}}` is the number. */
