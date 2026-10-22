@@ -17,6 +17,8 @@ import { initialsOf } from '../../core/layout/user-menu';
 import { DesktopNotifier } from '../../core/notifications/desktop-notifier';
 import { SETTINGS_SCOPE } from './center/center-section.base';
 import { ChangePasswordDialog } from './change-password.dialog';
+import { MyDevices } from './devices/my-devices';
+import { LabelFor } from '../../engine/form/label-for';
 
 interface HomeOption {
   value: string;
@@ -66,7 +68,9 @@ const CATEGORY_ICON: Record<NotifCategory, string> = {
   selector: 'ecms-my-settings',
   imports: [
     ReactiveFormsModule, TranslocoPipe, TuiButton, TuiDataList, TuiDropdown, TuiIcon, TuiLabel, TuiTextfield, TuiAvatar, TuiButtonLoading,
-    TuiChevron, TuiSegmented, TuiSelect, TuiSwitch, PageHeader, LoginPipe,
+    TuiChevron, TuiSegmented, TuiSelect, TuiSwitch, PageHeader, LoginPipe, MyDevices,
+    // the two selects' labels name their inputs (Taiga 5.26 leaves `for` empty inside <tui-textfield>: axe «label»)
+    LabelFor,
   ],
   providers: [SETTINGS_SCOPE],
   templateUrl: './my-settings.page.html',

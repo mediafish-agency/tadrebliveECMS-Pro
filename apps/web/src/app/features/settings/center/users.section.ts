@@ -3,6 +3,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiDataList, TuiDropdown, TuiIcon } from '@taiga-ui/core';
 import { TuiAvatar, TuiBadge, TuiSkeleton, TuiStatus } from '@taiga-ui/kit';
 import { firstValueFrom } from 'rxjs';
+import { APP_WEB_TID } from '@ecms/shared';
 import { ModelApi } from '../../../core/api/model-api.service';
 import { AuthService } from '../../../core/auth/auth.service';
 import { ConfirmService } from '../../../core/feedback/confirm.dialog';
@@ -17,6 +18,7 @@ import { ROLE_FIELDS, type RoleRow } from './roles.model';
 import { SettingsSection } from './settings-section';
 import { UserCreateDialog } from './user-create.dialog';
 import { UserRolesDialog, type UserRolesData } from './user-roles.dialog';
+import type { UserDevicesData } from '../devices/user-devices.dialog';
 
 interface UserRow {
   id: number;
@@ -96,6 +98,8 @@ interface UserRow {
                       <tui-data-list>
                         <button tuiOption type="button" iconStart="@tui.shield-user" (click)="editRoles(u)">{{ 'settings.center.users.editRoles' | transloco }}</button>
                         <button tuiOption type="button" iconStart="@tui.key-round" (click)="resetPassword(u)">{{ 'settings.center.users.resetPassword' | transloco }}</button>
+                        <!-- «الأجهزة» (Phase 8, P8-W: features/settings/devices, a lazy dialog) -->
+                        <button tuiOption type="button" iconStart="@tui.monitor-smartphone" (click)="devices(u)" [attr.data-testid]="DTID.userOpen(u.id)">{{ 'settings.devices.open' | transloco }}</button>
                         <button tuiOption type="button" [iconStart]="u.active ? '@tui.ban' : '@tui.circle-check'" [class.danger]="u.active" (click)="setActive(u, !u.active)">
                           {{ (u.active ? 'settings.center.users.deactivate' : 'settings.center.users.activate') | transloco }}
                         </button>
@@ -133,6 +137,7 @@ interface UserRow {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class UsersSection {
+  protected readonly DTID = APP_WEB_TID.devices;
   private models = inject(ModelApi);
   private api = inject(SettingsApi);
   private dialogs = inject(EcmsDialogs);
@@ -182,6 +187,16 @@ export class UsersSection {
     this.menuFor.set(null);
     void this.dialogs.open<boolean, UserRolesData>(UserRolesDialog, {
       data: { userId: u.id, userName: u.name, roles: this.roles() }, label: this.i18n.t('settings.center.users.editRoles'), size: 'm',
+    });
+  }
+
+  /** A user's «الأجهزة» (Phase 8, P8-W): sessions, app devices, kiosk pairing — its own chunk, loaded on click. */
+  async devices(u: UserRow) {
+    this.menuFor.set(null);
+    await this.ready;
+    const { UserDevicesDialog } = await import('../devices/user-devices.dialog');
+    void this.dialogs.open<void, UserDevicesData>(UserDevicesDialog, {
+      data: { userId: u.id, userName: u.name, roles: this.roles() }, label: this.i18n.t('settings.devices.userTitle'), size: 'm',
     });
   }
 
