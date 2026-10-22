@@ -44,3 +44,5 @@ apps/web/public/downloads/
 
 # generated (scripts/sync-learning-assets.mjs): KaTeX's stylesheet and woff2 fonts, MathLive's fonts are the same files
 apps/web/public/media/katex/
+# generated (scripts/sync-learning-assets.mjs, Phase 9b): hls.js's worker, the protected player's workerPath
+apps/web/public/media/hls/
