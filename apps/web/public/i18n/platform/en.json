@@ -1482,5 +1482,78 @@
       "plan": "From the plan",
       "default": "Default"
     }
+  },
+  "learning": {
+    "refresh": "Refresh",
+    "video": {
+      "title": "Video processing",
+      "subtitle": "The processing worker, the videos being processed and waiting, and the finished ones",
+      "longQueue": "The processing queue is long: the expected wait is {{h}} (h:mm). Time for an extra processing server or a memory and CPU upgrade.",
+      "queued": "Waiting",
+      "wait": "Expected wait (h:mm): {{h}}",
+      "throughput": "Lecture hours processed a day",
+      "throughputHint": "Average of the last 7 days",
+      "p95": "API response time (p95)",
+      "p95Hint": "The worker pauses above 300 ms",
+      "memory": "API memory",
+      "memMax": "Limit: {{max}}",
+      "workers": "Processing worker",
+      "noWorker": "No processing worker has connected yet.",
+      "lastSeen": "Last seen: {{at}}",
+      "freeDisk": "Free disk: {{gb}}",
+      "load": "Load: {{n}}",
+      "state": {
+        "idle": "Idle",
+        "working": "Working",
+        "paused": "Paused",
+        "offline": "Offline"
+      },
+      "current": "Being processed",
+      "idle": "No video is being processed now.",
+      "stage": {
+        "download": "Downloading",
+        "probe": "Checking",
+        "keys": "Protection keys",
+        "encode": "Encoding",
+        "upload": "Saving segments",
+        "poster": "Thumbnail",
+        "complete": "Finishing"
+      },
+      "active": "Actual processing time (h:mm): {{h}}",
+      "eta": "Expected finish (h:mm): {{h}}",
+      "paused": "Paused: {{why}}",
+      "progress": "Progress",
+      "queue": "Queue",
+      "emptyQueue": "The queue is empty.",
+      "first": "First",
+      "attempt": "Attempt: {{n}}",
+      "prioritize": "Move to the front",
+      "cancel": "Cancel",
+      "cancelTitle": "Cancel processing this video?",
+      "finished": "Recently finished",
+      "noneFinished": "No finished jobs yet.",
+      "retry": "Retry",
+      "status": {
+        "done": "Done",
+        "failed": "Failed",
+        "cancelled": "Cancelled",
+        "queued": "Waiting",
+        "leased": "Processing"
+      }
+    },
+    "usage": {
+      "title": "Learning usage",
+      "subtitle": "Storage, viewing and processing per center for the month against its limits",
+      "month": "Month",
+      "csv": "Export CSV",
+      "estimated": "Viewing traffic is estimated; compare it with the DigitalOcean invoice monthly.",
+      "empty": "No usage this month.",
+      "storage": "Storage",
+      "egress": "Viewing (estimated)",
+      "playHours": "Viewing hours",
+      "sessions": "Viewing sessions",
+      "uploaded": "Uploaded",
+      "transcode": "Processing minutes / limit"
+    }
   }
 }

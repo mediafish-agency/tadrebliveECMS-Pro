@@ -166,7 +166,8 @@
     "bank": "Question bank",
     "quizzes": "Online quizzes",
     "media": "Learning files",
-    "settings": "Learning settings"
+    "settings": "Learning settings",
+    "security": "Protection alerts"
   },
   "navHint": {
     "overview": "Usage and limits",
@@ -174,7 +175,8 @@
     "bank": "Questions and their tags",
     "quizzes": "Quizzes and attempts",
     "media": "Uploaded files",
-    "settings": "Switch on and sign-in"
+    "settings": "Switch on and sign-in",
+    "security": "Suspicious sessions and the session-code search"
   },
   "kinds": {
     "video": "Video lesson",
@@ -661,5 +663,114 @@
     "tf": "Correct: {{answer}} · The student’s answer: {{response}}",
     "chosen": "The student’s choice",
     "key": "The correct answer"
+  },
+  "video": {
+    "off": "Protected video is not enabled for this center. Contact the platform team to enable it.",
+    "drop": "Choose the video file or drag it here",
+    "dropHint": "MP4, MOV, M4V, MKV or WebM. The file is uploaded straight to storage, then processed.",
+    "notVideo": "The file is not a supported video. Choose an MP4, MOV, M4V, MKV or WebM file.",
+    "uploading": "Uploading the video",
+    "keepOpen": "Keep this page open until the upload finishes",
+    "cancelUpload": "Cancel upload",
+    "retry": "Retry",
+    "replace": "Replace video",
+    "keepCurrent": "Keep the current video",
+    "preview": "Preview video",
+    "closePreview": "Close preview",
+    "maxViews": "Views allowed",
+    "maxViewsHint": "Leave empty for unlimited viewing. One view is the full length of the video.",
+    "place": "Place in the queue: {{n}}",
+    "etaHours": "Estimated hours until processing finishes: {{n}}",
+    "etaMinutes": "Estimated minutes until processing finishes: {{n}}",
+    "deviceReleased": "Released",
+    "releaseDevice": "Release device",
+    "state": {
+      "uploading": "Uploading",
+      "queued": "Waiting in the processing queue",
+      "failed": "The video could not be processed",
+      "ready": "The video is ready to publish",
+      "deleted": "The file was deleted"
+    },
+    "wait": {
+      "waiting": "Waiting for processing",
+      "budget": "The center reached its video processing limit for this month; the video is processed next month or once the limit is raised",
+      "full": "The center's processing queue is full; processing starts when there is room",
+      "off": "Video processing is not available for this center right now"
+    },
+    "stage": {
+      "download": "Preparing the file",
+      "probe": "Checking the video",
+      "keys": "Setting up the protection keys",
+      "encode": "Encoding the video",
+      "upload": "Saving the processed video",
+      "poster": "Making the thumbnail",
+      "complete": "Finishing"
+    },
+    "stopped": {
+      "taken_over": "This preview stopped because you started another one.",
+      "revoked": "The center stopped this session.",
+      "expired": "The preview session ended. Close it and open it again.",
+      "limit": "The session stopped after too many video key requests.",
+      "tamper": "The session stopped."
+    },
+    "settings": {
+      "title": "Protected video",
+      "honest": "Lesson videos are protected in several layers: encrypted video segments, temporary keys for each viewing session, one playback at a time, a limit on devices per student, and a moving watermark with the student's name and code. Nothing can fully stop screen recording in a browser, and anyone can film the screen with another phone, but the watermark shows whose account it was.",
+      "devices": "Devices per student",
+      "devicesHint": "1 to 5. Signing out does not free a device; reset devices from the student's page.",
+      "streams": "Playbacks at the same time",
+      "streamsHint": "When a new playback starts, the oldest one of the same student stops.",
+      "keep": "Keep the original file (days)",
+      "keepHint": "The original file is deleted this many days after processing. 0 = delete it at once.",
+      "opacity": "Watermark opacity",
+      "opacityHint": "0.12 to 0.35. A higher value is more visible on the video.",
+      "watermark": "What the watermark shows",
+      "fieldsNeeded": "Choose at least one item.",
+      "fields": {
+        "first_name": "First name",
+        "code": "Student code",
+        "session": "Session code",
+        "time": "Time",
+        "mobile_last4": "Last 4 digits of the mobile number",
+        "full_name": "Full name"
+      },
+      "nativeHls": "Play on older iPhones",
+      "nativeHlsHint": "Lets protected video play in iPhone browsers without the modern player support.",
+      "hd": "1080p quality",
+      "hdHint": "For handwriting on boards. Doubles storage and processing time; applies to videos uploaded after it is turned on."
+    }
+  },
+  "security": {
+    "searchTitle": "Search by session code",
+    "searchHint": "Search by the session code shown in a leaked video to find the student, the device and the viewing time.",
+    "code": "Session code",
+    "find": "Search",
+    "noSession": "No session has this code.",
+    "sessions": "Sessions",
+    "staffPreview": "Staff preview: {{name}}",
+    "groups": "Video parts watched: {{n}}",
+    "live": "Playing now",
+    "revoke": "Stop session",
+    "revokeTitle": "Stop this session?",
+    "revokeMessage": "The video stops for the student at once; they can start watching again.",
+    "revoked": "Session stopped",
+    "resetDevices": "Reset devices",
+    "resetTitle": "Reset this student's devices?",
+    "resetDone": "Devices reset",
+    "eventsTitle": "Protection alerts",
+    "filter": "Filter by type",
+    "all": "All",
+    "empty": "No protection alerts.",
+    "openSession": "Show session",
+    "end": {
+      "ended": "Ended",
+      "taken_over": "Stopped for another playback",
+      "revoked": "Stopped by the center",
+      "expired": "Timed out",
+      "tamper": "Stopped: the watermark was hidden",
+      "velocity": "Stopped: unusual speed",
+      "device": "Stopped because of the device",
+      "limit": "Stopped: limit reached"
+    }
   }
 }
