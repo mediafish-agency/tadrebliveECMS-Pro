@@ -109,7 +109,12 @@ npm run build:shared && npm run build:e2e -w @ecms/mobile                       
 npx playwright test -c e2e/showcase/showcase.config.ts --project='app-*'            # 4 devices × AR / EN
 ```
 - Output: `.tmp/showcase/app-shots/<device>/<key>.<ar|en>.png` and `index.json` (each shot's alt text and store
-  caption, and the shots still waiting for their screens).
+  caption, the requests the stack could not answer, and the shots still waiting for their screens). The app is served
+  from `apps/mobile/dist/mobile-e2e/browser` (`APP_DIST` to change it) on port 4492; requests to any port but that one
+  and the door's are refused, so a build pointing elsewhere never reaches another worktree's server.
+- 2026-10-22, on p8-mobile bccea6a5: the M1 set — «إضافة مركز» on the four devices and «alnour» typed on the two phones,
+  AR and EN (12 PNGs at the stores' sizes); the five caption shots wait for A1 / A2 and M2–M4. The app's e2e build
+  still calls its fixed API port (3447): its documented `?api=<port>` override is not implemented yet (P8-M1).
 - The shot list is `e2e/showcase/shots/app.ts`. A shot names what it `needs` (A1, A2, M2, M3, M4); until those are merged
   it is skipped and listed under `waiting` — never mocked. The first screens (M1: «إضافة مركز») need no sign-in.
 - The signed-in shots need the stack's API to allow the app's origin and the center to be listed: the stack's `api.env`

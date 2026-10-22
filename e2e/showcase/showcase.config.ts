@@ -27,6 +27,16 @@ const phone = {
   userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36',
 };
 
+/**
+ * Phase 8: the app's devices — the stores' screenshot sizes in pixels (iPhone 6.9" 1320 × 2868, iPad 13" 2064 × 2752,
+ * Android phone 1080 × 2400, Android tablet 1600 × 2560) as CSS viewport × scale; touch, no scrollbars.
+ */
+const appDevice = (width: number, height: number, scale: number, userAgent: string) =>
+  ({ viewport: { width, height }, deviceScaleFactor: scale, isMobile: true, hasTouch: true, userAgent });
+const IOS_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148';
+const IPAD_UA = 'Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148';
+const ANDROID_TABLET_UA = 'Mozilla/5.0 (Linux; Android 14; SM-X710) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36';
+
 export default defineConfig({
   testDir: '.',
   outputDir: '../../test-results/showcase',
@@ -38,10 +48,17 @@ export default defineConfig({
   reporter: 'list',
   use: chrome,
   projects: [
-    { name: 'ar-desk', testMatch: /shots\.spec\.ts$/, metadata: { view: 'ar-desk' }, use: { ...chrome, ...desk, locale: 'ar-EG' } },
-    { name: 'en-desk', testMatch: /shots\.spec\.ts$/, metadata: { view: 'en-desk' }, use: { ...chrome, ...desk, locale: 'en-US' } },
-    { name: 'ar-phone', testMatch: /shots\.spec\.ts$/, metadata: { view: 'ar-phone' }, use: { ...chrome, ...phone, locale: 'ar-EG' } },
-    { name: 'en-phone', testMatch: /shots\.spec\.ts$/, metadata: { view: 'en-phone' }, use: { ...chrome, ...phone, locale: 'en-US' } },
+    { name: 'ar-desk', testMatch: /\/shots\.spec\.ts$/, metadata: { view: 'ar-desk' }, use: { ...chrome, ...desk, locale: 'ar-EG' } },
+    { name: 'en-desk', testMatch: /\/shots\.spec\.ts$/, metadata: { view: 'en-desk' }, use: { ...chrome, ...desk, locale: 'en-US' } },
+    { name: 'ar-phone', testMatch: /\/shots\.spec\.ts$/, metadata: { view: 'ar-phone' }, use: { ...chrome, ...phone, locale: 'ar-EG' } },
+    { name: 'en-phone', testMatch: /\/shots\.spec\.ts$/, metadata: { view: 'en-phone' }, use: { ...chrome, ...phone, locale: 'en-US' } },
     { name: 'clips', testMatch: /clips\.spec\.ts$/, metadata: { view: 'ar-desk' }, use: { ...chrome, viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, locale: 'ar-EG' } },
+    // Phase 8 (P8-R): the «ECMS Pro» app's store screenshots (app-shots.spec.ts), at the stores' pixel sizes; Arabic and
+    // English inside the spec. `npx playwright test -c e2e/showcase/showcase.config.ts --project='app-*'`
+    // (the four views above match `/shots.spec.ts` only: never this one)
+    { name: 'app-iphone', testMatch: /app-shots\.spec\.ts$/, use: { ...chrome, ...appDevice(440, 956, 3, IOS_UA) } },
+    { name: 'app-ipad', testMatch: /app-shots\.spec\.ts$/, use: { ...chrome, ...appDevice(1032, 1376, 2, IPAD_UA) } },
+    { name: 'app-android', testMatch: /app-shots\.spec\.ts$/, use: { ...chrome, ...appDevice(360, 800, 3, phone.userAgent) } },
+    { name: 'app-android-tablet', testMatch: /app-shots\.spec\.ts$/, use: { ...chrome, ...appDevice(800, 1280, 2, ANDROID_TABLET_UA) } },
   ],
 });
