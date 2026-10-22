@@ -86,7 +86,7 @@ describe('Egyptian MSA and «mediafish» in every text of the desktop app', () =
 
   it('finds the texts it checks', () => {
     expect(texts['src-tauri/src/menu.rs (AR)']).toContain('تغيير المركز');
-    expect(texts['src-tauri/src/update.rs (AR)']).toContain('تم تنزيل الإصدار {v}. إعادة التشغيل الآن؟');
+    expect(texts['src-tauri/src/update.rs (AR)']).toContain('تم تنزيل الإصدار \\u{2068}{v}\\u{2069}. إعادة التشغيل الآن؟');
     expect(texts['src-tauri/src/update.rs (AR)']).toContain('لاحقًا');
     expect(texts['src-tauri/src/menu.rs (AR)']).toContain('التحقق من التحديثات');
   });

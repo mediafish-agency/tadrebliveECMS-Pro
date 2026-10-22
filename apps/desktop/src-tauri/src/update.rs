@@ -170,10 +170,11 @@ struct Labels {
 
 const AR: Labels = Labels {
     title: "ECMS Pro",
-    ready: "تم تنزيل الإصدار {v}. إعادة التشغيل الآن؟",
+    // the version is a left-to-right isolate (U+2068 … U+2069): «0.2.1.» would otherwise show its period on the wrong side
+    ready: "تم تنزيل الإصدار \u{2068}{v}\u{2069}. إعادة التشغيل الآن؟",
     restart: "إعادة التشغيل الآن",
     later: "لاحقًا",
-    up_to_date: "لديك أحدث إصدار من ECMS Pro ({v}).",
+    up_to_date: "لديك أحدث إصدار من ECMS Pro (\u{2068}{v}\u{2069}).",
     check_failed: "تعذّر التحقق من التحديثات. تحقّق من الاتصال بالإنترنت وحاول مرة أخرى.",
     install_failed: "تعذّر تثبيت التحديث. حاول مرة أخرى لاحقًا، أو نزّل الإصدار الجديد من صفحة «تطبيق الكمبيوتر».",
     busy: "جارٍ التحقق من التحديثات. ستظهر رسالة عند تنزيل إصدار جديد.",
@@ -262,7 +263,7 @@ mod tests {
             assert!(l.ready.contains("{v}") && l.up_to_date.contains("{v}"));
             assert_ne!(l.restart, l.later);
         }
-        assert_eq!(AR.ready, "تم تنزيل الإصدار {v}. إعادة التشغيل الآن؟");
+        assert_eq!(AR.ready, "تم تنزيل الإصدار \u{2068}{v}\u{2069}. إعادة التشغيل الآن؟");
         assert_eq!((AR.restart, AR.later), ("إعادة التشغيل الآن", "لاحقًا"));
     }
 }
