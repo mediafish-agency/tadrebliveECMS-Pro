@@ -7,4 +7,5 @@ export { LrnContent } from './lrn-content';
 export { LrnContentHost } from './lrn-content-host';
 export { LrnMathDirective } from './lrn-math.directive';
 export { loadKatex, ensureKatexStylesheet, type KatexApi } from './katex-loader';
+export { LrnEmbedView } from './lrn-embed';
 export { LRN_LINK_REL, safeHref, orderedMarks, imageSources, blockDir, blockAlign } from './lrn-render';
