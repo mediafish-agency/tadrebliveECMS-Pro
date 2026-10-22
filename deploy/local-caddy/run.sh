@@ -31,6 +31,10 @@
 #   ECMS_LEARN_S3_ORIGIN, ECMS_LEARN_CDN_ORIGIN  with ECMS_LEARNING=on, the learning bucket's endpoint and its CDN, bare
 #                   origins, both or neither (empty: no bucket — the API's own disk store); set, the learning CSP gains
 #                   them — for a run against the fake S3 / CDN of apps/api/test/fakes/fake-s3.ts
+#   ECMS_APP_LINKS_DIR  Phase 8: the directory of the «ECMS Pro» app's two well-known files (common.caddy `@appLinks`):
+#                   default the repo's deploy/caddy/static/well-known (the templates: their placeholder ids open no app),
+#                   so the door serves them as production will from R3 (e2e/mobile-api.spec.ts); set it empty for the
+#                   state before R3 (production's /etc/caddy/caddy.env has no ECMS_APP_LINKS_DIR until then)
 #   CADDY_BIN       the Caddy binary (.tmp/caddy-bin/caddy, the pinned one of docs/OPS.md §4.6; else `caddy` on PATH)
 #   ECMS_DOOR_STATE its pid file, logs and Caddy's own state (.tmp/front-door)
 set -euo pipefail
@@ -72,12 +76,14 @@ PROD_CENTERS=$(sed -n 's/^\timport prod \(center_site\|center\)$/\1/p' "$ROOT/de
 export ECMS_CENTER=${ECMS_CENTER:-${PROD_CENTERS:-center}}
 export ECMS_MEDIA_ORIGIN=${ECMS_MEDIA_ORIGIN:-} ECMS_MEDIA_CDN=${ECMS_MEDIA_CDN:-}
 export ECMS_LEARNING=${ECMS_LEARNING:-} ECMS_LEARN_S3_ORIGIN=${ECMS_LEARN_S3_ORIGIN:-} ECMS_LEARN_CDN_ORIGIN=${ECMS_LEARN_CDN_ORIGIN:-}
+# Phase 8: unset → the repo's templates; set to '' → none (`-`, not `:-`: an explicit empty value stays empty)
+export ECMS_APP_LINKS_DIR=${ECMS_APP_LINKS_DIR-$ROOT/deploy/caddy/static/well-known}
 export ECMS_ACCESS_LOG=$STATE/access.log
 # Caddy's own state (autosave, storage) stays in the worktree, never the developer's home
 export XDG_DATA_HOME=$STATE/xdg-data XDG_CONFIG_HOME=$STATE/xdg-config
 
 if [[ $MODE == --print-env ]]; then
-  env | grep -E '^ECMS_(DOOR_PORT|API|SITE|WEB|FILES|DOWNLOADS|STATIC|PLATFORM|CONSOLE_ORIGIN|CENTER|ACCESS_LOG|MEDIA_ORIGIN|MEDIA_CDN|LEARNING|LEARN_S3_ORIGIN|LEARN_CDN_ORIGIN)=' | sort; exit 0
+  env | grep -E '^ECMS_(DOOR_PORT|API|SITE|WEB|FILES|DOWNLOADS|STATIC|PLATFORM|CONSOLE_ORIGIN|CENTER|ACCESS_LOG|MEDIA_ORIGIN|MEDIA_CDN|LEARNING|LEARN_S3_ORIGIN|LEARN_CDN_ORIGIN|APP_LINKS_DIR)=' | sort; exit 0
 fi
 
 CADDY=${CADDY_BIN:-}
@@ -106,6 +112,11 @@ done
 [[ -z $ECMS_LEARN_S3_ORIGIN && -z $ECMS_LEARN_CDN_ORIGIN || -n $ECMS_LEARN_S3_ORIGIN && -n $ECMS_LEARN_CDN_ORIGIN ]] ||
   fail "ECMS_LEARN_S3_ORIGIN and ECMS_LEARN_CDN_ORIGIN: both or neither (the learning bucket's two origins)"
 [[ -z $ECMS_LEARN_S3_ORIGIN || $ECMS_LEARNING == on ]] || fail "the learning bucket's origins need ECMS_LEARNING=on (they change nothing without it)"
+# Phase 8: pasted into the Caddyfile as it is read (a `root` inside quotes): an absolute directory holding both files
+if [[ -n $ECMS_APP_LINKS_DIR ]]; then
+  [[ $ECMS_APP_LINKS_DIR =~ ^/[A-Za-z0-9._/-]+$ ]] || fail "ECMS_APP_LINKS_DIR must be an absolute directory (got '$ECMS_APP_LINKS_DIR')"
+  for f in apple-app-site-association assetlinks.json; do [[ -f $ECMS_APP_LINKS_DIR/$f ]] || fail "no $ECMS_APP_LINKS_DIR/$f"; done
+fi
 [[ -f $ECMS_WEB/index.html ]] || fail "no web build at $ECMS_WEB (cd apps/web && npx ng build --configuration production)"
 shopt -s nullglob; MAINS=("$ECMS_WEB"/main-*.js); shopt -u nullglob
 [[ ${#MAINS[@]} -gt 0 && ${MAINS[0]##*/} =~ ^main-[0-9A-Za-z_-]{8}\.js$ ]] || fail "$ECMS_WEB is not a production build (no main-<hash>.js)"

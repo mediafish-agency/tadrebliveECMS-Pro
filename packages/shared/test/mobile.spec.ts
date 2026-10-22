@@ -241,12 +241,21 @@ describe('paths and test ids stay out of the staff app\'s initial bundle (lazy c
     expect(PORTAL_APP_PATHS.erase).toBe('/api/portal/me/erase');
   });
 
-  it('the App Links files and `/app` are never a site page; `/app` is the SPA\'s on center hosts (P8-W), the files not yet (A4 with Caddy)', () => {
-    for (const p of [...APP_LINK_PATHS, ...APP_SPA_PATHS.map((x) => x.replace('/*', '/pair'))]) {
+  it('the App Links files are in PLATFORM_SITE_PATHS and CENTER_NEVER_SITE_PATHS (P8-A4, with Caddy), never a site page or an SPA path', () => {
+    for (const p of APP_LINK_PATHS) {
+      expect(PLATFORM_SITE_PATHS, p).toContain(p);
+      expect(CENTER_NEVER_SITE_PATHS, p).toContain(p);
+      expect(matchesAnyPath(SITE_PATHS, p), p).toBe(false);
+      expect(matchesAnyPath(CENTER_SPA_ROOT_PATHS, p), p).toBe(false);
+    }
+  });
+
+  it('`/app` is never a site page and is the SPA\'s on center hosts (P8-W, with the route)', () => {
+    for (const p of APP_SPA_PATHS.map((x) => x.replace('/*', '/pair'))) {
       expect(matchesAnyPath(SITE_PATHS, p), p).toBe(false);
       expect(matchesAnyPath(PLATFORM_SITE_PATHS, p), p).toBe(false);
       expect(matchesAnyPath(CENTER_NEVER_SITE_PATHS, p), p).toBe(false);
-      expect(matchesAnyPath(CENTER_SPA_ROOT_PATHS, p), p).toBe(!(APP_LINK_PATHS as readonly string[]).includes(p));
+      expect(matchesAnyPath(CENTER_SPA_ROOT_PATHS, p), p).toBe(true);
     }
   });
 });

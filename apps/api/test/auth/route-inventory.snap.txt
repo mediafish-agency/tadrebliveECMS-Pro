@@ -7,6 +7,7 @@ POST    /api/auth/change-password  any  access="read_only"  AuthController.chang
 DELETE  /api/auth/devices  tenant  access="read_only"  DevicesController.others
 GET     /api/auth/devices  tenant  access="read_only"  DevicesController.list
 DELETE  /api/auth/devices/:id  tenant  access="read_only"  DevicesController.one
+PUT     /api/auth/devices/current/push  tenant  access="read_only"  PushRegisterController.staffDevice
 POST    /api/auth/handoff  tenant  public  HandoffController.redeem
 POST    /api/auth/login  any  public  AuthController.login
 POST    /api/auth/logout  any  public  AuthController.logout
@@ -260,12 +261,18 @@ POST    /api/portal/auth/refresh  tenant  public  portal="public"  PortalAuthCon
 POST    /api/portal/auth/request  tenant  public  portal="public"  PortalAuthController.request
 POST    /api/portal/auth/verify  tenant  public  portal="public"  PortalAuthController.verify
 GET     /api/portal/children  tenant  portal="session"  PortalDataController.children
+PUT     /api/portal/devices/current/push  tenant  portal="session"  PushRegisterController.portalDevice
 GET     /api/portal/learn/me  tenant  learning="learner"  learning-notice=false  portal="session"  LearningLearnerController.me
 POST    /api/portal/learn/notice  tenant  access="read_only"  learning="learner"  learning-notice=false  portal="session"  LearningLearnerController.notice
 GET     /api/portal/me  tenant  portal="session"  portal-notice=false  PortalMeController.me
 POST    /api/portal/me/erase  tenant  portal="session"  portal-notice=false  PortalSelfEraseController.erase
 POST    /api/portal/me/notice  tenant  portal="session"  portal-notice=false  PortalMeController.acceptNotice
 POST    /api/portal/me/pin  tenant  portal="session"  portal-notice=true  PortalMeController.changePin
+GET     /api/portal/notifications  tenant  portal="session"  PortalNotificationsController.list
+POST    /api/portal/notifications/:id/read  tenant  portal="session"  PortalNotificationsController.read
+POST    /api/portal/notifications/read-all  tenant  portal="session"  PortalNotificationsController.readAll
+GET     /api/portal/push/prefs  tenant  portal="session"  PushRegisterController.prefs
+PUT     /api/portal/push/prefs  tenant  portal="session"  PushRegisterController.setPrefs
 DELETE  /api/portal/sessions  tenant  portal="session"  portal-notice=false  PortalMeController.endOthers
 GET     /api/portal/sessions  tenant  portal="session"  portal-notice=false  PortalMeController.sessions
 DELETE  /api/portal/sessions/:id  tenant  portal="session"  portal-notice=false  PortalMeController.endOne
@@ -294,6 +301,9 @@ GET     /api/portal/student/:id/schedule  tenant  portal="session"  PortalDataCo
 GET     /api/pos/lookup  tenant  PosController.lookup
 GET     /api/pos/students/:studentId  tenant  PosController.student
 GET     /api/pos/summary  tenant  PosController.summary
+POST    /api/public/app/find-center/start  site  public  mobile={"versionGate":false}  AppFindCenterController.start
+POST    /api/public/app/find-center/verify  site  public  mobile={"versionGate":false}  AppFindCenterController.verify
+GET     /api/public/app/version  any  public  site-safe=true  AppVersionController.version
 POST    /api/public/billing/odoo-events  any  public  OdooEventsController.receive
 GET     /api/public/center-logo  tenant  public  CenterLogoController.logo
 POST    /api/public/collect  any  public  site-safe=true  PublicIntakeController.collect
