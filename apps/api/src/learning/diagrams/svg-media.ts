@@ -47,51 +47,90 @@ async function liveSvg(conn: TenantConn, sha: string): Promise<number | null> {
   return row ? Number(row.id) : null;
 }
 
+/** An SVG ready to be stored: its file written (or another live row holding it), its quota checked beforehand. */
+export interface PreparedSvg {
+  sha: string;
+  rel: string;
+  path: string;
+  bytes: Buffer;
+  limit: number;
+  meta: { title: string; width: number; height: number };
+  /** whether this call wrote the file (else a live row held it at step 1) */
+  wrote: boolean;
+}
+
 /**
- * Store `svg` (this server's own output) and answer its lrn_media id and public path. 409 learn_quota_exceeded when the
- * center's learning storage is full; 503 media_storage_unavailable when the bucket refuses.
+ * Step 1 of storing `svg` (this server's own output), OUTSIDE any transaction: the quota checked against what is used
+ * now (409 learn_quota_exceeded), the file written (content-addressed: the same SVG twice is one file; 503
+ * media_storage_unavailable when the bucket refuses). Nothing is counted until insertLrnSvgRow writes its row.
  */
-export async function storeLrnSvg(
-  quota: LearningStorageQuota, s: AuthorScope, svg: string, meta: { title: string; width: number; height: number },
-): Promise<{ id: number; path: string }> {
+export async function prepareLrnSvg(quota: LearningStorageQuota, svg: string, meta: { title: string; width: number; height: number }): Promise<PreparedSvg> {
   const t = currentTenant();
   const bytes = Buffer.from(svg, 'utf8');
   const sha = sha256(bytes);
   const rel = lrnSvgRel(t.id, sha);
   const path = `/files/${rel}`;
-  const existing = await liveSvg(tdb(), sha);
-  if (existing) {
-    // another teacher's same drawing (a molecule both drew): the row becomes the center's, so both may use it (review #10)
-    await shareContentWith(tdb(), existing, s);
-    return { id: existing, path };
-  }
   const { value: limit } = await quota.limit();
+  const prepared = { sha, rel, path, bytes, limit, meta, wrote: false };
+  if (await liveSvg(tdb(), sha)) return prepared;
   const before = await storageUsed(tdb());
   if (before.used + before.reserved + bytes.length > limit) throw learnError('learn_quota_exceeded', { used: before.used, reserved: before.reserved, limit });
   await putSvg(rel, bytes);
-  const width = Math.max(1, Math.round(meta.width));
-  const height = Math.max(1, Math.round(meta.height));
-  const save = () => runInTx(async (tx) => {
-    await lockQuota(tx);
-    const again = await liveSvg(tx, sha);
-    if (again) {
-      await shareContentWith(tx, again, s);
-      return again;
-    }
-    const q = await storageUsed(tx);
-    if (q.used + q.reserved + bytes.length > limit) throw learnError('learn_quota_exceeded', { used: q.used, reserved: q.reserved, limit });
-    const [row] = await tx.insert(lrnMedia).values({
-      kind: 'image', status: 'ready', title: meta.title.slice(0, 200) || sha.slice(0, 12), mime: LRN_SVG_MIME,
-      ownerTeacherId: s.limited && s.teacherId! > 0 ? s.teacherId : null, sha256: sha,
-      variants: [{ w: width, h: height, path, bytes: bytes.length, sha256: sha }], width, height, storedBytes: bytes.length,
-      readyAt: sql`now()` as unknown as Date, createdBy: s.userId, updatedBy: s.userId,
-    }).returning({ id: lrnMedia.id });
-    return row!.id;
-  });
-  try {
-    return { id: await save(), path };
-  } catch (e) {
-    if (pgError(e)?.code === '23505') return { id: await save(), path }; // the same SVG stored at the same moment
-    throw e;
+  return { ...prepared, wrote: true };
+}
+
+/**
+ * Step 2, INSIDE the caller's transaction (security review #14d: the row and whatever references it — a diagram
+ * version — commit or roll back together, so a failed write never leaves an SVG row counted in the quota): the quota
+ * lock, the live row of this content if there is one (made the center's when another teacher held it: review #10),
+ * else the quota checked again and the row inserted. Its lrn_media id.
+ */
+export async function insertLrnSvgRow(tx: TenantConn, p: PreparedSvg, s: AuthorScope): Promise<number> {
+  await lockQuota(tx);
+  const again = await liveSvg(tx, p.sha);
+  if (again) {
+    await shareContentWith(tx, again, s);
+    return again;
   }
+  const q = await storageUsed(tx);
+  if (q.used + q.reserved + p.bytes.length > p.limit) throw learnError('learn_quota_exceeded', { used: q.used, reserved: q.reserved, limit: p.limit });
+  // a live row written since step 1 by another request is found above; a row of this content whose file was not written
+  // here (soft-deleted since) needs the file again
+  if (!p.wrote) await putSvg(p.rel, p.bytes);
+  const width = Math.max(1, Math.round(p.meta.width));
+  const height = Math.max(1, Math.round(p.meta.height));
+  const [row] = await tx.insert(lrnMedia).values({
+    kind: 'image', status: 'ready', title: p.meta.title.slice(0, 200) || p.sha.slice(0, 12), mime: LRN_SVG_MIME,
+    ownerTeacherId: s.limited && s.teacherId! > 0 ? s.teacherId : null, sha256: p.sha,
+    variants: [{ w: width, h: height, path: p.path, bytes: p.bytes.length, sha256: p.sha }], width, height, storedBytes: p.bytes.length,
+    readyAt: sql`now()` as unknown as Date, createdBy: s.userId, updatedBy: s.userId,
+  }).returning({ id: lrnMedia.id });
+  return row!.id;
+}
+
+/**
+ * The write around step 2: `work(tx, svgId)` in one transaction with the SVG's row; a unique violation (the same SVG
+ * stored at the same moment by another request) runs it once more, finding that row. When it fails for good nothing is
+ * counted: the row rolled back with the rest. The content-addressed file stays (another request may be storing the
+ * same SVG at this moment; the next store of it reuses the file) — it is never counted in the quota without its row.
+ */
+export async function withLrnSvg<T>(p: PreparedSvg, s: AuthorScope, work: (tx: TenantConn, svgId: number) => Promise<T>): Promise<T> {
+  const once = () => runInTx(async (tx) => work(tx, await insertLrnSvgRow(tx, p, s)));
+  try {
+    return await once();
+  } catch (e) {
+    if (pgError(e)?.code !== '23505') throw e;
+    return await once();
+  }
+}
+
+/**
+ * Store `svg` on its own (a molecule) and answer its lrn_media id and public path. 409 learn_quota_exceeded when the
+ * center's learning storage is full; 503 media_storage_unavailable when the bucket refuses.
+ */
+export async function storeLrnSvg(
+  quota: LearningStorageQuota, s: AuthorScope, svg: string, meta: { title: string; width: number; height: number },
+): Promise<{ id: number; path: string }> {
+  const p = await prepareLrnSvg(quota, svg, meta);
+  return { id: await withLrnSvg(p, s, async (_tx, id) => id), path: p.path };
 }

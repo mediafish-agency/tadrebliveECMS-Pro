@@ -23,7 +23,7 @@ import { z } from 'zod';
 import {
   LRN_DIAGRAM_LIMITS, LRN_MOLECULE_DAILY, cairoToday, checkLrnDiagram, type LrnDiagramDto, type LrnDiagramSpec, type LrnMoleculeDto,
 } from '@ecms/shared';
-import { currentTenant, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
+import { currentTenant, tdb } from '../../core/tenancy/tenant-context.js';
 import { lrnDiagramVersions, lrnDiagrams } from '../../db/tenant.schema.js';
 import type { TenantConn } from '../../db/types.js';
 import { one, pgArray, rows } from '../../modules/billing/sql.js';
@@ -33,7 +33,8 @@ import { authorScope, canRead, referenceFilter, type AuthorScope } from '../auth
 import { LearningStorageQuota } from '../media/storage-quota.js';
 import { renderLrnDiagramSvg } from './diagram-svg.js';
 import { LRN_MOLECULE_LIMITS, precheckMolecule, runMolecule } from './molecule-svg.js';
-import { LRN_SVG_MIME, storeLrnSvg } from './svg-media.js';
+import { LRN_SVG_MIME, prepareLrnSvg, storeLrnSvg, withLrnSvg } from './svg-media.js';
+import { pgError } from '../../registry/write/pg-errors.js';
 
 /* ------------------------------------------------------------------ request schemas */
 
@@ -161,6 +162,22 @@ async function diagramUsage(conn: TenantConn, ids: readonly number[]): Promise<M
   return new Map((r.rows as { id: number; n: number }[]).map((x) => [Number(x.id), Number(x.n)]));
 }
 
+/**
+ * A write whose spec the database still refuses (its checks: a size the shared check missed would be a bug — #14d made
+ * them count alike) answers 422 learn_diagram_invalid, never a 500; the transaction rolled back with the SVG's row.
+ */
+async function specRefused<T>(write: () => Promise<T>): Promise<T> {
+  try {
+    return await write();
+  } catch (e) {
+    const pg = pgError(e);
+    if (pg?.code === '23514' || pg?.code === '22P02' || pg?.code === '22P05') {
+      throw learnError('learn_diagram_invalid', { issues: [{ path: 'spec', message: 'the drawing is larger than allowed or not valid' }] });
+    }
+    throw e;
+  }
+}
+
 @Injectable()
 export class LearningDiagramsService {
   /** learningStorageBytes through L-A1's resolver (the same rule as LearningStorageQuota's; no second provider of it) */
@@ -260,16 +277,17 @@ export class LearningDiagramsService {
     const s = authorScope();
     const spec = await this.checked(tdb(), s, body);
     const title = body.title ?? '';
-    const svg = await storeLrnSvg(this.quota, s, renderLrnDiagramSvg(spec), { title: title || 'diagram', width: spec.width, height: spec.height });
-    const id = await runInTx(async (tx) => {
+    const svg = await prepareLrnSvg(this.quota, renderLrnDiagramSvg(spec), { title: title || 'diagram', width: spec.width, height: spec.height });
+    // the SVG's row and the diagram's commit together (security review #14d: never an SVG row counted without its diagram)
+    const id = await specRefused(() => withLrnSvg(svg, s, async (tx, svgId) => {
       const [d] = await tx.insert(lrnDiagrams).values({
         title, ownerTeacherId: s.limited && s.teacherId! > 0 ? s.teacherId : null, currentVersion: 1, createdBy: s.userId, updatedBy: s.userId,
       }).returning({ id: lrnDiagrams.id });
       await tx.insert(lrnDiagramVersions).values({
-        diagramId: d!.id, versionNo: 1, spec, svgMediaId: svg.id, pngMediaId: body.pngMediaId ?? null, hash: specHash(spec), createdBy: s.userId,
+        diagramId: d!.id, versionNo: 1, spec, svgMediaId: svgId, pngMediaId: body.pngMediaId ?? null, hash: specHash(spec), createdBy: s.userId,
       });
       return d!.id;
-    });
+    }));
     return this.get(id, {});
   }
 
@@ -285,17 +303,17 @@ export class LearningDiagramsService {
       if (body.title !== undefined) await tdb().execute(sql`update lrn_diagrams set title = ${body.title}, updated_at = now(), updated_by = ${s.userId} where id = ${id}`);
       return this.get(id, {});
     }
-    const svg = await storeLrnSvg(this.quota, s, renderLrnDiagramSvg(spec), { title: body.title || 'diagram', width: spec.width, height: spec.height });
-    await runInTx(async (tx) => {
+    const svg = await prepareLrnSvg(this.quota, renderLrnDiagramSvg(spec), { title: body.title || 'diagram', width: spec.width, height: spec.height });
+    await specRefused(() => withLrnSvg(svg, s, async (tx, svgId) => {
       const d = await this.load(tx, s, id, true);
       const next = Number(d.current_version) + 1;
       await tx.insert(lrnDiagramVersions).values({
-        diagramId: id, versionNo: next, spec, svgMediaId: svg.id, pngMediaId: body.pngMediaId ?? null, hash, createdBy: s.userId,
+        diagramId: id, versionNo: next, spec, svgMediaId: svgId, pngMediaId: body.pngMediaId ?? null, hash, createdBy: s.userId,
       });
       await tx.execute(sql`
         update lrn_diagrams set current_version = ${next}, ${body.title !== undefined ? sql`title = ${body.title},` : sql``} updated_at = now(), updated_by = ${s.userId}
         where id = ${id}`);
-    });
+    }));
     return this.get(id, {});
   }
 

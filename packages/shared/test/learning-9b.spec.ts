@@ -9,7 +9,7 @@ import {
   ALL_QUESTION_TYPES, LEARNING_ERRORS, LEARNING_PRIVACY_NOTICE, LEARNING_PRIVACY_NOTICE_V1, LEARNING_PRIVACY_NOTICE_V2, LEARNING_PROCESSOR_NOTICE,
   LEARNING_PROCESSOR_NOTICE_V1, LEARNING_PROCESSOR_NOTICE_V2, LRN_ALL_LESSON_KINDS, LRN_EMBED_ALLOW, LRN_EMBED_ERRORS, LRN_EMBED_ERROR_LABELS,
   LRN_EMBED_PROVIDERS, LRN_EMBED_PROVIDER_INFO, LRN_EMBED_SANDBOX_BASE, LRN_LESSON_KINDS, QUESTION_TYPES, QUESTION_TYPE_LABELS, appOnlyAllowed,
-  checkLrnDiagram, checkLrnDoc, docText, forbiddenLearnKeys, isCanonicalLrnEmbed, lrnDocBlanks, lrnDocDiagrams, lrnDocMediaIds, lrnEmbedFrameSrc,
+  LRN_DIAGRAM_LIMITS, checkLrnDiagram, checkLrnDoc, docText, forbiddenLearnKeys, jsonbTextBytes, isCanonicalLrnEmbed, lrnDocBlanks, lrnDocDiagrams, lrnDocMediaIds, lrnEmbedFrameSrc,
   lrnEmbedHost, lrnEmbedSandbox, lrnEssayDocOk, normalizeAnswerText, parseAnswerNumber, parseDrmSystems, parseLrnEmbed, questionAnswerSchemaFor,
   questionResponseSchemaFor, scoreResponse, semverAtLeast, youtubeLrnEmbed, type LrnDoc, type LrnEmbedProvider,
 } from '../src/index.js';
@@ -347,6 +347,31 @@ describe('opt-in document nodes (P2 callout, P3 diagram / molecule / blank)', ()
     expect(checkLrnDiagram({ ...spec, shapes: [{ ...spec.shapes[0], to: [5000, 1] }] }).ok).toBe(false);
     expect(checkLrnDiagram({ ...spec, shapes: [{ ...spec.shapes[1], style: 'x' }] }).ok).toBe(false);
     expect(checkLrnDiagram({ ...spec, shapes: Array(301).fill(spec.shapes[0]) }).ok).toBe(false);
+  });
+
+  it('security review #14d: the spec\'s size counted as the database counts it (jsonb text, UTF-8)', () => {
+    // jsonb writes `", "` and `": "` and numbers in plain decimals; strings in UTF-8 (Arabic: 2 bytes a letter)
+    expect(jsonbTextBytes({ a: 1, b: [1, 2] })).toBe('{"a": 1, "b": [1, 2]}'.length);
+    expect(jsonbTextBytes({})).toBe(2);
+    expect(jsonbTextBytes([])).toBe(2);
+    expect(jsonbTextBytes('قوة')).toBe(2 + 6);
+    expect(jsonbTextBytes('a"b\\\n\u0001😀')).toBe('"a\\"b\\\\\\n\\u0001'.length + 4 + 1);
+    expect(jsonbTextBytes([1e-7, 1.5e-7, 0.1, 4096, -0, 1e21, true, null])).toBe('[0.0000001, 0.00000015, 0.1, 4096, 0, 1000000000000000000000, true, null]'.length);
+    expect(jsonbTextBytes(5e-324)).toBe(2 + 323 + 1);
+    // 300 Arabic labels: under 64 KB as JSON.stringify counts (UTF-16), far over as the database counts → refused here
+    const label = { kind: 'label', at: [100, 100], text: 'م'.repeat(130), color: 'ink', size: 'md', anchor: 'start' };
+    const big = { v: 1, width: 800, height: 600, background: null, shapes: Array.from({ length: 300 }, () => label) };
+    expect(JSON.stringify(big).length).toBeLessThan(LRN_DIAGRAM_LIMITS.specBytes);
+    expect(jsonbTextBytes(big)).toBeGreaterThan(LRN_DIAGRAM_LIMITS.specBytes);
+    expect(checkLrnDiagram(big)).toEqual({ ok: false, issues: [{ path: '', message: `spec over ${LRN_DIAGRAM_LIMITS.specBytes} bytes` }] });
+    expect(checkLrnDiagram({ ...big, shapes: big.shapes.slice(0, 150) }).ok).toBe(true);
+    // tiny coordinates written as `5e-324` by JSON are 326 characters each in jsonb
+    const dots = { v: 1, width: 800, height: 600, background: null, shapes: [{ kind: 'freehand', points: Array.from({ length: 300 }, () => [5e-324, 1]), color: 'ink', stroke: 1 }] };
+    expect(JSON.stringify(dots).length).toBeLessThan(5000);
+    expect(checkLrnDiagram(dots).ok).toBe(false);
+    // a lone surrogate (jsonb refuses it): never stored
+    expect(checkLrnDiagram({ ...big, shapes: [{ ...label, text: 'a\ud800b' }] }).ok).toBe(false);
+    expect(checkLrnDiagram({ ...big, shapes: [{ ...label, text: 'a😀b' }] }).ok).toBe(true);
   });
 });
 

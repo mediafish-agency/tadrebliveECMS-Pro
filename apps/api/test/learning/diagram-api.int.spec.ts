@@ -22,7 +22,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, type TestContext } from 'vitest';
-import { LEARNING_PATHS, type LrnDiagramDto, type LrnDiagramSpec, type LrnMediaDto, type LrnMoleculeDto } from '@ecms/shared';
+import { LEARNING_PATHS, LRN_DIAGRAM_LIMITS, jsonbTextBytes, type LrnDiagramDto, type LrnDiagramSpec, type LrnMediaDto, type LrnMoleculeDto } from '@ecms/shared';
 import { setLocalMediaRootsForTests } from '../../src/core/storage/object-store.js';
 import { LearningAuthoringModule } from '../../src/learning/authoring/learning-authoring.module.js';
 import { renderLrnDiagramSvg } from '../../src/learning/diagrams/diagram-svg.js';
@@ -201,6 +201,45 @@ describe.skipIf(!world.up)('L-D diagrams and molecules', () => {
       moleculeDaily.clear();
     }
     expect((await h!.call('POST', LEARNING_PATHS.molecules, { token: teacherA(), body: { smiles: 'CCN' } })).status).toBe(200);
+  });
+
+  it('security review #14d: the size counted as PostgreSQL counts it; a refused spec and a failed write leave no SVG row counted', async (t) => {
+    need(t);
+    // jsonbTextBytes = octet_length(value::jsonb::text), on values the database stores
+    const label = { kind: 'label', at: [100, 100], text: 'م'.repeat(130), color: 'ink', size: 'md', anchor: 'start' };
+    const corpus: unknown[] = [
+      SPEC, { ...SPEC, shapes: Array.from({ length: 40 }, () => label) },
+      { ...SPEC, shapes: [{ kind: 'freehand', points: [[1e-7, 1.5e-7], [0.1, 4096], [5e-324, 3.25], [1e-6, 0.000123]], color: 'ink', stroke: 1 }] },
+      { a: 'a"b\\\n\t\u0001\u001f\u007f😀/</script>', b: [true, false, null, -1.5, 0], c: {}, d: [], 'مفتاح': 'قيمة' },
+    ];
+    for (const v of corpus) {
+      const db = Number(((await world.db.execute(sql`select octet_length(${JSON.stringify(v)}::jsonb::text) as n`)).rows[0] as { n: number }).n);
+      expect(jsonbTextBytes(v), JSON.stringify(v).slice(0, 60)).toBe(db);
+    }
+    const media = async () => (await world.db.execute(sql`select count(*)::int as n, coalesce(sum(stored_bytes), 0)::bigint as b from lrn_media`)).rows[0];
+    const diagrams = async () => (await world.db.execute(sql`select count(*)::int as n from lrn_diagram_versions`)).rows[0];
+    // 300 Arabic labels: under 64 KB as JSON.stringify counts, over as the database does → 422 at once, nothing written
+    const big = { ...SPEC, shapes: Array.from({ length: 300 }, () => label) };
+    expect(JSON.stringify(big).length).toBeLessThan(LRN_DIAGRAM_LIMITS.specBytes);
+    const [m0, d0] = [await media(), await diagrams()];
+    expect(await h!.call('POST', LEARNING_PATHS.diagrams, { token: teacherA(), body: { spec: big } })).toMatchObject({ status: 422, code: 'learn_diagram_invalid' });
+    expect([await media(), await diagrams()]).toEqual([m0, d0]);
+    // a write that fails after the SVG's row (here: the version's insert refused by a trigger) rolls the row back too
+    const d = (await h!.call('POST', LEARNING_PATHS.diagrams, { token: teacherA(), body: { spec: { ...SPEC, width: 671 } } })).body as LrnDiagramDto;
+    await world.db.execute(sql.raw(`create or replace function ecms_test_refuse() returns trigger language plpgsql as $$ begin raise exception 'refused by the spec'; end $$;
+      create trigger ecms_test_refuse before insert on lrn_diagram_versions for each row execute function ecms_test_refuse()`));
+    try {
+      const [m1, d1] = [await media(), await diagrams()];
+      for (const [method, path, spec] of [['POST', LEARNING_PATHS.diagrams, { ...SPEC, width: 672 }], ['PUT', LEARNING_PATHS.diagram(d.id), { ...SPEC, width: 673 }]] as const) {
+        const r = await h!.call(method, path, { token: teacherA(), body: { spec } });
+        expect(r.status, `${method} ${r.text}`).toBe(500);
+        expect([await media(), await diagrams()], method).toEqual([m1, d1]);
+      }
+    } finally {
+      await world.db.execute(sql.raw('drop trigger if exists ecms_test_refuse on lrn_diagram_versions; drop function if exists ecms_test_refuse()'));
+    }
+    // and the same writes go through once nothing refuses them
+    expect((await h!.call('PUT', LEARNING_PATHS.diagram(d.id), { token: teacherA(), body: { spec: { ...SPEC, width: 673 } } })).body).toMatchObject({ currentVersion: 2 });
   });
 
   it('the quota: a diagram past learningStorageBytes → 409 learn_quota_exceeded, nothing written', async (t) => {

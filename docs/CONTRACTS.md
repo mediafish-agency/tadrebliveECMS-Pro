@@ -7226,7 +7226,7 @@ the site's `/learn/<slug>` pages that hold such a preview; (b) the learning noti
   size, color, stroke, fill?}`, `label {at, text ≤ 200, color, size, anchor}` (drawn `dir="auto"`), `freehand {points ≤
   2000, color, stroke}` (perfect-freehand on render), `circuit {symbol, at, rotate, color, label?}`), colors by NAME
   (`LRN_DIAGRAM_COLORS` → `LRN_DIAGRAM_COLOR_HEX`; never a CSS string), `LRN_DIAGRAM_STROKES`, `LRN_CIRCUIT_SYMBOLS` (15,
-  Arabic labels), `checkLrnDiagram()` (spec ≤ 64 KB).
+  Arabic labels), `checkLrnDiagram()` (spec ≤ 64 KB as the database counts it: `jsonbTextBytes`, security review #14d).
 - **`learning/seams.ts`** (new) — **L-M** (contract only): the §6.6 server rule as the pure `appOnlyAllowed({tenantId,
   audience 'm:p:<id>', device {live, platform android|ios, appVersion}, minVersion})` + `semverAtLeast` (an unset
   LEARN_APP_MIN_VERSION refuses app-only everywhere); `LrnAppDeviceKey` (a P-256 SPKI + Play Integrity / App Attest at
@@ -7694,6 +7694,13 @@ Wire changes and new rules (everything else keeps its shape):
   addressing:** images and SVGs stay one row per content; when a teacher-limited author stores bytes another teacher's
   row holds (the same picture, a molecule both drew), the row becomes the center's (`owner_teacher_id` null) so both
   may use it — it then leaves the first teacher's own «ملفات التعلّم» list (`shareContentWith`).
+- **#14d a diagram's size and its SVG row** — `@ecms/shared` `jsonbTextBytes(value)` = PostgreSQL's
+  `octet_length(value::jsonb::text)` (UTF-8, `", "` / `": "`, numbers in plain decimals); `checkLrnDiagram` measures
+  the parsed spec with it (the editor's live check too) and refuses a text with a lone surrogate (jsonb refuses it). A
+  diagram write is ONE transaction with its SVG's `lrn_media` row (`svg-media.ts` `prepareLrnSvg` writes the file and
+  pre-checks the quota outside it, `insertLrnSvgRow` / `withLrnSvg` insert the row inside it): a failed write counts
+  nothing; a check the database still refuses answers 422 `learn_diagram_invalid`. The content-addressed file stays
+  after a failed write (another request may be storing it; never counted without its row).
 
 ### Production readiness checklist (the lead; with the owner where marked)
 Everything runs with `scripts/deploy.sh` / `deploy-caddy.sh` only, a backup before each step, nothing built on the VPS,
