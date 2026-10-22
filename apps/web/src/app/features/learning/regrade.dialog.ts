@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { TuiButton, TuiIcon } from '@taiga-ui/core';
+import { TuiButton } from '@taiga-ui/core';
 import { TuiButtonLoading } from '@taiga-ui/kit';
 import { QUESTION_TYPE_LABELS, type LrnItemAnalysisDto, type LrnRegradeResponse } from '@ecms/shared';
 import { Toast } from '../../core/feedback/toast.service';
@@ -24,7 +24,7 @@ export interface RegradeData {
  */
 @Component({
   selector: 'ecms-learning-regrade',
-  imports: [FormsModule, TranslocoPipe, TuiButton, TuiButtonLoading, TuiIcon],
+  imports: [FormsModule, TranslocoPipe, TuiButton, TuiButtonLoading],
   styles: [LRN_FORM_STYLES, `
     .sel { inline-size: 100%; min-block-size: 40px; padding-inline: var(--ecms-space-3); font: inherit; color: var(--ecms-text); background: var(--ecms-surface);
       border: 1px solid var(--ecms-border-strong); border-radius: var(--ecms-radius-m); }

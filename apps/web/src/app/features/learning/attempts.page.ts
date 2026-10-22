@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, Injector, computed, effect, inject,
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { TuiButton, TuiIcon, TuiLabel, TuiLoader, TuiTextfield } from '@taiga-ui/core';
+import { TuiButton, TuiLabel, TuiLoader, TuiTextfield } from '@taiga-ui/core';
 import { TuiBadge, TuiButtonLoading, TuiSegmented, TuiTextarea } from '@taiga-ui/kit';
 import {
   FINAL_ATTEMPT_STATUSES, LRN_ATTEMPT_FLAG_LABELS, LRN_TID,
@@ -67,7 +67,7 @@ export function flagTexts(flags: Record<string, number>, lang: 'ar' | 'en', rows
 @Component({
   selector: 'ecms-learning-attempts-page',
   imports: [
-    FormsModule, RouterLink, TranslocoPipe, TuiBadge, TuiButton, TuiButtonLoading, TuiIcon, TuiLabel, TuiLoader, TuiSegmented, TuiTextarea, TuiTextfield, AppDatePipe,
+    FormsModule, RouterLink, TranslocoPipe, TuiBadge, TuiButton, TuiButtonLoading, TuiLabel, TuiLoader, TuiSegmented, TuiTextarea, TuiTextfield, AppDatePipe,
     PageHeader, StatusBadge, LrnBackLink, LrnAttemptItemView,
   ],
   providers: [LEARNING_SCOPE],
