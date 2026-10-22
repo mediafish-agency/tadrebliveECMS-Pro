@@ -370,7 +370,9 @@ export class LearnAttemptPage {
     const onVisibility = () => {
       const hidden = document.visibilityState === 'hidden';
       this.watch.visibility(hidden);
-      if (hidden) void this.save();
+      // hidden (another tab, or the page going away): the answers waiting, counters only with them — a write of counters
+      // alone here would be cut by an unload (WebKit logs that); the 10-s autosave carries them otherwise
+      if (hidden) void this.save({ countersAlone: false });
       else this.now.set(Date.now());
     };
     const onHide = () => this.saveOnLeave();
@@ -501,10 +503,11 @@ export class LearnAttemptPage {
    * The changed answers and the anti-cheat counters since the last save (one write; a newer change during it waits for
    * the next). Counters alone are sent too, quietly (the save state shows answers only); a failed write keeps both.
    */
-  private save(): Promise<void> {
+  private save(o: { countersAlone?: boolean } = {}): Promise<void> {
     if (this.saving) return this.saving;
     const v = this.view();
-    if (!v || v.status !== 'in_progress' || this.result() || (!this.dirty.size && !this.watch.counters.any)) return Promise.resolve();
+    const countersDue = o.countersAlone !== false && this.watch.counters.any;
+    if (!v || v.status !== 'in_progress' || this.result() || (!this.dirty.size && !countersDue)) return Promise.resolve();
     const items = [...this.dirty];
     this.dirty.clear();
     const counters = this.watch.counters;
@@ -535,8 +538,10 @@ export class LearnAttemptPage {
   private saveOnLeave(): void {
     const v = this.view();
     if (!v || v.status !== 'in_progress' || this.result()) return;
+    // a keepalive write only when answers wait (as before Q2): the counters ride along then, never alone — WebKit
+    // reports a keepalive PUT cut by the page's unload as a console error, and the counters are signals, not answers
+    if (!this.dirty.size) return;
     const events = this.watch.counters.take(Date.now());
-    if (!this.dirty.size && !events) return;
     const answers = [...this.dirty].map((item) => ({ item, response: responseToSend(this.responses().get(item)) }));
     this.dirty.clear();
     const body: AttemptAnswersRequest = { answers, ...(events ? { events } : {}) };
