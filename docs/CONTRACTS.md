@@ -7718,6 +7718,12 @@ Wire changes and new rules (everything else keeps its shape):
   تكتب فيه رقم المحمول أو أي كلمة مرور.» (`LRN_EMBED_TEXT.external`, test id `lrn-embed-source`). The public site's
   preview (`site-kit/learn/views.ts`): its note under the box names the host (and warns for another website), so it
   stays when the click replaces the facade by the frame (`.lrn-embed-source`, `.lrn-embed-external`).
+- **#11 learning SVGs sandboxed on Spaces too** — `deploy/caddy/files.caddy`: a `t<id>/lrn/<aa>/<sha>.svg` missing
+  from disk while `ECMS_MEDIA_CDN` is an https origin (the media on Spaces) is PROXIED from the CDN (`(lrn_svg_cdn)`,
+  the CDN read when Caddy reads the file, like `files_miss`) with `image/svg+xml`, the sandbox CSP (the CDN's dropped),
+  nosniff and immutable forced; no cookie / authorization to the CDN, none of its cookies kept, its certificate
+  verified; a CDN answer other than 2xx / 304 → the plain uncached 404. No CDN: the 404 as before; an http CDN (the
+  door's fake): the 302 as before. `deploy/Caddyfile` unchanged but a comment; `api.caddy` untouched.
 
 ### Production readiness checklist (the lead; with the owner where marked)
 Everything runs with `scripts/deploy.sh` / `deploy-caddy.sh` only, a backup before each step, nothing built on the VPS,

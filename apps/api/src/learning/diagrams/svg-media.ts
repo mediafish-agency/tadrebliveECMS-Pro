@@ -5,7 +5,9 @@
  * immutable, Content-MD5), counted in learningStorageBytes under the quota lock, the same SVG twice = one row. Only this
  * module writes SVG files, and only SVG text this server produced (diagram-svg.ts / molecule-svg.ts): never bytes from a
  * request. Caddy serves `t<id>/lrn/…svg` only, with `Content-Security-Policy: default-src 'none'; sandbox` and nosniff
- * (deploy/caddy/files.caddy); the renderers show it as `<img>` only.
+ * (deploy/caddy/files.caddy) — from the disk, or, once the media live on Spaces, PROXIED from the media CDN with those
+ * headers forced (security review #11: never a redirect to the CDN, which serves it without them); the renderers show
+ * it as `<img>` only.
  */
 import { createHash } from 'node:crypto';
 import { sql } from 'drizzle-orm';
