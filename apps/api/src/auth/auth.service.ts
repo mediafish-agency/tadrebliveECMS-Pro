@@ -37,6 +37,16 @@ export class AuthService {
    */
   async login(login: string, password: string, meta: SessionMeta, totp?: string | null): Promise<AuthResult> {
     const accounts = accountsFor(ctx());
+    const account = await this.authenticate(accounts, login, password, totp);
+    return this.startSession(accounts, account, meta);
+  }
+
+  /**
+   * The password check of every sign-in (the web's login, the «ECMS Pro» app's — Phase 8, auth/mobile): the dummy hash
+   * for an unknown login, the lockout, the failure count, an inactive account, the platform's second step; the
+   * account's failures reset on success. No session is started here.
+   */
+  async authenticate(accounts: AccountRepo, login: string, password: string, totp?: string | null): Promise<Account> {
     const account = await accounts.findForLogin(login);
     if (!account) {
       // same work as a real check so response time does not reveal which logins exist
@@ -53,7 +63,7 @@ export class AuthService {
     // the second step: failures are counted in the account's row, success only resets the counter below
     if (accounts.kind === 'platform' && account.totpEnabled) await platformSignInStep(account.id, totp);
     await accounts.recordSuccess(account.id);
-    return this.startSession(accounts, account, meta);
+    return account;
   }
 
   async refresh(token: string | null, meta: SessionMeta): Promise<AuthResult> {
@@ -64,7 +74,7 @@ export class AuthService {
     if (!r.ok) throw this.sessionEnded(r.reason === 'reused' ? 'refresh_reused' : 'refresh_invalid');
     const user = await accounts.loadAuthUser(r.subjectId);
     if (!user) {
-      await refresh.revokeAll(r.subjectId);
+      await refresh.revokeAll(r.subjectId, 'deactivated');
       throw this.sessionEnded('refresh_invalid');
     }
     if (isStaleFamily(r.familyId, user.tokenVersion)) {
@@ -94,7 +104,8 @@ export class AuthService {
       throw new HttpException({ statusCode: 422, code: 'validation', message: MSG.wrongCurrent, issues: [{ path: 'current', code: 'wrong_password' }] }, 422);
     }
     await accounts.setPassword(me.id, await hashPassword(next));
-    await new RefreshTokens(accounts.sessions()).revokeAll(me.id);
+    // every session ends — the app devices too (Phase 8: reason `password`); this device gets a new web session below
+    await new RefreshTokens(accounts.sessions()).revokeAll(me.id, 'password');
     const fresh = await accounts.findById(me.id);
     if (!fresh) throw this.sessionEnded('refresh_invalid');
     const result = await this.startSession(accounts, fresh, meta);
