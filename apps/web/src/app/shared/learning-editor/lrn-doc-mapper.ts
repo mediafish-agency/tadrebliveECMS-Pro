@@ -26,10 +26,11 @@ import {
 import { safeHref } from '../learning-content/lrn-render';
 
 /**
- * Phase 9b (depth): the opt-in nodes the editor maps and offers for a document kind — the API's content check accepts
- * the same (learning/authoring/content-check.ts lrnDocNodesFor): none in an essay, no callout in a choice.
+ * Phase 9b (quiz2 + depth): the opt-in nodes the editor maps and checks for a document kind — the API's content check
+ * accepts the same (learning/authoring/content-check.ts lrnDocNodesFor): none in an essay, no callout in a choice; a
+ * cloze's `blank` counts in a stem only (checkLrnDoc keeps it there by itself).
  */
-export const LRN_EDITOR_NODES: readonly LrnDocOptionalNode[] = ['callout', 'diagram', 'molecule'];
+export const LRN_EDITOR_NODES: readonly LrnDocOptionalNode[] = ['blank', 'callout', 'diagram', 'molecule'];
 export const lrnEditorNodesFor = (kind: LrnDocKind): LrnDocOptionalNode[] =>
   kind === 'essay' ? [] : LRN_EDITOR_NODES.filter((n) => kind !== 'choice' || n !== 'callout');
 

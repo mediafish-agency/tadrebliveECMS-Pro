@@ -62,8 +62,12 @@ describe('the mapper (lrn-doc-mapper.ts): callout, diagram, molecule', () => {
     expect(toLrnDoc(fromLrnDoc(DOC))).toEqual(DOC);
     expect(checkLrnDoc(DOC, 'lessonBody', { nodes: lrnEditorNodesFor('lessonBody') }).ok).toBe(true);
     expect(checkLrnDoc(DOC, 'lessonBody').ok).toBe(false);
-    expect(lrnEditorNodesFor('choice')).toEqual(['diagram', 'molecule']);
+    expect(lrnEditorNodesFor('choice')).toEqual(['blank', 'diagram', 'molecule']);
     expect(lrnEditorNodesFor('essay')).toEqual([]);
+    // p9b-int: the editor's list equals the API's (quiz2's blank + depth's nodes), a blank valid in a stem only
+    const cloze = { type: 'doc', schemaVersion: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'x ' }, { type: 'blank', attrs: { id: 'b1' } }] }] };
+    expect(checkLrnDoc(cloze, 'stem', { nodes: lrnEditorNodesFor('stem') }).ok).toBe(true);
+    expect(checkLrnDoc(cloze, 'choice', { nodes: lrnEditorNodesFor('choice') }).ok).toBe(false);
   });
 
   it('canonical JSON: the document a save answers (jsonb\'s key order) equals the one the editor sent; a real change does not', () => {
