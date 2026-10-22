@@ -63,8 +63,10 @@ export interface FakeWorkerOptions {
   token: string;
   workerId?: string;
   version?: string;
-  /** extra request headers (a spec's test host; `Host` for a console host behind a door) */
+  /** extra request headers (a spec's test host) */
   headers?: Record<string, string>;
+  /** how API calls go out (default: fetch to `api`); a spec may route them through node:http with a Host header */
+  transport?: (method: string, path: string, headers: Record<string, string>, body: string | undefined) => Promise<{ status: number; text: string }>;
 }
 
 export interface CallResult {
@@ -156,8 +158,11 @@ export class FakeWorker {
       authorization: `Bearer ${o.token ?? this.o.token}`, 'x-ecms-worker': o.workerHeader ?? `${this.workerId}/${this.version}`, ...(this.o.headers ?? {}),
     };
     if (body !== undefined) headers['content-type'] = 'application/json';
-    const res = await fetch(`${this.o.api}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
-    const text = await res.text();
+    const payload = body === undefined ? undefined : JSON.stringify(body);
+    const res = this.o.transport
+      ? await this.o.transport(method, path, headers, payload)
+      : await fetch(`${this.o.api}${path}`, { method, headers, body: payload }).then(async (r) => ({ status: r.status, text: await r.text() }));
+    const text = res.text;
     this.calls.push({ method, path, status: res.status });
     let json: unknown = null;
     try {
@@ -178,10 +183,11 @@ export class FakeWorker {
     });
   }
 
-  heartbeat(job: Pick<ClaimedJobLike, 'id' | 'leaseToken'>, b: { stage?: string; rendition?: Rendition; progress?: number; paused?: boolean; pauseReason?: string; needSrcUrl?: boolean } = {}): Promise<CallResult> {
+  heartbeat(job: Pick<ClaimedJobLike, 'id' | 'leaseToken'>, b: { stage?: string; rendition?: Rendition; progress?: number; paused?: boolean; pauseReason?: string; needSrcUrl?: boolean; activeSec?: number } = {}): Promise<CallResult> {
     return this.call('POST', `/api/worker/v1/jobs/${job.id}/heartbeat`, {
       leaseToken: job.leaseToken, stage: b.stage ?? 'encode', progress: b.progress ?? 0.1, paused: b.paused ?? false,
       ...(b.rendition ? { rendition: b.rendition } : {}), ...(b.pauseReason ? { pauseReason: b.pauseReason } : {}), ...(b.needSrcUrl ? { needSrcUrl: true } : {}),
+      ...(b.activeSec !== undefined ? { activeSec: b.activeSec } : {}),
     });
   }
 

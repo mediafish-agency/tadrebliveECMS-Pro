@@ -27,6 +27,8 @@ export const LrnSettingsWriteSchema = z.strictObject({
   nativeHls: z.boolean(),
   resultsToExams: z.boolean(),
   completionPct: z.number().int().min(50).max(100),
+  /** Phase 9b (V1's hunk): «جودة 1080p» — only while protected video is on for the center (else 409 learn_video_off) */
+  video1080p: z.boolean(),
 }).partial();
 export type LrnSettingsWriteInput = z.infer<typeof LrnSettingsWriteSchema>;
 

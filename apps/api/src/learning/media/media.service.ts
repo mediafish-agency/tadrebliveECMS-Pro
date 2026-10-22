@@ -73,6 +73,8 @@ import { LearningStorageQuota, lockQuota, storageUsed } from './storage-quota.js
 // progress, place and ETA
 import { videoJobInfo } from '../video/jobs.js';
 import { enqueueVideo, videoDeleted, videoWaitReason } from '../video/video-jobs.js';
+import { addUsage } from '../video/worker.service.js';
+import { platformDb } from '../../db/platform-db.js';
 
 type MediaRow = typeof lrnMedia.$inferSelect;
 type Variant = NonNullable<MediaRow['variants']>[number];
@@ -431,8 +433,10 @@ export class LearningMediaService implements OnModuleDestroy {
         readyAt: kind === 'pdf' ? (sql`now()` as unknown as Date) : null, updatedAt: sql`now()` as unknown as Date, updatedBy: s.userId,
       }).where(eq(lrnMedia.id, id));
     });
-    // Phase 9b (L-V1): a video source goes to the worker's queue (or waits `uploaded`: budget / queue cap; the sweep)
+    // Phase 9b (L-V1): a video source goes to the worker's queue (or waits `uploaded`: budget / queue cap; the sweep);
+    // the day's uploaded bytes (the console's «استهلاك التعلّم»)
     if (kind === 'video') await enqueueVideo(tdb(), currentTenant(), id).catch((e: unknown) => this.log.warn(`video not queued (media ${id}): ${e instanceof Error ? e.message : String(e)}`));
+    await addUsage(platformDb(), currentTenant().id, { uploadedBytes: declared }).catch(() => undefined);
     return this.get(id);
   }
 

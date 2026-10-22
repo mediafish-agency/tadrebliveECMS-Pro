@@ -26,6 +26,9 @@ export const ADMIN_ROUTES: Routes = [
   { path: 'staff', canActivate: [can('staff:manage')], loadComponent: () => import('./staff/staff.page').then((m) => m.StaffPage) },
   { path: 'audit', canActivate: [can('platform-audit:read')], loadComponent: () => import('./audit/audit.page').then((m) => m.AuditPage) },
   { path: 'health', canActivate: [can('ops-alert:read', 'tenant:provision')], loadComponent: () => import('./health/health.page').then((m) => m.HealthPage) },
+  // «معالجة الفيديو» / «استهلاك التعلّم» (Phase 9b, video-core L-C2): reading the centers (tenant:read); the job actions are tenant:provision
+  { path: 'learning/video', canActivate: [can('tenant:read')], loadComponent: () => import('./learning/video-jobs.page').then((m) => m.AdminVideoJobsPage) },
+  { path: 'learning/usage', canActivate: [can('tenant:read')], loadComponent: () => import('./learning/learning-usage.page').then((m) => m.AdminLearningUsagePage) },
   // «الأمان» (A4): the signed-in member's own two-step verification — every role
   { path: 'security', loadComponent: () => import('./security/security.page').then((m) => m.SecurityPage) },
   // «فواتير الاشتراكات» (Phase 2, W4): the billing screens in their own layout; an invoice opens at /m/saas-invoice/:id

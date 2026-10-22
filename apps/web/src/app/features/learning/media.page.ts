@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiIcon, TuiLoader } from '@taiga-ui/core';
 import { TuiSegmented } from '@taiga-ui/kit';
@@ -13,6 +13,8 @@ import { MEDIA_KIND_OPTIONS, MEDIA_STATUS_OPTIONS } from './learning-labels';
 import { LEARNING_SCOPE } from './learning.scope';
 import { LRN_FORM_STYLES } from './ui/lrn-styles';
 import { bytesText } from './overview.page';
+import { VideoApi } from './video-api';
+import { LrnVideoState } from './video-state';
 
 const KINDS: (LrnMediaKind | 'all')[] = ['all', 'pdf', 'image', 'video'];
 
@@ -23,7 +25,7 @@ const KINDS: (LrnMediaKind | 'all')[] = ['all', 'pdf', 'image', 'video'];
  */
 @Component({
   selector: 'ecms-learning-media-page',
-  imports: [TranslocoPipe, TuiButton, TuiIcon, TuiLoader, TuiSegmented, AppDatePipe, StatusBadge],
+  imports: [TranslocoPipe, TuiButton, TuiIcon, TuiLoader, TuiSegmented, AppDatePipe, StatusBadge, LrnVideoState],
   providers: [LEARNING_SCOPE],
   styles: [LRN_FORM_STYLES, `
     :host { display: flex; flex-direction: column; gap: var(--ecms-space-4); }
@@ -61,10 +63,16 @@ const KINDS: (LrnMediaKind | 'all')[] = ['all', 'pdf', 'image', 'video'];
               <span class="name">{{ m.title }}</span>
               <span class="meta">{{ kindLabel(m.kind) }} · {{ size(m.bytes) }} · {{ m.createdAt | appDate }} · {{ 'learning.media.usedBy' | transloco: { n: m.usedBy } }}
                 @if (m.ownerTeacher) { · {{ m.ownerTeacher.name }} }</span>
-              @if (m.failure) { <span class="fail">{{ i18n.l(failureLabel(m)) }}</span> }
+              @if (m.kind === 'video' && m.status !== 'ready') {
+                <!-- Phase 9b (video-core): the processing state (waiting and why, place, ETA, stage, the failure's reason) -->
+                <ecms-lrn-video-state [media]="m" />
+              } @else if (m.failure) { <span class="fail">{{ i18n.l(failureLabel(m)) }}</span> }
             </span>
             <ecms-status-badge [value]="m.status" [options]="statusOptions" />
             <span class="acts">
+              @if (m.kind === 'video' && m.status === 'failed') {
+                <button tuiIconButton type="button" size="s" appearance="flat" iconStart="@tui.refresh-cw" (click)="retry(m)" data-testid="lrn-media-retry">{{ 'learning.video.retry' | transloco }}</button>
+              }
               @if (m.kind === 'pdf' && m.status === 'ready') {
                 <button tuiIconButton type="button" size="s" appearance="flat" iconStart="@tui.external-link" (click)="open(m)">{{ 'learning.lesson.openFile' | transloco }}</button>
               }
@@ -94,11 +102,32 @@ export class LearningMediaPage {
   protected readonly items = signal<LrnMediaDto[] | null>(null);
   protected readonly next = signal<number | null>(null);
 
+  /** Phase 9b (video-core): videos being processed are read again every 15 s */
+  private readonly videoApi = inject(VideoApi);
+  private poll: ReturnType<typeof setTimeout> | null = null;
+
   constructor() {
     effect(() => {
       const k = this.kind();
       untracked(() => void this.fetch(k, null));
     });
+    effect(() => {
+      const busy = (this.items() ?? []).some((m) => m.kind === 'video' && ['uploaded', 'queued', 'processing'].includes(m.status));
+      untracked(() => {
+        if (this.poll) clearTimeout(this.poll);
+        this.poll = busy ? setTimeout(() => void this.fetch(this.kind(), null), 15_000) : null;
+      });
+    });
+    inject(DestroyRef).onDestroy(() => this.poll && clearTimeout(this.poll));
+  }
+
+  protected async retry(m: LrnMediaDto): Promise<void> {
+    try {
+      const next = await this.videoApi.retry(m.id);
+      this.items.update((list) => (list ?? []).map((x) => (x.id === m.id ? next : x)));
+    } catch (e) {
+      this.toast.error(e);
+    }
   }
 
   private async fetch(kind: LrnMediaKind | 'all', before: number | null): Promise<void> {

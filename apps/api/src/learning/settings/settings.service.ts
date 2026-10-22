@@ -52,6 +52,8 @@ export async function settingsDto(conn: TenantConn, tenant: Tenant, row?: LrnSet
   ]);
   return {
     ...settingsValues(r),
+    // Phase 9b (V1's hunk): «جودة 1080p» only where protected video is on — every other center's answer keeps P1's bytes
+    ...(availability.video ? { video1080p: r?.video1080p ?? false } : {}),
     availability: {
       platform: availability.available, video: availability.video, portalOpen: portal.open,
       processorAddendum: { current: LEARNING_PROCESSOR_NOTICE.version, accepted: r?.processorNoticeVersion ?? null, acceptedAt: iso(r?.processorNoticeAcceptedAt) },
@@ -72,7 +74,10 @@ async function lockedRow(tx: TenantConn): Promise<LrnSettingsRow> {
 export async function saveLrnSettings(tenant: Tenant, body: LrnSettingsWriteInput): Promise<LrnSettingsDto> {
   return runInTx(async (tx) => {
     const row = await lockedRow(tx);
-    const before = settingsValues(row);
+    // Phase 9b (V1's hunk): «جودة 1080p» is written only where protected video is on
+    const video = ctx().learning?.video ?? (await learningAvailability(tenant.id)).video;
+    if (body.video1080p !== undefined && !video) throw learnError('learn_video_off');
+    const before: LrnSettingsValues = { ...settingsValues(row), ...(video ? { video1080p: row.video1080p } : {}) };
     const next: LrnSettingsValues = { ...before, ...Object.fromEntries(Object.entries(body).filter(([, v]) => v !== undefined)) } as LrnSettingsValues;
     if (next.enabled && !row.enabled) {
       if (row.processorNoticeVersion !== LEARNING_PROCESSOR_NOTICE.version) {
@@ -90,7 +95,8 @@ export async function saveLrnSettings(tenant: Tenant, body: LrnSettingsWriteInpu
       update lrn_settings set enabled = ${next.enabled}, student_sign_in = ${next.studentSignIn}, guardians_can_study = ${next.guardiansCanStudy},
         allowed_statuses = ${pgArray(next.allowedStatuses)}::text[], device_limit = ${next.deviceLimit}, concurrent_streams = ${next.concurrentStreams},
         watermark = ${JSON.stringify(next.watermark)}::jsonb, keep_source_days = ${next.keepSourceDays}, native_hls = ${next.nativeHls},
-        results_to_exams = ${next.resultsToExams}, completion_pct = ${next.completionPct}, updated_at = now(), updated_by = ${actorId()}
+        results_to_exams = ${next.resultsToExams}, completion_pct = ${next.completionPct}, video_1080p = ${next.video1080p ?? row.video1080p},
+        updated_at = now(), updated_by = ${actorId()}
       where id = 1`);
     await lrnAudit(tx, 'lrn-settings', 1, 'update', changes);
     if ('enabled' in changes) markSiteDirtyAfterCommit(tenant.id, 'learning');

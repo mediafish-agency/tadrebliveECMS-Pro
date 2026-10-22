@@ -16,6 +16,7 @@ import { AppDatePipe } from '../../core/i18n/pipes';
 import { LearningApi } from './learning-api';
 import { LEARNING_SCOPE } from './learning.scope';
 import { LRN_FORM_STYLES } from './ui/lrn-styles';
+import { LrnVideoSettings } from './video-settings';
 
 type Editable = Pick<LrnSettingsValues, 'enabled' | 'studentSignIn' | 'guardiansCanStudy' | 'allowedStatuses' | 'resultsToExams' | 'completionPct'>;
 const KEYS: (keyof Editable)[] = ['enabled', 'studentSignIn', 'guardiansCanStudy', 'allowedStatuses', 'resultsToExams', 'completionPct'];
@@ -35,12 +36,13 @@ export function settingsWrite(saved: Editable, now: Editable): LrnSettingsWrite 
  * OWNER: L-W2. /learning/settings «إعدادات التعلّم» (learning:manage; docs/PHASE9-LMS-PLAN.md §9.1, D3): what learners need
  * before they see «التعلّم» — the portal open, and the OWNER's acceptance of «إشعار معالجة بيانات التعلّم» (its paragraphs
  * shown here) — then the switch; how students sign in (code and PIN, their own mobile, both or none), whether guardians
- * may study, which student statuses keep access, results to «الاختبارات», the completion share. The protected-video
- * settings (devices, streams, the watermark, sources) arrive with P2.
+ * may study, which student statuses keep access, results to «الاختبارات», the completion share. Phase 9b (video-core):
+ * the protected-video settings (devices, streams, the watermark, sources, native HLS, «جودة 1080p») in video-settings.ts,
+ * while the platform lists the center for video.
  */
 @Component({
   selector: 'ecms-learning-settings-page',
-  imports: [FormsModule, RouterLink, TranslocoPipe, TuiButton, TuiButtonLoading, TuiCheckbox, TuiIcon, TuiInputNumber, TuiLabel, TuiLoader, TuiRadio, TuiSwitch, TuiTextfield, AppDatePipe],
+  imports: [FormsModule, RouterLink, TranslocoPipe, TuiButton, TuiButtonLoading, TuiCheckbox, TuiIcon, TuiInputNumber, TuiLabel, TuiLoader, TuiRadio, TuiSwitch, TuiTextfield, AppDatePipe, LrnVideoSettings],
   providers: [LEARNING_SCOPE],
   styles: [LRN_FORM_STYLES, `
     :host { display: flex; flex-direction: column; gap: var(--ecms-space-4); }
@@ -148,6 +150,8 @@ export function settingsWrite(saved: Editable, now: Editable): LrnSettingsWrite 
           <button tuiButton type="submit" appearance="accent" [loading]="busy()" [disabled]="!dirty() || !form().allowedStatuses.length" [attr.data-testid]="TID.settings.save">{{ 'common.save' | transloco }}</button>
         </div>
       </form>
+      <!-- Phase 9b (video-core): protected video's settings, while the platform lists the center for video -->
+      @if (dto()!.availability.video) { <ecms-lrn-video-settings [dto]="dto()!" (saved)="apply($event)" /> }
     }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -181,7 +185,7 @@ export class LearningSettingsPage {
     this.api.settings().then((s) => this.apply(s), (e) => this.toast.error(e));
   }
 
-  private apply(s: LrnSettingsDto): void {
+  protected apply(s: LrnSettingsDto): void {
     this.dto.set(s);
     this.saved.set(pick(s));
     this.form.set(pick(s));
