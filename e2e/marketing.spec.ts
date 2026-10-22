@@ -146,6 +146,9 @@ test('real 404s, a trailing slash → 301, www → 308; robots.txt keeps the con
   expect(robots).toContain(`Sitemap: ${PROD_ORIGIN}/sitemap.xml`);
 });
 
+/** R5 (2026-10-22): the seed publishes the consent texts version 2 (the vendors named); a stored choice names its version. */
+const CONSENT_VERSION = 2;
+
 test.describe('consent and the first-party analytics relay', () => {
   test.beforeAll(async ({ request }) => {
     const owner = await ownerApi();
@@ -162,6 +165,7 @@ test.describe('consent and the first-party analytics relay', () => {
     watches.push(w);
     await page.goto(`${DOOR.url}/`);
     expect((await siteConfig(page)).collect).toBe(true);
+    expect((await siteConfig(page)).consent.version).toBe(CONSENT_VERSION);
     const banner = page.locator('[data-consent-banner]');
     await expect(banner).toBeVisible();
     // three choices of equal weight
@@ -172,7 +176,7 @@ test.describe('consent and the first-party analytics relay', () => {
 
     await banner.locator('[data-consent="reject"]').click();
     await expect(banner).toBeHidden();
-    expect(await cookie(page, CONSENT_COOKIE)).toMatch(/^v1\.00\.\d+$/);
+    expect(await cookie(page, CONSENT_COOKIE)).toMatch(new RegExp(`^v${CONSENT_VERSION}\\.00\\.\\d+$`));
     expect(await cookie(page, ANALYTICS_CID_COOKIE)).toBeUndefined();
 
     await page.goto(`${DOOR.url}/pricing`);
@@ -181,6 +185,22 @@ test.describe('consent and the first-party analytics relay', () => {
     expect(requestsTo(w, API.publicSite.collect), 'collect calls after «رفض الكل»').toEqual([]);
     expect(await cookie(page, ANALYTICS_CID_COOKIE)).toBeUndefined();
     expect(w.errors).toEqual([]);
+    expect(w.thirdParty).toEqual([]);
+    await ctx.close();
+  });
+
+  test('R5: a choice stored under the version-1 texts asks again — the banner shows, nothing is collected until the visitor answers', async ({ browser }) => {
+    const { page, ctx, w } = await freshPage(browser);
+    watches.push(w);
+    const host = new URL(DOOR.url).hostname;
+    await ctx.addCookies([{ name: CONSENT_COOKIE, value: `v1.11.${Math.floor(Date.now() / 1000)}`, domain: host, path: '/' }]);
+    await page.goto(`${DOOR.url}/pricing`);
+    await expect(page.locator('[data-consent-banner]')).toBeVisible();
+    await expect(page.locator('[data-consent-banner]')).toContainText('Google Analytics');
+    await expect(page.locator('[data-consent-banner]')).toContainText('TikTok');
+    await page.waitForTimeout(1_000);
+    expect(requestsTo(w, API.publicSite.collect), 'collect under a version-1 choice').toEqual([]);
+    expect(await cookie(page, ANALYTICS_CID_COOKIE)).toBeUndefined();
     expect(w.thirdParty).toEqual([]);
     await ctx.close();
   });
@@ -204,7 +224,7 @@ test.describe('consent and the first-party analytics relay', () => {
     await expect.poll(() => sent().length).toBe(1);
     expect(sent()[0]).toMatchObject({ event: 'page_view', page: '/en/pricing', consent: { analytics: true, marketing: true } });
     await expect.poll(() => all().filter((b) => b.event === 'view_content').length).toBe(1);
-    expect(await cookie(page, CONSENT_COOKIE)).toMatch(/^v1\.11\.\d+$/);
+    expect(await cookie(page, CONSENT_COOKIE)).toMatch(new RegExp(`^v${CONSENT_VERSION}\\.11\\.\\d+$`));
     const cid = await cookie(page, ANALYTICS_CID_COOKIE);
     expect(cid).toMatch(/^[0-9a-f]{16,64}$/);
     expect(sent()[0]!.cid).toBe(cid);
@@ -225,7 +245,7 @@ test.describe('consent and the first-party analytics relay', () => {
     await dialog.locator('input[name="marketing"]').uncheck();
     await dialog.locator('[data-consent="save"]').click();
     await expect(dialog).toBeHidden();
-    expect(await cookie(page, CONSENT_COOKIE)).toMatch(/^v1\.00\.\d+$/);
+    expect(await cookie(page, CONSENT_COOKIE)).toMatch(new RegExp(`^v${CONSENT_VERSION}\\.00\\.\\d+$`));
     expect(await cookie(page, ANALYTICS_CID_COOKIE)).toBeUndefined();
     expect(await cookie(page, '_fbp')).toBeUndefined();
     const calls = requestsTo(w, API.publicSite.collect).length;

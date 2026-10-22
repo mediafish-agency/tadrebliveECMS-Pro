@@ -133,6 +133,25 @@ describe.skipIf(!h.up)('tracking relay (integration)', () => {
       for (const raw of ['01055500001', '201055500001', '+201055500001', 'Sara.P7B', 'sara.p7b@example.com', 'سارة', 'مركز الأمل']) expect(out, raw).not.toContain(raw);
     });
 
+    it('R5: a choice stored under the version-1 texts keeps Phase 6\'s flows — GA4 and Meta without hashed ids, no TikTok; version 2 adds them', async () => {
+      const v1 = await h.call<LeadResponse>('POST', API.publicSite.leads, { body: lead('01055500009'), headers: { cookie: cookies('v1.11.1792000000'), 'user-agent': UA } });
+      expect(v1.status).toBe(200);
+      await relay().idle();
+      expect(await ga4Names()).toEqual(['generate_lead']);
+      expect(capiEvents().map((e) => [e.name, e.id])).toEqual([['Lead', v1.body.eventId]]);
+      expect(capiEvents()[0]!.user).toEqual({ fbp: FBP, client_user_agent: UA, client_ip_address: expect.any(String) });
+      expect(await tiktok()).toHaveLength(0);
+      const out = await outbound();
+      for (const h256 of [sha256Hex('sara.p7b@example.com'), sha256Hex('201055500009'), sha256Hex('+201055500009'), sha256Hex(CID)]) expect(out).not.toContain(h256);
+
+      ads.fake.reset();
+      meta.fake.reset();
+      const v2 = await h.call<LeadResponse>('POST', API.publicSite.leads, { body: lead('01055500010'), headers: { cookie: cookies(ALL), 'user-agent': UA } });
+      await relay().idle();
+      expect(capiEvents()[0]!.user).toMatchObject({ em: [sha256Hex('sara.p7b@example.com')], ph: [sha256Hex('201055500010')], external_id: [sha256Hex(CID)] });
+      expect((await ttEvents()).map((e) => [e.name, e.id])).toEqual([['Lead', v2.body.eventId]]);
+    });
+
     it('analytics only → GA4 only, the first touch kept; marketing only → Meta / TikTok only, no first touch; no consent → nothing', async () => {
       const a = await h.call<LeadResponse>('POST', API.publicSite.leads, { body: lead('01055500002'), headers: { cookie: cookies(ANALYTICS) } });
       await relay().idle();

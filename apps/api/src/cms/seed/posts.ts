@@ -10,7 +10,7 @@ import { BLOG_POSTS } from './content/blog.js';
 import { HELP_ARTICLES } from './content/help.js';
 import { l, noText } from './kit.js';
 import type { SeedMedia } from './media/types.js';
-import type { SeedArticle, SeedCategory } from './types.js';
+import type { SeedArticle, SeedCategory, SeedGate } from './types.js';
 
 export const SEED_CATEGORIES: SeedCategory[] = [
   { kind: 'help', slug: 'getting-started', sort: 1, icon: 'rocket', name: l('البدء', 'Getting started'),
@@ -62,6 +62,8 @@ export interface SeedPost {
    * it from the media library (the fresh seed and cms-sync), null when the manifest has no such item.
    */
   ogKey?: string | null;
+  /** R5 (gates.ts): held back until this gate opens — the fresh seed leaves it out, cms-sync plans it `held` */
+  requires?: SeedGate;
 }
 
 /** A seed post's SEO with its share image resolved from the media library (`ogKey`, optional). */
@@ -109,6 +111,6 @@ export const SEED_POSTS: SeedPost[] = [
   })),
   ...HELP_ARTICLES.map((a, i): SeedPost => ({
     kind: 'help', slug: a.slug, category: a.category, title: a.title, excerpt: a.excerpt, body: a.body, author: null, tags: [],
-    seo: postSeo(a), featured: i === 0, ogKey: `og.help.${a.category}`,
+    seo: postSeo(a), featured: i === 0, ogKey: `og.help.${a.category}`, ...(a.requires ? { requires: a.requires } : {}),
   })),
 ];

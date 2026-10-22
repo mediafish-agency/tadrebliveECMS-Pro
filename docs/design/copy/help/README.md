@@ -42,6 +42,11 @@ own labels (`public/i18n/**`), quoted with «» in Arabic and “” in English.
 | 21 | `21-learning.md` | portal | التعلّم: المقررات والاختبارات الإلكترونية | Learning: online courses and quizzes |
 | 22 | `22-kiosk-tablet.md` | attendance | جهاز لوحي للحضور الذاتي بتطبيق المحمول | A self check-in tablet with the mobile app |
 
+**Held until the app ships (R5, 2026-10-22):** article 22 describes the mobile app, which the owner paused. Its front
+matter says `requires: apps` (`cms/seed/content/help.ts`, `cms/seed/gates.ts`): the fresh seed leaves it out and
+`cms-sync` plans it `held (app not offered)` until the platform setting `apps.mobile` lists a center or the run says
+`--include-app-content` (docs/OPS.md §14).
+
 **Pictures (Phase 7):** every article shows the numbered screenshots of its steps (`help.<slug>.step<n>`, docs/SHOWCASE.md
 §3): the Arabic text the Arabic shots, the English text the English ones, each step's number the number on the shot's
 red ring. A figure is `![alt](media:<key> "browser: caption")` alone in its paragraph (`"phone: …"` for a phone shot, no

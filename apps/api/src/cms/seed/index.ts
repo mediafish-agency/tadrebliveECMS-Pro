@@ -16,7 +16,10 @@ export { SEED_MEDIA } from './media/manifest.js';
 export { DEFAULT_SEED_MEDIA_DIR, loadSeedMedia, type SeedMediaLoad } from './media/load.js';
 export { NO_SEED_MEDIA, manifestByKey, resolveSeedMarkdown, resolveSeedMarkdownIn, seedMediaKeysIn, seedMediaOf, seedMediaSrc, withMedia } from './media/resolve.js';
 export { SEED_MEDIA_KEY_RE, seedManifestProblems, type SeedMedia, type SeedMediaFile, type SeedMediaItem, type SeedPageDoc } from './media/types.js';
-export type { SeedArticle, SeedBlogPost, SeedCategory, SeedLegalText, SeedPage } from './types.js';
+export type { SeedArticle, SeedBlogPost, SeedCategory, SeedGate, SeedLegalText, SeedPage } from './types.js';
+export {
+  ALL_GATES, GATE_HELD, NO_GATES, SEED_GATES, heldPartOf, isOffered, legalTextFor, offeredPosts, pageFor, seedGatesOf, withoutSections, type SeedGates,
+} from './gates.js';
 export { BLOG_POSTS } from './content/blog.js';
 export { HELP_ARTICLES } from './content/help.js';
 export { LEGAL_TEXTS } from './content/legal.js';

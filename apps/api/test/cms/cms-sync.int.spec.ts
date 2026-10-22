@@ -62,7 +62,8 @@ function seedOf(...muts: Mut[]): CmsSyncSeed {
   const base: CmsSyncSeed = { ...defaultSyncSeed(), media: [] };
   const list = <T>(v: readonly T[]) => structuredClone([...v]);
   const p = list(base.pages.map(({ media: _builder, ...rest }): SeedPage => rest));
-  const s = list(base.posts);
+  // R5: without the posts behind a gate (the fresh seed above holds them too; cms-sync-gates.int.spec.ts covers them)
+  const s = list(base.posts.filter((x) => !x.requires));
   const c = list(base.categories);
   for (const m of muts) {
     m.pages?.(p);
@@ -178,7 +179,7 @@ describe.skipIf(!cms.up)('cms-sync (integration, throw-away platform DB)', () =>
     const r = await sync();
     expect(r.code).toBe(0);
     expect(r.applied).toBe(false);
-    const all = defaultSyncSeed();
+    const all = seedOf();
     expect(r.items).toHaveLength(all.categories.length + all.pages.length + all.posts.length + 8);
     expect(Object.keys(actions(r))).toEqual(['unchanged']);
     expect(await snapshot()).toEqual(before);

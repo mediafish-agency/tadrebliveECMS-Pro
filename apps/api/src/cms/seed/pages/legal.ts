@@ -7,12 +7,17 @@
  * with the signup consents), the effective date is the published version's `published_at`; ecms-site prints both above
  * the text.
  */
-import type { L } from '@ecms/shared';
+import type { L, SitePageDoc } from '@ecms/shared';
 import { LEGAL_TEXTS } from '../content/legal.js';
+import { ALL_GATES, NO_GATES, legalTextFor } from '../gates.js';
 import { l, md, noText, pageHero, section, seo } from '../kit.js';
 import type { SeedLegalText, SeedPage } from '../types.js';
 
-/** The version every seeded legal page starts at (docs/design/copy/legal/*.md «الإصدار: 1.0»). */
+/**
+ * The version a seeded legal page starts at (docs/design/copy/legal/*.md «الإصدار: 1.0»); a text with its own `version`
+ * (R5: the privacy and cookie policies, 2.0) has that one. A new version reaches production through cms-sync (the page's
+ * `legal_version`; the effective date is the version's `published_at`), and new signups record it.
+ */
 export const SEED_LEGAL_VERSION = '1.0';
 
 /** A warning callout (site/richtext.ts CALLOUT_RE) above the text until the lawyer's review. */
@@ -58,21 +63,28 @@ function legalPage(c: LegalCopy): SeedPage {
   const text = LEGAL_TEXTS.find((t) => t.key === c.key);
   if (!text) throw new Error(`cms seed: no legal text '${c.key}'`);
   const title = l(...c.title);
+  const docOf = (body: L): SitePageDoc => ({
+    sections: [
+      section(`legal${c.key}hero`, 'hero', 'centered', pageHero(title, noText()), { band: 'paper' }),
+      section(`legal${c.key}body`, 'rich-text', 'narrow', { body: legalBody(body) }, { band: 'white' }),
+    ],
+    // a draft stays out of search results until the lawyer's review (see above)
+    seo: seo(...c.seo, true),
+  });
+  // R5 (gates.ts): the text without its gated sections is the page; with them, the page once the gate opens
+  const gates = [...new Set((text.gated ?? []).map((g) => g.requires))];
+  if (gates.length > 1) throw new Error(`cms seed: legal text '${c.key}' has sections behind more than one gate`);
   return {
     slug: `legal/${c.key}`,
     kind: 'legal',
     title,
     nav: { header: false, footer: true, order: c.order },
     langs: ['ar', 'en'],
-    legalVersion: SEED_LEGAL_VERSION,
-    doc: {
-      sections: [
-        section(`legal${c.key}hero`, 'hero', 'centered', pageHero(title, noText()), { band: 'paper' }),
-        section(`legal${c.key}body`, 'rich-text', 'narrow', { body: legalBody(text.body) }, { band: 'white' }),
-      ],
-      // a draft stays out of search results until the lawyer's review (see above)
-      seo: seo(...c.seo, true),
-    },
+    legalVersion: text.version ?? SEED_LEGAL_VERSION,
+    doc: docOf(legalTextFor(text, NO_GATES)),
+    ...(gates[0] ? {
+      gated: { requires: gates[0], doc: docOf(legalTextFor(text, ALL_GATES)), what: `the section${text.gated!.length > 1 ? 's' : ''} ${text.gated!.map((g) => `«${g.heading.en.replace(/^### /, '')}»`).join(', ')}` },
+    } : {}),
   };
 }
 

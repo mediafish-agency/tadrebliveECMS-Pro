@@ -1,6 +1,7 @@
 ---
 slug: kiosk-tablet
 category: attendance
+requires: apps
 title_ar: جهاز لوحي للحضور الذاتي بتطبيق المحمول
 title_en: A self check-in tablet with the mobile app
 excerpt_ar: اربط جهازًا لوحيًا بحساب جهاز الحضور الذاتي من تطبيق ECMS Pro، وثبّته على التطبيق بتثبيت الشاشة في أندرويد أو الوصول الموجَّه في iPad.

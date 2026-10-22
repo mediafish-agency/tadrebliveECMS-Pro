@@ -2697,6 +2697,8 @@ export const HELP_ARTICLES: readonly SeedArticle[] = [
     file: '22-kiosk-tablet.md',
     slug: 'kiosk-tablet',
     category: 'attendance',
+    // the mobile app is not offered (paused by the owner, 2026-10-22): held until it ships (cms/seed/gates.ts)
+    requires: 'apps',
     title: l('جهاز لوحي للحضور الذاتي بتطبيق المحمول', 'A self check-in tablet with the mobile app'),
     excerpt: l('اربط جهازًا لوحيًا بحساب جهاز الحضور الذاتي من تطبيق ECMS Pro، وثبّته على التطبيق بتثبيت الشاشة في أندرويد أو الوصول الموجَّه في iPad.', 'Pair a tablet with your self check-in account in the ECMS Pro app, and lock it to the app with Android screen pinning or iPad Guided Access.'),
     body: {

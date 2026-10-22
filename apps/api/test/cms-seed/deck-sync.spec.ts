@@ -2,7 +2,9 @@
  * The copy deck (docs/design/copy/**) mirrors the CMS seed (apps/api/src/cms/seed/**), which is the source of truth
  * since C1b: a text changed on one side only fails here, with the file and the text to fix.
  *  - The help articles, the blog posts and the legal texts are compared whole: front matter, then the Arabic and the
- *    English Markdown, line for line.
+ *    English Markdown, line for line. R5: a legal page publishes its text without the sections of a closed gate
+ *    (cms/seed/gates.ts), and the privacy and cookie policies as published are exactly the texts the lawyer approved
+ *    (docs/design/copy/drafts/*-v2.md).
  *  - Every other seeded text (page sections, titles, SEO, globals, categories, the plan's texts) must appear in the deck
  *    as it is (Markdown emphasis, links and «[للمراجعة …]» notes aside), or fill one of the deck's `{{placeholder}}`
  *    templates with texts of the deck («جرّب {{feature}} في مركزك»).
@@ -15,7 +17,7 @@ import { describe, expect, it } from 'vitest';
 import type { L } from '@ecms/shared';
 import {
   BLOG_POSTS, HELP_ARTICLES, LEGAL_TEXTS, SEED_CATEGORIES, SEED_GLOBAL_KEYS, SEED_PAGES, SEED_PLAN_FEATURES, SEED_PLAN_TAGLINE, SEED_POSTS,
-  legalBody, seedGlobals, seedPageDoc,
+  ALL_GATES, NO_GATES, legalBody, legalTextFor, seedGlobals, seedPageDoc,
 } from '../../src/cms/seed/index.js';
 import { manifestLibrary } from './manifest-media.js';
 
@@ -74,9 +76,9 @@ describe('copy deck ↔ CMS seed: help, blog, legal', () => {
     expect(HELP_ARTICLES.map((a) => a.file)).toEqual(deck);
     for (const a of HELP_ARTICLES) {
       const { fm, rest } = frontMatter(read(`help/${a.file}`));
-      expect({ slug: a.slug, category: a.category, title: a.title, seoTitle: a.seoTitle, excerpt: a.excerpt }, a.file).toEqual({
+      expect({ slug: a.slug, category: a.category, title: a.title, seoTitle: a.seoTitle, excerpt: a.excerpt, requires: a.requires }, a.file).toEqual({
         slug: fm['slug'], category: fm['category'], title: { ar: fm['title_ar'], en: fm['title_en'] }, seoTitle: seoTitleOf(fm),
-        excerpt: { ar: fm['excerpt_ar'], en: fm['excerpt_en'] },
+        excerpt: { ar: fm['excerpt_ar'], en: fm['excerpt_en'] }, requires: fm['requires'],
       });
       expect(a.body, a.file).toEqual(sections(rest));
     }
@@ -95,12 +97,25 @@ describe('copy deck ↔ CMS seed: help, blog, legal', () => {
     }
   });
 
-  it('legal texts, and each legal page shows its text under the draft notice', () => {
+  it('legal texts, and each legal page shows its text under the draft notice (R5: without a closed gate\'s sections)', () => {
     expect(LEGAL_TEXTS.map((t) => t.file).sort()).toEqual(readdirSync(join(COPY, 'legal')).filter((n) => n.endsWith('.md')).sort());
     for (const t of LEGAL_TEXTS) {
       expect(t.body, t.file).toEqual(sections(read(`legal/${t.file}`)));
       const page = SEED_PAGES.find((p) => p.slug === `legal/${t.key}`)!;
-      expect((page.doc.sections[1]!.data as { body: L }).body, t.file).toEqual(legalBody(t.body));
+      expect((page.doc.sections[1]!.data as { body: L }).body, t.file).toEqual(legalBody(legalTextFor(t, NO_GATES)));
+      // the page with every gate open: the deck's whole text
+      if (t.gated?.length) expect((page.gated!.doc.sections[1]!.data as { body: L }).body, t.file).toEqual(legalBody(t.body));
+      else expect(page.gated, t.file).toBeUndefined();
+      expect(legalTextFor(t, ALL_GATES), t.file).toEqual(t.body);
+    }
+  });
+
+  it('R5: the privacy and cookie policies as published are the texts the lawyer approved (drafts/*-v2.md), version 2.0', () => {
+    for (const key of ['privacy', 'cookies'] as const) {
+      const t = LEGAL_TEXTS.find((x) => x.key === key)!;
+      expect(legalTextFor(t, NO_GATES), key).toEqual(sections(read(`drafts/${key}-v2.md`)));
+      expect(t.version, key).toBe('2.0');
+      expect(SEED_PAGES.find((p) => p.slug === `legal/${key}`)!.legalVersion, key).toBe('2.0');
     }
   });
 });

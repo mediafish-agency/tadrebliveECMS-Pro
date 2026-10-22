@@ -9,11 +9,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   CMS_GLOBAL_KEYS, CMS_SLUG_RE, PLATFORM_SITE_PATHS, SEO_LIMITS, SITE_BLOCKS, SPA_ROOT_PATHS, checkPlanFeatures, isAllowedImageSrc, isSafeHref,
-  matchesAnyPath, missingRequired, parsePageDoc, seoTitle, siteLinkSchema, siteSeoSchema, type CmsNavLink, type L, type SiteSection,
+  TAGS_MIN_CONSENT_VERSION, matchesAnyPath, missingRequired, parsePageDoc, seoTitle, siteLinkSchema, siteSeoSchema, type CmsNavLink, type L, type SiteSection,
 } from '@ecms/shared';
 import {
   BLOG_POSTS, HELP_ARTICLES, LEGAL_DRAFT_NOTE, SEED_CATEGORIES, SEED_GLOBAL_KEYS, SEED_LEGAL_VERSION, SEED_PAGES, SEED_PLAN_FEATURES, SEED_PLAN_TAGLINE,
-  SEED_POSTS, checkedSeedPages, seedGlobals, seedMarkdown, seedPageDoc,
+  ALL_GATES, NO_GATES, SEED_POSTS, checkedSeedPages, offeredPosts, pageFor, seedGlobals, seedMarkdown, seedPageDoc,
 } from '../../src/cms/seed/index.js';
 import { manifestLibrary } from './manifest-media.js';
 
@@ -76,7 +76,8 @@ describe('CMS seed: pages', () => {
     expect(kind).toMatchObject({ home: 'home', features: 'features', 'features/portal': 'feature', pricing: 'pricing', demo: 'demo', contact: 'contact', about: 'about', 404: 'system_404', 500: 'system_500' });
     for (const p of SEED_PAGES) {
       expect(p.langs, p.slug).toEqual(['ar', 'en']);
-      expect(p.legalVersion, p.slug).toBe(p.kind === 'legal' ? SEED_LEGAL_VERSION : null);
+      // R5: the privacy and cookie policies are version 2.0 (the lawyer's approval of 2026-10-22)
+      expect(p.legalVersion, p.slug).toBe(p.kind !== 'legal' ? null : p.slug === 'legal/privacy' || p.slug === 'legal/cookies' ? '2.0' : SEED_LEGAL_VERSION);
       expect(p.title.ar && p.title.en, p.slug).toBeTruthy();
     }
   });
@@ -218,7 +219,7 @@ describe('CMS seed: pages', () => {
       const body = (p.doc.sections[1] as SiteSection<'rich-text'>).data.body;
       expect(body.ar.startsWith(LEGAL_DRAFT_NOTE.ar), p.slug).toBe(true);
       expect(body.en.startsWith(LEGAL_DRAFT_NOTE.en), p.slug).toBe(true);
-      expect(p.legalVersion).toBe('1.0');
+      expect(p.legalVersion).toBe(p.slug === 'legal/privacy' || p.slug === 'legal/cookies' ? '2.0' : '1.0');
     }
   });
 });
@@ -326,7 +327,9 @@ describe('CMS seed: globals', () => {
   it('every text is bilingual and within the catalog limits', () => {
     for (const k of SEED_GLOBAL_KEYS) for (const [path, t] of texts(g[k])) expect(!!t.ar.trim(), `${k}.${path}`).toBe(!!t.en.trim());
     expect(SITE_BLOCKS.announcement.schema.safeParse({ text: g.announcement.text, link: g.announcement.link }).success).toBe(true);
-    expect(g.consent_texts.version).toBe(1);
+    // R5: version 2, the texts that name the vendors (the tags need TAGS_MIN_CONSENT_VERSION)
+    expect(g.consent_texts.version).toBe(2);
+    expect(g.consent_texts.version).toBe(TAGS_MIN_CONSENT_VERSION);
     expect(g.signup_texts.termsLabel.ar).toContain('{{terms}}');
     expect(g.signup_texts.privacyLabel.en).toContain('{{privacy}}');
     expect(g.signup_texts.assistedSuccessText.ar).toContain('{{phone}}');
@@ -412,5 +415,42 @@ describe('CMS seed: posts, categories, plan', () => {
   it('the plan texts pass the plan-features check', () => {
     expect(checkPlanFeatures(SEED_PLAN_FEATURES)).toMatchObject({ ok: true });
     expect(SEED_PLAN_TAGLINE.ar && SEED_PLAN_TAGLINE.en).toBeTruthy();
+  });
+});
+
+/* ------------------------------------------------------------------ R5: content held until the app ships */
+
+describe('CMS seed: the app content is gated (R5, cms/seed/gates.ts)', () => {
+  /** what talks about the mobile app (its stores, its name as an app, «download the app») */
+  const APP_RE = /Google Play|App Store|تطبيق المحمول|تطبيق ECMS Pro|mobile app|ECMS Pro app|نزّل التطبيق|تطبيقات ECMS Pro|ECMS Pro apps/i;
+
+  it('only help/kiosk-tablet needs the app, and only the privacy policy has a gated part', () => {
+    expect(SEED_POSTS.filter((p) => p.requires).map((p) => `${p.kind}/${p.slug}:${p.requires}`)).toEqual(['help/kiosk-tablet:apps']);
+    expect(SEED_PAGES.filter((p) => p.gated).map((p) => `${p.slug}:${p.gated!.requires}`)).toEqual(['legal/privacy:apps']);
+    expect(offeredPosts(SEED_POSTS, NO_GATES)).toHaveLength(SEED_POSTS.length - 1);
+    expect(offeredPosts(SEED_POSTS, ALL_GATES)).toHaveLength(SEED_POSTS.length);
+  });
+
+  it('with every gate closed, nothing the site publishes talks about the mobile app', () => {
+    const published = JSON.stringify([
+      SEED_PAGES.map((p) => pageFor(p, NO_GATES).doc), offeredPosts(SEED_POSTS, NO_GATES).map((p) => [p.title, p.excerpt, p.body, p.seo]), seedGlobals(),
+    ]);
+    expect(published.match(APP_RE)).toBeNull();
+    // and the gated content does (the spec is not a rubber stamp)
+    expect(JSON.stringify(SEED_POSTS.find((p) => p.slug === 'kiosk-tablet')!.body)).toMatch(APP_RE);
+    expect(JSON.stringify(pageFor(SEED_PAGES.find((p) => p.slug === 'legal/privacy')!, ALL_GATES).doc)).toMatch(APP_RE);
+  });
+
+  it('the privacy policy without its apps section numbers its sections 1–11 in both languages; with it, 1–12', () => {
+    const headings = (p: (typeof SEED_PAGES)[number], lang: 'ar' | 'en') =>
+      (p.doc.sections[1] as SiteSection<'rich-text'>).data.body[lang].split('\n').filter((x) => x.startsWith('### ')).map((x) => x.replace(/^### (\S+)\. .*$/, '$1'));
+    const privacy = SEED_PAGES.find((p) => p.slug === 'legal/privacy')!;
+    expect(headings(privacy, 'en')).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11']);
+    expect(headings(privacy, 'ar')).toEqual(['١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩', '١٠', '١١']);
+    const open = pageFor(privacy, ALL_GATES);
+    expect(headings(open, 'en')).toHaveLength(12);
+    expect(headings(open, 'ar').at(-1)).toBe('١٢');
+    expect(open.gated).toBeUndefined();
+    expect(open.legalVersion).toBe(privacy.legalVersion);
   });
 });

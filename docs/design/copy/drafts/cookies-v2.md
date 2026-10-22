@@ -1,9 +1,10 @@
 # سياسة ملفات تعريف الارتباط، الإصدار 2 — Cookie policy, version 2
 
-> **مسودة للمراجعة القانونية — لا تُنشر قبل موافقة المحامي.**
+> **نُشر في 2026-10-22 بعد موافقة المحامي.**
 >
-> **Draft for legal review — not published.** Phase 7, P7-E. It replaces `docs/design/copy/legal/cookies.md` (version 1,
-> live) at R5, together with `consent-v2.md` and `privacy-v2.md`, before the browser tags are turned on. Sources:
+> **Published 2026-10-22 (R5): approved by the lawyer.** This file stays as the record of the text the lawyer approved;
+> the live copy is `docs/design/copy/legal/cookies.md` (the seed: `cms/seed/content/legal.ts`, `legal_version` 2.0), and
+> `apps/api/test/cms-seed/deck-sync.spec.ts` checks that the published text is exactly this one. Sources:
 > `packages/shared/src/tracking.ts` (P7-B: the vendors, `TAG_PAGE_TYPES`, `VENDOR_COOKIE_RE`, `ecms_utm`, `ecms_ft`),
 > `apps/web/src/site/site-tags.js` (the Google tag with `cookie_domain: 'none'` and `cookie_expires` of 180 days, Meta
 > `autoConfig` off, no advanced matching), `docs/PRIVACY.md` P8, P8b and R30–R32 (P7-B).

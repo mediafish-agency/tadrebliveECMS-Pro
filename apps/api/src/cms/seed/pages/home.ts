@@ -437,7 +437,9 @@ const security = section('homesafe', 'feature-grid', 'cards', {
       'يقبل مالك المركز إشعار معالجة البيانات قبل تفعيل البوابة أو واتساب للأعمال، ويوافق ولي الأمر على إشعار الخصوصية عند أول دخول.',
       'The center owner accepts a data processing notice before the portal or WhatsApp Business is turned on, and parents accept a privacy notice at their first sign-in.',
     ]),
-    safe('zap', ['سريع ودون أدوات تتبع', 'Fast, with no trackers'], [
+    // R5 (2026-10-22, docs/design/copy/drafts/home-trust-v2.md): the ECMS Pro site loads the ad tags after consent, so the
+    // title names what stays tracker-free — the center websites and the portal (TAG_PAGE_TYPES: the platform host only)
+    safe('zap', ['سريع، ومواقع المراكز دون أدوات تتبع', 'Fast, and center sites with no trackers'], [
       'صور المواقع من شبكة توصيل المحتوى (CDN)، ولا تحمّل مواقع المراكز ولا البوابة أي أدوات تتبع، ولا تُحمَّل الخريطة أو الفيديو من Google إلا بعد الضغط عليهما.',
       'Site images come from a content delivery network (CDN), and center websites and the portal load no trackers: a Google map or video loads only after a click.',
     ]),

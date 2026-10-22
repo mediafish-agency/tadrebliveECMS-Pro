@@ -228,7 +228,7 @@ and permissions (teachers never see money or chats), the nightly backups and the
 | 3 | **نسخ احتياطية يومية** — نسخة احتياطية كل ليلة لكل مركز، ونسخة مشفّرة منها خارج الخادم. | **Daily backups** — A backup of every center every night, and an encrypted copy of it off the server. |
 | 4 | **اتصال مشفّر ومفاتيح محمية** — كل الصفحات عبر https. ورموز واتساب للأعمال ومفاتيح المنصة التعليمية تُحفظ مشفّرة، ولا تُعرض بعد حفظها. | **Encrypted connections, protected keys** — Every page runs over https. WhatsApp Business tokens and learning-platform keys are stored encrypted and never shown after saving. |
 | 5 | **إشعارات خصوصية واضحة** — يقبل مالك المركز إشعار معالجة البيانات قبل تفعيل البوابة أو واتساب للأعمال، ويوافق ولي الأمر على إشعار الخصوصية عند أول دخول. | **Clear privacy notices** — The center owner accepts a data processing notice before the portal or WhatsApp Business is turned on, and parents accept a privacy notice at their first sign-in. |
-| 6 | **سريع ودون أدوات تتبع** — صور المواقع من شبكة توصيل المحتوى (CDN)، ولا تحمّل مواقع المراكز ولا البوابة أي أدوات تتبع، ولا تُحمَّل الخريطة أو الفيديو من Google إلا بعد الضغط عليهما. | **Fast, with no trackers** — Site images come from a content delivery network (CDN), and center websites and the portal load no trackers: a Google map or video loads only after a click. |
+| 6 | **سريع، ومواقع المراكز دون أدوات تتبع** — صور المواقع من شبكة توصيل المحتوى (CDN)، ولا تحمّل مواقع المراكز ولا البوابة أي أدوات تتبع، ولا تُحمَّل الخريطة أو الفيديو من Google إلا بعد الضغط عليهما. | **Fast, and center sites with no trackers** — Site images come from a content delivery network (CDN), and center websites and the portal load no trackers: a Google map or video loads only after a click. |
 
 ## «كيف تبدأ» (steps)
 

@@ -4,14 +4,15 @@
 weight** (same size and style; none is red). Stored in `ecms_consent=v<ver>.<a><m>.<ts>` for 180 days; withdrawn from
 the footer link. No analytics or marketing event is sent, and no vendor script loads, before consent.
 
-**Version 2 (Phase 7).** From version 2 the texts name every vendor: Google Analytics (analytics), Google Ads, Meta
-(Facebook / Instagram) and TikTok (marketing). After consent, on the marketing pages only, the site may load their
-browser tags (when the owner turns `browserTags` on) and the server sends the same events. The renderer emits the tags
-only while the published `consent_texts.version` is **2 or later** (`TAGS_MIN_CONSENT_VERSION`), so a choice made under
-the version 1 texts («دون أي برنامج من Google / Meta على الصفحة») can never cover a vendor script. This deck is the
-copy source of version 2: the renderer's built-in defaults (`site-kit/i18n.ts`, `DEFAULT_CONSENT_TEXTS_VERSION` = 2)
-match it. **[legal]** The published texts, the cookie policy and the privacy policy go to the lawyer first; WP-E
-publishes them (version 2) before R5 turns the tags on.
+**Version 2 (Phase 7; published 2026-10-22 at R5, approved by the lawyer).** The texts name every vendor: Google
+Analytics (analytics), Google Ads, Meta (Facebook / Instagram) and TikTok (marketing). After consent, on the marketing
+pages only, the site may load their browser tags (while the owner keeps `browserTags` on) and the server sends the same
+events. The renderer emits the tags only while the published `consent_texts.version` is **2 or later**
+(`TAGS_MIN_CONSENT_VERSION`), and the server relay sends TikTok and the hashed identifiers only for a choice made under
+version 2 (`requestsFor`). Raising the version from 1 to 2 asks every visitor again: site.js keeps a stored choice only
+for the published version (`ecms_consent=v1.…` no longer counts). This deck is the copy source: the CMS seed
+(`cms/seed/globals.ts`, `consent_texts.version: 2`) and the renderer's built-in defaults (`site-kit/i18n.ts`,
+`DEFAULT_CONSENT_TEXTS_VERSION` = 2) match it. The lawyer's draft and questions: `drafts/consent-v2.md`.
 
 ## Banner
 
@@ -51,20 +52,16 @@ publishes them (version 2) before R5 turns the tags on.
 |---|---|---|
 | link | إعدادات ملفات تعريف الارتباط | Cookie settings |
 
-## Version 1 (Phase 6; published until WP-E publishes version 2)
+## Version 1 (Phase 6; published until 2026-10-22)
 
-The texts the CMS seed still publishes (`cms/seed/globals.ts`, version 1). Superseded by the tables above; kept here so
-the deck mirrors the seed (`deck-sync.spec.ts`) until WP-E moves the seed to version 2.
-
-| Key | AR | EN |
-|---|---|---|
-| body (v1) | نستخدم ملفات تعريف الارتباط الضرورية لتشغيل الموقع. وبموافقتك نستخدم أيضًا ملفات لقياس استخدام الموقع وتحسينه، وأخرى لقياس نتائج إعلاناتنا. يمكنك تغيير اختيارك في أي وقت. | We use essential cookies to run this site. With your consent we also use cookies to measure and improve how the site is used, and to measure our ads. You can change your choice at any time. |
-| analytics.text (v1) | تساعدنا على معرفة الصفحات التي تُزار وكيف يصل إلينا الزوار، لنحسّن الموقع. تُرسل من خوادمنا إلى Google Analytics دون أي برنامج من Google على الصفحة. | Help us see which pages are visited and how visitors find us, so we can improve the site. Sent from our servers to Google Analytics, with no Google code on the page. |
-| marketing.text (v1) | تساعدنا على قياس نتائج إعلاناتنا على فيسبوك وإنستجرام. تُرسل من خوادمنا إلى Meta دون أي برنامج من Meta على الصفحة. | Help us measure our ads on Facebook and Instagram. Sent from our servers to Meta, with no Meta code on the page. |
+Replaced by version 2 at R5. It named no vendor («ملفات لقياس الاستخدام… وأخرى لقياس نتائج إعلاناتنا») and said the
+events were «sent from our servers, with no Google / Meta code on the page»; a choice made under it keeps Phase 6's server
+flows only (GA4, Meta without hashed identifiers; no TikTok) until the visitor answers version 2. The texts are in git
+history (`git show 622c524b:docs/design/copy/consent.md`).
 
 ## Version note
 
 When the categories or the purposes change, raise `<ver>` so the banner asks again (version 2: the vendors are named).
 The cookie policy (`legal/cookies.md`) lists every cookie by name; from version 2 it also lists the vendors' cookies
 (`_ga`, `_ga_<id>`, `_gcl_*`, `_fbp`, `_fbc`, `_ttp`, `ttcsid*`) and the first-party `ecms_utm` (session storage, the
-campaign tags, no identifier) and `ecms_ft` (local storage, the first touch, analytics consent only) **[legal]**.
+campaign tags, no identifier) and `ecms_ft` (local storage, the first touch, analytics consent only).
