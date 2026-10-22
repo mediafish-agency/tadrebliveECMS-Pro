@@ -279,7 +279,7 @@ describe.skipIf(!world.up)('print: the P3 keys as text and the bubble sheet', ()
     const letterOf = (cid: string) => p.items[3].choices[[...Array(4).keys()].find((k) => docText(p.items[3].choices[k].doc).trim() === `اكتشاف ${cid.slice(1)}`)!].letter;
     expect(key[3]).toEqual([`1-${letterOf('c2')}`, `2-${letterOf('c3')}`, `3-${letterOf('c1')}`]);
     expect(key[4]).toHaveLength(4);
-    expect(key[5]).toEqual(['يصححه المعلم']);
+    expect(key[5]).toEqual(['يصححه المدرس']);
     expect(key[6]).toEqual(['د']);
     expect(key[7]).toEqual(['خطأ']);
     expect(p.sheet).toEqual({ rows: [0, 0, 0, 0, 0, 0, 5, 2].map((bubbles, i) => ({ no: i + 1, bubbles })), letters: ['أ', 'ب', 'ج', 'د', 'هـ'] });

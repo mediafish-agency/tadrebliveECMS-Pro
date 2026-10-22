@@ -411,7 +411,7 @@ export function printKey(v: FullVersion, l: Pick<AttemptLayoutItem, 'perm' | 'pr
   if ('blanks' in a) return Object.entries(a.blanks).map(([, b], i) => `(${i + 1}) ${b.texts.join(or)}`);
   if ('pairs' in a) return (l.promptPerm ?? Object.keys(a.pairs)).map((pid, i) => `${i + 1}-${a.pairs[pid] ? letterOf(a.pairs[pid]!) : '?'}`);
   if ('order' in a) return a.order.map(letterOf);
-  return [lang === 'en' ? 'Graded by the teacher' : 'يصححه المعلم'];
+  return [lang === 'en' ? 'Graded by the teacher' : 'يصححه المدرس'];
 }
 
 export { publicationSize };
