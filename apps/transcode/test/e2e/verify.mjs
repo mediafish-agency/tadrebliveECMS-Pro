@@ -43,12 +43,14 @@ check(keys.length === m.key_groups && keys.every((k) => k.length === 16), `${key
 const objects = await (await fetch(`${a.s3}/__objects?prefix=${encodeURIComponent(`${m.cdn_prefix}/`)}`)).json();
 check(objects.length > 0 && objects.every((o) => o.acl === 'public-read' && /immutable/.test(o.cacheControl ?? '') && (o.key.endsWith('.jpg') ? o.contentType === 'image/jpeg' : o.contentType === 'video/mp4')),
   `${objects.length} objects under the prefix: all public-read, immutable, typed`);
-const totalBytes = objects.reduce((s, o) => s + o.bytes, 0);
 
+let totalBytes = 0;
 const get = async (key) => {
   const r = await fetch(`${a.cdn}/${key}`);
   if (!r.ok) throw new Error(`CDN ${key}: ${r.status}`);
-  return Buffer.from(await r.arrayBuffer());
+  const b = Buffer.from(await r.arrayBuffer());
+  totalBytes += b.length;
+  return b;
 };
 for (const r of man.renditions) {
   const parts = [await get(`${man.prefix}/${r.name}/init.mp4`)];
