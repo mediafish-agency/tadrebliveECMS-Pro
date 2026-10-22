@@ -258,6 +258,20 @@ describe('P3 question types: keys, responses, scoring', () => {
     // LearnMe's notice {required, accepted} stays clean
     expect(forbiddenLearnKeys({ notice: { required: 1, accepted: 1 } }, 'learn')).toEqual([]);
   });
+
+  it('security review #14c: the layout\'s names everywhere; order / pairs / blanks only as a response', () => {
+    for (const phase of ['learn', 'result', 'review'] as const) {
+      expect(forbiddenLearnKeys({ items: [{ qv: 7, perm: ['c2', 'c1'], promptPerm: ['p1'] }], layout: [], qvId: 1, qv_id: 2 }, phase))
+        .toEqual(['items[0].qv', 'items[0].perm', 'items[0].promptPerm', 'layout', 'qvId', 'qv_id']);
+      // the learner's own response (and the watermark's seed) stay clean
+      expect(forbiddenLearnKeys({ items: [{ response: { order: ['c1'] } }, { response: { pairs: { p1: 'c1' } } }, { response: { blanks: { b1: 'x' } } }] }, phase)).toEqual([]);
+      expect(forbiddenLearnKeys({ watermark: { lines: [], code: 'A1', seed: 42, opacity: 0.2 } }, phase)).toEqual([]);
+    }
+    // key data under any other name is a hit before the full review
+    const leak = { items: [{ expected: { order: ['c2', 'c1'] }, hint: { pairs: { p1: 'c2' } }, blanks: { b1: { texts: ['x'] } } }] };
+    for (const phase of ['learn', 'result'] as const) expect(forbiddenLearnKeys(leak, phase), phase).toEqual(['items[0].expected.order', 'items[0].hint.pairs', 'items[0].blanks', 'items[0].blanks.b1.texts']);
+    expect(forbiddenLearnKeys(leak, 'review')).toEqual([]);
+  });
 });
 
 describe('opt-in document nodes (P2 callout, P3 diagram / molecule / blank)', () => {
