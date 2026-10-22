@@ -1,4 +1,6 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked, type Type } from '@angular/core';
+import {
+  ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input, signal, untracked, viewChild, type Type,
+} from '@angular/core';
 import { NgComponentOutlet } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
@@ -15,6 +17,7 @@ import { initials } from '@ecms/client/portal/portal-format';
 import { PortalProblem } from '../ui/portal-problem';
 import { PortalOverviewTab } from './portal-overview.tab';
 import { SECTION_STYLES } from './section-styles';
+import { revealTab } from './tab-reveal';
 
 /** Every tab but the overview is a lazy chunk, loaded when it is opened (NgComponentOutlet; `@defer` would add its
  * runtime to the initial bundle). */
@@ -81,7 +84,7 @@ const TAB_LOADERS: Readonly<Record<Exclude<PortalTabKey, 'overview'>, () => Prom
             </div>
           </header>
 
-          <div class="tabbar" role="tablist" [attr.aria-label]="t('portal.tabs.label')" (keydown)="onTabKey($event)">
+          <div #tabbar class="tabbar" role="tablist" [attr.aria-label]="t('portal.tabs.label')" (keydown)="onTabKey($event)">
             @for (k of tabs(); track k) {
               <button type="button" role="tab" class="tab" [class.active]="tab() === k" [id]="'portal-tab-' + k" [attr.aria-selected]="tab() === k"
                       [tabIndex]="tab() === k ? 0 : -1" aria-controls="portal-tabpanel" (click)="select(k)" [attr.data-testid]="TID.portal.tab(k)">
@@ -186,6 +189,10 @@ export class PortalStudentPage {
   });
   private seq = 0;
   private tabSeq = 0;
+  private readonly injector = inject(Injector);
+  private readonly tabbar = viewChild<ElementRef<HTMLElement>>('tabbar');
+  /** the page's first reveal is instant (item 1) */
+  private revealed = false;
 
   constructor() {
     effect(() => {
@@ -196,6 +203,18 @@ export class PortalStudentPage {
     effect(() => {
       const tab = this.tab();
       untracked(() => void this.loadTab(tab));
+    });
+    // Phase 9b item 1: the open tab inside the strip's view (on a phone «التعلّم» starts past the edge)
+    effect(() => {
+      const tab = this.tab();
+      if (this.state() !== 'ready') return;
+      this.tabs();
+      untracked(() => afterNextRender({
+        read: () => {
+          revealTab(this.tabbar()?.nativeElement, document.getElementById(`portal-tab-${tab}`), !this.revealed);
+          this.revealed = true;
+        },
+      }, { injector: this.injector }));
     });
   }
 
