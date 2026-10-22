@@ -17,18 +17,18 @@
  *     refusals and both switches themselves, wildcard TLS on a build without the DNS module, a connection that drops
  *     halfway, a script cut short. The center-site state in depth: caddy-center-site.spec.ts.
  */
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { basename, join, relative } from 'node:path';
 import {
-  CENTER_SPA_ROOT_PATHS, CONSOLE_MOVED_PATHS, LEGACY_CONSOLE_PATHS, MARKETING_API_PATHS, MARKETING_SPA_PATHS, PLATFORM_SITE_PATHS, SITE_PATHS, SPA_ROOT_PATHS,
-  consoleMovedRedirect, legacyConsoleRedirect, matchesAnyPath,
+  APP_LINK_PATHS, CENTER_NEVER_SITE_PATHS, CENTER_SPA_ROOT_PATHS, CONSOLE_MOVED_PATHS, LEGACY_CONSOLE_PATHS, MARKETING_API_PATHS, MARKETING_SPA_PATHS, MOBILE_APP_ID,
+  PLATFORM_SITE_PATHS, SITE_PATHS, SPA_ROOT_PATHS, consoleMovedRedirect, legacyConsoleRedirect, matchesAnyPath,
 } from '@ecms/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  CADDY, CADDYFILE, COMMITTED_CENTERS, COMMITTED_PLATFORM, LEARN_CSP_MARKER, LOCAL_CADDYFILE, PROD_LINE, PROD_MARKETING_LINE, ROOT, SNIPPETS, SNIPPET_DIR, SNIPPET_FILES, SPA_CSP,
+  APP_LINKS_MARKER, CADDY, CADDYFILE, COMMITTED_CENTERS, COMMITTED_PLATFORM, LEARN_CSP_MARKER, LOCAL_CADDYFILE, PROD_LINE, PROD_MARKETING_LINE, ROOT, SNIPPETS, SNIPPET_DIR, SNIPPET_FILES, SPA_CSP,
   SPA_HEADER_MARKERS, adapt, withApiBodyAsBefore, withoutCenterLearnCsp, caddyEnv, expectSpaHeadersAsRelease0, freePort, get, hasConsoleBlock, hostRoutes, localCaddyfile as harnessCaddyfile, matcherPaths, runCaddy, sample, siteBlocks,
   snippet, spaRoutePaths, waitFor, withCenters, withPlatform, withoutConsoleBlock, withoutRoutes, writeConfDir, type Adapted, type CenterWord, type PlatformState, type Running,
 } from './fixtures/caddy-harness.js';
@@ -45,6 +45,9 @@ const HASHED = [
 function assetPatterns(): string[] {
   return [...SNIPPETS.get('spa.caddy')!.matchAll(/path_regexp (?:\w+ )?`([^`]+)`/g)].map((m) => m[1]!);
 }
+
+/** Every snippet's rules, comment lines left out. */
+const ALL_RULES = (): string => [...SNIPPETS.values()].join('\n').split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
 
 /** The file imports of a Caddyfile, as file names. */
 const fileImports = (src: string) => [...src.matchAll(/^import (\S+\.caddy)$/gm)].map((m) => basename(m[1]!));
@@ -122,6 +125,60 @@ describe('deploy/Caddyfile + deploy/caddy: static rules', () => {
     expect(snippet('api')).toContain('\t\t@waHook path /api/public/wa/hook/*\n\t\tlog_skip @waHook\n');
     // api.caddy no longer promises a rule "when it is routed": it is here
     expect(snippet('api')).not.toContain('when it is routed');
+  });
+
+  it('Phase 8: the app\'s well-known files — APP_LINK_PATHS on every host, from ECMS_APP_LINKS_DIR, JSON, an hour, no redirect; off while unset', () => {
+    const common = snippet('common');
+    // the matcher: exactly APP_LINK_PATHS, and only while the variable is set; an `invoke` (Caddy runs it before every
+    // handle block, and it adds no handle to the ones Caddy sorts by path)
+    expect(common).toContain(
+      `\t@appLinks {\n\t\tpath ${APP_LINK_PATHS.join(' ')}\n\t\texpression \`"{$ECMS_APP_LINKS_DIR}" != ""\`\n\t}\n\tinvoke @appLinks app_links\n`,
+    );
+    expect(common).not.toMatch(/^\s*handle @appLinks/m);
+    // the named route (top level of common.caddy): the directory, the file named from the path, JSON, an hour
+    const named = /^&\(app_links\) \{\n([\s\S]*?)^\}/m.exec(SNIPPETS.get('common.caddy')!)?.[1];
+    expect(named).toBe(
+      '\troot * "{$ECMS_APP_LINKS_DIR}"\n'
+      + '\t@aasa path /.well-known/apple-app-site-association\n\trewrite @aasa /apple-app-site-association\n'
+      + '\t@assetLinks path /.well-known/assetlinks.json\n\trewrite @assetLinks /assetlinks.json\n'
+      + '\theader Content-Type application/json\n\theader Cache-Control "public, max-age=3600"\n\tfile_server\n',
+    );
+    // the only place the variable is read, and the only well-known rules of the snippets (the matcher's two paths, the
+    // named route's two)
+    expect(ALL_RULES().match(/\{\$ECMS_APP_LINKS_DIR\}/g)).toHaveLength(2);
+    expect(ALL_RULES().match(/\.well-known/g)).toHaveLength(4);
+    // reserved on both kinds of host (never an SPA path, a site page or a CMS page)
+    for (const p of APP_LINK_PATHS) {
+      expect(PLATFORM_SITE_PATHS as readonly string[], p).toContain(p);
+      expect(CENTER_NEVER_SITE_PATHS as readonly string[], p).toContain(p);
+      expect(matchesAnyPath(SITE_PATHS, p), p).toBe(false);
+      expect(matchesAnyPath([...SPA_ROOT_PATHS, ...CENTER_SPA_ROOT_PATHS, ...MARKETING_SPA_PATHS], p), p).toBe(false);
+    }
+  });
+
+  it('Phase 8: the well-known templates are the app\'s (MOBILE_APP_ID), valid JSON, each id a placeholder until R3 or a real one', () => {
+    const dir = join(SNIPPET_DIR, 'static/well-known');
+    expect(readdirSync(dir).sort()).toEqual(APP_LINK_PATHS.map((p) => basename(p)).sort());
+    const aasa = JSON.parse(readFileSync(join(dir, 'apple-app-site-association'), 'utf8')) as { applinks: { details: { appIDs: string[]; components: unknown[] }[] } };
+    expect(Object.keys(aasa)).toEqual(['applinks']);
+    expect(aasa.applinks.details).toHaveLength(1);
+    const [team, ...app] = aasa.applinks.details[0]!.appIDs[0]!.split('.');
+    expect(aasa.applinks.details[0]!.appIDs).toHaveLength(1);
+    expect(app.join('.')).toBe(MOBILE_APP_ID);
+    expect(team === '__APPLE_TEAM_ID__' || /^[A-Z0-9]{10}$/.test(team!), team).toBe(true);
+    // the staff login link (its token only in the fragment), the poster's /app and the kiosk pairing's /app/pair
+    expect(aasa.applinks.details[0]!.components).toEqual([{ '/': '/portal/login', '#': 't=*' }, { '/': '/app' }, { '/': '/app/*' }]);
+    const links = JSON.parse(readFileSync(join(dir, 'assetlinks.json'), 'utf8')) as { relation: string[]; target: { namespace: string; package_name: string; sha256_cert_fingerprints: string[] } }[];
+    expect(links).toHaveLength(1);
+    expect(links[0]!.relation).toEqual(['delegate_permission/common.handle_all_urls']);
+    expect(links[0]!.target.namespace).toBe('android_app');
+    expect(links[0]!.target.package_name).toBe(MOBILE_APP_ID);
+    // Play App Signing's certificate and the upload key's (internal builds)
+    const prints = links[0]!.target.sha256_cert_fingerprints;
+    expect(prints).toHaveLength(2);
+    for (const [i, f] of prints.entries()) {
+      expect(f === ['__PLAY_APP_SIGNING_SHA256__', '__UPLOAD_KEY_SHA256__'][i] || /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(f), f).toBe(true);
+    }
   });
 
   it('www → 308 to the platform host; X-Frame-Options is a default the upstream may override; robots.txt disallows all', () => {
@@ -462,8 +519,17 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
     // block, on a path Release 0 never had: present now, absent then, compared apart
     const waHook = '"path":["/api/public/wa/hook/*"]';
     // Phase 5: the SPA's CSP — a pair of `?` defaults, one per state of ECMS_MEDIA_ORIGIN — compared apart (caddy-harness.ts)
+    // Phase 8: the app's well-known files — a route on every host that imports (common), never matching while
+    // ECMS_APP_LINKS_DIR is unset (here): present now, absent then, compared apart (its own tests below)
     const others = (lines: string[], also: string[] = []) =>
-      withoutRoutes(lines, [siteRule, asSent, tokenReferer, ...SPA_HEADER_MARKERS, ...portalRules, ...also]).filter((l) => !l.includes(waHook));
+      withoutRoutes(lines, [siteRule, asSent, tokenReferer, ...SPA_HEADER_MARKERS, ...portalRules, APP_LINKS_MARKER, ...also]).filter((l) => !l.includes(waHook));
+    for (const host of [null, 'ecms.tadreb.live']) {
+      expect(hostRoutes(now, host).filter((l) => l.includes(APP_LINKS_MARKER)), `${host}`).toEqual([
+        '{"match":[{"expression":{"expr":"\\"\\" != \\"\\"","name":"appLinks"},"path":["/.well-known/apple-app-site-association","/.well-known/assetlinks.json"]}],"handle":[{"handler":"invoke","name":"app_links"}]}',
+      ]);
+      expect(hostRoutes(r0, host).join('\n'), `${host}`).not.toContain(APP_LINKS_MARKER);
+    }
+    expect(hostRoutes(now, 'www.ecms.tadreb.live').join('\n')).not.toContain(APP_LINKS_MARKER);
     // Phase 9: the centers' learning CSP — routes that never match while the learning origins are unset (here), inside
     // the SPA's own handle (center.caddy (center_spa)) — apart (caddy-learning.spec.ts checks them); never on the
     // platform host
@@ -513,8 +579,11 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
     // the same certificates, the same access log, no error routes
     expect(now.apps.tls).toEqual(r0.apps.tls);
     expect(now.logging).toEqual(r0.logging);
-    const servers = (c: Adapted) => Object.values(c.apps.http.servers).map(({ routes: _r, ...rest }) => rest);
+    // Phase 8: the app's well-known named route (invoked only while ECMS_APP_LINKS_DIR is set) is a server's too
+    const servers = (c: Adapted) => Object.values(c.apps.http.servers).map(({ routes: _r, named_routes: _n, ...rest }) => rest);
     expect(servers(now)).toEqual(servers(r0));
+    expect(Object.values(now.apps.http.servers).map((x) => Object.keys((x['named_routes'] ?? {}) as object))).toEqual([['app_links']]);
+    expect(Object.values(r0.apps.http.servers).every((x) => !x['named_routes'])).toBe(true);
   });
 
   it('validates as it ships, in every platform state, both center-site states, with and without the console block (log path aside, which only exists on the VPS)', () => {
@@ -527,6 +596,9 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
           writeConfDir(dir, withCenters(withConsole ? file : withoutConsoleBlock(file), centers));
           expect(readFileSync(join(dir, 'Caddyfile'), 'utf8')).toContain(`(centers) {\n\timport prod ${centers}\n}`);
           expect(() => execFileSync(CADDY!, ['validate', '--config', join(dir, 'Caddyfile'), '--adapter', 'caddyfile'], { stdio: 'pipe', env: caddyEnv(dir) }), `${state} ${centers} ${withConsole}`).not.toThrow();
+          // Phase 8: with the app's well-known files on (R3: /etc/caddy/caddy.env's ECMS_APP_LINKS_DIR)
+          const appLinks = caddyEnv(dir, { ECMS_APP_LINKS_DIR: join(dir, 'caddy/static/well-known') });
+          expect(() => execFileSync(CADDY!, ['validate', '--config', join(dir, 'Caddyfile'), '--adapter', 'caddyfile'], { stdio: 'pipe', env: appLinks }), `${state} ${centers} ${withConsole} app links`).not.toThrow();
         }
       }
     }
@@ -1003,6 +1075,138 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
     }
     expect((await get(mkt.port, 'ecms.localhost', '/site.js')).status).toBe(200);
     expect((await get(mkt.port, 'ecms.localhost', '/site.js', 'GET', { 'Service-Worker': 'other' })).status).toBe(200);
+  });
+
+  it('Phase 8: with ECMS_APP_LINKS_DIR every host answers the two well-known files itself — JSON, an hour, no redirect; without it, as before', async () => {
+    // the committed file as it ships (the marketing host, the console's block, the centers in their word), the variable set
+    const [port, admin] = [await freePort(), await freePort()];
+    const dir = join(fx.dir, 'app-links');
+    const wk = join(dir, 'caddy/static/well-known');
+    const on = await runCaddy(dir, localCaddyfile(CADDYFILE, { port, admin, api: up.apiPort, site: up.sitePort, fx, dir }), port, admin, 'ecms.localhost', { ECMS_APP_LINKS_DIR: wk });
+    running.push(on.proc);
+    up.siteSeen.length = 0;
+    up.apiSeen.length = 0;
+    for (const host of ['ecms.localhost', 'admin.ecms.localhost', 'uidemo.ecms.localhost', 'school.example.com']) {
+      for (const p of APP_LINK_PATHS) {
+        const file = readFileSync(join(wk, basename(p)));
+        const res = await get(port, host, p);
+        expect(res.status, `${host}${p}`).toBe(200);
+        expect(res.headers['content-type'], `${host}${p}`).toBe('application/json');
+        expect(res.headers['cache-control'], `${host}${p}`).toBe('public, max-age=3600');
+        expect(res.headers['location'], `${host}${p}`).toBeUndefined();
+        expect(res.raw.equals(file), `${host}${p}: the file, byte for byte`).toBe(true);
+        expect(res.headers['strict-transport-security'], `${host}${p}`).toBe('max-age=31536000');
+        expect(res.headers['x-content-type-options'], `${host}${p}`).toBe('nosniff');
+        const head = await get(port, host, p, 'HEAD');
+        expect(head.status, `HEAD ${host}${p}`).toBe(200);
+        expect(head.headers['content-type'], `HEAD ${host}${p}`).toBe('application/json');
+        // a query changes nothing; another method is the file server's 405
+        expect((await get(port, host, `${p}?x=1`)).raw.equals(file), `${host}${p}?x=1`).toBe(true);
+        expect((await get(port, host, p, 'POST')).status, `POST ${host}${p}`).toBe(405);
+      }
+    }
+    // neither ecms-site nor the API ever saw them
+    expect(up.siteSeen.filter((r) => r.path.includes('well-known'))).toEqual([]);
+    expect(up.apiSeen.filter((r) => r.path.includes('well-known'))).toEqual([]);
+    // only those two names: every other /.well-known/ path (security.txt included) and a trailing slash are as before
+    expect((await get(port, 'ecms.localhost', '/.well-known/security.txt')).headers['x-ecms-renderer']).toBe('site');
+    expect((await get(port, 'ecms.localhost', '/.well-known/assetlinks.json/')).headers['x-ecms-renderer']).toBe('site');
+    expect((await get(port, 'ecms.localhost', '/.well-known/apple-app-site-association.json')).headers['x-ecms-renderer']).toBe('site');
+    // the cleaned path decides, and each path is its own file: a dot segment, a doubled slash, a trailing `/.` or an
+    // encoded slash never name anything else of the directory (nor list it)
+    const links = readFileSync(join(wk, 'assetlinks.json'));
+    for (const p of ['/x/../.well-known/assetlinks.json', '/.well-known//assetlinks.json', '/.well-known/assetlinks.json/.', '/.well-known/./assetlinks.json']) {
+      const res = await get(port, 'ecms.localhost', p);
+      if (res.status === 200 && res.headers['content-type'] === 'application/json') expect(res.raw.equals(links), p).toBe(true);
+      else expect(res.headers['content-type'] ?? '', p).not.toBe('application/json');
+      expect(res.body, p).not.toContain('apple-app-site-association');
+      expect(res.headers['location'], p).toBeUndefined();
+    }
+    on.proc.kill('SIGTERM');
+
+    // the committed file without the variable (production before R3): the platform's are ecms-site's (its 404 page), a
+    // center's the SPA's (the center-site state: not a site path, so the SPA's index.html, as before)
+    up.siteSeen.length = 0;
+    for (const p of APP_LINK_PATHS) {
+      const res = await get(mkt.port, 'ecms.localhost', p);
+      expect(res.headers['x-ecms-renderer'], p).toBe('site');
+      expect(res.headers['content-type'], p).not.toBe('application/json');
+    }
+    expect(up.siteSeen.map((r) => r.path).sort()).toEqual([...APP_LINK_PATHS].sort());
+    const index = readFileSync(join(fx.web, 'index.html'));
+    for (const p of APP_LINK_PATHS) expect((await get(mkt.port, 'uidemo.ecms.localhost', p)).raw.equals(index), p).toBe(true);
+  });
+
+  it('Phase 8, the front door (run.sh): ECMS_APP_LINKS_DIR defaults to the repo\'s templates; empty turns it off; only an absolute directory holding both files', () => {
+    const state = join(fx.dir, 'door-state');
+    const run = (mode: string, extra: Record<string, string>) => spawnSync('bash', [join(ROOT, 'deploy/local-caddy/run.sh'), mode], {
+      encoding: 'utf8', env: { ...caddyEnv(fx.dir), CADDY_BIN: CADDY!, ECMS_DOOR_STATE: state, ECMS_WEB: fx.web, ECMS_DOOR_PORT: '4998', ...extra },
+    });
+    expect(run('--print-env', {}).stdout).toContain(`ECMS_APP_LINKS_DIR=${join(ROOT, 'deploy/caddy/static/well-known')}\n`);
+    expect(run('--print-env', { ECMS_APP_LINKS_DIR: '' }).stdout).toContain('ECMS_APP_LINKS_DIR=\n');
+    for (const ok of [{}, { ECMS_APP_LINKS_DIR: '' }, { ECMS_APP_LINKS_DIR: join(SNIPPET_DIR, 'static/well-known') }]) {
+      const r = run('--validate', ok);
+      expect(r.status, JSON.stringify(ok) + r.stderr + r.stdout).toBe(0);
+    }
+    for (const bad of ['relative/dir', '/tmp/x" respond 200', '/tmp/a b', '/tmp/x\nrespond 200', '~/x']) {
+      const r = run('--validate', { ECMS_APP_LINKS_DIR: bad });
+      expect(r.status, bad).not.toBe(0);
+      expect(r.stderr, bad).toContain('ECMS_APP_LINKS_DIR must be an absolute directory');
+    }
+    // a directory without the two files (a typo) is refused, never served as a 404
+    const r = run('--validate', { ECMS_APP_LINKS_DIR: SNIPPET_DIR });
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toContain(`no ${SNIPPET_DIR}/apple-app-site-association`);
+  });
+
+  it('Phase 8: the well-known `invoke` re-sorts no host\'s routes but the platform\'s old preview, which now meets the /__site rules first', () => {
+    // common.caddy without the app's hunk (its matcher + invoke, and the named route): the set before Phase 8
+    const before = SNIPPETS.get('common.caddy')!
+      .replace(/\n\t# The «ECMS Pro» app's App Links[\s\S]*?\tinvoke @appLinks app_links\n/, '\n')
+      .replace(/^# Phase 8: the «ECMS Pro» app's two well-known files[\s\S]*?^&\(app_links\) \{\n[\s\S]*?^\}\n\n/m, '');
+    expect(before).not.toContain('appLinks');
+    expect(before).not.toContain('app_links');
+    const adaptWith = (name: string, common: string, file: string): Adapted => {
+      const dir = join(fx.dir, name);
+      writeConfDir(dir, file);
+      writeFileSync(join(dir, 'caddy/common.caddy'), common);
+      return JSON.parse(execFileSync(CADDY!, ['adapt', '--config', join(dir, 'Caddyfile'), '--adapter', 'caddyfile'], { encoding: 'utf8', env: caddyEnv(dir) })) as Adapted;
+    };
+    /** a host's top-level routes, each with its sub-routes (one string per block) */
+    const blocks = (cfg: Adapted, host: string | null) => {
+      const out: string[] = [];
+      for (const l of hostRoutes(cfg, host)) if (l.startsWith(' ')) out[out.length - 1] += `\n${l}`; else out.push(l);
+      return out;
+    };
+    const siteFirst = (b: string[]) => b.filter((x) => x.includes('"handle":[]') || x.includes('"handler":"invoke"')).slice(0, 2);
+    for (const state of ['platform_spa', 'platform_site', 'platform_marketing'] as const) {
+      for (const centers of ['center', 'center_site'] as const) {
+        const file = withCenters(withPlatform(CADDYFILE, state), centers);
+        const then = adaptWith(`resort-before-${state}-${centers}`, before, file);
+        const now = adaptWith(`resort-now-${state}-${centers}`, SNIPPETS.get('common.caddy')!, file);
+        for (const host of [null, 'admin.ecms.tadreb.live', 'www.ecms.tadreb.live', 'ecms.tadreb.live']) {
+          const was = blocks(then, host);
+          const is = blocks(now, host).filter((b) => !b.includes(APP_LINKS_MARKER));
+          const what = `${state} ${centers} ${host ?? 'centers'}`;
+          if (host === 'www.ecms.tadreb.live') expect(blocks(now, host), what).toEqual(was); // no (common): no invoke
+          else expect(blocks(now, host).filter((b) => b.includes(APP_LINKS_MARKER)), what).toHaveLength(1);
+          if (host !== 'ecms.tadreb.live' || state === 'platform_spa') {
+            expect(is, what).toEqual(was);
+            continue;
+          }
+          // the platform host once the site answers there: the old preview's handle (the marketing state's 404, the
+          // API before) moves after the two /__site rules — a `__site` segment as sent now meets their 404 first, as
+          // on the centers — and nothing else moves
+          const preview = (b: string) => b.startsWith('{"match":[{"path":["/__preview/*"]}],"handle":[]}');
+          expect(is.filter((b) => !preview(b)), what).toEqual(was.filter((b) => !preview(b)));
+          expect(is.filter(preview), what).toEqual(was.filter(preview));
+          expect(siteFirst(is).map((b) => b.split('\n')[0]), what).toEqual([
+            '{"match":[{"path":["/__site/*"]}],"handle":[]}',
+            '{"match":[{"expression":{"expr":"{http.request.uri.path}.matches(\'(?i)(^|/)__site(/|$)\')","name":"siteInternalAsSent"}}],"handle":[]}',
+          ]);
+        }
+      }
+    }
   });
 
   it('Phase 7: the centers and www answer exactly as before (the console block and the marketing state touch only their hosts)', async () => {
