@@ -41,7 +41,7 @@ progress). The lead checks this table at R3, before the first Play submission.
 | Name | 30 | 8 | 8 |
 | iOS subtitle | 30 | 23 | 25 |
 | Play short description | 80 | 72 | 80 |
-| Full description | 4,000 | ≈ 1,700 | ≈ 2,050 |
+| Full description | 4,000 | 1,756 | 2,122 |
 | iOS keywords (comma-separated, no spaces after commas) | 100 | 86 | 93 |
 
 ## Google Play — Data safety (both answers identical in AR / EN listings)

@@ -14,7 +14,7 @@ Run your education center
 ## Google Play short description (80 / 80)
 Attendance, reception and students for staff; children's progress for guardians.
 
-## Full description (4000 / 2052)
+## Full description (4000 / 2122)
 
 ECMS Pro is the mobile app of ECMS Pro, the management system for education centers. Center staff, guardians and
 students sign in to the same center they use in the browser, with the same account and the same data.
