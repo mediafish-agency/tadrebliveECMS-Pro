@@ -278,6 +278,9 @@ function fromInline(n: LrnInline): TipTapJson {
     case 'hardBreak': return { type: 'hardBreak' };
     case 'inlineMath': return { type: 'inlineMath', attrs: { latex: n.attrs.latex } };
     case 'chem': return { type: 'chem', attrs: { ce: n.attrs.ce } };
+    // Phase 9b (p9b-0): an opt-in node (content.ts LRN_DOC_OPTIONAL_NODES) — the API refuses each until the group that
+    // ships it maps it here (quiz2: blank)
+    default: return { type: 'text', text: ' ' };
   }
 }
 
@@ -305,6 +308,9 @@ function fromBlock(b: LrnBlock): TipTapJson {
     case 'blockMath': return { type: 'blockMath', attrs: { latex: b.attrs.latex } };
     case 'chemBlock': return { type: 'chemBlock', attrs: { ce: b.attrs.ce } };
     case 'image': return { type: 'image', attrs: { mediaId: b.attrs.mediaId, alt: b.attrs.alt, width: b.attrs.width, caption: b.attrs.caption ?? null } };
+    // Phase 9b (p9b-0): an opt-in node (content.ts LRN_DOC_OPTIONAL_NODES) — the API refuses each until the group that
+    // ships it maps it here (depth: callout, diagram, molecule)
+    default: return { type: 'paragraph' };
   }
 }
 
