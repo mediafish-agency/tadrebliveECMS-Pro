@@ -1066,17 +1066,44 @@ export const learningJobs = pgTable('learning_jobs', {
   durationMs: integer(),
   ladder: text().array(),
   lastError: text(),
+  /** Phase 9b (platform 0017): the rendition in hand, whether / why the worker paused it, its last heartbeat, and the
+   * ACTIVE encode seconds (pauses excluded: the throughput, the ETA and the 24-hour fairness read them) */
+  rendition: text(),
+  paused: boolean().notNull().default(false),
+  pauseReason: text(),
+  heartbeatAt: ts(),
+  activeSec: integer().notNull().default(0),
   createdAt: ts().notNull().defaultNow(),
   updatedAt: ts().notNull().defaultNow(),
   startedAt: ts(),
   finishedAt: ts(),
 }, (t) => [
+  check('learning_jobs_pause_chk', sql`char_length(coalesce(${t.pauseReason}, '')) <= 60 and ${t.activeSec} >= 0`),
   check('learning_jobs_kind_chk', sql`${t.kind} in ('transcode','repackage_drm','purge')`),
   check('learning_jobs_status_chk', sql`${t.status} in ('queued','leased','done','failed','cancelled')`),
   check('learning_jobs_progress_chk', sql`${t.progress} is null or (${t.progress} >= 0 and ${t.progress} <= 1)`),
   uniqueIndex('learning_jobs_live_uq').on(t.tenantId, t.mediaId, t.kind).where(sql`${t.status} in ('queued','leased')`),
   index('learning_jobs_queue_idx').on(t.status, sql`${t.priority} desc`, t.notBefore, t.id).where(sql`${t.status} = 'queued'`),
   index('learning_jobs_tenant_idx').on(t.tenantId, sql`${t.createdAt} desc`),
+]);
+
+/**
+ * Phase 9b (platform 0017): each transcoding worker as the API last heard it (GET config / claim / heartbeat carry
+ * X-ECMS-Worker): the console's «معالجة الفيديو» shows it even while idle or after an API restart. No tenant data.
+ */
+export const learningWorkers = pgTable('learning_workers', {
+  workerId: text().primaryKey(),
+  version: text().notNull(),
+  lastSeenAt: ts().notNull().defaultNow(),
+  /** idle | working | paused (the API derives offline from last_seen_at) */
+  state: text().notNull().default('idle'),
+  pauseReason: text(),
+  /** the last claim's capacity {freeDiskBytes, memAvailBytes, load1, ffmpeg} (≤ 1 KB) */
+  capacity: jsonb().$type<Record<string, number | string>>(),
+}, (t) => [
+  check('learning_workers_state_chk', sql`${t.state} in ('idle','working','paused')`),
+  check('learning_workers_id_chk', sql`${t.workerId} ~ '^[a-z0-9][a-z0-9-]{0,31}$' and char_length(${t.version}) <= 20 and char_length(coalesce(${t.pauseReason}, '')) <= 60`),
+  check('learning_workers_capacity_chk', sql`${t.capacity} is null or octet_length(${t.capacity}::text) <= 1024`),
 ]);
 
 /** Per center and Cairo day: storage, ESTIMATED egress (§12.4), play seconds, sessions, uploads, transcode seconds. Kept 400 days (R45). */
