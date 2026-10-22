@@ -1,11 +1,11 @@
 # موافقة ملفات تعريف الارتباط، الإصدار 2 — Cookie consent, version 2
 
-> **مسودة للمراجعة القانونية — لا تُنشر قبل موافقة المحامي.**
+> **نُشر في 2026-10-22 بعد موافقة المحامي.**
 >
-> **Draft for legal review — not published.** Phase 7, P7-E. The live seed keeps version 1 (`cms/seed/globals.ts`
-> `consent_texts.version: 1`, `docs/design/copy/consent.md` «Version 1»), and the browser tags stay off until the lawyer
-> approves. At R5 the lead publishes this version with `cookies-v2.md` and `privacy-v2.md`, then turns
-> `analytics.browserTags` on.
+> **Published 2026-10-22 (R5): approved by the lawyer.** This file stays as the record of the text the lawyer approved,
+> the change from version 1 and the questions put to them. The live copy is `docs/design/copy/consent.md` (the seed:
+> `cms/seed/globals.ts`, `consent_texts.version: 2`); production gets it through `cms-sync` (docs/OPS.md §2.7 «R5»).
+> Below, «live» and «this draft» are as of the review: version 2 is the live one now.
 
 The wording is P7-B's (`git show p7-b-tracking:docs/design/copy/consent.md`). The renderer's built-in defaults
 (`site-kit/i18n.ts`, `DEFAULT_CONSENT_TEXTS_VERSION = 2`) already use it. The texts below are the ones the lawyer

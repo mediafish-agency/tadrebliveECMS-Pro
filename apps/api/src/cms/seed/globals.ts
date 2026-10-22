@@ -122,13 +122,16 @@ export function seedGlobals(pageIds: ReadonlyMap<string, number> = new Map(), me
       startsAt: null,
       endsAt: null,
     },
-    // three buttons of equal weight; bump `version` when the categories or purposes change (asks everyone again)
+    // three buttons of equal weight; bump `version` when the categories or purposes change (asks everyone again).
+    // Version 2 (Phase 7 R5, the lawyer's approval of 2026-10-22; docs/design/copy/consent.md): the texts name every
+    // vendor, so the browser tags may load after consent (TAGS_MIN_CONSENT_VERSION) and the server relay sends TikTok and
+    // the hashed identifiers; site.js asks every visitor again (a choice stored for version 1 is not this version's)
     consent_texts: {
-      version: 1,
+      version: 2,
       title: l('ملفات تعريف الارتباط', 'Cookies'),
       body: l(
-        'نستخدم ملفات تعريف الارتباط الضرورية لتشغيل الموقع. وبموافقتك نستخدم أيضًا ملفات لقياس استخدام الموقع وتحسينه، وأخرى لقياس نتائج إعلاناتنا. يمكنك تغيير اختيارك في أي وقت.',
-        'We use essential cookies to run this site. With your consent we also use cookies to measure and improve how the site is used, and to measure our ads. You can change your choice at any time.',
+        'نستخدم ملفات تعريف الارتباط الضرورية لتشغيل الموقع. وبموافقتك نستخدم أيضًا Google Analytics لقياس استخدام الموقع وتحسينه، وGoogle Ads وMeta (فيسبوك وإنستجرام) وTikTok لقياس نتائج إعلاناتنا. يمكنك تغيير اختيارك في أي وقت.',
+        'We use essential cookies to run this site. With your consent we also use Google Analytics to measure and improve how the site is used, and Google Ads, Meta (Facebook and Instagram) and TikTok to measure our ads. You can change your choice at any time.',
       ),
       acceptAll: l('قبول الكل', 'Accept all'),
       rejectAll: l('رفض الكل', 'Reject all'),

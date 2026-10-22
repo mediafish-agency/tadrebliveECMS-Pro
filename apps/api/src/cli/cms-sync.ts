@@ -56,6 +56,11 @@
  * item's deterministic file. A reference to a key the manifest does not have is a warning of the dry run and refuses
  * --apply (as does a `missing` item), unless --allow-missing-media: then the reference resolves to nothing (a block keeps
  * its mock screen, a Markdown line is dropped).
+ *
+ * R5 (2026-10-22, cms/seed/gates.ts; docs/OPS.md §14 «Content held until the app ships»): content about an offer that is not
+ * available is HELD — the help article about the mobile app (`requires: 'apps'`) is planned `held` («app not offered»):
+ * never created, updated or archived; the privacy policy is synced without its apps section (the page's line says so).
+ * The gate `apps` opens when the platform setting `apps.mobile` lists a center, or with `--include-app-content`.
  */
 import { createHash } from 'node:crypto';
 import { parseArgs } from 'node:util';
@@ -79,11 +84,13 @@ import {
 } from '../cms/schemas.js';
 import {
   DEFAULT_SEED_MEDIA_DIR, NO_MEDIA_CONTEXT, SEED_CATEGORIES, SEED_MEDIA, SEED_PAGES, SEED_PLAN_CODE, SEED_PLAN_FEATURES, SEED_PLAN_TAGLINE, SEED_POSTS,
-  checkedSeedPages, loadSeedMedia, manifestByKey, resolveSeedMarkdownIn, seedGlobals, seedManifestProblems, seedMarkdown, seedMediaOf,
-  type SeedCategory, type SeedMedia, type SeedMediaContext, type SeedMediaItem, type SeedMediaLoad, type SeedPage, type SeedPost,
+  GATE_HELD, checkedSeedPages, heldPartOf, isOffered, loadSeedMedia, manifestByKey, pageFor, resolveSeedMarkdownIn, seedGatesOf, seedGlobals,
+  seedManifestProblems, seedMarkdown, seedMediaOf,
+  type SeedCategory, type SeedGates, type SeedMedia, type SeedMediaContext, type SeedMediaItem, type SeedMediaLoad, type SeedPage, type SeedPost,
 } from '../cms/seed/index.js';
 import { seedPostSeo } from '../cms/seed/posts.js';
 import { bumpSiteEpoch, purgeTarget, sitePurgeStats, type SitePurgeStats } from '../cms/site-purge.js';
+import { getSetting } from '../commerce/settings/platform-settings.js';
 import { env } from '../config/env.js';
 import { MediaService, mediaUsage, type PreparedItem } from '../core/media/media.service.js';
 import { writeMediaFiles } from '../core/media/storage.js';
@@ -97,16 +104,16 @@ import { platformAuditLog } from '../platform/audit.js';
 import { getHooks, type Values } from '../registry/hooks.js';
 import { runCli, UsageError } from './run.js';
 
-const USAGE = 'cms-sync.js [--dry-run | --apply] [--only media,pages,globals,posts,categories] [--archive-removed] [--media-dir <dir>] [--allow-missing-media]';
+const USAGE = 'cms-sync.js [--dry-run | --apply] [--only media,pages,globals,posts,categories] [--archive-removed] [--media-dir <dir>] [--allow-missing-media] [--include-app-content]';
 
 export type SyncItemType = 'media' | 'category' | 'page' | 'post' | 'global';
-export type SyncAction = 'create' | 'revive' | 'update' | 'unchanged' | 'skipped' | 'missing' | 'removed-from-seed';
+export type SyncAction = 'create' | 'revive' | 'update' | 'unchanged' | 'skipped' | 'missing' | 'removed-from-seed' | 'held';
 
 /** The order of the plan and of the writes: the media first (the documents use their ids), a post needs its category, a global's links the pages. */
 const ORDER: readonly SyncItemType[] = ['media', 'category', 'page', 'post', 'global'];
 const ONLY_NAMES: Readonly<Record<string, SyncItemType>> = { media: 'media', categories: 'category', pages: 'page', posts: 'post', globals: 'global' };
 const GROUP: Readonly<Record<SyncItemType, string>> = { media: 'media', category: 'categories', page: 'pages', post: 'posts', global: 'globals' };
-const ACTIONS: readonly SyncAction[] = ['create', 'revive', 'update', 'unchanged', 'skipped', 'missing', 'removed-from-seed'];
+const ACTIONS: readonly SyncAction[] = ['create', 'revive', 'update', 'unchanged', 'skipped', 'missing', 'removed-from-seed', 'held'];
 
 /** `cms_page_versions.note` of the versions this tool publishes (the seed's are «seed»). */
 export const CMS_SYNC_NOTE = 'cms-sync';
@@ -578,6 +585,8 @@ interface PlanCtx {
   media: SeedMediaContext;
   /** Phase 7: keys the documents name that the manifest does not have */
   unknown: Set<string>;
+  /** R5: the gates this run opens (cms/seed/gates.ts); a closed gate's content is held */
+  gates: SeedGates;
 }
 
 /* ------------------------------------------------------------------ Phase 7: the media step */
@@ -726,10 +735,12 @@ function findPage(s: DbState, p: SeedPage): PageRow | undefined {
 
 function planPages(c: PlanCtx): SyncItem[] {
   const { state } = c;
-  const docs = new Map(checkedSeedPages(c.seed.pages, c.media).map((p) => [p.slug, p.doc]));
+  // R5: each page as the gates publish it (a closed gate's section left out)
+  const seedPages = c.seed.pages.map((p) => pageFor(p, c.gates));
+  const docs = new Map(checkedSeedPages(seedPages, c.media).map((p) => [p.slug, p.doc]));
   const items: SyncItem[] = [];
   const matched = new Set<number>();
-  for (const p of c.seed.pages) {
+  for (const p of seedPages) {
     const doc = docs.get(p.slug)!;
     const create = parsed(createPageSchema, { slug: p.slug, kind: p.kind, title: p.title }, `page '${p.slug}'`);
     const draft = parsed(savePageDraftSchema, { draft: doc, title: p.title, nav: p.nav, langs: p.langs, legalVersion: p.legalVersion }, `page '${p.slug}'`);
@@ -760,6 +771,12 @@ function planPages(c: PlanCtx): SyncItem[] {
     const v = verdict(state, 'page', p.slug, row.id, pageRaw(row, liveDoc), pageWho(row, state));
     decide(item, pageChanges(want, pageHave(row, liveDoc)), v, row.publishAt, state);
     if (item.action === 'update' && taken) skip(item, `its address ${taken} is redirected elsewhere (an admin's redirect)`);
+  }
+  // R5: a page synced without a gated part says so
+  for (const item of items) {
+    const p = item.action === 'skipped' || item.action === 'removed-from-seed' ? undefined : seedPages.find((x) => x.slug === item.key);
+    const held = p ? heldPartOf(p, c.gates) : null;
+    if (held) item.note = item.note ? `${item.note}; ${held}` : held;
   }
   for (const row of state.pages) {
     if (matched.has(row.id) || row.status === 'archived') continue;
@@ -795,8 +812,15 @@ function planPosts(c: PlanCtx, categoryPlan: readonly SyncItem[]): SyncItem[] {
     const row = state.posts.find((r) => r.kind === p.kind && r.slug === p.slug);
     const path = cmsPostPath(p.kind, p.slug, p.category)!;
     const item = newItem('post', key, row?.id ?? null, [path]);
-    item.post = { kind: p.kind, slug: p.slug, category: p.category, input };
     items.push(item);
+    // R5: behind a closed gate — never created, updated or archived (one already in the CMS is left as it is)
+    if (p.requires && !isOffered(p.requires, c.gates)) {
+      item.action = 'held';
+      item.note = `${GATE_HELD[p.requires]}${row ? ` — in the CMS already (#${row.id}${isPostLive(row) ? ', live' : ''}): left as it is` : ''}`;
+      if (row) matched.add(row.id);
+      continue;
+    }
+    item.post = { kind: p.kind, slug: p.slug, category: p.category, input };
     const taken = redirectedFrom(state, path);
     if (!row) {
       if (!known(category)) skip(item, `its category ${category} is not in the CMS yet (sync the categories too)`);
@@ -1243,6 +1267,10 @@ export interface CmsSyncOptions {
   mediaDir?: string;
   /** Phase 7: write even with missing media items or keys the manifest does not have (they resolve to nothing) */
   allowMissingMedia?: boolean;
+  /** R5: publish the content of the app even while the platform setting `apps.mobile` lists no center */
+  includeAppContent?: boolean;
+  /** R5: the gates to open, whatever the settings say (tests) */
+  gates?: SeedGates;
 }
 
 export type PurgeReport = 'sent' | 'failed' | 'not configured' | 'none';
@@ -1277,7 +1305,9 @@ function report(items: readonly SyncItem[], out: (l: string) => void, applied: b
   const archived = items.filter((i) => i.archive).length;
   const issues = items.reduce((s, i) => s + i.issues.length, 0);
   // the Phase 7 actions only when there are media items (the earlier report's line stays as it was)
-  const actions = items.some((i) => i.type === 'media') ? ACTIONS : ACTIONS.filter((a) => a !== 'revive' && a !== 'missing');
+  const actions = (items.some((i) => i.type === 'media') ? ACTIONS : ACTIONS.filter((a) => a !== 'revive' && a !== 'missing'))
+    // R5: `held` only when a gate holds something back
+    .filter((a) => a !== 'held' || n('held') > 0);
   out(`totals: ${actions.map((a) => `${n(a)} ${a}`).join(', ')}; ${archived} ${applied ? 'archived' : 'to archive'}${issues ? `; ${issues} publish issue(s)` : ''}`);
 }
 
@@ -1335,10 +1365,17 @@ export async function runCmsSync(opts: CmsSyncOptions = {}): Promise<CmsSyncOutc
     + `; ${[...only].map((t) => GROUP[t]).join(', ')}${opts.archiveRemoved === true ? '; --archive-removed' : ''}${allow ? '; --allow-missing-media' : ''}`);
   const manifest = manifestOf(seed);
   out(`seed: ${manifest.length} media (${mediaDir}), ${seed.pages.length} pages, ${seed.categories.length} categories, ${seed.posts.length} posts, the globals`);
+  // R5: the gates (cms/seed/gates.ts) — the app content is held unless the app is offered or the operator includes it
+  const apps = await getSetting('apps', db as unknown as PlatformConn);
+  const gates = opts.gates ?? seedGatesOf(apps, opts.includeAppContent === true);
+  const listed = apps.mobile.allCenters ? 'every center' : `${apps.mobile.tenantIds.length} center(s)`;
+  out(gates.has('apps')
+    ? `app content: published (${opts.gates ? 'opened by the caller' : opts.includeAppContent ? '--include-app-content' : `the platform setting apps.mobile lists ${listed}`})`
+    : `app content: held — app not offered (${opts.gates ? 'held by the caller' : 'the platform setting apps.mobile lists no center'}; --include-app-content publishes it)`);
   // Phase 7: the files of what is not in the library yet, checked (and, for --apply, written) outside any transaction
   const live = new Set([...(await loadMedia(db as unknown as PlatformConn, manifest.map((m) => m.sha256), false)).values()].filter((r) => !r.deletedAt).map((r) => r.sha256));
   const files = only.has('media') ? await checkMediaFiles(manifest, live, mediaDir, opts.apply === true, allow) : new Map<string, SeedMediaLoad>();
-  const base = { seed, only, archiveRemoved: opts.archiveRemoved === true, files, mediaDir };
+  const base = { seed, only, archiveRemoved: opts.archiveRemoved === true, files, mediaDir, gates };
 
   if (!opts.apply) {
     const r = await db.transaction(async (t) => {
@@ -1416,9 +1453,9 @@ export async function runCmsSync(opts: CmsSyncOptions = {}): Promise<CmsSyncOutc
     only: [...only], archiveRemoved: base.archiveRemoved,
     counts: {
       create: count('create'), revive: count('revive'), update: count('update'), unchanged: count('unchanged'), skipped: count('skipped'), missing: count('missing'),
-      removed: count('removed-from-seed'), archived: archived.length,
+      removed: count('removed-from-seed'), archived: archived.length, held: count('held'),
     },
-    created, revived, updated, archived, skipped: keys((i) => i.action === 'skipped'), fingerprints: result.fingerprints,
+    created, revived, updated, archived, skipped: keys((i) => i.action === 'skipped'), held: keys((i) => i.action === 'held'), fingerprints: result.fingerprints,
     epoch: { from: result.epochBefore, to: epochAfter }, purge,
   });
   out('audit: cms.sync');
@@ -1431,7 +1468,7 @@ export async function cmsSync(argv: string[], io: { out?: (line: string) => void
     args: argv, strict: true,
     options: {
       'dry-run': { type: 'boolean' }, apply: { type: 'boolean' }, only: { type: 'string' }, 'archive-removed': { type: 'boolean' },
-      'media-dir': { type: 'string' }, 'allow-missing-media': { type: 'boolean' },
+      'media-dir': { type: 'string' }, 'allow-missing-media': { type: 'boolean' }, 'include-app-content': { type: 'boolean' },
     },
   });
   if (values['dry-run'] && values.apply) throw new UsageError('choose ONE of --dry-run, --apply');
@@ -1446,6 +1483,7 @@ export async function cmsSync(argv: string[], io: { out?: (line: string) => void
   if (mediaDir !== undefined && !mediaDir.trim()) throw new UsageError('--media-dir needs a directory');
   const r = await runCmsSync({
     apply: values.apply === true, only, archiveRemoved: values['archive-removed'] === true, out: io.out, mediaDir, allowMissingMedia: values['allow-missing-media'] === true,
+    includeAppContent: values['include-app-content'] === true,
   });
   return r.code;
 }

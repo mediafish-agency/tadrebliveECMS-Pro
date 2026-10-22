@@ -70,7 +70,8 @@ function seedWith(fx: MediaFixture, o: { items?: (l: SeedMediaItem[]) => SeedMed
   const base = defaultSyncSeed();
   const plain = (b: L): L => L2(seedMarkdown(b.ar, NO_MEDIA_CONTEXT), seedMarkdown(b.en, NO_MEDIA_CONTEXT));
   const pagesList = base.pages.map((p): SeedPage => (p.slug === 'about' ? withShots(p, o.extraKey) : { ...p, media: undefined }));
-  const postsList: SeedPost[] = base.posts.map((p) => {
+  // R5: without the posts behind a gate (the fresh seed holds them too; cms-sync-gates.int.spec.ts covers them)
+  const postsList: SeedPost[] = base.posts.filter((p) => !p.requires).map((p) => {
     const body = plain(p.body);
     return p.kind === 'help' && p.slug === ARTICLE
       ? { ...p, body: L2(`${body.ar}\n\n![كشف الحضور بعد الحفظ](media:${SHEET} "browser: الكشف بعد الحفظ")`, `${body.en}\n\n![The sheet after saving](media:${SHEET} "browser: The sheet")`) }

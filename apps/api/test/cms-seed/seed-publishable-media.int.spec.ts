@@ -17,7 +17,7 @@ import type { CmsGlobalKey, CmsPageKind, CmsPostKind, L, Lang, SitePageDoc, Site
 import { loadLinkContext } from '../../src/cms/links.js';
 import { cmsPostPath } from '../../src/cms/paths.js';
 import { globalIssues, pageIssues, postIssues, type LinkContext } from '../../src/cms/publish-check.js';
-import { SEED_GLOBAL_KEYS, SEED_MEDIA, SEED_PAGES, SEED_POSTS, seedCms } from '../../src/cms/seed/index.js';
+import { NO_GATES, SEED_GLOBAL_KEYS, SEED_MEDIA, SEED_PAGES, SEED_POSTS, offeredPosts, seedCms } from '../../src/cms/seed/index.js';
 import { platformDb } from '../../src/db/platform-db.js';
 import { cmsCategories, cmsGlobals, cmsMedia, cmsPages, cmsPageVersions, cmsPosts } from '../../src/db/platform.schema.js';
 
@@ -37,7 +37,8 @@ describe.skipIf(!up)('the seed with its media: a full create publishes everythin
 
   it('seeds an empty CMS, importing every manifest item', async () => {
     const r = await seedCms({ mediaDir: MEDIA_DIR });
-    expect(r).toMatchObject({ seeded: true, pages: SEED_PAGES.length, posts: SEED_POSTS.length });
+    // R5: every gate closed — the article about the mobile app is held
+    expect(r).toMatchObject({ seeded: true, pages: SEED_PAGES.length, posts: offeredPosts(SEED_POSTS, NO_GATES).length });
     const [n] = await platformDb().select({ n: sql<number>`count(*)::int` }).from(cmsMedia);
     expect(n!.n).toBe(SEED_MEDIA.length);
     ctx = await loadLinkContext(platformDb());

@@ -18,6 +18,8 @@
  * Phase 7 (P7-C, docs/PHASE7-PLAN.md §C.5): the manifest's media (cms/seed/media/manifest.ts) are imported first — only
  * when CMS_SEED_MEDIA_DIR is set (their files checked and written before the transaction, as cms-sync does) — and the
  * documents use their ids; without it every `m.ref(key)` is null and every Markdown `media:` reference line is dropped.
+ * R5 (gates.ts): content behind a closed gate is not written — the help article about the mobile app is left out and the
+ * privacy policy is written without its apps section; every gate is closed unless `gates` opens it (specs).
  */
 import { and, eq, sql } from 'drizzle-orm';
 import { CMS_SLUG_RE, SITE_SCOPE_PLATFORM, checkPlanFeatures, parsePageDoc, siteSeoSchema, type SitePageDoc } from '@ecms/shared';
@@ -37,6 +39,7 @@ import { loadSeedMedia } from './media/load.js';
 import { SEED_MEDIA } from './media/manifest.js';
 import { NO_SEED_MEDIA, manifestByKey, resolveSeedMarkdown, resolveSeedMarkdownIn, seedMediaOf } from './media/resolve.js';
 import type { SeedMedia, SeedMediaItem } from './media/types.js';
+import { NO_GATES, offeredPosts, pageFor, type SeedGates } from './gates.js';
 import type { SeedPage } from './types.js';
 
 /** pg_advisory_xact_lock key of the seed (the migrator's session lock is 727001). */
@@ -112,14 +115,18 @@ const skipped = (): CmsSeedResult => ({ seeded: false, pages: 0, globals: 0, cat
 /**
  * Seed the CMS when `cms_pages` is empty. `db`: a platform database handle (tests); `now`: the publish time of every
  * seeded row (the posts are staggered a minute apart before it, newest first); `pages`: the pages to write (tests
- * only; SEED_PAGES otherwise).
+ * only; SEED_PAGES otherwise); `gates`: the gates open (tests only; none otherwise: gates.ts).
  */
-export async function seedCms(opts: { db?: PlatformDb; now?: Date; pages?: readonly SeedPage[]; mediaDir?: string | null; media?: readonly SeedMediaItem[] } = {}): Promise<CmsSeedResult> {
+export async function seedCms(opts: {
+  db?: PlatformDb; now?: Date; pages?: readonly SeedPage[]; mediaDir?: string | null; media?: readonly SeedMediaItem[]; gates?: SeedGates;
+} = {}): Promise<CmsSeedResult> {
   // like migratePlatform(): a spec must never write into the development database every worktree shares
   if (process.env['VITEST'] && !opts.db && env().PLATFORM_DB === SHARED_DEV_PLATFORM_DB) {
     throw new Error(`tests must not seed the shared '${SHARED_DEV_PLATFORM_DB}' database: use test/platform/platform-test-db.ts`);
   }
-  const pages = opts.pages ?? SEED_PAGES;
+  const gates = opts.gates ?? NO_GATES;
+  const pages = (opts.pages ?? SEED_PAGES).map((p) => pageFor(p, gates));
+  const posts = offeredPosts(SEED_POSTS, gates);
   const manifest = opts.media ?? SEED_MEDIA;
   const mediaDir = opts.mediaDir === undefined ? (env().CMS_SEED_MEDIA_DIR ?? null) : opts.mediaDir;
   // Phase 7: the media files are checked and written BEFORE the transaction (content-addressed: harmless if it rolls
@@ -184,7 +191,7 @@ export async function seedCms(opts: { db?: PlatformDb; now?: Date; pages?: reado
       .map((c) => [`${c.kind}:${c.slug}`, c.id]));
 
     const rank = { blog: 0, help: 0 };
-    const postRows = await tx.insert(cmsPosts).values(SEED_POSTS.map((p) => ({
+    const postRows = await tx.insert(cmsPosts).values(posts.map((p) => ({
       kind: p.kind, slug: p.slug, categoryId: categoryIds.get(`${p.kind}:${p.category}`) ?? null, title: p.title, excerpt: p.excerpt,
       bodyMd: seedBody(p.body, mctx), bodyPublished: seedBody(p.body, mctx), authorName: p.author, tags: p.tags, seo: seedPostSeo(p, mctx.media), langs: ['ar', 'en'], status: 'published' as const,
       publishedAt: new Date(now.getTime() - 60_000 * rank[p.kind]++), featured: p.featured, createdAt: now, updatedAt: now,

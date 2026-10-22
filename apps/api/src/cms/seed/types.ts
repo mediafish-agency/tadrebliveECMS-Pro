@@ -26,7 +26,18 @@ export interface SeedPage {
    * cms-sync and the fresh seed use it when present. Write both with `...withMedia((m) => ({ … }))` (media/resolve.ts).
    */
   media?: (m: SeedMedia) => SitePageDoc;
+  /**
+   * R5 (gates.ts): the page WITH a part that needs a gate (the privacy policy's apps section). `doc` is the page without
+   * it — what is published while the gate is closed; this document replaces it once the gate opens. No media builder.
+   */
+  gated?: { requires: SeedGate; doc: SitePageDoc; what: string };
 }
+
+/**
+ * What a part of the seed needs before it may be published (R5, cms/seed/gates.ts): `apps` — the ECMS Pro apps are
+ * offered (the owner paused the mobile app on 2026-10-22).
+ */
+export type SeedGate = 'apps';
 
 /** A blog or help category (`cms_categories`). */
 export interface SeedCategory {
@@ -52,6 +63,8 @@ export interface SeedArticle {
   excerpt: L;
   /** Markdown */
   body: L;
+  /** R5: held back (never created by the fresh seed, `held` in cms-sync) until this gate opens (gates.ts) */
+  requires?: SeedGate;
 }
 
 /** A launch post: content/blog.ts (docs/design/copy/blog/<file> mirrors it). */
@@ -64,6 +77,13 @@ export interface SeedBlogPost extends SeedArticle {
 export interface SeedLegalText {
   file: string;
   key: 'terms' | 'privacy' | 'refund' | 'cookies';
-  /** Markdown */
+  /** the version recorded with the signup consents (`cms_pages.legal_version`); absent = pages/legal.ts SEED_LEGAL_VERSION */
+  version?: string;
+  /** Markdown — the full text (the deck's) */
   body: L;
+  /**
+   * R5 (gates.ts): sections of `body` (`### <n>. …`, named by their heading line) that need a gate: while it is closed
+   * the page leaves them out and numbers the later sections down
+   */
+  gated?: readonly { requires: SeedGate; heading: L }[];
 }

@@ -1,12 +1,15 @@
 # سياسة الخصوصية، الإصدار 2 — Privacy policy, version 2
 
-> **مسودة للمراجعة القانونية — لا تُنشر قبل موافقة المحامي.**
+> **نُشر في 2026-10-22 بعد موافقة المحامي.**
 >
-> **Draft for legal review — not published.** Phase 7, P7-E. Version 1 (`docs/design/copy/legal/privacy.md`, live) with
-> the Phase 7 ad tracking added (P7-B: `docs/PRIVACY.md` P8, P8b, R30–R32, the transfers and sub-processors tables;
-> `packages/shared/src/tracking.ts`; `apps/api/src/commerce/analytics/hash.ts`). It replaces the live policy at R5,
-> together with `consent-v2.md` and `cookies-v2.md`, before the browser tags are turned on. Everything else is
-> unchanged from version 1, including its open fields «[…]» and its own legal-review notes.
+> **Published 2026-10-22 (R5): approved by the lawyer.** This file stays as the record of the text the lawyer approved,
+> its change list and the questions put to them; the live copy is `docs/design/copy/legal/privacy.md` (the seed:
+> `cms/seed/content/legal.ts`, `legal_version` 2.0), and `apps/api/test/cms-seed/deck-sync.spec.ts` checks that the
+> published text is exactly this one. The live deck file also keeps Phase 8's «١١. تطبيقات ECMS Pro» — held until the app
+> ships (`cms/seed/gates.ts`), so the published policy is this text, sections 1–11. Version 1 with the Phase 7 ad
+> tracking added (P7-B: `docs/PRIVACY.md` P8, P8b, R30–R32, the transfers and sub-processors tables;
+> `packages/shared/src/tracking.ts`; `apps/api/src/commerce/analytics/hash.ts`). Everything else is unchanged from version
+> 1, including its open fields «[…]» and its own legal-review notes.
 >
 > **Changed from version 1:** §2 (the analytics and ad rows; the account events; what the vendors' tools collect on the
 > page), §3 (retention of the consent kept with a signup, `ecms_utm`, `ecms_ft`, the vendors' cookies), §4 (Google,

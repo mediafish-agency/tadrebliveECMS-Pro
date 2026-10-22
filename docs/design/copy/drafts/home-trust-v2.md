@@ -1,13 +1,14 @@
 # الصفحة الرئيسية: بطاقة الثقة السادسة، الإصدار 2 — Home trust card 6, version 2
 
-> **مسودة للمراجعة القانونية — لا تُنشر قبل موافقة المحامي.**
+> **نُشر في 2026-10-22 بعد موافقة المحامي (العنوان الأول، دون البديل).**
 >
-> **Draft for legal review — not published.** Phase 7, P7-E. The home page's «بيانات مركزك في أمان» section (`#trust`,
-> `cms/seed/pages/home.ts` `safe('zap', …)`, `docs/design/copy/home.md` row 6) says «سريع ودون أدوات تتبع». That is
-> true while the browser tags are off. Once R5 turns them on, the ECMS Pro marketing pages (the home page among them) load
-> Google Analytics, Google Ads, Meta and TikTok after consent, so a title that seems to cover the whole site would no
-> longer be true. Center websites and the portal never load them (`TAG_PAGE_TYPES`: platform host only; center hosts are
-> another renderer path), so the card's text stays true.
+> **Published 2026-10-22 (R5): approved by the lawyer — the v2 title, the text unchanged (not the alternative).** The live
+> copy is `cms/seed/pages/home.ts` `safe('zap', …)` and `docs/design/copy/home.md` row 6. The home page's «بيانات مركزك
+> في أمان» section (`#trust`) said «سريع ودون أدوات تتبع». That was true while the browser tags were off. Once R5 turns them
+> on, the ECMS Pro marketing pages (the home page among them) load Google Analytics, Google Ads, Meta and TikTok after
+> consent, so a title that seems to cover the whole site would no longer be true. Center websites and the portal never
+> load them (`TAG_PAGE_TYPES`: platform host only; center hosts are another renderer path), so the card's text stays
+> true.
 
 ## The card
 

@@ -14,7 +14,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { HELP_ARTICLES, NO_MEDIA_CONTEXT, SEED_POSTS, seedCms, seedMarkdown } from '../../src/cms/seed/index.js';
+import { HELP_ARTICLES, NO_GATES, NO_MEDIA_CONTEXT, SEED_POSTS, offeredPosts, seedCms, seedMarkdown } from '../../src/cms/seed/index.js';
 import { migrateDb } from '../../src/db/migrator.js';
 
 const MIGRATION_FILE = '0006_help_placeholders';
@@ -150,7 +150,8 @@ describe.skipIf(!up)('platform migration 0006_help_placeholders (integration)', 
     // library writes it (Phase 7: its figures dropped), the two articles as this spec set them
     const written = (p: (typeof SEED_POSTS)[number]): Body => (p.kind === 'help' && (p.slug === 'take-attendance' || p.slug === 'self-check-in-and-cards')
       ? { ar: p.body.ar, en: p.body.en } : { ar: seedMarkdown(p.body.ar, NO_MEDIA_CONTEXT), en: seedMarkdown(p.body.en, NO_MEDIA_CONTEXT) });
-    for (const p of SEED_POSTS) expect(after.get(p.slug)!.body_published, p.slug).toEqual(written(p));
+    // R5: the posts the seed wrote (every gate closed: help/kiosk-tablet, about the mobile app, is held)
+    for (const p of offeredPosts(SEED_POSTS, NO_GATES)) expect(after.get(p.slug)!.body_published, p.slug).toEqual(written(p));
     expect(await epoch()).toBe(epochBefore + 1);
     expect((await db.query(`select count(*)::int as n from drizzle.__drizzle_migrations`)).rows[0]).toEqual({ n: JOURNAL.length });
   });
