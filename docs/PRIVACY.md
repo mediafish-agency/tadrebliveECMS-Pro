@@ -76,7 +76,9 @@ LMS account links. Things the platform does with it, on the center's behalf:
 - «التعلّم» (Phase 9, closed unless the platform listed the center and its owner accepted the learning processor
   addendum): learners study the center's courses in the portal — the portal then stores their progress and quiz
   answers, and students may sign in themselves by their own number or a center-issued code + PIN; lesson files live in
-  a dedicated learning bucket (or the API's private disk without it). Purged on schedule (R40–R45). Its DPIA chapter:
+  a dedicated learning bucket (or the API's private disk without it). Purged on schedule (R40–R45). Phase 9b: a lesson
+  may be shown from an outside video platform the center chooses (YouTube, Vimeo, Google Drive, Facebook, any `https`
+  page), loaded in the learner's browser only on the press (the learning addenda v2). Its DPIA chapter:
   `docs/PORTAL.md` §14.
 
 ## 3. Retention schedule
@@ -195,7 +197,7 @@ portal ship, and at least once a year. The portal's own assessment is `docs/PORT
 | Media bucket + CDN (Phase 5) | DigitalOcean Spaces in **the droplet's region** (e.g. `fra1`) **[owner: confirm]**; the CDN's edge worldwide | public site / CMS images (public-read, cached at the edge up to 1 day after deletion); the inbox's files as **private** objects (never through the CDN) | Same as hosting | One hosting decision (above) |
 | A center's own WhatsApp Business (Phase 5) | Meta, under the **center's** contract | the center's messages, files, profile names, statuses; portal codes when the center turns them on | The center's contract with Meta **[legal]** | `docs/WHATSAPP.md` §10 |
 | The learning bucket + CDN («التعلّم», Phase 9) | DigitalOcean Spaces, a bucket of its own in **the media bucket's region** **[owner: confirm]**; the CDN's edge worldwide (P2's encrypted segments only) | lesson PDFs and video sources as **private** objects (presigned links, minutes); P2: encrypted segments (public-read, unguessable, useless without the session's keys); lesson images go to the media bucket (above) | Same as hosting | One hosting decision (above); `docs/OPS.md` §15.2 |
-| YouTube lessons («التعلّم») | Google (outside Egypt), as **its own controller** for the learner's browser | what YouTube collects when the learner presses play (the player loads only then, from `youtube-nocookie.com`) | The center's choice of a YouTube lesson; named in the learning privacy addendum **[legal]** | `docs/PORTAL.md` §14.9 |
+| YouTube lessons and lessons from other platforms («التعلّم»; Phase 9b: any platform) | Google (YouTube) and the platform the center chose (Vimeo, Google Drive, Facebook, Dailymotion, Loom, … or any `https` page) — mostly outside Egypt —, each as **its own controller** for the learner's browser | what the platform collects when the learner presses play (the player loads only then; the platform's name and address are shown before), and the center's site address (`strict-origin-when-cross-origin`); nothing else from the portal | The center's choice of the lesson's platform; named in the learning addenda **v2** (privacy: every learner re-accepts; processor: the owner accepts before a non-YouTube lesson is published) **[legal]** | `docs/PORTAL.md` §14.9; `docs/LEARNING.md` §1.1 |
 
 The portal (Phase 4) adds no destination: its codes go through the same Odoo bridge to WhatsApp (and SMS only when the
 center allows it), and its data lives in the centers' databases on the same hosting (`docs/PORTAL.md` §8). Phase 5 adds
@@ -263,7 +265,7 @@ copies at Meta (the center's own account) and in the encrypted backups age out u
 | tadreb.live LMS (per center, opt-in) | course enrollment | student/guardian mobile, course | [location] |
 | *Not a sub-processor:* Meta (WhatsApp Business Cloud API, **per center**, Phase 5) | the center's own WhatsApp Business number, under the **center's** contract with Meta; listed for transparency | the center's messages, files, profile names, statuses; portal codes when turned on | outside Egypt **[legal: confirm the qualification]** |
 | DigitalOcean Spaces + CDN, the learning bucket («التعلّم», Phase 9) | lesson files: PDFs and video sources (private), P2's encrypted segments (public-read) behind the CDN | the center's content; a teacher's image or voice in a lecture | the media bucket's region **[owner: confirm]**; the CDN's edge worldwide |
-| *Not a sub-processor:* Google (YouTube, «التعلّم») | a YouTube lesson's player, loaded in the learner's browser only on press | what YouTube collects from the browser then | outside Egypt **[legal: confirm the qualification]** |
+| *Not a sub-processor:* Google (YouTube) and the other video platforms a center chooses («التعلّم», Phase 9b) | a lesson's player, loaded in the learner's browser only on press; chosen by the center, not by us | what the platform collects from the browser then, and the center's site address | mostly outside Egypt **[legal: confirm the qualification, and whether the processing annex must list them]** |
 
 Changes to this list are notified to centers per the processing annex **[legal]**.
 
@@ -311,5 +313,5 @@ Changes to this list are notified to centers per the processing annex **[legal]*
    lawyer's review of its processor notice and of Meta's role, the centers' basis for messaging minors, the media
    bucket's region, the proposed periods R26–R29, and the production copy of the onboarding help article.
 8. Close «التعلّم»'s open items (`docs/PORTAL.md` §14.9, `docs/LEARNING.md` §7) before it is made available beyond the
-   demo pilot: the lawyer's review of the two learning addenda and of minors signing in themselves, the period R42, the
+   demo pilot: the lawyer's review of the two learning addenda (v2: the outside platforms) and of minors signing in themselves, the period R42, the
    staff erase action for a student's learning data, and the learning bucket's region.

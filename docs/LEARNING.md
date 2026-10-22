@@ -16,6 +16,7 @@ phone or a computer. The staff author them under «التعلّم» in the cente
 | Phase | What a center gets | Status |
 |---|---|---|
 | **P1** | Courses and units; lessons of four kinds: text (with math, physics and chemistry formulas), PDF, YouTube, quiz; free preview lessons; who studies what (access rules: all students, a group, the teacher's groups of a subject and grade, a grade, a paid month, the full course paid, a manual grant); the question bank (single and multiple choice, true or false), quizzes with pools, time limits and review modes, linked to «الاختبارات»; students signing in themselves by their own mobile number or by student code + PIN; the guardian's view (progress and results); the public catalog «التعلّم الإلكتروني» on the center's website (`/learn`) | This release, **OFF** for every center until the platform lists it |
+| **Phase 9b: lessons from other platforms** «فيديو من منصة أخرى» | A lesson from any video platform, not YouTube only: Vimeo, Google Drive, Google Slides, Facebook, Dailymotion, Loom, Wistia, Bunny Stream, Cloudflare Stream, Microsoft Stream (SharePoint / OneDrive), TikTok, Twitch, Streamable, Internet Archive, SoundCloud, Spotify, or any other `https` page that can be embedded (§1.1) | With the player-embeds merge, still **OFF** for every center until the platform lists it |
 | **P2** | Protected video: encrypted segments, short-lived keys per viewing session, one playback at a time, a device limit, a moving watermark, protection alerts; anti-cheat flags on quizzes; item analysis | Not built. Nothing about it may be said as available |
 | **P3** | App-only lessons «في التطبيق فقط» through the Phase 8 apps; drawing and molecule editors; fill-in-the-blank | Not built |
 
@@ -28,6 +29,33 @@ phone or a computer. The staff author them under «التعلّم» in the cente
 4. The owner (or staff with «إدارة التعلّم») turns «التعلّم» on and chooses how students sign in.
 5. Each learner or guardian accepts «إشعار خصوصية التعلّم» (`LEARNING_PRIVACY_NOTICE`, §4) at their first entry into
    «التعلّم». No learning data is shown before it is accepted.
+
+### 1.1 Lessons from other platforms «فيديو من منصة أخرى» (Phase 9b)
+
+- **What staff paste.** In a lesson of kind «فيديو YouTube» or «فيديو من منصة أخرى», the teacher pastes the video's share
+  link or the platform's embed code («مشاركة ← تضمين»). The API reads it (`parseLrnEmbed`, `@ecms/shared`
+  `learning/embed.ts`) and keeps **only** the platform, the video's own player address, a title and the frame's shape:
+  never the pasted code, a script or any other attribute of it. The editor shows the platform it found and a preview.
+  A YouTube video always becomes a «فيديو YouTube» lesson (its watched parts are measured as before); every other
+  platform a «فيديو من منصة أخرى» lesson.
+- **The platforms.** Known players get their privacy-friendly address (YouTube → `youtube-nocookie.com`, Vimeo with
+  «do not track», Google Drive's `/preview`…): YouTube, Vimeo, Google Drive, Google Slides, Facebook, Dailymotion, Loom,
+  Wistia, Bunny Stream, Cloudflare Stream, Microsoft Stream (SharePoint / OneDrive: the embed code, a share link is
+  refused with «انسخ كود التضمين»), TikTok (the full link, not a `vm.` short one), Twitch, Streamable, Internet Archive,
+  SoundCloud, Spotify. **Any other `https` page** is accepted as «موقع آخر». Refused: `http://` pages of an unknown site,
+  `javascript:` and similar addresses, a user name or password in the address, a non-standard port, an IP address or a
+  local name, and the center's own addresses and the platform's (a frame of our own site would escape its sandbox); a
+  playlist, a channel or a showcase is not one video («انسخ رابط الفيديو نفسه»).
+- **The facade.** Nothing is asked of the platform before the learner presses play: the lesson shows the platform's name
+  and the address the video comes from («يُعرض من: vimeo.com»), then, on the press, the platform's player in a sandboxed
+  frame (scripts and the platform's own storage, its links opening in a new tab; never forms, top navigation, downloads),
+  which receives the center's site address only (`strict-origin-when-cross-origin`). The same facade serves the staff
+  preview, the portal and the free previews of the public site (`/learn/<slug>`).
+- **Progress.** YouTube reports its time (as in P1). Other platforms report nothing to the portal: the learner marks the
+  lesson «تم».
+- **The notices v2 (§4).** Publishing a lesson from a platform other than YouTube needs the owner's acceptance of
+  «إشعار معالجة بيانات التعلّم» version 2 (the API answers `learn_embed_notice_required`; the settings show the owner
+  «نسخة محدّثة»). A YouTube lesson never needs it.
 
 ## 2. The honest limits (the help article and support say exactly this)
 
@@ -42,8 +70,9 @@ phone or a computer. The staff author them under «التعلّم» in the cente
    covers the video, but cannot block it; the Windows app blocks standard capture tools, but not HDMI capture devices;
    macOS and Linux cannot block it.
 5. **PDFs can always be saved** once opened. «السماح بالتنزيل» controls only the download button.
-6. **YouTube lessons are YouTube's.** An unlisted video can be shared by its link. Do not put content there that must stay
-   with your students.
+6. **Lessons from YouTube or any other platform are the platform's.** An unlisted video can be shared by its link on that
+   platform, which alone controls who can watch it (its own privacy settings, its domain restrictions). Do not put
+   content there that must stay with your students.
 
 In P1 only items 5 and 6 apply (no protected video yet); the help article says those two. Items 1–3 are part of the
 processor notice already (§4), so an owner never turns «التعلّم» on believing a recording is impossible. Item 4 is said
@@ -61,6 +90,7 @@ that mentions protection — the site, sales messages, the help center, the app,
 | «علامة مائية متحركة تكشف من سرّب الفيديو» (P2) | «يمنع التصوير» |
 | «منع تسجيل الشاشة في تطبيق Android» (after P3's capture tests pass) | anything about iOS beyond «يوقف التشغيل عند اكتشاف التسجيل» |
 | P1, now: «مقررات ودروس واختبارات إلكترونية في بوابة المركز»، «دروس نصية بمعادلات رياضية ورموز كيميائية»، «ملفات PDF وفيديوهات YouTube»، «اختبارات بتصحيح تلقائي»، «يدخل الطالب برقم محموله أو بكوده ورقمه السري» | any P2 / P3 feature as available («فيديو محمي»، «تطبيق») before it ships; any number of students, centers or results not measured |
+| Phase 9b, now: «دروس فيديو من YouTube وVimeo وGoogle Drive وFacebook ومنصات أخرى»، «لا يُحمَّل مشغّل المنصة إلا عند الضغط على زر التشغيل» | any protection of a video shown from another platform («فيديو محمي من Vimeo»، «لا يمكن مشاركته»): it is the platform's (§2 item 6); a list of platforms longer than §1.1's |
 
 **The lesson settings' help, staff side** (P2; the owner approves it first; `docs/design/copy/learning/claims.md`):
 
@@ -79,16 +109,34 @@ The last sentence appears only once P3 ships.
 
 Learning addenda, not a version 3 of the portal's notices: a global v3 would make every guardian of every center accept
 again, even where «التعلّم» never runs. An addendum is asked only where learning runs. The portal's notices stay version
-2, word for word. Both addenda are **version 1, final wording of 2026-10-21** (completed in place over step 0's draft,
-before any release carried them). From the first release that carries them, a change is a new version and the version
-accepted stays in the file word for word. A change of a retention period, a recipient or a kind of data they state
-needs a new version. **[legal]** Both go to the lawyer with the portal's notices; a wording change after that review is
-version 2, and the lawyer may fold them into the portal's version 3.
+2, word for word. Version 1 of both addenda is the final wording of 2026-10-21 (accepted by the demo pilot); it stays in
+the file word for word. **Version 2 is in force since the player-embeds merge (Phase 9b)**, because v1 named YouTube
+only and a center can now add lessons from any platform (a new recipient):
+- **«إشعار خصوصية التعلّم» v2** — v1 word for word but the 5th paragraph: lessons may be shown from outside video
+  platforms the center chooses (YouTube, Vimeo, Google Drive, Facebook and others); a platform's player loads only on
+  the press, and its name and address are shown before it; the platform then receives what it normally collects from
+  the browser (the network address, the browser type, any cookies it sets) and the center's site address, under its own
+  policy, and nothing else about the student from the portal.
+- **«إشعار معالجة بيانات التعلّم» v2** — v1 word for word but the 4th paragraph (lessons the center adds from outside
+  platforms are shown from them on the press only; the center chooses them; each works under its own terms and privacy
+  policy and receives the browser's usual data and the center's site address; ECMS Pro sends it nothing else) and the
+  5th paragraph's last sentence (such a lesson can be shared by its link on that platform, which alone controls access).
+- **Who accepts again:** every identity of a center with «التعلّم» ON, once, at its next entry (403
+  `learn_notice_required` until then). An ENABLED center stays enabled; its owner sees «نسخة محدّثة» in the settings
+  and must accept v2 before publishing a lesson from a platform other than YouTube (409
+  `learn_embed_notice_required`, publish check `embed_notice`). A rollback restores v1 as current: identities that
+  accepted v2 are asked v1 again (one more tap, nothing lost).
+
+From now on a change is a new version and the version accepted stays in the file word for word. A change of a retention
+period, a recipient or a kind of data they state needs a new version. **[legal]** Both v2 texts go to the lawyer with
+the portal's notices (the outside platforms as recipients the center chooses — independent controllers of what they
+collect after the press —, the center's address they receive, their cookies, and whether the processing annex must list
+them); the lawyer may fold them into the portal's version 3.
 
 | Notice | Asked of | Recorded in | Enforced by | It says |
 |---|---|---|---|---|
-| «إشعار خصوصية التعلّم» | every portal identity (a guardian; a student by number or by code) at its first entry into «التعلّم», after the portal's own notice; again after a new version | `portal_identities.learning_notice_version` + `_at` | the learning gate: 403 `learn_notice_required` until it is the current version | what is kept (progress, quiz answers and scores, attempt times); who sees it (the student, guardians, the course's teacher, the management); self sign-in by mobile or code + PIN (the PIN unrecoverable, the lock); protected video's records and watermark **if the center offers it**; YouTube loads only on press; the controller, the processor and hosting possibly outside Egypt; the periods of R40, R41, R43 and R42; requests go to the center |
-| «إشعار معالجة بيانات التعلّم» | the center's **owner**, before «التعلّم» can be turned on | `lrn_settings.processor_notice_version` + `_accepted_at` + `_accepted_by` | a database check: `enabled` needs an accepted version | the processing on the center's behalf and its instructions (the settings); the center's confirmations (a lawful basis, a student under 18 signs in only with the guardian's knowledge, codes and PINs handed to the student or the guardian only); teachers see only their own courses' learners; DigitalOcean Spaces + CDN for lesson files, YouTube on press; the honest limits (§2, items 1, 2, 3, 5, 6); the periods of R40–R43 and R45, and lesson files removed once deleted; the center's controls and the platform's duties |
+| «إشعار خصوصية التعلّم» | every portal identity (a guardian; a student by number or by code) at its first entry into «التعلّم», after the portal's own notice; again after a new version | `portal_identities.learning_notice_version` + `_at` | the learning gate: 403 `learn_notice_required` until it is the current version | what is kept (progress, quiz answers and scores, attempt times); who sees it (the student, guardians, the course's teacher, the management); self sign-in by mobile or code + PIN (the PIN unrecoverable, the lock); protected video's records and watermark **if the center offers it**; (v2) outside platforms the center chooses load only on press, named before it, and what they receive; the controller, the processor and hosting possibly outside Egypt; the periods of R40, R41, R43 and R42; requests go to the center |
+| «إشعار معالجة بيانات التعلّم» | the center's **owner**, before «التعلّم» can be turned on; v2 before a lesson from another platform than YouTube is published | `lrn_settings.processor_notice_version` + `_accepted_at` + `_accepted_by` | a database check: `enabled` needs an accepted version; the API: switching ON and publishing a non-YouTube embed need the current one | the processing on the center's behalf and its instructions (the settings); the center's confirmations (a lawful basis, a student under 18 signs in only with the guardian's knowledge, codes and PINs handed to the student or the guardian only); teachers see only their own courses' learners; DigitalOcean Spaces + CDN for lesson files, (v2) outside platforms on press, under their own terms; the honest limits (§2, items 1, 2, 3, 5, 6); the periods of R40–R43 and R45, and lesson files removed once deleted; the center's controls and the platform's duties |
 
 Protected video is written as the center's option («إذا قدّم المركز دروسًا بالفيديو المحمي…»), so both texts are true
 in P1 and stay true in P2: P2 needs no new version unless it changes a period or a recipient.
@@ -100,6 +148,10 @@ in P1 and stay true in P2: P2 needs no new version unless it changes a period or
   impossible. Never promise more.
 - **«Can a student share their account?»** With protected video (P2): one playback at a time and a device limit make it
   impractical. In P1 the student's PIN is personal; the center can disable it at any time.
+- **«Can I add a lesson from Vimeo, Google Drive or Facebook?»** Yes: paste the video's link, or its embed code, in a
+  «فيديو من منصة أخرى» lesson (§1.1). The video stays on that platform: who can watch it there is its settings' matter,
+  not ours (a «public» or «unlisted» video can be opened by anyone with its link). The owner accepts the updated
+  processing notice once before the first such lesson is published.
 - **«Who sees my child's answers?»** The child, the course's teacher and the center's management. Guardians see the
   scores (as the quiz's review mode allows), and the answers only when the center lets guardians open lessons («يستطيع
   ولي الأمر فتح الدروس»).
@@ -122,7 +174,7 @@ and the result. Until a row is here, its claim is not allowed (§3).
 
 1. **Approve** the claims copy (§3 and `docs/design/copy/learning/claims.md`) before P2 ships; the help article's P2
    paragraphs go live only after it.
-2. **The lawyer** reviews both addenda, the DPIA chapter (`docs/PORTAL.md` §14), minors signing in themselves, the
+2. **The lawyer** reviews both addenda (v2: the outside platforms), the DPIA chapter (`docs/PORTAL.md` §14), minors signing in themselves, the
    watermark's content, and R42's period.
 3. **R42** («3 years after the last activity») is a proposal stated in both notices: confirm it, or decide before the
    first release that carries them (a later change is a new version).
