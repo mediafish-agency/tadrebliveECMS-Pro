@@ -337,9 +337,12 @@ describe.skipIf(!world.up)('lease loss, failures and the probe', () => {
 });
 
 describe.skipIf(!world.up)('the claim: pause, disk, listing, fairness, priority; cancel on delete', () => {
-  it('204 while paused, without the disk for the source, or for a center no longer listed for video', async (t) => {
+  it('204 while paused, without the disk for the source, or for a center no longer listed for video; never a DRM job', async (t) => {
     need(t);
     await uploadVideo(8192);
+    // LEARN_DRM_SYSTEMS unset: no repackage_drm job exists or is handed out
+    expect((await fw.call('POST', '/api/worker/v1/claim', { capacity: { freeDiskBytes: 100 * 1024 ** 3, memAvailBytes: 1, load1: 0, ffmpeg: '6.1.1' }, kinds: ['repackage_drm'] })).status).toBe(204);
+    expect((await pq<{ kind: string }>(sql`select distinct kind from learning_jobs`)).map((r) => r.kind)).toEqual(['transcode']);
     await setVideoSetting({ paused: true });
     expect((await fw.claim()).status).toBe(204);
     await setVideoSetting();

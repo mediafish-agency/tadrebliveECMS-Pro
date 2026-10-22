@@ -406,6 +406,23 @@ describe.skipIf(!w.up)('beats, the mirror, the usage, views, bandwidth, app-only
     expect(n.map((x) => x.dedupe_key.split(':').pop())).toEqual(['cap', 'refuse']);
   });
 
+  it('«جودة 1080p» in the settings only where protected video is on (P1\'s bytes elsewhere); written by learning:manage', async () => {
+    const admin = await w.staff('admin');
+    expect((await w.call<{ video1080p?: boolean }>('GET', LEARNING_PATHS.settings, { token: admin })).body.video1080p).toBe(false);
+    const put = await w.call<{ video1080p?: boolean }>('PUT', LEARNING_PATHS.settings, { token: admin, body: { video1080p: true } });
+    expect(put.body.video1080p).toBe(true);
+    expect((await q<{ v: boolean }>(sql`select video_1080p as v from lrn_settings where id = 1`))[0]!.v).toBe(true);
+    await videoOn(false);
+    try {
+      const off = await w.call<Record<string, unknown>>('GET', LEARNING_PATHS.settings, { token: admin });
+      expect('video1080p' in off.body).toBe(false);
+      expect((await w.call('PUT', LEARNING_PATHS.settings, { token: admin, body: { video1080p: false } })).body).toMatchObject({ code: 'learn_video_off' });
+    } finally {
+      await videoOn();
+      await w.c1.db.execute(sql`update lrn_settings set video_1080p = false`);
+    }
+  });
+
   it('an app-only lesson on the web → 409 learn_app_only; protected video off → 409 learn_video_off', async () => {
     const l = await videoLesson(w.c1, mediaId, { protection: 'app_only' });
     expect(await start(token, l)).toMatchObject({ status: 409, body: { code: 'learn_app_only' } });
