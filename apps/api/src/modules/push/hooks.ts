@@ -48,6 +48,9 @@ export interface PushHooks {
   pushOn(tenantId: number): Promise<boolean>;
 }
 
+/** The kinds whose students the producer names (the others find theirs: a session's members, an exam's results). */
+const GIVEN_STUDENTS: ReadonlySet<PortalPushKind> = new Set(['attendance.absent', 'attendance.late', 'attendance.arrived', 'payment.recorded']);
+
 let hooks: PushHooks | null = null;
 /** PushModule's registration (null = none). */
 export function registerPushHooks(h: PushHooks | null): void {
@@ -71,6 +74,8 @@ export function pushStaffDelivered(tenantId: number, deliveries: readonly Delive
 export async function portalPushEvent(tx: TenantConn, event: PortalPushEvent | null): Promise<void> {
   const h = hooks;
   if (!h || !event) return;
+  // kinds about the students the producer names: none named, nothing to do (no read at all)
+  if (!event.studentIds.length && GIVEN_STUDENTS.has(event.kind)) return;
   const tenant = event.tenant ?? maybeCtx()?.tenant ?? null;
   if (!tenant) return;
   try {
