@@ -59,6 +59,8 @@ export const routes: Routes = [
   { path: 's/:token', loadComponent: () => import('./features/marks/public-results.page').then((m) => m.PublicResultsPage) },
   // «بوابة الطلاب وأولياء الأمور» (Phase 4, W6): its own lazy shell and session; closed → the neutral page
   { path: 'portal', canMatch: [centerHostOnly], loadChildren: () => import('./features/portal/portal.routes').then((m) => m.PORTAL_ROUTES) },
+  // «تطبيق ECMS Pro للمحمول» (Phase 8, P8-W): `/app` and `/app/pair` (APP_SPA_PATHS, the App Links paths): public, lazy
+  { path: 'app', canMatch: [centerHostOnly], loadChildren: () => import('./features/app-landing/app-landing.routes').then((m) => m.APP_LANDING_ROUTES) },
   // «اشتراك المركز» paywall (Phase 2): a `billing_only` center reaches only the subscription page, in the minimal shell
   {
     path: '',
