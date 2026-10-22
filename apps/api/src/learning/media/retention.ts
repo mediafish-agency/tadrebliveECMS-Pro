@@ -8,6 +8,10 @@
  *     after 1 h, its reservation stopped counting at its 24 h expiry; the bucket's lifecycle aborts the multipart upload
  *     after 2 days too): the multipart upload aborted / the object and a single PUT's staged object (`up/<key>`, O1)
  *     deleted, then the row.
+ *   p9b-int: the learning SVGs (depth's diagram versions and molecules: `lrn_media` images, mime image/svg+xml, ONE file
+ *   `t<id>/lrn/<aa>/<sha>.svg`) under the same rules — the file goes with the row unless a live row holds the same sha256
+ *   (svg-media.ts stores the same drawing once per live row), and never while a diagram version still names the row
+ *   (its foreign key is RESTRICT: the row and its file stay for the next day).
  * Video sources of LIVE videos (keep_source_days) are L-V1's step (P2).
  * The shape is L-A1's LearningRetentionStep (learning/retention/retention.ts: `batch(conn, tenant, now, batchSize)` → how
  * many rows it handled, called until it answers fewer than batchSize, within the run's budget). Since the integration
@@ -37,10 +41,13 @@ interface Row {
   variants: { path: string }[] | null;
 }
 
-/** An image variant's key in the public store (`/files/t<id>/lrn/<aa>/<sha>-<w>.webp` of THIS center only). */
+/**
+ * An image variant's key in the public store (`/files/t<id>/lrn/<aa>/<sha>-<w>.webp`, or — p9b-int — a learning SVG's
+ * `/files/t<id>/lrn/<aa>/<sha>.svg`) of THIS center only.
+ */
 export function imageRel(tenantId: number, path: string): string | null {
   const rel = path.startsWith('/files/') ? path.slice('/files/'.length) : '';
-  return new RegExp(`^t${tenantId}/lrn/[0-9a-f]{2}/[0-9a-f]{64}-[1-9][0-9]{0,4}\\.webp$`).test(rel) ? rel : null;
+  return new RegExp(`^t${tenantId}/lrn/[0-9a-f]{2}/[0-9a-f]{64}(?:-[1-9][0-9]{0,4}\\.webp|\\.svg)$`).test(rel) ? rel : null;
 }
 
 async function dropRow(conn: TenantConn, id: number, where: ReturnType<typeof sql>): Promise<boolean> {
@@ -81,6 +88,10 @@ export async function purgeLearningFilesBatch(conn: TenantConn, tenant: Pick<Ten
   for (const r of deleted) {
     try {
       if (r.kind === 'image') {
+        // p9b-int: a diagram version still naming this drawing keeps it (and its row: the foreign key is RESTRICT)
+        const named = (await conn.execute(sql`
+          select 1 from lrn_diagram_versions where svg_media_id = ${r.id} or png_media_id = ${r.id} limit 1`)).rows.length > 0;
+        if (named) continue;
         const shared = r.sha256
           ? (await conn.execute(sql`select 1 from lrn_media where kind = 'image' and sha256 = ${r.sha256} and deleted_at is null limit 1`)).rows.length > 0
           : false;
