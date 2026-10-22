@@ -55,8 +55,9 @@ const freshIp = (): string => {
   ipSeq++;
   return `198.18.${(ipSeq >> 8) & 255}.${ipSeq & 255}`;
 };
-/** What every app request carries (P8-A1's gate reads them; harmless before). */
-const APP_HEADERS = { 'x-ecms-client': 'ECMS-App/1.0.0 (android 15; 1)', 'x-ecms-device': '0f6e9b9c-3d2a-4b8e-9c1d-2a3b4c5d6e7f' };
+/** What every app request carries (P8-A1's gate reads them): the client header, and a device id — a fresh one each call
+ * unless a test names one (the per-device limits of §2.11 count it). */
+const appHeaders = (device: string = randomUUID()) => ({ 'x-ecms-client': 'ECMS-App/1.0.0 (android 15; 1)', 'x-ecms-device': device });
 
 interface Res<T = unknown> {
   status: number;
@@ -228,11 +229,11 @@ describe.skipIf(!up)('GET /api/public/app/version over HTTP', () => {
 /* ------------------------------------------------------------------ find-center */
 
 describe.skipIf(!up)('POST /api/public/app/find-center/{start,verify}', () => {
-  const start = (phone: string, o: { host?: string; ip?: string } = {}) =>
-    call<AppFindCenterStartResponse & { code?: string }>('POST', MOBILE_PATHS.publicApp.findCenterStart, { body: { phone, lang: 'ar' }, headers: APP_HEADERS, ...o });
+  const start = (phone: string, o: { host?: string; ip?: string; device?: string } = {}) =>
+    call<AppFindCenterStartResponse & { code?: string }>('POST', MOBILE_PATHS.publicApp.findCenterStart, { body: { phone, lang: 'ar' }, headers: appHeaders(o.device), host: o.host, ip: o.ip });
   const verify = (challengeId: string, code: string, o: { host?: string } = {}) =>
     call<AppFindCenterVerifyResponse & { code?: string; details?: { attemptsLeft?: number } }>('POST', MOBILE_PATHS.publicApp.findCenterVerify, {
-      body: { challengeId, code }, headers: APP_HEADERS, ...o,
+      body: { challengeId, code }, headers: appHeaders(), ...o,
     });
   const appChallenges = async () => (await platformDb().select({ n: sql<number>`count(*)::int` }).from(otpChallenges).where(eq(otpChallenges.purpose, 'app_find_center')))[0]!.n;
   const codeFor = (challengeId: string) => loggedOtps().find((o) => o.challengeId === challengeId)?.code ?? null;
@@ -342,10 +343,28 @@ describe.skipIf(!up)('POST /api/public/app/find-center/{start,verify}', () => {
     expect(fourth.body.code).toBe('otp_rate_limited');
   });
 
+  it('per device: from one address, a 6th code from the same device is refused; another device still gets one (§2.11)', async () => {
+    await setApps({ mobile: { allCenters: true, tenantIds: [] }, push: false, directory: false });
+    const ip = freshIp();
+    const device = randomUUID();
+    const phones = Array.from({ length: 6 }, (_, i) => `+20107771240${i}`);
+    for (const phone of phones.slice(0, OTP_LIMITS.perDevicePerHourAppFind)) expect((await start(phone, { ip, device })).status, phone).toBe(200);
+    const sixth = await start(phones[5]!, { ip, device });
+    expect(sixth.status).toBe(429);
+    expect(sixth.body.code).toBe('otp_rate_limited');
+    expect((await start(phones[5]!, { ip })).status).toBe(200);
+    // the challenges carry the device's hash, never its id
+    const rows = await platformDb().select({ deviceHash: otpChallenges.deviceHash }).from(otpChallenges)
+      .where(sql`${otpChallenges.purpose} = 'app_find_center' and ${otpChallenges.deviceHash} is not null`);
+    expect(rows.length).toBeGreaterThanOrEqual(6);
+    expect(rows.every((r) => /^[0-9a-f]{64}$/.test(r.deviceHash!))).toBe(true);
+    expect(JSON.stringify(rows)).not.toContain(device);
+  });
+
   it('bad input is a 422; delivery off is 503 otp_not_configured for every phone', async () => {
     await setApps({ mobile: { allCenters: true, tenantIds: [] }, push: false, directory: false });
     expect((await start('0123')).status).toBe(422);
-    expect((await call('POST', MOBILE_PATHS.publicApp.findCenterStart, { body: { phone: owner, lang: 'fr' }, headers: APP_HEADERS })).status).toBe(422);
+    expect((await call('POST', MOBILE_PATHS.publicApp.findCenterStart, { body: { phone: owner, lang: 'fr' }, headers: appHeaders() })).status).toBe(422);
     expect((await verify('not-a-uuid', '123456')).status).toBe(422);
     expect((await verify(randomUUID(), '12345')).status).toBe(422);
     setOtpDeliveryModeForTests('off');

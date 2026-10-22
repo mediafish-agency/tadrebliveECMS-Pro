@@ -9,7 +9,8 @@
  *
  *  1. start: an `app_find_center` challenge is created and counted for ANY phone — per number together with signup and
  *     find-center, per address in a group of its own (40 an hour: carrier NAT), find-center's daily number counted on its
- *     own (commerce/otp/otp-policy.ts); per device 5 an hour is P8-A2's key in otp.service.ts — and the code is
+ *     own, and per DEVICE 5 an hour (OTP_LIMITS.perDevicePerHourAppFind: the X-ECMS-Device hash the gate put on
+ *     ctx().app, stored on the challenge — commerce/otp/otp-policy.ts, otp.service.ts) — and the code is
  *     delivered only when the phone matches a center, in the BACKGROUND: the answer and its timing are the same for every
  *     phone, and `otp.channel` is always null. Delivery off on this server: 503 otp_not_configured for every phone.
  *  2. verify: the centers the verified phone matches, by the challenge's phone HASH (the raw phone is never stored),
@@ -32,6 +33,7 @@ import { and, eq, inArray, isNotNull } from 'drizzle-orm';
 import type { Request } from 'express';
 import type { z } from 'zod';
 import { MobileApi, Public, SiteApi } from '../../auth/decorators.js';
+import { maybeCtx } from '../../core/tenancy/tenant-context.js';
 import { slugHost } from '../../cms/center/canonical.js';
 import { ZodPipe } from '../../core/http/zod.pipe.js';
 import { tenants } from '../../db/platform.schema.js';
@@ -47,12 +49,12 @@ const LIVE: ('active' | 'suspended')[] = ['active', 'suspended'];
 export class AppFindCenterService {
   constructor(private readonly otp: OtpService) {}
 
-  async start(phoneE164: string, lang: Lang, ip: string | null): Promise<AppFindCenterStartResponse> {
+  async start(phoneE164: string, lang: Lang, ip: string | null, deviceHash: string | null = maybeCtx()?.app?.deviceHash ?? null): Promise<AppFindCenterStartResponse> {
     const ttl = (await getSetting('otp')).ttlSec;
     if (!this.otp.deliveryAvailable()) throw saasError('otp_not_configured');
     // the same work for every phone: one lookup, one counted challenge; only the delivery depends on the match
     const deliver = await this.phoneMatches(phoneE164);
-    const r = await this.otp.issue({ purpose: 'app_find_center', phoneE164, lang, ip, deliver, background: true, prefer: 'sms_first' });
+    const r = await this.otp.issue({ purpose: 'app_find_center', phoneE164, lang, ip, deviceHash, deliver, background: true, prefer: 'sms_first' });
     return { challengeId: r.challengeId, otp: { channel: null, resendAfterSec: OTP_LIMITS.resendCooldownSec, expiresInSec: ttl } };
   }
 
