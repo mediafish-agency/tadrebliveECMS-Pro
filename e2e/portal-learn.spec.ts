@@ -260,6 +260,14 @@ test('5 · the guardian\'s «التعلّم» tab: the addendum, the progress, t
   await expect(tab.getByTestId(LEARN_TID.guardian.course)).toContainText(f.courseTitle);
   await expect(tab.getByTestId(LEARN_TID.guardian.quiz)).toHaveCount(2);
   await expect(tab.getByTestId(LEARN_TID.guardian.quiz).filter({ hasText: f.quiz.title })).toContainText('3');
+  // Phase 9b item 1: opened by its address (a reload, a shared link), the «التعلّم» tab is brought into the strip's
+  // view on a phone — only the strip scrolls
+  await page.reload();
+  await expect(page.getByTestId(LEARN_TID.guardian.course)).toContainText(f.courseTitle);
+  await expect.poll(async () => {
+    const [s, t] = await Promise.all([page.locator('.tabbar').boundingBox(), page.getByTestId(TID.portal.tab('learning')).boundingBox()]);
+    return !!s && !!t && t.x >= s.x - 1 && t.x + t.width <= s.x + s.width + 1;
+  }, { message: 'the open tab inside the strip' }).toBe(true);
   await expectNoSideScroll(page, 'the guardian tab');
   await shot(page, 'ar-guardian');
   const v = await axeCheck(page, 'guardian tab', []);
