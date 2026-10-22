@@ -7687,6 +7687,15 @@ What the Phase 9b security review's playback / worker findings changed on the wi
   `caddy-learning.spec` (the snippets; a real Caddy's log on center / published center / marketing / console hosts with
   ECMS_LEARNING unset and on, case and dot-segment spellings included; `caddy validate` of the production file in both
   states); `caddy.spec` / `caddy-center-site.spec` compare it apart from Release 0.
+- **#8 — the worker's identity** (before its first install; docs/OPS.md §16.3): `/etc/ecms/transcode.env` root:root 0600
+  without the token; the token in `/etc/ecms/transcode.token` (root:root 0600), handed over by the unit as standard
+  input (`StandardInput=file:` + `TRANSCODE_TOKEN_STDIN=1`; `WORKER_TOKEN` in the env file or beside the switch is
+  refused) — in no environment, and the worker's memory closed to ffmpeg by `kernel.yama.ptrace_scope` ≥ 1 (the
+  pre-flight's); every stray process in the unit's cgroup killed after each ffmpeg; root's pause / drain flags in
+  `/run/ecms-transcode-flags` (root:root 0755; `TRANSCODE_FLAG_DIR` / `TRANSCODE_FLAGS`), never in the worker's
+  `/run/ecms-transcode`; `IPAddressDeny=` localhost (Caddy's admin, the API's internals), link-local (the metadata
+  service), the private ranges — no allowlist (Spaces has no stable published addresses). ffmpeg as a second user
+  without network: designed, not built (OPS §16.3 says why).
 
 ### Production readiness checklist (the lead; with the owner where marked)
 Everything runs with `scripts/deploy.sh` / `deploy-caddy.sh` only, a backup before each step, nothing built on the VPS,
@@ -7731,8 +7740,9 @@ the DB server (159.89.183.70) never touched. **Order (R3 → R4 of the plan's §
 6. **The worker** (owner present, off-peak, plan §5.8 as the worker group writes it into docs/OPS.md): backup;
    `lsb_release -a`, `apt-cache policy ffmpeg` (Ubuntu 24.04: 6.1.1, the version benchmarked), `df -h /` (≥ 20 GB free),
    `free -m` (the 4 GB); `apt-get install -y --no-install-recommends ffmpeg`; `useradd --system … ecms-transcode`; the
-   work dir 0700; `/etc/ecms/transcode.env` (root:ecms-transcode 0640: `ECMS_API_URL=https://admin.ecms.tadreb.live`,
-   `WORKER_ID=vps1`, `WORKER_TOKEN` generated ON THE SERVER, never printed) and its sha256 into `api.env`
+   work dir 0700; `/etc/ecms/transcode.env` (root:root 0600: `ECMS_API_URL=https://admin.ecms.tadreb.live`,
+   `WORKER_ID=vps1`, NO token) and `/etc/ecms/transcode.token` (root:root 0600: the token generated ON THE SERVER, never
+   printed, handed to the worker on standard input by the unit — security review #8, docs/OPS.md §16.3) and its sha256 into `api.env`
    `LEARN_WORKER_TOKEN_SHA256` (stdin pattern of docs/LMS.md) + `LEARN_WORKER_ALLOWED_IPS=162.243.84.124`; restart
    ecms-api; `scripts/deploy-transcode.sh`; the unit (`deploy/systemd/ecms-transcode.service`: CPUQuota=100%, Nice=19,
    IOSchedulingClass=idle, MemoryHigh=550M, MemoryMax=700M, MemorySwapMax=0, OOMScoreAdjust=900, the sandbox) →

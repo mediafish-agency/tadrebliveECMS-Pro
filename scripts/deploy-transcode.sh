@@ -2,8 +2,11 @@
 # Install / update the transcoding worker «ecms-transcode» on the app VPS (docs/OPS.md §16; docs/PHASE9-LMS-PLAN.md
 # §5.8 step 4). Nothing is built on the VPS: apps/transcode is built HERE (zero runtime dependencies: dist/ + a
 # package.json saying ESM + VERSION), then:
-#   pre-flight (read-only): node 22 at NODE_BIN, ffmpeg / ffprobe ≥ 6, the user, /etc/ecms/transcode.env (root:<user>
-#     0640, with ECMS_API_URL, WORKER_ID, WORKER_TOKEN — key names only, never a value), the work directory, the unit;
+#   pre-flight (read-only): node 22 at NODE_BIN, ffmpeg / ffprobe ≥ 6, the user, /etc/ecms/transcode.env (root:root
+#     0600 — systemd reads it as root — with ECMS_API_URL and WORKER_ID, and WITHOUT WORKER_TOKEN: key names only, never a
+#     value), /etc/ecms/transcode.token (root:root 0600, one 43-character line: the unit hands it over on standard
+#     input), kernel.yama.ptrace_scope ≥ 1 (ffmpeg, the worker's child as the same user, cannot read the worker's
+#     memory), the flag directory root's (0755, no symlink), the work directory, the unit (security review #8);
 #   upload to <home>/releases/.upload-<ts>, renamed releases/<ts> once complete (a cut-short upload is never a release);
 #   the release's own `--version` as the worker's user;
 #   when the unit is installed: the DRAIN flag (<run>/drain: the worker finishes its job and claims nothing new), a wait
@@ -11,15 +14,18 @@
 #     one is removed), the switch of `current`, a restart, and the check (within HEALTH_WAIT the unit is active and its
 #     MainPID wrote state.json); a failed check switches back and restarts the previous release;
 #   without the unit: the switch only (install the unit next: docs/OPS.md §16.3).
-# The drain flag is removed on EVERY exit path (trap), and the worker ignores one older than 3 h anyway.
+# The drain flag (in /run/ecms-transcode-flags, root's: root never writes into the worker's own /run/ecms-transcode, whose
+# state.json it reads as the worker's user) is removed on EVERY exit path (trap); the worker ignores one older than 3 h.
 # Keeps 3 releases (the live one, the one before it, the newest other).
 # Usage: scripts/deploy-transcode.sh [--dry-run] [--skip-build]
 #        scripts/deploy-transcode.sh --rollback [<release timestamp>] [--dry-run]
 #   --dry-run   the build and the pre-flight only (and what would happen): nothing uploaded, switched or restarted
 # Env: DEPLOY_HOST (root@162.243.84.124); for a local rehearsal only (apps/transcode/test/deploy-transcode.spec.ts):
-#   TRANSCODE_HOME (/srv/ecms-transcode), TRANSCODE_RUN (/run/ecms-transcode), TRANSCODE_ENV (/etc/ecms/transcode.env),
-#   TRANSCODE_USER (ecms-transcode), ENV_OWNER (root), TRANSCODE_WORK (/var/lib/ecms-transcode/work), NODE_BIN
-#   (/usr/bin/node), IDLE_WAIT (7200 s), HEALTH_WAIT (60 s), POLL (30 s), DEPLOY_SRC (.tmp/deploy-transcode: gitignored).
+#   TRANSCODE_HOME (/srv/ecms-transcode), TRANSCODE_RUN (/run/ecms-transcode), TRANSCODE_FLAGS (/run/ecms-transcode-flags),
+#   TRANSCODE_ENV (/etc/ecms/transcode.env), TRANSCODE_TOKEN (/etc/ecms/transcode.token), TRANSCODE_USER (ecms-transcode),
+#   ENV_OWNER / ENV_GROUP (root / root), PTRACE_SCOPE_FILE (/proc/sys/kernel/yama/ptrace_scope), TRANSCODE_WORK
+#   (/var/lib/ecms-transcode/work), NODE_BIN (/usr/bin/node), IDLE_WAIT (7200 s), HEALTH_WAIT (60 s), POLL (30 s),
+#   DEPLOY_SRC (.tmp/deploy-transcode: gitignored).
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd); cd "$ROOT"
 HOST=${DEPLOY_HOST:-root@162.243.84.124}
@@ -41,12 +47,14 @@ remote() { # STEP REL — the VPS part (below), one script bash reads whole, dea
   local cmd
   printf -v cmd '%q ' bash -s -- "$1" "${2:-}" "$HOME_DIR" "${TRANSCODE_RUN:-/run/ecms-transcode}" "${TRANSCODE_ENV:-/etc/ecms/transcode.env}" \
     "${TRANSCODE_USER:-ecms-transcode}" "${ENV_OWNER:-root}" "${TRANSCODE_WORK:-/var/lib/ecms-transcode/work}" "${NODE_BIN:-/usr/bin/node}" \
-    "${IDLE_WAIT:-7200}" "${HEALTH_WAIT:-60}" "${POLL:-30}" "$DRY" "$TS"
+    "${IDLE_WAIT:-7200}" "${HEALTH_WAIT:-60}" "${POLL:-30}" "$DRY" "$TS" "${TRANSCODE_FLAGS:-/run/ecms-transcode-flags}" \
+    "${TRANSCODE_TOKEN:-/etc/ecms/transcode.token}" "${ENV_GROUP:-root}" "${PTRACE_SCOPE_FILE:-/proc/sys/kernel/yama/ptrace_scope}"
   "${SSH[@]}" "$cmd" <<'REMOTE'
 set -uo pipefail
 trap '' HUP PIPE
 main() {
 STEP=$1; REL=$2; HOME_DIR=$3; RUN=$4; ENV=$5; USER_=$6; OWNER=$7; WORK=$8; NODE=$9; IDLE_WAIT=${10}; HEALTH_WAIT=${11}; POLL=${12}; DRY=${13}; TS=${14}
+FLAGS=${15}; TOKEN=${16}; OGROUP=${17}; YAMA=${18}
 RELEASES=$HOME_DIR/releases; CUR=$HOME_DIR/current
 LIVE=$(readlink -f "$CUR" 2>/dev/null || true)
 UNIT=0; systemctl cat ecms-transcode >/dev/null 2>&1 && UNIT=1
@@ -58,13 +66,30 @@ if [ "$STEP" = preflight ]; then
   v=$("$NODE" -v 2>/dev/null || true)
   case $v in v22.*) echo "node $v ($NODE)" ;; *) fail "node 22 is needed at $NODE (found: ${v:-none})" ;; esac
   id "$USER_" >/dev/null 2>&1 && echo "user $USER_" || fail "no user $USER_ (docs/OPS.md §16.2: useradd --system …)"
-  if [ -f "$ENV" ]; then
+  if [ -f "$ENV" ] && [ ! -L "$ENV" ]; then
     perm=$(stat -c '%U:%G %a' "$ENV")
-    [ "$perm" = "$OWNER:$USER_ 640" ] && echo "$ENV $perm" || fail "$ENV is $perm: it must be $OWNER:$USER_ 640 (the worker token)"
-    for k in ECMS_API_URL WORKER_ID WORKER_TOKEN; do grep -Eq "^$k=." "$ENV" || fail "$ENV sets no $k"; done
+    [ "$perm" = "$OWNER:$OGROUP 600" ] && echo "$ENV $perm" || fail "$ENV is $perm: it must be $OWNER:$OGROUP 600 (systemd reads it as root)"
+    for k in ECMS_API_URL WORKER_ID; do grep -Eq "^$k=." "$ENV" || fail "$ENV sets no $k"; done
+    grep -Eq '^[[:space:]]*(export[[:space:]]+)?WORKER_TOKEN=' "$ENV" && fail "$ENV sets WORKER_TOKEN: the token belongs in $TOKEN only — never in the worker's environment (docs/OPS.md §16.2)"
     case $(envkey ECMS_API_URL) in https://*) ;; *) echo "! WARN ECMS_API_URL is not https (local only)" ;; esac
   else
     fail "no $ENV (docs/OPS.md §16.2)"
+  fi
+  # the token: handed over on standard input by the unit (StandardInput=file:), never in an environment
+  if [ -f "$TOKEN" ] && [ ! -L "$TOKEN" ]; then
+    perm=$(stat -c '%U:%G %a' "$TOKEN")
+    [ "$perm" = "$OWNER:$OGROUP 600" ] && echo "$TOKEN $perm" || fail "$TOKEN is $perm: it must be $OWNER:$OGROUP 600"
+    { [ "$(wc -l < "$TOKEN")" -le 1 ] && grep -Eqx '[A-Za-z0-9_-]{43}' "$TOKEN"; } || fail "$TOKEN must hold one line: the 43-character token (docs/OPS.md §16.2)"
+  else
+    fail "no $TOKEN (docs/OPS.md §16.2)"
+  fi
+  ys=$(cat "$YAMA" 2>/dev/null || true)
+  case $ys in [1-3]) echo "kernel.yama.ptrace_scope $ys" ;; *) fail "kernel.yama.ptrace_scope is ${ys:-unknown}: 1 or more is needed (ffmpeg, the worker's child, must not read the worker's memory)" ;; esac
+  if [ -e "$FLAGS" ] || [ -L "$FLAGS" ]; then
+    fp=$(stat -c '%U:%G %a' "$FLAGS")
+    { [ -d "$FLAGS" ] && [ ! -L "$FLAGS" ] && [ "$fp" = "$OWNER:$OGROUP 755" ]; } && echo "flag directory $FLAGS $fp" || fail "$FLAGS is $fp: it must be a directory $OWNER:$OGROUP 755 (the unit creates it)"
+  else
+    echo "flag directory $FLAGS: not there yet (the unit's first start creates it)"
   fi
   ff=$(envkey FFMPEG_BIN); ff=${ff:-/usr/bin/ffmpeg}
   fp=$(envkey FFPROBE_BIN); fp=${fp:-/usr/bin/ffprobe}
@@ -75,7 +100,8 @@ if [ "$STEP" = preflight ]; then
   else echo "! WARN no $WORK yet (the unit's ExecStartPre creates it)"; fi
   echo "unit ecms-transcode: $([ $UNIT = 1 ] && echo "installed ($(systemctl is-active ecms-transcode 2>/dev/null || true))" || echo 'not installed')"
   echo "live release: ${LIVE:-none}"
-  [ -f "$RUN/state.json" ] && echo "state.json: $(tr -d '\n' < "$RUN/state.json" | head -c 300)"
+  st=$(sudo -u "$USER_" cat "$RUN/state.json" 2>/dev/null | tr -d '\n' | head -c 300 || true)
+  [ -n "$st" ] && echo "state.json: $st"
   exit $bad
 fi
 
@@ -94,21 +120,22 @@ fi
 PREV=$LIVE
 echo "→ $STEP: ${PREV:-none} → $REL"
 if [ "$DRY" = 1 ]; then
-  echo "(dry run) would: $([ $UNIT = 1 ] && echo "drop $RUN/drain, wait until state.json says no job (≤ ${IDLE_WAIT} s), ")switch current, $([ $UNIT = 1 ] && echo 'restart ecms-transcode and check it' || echo 'leave the unit to be installed')"
+  echo "(dry run) would: $([ $UNIT = 1 ] && echo "drop $FLAGS/drain, wait until state.json says no job (≤ ${IDLE_WAIT} s), ")switch current, $([ $UNIT = 1 ] && echo 'restart ecms-transcode and check it' || echo 'leave the unit to be installed')"
   exit 0
 fi
 # the release's own entry point loads under node 22, as the worker's user (it reads nothing of the env yet)
 v=$(sudo -u "$USER_" "$NODE" "$REL/dist/main.js" --version 2>&1) || { echo "the release does not start: $v"; [ "$STEP" = deploy ] && rm -rf "$REL"; exit 1; }
 echo "release: worker $v ($(head -n1 "$REL/VERSION" 2>/dev/null))"
 
-state() { tr -d '\n' < "$RUN/state.json" 2>/dev/null || true; }
+# the worker's own file, read as the worker (root never follows what the worker may have put there)
+state() { sudo -u "$USER_" cat "$RUN/state.json" 2>/dev/null | tr -d '\n' || true; }
 job_of() { state | sed -n 's/.*"job":\([0-9a-z]*\).*/\1/p'; }
 pid_of() { state | sed -n 's/.*"pid":\([0-9]*\).*/\1/p'; }
 
 if [ "$UNIT" = 1 ]; then
   # the drain: the job in hand finishes, nothing new is claimed; the flag goes on every exit path
-  trap 'rm -f "$RUN/drain"' EXIT
-  if [ -d "$RUN" ]; then touch "$RUN/drain"; fi
+  trap 'rm -f "$FLAGS/drain"' EXIT
+  if [ -d "$FLAGS" ] && [ ! -L "$FLAGS" ] && [ "$(stat -c %U "$FLAGS")" = "$OWNER" ]; then touch "$FLAGS/drain"; fi
   waited=0
   while systemctl is-active --quiet ecms-transcode && [ -n "$(job_of)" ] && [ "$(job_of)" != null ]; do
     if [ "$waited" -ge "$IDLE_WAIT" ]; then

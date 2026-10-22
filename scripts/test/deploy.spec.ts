@@ -13,7 +13,7 @@
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { createServer as createNetServer } from 'node:net';
 import { tmpdir, userInfo } from 'node:os';
@@ -952,14 +952,19 @@ createServer((req, res) => {
 
   it('Phase 9b: the transcoding worker is paused (its flag) from the migrations through the checks, and resumed on every way out', async () => {
     const trun = join(dir, 'transcode-run');
+    // root's flag directory (security review #8b): the flags never go into the worker's own runtime directory
+    const tflags = join(dir, 'transcode-flags');
     mkdirSync(trun, { recursive: true });
+    mkdirSync(tflags, { recursive: true });
+    const TV = { TRANSCODE_RUN: trun, TRANSCODE_FLAGS: tflags };
     // a stand-in worker: its state.json follows the flag within 50 ms (the real one: within 2 s), every change logged
     const worker = spawn(process.execPath, ['-e', `
       const { appendFileSync, existsSync, writeFileSync } = require('node:fs');
       const r = ${JSON.stringify(trun)};
+      const f = ${JSON.stringify(tflags)};
       let s = '';
       setInterval(() => {
-        const n = existsSync(r + '/pause') ? 'paused' : 'idle';
+        const n = existsSync(f + '/pause') ? 'paused' : 'idle';
         if (n !== s) { s = n; writeFileSync(r + '/state.json', JSON.stringify({ v: 1, state: n, job: null })); appendFileSync(r + '/seen.log', n + '\\n'); }
       }, 50);`], { stdio: 'ignore' });
     const seen = () => (existsSync(join(trun, 'seen.log')) ? readFileSync(join(trun, 'seen.log'), 'utf8').trim().split('\n') : []);
@@ -967,21 +972,22 @@ createServer((req, res) => {
       await until(() => seen().length > 0);
       const order = (out: string, ...marks: string[]) => marks.map((m) => out.indexOf(m));
       // a deploy: paused before the migrations, resumed after the checks
-      const ok = await run(['--skip-build'], {}, { TRANSCODE_RUN: trun });
+      const ok = await run(['--skip-build'], {}, TV);
       expect(ok.status, ok.out).toBe(0);
       const [p, m, live, res] = order(ok.out, 'ecms-transcode paused', '→ migrate platform', '\nlive: ', 'ecms-transcode resumed');
       expect(p).toBeGreaterThan(-1);
       expect(p).toBeLessThan(m);
       expect(live).toBeLessThan(res);
+      expect(existsSync(join(tflags, 'pause'))).toBe(false);
       expect(existsSync(join(trun, 'pause'))).toBe(false);
       // a deploy whose checks fail (rolled back), a failed migration, a rollback: resumed every time
       existing('20190101000009'); // something to roll back to, whatever ran before
       for (const [args, o, status] of [[['--skip-build'], { healthy: false }, 1], [['--skip-build'], { migrateFails: true }, 1], [['--rollback'], {}, 0]] as const) {
-        const r = await run([...args], o, { TRANSCODE_RUN: trun });
+        const r = await run([...args], o, TV);
         expect(r.status, r.out).toBe(status);
         expect(r.out).toContain('ecms-transcode paused');
         expect(r.out).toContain('ecms-transcode resumed');
-        expect(existsSync(join(trun, 'pause')), args.join(' ')).toBe(false);
+        expect(existsSync(join(tflags, 'pause')), args.join(' ')).toBe(false);
       }
       // the stand-in saw the pauses (two back to back may read as one) and is running again
       await until(() => seen().at(-1) === 'idle');
@@ -989,10 +995,17 @@ createServer((req, res) => {
       // the worker's state.json never said paused (stopped, or still starting): the deploy goes on after 5 s
       worker.kill();
       writeFileSync(join(trun, 'state.json'), '{"v":1,"state":"idle","job":null}');
-      const slow = await run(['--skip-build'], {}, { TRANSCODE_RUN: trun });
+      const slow = await run(['--skip-build'], {}, TV);
       expect(slow.status, slow.out).toBe(0);
       expect(slow.out).toContain('ecms-transcode: pause flag set (its state.json does not say paused');
       expect(slow.out).toContain('ecms-transcode resumed');
+      expect(existsSync(join(tflags, 'pause'))).toBe(false);
+      // a flag directory that is a symlink (or missing): not this script's to write — no worker paused, the deploy goes on
+      const link = join(dir, 'transcode-flags-link');
+      symlinkSync(trun, link);
+      const odd = await run(['--skip-build'], {}, { TRANSCODE_RUN: trun, TRANSCODE_FLAGS: link });
+      expect(odd.status, odd.out).toBe(0);
+      expect(odd.out).not.toContain('ecms-transcode paused');
       expect(existsSync(join(trun, 'pause'))).toBe(false);
     } finally {
       worker.kill();
@@ -1056,7 +1069,7 @@ describe('deploy/ecms-backup.sh: the transcoding worker\'s pause flag around the
     mkdirSync(join(dir, 'bin'));
     // pg_dump notes whether the flag was there during each dump
     script(join(dir, 'bin', 'psql'), 'case "${@: -1}" in *to_regclass*) [ -n "${FAKE_PSQL_DOWN:-}" ] && exit 2; echo t ;; esac\n');
-    script(join(dir, 'bin', 'pg_dump'), 'while [ $# -gt 0 ]; do case $1 in -f) out=$2; shift ;; esac; shift; done\n[ -e "$TRANSCODE_RUN/pause" ] && echo flag >> "$FAKE_LOG/dumps.log" || echo none >> "$FAKE_LOG/dumps.log"\necho dump > "$out"\n');
+    script(join(dir, 'bin', 'pg_dump'), 'while [ $# -gt 0 ]; do case $1 in -f) out=$2; shift ;; esac; shift; done\n[ -e "$TRANSCODE_FLAGS/pause" ] && echo flag >> "$FAKE_LOG/dumps.log" || echo none >> "$FAKE_LOG/dumps.log"\necho dump > "$out"\n');
   });
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -1064,7 +1077,7 @@ describe('deploy/ecms-backup.sh: the transcoding worker\'s pause flag around the
     const run = mkdtempSync(join(dir, 'run-'));
     const r = spawnSync('bash', [join(ROOT, 'deploy/ecms-backup.sh')], {
       encoding: 'utf8',
-      env: { PATH: `${join(dir, 'bin')}:${process.env['PATH']}`, HOME: run, FAKE_LOG: run, BACKUP_ROOT: join(run, 'backups'), DB_HOST: 'db.invalid', PGPASSFILE: '/dev/null', TRANSCODE_RUN: trun, ...extra },
+      env: { PATH: `${join(dir, 'bin')}:${process.env['PATH']}`, HOME: run, FAKE_LOG: run, BACKUP_ROOT: join(run, 'backups'), DB_HOST: 'db.invalid', PGPASSFILE: '/dev/null', TRANSCODE_FLAGS: trun, ...extra },
     });
     const dumps = existsSync(join(run, 'dumps.log')) ? readFileSync(join(run, 'dumps.log'), 'utf8').trim().split('\n') : [];
     return { ...r, dumps };
@@ -1092,6 +1105,13 @@ describe('deploy/ecms-backup.sh: the transcoding worker\'s pause flag around the
     const none = backup(join(dir, 'no-such-dir'));
     expect(none.status).toBe(0);
     expect(none.dumps).toEqual(['none']);
+    // a flag directory that is a symlink (the worker's doing?) is never written through (security review #8b)
+    const target = mkdtempSync(join(dir, 'target-'));
+    const link = join(dir, 'flags-link');
+    symlinkSync(target, link);
+    const viaLink = backup(link);
+    expect(viaLink.dumps).toEqual(['none']);
+    expect(existsSync(join(target, 'pause'))).toBe(false);
   });
 
   it('a backup that ends early (the platform DB unreachable) still removes the flag', () => {

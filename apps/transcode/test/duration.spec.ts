@@ -95,7 +95,7 @@ const until = async (what: string, f: () => boolean, ms = 60_000): Promise<void>
 
 function worker(ffmpeg = FFMPEG, renditionLimit?: number): Worker {
   const e = readEnv({
-    ECMS_API_URL: api.url, WORKER_ID: 'dur1', WORKER_TOKEN: TOKEN, TRANSCODE_WORK_DIR: work, TRANSCODE_RUN_DIR: run,
+    ECMS_API_URL: api.url, WORKER_ID: 'dur1', WORKER_TOKEN: TOKEN, TRANSCODE_WORK_DIR: work, TRANSCODE_RUN_DIR: run, TRANSCODE_FLAG_DIR: run,
     TRANSCODE_MIN_FREE_DISK_GB: '1', FFMPEG_BIN: ffmpeg, FFPROBE_BIN: FFPROBE, TRANSCODE_PAUSE_UNITS: '',
   });
   return new Worker({
@@ -103,7 +103,7 @@ function worker(ffmpeg = FFMPEG, renditionLimit?: number): Worker {
     ...(renditionLimit ? { renditionLimitMs: () => renditionLimit } : {}),
     readings: async (_pids, _full, now) => ({
       at: now, load1: 0.1, ownRunnable: 0, cpuSome10: 0, memSome10: 0, memAvailBytes: 8 * 1024 ** 3, freeDiskBytes: 50 * 1024 ** 3,
-      ...(await readFlags({ procRoot: '/proc', cgroupRoot: '/sys/fs/cgroup', workDir: e.workDir, runDir: e.runDir, pauseUnits: [], quotaCores: 1 }, now)),
+      ...(await readFlags({ procRoot: '/proc', cgroupRoot: '/sys/fs/cgroup', workDir: e.workDir, flagDir: e.flagDir, pauseUnits: [], quotaCores: 1 }, now)),
     }),
   });
 }

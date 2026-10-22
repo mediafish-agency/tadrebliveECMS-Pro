@@ -15,7 +15,7 @@ import { parseClearPlaylist } from './hls.js';
 import { LADDER, OVERRUN_ABORT_MS, codecsOf, eligible, encodeArgs, largestFirst, outputFps, outputSize, posterArgs, renditionLimitMs } from './ladder.js';
 import { failDetail, type Logger } from './log.js';
 import { probeArgs, parseProbe, type ProbeResult } from './probe.js';
-import { runChild, type ChildHandle } from './proc.js';
+import { runChild, sweepStrays, type ChildHandle } from './proc.js';
 import {
   LIMITS, PATHS, RENDITIONS, UPLOAD_PATH_RE, type ClaimedJob, type FailureCode, type HeartbeatAnswer, type ProbeAnswer,
   type ProbeReject, type Rendition, type RenditionBody, type Stage, type UploadUrlsAnswer,
@@ -425,6 +425,8 @@ export class JobRun {
     if (this.pausedBy) c.stop();
     const res = await c.done;
     this.child = null;
+    const strays = await sweepStrays(this.d.cgroupDir);
+    if (strays) this.d.log('warn', 'processes a child left behind were killed', { job: this.id, what, count: strays });
     if (this.aborted) throw this.aborted;
     if (res.timedOut) {
       // a rendition past its watchdog costs more than its duration explains (security review #2): never retried

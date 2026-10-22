@@ -3,7 +3,8 @@
  * whole group, a resume SIGCONT, a stop SIGTERM then SIGKILL — never a signal to anything outside the group.
  */
 import { spawn } from 'node:child_process';
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
+import { basename, join } from 'node:path';
 
 export interface ChildResult { code: number | null; signal: NodeJS.Signals | null; stderrTail: string; timedOut: boolean; killedByUs: boolean }
 
@@ -122,4 +123,30 @@ export function runChild(bin: string, args: string[], o: RunOpts = {}): ChildHan
     kill,
     stdout: () => stdout,
   };
+}
+
+/** The unit whose cgroup the stray sweep may empty (never a shell's, a spec's or a bench's cgroup). */
+export const WORKER_UNIT = 'ecms-transcode.service';
+
+/**
+ * Nothing a child started outlives it (security review #8c, defence in depth): after each ffmpeg / ffprobe ends, every
+ * other process in the worker's OWN unit cgroup — a decoder exploit's daemon that left the process group to wait for
+ * the next center's source — is SIGKILLed. Only when the worker runs as the unit (`…/ecms-transcode.service`); the
+ * count killed, 0 otherwise.
+ */
+export async function sweepStrays(cgroupDir: string | null, self = process.pid): Promise<number> {
+  if (!cgroupDir || basename(cgroupDir) !== WORKER_UNIT) return 0;
+  const procs = await readFile(join(cgroupDir, 'cgroup.procs'), 'utf8').catch(() => '');
+  let n = 0;
+  for (const line of procs.split('\n')) {
+    const pid = Number(line.trim());
+    if (!Number.isInteger(pid) || pid <= 1 || pid === self) continue;
+    try {
+      process.kill(pid, 'SIGKILL');
+      n++;
+    } catch {
+      /* gone */
+    }
+  }
+  return n;
 }

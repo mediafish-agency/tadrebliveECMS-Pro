@@ -1902,10 +1902,11 @@ the 4 GB resize comes later and is no prerequisite), under hard limits, and **th
 | Path | What |
 |---|---|
 | `/srv/ecms-transcode/current` → `releases/<ts>` | the release (`dist/`, an ESM `package.json`, `VERSION`); 3 kept |
-| `/etc/ecms/transcode.env` (root:ecms-transcode 0640) | `ECMS_API_URL`, `WORKER_ID`, `WORKER_TOKEN`, `LEARN_S3_ENDPOINT` (+ optional `TRANSCODE_*`, §16.6) |
+| `/etc/ecms/transcode.env` (**root:root 0600**: systemd reads it as root) | `ECMS_API_URL`, `WORKER_ID`, `LEARN_S3_ENDPOINT` (+ optional `TRANSCODE_*`, §16.6) — **never the token** |
+| `/etc/ecms/transcode.token` (**root:root 0600**) | the worker token, one line: the unit hands it over as standard input (`StandardInput=file:`), never in an environment (§16.3) |
 | `/var/lib/ecms-transcode/work` (0700) | one job's source and clear segments while it runs — emptied before every start, after every stop and at every job's end |
-| `/run/ecms-transcode/state.json` | what it does: `{state: idle | working | paused, job, stage, rendition, progress, pauseReason, reasons, draining}` |
-| `/run/ecms-transcode/pause`, `…/drain` | root's flags: pause (deploy.sh, ecms-backup.sh), drain (deploy-transcode.sh) |
+| `/run/ecms-transcode/state.json` | the worker's (its own runtime directory): `{state: idle | working | paused, job, stage, rendition, progress, pauseReason, reasons, draining}` — root only reads it (as the worker's user where it prints it) |
+| `/run/ecms-transcode-flags/pause`, `…/drain` | root's flags in **root's** directory (root:root 0755, created by the unit's first start; the worker only reads it): pause (deploy.sh, ecms-backup.sh), drain (deploy-transcode.sh) |
 
 ### 16.1 ffmpeg: the distro package (decided)
 
@@ -1930,15 +1931,17 @@ build (johnvansickle's, pinned by sha256 in this section) is the fallback only f
    install -d -m 0755 /srv/ecms-transcode /srv/ecms-transcode/releases
    ```
 3. **The token, made ON THE SERVER and never printed** (its sha256 goes to the API; one heredoc, nothing in argv or the
-   history; the API's env backed up first):
+   history; the API's env backed up first). The token goes to its OWN root-only file — never into `transcode.env` or any
+   environment: ffmpeg runs as the worker's user and can read whatever that user can (security review #8, §16.3):
    ```bash
    ssh root@162.243.84.124 'bash -s' <<'SH'
    set -euo pipefail; umask 077
    cp -p /etc/ecms/api.env /etc/ecms/api.env.bak-$(date +%Y%m%d%H%M%S)
    T=$(/usr/bin/node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("base64url"))')
    S3=$(sed -n 's/^LEARN_S3_ENDPOINT=//p' /etc/ecms/api.env | tail -1)
-   printf 'ECMS_API_URL=https://admin.ecms.tadreb.live\nWORKER_ID=vps1\nWORKER_TOKEN=%s\nLEARN_S3_ENDPOINT=%s\n' "$T" "$S3" > /etc/ecms/transcode.env
-   chown root:ecms-transcode /etc/ecms/transcode.env; chmod 0640 /etc/ecms/transcode.env
+   printf '%s\n' "$T" > /etc/ecms/transcode.token
+   printf 'ECMS_API_URL=https://admin.ecms.tadreb.live\nWORKER_ID=vps1\nLEARN_S3_ENDPOINT=%s\n' "$S3" > /etc/ecms/transcode.env
+   chown root:root /etc/ecms/transcode.token /etc/ecms/transcode.env; chmod 0600 /etc/ecms/transcode.token /etc/ecms/transcode.env
    sed -i '/^LEARN_WORKER_TOKEN_SHA256=/d;/^LEARN_WORKER_ALLOWED_IPS=/d' /etc/ecms/api.env
    printf 'LEARN_WORKER_TOKEN_SHA256=%s\nLEARN_WORKER_ALLOWED_IPS=162.243.84.124\n' "$(printf '%s' "$T" | sha256sum | cut -d' ' -f1)" >> /etc/ecms/api.env
    unset T
@@ -1948,10 +1951,13 @@ build (johnvansickle's, pinned by sha256 in this section) is the fallback only f
    (No `LEARN_S3_ENDPOINT` in api.env yet = no bucket: the worker's URL check then allows the API's host only, and the
    API hands out no job — protected video needs the bucket and its CDN, §15.2.)
 4. **The code:** `bash scripts/deploy-transcode.sh --dry-run`, then `bash scripts/deploy-transcode.sh` (§16.5; without the
-   unit it uploads and switches only). Then, as the worker's user:
-   `ssh root@162.243.84.124 'cd /srv/ecms-transcode/current && sudo -u ecms-transcode /usr/bin/node --env-file=/etc/ecms/transcode.env dist/main.js check'`
-   → every line ✓ (the env, ffmpeg 6.1.1, ffprobe, the work directory, `GET config: 200`; the runtime directory is ✗
-   until the unit has run once — expected here).
+   unit it uploads and switches only; its pre-flight refuses an env file that is not root:root 0600 or that sets
+   `WORKER_TOKEN`, a token file that is not root:root 0600 or not one 43-character line, and `kernel.yama.ptrace_scope` 0).
+   Then, as the worker's user, the env and the token handed over exactly as the unit does (systemd reads the env file;
+   root's shell opens the token file as the command's standard input — never in argv or an environment):
+   `ssh root@162.243.84.124 'systemd-run --wait --pipe --collect --quiet -p User=ecms-transcode -p Group=ecms-transcode -p EnvironmentFile=/etc/ecms/transcode.env -p Environment=TRANSCODE_TOKEN_STDIN=1 -p WorkingDirectory=/srv/ecms-transcode/current /usr/bin/node dist/main.js check < /etc/ecms/transcode.token'`
+   → every line ✓ (the env, ffmpeg, ffprobe, the work directory, the worker token «from standard input», `GET config:
+   200`; the runtime and flag directories are ✗ until the unit has run once — expected here).
 5. **The benchmark in place, BEFORE the unit is enabled** (§16.4): the 5-minute synthetic sample now; the owner's real
    60-minute lecture the same night if the 5-minute one is clean. Recalibrate §16.7's table from its numbers before
    any promise to a center.
@@ -1969,6 +1975,44 @@ build (johnvansickle's, pinned by sha256 in this section) is the fallback only f
 two `LEARN_WORKER_*` lines out of api.env + `systemctl restart ecms-api`, `apt-get remove ffmpeg`, `userdel ecms-transcode`.
 
 ### 16.3 The unit (`deploy/systemd/ecms-transcode.service`)
+
+**Who can read what (security review #8, before the worker's first install).** ffmpeg / ffprobe decode files a center
+uploaded, and they run as the worker's user, so the design assumes a decoder bug hands that user to an attacker:
+- **The token is in no environment and no file that user can open.** `/etc/ecms/transcode.env` is root:root 0600 and
+  holds no secret (systemd reads it as root, before the user switch); the token is `/etc/ecms/transcode.token` (root:root
+  0600), which systemd opens as root and hands over as standard input (`StandardInput=file:`, with
+  `Environment=TRANSCODE_TOKEN_STDIN=1`); the worker reads it once and closes the descriptor. `/proc/<worker>/environ`
+  therefore holds no token (the worker refuses to start with both `WORKER_TOKEN` and the switch), and the worker's
+  memory — where the token lives — is closed to its own children under `kernel.yama.ptrace_scope` ≥ 1 (Ubuntu's
+  default; the pre-flight refuses 0): a child may not ptrace, `process_vm_readv` or open `/proc/<parent>/mem` of its
+  parent. A credential (`LoadCredential=`) would NOT do: its file is readable by the service's user, ffmpeg included.
+  apps/transcode/test/job.spec.ts proves it on a real run (a spy ffprobe reads its parent's environ — no token — and is
+  refused its memory).
+- **Nothing a child starts outlives it:** after each ffmpeg / ffprobe the worker SIGKILLs every other process in its own
+  unit's cgroup (a daemon an exploit left behind to read the next center's source).
+- **Root never writes into a directory the worker owns:** the pause / drain flags are in `/run/ecms-transcode-flags`,
+  root:root 0755, created by the unit's first `ExecStartPre=+…` (root, unconfined); the worker only reads it (`check`
+  says so). `/run/ecms-transcode` (the worker's) keeps only its `state.json`, which the scripts read (deploy-transcode.sh
+  as the worker's user, `sudo -u`, wherever it prints it; deploy.sh's yes / no grep refuses a symlink). The worker's user
+  can no longer make root create a file anywhere (`/etc/nologin` through a planted symlink).
+- **The network:** `IPAddressDeny=localhost link-local multicast` + the private ranges (10/8, 172.16/12, 192.168/16,
+  100.64/10, fc00::/7), with `IPAddressAllow=` only the resolver stub (127.0.0.53, 127.0.0.54): never this box's own
+  services (the API and ecms-site on 127.0.0.1 — `/internal/*` —, **Caddy's admin endpoint on localhost:2019**, which
+  reconfigures the front door), the droplet's metadata service (169.254.169.254) or the VPC. **No allowlist**
+  (`IPAddressAllow=` of the real destinations): the worker reaches the API by its public name (this box's public
+  address — fine to allow) and the learning bucket's endpoint and CDN, whose addresses DigitalOcean neither publishes
+  per service nor keeps stable (`IPAddressAllow=` takes addresses, not names); allowing DigitalOcean's whole ranges
+  would admit any droplet an attacker rents, so it would protect nothing. Egress by name needs a proxy — not worth it
+  for a process that holds no secret it may send anywhere.
+- **Not done (the next step if the worker ever leaves this box's single tenant of trust):** ffmpeg / ffprobe as a
+  SECOND system user without any network — a socket-activated template unit (`ecms-transcode-ff.socket`, `Accept=yes`,
+  `ecms-transcode-ff@.service` with `User=ecms-transcode-ff`, `PrivateNetwork=yes`, `IPAddressDeny=any`), a small runner
+  that takes `{bin, args}` over the socket and relays the progress lines and stop / continue / kill, the work directory
+  shared through a group (setgid, `UMask=0007`), both units in an `ecms-transcode.slice` carrying today's
+  `CPUQuota=100%` / `MemoryHigh=550M` / `MemoryMax=700M` (S4's budget is ffmpeg's plus the worker's page cache), the
+  OOM count and the own-load reading reported by the runner (the worker's cgroup would no longer hold ffmpeg). It
+  removes ffmpeg's network and the worker's memory from a decoder exploit's reach altogether; it is not needed for the
+  token (above) and adds a second unit, user and group to install and watch, so it waits.
 
 §5.7 of the plan as written, with the owner's 2 GB values: `CPUQuota=100%` (one core at most), `MemoryHigh=550M`
 (the page cache reclaimed first: S4's peak is mostly cache), `MemoryMax=700M`, `MemorySwapMax=0`, `Nice=19`,
@@ -1988,10 +2032,10 @@ then the hours of encoding per lecture-hour and the lecture-hours a day (9 h of 
 the unit's limits**, as the worker's user, the worker itself not running:
 ```bash
 ssh root@162.243.84.124 'systemd-run --unit=ecms-transcode-bench --wait --pipe --collect \
-  -p User=ecms-transcode -p Group=ecms-transcode -p EnvironmentFile=/etc/ecms/transcode.env -p WorkingDirectory=/srv/ecms-transcode/current \
+  -p User=ecms-transcode -p Group=ecms-transcode -p EnvironmentFile=/etc/ecms/transcode.env -p Environment=TRANSCODE_TOKEN_STDIN=1 -p WorkingDirectory=/srv/ecms-transcode/current \
   -p CPUQuota=100% -p MemoryHigh=550M -p MemoryMax=700M -p MemorySwapMax=0 -p Nice=19 -p CPUSchedulingPolicy=batch -p IOSchedulingClass=idle \
   -p OOMScoreAdjust=900 -p LimitCORE=0 -p NoNewPrivileges=yes -p ProtectSystem=strict -p ProtectHome=yes -p PrivateTmp=yes -p ReadWritePaths=/var/lib/ecms-transcode \
-  /usr/bin/node --max-old-space-size=128 dist/main.js bench --minutes 5 --api'
+  /usr/bin/node --max-old-space-size=128 dist/main.js bench --minutes 5 --api < /etc/ecms/transcode.token'
 ```
 - **5 minutes** (synthetic: S4's 1080p30 «lecture» — a board with changing text, a moving «teacher», camera noise, AAC —
   60 s generated, not counted, then repeated): about 25 minutes in all on the VPS.
@@ -2003,15 +2047,19 @@ ssh root@162.243.84.124 'systemd-run --unit=ecms-transcode-bench --wait --pipe -
 
 ### 16.5 Deploys, backups and the worker's own release
 
-- **`scripts/deploy.sh`** (the API): when `/run/ecms-transcode` exists it drops `/run/ecms-transcode/pause` before the
+- **`scripts/deploy.sh`** (the API): when `/run/ecms-transcode-flags` exists (root's: a real directory, never a symlink)
+  it drops `/run/ecms-transcode-flags/pause` before the
   migrations — the worker SIGSTOPs ffmpeg's process group within 2 s and claims nothing; the deploy waits up to 5 s for
   `state.json` to say `paused` — and removes it after the checks **and on every exit path** (its trap): a failed check,
   a failed migration, `--rollback`. A flag a dropped connection leaves behind is ignored (and logged) after 60 min.
 - **`deploy/ecms-backup.sh`**: the worker sees `ecms-backup.service` active (its cgroup, `TRANSCODE_PAUSE_UNITS`) and
-  pauses for the whole backup by itself; run by hand as root the script also drops the flag around the dumps.
+  pauses for the whole backup by itself; run by hand as root the script also drops the flag (in
+  `/run/ecms-transcode-flags`, never through a symlink) around the dumps.
 - **`scripts/deploy-transcode.sh`** (the worker): builds here, pre-flight (read-only: node 22, ffmpeg ≥ 6, the user, the
-  env file's owner / mode / keys — never a value —, the work directory, the unit), uploads to `releases/<ts>`, then the
-  **drain** flag (the job in hand finishes, nothing new is claimed), waits until `state.json` says `"job":null` (up to
+  env file root:root 0600 with its keys and WITHOUT `WORKER_TOKEN` — never a value —, the token file root:root 0600 and
+  its shape, `kernel.yama.ptrace_scope` ≥ 1, the flag directory root's 0755, the work directory, the unit), uploads to
+  `releases/<ts>`, then the **drain** flag in `/run/ecms-transcode-flags` (the job in hand finishes, nothing new is
+  claimed), waits until `state.json` (read as the worker's user) says `"job":null` (up to
   2 h; else exit 1: the old release keeps running, the new one is removed), switches `current`, restarts and checks
   that the unit's MainPID wrote `state.json`; a failed check switches back. `--dry-run` (the build and the pre-flight
   only), `--rollback [<ts>]`. The drain flag goes on every exit path; the worker ignores one older than 3 h.
@@ -2054,10 +2102,11 @@ the signal for a CPU-optimized droplet running the same release (§5.8 «Moving 
 
 ### 16.8 Incidents
 
-- **The worker token leaked:** a new token (§16.2 step 3 adds; keep the old digest in `LEARN_WORKER_TOKEN_SHA256`,
-  comma-separated, until the worker restarted with the new one), then remove the old digest and restart ecms-api.
+- **The worker token leaked:** a new token into `/etc/ecms/transcode.token` (root:root 0600; §16.2 step 3's heredoc
+  without the env-file line; keep the old digest in `LEARN_WORKER_TOKEN_SHA256`, comma-separated, until the worker
+  restarted with the new one), then remove the old digest and restart ecms-api.
 - **Paused for good:** `cat /run/ecms-transcode/state.json` — `reasons` says why; a stale `pause` / `drain` flag:
-  `rm /run/ecms-transcode/{pause,drain}`.
+  `rm /run/ecms-transcode-flags/{pause,drain}`.
 - **A video fails again and again:** the console's job row (`failure`, `last_error`); `journalctl -u ecms-transcode`
   around it (`ffmpeg failed` lines carry ffmpeg's last error, never a path or URL).
 - **Local rehearsal:** `bash apps/transcode/test/e2e/local-stack.sh` (a throw-away platform DB `ecms_platform_9b2`,

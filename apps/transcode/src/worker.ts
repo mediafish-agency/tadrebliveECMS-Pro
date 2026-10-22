@@ -69,7 +69,7 @@ export class Worker {
 
   private get sources(): ReadingSources {
     const e = this.d.env;
-    return { procRoot: e.procRoot, cgroupRoot: e.cgroupRoot, workDir: e.workDir, runDir: e.runDir, pauseUnits: e.pauseUnits, quotaCores: e.quotaCores };
+    return { procRoot: e.procRoot, cgroupRoot: e.cgroupRoot, workDir: e.workDir, flagDir: e.flagDir, pauseUnits: e.pauseUnits, quotaCores: e.quotaCores };
   }
 
   /** The console's settings as the guards use them (env defaults until GET config answers). */
@@ -172,7 +172,7 @@ export class Worker {
       this.lastReasons = key;
     }
     if (decision.staleFlag && !this.staleLogged) {
-      log('warn', 'a pause flag older than its maximum age is ignored (a deploy or backup that did not clean up?)', { file: join(env.runDir, 'pause') });
+      log('warn', 'a pause flag older than its maximum age is ignored (a deploy or backup that did not clean up?)', { file: join(env.flagDir, 'pause') });
       this.staleLogged = true;
     } else if (!decision.staleFlag) this.staleLogged = false;
     if (this.job) {
