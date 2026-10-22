@@ -202,6 +202,9 @@ const EXPECTED: { why: string; test: (d: { key: string; path: string }) => boole
   // «ECMS Pro» (Phase 8, P8-A1): «أجهزتي» (GET /api/auth/devices: the caller's web sessions, no app device while the app is
   // OFF) and the user form's «الأجهزة» (GET /api/users/:id/devices, users:manage) — new routes, production has none (404)
   { why: '«ECMS Pro»: GET /api/auth/devices and /api/users/:id/devices (new routes; production 404)', test: (d) => /GET \/api\/(auth\/devices|users\/\d+\/devices)$/.test(d.key) },
+  // «ECMS Pro» (Phase 8, P8-A3): the portal's app routes — notifications and push preferences (@PortalApi: a STAFF token
+  // is 401 at the portal's gate; production has no route, 404)
+  { why: '«ECMS Pro»: GET /api/portal/notifications and /api/portal/push/prefs (a staff token: 401)', test: (d) => /GET \/api\/portal\/(notifications|push\/prefs)$/.test(d.key) },
   // the harness, not a change (p9-int; dailyPass above): production's build skips the centers of this branch's schema in
   // its daily pass, this branch's delivers the dues digest (and its unread count, the poll's cursor)
   {

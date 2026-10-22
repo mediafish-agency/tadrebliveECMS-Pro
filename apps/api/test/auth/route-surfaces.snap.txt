@@ -7,6 +7,7 @@ POST    /api/auth/change-password                             tenant console -  
 DELETE  /api/auth/devices                                     tenant -       -    -     tenant
 GET     /api/auth/devices                                     tenant -       -    -     tenant
 DELETE  /api/auth/devices/:id                                 tenant -       -    -     tenant
+PUT     /api/auth/devices/current/push                        tenant -       -    -     tenant
 POST    /api/auth/handoff                                     tenant -       -    -     tenant  public
 POST    /api/auth/login                                       tenant console -    both  any  public
 POST    /api/auth/logout                                      tenant console -    both  any  public
@@ -254,11 +255,17 @@ POST    /api/portal/auth/refresh                              tenant -       -  
 POST    /api/portal/auth/request                              tenant -       -    -     tenant  public
 POST    /api/portal/auth/verify                               tenant -       -    -     tenant  public
 GET     /api/portal/children                                  tenant -       -    -     tenant
+PUT     /api/portal/devices/current/push                      tenant -       -    -     tenant
 GET     /api/portal/learn/me                                  tenant -       -    -     tenant
 POST    /api/portal/learn/notice                              tenant -       -    -     tenant
 GET     /api/portal/me                                        tenant -       -    -     tenant
 POST    /api/portal/me/notice                                 tenant -       -    -     tenant
 POST    /api/portal/me/pin                                    tenant -       -    -     tenant
+GET     /api/portal/notifications                             tenant -       -    -     tenant
+POST    /api/portal/notifications/:id/read                    tenant -       -    -     tenant
+POST    /api/portal/notifications/read-all                    tenant -       -    -     tenant
+GET     /api/portal/push/prefs                                tenant -       -    -     tenant
+PUT     /api/portal/push/prefs                                tenant -       -    -     tenant
 DELETE  /api/portal/sessions                                  tenant -       -    -     tenant
 GET     /api/portal/sessions                                  tenant -       -    -     tenant
 DELETE  /api/portal/sessions/:id                              tenant -       -    -     tenant
