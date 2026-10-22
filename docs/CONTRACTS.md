@@ -7676,6 +7676,10 @@ Wire changes and new rules (everything else keeps its shape):
   `chemBlock`; inline `text` WITHOUT marks, `hardBreak`, `inlineMath`, `chem` (a link, any mark, a heading, a list, a
   table, a quote, a callout, an image, a blank → the save answers 422 validation `answers` / `response`; the portal's
   essay box already writes only these).
+- **#14b a save's shape by its item's type first** — `attempts.service.ts` checks `questionResponseSchemaFor(type)`
+  before `toStored` reads the response (a string where a list goes reached `.map`: 500); a bad shape answers the save's
+  usual 422 validation `answers` / `response` (the API's fixed code for a malformed body — ZodPipe's too — not a 400);
+  `toStored` itself answers null for any other shape, never a throw.
 
 ### Production readiness checklist (the lead; with the owner where marked)
 Everything runs with `scripts/deploy.sh` / `deploy-caddy.sh` only, a backup before each step, nothing built on the VPS,

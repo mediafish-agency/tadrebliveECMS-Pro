@@ -41,7 +41,7 @@ import { Inject, Injectable, Optional, UnprocessableEntityException } from '@nes
 import { ThrottlerException } from '@nestjs/throttler';
 import { sql } from 'drizzle-orm';
 import {
-  FINAL_ATTEMPT_STATUSES, MANUAL_QUESTION_TYPES, scoreResponse,
+  FINAL_ATTEMPT_STATUSES, MANUAL_QUESTION_TYPES, questionResponseSchemaFor, scoreResponse,
   type AnyQuestionResponse, type AttemptAnswersRequest, type AttemptItemView, type AttemptLayoutItem, type AttemptResult, type AttemptReview,
   type AttemptStatus, type AttemptView, type L, type LearnAttemptSummary, type LrnAttemptDetailDto, type LrnAttemptRow, type LrnDoc, type QuizIntro,
   type QuizSettings,
@@ -394,11 +394,14 @@ export class LearningAttemptsService {
   private async saveOne(tx: TenantConn, a: AttemptRow, itemNo: number, shown: AnyQuestionResponse | null): Promise<void> {
     const l = a.layout[itemNo - 1];
     if (!l) throw validation('answers', 'item');
-    const response = shown === null ? null : toStored(l, shown as AnyQuestionResponse);
-    if (shown !== null && response === null) throw validation('answers', 'response');
-    if (response !== null) {
+    let response: AnyQuestionResponse | null = null;
+    if (shown !== null) {
       const v = (await layoutVersions(tx, [l.qv])).get(l.qv)!;
-      if (responseProblem(v, l, response)) throw validation('answers', 'response');
+      // security review #14b: the shape BY THE ITEM'S TYPE before anything reads it (`{choices: 'x'}` on an ordering
+      // item reached toStored's `.map` and answered 500): 422 validation answers / response, like every other bad save
+      if (!questionResponseSchemaFor(v.type).safeParse(shown).success) throw validation('answers', 'response');
+      response = toStored(l, shown);
+      if (response === null || responseProblem(v, l, response)) throw validation('answers', 'response');
     }
     await tx.execute(sql`
       insert into lrn_attempt_answers (attempt_id, item_no, qv_id, response, saved_at) values (${a.id}, ${itemNo}, ${l.qv}, ${response === null ? null : JSON.stringify(response)}::jsonb, now())

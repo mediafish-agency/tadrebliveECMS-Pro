@@ -29,17 +29,25 @@ export const storedChoice = (perm: readonly string[], shown: string): string | n
 /** The learner's place of a stored choice id. */
 export const shownChoice = (perm: readonly string[], stored: string): string => shownAt(perm, stored, 'c');
 
-/** A learner's response (places) → the stored ids; null when it names a place the item does not have. */
+/**
+ * A learner's response (places) → the stored ids; null when it names a place the item does not have. The caller checks
+ * the shape by the item's type FIRST (questionResponseSchemaFor; security review #14b); a value of another shape still
+ * answers null here, never a throw.
+ */
 export function toStored(l: Placed, r: AnyQuestionResponse): AnyQuestionResponse | null {
+  if (!r || typeof r !== 'object') return null;
   if ('choice' in r) {
+    if (typeof r.choice !== 'string') return null;
     const c = storedAt(l.perm, r.choice, 'c');
     return c ? { choice: c } : null;
   }
   if ('choices' in r) {
+    if (!Array.isArray(r.choices) || !r.choices.every((c) => typeof c === 'string')) return null;
     const cs = r.choices.map((c) => storedAt(l.perm, c, 'c'));
     return cs.every((c): c is string => !!c) ? { choices: cs } : null;
   }
   if ('pairs' in r) {
+    if (!r.pairs || typeof r.pairs !== 'object' || Array.isArray(r.pairs)) return null;
     const out: Record<string, string> = {};
     for (const [p, c] of Object.entries(r.pairs)) {
       const sp = storedAt(l.promptPerm ?? [], p, 'p');
@@ -50,6 +58,7 @@ export function toStored(l: Placed, r: AnyQuestionResponse): AnyQuestionResponse
     return { pairs: out };
   }
   if ('order' in r) {
+    if (!Array.isArray(r.order) || !r.order.every((c) => typeof c === 'string')) return null;
     const cs = r.order.map((c) => storedAt(l.perm, c, 'c'));
     return cs.every((c): c is string => !!c) ? { order: cs } : null;
   }

@@ -214,6 +214,17 @@ describe.skipIf(!world.up)('taking the P3 types (the key never served; places; p
     // a save of another type's shape is refused; then every answer BY PLACE
     expect(await call('PUT', `/attempts/${v.attemptId}/answers`, { answers: [{ item: 1, response: { text: '9.8' } }] })).toMatchObject({ status: 422 });
     expect(await call('PUT', `/attempts/${v.attemptId}/answers`, { answers: [{ item: 5, response: { order: ['c1', 'c2'] } }] })).toMatchObject({ status: 422 });
+    // security review #14b: a response of another type's shape (or a string where a list goes) reached toStored's
+    // `.map` and answered 500 — now 422 validation answers / response, checked by the item's type first
+    for (const [item, response] of [
+      [5, { choices: 'c1' }], [5, { order: 5 }], [5, { order: 'c1c2' }], [4, { order: 'abc' }], [4, { pairs: ['c1'] }], [7, { choices: 'abc' }],
+      [7, { choice: 3 }], [1, { choices: [1, 2] }], [6, { doc: 'نص' }], [3, { blanks: 'x' }],
+    ] as const) {
+      const r = await call('PUT', `/attempts/${v.attemptId}/answers`, { answers: [{ item, response }] });
+      expect(r, `${item} ${JSON.stringify(response)}`).toMatchObject({ status: 422, code: 'validation', json: { issues: [{ path: 'answers', code: 'response' }] } });
+      const n = await call('POST', `/attempts/${v.attemptId}/next`, { item, response });
+      expect(n.status, `next ${item} ${JSON.stringify(response)}: ${n.text}`).toBeLessThan(500);
+    }
     // security review #9: a hand-made autosave whose essay carries what the box never writes — a link, a heading, a
     // table, a list, a mark — is refused (the grader's view and the review would draw it)
     for (const bad of [

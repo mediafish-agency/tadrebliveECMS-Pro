@@ -87,6 +87,17 @@ describe('security review #5: ordering is a plain uniform shuffle', () => {
   });
 });
 
+describe('security review #14b: toStored never throws on a response of another shape', () => {
+  it('a string or a number where a list or a text goes answers null', () => {
+    const l: AttemptLayoutItem = { qv: 3, perm: ['c3', 'c1', 'c2'], promptPerm: ['p2', 'p1'], points: 1 };
+    for (const r of [{ choices: 'c1' }, { order: 5 }, { order: 'c1c2' }, { choice: 3 }, { pairs: ['c1'] }, { pairs: null }, { choices: [1, 2] }, { order: [{}] }]) {
+      expect(() => toStored(l, r as never), JSON.stringify(r)).not.toThrow();
+      expect(toStored(l, r as never), JSON.stringify(r)).toBeNull();
+    }
+    expect(toStored(l, { order: ['c1', 'c2', 'c3'] })).toEqual({ order: ['c3', 'c1', 'c2'] });
+  });
+});
+
 describe('places both ways (S3 of the P1 review, for every type)', () => {
   const l: AttemptLayoutItem = { qv: 2, perm: ['c3', 'c1', 'c5', 'c2', 'c4'], promptPerm: ['p2', 'p3', 'p1'], points: 2 };
   it('matching: the learner\'s p1 / c1 are the first shown; stored ids back and forth; the key in places', () => {
