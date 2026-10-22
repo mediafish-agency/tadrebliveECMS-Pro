@@ -192,6 +192,29 @@ describe.skipIf(!w.up)('the 5 families, the staff\'s revocations, links, the cod
     expect(await deviceRow(b.body.device.id)).toMatchObject({ revoke_reason: 'identity' });
   });
 
+  it('the center switches its portal off: every app device ends at once (`portal_off`, its push token cleared); switching on again signs nobody back in (P8-Q)', async () => {
+    const a = await appSignIn(PHONES.G1);
+    const b = await appSignIn(PHONES.G3);
+    await w.c1.db.execute(sql`update portal_devices set push_token = 'fcm-' || public_id::text, push_token_at = now() where revoked_at is null`);
+    const admin = await w.webToken(w.c1, 'admin');
+    const put = (enabled: boolean) => w.call('PUT', '/api/portal-admin/settings', { token: admin, body: { enabled } });
+    try {
+      expect((await put(false)).status).toBe(200);
+      for (const x of [a, b]) {
+        const row = await deviceRow(x.body.device.id);
+        expect(row).toMatchObject({ revoke_reason: 'portal_off', push_token: null });
+        expect(row!['revoked_at']).not.toBeNull();
+      }
+      expect((await w.call('GET', '/api/portal/me', { token: a.body.accessToken })).status).not.toBe(200);
+    } finally {
+      expect((await put(true)).status).toBe(200);
+    }
+    expect(await w.call('GET', '/api/portal/me', { token: a.body.accessToken })).toMatchObject({ status: 401 });
+    expect(await w.call('POST', `${P}/refresh`, { app: b.device, body: { refreshToken: b.body.refreshToken, deviceId: b.device.id } })).toMatchObject({ status: 401 });
+    const live = (await w.c1.db.execute(sql`select count(*)::int as n from portal_devices where revoked_at is null`)).rows[0] as { n: number };
+    expect(live.n).toBe(0);
+  });
+
   it('a staff login link: on the primary host while the center is listed (an App Link), the request\'s host otherwise; redeemed by the app', async () => {
     const custom = `portal-${Date.now()}.example.test`;
     await platformDb().execute(sql`insert into tenant_domains (tenant_id, domain, kind, is_primary, verified_at) values (${w.c1.tenant.id}, ${custom}, 'custom', false, now())`);
