@@ -73,7 +73,7 @@ export type LrnRendition = (typeof LRN_RENDITIONS)[number];
 export const LRN_LADDER: Readonly<Record<LrnRendition, { minSourceHeight: number; crf: number; level: string; maxrateK: number; bufsizeK: number; audioK: number }>> = {
   '1080p': { minSourceHeight: 1000, crf: 23, level: '4.1', maxrateK: 3500, bufsizeK: 7000, audioK: 128 },
   '720p': { minSourceHeight: 700, crf: 23, level: '3.1', maxrateK: 1800, bufsizeK: 3600, audioK: 96 },
-  '480p': { minSourceHeight: 470, crf: 24, level: '3.0', maxrateK: 900, bufsizeK: 1800, audioK: 64 },
+  '480p': { minSourceHeight: 470, crf: 24, level: '3.1', maxrateK: 900, bufsizeK: 1800, audioK: 64 },
   '360p': { minSourceHeight: 0, crf: 26, level: '3.0', maxrateK: 500, bufsizeK: 1000, audioK: 64 },
 };
 
