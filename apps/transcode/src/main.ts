@@ -72,6 +72,7 @@ async function run(): Promise<void> {
   }
   await mkdir(e.workDir, { recursive: true, mode: 0o700 }).catch(() => undefined);
   const worker = new Worker({ env: e, log, ffmpegVersion: fv, cgroupDir: await ownCgroupDir(e.procRoot, e.cgroupRoot) });
+  let loop: Promise<void> = Promise.resolve();
   let exiting = false;
   const shutdown = (why: string, code: number) => {
     if (exiting) return;
@@ -79,7 +80,8 @@ async function run(): Promise<void> {
     log('info', 'shutting down', { why });
     // the unit's TimeoutStopSec is 30 s; ExecStopPost empties the work directory whatever happens
     setTimeout(() => process.exit(code), 25_000).unref();
-    void worker.stop(why).finally(() => process.exit(code));
+    // the job killed and its directory removed, then the loop's end (state.json «stopped»)
+    void worker.stop(why).then(() => loop).finally(() => process.exit(code));
   };
   process.on('SIGTERM', () => shutdown('SIGTERM', 0));
   process.on('SIGINT', () => shutdown('SIGINT', 0));
@@ -91,8 +93,9 @@ async function run(): Promise<void> {
     log('error', 'unhandled rejection', { err: err instanceof Error ? err.message : String(err) });
     shutdown('crash', 1);
   });
-  await worker.run();
-  process.exit(0);
+  loop = worker.run();
+  await loop;
+  if (!exiting) process.exit(0);
 }
 
 const [cmd = 'run', ...rest] = process.argv.slice(2);
