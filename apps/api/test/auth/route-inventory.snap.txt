@@ -87,6 +87,15 @@ DELETE  /api/learning/media/:id  tenant  can=learning:teach  learning="staff"  L
 GET     /api/learning/media/:id  tenant  can=learning:teach  learning="staff"  LearningMediaController.get
 PATCH   /api/learning/media/:id  tenant  can=learning:teach  learning="staff"  LearningMediaController.patch
 GET     /api/learning/media/:id/file  tenant  can=learning:teach  learning="staff"  LearningMediaController.file
+POST    /api/learning/media/:id/play  tenant  can=learning:teach  learning="staff"  VideoStaffController.preview
+POST    /api/learning/media/:id/retry  tenant  can=learning:teach  learning="staff"  VideoStaffController.retry
+GET     /api/learning/play-sessions  tenant  can=learning:manage  learning="staff"  VideoStaffController.sessions
+POST    /api/learning/play-sessions/:sid/revoke  tenant  can=learning:manage  learning="staff"  VideoStaffController.revoke
+GET     /api/learning/play/:sid/:rendition.m3u8  tenant  can=learning:teach  learning="staff"  VideoStaffController.mediaPlaylist
+POST    /api/learning/play/:sid/beat  tenant  can=learning:teach  learning="staff"  VideoStaffController.beat
+POST    /api/learning/play/:sid/end  tenant  can=learning:teach  learning="staff"  VideoStaffController.end
+GET     /api/learning/play/:sid/k/:group  tenant  can=learning:teach  learning="staff"  VideoStaffController.key
+GET     /api/learning/play/:sid/master.m3u8  tenant  can=learning:teach  learning="staff"  VideoStaffController.master
 GET     /api/learning/questions  tenant  can=learning:teach  learning="staff"  LearningBankController.list
 POST    /api/learning/questions  tenant  can=learning:teach  learning="staff"  LearningBankController.create
 GET     /api/learning/questions/:id  tenant  can=learning:teach  learning="staff"  LearningBankController.get
@@ -105,6 +114,7 @@ POST    /api/learning/quizzes/:id/close  tenant  can=learning:teach  learning="s
 PUT     /api/learning/quizzes/:id/exams  tenant  can=learning:teach  learning="staff"  LearningQuizzesController.exams
 GET     /api/learning/quizzes/:id/print  tenant  can=learning:teach  learning="staff"  LearningQuizzesController.print
 POST    /api/learning/quizzes/:id/publish  tenant  can=learning:teach  learning="staff"  LearningQuizzesController.publish
+GET     /api/learning/security-events  tenant  can=learning:manage  learning="staff"  VideoStaffController.securityEvents
 GET     /api/learning/settings  tenant  can=learning:teach  learning="staff"  LearningSettingsController.get
 PUT     /api/learning/settings  tenant  can=learning:manage  learning="staff"  LearningSettingsController.put
 POST    /api/learning/settings/accept-notice  tenant  can=learning:manage  learning="staff"  LearningSettingsController.accept
@@ -265,6 +275,11 @@ GET     /api/portal/children  tenant  portal="session"  PortalDataController.chi
 PUT     /api/portal/devices/current/push  tenant  portal="session"  PushRegisterController.portalDevice
 GET     /api/portal/learn/me  tenant  learning="learner"  learning-notice=false  portal="session"  LearningLearnerController.me
 POST    /api/portal/learn/notice  tenant  access="read_only"  learning="learner"  learning-notice=false  portal="session"  LearningLearnerController.notice
+GET     /api/portal/learn/play/:sid/:rendition.m3u8  tenant  public  portal="play"  LearnPlayController.media
+POST    /api/portal/learn/play/:sid/beat  tenant  access="read_only"  learning="learner"  portal="session"  LearnPlayController.beat
+POST    /api/portal/learn/play/:sid/end  tenant  access="read_only"  learning="learner"  portal="session"  LearnPlayController.end
+GET     /api/portal/learn/play/:sid/k/:group  tenant  public  portal="play"  LearnPlayController.key
+GET     /api/portal/learn/play/:sid/master.m3u8  tenant  public  portal="play"  LearnPlayController.master
 GET     /api/portal/me  tenant  portal="session"  portal-notice=false  PortalMeController.me
 POST    /api/portal/me/erase  tenant  portal="session"  portal-notice=false  PortalSelfEraseController.erase
 POST    /api/portal/me/notice  tenant  portal="session"  portal-notice=false  PortalMeController.acceptNotice
@@ -289,6 +304,7 @@ GET     /api/portal/student/:id/learn/courses  tenant  learning="learner"  porta
 GET     /api/portal/student/:id/learn/courses/:courseId  tenant  learning="learner"  portal="session"  LearningLearnerController.course
 GET     /api/portal/student/:id/learn/lessons/:lessonId  tenant  learning="learner"  portal="session"  LearningLearnerController.lesson
 GET     /api/portal/student/:id/learn/lessons/:lessonId/pdf  tenant  learning="learner"  portal="session"  LearningLearnerController.pdf
+POST    /api/portal/student/:id/learn/lessons/:lessonId/play  tenant  access="read_only"  learning="learner"  portal="session"  LearnPlayController.start
 POST    /api/portal/student/:id/learn/lessons/:lessonId/progress  tenant  access="read_only"  learning="learner"  portal="session"  LearningLearnerController.progress
 GET     /api/portal/student/:id/learn/quizzes/:quizId  tenant  learning="learner"  portal="session"  LearnerQuizController.intro
 POST    /api/portal/student/:id/learn/quizzes/:quizId/attempts  tenant  access="read_only"  learning="learner"  portal="session"  LearnerQuizController.start
@@ -430,4 +446,13 @@ POST    /api/whatsapp/settings/webhook  tenant  can=whatsapp:manage  wa="manage"
 GET     /api/whatsapp/templates  tenant  can=whatsapp:manage  wa="manage"  WaTemplatesController.list
 POST    /api/whatsapp/templates/submit  tenant  can=whatsapp:manage  wa="manage"  WaTemplatesController.submit
 POST    /api/whatsapp/templates/sync  tenant  can=whatsapp:manage  access="read_only"  wa="manage"  WaTemplatesController.sync
+POST    /api/worker/v1/claim  platform  public  worker=true  WorkerController.claim
+GET     /api/worker/v1/config  platform  public  worker=true  WorkerController.config
+POST    /api/worker/v1/jobs/:id/complete  platform  public  worker=true  WorkerController.complete
+POST    /api/worker/v1/jobs/:id/fail  platform  public  worker=true  WorkerController.fail
+POST    /api/worker/v1/jobs/:id/heartbeat  platform  public  worker=true  WorkerController.heartbeat
+PUT     /api/worker/v1/jobs/:id/keys  platform  public  worker=true  WorkerController.keys
+POST    /api/worker/v1/jobs/:id/probe  platform  public  worker=true  WorkerController.probe
+POST    /api/worker/v1/jobs/:id/rendition  platform  public  worker=true  WorkerController.rendition
+POST    /api/worker/v1/jobs/:id/upload-urls  platform  public  worker=true  WorkerController.uploadUrls
 GET     /internal/tls-ask  any  public  TlsAskController.ask

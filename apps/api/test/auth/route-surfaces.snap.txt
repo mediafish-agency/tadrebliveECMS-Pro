@@ -87,6 +87,15 @@ DELETE  /api/learning/media/:id                               tenant -       -  
 GET     /api/learning/media/:id                               tenant -       -    -     tenant
 PATCH   /api/learning/media/:id                               tenant -       -    -     tenant
 GET     /api/learning/media/:id/file                          tenant -       -    -     tenant
+POST    /api/learning/media/:id/play                          tenant -       -    -     tenant
+POST    /api/learning/media/:id/retry                         tenant -       -    -     tenant
+GET     /api/learning/play-sessions                           tenant -       -    -     tenant
+POST    /api/learning/play-sessions/:sid/revoke               tenant -       -    -     tenant
+GET     /api/learning/play/:sid/:rendition.m3u8               tenant -       -    -     tenant
+POST    /api/learning/play/:sid/beat                          tenant -       -    -     tenant
+POST    /api/learning/play/:sid/end                           tenant -       -    -     tenant
+GET     /api/learning/play/:sid/k/:group                      tenant -       -    -     tenant
+GET     /api/learning/play/:sid/master.m3u8                   tenant -       -    -     tenant
 GET     /api/learning/questions                               tenant -       -    -     tenant
 POST    /api/learning/questions                               tenant -       -    -     tenant
 GET     /api/learning/questions/:id                           tenant -       -    -     tenant
@@ -105,6 +114,7 @@ POST    /api/learning/quizzes/:id/close                       tenant -       -  
 PUT     /api/learning/quizzes/:id/exams                       tenant -       -    -     tenant
 GET     /api/learning/quizzes/:id/print                       tenant -       -    -     tenant
 POST    /api/learning/quizzes/:id/publish                     tenant -       -    -     tenant
+GET     /api/learning/security-events                         tenant -       -    -     tenant
 GET     /api/learning/settings                                tenant -       -    -     tenant
 PUT     /api/learning/settings                                tenant -       -    -     tenant
 POST    /api/learning/settings/accept-notice                  tenant -       -    -     tenant
@@ -265,6 +275,11 @@ GET     /api/portal/children                                  tenant -       -  
 PUT     /api/portal/devices/current/push                      tenant -       -    -     tenant
 GET     /api/portal/learn/me                                  tenant -       -    -     tenant
 POST    /api/portal/learn/notice                              tenant -       -    -     tenant
+GET     /api/portal/learn/play/:sid/:rendition.m3u8           tenant -       -    -     tenant  public
+POST    /api/portal/learn/play/:sid/beat                      tenant -       -    -     tenant
+POST    /api/portal/learn/play/:sid/end                       tenant -       -    -     tenant
+GET     /api/portal/learn/play/:sid/k/:group                  tenant -       -    -     tenant  public
+GET     /api/portal/learn/play/:sid/master.m3u8               tenant -       -    -     tenant  public
 GET     /api/portal/me                                        tenant -       -    -     tenant
 POST    /api/portal/me/erase                                  tenant -       -    -     tenant
 POST    /api/portal/me/notice                                 tenant -       -    -     tenant
@@ -289,6 +304,7 @@ GET     /api/portal/student/:id/learn/courses                 tenant -       -  
 GET     /api/portal/student/:id/learn/courses/:courseId       tenant -       -    -     tenant
 GET     /api/portal/student/:id/learn/lessons/:lessonId       tenant -       -    -     tenant
 GET     /api/portal/student/:id/learn/lessons/:lessonId/pdf   tenant -       -    -     tenant
+POST    /api/portal/student/:id/learn/lessons/:lessonId/play  tenant -       -    -     tenant
 POST    /api/portal/student/:id/learn/lessons/:lessonId/progress  tenant -       -    -     tenant
 GET     /api/portal/student/:id/learn/quizzes/:quizId         tenant -       -    -     tenant
 POST    /api/portal/student/:id/learn/quizzes/:quizId/attempts  tenant -       -    -     tenant
@@ -430,4 +446,13 @@ POST    /api/whatsapp/settings/webhook                        tenant -       -  
 GET     /api/whatsapp/templates                               tenant -       -    -     tenant
 POST    /api/whatsapp/templates/submit                        tenant -       -    -     tenant
 POST    /api/whatsapp/templates/sync                          tenant -       -    -     tenant
+POST    /api/worker/v1/claim                                  -      console -    both  platform  public
+GET     /api/worker/v1/config                                 -      console -    both  platform  public
+POST    /api/worker/v1/jobs/:id/complete                      -      console -    both  platform  public
+POST    /api/worker/v1/jobs/:id/fail                          -      console -    both  platform  public
+POST    /api/worker/v1/jobs/:id/heartbeat                     -      console -    both  platform  public
+PUT     /api/worker/v1/jobs/:id/keys                          -      console -    both  platform  public
+POST    /api/worker/v1/jobs/:id/probe                         -      console -    both  platform  public
+POST    /api/worker/v1/jobs/:id/rendition                     -      console -    both  platform  public
+POST    /api/worker/v1/jobs/:id/upload-urls                   -      console -    both  platform  public
 GET     /internal/tls-ask                                     tenant console site both  any  public

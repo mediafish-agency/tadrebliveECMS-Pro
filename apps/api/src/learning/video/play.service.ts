@@ -1,0 +1,439 @@
+/**
+ * Protected playback (L-V1; docs/PHASE9-LMS-PLAN.md §4.5, §6.2–§6.5, §12.3–§12.4):
+ * START (POST LEARN_PATHS.student(id).play(lessonId), PlayStartRequest → PlayStart), in this order (each refusal its
+ *   LEARNING_ERRORS code; the checks without side effects first):
+ *     1. study access and the lesson's gates (gatedLesson: 404 / 403 / 423), a `video` lesson, protected video on for the
+ *        center (409 learn_video_off), «عدد مرات المشاهدة» left (423 learn_views_used);
+ *     2. the media `ready` (409 learn_media_not_ready);
+ *     3. app-only (409 learn_app_only: an app token of this center on a live Android / iOS device at ≥
+ *        LEARN_APP_MIN_VERSION — unset everywhere, so app-only is refused everywhere as shipped);
+ *     4. the bandwidth policy (learningBandwidthBytes this Cairo month: ≥ 125 % → 429 learn_bandwidth_exceeded; ≥ 100 % →
+ *        the session is capped at 480p; ≥ 80 % → the staff are told);
+ *     5. the daily key budget not spent (429 learn_key_budget);
+ *     6. the device (409 learn_device_limit + a `device_limit` event);
+ *     7. concurrency: the student's live sessions beyond `concurrent_streams` are TAKEN OVER (the newest wins; > 5 a day
+ *        records `takeover`).
+ *   The session (in memory + its mirror row), an access-log row `learn`, the watermark (the center's fields: first name,
+ *   student code, the session code, `{time}` — the player writes HH:MM there; never a phone unless the center chose
+ *   `mobile_last4`), the resume point.
+ * PLAYLISTS (@PortalPlay; PlayVerifier checked the ticket and the bearer): the master and media playlists of the session
+ *   (playlists.ts), ≤ 10 a minute per session; the media playlist of a rendition above the session's cap is 404.
+ * KEYS (§6.3): live (else 409 learn_play_taken_over / 410 learn_play_expired / 410 learn_play_revoked), ≤ 20 requests a
+ *   minute, the POSITION WINDOW g ∈ [group(pos) − 1, group(pos) + 2], ≤ 6 NEW groups a minute and ≤ 2 × elapsed minutes +
+ *   10 distinct groups (a break → 429 learn_key_window; more than 6 breaks in 2 minutes → a `velocity` event and the
+ *   session stops), the daily budget (900 distinct groups per student per Cairo day → `key_budget`, 429, the session
+ *   stops); ≥ 90 % of the groups faster than 0.6 × real time records `rip_suspect` (a flag only). Then 16 bytes from the
+ *   opened-key LRU. Staff previews follow the same window and rate (no budget, no device, one per member).
+ * BEATS (≤ 6 a minute): position, playing, level, bytes (the egress estimate: min(reported, groups × 60 s × the highest
+ *   bitrate served)), visibility; watched ranges go to the progress buffer (A4's, coalesced: no DB write per beat);
+ *   `events.tamper` stops the session (`tamper` event), devtools / capture / screenshot are recorded. An ended session
+ *   answers {stop: taken_over | revoked | expired | limit | tamper}.
+ */
+import { randomBytes, randomInt, randomUUID } from 'node:crypto';
+import { HttpException, Inject, Injectable } from '@nestjs/common';
+import { sql } from 'drizzle-orm';
+import {
+  appOnlyAllowed, cairoToday, LEARNING_PLAYBACK as P, LRN_RENDITIONS, type LrnPlayClient, type LrnRendition, type LrnVideoManifest,
+  type LrnWatermarkSettings, type PlayBeat, type PlayBeatAnswer, type PlayStart, type PlayStopReason,
+} from '@ecms/shared';
+import type { Request } from 'express';
+import { env } from '../../config/env.js';
+import { apiError } from '../../core/http/errors.js';
+import { resolveTenantLimit } from '../../core/limits/limits.js';
+import { ctx, currentTenant, currentUser, runInTx } from '../../core/tenancy/tenant-context.js';
+import { platformDb } from '../../db/platform-db.js';
+import type { TenantConn, TenantRecord } from '../../db/types.js';
+import { pgArray } from '../../modules/billing/sql.js';
+import { notify } from '../../modules/notifications/bus.js';
+import { currentPortal } from '../../portal/contracts.js';
+import { logPortalAccess } from '../../portal/data/access-log.js';
+import { portalError } from '../../portal/portal-http.js';
+import { uaHash, deviceIpHash } from '../../portal/auth/device.js';
+import { authorScope } from '../authoring/scope.js';
+import { COURSE_ACCESS, type CourseAccess } from '../contracts.js';
+import { learnError } from '../learning-http.js';
+import { gatedLesson } from '../learner/learner.service.js';
+import { progressBuffer } from '../learner/progress-buffer.js';
+import type { OpenedKeys } from './content-keys.js';
+import { claimDevice, deviceLabel, deviceRefHash } from './devices.js';
+import { cairoMonthStart } from './jobs.js';
+import { egressOf, newWmCode, PlaySessions, within, type PlaySession } from './play-sessions.js';
+import { groupOf, masterPlaylist, mediaPlaylist } from './playlists.js';
+import { recordSecurityEvent } from './security-events.js';
+import { all, exec, first } from './sql-util.js';
+import { playTicket } from './tickets.js';
+import { videoStore } from './video-store.js';
+import { videoViewsUsed } from './views.js';
+import { addUsage } from './worker.service.js';
+
+export const LEARNER_PLAY_BASE = '/api/portal/learn/play';
+export const STAFF_PLAY_BASE = '/api/learning/play';
+
+/** The answer a session that is not live gives (playlists, keys). */
+export function endedError(s: PlaySession): HttpException {
+  if (s.endReason === 'taken_over') return learnError('learn_play_taken_over');
+  if (s.endReason === 'revoked') return learnError('learn_play_revoked');
+  return learnError('learn_play_expired');
+}
+
+/** The beat's stop of an ended session. */
+export function stopOf(s: PlaySession): PlayStopReason {
+  switch (s.endReason) {
+    case 'taken_over': return 'taken_over';
+    case 'revoked': return 'revoked';
+    case 'tamper': return 'tamper';
+    case 'velocity':
+    case 'limit': return 'limit';
+    default: return 'expired';
+  }
+}
+
+const keyWindowError = (): HttpException =>
+  apiError(429, 'learn_key_window', { ar: 'لحظة من فضلك، جارٍ تحميل الفيديو.', en: 'One moment, the video is loading.' });
+const sessionRateError = (): HttpException =>
+  apiError(429, 'too_many_requests', { ar: 'محاولات كثيرة. انتظر دقيقة ثم حاول مرة أخرى.', en: 'Too many attempts, wait a minute' });
+
+interface StudentRow {
+  id: number;
+  nameAr: string;
+  code: string;
+  phone: string | null;
+  guardianPhone: string | null;
+}
+
+/** The watermark's lines (`{time}` = the player's HH:MM) for a student or a staff member. */
+export function watermarkLines(w: LrnWatermarkSettings, who: { student?: StudentRow; staffName?: string }, wmCode: string): string[] {
+  const f = new Set(w.fields);
+  const first: string[] = [];
+  if (who.staffName) first.push(who.staffName);
+  else if (who.student) {
+    const name = who.student.nameAr.trim();
+    if (f.has('full_name')) first.push(name);
+    else if (f.has('first_name')) first.push(name.split(/\s+/)[0] ?? name);
+    if (f.has('code')) first.push(who.student.code);
+    const phone = who.student.phone ?? who.student.guardianPhone;
+    if (f.has('mobile_last4') && phone) first.push(phone.replace(/\D/g, '').slice(-4));
+  }
+  const second: string[] = [];
+  if (f.has('session') || who.staffName) second.push(wmCode);
+  if (f.has('time')) second.push('{time}');
+  return [first.join(' · '), second.join(' · ')].filter(Boolean);
+}
+
+interface VideoMedia {
+  id: number;
+  status: string;
+  manifest: LrnVideoManifest | null;
+  attempt: number;
+  keyGroups: number | null;
+  durationMs: number | null;
+  cdnPrefix: string | null;
+  ownerTeacherId: number | null;
+}
+
+async function loadReadyVideo(conn: TenantConn, mediaId: number | null): Promise<VideoMedia & { manifest: LrnVideoManifest; keyGroups: number }> {
+  const m = mediaId ? await first<VideoMedia>(conn, sql`select id, status, manifest, attempt, key_groups as "keyGroups", duration_ms as "durationMs",
+    cdn_prefix as "cdnPrefix", owner_teacher_id as "ownerTeacherId" from lrn_media where id = ${mediaId} and kind = 'video' and deleted_at is null`) : undefined;
+  if (!m || m.status !== 'ready' || !m.manifest || !m.keyGroups || !m.manifest.renditions.length || m.manifest.prefix !== m.cdnPrefix) throw learnError('learn_media_not_ready');
+  return m as VideoMedia & { manifest: LrnVideoManifest; keyGroups: number };
+}
+
+@Injectable()
+export class PlayService {
+  /** set by LearningVideoModule */
+  keys!: OpenedKeys;
+
+  constructor(readonly sessions: PlaySessions, @Inject(COURSE_ACCESS) private readonly access: CourseAccess) {}
+
+  /* ---------------------------------------------------------------- start */
+
+  async startLearner(studentId: number, lessonId: number, client: LrnPlayClient, req: Request): Promise<PlayStart> {
+    const p = currentPortal();
+    if (!p.learnerIds.includes(studentId)) throw portalError('portal_student_not_found');
+    const tenant = currentTenant();
+    const c = ctx();
+    const now = Date.now();
+    // the bandwidth policy first, outside the transaction (its notification must not roll back with a refusal)
+    const levelsCap = c.learning?.video ? await this.bandwidthPolicy(tenant) : undefined;
+    const out = await runInTx(async (tx) => {
+      const { lesson } = await gatedLesson(tx, tenant.dbName, studentId, lessonId, this.access);
+      if (lesson.kind !== 'video') throw learnError('learn_not_found');
+      if (!c.learning?.video) throw learnError('learn_video_off');
+      const settings = c.learning.settings!;
+      const extra = await first<{ maxViews: number | null; durationSec: number | null }>(tx, sql`select max_views as "maxViews", duration_sec as "durationSec" from lrn_lessons where id = ${lessonId}`);
+      const m = await loadReadyVideo(tx, lesson.mediaId);
+      const durationSec = Math.max(1, Math.round((m.durationMs ?? 0) / 1000));
+      if (!extra?.durationSec) await exec(tx, sql`update lrn_lessons set duration_sec = ${durationSec} where id = ${lessonId} and duration_sec is null`);
+      if (extra?.maxViews) {
+        const used = await this.viewsUsed(tx, studentId, lessonId, durationSec);
+        if (used >= extra.maxViews) throw learnError('learn_views_used', { maxViews: extra.maxViews });
+      }
+      // the client: the web says mse | native; an app token's device decides app_android / app_ios
+      const app = c.device?.kind === 'portal' ? await first<{ platform: string; appVersion: string }>(tx, sql`select platform, app_version as "appVersion" from portal_devices
+        where id = ${c.device.id} and revoked_at is null`) : undefined;
+      const cl: LrnPlayClient = app ? (app.platform === 'ios' ? 'app_ios' : 'app_android') : client === 'native' ? 'native' : 'mse';
+      if (cl === 'native' && !settings.nativeHls) throw apiError(409, 'learn_native_off', { ar: 'استخدم متصفحًا حديثًا لمشاهدة هذا الفيديو.', en: 'Use an up-to-date browser to watch this video.' });
+      if (lesson.protection === 'app_only' && !appOnlyAllowed({
+        tenantId: tenant.id, audience: app ? `m:p:${tenant.id}` : `p:${tenant.id}`, device: app ? { live: true, platform: app.platform, appVersion: app.appVersion } : null,
+        minVersion: env().LEARN_APP_MIN_VERSION,
+      })) throw learnError('learn_app_only');
+      const budget = await this.sessions.budgetOf(tx, tenant.id, studentId);
+      if (budget.seeded + budget.set.size >= P.dailyGroupBudget) throw learnError('learn_key_budget');
+      // the device (a refusal's event on the center's own connection: it outlives this transaction's rollback)
+      const ref = app && c.device ? { kind: 'app' as const, ref: c.device.publicId } : { kind: 'web' as const, ref: p.familyId };
+      const deviceId = await claimDevice(tx, studentId, { kind: ref.kind, refHash: deviceRefHash(ref.kind, ref.ref), label: deviceLabel(req.header('user-agent'), app ?? null) },
+        Number(settings.deviceLimit), () => recordSecurityEvent(c.db as unknown as TenantConn, { studentId, sessionId: null, kind: 'device_limit', detail: { lessonId, limit: Number(settings.deviceLimit) } }));
+      // concurrency: the newest wins
+      const live = this.sessions.liveOf(tenant.id, studentId).filter((s) => this.sessions.isLive(s, now)).sort((a, b) => a.startedAt - b.startedAt);
+      const over = live.length - Number(settings.concurrentStreams) + 1;
+      for (const s of live.slice(0, Math.max(0, over))) {
+        await this.sessions.end(s, 'taken_over', tx, now);
+        if (this.sessions.noteTakeover(tenant.id, studentId)) {
+          await recordSecurityEvent(c.db as unknown as TenantConn, { studentId, sessionId: s.sid, kind: 'takeover', detail: { perDay: P.takeoversPerDayEvent + 1 } });
+        }
+      }
+      // rows of sessions this process does not hold (the one before a restart): this process's memory is the live truth
+      const mine = this.sessions.liveOf(tenant.id, studentId).map((s) => s.sid);
+      await exec(tx, sql`update lrn_play_sessions set ended_at = now(),
+          end_reason = case when last_beat_at > now() - make_interval(secs => ${P.reloadMirrorMaxAgeSec}) then 'taken_over' else 'expired' end
+        where student_id = ${studentId} and ended_at is null and not (id = any(${pgArray(mine)}::uuid[]))`);
+      const student = (await first<StudentRow>(tx, sql`select id, name_ar as "nameAr", code, phone, guardian_phone as "guardianPhone" from students where id = ${studentId}`))!;
+      const s = this.newSession({
+        tenant, studentId, staffUserId: null, identityId: p.identityId, familyId: p.familyId, deviceId, lessonId, courseId: lesson.courseId,
+        media: m, durationSec, client: cl, levelsCap,
+      }, now);
+      await this.sessions.add(tx, s, deviceIpHash(c.ip, new Date(now)), uaHash(req.header('user-agent')));
+      await logPortalAccess(tx, p.identityId, studentId, 'learn');
+      const progress = await first<{ pos: number }>(tx, sql`select position_sec as pos from lrn_progress where student_id = ${studentId} and lesson_id = ${lessonId}`);
+      const pending = progressBuffer.pendingFor(tenant.dbName, studentId, lessonId);
+      const resume = Math.max(0, Math.floor(pending?.position ?? progress?.pos ?? 0));
+      return this.answer(s, LEARNER_PLAY_BASE, settings.watermark, { student }, resume >= durationSec - 15 ? 0 : resume);
+    });
+    void this.usage(tenant.id, { sessions: 1 });
+    return out;
+  }
+
+  /** A staff preview (learning:teach; a teacher-limited member's own files): one per member, no device, the member's name. */
+  async startStaff(mediaId: number): Promise<PlayStart> {
+    const scope = authorScope();
+    const tenant = currentTenant();
+    const c = ctx();
+    if (!c.learning?.video) throw learnError('learn_video_off');
+    const now = Date.now();
+    const out = await runInTx(async (tx) => {
+      const m = await loadReadyVideo(tx, mediaId);
+      if (scope.limited && m.ownerTeacherId !== scope.teacherId) throw learnError('learn_item_not_found');
+      for (const old of this.sessions.staffLiveOf(tenant.id, scope.userId)) await this.sessions.end(old, 'taken_over', tx, now);
+      const settings = c.learning!.settings!;
+      const s = this.newSession({
+        tenant, studentId: null, staffUserId: scope.userId, identityId: null, familyId: null, deviceId: null, lessonId: null, courseId: null,
+        media: m, durationSec: Math.max(1, Math.round((m.durationMs ?? 0) / 1000)), client: 'staff',
+      }, now);
+      await this.sessions.add(tx, s, null, null);
+      return this.answer(s, STAFF_PLAY_BASE, settings.watermark, { staffName: currentUser().name }, 0);
+    });
+    void this.usage(tenant.id, { sessions: 1 });
+    return out;
+  }
+
+  private newSession(o: {
+    tenant: TenantRecord; studentId: number | null; staffUserId: number | null; identityId: number | null; familyId: string | null; deviceId: number | null;
+    lessonId: number | null; courseId: number | null; media: VideoMedia & { manifest: LrnVideoManifest; keyGroups: number }; durationSec: number; client: LrnPlayClient; levelsCap?: '480p';
+  }, now: number): PlaySession {
+    return {
+      sid: randomUUID(), tenant: o.tenant, studentId: o.studentId, staffUserId: o.staffUserId, identityId: o.identityId, familyId: o.familyId, deviceId: o.deviceId,
+      lessonId: o.lessonId, courseId: o.courseId, mediaId: o.media.id, attempt: o.media.attempt, manifest: o.media.manifest, keyGroups: o.media.keyGroups,
+      durationSec: o.durationSec, client: o.client, ...(o.levelsCap ? { levelsCap: o.levelsCap } : {}), wmCode: newWmCode(randomBytes),
+      startedAt: now, lastBeat: now, pos: 0, playing: false, endedAt: null, endReason: null,
+      groups: new Set(), newGroupTimes: [], breaks: [], hits: { beat: [], key: [], playlist: [] },
+      bytes: 0, maxBandwidth: 0, playSec: 0, accounted: { egress: 0, play: 0 }, flags: {}, ripFlagged: false, dirty: false,
+    };
+  }
+
+  private answer(s: PlaySession, base: string, w: LrnWatermarkSettings, who: { student?: StudentRow; staffName?: string }, resumeAt: number): PlayStart {
+    return {
+      sessionId: s.sid, masterUrl: `${base}/${s.sid}/master.m3u8?t=${playTicket(s.sid, 'm')}`, heartbeatSec: P.heartbeatSec, resumeAt,
+      expiresAt: new Date(s.startedAt + P.sessionMaxSec * 1000).toISOString(),
+      watermark: { lines: watermarkLines(w, who, s.wmCode), code: s.wmCode, seed: randomInt(1, 2 ** 31 - 1), opacity: w.opacity },
+      ...(s.levelsCap ? { levelsCap: s.levelsCap } : {}),
+    };
+  }
+
+  /** «عدد مرات المشاهدة» used (views.ts) + what live sessions played since their last mirror. */
+  async viewsUsed(conn: TenantConn, studentId: number, lessonId: number, durationSec: number): Promise<number> {
+    const live = this.sessions.liveOf(currentTenant().id, studentId).filter((s) => s.lessonId === lessonId)
+      .reduce((t, s) => t + Math.max(0, s.playSec - s.accounted.play), 0);
+    return videoViewsUsed(conn, studentId, lessonId, durationSec, live);
+  }
+
+  /** The bandwidth policy (§6.4): undefined, or the 480p cap; 429 past the refusal threshold. Staff told once per stage a month. */
+  async bandwidthPolicy(tenant: TenantRecord): Promise<'480p' | undefined> {
+    const limit = (await resolveTenantLimit(tenant.id, 'learningBandwidthBytes')).value;
+    const r = await first<{ e: number }>(platformDb(), sql`select coalesce(sum(egress_bytes), 0)::float8 as e from learning_usage_daily
+      where tenant_id = ${tenant.id} and day >= ${cairoMonthStart()}::date`);
+    const live = this.sessions.all().filter((s) => s.tenant.id === tenant.id).reduce((t, s) => t + Math.max(0, egressOf(s) - s.accounted.egress), 0);
+    const pct = limit > 0 ? ((Number(r?.e ?? 0) + live) / limit) * 100 : 0;
+    const bw = P.bandwidth;
+    const stage = pct >= bw.refusePct ? 'refuse' : pct >= bw.capPct ? 'cap' : pct >= bw.warnPct ? 'warn' : null;
+    if (stage) {
+      await notify({
+        kind: 'learning.bandwidth', params: { pct: Math.floor(pct) }, link: '/learning', audience: { perms: ['learning:manage'], excludeTeacherLimited: true },
+        actorId: null, dedupeKey: `lrn-bw:${cairoToday().slice(0, 7)}:${stage}`,
+      });
+    }
+    if (stage === 'refuse') throw learnError('learn_bandwidth_exceeded');
+    return stage === 'cap' ? (bw.capLevel as '480p') : undefined;
+  }
+
+  private async usage(tenantId: number, d: { sessions?: number }): Promise<void> {
+    await addUsage(platformDb(), tenantId, d).catch(() => undefined);
+  }
+
+  /* ---------------------------------------------------------------- playlists and keys */
+
+  /** The session of a request on the center's connection (memory, else its mirror). */
+  async sessionFor(conn: TenantConn, tenant: TenantRecord, sid: string): Promise<PlaySession | null> {
+    const s = this.sessions.get(sid) ?? (await this.sessions.reload(conn, tenant, sid));
+    return s && s.tenant.id === tenant.id ? s : null;
+  }
+
+  /** Live, or the error / the end it deserves now. */
+  async assertLive(s: PlaySession, now = Date.now()): Promise<void> {
+    if (s.endedAt === null && !this.sessions.isLive(s, now)) await this.sessions.end(s, 'expired', undefined, now);
+    if (s.endedAt !== null) throw endedError(s);
+  }
+
+  private hit(s: PlaySession, kind: 'beat' | 'key' | 'playlist', now: number): void {
+    const max = kind === 'beat' ? P.throttles.beatsPerMin : kind === 'key' ? P.throttles.keysPerMin : P.throttles.playlistsPerMin;
+    if (within(s.hits[kind], now, 60_000) >= max) throw sessionRateError();
+    s.hits[kind].push(now);
+  }
+
+  async master(s: PlaySession, base: string, now = Date.now()): Promise<string> {
+    await this.assertLive(s, now);
+    this.hit(s, 'playlist', now);
+    return masterPlaylist(s.manifest, (r) => `${base}/${s.sid}/${r}.m3u8?t=${playTicket(s.sid, `r:${r}`)}`, s.levelsCap);
+  }
+
+  async media(s: PlaySession, rendition: string, base: string, now = Date.now()): Promise<string> {
+    await this.assertLive(s, now);
+    this.hit(s, 'playlist', now);
+    const r = rendition as LrnRendition;
+    const store = videoStore();
+    if (!store || !(LRN_RENDITIONS as readonly string[]).includes(r) || (s.levelsCap && LRN_RENDITIONS.indexOf(r) < LRN_RENDITIONS.indexOf(s.levelsCap))) throw learnError('learn_not_found');
+    const text = mediaPlaylist(s.manifest, r, store.cdnBase, (g) => `${base}/${s.sid}/k/${g}?t=${playTicket(s.sid, 'k', g)}`);
+    if (!text) throw learnError('learn_not_found');
+    s.maxBandwidth = Math.max(s.maxBandwidth, PlaySessions.bandwidthOf(s, r));
+    s.dirty = true;
+    return text;
+  }
+
+  /** The 16 bytes of key group `g` — after every rule of §6.3. */
+  async key(conn: TenantConn, s: PlaySession, g: number, now = Date.now()): Promise<Buffer> {
+    await this.assertLive(s, now);
+    this.hit(s, 'key', now);
+    if (!Number.isInteger(g) || g < 0 || g >= s.keyGroups) throw learnError('learn_not_found');
+    const cur = groupOf(s.pos, s.manifest);
+    const isNew = !s.groups.has(g);
+    const elapsedMin = (now - s.startedAt) / 60_000;
+    const inWindow = g >= cur - P.keyWindowBehind && g <= cur + P.keyWindowAhead;
+    const rateOk = !isNew || (within(s.newGroupTimes, now, 60_000) < P.newGroupsPerMinute && s.groups.size + 1 <= Math.floor(P.groupsPerElapsedMinute * elapsedMin + P.groupsBase));
+    if (!inWindow || !rateOk) {
+      s.breaks.push(now);
+      if (within(s.breaks, now, 120_000) > 6) {
+        await recordSecurityEvent(conn, { studentId: s.studentId, sessionId: s.sid, kind: 'velocity', detail: { group: g, at: cur, groups: s.groups.size, lessonId: s.lessonId ?? 0 } });
+        s.flags['velocity'] = (s.flags['velocity'] ?? 0) + 1;
+        await this.sessions.end(s, 'velocity', conn, now);
+      }
+      throw keyWindowError();
+    }
+    if (isNew && s.studentId !== null) {
+      const b = await this.sessions.budgetOf(conn, s.tenant.id, s.studentId);
+      const k = `${s.mediaId}:${g}`;
+      if (!b.set.has(k) && b.seeded + b.set.size >= P.dailyGroupBudget) {
+        await recordSecurityEvent(conn, { studentId: s.studentId, sessionId: s.sid, kind: 'key_budget', detail: { groups: b.seeded + b.set.size } });
+        await this.sessions.end(s, 'limit', conn, now);
+        throw learnError('learn_key_budget');
+      }
+      b.set.add(k);
+    }
+    const key = await this.keys.get(conn, s.tenant.dbName, s.mediaId, s.attempt, g);
+    if (!key) throw learnError('learn_not_found');
+    if (isNew) {
+      s.groups.add(g);
+      s.newGroupTimes.push(now);
+      s.dirty = true;
+      const elapsed = (now - s.startedAt) / 1000;
+      if (!s.ripFlagged && s.groups.size >= Math.ceil(P.ripShare * s.keyGroups) && elapsed < P.ripSpeed * s.groups.size * P.keyGroupSec) {
+        s.ripFlagged = true;
+        s.flags['rip_suspect'] = 1;
+        await recordSecurityEvent(conn, { studentId: s.studentId, sessionId: s.sid, kind: 'rip_suspect', detail: { groups: s.groups.size, keyGroups: s.keyGroups, elapsedSec: Math.round(elapsed) } });
+      }
+    }
+    return key;
+  }
+
+  /* ---------------------------------------------------------------- beats and the end */
+
+  async beat(conn: TenantConn, s: PlaySession, b: PlayBeat, now = Date.now()): Promise<PlayBeatAnswer> {
+    if (s.endedAt === null && !this.sessions.isLive(s, now)) await this.sessions.end(s, 'expired', conn, now);
+    if (s.endedAt !== null) return { stop: stopOf(s) };
+    this.hit(s, 'beat', now);
+    const elapsedMs = Math.max(0, now - s.lastBeat);
+    const pos = Math.min(Math.max(0, b.pos), s.durationSec);
+    if (s.playing && b.playing) s.playSec += Math.min(elapsedMs, 2 * P.heartbeatSec * 1000) / 1000;
+    const maxBw = Math.max(0, ...s.manifest.renditions.map((r) => r.bandwidth));
+    s.bytes += Math.min(Math.max(0, b.bytes), Math.ceil(((elapsedMs / 1000) * 2 * maxBw) / 8) + 10_000_000);
+    if (b.level) s.maxBandwidth = Math.max(s.maxBandwidth, PlaySessions.bandwidthOf(s, b.level));
+    // watched seconds (students): a continuous stretch since the last beat
+    if (s.studentId !== null && s.lessonId !== null && s.courseId !== null) {
+      const continuous = s.playing && b.playing && pos >= s.pos && pos - s.pos <= (elapsedMs / 1000) * 2.5 + 5;
+      progressBuffer.add(s.tenant.dbName, s.studentId, s.lessonId, s.courseId, {
+        position: Math.floor(pos), watched: continuous && pos > s.pos ? [[Math.floor(s.pos), Math.ceil(pos)]] : [], completed: false,
+      });
+    }
+    s.pos = pos;
+    s.playing = b.playing;
+    s.lastBeat = now;
+    s.dirty = true;
+    for (const [kind, n] of Object.entries(b.events ?? {}) as [keyof PlayBeat['events'], number][]) {
+      if (!n) continue;
+      const before = s.flags[kind] ?? 0;
+      s.flags[kind] = before + n;
+      if (kind === 'tamper') {
+        await recordSecurityEvent(conn, { studentId: s.studentId, sessionId: s.sid, kind: 'tamper', detail: { count: n, lessonId: s.lessonId ?? 0 } });
+        await this.sessions.end(s, 'tamper', conn, now);
+        return { stop: 'tamper' };
+      }
+      // devtools are logged once per session (false positives are common); captures and screenshots each time
+      if (kind !== 'devtools' || before === 0) await recordSecurityEvent(conn, { studentId: s.studentId, sessionId: s.sid, kind, detail: { count: n } });
+    }
+    return { ok: true };
+  }
+
+  async end(conn: TenantConn, s: PlaySession, pos: number, now = Date.now()): Promise<void> {
+    if (s.endedAt !== null) return;
+    if (s.studentId !== null && s.lessonId !== null && s.courseId !== null) {
+      progressBuffer.add(s.tenant.dbName, s.studentId, s.lessonId, s.courseId, { position: Math.floor(Math.min(Math.max(0, pos), s.durationSec)), watched: [], completed: false });
+    }
+    await this.sessions.end(s, 'ended', conn, now);
+  }
+
+  /** «إيقاف الجلسة» (staff): 409 learn_session_ended when it is over already. */
+  async revoke(conn: TenantConn, tenant: TenantRecord, sid: string): Promise<void> {
+    const s = await this.sessionFor(conn, tenant, sid);
+    if (!s) throw learnError('learn_item_not_found');
+    if (s.endedAt !== null || !this.sessions.isLive(s)) {
+      if (s.endedAt === null) await this.sessions.end(s, 'expired', conn);
+      throw learnError('learn_session_ended');
+    }
+    await this.sessions.end(s, 'revoked', conn);
+  }
+
+  /** Tests only: the in-memory sessions. */
+  get store(): PlaySessions {
+    return this.sessions;
+  }
+}
+
+export type { PlaySession };
