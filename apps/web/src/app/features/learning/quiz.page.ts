@@ -489,8 +489,11 @@ export class LearningQuizPage implements LeavableLearningPage {
       this.apply(await this.api.publishQuiz(this.id));
       this.toast.success(this.i18n.t('learning.quiz.published'));
     } catch (e) {
-      const err = (e as { error?: { code?: string; details?: { poolIndex?: number; candidates?: number; count?: number } } }).error;
+      const err = (e as { error?: { code?: string; details?: { poolIndex?: number; candidates?: number; count?: number }; issues?: { path?: string; code?: string }[] } }).error;
+      // security review #5: an ordering question of fewer than 3 items (saved before the rule) is not published
+      const few = err?.code === 'validation' ? err.issues?.find((x) => x.code === 'ordering_too_few') : undefined;
       if (err?.code === 'learn_pool_too_small') this.toast.error({ message: this.i18n.t('learning.quiz.poolTooSmall', { i: (err.details?.poolIndex ?? 0) + 1, n: err.details?.candidates ?? 0, count: err.details?.count ?? 0 }) });
+      else if (few) this.toast.error({ message: this.i18n.t('learning.quiz.orderingTooFew', { i: Number(/^items\.(\d+)$/.exec(few.path ?? '')?.[1] ?? 0) + 1 }) });
       else this.toast.error(e);
     } finally {
       this.publishing.set(false);

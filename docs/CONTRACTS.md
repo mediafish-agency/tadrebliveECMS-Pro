@@ -7663,6 +7663,15 @@ Wire changes and new rules (everything else keeps its shape):
   `learn_molecule_busy` (503: the queue is full or no worker starts) and `learn_molecule_limit` (429 `{limit}`). The
   dialog shows the reason's sentence under the SMILES field. Normal structures draw byte for byte as before (the spec's
   corpus; OpenChemLib lays taxol's fused rings out differently from call to call, before and after).
+- **#5 ordering shuffled uniformly** — `layout.ts` shuffles an ordering question's items with the plain seeded
+  Fisher–Yates (the turn by one place when the shuffle landed on the key is gone: it gave the key away — 2 items were
+  always shown reversed); the order shown equals the key 1 time in n!, like any other. `QUIZ_LIMITS.orderingMin` = 3:
+  `questionAnswerSchemaFor('ordering')` needs 3 ids, the API's save answers 422 validation `choices` / `ordering_count`,
+  the editor shows «يحتاج سؤال الترتيب إلى 3 عناصر على الأقل» and tops a switched question up to 3 items. **Existing
+  2-item ordering questions:** never published as a fixed item (422 validation `items.<i>` / `ordering_too_few`, the
+  quiz page names the question) and never a pool's candidate; publications made before keep them (uniform now, so the
+  order shown tells nothing; the learner's «اعتماد هذا الترتيب» covers a shuffle that lands on the key). New attempts
+  and the print forms lay ordering items out anew; stored attempts keep their layout.
 
 ### Production readiness checklist (the lead; with the owner where marked)
 Everything runs with `scripts/deploy.sh` / `deploy-caddy.sh` only, a backup before each step, nothing built on the VPS,

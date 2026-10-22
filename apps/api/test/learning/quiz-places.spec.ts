@@ -1,10 +1,11 @@
 /**
  * L-T / Q2 pure pieces: the P3 layout (matching's options always shuffled, its prompts with shuffleChoices; ordering
- * never shown in the key's order; the written types without choices; P1 layouts unchanged), the places both ways for
+ * shuffled UNIFORMLY — security review #5: the order shown equals the key 1 time in n!, like every other order; the
+ * written types without choices; P1 layouts unchanged), the places both ways for
  * every type (places.ts), the response checks by type, and the anti-cheat helpers (anti-cheat.ts: flags only).
  */
 import { describe, expect, it } from 'vitest';
-import type { AttemptLayoutItem, LrnDoc } from '@ecms/shared';
+import { mulberry32, seededShuffle, type AttemptLayoutItem, type LrnDoc } from '@ecms/shared';
 import { addEvents, medianAnswerMs, noteWriter, samePattern, signalFlags } from '../../src/learning/quiz/anti-cheat.js';
 import { buildLayout, type LayoutVersion, type PubItem } from '../../src/learning/quiz/layout.js';
 import { answerShown, hasAnswer, responseProblem, toShown, toStored } from '../../src/learning/quiz/places.js';
@@ -33,7 +34,7 @@ describe('the P3 layout', () => {
     }
   });
 
-  it('matching: options always shuffled, prompts only with shuffleChoices; ordering never in the key\'s order; written types have no perm', () => {
+  it('matching: options always shuffled, prompts only with shuffleChoices; ordering shuffled; written types have no perm', () => {
     let optionsMoved = 0;
     let promptsMoved = 0;
     for (let seed = 1; seed < 300; seed++) {
@@ -46,14 +47,43 @@ describe('the P3 layout', () => {
       if (m.promptPerm!.join() !== 'p1,p2,p3') promptsMoved++;
       expect(off[1]!.promptPerm).toEqual(['p1', 'p2', 'p3']);
       expect(off[1]!.perm.join()).not.toBe('');
-      for (const l of [on[2]!, off[2]!]) {
-        expect([...l.perm].sort()).toEqual(['c1', 'c2', 'c3', 'c4']);
-        expect(l.perm.join()).not.toBe('c1,c2,c3,c4');
-      }
+      for (const l of [on[2]!, off[2]!]) expect([...l.perm].sort()).toEqual(['c1', 'c2', 'c3', 'c4']);
       for (const i of [3, 4, 5, 6]) expect(on[i]!.perm).toEqual([]);
     }
     expect(optionsMoved).toBeGreaterThan(250);
     expect(promptsMoved).toBeGreaterThan(150);
+  });
+});
+
+describe('security review #5: ordering is a plain uniform shuffle', () => {
+  const ordering = (n: number, order: string[]): Map<number, LayoutVersion> => new Map([[1, { id: 1, questionId: 1, type: 'ordering', points: 1, choices: ids(n), order }]]);
+  const one: PubItem[] = [{ kind: 'question', qv: 1, points: 1 }];
+
+  it('the perm is Fisher–Yates on the attempt\'s stream, whatever the key (never turned when it lands on it)', () => {
+    for (let seed = 1; seed < 500; seed++) {
+      const [l] = buildLayout(one, ordering(3, ['c1', 'c2', 'c3']), { shuffleItems: false, shuffleChoices: true }, seed);
+      expect(l!.perm, String(seed)).toEqual(seededShuffle(ids(3), mulberry32(seed)).map((c) => c.id));
+    }
+  });
+
+  it('over many seeds every order — the key\'s too — is shown 1 time in n! (3 items: 1/6; 4 items: 1/24)', () => {
+    for (const [n, key, seeds] of [[3, ['c1', 'c2', 'c3'], 60_000], [3, ['c3', 'c1', 'c2'], 60_000], [4, ['c2', 'c4', 'c1', 'c3'], 96_000]] as const) {
+      const seen = new Map<string, number>();
+      let asKey = 0;
+      for (let seed = 1; seed <= seeds; seed++) {
+        const [l] = buildLayout(one, ordering(n, [...key]), { shuffleItems: false, shuffleChoices: false }, seed);
+        const p = l!.perm.join();
+        seen.set(p, (seen.get(p) ?? 0) + 1);
+        if (p === key.join()) asKey++;
+      }
+      const orders = n === 3 ? 6 : 24;
+      const expected = seeds / orders;
+      // 5 standard deviations of a binomial count
+      const tolerance = 5 * Math.sqrt(seeds * (1 / orders) * (1 - 1 / orders));
+      expect(seen.size, `${n} items`).toBe(orders);
+      for (const [p, count] of seen) expect(Math.abs(count - expected), `${n} items, ${p}: ${count}`).toBeLessThan(tolerance);
+      expect(Math.abs(asKey - expected), `${n} items, the key ${key.join()} shown ${asKey} times of ${seeds}`).toBeLessThan(tolerance);
+    }
   });
 });
 

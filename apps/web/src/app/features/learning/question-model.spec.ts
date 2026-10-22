@@ -115,6 +115,17 @@ describe('the P3 types (L-T)', () => {
     expect(moveChoice(f, 0, -1)).toBe(f);
   });
 
+  it('ordering needs at least 3 items (security review #5): switching to it tops the list up; 2 items cannot be saved', () => {
+    const two = { ...blankQuestion(1), stem: text('رتب'), choices: blankQuestion(1).choices.slice(0, 2) };
+    const f = withType(two, 'ordering');
+    expect(f.choices.map((c) => c.id)).toEqual(['c1', 'c2', 'c3']);
+    const filled = { ...f, choices: f.choices.map((c, i) => ({ ...c, doc: text(`عنصر ${i + 1}`) })) };
+    expect(questionProblems(filled)).toEqual([]);
+    expect(questionProblems(removeChoice(filled, 'c3'))).toEqual(['ordering_count']);
+    // an mcq of 2 choices is still fine
+    expect(questionProblems({ ...filled, type: 'mcq_single', choices: filled.choices.slice(0, 2), correct: ['c1'] })).toEqual([]);
+  });
+
   it('essay: the guide only; reading a saved question back gives the same body (every type)', () => {
     const e = { ...withType({ ...blankQuestion(1), stem: text('اشرح') }, 'essay'), guide: text('المفتاح') };
     expect(questionProblems(e)).toEqual([]);

@@ -646,7 +646,8 @@
       "blank_texts": "Enter the accepted answers of every blank.",
       "prompts_count": "Matching needs 2 to 10 items.",
       "prompt_empty": "Write every item or remove it.",
-      "pairs": "Pick the match of every item."
+      "pairs": "Pick the match of every item.",
+      "ordering_count": "An ordering question needs 3 to 10 items."
     },
     "typeHints": {
       "mcq_single": "The student picks one answer.",
@@ -705,7 +706,7 @@
       "addOption": "Add an option"
     },
     "ordering": {
-      "hint": "Write the items in the right order; the student sees them shuffled.",
+      "hint": "Write the items in the right order (at least 3); the student sees them shuffled.",
       "itemN": "Item {{n}}",
       "add": "Add an item",
       "remove": "Remove the item",
@@ -821,6 +822,7 @@
     "scale": "Exam maximum (optional)",
     "examLink": "Link the group",
     "poolTooSmall": "Random set no. {{i}}: {{n}} questions are available, fewer than the {{count}} required.",
+    "orderingTooFew": "Question no. {{i}} is an ordering question with fewer than 3 items. Add an item to it, then publish the quiz.",
     "groups": {
       "timing": "Time and attempts",
       "window": "When it is open",

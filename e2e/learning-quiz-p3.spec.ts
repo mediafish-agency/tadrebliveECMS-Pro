@@ -281,7 +281,8 @@ test('2 · the builder warns; the student answers the six types; the essay is gr
       const value = await sel.locator('option', { hasText: label }).first().getAttribute('value');
       await sel.selectOption(value!);
     }
-    // ordering: move each item up to its place (shown shuffled, never in the key's order)
+    // ordering: move each item up to its place (shown in a uniformly shuffled order — the key's own 1 time in 24:
+    // security review #5)
     await expect(item(5).getByTestId(P3.orderItem)).toHaveCount(4);
     const rows = item(5).getByTestId(P3.orderItem);
     const indexOf = async (label: string) => (await rows.allTextContents()).findIndex((t) => t.includes(label));
@@ -293,6 +294,8 @@ test('2 · the builder warns; the student answers the six types; the essay is gr
         await expect.poll(() => indexOf(label)).toBe(at - 1);
       }
     }
+    // shown in the key's order already: nothing moved, so the order is accepted as it is
+    if (await item(5).getByTestId(P3.orderAccept).count()) await item(5).getByTestId(P3.orderAccept).click();
     await expect(item(5).getByTestId(P3.orderAccept)).toHaveCount(0);
     expect((await item(5).getByTestId(P3.orderItem).allTextContents()).map((t) => /مرحلة \d/.exec(t)?.[0])).toEqual(['مرحلة 1', 'مرحلة 2', 'مرحلة 3', 'مرحلة 4']);
     await item(6).getByTestId(P3.essay).fill('المقاومة تساوي الجهد مقسومًا على التيار $R = \\frac{V}{I}$، فمصباح جهده 12 فولت وتياره 2 أمبير مقاومته 6 أوم.');

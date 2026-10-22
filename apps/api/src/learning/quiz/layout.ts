@@ -12,8 +12,11 @@
  * L-T (the P3 types; P1 layouts are untouched — a P1 item consumes the stream exactly as before):
  *   - matching: its options (`choices`) are ALWAYS shuffled (an author who lists the options in the prompts' order would
  *     otherwise hand out the key), then its prompts (`promptPerm`) when shuffleChoices is on;
- *   - ordering: its items are ALWAYS shuffled, and never shown in the key's own order (the shuffle is turned by one
- *     place when it lands there);
+ *   - ordering: its items are ALWAYS shuffled — a plain uniform Fisher–Yates on the stream (security review #5: the
+ *     shuffle used to be turned by one place when it landed on the key, so 2 items always showed the key reversed and
+ *     3 items showed it one turn away twice as often as chance: what is NOT shown gave the key away). The order shown
+ *     now equals the key exactly as often as any other order (1 / n!), so it says nothing of it; an ordering question
+ *     needs at least 3 items (QUIZ_LIMITS.orderingMin: the editor, the API's save and the quiz's publish refuse fewer);
  *   - numeric, short_text, cloze, essay: no choices (`perm` []).
  */
 import { mulberry32, seededShuffle, type AnyQuestionType, type AttemptLayoutItem } from '@ecms/shared';
@@ -29,7 +32,7 @@ export interface LayoutVersion {
   choices: { id: string; pinned: boolean }[];
   /** matching's prompt ids (P3) */
   prompts?: { id: string }[] | null;
-  /** ordering's key (P3): never the order shown */
+  /** ordering's key (P3; the layout never looks at it: the shuffle is uniform) */
   order?: string[] | null;
   points: number;
 }
@@ -44,12 +47,9 @@ function placeChoices(v: LayoutVersion, settings: LayoutSettings, rand: () => nu
       const prompts = (v.prompts ?? []).map((p) => p.id);
       return { perm, promptPerm: settings.shuffleChoices ? seededShuffle(prompts, rand) : prompts };
     }
-    case 'ordering': {
-      let perm = seededShuffle(v.choices, rand).map((c) => c.id);
-      const key = v.order ?? v.choices.map((c) => c.id);
-      if (perm.length > 1 && perm.every((c, i) => c === key[i])) perm = [...perm.slice(1), perm[0]!];
-      return { perm };
-    }
+    case 'ordering':
+      // uniform: never adjusted against the key (an adjustment is what gave it away)
+      return { perm: seededShuffle(v.choices, rand).map((c) => c.id) };
     default:
       return { perm: settings.shuffleChoices ? seededShuffle(v.choices, rand, (c) => c.pinned).map((c) => c.id) : v.choices.map((c) => c.id) };
   }

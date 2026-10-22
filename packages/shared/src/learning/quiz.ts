@@ -88,6 +88,11 @@ export const QUIZ_LIMITS = {
   blanksMax: 20,
   promptsMax: 10,
   numericKeysMax: 5,
+  /**
+   * an ordering question's items (security review #5): with 2 the learner guesses right half the time; the layout
+   * shuffles them uniformly (the order shown equals the key 1 time in n!)
+   */
+  orderingMin: 3,
   /** the sweeper finalizes attempts past deadline + grace this often (in-process) */
   sweeperSec: 60,
   /** the bank list's page */
@@ -230,7 +235,7 @@ export function questionAnswerSchemaFor(type: AnyQuestionType): z.ZodType<AnyQue
     case 'short_text': return z.strictObject({ texts, match });
     case 'cloze': return z.strictObject({ blanks: z.record(z.string().regex(BLANK_ID_RE), z.strictObject({ texts, match })).refine((r) => { const n = Object.keys(r).length; return n >= 1 && n <= QUIZ_LIMITS.blanksMax; }, { message: 'blanks_count' }) });
     case 'matching': return z.strictObject({ pairs: z.record(z.string().regex(PROMPT_ID_RE), z.string().regex(CHOICE_ID_RE)).refine((r) => { const n = Object.keys(r).length; return n >= 2 && n <= QUIZ_LIMITS.promptsMax; }, { message: 'pairs_count' }) });
-    case 'ordering': return z.strictObject({ order: z.array(z.string().regex(CHOICE_ID_RE)).min(2).max(QUIZ_LIMITS.choicesMax).refine((o) => new Set(o).size === o.length, { message: 'duplicate' }) });
+    case 'ordering': return z.strictObject({ order: z.array(z.string().regex(CHOICE_ID_RE)).min(QUIZ_LIMITS.orderingMin).max(QUIZ_LIMITS.choicesMax).refine((o) => new Set(o).size === o.length, { message: 'duplicate' }) });
     case 'essay': return z.strictObject({ manual: z.literal(true), guide: z.custom<LrnDoc>((d) => !!d && typeof d === 'object').nullable() });
   }
 }
