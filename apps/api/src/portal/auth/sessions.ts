@@ -16,11 +16,17 @@
  * sign-in (with its 5-device cap) each take lockIdentitySessions() in their transaction. Without it a sign-out racing a
  * refresh revoked the presented row but never saw the successor the refresh was inserting: that device stayed signed
  * in. The staff's revocations and the switch-off bump token_version instead, which no in-flight refresh survives.
+ *
+ * Phase 8 (P8-A2): a family of the «ECMS Pro» app is bound to ONE `portal_devices` row (its `family_id`): every revocation
+ * here — a family, an identity, the families of «تسجيل الخروج من الأجهزة الأخرى», the cap — ends the bound devices too
+ * (their push token cleared) with the revocation's reason, so the guard's device check refuses their tokens at once.
+ * A sign-in may name its session label (SessionMeta.deviceLabel: the app's «تطبيق ECMS Pro على Android»); `null` keeps
+ * the family's label (the app's refresh).
  */
-import { PORTAL_LIMITS, type Lang, type PortalSessionDto } from '@ecms/shared';
-import { and, eq, gt, isNull, sql, type SQL } from 'drizzle-orm';
+import { PORTAL_LIMITS, type DeviceRevokeReason, type Lang, type PortalSessionDto } from '@ecms/shared';
+import { and, eq, gt, inArray, isNull, ne, sql, type SQL } from 'drizzle-orm';
 import type { RefreshSession, RefreshStore } from '../../auth/refresh-tokens.js';
-import { portalSessions } from '../../db/tenant.schema.js';
+import { portalDevices, portalSessions } from '../../db/tenant.schema.js';
 import type { TenantConn } from '../../db/types.js';
 import { pgArray, rows } from '../../modules/billing/sql.js';
 import { deviceIpHash, deviceLabel, uaHash } from './device.js';
@@ -62,7 +68,8 @@ export class PortalSessionStore implements RefreshStore {
 
   async insert(row: Parameters<RefreshStore['insert']>[0]): Promise<void> {
     const now = this.now();
-    const label = deviceLabel(row.userAgent, this.lang);
+    // Phase 8: an app sign-in names its label; its refresh passes null (the family's label carries over)
+    const label = row.deviceLabel !== undefined ? row.deviceLabel : deviceLabel(row.userAgent, this.lang);
     await this.db.execute(sql`
       insert into portal_sessions (identity_id, token_hash, family_id, expires_at, device_label, ua_hash, ip_hash, last_used_at, created_at)
       values (${row.subjectId}, ${row.tokenHash}, ${row.familyId}, ${row.expiresAt}::timestamptz,
@@ -77,12 +84,20 @@ export class PortalSessionStore implements RefreshStore {
     return r.length > 0;
   }
 
-  async revokeFamily(familyId: string, at: Date): Promise<void> {
+  async revokeFamily(familyId: string, at: Date, reason: DeviceRevokeReason = 'logout'): Promise<void> {
     await this.db.update(portalSessions).set({ revokedAt: at }).where(and(eq(portalSessions.familyId, familyId), isNull(portalSessions.revokedAt)));
+    await revokePortalDevices(this.db, eq(portalDevices.familyId, familyId), at, reason);
   }
 
-  async revokeSubject(subjectId: number, at: Date): Promise<void> {
+  async revokeSubject(subjectId: number, at: Date, reason: DeviceRevokeReason = 'identity'): Promise<void> {
     await this.db.update(portalSessions).set({ revokedAt: at }).where(and(eq(portalSessions.identityId, subjectId), isNull(portalSessions.revokedAt)));
+    await revokePortalDevices(this.db, eq(portalDevices.identityId, subjectId), at, reason);
+  }
+
+  /** Phase 8 (the app's single live row): the family's live rows but the one with this token hash. */
+  async revokeFamilyExcept(familyId: string, keepTokenHash: string, at: Date): Promise<void> {
+    await this.db.update(portalSessions).set({ revokedAt: at })
+      .where(and(eq(portalSessions.familyId, familyId), isNull(portalSessions.revokedAt), ne(portalSessions.tokenHash, keepTokenHash)));
   }
 
   async familyHasLiveSession(familyId: string, now: Date): Promise<boolean> {
@@ -90,6 +105,11 @@ export class PortalSessionStore implements RefreshStore {
       .where(and(eq(portalSessions.familyId, familyId), isNull(portalSessions.revokedAt), gt(portalSessions.expiresAt, now))).limit(1);
     return r.length > 0;
   }
+}
+
+/** Phase 8: end the live app devices matching `where` (their push token cleared) with `reason`. */
+export async function revokePortalDevices(conn: TenantConn, where: SQL | undefined, at: Date, reason: DeviceRevokeReason): Promise<void> {
+  await conn.update(portalDevices).set({ revokedAt: at, revokeReason: reason, pushToken: null }).where(and(where, isNull(portalDevices.revokedAt)));
 }
 
 /** One live family (device) of an identity: its newest live row. */
@@ -115,25 +135,44 @@ export async function liveFamilies(conn: TenantConn, identityId: number, now: Da
   return found.map((f) => ({ ...f, createdAt: new Date(f.createdAt), lastUsedAt: f.lastUsedAt ? new Date(f.lastUsedAt) : null }));
 }
 
-/** «الأجهزة» (PortalSessionDto[], newest first; `current` = the access token's family). */
+/**
+ * «الأجهزة» (PortalSessionDto[], newest first; `current` = the access token's family). Phase 8 (P8-A2): a family of the
+ * app (a live portal_devices row) carries `app` {platform, appVersion, push} and the device's label (its manufacturer and
+ * model, else the app's «تطبيق ECMS Pro على Android»); a browser's row is exactly as before (no `app` key).
+ */
 export async function sessionDtos(conn: TenantConn, identityId: number, currentFamily: string, now: Date): Promise<PortalSessionDto[]> {
-  return (await liveFamilies(conn, identityId, now)).map((f) => ({
-    id: f.id, deviceLabel: f.deviceLabel, createdAt: f.createdAt.toISOString(), lastUsedAt: f.lastUsedAt?.toISOString() ?? null,
-    current: f.familyId === currentFamily,
-  }));
+  const families = await liveFamilies(conn, identityId, now);
+  const devices = families.length
+    ? await conn.select({
+      familyId: portalDevices.familyId, platform: portalDevices.platform, appVersion: portalDevices.appVersion, label: portalDevices.label,
+      pushToken: portalDevices.pushToken, pushEnabled: portalDevices.pushEnabled,
+    }).from(portalDevices)
+      .where(and(eq(portalDevices.identityId, identityId), inArray(portalDevices.familyId, families.map((f) => f.familyId)), isNull(portalDevices.revokedAt)))
+    : [];
+  const byFamily = new Map(devices.map((d) => [d.familyId, d]));
+  return families.map((f) => {
+    const d = byFamily.get(f.familyId);
+    const dto: PortalSessionDto = {
+      id: f.id, deviceLabel: d ? (d.label ?? f.deviceLabel) : f.deviceLabel, createdAt: f.createdAt.toISOString(), lastUsedAt: f.lastUsedAt?.toISOString() ?? null,
+      current: f.familyId === currentFamily,
+    };
+    if (d) dto.app = { platform: d.platform, appVersion: d.appVersion, push: d.pushToken !== null && d.pushEnabled };
+    return dto;
+  });
 }
 
-/** Revoke every live row of these families of the identity. */
-export async function revokeFamilies(conn: TenantConn, identityId: number, familyIds: string[], at: Date): Promise<void> {
+/** Revoke every live row of these families of the identity (Phase 8: their app devices too, with `reason`). */
+export async function revokeFamilies(conn: TenantConn, identityId: number, familyIds: string[], at: Date, reason: DeviceRevokeReason = 'others'): Promise<void> {
   if (!familyIds.length) return;
   await conn.execute(sql`
     update portal_sessions set revoked_at = ${at}::timestamptz
     where identity_id = ${identityId} and revoked_at is null and family_id = any(${pgArray(familyIds)}::text[])`);
+  await revokePortalDevices(conn, and(eq(portalDevices.identityId, identityId), inArray(portalDevices.familyId, familyIds)), at, reason);
 }
 
 /** ≤ PORTAL_LIMITS.maxSessionsPerIdentity live families: `keep` (the new sign-in) and the most recently used others. */
 export async function enforceSessionCap(conn: TenantConn, identityId: number, keep: string, now: Date): Promise<void> {
   const others = (await liveFamilies(conn, identityId, now)).filter((f) => f.familyId !== keep);
   const evict = others.slice(PORTAL_LIMITS.maxSessionsPerIdentity - 1).map((f) => f.familyId);
-  await revokeFamilies(conn, identityId, evict, now);
+  await revokeFamilies(conn, identityId, evict, now, 'cap');
 }

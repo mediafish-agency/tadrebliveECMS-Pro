@@ -251,6 +251,12 @@ GET     /api/portal/auth/config  tenant  public  portal="public"  PortalPublicCo
 POST    /api/portal/auth/link  tenant  public  portal="public"  PortalAuthController.link
 POST    /api/portal/auth/logout  tenant  public  portal="public"  PortalAuthController.logout
 GET     /api/portal/auth/manifest  tenant  public  portal="public"  PortalPublicController.manifest
+POST    /api/portal/auth/mobile/code  tenant  public  mobile={"versionGate":true}  portal="public"  PortalMobileController.code
+POST    /api/portal/auth/mobile/link  tenant  public  mobile={"versionGate":true}  portal="public"  PortalMobileController.link
+POST    /api/portal/auth/mobile/logout  tenant  public  mobile={"versionGate":false}  portal="public"  PortalMobileController.logout
+POST    /api/portal/auth/mobile/refresh  tenant  public  mobile={"versionGate":false}  portal="public"  PortalMobileController.refresh
+POST    /api/portal/auth/mobile/request  tenant  public  mobile={"versionGate":false}  portal="public"  PortalMobileController.request
+POST    /api/portal/auth/mobile/verify  tenant  public  mobile={"versionGate":true}  portal="public"  PortalMobileController.verify
 POST    /api/portal/auth/refresh  tenant  public  portal="public"  PortalAuthController.refresh
 POST    /api/portal/auth/request  tenant  public  portal="public"  PortalAuthController.request
 POST    /api/portal/auth/verify  tenant  public  portal="public"  PortalAuthController.verify
@@ -259,6 +265,7 @@ PUT     /api/portal/devices/current/push  tenant  portal="session"  PushRegister
 GET     /api/portal/learn/me  tenant  learning="learner"  learning-notice=false  portal="session"  LearningLearnerController.me
 POST    /api/portal/learn/notice  tenant  access="read_only"  learning="learner"  learning-notice=false  portal="session"  LearningLearnerController.notice
 GET     /api/portal/me  tenant  portal="session"  portal-notice=false  PortalMeController.me
+POST    /api/portal/me/erase  tenant  portal="session"  portal-notice=false  PortalSelfEraseController.erase
 POST    /api/portal/me/notice  tenant  portal="session"  portal-notice=false  PortalMeController.acceptNotice
 POST    /api/portal/me/pin  tenant  portal="session"  portal-notice=true  PortalMeController.changePin
 GET     /api/portal/notifications  tenant  portal="session"  PortalNotificationsController.list
