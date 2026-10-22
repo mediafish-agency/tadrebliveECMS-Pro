@@ -3,13 +3,19 @@
 //! * The window starts on the local center picker (`ui/`). It is the only page with IPC
 //!   (`capabilities/picker.json`); remote center pages get no Tauri APIs at all.
 //! * `check_center` validates an address against `https://<host>/api/boot`; `open_center` navigates the
-//!   window there. From then on only that origin loads in-app; other links go to the system browser.
-//! * Same-center pop-ups (receipt printing) open as extra in-app windows sharing the session cookie.
+//!   window there (a center's staff app at `/admin`, its students' sign-in at `/portal/login`, the console at the
+//!   root of its own host). From then on only that origin loads in-app; other links go to the system browser, except
+//!   during a card payment (payment mode, nav.rs).
+//! * Same-center pop-ups (receipt printing) open as extra in-app windows sharing the session cookie; a pop-up on a
+//!   protected path (protect.rs, the Phase 9 player) is capture-protected.
+//! * Updates are checked and installed from Rust (update.rs).
 pub mod center;
 mod menu;
 pub mod nav;
 mod platform;
+pub mod protect;
 mod recent;
+mod update;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -17,17 +23,18 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Mutex;
 
 use serde::Serialize;
-use tauri::webview::{DownloadEvent, NewWindowResponse};
+use tauri::utils::config::BackgroundThrottlingPolicy;
+use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent};
 use tauri::window::Color;
 use tauri::{AppHandle, Manager, RunEvent, Runtime, State, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_window_state::StateFlags;
 
-use center::{CenterInfo, CheckError, ErrorCode};
-use nav::Nav;
+use center::{CenterInfo, CheckError, Entry, ErrorCode};
+use nav::{Nav, Payment};
 use recent::Recent;
 
-const MAIN: &str = "main";
+pub(crate) const MAIN: &str = "main";
 const POPUP_PREFIX: &str = "page-";
 const PICKER_FLAG: &str = "--picker";
 
@@ -53,6 +60,16 @@ struct Shell {
     zoom: Mutex<f64>,
     /// download URL → destination (macOS does not report the path when a download finishes).
     downloads: Mutex<HashMap<String, PathBuf>>,
+    /// window label → its payment mode (nav.rs).
+    payments: Mutex<HashMap<String, Payment>>,
+}
+
+/// What a shell window is: the main window, a pop-up, or a capture-protected pop-up (protect.rs: fixed title).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Main,
+    Popup,
+    Protected,
 }
 
 fn local_origin() -> Url {
@@ -78,20 +95,49 @@ fn decide<R: Runtime>(app: &AppHandle<R>, url: &Url) -> Nav {
     nav::decide(url, &shell.local, center.as_deref())
 }
 
+/// A top-level navigation of window `label`: [`decide`] plus that window's payment mode.
+fn navigate<R: Runtime>(app: &AppHandle<R>, label: &str, url: &Url) -> Nav {
+    if is_dev_server(url) {
+        return Nav::Allow;
+    }
+    let shell = app.state::<Shell>();
+    let center = shell.center.lock().unwrap().clone();
+    let mut payments = shell.payments.lock().unwrap();
+    payments.entry(label.to_owned()).or_default().navigate(url, &shell.local, center.as_deref(), std::time::Instant::now())
+}
+
+/// The host shown in the title while a window is in payment mode and away from the center (None otherwise).
+fn payment_host<R: Runtime>(app: &AppHandle<R>, label: &str, url: &Url) -> Option<String> {
+    let shell = app.state::<Shell>();
+    let active = shell.payments.lock().unwrap().get(label).is_some_and(|p| p.active(std::time::Instant::now()));
+    let center = shell.center.lock().unwrap().clone();
+    (active && !nav::is_center(url, center.as_deref())).then(|| url.host_str().unwrap_or_default().to_owned())
+}
+
 fn open_external<R: Runtime>(app: &AppHandle<R>, url: &Url) {
     if let Err(e) = app.opener().open_url(url.as_str(), None::<&str>) {
         eprintln!("ecms-pro: could not open {url} externally: {e}");
     }
 }
 
-/// Every shell window gets the same navigation, pop-up and download rules.
-fn guarded<'a, R: Runtime, M: Manager<R>>(app: &AppHandle<R>, builder: WebviewWindowBuilder<'a, R, M>) -> WebviewWindowBuilder<'a, R, M> {
+/// Every shell window gets the same navigation, pop-up and download rules. `label` is the window's own label.
+fn guarded<'a, R: Runtime, M: Manager<R>>(
+    app: &AppHandle<R>,
+    builder: WebviewWindowBuilder<'a, R, M>,
+    label: &str,
+    kind: Kind,
+) -> WebviewWindowBuilder<'a, R, M> {
     let nav_app = app.clone();
+    let nav_label = label.to_owned();
     let popup_app = app.clone();
     let dl_app = app.clone();
+    let load_app = app.clone();
+    let title_app = app.clone();
     builder
         .devtools(cfg!(debug_assertions))
-        .on_navigation(move |url| match decide(&nav_app, url) {
+        // SSE, timers and the attendance screen keep running while the window is in the background (macOS 14+).
+        .background_throttling(BackgroundThrottlingPolicy::Disabled)
+        .on_navigation(move |url| match navigate(&nav_app, &nav_label, url) {
             Nav::Allow => true,
             Nav::External => {
                 open_external(&nav_app, url);
@@ -131,13 +177,31 @@ fn guarded<'a, R: Runtime, M: Manager<R>>(app: &AppHandle<R>, builder: WebviewWi
                 _ => true,
             }
         })
-        .on_document_title_changed(|window, title| {
+        .on_page_load(move |window, payload| {
+            // payment mode: the bank's page shows its host in the title at once (its own title may never come)
+            if kind != Kind::Protected && payload.event() == PageLoadEvent::Started {
+                if let Some(host) = payment_host(&load_app, window.label(), payload.url()) {
+                    let _ = window.set_title(&host);
+                }
+            }
+        })
+        .on_document_title_changed(move |window, title| {
+            if kind == Kind::Protected {
+                return; // protect.rs: a fixed title
+            }
             let title = title.trim();
-            let _ = window.set_title(if title.is_empty() { "ECMS Pro" } else { title });
+            let host = window.url().ok().and_then(|url| payment_host(&title_app, window.label(), &url));
+            let _ = match (host, title.is_empty()) {
+                (Some(host), true) => window.set_title(&host),
+                (Some(host), false) => window.set_title(&format!("{host} — {title}")),
+                (None, true) => window.set_title("ECMS Pro"),
+                (None, false) => window.set_title(title),
+            };
         })
 }
 
-/// A same-center `window.open` / `target=_blank` (e.g. `/print/receipt/:id`) → a new in-app window.
+/// A same-center `window.open` / `target=_blank` (e.g. `/print/receipt/:id`) → a new in-app window. A protected path
+/// (protect.rs: the Phase 9 player) gets a capture-protected window with a fixed title.
 fn open_popup<R: Runtime>(app: &AppHandle<R>, url: Url) {
     let app = app.clone();
     // Built off the webview callback's stack; window creation must not block the event loop thread.
@@ -145,12 +209,14 @@ fn open_popup<R: Runtime>(app: &AppHandle<R>, url: Url) {
         let shell = app.state::<Shell>();
         let label = format!("{POPUP_PREFIX}{}", shell.popups.fetch_add(1, Ordering::Relaxed) + 1);
         let zoom = *shell.zoom.lock().unwrap();
+        let kind = if protect::is_protected_path(url.path()) { Kind::Protected } else { Kind::Popup };
         let builder = WebviewWindowBuilder::new(&app, &label, WebviewUrl::External(url))
-            .title("ECMS Pro")
+            .title(if kind == Kind::Protected { protect::PROTECTED_TITLE } else { "ECMS Pro" })
+            .content_protected(kind == Kind::Protected)
             .inner_size(900.0, 760.0)
             .min_inner_size(480.0, 400.0)
             .background_color(CANVAS);
-        match guarded(&app, builder).build() {
+        match guarded(&app, builder, &label, kind).build() {
             Ok(w) => {
                 let _ = w.set_zoom(zoom);
             }
@@ -163,6 +229,7 @@ fn open_popup<R: Runtime>(app: &AppHandle<R>, url: Url) {
 fn show_picker<R: Runtime>(app: &AppHandle<R>) {
     let shell = app.state::<Shell>();
     *shell.center.lock().unwrap() = None;
+    shell.payments.lock().unwrap().clear();
     for (label, w) in app.webview_windows() {
         if label.starts_with(POPUP_PREFIX) {
             let _ = w.close();
@@ -205,6 +272,7 @@ fn on_menu<R: Runtime>(app: &AppHandle<R>, id: &str) {
             }
         }
         menu::ZOOM_IN | menu::ZOOM_OUT | menu::ZOOM_RESET => apply_zoom(app, id),
+        menu::CHECK_UPDATES => update::check_from_menu(app),
         menu::WEBSITE => open_external(app, &Url::parse("https://tadreb.live").expect("static url")),
         menu::QUIT => app.exit(0),
         _ => {}
@@ -220,6 +288,8 @@ struct Startup {
     version: String,
     os_arabic: bool,
     base_domain: &'static str,
+    /// The console's own host: the picker's preview maps the marketing site's address to it, as center.rs does.
+    console_host: &'static str,
     /// The saved center to reopen right away, when this is the first picker load of the session.
     auto_open: Option<Recent>,
     recent: Vec<Recent>,
@@ -237,6 +307,7 @@ fn startup(app: AppHandle, shell: State<'_, Shell>) -> Startup {
         version: app.package_info().version.to_string(),
         os_arabic: platform::os_is_arabic(),
         base_domain: center::BASE_DOMAIN,
+        console_host: center::CONSOLE_HOST,
         auto_open,
         recent: saved.recent,
     }
@@ -255,15 +326,24 @@ async fn check_center(shell: State<'_, Shell>, host: String) -> Result<CenterInf
     Ok(info)
 }
 
-/// Remember `host` and load it in the calling window. Only hosts verified by `check_center` qualify.
+/// Remember `host` and load it in the calling window. Only hosts verified by `check_center` qualify. `entry`: the
+/// staff app (default; the console for the platform) or «دخول الطلاب» (`students`: a center's `/portal/login`).
 #[tauri::command]
-fn open_center(app: AppHandle, window: WebviewWindow, shell: State<'_, Shell>, host: String) -> Result<(), CheckError> {
+fn open_center(
+    app: AppHandle,
+    window: WebviewWindow,
+    shell: State<'_, Shell>,
+    host: String,
+    entry: Option<Entry>,
+) -> Result<(), CheckError> {
     let info =
         shell.verified.lock().unwrap().iter().find(|c| c.host == host).cloned().ok_or_else(|| CheckError::new(ErrorCode::NotVerified))?;
-    let url = Url::parse(&format!("https://{}/", info.host)).map_err(|e| CheckError::new(ErrorCode::Invalid).detail(e.to_string()))?;
+    let entry = entry.unwrap_or_default();
+    let url = center::entry_url(&info, entry)?;
     // Allow the origin before navigating, or the guard would bounce it to the system browser.
     *shell.center.lock().unwrap() = Some(info.host.clone());
-    recent::remember(&app, &info);
+    shell.payments.lock().unwrap().clear();
+    recent::remember(&app, &info, entry);
     window.navigate(url).map_err(|e| CheckError::new(ErrorCode::Server).detail(e.to_string()))
 }
 
@@ -299,6 +379,8 @@ pub fn run() {
         )
         // Links are routed by our navigation guard; no opener script is injected into center pages.
         .plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build())
+        // Driven from Rust only (update.rs); it injects no script and no capability grants its commands.
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Shell {
             http,
             local: local_origin(),
@@ -308,6 +390,7 @@ pub fn run() {
             popups: AtomicU32::new(0),
             zoom: Mutex::new(1.0),
             downloads: Mutex::new(HashMap::new()),
+            payments: Mutex::new(HashMap::new()),
         })
         .menu(move |app| menu::build(app, arabic))
         .on_menu_event(|app, event| on_menu(app, event.id().as_ref()))
@@ -323,21 +406,23 @@ pub fn run() {
             // Geometry lives in tauri.conf.json (`create: false`); the guards can only be attached in code.
             let config =
                 app.config().app.windows.iter().find(|w| w.label == MAIN).cloned().ok_or("tauri.conf.json: missing the `main` window")?;
-            let window = guarded(handle, WebviewWindowBuilder::from_config(handle, &config)?).build()?;
+            let window = guarded(handle, WebviewWindowBuilder::from_config(handle, &config)?, MAIN, Kind::Main).build()?;
             let _ = window.set_zoom(zoom);
             window.show()?;
             let _ = window.set_focus();
+            update::start(handle);
             Ok(())
         })
         .build(tauri::generate_context!())
         .expect("error while building ECMS Pro");
 
     app.run(|app, event| {
-        // Closing the main window quits, even if receipt windows are still open.
         if let RunEvent::WindowEvent { label, event: WindowEvent::Destroyed, .. } = &event {
+            // Closing the main window quits, even if receipt windows are still open.
             if label == MAIN {
                 app.exit(0);
             }
+            app.state::<Shell>().payments.lock().unwrap().remove(label);
         }
     });
 }

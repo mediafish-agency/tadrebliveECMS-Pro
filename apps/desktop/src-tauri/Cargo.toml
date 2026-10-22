@@ -1,6 +1,6 @@
 [package]
 name = "ecms-pro"
-version = "0.1.0"
+version = "0.2.0"
 description = "ECMS Pro desktop: a thin, locked-down shell for ECMS Pro tutoring centers"
 authors = ["tadreb.live"]
 homepage = "https://tadreb.live"
@@ -21,6 +21,12 @@ tauri-plugin-store = "2.5.0"
 tauri-plugin-single-instance = "2.5.2"
 tauri-plugin-window-state = "2.5.0"
 tauri-plugin-opener = "2.7.0"
+# Auto-update (update.rs), driven from Rust only: the plugin injects no script and no capability grants its commands.
+tauri-plugin-updater = { version = "=2.13.2", default-features = false, features = ["rustls-tls", "system-proxy", "zip"] }
+# The update prompt is a native message box from rfd, the backend of tauri-plugin-dialog. The plugin itself is not used:
+# it injects a script into EVERY webview (center pages included) that replaces window.alert / window.confirm with IPC
+# calls a center page may not make, which would break the staff app's confirms and the "no script in center pages" rule.
+rfd = { version = "=0.16.0", default-features = false, features = ["gtk3", "common-controls-v6"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 url = "2"

@@ -1,6 +1,6 @@
 {
   "name": "@ecms/desktop",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "ECMS Pro desktop app: a thin Tauri 2 shell with a center picker. Not a root workspace; uses the root's @tauri-apps/cli.",
   "license": "UNLICENSED",
