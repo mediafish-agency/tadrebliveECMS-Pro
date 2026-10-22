@@ -117,6 +117,33 @@ describe.skipIf(!w.up)('the revocation matrix (§2.4): each path ends the app de
     await w.c1.db.execute(sql`update users set password_hash = ${hash} where id = ${w.c1.users.accountant}`);
   });
 
+  it('a password change FROM the app: the caller continues on a new family (body tokens, no cookie, the same absolute cap); every other device ends', async () => {
+    await reset('accountant');
+    const [{ hash }] = (await w.c1.db.execute(sql`select password_hash as hash from users where id = ${w.c1.users.accountant}`)).rows as { hash: string }[];
+    const d = newDevice();
+    const mine = await w.login(w.c1, 'accountant', d);
+    const other = await signIn('accountant');
+    await w.c1.db.execute(sql`update staff_devices set hard_expires_at = now() + interval '1000 hours' where public_id = ${mine.devicePublicId}::uuid`);
+    const r = await w.call<{ accessToken: string; refreshToken: string; device: { id: string; mode: string }; refreshExpiresAt: string }>('POST', '/api/auth/change-password', {
+      token: mine.access, app: d, body: { current: passwordOf('accountant', 1), next: 'another-password-2' },
+    });
+    expect(r.status).toBe(200);
+    expect(r.headers['set-cookie']).toBeUndefined();
+    expect(r.headers['cache-control']).toBe('no-store');
+    expect(r.body.device.mode).toBe('staff');
+    expect(r.body.device.id).not.toBe(mine.devicePublicId);
+    expect(await rowOf(mine.devicePublicId)).toMatchObject({ revoke_reason: 'password' });
+    expect(await rowOf(other.devicePublicId)).toMatchObject({ revoke_reason: 'password', push_token: null });
+    expect((await me(mine.access)).status).toBe(401);
+    expect((await me(r.body.accessToken)).status).toBe(200);
+    const fresh = (await w.c1.db.execute(sql`select device_hash, hard_expires_at, revoked_at from staff_devices where public_id = ${r.body.device.id}::uuid`)).rows[0] as { device_hash: string; hard_expires_at: Date; revoked_at: Date | null };
+    expect(fresh.device_hash).toBe(sha(d.id));
+    expect(fresh.revoked_at).toBeNull();
+    expect(Math.abs(new Date(fresh.hard_expires_at).getTime() - (Date.now() + 1000 * 3600_000))).toBeLessThan(60_000);
+    expect((await w.call('POST', '/api/auth/mobile/refresh', { app: d, body: { refreshToken: r.body.refreshToken, deviceId: d.id } })).status).toBe(200);
+    await w.c1.db.execute(sql`update users set password_hash = ${hash} where id = ${w.c1.users.accountant}`);
+  });
+
   it('an admin\'s password reset: every app device ends (`password`)', async () => {
     await reset('teacher');
     const a = await signIn('teacher');
