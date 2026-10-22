@@ -7701,6 +7701,8 @@ Wire changes and new rules (everything else keeps its shape):
   pre-checks the quota outside it, `insertLrnSvgRow` / `withLrnSvg` insert the row inside it): a failed write counts
   nothing; a check the database still refuses answers 422 `learn_diagram_invalid`. The content-addressed file stays
   after a failed write (another request may be storing it; never counted without its row).
+- **#14e the attempts export** — «الإجابات» reads every final attempt's items in three queries (`attempts.service.ts`
+  `exportItems`: the layouts, the answers, the versions' types) instead of one detail per attempt; the same rows.
 
 ### Production readiness checklist (the lead; with the owner where marked)
 Everything runs with `scripts/deploy.sh` / `deploy-caddy.sh` only, a backup before each step, nothing built on the VPS,

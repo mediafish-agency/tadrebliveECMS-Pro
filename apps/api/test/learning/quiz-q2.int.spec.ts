@@ -153,6 +153,54 @@ describe.skipIf(!world.up)('the Excel exports', () => {
     expect(wb.getWorksheet('الإجابات')!.getRow(2).values).toEqual(expect.arrayContaining(['طالب 4', 1, 'اختيار من متعدد (إجابة واحدة)', 2, 'نعم']));
   });
 
+  it('security review #14e: the answers sheet in the same number of queries for 1 or 4 attempts, row for row each attempt\'s detail', async (t) => {
+    need(t);
+    const bank = await bankOf();
+    const q1 = await question(h!, A(), bank, { correct: ['c2'], points: 2 });
+    const q2 = await question(h!, A(), bank, { type: 'true_false', value: true, stem: 'الماء يغلي عند 100 درجة' });
+    const quizId = await quiz(h!, A(), { settings: { review: 'score', shuffleItems: false }, items: [q1, q2].map((questionId) => ({ kind: 'question', questionId })) });
+    await courseWithQuiz(h!, A(), world, quizId);
+    // the queries of one export (the reads outside a transaction: every statement the export makes through the
+    // center's pool — detail() per attempt was one of them)
+    const pool = world.pool as unknown as { query: (...a: unknown[]) => unknown };
+    const exportQueries = async (): Promise<{ n: number; rows: unknown[][] }> => {
+      let n = 0;
+      const query = pool.query;
+      pool.query = function (this: unknown, ...a: unknown[]) { n++; return query.apply(this, a); };
+      try {
+        const r = await fetch(`${h!.base}/api/learning/quizzes/${quizId}/attempts/export`, { headers: { authorization: `Bearer ${await A()}`, 'x-test-host': 'a' } });
+        expect(r.status).toBe(200);
+        const wb = new ExcelJS.Workbook();
+        await wb.xlsx.load(Buffer.from(await r.arrayBuffer()) as never);
+        const ws = wb.getWorksheet('الإجابات')!;
+        const rows: unknown[][] = [];
+        for (let i = 2; i <= ws.rowCount; i++) rows.push((ws.getRow(i).values as unknown[]).slice(1));
+        return { n, rows };
+      } finally {
+        pool.query = query;
+      }
+    };
+    const attempts = [await take(students[0]!, quizId, ['c2', true])];
+    const one = await exportQueries();
+    expect(one.rows).toHaveLength(2);
+    for (const [i, sid] of [1, 2, 3].map((k) => [k, students[k]!] as const)) attempts.push(await take(sid, quizId, [i % 2 ? 'c1' : 'c2', i === 2]));
+    const four = await exportQueries();
+    expect(four.rows).toHaveLength(8);
+    expect(one.n).toBeGreaterThan(3);
+    expect(four.n, `queries: ${one.n} for 1 attempt, ${four.n} for 4`).toBe(one.n);
+    // row for row what each attempt's detail says (the export's order: the list's — by name, then attempt number)
+    const expected: unknown[][] = [];
+    const list = (await h!.call('GET', `/api/learning/quizzes/${quizId}/attempts`, { token: A() })).body as { id: number; student: { name: string; code: string }; attemptNo: number }[];
+    for (const r of list) {
+      const d = (await h!.call('GET', `/api/learning/attempts/${r.id}`, { token: A() })).body as { items: { itemNo: number; type: string; score: number; points: number; correct: boolean | null; manualScore: number | null }[] };
+      for (const it of d.items) {
+        expected.push([r.student.name, r.student.code, r.attemptNo, it.itemNo, it.type === 'true_false' ? 'صواب أو خطأ' : 'اختيار من متعدد (إجابة واحدة)', it.manualScore ?? it.score, it.points, it.correct === null ? '—' : it.correct ? 'نعم' : 'لا']);
+      }
+    }
+    expect(four.rows.map((r) => r.slice(0, 8))).toEqual(expected);
+    expect(attempts).toHaveLength(4);
+  });
+
   it('the bank in the import template: the Excel import reads it back; the other types are listed apart', async (t) => {
     need(t);
     const bank = await bankOf();
