@@ -13,12 +13,14 @@
  *  - GET|POST PORTAL_APP_PATHS.notifications* (the follow scope NOW, pages, unread, read, read-all), the prefs routes,
  *    the device route (an `m:p:` token only: a web token 403), the retention.
  */
-import { openWorld, listing, sql } from '../mobile/staff-world.js';
+import { deviceInfo, newDevice, openWorld, listing, sql } from '../mobile/staff-world.js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { JwtService } from '@nestjs/jwt';
 import {
-  DEFAULT_PORTAL_PUSH_PREFS, MOBILE_LIMITS, PORTAL_APP_PATHS, PORTAL_PRIVACY_NOTICE, cairoToday, pushPrivacyViolations, type PortalNotificationPage,
+  DEFAULT_PORTAL_PUSH_PREFS, MOBILE_LIMITS, MOBILE_PATHS, PORTAL_APP_PATHS, PORTAL_PRIVACY_NOTICE, cairoToday, pushPrivacyViolations, type MobilePortalAuthResponse,
+  type PortalNotificationPage,
 } from '@ecms/shared';
+import { lastLoggedOtp } from '../../src/commerce/otp/otp-delivery.js';
 import { writePlatformSecret } from '../../src/commerce/settings/secrets.js';
 import { runInTx, runWithContext, type ReqCtx } from '../../src/core/tenancy/tenant-context.js';
 import { platformDb } from '../../src/db/platform-db.js';
@@ -346,5 +348,56 @@ describe.skipIf(!w.up)('retention (the daily center pass)', () => {
     expect((await outbox()).length).toBe(before.outbox - 1);
     expect(await all(sql`select id from portal_devices where id = ${gone}`)).toEqual([]);
     expect((await all(sql`select id from portal_devices where revoked_at is null`)).length).toBe(3);
+  });
+});
+
+describe.skipIf(!w.up)('the portal app device (P8-A2\'s m:p: tokens)', () => {
+  /** A2's request + verify on a device: an m:p: token bound to a portal_devices row. */
+  async function appSignIn(phone: string) {
+    const d = newDevice();
+    const r = await w.call<{ challengeId: string }>('POST', MOBILE_PATHS.portal.request, { app: d, body: { phone } });
+    expect(r.status, r.text).toBe(200);
+    const v = await w.call<MobilePortalAuthResponse>('POST', MOBILE_PATHS.portal.verify, {
+      app: d, body: { challengeId: r.body.challengeId, phone, code: lastLoggedOtp(phone), device: deviceInfo(d) },
+    });
+    expect(v.status, v.text).toBe(200);
+    return { d, access: v.body.accessToken, refresh: v.body.refreshToken, publicId: v.body.device.id };
+  }
+  const register = (s: { d: ReturnType<typeof newDevice>; access: string }, token: string | null) =>
+    w.call('PUT', PORTAL_APP_PATHS.devicePush, { app: s.d, token: s.access, body: { token, enabled: true, lang: 'en' } });
+  const rowOf = (publicId: string) => one<{ id: number; push_token: string | null; push_lang: string }>(sql`select id, push_token, push_lang from portal_devices where public_id = ${publicId}::uuid`);
+
+  it('registers the install\'s token (409 while off), a producer pushes to it, sign-out clears it', async () => {
+    const g1 = await appSignIn(G1);
+    await w.setApps(listing([c.tenant.id], { push: false }));
+    const off = await register(g1, TOKENS.g1);
+    expect(off.status).toBe(409);
+    expect((off.body as { code?: string }).code).toBe('push_unavailable');
+    await w.setApps(listing([c.tenant.id], { push: true }));
+    expect((await register(g1, TOKENS.g1)).status).toBe(204);
+    // the same install's token held by the older device row: taken from it
+    expect((await one<{ t: string | null }>(sql`select push_token as t from portal_devices where id = ${devices.g1}`)).t).toBeNull();
+    expect(await rowOf(g1.publicId)).toMatchObject({ push_token: TOKENS.g1, push_lang: 'en' });
+    // prefs through the app token too
+    expect((await w.call('GET', PORTAL_APP_PATHS.pushPrefs, { app: g1.d, token: g1.access })).body).toEqual(DEFAULT_PORTAL_PUSH_PREFS);
+    await inTx((tx) => collectPayment(tx, { studentId: c.students.s1, amount: 40, method: 'cash' }, null, { userId: c.users.owner, ip: null }));
+    await c.db.execute(sql`update push_outbox set due_at = now()`);
+    expect((await outbox()).map((o) => o.deviceId)).toEqual([(await rowOf(g1.publicId)).id]);
+    expect(await drain()).toMatchObject({ sent: 1 });
+    const m = fake.to(TOKENS.g1)[0]!.message as { data: Record<string, string> };
+    expect(m.data['s']).toBe(g1.publicId);
+    expect(pushPrivacyViolations(m)).toEqual([]);
+    // the app signs out (A2): the device revoked, its token cleared
+    const out = await w.call('POST', MOBILE_PATHS.portal.logout, { app: g1.d, body: { refreshToken: g1.refresh, deviceId: g1.d.id } });
+    expect(out.status, out.text).toBe(204);
+    expect((await rowOf(g1.publicId)).push_token).toBeNull();
+    await c.db.execute(sql`update portal_devices set push_token = ${TOKENS.g1} where id = ${devices.g1}`);
+  });
+
+  it('a staff app token never registers a portal device (and a portal one never a staff device)', async () => {
+    const st3 = await appSignIn(ST3);
+    const staff = await w.login(c, 'owner', newDevice());
+    expect((await w.call('PUT', PORTAL_APP_PATHS.devicePush, { token: staff.access, body: { token: TOKENS.st3, enabled: true, lang: 'ar' } })).status).toBe(401);
+    expect((await w.call('PUT', '/api/auth/devices/current/push', { app: st3.d, token: st3.access, body: { token: TOKENS.st3, enabled: true, lang: 'ar' } })).status).toBe(401);
   });
 });
