@@ -1,9 +1,11 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, signal, untracked, type Type } from '@angular/core';
+import { NgComponentOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { TuiButton, TuiIcon } from '@taiga-ui/core';
 import { TuiButtonLoading, TuiSkeleton } from '@taiga-ui/kit';
-import { LEARN_PATHS, LEARN_TID, youtubeLrnEmbed, type LearnLessonView, type LrnEmbed, type LrnFileLink } from '@ecms/shared';
+import { LEARNING_ERRORS, LEARN_PATHS, LEARN_TID, youtubeLrnEmbed, type LearnLessonView, type LrnEmbed, type LrnFileLink } from '@ecms/shared';
+import type { LrnPlayTransport } from '@ecms/client/learn/player-core';
 import { I18N_PIPES } from '../../../core/i18n/pipes';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { LrnContent, LrnEmbedView } from '../../../shared/learning-content';
@@ -34,13 +36,15 @@ const LINK_EARLY_MS = 20_000;
  *    nothing);
  *  - PDF: «فتح الملف» (or «تنزيل الملف» when the center allows downloading) opens the 5-minute link as a page of its
  *    own — the SPA never fetches nor frames the file —, and «تم»;
- *  - quiz: the way to the quiz's page; video (P2): not in this release.
+ *  - quiz: the way to the quiz's page;
+ *  - video (P2, Phase 9b W4): the protected player (shared/learning-player/lrn-player.ts, its own lazy chunk; hls.js
+ *    another), on the session's per-session playlists and keys; an app-only lesson says so.
  * Then the lesson's notes, and the previous / next lessons. A locked lesson says why (the date, the lesson before).
  */
 @Component({
   selector: 'ecms-learn-lesson',
   imports: [
-    RouterLink, TranslocoDirective, TuiButton, TuiButtonLoading, TuiIcon, TuiSkeleton, LrnContent, LearnBack, LearnProblemView, LrnEmbedView,
+    NgComponentOutlet, RouterLink, TranslocoDirective, TuiButton, TuiButtonLoading, TuiIcon, TuiSkeleton, LrnContent, LearnBack, LearnProblemView, LrnEmbedView,
     PortalMessagePipe, ...I18N_PIPES,
   ],
   template: `
@@ -116,8 +120,17 @@ const LINK_EARLY_MS = 20_000;
                   }
                 </div>
               }
-              @default {
-                <p class="note info"><tui-icon icon="@tui.info" />{{ t('portal.learn.videoLater') }}</p>
+              @case ('video') {
+                @if (v.video?.appOnly) {
+                  <p class="note info" [attr.data-testid]="'learn-video-app-only'"><tui-icon icon="@tui.smartphone" />{{ appOnlyText() }}</p>
+                } @else if (player(); as comp) {
+                  <ng-container *ngComponentOutlet="comp; inputs: playerInputs()" />
+                } @else if (playerFailed()) {
+                  <p class="note bad" role="alert"><tui-icon icon="@tui.circle-alert" />{{ t('portal.problem.offline.title') }}</p>
+                  <button tuiButton type="button" appearance="secondary" size="m" iconStart="@tui.refresh-cw" (click)="loadPlayer(v)">{{ t('portal.retry') }}</button>
+                } @else {
+                  <span class="sk sk-card" [tuiSkeleton]="true"></span>
+                }
               }
             }
 
@@ -231,6 +244,38 @@ export class LearnLessonPage {
 
   protected readonly EMBED_TID = LEARN_EMBED_TID;
 
+  /* ------------------------------------------------------------------ protected video (Phase 9b, W4) */
+
+  /** the player's component (its chunk is loaded for a video lesson only) and its inputs */
+  protected readonly player = signal<Type<unknown> | null>(null);
+  protected readonly playerInputs = signal<Record<string, unknown>>({});
+  protected readonly playerFailed = signal(false);
+  protected readonly appOnlyText = computed(() => this.i18n.l(LEARNING_ERRORS.learn_app_only.message));
+
+  protected async loadPlayer(v: LearnLessonView): Promise<void> {
+    const run = this.seq;
+    this.playerFailed.set(false);
+    try {
+      const { LrnPlayer } = await import('../../../shared/learning-player/lrn-player');
+      if (run !== this.seq) return;
+      const sid = this.studentId();
+      const transport: LrnPlayTransport = {
+        start: (body) => this.api.playStart(sid, v.id, body),
+        beat: (session, body) => this.api.playBeat(session, body),
+        end: (session, pos) => this.api.playEnd(session, pos),
+        bearer: () => this.api.bearer(),
+      };
+      const video = v.video;
+      this.playerInputs.set({
+        transport, title: this.i18n.l(v.title), durationSec: video?.durationSec ?? 0, posterUrl: video?.posterUrl ?? null, audience: 'learner',
+        views: video?.maxViews ? { used: video.viewsUsed ?? 0, max: video.maxViews } : null,
+      });
+      this.player.set(LrnPlayer);
+    } catch {
+      if (run === this.seq) this.playerFailed.set(true);
+    }
+  }
+
   /** A YouTube lesson's frame: its stored embed (start, title), else the P1 id's (a malformed id: none). */
   protected youtubeEmbed(v: LearnLessonView): LrnEmbed | null {
     if (v.embed?.provider === 'youtube') return v.embed;
@@ -248,6 +293,7 @@ export class LearnLessonPage {
     const run = ++this.seq;
     this.link.set(null);
     this.linkError.set(null);
+    this.player.set(null);
     this.doneError.set(null);
     if (this.linkTimer) clearTimeout(this.linkTimer);
     const v = await this.load.run(() => this.api.lesson(sid, lid));
@@ -255,6 +301,7 @@ export class LearnLessonPage {
     this.lessonOpen = { sid, lid: v.id, kind: v.kind };
     this.completed.set(v.progress.status === 'completed');
     if (v.kind === 'pdf') void this.fetchLink();
+    if (v.kind === 'video' && !v.video?.appOnly) void this.loadPlayer(v);
   }
 
   /** the lesson on screen (the target of the progress writes) */

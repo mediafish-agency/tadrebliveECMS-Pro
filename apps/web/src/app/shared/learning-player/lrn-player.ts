@@ -1,0 +1,295 @@
+import {
+  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterNextRender, computed, inject, input, signal, viewChild,
+} from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { TuiButton, TuiDataList, TuiDropdown, TuiIcon, TuiLoader, TuiSlider } from '@taiga-ui/core';
+import { LEARNING_ERRORS, type L } from '@ecms/shared';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
+import { LrnPlayerCore, type HlsStatic, type LrnPlayTransport, type LrnPlayerSnapshot } from '@ecms/client/learn/player-core';
+import { LRN_SPEEDS, clockOf } from '@ecms/client/learn/player-config';
+import { LRN_PLAYER_TEXT, fillPlayerText } from './lrn-player-text';
+
+/** The test ids of the player (web-local: LEARN_TID is step 0's). */
+export const LRN_PLAYER_TID = {
+  root: 'learn-player', start: 'learn-player-start', toggle: 'learn-player-toggle', back: 'learn-player-back', forward: 'learn-player-forward',
+  seek: 'learn-player-seek', time: 'learn-player-time', speed: 'learn-player-speed', quality: 'learn-player-quality', qualityOption: 'learn-player-quality-option',
+  fullscreen: 'learn-player-fullscreen', watermark: 'learn-player-watermark', message: 'learn-player-message', action: 'learn-player-action',
+  notice: 'learn-player-notice', ended: 'learn-player-ended', views: 'learn-player-views',
+} as const;
+
+/** What the page hears from the player (NgComponentOutlet passes inputs only: a callback). */
+export type LrnPlayerEvent = 'started' | 'ended' | 'stopped';
+
+/** hls.js's LIGHT build (AES-128 included; its own lazy chunk — S3: 119 KB gz + the 41 KB worker ≤ the 180 KB budget). */
+const loadHls = (): Promise<HlsStatic> => import('hls.js/light').then((m) => m.default as unknown as HlsStatic);
+
+const HIDE_CONTROLS_MS = 3000;
+
+/**
+ * OWNER: player-embeds (Phase 9b, W4). The protected video player (docs/PHASE9-LMS-PLAN.md §6, §9.2): the core
+ * (@ecms/client/learn/player-core: the session, hls.js, beats, the watermark and its tamper checks) on this
+ * component's elements, with our own controls (no `controls` attribute): play, ±10 s, the position, speed 0.75–2×,
+ * quality «تلقائي / 720 / 480 / 360», fullscreen OF THE CONTAINER (the watermark goes with it; an iPhone gets a CSS
+ * fullscreen), keyboard shortcuts. The <video>: playsinline, no picture-in-picture, no remote playback, no AirPlay,
+ * no context menu. The stops (taken over, revoked, expired, limit, tamper) and the start's refusals are said in the
+ * player. Lazy: the portal's lesson page imports this file only for a video lesson; hls.js is a chunk of its own.
+ * The transport is the caller's (the portal's learner calls; the staff preview's later).
+ */
+@Component({
+  selector: 'ecms-lrn-player',
+  imports: [FormsModule, TuiButton, TuiDataList, TuiDropdown, TuiIcon, TuiLoader, TuiSlider],
+  template: `
+    <div #box class="lrn-player" tabindex="-1" role="region" [attr.aria-label]="t(text.player)" [class.pseudo-fs]="s().pseudoFullscreen" [class.fs]="s().fullscreen"
+         [class.quiet]="quiet()" [attr.data-testid]="TID.root" [attr.data-status]="s().status" [attr.data-stop]="s().stop" [attr.data-engine]="s().engine"
+         [attr.data-session]="s().sessionCode" (pointermove)="wake()" (pointerdown)="wake()" (keydown)="onKey($event)">
+      <video #video playsinline webkit-playsinline disablepictureinpicture disableremoteplayback x-webkit-airplay="deny" preload="none"
+             [attr.poster]="posterUrl() || null" (click)="core?.toggle()"></video>
+      <div #wm class="lrn-wm" data-lrn-watermark aria-hidden="true" [attr.data-testid]="TID.watermark"></div>
+
+      @if (s().status === 'idle' || (s().status === 'ready' && s().needsPress)) {
+        <button type="button" class="big-play" (click)="press()" [attr.aria-label]="t(text.play) + (title() ? ': ' + title() : '')" [attr.data-testid]="TID.start">
+          <span class="disc" aria-hidden="true"><tui-icon icon="@tui.play" /></span>
+        </button>
+      } @else if (s().status === 'starting' || (s().status === 'ready' && s().waiting)) {
+        <div class="spinner" role="status" [attr.aria-label]="t(text.loading)"><tui-loader size="l" [inheritColor]="true" /></div>
+      }
+
+      @if (s().status === 'ready') {
+        <div class="bar" (click)="$event.stopPropagation()">
+          <input tuiSlider type="range" class="seek" dir="ltr" [min]="0" [max]="max()" [step]="1" [ngModel]="scrub() ?? s().time"
+                 (ngModelChange)="scrub.set($event)" (change)="commitScrub()" [attr.aria-label]="t(text.seek)" [attr.aria-valuetext]="clock(scrub() ?? s().time)"
+                 [attr.data-testid]="TID.seek" />
+          <div class="row" dir="ltr">
+            <button tuiIconButton type="button" size="s" appearance="flat" class="ctl" [iconStart]="s().playing ? '@tui.pause' : '@tui.play'"
+                    (click)="core?.toggle()" [attr.data-testid]="TID.toggle">{{ t(s().playing ? text.pause : text.resume) }}</button>
+            <button tuiIconButton type="button" size="s" appearance="flat" class="ctl" iconStart="@tui.rotate-ccw" (click)="core?.skip(-10)" [attr.data-testid]="TID.back">{{ t(text.back10) }}</button>
+            <button tuiIconButton type="button" size="s" appearance="flat" class="ctl" iconStart="@tui.rotate-cw" (click)="core?.skip(10)" [attr.data-testid]="TID.forward">{{ t(text.forward10) }}</button>
+            <span class="time" [attr.data-testid]="TID.time">{{ clock(s().time) }} / {{ clock(max()) }}</span>
+            <span class="grow"></span>
+            <button tuiButton type="button" size="s" appearance="flat" class="ctl txt" [tuiDropdown]="speeds" [tuiDropdownOpen]="menu() === 'speed'"
+                    (tuiDropdownOpenChange)="menu.set($event ? 'speed' : null)" [attr.aria-label]="t(text.speed)" [attr.data-testid]="TID.speed">{{ s().speed }}×</button>
+            <ng-template #speeds>
+              <tui-data-list [attr.aria-label]="t(text.speed)" size="s">
+                @for (r of speedList; track r) {
+                  <button tuiOption type="button" [attr.aria-checked]="s().speed === r" role="menuitemradio" (click)="setSpeed(r)">{{ r }}×</button>
+                }
+              </tui-data-list>
+            </ng-template>
+            @if (s().levels.length > 1) {
+              <button tuiButton type="button" size="s" appearance="flat" class="ctl txt" [tuiDropdown]="qualities" [tuiDropdownOpen]="menu() === 'quality'"
+                      (tuiDropdownOpenChange)="menu.set($event ? 'quality' : null)" [attr.aria-label]="t(text.quality)" [attr.data-testid]="TID.quality">{{ qualityLabel() }}</button>
+              <ng-template #qualities>
+                <tui-data-list [attr.aria-label]="t(text.quality)" size="s">
+                  <button tuiOption type="button" role="menuitemradio" [attr.aria-checked]="s().level === -1" (click)="setLevel(-1)" [attr.data-testid]="TID.qualityOption + '-auto'">{{ t(text.auto) }}</button>
+                  @for (q of s().levels; track q.index) {
+                    <button tuiOption type="button" role="menuitemradio" [attr.aria-checked]="s().level === q.index" (click)="setLevel(q.index)"
+                            [attr.data-testid]="TID.qualityOption + '-' + q.height">{{ q.height }}p</button>
+                  }
+                </tui-data-list>
+              </ng-template>
+            }
+            <button tuiIconButton type="button" size="s" appearance="flat" class="ctl" [iconStart]="s().fullscreen || s().pseudoFullscreen ? '@tui.minimize' : '@tui.maximize'"
+                    (click)="core?.toggleFullscreen()" [attr.data-testid]="TID.fullscreen">{{ t(s().fullscreen || s().pseudoFullscreen ? text.exitFullscreen : text.fullscreen) }}</button>
+          </div>
+        </div>
+      }
+
+      @if (message(); as m) {
+        <div class="msg" role="alert" [attr.data-testid]="TID.message">
+          <tui-icon icon="@tui.shield-alert" aria-hidden="true" />
+          <p>{{ m.text }}</p>
+          @if (m.action; as a) {
+            <button tuiButton type="button" size="m" appearance="primary" (click)="act(a.kind)" [attr.data-testid]="TID.action">{{ t(a.label) }}</button>
+          }
+        </div>
+      }
+    </div>
+    <div class="below">
+      @if (views(); as v) { <p class="small" [attr.data-testid]="TID.views">{{ fill(t(text.views), { used: v.used, max: v.max }) }}</p> }
+      @if (s().ended) { <p class="ok" role="status" [attr.data-testid]="TID.ended"><tui-icon icon="@tui.circle-check" />{{ t(text.ended) }}</p> }
+      <p class="notice" [attr.data-testid]="TID.notice"><tui-icon icon="@tui.shield" aria-hidden="true" />{{ t(audience() === 'staff' ? text.staffNotice : text.notice) }}</p>
+    </div>
+  `,
+  styles: `
+    :host { display: block; }
+    .lrn-player { position: relative; inline-size: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: var(--ecms-radius-m, 12px); overflow: hidden;
+      color: #fff; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; outline: none; }
+    .lrn-player:focus-visible { box-shadow: 0 0 0 3px var(--ecms-focus, #6aa0ff); }
+    .lrn-player.fs { border-radius: 0; aspect-ratio: auto; inline-size: 100%; block-size: 100%; }
+    .lrn-player.pseudo-fs { position: fixed; inset: 0; z-index: 2000; aspect-ratio: auto; inline-size: 100vw; block-size: 100dvh; border-radius: 0; }
+    video { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: contain; background: #000; }
+    /* the watermark: placed by the core (left / top / opacity / font size only); nothing else may move or hide it */
+    .lrn-wm { position: absolute; left: 0; top: 0; z-index: 3; pointer-events: none; color: #fff; font-weight: 600; line-height: 1.3; white-space: nowrap;
+      font-family: var(--ecms-font, system-ui, sans-serif); opacity: 0.18;
+      text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.9), -1px -1px 0 rgba(0, 0, 0, 0.9), 1px -1px 0 rgba(0, 0, 0, 0.9), -1px 1px 0 rgba(0, 0, 0, 0.9); }
+    .lrn-wm span { display: block; }
+    .big-play { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; border: 0; background: rgba(0, 0, 0, 0.25); cursor: pointer; color: #fff; }
+    .big-play:focus-visible { outline: 3px solid #fff; outline-offset: -6px; }
+    .disc { display: grid; place-items: center; inline-size: 72px; block-size: 72px; border-radius: 50%; background: rgba(0, 0, 0, 0.6); tui-icon { font-size: 34px; } }
+    .spinner { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; pointer-events: none; color: #fff; }
+    .bar { position: absolute; inset-inline: 0; inset-block-end: 0; z-index: 5; padding: 18px 8px 4px; background: linear-gradient(transparent, rgba(0, 0, 0, 0.75));
+      transition: opacity 0.2s; color: #fff; }
+    .quiet .bar { opacity: 0; pointer-events: none; }
+    .seek { display: block; inline-size: 100%; color: #fff; }
+    .row { display: flex; align-items: center; gap: 2px; flex-wrap: nowrap; }
+    .ctl { color: #fff !important; flex: none; }
+    .txt { min-inline-size: 44px; font-variant-numeric: tabular-nums; }
+    .time { font-size: 12px; font-variant-numeric: tabular-nums; padding-inline: 6px; white-space: nowrap; }
+    .grow { flex: 1 1 auto; }
+    .msg { position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px;
+      background: rgba(0, 0, 0, 0.85); text-align: center; tui-icon { font-size: 32px; } p { margin: 0; max-inline-size: 46ch; line-height: 1.7; } }
+    .below { display: flex; flex-direction: column; gap: 6px; margin-block-start: 8px; }
+    .below p { margin: 0; display: flex; align-items: flex-start; gap: 6px; font-size: 13px; line-height: 1.6; color: var(--ecms-text-2, #555); }
+    .below .ok { color: var(--ecms-ok, #1a7f37); }
+    .below tui-icon { flex: none; font-size: 16px; margin-block-start: 2px; }
+    @media (max-width: 420px) { .time { display: none; } }
+  `,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class LrnPlayer {
+  protected readonly TID = LRN_PLAYER_TID;
+  protected readonly text = LRN_PLAYER_TEXT;
+  protected readonly speedList = LRN_SPEEDS;
+  private readonly i18n = inject(I18nService);
+  private readonly box = viewChild.required<ElementRef<HTMLElement>>('box');
+  private readonly video = viewChild.required<ElementRef<HTMLVideoElement>>('video');
+  private readonly wm = viewChild.required<ElementRef<HTMLElement>>('wm');
+
+  /** the session's API calls (the portal's learner calls; the staff preview's) */
+  readonly transport = input.required<LrnPlayTransport>();
+  readonly title = input('');
+  readonly durationSec = input(0);
+  readonly posterUrl = input<string | null>(null);
+  readonly audience = input<'learner' | 'staff'>('learner');
+  /** «عدد مرات المشاهدة» when the lesson has one */
+  readonly views = input<{ used: number; max: number } | null>(null);
+  readonly onEvent = input<((e: LrnPlayerEvent) => void) | null>(null);
+
+  protected core: LrnPlayerCore | null = null;
+  protected readonly s = signal<LrnPlayerSnapshot>({
+    status: 'idle', stop: null, failure: null, engine: null, playing: false, waiting: false, ended: false, time: 0, duration: 0, buffered: 0, speed: 1,
+    levels: [], level: -1, playingHeight: null, fullscreen: false, pseudoFullscreen: false, sessionCode: null, needsPress: false,
+  });
+  protected readonly menu = signal<'speed' | 'quality' | null>(null);
+  protected readonly scrub = signal<number | null>(null);
+  protected readonly quiet = signal(false);
+  protected readonly max = computed(() => Math.max(1, Math.floor(this.s().duration || this.durationSec() || 0)));
+  protected readonly qualityLabel = computed(() => {
+    const s = this.s();
+    return s.level === -1 ? this.t(this.text.auto) : `${s.levels.find((l) => l.index === s.level)?.height ?? ''}p`;
+  });
+  /** The stop's or the refusal's message and its action. */
+  protected readonly message = computed<{ text: string; action: { kind: 'restart' | 'reload'; label: L } | null } | null>(() => {
+    const s = this.s();
+    const err = (code: keyof typeof LEARNING_ERRORS) => this.t(LEARNING_ERRORS[code].message);
+    if (s.status === 'failed') {
+      const code = (s.failure as { error?: { code?: string }; code?: string } | null)?.error?.code ?? (s.failure as { code?: string } | null)?.code;
+      const known = code && code in LEARNING_ERRORS ? err(code as keyof typeof LEARNING_ERRORS) : this.t(this.text.failed);
+      const final = code === 'learn_app_only' || code === 'learn_video_off' || code === 'learn_views_used';
+      return { text: known, action: final ? null : { kind: 'restart', label: this.text.retry } };
+    }
+    if (s.status !== 'stopped') return null;
+    switch (s.stop) {
+      case 'taken_over': return { text: err('learn_play_taken_over'), action: { kind: 'restart', label: this.text.takenOverAction } };
+      case 'revoked': return { text: err('learn_play_revoked'), action: null };
+      case 'expired': return { text: err('learn_play_expired'), action: { kind: 'restart', label: this.text.restart } };
+      case 'limit': return { text: err('learn_views_used'), action: null };
+      case 'tamper': return { text: this.t(this.text.tamper), action: { kind: 'reload', label: this.text.reload } };
+      case 'unsupported': return { text: this.t(this.text.unsupported), action: null };
+      default: return { text: this.t(this.text.network), action: { kind: 'restart', label: this.text.retry } };
+    }
+  });
+
+  private hideTimer: ReturnType<typeof setTimeout> | null = null;
+  private lastStatus: LrnPlayerSnapshot['status'] = 'idle';
+
+  constructor() {
+    afterNextRender(() => {
+      this.core = new LrnPlayerCore({
+        video: this.video().nativeElement, container: this.box().nativeElement, overlay: this.wm().nativeElement, transport: this.transport(), loadHls,
+        durationHint: this.durationSec(),
+        onChange: (snap) => this.onChange(snap),
+      });
+    });
+    inject(DestroyRef).onDestroy(() => {
+      if (this.hideTimer) clearTimeout(this.hideTimer);
+      this.core?.destroy();
+    });
+  }
+
+  protected t(v: L): string {
+    return this.i18n.l(v);
+  }
+
+  protected fill = fillPlayerText;
+  protected clock = clockOf;
+
+  private onChange(snap: LrnPlayerSnapshot): void {
+    const was = this.s();
+    this.s.set(snap);
+    if (snap.status !== this.lastStatus) {
+      if (snap.status === 'ready' && this.lastStatus === 'starting') this.onEvent()?.('started');
+      if (snap.status === 'stopped' || snap.status === 'failed') this.onEvent()?.('stopped');
+      this.lastStatus = snap.status;
+    }
+    if (snap.ended && !was.ended) this.onEvent()?.('ended');
+    if (!snap.playing) this.quiet.set(false);
+    else if (!was.playing) this.wake();
+  }
+
+  /** The big button: the press starts the session (inside the gesture: iOS unlocks the element there). */
+  protected press(): void {
+    const c = this.core;
+    if (!c) return;
+    if (this.s().status === 'ready') void c.toggle();
+    else void c.start();
+    this.box().nativeElement.focus({ preventScroll: true });
+  }
+
+  protected act(kind: 'restart' | 'reload'): void {
+    if (kind === 'reload') location.reload();
+    else void this.core?.restart();
+  }
+
+  protected setSpeed(r: number): void {
+    this.core?.setSpeed(r);
+    this.menu.set(null);
+  }
+
+  protected setLevel(i: number): void {
+    this.core?.setLevel(i);
+    this.menu.set(null);
+  }
+
+  protected commitScrub(): void {
+    const v = this.scrub();
+    this.scrub.set(null);
+    if (v !== null) this.core?.seekTo(Number(v));
+  }
+
+  /** The controls show on any touch or move, and hide after 3 s while playing. */
+  protected wake(): void {
+    this.quiet.set(false);
+    if (this.hideTimer) clearTimeout(this.hideTimer);
+    this.hideTimer = setTimeout(() => {
+      if (this.s().playing && !this.menu()) this.quiet.set(true);
+    }, HIDE_CONTROLS_MS);
+  }
+
+  /** Space / K play-pause, ← → 10 s (the timeline runs left to right), F fullscreen, Escape leaves the CSS fullscreen. */
+  protected onKey(e: KeyboardEvent): void {
+    const c = this.core;
+    if (!c || this.s().status !== 'ready') return;
+    const target = e.target as HTMLElement | null;
+    if (target && target.tagName === 'INPUT') return; // the slider handles its own arrows
+    const k = e.key.toLowerCase();
+    if (k === ' ' || k === 'k') c.toggle();
+    else if (k === 'arrowright') c.skip(10);
+    else if (k === 'arrowleft') c.skip(-10);
+    else if (k === 'f') void c.toggleFullscreen();
+    else if (k === 'escape' && this.s().pseudoFullscreen) void c.toggleFullscreen();
+    else return;
+    e.preventDefault();
+    this.wake();
+  }
+}
