@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { LEARNING_PLAYBACK } from '@ecms/shared';
 import { BeatLedger, beatBody, codeOfBody, renewDue, restartAllowed, stopOfAnswer, stopOfCode } from './beats';
 import {
-  LRN_HLS_BUFFER, LRN_HLS_WORKER_PATH, LRN_KEY_LOAD_POLICY, chooseEngine, clockOf, isSameOriginApi, keyRetry, levelCapIndex, lrnHlsConfig, qualityLevels, renditionOf,
+  LRN_HLS_BUFFER, LRN_HLS_WORKER_PATH, LRN_KEY_LOAD_POLICY, chooseEngine, clockOf, corsVideo, isSameOriginApi, keyRetry, levelCapIndex, lrnHlsConfig, qualityLevels, renditionOf,
 } from './player-config';
 import { MIN_OPACITY, colorAlpha, overlayProblems, pictureBox, type OverlayReading } from './tamper';
 import { WatermarkMotion, clampOpacity, watermarkClock, watermarkLines } from './watermark';
@@ -47,6 +47,17 @@ describe('hls.js configuration (S3, binding)', () => {
     expect(keyRetry(3, 0, 503, true)).toBe(true);
     const should = LRN_KEY_LOAD_POLICY.default.errorRetry.shouldRetry;
     expect(should({ maxNumRetry: 3 }, 1, false, { code: 429 }, false)).toBe(true);
+  });
+
+  it('the media element fetches in CORS mode for both engines (the browser\'s HLS fetches the CDN itself: an Origin on every segment)', () => {
+    const v = { crossOrigin: null as string | null };
+    corsVideo(v);
+    expect(v.crossOrigin).toBe('anonymous');
+    corsVideo(v);
+    expect(v.crossOrigin).toBe('anonymous');
+    const used = { crossOrigin: 'use-credentials' as string | null };
+    corsVideo(used);
+    expect(used.crossOrigin).toBe('anonymous'); // never credentials: tickets, not cookies, open the playlists and keys
   });
 
   it('hls.js where MSE or MMS exist; the browser\'s HLS only without both; else none', () => {

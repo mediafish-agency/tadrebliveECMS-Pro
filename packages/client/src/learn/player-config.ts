@@ -138,3 +138,15 @@ export function clockOf(sec: number): string {
   const mm = h ? String(m).padStart(2, '0') : String(m);
   return `${h ? `${h}:` : ''}${mm}:${String(r).padStart(2, '0')}`;
 }
+
+/**
+ * The media element fetches in CORS mode, whatever the engine (no credentials: the playlists and keys are same-origin
+ * API URLs carrying their tickets, the segments public on the learning CDN). hls.js fetches by XHR — always with an
+ * Origin — but the BROWSER's HLS (an iPhone without MSE / ManagedMediaSource: `native`) fetches the CDN's init and
+ * segments itself: without `crossorigin` those requests carry no Origin, and a CDN that does not vary by Origin
+ * (DigitalOcean's is not documented to) could keep that no-CORS answer for its whole TTL and break every hls.js
+ * viewer of the file. `anonymous` on the element keeps every fetch of it the same.
+ */
+export function corsVideo(v: Pick<HTMLVideoElement, 'crossOrigin'>): void {
+  if (v.crossOrigin !== 'anonymous') v.crossOrigin = 'anonymous';
+}

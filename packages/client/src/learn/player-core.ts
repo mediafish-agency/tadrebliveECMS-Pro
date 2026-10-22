@@ -11,7 +11,7 @@ import type { LrnPlayDrm, PlayBeat, PlayBeatAnswer, PlayStart, PlayStartRequest 
 import {
   BeatLedger, beatBody, codeOfBody, renewDue, restartAllowed, stopOfAnswer, stopOfCode, type BeatEvent, type LrnStopReason,
 } from './beats';
-import { chooseEngine, levelCapIndex, lrnHlsConfig, qualityLevels, renditionOf, type LrnEngine } from './player-config';
+import { chooseEngine, corsVideo, levelCapIndex, lrnHlsConfig, qualityLevels, renditionOf, type LrnEngine } from './player-config';
 import { TamperWatch, pictureBox, type TamperReason } from './tamper';
 import { WatermarkMotion, watermarkLines } from './watermark';
 
@@ -149,6 +149,7 @@ export class LrnPlayerCore {
 
   constructor(private readonly o: LrnPlayerOptions) {
     this.snap.duration = o.durationHint ?? 0;
+    corsVideo(o.video);
   }
 
   get state(): LrnPlayerSnapshot {
@@ -243,6 +244,7 @@ export class LrnPlayerCore {
   private attach(engine: LrnEngine, s: PlayStart, at: number): void {
     const v = this.o.video;
     if (engine === 'native') {
+      corsVideo(v);
       v.src = s.masterUrl;
       if (at > 0) {
         const seek = () => {

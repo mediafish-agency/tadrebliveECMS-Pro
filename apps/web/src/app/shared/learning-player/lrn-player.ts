@@ -32,8 +32,9 @@ const HIDE_CONTROLS_MS = 3000;
  * (@ecms/client/learn/player-core: the session, hls.js, beats, the watermark and its tamper checks) on this
  * component's elements, with our own controls (no `controls` attribute): play, ±10 s, the position, speed 0.75–2×,
  * quality «تلقائي / 720 / 480 / 360», fullscreen OF THE CONTAINER (the watermark goes with it; an iPhone gets a CSS
- * fullscreen), keyboard shortcuts. The <video>: playsinline, no picture-in-picture, no remote playback, no AirPlay,
- * no context menu. The stops (taken over, revoked, expired, limit, tamper) and the start's refusals are said in the
+ * fullscreen), keyboard shortcuts. The <video>: crossorigin="anonymous" (every fetch of it in CORS mode — the browser's
+ * own HLS on an iPhone included: player-core.ts corsVideo), playsinline, no picture-in-picture, no remote playback, no
+ * AirPlay, no context menu. The stops (taken over, revoked, expired, limit, tamper) and the start's refusals are said in the
  * player. Lazy: the portal's lesson page imports this file only for a video lesson; hls.js is a chunk of its own.
  * The transport is the caller's (the portal's learner calls; the staff preview's later).
  */
@@ -44,7 +45,7 @@ const HIDE_CONTROLS_MS = 3000;
     <div #box class="lrn-player" tabindex="-1" role="region" [attr.aria-label]="t(text.player)" [class.pseudo-fs]="s().pseudoFullscreen" [class.fs]="s().fullscreen"
          [class.quiet]="quiet()" [attr.data-testid]="TID.root" [attr.data-status]="s().status" [attr.data-stop]="s().stop" [attr.data-engine]="s().engine"
          [attr.data-session]="s().sessionCode" [attr.data-nudges]="s().nudges" (pointermove)="wake()" (pointerdown)="wake()" (keydown)="onKey($event)">
-      <video #video playsinline webkit-playsinline disablepictureinpicture disableremoteplayback x-webkit-airplay="deny" preload="none"
+      <video #video crossorigin="anonymous" playsinline webkit-playsinline disablepictureinpicture disableremoteplayback x-webkit-airplay="deny" preload="none"
              [attr.poster]="posterUrl() || null" (click)="tapVideo()"></video>
       <div #wm class="lrn-wm" data-lrn-watermark aria-hidden="true" [attr.data-testid]="TID.watermark"></div>
 
