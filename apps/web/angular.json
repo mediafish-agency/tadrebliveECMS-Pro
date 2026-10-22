@@ -60,7 +60,10 @@
               "includePaths": [
                 "src/styles"
               ]
-            }
+            },
+            "allowedCommonJsDependencies": [
+              "shaka-player/dist/shaka-player.compiled.js"
+            ]
           },
           "configurations": {
             "production": {
