@@ -54,8 +54,9 @@
 			not file
 		}
 		respond @nomanifest 204
+		# deferred (`>`): it replaces the public max-age above, which Caddy runs after this matcher's header route
 		@latest path /latest.json
-		header @latest Cache-Control "no-cache"
+		header @latest >Cache-Control "no-cache"
 		@nolatest {
 			path /latest.json
 			not file
