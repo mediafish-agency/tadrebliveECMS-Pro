@@ -98,6 +98,11 @@ export class MobileAuthService {
       await this.end(store, device, now, 'token_version');
       throw sessionEnded('refresh_invalid');
     }
+    if (device.mode === 'kiosk' && !isKioskOnly(user)) {
+      // a kiosk tablet whose account is no longer kiosk-only (a role edit widened it; P8-Q): pair it again once it is
+      await this.end(store, device, now, 'token_version');
+      throw sessionEnded('refresh_invalid');
+    }
     const client = ctx().app?.client;
     await db.update(staffDevices).set({
       lastSeenAt: now, ...(client ? { appVersion: client.version, build: client.build, osVersion: client.osVersion } : {}),

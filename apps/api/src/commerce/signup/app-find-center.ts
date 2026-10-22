@@ -37,7 +37,7 @@ import { maybeCtx } from '../../core/tenancy/tenant-context.js';
 import { slugHost } from '../../cms/center/canonical.js';
 import { ZodPipe } from '../../core/http/zod.pipe.js';
 import { tenants } from '../../db/platform.schema.js';
-import { phoneHash } from '../common/keys.js';
+import { limitAddress, phoneHash } from '../common/keys.js';
 import { saasError } from '../common/messages.js';
 import { OtpService } from '../otp/otp.service.js';
 import { getSetting, platformConn } from '../settings/platform-settings.js';
@@ -91,7 +91,8 @@ export class AppFindCenterController {
   @Post('start')
   @HttpCode(200)
   start(@Body(new ZodPipe(AppFindCenterStartSchema)) b: z.infer<typeof AppFindCenterStartSchema>, @Req() req: Request): Promise<AppFindCenterStartResponse> {
-    return this.find.start(b.phone, b.lang, req.ip ?? null);
+    // the per-address limits count an IPv6 address by its /64 (limitAddress, as the portal's since p9-fix O2; P8-Q)
+    return this.find.start(b.phone, b.lang, limitAddress(req.ip ?? null));
   }
 
   @Throttle({ default: { limit: 20, ttl: 60_000 } })

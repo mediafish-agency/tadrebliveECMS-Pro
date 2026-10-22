@@ -361,6 +361,20 @@ describe.skipIf(!up)('POST /api/public/app/find-center/{start,verify}', () => {
     expect(JSON.stringify(rows)).not.toContain(device);
   });
 
+  it('per address: an IPv6 address counts by its /64 — two addresses of one /64 share the address\'s count, another /64 does not (P8-Q)', async () => {
+    await setApps({ mobile: { allCenters: true, tenantIds: [] }, push: false, directory: false });
+    const a = await start('+201077712501', { ip: '2001:db8:51:7::a1' });
+    const b = await start('+201077712502', { ip: '2001:db8:51:7:ffff::b2' });
+    const c = await start('+201077712503', { ip: '2001:db8:51:8::a1' });
+    for (const r of [a, b, c]) expect(r.status).toBe(200);
+    const hashes = await platformDb().select({ id: otpChallenges.id, ipHash: otpChallenges.ipHash }).from(otpChallenges)
+      .where(sql`${otpChallenges.id} in (${a.body.challengeId}, ${b.body.challengeId}, ${c.body.challengeId})`);
+    const of = (id: string) => hashes.find((h) => h.id === id)!.ipHash;
+    expect(of(a.body.challengeId)).toBeTruthy();
+    expect(of(b.body.challengeId)).toBe(of(a.body.challengeId));
+    expect(of(c.body.challengeId)).not.toBe(of(a.body.challengeId));
+  });
+
   it('bad input is a 422; delivery off is 503 otp_not_configured for every phone', async () => {
     await setApps({ mobile: { allCenters: true, tenantIds: [] }, push: false, directory: false });
     expect((await start('0123')).status).toBe(422);

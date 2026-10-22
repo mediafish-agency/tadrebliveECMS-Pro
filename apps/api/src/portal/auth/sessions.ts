@@ -48,10 +48,18 @@ export class PortalSessionStore implements RefreshStore {
    */
   constructor(
     private readonly db: TenantConn, private readonly lang: Lang, private readonly now: () => Date = () => new Date(), private readonly lock: boolean = true,
+    private readonly families: 'any' | 'web' = 'any',
   ) {}
 
+  /**
+   * `families: 'web'` (the browser's cookie refresh, logout and sign-in; P8-Q): a family bound to an app device
+   * (portal_devices.family_id, live or ended) is never found — an app refresh token presented as the browser's cookie
+   * would otherwise rotate into a web session past the device binding, the absolute cap and the `apps.mobile` switch.
+   */
   async find(tokenHash: string): Promise<RefreshSession | null> {
-    const r = await this.row(eq(portalSessions.tokenHash, tokenHash));
+    const r = await this.row(this.families === 'web'
+      ? and(eq(portalSessions.tokenHash, tokenHash), sql`not exists (select 1 from portal_devices d where d.family_id = ${portalSessions.familyId})`)!
+      : eq(portalSessions.tokenHash, tokenHash));
     if (!r || !this.lock) return r;
     await lockIdentitySessions(this.db, r.subjectId);
     // after the wait: a sign-out or a rotation of this identity may have committed meanwhile

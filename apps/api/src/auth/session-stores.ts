@@ -20,8 +20,14 @@ export interface TenantSessionStoreOptions {
 export class TenantSessionStore implements RefreshStore {
   constructor(private readonly db: TenantConn, private readonly opts: TenantSessionStoreOptions = {}) {}
 
+  /**
+   * Only this store's own families (P8-Q): the web's cookie refresh / logout never find an app family's row — an app
+   * refresh token presented as the web's cookie would otherwise rotate into a web session, past the device binding, the
+   * absolute cap and the `apps.mobile` switch — and the app's endpoints never find a web row.
+   */
   async find(tokenHash: string): Promise<RefreshSession | null> {
-    const [r] = await this.db.select().from(userSessions).where(eq(userSessions.tokenHash, tokenHash)).limit(1);
+    const [r] = await this.db.select().from(userSessions)
+      .where(and(eq(userSessions.tokenHash, tokenHash), eq(userSessions.client, this.opts.client ?? 'web'))).limit(1);
     return r ? { id: r.id, subjectId: r.userId, familyId: r.familyId, expiresAt: r.expiresAt, revokedAt: r.revokedAt } : null;
   }
 

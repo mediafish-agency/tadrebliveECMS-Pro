@@ -136,7 +136,7 @@ export class PortalCodeSignIn {
       if (!reach.study.length) throw portalError('portal_no_access');
       // one at a time with this identity's refreshes and sign-outs (Q7)
       await lockIdentitySessions(tx, identity.id);
-      const rt = new RefreshTokens(new PortalSessionStore(tx, ctx().lang, () => now, false), () => now, PORTAL_REFRESH_TTL_MS);
+      const rt = new RefreshTokens(new PortalSessionStore(tx, ctx().lang, () => now, false, 'web'), () => now, PORTAL_REFRESH_TTL_MS);
       if (priorRefresh) await rt.revoke(priorRefresh);
       const refresh = await rt.issue(identity.id, meta, newFamilyId(identity.tokenVersion));
       await enforceSessionCap(tx, identity.id, refresh.familyId, now);

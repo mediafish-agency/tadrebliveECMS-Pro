@@ -245,7 +245,7 @@ export class PortalAuthService {
 
   /** RefreshTokens over portal_sessions; `lock` (default): the identity's session lock (sessions.ts) — `conn` a transaction. */
   private refreshTokens(conn: TenantConn, now: Date, lock = true): RefreshTokens {
-    return new RefreshTokens(new PortalSessionStore(conn, ctx().lang, () => now, lock), () => now, PORTAL_REFRESH_TTL_MS);
+    return new RefreshTokens(new PortalSessionStore(conn, ctx().lang, () => now, lock, 'web'), () => now, PORTAL_REFRESH_TTL_MS);
   }
 
   /**

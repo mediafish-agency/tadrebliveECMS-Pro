@@ -284,7 +284,7 @@ describe.skipIf(!w.up)('the code sign-in on a device (Phase 9 D24) and «حذف 
     }
   });
 
-  it('«حذف حسابي في البوابة»: {confirm: true} only; before the notice; the identity, devices, sessions, attempts and codes go — never the student record', async () => {
+  it('«حذف حسابي في البوابة»: {confirm: true} only; before the notice; the identity, devices and sessions go — its attempts and codes stay (they count its limits; P8-Q), never the student record', async () => {
     const a = await appSignIn(PHONES.G1);
     const b = await appSignIn(PHONES.G1);
     expect((await w.call('POST', '/api/portal/me/erase', { token: a.body.accessToken, body: {} })).status).toBe(422);
@@ -293,8 +293,9 @@ describe.skipIf(!w.up)('the code sign-in on a device (Phase 9 D24) and «حذف 
     expect((await w.c1.db.execute(sql`select count(*)::int as n from portal_identities where phone_e164 = ${PHONES.G1}`)).rows[0]).toEqual({ n: 0 });
     expect(await deviceRow(a.body.device.id)).toBeUndefined();
     expect(await deviceRow(b.body.device.id)).toBeUndefined();
-    expect((await w.c1.db.execute(sql`select count(*)::int as n from portal_auth_attempts`)).rows[0]).toEqual({ n: 0 });
-    expect((await platformDb().execute(sql`select count(*)::int as n from otp_challenges where tenant_id = ${w.c1.tenant.id}`)).rows[0]).toEqual({ n: 0 });
+    // what the number's sign-in limits and the center's budget count stays (P8-Q: a self-erase never gives codes back)
+    expect(((await w.c1.db.execute(sql`select count(*)::int as n from portal_auth_attempts`)).rows[0] as { n: number }).n).toBeGreaterThan(0);
+    expect((await platformDb().execute(sql`select count(*)::int as n from otp_challenges where tenant_id = ${w.c1.tenant.id}`)).rows[0]).toEqual({ n: 2 });
     expect((await w.c1.db.execute(sql`select guardian_phone from students where id = ${w.c1.students.s1}`)).rows[0]).toEqual({ guardian_phone: PHONES.G1 });
     expect(await w.call('GET', '/api/portal/me', { token: a.body.accessToken })).toMatchObject({ status: 401, body: { code: 'token_invalid' } });
     expect((await w.call('GET', '/api/portal/me', { token: b.body.accessToken })).status).toBe(401);

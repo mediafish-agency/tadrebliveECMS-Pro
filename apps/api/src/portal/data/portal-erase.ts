@@ -43,8 +43,9 @@
  *
  * Phase 8 (P8-A2): «حذف حسابي في البوابة» — the SELF-erase from the app (POST PORTAL_APP_PATHS.erase, the caller's own
  * identity; Apple 5.1.1(v)) reuses this: `actor.userId` null (no staff), no block, no contacts removal (the center's
- * records), `self` in the audit. The identity's app devices (portal_devices) and its notifications (portal_notifications)
- * go with it (the FK cascade). A CODE identity (no phone, Phase 9) erases itself through eraseCodeIdentity(): its
+ * records), `self` in the audit, and the number's attempts and code challenges KEPT (they count its sign-in limits and
+ * the center's daily budget: a self-erase must never give codes back; P8-Q). The identity's app devices (portal_devices)
+ * and its notifications (portal_notifications) go with it (the FK cascade). A CODE identity (no phone, Phase 9) erases itself through eraseCodeIdentity(): its
  * sessions, access log, devices and notifications and the identity row — the credential (the PIN) is the center's and
  * stays; a later code sign-in is a new identity.
  */
@@ -134,10 +135,13 @@ export async function erasePortalPhone(
       identities = affected(await tx.execute(sql`delete from portal_identities where id = ${identity.id}`));
     }
     const loginLinks = affected(await tx.execute(sql`delete from portal_login_links where phone_e164 = ${phone}`));
-    const attempts = affected(await tx.execute(sql`delete from portal_auth_attempts where phone_hash = ${ph}`));
+    // a SELF-erase keeps what the number's limits count — its attempts and code challenges (HMACs only, purged by
+    // retention): otherwise sign in → erase → sign in again would send codes past the number's and the center's daily
+    // caps (P8-Q). The staff's erase deletes them as before.
+    const attempts = actor.self ? 0 : affected(await tx.execute(sql`delete from portal_auth_attempts where phone_hash = ${ph}`));
 
     // the platform's part: its own transaction, committed now — before the tenant commit (see the module comment)
-    const codes = await runInPlatformTx(async (ptx) => affected(await ptx.execute(sql`
+    const codes = actor.self ? 0 : await runInPlatformTx(async (ptx) => affected(await ptx.execute(sql`
       delete from otp_challenges where purpose = 'portal_login' and tenant_id = ${tenantId}::int and phone_hash = ${ph}`)));
 
     const settings = await loadPortalSettings(tx);
