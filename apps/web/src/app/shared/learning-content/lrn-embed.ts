@@ -1,13 +1,12 @@
 import {
   ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, inject, input, output, signal, viewChild,
 } from '@angular/core';
-import { DomSanitizer, type SafeResourceUrl } from '@angular/platform-browser';
 import { TuiIcon } from '@taiga-ui/core';
 import type { LrnEmbed } from '@ecms/shared';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
 import {
-  LRN_EMBED_TEXT, YT_ENDED, YT_PLAYING, embedBox, embedFrameFor, embedFrameable, embedHost, embedPlatform, embedPlayText, fillEmbedText, frameOrigin,
-  youtubeWidgetInfo,
+  LRN_EMBED_TEXT, YT_ENDED, YT_PLAYING, embedBox, embedFrameFor, embedFrameable, embedHost, embedPlatform, embedPlayText, fillEmbedText, frameAttributes,
+  frameOrigin, youtubeWidgetInfo,
 } from './lrn-embed-model';
 
 /** A window of our own origin (reading its address throws for any other). */
@@ -24,8 +23,9 @@ function sameOrigin(w: Window): boolean {
  * (docs/CONTRACTS.md «Phase 9b — step 0», embed.ts): before the press NOTHING is asked of the platform (no frame, no
  * thumbnail — the facade is drawn); it names the platform and the host the video comes from («يُعرض من: vimeo.com»).
  * The press builds the frame (lrn-embed-model.ts embedFrameFor: the canonical embed checked again, never this page's
- * host) with the step-0 rules as STATIC attributes (Angular refuses bindings to them on an iframe):
- *   sandbox  = LRN_EMBED_SANDBOX_BASE (+ allow-popups allow-popups-to-escape-sandbox for a known platform)
+ * host) and creates it here, its rules set before its address (frameAttributes; Angular refuses bindings to them):
+ *   sandbox  = LRN_EMBED_SANDBOX_BASE (+ allow-popups allow-popups-to-escape-sandbox for a known platform), the tokens
+ *              the browser knows only
  *   allow    = LRN_EMBED_ALLOW · referrerpolicy = LRN_EMBED_REFERRER_POLICY · allowfullscreen · a title.
  * With `listen` a YouTube frame speaks the widget protocol (enablejsapi + this origin): its time and state come back
  * as `tick` / `ended` (the portal's progress). Messages are taken only from the frame's own origin and window.
@@ -37,15 +37,9 @@ function sameOrigin(w: Window): boolean {
   template: `
     <div class="lrn-embed" [class.audio]="!!box().height" [style.aspect-ratio]="box().ratio" [style.block-size.px]="box().height"
          [attr.data-testid]="testId() || null" [attr.data-provider]="embed()?.provider ?? null">
-      @if (frame(); as f) {
-        @if (f.popups) {
-          <iframe #frame [src]="safe()" [title]="frameTitle()" sandbox="allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox"
-                  allow="autoplay; fullscreen; picture-in-picture; encrypted-media" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen
-                  (load)="listenNow()"></iframe>
-        } @else {
-          <iframe #frame [src]="safe()" [title]="frameTitle()" sandbox="allow-scripts allow-same-origin allow-presentation"
-                  allow="autoplay; fullscreen; picture-in-picture; encrypted-media" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
-        }
+      <!-- the frame is created here at the press (play()): never before -->
+      <div #slot class="slot"></div>
+      @if (frame()) {
       } @else if (frameable()) {
         <!-- its name is what it shows (the action, the platform's host, the note): axe's label-content rule -->
         <button type="button" class="facade" (click)="play()" [attr.data-testid]="playTestId() || null">
@@ -63,7 +57,8 @@ function sameOrigin(w: Window): boolean {
     :host { display: block; }
     .lrn-embed { position: relative; inline-size: 100%; aspect-ratio: 16 / 9; border-radius: var(--ecms-radius-m, 12px); overflow: hidden; background: #111; }
     .lrn-embed.audio { aspect-ratio: auto; }
-    iframe { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; border: 0; }
+    .slot { display: contents; }
+    .slot ::ng-deep iframe { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; border: 0; }
     .facade { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 12px 16px;
       border: 0; cursor: pointer; color: #fff; background: radial-gradient(circle at 50% 40%, #3a3a3a, #111); font: inherit; text-align: center; }
     .audio .facade { flex-direction: row; flex-wrap: wrap; gap: 4px 12px; }
@@ -79,8 +74,9 @@ function sameOrigin(w: Window): boolean {
 })
 export class LrnEmbedView {
   protected readonly i18n = inject(I18nService);
-  private readonly sanitizer = inject(DomSanitizer);
-  private readonly frameEl = viewChild<ElementRef<HTMLIFrameElement>>('frame');
+  private readonly slot = viewChild.required<ElementRef<HTMLElement>>('slot');
+  /** the frame created at the press */
+  private frameEl: HTMLIFrameElement | null = null;
   protected readonly text = LRN_EMBED_TEXT;
 
   /** the stored, canonical embed (LrnLessonDto / LearnLessonView `embed`) */
@@ -110,7 +106,6 @@ export class LrnEmbedView {
   protected readonly frameTitle = computed(() => fillEmbedText(this.i18n.l(LRN_EMBED_TEXT.frameTitle), { title: this.title().trim() || this.platform(), platform: this.platform() }));
 
   protected readonly frame = signal<ReturnType<typeof embedFrameFor>>(null);
-  protected readonly safe = signal<SafeResourceUrl | null>(null);
 
   private state = -1;
   private time = 0;
@@ -132,8 +127,14 @@ export class LrnEmbedView {
     const listening = this.listen() && e?.provider === 'youtube';
     const f = embedFrameFor(e, { host: this.host, origin: listening ? location.origin : undefined, startAt: e?.provider === 'youtube' ? this.startAt() : undefined });
     if (!f) return;
-    // the address built from a canonical embed (lrnEmbedFrameSrc): the only one this frame can have
-    this.safe.set(this.sanitizer.bypassSecurityTrustResourceUrl(f.src));
+    // the rules first, then the address built from a canonical embed (lrnEmbedFrameSrc): the only one this frame can have
+    const el = document.createElement('iframe');
+    const supports = (t: string) => typeof el.sandbox?.supports !== 'function' || el.sandbox.supports(t);
+    for (const [k, v] of Object.entries(frameAttributes(f, this.frameTitle(), supports))) el.setAttribute(k, v);
+    if (listening) el.addEventListener('load', () => this.listenNow());
+    el.src = f.src;
+    this.slot().nativeElement.replaceChildren(el);
+    this.frameEl = el;
     this.frame.set(f);
     this.played.emit();
   }
@@ -146,7 +147,7 @@ export class LrnEmbedView {
     if (!origin) return;
     let tries = 0;
     const ask = () => {
-      const w = this.frameEl()?.nativeElement.contentWindow;
+      const w = this.frameEl?.contentWindow;
       if (!w || this.heard || ++tries > 20) {
         if (this.retry) clearInterval(this.retry);
         this.retry = null;
@@ -164,7 +165,7 @@ export class LrnEmbedView {
 
   private onMessage(e: MessageEvent): void {
     const f = this.frame();
-    if (!f || !this.listen() || e.origin !== frameOrigin(f.src) || !this.frameEl() || e.source !== this.frameEl()!.nativeElement.contentWindow) return;
+    if (!f || !this.listen() || e.origin !== frameOrigin(f.src) || !this.frameEl || e.source !== this.frameEl.contentWindow) return;
     const info = youtubeWidgetInfo(e.data);
     if (!info) return;
     this.heard = true;

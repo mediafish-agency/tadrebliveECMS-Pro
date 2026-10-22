@@ -26,6 +26,14 @@ const VIMEO_CODE = '<iframe src="https://player.vimeo.com/video/76979871?h=82721
 const E = { section: 'lrn-lesson-embed', input: 'lrn-lesson-embed-input', platform: 'lrn-lesson-embed-platform', aspect: 'lrn-lesson-embed-aspect', preview: 'lrn-lesson-embed-preview' } as const;
 const L = { frame: 'learn-embed', play: 'learn-embed-play' } as const;
 
+/** The frame's sandbox: lrnEmbedSandbox(provider) less what this browser does not know (WebKit: allow-presentation). */
+async function expectSandbox(page: Page, frame: ReturnType<Page['locator']>, provider: 'vimeo'): Promise<void> {
+  const want = lrnEmbedSandbox(provider).split(' ');
+  const known = await page.evaluate((tokens) => tokens.filter((t) => document.createElement('iframe').sandbox.supports(t)), want);
+  await expect(frame).toHaveAttribute('sandbox', known.join(' '));
+  expect(known.length >= want.length - 1 && known.every((t) => want.includes(t))).toBe(true);
+}
+
 let f: LearnFixture;
 let lessonId = 0;
 const errors: string[] = [];
@@ -89,7 +97,7 @@ test('1 · staff: «فيديو من منصة أخرى» — a paste checked, the
   await page.getByTestId(E.preview).getByRole('button').click();
   const frame = page.getByTestId(E.preview).locator('iframe');
   await expect(frame).toHaveAttribute('src', /^https:\/\/player\.vimeo\.com\/video\/76979871\?h=8272103f6e&dnt=1&autoplay=1$/);
-  await expect(frame).toHaveAttribute('sandbox', lrnEmbedSandbox('vimeo'));
+  await expectSandbox(page, frame, 'vimeo');
   await expect(frame).toHaveAttribute('allow', LRN_EMBED_ALLOW);
   await expect(frame).toHaveAttribute('referrerpolicy', LRN_EMBED_REFERRER_POLICY);
   await expect.poll(() => vimeo.length).toBeGreaterThan(0);
@@ -136,7 +144,7 @@ test('2 · learner: the facade names Vimeo and its host, nothing goes to Vimeo b
   expect((await axeCheck(page, 'learner embed ar 390'))).toEqual([]);
   await facade.click();
   const frame = page.getByTestId(L.frame).locator('iframe');
-  await expect(frame).toHaveAttribute('sandbox', lrnEmbedSandbox('vimeo'));
+  await expectSandbox(page, frame, 'vimeo');
   await expect(frame).toHaveAttribute('allow', LRN_EMBED_ALLOW);
   await expect(frame).toHaveAttribute('referrerpolicy', LRN_EMBED_REFERRER_POLICY);
   await expect(frame).toHaveAttribute('src', /^https:\/\/player\.vimeo\.com\/video\/76979871\?/);

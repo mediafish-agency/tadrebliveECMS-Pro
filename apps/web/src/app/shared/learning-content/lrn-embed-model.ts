@@ -6,11 +6,12 @@
  *
  * The frame's address is lrnEmbedFrameSrc() of an embed that passes isCanonicalLrnEmbed() HERE again (the API stored
  * and checked it; the component checks once more before framing, with this page's own host blocked): anything else is
- * never framed. The sandbox / allow / referrer are static attributes of the component's template (Angular refuses
- * bindings to them on an iframe, NG0910); lrn-embed-model.spec.ts pins them to the shared constants.
+ * never framed. The component creates the frame itself (frameAttributes: the sandbox, allow and referrer set before
+ * the address — Angular refuses bindings to them on an iframe, NG0910 — and only the sandbox tokens the browser knows);
+ * lrn-embed-model.spec.ts pins them to the shared constants.
  */
 import {
-  LRN_EMBED_AUDIO_HEIGHT, LRN_EMBED_PROVIDER_INFO, isCanonicalLrnEmbed, lrnEmbedFrameSrc, lrnEmbedHost, lrnEmbedSandbox,
+  LRN_EMBED_ALLOW, LRN_EMBED_AUDIO_HEIGHT, LRN_EMBED_PROVIDER_INFO, LRN_EMBED_REFERRER_POLICY, isCanonicalLrnEmbed, lrnEmbedFrameSrc, lrnEmbedHost, lrnEmbedSandbox,
   type L, type LrnEmbed, type LrnEmbedAspect,
 } from '@ecms/shared';
 
@@ -64,6 +65,21 @@ export function embedFrameFor(e: LrnEmbed | null | undefined, ctx: LrnEmbedFrame
   }
   const popups = LRN_EMBED_PROVIDER_INFO[e.provider].popups;
   return { src, popups, sandbox: lrnEmbedSandbox(e.provider) };
+}
+
+/**
+ * The frame's attributes, set BEFORE its address (the sandbox must be in place when it navigates): the provider's
+ * sandbox (lrnEmbedSandbox) with only the tokens this browser knows (`supports`: WebKit has no allow-presentation and
+ * would log an error for it), the Permissions Policy, the referrer, fullscreen, a title. Exactly the step-0 rules.
+ */
+export function frameAttributes(f: LrnEmbedFrame, title: string, supports: (token: string) => boolean = () => true): Record<string, string> {
+  return {
+    sandbox: f.sandbox.split(/\s+/).filter((t) => t && supports(t)).join(' '),
+    allow: LRN_EMBED_ALLOW,
+    referrerpolicy: LRN_EMBED_REFERRER_POLICY,
+    allowfullscreen: '',
+    title,
+  };
 }
 
 /** The facade's main line by what the platform shows. */

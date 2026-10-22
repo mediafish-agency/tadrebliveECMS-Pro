@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import {
   LRN_EMBED_ALLOW, LRN_EMBED_PROVIDERS, LRN_EMBED_REFERRER_POLICY, LRN_EMBED_SANDBOX_BASE, lrnEmbedSandbox, parseLrnEmbed, youtubeLrnEmbed, type LrnEmbed,
 } from '@ecms/shared';
-import { embedBox, embedFrameFor, embedFrameable, embedHost, embedPlatform, embedPlayText, youtubeWidgetInfo } from './lrn-embed-model';
+import { embedBox, embedFrameFor, embedFrameable, embedHost, embedPlatform, embedPlayText, frameAttributes, youtubeWidgetInfo } from './lrn-embed-model';
 
 const parse = (s: string): LrnEmbed => {
   const r = parseLrnEmbed(s);
@@ -18,21 +18,24 @@ const parse = (s: string): LrnEmbed => {
 const HOST = 'demo.ecms.tadreb.live';
 
 describe('the embed facade', () => {
-  it('the component\'s frames carry the shared sandbox / allow / referrer, as static attributes only', () => {
+  it('the frame carries the shared sandbox / allow / referrer, set before its address; only the sandbox tokens the browser knows', () => {
+    const vimeo = embedFrameFor(parse('https://vimeo.com/123456789'), { host: HOST })!;
+    expect(frameAttributes(vimeo, 'درس')).toEqual({
+      sandbox: lrnEmbedSandbox('vimeo'), allow: LRN_EMBED_ALLOW, referrerpolicy: LRN_EMBED_REFERRER_POLICY, allowfullscreen: '', title: 'درس',
+    });
+    const generic = embedFrameFor(parse('https://videos.example.org/v/42'), { host: HOST })!;
+    expect(frameAttributes(generic, 't').sandbox).toBe(LRN_EMBED_SANDBOX_BASE);
+    // WebKit has no allow-presentation (it would log an error): left out there, nothing added ever
+    expect(frameAttributes(vimeo, 't', (k) => k !== 'allow-presentation').sandbox).toBe('allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox');
+    expect(frameAttributes(vimeo, 't', () => false).sandbox).toBe('');
+    // the component: the frame created in play() only, its rules (frameAttributes) before its src; no binding to them
     const src = readFileSync(fileURLToPath(new URL('./lrn-embed.ts', import.meta.url)), 'utf8');
-    const frames = [...src.matchAll(/<iframe\b[\s\S]*?><\/iframe>/g)].map((m) => m[0]);
-    expect(frames).toHaveLength(2);
-    expect(frames[0]).toContain(`sandbox="${lrnEmbedSandbox('vimeo')}"`);
-    expect(frames[1]).toContain(`sandbox="${LRN_EMBED_SANDBOX_BASE}"`);
-    for (const f of frames) {
-      expect(f).toContain(`allow="${LRN_EMBED_ALLOW}"`);
-      expect(f).toContain(`referrerpolicy="${LRN_EMBED_REFERRER_POLICY}"`);
-      expect(f).toContain('allowfullscreen');
-      expect(f).toContain('[title]=');
-      // never bound (NG0910) and never anything but the sanitized press-time address
-      expect(f).not.toMatch(/\[(?:attr\.)?(?:sandbox|allow|referrerpolicy)\]/);
-      expect(f).toContain('[src]="safe()"');
-    }
+    expect(src.match(/createElement\('iframe'\)/g)).toHaveLength(1);
+    const play = src.slice(src.indexOf('protected play(): void'), src.indexOf('protected listenNow(): void'));
+    expect(play).toContain("createElement('iframe')");
+    expect(play.indexOf('frameAttributes(')).toBeLessThan(play.indexOf('el.src = f.src'));
+    expect(src).not.toMatch(/<iframe\b/);
+    expect(src).not.toMatch(/\[(?:attr\.)?(?:sandbox|allow|referrerpolicy)\]/);
   });
 
   it('a press builds the canonical frame: autoplay, Twitch\'s parent, YouTube\'s widget origin and resume point', () => {

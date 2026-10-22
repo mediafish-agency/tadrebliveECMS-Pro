@@ -611,7 +611,10 @@
     if (!a || !src || !/^https:\/\/[^\s"'<>`]+$/.test(src)) return;
     e.preventDefault();
     const frame = d.createElement('iframe');
-    const sandbox = (a.getAttribute('data-embed-sandbox') || '').split(/\s+/).filter((t) => /^allow-(?:scripts|same-origin|presentation|popups|popups-to-escape-sandbox)$/.test(t));
+    // the known tokens, and of them only what this browser knows (WebKit has no allow-presentation: it would log an error)
+    const sandbox = (a.getAttribute('data-embed-sandbox') || '').split(/\s+/)
+      .filter((t) => /^allow-(?:scripts|same-origin|presentation|popups|popups-to-escape-sandbox)$/.test(t))
+      .filter((t) => !frame.sandbox || typeof frame.sandbox.supports !== 'function' || frame.sandbox.supports(t));
     frame.setAttribute('sandbox', sandbox.join(' '));
     frame.allow = 'autoplay; fullscreen; picture-in-picture; encrypted-media';
     frame.referrerPolicy = 'strict-origin-when-cross-origin';
