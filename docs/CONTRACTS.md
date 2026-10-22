@@ -6218,7 +6218,8 @@ staff menu with each feature set, every platform role's console menu = `menu-pha
 menus before Phase 8; `DESKTOP_DOWNLOADS_ENABLED` false until R2).
 
 ### Shared (`@ecms/shared`; read-only for every WP)
-- **`mobile.ts`** (plain TS + zod; exported from the barrel; names `Mobile*` / `MOBILE_*` / `App*` / `APP_*` / `Push*` /
+- **`mobile.ts`** (plain TS, NO zod; its request-body schemas live in **`mobile-schemas.ts`** so an app chunk that imports only
+  constants never pulls zod in; both exported from the barrel; names `Mobile*` / `MOBILE_*` / `App*` / `APP_*` / `Push*` /
   `PUSH_*` / `Device*` / `DEVICE_*` / `Kiosk*` / `PAIRING_*` / `PortalPush*` / `PortalNotif*` / `STAFF_PUSH_*` /
   `PORTAL_PUSH_*`, no clash):
   - availability: `AppsPlatformSetting {mobile: {allCenters, tenantIds}, push, directory}`, **`appsMobileFor(s, id)`**,
