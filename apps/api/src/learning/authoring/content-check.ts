@@ -15,12 +15,20 @@
  */
 import katex from 'katex';
 import 'katex/contrib/mhchem';
-import { chemLatex, checkLrnDoc, lrnDocFormulas, lrnKatexOptions, type LrnContentIssue, type LrnDoc, type LrnDocKind } from '@ecms/shared';
+import { chemLatex, checkLrnDoc, lrnDocFormulas, lrnKatexOptions, type LrnContentIssue, type LrnDoc, type LrnDocKind, type LrnDocOptionalNode } from '@ecms/shared';
 import type { TenantConn } from '../../db/types.js';
 import { learnError } from '../learning-http.js';
 import { liveImageIds } from '../media/doc-media.js';
 
 export type ContentCheck = { ok: true; doc: LrnDoc } | { ok: false; issues: LrnContentIssue[] };
+
+/**
+ * The opt-in nodes (@ecms/shared content.ts LRN_DOC_OPTIONAL_NODES) this API accepts: each one only once its editor and
+ * BOTH renderers ship — one line per group (Phase 9b; checkLrnDoc keeps `blank` to a question's stem by itself).
+ */
+export const LRN_DOC_NODES_ON: readonly LrnDocOptionalNode[] = [
+  'blank', // L-T (quiz2): a cloze question's blanks (the question service allows them in a cloze's stem only)
+];
 
 const MESSAGE_MAX = 300;
 
@@ -65,7 +73,7 @@ export function imageNodes(doc: LrnDoc): { path: string; mediaId: number }[] {
 
 /** The full check of one document of `kind` (schema + limits, KaTeX, media of this center). */
 export async function checkContent(conn: TenantConn, input: unknown, kind: LrnDocKind): Promise<ContentCheck> {
-  const shape = checkLrnDoc(input, kind);
+  const shape = checkLrnDoc(input, kind, { nodes: LRN_DOC_NODES_ON });
   if (!shape.ok) return shape;
   const issues = formulaIssues(shape.doc);
   const images = imageNodes(shape.doc);

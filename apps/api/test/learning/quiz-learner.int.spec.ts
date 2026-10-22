@@ -166,7 +166,8 @@ describe.skipIf(!world.up)('the learner\'s quiz: a whole attempt through the wal
     const intro2 = clean(await call('GET', `/quizzes/${quizId}`), 'result');
     expect(intro2.body).toMatchObject({ attemptsUsed: 1, inProgress: null, blocked: null, previous: [{ attemptId: v.attemptId, attemptNo: 1, status: 'submitted', score: 3, maxScore: 9, reviewable: true }] });
     // the anti-cheat counters are recorded (flags only; staff see them)
-    expect((await world.db.execute(sql`select flags from lrn_attempts where id = ${v.attemptId}`)).rows).toEqual([{ flags: { hidden: 2, blur: 1 } }]);
+    // (Q2 adds the server's own signals and fingerprints beside them: anti-cheat.ts; the harness spreads requests over addresses)
+    expect((await world.db.execute(sql`select flags from lrn_attempts where id = ${v.attemptId}`)).rows[0]).toMatchObject({ flags: { hidden: 2, blur: 1 } });
     // the access log: one row per start and per submit, never per save
     const log = await world.db.execute(sql`select count(*)::int as n from portal_access_log where identity_id = ${world.identityId} and route_key = 'learn'`);
     expect((log.rows[0] as { n: number }).n).toBe(2);
