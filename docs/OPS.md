@@ -1804,9 +1804,10 @@ again at any time):
 
 **CORS for the players (Phase 9b — a production blocker of the P2 deploy; do it before the first protected video).**
 A bucket set up before Phase 9b (or never through this script) has no playback rule: hls.js then cannot read a single
-segment from the CDN («تعذّر تشغيل الفيديو»), whatever the API says. On the VPS (the script needs `aws4fetch`: run it
-from `/srv/ecms/current/api`, where the release's `node_modules` are), the five answers on standard input exactly as for
-the first run (the key and the secret through SSH's stdin, never an argument, never a file):
+segment from the CDN («تعذّر تشغيل الفيديو»), whatever the API says. From this machine (`npm ci` done: the script
+imports `aws4fetch`), or on the VPS with the script copied into `/srv/ecms/current/api` (the release's `node_modules`
+have `aws4fetch`; delete the copy afterwards), the five answers on standard input exactly as for the first run (the key
+and the secret piped — over SSH's stdin on the VPS —, never an argument, never a file):
 `node scripts/ops/learning-bucket.mjs --from-stdin --cors-only` — steps 1 and 3 only (the bucket's ACL, lifecycle and
 other probes untouched): both rules written (idempotent: run it again at any time), read back, and one public probe
 object read with an `Origin` through the CDN and on the bucket (`*`, no credentials), then deleted. Then the probe on a
