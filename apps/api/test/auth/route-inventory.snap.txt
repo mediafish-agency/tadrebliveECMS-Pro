@@ -280,6 +280,9 @@ GET     /api/portal/student/:id/schedule  tenant  portal="session"  PortalDataCo
 GET     /api/pos/lookup  tenant  PosController.lookup
 GET     /api/pos/students/:studentId  tenant  PosController.student
 GET     /api/pos/summary  tenant  PosController.summary
+POST    /api/public/app/find-center/start  site  public  mobile={"versionGate":false}  AppFindCenterController.start
+POST    /api/public/app/find-center/verify  site  public  mobile={"versionGate":false}  AppFindCenterController.verify
+GET     /api/public/app/version  any  public  site-safe=true  AppVersionController.version
 POST    /api/public/billing/odoo-events  any  public  OdooEventsController.receive
 GET     /api/public/center-logo  tenant  public  CenterLogoController.logo
 POST    /api/public/collect  any  public  site-safe=true  PublicIntakeController.collect

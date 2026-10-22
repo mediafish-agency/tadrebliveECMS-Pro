@@ -280,6 +280,9 @@ GET     /api/portal/student/:id/schedule                      tenant -       -  
 GET     /api/pos/lookup                                       tenant -       -    -     tenant
 GET     /api/pos/students/:studentId                          tenant -       -    -     tenant
 GET     /api/pos/summary                                      tenant -       -    -     tenant
+POST    /api/public/app/find-center/start                     -      -       site both  site  public
+POST    /api/public/app/find-center/verify                    -      -       site both  site  public
+GET     /api/public/app/version                               tenant console site both  any  site-safe  public
 POST    /api/public/billing/odoo-events                       tenant console site both  any  public
 GET     /api/public/center-logo                               tenant -       -    -     tenant  public
 POST    /api/public/collect                                   tenant console site both  any  site-safe  public
