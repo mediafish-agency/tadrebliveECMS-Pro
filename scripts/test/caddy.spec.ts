@@ -466,7 +466,7 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
     // Release 0 never had: present now, absent then, compared apart (desktop-downloads.spec.ts probes it)
     const latestJson = '"/latest.json"';
     const others = (lines: string[], also: string[] = []) =>
-      withoutRoutes(lines, [siteRule, asSent, tokenReferer, ...SPA_HEADER_MARKERS, ...portalRules, latestJson, ...also]).filter((l) => !l.includes(waHook));
+      withoutRoutes(lines, [siteRule, asSent, tokenReferer, ...SPA_HEADER_MARKERS, ...portalRules, ...also]).filter((l) => !l.includes(waHook) && !l.includes(latestJson));
     for (const host of [null, 'ecms.tadreb.live']) {
       expect(hostRoutes(now, host).filter((l) => l.includes(latestJson)), `${host}`).toHaveLength(2);
       expect(hostRoutes(r0, host).join('\n'), `${host}`).not.toContain(latestJson);
