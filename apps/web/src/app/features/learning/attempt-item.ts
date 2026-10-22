@@ -24,12 +24,14 @@ export interface ItemGrade {
 
 const num = (n: number): string => String(Math.round(n * 1e6) / 1e6);
 
-/** numeric's key in words: «9.8 ± 0.1» / «3 ± 5٪», «أو» between them, the units after. */
+/** numeric's key in words: «9.8 ± 0.1» / «3 ± 5%», «أو» between them (the units apart: numericUnits). */
 export function numericKeyText(a: AnyQuestionAnswer, or: string): string {
   if (!('numeric' in a)) return '';
-  const keys = a.numeric.map((k) => (k.tolerance > 0 ? `${num(k.value)} ± ${k.mode === 'rel' ? `${num(k.tolerance * 100)}%` : num(k.tolerance)}` : num(k.value)));
-  return keys.join(or) + (a.unit?.accepted.length ? ` (${a.unit.accepted.join('، ')})` : '');
+  return a.numeric.map((k) => (k.tolerance > 0 ? `${num(k.value)} ± ${k.mode === 'rel' ? `${num(k.tolerance * 100)}%` : num(k.tolerance)}` : num(k.value))).join(or);
 }
+
+/** numeric's accepted units («م/ث²، m/s²»), '' without. */
+export const numericUnits = (a: AnyQuestionAnswer): string => ('numeric' in a && a.unit?.accepted.length ? a.unit.accepted.join('، ') : '');
 
 /**
  * OWNER: L-T (Phase 9b quiz2). One item of an attempt as the grader sees it (the staff's detail: stored ids, the key
@@ -76,8 +78,9 @@ export function numericKeyText(a: AnyQuestionAnswer, or: string): string {
         }
         @case ('numeric') {
           <dl class="kv">
-            <dt>{{ 'learning.attempts.p3.response' | transloco }}</dt><dd><bdi dir="ltr">{{ numberOf(it.response) }}</bdi></dd>
-            <dt>{{ 'learning.attempts.key' | transloco }}</dt><dd><bdi dir="ltr">{{ numericKey(it.answer) }}</bdi></dd>
+            <dt>{{ 'learning.attempts.p3.response' | transloco }}</dt><dd><bdi dir="ltr">{{ numberOf(it.response) }}</bdi>@if (unitOf(it.response); as u) { <bdi dir="auto">{{ u }}</bdi> }</dd>
+            <dt>{{ 'learning.attempts.key' | transloco }}</dt><dd><bdi dir="ltr">{{ numericKey(it.answer) }}</bdi>
+              @if (units(it.answer); as u) { · <bdi dir="auto">{{ u }}</bdi> }</dd>
           </dl>
         }
         @case ('short_text') {
@@ -244,12 +247,18 @@ export class LrnAttemptItemView {
   }
 
   protected numberOf(r: AnyQuestionResponse | null): string {
-    return r && 'number' in r ? `${r.number}${r.unit ? ` ${r.unit}` : ''}` : '—';
+    return r && 'number' in r ? r.number : '—';
+  }
+
+  protected unitOf(r: AnyQuestionResponse | null): string {
+    return r && 'number' in r ? (r.unit ?? '') : '';
   }
 
   protected numericKey(a: AnyQuestionAnswer): string {
     return numericKeyText(a, this.i18n.lang() === 'ar' ? ' أو ' : ' or ');
   }
+
+  protected readonly units = numericUnits;
 
   protected textOf(r: AnyQuestionResponse | null): string {
     return r && 'text' in r ? r.text : '';
