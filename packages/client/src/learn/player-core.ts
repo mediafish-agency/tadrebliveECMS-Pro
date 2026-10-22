@@ -7,7 +7,7 @@
  * <video>), and its tamper checks. Framework-free DOM code: the web component (and later the app) owns the elements,
  * the controls and the messages, and renders `LrnPlayerSnapshot`.
  */
-import type { PlayBeat, PlayBeatAnswer, PlayStart, PlayStartRequest } from '@ecms/shared';
+import type { LrnPlayDrm, PlayBeat, PlayBeatAnswer, PlayStart, PlayStartRequest } from '@ecms/shared';
 import {
   BeatLedger, beatBody, codeOfBody, renewDue, restartAllowed, stopOfAnswer, stopOfCode, type BeatEvent, type LrnStopReason,
 } from './beats';
@@ -45,6 +45,15 @@ export interface HlsStatic {
   readonly ErrorTypes: { readonly NETWORK_ERROR: string; readonly MEDIA_ERROR: string };
 }
 
+/**
+ * The L-DRM seam (CONTRACTS «Phase 9b — step 0»: `learning/seams.ts`, `PlayStart.drm`; inert as shipped — the API sends
+ * `drm` only when LEARN_DRM_SYSTEMS lists a system, and it is unset): an engine the UI loads lazily (Shaka Player) that
+ * plays the session's DRM manifest on the same <video>, the same watermark, beats and stops around it.
+ */
+export interface LrnDrmEngine {
+  attach(video: HTMLVideoElement, drm: LrnPlayDrm, o: { origin: string; bearer: () => string | null; startPosition: number }): Promise<{ destroy(): void }>;
+}
+
 export type LrnPlayerStatus = 'idle' | 'starting' | 'ready' | 'stopped' | 'failed';
 
 export interface LrnPlayerSnapshot {
@@ -53,7 +62,7 @@ export interface LrnPlayerSnapshot {
   stop: LrnStopReason | null;
   /** the start's refusal (status `failed`): the API's error as thrown by the transport */
   failure: unknown;
-  engine: LrnEngine | null;
+  engine: LrnEngine | 'drm' | null;
   playing: boolean;
   waiting: boolean;
   ended: boolean;
@@ -88,6 +97,8 @@ export interface LrnPlayerOptions {
   transport: LrnPlayTransport;
   /** hls.js's light build (the UI's dynamic import) */
   loadHls: () => Promise<HlsStatic>;
+  /** the DRM engine (the UI's dynamic import of Shaka Player), reached only when the start answers `drm` */
+  loadDrm?: () => Promise<LrnDrmEngine>;
   /** the lesson's duration until the media says it (seconds) */
   durationHint?: number;
   onChange: (s: LrnPlayerSnapshot) => void;
@@ -110,6 +121,8 @@ function codeOf(e: unknown): string | null {
 
 export class LrnPlayerCore {
   private hls: HlsLike | null = null;
+  private drmHandle: { destroy(): void } | null = null;
+  private drmEngine: LrnDrmEngine | null = null;
   private Hls: HlsStatic | null = null;
   private session: PlayStart | null = null;
   private motion: WatermarkMotion | null = null;
@@ -179,8 +192,20 @@ export class LrnPlayerCore {
     }
     this.listenOnce();
     this.useSession(s);
-    this.attach(engine, s, s.resumeAt);
-    this.set({ status: 'ready', engine });
+    if (s.drm) {
+      // L-DRM (inert as shipped): the session's DRM manifest through the lazily loaded engine
+      try {
+        this.drmEngine ??= this.o.loadDrm ? await this.o.loadDrm() : null;
+        if (!this.drmEngine) return this.stopPlayer('unsupported');
+        await this.attachDrm(s, s.resumeAt);
+      } catch {
+        return this.stopPlayer('unsupported');
+      }
+      this.set({ status: 'ready', engine: 'drm' });
+    } else {
+      this.attach(engine, s, s.resumeAt);
+      this.set({ status: 'ready', engine });
+    }
     this.startTimers();
     this.tamper ??= new TamperWatch({
       container: this.o.container, overlay: this.o.overlay, video: this.o.video,
@@ -247,10 +272,18 @@ export class LrnPlayerCore {
     hls.attachMedia(v);
   }
 
+  private async attachDrm(s: PlayStart, at: number): Promise<void> {
+    this.drmHandle = await this.drmEngine!.attach(this.o.video, s.drm!, { origin: location.origin, bearer: () => this.o.transport.bearer(), startPosition: at });
+  }
+
   private detach(): void {
     if (this.hls) {
       this.hls.destroy();
       this.hls = null;
+    }
+    if (this.drmHandle) {
+      this.drmHandle.destroy();
+      this.drmHandle = null;
     }
   }
 
@@ -488,7 +521,8 @@ export class LrnPlayerCore {
       if (old) this.o.transport.end(old.sessionId, at);
       this.detach();
       this.useSession(s);
-      this.attach(this.snap.engine ?? 'hls', s, at);
+      if (s.drm && this.drmEngine) await this.attachDrm(s, at);
+      else this.attach(this.snap.engine === 'native' ? 'native' : 'hls', s, at);
       if (this.snap.status !== 'ready') {
         this.set({ status: 'ready', stop: null });
         this.startTimers();

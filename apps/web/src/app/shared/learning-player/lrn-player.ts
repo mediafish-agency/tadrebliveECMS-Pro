@@ -22,6 +22,8 @@ export type LrnPlayerEvent = 'started' | 'ended' | 'stopped';
 
 /** hls.js's LIGHT build (AES-128 included; its own lazy chunk — S3: 119 KB gz + the 41 KB worker ≤ the 180 KB budget). */
 const loadHls = (): Promise<HlsStatic> => import('hls.js/light').then((m) => m.default as unknown as HlsStatic);
+/** L-DRM (inert as shipped): Shaka Player's chunk, reached only when a start answers `drm` */
+const loadDrm = () => import('./drm-shaka').then((m) => m.loadShakaDrm());
 
 const HIDE_CONTROLS_MS = 3000;
 
@@ -226,7 +228,7 @@ export class LrnPlayer {
   constructor() {
     afterNextRender(() => {
       this.core = new LrnPlayerCore({
-        video: this.video().nativeElement, container: this.box().nativeElement, overlay: this.wm().nativeElement, transport: this.transport(), loadHls,
+        video: this.video().nativeElement, container: this.box().nativeElement, overlay: this.wm().nativeElement, transport: this.transport(), loadHls, loadDrm,
         durationHint: this.durationSec(),
         onChange: (snap) => this.onChange(snap),
       });
