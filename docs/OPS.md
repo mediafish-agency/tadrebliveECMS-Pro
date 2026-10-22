@@ -1788,3 +1788,177 @@ go first). Formulas are drawn on the server (KaTeX); a page with one links `/med
 from the web build (the SPA's own copy, W1's `scripts/sync-learning-assets.mjs`): after a deploy,
 `curl -sI https://<center>/media/katex/katex.min.css` → 200 **`text/css`** (a missing file answers the SPA's
 `index.html`, `text/html`: the formulas then show unstyled).
+
+## 16. «ecms-transcode», the video worker (Phase 9b)
+
+The worker of protected video (docs/PHASE9-LMS-PLAN.md §4.6, §5; the code `apps/transcode`, zero runtime dependencies):
+it claims a queued video from the API (the console host, `/api/worker/v1/*`, its own token), downloads the source by a
+presigned URL, makes the ladder (720p / 480p / 360p; 1080p only for a center that enables it) with ffmpeg, encrypts
+every segment (AES-128, a key per 60-s group; the keys go to the API, never to the bucket), uploads them to the learning
+bucket and completes the job. It holds no DB credential, opens no port, writes only `/var/lib/ecms-transcode` and
+`/run/ecms-transcode`, and signals nothing but its own ffmpeg. **It runs on the current 2 GB box** (owner, 2026-10-22;
+the 4 GB resize comes later and is no prerequisite), under hard limits, and **the live API always wins** (§16.6).
+
+| Path | What |
+|---|---|
+| `/srv/ecms-transcode/current` → `releases/<ts>` | the release (`dist/`, an ESM `package.json`, `VERSION`); 3 kept |
+| `/etc/ecms/transcode.env` (root:ecms-transcode 0640) | `ECMS_API_URL`, `WORKER_ID`, `WORKER_TOKEN`, `LEARN_S3_ENDPOINT` (+ optional `TRANSCODE_*`, §16.6) |
+| `/var/lib/ecms-transcode/work` (0700) | one job's source and clear segments while it runs — emptied before every start, after every stop and at every job's end |
+| `/run/ecms-transcode/state.json` | what it does: `{state: idle | working | paused, job, stage, rendition, progress, pauseReason, reasons, draining}` |
+| `/run/ecms-transcode/pause`, `…/drain` | root's flags: pause (deploy.sh, ecms-backup.sh), drain (deploy-transcode.sh) |
+
+### 16.1 ffmpeg: the distro package (decided)
+
+**Ubuntu 24.04's `ffmpeg` package (6.1.1-3ubuntu5), installed with apt — not a static build.** It is the build S4
+benchmarked (docs/CONTRACTS.md «Phase 9b — step 0»); apt verifies its signatures (the checksum a static build would
+need by hand); and ffmpeg parses files the centers upload, so its **security updates must keep arriving** through
+`unattended-upgrades` with the rest of the system — a pinned static binary would need a person to follow every ffmpeg
+CVE. No `apt-mark hold`. The worker reports its ffmpeg version with every claim (stored with its `learning_workers` row), and
+`node dist/main.js check` refuses an ffmpeg below 6. The cost: about 120 MB of packages, nothing compiled. A static
+build (johnvansickle's, pinned by sha256 in this section) is the fallback only for a droplet that is not Ubuntu.
+
+### 16.2 Install (the owner present, off-peak 23:00–08:00 Cairo; each step checked before the next)
+
+0. **Backup and facts:** `ssh root@162.243.84.124 'systemctl start ecms-backup && journalctl -u ecms-backup -n 30 --no-pager'`;
+   then `lsb_release -ds; apt-cache policy ffmpeg | head -3; nproc; free -m; df -h /; /usr/bin/node -v` — Ubuntu 24.04,
+   candidate 6.1.1-3ubuntu5, 2 CPUs, ≥ 1.4 GB available, **≥ 20 GB free** (a 4 GiB source needs 4 × 2.2 + 8 GiB), node v22.
+1. **ffmpeg:** `apt-get update && apt-get install -y --no-install-recommends ffmpeg && ffmpeg -hide_banner -version | head -1 && ffprobe -hide_banner -version | head -1`.
+2. **The user and directories:**
+   ```bash
+   useradd --system --home /var/lib/ecms-transcode --shell /usr/sbin/nologin ecms-transcode
+   install -d -o ecms-transcode -g ecms-transcode -m 0700 /var/lib/ecms-transcode /var/lib/ecms-transcode/work /var/lib/ecms-transcode/bench
+   install -d -m 0755 /srv/ecms-transcode /srv/ecms-transcode/releases
+   ```
+3. **The token, made ON THE SERVER and never printed** (its sha256 goes to the API; one heredoc, nothing in argv or the
+   history; the API's env backed up first):
+   ```bash
+   ssh root@162.243.84.124 'bash -s' <<'SH'
+   set -euo pipefail; umask 077
+   cp -p /etc/ecms/api.env /etc/ecms/api.env.bak-$(date +%Y%m%d%H%M%S)
+   T=$(/usr/bin/node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("base64url"))')
+   S3=$(sed -n 's/^LEARN_S3_ENDPOINT=//p' /etc/ecms/api.env | tail -1)
+   printf 'ECMS_API_URL=https://admin.ecms.tadreb.live\nWORKER_ID=vps1\nWORKER_TOKEN=%s\nLEARN_S3_ENDPOINT=%s\n' "$T" "$S3" > /etc/ecms/transcode.env
+   chown root:ecms-transcode /etc/ecms/transcode.env; chmod 0640 /etc/ecms/transcode.env
+   sed -i '/^LEARN_WORKER_TOKEN_SHA256=/d;/^LEARN_WORKER_ALLOWED_IPS=/d' /etc/ecms/api.env
+   printf 'LEARN_WORKER_TOKEN_SHA256=%s\nLEARN_WORKER_ALLOWED_IPS=162.243.84.124\n' "$(printf '%s' "$T" | sha256sum | cut -d' ' -f1)" >> /etc/ecms/api.env
+   unset T
+   systemctl restart ecms-api; sleep 3; curl -fsS http://127.0.0.1:3000/api/public/health >/dev/null && echo "api healthy"
+   SH
+   ```
+   (No `LEARN_S3_ENDPOINT` in api.env yet = no bucket: the worker's URL check then allows the API's host only, and the
+   API hands out no job — protected video needs the bucket and its CDN, §15.2.)
+4. **The code:** `bash scripts/deploy-transcode.sh --dry-run`, then `bash scripts/deploy-transcode.sh` (§16.5; without the
+   unit it uploads and switches only). Then, as the worker's user:
+   `ssh root@162.243.84.124 'cd /srv/ecms-transcode/current && sudo -u ecms-transcode /usr/bin/node --env-file=/etc/ecms/transcode.env dist/main.js check'`
+   → every line ✓ (the env, ffmpeg 6.1.1, ffprobe, the work directory, `GET config: 200`; the runtime directory is ✗
+   until the unit has run once — expected here).
+5. **The benchmark in place, BEFORE the unit is enabled** (§16.4): the 5-minute synthetic sample now; the owner's real
+   60-minute lecture the same night if the 5-minute one is clean. Recalibrate §16.7's table from its numbers before
+   any promise to a center.
+6. **The unit:**
+   ```bash
+   scp deploy/systemd/ecms-transcode.service root@162.243.84.124:/etc/systemd/system/
+   ssh root@162.243.84.124 'systemd-analyze verify /etc/systemd/system/ecms-transcode.service && systemctl daemon-reload && systemctl enable --now ecms-transcode && sleep 5 && systemctl is-active ecms-transcode && cat /run/ecms-transcode/state.json'
+   ```
+   → `active`, `"state":"idle"` (or `"paused"` with `off_peak_only` / `day_duty` by day). `journalctl -u ecms-transcode -n 20`:
+   `worker started` (ffmpeg 6.1.1-…, threads 1), `config received`.
+7. **The first real job** (R4, a demo lecture), with the owner: `journalctl -u ecms-transcode -f`, the console's
+   «معالجة الفيديو», `free -m` and the API's p95 (`GET config`'s `api.p95Ms`, in the worker's `guards:` lines).
+
+**Rollback:** `systemctl disable --now ecms-transcode` (queued videos wait; nothing else changes); then, if wanted, the
+two `LEARN_WORKER_*` lines out of api.env + `systemctl restart ecms-api`, `apt-get remove ffmpeg`, `userdel ecms-transcode`.
+
+### 16.3 The unit (`deploy/systemd/ecms-transcode.service`)
+
+§5.7 of the plan as written, with the owner's 2 GB values: `CPUQuota=100%` (one core at most), `MemoryHigh=550M`
+(the page cache reclaimed first: S4's peak is mostly cache), `MemoryMax=700M`, `MemorySwapMax=0`, `Nice=19`,
+`CPUSchedulingPolicy=batch`, `IOSchedulingClass=idle`, `CPUWeight=10`, `IOWeight=10`, `OOMScoreAdjust=900` (and each
+ffmpeg raises its own score to 1000: it is the one killed), `TasksMax=64`; the sandbox (ProtectSystem=strict, its two
+directories writable, no capabilities, `RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX`, `SystemCallFilter=@system-service`).
+Beside the plan: `KillMode=mixed` (SIGTERM to the worker alone — it stops its ffmpeg's group and empties the work
+directory; whatever is left at 30 s is SIGKILLed with the whole cgroup), `LimitCORE=0` (the content keys are in its
+memory), `UMask=0077`, the work directory created before it is emptied, `ConditionPathExists` on the release.
+`systemd-analyze verify` is clean (apps/transcode/test/deploy.spec.ts runs it).
+
+### 16.4 The benchmark (`node dist/main.js bench`)
+
+It runs the job's own ffmpeg commands (the same ladder, `-threads 1`) rendition by rendition and measures wall, CPU,
+frames per second, ffmpeg's peak RSS, the cgroup's memory peak and OOM kills, and the API's p95 every 15 s (`--api`);
+then the hours of encoding per lecture-hour and the lecture-hours a day (9 h of night + 15 h × the day duty). **Under
+the unit's limits**, as the worker's user, the worker itself not running:
+```bash
+ssh root@162.243.84.124 'systemd-run --unit=ecms-transcode-bench --wait --pipe --collect \
+  -p User=ecms-transcode -p Group=ecms-transcode -p EnvironmentFile=/etc/ecms/transcode.env -p WorkingDirectory=/srv/ecms-transcode/current \
+  -p CPUQuota=100% -p MemoryHigh=550M -p MemoryMax=700M -p MemorySwapMax=0 -p Nice=19 -p CPUSchedulingPolicy=batch -p IOSchedulingClass=idle \
+  -p OOMScoreAdjust=900 -p LimitCORE=0 -p NoNewPrivileges=yes -p ProtectSystem=strict -p ProtectHome=yes -p PrivateTmp=yes -p ReadWritePaths=/var/lib/ecms-transcode \
+  /usr/bin/node --max-old-space-size=128 dist/main.js bench --minutes 5 --api'
+```
+- **5 minutes** (synthetic: S4's 1080p30 «lecture» — a board with changing text, a moving «teacher», camera noise, AAC —
+  60 s generated, not counted, then repeated): about 25 minutes in all on the VPS.
+- **The owner's real 60-minute lecture** (the same command with `--source /var/lib/ecms-transcode/bench/lecture.mp4`
+  instead of `--minutes 5`; copy it there with `scp`, then `chown ecms-transcode:ecms-transcode` it): ≈ 2.5–3.5 h —
+  start it by 04:00 Cairo so it ends in the window; `rm` the file afterwards (it is a center's content).
+- The last line, `BENCH {…}`, is the record: paste it into docs/CONTRACTS.md with the date. **Read:** ffmpeg's peak RSS
+  (S4: 310 MB at 720p) and `oomKills 0`; `apiP95MaxMs` (the API must stay < 150 ms, §15.2 of the plan); `etaHoursPerLectureHour`.
+
+### 16.5 Deploys, backups and the worker's own release
+
+- **`scripts/deploy.sh`** (the API): when `/run/ecms-transcode` exists it drops `/run/ecms-transcode/pause` before the
+  migrations — the worker SIGSTOPs ffmpeg's process group within 2 s and claims nothing; the deploy waits up to 5 s for
+  `state.json` to say `paused` — and removes it after the checks **and on every exit path** (its trap): a failed check,
+  a failed migration, `--rollback`. A flag a dropped connection leaves behind is ignored (and logged) after 60 min.
+- **`deploy/ecms-backup.sh`**: the worker sees `ecms-backup.service` active (its cgroup, `TRANSCODE_PAUSE_UNITS`) and
+  pauses for the whole backup by itself; run by hand as root the script also drops the flag around the dumps.
+- **`scripts/deploy-transcode.sh`** (the worker): builds here, pre-flight (read-only: node 22, ffmpeg ≥ 6, the user, the
+  env file's owner / mode / keys — never a value —, the work directory, the unit), uploads to `releases/<ts>`, then the
+  **drain** flag (the job in hand finishes, nothing new is claimed), waits until `state.json` says `"job":null` (up to
+  2 h; else exit 1: the old release keeps running, the new one is removed), switches `current`, restarts and checks
+  that the unit's MainPID wrote `state.json`; a failed check switches back. `--dry-run` (the build and the pre-flight
+  only), `--rollback [<ts>]`. The drain flag goes on every exit path; the worker ignores one older than 3 h.
+- After an API deploy that changes the worker protocol's major (never planned): deploy the worker first; until then
+  it answers 426 and the worker idles (`journalctl`: «the API speaks another worker protocol»).
+
+### 16.6 The guard rails (every 5 s; the flags every second) and their knobs
+
+| Guard | Pauses when | Resumes | Knob (transcode.env) |
+|---|---|---|---|
+| console | «معالجة الفيديو» → paused | at once | the console |
+| deploy / backup | the pause flag (< 60 min old), or ecms-backup.service running | at once | `TRANSCODE_FLAG_MAX_AGE_MIN`, `TRANSCODE_PAUSE_UNITS` |
+| API down | the job's calls fail (backoff 5 s → 5 min; the lease kept by the heartbeat) | the next answer | — |
+| memory | MemAvailable < 350 MB or memory PSI some avg10 > 10 % | 120 s above 450 MB and < 5 %; **15 min of it stops the job** (failed `resources`, retried later) | `TRANSCODE_MEM_AVAIL_{PAUSE,RESUME}_MB`, `TRANSCODE_MEM_PSI_*`, `TRANSCODE_MEMORY_ABORT_MIN` |
+| disk | free < 8 GiB during a job (and no claim below it) | free ≥ 9 GiB; **30 min of it → failed `disk`** (retried) | `TRANSCODE_MIN_FREE_DISK_GB`, `TRANSCODE_DISK_ABORT_MIN` |
+| API health | p95 > 300 ms sustained (the lower of the last two GET config answers, a minute apart), RSS > 85 % of its MemoryMax, or its memory PSI > 10 % | 120 s below 200 ms / 80 % / 5 % | `TRANSCODE_API_P95_*_MS`, `TRANSCODE_API_RSS_*` |
+| load | load1 − the worker's own runnable threads > 1.5 | 120 s below 1.0 | `TRANSCODE_LOAD_PAUSE`, `TRANSCODE_LOAD_RESUME` |
+| CPU pressure | /proc/pressure/cpu some avg10 > 40 % | 120 s below 20 % | `TRANSCODE_CPU_PSI_*` |
+| the time | outside 23:00–08:00 Cairo: the day duty (the console's `dayDuty`, 0.5 = 60 s on / 60 s off), capped by `TRANSCODE_DAY_DUTY` (0.5); 0 = night only | — | the console, `TRANSCODE_DAY_DUTY`, `TRANSCODE_OFF_PEAK_FROM/TO` (until the first config) |
+| wall clock | a job active (pauses excluded) longer than its duration × 8 (≥ 30 min, ≤ 24 h) | — | failed `timeout` (retried) |
+
+Every change of the reasons is one `guards:` line in the journal (load1, the others' load, PSI, MemAvailable, free
+disk, the API's p95). `TRANSCODE_THREADS` (1) stays 1 under `CPUQuota=100%` (S4); raise both only on a droplet.
+
+### 16.7 Capacity on the 2 GB box (to be recalibrated by §16.4)
+
+| | Value |
+|---|---|
+| a 60-minute lecture at full speed (720p + 480p + 360p, one core) | **≈ 2.5–3.4 h** (S4: 2.07 h on a faster laptop core; a Xeon vCPU 1.2–1.6× slower) |
+| the night (23:00–08:00, 9 h) | ≈ 2.6–3.6 lecture-hours |
+| the day (15 h at duty 0.5) | ≈ 2.2–3.0 lecture-hours |
+| **a day** | **≈ 5 lecture-hours (4.8–6.6), less whenever the guard rails pause for the API** — night only (`TRANSCODE_DAY_DUTY=0`): ≈ 2.6–3.6 |
+| memory while encoding | the worker's cgroup ≤ 700 MB (ffmpeg ≈ 250–310 MB RSS + node ≈ 60 MB + page cache); MemAvailable ≈ 1 GB left on the 1962 MiB box with the API (installed unit: 650M max), ecms-site and Caddy |
+| disk per job | the source + one clear rendition (S4: 0.65 GB per lecture-hour for the whole ladder); the source goes after the last encode |
+
+A center uploading more than that a day waits; a queue older than 24 h is the console's «قائمة المعالجة طويلة» —
+the signal for a CPU-optimized droplet running the same release (§5.8 «Moving it later» of the plan) or the resize.
+
+### 16.8 Incidents
+
+- **The worker token leaked:** a new token (§16.2 step 3 adds; keep the old digest in `LEARN_WORKER_TOKEN_SHA256`,
+  comma-separated, until the worker restarted with the new one), then remove the old digest and restart ecms-api.
+- **Paused for good:** `cat /run/ecms-transcode/state.json` — `reasons` says why; a stale `pause` / `drain` flag:
+  `rm /run/ecms-transcode/{pause,drain}`.
+- **A video fails again and again:** the console's job row (`failure`, `last_error`); `journalctl -u ecms-transcode`
+  around it (`ffmpeg failed` lines carry ffmpeg's last error, never a path or URL).
+- **Local rehearsal:** `bash apps/transcode/test/e2e/local-stack.sh` (a throw-away platform DB `ecms_platform_9b2`,
+  video-core's API on :3462 with the fake bucket on :3562 / CDN :3662, a 2-minute 1080p sample uploaded by the owner,
+  the worker under the unit's limits with `systemd-run --user`, then test/e2e/verify.mjs: the manifest, the sealed keys,
+  every object, every rendition decrypted from the CDN and read by ffprobe). Specs: `npx vitest run --config apps/transcode/vitest.config.ts`.
