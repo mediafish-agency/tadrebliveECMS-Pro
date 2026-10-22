@@ -10,9 +10,15 @@
  * an ended one comes back ENDED (its reason answers the player). Ended entries stay 15 minutes for that, then go.
  * The daily key budget (distinct groups per student per Cairo day, across sessions) lives here too, seeded from the
  * day's mirrored sessions after a restart.
+ * Memory (Phase 9b security review #3): every session of a (center, media, attempt) shares ONE parsed manifest (an LRU
+ * of LRN_MANIFEST_CACHE entries; a manifest of a ready attempt never changes); an ended session drops its manifest and
+ * request buffers once its end is mirrored (what an ended entry still answers needs none of them); the map holds at most
+ * MAX_SESSIONS entries — the oldest ended (and mirrored) ones go first, and a start finds no room only when every entry
+ * is live (503 learn_play_busy); the play start is limited per student / staff member (startAllowed).
  */
 import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
+import { LRUCache } from 'lru-cache';
 import { cairoToday, LEARNING_PLAYBACK as P, type LrnPlayClient, type LrnPlayEndReason, type LrnRendition, type LrnVideoManifest } from '@ecms/shared';
 import { platformDb } from '../../db/platform-db.js';
 import type { TenantConn, TenantRecord } from '../../db/types.js';
@@ -49,6 +55,8 @@ export interface PlaySession {
   endReason: LrnPlayEndReason | null;
   /** distinct key groups served */
   groups: Set<number>;
+  /** groups served but no longer listed in `groups` (a released ended entry; a reloaded one: the count is mirrored, not the groups) */
+  groupsGone: number;
   /** when each NEW group was first served (the per-minute rule) */
   newGroupTimes: number[];
   /** window / rate breaks (the velocity rule) */
@@ -68,9 +76,19 @@ export interface PlaySession {
   dirty: boolean;
 }
 
+/** The distinct key groups a session was served. */
+export const groupCount = (s: Pick<PlaySession, 'groups'> & Partial<Pick<PlaySession, 'groupsGone'>>): number => s.groups.size + (s.groupsGone ?? 0);
+
 /** The estimated egress of a session (§12.4): min(the player's bytes, groups × 60 s × the highest bitrate served). */
-export const egressOf = (s: Pick<PlaySession, 'bytes' | 'groups' | 'maxBandwidth'>): number =>
-  Math.round(Math.min(s.bytes, (s.groups.size * P.keyGroupSec * s.maxBandwidth) / 8));
+export const egressOf = (s: Pick<PlaySession, 'bytes' | 'groups' | 'maxBandwidth'> & Partial<Pick<PlaySession, 'groupsGone'>>): number =>
+  Math.round(Math.min(s.bytes, (groupCount(s) * P.keyGroupSec * s.maxBandwidth) / 8));
+
+/** What an ended entry keeps instead of its manifest (nothing reads it: an ended session serves no playlist or key). */
+export const ENDED_MANIFEST: LrnVideoManifest = Object.freeze({ v: 1, segmentSec: 6, keyGroupSegments: 10, prefix: '', renditions: Object.freeze([]) as unknown as LrnVideoManifest['renditions'] }) as LrnVideoManifest;
+/** Parsed manifests kept for sharing (one per center, media and attempt). */
+export const LRN_MANIFEST_CACHE = 256;
+/** The session map's ceiling (entries, live and ended). */
+export const MAX_SESSIONS = 10_000;
 
 /** Keep the times within the last `ms` (in place) and say how many remain. */
 export function within(times: number[], now: number, ms: number): number {
@@ -99,6 +117,11 @@ export class PlaySessions implements OnModuleInit, OnModuleDestroy {
   private readonly budget = new Map<string, { seeded: number; set: Set<string> }>();
   /** `${tenantId}:${day}:${studentId}` → takeovers today, and whether the event was recorded */
   private readonly takeovers = new Map<string, { n: number; recorded: boolean }>();
+  /** `${dbName}:${mediaId}:${attempt}:${prefix}` → the ready attempt's manifest, shared by its sessions */
+  private readonly manifests = new LRUCache<string, LrnVideoManifest>({ max: LRN_MANIFEST_CACHE });
+  /** `${tenantId}:s${studentId}` / `${tenantId}:u${userId}` → the play starts of the window */
+  private readonly starts = new Map<string, number[]>();
+  private maxSessions = MAX_SESSIONS;
   private timer: NodeJS.Timeout | null = null;
   private mirroring: Promise<void> | null = null;
 
@@ -138,6 +161,78 @@ export class PlaySessions implements OnModuleInit, OnModuleDestroy {
     return this.bySid.size;
   }
 
+  /* ---------------------------------------------------------------- memory (security review #3) */
+
+  /**
+   * One more play start of `who` (`s<studentId>` / `u<userId>`) at the center? false = over
+   * LEARNING_PLAYBACK.throttles.startsPerWindow in startsWindowSec (the refused start is not counted).
+   */
+  startAllowed(tenantId: number, who: string, now = Date.now()): boolean {
+    const k = `${tenantId}:${who}`;
+    const times = this.starts.get(k) ?? [];
+    if (within(times, now, P.throttles.startsWindowSec * 1000) >= P.throttles.startsPerWindow) return false;
+    times.push(now);
+    this.starts.set(k, times);
+    return true;
+  }
+
+  /** The starts of `who` in the current window (the restart signal's count). */
+  startsOf(tenantId: number, who: string, now = Date.now()): number {
+    const times = this.starts.get(`${tenantId}:${who}`);
+    return times ? within(times, now, P.throttles.startsWindowSec * 1000) : 0;
+  }
+
+  /** The ready attempt's manifest, parsed once and shared by every session of it (`load` reads it on a miss). */
+  async manifestOf(dbName: string, mediaId: number, attempt: number, prefix: string, load: () => Promise<LrnVideoManifest | null>): Promise<LrnVideoManifest | null> {
+    const k = `${dbName}:${mediaId}:${attempt}:${prefix}`;
+    const hit = this.manifests.get(k);
+    if (hit) return hit;
+    const m = await load();
+    if (m && m.prefix === prefix) this.manifests.set(k, m);
+    return m;
+  }
+
+  /** An ended entry whose end is mirrored keeps only what its answers need (its reason, who, the counts). */
+  private release(s: PlaySession): void {
+    if (s.manifest === ENDED_MANIFEST) return;
+    s.manifest = ENDED_MANIFEST;
+    s.groupsGone += s.groups.size;
+    s.groups = new Set();
+    s.newGroupTimes = [];
+    s.breaks = [];
+    s.hits = { beat: [], key: [], playlist: [] };
+  }
+
+  /** Room for one more entry: the oldest ended (and mirrored) entries go first. false = every entry is live. */
+  private makeRoom(): boolean {
+    if (this.bySid.size < this.maxSessions) return true;
+    const ended = [...this.bySid.values()].filter((s) => s.endedAt !== null && !s.dirty).sort((a, b) => a.endedAt! - b.endedAt!);
+    for (const s of ended) {
+      if (this.bySid.size < this.maxSessions) break;
+      this.forget(s);
+    }
+    return this.bySid.size < this.maxSessions;
+  }
+
+  /** Is there room for a new session (after dropping the oldest ended entries)? */
+  hasRoom(): boolean {
+    return this.makeRoom();
+  }
+
+  private put(s: PlaySession): void {
+    this.bySid.set(s.sid, s);
+    if (s.studentId !== null) {
+      const k = `${s.tenant.id}:${s.studentId}`;
+      if (!this.byStudent.has(k)) this.byStudent.set(k, new Set());
+      this.byStudent.get(k)!.add(s.sid);
+    }
+  }
+
+  /** Tests only: the map's ceiling. */
+  setMaxSessionsForTests(n: number): void {
+    this.maxSessions = n;
+  }
+
   /** Is the session live now (not ended, a beat within 75 s, within its 6 h)? */
   isLive(s: PlaySession, now = Date.now()): boolean {
     return s.endedAt === null && now - s.lastBeat <= P.beatTimeoutSec * 1000 && now - s.startedAt <= P.sessionMaxSec * 1000;
@@ -149,12 +244,8 @@ export class PlaySessions implements OnModuleInit, OnModuleDestroy {
         last_beat_at, ip_hash, ua_hash, wm_code, max_bandwidth)
       values (${s.sid}::uuid, ${s.studentId}, ${s.identityId}, ${s.staffUserId}, ${s.lessonId}, ${s.mediaId}, ${s.deviceId}, ${s.client},
         ${new Date(s.startedAt).toISOString()}::timestamptz, ${new Date(s.lastBeat).toISOString()}::timestamptz, ${ipHash}, ${uaHash}, ${s.wmCode}, ${s.maxBandwidth || null})`);
-    this.bySid.set(s.sid, s);
-    if (s.studentId !== null) {
-      const k = `${s.tenant.id}:${s.studentId}`;
-      if (!this.byStudent.has(k)) this.byStudent.set(k, new Set());
-      this.byStudent.get(k)!.add(s.sid);
-    }
+    this.makeRoom();
+    this.put(s);
   }
 
   /** End a session (memory now; its row on the given connection, else at once on the center's). */
@@ -196,6 +287,7 @@ export class PlaySessions implements OnModuleInit, OnModuleDestroy {
           this.forget(s);
         }
       }
+      for (const [k, times] of this.starts) if (!within(times, now, P.throttles.startsWindowSec * 1000)) this.starts.delete(k);
       for (const { t, list } of byTenant.values()) {
         await this.mirrorCenter(t, list).catch((e: unknown) => this.log.warn(`play sessions of ${t.slug} not mirrored: ${e instanceof Error ? e.message : String(e)}`));
       }
@@ -213,7 +305,7 @@ export class PlaySessions implements OnModuleInit, OnModuleDestroy {
     if (!list.length) return;
     const write = async (db: TenantConn) => {
       const values = list.map((s) => sql`(${s.sid}::uuid, ${new Date(s.lastBeat).toISOString()}::timestamptz,
-        ${s.endedAt === null ? null : new Date(s.endedAt).toISOString()}::timestamptz, ${s.endReason}::text, ${s.groups.size}::int,
+        ${s.endedAt === null ? null : new Date(s.endedAt).toISOString()}::timestamptz, ${s.endReason}::text, ${groupCount(s)}::int,
         ${JSON.stringify({ ...s.flags, play_sec: Math.round(s.playSec) })}::jsonb, ${Math.round(s.bytes)}::bigint, ${s.maxBandwidth || null}::int, ${s.deviceId}::int)`);
       await exec(db, sql`update lrn_play_sessions p set last_beat_at = v.last_beat, ended_at = coalesce(p.ended_at, v.ended_at),
           end_reason = coalesce(p.end_reason, v.end_reason), key_groups_fetched = greatest(p.key_groups_fetched, v.groups), flags = v.flags,
@@ -227,6 +319,8 @@ export class PlaySessions implements OnModuleInit, OnModuleDestroy {
     if (conn) await write(conn);
     else await onCenter(t, write);
     for (const s of list) s.dirty = false;
+    // ended and mirrored: the manifest and the buffers go (the usage below needs only the counts)
+    for (const s of list) if (s.endedAt !== null) this.release(s);
     // usage: the egress estimate and play seconds since the last mirror (students' sessions and staff previews alike)
     let egress = 0;
     let play = 0;
@@ -251,37 +345,37 @@ export class PlaySessions implements OnModuleInit, OnModuleDestroy {
       studentId: number | null; identityId: number | null; staffUserId: number | null; lessonId: number | null; mediaId: number | null; deviceId: number | null;
       client: LrnPlayClient; startedAt: string; lastBeatAt: string | null; endedAt: string | null; endReason: LrnPlayEndReason | null; wmCode: string | null;
       groups: number; flags: Record<string, number>; bytes: number; maxBandwidth: number | null;
-      manifest: LrnVideoManifest | null; attempt: number | null; keyGroups: number | null; durationMs: number | null; courseId: number | null;
+      ready: boolean | null; prefix: string | null; attempt: number | null; keyGroups: number | null; durationMs: number | null; courseId: number | null;
     }>(conn, sql`select p.student_id as "studentId", p.identity_id as "identityId", p.staff_user_id as "staffUserId", p.lesson_id as "lessonId",
         p.media_id as "mediaId", p.device_id as "deviceId", p.client, p.started_at as "startedAt", p.last_beat_at as "lastBeatAt", p.ended_at as "endedAt",
         p.end_reason as "endReason", p.wm_code as "wmCode", p.key_groups_fetched as groups, p.flags, p.bytes::float8 as bytes, p.max_bandwidth as "maxBandwidth",
-        m.manifest, m.attempt, m.key_groups as "keyGroups", m.duration_ms as "durationMs", l.course_id as "courseId"
+        m.status = 'ready' and m.manifest is not null and m.manifest->>'prefix' = m.cdn_prefix as "ready", m.cdn_prefix as "prefix",
+        m.attempt, m.key_groups as "keyGroups", m.duration_ms as "durationMs", l.course_id as "courseId"
       from lrn_play_sessions p left join lrn_media m on m.id = p.media_id left join lrn_lessons l on l.id = p.lesson_id
       where p.id = ${sid}::uuid`);
     if (!row || !row.mediaId) return null;
     const started = new Date(row.startedAt).getTime();
     const beat = row.lastBeatAt ? new Date(row.lastBeatAt).getTime() : started;
-    const live = !row.endedAt && now - beat <= P.reloadMirrorMaxAgeSec * 1000 && now - started <= P.sessionMaxSec * 1000 && !!row.manifest;
+    let live = !row.endedAt && now - beat <= P.reloadMirrorMaxAgeSec * 1000 && now - started <= P.sessionMaxSec * 1000 && row.ready === true;
+    // an ended session needs no manifest; a live one shares its attempt's
+    const manifest = live ? await this.manifestOf(tenant.dbName, row.mediaId, Number(row.attempt ?? 0), row.prefix ?? '', async () =>
+      (await first<{ m: LrnVideoManifest | null }>(conn, sql`select manifest as m from lrn_media where id = ${row.mediaId}`))?.m ?? null) : null;
+    if (!manifest) live = false;
     const s: PlaySession = {
       sid, tenant, studentId: row.studentId, staffUserId: row.staffUserId, identityId: row.identityId, familyId: null, deviceId: row.deviceId,
       lessonId: row.lessonId, courseId: row.courseId, mediaId: row.mediaId, attempt: Number(row.attempt ?? 0),
-      manifest: row.manifest ?? { v: 1, segmentSec: 6, keyGroupSegments: 10, prefix: '', renditions: [] }, keyGroups: Number(row.keyGroups ?? 0),
+      manifest: manifest ?? ENDED_MANIFEST, keyGroups: Number(row.keyGroups ?? 0),
       durationSec: Math.round(Number(row.durationMs ?? 0) / 1000), client: row.client, wmCode: row.wmCode ?? '',
       startedAt: started, lastBeat: beat, pos: 0, playing: false,
       endedAt: live ? null : (row.endedAt ? new Date(row.endedAt).getTime() : now), endReason: live ? null : (row.endReason ?? 'expired'),
-      groups: new Set(), newGroupTimes: [], breaks: [], hits: { beat: [], key: [], playlist: [] },
+      groups: new Set(), groupsGone: Number(row.groups ?? 0), newGroupTimes: [], breaks: [], hits: { beat: [], key: [], playlist: [] },
       bytes: Number(row.bytes ?? 0), maxBandwidth: Number(row.maxBandwidth ?? 0), playSec: Number(row.flags?.['play_sec'] ?? 0),
       accounted: { egress: 0, play: Number(row.flags?.['play_sec'] ?? 0) }, flags: { ...(row.flags ?? {}) }, ripFlagged: false, dirty: !live && !row.endedAt,
       // the family is not mirrored: a reloaded session takes the bearer's identity check only
     };
-    s.accounted.egress = egressOf({ bytes: s.bytes, groups: new Set(Array.from({ length: row.groups }, (_, i) => i)), maxBandwidth: s.maxBandwidth });
-    for (let i = 0; i < row.groups; i++) s.groups.add(-1 - i); // the count survives; the groups themselves are not mirrored
-    this.bySid.set(sid, s);
-    if (s.studentId !== null) {
-      const k = `${tenant.id}:${s.studentId}`;
-      if (!this.byStudent.has(k)) this.byStudent.set(k, new Set());
-      this.byStudent.get(k)!.add(sid);
-    }
+    s.accounted.egress = egressOf(s);
+    this.makeRoom();
+    this.put(s);
     return s;
   }
 
@@ -321,6 +415,9 @@ export class PlaySessions implements OnModuleInit, OnModuleDestroy {
     this.byStudent.clear();
     this.budget.clear();
     this.takeovers.clear();
+    this.manifests.clear();
+    this.starts.clear();
+    this.maxSessions = MAX_SESSIONS;
   }
 
   /** A rendition's bandwidth in the session's manifest (0 when unknown). */

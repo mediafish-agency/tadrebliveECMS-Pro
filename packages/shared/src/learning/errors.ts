@@ -105,6 +105,11 @@ export const LEARNING_ERRORS = {
   learn_embed_invalid: { status: 422, message: { ar: 'تعذّر استخدام هذا الرابط لعرض الفيديو.', en: 'This link cannot be used to show the video.' } },
   /** publishing a lesson from another platform (not YouTube) before the owner accepted the processor addendum v2 */
   learn_embed_notice_required: { status: 409, message: { ar: 'يجب أن يقبل مالك المركز النسخة المحدّثة من إشعار معالجة بيانات التعلّم قبل نشر فيديو من منصة أخرى.', en: 'The center owner must accept the updated learning data processing notice before a video from another platform can be published.' } },
+  /**
+   * P2 (Phase 9b security review #3): more than LEARNING_PLAYBACK.throttles.startsPerWindow play starts of one student
+   * (a staff preview: one member) in startsWindowSec; the player shows this sentence with «إعادة المحاولة»
+   */
+  learn_play_starts: { status: 429, message: { ar: 'تكرر بدء تشغيل الفيديو كثيرًا خلال وقت قصير. انتظر بضع دقائق ثم حاول مرة أخرى.', en: 'The video was started too many times in a short while. Wait a few minutes, then try again.' } },
   /** P2: staff stopped this viewing session («إيقاف الجلسة») — the player's message is learn_play_revoked */
   learn_session_ended: { status: 409, message: { ar: 'انتهت جلسة المشاهدة هذه بالفعل.', en: 'This viewing session has already ended.' } },
   /** P2 regrade: the version is not one of the question's, or the question is not in the quiz; details {questionId} */

@@ -51,8 +51,12 @@ export const LEARNING_PLAYBACK = {
   deviceIdleDays: 60,
   /** the bandwidth policy against learningBandwidthBytes (an owner item, §16 item 5) */
   bandwidth: { warnPct: 80, capPct: 100, refusePct: 125, capLevel: '480p' },
-  /** per-session / per-attempt throttles (the playback routes skip the per-IP bucket, F7) */
-  throttles: { beatsPerMin: 6, keysPerMin: 20, playlistsPerMin: 10, quizSavesPerMin: 60 },
+  /**
+   * per-session / per-attempt throttles (the playback routes skip the per-IP bucket, F7); the play START is limited per
+   * STUDENT (a staff preview per member), never per address: startsPerWindow in startsWindowSec, then 429
+   * learn_play_starts (Phase 9b security review #3)
+   */
+  throttles: { beatsPerMin: 6, keysPerMin: 20, playlistsPerMin: 10, quizSavesPerMin: 60, startsPerWindow: 10, startsWindowSec: 600 },
   /** progress is coalesced in memory and flushed per center this often (and at shutdown) */
   progressFlushSec: 30,
   /** the playlist ticket: base64url(HMAC-SHA256(K_play, sid ‖ kind ‖ group)[0..16]) */

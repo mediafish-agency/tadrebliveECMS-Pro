@@ -7648,6 +7648,16 @@ cached 60 s like `auth/apps-state.ts`, invalidated by the console's save (video-
   `files.caddy`'s SVG rule, the content check's node list; items 2 and 3. Optional (no build): self-host an OFL math
   font with an `rtlm` feature (e.g. XITS Math) in the RTL spike page and retest Chromium — a yes reopens v2 RTL.
 
+### Security review fixes — playback and worker (`p9b-fa`, 2026-10-22)
+What the Phase 9b security review's playback / worker findings changed on the wire (everything else kept its shape):
+- **#3 — the play start is limited per student** (a staff preview per member), never per address:
+  `LEARNING_PLAYBACK.throttles.startsPerWindow` (10) in `startsWindowSec` (600) → **429 `learn_play_starts`** (new in
+  `LEARNING_ERRORS`, Egyptian MSA; the player shows its sentence with «إعادة المحاولة»: every `LEARNING_ERRORS` code is
+  its own message there). The API keeps ONE parsed manifest per (center, media, attempt) for all its sessions (an LRU of
+  256), drops an ended session's manifest and request buffers once its end is mirrored, and caps the session map at
+  10,000 entries (the oldest ended first); a start that finds every entry live answers **503 `learn_play_busy`** (an
+  API-only code like `learn_native_off`: the player shows the API's sentence).
+
 ### Production readiness checklist (the lead; with the owner where marked)
 Everything runs with `scripts/deploy.sh` / `deploy-caddy.sh` only, a backup before each step, nothing built on the VPS,
 the DB server (159.89.183.70) never touched. **Order (R3 → R4 of the plan's §15.1, as Phase 9b changes them):**
