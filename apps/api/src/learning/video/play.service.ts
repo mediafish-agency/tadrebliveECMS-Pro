@@ -44,7 +44,7 @@ import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { HttpException, Inject, Injectable } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import {
-  appOnlyAllowed, cairoToday, LEARNING_PLAYBACK as P, LRN_RENDITIONS, type LrnPlayClient, type LrnRendition, type LrnVideoManifest,
+  appOnlyAllowed, cairoToday, learningAvailableFor, learningVideoFor, LEARNING_PLAYBACK as P, LRN_RENDITIONS, type LrnPlayClient, type LrnRendition, type LrnVideoManifest,
   type LrnWatermarkSettings, type PlayBeat, type PlayBeatAnswer, type PlayStart, type PlayStopReason,
 } from '@ecms/shared';
 import type { Request } from 'express';
@@ -61,7 +61,9 @@ import { logPortalAccess } from '../../portal/data/access-log.js';
 import { portalError } from '../../portal/portal-http.js';
 import { uaHash, deviceIpHash } from '../../portal/auth/device.js';
 import { authorScope } from '../authoring/scope.js';
-import { COURSE_ACCESS, type CourseAccess } from '../contracts.js';
+import { COURSE_ACCESS, type CourseAccess, type StudentCourseAccess } from '../contracts.js';
+import { learningSetting, loadLrnSettings } from '../learning-state.js';
+import { onCenter } from './centers.js';
 import { learnError } from '../learning-http.js';
 import { gatedLesson } from '../learner/learner.service.js';
 import { progressBuffer } from '../learner/progress-buffer.js';
@@ -171,7 +173,47 @@ export class PlayService {
   /** set by LearningVideoModule */
   keys!: OpenedKeys;
 
-  constructor(readonly sessions: PlaySessions, @Inject(COURSE_ACCESS) private readonly access: CourseAccess) {}
+  constructor(readonly sessions: PlaySessions, @Inject(COURSE_ACCESS) private readonly access: CourseAccess) {
+    sessions.setAccessCheck((t, live) => this.recheckAccess(t, live));
+  }
+
+  /**
+   * The live sessions of a center that lost their access since they started (security review #14a; the mirror's tick
+   * every 60 s): all of them when the platform no longer lists the center for «التعلّم» or protected video (a failed
+   * read of the setting throws: nothing is ended on a hiccup); a student's when the center switched «التعلّم» off, the
+   * lesson is no longer a published video lesson of a published course (or its video is gone), or the student may no
+   * longer study the lesson's unit (COURSE_ACCESS, one call per student).
+   */
+  async recheckAccess(t: TenantRecord, live: PlaySession[]): Promise<PlaySession[]> {
+    const setting = await learningSetting();
+    if (!learningAvailableFor(setting, t.id) || !learningVideoFor(setting, t.id)) return live;
+    const students = live.filter((s) => s.studentId !== null);
+    if (!students.length) return [];
+    return onCenter(t, async (db) => {
+      if ((await loadLrnSettings(db))?.enabled !== true) return students;
+      const ids = [...new Set(students.map((s) => s.lessonId).filter((x): x is number => x !== null))];
+      const lessons = new Map((ids.length ? await all<{ id: number; unitId: number; courseId: number; freePreview: boolean; mediaId: number | null }>(db, sql`
+        select l.id, l.unit_id as "unitId", l.course_id as "courseId", l.free_preview as "freePreview", l.media_id as "mediaId"
+        from lrn_lessons l join lrn_courses c on c.id = l.course_id
+        left join lrn_media m on m.id = l.media_id and m.status = 'ready' and m.deleted_at is null
+        where l.id in (${sql.join(ids.map((i) => sql`${i}`), sql`, `)}) and l.kind = 'video' and l.status = 'published' and c.status = 'published' and m.id is not null`) : []).map((l) => [l.id, l]));
+      const access = new Map<number, Promise<StudentCourseAccess[]>>();
+      const gone: PlaySession[] = [];
+      for (const s of students) {
+        const l = s.lessonId === null ? undefined : lessons.get(s.lessonId);
+        if (!l || l.mediaId !== s.mediaId) {
+          gone.push(s);
+          continue;
+        }
+        if (l.freePreview) continue;
+        let a = access.get(s.studentId!);
+        if (!a) access.set(s.studentId!, (a = this.access.forStudent(db, s.studentId!)));
+        const c = (await a).find((x) => x.courseId === l.courseId);
+        if (!c || !(c.whole || c.unitIds.includes(l.unitId))) gone.push(s);
+      }
+      return gone;
+    });
+  }
 
   /* ---------------------------------------------------------------- start */
 

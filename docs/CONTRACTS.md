@@ -7674,6 +7674,12 @@ What the Phase 9b security review's playback / worker findings changed on the wi
   start limit, records a `takeover` event (`detail.restarts`, once a student a day); its label became «إعادة تشغيل
   متكررة أو من أجهزة مختلفة» / "Repeated restarts or playback from different devices" (no new kind: the DB's check
   constraint lists the kinds).
+- **#14a — a live session does not survive a change of access**: the 60-s mirror tick (PlaySessions → PlayService.
+  `recheckAccess`) ends as `revoked` (flag `access`; the beat's `{stop: 'revoked'}`, the key's 410
+  `learn_play_revoked`) every live session of a center the platform unlisted from «التعلّم» or protected video (staff
+  previews too), and a student's when the center switched «التعلّم» off, the lesson is no longer a published video lesson
+  of a published course, its video is no longer ready, or COURSE_ACCESS no longer opens the lesson's unit to the
+  student. A failed read (the platform setting, the center's DB) ends nothing that tick.
 
 ### Production readiness checklist (the lead; with the owner where marked)
 Everything runs with `scripts/deploy.sh` / `deploy-caddy.sh` only, a backup before each step, nothing built on the VPS,

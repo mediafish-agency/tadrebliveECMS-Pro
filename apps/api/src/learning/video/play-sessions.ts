@@ -5,7 +5,10 @@
  * (center, student) for the takeover and by (center, staff user) for the one-preview rule. NO database write per beat or
  * key: the entries are MIRRORED to `lrn_play_sessions` at start, at end and every LEARNING_PLAYBACK.mirrorSec (60 s), one
  * statement per center; the same tick ends the sessions without a beat for beatTimeoutSec (75 s) or older than
- * sessionMaxSec (6 h) as `expired`, and adds each session's new egress / play seconds to `learning_usage_daily`.
+ * sessionMaxSec (6 h) as `expired`, ends as `revoked` the live sessions that lost their access since they started
+ * (security review #14a: PlayService.recheckAccess — the center unlisted from protected video, «التعلّم» switched off,
+ * the lesson or its course unpublished, the student's access to the course gone), and adds each session's new egress /
+ * play seconds to `learning_usage_daily`.
  * After an API restart a session comes back from its mirror on its next call while the mirror is ≤ 90 s old (`reload`);
  * an ended one comes back ENDED (its reason answers the player). Ended entries stay 15 minutes for that, then go.
  * The daily key budget (distinct groups per student per Cairo day, across sessions) lives here too, seeded from the
@@ -157,6 +160,8 @@ export class PlaySessions implements OnModuleInit, OnModuleDestroy {
   private maxSessions = MAX_SESSIONS;
   private timer: NodeJS.Timeout | null = null;
   private mirroring: Promise<void> | null = null;
+  /** set by PlayService: the live sessions of a center that lost their access (security review #14a) */
+  private accessCheck: ((t: TenantRecord, live: PlaySession[]) => Promise<PlaySession[]>) | null = null;
 
   onModuleInit(): void {
     if (!monthlyBillingJobEnabled()) return;
@@ -166,7 +171,12 @@ export class PlaySessions implements OnModuleInit, OnModuleDestroy {
 
   async onModuleDestroy(): Promise<void> {
     if (this.timer) clearInterval(this.timer);
-    await this.tick().catch(() => undefined);
+    await this.tick(Date.now(), { recheck: false }).catch(() => undefined);
+  }
+
+  /** PlayService's access recheck, run by every tick on the live sessions (security review #14a). */
+  setAccessCheck(f: (t: TenantRecord, live: PlaySession[]) => Promise<PlaySession[]>): void {
+    this.accessCheck = f;
   }
 
   /* ---------------------------------------------------------------- the map */
@@ -310,10 +320,11 @@ export class PlaySessions implements OnModuleInit, OnModuleDestroy {
 
   /* ---------------------------------------------------------------- the mirror */
 
-  /** One mirror pass: expire, write the dirty sessions per center, account usage, drop old ended entries. */
-  async tick(now = Date.now()): Promise<void> {
+  /** One mirror pass: recheck the live sessions' access, expire, write the dirty sessions per center, account usage, drop old ended entries. */
+  async tick(now = Date.now(), o: { recheck?: boolean } = {}): Promise<void> {
     if (this.mirroring) return this.mirroring;
     this.mirroring = (async () => {
+      if (o.recheck !== false && this.accessCheck) await this.recheck(now);
       const byTenant = new Map<number, { t: TenantRecord; list: PlaySession[] }>();
       for (const s of this.bySid.values()) {
         if (s.endedAt === null && !this.isLive(s, now)) {
@@ -343,6 +354,33 @@ export class PlaySessions implements OnModuleInit, OnModuleDestroy {
       this.mirroring = null;
     });
     return this.mirroring;
+  }
+
+  /** End as `revoked` the live sessions that lost their access (a center's check failing ends none of its sessions). */
+  private async recheck(now: number): Promise<void> {
+    const byTenant = new Map<number, { t: TenantRecord; list: PlaySession[] }>();
+    for (const s of this.bySid.values()) {
+      if (!this.isLive(s, now)) continue;
+      const e = byTenant.get(s.tenant.id) ?? { t: s.tenant, list: [] };
+      e.list.push(s);
+      byTenant.set(s.tenant.id, e);
+    }
+    for (const { t, list } of byTenant.values()) {
+      let gone: PlaySession[];
+      try {
+        gone = await this.accessCheck!(t, list);
+      } catch (e) {
+        this.log.warn(`play access recheck of ${t.slug} skipped: ${e instanceof Error ? e.message : String(e)}`);
+        continue;
+      }
+      for (const s of gone) {
+        if (s.endedAt !== null) continue;
+        s.endedAt = now;
+        s.endReason = 'revoked';
+        s.flags['access'] = 1;
+        s.dirty = true;
+      }
+    }
   }
 
   /** Write sessions of one center (one statement) and add their usage deltas. */

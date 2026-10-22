@@ -9,6 +9,9 @@
  *       a client that always beats `playing: false`; the resume credit; the learner page's number;
  *   #6  the anti-ripping pace per (student, video, Cairo day) across sessions: the start → keys → end → start loop held
  *       to 6 new groups a minute and 2 × elapsed minutes + 10; rip_suspect across sessions; the restart signal;
+ *   #14a live sessions do not survive a change of access: the 60-s mirror tick ends them `revoked` (the beat's stop, the
+ *       key's 410) when the lesson or its course is unpublished, the video deleted, the student's access gone, «التعلّم»
+ *       switched off or the center unlisted from protected video (staff previews too); a failed check ends nothing.
  */
 import { addCourse, addRule, addStudent, codeIdentity, enroll, openLearningWorld, platformDb, sql, type Center, type CourseSeed } from './access-world.js';
 import { randomBytes } from 'node:crypto';
@@ -19,6 +22,7 @@ import { DEFAULT_PLATFORM_SETTINGS, LEARN_PATHS, LEARNING_ERRORS, LEARNING_PATHS
 import { putSetting } from '../../src/commerce/settings/platform-settings.js';
 import { sealContentKey } from '../../src/learning/video/content-keys.js';
 import { ENDED_MANIFEST, PlaySessions } from '../../src/learning/video/play-sessions.js';
+import { PlayService } from '../../src/learning/video/play.service.js';
 import { setVideoStoreForTests } from '../../src/learning/video/video-store.js';
 
 const w = await openLearningWorld();
@@ -399,5 +403,75 @@ describe.skipIf(!w.up)('#6 — the key pace per student, video and day: a restar
     expect((await start()).body).toMatchObject({ code: 'learn_play_starts' });
     expect((await start()).body).toMatchObject({ code: 'learn_play_starts' });
     expect(await q(sql`select kind, detail from lrn_security_events`)).toEqual([{ kind: 'takeover', detail: { restarts: 10, refused: 1 } }]);
+  });
+});
+
+describe.skipIf(!w.up)('#14a — the mirror tick rechecks the live sessions\' access', () => {
+  const videoOn = (on: boolean) => putSetting('learning', {
+    ...DEFAULT_PLATFORM_SETTINGS.learning, allCenters: false, tenantIds: [w.c1.tenant.id], video: { allCenters: false, tenantIds: on ? [w.c1.tenant.id] : [] },
+  }, platformDb());
+
+  /** A live session of a fresh video lesson; `change` breaks its access; then the tick; `undo` restores. */
+  async function revokedBy(change: (l: number, media: number) => Promise<unknown>, undo: (l: number, media: number) => Promise<unknown>, o: { beat?: boolean } = {}): Promise<void> {
+    store().clearForTests();
+    const v = await seedVideo(w.c1, 185);
+    const l = await videoLesson(w.c1, v.id);
+    const p = (await start(token, l)).body;
+    expect((await fetchKey(keyPath(p.sessionId, 0))).status).toBe(200);
+    await store().tick();
+    expect(store().get(p.sessionId)!.endedAt).toBeNull(); // nothing changed: the tick leaves it alone
+    await change(l, v.id);
+    try {
+      await store().tick();
+      expect(store().get(p.sessionId)!.endReason).toBe('revoked');
+      // (with «التعلّم» off the learner guard refuses the beat itself; the key, on its ticket, still says why)
+      if (o.beat !== false) expect((await beat(p.sessionId)).body).toEqual({ stop: 'revoked' });
+      expect(await fetchKey(keyPath(p.sessionId, 1))).toMatchObject({ status: 410, code: 'learn_play_revoked' });
+      expect((await q(sql`select end_reason, flags from lrn_play_sessions where id = ${p.sessionId}`))[0]).toMatchObject({ end_reason: 'revoked', flags: { access: 1 } });
+    } finally {
+      await undo(l, v.id);
+    }
+  }
+
+  it('the lesson unpublished, its course unpublished, its video deleted → revoked within a tick', async () => {
+    await revokedBy((l) => w.c1.db.execute(sql`update lrn_lessons set status = 'draft' where id = ${l}`), async () => undefined);
+    await revokedBy(() => w.c1.db.execute(sql`update lrn_courses set status = 'draft' where id = ${course.id}`),
+      () => w.c1.db.execute(sql`update lrn_courses set status = 'published' where id = ${course.id}`));
+    await revokedBy((_l, m) => w.c1.db.execute(sql`update lrn_media set deleted_at = now() where id = ${m}`), async () => undefined);
+  });
+
+  it('the student\'s access to the course gone (the group rule switched off) → revoked', async () => {
+    await revokedBy(() => w.c1.db.execute(sql`update lrn_access_rules set active = false where course_id = ${course.id}`),
+      () => w.c1.db.execute(sql`update lrn_access_rules set active = true where course_id = ${course.id}`));
+  });
+
+  it('«التعلّم» switched off by the center, or the platform unlisting the center from protected video → revoked (a staff preview too)', async () => {
+    await revokedBy(() => w.c1.db.execute(sql`update lrn_settings set enabled = false where id = 1`),
+      () => w.c1.db.execute(sql`update lrn_settings set enabled = true where id = 1`), { beat: false });
+    await revokedBy(() => videoOn(false), () => videoOn(true));
+    store().clearForTests();
+    const staff = (await w.call<PlayStart>('POST', LEARNING_PATHS.mediaPlay(mediaId), { token: await w.staff('owner') })).body;
+    await videoOn(false);
+    try {
+      await store().tick();
+      expect(store().get(staff.sessionId)!.endReason).toBe('revoked');
+    } finally {
+      await videoOn(true);
+    }
+  });
+
+  it('a check that fails (the platform setting unreadable) ends nothing', async () => {
+    const p = (await start()).body;
+    store().setAccessCheck(async () => {
+      throw new Error('platform db down');
+    });
+    try {
+      await store().tick();
+      expect(store().get(p.sessionId)!.endedAt).toBeNull();
+      expect((await beat(p.sessionId)).body).toEqual({ ok: true });
+    } finally {
+      const play = w.app.get(PlayService);
+      store().setAccessCheck((t, live) => play.recheckAccess(t, live));
+    }
   });
 });
