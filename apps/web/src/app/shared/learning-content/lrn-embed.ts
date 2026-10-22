@@ -47,7 +47,8 @@ function sameOrigin(w: Window): boolean {
                   allow="autoplay; fullscreen; picture-in-picture; encrypted-media" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
         }
       } @else if (frameable()) {
-        <button type="button" class="facade" (click)="play()" [attr.data-testid]="playTestId() || null" [attr.aria-label]="ariaLabel()">
+        <!-- its name is what it shows (the action, the platform's host, the note): axe's label-content rule -->
+        <button type="button" class="facade" (click)="play()" [attr.data-testid]="playTestId() || null">
           <span class="play" aria-hidden="true"><tui-icon icon="@tui.play" /></span>
           <span class="label">{{ i18n.l(playText()) }}</span>
           <span class="from">{{ i18n.l(text.from) }} <bdi dir="ltr" class="host">{{ hostName() }}</bdi></span>
@@ -106,10 +107,6 @@ export class LrnEmbedView {
   protected readonly platform = computed(() => this.i18n.l(embedPlatform(this.embed())));
   protected readonly hostName = computed(() => embedHost(this.embed()));
   protected readonly hint = computed(() => fillEmbedText(this.i18n.l(LRN_EMBED_TEXT.hint), { platform: this.platform() }));
-  protected readonly ariaLabel = computed(() => {
-    const t = this.title().trim();
-    return `${this.i18n.l(this.playText())}${t ? `: ${t}` : ''} — ${this.i18n.l(LRN_EMBED_TEXT.from)} ${this.hostName()}`;
-  });
   protected readonly frameTitle = computed(() => fillEmbedText(this.i18n.l(LRN_EMBED_TEXT.frameTitle), { title: this.title().trim() || this.platform(), platform: this.platform() }));
 
   protected readonly frame = signal<ReturnType<typeof embedFrameFor>>(null);

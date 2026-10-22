@@ -168,8 +168,11 @@ test('course → lessons → access → publish', async ({ page }) => {
     await fillAr(page, LRN_TID.course.lessonTitle, 'شرح بالفيديو');
     await page.getByTestId(LRN_TID.course.lessonCreate).click();
     await dialogGone(page);
+    await page.getByTestId(LRN_TID.lesson.youtube).click();
     await page.getByTestId(LRN_TID.lesson.youtube).fill('https://youtu.be/dQw4w9WgXcQ?si=abc');
-    await expect(page.getByRole('link', { name: /فتح الفيديو على YouTube/ })).toHaveAttribute('href', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+    // Phase 9b (player-embeds): the platform named and a preview behind the press-to-load facade (nothing framed yet)
+    await expect(page.getByTestId('lrn-lesson-embed-platform')).toContainText('YouTube');
+    await expect(page.getByTestId('lrn-lesson-embed-preview').locator('iframe')).toHaveCount(0);
     await page.getByTestId(LRN_TID.lesson.freePreview).check();
     await expect(page.getByTestId(LRN_TID.lesson.saveState)).toContainText('تم الحفظ', { timeout: 15_000 });
     await page.getByTestId(LRN_TID.lesson.publish).click();
