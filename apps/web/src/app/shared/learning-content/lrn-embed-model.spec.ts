@@ -25,8 +25,9 @@ describe('the embed facade', () => {
     });
     const generic = embedFrameFor(parse('https://videos.example.org/v/42'), { host: HOST })!;
     expect(frameAttributes(generic, 't').sandbox).toBe(LRN_EMBED_SANDBOX_BASE);
-    // WebKit has no allow-presentation (it would log an error): left out there, nothing added ever
-    expect(frameAttributes(vimeo, 't', (k) => k !== 'allow-presentation').sandbox).toBe('allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox');
+    // a token the browser does not know (it would log an error) is left out there, nothing added ever
+    expect(LRN_EMBED_SANDBOX_BASE).toBe('allow-scripts allow-same-origin');
+    expect(frameAttributes(vimeo, 't', (k) => k !== 'allow-popups-to-escape-sandbox').sandbox).toBe('allow-scripts allow-same-origin allow-popups');
     expect(frameAttributes(vimeo, 't', () => false).sandbox).toBe('');
     // the component: the frame created in play() only, its rules (frameAttributes) before its src; no binding to them
     const src = readFileSync(fileURLToPath(new URL('./lrn-embed.ts', import.meta.url)), 'utf8');

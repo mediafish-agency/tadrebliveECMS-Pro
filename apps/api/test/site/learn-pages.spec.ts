@@ -418,7 +418,7 @@ describe('Phase 9b: a free preview from another platform (the facade; frame-src 
     const r = await page('/learn/embeds-online');
     expect(r.status).toBe(200);
     const frame = 'https://player.vimeo.com/video/76979871?dnt=1&amp;autoplay=1';
-    expect(r.body).toContain(`<div class="video lrn-embed"><a class="video-facade no-poster lrn-embed-facade lrn-a-16x9" href="https://player.vimeo.com/video/76979871?dnt=1" data-embed="${frame}" data-embed-sandbox="allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox" rel="noopener noreferrer" target="_blank"><span class="video-play" aria-hidden="true">`);
+    expect(r.body).toContain(`<div class="video lrn-embed"><a class="video-facade no-poster lrn-embed-facade lrn-a-16x9" href="https://player.vimeo.com/video/76979871?dnt=1" data-embed="${frame}" data-embed-sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox" rel="noopener noreferrer" target="_blank"><span class="video-play" aria-hidden="true">`);
     expect(r.body).toContain('<span class="sr-only">تشغيل الفيديو: شرح من Vimeo</span><span class="lrn-embed-from"><strong>Vimeo</strong><span>يُعرض من: <bdi dir="ltr">player.vimeo.com</bdi></span></span></a></div><p class="lrn-note">يُحمَّل الفيديو من Vimeo بعد الضغط فقط.</p>');
     // Twitch's player needs the embedding page's host (`parent`)
     expect(r.body).toContain('data-embed="https://player.twitch.tv/?video=v123456789&amp;autoplay=true&amp;parent=nour.ecms.tadreb.live"');
@@ -467,7 +467,7 @@ describe('Phase 9b: a free preview from another platform (the facade; frame-src 
     setup(payload([pv('درس من موقع المدرس', GENERIC)]));
     const g = await page('/learn/embeds-online');
     // a page from another website: a frame without popups, named as such
-    expect(g.body).toContain('data-embed-sandbox="allow-scripts allow-same-origin allow-presentation"');
+    expect(g.body).toContain('data-embed-sandbox="allow-scripts allow-same-origin"');
     expect(g.body).toContain('<strong>موقع آخر</strong><span>يُعرض من: <bdi dir="ltr">lessons.example.org</bdi></span>');
     const en = await page('/en/learn/embeds-online');
     expect(en.body).toContain('<strong>Another website</strong><span>Shown from: <bdi dir="ltr">lessons.example.org</bdi></span>');

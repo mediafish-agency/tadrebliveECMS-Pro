@@ -218,7 +218,7 @@ test('Phase 9b: a preview from another platform — named with its host, nothing
     await facade.click();
     const frame = page.locator(`iframe[src^="${VIMEO_FRAME}&autoplay=1"]`);
     await expect(frame).toBeAttached();
-    await expect(frame).toHaveAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox');
+    await expect(frame).toHaveAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox');
     await expect(frame).toHaveAttribute('allow', 'autoplay; fullscreen; picture-in-picture; encrypted-media');
     await expect(frame).toHaveAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
     await expect(frame).toHaveAttribute('title', 'تشغيل الفيديو: شرح من Vimeo');

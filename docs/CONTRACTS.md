@@ -7177,7 +7177,7 @@ the site's `/learn/<slug>` pages that hold such a preview; (b) the learning noti
   - The frame (**`lrnEmbedFrameSrc(embed, {host, origin?, autoplay?})`**, built AT THE PRESS only): the canonical src +
     the provider's autoplay parameter + Twitch's `parent=<page host>` + YouTube's `rel=0&playsinline=1` (and
     `enablejsapi=1&origin=<page origin>` when the portal listens to its time); **`lrnEmbedSandbox(provider)`** =
-    `LRN_EMBED_SANDBOX_BASE` (`allow-scripts allow-same-origin allow-presentation`) + for a known platform
+    `LRN_EMBED_SANDBOX_BASE` (`allow-scripts allow-same-origin`; `allow-presentation` dropped at p9b-int: WebKit lacks it) + for a known platform
     `allow-popups allow-popups-to-escape-sandbox` (its own links); never forms, top navigation, modals, downloads,
     pointer lock or storage access; **`LRN_EMBED_ALLOW`** = `autoplay; fullscreen; picture-in-picture; encrypted-media`
     (autoplay only matters because the frame exists only after the press); **`LRN_EMBED_REFERRER_POLICY`** =

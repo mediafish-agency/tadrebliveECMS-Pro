@@ -26,12 +26,13 @@ const VIMEO_CODE = '<iframe src="https://player.vimeo.com/video/76979871?h=82721
 const E = { section: 'lrn-lesson-embed', input: 'lrn-lesson-embed-input', platform: 'lrn-lesson-embed-platform', aspect: 'lrn-lesson-embed-aspect', preview: 'lrn-lesson-embed-preview' } as const;
 const L = { frame: 'learn-embed', play: 'learn-embed-play' } as const;
 
-/** The frame's sandbox: lrnEmbedSandbox(provider) less what this browser does not know (WebKit: allow-presentation). */
+/** The frame's sandbox: lrnEmbedSandbox(provider) — every engine knows each of its tokens (p9b-int: allow-presentation, which
+ * WebKit lacks, left the base), so the frame carries all of them. */
 async function expectSandbox(page: Page, frame: ReturnType<Page['locator']>, provider: 'vimeo'): Promise<void> {
   const want = lrnEmbedSandbox(provider).split(' ');
   const known = await page.evaluate((tokens) => tokens.filter((t) => document.createElement('iframe').sandbox.supports(t)), want);
   await expect(frame).toHaveAttribute('sandbox', known.join(' '));
-  expect(known.length >= want.length - 1 && known.every((t) => want.includes(t))).toBe(true);
+  expect(known).toEqual(want);
 }
 
 let f: LearnFixture;

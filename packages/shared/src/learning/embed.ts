@@ -136,9 +136,11 @@ export const LRN_EMBED_PROVIDER_INFO: Readonly<Record<LrnEmbedProvider, LrnEmbed
   generic: { label: { ar: 'موقع آخر', en: 'Another website' }, kind: 'video', aspect: '16:9', popups: false, autoplay: null },
 };
 
-/** Every frame's sandbox: scripts + its own origin (players need their storage) + the Presentation API. Never forms,
- * top navigation, modals, downloads or pointer lock. A known platform adds popups that escape the sandbox (its links). */
-export const LRN_EMBED_SANDBOX_BASE = 'allow-scripts allow-same-origin allow-presentation';
+/** Every frame's sandbox: scripts + its own origin (players need their storage). Never forms, top navigation, modals,
+ * downloads, pointer lock or the Presentation API (p9b-int: `allow-presentation` dropped — WebKit does not know it and
+ * logged an error for it; the frames filtered it out there anyway). A known platform adds popups that escape the sandbox
+ * (its links). */
+export const LRN_EMBED_SANDBOX_BASE = 'allow-scripts allow-same-origin';
 /** The frame's `allow` (Permissions Policy): exactly these four. */
 export const LRN_EMBED_ALLOW = 'autoplay; fullscreen; picture-in-picture; encrypted-media';
 /** The frame's referrer: the embedding page's ORIGIN only, cross-origin. */

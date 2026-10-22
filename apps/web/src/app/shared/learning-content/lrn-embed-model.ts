@@ -69,8 +69,8 @@ export function embedFrameFor(e: LrnEmbed | null | undefined, ctx: LrnEmbedFrame
 
 /**
  * The frame's attributes, set BEFORE its address (the sandbox must be in place when it navigates): the provider's
- * sandbox (lrnEmbedSandbox) with only the tokens this browser knows (`supports`: WebKit has no allow-presentation and
- * would log an error for it), the Permissions Policy, the referrer, fullscreen, a title. Exactly the step-0 rules.
+ * sandbox (lrnEmbedSandbox) with only the tokens this browser knows (`supports`: an unknown token would be logged as an
+ * error), the Permissions Policy, the referrer, fullscreen, a title. Exactly the step-0 rules.
  */
 export function frameAttributes(f: LrnEmbedFrame, title: string, supports: (token: string) => boolean = () => true): Record<string, string> {
   return {
