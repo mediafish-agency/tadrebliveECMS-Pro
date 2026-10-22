@@ -139,7 +139,8 @@ renderer resolves those paths when it writes them out, through `mediaBase` — a
   upgrade-insecure-requests`; `/signin` adds `https://*.<TENANT_BASE_DOMAIN>` to `form-action` (its answer is a 302 to
   the center's sign-in, and browsers apply form-action to a form's redirects); plus `frame-src
   https://www.youtube-nocookie.com` only on a page with a video facade
-  (the frame loads on click); while the media live on Spaces, `img-src` also names the media CDN's origin (§5.1). No inline script: site.js reads three JSON data blocks — `#ecms-site` (SiteClientConfig),
+  (the frame loads on click) — Phase 9b: `frame-src https:` instead on a `/learn/<slug>` page with a free preview from
+  another platform (`CspNeeds.embed`; it covers YouTube and the map too); while the media live on Spaces, `img-src` also names the media CDN's origin (§5.1). No inline script: site.js reads three JSON data blocks — `#ecms-site` (SiteClientConfig),
   `#ecms-site-texts` (the copy-deck texts it shows) and `#ecms-site-api` (endpoints); JSON-LD is a data block too.
 - `Referrer-Policy: strict-origin-when-cross-origin`, `X-Content-Type-Options: nosniff`, `X-Robots-Tag: noindex` on
   noindex pages.

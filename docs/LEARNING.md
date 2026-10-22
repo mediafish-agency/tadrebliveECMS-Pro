@@ -17,7 +17,7 @@ phone or a computer. The staff author them under «التعلّم» in the cente
 |---|---|---|
 | **P1** | Courses and units; lessons of four kinds: text (with math, physics and chemistry formulas), PDF, YouTube, quiz; free preview lessons; who studies what (access rules: all students, a group, the teacher's groups of a subject and grade, a grade, a paid month, the full course paid, a manual grant); the question bank (single and multiple choice, true or false), quizzes with pools, time limits and review modes, linked to «الاختبارات»; students signing in themselves by their own mobile number or by student code + PIN; the guardian's view (progress and results); the public catalog «التعلّم الإلكتروني» on the center's website (`/learn`) | This release, **OFF** for every center until the platform lists it |
 | **Phase 9b: lessons from other platforms** «فيديو من منصة أخرى» | A lesson from any video platform, not YouTube only: Vimeo, Google Drive, Google Slides, Facebook, Dailymotion, Loom, Wistia, Bunny Stream, Cloudflare Stream, Microsoft Stream (SharePoint / OneDrive), TikTok, Twitch, Streamable, Internet Archive, SoundCloud, Spotify, or any other `https` page that can be embedded (§1.1) | With the player-embeds merge, still **OFF** for every center until the platform lists it |
-| **P2** | Protected video: encrypted segments, short-lived keys per viewing session, one playback at a time, a device limit, a moving watermark, protection alerts; anti-cheat flags on quizzes; item analysis | Not built. Nothing about it may be said as available |
+| **P2** | Protected video: encrypted segments, short-lived keys per viewing session, one playback at a time, a device limit, a moving watermark, protection alerts; anti-cheat flags on quizzes; item analysis | Built in Phase 9b (the processing, the playback API, the player: §1.2), **OFF**: no center is listed for protected video (the console's `learning.video`) until the owner approves the protection copy (§3) and the §6 tests are written down. Nothing about it may be said as available before |
 | **P3** | App-only lessons «في التطبيق فقط» through the Phase 8 apps; drawing and molecule editors; fill-in-the-blank | Not built |
 
 **Turning it on, in this order** (each step is enforced by the code):
@@ -56,6 +56,32 @@ phone or a computer. The staff author them under «التعلّم» in the cente
 - **The notices v2 (§4).** Publishing a lesson from a platform other than YouTube needs the owner's acceptance of
   «إشعار معالجة بيانات التعلّم» version 2 (the API answers `learn_embed_notice_required`; the settings show the owner
   «نسخة محدّثة»). A YouTube lesson never needs it.
+
+### 1.2 The protected player (Phase 9b, W4; a center listed for protected video)
+
+What a learner meets on a video lesson (`apps/web/src/app/shared/learning-player`, its core `packages/client/src/learn`):
+- **The press.** Nothing plays, and nothing is asked of the server, before «تشغيل الفيديو». The press starts a viewing
+  session (one per student at a time), whose playlists and keys are the session's own; the segments come from the
+  learning CDN, encrypted. The player is our own: play / pause, ±10 s, the position, the speed (0.75–2×), the quality
+  («تلقائي / 720 / 480 / 360»: 720p at most unless the console turned «جودة 1080p» on; 480p while the center is over its
+  monthly viewing budget), fullscreen. No download button, no picture-in-picture, no casting, no context menu.
+- **The watermark** moves over the picture every 8–15 s and flashes in the middle every 2–4 minutes: the student's first
+  name and code, the session code (staff search it in «تنبيهات الحماية») and the time — never the phone number. It
+  goes fullscreen with the video (the player's whole frame goes fullscreen, never the bare video; an iPhone, which cannot,
+  gets the frame filling the screen). Moving it is undone at once; hiding, fading or covering it by editing the page
+  stops the video with «توقّف الفيديو لأن العلامة المائية أُخفيت أو تغيّرت…», and the session ends (a protection alert).
+- **One playback at a time.** Starting on a second device stops the first with «توقّف التشغيل لأن الحساب نفسه بدأ
+  المشاهدة على جهاز آخر.» and «المشاهدة على هذا الجهاز» there; a device past the center's limit (2 by default) is
+  refused with «وصلت إلى الحد الأقصى للأجهزة…» and the registered devices named (staff reset them on the student's tab).
+- **Long sessions.** A session lives 6 hours: a minute before, the player starts the next one without a pause (a new
+  session code). After a sleep longer than 75 s without a beat it starts again by itself (a few times), else it says the
+  session ended.
+- **Under the player:** «هذا الفيديو محمي، وتظهر عليه بيانات حسابك. مشاركة الحساب أو تسجيل الفيديو مخالفة لشروط المركز.»
+  (§3: the owner approves it) and, when the lesson has one, «مرات المشاهدة: n من m».
+- **Engines.** hls.js's light build (its worker a file of our own site) wherever the browser has Media Source (or
+  WebKit's Managed Media Source); an iPhone without them uses its own HLS when the center allows it (the setting `native_hls`),
+  else «لا يدعم هذا المتصفح…». The §6 tests (docs/PHASE9-LMS-PLAN.md §15.3) are run per platform before any claim.
+- The staff preview uses the same player (the member's name in the watermark).
 
 ## 2. The honest limits (the help article and support say exactly this)
 

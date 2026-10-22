@@ -1673,7 +1673,7 @@ and text lessons, quizzes) needs the bucket for PDFs only; protected video (P2) 
    then `bash scripts/deploy-caddy.sh --dry-run && bash scripts/deploy-caddy.sh` (the centers' SPA CSP, §15.3 — without
    the switch a YouTube lesson, and without the origins an upload to the bucket, are refused by the browser). Check on a
    center: `curl -sI https://demo.ecms.tadreb.live/learning | grep -i content-security-policy` names both origins and
-   `frame-src 'self' https://www.youtube-nocookie.com`; the console's (`https://admin.ecms.tadreb.live/`) does not.
+   `frame-src 'self' https:` (Phase 9b: lessons from any platform); the console's (`https://admin.ecms.tadreb.live/`) does not.
    **A pilot without the bucket** skips steps 2–3 and sets `ECMS_LEARNING=on` alone (§15.2 «Without the bucket»), and
    installs the current `deploy/ecms-backup.sh` (§6.1) before the first upload: it mirrors the learning folder off-site.
 5. The console: Settings → «التعلّم» → the center (protected video stays off in P1).
@@ -1748,11 +1748,11 @@ fallback, and the centers' fail-open) carry a policy that is today's plus, and o
 
 | Surface | Added (to today's policy, with the media CDN's origin when `ECMS_MEDIA_ORIGIN` is set) |
 |---|---|
-| Staff SPA and portal, without the bucket (a pilot on the API's disk) | `worker-src 'self'`; `frame-src 'self' https://www.youtube-nocookie.com` (the files go through the API: `'self'`) |
+| Staff SPA and portal, without the bucket (a pilot on the API's disk) | `worker-src 'self'`; `frame-src 'self' https:` (Phase 9b, before it `https://www.youtube-nocookie.com`: a lesson from any platform, framed only after the press from the canonical embed the API stored — `learning/embed.ts`; the files go through the API: `'self'`) |
 | Staff SPA (every center path but the portal's), with the bucket | the same, and `connect-src` + the bucket's endpoint + the learning CDN (uploads, P2's playlists); `img-src`, `media-src` + the learning CDN |
 | Portal (`/portal`, `/portal/*`), with the bucket | the same without the bucket's endpoint: a PDF opens as a page of its own (a presigned link), never fetched |
 | Console, platform host | unchanged (`(learn_csp)` is imported on center hosts only) |
-| Center site pages (`/learn*` included) | ecms-site's own CSP (KaTeX's CSS and fonts are self-hosted: nothing to add) |
+| Center site pages (`/learn*` included) | ecms-site's own CSP (KaTeX's CSS and fonts are self-hosted: nothing to add; Phase 9b: a `/learn/<slug>` page showing a free preview from a platform other than YouTube gets `frame-src https:`, every other page as before) |
 
 `frame-src` keeps `'self'` (before, frame-src fell back to `default-src 'self'`: the website builder's preview frame). No
 `unsafe-eval`, no `blob:` worker, no third-party script. `ECMS_LEARNING` unset (or anything but `on`): every answer
