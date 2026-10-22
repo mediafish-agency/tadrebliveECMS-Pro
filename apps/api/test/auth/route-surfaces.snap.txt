@@ -72,6 +72,7 @@ GET     /api/learning/courses/:id/learners                    tenant -       -  
 PUT     /api/learning/courses/:id/outline                     tenant -       -    -     tenant
 POST    /api/learning/courses/:id/publish                     tenant -       -    -     tenant
 POST    /api/learning/courses/:id/unpublish                   tenant -       -    -     tenant
+POST    /api/learning/embeds/check                            tenant -       -    -     tenant
 GET     /api/learning/grants                                  tenant -       -    -     tenant
 POST    /api/learning/grants                                  tenant -       -    -     tenant
 DELETE  /api/learning/grants/:id                              tenant -       -    -     tenant
