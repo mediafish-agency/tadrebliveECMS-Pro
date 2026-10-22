@@ -30,6 +30,8 @@ const E = { section: 'lrn-lesson-embed', input: 'lrn-lesson-embed-input', platfo
 const L = { frame: 'learn-embed', play: 'learn-embed-play' } as const;
 /** the line under a pressed frame (lrn-embed-model.ts LRN_EMBED_SOURCE_TID) */
 const SOURCE = 'lrn-embed-source';
+/** axe after the press: the platform's frame is not ours (and axe's frame messages to a cross-origin frame are WebKit console errors) */
+const FRAME = ['.lrn-embed iframe'];
 
 /** «يُعرض من: <host>» visible, and below the frame — outside its box (security review #12). */
 async function expectSourceBelow(frame: ReturnType<Page['locator']>, source: ReturnType<Page['locator']>, host: string): Promise<void> {
@@ -121,7 +123,7 @@ test('1 · staff: «فيديو من منصة أخرى» — a paste checked, the
   // the host stays named under the pressed frame (security review #12)
   await expectSourceBelow(frame, page.getByTestId(E.section).getByTestId(SOURCE), 'player.vimeo.com');
   await expect(page.getByTestId(E.section).getByTestId(SOURCE)).toContainText('يُعرض من:');
-  expect((await axeCheck(page, 'staff embed editor pressed ar 1440'))).toEqual([]);
+  expect((await axeCheck(page, 'staff embed editor pressed ar 1440', FRAME))).toEqual([]);
 
   await page.getByTestId(LRN_TID.lesson.publish).click();
   await expect(page.getByTestId(LRN_TID.lesson.status)).toContainText('منشور');
@@ -175,7 +177,7 @@ test('2 · learner: the facade names Vimeo and its host, nothing goes to Vimeo b
   await expectSourceBelow(frame, source, 'player.vimeo.com');
   await expect(source).toHaveText(/^\s*يُعرض من:\s*player\.vimeo\.com\s*$/);
   expect(await source.evaluate((el) => getComputedStyle(el).direction)).toBe('rtl');
-  expect((await axeCheck(page, 'learner embed pressed ar 390'))).toEqual([]);
+  expect((await axeCheck(page, 'learner embed pressed ar 390', FRAME))).toEqual([]);
   // «تم»
   await page.getByTestId(LEARN_TID.lesson.done).click();
   await expect(page.getByTestId(LEARN_TID.lesson.completed)).toBeVisible();
@@ -188,12 +190,12 @@ test('2 · learner: the facade names Vimeo and its host, nothing goes to Vimeo b
   await page.getByTestId(L.play).click();
   await expectSourceBelow(page.getByTestId(L.frame).locator('iframe'), page.getByTestId(SOURCE), 'player.vimeo.com');
   await expect(page.getByTestId(SOURCE)).toContainText('Shown from:');
-  expect((await axeCheck(page, 'learner embed pressed en 1440'))).toEqual([]);
+  expect((await axeCheck(page, 'learner embed pressed en 1440', FRAME))).toEqual([]);
   await ctx.close();
 });
 
 test('4 · a page of another website: once pressed, its host and «موقع خارجي» stay under the frame (security review #12)', async ({ browser }) => {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'ar-EG', timezoneId: 'Africa/Cairo', hasTouch: true });
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'ar-EG', timezoneId: 'Africa/Cairo' });
   watchErrors(ctx, errors);
   const asked: string[] = [];
   await ctx.route(/lessons\.example\.org/, (route) => {
@@ -220,6 +222,6 @@ test('4 · a page of another website: once pressed, its host and «موقع خا
   const source = page.getByTestId(E.section).getByTestId(SOURCE);
   await expectSourceBelow(frame, source, 'lessons.example.org');
   await expect(source).toContainText('موقع خارجي: لا تكتب فيه رقم المحمول أو أي كلمة مرور.');
-  expect((await axeCheck(page, 'staff generic embed pressed ar 390'))).toEqual([]);
+  expect((await axeCheck(page, 'staff generic embed pressed ar 1440', FRAME))).toEqual([]);
   await ctx.close();
 });
