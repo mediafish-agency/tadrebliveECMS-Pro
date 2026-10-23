@@ -4,7 +4,7 @@
  * Postgres). Every KPI is checked against the hand-computed figure, then what each role sees.
  */
 import { startConsole, type ConsoleHarness } from './console-harness.js';
-import { desc, eq, sql } from 'drizzle-orm';
+import { desc, eq, inArray, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   API, PLATFORM_KPI_KEYS, addDays, cairoToday, saasNetOf,
@@ -12,8 +12,8 @@ import {
 } from '@ecms/shared';
 import { platformDb } from '../../src/db/platform-db.js';
 import {
-  authHandoffs, leads, opsAlerts, platformAudit, platformMetricsDaily, saasInvoices, saasPayments, saasPlanPrices, saasPlans, saasSubscriptions, signups,
-  subscriptionEvents, tenants, webVitalsDaily,
+  authHandoffs, leads, opsAlerts, platformAudit, platformMetricsDaily, saasAddons, saasInvoices, saasPayments, saasPlanPrices, saasPlans, saasSubscriptionAddons,
+  saasSubscriptions, signups, subscriptionEvents, tenants, webVitalsDaily,
 } from '../../src/db/platform.schema.js';
 
 const h: ConsoleHarness | null = await startConsole();
@@ -258,5 +258,22 @@ describe.skipIf(!h)('platform dashboard (integration)', () => {
     expect(missing.status).toBe(404);
     expect(missing.body.code).toBe('alert_not_found');
     expect((await h!.call('POST', '/api/platform/ops-alerts/abc/ack', { token: h!.staff.owner.token })).status).toBe(404);
+  });
+
+  it('Phase 10: the live MRR counts the packs in force at the add-on\'s price for the period, as the daily rollup', async () => {
+    const db = platformDb();
+    const [addon] = await db.select().from(saasAddons).where(eq(saasAddons.code, 'learning_storage_5gb'));
+    const subOf = async (name: string) => (await db.select({ id: saasSubscriptions.id }).from(saasSubscriptions).where(eq(saasSubscriptions.tenantId, tenantOf[name]!)))[0]!.id;
+    const added = await db.insert(saasSubscriptionAddons).values([
+      { subscriptionId: await subOf('paying_monthly'), tenantId: tenantOf['paying_monthly']!, addonId: addon!.id, quantity: 2 }, // + 2 × 150 a month
+      { subscriptionId: await subOf('past_due_yearly'), tenantId: tenantOf['past_due_yearly']!, addonId: addon!.id, quantity: 1 }, // + 1,500 ÷ 12 = 125
+      { subscriptionId: await subOf('trial_soon'), tenantId: tenantOf['trial_soon']!, addonId: addon!.id, quantity: 3 }, // a trial pays nothing
+    ]).returning({ id: saasSubscriptionAddons.id });
+    try {
+      expect(kpiOf(await dashboard(), 'mrr_gross').value).toBe(4180 + 300 + 125);
+    } finally {
+      await db.delete(saasSubscriptionAddons).where(inArray(saasSubscriptionAddons.id, added.map((r) => r.id)));
+    }
+    expect(kpiOf(await dashboard(), 'mrr_gross').value).toBe(4180);
   });
 });

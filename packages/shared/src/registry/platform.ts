@@ -1,6 +1,7 @@
 import type { ModelDef, SelectionOption } from '../model.js';
 import { PLATFORM_ROLES, PLATFORM_ROLE_LABELS } from '../platform-perms.js';
 import { ACTIVE_FIELD, CREATED_AT, GOVERNORATE_OPTIONS, opt } from './common.js';
+import { LIMIT_KEYS, LIMIT_LABELS } from '../limits.js';
 
 export const TENANT_STATUS = [
   opt('provisioning', 'جارٍ التجهيز', 'Provisioning', 'info'),
@@ -238,6 +239,10 @@ export const saasPlanPriceModel: ModelDef = {
  * (the `addons` catalog: the storage pack). `limitKey`, `unitValue` and `code` of an add-on a subscription uses never
  * change (B1's hook, as plans).
  */
+/** The limits an add-on may raise (addons_limit_key_chk) and the entitlements it may need (addons_requires_chk), in words. */
+export const SAAS_ADDON_LIMIT_OPTIONS: SelectionOption[] = LIMIT_KEYS.map((k) => ({ value: k, label: LIMIT_LABELS[k] }));
+export const SAAS_ADDON_REQUIRES_OPTIONS: SelectionOption[] = [opt('learning', 'التعلّم', 'Learning'), opt('video', 'الفيديو المحمي', 'Protected video')];
+
 export const saasAddonModel: ModelDef = {
   name: 'saas-addon', table: 'saasAddons', scope: 'platform', icon: 'database',
   label: { one: { ar: 'إضافة', en: 'Add-on' }, many: { ar: 'الإضافات', en: 'Add-ons' } },
@@ -249,9 +254,11 @@ export const saasAddonModel: ModelDef = {
     nameEn: { type: 'char', label: { ar: 'الاسم بالإنجليزية', en: 'Name (EN)' }, sql: lEn('name'), list: 'optional' },
     name: { type: 'json', label: { ar: 'اسم الإضافة', en: 'Name' }, required: true, widget: 'bilingual', maxLen: 60 },
     description: { type: 'json', label: { ar: 'الوصف', en: 'Description' }, widget: 'bilingual', maxLen: 160 },
-    limitKey: { type: 'char', label: { ar: 'الحد الذي تزيده', en: 'Limit raised' }, required: true, list: true },
-    unitValue: { type: 'int', label: { ar: 'الزيادة لكل وحدة', en: 'Increase per unit' }, required: true, min: 1, list: true },
-    requiresEntitlement: { type: 'char', label: { ar: 'تتطلب في الباقة', en: 'Requires in the plan' }, list: 'optional' },
+    // W2 [lead-diff]: the limit and the entitlement read in words in the engine's list («الإضافات» in the menu), not as keys
+    limitKey: { type: 'selection', label: { ar: 'الحد الذي تزيده', en: 'Limit raised' }, options: SAAS_ADDON_LIMIT_OPTIONS, required: true, list: true },
+    // bytes for the storage pack: the add-on page shows it in its unit (5 GB); the list leaves the raw number optional
+    unitValue: { type: 'int', label: { ar: 'الزيادة لكل وحدة', en: 'Increase per unit' }, required: true, min: 1, list: 'optional' },
+    requiresEntitlement: { type: 'selection', label: { ar: 'تتطلب في الباقة', en: 'Requires in the plan' }, options: SAAS_ADDON_REQUIRES_OPTIONS, list: true },
     maxQuantity: { type: 'int', label: { ar: 'أقصى عدد للمركز', en: 'Maximum per center' }, min: 1, max: 100, list: true, default: 20 },
     isPublic: { type: 'bool', label: { ar: 'تظهر في صفحة الأسعار', en: 'Public' }, filter: true, list: true, default: true },
     sort: { type: 'int', label: { ar: 'الترتيب', en: 'Order' }, sort: true, list: 'optional' },

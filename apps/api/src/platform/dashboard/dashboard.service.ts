@@ -13,7 +13,8 @@
  *
  * KPI definitions:
  *  - paying = subscriptions of a billable plan with a price, billing_mode `invoice`, state active or past_due;
- *  - mrr_gross = Σ their current price per month (yearly ÷ 12, saasMonthlyGross), mrr_net = saasNetOf(mrr_gross),
+ *  - mrr_gross = Σ their current price per month (yearly ÷ 12, saasMonthlyGross) — Phase 10: with the packs in force at
+ *    the add-on's active price for the period, as the daily rollup (commerce/metrics) —, mrr_net = saasNetOf(mrr_gross),
  *    arr = mrr_gross × 12;
  *  - trials = state trialing; trials_ending_7d = of those, trial_ends_at within the next 7 days (today included);
  *  - conversion_Nd = trials that paid in the last N days ÷ (those + trials that ended in the last N days unpaid) × 100;
@@ -110,10 +111,15 @@ function kpiQuery(today: string): SQL {
       where paid_at is null and trial_ends_at >= ${addDays(today, -days)}::date and trial_ends_at < ${today}::date)::int as ${sql.raw(`lapsed_${days}`)}`;
   return sql`
     with paying as (
-      select pp.amount_gross, pp.period
+      select pp.amount_gross + coalesce(k.gross, 0) as amount_gross, pp.period
         from subscriptions s
         join plans p on p.id = s.plan_id and p.billable
         join plan_prices pp on pp.id = s.price_id
+        left join lateral (
+          select sum(sa.quantity * ap.amount_gross) as gross
+            from subscription_addons sa join addon_prices ap on ap.addon_id = sa.addon_id and ap.active and ap.period = pp.period
+           where sa.subscription_id = s.id and sa.quantity > 0
+        ) k on true
        where s.billing_mode = 'invoice' and s.state in ${PAYING_STATES}
     ),
     first_paid as (
