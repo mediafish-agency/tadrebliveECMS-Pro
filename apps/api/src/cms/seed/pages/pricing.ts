@@ -5,8 +5,16 @@
  *
  * Phase 6: online payment is live (billing on, enforcement on since 2026-10-15; docs/BILLING.md), so the whole trial
  * timeline (five steps, the lifecycle defaults of DEFAULT_LIFECYCLE), the Fawry payment methods (Fawry card, Pay at
- * Fawry, wallet, myFawry), the «اشتراك المركز» mock screen and every billing question are live. «كل شيء مشمول» names the
+ * Fawry, wallet, myFawry), the «اشتراك المركز» mock screen and every billing question are live. The feature grid names the
  * Phase 3–5 features with the «جديد» badge.
+ *
+ * Phase 10 (docs/PHASE10-PLANS-PLAN.md §3.8, decisions 1–12): two plans side by side — «الباقة الأساسية» and «باقة التعلّم»
+ * (highlighted by its plan row), the storage pack's line under the Learning plan's prices (bound to the add-on and its
+ * price, site-kit/blocks/pricing.ts) — and no «باقة واحدة» / «لا توجد إضافات مدفوعة» claim. The feature grid is what BOTH
+ * plans include; the FAQ adds the difference between the plans, the trial on the Learning plan, upgrading mid-period
+ * (the days left only), the extra storage, what counts in the learning storage, and moving back to Basic at the renewal.
+ * Claims (docs/LEARNING.md §3, D16): nothing about protected video, so the storage answer names only what a center
+ * uploads to «التعلّم» today (PDFs, pictures, diagrams); no price or pack limit is written (they are the plans' rows).
  */
 import { BOOK_DEMO, MORE_QUESTIONS, NEW_BADGE, START_TRIAL, ctaBand, l, noText, pageHero, qa, section, seo } from '../kit.js';
 import type { SeedPage } from '../types.js';
@@ -26,11 +34,12 @@ export const PRICING_PAGE: SeedPage = {
   doc: {
     sections: [
       section('pricinghero', 'hero', 'centered', pageHero(
-        l('سعر واحد واضح لكل مركز', 'One clear price per center'),
-        l('كل مزايا ECMS Pro في باقة واحدة، شهريًا أو سنويًا. لا رسوم على عدد الطلاب، ولا مزايا مخفية في باقات أعلى.',
-          'Every ECMS Pro feature in one plan, monthly or yearly. No per-student fees and no features held back for a higher tier.'),
+        l('باقتان واضحتان بسعر ثابت لكل مركز', 'Two clear plans, each at a flat price per center'),
+        l('الباقة الأساسية لإدارة مركزك من الحضور حتى رسالة ولي الأمر، وباقة التعلّم تضيف إليها المقررات والاختبارات الإلكترونية لطلابك. شهريًا أو سنويًا، دون رسوم على عدد الطلاب.',
+          'The Basic plan runs your center, from attendance to the parent’s message; the Learning plan adds online courses and quizzes for your students. Monthly or yearly, with no per-student fees.'),
       ), { band: 'paper' }),
-      // the plan card, «شهري / سنوي» toggle and «تواصل معنا» state come from the plans; it closes the hero's paper
+      // the plan cards (Basic, then Learning: the plans' sort), the «شهري / سنوي» toggle, the pack's line under the Learning
+      // plan's prices and the «تواصل معنا» state come from the plans and the add-ons; it closes the hero's paper
       section('pricingplans', 'pricing', 'cards', {
         title: noText(),
         subtitle: noText(),
@@ -42,8 +51,9 @@ export const PRICING_PAGE: SeedPage = {
         paymentMethods: [],
       }, { band: 'paper' }),
       section('pricingincluded', 'feature-grid', 'cards', {
-        title: l('كل شيء مشمول', 'Everything included'),
-        subtitle: l('لا توجد إضافات مدفوعة. كل ما تراه هنا متاح لمركزك من أول يوم في التجربة.', 'No paid add-ons. Everything here is yours from the first day of the trial.'),
+        title: l('كل هذا في الباقتين', 'All of this in both plans'),
+        subtitle: l('كل ما تراه هنا في الباقة الأساسية وفي باقة التعلّم، ومتاح لمركزك من أول يوم في التجربة، دون رسوم على عدد الطلاب.',
+          'Everything here is in both the Basic and the Learning plan, yours from the first day of the trial, with no per-student fees.'),
         columns: 3,
         items: [
           group('clipboard-check', 'الحضور', 'Attendance', [
@@ -108,10 +118,10 @@ export const PRICING_PAGE: SeedPage = {
         subtitle: l('تبدأ دون بيانات دفع، ولا تدفع شيئًا قبل أن تقرر.', 'You start with no payment details, and you pay nothing until you decide.'),
         items: [
           { icon: 'play', visual: null, when: l('اليوم 1', 'Day 1'), title: l('تبدأ التجربة', 'Your trial starts'),
-            text: l('كل المزايا لمدة 14 يومًا، دون بيانات دفع.', 'Every feature for 14 days, no payment details.') },
+            text: l('كل مزايا باقة التعلّم لمدة 14 يومًا، دون بيانات دفع.', 'Everything in the Learning plan for 14 days, no payment details.') },
           { icon: 'bell', visual: null, when: l('قبل نهايتها', 'Before it ends'), title: l('نذكّرك', 'We remind you'),
-            text: l('قبل انتهاء التجربة بسبعة أيام ثم بثلاثة ثم بيوم واحد، فتختار الدفع الشهري أو السنوي.',
-              'Seven days, three days and one day before the trial ends, so you can choose monthly or yearly.') },
+            text: l('قبل انتهاء التجربة بسبعة أيام ثم بثلاثة ثم بيوم واحد، فتختار الباقة والدفع الشهري أو السنوي.',
+              'Seven days, three days and one day before the trial ends, so you can choose your plan, monthly or yearly.') },
           { icon: 'clock', visual: null, when: l('بعد اليوم 14', 'After day 14'), title: l('مهلة سداد 3 أيام', '3 days to pay'),
             text: l('إن لم تشترك بعد، يعمل مركزك كالمعتاد ثلاثة أيام أخرى.', 'If you have not subscribed yet, your center works as usual for three more days.') },
           { icon: 'eye', visual: null, when: l('ثم 7 أيام', 'Then 7 days'), title: l('للقراءة فقط', 'Read-only'),
@@ -148,14 +158,38 @@ export const PRICING_PAGE: SeedPage = {
       section('pricingfaq', 'faq', 'two-columns', {
         title: l('أسئلة اشتراك المركز والدفع', 'Subscription and payment questions'),
         items: [
+          qa('ما الفرق بين الباقتين؟',
+            'تشمل الباقتان كل ما يحتاجه مركزك لإدارة الطلاب والحضور والتحصيل والتواصل: شاشة الاستقبال، والمدفوعات، والدرجات، وواتساب للأعمال، وموقع المركز، وبوابة الطلاب وأولياء الأمور. وتضيف «باقة التعلّم» إليها «التعلّم»: مقررات ودروس واختبارات إلكترونية يدرسها طلابك في بوابة المركز، ومعها 5 جيجابايت لملفات التعلّم.',
+            'What is the difference between the two plans?',
+            'Both plans include everything your center needs to run students, attendance, payments and messages: the reception screen, payments, marks, WhatsApp Business, the center website and the student and guardian portal. The Learning plan adds “Learning”: online courses, lessons and quizzes your students study in the center’s portal, with 5 GB for learning files.'),
+          qa('ما الباقة التي أجرّبها؟',
+            'تبدأ التجربة المجانية على «باقة التعلّم» بكل مزاياها لمدة 14 يومًا. وعند اشتراك مركزك تختار «الباقة الأساسية» أو «باقة التعلّم»، شهريًا أو سنويًا. وإذا اخترت «الباقة الأساسية» تبقى مقرراتك واختباراتك الإلكترونية محفوظة، وتعود إليها متى رقّيت باقتك.',
+            'Which plan do I try?',
+            'The free trial runs on the Learning plan, with everything in it, for 14 days. When you subscribe, you choose the Basic or the Learning plan, monthly or yearly. If you choose the Basic plan, your online courses and quizzes are kept, and they come back whenever you upgrade.'),
           qa('هل الأسعار شاملة الضريبة؟', 'نعم. كل الأسعار المعروضة شاملة ضريبة القيمة المضافة 14%، والمبلغ الذي تراه هو ما تدفعه.',
             'Do prices include tax?', 'Yes. Every price shown includes 14% VAT; the amount you see is the amount you pay.'),
-          qa('ما الفرق بين الدفع الشهري والسنوي؟', 'المزايا واحدة. يُدفع السنوي مرة واحدة كل عام بسعر أقل من مجموع اثني عشر شهرًا، والتوفير ظاهر بجوار زر «سنوي».',
-            'What is the difference between monthly and yearly?', 'The features are the same. Yearly is paid once a year for less than twelve monthly payments; the saving is shown next to “Yearly”.'),
+          qa('ما الفرق بين الدفع الشهري والسنوي؟', 'لكل باقة المزايا نفسها في الحالتين. يُدفع السنوي مرة واحدة كل عام بسعر أقل من مجموع اثني عشر شهرًا، والتوفير ظاهر بجوار زر «سنوي».',
+            'What is the difference between monthly and yearly?', 'Each plan has the same features either way. Yearly is paid once a year for less than twelve monthly payments; the saving is shown next to “Yearly”.'),
           qa('كيف أدفع؟', 'من صفحة «اشتراك المركز» يفتح لك رابط دفع آمن عبر فوري: ببطاقة بنكية، أو بمحفظة إلكترونية، أو برقم مرجعي تدفعه في أي منفذ من منافذ فوري أو من تطبيق myFawry.',
             'How do I pay?', 'The “Center subscription” page opens a secure Fawry payment link: pay by bank card, by mobile wallet, or with a reference number at any Fawry outlet or in the myFawry app.'),
-          qa('متى يبدأ اشتراك مركزي المدفوع؟', 'إذا اشتركت أثناء التجربة يبدأ اشتراك مركزك المدفوع بعد نهايتها، فلا تخسر أي يوم منها.',
-            'When does my center’s paid subscription start?', 'If you subscribe during the trial, the paid period starts when the trial ends, so you lose none of it.'),
+          qa('متى يبدأ اشتراك مركزي المدفوع؟', 'إذا اشتركت أثناء التجربة يبدأ اشتراك مركزك المدفوع بعد نهايتها، بالباقة والمساحة الإضافية التي اخترتها، فلا تخسر أي يوم منها.',
+            'When does my center’s paid subscription start?', 'If you subscribe during the trial, the paid period starts when the trial ends, with the plan and the extra storage you chose, so you lose none of it.'),
+          qa('هل أستطيع الترقية في منتصف الشهر؟',
+            'نعم. ينتقل مالك المركز من «الباقة الأساسية» إلى «باقة التعلّم» من صفحة «اشتراك المركز» في أي يوم من الفترة المدفوعة، ويدفع فرق السعر بين الباقتين عن الأيام المتبقية منها فقط، وتعمل الباقة الجديدة فور الدفع. وإذا كان التجديد التالي مدفوعًا مقدمًا، تصبح الترقية متاحة من أول يوم في الفترة الجديدة.',
+            'Can I upgrade in the middle of the month?',
+            'Yes. The center owner moves from the Basic plan to the Learning plan on the “Center subscription” page on any day of the paid period, and pays the price difference for the days left in it only; the new plan works as soon as it is paid. If the next renewal is already paid, the upgrade becomes available from the first day of the new period.'),
+          qa('ماذا لو احتجت إلى مساحة أكبر لملفات التعلّم؟',
+            'أضف «مساحة تعلّم إضافية 5 جيجابايت» إلى «باقة التعلّم» من صفحة «اشتراك المركز»، بالسعر المعروض تحت الباقة. تُضاف المساحة فور الدفع، وتدفع عنها في الفترة الحالية للأيام المتبقية منها فقط، ثم تتجدد مع اشتراك المركز. ويمكنك إضافة أكثر من حزمة.',
+            'What if I need more space for learning files?',
+            'Add “Extra learning storage 5 GB” to the Learning plan on the “Center subscription” page, at the price shown under the plan. The space is added as soon as it is paid — for the current period you pay for the days left only — and then renews with the center’s subscription. You can add more than one pack.'),
+          qa('ماذا يُحسب من مساحة ملفات التعلّم؟',
+            'الملفات التي ترفعها إلى «التعلّم» فقط: ملفات PDF والصور والرسوم في الدروس. ولا تُحسب دروس الفيديو من YouTube والمنصات الأخرى لأنها تبقى على تلك المنصات، ولا صور موقع المركز. وإذا امتلأت المساحة لا يُحذف شيء: تبقى الدروس كما هي، ويتوقف رفع ملفات جديدة حتى تزيد المساحة.',
+            'What counts toward the learning storage?',
+            'Only the files you upload to “Learning”: the PDFs, pictures and diagrams in your lessons. Video lessons from YouTube and other platforms do not count, because they stay on those platforms, and neither do your center website’s pictures. If the space fills up, nothing is deleted: your lessons stay as they are, and new uploads stop until you add space.'),
+          qa('هل أستطيع العودة إلى الباقة الأساسية؟',
+            'نعم، ويسري ذلك من التجديد التالي: اختر «الباقة الأساسية» للتجديد من صفحة «اشتراك المركز»، وتبقى «باقة التعلّم» حتى نهاية الفترة المدفوعة. بعدها يتوقف «التعلّم» لطلابك وفريقك دون أن يُحذف شيء، فتبقى المقررات والاختبارات والملفات محفوظة وتعود عند الترقية. وبالطريقة نفسها تقلّل المساحة الإضافية أو تزيلها من التجديد التالي.',
+            'Can I go back to the Basic plan?',
+            'Yes, from the next renewal: choose the Basic plan for the renewal on the “Center subscription” page, and the Learning plan stays until the end of the paid period. Then “Learning” stops for your students and staff, but nothing is deleted: courses, quizzes and files are kept and come back when you upgrade. You reduce or remove extra storage from the next renewal the same way.'),
           qa('هل يتجدد اشتراك المركز تلقائيًا؟', 'لا نخصم أي مبلغ تلقائيًا. تصلك فاتورة التجديد قبل نهاية المدة بسبعة أيام إذا كان الدفع شهريًا، وبأربعة عشر يومًا إذا كان سنويًا، ومعها رابط الدفع.',
             'Does my center’s subscription renew automatically?', 'We never charge you automatically. The renewal invoice reaches you seven days before a monthly period ends, or fourteen days before a yearly one, with a payment link.'),
           qa('ماذا لو تأخرت في دفع التجديد؟', 'يعمل مركزك كالمعتاد سبعة أيام بعد نهاية المدة، ثم يصبح للقراءة فقط، ولا يُغلق إلا بعد ذلك. ويستطيع مالك المركز الدفع في أي وقت ليعود كل شيء كما كان.',
@@ -166,14 +200,14 @@ export const PRICING_PAGE: SeedPage = {
             'How do I cancel?', 'Cancellation takes effect at the end of the paid period. After that your data stays available to view and export for thirty days.'),
           qa('هل يمكن استرداد ما دفعته؟', 'تشرح [سياسة الاسترداد](/legal/refund) متى يحق لك استرداد ما دفعته وكيف تطلبه.',
             'Can I get a refund?', 'The [refund policy](/legal/refund) explains when you can get your money back and how to ask for it.'),
-          qa('هل يتغير السعر بعدد الطلاب أو المستخدمين؟', 'لا. السعر ثابت لكل مركز، مهما كان عدد طلابه.',
-            'Does the price depend on students or users?', 'No. The price is flat per center, whatever its size.'),
-          qa('هل تشمل الباقة واتساب للأعمال؟ ومن يدفع تكلفة الرسائل؟',
-            'نعم، واتساب للأعمال ومحادثات واتساب مشمولان في الباقة، ولا يضيف ECMS Pro أي رسوم على الرسائل. يربط مركزك رقمه من خلال حسابه الخاص لدى Meta، وتحاسبه Meta مباشرةً على رسائل القوالب حسب أسعارها. وإن لم تربط رقمك، تُرسل الرسائل عبر واتساب على جهاز الموظف كما هي الآن.',
-            'Does the plan include WhatsApp Business, and who pays for the messages?',
-            'Yes. WhatsApp Business and WhatsApp chats are included in the plan, and ECMS Pro adds no fee for messages. Your center connects its number through its own Meta account, and Meta charges it directly for template messages at its own prices. Without a connected number, messages go through WhatsApp on the staff member’s device, as they do today.'),
-          qa('هل توجد رسوم إضافية على موقع المركز أو البوابة؟', 'لا. موقع المركز وبوابة الطلاب وأولياء الأمور مشمولان في الباقة، مثل كل المزايا.',
-            'Is there an extra fee for the website or the portal?', 'No. The center website and the student and guardian portal are included in the plan, like every other feature.'),
+          qa('هل يتغير السعر بعدد الطلاب أو المستخدمين؟', 'لا. سعر كل باقة ثابت لكل مركز، مهما كان عدد طلابه.',
+            'Does the price depend on students or users?', 'No. Each plan has a flat price per center, whatever its size.'),
+          qa('هل تشمل الباقتان واتساب للأعمال؟ ومن يدفع تكلفة الرسائل؟',
+            'نعم، واتساب للأعمال ومحادثات واتساب مشمولان في الباقتين، ولا يضيف ECMS Pro أي رسوم على الرسائل. يربط مركزك رقمه من خلال حسابه الخاص لدى Meta، وتحاسبه Meta مباشرةً على رسائل القوالب حسب أسعارها. وإن لم تربط رقمك، تُرسل الرسائل عبر واتساب على جهاز الموظف كما هي الآن.',
+            'Do both plans include WhatsApp Business, and who pays for the messages?',
+            'Yes. WhatsApp Business and WhatsApp chats are included in both plans, and ECMS Pro adds no fee for messages. Your center connects its number through its own Meta account, and Meta charges it directly for template messages at its own prices. Without a connected number, messages go through WhatsApp on the staff member’s device, as they do today.'),
+          qa('هل توجد رسوم إضافية على موقع المركز أو البوابة؟', 'لا. موقع المركز وبوابة الطلاب وأولياء الأمور مشمولان في الباقتين.',
+            'Is there an extra fee for the website or the portal?', 'No. The center website and the student and guardian portal are included in both plans.'),
           qa('هل أحصل على فاتورة؟', 'نعم، تصلك فاتورة بكل دفعة باسم مركزك، شاملة ضريبة القيمة المضافة.',
             'Do I get an invoice?', 'Yes. Every payment comes with an invoice in your center’s name, including VAT.'),
           qa('مَن يستطيع الدفع وإدارة اشتراك المركز؟', 'مالك المركز وحده؛ يرى صفحة «اشتراك المركز» ويدفع منها.',
@@ -184,16 +218,16 @@ export const PRICING_PAGE: SeedPage = {
       }, { band: 'white', anchor: 'faq' }),
       section('pricingcta', 'cta-band', 'contrast', ctaBand(
         l('ابدأ بالتجربة، وقرّر بعد أن تراه في مركزك', 'Start with the trial and decide once you see it at your center'),
-        l('14 يومًا بكل المزايا. لا تحتاج إلى بيانات دفع للبدء.', '14 days with every feature. No payment details needed to start.'),
+        l('14 يومًا على باقة التعلّم بكل مزاياها. لا تحتاج إلى بيانات دفع للبدء.', '14 days of the Learning plan with everything in it. No payment details needed to start.'),
         START_TRIAL(),
         BOOK_DEMO(),
       )),
     ],
     seo: seo(
       'الأسعار',
-      'باقة واحدة بكل المزايا، ومعها واتساب للأعمال وموقع المركز والبوابة، بسعر ثابت شامل الضريبة. ادفع عبر فوري، وابدأ بتجربة مجانية 14 يومًا.',
+      'باقتان بسعر ثابت شامل الضريبة: الأساسية لإدارة مركزك، وباقة التعلّم ومعها المقررات والاختبارات الإلكترونية. ادفع عبر فوري، وجرّب 14 يومًا مجانًا.',
       'Pricing',
-      'One plan with every feature, WhatsApp Business, the center website and the portal included, at a flat price with VAT. Pay with Fawry; try it free for 14 days.',
+      'Two plans at a flat price with VAT: Basic runs your center, Learning adds online courses and quizzes. Pay with Fawry, and try it free for 14 days.',
     ),
   },
 };

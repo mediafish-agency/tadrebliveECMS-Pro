@@ -7,8 +7,14 @@
  *  - `teaser` (home): the copy and a checks list (the section's bullets, else the plan's features) beside one plan card;
  *  - `payments`: the «ادفع بالطريقة التي تناسبك» band — neutral chips (a Lucide icon + the method's name), or the
  *    method's self-hosted mark once uploaded.
+ *
+ * Phase 10 (docs/PHASE10-PLANS-PLAN.md §3.8): the cards show every public plan side by side («الباقة الأساسية»,
+ * «باقة التعلّم» highlighted by its row), and under the prices of a plan that can take a public add-on — its `requires`
+ * entitlement among the plan's `entitlements`, or none required — the add-on's line with ITS price per period
+ * («مساحة تعلّم إضافية 5 جيجابايت: 150 ج.م شهريًا»), switched by the same toggle. A plan without `entitlements` on the
+ * wire (an earlier API) takes no add-on that requires one: nothing is shown rather than a wrong line.
  */
-import { SAAS_PERIODS, saasYearlySavingPct, type SaasPeriod, type SaasPublicPlan } from '@ecms/shared';
+import { SAAS_PERIODS, saasYearlySavingPct, type SaasPeriod, type SaasPublicAddon, type SaasPublicPlan } from '@ecms/shared';
 import { attrs, html, type SafeHtml } from '../html.js';
 import { countedHtml, t, tHtml, tl } from '../i18n.js';
 import { icon } from '../icons.js';
@@ -72,7 +78,28 @@ function prices(ctx: RenderCtx, plan: Plan, periods: readonly SaasPeriod[], note
   };
   // the section's note is the line under the prices (default: the VAT sentence)
   const vat = note ? numText(note) : tHtml('vat', lang, { n: vatPct(ctx) });
-  return html`<div>${periods.map(block)}</div><p class="vat">${icon('receipt-text')}<span>${vat}</span></p>`;
+  return html`<div>${periods.map(block)}</div><p class="vat">${icon('receipt-text')}<span>${vat}</span></p>${addonLines(ctx, plan, periods)}`;
+}
+
+/** Phase 10: the public add-ons a plan can take (its entitlements hold the add-on's `requires`), each with a price. */
+export function planAddons(ctx: RenderCtx, plan: Plan): SaasPublicAddon[] {
+  return (ctx.plans.addons ?? []).filter((a) => a.prices.length > 0 && (a.requires === null || plan.entitlements?.[a.requires] === true));
+}
+
+/**
+ * The add-on lines under a plan's prices: «{{name}}: {{price}} شهريًا / سنويًا» — the period the toggle shows (both
+ * periods, one hidden by it), or the card's one period; an add-on without a price for a shown period is left out there.
+ */
+function addonLines(ctx: RenderCtx, plan: Plan, periods: readonly SaasPeriod[]): SafeHtml {
+  const { lang } = ctx;
+  const toggled = periods.length > 1;
+  const lines = planAddons(ctx, plan).flatMap((a) => periods.flatMap((period) => {
+    const amount = a.prices.find((p) => p.period === period)?.amountGross;
+    if (amount === undefined) return [];
+    const cls = toggled ? ` is-${period}` : '';
+    return [html`<p class="vat addon-line${cls}">${icon('database')}<span>${numText(tl(a.name, lang))}: ${money(amount, lang)} ${t(period === 'month' ? 'perMonth' : 'perYear', lang)}</span></p>`];
+  }));
+  return lines.length ? html`<div class="plan-addons">${lines}</div>` : html``;
 }
 
 function planCard(ctx: RenderCtx, plan: Plan, o: { periods: readonly SaasPeriod[]; headingLevel: 'h2' | 'h3'; id: string; teaser: boolean; note?: string }): SafeHtml {

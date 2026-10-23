@@ -71,7 +71,7 @@ comes from the plan data.
 | lwafaq.items.2.q | ماذا لو لم أربط رقمي؟ | What if I do not connect my number? |
 | lwafaq.items.2.a | يعمل كل شيء كما هو: تفتح الضغطة محادثة واتساب من جهاز الموظف والرسالة مكتوبة، ويُسجَّل كل ما أُرسل. | Everything works as it does today: the tap opens a WhatsApp chat on the staff member’s device with the message written, and every message is logged. |
 | lwafaq.items.3.q | كم تكلفة ECMS Pro؟ | How much does ECMS Pro cost? |
-| lwafaq.items.3.a | باقة واحدة بكل المزايا بسعر ثابت شامل ضريبة القيمة المضافة، ادفعها شهريًا أو سنويًا عبر فوري. تجد السعر في صفحة [الأسعار](/pricing)، وتبدأ بتجربة مجانية لمدة 14 يومًا دون بيانات دفع. | One plan with every feature at a flat price including VAT, paid monthly or yearly through Fawry. The price is on the [pricing page](/pricing), and you start with a 14-day free trial with no payment details. |
+| lwafaq.items.3.a | باقتان بسعر ثابت لكل مركز شامل ضريبة القيمة المضافة: «الباقة الأساسية» لإدارة مركزك، و«باقة التعلّم» ومعها المقررات والاختبارات الإلكترونية، تدفعها شهريًا أو سنويًا عبر فوري. تجد الأسعار في صفحة [الأسعار](/pricing)، وتبدأ بتجربة مجانية لمدة 14 يومًا دون بيانات دفع. | Two plans at a flat price per center including VAT — the Basic plan to run your center, and the Learning plan with online courses and quizzes — paid monthly or yearly through Fawry. The prices are on the [pricing page](/pricing), and you start with a 14-day free trial with no payment details. |
 | lwacta.title | أرسل رسالة الغياب الأولى من رقم مركزك | Send your first absence message from your center’s number |
 | lwacta.text | تجربة مجانية لمدة 14 يومًا بكل المزايا، دون بيانات دفع. | A 14-day free trial with every feature, no payment details. |
 | lwacta.primary.label | ابدأ تجربتك المجانية | Start your free trial |
@@ -146,7 +146,7 @@ comes from the plan data.
 | lattfaq.items.2.q | ماذا لو انقطع الاتصال أثناء التحصيل؟ | What if the connection drops while collecting? |
 | lattfaq.items.2.a | تحتفظ الشاشة بالعملية حتى تتأكد من تسجيلها، فلا تُسجَّل الدفعة مرتين. | The screen keeps the payment until it confirms it was recorded, so it is never recorded twice. |
 | lattfaq.items.3.q | كم تكلفة ECMS Pro؟ | How much does ECMS Pro cost? |
-| lattfaq.items.3.a | باقة واحدة بكل المزايا بسعر ثابت شامل ضريبة القيمة المضافة، ادفعها شهريًا أو سنويًا عبر فوري. تجد السعر في صفحة [الأسعار](/pricing)، وتبدأ بتجربة مجانية لمدة 14 يومًا دون بيانات دفع. | One plan with every feature at a flat price including VAT, paid monthly or yearly through Fawry. The price is on the [pricing page](/pricing), and you start with a 14-day free trial with no payment details. |
+| lattfaq.items.3.a | باقتان بسعر ثابت لكل مركز شامل ضريبة القيمة المضافة: «الباقة الأساسية» لإدارة مركزك، و«باقة التعلّم» ومعها المقررات والاختبارات الإلكترونية، تدفعها شهريًا أو سنويًا عبر فوري. تجد الأسعار في صفحة [الأسعار](/pricing)، وتبدأ بتجربة مجانية لمدة 14 يومًا دون بيانات دفع. | Two plans at a flat price per center including VAT — the Basic plan to run your center, and the Learning plan with online courses and quizzes — paid monthly or yearly through Fawry. The prices are on the [pricing page](/pricing), and you start with a 14-day free trial with no payment details. |
 | lattcta.title | جرّب الحضور بالبطاقة وشاشة الاستقبال في مركزك | Try card attendance and the reception screen at your center |
 | lattcta.text | تجربة مجانية لمدة 14 يومًا بكل المزايا، دون بيانات دفع. | A 14-day free trial with every feature, no payment details. |
 | lattcta.primary.label | ابدأ تجربتك المجانية | Start your free trial |
@@ -221,7 +221,7 @@ comes from the plan data.
 | lfeefaq.items.2.q | هل يمكن الاسترداد؟ | Can I refund a student? |
 | lfeefaq.items.2.a | نعم، من رصيد الطالب أو من بنود مدفوعة تختارها، مع مبلغ مستقطع اختياري وإيصال استرداد مرقّم. ورسوم التسجيل لا تُسترد. | Yes, from the student’s credit or from paid items you pick, with an optional deduction and a numbered refund voucher. Registration fees are not refunded. |
 | lfeefaq.items.3.q | كم تكلفة ECMS Pro؟ | How much does ECMS Pro cost? |
-| lfeefaq.items.3.a | باقة واحدة بكل المزايا بسعر ثابت شامل ضريبة القيمة المضافة، ادفعها شهريًا أو سنويًا عبر فوري. تجد السعر في صفحة [الأسعار](/pricing)، وتبدأ بتجربة مجانية لمدة 14 يومًا دون بيانات دفع. | One plan with every feature at a flat price including VAT, paid monthly or yearly through Fawry. The price is on the [pricing page](/pricing), and you start with a 14-day free trial with no payment details. |
+| lfeefaq.items.3.a | باقتان بسعر ثابت لكل مركز شامل ضريبة القيمة المضافة: «الباقة الأساسية» لإدارة مركزك، و«باقة التعلّم» ومعها المقررات والاختبارات الإلكترونية، تدفعها شهريًا أو سنويًا عبر فوري. تجد الأسعار في صفحة [الأسعار](/pricing)، وتبدأ بتجربة مجانية لمدة 14 يومًا دون بيانات دفع. | Two plans at a flat price per center including VAT — the Basic plan to run your center, and the Learning plan with online courses and quizzes — paid monthly or yearly through Fawry. The prices are on the [pricing page](/pricing), and you start with a 14-day free trial with no payment details. |
 | lfeecta.title | جرّب التحصيل والإيصالات في مركزك | Try payments and receipts at your center |
 | lfeecta.text | تجربة مجانية لمدة 14 يومًا بكل المزايا، دون بيانات دفع. | A 14-day free trial with every feature, no payment details. |
 | lfeecta.primary.label | ابدأ تجربتك المجانية | Start your free trial |
@@ -296,7 +296,7 @@ comes from the plan data.
 | lwebfaq.items.2.q | هل للموقع رسوم إضافية؟ | Is there an extra fee for the website? |
 | lwebfaq.items.2.a | لا، الموقع مشمول في الباقة. | No, the website is included in the plan. |
 | lwebfaq.items.3.q | كم تكلفة ECMS Pro؟ | How much does ECMS Pro cost? |
-| lwebfaq.items.3.a | باقة واحدة بكل المزايا بسعر ثابت شامل ضريبة القيمة المضافة، ادفعها شهريًا أو سنويًا عبر فوري. تجد السعر في صفحة [الأسعار](/pricing)، وتبدأ بتجربة مجانية لمدة 14 يومًا دون بيانات دفع. | One plan with every feature at a flat price including VAT, paid monthly or yearly through Fawry. The price is on the [pricing page](/pricing), and you start with a 14-day free trial with no payment details. |
+| lwebfaq.items.3.a | باقتان بسعر ثابت لكل مركز شامل ضريبة القيمة المضافة: «الباقة الأساسية» لإدارة مركزك، و«باقة التعلّم» ومعها المقررات والاختبارات الإلكترونية، تدفعها شهريًا أو سنويًا عبر فوري. تجد الأسعار في صفحة [الأسعار](/pricing)، وتبدأ بتجربة مجانية لمدة 14 يومًا دون بيانات دفع. | Two plans at a flat price per center including VAT — the Basic plan to run your center, and the Learning plan with online courses and quizzes — paid monthly or yearly through Fawry. The prices are on the [pricing page](/pricing), and you start with a 14-day free trial with no payment details. |
 | lwebcta.title | أنشئ موقع مركزك اليوم | Build your center’s website today |
 | lwebcta.text | تجربة مجانية لمدة 14 يومًا بكل المزايا، دون بيانات دفع. | A 14-day free trial with every feature, no payment details. |
 | lwebcta.primary.label | ابدأ تجربتك المجانية | Start your free trial |

@@ -44,11 +44,12 @@ interface LandingCopy {
 /** «احجز عرضًا توضيحيًا» to the page's own form */
 const DEMO_HERE = () => link('احجز عرضًا توضيحيًا', 'Book a demo', '#demo');
 
+/** Phase 10: two plans (docs/PHASE10-PLANS-PLAN.md §3.8) — the prices stay on /pricing. */
 const PRICE_QA: Quad = [
   'كم تكلفة ECMS Pro؟',
-  'باقة واحدة بكل المزايا بسعر ثابت شامل ضريبة القيمة المضافة، ادفعها شهريًا أو سنويًا عبر فوري. تجد السعر في صفحة [الأسعار](/pricing)، وتبدأ بتجربة مجانية لمدة 14 يومًا دون بيانات دفع.',
+  'باقتان بسعر ثابت لكل مركز شامل ضريبة القيمة المضافة: «الباقة الأساسية» لإدارة مركزك، و«باقة التعلّم» ومعها المقررات والاختبارات الإلكترونية، تدفعها شهريًا أو سنويًا عبر فوري. تجد الأسعار في صفحة [الأسعار](/pricing)، وتبدأ بتجربة مجانية لمدة 14 يومًا دون بيانات دفع.',
   'How much does ECMS Pro cost?',
-  'One plan with every feature at a flat price including VAT, paid monthly or yearly through Fawry. The price is on the [pricing page](/pricing), and you start with a 14-day free trial with no payment details.',
+  'Two plans at a flat price per center including VAT — the Basic plan to run your center, and the Learning plan with online courses and quizzes — paid monthly or yearly through Fawry. The prices are on the [pricing page](/pricing), and you start with a 14-day free trial with no payment details.',
 ];
 
 const LANDINGS: LandingCopy[] = [
