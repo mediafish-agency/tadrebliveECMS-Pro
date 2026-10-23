@@ -1,8 +1,8 @@
 /**
- * T1's Playwright config for Phase 10's cross-group flows (e2e/plans-flows.spec.ts; docs/PHASE10-PLANS-PLAN.md §5
- * «for T1 the flows in Chromium + WebKit»): the same spec in Chromium and in WebKit, against e2e/helpers/billing-stack.sh
- * (cart mode, the fake mediafish v1.4). The spec opens its own 390 / 1440 contexts per flow. The main config runs it in
- * its `chromium` project too.
+ * Phase 10's Playwright config for Chromium + WebKit (docs/PHASE10-PLANS-PLAN.md §5): T1's cross-group flows
+ * (e2e/plans-flows.spec.ts) and W1's owner screens on the real API (e2e/subscription-plans.spec.ts), against
+ * e2e/helpers/billing-stack.sh (cart mode, the fake mediafish v1.4). The specs open their own 390 / 1440 contexts per
+ * flow. The main config runs both in its `chromium` project too.
  *
  *   E2E_PLATFORM_URL=http://ecms.localhost:<web> E2E_PLATFORM_EMAIL=… E2E_PLATFORM_PASSWORD=… E2E_ODOO_URL=http://127.0.0.1:<fake> \
  *   E2E_PLATFORM_DB=<the stack's platform DB> npx playwright test -c e2e/plans-flows.config.ts
@@ -15,7 +15,7 @@ const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^
 
 export default defineConfig({
   testDir: '.',
-  testMatch: /\/plans-flows\.spec\.ts$/,
+  testMatch: /\/(plans-flows|subscription-plans)\.spec\.ts$/,
   outputDir: '../test-results/plans-flows',
   fullyParallel: false,
   workers: 1,
