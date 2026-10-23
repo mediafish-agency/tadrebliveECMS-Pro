@@ -1984,11 +1984,15 @@ section) is the fallback only for a droplet that is not Ubuntu.
    printf 'ECMS_API_URL=https://admin.ecms.tadreb.live\nWORKER_ID=vps1\nLEARN_S3_ENDPOINT=%s\n' "$S3" > /etc/ecms/transcode.env
    chown root:root /etc/ecms/transcode.token /etc/ecms/transcode.env; chmod 0600 /etc/ecms/transcode.token /etc/ecms/transcode.env
    sed -i '/^LEARN_WORKER_TOKEN_SHA256=/d;/^LEARN_WORKER_ALLOWED_IPS=/d' /etc/ecms/api.env
-   printf 'LEARN_WORKER_TOKEN_SHA256=%s\nLEARN_WORKER_ALLOWED_IPS=162.243.84.124\n' "$(printf '%s' "$T" | sha256sum | cut -d' ' -f1)" >> /etc/ecms/api.env
+   printf 'LEARN_WORKER_TOKEN_SHA256=%s\nLEARN_WORKER_ALLOWED_IPS=162.243.84.124,2604:a880:0:202a:0:1:67fe:b000\n' "$(printf '%s' "$T" | sha256sum | cut -d' ' -f1)" >> /etc/ecms/api.env
    unset T
    systemctl restart ecms-api; sleep 3; curl -fsS http://127.0.0.1:3000/api/public/health >/dev/null && echo "api healthy"
    SH
    ```
+   **Both of the VPS's addresses** go in `LEARN_WORKER_ALLOWED_IPS`: the VPS resolves `admin.ecms.tadreb.live` to its own
+   IPv6 address and calls itself over IPv6, so the API sees `2604:a880:0:202a:0:1:67fe:b000`, not the IPv4 (2026-10-23:
+   with the IPv4 alone, `check` answered `GET config: 401`). Read them with `getent ahosts admin.ecms.tadreb.live` and
+   `ip -br addr` if the droplet ever changes.
    (No `LEARN_S3_ENDPOINT` in api.env yet = no bucket: the worker's URL check then allows the API's host only, and the
    API hands out no job — protected video needs the bucket and its CDN, §15.2.)
 4. **The code:** `bash scripts/deploy-transcode.sh --dry-run`, then `bash scripts/deploy-transcode.sh` (§16.5; without the
