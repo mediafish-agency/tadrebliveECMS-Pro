@@ -12,7 +12,7 @@
  *    `learning` entitlement flipped, the center's site is marked dirty (the `/learn` catalog follows).
  */
 import {
-  LIMIT_DEFAULTS, SAAS_LEARNING_PLAN_STORAGE_BYTES, addonLimitValues, cairoToday, centerEntitlements, readPlanEntitlements, resolveLimitValue,
+  LIMIT_DEFAULTS, SAAS_LEARNING_PLAN_STORAGE_BYTES, cairoToday, centerEntitlements, readPlanEntitlements, resolveLimitValue,
   type CenterEntitlements, type L, type LimitKey, type PlanEntitlementKey, type SaasConsolePlanState, type SaasSubscriptionAddonDto,
 } from '@ecms/shared';
 import { and, eq, sql } from 'drizzle-orm';

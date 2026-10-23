@@ -245,6 +245,7 @@ GET     /api/platform/subscriptions/:tenantId                 -      console -  
 POST    /api/platform/subscriptions/:tenantId/exempt          -      console -    both  platform
 POST    /api/platform/subscriptions/:tenantId/extend-trial    -      console -    both  platform
 POST    /api/platform/subscriptions/:tenantId/force-state     -      console -    both  platform
+POST    /api/platform/subscriptions/:tenantId/learning-grace  -      console -    both  platform
 POST    /api/platform/subscriptions/:tenantId/note            -      console -    both  platform
 POST    /api/platform/subscriptions/:tenantId/set-founding    -      console -    both  platform
 POST    /api/platform/subscriptions/:tenantId/set-plan        -      console -    both  platform
@@ -399,6 +400,8 @@ GET     /api/subscription                                     tenant -       -  
 GET     /api/subscription/billing                             tenant -       -    -     tenant
 PUT     /api/subscription/billing-details                     tenant -       -    -     tenant
 POST    /api/subscription/cancel                              tenant -       -    -     tenant
+POST    /api/subscription/change                              tenant -       -    -     tenant
+POST    /api/subscription/change/quote                        tenant -       -    -     tenant
 POST    /api/subscription/checkout                            tenant -       -    -     tenant
 POST    /api/subscription/invoices/:ref/cancel-reference      tenant -       -    -     tenant
 POST    /api/subscription/invoices/:ref/pay                   tenant -       -    -     tenant
@@ -413,6 +416,7 @@ POST    /api/subscription/orders/:ref/pay/wallet              tenant -       -  
 POST    /api/subscription/orders/:ref/poll                    tenant -       -    -     tenant
 POST    /api/subscription/orders/:ref/reset                   tenant -       -    -     tenant
 GET     /api/subscription/orders/:ref/saved-cards             tenant -       -    -     tenant
+PUT     /api/subscription/renewal                             tenant -       -    -     tenant
 DELETE  /api/subscription/saved-cards/:tokenId                tenant -       -    -     tenant
 POST    /api/users                                            tenant -       -    -     tenant
 DELETE  /api/users/:id/devices                                tenant -       -    -     tenant

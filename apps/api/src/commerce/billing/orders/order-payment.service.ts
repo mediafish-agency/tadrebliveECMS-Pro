@@ -55,7 +55,7 @@ import { tableError } from '../../../core/http/errors.js';
 import { activePrice, planByCode, planById, type PlanRow, type PriceRow } from '../../plans/plans.service.js';
 import { addonStates } from '../../subscriptions/plan-state.js';
 import { addonCatalog, addonPriceFor, addonQuantitiesOf, documentLines, orderLineDoc, planAllowsAddon, storedLines } from '../lines.js';
-import { changeEnvOf, changeExpiresAt, computeQuote } from '../plan-change.js';
+import { changeEnvOf, changeExpiresAt, computeQuote, liveOrderOf, voidableForChange } from '../plan-change.js';
 import { saasPlanPrices, saasSubscriptions, tenants } from '../../../db/platform.schema.js';
 import { raiseOpsAlert } from '../../../platform/ops-alerts.js';
 import { saasError } from '../../common/messages.js';
@@ -264,6 +264,10 @@ export class OrderPaymentService {
       const [locked] = await tx.select().from(saasSubscriptions).where(eq(saasSubscriptions.id, sub.id)).for('update');
       const q = await computeQuote(tx, locked!, req, e, today, now.getTime());
       confirm(q.quote);
+      // the void above re-offers the renewal after its commit (a lifecycle kick): a renewal DRAFT offered meanwhile (never
+      // sent to mediafish) is withdrawn here, locally, in this transaction — it is offered again once the change ends
+      const raced = await liveOrderOf(tx, sub.id);
+      if (raced && raced.kind === 'renewal' && raced.state === 'draft' && voidableForChange(raced, now.getTime())) await this.issuer.void(raced.id, 'plan_change', actor, tx);
       return this.issuer.offer({
         subscriptionId: sub.id, kind: 'change', priceId: q.planPrice!.id, periodStart: q.quote.periodStart!, periodEnd: q.quote.periodEnd!, dueDate: today,
         actor, lines: q.lines, expiresAt: changeExpiresAt(today),

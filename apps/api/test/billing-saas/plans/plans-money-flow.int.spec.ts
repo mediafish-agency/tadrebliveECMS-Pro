@@ -19,6 +19,7 @@ import { ModeSwitch } from '../../../src/commerce/billing/mode-switch.js';
 import { storedLines } from '../../../src/commerce/billing/lines.js';
 import type { OrderRow } from '../../../src/commerce/billing/orders/order-rows.js';
 import { SubscriptionBilling } from '../../../src/commerce/lifecycle/subscription-billing.js';
+import { LifecycleKicks } from '../../../src/commerce/lifecycle/kicks.js';
 import { OdooService } from '../../../src/commerce/odoo/odoo.service.js';
 import { SubscriptionsService } from '../../../src/commerce/subscriptions/subscriptions.service.js';
 import { platformDb } from '../../../src/db/platform-db.js';
@@ -262,6 +263,35 @@ describe.skipIf(!h.up)('Phase 10 money flow: plans, packs and changes (integrati
     expect(again).toMatchObject({ kind: 'offered', priceId: prices.lrn.month, periodStart: addDays(end, 1) });
     if (again.kind !== 'offered') throw new Error('renewal');
     expect((await storedLines(platformDb(), { orderId: again.orderId })).map((l) => [l.code, l.amountGross])).toEqual([['learning', 1640]]);
+  });
+
+  it('the same race with the lifecycle\'s kicks on (production): the renewal re-offered by the void\'s kick is withdrawn in the change\'s transaction; re-offered once the change is paid', async () => {
+    const kicks = h.app.get(LifecycleKicks);
+    const end = addDays(today, 4);
+    const c = await center({ plan: 'standard', state: 'active', start: addDays(today, -25), end });
+    const r = await lb().renew(c.subscriptionId);
+    if (r.kind !== 'offered') throw new Error('renewal');
+    await openInOdoo(r.orderId);
+    kicks.enabled = true;
+    try {
+      const q = await t.pay.quote(c.tenantId, { planCode: 'learning', addons: { [PACK]: 1 } });
+      const view = await t.pay.change(c.tenantId, 1, { planCode: 'learning', addons: { [PACK]: 1 }, expectedGross: q.totalGross });
+      await kicks.idle();
+      expect(view.order).toMatchObject({ kind: 'change', state: 'awaiting_payment' });
+      const live = (await platformDb().execute(sql`select kind, state from billing_orders where subscription_id = ${c.subscriptionId} and state in ('draft', 'awaiting_payment', 'pending')`)).rows;
+      expect(live).toEqual([{ kind: 'change', state: 'awaiting_payment' }]);
+      await payCard(c.tenantId, view.order.ref);
+      await kicks.idle();
+      await exactlyOnce(view.order.ref, c.subscriptionId);
+      // the kick re-offered the renewal: the Learning plan and its pack
+      const [renewal] = (await platformDb().execute(sql`select id from billing_orders where subscription_id = ${c.subscriptionId} and kind = 'renewal'
+        and state in ('draft', 'awaiting_payment', 'pending')`)).rows as { id: number }[];
+      expect(renewal).toBeTruthy();
+      expect((await storedLines(platformDb(), { orderId: Number(renewal!.id) })).map((l) => [l.code, l.quantity])).toEqual([['learning', 1], [PACK, 1]]);
+    } finally {
+      kicks.enabled = false;
+      await kicks.idle();
+    }
   });
 
   it('a renewal bills its packs; paid before its first day → `renewal_paid` (changes refused until then, the page names the day); the rollover keeps the packs', async () => {
