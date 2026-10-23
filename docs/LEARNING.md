@@ -65,8 +65,9 @@ What a learner meets on a video lesson (`apps/web/src/app/shared/learning-player
 - **The press.** Nothing plays, and nothing is asked of the server, before «تشغيل الفيديو». The press starts a viewing
   session (one per student at a time), whose playlists and keys are the session's own; the segments come from the
   learning CDN, encrypted. The player is our own: play / pause, ±10 s, the position, the speed (0.75–2×), the quality
-  («تلقائي / 720 / 480 / 360»: 720p at most unless the console turned «جودة 1080p» on; 480p while the center is over its
-  monthly viewing budget), fullscreen. No download button, no picture-in-picture, no casting, no context menu.
+  («تلقائي / 720 / 480 / 360»: 720p at most unless the center turned «جودة 1080p» on — a center setting in «إعدادات التعلّم»,
+  shown only while protected video is on, for the videos uploaded after it; 480p while the center is over its monthly
+  viewing budget), fullscreen. No download button, no picture-in-picture, no casting, no context menu.
 - **The watermark** moves over the picture every 8–15 s and flashes in the middle every 2–4 minutes: the student's first
   name and code, the session code (staff search it in «تنبيهات الحماية») and the time — never the phone number. It
   goes fullscreen with the video (the player's whole frame goes fullscreen, never the bare video; an iPhone, which cannot,
