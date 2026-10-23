@@ -127,7 +127,8 @@
       "billing_card_abuse": "Too many card payment attempts",
       "billing_card_setup": "The card payment could not start",
       "site_payload_full": "A center site's data is over its cap",
-      "whatsapp_webhook_forged": "WhatsApp deliveries with a bad signature"
+      "whatsapp_webhook_forged": "WhatsApp deliveries with a bad signature",
+      "lifecycle_failed": "A subscription step could not be applied"
     },
     "center": "Center #{{id}}",
     "purposes": {

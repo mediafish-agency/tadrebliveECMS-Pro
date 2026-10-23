@@ -30,6 +30,7 @@ import { cairoToday } from '@ecms/shared';
 import { sql } from 'drizzle-orm';
 import { loggableError } from '../../core/http/all-exceptions.filter.js';
 import { platformDb } from '../../db/platform-db.js';
+import { raiseOpsAlert } from '../../platform/ops-alerts.js';
 import { OdooService } from '../odoo/odoo.service.js';
 import { getSettings } from '../settings/platform-settings.js';
 import { SubscriptionsService, billingEnabled, dueSubscriptionIds, type TickContext } from '../subscriptions/subscriptions.service.js';
@@ -99,16 +100,32 @@ export class LifecycleService {
       this.log.warn({ msg: 'offers not forgotten', err: errText(e) });
     }
 
-    // 0b. Phase 10: what a paid period buys applies on its first day; a grace that ended is an entitlement edge
+    // 0b. Phase 10: what a paid period buys applies on its first day; a grace that ended is an entitlement edge. Each row
+    // on its own (review #10): a row that fails is logged and alerted, the others go on, and it is tried again next tick.
+    // The grace's done-mark is its `learning_grace_ended` event (keyed by the date): no look-back window — an edge the
+    // tick missed for days (down, or failing) is still recorded, once.
+    const eachRow = async (at: 'rollover' | 'grace', ids: number[], step: (id: number) => Promise<boolean>): Promise<number> => {
+      let n = 0;
+      for (const id of ids) {
+        try {
+          if (await step(id)) n++;
+        } catch (e) {
+          out.failed++;
+          this.log.warn({ msg: `${at} failed`, subscriptionId: id, err: errText(e) });
+          await raiseOpsAlert({ kind: 'lifecycle_failed', severity: 'critical', subject: `${at}:${id}`, details: { at, error: errText(e).slice(0, 300) } })
+            .catch(() => undefined);
+        }
+      }
+      return n;
+    };
     try {
       const due = await platformDb().execute(sql`select id from subscriptions where pending_from is not null and pending_from <= ${today}::date order by id limit 1000`);
-      for (const r of due.rows as { id: number }[]) if (await this.subscriptions.rolloverDue(Number(r.id), now)) out.rollovers++;
+      out.rollovers += await eachRow('rollover', (due.rows as { id: number }[]).map((r) => Number(r.id)), (id) => this.subscriptions.rolloverDue(id, now));
       const ended = await platformDb().execute(sql`select s.id from subscriptions s where s.learning_grace_until < ${today}::date
-          and s.learning_grace_until >= ${today}::date - 7
           and not exists (select 1 from subscription_events e where e.subscription_id = s.id and e.kind = 'note' and e.reason = 'learning_grace_ended'
             and e.details->>'until' = s.learning_grace_until::text)
         order by s.id limit 1000`);
-      for (const r of ended.rows as { id: number }[]) if (await this.subscriptions.graceEdge(Number(r.id), now)) out.graces++;
+      out.graces += await eachRow('grace', (ended.rows as { id: number }[]).map((r) => Number(r.id)), (id) => this.subscriptions.graceEdge(id, now));
     } catch (e) {
       out.failed++;
       this.log.warn({ msg: 'pending rollover failed', err: errText(e) });

@@ -13,7 +13,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { CARDS, startCartHarness } from '../orders/order-harness.js';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { API, addDays, cairoToday, fromPiastres, saasDaysInclusive, toPiastres, type SaasChangeQuote, type SaasLineDto } from '@ecms/shared';
 import { saasPeriodEnd } from '../../../src/commerce/billing/period.js';
@@ -23,6 +23,7 @@ import { storedLines } from '../../../src/commerce/billing/lines.js';
 import type { OrderRow } from '../../../src/commerce/billing/orders/order-rows.js';
 import { SubscriptionBilling } from '../../../src/commerce/lifecycle/subscription-billing.js';
 import { LifecycleKicks } from '../../../src/commerce/lifecycle/kicks.js';
+import { LifecycleService } from '../../../src/commerce/lifecycle/lifecycle.service.js';
 import { LifecyclePaymentSink } from '../../../src/commerce/lifecycle/payment-sink.js';
 import { runInPlatformTx } from '../../../src/core/tenancy/tenant-context.js';
 import { OdooService } from '../../../src/commerce/odoo/odoo.service.js';
@@ -661,6 +662,38 @@ describe.skipIf(!h.up)('Phase 10 money flow: plans, packs and changes (integrati
     await putSetting('learning', { ...learning, byPlan: false }, platformDb());
     invalidateLearningSetting();
     expect((await subs().centerView(c.tenantId)).planState).toMatchObject({ learningGraceUntil: null, entitlements: { learning: false, graceUntil: null } });
+  });
+
+  it('review #10: the tick\'s rollover and grace steps go on past a failing row (logged, alerted lifecycle_failed); a grace that ended more than 7 days ago is still recorded, once', async () => {
+    const start = addDays(today, -3);
+    const a = await center({ plan: 'standard', state: 'active', start, end: monthEnd(start) });
+    const b = await center({ plan: 'standard', state: 'active', start, end: monthEnd(start) });
+    await platformDb().execute(sql`update subscriptions set pending_plan_id = ${plans.learning}, pending_from = ${today}::date where id in (${a.subscriptionId}, ${b.subscriptionId})`);
+    // a grace that ended 10 days ago, never recorded (the tick was down; the step looked back 7 days only)
+    const g = await center({ plan: 'standard', state: 'active', start, end: monthEnd(start) });
+    await platformDb().execute(sql`update subscriptions set learning_grace_until = ${addDays(today, -10)}::date where id = ${g.subscriptionId}`);
+    const svc = subs();
+    const rollover = svc.rolloverDue.bind(svc);
+    const spy = vi.spyOn(svc, 'rolloverDue').mockImplementation(async (id: number, now?: Date) => {
+      if (id === a.subscriptionId) throw new Error('a row that cannot roll over');
+      return rollover(id, now);
+    });
+    try {
+      const r = await h.app.get(LifecycleService).tick(new Date());
+      expect(r.failed).toBeGreaterThanOrEqual(1);
+      expect(r.rollovers).toBeGreaterThanOrEqual(1);
+      expect(r.graces).toBeGreaterThanOrEqual(1);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await sub(a.subscriptionId)).toMatchObject({ planId: plans.standard, pendingFrom: today });
+    expect(await sub(b.subscriptionId)).toMatchObject({ planId: plans.learning, pendingFrom: null });
+    expect(await notes(g.subscriptionId, 'learning_grace_ended')).toEqual([expect.objectContaining({ until: addDays(today, -10) })]);
+    expect(await t.alerts('lifecycle_failed')).toContainEqual(expect.objectContaining({ subject: `rollover:${a.subscriptionId}`, details: expect.objectContaining({ at: 'rollover' }) }));
+    // the next tick: the row rolls over; the grace is not recorded twice
+    await h.app.get(LifecycleService).tick(new Date());
+    expect(await sub(a.subscriptionId)).toMatchObject({ planId: plans.learning, pendingFrom: null });
+    expect(await notes(g.subscriptionId, 'learning_grace_ended')).toHaveLength(1);
   });
 
   it('20 packs in force on the Learning plan: nothing left to buy → planState.change.blockedBy addon_max', async () => {

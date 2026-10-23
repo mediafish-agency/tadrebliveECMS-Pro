@@ -127,7 +127,8 @@
       "billing_card_abuse": "محاولات دفع بالبطاقة أكثر من الحد",
       "billing_card_setup": "تعذّر بدء الدفع بالبطاقة",
       "site_payload_full": "بيانات موقع المركز تجاوزت الحد",
-      "whatsapp_webhook_forged": "طلبات استقبال واتساب بتوقيع غير صحيح"
+      "whatsapp_webhook_forged": "طلبات استقبال واتساب بتوقيع غير صحيح",
+      "lifecycle_failed": "تعذّر تطبيق خطوة في دورة اشتراك مركز"
     },
     "center": "المركز رقم {{id}}",
     "purposes": {
