@@ -270,6 +270,9 @@ test('billing ON: checkout → pay page → paid; Pay-at-Fawry → card; read-on
     await expect(p.getByTestId(TID.subscription.openInvoice)).toHaveAttribute('data-ref', first.ecms_invoice_ref);
     await expect(p.getByTestId(TID.subscription.pay)).toBeVisible();
     await p.getByTestId(TID.subscription.changePeriod).click();
+    // Phase 10 (W1): with two plans for sale the form opens on the invoice's own period (the plan may be what changes):
+    // the owner picks the yearly period
+    await p.getByTestId(TID.subscription.period('year')).check();
     await expect(p.getByTestId(TID.subscription.period('year'))).toBeChecked();
     await p.getByTestId(TID.subscription.checkout).last().click();
     await p.getByTestId('confirm-ok').click();
