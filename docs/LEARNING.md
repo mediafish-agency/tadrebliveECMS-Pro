@@ -17,7 +17,7 @@ phone or a computer. The staff author them under «التعلّم» in the cente
 |---|---|---|
 | **P1** | Courses and units; lessons of four kinds: text (with math, physics and chemistry formulas), PDF, YouTube, quiz; free preview lessons; who studies what (access rules: all students, a group, the teacher's groups of a subject and grade, a grade, a paid month, the full course paid, a manual grant); the question bank (single and multiple choice, true or false), quizzes with pools, time limits and review modes, linked to «الاختبارات»; students signing in themselves by their own mobile number or by student code + PIN; the guardian's view (progress and results); the public catalog «التعلّم الإلكتروني» on the center's website (`/learn`) | This release, **OFF** for every center until the platform lists it |
 | **Phase 9b: lessons from other platforms** «فيديو من منصة أخرى» | A lesson from any video platform, not YouTube only: Vimeo, Google Drive, Google Slides, Facebook, Dailymotion, Loom, Wistia, Bunny Stream, Cloudflare Stream, Microsoft Stream (SharePoint / OneDrive), TikTok, Twitch, Streamable, Internet Archive, SoundCloud, Spotify, or any other `https` page that can be embedded (§1.1) | With the player-embeds merge, still **OFF** for every center until the platform lists it |
-| **P2** | Protected video: encrypted segments, short-lived keys per viewing session, one playback at a time, a device limit, a moving watermark, protection alerts; anti-cheat flags on quizzes; item analysis | Built in Phase 9b (the processing, the playback API, the player: §1.2), **OFF**: no center is listed for protected video (the console's `learning.video`) until the §6 tests are written down (the owner approved the protection copy as written on 2026-10-22, §3). Nothing about it may be said as available before a center is listed |
+| **P2** | Protected video: encrypted segments, short-lived keys per viewing session, one playback at a time, a device limit, a moving watermark, protection alerts; anti-cheat flags on quizzes; item analysis | Built in Phase 9b (the processing, the playback API, the player: §1.2); the owner approved the protection copy as written on 2026-10-22 (§3). **Offered since 2026-10-23 ~16:00**: the console's «الفيديو المحمي» = «جميع مراكز التعلّم» (`learning.video`), so help article 23 is live and the approved P2 lines may be said (§8.3). §6's table is still empty: [owner] record the protection tests there |
 | **P3** | App-only lessons «في التطبيق فقط» through the Phase 8 apps; drawing and molecule editors; fill-in-the-blank | Not built |
 
 **Turning it on, in this order** (each step is enforced by the code):
@@ -113,8 +113,8 @@ only once P3's capture tests pass (§6).
 
 **Approved (2026-10-22):** the owner approved, as written, the P2 lines below, the staff-side help (without its P3 last
 sentence), the learner's notice under the player, and help article 23 «دروس الفيديو المحمي»'s «حدود الحماية», «ما يراه
-الطالب» and privacy sentences. They are still said only once protected video is offered to a center (the article is held
-by the CMS seed's gate `video` until then, docs/OPS.md §14.2).
+الطالب» and privacy sentences. They are said only while protected video is offered to a center (the article is held
+by the CMS seed's gate `video` otherwise, docs/OPS.md §14.2) — the case since 2026-10-23 (§1, §8.3).
 
 The claims audit (Phase 7's process: every public text checked against the code before it ships) checks every text
 that mentions protection — the site, sales messages, the help center, the app, the portal, WhatsApp templates.
@@ -227,7 +227,7 @@ This chapter is what the site, the help center and support **say**; the code's r
 
 ### 8.1 Who has «التعلّم»
 
-| Plan (`plans.code`) | «التعلّم» | Protected video (once offered, §3) | Learning storage |
+| Plan (`plans.code`) | «التعلّم» | Protected video (offered since 2026-10-23) | Learning storage |
 |---|---|---|---|
 | «الباقة الأساسية» (`standard`, 1,140 / 11,400 ج.م) | ✗ | ✗ | — |
 | «باقة التعلّم» (`learning`, 1,640 / 16,400 ج.م) | ✓ | ✓ | 5 GB + packs |
@@ -266,12 +266,17 @@ This chapter is what the site, the help center and support **say**; the code's r
 - /pricing, the landing pages and the help center say: two plans; «التعلّم» only in «باقة التعلّم» and the trial; the
   storage pack and its price (bound to the add-on's row, never typed in a page); upgrades and packs mid-period for the
   days left; downgrades and removals at the renewal; nothing deleted.
-- What counts in the storage is said **without videos** — «ملفات PDF والصور والرسوم في الدروس»; YouTube and other
-  platforms' lessons do not count (they stay on those platforms) — because protected video is not offered to any center
-  yet. Help article 23 «دروس الفيديو المحمي» (held by the seed gate `video`) says how a video counts. **When protected
-  video is offered to a center:** add LEARNING_PLAN_VIDEO_FEATURE to the Learning plan's features (`/admin/plans`) and
-  the converted videos to the pricing FAQ «ماذا يُحسب من مساحة ملفات التعلّم؟» (a seed change + `cms-sync`), after the
-  claims audit.
+- **Protected video is offered (2026-10-23, every learning center; the P2 copy approved as written on 2026-10-22).**
+  So: the Learning plan's features carry LEARNING_PLAN_VIDEO_FEATURE — two approved P2 lines verbatim, «فيديوهات مشفّرة
+  لا تعمل خارج حساب الطالب، وعلامة مائية متحركة تكشف من سرّب الفيديو» (`cms/seed/plans.ts` = migration 0018's insert);
+  /pricing's «ما الفرق بين الباقتين؟» names «فيديوهات مشفّرة لا تعمل خارج حساب الطالب»; and what counts in the storage
+  is said **with the videos** — «ملفات PDF والصور والرسوم في الدروس، والفيديوهات التي ترفعها بعد تحويلها بكل جوداتها»,
+  never the original (kept 30 days for reprocessing); YouTube and other platforms' lessons do not count. Help article 23
+  «دروس الفيديو المحمي» (the seed gate `video`, open) says the reservation. Nothing else about protection: §3's
+  forbidden list stands (no «لا يمكن تسجيل الفيديو», no DRM, nothing about filming or iPhone).
+- **If protected video stops being offered** (the console's «الفيديو المحمي» back to off): remove the line in
+  `/admin/plans`, and the video clauses of the pricing FAQ and help 16 / 21 (a seed change + `cms-sync`); the gate holds
+  article 23 by itself.
 - Never: «باقة واحدة»، «سعر واحد»، «لا توجد إضافات مدفوعة»، «الباقة الاحترافية» (the Basic plan's name before Phase 10), a
   pack called «باقة إضافية» (a pack is not a plan).
 

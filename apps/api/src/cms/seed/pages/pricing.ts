@@ -13,8 +13,10 @@
  * price, site-kit/blocks/pricing.ts) — and no «باقة واحدة» / «لا توجد إضافات مدفوعة» claim. The feature grid is what BOTH
  * plans include; the FAQ adds the difference between the plans, the trial on the Learning plan, upgrading mid-period
  * (the days left only), the extra storage, what counts in the learning storage, and moving back to Basic at the renewal.
- * Claims (docs/LEARNING.md §3, D16): nothing about protected video, so the storage answer names only what a center
- * uploads to «التعلّم» today (PDFs, pictures, diagrams); no price or pack limit is written (they are the plans' rows).
+ * Claims (docs/LEARNING.md §3, §8.3): protected video is offered to every learning center since 2026-10-23, so the
+ * difference names it with the approved P2 line («فيديوهات مشفّرة لا تعمل خارج حساب الطالب») and the storage answer
+ * counts the converted videos (every quality; never the original kept 30 days for reprocessing — the owner's decision
+ * 2); no price or pack limit is written (they are the plans' rows).
  */
 import { BOOK_DEMO, MORE_QUESTIONS, NEW_BADGE, START_TRIAL, ctaBand, l, noText, pageHero, qa, section, seo } from '../kit.js';
 import type { SeedPage } from '../types.js';
@@ -159,9 +161,9 @@ export const PRICING_PAGE: SeedPage = {
         title: l('أسئلة اشتراك المركز والدفع', 'Subscription and payment questions'),
         items: [
           qa('ما الفرق بين الباقتين؟',
-            'تشمل الباقتان كل ما يحتاجه مركزك لإدارة الطلاب والحضور والتحصيل والتواصل: شاشة الاستقبال، والمدفوعات، والدرجات، وواتساب للأعمال، وموقع المركز، وبوابة الطلاب وأولياء الأمور. وتضيف «باقة التعلّم» إليها «التعلّم»: مقررات ودروس واختبارات إلكترونية يدرسها طلابك في بوابة المركز، ومعها 5 جيجابايت لملفات التعلّم.',
+            'تشمل الباقتان كل ما يحتاجه مركزك لإدارة الطلاب والحضور والتحصيل والتواصل: شاشة الاستقبال، والمدفوعات، والدرجات، وواتساب للأعمال، وموقع المركز، وبوابة الطلاب وأولياء الأمور. وتضيف «باقة التعلّم» إليها «التعلّم»: مقررات ودروس واختبارات إلكترونية يدرسها طلابك في بوابة المركز، وفيديوهات مشفّرة لا تعمل خارج حساب الطالب، ومعها 5 جيجابايت لملفات التعلّم.',
             'What is the difference between the two plans?',
-            'Both plans include everything your center needs to run students, attendance, payments and messages: the reception screen, payments, marks, WhatsApp Business, the center website and the student and guardian portal. The Learning plan adds “Learning”: online courses, lessons and quizzes your students study in the center’s portal, with 5 GB for learning files.'),
+            'Both plans include everything your center needs to run students, attendance, payments and messages: the reception screen, payments, marks, WhatsApp Business, the center website and the student and guardian portal. The Learning plan adds “Learning”: online courses, lessons and quizzes your students study in the center’s portal, encrypted videos that do not play outside the student’s account, and 5 GB for learning files.'),
           qa('ما الباقة التي أجرّبها؟',
             'تبدأ التجربة المجانية على «باقة التعلّم» بكل مزاياها لمدة 14 يومًا. وعند اشتراك مركزك تختار «الباقة الأساسية» أو «باقة التعلّم»، شهريًا أو سنويًا. وإذا اخترت «الباقة الأساسية» تبقى مقرراتك واختباراتك الإلكترونية محفوظة، وتعود إليها متى رقّيت باقتك.',
             'Which plan do I try?',
@@ -183,9 +185,9 @@ export const PRICING_PAGE: SeedPage = {
             'What if I need more space for learning files?',
             'Add “Extra learning storage 5 GB” to the Learning plan on the “Center subscription” page, at the price shown under the plan. The space is added as soon as it is paid — for the current period you pay for the days left only — and then renews with the center’s subscription. You can add more than one pack.'),
           qa('ماذا يُحسب من مساحة ملفات التعلّم؟',
-            'الملفات التي ترفعها إلى «التعلّم» فقط: ملفات PDF والصور والرسوم في الدروس. ولا تُحسب دروس الفيديو من YouTube والمنصات الأخرى لأنها تبقى على تلك المنصات، ولا صور موقع المركز. وإذا امتلأت المساحة لا يُحذف شيء: تبقى الدروس كما هي، ويتوقف رفع ملفات جديدة حتى تزيد المساحة.',
+            'ملفات «التعلّم» كلها: ملفات PDF والصور والرسوم في الدروس، والفيديوهات التي ترفعها بعد تحويلها بكل جوداتها. ولا يُحسب الملف الأصلي للفيديو الذي يُحفظ 30 يومًا لإعادة المعالجة، ولا دروس الفيديو من YouTube والمنصات الأخرى لأنها تبقى على تلك المنصات، ولا صور موقع المركز. وإذا امتلأت المساحة لا يُحذف شيء: تبقى الدروس كما هي، ويتوقف رفع ملفات جديدة حتى تزيد المساحة.',
             'What counts toward the learning storage?',
-            'Only the files you upload to “Learning”: the PDFs, pictures and diagrams in your lessons. Video lessons from YouTube and other platforms do not count, because they stay on those platforms, and neither do your center website’s pictures. If the space fills up, nothing is deleted: your lessons stay as they are, and new uploads stop until you add space.'),
+            'Every file of “Learning”: the PDFs, pictures and diagrams in your lessons, and the videos you upload once they are converted, in all their qualities. A video’s original file, kept for 30 days for reprocessing, does not count, nor do video lessons from YouTube and other platforms, because they stay on those platforms, nor your center website’s pictures. If the space fills up, nothing is deleted: your lessons stay as they are, and new uploads stop until you add space.'),
           qa('هل أستطيع العودة إلى الباقة الأساسية؟',
             'نعم، ويسري ذلك من التجديد التالي: اختر «الباقة الأساسية» للتجديد من صفحة «اشتراك المركز»، وتبقى «باقة التعلّم» حتى نهاية الفترة المدفوعة. بعدها يتوقف «التعلّم» لطلابك وفريقك دون أن يُحذف شيء، فتبقى المقررات والاختبارات والملفات محفوظة وتعود عند الترقية. وبالطريقة نفسها تقلّل المساحة الإضافية أو تزيلها من التجديد التالي.',
             'Can I go back to the Basic plan?',

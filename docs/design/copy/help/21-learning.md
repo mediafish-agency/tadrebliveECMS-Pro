@@ -55,7 +55,7 @@ excerpt_en: Courses, lessons and online quizzes in your center’s portal: turni
 
 ### مساحة ملفات التعلّم
 
-تشمل «باقة التعلّم» 5 جيجابايت للملفات التي ترفعها إلى «التعلّم»: ملفات PDF والصور والرسوم في الدروس. ولا تُحسب دروس الفيديو من YouTube والمنصات الأخرى لأنها تبقى على تلك المنصات، ولا صور موقع المركز. ترى المستخدم منها في «نظرة عامة» ← «مساحة التخزين».
+تشمل «باقة التعلّم» 5 جيجابايت للملفات التي ترفعها إلى «التعلّم»: ملفات PDF والصور والرسوم في الدروس، والفيديوهات بعد تحويلها بكل جوداتها. ولا يُحسب الملف الأصلي للفيديو الذي يُحفظ 30 يومًا لإعادة المعالجة، ولا دروس الفيديو من YouTube والمنصات الأخرى لأنها تبقى على تلك المنصات، ولا صور موقع المركز. ترى المستخدم منها في «نظرة عامة» ← «مساحة التخزين».
 
 إذا امتلأت المساحة لا يُحذف شيء: تبقى الدروس كما هي، ويُرفض رفع ملف جديد حتى تزيد المساحة. ويزيدها مالك المركز بحزم من «مساحة تعلّم إضافية 5 جيجابايت» من صفحة «اشتراك المركز»، تضيف كل حزمة 5 جيجابايت.
 
@@ -111,7 +111,7 @@ If you chose sign-in by code, issue each student a PIN from the student’s page
 
 ### Learning storage
 
-The Learning plan includes 5 GB for the files you upload to “Learning”: the PDFs, pictures and diagrams in your lessons. Video lessons from YouTube and other platforms do not count, because they stay on those platforms, and neither do your center website’s pictures. You see what is used under “Overview” → “Storage”.
+The Learning plan includes 5 GB for the files you upload to “Learning”: the PDFs, pictures and diagrams in your lessons, and videos once converted, in all their qualities. A video’s original file, kept for 30 days for reprocessing, does not count, nor do video lessons from YouTube and other platforms, because they stay on those platforms, nor your center website’s pictures. You see what is used under “Overview” → “Storage”.
 
 If the space fills up, nothing is deleted: lessons stay as they are, and a new upload is refused until there is more space. The center’s owner adds space with packs of “Extra learning storage 5 GB” on the “Center subscription” page, each adding 5 GB.
 
