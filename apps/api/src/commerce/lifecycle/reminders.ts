@@ -21,7 +21,9 @@ import { eq, sql } from 'drizzle-orm';
 import { loggableError } from '../../core/http/all-exceptions.filter.js';
 import { runInPlatformTx } from '../../core/tenancy/tenant-context.js';
 import { platformDb } from '../../db/platform-db.js';
-import { saasSubscriptions, tenants } from '../../db/platform.schema.js';
+import { saasPlanPrices, saasSubscriptions, tenants } from '../../db/platform.schema.js';
+import { planById } from '../plans/plans.service.js';
+import { readPlanEntitlements, addDays, type L } from '@ecms/shared';
 import type { PlatformConn } from '../../db/types.js';
 import { activePending } from '../billing/dto.js';
 import { customerOf } from '../billing/customers.js';
@@ -30,7 +32,7 @@ import { OdooService } from '../odoo/odoo.service.js';
 import { billingEnabled, SubscriptionsService, writeEvent, type SubscriptionRow } from '../subscriptions/subscriptions.service.js';
 import { invoiceOfferable, orderOffer, orderOfferable, paymentInProgress } from './lifecycle.js';
 import { notifyOwners } from './owner-notify.js';
-import { dueReminders, reminderTemplateCode, reminderWireParams, type ReminderOffer, type ReminderPaid, type ReminderSpec } from './reminder-plan.js';
+import { dueReminders, reminderTemplateCode, reminderWireParams, type ReminderOffer, type ReminderPaid, type ReminderPlans, type ReminderSpec } from './reminder-plan.js';
 import { SubscriptionBilling, type LiveOffer } from './subscription-billing.js';
 
 export interface RemindRun {
@@ -81,7 +83,12 @@ export class SubscriptionReminders {
          or exists (select 1 from billing_orders o where o.subscription_id = s.id and o.environment = ${currentBillingEnv()}
            and o.state in ('draft', 'awaiting_payment', 'pending'))
          or exists (select 1 from subscription_events e where e.tenant_id = s.tenant_id and e.subscription_id = s.id and e.kind = 'paid'
-           and e.at > now() - make_interval(days => ${PAID_LOOKBACK_DAYS})))
+           and e.at > now() - make_interval(days => ${PAID_LOOKBACK_DAYS}))
+         -- Phase 10: plan / pack notes, a grace ending, a renewal choice or a paid pending period
+         or exists (select 1 from subscription_events e where e.tenant_id = s.tenant_id and e.subscription_id = s.id and e.kind = 'note'
+           and e.reason in ('plan_changed', 'addons_changed') and e.at > now() - make_interval(days => ${PAID_LOOKBACK_DAYS}))
+         or (s.learning_grace_until is not null and s.learning_grace_until >= ${today}::date and s.learning_grace_until <= ${today}::date + 14)
+         or s.next_price_id is not null or s.pending_plan_id is not null)
        order by s.id`);
     return (r.rows as { id: number }[]).map((x) => Number(x.id));
   }
@@ -97,7 +104,9 @@ export class SubscriptionReminders {
     const billingOn = await billingEnabled(conn);
     const live = await this.billing.liveOffer(conn, s.id);
     const checkout = !live && !s.currentPeriodEnd ? await this.billing.checkoutPossible(conn, s, now, ready) : false;
-    let specs = dueReminders({ sub: s, live: live ? reminderOffer(live, now) : null, paid: await this.recentPaid(conn, s), checkoutPossible: checkout }, today);
+    let specs = dueReminders({
+      sub: s, live: live ? reminderOffer(live, now) : null, paid: await this.recentPaid(conn, s), checkoutPossible: checkout, plans: await this.plans(conn, s, today),
+    }, today);
     if (!billingOn) specs = specs.filter((x) => RECEIPT_KINDS.has(x.kind));
     if (!specs.length) return 0;
     const sent = await this.sentKeys(conn, s, specs.map((x) => x.key));
@@ -109,6 +118,37 @@ export class SubscriptionReminders {
       if (await this.record(s.id, spec, delivery === 'no_owner' ? null : delivery.at, now, t)) n++;
     }
     return n;
+  }
+
+  /** Phase 10: the plan side of the reminders (reminder-plan.ts ReminderPlans). */
+  private async plans(conn: PlatformConn, s: SubscriptionRow, _today: string): Promise<ReminderPlans> {
+    const inForce = await planById(s.planId, conn);
+    let renewal = s.pendingPlanId ? await planById(s.pendingPlanId, conn) : null;
+    if (!renewal) {
+      const pid = s.nextPriceId ?? s.priceId;
+      const [p] = pid ? await conn.select({ planId: saasPlanPrices.planId }).from(saasPlanPrices).where(eq(saasPlanPrices.id, pid)).limit(1) : [];
+      renewal = p ? await planById(p.planId, conn) : inForce;
+    }
+    const r = await conn.execute(sql`select id, reason, details from subscription_events where tenant_id = ${s.tenantId} and subscription_id = ${s.id}
+      and kind = 'note' and reason in ('plan_changed', 'addons_changed') and at > now() - make_interval(days => ${PAID_LOOKBACK_DAYS}) order by id`);
+    const changes: { key: string; plan: L | null; addonsAfter: number | null }[] = [];
+    for (const row of r.rows as { id: number; reason: string; details: Record<string, unknown> }[]) {
+      const d = row.details ?? {};
+      const key = typeof d['invoiceId'] === 'number' ? String(d['invoiceId']) : `e${row.id}`;
+      if (row.reason === 'plan_changed' && d['source'] === 'change' && typeof d['to'] === 'string') {
+        const [p] = (await conn.execute(sql`select name from plans where code = ${d['to']}`)).rows as { name: L }[];
+        if (p) changes.push({ key, plan: p.name, addonsAfter: null });
+      }
+      if (row.reason === 'addons_changed' && d['addons'] && typeof d['addons'] === 'object') {
+        const grown = Object.values(d['addons'] as Record<string, [number, number]>).filter((x) => Array.isArray(x) && x[1] > x[0]);
+        if (grown.length) changes.push({ key, plan: null, addonsAfter: grown.reduce((n, x) => n + x[1], 0) });
+      }
+    }
+    return {
+      planLearning: readPlanEntitlements(inForce?.entitlements).learning, renewalLearning: readPlanEntitlements(renewal?.entitlements).learning,
+      renewalPlan: renewal?.code ?? null, renewalStart: s.pendingFrom ?? (s.currentPeriodEnd ? addDays(s.currentPeriodEnd, 1) : null),
+      graceUntil: s.learningGraceUntil ?? null, changes,
+    };
   }
 
   /** The `paid` events of the last days (applied ones only). */
@@ -185,7 +225,7 @@ export class SubscriptionReminders {
         const lang: Lang = customer?.lang === 'en' ? 'en' : 'ar';
         return issuer.queueNotification({
           tenantId: s.tenantId, phone, templateCode: reminderTemplateCode(spec.kind), lang,
-          params: reminderWireParams(spec, lang === 'en' ? (t.nameEn ?? t.nameAr) : t.nameAr),
+          params: reminderWireParams(spec, lang === 'en' ? (t.nameEn ?? t.nameAr) : t.nameAr, lang),
           dedupeKey: `${s.tenantId}.${spec.kind}.${cairoToday(now)}`,
         }, conn);
       });

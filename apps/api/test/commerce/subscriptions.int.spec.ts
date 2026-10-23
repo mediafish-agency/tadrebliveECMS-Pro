@@ -63,7 +63,7 @@ describe.skipIf(!h.up)('plans, subscriptions and the lifecycle (integration)', (
     await h.dropAll();
   }, 120_000);
 
-  it('the console: an explicit founding choice; no choice = a standard trial (never founding after the cutoff)', async () => {
+  it('the console: an explicit founding choice; no choice = a Learning-plan trial (Phase 10; never founding after the cutoff)', async () => {
     const r = await h.call<{ tenantId: number }>('POST', API.platform.tenants, {
       token: admin.token,
       body: { slug: foundingSlug, nameAr: 'مركز مؤسس', ownerName: 'مالك المركز', ownerPhone: '01022200001', ownerPassword: 'Owner-pw-2026', subscription: { planCode: 'founding' } },
@@ -81,7 +81,7 @@ describe.skipIf(!h.up)('plans, subscriptions and the lifecycle (integration)', (
     expect((await planByCode('founding'))!.id).toBe(f.planId);
     const s = await subOf(standard);
     expect(s).toMatchObject({ billingMode: 'invoice', state: 'trialing', trialEndsAt: addDays(cairoToday(), 14) });
-    expect((await planByCode('standard'))!.id).toBe(s.planId);
+    expect((await planByCode('learning'))!.id).toBe(s.planId);
 
     const t = (await tenantBySlug(standardSlug))!;
     expect(t).toMatchObject({ plan: 'trial', source: 'console', access: 'full', signupId: null });
@@ -171,8 +171,14 @@ describe.skipIf(!h.up)('plans, subscriptions and the lifecycle (integration)', (
     const view = await h.call<CenterSubscriptionView>('GET', API.saas.subscription, { host, token: ownerToken });
     expect(view.status).toBe(200);
     expect(view.body).toMatchObject({
-      state: 'trialing', access: 'full', billingMode: 'invoice', plan: { code: 'standard' }, daysLeft: 14, billingEnabled: false, contactWhatsApp: null,
+      state: 'trialing', access: 'full', billingMode: 'invoice', plan: { code: 'learning' }, daysLeft: 14, billingEnabled: false, contactWhatsApp: null,
       trialEndsAt: addDays(cairoToday(), 14),
+      // Phase 10: the Learning trial's entitlements and 5 GB; a trial chooses at checkout (no mid-period change)
+      planState: {
+        entitlements: { learning: true, video: true, source: { learning: 'plan', video: 'plan' }, graceUntil: null }, learningGraceUntil: null, pendingPlan: null,
+        nextPlan: null, addons: [], learningStorage: { usedBytes: 0, limitBytes: 5 * 1024 ** 3, baseBytes: 5 * 1024 ** 3, addonBytes: 0 },
+        change: { available: false, blockedBy: 'trial' },
+      },
     });
     // a staff member who is not the owner
     const staffId = await withClient(t.dbName, 'a1-test', async (c) => (await c.query<{ id: number }>(
@@ -202,7 +208,7 @@ describe.skipIf(!h.up)('plans, subscriptions and the lifecycle (integration)', (
     expect((await override(standard, 'set-plan', { reason: 'سنوي', planCode: 'standard', period: 'year', when: 'renewal' })).status).toBe(409);
     expect((await override(standard, 'note', { reason: 'اتصل المالك بالدعم' })).body.events[0]).toMatchObject({ kind: 'note', reason: 'اتصل المالك بالدعم' });
 
-    // founding and back: free and active, then a fresh standard trial
+    // founding and back: free and active, then a fresh trial — on the Learning plan (Phase 10)
     expect((await override(standard, 'set-founding', { reason: 'مركز شريك', founding: true })).body.subscription).toMatchObject({ billingMode: 'free', state: 'active', trialEndsAt: null });
     expect((await override(standard, 'set-founding', { reason: 'انتهت الشراكة', founding: false })).body.subscription).toMatchObject({ billingMode: 'invoice', state: 'trialing', trialEndsAt: addDays(cairoToday(), 14) });
 
@@ -212,7 +218,7 @@ describe.skipIf(!h.up)('plans, subscriptions and the lifecycle (integration)', (
     expect(audit.every((a) => a.adminId === admin.id || a.adminId === null)).toBe(true);
     const detail = await h.call<SaasSubscriptionDetail>('GET', API.platform.subscriptions.get(standard), { token: admin.token });
     expect(detail.body.events.map((e) => e.kind).slice(0, 2)).toEqual(['admin_override', 'admin_override']);
-    expect(detail.body.subscription.plan).toMatchObject({ code: 'standard', billable: true });
+    expect(detail.body.subscription.plan).toMatchObject({ code: 'learning', billable: true });
     expect((await h.call('GET', API.platform.subscriptions.get(999_999), { token: admin.token })).status).toBe(404);
   });
 

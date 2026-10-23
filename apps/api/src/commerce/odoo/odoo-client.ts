@@ -182,7 +182,7 @@ const CartConfigSchema = z.object({
   reference_hours: z.number().default(48),
   card_mode: z.enum(['server_side', 'express_checkout']).nullish().catch(null).transform((v) => v ?? null),
   // v1.4 (§24.4): create_order takes lines[] only when this is true (absent / malformed = a v1.3 cart addon: false)
-  lines: z.boolean().nullish().catch(null).transform((v) => v === true),
+  lines: z.boolean().nullish().catch(null).transform((v) => (v === true ? true : undefined)),
   max_lines: z.number().int().min(1).max(100).nullish().catch(null).transform((v) => v ?? undefined),
 }).transform((c): OdooCartConfig => (cardEntryOffersCard(c.card_entry) ? c : { ...c, methods: c.methods.filter((m) => m !== 'card'), saved_cards: false })) satisfies z.ZodType<OdooCartConfig>;
 

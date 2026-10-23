@@ -56,7 +56,7 @@ import { activePrice, planByCode, planById, type PlanRow, type PriceRow } from '
 import { addonStates } from '../../subscriptions/plan-state.js';
 import { addonCatalog, addonPriceFor, addonQuantitiesOf, documentLines, orderLineDoc, planAllowsAddon, storedLines } from '../lines.js';
 import { changeEnvOf, changeExpiresAt, computeQuote } from '../plan-change.js';
-import { saasSubscriptions, tenants } from '../../../db/platform.schema.js';
+import { saasPlanPrices, saasSubscriptions, tenants } from '../../../db/platform.schema.js';
 import { raiseOpsAlert } from '../../../platform/ops-alerts.js';
 import { saasError } from '../../common/messages.js';
 import { OdooTransportError } from '../../odoo/odoo-client.js';
@@ -169,17 +169,26 @@ export class OrderPaymentService {
   }
 
   /**
-   * The checkout's choice (Phase 10): the plan (absent = the plan in force; another one must be public, active and
-   * billable — 409 plan_not_available), its active price for the period (409 checkout_blocked price_not_set), the packs
+   * The checkout's choice (Phase 10): the plan (absent = the plan in force — for a RENEWAL the renewal's plan: next_price_id's,
+   * else the pending period's / the price in force's, so a downgrade chosen with PUT renewal is what the page pays; another
+   * one must be public, active and billable — 409 plan_not_available), its active price for the period (409
+   * checkout_blocked price_not_set), the packs
    * (absent: none for a new period, the renewal's choices for a renewal; each known — 404 addon_not_found —, within its
    * max — 422 addon_quantity_invalid —, allowed by the plan — 409 addon_needs_learning_plan —, priced, and only when
    * mediafish takes lines — 409 lines_unsupported).
    */
   private async selection(
-    sub: { id: number; planId: number }, period: SaasPeriod, choice: Pick<SaasCreateOrderRequest, 'planCode' | 'addons'>, kind: string, linesOk: boolean,
+    sub: { id: number; planId: number; priceId: number | null; nextPriceId: number | null; pendingPlanId: number | null },
+    period: SaasPeriod, choice: Pick<SaasCreateOrderRequest, 'planCode' | 'addons'>, kind: string, linesOk: boolean,
   ): Promise<{ plan: PlanRow; price: PriceRow; addons: Record<string, number> }> {
     const conn = platformDb();
-    const current = (await planById(sub.planId, conn))!;
+    let currentId = sub.planId;
+    if (kind === 'renewal') {
+      const pid = sub.nextPriceId ?? sub.priceId;
+      const [rp] = pid ? await conn.select({ planId: saasPlanPrices.planId }).from(saasPlanPrices).where(eq(saasPlanPrices.id, pid)).limit(1) : [];
+      currentId = rp?.planId ?? sub.pendingPlanId ?? sub.planId;
+    }
+    const current = (await planById(currentId, conn))!;
     let plan = current;
     if (choice.planCode && choice.planCode !== current.code) {
       const p = await planByCode(choice.planCode, conn);
@@ -230,6 +239,8 @@ export class OrderPaymentService {
     if (!sub) throw saasError('subscription_not_found');
     const first = await computeQuote(platformDb(), sub, req, e, today, now.getTime());
     const confirm = (q: SaasChangeQuote): void => {
+      // a v1.3 mediafish: the contract's own refusal (packs and changes wait for order lines)
+      if (q.blockedBy === 'lines_unsupported') throw tableError(SAAS_PLAN_ERRORS, 'lines_unsupported');
       if (!q.available) throw tableError(SAAS_PLAN_ERRORS, 'plan_change_blocked', { why: q.blockedBy });
       if (typeof req.expectedGross !== 'number' || !Number.isFinite(req.expectedGross) || toPiastres(req.expectedGross) !== toPiastres(q.totalGross)) {
         throw tableError(SAAS_PLAN_ERRORS, 'change_quote_changed', { quote: q });

@@ -263,11 +263,15 @@ export async function startBillingHarness(opts: HarnessOptions = {}) {
       }).returning();
       return { tenantId: t!.id, slug, subscriptionId: s!.id };
     },
-    /** A real center (its database and owner): the owner's user id and a token for the center host. */
-    async provisionCenter(phone: string) {
+    /**
+     * A real center (its database and owner): the owner's user id and a token for the center host. Phase 10: a new
+     * center's trial is on the Learning plan; these specs keep the Basic plan (`standard`, 1140 / 11400: one v1.3-style
+     * plan line) unless `planCode` says otherwise.
+     */
+    async provisionCenter(phone: string, planCode: string = 'standard') {
       const slug = runSlug('p');
       const created = await app!.get(TenantsService).create(
-        { slug, nameAr: `مركز ${slug}`, nameEn: null, plan: undefined, ownerName: 'مالك المركز', ownerPhone: phone, ownerPassword: 'Owner-pw-2026' },
+        { slug, nameAr: `مركز ${slug}`, nameEn: null, plan: undefined, ownerName: 'مالك المركز', ownerPhone: phone, ownerPassword: 'Owner-pw-2026', subscription: { planCode } },
         { wait: true },
       );
       const [t] = await platformDb().select().from(tenants).where(eq(tenants.id, created.tenantId));

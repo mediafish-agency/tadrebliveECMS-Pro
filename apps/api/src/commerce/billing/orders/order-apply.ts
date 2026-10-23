@@ -265,8 +265,12 @@ export async function applyOrderPulled(tx: PlatformConn, o: OrderRow, odoo: Odoo
     if (odoo.booking_error === 'amount_mismatch' || !amountOk || !sameMoney(inv.amount_total, o.expectedGross)) {
       return mismatch('paid', { invoiceTotal: inv.amount_total, bookingError: odoo.booking_error });
     }
-    if (inv.lines) {
-      // v1.4: the money per product (an accountant's extra line, a drifted pack line…): never applied, a human decides
+    // an order of an earlier release (no lines of its own) booked on a product without its ECMS code (O1: `product_code`
+    // "" — the environment's «Invoice Product» of an Odoo upgraded meanwhile) is checked on its total only
+    const legacyBlank = inv.lines?.every((l) => l.product_code === '') && !(await storedLines(tx, { orderId: o.id })).length;
+    if (inv.lines && !legacyBlank) {
+      // v1.4: the money per ECMS product code (the invoice line's own `product_code`, never Odoo's product — production books
+      // every line on the environment's one «Invoice Product»): an accountant's extra line, a drifted pack line… never applied
       const want = totalsByProduct(await documentLines(tx, {
         orderId: o.id, planId: o.planId, priceId: o.priceId, period: o.period, periodStart: o.periodStart, periodEnd: o.periodEnd, expectedGross: o.expectedGross,
       }));
