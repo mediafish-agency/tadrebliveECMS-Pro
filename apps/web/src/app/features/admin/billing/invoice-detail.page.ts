@@ -145,7 +145,7 @@ const OP_TONE: Record<string, string> = { pending: 'info', in_flight: 'info', in
               <section class="card flush">
                 <header class="section-header pad"><span class="section-icon"><tui-icon icon="@tui.banknote" /></span><h2>{{ 'platform.billing.detail.payments' | transloco }}</h2></header>
                 @if (det.payments.length) {
-                  <div class="table-wrap">
+                  <div class="table-wrap" tabindex="0" role="region" [attr.aria-label]="'platform.billing.detail.payments' | transloco">
                     <table class="simple">
                       <thead><tr>
                         <th scope="col">{{ 'platform.billing.cols.date' | transloco }}</th><th scope="col">{{ 'platform.billing.cols.amount' | transloco }}</th>
@@ -165,7 +165,7 @@ const OP_TONE: Record<string, string> = { pending: 'info', in_flight: 'info', in
               <section class="card">
                 <header class="section-header"><span class="section-icon"><tui-icon icon="@tui.activity" /></span><h2>{{ 'platform.billing.detail.events' | transloco }}</h2></header>
                 @if (det.events.length) {
-                  <ol class="events">
+                  <ol class="events" tabindex="0" [attr.aria-label]="'platform.billing.detail.events' | transloco">
                     @for (e of det.events; track e.id) {
                       <li [attr.data-source]="e.source">
                         <span class="ev-src">{{ 'platform.billing.sources.' + e.source | transloco }}</span>
@@ -187,7 +187,7 @@ const OP_TONE: Record<string, string> = { pending: 'info', in_flight: 'info', in
                 <header class="section-header pad"><span class="section-icon"><tui-icon icon="@tui.server-cog" /></span>
                   <div><h2>{{ 'platform.billing.detail.ops' | transloco }}</h2><div class="hint">{{ 'platform.billing.detail.opsHint' | transloco }}</div></div></header>
                 @if (det.ops.length) {
-                  <div class="table-wrap">
+                  <div class="table-wrap" tabindex="0" role="region" [attr.aria-label]="'platform.billing.detail.ops' | transloco">
                     <table class="simple">
                       <thead><tr>
                         <th scope="col">{{ 'platform.billing.cols.op' | transloco }}</th><th scope="col">{{ 'platform.billing.cols.state' | transloco }}</th>
