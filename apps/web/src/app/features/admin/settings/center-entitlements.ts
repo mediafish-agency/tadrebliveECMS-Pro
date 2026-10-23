@@ -61,6 +61,8 @@ export class CenterEntitlementsLookup {
       const domain: Domain = {
         and: [
           ['planId', 'in', ids],
+          // an ended center has no access left to lose
+          ['state', '!=', 'ended'],
           { or: [['learningGraceUntil', 'not set'], ['learningGraceUntil', '<', '$today']] },
           ...(exceptIds.length ? [['tenantId', 'not in', [...exceptIds]] as Domain] : []),
         ],
