@@ -205,6 +205,9 @@ export const saasPlanModel: ModelDef = {
     highlight: { type: 'bool', label: { ar: 'مميزة', en: 'Highlighted' }, list: 'optional' },
     // enforced since Phase 9 (L-A1's LIMITS_RESOLVER: a center's own value, else its plan's, else the default)
     limits: { type: 'json', label: { ar: 'حدود الباقة', en: 'Plan limits' } },
+    // Phase 10 (saas-plans.ts PLAN_ENTITLEMENT_KEYS): {learning, video} — «التعلّم» and protected video by plan, edited on
+    // /admin/plans/:id beside the limits; checked by the plan hook (checkPlanEntitlements)
+    entitlements: { type: 'json', label: { ar: 'ما تشمله الباقة', en: 'Included' } },
     sort: { type: 'int', label: { ar: 'الترتيب', en: 'Order' }, sort: true, list: 'optional' },
     active: ACTIVE_FIELD,
     createdAt: CREATED_AT,
@@ -295,6 +298,8 @@ export const saasSubscriptionModel: ModelDef = {
     lockedEndsAt: { type: 'date', label: { ar: 'نهاية الإغلاق', en: 'Lock ends' }, readonly: true, list: 'optional' },
     cancelAtPeriodEnd: { type: 'bool', label: { ar: 'الإلغاء في نهاية الفترة', en: 'Cancel at period end' }, readonly: true, filter: true },
     exemptUntil: { type: 'date', label: { ar: 'أيام مجانية حتى', en: 'Complimentary until' }, readonly: true, filter: true, list: 'optional' },
+    // Phase 10: a paying Basic center keeps «التعلّم» through this day (the override `learning-grace`)
+    learningGraceUntil: { type: 'date', label: { ar: 'يستمر التعلّم حتى', en: 'Learning kept until' }, readonly: true, filter: true, sort: true, list: 'optional', exp: true },
     payOfferedAt: { type: 'datetime', label: { ar: 'تاريخ عرض الدفع', en: 'Payment offered' }, readonly: true },
     createdAt: CREATED_AT,
   },
