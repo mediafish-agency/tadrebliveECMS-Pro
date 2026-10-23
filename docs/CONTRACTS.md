@@ -7944,3 +7944,24 @@ notices v2 as written (2026-10-22).
 **Open (p9b-int, 2026-10-23; a follow-up, not in this release):** replacing the video of a PUBLISHED video lesson should
 keep the old video playing until the new one is processed; today the lesson's save with the new, still-processing media
 is refused (`media_not_ready`), so staff must wait for «جاهز» before saving the replacement.
+
+**Open (p9b-int, 2026-10-23): Caddy's admin API on a unix socket — NOT changed in this release.** p9b-fa noticed that
+production's `deploy/Caddyfile` leaves the admin API on Caddy's default `localhost:2019`, so any local process can
+reconfigure the front door (the worker's unit now denies localhost, security review #8). Checked with a real Caddy
+v2.11.7 (production's version): `admin unix//<dir>/admin.sock|0660` validates and runs (the socket is created
+`srw-rw----`), a later `caddy reload` reaches it through the config, and `curl --unix-socket <sock>
+http://localhost/config/` reads the live config. Why it was left out:
+- **The switch itself fails a plain reload.** `systemctl reload caddy` runs `caddy reload --config /etc/caddy/Caddyfile
+  --force`, which posts the new config to the address in the NEW file — the socket, which does not exist while the
+  running Caddy still listens on 2019 («connect: no such file or directory»); `deploy-caddy.sh` would then restore its
+  backup. The first switch needs `caddy reload --config /etc/caddy/Caddyfile --force --address localhost:2019` once (or a
+  restart), outside `deploy-caddy.sh`'s path.
+- **The socket's directory**: the packaged unit has no `RuntimeDirectory=`; `/run/caddy` must be created for the
+  `caddy` user (a drop-in `RuntimeDirectory=caddy`, `RuntimeDirectoryMode=0750`) or the socket placed in caddy's own
+  writable home, else Caddy cannot start its admin endpoint.
+- **What reads the admin API by TCP:** `scripts/deploy.sh` (`curl $CADDY_ADMIN/config/`, it would fall back to `caddy
+  adapt` of the file and stop reading the LIVE config), OPS §4.8's checks (`curl -s localhost:2019/config/ | grep …`),
+  and the specs' harness (`scripts/test/fixtures/caddy-harness.ts` runs production's Caddyfile on a test admin port).
+The work: the drop-in + the global option + deploy.sh's `curl --unix-socket` (with its spec) + OPS's commands + the
+harness, then the one-time `--address localhost:2019` reload at a deploy, with the owner. Until then the exposure is
+local only (no remote listener), and the worker — the one service that runs untrusted media — is denied localhost.
