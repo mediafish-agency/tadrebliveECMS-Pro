@@ -520,9 +520,13 @@
     s.style.fontSize = px(S.sub * 0.9);
     s.dataset.t = '1';
     if (sc.price) {
-      const p = h('div', 'price', box, common.price[lang]);
-      p.style.fontSize = px(S.price);
-      p.dataset.t = '1';
+      // the Basic plan's line (COMMON.price), or the concept's own lines (Phase 10: the Learning plan and its storage pack)
+      const lines = (typeof sc.price === 'object' ? sc.price[lang] : common.price[lang]).split('\n');
+      for (const line of lines) {
+        const p = h('div', 'price', box, line);
+        p.style.fontSize = px(S.price);
+        p.dataset.t = '1';
+      }
     }
     const c = cta(box, common.cta[lang], S.cta);
     c.style.marginTop = px(S.sub * 0.4);

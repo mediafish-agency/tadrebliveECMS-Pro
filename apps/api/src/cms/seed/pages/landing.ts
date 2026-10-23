@@ -273,8 +273,8 @@ const LANDINGS: LandingCopy[] = [
   },
   // Phase 10: the Meta campaign's destination for «التعلّم» in «باقة التعلّم» — the claims of /features/learning (the
   // Learning plan's features, claims.md's approved P1 / P2 lines verbatim, help 21 / 23, /pricing's FAQ), its numbers
-  // from the shared data (LEARNING_COPY_FACTS), no price (PRICE_QA: /pricing). No mock screen or real screen shows
-  // «التعلّم» yet: a centered hero, no «من داخل النظام» section (the screenshots come with the campaign kit).
+  // from the shared data (LEARNING_COPY_FACTS), no price (PRICE_QA: /pricing). No mock screen shows «التعلّم»: a
+  // centered hero; the real screens (the showcase's, Phase 10 S6) after the demo form, and og.landing.learning-video.
   {
     slug: 'learning-video', key: 'llrn', mock: null,
     name: ['التعلّم الإلكتروني لطلاب مركزك', 'Online learning for your students'],
@@ -290,7 +290,32 @@ const LANDINGS: LandingCopy[] = [
         `${LEARNING_COPY_FACTS.storage.en} for learning files`, 'With extra storage when you need it; nothing is deleted if it fills up.'],
     ],
     shotsTitle: ['من داخل «التعلّم»', 'Inside “Learning”'],
-    rows: [],
+    rows: [
+      {
+        shot: 'feat.learning.course', device: 'desk', path: '/admin/learning/courses/1',
+        title: ['مقرر بوحداته ودروسه', 'A course with its units and lessons'],
+        text: ['دروس نصية بمعادلات رياضية وفيزيائية ورموز كيميائية، ومحاضرات فيديو، وملفات PDF، واختبارات إلكترونية، في مقرر واحد لكل مادة.',
+          'Text lessons with math, physics and chemistry formulas, video lectures, PDF files and online quizzes, in one course per subject.'],
+      },
+      {
+        shot: 'feat.learning.player', device: 'phone', clip: 'clip.learn-player',
+        title: ['فيديو محمي باسم الطالب', 'Protected video in the student’s name'],
+        text: ['فيديوهات مشفّرة لا تعمل خارج حساب الطالب، وعلامة مائية متحركة تكشف من سرّب الفيديو.',
+          'Encrypted videos that do not play outside the student’s account, and a moving watermark that reveals who leaked the video.'],
+      },
+      {
+        shot: 'feat.learning.quiz-take', device: 'phone',
+        title: ['اختبارات بتصحيح تلقائي', 'Auto-graded quizzes'],
+        text: ['يحل الطالب الاختبار على هاتفه والوقت المتبقي أمامه، ويُصحَّح تلقائيًا عدا الأسئلة المقالية التي يصححها المدرس.',
+          'The student takes the quiz on their phone with the time left in view, and it is graded automatically, except essays, which the teacher grades.'],
+      },
+      {
+        shot: 'feat.learning.portal', device: 'phone',
+        title: ['مقررات الطالب في بوابة المركز', 'The student’s courses in your portal'],
+        text: ['يدخل الطالب برقم محموله أو بكوده ورقمه السري، فيجد مقرراته ونسبة تقدمه في كل مقرر.',
+          'The student signs in with their own mobile number or their code and PIN, and finds their courses and their progress in each.'],
+      },
+    ],
     formTitle: ['شاهد «التعلّم» على مركز تجريبي', 'See “Learning” on a sample center'],
     formText: ['احجز عرضًا توضيحيًا مجانيًا لمدة 30 دقيقة: نعرض عليك المقررات والاختبارات الإلكترونية على بيانات مركز تجريبي، ونساعدك على تجهيز مركزك.',
       'Book a free 30-minute demo: we show you online courses and quizzes on a sample center, and help you set up your own.'],

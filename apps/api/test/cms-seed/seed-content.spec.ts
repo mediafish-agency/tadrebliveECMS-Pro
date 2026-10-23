@@ -294,18 +294,11 @@ describe('CMS seed: the pages WITH the media (Phase 7, P7-E)', () => {
     }
   });
 
-  // Phase 10: /features/learning has no screenshots or share image yet (they come with the campaign kit, a later task):
-  // its page is the Phase 6 shape, with the site's default share image
-  const NO_SHOTS_YET = ['features/learning'];
-
-  it('the 13 live feature pages show real screens in both languages, and every feature page has its share image', () => {
+  // Phase 10 (S6): /features/learning shows its real screens and has its share image like every live feature page
+  it('the 14 live feature pages show real screens in both languages, and every feature page has its share image', () => {
     const features = withMedia.filter(({ p }) => p.kind === 'feature');
     expect(features.map(({ p }) => p.slug)).toHaveLength(15);
     for (const { p, doc } of features) {
-      if (NO_SHOTS_YET.includes(p.slug)) {
-        expect([doc.seo.ogImageMediaId, doc.sections.map((x) => x.type)], p.slug).toEqual([null, ['hero', 'feature-rows', 'faq', 'cta-band']]);
-        continue;
-      }
       expect(keyOf.get(doc.seo.ogImageMediaId ?? -1), p.slug).toBe(`og.feat.${p.slug.slice('features/'.length)}`);
       if (p.slug === 'features/desktop') continue;
       for (const lang of ['ar', 'en'] as const) {

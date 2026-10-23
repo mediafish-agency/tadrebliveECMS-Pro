@@ -3,6 +3,7 @@
  * «مركز النور التعليمي» the seed builds on it, and the facts the seed hands to the capture specs
  * (.tmp/showcase/seed.json). One module for the seed, the shots, the clips and prepare, so they never disagree.
  */
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,11 +17,22 @@ const port = (k: string, d: number): number => Number(env(k) ?? d);
 export const PORTS = {
   api: port('SHOWCASE_API_PORT', 3390), site: port('SHOWCASE_SITE_PORT', 3490), odoo: port('SHOWCASE_ODOO_PORT', 3590),
   door: port('SHOWCASE_DOOR_PORT', 4490), meta: port('SHOWCASE_META_PORT', 3690), lms: port('SHOWCASE_LMS_PORT', 3691),
+  s3: port('SHOWCASE_S3_PORT', 3692), cdnFront: port('SHOWCASE_CDN_FRONT_PORT', 3694),
 } as const;
+
+/** the stack's platform database (scripts/showcase/stack.sh SHOWCASE_DB): the seed's two setup-only SQL steps use it */
+export const PLATFORM_DB = env('SHOWCASE_DB') ?? 'ecms_platform_showcase';
+/**
+ * the transcode worker's fixed DEVELOPMENT token (stack.sh: base64url of sha256("ecms-showcase-worker"), 43 characters);
+ * the seed holds a video «قيد المعالجة» with it (the worker protocol, e2e's FakeWorker)
+ */
+export const WORKER_TOKEN = createHash('sha256').update('ecms-showcase-worker').digest('base64url');
 
 export const SLUG = env('SHOWCASE_SLUG') ?? 'alnour';
 /** the platform host and the center host at the door */
 export const PLATFORM_URL = `http://ecms.localhost:${PORTS.door}`;
+/** the console's own host (production's shape since Phase 7: the API's CONSOLE_HOST) */
+export const CONSOLE_URL = `http://admin.ecms.localhost:${PORTS.door}`;
 export const CENTER_URL = `http://${SLUG}.ecms.localhost:${PORTS.door}`;
 /**
  * The same center on two more hosts, for the flows that change a center for good (the checkout, the starter site, the
@@ -29,6 +41,8 @@ export const CENTER_URL = `http://${SLUG}.ecms.localhost:${PORTS.door}`;
 export const TWINS = {
   trial: { slug: 'nour-trial', owner: '01000000013' },
   fawry: { slug: 'nour-fawry', owner: '01000000014' },
+  /** Phase 10: paying on «الباقة الأساسية», the 19th day of its month (the upgrade's days-left quote) */
+  basic: { slug: 'nour-basic', owner: '01000000015' },
 } as const;
 export const twinUrl = (slug: string): string => `http://${slug}.ecms.localhost:${PORTS.door}`;
 export const FAKES = {
@@ -53,6 +67,18 @@ export const CENTER = {
 
 /** The scenario's clock: the anchor day (the seed builds the data backward from it) at this time, Cairo. */
 export const SCENE_TIME = env('SHOWCASE_TIME') ?? '10:30';
+
+/** «التعلّم»'s world (scripts/showcase/learning.ts seedLearning). */
+export interface LearningFacts {
+  courses: Record<'physics' | 'math' | 'english', number>;
+  units: Record<string, number>;
+  lessons: Record<'current' | 'lecture' | 'ohm' | 'summary' | 'quickQuiz' | 'unitQuiz' | 'series' | 'lecture2' | 'limits', number>;
+  quizzes: Record<'quick' | 'unit', number>;
+  bankId: number;
+  media: Record<'lecture' | 'lecture2' | 'summary', number>;
+  /** learners by role (`learn.<view>`, `learn.clip`): their student id, code and PIN */
+  learners: Record<string, { studentId: number; code: string; pin: string; name: string }>;
+}
 
 /** What the seed leaves for the capture specs. */
 export interface SeedFacts {
@@ -85,6 +111,10 @@ export interface SeedFacts {
   guardians: Record<string, string>;
   site: { pages: { id: number; kind: string; path: string }[]; courses: string[]; teachers: string[] };
   invoiceRef: string | null;
+  /** Phase 10: the Fawry twin's order waiting at an outlet (cart payments) */
+  fawryOrderRef?: string;
+  /** Phase 10: «التعلّم» of the center (scripts/showcase/learning.ts) */
+  learning?: LearningFacts;
   /**
    * the seed's run (real time) and when each of its steps began: lib/present.ts gives step i the anchor's morning from
    * 08:40 + 6 i minutes on, so the times shown depend on the step, not on how long the run took

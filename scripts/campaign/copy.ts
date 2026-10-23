@@ -13,6 +13,7 @@
  * visible text stays MSA.
  */
 import { CONCEPTS, type ConceptId, type Lang } from './kit.js';
+import { PACK, PRICE } from './prices.js';
 
 export const SITE = 'https://ecms.tadreb.live';
 export const WA_SALES = { display: '+20 11 25353363', link: 'https://wa.me/201125353363' };
@@ -148,14 +149,28 @@ export const META_COPY: Record<ConceptId | 'retarget', Record<Lang, MetaCopy>> =
   },
   trial: {
     ar: {
-      primary: 'الحضور والتحصيل والدرجات ورسائل واتساب وموقع المركز وبوابة أولياء الأمور في نظام واحد، يعمل في المتصفح على الكمبيوتر والهاتف دون تثبيت. الباقة الأساسية: 1,140 ج.م شهريًا أو 11,400 ج.م سنويًا، شاملة ضريبة القيمة المضافة. ابدأ تجربتك المجانية لمدة 14 يومًا، دون بيانات دفع.',
+      primary: `الحضور والتحصيل والدرجات ورسائل واتساب وموقع المركز وبوابة أولياء الأمور في نظام واحد، يعمل في المتصفح على الكمبيوتر والهاتف دون تثبيت. الباقة الأساسية: ${PRICE.basic.month} ج.م شهريًا أو ${PRICE.basic.year} ج.م سنويًا، شاملة ضريبة القيمة المضافة. ابدأ تجربتك المجانية لمدة 14 يومًا، دون بيانات دفع.`,
       headline: 'مركزك التعليمي في نظام واحد',
       description: 'تجربة مجانية 14 يومًا',
     },
     en: {
-      primary: 'Attendance, fees, marks, WhatsApp messages, a center website and a parent portal in one system that runs in the browser on a computer or a phone, with nothing to install. The Basic plan: EGP 1,140 a month or EGP 11,400 a year, VAT included. Start your 14-day free trial, no payment details.',
+      primary: `Attendance, fees, marks, WhatsApp messages, a center website and a parent portal in one system that runs in the browser on a computer or a phone, with nothing to install. The Basic plan: EGP ${PRICE.basic.month} a month or EGP ${PRICE.basic.year} a year, VAT included. Start your 14-day free trial, no payment details.`,
       headline: 'Your whole center in one system',
       description: '14-day free trial',
+    },
+  },
+  // Phase 10 (S7): «التعلّم» of «باقة التعلّم» → /p/learning-video; protection in the approved P2 words only
+  // (docs/design/copy/learning/claims.md, backed by docs/LEARNING.md §6), the Learning plan's and the pack's prices
+  learn: {
+    ar: {
+      primary: `انشر لطلاب مركزك مقررات ودروسًا واختبارات إلكترونية بتصحيح تلقائي في بوابة المركز، ودروس فيديو محمية: فيديوهات مشفّرة لا تعمل خارج حساب الطالب، ومشاهدة على جهاز واحد في الوقت نفسه، وحد لعدد الأجهزة، وعلامة مائية متحركة تكشف من سرّب الفيديو. باقة التعلّم: ${PRICE.learning.month} ج.م شهريًا، شاملة الضريبة، و${PACK.name.ar} بـ${PRICE.pack.month} ج.م شهريًا. جرّب ECMS Pro مجانًا 14 يومًا.`,
+      headline: 'مقررات وفيديو محمي لطلاب مركزك',
+      description: `باقة التعلّم ${PRICE.learning.month} ج.م شهريًا`,
+    },
+    en: {
+      primary: `Publish online courses, lessons and auto-graded quizzes for your students in your center’s portal, and protected video lessons: encrypted videos that do not play outside the student’s account, one device at a time and a limit on devices, and a moving watermark that reveals who leaked the video. The Learning plan: EGP ${PRICE.learning.month} a month, VAT included; ${PACK.name.en} for EGP ${PRICE.pack.month} a month. Try ECMS Pro free for 14 days.`,
+      headline: 'Courses and protected video for students',
+      description: `Learning plan, EGP ${PRICE.learning.month}/month`,
     },
   },
   retarget: {
@@ -193,7 +208,7 @@ export interface MetaAd {
   source: Source;
 }
 
-const shortName: Record<ConceptId, string> = { wa: 'wa', attend: 'attend', fees: 'fees', site: 'site', portal: 'portal', trial: 'trial' };
+const shortName: Record<ConceptId, string> = { wa: 'wa', attend: 'attend', fees: 'fees', site: 'site', portal: 'portal', trial: 'trial', learn: 'learn' };
 const fileBase = (c: ConceptId) => CONCEPTS.find((x) => x.id === c)!.name;
 
 function metaAssets(c: ConceptId, lang: Lang, kind: Kind): string[] {
@@ -232,6 +247,11 @@ export const META_ADS: MetaAd[] = [
   metaAd(campaignName('leads', 'lookalike', MONTH2), 'month 2', 'trial', 'ar', 'v15', 'Sign up'),
   metaAd(campaignName('leads', 'lookalike', MONTH2), 'month 2', 'site', 'ar', 'v15', 'Sign up'),
   { ...metaAd(campaignName('contact', 'retarget', MONTH2), 'month 2', 'trial', 'ar', 'img', 'Send WhatsApp message', 'retarget'), name: 'trial-img-ctwa_4x5_v1' },
+  // Phase 10 (S7): «التعلّم» → /p/learning-video — inside the leads campaigns' shares (no new budget line): the picture
+  // from weeks 3–4, the video and the English picture in month 2
+  metaAd(campaignName('leads', 'owners'), 'weeks 3-4', 'learn', 'ar', 'img', 'Sign up'),
+  metaAd(campaignName('leads', 'owners', MONTH2), 'month 2', 'learn', 'ar', 'v15', 'Sign up'),
+  metaAd(campaignName('leads', 'owners-en', MONTH2), 'month 2', 'learn', 'en', 'img', 'Sign up'),
 ];
 
 /* ------------------------------------------------------------------------------------------------ TikTok */
@@ -242,6 +262,7 @@ export const TIKTOK_TEXT: Partial<Record<ConceptId, Partial<Record<Lang, string>
   fees: { ar: 'امسح البطاقة وحصّل واطبع الإيصال من شاشة واحدة. جرّب ECMS Pro مجانًا 14 يومًا.' },
   site: { ar: 'موقع لمركزك تحرره بنفسك، مشمول في الباقة. جرّب ECMS Pro مجانًا 14 يومًا.' },
   trial: { ar: 'مركزك التعليمي في نظام واحد: الحضور والتحصيل والدرجات وواتساب. 14 يومًا مجانًا.', en: 'Attendance, fees, marks and WhatsApp in one system. Try ECMS Pro free for 14 days.' },
+  learn: { ar: 'فيديوهات مشفّرة لا تعمل خارج حساب الطالب، ومقررات واختبارات في بوابة مركزك. جرّبها 14 يومًا مجانًا.' },
 };
 
 export interface TikTokAd { name: string; campaign: string; phase: MetaAd['phase']; concept: ConceptId; lang: Lang; kind: Kind; text: string; cta: 'Learn more' | 'Sign up'; asset: string }
@@ -251,7 +272,7 @@ export const TIKTOK_ADS: TikTokAd[] = [
     name: adName(c, 'v15', 'ar').replace('_1x1_', '_9x16_'), campaign: campaignName('traffic', 'owners'), phase: 'weeks 3-4', concept: c, lang: 'ar', kind: 'v15',
     text: TIKTOK_TEXT[c]!.ar!, cta: 'Learn more', asset: `${fileBase(c)}_ar_1080x1920_15s.mp4`,
   })),
-  ...(['wa', 'site', 'trial'] as const).map((c): TikTokAd => ({
+  ...(['wa', 'site', 'trial', 'learn'] as const).map((c): TikTokAd => ({
     name: adName(c, 'v30', 'ar'), campaign: campaignName('traffic', 'owners', MONTH2), phase: 'month 2', concept: c, lang: 'ar', kind: 'v30',
     text: TIKTOK_TEXT[c]!.ar!, cta: 'Learn more', asset: `${fileBase(c)}_ar_1080x1920_30s.mp4`,
   })),
@@ -281,12 +302,12 @@ export const AD_GROUPS: AdGroup[] = [
     id: 'software', lang: 'ar', intent: 'software for running a center (generic, high intent)', path: '/', paths: ['إدارة-المراكز', 'التعليمية'],
     headlines: [
       'برنامج إدارة المراكز التعليمية', 'نظام متكامل لإدارة مركزك', 'جرّب ECMS Pro مجانًا 14 يومًا', 'دون بيانات دفع للبدء', 'الحضور والتحصيل في نظام واحد',
-      'رسائل واتساب من رقم مركزك', 'إيصال حراري برمز QR', 'بوابة لأولياء الأمور', 'موقع لمركزك مشمول في الباقة', '1,140 ج.م شهريًا شاملة الضريبة',
+      'رسائل واتساب من رقم مركزك', 'إيصال حراري برمز QR', 'بوابة لأولياء الأمور', 'موقع لمركزك مشمول في الباقة', `${PRICE.basic.month} ج.م شهريًا شاملة الضريبة`,
       'يعمل على الكمبيوتر والهاتف', 'بالعربية والإنجليزية', 'قاعدة بيانات مستقلة لكل مركز', 'المدرس لا يرى المبالغ', 'استورد طلابك من ملف إكسل',
     ],
     descriptions: [
       'سجّل الحضور بمسح البطاقة، وحصّل الرسوم واطبع الإيصال، وأرسل الغياب لأولياء الأمور.',
-      'الباقة الأساسية: 1,140 ج.م شهريًا أو 11,400 ج.م سنويًا، شاملة الضريبة.',
+      `الباقة الأساسية: ${PRICE.basic.month} ج.م شهريًا أو ${PRICE.basic.year} ج.م سنويًا، شاملة الضريبة.`,
       'تجربة مجانية 14 يومًا بكل المزايا، دون بيانات دفع. يعمل في المتصفح دون تثبيت.',
       'رسائل واتساب من رقم مركزك، وموقع للمركز، وبوابة لأولياء الأمور، كلها في الباقة.',
     ],
@@ -350,12 +371,12 @@ export const AD_GROUPS: AdGroup[] = [
   {
     id: 'pricing', lang: 'ar', intent: 'price of center software', path: '/pricing', paths: ['الأسعار', 'الباقة'],
     headlines: [
-      'أسعار برنامج إدارة المراكز', 'باقتان بسعر ثابت لكل مركز', '1,140 ج.م شهريًا', '11,400 ج.م سنويًا', 'الأسعار شاملة الضريبة',
+      'أسعار برنامج إدارة المراكز', 'باقتان بسعر ثابت لكل مركز', `${PRICE.basic.month} ج.م شهريًا`, `${PRICE.basic.year} ج.م سنويًا`, 'الأسعار شاملة الضريبة',
       'الاشتراك السنوي بسعر 10 أشهر', 'لا رسوم على عدد الطلاب', 'تجربة مجانية 14 يومًا', 'دون بيانات دفع للبدء', 'ادفع بالبطاقة أو في فوري',
-      'فاتورة بكل دفعة', 'لا نخصم أي مبلغ تلقائيًا', 'الحضور والتحصيل وواتساب', 'موقع وبوابة لأولياء الأمور', 'باقة التعلّم 1,640 ج.م شهريًا',
+      'فاتورة بكل دفعة', 'لا نخصم أي مبلغ تلقائيًا', 'الحضور والتحصيل وواتساب', 'موقع وبوابة لأولياء الأمور', `باقة التعلّم ${PRICE.learning.month} ج.م شهريًا`,
     ],
     descriptions: [
-      'الباقة الأساسية 1,140 ج.م شهريًا، وباقة التعلّم 1,640 ج.م شهريًا، شاملتان الضريبة.',
+      `الباقة الأساسية ${PRICE.basic.month} ج.م شهريًا، وباقة التعلّم ${PRICE.learning.month} ج.م شهريًا، شاملتان الضريبة.`,
       'لا رسوم على عدد الطلاب. واتساب للأعمال والموقع والبوابة مشمولة في الباقتين.',
       'ادفع بالبطاقة البنكية أو المحفظة الإلكترونية أو في منافذ فوري، وتصلك فاتورة بكل دفعة.',
       'ابدأ بتجربة مجانية 14 يومًا بكل المزايا، دون بيانات دفع.',
@@ -365,12 +386,12 @@ export const AD_GROUPS: AdGroup[] = [
     id: 'brand', lang: 'ar', intent: 'brand searches', path: '/', paths: ['ECMS-Pro', ''],
     headlines: [
       'ECMS Pro', 'ECMS Pro لإدارة المراكز', 'نظام إدارة المراكز التعليمية', 'جرّب ECMS Pro مجانًا 14 يومًا', 'دون بيانات دفع للبدء',
-      'الحضور والتحصيل والدرجات', 'رسائل واتساب من رقم مركزك', 'بوابة لأولياء الأمور', 'باقتان بسعر ثابت لكل مركز', '1,140 ج.م شهريًا شاملة الضريبة',
+      'الحضور والتحصيل والدرجات', 'رسائل واتساب من رقم مركزك', 'بوابة لأولياء الأمور', 'باقتان بسعر ثابت لكل مركز', `${PRICE.basic.month} ج.م شهريًا شاملة الضريبة`,
       'بالعربية والإنجليزية', 'يعمل على الكمبيوتر والهاتف', 'قاعدة بيانات مستقلة لكل مركز', 'احجز عرضًا توضيحيًا', 'موقع لمركزك مشمول في الباقة',
     ],
     descriptions: [
       'ECMS Pro: الحضور بمسح البطاقة، والتحصيل وطباعة الإيصال، ورسائل واتساب من رقم مركزك.',
-      'الباقة الأساسية: 1,140 ج.م شهريًا أو 11,400 ج.م سنويًا، شاملة الضريبة.',
+      `الباقة الأساسية: ${PRICE.basic.month} ج.م شهريًا أو ${PRICE.basic.year} ج.م سنويًا، شاملة الضريبة.`,
       'تجربة مجانية 14 يومًا بكل المزايا، دون بيانات دفع. يعمل في المتصفح دون تثبيت.',
       'موقع للمركز وبوابة لأولياء الأمور ومحادثات واتساب، كلها مشمولة في الباقة.',
     ],
@@ -379,12 +400,12 @@ export const AD_GROUPS: AdGroup[] = [
     id: 'en-software', lang: 'en', intent: 'English searches for center software', path: '/en', paths: ['center-software', 'free-trial'],
     headlines: [
       'Education Center Software', 'Tuition Center Management', 'Try ECMS Pro Free for 14 Days', 'No Payment Details to Start', 'Attendance With a Card Scan',
-      'Thermal Receipts With QR', 'WhatsApp From Your Own Number', 'A Portal for Parents', 'A Website for Your Center', 'EGP 1,140 a Month, VAT Incl.',
+      'Thermal Receipts With QR', 'WhatsApp From Your Own Number', 'A Portal for Parents', 'A Website for Your Center', `EGP ${PRICE.basic.month} a Month, VAT Incl.`,
       'Arabic and English', 'Runs in Your Browser', 'Two Plans, Flat Prices', 'Teachers Never See the Money', 'Import Students From Excel',
     ],
     descriptions: [
       'Take attendance with a card scan, collect fees, print receipts and message parents.',
-      'The Basic plan: EGP 1,140 a month or EGP 11,400 a year, VAT included.',
+      `The Basic plan: EGP ${PRICE.basic.month} a month or EGP ${PRICE.basic.year} a year, VAT included.`,
       'Start a 14-day free trial with every feature and no payment details. Nothing to install.',
       'WhatsApp from your center’s number, a center website and a parent portal, all included.',
     ],
@@ -409,9 +430,9 @@ export const GOOGLE_ASSETS: { kind: 'sitelink' | 'callout' | 'snippet' | 'price'
     .map((text) => ({ kind: 'callout' as const, lang: 'en' as const, text, limit: 25 })),
   ...['الحضور والحضور الذاتي', 'شاشة الاستقبال', 'المدفوعات والأقساط', 'الدرجات والنتائج', 'واتساب للأعمال', 'موقع المركز', 'بوابة أولياء الأمور']
     .map((text) => ({ kind: 'snippet' as const, lang: 'ar' as const, text, line1: 'Service catalog / كتالوج الخدمات', limit: 25 })),
-  { kind: 'price', lang: 'ar', text: 'الباقة الأساسية', line1: '1,140 EGP / month', line2: 'شاملة الضريبة', path: '/pricing', limit: 25 },
-  { kind: 'price', lang: 'ar', text: 'الأساسية سنويًا', line1: '11,400 EGP / year', line2: 'شاملة الضريبة', path: '/pricing', limit: 25 },
-  { kind: 'price', lang: 'ar', text: 'باقة التعلّم', line1: '1,640 EGP / month', line2: 'ومعها التعلّم الإلكتروني', path: '/pricing', limit: 25 },
+  { kind: 'price', lang: 'ar', text: 'الباقة الأساسية', line1: `${PRICE.basic.month} EGP / month`, line2: 'شاملة الضريبة', path: '/pricing', limit: 25 },
+  { kind: 'price', lang: 'ar', text: 'الأساسية سنويًا', line1: `${PRICE.basic.year} EGP / year`, line2: 'شاملة الضريبة', path: '/pricing', limit: 25 },
+  { kind: 'price', lang: 'ar', text: 'باقة التعلّم', line1: `${PRICE.learning.month} EGP / month`, line2: 'ومعها التعلّم الإلكتروني', path: '/pricing', limit: 25 },
   { kind: 'business name', lang: 'ar', text: 'ECMS Pro', limit: 25 },
 ];
 
@@ -472,7 +493,7 @@ export const AUDIENCE_LIST: Audience[] = [
   { id: 'M-A1', platform: 'meta', type: 'core', name: 'Center owners and managers', definition: 'Egypt (start: Cairo, Giza, Alexandria, Qalyubia, Dakahlia, Sharqia, Gharbia, Monufia; widen once delivery is stable); age 25–60; languages Arabic, English; Advantage+ audience ON with suggestions: interests Education, Private tutoring, Teacher, Educational technology, Small business, Entrepreneurship; behaviours Small business owners, Facebook page admins (keep only what the Detailed targeting box offers). Exclude M-X1.', start: 'week 1', usedBy: 'p7_traffic_owners → p7_leads_owners' },
   { id: 'M-A2', platform: 'meta', type: 'core', name: 'Teachers who run groups', definition: 'Egypt; age 24–55; Arabic; interests Teacher, Tutor, Private tutoring, Mathematics, Physics, Chemistry, English as a second language, Education; no Advantage+ expansion for the first 7 days. Exclude M-X1.', start: 'month 2', usedBy: 'p7_leads_teachers' },
   { id: 'M-R1', platform: 'meta', type: 'retargeting', name: 'Site visitors 30 days', definition: 'Website custom audience from the dataset: all visitors (PageView) of ecms.tadreb.live in the last 30 days. Exclude M-X1.', start: 'week 3 (needs ≥ 100 people; Meta shows the size)', usedBy: 'p7_leads_retarget' },
-  { id: 'M-R2', platform: 'meta', type: 'retargeting', name: 'Landing and pricing viewers 30 days', definition: 'Website custom audience: event ViewContent (the 4 landing pages, /pricing, the feature pages) in the last 30 days.', start: 'week 3', usedBy: 'p7_leads_retarget' },
+  { id: 'M-R2', platform: 'meta', type: 'retargeting', name: 'Landing and pricing viewers 30 days', definition: 'Website custom audience: event ViewContent (the 5 landing pages, /pricing, the feature pages) in the last 30 days.', start: 'week 3', usedBy: 'p7_leads_retarget' },
   { id: 'M-R3', platform: 'meta', type: 'retargeting', name: 'WhatsApp clickers 60 days', definition: 'Website custom audience: event Contact (a wa.me click on the site) in the last 60 days, plus the engagement audience «people who messaged your business on WhatsApp» (90 days) when Click-to-WhatsApp runs.', start: 'week 3', usedBy: 'p7_leads_retarget, p7_contact_retarget' },
   { id: 'M-R4', platform: 'meta', type: 'retargeting', name: 'Video viewers 30 days', definition: 'Engagement custom audience: people who watched ≥ 50% (or ThruPlay) of the kit\'s videos in the last 30 days.', start: 'week 3', usedBy: 'p7_leads_retarget' },
   { id: 'M-R5', platform: 'meta', type: 'retargeting', name: 'Page and Instagram engagers 60 days', definition: 'Engagement custom audiences: people who engaged with the Facebook Page or the Instagram profile in the last 60 days.', start: 'week 3', usedBy: 'p7_leads_retarget' },

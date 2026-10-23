@@ -50,6 +50,11 @@ const ISO_TS = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z
 const TOKEN_LINK = /(\/(?:r|s)\/|\/portal\/login#t=|\/api\/public\/wa\/hook\/)([A-Za-z0-9_-]{16,64})/g;
 /** secrets the settings pages show (WhatsApp's webhook verify token): fixed look-alikes too */
 const SECRET_KEYS = new Set(['verifyToken']);
+/**
+ * Phase 10: instants a page computes with, never shown as they are — a quiz attempt's `serverNow` (its countdown is the
+ * deadline minus the server's now): moved to the scene's 10:30, the countdown would read twelve hours
+ */
+const CLOCK_KEYS = new Set(['serverNow']);
 
 export interface Presenter {
   /** rewrite a JSON value (hosts, tokens, the seed's clock) */
@@ -101,7 +106,7 @@ export function presenter(facts: SeedFacts, lang: 'ar' | 'en'): Presenter {
     if (typeof v === 'string') return str(v, times);
     if (Array.isArray(v)) return v.map((x) => walk(x, times));
     if (v && typeof v === 'object') {
-      return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, SECRET_KEYS.has(k) && typeof x === 'string' && x.length >= 16 ? lookAlike(k, 1, x.length) : walk(x, times)]));
+      return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, SECRET_KEYS.has(k) && typeof x === 'string' && x.length >= 16 ? lookAlike(k, 1, x.length) : walk(x, times && !CLOCK_KEYS.has(k))]));
     }
     return v;
   };
@@ -114,7 +119,10 @@ export function presenter(facts: SeedFacts, lang: 'ar' | 'en'): Presenter {
  */
 export async function present(ctx: BrowserContext, facts: SeedFacts, lang: 'ar' | 'en'): Promise<Presenter> {
   const p = presenter(facts, lang);
-  await ctx.route((url) => url.pathname.startsWith('/api/') && !url.pathname.endsWith('/notifications/stream'), async (route) => {
+  // the protected player's session (its playlists, keys and beats; the staff preview's too) passes untouched: its URLs are
+  // the API's own and its watermark is the session's
+  const PLAY = /^\/api\/((portal\/learn|learning)\/play\/|portal\/student\/\d+\/learn\/lessons\/\d+\/play$|learning\/media\/\d+\/play$)/;
+  await ctx.route((url) => url.pathname.startsWith('/api/') && !url.pathname.endsWith('/notifications/stream') && !PLAY.test(url.pathname), async (route) => {
     const req = route.request();
     const path = new URL(req.url()).pathname;
     // an upload passes as it is (its multipart body is the browser's own): only JSON answers are presented

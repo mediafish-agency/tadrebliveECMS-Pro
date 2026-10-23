@@ -14,21 +14,37 @@
  *  5. .tmp/showcase/contact-sheet.html shows everything for a review.
  *
  *   npx tsx scripts/showcase/prepare.ts
+ *   npx tsx scripts/showcase/prepare.ts --merge [--base-out <dir>]
+ *
+ * --merge (a run of a few new or refreshed shots, docs/SHOWCASE.md §5): the committed manifest is the base — every item
+ * this run did not capture is KEPT as it is (its address, files, alt and capture), its files copied into out/ from the
+ * base generation's directory (`--base-out`, else SHOWCASE_BASE_OUT, else ~/ecms-wt/s-p7d/.tmp/showcase/out) and checked
+ * against the manifest; the items of this run (new keys, or the same keys captured again) replace theirs. So a release
+ * ships only the new files (scripts/media-ship.sh copies by checksum) and cms-sync creates only the new items. The
+ * contact sheet lists this run's items first.
  */
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { relative, resolve } from 'node:path';
 import { build } from 'esbuild';
 import { chromium, type Page } from '@playwright/test';
 import { checkMediaImage } from '../../apps/api/src/core/media/image.js';
 import { checkMediaVideo } from '../../apps/api/src/core/media/video.js';
 import { seedManifestProblems, type SeedMediaFile, type SeedMediaItem, type SeedMediaView } from '../../apps/api/src/cms/seed/media/types.js';
+import { SEED_MEDIA } from '../../apps/api/src/cms/seed/media/manifest.js';
 import { mediaKey } from '../../e2e/showcase/shots.js';
 import { OUT, ROOT, readFacts } from '../../e2e/showcase/lib/world.js';
 
 const FILES = resolve(OUT, 'out');
 const MANIFEST = resolve(ROOT, 'apps/api/src/cms/seed/media/manifest.ts');
 const VIEWS: readonly SeedMediaView[] = ['ar-desk', 'en-desk', 'ar-phone', 'en-phone'];
+const argv = process.argv.slice(2);
+const MERGE = argv.includes('--merge');
+const at = argv.indexOf('--base-out');
+const BASE_OUT = at >= 0 ? resolve(argv[at + 1]!) : resolve(process.env['SHOWCASE_BASE_OUT'] ?? resolve(homedir(), 'ecms-wt/s-p7d/.tmp/showcase/out'));
+/** the committed manifest, read before this run writes a new one (--merge's base) */
+const BASE: readonly SeedMediaItem[] = [...SEED_MEDIA];
 
 interface ShotRecord { key: string; view: SeedMediaView; file: string; alt: { ar: string; en: string } }
 interface ClipEntry { name: string; device: 'desk' | 'phone'; alt: { ar: string; en: string } }
@@ -107,12 +123,15 @@ ${body}
 `;
 }
 
-function contactSheet(items: SeedMediaItem[]): string {
+function contactSheet(items: SeedMediaItem[], fresh: ReadonlySet<string> = new Set()): string {
   const rel = (f: string) => relative(OUT, resolve(FILES, f));
   const thumb = (it: SeedMediaItem) => it.files.find((f) => f.field === 'w640') ?? it.files.find((f) => f.field === 'original')!;
   const byKey = new Map(items.map((i) => [i.key, i]));
   const groups = new Map<string, SeedMediaItem[]>();
+  // --merge: this run's items first, in a section of their own
+  if (fresh.size) groups.set(`this run (${fresh.size})`, items.filter((i) => fresh.has(i.key)));
   for (const it of items) {
+    if (fresh.has(it.key)) continue;
     const g = it.key.split('.').slice(0, 2).join('.');
     if (!groups.has(g)) groups.set(g, []);
     groups.get(g)!.push(it);
@@ -187,6 +206,24 @@ async function main(): Promise<void> {
   }
   await browser.close();
 
+  const fresh = new Set(items.map((i) => i.key));
+  if (MERGE) {
+    // the base's items this run did not capture: kept as they are, their files copied from the base generation
+    let copied = 0;
+    for (const it of BASE) {
+      if (fresh.has(it.key)) continue;
+      for (const f of it.files) {
+        const to = resolve(FILES, f.file);
+        if (existsSync(to)) continue;
+        const from = resolve(BASE_OUT, f.file);
+        if (!existsSync(from)) throw new Error(`--merge: ${it.key}: ${f.file} is not in ${BASE_OUT}`);
+        copyFileSync(from, to);
+        copied++;
+      }
+      items.push(it);
+    }
+    console.log(`--merge: ${fresh.size} item(s) of this run, ${BASE.length - [...fresh].filter((k) => BASE.some((b) => b.key === k)).length} kept from the base (${copied} file(s) copied from ${BASE_OUT})`);
+  }
   items.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   const problems = seedManifestProblems(items);
   if (problems.length) {
@@ -204,9 +241,15 @@ async function main(): Promise<void> {
   for (const f of readdirSync(FILES)) if (!named.has(f)) { unlinkSync(resolve(FILES, f)); pruned++; }
   if (pruned) console.log(`out/: ${pruned} file(s) of an earlier generation removed`);
   writeFileSync(MANIFEST, ts(items));
-  writeFileSync(resolve(OUT, 'contact-sheet.html'), contactSheet(items));
+  writeFileSync(resolve(OUT, 'contact-sheet.html'), contactSheet(items, MERGE ? fresh : new Set()));
   const bytes = items.flatMap((i) => i.files).reduce((a, f) => a + f.bytes, 0);
   const unique = new Set(items.flatMap((i) => i.files.map((f) => f.file))).size;
+  if (MERGE) {
+    // what a release adds: the files the base manifest did not name (media-ship copies only those; cms-sync creates their items)
+    const baseFiles = new Set(BASE.flatMap((i) => i.files.map((f) => f.file)));
+    const added = [...new Map(items.flatMap((i) => i.files).filter((f) => !baseFiles.has(f.file)).map((f) => [f.file, f.bytes])).values()];
+    console.log(`new since the base: ${items.filter((i) => !BASE.some((b) => b.sha256 === i.sha256)).length} item(s), ${added.length} file(s), ${(added.reduce((a, b) => a + b, 0) / 1048576).toFixed(1)} MB`);
+  }
   console.log(`manifest: ${items.length} items (${items.filter((i) => i.kind === 'image').length} pictures, ${items.filter((i) => i.kind === 'video').length} clips), ${unique} files, ${(bytes / 1048576).toFixed(1)} MB`);
   console.log(`  ${relative(ROOT, MANIFEST)}\n  ${relative(ROOT, resolve(OUT, 'contact-sheet.html'))}\n  ${relative(ROOT, FILES)}/ (${statSync(FILES).isDirectory() ? 'ok' : '?'})`);
 }

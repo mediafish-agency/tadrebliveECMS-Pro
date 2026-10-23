@@ -31,6 +31,8 @@ interface Clip {
   as?: { url: string; login: string };
   /** 'real': the page's clock is the real time (the kiosk: the server decides by its own clock) */
   clock?: 'scene' | 'real';
+  /** Phase 10: a learner of «التعلّم» signed in with their code and PIN (seed.json learning.learners[<role>]) */
+  learner?: string;
   /** the page before the recording starts */
   open: (c: ClipKit) => Promise<void>;
   /** what the recording shows */
@@ -306,6 +308,29 @@ const CLIPS: Clip[] = [
     },
     alt: { ar: 'من الصفحة الرئيسية إلى كشف الحصة الجارية الآن بضغطة واحدة', en: 'From the home page to the register of the session running now, in one click' },
   },
+  {
+    // Phase 10: the student presses play on a protected lecture; the moving watermark rides over the picture
+    name: 'learn-player', device: 'phone', learner: 'learn.clip',
+    open: async (c) => {
+      const me = c.facts.learning!.learners['learn.clip']!;
+      await c.page.goto(`${CENTER_URL}/portal/learn/s/${me.studentId}/l/${c.facts.learning!.lessons.lecture}`);
+      await c.page.locator(tid('learn-player-start')).waitFor();
+    },
+    play: async (c) => {
+      await beat(c.page, 900);
+      await pointAndClick(c.page, c.page.locator(tid('learn-player-start')));
+      await c.page.waitForFunction(() => {
+        const v = document.querySelector<HTMLVideoElement>('[data-testid="learn-player"] video');
+        return !!v && v.currentTime > 0.5 && !v.paused;
+      }, undefined, { timeout: 30_000 });
+      // the pointer leaves the picture once the lecture plays (the watermark is what the clip shows)
+      await c.page.evaluate(() => document.querySelector('[data-showcase="pointer"]')?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 400, fill: 'forwards' }));
+      await beat(c.page, 4500);
+      await c.poster();
+      await beat(c.page, 5000);
+    },
+    alt: { ar: 'الطالب يشغّل محاضرة فيديو محمية، وعليها علامة مائية متحركة باسمه وكوده', en: 'A student plays a protected video lecture, with a moving watermark of their name and code' },
+  },
 ];
 
 const only = (process.env['SHOWCASE_ONLY'] ?? '').split(',').map((s) => s.trim()).filter(Boolean);
@@ -321,6 +346,21 @@ async function openClipContext(browser: Browser, facts: SeedFacts, clip: Clip): 
   await ctx.clock.install({ time: clip.clock === 'real' ? new Date() : sceneInstant(facts) });
   await ctx.addInitScript(() => { window.print = () => undefined; });
   const page = await ctx.newPage();
+  if (clip.learner) {
+    const me = facts.learning?.learners[clip.learner];
+    if (!me) throw new Error(`no learner ${clip.learner} in seed.json`);
+    await signInSlot(CENTER_URL);
+    await page.goto(`${CENTER_URL}/portal/login?code=${encodeURIComponent(me.code)}`);
+    await page.getByTestId('learn-pin').fill(me.pin);
+    await page.getByTestId('learn-code-submit').click();
+    for (const accept of ['portal-notice-accept', 'learn-notice-accept']) {
+      const b = page.getByTestId(accept);
+      await b.or(page.getByTestId('learn-courses')).first().waitFor({ timeout: 30_000 });
+      if (await b.isVisible()) await b.click();
+    }
+    await page.getByTestId('learn-courses').waitFor({ timeout: 30_000 });
+    return { ctx, page };
+  }
   const who = clip.as ?? { url: CENTER_URL, login: facts.users.owner.login };
   if (clip.as !== undefined || !['portal-signin'].includes(clip.name)) {
     await signInSlot(who.url);

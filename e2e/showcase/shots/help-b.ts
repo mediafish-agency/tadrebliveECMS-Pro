@@ -5,7 +5,7 @@
  * article numbers its sections (12: ٥–٩), the step keeps the article's number.
  */
 import { API, type PortalLoginLinkResponse } from '@ecms/shared';
-import { A, DESK, OG_SIZE, PHONE, block, button, reveal, scrollTo, tab, tid, type Shot, type ShotKit } from '../lib/shot-kit.js';
+import { A, DESK, OG_SIZE, PHONE, block, button, reveal, scrollMain, scrollTo, tab, tid, type Shot, type ShotKit } from '../lib/shot-kit.js';
 import { CENTER_URL } from '../lib/world.js';
 
 /** The guardian of the view's portal family (a different family per view: each one meets the privacy notice once). */
@@ -238,33 +238,33 @@ export const HELP_SHOTS_B: Shot[] = [
     alt: { ar: 'رقم طلب إيقاف الرسائل: لا يرسل إليه المركز حتى يُسمح بالرسائل مرة أخرى', en: 'A number that asked to stop messages: the center sends it nothing until messages are allowed again' },
   },
 
-  /* ================= 16 subscription-and-payment «اشتراك المركز والدفع عبر فوري» */
+  /* ================= 16 subscription-and-payment «اشتراك المركز والدفع عبر فوري» — Phase 10: the two plans, cart payments */
   {
-    key: 'help.subscription-and-payment.step1', role: 'trial-owner', path: '/subscription', views: DESK, wait: tid('subscription-checkout'),
-    highlights: [{ target: tid('subscription-period-month'), step: 1 }],
-    alt: { ar: 'اختيار دورة الدفع: شهري أو سنوي، والأسعار شاملة ضريبة القيمة المضافة', en: 'Choosing the billing period: monthly or yearly, VAT included' },
+    key: 'help.subscription-and-payment.step1', role: 'trial-owner', path: '/subscription', views: DESK, wait: tid('subscription-checkout-card'),
+    prepare: async (k) => { await scrollMain(k, tid('subscription-checkout-card'), 24); },
+    highlights: [{ target: tid('subscription-plan-option-learning'), step: 1 }, { target: tid('subscription-period-month') }],
+    alt: { ar: 'اختيار الباقة: الباقة الأساسية أو باقة التعلّم، ثم دورة الدفع: شهري أو سنوي، والأسعار شاملة الضريبة', en: 'Choosing the plan, the Basic plan or the Learning plan, then the billing period, monthly or yearly, VAT included' },
   },
   {
-    key: 'help.subscription-and-payment.step2', role: 'trial-owner', path: '/subscription', views: DESK, wait: tid('subscription-checkout'),
-    prepare: async (k) => { await scrollTo(k, tid('subscription-checkout-card'), 40); await reveal(k, tid('subscription-checkout')); },
-    highlights: [{ target: tid('subscription-details-legalName'), step: 2 }, { target: tid('subscription-checkout'), step: 3 }],
-    alt: { ar: '«بيانات الفاتورة»، ثم «الاشتراك الآن» للانتقال إلى صفحة الدفع الآمنة', en: 'The invoice details, then Subscribe now to go to the secure payment page' },
+    key: 'help.subscription-and-payment.step2', role: 'trial-owner', path: '/subscription', views: DESK, wait: tid('subscription-checkout-card'),
+    prepare: async (k) => { await scrollMain(k, tid('subscription-billing-details'), 24); },
+    highlights: [{ target: tid('subscription-details-legalName'), step: 2 }, { target: tid('cart-continue'), step: 3 }],
+    alt: { ar: '«بيانات الفاتورة»، ثم الانتقال إلى صفحة الدفع الآمنة', en: 'The invoice details, then on to the secure payment page' },
   },
   {
-    key: 'help.subscription-and-payment.step3', role: 'fawry-owner', path: '/subscription', views: DESK, wait: tid('subscription-reference'),
-    prepare: async (k) => { await reveal(k, tid('subscription-reference')); },
-    highlights: [{ target: tid('subscription-reference'), step: 4 }],
+    key: 'help.subscription-and-payment.step3', role: 'fawry-owner', path: (k) => `/subscription/pay/${k.facts.fawryOrderRef}/reference`, views: DESK, wait: tid('cart-reference-number'),
+    highlights: [{ target: tid('cart-reference-number'), step: 4 }],
     alt: { ar: 'الدفع في منافذ فوري: الرقم المرجعي وصلاحيته', en: 'Paying at a Fawry outlet: the reference number and until when it is valid' },
   },
   {
-    key: 'help.subscription-and-payment.step4', role: 'owner', path: A('/subscription'), views: DESK, wait: tid('subscription-page'),
-    prepare: async (k) => { await scrollTo(k, tid('subscription-invoices'), 90); },
+    key: 'help.subscription-and-payment.step4', role: 'owner', path: A('/subscription'), views: DESK, wait: tid('subscription-invoices'),
+    prepare: async (k) => { await scrollMain(k, tid('subscription-invoices'), 120); },
     highlights: [{ target: tid('subscription-invoices'), step: 5 }],
-    alt: { ar: 'الفواتير: الفاتورة المدفوعة ونسختها PDF', en: 'Invoices: the paid invoice and its PDF' },
+    alt: { ar: 'الفواتير: فاتورة اشتراك المركز المدفوعة وبنودها ونسختها PDF', en: 'Invoices: the paid subscription invoice, its lines and its PDF' },
   },
   {
-    key: 'help.subscription-and-payment.step5', role: 'owner', path: A('/subscription'), views: DESK, wait: tid('subscription-page'),
-    prepare: async (k) => { await reveal(k, tid('subscription-cancel')); },
+    key: 'help.subscription-and-payment.step5', role: 'owner', path: A('/subscription'), views: DESK, wait: tid('subscription-cancel'),
+    prepare: async (k) => { await scrollMain(k, tid('subscription-cancel'), 420); },
     highlights: [{ target: tid('subscription-cancel'), step: 6 }],
     alt: { ar: '«إلغاء الاشتراك» في نهاية الفترة، مع إمكان التراجع', en: 'Cancel the subscription at the end of the period, which can be undone' },
   },

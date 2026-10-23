@@ -308,9 +308,9 @@ comes from the plan data.
 
 ## `/p/learning-video` — التعلّم الإلكتروني لطلاب مركزك / Online learning for your students
 
-Phase 10 (2026-10-23): «التعلّم» in «باقة التعلّم». No mock screen or real screen shows «التعلّم» yet, so the hero is
-`centered` and there is no screens section (the screenshots and `og.landing.learning-video` come with the campaign kit,
-a later task). Claims: the Learning plan's features, the approved P1 / P2 lines of `docs/design/copy/learning/claims.md`
+Phase 10 (2026-10-23): «التعلّم» in «باقة التعلّم». No mock screen shows «التعلّم», so the hero is `centered`; the real
+screens (the showcase's, S6) follow the demo form like every landing page's, and the share image is
+`og.landing.learning-video` (the student's protected lecture). Claims: the Learning plan's features, the approved P1 / P2 lines of `docs/design/copy/learning/claims.md`
 (verbatim for protection, with help 23's approved limit as the recording answer), help 21, /pricing's FAQ. The numbers
 (5 جيجابايت, 30 يومًا, 14 يومًا) are the seed's `LEARNING_COPY_FACTS` (shared data); no price (`/pricing`).
 
@@ -342,6 +342,33 @@ a later task). Claims: the Learning plan's features, the approved P1 / P2 lines 
 | llrndemo.text | احجز عرضًا توضيحيًا مجانيًا لمدة 30 دقيقة: نعرض عليك المقررات والاختبارات الإلكترونية على بيانات مركز تجريبي، ونساعدك على تجهيز مركزك. | Book a free 30-minute demo: we show you online courses and quizzes on a sample center, and help you set up your own. |
 | llrndemo.submitLabel | إرسال الطلب | Send request |
 | llrndemo.successText | سيتواصل معك فريق المبيعات على رقم {{phone}} لتحديد موعد العرض. | Our sales team will call {{phone}} to arrange your demo. |
+| llrnshotsar.title | من داخل «التعلّم» | Inside “Learning” |
+| llrnshotsar.items.0.title | مقرر بوحداته ودروسه | A course with its units and lessons |
+| llrnshotsar.items.0.text | دروس نصية بمعادلات رياضية وفيزيائية ورموز كيميائية، ومحاضرات فيديو، وملفات PDF، واختبارات إلكترونية، في مقرر واحد لكل مادة. | Text lessons with math, physics and chemistry formulas, video lectures, PDF files and online quizzes, in one course per subject. |
+| llrnshotsar.items.0.media | `feat.learning.course.desk.ar` | |
+| llrnshotsar.items.1.title | فيديو محمي باسم الطالب | Protected video in the student’s name |
+| llrnshotsar.items.1.text | فيديوهات مشفّرة لا تعمل خارج حساب الطالب، وعلامة مائية متحركة تكشف من سرّب الفيديو. | Encrypted videos that do not play outside the student’s account, and a moving watermark that reveals who leaked the video. |
+| llrnshotsar.items.1.media | `clip.learn-player.poster.phone.ar` | |
+| llrnshotsar.items.1.clip | `clip.learn-player.phone.ar` | |
+| llrnshotsar.items.2.title | اختبارات بتصحيح تلقائي | Auto-graded quizzes |
+| llrnshotsar.items.2.text | يحل الطالب الاختبار على هاتفه والوقت المتبقي أمامه، ويُصحَّح تلقائيًا عدا الأسئلة المقالية التي يصححها المدرس. | The student takes the quiz on their phone with the time left in view, and it is graded automatically, except essays, which the teacher grades. |
+| llrnshotsar.items.2.media | `feat.learning.quiz-take.phone.ar` | |
+| llrnshotsar.items.3.title | مقررات الطالب في بوابة المركز | The student’s courses in your portal |
+| llrnshotsar.items.3.text | يدخل الطالب برقم محموله أو بكوده ورقمه السري، فيجد مقرراته ونسبة تقدمه في كل مقرر. | The student signs in with their own mobile number or their code and PIN, and finds their courses and their progress in each. |
+| llrnshotsar.items.3.media | `feat.learning.portal.phone.ar` | |
+| llrnshotsen.title | من داخل «التعلّم» | Inside “Learning” |
+| llrnshotsen.items.0.title | مقرر بوحداته ودروسه | A course with its units and lessons |
+| llrnshotsen.items.0.text | دروس نصية بمعادلات رياضية وفيزيائية ورموز كيميائية، ومحاضرات فيديو، وملفات PDF، واختبارات إلكترونية، في مقرر واحد لكل مادة. | Text lessons with math, physics and chemistry formulas, video lectures, PDF files and online quizzes, in one course per subject. |
+| llrnshotsen.items.0.media | `feat.learning.course.desk.en` | |
+| llrnshotsen.items.1.title | فيديو محمي باسم الطالب | Protected video in the student’s name |
+| llrnshotsen.items.1.text | فيديوهات مشفّرة لا تعمل خارج حساب الطالب، وعلامة مائية متحركة تكشف من سرّب الفيديو. | Encrypted videos that do not play outside the student’s account, and a moving watermark that reveals who leaked the video. |
+| llrnshotsen.items.1.media | `feat.learning.player.phone.en` | |
+| llrnshotsen.items.2.title | اختبارات بتصحيح تلقائي | Auto-graded quizzes |
+| llrnshotsen.items.2.text | يحل الطالب الاختبار على هاتفه والوقت المتبقي أمامه، ويُصحَّح تلقائيًا عدا الأسئلة المقالية التي يصححها المدرس. | The student takes the quiz on their phone with the time left in view, and it is graded automatically, except essays, which the teacher grades. |
+| llrnshotsen.items.2.media | `feat.learning.quiz-take.phone.en` | |
+| llrnshotsen.items.3.title | مقررات الطالب في بوابة المركز | The student’s courses in your portal |
+| llrnshotsen.items.3.text | يدخل الطالب برقم محموله أو بكوده ورقمه السري، فيجد مقرراته ونسبة تقدمه في كل مقرر. | The student signs in with their own mobile number or their code and PIN, and finds their courses and their progress in each. |
+| llrnshotsen.items.3.media | `feat.learning.portal.phone.en` | |
 | llrnfaq.title | الأسئلة الشائعة | Frequently asked questions |
 | llrnfaq.items.0.q | هل «التعلّم» مشمول في الباقتين؟ | Is “Learning” in both plans? |
 | llrnfaq.items.0.a | لا. «التعلّم» مشمول في «باقة التعلّم» وفي التجربة المجانية، ولا تشمله «الباقة الأساسية». وينتقل مالك المركز من «الباقة الأساسية» إلى «باقة التعلّم» من صفحة «اشتراك المركز» في أي يوم من الفترة المدفوعة، ويدفع فرق السعر بين الباقتين عن الأيام المتبقية منها فقط. تجد الأسعار في صفحة [الأسعار](/pricing). | No. “Learning” is included in the Learning plan and in the free trial, not in the Basic plan. The center owner moves from the Basic plan to the Learning plan on the “Center subscription” page on any day of the paid period, and pays the price difference for the days left in it only. The prices are on the [pricing page](/pricing). |

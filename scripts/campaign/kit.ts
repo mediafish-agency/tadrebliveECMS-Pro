@@ -4,8 +4,9 @@
  * one frames, and the video storyboards cut from the real clips of the showcase (docs/SHOWCASE.md).
  *
  * Every claim here is one of the owner's list (docs/PHASE7-PLAN.md «Owner decisions», docs/design/copy/*): the 14-day
- * trial without payment details, «الباقة الأساسية» at 1,140 EGP a month / 11,400 a year VAT included (Phase 10: the Basic
- * plan of two — the pictures sell its features; «باقة التعلّم» is 1,640 / 16,400), WhatsApp from the
+ * trial without payment details, «الباقة الأساسية»'s price VAT included (Phase 10: the Basic plan of two — the pictures
+ * sell its features; «باقة التعلّم» and its storage pack on the learning concept; every price from prices.ts, the shared
+ * data), «التعلّم» with protected video in the approved P2 words only (docs/design/copy/learning/claims.md), WhatsApp from the
  * center's own number with delivered / read ticks, the WhatsApp inbox, center websites, the guardian portal, attendance
  * with cards and the self check-in device, the reception screen with thermal receipts, payments and installments, marks
  * and the results link. No testimonial, no customer count, no «#1», no invented figure.
@@ -19,17 +20,33 @@ import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { PACK, PRICE } from './prices.js';
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export const OUT = resolve(ROOT, '.tmp/campaign');
 export const KIT = resolve(OUT, 'kit');
 export const WORK = resolve(OUT, 'work');
 
-/** The showcase's output (P7-D): `<repo>/.tmp/showcase` when it was run here, else the showcase worktree's. */
-export function showcaseDir(): string {
+/**
+ * The showcase's output (P7-D): `<repo>/.tmp/showcase` when it was run here, then the showcase worktree's (or
+ * SHOWCASE_DIR first). Phase 10 (S6/S7): a showcase run of a few new shots (scripts/showcase/prepare.ts --merge) holds
+ * only those, so a picture or a clip is looked up in each directory in turn, the first one that has it winning: this
+ * run's new and refreshed shots, then the base generation's.
+ */
+export function showcaseDirs(): string[] {
   const candidates = [process.env.SHOWCASE_DIR, resolve(ROOT, '.tmp/showcase'), resolve(homedir(), 'ecms-wt/s-p7d/.tmp/showcase')];
-  for (const c of candidates) if (c && existsSync(resolve(c, 'shots')) && existsSync(resolve(c, 'clips'))) return c;
-  throw new Error(`the showcase output was not found (tried ${candidates.filter(Boolean).join(', ')}); run scripts/showcase/run.sh or set SHOWCASE_DIR`);
+  const found = [...new Set(candidates.filter((c): c is string => !!c && existsSync(resolve(c, 'shots')) && existsSync(resolve(c, 'clips'))))];
+  if (!found.length) throw new Error(`the showcase output was not found (tried ${candidates.filter(Boolean).join(', ')}); run scripts/showcase/run.sh or set SHOWCASE_DIR`);
+  return found;
+}
+
+/** A file of the showcase output (`shots/<view>/<key>.png`, `clips/<name>.mp4`): the first directory that has it, else null. */
+export function showcaseFile(rel: string, dirs = showcaseDirs()): string | null {
+  for (const d of dirs) {
+    const f = resolve(d, rel);
+    if (existsSync(f)) return f;
+  }
+  return null;
 }
 
 export type Lang = 'ar' | 'en';
@@ -137,11 +154,23 @@ export const COMMON = {
   url: 'ecms.tadreb.live',
   endTitle: { ar: 'جرّب ECMS Pro مجانًا 14 يومًا', en: 'Try ECMS Pro free for 14 days' },
   endSub: { ar: 'دون بيانات دفع · بالعربية والإنجليزية', en: 'No payment details · Arabic and English' },
-  price: { ar: 'الباقة الأساسية: 1,140 ج.م شهريًا، شاملة الضريبة', en: 'Basic plan: EGP 1,140 a month, VAT included' },
+  price: { ar: `الباقة الأساسية: ${PRICE.basic.month} ج.م شهريًا، شاملة الضريبة`, en: `Basic plan: EGP ${PRICE.basic.month} a month, VAT included` },
   tagline: { ar: 'إدارة المراكز التعليمية', en: 'Education center management' },
 } satisfies Record<string, Bi | string>;
 
-export type ConceptId = 'wa' | 'attend' | 'fees' | 'site' | 'portal' | 'trial';
+/**
+ * Phase 10 (S7): «باقة التعلّم»'s price on its concept (the chip and the videos' end card, with the extra storage pack),
+ * from the shared data (prices.ts).
+ */
+export const LEARN_PRICE = {
+  chip: { ar: `باقة التعلّم: ${PRICE.learning.month} ج.م شهريًا، شاملة الضريبة`, en: `Learning plan: EGP ${PRICE.learning.month} a month, VAT included` },
+  end: {
+    ar: `باقة التعلّم: ${PRICE.learning.month} ج.م شهريًا، شاملة الضريبة\n${PACK.name.ar}: ${PRICE.pack.month} ج.م شهريًا`,
+    en: `Learning plan: EGP ${PRICE.learning.month} a month, VAT included\n${PACK.name.en}: EGP ${PRICE.pack.month} a month`,
+  },
+} satisfies Record<string, Bi>;
+
+export type ConceptId = 'wa' | 'attend' | 'fees' | 'site' | 'portal' | 'trial' | 'learn';
 
 export interface Concept {
   id: ConceptId;
@@ -203,6 +232,16 @@ export const CONCEPTS: Concept[] = [
     main: { src: 'feat.dashboard.home', view: 'desk', device: 'browser', cam: { cx: 1440, cy: 900, z: 1.04 } },
     second: { src: 'feat.dashboard.home', view: 'phone', device: 'phone' },
   },
+  // Phase 10 (S7): «التعلّم» of «باقة التعلّم» — the protected lecture with its moving watermark and a student's quiz;
+  // the protection in the owner's approved P2 words only (docs/design/copy/learning/claims.md, docs/LEARNING.md §6)
+  {
+    id: 'learn', name: 'learning', title: 'Courses, quizzes and protected video (the Learning plan)', landing: '/p/learning-video', theme: 'ink',
+    headline: { ar: 'مقررات وفيديو محمي لطلاب مركزك', en: 'Courses and protected video for your students' },
+    benefit: { ar: 'فيديوهات مشفّرة لا تعمل خارج حساب الطالب، وعلامة مائية متحركة تكشف من سرّب الفيديو.', en: 'Encrypted videos that do not play outside the student’s account, and a moving watermark that reveals who leaked the video.' },
+    chip: LEARN_PRICE.chip,
+    main: { src: 'feat.learning.player', view: 'desk', device: 'browser', cam: { cx: 1440, cy: 960, z: 1.45 } },
+    second: { src: 'feat.learning.quiz-take', view: 'phone', device: 'phone' },
+  },
 ];
 
 /* ------------------------------------------------------------------------------------------------ the videos */
@@ -211,7 +250,8 @@ export interface Caption { at: number; to?: number; text: Bi }
 
 export type Scene =
   | { kind: 'hook'; dur: number; title: Bi; sub?: Bi }
-  | { kind: 'end'; dur: number; price?: boolean }
+  /** `price`: the Basic plan's (COMMON.price), or a concept's own lines (`\n` between them) */
+  | { kind: 'end'; dur: number; price?: boolean | Bi }
   | {
       kind: 'pic';
       dur: number;
@@ -565,6 +605,54 @@ export const CUTS: Cut[] = [
         caps: [{ at: 0, text: { ar: '', en: 'And a portal they sign in to with their mobile' } }],
       },
       { kind: 'end', dur: 5, price: true },
+    ],
+  },
+  /* -------------------------------- «التعلّم» (Phase 10, S7): the protected lecture, the course, a quiz, the student's courses */
+  {
+    concept: 'learn', seconds: 15, langs: ['ar'], scenes: [
+      { kind: 'hook', dur: 2.4, title: { ar: 'دروس فيديو محمية لطلاب مركزك', en: '' } },
+      {
+        kind: 'pic', dur: 8.6, pic: clip('learn-player', 'phone'), from: 0.6,
+        // the camera closes in on the player, so the moving watermark reads
+        cam: [{ cx: 296, cy: 640, z: 1 }, { cx: 296, cy: 500, z: 1.55 }],
+        caps: [
+          { at: 0, to: 4.3, text: { ar: 'فيديوهات مشفّرة لا تعمل خارج حساب الطالب', en: '' } },
+          { at: 4.3, text: { ar: 'وعلامة مائية متحركة تكشف من سرّب الفيديو', en: '' } },
+        ],
+      },
+      { kind: 'end', dur: 4, price: LEARN_PRICE.end },
+    ],
+  },
+  {
+    concept: 'learn', seconds: 30, langs: ['ar'], scenes: [
+      { kind: 'hook', dur: 2.5, title: { ar: 'مقررات واختبارات وفيديو محمي', en: '' }, sub: { ar: 'لطلاب مركزك، في بوابة المركز', en: '' } },
+      {
+        kind: 'pic', dur: 6, pic: shot('feat.learning.course', 'desk'),
+        cam: [{ cx: 1300, cy: 900, z: 1.15 }, { cx: 1150, cy: 1000, z: 1.5 }],
+        caps: [
+          { at: 0, to: 3, text: { ar: 'مقرر بوحداته ودروسه', en: '' } },
+          { at: 3, text: { ar: 'دروس نصية بمعادلات، وملفات PDF، واختبارات', en: '' } },
+        ],
+      },
+      {
+        kind: 'pic', dur: 5, pic: shot('feat.learning.quiz-take', 'phone'),
+        cam: [{ cx: 585, cy: 1266, z: 1 }, { cx: 585, cy: 1266, z: 1.06 }],
+        caps: [{ at: 0, text: { ar: 'اختبارات إلكترونية بتصحيح تلقائي', en: '' } }],
+      },
+      {
+        kind: 'pic', dur: 9, pic: clip('learn-player', 'phone'), from: 0.6,
+        cam: [{ cx: 296, cy: 640, z: 1 }, { cx: 296, cy: 500, z: 1.55 }],
+        caps: [
+          { at: 0, to: 4.5, text: { ar: 'فيديوهات مشفّرة لا تعمل خارج حساب الطالب', en: '' } },
+          { at: 4.5, text: { ar: 'وعلامة مائية متحركة تكشف من سرّب الفيديو', en: '' } },
+        ],
+      },
+      {
+        kind: 'pic', dur: 3, pic: shot('feat.learning.portal', 'phone'),
+        cam: [{ cx: 585, cy: 1266, z: 1 }, { cx: 585, cy: 1266, z: 1.06 }],
+        caps: [{ at: 0, text: { ar: 'ويتابع الطالب تقدّمه في كل مقرر', en: '' } }],
+      },
+      { kind: 'end', dur: 4.5, price: LEARN_PRICE.end },
     ],
   },
 ];

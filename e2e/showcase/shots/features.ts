@@ -277,19 +277,7 @@ export const FEATURE_SHOTS: Shot[] = [
     alt: { ar: 'صفحة الطالب في البوابة: نسبة الحضور والحصة القادمة والدرجات والمستحقات', en: 'A student in the portal: attendance rate, next session, marks and dues' },
   },
 
-  /* ---------------------------------------------------------------- the subscription */
-  {
-    key: 'feat.subscription.active', role: 'owner', path: A('/subscription'), views: DESK, wait: tid('subscription-page'),
-    alt: { ar: '«اشتراك المركز» ساري: الباقة وفترة الاشتراك والفواتير المدفوعة', en: 'The center’s subscription, active: the plan, the period and the paid invoices' },
-  },
-  {
-    key: 'feat.subscription.checkout', role: 'trial-owner', path: '/subscription', views: DESK, wait: tid('subscription-checkout'),
-    alt: { ar: 'الاشتراك الآن: شهري أو سنوي، والأسعار شاملة ضريبة القيمة المضافة، والدفع بالبطاقة أو في منافذ فوري', en: 'Subscribe now: monthly or yearly, VAT included, paid by card or at Fawry outlets' },
-  },
-  {
-    key: 'feat.subscription.fawry', role: 'fawry-owner', path: '/subscription', views: DESK, wait: tid('subscription-reference'),
-    alt: { ar: 'الرقم المرجعي للدفع في منافذ فوري وصلاحيته', en: 'The reference number for paying at a Fawry outlet, and until when it is valid' },
-  },
+  /* the subscription: Phase 10's two plans and cart payments — shots/learning.ts (feat.subscription.*) */
 
   /* ---------------------------------------------------------------- users and roles */
   {

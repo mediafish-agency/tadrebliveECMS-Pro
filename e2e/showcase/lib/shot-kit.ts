@@ -95,6 +95,21 @@ export async function scrollTo(k: ShotKit, selector: string, offset = 90): Promi
   await k.settle();
 }
 
+/**
+ * Scrolls the app's own scroller (`main`, the staff shell's canvas or the portal's page) so that `selector`'s top sits
+ * `offset` px below the scroller's top — and nothing else: `scrollIntoView` also moves `overflow: hidden` ancestors,
+ * which shifts the whole shell (Phase 10's subscription page). Stops at the scroller's end.
+ */
+export async function scrollMain(k: ShotKit, selector: string, offset = 90): Promise<void> {
+  await k.page.locator(selector).first().evaluate((el, o) => {
+    const main = el.closest('main') ?? document.scrollingElement;
+    if (!main) return;
+    const top = el.getBoundingClientRect().top - (main === document.scrollingElement ? 0 : main.getBoundingClientRect().top) + main.scrollTop - o;
+    main.scrollTop = Math.max(0, top);
+  }, offset);
+  await k.settle();
+}
+
 /** The student's code (N00017), for the scanner fields. */
 export async function studentCode(k: ShotKit, id: number): Promise<string> {
   const api = await k.owner();

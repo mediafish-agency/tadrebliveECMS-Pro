@@ -46,12 +46,13 @@ test('shots', async ({ browser }, info) => {
     for (const shot of shots) {
       await test.step(shot.key, async () => {
         let stage = stages.get(shot.role);
-        if (stage && Date.now() - (stage.opened ?? 0) > FRESH_MS && shot.role !== 'guardian' && shot.role !== 'public') {
+        // a learner's browser is a DEVICE of «التعلّم» (a new one counts against the student's device limit): kept
+        if (stage && Date.now() - (stage.opened ?? 0) > FRESH_MS && shot.role !== 'guardian' && shot.role !== 'public' && shot.role !== 'learner') {
           await stage.ctx.close().catch(() => undefined);
           stage = undefined;
         }
         if (!stage) stages.set(shot.role, (stage = Object.assign(await openStage(browser, info, facts, shot.role), { opened: Date.now() })));
-        const host: Host = shot.host ?? (shot.role === 'trial-owner' ? 'trial' : shot.role === 'fawry-owner' ? 'fawry' : 'center');
+        const host: Host = shot.host ?? (shot.role === 'trial-owner' ? 'trial' : shot.role === 'fawry-owner' ? 'fawry' : shot.role === 'basic-owner' ? 'basic' : 'center');
         const kit: ShotKit = {
           page: stage.page, stage, facts, view, lang, device: deviceOf(view),
           t: (ar, en) => (lang === 'ar' ? ar : en),

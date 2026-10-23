@@ -34,6 +34,8 @@ excerpt_en: Courses, lessons and online quizzes in your center’s portal: turni
 
 يمكنك جعل درس نصي، أو درس فيديو من YouTube أو من منصة أخرى، معاينة مجانية تظهر لمن لم يُتح له المقرر بعد. وعندما يكتمل المقرر انشره، فيظهر لطلابه.
 
+![مقرر الفيزياء بوحداته ودروسه: دروس نصية ومحاضرة فيديو وملف PDF واختبارات، ولكل درس حالته «منشور» أو «مسودة»](media:feat.learning.course.desk.ar "browser: المقرر وحدات، وكل وحدة دروس")
+
 لا يُحمَّل مشغّل YouTube أو المنصة الأخرى عند الطالب إلا بعد ضغطه على زر التشغيل، ويظهر له اسم المنصة قبل الضغط. وفي درس من منصة أخرى يبقى عنوان الموقع الذي يُعرض منه الفيديو ظاهرًا تحت الإطار بعد الضغط، وإذا لم يكن الموقع من المنصات المعروفة يظهر معه تنبيه ألا يكتب الطالب فيه رقم المحمول أو أي كلمة مرور. وقبل نشر أول درس من منصة غير YouTube يقبل مالك المركز النسخة المحدّثة من «إشعار معالجة بيانات التعلّم».
 
 ### 4. حدّد من يدرس كل مقرر
@@ -43,6 +45,8 @@ excerpt_en: Courses, lessons and online quizzes in your center’s portal: turni
 ### 5. أعدّ الاختبارات الإلكترونية
 
 اكتب أسئلتك في بنك الأسئلة بتسعة أنواع، منها «اختيار من متعدد (إجابة واحدة)» و«صواب أو خطأ» و«إجابة رقمية» و«سؤال مقالي». ثم أنشئ الاختبار من أسئلة تختارها أو تُسحب عشوائيًا من البنك، وحدد مدته ومواعيده وما يراه الطالب بعد التسليم. يُصحَّح الاختبار تلقائيًا عدا الأسئلة المقالية التي يصححها المدرس، ويمكن ربطه باختبار في «الاختبارات» فتنتقل درجاته إليه. أنواع الأسئلة وتصحيحها في مقال [الاختبارات الإلكترونية: أنواع الأسئلة والتصحيح](/help/portal/quiz-questions-and-grading).
+
+![اختبار الوحدة الأولى: ثمانية أسئلة من بنك الأسئلة بأنواعها، و«إضافة أسئلة من البنك» و«إضافة مجموعة عشوائية»](media:feat.learning.quiz-builder.desk.ar "browser: أسئلة الاختبار من بنك الأسئلة")
 
 ### 6. سلّم الطلاب أرقامهم السرية
 
@@ -58,6 +62,8 @@ excerpt_en: Courses, lessons and online quizzes in your center’s portal: turni
 تشمل «باقة التعلّم» 5 جيجابايت للملفات التي ترفعها إلى «التعلّم»: ملفات PDF والصور والرسوم في الدروس، والفيديوهات بعد تحويلها بكل جوداتها. ولا يُحسب الملف الأصلي للفيديو الذي يُحفظ 30 يومًا لإعادة المعالجة، ولا دروس الفيديو من YouTube والمنصات الأخرى لأنها تبقى على تلك المنصات، ولا صور موقع المركز. ترى المستخدم منها في «نظرة عامة» ← «مساحة التخزين».
 
 إذا امتلأت المساحة لا يُحذف شيء: تبقى الدروس كما هي، ويُرفض رفع ملف جديد حتى تزيد المساحة. ويزيدها مالك المركز بـ«زيادة المساحة» في صفحة «اشتراك المركز»: حزم من «مساحة تعلّم إضافية 5 جيجابايت»، تضيف كل حزمة 5 جيجابايت.
+
+![«باقتك» في صفحة «اشتراك المركز»: «مساحة التعلّم» المستخدمة من 5 جيجابايت في الباقة و5 جيجابايت إضافية، وزر «زيادة المساحة»](media:feat.learning.storage.desk.ar "browser: مساحة التعلّم و«زيادة المساحة»")
 
 ### الخصوصية
 
@@ -90,6 +96,8 @@ A course is made of units, and each unit of lessons of five kinds:
 
 You can make a text lesson, or a video lesson from YouTube or another platform, a free preview, shown to those who cannot open the course yet. When the course is ready, publish it, and its students see it.
 
+![The physics course with its units and lessons: text lessons, a video lecture, a PDF and quizzes, each lesson Published or Draft](media:feat.learning.course.desk.en "browser: a course is made of units, each of lessons")
+
 The player of YouTube or of the other platform loads for the student only once they press play, and the platform’s name is shown before. In a lesson from another platform, the address of the site the video comes from stays visible under the frame after the press; if the site is not one of the known platforms, a warning shows with it not to type a phone number or any password into it. Before the first lesson from a platform other than YouTube is published, the center’s owner accepts the updated “Learning data processing notice”.
 
 ### 4. Choose who studies each course
@@ -99,6 +107,8 @@ You open a course with one or more rules: “All the center’s students”, “
 ### 5. Prepare the online quizzes
 
 Write your questions in the question bank, in nine types, among them “Multiple choice (one answer)”, “True or false”, “Numeric answer” and “Essay”. Then build the quiz from questions you pick or that are drawn at random from the bank, and set its duration, its dates and what the student sees after submitting. The quiz is graded automatically, except essays, which the teacher grades, and it can be linked to an exam in “Exams” so that its marks go there. The question types and their grading are in [Online quizzes: question types and grading](/help/portal/quiz-questions-and-grading).
+
+![The Unit 1 quiz: eight questions of several types from the question bank, with Add questions from the bank and Add a random set](media:feat.learning.quiz-builder.desk.en "browser: the quiz’s questions from the question bank")
 
 ### 6. Hand the students their PINs
 
@@ -114,6 +124,8 @@ If you chose sign-in by code, issue each student a PIN from the student’s page
 The Learning plan includes 5 GB for the files you upload to “Learning”: the PDFs, pictures and diagrams in your lessons, and videos once converted, in all their qualities. A video’s original file, kept for 30 days for reprocessing, does not count, nor do video lessons from YouTube and other platforms, because they stay on those platforms, nor your center website’s pictures. You see what is used under “Overview” → “Storage”.
 
 If the space fills up, nothing is deleted: lessons stay as they are, and a new upload is refused until there is more space. The center’s owner adds space with “Add storage” on the “Center subscription” page: packs of “Extra learning storage 5 GB”, each adding 5 GB.
+
+![Your plan on the Center subscription page: the learning storage used of 5 GB in the plan and 5 GB extra, and the Add storage button](media:feat.learning.storage.desk.en "browser: the learning storage and Add storage")
 
 ### Privacy
 

@@ -4,7 +4,9 @@
  *    distinct, no «!»), Meta headline ≤ 40 / description ≤ 30, TikTok ad text ≤ 100, Google assets' limits;
  *  - language and claims: no colloquial word or «Avoid» term of docs/ARABIC-STYLE.md in any visible Arabic text
  *    (the keywords may be colloquial), Western digits only, no superlative / testimonial / customer-count wording, and
- *    every number one of the owner's (14 days, 1,140 / 11,400 / 1,640 EGP, 10 months, 80 mm, A4);
+ *    every number one of the owner's (14 days, the prices of prices.ts — the plans' and the pack's, from the shared
+ *    data —, 10 months, 80 mm, A4); «التعلّم»'s protection said only in the approved P2 words (claims.md), never DRM or
+ *    «لا يمكن تسجيله»;
  *  - UTM: every ready URL on ecms.tadreb.live, an allowed landing, the convention's source / medium / campaign /
  *    content / term; Meta ad names = utm_content;
  *  - keywords: no duplicate, every ad group with keywords, no negative that blocks a keyword;
@@ -23,6 +25,7 @@ import {
 } from './copy.js';
 import { CSV_HEADERS, csvFiles, differences, len, parseCsv } from './docs.js';
 import { COMMON, CONCEPTS, CUTS, KIT, ROOT } from './kit.js';
+import { PRICE_NUMBERS } from './prices.js';
 
 /* ------------------------------------------------------------------------------------------------ the visible texts */
 
@@ -66,8 +69,40 @@ const bare = (w: string) => new RegExp(`(?<![${AR}])${w}(?![${AR}])`, 'u');
 /** Wording the owner forbids: superlatives, rankings, testimonials, customer counts, guarantees. */
 const FORBIDDEN = [/#\s?1\b/i, /رقم\s?1/, /الأفضل/, /أفضل/, /الأول في/, /\bbest\b/i, /\bleading\b/i, /number one/i, /\bno\.?\s?1\b/i, /آلاف/, /مئات/, /\bthousands\b/i, /\bhundreds\b/i, /عملاؤنا|عملائنا/, /\bour customers\b/i, /يثق بنا|موثوق من/, /trusted by/i, /مضمون|نضمن/, /guarantee/i, /\bfree forever\b/i, /مجاني مدى الحياة/];
 
-/** The only numbers a visible text may carry (the owner's facts; Phase 10: the Learning plan's 1,640 a month). */
-const NUMBERS = new Set(['14', '1,140', '11,400', '1,640', '10', '80', '4']);
+/** The only numbers a visible text may carry (the owner's facts; Phase 10: the plans' and the pack's prices of the shared data). */
+const NUMBERS = new Set(['14', '10', '80', '4', ...PRICE_NUMBERS]);
+
+/**
+ * Phase 10 (S7): «التعلّم»'s protection is said ONLY in the owner's approved P2 words (docs/design/copy/learning/claims.md,
+ * «P2 — approved by the owner as written», backed by docs/LEARNING.md §6): a text that names encryption, the watermark
+ * or the device rule must say it with one of these lines, verbatim; and never DRM, «recording is impossible», filming
+ * or the P3 app's capture blocking (claims.md «Forbidden, in every phase»). claimsFile() checks the lines are claims.md's.
+ */
+export const P2_LINES: Record<'ar' | 'en', readonly string[]> = {
+  ar: ['فيديوهات مشفّرة لا تعمل خارج حساب الطالب', 'مشاهدة على جهاز واحد في الوقت نفسه، وحد لعدد الأجهزة', 'علامة مائية متحركة تكشف من سرّب الفيديو'],
+  en: ['encrypted videos that do not play outside the student’s account', 'one device at a time, and a limit on devices', 'a moving watermark that reveals who leaked the video'],
+};
+const PROTECTION = { ar: /مشفّر|مشفر|علامة مائية|جهاز واحد/, en: /encrypt|watermark|one device/i } as const;
+const FORBIDDEN_PROTECTION = [/DRM/i, /لا يمكن تسجيل|يمنع (?:تسجيل|التسجيل|التصوير)|منع تسجيل الشاشة|حماية كاملة/, /cannot be recorded|can['’]t be recorded|impossible to record|prevents? (?:recording|filming)|blocks? (?:screen )?recording|full protection/i];
+
+/** The protection words of a text, after its approved lines are taken out (the EN lines compared case-insensitively, the device line also without its comma). */
+export function protectionProblems(t: Text): string[] {
+  const p: string[] = [];
+  for (const re of FORBIDDEN_PROTECTION) if (re.test(t.text)) p.push(`${t.where}: a protection claim the owner never approved ${re} in «${t.text}»`);
+  let rest = t.lang === 'ar' ? t.text : t.text.toLowerCase();
+  for (const line of P2_LINES[t.lang]) {
+    const l = t.lang === 'ar' ? line : line.toLowerCase();
+    rest = rest.split(l).join(' ').split(l.replace(',', '')).join(' ');
+  }
+  if (PROTECTION[t.lang].test(rest)) p.push(`${t.where}: protection said outside the approved P2 lines (docs/design/copy/learning/claims.md) in «${t.text}»`);
+  return p;
+}
+
+/** The P2 lines above are claims.md's own (its «P2» table). */
+export function claimsFile(): string[] {
+  const md = readFileSync(resolve(ROOT, 'docs/design/copy/learning/claims.md'), 'utf8').toLowerCase();
+  return [...P2_LINES.ar, ...P2_LINES.en].filter((l) => !md.includes(l.toLowerCase())).map((l) => `claims.md has no approved line «${l}»`);
+}
 
 export function languageProblems(): string[] {
   return visibleTexts().flatMap(textProblems);
@@ -85,6 +120,7 @@ export function textProblems(t: Text): string[] {
     if (/[٠-٩۰-۹]/.test(t.text)) p.push(`${t.where}: Arabic-Indic digits (use Western digits) in «${t.text}»`);
     for (const re of FORBIDDEN) if (re.test(t.text)) p.push(`${t.where}: forbidden claim wording ${re} in «${t.text}»`);
     for (const n of t.text.match(/\d[\d,]*(?:\.\d+)?/g) ?? []) if (!NUMBERS.has(n)) p.push(`${t.where}: the number ${n} is not one of the owner's facts («${t.text}»)`);
+    p.push(...protectionProblems(t));
   }
   return p;
 }
@@ -119,7 +155,7 @@ export function lengthProblems(): string[] {
 
 /* ------------------------------------------------------------------------------------------------ UTM */
 
-export const ALLOWED_PATHS = new Set(['/', '/pricing', '/signup', '/demo', '/p/whatsapp-messages', '/p/attendance-reception', '/p/fees-receipts', '/p/center-website'].flatMap((x) => [x, x === '/' ? '/en' : `/en${x}`]));
+export const ALLOWED_PATHS = new Set(['/', '/pricing', '/signup', '/demo', '/p/whatsapp-messages', '/p/attendance-reception', '/p/fees-receipts', '/p/center-website', '/p/learning-video'].flatMap((x) => [x, x === '/' ? '/en' : `/en${x}`]));
 const MEDIUM_OF: Record<Source, Medium[]> = { facebook: ['paid_social'], instagram: ['paid_social'], google: ['cpc'], tiktok: ['paid_video'] };
 
 export function utmProblems(): string[] {
@@ -235,7 +271,7 @@ export function kitProblems(): string[] {
 }
 
 export function allProblems(kit: boolean): string[] {
-  return [...lengthProblems(), ...languageProblems(), ...utmProblems(), ...keywordProblems(), ...budgetProblems(), ...csvProblems(), ...(kit ? kitProblems() : [])];
+  return [...lengthProblems(), ...languageProblems(), ...claimsFile(), ...utmProblems(), ...keywordProblems(), ...budgetProblems(), ...csvProblems(), ...(kit ? kitProblems() : [])];
 }
 
 function main(): void {

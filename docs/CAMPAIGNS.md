@@ -19,8 +19,10 @@ scripts/campaign/run.sh             # [--only <name part>] [--workers 4] [--no-v
 
 `run.sh` = the copy checks (`check.ts`) → the CSVs and the generated blocks are current (`docs.ts --check`) → the
 statics, logos and videos (`render.ts`) → the kit check (`check.ts --kit`) → the zip (`zip.ts`). About 15 minutes on
-this machine from a clean `.tmp/campaign` (the 62 pictures take seconds; the 28 videos the rest). It needs no database and no stack: only the showcase's output
-(`.tmp/showcase/{shots,clips}` here, else `~/ecms-wt/s-p7d/.tmp/showcase`, or `SHOWCASE_DIR`), Google Chrome
+this machine from a clean `.tmp/campaign` (the 72 pictures take seconds; the 32 videos the rest). It needs no database and no stack: only the showcase's output,
+each picture and clip looked up in `SHOWCASE_DIR`, then `.tmp/showcase/{shots,clips}` here, then
+`~/ecms-wt/s-p7d/.tmp/showcase` — the first that has it wins (Phase 10: a merge run of the showcase holds only the new and
+refreshed shots, the base generation the rest; `kit.ts showcaseFile`) —, Google Chrome
 (`/usr/bin/google-chrome`: Playwright's own Chromium cannot decode H.264) and ffmpeg ≥ 6 with libx264.
 
 Output (never committed; `.tmp/` is ignored):
@@ -32,6 +34,11 @@ Output (never committed; `.tmp/` is ignored):
 | `.tmp/campaign/ECMS-Pro-campaign-kit-<date>.zip` | the kit by platform (`meta/`, `google/`, `tiktok/`), the copy CSVs, this file, `README.txt` |
 | `.tmp/campaign/work/` | clip frames, per-video sample frames (`samples/`) for review |
 
+**The current kit (S7, 2026-10-23):** `ECMS-Pro-campaign-kit-2026-10-23.zip` (169 files, 224.6 MB; rendered in the
+`s-p10-sm` worktree): the Phase 10 prices from the shared data on every sticker, end card and ad («الباقة الأساسية»
+1,140, «باقة التعلّم» 1,640, «مساحة تعلّم إضافية 5 جيجابايت» 150 EGP a month) and the «التعلّم» concept (`learning_*` →
+`/p/learning-video`). It replaces `ECMS-Pro-campaign-kit-2026-10-18.zip`, whose sticker named the one plan before Phase 10.
+
 ## 2. Rules every word and picture follows
 
 - **Claims (owner):** only what the product does today: the 14-day free trial without payment details; two plans (Phase
@@ -40,9 +47,18 @@ Output (never committed; `.tmp/` is ignored):
   never «باقة واحدة» or «لا إضافات مدفوعة»); WhatsApp messages from the center's own
   number with delivered and read ticks; the WhatsApp inbox; center websites; the guardian portal; attendance with
   student cards and the self check-in device; the reception screen with thermal receipts; payments and installments;
-  marks and the results link. **No testimonial, no customer count, no «#1», no invented figure, no CPA or result
-  promised.** `check.ts` refuses superlatives, rankings, testimonials, customer counts, guarantees, Arabic-Indic digits,
-  and any number that is not one of the owner's facts (14, 1,140, 11,400, 1,640, 10 months, 80 mm, A4).
+  marks and the results link; and (Phase 10, S7) «التعلّم» of «باقة التعلّم» — courses, lessons and auto-graded quizzes in
+  the center's portal, protected video in the owner's approved **P2 words only** (`docs/design/copy/learning/claims.md`,
+  backed by `docs/LEARNING.md` §6: «فيديوهات مشفّرة لا تعمل خارج حساب الطالب»، «مشاهدة على جهاز واحد في الوقت نفسه، وحد
+  لعدد الأجهزة»، «علامة مائية متحركة تكشف من سرّب الفيديو»), and the storage pack «مساحة تعلّم إضافية 5 جيجابايت» at 150
+  EGP a month. **Never DRM, never «لا يمكن تسجيل الفيديو» / “cannot be recorded”, nothing about filming or the apps.**
+  **No testimonial, no customer count, no «#1», no invented figure, no CPA or result promised.** `check.ts` refuses
+  superlatives, rankings, testimonials, customer counts, guarantees, Arabic-Indic digits, any number that is not one of
+  the owner's facts (14, the prices — 1,140 / 11,400, 1,640 / 16,400, the pack's 5 GB at 150 / 1,500 —, 10 months, 80 mm,
+  A4), protection said outside the approved lines, and the forbidden protection claims.
+- **Prices from the shared data:** every price in a picture, a video or an ad is `scripts/campaign/prices.ts`'s — the
+  seed's `PHASE10_LAUNCH_PRICES` (pinned to migration 0018 by `learning-copy.spec.ts`) and `LEARNING_COPY_FACTS` —, never
+  typed: a price change in the seed changes the kit at its next render.
 - **Language:** every visible text (images, captions, headlines, primary texts, descriptions, sitelinks) is Egyptian
   MSA per docs/ARABIC-STYLE.md (`check.ts` runs its colloquial words, «Avoid» terms and hamza errors over all of it),
   with Western digits. Marketing imperatives are allowed (rule 12): «ابدأ تجربتك المجانية». **Keywords may be
@@ -58,7 +74,7 @@ Output (never committed; `.tmp/` is ignored):
 
 ## 3. The creatives
 
-Six concepts, each in Arabic and English, five image sizes; videos for five concepts in Arabic and the top two
+Seven concepts, each in Arabic and English, five image sizes; videos for six concepts in Arabic and the top two
 (WhatsApp, all-in-one) in English. Every picture is a real screenshot or clip of the app in a clean device frame (a
 browser window, a phone, the thermal receipt itself), with an MSA headline, one benefit line and the red CTA badge
 «ابدأ تجربتك المجانية» + «14 يومًا مجانًا · دون بيانات دفع»; the all-in-one concept adds the price.
@@ -70,7 +86,8 @@ browser window, a phone, the thermal receipt itself), with an MSA headline, one 
 | Fees and receipts | `fees_*` | `/p/fees-receipts` | the reception screen after a card scan; the 80 mm thermal receipt with its QR code |
 | Center website | `website_*` | `/p/center-website` | the center's public site on a computer and a phone |
 | Guardian portal | `portal_*` | `/` | the portal's student page and the results page, on phones |
-| All in one, 14 days free | `trial_*` | `/` | the home page with today's figures, on a computer and a phone; the price sticker |
+| All in one, 14 days free | `trial_*` | `/` | the home page with today's figures, on a computer and a phone; the price sticker («الباقة الأساسية») |
+| «التعلّم» (Phase 10) | `learning_*` | `/p/learning-video` | the student's protected lecture with its moving watermark (a computer) and a quiz on a phone; the sticker «باقة التعلّم»; the videos' end card adds the storage pack |
 
 <!-- gen:creatives -->
 | Format | Size | Ratio | Platforms | Use |
@@ -125,6 +142,8 @@ screenshots, moved by the camera (the clips exist in Arabic only).
 | trial | ar | 30 s | 2.5: «مركزك التعليمي في نظام واحد» → 6.8: clip dashboard · «صورة مركزك اليوم في نظرة واحدة» «وكشف الحضور بضغطة» → 5.5: clip reception-collect · «التحصيل وطباعة الإيصال» → 6: clip marks-results · «الدرجات والنتائج لولي الأمر» → 4: feat.portal.student-phone · «وبوابة لولي الأمر برقم محموله» → 5.2: end card + price |
 | trial | en | 15 s | 2.2: «Your whole center in one system» → 4.6: feat.dashboard.home · «Attendance, payments and overdue fees at a glance» → 4.2: feat.marks.results-phone · «Marks and results on the parent’s phone» → 4: end card + price |
 | trial | en | 30 s | 2.5: «Your whole center in one system» → 6: feat.dashboard.home · «Your center today at a glance» «Collected this month and overdue fees» → 5.5: feat.reception.card · «Scan a card, collect, print the receipt» → 5: feat.marks.results-phone · «Marks and results for parents» → 6: feat.portal.student-phone · «And a portal they sign in to with their mobile» → 5: end card + price |
+| learning | ar | 15 s | 2.4: «دروس فيديو محمية لطلاب مركزك» → 8.6: clip learn-player · «فيديوهات مشفّرة لا تعمل خارج حساب الطالب» «وعلامة مائية متحركة تكشف من سرّب الفيديو» → 4: end card + price |
+| learning | ar | 30 s | 2.5: «مقررات واختبارات وفيديو محمي» → 6: feat.learning.course · «مقرر بوحداته ودروسه» «دروس نصية بمعادلات، وملفات PDF، واختبارات» → 5: feat.learning.quiz-take · «اختبارات إلكترونية بتصحيح تلقائي» → 9: clip learn-player · «فيديوهات مشفّرة لا تعمل خارج حساب الطالب» «وعلامة مائية متحركة تكشف من سرّب الفيديو» → 3: feat.learning.portal · «ويتابع الطالب تقدّمه في كل مقرر» → 4.5: end card + price |
 <!-- /gen:storyboards -->
 
 ## 4. Ad copy
@@ -155,6 +174,8 @@ Click-to-WhatsApp.
 | The student and guardian portal | EN | A portal for parents, on their phone | Parents sign in with their mobile number and a verification code sent on WhatsApp, then follow attendance, marks, published results and the schedule from their phone, with no phone calls. Your center chooses what the portal shows. Try ECMS Pro free for 14 days. | Attendance, marks, schedule | /en |
 | All in one system, 14 days free | AR | مركزك التعليمي في نظام واحد | الحضور والتحصيل والدرجات ورسائل واتساب وموقع المركز وبوابة أولياء الأمور في نظام واحد، يعمل في المتصفح على الكمبيوتر والهاتف دون تثبيت. الباقة الأساسية: 1,140 ج.م شهريًا أو 11,400 ج.م سنويًا، شاملة ضريبة القيمة المضافة. ابدأ تجربتك المجانية لمدة 14 يومًا، دون بيانات دفع. | تجربة مجانية 14 يومًا | / |
 | All in one system, 14 days free | EN | Your whole center in one system | Attendance, fees, marks, WhatsApp messages, a center website and a parent portal in one system that runs in the browser on a computer or a phone, with nothing to install. The Basic plan: EGP 1,140 a month or EGP 11,400 a year, VAT included. Start your 14-day free trial, no payment details. | 14-day free trial | /en |
+| Courses, quizzes and protected video (the Learning plan) | AR | مقررات وفيديو محمي لطلاب مركزك | انشر لطلاب مركزك مقررات ودروسًا واختبارات إلكترونية بتصحيح تلقائي في بوابة المركز، ودروس فيديو محمية: فيديوهات مشفّرة لا تعمل خارج حساب الطالب، ومشاهدة على جهاز واحد في الوقت نفسه، وحد لعدد الأجهزة، وعلامة مائية متحركة تكشف من سرّب الفيديو. باقة التعلّم: 1,640 ج.م شهريًا، شاملة الضريبة، ومساحة تعلّم إضافية 5 جيجابايت بـ150 ج.م شهريًا. جرّب ECMS Pro مجانًا 14 يومًا. | باقة التعلّم 1,640 ج.م شهريًا | /p/learning-video |
+| Courses, quizzes and protected video (the Learning plan) | EN | Courses and protected video for students | Publish online courses, lessons and auto-graded quizzes for your students in your center’s portal, and protected video lessons: encrypted videos that do not play outside the student’s account, one device at a time and a limit on devices, and a moving watermark that reveals who leaked the video. The Learning plan: EGP 1,640 a month, VAT included; Extra learning storage 5 GB for EGP 150 a month. Try ECMS Pro free for 14 days. | Learning plan, EGP 1,640/month | /en/p/learning-video |
 | Retargeting | AR | ابدأ تجربتك المجانية | هل لديك سؤال عن ECMS Pro؟ تحدّث مع فريق المبيعات عبر واتساب، أو ابدأ تجربتك المجانية لمدة 14 يومًا بكل المزايا، دون بيانات دفع. | دون بيانات دفع | /pricing |
 | Retargeting | EN | Start your free trial | Questions about ECMS Pro? Talk to our sales team on WhatsApp, or start your 14-day free trial with every feature, no payment details. | No payment details | /en/pricing |
 <!-- /gen:meta-copy -->
@@ -186,6 +207,9 @@ Ads by campaign (the ad's name is its `utm_content`):
 | trial-v15_1x1_v1 | p7_leads_lookalike_202612 | month 2 | trial (ar) | Sign up | trial_ar_1080x1080_15s.mp4, trial_ar_1080x1920_15s.mp4 | / |
 | site-v15_1x1_v1 | p7_leads_lookalike_202612 | month 2 | site (ar) | Sign up | website_ar_1080x1080_15s.mp4, website_ar_1080x1920_15s.mp4 | /p/center-website |
 | trial-img-ctwa_4x5_v1 | p7_contact_retarget_202612 | month 2 | retarget (ar) | Send WhatsApp message | trial_ar_1080x1350.png, trial_ar_1080x1920.png, trial_ar_1080x1080.png, trial_ar_1200x628.png | WhatsApp +20 11 25353363 |
+| learn-img_4x5_v1 | p7_leads_owners_202611 | weeks 3-4 | learn (ar) | Sign up | learning_ar_1080x1350.png, learning_ar_1080x1920.png, learning_ar_1080x1080.png, learning_ar_1200x628.png | /p/learning-video |
+| learn-v15_1x1_v1 | p7_leads_owners_202612 | month 2 | learn (ar) | Sign up | learning_ar_1080x1080_15s.mp4, learning_ar_1080x1920_15s.mp4 | /p/learning-video |
+| learn-img-en_4x5_v1 | p7_leads_owners-en_202612 | month 2 | learn (en) | Sign up | learning_en_1080x1350.png, learning_en_1080x1920.png, learning_en_1080x1080.png, learning_en_1200x628.png | /en/p/learning-video |
 <!-- /gen:meta-ads -->
 
 **Click-to-WhatsApp (optional, month 2, inside the retargeting share):** objective Engagement or Leads with the
@@ -290,6 +314,7 @@ TikTok may offer music: leave the videos silent (owner decision) — the caption
 | wa-v30_9x16_v1 | p7_traffic_owners_202612 | month 2 | رسائل الغياب لأولياء الأمور من رقم مركزك، بحالة التسليم والقراءة. جرّبه مجانًا 14 يومًا. | 88 | whatsapp_ar_1080x1920_30s.mp4 |
 | site-v30_9x16_v1 | p7_traffic_owners_202612 | month 2 | موقع لمركزك تحرره بنفسك، مشمول في الباقة. جرّب ECMS Pro مجانًا 14 يومًا. | 72 | website_ar_1080x1920_30s.mp4 |
 | trial-v30_9x16_v1 | p7_traffic_owners_202612 | month 2 | مركزك التعليمي في نظام واحد: الحضور والتحصيل والدرجات وواتساب. 14 يومًا مجانًا. | 79 | trial_ar_1080x1920_30s.mp4 |
+| learn-v30_9x16_v1 | p7_traffic_owners_202612 | month 2 | فيديوهات مشفّرة لا تعمل خارج حساب الطالب، ومقررات واختبارات في بوابة مركزك. جرّبها 14 يومًا مجانًا. | 99 | learning_ar_1080x1920_30s.mp4 |
 | wa-v15-en_9x16_v1 | p7_traffic_owners-en_202612 | month 2 | Absence messages to parents from your center’s number, with read ticks. Free for 14 days. | 89 | whatsapp_en_1080x1920_15s.mp4 |
 | trial-v15-en_9x16_v1 | p7_traffic_owners-en_202612 | month 2 | Attendance, fees, marks and WhatsApp in one system. Try ECMS Pro free for 14 days. | 82 | trial_en_1080x1920_15s.mp4 |
 <!-- /gen:tiktok -->
@@ -346,7 +371,7 @@ month 2, from ≥ 100 leads and signups in Egypt. Full definitions: `docs/campai
 | M-A1 | meta | core | Center owners and managers | Egypt (start: Cairo, Giza, Alexandria, Qalyubia, Dakahlia, Sharqia, Gharbia, Monufia; widen once delivery is stable); age 25–60; languages Arabic, English; Advantage+ audience ON with suggestions: interests Education, Private tutoring, Teacher, Educational technology, Small business, Entrepreneurship; behaviours Small business owners, Facebook page admins (keep only what the Detailed targeting box offers). Exclude M-X1. | week 1 |
 | M-A2 | meta | core | Teachers who run groups | Egypt; age 24–55; Arabic; interests Teacher, Tutor, Private tutoring, Mathematics, Physics, Chemistry, English as a second language, Education; no Advantage+ expansion for the first 7 days. Exclude M-X1. | month 2 |
 | M-R1 | meta | retargeting | Site visitors 30 days | Website custom audience from the dataset: all visitors (PageView) of ecms.tadreb.live in the last 30 days. Exclude M-X1. | week 3 (needs ≥ 100 people; Meta shows the size) |
-| M-R2 | meta | retargeting | Landing and pricing viewers 30 days | Website custom audience: event ViewContent (the 4 landing pages, /pricing, the feature pages) in the last 30 days. | week 3 |
+| M-R2 | meta | retargeting | Landing and pricing viewers 30 days | Website custom audience: event ViewContent (the 5 landing pages, /pricing, the feature pages) in the last 30 days. | week 3 |
 | M-R3 | meta | retargeting | WhatsApp clickers 60 days | Website custom audience: event Contact (a wa.me click on the site) in the last 60 days, plus the engagement audience «people who messaged your business on WhatsApp» (90 days) when Click-to-WhatsApp runs. | week 3 |
 | M-R4 | meta | retargeting | Video viewers 30 days | Engagement custom audience: people who watched ≥ 50% (or ThruPlay) of the kit's videos in the last 30 days. | week 3 |
 | M-R5 | meta | retargeting | Page and Instagram engagers 60 days | Engagement custom audiences: people who engaged with the Facebook Page or the Instagram profile in the last 60 days. | week 3 |
@@ -401,6 +426,7 @@ The ready URL of every ad of the first month (the whole table, month 2 included:
 | meta | trial-img_4x5_v1 | https://ecms.tadreb.live/pricing?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_leads_retarget_202611&utm_content=trial-img_4x5_v1 |
 | meta | trial-v15_1x1_v1 | https://ecms.tadreb.live/pricing?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_leads_retarget_202611&utm_content=trial-v15_1x1_v1 |
 | meta | wa-img_4x5_v1 | https://ecms.tadreb.live/p/whatsapp-messages?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_leads_retarget_202611&utm_content=wa-img_4x5_v1 |
+| meta | learn-img_4x5_v1 | https://ecms.tadreb.live/p/learning-video?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_leads_owners_202611&utm_content=learn-img_4x5_v1 |
 | google | software | https://ecms.tadreb.live/?utm_source=google&utm_medium=cpc&utm_campaign=p7_leads_intent_202611&utm_content=rsa-software_text_v1&utm_term={keyword} |
 | google | attendance | https://ecms.tadreb.live/p/attendance-reception?utm_source=google&utm_medium=cpc&utm_campaign=p7_leads_intent_202611&utm_content=rsa-attendance_text_v1&utm_term={keyword} |
 | google | fees | https://ecms.tadreb.live/p/fees-receipts?utm_source=google&utm_medium=cpc&utm_campaign=p7_leads_intent_202611&utm_content=rsa-fees_text_v1&utm_term={keyword} |
@@ -455,13 +481,14 @@ Google may spend up to 2× a day's budget but never more than 30.4× it in a mon
   pools while the tracking is verified end to end (§9). Four Meta ads: `wa-v15`, `attend-v15`, `fees-img`, `trial-img`.
   No TikTok, no retargeting yet.
 - **Weeks 3–4:** a NEW Meta campaign on the Leads objective (website, the Lead event = the console's leads), the
-  winning traffic ads + the website, portal and fees-video ads; the traffic campaign stops. Retargeting starts (pools
+  winning traffic ads + the website, portal and fees-video ads and (Phase 10) the «التعلّم» picture → `/p/learning-video`;
+  the traffic campaign stops. Retargeting starts (pools
   ≥ 100). Google keeps the converting ad groups. **TikTok test**: Traffic → landing page views, the four 9:16 15 s
   videos, 10% of the month. TikTok sets a minimum daily budget per ad group (check the current figure in the account):
   when the 10% is below it, spend the share as a lifetime-budget burst at that minimum, and when the share buys fewer
   than 3 days, carry it to month 2 and run the two months' share as one burst.
 - **Month 2:** Google moves to Maximize conversions once it holds ≥ 15 conversions in 30 days; Meta keeps the three
-  best ads and adds one new creative a week; ONE 14-day test at a time inside 5%: the teachers audience, then the
+  best ads and adds one new creative a week (the «التعلّم» video first, and its English picture in the English test); ONE 14-day test at a time inside 5%: the teachers audience, then the
   lookalike (source ≥ 100), then English; TikTok continues only if its cost per lead stayed ≤ 2× Meta's (else its share
   goes to Meta); the reserve goes to the winner by the scale rule.
 
