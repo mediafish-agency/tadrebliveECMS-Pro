@@ -279,6 +279,8 @@ const OP_TONE: Record<string, string> = { pending: 'info', in_flight: 'info', in
       .act { padding: 0; border: 0; }
       .act-hint { display: none; }
     }
+    /* Taiga's negative red on the secondary fill is 4.1:1: the theme's «bad» text colour keeps 4.5:1 (axe color-contrast) */
+    [tuiButton][data-appearance='secondary-destructive'] { color: var(--ecms-bad); }
   `,
 })
 export class InvoiceDetailPage {

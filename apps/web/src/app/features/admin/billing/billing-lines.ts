@@ -29,7 +29,7 @@ export const LINES_TID = { table: 'billing-lines', line: (n: number) => `billing
           @for (l of v.lines; track l.lineNo) {
             <li class="line" [attr.data-testid]="TID.line(l.lineNo)" [attr.data-kind]="l.kind" [attr.data-prorated]="l.prorated || null">
               <div class="l-head">
-                <span class="l-name">{{ l.name | l }}@if (l.kind === 'addon' && l.quantity > 1) { <bdi class="qty"> × {{ l.quantity | num }}</bdi> }</span>
+                <span class="l-name">{{ l.name | l }}@if (l.kind === 'addon' && l.quantity > 1) { <bdi dir="ltr" class="qty">× {{ l.quantity | num }}</bdi> }</span>
                 <span class="l-amount num">{{ l.amountGross | saasMoney }}</span>
               </div>
               <div class="l-meta">
@@ -69,7 +69,7 @@ export const LINES_TID = { table: 'billing-lines', line: (n: number) => `billing
     .line + .line { border-block-start: 1px solid var(--ecms-border); }
     .l-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--ecms-space-3); }
     .l-name { font-weight: 500; color: var(--ecms-text); min-inline-size: 0; overflow-wrap: anywhere; }
-    .qty { color: var(--ecms-text-2); }
+    .qty { margin-inline-start: 6px; color: var(--ecms-text-2); white-space: nowrap; }
     .l-amount { font-weight: 600; }
     .l-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--ecms-space-3); color: var(--ecms-text-2); font: var(--ecms-font-caption); }
     .muted { color: var(--ecms-text-3); }

@@ -45,7 +45,7 @@ type Requires = PlanEntitlementKey | 'none';
           <input tuiInputNumber dir="ltr" formControlName="unit" [min]="0" [tuiNumberFormat]="{ maximumFractionDigits: decimals() }"
                  [postfix]="' ' + unitLabel()" [attr.data-testid]="TID.unit" />
         </tui-textfield>
-        <tui-error formControlName="unit" [error]="'errors.required' | transloco" />
+        <tui-error formControlName="unit" />
       </div>
       <div class="field">
         <tui-textfield tuiChevron [stringify]="requiresLabel">
