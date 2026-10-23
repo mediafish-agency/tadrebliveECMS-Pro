@@ -7965,3 +7965,40 @@ http://localhost/config/` reads the live config. Why it was left out:
 The work: the drop-in + the global option + deploy.sh's `curl --unix-socket` (with its spec) + OPS's commands + the
 harness, then the one-time `--address localhost:2019` reload at a deploy, with the owner. Until then the exposure is
 local only (no remote listener), and the worker — the one service that runs untrusted media — is denied localhost.
+
+### Phase 9b — integration, the final round (2026-10-23; merges p9b-fb 8d93cd9c, p9b-help e62175bf, p9b-fa bc963c5e)
+**Lead commits since the first round:** ec5da4f9 «درس فيديو» in «إضافة درس» while protected video is on (it was hidden
+for every center); 874ad214 the CMS seed's gate `video` for help article 23 (`--include-video-content`); 0d6e0806
+LEARNING §1.2 (1080p is the center's setting); fcfff532 «للطالب نفسه»; e3492221 the owner's approval of the protection
+copy (2026-10-22, as written); 6e3b1249 the open follow-up on replacing a published lesson's video; 852fa192 /
+3be483d5 the open item on Caddy's admin socket (above); f74bfe75 the staff pages fetch a video's poster in CORS mode
+and 9948bceb the player draws its poster as an `<img crossorigin>` (p9b-fa's crossorigin met a no-CORS copy of the same
+poster in the browser's cache — «blocked by CORS policy» on the staff preview — and Firefox fetches a `<video poster>`
+without CORS); ddafe961 the embeds e2e's stub page declares its encoding (Firefox). The p9b-fa merge's only conflict:
+CONTRACTS, both «Security review fixes» sections kept.
+
+**Gates (HEAD after ddafe961):**
+- Typechecks: shared, API with specs, API site, web app (ngc), web site, e2e, transcode — 0 errors; client 4 (int's).
+- Vitest, full, own DBs (at 3be483d5; later commits change templates and e2e only): **624 files passed, 2 skipped;
+  6,577 tests passed, 27 skipped, 0 failed**; one file, `site/center-db.int`, failed only in its `afterAll` (DROP
+  DATABASE vs the read-only role's open session under load), alone 2 / 2.
+- OFF invariant: 11 files, 146 passed, 2 skipped (as int).
+- Migrations from production's state (398c6d20's own build, two centers, production-like data): journals 17 / 19 →
+  18 / 20, every row count unchanged, new tables empty; a second `migrate --all` applies nothing; `pg_dump
+  --schema-only` identical after it and after 0019 / 0017 by hand on all three databases.
+- e2e: learning-video-staff 5/5 (the menu test included), admin-learning-video 2/2, learning-quiz-p3 4/4, learning-staff
+  4/4 + learning-staff-editor 1/1, `learn-player.config.ts` 17/17 in each of Chromium, Firefox and WebKit (WebKit's first
+  run met the start stall of its MSE pipeline at one press; 17/17 on its rerun), portal-learn 7/7 + 7/7 (Chromium,
+  WebKit), at the door learning-diagram 1/1 + learning-diagram-learner 1/1, site-learn 5/5, learning-off 3/3,
+  admin-learning 4/4, marketing 8/8, tracking 5/5, console-host 5/5. The first pass of the dev-server suites met the
+  API's sign-in limit (10 / min per host: suites back to back) — rerun with the API restarted before each.
+- Production build: initial 1,008.83 kB raw / 246.63 kB transfer; no initial chunk holds the player, hls.js, Shaka,
+  OpenChemLib, perfect-freehand, fflate or KaTeX; no warning; the player 13.9 kB + hls.js light 116.1 kB + its worker
+  40.8 kB = **170.8 kB gz ≤ 180 kB**.
+- `caddy validate` of the deploy Caddyfile: learning off, on without the bucket, on with the bucket, and with the media
+  CDN too — all valid.
+- cms-sync `--dry-run` on a CMS migrated and seeded by 398c6d20 (R5's state; the showcase media): `app content: held`,
+  `video content: held — video not offered`; `update help/learning: body(ar,en)`, `create
+  help/quiz-questions-and-grading`, `create help/lesson-content-tools`, `held help/kiosk-tablet: app not offered`, `held
+  help/protected-video: video not offered`; `totals: 2 create, 0 revive, 1 update, 460 unchanged, 0 skipped, 0 missing,
+  0 removed-from-seed, 2 held; 0 to archive`.
