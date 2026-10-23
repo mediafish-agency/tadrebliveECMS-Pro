@@ -22,6 +22,9 @@ export const learningAvailableFor = (s: Pick<LearningPlatformSetting, 'allCenter
   s.allCenters || s.tenantIds.includes(tenantId);
 export const learningVideoFor = (s: Pick<LearningPlatformSetting, 'allCenters' | 'tenantIds' | 'video'>, tenantId: number): boolean =>
   learningAvailableFor(s, tenantId) && (s.video.allCenters || s.video.tenantIds.includes(tenantId));
+/** Protected video is offered to at least one center (p9b-int: the CMS seed's `video` gate, cms/seed/gates.ts). */
+export const learningVideoAny = (s: Pick<LearningPlatformSetting, 'allCenters' | 'tenantIds' | 'video'>): boolean =>
+  s.video.allCenters ? s.allCenters || s.tenantIds.length > 0 : s.video.tenantIds.some((id) => learningAvailableFor(s, id));
 
 /**
  * BootResponse.learning (center hosts): ABSENT while the platform has not made learning available (the boot is then

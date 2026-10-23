@@ -2774,6 +2774,8 @@ export const HELP_ARTICLES: readonly SeedArticle[] = [
     file: '23-protected-video.md',
     slug: 'protected-video',
     category: 'portal',
+    // protected video is offered to no center yet: held until it is (cms/seed/gates.ts `video`); no article links here
+    requires: 'video',
     title: l('دروس الفيديو المحمي', 'Protected video lessons'),
     excerpt: l('ارفع فيديو الدرس فيشاهده طلابك مشفّرًا في البوابة: المعالجة، والجودة، والعلامة المائية، والأجهزة، وعدد مرات المشاهدة، وتنبيهات الحماية وحدودها.', 'Upload a lesson video that students watch encrypted in the portal: processing, quality, the watermark, devices, the view limit, protection alerts and limits.'),
     body: {

@@ -49,6 +49,9 @@ own labels (`public/i18n/**`), quoted with «» in Arabic and “” in English.
 matter says `requires: apps` (`cms/seed/content/help.ts`, `cms/seed/gates.ts`): the fresh seed leaves it out and
 `cms-sync` plans it `held (app not offered)` until the platform setting `apps.mobile` lists a center or the run says
 `--include-app-content` (docs/OPS.md §14).
+**Held until protected video is offered (p9b-int, 2026-10-23):** article 23 says `requires: video`: the fresh seed leaves
+it out and `cms-sync` plans it `held (video not offered)` until the platform setting `learning.video` gives protected
+video to a center that has «التعلّم», or the run says `--include-video-content` (docs/OPS.md §14.2).
 
 **Pictures (Phase 7):** every article shows the numbered screenshots of its steps (`help.<slug>.step<n>`, docs/SHOWCASE.md
 §3): the Arabic text the Arabic shots, the English text the English ones, each step's number the number on the shot's

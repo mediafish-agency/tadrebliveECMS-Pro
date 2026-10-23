@@ -1,6 +1,7 @@
 ---
 slug: protected-video
 category: portal
+requires: video
 title_ar: دروس الفيديو المحمي
 title_en: Protected video lessons
 excerpt_ar: ارفع فيديو الدرس فيشاهده طلابك مشفّرًا في البوابة: المعالجة، والجودة، والعلامة المائية، والأجهزة، وعدد مرات المشاهدة، وتنبيهات الحماية وحدودها.

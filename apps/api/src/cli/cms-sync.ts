@@ -61,6 +61,8 @@
  * available is HELD — the help article about the mobile app (`requires: 'apps'`) is planned `held` («app not offered»):
  * never created, updated or archived; the privacy policy is synced without its apps section (the page's line says so).
  * The gate `apps` opens when the platform setting `apps.mobile` lists a center, or with `--include-app-content`.
+ * p9b-int: the gate `video` (help article 23 «دروس الفيديو المحمي», `requires: 'video'`) opens when the platform setting
+ * `learning.video` gives protected video to a center, or with `--include-video-content`; held: «video not offered».
  */
 import { createHash } from 'node:crypto';
 import { parseArgs } from 'node:util';
@@ -104,7 +106,7 @@ import { platformAuditLog } from '../platform/audit.js';
 import { getHooks, type Values } from '../registry/hooks.js';
 import { runCli, UsageError } from './run.js';
 
-const USAGE = 'cms-sync.js [--dry-run | --apply] [--only media,pages,globals,posts,categories] [--archive-removed] [--media-dir <dir>] [--allow-missing-media] [--include-app-content]';
+const USAGE = 'cms-sync.js [--dry-run | --apply] [--only media,pages,globals,posts,categories] [--archive-removed] [--media-dir <dir>] [--allow-missing-media] [--include-app-content] [--include-video-content]';
 
 export type SyncItemType = 'media' | 'category' | 'page' | 'post' | 'global';
 export type SyncAction = 'create' | 'revive' | 'update' | 'unchanged' | 'skipped' | 'missing' | 'removed-from-seed' | 'held';
@@ -1269,6 +1271,8 @@ export interface CmsSyncOptions {
   allowMissingMedia?: boolean;
   /** R5: publish the content of the app even while the platform setting `apps.mobile` lists no center */
   includeAppContent?: boolean;
+  /** p9b-int: publish the protected video's article even while the platform setting `learning.video` offers it to no center */
+  includeVideoContent?: boolean;
   /** R5: the gates to open, whatever the settings say (tests) */
   gates?: SeedGates;
 }
@@ -1367,11 +1371,17 @@ export async function runCmsSync(opts: CmsSyncOptions = {}): Promise<CmsSyncOutc
   out(`seed: ${manifest.length} media (${mediaDir}), ${seed.pages.length} pages, ${seed.categories.length} categories, ${seed.posts.length} posts, the globals`);
   // R5: the gates (cms/seed/gates.ts) — the app content is held unless the app is offered or the operator includes it
   const apps = await getSetting('apps', db as unknown as PlatformConn);
-  const gates = opts.gates ?? seedGatesOf(apps, opts.includeAppContent === true);
+  const learning = await getSetting('learning', db as unknown as PlatformConn);
+  const gates = opts.gates ?? seedGatesOf(apps, opts.includeAppContent === true, learning, opts.includeVideoContent === true);
   const listed = apps.mobile.allCenters ? 'every center' : `${apps.mobile.tenantIds.length} center(s)`;
   out(gates.has('apps')
     ? `app content: published (${opts.gates ? 'opened by the caller' : opts.includeAppContent ? '--include-app-content' : `the platform setting apps.mobile lists ${listed}`})`
     : `app content: held — app not offered (${opts.gates ? 'held by the caller' : 'the platform setting apps.mobile lists no center'}; --include-app-content publishes it)`);
+  // p9b-int: the protected video's article (gate `video`)
+  const videoListed = learning.video.allCenters ? 'every center' : `${learning.video.tenantIds.length} center(s)`;
+  out(gates.has('video')
+    ? `video content: published (${opts.gates ? 'opened by the caller' : opts.includeVideoContent ? '--include-video-content' : `the platform setting learning.video lists ${videoListed}`})`
+    : `video content: held — video not offered (${opts.gates ? 'held by the caller' : 'the platform setting learning.video offers protected video to no center'}; --include-video-content publishes it)`);
   // Phase 7: the files of what is not in the library yet, checked (and, for --apply, written) outside any transaction
   const live = new Set([...(await loadMedia(db as unknown as PlatformConn, manifest.map((m) => m.sha256), false)).values()].filter((r) => !r.deletedAt).map((r) => r.sha256));
   const files = only.has('media') ? await checkMediaFiles(manifest, live, mediaDir, opts.apply === true, allow) : new Map<string, SeedMediaLoad>();
@@ -1469,6 +1479,7 @@ export async function cmsSync(argv: string[], io: { out?: (line: string) => void
     options: {
       'dry-run': { type: 'boolean' }, apply: { type: 'boolean' }, only: { type: 'string' }, 'archive-removed': { type: 'boolean' },
       'media-dir': { type: 'string' }, 'allow-missing-media': { type: 'boolean' }, 'include-app-content': { type: 'boolean' },
+      'include-video-content': { type: 'boolean' },
     },
   });
   if (values['dry-run'] && values.apply) throw new UsageError('choose ONE of --dry-run, --apply');
@@ -1483,7 +1494,7 @@ export async function cmsSync(argv: string[], io: { out?: (line: string) => void
   if (mediaDir !== undefined && !mediaDir.trim()) throw new UsageError('--media-dir needs a directory');
   const r = await runCmsSync({
     apply: values.apply === true, only, archiveRemoved: values['archive-removed'] === true, out: io.out, mediaDir, allowMissingMedia: values['allow-missing-media'] === true,
-    includeAppContent: values['include-app-content'] === true,
+    includeAppContent: values['include-app-content'] === true, includeVideoContent: values['include-video-content'] === true,
   });
   return r.code;
 }

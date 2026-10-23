@@ -1724,6 +1724,12 @@ The owner paused the ECMS Pro mobile app, but the seed still carries Phase 8's t
   store pages exist. Closing the setting again holds them again (the policy goes back to the approved text at the next
   sync; the article stays as it is — archive it by hand).
 - The audit `cms.sync` counts the held items (`counts.held`, `held: [post:help/kiosk-tablet]`).
+- **Gate `video` (p9b-int, 2026-10-23):** help article 23 «دروس الفيديو المحمي» (`help/protected-video`, `requires:
+  'video'` in `help.ts` and in `23-protected-video.md`'s front matter) is held the same way — `  held
+  help/protected-video: video not offered` — until the platform setting `learning.video` gives protected video to a
+  center that has «التعلّم» (the console's «الإعدادات» ← «التعلّم» → protected video), or for one run with
+  `--include-video-content`; the run says `video content: held — video not offered (…)` / `video content: published (…)`
+  under the app's line. No other article links to it (21 links to 24 and 25 only), so holding it leaves no broken link.
 
 ## 15. «التعلّم», the built-in LMS (Phase 9)
 
