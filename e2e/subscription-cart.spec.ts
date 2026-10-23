@@ -77,9 +77,13 @@ async function createCenter(platform: PlatformApi, slug: string, phone: string):
 }
 
 async function ensurePrices(platform: PlatformApi): Promise<void> {
-  const prices = await platform.call<SearchResponse>('POST', API.search('saas-plan-price'), { domain: ['active', '=', true], fields: ['period'], limit: 10 });
-  if (prices.total) return;
+  // the Basic (standard) plan's own prices: since platform 0018 the Learning plan and the storage pack have theirs, so
+  // «any active price» no longer means the Basic plan has one on a fresh stack
   const plan = (await platform.call<SearchResponse>('POST', API.search('saas-plan'), { domain: ['code', '=', 'standard'], fields: ['id'], limit: 1 })).records[0]!;
+  const prices = await platform.call<SearchResponse>('POST', API.search('saas-plan-price'), {
+    domain: { and: [['active', '=', true], ['planId', '=', plan.id]] }, fields: ['period'], limit: 10,
+  });
+  if (prices.total) return;
   await platform.call('POST', API.m('saas-plan-price'), { planId: plan.id, period: 'month', amountGross: MONTHLY, active: true });
   await platform.call('POST', API.m('saas-plan-price'), { planId: plan.id, period: 'year', amountGross: YEARLY, active: true });
 }
