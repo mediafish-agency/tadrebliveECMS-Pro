@@ -18,16 +18,17 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { request as pwRequest } from '@playwright/test';
 import {
-  API, CHAT_PATHS, PORTAL_PROCESSOR_NOTICE, WA_PATHS, WHATSAPP_PROCESSOR_NOTICE, addDays, and, cairoToday, newCenterSection, weekdayOf,
+  API, CHAT_PATHS, PORTAL_PROCESSOR_NOTICE, SAAS_BASIC_PLAN, SAAS_LEARNING_PLAN, SAAS_STORAGE_ADDON, WA_PATHS, WHATSAPP_PROCESSOR_NOTICE, addDays, and, cairoToday, newCenterSection, weekdayOf,
   type CenterSection, type CenterSitePageListItem, type CreateExamsResponse, type CreateTenantResponse, type L, type ProvisionStatus,
   type ResultsLinkResponse, type ScheduleSlot,
 } from '@ecms/shared';
 import { Api, setPlatformSetting } from '../../e2e/helpers/door.js';
 import { putSettings, savePublishPage, publishSite } from '../../e2e/helpers/center-site.js';
 import { pdf, WA_QA_MEDIA } from '../../e2e/helpers/wa-qa-media.js';
-import { CENTER, CENTER_URL, FAKES, OUT, PLATFORM_OWNER, PLATFORM_URL, ROOT, SLUG, STAFF_PASSWORD, TWINS, mulberry32, twinUrl, type SeedFacts } from '../../e2e/showcase/lib/world.js';
+import { CENTER, CENTER_URL, CONSOLE_URL, FAKES, OUT, PLATFORM_OWNER, ROOT, SLUG, STAFF_PASSWORD, TWINS, mulberry32, twinUrl, type SeedFacts } from '../../e2e/showcase/lib/world.js';
 import { AREAS, FAMILY, FATHER_FIRST, FEMALE_FIRST, MALE_FIRST, SCHOOLS, STAFF, TOPICS } from './data/names.js';
 import { closeArt, homeworkPng, logoPng } from './lib/art.js';
+import { lockForReactivation, midPeriod, payOrder, pendingReference, platformPlans, seedLearning } from './learning.js';
 
 /* ------------------------------------------------------------------ arguments, randomness, dates */
 
@@ -190,19 +191,15 @@ async function main(): Promise<void> {
   console.log(`showcase seed: ${CENTER.nameAr} (${SLUG}) at ${CENTER_URL}, anchor ${ANCHOR} (${START} → ${ANCHOR}), commit ${commit}`);
 
   /* ---------------- the console: the center, its subscription price, the platform switches */
-  step('the platform: the plan prices, the center (provisioned through the console API), the portal / WhatsApp / billing lists');
-  const platform = await Api.login(PLATFORM_URL, PLATFORM_OWNER.email, PLATFORM_OWNER.password);
+  step('the platform: the two plans and cart payments, the center (provisioned through the console API), the portal / WhatsApp / billing lists, «التعلّم» by plan');
+  const platform = await Api.login(CONSOLE_URL, PLATFORM_OWNER.email, PLATFORM_OWNER.password);
   const existing = await platform.search('tenant', { domain: ['slug', '=', SLUG], fields: ['id'], limit: 1 });
   if (existing.total) throw new Error(`the center ${SLUG} already exists: start from a fresh stack (scripts/showcase/stack.sh up --fresh)`);
-  const prices = await platform.search('saas-plan-price', { domain: ['active', '=', true], fields: ['period'], limit: 10 });
-  if (!prices.total) {
-    const plan = (await platform.search('saas-plan', { domain: ['code', '=', 'standard'], fields: ['id'], limit: 1 })).records[0]!;
-    await platform.post(API.m('saas-plan-price'), { planId: plan.id, period: 'month', amountGross: 1140, active: true });
-    await platform.post(API.m('saas-plan-price'), { planId: plan.id, period: 'year', amountGross: 11400, active: true });
-  }
+  // Phase 10: the two plans on sale (the Basic plan's prices beside 0018's), cart payments, «التعلّم» by plan
+  await platformPlans(platform);
   const made = await platform.post<CreateTenantResponse>(API.platform.tenants, {
     slug: SLUG, nameAr: CENTER.nameAr, nameEn: CENTER.nameEn, ownerName: STAFF.owner.name, ownerPhone: STAFF.owner.phone, ownerPassword: STAFF_PASSWORD,
-    subscription: { planCode: 'standard' },
+    subscription: { planCode: SAAS_LEARNING_PLAN },
   });
   for (let t = 0; ; t++) {
     const st = await platform.get<ProvisionStatus>(API.platform.tenantStatus(made.tenantId));
@@ -627,25 +624,33 @@ async function main(): Promise<void> {
   });
   for (const a of accounts) await api.raw('PUT', API.lms.studentAccount(a.k.id!), { accountNumber: a.accountNumber, force: true });
 
-  /* ---------------- subscription: active, paid through the fake Odoo */
-  step('the center\'s subscription: billing details, checkout (monthly), paid on the fake Odoo, active');
+  /* ---------------- subscription: «باقة التعلّم» + one storage pack, paid at a Fawry outlet (cart), the 19th day of its month */
+  step('the center\'s subscription: billing details, «باقة التعلّم» with one extra storage pack paid at a Fawry outlet, active, its 19th day of 30');
   await api.put(API.saas.subscriptionBilling.details, {
     legalName: CENTER.nameAr, legalNameEn: CENTER.nameEn, phone: STAFF.owner.phone, email: 'billing@alnour.example', lang: 'ar',
     address: { street: '14 شارع مصدق', city: 'الدقي', governorate: 'الجيزة' },
   });
-  const checkout = await api.post<{ invoice: { ref: string }; payUrl: string | null }>(API.saas.subscriptionBilling.checkout, { period: 'month' });
-  facts.invoiceRef = checkout.invoice.ref;
-  const odoo = await pwRequest.newContext();
-  const payRes = await odoo.post(`${FAKES.odoo}/__pay`, { data: { ref: checkout.invoice.ref, method: 'card' } });
-  if (!payRes.ok()) throw new Error(`fake Odoo /__pay ${payRes.status()} ${await payRes.text()}`);
-  await odoo.dispose();
+  // the console locks the trial so that the owner's order is a reactivation: a paid period from today, the plan and the
+  // pack at once (e2e/helpers/plans-world.ts paidCenter, the way production reaches a paying center on the Learning plan)
+  await lockForReactivation(platform, made.tenantId);
+  const order = await payOrder(api, { period: 'month', planCode: SAAS_LEARNING_PLAN, addons: { [SAAS_STORAGE_ADDON]: 1 } });
+  facts.invoiceRef = order.order.ref;
   for (let t = 0; ; t++) {
-    await api.raw('POST', API.saas.subscriptionBilling.refresh(checkout.invoice.ref), {});
     const sub = await api.get<{ state: string }>(API.saas.subscription);
     if (sub.state === 'active') break;
     if (t > 30) throw new Error(`subscription not active: ${JSON.stringify(sub).slice(0, 300)}`);
     await sleep(1000);
   }
+  midPeriod(made.tenantId, ANCHOR);
+
+  /* ---------------- «التعلّم» */
+  step('«التعلّم»: courses, units and lessons, the question bank and quizzes, two lectures (the real transcode worker), the learners and their progress');
+  const physLearners = kids.filter((k) => k.groups.includes('phys12') && k.id !== star.id && !k.sibling).slice(0, 5);
+  const learnRoles = ['learn.ar-phone', 'learn.en-phone', 'learn.ar-desk', 'learn.en-desk', 'learn.clip'];
+  facts.learning = await seedLearning({
+    owner: api, tenantId: made.tenantId, anchor: ANCHOR, teachers, subjects, grades: facts.grades!, groups: groupIds,
+    learners: Object.fromEntries(learnRoles.map((role, n) => [role, { id: physLearners[n]!.id!, name: physLearners[n]!.nameAr }])),
+  });
 
   /* ---------------- the rest: cards printed, the onboarding, an announcement */
   step('the rest: student cards printed, an announcement to the staff');
@@ -674,11 +679,12 @@ async function main(): Promise<void> {
   await visitor.dispose();
 
   /* ---------------- the twins: the same center's name on two more hosts, for the flows that change a center for good */
-  step('the twins: «مركز النور التعليمي» on a trial (checkout, the starter site, the import) and with a Fawry reference');
+  step('the twins: «مركز النور التعليمي» on a trial (checkout, the starter site, the import), with a Fawry reference, and paying on «الباقة الأساسية»');
   await setPlatformSetting<{ mode: string; hourlyCap: number; dailyCap: number }>(platform, 'signup', (v) => ({ ...v, mode: 'instant', hourlyCap: 1000, dailyCap: 10_000 }));
-  for (const twin of [{ ...TWINS.trial, fawry: false }, { ...TWINS.fawry, fawry: true }]) {
+  for (const twin of [{ ...TWINS.trial, kind: 'trial' }, { ...TWINS.fawry, kind: 'fawry' }, { ...TWINS.basic, kind: 'basic' }] as const) {
     const t = await platform.post<CreateTenantResponse>(API.platform.tenants, {
-      slug: twin.slug, nameAr: CENTER.nameAr, nameEn: CENTER.nameEn, ownerName: STAFF.owner.name, ownerPhone: twin.owner, ownerPassword: STAFF_PASSWORD, subscription: { planCode: 'standard' },
+      slug: twin.slug, nameAr: CENTER.nameAr, nameEn: CENTER.nameEn, ownerName: STAFF.owner.name, ownerPhone: twin.owner, ownerPassword: STAFF_PASSWORD,
+      ...(twin.kind === 'basic' ? { subscription: { planCode: SAAS_BASIC_PLAN } } : {}),
     });
     for (let n = 0; (await platform.get<ProvisionStatus>(API.platform.tenantStatus(t.tenantId))).status !== 'active'; n++) {
       if (n > 180) throw new Error(`provisioning ${twin.slug}`);
@@ -692,13 +698,19 @@ async function main(): Promise<void> {
       multipart: { file: { name: 'alnour-logo.png', mimeType: 'image/png', buffer: logo } },
     });
     if (!lr.ok()) throw new Error(`twin logo: ${lr.status()}`);
-    if (twin.fawry) {
-      await tw.put(API.saas.subscriptionBilling.details, { legalName: CENTER.nameAr, phone: twin.owner, email: 'billing@alnour.example', lang: 'ar' });
-      const co = await tw.post<{ invoice: { ref: string } }>(API.saas.subscriptionBilling.checkout, { period: 'year' });
-      const ctl = await pwRequest.newContext();
-      await ctl.post(`${FAKES.odoo}/__pending`, { data: { ref: co.invoice.ref, method: 'pay_at_fawry', reference: '7310482265', expiresAt: new Date(Date.parse(`${ANCHOR}T10:00:00+03:00`) + 2 * 86_400_000).toISOString() } });
-      await ctl.dispose();
-      await tw.raw('POST', API.saas.subscriptionBilling.refresh(co.invoice.ref), {});
+    if (twin.kind !== 'trial') {
+      await tw.put(API.saas.subscriptionBilling.details, {
+        legalName: CENTER.nameAr, legalNameEn: CENTER.nameEn, phone: twin.owner, email: 'billing@alnour.example', lang: 'ar',
+        address: { street: '14 شارع مصدق', city: 'الدقي', governorate: 'الجيزة' },
+      });
+    }
+    // a yearly order of «باقة التعلّم» waiting at a Fawry outlet (its reference issued, not paid yet)
+    if (twin.kind === 'fawry') facts.fawryOrderRef = await pendingReference(tw, { period: 'year', planCode: SAAS_LEARNING_PLAN });
+    // a paying center on «الباقة الأساسية», on the 19th day of its month: «ترقية إلى باقة التعلّم» quotes 12 days of 30
+    if (twin.kind === 'basic') {
+      await lockForReactivation(platform, t.tenantId);
+      await payOrder(tw, { period: 'month', planCode: SAAS_BASIC_PLAN });
+      midPeriod(t.tenantId, ANCHOR);
     }
     await tw.dispose();
   }
