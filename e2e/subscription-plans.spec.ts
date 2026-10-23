@@ -29,7 +29,7 @@ import {
   type SaasCheckoutPlanOption, type SaasInvoiceDto,
 } from '@ecms/shared';
 import { ApiSession } from './helpers/api.js';
-import { loginAs, switchLanguage } from './helpers/auth.js';
+import { switchLanguage } from './helpers/auth.js';
 import { ENV } from './helpers/env.js';
 import { bidiFree } from './helpers/ui.js';
 import { axeCheck, expectNoSideScroll, learningCenter, watchErrors, type LearningCenter } from './learning-staff-setup.js';
@@ -115,11 +115,33 @@ async function ownerPage(page: Page, w: PlansWorld, opts: { lang: 'ar' | 'en'; w
   watchErrors(page.context(), errors, EXPECTED_REFUSALS);
   await installPlansMock(page.context(), w);
   await page.setViewportSize({ width: opts.width, height: opts.width === 390 ? 844 : 900 });
-  // the login helper may lose the answer's body when the shell loads first (P8-Q item 4): once more then
-  const auth = await loginAs(page, center.url, center.login, center.password)
-    .catch((e: Error) => (/No data found for resource|No resource with given identifier/.test(e.message) ? loginAs(page, center.url, center.login, center.password) : Promise.reject(e)));
+  const auth = await ownerSignIn(page);
   await switchLanguage(page, opts.lang);
   return auth;
+}
+
+/**
+ * The owner signs in through the login page. The answer's body (the token the API setup of G needs) is read where it
+ * passes the router, never from the response object after the app navigated (the helper's flake, P8-Q item 4).
+ */
+async function ownerSignIn(page: Page): Promise<AuthResponse> {
+  let auth: AuthResponse | null = null;
+  const isLogin = (u: URL) => u.pathname === API.auth.login;
+  await page.route(isLogin, async (route) => {
+    const res = await route.fetch();
+    auth = (await res.json().catch(() => null)) as AuthResponse | null;
+    await route.fulfill({ response: res });
+  });
+  await page.goto(`${center.url}/login`);
+  await expect(page.getByTestId(TID.login.form)).toBeVisible();
+  await page.getByTestId(TID.login.login).fill(center.login);
+  await page.getByTestId(TID.login.password).fill(center.password);
+  await page.getByTestId(TID.login.submit).click();
+  await expect(page).not.toHaveURL(/\/login(\?|$)/);
+  await expect(page.getByTestId(TID.shell.sidebar)).toBeVisible();
+  await page.unroute(isLogin);
+  expect(auth, 'the login answer').not.toBeNull();
+  return auth!;
 }
 
 async function openSubscription(page: Page, query = ''): Promise<void> {
@@ -148,6 +170,9 @@ const shot = async (page: Page, name: string) => {
 const lastCall = (w: PlansWorld, call: string) => [...w.calls].reverse().find((c) => c.call === call);
 
 async function axeAll(page: Page, label: string): Promise<void> {
+  // a dialog sliding in at 390 px (a transform, not only the opacity axeCheck waits for) is measured once it settled
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getComputedTiming().iterations === Infinity), undefined, { timeout: 5_000 })
+    .catch(() => undefined);
   const violations = await axeCheck(page, label);
   await shot(page, label.replace(/[^A-Za-z0-9]+/g, '-'));
   expect(violations).toEqual([]);
