@@ -1785,11 +1785,12 @@ again at any time):
 1. refuses a bucket that is not there or that the key cannot reach, and **a bucket holding anything outside the learning
    layout** (`src/`, `doc/`, `lrn/`, `up/`, `ops-probe/`) — the media's or the backups', whatever its name; nothing changed;
 2. the bucket's ACL private (no anonymous listing);
-3. CORS, two rules, the same two every run: **first the playback rule** — `AllowedOrigin *` for GET and HEAD,
-   `AllowedHeader *`, `ExposeHeader` ETag / Content-Length / Content-Range, `MaxAgeSeconds 86400` (Phase 9b: hls.js
-   fetches the playlists' segments, the keys aside, from the learning CDN by XHR — without it no browser plays a protected
-   video) —, then the upload rule of before (`AllowedOrigin *` for GET, HEAD and PUT, `AllowedHeader *`, `ExposeHeader
-   ETag`, `MaxAgeSeconds 3000`: the browser's presigned PUTs). No credentials (S3 sends no `Allow-Credentials` with `*`).
+3. CORS, **one rule**, the same every run: `AllowedOrigin *` for GET, HEAD and PUT, `AllowedHeader *`, `ExposeHeader`
+   ETag / Content-Length / Content-Range, `MaxAgeSeconds 3000` — hls.js fetches the segments from the learning CDN by
+   XHR (without it no browser plays a protected video) and the browser's presigned PUTs upload. **One rule, never two:**
+   Spaces (Ceph RGW) answers with the FIRST rule whose origin matches and only then checks the method — on 2026-10-23 a
+   GET/HEAD-only `*` rule placed before the upload rule refused every PUT preflight (403) for ~10 minutes in production
+   until this single rule replaced both. No credentials (S3 sends no `Allow-Credentials` with `*`).
    Safe because every write needs a presigned signature and every public object is an AES-128-encrypted, unguessable
    segment any non-browser client could read anyway; a constant `*` keeps the CDN's cached CORS answers the same for
    every origin;
@@ -1797,7 +1798,7 @@ again at any time):
 5. the probes (all must pass, else ✗ lines and exit 1): a public object through the CDN (fails while the CDN is off),
    **a GET and a HEAD with an `Origin` through the CDN and on the bucket answered `Access-Control-Allow-Origin: *`**
    (Phase 9b; asked first, before any read without an Origin), a private one refused by the CDN and anonymously,
-   anonymous listing refused, a browser's CORS preflight for a PUT answered, the settings read back (both CORS rules,
+   anonymous listing refused, a browser's CORS preflight for a PUT answered, the settings read back (the one CORS rule,
    the playback one first), and **a presigned PUT bound to its signed Content-Length** (a longer and a shorter
    body refused with 403, the exact one taken — every upload URL the API signs relies on it: docs/CONTRACTS.md «Phase 9
    — fixes», O1); the probe objects deleted. A bucket set up before p9-fix needs the script run once more (the `up/`
@@ -1809,7 +1810,7 @@ again at any time):
 `node scripts/ops/learning-bucket.mjs --check` reads the settings back and probes the listing without writing anything.
 
 **CORS for the players (Phase 9b — a production blocker of the P2 deploy; do it before the first protected video).**
-A bucket set up before Phase 9b (or never through this script) has no playback rule: hls.js then cannot read a single
+A bucket set up before Phase 9b (or never through this script) lacks the merged rule's exposed headers: hls.js may not read a
 segment from the CDN («تعذّر تشغيل الفيديو»), whatever the API says. From this machine (`npm ci` done: the script
 imports `aws4fetch`), or on the VPS with the script copied into `/srv/ecms/current/api` (the release's `node_modules`
 have `aws4fetch`; delete the copy afterwards), the five answers on standard input exactly as for the first run (the key
