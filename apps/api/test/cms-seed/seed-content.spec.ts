@@ -70,7 +70,7 @@ describe('CMS seed: pages', () => {
       'features/whatsapp-business', 'features/whatsapp-chat', 'features/center-website', 'features/portal',
       'features/learning', 'features/lms', 'features/roles', 'features/import-export', 'features/center-address', 'features/desktop',
       'pricing', 'demo', 'contact', 'about', 'legal/terms', 'legal/privacy', 'legal/refund', 'legal/cookies',
-      'p/whatsapp-messages', 'p/attendance-reception', 'p/fees-receipts', 'p/center-website', '404', '500',
+      'p/whatsapp-messages', 'p/attendance-reception', 'p/fees-receipts', 'p/center-website', 'p/learning-video', '404', '500',
     ]);
     const kind = Object.fromEntries(SEED_PAGES.map((p) => [p.slug, p.kind]));
     expect(kind).toMatchObject({ home: 'home', features: 'features', 'features/portal': 'feature', pricing: 'pricing', demo: 'demo', contact: 'contact', about: 'about', 404: 'system_404', 500: 'system_500' });
@@ -367,13 +367,14 @@ describe('CMS seed: globals', () => {
 });
 
 describe('CMS seed: posts, categories, plan', () => {
-  it('11 blog posts and 25 help articles, each in an existing category of its kind', () => {
-    expect(BLOG_POSTS).toHaveLength(11);
+  it('12 blog posts and 25 help articles, each in an existing category of its kind', () => {
+    // Phase 10: the 12th, «باقة التعلّم» (news, the newest and featured)
+    expect(BLOG_POSTS).toHaveLength(12);
     // Phase 9 (L-P): the 21st, «التعلّم: المقررات والاختبارات الإلكترونية»; Phase 8 (P8-R): the 22nd, «جهاز لوحي للحضور
     // الذاتي بتطبيق ECMS Pro»; Phase 9b: the 23rd to 25th, «دروس الفيديو المحمي», «الاختبارات الإلكترونية: أنواع الأسئلة
     // والتصحيح» and «أدوات كتابة الدروس: الإطارات والرسوم والصيغ»
     expect(HELP_ARTICLES).toHaveLength(25);
-    expect(SEED_POSTS).toHaveLength(36);
+    expect(SEED_POSTS).toHaveLength(37);
     const cats = new Set(SEED_CATEGORIES.map((c) => `${c.kind}:${c.slug}`));
     expect(cats.size).toBe(SEED_CATEGORIES.length);
     for (const p of SEED_POSTS) {

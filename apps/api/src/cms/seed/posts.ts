@@ -75,7 +75,9 @@ export const seedPostSeo = (p: Pick<SeedPost, 'seo' | 'ogKey'>, media: SeedMedia
  * and the guardian portal), then the launch post and the two launch guides.
  */
 const BLOG_ORDER = [
-  // Phase 7 (P7-E): the search guides, newest
+  // Phase 10: the «باقة التعلّم» announcement, newest (and so the featured post)
+  'learning-plan',
+  // Phase 7 (P7-E): the search guides
   'choosing-a-center-management-system', 'attendance-with-qr-cards', 'collecting-fees-and-receipts',
   'automatic-whatsapp-messages-to-parents', 'results-link-for-parents',
   'whatsapp-business-for-centers', 'a-website-for-your-center', 'the-guardian-portal', 'ecms-pro-launch', 'front-desk-without-queues',

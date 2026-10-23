@@ -16,8 +16,8 @@
  * and 150 / 1,500 EGP, VAT included) only while they have none — the Basic plan's prices stay the admin's.
  */
 import {
-  DEFAULT_LIFECYCLE, DEFAULT_LRN_SETTINGS, SAAS_LEARNING_PLAN_STORAGE_BYTES, SAAS_STORAGE_PACK_BYTES, SAAS_VAT_RATE, saasStoragePackName, type L,
-  type SaasPlanFeature,
+  DEFAULT_LIFECYCLE, DEFAULT_LRN_SETTINGS, SAAS_BASIC_PLAN, SAAS_LEARNING_PLAN, SAAS_LEARNING_PLAN_STORAGE_BYTES, SAAS_STORAGE_ADDON, SAAS_STORAGE_PACK_BYTES,
+  SAAS_VAT_RATE, saasStoragePackName, type L, type SaasPlanFeature,
 } from '@ecms/shared';
 import { l } from './kit.js';
 
@@ -107,3 +107,15 @@ export const LEARNING_COPY_FACTS = {
   vatPct: Math.round(SAAS_VAT_RATE * 100),
 } as const;
 
+/**
+ * The prices of the owner's Phase 10 decisions (2026-10-23; packages/shared/src/saas-plans.ts' header), VAT included,
+ * EGP: «الباقة الأساسية» (its prices in production's /admin/plans, unchanged by Phase 10: docs/CONTRACTS.md «Phase 10 —
+ * integration», production note 1), «باقة التعلّم» and the storage pack — what migration 0018 inserts
+ * (test/cms-seed/learning-copy.spec.ts pins them to its SQL). The live prices are the plans' rows (an admin may change them in /admin/plans): /pricing and every page read
+ * those and write no price; only the dated announcement post (content/blog.ts, «باقة التعلّم») states these.
+ */
+export const PHASE10_LAUNCH_PRICES: Readonly<Record<typeof SAAS_BASIC_PLAN | typeof SAAS_LEARNING_PLAN | typeof SAAS_STORAGE_ADDON, { month: number; year: number }>> = {
+  [SAAS_BASIC_PLAN]: { month: 1140, year: 11400 },
+  [SAAS_LEARNING_PLAN]: { month: 1640, year: 16400 },
+  [SAAS_STORAGE_ADDON]: { month: 150, year: 1500 },
+};
