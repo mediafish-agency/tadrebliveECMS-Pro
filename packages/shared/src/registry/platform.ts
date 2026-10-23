@@ -1,7 +1,7 @@
 import type { ModelDef, SelectionOption } from '../model.js';
 import { PLATFORM_ROLES, PLATFORM_ROLE_LABELS } from '../platform-perms.js';
 import { ACTIVE_FIELD, CREATED_AT, GOVERNORATE_OPTIONS, opt } from './common.js';
-import { LIMIT_KEYS, LIMIT_LABELS } from '../limits.js';
+import { LIMIT_KEYS, LIMIT_LABELS } from '../limit-keys.js';
 
 export const TENANT_STATUS = [
   opt('provisioning', 'جارٍ التجهيز', 'Provisioning', 'info'),

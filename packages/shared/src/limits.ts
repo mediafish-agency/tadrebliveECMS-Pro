@@ -13,13 +13,11 @@
  * packs' part beside it. A center override does not cancel what the center paid for.
  */
 import { z } from 'zod';
-import type { L } from './i18n.js';
 
-export const LIMIT_KEYS = [
-  'siteMediaBytes', 'siteMediaCount',
-  'learningStorageBytes', 'learningBandwidthBytes', 'learningMaxSourceBytes', 'learningMaxVideoMinutes', 'learningTranscodeMinutes',
-] as const;
-export type LimitKey = (typeof LIMIT_KEYS)[number];
+// the keys and their labels live in limit-keys.ts (no zod): the registry's add-on options read them without pulling this
+// module's schema — and zod with it — into the web app's initial bundle
+import { LIMIT_KEYS, LIMIT_LABELS, type LimitKey } from './limit-keys.js';
+export { LIMIT_KEYS, LIMIT_LABELS, type LimitKey };
 
 /**
  * Where an effective value comes from (the console and «التعلّم» show it: «حسب الباقة» / «حد خاص بالمركز»; Phase 10:
@@ -61,15 +59,6 @@ export const LIMIT_UNITS: Readonly<Record<LimitKey, 'bytes' | 'items' | 'minutes
   learningMaxSourceBytes: 'bytes', learningMaxVideoMinutes: 'minutes', learningTranscodeMinutes: 'minutes',
 };
 
-export const LIMIT_LABELS: Readonly<Record<LimitKey, L>> = {
-  siteMediaBytes: { ar: 'مساحة صور الموقع', en: 'Website media storage' },
-  siteMediaCount: { ar: 'عدد صور الموقع', en: 'Website media items' },
-  learningStorageBytes: { ar: 'مساحة تخزين التعلّم', en: 'Learning storage' },
-  learningBandwidthBytes: { ar: 'حجم المشاهدة الشهري', en: 'Monthly viewing bandwidth' },
-  learningMaxSourceBytes: { ar: 'أقصى حجم لملف الفيديو', en: 'Maximum video file size' },
-  learningMaxVideoMinutes: { ar: 'أقصى مدة للفيديو بالدقائق', en: 'Maximum video length (minutes)' },
-  learningTranscodeMinutes: { ar: 'دقائق معالجة الفيديو شهريًا', en: 'Monthly video processing minutes' },
-};
 
 /** A stored value: a positive safe integer. */
 const limitValue = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
