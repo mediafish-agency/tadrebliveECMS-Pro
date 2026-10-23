@@ -263,15 +263,15 @@ and permissions (teachers never see money or chats), the nightly backups and the
 
 ## Pricing teaser
 
-Phase 10: two plans. The card is the first public plan («الباقة الأساسية»); the list is what both plans include; «تفاصيل
-الأسعار» leads to both plans on /pricing.
+Phase 10: two plans. The card is «باقة التعلّم» (`planCodes: ['learning']`: the highlighted plan the trial runs on); the
+list is what both plans include; «تفاصيل الأسعار» leads to both plans on /pricing.
 
 | Key | AR | EN |
 |---|---|---|
 | h2 | باقتان بسعر ثابت لكل مركز | Two plans, a flat price per center |
-| lead | الباقة الأساسية بكل ما تراه هنا، وباقة التعلّم تضيف إليها المقررات والاختبارات الإلكترونية. شهريًا أو سنويًا، شاملة ضريبة القيمة المضافة 14%، ودون رسوم على عدد الطلاب. | The Basic plan with everything listed here, and the Learning plan, which adds online courses and quizzes. Monthly or yearly, including 14% VAT, with no per-student fees. |
+| lead | كل ما تراه هنا في الباقتين، وتضيف باقة التعلّم إليه المقررات والاختبارات الإلكترونية لطلابك. شهريًا أو سنويًا، شاملة ضريبة القيمة المضافة 14%، ودون رسوم على عدد الطلاب. | Everything listed here is in both plans, and the Learning plan adds online courses and quizzes for your students. Monthly or yearly, including 14% VAT, with no per-student fees. |
 | list | الحضور والحضور الذاتي / شاشة الاستقبال والإيصالات / المدفوعات والأقساط والاسترداد / الدرجات والاختبارات والنتائج / واتساب للأعمال ومحادثات واتساب / موقع المركز وبوابة أولياء الأمور / رسائل التذكير والإشعارات / الأدوار والصلاحيات | Attendance and self check-in / Reception screen and receipts / Payments, installments and refunds / Marks, exams and results / WhatsApp Business and WhatsApp chats / The center website and the parent portal / Reminders and notifications / Roles and permissions |
-| plan.name | الباقة الأساسية | Basic plan |
+| plan.name | باقة التعلّم | Learning plan |
 | plan.trialTag | تجربة {{days}} مجانًا | {{n}}-day free trial |
 | {{days}} of plan.trialTag (rule 10 forms) | يوم واحد · يومين · {{n}} أيام (3–10) · {{n}} يومًا (11–99): «تجربة 14 يومًا مجانًا» | — |
 | price (no price yet) | تواصل معنا | Contact us |

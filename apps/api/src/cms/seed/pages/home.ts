@@ -489,19 +489,19 @@ const quotes = section('homequotes', 'testimonials', 'cards', {
 }, { band: 'white', hidden: HIDDEN });
 
 /**
- * The teaser: the plan card is data-bound (the first public plan — «الباقة الأساسية» —: its name, price or «تواصل معنا»,
- * trial line, «تفاصيل الأسعار»); `bullets` sit beside it: what BOTH plans include (Phase 10: two plans, the Learning plan
- * on /pricing).
+ * The teaser: the plan card is data-bound (`planCodes: ['learning']` — «باقة التعلّم», the highlighted plan the trial
+ * runs on: its name, price or «تواصل معنا», trial line, «تفاصيل الأسعار»); `bullets` sit beside it: what BOTH plans
+ * include (Phase 10: the two plans side by side on /pricing). A Learning plan made non-public leaves the card out.
  */
 const teaser = section('homepricing', 'pricing', 'teaser', {
   title: l('باقتان بسعر ثابت لكل مركز', 'Two plans, a flat price per center'),
   subtitle: l(
-    'الباقة الأساسية بكل ما تراه هنا، وباقة التعلّم تضيف إليها المقررات والاختبارات الإلكترونية. شهريًا أو سنويًا، شاملة ضريبة القيمة المضافة 14%، ودون رسوم على عدد الطلاب.',
-    'The Basic plan with everything listed here, and the Learning plan, which adds online courses and quizzes. Monthly or yearly, including 14% VAT, with no per-student fees.',
+    'كل ما تراه هنا في الباقتين، وتضيف باقة التعلّم إليه المقررات والاختبارات الإلكترونية لطلابك. شهريًا أو سنويًا، شاملة ضريبة القيمة المضافة 14%، ودون رسوم على عدد الطلاب.',
+    'Everything listed here is in both plans, and the Learning plan adds online courses and quizzes for your students. Monthly or yearly, including 14% VAT, with no per-student fees.',
   ),
   showToggle: false,
   defaultPeriod: 'month',
-  planCodes: [],
+  planCodes: ['learning'],
   note: l('الأسعار شاملة ضريبة القيمة المضافة 14%', 'Prices include 14% VAT'),
   bullets: [
     l('الحضور والحضور الذاتي', 'Attendance and self check-in'),
