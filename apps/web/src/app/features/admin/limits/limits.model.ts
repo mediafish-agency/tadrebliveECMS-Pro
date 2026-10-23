@@ -1,4 +1,4 @@
-import { LIMIT_KEYS, LIMIT_UNITS, type Lang, type LimitKey, type LimitSource } from '@ecms/shared';
+import { LIMIT_KEYS, LIMIT_UNITS, type Lang, type LimitBaseSource, type LimitKey, type LimitSource, type ResolvedLimit } from '@ecms/shared';
 import { ltrNumber } from '@ecms/client/i18n/ltr-number';
 
 /**
@@ -48,8 +48,28 @@ export function formatLimit(key: LimitKey, stored: number, lang: Lang): string {
   return lang === 'ar' ? `${ltrNumber(text)} ${limitUnitLabel(key, lang)}` : `${text} ${limitUnitLabel(key, lang)}`;
 }
 
-/** The i18n key of a source («حد خاص بالمركز» / «حسب الباقة» / «القيمة الافتراضية»). */
+/** The i18n key of a source («حد خاص بالمركز» / «حسب الباقة» / «القيمة الافتراضية» / Phase 10 «مع الحزم الإضافية»). */
 export const sourceKey = (s: LimitSource): string => `platform.limits.source.${s}`;
+
+/**
+ * Phase 10 (limits.ts ResolvedLimit, D7): a value the packs raise is their base (the center's own value, the plan's or
+ * the default — where it comes from) plus what the packs add. Null for any other value, or an answer of an API before
+ * Phase 10 (no `base`).
+ */
+export function addonSplit(e: Pick<ResolvedLimit, 'value' | 'source'> & Partial<Pick<ResolvedLimit, 'base' | 'addon'>>): { base: number; baseSource: LimitBaseSource; packs: number } | null {
+  if (e.source !== 'addon' || !e.base) return null;
+  return { base: e.base.value, baseSource: e.base.source, packs: e.addon ?? Math.max(0, e.value - e.base.value) };
+}
+
+/**
+ * What an empty field of «تعديل الحدود» falls back to: the base the center gets without its own value (the plan's or the
+ * default) — never the packs' part, which is added on top whatever the field holds. Null when the center's own value is
+ * the base (the field shows it).
+ */
+export function inheritedBase(e: Pick<ResolvedLimit, 'value' | 'source'> & Partial<Pick<ResolvedLimit, 'base' | 'addon'>>): { value: number; source: LimitBaseSource } | null {
+  const base = e.source === 'addon' ? e.base ?? null : { value: e.value, source: e.source as LimitBaseSource };
+  return base && base.source !== 'center' ? base : null;
+}
 
 /** Only what changed between two value maps (null = inherit): the PUT body's `values`. */
 export function changedLimits(before: Partial<Record<LimitKey, number | null>>, after: Partial<Record<LimitKey, number | null>>): Partial<Record<LimitKey, number | null>> {
