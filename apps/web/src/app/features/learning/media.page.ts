@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, injec
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiIcon, TuiLoader } from '@taiga-ui/core';
 import { TuiSegmented } from '@taiga-ui/kit';
-import { LRN_MEDIA_FAILURE_LABELS, LRN_TID, type LrnMediaDto, type LrnMediaKind } from '@ecms/shared';
+import { LRN_MEDIA_FAILURE_LABELS, LRN_TID, type LrnMediaDto, type LrnMediaKind, type LrnUsageMeter } from '@ecms/shared';
 import { Toast } from '../../core/feedback/toast.service';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { AppDatePipe } from '../../core/i18n/pipes';
@@ -15,6 +15,7 @@ import { LRN_FORM_STYLES } from './ui/lrn-styles';
 import { bytesText } from './overview.page';
 import { VideoApi } from './video-api';
 import { LrnVideoState } from './video-state';
+import { LrnStorageUpsell } from './lrn-storage-upsell';
 
 const KINDS: (LrnMediaKind | 'all')[] = ['all', 'pdf', 'image', 'video'];
 
@@ -22,10 +23,11 @@ const KINDS: (LrnMediaKind | 'all')[] = ['all', 'pdf', 'image', 'video'];
  * OWNER: L-W2. /learning/media «ملفات التعلّم» (§9.1): PDFs, images (and P2's videos) with their size, status, failure,
  * the lessons using them and the owner; a PDF opens in a new tab (a navigation on its short-lived link, never fetched or
  * framed); delete is refused while a lesson uses the file (409 learn_media_in_use). Twenty a page («المزيد»).
+ * Phase 10 (W1): from 90 % of the learning storage, «اقتربت / امتلأت مساحة التعلّم» with «زيادة المساحة» (the owner).
  */
 @Component({
   selector: 'ecms-learning-media-page',
-  imports: [TranslocoPipe, TuiButton, TuiIcon, TuiLoader, TuiSegmented, AppDatePipe, StatusBadge, LrnVideoState],
+  imports: [TranslocoPipe, TuiButton, TuiIcon, TuiLoader, TuiSegmented, AppDatePipe, StatusBadge, LrnVideoState, LrnStorageUpsell],
   providers: [LEARNING_SCOPE],
   styles: [LRN_FORM_STYLES, `
     :host { display: flex; flex-direction: column; gap: var(--ecms-space-4); }
@@ -41,6 +43,8 @@ const KINDS: (LrnMediaKind | 'all')[] = ['all', 'pdf', 'image', 'video'];
     .acts { display: flex; gap: var(--ecms-space-1); }
   `],
   template: `
+    <!-- Phase 10 (W1): a full / almost full learning storage, with the way out (nothing below 90 %) -->
+    @if (storage(); as st) { <ecms-lrn-storage-upsell [meter]="st" [onlyWhenNear]="true" /> }
     <div class="card bar" [attr.data-testid]="TID.media.page">
       <div class="lrn-scroll">
         <tui-segmented size="s" class="lrn-seg wide" [activeItemIndex]="kindIndex()" (activeItemIndexChange)="kind.set(kinds[$event]!)" [attr.aria-label]="'learning.media.kind' | transloco">
@@ -102,12 +106,15 @@ export class LearningMediaPage {
   protected readonly kindIndex = computed(() => KINDS.indexOf(this.kind()));
   protected readonly items = signal<LrnMediaDto[] | null>(null);
   protected readonly next = signal<number | null>(null);
+  /** Phase 10 (W1): the storage meter, for the warning from 90 % (a failed read shows nothing) */
+  protected readonly storage = signal<LrnUsageMeter | null>(null);
 
   /** Phase 9b (video-core): videos being processed are read again every 15 s */
   private readonly videoApi = inject(VideoApi);
   private poll: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
+    this.api.usage().then((u) => this.storage.set(u.storage), () => undefined);
     effect(() => {
       const k = this.kind();
       untracked(() => void this.fetch(k, null));
@@ -172,6 +179,8 @@ export class LearningMediaPage {
     try {
       await this.api.deleteMedia(m.id);
       this.items.update((list) => (list ?? []).filter((x) => x.id !== m.id));
+      // Phase 10 (W1): a delete frees storage — the warning follows
+      if (this.storage()) this.api.usage().then((u) => this.storage.set(u.storage), () => undefined);
     } catch (e) {
       this.toast.error(e);
     }
