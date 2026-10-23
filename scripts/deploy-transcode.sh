@@ -148,8 +148,28 @@ if [ "$UNIT" = 1 ]; then
   done
 fi
 
+# The learning bucket's endpoint as this droplet resolves it: DigitalOcean answers its own droplets with an internal
+# address inside 10/8, which the unit's IPAddressDeny refuses, so a drop-in allows exactly those addresses (an allow
+# entry wins over a deny entry); rewritten on every deploy (2026-10-23: the first job's source download failed until
+# it existed — docs/OPS.md §16.3).
+spaces_dropin() {
+  local host ips f=/etc/systemd/system/ecms-transcode.service.d/spaces.conf
+  host=$(envkey LEARN_S3_ENDPOINT | sed -E 's#^[a-z]+://##; s#[/:].*$##')
+  [ -n "$host" ] || { echo "no LEARN_S3_ENDPOINT in $ENV: the spaces drop-in left as it is"; return 0; }
+  ips=$(getent ahosts "$host" | awk '{print $1}' | sort -u)
+  [ -n "$ips" ] || { echo "$host does not resolve: the spaces drop-in left as it is"; return 0; }
+  mkdir -p "${f%/*}"
+  { echo "# written by scripts/deploy-transcode.sh $(date -Is): $host as this droplet resolves it (docs/OPS.md §16.3)"
+    echo "[Service]"
+    for ip in $ips; do case $ip in *:*) echo "IPAddressAllow=$ip/128" ;; *) echo "IPAddressAllow=$ip/32" ;; esac; done
+  } > "$f.new" && mv "$f.new" "$f"
+  systemctl daemon-reload
+  echo "spaces drop-in: $(grep -c '^IPAddressAllow=' "$f") address(es) of $host allowed"
+}
+
 activate() { # TARGET → 0 when the worker runs it
   ln -sfn "$1" "$CUR"
+  [ "$UNIT" = 1 ] && spaces_dropin
   [ "$UNIT" = 1 ] || { echo "current → $1 (the unit is not installed: docs/OPS.md §16.3)"; return 0; }
   systemctl restart ecms-transcode
   local i main

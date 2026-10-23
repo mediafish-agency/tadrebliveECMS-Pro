@@ -2021,6 +2021,14 @@ two `LEARN_WORKER_*` lines out of api.env + `systemctl restart ecms-api`, `apt-g
 
 ### 16.3 The unit (`deploy/systemd/ecms-transcode.service`)
 
+**The bucket's internal address (2026-10-23).** From the droplet, `nyc3.digitaloceanspaces.com` resolves to DigitalOcean's
+internal Spaces address (`10.100.15.254` today), inside the 10/8 the unit denies — the first real job's source download
+failed («source GET failed: fetch failed», retried) until `/etc/systemd/system/ecms-transcode.service.d/spaces.conf`
+allowed exactly that address. `scripts/deploy-transcode.sh` rewrites the drop-in from DNS on every deploy (then
+`daemon-reload`); after a manual change: `getent ahosts nyc3.digitaloceanspaces.com`, edit the drop-in,
+`systemctl daemon-reload && systemctl restart ecms-transcode`. `check` and `bench` run outside the unit's network rules,
+so they cannot catch this: the first real job (§16.2 step 7) is the test.
+
 **Who can read what (security review #8, before the worker's first install).** ffmpeg / ffprobe decode files a center
 uploaded, and they run as the worker's user, so the design assumes a decoder bug hands that user to an attacker:
 - **The token is in no environment and no file that user can open.** `/etc/ecms/transcode.env` is root:root 0600 and

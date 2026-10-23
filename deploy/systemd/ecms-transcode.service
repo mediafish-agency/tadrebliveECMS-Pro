@@ -81,7 +81,10 @@ RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 # Never this box's own services (the API and ecms-site on 127.0.0.1, Caddy's admin endpoint on localhost:2019), the
 # droplet's metadata service (169.254.169.254), the VPC or any private range: the worker needs the API by its public
 # name and the learning bucket only. The resolver stub stays reachable. Not an allowlist (security review #8d): the
-# Spaces endpoints and CDN have no published, stable addresses (docs/OPS.md §16.3)
+# Spaces endpoints and CDN have no published, stable addresses (docs/OPS.md §16.3). EXCEPT: the droplet resolves the
+# bucket's endpoint (nyc3.digitaloceanspaces.com) to DigitalOcean's INTERNAL address inside 10/8 — the drop-in
+# ecms-transcode.service.d/spaces.conf, rewritten by scripts/deploy-transcode.sh from DNS, allows exactly those
+# addresses (an allow entry wins over a deny entry; 2026-10-23 the first source download failed without it)
 IPAddressDeny=localhost link-local multicast 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 fc00::/7
 IPAddressAllow=127.0.0.53/32 127.0.0.54/32
 SystemCallArchitectures=native
