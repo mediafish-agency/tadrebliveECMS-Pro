@@ -128,11 +128,12 @@ interface SubscriptionRecord {
             <ecms-center-invoices [tenantId]="tenantId()" [centerName]="centerName()" (issued)="load()" />
 
             @if (!readOnly()) {
-              <h3 class="tl-title">{{ 'platform.subscription.timeline' | transloco }}</h3>
+              <h3 class="tl-title" id="subscription-timeline-title">{{ 'platform.subscription.timeline' | transloco }}</h3>
               @if (!events().length) {
                 <p class="muted">{{ 'platform.subscription.noEvents' | transloco }}</p>
               } @else {
-                <ol class="timeline" [attr.data-testid]="TID.timeline">
+                <!-- a scrolling region (max 480px): focusable and named, so the keyboard can scroll it (axe scrollable-region-focusable) -->
+                <ol class="timeline" tabindex="0" aria-labelledby="subscription-timeline-title" [attr.data-testid]="TID.timeline">
                   @for (e of events(); track e.id) {
                     <li class="ev" [class.shadow]="e.shadow">
                       <span class="ev-ico"><tui-icon [icon]="'@tui.' + icon(e)" /></span>
