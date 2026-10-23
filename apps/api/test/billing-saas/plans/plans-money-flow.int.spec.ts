@@ -11,16 +11,20 @@
  * racing a live renewal; `renewal_paid`; a v1.3 mediafish; the per-product check; the repriced sweep; the mode switch;
  * the grace's end.
  */
+import { randomUUID } from 'node:crypto';
 import { CARDS, startCartHarness } from '../orders/order-harness.js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
-import { addDays, cairoToday, fromPiastres, saasDaysInclusive, toPiastres, type SaasChangeQuote, type SaasLineDto } from '@ecms/shared';
+import { API, addDays, cairoToday, fromPiastres, saasDaysInclusive, toPiastres, type SaasChangeQuote, type SaasLineDto } from '@ecms/shared';
 import { saasPeriodEnd } from '../../../src/commerce/billing/period.js';
+import type { PaidInvoiceFacts } from '../../../src/commerce/billing/contracts.js';
 import { ModeSwitch } from '../../../src/commerce/billing/mode-switch.js';
 import { storedLines } from '../../../src/commerce/billing/lines.js';
 import type { OrderRow } from '../../../src/commerce/billing/orders/order-rows.js';
 import { SubscriptionBilling } from '../../../src/commerce/lifecycle/subscription-billing.js';
 import { LifecycleKicks } from '../../../src/commerce/lifecycle/kicks.js';
+import { LifecyclePaymentSink } from '../../../src/commerce/lifecycle/payment-sink.js';
+import { runInPlatformTx } from '../../../src/core/tenancy/tenant-context.js';
 import { OdooService } from '../../../src/commerce/odoo/odoo.service.js';
 import { SubscriptionsService } from '../../../src/commerce/subscriptions/subscriptions.service.js';
 import { platformDb } from '../../../src/db/platform-db.js';
@@ -382,6 +386,59 @@ describe.skipIf(!h.up)('Phase 10 money flow: plans, packs and changes (integrati
     expect(await packs(c.subscriptionId)).toEqual({ quantity: 3, next: null, pending: null });
     // the rollover recorded nothing changed for the packs (3 → 3)
     expect(await notes(c.subscriptionId, 'addons_changed')).toEqual([]);
+  });
+
+  it('review #1: a second prepaid period never overwrites the first — the owner\'s checkout, the console and the lifecycle refuse it (renewal_paid); a payment of one anyway is recorded and alerted, the pending period untouched', async () => {
+    const start = addDays(today, -25);
+    const end = monthEnd(start);
+    const S1 = addDays(end, 1);
+    const E1 = monthEnd(S1);
+    const c = await center({ plan: 'standard', state: 'active', start, end });
+    // the first prepaid period: Learning + 3 packs from S1
+    const first = await t.pay.create(c.tenantId, 1, 'month', new Date(), { planCode: 'learning', addons: { [PACK]: 3 } });
+    expect(first.order).toMatchObject({ kind: 'renewal', periodStart: S1, planCode: 'learning' });
+    await payCard(c.tenantId, first.order.ref);
+    await exactlyOnce(first.order.ref, c.subscriptionId);
+    const pending = { planId: plans.standard, pendingPlanId: plans.learning, pendingFrom: S1, currentPeriodStart: S1, currentPeriodEnd: E1, priceId: prices.lrn.month };
+    expect(await sub(c.subscriptionId)).toMatchObject(pending);
+    expect(await packs(c.subscriptionId)).toEqual({ quantity: 0, next: null, pending: 3 });
+
+    // the owner: the page offers no second period, and the API refuses one
+    const page = await t.billing.view(c.tenantId);
+    expect(page.checkout).toMatchObject({ available: false, blockedBy: 'renewal_paid' });
+    expect(page.cart).toMatchObject({ available: false, blockedBy: 'renewal_paid' });
+    await expect(t.pay.create(c.tenantId, 1, 'month', new Date(), { planCode: 'standard' }))
+      .rejects.toMatchObject({ response: { code: 'checkout_blocked', details: { blockedBy: 'renewal_paid' } } });
+    // the console's «إصدار فاتورة» of the period after
+    const admin = await h.adminToken();
+    const issued = await h.call<{ code: string; details: { blockedBy: string } }>('POST', API.platform.billing.issue(c.tenantId), { token: admin.token, body: { kind: 'manual', period: 'month', reason: 'فترة أخرى' } });
+    expect(issued.status).toBe(409);
+    expect(issued.body).toMatchObject({ code: 'checkout_blocked', details: { blockedBy: 'renewal_paid' } });
+    // the lifecycle, even with a lead that reaches E1 (28 days before a 28-day period does)
+    const lc = { ...(await getSetting('lifecycle', platformDb())), renewalLeadDaysMonthly: 90 };
+    expect(await lb().renewalCandidates(platformDb(), today, lc)).not.toContain(c.subscriptionId);
+    expect(await lb().renew(c.subscriptionId, new Date(), lc)).toEqual({ kind: 'skip', why: 'renewal_paid' });
+    expect(Number(((await platformDb().execute(sql`select count(*)::int as n from billing_orders where subscription_id = ${c.subscriptionId} and period_start > ${S1}::date`)).rows[0] as { n: number }).n)).toBe(0);
+
+    // a document of the period after paid anyway (issued before this release): recorded, alerted, nothing overwritten
+    const S2 = addDays(E1, 1);
+    const facts = (invoiceId: number): PaidInvoiceFacts => ({
+      invoiceId, ref: randomUUID(), tenantId: c.tenantId, subscriptionId: c.subscriptionId, kind: 'renewal', environment: 'test', priceId: prices.std.month,
+      period: 'month', periodStart: S2, periodEnd: monthEnd(S2), amountTotal: 1140, paidAt: new Date(), lines: [],
+    });
+    await runInPlatformTx((tx) => h.app.get(LifecyclePaymentSink).onInvoicePaid(facts(990_000_001), tx));
+    expect(await runInPlatformTx((tx) => subs().applyPaid(tx, facts(990_000_002), null))).toEqual({ kind: 'not_applied', tenantId: c.tenantId, why: 'renewal_paid' });
+    expect(await sub(c.subscriptionId)).toMatchObject(pending);
+    expect(await packs(c.subscriptionId)).toEqual({ quantity: 0, next: null, pending: 3 });
+    const paidEvents = (await platformDb().execute(sql`select details from subscription_events where subscription_id = ${c.subscriptionId} and kind = 'paid'
+      and details->>'invoiceId' in ('990000001', '990000002') order by id`)).rows.map((r) => (r as { details: Record<string, unknown> }).details);
+    expect(paidEvents).toEqual([expect.objectContaining({ applied: false, why: 'renewal_paid' }), expect.objectContaining({ applied: false, why: 'renewal_paid' })]);
+    expect((await t.alerts('billing_refund_manual')).at(-1)).toMatchObject({ severity: 'critical', details: { why: 'renewal_paid', periodStart: S2 } });
+
+    // S1: the FIRST prepaid period comes into force as paid
+    expect(await subs().rolloverDue(c.subscriptionId, at(S1))).toBe(true);
+    expect(await sub(c.subscriptionId)).toMatchObject({ planId: plans.learning, pendingPlanId: null, pendingFrom: null, currentPeriodEnd: E1 });
+    expect(await packs(c.subscriptionId)).toEqual({ quantity: 3, next: null, pending: null });
   });
 
   it('remove packs and downgrade at the renewal (PUT renewal): the live renewal of other lines voided and re-offered; paid early → pending Basic, 0 packs; rolled over on its first day; nothing deleted', async () => {

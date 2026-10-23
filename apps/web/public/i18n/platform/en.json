@@ -1488,7 +1488,8 @@
         "price_not_set": "There is no active price for that billing period.",
         "details_required": "The center owner has not entered the billing details yet.",
         "invoice_open": "The center already has an open invoice.",
-        "order_open": "This center has an open payment order."
+        "order_open": "This center has an open payment order.",
+        "renewal_paid": "The center already paid its next period, so no invoice for a later period is issued until that period starts."
       },
       "order_not_found": "Subscription order not found",
       "order_state_conflict": "The order changed meanwhile. Please reload the page.",

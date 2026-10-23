@@ -133,7 +133,13 @@ export type PaidOutcome =
   /** a free (founding) subscription: never invoiced, so the money is recorded and a human refunds it */
   | { kind: 'free_plan'; tenantId: number }
   /** the invoice covers no day after the current period end: recorded, nothing extended or moved */
-  | { kind: 'no_extension'; tenantId: number };
+  | { kind: 'no_extension'; tenantId: number }
+  /**
+   * Phase 10 (the review): paid, recorded, NOT applied — the sink raises billing_refund_manual with `why`:
+   * `renewal_paid` a period after the one already paid and pending (review #1: it would overwrite that pending plan and
+   * packs).
+   */
+  | { kind: 'not_applied'; tenantId: number; why: 'renewal_paid' };
 
 const CLEARED_TIMERS = { graceEndsAt: null, readOnlyEndsAt: null, lockedEndsAt: null } as const;
 
@@ -555,6 +561,12 @@ export class SubscriptionsService {
     const paidPlanId = planLine?.planId ?? price?.planId ?? s.planId;
     const packs = addonQuantitiesOf(lines);
     if (f.kind === 'change') return this.applyChange(tx, s, f, paid, paidPlanId, packs, entBefore, today);
+    // review #1: a period after the next period already paid never overwrites its pending plan / packs (v1 sells one
+    // period ahead: the issuers refuse such a document; one paid anyway is recorded and refunded by hand)
+    if (s.pendingFrom && f.periodStart > s.pendingFrom) {
+      await writeEvent(tx, s, { kind: 'paid', from: s.state, to: s.state, actor: 'odoo', reason: f.kind, details: { ...paid, applied: false, why: 'renewal_paid', pendingFrom: s.pendingFrom } });
+      return { kind: 'not_applied', tenantId: s.tenantId, why: 'renewal_paid' };
+    }
 
     const extended = !s.currentPeriodEnd || f.periodEnd > s.currentPeriodEnd;
     if (!extended) {

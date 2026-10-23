@@ -303,6 +303,9 @@ export class SubscriptionBilling {
       if (!s) return { kind: 'skip', why: 'not_found' };
       const start = renewalStart(s, today, timers);
       if (!start) return { kind: 'skip', why: 'not_due' };
+      // Phase 10 review #1: the next period is paid already (pending from its first day): the one after it waits until
+      // that day (a 28-day lead reaches past a prepaid 28-day period; its payment would overwrite the pending period)
+      if (s.pendingFrom && start > s.pendingFrom) return { kind: 'skip', why: 'renewal_paid' };
       const env = currentBillingEnv();
       // anything for this period start that is live, paid, refused, or voided by a human blocks an automatic one —
       // invoices and orders alike (a mode switch may have left one of the other kind)
@@ -361,7 +364,7 @@ export class SubscriptionBilling {
     const r = await conn.execute(sql`
       select id from subscriptions
        where billing_mode = 'invoice' and state in ('active', 'past_due', 'read_only') and current_period_end is not null
-         and not cancel_at_period_end
+         and not cancel_at_period_end and pending_from is null
          and current_period_end <= ${today}::date + (case when period = 'year' then ${lc.renewalLeadDaysYearly} else ${lc.renewalLeadDaysMonthly} end)::int
          and not exists (select 1 from billing_invoices i where i.subscription_id = subscriptions.id and i.environment = ${env}
            and (i.state in ('pending', 'open', 'paid', 'failed') or i.cancel_reason in ('admin', 'odoo', 'missing_in_odoo'))

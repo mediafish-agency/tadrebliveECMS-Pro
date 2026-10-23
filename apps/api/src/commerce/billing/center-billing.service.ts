@@ -231,6 +231,8 @@ export class CenterBillingService {
       ['plan_not_billable', !plan.billable],
       ['price_not_set', !prices.length],
       ['details_required', !hasDetails],
+      // Phase 10 review #1: the next period is paid — nothing more until it starts (the issuers refuse it too)
+      ['renewal_paid', !!sub.pendingFrom],
       ['invoice_open', !!open && (open.kind === 'renewal' || open.state === 'pending' || !!activePending(open))],
     ];
     const blockedBy = checks.find(([, b]) => b)?.[0] ?? null;
@@ -302,7 +304,7 @@ export class CenterBillingService {
         throw billingError('checkout_blocked', { blockedBy: 'invoice_open' });
       }
       const blockedBy: SaasCheckoutBlock = r.reason === 'free_plan' ? 'founding' : r.reason === 'billing_disabled' ? 'billing_disabled'
-        : r.reason === 'not_test_tenant' ? 'test_tenant_only' : 'price_not_set';
+        : r.reason === 'not_test_tenant' ? 'test_tenant_only' : r.reason === 'renewal_paid' ? 'renewal_paid' : 'price_not_set';
       throw billingError('checkout_blocked', { blockedBy });
     }
     return this.finish((await invoiceById(platformDb(), r.invoiceId))!, now);

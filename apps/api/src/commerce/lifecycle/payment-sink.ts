@@ -5,7 +5,9 @@
  *  - onInvoicePaid   → SubscriptionsService.applyPaid() (state, monotonic period, events, tenants.access + the
  *                      resolver after the commit). Idempotent per invoice; a throw rolls the payment back (B1 retries
  *                      the pull and alerts). A paid invoice of a founding center, or one that adds no day, is recorded
- *                      and raised as `billing_refund_manual` (money to give back by hand) instead of being applied.
+ *                      and raised as `billing_refund_manual` (money to give back by hand) instead of being applied —
+ *                      Phase 10: so is one applyPaid answers `not_applied` (its `why`: a period after the one already
+ *                      paid and pending, review #1).
  *                      After the commit the `subscription.paid` / `subscription.reactivated` reminders go out at once
  *                      (the tick catches them up after a crash: they are derived from the `paid` event).
  *                      Phase 7 (P7-B): an applied payment of the PRODUCTION Odoo environment, for a center that came
@@ -44,12 +46,15 @@ export class LifecyclePaymentSink implements SubscriptionPaymentSink {
     const inv = await invoiceById(tx, f.invoiceId);
     const r = await this.subscriptions.applyPaid(tx, f, inv?.number ?? null);
     if (r.kind === 'duplicate') return;
-    if (r.kind === 'free_plan' || r.kind === 'no_extension') {
-      this.log.warn({ msg: 'paid invoice not applied to the subscription', invoiceId: f.invoiceId, why: r.kind });
+    if (r.kind === 'free_plan' || r.kind === 'no_extension' || r.kind === 'not_applied') {
+      const why = r.kind === 'not_applied' ? r.why : r.kind;
+      this.log.warn({ msg: 'paid invoice not applied to the subscription', invoiceId: f.invoiceId, why });
       await raiseOpsAlert({
         kind: 'billing_refund_manual', severity: 'critical', subject: inv?.number ?? `invoice:${f.invoiceId}`,
-        details: { why: r.kind, kind: f.kind, periodStart: f.periodStart, periodEnd: f.periodEnd, amount: f.amountTotal },
+        details: { why, kind: f.kind, periodStart: f.periodStart, periodEnd: f.periodEnd, amount: f.amountTotal },
       }, tx);
+      // a change not applied: the renewal it voided (plan_change) is offered again
+      if (f.kind === 'change') afterCommit(() => this.kicks.renew(f.subscriptionId));
       return;
     }
     afterCommit(() => this.kicks.remind(f.subscriptionId));

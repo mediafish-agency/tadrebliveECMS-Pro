@@ -95,6 +95,8 @@ export class SaasInvoiceIssuerService implements SaasInvoiceIssuer {
     if (!current || sub.billingMode === 'free') return { ok: false, reason: 'free_plan' };
     if (!(await billingEnabled(tx))) return { ok: false, reason: 'billing_disabled' };
     if (!(await tenantAllowedIn(environment, sub.tenantId, tx))) return { ok: false, reason: 'not_test_tenant' };
+    // Phase 10 review #1: the next period is already paid (pending from its first day) — no period after it until then
+    if (sub.pendingFrom && r.periodStart > sub.pendingFrom) return { ok: false, reason: 'renewal_paid' };
     const [price] = await tx.select().from(saasPlanPrices).where(eq(saasPlanPrices.id, r.priceId)).limit(1);
     // Phase 10: the price's plan is the invoice's plan (any billable plan: a renewal of another plan's next price)
     const plan = price ? (price.planId === current.id ? current : await planById(price.planId, tx)) : null;

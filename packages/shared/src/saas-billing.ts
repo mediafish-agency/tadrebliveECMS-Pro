@@ -647,10 +647,15 @@ export interface SaasInvoiceDto {
   lines?: SaasLineDto[];
 }
 
-/** Why «الاشتراك الآن» / «الدفع الآن» is not offered (the page shows «التواصل معنا» or the matching hint). */
+/**
+ * Why «الاشتراك الآن» / «الدفع الآن» is not offered (the page shows «التواصل معنا» or the matching hint). Phase 10
+ * review #1: `renewal_paid` — the next period is already paid (subscriptions.pending_from set, D12): no document of a
+ * period after it is offered or issued until that period has started (v1; the owner's checkout, the console's issue
+ * and the lifecycle's renewal alike).
+ */
 export const SAAS_CHECKOUT_BLOCKS = [
   'billing_disabled', 'kill_switch', 'billing_not_ready', 'test_tenant_only', 'founding', 'plan_not_billable', 'price_not_set',
-  'details_required', 'invoice_open', 'order_open',
+  'details_required', 'invoice_open', 'order_open', 'renewal_paid',
 ] as const;
 export type SaasCheckoutBlock = (typeof SAAS_CHECKOUT_BLOCKS)[number];
 

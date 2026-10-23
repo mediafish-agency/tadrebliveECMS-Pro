@@ -113,9 +113,10 @@ export type IssueInvoiceResult =
   /**
    * not issued: `exists` — an invoice for that period start, or another pending / open one, is already there (the unique
    * indexes; `invoiceId` names it); `free_plan`; `not_test_tenant` (ODOO_ENV=test in a production deployment outside
-   * billing.testTenantIds); `billing_disabled` (billing off or the kill switch); `no_price`
+   * billing.testTenantIds); `billing_disabled` (billing off or the kill switch); `no_price`; `renewal_paid` (Phase 10
+   * review #1: the next period is already paid — pending_from set — and this one starts after it)
    */
-  | { ok: false; reason: 'exists' | 'free_plan' | 'not_test_tenant' | 'billing_disabled' | 'no_price'; invoiceId?: number };
+  | { ok: false; reason: 'exists' | 'free_plan' | 'not_test_tenant' | 'billing_disabled' | 'no_price' | 'renewal_paid'; invoiceId?: number };
 
 export type VoidInvoiceResult = 'queued' | 'already_void' | 'paid' | 'payment_pending';
 
@@ -184,9 +185,9 @@ export type OfferOrderResult =
   /**
    * not offered — the refusals of SaasInvoiceIssuer.issue(): `exists` (another live order of the subscription, a
    * non-void one for that period start, or an open invoice-mode invoice of the subscription: `orderId` / `invoiceId` name
-   * it), `free_plan`, `not_test_tenant`, `billing_disabled` (billing off or the kill switch), `no_price`
+   * it), `free_plan`, `not_test_tenant`, `billing_disabled` (billing off or the kill switch), `no_price`, `renewal_paid`
    */
-  | { ok: false; reason: 'exists' | 'free_plan' | 'not_test_tenant' | 'billing_disabled' | 'no_price'; orderId?: number; invoiceId?: number }
+  | { ok: false; reason: 'exists' | 'free_plan' | 'not_test_tenant' | 'billing_disabled' | 'no_price' | 'renewal_paid'; orderId?: number; invoiceId?: number }
   /** Phase 10: an add-on of `addons` cannot be billed with this plan (lines.ts LinesRefusal: unknown, needs the plan's entitlement, above its max) */
   | { ok: false; reason: 'addon_refused'; why: 'addon_not_found' | 'addon_needs_plan' | 'addon_max'; addon: string; orderId?: undefined; invoiceId?: undefined };
 

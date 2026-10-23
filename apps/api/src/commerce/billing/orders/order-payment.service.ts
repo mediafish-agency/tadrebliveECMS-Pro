@@ -162,7 +162,8 @@ export class OrderPaymentService {
         throw r.why === 'addon_needs_plan' ? tableError(SAAS_PLAN_ERRORS, 'addon_needs_learning_plan', { addon: r.addon })
           : r.why === 'addon_max' ? tableError(SAAS_PLAN_ERRORS, 'addon_quantity_invalid', { addon: r.addon }) : tableError(SAAS_PLAN_ERRORS, 'addon_not_found', { addon: r.addon });
       }
-      const blockedBy = r.reason === 'free_plan' ? 'founding' : r.reason === 'billing_disabled' ? 'billing_disabled' : r.reason === 'not_test_tenant' ? 'test_tenant_only' : 'price_not_set';
+      const blockedBy = r.reason === 'free_plan' ? 'founding' : r.reason === 'billing_disabled' ? 'billing_disabled' : r.reason === 'not_test_tenant' ? 'test_tenant_only'
+        : r.reason === 'renewal_paid' ? 'renewal_paid' : 'price_not_set';
       throw billingError('checkout_blocked', { blockedBy });
     }
     return this.sendAndView((await orderById(platformDb(), r.orderId))!, c.usable, now, linesOk);

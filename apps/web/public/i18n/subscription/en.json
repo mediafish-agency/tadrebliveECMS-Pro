@@ -280,7 +280,8 @@
     "price_not_set": "The plan's prices are not set yet. Contact us to activate the center's subscription.",
     "details_required": "Please enter the billing details first.",
     "invoice_open": "An invoice of your center is being issued or paid. Refresh the page in a moment.",
-    "order_open": "Your center has an open payment order. Complete the payment or refresh the page in a moment."
+    "order_open": "Your center has an open payment order. Complete the payment or refresh the page in a moment.",
+    "renewal_paid": "The next period is already paid, so nothing is due now. You can pay for the period after it once it has started."
   },
   "errors": {
     "generic": "That did not work. Please try again.",
@@ -297,7 +298,8 @@
       "price_not_set": "The plan's prices are not set yet. Please contact us.",
       "details_required": "Please enter the billing details first.",
       "invoice_open": "Your center has an open invoice. The page was refreshed.",
-      "order_open": "Your center has an open payment order. The page was refreshed."
+      "order_open": "Your center has an open payment order. The page was refreshed.",
+      "renewal_paid": "The next period is already paid. The page was refreshed."
     },
     "invoice_not_found": "Invoice not found",
     "invoice_not_payable": "This invoice cannot be paid online right now.",
