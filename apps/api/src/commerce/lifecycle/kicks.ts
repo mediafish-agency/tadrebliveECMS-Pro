@@ -8,6 +8,7 @@
  */
 import { Injectable, Logger } from '@nestjs/common';
 import { loggableError } from '../../core/http/all-exceptions.filter.js';
+import { als } from '../../core/tenancy/tenant-context.js';
 import { SubscriptionReminders } from './reminders.js';
 import { SubscriptionBilling } from './subscription-billing.js';
 
@@ -39,7 +40,11 @@ export class LifecycleKicks {
 
   private run(what: string, subscriptionId: number, fn: () => Promise<unknown>): void {
     if (!this.enabled) return;
-    const p: Promise<unknown> = fn()
+    // detached from the caller's request context (as the tick runs): the kick and the caller go on concurrently, and a
+    // shared context would let one join the other's open platform transaction (runInPlatformTx reuses `ptx`) — the
+    // joiner's later statements then run on a connection already released by the commit («SAVEPOINT can only be used in
+    // transaction blocks»: the reminder's WhatsApp copy was lost after a payment)
+    const p: Promise<unknown> = als.exit(fn)
       .catch((e: unknown) => this.log.warn({ msg: `lifecycle ${what} failed`, subscriptionId, err: e instanceof Error ? loggableError(e).msg : String(e) }))
       .finally(() => this.running.delete(p));
     this.running.add(p);
