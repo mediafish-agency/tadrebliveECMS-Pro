@@ -404,7 +404,8 @@ The built-in «التعلّم» of Phases 9 / 9b that «باقة التعلّم�
 sentence is approved copy: the Learning plan's features (`cms/seed/plans.ts`), the P1 / 9b / P2 lines of
 `docs/design/copy/learning/claims.md` (verbatim for protection; the recording answer is help 23's approved limit), help
 21 and 23, /pricing's FAQ. The numbers (5 جيجابايت, 30 يومًا) are the seed's `LEARNING_COPY_FACTS` (the shared data).
-No real screens or share image yet (the campaign kit, a later task). Editor order 15 (after the desktop app's 14).
+Its real screens and share image (`og.feat.learning`) are the showcase's (Phase 10 S6, «Phase 7: the real screens» below;
+no how-to tour: «التعلّم» has no numbered help steps with pictures). Editor order 15 (after the desktop app's 14).
 
 **AR**
 
@@ -684,3 +685,18 @@ the showcase's pictures (`cms/seed/pages/feature-shots.ts`; without them the pag
 | lead | رابط المركز الخاص ونطاقه، كما يظهران في ECMS Pro. | The center’s own address and its domain, as they look in ECMS Pro. |
 | `feat.center-address.domain` (desk) | **رابطك ونطاقك** — رابط المركز الخاص على ecms.tadreb.live، وإضافة نطاقك والتحقق منه بسجلَّي DNS اللذين يظهران لك. | **Your address and your domain** — The center’s own address on ecms.tadreb.live, and adding your domain and verifying it with the two DNS records shown to you. |
 
+### `/features/learning` (Phase 10, S6)
+
+| Key | AR | EN |
+|---|---|---|
+| lead | المقرر بوحداته ودروسه، والدرس النصي بمعادلاته، والاختبارات، ودروس الفيديو المحمي، وما يراه الطالب في بوابة المركز، كما تظهر في ECMS Pro. | A course with its units and lessons, a text lesson with its formulas, the quizzes, protected video lessons and what the student sees in the center’s portal, as they look in ECMS Pro. |
+| `feat.learning.course` (desk) | **مقرر بوحداته ودروسه** — المقرر وحدات، وكل وحدة دروس: دروس نصية، ومحاضرات فيديو، وملفات PDF، واختبارات إلكترونية، ولكل درس حالته: منشور أو مسودة. | **A course with its units and lessons** — A course is made of units, and each unit of lessons: text lessons, video lectures, PDF files and online quizzes, each with its state, published or draft. |
+| ✓ | المدرس وعدد الدروس المنشورة وعدد المتعلمين في رأس المقرر. | The teacher, the published lessons and the number of learners at the top of the course. |
+| ✓ | تحدد من يدرس المقرر: كل الطلاب، أو مجموعة، أو صف دراسي، أو من دفع الشهر. | You choose who studies the course: every student, a group, a grade, or those who paid the month. |
+| `feat.learning.text-lesson` (phone) | **درس نصي بمعادلاته** — دروس نصية بمعادلات رياضية وفيزيائية ورموز كيميائية، يقرؤها الطالب على هاتفه، ثم يضغط «تم» عند إنهاء الدرس. | **A text lesson with its formulas** — Text lessons with math, physics and chemistry formulas, read by the student on their phone, who then taps “Done” at the end of the lesson. |
+| `feat.learning.quiz-builder` (desk) | **اختبار من بنك الأسئلة** — اختر أسئلة الاختبار من بنك الأسئلة أو اسحبها منه عشوائيًا، وحدد مدته وعدد المحاولات وما يراه الطالب بعد التسليم. | **A quiz from the question bank** — Pick the quiz’s questions from the question bank or draw them from it at random, and set its duration, the attempts and what the student sees after submitting. |
+| `feat.learning.quiz-take` (phone) | **الطالب يحل الاختبار على هاتفه** — سؤال واحد في كل صفحة والوقت المتبقي ظاهر، ويُصحَّح الاختبار تلقائيًا عدا الأسئلة المقالية التي يصححها المدرس. | **The student takes the quiz on their phone** — One question per page with the time left shown; the quiz is graded automatically, except essays, which the teacher grades. |
+| `feat.learning.video-processing` (desk) | **ارفع فيديو الدرس بنفسك** — ارفع الفيديو من صفحة الدرس، فيُعالَج على خوادم المنصة وتظهر مرحلة المعالجة ونسبتها، ثم يصبح جاهزًا للنشر. | **Upload the lesson video yourself** — Upload the video on the lesson page: it is processed on the platform’s servers, with the processing stage and its progress shown, then it is ready to publish. |
+| `feat.learning.player` (phone, loop `clip.learn-player`) | **المشغّل المحمي** — يشاهد الطالب المحاضرة في بوابة المركز بمشغّل محمي: فيديوهات مشفّرة لا تعمل خارج حساب الطالب، ومشاهدة على جهاز واحد في الوقت نفسه، وحد لعدد الأجهزة، وعلامة مائية متحركة تكشف من سرّب الفيديو. | **The protected player** — The student watches the lecture in the center’s portal in a protected player: encrypted videos that do not play outside the student’s account, one device at a time and a limit on devices, and a moving watermark that reveals who leaked the video. |
+| `feat.learning.portal` (phone) | **«التعلّم» في بوابة الطالب** — يدخل الطالب برقم محموله أو بكود الطالب ورقمه السري، فيجد مقرراته ونسبة تقدمه في كل مقرر، ويتابع من حيث توقف. | **“Learning” in the student’s portal** — The student signs in with their mobile number or with their student code and PIN, finds their courses and their progress in each, and continues where they stopped. |
+| `feat.learning.storage` (desk) | **مساحة التعلّم في «باقتك»** — المساحة المستخدمة من ملفات التعلّم أمامك في صفحة «اشتراك المركز»: 5 جيجابايت في «باقة التعلّم»، وتزيدها حزم «مساحة تعلّم إضافية 5 جيجابايت». | **The learning storage in “Your plan”** — The learning storage used shows on the “Center subscription” page: 5 GB in the Learning plan, raised by packs of “Extra learning storage 5 GB”. |

@@ -290,11 +290,19 @@ This chapter is what the site, the help center and support **say**; the code's r
   Their numbers come from the shared data (the seed's `LEARNING_COPY_FACTS`: 5 GB, the pack, 30 days, the trial); only
   the dated post states prices (`PHASE10_LAUNCH_PRICES`, pinned to 0018's inserts). They link no help article 23 (its
   gate). Not said there: anything of §2 items 2 and 4, the device limit's number, the 720p / 1080p qualities, P3.
+- **Their pictures (Phase 10 S6, 2026-10-23)** are real screens of the showcase's fictitious «مركز النور التعليمي»
+  (`docs/SHOWCASE.md` §7): the course, a text lesson, the quiz builder and a quiz on a phone, a video lesson being
+  processed, the student's protected player with its moving watermark (a fictitious student's first name and code), the
+  student's «التعلّم», the learning storage on «باقتك» — `/features/learning`'s «من داخل النظام», `/p/learning-video`'s
+  screens and both share images, the home bento's «التعلّم» tile, help 16 and 21. Their captions and alt texts say only
+  what the picture shows, in the same approved words; the campaign kit's «التعلّم» creatives
+  (`docs/CAMPAIGNS.md`) the same, checked by `scripts/campaign/check.ts`.
 - **If protected video stops being offered** (the console's «الفيديو المحمي» back to off): remove the line in
   `/admin/plans`, and the video clauses of the pricing FAQ and help 16 / 21, `/features/learning` (its lead, the «دروس
   الفيديو المحمي» row, the recording question, its SEO description, the `/features` card), `/p/learning-video` (its
-  title, lead, the device fact, the recording question, its SEO) and the post's title, excerpt and video line (a seed
-  change + `cms-sync`); the gate holds article 23 by itself.
+  title, lead, the device fact, the recording question, its SEO, its screens' player row) and the post's title, excerpt
+  and video line (a seed change + `cms-sync`); the player rows of `/features/learning` and the campaign kit's «التعلّم»
+  creatives too; the gate holds article 23 by itself.
 - Never: «باقة واحدة»، «سعر واحد»، «لا توجد إضافات مدفوعة»، «الباقة الاحترافية» (the Basic plan's name before Phase 10), a
   pack called «باقة إضافية» (a pack is not a plan).
 

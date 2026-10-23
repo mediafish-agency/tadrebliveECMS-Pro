@@ -95,6 +95,8 @@ const blogRank = (slug: string): number => {
  */
 /** Phase 7 (P7-E): each blog post's share image — the feature page picture of its subject (none: the site's default). */
 const BLOG_OG: Readonly<Record<string, string>> = {
+  // Phase 10: «باقة التعلّم» — the share image of /features/learning
+  'learning-plan': 'og.feat.learning',
   'whatsapp-business-for-centers': 'og.feat.whatsapp-business',
   'a-website-for-your-center': 'og.feat.center-website',
   'the-guardian-portal': 'og.feat.portal',

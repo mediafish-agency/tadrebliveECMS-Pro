@@ -14,6 +14,8 @@
  * shots and the English page the English ones (two sections, each hidden in the other language). Without the media
  * (a run without the manifest's files) neither section is written: the page is Phase 6's.
  */
+import { LEARNING_COPY_FACTS } from '../plans.js';
+
 type Pair = [string, string];
 
 export interface ShotRow {
@@ -602,6 +604,68 @@ export const FEATURE_SHOTS: Readonly<Record<string, FeatureShots>> = {
           text: ['ترى ما أُضيف وما حُدِّث وما تُخطّي.', 'You see what was added, updated and skipped.'] },
       ],
     },
+  },
+
+  // Phase 10: «التعلّم» (docs/LEARNING.md §8.3; the approved claims of docs/design/copy/learning/claims.md, the P2 lines
+  // verbatim, backed by docs/LEARNING.md §6) — the showcase's course, quizzes and lectures (e2e/showcase/shots/learning.ts).
+  // No `how` tour: «التعلّم» has no numbered help steps with pictures.
+  learning: {
+    subtitle: ['المقرر بوحداته ودروسه، والدرس النصي بمعادلاته، والاختبارات، ودروس الفيديو المحمي، وما يراه الطالب في بوابة المركز، كما تظهر في ECMS Pro.',
+      'A course with its units and lessons, a text lesson with its formulas, the quizzes, protected video lessons and what the student sees in the center’s portal, as they look in ECMS Pro.'],
+    rows: [
+      {
+        shot: 'feat.learning.course', device: 'desk', path: A('/learning/courses/1'),
+        title: ['مقرر بوحداته ودروسه', 'A course with its units and lessons'],
+        text: ['المقرر وحدات، وكل وحدة دروس: دروس نصية، ومحاضرات فيديو، وملفات PDF، واختبارات إلكترونية، ولكل درس حالته: منشور أو مسودة.',
+          'A course is made of units, and each unit of lessons: text lessons, video lectures, PDF files and online quizzes, each with its state, published or draft.'],
+        bullets: [
+          ['المدرس وعدد الدروس المنشورة وعدد المتعلمين في رأس المقرر.', 'The teacher, the published lessons and the number of learners at the top of the course.'],
+          ['تحدد من يدرس المقرر: كل الطلاب، أو مجموعة، أو صف دراسي، أو من دفع الشهر.', 'You choose who studies the course: every student, a group, a grade, or those who paid the month.'],
+        ],
+      },
+      {
+        shot: 'feat.learning.text-lesson', device: 'phone',
+        title: ['درس نصي بمعادلاته', 'A text lesson with its formulas'],
+        text: ['دروس نصية بمعادلات رياضية وفيزيائية ورموز كيميائية، يقرؤها الطالب على هاتفه، ثم يضغط «تم» عند إنهاء الدرس.',
+          'Text lessons with math, physics and chemistry formulas, read by the student on their phone, who then taps “Done” at the end of the lesson.'],
+      },
+      {
+        shot: 'feat.learning.quiz-builder', device: 'desk', path: A('/learning/quizzes/2'),
+        title: ['اختبار من بنك الأسئلة', 'A quiz from the question bank'],
+        text: ['اختر أسئلة الاختبار من بنك الأسئلة أو اسحبها منه عشوائيًا، وحدد مدته وعدد المحاولات وما يراه الطالب بعد التسليم.',
+          'Pick the quiz’s questions from the question bank or draw them from it at random, and set its duration, the attempts and what the student sees after submitting.'],
+      },
+      {
+        shot: 'feat.learning.quiz-take', device: 'phone',
+        title: ['الطالب يحل الاختبار على هاتفه', 'The student takes the quiz on their phone'],
+        text: ['سؤال واحد في كل صفحة والوقت المتبقي ظاهر، ويُصحَّح الاختبار تلقائيًا عدا الأسئلة المقالية التي يصححها المدرس.',
+          'One question per page with the time left shown; the quiz is graded automatically, except essays, which the teacher grades.'],
+      },
+      {
+        shot: 'feat.learning.video-processing', device: 'desk', path: A('/learning/lessons/8'),
+        title: ['ارفع فيديو الدرس بنفسك', 'Upload the lesson video yourself'],
+        text: ['ارفع الفيديو من صفحة الدرس، فيُعالَج على خوادم المنصة وتظهر مرحلة المعالجة ونسبتها، ثم يصبح جاهزًا للنشر.',
+          'Upload the video on the lesson page: it is processed on the platform’s servers, with the processing stage and its progress shown, then it is ready to publish.'],
+      },
+      {
+        shot: 'feat.learning.player', device: 'phone', clip: 'clip.learn-player',
+        title: ['المشغّل المحمي', 'The protected player'],
+        text: ['يشاهد الطالب المحاضرة في بوابة المركز بمشغّل محمي: فيديوهات مشفّرة لا تعمل خارج حساب الطالب، ومشاهدة على جهاز واحد في الوقت نفسه، وحد لعدد الأجهزة، وعلامة مائية متحركة تكشف من سرّب الفيديو.',
+          'The student watches the lecture in the center’s portal in a protected player: encrypted videos that do not play outside the student’s account, one device at a time and a limit on devices, and a moving watermark that reveals who leaked the video.'],
+      },
+      {
+        shot: 'feat.learning.portal', device: 'phone',
+        title: ['«التعلّم» في بوابة الطالب', '“Learning” in the student’s portal'],
+        text: ['يدخل الطالب برقم محموله أو بكود الطالب ورقمه السري، فيجد مقرراته ونسبة تقدمه في كل مقرر، ويتابع من حيث توقف.',
+          'The student signs in with their mobile number or with their student code and PIN, finds their courses and their progress in each, and continues where they stopped.'],
+      },
+      {
+        shot: 'feat.learning.storage', device: 'desk', path: A('/subscription'),
+        title: ['مساحة التعلّم في «باقتك»', 'The learning storage in “Your plan”'],
+        text: [`المساحة المستخدمة من ملفات التعلّم أمامك في صفحة «اشتراك المركز»: ${LEARNING_COPY_FACTS.storage.ar} في «باقة التعلّم»، وتزيدها حزم «${LEARNING_COPY_FACTS.packName.ar}».`,
+          `The learning storage used shows on the “Center subscription” page: ${LEARNING_COPY_FACTS.storage.en} in the Learning plan, raised by packs of “${LEARNING_COPY_FACTS.packName.en}”.`],
+      },
+    ],
   },
 
   'center-address': {

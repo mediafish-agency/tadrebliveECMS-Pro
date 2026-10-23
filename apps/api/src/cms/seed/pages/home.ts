@@ -191,6 +191,19 @@ const bento = section('homebento', 'feature-bento', 'default', {
   ],
 }, { band: 'paper', anchor: 'features' });
 
+/**
+ * Phase 10 (S6): with the media library the «التعلّم» tile shows the protected lecture (its moving watermark) in a browser
+ * frame instead of its icon — one picture for both languages (the bento is one section; the slides are the center's
+ * content, not the app's interface); the frame keeps the picture's shape in the tile's row (a bare picture would stretch
+ * to the row's height). Without the media the tile is the icon tile above.
+ */
+function bentoOf(m: SeedMedia): SiteSection {
+  const lecture = m.ref('feat.learning.lecture.desk.ar');
+  if (!lecture) return bento;
+  const data = bento.data as { items: { link: { href: string } | null }[] };
+  return { ...bento, data: { ...data, items: data.items.map((it) => (it.link?.href === '/features/learning' ? { ...it, media: lecture, frame: 'browser', framePath: '' } : it)) } } as SiteSection;
+}
+
 type Row = { mock: MockScreen; title: [string, string]; text: [string, string]; bullets: [string, string][]; more: [string, string, string] };
 const row = (r: Row) => ({
   title: l(...r.title), text: l(...r.text), bullets: r.bullets.map(([ar, en]) => l(ar, en)), media: null, mock: r.mock, link: link(...r.more),
@@ -579,7 +592,7 @@ export const HOME_PAGE: SeedPage = {
   legalVersion: null,
   // Phase 7 (P7-E): with the media library the tour shows the real screens (one tour per language), the rest is Phase 6's
   ...withMedia((m) => ({
-    sections: [hero, trust, pairs, bento, showcase, who, ...tourSections(m), security, steps, quotes, teaser, faq, cta],
+    sections: [hero, trust, pairs, bentoOf(m), showcase, who, ...tourSections(m), security, steps, quotes, teaser, faq, cta],
     seo: seo(
       'نظام إدارة المراكز التعليمية في مصر',
       'برنامج إدارة المراكز التعليمية: حضور الطلاب بالبطاقة، والتحصيل والإيصالات، ورسائل واتساب لأولياء الأمور من رقم مركزك، وموقع وبوابة. جرّبه 14 يومًا مجانًا.',
