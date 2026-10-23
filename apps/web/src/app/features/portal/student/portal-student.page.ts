@@ -17,7 +17,7 @@ import { initials } from '@ecms/client/portal/portal-format';
 import { PortalProblem } from '../ui/portal-problem';
 import { PortalOverviewTab } from './portal-overview.tab';
 import { SECTION_STYLES } from './section-styles';
-import { revealTab } from './tab-reveal';
+import { revealTab, tabEdges } from './tab-reveal';
 
 /** Every tab but the overview is a lazy chunk, loaded when it is opened (NgComponentOutlet; `@defer` would add its
  * runtime to the initial bundle). */
@@ -84,7 +84,8 @@ const TAB_LOADERS: Readonly<Record<Exclude<PortalTabKey, 'overview'>, () => Prom
             </div>
           </header>
 
-          <div #tabbar class="tabbar" role="tablist" [attr.aria-label]="t('portal.tabs.label')" (keydown)="onTabKey($event)">
+          <div #tabbar class="tabbar" role="tablist" [attr.aria-label]="t('portal.tabs.label')" (keydown)="onTabKey($event)" (scroll)="measureEdges()"
+               [class.fade-start]="edges().start" [class.fade-end]="edges().end">
             @for (k of tabs(); track k) {
               <button type="button" role="tab" class="tab" [class.active]="tab() === k" [id]="'portal-tab-' + k" [attr.aria-selected]="tab() === k"
                       [tabIndex]="tab() === k ? 0 : -1" aria-controls="portal-tabpanel" (click)="select(k)" [attr.data-testid]="TID.portal.tab(k)">
@@ -130,13 +131,17 @@ const TAB_LOADERS: Readonly<Record<Exclude<PortalTabKey, 'overview'>, () => Prom
     .meta { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; color: var(--ecms-text-2); font-size: 13px;
       span { display: inline-flex; align-items: center; gap: 4px; } tui-icon { font-size: 16px; color: var(--ecms-text-3); } }
 
-    /* the tabs: one scrolling row on a phone, the open one underlined in the center's colour */
-    .tabbar { display: flex; gap: 2px; margin-block-start: -4px; overflow-x: auto; scrollbar-width: none; box-shadow: inset 0 -1px var(--ecms-border); }
-    /* on a phone (three or four tabs at a time) the ones past the edge fade out */
-    @media (max-width: 599.98px) {
-      .tabbar { mask-image: linear-gradient(to var(--portal-tab-end, left), #000 calc(100% - 20px), transparent); }
-      :host-context([dir='ltr']) .tabbar { --portal-tab-end: right; }
+    /* the tabs: one scrolling row when they do not fit, the open one underlined in the center's colour */
+    .tabbar { display: flex; gap: 2px; margin-block-start: -4px; overflow-x: auto; scrollbar-width: none; box-shadow: inset 0 -1px var(--ecms-border);
+      --tab-fade-start: 0px; --tab-fade-end: 0px; }
+    /* an edge fades out only while it hides tabs (tabEdges, at any width): the cue that the row scrolls, and never over
+       the open tab once it is revealed at the strip's very end */
+    .tabbar.fade-start { --tab-fade-start: 20px; }
+    .tabbar.fade-end { --tab-fade-end: 20px; }
+    .tabbar.fade-start, .tabbar.fade-end {
+      mask-image: linear-gradient(to var(--portal-tab-end, left), transparent, #000 var(--tab-fade-start), #000 calc(100% - var(--tab-fade-end)), transparent);
     }
+    :host-context([dir='ltr']) .tabbar { --portal-tab-end: right; }
     .tabbar::-webkit-scrollbar { display: none; }
     .tab { position: relative; display: inline-flex; align-items: center; gap: 6px; flex: none; min-block-size: 44px; padding: 0 10px; border: 0; background: none;
       font: inherit; font-size: 14px; font-weight: 500; color: var(--ecms-text-2); cursor: pointer; white-space: nowrap; border-radius: var(--ecms-radius-s) var(--ecms-radius-s) 0 0;
@@ -156,6 +161,7 @@ const TAB_LOADERS: Readonly<Record<Exclude<PortalTabKey, 'overview'>, () => Prom
     .sk-tabs { padding: 4px 16px; }
   `],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '(window:resize)': 'measureEdges()' },
 })
 export class PortalStudentPage {
   protected readonly TID = TID;
@@ -193,6 +199,8 @@ export class PortalStudentPage {
   private readonly tabbar = viewChild<ElementRef<HTMLElement>>('tabbar');
   /** the page's first reveal is instant (item 1) */
   private revealed = false;
+  /** the strip's edges that hide tabs (the fade goes there) */
+  protected readonly edges = signal({ start: false, end: false });
 
   constructor() {
     effect(() => {
@@ -213,9 +221,21 @@ export class PortalStudentPage {
         read: () => {
           revealTab(this.tabbar()?.nativeElement, document.getElementById(`portal-tab-${tab}`), !this.revealed);
           this.revealed = true;
+          this.measureEdges();
+          // the labels' font can arrive after the first render and change the row's width
+          void document.fonts?.ready.then(() => this.measureEdges());
         },
       }, { injector: this.injector }));
     });
+  }
+
+  /** Which edges of the strip hide tabs now (on scroll, resize and after a reveal). */
+  protected measureEdges(): void {
+    const el = this.tabbar()?.nativeElement;
+    if (!el) return;
+    const next = tabEdges(el);
+    const cur = this.edges();
+    if (next.start !== cur.start || next.end !== cur.end) this.edges.set(next);
   }
 
   /** The tab's chunk (the overview is in this one). */
