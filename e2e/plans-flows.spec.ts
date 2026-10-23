@@ -30,11 +30,11 @@
  * not landed yet set E2E_P10_PARTIAL=1: what needs it is SKIPPED (named in the report); without it (p10-int) a missing
  * group FAILS the spec. Flow 0 runs on p10-0 already.
  *
- * Run (the stack in cart mode; WebKit too with -c e2e/subscription-plans.config.ts):
+ * Run (the stack in cart mode; WebKit too with -c e2e/plans-flows.config.ts):
  *   e2e/helpers/billing-stack.sh up --cart
  *   E2E_PLATFORM_URL=http://ecms.localhost:<web> E2E_PLATFORM_EMAIL=admin@e2e.local E2E_PLATFORM_PASSWORD='E2e#Owner2026' \
  *   E2E_ODOO_URL=http://127.0.0.1:<fake> E2E_PLATFORM_DB=<the stack's platform DB> \
- *   npx playwright test --project=chromium e2e/subscription-plans.spec.ts
+ *   npx playwright test --project=chromium e2e/plans-flows.spec.ts
  * It changes platform settings (billing: cart + its centers in the test list; learning: allCenters / byPlan) and puts
  * them back; it gives the Basic plan its prices (1,140 / 11,400) when the stack has none.
  */
@@ -48,9 +48,9 @@ import {
   type SaasOrderDto, type SaasOrderView, type SaasSubscriptionDto, type SearchResponse,
 } from '@ecms/shared';
 import { PlatformApi, watchAccess, type AccessWatch } from './helpers/access.js';
-import { loginAs, switchLanguage } from './helpers/auth.js';
+import { switchLanguage } from './helpers/auth.js';
 import { ENV, centerUrl } from './helpers/env.js';
-import { bidiFree, pathIs } from './helpers/ui.js';
+import { bidiFree, pathIs, watchNetwork } from './helpers/ui.js';
 
 const ODOO = (process.env['E2E_ODOO_URL'] ?? '').replace(/\/+$/, '');
 const CONSOLE = (process.env['E2E_CONSOLE_URL'] ?? ENV.platformUrl).replace(/\/+$/, '');
@@ -194,23 +194,43 @@ class Owner {
   }
 }
 
+/**
+ * Signs in on the login page and answers the access token: the login answer's, or — when the app navigated away before
+ * its body could be read (the known «navigated away from» flake, P8-Q item 4) — a refresh with the session's cookie.
+ */
+async function signIn(page: Page, baseUrl: string, login: string, password: string): Promise<string> {
+  await page.goto(`${baseUrl}/login`);
+  await expect(page.getByTestId(TID.login.form)).toBeVisible();
+  await page.getByTestId(TID.login.login).fill(login);
+  await page.getByTestId(TID.login.password).fill(password);
+  const response = page.waitForResponse((r) => pathIs(r.url(), API.auth.login) && r.request().method() === 'POST');
+  await page.getByTestId(TID.login.submit).click();
+  const res = await response;
+  expect(res.ok(), `${login} signs in on ${baseUrl}: HTTP ${res.status()}`).toBe(true);
+  const token = await res.json().then((a: AuthResponse) => a.accessToken, () => null);
+  await expect(page).not.toHaveURL(/\/login(\?|$)/);
+  if (token) return token;
+  const auth = await page.evaluate(async (url) => {
+    const r = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'X-ECMS': '1' } });
+    return r.status === 200 ? ((await r.json()) as { accessToken: string }) : null;
+  }, API.auth.refresh);
+  expect(auth?.accessToken, `a session for ${login}`).toBeTruthy();
+  return auth!.accessToken;
+}
+
 async function ownerOf(browser: Browser, c: Center, opts: { lang?: 'ar' | 'en'; width?: number } = {}): Promise<Owner> {
   const w = opts.width ?? 1440;
   const ctx = await browser.newContext({ locale: 'ar-EG', timezoneId: 'Africa/Cairo', viewport: { width: w, height: w < 600 ? 844 : 900 }, isMobile: w < 600, hasTouch: w < 600 });
   const watch = watchAccess(ctx);
   const page = await ctx.newPage();
-  await page.goto(`${c.url}/login`);
-  await expect(page.getByTestId(TID.login.form)).toBeVisible();
-  await page.getByTestId(TID.login.login).fill(c.phone);
-  await page.getByTestId(TID.login.password).fill(PASSWORD);
-  const response = page.waitForResponse((r) => pathIs(r.url(), API.auth.login) && r.request().method() === 'POST');
-  await page.getByTestId(TID.login.submit).click();
-  const res = await response;
-  expect(res.ok(), `the owner of ${c.slug} signs in: HTTP ${res.status()}`).toBe(true);
-  const auth = (await res.json()) as AuthResponse; // read before the app navigates away from /login
-  await expect(page).not.toHaveURL(/\/login(\?|$)/);
+  const net = watchNetwork(page);
+  const token = await signIn(page, c.url, c.phone, PASSWORD);
+  // the app settled (the shell or the paywall, its lazy chunks loaded): WebKit logs an import the next navigation
+  // interrupts as a console error («Importing a module script failed»)
+  await expect(page.getByTestId(TID.shell.sidebar).or(page.getByTestId(TID.subscription.paywall)).first()).toBeVisible({ timeout: 30_000 });
+  await net.quiet();
   if (opts.lang) await switchLanguage(page, opts.lang);
-  return new Owner(c, page, ctx, watch, auth.accessToken);
+  return new Owner(c, page, ctx, watch, token);
 }
 
 const noSideScroll = async (p: Page) => expect(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no side scroll').toBe(true);
@@ -368,8 +388,9 @@ test.describe.serial('Phase 10: two plans and storage packs', () => {
     test.skip(!ENV.platformEmail || !ENV.platformPassword || !ODOO, 'set E2E_PLATFORM_EMAIL / E2E_PLATFORM_PASSWORD and E2E_ODOO_URL (e2e/helpers/billing-stack.sh)');
     const ctx = await browser.newContext({ locale: 'ar-EG', timezoneId: 'Africa/Cairo', viewport: { width: 1440, height: 900 } });
     consolePage = await ctx.newPage();
-    const auth = await loginAs(consolePage, CONSOLE, ENV.platformEmail!, ENV.platformPassword!);
-    platform = new PlatformApi(consolePage.request, CONSOLE_API, auth.accessToken);
+    const token = await signIn(consolePage, CONSOLE, ENV.platformEmail!, ENV.platformPassword!);
+    await expect(consolePage.getByTestId(TID.shell.sidebar)).toBeVisible();
+    platform = new PlatformApi(consolePage.request, CONSOLE_API, token);
 
     // the Basic plan's prices (a fresh stack's DB has only the Learning plan's, from 0018)
     const plan = (await platform.call<SearchResponse>('POST', API.search('saas-plan'), { domain: ['code', '=', BASIC.code], fields: ['id'], limit: 1 })).records[0]!;
