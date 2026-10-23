@@ -148,7 +148,10 @@ Example from the owner: «رقم المحمول». Not the Gulf «رقم الج�
 | Course (on the LMS) | الدورة / الدورات | الكورس |
 | LMS subscription (≠ «الاشتراك» = enrollment in a group) | اشتراك المنصة / اشتراكات المنصة | الاشتراك (alone, for the LMS) |
 | The center's own subscription to ECMS Pro (SaaS; ≠ «الاشتراك» = group enrollment, ≠ «اشتراك المنصة» = LMS) | اشتراك المركز («الاشتراك الآن»، «تجديد اشتراك المركز»، «اشتراكات المراكز» in the console) | الاشتراك (alone, for the SaaS subscription)، العضوية |
-| SaaS plan / the public plan / founding plan | الباقة / «الباقة الاحترافية» / «باقة المراكز المؤسسة» | الخطة (that is a student's «خطة الدفع»)، البلان |
+| SaaS plan / the public plans / founding plan | الباقة / «الباقة الأساسية» (code `standard`; it was «الباقة الاحترافية» until Phase 10) و«باقة التعلّم» / «باقة المراكز المؤسسة» | الخطة (that is a student's «خطة الدفع»)، البلان |
+| Learning-storage add-on (Phase 10) and its unit | «مساحة تعلّم إضافية 5 جيجابايت»؛ the unit is «حزمة» («حزمة واحدة»، «حزمتان»، «3 حزم»)؛ the action «زيادة المساحة» | «باقة إضافية» (a pack is not a plan)، «إكسترا» |
+| Plan changes (Phase 10) | «ترقية الباقة» (now, prorated) / «تغيير الباقة عند التجديد» / «فرق الأيام المتبقية» | «داون جريد»، «بروريت» |
+| «التعلّم» kept after a plan change (Phase 10 grace) | «يستمر التعلّم في باقتك حتى {{date}}» | «فترة السماح» (the payment grace is «مهلة السداد») |
 | Free trial / trial ends / grace period | الفترة التجريبية / تنتهي الفترة التجريبية / مهلة السداد | التجربة المجانية (in the app; «تجربتك المجانية» is fine in a marketing CTA)، فترة السماح |
 | Subscription states | فترة تجريبية، ساري، متأخر في السداد، للقراءة فقط، مغلق، ملغى، منتهٍ | نشط (that is a center's status)، موقوف (a student's or an admin-suspended center) |
 | Prices incl. VAT | «الأسعار شاملة ضريبة القيمة المضافة 14%»، «ج.م» | السعر بالضريبة، جنيه |

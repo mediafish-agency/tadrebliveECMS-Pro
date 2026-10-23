@@ -7965,3 +7965,367 @@ http://localhost/config/` reads the live config. Why it was left out:
 The work: the drop-in + the global option + deploy.sh's `curl --unix-socket` (with its spec) + OPS's commands + the
 harness, then the one-time `--address localhost:2019` reload at a deploy, with the owner. Until then the exposure is
 local only (no remote listener), and the worker — the one service that runs untrusted media — is denied localhost.
+
+## Phase 10 — step 0 `p10-0` contracts («باقتان ومساحة إضافية»: two plans and learning-storage add-ons)
+
+Source of truth: `docs/PHASE10-PLANS-PLAN.md` (the owner's decisions §2, step 0's D1–D16, the design §3, the work
+packages §4, the rollout §6); the wire contract `docs/ODOO-ECMS-API.md` **v1.4 §24**; this section wins where they differ
+(every difference is under «Deviations»). Everything below exists on branch **`p10-0`** (worktree `~/ecms-wt/s-p10-0`,
+from `p9b-int` 3be483d5 = production + the Phase 9b release being finished: platform 0017, tenant 0019), compiles and is
+covered by tests. Work packages build behind it and change ONLY their own files (the plan's §4 table and the authorized
+hunks below); a needed change to a p10-0 file goes to the lead with the exact diff.
+
+**The owner's decisions (2026-10-23, binding)** — the plan's §2 in full. In one line: Basic (`standard`, 1,140 / 11,400,
+no «التعلّم») and Learning (`learning`, 1,640 / 16,400, «التعلّم» + protected video + 5 GB); +5 GB packs at 150 / 1,500,
+Learning only; upgrades and packs mid-period at once for the prorated difference, downgrades and removals at the renewal;
+trials on the Learning plan; founding keeps «التعلّم»; a paying Basic center that has it keeps it until its paid period
+ends; nothing is ever deleted.
+
+**What a release of Phase 10 changes at once, and what it does not.** At deploy (platform 0018 + the groups' code):
+- VISIBLE AT ONCE: the Basic rename (only while 0002's name), the second public plan on /pricing and in the checkout,
+  trials on the Learning plan (new ones and the migration's), the grace rows, both plans sold as ONE-line orders against a
+  v1.3 mediafish, the copy (after `cms-sync`).
+- UNCHANGED UNTIL THE OWNER ACTS: **who has «التعلّم»** — `learning.byPlan` defaults to false, so `allCenters` keeps
+  meaning every center (Phase 9's rule byte for byte: `learning/gate.int`, `site-off.int`, `menu.spec`, `zero-change.int`
+  green with byPlan off) until the owner switches «حسب الباقة» on; **packs and mid-period changes** — offered only once
+  mediafish answers `get_config.cart.lines: true` (O1's addons installed by the owner).
+- NEVER: a deletion of learning data or files; a v1.3 order / invoice behaving differently; an existing billing row
+  rewritten (the migration writes nothing to billing tables — spec «A … keeps every existing billing / tenant row
+  identical»).
+At p10-0 itself nothing changes at runtime but the migration's data (the second public plan, the rename, the trials,
+the grace) and the platform setting `learning` reading with `byPlan: false` — no route, guard, module, engine model or
+other answer: the new route constants are served by B1; the add-on engine models are defined, not registered.
+
+### Shared (`@ecms/shared`; read-only for every group except the authorized hunks in the ownership table)
+- **`saas-plans.ts`** (new; the module's header lists the decisions):
+  - plans: `SAAS_BASIC_PLAN` (= `standard`), `SAAS_LEARNING_PLAN` (`learning`), `SAAS_TRIAL_PLAN` (= the Learning plan),
+    `SAAS_PROTECTED_PLAN_CODES` (founding, standard, learning), **`SAAS_PRODUCT_CODES`** (ECMS-STD-M/Y, ECMS-LRN-M/Y,
+    ECMS-STG5-M/Y — each price row carries its own, §24.2).
+  - entitlements: `PLAN_ENTITLEMENT_KEYS` (`learning`, `video`), `PlanEntitlements`, `NO_PLAN_ENTITLEMENTS`,
+    `SAAS_PLAN_ENTITLEMENTS_0018`, `PLAN_ENTITLEMENT_LABELS`, **`readPlanEntitlements(stored)`** (booleans of the known
+    keys; `video` only with `learning`), **`checkPlanEntitlements(raw)`** (the console write: `unknown_key`,
+    `invalid_type`, `video_needs_learning`).
+  - a center: `ENTITLEMENT_SOURCES` (plan, pending, grace, none), **`centerEntitlements({plan, pending, learningGraceUntil,
+    today})`** → `CenterEntitlements` (`learning`, `video`, `source` per key, `graceUntil` while it runs): the pending
+    plan from its first day, the grace INCLUSIVE of its last day, the grace grants the Learning plan's entitlements.
+  - add-ons: `SAAS_ADDON_CODE_RE`, `SAAS_STORAGE_ADDON` (`learning_storage_5gb`), `SAAS_STORAGE_PACK_BYTES` and
+    `SAAS_LEARNING_PLAN_STORAGE_BYTES` (5 GiB), `SAAS_ADDON_LIMITS` (max 20 per center by default, 10 lines, 100 per
+    line), `SaasAddonDto`, `SaasAddonPriceDto` (its product code REQUIRED), `SaasPublicAddon`, `SaasSubscriptionAddonDto`
+    (`quantity` / `nextQuantity` / `pendingQuantity` / `pendingFrom`), `saasRenewalAddonQuantities()` (`next ?? pending ??
+    quantity`), **`addonLimitValues(rows, pendingOn)`** (Σ quantity × unit per limit key — the resolver's 4th argument).
+  - lines: `SAAS_LINE_KINDS` (plan, addon), **`SaasLineDto`** (lineNo, kind, code, name, productCode, period, quantity,
+    unitGross, amountGross, listGross, prorated, periodStart / End, days, periodDays, description), `toPiastres` /
+    `fromPiastres`, **`saasLineAmount()` / `saasLinesTotal()`** (piastre-exact), `saasDaysInclusive()`,
+    **`saasLineDescription()`** (THE text of a line on the mediafish order / invoice, Egyptian MSA + English, Western
+    digits, ISO dates; «12 يومًا», «يومان», «3 أيام»), `saasStoragePackName()`, **`saasLegacyPlanLine()`** (a document
+    of an earlier release read as its one plan line).
+  - proration: `SaasPaidSegment`, `SaasChangeTarget`, `SaasProratedItem`, `SAAS_PRORATION_REFUSALS` (downgrade,
+    nothing_to_change, price_not_set, no_days), **`saasProrate(today, segments, target)`** — THE money rule (§«Rules» 4).
+  - DTOs: `SaasCheckoutPlanOption`, `SaasCheckoutAddonOption`, `SAAS_CHANGE_BLOCKS` (14) / `SaasChangeBlock`,
+    **`SaasChangeRequest`** `{planCode?, addons?, expectedGross?}`, **`SaasChangeQuote`**, **`SaasRenewalChoiceRequest`**
+    `{planCode?, period?, addons?}`, `SAAS_RENEWAL_BLOCKS`, **`SaasCenterPlanState`** (entitlements, grace, pending /
+    next plan, add-ons, learningStorage {usedBytes, limitBytes, baseBytes, addonBytes}, change {available, blockedBy}),
+    `SaasConsolePlanState`, `SAAS_SUBSCRIPTION_OVERRIDES_P10` (`learning-grace`).
+  - errors: **`SAAS_PLAN_ERRORS`** (status + Egyptian MSA / English; `tableError(SAAS_PLAN_ERRORS, …)`): `plan_change_blocked`
+    409 {why}, `change_quote_changed` 409 {quote}, `renewal_choice_blocked` 409 {why}, `plan_not_available` 409,
+    `addon_not_found` 404, `addon_needs_learning_plan` 409 {requires}, `addon_quantity_invalid` 422 {max},
+    `lines_unsupported` 409, `learning_grace_invalid` 422. `LEARN_QUOTA_UPSELLS` + `LearnQuotaExceededDetails` (the
+    details B2 adds to the existing 409 `learn_quota_exceeded`: `upsell` addon | upgrade | contact, `owner`).
+  - storage: **`lrnCountedBytes(row)`** (THE accounting rule, §«Rules» 6) and **`lrnVideoReserveBytes({srcBytes,
+    durationSec?, hd1080?})`** (the renditions' upper bound from `LRN_LADDER`).
+- **`limits.ts`**: `LimitSource` + **`addon`**; `LimitBaseSource`; `ResolvedLimit {value, source, base?, addon?}`;
+  `resolveLimitValue(key, tenant, plan, addons?)` / `resolveAllLimits(…, addons?)` — without add-ons the answer is
+  Phase 9's EXACTLY (the shared specs pin it); with them `source: 'addon'`, `base` (center / plan / default) and `addon`.
+- **`learning/availability.ts`**: `LearningPlatformSetting.byPlan?`, `LearningEntitlementFlags`;
+  **`learningAvailableFor(s, id, ent?)`** = listed ∨ (allCenters ∧ (¬byPlan ∨ ent.learning)); **`learningVideoFor(s, id,
+  ent?)`** = available ∧ (video-listed ∨ (video.allCenters ∧ (¬byPlan ∨ ent.video))). With byPlan on and no `ent` an
+  unlisted center is FALSE (fail closed). `learningVideoAny` unchanged (B2 re-derives the seed's video gate by plan).
+- **`platform-settings.ts`**: `LearningPlatformSettingsSchema.byPlan` `z.boolean().default(false)` (production's row
+  parses with false); `DEFAULT_PLATFORM_SETTINGS.learning.byPlan = false`.
+- **`saas-orders.ts`**: `SAAS_ORDER_KINDS_P10` / `SaasAnyOrderKind` (+ `change`), `SAAS_ORDER_CANCEL_REASONS_P10` /
+  `SaasAnyOrderCancelReason` (+ `repriced`); the v1.4 wire: `OdooOrderLineRequest`, `OdooCreateOrderLinesRequest` (v1.3's
+  request without `product_code`, with `lines`), `OdooAnyCreateOrderRequest`, `OdooOrderLine`, `OdooOrder.lines?`,
+  `OdooCartConfig.lines?` / `max_lines?`; DTOs: `SaasOrderDto.lines?` / `planCode?`, `SaasCreateOrderRequest.planCode?` /
+  `addons?` (optional: a page of the previous release still works).
+- **`saas-billing.ts`**: `SAAS_INVOICE_KINDS_P10` / `SaasAnyInvoiceKind`, `OdooInvoice.lines?` + `OdooInvoiceLine`,
+  `SaasInvoiceDto.lines?`, `SaasCenterBillingView.checkout.plans? / addons? / linesSupported?`,
+  `SaasCheckoutRequest.planCode?`, `SAAS_READINESS_KEYS_P10` (`product_codes`, `addon_prices_set`, `cart_lines`).
+- **`commerce.ts`**: `SaasPlanDto.entitlements?`, `SaasPublicPlan.entitlements? / includedStorageBytes?`,
+  `SaasPlansResponse.addons?`, `SubscriptionOverrideRequest.learningGraceUntil?`, `SaasSubscriptionDto.planState?`,
+  `CenterSubscriptionView.planState?`; the stale «limits never enforced» comment fixed; `SAAS_STANDARD_PLAN` documented as
+  the Basic plan.
+- **`routes.ts`** (constants only; B1 serves them): `API.saas.subscriptionOrders.changeQuote` (POST
+  `/api/subscription/change/quote`), `.change` (POST `/api/subscription/change`), `API.saas.subscriptionBilling.renewal`
+  (PUT `/api/subscription/renewal`), `API.platform.subscriptions.action(id, 'learning-grace')`.
+- **`registry/platform.ts`**: `saasAddonModel` (`saas-addon`, table `saasAddons`) and `saasAddonPriceModel`
+  (`saas-addon-price`, `saasAddonPrices`, the product code required) — **defined, NOT in `PLATFORM_MODELS`** (W2
+  registers them in the same merge as B1's engine hooks; the spec pins their absence until then).
+- **The narrow lists stay narrow at step 0** (every `Record` over them and every i18n spec compiles / passes untouched):
+  `SAAS_INVOICE_KINDS`, `SAAS_ORDER_CANCEL_REASONS`, `SUBSCRIPTION_OVERRIDES`, `SAAS_READINESS_KEYS`,
+  `SAAS_CHECKOUT_BLOCKS`, `SAAS_ERROR_CODES` / `SAAS_BILLING_ERROR_CODES`, the `$type`s of `billing_orders.kind` /
+  `billing_invoices.kind` / `cancel_reason`. B1 widens each in ONE merge with its Records and labels (the authorized
+  hunks), as Phase 9b's quiz2 widened the question types.
+- Tests: `packages/shared/test/saas-plans.spec.ts` (28: entitlements and the grace edges, availability over every
+  combination with byPlan off = the Phase 9 formula, byPlan on, limits with packs, lines piastre-exact and their texts,
+  every proration example of the plan's §3.7, the refusals, the accounting table, the reservation bound, the product
+  codes, the error table, the narrow lists, the unregistered models, the routes); `learning.spec.ts`'s default now names
+  `byPlan: false`.
+
+### Database: platform `0018_plans_addons.sql` (+ schema + snapshot + journal; no tenant migration)
+**The number:** platform **0018** (Phase 9b holds 0017); journal idx 18, `when` 1792757281233 (later than 0017's
+1792667425162); `0018_snapshot.json` on 0017's; `npx drizzle-kit generate` answers «No schema changes» for both configs.
+Generated by drizzle-kit from the schema, then made idempotent by hand with the NOWAIT preamble (plans, subscriptions,
+billing_invoices, billing_orders ACCESS EXCLUSIVE + tenants, plan_prices SHARE ROW EXCLUSIVE, together, retried every
+50 ms for 60 s). **Expand-only** — its header lists every object and every data step:
+- new tables `addons`, `addon_prices`, `subscription_addons`, `billing_lines` (their checks: codes, the limit-key
+  whitelist, units > 0, `requires_entitlement` ∈ {learning, video}, max 1–100, the own product code, one active price per
+  add-on and period; quantities 0–100, one row per subscription and add-on; a line belongs to exactly ONE order or
+  invoice, `line_no` 1–10 unique per document, plan ids XOR add-on ids by `kind`, `amount_gross = round(unit_gross ×
+  quantity, 2)`, prorated days within the period, both descriptions ≤ 512 and an Arabic one);
+- `plans.entitlements` (object ≤ 1 KB), `subscriptions.learning_grace_until`, `pending_plan_id` (→ plans) + `pending_from`
+  (both or neither);
+- `billing_orders_kind_chk` / `billing_invoices_kind_chk` + `change`; `billing_orders_cancel_reason_chk` + `repriced`
+  (each replaced only while it lacks the value); `billing_orders_live_period_uq` redefined under the SAME name with `and
+  kind <> 'change'` (only while its definition lacks it);
+- data (guarded; an admin's edit never overwritten; reruns change nothing): entitlements of standard / founding (and a
+  pre-existing `learning` plan) while `{}`; the Basic rename + un-highlight while 0002's name; the Basic tagline while
+  0002's or the Phase 6 seed's; the Learning plan (= `cms/seed/plans.ts` LEARNING_PLAN_*; trial days and sort from the
+  standard plan; highlighted; `limits {learningStorageBytes: 5 GiB}`) + its two prices with ECMS-LRN-M/Y while it has no
+  price; the storage pack + its two prices (ECMS-STG5-M/Y) once; **trials → the Learning plan** (invoiced, no paid period,
+  no live or paid invoice / order; event `note` / `plan_migrated`); **the grace** (invoiced standard, a paid period ending
+  today or later, the setting listing the center; event `note` / `learning_grace`). The platform site epoch is NOT
+  bumped (the release's cms-sync does).
+- Grants (guarded): `ecms_site_ro` SELECT on `addons`, `addon_prices`; nothing of `subscription_addons`, `billing_lines`
+  (`scripts/dev/site-ro-grants.sql` mirrors it).
+- `apps/api/src/db/platform.schema.ts` mirrors it (`saasAddons`, `saasAddonPrices`, `saasSubscriptionAddons`,
+  `saasBillingLines`; the kinds' `$type`s stay narrow).
+- `apps/api/src/cms/seed/plans.ts`: the Basic texts (BASIC_PLAN_NAME, SEED_PLAN_TAGLINE — the Basic tagline now —,
+  PLAN_TAGLINE_P6, PLAN_NAME_0002, SEED_PLAN_FEATURES unchanged), the Learning plan's (LEARNING_PLAN_NAME / TAGLINE /
+  FEATURES, LEARNING_PLAN_VIDEO_FEATURE — NOT seeded: the claims rule), the pack's (STORAGE_PACK_*). C1 may propose
+  better texts to the lead: the migration's literals and these constants change together.
+- Spec **`apps/api/test/platform/migration-0018.int.spec.ts`** (12): world A (production-like at 0017) and world B (an
+  admin's edits, the setting's list, a live writer at the start): the rename / tagline / features / prices; the Learning
+  plan equal to the seed constants with its own codes; the pack; the trials moved (a trial paying a draft order kept);
+  the grace (running / cancelling / renewed-ahead granted, an ended period not); every existing billing / tenant row
+  identical; two reruns + a later migrate = identical structure AND data; the invariants (two `change` orders on one
+  start, a second non-void renewal refused, `repriced`, an unknown kind / reason refused, every line check, the packs'
+  uniqueness / range, the pending pair, the entitlements object, one active add-on price, the limit-key whitelist); the
+  renderer's grants; the NOWAIT wait with readers served meanwhile; an admin's name / tagline / highlight kept; an
+  existing `learning` plan's texts and prices kept with its entitlements set.
+- Adjusted (the step-0 precedent): `apps/api/test/cms-seed/seed.int.spec.ts` «never a price» now counts the STANDARD
+  plan's prices (0018 inserts the Learning plan's and the pack's).
+
+### The rules every group implements (binding)
+1. **Entitlements (B2).** `CenterEntitlements = centerEntitlements({plan: plans.entitlements of subscriptions.plan_id,
+   pending: pending_from + pending_plan_id's entitlements, learningGraceUntil, today: cairoToday()})`, read with the
+   limits in ONE platform query per center (core/limits `storedLimits` grows: plan entitlements, pending, grace, the
+   add-on rows), cached `LIMITS_CACHE_TTL_MS` (60 s), dropped by `bumpTenantLimits(tenantId)` — which **B1 calls after
+   the commit of every subscription change** (plan, price, pending, rollover, packs, grace, founding). The API's
+   `learningAvailability(tenantId)` passes them to `learningAvailableFor` / `learningVideoFor`; **every reader goes
+   through it** (the plan's §4 B2 row lists them: boot, the gate, the portal, the site catalog, playback, the video
+   jobs and the worker's list, the settings service, the console's settings save, the CMS seed's video gate). The
+   worker's / jobs' lists of video centers are computed by entitlement in SQL when byPlan is on (never a per-center loop
+   over every tenant on a hot path).
+2. **Plans and their timing (B1).** What a paid period buys applies on ITS FIRST DAY: an order / invoice whose
+   `period_start ≤ today` at payment sets `plan_id` (the plan line's plan; Phase 10 lifts «the issuer refuses another
+   plan's price»), `price_id`, `period` and the packs' `quantity` at once; one whose period starts later sets `price_id`
+   / `period` / the period dates as today AND `pending_plan_id` / `pending_from` + every pack row's `pending_quantity`
+   (always, even when equal: one uniform rollover). The lifecycle tick (every 15 min) rolls over every `pending_from ≤
+   today`: plan_id ← pending_plan_id, quantity ← pending_quantity, the pendings cleared, `next_quantity` cleared when
+   consumed, a `subscription_events` row (`plan_changed` / `addons_changed` via kind `note`, or new kinds in B1's widened
+   list), `bumpTenantLimits`, and the site marked dirty when the `learning` entitlement flips. The grace's end (the day
+   after `learning_grace_until`) is an entitlement edge too (the same tick marks the site dirty).
+3. **Lines (B1).** Every order / invoice written from Phase 10 has `billing_lines` (1–10; Σ amount_gross =
+   expected_gross; the order's plan_id / price_id = its plan line's, a `change` order's = the plan after the change);
+   a mirror invoice has none (its order's). Readers use `saasLegacyPlanLine` for a document without lines. Cart mode +
+   `get_config.cart.lines` → `create_order` with `lines` (ALWAYS, also for one line; never `product_code`), the
+   `description` of each line = `saasLineDescription()`; otherwise (v1.3) a plan-only order as v1.3 and packs / changes
+   refused (`lines_unsupported`, `SaasChangeBlock` `lines_unsupported`). Invoice mode: one plan line (create_invoice
+   v1.1); packs / changes refused (`cart_required`) — so the billing-mode switch cart → invoice is REFUSED while any
+   subscription has packs in force, pending or chosen for its renewal (`mode_switch_refused`, why `addons`, with the
+   count), else its renewal could not bill them. At payment the per-product check of §24.5 runs besides the totals.
+4. **Mid-period changes (B1).** Allowed when the subscription is invoiced, `active`, its period running
+   (`current_period_start ≤ today ≤ current_period_end`), nothing pending (`pending_from` null — else `renewal_paid`), not
+   cancelling, cart mode with lines, billing usable, no live payment attempt. ONE segment = [current_period_start,
+   current_period_end], `period`, `planGross` = the `price_id` row's amount, the packs in force;
+   `saasProrate(cairoToday(), [segment], target)` gives the items → lines (plan items: the target plan's price row for
+   the period, product = its code; add-on items: the pack's price row; `prorated`, `days`, `periodDays`, `listGross`). The
+   order: kind `change`, period [today, current_period_end], due today, `expires_at` = end of the Cairo day of today + 2;
+   a live UNPAID renewal is voided first (`plan_change`) and re-offered after (kicks.renew) — its `cancel_order` confirmed
+   by mediafish BEFORE the change's `create_order` (mediafish keeps one open order per customer: the existing create()
+   pattern, the cancel run now, else 503 `billing_unavailable` and the page retries); an unpaid change order with
+   no live attempt is voided after its Cairo day (`cancel_order`, reason `repriced`). POST `change` requires
+   `expectedGross` = the quote's total (else 409 `change_quote_changed` with the fresh quote). At payment (`applyPaid`
+   kind `change`): plan_id / price_id / packs' quantity at once, `next_price_id` re-pointed to the new plan's price of the
+   scheduled period (or cleared), `next_quantity` cleared; NO period extension (never `no_extension`). A zero total (equal
+   prices) applies without an order.
+5. **Renewal choices (B1).** PUT `renewal` writes `next_price_id` (another plan's price allowed: the renewal bills the
+   price's plan) and the packs' `next_quantity` (a plan without the pack's entitlement → 0); refused (`renewal_choice_blocked`
+   {why}) for a trial, founding, a cancelled / cancelling subscription, a pack beyond `max_quantity`, a missing price, a
+   payment in progress on the renewal; an unpaid renewal of other lines is voided (`plan_change`) and re-offered. The
+   renewal's lines = the plan line of `next_price_id ?? price_id` + `saasRenewalAddonQuantities()` of the packs the
+   renewal plan allows.
+6. **Storage accounting (B2).** Usage = Σ over live `lrn_media` rows of `lrnCountedBytes` (SQL: `greatest(0, stored_bytes
+   − case when kind = 'video' and src_key is not null and status <> 'uploading' then coalesce(src_bytes, 0) else 0 end) +
+   live reserved_bytes`), in every figure (the upload check, «ملفات التعلّم», the overview, the console's usage, the
+   daily snapshot, the diagram SVGs' check). A video upload reserves `lrnVideoReserveBytes({srcBytes, durationSec (the
+   start body's new optional field), hd1080: lrn_settings.video_1080p})`; its settle KEEPS the reservation (stored =
+   the source, uncounted); the probe re-reserves with ffprobe's duration (a re-check); the completion sets stored = source
+   + renditions and the reservation to 0. A 409 `learn_quota_exceeded` adds `upsell` and `owner`. Nothing is deleted when
+   a center is over its limit. No tenant migration.
+7. **Product codes (B1).** Every plan / add-on price row has its own code; the plan price hook refuses an empty code for
+   any plan but `standard` and a code used by another active plan / add-on price (`price_immutable` {field:
+   'odooProductCode'} or a new code); readiness `product_codes` (required). `productName()` names every plan (the Basic
+   product is renamed «اشتراك ECMS Pro (الباقة الأساسية) الشهري» by a new upsert op key); the pack's product name per
+   ODOO-ECMS-API §24.2.
+8. **Texts.** Every new user-visible string is Egyptian MSA (docs/ARABIC-STYLE.md; `scripts/test/arabic-lint.spec.ts`),
+   never «Odoo» (`no-odoo-strings.spec.ts`; «mediafish»). New API errors use `SAAS_PLAN_ERRORS`; the web adds
+   `errors.<code>` keys for them in its own i18n files (W1 subscription, W2 platform). The plan names are «الباقة الأساسية»
+   / «باقة التعلّم» / «باقة المراكز المؤسسة», the pack «مساحة تعلّم إضافية 5 جيجابايت» (a pack = «حزمة»), the grace
+   «يستمر التعلّم حتى {{date}}» (never «فترة السماح»: that is the payment grace «مهلة السداد»).
+9. **Claims.** No public text says protected video is available before a center is listed for it (docs/LEARNING.md §3);
+   the Learning plan's features have no video-protection line until then (LEARNING_PLAN_VIDEO_FEATURE).
+
+### API wiring (p10-0)
+None: no route, guard, module, env key or answer changes at step 0 (the route inventory and its snapshots are
+untouched). The migration's data changes are the «Database» list.
+
+### Deviations from the brief (decided at p10-0)
+1. **No backfill of lines** (the brief allowed either): documents of earlier releases have none and read as one plan line —
+   a rollback's rows would lack them anyway, so every reader handles it; the migration writes nothing to billing tables.
+2. **One `billing_lines` table** for orders and invoice-mode invoices (a mirror reads its order's), not two tables.
+3. **`subscription_addons` has no `state` column**: the state is derived (in force = `quantity`; leaving at the renewal
+   = `next_quantity` lower; paid ahead = `pending_quantity`); a stored state would drift from the quantities.
+4. **The grace grants the Learning plan's entitlements (video too)** and «has the LMS today» = the platform setting on
+   migration day (a platform migration cannot read the centers' `lrn_settings`).
+5. **`learning.byPlan` default false**: the deploy changes nobody's «التعلّم»; the owner switches it (and it is the
+   no-deploy rollback).
+6. **A change is refused while the next period is already paid** (`renewal_paid`), keeping proration to one segment.
+7. **The trials already running move to the Learning plan** in the migration (decision 5 applied to them).
+8. **The order kind `change` and the cancel reason `repriced`** (the brief: «order kinds for a mid-period change»).
+9. **No site epoch bump in the migration** (it would break the CMS seed's epoch spec; the release's cms-sync bumps and
+   purges).
+10. **The Learning plan's public features carry no protected-video line** until a center is listed for it.
+
+### Gates (p10-0, 2026-10-23) — G0
+Code HEAD 3a538c94 (the docs commit after it changes no code). Ports 3480 (API) and 3580 (the previous release in the
+rollback rehearsal). DBs `ecms_platform_10z` + `ecms_t_10z_{a4,a3,a1,authz,wa,ops}` (the vitest DBs),
+`ecms_platform_10z_prod` + `ecms_t_10zp_{founder,trialc,payer,ordering,canceller}` (the production-state rehearsal), the
+specs' own throw-away ones — all dropped at the end.
+- **Shared builds; everything typechecks:** `@ecms/shared` build; `apps/api` (specs included); `apps/api/tsconfig.site.json`;
+  `apps/web` app (`ngc -p tsconfig.app.json --noEmit`) and site (`tsconfig.site.json`); `e2e`. (`apps/web/tsconfig.spec.json`:
+  20 errors, the known class — sse, subscription-view, attendance-sheet, website-models, wa-send, lrn-embed-model — none in
+  a file Phase 10 touched.) `npx drizzle-kit generate`: «No schema changes» for platform and tenant.
+- **Vitest, full, own DBs** (`--maxWorkers=4`, CADDY_BIN, `GIT_CONFIG_*` safe.directory): **626 files passed, 2 skipped;
+  6,617 tests passed, 27 skipped, 0 failed** (798 s); one file reported failed by its `afterAll` only
+  (`center-site/seams.int`: «permission denied to terminate process» dropping its DB under load — 2 / 2 green alone).
+  The first run (before the fixes) met 7 failures, all from 0018 or the Basic texts and fixed in 3de9d84f: the platform
+  migration specs 0002 / 0005 / 0013 / 0014 compare the schema after `migrateDb`, which now applies 0018 too (its objects
+  left out like 0015–0017's; 0002's plan list names the renamed Basic plan and the Learning plan), the CMS seed's «never
+  a price» (the standard plan's prices now), `commerce/subscriptions.int`'s public plans (two), the deck's tagline
+  (`docs/design/copy/pricing.md`) and the M1.1 mock's old tagline (a listed Phase 10 exception). New specs: shared
+  `saas-plans` (28), `test/platform/migration-0018.int` (12). The OFF specs (`learning/gate.int`, `site-off.int`,
+  `menu.spec`, `zero-change.int`, the route inventory, the portal suites), `arabic-lint`, `no-odoo-strings`, every billing
+  / cart / lifecycle suite — green, unchanged.
+- **Migrations, fresh:** `migrate --platform` on an empty `ecms_platform_10z`: version 1792757281233, the CMS seed (plan
+  texts): `standard` «الباقة الأساسية» (not highlighted, the Basic tagline, the seeded features), `learning` (highlighted,
+  sort 20, 5 GiB, 1,640 / 16,400 with ECMS-LRN-M / -Y), `founding`; the pack (150 / 1,500, ECMS-STG5-M / -Y).
+- **Migrations from production's state:** `git archive 398c6d20` (production; its own `npm ci` + build): `migrate
+  --platform` on an empty `ecms_platform_10z_prod` (version 1792609940505 = 0016), `provision` of 5 centers, then
+  production-like data — Basic prices 1,140 / 11,400 without product codes, a founding center, a trial, a trial with a
+  draft initial order, a monthly payer with a paid invoice + payment + op + event, a cancelling yearly payer, `learning` =
+  allCenters, billing mode cart. This branch's `migrate --all`: `platform migrated (version 1792757281233)`, 5 centers
+  (Phase 9b's tenant 0019), `0 failed`; **every existing row identical** (md5 per table: billing_orders, billing_invoices,
+  billing_payments, billing_ops, billing_events, plan_prices 1–2, tenants but the migrator's own columns, cms_pages,
+  platform_settings); counts: plans 2 → 3, plan_prices 2 → 4, subscription_events 5 → 8, the four new tables (+ Phase 9b's
+  learning_workers); the trial on `learning`, the payers' grace = their period ends, the trial paying a draft order kept on
+  `standard`, the founding center untouched. A second `migrate --all`: nothing applied; 0018's SQL twice more by hand:
+  `pg_dump --schema-only` identical and the data (plans, prices, add-ons, subscriptions, events, site_state) md5 identical.
+- **The rollback rehearsal:** 398c6d20's `dist/main.js` (port 3580) on that database after Phase 10 rows were written (a
+  pack on the cancelling payer, a pending Learning plan on the monthly payer, an awaiting-payment `change` order with a
+  prorated line, `byPlan: true` in the setting, billing enabled): `/api/public/saas-plans` 200 (Basic 1,140 / 11,400,
+  Learning 1,640 / 16,400), each center's `/api/boot`, `/api/auth/me` (the owner's login), `/api/subscription` and
+  `/api/subscription/billing` 200 (the moved trial shows the Learning plan's prices), the console's
+  `/api/platform/subscriptions/:id` 200 (the plan names), engine searches of `saas-order` / `saas-plan` 200; nothing
+  logged at error.
+
+### Ports, databases and the groups (Phase 10)
+Ports checked free on 2026-10-23 (`ss -ltn`: 3470–3700, 4470–4700, 8010–8060 all free). Each group uses its own
+throw-away databases: its platform DB below (create it, `migrate --platform` with its branch), tenant test DBs
+`ecms_t_10<x>_{a4,a3,a1,authz,wa,ops}` (`scripts/dev-tenant-db.sh 10<x>_<n>`) for
+`ECMS_{DOMAIN,IMPORT,ENGINE,AUTHZ,REMINDERS,OPS}_TEST_DB`, the specs' own `ecms_platform_*` / `ecms_t_*` — dropped when
+done, never another agent's. Branch from `p10-0` (until it is on int).
+| Group | WPs | Worktree / branch | API | web | fake Odoo | ecms-site | Platform DB |
+|---|---|---|---|---|---|---|---|
+| (lead) | step 0 | `~/ecms-wt/s-p10-0` `p10-0` | 3480 | 4480 | 3580 | 3680 | `ecms_platform_10z` |
+| **B1** | billing core | `s-p10-b1` `p10-b1` | 3481 | 4481 | 3581 | 3681 | `ecms_platform_10b1` |
+| **B2** | entitlements + limits + storage | `s-p10-b2` `p10-b2` | 3482 | 4482 | 3582 | 3682 | `ecms_platform_10b2` |
+| **W1** | owner UI | `s-p10-w1` `p10-w1` | 3483 | 4483 | 3583 | 3683 | `ecms_platform_10w1` |
+| **W2** | console + metrics | `s-p10-w2` `p10-w2` | 3484 | 4484 | 3584 | 3684 | `ecms_platform_10w2` |
+| **C1** | copy | `s-p10-c1` `p10-c1` | 3485 | 4485 | 3585 | 3685 | `ecms_platform_10c1` |
+| **T1** | fake + e2e | `s-p10-t1` `p10-t1` | 3486 | 4486 | 3586 | 3686 | `ecms_platform_10t1` |
+| **O1** | mediafish addons | Odoo repo, branch `ecms-lines` | — | — | — | — | a throw-away Odoo DB on port **8041** (never `finance199` / 8018) |
+| integration | p10-int + R | `s-p10-int` `p10-int` | 3489 | 4489 | 3589 | 3689 | `ecms_platform_10i` |
+
+### Phase 10 work-package ownership (exclusive; everything else read-only)
+The table of `docs/PHASE10-PLANS-PLAN.md` §4 is THE ownership table (B1, B2, W1, W2, C1, O1, T1, R; the lead's row).
+**Authorized shared hunks:** B1 — SAAS_INVOICE_KINDS + `change`, SAAS_ORDER_CANCEL_REASONS + `repriced`,
+SUBSCRIPTION_OVERRIDES + `learning-grace`, SAAS_READINESS_KEYS + SAAS_READINESS_KEYS_P10, SAAS_CHECKOUT_BLOCKS / the
+error-code lists for its new refusals, SUBSCRIPTION_EVENT_KINDS for new event kinds, the `$type`s of
+`billing_orders.kind` / `billing_invoices.kind` / `billing_orders.cancel_reason` in `platform.schema.ts`, the registry's
+`SAAS_INVOICE_KIND_OPTIONS` / `SAAS_ORDER_CANCEL_REASON_OPTIONS` labels; W2 — `registry/index.ts` (register
+`saasAddonModel`, `saasAddonPriceModel`), `registry/platform.ts` (the plan model's `entitlements` field, the subscription
+model's `learningGraceUntil`), `platform-perms.ts` (`saas-addon`, `saas-addon-price` like `saas-plan*`); B2 — the doc
+comment of `learning/errors.ts` `learn_quota_exceeded` (its details). Each merges its hunks with the files that need
+them, never alone.
+
+### Briefs (each group's prompt needs, besides «read docs/CONTRACTS.md "Phase 10 — step 0" and docs/PHASE10-PLANS-PLAN.md fully»)
+- **All groups:** the toolchain at the top of this file; branch from `p10-0`; never edit a p10-0 file outside your hunks
+  (list them in your report; changes go to the lead with the diff); **byPlan off = Phase 9 byte for byte** (gate.int,
+  site-off.int, menu.spec, zero-change.int, the route inventory regenerated only by its owner's merge); Egyptian MSA
+  (arabic-lint); never "Odoo" in visible text («mediafish»; no-odoo-strings); money is piastre-exact (`toPiastres`); axe
+  0 serious / critical at 390 and 1440, AR and EN; commits end with the Co-Authored-By line; never merge into int, never
+  push, never stash, never pkill (`fuser -k`); drop your DBs; never touch another agent's worktree (`p9b-int` included).
+- **B1 (billing core)** — read the plan §3.5–§3.7, §«Rules» 2–5 and 7, ODOO-ECMS-API v1.4 §24 fully, BILLING.md §10,
+  CART-PAYMENTS-PLAN.md. Implement: lines in the order issuer / invoice issuer (`billing_lines`), create_order v1.4 when
+  `get_config.cart.lines`, the per-product check at payment, applyPaid for every kind (`change` without extension; the
+  pending plan / packs for a period starting later), the rollover tick + the entitlement-edge site refresh + the grace
+  reminders (with C1's texts), renewals with lines and another plan's price, the owner routes (`change/quote`,
+  `change`, `renewal`, create with `planCode` / `addons`), the `repriced` sweep, `centerView().planState` and the
+  billing view's plans / addons / linesSupported, the console's planState + `learning-grace` + set-plan at the renewal
+  for another plan, the trial plan in createSubscription / signup / set-founding, the plan / price / add-on hooks
+  (protected codes, entitlements, own unique product codes), public plans with entitlements + add-ons, readiness's three
+  items, `bumpTenantLimits` after every subscription change. Specs: the plan's §5 B1 money list; the existing billing /
+  cart / lifecycle suites green (they must: single-line documents behave as before).
+- **B2 (entitlements + limits + storage)** — read the plan §3.2–§3.4, §«Rules» 1 and 6, PHASE9-LMS-PLAN §2.4–§2.5, §11.4,
+  LEARNING.md. Implement: the resolver's one query (entitlements, pending, grace, add-ons) and its cache; learningAvailability
+  with entitlements; EVERY reader of the plan's §4 B2 row; the worker / jobs' video lists by entitlement in SQL; the
+  storage accounting (§«Rules» 6), the reservation bound, the probe's re-reservation, the 409's `upsell` / `owner`. Specs:
+  every reader with byPlan off identical to Phase 9 (the OFF specs), on by plan; the grace edges; the accounting table row
+  by row; a 60-min video's completion ≤ its reservation; a pack bought → the limit +5 GiB within the cache's bump.
+- **W1 (owner UI)** — read the plan §3.6 flows 1–10, the DTOs (`SaasCenterPlanState`, `SaasCheckoutPlanOption`,
+  `SaasChangeQuote`, `SAAS_CHANGE_BLOCKS`, `SaasRenewalChoiceRequest`), DESIGN.md, ARABIC-STYLE.md. Build on mocks of
+  B1's answers, then B1's branch. The quote is shown with its lines and dates before «تأكيد»; a 409
+  `change_quote_changed` re-shows the new quote; the over-limit warning before a renewal choice; the upsell on the
+  learning pages for the owner and «اطلب من مالك المركز» for others. e2e: AR + EN, 390 + 1440.
+- **W2 (console)** — read the plan §3.6 flow 12, the console's plans / centers / limits / billing pages. Register the
+  add-on models (authorized hunk) in the same merge as B1's hooks (rebase on B1); the entitlements editor; «الإضافات»; the
+  subscription panel's plan state + `learning-grace`; create-center Basic / Learning / founding; the `addon` source in
+  «الحدود»; lines in order / invoice details; readiness labels; «حسب الباقة» in the learning settings with
+  `learning-availability.ts` by plan; MRR with packs (`commerce/metrics/**`).
+- **C1 (copy)** — read the plan §3.8, D16, LEARNING.md §3 (claims), ARABIC-STYLE.md, docs/design/copy/pricing.md. Every
+  «باقة واحدة / لا إضافات مدفوعة / سعر واحد» claim, the pricing page's two cards + the pack line + the FAQ, the help
+  articles, the notification texts (key names agreed with B1), LEARNING.md's storage chapter; propose plan-text changes
+  to the lead (the migration's literals). Run `cms-sync --dry-run` locally and list what the release's `--apply` will
+  change.
+- **O1 (mediafish)** — read ODOO-ECMS-API v1.4 §24 fully and §16–§23; the addons' `doc/API.md`. In
+  `/mnt/D/Dev27/odoo19/mediafish/mediafish_ecms_app` branch `ecms-lines` from `19.0` (commits only, NEVER push; the
+  repo holds the developer's own work: touch only the two addons), a throw-away Odoo DB on 8041 (`scripts/dev/odoo-ecms.sh`
+  pattern). Implement §24.9; versions 19.0.1.5.0 / 19.0.1.2.0 with their upgrade steps; tests: v1.3 requests unchanged,
+  the lines' validation messages, the natural key with lines, Σ checks, the booking with N lines and VAT per line, the
+  invoice object's lines, a real `-u` on a DB holding v1.3 orders. Report the owner's install commands.
+- **T1 (fake + e2e)** — read ODOO-ECMS-API §24.8, §22.5, §23.7, BILLING.md §10.7. The fake first (B1 waits on it): lines,
+  `/__env {lines, linesDrift}`, the per-line split, `GET /__orders` lines; then, on p10-int after W1 / W2, the flows of
+  the plan §4 T1 row in Chromium + WebKit.
+- **R (review)** — read everything above; money (proration, lines, idempotency, applyPaid of every kind, pending
+  rollover, races), entitlements (every reader, fail closed, the kill switch, the grace), the claims and copy audit.
