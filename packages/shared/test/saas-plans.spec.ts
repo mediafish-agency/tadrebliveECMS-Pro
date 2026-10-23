@@ -9,12 +9,13 @@ import {
   LEARN_QUOTA_UPSELLS, NO_PLAN_ENTITLEMENTS, PLAN_ENTITLEMENT_KEYS, PLAN_ENTITLEMENT_LABELS, SAAS_ADDON_CODE_RE, SAAS_ADDON_LIMITS, SAAS_BASIC_PLAN,
   SAAS_CHANGE_BLOCKS, SAAS_LEARNING_PLAN, SAAS_LEARNING_PLAN_STORAGE_BYTES, SAAS_PLAN_ENTITLEMENTS_0018, SAAS_PLAN_ERRORS, SAAS_PRODUCT_CODES,
   SAAS_PROTECTED_PLAN_CODES, SAAS_PRORATION_REFUSALS, SAAS_RENEWAL_BLOCKS, SAAS_STORAGE_ADDON, SAAS_STORAGE_PACK_BYTES, SAAS_SUBSCRIPTION_OVERRIDES_P10,
-  SAAS_TRIAL_PLAN, addonLimitValues, centerEntitlements, checkPlanEntitlements, fromPiastres, lrnCountedBytes, lrnVideoReserveBytes, readPlanEntitlements,
+  SAAS_TRIAL_PLAN, addonLimitValues, centerEntitlements, checkPlanEntitlements, fromPiastres, lrnCountedBytes, lrnVideoReserveBytes, lrnVideoReserveSlackBytes, readPlanEntitlements,
   saasDaysInclusive, saasLegacyPlanLine, saasLineAmount, saasLineDescription, saasLinesTotal, saasProrate, saasRenewalAddonQuantities,
   saasStoragePackName, toPiastres, type SaasChangeTarget, type SaasPaidSegment,
 } from '../src/saas-plans.js';
 import { LIMIT_DEFAULTS, resolveAllLimits, resolveLimitValue } from '../src/limits.js';
 import { learningAvailableFor, learningVideoFor, type LearningPlatformSetting } from '../src/learning/availability.js';
+import { LRN_LADDER } from '../src/learning/playback.js';
 import { DEFAULT_PLATFORM_SETTINGS, parsePlatformSetting } from '../src/platform-settings.js';
 import { SAAS_FOUNDING_PLAN, SAAS_STANDARD_PLAN } from '../src/commerce.js';
 import { SAAS_INVOICE_KINDS, SAAS_INVOICE_KINDS_P10, SAAS_ODOO_PRODUCT_CODE_RE, SAAS_READINESS_KEYS, SAAS_READINESS_KEYS_P10, saasDefaultOdooProductCode } from '../src/saas-billing.js';
@@ -253,12 +254,25 @@ describe('learning storage accounting (decision 2) and the video reservation bou
     expect(lrnCountedBytes({ kind: 'image', status: 'ready', storedBytes: 300, reservedBytes: 0, srcBytes: null, srcKept: false })).toBe(300);
   });
 
-  it('bounds a video by the ladder\'s maxrate + audio × its seconds (+3 %), else its source size', () => {
-    // 720p 1800+96 + 480p 900+64 + 360p 500+64 = 3,424 kbit/s
-    expect(lrnVideoReserveBytes({ srcBytes: 9e9, durationSec: 3600 })).toBe(Math.ceil(428_000 * 3600 * 1.03));
-    expect(lrnVideoReserveBytes({ srcBytes: 9e9, durationSec: 3600, hd1080: true })).toBe(Math.ceil(881_500 * 3600 * 1.03));
+  it('bounds a video by the ladder\'s maxrate + audio × its seconds (+3 %) + every rendition\'s encoder buffer + 1 MiB, else its source size', () => {
+    // 720p 1800+96 + 480p 900+64 + 360p 500+64 = 3,424 kbit/s; the buffers 3,600 + 1,800 + 1,000 kbit = 800,000 bytes
+    expect(lrnVideoReserveSlackBytes()).toBe(800_000 + 1_048_576);
+    expect(lrnVideoReserveSlackBytes(true)).toBe(800_000 + 875_000 + 1_048_576);
+    expect(lrnVideoReserveBytes({ srcBytes: 9e9, durationSec: 3600 })).toBe(Math.ceil(428_000 * 3600 * 1.03) + 1_848_576);
+    expect(lrnVideoReserveBytes({ srcBytes: 9e9, durationSec: 3600, hd1080: true })).toBe(Math.ceil(881_500 * 3600 * 1.03) + 2_723_576);
     expect(lrnVideoReserveBytes({ srcBytes: 123_456_789 })).toBe(123_456_789);
     expect(lrnVideoReserveBytes({ srcBytes: 123_456_789, durationSec: 0 })).toBe(123_456_789);
+  });
+
+  it('covers a clip of a few seconds: each rendition at its maxrate + audio, its full encoder buffer on top, the init segments, playlists and poster', () => {
+    for (const hd1080 of [false, true]) {
+      const ladder = hd1080 ? (['1080p', '720p', '480p', '360p'] as const) : (['720p', '480p', '360p'] as const);
+      for (const seconds of [0.5, 1, 2, 6]) {
+        const worst = ladder.reduce((n, r) => n + ((LRN_LADDER[r].maxrateK + LRN_LADDER[r].audioK) * 1000 / 8) * seconds + (LRN_LADDER[r].bufsizeK * 1000) / 8 + 64 * 1024, 0)
+          + 512 * 1024; // the poster
+        expect(worst, `${seconds} s${hd1080 ? ', 1080p' : ''}`).toBeLessThanOrEqual(lrnVideoReserveBytes({ srcBytes: 1, durationSec: seconds, hd1080 }));
+      }
+    }
   });
 });
 

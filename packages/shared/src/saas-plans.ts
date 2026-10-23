@@ -676,16 +676,30 @@ export function lrnCountedBytes(r: { kind: string; status: string; storedBytes: 
   return Math.max(0, r.storedBytes - src) + (r.reservationLive === false ? 0 : Math.max(0, r.reservedBytes));
 }
 
+/** The fixed part of a video's reservation besides each rendition's VBV buffer: init segments, playlists and the poster. */
+export const LRN_VIDEO_RESERVE_FIXED_BYTES = 1024 * 1024;
+
+/**
+ * What a video's reservation adds to its rate bound whatever its length: each rendition's encoder buffer (`-bufsize`:
+ * over a clip of a few seconds the encoder may pass maxrate × seconds by up to its VBV buffer, which the 3 % of a long
+ * video absorbs but a short one does not) + LRN_VIDEO_RESERVE_FIXED_BYTES (1 MiB).
+ */
+export function lrnVideoReserveSlackBytes(hd1080 = false): number {
+  const ladder: LrnRendition[] = hd1080 ? ['1080p', '720p', '480p', '360p'] : ['720p', '480p', '360p'];
+  return ladder.reduce((s, r) => s + (LRN_LADDER[r].bufsizeK * 1000) / 8, 0) + LRN_VIDEO_RESERVE_FIXED_BYTES;
+}
+
 /**
  * A video's reservation at the upload's start (the renditions' upper bound, so a completed transcode never passes the
  * limit — the Phase 9b overshoot): with the duration the browser read from the file, Σ (maxrate + audio) of the ladder
- * (720p, 480p, 360p; + 1080p when the center allows it) × the seconds × 1.03 (container overhead); without it, the
- * source's size (the API re-reserves the bound at the worker's probe, which knows the duration: lrnVideoReserveBytes
- * with `durationSec` from ffprobe).
+ * (720p, 480p, 360p; + 1080p when the center allows it) × the seconds × 1.03 (container overhead) + the slack
+ * (lrnVideoReserveSlackBytes: every rendition's encoder buffer + 1 MiB, so a clip of a few seconds is covered too);
+ * without it, the source's size (the API re-reserves the bound at the worker's probe, which knows the duration:
+ * lrnVideoReserveBytes with `durationSec` from ffprobe).
  */
 export function lrnVideoReserveBytes(o: { srcBytes: number; durationSec?: number | null; hd1080?: boolean }): number {
   if (!o.durationSec || !(o.durationSec > 0)) return Math.max(0, Math.ceil(o.srcBytes));
   const ladder: LrnRendition[] = o.hd1080 ? ['1080p', '720p', '480p', '360p'] : ['720p', '480p', '360p'];
   const kbps = ladder.reduce((s, r) => s + LRN_LADDER[r].maxrateK + LRN_LADDER[r].audioK, 0);
-  return Math.ceil(((kbps * 1000) / 8) * o.durationSec * 1.03);
+  return Math.ceil(((kbps * 1000) / 8) * o.durationSec * 1.03) + lrnVideoReserveSlackBytes(o.hd1080);
 }
