@@ -140,6 +140,32 @@ describe.skipIf(!h.up)('Phase 10: plans, packs and the console (integration)', (
     expect(Number(((await platformDb().execute(sql`select count(*)::int as n from addon_prices where active`)).rows[0] as { n: number }).n)).toBe(2);
   });
 
+  it('review #5: once a center holds or paid for an add-on, what a unit raises (limitKey, unitValue) and the entitlement it needs stay fixed, like its code', async () => {
+    const c = await h.center({ state: 'active', currentPeriodEnd: addDays(today, 20) });
+    const pack = Number(((await platformDb().execute(sql`select id from addons where code = 'learning_storage_5gb'`)).rows[0] as { id: number }).id);
+    const addon = getHooks('saas-addon');
+    const tryUpdate = (values: Record<string, unknown>) => runInPlatformTx((tx) => Promise.resolve().then(() => addon.beforeUpdate!(pack, values, tx as unknown as PlatformConn)));
+    // not used yet: editable (rolled back)
+    const rollback = (values: Record<string, unknown>) => runInPlatformTx(async (tx) => {
+      await addon.beforeUpdate!(pack, values, tx as unknown as PlatformConn);
+      throw new Error('rollback');
+    }).catch((e: unknown) => { if ((e as Error).message !== 'rollback') throw e; });
+    await platformDb().execute(sql`delete from subscription_addons where addon_id = ${pack}`);
+    await platformDb().execute(sql`delete from billing_lines where addon_id = ${pack}`);
+    await rollback({ unitValue: 10 * 1024 ** 3 });
+    // a center holds packs: frozen
+    await platformDb().execute(sql`insert into subscription_addons (subscription_id, tenant_id, addon_id, quantity) values (${c.subscriptionId}, ${c.tenantId}, ${pack}, 1)`);
+    try {
+      for (const [field, value] of [['unitValue', 10 * 1024 ** 3], ['limitKey', 'siteMediaBytes'], ['requiresEntitlement', 'video']] as const) {
+        await expect(tryUpdate({ [field]: value }), field).rejects.toMatchObject({ response: { code: 'price_immutable', details: { field } } });
+      }
+      // the same values (an unchanged form saved) and the other fields stay editable
+      await rollback({ unitValue: 5 * 1024 ** 3, limitKey: 'learningStorageBytes', requiresEntitlement: 'learning', maxQuantity: 20 });
+    } finally {
+      await platformDb().execute(sql`delete from subscription_addons where subscription_id = ${c.subscriptionId}`);
+    }
+  });
+
   it('readiness: product_codes and addon_prices_set (required), cart_lines (informative)', async () => {
     const r = await call<SaasBillingReadiness>('GET', API.platform.billing.readiness);
     const item = (k: string) => r.body.items.find((i) => i.key === k);

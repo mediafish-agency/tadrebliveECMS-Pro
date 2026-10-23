@@ -253,10 +253,15 @@ async function addonPriceReferenced(tx: PlatformConn, id: number): Promise<boole
 }
 
 /** An add-on some subscription holds (its code is fixed then). */
+/** A center holds the add-on (any row of it) or a document billed it (review #5: a paid line freezes it too). */
 async function addonUsed(tx: PlatformConn, id: number): Promise<boolean> {
-  const r = await tx.execute(sql`select 1 from subscription_addons where addon_id = ${id} limit 1`);
+  const r = await tx.execute(sql`select 1 where exists (select 1 from subscription_addons where addon_id = ${id})
+    or exists (select 1 from billing_lines where addon_id = ${id})`);
   return r.rows.length > 0;
 }
+
+/** What an add-on IS for the centers that hold or paid for it: frozen once used (review #5), like its code. */
+const ADDON_FROZEN = ['code', 'limitKey', 'unitValue', 'requiresEntitlement'] as const;
 
 /** Re-check an add-on write (only the keys present). */
 export function checkAddonValues(values: Values, creating: boolean): Values {
@@ -308,7 +313,8 @@ export function registerAddonHooks(): void {
       const out = checkAddonValues(values, false);
       const [cur] = await tx.select().from(saasAddons).where(eq(saasAddons.id, id)).limit(1);
       if (!cur) return out;
-      if ('code' in out && out['code'] !== cur.code && (await addonUsed(tx, id))) throw saasError('price_immutable', { field: 'code' });
+      const changed = ADDON_FROZEN.find((k) => k in out && (out[k] ?? null) !== (cur[k] ?? null));
+      if (changed && (await addonUsed(tx, id))) throw saasError('price_immutable', { field: changed });
       return out;
     },
     async afterCreate(_row, tx) {
