@@ -21,8 +21,10 @@ phone or a computer. The staff author them under «التعلّم» in the cente
 | **P3** | App-only lessons «في التطبيق فقط» through the Phase 8 apps; drawing and molecule editors; fill-in-the-blank | Not built |
 
 **Turning it on, in this order** (each step is enforced by the code):
-1. The platform lists the center in the console's setting «التعلّم» (the default lists none). Before that, nothing of
-   «التعلّم» exists for the center: no menu entry, no screen, every route 404.
+1. The platform lists the center in the console's setting «التعلّم» (the default lists none), or gives it to every
+   center (`allCenters`, production since Phase 9b) — and, from Phase 10 with «حسب الباقة» on, only to the centers whose
+   plan includes it (§8). Before that, nothing of «التعلّم» exists for the center: no menu entry, no screen, every route
+   404.
 2. The center's portal is open (`docs/PORTAL.md`): learners reach «التعلّم» through it.
 3. The center's **owner** accepts «إشعار معالجة بيانات التعلّم» (`LEARNING_PROCESSOR_NOTICE`, §4). The database refuses
    to turn «التعلّم» on without it.
@@ -217,3 +219,71 @@ and the result. Until a row is here, its claim is not allowed (§3).
    P1: until it is, support erases on the center's written instruction, and a student with quiz attempts cannot be
    deleted (as with attendance, payments and enrollments). Decide when it is built.
 5. **The learning bucket** (`docs/OPS.md` §15.2) before the first center that uses PDFs.
+
+## 8. The plans and the learning storage (Phase 10, 2026-10-23)
+
+Source: `docs/PHASE10-PLANS-PLAN.md` (the owner's decisions 1–12, D1–D16) and `docs/CONTRACTS.md` «Phase 10 — step 0».
+This chapter is what the site, the help center and support **say**; the code's rules are there.
+
+### 8.1 Who has «التعلّم»
+
+| Plan (`plans.code`) | «التعلّم» | Protected video (once offered, §3) | Learning storage |
+|---|---|---|---|
+| «الباقة الأساسية» (`standard`, 1,140 / 11,400 ج.م) | ✗ | ✗ | — |
+| «باقة التعلّم» (`learning`, 1,640 / 16,400 ج.م) | ✓ | ✓ | 5 GB + packs |
+| «باقة المراكز المؤسسة» (`founding`, free, never invoiced) | ✓ | ✓ | 5 GB, raisable per center in the console's «الحدود» (no packs) |
+| a trial (always on the Learning plan; decision 5) | ✓ | ✓ | 5 GB |
+
+- **The switch «حسب الباقة»** (`learning.byPlan`, the console › الإعدادات › التعلّم). OFF (the default, and the state the
+  Phase 10 release deploys in): Phase 9's rule unchanged — every center the setting gives «التعلّم» has it, whatever its
+  plan. ON: the setting's `allCenters` means «every center whose plan, or its grace, includes it»; the centers it lists
+  by name keep it whatever their plan (the exceptions: the demo pilot). The setting stays the kill switch.
+- **The grace** «يستمر التعلّم في باقتك حتى {{date}}»: a paying Basic center that had «التعلّم» on 2026-10-23 keeps it
+  until the end of the paid period it was in (inclusive); reminders at 14 and 3 days before; choosing the Learning plan
+  for the renewal keeps it without a gap. Never call it «فترة السماح» (that is the payment grace, «مهلة السداد»).
+- **Turning it off never deletes** (decision 7): after a downgrade, a grace's end or the kill switch, «التعلّم» leaves the
+  staff menu, the settings and the portal (Phase 9's «platform off»), the `/learn` catalog leaves the center's site at
+  its next refresh, and every course, lesson, file, quiz, attempt and result is kept: an upgrade restores it as it was.
+
+### 8.2 The learning storage and the packs
+
+- **The pack** «مساحة تعلّم إضافية 5 جيجابايت» (`learning_storage_5gb`; one unit = «حزمة»): +5 GiB of the center's
+  learning storage, 150 ج.م a month or 1,500 a year, renewed with the subscription and billed on its period; Learning plan
+  only; at most 20 per center. Bought mid-period it costs the days left only (150 × days left ÷ the period's days, per
+  pack) and applies as soon as it is paid; removing packs applies from the next renewal.
+- **What counts** (D14; `lrnCountedBytes`, the same figure everywhere: the upload check, «ملفات التعلّم», «نظرة عامة»,
+  the console's usage): every file of «التعلّم» — lesson PDFs, pictures, diagram and molecule SVGs, and (protected video)
+  each converted video in every quality. **Not counted:** a video's original upload while it is kept for reprocessing
+  (30 days), the center website's media, anything outside «التعلّم». A video being uploaded or processed holds a
+  reservation of its converted size's upper bound (the quality ladder × its duration), released when the conversion
+  completes — so a finished conversion never passes the limit.
+- **Over the limit** (packs removed, a lower override): nothing is deleted and playback continues; a new upload is
+  refused (409 `learn_quota_exceeded`, «امتلأت مساحة التعلّم»), with «زيادة المساحة» for the owner and «اطلب من مالك
+  المركز» for the staff.
+
+### 8.3 What the public texts may say (the claims rule, §3, D16)
+
+- /pricing, the landing pages and the help center say: two plans; «التعلّم» only in «باقة التعلّم» and the trial; the
+  storage pack and its price (bound to the add-on's row, never typed in a page); upgrades and packs mid-period for the
+  days left; downgrades and removals at the renewal; nothing deleted.
+- What counts in the storage is said **without videos** — «ملفات PDF والصور والرسوم في الدروس»; YouTube and other
+  platforms' lessons do not count (they stay on those platforms) — because protected video is not offered to any center
+  yet. Help article 23 «دروس الفيديو المحمي» (held by the seed gate `video`) says how a video counts. **When protected
+  video is offered to a center:** add LEARNING_PLAN_VIDEO_FEATURE to the Learning plan's features (`/admin/plans`) and
+  the converted videos to the pricing FAQ «ماذا يُحسب من مساحة ملفات التعلّم؟» (a seed change + `cms-sync`), after the
+  claims audit.
+- Never: «باقة واحدة»، «سعر واحد»، «لا توجد إضافات مدفوعة»، «الباقة الاحترافية» (the Basic plan's name before Phase 10), a
+  pack called «باقة إضافية» (a pack is not a plan).
+
+### 8.4 Support's short answers (plans)
+
+- **«I am on the Basic plan: where is «التعلّم»?»** In the Learning plan. The owner upgrades on «اشتراك المركز» any day
+  of the paid period and pays the difference for the days left only; it works as soon as it is paid. If the next
+  renewal is already paid, the upgrade is possible from the new period's first day (the page names it).
+- **«Will I lose my courses if I go back to Basic?»** No. «التعلّم» stops at the renewal; everything is kept and comes
+  back with the Learning plan.
+- **«My storage jumped when I uploaded a video.»** The video holds a reservation of its converted size's upper bound
+  until its conversion completes; then only the converted video counts (the original, kept 30 days, never does).
+- **«Uploads are refused after I removed packs.»** The files are over the new limit: nothing is deleted; add a pack
+  again, or delete files you no longer need.
+

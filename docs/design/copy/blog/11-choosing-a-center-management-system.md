@@ -59,7 +59,7 @@ excerpt_en: Ten questions to test any system with before you move your center: l
 
 ### 9. ما التكلفة الحقيقية؟
 
-اسأل عن السعر الشامل: هل هناك رسوم إعداد؟ إضافات مدفوعة لكل ميزة؟ رسوم على كل رسالة؟ في ECMS Pro باقة واحدة تشمل كل المزايا، والأسعار معلنة في [صفحة الأسعار](/pricing) شاملة ضريبة القيمة المضافة. والرسائل من رقم مركزك تحاسبك عليها Meta مباشرة بأسعارها.
+اسأل عن السعر الشامل: هل هناك رسوم إعداد؟ إضافات مدفوعة لكل ميزة؟ رسوم على كل رسالة؟ في ECMS Pro باقتان معلنتان في [صفحة الأسعار](/pricing) بأسعار ثابتة شاملة ضريبة القيمة المضافة، وكلتاهما تشمل كل مزايا إدارة المركز دون رسوم على عدد الطلاب. والرسائل من رقم مركزك تحاسبك عليها Meta مباشرة بأسعارها.
 
 ### 10. هل تستطيع تجربته قبل الدفع؟
 
@@ -119,7 +119,7 @@ ECMS Pro runs in the browser on a computer or a phone, so teachers take attendan
 
 ### 9. What is the real cost?
 
-Ask for the full price: is there a setup fee? Paid add-ons for each feature? A fee for each message? ECMS Pro has one plan with every feature, and the prices are published on [the pricing page](/pricing), including VAT. Messages from your center’s number are billed to you by Meta directly, at its own prices.
+Ask for the full price: is there a setup fee? Paid add-ons for each feature? A fee for each message? ECMS Pro has two plans, published on [the pricing page](/pricing) at flat prices including VAT, and both include every center-management feature with no per-student fees. Messages from your center’s number are billed to you by Meta directly, at its own prices.
 
 ### 10. Can you try it before paying?
 

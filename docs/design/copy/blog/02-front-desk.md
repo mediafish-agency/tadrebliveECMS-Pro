@@ -56,7 +56,7 @@ excerpt_en: Student cards, a scanner, a thermal printer and a device at the door
 ### كم يكلّف هذا؟
 
 كمبيوتر بنظام Windows لديك غالبًا بالفعل. ويبقى قارئ رموز وطابعة حرارية، وجهاز إضافي عند الباب إن أردت الحضور الذاتي.
-وكل ما في النظام مشمول في الباقة نفسها دون إضافات.
+وشاشة الاستقبال والحضور الذاتي مشمولان في الباقتين، دون إضافات.
 
 دليل التجهيز خطوة بخطوة في مركز المساعدة: «تجهيز شاشة الاستقبال والطابعة الحرارية وقارئ الرموز».
 
@@ -108,6 +108,6 @@ line to sign. Reconciling the cash drawer becomes a quick check of the slip agai
 ### What does it cost?
 
 You probably already have a Windows computer. What remains is a scanner, a thermal printer and, for self check-in, one
-more device at the door. Everything in the system is in the same plan, with no add-ons.
+more device at the door. The reception screen and self check-in are in both plans, with no add-ons.
 
 The step-by-step setup guide is in the help center: “Set up the reception screen, thermal printer and scanner”.
