@@ -39,6 +39,10 @@ import { BillingWorker } from './billing-worker.js';
 import type { PaidInvoiceFacts } from './contracts.js';
 import { currentBillingEnv } from './deployment.js';
 import { eventDto, invoiceAdminDto, opDto, paymentDto, type EventRowLike } from './dto.js';
+import { addonCatalog, documentLines, orderLineDoc, planAllowsAddon } from './lines.js';
+import { addonStates } from '../subscriptions/plan-state.js';
+import { planById } from '../plans/plans.service.js';
+import { saasRenewalAddonQuantities } from '@ecms/shared';
 import { billingError } from './errors.js';
 import { IssueError } from './issuer.js';
 import { ensureOp, enqueueOrderPull, rowOf } from './ops.js';
@@ -174,10 +178,13 @@ export class ConsoleOrdersService {
       ...e, id: Number(e.id), receivedAt: new Date(e.receivedAt), processedAt: e.processedAt ? new Date(e.processedAt) : null,
     }));
     const ops = await conn.execute(sql`select * from billing_ops where order_id = ${o.id} order by id desc limit 100`);
+    // Phase 10: the order's lines (the mirror's are its order's)
+    const lines = await documentLines(conn, orderLineDoc(o));
+    const [pc] = (await conn.execute(sql`select code from plans where id = ${o.planId}`)).rows as { code: string }[];
     return {
-      order: orderAdminDto(o, tenant, mirror?.number ?? null),
+      order: { ...orderAdminDto(o, tenant, mirror?.number ?? null), lines, ...(pc ? { planCode: pc.code } : {}) },
       attempts: attemptEvents(events).slice(0, 100),
-      invoice: mirror ? invoiceAdminDto(mirror, tenant, { id: o.id, number: o.number }) : null,
+      invoice: mirror ? { ...invoiceAdminDto(mirror, tenant, { id: o.id, number: o.number }), lines } : null,
       payments: payments.map(paymentDto),
       events: events.slice(0, 100).map(eventDto),
       ops: ops.rows.map(rowOf).map(opDto),
@@ -316,11 +323,21 @@ export class ConsoleOrdersService {
     const periodStart = body.periodStart ?? (body.kind === 'reactivation' ? today : ruled.periodStart);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(periodStart) || periodStart < addDays(today, -366)) throw billingError('checkout_blocked', { blockedBy: 'period_start' });
     const r = await runInPlatformTx(async (tx) => {
+      // Phase 10: a manual period bills the packs of the renewal the plan allows (a new period — initial, reactivation: none)
+      const addons: Record<string, number> = {};
+      if (body.kind === 'manual') {
+        const plan = await planById(sub.planId, tx);
+        const catalog = await addonCatalog(tx);
+        for (const [code, q] of Object.entries(saasRenewalAddonQuantities(await addonStates(tx, sub.id)))) {
+          const e = catalog.get(code);
+          if (plan && e && e.addon.active && q > 0 && planAllowsAddon(plan, e.addon) && e.prices.some((p) => p.period === body.period)) addons[code] = q;
+        }
+      }
       let res;
       try {
         res = await this.issuer.offer({
           subscriptionId: sub.id, kind: body.kind, priceId: price.id, periodStart, periodEnd: saasPeriodEnd(periodStart, body.period),
-          dueDate: dueDateFor(body.kind, periodStart, today), actor: `admin:${adminId}`,
+          dueDate: dueDateFor(body.kind, periodStart, today), actor: `admin:${adminId}`, addons,
         }, tx);
       } catch (e) {
         if (e instanceof IssueError) throw billingError(e.code === 'details_required' ? 'details_required' : 'checkout_blocked', { why: e.code });

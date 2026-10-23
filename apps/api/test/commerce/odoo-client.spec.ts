@@ -117,7 +117,8 @@ describe('Odoo client', () => {
 describe('get_config.cart: the card only with Fawry\'s plugin (v1.3; never a coerced card_entry)', () => {
   it('fawry_plugin offers the card; native (a v1.2 cart addon) or an unknown value does not — the other methods stay', async () => {
     const ok = await client().getConfig();
-    expect(ok.data?.cart).toEqual({ available: true, card_entry: 'fawry_plugin', saved_cards: true, methods: ['card', 'pay_at_fawry', 'wallet', 'myfawry'], reference_hours: 48, card_mode: 'server_side' });
+    // v1.4 (the fake's default): get_config.cart.lines / max_lines are read as they come
+    expect(ok.data?.cart).toEqual({ available: true, card_entry: 'fawry_plugin', saved_cards: true, methods: ['card', 'pay_at_fawry', 'wallet', 'myfawry'], reference_hours: 48, card_mode: 'server_side', lines: true, max_lines: 10 });
     for (const [sent, read] of [['native', 'native'], ['fawry_plugin_v2', 'unknown'], ['', 'unknown'], ['FAWRY_PLUGIN', 'unknown']] as const) {
       fake.fake.env.cardEntry = sent;
       const r = await client().getConfig();
@@ -127,6 +128,12 @@ describe('get_config.cart: the card only with Fawry\'s plugin (v1.3; never a coe
     fake.fake.env.cardEntry = 'fawry_plugin';
     fake.fake.env.cardMode = 'express_checkout';
     expect((await client().getConfig()).data?.cart).toMatchObject({ card_entry: 'fawry_plugin', card_mode: 'express_checkout', methods: ['pay_at_fawry', 'wallet', 'myfawry'] });
+    // a v1.3 cart addon: no `lines` (read as absent: packs and changes are not offered)
+    fake.fake.env.lines = false;
+    const v13 = (await client().getConfig()).data?.cart;
+    expect(v13?.lines).toBeUndefined();
+    expect(v13?.max_lines).toBeUndefined();
+    fake.fake.env.lines = true;
   });
 });
 

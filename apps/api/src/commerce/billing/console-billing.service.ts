@@ -62,6 +62,7 @@ import { cancelPendingReference } from './center-billing.service.js';
 import { ConsoleOrdersService } from './console-orders.service.js';
 import { currentBillingEnv } from './deployment.js';
 import { eventDto, invoiceAdminDto, opDto, paymentDto, type EventRowLike } from './dto.js';
+import { documentLines, invoiceLineDoc } from './lines.js';
 import { billingError } from './errors.js';
 import { IssueError, SaasInvoiceIssuerService } from './issuer.js';
 import { creditInvoiceOpKey } from './keys.js';
@@ -95,7 +96,8 @@ export class ConsoleBillingService {
         from billing_events where invoice_ref = ${inv.ref} order by received_at desc, id desc limit 100`);
     const ops = await conn.execute(sql`select * from billing_ops where invoice_id = ${inv.id} order by id desc limit 100`);
     return {
-      invoice: invoiceAdminDto(inv, { slug: t?.slug ?? '', name: t?.nameAr ?? '' }, await mirrorOrderOf(conn, inv.id)),
+      // Phase 10: its lines (a mirror: its order's; an invoice of an earlier release: its one plan line)
+      invoice: { ...invoiceAdminDto(inv, { slug: t?.slug ?? '', name: t?.nameAr ?? '' }, await mirrorOrderOf(conn, inv.id)), lines: await documentLines(conn, invoiceLineDoc(inv)) },
       payments: payments.map(paymentDto),
       events: (ev.rows as unknown as EventRowLike[]).map((e) => eventDto({
         ...e, id: Number(e.id), receivedAt: new Date(e.receivedAt), processedAt: e.processedAt ? new Date(e.processedAt) : null,

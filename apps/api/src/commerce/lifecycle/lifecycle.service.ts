@@ -17,12 +17,17 @@
  *     in cart mode (`billing.mode`; no Odoo call: create_order goes out when the owner opens its checkout).
  *  3. voids (billing ON, hourly) — what a lock / cancellation could not void because a payment was pending.
  *  4. reminders (billing ON) — §4.5 (reminders.ts).
+ * Phase 10 (docs/CONTRACTS.md «Phase 10 — step 0» rule 2): every tick also rolls over the paid pending periods whose
+ * first day has come (plan / packs; SubscriptionsService.rolloverDue) and records the graces that ended (an entitlement
+ * edge: graceEdge) — billing on or off, both cheap; with billing ON it voids the unpaid `change` orders whose Cairo day
+ * is over (`repriced`, SubscriptionBilling.repricedSweep).
  * With billing OFF (Phase 1 in production) only step 1 runs, exactly as live: a trial that ends moves to `past_due`
  * (full access, the banner) and nothing is ever restricted — the grace end would be `blocked` (enforcement off), so the
  * tick does not even pick those timers up until enforcement is shadow / on.
  */
 import { Injectable, Logger } from '@nestjs/common';
 import { cairoToday } from '@ecms/shared';
+import { sql } from 'drizzle-orm';
 import { loggableError } from '../../core/http/all-exceptions.filter.js';
 import { platformDb } from '../../db/platform-db.js';
 import { OdooService } from '../odoo/odoo.service.js';
@@ -41,6 +46,10 @@ export interface LifecycleTickResult {
   renewals: number;
   voids: number;
   reminders: number;
+  /** Phase 10: pending periods rolled over, graces ended, change orders voided as repriced */
+  rollovers: number;
+  graces: number;
+  repriced: number;
 }
 
 const MAX_STEPS = 4;
@@ -77,7 +86,7 @@ export class LifecycleService {
   }
 
   private async run(now: Date): Promise<LifecycleTickResult> {
-    const out: LifecycleTickResult = { checked: 0, moved: 0, shadow: 0, blocked: 0, failed: 0, renewals: 0, voids: 0, reminders: 0 };
+    const out: LifecycleTickResult = { checked: 0, moved: 0, shadow: 0, blocked: 0, failed: 0, renewals: 0, voids: 0, reminders: 0, rollovers: 0, graces: 0, repriced: 0 };
     const ctx = await this.context(now);
     const today = cairoToday(now);
     const hooks = ctx.billingOn ? this.billing.dueHooks(ctx.lifecycle, ctx.billingReady) : undefined;
@@ -88,6 +97,21 @@ export class LifecycleService {
     } catch (e) {
       out.failed++;
       this.log.warn({ msg: 'offers not forgotten', err: errText(e) });
+    }
+
+    // 0b. Phase 10: what a paid period buys applies on its first day; a grace that ended is an entitlement edge
+    try {
+      const due = await platformDb().execute(sql`select id from subscriptions where pending_from is not null and pending_from <= ${today}::date order by id limit 1000`);
+      for (const r of due.rows as { id: number }[]) if (await this.subscriptions.rolloverDue(Number(r.id), now)) out.rollovers++;
+      const ended = await platformDb().execute(sql`select s.id from subscriptions s where s.learning_grace_until < ${today}::date
+          and s.learning_grace_until >= ${today}::date - 7
+          and not exists (select 1 from subscription_events e where e.subscription_id = s.id and e.kind = 'note' and e.reason = 'learning_grace_ended'
+            and e.details->>'until' = s.learning_grace_until::text)
+        order by s.id limit 1000`);
+      for (const r of ended.rows as { id: number }[]) if (await this.subscriptions.graceEdge(Number(r.id), now)) out.graces++;
+    } catch (e) {
+      out.failed++;
+      this.log.warn({ msg: 'pending rollover failed', err: errText(e) });
     }
 
     // 1. timers
@@ -131,12 +155,19 @@ export class LifecycleService {
           this.log.warn({ msg: 'void sweep failed', err: errText(e) });
         }
       }
+      // 3b. Phase 10: unpaid change orders past their day
+      try {
+        out.repriced = await this.billing.repricedSweep(now);
+      } catch (e) {
+        out.failed++;
+        this.log.warn({ msg: 'repriced sweep failed', err: errText(e) });
+      }
       // 4. reminders
       const rem = await this.reminders.run(now);
       out.reminders = rem.sent;
       out.failed += rem.failed;
     }
-    if (out.moved || out.shadow || out.failed || out.renewals || out.voids || out.reminders) this.log.log({ msg: 'lifecycle tick', ...out });
+    if (out.moved || out.shadow || out.failed || out.renewals || out.voids || out.reminders || out.rollovers || out.graces || out.repriced) this.log.log({ msg: 'lifecycle tick', ...out });
     return out;
   }
 }

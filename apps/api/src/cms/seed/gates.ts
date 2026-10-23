@@ -12,6 +12,10 @@
  * 'video'`) until protected video is offered to a center — cms-sync opens it when the platform setting `learning.video`
  * gives protected video to at least one center (learningVideoAny), or with `--include-video-content`. No other article
  * links to it while it is held.
+ * Phase 10 (B2): with the setting's `byPlan` on, «gives protected video to a center» is THE availability rule over the
+ * centers' entitlements — a DB question the caller answers (`videoEntitledAny`: core/limits videoOnSql over the active
+ * centers, learning-state.ts learningVideoOfferedAny); without that answer the gate stays CLOSED (fail closed: the claims
+ * rule, docs/LEARNING.md §3). With `byPlan` off nothing changes (learningVideoAny of the setting alone).
  * A gated page section is a `### <n>. …` heading and everything up to the next `### ` heading; the later sections are
  * numbered down, so the published text is the one the lawyer approved (version 2 has no apps section).
  */
@@ -32,17 +36,28 @@ export const GATE_HELD: Readonly<Record<SeedGate, string>> = { apps: 'app not of
 export const isOffered = (requires: SeedGate | undefined, open: SeedGates): boolean => !requires || open.has(requires);
 
 /**
+ * Is protected video offered to at least one center? `byPlan` off: learningVideoAny (Phase 9). On: the caller's answer
+ * of THE rule over the centers (`videoEntitledAny`), and nothing without it (fail closed).
+ */
+export function learningVideoOffered(learning: Pick<LearningPlatformSetting, 'allCenters' | 'tenantIds' | 'video' | 'byPlan'>, videoEntitledAny?: boolean | null): boolean {
+  if (!learning.byPlan) return learningVideoAny(learning);
+  return videoEntitledAny === true;
+}
+
+/**
  * The gates cms-sync opens: `apps` once the platform setting `apps.mobile` lists a center (or every center), or when
  * the operator includes the app content by hand (`--include-app-content`); `video` (p9b-int) once the platform setting
- * `learning.video` gives protected video to a center, or with `--include-video-content`.
+ * `learning.video` gives protected video to a center (Phase 10: learningVideoOffered — by plan when the setting says so),
+ * or with `--include-video-content`.
  */
 export function seedGatesOf(
   apps: Pick<AppsPlatformSetting, 'mobile'>, includeAppContent: boolean,
-  learning: Pick<LearningPlatformSetting, 'allCenters' | 'tenantIds' | 'video'> | null = null, includeVideoContent = false,
+  learning: Pick<LearningPlatformSetting, 'allCenters' | 'tenantIds' | 'video' | 'byPlan'> | null = null, includeVideoContent = false,
+  videoEntitledAny?: boolean | null,
 ): SeedGates {
   const open = new Set<SeedGate>();
   if (includeAppContent || appsAnyMobile(apps)) open.add('apps');
-  if (includeVideoContent || (learning !== null && learningVideoAny(learning))) open.add('video');
+  if (includeVideoContent || (learning !== null && learningVideoOffered(learning, videoEntitledAny))) open.add('video');
   return open;
 }
 

@@ -8,6 +8,7 @@
  * Plain TypeScript; type-only imports (no value import cycle with saas-billing.ts / saas-orders.ts).
  */
 import type { OdooEnvironment, SaasPeriod } from './commerce.js';
+import type { SaasLineDto } from './saas-plans.js';
 import type {
   SaasAdminInvoiceActionResponse, SaasBillingEventDto, SaasBillingOpDto, SaasInvoiceAdminDto, SaasPaymentDto, SaasReconcileStatus,
 } from './saas-billing.js';
@@ -68,6 +69,10 @@ export interface SaasOrderAdminDto {
   createdBy: string;
   /** «فتح في mediafish»: the order in Odoo's back office (an Odoo login is needed; no token), null before create_order */
   odooUrl: string | null;
+  /** Phase 10 (B1): the order's lines (an order of an earlier release: its one plan line, saasLegacyPlanLine) */
+  lines?: SaasLineDto[];
+  /** Phase 10 (B1): the plan the order bills (its plan line's plan; a `change` order: the plan after the change) */
+  planCode?: string;
 }
 
 /**
@@ -153,7 +158,8 @@ export type SaasOrderReconcileFinding = (typeof SAAS_ORDER_RECONCILE_FINDINGS)[n
  *  - attempt_live     cart → invoice while an order's payment attempt is live (`details.count`) — unless `force`
  */
 export const SAAS_MODE_SWITCH_ERROR = 'mode_switch_refused';
-export const SAAS_MODE_SWITCH_REFUSALS = ['cart_not_ready', 'reference_live', 'attempt_live'] as const;
+/** Phase 10 (B1): + `addons` — cart → invoice while a subscription has packs in force, pending or chosen for its renewal (`count`). */
+export const SAAS_MODE_SWITCH_REFUSALS = ['cart_not_ready', 'reference_live', 'attempt_live', 'addons'] as const;
 export type SaasModeSwitchRefusal = (typeof SAAS_MODE_SWITCH_REFUSALS)[number];
 
 /**

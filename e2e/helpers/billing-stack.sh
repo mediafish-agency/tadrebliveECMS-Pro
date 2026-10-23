@@ -4,12 +4,17 @@
 # keys stored through the real CLI (stdin), and `ng serve` with a proxy to that API — on this worktree's ports.
 # No production build, no front door: the billing pages need only the SPA and the API.
 #
-# Usage: e2e/helpers/billing-stack.sh up [--fresh] [--cart] | mode cart|invoice | down | status | drop | env
+# Usage: e2e/helpers/billing-stack.sh up [--fresh] [--cart] [--v13] | mode cart|invoice | lines on|off | down | status | drop | env
 #   up        create + migrate + seed the platform DB when it is missing (--fresh: drop it and its centers first), start
 #             the fake Odoo (its callbacks pointed at the API), store the Odoo keys, start the API and ng serve;
 #             --cart: then switch the platform to cart payments (`billing.mode = cart`, e2e/subscription-cart.spec.ts)
+#             --v13: then make the fake a v1.3 mediafish (`lines off`)
 #   mode      set `platform_settings.billing.mode` (cart payments, docs/CART-PAYMENTS-PLAN.md) — billing enabled — in
 #             the stack's platform DB: `cart` (an Odoo order, every Fawry method hosted in ECMS) or `invoice` (Phase 2)
+#   lines     the fake mediafish's order lines (v1.4, docs/ODOO-ECMS-API.md §24.8 `/__env {lines}`): `on` (the default
+#             of a fresh fake: packs and mid-period changes offered) or `off` (a v1.3 mediafish: plan-only orders). The
+#             fake keeps it in memory (a restart = on); ECMS reads it at its next get_config — ping after a switch
+#             («اختبار الاتصال», or the e2e specs' `odooPing`)
 #   The API's log ($ROOT/.tmp/billing-stack/api.log) is what e2e/helpers/pci-scan.ts scans after the card flows.
 #   down      stop what `up` started (its pid files only; never a pattern kill)
 #   drop      down, then drop the platform DB and every center DB it provisioned
@@ -24,12 +29,14 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 export PATH=$HOME/.nvm/versions/node/v22.22.3/bin:$PATH
-CMD=${1:-}; FRESH=; CART=; MODE_ARG=
+CMD=${1:-}; FRESH=; CART=; MODE_ARG=; V13=; LINES_ARG=
 for a in "${@:2}"; do
   case $a in
     --fresh) FRESH=--fresh ;;
     --cart) CART=1 ;;
+    --v13) V13=1 ;;
     cart|invoice) MODE_ARG=$a ;;
+    on|off) LINES_ARG=$a ;;
   esac
 done
 STATE=$ROOT/.tmp/billing-stack
@@ -106,6 +113,13 @@ set_mode() {
   echo "billing.mode = $m ($DB)"
 }
 
+# v1.4 order lines on the fake (§24.8): on = a v1.4 cart addon (lines[] taken), off = a v1.3 one
+set_lines() {
+  local on=true; [[ $1 == off ]] && on=false
+  curl -fsS -o /dev/null -X POST -H 'content-type: application/json' "http://127.0.0.1:$ODOO_PORT/__env" -d "{\"lines\":$on}"
+  echo "fake mediafish order lines: $1 (127.0.0.1:$ODOO_PORT)"
+}
+
 case "$CMD" in
   env)
     printf 'E2E_PLATFORM_DB=%s\nAPI=127.0.0.1:%s\nODOO=http://127.0.0.1:%s\nWEB=http://ecms.localhost:%s\nE2E_PLATFORM_EMAIL=%s\n' "$DB" "$API_PORT" "$ODOO_PORT" "$WEB_PORT" "$EMAIL" ;;
@@ -130,7 +144,12 @@ case "$CMD" in
 JSON
     start web "$WEB_PORT" "$ROOT/apps/web" "$ROOT/node_modules/.bin/ng" serve --port "$WEB_PORT" --proxy-config "$STATE/proxy.json"
     [[ -n $CART ]] && set_mode cart
+    [[ -n $V13 ]] && set_lines off
     bash "$0" status ;;
+  lines)
+    [[ -n $LINES_ARG ]] || { echo "usage: $0 lines on|off"; exit 2; }
+    answers "http://127.0.0.1:$ODOO_PORT/__health" || { echo "the fake mediafish is not running: run up first"; exit 1; }
+    set_lines "$LINES_ARG" ;;
   mode)
     [[ -n $MODE_ARG ]] || { echo "usage: $0 mode cart|invoice"; exit 2; }
     db_exists || { echo "$DB does not exist: run up first"; exit 1; }
@@ -141,7 +160,7 @@ JSON
     bash "$0" down; drop_db ;;
   status)
     ok=0
-    answers "http://127.0.0.1:$ODOO_PORT/__health" && echo "fake Odoo   ok   127.0.0.1:$ODOO_PORT" || { echo "fake Odoo   DOWN 127.0.0.1:$ODOO_PORT"; ok=1; }
+    answers "http://127.0.0.1:$ODOO_PORT/__health" && echo "fake Odoo   ok   127.0.0.1:$ODOO_PORT ($(curl -fsS --max-time 2 "http://127.0.0.1:$ODOO_PORT/__env" | grep -o '"lines":[a-z]*' | sed 's/"lines":true/v1.4 lines on/; s/"lines":false/v1.3: lines off/'))" || { echo "fake Odoo   DOWN 127.0.0.1:$ODOO_PORT"; ok=1; }
     answers "http://127.0.0.1:$API_PORT/api/public/health" && echo "API         ok   127.0.0.1:$API_PORT" || { echo "API         DOWN 127.0.0.1:$API_PORT"; ok=1; }
     answers "http://ecms.localhost:$WEB_PORT/" && echo "web         ok   http://ecms.localhost:$WEB_PORT" || { echo "web         DOWN http://ecms.localhost:$WEB_PORT"; ok=1; }
     exit $ok ;;

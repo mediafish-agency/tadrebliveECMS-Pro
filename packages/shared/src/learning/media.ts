@@ -94,6 +94,12 @@ export interface LrnUploadStart {
   name: string;
   bytes: number;
   mime: string;
+  /**
+   * Phase 10 (B2): a video's duration as the browser read it (seconds; optional) — its storage reservation is the
+   * renditions' upper bound for it (saas-plans.ts lrnVideoReserveBytes); without it the source's size, re-reserved at the
+   * worker's probe with ffprobe's duration
+   */
+  durationSec?: number | null;
 }
 
 /** The start answer: one presigned PUT (≤ 64 MiB) or a multipart upload in 16 MiB parts. `headers` must be sent as given. */
@@ -133,7 +139,10 @@ export interface LrnMediaDto {
   mime: string | null;
   /** the source's bytes (video / PDF) or the stored variants' (image) */
   bytes: number;
-  /** what counts against learningStorageBytes now (stored + reserved) */
+  /**
+   * what counts against learningStorageBytes now (Phase 10, saas-plans.ts lrnCountedBytes: the file, a video's renditions
+   * or its live reservation — never a video's original upload)
+   */
   quotaBytes: number;
   durationSec: number | null;
   width: number | null;

@@ -43,7 +43,11 @@ export const LEARNING_ERRORS = {
   learn_media_not_ready: { status: 409, message: { ar: 'الفيديو قيد المعالجة ولم يصبح جاهزًا بعد.', en: 'The video is still being processed.' } },
 
   /* ---- files and uploads (staff) */
-  /** details {used, reserved, limit} (bytes) */
+  /**
+   * details {used, reserved, limit} (bytes; `used` counts a video's renditions, never its original upload — lrnCountedBytes)
+   * and, from Phase 10, {upsell: 'addon' | 'upgrade' | 'contact', owner} (LearnQuotaExceededDetails, saas-plans.ts): what
+   * the page offers and whether the requester is the center owner
+   */
   learn_quota_exceeded: { status: 409, message: { ar: 'امتلأت مساحة التخزين المتاحة للمركز.', en: 'The center’s storage space is full.' } },
   /** details {limit} (bytes) */
   learn_upload_too_large: { status: 413, message: { ar: 'حجم الملف أكبر من الحد المسموح به.', en: 'The file is larger than allowed.' } },

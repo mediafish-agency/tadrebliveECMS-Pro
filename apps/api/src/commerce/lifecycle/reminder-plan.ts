@@ -34,8 +34,19 @@
  *  | reference_issued           | a live Pay-at-Fawry reference of the order's attempt                | reference_issued:o<order>:<expiry> |
  *
  * The receipt (`paid:<invoice>`) is keyed on the MIRROR invoice the paid order wrote (the sink's dedupe key).
+ *
+ * Phase 10 «باقتان ومساحة إضافية» (`plans` of the input; C1's texts, mediafish templates `subscription_<kind>`):
+ *
+ *  | plan_upgraded              | a paid change moved the plan (its `plan_changed` note, last 3 days)  | plan_upgraded:<invoice>     |
+ *  | addons_added               | packs in force grew (an `addons_changed` note: a change, a period)   | addons_added:<invoice or day> |
+ *  | learning_grace_ending      | the grace runs, today in [G−14, G−3) / [G−3, G], the plan in force   | learning_grace_ending:<G>:<n> |
+ *  |                            | and the renewal's plan without «التعلّم»                             |                             |
+ *  | downgrade_scheduled        | the renewal's plan (or a paid pending one) has no «التعلّم» while    | downgrade_scheduled:<D>:<plan> |
+ *  |                            | the plan in force has it                                             |                             |
+ *
+ * G = learning_grace_until (its last day), D = the first day of the renewal's (or the pending) period.
  */
-import { addDays, type NotifKind, type SubscriptionState } from '@ecms/shared';
+import { addDays, type L, type NotifKind, type SubscriptionState } from '@ecms/shared';
 import { daysBetween } from './lifecycle.js';
 
 export interface ReminderSubscription {
@@ -81,12 +92,34 @@ export interface ReminderPaid {
   reactivated: boolean;
 }
 
+/** Phase 10: what the plan side of the reminders reads (absent = none of them). */
+export interface ReminderPlans {
+  /** the plan in force includes «التعلّم» (its own entitlement, not the grace) */
+  planLearning: boolean;
+  /** the plan the next period bills (a paid pending plan, else next_price_id's, else price_id's) includes «التعلّم» */
+  renewalLearning: boolean;
+  /** that plan's code and the first day of that period (null without a paid period) */
+  renewalPlan: string | null;
+  renewalStart: string | null;
+  /** subscriptions.learning_grace_until (inclusive) */
+  graceUntil: string | null;
+  /** recent `plan_changed` / `addons_changed` notes (last 3 days): a paid change's plan, packs in force after */
+  changes: readonly { key: string; plan: L | null; addonsAfter: number | null }[];
+  /**
+   * learning.byPlan: «التعلّم» follows the plan (the lead's decision 2026-10-23: with it OFF nobody loses «التعلّم», so
+   * neither the grace's end nor a downgrade is announced)
+   */
+  byPlan: boolean;
+}
+
 export interface ReminderInput {
   sub: ReminderSubscription;
   live: ReminderInvoice | null;
   paid: readonly ReminderPaid[];
   /** a checkout is possible now (billing ready for this center, a billable plan with a price) */
   checkoutPossible: boolean;
+  /** Phase 10 */
+  plans?: ReminderPlans;
 }
 
 export type SubscriptionNotifKind = Extract<NotifKind, `subscription.${string}`>;
@@ -94,8 +127,8 @@ export type SubscriptionNotifKind = Extract<NotifKind, `subscription.${string}`>
 export interface ReminderSpec {
   key: string;
   kind: SubscriptionNotifKind;
-  /** the in-app params (notifications.ts: dates 'YYYY-MM-DD', amounts EGP numbers) */
-  params: Record<string, string | number>;
+  /** the in-app params (notifications.ts: dates 'YYYY-MM-DD', amounts EGP numbers, a plan's bilingual name) */
+  params: Record<string, string | number | L>;
   offer: 'invoice' | 'order' | 'trial' | null;
   /** the invoice the offer is about */
   invoiceId: number | null;
@@ -187,15 +220,39 @@ export function dueReminders(i: ReminderInput, today: string): ReminderSpec[] {
     });
     if (p.reactivated) out.push({ key: `reactivated:${p.invoiceId}`, kind: 'subscription.reactivated', params: { periodEnd: p.periodEnd }, offer: null, invoiceId: null });
   }
+
+  // Phase 10: the plan side
+  const pl = i.plans;
+  if (pl) {
+    for (const c of pl.changes) {
+      if (c.plan) out.push({ key: `plan_upgraded:${c.key}`, kind: 'subscription.plan_upgraded', params: { plan: c.plan }, offer: null, invoiceId: null });
+      if (c.addonsAfter !== null) out.push({ key: `addons_added:${c.key}`, kind: 'subscription.addons_added', params: { quantity: c.addonsAfter }, offer: null, invoiceId: null });
+    }
+    const running = s.state === 'active' || s.state === 'past_due' || s.state === 'read_only';
+    const G = pl.graceUntil;
+    if (pl.byPlan && G && running && today <= G && !pl.planLearning && !pl.renewalLearning) {
+      const marks: [number, string, string][] = [[14, addDays(G, -14), addDays(G, -3)], [3, addDays(G, -3), addDays(G, 1)]];
+      for (const [n, from, until] of marks) {
+        if (today >= from && today < until) out.push({ key: `learning_grace_ending:${G}:${n}`, kind: 'subscription.learning_grace_ending', params: { date: G }, offer: null, invoiceId: null });
+      }
+    }
+    if (pl.byPlan && running && pl.planLearning && !pl.renewalLearning && pl.renewalStart && pl.renewalPlan && today < pl.renewalStart) {
+      out.push({
+        key: `downgrade_scheduled:${pl.renewalStart}:${pl.renewalPlan}`, kind: 'subscription.downgrade_scheduled', params: { date: pl.renewalStart }, offer: null, invoiceId: null,
+      });
+    }
+  }
   return out;
 }
 
 /** The «ECMS Notification Template» code of a kind in Odoo (send_notification, Phase 2b): `subscription_<kind>`. */
 export const reminderTemplateCode = (kind: SubscriptionNotifKind): string => kind.replace('.', '_');
 
-/** The WhatsApp / SMS params (names `^[a-z][a-z0-9_]{0,31}$`; every template parameter is required by Odoo). */
-export function reminderWireParams(spec: ReminderSpec, center: string): Record<string, string | number> {
+/** The WhatsApp / SMS params (names `^[a-z][a-z0-9_]{0,31}$`; every template parameter is required by Odoo; a name in `lang`). */
+export function reminderWireParams(spec: ReminderSpec, center: string, lang: 'ar' | 'en' = 'ar'): Record<string, string | number> {
   const out: Record<string, string | number> = { center };
-  for (const [k, v] of Object.entries(spec.params)) out[k.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)] = v;
+  for (const [k, v] of Object.entries(spec.params)) {
+    out[k.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)] = typeof v === 'object' && v !== null ? (lang === 'en' ? v.en || v.ar : v.ar || v.en) : v;
+  }
   return out;
 }

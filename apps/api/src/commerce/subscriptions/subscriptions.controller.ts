@@ -8,15 +8,18 @@
  *    end of the paid period (the open renewal is voided), `{cancel: false}` keeps the subscription (the renewal is issued
  *    again); answers the view. 409 subscription_override_invalid when there is no running paid period (or it already
  *    ended);
+ *  - PUT API.saas.subscriptionBilling.renewal (Phase 10; the owner, @BillingAccess): the next renewal's plan, period and
+ *    packs (SaasRenewalChoiceRequest); answers the view. 409 renewal_choice_blocked {why} / the plan errors;
  *  - GET API.platform.subscriptions.get(tenantId) (`saas-subscription:read`) and the overrides
  *    POST API.platform.subscriptions.action(tenantId, …): `extend-trial` needs `subscription:extend_trial`, the others
  *    `subscription:override` (platform-perms.ts; §4.6 reserves them to accounting and the owner). Every override needs
  *    a reason and is audited (platform_audit + subscription_events).
  */
-import { Body, Controller, Get, HttpCode, Param, ParseIntPipe, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseIntPipe, Post, Put } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import {
-  SAAS_PERIODS, SAAS_PLAN_CODE_RE, SUBSCRIPTION_STATES,
-  type CenterSubscriptionView, type SaasCancelSubscriptionRequest, type SaasSubscriptionDetail, type SubscriptionOverride,
+  SAAS_ADDON_CODE_RE, SAAS_PERIODS, SAAS_PLAN_CODE_RE, SUBSCRIPTION_STATES,
+  type CenterSubscriptionView, type SaasCancelSubscriptionRequest, type SaasRenewalChoiceRequest, type SaasSubscriptionDetail, type SubscriptionOverride,
 } from '@ecms/shared';
 import { z } from 'zod';
 import { BillingAccess, Can, PlatformApi } from '../../auth/decorators.js';
@@ -37,6 +40,8 @@ export const SubscriptionOverrideSchema = z.object({
   period: z.enum(SAAS_PERIODS).optional(),
   when: z.enum(['now', 'renewal']).optional(),
   state: z.enum(SUBSCRIPTION_STATES).optional(),
+  // Phase 10 (`learning-grace`): the last day «التعلّم» stays (null ends the grace)
+  learningGraceUntil: z.iso.date().nullable().optional(),
 });
 type OverrideBody = z.infer<typeof SubscriptionOverrideSchema>;
 const body = new ZodPipe(SubscriptionOverrideSchema);
@@ -47,6 +52,14 @@ export const CancelSubscriptionSchema = z.object({
   reason: z.string().trim().max(500).nullable().optional(),
 }) satisfies z.ZodType<SaasCancelSubscriptionRequest>;
 const cancelBody = new ZodPipe(CancelSubscriptionSchema);
+
+/** PUT API.saas.subscriptionBilling.renewal (SaasRenewalChoiceRequest; Phase 10). */
+export const RenewalChoiceSchema = z.object({
+  planCode: z.string().regex(SAAS_PLAN_CODE_RE).optional(),
+  period: z.enum(SAAS_PERIODS).optional(),
+  addons: z.record(z.string().regex(SAAS_ADDON_CODE_RE), z.number().int().min(0).max(100)).refine((o) => Object.keys(o).length <= 10, { error: 'too_many' }).optional(),
+}).strict() satisfies z.ZodType<SaasRenewalChoiceRequest>;
+const renewalBody = new ZodPipe(RenewalChoiceSchema);
 const TenantId = new ParseIntPipe({ errorHttpStatusCode: 404 });
 
 /** The center's own subscription (center host, the owner only). */
@@ -82,8 +95,22 @@ export class CenterSubscriptionController {
     return this.ownerView();
   }
 
+  /** Phase 10: the next renewal's plan, period and packs (a downgrade, removing packs, monthly ↔ yearly) */
+  @BillingAccess()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Put('renewal')
+  async renewal(@Body(renewalBody) b: SaasRenewalChoiceRequest): Promise<CenterSubscriptionView> {
+    const user = currentUser();
+    if (!user.isOwner) throw saasError('owner_only');
+    await this.subscriptions.renewalChoice(currentTenant().id, user.id, b, await this.billing.renewalHooks());
+    return this.ownerView();
+  }
+
   private ownerView(): Promise<CenterSubscriptionView> {
-    return this.subscriptions.centerView(currentTenant().id, { offerCheckout: (s) => this.billing.checkoutPossible(platformDb(), s) });
+    return this.subscriptions.centerView(currentTenant().id, {
+      offerCheckout: (s) => this.billing.checkoutPossible(platformDb(), s),
+      change: (s) => this.billing.changeState(platformDb(), s),
+    });
   }
 }
 
@@ -138,6 +165,14 @@ export class PlatformSubscriptionsController {
   @Can('subscription:override')
   note(@Param('tenantId', TenantId) tenantId: number, @Body(body) b: OverrideBody): Promise<SaasSubscriptionDetail> {
     return this.run(tenantId, 'note', b);
+  }
+
+  /** Phase 10: «يستمر التعلّم حتى …» — set / clear subscriptions.learning_grace_until (a reason required; audited) */
+  @Post(':tenantId/learning-grace')
+  @HttpCode(200)
+  @Can('subscription:override')
+  learningGrace(@Param('tenantId', TenantId) tenantId: number, @Body(body) b: OverrideBody): Promise<SaasSubscriptionDetail> {
+    return this.run(tenantId, 'learning-grace', b);
   }
 
   private run(tenantId: number, action: SubscriptionOverride, b: OverrideBody): Promise<SaasSubscriptionDetail> {

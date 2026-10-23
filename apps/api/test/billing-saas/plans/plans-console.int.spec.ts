@@ -1,0 +1,187 @@
+/**
+ * Phase 10 — B1's console and catalog side (HTTP, a throw-away platform DB): the plan / price / add-on hooks (the
+ * Learning plan protected, entitlements checked, every price's own unique mediafish product code), the public plans
+ * with their entitlements, included storage and the packs, the readiness items, the overrides (`learning-grace`,
+ * set-founding back → a Learning trial, set-plan at the renewal for another plan), planState in the console's detail,
+ * and an invoice-mode invoice stored with its ONE plan line.
+ */
+import { startBillingHarness } from '../harness.js';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { sql } from 'drizzle-orm';
+import {
+  API, addDays, cairoToday, type SaasBillingReadiness, type SaasInvoiceAdminDetail, type SaasPlansResponse, type SaasSubscriptionDetail,
+} from '@ecms/shared';
+import { storedLines } from '../../../src/commerce/billing/lines.js';
+import { SaasInvoiceIssuerService } from '../../../src/commerce/billing/issuer.js';
+import { getHooks } from '../../../src/registry/hooks.js';
+import { runInPlatformTx } from '../../../src/core/tenancy/tenant-context.js';
+import { platformDb } from '../../../src/db/platform-db.js';
+import type { PlatformConn } from '../../../src/db/types.js';
+
+const h = await startBillingHarness();
+const today = cairoToday();
+
+describe.skipIf(!h.up)('Phase 10: plans, packs and the console (integration)', () => {
+  let admin: { id: number; token: string };
+  let learningId: number;
+
+  beforeAll(async () => {
+    admin = await h.adminToken();
+    await h.prices();
+    learningId = Number(((await platformDb().execute(sql`select id from plans where code = 'learning'`)).rows[0] as { id: number }).id);
+  }, 60_000);
+
+  afterAll(async () => {
+    await h.dropAll();
+  }, 120_000);
+
+  const call = <T>(method: string, path: string, body?: unknown) => h.call<T>(method, path, { token: admin.token, body });
+
+  it('the public plans: Basic and Learning with their entitlements and included storage; the pack with its prices', async () => {
+    const r = await h.call<SaasPlansResponse>('GET', API.saas.plans);
+    expect(r.status).toBe(200);
+    const byCode = Object.fromEntries(r.body.plans.map((p) => [p.code, p]));
+    expect(byCode['learning']).toMatchObject({ entitlements: { learning: true, video: true }, includedStorageBytes: 5 * 1024 ** 3, highlight: true });
+    expect(byCode['standard']).toMatchObject({ entitlements: { learning: false, video: false }, includedStorageBytes: null });
+    expect(r.body.addons).toEqual([expect.objectContaining({
+      code: 'learning_storage_5gb', limitKey: 'learningStorageBytes', unitValue: 5 * 1024 ** 3, requires: 'learning', maxQuantity: 20,
+      prices: [{ period: 'month', amountGross: 150, currency: 'EGP' }, { period: 'year', amountGross: 1500, currency: 'EGP' }],
+    })]);
+  });
+
+  it('plan hooks: `learning` is protected; entitlements are whitelisted booleans, video only with learning', async () => {
+    const rename = await call<{ code: string }>('PATCH', API.record('saas-plan', learningId), { code: 'learn2' });
+    expect(rename.body.code, JSON.stringify(rename)).toBe('price_immutable');
+    expect((await call<{ code: string }>('POST', API.bulk('saas-plan'), { ids: [learningId], action: 'archive' })).body.code).toBe('price_immutable');
+    // the plan model's `entitlements` field is W2's (registry/platform.ts): the hook is checked directly
+    const plan = getHooks('saas-plan');
+    await runInPlatformTx(async (tx) => {
+      const conn = tx as unknown as PlatformConn;
+      await expect(Promise.resolve().then(() => plan.beforeUpdate!(learningId, { entitlements: { video: true } }, conn))).rejects.toMatchObject({ response: { issues: [{ path: 'entitlements', code: 'video_needs_learning' }] } });
+      await expect(Promise.resolve().then(() => plan.beforeUpdate!(learningId, { entitlements: { lms: true } }, conn))).rejects.toMatchObject({ response: { issues: [{ path: 'entitlements', code: 'unknown_key' }] } });
+      await expect(Promise.resolve().then(() => plan.beforeUpdate!(learningId, { entitlements: { learning: 'yes' } }, conn))).rejects.toMatchObject({ response: { issues: [{ path: 'entitlements', code: 'invalid_type' }] } });
+      expect(await plan.beforeUpdate!(learningId, { entitlements: { learning: true } }, conn)).toEqual({ entitlements: { learning: true, video: false } });
+    });
+  });
+
+  it('price hooks: every plan but Basic needs its own product code; a code of another plan / period or of a pack is refused; the same slot may keep its code', async () => {
+    const none = await call<{ code: string; details: { field: string; why: string } }>('POST', API.m('saas-plan-price'), { planId: learningId, period: 'month', amountGross: 1700 });
+    expect(none.status).toBe(409);
+    expect(none.body).toMatchObject({ code: 'price_immutable', details: { field: 'odooProductCode', why: 'required' } });
+    const dupPack = await call<{ code: string; details: { why: string } }>('POST', API.m('saas-plan-price'), { planId: learningId, period: 'month', amountGross: 1700, odooProductCode: 'ECMS-STG5-M' });
+    expect(dupPack.body).toMatchObject({ code: 'price_immutable', details: { why: 'duplicate' } });
+    const dupOther = await call<{ code: string }>('POST', API.m('saas-plan-price'), { planId: learningId, period: 'month', amountGross: 1700, odooProductCode: 'ECMS-LRN-Y' });
+    expect(dupOther.body.code).toBe('price_immutable');
+    expect((await call<{ issues: unknown[] }>('POST', API.m('saas-plan-price'), { planId: learningId, period: 'month', amountGross: 1700, odooProductCode: 'ecms lrn' })).status).toBe(422);
+    // the same slot: the new price takes the code, the old one is archived
+    const same = await call<{ id: number }>('POST', API.m('saas-plan-price'), { planId: learningId, period: 'month', amountGross: 1700, odooProductCode: 'ECMS-LRN-M' });
+    expect(same.status, JSON.stringify(same.body)).toBe(201);
+    const active = (await platformDb().execute(sql`select amount_gross::float8 as amount, odoo_product_code as code from plan_prices where plan_id = ${learningId} and period = 'month' and active`)).rows;
+    expect(active).toEqual([{ amount: 1700, code: 'ECMS-LRN-M' }]);
+    // back to 1640 (the money flows of the other specs assume it)
+    await call('POST', API.m('saas-plan-price'), { planId: learningId, period: 'month', amountGross: 1640, odooProductCode: 'ECMS-LRN-M' });
+    // Basic may stay without a code (ECMS-STD-* by default)
+    const std = Number(((await platformDb().execute(sql`select id from plans where code = 'standard'`)).rows[0] as { id: number }).id);
+    expect((await call('PATCH', API.record('saas-plan-price', (await h.prices()).month), { validFrom: today })).status).toBe(200);
+    expect(std).toBeGreaterThan(0);
+  });
+
+  it('add-on hooks (the engine models W2 registers): the catalog checks, one active price per period, the own required code', async () => {
+    const addon = getHooks('saas-addon');
+    const price = getHooks('saas-addon-price');
+    await runInPlatformTx(async (tx) => {
+      const conn = tx as unknown as PlatformConn;
+      await expect(Promise.resolve().then(() => addon.beforeCreate!({ code: 'Bad', name: { ar: 'س', en: 'x' }, limitKey: 'learningStorageBytes', unitValue: 1 }, conn))).rejects.toMatchObject({ response: { issues: [{ path: 'code' }] } });
+      await expect(Promise.resolve().then(() => addon.beforeCreate!({ code: 'extra_minutes', name: { ar: 'دقائق', en: 'Minutes' }, limitKey: 'nope', unitValue: 1 }, conn))).rejects.toMatchObject({ response: { issues: [{ path: 'limitKey' }] } });
+      await expect(Promise.resolve().then(() => addon.beforeCreate!({ code: 'extra_minutes', name: { ar: 'دقائق', en: 'Minutes' }, limitKey: 'learningTranscodeMinutes', unitValue: 0 }, conn))).rejects.toMatchObject({ response: { issues: [{ path: 'unitValue' }] } });
+      await expect(Promise.resolve().then(() => addon.beforeCreate!({ code: 'extra_minutes', name: { ar: 'دقائق', en: 'Minutes' }, limitKey: 'learningTranscodeMinutes', unitValue: 60, requiresEntitlement: 'lms' }, conn)))
+        .rejects.toMatchObject({ response: { issues: [{ path: 'requiresEntitlement' }] } });
+      const ok = await addon.beforeCreate!({ code: 'extra_minutes', name: { ar: 'دقائق', en: 'Minutes' }, limitKey: 'learningTranscodeMinutes', unitValue: 60, requiresEntitlement: 'learning' }, conn);
+      expect(ok).toMatchObject({ code: 'extra_minutes', unitValue: 60 });
+      const packId = Number(((await platformDb().execute(sql`select id from addons where code = 'learning_storage_5gb'`)).rows[0] as { id: number }).id);
+      await expect(Promise.resolve().then(() => price.beforeCreate!({ addonId: packId, period: 'month', amountGross: 160 }, conn))).rejects.toMatchObject({ response: { code: 'price_immutable', details: { why: 'required' } } });
+      await expect(Promise.resolve().then(() => price.beforeCreate!({ addonId: packId, period: 'month', amountGross: 160, odooProductCode: 'ECMS-LRN-M' }, conn))).rejects.toMatchObject({ response: { details: { why: 'duplicate' } } });
+      // the same slot keeps its code and retires the old price
+      const v = await price.beforeCreate!({ addonId: packId, period: 'month', amountGross: 160, odooProductCode: 'ECMS-STG5-M' }, conn);
+      expect(v).toMatchObject({ currency: 'EGP', odooProductCode: 'ECMS-STG5-M' });
+      const active = (await conn.execute(sql`select count(*)::int as n from addon_prices where addon_id = ${packId} and period = 'month' and active`)).rows[0] as { n: number };
+      expect(Number(active.n)).toBe(0);
+      throw new Error('rollback');
+    }).catch((e: unknown) => {
+      if ((e as Error).message !== 'rollback') throw e;
+    });
+    expect(Number(((await platformDb().execute(sql`select count(*)::int as n from addon_prices where active`)).rows[0] as { n: number }).n)).toBe(2);
+  });
+
+  it('readiness: product_codes and addon_prices_set (required), cart_lines (informative)', async () => {
+    const r = await call<SaasBillingReadiness>('GET', API.platform.billing.readiness);
+    const item = (k: string) => r.body.items.find((i) => i.key === k);
+    expect(item('product_codes')).toMatchObject({ ok: true, required: true });
+    expect(item('addon_prices_set')).toMatchObject({ ok: true, required: true });
+    expect(item('cart_lines')).toMatchObject({ ok: true, required: false, detail: '10' });
+    // a Learning price without its own code (written around the hooks): named
+    await platformDb().execute(sql`update plan_prices set odoo_product_code = null where plan_id = ${learningId} and period = 'year' and active`);
+    const bad = await call<SaasBillingReadiness>('GET', API.platform.billing.readiness);
+    expect(bad.body.items.find((i) => i.key === 'product_codes')).toMatchObject({ ok: false, detail: 'missing:learning' });
+    await platformDb().execute(sql`update plan_prices set odoo_product_code = 'ECMS-LRN-Y' where plan_id = ${learningId} and period = 'year' and active`);
+    // a pack without a yearly price while the plans sell yearly
+    await platformDb().execute(sql`update addon_prices set active = false where period = 'year'`);
+    const miss = await call<SaasBillingReadiness>('GET', API.platform.billing.readiness);
+    expect(miss.body.items.find((i) => i.key === 'addon_prices_set')).toMatchObject({ ok: false, detail: 'learning_storage_5gb/year' });
+    await platformDb().execute(sql`update addon_prices set active = true where period = 'year'`);
+    h.odoo.fake.env.lines = false;
+    const v13 = await call<SaasBillingReadiness>('GET', API.platform.billing.readiness);
+    expect(v13.body.items.find((i) => i.key === 'cart_lines')).toMatchObject({ ok: false, required: false });
+    h.odoo.fake.env.lines = true;
+  });
+
+  it('overrides: learning-grace (today or later; null ends it), set-founding back → a Learning trial, set-plan at the renewal for another plan; planState in the detail', async () => {
+    const c = await h.center({ state: 'active', currentPeriodEnd: addDays(today, 20) });
+    const grace = await call<SaasSubscriptionDetail>('POST', API.platform.subscriptions.action(c.tenantId, 'learning-grace'), { reason: 'مركز قديم', learningGraceUntil: addDays(today, 10) });
+    expect(grace.status, JSON.stringify(grace.body)).toBe(200);
+    expect(grace.body.subscription.planState).toMatchObject({
+      learningGraceUntil: addDays(today, 10), entitlements: { learning: true, video: true, source: { learning: 'grace' }, graceUntil: addDays(today, 10) },
+    });
+    expect(grace.body.events[0]).toMatchObject({ kind: 'admin_override', details: { action: 'learning-grace', learningGraceUntil: addDays(today, 10), before: null } });
+    const past = await call<{ code: string }>('POST', API.platform.subscriptions.action(c.tenantId, 'learning-grace'), { reason: 'خطأ', learningGraceUntil: addDays(today, -1) });
+    expect(past.status).toBe(422);
+    expect(past.body.code).toBe('learning_grace_invalid');
+    expect((await call('POST', API.platform.subscriptions.action(c.tenantId, 'learning-grace'), { learningGraceUntil: null })).status).toBe(422); // a reason is required
+    const ended = await call<SaasSubscriptionDetail>('POST', API.platform.subscriptions.action(c.tenantId, 'learning-grace'), { reason: 'انتهت', learningGraceUntil: null });
+    expect(ended.body.subscription.planState).toMatchObject({ learningGraceUntil: null, entitlements: { learning: false } });
+
+    // set-plan at the renewal: the Learning plan (another plan) — the renewal bills it
+    const lrnMonth = Number(((await platformDb().execute(sql`select id from plan_prices where plan_id = ${learningId} and period = 'month' and active`)).rows[0] as { id: number }).id);
+    await platformDb().execute(sql`update subscriptions set price_id = ${(await h.prices()).month}, period = 'month' where id = ${c.subscriptionId}`);
+    const sp = await call<SaasSubscriptionDetail>('POST', API.platform.subscriptions.action(c.tenantId, 'set-plan'), { reason: 'ترقية عند التجديد', planCode: 'learning', period: 'month', when: 'renewal' });
+    expect(sp.status, JSON.stringify(sp.body)).toBe(200);
+    expect(await h.subscriptionOf(c.subscriptionId)).toMatchObject({ nextPriceId: lrnMonth });
+    expect(sp.body.subscription.planState).toMatchObject({ nextPlan: { code: 'learning' } });
+
+    // founding and back: the new trial is on the Learning plan
+    await call('POST', API.platform.subscriptions.action(c.tenantId, 'set-founding'), { reason: 'شريك', founding: true });
+    const back = await call<SaasSubscriptionDetail>('POST', API.platform.subscriptions.action(c.tenantId, 'set-founding'), { reason: 'انتهت الشراكة', founding: false });
+    expect(back.body.subscription).toMatchObject({ plan: { code: 'learning' }, state: 'trialing', billingMode: 'invoice' });
+  });
+
+  it('invoice mode: an invoice is ONE plan line (stored with it), create_invoice stays v1.1; the console detail shows the line', async () => {
+    await h.enableBilling();
+    const c = await h.center({ state: 'trialing', trialEndsAt: addDays(today, 5) });
+    await h.app.get((await import('../../../src/commerce/billing/center-billing.service.js')).CenterBillingService).saveDetails(c.tenantId, 1, {
+      legalName: 'مركز', legalNameEn: null, phoneE164: '+201012345678', email: null, taxId: null, nationalId: null, address: null, lang: 'ar',
+    });
+    const monthPrice = (await h.prices()).month;
+    const r = await runInPlatformTx((tx) => h.app.get(SaasInvoiceIssuerService).issue({
+      subscriptionId: c.subscriptionId, kind: 'initial', priceId: monthPrice, periodStart: addDays(today, 5),
+      periodEnd: addDays(today, 34), invoiceDate: today, dueDate: today, actor: `admin:${admin.id}`,
+    }, tx), platformDb());
+    if (!r.ok) throw new Error(JSON.stringify(r));
+    const lines = await storedLines(platformDb(), { invoiceId: r.invoiceId });
+    expect(lines.map((l) => [l.kind, l.code, l.productCode, l.amountGross])).toEqual([['plan', 'standard', 'ECMS-STD-M', 1140]]);
+    const op = (await platformDb().execute(sql`select params from billing_ops where invoice_id = ${r.invoiceId} and kind = 'create_invoice'`)).rows[0] as { params: Record<string, unknown> };
+    expect(op.params).toMatchObject({ product_code: 'ECMS-STD-M', price_gross: 1140 });
+    expect(op.params['lines']).toBeUndefined();
+    const d = await call<SaasInvoiceAdminDetail>('GET', API.platform.billing.invoice(r.invoiceId));
+    expect(d.body.invoice.lines).toEqual([expect.objectContaining({ kind: 'plan', code: 'standard', amountGross: 1140, quantity: 1 })]);
+  });
+});

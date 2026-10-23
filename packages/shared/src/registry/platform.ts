@@ -323,6 +323,7 @@ export const SAAS_INVOICE_KIND_OPTIONS: SelectionOption[] = [
   opt('renewal', 'تجديد', 'Renewal'),
   opt('reactivation', 'إعادة تفعيل', 'Reactivation'),
   opt('manual', 'يدوية', 'Manual'),
+  opt('change', 'ترقية أو مساحة إضافية', 'Upgrade or extra storage'),
 ];
 export const SAAS_INVOICE_CANCEL_REASON_OPTIONS: SelectionOption[] = [
   opt('lock', 'إغلاق المركز', 'Center locked'),
@@ -427,6 +428,7 @@ export const SAAS_ORDER_CANCEL_REASON_OPTIONS: SelectionOption[] = [
   opt('odoo', 'من mediafish', 'In mediafish'),
   opt('mode_switch', 'تغيير طريقة الدفع على المنصة', 'Payment mode switch'),
   opt('expired', 'انتهت صلاحيته', 'Expired'),
+  opt('repriced', 'انتهى يوم عرض السعر', 'Quote day ended'),
 ];
 export const SAAS_CART_METHOD_OPTIONS: SelectionOption[] = [
   opt('card', 'بطاقة بنكية', 'Card'),

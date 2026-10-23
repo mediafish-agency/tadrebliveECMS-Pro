@@ -4,9 +4,12 @@
  * (`saas-plan`, `saas-plan-price`); plans.hooks.ts guards those writes.
  */
 import { Injectable } from '@nestjs/common';
-import { SAAS_CURRENCY, SAAS_VAT_RATE, type SaasPeriod, type SaasPlansResponse, type SaasPublicPlan } from '@ecms/shared';
+import {
+  SAAS_CURRENCY, SAAS_VAT_RATE, readPlanEntitlements, resolveLimitValue, type PlanEntitlementKey, type SaasPeriod, type SaasPlansResponse, type SaasPublicAddon,
+  type SaasPublicPlan,
+} from '@ecms/shared';
 import { and, asc, eq, inArray } from 'drizzle-orm';
-import { saasPlanPrices, saasPlans } from '../../db/platform.schema.js';
+import { saasAddonPrices, saasAddons, saasPlanPrices, saasPlans } from '../../db/platform.schema.js';
 import type { PlatformConn } from '../../db/types.js';
 import { platformConn } from '../settings/platform-settings.js';
 
@@ -31,19 +34,38 @@ export async function activePrice(planId: number, period: SaasPeriod, conn: Plat
   return p ?? null;
 }
 
-/** Public, active plans (sort order) with their active prices (month first). */
+/**
+ * Public, active plans (sort order) with their active prices (month first) — Phase 10: each with its entitlements and
+ * included learning storage (plans.limits.learningStorageBytes or the default, for a plan with «التعلّم»), and the public
+ * active add-ons with their active prices (the storage pack under the Learning plan's card).
+ */
 export async function publicPlans(conn: PlatformConn = platformConn()): Promise<SaasPlansResponse> {
   const plans = await conn.select().from(saasPlans).where(and(eq(saasPlans.isPublic, true), eq(saasPlans.active, true))).orderBy(asc(saasPlans.sort), asc(saasPlans.id));
   const prices = plans.length
     ? await conn.select().from(saasPlanPrices).where(and(inArray(saasPlanPrices.planId, plans.map((p) => p.id)), eq(saasPlanPrices.active, true)))
     : [];
   const order: Record<SaasPeriod, number> = { month: 0, year: 1 };
-  const out: SaasPublicPlan[] = plans.map((p) => ({
-    code: p.code, name: p.name, tagline: p.tagline, features: p.features, highlight: p.highlight, trialDays: p.trialDays,
-    prices: prices.filter((x) => x.planId === p.id).sort((a, b) => order[a.period] - order[b.period])
-      .map((x) => ({ period: x.period, amountGross: x.amountGross, currency: SAAS_CURRENCY })),
-  }));
-  return { plans: out, vatRate: SAAS_VAT_RATE, currency: SAAS_CURRENCY };
+  const out: SaasPublicPlan[] = plans.map((p) => {
+    const entitlements = readPlanEntitlements(p.entitlements);
+    return {
+      code: p.code, name: p.name, tagline: p.tagline, features: p.features, highlight: p.highlight, trialDays: p.trialDays,
+      prices: prices.filter((x) => x.planId === p.id).sort((a, b) => order[a.period] - order[b.period])
+        .map((x) => ({ period: x.period, amountGross: x.amountGross, currency: SAAS_CURRENCY })),
+      entitlements,
+      includedStorageBytes: entitlements.learning ? resolveLimitValue('learningStorageBytes', null, p.limits).value : null,
+    };
+  });
+  const addons = await conn.select().from(saasAddons).where(and(eq(saasAddons.isPublic, true), eq(saasAddons.active, true))).orderBy(asc(saasAddons.sort), asc(saasAddons.id));
+  const addonPrices = addons.length
+    ? await conn.select().from(saasAddonPrices).where(and(inArray(saasAddonPrices.addonId, addons.map((a) => a.id)), eq(saasAddonPrices.active, true)))
+    : [];
+  const publicAddons: SaasPublicAddon[] = addons.map((a) => ({
+    code: a.code, name: a.name, description: a.description, limitKey: a.limitKey, unitValue: Number(a.unitValue),
+    requires: (a.requiresEntitlement as PlanEntitlementKey | null) ?? null, maxQuantity: a.maxQuantity,
+    prices: addonPrices.filter((x) => x.addonId === a.id).sort((x, y) => order[x.period] - order[y.period])
+      .map((x) => ({ period: x.period, amountGross: x.amountGross, currency: 'EGP' as const })),
+  })).filter((a) => a.prices.length > 0);
+  return { plans: out, vatRate: SAAS_VAT_RATE, currency: SAAS_CURRENCY, addons: publicAddons };
 }
 
 @Injectable()

@@ -23,6 +23,7 @@ import {
 import { z } from 'zod';
 import { invalidateRelayConfig } from '../../commerce/analytics/relay.js';
 import { invalidateAppsSetting } from '../../auth/apps-state.js';
+import { tenantsEntitlements } from '../../core/limits/limits.js';
 import { invalidateLearningSetting } from '../../learning/learning-state.js';
 import { platformSecretAad, secretBox } from '../../core/crypto/secret-box.js';
 import { apiError } from '../../core/http/errors.js';
@@ -88,11 +89,17 @@ async function markPortalSites(tx: PlatformConn, before: PortalPlatformSetting, 
 /**
  * Phase 9 (p9-int): the published center sites whose «التعلّم» availability differs between `before` and `after` — a
  * dirty mark each, after the commit (the snapshot's `learn` catalog, cms/center/public-learn.ts, follows like the
- * portal's header link).
+ * portal's header link). Phase 10 (B2): availability is THE rule (learning-state.ts): when either side goes by plan
+ * (`byPlan` — switching «حسب الباقة» itself is such an edge), the published centers' entitlements are read in ONE query
+ * (core/limits tenantsEntitlements, in this transaction) and each side is decided with them; otherwise nothing is read.
  */
 async function markLearningSites(tx: PlatformConn, before: LearningPlatformSetting, after: LearningPlatformSetting): Promise<void> {
   const published = await tx.select({ id: sitePublications.tenantId }).from(sitePublications).where(eq(sitePublications.published, true));
-  for (const { id } of published) if (learningAvailableFor(before, id) !== learningAvailableFor(after, id)) markSiteDirtyAfterCommit(id, 'learning');
+  const ents = before.byPlan || after.byPlan ? await tenantsEntitlements(published.map((p) => p.id), tx) : null;
+  for (const { id } of published) {
+    const ent = ents?.get(id) ?? null;
+    if (learningAvailableFor(before, id, ent) !== learningAvailableFor(after, id, ent)) markSiteDirtyAfterCommit(id, 'learning');
+  }
 }
 
 @Injectable()

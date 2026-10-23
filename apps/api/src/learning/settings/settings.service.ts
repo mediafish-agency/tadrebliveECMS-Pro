@@ -11,6 +11,8 @@
  *          {current}); accepting the version already accepted changes nothing.
  * The usage meters: storage from `lrn_media` (stored + reserved), this Cairo month's viewing bytes and transcode minutes
  * from the platform's `learning_usage_daily` (P2's data: 0 in P1), each against its limit through LIMITS_RESOLVER.
+ * Phase 10 (B2): the storage meter is THE accounting rule (media/storage-quota.ts storageUsed: a video's original upload
+ * excluded, live reservations), against the limit with the storage packs in force (source `addon`).
  */
 import {
   DEFAULT_LRN_SETTINGS, LEARNING_PROCESSOR_NOTICE, cairoToday, type LrnSettingsDto, type LrnSettingsValues, type LrnUsageDto,
@@ -27,6 +29,7 @@ import type { Changes } from '../../registry/write/audit.js';
 import type { LimitsResolver } from '../contracts.js';
 import { learnError } from '../learning-http.js';
 import { learningAvailability, loadLrnSettings, type LrnSettingsRow } from '../learning-state.js';
+import { storageUsed } from '../media/storage-quota.js';
 import { actorId, iso, lrnAudit } from './common.js';
 import type { LrnSettingsWriteInput } from './schemas.js';
 
@@ -127,7 +130,7 @@ export const cairoMonthStart = (today: string = cairoToday()): string => `${toda
 export async function learningUsage(conn: TenantConn, tenantId: number, limits: LimitsResolver): Promise<LrnUsageDto> {
   const month = cairoMonthStart();
   const [storage, platform, all] = await Promise.all([
-    conn.execute(sql`select coalesce(sum(stored_bytes), 0)::bigint as used, coalesce(sum(reserved_bytes), 0)::bigint as reserved from lrn_media where deleted_at is null`),
+    storageUsed(conn),
     platformDb().execute(sql`
       select
         (select coalesce(sum(egress_bytes), 0)::bigint from learning_usage_daily where tenant_id = ${tenantId} and day >= ${month}::date) as egress,
@@ -135,7 +138,7 @@ export async function learningUsage(conn: TenantConn, tenantId: number, limits: 
         (select count(*)::int from learning_jobs where tenant_id = ${tenantId} and status in ('queued', 'leased')) as queued`),
     limits.all(tenantId),
   ]);
-  const s = storage.rows[0] as { used: number | string; reserved: number | string };
+  const s = storage;
   const p = platform.rows[0] as { egress: number | string; transcode: number | string; queued: number };
   return {
     storage: { used: Number(s.used), reserved: Number(s.reserved), limit: all.learningStorageBytes.value, source: all.learningStorageBytes.source },

@@ -33,7 +33,7 @@ describe('commerce route guards', () => {
     const expected: [Ctor, string, string][] = [
       [PlatformSubscriptionsController, 'detail', 'saas-subscription:read'],
       [PlatformSubscriptionsController, 'extendTrial', 'subscription:extend_trial'],
-      ...(['exempt', 'setFounding', 'setPlan', 'forceState', 'note'] as const).map((m): [Ctor, string, string] => [PlatformSubscriptionsController, m, 'subscription:override']),
+      ...(['exempt', 'setFounding', 'setPlan', 'forceState', 'note', 'learningGrace'] as const).map((m): [Ctor, string, string] => [PlatformSubscriptionsController, m, 'subscription:override']),
       [SignupsAdminController, 'approve', 'signup:approve'],
       [SignupsAdminController, 'reject', 'signup:approve'],
       [OdooIntegrationController, 'ping', 'integrations:test'],

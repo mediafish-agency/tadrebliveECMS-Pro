@@ -24,12 +24,24 @@
  *               page as its return URL → Fawry's plugin page (https on a FAWRY_REDIRECT_HOSTS host, the plugin's path:
  *               isFawryPluginUrl) for a top-level navigation; nothing of it is stored;
  *  - savedCards() / deleteSavedCard(): list_saved_cards / delete_saved_card of the center's customer.
+ * Phase 10 (docs/CONTRACTS.md «Phase 10 — step 0» rules 3–4; plan-change.ts, lines.ts):
+ *  - create() takes the plan (`planCode`, absent = the plan in force) and the packs (`addons`: the WHOLE quantities of the
+ *    period; absent = none for a new period, the renewal's choices for a renewal) — the order's lines; packs need
+ *    mediafish's lines (409 lines_unsupported). The live order is reused only when its period, price AND packs match;
+ *  - quote() — POST change/quote: the prorated SaasChangeQuote (stores nothing);
+ *  - change() — POST change: the quote again, `expectedGross` must equal its total (409 change_quote_changed with the new
+ *    quote), a live unpaid renewal / earlier change voided first (`plan_change`, mediafish confirms before the
+ *    create_order: one open order per customer), then a `change` order (period [today, the period end], due today,
+ *    expiring at the end of the Cairo day + 2) created in mediafish now → the usual pay routes.
  * PCI (docs/PCI.md): since v1.3 no card data ever reaches ECMS — a card is typed on Fawry's plugin page and paid by its
  * Odoo token id (no CVV). A wallet phone exists only in the WalletPhone of one request; nothing of it reaches
  * billing_ops, billing_calls, billing_events, subscription_events (only `{method, n}`), platform_audit or a log line;
  * every answer of these routes is no-store (pci.ts).
  */
 import { Injectable, Logger } from '@nestjs/common';
+import {
+  SAAS_PLAN_ERRORS, saasRenewalAddonQuantities, toPiastres, type SaasChangeQuote, type SaasChangeRequest, type SaasCreateOrderRequest,
+} from '@ecms/shared';
 import {
   MYFAWRY_DEEP_LINK_RE, SAAS_CART_METHODS, SAAS_ORDER_LIMITS, cairoToday, cardEntryOffersCard, isFawryPluginUrl, isFawryRedirectUrl,
   type Lang, type OdooEnvironment, type OdooInitPaymentData, type OdooPaymentAttemptError, type OdooPaymentMethodInfo, type SaasCardAddResponse, type SaasCartMethod,
@@ -39,7 +51,12 @@ import { eq, sql } from 'drizzle-orm';
 import { env, isProd } from '../../../config/env.js';
 import { runInPlatformTx } from '../../../core/tenancy/tenant-context.js';
 import { platformDb } from '../../../db/platform-db.js';
-import { saasSubscriptions, tenants } from '../../../db/platform.schema.js';
+import { tableError } from '../../../core/http/errors.js';
+import { activePrice, planByCode, planById, type PlanRow, type PriceRow } from '../../plans/plans.service.js';
+import { addonStates } from '../../subscriptions/plan-state.js';
+import { addonCatalog, addonPriceFor, addonQuantitiesOf, documentLines, orderLineDoc, planAllowsAddon, storedLines } from '../lines.js';
+import { changeEnvOf, changeExpiresAt, computeQuote, liveOrderOf, voidableForChange } from '../plan-change.js';
+import { saasPlanPrices, saasSubscriptions, tenants } from '../../../db/platform.schema.js';
 import { raiseOpsAlert } from '../../../platform/ops-alerts.js';
 import { saasError } from '../../common/messages.js';
 import { OdooTransportError } from '../../odoo/odoo-client.js';
@@ -93,25 +110,28 @@ export class OrderPaymentService {
 
   /* ------------------------------------------------------------------ «الاستمرار إلى الدفع» */
 
-  async create(tenantId: number, userId: number, period: SaasPeriod, now: Date = new Date()): Promise<SaasOrderView> {
+  async create(tenantId: number, userId: number, period: SaasPeriod, now: Date = new Date(), choice: Pick<SaasCreateOrderRequest, 'planCode' | 'addons'> = {}): Promise<SaasOrderView> {
     const actor = `owner:${userId}`;
     await this.assertCartMode();
     let c = await this.center.cartContext(tenantId);
     if (c.cartBlockedBy && c.cartBlockedBy !== 'order_open') {
       throw billingError(c.cartBlockedBy === 'details_required' ? 'details_required' : 'checkout_blocked', { blockedBy: c.cartBlockedBy });
     }
-    const price = c.prices.find((p) => p.period === period);
-    if (!price) throw billingError('checkout_blocked', { blockedBy: 'price_not_set' });
+    const today = cairoToday(now);
+    const linesOk = await this.odoo.linesSupported();
+    const sel = await this.selection(c.sub, period, choice, checkoutPlan(c.sub, today).kind, linesOk);
+    const price = sel.price;
     if (c.live && attemptLive(c.live.attempt) && attemptStale(c.live.attempt)) {
       // an attempt whose init_payment never answered: Odoo settles it first
       await this.pullNow(c.live);
       c = await this.center.cartContext(tenantId);
     }
     if (c.live) {
-      if (c.live.period === period && c.live.priceId === price.id) return this.sendAndView(c.live, c.usable, now);
+      const sameLines = c.live.period === period && c.live.priceId === price.id && sameQuantities(addonQuantitiesOf(await storedLines(platformDb(), { orderId: c.live.id })), sel.addons);
+      if (sameLines && c.live.kind !== 'change') return this.sendAndView(c.live, c.usable, now, linesOk);
       if (attemptLive(c.live.attempt)) throw billingError('payment_in_progress');
       if (c.live.kind === 'renewal') throw billingError('checkout_blocked', { blockedBy: 'order_open' });
-      // another period before payment: the order is voided (plan_change), Odoo first, before the new one
+      // another period / plan / packs before payment: the order is voided (plan_change), Odoo first, before the new one
       const liveId = c.live.id;
       const v = await runInPlatformTx((tx) => this.issuer.void(liveId, 'plan_change', actor, tx), platformDb());
       if (v === 'paid') throw billingError('order_state_conflict');
@@ -123,11 +143,10 @@ export class OrderPaymentService {
       if (after && (after.state === 'awaiting_payment' || after.state === 'pending' || after.state === 'draft')) throw saasError('billing_unavailable');
       c = await this.center.cartContext(tenantId);
     }
-    const today = cairoToday(now);
     const plan = checkoutPlan(c.sub, today);
     const r = await runInPlatformTx((tx) => this.issuer.offer({
       subscriptionId: c.sub.id, kind: plan.kind, priceId: price.id, periodStart: plan.periodStart, periodEnd: saasPeriodEnd(plan.periodStart, period),
-      dueDate: dueDateFor(plan.kind, plan.periodStart, today), actor,
+      dueDate: dueDateFor(plan.kind, plan.periodStart, today), actor, addons: sel.addons,
     }, tx), platformDb()).catch((e: unknown) => {
       if (e instanceof IssueError && e.code === 'details_required') throw billingError('details_required');
       throw e;
@@ -135,32 +154,154 @@ export class OrderPaymentService {
     if (!r.ok) {
       if (r.reason === 'exists' && r.orderId) {
         const o = await orderById(platformDb(), r.orderId);
-        if (o && o.period === period && (o.state === 'draft' || o.state === 'awaiting_payment' || o.state === 'pending')) return this.sendAndView(o, c.usable, now);
+        if (o && o.period === period && (o.state === 'draft' || o.state === 'awaiting_payment' || o.state === 'pending')) return this.sendAndView(o, c.usable, now, linesOk);
         throw billingError('checkout_blocked', { blockedBy: 'order_open' });
       }
       if (r.reason === 'exists') throw billingError('checkout_blocked', { blockedBy: 'invoice_open' });
+      if (r.reason === 'addon_refused') {
+        throw r.why === 'addon_needs_plan' ? tableError(SAAS_PLAN_ERRORS, 'addon_needs_learning_plan', { addon: r.addon })
+          : r.why === 'addon_max' ? tableError(SAAS_PLAN_ERRORS, 'addon_quantity_invalid', { addon: r.addon }) : tableError(SAAS_PLAN_ERRORS, 'addon_not_found', { addon: r.addon });
+      }
       const blockedBy = r.reason === 'free_plan' ? 'founding' : r.reason === 'billing_disabled' ? 'billing_disabled' : r.reason === 'not_test_tenant' ? 'test_tenant_only' : 'price_not_set';
       throw billingError('checkout_blocked', { blockedBy });
     }
-    return this.sendAndView((await orderById(platformDb(), r.orderId))!, c.usable, now);
+    return this.sendAndView((await orderById(platformDb(), r.orderId))!, c.usable, now, linesOk);
+  }
+
+  /**
+   * The checkout's choice (Phase 10): the plan (absent = the plan in force — for a RENEWAL the renewal's plan: next_price_id's,
+   * else the pending period's / the price in force's, so a downgrade chosen with PUT renewal is what the page pays; another
+   * one must be public, active and billable — 409 plan_not_available), its active price for the period (409
+   * checkout_blocked price_not_set), the packs
+   * (absent: none for a new period, the renewal's choices for a renewal; each known — 404 addon_not_found —, within its
+   * max — 422 addon_quantity_invalid —, allowed by the plan — 409 addon_needs_learning_plan —, priced, and only when
+   * mediafish takes lines — 409 lines_unsupported).
+   */
+  private async selection(
+    sub: { id: number; planId: number; priceId: number | null; nextPriceId: number | null; pendingPlanId: number | null },
+    period: SaasPeriod, choice: Pick<SaasCreateOrderRequest, 'planCode' | 'addons'>, kind: string, linesOk: boolean,
+  ): Promise<{ plan: PlanRow; price: PriceRow; addons: Record<string, number> }> {
+    const conn = platformDb();
+    let currentId = sub.planId;
+    if (kind === 'renewal') {
+      const pid = sub.nextPriceId ?? sub.priceId;
+      const [rp] = pid ? await conn.select({ planId: saasPlanPrices.planId }).from(saasPlanPrices).where(eq(saasPlanPrices.id, pid)).limit(1) : [];
+      currentId = rp?.planId ?? sub.pendingPlanId ?? sub.planId;
+    }
+    const current = (await planById(currentId, conn))!;
+    let plan = current;
+    if (choice.planCode && choice.planCode !== current.code) {
+      const p = await planByCode(choice.planCode, conn);
+      if (!p || !p.active || !p.isPublic || !p.billable) throw tableError(SAAS_PLAN_ERRORS, 'plan_not_available', { planCode: choice.planCode });
+      plan = p;
+    }
+    const price = await activePrice(plan.id, period, conn);
+    if (!price) throw billingError('checkout_blocked', { blockedBy: 'price_not_set' });
+    const catalog = await addonCatalog(conn);
+    let wanted: Record<string, number>;
+    if (choice.addons) wanted = { ...choice.addons };
+    else if (kind === 'renewal') {
+      wanted = saasRenewalAddonQuantities(await addonStates(conn, sub.id));
+      for (const [code, e] of catalog) if (!planAllowsAddon(plan, e.addon)) delete wanted[code];
+    } else wanted = {};
+    const addons: Record<string, number> = {};
+    for (const [code, q] of Object.entries(wanted)) {
+      const e = catalog.get(code);
+      if (!e || !e.addon.active) throw tableError(SAAS_PLAN_ERRORS, 'addon_not_found', { addon: code });
+      if (!Number.isInteger(q) || q < 0 || q > e.addon.maxQuantity) throw tableError(SAAS_PLAN_ERRORS, 'addon_quantity_invalid', { addon: code, max: e.addon.maxQuantity });
+      if (q === 0) continue;
+      if (!planAllowsAddon(plan, e.addon)) throw tableError(SAAS_PLAN_ERRORS, 'addon_needs_learning_plan', { requires: e.addon.requiresEntitlement });
+      if (!addonPriceFor(e, period)) throw billingError('checkout_blocked', { blockedBy: 'price_not_set' });
+      addons[code] = q;
+    }
+    if (Object.keys(addons).length && !linesOk) throw tableError(SAAS_PLAN_ERRORS, 'lines_unsupported');
+    return { plan, price, addons };
+  }
+
+  /* ------------------------------------------------------------------ «ترقية الباقة / زيادة المساحة» (Phase 10) */
+
+  /** POST change/quote: the prorated price of an upgrade / packs added now (nothing stored). */
+  async quote(tenantId: number, req: SaasChangeRequest, now: Date = new Date()): Promise<SaasChangeQuote> {
+    const linesOk = await this.odoo.linesSupported();
+    const e = await changeEnvOf(platformDb(), this.odoo, linesOk, now);
+    const [sub] = await platformDb().select().from(saasSubscriptions).where(eq(saasSubscriptions.tenantId, tenantId)).limit(1);
+    if (!sub) throw saasError('subscription_not_found');
+    return (await computeQuote(platformDb(), sub, req, e, cairoToday(now), now.getTime())).quote;
+  }
+
+  /** POST change: a `change` order for the quote the owner confirmed (see the file comment). */
+  async change(tenantId: number, userId: number, req: SaasChangeRequest, now: Date = new Date()): Promise<SaasOrderView> {
+    const actor = `owner:${userId}`;
+    const today = cairoToday(now);
+    const linesOk = await this.odoo.linesSupported();
+    const e = await changeEnvOf(platformDb(), this.odoo, linesOk, now);
+    const [sub] = await platformDb().select().from(saasSubscriptions).where(eq(saasSubscriptions.tenantId, tenantId)).limit(1);
+    if (!sub) throw saasError('subscription_not_found');
+    const first = await computeQuote(platformDb(), sub, req, e, today, now.getTime());
+    const confirm = (q: SaasChangeQuote): void => {
+      // a v1.3 mediafish: the contract's own refusal (packs and changes wait for order lines)
+      if (q.blockedBy === 'lines_unsupported') throw tableError(SAAS_PLAN_ERRORS, 'lines_unsupported');
+      if (!q.available) throw tableError(SAAS_PLAN_ERRORS, 'plan_change_blocked', { why: q.blockedBy });
+      if (typeof req.expectedGross !== 'number' || !Number.isFinite(req.expectedGross) || toPiastres(req.expectedGross) !== toPiastres(q.totalGross)) {
+        throw tableError(SAAS_PLAN_ERRORS, 'change_quote_changed', { quote: q });
+      }
+    };
+    confirm(first.quote);
+    if (first.voids) {
+      // mediafish keeps one open order per customer: the unpaid renewal (re-offered after) / earlier change goes first
+      const liveId = first.voids.id;
+      const v = await runInPlatformTx((tx) => this.issuer.void(liveId, 'plan_change', actor, tx), platformDb());
+      if (v === 'paid') throw billingError('order_state_conflict');
+      if (v === 'payment_pending') throw tableError(SAAS_PLAN_ERRORS, 'plan_change_blocked', { why: 'payment_in_progress' });
+      const ids = await this.unfinishedOps(sql`kind = 'cancel_order' and order_id = ${liveId}`);
+      if (ids.length) await this.worker.runNow(ids, SAAS_ORDER_LIMITS.createRunNowMs);
+      const after = await orderById(platformDb(), liveId);
+      if (after?.state === 'paid') throw billingError('order_state_conflict');
+      if (after && (after.state === 'awaiting_payment' || after.state === 'pending' || after.state === 'draft')) throw saasError('billing_unavailable');
+    }
+    const r = await runInPlatformTx(async (tx) => {
+      // under the subscription's lock: the quote again (the day, a price or the subscription may have moved meanwhile)
+      const [locked] = await tx.select().from(saasSubscriptions).where(eq(saasSubscriptions.id, sub.id)).for('update');
+      const q = await computeQuote(tx, locked!, req, e, today, now.getTime());
+      confirm(q.quote);
+      // the void above re-offers the renewal after its commit (a lifecycle kick): a renewal DRAFT offered meanwhile (never
+      // sent to mediafish) is withdrawn here, locally, in this transaction — it is offered again once the change ends
+      const raced = await liveOrderOf(tx, sub.id);
+      if (raced && raced.kind === 'renewal' && raced.state === 'draft' && voidableForChange(raced, now.getTime())) await this.issuer.void(raced.id, 'plan_change', actor, tx);
+      return this.issuer.offer({
+        subscriptionId: sub.id, kind: 'change', priceId: q.planPrice!.id, periodStart: q.quote.periodStart!, periodEnd: q.quote.periodEnd!, dueDate: today,
+        actor, lines: q.lines, expiresAt: changeExpiresAt(today),
+      }, tx);
+    }, platformDb()).catch((err: unknown) => {
+      if (err instanceof IssueError && err.code === 'details_required') throw billingError('details_required');
+      throw err;
+    });
+    if (!r.ok) {
+      if (r.reason === 'exists') throw saasError('billing_unavailable');
+      throw tableError(SAAS_PLAN_ERRORS, 'plan_change_blocked', { why: r.reason === 'no_price' ? 'price_not_set' : 'billing_unavailable' });
+    }
+    const c = await this.center.cartContext(tenantId);
+    return this.sendAndView((await orderById(platformDb(), r.orderId))!, c.usable, now, linesOk);
   }
 
   /** A draft's create_order (and its upserts) sent now; the order then offered and answered with its methods. */
-  private async sendAndView(o: OrderRow, usable: boolean, now: Date): Promise<SaasOrderView> {
-    o = await this.ensureCreated(o);
+  private async sendAndView(o: OrderRow, usable: boolean, now: Date, linesOk?: boolean): Promise<SaasOrderView> {
+    o = await this.ensureCreated(o, linesOk);
     await platformDb().execute(sql`update billing_orders set offered_at = coalesce(offered_at, ${now}), updated_at = now() where id = ${o.id}`);
     return this.viewOf((await orderById(platformDb(), o.id)) ?? o, usable);
   }
 
   /** create_order run now for a draft (503 billing_unavailable when Odoo could not answer in time; the worker goes on). */
-  private async ensureCreated(o: OrderRow): Promise<OrderRow> {
+  private async ensureCreated(o: OrderRow, linesOk?: boolean): Promise<OrderRow> {
     if (o.state !== 'draft') return o;
     if (env().BILLING_KILL_SWITCH) throw saasError('billing_unavailable');
+    const lines = linesOk ?? (await this.odoo.linesSupported());
     const ids = await runInPlatformTx(async (tx) => {
       const locked = await lockOrder(tx, o.id);
-      return locked && locked.state === 'draft' ? this.issuer.ensureCreateOp(tx, locked) : [];
+      return locked && locked.state === 'draft' ? this.issuer.ensureCreateOp(tx, locked, { linesOk: lines }) : [];
     }, platformDb()).catch((e: unknown) => {
       if (e instanceof IssueError && e.code === 'details_required') throw billingError('details_required');
+      if (e instanceof IssueError && e.code === 'lines_unsupported') throw tableError(SAAS_PLAN_ERRORS, 'lines_unsupported');
       throw e;
     });
     if (ids.length) await this.worker.runNow(ids, SAAS_ORDER_LIMITS.createRunNowMs);
@@ -183,7 +324,14 @@ export class OrderPaymentService {
 
   private async viewOf(o: OrderRow, usable: boolean, display: SaasPayDisplay | null = null): Promise<SaasOrderView> {
     const mirror = o.invoiceId ? await invoiceById(platformDb(), o.invoiceId) : null;
-    return { environment: o.environment as OdooEnvironment, order: orderDto(o, usable, mirror), methods: await this.methods(o), display };
+    // Phase 10: the order's lines and plan (the mirror's lines are its order's)
+    const lines = await documentLines(platformDb(), orderLineDoc(o));
+    const plan = await planById(o.planId, platformDb());
+    const dto = orderDto(o, usable, mirror);
+    return {
+      environment: o.environment as OdooEnvironment, order: { ...dto, lines, planCode: plan?.code, invoice: dto.invoice ? { ...dto.invoice, lines } : null },
+      methods: await this.methods(o), display,
+    };
   }
 
   /** The methods Odoo offers this order (list_payment_methods, 60 s per order; get_config.cart's when it cannot answer). */
@@ -596,6 +744,12 @@ export class OrderPaymentService {
       select id from billing_ops where environment = ${currentBillingEnv()} and state in ('pending', 'in_flight', 'in_doubt') and (${where}) order by id`);
     return (r.rows as { id: number }[]).map((x) => Number(x.id));
   }
+}
+
+/** Two pack choices are the same (a missing code = 0). */
+function sameQuantities(a: Record<string, number>, b: Record<string, number>): boolean {
+  const codes = new Set([...Object.keys(a), ...Object.keys(b)]);
+  return [...codes].every((c) => (a[c] ?? 0) === (b[c] ?? 0));
 }
 
 const isAttemptError = (s: string): s is OdooPaymentAttemptError =>

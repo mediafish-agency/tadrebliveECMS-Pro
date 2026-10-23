@@ -104,6 +104,7 @@ import {
 import type { PlatformConn, PlatformDb } from '../db/types.js';
 import { platformAuditLog } from '../platform/audit.js';
 import { getHooks, type Values } from '../registry/hooks.js';
+import { learningVideoOfferedAny } from '../learning/learning-state.js';
 import { runCli, UsageError } from './run.js';
 
 const USAGE = 'cms-sync.js [--dry-run | --apply] [--only media,pages,globals,posts,categories] [--archive-removed] [--media-dir <dir>] [--allow-missing-media] [--include-app-content] [--include-video-content]';
@@ -1372,13 +1373,18 @@ export async function runCmsSync(opts: CmsSyncOptions = {}): Promise<CmsSyncOutc
   // R5: the gates (cms/seed/gates.ts) — the app content is held unless the app is offered or the operator includes it
   const apps = await getSetting('apps', db as unknown as PlatformConn);
   const learning = await getSetting('learning', db as unknown as PlatformConn);
-  const gates = opts.gates ?? seedGatesOf(apps, opts.includeAppContent === true, learning, opts.includeVideoContent === true);
+  // Phase 10 (B2): with `byPlan` on, «protected video offered to a center» is THE availability rule over the centers'
+  // entitlements — one statement (learning-state.ts learningVideoOfferedAny); without that answer the gate stays closed
+  const videoEntitledAny = learning.byPlan && !opts.gates ? await learningVideoOfferedAny(learning, db as unknown as PlatformConn) : undefined;
+  const gates = opts.gates ?? seedGatesOf(apps, opts.includeAppContent === true, learning, opts.includeVideoContent === true, videoEntitledAny);
   const listed = apps.mobile.allCenters ? 'every center' : `${apps.mobile.tenantIds.length} center(s)`;
   out(gates.has('apps')
     ? `app content: published (${opts.gates ? 'opened by the caller' : opts.includeAppContent ? '--include-app-content' : `the platform setting apps.mobile lists ${listed}`})`
     : `app content: held — app not offered (${opts.gates ? 'held by the caller' : 'the platform setting apps.mobile lists no center'}; --include-app-content publishes it)`);
   // p9b-int: the protected video's article (gate `video`)
-  const videoListed = learning.video.allCenters ? 'every center' : `${learning.video.tenantIds.length} center(s)`;
+  const videoListed = learning.byPlan
+    ? `${learning.video.allCenters ? 'every center whose plan includes it' : `${learning.video.tenantIds.length} center(s)`} (by plan)`
+    : learning.video.allCenters ? 'every center' : `${learning.video.tenantIds.length} center(s)`;
   out(gates.has('video')
     ? `video content: published (${opts.gates ? 'opened by the caller' : opts.includeVideoContent ? '--include-video-content' : `the platform setting learning.video lists ${videoListed}`})`
     : `video content: held — video not offered (${opts.gates ? 'held by the caller' : 'the platform setting learning.video offers protected video to no center'}; --include-video-content publishes it)`);

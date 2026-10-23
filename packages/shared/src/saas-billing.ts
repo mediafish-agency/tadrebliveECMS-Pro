@@ -48,7 +48,11 @@ export const isSaasInvoiceState = (s: unknown): s is SaasInvoiceState => (SAAS_I
  * T-7 monthly / T-14 yearly for the next period), reactivation (a locked / ended center pays to come back; the period
  * starts on the issue date), manual (issued by an admin, e.g. founding → paid).
  */
-export const SAAS_INVOICE_KINDS = ['initial', 'renewal', 'reactivation', 'manual'] as const;
+/**
+ * Phase 10 (B1's merge; migration 0018 widened the CHECK): + `change` — a mid-period upgrade / packs bought now (cart mode:
+ * the order kind; its mirror invoice). Invoice mode never issues one.
+ */
+export const SAAS_INVOICE_KINDS = ['initial', 'renewal', 'reactivation', 'manual', 'change'] as const;
 export type SaasInvoiceKind = (typeof SAAS_INVOICE_KINDS)[number];
 /**
  * Phase 10 (migration 0018 widens billing_invoices_kind_chk): + `change` — the MIRROR invoice of a paid `change` order
@@ -961,6 +965,8 @@ export const SAAS_READINESS_KEYS = [
   'providers_enabled', 'prices_set', 'products_synced', 'totp_enrolled', 'clock_skew', 'callback_seen',
   // cart payments (C0): get_config.cart answers available; at least one cart method (production: enabled + server_side)
   'cart_api', 'cart_methods',
+  // Phase 10 (B1's merge): SAAS_READINESS_KEYS_P10
+  'product_codes', 'addon_prices_set', 'cart_lines',
 ] as const;
 export type SaasReadinessKey = (typeof SAAS_READINESS_KEYS)[number];
 /**

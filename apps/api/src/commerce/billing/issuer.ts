@@ -21,6 +21,10 @@
  *
  * queueNotification() — a send_notification op (Phase 2b): false when the OTP bridge is not installed on Odoo, the
  * template is known to be missing, the phone is unusable or the center may not use this environment.
+ *
+ * Phase 10: an invoice-mode invoice is ONE plan line (create_invoice stays v1.1 — packs and mid-period changes are cart
+ * mode only): its billing_lines row is stored with it; the price may be another plan's (the renewal bills its next
+ * price's plan; the invoice's plan_id is the price's).
  */
 import { Injectable } from '@nestjs/common';
 import { normalizeEgMobile, saasInvoiceNumber, type SaasInvoiceCancelReason, type SubscriptionActor } from '@ecms/shared';
@@ -42,6 +46,7 @@ import { currentBillingEnv, tenantAllowedIn } from './deployment.js';
 import { cancelInvoiceOpKey, createInvoiceOpKey, notificationOpKey } from './keys.js';
 import { ensureOp, requeueOp } from './ops.js';
 import { yearOf } from './period.js';
+import { insertLines, planLine } from './lines.js';
 import { ensureProductOp } from './products.js';
 import { SinkResolver } from './sink.js';
 
@@ -52,7 +57,8 @@ export const actorOf = (a: string): SubscriptionActor => (/^(admin|owner):\d+$/.
 
 /** Thrown when an issue cannot even be attempted (bad dates, no customer data): B3 / the console log and retry. */
 export class IssueError extends Error {
-  constructor(readonly code: 'invalid_dates' | 'details_required' | 'subscription_not_found') {
+  /** `lines_unsupported` (Phase 10): an order of several lines (packs, a change) while mediafish takes no lines (v1.3) */
+  constructor(readonly code: 'invalid_dates' | 'details_required' | 'subscription_not_found' | 'lines_unsupported') {
     super(`invoice not issued: ${code}`);
     this.name = 'IssueError';
   }
@@ -84,13 +90,17 @@ export class SaasInvoiceIssuerService implements SaasInvoiceIssuer {
     const environment = currentBillingEnv();
     const [sub] = await tx.select().from(saasSubscriptions).where(eq(saasSubscriptions.id, r.subscriptionId)).for('update');
     if (!sub) throw new IssueError('subscription_not_found');
-    const plan = await planById(sub.planId, tx);
+    const current = await planById(sub.planId, tx);
     // §4.2 rule 5: a free (founding) subscription is never invoiced, whatever asked
-    if (!plan || sub.billingMode === 'free' || !plan.billable) return { ok: false, reason: 'free_plan' };
+    if (!current || sub.billingMode === 'free') return { ok: false, reason: 'free_plan' };
     if (!(await billingEnabled(tx))) return { ok: false, reason: 'billing_disabled' };
     if (!(await tenantAllowedIn(environment, sub.tenantId, tx))) return { ok: false, reason: 'not_test_tenant' };
     const [price] = await tx.select().from(saasPlanPrices).where(eq(saasPlanPrices.id, r.priceId)).limit(1);
-    if (!price || price.planId !== sub.planId || !(price.amountGross > 0)) return { ok: false, reason: 'no_price' };
+    // Phase 10: the price's plan is the invoice's plan (any billable plan: a renewal of another plan's next price)
+    const plan = price ? (price.planId === current.id ? current : await planById(price.planId, tx)) : null;
+    if (!plan || !plan.billable) return { ok: false, reason: price ? 'free_plan' : 'no_price' };
+    if (!price || !(price.amountGross > 0)) return { ok: false, reason: 'no_price' };
+    if (r.kind === 'change') throw new IssueError('lines_unsupported');
 
     const ex = await tx.execute(sql`
       select id from billing_invoices
@@ -126,6 +136,7 @@ export class SaasInvoiceIssuerService implements SaasInvoiceIssuer {
             ${price.amountGross}, 'EGP', 'pending', ${environment}, ${r.invoiceDate}::date, ${r.dueDate}::date, ${r.actor.slice(0, 64)})
           returning id, ref::text as ref`);
         const row = ins.rows[0] as { id: number; ref: string };
+        await insertLines(sp as unknown as PlatformConn, { invoiceId: Number(row.id) }, [planLine(plan, price, r.periodStart, r.periodEnd)]);
         const key = createInvoiceOpKey(environment, row.ref);
         await ensureOp(sp as unknown as PlatformConn, {
           kind: 'create_invoice', environment, subjectRef: row.ref, opKey: key, tenantId: sub.tenantId, invoiceId: Number(row.id),

@@ -53,6 +53,8 @@ export class LifecyclePaymentSink implements SubscriptionPaymentSink {
       return;
     }
     afterCommit(() => this.kicks.remind(f.subscriptionId));
+    // Phase 10: the renewal a paid change voided (plan_change) is offered again with the new plan / packs
+    if (f.kind === 'change') afterCommit(() => this.kicks.renew(f.subscriptionId));
     this.purchaseEvent(f, inv?.amountUntaxed ?? null);
   }
 
@@ -84,5 +86,7 @@ export class LifecyclePaymentSink implements SubscriptionPaymentSink {
     // («الإبقاء على الاشتراك» while the cancel was in flight): issue it again now (renew() decides; the tick would too)
     // cart payments: a renewal of the other kind voided by the mode switch is re-offered in the new mode the same way
     if (s && f.kind === 'renewal' && (f.reason === 'plan_change' || f.reason === 'owner' || f.reason === 'mode_switch')) afterCommit(() => this.kicks.renew(f.subscriptionId));
+    // Phase 10: a change that ended unpaid (repriced, expired, voided) — the renewal it voided is offered again
+    if (s && f.kind === 'change') afterCommit(() => this.kicks.renew(f.subscriptionId));
   }
 }
