@@ -2,15 +2,16 @@
  * Phase 10 (C1, docs/PHASE10-PLANS-PLAN.md §3.8, D16): the seeded /pricing with the two plans and the storage pack, as
  * ecms-site renders it — two cards (Basic, then the highlighted Learning plan), the pack's line under the prices of the
  * plan whose entitlements it requires only (both periods, switched by the toggle), nothing for a plan without
- * entitlements on the wire; the snapshot reads the plans' entitlements and the public add-ons (site/store.ts); and no
- * page, post or plan text left saying «one plan / one price / no paid add-ons», or promising protected video.
+ * entitlements on the wire; the home teaser's one card is the Learning plan; the snapshot reads the plans' entitlements and
+ * the public add-ons (site/store.ts); no page, post or plan text left saying «one plan / one price / no paid add-ons»;
+ * and protected video (offered since 2026-10-23) said only in the approved P2 lines (docs/design/copy/learning/claims.md).
  */
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PLATFORM_SETTINGS, type SaasPlansResponse, type SaasPublicAddon, type SaasPublicPlan } from '@ecms/shared';
 import { renderPlatformPage, type SiteGlobalsView } from '../../src/site-kit/api.js';
 import { SEED_PAGES, SEED_PLAN_FEATURES, SEED_PLAN_TAGLINE, SEED_POSTS, seedGlobals } from '../../src/cms/seed/index.js';
 import {
-  BASIC_PLAN_NAME, LEARNING_PLAN_FEATURES, LEARNING_PLAN_NAME, LEARNING_PLAN_TAGLINE, STORAGE_PACK_DESCRIPTION, STORAGE_PACK_NAME,
+  BASIC_PLAN_NAME, LEARNING_PLAN_FEATURES, LEARNING_PLAN_NAME, LEARNING_PLAN_TAGLINE, LEARNING_PLAN_VIDEO_FEATURE, STORAGE_PACK_DESCRIPTION, STORAGE_PACK_NAME,
 } from '../../src/cms/seed/plans.js';
 import { buildSnapshot, type SiteData } from '../../src/site/store.js';
 
@@ -93,11 +94,13 @@ describe('/pricing: two plans and the storage pack (Phase 10)', () => {
     expect(cards(render('pricing', 'ar', monthOnly))[1]!.match(/addon-line[^"]*/g)).toEqual(['addon-line is-month']);
   });
 
-  it('the home teaser keeps one card, the first plan (Basic), and no pack line', () => {
+  it('the home teaser shows one card, the Learning plan (planCodes), linking to its signup, and no pack line', () => {
     const home = render('home', 'ar');
     const teaser = cards(home);
     expect(teaser).toHaveLength(1);
-    expect(teaser[0]).toContain('الباقة الأساسية');
+    expect(teaser[0]).toContain('باقة التعلّم');
+    expect(teaser[0]).toContain('<bdi dir="ltr">1,640<small>ج.م</small></bdi>');
+    expect(teaser[0]).toContain('href="/signup?plan=learning&amp;period=month"');
     expect(home).not.toContain('addon-line');
   });
 
@@ -130,7 +133,7 @@ describe('/pricing: two plans and the storage pack (Phase 10)', () => {
   });
 });
 
-describe('the copy after Phase 10: two plans, no «one plan» claim, no protected-video promise', () => {
+describe('the copy after Phase 10: two plans, no «one plan» claim, protected video in the approved words only', () => {
   const ONE_PLAN = /باقة واحدة|سعر واحد|إضافات مدفوعة|الباقة الاحترافية|one plan|one price|paid add-ons|professional plan|in the same plan/i;
   const pages = SEED_PAGES.map((p) => [p.slug, JSON.stringify(p.doc)] as const);
   const posts = SEED_POSTS.map((p) => [`${p.kind}/${p.slug}`, JSON.stringify([p.title, p.excerpt, p.body, p.seo])] as const);
@@ -141,12 +144,31 @@ describe('the copy after Phase 10: two plans, no «one plan» claim, no protecte
     expect(hits.map(([k]) => k)).toEqual([]);
   });
 
-  it('the pricing page names both plans, the trial on the Learning plan, upgrading for the days left, and no protected video', () => {
+  it('the pricing page names both plans, the trial on the Learning plan, upgrading for the days left, and converted videos counting', () => {
     for (const lang of ['ar', 'en'] as const) {
       const t = text(render('pricing', lang));
-      if (lang === 'ar') for (const s of ['الباقة الأساسية', 'باقة التعلّم', 'تبدأ التجربة المجانية على «باقة التعلّم»', 'عن الأيام المتبقية منها فقط', 'لا يُحذف شيء']) expect(t, s).toContain(s);
-      else for (const s of ['Basic plan', 'Learning plan', 'The free trial runs on the Learning plan', 'for the days left in it only', 'nothing is deleted']) expect(t, s).toContain(s);
-      expect(t).not.toMatch(/فيديو محمي|الفيديو المحمي|مشفّرة|علامة مائية|protected video|encrypted|watermark/i);
+      if (lang === 'ar') {
+        for (const s of ['الباقة الأساسية', 'باقة التعلّم', 'تبدأ التجربة المجانية على «باقة التعلّم»', 'عن الأيام المتبقية منها فقط', 'لا يُحذف شيء',
+          'والفيديوهات التي ترفعها بعد تحويلها بكل جوداتها', 'ولا يُحسب الملف الأصلي للفيديو الذي يُحفظ 30 يومًا لإعادة المعالجة']) expect(t, s).toContain(s);
+      } else {
+        for (const s of ['Basic plan', 'Learning plan', 'The free trial runs on the Learning plan', 'for the days left in it only', 'nothing is deleted',
+          'the videos you upload once they are converted, in all their qualities', 'kept for 30 days for reprocessing, does not count']) expect(t, s).toContain(s);
+      }
     }
+  });
+
+  it('protected video (offered since 2026-10-23): only the approved P2 lines, never a forbidden claim (claims.md)', () => {
+    const P2 = [/فيديوهات مشفّرة لا تعمل خارج حساب الطالب/g, /علامة مائية متحركة تكشف من سرّب الفيديو/g, /Encrypted videos that do not play outside the student’s account/gi,
+      /a moving watermark that reveals who leaked the video/gi];
+    const FORBIDDEN = /لا يمكن تسجيل|حماية كاملة|DRM|يمنع التصوير|cannot be recorded|full protection|prevents filming/i;
+    for (const t of [...SEED_PAGES.map((p) => JSON.stringify(p.doc)), JSON.stringify(LEARNING_PLAN_FEATURES), render('pricing', 'ar'), render('pricing', 'en')]) {
+      expect(t).not.toMatch(FORBIDDEN);
+      // every mention of encrypted videos or a watermark is one of the approved lines (backups and tokens are encrypted too)
+      expect(P2.reduce((x, re) => x.replace(re, ''), t)).not.toMatch(/(?:فيديو|فيديوهات|دروس)[^.،"]{0,20}مشفّر|علامة مائية|encrypted (?:video|lesson)|watermark/i);
+    }
+    expect(LEARNING_PLAN_FEATURES).toContainEqual(LEARNING_PLAN_VIDEO_FEATURE);
+    for (const f of LEARNING_PLAN_FEATURES) for (const lang of ['ar', 'en'] as const) expect(f.text[lang].length, f.text.en).toBeLessThanOrEqual(120);
+    expect(cards(render('pricing', 'ar'))[1]).toContain('فيديوهات مشفّرة لا تعمل خارج حساب الطالب، وعلامة مائية متحركة تكشف من سرّب الفيديو');
+    expect(cards(render('pricing', 'ar'))[0]).not.toContain('مشفّرة');
   });
 });
