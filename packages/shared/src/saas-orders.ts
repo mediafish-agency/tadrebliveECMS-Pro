@@ -24,6 +24,7 @@
 import type { L, Lang } from './i18n.js';
 import type { OdooEnvironment, SaasPeriod } from './commerce.js';
 import type { OdooInvoice, SaasBillingErrorCode, SaasCheckoutBlock, SaasInvoiceDto, SaasInvoiceKind } from './saas-billing.js';
+import type { SaasLineDto } from './saas-plans.js';
 
 /* ================================================================== 1. ECMS vocabulary (platform DB, migration 0012) */
 
@@ -56,6 +57,22 @@ export const isSaasOrderLive = (s: SaasOrderState): boolean => (SAAS_ORDER_LIVE_
 
 /** `billing_orders.kind`: the invoice kinds (initial, renewal, reactivation, manual). */
 export type SaasOrderKind = SaasInvoiceKind;
+
+/**
+ * Phase 10 (platform migration 0018; saas-plans.ts): the kind `change` — an upgrade and / or packs bought mid-period,
+ * its period [today, current period end] (the days charged), its lines prorated; it never extends the period (B1's
+ * applyPaid applies the plan / packs at once instead). Excluded from the per-period uniqueness of orders
+ * (billing_orders_live_period_uq: `… and kind <> 'change'`). The lists stay narrow at step 0 (every Record and i18n over
+ * them compiles untouched); B1 widens SAAS_INVOICE_KINDS / SaasInvoiceKind in its merge with their labels.
+ */
+export const SAAS_ORDER_KINDS_P10 = ['initial', 'renewal', 'reactivation', 'manual', 'change'] as const;
+export type SaasAnyOrderKind = (typeof SAAS_ORDER_KINDS_P10)[number];
+/**
+ * Phase 10's cancel reason `repriced`: an unpaid `change` order whose day is over (its proration was for that day) is
+ * voided by the sweep — a new quote is made the next day. B1 widens SAAS_ORDER_CANCEL_REASONS in its merge.
+ */
+export const SAAS_ORDER_CANCEL_REASONS_P10 = ['lock', 'plan_change', 'env_switch', 'admin', 'owner', 'odoo', 'mode_switch', 'expired', 'repriced'] as const;
+export type SaasAnyOrderCancelReason = (typeof SAAS_ORDER_CANCEL_REASONS_P10)[number];
 
 /**
  * `billing_orders.cancel_reason` = the invoice reasons (lock, plan_change, env_switch, admin, owner, odoo), `mode_switch`
@@ -209,6 +226,8 @@ export interface OdooOrder {
   booking_error: OdooOrderBookingError | null;
   /** the v1.1 invoice object once Odoo created it (at payment), else null */
   invoice: OdooInvoice | null;
+  /** v1.4: the order's lines (absent from a v1.3 Odoo: one line of the order's product at `price_gross`) */
+  lines?: OdooOrderLine[];
 }
 
 /** `create_order` (§18.1, write, through the ECMS outbox). */
@@ -233,6 +252,38 @@ export interface OdooCreateOrderRequest {
   /** the ECMS result page `…/subscription/result/<order ref>`, anchored to the client's Return URL Pattern */
   return_url: string;
   lang: Lang;
+}
+/**
+ * v1.4 (docs/ODOO-ECMS-API.md §24): one line of a `create_order` with `lines[]` — a product of the environment's company,
+ * an integer quantity and the gross price PER UNIT (VAT included, ≤ 2 decimals); the line total is
+ * round(price_unit_gross × quantity, 2) and Σ line totals must equal `price_gross` exactly.
+ */
+export interface OdooOrderLineRequest {
+  product_code: string;
+  /** each text ≤ 512 */
+  description: L;
+  /** 1–100 */
+  quantity: number;
+  price_unit_gross: number;
+}
+/**
+ * `create_order` v1.4: the v1.3 request WITHOUT `product_code` and WITH `lines` (1–10). Sent only when
+ * `get_config.cart.lines` is true; a v1.3 Odoo refuses it (`400 invalid_field` `product_code`), never books it as one line.
+ */
+export type OdooCreateOrderLinesRequest = Omit<OdooCreateOrderRequest, 'product_code'> & { lines: OdooOrderLineRequest[] };
+/** Either shape (v1.3 one product, v1.4 lines). */
+export type OdooAnyCreateOrderRequest = OdooCreateOrderRequest | OdooCreateOrderLinesRequest;
+/** v1.4: a line of the order object (`order.lines`, always present from a v1.4 Odoo; a v1.3 order reads as one line). */
+export interface OdooOrderLine {
+  product_code: string;
+  description: L;
+  quantity: number;
+  price_unit_gross: number;
+  /** round(price_unit_gross × quantity, 2) */
+  amount_gross: number;
+  /** Odoo's split of the line (price included, rounded per line) */
+  amount_untaxed: number;
+  amount_tax: number;
 }
 export interface OdooCreateOrderData {
   order: OdooOrder;
@@ -412,6 +463,13 @@ export interface OdooCartConfig {
    * so `methods` already is what list_payment_methods offers; readiness `cart_methods` counts `methods`)
    */
   card_mode?: 'server_side' | 'express_checkout' | null;
+  /**
+   * v1.4 (§24.4): `create_order` takes `lines[]` (ECMS offers packs and mid-period changes only then; absent / false =
+   * a v1.3 Odoo: one product per order — a plan alone)
+   */
+  lines?: boolean;
+  /** v1.4: the most lines one order takes (10) */
+  max_lines?: number;
 }
 
 /** Order event types (§21): doorbells like the invoice events; the invoice created at payment also fires `invoice.paid`. */
@@ -602,6 +660,10 @@ export interface SaasOrderDto {
   /** the mirror invoice once paid (its PDF for the owner) */
   invoice: SaasInvoiceDto | null;
   createdAt: string;
+  /** Phase 10: the order's lines (an order of an earlier release: its one plan line, saasLegacyPlanLine) */
+  lines?: SaasLineDto[];
+  /** Phase 10: the plan the order bills (its plan line's plan; a `change` order: the plan after the change) */
+  planCode?: string;
 }
 
 /** A payment method offered on the checkout (from list_payment_methods; the order of SAAS_CART_METHODS). */
@@ -633,9 +695,16 @@ export interface SaasOrderView {
   display: SaasPayDisplay | null;
 }
 
-/** POST API.saas.subscriptionOrders.create */
+/**
+ * POST API.saas.subscriptionOrders.create — a new period (a trial's first, a reactivation, a renewal paid from the page).
+ * Phase 10 (optional, so a page of the previous release still works): `planCode` (absent = the plan in force; a trial =
+ * the Learning plan) and `addons` (the WHOLE pack quantities for the period; absent = none for a new period, those in
+ * force for a renewal). Packs need `get_config.cart.lines` (else 409 lines_unsupported).
+ */
 export interface SaasCreateOrderRequest {
   period: SaasPeriod;
+  planCode?: string;
+  addons?: Record<string, number>;
 }
 
 /**

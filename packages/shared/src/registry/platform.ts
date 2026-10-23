@@ -229,6 +229,52 @@ export const saasPlanPriceModel: ModelDef = {
   },
 };
 
+/**
+ * Phase 10 (p10-0; NOT registered in PLATFORM_MODELS at step 0 — W2 registers both in its merge, with B1's engine hooks
+ * of `saas-addon` / `saas-addon-price` and the platform-perms hunk, so they never exist without their guards): «الإضافات»
+ * (the `addons` catalog: the storage pack). `limitKey`, `unitValue` and `code` of an add-on a subscription uses never
+ * change (B1's hook, as plans).
+ */
+export const saasAddonModel: ModelDef = {
+  name: 'saas-addon', table: 'saasAddons', scope: 'platform', icon: 'database',
+  label: { one: { ar: 'إضافة', en: 'Add-on' }, many: { ar: 'الإضافات', en: 'Add-ons' } },
+  rec: 'nameAr', order: 'sort asc', archivable: true,
+  crud: { delete: false },
+  fields: {
+    code: { type: 'char', label: { ar: 'الرمز', en: 'Code' }, required: true, search: true, list: true, maxLen: 31 },
+    nameAr: { type: 'char', label: { ar: 'اسم الإضافة', en: 'Name (AR)' }, sql: lAr('name'), search: true, sort: true, list: true },
+    nameEn: { type: 'char', label: { ar: 'الاسم بالإنجليزية', en: 'Name (EN)' }, sql: lEn('name'), list: 'optional' },
+    name: { type: 'json', label: { ar: 'اسم الإضافة', en: 'Name' }, required: true, widget: 'bilingual', maxLen: 60 },
+    description: { type: 'json', label: { ar: 'الوصف', en: 'Description' }, widget: 'bilingual', maxLen: 160 },
+    limitKey: { type: 'char', label: { ar: 'الحد الذي تزيده', en: 'Limit raised' }, required: true, list: true },
+    unitValue: { type: 'int', label: { ar: 'الزيادة لكل وحدة', en: 'Increase per unit' }, required: true, min: 1, list: true },
+    requiresEntitlement: { type: 'char', label: { ar: 'تتطلب في الباقة', en: 'Requires in the plan' }, list: 'optional' },
+    maxQuantity: { type: 'int', label: { ar: 'أقصى عدد للمركز', en: 'Maximum per center' }, min: 1, max: 100, list: true, default: 20 },
+    isPublic: { type: 'bool', label: { ar: 'تظهر في صفحة الأسعار', en: 'Public' }, filter: true, list: true, default: true },
+    sort: { type: 'int', label: { ar: 'الترتيب', en: 'Order' }, sort: true, list: 'optional' },
+    active: ACTIVE_FIELD,
+    createdAt: CREATED_AT,
+  },
+};
+
+/** An add-on's price per unit (VAT included; its OWN mediafish product code, required). Immutable once referenced. */
+export const saasAddonPriceModel: ModelDef = {
+  name: 'saas-addon-price', table: 'saasAddonPrices', scope: 'platform', icon: 'tag',
+  label: { one: { ar: 'سعر إضافة', en: 'Add-on price' }, many: { ar: 'أسعار الإضافات', en: 'Add-on prices' } },
+  rec: 'id', order: 'id desc', archivable: true,
+  crud: { delete: false },
+  fields: {
+    addonId: { type: 'many2one', label: { ar: 'الإضافة', en: 'Add-on' }, required: true, relation: { model: 'saas-addon', display: 'nameAr', importKeys: [] }, filter: true, groupBy: true, list: true },
+    period: { type: 'selection', label: { ar: 'الفترة', en: 'Period' }, options: SAAS_PERIOD_OPTIONS, required: true, filter: true, groupBy: true, list: true },
+    amountGross: { type: 'money', label: { ar: 'السعر شامل الضريبة', en: 'Price incl. VAT' }, required: true, min: 0.01, list: true },
+    currency: { type: 'char', label: { ar: 'العملة', en: 'Currency' }, readonly: true, list: 'optional' },
+    validFrom: { type: 'date', label: { ar: 'ساري من', en: 'Valid from' }, sort: true, list: true },
+    odooProductCode: { type: 'char', label: { ar: 'رمز المنتج في mediafish', en: 'mediafish product code' }, required: true, list: true },
+    active: ACTIVE_FIELD,
+    createdAt: CREATED_AT,
+  },
+};
+
 /** «اشتراكات المراكز»: read-only in the engine; changes go through the subscription service and the override endpoints. */
 export const saasSubscriptionModel: ModelDef = {
   name: 'saas-subscription', table: 'saasSubscriptions', scope: 'platform', icon: 'calendar-sync',

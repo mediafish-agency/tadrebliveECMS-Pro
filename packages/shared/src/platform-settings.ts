@@ -129,10 +129,13 @@ const HHMM = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
  * share). Default: none, so a release changes nothing until the platform lists a center. No platform migration: a
  * missing row reads as the default; every nested field has a zod default (a stored `{allCenters, tenantIds}` parses).
  * Saving it queues a site refresh for the centers whose availability changed (the `/learn` catalog appears or goes).
+ * Phase 10: `byPlan` (default false — Phase 9's rule) makes `allCenters` (and `video.allCenters`) mean «every center
+ * whose plan includes it» (saas-plans.ts centerEntitlements; learning/availability.ts); `tenantIds` stay the exceptions.
  */
 export const LearningPlatformSettingsSchema = z.object({
   allCenters: z.boolean(),
   tenantIds: centerList,
+  byPlan: z.boolean().default(false),
   video: z.object({ allCenters: z.boolean(), tenantIds: centerList }).default({ allCenters: false, tenantIds: [] }),
   worker: z.object({
     paused: z.boolean().default(false),
@@ -239,7 +242,7 @@ export const DEFAULT_PLATFORM_SETTINGS: Readonly<Omit<PlatformSettings, 'foundin
   portal: { allCenters: false, tenantIds: [] },
   whatsapp: { allCenters: false, tenantIds: [] },
   learning: {
-    allCenters: false, tenantIds: [], video: { allCenters: false, tenantIds: [] },
+    allCenters: false, tenantIds: [], byPlan: false, video: { allCenters: false, tenantIds: [] },
     worker: { paused: false, offPeak: { from: '23:00', to: '08:00' }, dayDuty: 0.5, maxQueuedPerCenter: 10 },
   },
   apps: { mobile: { allCenters: false, tenantIds: [] }, push: false, directory: false },

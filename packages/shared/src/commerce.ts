@@ -13,6 +13,7 @@ import type { SignupTextsGlobal } from './cms.js';
 import type { L, Lang } from './i18n.js';
 import { round2 } from './eg/money.js';
 import type { SaasBillingMode, SaasCartMethod } from './saas-orders.js';
+import type { PlanEntitlements, SaasCenterPlanState, SaasConsolePlanState, SaasPublicAddon } from './saas-plans.js';
 
 /* ------------------------------------------------------------------ plans & prices */
 
@@ -20,7 +21,11 @@ import type { SaasBillingMode, SaasCartMethod } from './saas-orders.js';
 export const SAAS_PLAN_CODE_RE = /^[a-z][a-z0-9_]{1,30}$/;
 /** The hidden free plan of the centers that existed before the program (backfilled by 0002; never invoiced). */
 export const SAAS_FOUNDING_PLAN = 'founding';
-/** The one public plan «الباقة الاحترافية» (name editable): billable, 14-day trial. */
+/**
+ * The first public plan: billable, 14-day trial. Phase 10 (migration 0018): «الباقة الأساسية» / "Basic plan" (renamed
+ * from «الباقة الاحترافية» while the name was 0002's), WITHOUT «التعلّم»; the second plan is saas-plans.ts
+ * SAAS_LEARNING_PLAN, and new trials are on SAAS_TRIAL_PLAN (the Learning plan), not this one.
+ */
 export const SAAS_STANDARD_PLAN = 'standard';
 
 export const SAAS_PERIODS = ['month', 'year'] as const;
@@ -51,7 +56,7 @@ export interface SaasPriceDto {
   odooProductCode: string | null;
 }
 
-/** One `plans` row with its prices (admin view). `limits` is stored, never enforced (non-goal). */
+/** One `plans` row with its prices (admin view). `limits` is ENFORCED since Phase 9 (core/limits; limits.ts). */
 export interface SaasPlanDto {
   id: number;
   code: string;
@@ -67,6 +72,8 @@ export interface SaasPlanDto {
   sort: number;
   active: boolean;
   prices: SaasPriceDto[];
+  /** Phase 10: `plans.entitlements` (saas-plans.ts; optional on the wire until the console shows it) */
+  entitlements?: PlanEntitlements;
 }
 
 /** A public plan on /pricing and in the JSON-LD `Offer`s (no internal ids). */
@@ -79,6 +86,10 @@ export interface SaasPublicPlan {
   trialDays: number;
   /** active prices only; empty = «تواصل معنا» instead of a price */
   prices: { period: SaasPeriod; amountGross: number; currency: typeof SAAS_CURRENCY }[];
+  /** Phase 10: what the plan includes (the pricing cards' «التعلّم» line), optional on the wire */
+  entitlements?: PlanEntitlements;
+  /** Phase 10: plans.limits.learningStorageBytes of a plan with «التعلّم» (null otherwise) */
+  includedStorageBytes?: number | null;
 }
 
 /** GET API.saas.plans (public, platform host). */
@@ -86,6 +97,8 @@ export interface SaasPlansResponse {
   plans: SaasPublicPlan[];
   vatRate: number;
   currency: typeof SAAS_CURRENCY;
+  /** Phase 10: the public add-ons (the storage pack under the Learning plan's card), optional on the wire */
+  addons?: SaasPublicAddon[];
 }
 
 /** Net of a VAT-included amount (2 decimals): 1140 → 1000, 999 → 876.32. */
@@ -293,6 +306,11 @@ export interface SubscriptionOverrideRequest {
   when?: 'now' | 'renewal';
   /** force-state: an allowed target (never bypasses the founding guard) */
   state?: SubscriptionState;
+  /**
+   * Phase 10, `learning-grace` (saas-plans.ts SAAS_SUBSCRIPTION_OVERRIDES_P10): the last day a Basic center keeps
+   * «التعلّم» (YYYY-MM-DD, today or later; null clears the grace)
+   */
+  learningGraceUntil?: string | null;
 }
 
 /** A subscription as the platform admin sees it (center-detail «الاشتراك» panel; the engine model is `saas-subscription`). */
@@ -316,6 +334,8 @@ export interface SaasSubscriptionDto {
   /** ISO timestamp */
   payOfferedAt: string | null;
   version: number;
+  /** Phase 10: entitlements, grace, pending / next plan, add-ons, learning storage (optional on the wire) */
+  planState?: SaasConsolePlanState;
 }
 
 export interface SaasSubscriptionEventDto {
@@ -378,6 +398,8 @@ export interface CenterSubscriptionView {
   mode?: SaasBillingMode;
   /** cart mode: the center's live order of this environment (draft / awaiting_payment / pending), else null */
   cartOrder?: { number: string; amountGross: number; dueDate: string } | null;
+  /** Phase 10: the plan's entitlements, the grace, what is scheduled, the add-ons and the learning storage */
+  planState?: SaasCenterPlanState;
 }
 
 /* ------------------------------------------------------------------ signup (§5.4) */
