@@ -89,6 +89,30 @@ describe.skipIf(!h.up)('Phase 10: plans, packs and the console (integration)', (
     expect(std).toBeGreaterThan(0);
   });
 
+  it('review #9: the Basic plan\'s fallback code (its active prices carry none: ECMS-STD-M / -Y) is taken — no other price may use it', async () => {
+    await h.prices(); // the Basic prices, without product codes
+    const std = Number(((await platformDb().execute(sql`select id from plans where code = 'standard'`)).rows[0] as { id: number }).id);
+    const empty = (await platformDb().execute(sql`select count(*)::int as n from plan_prices where plan_id = ${std} and active and coalesce(odoo_product_code, '') = ''`)).rows[0] as { n: number };
+    expect(Number(empty.n)).toBe(2);
+    const plan = await call<{ code: string; details: { why: string } }>('POST', API.m('saas-plan-price'), { planId: learningId, period: 'month', amountGross: 1700, odooProductCode: 'ECMS-STD-M' });
+    expect(plan.status).toBe(409);
+    expect(plan.body).toMatchObject({ code: 'price_immutable', details: { why: 'duplicate' } });
+    const pack = Number(((await platformDb().execute(sql`select id from addons where code = 'learning_storage_5gb'`)).rows[0] as { id: number }).id);
+    const addon = getHooks('saas-addon-price');
+    await runInPlatformTx(async (tx) => {
+      await expect(Promise.resolve().then(() => addon.beforeCreate!({ addonId: pack, period: 'year', amountGross: 1600, odooProductCode: 'ECMS-STD-Y' }, tx as unknown as PlatformConn)))
+        .rejects.toMatchObject({ response: { code: 'price_immutable', details: { why: 'duplicate' } } });
+    });
+    // and the other way: a Basic price without a code while another active price holds ECMS-STD-M is refused too
+    await platformDb().execute(sql`update addon_prices set odoo_product_code = 'ECMS-STD-M' where period = 'month' and active`);
+    try {
+      const basic = await call<{ code: string; details: { why: string } }>('POST', API.m('saas-plan-price'), { planId: std, period: 'month', amountGross: 1200 });
+      expect(basic.body).toMatchObject({ code: 'price_immutable', details: { why: 'duplicate' } });
+    } finally {
+      await platformDb().execute(sql`update addon_prices set odoo_product_code = 'ECMS-STG5-M' where period = 'month' and active`);
+    }
+  });
+
   it('add-on hooks (the engine models W2 registers): the catalog checks, one active price per period, the own required code', async () => {
     const addon = getHooks('saas-addon');
     const price = getHooks('saas-addon-price');

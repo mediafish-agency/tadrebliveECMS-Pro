@@ -29,7 +29,7 @@
 import { HttpException, Injectable, type OnModuleInit } from '@nestjs/common';
 import {
   LIMIT_KEYS, LimitsWriteSchema, PLAN_ENTITLEMENT_KEYS, SAAS_ADDON_CODE_RE, SAAS_CURRENCY, SAAS_FOUNDING_PLAN, SAAS_ODOO_PRODUCT_CODE_RE, SAAS_PLAN_CODE_RE,
-  SAAS_PROTECTED_PLAN_CODES, SAAS_STANDARD_PLAN, cairoToday, checkBilingual, checkPlanEntitlements, checkPlanFeatures, type SaasPeriod,
+  SAAS_PROTECTED_PLAN_CODES, SAAS_STANDARD_PLAN, cairoToday, checkBilingual, checkPlanEntitlements, checkPlanFeatures, saasDefaultOdooProductCode, type SaasPeriod,
 } from '@ecms/shared';
 import { markSiteDirtyAfterCommit } from '../../cms/center/dirty.js';
 import { saasAddonPrices, saasAddons } from '../../db/platform.schema.js';
@@ -82,26 +82,33 @@ async function markPlanCentersDirty(tx: PlatformConn, planId: number): Promise<v
 }
 
 /**
- * A price's mediafish product code (Phase 10, rule 7): trimmed; required for every plan but `standard`; the pattern; not
- * used by an active plan price of ANOTHER (plan, period) — the same slot's old price is retired by the new one — nor by
- * an active add-on price (`exceptAddonPriceId` / `exceptPriceId`: the row being edited).
+ * SQL: the product code a plan price is billed under (products.ts productCodeOf: its own code, else — the Basic plan's
+ * prices may carry none — ECMS-STD-M / ECMS-STD-Y of its period, saasDefaultOdooProductCode).
+ */
+const PLAN_PRICE_CODE_SQL = sql.raw(`coalesce(nullif(btrim(odoo_product_code), ''), case when period = 'year' then 'ECMS-STD-Y' else 'ECMS-STD-M' end)`);
+
+/**
+ * A price's mediafish product code (Phase 10, rule 7): trimmed; required for every plan but `standard`; the pattern; the
+ * code it is BILLED under (its own, else a plan price's fallback ECMS-STD-M / -Y — review #9: the Basic prices without a
+ * code hold their fallback) not used by an active plan price of ANOTHER (plan, period) — the same slot's old price is
+ * retired by the new one — nor by an active add-on price (`exceptAddonPriceId` / `exceptPriceId`: the row being edited).
  */
 export async function checkProductCode(
   tx: PlatformConn, raw: unknown, o: { planId?: number; addonId?: number; period: SaasPeriod; exceptPriceId?: number; exceptAddonPriceId?: number; required: boolean },
 ): Promise<string | null> {
   const code = typeof raw === 'string' ? raw.trim() : raw === null || raw === undefined ? '' : null;
   if (code === null) throw fieldError('odooProductCode', 'pattern');
-  if (!code) {
-    if (o.required) throw saasError('price_immutable', { field: 'odooProductCode', why: 'required' });
-    return null;
-  }
-  if (!SAAS_ODOO_PRODUCT_CODE_RE.test(code)) throw fieldError('odooProductCode', 'pattern');
-  const plan = await tx.execute(sql`select 1 from plan_prices where active and odoo_product_code = ${code}
+  if (!code && o.required) throw saasError('price_immutable', { field: 'odooProductCode', why: 'required' });
+  if (code && !SAAS_ODOO_PRODUCT_CODE_RE.test(code)) throw fieldError('odooProductCode', 'pattern');
+  // a plan price without a code is billed under its period's fallback: that one must be free too
+  const billed = code || (o.planId !== undefined ? saasDefaultOdooProductCode(o.period) : null);
+  if (!billed) return null;
+  const plan = await tx.execute(sql`select 1 from plan_prices where active and ${PLAN_PRICE_CODE_SQL} = ${billed}
     and not (plan_id = ${o.planId ?? -1} and period = ${o.period}) and id <> ${o.exceptPriceId ?? -1} limit 1`);
-  const addon = await tx.execute(sql`select 1 from addon_prices where active and odoo_product_code = ${code}
+  const addon = await tx.execute(sql`select 1 from addon_prices where active and odoo_product_code = ${billed}
     and not (addon_id = ${o.addonId ?? -1} and period = ${o.period}) and id <> ${o.exceptAddonPriceId ?? -1} limit 1`);
   if (plan.rows.length || addon.rows.length) throw saasError('price_immutable', { field: 'odooProductCode', why: 'duplicate' });
-  return code;
+  return code || null;
 }
 
 async function planCodeOf(tx: PlatformConn, planId: number): Promise<string | null> {
