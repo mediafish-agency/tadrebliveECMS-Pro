@@ -36,11 +36,15 @@ below are printed from the seed, so they stay in step).
 | daily | `payments` | المدفوعات والأقساط والاسترداد — خطط دفع مرنة، ورصيد ومتأخرات محسوبة دائمًا. | Payments, installments and refunds — Flexible plans, with credit and overdue amounts always up to date. |
 | families | `marks` | الدرجات ونتائج واتساب — تسميع وواجب واختبارات، ورابط نتائج لكل طالب. | Marks and WhatsApp results — Recitation, homework and exams, with a results link for every student. |
 | families | `reminders` | رسائل التذكير والإشعارات — رسائل جاهزة لأولياء الأمور، وتنبيهات فورية لفريقك. | Reminders and notifications — Ready messages for parents, live alerts for your team. |
+| families | `learning` | التعلّم الإلكتروني «جديد» — في باقة التعلّم: مقررات ودروس واختبارات إلكترونية في بوابة المركز، وفيديوهات مشفّرة لا تعمل خارج حساب الطالب. | Online learning (new) — In the Learning plan: online courses, lessons and quizzes in the center’s portal, and encrypted videos that do not play outside the student’s account. |
 | families | `lms` | المنصة التعليمية — اشتراك تلقائي في دورة الشهر على tadreb.live عند السداد. | Learning platform — Automatic enrollment in the month’s course on tadreb.live once it is paid. |
 | admin | `roles` | الأدوار والصلاحيات — لكل مستخدم ما يحتاجه فقط. | Roles and permissions — Every user gets exactly what they need. |
 | admin | `import-export` | الاستيراد والتصدير — انقل بياناتك من إكسل، وصدّر أي قائمة. | Import and export — Bring your data from Excel and export any list. |
 | admin | `center-address` | رابط خاص لكل مركز — رابط وقاعدة بيانات مستقلة، ونطاق خاص إن أردت. | An address for every center — Its own address and database, and your own domain if you want one. |
 | soon | `desktop` | تطبيق سطح المكتب — نافذة مستقلة لنظامك على الكمبيوتر. | Desktop app — Your system in its own window on a computer. |
+
+Phase 10: the families group shows its four cards two by two, «التعلّم» (`learning`, «باقة التعلّم» only, as its card says)
+beside the tadreb.live connection (`lms`).
 
 ---
 
@@ -394,6 +398,42 @@ below are printed from the seed, so they stay in step).
 
 [للمراجعة: يُرفع «قريبًا» عند تفعيل `DESKTOP_DOWNLOADS_ENABLED`.] [REVIEW: drop “Coming soon” once downloads are enabled.]
 
+## 15. Online learning (`/features/learning`) — «جديد» (Phase 10)
+
+The built-in «التعلّم» of Phases 9 / 9b that «باقة التعلّم» sells; `features/lms` stays the tadreb.live connection. Every
+sentence is approved copy: the Learning plan's features (`cms/seed/plans.ts`), the P1 / 9b / P2 lines of
+`docs/design/copy/learning/claims.md` (verbatim for protection; the recording answer is help 23's approved limit), help
+21 and 23, /pricing's FAQ. The numbers (5 جيجابايت, 30 يومًا) are the seed's `LEARNING_COPY_FACTS` (the shared data).
+No real screens or share image yet (the campaign kit, a later task). Editor order 15 (after the desktop app's 14).
+
+**AR**
+
+- **h1:** التعلّم الإلكتروني لطلاب مركزك
+- **tag:** جديد
+- **lead:** مقررات ودروس واختبارات إلكترونية يدرسها طلابك في بوابة المركز على الهاتف أو الكمبيوتر، وفيديوهات مشفّرة لا تعمل خارج حساب الطالب. «التعلّم» مشمول في «باقة التعلّم» وفي التجربة المجانية.
+- **mock:** — (a `centered` hero: no mock screen shows «التعلّم» yet)
+- **مقررات بوحداتها ودروسها** — المقرر وحدات، وكل وحدة دروس: دروس نصية بمعادلات رياضية وفيزيائية ورموز كيميائية، وملفات PDF، ودروس فيديو من YouTube وVimeo وGoogle Drive وFacebook ومنصات أخرى، واختبارات إلكترونية. ولا يُحمَّل مشغّل المنصة إلا عند الضغط على زر التشغيل.
+- **اختبارات إلكترونية بتصحيح تلقائي** — اكتب أسئلتك في بنك الأسئلة بأنواع منها «اختيار من متعدد (إجابة واحدة)» و«صواب أو خطأ» و«إجابة رقمية» و«سؤال مقالي»، ثم أنشئ الاختبار من أسئلة تختارها أو تُسحب عشوائيًا من البنك، وحدد مدته ومواعيده. يُصحَّح الاختبار تلقائيًا عدا الأسئلة المقالية التي يصححها المدرس، ويمكن ربطه باختبار في «الاختبارات» فتنتقل درجاته إليه.
+- **دروس الفيديو المحمي** — ارفع فيديو الدرس بنفسك، فيُعالَج على خوادم المنصة ويشاهده طلابك في بوابة المركز بمشغّل محمي: فيديوهات مشفّرة لا تعمل خارج حساب الطالب، ومشاهدة على جهاز واحد في الوقت نفسه، وحد لعدد الأجهزة، وعلامة مائية متحركة تكشف من سرّب الفيديو.
+- **يدخل الطالب بنفسه، ويتابع ولي الأمر** — يدخل الطالب برقم محموله المسجّل لدى المركز، أو بكود الطالب ورقم سري يسلّمه له المركز، ويدرس من البوابة على الهاتف أو الكمبيوتر. ويتابع ولي الأمر تقدّم أبنائه ونتائجهم.
+- **أنت تحدد من يدرس كل مقرر** — تتيح المقرر لكل طلاب المركز، أو لطلاب مجموعة، أو لصف دراسي، أو لمن دفع الشهر أو الدورة كاملة، أو لطالب بعينه. وتتحدث الإتاحة من بيانات المركز نفسها: إذا انتقل الطالب إلى مجموعة أخرى، أو دفع الشهر، أو أُلغيت دفعته، تغيّر ما يراه في الحال.
+- **5 جيجابايت لملفات التعلّم** — تشمل «باقة التعلّم» 5 جيجابايت للملفات التي ترفعها إلى «التعلّم»: ملفات PDF والصور والرسوم في الدروس، والفيديوهات بعد تحويلها بكل جوداتها. ولا يُحسب الملف الأصلي للفيديو الذي يُحفظ 30 يومًا لإعادة المعالجة، ولا دروس الفيديو من YouTube والمنصات الأخرى. ويزيد مالك المركز المساحة بحزم «مساحة تعلّم إضافية 5 جيجابايت»، وإذا امتلأت المساحة لا يُحذف شيء. [أسعار الباقتين والمساحة الإضافية](/pricing)
+- **FAQ:** «هل «التعلّم» مشمول في الباقتين؟» — لا. «التعلّم» مشمول في «باقة التعلّم» وفي التجربة المجانية، ولا تشمله «الباقة الأساسية». وينتقل مالك المركز من «الباقة الأساسية» إلى «باقة التعلّم» من صفحة «اشتراك المركز» في أي يوم من الفترة المدفوعة، ويدفع فرق السعر بين الباقتين عن الأيام المتبقية منها فقط. تجد الأسعار في صفحة [الأسعار](/pricing). / «هل يستطيع الطالب تسجيل الفيديو؟» — لا توجد وسيلة تمنع تسجيل الشاشة تمامًا في المتصفح، ويمكن دائمًا تصوير الشاشة بهاتف آخر، لكن العلامة المائية تكشف صاحب الحساب. / «ماذا يحدث لمقرراتي إذا عدت إلى «الباقة الأساسية»؟» — يتوقف «التعلّم» لطلابك وفريقك من التجديد التالي دون أن يُحذف شيء، فتبقى المقررات والاختبارات والملفات محفوظة وتعود عند الترقية. / «من يرى بيانات الطالب في «التعلّم»؟» — المركز هو المسؤول عن بيانات طلابه في «التعلّم»، والمنصة تعالجها نيابةً عنه. يرى الطالب تقدّمه ونتائجه، ويرى ولي الأمر تقدّم أبنائه ونتائجهم، ويرى المدرس طلاب مقرراته فقط.
+
+**EN**
+
+- **h1:** Online learning for your students
+- **tag:** New
+- **lead:** Online courses, lessons and quizzes your students study in the center’s portal on a phone or a computer, with encrypted videos that do not play outside the student’s account. “Learning” is included in the Learning plan and in the free trial.
+- **mock:** — (a `centered` hero: no mock screen shows «التعلّم» yet)
+- **Courses with their units and lessons** — A course is made of units, and each unit of lessons: text lessons with math, physics and chemistry formulas, PDF files, video lessons from YouTube, Vimeo, Google Drive, Facebook and other platforms, and online quizzes. A platform’s player loads only when the learner presses play.
+- **Online quizzes, graded automatically** — Write your questions in the question bank, in types such as “Multiple choice (one answer)”, “True or false”, “Numeric answer” and “Essay”, then build a quiz from questions you pick or that are drawn at random from the bank, and set its duration and dates. The quiz is graded automatically, except essays, which the teacher grades, and it can be linked to an exam in “Exams” so that its marks go there.
+- **Protected video lessons** — Upload a lesson video yourself: it is processed on the platform’s servers, and your students watch it in your center’s portal in a protected player, with encrypted videos that do not play outside the student’s account, one device at a time and a limit on devices, and a moving watermark that reveals who leaked the video.
+- **Students sign in themselves; guardians follow** — A student signs in with their own mobile number registered at the center, or with their student code and a PIN the center gives them, and studies in the portal on a phone or a computer. Guardians follow their children’s progress and results.
+- **You choose who studies each course** — Open a course to all the center’s students, a group’s students, a grade, those who paid the month or the full course, or one student. Access follows the center’s own data: when a student moves to another group, pays the month or has a payment cancelled, what they see changes at once.
+- **5 GB for learning files** — The Learning plan includes 5 GB for the files you upload to “Learning”: the PDFs, pictures and diagrams in your lessons, and videos once converted, in all their qualities. A video’s original file, kept for 30 days for reprocessing, does not count, nor do video lessons from YouTube and other platforms. The center’s owner adds space with packs of “Extra learning storage 5 GB”, and if the space fills up, nothing is deleted. [Plan and extra storage prices](/pricing)
+- **FAQ:** “Is “Learning” in both plans?” — No. “Learning” is included in the Learning plan and in the free trial, not in the Basic plan. The center owner moves from the Basic plan to the Learning plan on the “Center subscription” page on any day of the paid period, and pays the price difference for the days left in it only. The prices are on the [pricing page](/pricing). / “Can a student record a video?” — Nothing can fully stop screen recording in a browser, and a screen can always be filmed with another phone, but the watermark reveals the account holder. / “What happens to my courses if I go back to the Basic plan?” — “Learning” stops for your students and staff from the next renewal, but nothing is deleted: courses, quizzes and files are kept and come back when you upgrade. / “Who sees a student’s data in “Learning”?” — The center is the controller of its students’ data in “Learning”, and the platform processes it on the center’s behalf. The student sees their own progress and results, guardians see their children’s, and a teacher sees only the students of their own courses.
+
 
 ---
 
@@ -422,6 +462,7 @@ below are printed from the seed, so they stay in step).
 | `whatsapp-chat` | محادثات واتساب | WhatsApp chats |
 | `center-website` | موقع المركز | the center website |
 | `portal` | بوابة الطلاب وأولياء الأمور | the student and guardian portal |
+| `learning` | التعلّم الإلكتروني | online learning |
 | `lms` | ربط المنصة التعليمية | the learning platform |
 | `roles` | الأدوار والصلاحيات | roles and permissions |
 | `import-export` | الاستيراد والتصدير | import and export |

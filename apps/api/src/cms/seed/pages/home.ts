@@ -108,8 +108,9 @@ const tile = (t: Tile) => ({
 
 /**
  * Rows of 7 + 5 and 5 + 7, then 4 + 4 + 4 twice, then 7 + 5 (docs/DESIGN.md §9.7): twelve tiles, the catalog's limit.
- * The four new features are small icon tiles with the «جديد» badge (BENTO_VISUALS has no picture for them; the showcase
- * rows below draw them). The desktop app («قريبًا») and the center address stay on /features.
+ * The four new features and Phase 10's «التعلّم» are small icon tiles with the «جديد» badge (BENTO_VISUALS has no picture
+ * for them; the showcase rows below draw the four). The desktop app («قريبًا»), the center address and the tadreb.live
+ * connection stay on /features.
  */
 const bento = section('homebento', 'feature-bento', 'default', {
   title: l('كل ما يحتاجه المركز في يومه', 'Everything a center needs in a day'),
@@ -168,11 +169,13 @@ const bento = section('homebento', 'feature-bento', 'default', {
       title: ['رسائل التذكير والإشعارات', 'Reminders and notifications'],
       text: ['رسائل جاهزة للغياب والمستحقات، وإشعارات بالتحصيل والغياب والمتأخرات.', 'Ready messages for absences and dues, and notifications for payments, absences and overdue amounts.'],
     }),
+    // Phase 10: the built-in «التعلّم» of «باقة التعلّم» takes the tadreb.live connection's tile (twelve is the limit, and
+    // two learning tiles side by side would read as one feature); /features/lms stays on /features and in the footer
     tile({
-      icon: 'book-open', size: 's', visual: 'lms', href: '/features/lms',
-      title: ['المنصة التعليمية', 'Learning platform'],
-      text: ['إن كان لمركزك موقع تعليمي على tadreb.live، يشترك الطالب في دورة الشهر تلقائيًا عند سداده.',
-        'If your center has a learning site on tadreb.live, a paid month subscribes the student to that month’s course automatically.'],
+      icon: 'presentation', size: 's', visual: null, isNew: true, href: '/features/learning',
+      title: ['التعلّم الإلكتروني', 'Online learning'],
+      text: ['في باقة التعلّم: مقررات ودروس واختبارات إلكترونية يدرسها طلابك في بوابة المركز.',
+        'In the Learning plan: online courses, lessons and quizzes your students study in the center’s portal.'],
     }),
     tile({
       icon: 'shield-check', size: 'l', visual: 'roles', href: '/features/roles',

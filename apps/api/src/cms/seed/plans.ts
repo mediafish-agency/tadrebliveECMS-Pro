@@ -15,7 +15,10 @@
  * shipped value. Prices are never seeded by the CMS seed; 0018 inserts the Learning plan's and the pack's (1,640 / 16,400
  * and 150 / 1,500 EGP, VAT included) only while they have none — the Basic plan's prices stay the admin's.
  */
-import type { L, SaasPlanFeature } from '@ecms/shared';
+import {
+  DEFAULT_LIFECYCLE, DEFAULT_LRN_SETTINGS, SAAS_LEARNING_PLAN_STORAGE_BYTES, SAAS_STORAGE_PACK_BYTES, SAAS_VAT_RATE, saasStoragePackName, type L,
+  type SaasPlanFeature,
+} from '@ecms/shared';
 import { l } from './kit.js';
 
 export const SEED_PLAN_CODE = 'standard';
@@ -80,3 +83,27 @@ export const STORAGE_PACK_DESCRIPTION: L = l(
   'تضيف 5 جيجابايت إلى مساحة ملفات التعلّم في باقة التعلّم، وتتجدد مع اشتراك المركز.',
   'Adds 5 GB to the learning files storage of the Learning plan, renewed with the center’s subscription.',
 );
+
+/* ------------------------------------------------------------------ the numbers the «التعلّم» copy states (P10 site) */
+
+/** «5 جيجابايت» / “5 GB” of a byte count, in GiB to one decimal (as saas-plans.ts names the pack: saasStoragePackName). */
+export const gbText = (bytes: number): L => {
+  const gb = Math.round((bytes / 1024 ** 3) * 10) / 10;
+  return l(`${gb} جيجابايت`, `${gb} GB`);
+};
+
+/**
+ * The numbers the site's «التعلّم» copy states, taken from the shared data (never typed in the copy): the Learning
+ * plan's included learning storage and the pack's size and name (saas-plans.ts, = migration 0018's limits), how long a
+ * video's original is kept for reprocessing by default (the learning settings' keepSourceDays), the trial's length
+ * (DEFAULT_LIFECYCLE) and the VAT rate.
+ */
+export const LEARNING_COPY_FACTS = {
+  storage: gbText(SAAS_LEARNING_PLAN_STORAGE_BYTES),
+  packSize: gbText(SAAS_STORAGE_PACK_BYTES),
+  packName: saasStoragePackName(SAAS_STORAGE_PACK_BYTES),
+  sourceKeptDays: DEFAULT_LRN_SETTINGS.keepSourceDays,
+  trialDays: DEFAULT_LIFECYCLE.trialDays,
+  vatPct: Math.round(SAAS_VAT_RATE * 100),
+} as const;
+

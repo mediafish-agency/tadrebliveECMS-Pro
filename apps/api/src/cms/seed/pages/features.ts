@@ -4,15 +4,19 @@
  * one against the code and docs/{WHATSAPP,PORTAL,BILLING}.md, docs/CONTRACTS.md «Phase 6 — WP-B»); only the desktop app
  * is marked «قريبًا» (downloads paused) and never sold as available. The features of Phases 3–5 (WhatsApp Business, the
  * WhatsApp chats, the center website, the portal) carry the «جديد» eyebrow on their page and the badge on the overview.
+ * Phase 10: `features/learning` — the built-in «التعلّم» of Phases 9 / 9b that «باقة التعلّم» sells (its claims: the
+ * Learning plan's features, docs/design/copy/learning/claims.md, help 21 / 23, /pricing's FAQ; its numbers from the
+ * shared data, plans.ts LEARNING_COPY_FACTS); `features/lms` stays the tadreb.live connection.
  *
  * A feature page: `hero` (`mockup` with the feature's mock screen, `centered` when it has none), `feature-rows`
  * (`stacked`, four to six blocks), `faq` (two to four questions, FAQPage JSON-LD), `cta-band`. A «قريبًا» page: `hero`
  * with the «قريبًا» eyebrow and «أخبرني عند الإصدار» (the contact form), what to use until then, `cta-band`.
  */
-import type { L, MockScreen, SiteMediaRef, SiteSection } from '@ecms/shared';
+import type { L, MockScreen, SiteLink, SiteMediaRef, SiteSection } from '@ecms/shared';
 import { BOOK_DEMO, NEW_BADGE, NO_SHOT, START_TRIAL, ctaBand, l, link, noText, pageHero, qa, section, seo } from '../kit.js';
 import { withMedia } from '../media/resolve.js';
 import type { SeedMedia } from '../media/types.js';
+import { LEARNING_COPY_FACTS } from '../plans.js';
 import type { SeedPage } from '../types.js';
 import { FEATURE_SHOTS, type FeatureShots } from './feature-shots.js';
 
@@ -25,8 +29,8 @@ interface FeatureCopy {
   title: Pair;
   lead: Pair;
   mock: MockScreen | null;
-  /** the blocks (four to six): [titleAr, textAr, titleEn, textEn] */
-  rows: [string, string, string, string][];
+  /** the blocks (four to six): [titleAr, textAr, titleEn, textEn, its link (optional)] */
+  rows: [string, string, string, string, SiteLink?][];
   /** two to four questions: [qAr, aAr, qEn, aEn] */
   faq: [string, string, string, string][];
   /** a Phase 3–5 feature: the hero's «جديد» eyebrow */
@@ -288,6 +292,46 @@ const FEATURES: FeatureCopy[] = [
     seo: ['بوابة أولياء الأمور لمتابعة الطلاب', 'يتابع ولي الأمر حضور أبنائه ودرجاتهم ونتائجهم ومواعيدهم من هاتفه، بدخول برقم المحمول ورمز عبر واتساب، ويرى طلابه فقط.',
       'Guardian portal to follow each student', 'Parents follow their children’s attendance, marks, results and schedule from their phone, signing in with a mobile number and a WhatsApp code.'],
   },
+  // Phase 10: the built-in «التعلّم» that «باقة التعلّم» sells (Phase 9 / 9b). Every sentence is approved copy: the Learning
+  // plan's features and the P1 / 9b / P2 lines of docs/design/copy/learning/claims.md (verbatim for protection), help
+  // articles 21 and 23, /pricing's FAQ; the numbers are LEARNING_COPY_FACTS (plans.ts). No mock screen shows it yet: `null`.
+  // `order` 15: after the desktop app's 14, so no other page's order moves.
+  {
+    slug: 'learning', key: 'learning', order: 15, mock: null, isNew: true,
+    title: ['التعلّم الإلكتروني لطلاب مركزك', 'Online learning for your students'],
+    lead: ['مقررات ودروس واختبارات إلكترونية يدرسها طلابك في بوابة المركز على الهاتف أو الكمبيوتر، وفيديوهات مشفّرة لا تعمل خارج حساب الطالب. «التعلّم» مشمول في «باقة التعلّم» وفي التجربة المجانية.',
+      'Online courses, lessons and quizzes your students study in the center’s portal on a phone or a computer, with encrypted videos that do not play outside the student’s account. “Learning” is included in the Learning plan and in the free trial.'],
+    rows: [
+      ['مقررات بوحداتها ودروسها', 'المقرر وحدات، وكل وحدة دروس: دروس نصية بمعادلات رياضية وفيزيائية ورموز كيميائية، وملفات PDF، ودروس فيديو من YouTube وVimeo وGoogle Drive وFacebook ومنصات أخرى، واختبارات إلكترونية. ولا يُحمَّل مشغّل المنصة إلا عند الضغط على زر التشغيل.',
+        'Courses with their units and lessons', 'A course is made of units, and each unit of lessons: text lessons with math, physics and chemistry formulas, PDF files, video lessons from YouTube, Vimeo, Google Drive, Facebook and other platforms, and online quizzes. A platform’s player loads only when the learner presses play.'],
+      ['اختبارات إلكترونية بتصحيح تلقائي', 'اكتب أسئلتك في بنك الأسئلة بأنواع منها «اختيار من متعدد (إجابة واحدة)» و«صواب أو خطأ» و«إجابة رقمية» و«سؤال مقالي»، ثم أنشئ الاختبار من أسئلة تختارها أو تُسحب عشوائيًا من البنك، وحدد مدته ومواعيده. يُصحَّح الاختبار تلقائيًا عدا الأسئلة المقالية التي يصححها المدرس، ويمكن ربطه باختبار في «الاختبارات» فتنتقل درجاته إليه.',
+        'Online quizzes, graded automatically', 'Write your questions in the question bank, in types such as “Multiple choice (one answer)”, “True or false”, “Numeric answer” and “Essay”, then build a quiz from questions you pick or that are drawn at random from the bank, and set its duration and dates. The quiz is graded automatically, except essays, which the teacher grades, and it can be linked to an exam in “Exams” so that its marks go there.'],
+      ['دروس الفيديو المحمي', 'ارفع فيديو الدرس بنفسك، فيُعالَج على خوادم المنصة ويشاهده طلابك في بوابة المركز بمشغّل محمي: فيديوهات مشفّرة لا تعمل خارج حساب الطالب، ومشاهدة على جهاز واحد في الوقت نفسه، وحد لعدد الأجهزة، وعلامة مائية متحركة تكشف من سرّب الفيديو.',
+        'Protected video lessons', 'Upload a lesson video yourself: it is processed on the platform’s servers, and your students watch it in your center’s portal in a protected player, with encrypted videos that do not play outside the student’s account, one device at a time and a limit on devices, and a moving watermark that reveals who leaked the video.'],
+      ['يدخل الطالب بنفسه، ويتابع ولي الأمر', 'يدخل الطالب برقم محموله المسجّل لدى المركز، أو بكود الطالب ورقم سري يسلّمه له المركز، ويدرس من البوابة على الهاتف أو الكمبيوتر. ويتابع ولي الأمر تقدّم أبنائه ونتائجهم.',
+        'Students sign in themselves; guardians follow', 'A student signs in with their own mobile number registered at the center, or with their student code and a PIN the center gives them, and studies in the portal on a phone or a computer. Guardians follow their children’s progress and results.'],
+      ['أنت تحدد من يدرس كل مقرر', 'تتيح المقرر لكل طلاب المركز، أو لطلاب مجموعة، أو لصف دراسي، أو لمن دفع الشهر أو الدورة كاملة، أو لطالب بعينه. وتتحدث الإتاحة من بيانات المركز نفسها: إذا انتقل الطالب إلى مجموعة أخرى، أو دفع الشهر، أو أُلغيت دفعته، تغيّر ما يراه في الحال.',
+        'You choose who studies each course', 'Open a course to all the center’s students, a group’s students, a grade, those who paid the month or the full course, or one student. Access follows the center’s own data: when a student moves to another group, pays the month or has a payment cancelled, what they see changes at once.'],
+      [`${LEARNING_COPY_FACTS.storage.ar} لملفات التعلّم`,
+        `تشمل «باقة التعلّم» ${LEARNING_COPY_FACTS.storage.ar} للملفات التي ترفعها إلى «التعلّم»: ملفات PDF والصور والرسوم في الدروس، والفيديوهات بعد تحويلها بكل جوداتها. ولا يُحسب الملف الأصلي للفيديو الذي يُحفظ ${LEARNING_COPY_FACTS.sourceKeptDays} يومًا لإعادة المعالجة، ولا دروس الفيديو من YouTube والمنصات الأخرى. ويزيد مالك المركز المساحة بحزم «${LEARNING_COPY_FACTS.packName.ar}»، وإذا امتلأت المساحة لا يُحذف شيء.`,
+        `${LEARNING_COPY_FACTS.storage.en} for learning files`,
+        `The Learning plan includes ${LEARNING_COPY_FACTS.storage.en} for the files you upload to “Learning”: the PDFs, pictures and diagrams in your lessons, and videos once converted, in all their qualities. A video’s original file, kept for ${LEARNING_COPY_FACTS.sourceKeptDays} days for reprocessing, does not count, nor do video lessons from YouTube and other platforms. The center’s owner adds space with packs of “${LEARNING_COPY_FACTS.packName.en}”, and if the space fills up, nothing is deleted.`,
+        link('أسعار الباقتين والمساحة الإضافية', 'Plan and extra storage prices', '/pricing')],
+    ],
+    faq: [
+      ['هل «التعلّم» مشمول في الباقتين؟', 'لا. «التعلّم» مشمول في «باقة التعلّم» وفي التجربة المجانية، ولا تشمله «الباقة الأساسية». وينتقل مالك المركز من «الباقة الأساسية» إلى «باقة التعلّم» من صفحة «اشتراك المركز» في أي يوم من الفترة المدفوعة، ويدفع فرق السعر بين الباقتين عن الأيام المتبقية منها فقط. تجد الأسعار في صفحة [الأسعار](/pricing).',
+        'Is “Learning” in both plans?', 'No. “Learning” is included in the Learning plan and in the free trial, not in the Basic plan. The center owner moves from the Basic plan to the Learning plan on the “Center subscription” page on any day of the paid period, and pays the price difference for the days left in it only. The prices are on the [pricing page](/pricing).'],
+      ['هل يستطيع الطالب تسجيل الفيديو؟', 'لا توجد وسيلة تمنع تسجيل الشاشة تمامًا في المتصفح، ويمكن دائمًا تصوير الشاشة بهاتف آخر، لكن العلامة المائية تكشف صاحب الحساب.',
+        'Can a student record a video?', 'Nothing can fully stop screen recording in a browser, and a screen can always be filmed with another phone, but the watermark reveals the account holder.'],
+      ['ماذا يحدث لمقرراتي إذا عدت إلى «الباقة الأساسية»؟', 'يتوقف «التعلّم» لطلابك وفريقك من التجديد التالي دون أن يُحذف شيء، فتبقى المقررات والاختبارات والملفات محفوظة وتعود عند الترقية.',
+        'What happens to my courses if I go back to the Basic plan?', '“Learning” stops for your students and staff from the next renewal, but nothing is deleted: courses, quizzes and files are kept and come back when you upgrade.'],
+      ['من يرى بيانات الطالب في «التعلّم»؟', 'المركز هو المسؤول عن بيانات طلابه في «التعلّم»، والمنصة تعالجها نيابةً عنه. يرى الطالب تقدّمه ونتائجه، ويرى ولي الأمر تقدّم أبنائه ونتائجهم، ويرى المدرس طلاب مقرراته فقط.',
+        'Who sees a student’s data in “Learning”?', 'The center is the controller of its students’ data in “Learning”, and the platform processes it on the center’s behalf. The student sees their own progress and results, guardians see their children’s, and a teacher sees only the students of their own courses.'],
+    ],
+    tryName: ['التعلّم الإلكتروني', 'online learning'],
+    seo: ['التعلّم الإلكتروني لطلاب مركزك التعليمي', 'مقررات ودروس واختبارات إلكترونية بتصحيح تلقائي في بوابة مركزك، وفيديوهات مشفّرة لا تعمل خارج حساب الطالب، في باقة التعلّم.',
+      'Online learning for your center’s students', 'Online courses, lessons and auto-graded quizzes in your portal, and encrypted videos that do not play outside the student’s account. In the Learning plan.'],
+  },
   {
     slug: 'lms', key: 'lms', order: 10, mock: null,
     title: ['المنصة التعليمية', 'Learning platform'],
@@ -454,7 +498,7 @@ function featurePage(f: FeatureCopy): SeedPage {
     const rows = section(id('rows'), 'feature-rows', 'stacked', {
       title: noText(),
       subtitle: noText(),
-      items: f.rows.map(([ta, xa, te, xe]) => ({ title: l(ta, te), text: l(xa, xe), bullets: [], media: null, mock: null, link: null, before: noText(), ...NO_SHOT() })),
+      items: f.rows.map(([ta, xa, te, xe, more]) => ({ title: l(ta, te), text: l(xa, xe), bullets: [], media: null, mock: null, link: more ?? null, before: noText(), ...NO_SHOT() })),
     }, { band: 'white' });
     const faq = section(id('faq'), 'faq', 'accordion', {
       title: l('الأسئلة الشائعة', 'Frequently asked questions'),
@@ -567,12 +611,16 @@ const overview: SeedPage = {
         card('banknote', 'payments', ['المدفوعات والأقساط والاسترداد', 'Payments, installments and refunds'],
           ['خطط دفع مرنة، ورصيد ومتأخرات محسوبة دائمًا.', 'Flexible plans, with credit and overdue amounts always up to date.']),
       ], 'paper'),
+      // Phase 10: «التعلّم» (the Learning plan only, as its card says) beside the tadreb.live connection, two by two
       group('featuresfamilies', l('الطلاب وأولياء الأمور', 'Students and parents'), [
         card('graduation-cap', 'marks', ['الدرجات ونتائج واتساب', 'Marks and WhatsApp results'], ['تسميع وواجب واختبارات، ورابط نتائج لكل طالب.', 'Recitation, homework and exams, with a results link for every student.']),
         card('bell', 'reminders', ['رسائل التذكير والإشعارات', 'Reminders and notifications'], ['رسائل جاهزة لأولياء الأمور، وتنبيهات فورية لفريقك.', 'Ready messages for parents, live alerts for your team.']),
+        card('presentation', 'learning', ['التعلّم الإلكتروني', 'Online learning'],
+          ['في باقة التعلّم: مقررات ودروس واختبارات إلكترونية في بوابة المركز، وفيديوهات مشفّرة لا تعمل خارج حساب الطالب.',
+            'In the Learning plan: online courses, lessons and quizzes in the center’s portal, and encrypted videos that do not play outside the student’s account.'], true),
         card('book-open', 'lms', ['المنصة التعليمية', 'Learning platform'],
           ['اشتراك تلقائي في دورة الشهر على tadreb.live عند السداد.', 'Automatic enrollment in the month’s course on tadreb.live once it is paid.']),
-      ], 'white'),
+      ], 'white', 2),
       group('featuresadmin', l('الإدارة', 'Running the center'), [
         card('shield-check', 'roles', ['الأدوار والصلاحيات', 'Roles and permissions'], ['لكل مستخدم ما يحتاجه فقط.', 'Every user gets exactly what they need.']),
         card('file-spreadsheet', 'import-export', ['الاستيراد والتصدير', 'Import and export'], ['انقل بياناتك من إكسل، وصدّر أي قائمة.', 'Bring your data from Excel and export any list.']),

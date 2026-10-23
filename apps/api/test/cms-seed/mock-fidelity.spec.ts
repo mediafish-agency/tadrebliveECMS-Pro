@@ -137,6 +137,10 @@ const NOT_SEEDED: Record<string, string[]> = {
     'A flat price per center, monthly or yearly, including 14% VAT. No per-student fees and no features held back for a higher tier.',
     'لا. تبدأ التجربة دون أي بيانات دفع، وتستمر 14 يومًا بكل المزايا. وعند انتهائها تختار الدفع الشهري أو السنوي.',
     'No. The trial starts without any payment details and lasts 14 days with every feature. When it ends, you choose to pay monthly or yearly.',
+    // the built-in «التعلّم» (/features/learning) took the tadreb.live connection's bento tile (twelve tiles at most; two
+    // learning tiles would read as one feature); /features/lms stays on /features and in the footer
+    'إن كان لمركزك موقع تعليمي على tadreb.live، يشترك الطالب في دورة الشهر تلقائيًا عند سداده.',
+    'If your center has a learning site on tadreb.live, a paid month subscribes the student to that month’s course automatically.',
   ],
 };
 const EXCEPTIONS = new Set(Object.values(NOT_SEEDED).flat());

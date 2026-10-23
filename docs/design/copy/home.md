@@ -95,8 +95,9 @@ number and the website designs; both stay true and are told on the reminders and
 
 ## Feature bento
 
-Twelve tiles (the catalog's limit), rows of 7 + 5, 5 + 7, 4 + 4 + 4 twice, 7 + 5. The four new features are small
-icon tiles with the «جديد» badge; the desktop app («قريبًا») and the center address stay on `/features`.
+Twelve tiles (the catalog's limit), rows of 7 + 5, 5 + 7, 4 + 4 + 4 twice, 7 + 5. The four new features and Phase 10's
+«التعلّم» (`/features/learning`) are small icon tiles with the «جديد» badge; the desktop app («قريبًا»), the center address
+and (Phase 10: «التعلّم» took its tile) the tadreb.live connection `/features/lms` stay on `/features`.
 
 | Key | AR | EN |
 |---|---|---|
@@ -121,8 +122,8 @@ icon tiles with the «جديد» badge; the desktop app («قريبًا») and t
 | portal.text | الحضور والدرجات والنتائج والمواعيد على هاتف ولي الأمر. | Attendance, marks, results and the schedule on the parent’s phone. |
 | reminders.title | رسائل التذكير والإشعارات | Reminders and notifications |
 | reminders.text | رسائل جاهزة للغياب والمستحقات، وإشعارات بالتحصيل والغياب والمتأخرات. | Ready messages for absences and dues, and notifications for payments, absences and overdue amounts. |
-| lms.title | المنصة التعليمية | Learning platform |
-| lms.text | إن كان لمركزك موقع تعليمي على tadreb.live، يشترك الطالب في دورة الشهر تلقائيًا عند سداده. | If your center has a learning site on tadreb.live, a paid month subscribes the student to that month’s course automatically. |
+| learning.title «جديد» | التعلّم الإلكتروني | Online learning |
+| learning.text | في باقة التعلّم: مقررات ودروس واختبارات إلكترونية يدرسها طلابك في بوابة المركز. | In the Learning plan: online courses, lessons and quizzes your students study in the center’s portal. |
 | roles.title | الأدوار والصلاحيات | Roles and permissions |
 | roles.text | لكل مستخدم دوره. المدرس يرى مجموعاته ودرجات طلابه فقط، دون المبالغ. | Every user gets a role. Teachers see their own groups and their students’ marks, never the money. |
 | import.title | الاستيراد والتصدير | Import and export |
@@ -318,7 +319,7 @@ list is what both plans include; «تفاصيل الأسعار» leads to both p
 |---|---|---|
 | about | نظام عربي لإدارة المراكز التعليمية في مصر: الحضور والتحصيل والدرجات ورسائل أولياء الأمور. | The Arabic-first system for education centers in Egypt: attendance, payments, marks and messages to parents. |
 | col.product | المنتج | Product |
-| product links | المزايا، الأسعار، واتساب للأعمال، موقع المركز، بوابة أولياء الأمور، شاشة الاستقبال، الحضور الذاتي، المنصة التعليمية | Features, Pricing, WhatsApp Business, Center website, Parent portal, Reception screen, Self check-in, Learning platform |
+| product links | المزايا، الأسعار، التعلّم الإلكتروني، واتساب للأعمال، موقع المركز، بوابة أولياء الأمور، شاشة الاستقبال، الحضور الذاتي، المنصة التعليمية | Features, Pricing, Online learning, WhatsApp Business, Center website, Parent portal, Reception screen, Self check-in, Learning platform |
 | col.company | الشركة | Company |
 | company links | من نحن، المدونة، تواصل معنا، احجز عرضًا توضيحيًا | About us, Blog, Contact us, Book a demo |
 | col.help | المساعدة | Help |

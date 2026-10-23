@@ -158,8 +158,12 @@ describe('the copy after Phase 10: two plans, no «one plan» claim, protected v
   });
 
   it('protected video (offered since 2026-10-23): only the approved P2 lines, never a forbidden claim (claims.md)', () => {
+    // + (Phase 10, /features/learning and /p/learning-video) the honest limit, approved as written with help 23's «حدود
+    // الحماية» and the staff-side help (claims.md P2): never a promise, the one sentence that says what cannot be stopped
     const P2 = [/فيديوهات مشفّرة لا تعمل خارج حساب الطالب/g, /علامة مائية متحركة تكشف من سرّب الفيديو/g, /Encrypted videos that do not play outside the student’s account/gi,
-      /a moving watermark that reveals who leaked the video/gi];
+      /a moving watermark that reveals who leaked the video/gi,
+      /لا توجد وسيلة تمنع تسجيل الشاشة تمامًا في المتصفح، ويمكن دائمًا تصوير الشاشة بهاتف آخر، لكن العلامة المائية تكشف صاحب الحساب\./g,
+      /Nothing can fully stop screen recording in a browser, and a screen can always be filmed with another phone, but the watermark reveals the account holder\./g];
     const FORBIDDEN = /لا يمكن تسجيل|حماية كاملة|DRM|يمنع التصوير|cannot be recorded|full protection|prevents filming/i;
     for (const t of [...SEED_PAGES.map((p) => JSON.stringify(p.doc)), JSON.stringify(LEARNING_PLAN_FEATURES), render('pricing', 'ar'), render('pricing', 'en')]) {
       expect(t).not.toMatch(FORBIDDEN);
