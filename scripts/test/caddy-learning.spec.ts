@@ -7,8 +7,8 @@
  *    answer the SPA on a center host (center.caddy `(center_spa)` around `(spa)`, and ecms-site's route for its fallback
  *    answers), so its `?` defaults take the place of `(common)`'s pair by nesting; the centers' fail-open route (an error
  *    route) sets the same after its own pair. Each policy is the SPA's of today plus, and only plus: `worker-src 'self'`
- *    and `frame-src 'self' https://www.youtube-nocookie.com` ('self' as before, when frame-src fell back to default-src:
- *    the website builder's preview frame) — all a pilot without the bucket needs; with the bucket also the learning CDN
+ *    and `frame-src 'self' https:` (Phase 9b: a lesson's frame from any https platform, YouTube's included, created only
+ *    after the press; 'self' as before, when frame-src fell back to default-src: the website builder's preview frame) — all a pilot without the bucket needs; with the bucket also the learning CDN
  *    in img-src / media-src / connect-src and the bucket's endpoint in connect-src (the staff only: the portal opens a PDF
  *    as a page, never fetches it). ECMS_LEARNING unset: every answer exactly as before, whatever the origins.
  *  - The console and the platform host never get it; an upstream's own CSP (the API, ecms-site's pages, /files/*) is
@@ -19,11 +19,14 @@
  *    media CDN like the site's; a PDF or a source is never a file there.
  *  - api.caddy: request bodies stay capped at 12 MB, but the local learning store's PUTs (L-A3's
  *    `/api/public/learn-files/<token>`, a pilot without the bucket) take up to the largest PDF (LRN_UPLOAD_LIMITS).
+ *  - Protected playback's session paths (`/api/portal/learn/play/<sid>/…?t=<ticket>`, the staff preview's
+ *    `/api/learning/play/…`) never reach the access log on any host that logs (Phase 9b security review #7), in both
+ *    ECMS_LEARNING states; `caddy validate` passes in both.
  * Real Caddy (CADDY_BIN, else .tmp/caddy-bin/caddy): the production Caddyfile rewritten for plain http on local ports
  * (caddy-harness.ts), with and without the variables, in front of stand-ins.
  */
 import { spawnSync, type ChildProcess } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, request, type Server } from 'node:http';
 import { createServer as createNetServer, type Server as NetServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -38,7 +41,11 @@ import {
 const S3 = '{$ECMS_LEARN_S3_ORIGIN}';
 const CDN = '{$ECMS_LEARN_CDN_ORIGIN}';
 const MEDIA = '{$ECMS_MEDIA_ORIGIN}';
-const YOUTUBE = 'https://www.youtube-nocookie.com';
+/**
+ * Phase 9b («The CSP decision», docs/CONTRACTS.md): a lesson's frame from ANY https platform (YouTube's included), only
+ * after the press — the scheme source, never a list of hosts.
+ */
+const FRAMES = 'https:';
 
 /**
  * The learning policy of a surface: the SPA's CSP of today (with the media CDN's origin when `media` is set) plus
@@ -46,7 +53,7 @@ const YOUTUBE = 'https://www.youtube-nocookie.com';
  * img-src, media-src and connect-src, and the bucket's endpoint in connect-src for the staff only.
  */
 function learnCsp(surface: 'staff' | 'portal', media: string | null, bucket: { s3: string; cdn: string } | null): string {
-  let out = (media ? spaCspWith(media) : SPA_CSP).replace("frame-ancestors 'none'", `worker-src 'self'; frame-src 'self' ${YOUTUBE}; frame-ancestors 'none'`);
+  let out = (media ? spaCspWith(media) : SPA_CSP).replace("frame-ancestors 'none'", `worker-src 'self'; frame-src 'self' ${FRAMES}; frame-ancestors 'none'`);
   if (bucket) {
     out = out
       .replace(/(img-src [^;]+)/, `$1 ${bucket.cdn}`)
@@ -104,7 +111,10 @@ describe('the snippets', () => {
           expect([...now.keys()].filter((k) => !base.has(k)), what).toEqual(['worker-src', 'frame-src']);
           expect(now.get('worker-src')).toEqual(["'self'"]);
           // 'self' kept: before, frame-src fell back to default-src 'self' (the website builder's preview frame)
-          expect(now.get('frame-src')).toEqual(["'self'", YOUTUBE]);
+          expect(now.get('frame-src')).toEqual(["'self'", FRAMES]);
+          // a scheme source for frames only: no wildcard host, no http:, nothing third-party in any other directive
+          for (const [name, sources] of now) if (name !== 'frame-src') expect(sources, `${what} ${name}`).not.toContain('https:');
+          expect(learnCsp(surface, m, bucket)).not.toMatch(/youtube|http:(?!\/\/)/);
           expect(now.get('script-src')).toBeUndefined();
           expect(now.get('connect-src'), what).toEqual(!bucket ? ["'self'"] : surface === 'staff' ? ["'self'", bucket.s3, bucket.cdn] : ["'self'", bucket.cdn]);
           expect(now.get('frame-ancestors')).toEqual(["'none'"]);
@@ -189,6 +199,18 @@ describe('the snippets', () => {
     expect(LRN_UPLOAD_LIMITS.partBytes).toBeLessThanOrEqual(LRN_UPLOAD_LIMITS.pdfMaxBytes);
     // inside the /api/* handle: no new top-level route (their order keeps /__site first)
     expect(api.split('handle /api/* {')[1]!.split('\n\t}')[0]).toContain('@learnFiles');
+  });
+
+  it('protected playback\'s session paths and tickets never in the access log: (api) on every host that imports it, the marketing API block too (security review #7)', () => {
+    const rule = '\t\t@learnPlay path /api/portal/learn/play/* /api/learning/play/*\n\t\tlog_skip @learnPlay\n';
+    const api = snippet('api');
+    expect(api.split('handle /api/* {')[1]!.split('\n\t}')[0]).toContain(rule);
+    expect(matcherPaths(api, 'learnPlay')).toEqual(['/api/portal/learn/play/*', '/api/learning/play/*']);
+    const marketing = snippet('platform_marketing');
+    expect(marketing).not.toMatch(/^\timport api\b/m);
+    expect(marketing.split('handle /api/* {')[1]).toContain(rule);
+    // every host block that logs reaches one of the two: its state imports (api), or it is the marketing state
+    for (const name of ['platform_spa', 'platform_site', 'platform_console', 'center', 'center_site']) expect(snippet(name), name).toMatch(/^\timport api \{args\[0\]\}$/m);
   });
 });
 
@@ -327,7 +349,7 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy: the learning CSP', ()
     }
   });
 
-  it('on, without the bucket (a pilot on the API\'s disk): YouTube\'s frame and workers only, the staff and the portal alike; one origin alone is no bucket', async () => {
+  it('on, without the bucket (a pilot on the API\'s disk): lessons\' frames (https:) and workers only, the staff and the portal alike; one origin alone is no bucket', async () => {
     for (const [p, mediaOrigin] of [[port.local, null], [port.mediaLocal, ORIGIN], [port.s3Only, null]] as const) {
       for (const path of [...STAFF_PATHS, ...PORTAL_PATHS]) expect(await csp(p, CENTER, path), `${p} ${path}`).toBe(learnCsp('staff', mediaOrigin, null));
       expect(await csp(p, 'ecms.localhost', '/signup'), 'the platform').toBe(mediaOrigin ? spaCspWith(mediaOrigin) : SPA_CSP);
@@ -375,6 +397,45 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy: the learning CSP', ()
       }
     }
   }, 40_000);
+
+  it('the playback\'s session paths and tickets stay out of the access log on every host, in both ECMS_LEARNING states; the rest is logged (security review #7)', async () => {
+    const sid = '3f0c8a52-6c1e-4f1a-9a77-0b5a1c2d3e4f';
+    const ticket = 'TiCkEtOfThePlayback0123';
+    const play = [`/api/portal/learn/play/${sid}/master.m3u8?t=${ticket}`, `/api/portal/learn/play/${sid}/720p.m3u8?t=${ticket}`, `/api/portal/learn/play/${sid}/k/7?t=${ticket}`,
+      `/api/learning/play/${sid}/k/2?t=${ticket}`, `/api/Portal/Learn/Play/${sid}/k/1?t=${ticket}`, `/api/x/../portal/learn/play/${sid}/k/3?t=${ticket}`];
+    for (const name of ['plain', 'learn'] as const) {
+      const log = join(dir, name, 'access.log');
+      for (const host of [CENTER, PUBLISHED, 'ecms.localhost', 'admin.ecms.localhost']) {
+        for (const path of play) await get(port[name], host, path);
+        await get(port[name], host, `/api/public/health?probe=${name}-${host}`);
+      }
+      // the control requests are there (the log works), the playback's never
+      const hosts = [CENTER, PUBLISHED, 'ecms.localhost', 'admin.ecms.localhost'];
+      const deadline = Date.now() + 5000;
+      let text = '';
+      while (Date.now() < deadline) {
+        text = existsSync(log) ? readFileSync(log, 'utf8') : '';
+        if (hosts.every((h) => text.includes(`probe=${name}-${h}`))) break;
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      for (const h of hosts) expect(text, `${name} ${h}`).toContain(`probe=${name}-${h}`);
+      expect(text, name).not.toContain(ticket);
+      expect(text, name).not.toContain(sid);
+    }
+  });
+
+  it('`caddy validate`: the production Caddyfile (its log in a temp file) is valid with ECMS_LEARNING unset and on', () => {
+    for (const [name, env] of [['validate-off', {}], ['validate-on', { ECMS_LEARNING: 'on', ECMS_LEARN_S3_ORIGIN: LEARN_S3, ECMS_LEARN_CDN_ORIGIN: LEARN_CDN }]] as const) {
+      const d = join(dir, name);
+      mkdirSync(d, { recursive: true });
+      writeFileSync(join(d, 'Caddyfile'), CADDYFILE.replaceAll('/var/log/caddy/ecms.log', join(d, 'access.log')));
+      rmSync(join(d, 'caddy'), { recursive: true, force: true });
+      spawnSync('cp', ['-r', join(ROOT, 'deploy/caddy'), join(d, 'caddy')]);
+      const r = spawnSync(CADDY!, ['validate', '--config', join(d, 'Caddyfile'), '--adapter', 'caddyfile'], { encoding: 'utf8', env: caddyEnv(d, env) });
+      expect(r.status, `${name}: ${r.stderr.slice(-800)}`).toBe(0);
+      expect(r.stdout + r.stderr).toContain('Valid configuration');
+    }
+  });
 
   it('/learn and /learn/* reach ecms-site on a center host; /learning stays the SPA\'s', async () => {
     for (const path of ['/learn', '/learn/math-sec3']) expect((await get(port.plain, CENTER, path)).headers['x-ecms-renderer'], path).toBe('site');

@@ -229,11 +229,14 @@ describe.skipIf(!w.up)('the portal producers (their real code paths)', () => {
   });
 
   it('the sweep\'s absences: a taken session over by 15 minutes, absent students, once', async () => {
-    const yesterday = (await one<{ d: string }>(sql`select to_char(${today}::date - 1, 'YYYY-MM-DD') as d`)).d;
-    const sid = await session(yesterday, '20:00', '21:00');
+    // a session that ended two hours ago (Cairo) — inside the sweep's window (over by 15 minutes, ended within 24 hours)
+    // whatever the time of day (a fixed «yesterday 20:00–21:00» fell out of the 24 hours every evening after 21:00)
+    const w = await one<{ d: string; s: string; e: string }>(sql`select to_char(t - interval '1 minute', 'YYYY-MM-DD') as d,
+      to_char(t - interval '1 minute', 'HH24:MI') as s, to_char(t, 'HH24:MI') as e from (select date_trunc('minute', now() at time zone 'Africa/Cairo') - interval '2 hours' as t) x`);
+    const sid = await session(w.d, w.s, w.e);
     await c.db.execute(sql`update class_sessions set attendance_taken_at = now(), state = 'done' where id = ${sid}`);
     await c.db.execute(sql`insert into attendance (session_id, student_id, group_id, session_date, status) values
-      (${sid}, ${c.students.s1}, ${group}, ${yesterday}::date, 'absent'), (${sid}, ${c.students.s3}, ${group}, ${yesterday}::date, 'present')`);
+      (${sid}, ${c.students.s1}, ${group}, ${w.d}::date, 'absent'), (${sid}, ${c.students.s3}, ${group}, ${w.d}::date, 'present')`);
     const job = new AttendanceSweepJob();
     await job.sweepCenter(db(), c.tenant, today);
     expect((await notes()).map((n) => [n.identityId, n.studentId, n.kind])).toEqual([[ids.g1, c.students.s1, 'attendance.absent']]);

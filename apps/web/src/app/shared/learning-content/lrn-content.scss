@@ -56,6 +56,40 @@
     color: var(--ecms-text-2); text-align: center; font: var(--ecms-font-label);
   }
 
+  // a cloze's blanks (P3): numbered in the document's order — the taker's «الفراغ n» inputs follow the same order
+  counter-reset: lrn-blank;
+  .lrn-blank {
+    counter-increment: lrn-blank;
+    display: inline-flex; align-items: baseline; gap: 0.25em; margin-inline: 0.2em; white-space: nowrap;
+    &::before { content: '(' counter(lrn-blank) ')'; direction: ltr; unicode-bidi: isolate; font-weight: 600; font-size: 0.85em; color: var(--ecms-text-2); }
+  }
+  .lrn-blank-line { display: inline-block; inline-size: 4.5em; border-block-end: 2px solid var(--ecms-border-strong, #999); translate: 0 -0.2em; }
+
+  // Phase 9b (depth): callouts — a tinted box with a strong start edge, the tone's icon and label (never colour alone)
+  .lrn-callout {
+    display: block; margin-block: 0 0.9em; padding: 0.7em 1em 0.75em; border-radius: var(--ecms-radius-s, 8px);
+    border: 1px solid var(--ecms-border); border-inline-start-width: 4px; background: var(--ecms-surface-2);
+    > ecms-lrn-blocks > :last-child { margin-block-end: 0; }
+  }
+  .lrn-callout-title {
+    display: flex; align-items: center; gap: 0.4em; margin: 0 0 0.35em; font-weight: 600; line-height: 1.5;
+    tui-icon { font-size: 1.15em; flex: none; }
+  }
+  .lrn-callout-note { border-inline-start-color: var(--ecms-info); background: var(--ecms-info-bg); }
+  .lrn-callout-note .lrn-callout-title { color: var(--ecms-info); }
+  .lrn-callout-tip { border-inline-start-color: var(--ecms-ok); background: var(--ecms-ok-bg); }
+  .lrn-callout-tip .lrn-callout-title { color: var(--ecms-ok); }
+  .lrn-callout-warning { border-inline-start-color: var(--ecms-warn); background: var(--ecms-warn-bg); }
+  .lrn-callout-warning .lrn-callout-title { color: var(--ecms-warn); }
+
+  // Phase 9b (depth): a diagram = its SVG over its background picture in one box; a molecule = its SVG on white
+  .lrn-diagram-box { position: relative; display: block; inline-size: 100%; line-height: 0; }
+  .lrn-diagram-box img { display: block; inline-size: 100%; block-size: auto; border-radius: 0; }
+  .lrn-diagram-box .lrn-diagram-bg { position: absolute; inset: 0; block-size: 100%; object-fit: fill; }
+  .lrn-diagram-box .lrn-diagram-svg { position: relative; }
+  .lrn-diagram .lrn-diagram-box { border-radius: var(--ecms-radius-s, 8px); overflow: hidden; box-shadow: 0 0 0 1px var(--ecms-border); }
+  .lrn-molecule img { background: #fff; }
+
   &.lrn-compact {
     font-size: 15px; line-height: 1.6;
     p { margin-block-end: 0.35em; }
@@ -66,5 +100,6 @@
 @media print {
   .lrn-content { font-size: 12pt; color: #000; }
   .lrn-content .lrn-table-wrap { overflow: visible; }
-  .lrn-content .lrn-image, .lrn-content table, .lrn-content .lrn-math-block { break-inside: avoid; }
+  .lrn-content .lrn-image, .lrn-content table, .lrn-content .lrn-math-block, .lrn-content .lrn-callout { break-inside: avoid; }
+  .lrn-content .lrn-callout { background: none; }
 }

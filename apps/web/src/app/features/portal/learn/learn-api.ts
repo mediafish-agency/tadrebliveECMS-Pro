@@ -5,7 +5,8 @@ import {
   LEARN_PATHS, LEARN_SIGN_IN_PATHS,
   type AttemptAnswersRequest, type AttemptNextRequest, type AttemptResult, type AttemptReview, type AttemptSaved, type AttemptView,
   type LearnCourseView, type LearnCoursesResponse, type LearnLessonView, type LearnMe, type LearnProgressRequest, type LearnSummary,
-  type LrnFileLink, type PortalAuthResponse, type PortalCodeSignInRequest, type PortalPinChangeRequest, type QuizIntro,
+  type LrnFileLink, type PlayBeat, type PlayBeatAnswer, type PlayStart, type PlayStartRequest, type PortalAuthResponse, type PortalCodeSignInRequest,
+  type PortalPinChangeRequest, type QuizIntro,
 } from '@ecms/shared';
 import { errorCode } from '@ecms/client/portal/portal-errors';
 import { X_ECMS, endReason } from '@ecms/client/portal/portal-session.port';
@@ -100,6 +101,27 @@ export class LearnApi {
 
   review(id: number, attemptId: number): Promise<AttemptReview> {
     return this.call<AttemptReview>('GET', LEARN_PATHS.student(id).review(attemptId));
+  }
+
+  /* ------------------------------------------------------------------ protected video (Phase 9b: video-core's routes, W4's player) */
+
+  /** «تشغيل»: a playback session (PlayStart: the ticketed master playlist, the watermark, the beat rhythm) */
+  playStart(id: number, lessonId: number, body: PlayStartRequest): Promise<PlayStart> {
+    return this.call<PlayStart>('POST', LEARN_PATHS.student(id).play(lessonId), body);
+  }
+
+  playBeat(sid: string, body: PlayBeat): Promise<PlayBeatAnswer> {
+    return this.call<PlayBeatAnswer>('POST', LEARN_PATHS.playBeat(sid), body);
+  }
+
+  /** the session's end (the page may be going away: a keepalive write) */
+  playEnd(sid: string, pos: number): void {
+    this.keepalive('POST', LEARN_PATHS.playEnd(sid), { pos: Math.max(0, Math.floor(pos)) });
+  }
+
+  /** the token of the last call, for hls.js's same-origin playlist / key requests (optional there: they are ticketed) */
+  bearer(): string | null {
+    return this.session.state() === 'in' ? this.lastToken : null;
   }
 
   /** the FOLLOW scope (the guardian's tab) */

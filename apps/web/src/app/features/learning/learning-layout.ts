@@ -7,6 +7,7 @@ import { TuiAvatar } from '@taiga-ui/kit';
 import { filter, map } from 'rxjs';
 import { LRN_TID } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
+import { AppContext } from '../../core/context/app-context';
 import { PageHeader } from '../../core/ui/page-header';
 import { learningAccess } from './learning-access';
 import { LEARNING_SCOPE } from './learning.scope';
@@ -14,7 +15,7 @@ import { LEARNING_SCOPE } from './learning.scope';
 const BASE = '/learning';
 
 interface Tab {
-  key: 'overview' | 'courses' | 'bank' | 'quizzes' | 'media' | 'settings';
+  key: 'overview' | 'courses' | 'bank' | 'quizzes' | 'media' | 'settings' | 'security';
   icon: string;
   link: string;
 }
@@ -26,6 +27,8 @@ const TABS: readonly Tab[] = [
   { key: 'quizzes', icon: 'list-checks', link: 'quizzes' },
   { key: 'media', icon: 'folder-open', link: 'media' },
   { key: 'settings', icon: 'settings-2', link: 'settings' },
+  // Phase 9b (video-core): «تنبيهات الحماية» (manage, protected video on)
+  { key: 'security', icon: 'shield-alert', link: 'security' },
 ];
 
 /**
@@ -91,6 +94,7 @@ export class LearningLayout {
   protected readonly TID = LRN_TID;
   protected readonly base = BASE;
   private readonly auth = inject(AuthService);
+  private readonly ctx = inject(AppContext);
   private readonly router = inject(Router);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
@@ -99,7 +103,8 @@ export class LearningLayout {
     const a = learningAccess(this.auth.user());
     // authoring tabs: teach; the overview and the quizzes (graders read them and reach the attempts): teach or grade;
     // the settings: manage
-    return TABS.filter((t) => (t.key === 'settings' ? a.manage : t.key === 'overview' || t.key === 'quizzes' ? a.teach || a.grade : a.teach));
+    const video = this.ctx.learning()?.video === true;
+    return TABS.filter((t) => (t.key === 'security' ? a.manage && video : t.key === 'settings' ? a.manage : t.key === 'overview' || t.key === 'quizzes' ? a.teach || a.grade : a.teach));
   });
 
   private readonly url = toSignal(this.router.events.pipe(filter((e) => e instanceof NavigationEnd), map(() => this.router.url)), { initialValue: this.router.url });

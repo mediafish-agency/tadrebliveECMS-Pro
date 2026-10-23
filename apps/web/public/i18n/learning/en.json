@@ -48,7 +48,11 @@
     "date": "Date",
     "points": "Points: {{n}}",
     "question": "Question",
-    "answer": "Answer"
+    "answer": "Answer",
+    "bubbleSheet": "Answer sheet",
+    "bubbleHint": "Fill one circle per question (or more for a question with several answers). Written questions are answered on the question paper.",
+    "writeOnPaper": "Answered on the question paper",
+    "studentCode": "Student code"
   },
   "editor": {
     "label": "Content editor",
@@ -88,12 +92,18 @@
       "headerRow": "Header row",
       "deleteRow": "Delete row",
       "deleteCol": "Delete column",
-      "deleteTable": "Delete table"
+      "deleteTable": "Delete table",
+      "callout": "Callout box",
+      "diagram": "Diagram",
+      "molecule": "Structural formula",
+      "blank": "Blank"
     },
     "nv": {
       "math": "Equation: {{source}}",
       "chem": "Chemical equation: {{source}}",
-      "image": "Image: {{alt}}"
+      "image": "Image: {{alt}}",
+      "diagram": "Diagram: {{alt}}",
+      "molecule": "Structural formula: {{alt}}"
     },
     "formula": {
       "newTitle": "Insert equation",
@@ -157,6 +167,95 @@
       "too_many_images": "There are more images than allowed (20).",
       "latex_invalid": "An equation is not valid.",
       "media_unknown": "An image is not available."
+    },
+    "callout": {
+      "tools": "Callout tools",
+      "note": "Note",
+      "tip": "Tip",
+      "warning": "Warning",
+      "remove": "Remove the box"
+    },
+    "diagram": {
+      "newTitle": "New diagram",
+      "editTitle": "Edit the diagram",
+      "toolbar": "Drawing tools",
+      "tools": {
+        "select": "Select and move",
+        "line": "Line",
+        "arrow": "Arrow",
+        "double_arrow": "Two-way arrow",
+        "rect": "Rectangle",
+        "ellipse": "Ellipse",
+        "label": "Text",
+        "freehand": "Freehand",
+        "circuit": "Circuit symbol"
+      },
+      "kinds": {
+        "line": "Line",
+        "arrow": "Arrow",
+        "double_arrow": "Two-way arrow",
+        "rect": "Rectangle",
+        "ellipse": "Ellipse",
+        "label": "Text",
+        "freehand": "Freehand",
+        "circuit": "Circuit symbol"
+      },
+      "color": "Colour",
+      "colors": {
+        "ink": "Black",
+        "red": "Red",
+        "blue": "Blue",
+        "green": "Green",
+        "orange": "Orange",
+        "purple": "Purple",
+        "gray": "Grey",
+        "white": "White"
+      },
+      "stroke": "Line width",
+      "dash": "Dashed line",
+      "fill": "Fill",
+      "labelText": "Label text",
+      "labelFirst": "Type the label text first, then click where it goes on the canvas.",
+      "labelSize": "Text size",
+      "sizes": {
+        "sm": "Small",
+        "md": "Medium",
+        "lg": "Large"
+      },
+      "symbol": "Symbol",
+      "rotate": "Rotation",
+      "symbolLabel": "Symbol label (optional)",
+      "background": "Background picture",
+      "backgroundRemove": "Remove the background",
+      "deleteShape": "Delete the shape",
+      "canvas": "Drawing canvas",
+      "canvasHint": "Choose a tool, then draw on the canvas. To pick a shape use “Select and move” or the list of shapes, then move it with the arrow keys or remove it with Delete.",
+      "shapes": "Shapes: {{n}}",
+      "tooMany": "You have reached the maximum number of shapes (300).",
+      "title": "Diagram title (optional)",
+      "alt": "Alt text",
+      "altHint": "Describe what the diagram shows for someone who cannot see it. This field is required.",
+      "altMissing": "Add alt text for the diagram",
+      "insert": "Insert the diagram",
+      "delete": "Delete the diagram",
+      "loadFailed": "This diagram could not be opened for editing. You can change its alt text and width only.",
+      "invalid": "The diagram has an invalid shape ({{message}})."
+    },
+    "molecule": {
+      "newTitle": "New structural formula",
+      "editTitle": "Edit the structural formula",
+      "canvasLabel": "Structural formula editor",
+      "editorLoading": "Loading the formula editor…",
+      "editorFailed": "The formula editor could not be loaded. Type the formula as SMILES.",
+      "smiles": "Formula as SMILES",
+      "smilesHint": "For example: CCO for ethanol, c1ccccc1 for benzene.",
+      "render": "Show the formula",
+      "invalid": "The formula could not be read. Check it and try again.",
+      "alt": "Alt text",
+      "altHint": "Type the compound’s name or describe the formula for someone who cannot see it. This field is required.",
+      "altMissing": "Add alt text for the formula",
+      "insert": "Insert the formula",
+      "delete": "Delete the formula"
     }
   },
   "subtitle": "Courses, lessons and online quizzes",
@@ -166,7 +265,8 @@
     "bank": "Question bank",
     "quizzes": "Online quizzes",
     "media": "Learning files",
-    "settings": "Learning settings"
+    "settings": "Learning settings",
+    "security": "Protection alerts"
   },
   "navHint": {
     "overview": "Usage and limits",
@@ -174,11 +274,13 @@
     "bank": "Questions and their tags",
     "quizzes": "Quizzes and attempts",
     "media": "Uploaded files",
-    "settings": "Switch on and sign-in"
+    "settings": "Switch on and sign-in",
+    "security": "Suspicious sessions and the session-code search"
   },
   "kinds": {
     "video": "Video lesson",
     "youtube": "YouTube video",
+    "embed": "Video from another platform",
     "text": "Text lesson",
     "pdf": "PDF file",
     "quiz": "Online quiz"
@@ -203,7 +305,9 @@
       "media_not_ready": "A lesson’s file is not ready yet.",
       "quiz_not_published": "A lesson’s quiz is not published yet.",
       "public_needs_slug": "A public course needs a website address.",
-      "public_needs_summary": "A public course needs a short summary."
+      "public_needs_summary": "A public course needs a short summary.",
+      "embed_missing": "A lesson from another platform has no valid link.",
+      "embed_notice": "Publishing a lesson from a platform other than YouTube needs the center owner to accept the updated learning data processing notice in «Learning settings»."
     }
   },
   "upload": {
@@ -237,6 +341,21 @@
     "notes": "Lesson notes",
     "notesPlaceholder": "Notes shown to the student under the lesson (optional)",
     "youtubeLink": "YouTube video link",
+    "embedLink": "Video link or embed code",
+    "embedHint": "Paste the platform’s share link or its embed code (Share → Embed). Platforms such as Vimeo, Google Drive, Facebook and TikTok are accepted, and any link that starts with https://.",
+    "embedPlatform": "Platform: {{platform}}",
+    "embedFrom": "Shown from:",
+    "embedChecking": "Checking the link…",
+    "embedNotYoutube": "This video is not from YouTube. Add it as a «Video from another platform» lesson.",
+    "embedIsYoutube": "This is a YouTube video. Add it as a «YouTube video» lesson so what the student watches counts.",
+    "embedAspect": "Frame shape",
+    "aspects": {
+      "wide": "Wide 16:9",
+      "classic": "4:3",
+      "square": "Square 1:1",
+      "tall": "Tall 9:16"
+    },
+    "embedPreviewHint": "A preview as the student sees it: the video loads from the platform only after a press.",
     "youtubeHint": "Paste the video link, like https://www.youtube.com/watch?v=…",
     "youtubeInvalid": "This is not a valid YouTube video link.",
     "youtubeOpen": "Open the video on YouTube",
@@ -417,6 +536,8 @@
     "portalLink": "Portal settings",
     "noticeAccepted": "The center owner accepted the learning data processing notice on {{date}}.",
     "noticeNeeded": "The center owner must accept the learning data processing notice:",
+    "noticeUpdatedBadge": "Updated version:",
+    "noticeUpdated": "The updated learning data processing notice covers lessons shown from outside video platforms. «Learning» stays on, but publishing a lesson from a platform other than YouTube needs this version accepted:",
     "accept": "Accept the notice",
     "ownerOnly": "Only the center owner can accept this notice.",
     "noticeDone": "The notice is accepted",
@@ -472,7 +593,9 @@
     "questions": "Questions",
     "select": "Select question",
     "noStem": "Question without text",
-    "difficulty": "Difficulty: {{n}}"
+    "difficulty": "Difficulty: {{n}}",
+    "importWord": "Import from Word",
+    "export": "Export to Excel"
   },
   "question": {
     "back": "Back to the question bank",
@@ -515,7 +638,91 @@
       "choice_empty": "Write every choice’s text or remove it.",
       "correct": "Mark the correct answer.",
       "value": "Mark whether the statement is true or false.",
-      "points": "Points are 0 to 100."
+      "points": "Points are 0 to 100.",
+      "numeric_key": "Enter the correct value.",
+      "unit": "Enter the accepted units or turn «The unit is required» off.",
+      "texts": "Enter at least one accepted answer.",
+      "blanks": "Add at least one blank to the question's text.",
+      "blank_texts": "Enter the accepted answers of every blank.",
+      "prompts_count": "Matching needs 2 to 10 items.",
+      "prompt_empty": "Write every item or remove it.",
+      "pairs": "Pick the match of every item.",
+      "ordering_count": "An ordering question needs 3 to 10 items."
+    },
+    "typeHints": {
+      "mcq_single": "The student picks one answer.",
+      "mcq_multi": "The student picks every correct answer.",
+      "true_false": "The student says whether the statement is true or false.",
+      "numeric": "The student types a number, accepted within the tolerance you set.",
+      "short_text": "The student types a word or a short phrase, compared with the accepted answers.",
+      "cloze": "A text with blanks; the student fills each one.",
+      "matching": "The student matches each item of the first column with the second column.",
+      "ordering": "The student puts the items in the right order.",
+      "essay": "The student writes an open answer, graded by the teacher."
+    },
+    "answerTitles": {
+      "mcq_single": "Choices",
+      "mcq_multi": "Choices",
+      "true_false": "Correct answer",
+      "numeric": "Numeric answer",
+      "short_text": "Accepted answers",
+      "cloze": "The blanks' answers",
+      "matching": "Matching",
+      "ordering": "Correct order",
+      "essay": "Grading guide"
+    },
+    "numeric": {
+      "hint": "Enter the correct value and the tolerance. Arabic and Western digits are read, with «٫» or «,» as the decimal point.",
+      "value": "Correct value",
+      "tolerance": "Tolerance (±)",
+      "tolerancePct": "Tolerance (%)",
+      "mode": "Tolerance type",
+      "abs": "Fixed difference",
+      "rel": "Percentage",
+      "add": "Add another accepted value",
+      "unitRequired": "The unit is required",
+      "unitHint": "The student types the unit in its own box; the accepted units are never shown.",
+      "units": "Accepted units (separated by commas)",
+      "previewUnit": "with a box for the unit"
+    },
+    "texts": "Accepted answers",
+    "textsHint": "One accepted answer per line.",
+    "exact": "Exact match",
+    "exactHint": "When off, grading ignores diacritics, hamza forms, taa marbuta, letter case and extra spaces.",
+    "cloze": {
+      "hint": "Place the cursor where the blank goes, then press «Blank» in the toolbar.",
+      "none": "The question's text has no blank yet.",
+      "blank": "Blank {{n}}"
+    },
+    "matching": {
+      "hint": "Write the first column's items, then pick the match of each one from the second column. Extra options may be added as distractors.",
+      "prompts": "First column",
+      "options": "Second column",
+      "promptN": "Item {{n}}",
+      "pairFor": "Match of item {{n}}",
+      "pick": "Choose…",
+      "addPrompt": "Add an item",
+      "removePrompt": "Remove the item",
+      "addOption": "Add an option"
+    },
+    "ordering": {
+      "hint": "Write the items in the right order (at least 3); the student sees them shuffled.",
+      "itemN": "Item {{n}}",
+      "add": "Add an item",
+      "remove": "Remove the item",
+      "preview": "Shown to the student in a random order."
+    },
+    "essay": {
+      "hint": "The student writes text and formulas; the teacher grades it by hand in «Grading».",
+      "guide": "Grading guide (optional)",
+      "guideHint": "The points expected and how the marks are shared. Shown to the grader, and to the student only in the full review."
+    },
+    "scoringP3": "Scoring",
+    "scoringHints": {
+      "mcq_multi": "Proportional: right answers minus wrong ones.",
+      "cloze": "Proportional: the share of blanks right.",
+      "matching": "Proportional: the share of pairs right.",
+      "ordering": "Proportional: the share of neighbouring items in the right order."
     }
   },
   "import": {
@@ -615,6 +822,7 @@
     "scale": "Exam maximum (optional)",
     "examLink": "Link the group",
     "poolTooSmall": "Random set no. {{i}}: {{n}} questions are available, fewer than the {{count}} required.",
+    "orderingTooFew": "Question no. {{i}} is an ordering question with fewer than 3 items. Add an item to it, then publish the quiz.",
     "groups": {
       "timing": "Time and attempts",
       "window": "When it is open",
@@ -632,7 +840,19 @@
     "onePerPageHint": "The student sees one question, then moves on to the next.",
     "allowBackNeeds": "Works with «One question per page»: turn it on first.",
     "showExplanationsHint": "Each question’s explanation shows with its correct answer.",
-    "showExplanationsNeeds": "Works with «The correct answers after the quiz closes»."
+    "showExplanationsNeeds": "Works with «The correct answers after the quiz closes».",
+    "warnings": {
+      "reviewAttempts": "With several attempts, the student learns after the first one which answers were right («Whether each answer was right»), so the next attempt can be answered from that — true / false questions most of all. Choose «The score only» or «The correct answers after the quiz closes», or allow one attempt.",
+      "republish": "This quiz is closed. Publishing it again lets students start new attempts, and those who saw the correct answers in the review after closing will know them. To give one student another try use «Allow one more attempt» in «Attempts and grading», or make a new quiz with other questions.",
+      "republishTitle": "Publish a closed quiz again?",
+      "republishConfirm": "Publish anyway"
+    },
+    "help": {
+      "title": "Important notes on the review",
+      "reviewAttempts": "«Whether each answer was right» with several attempts shows the student whether each answer was right: a true / false key is known after one attempt, a multiple-choice key after a few.",
+      "republish": "Publishing a closed quiz again after its full review lets students retake it knowing the correct answers.",
+      "fullAfterClose": "«The correct answers after the quiz closes» show only once the quiz is closed and every running attempt has ended."
+    }
   },
   "attempts": {
     "back": "Back to the quiz",
@@ -642,7 +862,10 @@
       "in_progress": "In progress",
       "submitted": "Submitted",
       "auto_submitted": "Auto-submitted",
-      "void": "Void"
+      "void": "Void",
+      "needs_grading": "Waiting for grading",
+      "flagged": "With signals",
+      "graded": "Graded"
     },
     "empty": "No attempts.",
     "no": "Attempt {{n}}",
@@ -660,6 +883,234 @@
     "unanswered": "Unanswered",
     "tf": "Correct: {{answer}} · The student’s answer: {{response}}",
     "chosen": "The student’s choice",
-    "key": "The correct answer"
+    "key": "The correct answer",
+    "export": "Export to Excel",
+    "pending": "Waiting for grading",
+    "flagsNote": "Signals (leaving the page, copying, very fast answers…) are worth a look; they are not proof of cheating and never change a score.",
+    "flagsTitle": "Signals to review (not proof)",
+    "p3": {
+      "response": "The student's answer",
+      "accepted": "Accepted",
+      "order": "The student's order",
+      "waiting": "Waiting for grading",
+      "graded": "Graded by the teacher",
+      "gradedBy": "Graded by {{name}}",
+      "score": "Score (of {{max}})",
+      "feedback": "A note for the student (optional)",
+      "saveGrade": "Save the score",
+      "clearGrade": "Remove the manual score",
+      "editGrade": "Change the score",
+      "scoreRange": "A score from 0 to {{max}}, with two decimals at most.",
+      "gradeSaved": "Score saved"
+    }
+  },
+  "word": {
+    "hint": "Choose a Word file (.docx). It is read on your device and never uploaded; you review the questions before saving. Numbered questions and their «A) B) C)» choices are read automatically; the answer comes from a *, bold, highlighting or an «Answers» table.",
+    "reading": "Reading the file…",
+    "valid": "Ready to save: {{n}}",
+    "invalid": "Need a look: {{n}}",
+    "mathType": "MathType equations: {{n}}",
+    "question": "Question {{n}}",
+    "duplicate": "A similar question is already in the bank",
+    "tfKey": "Correct answer: {{v}}",
+    "uploading": "Uploading images: {{n}} of {{total}}",
+    "commit": "Save {{n}} questions",
+    "done": "{{n}} questions saved to the bank",
+    "inStem": "in the question",
+    "inChoice": "in a choice",
+    "inExplanation": "in the explanation",
+    "errors": {
+      "not_docx": "This is not a Word (.docx) file. Save it as .docx and try again.",
+      "too_large": "The file is too large. Split the questions into several files.",
+      "unreadable": "The file could not be read.",
+      "empty": "No questions were found in this file. Number the questions and letter their choices A) B) C)."
+    },
+    "issues": {
+      "no_choices": "This question has no choices.",
+      "one_choice": "The question has one choice only.",
+      "too_many_choices": "More than 10 choices: the first ten were kept.",
+      "no_key": "The correct answer was not found. Put a * before it or write it in an «Answers» table.",
+      "key_unknown_choice": "The written answer matches no choice.",
+      "empty_stem": "The question's text is empty.",
+      "mathtype": "Convert MathType equations to Office equations, then import again.",
+      "math_unsupported": "An equation could not be read; it shows as «[معادلة غير مدعومة]». Edit it after saving or rewrite it in Word.",
+      "image_unreadable": "An image that cannot be read (such as EMF or WMF) was left out.",
+      "content_invalid": "Invalid content",
+      "latex_invalid": "Invalid formula",
+      "invalid": "The question's data is incomplete.",
+      "duplicate_in_file": "The question is repeated in the file.",
+      "answer_invalid": "The answer is not valid.",
+      "choices_required": "The question needs at least two choices."
+    }
+  },
+  "grading": {
+    "link": "Grading",
+    "title": "Grading",
+    "hint": "Attempts with essay answers waiting for a grade, oldest first. Open an attempt and grade each question; the score is counted and sent to «Exams» once grading is complete.",
+    "empty": "No attempts are waiting for grading.",
+    "pending": "Waiting: {{n}}"
+  },
+  "analysis": {
+    "link": "Item analysis",
+    "title": "Item analysis",
+    "quiz": "The quiz's figures",
+    "empty": "No submitted attempts yet.",
+    "approximate": "The results are approximate: fewer than {{n}} attempts.",
+    "attempts": "submitted attempts",
+    "mean": "Mean score",
+    "sd": "Standard deviation",
+    "kr20": "Reliability (KR-20)",
+    "lowReliability": "low reliability",
+    "computedAt": "Computed at:",
+    "noText": "A question without text",
+    "n": "Answered by",
+    "p": "Correct",
+    "d": "Discrimination",
+    "rpb": "Correlation with the score",
+    "distractors": "How the choices were picked",
+    "chosen": "All {{all}} · upper {{upper}} · lower {{lower}}",
+    "flags": {
+      "too_hard": "Too hard",
+      "too_easy": "Too easy",
+      "low_discrimination": "Weak discrimination",
+      "negative_rpb": "Disagrees with the total score",
+      "distractor_unused": "A choice nobody picked",
+      "distractor_upper": "Top students preferred a wrong choice"
+    },
+    "legendTitle": "How to read these numbers",
+    "legend": {
+      "p": "Correct: the share of full-credit answers. Below 20% is too hard, above 95% too easy.",
+      "d": "Discrimination: the share correct in the top 27% of students minus the bottom 27%. Below 0.20 the question does not tell them apart.",
+      "rpb": "Correlation with the score: do students who score well on the rest of the quiz get this one right? Zero or below deserves a look; the key may be wrong.",
+      "kr20": "Reliability: how consistent the whole quiz is. Below 0.6 means low reliability."
+    }
+  },
+  "regrade": {
+    "button": "Regrade",
+    "title": "Regrade",
+    "hint": "If a question's key was wrong, fix it first in the question bank (a new version is saved), then pick it here: the students' saved answers are graded again with the new key. Scores a grader set by hand stay as they are.",
+    "none": "There are no submitted attempts to regrade.",
+    "question": "Question",
+    "pick": "Choose the question…",
+    "preview": "Preview the changes",
+    "apply": "Apply the regrade",
+    "summary": "{{changed}} attempts change, {{unchanged}} do not. From version {{from}} to version {{to}}.",
+    "student": "Student",
+    "before": "Before",
+    "after": "After",
+    "exam": "«Exams»",
+    "examYes": "Updated",
+    "examNo": "—",
+    "done": "{{n}} attempts regraded"
+  },
+  "video": {
+    "off": "Protected video is not enabled for this center. Contact the platform team to enable it.",
+    "drop": "Choose the video file or drag it here",
+    "dropHint": "MP4, MOV, M4V, MKV or WebM. The file is uploaded straight to storage, then processed.",
+    "notVideo": "The file is not a supported video. Choose an MP4, MOV, M4V, MKV or WebM file.",
+    "uploading": "Uploading the video",
+    "keepOpen": "Keep this page open until the upload finishes",
+    "cancelUpload": "Cancel upload",
+    "retry": "Retry",
+    "replace": "Replace video",
+    "keepCurrent": "Keep the current video",
+    "preview": "Preview video",
+    "closePreview": "Close preview",
+    "previewFailed": "The video player could not be loaded. Try again.",
+    "maxViews": "Views allowed",
+    "maxViewsHint": "Leave empty for unlimited viewing. One view is the full length of the video.",
+    "place": "Place in the queue: {{n}}",
+    "etaHours": "Estimated hours until processing finishes: {{n}}",
+    "etaMinutes": "Estimated minutes until processing finishes: {{n}}",
+    "deviceReleased": "Released",
+    "releaseDevice": "Release device",
+    "state": {
+      "uploading": "Uploading",
+      "queued": "Waiting in the processing queue",
+      "failed": "The video could not be processed",
+      "ready": "The video is ready to publish",
+      "deleted": "The file was deleted"
+    },
+    "wait": {
+      "waiting": "Waiting for processing",
+      "budget": "The center reached its video processing limit for this month; the video is processed next month or once the limit is raised",
+      "full": "The center's processing queue is full; processing starts when there is room",
+      "off": "Video processing is not available for this center right now"
+    },
+    "stage": {
+      "download": "Preparing the file",
+      "probe": "Checking the video",
+      "keys": "Setting up the protection keys",
+      "encode": "Encoding the video",
+      "upload": "Saving the processed video",
+      "poster": "Making the thumbnail",
+      "complete": "Finishing"
+    },
+    "stopped": {
+      "taken_over": "This preview stopped because you started another one.",
+      "revoked": "The center stopped this session.",
+      "expired": "The preview session ended. Close it and open it again.",
+      "limit": "The session stopped after too many video key requests.",
+      "tamper": "The session stopped."
+    },
+    "settings": {
+      "title": "Protected video",
+      "honest": "Lesson videos are protected in several layers: encrypted video segments, temporary keys for each viewing session, one playback at a time, a limit on devices per student, and a moving watermark with the student's name and code. Nothing can fully stop screen recording in a browser, and anyone can film the screen with another phone, but the watermark shows whose account it was.",
+      "devices": "Devices per student",
+      "devicesHint": "1 to 5. Signing out does not free a device; reset devices from the student's page.",
+      "streams": "Playbacks at the same time",
+      "streamsHint": "When a new playback starts, the oldest one of the same student stops.",
+      "keep": "Keep the original file (days)",
+      "keepHint": "The original file is deleted this many days after processing. 0 = delete it at once.",
+      "opacity": "Watermark opacity",
+      "opacityHint": "0.12 to 0.35. A higher value is more visible on the video.",
+      "watermark": "What the watermark shows",
+      "fieldsNeeded": "Choose at least one item.",
+      "fields": {
+        "first_name": "First name",
+        "code": "Student code",
+        "session": "Session code",
+        "time": "Time",
+        "mobile_last4": "Last 4 digits of the mobile number",
+        "full_name": "Full name"
+      },
+      "nativeHls": "Play on older iPhones",
+      "nativeHlsHint": "Lets protected video play in iPhone browsers without the modern player support.",
+      "hd": "1080p quality",
+      "hdHint": "For handwriting on boards. Doubles storage and processing time; applies to videos uploaded after it is turned on."
+    }
+  },
+  "security": {
+    "searchTitle": "Search by session code",
+    "searchHint": "Search by the session code shown in a leaked video to find the student, the device and the viewing time.",
+    "code": "Session code",
+    "find": "Search",
+    "noSession": "No session has this code.",
+    "sessions": "Sessions",
+    "staffPreview": "Staff preview: {{name}}",
+    "groups": "Video parts watched: {{n}}",
+    "live": "Playing now",
+    "revoke": "Stop session",
+    "revokeTitle": "Stop this session?",
+    "revokeMessage": "The video stops for the student at once; they can start watching again.",
+    "revoked": "Session stopped",
+    "resetDevices": "Reset devices",
+    "resetTitle": "Reset this student's devices?",
+    "resetDone": "Devices reset",
+    "eventsTitle": "Protection alerts",
+    "filter": "Filter by type",
+    "all": "All",
+    "empty": "No protection alerts.",
+    "openSession": "Show session",
+    "end": {
+      "ended": "Ended",
+      "taken_over": "Stopped for another playback",
+      "revoked": "Stopped by the center",
+      "expired": "Timed out",
+      "tamper": "Stopped: the watermark was hidden",
+      "velocity": "Stopped: unusual speed",
+      "device": "Stopped because of the device",
+      "limit": "Stopped: limit reached"
+    }
   }
 }

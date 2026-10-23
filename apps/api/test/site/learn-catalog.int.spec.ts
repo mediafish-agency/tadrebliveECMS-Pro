@@ -15,21 +15,24 @@
  *  4. the teacher's public name follows public-catalog.ts's rule (the visible profile's, else «أ. <name>»);
  *  5. item 20 (p9-fix): every trim of (3) is REPORTED (`trims`: CenterLearnTrim, for the publish's `learn_trimmed`
  *     warnings) — the courses past the cap by name, each outline cut with its count, each preview past 2 or over 8 KB,
- *     each course the bytes dropped — and reporting changes no byte of the catalog.
+ *     each course the bytes dropped — and reporting changes no byte of the catalog;
+ *  6. Phase 9b: a free preview from another platform is its canonical LrnEmbed (a stored embed that is not canonical
+ *     is no preview), a non-preview embed lesson shows only its title and kind, a YouTube preview gains `start` only
+ *     when its stored embed has one.
  */
 import '../cms/cms-test-env.js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { eq, sql } from 'drizzle-orm';
 import {
-  CENTER_LEARN_TRIM_NAMED, CENTER_SITE_LIMITS, DEFAULT_PLATFORM_SETTINGS, LEARN_CATALOG_LIMITS, forbiddenPublicKeys, type CenterLearnTrim, type LrnDoc,
-  type PublicLearnCatalog, type PublicLearnCourse,
+  CENTER_LEARN_TRIM_NAMED, CENTER_SITE_LIMITS, DEFAULT_PLATFORM_SETTINGS, LEARN_CATALOG_LIMITS, forbiddenPublicKeys, parseLrnEmbed, type CenterLearnTrim, type LrnDoc,
+  type LrnEmbed, type PublicLearnCatalog, type PublicLearnCourse,
 } from '@ecms/shared';
 import { openSiteTestEnv, type Center } from '../center-site/fixtures.js';
 import { putSetting } from '../../src/commerce/settings/platform-settings.js';
 import { buildPublicLearn, fitLearn, learnBudget, learnTrimIssues, learnWhitelistIssues, siteLearnOpen } from '../../src/cms/center/public-learn.js';
 import { buildSitePayload, rebuildSnapshotData, withLearn } from '../../src/cms/center/snapshot.js';
 import { siteSettings } from '../../src/db/tenant.schema.js';
-import { tenants } from '../../src/db/platform.schema.js';
+import { tenantDomains, tenants } from '../../src/db/platform.schema.js';
 
 const env = await openSiteTestEnv(1);
 const c = env.centers[0] as Center;
@@ -337,5 +340,100 @@ describe.skipIf(!env.up)('the budget', () => {
     expect(Buffer.byteLength(JSON.stringify(p.learn as PublicLearnCatalog))).toBeLessThanOrEqual(LEARN_CATALOG_LIMITS.bytes);
     // `learn` is the payload's last key (added after the rest is measured)
     expect(Object.keys(p).at(-1)).toBe('learn');
+  });
+});
+
+describe.skipIf(!env.up)('Phase 9b: previews from other platforms', () => {
+  const embed = (input: string): LrnEmbed => {
+    const r = parseLrnEmbed(input);
+    if (!r.ok) throw new Error(`fixture ${input}: ${r.error}`);
+    return r.embed;
+  };
+  const VIMEO = { ...embed('https://vimeo.com/76979871'), title: 'عنوان المدرس للإطار' };
+  const DRIVE = embed('https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/view');
+  const YT_START = embed('https://www.youtube.com/watch?v=BBBBBBBBBBB&t=90');
+  const YT_PLAIN = embed('https://youtu.be/CCCCCCCCCCC');
+  async function embedLesson(courseId: number, unitId: number, o: { kind: 'embed' | 'youtube'; title: string; embed: unknown; free?: boolean; youtube?: string; sort: number }) {
+    return id(sql`
+      insert into lrn_lessons (course_id, unit_id, kind, title, embed, youtube_id, duration_sec, free_preview, status, sort)
+      values (${courseId}, ${unitId}, ${o.kind}, ${json(L(o.title))}, ${json(o.embed)}, ${o.youtube ?? null}, 300, ${o.free ?? false}, 'published', ${o.sort})
+      returning id`);
+  }
+
+  it('an embed preview is its canonical frame; a YouTube preview\'s start; a non-preview embed lesson shows its title and kind only; the walkers find nothing', async () => {
+    const cid = await course('embeds-online', { publishedAt: '2026-10-15T10:00:00Z' });
+    try {
+      const u = await unit(cid, 'منصات أخرى');
+      await embedLesson(cid, u, { kind: 'embed', title: 'معاينة Vimeo', embed: VIMEO, free: true, sort: 1 });
+      await embedLesson(cid, u, { kind: 'youtube', title: 'يوتيوب من الدقيقة 1:30', embed: YT_START, youtube: 'BBBBBBBBBBB', free: true, sort: 2 });
+      await embedLesson(cid, u, { kind: 'embed', title: 'درس Drive للطلاب', embed: DRIVE, sort: 3 });
+      const learn = (await payload()).learn!;
+      expect(learnWhitelistIssues(learn)).toEqual([]);
+      expect(forbiddenPublicKeys(learn)).toEqual([]);
+      const x = learn.courses.find((y) => y.slug === 'embeds-online')!;
+      expect(x.outline[0]!.lessons.map((l) => [l.title.ar, l.kind, l.preview])).toEqual([['معاينة Vimeo', 'embed', 0], ['يوتيوب من الدقيقة 1:30', 'youtube', 1], ['درس Drive للطلاب', 'embed', null]]);
+      expect(x.previews).toEqual([
+        { kind: 'embed', title: L('معاينة Vimeo'), embed: { v: 1, provider: 'vimeo', src: 'https://player.vimeo.com/video/76979871?dnt=1', title: 'عنوان المدرس للإطار', aspect: '16:9' } },
+        { kind: 'youtube', title: L('يوتيوب من الدقيقة 1:30'), youtubeId: 'BBBBBBBBBBB', start: 90 },
+      ]);
+      // a lesson that is not a free preview: never its frame
+      expect(JSON.stringify(learn)).not.toContain('1AbCdEfGhIjKlMnOpQrStUvWxYz012345');
+      // the math course's YouTube preview (no stored embed) keeps its bytes: no `start`
+      expect(learn.courses.find((y) => y.slug === 'math-online')!.previews[1]).toEqual({ kind: 'youtube', title: L('معاينة يوتيوب'), youtubeId: 'AAAAAAAAAAA' });
+
+      // a YouTube preview whose stored embed has no start: no `start`
+      await q(sql`update lrn_lessons set embed = ${json(YT_PLAIN)}, youtube_id = 'CCCCCCCCCCC' where course_id = ${cid} and kind = 'youtube'`);
+      const plain = (await payload()).learn!.courses.find((y) => y.slug === 'embeds-online')!.previews[1];
+      expect(plain).toEqual({ kind: 'youtube', title: L('يوتيوب من الدقيقة 1:30'), youtubeId: 'CCCCCCCCCCC' });
+
+      // a stored embed that is not canonical (the database lets it through; the parser does not): no preview, never framed
+      for (const bad of [
+        { ...VIMEO, src: 'https://vimeo.com/76979871' },
+        { ...VIMEO, provider: 'generic' },
+        { ...VIMEO, src: 'https://player.vimeo.com/video/76979871?dnt=1&autoplay=1' },
+        { ...VIMEO, aspect: 'wide' },
+      ]) {
+        await q(sql`update lrn_lessons set embed = ${json(bad)} where course_id = ${cid} and kind = 'embed' and free_preview`);
+        const y = (await payload()).learn!.courses.find((z) => z.slug === 'embeds-online')!;
+        expect(y.previews.map((p) => p.kind), JSON.stringify(bad)).toEqual(['youtube']);
+        expect(y.outline[0]!.lessons[0], JSON.stringify(bad)).toEqual({ title: L('معاينة Vimeo'), kind: 'embed', durationSec: 300, preview: null });
+      }
+    } finally {
+      await q(sql`delete from lrn_courses where id = ${cid}`);
+    }
+  });
+
+  it('security review #13: a preview never frames the center\'s own domains (tenant_domains, read at the build)', async () => {
+    const cid = await course('embeds-own', { publishedAt: '2026-10-16T10:00:00Z' });
+    const own = 'www.own-center.com';
+    await env.platform.insert(tenantDomains).values({ tenantId: c.tenant.id, domain: own, kind: 'custom', isPrimary: false });
+    try {
+      const u = await unit(cid, 'إطارات');
+      const cases = [embed(`https://${own}/lesson/1`), embed(`https://academy.${own}/lesson/2`), embed('https://lessons.example.org/player/42')];
+      for (const [i, e] of cases.entries()) await embedLesson(cid, u, { kind: 'embed', title: `معاينة ${i + 1}`, embed: e, free: true, sort: i + 1 });
+      const x = (await payload()).learn!.courses.find((y) => y.slug === 'embeds-own')!;
+      // only the other website's frame (the free-preview cap is 2: the blocked ones never take a place)
+      expect(x.previews).toEqual([{ kind: 'embed', title: L('معاينة 3'), embed: cases[2] }]);
+      expect(x.outline[0]!.lessons.map((l) => l.preview)).toEqual([null, null, 0]);
+      // the same rows without the hosts (what buildPublicLearn alone would do): the center's own domain was a preview
+      const loose = (await buildPublicLearn(c.db))!.courses.find((y) => y.slug === 'embeds-own')!;
+      expect(loose.previews.map((p) => (p.kind === 'embed' ? p.embed.src : p.kind))).toEqual([cases[0]!.src, cases[1]!.src]);
+    } finally {
+      await env.platform.delete(tenantDomains).where(eq(tenantDomains.domain, own));
+      await q(sql`delete from lrn_courses where id = ${cid}`);
+    }
+  });
+
+  it('the walker catches an embed preview that is not a canonical frame of another platform, a stray key, a bad start', () => {
+    const base = (pv: unknown) => ({ courses: [{ slug: 'x', title: L('x'), summary: L(''), description: null, teacher: null, grade: null, subject: null, coverMediaId: null, lessonCount: 1, durationSec: 0, priceText: null, outline: [], previews: [pv] }], more: 0, math: false, docMedia: {} });
+    const good = { v: 1, provider: 'vimeo', src: 'https://player.vimeo.com/video/76979871?dnt=1', title: null, aspect: '16:9' };
+    expect(learnWhitelistIssues(base({ kind: 'embed', title: L('t'), embed: good }))).toEqual([]);
+    expect(learnWhitelistIssues(base({ kind: 'youtube', title: L('t'), youtubeId: 'AAAAAAAAAAA', start: 90 }))).toEqual([]);
+    expect(learnWhitelistIssues(base({ kind: 'embed', title: L('t'), embed: { ...good, src: 'https://vimeo.com/76979871' } }))).toEqual(['learn.courses.0.previews.0.embed: not a canonical frame of another platform']);
+    expect(learnWhitelistIssues(base({ kind: 'embed', title: L('t'), embed: { ...embed('https://youtu.be/AAAAAAAAAAA') } }))).toEqual(['learn.courses.0.previews.0.embed: not a canonical frame of another platform']);
+    expect(learnWhitelistIssues(base({ kind: 'embed', title: L('t'), embed: { ...good, studentId: 1 }, html: '<iframe>' }))).toEqual([
+      'learn.courses.0.previews.0.html', 'learn.courses.0.previews.0.embed.studentId',
+    ]);
+    expect(learnWhitelistIssues(base({ kind: 'youtube', title: L('t'), youtubeId: 'AAAAAAAAAAA', start: -3 }))).toEqual(['learn.courses.0.previews.0.start']);
   });
 });

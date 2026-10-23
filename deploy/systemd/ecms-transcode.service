@@ -1,0 +1,92 @@
+[Unit]
+Description=ECMS video transcoding worker (Phase 9b; docs/PHASE9-LMS-PLAN.md §5.6, docs/OPS.md §16)
+After=network-online.target
+Wants=network-online.target
+# not deployed yet (scripts/deploy-transcode.sh): skipped, never a restart loop
+ConditionPathExists=/srv/ecms-transcode/current/dist/main.js
+
+[Service]
+Type=simple
+User=ecms-transcode
+Group=ecms-transcode
+# root:root 0600, read by systemd (as root) before the user switch: ECMS_API_URL, WORKER_ID, LEARN_S3_ENDPOINT (+ optional
+# TRANSCODE_* tunables) — NOT the token (security review #8a)
+EnvironmentFile=/etc/ecms/transcode.env
+# The worker token (security review #8c): root:root 0600, opened by systemd as root and handed over as standard input;
+# the worker reads it once and closes it — never in the environment, so no /proc/<pid>/environ and no file the
+# worker's user can open holds it, and ffmpeg / ffprobe (its children, the same user) cannot reach the worker's memory
+# (kernel.yama.ptrace_scope ≥ 1: deploy-transcode.sh's pre-flight)
+StandardInput=file:/etc/ecms/transcode.token
+StandardOutput=journal
+StandardError=journal
+Environment=TRANSCODE_TOKEN_STDIN=1
+WorkingDirectory=/srv/ecms-transcode/current
+# root's pause / drain flags (deploy.sh, ecms-backup.sh, deploy-transcode.sh) live in a ROOT-owned directory the
+# worker only reads: root never writes into a directory the worker owns (`+`: this one line runs as root, unconfined;
+# security review #8b)
+ExecStartPre=+/usr/bin/install -d -o root -g root -m 0755 /run/ecms-transcode-flags
+# the clear media never outlive the process: emptied before every start and after every stop
+ExecStartPre=/usr/bin/install -d -m 0700 /var/lib/ecms-transcode/work
+ExecStartPre=/usr/bin/find /var/lib/ecms-transcode/work -mindepth 1 -delete
+ExecStart=/usr/bin/node --max-old-space-size=128 dist/main.js
+ExecStopPost=-/usr/bin/find /var/lib/ecms-transcode/work -mindepth 1 -delete
+Restart=on-failure
+RestartSec=60
+# SIGTERM to the worker alone: it stops its ffmpeg's process group and cleans up; whatever is left at 30 s is
+# SIGKILLed, the whole cgroup (mixed: the plan's control-group would SIGTERM ffmpeg behind the worker's back)
+KillMode=mixed
+TimeoutStopSec=30
+# the live API always wins: one core at most, the lowest CPU and IO priority, a hard memory cap (S4: page cache
+# included, reclaimed above MemoryHigh), never swap, the first the OOM killer picks
+Nice=19
+CPUSchedulingPolicy=batch
+IOSchedulingClass=idle
+CPUQuota=100%
+CPUWeight=10
+IOWeight=10
+MemoryHigh=550M
+MemoryMax=700M
+MemorySwapMax=0
+OOMScoreAdjust=900
+TasksMax=64
+LimitNOFILE=4096
+# the content keys live in this process's memory: never in a core dump
+LimitCORE=0
+UMask=0077
+# /run/ecms-transcode: state.json (the worker's; root only reads it). The flags: /run/ecms-transcode-flags (above)
+RuntimeDirectory=ecms-transcode
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+StateDirectory=ecms-transcode
+StateDirectoryMode=0700
+ReadWritePaths=/var/lib/ecms-transcode
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+NoNewPrivileges=true
+CapabilityBoundingSet=
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+ProtectProc=invisible
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+# Never this box's own services (the API and ecms-site on 127.0.0.1, Caddy's admin endpoint on localhost:2019), the
+# droplet's metadata service (169.254.169.254), the VPC or any private range: the worker needs the API by its public
+# name and the learning bucket only. The resolver stub stays reachable. Not an allowlist (security review #8d): the
+# Spaces endpoints and CDN have no published, stable addresses (docs/OPS.md §16.3)
+IPAddressDeny=localhost link-local multicast 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 fc00::/7
+IPAddressAllow=127.0.0.53/32 127.0.0.54/32
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

@@ -7,7 +7,9 @@
  *           summary, the description document (re-validated strictly; dropped when it does not pass), the teacher's
  *           public display name (public-catalog.ts's rule: the visible profile's name and slug, else «أ. <name>»), grade,
  *           subject, the cover (a live image), the count and total duration of the published lessons, the outline (unit
- *           and lesson titles, kinds, durations), at most 2 free previews (text bodies ≤ 8 KB, YouTube ids), the «نص
+ *           and lesson titles, kinds, durations), at most 2 free previews (text bodies ≤ 8 KB, YouTube ids, Phase 9b: a
+ *           lesson from another platform as its canonical LrnEmbed — only one isCanonicalLrnEmbed() accepts, never framed
+ *           otherwise — and a YouTube preview's start time when its stored embed has one), the «نص
  *           السعر» only when the center typed one, and `docMedia` (the variants of the images shown: live images only);
  *   never   a learner (or a count of them), a student, a quiz, a question, an answer, an attempt, a media path or a
  *           YouTube id of a lesson that is not a free preview, a PDF, an access rule, a draft or a hidden course.
@@ -31,8 +33,10 @@
 import { sql } from 'drizzle-orm';
 import { eq } from 'drizzle-orm';
 import {
-  CENTER_LEARN_TRIM_NAMED, LEARN_CATALOG_LIMITS, LRN_YOUTUBE_ID_RE, LrnDocSchema, cairoToday, checkLrnDoc, learningAvailableFor, lrnDocsMediaIds, portalAvailableFor,
-  type CenterLearnTrim, type CenterPublishIssue, type L, type LearningPlatformSetting, type LrnDoc, type LrnDocMedia, type PublicLearnCatalog, type PublicLearnCourse,
+  CENTER_LEARN_TRIM_NAMED, LEARN_CATALOG_LIMITS, LRN_YOUTUBE_ID_RE, cairoToday, checkLrnDoc, isCanonicalLrnEmbed, learningAvailableFor, lrnDocDiagrams, lrnDocSchemaFor,
+  lrnDocsMediaIds, portalAvailableFor,
+  type CenterLearnTrim, type CenterPublishIssue, type L, type LearningPlatformSetting, type LrnDoc, type LrnDocMedia, type LrnEmbed, type PublicLearnCatalog,
+  type PublicLearnCourse,
 } from '@ecms/shared';
 import { accessModeOf } from '../../auth/subscription-access.js';
 import { getSetting } from '../../commerce/settings/platform-settings.js';
@@ -42,6 +46,8 @@ import { docMediaFor } from '../../learning/media/doc-media.js';
 import { loadLrnSettings } from '../../learning/learning-state.js';
 import { rows } from '../../modules/billing/sql.js';
 import { loadPortalSettings } from '../../portal/portal-state.js';
+// Phase 9b (depth): the opt-in nodes the site draws (callout, diagram, molecule) and the diagrams' docMedia keys
+import { LRN_DIAGRAM_SVG_PATH_RE, LRN_SITE_DOC_NODES, lrnDiagramMediaKey } from '../../site-kit/learning-render.js';
 
 /**
  * Is «التعلّم» OPEN for the center (what the learn catalog needs)? The platform first: a center it has not listed costs
@@ -92,6 +98,8 @@ interface LessonRow {
   freePreview: boolean;
   youtubeId: string | null;
   body: unknown;
+  /** Phase 9b (tenant 0019): a free preview's frame — a YouTube lesson's (its start), an `embed` lesson's */
+  embed: unknown;
   unitRelease: unknown;
   release: unknown;
 }
@@ -132,11 +140,32 @@ function teacherOf(r: CourseRow): PublicLearnCourse['teacher'] {
 /** A document that passes the strict schema and its kind's limits, else null (never published half-checked). */
 function cleanDoc(v: unknown, kind: 'description' | 'preview'): LrnDoc | null {
   if (!v) return null;
-  const r = checkLrnDoc(v, kind);
+  const r = checkLrnDoc(v, kind, { nodes: LRN_SITE_DOC_NODES });
   return r.ok ? r.doc : null;
 }
 
 const bytesOf = (v: unknown): number => Buffer.byteLength(JSON.stringify(v), 'utf8');
+
+/**
+ * Phase 9b: a free preview's frame from another platform, field by field — only a canonical one (isCanonicalLrnEmbed:
+ * what the parser makes of its own src), never YouTube's (that is the `youtube` preview), else null (never framed).
+ * Security review #13: never a frame of `blockedHosts` either (the platform's hosts and the center's own domains: a
+ * same-origin frame would escape its sandbox) — the snapshot passes them (snapshot.ts learnFor).
+ */
+export function publicEmbed(v: unknown, blockedHosts: readonly string[] = []): LrnEmbed | null {
+  if (!isCanonicalLrnEmbed(v, { blockedHosts }) || v.provider === 'youtube') return null;
+  return { v: v.v, provider: v.provider, src: v.src, title: v.title, aspect: v.aspect };
+}
+
+/**
+ * Phase 9b: a YouTube preview's start (seconds) from its stored embed — the canonical youtube-nocookie address of THIS
+ * video with `?start=n`; null when it has none (the preview's bytes are then the ones of before).
+ */
+export function youtubeStart(v: unknown, youtubeId: string): number | null {
+  if (!isCanonicalLrnEmbed(v) || v.provider !== 'youtube') return null;
+  const m = /^https:\/\/www\.youtube-nocookie\.com\/embed\/([A-Za-z0-9_-]{11})\?start=([1-9][0-9]{0,6})$/.exec(v.src);
+  return m && m[1] === youtubeId ? Number(m[2]) : null;
+}
 
 /** Does a document hold a formula (the page loads KaTeX's CSS)? */
 function hasMath(doc: unknown): boolean {
@@ -157,6 +186,13 @@ function mediaFor(courses: readonly PublicLearnCourse[], all: LrnDocMedia): LrnD
   const ids = new Set<number>([...lrnDocsMediaIds(courses.flatMap(docsOf)), ...courses.flatMap((c) => (c.coverMediaId ? [c.coverMediaId] : []))]);
   const out: LrnDocMedia = {};
   for (const id of [...ids].sort((a, b) => a - b)) if (all[id]) out[id] = all[id]!;
+  // Phase 9b (depth): the diagrams the kept documents show (`d<id>v<version>` keys, after the numeric ids)
+  const byKey = all as unknown as Record<string, { w: number; path: string }[] | undefined>;
+  const into = out as unknown as Record<string, { w: number; path: string }[]>;
+  for (const d of courses.flatMap(docsOf).flatMap(lrnDocDiagrams)) {
+    const key = lrnDiagramMediaKey(d.diagramId, d.version);
+    if (byKey[key] && !into[key]) into[key] = byKey[key]!;
+  }
   return out;
 }
 
@@ -203,7 +239,11 @@ export function learnTrimIssues(trims: readonly CenterLearnTrim[]): CenterPublis
  * `trims` (item 20, the publish's): what was left out and why, in the builder's order (CenterLearnTrim) — the catalog
  * is the same with or without it (the names of the courses past the cap are read only when it is given).
  */
-export async function buildPublicLearn(conn: TenantConn, budgetBytes: number = LEARN_CATALOG_LIMITS.bytes, trims?: CenterLearnTrim[]): Promise<PublicLearnCatalog | null> {
+export async function buildPublicLearn(
+  conn: TenantConn, budgetBytes: number = LEARN_CATALOG_LIMITS.bytes, trims?: CenterLearnTrim[],
+  /** security review #13: the hosts no preview may frame (embeds.ts centerEmbedHosts: the platform's + the center's domains) */
+  blockedHosts: readonly string[] = [],
+): Promise<PublicLearnCatalog | null> {
   const L = LEARN_CATALOG_LIMITS;
   const all = await rows<CourseRow>(conn, sql`
     select c.id, c.slug, c.title, c.summary, c.description, c.cover_media_id as cover, c.settings,
@@ -236,7 +276,8 @@ export async function buildPublicLearn(conn: TenantConn, budgetBytes: number = L
   const lessons = await rows<LessonRow>(conn, sql`
     select l.course_id as "courseId", u.id as "unitId", u.title as "unitTitle", l.id, l.kind, l.title, l.duration_sec as "durationSec",
       l.free_preview as "freePreview", case when l.free_preview and l.kind = 'youtube' then l.youtube_id end as "youtubeId",
-      case when l.free_preview and l.kind = 'text' then l.body end as body, u.release as "unitRelease", l.release
+      case when l.free_preview and l.kind = 'text' then l.body end as body,
+      case when l.free_preview and l.kind in ('youtube', 'embed') then l.embed end as embed, u.release as "unitRelease", l.release
     from lrn_lessons l join lrn_units u on u.id = l.unit_id
     where l.course_id = any(${`{${ids.join(',')}}`}::int[]) and l.status = 'published'
     order by l.course_id, u.sort, u.id, l.sort, l.id`);
@@ -267,9 +308,16 @@ export async function buildPublicLearn(conn: TenantConn, budgetBytes: number = L
         let p: PublicLearnCourse['previews'][number] | null = null;
         // (item 20) a text body over the preview's 8 KB (checkLrnDoc's too_large) is a size trim, not a bad document
         let tooLarge = false;
-        if (l.kind === 'youtube' && l.youtubeId && LRN_YOUTUBE_ID_RE.test(l.youtubeId)) p = { kind: 'youtube', title, youtubeId: l.youtubeId };
-        else if (l.kind === 'text' && l.body) {
-          const r = checkLrnDoc(l.body, 'preview');
+        if (l.kind === 'youtube' && l.youtubeId && LRN_YOUTUBE_ID_RE.test(l.youtubeId)) {
+          // Phase 9b: `start` only when the stored embed has one (absent: the preview's bytes of before)
+          const start = youtubeStart(l.embed, l.youtubeId);
+          p = start ? { kind: 'youtube', title, youtubeId: l.youtubeId, start } : { kind: 'youtube', title, youtubeId: l.youtubeId };
+        } else if (l.kind === 'embed') {
+          // Phase 9b: a lesson from another platform — its canonical frame only (a row that fails the check is no preview)
+          const embed = publicEmbed(l.embed, blockedHosts);
+          if (embed) p = { kind: 'embed', title, embed };
+        } else if (l.kind === 'text' && l.body) {
+          const r = checkLrnDoc(l.body, 'preview', { nodes: LRN_SITE_DOC_NODES });
           if (r.ok) p = { kind: 'text', title, body: r.doc };
           else tooLarge = r.issues.some((i) => i.code === 'too_large');
         }
@@ -333,7 +381,9 @@ const KEYS: Record<string, readonly string[]> = {
   unit: ['title', 'lessons', 'more'],
   lesson: ['title', 'kind', 'durationSec', 'preview'],
   previewText: ['kind', 'title', 'body'],
-  previewYoutube: ['kind', 'title', 'youtubeId'],
+  previewYoutube: ['kind', 'title', 'youtubeId', 'start'],
+  previewEmbed: ['kind', 'title', 'embed'],
+  embed: ['v', 'provider', 'src', 'title', 'aspect'],
   variant: ['w', 'path'],
 };
 
@@ -357,7 +407,7 @@ export function learnWhitelistIssues(learn: unknown): string[] {
     if (keys(v, 'l', path) && (typeof v['ar'] !== 'string' || typeof v['en'] !== 'string')) out.push(`${path}: not texts`);
   };
   const doc = (v: unknown, path: string) => {
-    if (v !== null && !LrnDocSchema.safeParse(v).success) out.push(`${path}: not a strict LrnDoc`);
+    if (v !== null && !lrnDocSchemaFor(LRN_SITE_DOC_NODES).safeParse(v).success) out.push(`${path}: not a strict LrnDoc`);
   };
   if (!keys(learn, 'catalog', 'learn')) return out;
   const courses = Array.isArray(learn['courses']) ? learn['courses'] : [];
@@ -386,6 +436,11 @@ export function learnWhitelistIssues(learn: unknown): string[] {
       } else if (pv['kind'] === 'youtube') {
         keys(pv, 'previewYoutube', pp);
         if (typeof pv['youtubeId'] !== 'string' || !LRN_YOUTUBE_ID_RE.test(pv['youtubeId'])) out.push(`${pp}.youtubeId`);
+        if ('start' in pv && !(typeof pv['start'] === 'number' && Number.isSafeInteger(pv['start']) && pv['start'] > 0)) out.push(`${pp}.start`);
+      } else if (pv['kind'] === 'embed') {
+        keys(pv, 'previewEmbed', pp);
+        // only the canonical frame of another platform, field for field
+        if (keys(pv['embed'], 'embed', `${pp}.embed`) && !publicEmbed(pv['embed'])) out.push(`${pp}.embed: not a canonical frame of another platform`);
       } else out.push(`${pp}.kind`);
       lText(pv['title'], `${pp}.title`);
     });
@@ -393,9 +448,11 @@ export function learnWhitelistIssues(learn: unknown): string[] {
   const media = learn['docMedia'];
   if (!obj(media)) out.push('learn.docMedia: not an object');
   else for (const [id, list] of Object.entries(media)) {
-    if (!/^[1-9][0-9]*$/.test(id)) out.push(`learn.docMedia.${id}`);
+    // Phase 9b (depth): a diagram's key `d<id>v<version>` (its SVG first), and a molecule's SVG under its numeric id
+    if (!/^[1-9][0-9]*$/.test(id) && !/^d[1-9][0-9]*v[1-9][0-9]*$/.test(id)) out.push(`learn.docMedia.${id}`);
     (Array.isArray(list) ? list : []).forEach((v, k) => {
-      if (keys(v, 'variant', `learn.docMedia.${id}.${k}`) && (typeof v['path'] !== 'string' || !/^\/files\/t[1-9][0-9]*\/lrn\/[0-9a-f]{2}\/[0-9a-f]{64}-[1-9][0-9]{0,4}\.webp$/.test(v['path']))) {
+      if (keys(v, 'variant', `learn.docMedia.${id}.${k}`) && (typeof v['path'] !== 'string'
+        || !(/^\/files\/t[1-9][0-9]*\/lrn\/[0-9a-f]{2}\/[0-9a-f]{64}-[1-9][0-9]{0,4}\.webp$/.test(v['path']) || LRN_DIAGRAM_SVG_PATH_RE.test(v['path'])))) {
         out.push(`learn.docMedia.${id}.${k}.path`);
       }
     });

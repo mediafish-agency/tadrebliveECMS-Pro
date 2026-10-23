@@ -25,6 +25,7 @@ import { QUIZ_STATUS_OPTIONS } from './learning-labels';
 import { LEARNING_EDIT_SCOPES } from './learning.scope';
 import { PickQuestionsDialog, PoolDialog, type PickQuestionsData, type PoolData } from './quiz-items.dialogs';
 import { itemCount, itemsInput, poolShort, settingsForm, settingsProblem, settingsWrite, type SettingsForm } from './quiz-model';
+import { LRN_Q2_TID } from './quiz2-tids';
 import { LrnBackLink } from './ui/back-link';
 import { LRN_FORM_STYLES } from './ui/lrn-styles';
 
@@ -69,6 +70,9 @@ interface Draft {
     .danger[data-appearance='secondary-destructive'] { color: var(--ecms-bad); }
     .settings { display: flex; flex-direction: column; gap: var(--ecms-space-4); }
     fieldset.ro-set { border: 0; padding: 0; margin: 0; min-inline-size: 0; display: flex; flex-direction: column; gap: var(--ecms-space-4); }
+    .help { padding: var(--ecms-space-3); border-radius: var(--ecms-radius-m); background: var(--ecms-surface-2); font: var(--ecms-font-label); }
+    .help summary { cursor: pointer; font-weight: 600; }
+    .help ul { margin: var(--ecms-space-2) 0 0; padding-inline-start: 1.2em; display: flex; flex-direction: column; gap: var(--ecms-space-2); line-height: 1.7; }
     @media (max-width: 599.98px) {
       .dt { grid-template-columns: minmax(0, 1fr); }
       .bar .actions { inline-size: 100%; }
@@ -93,6 +97,10 @@ interface Draft {
           </span>
           <span class="actions">
             <a tuiButton size="s" appearance="flat" iconStart="@tui.users" [routerLink]="['/learning/quizzes', qz.id, 'attempts']">{{ 'learning.quizzes.attemptsLink' | transloco }}</a>
+            @if (qz.publication) {
+              <a tuiButton size="s" appearance="flat" iconStart="@tui.clipboard-check" [routerLink]="['/learning/grading']" [queryParams]="{ quizId: qz.id }" [attr.data-testid]="Q2.quiz.gradingLink">{{ 'learning.grading.link' | transloco }}</a>
+              <a tuiButton size="s" appearance="flat" iconStart="@tui.chart-column" [routerLink]="['/learning/quizzes', qz.id, 'analysis']" [attr.data-testid]="Q2.quiz.analysisLink">{{ 'learning.analysis.link' | transloco }}</a>
+            }
             @if (canEdit()) {
               <a tuiButton size="s" appearance="secondary" iconStart="@tui.printer" [routerLink]="['/print/learning/quiz', qz.id]" [attr.data-testid]="TID.quiz.print">{{ 'common.print' | transloco }}</a>
               <button tuiButton type="button" size="s" appearance="secondary" [loading]="busy()" [disabled]="!dirty() || !!problem()" (click)="save()" [attr.data-testid]="TID.quiz.save">{{ 'common.save' | transloco }}</button>
@@ -106,6 +114,9 @@ interface Draft {
           </span>
         </div>
 
+        @if (qz.status === 'closed' && canEdit()) {
+          <div class="notice warn" role="note" [attr.data-testid]="Q2.quiz.warnRepublish"><tui-icon icon="@tui.triangle-alert" /><span>{{ 'learning.quiz.warnings.republish' | transloco }}</span></div>
+        }
         <section class="card stack">
           <ecms-bilingual-text [label]="'learning.quiz.title' | transloco" [value]="d().title" [max]="200" [required]="true" path="quiz.title" [readonly]="!canEdit()"
                                [missing]="{ ar: !d().title.ar.trim(), en: false }" [testId]="TID.quiz.title" (valueChange)="patch({ title: $event })" />
@@ -288,6 +299,9 @@ interface Draft {
                   }
                 </div>
               </fieldset>
+              @if (s().review === 'answers_after_submit' && s().attempts > 1) {
+                <div class="notice warn" role="note" [attr.data-testid]="Q2.quiz.warnReview"><tui-icon icon="@tui.triangle-alert" /><span>{{ 'learning.quiz.warnings.reviewAttempts' | transloco }}</span></div>
+              }
               <!-- the explanations come with the full review only: otherwise the switch says why -->
               <label class="lrn-toggle">
                 <input tuiSwitch type="checkbox" [ngModel]="s().review === 'full_after_close' && s().showExplanations" [disabled]="!canEdit() || s().review !== 'full_after_close'"
@@ -295,6 +309,14 @@ interface Draft {
                 <span class="lrn-text"><span class="lrn-label">{{ 'learning.quiz.showExplanations' | transloco }}</span>
                   <span class="lrn-hint">{{ (s().review === 'full_after_close' ? 'learning.quiz.showExplanationsHint' : 'learning.quiz.showExplanationsNeeds') | transloco }}</span></span>
               </label>
+              <details class="help" [attr.data-testid]="Q2.quiz.help">
+                <summary>{{ 'learning.quiz.help.title' | transloco }}</summary>
+                <ul>
+                  <li>{{ 'learning.quiz.help.reviewAttempts' | transloco }}</li>
+                  <li>{{ 'learning.quiz.help.republish' | transloco }}</li>
+                  <li>{{ 'learning.quiz.help.fullAfterClose' | transloco }}</li>
+                </ul>
+              </details>
             </div>
           </fieldset>
         </section>
@@ -327,6 +349,7 @@ interface Draft {
 })
 export class LearningQuizPage implements LeavableLearningPage {
   protected readonly TID = LRN_TID;
+  protected readonly Q2 = LRN_Q2_TID;
   protected readonly i18n = inject(I18nService);
   private readonly api = inject(LearningApi);
   private readonly toast = inject(Toast);
@@ -455,14 +478,22 @@ export class LearningQuizPage implements LeavableLearningPage {
   }
 
   protected async publish(): Promise<void> {
+    // item 5: a closed quiz published again opens new attempts to students who may have seen the review's key
+    if (this.quiz()?.status === 'closed' && !(await this.confirm.ask({
+      title: this.i18n.t('learning.quiz.warnings.republishTitle'), message: this.i18n.t('learning.quiz.warnings.republish'),
+      confirmText: this.i18n.t('learning.quiz.warnings.republishConfirm'), danger: true,
+    }))) return;
     if (this.dirty() && !(await this.save())) return;
     this.publishing.set(true);
     try {
       this.apply(await this.api.publishQuiz(this.id));
       this.toast.success(this.i18n.t('learning.quiz.published'));
     } catch (e) {
-      const err = (e as { error?: { code?: string; details?: { poolIndex?: number; candidates?: number; count?: number } } }).error;
+      const err = (e as { error?: { code?: string; details?: { poolIndex?: number; candidates?: number; count?: number }; issues?: { path?: string; code?: string }[] } }).error;
+      // security review #5: an ordering question of fewer than 3 items (saved before the rule) is not published
+      const few = err?.code === 'validation' ? err.issues?.find((x) => x.code === 'ordering_too_few') : undefined;
       if (err?.code === 'learn_pool_too_small') this.toast.error({ message: this.i18n.t('learning.quiz.poolTooSmall', { i: (err.details?.poolIndex ?? 0) + 1, n: err.details?.candidates ?? 0, count: err.details?.count ?? 0 }) });
+      else if (few) this.toast.error({ message: this.i18n.t('learning.quiz.orderingTooFew', { i: Number(/^items\.(\d+)$/.exec(few.path ?? '')?.[1] ?? 0) + 1 }) });
       else this.toast.error(e);
     } finally {
       this.publishing.set(false);

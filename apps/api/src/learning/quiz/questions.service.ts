@@ -6,10 +6,17 @@
  *   the shared ones; another teacher's private bank (or a question in it) is 404 learn_item_not_found.
  * - QUESTIONS have a stable id; every content change writes a NEW IMMUTABLE VERSION (`version_no + 1`; the table's
  *   trigger refuses any UPDATE of a version) and moves `current_version_id` (a deferred FK). A PATCH whose content is the
- *   same (sha256 of the canonical JSON = `hash`) changes only the question's metadata. Choice ids (c1 … c10) are stable:
- *   an id retired in an earlier version is never reused (regrade, P2, compares by id). Per type: mcq_single 2–10 choices,
- *   exactly one correct; mcq_multi 2–10, at least one correct; true_false no choices and `{value}`; points 0 < p ≤ 100
- *   (2 decimals). Every document (stem, each choice, explanation) passes the content check (KaTeX, live images).
+ *   same (sha256 of the canonical JSON = `hash`) changes only the question's metadata. Choice ids (c1 … c10) and
+ *   matching's prompt ids (p1 … p10) are stable: an id retired in an earlier version is never reused (regrade compares
+ *   by id). The key is checked BY THE TYPE (@ecms/shared questionAnswerSchemaFor — never a union of shapes, L-T):
+ *     mcq_single 2–10 choices, exactly one correct; mcq_multi 2–10, at least one; true_false no choices and `{value}`;
+ *     numeric `{numeric: [{value, tolerance, mode}], unit}` (a required unit names its accepted spellings); short_text
+ *     `{texts, match}`; cloze `{blanks}` naming EXACTLY the stem's `blank` nodes (a blank anywhere else is refused);
+ *     matching 2–10 prompts + 2–10 options (`choices`; extra options are distractors), `{pairs}` gives every prompt one
+ *     option; ordering 3–10 items (`choices`; fewer: `ordering_count`, security review #5), `{order}` is all of them; essay `{manual: true, guide}` (a grader's guide,
+ *     a document). Pins only on the choice types. Proportional scoring: mcq_multi, cloze, matching, ordering.
+ *   points 0 < p ≤ 100 (2 decimals). Every document (stem, each choice and prompt, explanation, an essay's guide)
+ *   passes the content check (KaTeX, live images).
  * - search_text = the normalized Arabic (eg/arabic.ts normalizeArabic) of the stem's and choices' plain text
  *   (docText: formulas kept as their LaTeX source); the list's `q` matches it (the trigram index when pg_trgm exists).
  *   «يوجد سؤال مشابه»: `duplicateOf` names an ACTIVE question of the same bank with the same search text.
@@ -20,9 +27,10 @@ import { createHash } from 'node:crypto';
 import { Injectable, UnprocessableEntityException } from '@nestjs/common';
 import { and, eq, sql, type SQL } from 'drizzle-orm';
 import {
-  docPreview, docText, normalizeArabic, QUIZ_LIMITS,
-  type L, type LrnBankDto, type LrnDoc, type LrnQuestionChoice, type LrnQuestionDto, type LrnQuestionListResponse, type LrnQuestionRow,
-  type LrnQuestionSaveResponse, type QuestionAnswer, type QuestionScoring, type QuestionStatus, type QuestionType,
+  docPreview, docText, lrnDocBlanks, normalizeAnswerText, normalizeArabic, questionAnswerSchemaFor, QUIZ_LIMITS,
+  type AnyQuestionAnswer, type AnyQuestionType, type L, type LrnBankDto, type LrnDoc, type LrnQuestionChoice, type LrnQuestionDto,
+  type LrnQuestionListResponse, type LrnQuestionPrompt, type LrnQuestionRow, type LrnQuestionSaveResponse, type QuestionAnswerP3, type QuestionScoring,
+  type QuestionStatus, type TextMatchMode,
 } from '@ecms/shared';
 import { ctx, runInTx, tdb } from '../../core/tenancy/tenant-context.js';
 import { lrnBanks, lrnQuestions, lrnQuestionVersions } from '../../db/tenant.schema.js';
@@ -48,17 +56,39 @@ export function canonical(v: unknown): string {
   return JSON.stringify(v ?? null);
 }
 
-/** The search text of a question (normalized Arabic; formulas as their LaTeX). */
-export function questionSearchText(stem: LrnDoc, choices: readonly { doc: LrnDoc }[]): string {
-  return normalizeArabic([docText(stem), ...choices.map((c) => docText(c.doc))].join(' ').replace(/\s+/g, ' ').trim()).slice(0, 20_000);
+/** The search text of a question (normalized Arabic; formulas as their LaTeX; matching's prompts after the options). */
+export function questionSearchText(stem: LrnDoc, choices: readonly { doc: LrnDoc }[], prompts: readonly { doc: LrnDoc }[] = []): string {
+  return normalizeArabic([docText(stem), ...choices.map((c) => docText(c.doc)), ...prompts.map((p) => docText(p.doc))].join(' ').replace(/\s+/g, ' ').trim()).slice(0, 20_000);
+}
+
+/** Types whose scoring may be proportional (the rest are all or nothing). */
+const PROPORTIONAL_TYPES: ReadonlySet<AnyQuestionType> = new Set(['mcq_multi', 'cloze', 'matching', 'ordering']);
+/** Types answered by picking among `choices` with pins («كل ما سبق»). */
+const PINNED_TYPES: ReadonlySet<AnyQuestionType> = new Set(['mcq_single', 'mcq_multi']);
+/** Types without choices. */
+const NO_CHOICE_TYPES: ReadonlySet<AnyQuestionType> = new Set(['true_false', 'numeric', 'short_text', 'cloze', 'essay']);
+
+/** Accepted texts: trimmed, one per normalized spelling (the first kept). */
+function acceptedTexts(texts: readonly string[], match: TextMatchMode): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const t of texts.map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean)) {
+    const k = normalizeAnswerText(t, match);
+    if (!k || seen.has(k)) continue;
+    seen.add(k);
+    out.push(t);
+  }
+  return out;
 }
 
 /** The validated content of one question write (everything a version holds). */
 export interface CheckedQuestion {
-  type: QuestionType;
+  type: AnyQuestionType;
   stem: LrnDoc;
   choices: LrnQuestionChoice[];
-  answer: QuestionAnswer;
+  /** matching's prompts (null for every other type) */
+  prompts: LrnQuestionPrompt[] | null;
+  answer: AnyQuestionAnswer;
   explanation: LrnDoc | null;
   points: number;
   scoring: QuestionScoring;
@@ -68,37 +98,113 @@ export interface CheckedQuestion {
 
 /**
  * The rules of a question's content (per type, ids, the key) and its documents' content check. `retiredIds` = choice ids
- * of earlier versions no longer in the latest one (never reused).
+ * of earlier versions no longer in the latest one (never reused); `retiredPrompts` the same for matching's prompts.
  */
-export async function checkQuestion(conn: TenantConn, b: Pick<QuestionWriteBody, 'type' | 'stem' | 'choices' | 'answer' | 'explanation' | 'points' | 'scoring'>, retiredIds: ReadonlySet<string> = new Set()): Promise<CheckedQuestion> {
+export async function checkQuestion(
+  conn: TenantConn, b: Pick<QuestionWriteBody, 'type' | 'stem' | 'choices' | 'prompts' | 'answer' | 'explanation' | 'points' | 'scoring'>,
+  retiredIds: ReadonlySet<string> = new Set(), retiredPrompts: ReadonlySet<string> = new Set(),
+): Promise<CheckedQuestion> {
+  const type = b.type;
   const ids = b.choices.map((c) => c.id);
   if (new Set(ids).size !== ids.length) throw validation('choices', 'duplicate_id');
   const retired = ids.find((x) => retiredIds.has(x));
   if (retired) throw validation('choices', 'choice_retired');
-  if (b.type === 'true_false') {
-    if (b.choices.length) throw validation('choices', 'true_false_no_choices');
-    if (!('value' in b.answer)) throw validation('answer', 'true_false_value');
-  } else {
-    if (b.choices.length < QUIZ_LIMITS.choicesMin || b.choices.length > QUIZ_LIMITS.choicesMax) throw validation('choices', 'count');
-    if (!('correct' in b.answer)) throw validation('answer', 'correct');
-    const correct = [...new Set(b.answer.correct)];
+  const promptsIn = b.prompts ?? [];
+  const pids = promptsIn.map((p) => p.id);
+  if (type !== 'matching' && promptsIn.length) throw validation('prompts', 'matching_only');
+  if (new Set(pids).size !== pids.length) throw validation('prompts', 'duplicate_id');
+  if (pids.some((x) => retiredPrompts.has(x))) throw validation('prompts', 'prompt_retired');
+  // security review #5: an ordering question needs at least 3 items (2 = a coin toss)
+  if (type === 'ordering' && b.choices.length < QUIZ_LIMITS.orderingMin) throw validation('choices', 'ordering_count');
+  // mcq_single is read with mcq_multi's shape so that two correct choices answer `one_correct` (P1's code)
+  const parsed = questionAnswerSchemaFor(type === 'mcq_single' ? 'mcq_multi' : type).safeParse(b.answer);
+  if (!parsed.success) throw validation('answer', type === 'true_false' ? 'true_false_value' : type === 'mcq_single' || type === 'mcq_multi' ? 'correct' : 'shape');
+  const key = parsed.data;
+  if (NO_CHOICE_TYPES.has(type)) {
+    if (b.choices.length) throw validation('choices', type === 'true_false' ? 'true_false_no_choices' : 'no_choices');
+  } else if (b.choices.length < QUIZ_LIMITS.choicesMin || b.choices.length > QUIZ_LIMITS.choicesMax) {
+    throw validation('choices', 'count');
+  }
+  if (type === 'mcq_single' || type === 'mcq_multi') {
+    const correct = [...new Set((key as { correct: string[] }).correct)];
     if (correct.some((c) => !ids.includes(c))) throw validation('answer', 'unknown_choice');
-    if (b.type === 'mcq_single' && correct.length !== 1) throw validation('answer', 'one_correct');
+    if (type === 'mcq_single' && correct.length !== 1) throw validation('answer', 'one_correct');
     if (b.choices.every((c) => c.pinned)) throw validation('choices', 'all_pinned');
   }
+  if (type === 'matching') {
+    if (pids.length < 2 || pids.length > QUIZ_LIMITS.promptsMax) throw validation('prompts', 'count');
+    const pairs = (key as { pairs: Record<string, string> }).pairs;
+    if (Object.keys(pairs).length !== pids.length || pids.some((p) => !pairs[p])) throw validation('answer', 'every_prompt');
+    if (Object.values(pairs).some((c) => !ids.includes(c))) throw validation('answer', 'unknown_choice');
+  }
+  if (type === 'ordering') {
+    const order = (key as { order: string[] }).order;
+    if (order.length !== ids.length || order.some((c) => !ids.includes(c))) throw validation('answer', 'order_all_items');
+  }
+  if (type === 'numeric') {
+    const u = (key as { unit: { accepted: string[]; required: boolean } | null }).unit;
+    if (u?.required && !u.accepted.some((x) => x.trim())) throw validation('answer', 'unit_accepted');
+  }
+  const essayGuide = type === 'essay' ? ((key as { guide: unknown }).guide ?? null) : null;
   const docs = await assertContents(conn, [
     { field: 'stem', doc: b.stem, kind: 'stem' },
     ...b.choices.map((c, i) => ({ field: `choices.${i}.doc`, doc: c.doc, kind: 'choice' as const })),
+    ...promptsIn.map((p, i) => ({ field: `prompts.${i}.doc`, doc: p.doc, kind: 'choice' as const })),
+    { field: 'answer.guide', doc: essayGuide, kind: 'explanation', optional: true },
     { field: 'explanation', doc: b.explanation, kind: 'explanation', optional: true },
   ]);
   const stem = docs[0]!;
-  const choices: LrnQuestionChoice[] = b.choices.map((c, i) => ({ id: c.id, doc: docs[i + 1]!, pinned: c.pinned }));
+  const blanks = lrnDocBlanks(stem);
+  if (type !== 'cloze' && blanks.length) throw validation('stem', 'blank_cloze_only');
+  const pinnable = PINNED_TYPES.has(type);
+  const choices: LrnQuestionChoice[] = b.choices.map((c, i) => ({ id: c.id, doc: docs[i + 1]!, pinned: pinnable ? c.pinned : false }));
+  const prompts: LrnQuestionPrompt[] | null = type === 'matching' ? promptsIn.map((p, i) => ({ id: p.id, doc: docs[1 + b.choices.length + i]! })) : null;
+  const guide = docs[docs.length - 2] ?? null;
   const explanation = docs[docs.length - 1] ?? null;
-  const answer: QuestionAnswer = 'value' in b.answer ? { value: b.answer.value } : { correct: ids.filter((x) => (b.answer as { correct: string[] }).correct.includes(x)) };
-  const scoring: QuestionScoring = { mode: b.type === 'mcq_multi' ? (b.scoring?.mode ?? 'all_or_nothing') : 'all_or_nothing' };
+  let answer: AnyQuestionAnswer;
+  switch (type) {
+    case 'true_false': answer = { value: (key as { value: boolean }).value }; break;
+    case 'mcq_single': case 'mcq_multi': answer = { correct: ids.filter((x) => (key as { correct: string[] }).correct.includes(x)) }; break;
+    case 'numeric': {
+      const k = key as Extract<QuestionAnswerP3, { numeric: unknown }>;
+      const accepted = k.unit ? [...new Set(k.unit.accepted.map((x) => x.trim()).filter(Boolean))] : [];
+      answer = { numeric: k.numeric.map((n) => ({ value: n.value, tolerance: n.tolerance, mode: n.mode })), unit: k.unit ? { accepted, required: k.unit.required } : null };
+      break;
+    }
+    case 'short_text': {
+      const k = key as Extract<QuestionAnswerP3, { texts: unknown }>;
+      const texts = acceptedTexts(k.texts, k.match);
+      if (!texts.length) throw validation('answer', 'texts');
+      answer = { texts, match: k.match };
+      break;
+    }
+    case 'cloze': {
+      const k = (key as { blanks: Record<string, { texts: string[]; match: TextMatchMode }> }).blanks;
+      const keyIds = Object.keys(k);
+      if (!blanks.length) throw validation('stem', 'blanks_required');
+      if (keyIds.length !== blanks.length || blanks.some((id) => !k[id])) throw validation('answer', 'blanks_mismatch');
+      const out: Record<string, { texts: string[]; match: TextMatchMode }> = {};
+      for (const id of blanks) {
+        const texts = acceptedTexts(k[id]!.texts, k[id]!.match);
+        if (!texts.length) throw validation(`answer.blanks.${id}`, 'texts');
+        out[id] = { texts, match: k[id]!.match };
+      }
+      answer = { blanks: out };
+      break;
+    }
+    case 'matching': {
+      const pairs = (key as { pairs: Record<string, string> }).pairs;
+      answer = { pairs: Object.fromEntries(pids.map((p) => [p, pairs[p]!])) };
+      break;
+    }
+    case 'ordering': answer = { order: [...(key as { order: string[] }).order] }; break;
+    case 'essay': answer = { manual: true, guide }; break;
+  }
+  const scoring: QuestionScoring = { mode: PROPORTIONAL_TYPES.has(type) ? (b.scoring?.mode ?? 'all_or_nothing') : 'all_or_nothing' };
   const points = Math.round(b.points * 100) / 100;
-  const hash = createHash('sha256').update(canonical({ type: b.type, stem, choices, answer, explanation, points, scoring })).digest('hex');
-  return { type: b.type, stem, choices, answer, explanation, points, scoring, hash, searchText: questionSearchText(stem, choices) };
+  // P1's hash is unchanged (no `prompts` key for a question without prompts): an unchanged P1 save stays «لم يتغير شيء»
+  const hash = createHash('sha256').update(canonical({ type, stem, choices, ...(prompts ? { prompts } : {}), answer, explanation, points, scoring })).digest('hex');
+  return { type, stem, choices, prompts, answer, explanation, points, scoring, hash, searchText: questionSearchText(stem, choices, prompts ?? []) };
 }
 
 /** The quizzes using any version of each question (draft items, or a publication's fixed items / pool candidates). */
@@ -214,7 +320,7 @@ export class LearningQuestionsService {
       like ? sql`q.search_text ilike ${like}` : sql`true`,
       q.before ? sql`q.id < ${q.before}` : sql`true`,
     ], sql` and `);
-    const list = await rows<{ id: number; bankId: number; type: QuestionType; status: QuestionStatus; difficulty: number | null; tags: string[]; unitLabel: string | null; lessonLabel: string | null; stem: LrnDoc; versionNo: number; updatedAt: Date }>(conn, sql`
+    const list = await rows<{ id: number; bankId: number; type: AnyQuestionType; status: QuestionStatus; difficulty: number | null; tags: string[]; unitLabel: string | null; lessonLabel: string | null; stem: LrnDoc; versionNo: number; updatedAt: Date }>(conn, sql`
       select q.id, q.bank_id as "bankId", q.type, q.status, q.difficulty, q.tags, q.unit_label as "unitLabel", q.lesson_label as "lessonLabel",
         v.stem, v.version_no as "versionNo", q.updated_at as "updatedAt"
       from lrn_questions q join lrn_banks b on b.id = q.bank_id join lrn_question_versions v on v.id = q.current_version_id
@@ -245,13 +351,14 @@ export class LearningQuestionsService {
     const versions = await conn.select().from(lrnQuestionVersions).where(eq(lrnQuestionVersions.questionId, id)).orderBy(lrnQuestionVersions.versionNo);
     const cur = versions.find((v) => v.id === q.currentVersionId) ?? versions[versions.length - 1]!;
     const usage = await questionUsage(conn, [id]);
+    const guide = 'manual' in cur.answer ? cur.answer.guide : null;
     return {
-      docMedia: await docMediaFor(conn, [cur.stem, ...cur.choices.map((c) => c.doc), cur.explanation]),
+      docMedia: await docMediaFor(conn, [cur.stem, ...cur.choices.map((c) => c.doc), ...(cur.prompts ?? []).map((p) => p.doc), guide, cur.explanation]),
       id: q.id, bankId: q.bankId, type: q.type, status: q.status, gradeId: q.gradeId, subjectId: q.subjectId, unitLabel: q.unitLabel, lessonLabel: q.lessonLabel,
       tags: q.tags, difficulty: q.difficulty,
       current: {
-        id: cur.id, versionNo: cur.versionNo, stem: cur.stem, choices: cur.choices, answer: cur.answer, explanation: cur.explanation ?? null, points: cur.points,
-        scoring: cur.scoring, createdAt: iso(cur.createdAt),
+        id: cur.id, versionNo: cur.versionNo, stem: cur.stem, choices: cur.choices, ...(cur.prompts ? { prompts: cur.prompts } : {}), answer: cur.answer,
+        explanation: cur.explanation ?? null, points: cur.points, scoring: cur.scoring, createdAt: iso(cur.createdAt),
       },
       history: versions.map((v) => ({ id: v.id, versionNo: v.versionNo, createdAt: iso(v.createdAt) })).reverse(),
       usedBy: usage.get(id) ?? 0,
@@ -285,8 +392,8 @@ export class LearningQuestionsService {
       searchText: c.searchText, teacherId: bank.teacherId, createdBy: s.userId, updatedBy: s.userId,
     }).returning({ id: lrnQuestions.id });
     const [v] = await tx.insert(lrnQuestionVersions).values({
-      questionId: q!.id, versionNo: 1, stem: c.stem, choices: c.choices, answer: c.answer, explanation: c.explanation, points: c.points, scoring: c.scoring,
-      hash: c.hash, createdBy: s.userId,
+      questionId: q!.id, versionNo: 1, stem: c.stem, choices: c.choices, prompts: c.prompts, answer: c.answer, explanation: c.explanation, points: c.points,
+      scoring: c.scoring, hash: c.hash, createdBy: s.userId,
     }).returning({ id: lrnQuestionVersions.id });
     await tx.update(lrnQuestions).set({ currentVersionId: v!.id }).where(eq(lrnQuestions.id, q!.id));
     return q!.id;
@@ -317,12 +424,14 @@ export class LearningQuestionsService {
       const latest = versions[versions.length - 1]!;
       const latestIds = new Set(latest.choices.map((c) => c.id));
       const retired = new Set(versions.flatMap((v) => v.choices.map((c) => c.id)).filter((x) => !latestIds.has(x)));
-      const c = await checkQuestion(tx, b, retired);
+      const latestPrompts = new Set((latest.prompts ?? []).map((p) => p.id));
+      const retiredPrompts = new Set(versions.flatMap((v) => (v.prompts ?? []).map((p) => p.id)).filter((x) => !latestPrompts.has(x)));
+      const c = await checkQuestion(tx, b, retired, retiredPrompts);
       let currentVersionId = q.currentVersionId;
       if (c.hash !== latest.hash) {
         const [v] = await tx.insert(lrnQuestionVersions).values({
-          questionId: id, versionNo: latest.versionNo + 1, stem: c.stem, choices: c.choices, answer: c.answer, explanation: c.explanation, points: c.points,
-          scoring: c.scoring, hash: c.hash, createdBy: s.userId,
+          questionId: id, versionNo: latest.versionNo + 1, stem: c.stem, choices: c.choices, prompts: c.prompts, answer: c.answer, explanation: c.explanation,
+          points: c.points, scoring: c.scoring, hash: c.hash, createdBy: s.userId,
         }).returning({ id: lrnQuestionVersions.id });
         currentVersionId = v!.id;
       }

@@ -12,7 +12,8 @@
  *     student with a finalized attempt gets `scorePolicy`'s ratio (best / last / average of score ÷ max) × the exam's
  *     max_score, upserted through saveExamResults (so the sheet's rules hold: a student not on the exam's sheet is
  *     skipped); a student whose attempts were all voided loses the result only when it is still the quiz's (note
- *     «اختبار إلكتروني»). Off while lrn_settings.results_to_exams is off.
+ *     «اختبار إلكتروني»). Off while lrn_settings.results_to_exams is off. An attempt waiting for a grader (an answered
+ *     essay, L-T: `needs_grading`) counts only once graded — its score is provisional until then.
  */
 import { sql } from 'drizzle-orm';
 import { cairoToday, EXAM_ERRORS, FINAL_ATTEMPT_STATUSES, MARKS_LIMITS, QuizSettingsSchema, type ScorePolicy } from '@ecms/shared';
@@ -48,6 +49,7 @@ export async function syncQuizResults(tx: TenantConn, quizId: number, actor: Act
   const attempts = await rows<{ studentId: number; score: number; maxScore: number; submittedAt: Date }>(tx, sql`
     select student_id as "studentId", score, max_score as "maxScore", submitted_at as "submittedAt" from lrn_attempts
     where quiz_id = ${quizId} and status = any(${pgArray([...FINAL_ATTEMPT_STATUSES])}::text[]) and score is not null and max_score > 0
+      and not needs_grading
       ${studentIds ? sql`and student_id = any(${pgArray([...studentIds])}::int[])` : sql``}`);
   const byStudent = new Map<number, typeof attempts>();
   for (const a of attempts) byStudent.set(a.studentId, [...(byStudent.get(a.studentId) ?? []), a]);

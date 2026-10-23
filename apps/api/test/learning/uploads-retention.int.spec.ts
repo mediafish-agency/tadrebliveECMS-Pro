@@ -4,6 +4,8 @@
  * content-addressed and shared: the same picture uploaded again after the delete); uploads abandoned for 2 days are
  * aborted and removed; nothing younger is touched; the batch bound holds. Since p9-int: R44 is a step of L-A1's learning
  * retention pass (registerLearningRetentionStep), run ONCE a day per center by the daily center pass.
+ * p9b-int: the learning SVGs (depth's diagram versions and molecules, one `<sha>.svg` file each) under the same rules —
+ * and never while a diagram version still names the row.
  */
 import { ADMIN_DB as _adminDb } from '../portal/admin-db.js';
 import { openLearnWorld } from './authoring-harness.js';
@@ -47,6 +49,7 @@ afterAll(async () => {
 beforeEach(async () => {
   if (!world.up) return;
   s3.fake.reset();
+  await world.db.execute(sql`delete from lrn_diagrams`); // their versions cascade (RESTRICT on the media they name)
   await world.db.execute(sql`delete from lrn_media`);
 });
 
@@ -105,6 +108,42 @@ describe.skipIf(!world.up)('R44: the learning files\' retention', () => {
     await row({ kind: 'image', status: 'deleted', sha: both, deletedDaysAgo: 8 });
     expect(await purgeLearningFiles(world.db, { id: 1 })).toBe(2);
     expect(await onDisk(both)).toBe(0);
+  });
+
+  it('p9b-int: a deleted learning SVG (a diagram\'s, a molecule\'s) goes like a picture — its one file too —, a live twin keeps it, a diagram version naming it keeps both', async () => {
+    const svgPath = (sha: string) => `/files/t1/lrn/${sha.slice(0, 2)}/${sha}.svg`;
+    const svgRow = async (sha: string, v: { deletedDaysAgo?: number } = {}) => {
+      await mkdir(join(dir, 'files', `t1/lrn/${sha.slice(0, 2)}`), { recursive: true });
+      await writeFile(join(dir, 'files', svgPath(sha).slice('/files/'.length)), '<svg/>');
+      const r = await world.db.execute(sql`insert into lrn_media (kind, status, title, mime, sha256, variants, deleted_at)
+        values ('image', ${v.deletedDaysAgo === undefined ? 'ready' : 'deleted'}, 'x', 'image/svg+xml', ${sha},
+          ${JSON.stringify([{ w: 320, h: 200, path: svgPath(sha), bytes: 6, sha256: sha }])}::jsonb,
+          ${v.deletedDaysAgo === undefined ? null : sql`now() - make_interval(days => ${v.deletedDaysAgo})`})
+        returning id`);
+      return (r.rows[0] as { id: number }).id;
+    };
+    expect(imageRel(1, svgPath(SHA('d')))).toBe(`t1/lrn/dd/${SHA('d')}.svg`);
+    expect(imageRel(2, svgPath(SHA('d')))).toBeNull();
+    expect(imageRel(1, `/files/t1/lrn/dd/${SHA('d')}.svg.webp`)).toBeNull();
+    const lone = await svgRow(SHA('d'), { deletedDaysAgo: 8 });
+    const young = await svgRow(SHA('e'), { deletedDaysAgo: 6 });
+    const gone = await svgRow(SHA('f'), { deletedDaysAgo: 8 });
+    const twin = await svgRow(SHA('f'));
+    // a version that still names a deleted drawing (never through the API — a used file is not deleted — but the
+    // foreign key is RESTRICT): the row and its file stay
+    const named = await svgRow(SHA('1'), { deletedDaysAgo: 30 });
+    const d = (await world.db.execute(sql`insert into lrn_diagrams (title) values ('d') returning id`)).rows[0] as { id: number };
+    await world.db.execute(sql`insert into lrn_diagram_versions (diagram_id, version_no, spec, svg_media_id, hash) values (${d.id}, 1, '{}'::jsonb, ${named}, 'h')`);
+    expect(await purgeLearningFiles(world.db, { id: 1 })).toBe(2);
+    expect(await exists(lone)).toBe(false);
+    expect(await onDisk(SHA('d'))).toBe(0);
+    expect(await exists(young)).toBe(true);
+    expect(await onDisk(SHA('e'))).toBe(1);
+    expect(await exists(gone)).toBe(false);
+    expect(await exists(twin)).toBe(true);
+    expect(await onDisk(SHA('f'))).toBe(1);
+    expect(await exists(named)).toBe(true);
+    expect(await onDisk(SHA('1'))).toBe(1);
   });
 
   it('an upload abandoned 2 days: its multipart upload aborted, its row removed; a younger one stays', async () => {

@@ -25,6 +25,7 @@ import {
   type Lang, type OwnerResetConfirmResponse, type OwnerResetErrorCode, type OwnerResetRequestResponse,
 } from '@ecms/shared';
 import { and, eq, or, sql } from 'drizzle-orm';
+import { limitAddress } from '../../commerce/common/keys.js';
 import { visitorAudit } from '../../commerce/common/request.js';
 import { maskPhone } from '../../commerce/otp/otp-policy.js';
 import { OtpService } from '../../commerce/otp/otp.service.js';
@@ -78,7 +79,8 @@ export class OwnerPasswordResetService {
     if (!this.otp.deliveryAvailable()) throw resetError('reset_unavailable');
     const owner = await ownerByMobile(tdb(), phoneE164);
     try {
-      await this.otp.issue({ purpose: 'password_reset', phoneE164, lang, ip, tenantId: tenant.id, deliver: owner !== null, background: true });
+      // the per-address limits (OWNER_RESET_LIMITS.perIpPerHour, every center) count an IPv6 client by its /64
+      await this.otp.issue({ purpose: 'password_reset', phoneE164, lang, ip: limitAddress(ip), tenantId: tenant.id, deliver: owner !== null, background: true });
     } catch (e) {
       const o = otpCode(e);
       if (o?.code === 'otp_resend_too_soon') throw resetError('reset_too_soon', { retryAfterSec: Number(o.details?.['retryAfterSec'] ?? OWNER_RESET_LIMITS.resendCooldownSec) });

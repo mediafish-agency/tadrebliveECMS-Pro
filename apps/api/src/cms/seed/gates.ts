@@ -8,31 +8,42 @@
  *  - cms-sync opens `apps` when the platform setting `apps.mobile` lists a center (the app then works for someone, so the
  *    privacy policy must describe it, docs/PHASE8-APPS-PLAN.md D12), or with `--include-app-content`; otherwise it plans
  *    the gated items `held` («app not offered») and publishes the privacy policy without the section.
+ * p9b-int (2026-10-22): the gate `video` holds help article 23 «دروس الفيديو المحمي» (`help/protected-video`, `requires:
+ * 'video'`) until protected video is offered to a center — cms-sync opens it when the platform setting `learning.video`
+ * gives protected video to at least one center (learningVideoAny), or with `--include-video-content`. No other article
+ * links to it while it is held.
  * A gated page section is a `### <n>. …` heading and everything up to the next `### ` heading; the later sections are
  * numbered down, so the published text is the one the lawyer approved (version 2 has no apps section).
  */
-import { appsAnyMobile, type AppsPlatformSetting, type L } from '@ecms/shared';
+import { appsAnyMobile, learningVideoAny, type AppsPlatformSetting, type L, type LearningPlatformSetting } from '@ecms/shared';
 import type { SeedGate, SeedLegalText, SeedPage } from './types.js';
 
 export type { SeedGate } from './types.js';
-export const SEED_GATES: readonly SeedGate[] = ['apps'];
+export const SEED_GATES: readonly SeedGate[] = ['apps', 'video'];
 /** The gates a run opens. */
 export type SeedGates = ReadonlySet<SeedGate>;
 /** Every gate closed: the fresh seed, and cms-sync while nothing opens one. */
 export const NO_GATES: SeedGates = new Set<SeedGate>();
 export const ALL_GATES: SeedGates = new Set<SeedGate>(SEED_GATES);
 /** Why an item of a closed gate is held (cms-sync's plan). */
-export const GATE_HELD: Readonly<Record<SeedGate, string>> = { apps: 'app not offered' };
+export const GATE_HELD: Readonly<Record<SeedGate, string>> = { apps: 'app not offered', video: 'video not offered' };
 
 /** An item may be published under these gates. */
 export const isOffered = (requires: SeedGate | undefined, open: SeedGates): boolean => !requires || open.has(requires);
 
 /**
  * The gates cms-sync opens: `apps` once the platform setting `apps.mobile` lists a center (or every center), or when
- * the operator includes the app content by hand (`--include-app-content`).
+ * the operator includes the app content by hand (`--include-app-content`); `video` (p9b-int) once the platform setting
+ * `learning.video` gives protected video to a center, or with `--include-video-content`.
  */
-export function seedGatesOf(apps: Pick<AppsPlatformSetting, 'mobile'>, includeAppContent: boolean): SeedGates {
-  return includeAppContent || appsAnyMobile(apps) ? ALL_GATES : NO_GATES;
+export function seedGatesOf(
+  apps: Pick<AppsPlatformSetting, 'mobile'>, includeAppContent: boolean,
+  learning: Pick<LearningPlatformSetting, 'allCenters' | 'tenantIds' | 'video'> | null = null, includeVideoContent = false,
+): SeedGates {
+  const open = new Set<SeedGate>();
+  if (includeAppContent || appsAnyMobile(apps)) open.add('apps');
+  if (includeVideoContent || (learning !== null && learningVideoAny(learning))) open.add('video');
+  return open;
 }
 
 /* ------------------------------------------------------------------ gated sections of a Markdown text */

@@ -15,12 +15,24 @@
  *    check names them (never a silent cut of LaTeX).
  *  - `fromLrnDoc(doc)` is the reverse (`align` → `textAlign`, the image's attributes as the node holds them).
  * `toLrnDoc(fromLrnDoc(d))` equals `d` for every canonical document.
+ * Phase 9b (depth): `callout` (its tone; a callout met INSIDE a callout — directly or in a list / quote within it — is
+ * unwrapped, its blocks kept), `diagram` (`{diagramId, version}` positive integers, alt, width; else dropped and
+ * reported) and `molecule` (`{smiles, mediaId}`, alt, width; else dropped).
  */
 import {
-  LRN_DOC_LIMITS, LRN_DOC_SCHEMA_VERSION, type LrnAlign, type LrnBlock, type LrnDoc, type LrnImageWidth, type LrnInline, type LrnListItem,
-  type LrnMark, type LrnParagraph, type LrnTableCell, type LrnTableRow,
+  LRN_DOC_LIMITS, LRN_DOC_SCHEMA_VERSION, type LrnAlign, type LrnBlock, type LrnDoc, type LrnDocKind, type LrnDocOptionalNode, type LrnImageWidth, type LrnInline,
+  type LrnListItem, type LrnMark, type LrnParagraph, type LrnTableCell, type LrnTableRow,
 } from '@ecms/shared';
 import { safeHref } from '../learning-content/lrn-render';
+
+/**
+ * Phase 9b (quiz2 + depth): the opt-in nodes the editor maps and checks for a document kind — the API's content check
+ * accepts the same (learning/authoring/content-check.ts lrnDocNodesFor): none in an essay, no callout in a choice; a
+ * cloze's `blank` counts in a stem only (checkLrnDoc keeps it there by itself).
+ */
+export const LRN_EDITOR_NODES: readonly LrnDocOptionalNode[] = ['blank', 'callout', 'diagram', 'molecule'];
+export const lrnEditorNodesFor = (kind: LrnDocKind): LrnDocOptionalNode[] =>
+  kind === 'essay' ? [] : LRN_EDITOR_NODES.filter((n) => kind !== 'choice' || n !== 'callout');
 
 /** TipTap's JSONContent (the subset we read; @tiptap/core's type, kept local so this file needs no TipTap). */
 export interface TipTapJson {
@@ -34,7 +46,13 @@ export interface TipTapJson {
 /** What `toLrnDoc` left out, by kind (`node:<type>`, `mark:<type>`, `link`, `image`, `table`): the editor's notice. */
 export type LrnDropReport = string[];
 
-const BLOCK_TYPES = new Set(['paragraph', 'heading', 'bulletList', 'orderedList', 'listItem', 'blockquote', 'horizontalRule', 'table', 'tableRow', 'tableCell', 'tableHeader', 'blockMath', 'chemBlock', 'image']);
+const BLOCK_TYPES = new Set([
+  'paragraph', 'heading', 'bulletList', 'orderedList', 'listItem', 'blockquote', 'horizontalRule', 'table', 'tableRow', 'tableCell', 'tableHeader', 'blockMath',
+  'chemBlock', 'image', 'callout', 'diagram', 'molecule',
+]);
+const TONES = new Set(['note', 'tip', 'warning']);
+const SMILES_RE = /^[A-Za-z0-9@+\-[\]()\\/%=#$:.*~]+$/;
+const posInt = (v: unknown): number | null => (Number.isInteger(Number(v)) && Number(v) > 0 && Number(v) < 2 ** 31 ? Number(v) : null);
 const INLINE_TYPES = new Set(['text', 'hardBreak', 'inlineMath', 'chem']);
 const SIMPLE_MARKS = new Set(['bold', 'italic', 'underline', 'subscript', 'superscript']);
 const ALIGNS = new Set<LrnAlign>(['start', 'center', 'end']);
@@ -107,6 +125,13 @@ function inlines(nodes: TipTapJson[] | undefined, report?: LrnDropReport): LrnIn
         else note(report, 'node:chem');
         break;
       }
+      case 'blank': {
+        // a cloze's blank (P3, L-T): its id only (b1 … b20); the API keeps it to a cloze question's stem
+        const id = str(n.attrs?.['id']);
+        if (/^b(?:[1-9]|1[0-9]|20)$/.test(id)) push({ type: 'blank', attrs: { id } });
+        else note(report, 'node:blank');
+        break;
+      }
       default:
         // an unknown inline (or a block where inline content belongs): keep its text, drop the wrapper
         note(report, `node:${n?.type ?? '?'}`);
@@ -137,10 +162,10 @@ function paragraphsOf(nodes: TipTapJson[] | undefined, report?: LrnDropReport): 
   return out;
 }
 
-function listItems(nodes: TipTapJson[] | undefined, report?: LrnDropReport): LrnListItem[] {
+function listItems(nodes: TipTapJson[] | undefined, report?: LrnDropReport, inCallout = false): LrnListItem[] {
   const items: LrnListItem[] = [];
   for (const n of nodes ?? []) {
-    const content = blocks(n?.type === 'listItem' ? n.content : [n], report);
+    const content = blocks(n?.type === 'listItem' ? n.content : [n], report, inCallout);
     items.push({ type: 'listItem', content: content.length ? content : [{ type: 'paragraph' }] });
   }
   return items;
@@ -172,7 +197,7 @@ function tableRows(n: TipTapJson, report?: LrnDropReport): LrnTableRow[] {
   return rows.slice(0, LRN_DOC_LIMITS.tableRowsMax);
 }
 
-function blocks(nodes: TipTapJson[] | undefined, report?: LrnDropReport): LrnBlock[] {
+function blocks(nodes: TipTapJson[] | undefined, report?: LrnDropReport, inCallout = false): LrnBlock[] {
   const out: LrnBlock[] = [];
   /** inline nodes met where blocks belong are gathered into one paragraph */
   let loose: TipTapJson[] = [];
@@ -198,12 +223,12 @@ function blocks(nodes: TipTapJson[] | undefined, report?: LrnDropReport): LrnBlo
         break;
       }
       case 'bulletList': {
-        const items = listItems(n.content, report);
+        const items = listItems(n.content, report, inCallout);
         if (items.length) out.push({ type: 'bulletList', content: items });
         break;
       }
       case 'orderedList': {
-        const items = listItems(n.content, report);
+        const items = listItems(n.content, report, inCallout);
         const start = Number(n.attrs?.['start'] ?? 1);
         if (!items.length) break;
         out.push(Number.isInteger(start) && start > 1 && start <= LRN_DOC_LIMITS.listStartMax
@@ -211,9 +236,9 @@ function blocks(nodes: TipTapJson[] | undefined, report?: LrnDropReport): LrnBlo
           : { type: 'orderedList', content: items });
         break;
       }
-      case 'listItem': out.push(...blocks(n.content, report)); break;
+      case 'listItem': out.push(...blocks(n.content, report, inCallout)); break;
       case 'blockquote': {
-        const content = blocks(n.content, report);
+        const content = blocks(n.content, report, inCallout);
         out.push({ type: 'blockquote', content: content.length ? content : [{ type: 'paragraph' }] });
         break;
       }
@@ -252,9 +277,43 @@ function blocks(nodes: TipTapJson[] | undefined, report?: LrnDropReport): LrnBlo
         });
         break;
       }
+      case 'callout': {
+        // no callout inside a callout: its blocks join the outer one
+        if (inCallout) {
+          note(report, 'node:callout');
+          out.push(...blocks(n.content, report, true));
+          break;
+        }
+        const tone = TONES.has(n.attrs?.['tone'] as string) ? (n.attrs!['tone'] as 'note' | 'tip' | 'warning') : 'note';
+        const content = blocks(n.content, report, true);
+        out.push({ type: 'callout', attrs: { tone }, content: content.length ? content : [{ type: 'paragraph' }] });
+        break;
+      }
+      case 'diagram': {
+        const diagramId = posInt(n.attrs?.['diagramId']);
+        const version = posInt(n.attrs?.['version']);
+        if (!diagramId || !version) {
+          note(report, 'node:diagram');
+          break;
+        }
+        const width = (WIDTHS.has(n.attrs?.['width']) ? n.attrs!['width'] : 100) as LrnImageWidth;
+        out.push({ type: 'diagram', attrs: { diagramId, version, alt: str(n.attrs?.['alt']).trim().slice(0, LRN_DOC_LIMITS.altMax), width } });
+        break;
+      }
+      case 'molecule': {
+        const mediaId = posInt(n.attrs?.['mediaId']);
+        const smiles = str(n.attrs?.['smiles']).trim();
+        if (!mediaId || !smiles || smiles.length > LRN_DOC_LIMITS.smilesMax || !SMILES_RE.test(smiles)) {
+          note(report, 'node:molecule');
+          break;
+        }
+        const width = (WIDTHS.has(n.attrs?.['width']) ? n.attrs!['width'] : 'auto') as LrnImageWidth;
+        out.push({ type: 'molecule', attrs: { smiles, mediaId, alt: str(n.attrs?.['alt']).trim().slice(0, LRN_DOC_LIMITS.altMax), width } });
+        break;
+      }
       default:
         note(report, `node:${n.type}`);
-        if (n.content?.length) out.push(...blocks(n.content, report));
+        if (n.content?.length) out.push(...blocks(n.content, report, inCallout));
         else if (n.text) loose.push({ type: 'text', text: n.text });
     }
   }
@@ -278,6 +337,10 @@ function fromInline(n: LrnInline): TipTapJson {
     case 'hardBreak': return { type: 'hardBreak' };
     case 'inlineMath': return { type: 'inlineMath', attrs: { latex: n.attrs.latex } };
     case 'chem': return { type: 'chem', attrs: { ce: n.attrs.ce } };
+    case 'blank': return { type: 'blank', attrs: { id: n.attrs.id } };
+    // Phase 9b (p9b-0): an opt-in node (content.ts LRN_DOC_OPTIONAL_NODES) — the API refuses each until the group that
+    // ships it maps it here
+    default: return { type: 'text', text: ' ' };
   }
 }
 
@@ -305,6 +368,12 @@ function fromBlock(b: LrnBlock): TipTapJson {
     case 'blockMath': return { type: 'blockMath', attrs: { latex: b.attrs.latex } };
     case 'chemBlock': return { type: 'chemBlock', attrs: { ce: b.attrs.ce } };
     case 'image': return { type: 'image', attrs: { mediaId: b.attrs.mediaId, alt: b.attrs.alt, width: b.attrs.width, caption: b.attrs.caption ?? null } };
+    // Phase 9b (depth): the opt-in nodes the editor draws
+    case 'callout': return { type: 'callout', attrs: { tone: b.attrs.tone }, content: b.content.map(fromBlock) };
+    case 'diagram': return { type: 'diagram', attrs: { diagramId: b.attrs.diagramId, version: b.attrs.version, alt: b.attrs.alt, width: b.attrs.width } };
+    case 'molecule': return { type: 'molecule', attrs: { smiles: b.attrs.smiles, mediaId: b.attrs.mediaId, alt: b.attrs.alt, width: b.attrs.width } };
+    // an opt-in node another group ships (content.ts LRN_DOC_OPTIONAL_NODES) maps here when it does
+    default: return { type: 'paragraph' };
   }
 }
 
@@ -312,6 +381,21 @@ function fromBlock(b: LrnBlock): TipTapJson {
 export function fromLrnDoc(doc: LrnDoc | null | undefined): TipTapJson {
   const content = doc?.type === 'doc' && Array.isArray(doc.content) && doc.content.length ? doc.content : [{ type: 'paragraph' as const }];
   return { type: 'doc', content: content.map(fromBlock) };
+}
+
+/**
+ * A document's canonical JSON: object keys sorted at every depth. The API stores documents as Postgres `jsonb`, which
+ * hands them back with its own key order, so a document the editor sent and the one the save answers are the same
+ * document with different JSON strings: the editor compares THIS form, and never resets its content (and the
+ * teacher's cursor) for a reordering.
+ */
+export function canonicalDocJson(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(canonicalDocJson).join(',')}]`;
+  if (v && typeof v === 'object') {
+    const o = v as Record<string, unknown>;
+    return `{${Object.keys(o).filter((k) => o[k] !== undefined).sort().map((k) => `${JSON.stringify(k)}:${canonicalDocJson(o[k])}`).join(',')}}`;
+  }
+  return JSON.stringify(v ?? null);
 }
 
 /** Block types the mapper knows (the paste spec's corpus checks nothing else survives). */

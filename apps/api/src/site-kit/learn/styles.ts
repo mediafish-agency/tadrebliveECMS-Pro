@@ -42,4 +42,17 @@ export const LEARN_CSS = [
   '.lrn-note{margin:0;font-size:var(--s-fs-small);color:var(--s-muted)}',
   '.lrn-start{flex-direction:column;align-items:center;gap:var(--s-3);text-align:center}',
   '.detail-aside .lrn-note{text-align:center}',
+  // Phase 9b: a preview from another platform — the facade (a link) and, after the click, its frame (site.js) are the
+  // only child of `.lrn-embed` and take the embed's shape (16:9 is the facade's own)
+  '.lrn-embed>.lrn-a-4x3{aspect-ratio:4/3}',
+  '.lrn-embed>.lrn-a-21x9{aspect-ratio:21/9}',
+  '.lrn-embed>.lrn-a-1x1{aspect-ratio:1/1;max-inline-size:540px;margin-inline:auto}',
+  '.lrn-embed>.lrn-a-9x16{aspect-ratio:9/16;max-inline-size:360px;margin-inline:auto}',
+  '.lrn-embed>.lrn-a-audio{aspect-ratio:auto;block-size:166px}',
+  '.lrn-embed>.lrn-h-152{block-size:152px}',
+  '.lrn-embed>a{color:#fff;text-decoration:none}',
+  '.lrn-embed-from{position:absolute;inset-inline:var(--s-4);inset-block-end:var(--s-3);display:grid;gap:2px;font-size:var(--s-fs-small);line-height:1.5;color:#fff;text-shadow:0 1px 3px rgb(0 0 0 / 70%)}',
+  '.lrn-embed-from strong{font-size:1.1em}',
+  '.lrn-embed>.lrn-a-audio>[aria-hidden]{inset-block:0;inset-inline-start:var(--s-4);inset-inline-end:auto;margin-block:auto;margin-inline:0;inline-size:56px;block-size:56px}',
+  '.lrn-a-audio>.lrn-embed-from{inset-block:0;inset-inline-start:calc(var(--s-4) + 72px);align-content:center}',
 ].join('');

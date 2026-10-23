@@ -54,6 +54,7 @@ import { canonicalJson } from './common.js';
 import { siteError } from './errors.js';
 import { buildPublicCatalog, catalogMediaIds } from './public-catalog.js';
 import { buildPublicLearn, learnBudget, siteLearnOpen } from './public-learn.js';
+import { centerEmbedHosts } from '../../learning/authoring/embeds.js';
 import { storedCenterDoc } from './schemas.js';
 import type { SettingsRow } from './settings.service.js';
 import { centerMediaFileExists, centerMediaPublicPath, centerMediaRelPath, writeCenterMediaFile } from './storage.js';
@@ -174,7 +175,9 @@ export const withLearn = <P extends CenterSitePayload>(p: P, learn: PublicLearnC
  */
 async function learnFor(conn: TenantConn, pconn: PlatformConn, payload: CenterSitePayload, trims?: CenterLearnTrim[]): Promise<PublicLearnCatalog | null> {
   if (!(await siteLearnOpen(conn, payload.tenantId, pconn))) return null;
-  return buildPublicLearn(conn, learnBudget(withLearn(payload, null), CENTER_SITE_LIMITS.payloadMaxBytes), trims);
+  // security review #13: no preview frames the platform's hosts or the center's own domains (read now: a failed read
+  // fails the publish, never a catalog that skipped the check)
+  return buildPublicLearn(conn, learnBudget(withLearn(payload, null), CENTER_SITE_LIMITS.payloadMaxBytes), trims, await centerEmbedHosts(pconn, payload.tenantId));
 }
 
 /**

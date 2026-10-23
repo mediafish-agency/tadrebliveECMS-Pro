@@ -36,7 +36,8 @@ import caddy/center.caddy
 # Spaces, a 302 to the media CDN, ECMS_MEDIA_CDN from /etc/caddy/caddy.env (scripts/ops/media-setup.sh writes an https
 # origin, followed by the media prefix's path when the media live in a folder of the bucket: https://<cdn>/ecms/media;
 # {path} is the path below /files), remembered for a day; without ECMS_MEDIA_CDN the plain uncached 404 of before
-# Phase 5.
+# Phase 5. (A learning SVG never comes here once ECMS_MEDIA_CDN is set: files.caddy proxies it from the CDN with the
+# sandbox CSP and nosniff — Phase 9b security review #11.)
 (files_miss) {
 	@toMediaCdn expression `"{$ECMS_MEDIA_CDN}" != ""`
 	handle @toMediaCdn {

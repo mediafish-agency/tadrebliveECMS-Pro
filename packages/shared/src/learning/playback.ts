@@ -24,14 +24,17 @@ export const LEARNING_PLAYBACK = {
   /** key access: g ∈ [group(pos) − behind, group(pos) + ahead] */
   keyWindowBehind: 1,
   keyWindowAhead: 2,
-  /** at most this many NEW groups per minute per session */
+  /**
+   * at most this many NEW groups per minute — per student (a staff preview: per member), video and Cairo day across
+   * sessions since security review #6 (a restart no longer resets the pace)
+   */
   newGroupsPerMinute: 6,
-  /** at most groupsPerElapsedMinute × elapsed minutes + groupsBase distinct groups per session */
+  /** at most groupsPerElapsedMinute × the minutes since the day's first session of the video + groupsBase distinct groups that day */
   groupsPerElapsedMinute: 2,
   groupsBase: 10,
   /** distinct groups per student per Cairo day, across sessions (15 h of video) */
   dailyGroupBudget: 900,
-  /** ≥ this share of a video's groups fetched faster than ripSpeed × real time → `rip_suspect` */
+  /** ≥ this share of a video's groups first fetched (that day, across sessions) faster than ripSpeed × real time → `rip_suspect` */
   ripShare: 0.9,
   ripSpeed: 0.6,
   /** the player's key retry (hls.js keyLoadPolicy) after a 429 on a seek */
@@ -42,6 +45,11 @@ export const LEARNING_PLAYBACK = {
   openedKeyMax: 20_000,
   /** more than this many takeovers a day records a `takeover` event */
   takeoversPerDayEvent: 5,
+  /**
+   * more than this many starts of ONE video by a student in a Cairo day — or a start the start limit refuses — records a
+   * `takeover` event too (`detail.restarts`; at most one a student a day): the restart loop of security review #6
+   */
+  restartsPerDayEvent: 20,
   /** `lrn_settings.device_limit` (1–5) and `concurrent_streams` (1–2) defaults */
   deviceLimitDefault: 2,
   deviceLimitMax: 5,
@@ -51,8 +59,12 @@ export const LEARNING_PLAYBACK = {
   deviceIdleDays: 60,
   /** the bandwidth policy against learningBandwidthBytes (an owner item, §16 item 5) */
   bandwidth: { warnPct: 80, capPct: 100, refusePct: 125, capLevel: '480p' },
-  /** per-session / per-attempt throttles (the playback routes skip the per-IP bucket, F7) */
-  throttles: { beatsPerMin: 6, keysPerMin: 20, playlistsPerMin: 10, quizSavesPerMin: 60 },
+  /**
+   * per-session / per-attempt throttles (the playback routes skip the per-IP bucket, F7); the play START is limited per
+   * STUDENT (a staff preview per member), never per address: startsPerWindow in startsWindowSec, then 429
+   * learn_play_starts (Phase 9b security review #3)
+   */
+  throttles: { beatsPerMin: 6, keysPerMin: 20, playlistsPerMin: 10, quizSavesPerMin: 60, startsPerWindow: 10, startsWindowSec: 600 },
   /** progress is coalesced in memory and flushed per center this often (and at shutdown) */
   progressFlushSec: 30,
   /** the playlist ticket: base64url(HMAC-SHA256(K_play, sid ‖ kind ‖ group)[0..16]) */
@@ -73,7 +85,7 @@ export type LrnRendition = (typeof LRN_RENDITIONS)[number];
 export const LRN_LADDER: Readonly<Record<LrnRendition, { minSourceHeight: number; crf: number; level: string; maxrateK: number; bufsizeK: number; audioK: number }>> = {
   '1080p': { minSourceHeight: 1000, crf: 23, level: '4.1', maxrateK: 3500, bufsizeK: 7000, audioK: 128 },
   '720p': { minSourceHeight: 700, crf: 23, level: '3.1', maxrateK: 1800, bufsizeK: 3600, audioK: 96 },
-  '480p': { minSourceHeight: 470, crf: 24, level: '3.0', maxrateK: 900, bufsizeK: 1800, audioK: 64 },
+  '480p': { minSourceHeight: 470, crf: 24, level: '3.1', maxrateK: 900, bufsizeK: 1800, audioK: 64 },
   '360p': { minSourceHeight: 0, crf: 26, level: '3.0', maxrateK: 500, bufsizeK: 1000, audioK: 64 },
 };
 
@@ -89,7 +101,7 @@ export const LRN_SECURITY_EVENT_KINDS = [
 ] as const;
 export type LrnSecurityEventKind = (typeof LRN_SECURITY_EVENT_KINDS)[number];
 export const LRN_SECURITY_EVENT_LABELS: Readonly<Record<LrnSecurityEventKind, L>> = {
-  takeover: { ar: 'تشغيل متكرر من أجهزة مختلفة', en: 'Repeated playback from different devices' },
+  takeover: { ar: 'إعادة تشغيل متكررة أو من أجهزة مختلفة', en: 'Repeated restarts or playback from different devices' },
   velocity: { ar: 'سرعة غير طبيعية في طلب مفاتيح الفيديو', en: 'Unusual speed fetching video keys' },
   tamper: { ar: 'محاولة إخفاء العلامة المائية', en: 'Attempt to hide the watermark' },
   device_limit: { ar: 'محاولة التشغيل على جهاز إضافي', en: 'Attempt to play on an extra device' },
@@ -123,6 +135,23 @@ export interface PlayStart {
   watermark: { lines: string[]; code: string; seed: number; opacity: number };
   /** the bandwidth policy may cap the ladder */
   levelsCap?: '480p';
+  /**
+   * Phase 9b, L-DRM seam (seams.ts): present ONLY when the API's LEARN_DRM_SYSTEMS lists a system the device supports
+   * and the media has a DRM rendition set — never in P2 / P3 as shipped (the variable is empty: every answer's bytes
+   * are the AES-128 ones). The player then swaps hls.js for Shaka Player behind the same component.
+   */
+  drm?: LrnPlayDrm;
+}
+
+/** The DRM part of PlayStart (inert: seams.ts). */
+export interface LrnPlayDrm {
+  system: 'widevine' | 'playready' | 'fairplay';
+  /** the session's manifest (DASH for Widevine / PlayReady, HLS for FairPlay), ticketed like masterUrl */
+  manifestUrl: string;
+  /** the license route of this session: /api/portal/learn/play/<sid>/license/<system> (the same session checks as a key) */
+  licenseUrl: string;
+  /** FairPlay: the certificate's URL */
+  certificateUrl?: string;
 }
 
 /** POST LEARN_PATHS.beat(sid) */

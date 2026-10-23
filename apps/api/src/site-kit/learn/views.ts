@@ -5,12 +5,18 @@
  *    teacher, the lesson count and total duration, the «نص السعر» only when the center typed one;
  *  - `/learn/<slug>`: the description (learning-render.ts: math allowed), the outline (titles, kinds and durations only;
  *    «و{{n}} درسًا آخر» where the budget cut it), the free previews (a text lesson rendered; a YouTube lesson through the
- *    site's click-to-load facade), and two CTAs: «ابدأ التعلّم» → `/portal/login?next=/portal/learn`, «استفسر عن
+ *    site's click-to-load facade; Phase 9b: a lesson from another platform through the same kind of facade — it names
+ *    the platform and the host, nothing is asked of the platform before the click, and the page's CSP gets
+ *    `frame-src https:` (needs.embed) — the frame's address built here by lrnEmbedFrameSrc, its sandbox by
+ *    lrnEmbedSandbox; site.js only creates it), and two CTAs: «ابدأ التعلّم» → `/portal/login?next=/portal/learn`, «استفسر عن
  *    الاشتراك» → `/register?learn=<slug>` (the center's inquiry form; else its contact page, else WhatsApp).
  * Built from the center blocks' pieces (the page head, cards, facts, the detail grid), so the pages wear the center's
  * theme. A course's texts are often Arabic only: on the English site they fall back to the Arabic, marked `lang="ar"`.
  */
-import { PORTAL_PATHS, LEARNING_WEB_PATHS, centerPagePath, checkLrnDoc, docPreview, type L, type Lang, type LrnDoc } from '@ecms/shared';
+import {
+  LRN_EMBED_AUDIO_HEIGHT, LRN_EMBED_PROVIDER_INFO, PORTAL_PATHS, LEARNING_WEB_PATHS, centerPagePath, checkLrnDoc, docPreview, lrnEmbedFrameSrc, lrnEmbedHost,
+  lrnEmbedSandbox, type L, type Lang, type LrnDoc, type LrnEmbed,
+} from '@ecms/shared';
 import { EMPTY, attrs, html, join, type SafeHtml } from '../html.js';
 import { tl } from '../i18n.js';
 import { icon } from '../icons.js';
@@ -24,7 +30,7 @@ import { pageHead } from '../blocks/center/index.js';
 import { pageOf, pageOffered } from '../blocks/center/routes.js';
 import type { CenterCtx } from '../blocks/center/types.js';
 import { centerLangPath, keepDash } from '../blocks/center/ui.js';
-import { renderLrnDoc } from '../learning-render.js';
+import { LRN_SITE_DOC_NODES, renderLrnDoc } from '../learning-render.js';
 import { KIND_ICONS, KIND_LABELS, LT, counted, lt2 } from './i18n.js';
 import type { LearnCourseModel, LearnLessonModel, LearnModel, LearnPreviewModel } from './model.js';
 
@@ -176,6 +182,49 @@ function outline(ctx: CenterCtx, c: LearnCourseModel): SafeHtml {
   return html`<h2 class="s-title"><span class="mark" aria-hidden="true"></span><span>${LT.outline[lang]}</span></h2><ol class="lrn-outline" role="list">${units}</ol>`;
 }
 
+/** The page's host (Twitch's `parent`): the origin's hostname, '' when it is not a URL. */
+function hostOf(origin: string): string {
+  try {
+    return new URL(origin).hostname;
+  } catch {
+    return '';
+  }
+}
+
+/** The frame's shape as classes (the facade's and, through site.js, the frame's): lrn-a-<aspect>, an audio strip's lrn-h-<px>. */
+export function embedShapeClasses(e: Pick<LrnEmbed, 'provider' | 'aspect'>): string {
+  if (e.aspect === 'audio') return `lrn-a-audio lrn-h-${LRN_EMBED_AUDIO_HEIGHT[e.provider] ?? 166}`;
+  return `lrn-a-${e.aspect.replace(':', 'x')}`;
+}
+
+/**
+ * Phase 9b: a free preview from another platform — the facade (a drawn placeholder naming the platform and the host,
+ * a link to the player's page without JS); site.js frames `data-embed` on the click only. EMPTY when the frame's address
+ * cannot be built (never a frame of anything else). Security review #12: the note UNDER the box names the host too
+ * («يُعرض من: …»), so once the click replaced the facade by the frame the host stays visible outside it (a framed page
+ * cannot draw over it); a page of any other website (`generic`) adds «موقع خارجي: …».
+ */
+function embedFacade(ctx: CenterCtx, e: LrnEmbed, label: string): SafeHtml {
+  const { lang } = ctx;
+  const frame = lrnEmbedFrameSrc(e, { host: hostOf(ctx.origin), autoplay: true });
+  if (!frame) return EMPTY;
+  ctx.needs.embed = true;
+  const info = LRN_EMBED_PROVIDER_INFO[e.provider];
+  const platform = info.label[lang];
+  const play = lt2(info.kind === 'audio' ? 'playAudio' : info.kind === 'slides' ? 'openSlides' : 'playVideo', lang, { title: label });
+  const note = lt2(info.kind === 'audio' ? 'embedNoteAudio' : info.kind === 'slides' ? 'embedNoteSlides' : 'embedNoteVideo', lang, { platform });
+  const host = lrnEmbedHost(e);
+  // «يُعرض من: vimeo.com»: the host as a left-to-right isolate inside the sentence
+  const from = LT.embedFrom[lang].split('{{host}}');
+  return html`<div class="video lrn-embed"><a${attrs({
+    class: `video-facade no-poster lrn-embed-facade ${embedShapeClasses(e)}`, href: e.src, 'data-embed': frame, 'data-embed-sandbox': lrnEmbedSandbox(e.provider),
+    rel: 'noopener noreferrer', target: '_blank',
+  })}><span class="video-play" aria-hidden="true">${icon('play')}</span><span class="sr-only">${play}</span><span class="lrn-embed-from"><strong>${platform}</strong>${
+    host ? html`<span>${from[0]}<bdi dir="ltr">${host}</bdi>${from[1] ?? ''}</span>` : ''}</span></a></div><p class="lrn-note">${
+    host ? html`<span class="lrn-embed-source">${from[0]}<bdi dir="ltr">${host}</bdi>${from[1] ?? ''}</span> ` : ''}${
+    e.provider === 'generic' ? html`<strong class="lrn-embed-external">${LT.embedExternal[lang]}</strong> ` : ''}${note}</p>`;
+}
+
 function preview(ctx: CenterCtx, learn: LearnModel, p: LearnPreviewModel, i: number): SafeHtml {
   const { lang } = ctx;
   const title = plain(ctx, p.title);
@@ -184,9 +233,14 @@ function preview(ctx: CenterCtx, learn: LearnModel, p: LearnPreviewModel, i: num
   if (p.kind === 'youtube') {
     ctx.needs.youtube = true;
     // no third-party request before the click: a drawn placeholder, site.js loads youtube-nocookie.com on press
+    // (Phase 9b: from the stored start when there is one — absent, the bytes of before)
     body = html`<div class="video"><a class="video-facade no-poster"${attrs({
-      href: `https://www.youtube.com/watch?v=${p.youtubeId}`, 'data-youtube': p.youtubeId, 'aria-label': lt2('playVideo', lang, { title: title || LT.previews[lang] }), rel: 'noopener', target: '_blank',
+      href: `https://www.youtube.com/watch?v=${p.youtubeId}${p.start ? `&t=${p.start}s` : ''}`, 'data-youtube': p.youtubeId, 'data-start': p.start ? String(p.start) : null,
+      'aria-label': lt2('playVideo', lang, { title: title || LT.previews[lang] }), rel: 'noopener', target: '_blank',
     })}><span class="video-play" aria-hidden="true">${icon('play')}</span></a></div><p class="lrn-note">${LT.youtubeNote[lang]}</p>`;
+  } else if (p.kind === 'embed') {
+    body = embedFacade(ctx, p.embed, title || LT.previews[lang]);
+    if (!body.html) return EMPTY;
   } else {
     body = renderLrnDoc(p.body, { lang, tenantId: ctx.m.tenantId, media: learn.docMedia, mediaBase: ctx.mediaBase, kind: 'preview', topHeading: 4 });
     if (!body.html) return EMPTY;
@@ -198,7 +252,7 @@ function preview(ctx: CenterCtx, learn: LearnModel, p: LearnPreviewModel, i: num
 function describe(ctx: CenterCtx, c: LearnCourseModel): string {
   const summary = plain(ctx, c.summary);
   if (summary) return summary.slice(0, 300);
-  const r = c.description ? checkLrnDoc(c.description, 'description') : null;
+  const r = c.description ? checkLrnDoc(c.description, 'description', { nodes: LRN_SITE_DOC_NODES }) : null;
   return r?.ok ? docPreview(r.doc as LrnDoc, 300) : '';
 }
 

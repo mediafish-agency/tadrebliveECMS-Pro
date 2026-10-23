@@ -61,13 +61,18 @@
     "@tiptap/extension-text-style": "3.31.4",
     "@tiptap/pm": "3.31.4",
     "@tiptap/starter-kit": "3.31.4",
+    "fflate": "0.8.3",
+    "hls.js": "1.7.3",
     "katex": "0.19.0",
     "lean-qr": "2.7.4",
     "libphonenumber-js": "1.13.14",
     "mathlive": "0.111.0",
     "ngx-image-cropper": "9.1.7",
     "ngx-tiptap": "15.0.0",
+    "openchemlib": "9.25.1",
+    "perfect-freehand": "1.2.3",
     "rxjs": "7.8.2",
+    "shaka-player": "5.2.12",
     "tslib": "2.8.1"
   },
   "devDependencies": {

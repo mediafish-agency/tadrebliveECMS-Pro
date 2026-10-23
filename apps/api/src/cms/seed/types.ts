@@ -37,7 +37,7 @@ export interface SeedPage {
  * What a part of the seed needs before it may be published (R5, cms/seed/gates.ts): `apps` — the ECMS Pro apps are
  * offered (the owner paused the mobile app on 2026-10-22).
  */
-export type SeedGate = 'apps';
+export type SeedGate = 'apps' | 'video';
 
 /** A blog or help category (`cms_categories`). */
 export interface SeedCategory {

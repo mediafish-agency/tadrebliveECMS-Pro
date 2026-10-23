@@ -5,6 +5,9 @@
 // folder (one copy, one cache) — checked here: a MathLive whose fonts differ from KaTeX's fails the sync. The .ttf /
 // .woff fallbacks are not copied (every supported browser takes woff2). Runs before every web build / serve, next to
 // sync-taiga-icons.mjs (Angular assets must live inside the workspace; npm workspaces hoist the packages to the root).
+// Phase 9b (player-embeds, W4): also hls.js's worker (node_modules/hls.js/dist/hls.worker.js, the version the player's
+// lazy chunk bundles) → apps/web/public/media/hls/hls.worker.js (gitignored): the player's `workerPath` — a file under
+// worker-src 'self', never a blob: worker (CONTRACTS «Phase 9b — step 0 / S», S3).
 //   node scripts/sync-learning-assets.mjs [--check]     --check: verify only (exit 1 when missing or stale)
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
@@ -15,9 +18,11 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const katexDist = resolve(root, 'node_modules/katex/dist');
 const mathliveFonts = resolve(root, 'node_modules/mathlive/fonts');
 const dest = resolve(root, 'apps/web/public/media/katex');
+const hlsWorker = resolve(root, 'node_modules/hls.js/dist/hls.worker.js');
+const hlsDest = resolve(root, 'apps/web/public/media/hls');
 const checkOnly = process.argv.includes('--check');
 
-for (const p of [katexDist, mathliveFonts]) if (!existsSync(p)) throw new Error(`missing ${p} — run npm ci`);
+for (const p of [katexDist, mathliveFonts, hlsWorker]) if (!existsSync(p)) throw new Error(`missing ${p} — run npm ci`);
 
 const sha = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
 const woff2 = (dir) => readdirSync(dir).filter((f) => f.endsWith('.woff2')).sort();
@@ -35,15 +40,26 @@ function upToDate() {
   return have.length === katexFonts.length && katexFonts.every((f) => have.includes(f) && sha(join(dest, 'fonts', f)) === sha(join(katexDist, 'fonts', f)));
 }
 
+/** hls.js's worker, byte for byte the installed version's. */
+const hlsUpToDate = () => existsSync(join(hlsDest, 'hls.worker.js')) && sha(join(hlsDest, 'hls.worker.js')) === sha(hlsWorker);
+
 if (checkOnly) {
-  if (!upToDate()) {
+  if (!upToDate() || !hlsUpToDate()) {
     console.error('learning assets missing or stale: node scripts/sync-learning-assets.mjs');
     process.exit(1);
   }
   console.log('learning assets up to date');
-} else if (upToDate()) {
+} else if (upToDate() && hlsUpToDate()) {
   console.log('learning assets up to date');
 } else {
+  if (!hlsUpToDate()) {
+    rmSync(hlsDest, { recursive: true, force: true });
+    mkdirSync(hlsDest, { recursive: true });
+    cpSync(hlsWorker, join(hlsDest, 'hls.worker.js'));
+    console.log('learning assets: hls.worker.js synced');
+  }
+}
+if (!checkOnly && !upToDate()) {
   rmSync(dest, { recursive: true, force: true });
   mkdirSync(join(dest, 'fonts'), { recursive: true });
   cpSync(join(katexDist, 'katex.min.css'), join(dest, 'katex.min.css'));

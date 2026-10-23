@@ -349,12 +349,13 @@ describe('CMS seed: globals', () => {
 });
 
 describe('CMS seed: posts, categories, plan', () => {
-  it('11 blog posts and 22 help articles, each in an existing category of its kind', () => {
+  it('11 blog posts and 25 help articles, each in an existing category of its kind', () => {
     expect(BLOG_POSTS).toHaveLength(11);
     // Phase 9 (L-P): the 21st, «التعلّم: المقررات والاختبارات الإلكترونية»; Phase 8 (P8-R): the 22nd, «جهاز لوحي للحضور
-    // الذاتي بتطبيق ECMS Pro»
-    expect(HELP_ARTICLES).toHaveLength(22);
-    expect(SEED_POSTS).toHaveLength(33);
+    // الذاتي بتطبيق ECMS Pro»; Phase 9b: the 23rd to 25th, «دروس الفيديو المحمي», «الاختبارات الإلكترونية: أنواع الأسئلة
+    // والتصحيح» and «أدوات كتابة الدروس: الإطارات والرسوم والصيغ»
+    expect(HELP_ARTICLES).toHaveLength(25);
+    expect(SEED_POSTS).toHaveLength(36);
     const cats = new Set(SEED_CATEGORIES.map((c) => `${c.kind}:${c.slug}`));
     expect(cats.size).toBe(SEED_CATEGORIES.length);
     for (const p of SEED_POSTS) {
@@ -424,10 +425,11 @@ describe('CMS seed: the app content is gated (R5, cms/seed/gates.ts)', () => {
   /** what talks about the mobile app (its stores, its name as an app, «download the app») */
   const APP_RE = /Google Play|App Store|تطبيق المحمول|تطبيق ECMS Pro|mobile app|ECMS Pro app|نزّل التطبيق|تطبيقات ECMS Pro|ECMS Pro apps/i;
 
-  it('only help/kiosk-tablet needs the app, and only the privacy policy has a gated part', () => {
-    expect(SEED_POSTS.filter((p) => p.requires).map((p) => `${p.kind}/${p.slug}:${p.requires}`)).toEqual(['help/kiosk-tablet:apps']);
+  it('only help/kiosk-tablet needs the app (and, p9b-int, only help/protected-video needs protected video); only the privacy policy has a gated part', () => {
+    expect(SEED_POSTS.filter((p) => p.requires).map((p) => `${p.kind}/${p.slug}:${p.requires}`)).toEqual(['help/kiosk-tablet:apps', 'help/protected-video:video']);
     expect(SEED_PAGES.filter((p) => p.gated).map((p) => `${p.slug}:${p.gated!.requires}`)).toEqual(['legal/privacy:apps']);
-    expect(offeredPosts(SEED_POSTS, NO_GATES)).toHaveLength(SEED_POSTS.length - 1);
+    expect(offeredPosts(SEED_POSTS, NO_GATES)).toHaveLength(SEED_POSTS.length - 2);
+    expect(offeredPosts(SEED_POSTS, new Set(['apps'] as const))).toHaveLength(SEED_POSTS.length - 1);
     expect(offeredPosts(SEED_POSTS, ALL_GATES)).toHaveLength(SEED_POSTS.length);
   });
 

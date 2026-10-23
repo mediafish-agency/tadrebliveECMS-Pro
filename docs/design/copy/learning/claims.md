@@ -1,9 +1,10 @@
 # «التعلّم»: the claims copy (what may be said about it, and how)
 
 **Status:** P1 lines are final (L-P, 2026-10-21) and used by the help article «التعلّم: المقررات والاختبارات
-الإلكترونية» (`help/21-learning.md`) and the notices. **P2 / P3 lines are drafts for the owner's approval**
-(`docs/LEARNING.md` §3, §7): nothing below marked P2 or P3 is published, in any channel, before that approval AND the
-feature shipping. The claims audit checks every text that mentions protection against this file.
+الإلكترونية» (`help/21-learning.md`) and the notices. **P2 lines are approved by the owner as written (2026-10-22)** —
+with help article 23 «دروس الفيديو المحمي»'s protection paragraphs — and published only once protected video is offered
+to a center (the CMS seed's gate `video`). **P3 lines are drafts** (`docs/LEARNING.md` §3, §7): nothing marked P3 is
+published, in any channel, before the owner's approval AND the feature shipping. The claims audit checks every text that mentions protection against this file.
 
 ## P1 — allowed now (the site, sales messages, the help center)
 
@@ -17,14 +18,31 @@ feature shipping. The claims audit checks every text that mentions protection ag
 | يتابع ولي الأمر تقدّم أبنائه ونتائجهم | Guardians follow their children’s progress and results |
 | تحدد من يدرس كل مقرر: كل الطلاب، أو مجموعة، أو صف دراسي، أو من دفع الشهر | You choose who studies each course: every student, a group, a grade, or those who paid the month |
 
+## Phase 9b — lessons from other platforms, allowed now (with the player-embeds release)
+
+| AR | EN |
+|---|---|
+| دروس فيديو من YouTube وVimeo وGoogle Drive وFacebook ومنصات أخرى | Video lessons from YouTube, Vimeo, Google Drive, Facebook and other platforms |
+| الصق رابط الفيديو أو كود التضمين، ويتعرّف النظام على المنصة | Paste the video’s link or its embed code; the system recognizes the platform |
+| لا يُحمَّل مشغّل المنصة إلا عند الضغط على زر التشغيل | A platform’s player loads only when the learner presses play |
+
+Only the platforms of `docs/LEARNING.md` §1.1 may be named; «أي منصة» / “any platform” means any `https` page that can be
+embedded, never a promise that every site allows it (some refuse to be framed).
+
+**Not claimed (the video is the platform's):** any protection of a video shown from another platform — «فيديو محمي على
+Vimeo»، «لا يمكن مشاركة الفيديو»، «لا يراه إلا طلابك» / “protected Vimeo video”, “cannot be shared”, “only your students
+see it”. Who can watch it is decided by its settings on that platform (see the limits below).
+
 ## P1 — the limits, as the help article says them
 
 - يمكن دائمًا حفظ ملف PDF بعد فتحه، وخيار «السماح بالتنزيل» يتحكم في زر التنزيل فقط.
-- دروس YouTube تبقى على YouTube، ويمكن مشاركة الفيديو غير المدرج برابطه؛ فلا تضع فيه محتوى تريد قصره على طلابك.
+- دروس YouTube والمنصات الأخرى تبقى على تلك المنصات، ويمكن مشاركة الفيديو غير المدرج برابطه هناك؛ فلا تضع فيها محتوى
+  تريد قصره على طلابك. (Phase 9b; P1 said «دروس YouTube تبقى على YouTube…»)
 
 - A PDF can always be saved once it is opened; «Allow download» controls only the download button.
-- YouTube lessons stay on YouTube, and an unlisted video can be shared by its link: do not put content there that must
-  stay with your students.
+- Lessons from YouTube and other platforms stay on those platforms, and an unlisted video can be shared by its link
+  there: do not put content there that must stay with your students. (Phase 9b; P1 said “YouTube lessons stay on
+  YouTube…”)
 
 ## Forbidden, in every phase
 
@@ -35,8 +53,9 @@ feature shipping. The claims audit checks every text that mentions protection ag
 | يمنع التصوير | Prevents filming | Nothing stops filming the screen with another phone |
 | أي وعد عن iPhone غير «يوقف التشغيل عند اكتشاف التسجيل» | Any iOS promise beyond “stops playback when recording is detected” | iOS cannot block recording |
 | فيديو محمي، تطبيق للطلاب (قبل الإطلاق) | Protected video, a student app (before they ship) | P2 / P3 are not built |
+| حماية فيديو معروض من منصة أخرى (Vimeo وGoogle Drive وغيرهما) | Protection of a video shown from another platform | The platform alone controls access to it |
 
-## P2 — drafts for the owner's approval (not published)
+## P2 — approved by the owner as written (2026-10-22); published once protected video is offered to a center
 
 **Allowed once P2 ships:**
 

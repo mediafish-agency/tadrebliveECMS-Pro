@@ -59,7 +59,7 @@ describe.skipIf(!up)('CMS seed (integration, throw-away platform DB)', () => {
     expect(r).toEqual({ seeded: true, pages: SEED_PAGES.length, globals: 8, categories: SEED_CATEGORIES.length, posts: OFFERED.length, plan: true, epoch: 1 });
     expect(describeSeed(r)).toBe(`cms seeded: ${SEED_PAGES.length} pages, 8 globals, ${SEED_CATEGORIES.length} categories, ${OFFERED.length} posts, plan texts (site epoch 1)`);
     expect(await counts()).toEqual({ pages: SEED_PAGES.length, versions: SEED_PAGES.length, globals: 8, categories: SEED_CATEGORIES.length, posts: OFFERED.length });
-    expect(OFFERED.length).toBe(SEED_POSTS.length - 1);
+    expect(OFFERED.length).toBe(SEED_POSTS.length - 2); // help/kiosk-tablet (apps) and help/protected-video (video) held
     expect(await epoch()).toBe(1);
     const [state] = await platformDb().select().from(siteState).where(eq(siteState.scopeKey, SITE_SCOPE_PLATFORM));
     expect(state!.publishedAt!.getTime()).toBeGreaterThanOrEqual(now.getTime() - 1000);

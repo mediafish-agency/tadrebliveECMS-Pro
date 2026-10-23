@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="500" viewBox="0 0 800 500" font-family="Rubik, &#39;Noto Sans Arabic&#39;, &#39;Segoe UI&#39;, Tahoma, Arial, sans-serif">
+<rect width="800" height="500" fill="#ffffff"/>
+<line x1="10" y1="10" x2="200" y2="10" stroke="#1f2328" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="10" y1="30" x2="200" y2="30" stroke="#6e7781" stroke-width="1.25" stroke-dasharray="6.25 5" stroke-linecap="butt"/>
+<line x1="10" y1="60" x2="182.84" y2="114.58" stroke="#d1242f" stroke-width="3.75" stroke-linecap="round"/>
+<polygon points="200,120 178.95,120.24 182.9,107.72" fill="#d1242f" stroke="#d1242f" stroke-width="1.25" stroke-linejoin="round"/>
+<line x1="234.63" y1="60" x2="405.38" y2="60" stroke="#0969da" stroke-width="2.5" stroke-linecap="round"/>
+<polygon points="420,60 403.75,65.31 403.75,54.69" fill="#0969da" stroke="#0969da" stroke-width="1.25" stroke-linejoin="round"/>
+<polygon points="220,60 236.25,54.69 236.25,65.31" fill="#0969da" stroke="#0969da" stroke-width="1.25" stroke-linejoin="round"/>
+<rect x="40" y="150" width="120" height="80" fill="#1a7f37" fill-opacity="0.25" stroke="#1a7f37" stroke-width="2.5" stroke-linejoin="round"/>
+<ellipse cx="260" cy="190" rx="60" ry="40" fill="none" stroke="#8250df" stroke-width="6.25"/>
+<rect x="340" y="150" width="60" height="40" fill="#ffffff" fill-opacity="1" stroke="#1f2328" stroke-width="1.25" stroke-linejoin="round"/>
+<text x="400" y="300" font-size="25" fill="#1f2328" text-anchor="middle" direction="rtl" unicode-bidi="embed">القوة F = ma</text>
+<text x="20" y="300" font-size="35" fill="#bc4c00" text-anchor="start" direction="ltr" unicode-bidi="embed">Force</text>
+<path d="M 501.83 297.25 Q 501.83 297.25 510.39 303.09 518.95 308.93 530.97 314.19 542.98 319.45 571.79 325.86 600.61 332.26 601.03 332.43 601.45 332.6 601.79 332.89 602.14 333.19 602.37 333.57 602.61 333.96 602.7 334.41 602.8 334.85 602.75 335.3 602.7 335.75 602.51 336.17 602.32 336.58 602.01 336.91 601.7 337.24 601.29 337.45 600.89 337.66 600.45 337.73 600 337.81 599.55 337.73 599.1 337.66 598.7 337.44 598.3 337.23 597.99 336.9 597.68 336.57 597.49 336.16 597.3 335.75 597.25 335.3 597.2 334.85 597.3 334.4 597.39 333.96 597.63 333.57 597.86 333.18 598.21 332.89 598.56 332.59 598.98 332.43 599.4 332.26 599.85 332.24 600.31 332.21 600.74 332.33 601.18 332.46 601.56 332.71 601.93 332.97 602.21 333.33 602.48 333.69 602.62 334.12 602.77 334.55 602.77 335 602.77 335.46 602.62 335.89 602.48 336.32 602.2 336.68 601.93 337.04 601.55 337.29 601.17 337.55 600.74 337.67 600.3 337.79 599.85 337.76 599.39 337.74 599.39 337.74 599.39 337.74 570.04 331.28 540.68 324.82 528.11 319.45 515.55 314.07 506.86 308.41 498.17 302.75 497.87 302.49 497.56 302.23 497.33 301.91 497.1 301.58 496.95 301.21 496.81 300.84 496.75 300.45 496.7 300.05 496.74 299.66 496.78 299.26 496.92 298.89 497.05 298.51 497.27 298.18 497.49 297.85 497.79 297.58 498.08 297.31 498.43 297.12 498.78 296.93 499.16 296.83 499.55 296.73 499.95 296.72 500.35 296.72 500.73 296.81 501.12 296.89 501.48 297.07 501.83 297.25 501.83 297.25 Z" fill="#d1242f" stroke="none"/>
+<g transform="translate(60 400) rotate(0) scale(1.25)" fill="none" stroke="#1f2328" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M-30 0 H-18 L-15 -6 L-9 6 L-3 -6 L3 6 L9 -6 L15 6 L18 0 H30"/>
+</g>
+<text x="60" y="437.5" font-size="16.25" fill="#1f2328" text-anchor="middle" direction="rtl" unicode-bidi="embed">م ١</text>
+<g transform="translate(150 400) rotate(90) scale(1.25)" fill="none" stroke="#1f2328" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M-30 0 H-18 L-15 -6 L-9 6 L-3 -6 L3 6 L9 -6 L15 6 L18 0 H30"/>
+<path d="M-14 11 L11 -8"/>
+<path d="M15 -11 L6 -9.5 L10.5 -4 Z" fill="#1f2328" stroke="none"/>
+</g>
+<g transform="translate(240 400) rotate(180) scale(1.25)" fill="none" stroke="#1f2328" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M-30 0 H-3"/>
+<path d="M-3 -13 V13"/>
+<path d="M3 -6 V6"/>
+<path d="M3 0 H30"/>
+</g>
+<g transform="translate(330 400) rotate(270) scale(1.25)" fill="none" stroke="#1f2328" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M-30 0 H-9"/>
+<path d="M-9 -13 V13"/>
+<path d="M-3 -6 V6"/>
+<path d="M3 -13 V13"/>
+<path d="M9 -6 V6"/>
+<path d="M9 0 H30"/>
+</g>
+<text x="375" y="400" font-size="16.25" fill="#1f2328" text-anchor="start" direction="ltr" unicode-bidi="embed">R1</text>
+<g transform="translate(420 400) rotate(0) scale(1.25)" fill="none" stroke="#1f2328" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M-30 0 H-11"/>
+<path d="M11 0 H30"/>
+<path d="M-7.78 -7.78 L7.78 7.78"/>
+<path d="M-7.78 7.78 L7.78 -7.78"/>
+<circle cx="0" cy="0" r="11" fill="#ffffff"/>
+</g>
+<g transform="translate(510 400) rotate(90) scale(1.25)" fill="none" stroke="#1f2328" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M-30 0 H-12"/>
+<path d="M-12 0 L10 -13"/>
+<path d="M12 0 H30"/>
+<circle cx="-12" cy="0" r="2.5" fill="#1f2328"/>
+<circle cx="12" cy="0" r="2.5" fill="#1f2328"/>
+</g>
+<g transform="translate(600 400) rotate(180) scale(1.25)" fill="none" stroke="#1f2328" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M-30 0 H30"/>
+<circle cx="-12" cy="0" r="2.5" fill="#1f2328"/>
+<circle cx="12" cy="0" r="2.5" fill="#1f2328"/>
+</g>
+<text x="600" y="437.5" font-size="16.25" fill="#1f2328" text-anchor="middle" direction="rtl" unicode-bidi="embed">م ١</text>
+<g transform="translate(690 400) rotate(270) scale(1.25)" fill="none" stroke="#1f2328" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M-30 0 H-13"/>
+<path d="M13 0 H30"/>
+<circle cx="0" cy="0" r="13" fill="#ffffff"/>
+</g>
+<text x="690" y="400" dy="0.35em" font-size="18.75" font-weight="600" fill="#1f2328" text-anchor="middle">A</text>
+<g transform="translate(60 460) rotate(0) scale(1.25)" fill="none" stroke="#1f2328" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M-30 0 H-13"/>
+<path d="M13 0 H30"/>
+<circle cx="0" cy="0" r="13" fill="#ffffff"/>
+</g>
+<text x="60" y="460" dy="0.35em" font-size="18.75" font-weight="600" fill="#1f2328" text-anchor="middle">V</text>
+<g transform="translate(150 460) rotate(90) scale(1.25)" fill="none" stroke="#1f2328" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M-30 0 H-13"/>
+<path d="M13 0 H30"/>
+<circle cx="0" cy="0" r="13" fill="#ffffff"/>
+</g>
+<text x="150" y="460" dy="0.35em" font-size="18.75" font-weight="600" fill="#1f2328" text-anchor="middle">G</text>
+<text x="195" y="460" font-size="16.25" fill="#1f2328" text-anchor="start" direction="ltr" unicode-bidi="embed">R1</text>
+<g transform="translate(240 460) rotate(180) scale(1.25)" fill="none" stroke="#1f2328" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M-30 0 H-4"/>
+<path d="M-4 -13 V13"/>
+<path d="M4 -13 V13"/>
+<path d="M4 0 H30"/>
+</g>
+<g transform="translate(330 460) rotate(270) scale(1.25)" fill="none" stroke="#1f2328" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M-30 0 H-18 A4.5 4.5 0 0 1 -9 0 A4.5 4.5 0 0 1 0 0 A4.5 4.5 0 0 1 9 0 A4.5 4.5 0 0 1 18 0 H30"/>
+</g>
+<g transform="translate(420 460) rotate(0) scale(1.25)" fill="none" stroke="#1f2328" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M-30 0 H-8"/>
+<path d="M8 0 H30"/>
+<path d="M8 -10 V10"/>
+<path d="M-8 -10 L-8 10 L8 0 Z" fill="#1f2328" stroke="none"/>
+</g>
+<text x="420" y="497.5" font-size="16.25" fill="#1f2328" text-anchor="middle" direction="rtl" unicode-bidi="embed">م ١</text>
+<g transform="translate(510 460) rotate(90) scale(1.25)" fill="none" stroke="#1f2328" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M0 -22 V0"/>
+<path d="M-13 0 H13"/>
+<path d="M-8.5 5.5 H8.5"/>
+<path d="M-4 11 H4"/>
+</g>
+<g transform="translate(600 460) rotate(180) scale(1.25)" fill="none" stroke="#1f2328" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<circle cx="0" cy="0" r="3.5" fill="#1f2328"/>
+</g>
+</svg>

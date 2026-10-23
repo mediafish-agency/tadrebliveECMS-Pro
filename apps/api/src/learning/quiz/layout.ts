@@ -8,8 +8,18 @@
  *   3. the item order is shuffled (unless shuffleItems is false), then each question's choices (unless shuffleChoices is
  *      false; pinned choices — «كل ما سبق» — keep their index; true / false has no choices).
  * One PRNG stream, consumed in that order: changing the order of the steps changes every stored layout's meaning.
+ *
+ * L-T (the P3 types; P1 layouts are untouched — a P1 item consumes the stream exactly as before):
+ *   - matching: its options (`choices`) are ALWAYS shuffled (an author who lists the options in the prompts' order would
+ *     otherwise hand out the key), then its prompts (`promptPerm`) when shuffleChoices is on;
+ *   - ordering: its items are ALWAYS shuffled — a plain uniform Fisher–Yates on the stream (security review #5: the
+ *     shuffle used to be turned by one place when it landed on the key, so 2 items always showed the key reversed and
+ *     3 items showed it one turn away twice as often as chance: what is NOT shown gave the key away). The order shown
+ *     now equals the key exactly as often as any other order (1 / n!), so it says nothing of it; an ordering question
+ *     needs at least 3 items (QUIZ_LIMITS.orderingMin: the editor, the API's save and the quiz's publish refuse fewer);
+ *   - numeric, short_text, cloze, essay: no choices (`perm` []).
  */
-import { mulberry32, seededShuffle, type AttemptLayoutItem, type QuestionType } from '@ecms/shared';
+import { mulberry32, seededShuffle, type AnyQuestionType, type AttemptLayoutItem } from '@ecms/shared';
 
 /** A frozen publication item (lrn_quiz_publications.items). */
 export type PubItem = { kind: 'question'; qv: number; points: number } | { kind: 'pool'; candidates: number[]; count: number; points: number | null };
@@ -18,9 +28,31 @@ export type PubItem = { kind: 'question'; qv: number; points: number } | { kind:
 export interface LayoutVersion {
   id: number;
   questionId: number;
-  type: QuestionType;
+  type: AnyQuestionType;
   choices: { id: string; pinned: boolean }[];
+  /** matching's prompt ids (P3) */
+  prompts?: { id: string }[] | null;
+  /** ordering's key (P3; the layout never looks at it: the shuffle is uniform) */
+  order?: string[] | null;
   points: number;
+}
+
+/** The display order of one question's choices (and matching's prompts) — P1's rule for P1 types. */
+function placeChoices(v: LayoutVersion, settings: LayoutSettings, rand: () => number): Pick<AttemptLayoutItem, 'perm' | 'promptPerm'> {
+  switch (v.type) {
+    case 'true_false': case 'numeric': case 'short_text': case 'cloze': case 'essay':
+      return { perm: [] };
+    case 'matching': {
+      const perm = seededShuffle(v.choices, rand).map((c) => c.id);
+      const prompts = (v.prompts ?? []).map((p) => p.id);
+      return { perm, promptPerm: settings.shuffleChoices ? seededShuffle(prompts, rand) : prompts };
+    }
+    case 'ordering':
+      // uniform: never adjusted against the key (an adjustment is what gave it away)
+      return { perm: seededShuffle(v.choices, rand).map((c) => c.id) };
+    default:
+      return { perm: settings.shuffleChoices ? seededShuffle(v.choices, rand, (c) => c.pinned).map((c) => c.id) : v.choices.map((c) => c.id) };
+  }
 }
 
 export interface LayoutSettings {
@@ -49,11 +81,7 @@ export function buildLayout(items: readonly PubItem[], versions: ReadonlyMap<num
     }
   }
   const ordered = settings.shuffleItems ? seededShuffle(drawn, rand) : drawn;
-  return ordered.map(({ qv, points }) => {
-    const v = versions.get(qv)!;
-    const perm = v.type === 'true_false' ? [] : settings.shuffleChoices ? seededShuffle(v.choices, rand, (c) => c.pinned).map((c) => c.id) : v.choices.map((c) => c.id);
-    return { qv, perm, points };
-  });
+  return ordered.map(({ qv, points }) => ({ qv, ...placeChoices(versions.get(qv)!, settings, rand), points }));
 }
 
 /** Σ points of a layout (an attempt's max score). */

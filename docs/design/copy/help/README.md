@@ -41,11 +41,17 @@ own labels (`public/i18n/**`), quoted with «» in Arabic and “” in English.
 | 20 | `20-center-settings.md` | admin | إعدادات المركز: الهوية والشعار والإيصال | Center settings: identity, logo and receipt |
 | 21 | `21-learning.md` | portal | التعلّم: المقررات والاختبارات الإلكترونية | Learning: online courses and quizzes |
 | 22 | `22-kiosk-tablet.md` | attendance | جهاز لوحي للحضور الذاتي بتطبيق المحمول | A self check-in tablet with the mobile app |
+| 23 | `23-protected-video.md` | portal | دروس الفيديو المحمي | Protected video lessons |
+| 24 | `24-quiz-questions-and-grading.md` | portal | الاختبارات الإلكترونية: أنواع الأسئلة والتصحيح | Online quizzes: question types and grading |
+| 25 | `25-lesson-content-tools.md` | portal | أدوات كتابة الدروس: الإطارات والرسوم والصيغ | Lesson tools: boxes, diagrams and formulas |
 
 **Held until the app ships (R5, 2026-10-22):** article 22 describes the mobile app, which the owner paused. Its front
 matter says `requires: apps` (`cms/seed/content/help.ts`, `cms/seed/gates.ts`): the fresh seed leaves it out and
 `cms-sync` plans it `held (app not offered)` until the platform setting `apps.mobile` lists a center or the run says
 `--include-app-content` (docs/OPS.md §14).
+**Held until protected video is offered (p9b-int, 2026-10-23):** article 23 says `requires: video`: the fresh seed leaves
+it out and `cms-sync` plans it `held (video not offered)` until the platform setting `learning.video` gives protected
+video to a center that has «التعلّم», or the run says `--include-video-content` (docs/OPS.md §14.2).
 
 **Pictures (Phase 7):** every article shows the numbered screenshots of its steps (`help.<slug>.step<n>`, docs/SHOWCASE.md
 §3): the Arabic text the Arabic shots, the English text the English ones, each step's number the number on the shot's
@@ -57,3 +63,14 @@ step.
 W2 / W3); its protection paragraphs say only P1's limits (`docs/LEARNING.md` §2, `learning/claims.md`). The menu label
 «التعلّم» and the permission, notice, access-rule and question-type names are the app's own (`@ecms/shared`); the
 settings' own labels are matched to the staff screens at the claims audit.
+
+**«التعلّم», Phase 9b (articles 23–25):** no pictures yet, like article 21. Every label, limit and default is the app's
+own (`public/i18n/learning`, the portal's `learn.*`, the player's texts, `@ecms/shared` learning), and they describe the
+security-review fixes' behaviour (a view limit counted on the server and enforced during playback, a per-student limit
+on restarting playback, ordering questions of 3 to 10 items shown in a truly random order, essays of text, line breaks,
+math and chemistry only, molecules of 250 atoms at most and a daily limit per center, the host of a pressed frame from
+another platform kept in view). **Article 23 «دروس الفيديو المحمي» uses the P2 claims** (`learning/claims.md`
+«P2 — drafts»: its three claims, the staff help's limits sentence and the learner's notice): the owner approved that copy and the
+article's «حدود الحماية», «ما يراه الطالب» and privacy sentences as written on 2026-10-22 (`docs/LEARNING.md` §3, §7);
+the article still waits for the seed gate `video` (protected video offered to a center). Article 21 links to 24 and 25 (not to 23), so 23 can be held without a broken link.
+

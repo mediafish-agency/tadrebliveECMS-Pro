@@ -27,6 +27,13 @@
 		# …and their token is a credential (a PDF link for 5 minutes, an upload PUT for an hour): never in the access log
 		# (p9-int; the API's own request log writes it as :token)
 		log_skip @learnFiles
+		# Protected video (Phase 9b; after the rules above: a matcher of two paths keeps its place among the log rules, so
+		# @learnFiles' own two rules stay apart): the learner's /api/portal/learn/play/<session>/… and the staff preview's
+		# /api/learning/play/<session>/… carry the session id in the path and the playlist / key ticket in `t` (with them a
+		# key is fetched without a bearer): never in the access log, on any host (the API's own request log scrubs both,
+		# request-log.ts SECRET_PATHS; security review #7)
+		@learnPlay path /api/portal/learn/play/* /api/learning/play/*
+		log_skip @learnPlay
 		@apiBody not path /api/public/learn-files/*
 		request_body @apiBody {
 			max_size 12MB

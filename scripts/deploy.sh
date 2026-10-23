@@ -29,12 +29,17 @@
 # Once Caddy routes the centers' sites to ecms-site, ecms-site must also answer a center's `/` (PROBE_CENTER) with 200 HTML.
 # ecms-site restarts right after the switch, not after the API's health wait: it hands out the SPA's index.html it read
 # at its start as the centers' fallback, and the previous release's index.html names chunks the new one no longer has.
+# Phase 9b (docs/OPS.md §16.5): while the migrations, the switch and the checks run, the transcoding worker is paused —
+# the flag <TRANSCODE_RUN>/pause (it stops ffmpeg within 2 s and claims nothing; the deploy waits up to 5 s for its
+# state.json to say so), dropped only when the worker's runtime directory exists on the box, and removed after the
+# checks AND on every exit path (a trap). A flag a dropped connection leaves behind is ignored by the worker after 60 min.
 # Env: DEPLOY_HOST (root@162.243.84.124), PLATFORM_HOST (ecms.tadreb.live), PROBE_CENTER (demo.ecms.tadreb.live: a live
 # center), PROBE_CONSOLE (admin.<PLATFORM_HOST>: the console's own host), SITE_SERVES (1 = check ecms-site's `/` even
 # before Caddy routes to it, e.g. the deploy right before the M1.0 switch; it never turns the check off); for a local
 # rehearsal only (scripts/test/deploy.spec.ts): CADDY_USER (caddy: who must read FILES_DIR), ECMS_HOME
 # (/srv/ecms), API_ENV (/etc/ecms/api.env), CADDY_ADMIN (http://127.0.0.1:2019), CADDY_CONFIG (/etc/caddy/Caddyfile),
-# API_HEALTH (http://127.0.0.1:3000/api/public/health), RUN_AS (ecms), HEALTH_WAIT (30), DEPLOY_SRC (.deploy).
+# API_HEALTH (http://127.0.0.1:3000/api/public/health), RUN_AS (ecms), HEALTH_WAIT (30), DEPLOY_SRC (.deploy),
+# TRANSCODE_RUN (/run/ecms-transcode: the worker's state.json), TRANSCODE_FLAGS (/run/ecms-transcode-flags: root's flags).
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd); cd "$ROOT"
 HOST=${DEPLOY_HOST:-root@162.243.84.124}
@@ -310,9 +315,36 @@ main "$@"
 REMOTE
 }
 
+# ── the transcoding worker's pause (Phase 9b, docs/OPS.md §16.5) ──
+TRANSCODE_RUN=${TRANSCODE_RUN:-/run/ecms-transcode}
+TRANSCODE_FLAGS=${TRANSCODE_FLAGS:-/run/ecms-transcode-flags}
+# $1 pause | resume, $2 the worker's runtime directory (its state.json, only read), $3 root's flag directory (the unit
+# creates it root:root 0755: root never writes into a directory the worker owns, security review #8b); exit 3 = no
+# worker on this box (nothing to do)
+TRANSCODE_SH='R=$2 F=$3
+{ [ -d "$F" ] && [ ! -L "$F" ]; } || exit 3
+if [ "$1" = pause ]; then
+  touch "$F/pause"
+  for _ in $(seq 1 25); do [ ! -L "$R/state.json" ] && grep -qs "\"state\":\"paused\"" "$R/state.json" && { echo "ecms-transcode paused"; exit 0; }; sleep 0.2; done
+  echo "ecms-transcode: pause flag set (its state.json does not say paused: the worker is stopped or busy starting)"
+else
+  rm -f "$F/pause" && echo "ecms-transcode resumed"
+fi'
+WORKER_PAUSED=0
+transcode() { local cmd; printf -v cmd '%q ' bash -c "$TRANSCODE_SH" transcode "$1" "$TRANSCODE_RUN" "$TRANSCODE_FLAGS"; "${SSH[@]}" "$cmd"; }
+pause_worker() { if transcode pause; then WORKER_PAUSED=1; fi; }
+resume_worker() {
+  [[ $WORKER_PAUSED == 1 ]] || return 0
+  WORKER_PAUSED=0
+  transcode resume || echo "! WARN the transcoding worker's pause flag stayed: rm $TRANSCODE_FLAGS/pause on the VPS (the worker ignores it after 60 min)"
+}
+trap resume_worker EXIT
+
 if [[ $MODE == rollback ]]; then
   echo "→ rollback to ${TARGET:-the release before the live one}"
+  pause_worker
   remote rollback "$TARGET"
+  resume_worker
   echo "✓ rolled back"; exit 0
 fi
 
@@ -334,6 +366,7 @@ echo "→ upload $(head -n1 "$SRC/VERSION") [$(sed -n 's/^markers=//p' "$SRC/VER
 rsync -az --delete "$SRC/" "$HOST:$UP/"
 "${SSH[@]}" "chown -R root:root $(q "$UP") && chmod -R a+rX,go-w $(q "$UP") && [ ! -e $(q "$REL") ] && mv $(q "$UP") $(q "$REL")"
 
+pause_worker
 echo "→ migrate platform + all centers"
 if ! "${SSH[@]}" "cd $(q "$REL/api") && sudo -u $(q "${RUN_AS:-ecms}") node --env-file=$(q "${API_ENV:-/etc/ecms/api.env}") dist/cli/migrate.js --all"; then
   # migrations are expand-only: the live release keeps running on what did apply
@@ -351,4 +384,5 @@ fi
 
 echo "→ switch + restart (ecms-api, ecms-site)"
 remote deploy "$REL"
+resume_worker
 echo "✓ deployed"

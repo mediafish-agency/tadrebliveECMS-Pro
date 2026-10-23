@@ -3,7 +3,8 @@
  * Egyptian MSA (docs/ARABIC-STYLE.md): «المقرر» for a course of «التعلّم» (the center's «المجموعات الدراسية» are its
  * classes), imperatives only in the two public CTAs (rule 12), counts as «label: {{n}}» except where a sentence has to
  * count (rule 10: the tamyeez per arCountForm). Every claim is one of docs/design/copy/learning/claims.md's P1 lines or
- * a plain description of what these pages do (the YouTube frame loads only on a click: site.js's facade). Numbers are
+ * a plain description of what these pages do (the YouTube frame — Phase 9b: any platform's — loads only on a click:
+ * site.js's facades; the facade names the platform and the host before the click). Numbers are
  * never written here: they go through num() / numText() where they are rendered.
  */
 import { countForm, type CountForm, type L, type Lang } from '@ecms/shared';
@@ -31,6 +32,15 @@ export const LT = {
   freeBadge: l('معاينة مجانية', 'Free preview'),
   youtubeNote: l('يُحمَّل الفيديو من YouTube بعد الضغط فقط.', 'The video loads from YouTube only after you click.'),
   playVideo: l('تشغيل الفيديو: {{title}}', 'Play the video: {{title}}'),
+  /** Phase 9b: a preview from another platform — the facade names the platform and where the player comes from */
+  playAudio: l('تشغيل المقطع الصوتي: {{title}}', 'Play the audio: {{title}}'),
+  openSlides: l('عرض الشرائح: {{title}}', 'Show the slides: {{title}}'),
+  embedFrom: l('يُعرض من: {{host}}', 'Shown from: {{host}}'),
+  embedNoteVideo: l('يُحمَّل الفيديو من {{platform}} بعد الضغط فقط.', 'The video loads from {{platform}} only after you click.'),
+  embedNoteAudio: l('يُحمَّل المقطع الصوتي من {{platform}} بعد الضغط فقط.', 'The audio loads from {{platform}} only after you click.'),
+  embedNoteSlides: l('تُحمَّل الشرائح من {{platform}} بعد الضغط فقط.', 'The slides load from {{platform}} only after you click.'),
+  /** security review #12: a page of any other website — the line under its frame (the SPA's LRN_EMBED_TEXT.external) */
+  embedExternal: l('موقع خارجي: لا تكتب فيه رقم المحمول أو أي كلمة مرور.', 'An outside website: do not type a phone number or any password into it.'),
   subject: l('المادة', 'Subject'),
   grade: l('الصف الدراسي', 'Grade'),
   teacher: l('المدرس', 'Teacher'),
@@ -51,10 +61,12 @@ export const KIND_LABELS: Readonly<Record<LearnLessonKind, L>> = {
   text: l('درس نصي', 'Text lesson'),
   pdf: l('ملف PDF', 'PDF'),
   quiz: l('اختبار إلكتروني', 'Online quiz'),
+  /** Phase 9b: a lesson from another platform (its wording: the player-embeds group's) */
+  embed: l('فيديو من منصة أخرى', 'Video from another platform'),
 };
 
 export const KIND_ICONS: Readonly<Record<LearnLessonKind, string>> = {
-  video: 'video', youtube: 'circle-play', text: 'file-text', pdf: 'book', quiz: 'list-checks',
+  video: 'video', youtube: 'circle-play', text: 'file-text', pdf: 'book', quiz: 'list-checks', embed: 'circle-play',
 };
 
 /** Counted nouns (rule 10: a sentence that counts), one wording per arCountForm() form; `{{n}}` is the number. */

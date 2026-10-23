@@ -120,6 +120,13 @@
       "when": 1792609940505,
       "tag": "0016_mobile_apps",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1792667425162,
+      "tag": "0017_learning_workers",
+      "breakpoints": true
     }
   ]
 }

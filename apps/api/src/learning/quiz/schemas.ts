@@ -4,7 +4,7 @@
  * learning/authoring/content-check.ts with their own paths.
  */
 import { z } from 'zod';
-import { CHOICE_ID_RE, QUESTION_STATUSES, QUESTION_TYPES, QUIZ_LIMITS, QUIZ_STATUSES, QuestionResponseSchema, SCORING_MODES } from '@ecms/shared';
+import { ALL_QUESTION_TYPES, CHOICE_ID_RE, PROMPT_ID_RE, QUESTION_STATUSES, QUIZ_LIMITS, QUIZ_STATUSES, SCORING_MODES } from '@ecms/shared';
 import { lText } from '../authoring/schemas.js';
 
 const id = z.number().int().positive().max(2 ** 31 - 1);
@@ -23,14 +23,15 @@ export const BankWriteSchema = z.strictObject({
   archived: z.boolean().optional(),
 });
 
-export const QuestionAnswerSchema = z.union([
-  z.strictObject({ correct: z.array(z.string().regex(CHOICE_ID_RE)).min(1).max(QUIZ_LIMITS.choicesMax) }),
-  z.strictObject({ value: z.boolean() }),
-]);
+/**
+ * The key: an object here; its shape is checked BY THE QUESTION'S TYPE in questions.service.ts checkQuestion
+ * (@ecms/shared questionAnswerSchemaFor — never a union of every type's shape, L-T).
+ */
+export const QuestionAnswerSchema = z.record(z.string(), z.unknown());
 
 export const QuestionWriteSchema = z.strictObject({
   bankId: id,
-  type: z.enum(QUESTION_TYPES),
+  type: z.enum(ALL_QUESTION_TYPES),
   gradeId: id.nullable().optional(),
   subjectId: id.nullable().optional(),
   unitLabel: label.nullable().optional(),
@@ -39,6 +40,8 @@ export const QuestionWriteSchema = z.strictObject({
   difficulty: z.number().int().min(QUIZ_LIMITS.difficultyMin).max(QUIZ_LIMITS.difficultyMax).nullable().optional(),
   stem: z.unknown(),
   choices: z.array(z.strictObject({ id: z.string().regex(CHOICE_ID_RE), doc: z.unknown(), pinned: z.boolean().default(false) })).max(QUIZ_LIMITS.choicesMax),
+  /** L-T matching only: the left column (p1 … p10, stable across versions like choices) */
+  prompts: z.array(z.strictObject({ id: z.string().regex(PROMPT_ID_RE), doc: z.unknown() })).max(QUIZ_LIMITS.promptsMax).nullable().optional(),
   answer: QuestionAnswerSchema,
   explanation: z.unknown().optional(),
   points,
@@ -47,7 +50,7 @@ export const QuestionWriteSchema = z.strictObject({
 
 export const QuestionListQuerySchema = z.object({
   bankId: z.coerce.number().int().positive().optional(),
-  type: z.enum(QUESTION_TYPES).optional(),
+  type: z.enum(ALL_QUESTION_TYPES).optional(),
   /** comma-separated: questions carrying ANY of them */
   tags: z.string().max(400).optional().transform((v) => (v ? v.split(/[,،]/).map((s) => s.trim()).filter(Boolean).slice(0, 20) : undefined)),
   /** one level or several, comma-separated */
@@ -99,16 +102,38 @@ export const QuizExamsSchema = z.strictObject({
 export const PrintQuerySchema = z.object({
   form: z.enum(['A', 'B']).default('A'),
   key: z.enum(['0', '1']).optional().transform((v) => v === '1'),
+  /** Q2: the bubble sheet's rows (LrnBubbleSheetDto) */
+  sheet: z.enum(['0', '1']).optional().transform((v) => v === '1'),
 });
 
 export const AttemptListQuerySchema = z.object({
   status: z.enum(['in_progress', 'submitted', 'auto_submitted', 'graded', 'void']).optional(),
   flagged: z.enum(['0', '1']).optional().transform((v) => v === '1'),
+  /** Q2 (the Excel export and the list): only attempts waiting for a grader */
+  needsGrading: z.enum(['0', '1']).optional().transform((v) => v === '1'),
 });
 
 export const AttemptGradeSchema = z.strictObject({
   items: z.array(z.strictObject({ itemNo: z.number().int().min(1).max(QUIZ_LIMITS.itemsMax * QUIZ_LIMITS.poolCountMax), manualScore: z.number().min(0).max(QUIZ_LIMITS.pointsMax).refine(twoDecimals).nullable(), feedback: z.string().trim().max(1000).nullable().optional() })).max(500),
 });
+/** POST LEARNING_PATHS.quizRegrade(id) (LrnRegradeRequest). */
+export const RegradeSchema = z.strictObject({
+  questionId: id,
+  toVersionNo: z.number().int().min(1).max(100_000).optional(),
+  attemptIds: z.array(id).max(5000).optional(),
+  apply: z.boolean(),
+});
+/** GET LEARNING_PATHS.gradingQueue ?quizId */
+export const GradingQueueQuerySchema = z.object({ quizId: z.coerce.number().int().positive().optional() });
+/** POST LEARNING_PATHS.questionsBulk (LrnQuestionBulkRequest): every question is a full write (checked one by one). */
+export const QuestionBulkSchema = z.strictObject({
+  bankId: id,
+  questions: z.array(z.unknown()).min(1).max(200),
+  commit: z.boolean(),
+});
+/** GET LEARNING_PATHS.questionsExport ?bankId&lang */
+export const QuestionExportQuerySchema = z.object({ bankId: z.coerce.number().int().positive(), lang: z.enum(['ar', 'en']).default('ar') });
+
 export const AttemptVoidSchema = z.strictObject({ reason: z.string().trim().min(3).max(300) });
 
 /* ---- the learner */
@@ -123,13 +148,18 @@ const events = z.strictObject({
   contextMenu: z.number().int().min(0).max(100_000).optional(),
   otherTab: z.number().int().min(0).max(100_000).optional(),
 });
+/**
+ * A response: an object here; its shape is checked BY THE ITEM'S TYPE in attempts.service.ts (questionResponseSchemaFor,
+ * L-T — the API knows each item's type) and its size there (≤ 4 KB; an essay's document ≤ 12 KB).
+ */
+const response = z.record(z.string(), z.unknown()).nullable();
 export const AttemptAnswersSchema = z.strictObject({
-  answers: z.array(z.strictObject({ item: z.number().int().min(1).max(20_000), response: QuestionResponseSchema.nullable() })).max(QUIZ_LIMITS.itemsMax),
+  answers: z.array(z.strictObject({ item: z.number().int().min(1).max(20_000), response })).max(QUIZ_LIMITS.itemsMax),
   events: events.optional(),
 });
 export const AttemptNextSchema = z.strictObject({
   item: z.number().int().min(1).max(20_000),
-  response: QuestionResponseSchema.nullable(),
+  response,
 });
 
 export type BankWriteBody = z.infer<typeof BankWriteSchema>;
@@ -144,3 +174,7 @@ export type AttemptGradeBody = z.infer<typeof AttemptGradeSchema>;
 export type AttemptVoidBody = z.infer<typeof AttemptVoidSchema>;
 export type AttemptAnswersBody = z.infer<typeof AttemptAnswersSchema>;
 export type AttemptNextBody = z.infer<typeof AttemptNextSchema>;
+export type RegradeBody = z.infer<typeof RegradeSchema>;
+export type GradingQueueQuery = z.infer<typeof GradingQueueQuerySchema>;
+export type QuestionBulkBody = z.infer<typeof QuestionBulkSchema>;
+export type QuestionExportQuery = z.infer<typeof QuestionExportQuerySchema>;

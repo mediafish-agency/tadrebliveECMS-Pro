@@ -12,23 +12,38 @@
  *   GET   quizzes/:id/attempts ?status&flagged  LrnAttemptRow[] (teach | grade)
  *   GET   attempts/:id                       LrnAttemptDetailDto (quiz:grade)
  *   POST  attempts/:id/grade | void | reopen LrnAttemptDetailDto (quiz:grade)
- * (regrade and analysis are P2's, L-Q2.)
+ * Q2 / L-T (quiz:grade; a teacher-limited grader's own quizzes):
+ *   POST  quizzes/:id/regrade                LrnRegradeRequest → LrnRegradeResponse (a dry run = the apply, rolled back)
+ *   GET   quizzes/:id/analysis               LrnItemAnalysisDto
+ *   GET   quizzes/:id/attempts/export ?status&flagged&needsGrading   the attempts as an Excel file
+ *   GET   grading ?quizId                    LrnGradingQueueRow[] (attempts waiting for a grader)
  */
-import { Body, Controller, Get, HttpCode, Param, ParseIntPipe, Patch, Post, Put, Query } from '@nestjs/common';
-import type { LrnAttemptDetailDto, LrnAttemptRow, LrnPrintQuizDto, LrnQuizDto, LrnQuizRow } from '@ecms/shared';
+import { Body, Controller, Get, HttpCode, Param, ParseIntPipe, Patch, Post, Put, Query, StreamableFile } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import type { LrnAttemptDetailDto, LrnAttemptRow, LrnGradingQueueRow, LrnItemAnalysisDto, LrnPrintQuizDto, LrnQuizDto, LrnQuizRow, LrnRegradeResponse } from '@ecms/shared';
 import { Can, LearningStaff } from '../../auth/decorators.js';
 import { ZodPipe } from '../../core/http/zod.pipe.js';
+import { attachmentDisposition, XLSX_MIME } from '../../import-export/xlsx/styles.js';
+import { LearningAnalysisService } from './analysis.service.js';
 import { LearningAttemptsService } from './attempts.service.js';
+import { LearningQuizExportsService } from './exports.js';
+import { LearningGradingService } from './grading.js';
 import { LearningQuizzesService } from './quizzes.service.js';
+import { LearningRegradeService } from './regrade.js';
 import {
-  AttemptGradeSchema, AttemptListQuerySchema, AttemptVoidSchema, PrintQuerySchema, QuizExamsSchema, QuizListQuerySchema, QuizWriteSchema,
-  type AttemptGradeBody, type AttemptListQuery, type AttemptVoidBody, type PrintQuery, type QuizExamsBody, type QuizListQuery, type QuizWriteBody,
+  AttemptGradeSchema, AttemptListQuerySchema, AttemptVoidSchema, GradingQueueQuerySchema, PrintQuerySchema, QuizExamsSchema, QuizListQuerySchema, QuizWriteSchema,
+  RegradeSchema,
+  type AttemptGradeBody, type AttemptListQuery, type AttemptVoidBody, type GradingQueueQuery, type PrintQuery, type QuizExamsBody, type QuizListQuery,
+  type QuizWriteBody, type RegradeBody,
 } from './schemas.js';
 
 @LearningStaff()
 @Controller('api/learning')
 export class LearningQuizzesController {
-  constructor(private readonly quizzes: LearningQuizzesService, private readonly attempts: LearningAttemptsService) {}
+  constructor(
+    private readonly quizzes: LearningQuizzesService, private readonly attempts: LearningAttemptsService, private readonly regrades: LearningRegradeService,
+    private readonly analyses: LearningAnalysisService, private readonly exports: LearningQuizExportsService, private readonly grading: LearningGradingService,
+  ) {}
 
   @Get('quizzes') // learning:teach OR quiz:grade — handler-checked (quizReaderScope)
   list(@Query(new ZodPipe(QuizListQuerySchema)) q: QuizListQuery): Promise<LrnQuizRow[]> {
@@ -70,6 +85,29 @@ export class LearningQuizzesController {
   @Get('quizzes/:id/print') @Can('learning:teach')
   print(@Param('id', ParseIntPipe) id: number, @Query(new ZodPipe(PrintQuerySchema)) q: PrintQuery): Promise<LrnPrintQuizDto> {
     return this.quizzes.print(id, q);
+  }
+
+  @Get('quizzes/:id/attempts/export') @Can('quiz:grade')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  async attemptsExport(@Param('id', ParseIntPipe) id: number, @Query(new ZodPipe(AttemptListQuerySchema)) q: AttemptListQuery): Promise<StreamableFile> {
+    const f = await this.exports.attemptsWorkbook(id, q);
+    return new StreamableFile(f.buffer, { type: XLSX_MIME, disposition: attachmentDisposition(f.name), length: f.buffer.length });
+  }
+
+  @Post('quizzes/:id/regrade') @Can('quiz:grade')
+  @HttpCode(200)
+  regrade(@Param('id', ParseIntPipe) id: number, @Body(new ZodPipe(RegradeSchema)) body: RegradeBody): Promise<LrnRegradeResponse> {
+    return this.regrades.regrade(id, body);
+  }
+
+  @Get('quizzes/:id/analysis') @Can('quiz:grade')
+  analysis(@Param('id', ParseIntPipe) id: number): Promise<LrnItemAnalysisDto> {
+    return this.analyses.analysis(id);
+  }
+
+  @Get('grading') @Can('quiz:grade')
+  gradingQueue(@Query(new ZodPipe(GradingQueueQuerySchema)) q: GradingQueueQuery): Promise<LrnGradingQueueRow[]> {
+    return this.grading.queue(q);
   }
 
   @Get('quizzes/:id/attempts') // learning:teach OR quiz:grade — handler-checked (quizReaderScope)

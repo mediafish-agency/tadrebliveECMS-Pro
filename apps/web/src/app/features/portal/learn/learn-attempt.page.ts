@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -6,7 +6,8 @@ import { TranslocoDirective } from '@jsverse/transloco';
 import { TuiButton, TuiCheckbox, TuiDialog, TuiIcon, TuiRadio } from '@taiga-ui/core';
 import { TuiButtonLoading, TuiSkeleton } from '@taiga-ui/kit';
 import {
-  LEARN_PATHS, LEARN_TID, QUIZ_LIMITS, type AttemptItemView, type AttemptResult, type AttemptView, type QuestionResponse,
+  LEARN_PATHS, LEARN_TID, QUIZ_LIMITS, type AnyQuestionResponse, type AnyQuestionType, type AttemptAnswersRequest, type AttemptItemView, type AttemptResult,
+  type AttemptView,
 } from '@ecms/shared';
 import { I18N_PIPES } from '../../../core/i18n/pipes';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
@@ -16,7 +17,12 @@ import { PortalMessagePipe } from '../ui/portal-message.pipe';
 import { LearnApi } from './learn-api';
 import { learnMessage } from './learn-errors';
 import { LearnLoad } from './learn-load';
-import { CHOICE_LETTERS, clockText, isAnswered, isPicked, remainingMs, tapChoice, unanswered, warningDue, TIMER_WARNINGS_MIN } from './learn-model';
+import { AttemptWatch } from './learn-anticheat';
+import {
+  CHOICE_LETTERS, clockText, isAnswered, isP3Type, isPicked, remainingMs, responseToSend, tapChoice, unanswered, warningDue, TIMER_WARNINGS_MIN,
+} from './learn-model';
+import { LearnP3Taker } from './learn-p3';
+import { LEARN_P3_TID } from './learn-p3-tids';
 import { LEARN_STYLES, LearnBack, LearnProblemView } from './learn-ui';
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'offline' | 'failed';
@@ -33,12 +39,17 @@ type SaveState = 'idle' | 'saving' | 'saved' | 'offline' | 'failed';
  *    الاتصال»; a reload resumes where it was (the saved answers come back with the attempt);
  *  - «تسليم» with a confirmation listing the questions without an answer; then the result as the quiz shows it.
  * An attempt that ended meanwhile (409 learn_attempt_closed: the time is over and the answers were kept) shows its result.
+ * L-T (Phase 9b quiz2): the P3 types answer through learn-p3.ts (typed, matched, ordered, written; an empty answer is
+ * saved as null), and the anti-cheat counters (learn-anticheat.ts: the page hidden, the window blurred, fullscreen left,
+ * copy / paste / the context menu prevented in the quiz area, another tab of the attempt) travel as `events` deltas with
+ * the next save — the autosave also sends when only they are pending, a failed save keeps them, the keepalive save on
+ * pagehide carries them. They are flags for the teacher: nothing here blocks or ends the attempt because of them.
  */
 @Component({
   selector: 'ecms-learn-attempt',
   imports: [
     FormsModule, RouterLink, TranslocoDirective, TuiButton, TuiButtonLoading, TuiCheckbox, TuiDialog, TuiIcon, TuiRadio, TuiSkeleton, LrnContent, LearnBack,
-    LearnProblemView, PortalMessagePipe, ...I18N_PIPES,
+    LearnProblemView, LearnP3Taker, PortalMessagePipe, ...I18N_PIPES,
   ],
   template: `
     <section class="page enter" *transloco="let t" [attr.data-testid]="TID.quiz.taker" [attr.data-mode]="mode()">
@@ -111,6 +122,9 @@ type SaveState = 'idle' | 'saving' | 'saved' | 'offline' | 'failed';
               }
             </div>
             <p class="sr-only" aria-live="polite" [attr.data-testid]="TID.quiz.warning">{{ announcement() }}</p>
+            @if (clipboardNote()) {
+              <p class="note info" [attr.data-testid]="P3TID.clipboardNote"><tui-icon icon="@tui.clipboard-x" />{{ t('portal.learn.p3.noClipboard') }}</p>
+            }
             @if (closedMessage(); as m) { <p class="note bad" role="alert"><tui-icon icon="@tui.circle-alert" />{{ m | portalMessage }}</p> }
 
             @if (mode() !== 'cursor') {
@@ -126,34 +140,39 @@ type SaveState = 'idle' | 'saving' | 'saved' | 'offline' | 'failed';
             }
 
             @for (it of shown(); track it.itemNo) {
-              <section class="card item" [id]="'learn-item-' + it.itemNo" [attr.data-testid]="TID.quiz.item" [attr.data-item]="it.itemNo">
+              <section class="card item" [id]="'learn-item-' + it.itemNo" [attr.data-testid]="TID.quiz.item" [attr.data-item]="it.itemNo" [attr.data-type]="it.type">
                 <h2 class="qno" [id]="'learn-q-' + it.itemNo + '-title'">{{ t('portal.learn.attempt.question', { i: (it.itemNo | num), n: (v.total | num) }) }}</h2>
                 <ecms-lrn-content class="stem" [doc]="it.stem" [docMedia]="v.docMedia" />
-                @if (it.type === 'mcq_multi') { <p class="muted small">{{ t('portal.learn.attempt.multi') }}</p> }
-                <div class="choices" [attr.role]="it.type === 'mcq_multi' ? 'group' : 'radiogroup'" [attr.aria-labelledby]="'learn-q-' + it.itemNo + '-title'">
-                  @if (it.type === 'true_false') {
-                    @for (b of [true, false]; track b) {
-                      <label class="choice" [class.on]="picked(it.itemNo, b)">
-                        <input tuiRadio type="radio" [name]="'learn-q-' + it.itemNo" [value]="b" [ngModel]="valueOf(it.itemNo)" (ngModelChange)="tap(it, b)"
-                               [disabled]="busy()" [attr.data-testid]="TID.quiz.choice" />
-                        <span class="choice-text">{{ t(b ? 'portal.learn.attempt.true' : 'portal.learn.attempt.false') }}</span>
-                      </label>
-                    }
-                  } @else {
-                    @for (c of it.choices; track c.id; let i = $index) {
-                      <label class="choice" [class.on]="picked(it.itemNo, c.id)">
-                        @if (it.type === 'mcq_multi') {
-                          <input tuiCheckbox type="checkbox" [ngModel]="picked(it.itemNo, c.id)" (ngModelChange)="tap(it, c.id)" [disabled]="busy()" [attr.data-testid]="TID.quiz.choice" />
-                        } @else {
-                          <input tuiRadio type="radio" [name]="'learn-q-' + it.itemNo" [value]="c.id" [ngModel]="choiceOf(it.itemNo)" (ngModelChange)="tap(it, c.id)"
+                @if (isP3(it.type)) {
+                  <ecms-learn-p3-taker role="group" [attr.aria-labelledby]="'learn-q-' + it.itemNo + '-title'" [item]="it" [response]="responseOf(it.itemNo)"
+                                       [docMedia]="v.docMedia" [disabled]="busy()" (changed)="answer(it, $event)" />
+                } @else {
+                  @if (it.type === 'mcq_multi') { <p class="muted small">{{ t('portal.learn.attempt.multi') }}</p> }
+                  <div class="choices" [attr.role]="it.type === 'mcq_multi' ? 'group' : 'radiogroup'" [attr.aria-labelledby]="'learn-q-' + it.itemNo + '-title'">
+                    @if (it.type === 'true_false') {
+                      @for (b of [true, false]; track b) {
+                        <label class="choice" [class.on]="picked(it.itemNo, b)">
+                          <input tuiRadio type="radio" [name]="'learn-q-' + it.itemNo" [value]="b" [ngModel]="valueOf(it.itemNo)" (ngModelChange)="tap(it, b)"
                                  [disabled]="busy()" [attr.data-testid]="TID.quiz.choice" />
-                        }
-                        <span class="letter" aria-hidden="true">{{ letter(i) }}</span>
-                        <ecms-lrn-content class="choice-text" [doc]="c.doc" [docMedia]="v.docMedia" [compact]="true" />
-                      </label>
+                          <span class="choice-text">{{ t(b ? 'portal.learn.attempt.true' : 'portal.learn.attempt.false') }}</span>
+                        </label>
+                      }
+                    } @else {
+                      @for (c of it.choices; track c.id; let i = $index) {
+                        <label class="choice" [class.on]="picked(it.itemNo, c.id)">
+                          @if (it.type === 'mcq_multi') {
+                            <input tuiCheckbox type="checkbox" [ngModel]="picked(it.itemNo, c.id)" (ngModelChange)="tap(it, c.id)" [disabled]="busy()" [attr.data-testid]="TID.quiz.choice" />
+                          } @else {
+                            <input tuiRadio type="radio" [name]="'learn-q-' + it.itemNo" [value]="c.id" [ngModel]="choiceOf(it.itemNo)" (ngModelChange)="tap(it, c.id)"
+                                   [disabled]="busy()" [attr.data-testid]="TID.quiz.choice" />
+                          }
+                          <span class="letter" aria-hidden="true">{{ letter(i) }}</span>
+                          <ecms-lrn-content class="choice-text" [doc]="c.doc" [docMedia]="v.docMedia" [compact]="true" />
+                        </label>
+                      }
                     }
-                  }
-                </div>
+                  </div>
+                }
               </section>
             } @empty {
               @if (mode() === 'cursor') {
@@ -248,6 +267,7 @@ type SaveState = 'idle' | 'saving' | 'saved' | 'offline' | 'failed';
 })
 export class LearnAttemptPage {
   protected readonly TID = LEARN_TID;
+  protected readonly P3TID = LEARN_P3_TID;
   protected readonly warnMs = TIMER_WARNINGS_MIN[0] * 60_000;
   protected readonly lastMs = TIMER_WARNINGS_MIN[1] * 60_000;
   private readonly api = inject(LearnApi);
@@ -262,7 +282,7 @@ export class LearnAttemptPage {
   protected readonly view = signal<AttemptView | null>(null);
   protected readonly result = signal<AttemptResult | null>(null);
   protected readonly quizId = signal<number | null>(null);
-  protected readonly responses = signal<ReadonlyMap<number, QuestionResponse | null>>(new Map());
+  protected readonly responses = signal<ReadonlyMap<number, AnyQuestionResponse | null>>(new Map());
   protected readonly saveState = signal<SaveState>('idle');
   protected readonly index = signal(0);
   protected readonly now = signal(Date.now());
@@ -272,6 +292,8 @@ export class LearnAttemptPage {
   protected readonly submitting = signal(false);
   protected readonly advancing = signal(false);
   protected readonly endedByTime = signal(false);
+  /** a copy / paste / context menu was prevented: the note stays */
+  protected readonly clipboardNote = signal(false);
   protected readonly busy = computed(() => this.submitting() || this.advancing() || !!this.result());
 
   /** all on one page, one per page with the map, or one at a time with no way back (the API's cursor) */
@@ -326,6 +348,16 @@ export class LearnAttemptPage {
   private saving: Promise<void> | null = null;
   private said = new Set<number>();
   private finishing = false;
+  /** the anti-cheat counters (flags only) and their DOM listeners */
+  private readonly watch = new AttemptWatch({
+    area: inject<ElementRef<HTMLElement>>(ElementRef).nativeElement,
+    active: () => this.inProgress(),
+    onClipboard: (first) => {
+      if (!first) return;
+      this.clipboardNote.set(true);
+      this.announcement.set(this.i18n.t('portal.learn.p3.noClipboard'));
+    },
+  });
 
   constructor() {
     effect(() => {
@@ -336,7 +368,11 @@ export class LearnAttemptPage {
     const clock = setInterval(() => this.onTick(), 1000);
     const autosave = setInterval(() => void this.save(), QUIZ_LIMITS.autosaveSec * 1000);
     const onVisibility = () => {
-      if (document.visibilityState === 'hidden') void this.save();
+      const hidden = document.visibilityState === 'hidden';
+      this.watch.visibility(hidden);
+      // hidden (another tab, or the page going away): the answers waiting, counters only with them — a write of counters
+      // alone here would be cut by an unload (WebKit logs that); the 10-s autosave carries them otherwise
+      if (hidden) void this.save({ countersAlone: false });
       else this.now.set(Date.now());
     };
     const onHide = () => this.saveOnLeave();
@@ -344,6 +380,7 @@ export class LearnAttemptPage {
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('pagehide', onHide);
     window.addEventListener('online', onOnline);
+    this.watch.start();
     inject(DestroyRef).onDestroy(() => {
       clearInterval(clock);
       clearInterval(autosave);
@@ -351,6 +388,7 @@ export class LearnAttemptPage {
       window.removeEventListener('pagehide', onHide);
       window.removeEventListener('online', onOnline);
       this.saveOnLeave();
+      this.watch.stop();
     });
   }
 
@@ -378,18 +416,42 @@ export class LearnAttemptPage {
   private take(v: AttemptView): void {
     this.receivedAt = Date.now();
     this.now.set(this.receivedAt);
-    const map = new Map<number, QuestionResponse | null>(this.responses());
+    const map = new Map<number, AnyQuestionResponse | null>(this.responses());
     for (const it of v.items) if (!this.dirty.has(it.itemNo)) map.set(it.itemNo, it.response);
     this.responses.set(map);
     if (this.view()?.attemptId !== v.attemptId) this.index.set(0);
     this.view.set(v);
     if (v.savedAt && this.saveState() === 'idle') this.saveState.set('saved');
+    if (v.status === 'in_progress') this.watch.join(v.attemptId);
+  }
+
+  /** An attempt is being taken here (the counters count only then). */
+  private inProgress(): boolean {
+    const v = this.view();
+    return !!v && v.status === 'in_progress' && !this.result() && !this.finishing;
   }
 
   /* ------------------------------------------------------------------ answers */
 
   protected answered(no: number): boolean {
     return isAnswered(this.responses().get(no));
+  }
+
+  protected isP3(type: AnyQuestionType): boolean {
+    return isP3Type(type);
+  }
+
+  protected responseOf(no: number): AnyQuestionResponse | null {
+    return this.responses().get(no) ?? null;
+  }
+
+  /** A P3 taker's new response (kept as typed; a save sends it through responseToSend). */
+  protected answer(it: AttemptItemView, r: AnyQuestionResponse | null): void {
+    if (this.busy()) return;
+    const map = new Map(this.responses());
+    map.set(it.itemNo, r);
+    this.responses.set(map);
+    this.dirty.add(it.itemNo);
   }
 
   protected picked(no: number, choice: string | boolean): boolean {
@@ -431,31 +493,38 @@ export class LearnAttemptPage {
     setTimeout(() => {
       const el = document.getElementById(`learn-item-${no}`);
       el?.scrollIntoView({ block: 'start', behavior: 'smooth' });
-      el?.querySelector<HTMLElement>('input')?.focus({ preventScroll: true });
+      el?.querySelector<HTMLElement>('input, select, textarea, button')?.focus({ preventScroll: true });
     });
   }
 
   /* ------------------------------------------------------------------ saving */
 
-  /** The changed answers (one write; a newer change during it waits for the next). */
-  private save(): Promise<void> {
+  /**
+   * The changed answers and the anti-cheat counters since the last save (one write; a newer change during it waits for
+   * the next). Counters alone are sent too, quietly (the save state shows answers only); a failed write keeps both.
+   */
+  private save(o: { countersAlone?: boolean } = {}): Promise<void> {
     if (this.saving) return this.saving;
     const v = this.view();
-    if (!v || v.status !== 'in_progress' || this.result() || !this.dirty.size) return Promise.resolve();
+    const countersDue = o.countersAlone !== false && this.watch.counters.any;
+    if (!v || v.status !== 'in_progress' || this.result() || (!this.dirty.size && !countersDue)) return Promise.resolve();
     const items = [...this.dirty];
     this.dirty.clear();
-    const answers = items.map((item) => ({ item, response: this.responses().get(item) ?? null }));
-    this.saveState.set('saving');
+    const counters = this.watch.counters;
+    const events = counters.take(Date.now());
+    const body: AttemptAnswersRequest = { answers: items.map((item) => ({ item, response: responseToSend(this.responses().get(item)) })), ...(events ? { events } : {}) };
+    if (items.length) this.saveState.set('saving');
     this.saving = (async () => {
       try {
-        await this.api.saveAnswers(this.studentId(), v.attemptId, { answers });
-        this.saveState.set(this.dirty.size ? 'idle' : 'saved');
+        await this.api.saveAnswers(this.studentId(), v.attemptId, body);
+        if (items.length) this.saveState.set(this.dirty.size ? 'idle' : 'saved');
       } catch (e) {
         for (const i of items) this.dirty.add(i);
+        counters.giveBack(events);
         if (errorCode(e) === 'learn_attempt_closed') {
           this.dirty.clear();
           await this.closed(e);
-        } else {
+        } else if (items.length) {
           this.saveState.set(isOffline(e) ? 'offline' : 'failed');
         }
       } finally {
@@ -465,13 +534,18 @@ export class LearnAttemptPage {
     return this.saving;
   }
 
-  /** The page goes away: the unsaved answers in one keepalive write. */
+  /** The page goes away: the unsaved answers and the counters in one keepalive write. */
   private saveOnLeave(): void {
     const v = this.view();
-    if (!v || v.status !== 'in_progress' || this.result() || !this.dirty.size) return;
-    const answers = [...this.dirty].map((item) => ({ item, response: this.responses().get(item) ?? null }));
+    if (!v || v.status !== 'in_progress' || this.result()) return;
+    // a keepalive write only when answers wait (as before Q2): the counters ride along then, never alone — WebKit
+    // reports a keepalive PUT cut by the page's unload as a console error, and the counters are signals, not answers
+    if (!this.dirty.size) return;
+    const events = this.watch.counters.take(Date.now());
+    const answers = [...this.dirty].map((item) => ({ item, response: responseToSend(this.responses().get(item)) }));
     this.dirty.clear();
-    this.api.keepalive('PUT', LEARN_PATHS.student(this.studentId()).answers(v.attemptId), { answers });
+    const body: AttemptAnswersRequest = { answers, ...(events ? { events } : {}) };
+    this.api.keepalive('PUT', LEARN_PATHS.student(this.studentId()).answers(v.attemptId), body);
   }
 
   /* ------------------------------------------------------------------ one at a time (cursor) */
@@ -483,7 +557,7 @@ export class LearnAttemptPage {
     if (!v || !it || this.advancing()) return;
     this.advancing.set(true);
     try {
-      const next = await this.api.next(this.studentId(), v.attemptId, { item: it.itemNo, response: this.responses().get(it.itemNo) ?? null });
+      const next = await this.api.next(this.studentId(), v.attemptId, { item: it.itemNo, response: responseToSend(this.responses().get(it.itemNo)) });
       this.dirty.delete(it.itemNo);
       this.saveState.set('saved');
       this.take(next);
@@ -560,6 +634,7 @@ export class LearnAttemptPage {
         this.closedMessage.set(learnMessage(e));
         this.view.set({ ...v, status: 'void', items: [] });
         this.dirty.clear();
+        this.watch.leave();
       } else {
         this.closedMessage.set(learnMessage(e));
       }
@@ -569,6 +644,7 @@ export class LearnAttemptPage {
   private finish(r: AttemptResult): void {
     this.confirmOpen.set(false);
     this.dirty.clear();
+    this.watch.leave();
     this.result.set(r);
     setTimeout(() => document.getElementById('learn-result-title')?.focus());
   }

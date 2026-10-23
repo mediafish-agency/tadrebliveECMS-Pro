@@ -18,6 +18,7 @@ import { buildCsp, type CspNeeds } from '../csp.js';
 import type { SitemapEntry } from '../sitemap.js';
 import { learnModel, type LearnModel } from './model.js';
 import { LEARN_CSS } from './styles.js';
+import { LRN_DOC_DEPTH_CSS } from '../learning-render.js';
 import { catalogView, courseView, learnPath, type LearnViewResult } from './views.js';
 
 export type LearnView = { kind: 'catalog' } | { kind: 'course'; slug: string };
@@ -26,6 +27,25 @@ export type LearnRoute = { lang: Lang; view: LearnView } | { lang: Lang; view: n
 
 export interface LearnRenderInput extends Omit<CenterViewRenderInput, 'view'> {
   view: LearnView;
+  /**
+   * security review #13: hosts no preview may frame besides the page's own (its origin, the platform's, the canonical
+   * domain — always): ecms-site passes TENANT_BASE_DOMAIN and PLATFORM_HOST (every center's subdomain, the console)
+   */
+  blockedHosts?: readonly string[];
+}
+
+const hostOfUrl = (u: string | null | undefined): string | null => {
+  try {
+    return u ? new URL(u).hostname.toLowerCase() : null;
+  } catch {
+    return null;
+  }
+};
+
+/** The hosts a preview of this page may never frame (its own origin's, the platform's, the center's canonical domain). */
+export function learnBlockedHosts(input: Pick<LearnRenderInput, 'origin' | 'platformOrigin' | 'site' | 'blockedHosts'>): string[] {
+  const hosts = [...(input.blockedHosts ?? []), hostOfUrl(input.origin), hostOfUrl(input.platformOrigin ?? 'https://ecms.tadreb.live'), input.site.canonicalDomain];
+  return [...new Set(hosts.filter((h): h is string => !!h).map((h) => h.toLowerCase()))].sort();
 }
 
 /**
@@ -78,17 +98,18 @@ function contextOf(input: LearnRenderInput, m: CenterModel): CenterCtx {
  * The learning styles (and KaTeX's stylesheet on a page with a formula) into the document's `<head>`. Its first
  * `</head>` is the real one: every text in the head is escaped and the JSON-LD block escapes `<`.
  */
-function withLearnHead(doc: string, math: boolean): string {
+function withLearnHead(doc: string, math: boolean, depth = false): string {
   const at = doc.indexOf('</head>');
   if (at < 0) return doc;
-  const head = `${math ? `<link rel="stylesheet" href="${LRN_MATH_ASSETS.katexCss}">` : ''}<style>${LEARN_CSS}</style>`;
+  // Phase 9b (depth): the callout / diagram / molecule styles only on a page that shows one (every other page: as before)
+  const head = `${math ? `<link rel="stylesheet" href="${LRN_MATH_ASSETS.katexCss}">` : ''}<style>${LEARN_CSS}${depth ? LRN_DOC_DEPTH_CSS : ''}</style>`;
   return doc.slice(0, at) + head + doc.slice(at);
 }
 
 /** Render `/learn` or `/learn/<slug>` of a published center (an unknown course → the center's 404 page). */
 export function renderLearnView(input: LearnRenderInput): RenderResult {
   const m = centerModel(input.site);
-  const learn = learnModel(input.site);
+  const learn = learnModel(input.site, learnBlockedHosts(input));
   const course = input.view.kind === 'course' ? learn?.courses.find((c) => c.slug === (input.view as { slug: string }).slug) : null;
   if (!learn || (input.view.kind === 'course' && !course)) return renderCenterView({ ...input, view: { kind: 'not-found' } });
   const ctx = contextOf(input, m);
@@ -97,5 +118,5 @@ export function renderLearnView(input: LearnRenderInput): RenderResult {
     ctx, main: v.main, pageType: 'page', assets: input.assets, fontPreloads: input.fontPreloads, otherLangPath: v.otherLangPath, jsonLd: v.jsonLd,
     seo: { title: v.title, description: v.description, path: input.path, alternates: v.alternates, ogType: 'website', ogImageMediaId: null, noindex: false },
   });
-  return { status: 200, headers: liveHeaders(ctx), html: withLearnHead(doc, v.math) };
+  return { status: 200, headers: liveHeaders(ctx), html: withLearnHead(doc, v.math, /\sclass="[^"]*\blrn-(?:callout|diagram|molecule)\b/.test(v.main.html)) };
 }

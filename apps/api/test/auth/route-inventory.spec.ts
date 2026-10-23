@@ -263,8 +263,8 @@ describe('route inventory: «التعلّم» (Phase 9)', () => {
   /** handler-checked (p9-int): the quizzes' READ routes a grader needs = learning:teach or quiz:grade (quizReaderScope) */
   const QUIZ_READ_ROUTES = ['GET /api/learning/quizzes', 'GET /api/learning/quizzes/:id', 'GET /api/learning/quizzes/:id/attempts'];
   const HANDLER_CHECKED = [...CREDENTIAL_ROUTES, ...QUIZ_READ_ROUTES];
-  /** staff POSTs that only read (open in read_only); every other staff write is untagged (402 in read_only, D17) */
-  const STAFF_READ_POSTS = ['POST /api/learning/content/check'];
+  /** staff POSTs that only read (open in read_only): the content check, the embed check (Phase 9b); every other staff write is untagged (402 in read_only, D17) */
+  const STAFF_READ_POSTS = ['POST /api/learning/content/check', 'POST /api/learning/embeds/check'];
   const isRead = (r: (typeof all)[number]) => r.method === 'GET' || r.method === 'HEAD';
 
   it('/api/learning/* is @LearningStaff() + @Can(learning:teach | learning:manage | quiz:grade), center hosts, never public', () => {
@@ -275,9 +275,11 @@ describe('route inventory: «التعلّم» (Phase 9)', () => {
   it('the handler-checked routes carry no @Can; the quizzes\' writes stay learning:teach, the attempt\'s detail and actions quiz:grade', () => {
     const byKey = new Map(staff.map((r) => [routeKey(r), r]));
     for (const k of HANDLER_CHECKED) expect(byKey.get(k)?.can, k).toBeNull();
-    const quizWrites = staff.filter((r) => /^\/api\/learning\/quizzes(\/|$)/.test(r.path) && !isRead(r));
+    // (Q2: the regrade is a grader's write — quiz:grade, LrnRegradeRequest's contract)
+    const quizWrites = staff.filter((r) => /^\/api\/learning\/quizzes(\/|$)/.test(r.path) && !isRead(r) && routeKey(r) !== 'POST /api/learning/quizzes/:id/regrade');
     expect(quizWrites.length).toBeGreaterThanOrEqual(5);
     expect(quizWrites.filter((r) => r.can !== 'learning:teach').map(routeKey)).toEqual([]);
+    expect(byKey.get('POST /api/learning/quizzes/:id/regrade')?.can).toBe('quiz:grade');
     expect(byKey.get('GET /api/learning/quizzes/:id/print')?.can).toBe('learning:teach');
     const attemptRoutes = staff.filter((r) => /^\/api\/learning\/attempts\//.test(r.path));
     expect(attemptRoutes.map(routeKey).sort()).toEqual(['GET /api/learning/attempts/:id', 'POST /api/learning/attempts/:id/grade', 'POST /api/learning/attempts/:id/reopen', 'POST /api/learning/attempts/:id/void']);

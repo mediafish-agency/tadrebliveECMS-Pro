@@ -20,6 +20,7 @@ import type { SiteLink } from './blocks.js';
 import type { CenterPageDoc, CenterPageKind } from './center-blocks.js';
 import type { CenterThemeTokens, SiteThemeChoice, SiteThemeKey } from './themes.js';
 import type { LrnDocMedia } from '../learning/content.js';
+import type { LrnEmbed } from '../learning/embed.js';
 
 /* ------------------------------------------------------------------ the public catalog (the whitelist) */
 
@@ -543,9 +544,14 @@ export interface PublicLearnCourse {
   durationSec: number;
   /** «نص السعر» only when the center typed one */
   priceText: L | null;
-  outline: { title: L; lessons: { title: L; kind: 'video' | 'youtube' | 'text' | 'pdf' | 'quiz'; durationSec: number | null; preview: number | null }[]; more: number }[];
-  /** free previews (text / YouTube lessons with free_preview), referenced by `outline[].lessons[].preview` = the index */
-  previews: ({ kind: 'text'; title: L; body: unknown } | { kind: 'youtube'; title: L; youtubeId: string })[];
+  outline: { title: L; lessons: { title: L; kind: 'video' | 'youtube' | 'embed' | 'text' | 'pdf' | 'quiz'; durationSec: number | null; preview: number | null }[]; more: number }[];
+  /**
+   * free previews (text / YouTube / other-platform lessons with free_preview), referenced by
+   * `outline[].lessons[].preview` = the index. Phase 9b: `embed` (a NON-YouTube platform; `embed` is the canonical
+   * LrnEmbed: the page's facade frames it on the press only, and only that page's CSP gains `frame-src https:`); a
+   * YouTube preview stays `youtube` (+ `start` when its embed has one). Absent kinds keep every payload's bytes.
+   */
+  previews: ({ kind: 'text'; title: L; body: unknown } | { kind: 'youtube'; title: L; youtubeId: string; start?: number } | { kind: 'embed'; title: L; embed: LrnEmbed })[];
 }
 /** CenterSitePayload.learn */
 export interface PublicLearnCatalog {

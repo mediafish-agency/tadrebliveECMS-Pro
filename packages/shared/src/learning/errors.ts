@@ -100,6 +100,33 @@ export const LEARNING_ERRORS = {
   learn_pin_weak: { status: 422, message: { ar: 'الرقم السري ضعيف. اختر من 6 إلى 8 أرقام غير متتالية وغير مكررة.', en: 'The PIN is too weak. Choose 6 to 8 digits that are not in sequence or repeated.' } },
   learn_pin_invalid: { status: 422, message: { ar: 'الرقم السري الحالي غير صحيح.', en: 'The current PIN is incorrect.' } },
 
+  /* ---- Phase 9b (p9b-0): other platforms' videos, P2, P3 */
+  /** a paste that is not an allowed embed; details {reason: LrnEmbedError} (LRN_EMBED_ERROR_LABELS has the sentence) */
+  learn_embed_invalid: { status: 422, message: { ar: 'تعذّر استخدام هذا الرابط لعرض الفيديو.', en: 'This link cannot be used to show the video.' } },
+  /** security review #13: the center's own domains (never framed) could not be read — a paste is refused until they can */
+  learn_embed_unavailable: { status: 503, message: { ar: 'تعذّر التحقق من رابط الفيديو الآن. حاول مرة أخرى بعد قليل.', en: 'The video link cannot be checked right now. Try again in a moment.' } },
+  /** publishing a lesson from another platform (not YouTube) before the owner accepted the processor addendum v2 */
+  learn_embed_notice_required: { status: 409, message: { ar: 'يجب أن يقبل مالك المركز النسخة المحدّثة من إشعار معالجة بيانات التعلّم قبل نشر فيديو من منصة أخرى.', en: 'The center owner must accept the updated learning data processing notice before a video from another platform can be published.' } },
+  /**
+   * P2 (Phase 9b security review #3): more than LEARNING_PLAYBACK.throttles.startsPerWindow play starts of one student
+   * (a staff preview: one member) in startsWindowSec; the player shows this sentence with «إعادة المحاولة»
+   */
+  learn_play_starts: { status: 429, message: { ar: 'تكرر بدء تشغيل الفيديو كثيرًا خلال وقت قصير. انتظر بضع دقائق ثم حاول مرة أخرى.', en: 'The video was started too many times in a short while. Wait a few minutes, then try again.' } },
+  /** P2: staff stopped this viewing session («إيقاف الجلسة») — the player's message is learn_play_revoked */
+  learn_session_ended: { status: 409, message: { ar: 'انتهت جلسة المشاهدة هذه بالفعل.', en: 'This viewing session has already ended.' } },
+  /** P2 regrade: the version is not one of the question's, or the question is not in the quiz; details {questionId} */
+  learn_regrade_invalid: { status: 422, message: { ar: 'تعذّرت إعادة التصحيح: السؤال أو نسخته غير مستخدمة في هذا الاختبار.', en: 'The regrade is not possible: the question or its version is not used in this quiz.' } },
+  /** P3 grading: a manual score below 0 or above the item's points; details {itemNo, points} */
+  learn_grade_invalid: { status: 422, message: { ar: 'الدرجة أكبر من درجة السؤال أو أقل من صفر.', en: 'The score is above the question’s points or below zero.' } },
+  /** P3 diagrams: the drawing's data is not valid; details {issues} */
+  learn_diagram_invalid: { status: 422, message: { ar: 'يحتوي الرسم على عنصر غير صالح.', en: 'The drawing has an invalid element.' } },
+  /** P3 molecules: the structure could not be read; details {reason: LrnMoleculeReason} (LRN_MOLECULE_REASON_LABELS has the sentence) */
+  learn_molecule_invalid: { status: 422, message: { ar: 'تعذّرت قراءة الصيغة البنائية.', en: 'The structure could not be read.' } },
+  /** P3 molecules (security review #1): the drawing queue is full, or no drawing worker could start */
+  learn_molecule_busy: { status: 503, message: { ar: 'خدمة رسم الصيغ البنائية مشغولة الآن. حاول مرة أخرى بعد قليل.', en: 'Drawing structures is busy right now. Try again in a moment.' } },
+  /** P3 molecules (security review #1): the center drew its structures for today (LRN_MOLECULE_DAILY); details {limit} */
+  learn_molecule_limit: { status: 429, message: { ar: 'بلغ المركز الحد اليومي لرسم الصيغ البنائية. حاول مرة أخرى غدًا.', en: 'The center reached today’s limit for drawing structures. Try again tomorrow.' } },
+
   /* ---- limits (console) */
   /** an unknown key or a value that is not a positive integer */
   learn_limit_invalid: { status: 422, message: { ar: 'قيمة الحد غير صالحة.', en: 'The limit value is not valid.' } },

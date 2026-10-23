@@ -10,7 +10,9 @@
  *   (cd apps/web && npx ng build --stats-json)   then   LRN_BUNDLE_STATS=apps/web/dist/web/browser-stats.json npx vitest run …
  * — the initial chunks (static imports from main) hold no learning code, no KaTeX and no authoring package; the portal's
  * chunks (static imports from every chunk whose entry is a features/portal/** file) hold no authoring package and no
- * editor; KaTeX and MathLive sit in chunks of their own.
+ * editor; KaTeX and MathLive sit in chunks of their own. Phase 9b (depth): OpenChemLib (the molecule dialog's dynamic
+ * import) is a chunk of its own and perfect-freehand travels with the diagram editor's lazy chunk; neither is in a
+ * portal chunk or reachable statically from main.
  */
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { resolve as resolvePath } from 'node:path';
@@ -64,8 +66,8 @@ function closure(roots: string[]): { reached: Set<string>; packages: Map<string,
   return { reached, packages };
 }
 
-/** Packages of the authoring stack (never in a portal chunk). */
-const AUTHORING = /^(?:@tiptap\/|ngx-tiptap|mathlive|ngx-image-cropper|prosemirror-|@floating-ui\/)/;
+/** Packages of the authoring stack (never in a portal chunk). Phase 9b (depth): OpenChemLib and perfect-freehand too. */
+const AUTHORING = /^(?:@tiptap\/|ngx-tiptap|mathlive|ngx-image-cropper|prosemirror-|@floating-ui\/|openchemlib|perfect-freehand)/;
 
 describe('the «التعلّم» bundle split', () => {
   it('nothing reachable from features/portal/** touches the editor or the authoring packages', () => {
@@ -96,6 +98,25 @@ describe('the «التعلّم» bundle split', () => {
       }
     }
     expect(hits).toEqual([]);
+  });
+
+  it('Phase 9b: OpenChemLib and perfect-freehand load on demand only — dynamic imports of the editor\'s own lazy dialogs', () => {
+    const hits: string[] = [];
+    for (const f of files(APP)) {
+      const r = rel(f);
+      for (const { spec, dynamic } of importsOf(readFileSync(f, 'utf8'))) {
+        // OpenChemLib: a dynamic import inside the molecule dialog only
+        if (/^openchemlib(?:\/|$)/.test(spec) && (!dynamic || !r.startsWith('shared/learning-editor/molecule/'))) hits.push(`${r}: ${spec}`);
+        // perfect-freehand: the diagram editor's geometry only
+        if (/^perfect-freehand(?:\/|$)/.test(spec) && r !== 'shared/learning-editor/diagram/diagram-geometry.ts') hits.push(`${r}: ${spec}`);
+      }
+    }
+    expect(hits).toEqual([]);
+    // the geometry (perfect-freehand) and both dialogs are reached from the editor through dynamic imports only
+    const editor = readFileSync(join(APP, 'shared/learning-editor/lrn-editor.ts'), 'utf8');
+    const statics = importsOf(editor).filter((i) => !i.dynamic).map((i) => i.spec);
+    expect(statics.filter((x) => /\/(?:diagram|molecule)\/(?!.*-types$)/.test(x))).toEqual([]);
+    expect(importsOf(editor).filter((i) => i.dynamic).map((i) => i.spec).sort()).toEqual(['./diagram/diagram.dialog', './molecule/molecule.dialog']);
   });
 
   it('the app\'s initial code and the route tables import no learning screen, content kit or editor statically', () => {
@@ -139,7 +160,7 @@ describe.runIf(!!STATS)('the «التعلّم» bundle split in the production b
     }
     return [...seen].flatMap((o) => Object.entries(m.outputs[o]!.inputs).filter(([, v]) => v.bytesInOutput > 0).map(([k]) => k));
   };
-  const AUTHORING_PATH = /node_modules\/(?:@tiptap|ngx-tiptap|mathlive|ngx-image-cropper|prosemirror-|@floating-ui)\/|shared\/learning-editor\//;
+  const AUTHORING_PATH = /node_modules\/(?:@tiptap|ngx-tiptap|mathlive|ngx-image-cropper|prosemirror-|@floating-ui|openchemlib|perfect-freehand)\/|shared\/learning-editor\//;
 
   it('the initial chunks hold no learning code, no KaTeX, no authoring package', () => {
     const m = meta();
@@ -160,5 +181,17 @@ describe.runIf(!!STATS)('the «التعلّم» bundle split in the production b
     const holders = (re: RegExp) => Object.entries(m.outputs).filter(([, o]) => Object.keys(o.inputs).some((i) => re.test(i))).map(([k]) => k);
     expect(holders(/node_modules\/mathlive\//)).toHaveLength(1);
     expect(holders(/node_modules\/katex\/dist\/katex\.mjs/)).toHaveLength(1);
+  });
+
+  it('Phase 9b: OpenChemLib is a chunk of its own; perfect-freehand sits with the diagram editor; neither is reached statically from main', () => {
+    const m = meta();
+    const holders = (re: RegExp) => Object.entries(m.outputs).filter(([, o]) => Object.keys(o.inputs).some((i) => re.test(i))).map(([k]) => k);
+    const ocl = holders(/node_modules\/openchemlib\//);
+    expect(ocl).toHaveLength(1);
+    expect(Object.keys(m.outputs[ocl[0]!]!.inputs).every((i) => /node_modules\/openchemlib\//.test(i))).toBe(true);
+    const pf = holders(/node_modules\/perfect-freehand\//);
+    expect(pf).toHaveLength(1);
+    const main = Object.keys(m.outputs).find((k) => /(?:^|\/)main-[\w-]+\.js$/.test(k))!;
+    expect(inputsFrom(m, [main]).filter((i) => /node_modules\/(?:openchemlib|perfect-freehand)\//.test(i))).toEqual([]);
   });
 });

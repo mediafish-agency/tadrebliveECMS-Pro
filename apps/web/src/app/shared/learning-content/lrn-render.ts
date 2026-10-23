@@ -1,6 +1,8 @@
 /**
  * The pure rules of the SPA's «التعلّم» renderer (L-W1; docs/PHASE9-LMS-PLAN.md §7.3–§7.5, §11.2): which links are
  * links, how an image resolves to its public variants, the order marks nest in, a block's direction and alignment.
+ * Phase 9b (depth, L-D): how a diagram resolves (docMedia's `d<id>v<version>`: its SVG + its background's variants) and a
+ * molecule (its SVG under its mediaId) — server-rendered SVG files shown as `<img>` only, never inline SVG.
  * No Angular and no DOM here (lrn-render.spec.ts); the components of this folder only draw what these return.
  */
 import {
@@ -77,3 +79,49 @@ export const imageWidthCss = (width: LrnImageWidth): string | null => (width ===
 
 /** Does a run of inline content hold anything to draw (text, a formula, a break)? An empty paragraph keeps its line. */
 export const hasInline = (content: readonly LrnInline[] | undefined): boolean => !!content?.length;
+
+/* ------------------------------------------------------------------ Phase 9b (depth, L-D): diagrams and molecules */
+
+/** A server-rendered SVG (a diagram version's, a molecule's): `/files/t<id>/lrn/<aa>/<sha256>.svg`. */
+export const LRN_SVG_PATH_RE = /^\/files\/t[1-9][0-9]*\/lrn\/[0-9a-f]{2}\/[0-9a-f]{64}\.svg$/;
+
+/** The docMedia key of a diagram version (the API's learning/diagrams/doc-diagrams.ts): `d<id>v<version>`. */
+export const lrnDiagramMediaKey = (diagramId: number, version: number): string => `d${diagramId}v${version}`;
+
+/** What a diagram draws: its SVG (the shapes, carrying the alt text) over its background picture (decoration). */
+export interface LrnDiagramSources {
+  svg: string;
+  background: LrnImageSources | null;
+}
+
+/**
+ * A diagram's files from docMedia (`[{w, path: <svg>}, …the background's WebP variants]`), or null when the DTO did not
+ * resolve it (another center's, a version that does not exist): the renderer then shows the alt text.
+ */
+export function diagramSources(diagramId: number, version: number, width: LrnImageWidth, media: LrnDocMedia | null | undefined): LrnDiagramSources | null {
+  const entry = (media as Record<string, { w: number; path: string }[] | undefined> | null | undefined)?.[lrnDiagramMediaKey(diagramId, version)];
+  if (!Array.isArray(entry) || !entry.length) return null;
+  const svg = entry[0];
+  if (!svg || typeof svg.path !== 'string' || !LRN_SVG_PATH_RE.test(svg.path)) return null;
+  const rest = entry.slice(1).filter((v) => v && typeof v.path === 'string' && !LRN_SVG_PATH_RE.test(v.path));
+  const background = rest.length ? imageSources(0, width, { 0: rest }) : null;
+  return { svg: svg.path, background };
+}
+
+/** A molecule's SVG from docMedia (its one entry), or null. */
+export function moleculeSource(mediaId: number, media: LrnDocMedia | null | undefined): string | null {
+  const v = media?.[mediaId]?.[0];
+  return v && typeof v.path === 'string' && LRN_SVG_PATH_RE.test(v.path) ? v.path : null;
+}
+
+/** The labels of a callout's tones (the renderer's own: the portal loads no editor translation scope). */
+export const LRN_CALLOUT_LABELS = {
+  note: { ar: 'ملاحظة', en: 'Note' },
+  tip: { ar: 'نصيحة', en: 'Tip' },
+  warning: { ar: 'تنبيه', en: 'Warning' },
+} as const;
+export type LrnCalloutTone = keyof typeof LRN_CALLOUT_LABELS;
+/** The icon of each tone. */
+export const LRN_CALLOUT_ICONS: Readonly<Record<LrnCalloutTone, string>> = { note: '@tui.info', tip: '@tui.lightbulb', warning: '@tui.triangle-alert' };
+/** A stored tone, or note. */
+export const calloutTone = (tone: unknown): LrnCalloutTone => (tone === 'tip' || tone === 'warning' ? tone : 'note');

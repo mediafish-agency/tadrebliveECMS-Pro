@@ -1,15 +1,21 @@
-import { ChangeDetectionStrategy, Component, computed, forwardRef, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, forwardRef, inject, input } from '@angular/core';
+import { TuiIcon } from '@taiga-ui/core';
 import type {
-  LrnBlock, LrnBlockMath, LrnBlockquote, LrnBulletList, LrnChemBlock, LrnHeading, LrnImage, LrnListItem, LrnOrderedList, LrnParagraph, LrnTable,
+  LrnBlock, LrnBlockMath, LrnBlockquote, LrnBulletList, LrnCallout, LrnChemBlock, LrnDiagramNode, LrnHeading, LrnImage, LrnListItem, LrnMoleculeNode,
+  LrnOrderedList, LrnParagraph, LrnTable,
 } from '@ecms/shared';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
+import { LrnDiagramView, LrnMoleculeView } from './lrn-diagram';
 import { LrnImageView } from './lrn-image';
 import { LrnInlineView } from './lrn-inline';
 import { LrnMathDirective } from './lrn-math.directive';
-import { blockAlign, blockDir } from './lrn-render';
+import { LRN_CALLOUT_ICONS, LRN_CALLOUT_LABELS, blockAlign, blockDir, calloutTone } from './lrn-render';
 import { LrnTableView } from './lrn-table';
 
 /**
- * The block nodes of «التعلّم» content (L-W1; docs/PHASE9-LMS-PLAN.md §7.2, §7.4): one component per node type. The
+ * The block nodes of «التعلّم» content (L-W1; docs/PHASE9-LMS-PLAN.md §7.2, §7.4): one component per node type (Phase 9b:
+ * the callout here, diagrams and molecules in lrn-diagram.ts; an unknown node is drawn as nothing — the schemaVersion
+ * rule: the @switch has no default). The
  * containers (lists, list items, blockquotes) render their children through `<ecms-lrn-blocks>` again, so they live in
  * this one file (forwardRef: no module cycle). Paragraphs and headings keep their stored direction (else `dir="auto"`:
  * an Arabic line reads RTL and a Latin one LTR inside the same lesson) and their logical alignment.
@@ -88,6 +94,28 @@ export class LrnBlockquoteView {
   readonly node = input.required<LrnBlockquote>();
 }
 
+/**
+ * `<div ecms-lrn-callout [node]>` — «ملاحظة» / «نصيحة» / «تنبيه» (Phase 9b): a `role="note"` box, its tone a class
+ * (colour, icon) AND a visible label in the app's language (never colour alone), its blocks inside.
+ */
+@Component({
+  selector: 'div[ecms-lrn-callout]',
+  imports: [TuiIcon, forwardRef(() => LrnBlocksView)],
+  host: { role: 'note', '[class]': '"lrn-callout lrn-callout-" + tone()' },
+  template: `
+    <p class="lrn-callout-title"><tui-icon [icon]="icon()" aria-hidden="true" /><span>{{ label() }}</span></p>
+    <ecms-lrn-blocks [blocks]="node().content" />
+  `,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class LrnCalloutView {
+  readonly node = input.required<LrnCallout>();
+  private readonly i18n = inject(I18nService);
+  protected readonly tone = computed(() => calloutTone(this.node().attrs?.tone));
+  protected readonly label = computed(() => LRN_CALLOUT_LABELS[this.tone()][this.i18n.lang()]);
+  protected readonly icon = computed(() => LRN_CALLOUT_ICONS[this.tone()]);
+}
+
 /** `<div ecms-lrn-block-math [latex]>` — a display formula: a centred LTR block. */
 @Component({
   selector: 'div[ecms-lrn-block-math]',
@@ -112,7 +140,7 @@ export class LrnChemBlockView {}
   selector: 'ecms-lrn-blocks',
   imports: [
     LrnParagraphView, LrnHeadingView, LrnBulletListView, LrnOrderedListView, LrnBlockquoteView, LrnTableView, LrnImageView,
-    LrnBlockMathView, LrnChemBlockView,
+    LrnBlockMathView, LrnChemBlockView, LrnCalloutView, LrnDiagramView, LrnMoleculeView,
   ],
   host: { style: 'display: contents' },
   template: `
@@ -134,6 +162,9 @@ export class LrnChemBlockView {}
         @case ('blockMath') { <div ecms-lrn-block-math [latex]="cast.blockMath(b).attrs.latex" [display]="true"></div> }
         @case ('chemBlock') { <div ecms-lrn-chem-block [chem]="cast.chemBlock(b).attrs.ce" [display]="true"></div> }
         @case ('image') { <figure ecms-lrn-image [node]="cast.image(b)"></figure> }
+        @case ('callout') { <div ecms-lrn-callout [node]="cast.callout(b)"></div> }
+        @case ('diagram') { <figure ecms-lrn-diagram [node]="cast.diagram(b)"></figure> }
+        @case ('molecule') { <figure ecms-lrn-molecule [node]="cast.molecule(b)"></figure> }
       }
     }
   `,
@@ -152,5 +183,8 @@ export class LrnBlocksView {
     blockMath: (b: LrnBlock) => b as LrnBlockMath,
     chemBlock: (b: LrnBlock) => b as LrnChemBlock,
     image: (b: LrnBlock) => b as LrnImage,
+    callout: (b: LrnBlock) => b as LrnCallout,
+    diagram: (b: LrnBlock) => b as LrnDiagramNode,
+    molecule: (b: LrnBlock) => b as LrnMoleculeNode,
   };
 }

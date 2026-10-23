@@ -26,8 +26,8 @@
 #   ECMS_MEDIA_CDN  where a stored media file missing from ECMS_FILES is redirected (empty: a 404): an origin, followed
 #                   by the media prefix's path with MEDIA_S3_PREFIX (MEDIA_CDN_BASE's value); for a MEDIA_STORAGE=spaces
 #                   run, the fake CDN of apps/api/test/fakes/fake-s3.ts (http://127.0.0.1:<cdn port>[/<prefix>])
-#   ECMS_LEARNING   Phase 9 «التعلّم»: `on` gives the centers' SPA the learning CSP (common.caddy (learn_csp): YouTube's
-#                   frame, workers); empty: today's CSP. Production's comes from /etc/caddy/caddy.env (docs/OPS.md §15)
+#   ECMS_LEARNING   Phase 9 «التعلّم»: `on` gives the centers' SPA the learning CSP (common.caddy (learn_csp): lessons'
+#                   frames from https platforms, workers); empty: today's CSP. Production's comes from /etc/caddy/caddy.env (docs/OPS.md §15)
 #   ECMS_LEARN_S3_ORIGIN, ECMS_LEARN_CDN_ORIGIN  with ECMS_LEARNING=on, the learning bucket's endpoint and its CDN, bare
 #                   origins, both or neither (empty: no bucket — the API's own disk store); set, the learning CSP gains
 #                   them — for a run against the fake S3 / CDN of apps/api/test/fakes/fake-s3.ts

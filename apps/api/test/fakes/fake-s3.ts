@@ -43,6 +43,9 @@
  *    InvalidPartOrder, EntityTooSmall below `minPartBytes` (5 MiB, settable) for every part but the last, NoSuchUpload);
  *    DELETE `<key>?uploadId=` → abort. Fault op `multipart`;
  *  - RANGES: GET with `Range: bytes=a-b` / `bytes=a-` → 206 + Content-Range (416 InvalidRange past the end).
+ * PHASE 9b (video-core, additive): a request with an `Origin` gets the learning bucket's CORS answer (`*`; a preflight
+ *    OPTIONS → 200 with GET / HEAD / PUT, the requested headers, max-age 3000), on both ports — browser uploads and
+ *    hls.js's segment fetches in e2e.
  * O1 (p9-fix, additive):
  *  - COPY: PUT `<key>` with `x-amz-copy-source: /<bucket>/<key>` (URL-encoded) → CopyObjectResult (the source's bytes,
  *    md5 and content type — `x-amz-metadata-directive: REPLACE` takes the request's Content-Type —, the request's
@@ -614,6 +617,22 @@ const listen = (server: Server, port: number): Promise<number> => new Promise((r
 /** Start the S3 port and the CDN port on 127.0.0.1 (0 = any free port). */
 export async function startFakeS3(port = 0, cdnPort = 0, fake: FakeS3 = new FakeS3()): Promise<FakeS3Servers> {
   const wrap = (h: (fake: FakeS3, req: IncomingMessage, res: ServerResponse) => Promise<void>) => createServer((req, res) => {
+    // Phase 9b (video-core, additive): the learning bucket's CORS rules (scripts/ops/learning-bucket.mjs: AllowedOrigin *
+    // — the playback rule GET / HEAD, then the upload rule GET / HEAD / PUT; AllowedHeader *, ExposeHeader ETag) — a
+    // browser's uploads and hls.js's CDN fetches (the preflight's max-age is the upload rule's here)
+    if (req.headers['origin']) {
+      res.setHeader('access-control-allow-origin', '*');
+      res.setHeader('access-control-expose-headers', 'ETag');
+      if (req.method === 'OPTIONS') {
+        res.writeHead(200, {
+          'access-control-allow-methods': 'GET, HEAD, PUT',
+          'access-control-allow-headers': String(req.headers['access-control-request-headers'] ?? '*'),
+          'access-control-max-age': '3000',
+        });
+        res.end();
+        return;
+      }
+    }
     void h(fake, req, res).catch((e: unknown) => {
       if (!res.headersSent) sendJson(res, 400, { error: e instanceof Error ? e.message : String(e) });
       else res.destroy();
