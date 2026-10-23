@@ -459,6 +459,7 @@
       "days": "The number of days is 1 to 90.",
       "payment_pending": "A payment is pending on the center's invoice (a Fawry reference, for instance), so the invoice cannot be cancelled now. Wait for it to end, or cancel the reference on the invoice page first.",
       "renewal_same_plan": "At the renewal only the billing period of the same plan changes. To change the plan, choose “Now”.",
+      "period_at_renewal": "During a running paid period the billing period (monthly or yearly) changes at the renewal only. Choose “At the next renewal”, or keep the current period to change the plan now.",
       "learning_grace_invalid": "The date is not valid: choose today or a later date."
     },
     "detail": {

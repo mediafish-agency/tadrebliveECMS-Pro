@@ -9,7 +9,9 @@
  * change can be made from its first day), not cancelling, cart mode with mediafish taking lines, billing usable for the
  * center, and no payment under way. ONE segment = [current_period_start, current_period_end], its period type, the
  * `price_id` row's amount, the packs in force; saasProrate(today, [segment], target) → the lines. A lower price or fewer
- * packs is a renewal choice (`downgrade`).
+ * packs is a renewal choice (`downgrade`). The segment must be ONE period of its price's type (saasPeriodEnd(start,
+ * price.period) = current_period_end), else `period_mismatch` (review #4: a yearly price over a monthly segment would
+ * charge ten times the difference; the period type changes at the renewal only).
  */
 import {
   SAAS_ADDON_LIMITS, SAAS_PLAN_ERRORS, addDays, readPlanEntitlements, resolveLimitValue, saasProrate,
@@ -27,6 +29,7 @@ import type { SubscriptionRow } from '../subscriptions/subscriptions.service.js'
 import { currentBillingEnv, tenantAllowedIn } from './deployment.js';
 import { cairoEndOfDayIso } from './orders/order-issuer.js';
 import { attemptLive, orderPaymentInProgress, ordersWhere, type OrderRow } from './orders/order-rows.js';
+import { saasPeriodEnd } from './period.js';
 import { addonCatalog, changeLines, planAllowsAddon, type AddonEntry, type LineDraft } from './lines.js';
 
 /** What the deployment says about paying now (read by the caller; the Odoo parts outside any transaction). */
@@ -71,6 +74,18 @@ export async function changeBlock(conn: PlatformConn, s: SubscriptionRow, e: Cha
     and order_id is null and state in ('pending', 'open') limit 1`);
   if (inv.rows.length) return 'payment_in_progress';
   return null;
+}
+
+/**
+ * The paid price of the running segment, and whether the segment is one period of that price's type (review #4):
+ * `period_mismatch` when current_period_end ≠ saasPeriodEnd(current_period_start, price.period) — never prorated.
+ * Called once changeBlock passed (a running period with a price).
+ */
+export async function segmentPrice(conn: PlatformConn, s: SubscriptionRow): Promise<{ price: PriceRow | null; mismatch: boolean }> {
+  const [price] = s.priceId ? await conn.select().from(saasPlanPrices).where(eq(saasPlanPrices.id, s.priceId)).limit(1) : [];
+  const period: SaasPeriod | null = price?.period ?? s.period;
+  const mismatch = !s.currentPeriodStart || !s.currentPeriodEnd || !period || saasPeriodEnd(s.currentPeriodStart, period) !== s.currentPeriodEnd;
+  return { price: price ?? null, mismatch };
 }
 
 /** The deployment facts of a change (billing on, the ping of the current mode) — `linesOk` from the caller. */
@@ -127,6 +142,8 @@ export async function computeQuote(conn: PlatformConn, s: SubscriptionRow, req: 
   const live = await liveOrderOf(conn, s.id);
   const reoffered = !!live && live.kind === 'renewal';
   if (base) return { quote: blocked(base, after(), reoffered), lines: [], plan: null, planPrice: null, voids: null };
+  const { price: paidPrice, mismatch } = await segmentPrice(conn, s);
+  if (mismatch) return { quote: blocked('period_mismatch', after(), reoffered), lines: [], plan: null, planPrice: null, voids: null };
 
   // packs need the plan's entitlement and stay within the add-on's maximum
   for (const [code, q] of Object.entries(want)) {
@@ -136,7 +153,6 @@ export async function computeQuote(conn: PlatformConn, s: SubscriptionRow, req: 
     if (q > entry.addon.maxQuantity) return { quote: blocked('addon_max', after(), reoffered), lines: [], plan: null, planPrice: null, voids: null };
   }
 
-  const [paidPrice] = await conn.select().from(saasPlanPrices).where(eq(saasPlanPrices.id, s.priceId!)).limit(1);
   const period: SaasPeriod = paidPrice?.period ?? s.period ?? 'month';
   const planPrice = plan.id === current.id ? (paidPrice ?? null) : await activePrice(plan.id, period, conn);
   const addonPrices: Record<string, Partial<Record<SaasPeriod, number>>> = {};

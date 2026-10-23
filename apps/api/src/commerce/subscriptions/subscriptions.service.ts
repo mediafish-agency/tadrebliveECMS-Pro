@@ -460,6 +460,9 @@ export class SubscriptionsService {
             } else if (s.billingMode === 'free') {
               patch = toTrial(p, period);
             } else {
+              // review #4: a running paid period keeps its period type — its dates are one month / one year, and the
+              // proration divides the price by them; the switch happens at the renewal (when 'renewal')
+              if (period && s.currentPeriodEnd && s.currentPeriodEnd >= today && period !== s.period) throw invalid('period_at_renewal');
               patch = { planId: p.id, period: period ?? s.period, priceId: price?.id ?? (p.id === s.planId && !period ? s.priceId : null), nextPriceId: null };
             }
           }

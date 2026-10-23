@@ -160,6 +160,8 @@ export const OVERRIDE_REFUSALS = [
   // Phase 2 (B3, billing ON): an override that must void an open invoice while a payment is pending on it; a plan change
   // «at the renewal» that names another plan (only the period of the same plan changes there — an API before Phase 10)
   'payment_pending', 'renewal_same_plan',
+  // review #4: set-plan «now» with another period while a paid period runs (the period type changes at the renewal)
+  'period_at_renewal',
 ] as const;
 export type OverrideRefusal = (typeof OVERRIDE_REFUSALS)[number];
 

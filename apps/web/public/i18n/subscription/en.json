@@ -579,7 +579,8 @@
       "nothing_to_change": "Your choice is already in force; there is nothing to change.",
       "addon_needs_plan": "Extra storage is available with the Learning plan only.",
       "addon_max": "Your center has the most extra storage it can buy. Contact us if you need more.",
-      "price_not_set": "The plan or extra storage prices are not set yet. Contact us."
+      "price_not_set": "The plan or extra storage prices are not set yet. Contact us.",
+      "period_mismatch": "The current period does not match the billing period of the subscription's price, so the difference cannot be worked out now. Contact us, or choose the plan for the renewal."
     },
     "renewalBlocked": {
       "not_renewing": "This subscription does not renew now, so a renewal choice cannot be saved.",

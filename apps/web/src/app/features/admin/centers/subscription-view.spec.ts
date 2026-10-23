@@ -116,6 +116,7 @@ describe('overrideRefusal', () => {
   it('billing ON (B3): a payment pending on the invoice the override would void; a plan change «at the renewal» to another plan', () => {
     expect(overrideRefusal(refusal('payment_pending'))).toBe('payment_pending');
     expect(overrideRefusal(refusal('renewal_same_plan'))).toBe('renewal_same_plan');
+    expect(overrideRefusal(refusal('period_at_renewal'))).toBe('period_at_renewal');
   });
 
   it('every explained refusal has its words in both languages (platform.subscription.refused.*)', async () => {

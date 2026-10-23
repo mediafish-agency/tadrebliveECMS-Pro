@@ -67,7 +67,7 @@ import { dueDateFor, saasPeriodEnd } from '../billing/period.js';
 import { OdooService } from '../odoo/odoo.service.js';
 import { activePrice, planById } from '../plans/plans.service.js';
 import { planAllowsAddon, addonCatalog, addonQuantitiesOf, storedLines } from '../billing/lines.js';
-import { changeBlock, changeEnvOf } from '../billing/plan-change.js';
+import { changeBlock, changeEnvOf, segmentPrice } from '../billing/plan-change.js';
 import { addonStates } from '../subscriptions/plan-state.js';
 import { getSetting } from '../settings/platform-settings.js';
 import {
@@ -446,7 +446,8 @@ export class SubscriptionBilling {
   /** Phase 10: whether «ترقية الباقة / زيادة المساحة» may be offered on the owner's page now (no Odoo call). */
   async changeState(conn: PlatformConn, s: SubscriptionRow, now: Date = new Date()): Promise<SaasCenterPlanState['change']> {
     const e = await changeEnvOf(conn, this.odoo, this.odoo.cachedLinesSupported(), now);
-    const blockedBy = (await changeBlock(conn, s, e, cairoToday(now), now.getTime())) ?? (await this.nothingToBuy(conn, s));
+    const blockedBy = (await changeBlock(conn, s, e, cairoToday(now), now.getTime()))
+      ?? ((await segmentPrice(conn, s)).mismatch ? 'period_mismatch' : null) ?? (await this.nothingToBuy(conn, s));
     return { available: blockedBy === null, blockedBy };
   }
 

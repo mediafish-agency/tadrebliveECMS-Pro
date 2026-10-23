@@ -10,6 +10,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { addDays, cairoToday } from '@ecms/shared';
 import type { PaidInvoiceFacts } from '../../../src/commerce/billing/contracts.js';
+import { saasPeriodEnd } from '../../../src/commerce/billing/period.js';
 import { SubscriptionBilling } from '../../../src/commerce/lifecycle/subscription-billing.js';
 import { OdooService } from '../../../src/commerce/odoo/odoo.service.js';
 import { putSetting } from '../../../src/commerce/settings/platform-settings.js';
@@ -46,9 +47,9 @@ describe.skipIf(!h.up)('Phase 10 faults (integration, fake mediafish v1.4)', () 
     await h.app.get(OdooService).config(0);
   });
 
-  /** a Learning center in a running paid period of 30 days (today its 1st), with billing details */
+  /** a Learning center in a running paid month (today its 1st; the dates one period of its price), with billing details */
   const learningCenter = async () => {
-    const c = await t.center({ state: 'active', currentPeriodEnd: addDays(today, 29) });
+    const c = await t.center({ state: 'active', currentPeriodEnd: saasPeriodEnd(today, 'month') });
     await platformDb().execute(sql`update subscriptions set plan_id = ${learning}, price_id = ${lrnMonth}, period = 'month', current_period_start = ${today}::date where id = ${c.subscriptionId}`);
     return c;
   };
@@ -105,7 +106,7 @@ describe.skipIf(!h.up)('Phase 10 faults (integration, fake mediafish v1.4)', () 
     };
     expect(await runInPlatformTx((tx) => h.app.get(SubscriptionsService).applyPaid(tx, f, null))).toEqual({ kind: 'duplicate' });
     expect(await packs(c.subscriptionId)).toBe(2);
-    expect(await h.subscriptionOf(c.subscriptionId)).toMatchObject({ currentPeriodEnd: addDays(today, 29) });
+    expect(await h.subscriptionOf(c.subscriptionId)).toMatchObject({ currentPeriodEnd: saasPeriodEnd(today, 'month') });
   });
 
   it('changes refused: the kill switch / billing off (billing_unavailable), invoice mode (cart_required), a trial (trial), founding (free_plan)', async () => {

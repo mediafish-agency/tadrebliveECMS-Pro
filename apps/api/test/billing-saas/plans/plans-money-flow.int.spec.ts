@@ -14,7 +14,8 @@
 import { CARDS, startCartHarness } from '../orders/order-harness.js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
-import { addDays, cairoToday, type SaasChangeQuote, type SaasLineDto } from '@ecms/shared';
+import { addDays, cairoToday, fromPiastres, saasDaysInclusive, toPiastres, type SaasChangeQuote, type SaasLineDto } from '@ecms/shared';
+import { saasPeriodEnd } from '../../../src/commerce/billing/period.js';
 import { ModeSwitch } from '../../../src/commerce/billing/mode-switch.js';
 import { storedLines } from '../../../src/commerce/billing/lines.js';
 import type { OrderRow } from '../../../src/commerce/billing/orders/order-rows.js';
@@ -32,6 +33,11 @@ const PACK = 'learning_storage_5gb';
 const today = cairoToday();
 /** noon UTC of a Cairo date (always that Cairo day) */
 const at = (day: string) => new Date(`${day}T10:00:00Z`);
+/** `list` prorated over [from, end] of the period [start, end] — saasProrate's rule (per unit, to the piastre, half up) */
+/** the last day of the month period starting on `start` — a paid segment is always ONE period of its price (review #4) */
+const monthEnd = (start: string): string => saasPeriodEnd(start, 'month');
+const prorated = (list: number, from: string, start: string, end: string): number =>
+  fromPiastres(Math.round((toPiastres(list) * saasDaysInclusive(from, end)) / saasDaysInclusive(start, end)));
 
 describe.skipIf(!h.up)('Phase 10 money flow: plans, packs and changes (integration, fake mediafish v1.4, cart mode)', () => {
   let plans: { standard: number; learning: number };
@@ -173,34 +179,39 @@ describe.skipIf(!h.up)('Phase 10 money flow: plans, packs and changes (integrati
     expect(await notes(c.subscriptionId, 'plan_changed')).toEqual([expect.objectContaining({ from: 'standard', to: 'learning', source: 'initial' })]);
   });
 
-  it('upgrade mid-period Basic → Learning + 2 packs: 12 days of 30 → 200.00 + 2 × 60.00 = 320.00 to the piastre; a stale total is refused with the new quote; paid → at once, no extension, the next price re-pointed', async () => {
+  it('upgrade mid-period Basic → Learning + 2 packs: (1640 − 1140) and 2 × 150 prorated over the days left of the month, to the piastre; a stale total is refused with the new quote; paid → at once, no extension, the next price re-pointed', async () => {
     const start = addDays(today, -18);
-    const end = addDays(today, 11);
+    const end = monthEnd(start);
+    const days = saasDaysInclusive(today, end);
+    const periodDays = saasDaysInclusive(start, end);
+    const planUnit = prorated(500, today, start, end);
+    const packUnit = prorated(150, today, start, end);
+    const total = fromPiastres(toPiastres(planUnit) + 2 * toPiastres(packUnit));
     const c = await center({ plan: 'standard', state: 'active', start, end });
     await platformDb().execute(sql`update subscriptions set next_price_id = ${prices.std.year} where id = ${c.subscriptionId}`);
     const req = { planCode: 'learning', addons: { [PACK]: 2 } };
     const q: SaasChangeQuote = await t.pay.quote(c.tenantId, req);
-    expect(q).toMatchObject({ available: true, blockedBy: null, periodStart: today, periodEnd: end, totalGross: 320, renewalReoffered: false, after: { planCode: 'learning', addons: { [PACK]: 2 } } });
+    expect(q).toMatchObject({ available: true, blockedBy: null, periodStart: today, periodEnd: end, totalGross: total, renewalReoffered: false, after: { planCode: 'learning', addons: { [PACK]: 2 } } });
     expect(q.lines.map(lineShape)).toEqual([
-      { kind: 'plan', code: 'learning', productCode: 'ECMS-LRN-M', quantity: 1, unitGross: 200, amountGross: 200, prorated: true },
-      { kind: 'addon', code: PACK, productCode: 'ECMS-STG5-M', quantity: 2, unitGross: 60, amountGross: 120, prorated: true },
+      { kind: 'plan', code: 'learning', productCode: 'ECMS-LRN-M', quantity: 1, unitGross: planUnit, amountGross: planUnit, prorated: true },
+      { kind: 'addon', code: PACK, productCode: 'ECMS-STG5-M', quantity: 2, unitGross: packUnit, amountGross: fromPiastres(2 * toPiastres(packUnit)), prorated: true },
     ]);
-    expect(q.lines[0]).toMatchObject({ days: 12, periodDays: 30, listGross: 500, lineNo: 1 });
-    expect(q.lines[0]!.description.ar).toBe(`ترقية إلى باقة التعلّم — 12 يومًا من ${today} إلى ${end}`);
+    expect(q.lines[0]).toMatchObject({ days, periodDays, listGross: 500, lineNo: 1 });
+    expect(q.lines[0]!.description.ar).toBe(`ترقية إلى باقة التعلّم — ${days <= 10 ? `${days} أيام` : `${days} يومًا`} من ${today} إلى ${end}`);
     expect(q.after.learningStorageBytes).toBe(15 * 1024 ** 3);
     // a stale page total: 409 change_quote_changed with the server's quote, nothing created
-    await expect(t.pay.change(c.tenantId, 1, { ...req, expectedGross: 300 })).rejects.toMatchObject({ response: { code: 'change_quote_changed', details: { quote: { totalGross: 320 } } } });
+    await expect(t.pay.change(c.tenantId, 1, { ...req, expectedGross: total - 20 })).rejects.toMatchObject({ response: { code: 'change_quote_changed', details: { quote: { totalGross: total } } } });
     await expect(t.pay.change(c.tenantId, 1, req)).rejects.toMatchObject({ response: { code: 'change_quote_changed' } });
     expect(Number(((await platformDb().execute(sql`select count(*)::int as n from billing_orders where subscription_id = ${c.subscriptionId}`)).rows[0] as { n: number }).n)).toBe(0);
 
     h.odoo.fake.callbackSettings.duplicate = true;
-    const view = await t.pay.change(c.tenantId, 1, { ...req, expectedGross: 320 });
-    expect(view.order).toMatchObject({ kind: 'change', amountGross: 320, periodStart: today, periodEnd: end, dueDate: today, planCode: 'learning' });
+    const view = await t.pay.change(c.tenantId, 1, { ...req, expectedGross: total });
+    expect(view.order).toMatchObject({ kind: 'change', amountGross: total, periodStart: today, periodEnd: end, dueDate: today, planCode: 'learning' });
     const o = await t.order(view.order.ref);
     // valid for its Cairo day + 2 (a Fawry reference may finish)
     expect(o.expiresAt!.getTime()).toBeGreaterThan(at(addDays(today, 2)).getTime());
     expect(o.expiresAt!.getTime()).toBeLessThan(at(addDays(today, 3)).getTime());
-    expect((createCall(view.order.ref)['lines'] as { price_unit_gross: number }[]).map((l) => l.price_unit_gross)).toEqual([200, 60]);
+    expect((createCall(view.order.ref)['lines'] as { price_unit_gross: number }[]).map((l) => l.price_unit_gross)).toEqual([planUnit, packUnit]);
     await payCard(c.tenantId, view.order.ref);
     await t.pay.poll(c.tenantId, view.order.ref, false, new Date(Date.now() + 60_000));
     await t.settle();
@@ -221,8 +232,37 @@ describe.skipIf(!h.up)('Phase 10 money flow: plans, packs and changes (integrati
     expect(await t.pay.quote(c.tenantId, { planCode: 'standard' })).toMatchObject({ available: false, blockedBy: 'downgrade' });
   });
 
-  it('packs alone on the first day of a 30-day period: 150 × 30 ÷ 30 × 2 = 300.00; the Basic plan cannot hold packs', async () => {
-    const c = await center({ plan: 'learning', state: 'active', start: today, end: addDays(today, 29) });
+  it('review #4: a segment is prorated by its OWN period — the console switches the period at the renewal only, and a yearly price on a monthly segment is refused (period_mismatch), never 2,000.00 for 200.00', async () => {
+    const start = addDays(today, -18);
+    const end = saasPeriodEnd(start, 'month');
+    const c = await center({ plan: 'standard', state: 'active', start, end });
+    const admin = await h.adminToken();
+    const hooks = lb().overrideHooks((why) => new Error(why));
+    // the console: set-plan «now» with another period would re-price the running month as a year — refused
+    for (const planCode of ['standard', 'learning']) {
+      await expect(subs().override(c.tenantId, 'set-plan', { reason: 'سنوي', planCode, period: 'year', when: 'now' }, admin.id, hooks))
+        .rejects.toMatchObject({ response: { code: 'subscription_override_invalid', details: { action: 'set-plan', why: 'period_at_renewal' } } });
+    }
+    expect(await sub(c.subscriptionId)).toMatchObject({ planId: plans.standard, priceId: prices.std.month, period: 'month', currentPeriodStart: start, currentPeriodEnd: end });
+    // a row an earlier release left so (a yearly price over the monthly dates): no quote, no order, the page says why
+    await platformDb().execute(sql`update subscriptions set price_id = ${prices.std.year}, period = 'year' where id = ${c.subscriptionId}`);
+    const q = await t.pay.quote(c.tenantId, { planCode: 'learning' });
+    expect(q).toMatchObject({ available: false, blockedBy: 'period_mismatch', lines: [], totalGross: 0 });
+    await expect(t.pay.change(c.tenantId, 1, { planCode: 'learning', expectedGross: prorated(16400 - 11400, today, start, end) }))
+      .rejects.toMatchObject({ response: { code: 'plan_change_blocked', details: { why: 'period_mismatch' } } });
+    expect((await subs().centerView(c.tenantId, { change: (s) => lb().changeState(platformDb(), s) })).planState)
+      .toMatchObject({ change: { available: false, blockedBy: 'period_mismatch' } });
+    expect(Number(((await platformDb().execute(sql`select count(*)::int as n from billing_orders where subscription_id = ${c.subscriptionId}`)).rows[0] as { n: number }).n)).toBe(0);
+    // the monthly price over the same dates: (1640 − 1140) × days ÷ periodDays
+    await platformDb().execute(sql`update subscriptions set price_id = ${prices.std.month}, period = 'month' where id = ${c.subscriptionId}`);
+    expect(await t.pay.quote(c.tenantId, { planCode: 'learning' })).toMatchObject({ available: true, totalGross: prorated(500, today, start, end) });
+    // a yearly segment priced yearly is fine (the dates are a calendar year)
+    const y = await center({ plan: 'standard', state: 'active', start, end: saasPeriodEnd(start, 'year'), period: 'year' });
+    expect(await t.pay.quote(y.tenantId, { planCode: 'learning' })).toMatchObject({ available: true, totalGross: prorated(5000, today, start, saasPeriodEnd(start, 'year')) });
+  });
+
+  it('packs alone on the first day of a month period: 150 × days ÷ days × 2 = 300.00; the Basic plan cannot hold packs', async () => {
+    const c = await center({ plan: 'learning', state: 'active', start: today, end: monthEnd(today) });
     const q = await t.pay.quote(c.tenantId, { addons: { [PACK]: 2 } });
     expect(q).toMatchObject({ available: true, totalGross: 300 });
     expect(q.lines.map(lineShape)).toEqual([{ kind: 'addon', code: PACK, productCode: 'ECMS-STG5-M', quantity: 2, unitGross: 150, amountGross: 300, prorated: true }]);
@@ -230,19 +270,19 @@ describe.skipIf(!h.up)('Phase 10 money flow: plans, packs and changes (integrati
     expect(view.order).toMatchObject({ kind: 'change', planCode: 'learning', amountGross: 300 });
     await payCard(c.tenantId, view.order.ref);
     await exactlyOnce(view.order.ref, c.subscriptionId);
-    expect(await sub(c.subscriptionId)).toMatchObject({ planId: plans.learning, priceId: prices.lrn.month, currentPeriodEnd: addDays(today, 29) });
+    expect(await sub(c.subscriptionId)).toMatchObject({ planId: plans.learning, priceId: prices.lrn.month, currentPeriodEnd: monthEnd(today) });
     expect(await packs(c.subscriptionId)).toEqual({ quantity: 2, next: null, pending: null });
     // above the add-on's maximum (20)
     expect(await t.pay.quote(c.tenantId, { addons: { [PACK]: 21 } })).toMatchObject({ available: false, blockedBy: 'addon_max' });
 
-    const b = await center({ plan: 'standard', state: 'active', start: today, end: addDays(today, 29) });
+    const b = await center({ plan: 'standard', state: 'active', start: today, end: monthEnd(today) });
     expect(await t.pay.quote(b.tenantId, { addons: { [PACK]: 1 } })).toMatchObject({ available: false, blockedBy: 'addon_needs_plan' });
     await expect(t.pay.create(b.tenantId, 1, 'month', new Date(), { addons: { [PACK]: 1 } })).rejects.toMatchObject({ response: { code: 'addon_needs_learning_plan' } });
   });
 
   it('a change racing a live unpaid renewal: the renewal is voided first (plan_change, mediafish confirms), the change paid, the renewal re-offered with the new plan and packs', async () => {
     const start = addDays(today, -25);
-    const end = addDays(today, 4);
+    const end = monthEnd(start);
     const c = await center({ plan: 'standard', state: 'active', start, end });
     const r = await lb().renew(c.subscriptionId);
     expect(r).toMatchObject({ kind: 'offered', priceId: prices.std.month });
@@ -267,7 +307,7 @@ describe.skipIf(!h.up)('Phase 10 money flow: plans, packs and changes (integrati
 
   it('the same race with the lifecycle\'s kicks on (production): the renewal re-offered by the void\'s kick is withdrawn in the change\'s transaction; re-offered once the change is paid', async () => {
     const kicks = h.app.get(LifecycleKicks);
-    const end = addDays(today, 4);
+    const end = monthEnd(addDays(today, -25));
     const c = await center({ plan: 'standard', state: 'active', start: addDays(today, -25), end });
     const r = await lb().renew(c.subscriptionId);
     if (r.kind !== 'offered') throw new Error('renewal');
@@ -295,7 +335,7 @@ describe.skipIf(!h.up)('Phase 10 money flow: plans, packs and changes (integrati
   });
 
   it('a renewal bills its packs; paid before its first day → `renewal_paid` (changes refused until then, the page names the day); the rollover keeps the packs', async () => {
-    const end = addDays(today, 4);
+    const end = monthEnd(addDays(today, -25));
     const c = await center({ plan: 'learning', state: 'active', start: addDays(today, -25), end, packs: 3 });
     const r = await lb().renew(c.subscriptionId);
     if (r.kind !== 'offered') throw new Error(`renewal ${JSON.stringify(r)}`);
@@ -319,7 +359,7 @@ describe.skipIf(!h.up)('Phase 10 money flow: plans, packs and changes (integrati
   });
 
   it('remove packs and downgrade at the renewal (PUT renewal): the live renewal of other lines voided and re-offered; paid early → pending Basic, 0 packs; rolled over on its first day; nothing deleted', async () => {
-    const end = addDays(today, 4);
+    const end = monthEnd(addDays(today, -25));
     const c = await center({ plan: 'learning', state: 'active', start: addDays(today, -25), end, packs: 2 });
     const r1 = await lb().renew(c.subscriptionId);
     if (r1.kind !== 'offered') throw new Error('renewal');
@@ -354,7 +394,7 @@ describe.skipIf(!h.up)('Phase 10 money flow: plans, packs and changes (integrati
     // refused choices
     const trial = await center({ plan: 'learning' });
     await expect(subs().renewalChoice(trial.tenantId, 1, { planCode: 'standard' }, await lb().renewalHooks())).rejects.toMatchObject({ response: { code: 'renewal_choice_blocked', details: { why: 'not_renewing' } } });
-    const l = await center({ plan: 'learning', state: 'active', start: addDays(today, -5), end: addDays(today, 20) });
+    const l = await center({ plan: 'learning', state: 'active', start: addDays(today, -5), end: monthEnd(addDays(today, -5)) });
     await expect(subs().renewalChoice(l.tenantId, 1, { addons: { [PACK]: 21 } }, await lb().renewalHooks())).rejects.toMatchObject({ response: { code: 'renewal_choice_blocked', details: { why: 'addon_max', max: 20 } } });
     await expect(subs().renewalChoice(l.tenantId, 1, { planCode: 'standard', addons: { [PACK]: 1 } }, await lb().renewalHooks())).rejects.toMatchObject({ response: { code: 'renewal_choice_blocked', details: { why: 'addon_needs_plan' } } });
     await expect(subs().renewalChoice(l.tenantId, 1, { addons: { nope_pack: 1 } }, await lb().renewalHooks())).rejects.toMatchObject({ response: { code: 'addon_not_found' } });
@@ -373,14 +413,14 @@ describe.skipIf(!h.up)('Phase 10 money flow: plans, packs and changes (integrati
     expect(view.order.lines!.map(lineShape)).toEqual([{ kind: 'plan', code: 'learning', productCode: 'ECMS-LRN-M', quantity: 1, unitGross: 1640, amountGross: 1640, prorated: false }]);
     await payCard(c.tenantId, view.order.ref);
     await exactlyOnce(view.order.ref, c.subscriptionId);
-    const b = await center({ plan: 'standard', state: 'active', start: addDays(today, -3), end: addDays(today, 26) });
+    const b = await center({ plan: 'standard', state: 'active', start: addDays(today, -3), end: monthEnd(addDays(today, -3)) });
     expect(await t.pay.quote(b.tenantId, { planCode: 'learning' })).toMatchObject({ available: false, blockedBy: 'lines_unsupported' });
     await expect(t.pay.change(b.tenantId, 1, { planCode: 'learning', expectedGross: 1 })).rejects.toMatchObject({ response: { code: 'lines_unsupported' } });
     expect((await t.billing.view(b.tenantId)).checkout).toMatchObject({ linesSupported: false });
   });
 
   it('the per-product check (§24.5): a pack line booked 5.00 off with the total compensated → billing_amount_mismatch (at: lines), never applied', async () => {
-    const c = await center({ plan: 'standard', state: 'active', start: today, end: addDays(today, 29) });
+    const c = await center({ plan: 'standard', state: 'active', start: today, end: monthEnd(today) });
     h.odoo.fake.env.linesDrift = { product_code: 'ECMS-STG5-M', delta: 5, compensate: true };
     const view = await t.pay.change(c.tenantId, 1, { planCode: 'learning', addons: { [PACK]: 1 }, expectedGross: 650 });
     await t.pay.pay(c.tenantId, 1, view.order.ref, t.card(view.order.ref, CARDS.frictionless)).catch(() => undefined);
@@ -396,7 +436,7 @@ describe.skipIf(!h.up)('Phase 10 money flow: plans, packs and changes (integrati
   });
 
   it('the repriced sweep: an unpaid change order of yesterday is voided (`repriced`); the renewal it had voided is offered again', async () => {
-    const end = addDays(today, 4);
+    const end = monthEnd(addDays(today, -25));
     const c = await center({ plan: 'standard', state: 'active', start: addDays(today, -25), end });
     const view = await t.pay.change(c.tenantId, 1, { planCode: 'learning', expectedGross: (await t.pay.quote(c.tenantId, { planCode: 'learning' })).totalGross });
     expect(await lb().repricedSweep()).toBe(0);
@@ -409,7 +449,7 @@ describe.skipIf(!h.up)('Phase 10 money flow: plans, packs and changes (integrati
   });
 
   it('the mode switch cart → invoice is refused while packs are in force, pending or chosen (addons, with the count)', async () => {
-    const c = await center({ plan: 'learning', state: 'active', start: today, end: addDays(today, 29), packs: 1 });
+    const c = await center({ plan: 'learning', state: 'active', start: today, end: monthEnd(today), packs: 1 });
     await expect(h.app.get(ModeSwitch).precheck('cart', 'invoice', { force: true })).rejects.toMatchObject({ response: { code: 'mode_switch_refused', details: { why: 'addons' } } });
     await platformDb().execute(sql`update subscription_addons set quantity = 0 where subscription_id = ${c.subscriptionId}`);
     const n = Number(((await platformDb().execute(sql`select count(*)::int as n from subscription_addons where quantity > 0 or coalesce(pending_quantity, 0) > 0 or coalesce(next_quantity, 0) > 0`)).rows[0] as { n: number }).n);
@@ -417,7 +457,7 @@ describe.skipIf(!h.up)('Phase 10 money flow: plans, packs and changes (integrati
   });
 
   it('the grace ends: the day after learning_grace_until is recorded once (an entitlement edge); the owner sees the grace only with learning.byPlan on', async () => {
-    const c = await center({ plan: 'standard', state: 'active', start: addDays(today, -20), end: addDays(today, 9) });
+    const c = await center({ plan: 'standard', state: 'active', start: addDays(today, -20), end: monthEnd(addDays(today, -20)) });
     const learning = await getSetting('learning', platformDb());
     await putSetting('learning', { ...learning, byPlan: true }, platformDb());
     invalidateLearningSetting();
@@ -435,9 +475,9 @@ describe.skipIf(!h.up)('Phase 10 money flow: plans, packs and changes (integrati
   });
 
   it('20 packs in force on the Learning plan: nothing left to buy → planState.change.blockedBy addon_max', async () => {
-    const c = await center({ plan: 'learning', state: 'active', start: today, end: addDays(today, 29), packs: 20 });
+    const c = await center({ plan: 'learning', state: 'active', start: today, end: monthEnd(today), packs: 20 });
     expect((await subs().centerView(c.tenantId, { change: (s) => lb().changeState(platformDb(), s) })).planState!.change).toEqual({ available: false, blockedBy: 'addon_max' });
-    const b = await center({ plan: 'learning', state: 'active', start: today, end: addDays(today, 29), packs: 19 });
+    const b = await center({ plan: 'learning', state: 'active', start: today, end: monthEnd(today), packs: 19 });
     expect((await subs().centerView(b.tenantId, { change: (s) => lb().changeState(platformDb(), s) })).planState!.change).toEqual({ available: true, blockedBy: null });
   });
 });
