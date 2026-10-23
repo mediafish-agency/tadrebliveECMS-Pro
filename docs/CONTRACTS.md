@@ -8547,6 +8547,15 @@ Plans are not synced (billing data): a database migrated by this release gets th
    after its grace (nothing deleted), and the owner's page shows the grace. Rollback lever: switch it off (no deploy).
 8. At the release, fast-forward the Odoo repo's `19.0` to `ecms-lines` (commits only, never push — O1's note).
 
+**Rollback, two gaps (review #12; docs/PHASE10-PLANS-PLAN.md §7):** the previous release (production's 5cf60a7b)
+(1) never rolls a pending period over and its issuers refuse a price of another plan (`price.planId !== sub.planId` →
+`no_price`): a trial that prepaid Basic, or a renewal paid early with another plan, keeps `plan_id` and is never offered
+its renewal — list them BEFORE a code rollback (`pending_from is not null or the price's plan ≠ plan_id`) and set the
+plan «now» on the console from each `pending_from`; (2) bills renewals without their packs and never writes
+`subscription_addons` — after the re-deploy the packs in force were unbilled for a period paid meanwhile: list them (an
+applied `paid` event after the rollback without `details.addons`) and let the owner bill them or leave them to the
+renewal. No change on the previous release (no safe one-liner there).
+
 **Open (p10-int, 2026-10-23):**
 - **R** (the security + money review) has not run on p10-int yet — the plan's next step before the deploy.
 - The kicks race (1ff3cad8) is production's too: a paid / reactivated reminder's WhatsApp copy may have been lost since

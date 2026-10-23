@@ -295,6 +295,23 @@ Production order (the lead, with the owner where marked):
   owner refunds or the lead re-applies after the re-deploy). Before rolling back: no `change` order live (the console
   lists them), no pack purchase in flight. Packs paid stay recorded in `subscription_addons` and apply again after the
   re-deploy.
+- **Two gaps of a code rollback (the integration's review #12)** — the previous release knows neither a pending period
+  nor packs; no code change on it (no safe one-liner: its issuers' plan check is the gap itself), so the lead does this:
+  1. *A pending plan never comes into force, and its renewal is refused.* A row whose `price_id` is another plan's — a
+     trial that prepaid Basic, a renewal paid early with another plan (`pending_plan_id` set) — keeps its `plan_id` (the
+     previous release has no rollover), and its issuers refuse a price of another plan (`no_price`): the renewal is
+     never offered and the center lapses at its period's end. **Before rolling back**, list them (read-only):
+     `select s.id, s.tenant_id, s.plan_id, pp.plan_id as price_plan, s.pending_plan_id, s.pending_from from subscriptions s
+     left join plan_prices pp on pp.id = s.price_id where s.pending_from is not null or pp.plan_id <> s.plan_id;` — on (or
+     after) each one's `pending_from`, the console's «تغيير الباقة» «الآن» with the price's plan and period (the previous
+     release's set-plan «now» sets the plan and its price together). None listed: nothing to do.
+  2. *Renewals paid during the rollback keep packs in force unbilled.* The previous release bills the plan alone and never
+     writes `subscription_addons`: after the re-deploy the packs still in force were not billed for the period paid
+     meanwhile. **After the re-deploy**, list them (`:back` = the rollback's start):
+     `select a.subscription_id, a.tenant_id, a.quantity from subscription_addons a where a.quantity > 0 and exists (select 1
+     from subscription_events e where e.subscription_id = a.subscription_id and e.kind = 'paid' and (e.details->>'applied')::boolean
+     and e.at > :back and not (e.details ? 'addons'));` — the owner decides per center: bill the packs for that period
+     (a manual order), or leave them free until the renewal (whose order bills them).
 - **mediafish:** v1.4 accepts every v1.3 request; the addons need no downgrade.
 
 ## 8. Risks
