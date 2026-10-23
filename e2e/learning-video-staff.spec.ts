@@ -18,7 +18,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { API, LEARNING_PATHS, type LrnCourseDto, type LrnLessonDto, type LrnUnitDto, type PlatformSettingDto, type PlayStart } from '@ecms/shared';
+import { API, LEARNING_PATHS, LRN_TID, type LrnCourseDto, type LrnLessonDto, type LrnUnitDto, type PlatformSettingDto, type PlayStart } from '@ecms/shared';
 import { clearLadderFromDir, FakeWorker, syntheticSource, type FakeSource } from '../apps/api/test/fakes/fake-worker.js';
 import { ApiSession } from './helpers/api.js';
 import { loginAs, switchLanguage } from './helpers/auth.js';
@@ -50,6 +50,7 @@ test.describe.configure({ mode: 'serial' });
 
 let center: LearningCenter;
 let lessonId = 0;
+let courseId = 0;
 let ladder: { dir: string; src: FakeSource } | null = null;
 let wmCode = '';
 const errors: string[] = [];
@@ -98,6 +99,7 @@ test.beforeAll(async ({ browser }) => {
   const auth = await loginAs(page, center.url, center.login, center.password);
   const api = ApiSession.fromLogin(page, center.url, auth);
   const course = await api.post<LrnCourseDto>(LEARNING_PATHS.courses, { title: { ar: 'فيزياء الثالث الثانوي', en: '' } });
+  courseId = course.id;
   const unit = await api.post<LrnUnitDto>(LEARNING_PATHS.courseUnits(course.id), { title: { ar: 'الكهربية', en: '' } });
   const lesson = await api.post<LrnLessonDto>(LEARNING_PATHS.unitLessons(unit.id), { kind: 'video', title: { ar: 'قانون أوم', en: '' } });
   lessonId = lesson.id;
@@ -160,6 +162,39 @@ test('a video lesson: upload → queued → processed → the staff preview play
   await test.step('«عدد مرات المشاهدة» saved with the lesson', async () => {
     await page.getByTestId('lrn-lesson-max-views').fill('3');
     await expect.poll(async () => (await page.evaluate(() => document.querySelector('[data-testid="lrn-lesson-save-state"]')?.textContent ?? '')), { timeout: 15_000 }).toContain('تم');
+  });
+  expect(errors).toEqual([]);
+});
+
+test('«إضافة درس» offers «درس فيديو» only while protected video is on: a video lesson created through the menu; the entry gone when video is off', async ({ page, browser }) => {
+  watchErrors(page.context(), errors);
+  await loginAs(page, center.url, center.login, center.password);
+  await switchLanguage(page, 'ar');
+  const kind = (k: string) => page.getByTestId(`${LRN_TID.course.lessonKind}-${k}`);
+  await test.step('video on (this center listed): the menu has «درس فيديو»; it opens the new lesson on the upload', async () => {
+    await page.goto(`${center.url}/learning/courses/${courseId}`);
+    await page.getByTestId(LRN_TID.course.addLesson).click();
+    await expect(kind('video')).toBeVisible();
+    await kind('video').click();
+    await page.getByTestId(`${LRN_TID.course.lessonTitle}-ar`).fill('القدرة الكهربية');
+    await page.getByTestId(LRN_TID.course.lessonCreate).click();
+    await expect(page.locator('tui-dialog')).toHaveCount(0);
+    await expect(page.getByTestId(LRN_TID.lesson.page)).toBeVisible();
+    // the video section's drop zone (its file input is hidden behind it)
+    await expect(page.getByTestId('lrn-video-upload')).toBeAttached();
+    await expect(page.getByText('اختر ملف الفيديو أو اسحبه إلى هنا')).toBeVisible();
+  });
+  await test.step('video off (the center unlisted): no «درس فيديو» in the menu, the other kinds as before', async () => {
+    await setVideoListing(browser, () => ({ allCenters: false, tenantIds: [] }));
+    try {
+      await page.goto(`${center.url}/learning/courses/${courseId}`);
+      await page.getByTestId(LRN_TID.course.addLesson).click();
+      await expect(kind('text')).toBeVisible();
+      await expect(kind('youtube')).toBeVisible();
+      await expect(kind('video')).toHaveCount(0);
+    } finally {
+      await setVideoListing(browser, () => ({ allCenters: false, tenantIds: [center.tenantId!] }));
+    }
   });
   expect(errors).toEqual([]);
 });

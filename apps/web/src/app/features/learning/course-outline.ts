@@ -7,6 +7,7 @@ import { TuiBadge } from '@taiga-ui/kit';
 import {
   LRN_EMBED_PROVIDER_INFO, LRN_LESSON_KINDS, LRN_TID, type L, type LrnCourseDto, type LrnEmbedProvider, type LrnLessonKind, type LrnLessonRow, type LrnUnitDto,
 } from '@ecms/shared';
+import { AppContext } from '../../core/context/app-context';
 import { Toast } from '../../core/feedback/toast.service';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { EcmsDialogs } from '../../core/ui/dialogs';
@@ -92,7 +93,7 @@ import { LRN_FORM_STYLES } from './ui/lrn-styles';
                     [attr.data-testid]="TID.course.addLesson">{{ 'learning.outline.addLesson' | transloco }}</button>
             <ng-template #kinds>
               <tui-data-list [attr.aria-label]="'learning.outline.addLesson' | transloco">
-                @for (k of lessonKinds; track k) {
+                @for (k of lessonKinds(); track k) {
                   <button tuiOption type="button" (click)="addLesson(u, k)" [attr.data-testid]="TID.course.lessonKind + '-' + k">
                     <tui-icon [icon]="kindIcon(k)" />{{ 'learning.kinds.' + k | transloco }}
                   </button>
@@ -132,7 +133,12 @@ export class CourseOutline {
   private readonly dialogs = inject(EcmsDialogs);
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
-  protected readonly lessonKinds = LRN_LESSON_KINDS.filter((k) => k !== 'video');
+  private readonly appContext = inject(AppContext);
+  /**
+   * The kinds «إضافة درس» offers: «درس فيديو» (Phase 9b, protected video) only while the platform lists the center for
+   * protected video (the boot's `learning.video`, the signal the lesson editor's video section reads) — never otherwise.
+   */
+  protected readonly lessonKinds = computed(() => LRN_LESSON_KINDS.filter((k) => k !== 'video' || this.appContext.learning()?.video === true));
   /** Phase 9b (player-embeds): the platform of a lesson from another platform (the outline's chip) */
   protected platformLabel = (p: LrnEmbedProvider): L => LRN_EMBED_PROVIDER_INFO[p]?.label ?? LRN_EMBED_PROVIDER_INFO.generic.label;
   protected readonly lessonStatusOptions = LESSON_STATUS_OPTIONS;
