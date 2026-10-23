@@ -282,9 +282,19 @@ This chapter is what the site, the help center and support **say**; the code's r
   never the original (kept 30 days for reprocessing); YouTube and other platforms' lessons do not count. Help article 23
   «دروس الفيديو المحمي» (the seed gate `video`, open) says the reservation. Nothing else about protection: §3's
   forbidden list stands (no «لا يمكن تسجيل الفيديو», no DRM, nothing about filming or iPhone).
+- **The site's «التعلّم» pages (Phase 10, 2026-10-23):** `/features/learning` (linked from the footer, the `/features`
+  overview and the home bento, where it took the tadreb.live connection's tile), the ad landing page `/p/learning-video`
+  and the blog post «باقة التعلّم» (`/blog/learning-plan`). Their claims are this file's: §3's approved P1 / 9b lines,
+  the P2 lines verbatim (backed by §6's rows), help 21 / 23 and /pricing's FAQ; the recording question is answered with
+  help 23's approved limit («لا توجد وسيلة تمنع تسجيل الشاشة تمامًا في المتصفح…», §2 items 1 and 3), never a promise.
+  Their numbers come from the shared data (the seed's `LEARNING_COPY_FACTS`: 5 GB, the pack, 30 days, the trial); only
+  the dated post states prices (`PHASE10_LAUNCH_PRICES`, pinned to 0018's inserts). They link no help article 23 (its
+  gate). Not said there: anything of §2 items 2 and 4, the device limit's number, the 720p / 1080p qualities, P3.
 - **If protected video stops being offered** (the console's «الفيديو المحمي» back to off): remove the line in
-  `/admin/plans`, and the video clauses of the pricing FAQ and help 16 / 21 (a seed change + `cms-sync`); the gate holds
-  article 23 by itself.
+  `/admin/plans`, and the video clauses of the pricing FAQ and help 16 / 21, `/features/learning` (its lead, the «دروس
+  الفيديو المحمي» row, the recording question, its SEO description, the `/features` card), `/p/learning-video` (its
+  title, lead, the device fact, the recording question, its SEO) and the post's title, excerpt and video line (a seed
+  change + `cms-sync`); the gate holds article 23 by itself.
 - Never: «باقة واحدة»، «سعر واحد»، «لا توجد إضافات مدفوعة»، «الباقة الاحترافية» (the Basic plan's name before Phase 10), a
   pack called «باقة إضافية» (a pack is not a plan).
 
