@@ -4,9 +4,11 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { PLATFORM_ROLES, platformPermsFor, type SaasBillingReadiness, type SaasInvoiceAdminDto, type SaasOrderAdminDto } from '@ecms/shared';
 import { PLATFORM_MENU, platformNavCan, visibleMenu } from '../../../core/layout/menu';
 import {
-  AGING_TONE, attemptStatusKey, barPct, billingAdminErrorKey, cartReadiness, creditAmountError, creditCapped, creditCeiling, defaultRevenueRange, eventOutcomeText,
-  invoiceActions, modeSwitchRefusal, orderActions, readinessBlockers, readinessFailed, readinessRows, shiftMonth,
+  AGING_TONE, KIND_OPTIONS_P10, MODE_SWITCH_REFUSALS, ORDER_CANCEL_OPTIONS_P10, READINESS_KEYS, attemptStatusKey, barPct, billingAdminErrorKey, cartReadiness,
+  creditAmountError, creditCapped, creditCeiling, defaultRevenueRange, eventOutcomeText, invoiceActions, isReadinessKey, linesView, modeSwitchRefusal, orderActions,
+  readinessBlockers, readinessFailed, readinessRows, shiftMonth, withOptions,
 } from './billing-view';
+import { SAAS_INVOICE_KIND_OPTIONS, SAAS_ORDER_CANCEL_REASON_OPTIONS, SAAS_READINESS_KEYS_P10, saasLegacyPlanLine, type SaasLineDto } from '@ecms/shared';
 import { BILLING_NAV } from './billing-layout';
 
 const inv = (patch: Partial<SaasInvoiceAdminDto> = {}) =>
@@ -311,3 +313,78 @@ async function platformTexts(lang: string): Promise<unknown> {
   const { readFileSync } = await import('node:fs');
   return JSON.parse(readFileSync(new URL(`../../../../../public/i18n/platform/${lang}.json`, import.meta.url), 'utf8'));
 }
+
+/* ------------------------------------------------------------------ Phase 10 (W2): lines, kinds, readiness */
+
+describe('Phase 10: the lines of an order / invoice, the new kinds and readiness items', () => {
+  const line = (p: Partial<SaasLineDto>): SaasLineDto => ({
+    lineNo: 1, kind: 'plan', code: 'learning', name: { ar: 'باقة التعلّم', en: 'Learning plan' }, productCode: 'ECMS-LRN-M', period: 'month', quantity: 1,
+    unitGross: 200, amountGross: 200, listGross: 500, prorated: true, periodStart: '2026-11-19', periodEnd: '2026-11-30', days: 12, periodDays: 30,
+    description: { ar: 'x', en: 'x' }, ...p,
+  });
+
+  it('the plan\'s §3.7 upgrade: 200.00 + 2 packs 120.00 = 320.00, in line order; a mismatch with the document is flagged', () => {
+    const lines = [line({ lineNo: 2, kind: 'addon', code: 'learning_storage_5gb', quantity: 2, unitGross: 60, amountGross: 120, listGross: 150, productCode: 'ECMS-STG5-M' }), line({})];
+    const v = linesView(lines, 320)!;
+    expect(v.lines.map((l) => l.lineNo)).toEqual([1, 2]);
+    expect(v.total).toBe(320);
+    expect(v.matches).toBe(true);
+    expect(linesView(lines, 320.01)!.matches).toBe(false);
+    // the 31-day month: 112.90 + 3 × 33.87 = 214.51, piastre-exact
+    expect(linesView([line({ amountGross: 112.9 }), line({ lineNo: 2, kind: 'addon', quantity: 3, unitGross: 33.87, amountGross: 101.61 })], 214.51)!.matches).toBe(true);
+  });
+
+  it('a document of an earlier release reads as its one plan line; none at all (an API before Phase 10) renders nothing', () => {
+    const legacy = saasLegacyPlanLine({ planCode: 'standard', planName: { ar: 'الباقة الأساسية', en: 'Basic plan' }, productCode: 'ECMS-STD-M', period: 'month',
+      periodStart: '2026-11-01', periodEnd: '2026-11-30', expectedGross: 1140 });
+    expect(linesView([legacy], 1140)).toMatchObject({ total: 1140, matches: true });
+    expect(linesView(undefined, 1140)).toBeNull();
+    expect(linesView([], 1140)).toBeNull();
+  });
+
+  it('the kind «ترقية أو إضافة مساحة» and the cancel reason `repriced` are appended once (B1 adds them to the registry)', () => {
+    const kinds = withOptions(SAAS_INVOICE_KIND_OPTIONS, KIND_OPTIONS_P10);
+    expect(kinds.map((o) => o.value)).toEqual([...SAAS_INVOICE_KIND_OPTIONS.map((o) => o.value), 'change']);
+    expect(withOptions(kinds, KIND_OPTIONS_P10)).toEqual(kinds);
+    expect(withOptions(SAAS_ORDER_CANCEL_REASON_OPTIONS, ORDER_CANCEL_OPTIONS_P10).at(-1)?.value).toBe('repriced');
+  });
+
+  it('readiness: the three Phase 10 items after the others, each once; the product codes and add-on prices fixed on the plans page', () => {
+    expect(READINESS_KEYS.slice(-3)).toEqual([...SAAS_READINESS_KEYS_P10]);
+    expect(new Set(READINESS_KEYS).size).toBe(READINESS_KEYS.length);
+    for (const k of SAAS_READINESS_KEYS_P10) expect(isReadinessKey(k)).toBe(true);
+    const r: SaasBillingReadiness = {
+      environment: 'production', ready: false, checkedAt: '2026-10-23T10:00:00Z',
+      items: [
+        { key: 'cart_lines' as never, ok: false, required: false, detail: null },
+        { key: 'product_codes' as never, ok: false, required: true, detail: '1' },
+        { key: 'odoo_configured', ok: true, required: true, detail: null },
+        { key: 'addon_prices_set' as never, ok: true, required: true, detail: null },
+      ],
+    };
+    expect(readinessRows(r).map((x) => [x.key, x.status, x.link])).toEqual([
+      ['odoo_configured', 'ok', null], ['product_codes', 'fail', '/plans'], ['addon_prices_set', 'ok', null], ['cart_lines', 'info', null],
+    ]);
+    const e = new HttpErrorResponse({ status: 422, error: { code: 'readiness_failed', details: { failed: ['product_codes', 'nope'] } } });
+    expect(readinessFailed(e)).toEqual(['product_codes']);
+  });
+
+  it('a mode switch refused because centers have packs (`addons`, with the count)', () => {
+    const e = new HttpErrorResponse({ status: 422, error: { code: 'mode_switch_refused', details: { why: 'addons', count: 3 } } });
+    expect(modeSwitchRefusal(e)).toEqual({ why: 'addons', failed: [], count: 3 });
+    expect(MODE_SWITCH_REFUSALS).toContain('addons');
+  });
+
+  it('their words exist in both languages', async () => {
+    const get = (o: unknown, path: string) => path.split('.').reduce<unknown>((x, k) => (x && typeof x === 'object' ? (x as Record<string, unknown>)[k] : undefined), o);
+    const keys = [
+      ...SAAS_READINESS_KEYS_P10.map((k) => `billing.readiness.items.${k}`), 'billing.readiness.fix.product_codes', 'billing.readiness.fix.addon_prices_set',
+      ...MODE_SWITCH_REFUSALS.map((w) => `settings.billing.mode.refused.${w}`),
+      ...['title', 'prorated', 'unit', 'list', 'total', 'mismatch'].map((k) => `billing.lines.${k}`),
+    ];
+    for (const lang of ['ar', 'en']) {
+      const texts = await platformTexts(lang);
+      for (const k of keys) expect(get(texts, k), `${lang}: platform.${k}`).toEqual(expect.any(String));
+    }
+  });
+});

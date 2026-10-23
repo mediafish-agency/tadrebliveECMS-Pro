@@ -5,7 +5,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiIcon } from '@taiga-ui/core';
 import { TuiChip, TuiSwitch } from '@taiga-ui/kit';
 import { firstValueFrom } from 'rxjs';
-import type { ApiError, Domain, M2O, PlatformSettings, SaasReadinessKey } from '@ecms/shared';
+import type { ApiError, Domain, M2O, PlatformSettings } from '@ecms/shared';
 import { ModelApi } from '../../../core/api/model-api.service';
 import { ConfirmService } from '../../../core/feedback/confirm.dialog';
 import { Toast } from '../../../core/feedback/toast.service';
@@ -15,7 +15,7 @@ import { SettingsSection } from '../../settings/center/settings-section';
 import { AdminApi } from '../admin-api';
 import { ADMIN_TID } from '../admin-tid';
 import { PlatformAccess } from '../platform-access';
-import { readinessFailed } from '../billing/billing-view';
+import { readinessFailed, type ReadinessKey } from '../billing/billing-view';
 import { BillingModeSwitch } from '../billing/billing-mode.switch';
 import { settingResource } from './setting-resource';
 
@@ -122,7 +122,7 @@ export class PlatformBillingSection {
   readonly tenants = signal<M2O[]>([]);
   private readonly enabledValue = signal(false);
   /** the items a refused save named (422 readiness_failed) */
-  private readonly refusedItems = signal<SaasReadinessKey[]>([]);
+  private readonly refusedItems = signal<ReadinessKey[]>([]);
 
   protected readonly dirty = computed(() => {
     const v = this.res.value();

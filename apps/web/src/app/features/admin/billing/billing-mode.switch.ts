@@ -3,7 +3,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiIcon, TuiLoader } from '@taiga-ui/core';
 import { TuiButtonLoading } from '@taiga-ui/kit';
 import { firstValueFrom } from 'rxjs';
-import type { ApiError, SaasBillingMode, SaasBillingReadiness, SaasModeSwitchRefusal, SaasReadinessKey } from '@ecms/shared';
+import type { ApiError, SaasBillingMode, SaasBillingReadiness } from '@ecms/shared';
 import { ConfirmService } from '../../../core/feedback/confirm.dialog';
 import { Toast } from '../../../core/feedback/toast.service';
 import { I18N_PIPES } from '../../../core/i18n/pipes';
@@ -11,7 +11,7 @@ import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { PlatformAccess } from '../platform-access';
 import type { settingResource } from '../settings/setting-resource';
 import { BillingApi } from './billing-api';
-import { cartReadiness, modeSwitchRefusal } from './billing-view';
+import { cartReadiness, modeSwitchRefusal, type ModeSwitchRefusal, type ReadinessKey } from './billing-view';
 
 type BillingResource = ReturnType<typeof settingResource<'billing'>>;
 
@@ -134,7 +134,7 @@ export class BillingModeSwitch {
   readonly readiness = signal<SaasBillingReadiness | null>(null);
   readonly readinessState = signal<'idle' | 'loading' | 'ready' | 'error' | 'forbidden'>('idle');
   protected readonly cart = computed(() => cartReadiness(this.readiness()));
-  readonly refusal = signal<{ why: SaasModeSwitchRefusal; failed: SaasReadinessKey[]; count: number | null } | null>(null);
+  readonly refusal = signal<{ why: ModeSwitchRefusal; failed: ReadinessKey[]; count: number | null } | null>(null);
   readonly busy = signal(false);
 
   constructor() {
@@ -163,7 +163,7 @@ export class BillingModeSwitch {
     }
   }
 
-  protected detail(k: SaasReadinessKey): string | null {
+  protected detail(k: ReadinessKey): string | null {
     return this.readiness()?.items.find((i) => i.key === k)?.detail ?? null;
   }
 

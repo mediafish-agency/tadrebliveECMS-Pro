@@ -20,7 +20,8 @@ import { ADMIN_TID } from '../admin-tid';
 import { PLATFORM_SCOPE } from '../platform-api';
 import { PlatformAccess } from '../platform-access';
 import { BillingApi } from './billing-api';
-import { eventOutcomeText, invoiceActions, type InvoiceActionOption } from './billing-view';
+import { KIND_OPTIONS_P10, eventOutcomeText, invoiceActions, withOptions, type InvoiceActionOption } from './billing-view';
+import { BillingLines } from './billing-lines';
 import { InvoiceActionDialog, type InvoiceActionData } from './invoice-action.dialog';
 
 type Load = 'loading' | 'ready' | 'missing' | 'error';
@@ -37,11 +38,13 @@ const OP_TONE: Record<string, string> = { pending: 'info', in_flight: 'info', in
  * longer has it), each with a required reason (InvoiceActionDialog). OWNER: W4.
  * Cart payments (W2): a MIRROR invoice (written paid for an order) links to its order and offers no refresh-link /
  * cancel-reference (billing-view.ts invoiceActions).
+ * Phase 10 (W2): the invoice's lines (BillingLines; a mirror invoice reads its order's) and the kind «ترقية أو إضافة مساحة».
  */
 @Component({
   selector: 'ecms-invoice-detail-page',
   imports: [
-    RouterLink, TranslocoPipe, TuiBadge, TuiButton, TuiHint, TuiIcon, TuiLoader, TuiStatus, PageHeader, EmptyState, StatusBadge, SaasMoneyPipe, ...I18N_PIPES,
+    RouterLink, TranslocoPipe, TuiBadge, TuiButton, TuiHint, TuiIcon, TuiLoader, TuiStatus, PageHeader, EmptyState, StatusBadge, SaasMoneyPipe, BillingLines,
+    ...I18N_PIPES,
   ],
   providers: [PLATFORM_SCOPE],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -96,6 +99,8 @@ const OP_TONE: Record<string, string> = { pending: 'info', in_flight: 'info', in
                     <div class="big"><span class="b-label">{{ 'platform.billing.detail.residual' | transloco }}</span><span class="b-value" [class.due]="inv.amountResidual > 0">{{ inv.amountResidual | saasMoney }}</span></div>
                   }
                 </div>
+                <!-- Phase 10: the invoice's lines (a mirror invoice: its order's) -->
+                <ecms-billing-lines [lines]="inv.lines" [amountGross]="inv.amountGross" />
                 <dl class="kv">
                   <dt>{{ 'platform.billing.detail.center' | transloco }}</dt>
                   <dd><a class="link" [routerLink]="['/m/tenant', inv.tenantId]"><bdi>{{ inv.tenantName }}</bdi></a> · <bdi dir="ltr" class="mono">{{ inv.tenantSlug }}</bdi></dd>
@@ -283,7 +288,7 @@ export class InvoiceDetailPage {
   protected readonly vatPct = SAAS_VAT_PCT;
   protected readonly stateOptions = SAAS_INVOICE_STATE_OPTIONS;
   protected readonly envOptions = ODOO_ENVIRONMENT_OPTIONS;
-  protected readonly kindOptions = SAAS_INVOICE_KIND_OPTIONS;
+  protected readonly kindOptions = withOptions(SAAS_INVOICE_KIND_OPTIONS, KIND_OPTIONS_P10);
   protected readonly cancelOptions = SAAS_INVOICE_CANCEL_REASON_OPTIONS;
   private api = inject(BillingApi);
   private access = inject(PlatformAccess);
