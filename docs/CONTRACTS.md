@@ -7779,8 +7779,9 @@ the DB server (159.89.183.70) never touched. **Order (R3 → R4 of the plan's §
    job (`journalctl -u ecms-transcode -f`, the console's «معالجة الفيديو», the API's p95 and `free -m`). The pause under
    load is the worker's (load1 − own threads > 1.5, CPU PSI, the API's p95 > 300 ms or RSS > 85 %, MemAvailable < 350 MB).
 7. **Protected video on the demo** (R4): the console lists demo in `learning.video`; a real lecture uploaded and processed;
-   the §15.3 tests written up in docs/LEARNING.md; **the owner approves the protection copy (§6.8)** before the help
-   article goes live.
+   the §15.3 tests written up in docs/LEARNING.md. **The protection copy is approved** (the owner, 2026-10-22, as
+   written: the P2 claims and help article 23's «حدود الحماية», «ما يراه الطالب» and privacy sentences); article 23
+   goes live with the first center listed in `learning.video` (the CMS seed's gate `video`, `cms-sync`).
 
 **Rollback (each step alone):** the release → `deploy.sh --rollback` (0019 / 0017 stay: the previous release reads none of
 it — rehearsed at G0 with an embed lesson, P3 questions and a diagram present); the notices → the rollback restores v1

@@ -17,7 +17,7 @@ phone or a computer. The staff author them under «التعلّم» in the cente
 |---|---|---|
 | **P1** | Courses and units; lessons of four kinds: text (with math, physics and chemistry formulas), PDF, YouTube, quiz; free preview lessons; who studies what (access rules: all students, a group, the teacher's groups of a subject and grade, a grade, a paid month, the full course paid, a manual grant); the question bank (single and multiple choice, true or false), quizzes with pools, time limits and review modes, linked to «الاختبارات»; students signing in themselves by their own mobile number or by student code + PIN; the guardian's view (progress and results); the public catalog «التعلّم الإلكتروني» on the center's website (`/learn`) | This release, **OFF** for every center until the platform lists it |
 | **Phase 9b: lessons from other platforms** «فيديو من منصة أخرى» | A lesson from any video platform, not YouTube only: Vimeo, Google Drive, Google Slides, Facebook, Dailymotion, Loom, Wistia, Bunny Stream, Cloudflare Stream, Microsoft Stream (SharePoint / OneDrive), TikTok, Twitch, Streamable, Internet Archive, SoundCloud, Spotify, or any other `https` page that can be embedded (§1.1) | With the player-embeds merge, still **OFF** for every center until the platform lists it |
-| **P2** | Protected video: encrypted segments, short-lived keys per viewing session, one playback at a time, a device limit, a moving watermark, protection alerts; anti-cheat flags on quizzes; item analysis | Built in Phase 9b (the processing, the playback API, the player: §1.2), **OFF**: no center is listed for protected video (the console's `learning.video`) until the owner approves the protection copy (§3) and the §6 tests are written down. Nothing about it may be said as available before |
+| **P2** | Protected video: encrypted segments, short-lived keys per viewing session, one playback at a time, a device limit, a moving watermark, protection alerts; anti-cheat flags on quizzes; item analysis | Built in Phase 9b (the processing, the playback API, the player: §1.2), **OFF**: no center is listed for protected video (the console's `learning.video`) until the §6 tests are written down (the owner approved the protection copy as written on 2026-10-22, §3). Nothing about it may be said as available before a center is listed |
 | **P3** | App-only lessons «في التطبيق فقط» through the Phase 8 apps; drawing and molecule editors; fill-in-the-blank | Not built |
 
 **Turning it on, in this order** (each step is enforced by the code):
@@ -80,7 +80,7 @@ What a learner meets on a video lesson (`apps/web/src/app/shared/learning-player
   session code). After a sleep longer than 75 s without a beat it starts again by itself (a few times), else it says the
   session ended.
 - **Under the player:** «هذا الفيديو محمي، وتظهر عليه بيانات حسابك. مشاركة الحساب أو تسجيل الفيديو مخالفة لشروط المركز.»
-  (§3: the owner approves it) and, when the lesson has one, «مرات المشاهدة: n من m».
+  (§3: approved by the owner as written, 2026-10-22) and, when the lesson has one, «مرات المشاهدة: n من m».
 - **Engines.** hls.js's light build (its worker a file of our own site) wherever the browser has Media Source (or
   WebKit's Managed Media Source); an iPhone without them uses its own HLS when the center allows it (the setting `native_hls`),
   else «لا يدعم هذا المتصفح…». The §6 tests (docs/PHASE9-LMS-PLAN.md §15.3) are run per platform before any claim.
@@ -107,7 +107,12 @@ In P1 only items 5 and 6 apply (no protected video yet); the help article says t
 processor notice already (§4), so an owner never turns «التعلّم» on believing a recording is impossible. Item 4 is said
 only once P3's capture tests pass (§6).
 
-## 3. The claims rules (the owner approves this copy before P2 ships)
+## 3. The claims rules (the P2 copy approved by the owner as written, 2026-10-22)
+
+**Approved (2026-10-22):** the owner approved, as written, the P2 lines below, the staff-side help (without its P3 last
+sentence), the learner's notice under the player, and help article 23 «دروس الفيديو المحمي»'s «حدود الحماية», «ما يراه
+الطالب» and privacy sentences. They are still said only once protected video is offered to a center (the article is held
+by the CMS seed's gate `video` until then, docs/OPS.md §14.2).
 
 The claims audit (Phase 7's process: every public text checked against the code before it ships) checks every text
 that mentions protection — the site, sales messages, the help center, the app, the portal, WhatsApp templates.
@@ -121,7 +126,7 @@ that mentions protection — the site, sales messages, the help center, the app,
 | P1, now: «مقررات ودروس واختبارات إلكترونية في بوابة المركز»، «دروس نصية بمعادلات رياضية ورموز كيميائية»، «ملفات PDF وفيديوهات YouTube»، «اختبارات بتصحيح تلقائي»، «يدخل الطالب برقم محموله أو بكوده ورقمه السري» | any P2 / P3 feature as available («فيديو محمي»، «تطبيق») before it ships; any number of students, centers or results not measured |
 | Phase 9b, now: «دروس فيديو من YouTube وVimeo وGoogle Drive وFacebook ومنصات أخرى»، «لا يُحمَّل مشغّل المنصة إلا عند الضغط على زر التشغيل» | any protection of a video shown from another platform («فيديو محمي من Vimeo»، «لا يمكن مشاركته»): it is the platform's (§2 item 6); a list of platforms longer than §1.1's |
 
-**The lesson settings' help, staff side** (P2; the owner approves it first; `docs/design/copy/learning/claims.md`):
+**The lesson settings' help, staff side** (P2; approved by the owner as written, 2026-10-22; `docs/design/copy/learning/claims.md`):
 
 > «نحمي فيديوهات الدروس بعدة طبقات: تشفير مقاطع الفيديو، ومفاتيح مؤقتة لكل جلسة مشاهدة، ومشاهدة على جهاز واحد في
 > الوقت نفسه، وحدٍّ لعدد الأجهزة لكل طالب، وعلامة مائية متحركة تحمل اسم الطالب وكوده. لا توجد وسيلة تمنع تسجيل
@@ -201,8 +206,9 @@ and the result. Until a row is here, its claim is not allowed (§3).
 
 ## 7. Owner items
 
-1. **Approve** the claims copy (§3 and `docs/design/copy/learning/claims.md`) before P2 ships; the help article's P2
-   paragraphs go live only after it.
+1. ~~**Approve** the claims copy (§3 and `docs/design/copy/learning/claims.md`) before P2 ships~~ — **done 2026-10-22**:
+   the owner approved the P2 copy and help article 23's protection paragraphs as written; the article goes live with
+   the first center offered protected video (the seed gate `video`).
 2. **The lawyer** reviews the DPIA chapter (`docs/PORTAL.md` §14), minors signing in themselves, the watermark's
    content, and R42's period. (Both addenda v2 — the outside platforms — were approved as written on 2026-10-22.)
 3. **R42** («3 years after the last activity») is a proposal stated in both notices: confirm it, or decide before the

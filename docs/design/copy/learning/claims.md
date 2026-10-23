@@ -1,9 +1,10 @@
 # «التعلّم»: the claims copy (what may be said about it, and how)
 
 **Status:** P1 lines are final (L-P, 2026-10-21) and used by the help article «التعلّم: المقررات والاختبارات
-الإلكترونية» (`help/21-learning.md`) and the notices. **P2 / P3 lines are drafts for the owner's approval**
-(`docs/LEARNING.md` §3, §7): nothing below marked P2 or P3 is published, in any channel, before that approval AND the
-feature shipping. The claims audit checks every text that mentions protection against this file.
+الإلكترونية» (`help/21-learning.md`) and the notices. **P2 lines are approved by the owner as written (2026-10-22)** —
+with help article 23 «دروس الفيديو المحمي»'s protection paragraphs — and published only once protected video is offered
+to a center (the CMS seed's gate `video`). **P3 lines are drafts** (`docs/LEARNING.md` §3, §7): nothing marked P3 is
+published, in any channel, before the owner's approval AND the feature shipping. The claims audit checks every text that mentions protection against this file.
 
 ## P1 — allowed now (the site, sales messages, the help center)
 
@@ -54,7 +55,7 @@ see it”. Who can watch it is decided by its settings on that platform (see the
 | فيديو محمي، تطبيق للطلاب (قبل الإطلاق) | Protected video, a student app (before they ship) | P2 / P3 are not built |
 | حماية فيديو معروض من منصة أخرى (Vimeo وGoogle Drive وغيرهما) | Protection of a video shown from another platform | The platform alone controls access to it |
 
-## P2 — drafts for the owner's approval (not published)
+## P2 — approved by the owner as written (2026-10-22); published once protected video is offered to a center
 
 **Allowed once P2 ships:**
 

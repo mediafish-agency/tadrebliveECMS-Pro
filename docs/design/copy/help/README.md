@@ -70,7 +70,7 @@ security-review fixes' behaviour (a view limit counted on the server and enforce
 on restarting playback, ordering questions of 3 to 10 items shown in a truly random order, essays of text, line breaks,
 math and chemistry only, molecules of 250 atoms at most and a daily limit per center, the host of a pressed frame from
 another platform kept in view). **Article 23 «دروس الفيديو المحمي» uses the P2 claims** (`learning/claims.md`
-«P2 — drafts»: its three claims, the staff help's limits sentence and the learner's notice): `docs/LEARNING.md` §3 and §7 say the
-help article's P2 paragraphs go live only after the owner approves that copy — check it before a `cms-sync --apply`
-publishes the article. Article 21 links to 24 and 25 (not to 23), so 23 can be held without a broken link.
+«P2 — drafts»: its three claims, the staff help's limits sentence and the learner's notice): the owner approved that copy and the
+article's «حدود الحماية», «ما يراه الطالب» and privacy sentences as written on 2026-10-22 (`docs/LEARNING.md` §3, §7);
+the article still waits for the seed gate `video` (protected video offered to a center). Article 21 links to 24 and 25 (not to 23), so 23 can be held without a broken link.
 
