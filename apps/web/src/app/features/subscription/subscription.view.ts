@@ -21,6 +21,10 @@
  *  - read_only: «للقراءة فقط» + the last day before the lock + «الدفع الآن»;
  *  - cancelled (the owner's own cancellation): read-only for the export until its last day + «الاشتراك من جديد»;
  *  - locked / ended: «المركز مغلق» + «الدفع الآن» (normally the paywall shell takes over before any banner shows).
+ * Phase 10 (`planState`): an active center whose «التعلّم» comes from the grace (a paying Basic center that had it)
+ * sees «يستمر التعلّم في باقتك حتى {{date}}. اختر باقة التعلّم عند التجديد للاستمرار.» in the grace's last 14 days
+ * (warning in the last 3), with «اختيار الباقة» → the renewal choice — unless the renewal (or a paid period to come) is
+ * already on the Learning plan.
  */
 import { addDays, cairoToday, type AccessMode, type CenterSubscriptionView, type SubscriptionState } from '@ecms/shared';
 
@@ -28,9 +32,14 @@ import { addDays, cairoToday, type AccessMode, type CenterSubscriptionView, type
 export const TRIAL_WARN_DAYS = 3;
 
 export type SubscriptionBannerKind =
-  | 'trial' | 'trialEnding' | 'trialLastDay' | 'trialEnded' | 'pastDue' | 'graceOver' | 'readOnly' | 'readOnlyMember' | 'cancelled' | 'locked';
+  | 'trial' | 'trialEnding' | 'trialLastDay' | 'trialEnded' | 'pastDue' | 'graceOver' | 'readOnly' | 'readOnlyMember' | 'cancelled' | 'locked' | 'learningGrace';
 
-export type BannerRouteLabel = 'open' | 'subscribe' | 'pay' | 'resubscribe';
+/** `plan` (Phase 10): «اختيار الباقة» → the subscription page's renewal choice (`?change=renewal`) */
+export type BannerRouteLabel = 'open' | 'subscribe' | 'pay' | 'resubscribe' | 'plan';
+
+/** Phase 10: the grace's last days that show «يستمر التعلّم في باقتك حتى …» (and its last days that warn). */
+export const LEARNING_GRACE_BANNER_DAYS = 14;
+const LEARNING_GRACE_WARN_DAYS = 3;
 
 export interface SubscriptionBannerModel {
   kind: SubscriptionBannerKind;
@@ -231,8 +240,20 @@ export function subscriptionBanner(i: SubscriptionBannerInput): SubscriptionBann
       // normally the paywall shell's; shown only while the boot still says otherwise
       return on ? banner('locked', 'bad', { kind: 'route', label: 'pay' }) : null;
     default:
-      return null; // active
+      return learningGraceBanner(v, today); // active: nothing, but Phase 10's grace notice
   }
+}
+
+/** Phase 10: «يستمر التعلّم في باقتك حتى {{date}}» in the grace's last days, unless the Learning plan is already chosen. */
+function learningGraceBanner(v: CenterSubscriptionView, today: string): SubscriptionBannerModel | null {
+  const ps = v.planState;
+  const until = ps?.entitlements.source.learning === 'grace' ? ps.entitlements.graceUntil : null;
+  if (!ps || !until || v.cancelAtPeriodEnd) return null;
+  if (ps.nextPlan?.code === 'learning' || ps.pendingPlan?.code === 'learning') return null;
+  const left = daysUntil(until, today);
+  if (left < 0 || left >= LEARNING_GRACE_BANNER_DAYS) return null;
+  const warn = left < LEARNING_GRACE_WARN_DAYS;
+  return banner('learningGrace', warn ? 'warn' : 'info', { kind: 'route', label: 'plan' }, { date: until, text: 'learningGraceUntil', dismissible: !warn });
 }
 
 /** The subscription page and its payment pages (router URL, base-relative: `/subscription`, `/subscription/pay/…`), where the banner is not shown: the page says it all. */

@@ -511,7 +511,8 @@
     "source": {
       "plan": "From the plan",
       "center": "Set for this center",
-      "default": "Default limit"
+      "default": "Default limit",
+      "addon": "Plan + extra storage"
     },
     "next": "Start here"
   },
@@ -1112,5 +1113,17 @@
       "device": "Stopped because of the device",
       "limit": "Stopped: limit reached"
     }
+  },
+  "storage": {
+    "split": "{{base}} with the plan + {{extra}} extra storage",
+    "near": "Learning storage is almost full.",
+    "full": "Learning storage is full. Nothing is deleted, but new files cannot be uploaded until you add storage or delete unused files.",
+    "more": "Add storage",
+    "upgrade": "Upgrade to the Learning plan",
+    "choose": "Choose a plan and storage",
+    "askOwner": "Ask the center owner to add storage.",
+    "contact": "To raise your learning storage, contact the ECMS Pro team.",
+    "refused": "Learning storage is full, so the file was not uploaded. None of your files is deleted.",
+    "fullTitle": "Learning storage is full"
   }
 }

@@ -9,6 +9,7 @@ import { TID } from '@ecms/shared';
 import { I18N_PIPES, ltrNumber } from '../../core/i18n/pipes';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { countForm, whatsappLink } from '../subscription/subscription.view';
+import { storageText } from '../subscription/plan-format';
 import { CenterStep } from './center.step';
 import { DetailsStep } from './details.step';
 import { OtpStep } from './otp.step';
@@ -107,6 +108,17 @@ export class SignupPage {
     const lang = this.i18n.lang();
     return this.i18n.t(`signup.days.${countForm(n, lang)}`, { n: lang === 'ar' ? ltrNumber(String(n)) : String(n) });
   });
+  /**
+   * Phase 10 (W1): the public plans carry their entitlements — every trial is the Learning plan («بكل مزايا باقة
+   * التعلّم»), whatever `?plan=` preselected (kept as the preference for the checkout), and the card says what the
+   * chosen plan includes. An API without them keeps the summary of before.
+   */
+  readonly learningTrial = computed(() => (this.store.plans()?.plans ?? []).some((p) => p.entitlements?.learning));
+  readonly includesKey = computed(() => {
+    const e = this.store.plan()?.entitlements;
+    return e ? (e.learning ? 'signup.summary.includesLearning' : 'signup.summary.includesBasic') : null;
+  });
+  readonly storageSize = computed(() => storageText(this.store.plan()?.includedStorageBytes ?? 0, this.i18n.lang()));
   readonly helpHref = computed(() => whatsappLink(this.store.config()?.salesWhatsApp, this.i18n.t('signup.helpMessage')));
   /** a public-site page in the wizard's language (`/en/…` in English) */
   protected site(path: string): string {

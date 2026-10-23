@@ -21,7 +21,7 @@
   "summary": {
     "title": "Your plan",
     "plan": "{{plan}} · {{period}}",
-    "defaultPlan": "Professional plan",
+    "defaultPlan": "Learning plan",
     "period": {
       "month": "Monthly",
       "year": "Yearly"
@@ -34,7 +34,11 @@
     },
     "vat": "Prices include 14% VAT",
     "noPrice": "then the price agreed with our sales team",
-    "change": "Change"
+    "change": "Change",
+    "trialLearning": "Free trial: {{days}} with everything in the Learning plan",
+    "includesLearning": "Includes Learning: online courses, lessons and quizzes, with {{size}} of learning storage",
+    "includesBasic": "The whole center, without Learning",
+    "choose": "You choose your plan when you pay, and can upgrade at any time."
   },
   "days": {
     "one": "1 day",

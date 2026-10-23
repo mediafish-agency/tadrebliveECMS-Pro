@@ -10,6 +10,7 @@ import { LearningApi } from './learning-api';
 import { learningAccess } from './learning-access';
 import { LEARNING_SCOPE } from './learning.scope';
 import { LRN_FORM_STYLES } from './ui/lrn-styles';
+import { LrnStorageUpsell } from './lrn-storage-upsell';
 
 /** Bytes as «1.2 جيجابايت» / «1.2 GB». */
 export function bytesText(n: number, lang: 'ar' | 'en'): string {
@@ -24,10 +25,11 @@ export function bytesText(n: number, lang: 'ar' | 'en'): string {
  * OWNER: L-W2. /learning «التعلّم» overview (docs/PHASE9-LMS-PLAN.md §9.1): storage used against its limit with the
  * limit's source («حسب الباقة» / «حد خاص بالمركز» / «الحد الافتراضي»), what learners see now (the switch, the portal),
  * and the next steps (a course, the bank, the settings). Video, processing and protection alerts come with P2.
+ * Phase 10 (W1): the source «حسب الباقة + مساحة إضافية» (packs) and the upsell under the meter (lrn-storage-upsell.ts).
  */
 @Component({
   selector: 'ecms-learning-overview-page',
-  imports: [RouterLink, TranslocoPipe, TuiButton, TuiIcon, TuiLoader, TuiProgress],
+  imports: [RouterLink, TranslocoPipe, TuiButton, TuiIcon, TuiLoader, TuiProgress, LrnStorageUpsell],
   providers: [LEARNING_SCOPE],
   styles: [LRN_FORM_STYLES, `
     :host { display: flex; flex-direction: column; gap: var(--ecms-space-4); }
@@ -67,6 +69,8 @@ export function bytesText(n: number, lang: 'ar' | 'en'): string {
                       [attr.aria-label]="'learning.overview.storage' | transloco"></progress>
             <span class="nums">{{ meterText(usage()!.storage) }}</span>
             <span class="src">{{ 'learning.overview.source.' + usage()!.storage.source | transloco }}</span>
+            <!-- Phase 10 (W1): the plan's and the packs' parts, the warning from 90 %, «زيادة المساحة» -->
+            <ecms-lrn-storage-upsell [meter]="usage()!.storage" />
           </section>
         </div>
         @if (access().teach) {

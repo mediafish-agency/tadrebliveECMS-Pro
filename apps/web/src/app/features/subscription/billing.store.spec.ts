@@ -123,3 +123,38 @@ describe('CenterBillingStore: one billing action at a time (no double checkout o
     expect(store.view()).toEqual(VIEW);
   });
 });
+
+describe('CenterBillingStore: Phase 10 (the plan and packs, the change, the renewal choice)', () => {
+  it('a checkout / an order carries the chosen plan and the WHOLE pack quantity; none of it when nothing was chosen', async () => {
+    const { store, calls } = harness();
+    void store.createOrder('month', { planCode: 'learning', addons: { learning_storage_5gb: 2 } });
+    void store.createOrder('year');
+    void store.checkout('year', { planCode: 'standard' });
+    expect(calls.map((c) => [c.method, c.url, c.body])).toEqual([
+      ['POST', API.saas.subscriptionOrders.create, { period: 'month', planCode: 'learning', addons: { learning_storage_5gb: 2 } }],
+      ['POST', API.saas.subscriptionOrders.create, { period: 'year' }],
+      ['POST', API.saas.subscriptionBilling.checkout, { period: 'year', planCode: 'standard' }],
+    ]);
+  });
+
+  it('change/quote and change go to their routes; the change order becomes the open order; the renewal choice is a PUT', async () => {
+    const { store, calls, answer } = harness();
+    store.view.set(VIEW);
+    const q = store.quoteChange({ planCode: 'learning', addons: { learning_storage_5gb: 1 } });
+    const c = store.change({ planCode: 'learning', addons: { learning_storage_5gb: 1 }, expectedGross: 260 });
+    const r = store.saveRenewal({ planCode: 'standard', period: 'month', addons: { learning_storage_5gb: 0 } });
+    expect(calls.map((x) => `${x.method} ${x.url}`)).toEqual([
+      `POST ${API.saas.subscriptionOrders.changeQuote}`, `POST ${API.saas.subscriptionOrders.change}`, `PUT ${API.saas.subscriptionBilling.renewal}`,
+    ]);
+    expect(calls[1]!.body).toEqual({ planCode: 'learning', addons: { learning_storage_5gb: 1 }, expectedGross: 260 });
+    answer(0, { available: true, totalGross: 260 });
+    const order = { ref: 'o1', kind: 'change', state: 'awaiting_payment' };
+    answer(1, { order, methods: [], environment: 'test', display: null });
+    answer(2, { state: 'active' });
+    expect((await q).totalGross).toBe(260);
+    expect((await c).order.ref).toBe('o1');
+    expect(store.view()?.openOrder).toEqual(order);
+    expect((await r).state).toBe('active');
+  });
+});
+

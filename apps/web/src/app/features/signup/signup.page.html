@@ -88,12 +88,18 @@
             <p class="summary-plan">
               {{ 'signup.summary.plan' | transloco: { plan: planName(), period: ('signup.summary.period.' + store.period() | transloco) } }}
             </p>
-            <p class="summary-trial">{{ 'signup.summary.trial' | transloco: { days: trialDays() } }}</p>
+            <!-- Phase 10 (W1): every trial is the Learning plan; the summary says what the chosen plan includes -->
+            <p class="summary-trial">{{ (learningTrial() ? 'signup.summary.trialLearning' : 'signup.summary.trial') | transloco: { days: trialDays() } }}</p>
+            @if (includesKey(); as k) {
+              <p class="summary-includes" data-testid="signup-summary-includes" [attr.data-learning]="k === 'signup.summary.includesLearning'">
+                {{ k | transloco: { size: storageSize() } }}</p>
+            }
             @if (price() !== null) {
               <p class="summary-price">
                 {{ 'signup.summary.then' | transloco: { price: (price() | money), per: ('signup.summary.per.' + store.period() | transloco) } }}
               </p>
               <p class="summary-vat">{{ 'signup.summary.vat' | transloco }}</p>
+              @if (learningTrial()) { <p class="summary-vat">{{ 'signup.summary.choose' | transloco }}</p> }
             } @else {
               <p class="summary-price">{{ 'signup.summary.noPrice' | transloco }}</p>
             }

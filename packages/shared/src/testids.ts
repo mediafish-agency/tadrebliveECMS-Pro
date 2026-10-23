@@ -376,6 +376,25 @@ export const TID = {
       walletSend: 'cart-wallet-send', walletQr: 'cart-wallet-qr', myfawryPage: 'cart-myfawry-page', myfawryStart: 'cart-myfawry-start', myfawryOpen: 'cart-myfawry-open', myfawryQr: 'cart-myfawry-qr',
       resultPage: 'cart-result-page', resultState: (s: string) => `cart-result-${s}`, retry: 'cart-retry', otherMethod: 'cart-other-method', invoicePdf: 'cart-invoice-pdf',
     },
+    /*
+     * Phase 10 (W1's screens; T1's cross-cutting e2e drives them): «باقتك», the checkout's plans and packs, «ترقية إلى باقة
+     * التعلّم» / «زيادة المساحة» (the prorated quote), «تغيير الباقة عند التجديد», the lines of an order / invoice
+     */
+    plans: {
+      option: (code: string) => `subscription-plan-option-${code}`, addonQty: (code: string) => `subscription-addon-qty-${code}`,
+      change: 'subscription-plan-change', addStorage: 'subscription-plan-add-storage', renewal: 'subscription-plan-renewal',
+      changeLine: (n: number) => `subscription-change-line-${n}`, changeTotal: 'subscription-change-total', changeConfirm: 'subscription-change-confirm',
+      changeBlocked: 'subscription-change-blocked', learningGrace: 'subscription-learning-grace',
+      card: 'subscription-plan-card', include: (key: string) => `subscription-plan-include-${key}`, storage: 'subscription-plan-storage',
+      storageText: 'subscription-plan-storage-text', packsInForce: 'subscription-plan-packs-in-force', note: (key: string) => `subscription-plan-note-${key}`,
+      packs: 'subscription-plan-packs', summary: 'subscription-plan-summary', summaryLine: (kind: string) => `subscription-plan-summary-${kind}`,
+      total: 'subscription-plan-total', starts: 'subscription-plan-starts', basicWarning: 'subscription-plan-basic-warning',
+      changeDialog: 'subscription-change-dialog', quote: 'subscription-change-quote', quoteRange: 'subscription-change-range', quoteAfter: 'subscription-change-after',
+      quoteBlocked: 'subscription-change-quote-blocked', quoteChanged: 'subscription-change-quote-changed', reoffered: 'subscription-change-reoffered',
+      renewalDialog: 'subscription-renewal-dialog', renewalPeriod: (p: string) => `subscription-renewal-period-${p}`, renewalPrice: 'subscription-renewal-price',
+      renewalSave: 'subscription-renewal-save', warnStops: 'subscription-renewal-warn-stops', warnOver: 'subscription-renewal-warn-over',
+      lines: 'subscription-lines', line: (n: number) => `subscription-line-${n}`,
+    },
   },
   /** the /admin console (W1) */
   admin: {
