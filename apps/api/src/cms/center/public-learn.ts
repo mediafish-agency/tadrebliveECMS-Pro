@@ -33,7 +33,7 @@
 import { sql } from 'drizzle-orm';
 import { eq } from 'drizzle-orm';
 import {
-  CENTER_LEARN_TRIM_NAMED, LEARN_CATALOG_LIMITS, LRN_YOUTUBE_ID_RE, cairoToday, checkLrnDoc, isCanonicalLrnEmbed, learningAvailableFor, lrnDocDiagrams, lrnDocSchemaFor,
+  CENTER_LEARN_TRIM_NAMED, LEARN_CATALOG_LIMITS, LRN_YOUTUBE_ID_RE, cairoToday, checkLrnDoc, isCanonicalLrnEmbed, lrnDocDiagrams, lrnDocSchemaFor,
   lrnDocsMediaIds, portalAvailableFor,
   type CenterLearnTrim, type CenterPublishIssue, type L, type LearningPlatformSetting, type LrnDoc, type LrnDocMedia, type LrnEmbed, type PublicLearnCatalog,
   type PublicLearnCourse,
@@ -43,7 +43,7 @@ import { getSetting } from '../../commerce/settings/platform-settings.js';
 import { tenants } from '../../db/platform.schema.js';
 import type { PlatformConn, TenantConn } from '../../db/types.js';
 import { docMediaFor } from '../../learning/media/doc-media.js';
-import { loadLrnSettings } from '../../learning/learning-state.js';
+import { availabilityOf, loadLrnSettings } from '../../learning/learning-state.js';
 import { rows } from '../../modules/billing/sql.js';
 import { loadPortalSettings } from '../../portal/portal-state.js';
 // Phase 9b (depth): the opt-in nodes the site draws (callout, diagram, molecule) and the diagrams' docMedia keys
@@ -54,9 +54,12 @@ import { LRN_DIAGRAM_SVG_PATH_RE, LRN_SITE_DOC_NODES, lrnDiagramMediaKey } from 
  * no tenant query at all (its database may predate 0017). Then the center's access (a locked center's portal is
  * closed), the portal (enabled) and `lrn_settings.enabled`. No catch: inside a publish transaction a failed read has
  * already aborted it, so the real error is the one to raise (snapshot.ts sitePortalOpen's rule).
+ * Phase 10 (B2): the platform's answer is THE availability rule (learning-state.ts availabilityOf) — with `byPlan` on,
+ * the center's entitlements read now on the publish's connection (strict: an error raises).
  */
 export async function siteLearnOpen(conn: TenantConn, tenantId: number, pconn: PlatformConn): Promise<boolean> {
-  if (!learningAvailableFor((await getSetting('learning', pconn)) as LearningPlatformSetting, tenantId)) return false;
+  const learning = (await getSetting('learning', pconn)) as LearningPlatformSetting;
+  if (!(await availabilityOf(learning, tenantId, { conn: pconn, fresh: true, strict: true })).available) return false;
   if (!portalAvailableFor(await getSetting('portal', pconn), tenantId)) return false;
   const [t] = await pconn.select({ access: tenants.access }).from(tenants).where(eq(tenants.id, tenantId)).limit(1);
   if (accessModeOf(t) === 'billing_only') return false;

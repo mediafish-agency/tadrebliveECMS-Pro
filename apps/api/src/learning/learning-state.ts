@@ -13,13 +13,28 @@
  * cached (the next call reads again). The center's own `lrn_settings` row is never cached. Under the test runner
  * (VITEST) the cache starts OFF — the existing specs write the row directly (putSetting / SQL) and read it back at once;
  * a spec turns it on with setLearningSettingCacheMsForTests().
+ *
+ * Phase 10 (B2; docs/PHASE10-PLANS-PLAN.md §3.2, D2–D3; CONTRACTS «Phase 10 — step 0» Rules 1): THE availability rule of
+ * the API is availabilityOf(setting, tenantId) — every reader goes through it (the boot and the gate via learningState,
+ * the portal, the site's catalog, playback, the video jobs and the worker, the settings service, the console's site
+ * marking, the CMS seed's video gate):
+ *   byPlan off (the default)  learningAvailableFor / learningVideoFor of the setting alone — Phase 9 byte for byte: no
+ *                             entitlement is read at all;
+ *   byPlan on                 the listed centers always; `allCenters` / `video.allCenters` only for a center whose
+ *                             entitlements include it (core/limits tenantEntitlements: the plan in force, the pending
+ *                             paid plan from its first day, the grace — one cached platform read with the limits).
+ *                             Entitlements that cannot be read count as none (fail closed: a listed center keeps it).
+ * Lists of centers (the worker's claim, the repair sweep) use the SQL twin of the same rule (core/limits videoOnSql).
  */
-import { DEFAULT_PLATFORM_SETTINGS, learningAvailableFor, learningVideoFor, type LearningBootFlags, type LearningPlatformSetting } from '@ecms/shared';
-import { eq } from 'drizzle-orm';
+import {
+  cairoToday, DEFAULT_PLATFORM_SETTINGS, learningAvailableFor, learningVideoFor, type LearningBootFlags, type LearningEntitlementFlags, type LearningPlatformSetting,
+} from '@ecms/shared';
+import { eq, sql } from 'drizzle-orm';
 import { getSetting } from '../commerce/settings/platform-settings.js';
+import { ENTITLEMENT_JOINS, tenantEntitlements, videoOnSql } from '../core/limits/limits.js';
 import { platformDb } from '../db/platform-db.js';
 import { lrnSettings } from '../db/tenant.schema.js';
-import type { TenantConn, TenantRecord } from '../db/types.js';
+import type { PlatformConn, TenantConn, TenantRecord } from '../db/types.js';
 import { portalState, type PortalState } from '../portal/portal-state.js';
 
 export type LrnSettingsRow = typeof lrnSettings.$inferSelect;
@@ -78,14 +93,62 @@ export function setLearningSettingCacheMsForTests(ms: number): void {
 /** The default (nothing listed): what a failed read means. */
 export const LEARNING_SETTING_OFF: LearningPlatformSetting = DEFAULT_PLATFORM_SETTINGS.learning as LearningPlatformSetting;
 
+/**
+ * Does the answer for `tenantId` depend on its entitlements? Only with `byPlan` on, and only where an `allCenters` could
+ * grant what the lists do not (a center listed for both needs no read; nothing offered needs none either).
+ */
+export function needsEntitlements(s: LearningPlatformSetting, tenantId: number): boolean {
+  if (!s.byPlan) return false;
+  const listed = s.tenantIds.includes(tenantId);
+  if (!listed && !s.allCenters) return false;
+  return (!listed && s.allCenters) || (s.video.allCenters && !s.video.tenantIds.includes(tenantId));
+}
+
+/** THE rule with entitlements already in hand (pure). */
+export function availabilityWith(s: LearningPlatformSetting, tenantId: number, ent: LearningEntitlementFlags | null | undefined): LearningAvailability {
+  return { available: learningAvailableFor(s, tenantId, ent), video: learningVideoFor(s, tenantId, ent) };
+}
+
+/**
+ * THE availability of «التعلّم» for a center under a setting (Phase 10): byPlan off → the setting alone (Phase 9, no
+ * read); on → with the center's entitlements (cached with its limits; `fresh` reads them now, on `conn` — the site
+ * publish's transaction). An entitlement read error counts as no entitlement (fail closed) unless `strict`, which throws
+ * it (playback's recheck must never end sessions on a hiccup; the site publish must fail on its transaction's error).
+ */
+export async function availabilityOf(s: LearningPlatformSetting, tenantId: number, o: { conn?: PlatformConn; fresh?: boolean; strict?: boolean } = {}): Promise<LearningAvailability> {
+  if (!needsEntitlements(s, tenantId)) return availabilityWith(s, tenantId, undefined);
+  let ent: LearningEntitlementFlags | null;
+  try {
+    ent = await tenantEntitlements(tenantId, { conn: o.conn, fresh: o.fresh });
+  } catch (e) {
+    if (o.strict) throw e;
+    ent = null;
+  }
+  return availabilityWith(s, tenantId, ent);
+}
+
+/** The availability with the cached setting; THROWS on a read error (callers that must not act on a hiccup). */
+export async function learningAvailabilityStrict(tenantId: number): Promise<LearningAvailability> {
+  return availabilityOf(await learningSetting(), tenantId, { strict: true });
+}
+
 /** The platform's availability of learning for a center (the cached setting; both false on any failure). */
 export async function learningAvailability(tenantId: number): Promise<LearningAvailability> {
   try {
-    const s = await learningSetting();
-    return { available: learningAvailableFor(s, tenantId), video: learningVideoFor(s, tenantId) };
+    return await availabilityOf(await learningSetting(), tenantId);
   } catch {
     return { available: false, video: false };
   }
+}
+
+/**
+ * Is protected video on for at least one ACTIVE center under `s`? THE rule's SQL twin in one statement (the CMS seed's
+ * video gate with `byPlan` on: cms/seed/gates.ts learningVideoOffered; cli/cms-sync passes the answer). Throws on a read
+ * error.
+ */
+export async function learningVideoOfferedAny(s: LearningPlatformSetting, conn: PlatformConn = platformDb()): Promise<boolean> {
+  const r = await conn.execute(sql`select exists (select 1 from tenants t ${ENTITLEMENT_JOINS} where t.status = 'active' and ${videoOnSql(s, cairoToday())}) as "any"`);
+  return (r.rows[0] as { any: boolean } | undefined)?.any === true;
 }
 
 /** The center's lrn_settings row (the singleton), or null. */

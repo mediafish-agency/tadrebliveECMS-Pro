@@ -44,7 +44,7 @@ import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { HttpException, Inject, Injectable } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import {
-  appOnlyAllowed, cairoToday, learningAvailableFor, learningVideoFor, LEARNING_PLAYBACK as P, LRN_RENDITIONS, type LrnPlayClient, type LrnRendition, type LrnVideoManifest,
+  appOnlyAllowed, cairoToday, LEARNING_PLAYBACK as P, LRN_RENDITIONS, type LrnPlayClient, type LrnRendition, type LrnVideoManifest,
   type LrnWatermarkSettings, type PlayBeat, type PlayBeatAnswer, type PlayStart, type PlayStopReason,
 } from '@ecms/shared';
 import type { Request } from 'express';
@@ -62,7 +62,7 @@ import { portalError } from '../../portal/portal-http.js';
 import { uaHash, deviceIpHash } from '../../portal/auth/device.js';
 import { authorScope } from '../authoring/scope.js';
 import { COURSE_ACCESS, type CourseAccess, type StudentCourseAccess } from '../contracts.js';
-import { learningSetting, loadLrnSettings } from '../learning-state.js';
+import { learningAvailabilityStrict, loadLrnSettings } from '../learning-state.js';
 import { onCenter } from './centers.js';
 import { learnError } from '../learning-http.js';
 import { gatedLesson } from '../learner/learner.service.js';
@@ -182,11 +182,12 @@ export class PlayService {
    * every 60 s): all of them when the platform no longer lists the center for «التعلّم» or protected video (a failed
    * read of the setting throws: nothing is ended on a hiccup); a student's when the center switched «التعلّم» off, the
    * lesson is no longer a published video lesson of a published course (or its video is gone), or the student may no
-   * longer study the lesson's unit (COURSE_ACCESS, one call per student).
+   * longer study the lesson's unit (COURSE_ACCESS, one call per student). Phase 10 (B2): «lists» = THE availability rule
+   * (learning-state.ts; with `byPlan` on, the center's entitlements) — strict: a failed read ends nothing.
    */
   async recheckAccess(t: TenantRecord, live: PlaySession[]): Promise<PlaySession[]> {
-    const setting = await learningSetting();
-    if (!learningAvailableFor(setting, t.id) || !learningVideoFor(setting, t.id)) return live;
+    const a = await learningAvailabilityStrict(t.id);
+    if (!a.available || !a.video) return live;
     const students = live.filter((s) => s.studentId !== null);
     if (!students.length) return [];
     return onCenter(t, async (db) => {
