@@ -19,7 +19,7 @@
  *  - the worker never has more than 2 Odoo calls in flight.
  */
 import { CALLBACK_SECRET, eventually, startBillingHarness } from './harness.js';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { and, eq, sql } from 'drizzle-orm';
 import { addDays, cairoToday, type SaasCheckoutResponse } from '@ecms/shared';
 import { invoiceById, invoiceByRef } from '../../src/commerce/billing/apply.js';
@@ -451,6 +451,11 @@ describe.skipIf(!h.up)('B1 money paths (integration, fake Odoo)', () => {
   }, 30_000);
 
   it('Odoo lost the product (archived, a restored database): a recovery upsert under a new key, then the invoice', async () => {
+    // an environment WITHOUT an invoice product (api addon §7A): the fake's default is production's invoice product, whose
+    // upserts create nothing (T1, Phase 10) — so the product the earlier upserts made is put in Odoo here
+    h.odoo.fake.env.invoiceProduct = false;
+    onTestFinished(() => { h.odoo.fake.env.invoiceProduct = true; });
+    h.odoo.fake.products.set('test:ECMS-STD-M', { productId: 7001, name: { ar: 'اشتراك ECMS Pro الشهري', en: 'ECMS Pro monthly subscription' }, period: 'month' });
     const c = await h.center({ trialEndsAt: addDays(cairoToday(), 3) });
     await billing.saveDetails(c.tenantId, 1, details);
     expect((await billing.checkout(c.tenantId, 1, 'month')).invoice.state).toBe('open');

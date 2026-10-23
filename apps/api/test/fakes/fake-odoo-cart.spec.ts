@@ -9,7 +9,8 @@
  * card data ever reaches the fake Odoo. v1.4 (§24, Phase 10): order lines — create_order with `lines` and every refusal,
  * the split per line, the natural key with lines, the lines of the order and of the invoice booked at payment, a
  * `change` order paid / expired / cancelled `repriced`, `/__env {lines: false}` (a v1.3 Odoo), `linesDrift` and the
- * products of §24.2.
+ * products of §24.2; O1's settled points (cart doc/API.md §9 items 12–18: the key order, `quantity` a JSON integer, the
+ * natural key only for lines requests) and the invoice product (api addon §7A; on by default, as production).
  */
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
@@ -639,12 +640,21 @@ const line = (product_code: string, quantity: number, price_unit_gross: number, 
 const LEARNING_2_PACKS = () => [line('ECMS-LRN-M', 1, 1640, LRN_AR, LRN_EN), line('ECMS-STG5-M', 2, 150, PACK_AR, PACK_EN)];
 const piastreSum = (lines: Record<string, unknown>[]) => lines.reduce((s, l) => s + Math.round(Number(l['price_unit_gross']) * 100) * Number(l['quantity']), 0) / 100;
 
-/** A customer (its language) with every product of §24.2 upserted. */
+/**
+ * A customer (its language) with every product of §24.2 upserted AS PRODUCTS (the upserts run without an invoice product,
+ * so the 404 path can be tested by switching it off; with it on — the default — no code is looked up anyway).
+ */
 async function linesCustomer(lang: 'ar' | 'en' = 'ar'): Promise<string> {
   const customer = `ecms:dev:test:${++tenant}`;
   expect((await rpc('upsert_customer', { idempotency_key: key('upsert_customer'), ecms_ref: customer, name: 'مركز التعلّم', phone_e164: '+201012345678', lang })).code).toBe(200);
-  for (const [code, ar, en, period] of PRODUCTS_V14) {
-    expect((await rpc('upsert_product', { idempotency_key: key('upsert_product', code), code, name: { ar, en }, period })).code).toBe(200);
+  const invoiceProduct = fake.fake.env.invoiceProduct;
+  fake.fake.env.invoiceProduct = false;
+  try {
+    for (const [code, ar, en, period] of PRODUCTS_V14) {
+      expect((await rpc('upsert_product', { idempotency_key: key('upsert_product', code), code, name: { ar, en }, period })).code).toBe(200);
+    }
+  } finally {
+    fake.fake.env.invoiceProduct = invoiceProduct;
   }
   return customer;
 }
@@ -786,11 +796,13 @@ describe('v1.4 create_order with lines (§24.1, §24.3, §24.6)', () => {
     fake.fake.env.maxLines = 2;
     expect(await bad([...LEARNING_2_PACKS(), line('ECMS-STG5-M', 1, 150)])).toMatchObject(field('lines'));
     fake.fake.env.maxLines = 10;
-    // an unknown product (a state check, under its own key): 404 product_not_found naming the FIRST unknown one, nothing stored
+    // without an invoice product, an unknown product (a state check, under its own key): 404 product_not_found naming the
+    // FIRST unknown one, nothing stored; a v1.3 request keeps v1.3's answer (no data) — O1 item 17
+    fake.fake.env.invoiceProduct = false;
     const u = await rpc('create_order', linesData(randomUUID(), randomUUID(), customer, [line('ECMS-LRN-M', 1, 1640), line('ECMS-NOPE-M', 1, 10), line('ECMS-GONE-M', 1, 10)]));
     expect(u).toMatchObject({ code: 404, error: 'product_not_found', data: { product_code: 'ECMS-NOPE-M' } });
-    // a v1.3 request keeps v1.3's answer (no data)
     expect(await rpc('create_order', createData(randomUUID(), randomUUID(), customer, { product_code: 'ECMS-NOPE-M' }))).toMatchObject({ code: 404, error: 'product_not_found', data: {} });
+    fake.fake.env.invoiceProduct = true;
     // the tax computes another total: nothing stored
     fake.fake.env.amountDrift = 0.01;
     expect(await rpc('create_order', linesData(randomUUID(), randomUUID(), customer, LEARNING_2_PACKS()))).toMatchObject({ code: 503, error: 'environment_not_configured' });
@@ -819,8 +831,8 @@ describe('v1.4 create_order with lines (§24.1, §24.3, §24.6)', () => {
     ]) {
       expect(await rpc('create_order', linesData(ref, invoiceRef, customer, other)), JSON.stringify(other)).toMatchObject({ code: 409, error: 'order_ref_conflict' });
     }
-    // a v1.3 repeat of a lines order: its one line differs → conflict
-    expect(await rpc('create_order', { ...createData(ref, invoiceRef, customer), price_gross: 1940 })).toMatchObject({ code: 409, error: 'order_ref_conflict' });
+    // the lines are compared only for a request WITH lines (O1 item 16): a v1.3 repeat with v1.3's fields equal is the order
+    expect((await rpc<OdooCreateOrderData>('create_order', { ...createData(ref, invoiceRef, customer), price_gross: 1940 })).data).toMatchObject({ created: false, order: { ecms_order_ref: ref } });
     // the replay of the first key: the first reply, nothing runs again
     const replay = await rpc<OdooCreateOrderData>('create_order', firstData);
     expect(replay).toMatchObject({ code: 200, replayed: true });
@@ -966,6 +978,7 @@ describe('v1.4 a mid-period `change` order (§24.1 second example, §24.7)', () 
 
 describe('v1.4 products, the call log and GET /__orders (§24.2, §22.3)', () => {
   it('the products of §24.2 are listed with their names; the Basic product is renamed in place (one op key, the same product)', async () => {
+    fake.fake.env.invoiceProduct = false; // the per-code products (an environment without an invoice product)
     const k = key('upsert_product', 'ECMS-STD-M');
     const old = await rpc<{ product_id: number; created: boolean }>('upsert_product', { idempotency_key: k, code: 'ECMS-STD-M', name: { ar: 'اشتراك ECMS Pro الشهري', en: 'ECMS Pro monthly subscription' }, period: 'month' });
     await linesCustomer();
@@ -989,5 +1002,110 @@ describe('v1.4 products, the call log and GET /__orders (§24.2, §22.3)', () =>
     await init(ref, 'wallet', { wallet: { subtype: 'r2p', phone: '01198765432' } });
     expect(fake.fake.callsOf('init_payment').at(-1)!.data['wallet']).toBe('[dropped]');
     expect(JSON.stringify(fake.fake.calls)).not.toMatch(/01198765432/);
+  });
+});
+
+describe('v1.4 O1\'s settled points (cart doc/API.md §9 items 12–18)', () => {
+  /** An RPC whose body is sent as written (a JSON number's own spelling, e.g. `2.0`). */
+  async function rpcText<T = Record<string, unknown>>(dataJson: string): Promise<Env<T>> {
+    const res = await fetch(fake.url, {
+      method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer cart-secret-cart-secret' },
+      body: `{"jsonrpc":"2.0","id":1,"method":"call","params":{"publickey":"${PK}","callname":"create_order","environment":"test","data":${dataJson}}}`,
+    });
+    return ((await res.json()) as { result: Env<T> }).result;
+  }
+
+  it('the first wrong key of the first wrong line, in the order product_code, quantity, price_unit_gross, description (from 0)', async () => {
+    const customer = await linesCustomer();
+    const field = (f: string) => ({ code: 400, error: 'invalid_field', data: { field: f } });
+    const send = (lines: Record<string, unknown>[]) => rpc('create_order', linesData(randomUUID(), randomUUID(), customer, lines, { price_gross: 1940 }));
+    const bad = { description: { ar: '', en: '' }, quantity: 0, price_unit_gross: 0 };
+    expect(await send([line('ECMS-LRN-M', 1, 1640), { ...line('ECMS-STG5-M', 2, 150), ...bad }])).toMatchObject(field('lines[1].quantity'));
+    expect(await send([line('ECMS-LRN-M', 1, 1640), { ...line('ECMS-STG5-M', 2, 150), description: { ar: '', en: '' }, price_unit_gross: 0 }])).toMatchObject(field('lines[1].price_unit_gross'));
+    expect(await send([{ ...line('ECMS-LRN-M', 1, 1640), product_code: 'x', quantity: 0 }, { ...line('ECMS-STG5-M', 2, 150), ...bad }])).toMatchObject(field('lines[0].product_code'));
+    expect(await send([{ ...line('ECMS-LRN-M', 1, 1640), description: { ar: '', en: '' } }, { ...line('ECMS-STG5-M', 2, 150), quantity: 0 }])).toMatchObject(field('lines[0].description'));
+    // neither product_code nor lines: field `lines` (the «both» message)
+    const { lines: _l, ...neither } = linesData(randomUUID(), randomUUID(), customer, LEARNING_2_PACKS());
+    expect(await rpc('create_order', neither)).toMatchObject(field('lines'));
+    // a v1.3 request with a bad product_code keeps v1.3's field
+    expect(await rpc('create_order', createData(randomUUID(), randomUUID(), customer, { product_code: 'bad code' }))).toMatchObject(field('product_code'));
+  });
+
+  it('quantity must be a JSON integer: 2.0 (and 2e0) refused, 2 taken', async () => {
+    const customer = await linesCustomer();
+    const data = linesData(randomUUID(), randomUUID(), customer, LEARNING_2_PACKS());
+    const json = JSON.stringify(data);
+    expect(json).toContain('"quantity":2,');
+    for (const spelling of ['2.0', '2e0', '2.00']) {
+      expect(await rpcText(json.replace('"quantity":2,', `"quantity":${spelling},`)), spelling).toMatchObject({ code: 400, error: 'invalid_field', data: { field: 'lines[1].quantity' } });
+    }
+    const ok = await rpcText<OdooCreateOrderData>(json);
+    expect(ok).toMatchObject({ code: 200, data: { created: true, order: { price_gross: 1940 } } });
+    expect(ok.data.order.lines![1]).toMatchObject({ quantity: 2, amount_gross: 300 });
+  });
+
+  it('an empty text comes back as "" (the order line keeps both languages as sent; the invoice line takes the other)', async () => {
+    const customer = await linesCustomer('ar');
+    const { ref, reply } = await linesOrder(customer, [line('ECMS-LRN-M', 1, 1640, '', LRN_EN)]);
+    expect(reply.data.order.lines![0]!.description).toEqual({ ar: '', en: LRN_EN });
+    await control('/__order_pay', { ref });
+    expect((await getOrder(ref)).invoice!.lines![0]!.description).toBe(LRN_EN);
+  });
+});
+
+describe('v1.4 the invoice product (api addon §7A; production: ONE per environment)', () => {
+  it('on (the default): announced; upsert_product creates nothing; no code is looked up; every line keeps its ECMS code', async () => {
+    expect((await rpc<Record<string, unknown>>('get_config')).data['invoice_product']).toEqual({ configured: true, name: 'ECMS Pro subscription' });
+    expect((await rpc<Record<string, unknown>>('ping')).data['invoice_product']).toEqual({ configured: true, name: 'ECMS Pro subscription' });
+    const k = key('upsert_product', 'ECMS-IP1-M');
+    const up = await rpc('upsert_product', { idempotency_key: k, code: 'ECMS-IP1-M', name: { ar: 'باقة التعلّم', en: 'Learning plan' }, period: 'month' });
+    expect(up).toMatchObject({ code: 200, data: { product_id: 61, created: false } });
+    expect(await rpc('upsert_product', { idempotency_key: k, code: 'ECMS-IP1-M', name: { ar: 'باقة التعلّم', en: 'Learning plan' }, period: 'month' })).toMatchObject({ code: 200, replayed: true });
+    expect(await rpc('upsert_product', { idempotency_key: k, code: 'ECMS-IP1-M', name: { ar: 'أخرى', en: 'Other' }, period: 'month' })).toMatchObject({ code: 409, error: 'idempotency_key_conflict' });
+    expect(await rpc('upsert_product', { idempotency_key: key('upsert_product'), code: 'bad code', name: { ar: 'x', en: 'x' }, period: 'month' })).toMatchObject({ code: 400, data: { field: 'code' } });
+    expect(fake.fake.productList().filter((p) => p.code === 'ECMS-IP1-M')).toEqual([]);
+    // an order of codes no product carries: taken, booked, each invoice line keeping its ECMS code
+    const customer = `ecms:dev:test:${++tenant}`;
+    await rpc('upsert_customer', { idempotency_key: key('upsert_customer'), ecms_ref: customer, name: 'مركز', phone_e164: '+201012345678', lang: 'ar' });
+    const { ref, reply } = await linesOrder(customer, [line('ECMS-IP1-M', 1, 1640), line('ECMS-IP2-M', 2, 150)]);
+    expect(reply.code, JSON.stringify(reply)).toBe(200);
+    await control('/__order_pay', { ref });
+    expect((await getOrder(ref)).invoice!.lines!.map((l) => [l.product_code, l.amount_total])).toEqual([['ECMS-IP1-M', 1640], ['ECMS-IP2-M', 300]]);
+    // invoice mode too: the request's code is kept (19.0.1.5.0)
+    const inv = randomUUID();
+    const c = await rpc('create_invoice', {
+      idempotency_key: key('create_invoice', inv), ecms_invoice_ref: inv, customer_ref: customer, product_code: 'ECMS-IP3-M', description: { ar: 'اشتراك', en: 'Subscription' },
+      price_gross: 1140, period_start: '2026-11-01', period_end: '2026-11-30', invoice_date: '2026-11-01', due_date: '2026-11-08', return_url: `${RETURN}x`, lang: 'ar',
+    });
+    expect(c.code, JSON.stringify(c)).toBe(200);
+    expect((await rpc<OdooInvoice>('get_invoice', { ecms_invoice_ref: inv })).data.lines).toMatchObject([{ product_code: 'ECMS-IP3-M', amount_total: 1140 }]);
+    // a dry run: not configured
+    fake.fake.env.sandbox = false;
+    expect((await rpc<Record<string, unknown>>('get_config')).data['invoice_product']).toEqual({ configured: false, name: null });
+  });
+
+  it('an invoice-mode invoice of an earlier module version (booked on the invoice product before 19.0.1.5.0) reports product_code ""', async () => {
+    const customer = `ecms:dev:test:${++tenant}`;
+    await rpc('upsert_customer', { idempotency_key: key('upsert_customer'), ecms_ref: customer, name: 'مركز', phone_e164: '+201012345678', lang: 'ar' });
+    const issue = async (ref: string) => rpc('create_invoice', {
+      idempotency_key: key('create_invoice', ref), ecms_invoice_ref: ref, customer_ref: customer, product_code: 'ECMS-OLD-M', description: { ar: 'اشتراك', en: 'Subscription' },
+      price_gross: 1140, period_start: '2026-11-01', period_end: '2026-11-30', invoice_date: '2026-11-01', due_date: '2026-11-08', return_url: `${RETURN}x`, lang: 'ar',
+    });
+    fake.fake.env.lines = false; // the api addon before 19.0.1.5.0
+    const old = randomUUID();
+    expect((await issue(old)).code).toBe(200);
+    expect('lines' in (await rpc<OdooInvoice>('get_invoice', { ecms_invoice_ref: old })).data).toBe(false);
+    fake.fake.env.lines = true; // upgraded: the old invoice reads as one line without a code
+    expect((await rpc<OdooInvoice>('get_invoice', { ecms_invoice_ref: old })).data.lines).toEqual([
+      { product_code: '', description: 'اشتراك', quantity: 1, price_unit_gross: 1140, amount_total: 1140, amount_untaxed: 1000, amount_tax: 140 },
+    ]);
+    // without an invoice product, the per-code product's code (and the 404 path)
+    fake.fake.env.invoiceProduct = false;
+    expect((await rpc<Record<string, unknown>>('get_config')).data['invoice_product']).toEqual({ configured: false, name: null });
+    expect(await issue(randomUUID())).toMatchObject({ code: 404, error: 'product_not_found' });
+    await rpc('upsert_product', { idempotency_key: key('upsert_product'), code: 'ECMS-OLD-M', name: { ar: 'شهري', en: 'Monthly' }, period: 'month' });
+    const per = randomUUID();
+    expect((await issue(per)).code).toBe(200);
+    expect((await rpc<OdooInvoice>('get_invoice', { ecms_invoice_ref: per })).data.lines).toMatchObject([{ product_code: 'ECMS-OLD-M' }]);
   });
 });

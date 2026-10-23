@@ -68,7 +68,18 @@
  * payment (the total drifts too, unless `compensate` moves −delta to another line); `bookingDrift` keeps acting on the
  * total, as an accountant's line without a product (`product_code: ''`). A `change` order (a mid-period upgrade / packs:
  * prorated lines, due today, valid to its Cairo day + 2) is an order like any other: paid with its lines, expired by the
- * cron, cancelled with reason `repriced`.
+ * cron, cancelled with reason `repriced`. O1's settled points (cart doc/API.md §9 items 12–18) are mirrored: each line's
+ * keys are checked in the order product_code, quantity, price_unit_gross, description (the first wrong key of the first
+ * wrong line answers); `quantity` must be a JSON integer (`2.0` is refused: the HTTP server reads the number's source
+ * text); the natural key compares the lines only for a request WITH lines, never the descriptions.
+ *
+ * THE INVOICE PRODUCT (api addon 19.0.1.3.0 §7A; production keeps ONE per environment — the owner's choice):
+ * `/__env {invoiceProduct}` (default true, as production). While it is set `upsert_product` validates and keys as
+ * before but creates and changes nothing (`{product_id: <the invoice product>, created: false}`), and neither
+ * create_invoice nor create_order looks a code up (no 404 product_not_found); every invoice line books on it but keeps
+ * the ECMS code it was ordered with (`lines[].product_code`). A create_invoice made before 19.0.1.5.0 (while `lines` is
+ * false) on the invoice product recorded no code: its line reports `product_code: ""` from then on. ping / get_config
+ * answer `invoice_product: {configured, name}`. Off = the per-code products of upsert_product (the 404 path).
  *
  * CONTROL API (JSON; ECMS-side only — Odoo has no equivalent):
  *   POST /__reset               everything back to the start
@@ -115,6 +126,7 @@
  *   v1.4:
  *   /__env {lines, maxLines, linesDrift}  false = a v1.3 Odoo; the most lines one order takes (10); a product's line
  *                               booked `delta` EGP off at payment ({product_code, delta, compensate?}; null = none)
+ *   /__env {invoiceProduct}     the environment's invoice product (default true = production): no code looked up
  *   GET  /__orders              also each order's stored lines (even with lines: false) and `viaLines`
  *   GET  /__products            the upserted products [{environment, code, productId, name, period}]
  */
@@ -221,6 +233,12 @@ export interface FakeOdooEnv {
    * total drifts too, unless `compensate` moves −delta to another line (the total then matches, the products do not)
    */
   linesDrift: FakeLinesDrift | null;
+  /**
+   * the environment has an invoice product (api addon 19.0.1.3.0 §7A; production: ONE «Invoice Product» per environment,
+   * the owner's choice — the default): upsert_product creates nothing, no code is looked up (no 404 product_not_found),
+   * every line books on it keeping its ECMS code. false = the per-code products of upsert_product
+   */
+  invoiceProduct: boolean;
 }
 
 /** `/__env {linesDrift}` (§24.8). */
@@ -523,6 +541,8 @@ const round2 = (n: number): number => Math.round((n + Number.EPSILON) * 100) / 1
 /* ---- v1.4 money (§24.6): piastre-exact, half up */
 /** v1.4 (§24.4): the most lines one order takes */
 export const MAX_LINES = 10;
+/** The environments' invoice product (§7A Setup's «ECMS Pro subscription», internal reference ECMS-PRO). */
+export const INVOICE_PRODUCT = { id: { test: 61, production: 60 } as Record<Env, number>, name: 'ECMS Pro subscription' };
 const LINE_KEYS = ['product_code', 'description', 'quantity', 'price_unit_gross'];
 const PRODUCT_CODE_RE = /^[A-Z0-9-]{1,32}$/;
 /** EGP → integer piastres (exact for amounts with at most 2 decimals) */
@@ -626,7 +646,7 @@ export class FakeOdoo {
       templates: null, amountDrift: 0, hashLocked: false, foreignRefs: [], phase2: true,
       cart: true, cartMethods: null, cardMode: 'server_side', cardProviderState: null, referenceHours: 48, bookingDrift: 0,
       cardEntry: 'fawry_plugin', pluginUrl: null, pluginVerify: 'ok', pluginConfigured: true,
-      lines: true, maxLines: MAX_LINES, linesDrift: null,
+      lines: true, maxLines: MAX_LINES, linesDrift: null, invoiceProduct: true,
     };
   }
 
@@ -1050,7 +1070,8 @@ export class FakeOdoo {
         outstanding_account_ok: this.env.outstandingAccountOk, portal_payment_enabled: this.env.portalPaymentEnabled,
         providers: this.providers(environment), otp, schema_version: '1.0', server_time: isoSec(this.now()),
       };
-    return this.envelope(200, null, data, environment);
+    // 19.0.1.3.0 (§7A), additive
+    return this.envelope(200, null, { ...data, invoice_product: this.invoiceProductInfo(environment) }, environment);
   }
 
   private sendOtp(d: Record<string, unknown>, environment: Env, fault: FakeOdooFault | null): Envelope {
@@ -1097,7 +1118,13 @@ export class FakeOdoo {
       payment_methods: methods,
     };
     if (this.env.cart) data.cart = this.cartConfig(environment);
-    return this.ok(data, environment);
+    // 19.0.1.3.0 (§7A), additive
+    return this.ok({ ...data, invoice_product: this.invoiceProductInfo(environment) }, environment);
+  }
+
+  /** `invoice_product` of ping / get_config: `{configured, name}` (its English name; not configured in a dry run). */
+  private invoiceProductInfo(environment: Env): { configured: boolean; name: string | null } {
+    return this.env.invoiceProduct && !this.dry(environment) ? { configured: true, name: INVOICE_PRODUCT.name } : { configured: false, name: null };
   }
 
   private configured(environment: Env, journal = true): boolean {
@@ -1124,6 +1151,8 @@ export class FakeOdoo {
   private upsertProduct(d: Record<string, unknown>, environment: Env): Envelope {
     if (this.dry(environment)) return this.ok<OdooUpsertProductData>({ product_id: 0, created: true }, environment);
     if (!this.configured(environment, false)) return this.fail(503, 'environment_not_configured', environment);
+    // an invoice product (§7A): validated, keyed and replayed as before, but nothing is created or changed
+    if (this.env.invoiceProduct) return this.ok<OdooUpsertProductData>({ product_id: INVOICE_PRODUCT.id[environment], created: false }, environment);
     const key = `${environment}:${String(d['code'])}`;
     const prev = this.products.get(key);
     if (prev) {
@@ -1158,7 +1187,7 @@ export class FakeOdoo {
     }
     const customer = this.customers.get(customerRef);
     if (!customer || customer.environment !== environment) return this.fail(404, 'customer_not_found', environment);
-    if (!this.products.has(`${environment}:${String(d['product_code'])}`)) return this.fail(404, 'product_not_found', environment);
+    if (!this.env.invoiceProduct && !this.products.has(`${environment}:${String(d['product_code'])}`)) return this.fail(404, 'product_not_found', environment);
     const total = round2(gross + this.env.amountDrift);
     if (total !== gross) return this.fail(503, 'environment_not_configured', environment);
     const untaxed = round2(total / 1.14);
@@ -1169,9 +1198,10 @@ export class FakeOdoo {
       invoice_date: String(d['invoice_date']), due_date: String(d['due_date']), period_start: String(d['period_start']), period_end: String(d['period_end']),
       payments: [], pending_transactions: [], credit_notes: [], pdf_url: null,
       customerRef, productCode: String(d['product_code']), priceGross: gross, returnUrl, token: randomBytes(16).toString('hex'), credited: 0, refusing: new Set(),
-      // v1.4 (§24.5): a v1.1 create_invoice invoice has ONE line
+      // v1.4 (§24.5): a v1.1 create_invoice invoice has ONE line. Its code: the request's (19.0.1.5.0 keeps it on every
+      // line); booked on the invoice product before 19.0.1.5.0 (lines off) no code was kept → "" for ever
       bookedLines: [{
-        product_code: String(d['product_code']), description: textIn(d['description'], this.partnerLang(customerRef, String(d['lang']))), quantity: 1, price_unit_gross: gross,
+        product_code: this.env.invoiceProduct && !this.env.lines ? '' : String(d['product_code']), description: textIn(d['description'], this.partnerLang(customerRef, String(d['lang']))), quantity: 1, price_unit_gross: gross,
         amount_total: total, ...fakeVatSplit(total),
       }],
     };
@@ -1426,10 +1456,11 @@ export class FakeOdoo {
     if (this.env.foreignRefs.includes(ref)) return this.fail(409, 'order_ref_conflict', environment);
     const existing = this.orders.get(ref);
     if (existing) {
-      // the natural key: v1.3's fields, and from v1.4 the same lines (product, quantity, unit price, in order)
+      // the natural key: v1.3's fields, and for a request WITH lines the same lines (product, quantity, unit price, in
+      // order; never the descriptions — O1 item 16)
       const same = existing.environment === environment && existing.customerRef === String(d['customer_ref']) && existing.priceGross === gross
         && existing.period === d['period'] && existing.periodStart === String(d['period_start']) && existing.periodEnd === String(d['period_end']) && existing.invoiceRef === invoiceRef
-        && (!(viaLines || existing.viaLines) || sameLines(existing.lines, lines));
+        && (!viaLines || sameLines(existing.lines, lines));
       return same ? this.ok<OdooCreateOrderData>({ order: this.orderWire(existing), created: false }, environment) : this.fail(409, 'order_ref_conflict', environment);
     }
     if (this.env.foreignRefs.includes(invoiceRef) || this.invoices.has(invoiceRef) || [...this.orders.values()].some((o) => o.invoiceRef === invoiceRef)) {
@@ -1437,8 +1468,9 @@ export class FakeOdoo {
     }
     const customer = this.customers.get(String(d['customer_ref']));
     if (!customer || customer.environment !== environment) return this.fail(404, 'customer_not_found', environment);
-    // every line's product must exist in the environment's company (v1.4: the first unknown one is named)
-    const unknown = lines.find((l) => !this.products.has(`${environment}:${l.product_code}`));
+    // every line's product must exist in the environment's company (v1.4: the first unknown one is named) — unless the
+    // environment has an invoice product: then no code is looked up (§7A)
+    const unknown = this.env.invoiceProduct ? undefined : lines.find((l) => !this.products.has(`${environment}:${l.product_code}`));
     if (unknown) return this.fail(404, 'product_not_found', environment, viaLines ? { product_code: unknown.product_code } : {});
     // the snapshot tax computes the total (per line, Σ total_included): a misconfigured tax (amountDrift) books nothing
     if (round2(gross + this.env.amountDrift) !== gross) return this.fail(503, 'environment_not_configured', environment);
@@ -2106,18 +2138,20 @@ function checkLines(v: unknown, max: number): void {
   if (!Array.isArray(v) || v.length < 1 || v.length > max || v.some((l) => !isObj(l) || Object.keys(l).length !== LINE_KEYS.length || !LINE_KEYS.every((k) => k in l))) {
     throw new FieldError('lines', `lines must be a list of 1 to ${max} lines with product_code, description, quantity and price_unit_gross.`);
   }
+  // O1 (cart doc/API.md §9 item 12): the keys in the order product_code, quantity, price_unit_gross, description
   (v as Record<string, unknown>[]).forEach((l, i) => {
     if (typeof l['product_code'] !== 'string' || !PRODUCT_CODE_RE.test(l['product_code'])) {
       throw new FieldError(`lines[${i}].product_code`, `lines[${i}].product_code must be 1 to 32 uppercase letters, digits or dashes.`);
     }
-    const t = l['description'];
-    if (!isObj(t) || [t['ar'], t['en']].some((x) => typeof x !== 'string' || x.length > 512) || ![t['ar'], t['en']].some((x) => typeof x === 'string' && x.trim())) {
-      throw new FieldError(`lines[${i}].description`, `lines[${i}].description must be {"ar": …, "en": …} with a non-empty text of at most 512 characters.`);
-    }
+    // a JSON integer only: `2.0` reaches here as a Number object (the HTTP server's reviver, item 14)
     const q = l['quantity'];
     if (typeof q !== 'number' || !Number.isInteger(q) || q < 1 || q > 100) throw new FieldError(`lines[${i}].quantity`, `lines[${i}].quantity must be an integer from 1 to 100.`);
     const p = l['price_unit_gross'];
     if (!twoDecimals(p) || p <= 0 || p > 1_000_000_000) throw new FieldError(`lines[${i}].price_unit_gross`, `lines[${i}].price_unit_gross must be a positive number with at most 2 decimals.`);
+    const t = l['description'];
+    if (!isObj(t) || [t['ar'], t['en']].some((x) => typeof x !== 'string' || x.length > 512) || ![t['ar'], t['en']].some((x) => typeof x === 'string' && x.trim())) {
+      throw new FieldError(`lines[${i}].description`, `lines[${i}].description must be {"ar": …, "en": …} with a non-empty text of at most 512 characters.`);
+    }
   });
 }
 
@@ -2282,6 +2316,16 @@ function send(res: ServerResponse, status: number, body: unknown): void {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const json = async <T>(req: IncomingMessage): Promise<T> => JSON.parse((await readBody(req)) || '{}') as T;
 
+/**
+ * JSON.parse's reviver for the RPC body: a `quantity` written as a non-integer JSON number (`2.0`, `2e0`) becomes a Number
+ * OBJECT, which the validators refuse like Python's float (O1 item 14) and which serializes back as the number.
+ */
+function jsonIntegers(key: string, value: unknown, ...more: unknown[]): unknown {
+  const source = (more[0] as { source?: string } | undefined)?.source;
+  if (key === 'quantity' && typeof value === 'number' && typeof source === 'string' && !/^-?\d+$/.test(source)) return new Number(value);
+  return value;
+}
+
 /** The JSON-RPC endpoint path (ODOO_API_URL = http://127.0.0.1:<port>/ecms/api/v1). */
 export const FAKE_ODOO_PATH = '/ecms/api/v1';
 
@@ -2412,7 +2456,7 @@ export function startFakeOdooServer(port: number, fake: FakeOdoo = new FakeOdoo(
           const text = await readBody(req);
           let body: unknown;
           try {
-            body = JSON.parse(text);
+            body = JSON.parse(text, jsonIntegers);
           } catch {
             return send(res, 200, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } });
           }
