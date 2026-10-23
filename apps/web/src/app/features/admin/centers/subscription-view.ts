@@ -4,7 +4,7 @@
  * only keeps the console from offering what would be refused. Unit-tested in subscription-view.spec.ts.
  */
 import {
-  SAAS_SUBSCRIPTION_OVERRIDES_P10, SUBSCRIPTION_EVENTS, SUBSCRIPTION_STATES, saasRenewalAddonQuantities,
+  SAAS_INVOICE_KINDS, SAAS_SUBSCRIPTION_OVERRIDES_P10, SUBSCRIPTION_EVENTS, SUBSCRIPTION_STATES, isNotifKind, saasRenewalAddonQuantities,
   type ApiError, type L, type SaasConsolePlanState, type SaasSubscriptionDto, type SaasSubscriptionEventDto, type SubscriptionOverride,
   type SubscriptionState,
 } from '@ecms/shared';
@@ -123,25 +123,48 @@ export function eventIcon(e: Pick<SaasSubscriptionEventDto, 'kind'>): string {
 /** Event kinds with their own label (platform.subscription.events.*); others show the raw kind. */
 export const KNOWN_EVENT_KINDS: ReadonlySet<string> = new Set(Object.keys(EVENT_ICONS));
 
-/**
- * The reason of an event the API wrote itself (not a staff member's free text): A1 records `created` on the first event
- * (whoever created the center), the lifecycle event (`trial_end`, `grace_end`…) on a state change the tick made, and
- * migration 0002 an English sentence on `backfill_founding`. Those read as platform.subscription.reasons.<key>; null =
- * show the reason as written (an override's or a note's reason is always the staff member's own words).
- */
-export function eventReasonKey(e: Pick<SaasSubscriptionEventDto, 'kind' | 'actor' | 'reason' | 'fromState'>): string | null {
-  if (!e.reason || e.kind === 'admin_override') return null;
-  // Phase 10: the notes the platform writes itself (migration 0018: plan_migrated, learning_grace; B1's rollover:
-  // plan_changed, addons_changed) — a staff member's note is always their own words
-  if (e.kind === 'note') return e.actor === 'system' && (SYSTEM_NOTE_REASONS as readonly string[]).includes(e.reason) ? e.reason : null;
-  if (e.reason === 'created' && !e.fromState && (e.kind === 'trial_started' || e.kind === 'state_changed')) return 'created';
-  if (e.actor !== 'system') return null;
-  if (e.kind === 'backfill_founding') return 'backfill';
-  return (SUBSCRIPTION_EVENTS as readonly string[]).includes(e.reason) ? e.reason : null;
-}
-
-/** The notes the platform writes itself (Phase 10), read as platform.subscription.reasons.<reason>. */
+/** The notes the platform writes itself (Phase 10: migration 0018, B1's rollover), read as platform.subscription.reasons.<reason>. */
 export const SYSTEM_NOTE_REASONS = ['plan_migrated', 'learning_grace', 'plan_changed', 'addons_changed'] as const;
+
+/**
+ * Every reason the API writes itself, by event kind (its writeEvent calls — subscription-view.spec.ts reads them from
+ * apps/api/src, so a new one fails until it is here and has its words): A1's `created` on the first event, the lifecycle
+ * event of a state change (`trial_end`, `grace_end`… and `paid`, written by the payment), the document's kind on an
+ * invoice / a payment / an extension (`initial`, `renewal`, `reactivation`, `manual`, `change`), the environment switch,
+ * and the notes of the platform and of the owner's own actions (an order offered, a payment started, the renewal choice,
+ * a cancellation and its withdrawal). Each reads as platform.subscription.reasons.<reason>.
+ */
+export const EVENT_REASONS: Readonly<Record<string, readonly string[]>> = {
+  trial_started: ['created'],
+  state_changed: ['created', ...SUBSCRIPTION_EVENTS],
+  shadow_transition: SUBSCRIPTION_EVENTS,
+  invoice_issued: SAAS_INVOICE_KINDS,
+  paid: SAAS_INVOICE_KINDS,
+  period_extended: SAAS_INVOICE_KINDS,
+  env_switch_cancel: ['env_switch'],
+  note: [
+    ...SYSTEM_NOTE_REASONS, 'learning_grace_ended', 'pay_offer_forgotten', 'order_offered', 'payment_started', 'renewal_choice',
+    'cancel_at_period_end', 'cancel_withdrawn',
+  ],
+};
+
+/** The words of every reason EVENT_REASONS names (one key each: platform.subscription.reasons.<reason>). */
+export const EVENT_REASON_KEYS: readonly string[] = [...new Set([...Object.values(EVENT_REASONS).flat(), 'backfill'])];
+
+/**
+ * The i18n key of an event's reason the API wrote itself (not a staff member's free text), or null = show the reason as
+ * written: an override's reason and a staff member's note («ملاحظة»: details.action `note`) are always their own words;
+ * `created` only on the first event; migration 0002's English sentence on `backfill_founding` → `backfill`; a reminder's
+ * notification kind (`subscription.paid`…) reads as that notification's title (notif.k.<kind>.title).
+ */
+export function eventReasonKey(e: Pick<SaasSubscriptionEventDto, 'kind' | 'actor' | 'reason' | 'fromState'> & { details?: SaasSubscriptionEventDto['details'] }): string | null {
+  if (!e.reason || e.kind === 'admin_override') return null;
+  if (e.kind === 'note' && (e.details?.['action'] === 'note' || actorOf(e.actor).kind === 'other')) return null;
+  if (e.kind === 'backfill_founding') return 'platform.subscription.reasons.backfill';
+  if (e.kind === 'reminder_sent') return e.reason.startsWith('subscription.') && isNotifKind(e.reason) ? `notif.k.${e.reason}.title` : null;
+  if (e.reason === 'created' && e.fromState) return null;
+  return EVENT_REASONS[e.kind]?.includes(e.reason) ? `platform.subscription.reasons.${e.reason}` : null;
+}
 
 /** The override an `admin_override` event recorded (details.action), when it names a known one. */
 export function overrideOfEvent(e: Pick<SaasSubscriptionEventDto, 'kind' | 'details'>): ConsoleOverride | null {

@@ -172,7 +172,7 @@ interface SubscriptionRecord {
                             }
                           }
                         }
-                        @if (reasonKey(e); as rk) { <p class="ev-detail">{{ 'platform.subscription.reasons.' + rk | transloco: reasonParams(e) }}</p> }
+                        @if (reasonKey(e); as rk) { <p class="ev-detail">{{ rk | transloco: reasonParams(e) }}</p> }
                         @else if (e.reason) { <p class="ev-reason"><bdi>{{ e.reason }}</bdi></p> }
                         <div class="ev-meta">
                           <span>{{ e.at | appDate: 'datetime' }}</span>

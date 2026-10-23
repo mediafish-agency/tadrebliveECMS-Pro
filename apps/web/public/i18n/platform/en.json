@@ -442,7 +442,20 @@
       "plan_migrated": "The trial moved to the {{to}}",
       "learning_grace": "Learning kept in this center until {{date}} (the end of its paid period)",
       "plan_changed": "The new paid plan started",
-      "addons_changed": "The extra packs changed"
+      "addons_changed": "The extra packs changed",
+      "initial": "The first paid period",
+      "renewal": "The renewal",
+      "reactivation": "The reactivation",
+      "manual": "A manual invoice",
+      "change": "An upgrade or extra storage mid-period",
+      "env_switch": "The billing environment was switched",
+      "learning_grace_ended": "The Learning grace ended",
+      "pay_offer_forgotten": "The payment offer was withdrawn while payment was unavailable",
+      "order_offered": "A payment order was offered",
+      "payment_started": "A payment was started",
+      "renewal_choice": "The renewal choice changed",
+      "cancel_at_period_end": "Cancellation at the end of the period",
+      "cancel_withdrawn": "The cancellation was withdrawn"
     },
     "why": {
       "founding": "Does not apply to a founding center",
