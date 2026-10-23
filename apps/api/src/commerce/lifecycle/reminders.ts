@@ -23,6 +23,7 @@ import { runInPlatformTx } from '../../core/tenancy/tenant-context.js';
 import { platformDb } from '../../db/platform-db.js';
 import { saasPlanPrices, saasSubscriptions, tenants } from '../../db/platform.schema.js';
 import { planById } from '../plans/plans.service.js';
+import { learningByPlan } from '../subscriptions/plan-state.js';
 import { readPlanEntitlements, addDays, type L } from '@ecms/shared';
 import type { PlatformConn } from '../../db/types.js';
 import { activePending } from '../billing/dto.js';
@@ -147,7 +148,7 @@ export class SubscriptionReminders {
     return {
       planLearning: readPlanEntitlements(inForce?.entitlements).learning, renewalLearning: readPlanEntitlements(renewal?.entitlements).learning,
       renewalPlan: renewal?.code ?? null, renewalStart: s.pendingFrom ?? (s.currentPeriodEnd ? addDays(s.currentPeriodEnd, 1) : null),
-      graceUntil: s.learningGraceUntil ?? null, changes,
+      graceUntil: s.learningGraceUntil ?? null, changes, byPlan: await learningByPlan(),
     };
   }
 

@@ -22,6 +22,8 @@ import { SubscriptionBilling } from '../../../src/commerce/lifecycle/subscriptio
 import { OdooService } from '../../../src/commerce/odoo/odoo.service.js';
 import { SubscriptionsService } from '../../../src/commerce/subscriptions/subscriptions.service.js';
 import { platformDb } from '../../../src/db/platform-db.js';
+import { getSetting, putSetting } from '../../../src/commerce/settings/platform-settings.js';
+import { invalidateLearningSetting } from '../../../src/learning/learning-state.js';
 
 const t = await startCartHarness();
 const h = t.h;
@@ -323,8 +325,9 @@ describe.skipIf(!h.up)('Phase 10 money flow: plans, packs and changes (integrati
     const trial = await center({ plan: 'learning' });
     await expect(subs().renewalChoice(trial.tenantId, 1, { planCode: 'standard' }, await lb().renewalHooks())).rejects.toMatchObject({ response: { code: 'renewal_choice_blocked', details: { why: 'not_renewing' } } });
     const l = await center({ plan: 'learning', state: 'active', start: addDays(today, -5), end: addDays(today, 20) });
-    await expect(subs().renewalChoice(l.tenantId, 1, { addons: { [PACK]: 21 } }, await lb().renewalHooks())).rejects.toMatchObject({ response: { code: 'addon_quantity_invalid', details: { max: 20 } } });
-    await expect(subs().renewalChoice(l.tenantId, 1, { planCode: 'standard', addons: { [PACK]: 1 } }, await lb().renewalHooks())).rejects.toMatchObject({ response: { code: 'addon_needs_learning_plan' } });
+    await expect(subs().renewalChoice(l.tenantId, 1, { addons: { [PACK]: 21 } }, await lb().renewalHooks())).rejects.toMatchObject({ response: { code: 'renewal_choice_blocked', details: { why: 'addon_max', max: 20 } } });
+    await expect(subs().renewalChoice(l.tenantId, 1, { planCode: 'standard', addons: { [PACK]: 1 } }, await lb().renewalHooks())).rejects.toMatchObject({ response: { code: 'renewal_choice_blocked', details: { why: 'addon_needs_plan' } } });
+    await expect(subs().renewalChoice(l.tenantId, 1, { addons: { nope_pack: 1 } }, await lb().renewalHooks())).rejects.toMatchObject({ response: { code: 'addon_not_found' } });
     await expect(subs().renewalChoice(l.tenantId, 1, { planCode: 'founding' }, await lb().renewalHooks())).rejects.toMatchObject({ response: { code: 'plan_not_available' } });
   });
 
@@ -383,14 +386,28 @@ describe.skipIf(!h.up)('Phase 10 money flow: plans, packs and changes (integrati
     if (n === 0) await expect(h.app.get(ModeSwitch).precheck('cart', 'invoice', { force: true })).resolves.toBeUndefined();
   });
 
-  it('the grace ends: the day after learning_grace_until is recorded once (an entitlement edge)', async () => {
+  it('the grace ends: the day after learning_grace_until is recorded once (an entitlement edge); the owner sees the grace only with learning.byPlan on', async () => {
     const c = await center({ plan: 'standard', state: 'active', start: addDays(today, -20), end: addDays(today, 9) });
+    const learning = await getSetting('learning', platformDb());
+    await putSetting('learning', { ...learning, byPlan: true }, platformDb());
+    invalidateLearningSetting();
     await platformDb().execute(sql`update subscriptions set learning_grace_until = ${addDays(today, -1)}::date where id = ${c.subscriptionId}`);
     expect((await subs().centerView(c.tenantId)).planState!.entitlements).toMatchObject({ learning: false, graceUntil: null });
     expect(await subs().graceEdge(c.subscriptionId)).toBe(true);
     expect(await subs().graceEdge(c.subscriptionId)).toBe(false);
     expect(await notes(c.subscriptionId, 'learning_grace_ended')).toEqual([{ until: addDays(today, -1), learning: false }]);
     await platformDb().execute(sql`update subscriptions set learning_grace_until = ${addDays(today, 3)}::date where id = ${c.subscriptionId}`);
-    expect((await subs().centerView(c.tenantId)).planState!.entitlements).toMatchObject({ learning: true, source: { learning: 'grace' }, graceUntil: addDays(today, 3) });
+    expect((await subs().centerView(c.tenantId)).planState).toMatchObject({ learningGraceUntil: addDays(today, 3), entitlements: { learning: true, source: { learning: 'grace' }, graceUntil: addDays(today, 3) } });
+    // byPlan OFF (the deploy's default): nobody loses «التعلّم» — the owner's view reports no grace
+    await putSetting('learning', { ...learning, byPlan: false }, platformDb());
+    invalidateLearningSetting();
+    expect((await subs().centerView(c.tenantId)).planState).toMatchObject({ learningGraceUntil: null, entitlements: { learning: false, graceUntil: null } });
+  });
+
+  it('20 packs in force on the Learning plan: nothing left to buy → planState.change.blockedBy addon_max', async () => {
+    const c = await center({ plan: 'learning', state: 'active', start: today, end: addDays(today, 29), packs: 20 });
+    expect((await subs().centerView(c.tenantId, { change: (s) => lb().changeState(platformDb(), s) })).planState!.change).toEqual({ available: false, blockedBy: 'addon_max' });
+    const b = await center({ plan: 'learning', state: 'active', start: today, end: addDays(today, 29), packs: 19 });
+    expect((await subs().centerView(b.tenantId, { change: (s) => lb().changeState(platformDb(), s) })).planState!.change).toEqual({ available: true, blockedBy: null });
   });
 });

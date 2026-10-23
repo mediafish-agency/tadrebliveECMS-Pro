@@ -105,6 +105,11 @@ export interface ReminderPlans {
   graceUntil: string | null;
   /** recent `plan_changed` / `addons_changed` notes (last 3 days): a paid change's plan, packs in force after */
   changes: readonly { key: string; plan: L | null; addonsAfter: number | null }[];
+  /**
+   * learning.byPlan: «التعلّم» follows the plan (the lead's decision 2026-10-23: with it OFF nobody loses «التعلّم», so
+   * neither the grace's end nor a downgrade is announced)
+   */
+  byPlan: boolean;
 }
 
 export interface ReminderInput {
@@ -225,13 +230,13 @@ export function dueReminders(i: ReminderInput, today: string): ReminderSpec[] {
     }
     const running = s.state === 'active' || s.state === 'past_due' || s.state === 'read_only';
     const G = pl.graceUntil;
-    if (G && running && today <= G && !pl.planLearning && !pl.renewalLearning) {
+    if (pl.byPlan && G && running && today <= G && !pl.planLearning && !pl.renewalLearning) {
       const marks: [number, string, string][] = [[14, addDays(G, -14), addDays(G, -3)], [3, addDays(G, -3), addDays(G, 1)]];
       for (const [n, from, until] of marks) {
         if (today >= from && today < until) out.push({ key: `learning_grace_ending:${G}:${n}`, kind: 'subscription.learning_grace_ending', params: { date: G }, offer: null, invoiceId: null });
       }
     }
-    if (running && pl.planLearning && !pl.renewalLearning && pl.renewalStart && pl.renewalPlan && today < pl.renewalStart) {
+    if (pl.byPlan && running && pl.planLearning && !pl.renewalLearning && pl.renewalStart && pl.renewalPlan && today < pl.renewalStart) {
       out.push({
         key: `downgrade_scheduled:${pl.renewalStart}:${pl.renewalPlan}`, kind: 'subscription.downgrade_scheduled', params: { date: pl.renewalStart }, offer: null, invoiceId: null,
       });

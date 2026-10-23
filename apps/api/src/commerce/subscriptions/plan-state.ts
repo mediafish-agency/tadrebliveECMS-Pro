@@ -23,6 +23,7 @@ import { saasPlans, saasSubscriptionAddons, saasSubscriptions } from '../../db/p
 import type { PlatformConn, TenantConn } from '../../db/types.js';
 import { storageUsed } from '../../learning/media/storage-quota.js';
 import { centerRecord, onCenter } from '../../learning/video/centers.js';
+import { learningSetting } from '../../learning/learning-state.js';
 import { planById, type PlanRow } from '../plans/plans.service.js';
 
 type SubscriptionRow = typeof saasSubscriptions.$inferSelect;
@@ -166,8 +167,12 @@ async function learningUsedBytes(tenantId: number): Promise<number> {
  * the pending / next plan, the packs, the learning storage (null while the center has no «التعلّم» entitlement, no
  * pack and no learning files).
  */
-export async function planStateOf(conn: PlatformConn, s: SubscriptionRow, tenantLimits: unknown, today: string = cairoToday()): Promise<SaasConsolePlanState> {
-  const entitlements = await entitlementsOf(conn, s, today);
+export async function planStateOf(
+  conn: PlatformConn, s: SubscriptionRow, tenantLimits: unknown, today: string = cairoToday(), opts: { hideGrace?: boolean } = {},
+): Promise<SaasConsolePlanState> {
+  // the lead's decision (2026-10-23): with learning.byPlan OFF a grace changes nothing for the owner — not reported
+  const shown = opts.hideGrace ? { ...s, learningGraceUntil: null } : s;
+  const entitlements = await entitlementsOf(conn, shown, today);
   const rows = await addonStates(conn, s.id);
   const pendingOn = !!s.pendingFrom && s.pendingFrom <= today;
   const pendingPlan = s.pendingPlanId && s.pendingFrom ? await planById(s.pendingPlanId, conn) : null;
@@ -189,7 +194,7 @@ export async function planStateOf(conn: PlatformConn, s: SubscriptionRow, tenant
   const used = hasLearning || extra > 0 ? await learningUsedBytes(s.tenantId) : 0;
   return {
     entitlements,
-    learningGraceUntil: s.learningGraceUntil ?? null,
+    learningGraceUntil: shown.learningGraceUntil ?? null,
     pendingPlan: pendingPlan && s.pendingFrom && !pendingOn ? { code: pendingPlan.code, name: pendingPlan.name, from: s.pendingFrom } : null,
     nextPlan: nextPlan ? { code: nextPlan.code, name: nextPlan.name } : null,
     addons,
@@ -197,6 +202,18 @@ export async function planStateOf(conn: PlatformConn, s: SubscriptionRow, tenant
       ? { usedBytes: used, limitBytes: Math.min(Number.MAX_SAFE_INTEGER, base.value + extra), baseBytes: base.value, addonBytes: extra }
       : null,
   };
+}
+
+/**
+ * learning.byPlan (the platform setting `learning`, read through learning/learning-state.ts learningSetting() — the one
+ * source B2's availability reads): the grace and the plan's «التعلّم» edges matter to the owner only while it is on.
+ */
+export async function learningByPlan(): Promise<boolean> {
+  try {
+    return (await learningSetting()).byPlan === true;
+  } catch {
+    return false;
+  }
 }
 
 /** A plan's included learning storage (plans.limits.learningStorageBytes, else the default) — null without «التعلّم». */

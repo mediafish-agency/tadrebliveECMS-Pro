@@ -60,7 +60,7 @@ import { saasError } from '../common/messages.js';
 import { daysLeft, dueEvent, exemptOver, payOffered, timersOnMove } from '../lifecycle/lifecycle.js';
 import { activePrice, planByCode, planById, type PlanRow } from '../plans/plans.service.js';
 import { getSetting, getSettings, platformConn } from '../settings/platform-settings.js';
-import { addonStates, afterPlanChange, entitlementsOf, planStateOf, rolloverPending, upsertAddonRow, type AddonState } from './plan-state.js';
+import { addonStates, afterPlanChange, entitlementsOf, learningByPlan, planStateOf, rolloverPending, upsertAddonRow, type AddonState } from './plan-state.js';
 
 export type SubscriptionRow = typeof saasSubscriptions.$inferSelect;
 type Patch = Partial<Omit<SubscriptionRow, 'id' | 'tenantId' | 'createdAt' | 'version'>>;
@@ -351,7 +351,7 @@ export class SubscriptionsService {
       currentPeriodStart: s.currentPeriodStart, nextPeriod, cancellable: cancellable(s, cairoToday(now)),
       mode: billing.mode, cartOrder,
       planState: {
-        ...(await planStateOf(platformConn(), s, await tenantLimitsOf(platformConn(), tenantId), cairoToday(now))),
+        ...(await planStateOf(platformConn(), s, await tenantLimitsOf(platformConn(), tenantId), cairoToday(now), { hideGrace: !(await learningByPlan()) })),
         change: opts.change ? await opts.change(s) : { available: false, blockedBy: null },
       },
     };
@@ -750,8 +750,10 @@ export class SubscriptionsService {
       for (const [code, q] of Object.entries(req.addons ?? {})) {
         const e = catalog.get(code);
         if (!e || !e.addon.active) throw tableError(SAAS_PLAN_ERRORS, 'addon_not_found', { addon: code });
-        if (!Number.isInteger(q) || q < 0 || q > e.addon.maxQuantity) throw tableError(SAAS_PLAN_ERRORS, 'addon_quantity_invalid', { addon: code, max: e.addon.maxQuantity });
-        if (q > 0 && !planAllowsAddon(plan, e.addon)) throw tableError(SAAS_PLAN_ERRORS, 'addon_needs_learning_plan', { requires: e.addon.requiresEntitlement });
+        if (!Number.isInteger(q) || q < 0) throw tableError(SAAS_PLAN_ERRORS, 'addon_quantity_invalid', { addon: code, max: e.addon.maxQuantity });
+        // the contract's renewal blocks (SAAS_RENEWAL_BLOCKS): above the add-on's max, a plan without its entitlement
+        if (q > e.addon.maxQuantity) throw tableError(SAAS_PLAN_ERRORS, 'renewal_choice_blocked', { why: 'addon_max', addon: code, max: e.addon.maxQuantity });
+        if (q > 0 && !planAllowsAddon(plan, e.addon)) throw tableError(SAAS_PLAN_ERRORS, 'renewal_choice_blocked', { why: 'addon_needs_plan', addon: code, requires: e.addon.requiresEntitlement });
         want[code] = q;
       }
       for (const [code, e] of catalog) {

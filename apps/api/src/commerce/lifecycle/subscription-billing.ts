@@ -446,8 +446,31 @@ export class SubscriptionBilling {
   /** Phase 10: whether «ترقية الباقة / زيادة المساحة» may be offered on the owner's page now (no Odoo call). */
   async changeState(conn: PlatformConn, s: SubscriptionRow, now: Date = new Date()): Promise<SaasCenterPlanState['change']> {
     const e = await changeEnvOf(conn, this.odoo, this.odoo.cachedLinesSupported(), now);
-    const blockedBy = await changeBlock(conn, s, e, cairoToday(now), now.getTime());
+    const blockedBy = (await changeBlock(conn, s, e, cairoToday(now), now.getTime())) ?? (await this.nothingToBuy(conn, s));
     return { available: blockedBy === null, blockedBy };
+  }
+
+  /**
+   * Nothing left to buy mid-period: no pricier public plan for the period AND every pack the plan allows at its maximum
+   * → `addon_max` (the 20-pack ceiling), else `nothing_to_change`; null while something can be bought.
+   */
+  private async nothingToBuy(conn: PlatformConn, s: SubscriptionRow): Promise<'addon_max' | 'nothing_to_change' | null> {
+    const [cur] = s.priceId ? await conn.select().from(saasPlanPrices).where(eq(saasPlanPrices.id, s.priceId)).limit(1) : [];
+    if (!cur) return null;
+    const up = await conn.execute(sql`select 1 from plan_prices pp join plans p on p.id = pp.plan_id
+      where pp.active and pp.period = ${cur.period} and pp.amount_gross > ${cur.amountGross} and p.active and p.is_public and p.billable and p.id <> ${s.planId} limit 1`);
+    if (up.rows.length) return null;
+    const plan = await planById(s.planId, conn);
+    if (!plan) return null;
+    const rows = await addonStates(conn, s.id);
+    let atMax = false;
+    for (const [code, e] of await addonCatalog(conn)) {
+      if (!e.addon.active || !planAllowsAddon(plan, e.addon) || !e.prices.some((p) => p.period === cur.period)) continue;
+      const q = rows.find((r) => r.code === code)?.quantity ?? 0;
+      if (q < e.addon.maxQuantity) return null;
+      atMax = true;
+    }
+    return atMax ? 'addon_max' : 'nothing_to_change';
   }
 
   /**
