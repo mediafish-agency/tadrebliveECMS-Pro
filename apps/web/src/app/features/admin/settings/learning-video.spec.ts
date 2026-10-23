@@ -6,6 +6,7 @@ import { DEFAULT_PLATFORM_SETTINGS, LearningPlatformSettingsSchema, type Learnin
 import {
   VIDEO_MODES, sameVideo, sameWorkerForm, videoListing, videoLosses, videoModeOf, videoWithoutLearning, workerFromForm, workerToForm, type WorkerForm,
 } from './learning-video';
+import { learningLosses } from './learning-availability';
 
 const setting = (p: Partial<LearningPlatformSetting>): LearningPlatformSetting => ({ ...structuredClone(DEFAULT_PLATFORM_SETTINGS.learning), ...p });
 const v = (allCenters: boolean, tenantIds: number[]) => ({ allCenters, tenantIds });
@@ -102,11 +103,67 @@ describe('the section\'s texts (platform scope)', () => {
     for (const m of src.matchAll(/t\('([a-zA-Z]+)'\)/g)) keys.push(`settings.learning.${m[1]}`);
     for (const m of VIDEO_MODES) keys.push(`settings.learning.videoModes.${m}`, `settings.learning.videoModeHints.${m}`);
     for (const k of ['confirmVideoOff', 'confirmVideoAll', 'confirmVideoSome', 'confirmCloseAll', 'confirmCloseSome']) keys.push(`settings.learning.${k}`);
+    // Phase 10: the texts named with a count (tn) and the byPlan variants
+    for (const m of src.matchAll(/tn\('([a-zA-Z]+)'/g)) keys.push(`settings.learning.${m[1]}`);
+    for (const k of ['confirmByPlanCount', 'confirmVideoByPlanCount', 'confirmByPlanUnknown', 'confirmVideoByPlanUnknown', 'confirmByPlanNone']) keys.push(`settings.learning.${k}`);
     expect(keys.length).toBeGreaterThan(40);
     for (const lang of ['ar', 'en']) {
       const copy = load(lang);
       for (const k of keys) expect(typeof get(copy, k) === 'string' && (get(copy, k) as string).length > 0, `${lang}: ${k}`).toBe(true);
       expect(get(copy, 'settings.learning.videoLater'), lang).toBeUndefined();
     }
+  });
+});
+
+describe('Phase 10 «حسب الباقة» (learning.byPlan)', () => {
+  const s = (all: boolean, ids: number[], video: [boolean, number[]], byPlan?: boolean) =>
+    setting({ allCenters: all, tenantIds: ids, video: v(...video), ...(byPlan === undefined ? {} : { byPlan }) });
+  const none = { learning: false, video: false };
+  const learningOnly = { learning: true, video: false };
+  const both = { learning: true, video: true };
+
+  it('without byPlan on either side every answer is Phase 9\'s (byPlan false or absent)', () => {
+    for (const bp of [undefined, false]) {
+      expect(learningLosses(s(true, [], [false, []], bp), s(false, [2], [false, []], bp))).toBe('all');
+      expect(learningLosses(s(false, [1, 2], [false, []], bp), s(false, [2], [false, []], bp))).toBe('some');
+      expect(learningLosses(s(false, [1], [false, []], bp), s(true, [], [false, []], bp))).toBe('none');
+      expect(videoLosses(s(true, [], [true, []], bp), s(true, [], [false, [1, 2]], bp))).toBe('all');
+      expect(videoLosses(s(true, [], [true, []], bp), s(true, [], [false, []], bp))).toBe('off');
+      expect(videoWithoutLearning({ allCenters: false, tenantIds: [1], byPlan: bp }, [1, 3])).toEqual([3]);
+    }
+  });
+
+  it('turning it on (with «جميع المراكز») takes «التعلّم» from the centers whose plan lacks it: asked as «byPlan»', () => {
+    expect(learningLosses(s(true, [], [false, []]), s(true, [], [false, []], true))).toBe('byPlan');
+    // turning it off, or on without «جميع المراكز», takes nothing
+    expect(learningLosses(s(true, [], [false, []], true), s(true, [], [false, []], false))).toBe('none');
+    expect(learningLosses(s(false, [1], [false, []]), s(false, [1], [false, []], true))).toBe('none');
+    // «جميع المراكز» off while by plan: every unlisted center loses it
+    expect(learningLosses(s(true, [], [false, []], true), s(false, [2], [false, []], true))).toBe('all');
+  });
+
+  it('a listed center taken off keeps «التعلّم» when its plan includes it; unknown plans are asked about', () => {
+    const prev = s(true, [1, 2], [false, []], true);
+    const next = s(true, [2], [false, []], true);
+    expect(learningLosses(prev, next, (id) => (id === 1 ? both : null))).toBe('none');
+    expect(learningLosses(prev, next, (id) => (id === 1 ? none : null))).toBe('some');
+    expect(learningLosses(prev, next)).toBe('some');
+  });
+
+  it('protected video: «جميع مراكز التعلّم» by plan stops it only where the plan lacks it («byPlan»); the list stays the exceptions', () => {
+    expect(videoLosses(s(true, [], [true, []]), s(true, [], [true, []], true))).toBe('byPlan');
+    expect(videoLosses(s(true, [], [true, []], true), s(true, [], [true, []], false))).toBe('none');
+    // a video exception whose plan lacks video, taken off the list
+    expect(videoLosses(s(true, [], [true, [5]], true), s(true, [], [true, []], true), (id) => (id === 5 ? learningOnly : null))).toBe('some');
+    expect(videoLosses(s(true, [], [true, [5]], true), s(true, [], [true, []], true), (id) => (id === 5 ? both : null))).toBe('none');
+    // «جميع مراكز التعلّم» left for a list, by plan: the plan-covered centers left out lose it
+    expect(videoLosses(s(true, [], [true, []], true), s(true, [], [false, [1]], true))).toBe('all');
+  });
+
+  it('a chosen video center is marked «no «التعلّم»» only when its plan is known to lack it (by plan); a listed one never', () => {
+    const learning = { allCenters: true, tenantIds: [1], byPlan: true };
+    expect(videoWithoutLearning(learning, [1, 2, 3], (id) => (id === 2 ? none : id === 3 ? null : both))).toEqual([2]);
+    expect(videoWithoutLearning(learning, [4])).toEqual([]);
+    expect(videoWithoutLearning({ allCenters: false, tenantIds: [1], byPlan: true }, [1, 4])).toEqual([4]);
   });
 });

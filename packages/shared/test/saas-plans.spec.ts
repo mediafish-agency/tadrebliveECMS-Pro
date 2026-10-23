@@ -298,11 +298,11 @@ describe('product codes, add-ons, errors, and the lists left for the groups', ()
     expect(SAAS_INVOICE_KINDS).toContain('change');
   });
 
-  it('the add-on engine models are defined but not served before their hooks land (W2 registers them)', () => {
+  it('the add-on engine models are served (W2 registers them in the merge that follows B1\'s hooks)', () => {
     expect(saasAddonModel.name).toBe('saas-addon');
     expect(saasAddonPriceModel.fields['odooProductCode']?.required).toBe(true);
-    expect(PLATFORM_MODELS['saas-addon']).toBeUndefined();
-    expect(PLATFORM_MODELS['saas-addon-price']).toBeUndefined();
+    expect(PLATFORM_MODELS['saas-addon']).toBe(saasAddonModel);
+    expect(PLATFORM_MODELS['saas-addon-price']).toBe(saasAddonPriceModel);
   });
 
   it('the routes', () => {

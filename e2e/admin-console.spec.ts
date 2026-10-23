@@ -29,12 +29,14 @@ test.describe.configure({ mode: 'serial' });
 /** Phase 2 (W4): «الفواتير» for every role that reads saas-invoice / saas-payment (owner, support, accounting) */
 // cart payments: «طلبات الاشتراكات» (saas-order:read — every role that reads the invoices)
 const BILLING = ['billing-invoices', 'billing-orders', 'billing-payments', 'billing-revenue', 'billing-aging', 'billing-reconciliation'];
+// Phase 9b: «معالجة الفيديو» / «استهلاك التعلّم» (tenant:read); Phase 10: «الإضافات» (saas-addon:read) — every role that reads the plans
+const CATALOG = ['addons', 'learning-video', 'learning-usage'];
 const MENUS: Record<PlatformRole, string[]> = {
   owner: ['dashboard', 'tenant', 'new-center', 'subscriptions', 'plans', 'leads', 'leads-board', 'signups', 'content-pages', 'content-blog',
-    'content-help', 'content-media', 'content-navigation', 'content-signup-texts', 'platform-settings', 'staff', 'audit', 'health', 'me', ...BILLING],
-  sales: ['dashboard', 'tenant', 'subscriptions', 'plans', 'leads', 'leads-board', 'signups', 'me'],
-  support: ['dashboard', 'tenant', 'new-center', 'subscriptions', 'plans', 'signups', 'health', 'me', ...BILLING],
-  accounting: ['dashboard', 'tenant', 'subscriptions', 'plans', 'platform-settings', 'audit', 'health', 'me', ...BILLING],
+    'content-help', 'content-media', 'content-navigation', 'content-signup-texts', 'platform-settings', 'staff', 'audit', 'health', 'me', ...BILLING, ...CATALOG],
+  sales: ['dashboard', 'tenant', 'subscriptions', 'plans', 'leads', 'leads-board', 'signups', 'me', ...CATALOG],
+  support: ['dashboard', 'tenant', 'new-center', 'subscriptions', 'plans', 'signups', 'health', 'me', ...BILLING, ...CATALOG],
+  accounting: ['dashboard', 'tenant', 'subscriptions', 'plans', 'platform-settings', 'audit', 'health', 'me', ...BILLING, ...CATALOG],
   content: ['dashboard', 'leads', 'leads-board', 'content-pages', 'content-blog', 'content-help', 'content-media', 'content-navigation', 'content-signup-texts', 'me'],
 };
 /** the console's routes (Phase 7: under t.consoleUrl — `/admin/…` on the platform host, the root of the console's host) */

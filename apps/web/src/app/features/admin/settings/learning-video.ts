@@ -1,5 +1,5 @@
-import { learningAvailableFor, learningVideoFor, type LearningPlatformSetting } from '@ecms/shared';
-import { sameIds } from './learning-availability';
+import { learningAvailableFor, learningVideoFor, type LearningEntitlementFlags, type LearningPlatformSetting } from '@ecms/shared';
+import { ENTITLEMENT_CASES, casesOf, sameIds, type EntitlementsOf } from './learning-availability';
 
 /**
  * p9c — the console's «الفيديو المحمي» and «معالجة الفيديو» (Settings → «التعلّم», platform_settings.learning `video` and
@@ -8,12 +8,17 @@ import { sameIds } from './learning-availability';
  * Protected video: none («إيقاف»), «جميع مراكز التعلّم» or «مراكز محددة». A center gets it only while it also has
  * «التعلّم» (learningVideoFor). «إيقاف» saves an empty list; «جميع مراكز التعلّم» keeps the chosen centers (as the
  * learning list is kept under «جميع المراكز»), so going back to «مراكز محددة» shows them again.
+ *
+ * Phase 10: with «حسب الباقة» on (`byPlan`), «جميع مراكز التعلّم» means every center that has «التعلّم» AND whose
+ * plan includes protected video (the Learning plan, a trial, founding, a Basic center within «يستمر التعلّم حتى»); the
+ * chosen centers stay the exceptions (video whatever their plan, while they have «التعلّم»). A center's entitlements
+ * come from `ent(id)` when the section knows them (unknown: the worst case is asked, never marked).
  */
 export const VIDEO_MODES = ['off', 'all', 'some'] as const;
 export type VideoMode = (typeof VIDEO_MODES)[number];
 type VideoListing = LearningPlatformSetting['video'];
 type WorkerSetting = LearningPlatformSetting['worker'];
-type Availability = Pick<LearningPlatformSetting, 'allCenters' | 'tenantIds'>;
+type Availability = Pick<LearningPlatformSetting, 'allCenters' | 'tenantIds' | 'byPlan'>;
 
 export function videoModeOf(v: VideoListing): VideoMode {
   return v.allCenters ? 'all' : v.tenantIds.length ? 'some' : 'off';
@@ -26,31 +31,44 @@ export function videoListing(mode: VideoMode, tenantIds: readonly number[]): Vid
 /** The same listing (the section's «unsaved» check). */
 export const sameVideo = (a: VideoListing, b: VideoListing): boolean => a.allCenters === b.allCenters && sameIds(a.tenantIds, b.tenantIds);
 
-/** The chosen centers that cannot get protected video because «التعلّم» is not available to them (the hint). */
-export const videoWithoutLearning = (learning: Availability, tenantIds: readonly number[]): number[] =>
-  tenantIds.filter((id) => !learningAvailableFor(learning, id));
+/**
+ * The chosen centers that cannot get protected video because «التعلّم» is not available to them (the hint). With
+ * «حسب الباقة» a center that only its plan could give «التعلّم» is marked only when its entitlements are known to lack it.
+ */
+export const videoWithoutLearning = (learning: Availability, tenantIds: readonly number[], ent?: EntitlementsOf): number[] =>
+  tenantIds.filter((id) => {
+    const e = ent?.(id);
+    if (learning.byPlan && learning.allCenters && !learning.tenantIds.includes(id) && !e) return false;
+    return !learningAvailableFor(learning, id, e);
+  });
+
+type VideoSetting = Availability & Pick<LearningPlatformSetting, 'video'>;
 
 /**
  * Does a change stop protected video in centers that had it? Then their uploads and playback stop at once and the live
  * sessions end within a minute (play.service.ts recheckAccess) — asked first. Only the centers that KEEP «التعلّم»
  * count: one that loses «التعلّم» is asked about by learningLosses. 'off' = nobody keeps it (the list emptied);
- * 'all' = «جميع مراكز التعلّم» left for a list that misses some of them; 'some' = listed centers taken off.
+ * 'all' = «جميع مراكز التعلّم» left for a list that misses some of them; 'some' = listed centers taken off; Phase 10
+ * 'byPlan' = «حسب الباقة» turned on and only the centers whose plan lacks protected video lose it. Every center is weighed
+ * in every case its plan could be (ENTITLEMENT_CASES) unless `ent` knows it; without `byPlan` on either side the
+ * answers are Phase 9's, unchanged.
  */
-export function videoLosses(
-  prev: Availability & Pick<LearningPlatformSetting, 'video'>, next: Availability & Pick<LearningPlatformSetting, 'video'>,
-): 'off' | 'all' | 'some' | 'none' {
-  if (next.video.allCenters) return 'none';
-  const loses = (id: number) => learningAvailableFor(next, id) && !next.video.tenantIds.includes(id);
-  let lost: boolean;
-  if (prev.video.allCenters) {
-    // every center with «التعلّم» had it; with «التعلّم» for every center, a list always leaves some out
-    lost = prev.allCenters ? next.allCenters || next.tenantIds.some(loses) : prev.tenantIds.some(loses);
-  } else {
-    lost = prev.video.tenantIds.some((id) => learningVideoFor(prev, id) && loses(id));
-  }
-  if (!lost) return 'none';
-  if (!next.video.tenantIds.length) return 'off';
-  return prev.video.allCenters ? 'all' : 'some';
+export function videoLosses(prev: VideoSetting, next: VideoSetting, ent?: EntitlementsOf): 'off' | 'all' | 'some' | 'byPlan' | 'none' {
+  const lostFor = (id: number, e: LearningEntitlementFlags) => learningVideoFor(prev, id, e) && learningAvailableFor(next, id, e) && !learningVideoFor(next, id, e);
+  // a center on no list (the id 0 is never a center): «جميع المراكز» / «جميع مراكز التعلّم» decide
+  const bare = (s: VideoSetting): VideoSetting => ({ ...s, tenantIds: [], video: { ...s.video, tenantIds: [] } });
+  const unlisted = (e: LearningEntitlementFlags) => learningVideoFor(bare(prev), 0, e) && learningAvailableFor(bare(next), 0, e) && !learningVideoFor(bare(next), 0, e);
+  // a listed center: on the learning list or the video list of either side
+  const listed = [...new Set([...prev.tenantIds, ...next.tenantIds, ...prev.video.tenantIds, ...next.video.tenantIds])];
+  const listedLost = (cases: readonly LearningEntitlementFlags[] | null) =>
+    listed.some((id) => (cases ?? casesOf(ent?.(id))).some((e) => lostFor(id, e)));
+  const full = { learning: true, video: true };
+  if (!unlisted(full) && !ENTITLEMENT_CASES.some(unlisted) && !listedLost(null)) return 'none';
+  if (!next.video.allCenters && !next.video.tenantIds.length) return 'off';
+  // «حسب الباقة» just turned on and the loss comes only from the plans (a center whose plan includes video loses nothing)
+  if (next.byPlan && !prev.byPlan && !unlisted(full) && !listedLost([full])) return 'byPlan';
+  // «جميع مراكز التعلّم» left for a list; else listed centers taken off (by plan: exceptions removed under «جميع»)
+  return prev.video.allCenters && !next.video.allCenters ? 'all' : 'some';
 }
 
 /**

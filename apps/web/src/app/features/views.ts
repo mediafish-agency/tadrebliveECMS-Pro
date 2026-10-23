@@ -20,6 +20,8 @@ export const CREATE_ROUTES: Record<string, string> = {
 export const FORM_OVERRIDES: Record<string, () => Promise<Type<unknown>>> = {
   tenant: () => import('./admin/centers/center-detail.page').then((m) => m.CenterDetailPage),
   'saas-plan': () => import('./admin/plans/plan-edit.page').then((m) => m.PlanEditPage),
+  /** «الإضافة» (Phase 10, W2): the add-on (the storage pack), what it raises per pack, its prices per pack and a preview */
+  'saas-addon': () => import('./admin/plans/addon-edit.page').then((m) => m.AddonEditPage),
   lead: () => import('./admin/leads/lead.page').then((m) => m.LeadPage),
   /** «فاتورة اشتراك» (W4): the invoice detail with its Odoo mirror, payments, events, ops and the console actions */
   'saas-invoice': () => import('./admin/billing/invoice-detail.page').then((m) => m.InvoiceDetailPage),

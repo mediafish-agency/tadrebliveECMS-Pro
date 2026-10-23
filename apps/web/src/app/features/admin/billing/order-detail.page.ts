@@ -7,7 +7,7 @@ import { firstValueFrom } from 'rxjs';
 import {
   ODOO_ENVIRONMENT_OPTIONS, SAAS_CART_METHOD_OPTIONS, SAAS_INVOICE_KIND_OPTIONS, SAAS_INVOICE_STATE_OPTIONS, SAAS_ORDER_CANCEL_REASON_OPTIONS,
   SAAS_ORDER_STATE_OPTIONS, SAAS_PAYMENT_METHOD_OPTIONS,
-  type ApiError, type SaasAdminOrderActionResponse, type SaasOrderAdminDetail,
+  type ApiError, type SaasAdminOrderActionResponse, type SaasLineDto, type SaasOrderAdminDetail, type SaasOrderAdminDto,
 } from '@ecms/shared';
 import { Toast } from '../../../core/feedback/toast.service';
 import { I18N_PIPES } from '../../../core/i18n/pipes';
@@ -22,6 +22,7 @@ import { PLATFORM_SCOPE } from '../platform-api';
 import { PlatformAccess } from '../platform-access';
 import { BillingApi } from './billing-api';
 import { attemptStatusKey, eventOutcomeText, orderActions, type OrderActionOption } from './billing-view';
+import { BillingLines } from './billing-lines';
 import { OrderActionDialog, type OrderActionData } from './order-action.dialog';
 
 type Load = 'loading' | 'ready' | 'missing' | 'error';
@@ -39,11 +40,14 @@ const ATTEMPT_TONE: Record<string, string> = { starting: 'info', draft: 'info', 
  * office), the mirror invoice once paid, the payments, the billing events and the outbox ops, and — for
  * `saas-invoice:manage` — the actions «مزامنة»، «إلغاء محاولة الدفع»، «إلغاء الطلب» and, for money that arrived after a
  * void, «تطبيق دفعة متأخرة», each with a required reason (OrderActionDialog). OWNER: W2.
+ * Phase 10: the order's lines (BillingLines: the plan, the packs, a prorated `change` order's days) and the kind
+ * «ترقية أو إضافة مساحة» / the cancel reason `repriced`.
  */
 @Component({
   selector: 'ecms-order-detail-page',
   imports: [
-    RouterLink, TranslocoPipe, TuiBadge, TuiButton, TuiHint, TuiIcon, TuiLoader, TuiStatus, PageHeader, EmptyState, StatusBadge, SaasMoneyPipe, ...I18N_PIPES,
+    RouterLink, TranslocoPipe, TuiBadge, TuiButton, TuiHint, TuiIcon, TuiLoader, TuiStatus, PageHeader, EmptyState, StatusBadge, SaasMoneyPipe, BillingLines,
+    ...I18N_PIPES,
   ],
   providers: [PLATFORM_SCOPE],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -95,6 +99,8 @@ const ATTEMPT_TONE: Record<string, string> = { starting: 'info', draft: 'info', 
                   <div class="big"><span class="b-label">{{ 'platform.billing.detail.gross' | transloco }}</span><span class="b-value">{{ o.amountGross | saasMoney }}</span>
                     <span class="b-note">{{ 'platform.billing.vatIncluded' | transloco: { pct: (vatPct | num: 0 : 'percent') } }}</span></div>
                 </div>
+                <!-- Phase 10: the plan's line and the packs' lines -->
+                <ecms-billing-lines [lines]="lines()" [amountGross]="o.amountGross" />
                 <dl class="kv">
                   <dt>{{ 'platform.billing.detail.center' | transloco }}</dt>
                   <dd><a class="link" [routerLink]="['/m/tenant', o.tenantId]"><bdi>{{ o.tenantName }}</bdi></a> · <bdi dir="ltr" class="mono">{{ o.tenantSlug }}</bdi></dd>
@@ -308,6 +314,8 @@ const ATTEMPT_TONE: Record<string, string> = { starting: 'info', draft: 'info', 
       .act { padding: 0; border: 0; }
       .act-hint { display: none; }
     }
+    /* Taiga's negative red on the secondary fill is 4.1:1: the theme's «bad» text colour keeps 4.5:1 (axe color-contrast) */
+    [tuiButton][data-appearance='secondary-destructive'] { color: var(--ecms-bad); }
   `,
 })
 export class OrderDetailPage {
@@ -333,6 +341,8 @@ export class OrderDetailPage {
     const d = this.detail();
     return d ? orderActions(d.order, d.lateApplyBlockedBy, (p) => this.access.can(p)) : [];
   });
+  /** Phase 10: the order's lines (B1 answers them with the order; none from an API before Phase 10) */
+  protected readonly lines = computed(() => (this.detail()?.order as (SaasOrderAdminDto & { lines?: SaasLineDto[] }) | undefined)?.lines ?? null);
 
   constructor() {
     effect(() => {

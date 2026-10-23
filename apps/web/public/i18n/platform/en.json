@@ -46,12 +46,14 @@
     "stepReady": "Ready",
     "start": "Center subscription",
     "startHint": "Choose how the center starts on ECMS Pro. You can change it later from the center page.",
-    "startTrial": "Free trial: {{days}}",
-    "startTrialHint": "The center starts a free trial, then chooses monthly or yearly.",
     "startFounding": "Founding center (free)",
     "startFoundingHint": "Always free, no timers, never invoiced. Only for centers the management agreed with.",
     "foundingByRole": "A founding center (free for good) is set by the owner or accounting from the center page once it exists.",
-    "fromLead": "Filled in from the lead:"
+    "fromLead": "Filled in from the lead:",
+    "startLearning": "Learning plan trial ({{days}})",
+    "startLearningHint": "Includes Learning; the owner chooses the plan at payment.",
+    "startBasic": "Basic plan trial ({{days}})",
+    "startBasicHint": "Without Learning. The owner may choose the Learning plan at payment."
   },
   "detail": {
     "info": "Center details",
@@ -374,7 +376,9 @@
       "force-state": "Force a state",
       "force-stateHint": "Change the subscription state of",
       "note": "Add a note",
-      "noteHint": "A note in the subscription log of"
+      "noteHint": "A note in the subscription log of",
+      "learning-grace": "Keep Learning",
+      "learning-graceHint": "The last day the center keeps Learning whatever its plan:"
     },
     "fields": {
       "days": "Days",
@@ -382,7 +386,7 @@
       "exemptUntil": "Complimentary until",
       "exemptHint": "Leave the date empty to remove the complimentary days.",
       "toFounding": "The center becomes a founding center: always free, no timers, never invoiced.",
-      "fromFounding": "The center goes back to the standard plan's trial or period and is treated as a paying center.",
+      "fromFounding": "The center becomes a paying center again and starts a Learning plan trial.",
       "plan": "Plan",
       "period": "Period",
       "when": "When",
@@ -392,7 +396,18 @@
       "state": "New state",
       "reason": "Reason",
       "note": "Note",
-      "reasonHint": "Required. Shown in the timeline and the audit log."
+      "reasonHint": "Required. Shown in the timeline and the audit log.",
+      "graceExplain": "The center keeps Learning through this day even on the Basic plan; then Learning stops if its plan does not include it (once “By plan” is on). No data is deleted.",
+      "gracePlanIncludes": "The center’s plan includes Learning now; this date only matters if the center moves to the Basic plan.",
+      "graceMode": "Action",
+      "graceSet": "Set the date",
+      "graceClear": "Remove it",
+      "graceUntil": "Learning kept until",
+      "graceHint": "The whole day counts, Cairo time.",
+      "gracePast": "Choose today or a later date",
+      "graceClearWarning": "If the center’s plan does not include Learning, Learning stops there as soon as you save (once “By plan” is on). Courses and files are not deleted.",
+      "renewalOtherPlan": "The subscription renews on the chosen plan. If it does not include Learning, the extra packs stop at the renewal; nothing is deleted.",
+      "nowNoProration": "Applied at once, with no invoice and no charge for the remaining days. For a paid upgrade the owner uses “Upgrade the plan” on the subscription page."
     },
     "actor": {
       "system": "System",
@@ -422,7 +437,11 @@
       "grace_end": "The grace period ended",
       "read_only_end": "The read-only period ended",
       "locked_end": "The lock period ended",
-      "backfill": "A center created before the founding cutoff"
+      "backfill": "A center created before the founding cutoff",
+      "plan_migrated": "The trial moved to the {{to}}",
+      "learning_grace": "Learning kept in this center until {{date}} (the end of its paid period)",
+      "plan_changed": "The new paid plan started",
+      "addons_changed": "The extra packs changed"
     },
     "why": {
       "founding": "Does not apply to a founding center",
@@ -439,12 +458,42 @@
       "when": "A free plan applies now only, not at renewal.",
       "days": "The number of days is 1 to 90.",
       "payment_pending": "A payment is pending on the center's invoice (a Fawry reference, for instance), so the invoice cannot be cancelled now. Wait for it to end, or cancel the reference on the invoice page first.",
-      "renewal_same_plan": "At the renewal only the billing period of the same plan changes. To change the plan, choose “Now”."
+      "renewal_same_plan": "At the renewal only the billing period of the same plan changes. To change the plan, choose “Now”.",
+      "learning_grace_invalid": "The date is not valid: choose today or a later date."
     },
     "detail": {
       "days": "Days added: {{n}}",
       "exemptUntil": "Complimentary until {{date}}",
-      "exemptCleared": "Complimentary days removed"
+      "exemptCleared": "Complimentary days removed",
+      "graceUntil": "Learning kept until {{date}}",
+      "graceCleared": "Learning grace removed"
+    },
+    "planState": {
+      "title": "Plan and what it includes",
+      "ent": {
+        "learning": "Learning",
+        "video": "Protected video"
+      },
+      "source": {
+        "plan": "Included in the plan",
+        "pending": "From the paid plan that started",
+        "grace": "Kept until {{date}}",
+        "none": "Not in the plan"
+      },
+      "grace": "Learning kept until",
+      "graceEnded": "Ended on {{date}}",
+      "pending": "Paid plan starting later",
+      "pendingValue": "{{plan}} from {{date}}",
+      "next": "Plan at the renewal",
+      "storage": "Learning storage",
+      "storageValue": "{{used}} of {{limit}}",
+      "storageSplit": "{{base}} base and {{packs}} from extra packs",
+      "storageBase": "{{base}} base, no extra packs",
+      "over": "Over the limit: uploads stopped",
+      "packs": "Extra packs",
+      "packsNow": "Now: {{n}}",
+      "packsRenewal": "At the renewal: {{n}}",
+      "packsPending": "Paid from {{date}}: {{n}}"
     }
   },
   "plans": {
@@ -492,7 +541,28 @@
     "archiveTitle": "Archive this price?",
     "archiveMessage": "This period will have no price on the pricing page (“Contact us” shows instead). Subscriptions that use it keep it.",
     "limits": "Plan limits",
-    "limitsHint": "These limits apply to every center on the plan unless the center has its own limit, set on its page. Leave a field empty for the default to apply."
+    "limitsHint": "These limits apply to every center on the plan unless the center has its own limit, set on its page. Leave a field empty for the default to apply.",
+    "entitlements": {
+      "title": "What the plan includes",
+      "hint": "Besides running the center and its website, every center on this plan gets what you choose here.",
+      "learningOn": "Centers get Learning and {{size}} of learning storage (from the plan limits below).",
+      "learningOff": "The plan does not include Learning.",
+      "videoNeedsLearning": "Protected video needs the plan to include Learning.",
+      "videoOn": "Centers upload lesson videos, and their students watch them protected.",
+      "videoOff": "The plan does not include protected video.",
+      "byPlanNote": "These choices decide who has Learning only once “By plan” is on in the Learning settings; until then the platform setting alone decides.",
+      "byPlanLink": "Learning settings"
+    },
+    "includes": {
+      "learning": "Includes Learning and {{size}}",
+      "video": "Includes protected video",
+      "none": "No Learning"
+    },
+    "codeMissing": "No product code: add a price with its code",
+    "codeRequired": "The product code is required",
+    "codeInvalid": "Use capital letters, digits and dashes only, e.g. ECMS-LRN-M",
+    "codeHint": "Each price has its own mediafish product code, never shared between plans and add-ons.",
+    "codeHintBasic": "Left empty, the Basic plan’s ECMS-STD-M or ECMS-STD-Y is used."
   },
   "leads": {
     "boardTitle": "Leads pipeline",
@@ -802,7 +872,8 @@
         "refused": {
           "cart_not_ready": "The cart is not ready in «Billing readiness»:",
           "reference_live": "Open invoices still have live Fawry references. Wait until they are paid or expire, or cancel them from the invoice page.",
-          "attempt_live": "Payments are being checked on live orders."
+          "attempt_live": "Payments are being checked on live orders.",
+          "addons": "Some centers have extra packs in force, paid ahead or chosen for their renewal, which invoices cannot bill. Billing stays on the cart."
         },
         "switched": {
           "cart": "Cart payments are on.",
@@ -899,7 +970,32 @@
       "confirmCloseTitle": "Take Learning away?",
       "confirmCloseAll": "«Learning» stops at once in every center not on the list; their courses and data stay.",
       "confirmCloseSome": "«Learning» stops at once in the centers you removed from the list; their courses and data stay.",
-      "confirmClose": "Take away"
+      "confirmClose": "Take away",
+      "byPlan": "By plan",
+      "byPlanOn": "Each center’s plan decides what it has: the Learning plan, trials and founding centers include Learning; the Basic plan includes it only until the center’s “Learning kept until” date. The centers chosen below have Learning whatever their plan.",
+      "byPlanOff": "The plan does not matter: every center has Learning whatever its plan. Turn it on to let the plan decide.",
+      "byPlanNoAll": "No effect while Learning is offered to the centers chosen below only.",
+      "allByPlan": "Offer Learning to every center whose plan includes it",
+      "allOnByPlan": "Learning is offered to every center whose plan includes it, current and new, and to the centers chosen below.",
+      "listExceptions": "These centers have Learning whatever their plan (such as the demo center).",
+      "videoExplainByPlan": "Centers upload lesson videos; they are converted and shown to students encrypted, with a watermark carrying the student’s details. Protected video is offered only to centers that have Learning and, with “By plan”, whose plan includes protected video.",
+      "videoAllByPlan": "Centers on plans with protected video",
+      "videoAllByPlanHint": "Offered to every center that has Learning and whose plan includes protected video, and to the centers chosen below.",
+      "videoListExceptions": "These centers have protected video whatever their plan, as long as they have Learning.",
+      "videoNoLearningByPlan": "The marked centers do not have Learning because their plan does not include it, so protected video will not reach them until you add them to the Learning list above or they move to the Learning plan.",
+      "confirmAllByPlanMessage": "Learning will appear in every center whose plan includes it; students reach it only once the center owner accepts the learning data processing notice and turns it on.",
+      "confirmByPlanTitle": "Let each center’s plan decide what it has?",
+      "confirmByPlanCount": "Learning stops at once in the centers whose plan does not include it and that have no running “Learning kept until” date: {{n}}. Their courses and data stay and come back when they upgrade to the Learning plan.",
+      "confirmByPlanNone": "No center loses Learning now; from now on the plan decides what each center has.",
+      "confirmByPlanUnknown": "Learning stops at once in the centers whose plan does not include it and that have no running “Learning kept until” date. Their courses and data stay and come back when they upgrade to the Learning plan.",
+      "confirmByPlan": "Turn on “By plan”",
+      "confirmByPlanOffTitle": "Offer Learning to every center whatever its plan?",
+      "confirmByPlanOffMessage": "Learning will appear in every center, Basic plan centers included; students reach it only once the center owner accepts the learning data processing notice and turns it on.",
+      "confirmByPlanOff": "Offer to every center",
+      "confirmVideoByPlanCount": "Protected video uploads and playback stop at once in the centers whose plan includes Learning without protected video: {{n}}; live viewing sessions end within a minute. Uploaded videos are kept.",
+      "confirmVideoByPlanUnknown": "Protected video uploads and playback stop at once in the centers whose plan does not include protected video; live viewing sessions end within a minute. Uploaded videos are kept.",
+      "noneAll": "No center chosen.",
+      "noneByPlan": "No center chosen: Learning follows the plans only."
     },
     "apps": {
       "availabilityTitle": "ECMS Pro app availability",
@@ -1354,11 +1450,16 @@
         "clock_skew": "Clock difference with mediafish",
         "callback_seen": "A callback from mediafish received",
         "cart_api": "mediafish cart addon",
-        "cart_methods": "mediafish cart payment methods"
+        "cart_methods": "mediafish cart payment methods",
+        "product_codes": "Its own product code for every plan and add-on price",
+        "addon_prices_set": "Add-on prices",
+        "cart_lines": "Order lines in the mediafish cart (extra packs and upgrades)"
       },
       "fix": {
         "totp_enrolled": "Set up two-step verification",
-        "prices_set": "Plans and prices"
+        "prices_set": "Plans and prices",
+        "product_codes": "Plans and prices",
+        "addon_prices_set": "Plans and prices"
       }
     },
     "errors": {
@@ -1499,6 +1600,14 @@
           "subscription_free": "A founding (free) center"
         }
       }
+    },
+    "lines": {
+      "title": "Lines",
+      "prorated": "{{days}} of {{of}} days",
+      "unit": "Unit price: {{price}}",
+      "list": "Of the full-period price {{price}}",
+      "total": "Total incl. VAT",
+      "mismatch": "The lines do not add up to the document’s amount ({{amount}}). Check the reconciliation."
     }
   },
   "limits": {
@@ -1516,8 +1625,11 @@
     "source": {
       "center": "Center’s own limit",
       "plan": "From the plan",
-      "default": "Default"
-    }
+      "default": "Default",
+      "addon": "With extra packs"
+    },
+    "addonSplit": "{{base}} ({{source}}) + {{packs}} from extra packs",
+    "packsOnTop": "{{packs}} from extra packs are added on top"
   },
   "learning": {
     "refresh": "Refresh",
@@ -1590,6 +1702,40 @@
       "sessions": "Viewing sessions",
       "uploaded": "Uploaded",
       "transcode": "Processing minutes / limit"
+    }
+  },
+  "addons": {
+    "title": "Add-ons",
+    "subtitle": "Bought with the subscription and renewed with it; they raise the center’s limits by the number of packs.",
+    "new": "New add-on",
+    "empty": "No add-ons yet",
+    "unit": "Adds {{size}} per pack",
+    "noPrices": "No prices yet, so it is not offered",
+    "perMonth": "a month per pack",
+    "perYear": "a year per pack",
+    "requires": {
+      "learning": "With a plan that includes Learning",
+      "video": "With a plan that includes protected video"
+    },
+    "max": "At most {{n}} per center",
+    "prices": "Prices per pack",
+    "pricesHint": "A saved price is never edited: add a new one. The price is per pack and renews with the center’s subscription.",
+    "newPrice": "New pack price",
+    "preview": "As shown at checkout",
+    "previewNote": "The center owner sees the add-on on the subscription page with the plans that include what it needs; bought mid-period, only the remaining days are paid.",
+    "details": "Add-on details",
+    "backToPlans": "Plans and prices",
+    "unitTitle": "What the add-on raises",
+    "unitHint": "Choose the limit each pack raises and by how much. This cannot change once the add-on exists.",
+    "unitFixed": "This cannot change once the add-on exists: the centers that bought it count on it. To change it, create a new add-on.",
+    "limitKey": "Limit raised",
+    "unitValue": "Increase per pack",
+    "requiresLabel": "Needs in the center’s plan",
+    "requiresHint": "The add-on is offered only to centers whose plan includes it.",
+    "requiresOption": {
+      "none": "Nothing (any paid plan)",
+      "learning": "Learning",
+      "video": "Protected video"
     }
   }
 }

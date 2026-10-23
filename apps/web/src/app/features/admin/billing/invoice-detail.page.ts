@@ -21,6 +21,7 @@ import { PLATFORM_SCOPE } from '../platform-api';
 import { PlatformAccess } from '../platform-access';
 import { BillingApi } from './billing-api';
 import { eventOutcomeText, invoiceActions, type InvoiceActionOption } from './billing-view';
+import { BillingLines } from './billing-lines';
 import { InvoiceActionDialog, type InvoiceActionData } from './invoice-action.dialog';
 
 type Load = 'loading' | 'ready' | 'missing' | 'error';
@@ -37,11 +38,13 @@ const OP_TONE: Record<string, string> = { pending: 'info', in_flight: 'info', in
  * longer has it), each with a required reason (InvoiceActionDialog). OWNER: W4.
  * Cart payments (W2): a MIRROR invoice (written paid for an order) links to its order and offers no refresh-link /
  * cancel-reference (billing-view.ts invoiceActions).
+ * Phase 10 (W2): the invoice's lines (BillingLines; a mirror invoice reads its order's) and the kind «ترقية أو إضافة مساحة».
  */
 @Component({
   selector: 'ecms-invoice-detail-page',
   imports: [
-    RouterLink, TranslocoPipe, TuiBadge, TuiButton, TuiHint, TuiIcon, TuiLoader, TuiStatus, PageHeader, EmptyState, StatusBadge, SaasMoneyPipe, ...I18N_PIPES,
+    RouterLink, TranslocoPipe, TuiBadge, TuiButton, TuiHint, TuiIcon, TuiLoader, TuiStatus, PageHeader, EmptyState, StatusBadge, SaasMoneyPipe, BillingLines,
+    ...I18N_PIPES,
   ],
   providers: [PLATFORM_SCOPE],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -96,6 +99,8 @@ const OP_TONE: Record<string, string> = { pending: 'info', in_flight: 'info', in
                     <div class="big"><span class="b-label">{{ 'platform.billing.detail.residual' | transloco }}</span><span class="b-value" [class.due]="inv.amountResidual > 0">{{ inv.amountResidual | saasMoney }}</span></div>
                   }
                 </div>
+                <!-- Phase 10: the invoice's lines (a mirror invoice: its order's) -->
+                <ecms-billing-lines [lines]="inv.lines" [amountGross]="inv.amountGross" />
                 <dl class="kv">
                   <dt>{{ 'platform.billing.detail.center' | transloco }}</dt>
                   <dd><a class="link" [routerLink]="['/m/tenant', inv.tenantId]"><bdi>{{ inv.tenantName }}</bdi></a> · <bdi dir="ltr" class="mono">{{ inv.tenantSlug }}</bdi></dd>
@@ -274,6 +279,8 @@ const OP_TONE: Record<string, string> = { pending: 'info', in_flight: 'info', in
       .act { padding: 0; border: 0; }
       .act-hint { display: none; }
     }
+    /* Taiga's negative red on the secondary fill is 4.1:1: the theme's «bad» text colour keeps 4.5:1 (axe color-contrast) */
+    [tuiButton][data-appearance='secondary-destructive'] { color: var(--ecms-bad); }
   `,
 })
 export class InvoiceDetailPage {

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { platformPermsFor, type PlatformRole, type SaasSubscriptionDto } from '@ecms/shared';
+import { platformPermsFor, type PlatformRole, type SaasConsolePlanState, type SaasSubscriptionDto, type SubscriptionState } from '@ecms/shared';
 import {
-  actorOf, countdownTarget, daysLeft, eventIcon, eventReasonKey, forceStateTargets, overrideActions, overrideOfEvent, overridePerm, overrideRefusal,
+  SYSTEM_NOTE_REASONS, actorOf, countdownTarget, daysLeft, eventIcon, eventReasonKey, forceStateTargets, graceStatus, overrideActions, overrideOfEvent, overridePerm,
+  overrideRefusal, packRows, storageMeter,
 } from './subscription-view';
 
 const sub = (over: Partial<SaasSubscriptionDto> = {}): SaasSubscriptionDto => ({
@@ -135,7 +136,7 @@ describe('overrideRefusal', () => {
 });
 
 describe('eventReasonKey: the reasons the API writes itself read in the console\'s words', () => {
-  const ev = (kind: string, actor: string, reason: string | null, fromState: string | null = null) => ({ kind, actor, reason, fromState });
+  const ev = (kind: string, actor: string, reason: string | null, fromState: SubscriptionState | null = null) => ({ kind, actor, reason, fromState });
   it('the first event (whoever created the center), a lifecycle step and the 0002 founding backfill; anything else as written', () => {
     expect(eventReasonKey(ev('trial_started', 'admin:1', 'created'))).toBe('created');
     expect(eventReasonKey(ev('state_changed', 'system', 'created'))).toBe('created');
@@ -148,5 +149,89 @@ describe('eventReasonKey: the reasons the API writes itself read in the console\
     expect(eventReasonKey(ev('state_changed', 'odoo', 'paid', 'past_due'))).toBeNull();
     expect(eventReasonKey(ev('state_changed', 'system', 'something new', 'trialing'))).toBeNull();
     expect(eventReasonKey(ev('state_changed', 'system', null))).toBeNull();
+  });
+});
+
+/* ------------------------------------------------------------------ Phase 10 (W2): the plan state and «استمرار التعلّم» */
+
+const GiB = 1024 ** 3;
+const planState = (p: Partial<SaasConsolePlanState> = {}): SaasConsolePlanState => ({
+  entitlements: { learning: false, video: false, source: { learning: 'none', video: 'none' }, graceUntil: null },
+  learningGraceUntil: null, pendingPlan: null, nextPlan: null, addons: [], learningStorage: null, ...p,
+});
+const pack = (p: Partial<SaasConsolePlanState['addons'][number]> = {}): SaasConsolePlanState['addons'][number] => ({
+  code: 'learning_storage_5gb', name: { ar: 'مساحة تعلّم إضافية 5 جيجابايت', en: 'Extra learning storage 5 GB' }, limitKey: 'learningStorageBytes', unitValue: 5 * GiB,
+  quantity: 0, nextQuantity: null, pendingQuantity: null, pendingFrom: null, ...p,
+});
+
+describe('Phase 10: «استمرار التعلّم» (learning-grace) among the overrides', () => {
+  it('offered (after «تغيير الباقة أو المدة») once the API answers the plan state; not before (an API without it has no route)', () => {
+    expect(actions(sub({ planState: planState() }), 'owner')).toEqual(['extend-trial', 'exempt', 'set-plan', 'learning-grace', 'set-founding', 'force-state', 'note']);
+    expect(actions(sub({ planState: planState() }), 'accounting')).toContain('learning-grace');
+    expect(actions(sub({ planState: planState() }), 'support')).toEqual(['extend-trial']);
+    expect(actions(sub(), 'owner')).not.toContain('learning-grace');
+    expect(overridePerm('learning-grace')).toBe('subscription:override');
+  });
+
+  it('a founding center needs none (its plan includes «التعلّم»); a paying one may set or clear it whatever its plan', () => {
+    const why = (s: SaasSubscriptionDto) => overrideActions(s, () => true).find((a) => a.action === 'learning-grace')!.disabledWhy;
+    expect(why(sub({ billingMode: 'free', state: 'active', planState: planState() }))).toBe('founding');
+    expect(why(sub({ state: 'active', planState: planState({ learningGraceUntil: '2026-11-30' }) }))).toBeNull();
+    expect(why(sub({ state: 'active', planState: planState({ entitlements: { learning: true, video: true, source: { learning: 'plan', video: 'plan' }, graceUntil: null } }) }))).toBeNull();
+  });
+
+  it('its timeline event and the platform\'s own notes (migration 0018, the rollover) read in words; staff notes as written', () => {
+    expect(overrideOfEvent({ kind: 'admin_override', details: { action: 'learning-grace', learningGraceUntil: '2026-12-31' } })).toBe('learning-grace');
+    expect(eventIcon({ kind: 'note' })).toBe('sticky-note');
+    for (const r of SYSTEM_NOTE_REASONS) expect(eventReasonKey({ kind: 'note', actor: 'system', reason: r, fromState: 'active' })).toBe(r);
+    expect(eventReasonKey({ kind: 'note', actor: 'admin:2', reason: 'learning_grace', fromState: 'active' })).toBeNull();
+    expect(eventReasonKey({ kind: 'note', actor: 'system', reason: 'something_else', fromState: 'active' })).toBeNull();
+  });
+});
+
+describe('Phase 10: the plan state of the panel', () => {
+  it('the packs: in force, what the renewal bills (next ?? pending ?? quantity), paid ahead; empty rows are history', () => {
+    const ps = planState({ addons: [
+      pack({ quantity: 2 }),
+      pack({ code: 'b', quantity: 2, nextQuantity: 0 }),
+      pack({ code: 'c', quantity: 1, pendingQuantity: 3, pendingFrom: '2026-12-01' }),
+      pack({ code: 'gone', quantity: 0, nextQuantity: null, pendingQuantity: 0 }),
+    ] });
+    expect(packRows(ps).map((r) => [r.code, r.quantity, r.renewal, r.pending, r.pendingFrom])).toEqual([
+      ['learning_storage_5gb', 2, 2, null, null], ['b', 2, 0, null, null], ['c', 1, 3, 3, '2026-12-01'],
+    ]);
+    expect(packRows(null)).toEqual([]);
+  });
+
+  it('«يستمر التعلّم حتى»: running through its last day (inclusive), then ended; none without a date', () => {
+    expect(graceStatus(planState({ learningGraceUntil: '2026-11-30' }), '2026-11-30')).toEqual({ key: 'running', date: '2026-11-30' });
+    expect(graceStatus(planState({ learningGraceUntil: '2026-11-30' }), '2026-12-01')).toEqual({ key: 'ended', date: '2026-11-30' });
+    expect(graceStatus(planState(), '2026-11-30')).toBeNull();
+  });
+
+  it('the learning storage meter: used of the limit (capped at 100 %), over when the packs left (nothing is deleted)', () => {
+    const st = (usedBytes: number, limitBytes: number) => planState({ learningStorage: { usedBytes, limitBytes, baseBytes: 5 * GiB, addonBytes: limitBytes - 5 * GiB } });
+    expect(storageMeter(st(2.5 * GiB, 10 * GiB))).toEqual({ pct: 25, over: false });
+    expect(storageMeter(st(12 * GiB, 10 * GiB))).toEqual({ pct: 100, over: true });
+    expect(storageMeter(planState())).toBeNull();
+  });
+
+  it('every text of the plan state and the grace dialog exists in both languages', async () => {
+    const { readFileSync } = await import('node:fs');
+    const get = (o: unknown, path: string): unknown => path.split('.').reduce<unknown>((x, k) => (x as Record<string, unknown> | undefined)?.[k], o);
+    const keys = new Set<string>();
+    for (const f of ['plan-state.ts', 'override.dialog.ts', 'subscription-panel.ts', 'create-center.page.html', 'create-center.page.ts']) {
+      const src = readFileSync(new URL(`./${f}`, import.meta.url), 'utf8');
+      for (const m of src.matchAll(/'platform\.((?:subscription|create)\.[a-zA-Z0-9_.-]+)'/g)) if (!m[1]!.endsWith('.')) keys.add(m[1]!);
+    }
+    for (const k of ['plan', 'pending', 'grace', 'none']) keys.add(`subscription.planState.source.${k}`);
+    for (const k of ['learning', 'video']) keys.add(`subscription.planState.ent.${k}`);
+    for (const r of SYSTEM_NOTE_REASONS) keys.add(`subscription.reasons.${r}`);
+    keys.add('subscription.actions.learning-grace').add('subscription.actions.learning-graceHint').add('subscription.refused.learning_grace_invalid');
+    expect(keys.size).toBeGreaterThan(30);
+    for (const lang of ['ar', 'en']) {
+      const texts = JSON.parse(readFileSync(new URL(`../../../../../public/i18n/platform/${lang}.json`, import.meta.url), 'utf8')) as unknown;
+      for (const k of keys) expect(typeof get(texts, k) === 'string' && (get(texts, k) as string).length > 0, `${lang}: platform.${k}`).toBe(true);
+    }
   });
 });

@@ -6,9 +6,10 @@
  */
 import {
   SAAS_ADMIN_INVOICE_ACTIONS, SAAS_ADMIN_ORDER_ACTIONS, SAAS_CLOSE_MISSING_REFUSALS, SAAS_LATE_APPLY_BLOCKS, SAAS_MODE_SWITCH_ERROR, SAAS_MODE_SWITCH_REFUSALS,
-  SAAS_ORDER_RECONCILE_FINDINGS, SAAS_READINESS_KEYS, SAAS_RECONCILE_MISMATCHES, addDays,
+  SAAS_ORDER_RECONCILE_FINDINGS, SAAS_READINESS_KEYS, SAAS_READINESS_KEYS_P10, SAAS_RECONCILE_MISMATCHES, addDays, saasLinesTotal,
   type ApiError, type SaasAdminInvoiceAction, type SaasAdminOrderAction, type SaasAgingBucket, type SaasBillingReadiness, type SaasInvoiceAdminDto,
-  type SaasLateApplyBlock, type SaasModeSwitchRefusal, type SaasOrderAdminDto, type SaasReadinessKey, type SaasRevenueRow,
+  type SaasLateApplyBlock, type SaasLineDto, type SaasModeSwitchRefusal, type SaasOrderAdminDto, type SaasReadinessKey, type SaasReadinessKeyP10,
+  type SaasRevenueRow,
 } from '@ecms/shared';
 
 export interface InvoiceActionOption {
@@ -137,15 +138,22 @@ export function cartReadiness(r: SaasBillingReadiness | null): { known: boolean;
   return { known: true, ready: failed.length === 0, failed };
 }
 
+/**
+ * Why a mode switch is refused: A1/B4's reasons and Phase 10's `addons` (cart → invoice while any subscription has
+ * packs in force, paid ahead or chosen for its renewal — invoice mode could not bill them; `details.count`).
+ */
+export const MODE_SWITCH_REFUSALS = [...SAAS_MODE_SWITCH_REFUSALS, 'addons'] as const;
+export type ModeSwitchRefusal = SaasModeSwitchRefusal | 'addons';
+
 /** A refused mode switch (422 mode_switch_refused): why, the readiness items it names, how many it counted. */
-export function modeSwitchRefusal(err: unknown): { why: SaasModeSwitchRefusal; failed: SaasReadinessKey[]; count: number | null } | null {
+export function modeSwitchRefusal(err: unknown): { why: ModeSwitchRefusal; failed: ReadinessKey[]; count: number | null } | null {
   const body = ((err as { error?: unknown } | null)?.error ?? null) as Partial<ApiError> | null;
   if (body?.code !== SAAS_MODE_SWITCH_ERROR) return null;
   const why = body.details?.['why'];
-  if (!(SAAS_MODE_SWITCH_REFUSALS as readonly unknown[]).includes(why)) return null;
+  if (!(MODE_SWITCH_REFUSALS as readonly unknown[]).includes(why)) return null;
   const f = body.details?.['failed'];
   const c = body.details?.['count'];
-  return { why: why as SaasModeSwitchRefusal, failed: Array.isArray(f) ? f.filter(isReadinessKey) : [], count: typeof c === 'number' ? c : null };
+  return { why: why as ModeSwitchRefusal, failed: Array.isArray(f) ? f.filter(isReadinessKey) : [], count: typeof c === 'number' ? c : null };
 }
 
 /**
@@ -199,8 +207,13 @@ export const yesterday = (today: string): string => addDays(today, -1);
 
 /* ------------------------------------------------------------------ readiness «جاهزية الفوترة» */
 
+/** A readiness item's key: Phase 2's and the cart's, and Phase 10's three (B1 appends them in its merge). */
+export type ReadinessKey = SaasReadinessKey | SaasReadinessKeyP10;
+/** Every readiness key in display order (Phase 10's after the others; a key B1 already appended is not repeated). */
+export const READINESS_KEYS: readonly ReadinessKey[] = [...new Set<ReadinessKey>([...SAAS_READINESS_KEYS, ...SAAS_READINESS_KEYS_P10])];
+
 export interface ReadinessRow {
-  key: SaasReadinessKey;
+  key: ReadinessKey;
   /** ok = passes; fail = a required item that does not; info = an informative item that does not yet */
   status: 'ok' | 'fail' | 'info';
   required: boolean;
@@ -213,14 +226,17 @@ export interface ReadinessRow {
 
 const ISO_TS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/;
 
-/** Where an item is fixed in the console (A4's /security; the plans page); the rest is Odoo's or the server's. */
-export const READINESS_LINKS: Partial<Record<SaasReadinessKey, string>> = { totp_enrolled: '/security', prices_set: '/plans' };
+/**
+ * Where an item is fixed in the console (A4's /security; the plans page — Phase 10: every price's own product code,
+ * the add-ons' prices, both on «الباقات والأسعار»); the rest is Odoo's or the server's.
+ */
+export const READINESS_LINKS: Partial<Record<ReadinessKey, string>> = { totp_enrolled: '/security', prices_set: '/plans', product_codes: '/plans', addon_prices_set: '/plans' };
 
 /** The checklist in the shared key order (unknown keys from a newer API at the end). */
 export function readinessRows(r: SaasBillingReadiness): ReadinessRow[] {
   const rank = (k: string) => {
-    const i = (SAAS_READINESS_KEYS as readonly string[]).indexOf(k);
-    return i < 0 ? SAAS_READINESS_KEYS.length : i;
+    const i = (READINESS_KEYS as readonly string[]).indexOf(k);
+    return i < 0 ? READINESS_KEYS.length : i;
   };
   return [...r.items].sort((a, b) => rank(a.key) - rank(b.key)).map((i) => ({
     key: i.key, required: i.required, link: i.ok ? null : (READINESS_LINKS[i.key] ?? null),
@@ -233,7 +249,7 @@ export function readinessRows(r: SaasBillingReadiness): ReadinessRow[] {
 export const readinessBlockers = (r: SaasBillingReadiness): SaasReadinessKey[] => r.items.filter((i) => i.required && !i.ok).map((i) => i.key);
 
 /** Known readiness keys (a 422 readiness_failed lists them in details.failed). */
-export const isReadinessKey = (k: unknown): k is SaasReadinessKey => (SAAS_READINESS_KEYS as readonly unknown[]).includes(k);
+export const isReadinessKey = (k: unknown): k is ReadinessKey => (READINESS_KEYS as readonly unknown[]).includes(k);
 
 /* ------------------------------------------------------------------ refusals */
 
@@ -272,9 +288,19 @@ export function billingAdminErrorKey(err: unknown): string | null {
 }
 
 /** The failing readiness items of a 422 readiness_failed (enabling billing in production), known keys only. */
-export function readinessFailed(err: unknown): SaasReadinessKey[] {
+export function readinessFailed(err: unknown): ReadinessKey[] {
   const body = ((err as { error?: unknown } | null)?.error ?? null) as Partial<ApiError> | null;
   if (body?.code !== 'readiness_failed') return [];
   const f = body.details?.['failed'];
   return Array.isArray(f) ? f.filter(isReadinessKey) : [];
+}
+
+/* ------------------------------------------------------------------ Phase 10: lines (the kind `change` and the cancel reason `repriced` are the registry's labels) */
+
+/** What the lines table shows: the lines and whether they add up to the document's amount (they must: B1's invariant). */
+export function linesView(lines: readonly SaasLineDto[] | null | undefined, amountGross: number): { lines: SaasLineDto[]; total: number; matches: boolean } | null {
+  if (!lines?.length) return null;
+  const sorted = [...lines].sort((a, b) => a.lineNo - b.lineNo);
+  const total = saasLinesTotal(sorted);
+  return { lines: sorted, total, matches: Math.round(total * 100) === Math.round(amountGross * 100) };
 }

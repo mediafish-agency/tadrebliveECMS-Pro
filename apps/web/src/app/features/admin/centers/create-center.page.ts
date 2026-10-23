@@ -8,7 +8,7 @@ import { TuiBadge, TuiButtonLoading, TuiStatus, TuiStepper } from '@taiga-ui/kit
 import { TranslocoPipe } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
 import {
-  DEFAULT_LIFECYCLE, RESERVED_SLUGS, SAAS_FOUNDING_PLAN, SAAS_STANDARD_PLAN, TENANT_STATUS, TID, toLocalEgPhone,
+  DEFAULT_LIFECYCLE, RESERVED_SLUGS, SAAS_BASIC_PLAN, SAAS_FOUNDING_PLAN, SAAS_TRIAL_PLAN, TENANT_STATUS, TID, toLocalEgPhone,
   type CreateTenantRequest, type CreateTenantResponse, type L, type ProvisionStatus,
 } from '@ecms/shared';
 import { ModelApi } from '../../../core/api/model-api.service';
@@ -29,8 +29,15 @@ import { PlatformBadgesStore } from '../platform-badges';
 import { LabelFor } from '../../../engine/form/label-for';
 
 type Phase = 'form' | 'provisioning' | 'failed' | 'done';
-/** «اشتراك المركز» of a center created in the console (docs/SAAS-DESIGN.md §5.6): founding (free) or a standard trial. */
-export type CenterStart = typeof SAAS_STANDARD_PLAN | typeof SAAS_FOUNDING_PLAN;
+/**
+ * «اشتراك المركز» of a center created in the console (docs/SAAS-DESIGN.md §5.6; Phase 10 §3.6 flow 12): a trial on the
+ * Learning plan (every new trial's plan, SAAS_TRIAL_PLAN), a trial on the Basic plan, or founding (free).
+ */
+export type CenterStart = typeof SAAS_TRIAL_PLAN | typeof SAAS_BASIC_PLAN | typeof SAAS_FOUNDING_PLAN;
+const CENTER_STARTS: readonly CenterStart[] = [SAAS_TRIAL_PLAN, SAAS_BASIC_PLAN, SAAS_FOUNDING_PLAN];
+const isStart = (c: string): c is CenterStart => (CENTER_STARTS as readonly string[]).includes(c);
+/** Test id of the Basic-plan trial choice (the Learning trial keeps TID.admin.trial, the default). */
+export const BASIC_TRIAL_TID = 'admin-trial-basic';
 
 const notReserved = (c: AbstractControl): ValidationErrors | null => (RESERVED_SLUGS.includes(String(c.value)) ? { reserved: true } : null);
 const POLL_MS = 1000;
@@ -52,8 +59,10 @@ interface LeadPrefill {
 
 /**
  * OWNER: W1. /centers/new — create a center and follow provisioning live; then hand over the owner's credentials.
- * The center's subscription is an explicit choice (CreateTenantRequest.subscription.planCode): a standard trial
- * (the `standard` plan's trial days) or a founding center (free, never invoiced). `?lead=<id>` pre-fills the form from
+ * The center's subscription is an explicit choice (CreateTenantRequest.subscription.planCode): a trial on the Learning
+ * plan (the default, Phase 10: every new trial is the Learning plan; the owner picks Basic or Learning at payment), a
+ * trial on the Basic plan (no «التعلّم»), each with its plan's trial days, or a founding center (free, never
+ * invoiced). `?lead=<id>` pre-fills the form from
  * a lead («تحويل إلى مركز» on the lead page); with lead:update the request carries `leadId`, so the API links the lead to
  * the new center (`leads.tenant_id`) and marks it won in the same transaction; a note naming the center follows.
  */
@@ -73,6 +82,7 @@ export class CreateCenterPage {
   readonly lead = input<string | undefined>(undefined);
 
   protected readonly TID = ADMIN_TID;
+  protected readonly BASIC_TID = BASIC_TRIAL_TID;
   /** the wizard's own test ids (TID.platform: slug, names, create, status, password, open) */
   protected readonly TIDP = TID.platform;
   protected readonly ctx = inject(AppContext);
@@ -80,7 +90,7 @@ export class CreateCenterPage {
   protected readonly access = inject(PlatformAccess);
   /**
    * «مركز مؤسس» is a subscription override (§4.6: accounting or owner, subscription:override); support creates centers
-   * (tenant:provision) on a standard trial only, and the owner or accounting makes one founding from its page.
+   * (tenant:provision) on a trial only (either plan), and the owner or accounting makes one founding from its page.
    */
   protected readonly canFound = computed(() => this.access.can('subscription:override'));
   private api = inject(PlatformApi);
@@ -98,8 +108,8 @@ export class CreateCenterPage {
     ownerName: ['', [Validators.required, Validators.maxLength(120)]],
     ownerPhone: ['', [Validators.required, egMobileValidator]],
     ownerPassword: ['', [Validators.minLength(8)]],
-    /** a new console center starts a standard trial unless the admin picks «مركز مؤسس» */
-    start: [SAAS_STANDARD_PLAN as CenterStart, [Validators.required]],
+    /** a new console center starts a Learning-plan trial unless the admin picks the Basic plan or «مركز مؤسس» */
+    start: [SAAS_TRIAL_PLAN as CenterStart, [Validators.required]],
   });
   private slugTouched = false;
   private slugValue = toSignal(this.form.controls.slug.valueChanges, { initialValue: '' });
@@ -119,13 +129,14 @@ export class CreateCenterPage {
   readonly stepIndex = computed(() => ({ form: 0, provisioning: 1, failed: 1, done: 2 })[this.phase()]);
   /** tenant status color → Taiga status appearance */
   readonly statusAppearance = computed(() => statusAppearance(this.statusOption()?.color));
-  readonly trialDays = computed(() => this.plans()[SAAS_STANDARD_PLAN]?.trialDays ?? DEFAULT_LIFECYCLE.trialDays);
+  /** the chosen trial's days (the plan's own; the default before the plans load) */
+  readonly trialDays = computed(() => this.trialDaysOf(this.startValue() === SAAS_BASIC_PLAN ? SAAS_BASIC_PLAN : SAAS_TRIAL_PLAN));
   /** «14 يومًا» in the reader's numerals (left to right) */
-  readonly trialDaysText = computed(() => {
-    const n = this.trialDays();
-    const text = daysText(n, this.i18n.lang());
-    return text.replace(String(n), this.num.transform(n, 0));
-  });
+  readonly trialDaysText = computed(() => this.daysOf(this.trialDays()));
+  readonly learningDaysText = computed(() => this.daysOf(this.trialDaysOf(SAAS_TRIAL_PLAN)));
+  readonly basicDaysText = computed(() => this.daysOf(this.trialDaysOf(SAAS_BASIC_PLAN)));
+  /** the done step's line for the chosen start */
+  readonly startDoneKey = computed(() => ({ [SAAS_TRIAL_PLAN]: 'platform.create.startLearning', [SAAS_BASIC_PLAN]: 'platform.create.startBasic', [SAAS_FOUNDING_PLAN]: 'platform.create.startFounding' })[this.startValue()]);
   readonly centerUrl = computed(() => {
     const r = this.result();
     return r?.url || this.status()?.url || (r ? `https://${r.slug}.${this.ctx.platformHost()}` : '');
@@ -146,17 +157,25 @@ export class CreateCenterPage {
   private async loadPlans(): Promise<void> {
     try {
       const r = await firstValueFrom(this.models.search<{ code: string; name: L | null; nameAr: string; trialDays: number }>('saas-plan', {
-        domain: ['code', 'in', [SAAS_STANDARD_PLAN, SAAS_FOUNDING_PLAN]], fields: ['code', 'name', 'nameAr', 'trialDays'], active: 'all',
+        domain: ['code', 'in', [...CENTER_STARTS]], fields: ['code', 'name', 'nameAr', 'trialDays'], active: 'all',
       }));
       const out: Partial<Record<CenterStart, PlanInfo>> = {};
       for (const p of r.records) {
-        if (p.code !== SAAS_STANDARD_PLAN && p.code !== SAAS_FOUNDING_PLAN) continue;
+        if (!isStart(p.code)) continue;
         out[p.code] = { code: p.code, name: p.name ?? { ar: p.nameAr, en: p.nameAr }, trialDays: Number(p.trialDays) || 0 };
       }
       this.plans.set(out);
     } catch {
       /* the choice still works with the default texts */
     }
+  }
+
+  private trialDaysOf(code: CenterStart): number {
+    return this.plans()[code]?.trialDays ?? DEFAULT_LIFECYCLE.trialDays;
+  }
+
+  private daysOf(n: number): string {
+    return daysText(n, this.i18n.lang()).replace(String(n), this.num.transform(n, 0));
   }
 
   private async loadLead(raw: string | undefined): Promise<void> {
@@ -210,7 +229,8 @@ export class CreateCenterPage {
       nameEn: v.nameEn.trim() || null,
       ownerName: v.ownerName.trim(),
       ownerPhone: toE164(v.ownerPhone) ?? v.ownerPhone,
-      subscription: { planCode: this.canFound() ? v.start : SAAS_STANDARD_PLAN },
+      // founding is an override (subscription:override); support creates trials only
+      subscription: { planCode: v.start === SAAS_FOUNDING_PLAN && !this.canFound() ? SAAS_TRIAL_PLAN : v.start },
       ...(v.ownerPassword ? { ownerPassword: v.ownerPassword } : {}),
       ...(this.convertsLead() ? { leadId: this.prefill()!.id } : {}),
     };
