@@ -95,7 +95,7 @@ type Pane = 'edit' | 'preview';
         @if (state.draft(); as d) {
           <div class="grid with-preview" [class.narrow]="narrow()" [attr.data-pane]="pane()" [attr.inert]="state.loading() || null">
             <div class="col form">
-              <tui-tabs class="tabs" [activeItemIndex]="tabs.indexOf(tab())" (activeItemIndexChange)="tab.set(tabs[$event]!)">
+              <tui-tabs class="tabs" role="tablist" [activeItemIndex]="tabs.indexOf(tab())" (activeItemIndexChange)="tab.set(tabs[$event]!)">
                 @for (t of tabs; track t) {
                   <button tuiTab type="button" role="tab" [attr.aria-selected]="tab() === t" [id]="'post-tab-' + t" aria-controls="post-panel">
                     {{ ('cms.post.tab.' + t) | transloco }}

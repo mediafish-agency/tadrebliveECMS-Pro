@@ -35,13 +35,13 @@ type Tab = 'posts' | 'categories';
         }
       </ecms-page-header>
       @if (kind === 'help') {
-        <tui-tabs class="tabs" [activeItemIndex]="tabs.indexOf(tab())" (activeItemIndexChange)="tab.set(tabs[$event]!)">
+        <tui-tabs class="tabs" role="tablist" [activeItemIndex]="tabs.indexOf(tab())" (activeItemIndexChange)="tab.set(tabs[$event]!)">
           @for (t of tabs; track t) {
             <button tuiTab type="button" role="tab" [attr.aria-selected]="tab() === t" [id]="'help-tab-' + t" aria-controls="help-panel">{{ ('cms.posts.tab.' + t) | transloco }}</button>
           }
         </tui-tabs>
       }
-      <div id="help-panel" role="tabpanel" [attr.aria-labelledby]="'help-tab-' + tab()">
+      <div id="help-panel" [attr.role]="kind === 'help' ? 'tabpanel' : null" [attr.aria-labelledby]="kind === 'help' ? 'help-tab-' + tab() : null">
         @if (tab() === 'posts') {
           @if (kind === 'help' && !categories().length && categoriesLoaded()) {
             <p class="notice warn"><tui-icon icon="@tui.folder-plus" /><span>{{ 'cms.posts.noCategories' | transloco }}</span></p>
