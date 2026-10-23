@@ -208,7 +208,8 @@ async function ownerOf(browser: Browser, c: Center, opts: { lang?: 'ar' | 'en'; 
   const token = await signIn(page, c.url, c.phone, PASSWORD);
   // the app settled (the shell or the paywall, its lazy chunks loaded): WebKit logs an import the next navigation
   // interrupts as a console error («Importing a module script failed»)
-  await expect(page.getByTestId(TID.shell.sidebar).or(page.getByTestId(TID.subscription.paywall)).first()).toBeVisible({ timeout: 30_000 });
+  // (the shell's user menu: at 390 the side menu is a closed drawer, hidden in WebKit)
+  await expect(page.getByTestId(TID.shell.userMenu).or(page.getByTestId(TID.subscription.paywall)).first()).toBeVisible({ timeout: 30_000 });
   await net.quiet();
   if (opts.lang) await switchLanguage(page, opts.lang);
   return new Owner(c, page, ctx, watch, token);
@@ -414,6 +415,8 @@ test.describe.serial('Phase 10: two plans and storage packs', () => {
     caps = { b1: Array.isArray(bv.checkout.plans), w1: false };
     await o.page.goto(`${c.url}/subscription`);
     await expect(o.page.getByTestId(TID.subscription.page)).toBeVisible();
+    // the checkout card rendered (its billing view loaded) before W1's plan choice is looked for
+    await expect(o.page.getByTestId(TID.subscription.cart.continue)).toBeVisible({ timeout: 30_000 });
     caps.w1 = (await o.page.getByTestId(W1.option(LEARNING.code)).count()) > 0;
     test.info().annotations.push({ type: 'groups', description: `B1 ${caps.b1 ? 'on' : 'absent'} · W1 ${caps.w1 ? 'on' : 'absent'}` });
     // on p10-int every group is in: the flows below take W1's page paths, never the API stand-ins
@@ -653,7 +656,8 @@ test.describe.serial('Phase 10: two plans and storage packs', () => {
   test('E. (AR, 1440) at the renewal: the pack removed, Basic chosen; the renewal paid early bills Basic alone, pending from its first day', async ({ browser }) => {
     test.setTimeout(6 * 60_000);
     needs(caps.b1 && !!paying, 'B1 (PUT renewal; flow C–D\'s center)');
-    const o = await ownerOf(browser, paying);
+    // Arabic again (D left the owner's language English: it is the member's own, kept by the API)
+    const o = await ownerOf(browser, paying, { lang: 'ar' });
     if (caps.w1) {
       // «تغيير الباقة عند التجديد» (W1's renewal dialog): first the pack removed, then the Basic plan — each saved
       const p = o.page;
@@ -713,7 +717,7 @@ test.describe.serial('Phase 10: two plans and storage packs', () => {
   test('F. (AR 390, EN 1440) the next period paid: changes refused `renewal_paid`, the page names the day', async ({ browser }) => {
     test.setTimeout(4 * 60_000);
     needs(caps.b1 && !!paying, 'B1 (flow E\'s center)');
-    const ar = await ownerOf(browser, paying, { width: 390 });
+    const ar = await ownerOf(browser, paying, { width: 390, lang: 'ar' });
     expect(whyBlocked(await ar.call('POST', API.saas.subscriptionOrders.changeQuote, { addons: { [PACK]: 2 } }))).toBe('renewal_paid');
     expect((await ar.view()).planState!.change).toEqual({ available: false, blockedBy: 'renewal_paid' });
     const refused = await ar.call<{ code: string; details?: { why?: string } }>('POST', API.saas.subscriptionOrders.change, { addons: { [PACK]: 2 }, expectedGross: 0 });
