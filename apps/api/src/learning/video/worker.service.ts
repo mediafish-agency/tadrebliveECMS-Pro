@@ -16,6 +16,10 @@
  *                 API purges the attempt); a fresh source URL on request;
  *   4 probe       the final ladder (never above the source's displayed height; 1080p only with «جودة 1080p») and the
  *                 key groups (one per 60 s), or a PERMANENT 422 reject (too_long / no_video / unsupported / too_small);
+ *                 Phase 10 (B2, D14): the video's storage reservation re-made with ffprobe's duration (its renditions'
+ *                 upper bound, lrnVideoReserveBytes) — a video that no longer fits the center's learning storage is
+ *                 rejected there (422 reject `too_large`, the media failed `too_large`, «تعذّرت معالجة الفيديو»: the
+ *                 staff free space or buy a pack, then «إعادة المحاولة»);
  *   5 keys        one 16-byte key per group, SEALED and stored before any segment exists (content-keys.ts); the same
  *                 set again 204, a different one 409;
  *   6 upload-urls presigned PUTs (1 h; public-read, immutable, the content type signed) for paths of the ladder's
@@ -23,10 +27,12 @@
  *   7 rendition   its segments' list; the API HEADs the init segment and 3 random segments (size, ETag = MD5) and records
  *                 the rendition in the media's manifest;
  *   8 complete    every planned rendition, every key group and the poster present → the manifest written, the media
- *                 `ready`, the job `done`, the stored bytes, the source's deletion date (keep_source_days), the older
+ *                 `ready`, the job `done`, the stored bytes (source + renditions; the reservation dropped — it was the
+ *                 renditions' bound, so the center never passes its limit here), the source's deletion date (keep_source_days), the older
  *                 attempts' prefixes and keys purged, the uploader told «الفيديو جاهز للنشر»;
- *   9 fail        a retryable failure goes back to the queue after 10 min, then 60 min, up to max_attempts; a permanent one
- *                 (or the last) fails the media and tells the staff «تعذّرت معالجة الفيديو».
+ *   9 fail        a retryable failure goes back to the queue after 10 min, then 60 min, up to max_attempts (the reservation
+ *                 kept); a permanent one (or the last) fails the media — its reservation released — and tells the staff
+ *                 «تعذّرت معالجة الفيديو».
  * A lease that expires without a heartbeat is the same as a retryable `timeout` failure (the sweeper, video-jobs.ts).
  */
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -39,12 +45,13 @@ import {
   type WorkerProbeAnswer, type WorkerRendition, type WorkerUploadUrls, type WorkerUploadUrlsAnswer,
 } from '@ecms/shared';
 import { apiError } from '../../core/http/errors.js';
-import { resolveTenantLimit } from '../../core/limits/limits.js';
+import { ENTITLEMENT_JOINS, resolveTenantLimit, videoOnSql } from '../../core/limits/limits.js';
 import { platformDb } from '../../db/platform-db.js';
 import type { PlatformConn, TenantConn, TenantRecord } from '../../db/types.js';
 import { notify } from '../../modules/notifications/bus.js';
 import { pgArray } from '../../modules/billing/sql.js';
 import { workerError } from '../learning-http.js';
+import { rereserveVideo, videoReservation } from '../media/storage-quota.js';
 import { learningSetting, LEARNING_SETTING_OFF } from '../learning-state.js';
 import { apiHealth } from './api-health.js';
 import { centerRecord, onCenter } from './centers.js';
@@ -160,11 +167,15 @@ export class WorkerService {
       await this.seen(workerId, version, 'idle', s.worker.paused ? 'console' : null, capacity);
       return null;
     }
-    const videoTenants = s.video.allCenters ? null : s.video.tenantIds.filter((id) => learningVideoFor(s, id));
-    if (videoTenants && !videoTenants.length) {
+    // Phase 10 (B2): with `byPlan` on, «among centers protected video is on for» is THE rule's SQL twin inside the claim
+    // (core/limits videoOnSql over the job's center: its plan, pending plan, grace) — never a loop over the centers
+    const byPlan = s.byPlan === true;
+    const videoTenants = byPlan ? null : s.video.allCenters ? null : s.video.tenantIds.filter((id) => learningVideoFor(s, id));
+    if ((videoTenants && !videoTenants.length) || (byPlan && ((!s.allCenters && !s.tenantIds.length) || (!s.video.allCenters && !s.video.tenantIds.length)))) {
       await this.seen(workerId, version, 'idle', null, capacity);
       return null;
     }
+    const today = cairoToday();
     // a few tries: a job whose media vanished meanwhile is cancelled and the next one taken
     for (let i = 0; i < 5; i++) {
       const job = await platformDb().transaction(async (tx) => {
@@ -176,6 +187,7 @@ export class WorkerService {
           where j.status = 'queued' and j.kind = 'transcode' and j.not_before <= now()
             and coalesce(j.src_bytes, 0)::float8 * ${WORKER_LIMITS.diskFactor}::float8 + ${WORKER_LIMITS.minFreeDiskBytes}::float8 <= ${body.capacity.freeDiskBytes}::float8
             ${videoTenants ? sql`and j.tenant_id = any(${pgArray(videoTenants)}::int[])` : sql``}
+            ${byPlan ? sql`and exists (select 1 from tenants t ${ENTITLEMENT_JOINS} where t.id = j.tenant_id and ${videoOnSql(s, today)})` : sql``}
           order by j.priority desc, coalesce(f.s, 0) asc, j.created_at asc, j.id asc
           limit 1 for update of j skip locked`);
         if (!j) return null;
@@ -300,16 +312,27 @@ export class WorkerService {
       await this.finishFailed(job, tenant, reject, `probe: ${reject}`);
       throw apiError(422, 'worker_probe_rejected', { ar: 'لا يمكن معالجة هذا الفيديو.', en: 'This video cannot be processed.' }, { reject });
     }
-    return onCenter(tenant, async (db) => {
+    const storageLimit = (await resolveTenantLimit(tenant.id, 'learningStorageBytes', tenant)).value;
+    const answer = await onCenter(tenant, async (db) => {
       const m = await this.media(db, job);
       if (!m) throw leaseLost();
       const s1080 = await first<{ v: boolean }>(db, sql`select video_1080p as v from lrn_settings where id = 1`);
       const ladder = ladderFor(ladderPlanFor(s1080?.v === true), displayHeight);
       const keyGroups = Math.max(1, Math.ceil(b.durationMs / 60_000));
+      // Phase 10 (D14): the reservation re-made with ffprobe's duration — the renditions' upper bound of THIS ladder
+      const bound = videoReservation(Number(m.srcBytes ?? 0), b.durationMs / 1000, ladder.includes('1080p'));
+      const fits = await db.transaction(async (tx) => (await rereserveVideo(tx as unknown as TenantConn, m.id, bound, storageLimit)).ok);
+      if (!fits) return null;
       await exec(db, sql`update lrn_media set duration_ms = ${b.durationMs}, width = ${displayWidth}, height = ${displayHeight}, key_groups = ${keyGroups}, updated_at = now() where id = ${m.id}`);
       await exec(platformDb(), sql`update learning_jobs set duration_ms = ${b.durationMs}, ladder = ${pgArray(ladder)}::text[], stage = 'probe', updated_at = now() where id = ${id}`);
       return { ladder, keyGroups };
     });
+    if (!answer) {
+      // the learning storage cannot hold the renditions: refused like a source the probe rejects (the worker cleans up)
+      await this.finishFailed(job, tenant, 'too_large', 'probe: the learning storage is full (quota)');
+      throw apiError(422, 'worker_probe_rejected', { ar: 'لا يمكن معالجة هذا الفيديو.', en: 'This video cannot be processed.' }, { reject: 'too_large' });
+    }
+    return answer;
   }
 
   /* ---------------------------------------------------------------- 5. keys */
@@ -435,6 +458,9 @@ export class WorkerService {
         throw apiError(409, 'worker_incomplete', { ar: 'لم تكتمل بيانات الفيديو بعد.', en: 'The video is not complete yet.' }, { missing: 'poster' });
       }
       const outBytes = await this.outputBytes(store, m.cdnPrefix!);
+      // Phase 10 (D14): the reservation was the renditions' upper bound — a larger output means the bound needs a look
+      const held = await first<{ r: number }>(db, sql`select reserved_bytes::float8 as r from lrn_media where id = ${m.id}`);
+      if (held && Number(held.r) > 0 && outBytes > Number(held.r)) this.log.warn(`video ${m.id}: the renditions (${outBytes} B) exceed the reservation (${Number(held.r)} B)`);
       const keep = await first<{ d: number }>(db, sql`select keep_source_days as d from lrn_settings where id = 1`);
       await exec(db, sql`update lrn_media set status = 'ready', ready_at = now(), failure = null, poster_path = ${store.cdnUrl(`${m.cdnPrefix}/poster.jpg`)},
           stored_bytes = coalesce(src_bytes, 0) + ${outBytes}, reserved_bytes = 0,
@@ -501,7 +527,8 @@ export class WorkerService {
     const prefix = await onCenter(tenant, async (db) => {
       const m = await loadVideoMedia(db, job.mediaId);
       if (!m || m.status === 'deleted') return null;
-      await exec(db, sql`update lrn_media set status = 'failed', failure = ${code}, manifest = null, updated_at = now() where id = ${m.id}`);
+      // Phase 10 (D14): a failed video counts nothing — its reservation released
+      await exec(db, sql`update lrn_media set status = 'failed', failure = ${code}, manifest = null, reserved_bytes = 0, updated_at = now() where id = ${m.id}`);
       await exec(db, sql`delete from lrn_media_keys where media_id = ${m.id}`);
       await notify({
         kind: 'learning.video_failed', params: { mediaId: m.id, title: m.title }, link: '/learning/media', ref: { mediaId: m.id, failure: code },
