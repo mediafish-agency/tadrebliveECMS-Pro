@@ -27,6 +27,8 @@ const ICONS: Record<SubscriptionOverride, string> = {
   'set-plan': 'badge-percent',
   'force-state': 'git-branch',
   note: 'sticky-note',
+  // Phase 10 (B1 widened SUBSCRIPTION_OVERRIDES): «يستمر التعلّم حتى …»
+  'learning-grace': 'graduation-cap',
 };
 
 /**
