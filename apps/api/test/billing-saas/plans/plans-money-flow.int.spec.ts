@@ -261,6 +261,32 @@ describe.skipIf(!h.up)('Phase 10 money flow: plans, packs and changes (integrati
     expect(await t.pay.quote(y.tenantId, { planCode: 'learning' })).toMatchObject({ available: true, totalGross: prorated(5000, today, start, saasPeriodEnd(start, 'year')) });
   });
 
+  it('review #7: an upgrade keeps what the plan in force includes — a pricier plan without «التعلّم» is refused (entitlement_loss); a pack in force the target plan cannot hold is refused (addon_needs_plan)', async () => {
+    const pro = Number(((await platformDb().execute(sql`insert into plans (code, name, billable, is_public, entitlements)
+      values ('p10_no_learning', '{"ar":"باقة بلا تعلّم","en":"No learning"}'::jsonb, true, true, '{}'::jsonb) returning id`)).rows[0] as { id: number }).id);
+    await platformDb().execute(sql`insert into plan_prices (plan_id, period, amount_gross, odoo_product_code) values (${pro}, 'month', 2000, 'ECMS-NOL-M')`);
+    try {
+      const l = await center({ plan: 'learning', state: 'active', start: today, end: monthEnd(today), packs: 2 });
+      expect(await t.pay.quote(l.tenantId, { planCode: 'p10_no_learning' })).toMatchObject({ available: false, blockedBy: 'entitlement_loss', lines: [], totalGross: 0 });
+      await expect(t.pay.change(l.tenantId, 1, { planCode: 'p10_no_learning', expectedGross: 360 }))
+        .rejects.toMatchObject({ response: { code: 'plan_change_blocked', details: { why: 'entitlement_loss' } } });
+      // a Basic center still holding a pack (the console moved it to Basic «now»): the pricier plan cannot hold the pack
+      const b = await center({ plan: 'standard', state: 'active', start: today, end: monthEnd(today), packs: 1 });
+      expect(await t.pay.quote(b.tenantId, { planCode: 'p10_no_learning' })).toMatchObject({ available: false, blockedBy: 'addon_needs_plan' });
+      await expect(t.pay.change(b.tenantId, 1, { planCode: 'p10_no_learning', expectedGross: 860 }))
+        .rejects.toMatchObject({ response: { code: 'plan_change_blocked', details: { why: 'addon_needs_plan' } } });
+      // the Learning plan includes more and holds the pack: an upgrade as before
+      expect(await t.pay.quote(b.tenantId, { planCode: 'learning' })).toMatchObject({ available: true, totalGross: 500 });
+      expect(Number(((await platformDb().execute(sql`select count(*)::int as n from billing_orders where subscription_id in (${l.subscriptionId}, ${b.subscriptionId})`)).rows[0] as { n: number }).n)).toBe(0);
+      // the page: a Learning center at the 20-pack ceiling has nothing to buy — the pricier plan would take «التعلّم» away
+      const full = await center({ plan: 'learning', state: 'active', start: today, end: monthEnd(today), packs: 20 });
+      expect((await subs().centerView(full.tenantId, { change: (x) => lb().changeState(platformDb(), x) })).planState!.change).toEqual({ available: false, blockedBy: 'addon_max' });
+    } finally {
+      await platformDb().execute(sql`delete from plan_prices where plan_id = ${pro}`);
+      await platformDb().execute(sql`delete from plans where id = ${pro}`);
+    }
+  });
+
   it('packs alone on the first day of a month period: 150 × days ÷ days × 2 = 300.00; the Basic plan cannot hold packs', async () => {
     const c = await center({ plan: 'learning', state: 'active', start: today, end: monthEnd(today) });
     const q = await t.pay.quote(c.tenantId, { addons: { [PACK]: 2 } });

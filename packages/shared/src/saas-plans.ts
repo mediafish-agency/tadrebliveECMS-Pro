@@ -524,11 +524,15 @@ export interface SaasCheckoutAddonOption extends SaasPublicAddon {
  *  - period_mismatch       the running period is not one period of its price's type (current_period_end ≠ the
  *                          period end of current_period_start for price_id's `month` / `year`): the proration would
  *                          divide one type's price by the other's days, so nothing is quoted (review #4; a period type
- *                          changes at the renewal only).
+ *                          changes at the renewal only);
+ *  - entitlement_loss      the target plan does not include everything the plan in force includes (`learning`,
+ *                          `video`): a mid-period change only adds (review #7) — such a plan is a renewal choice.
+ * `addon_needs_plan` also covers a pack IN FORCE the target plan cannot hold (review #7), not only one added.
  */
 export const SAAS_CHANGE_BLOCKS = [
   'not_active', 'trial', 'free_plan', 'renewal_paid', 'cancel_scheduled', 'cart_required', 'lines_unsupported', 'billing_unavailable',
   'payment_in_progress', 'downgrade', 'nothing_to_change', 'addon_needs_plan', 'addon_max', 'price_not_set', 'period_mismatch',
+  'entitlement_loss',
 ] as const;
 export type SaasChangeBlock = (typeof SAAS_CHANGE_BLOCKS)[number];
 

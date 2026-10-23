@@ -145,7 +145,7 @@ export async function computeQuote(conn: PlatformConn, s: SubscriptionRow, req: 
   const { price: paidPrice, mismatch } = await segmentPrice(conn, s);
   if (mismatch) return { quote: blocked('period_mismatch', after(), reoffered), lines: [], plan: null, planPrice: null, voids: null };
 
-  // packs need the plan's entitlement and stay within the add-on's maximum
+  // packs ADDED need the plan's entitlement and stay within the add-on's maximum
   for (const [code, q] of Object.entries(want)) {
     if (!(q > (inForce[code] ?? 0))) continue;
     const entry = catalog.get(code)!;
@@ -165,6 +165,19 @@ export async function computeQuote(conn: PlatformConn, s: SubscriptionRow, req: 
     return { quote: blocked(why, after(), reoffered), lines: [], plan: null, planPrice: null, voids: null };
   }
   if (!planPrice) return { quote: blocked('price_not_set', after(), reoffered), lines: [], plan: null, planPrice: null, voids: null };
+  // review #7 (an upgrade by price — a cheaper plan was `downgrade` above): a change only adds — the target plan includes
+  // everything the plan in force includes, and holds every pack kept (not only those added)
+  if (plan.id !== current.id) {
+    const had = readPlanEntitlements(current.entitlements);
+    const gets = readPlanEntitlements(plan.entitlements);
+    if ((Object.keys(had) as (keyof typeof had)[]).some((k) => had[k] && !gets[k])) {
+      return { quote: blocked('entitlement_loss', after(), reoffered), lines: [], plan: null, planPrice: null, voids: null };
+    }
+    for (const [code, q] of Object.entries(want)) {
+      const entry = catalog.get(code);
+      if (q > 0 && (!entry || !planAllowsAddon(plan, entry.addon))) return { quote: blocked('addon_needs_plan', after(), reoffered), lines: [], plan: null, planPrice: null, voids: null };
+    }
+  }
   const drafts = changeLines(r.items, plan, planPrice, catalog);
   if (drafts.length > SAAS_ADDON_LIMITS.maxLines) return { quote: blocked('addon_max', after(), reoffered), lines: [], plan: null, planPrice: null, voids: null };
   const lines: SaasLineDto[] = drafts.map(({ planId: _p, priceId: _pr, addonId: _a, addonPriceId: _ap, ...l }, i) => ({ ...l, lineNo: i + 1 }));

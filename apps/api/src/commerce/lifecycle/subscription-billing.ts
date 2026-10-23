@@ -47,7 +47,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import {
-  saasRenewalAddonQuantities, type SaasCenterPlanState,
+  readPlanEntitlements, saasRenewalAddonQuantities, type SaasCenterPlanState,
   cairoToday, type LifecycleTimers, type SaasBillingMode, type SaasInvoiceCancelReason, type SaasOrderCancelReason, type SubscriptionActor,
   type SubscriptionState,
 } from '@ecms/shared';
@@ -458,11 +458,16 @@ export class SubscriptionBilling {
   private async nothingToBuy(conn: PlatformConn, s: SubscriptionRow): Promise<'addon_max' | 'nothing_to_change' | null> {
     const [cur] = s.priceId ? await conn.select().from(saasPlanPrices).where(eq(saasPlanPrices.id, s.priceId)).limit(1) : [];
     if (!cur) return null;
-    const up = await conn.execute(sql`select 1 from plan_prices pp join plans p on p.id = pp.plan_id
-      where pp.active and pp.period = ${cur.period} and pp.amount_gross > ${cur.amountGross} and p.active and p.is_public and p.billable and p.id <> ${s.planId} limit 1`);
-    if (up.rows.length) return null;
     const plan = await planById(s.planId, conn);
     if (!plan) return null;
+    // a pricier plan that keeps what this one includes (review #7: a change never takes an entitlement away)
+    const up = await conn.execute(sql`select p.entitlements from plan_prices pp join plans p on p.id = pp.plan_id
+      where pp.active and pp.period = ${cur.period} and pp.amount_gross > ${cur.amountGross} and p.active and p.is_public and p.billable and p.id <> ${s.planId}`);
+    const had = readPlanEntitlements(plan.entitlements);
+    if ((up.rows as { entitlements: unknown }[]).some((r) => {
+      const gets = readPlanEntitlements(r.entitlements);
+      return !(Object.keys(had) as (keyof typeof had)[]).some((k) => had[k] && !gets[k]);
+    })) return null;
     const rows = await addonStates(conn, s.id);
     let atMax = false;
     for (const [code, e] of await addonCatalog(conn)) {
