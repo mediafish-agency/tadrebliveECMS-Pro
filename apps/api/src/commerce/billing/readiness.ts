@@ -12,8 +12,8 @@
  *   journal · tax · outstanding_account · portal_payment   the ping checklist (§8)
  *   providers_enabled   ≥ 1 provider; in production every one `enabled` (§14 D4, odooBillingReady)
  *   prices_set          every active billable plan has an active price
- *   products_synced     each active price's Odoo product was upserted in this environment (informative: the issuer
- *                       queues it before the first invoice)
+ *   products_synced     each active plan price's and (Phase 10) each active add-on price's Odoo product was upserted in
+ *                       this environment (informative: the issuer queues it before the first invoice / order)
  *   totp_enrolled       every active console account of a TOTP_REQUIRED_ROLES role (owner, accounting) has TOTP on
  *                       (`platform_admins.totp_enabled`, A4); the detail counts who has not
  *   clock_skew          |Odoo's clock − ours| ≤ 120 s (callbacks are refused beyond ±300 s)
@@ -42,7 +42,7 @@ import { getSetting } from '../settings/platform-settings.js';
 import { loadOdooCallbackSecret, loadOdooCredentials } from '../odoo/credentials.js';
 import { OdooService } from '../odoo/odoo.service.js';
 import { currentBillingEnv } from './deployment.js';
-import { productCodeOf, productSynced } from './products.js';
+import { addonProductSynced, productCodeOf, productSynced } from './products.js';
 import { readPlanEntitlements, type PlanEntitlementKey } from '@ecms/shared';
 
 const MAX_SKEW_SEC = 120;
@@ -86,6 +86,12 @@ export class BillingReadinessService {
     for (const r of rows) {
       if (!r.price_id || !r.period) continue;
       if (!(await productSynced(platformDb(), environment, { code: r.code, name: r.name }, { odooProductCode: r.odoo_product_code, period: r.period }))) unsynced++;
+    }
+    // Phase 10: the add-ons' products too (each active price of an active add-on: its own code, ECMS-STG5-*)
+    const addonPrices = await platformDb().execute(sql`select a.code, a.name, ap.period, ap.odoo_product_code from addon_prices ap join addons a on a.id = ap.addon_id
+      where ap.active and a.active order by a.id, ap.period`);
+    for (const r of addonPrices.rows as { code: string; name: { ar: string; en: string }; period: 'month' | 'year'; odoo_product_code: string }[]) {
+      if (!(await addonProductSynced(platformDb(), environment, { code: r.code, name: r.name }, { odooProductCode: r.odoo_product_code, period: r.period }))) unsynced++;
     }
     add('products_synced', unsynced === 0, unsynced ? `${unsynced}` : null, false);
 

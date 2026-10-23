@@ -12,6 +12,9 @@ import {
   API, addDays, cairoToday, type CenterSubscriptionView, type SaasBillingReadiness, type SaasInvoiceAdminDetail, type SaasPlansResponse, type SaasSubscriptionDetail,
 } from '@ecms/shared';
 import { storedLines } from '../../../src/commerce/billing/lines.js';
+import { currentBillingEnv } from '../../../src/commerce/billing/deployment.js';
+import { productOpKey } from '../../../src/commerce/billing/keys.js';
+import { addonProductName, ensureAddonProductOp } from '../../../src/commerce/billing/products.js';
 import { SaasInvoiceIssuerService } from '../../../src/commerce/billing/issuer.js';
 import { getHooks } from '../../../src/registry/hooks.js';
 import { runInPlatformTx } from '../../../src/core/tenancy/tenant-context.js';
@@ -129,6 +132,23 @@ describe.skipIf(!h.up)('Phase 10: plans, packs and the console (integration)', (
     const miss = await call<SaasBillingReadiness>('GET', API.platform.billing.readiness);
     expect(miss.body.items.find((i) => i.key === 'addon_prices_set')).toMatchObject({ ok: false, detail: 'learning_storage_5gb/year' });
     await platformDb().execute(sql`update addon_prices set active = true where period = 'year'`);
+    // products_synced counts the add-on prices' products too (ECMS-STG5-M / -Y): both upserted → two fewer unsynced
+    const env = currentBillingEnv();
+    const packKeys = [['month', 'ECMS-STG5-M'], ['year', 'ECMS-STG5-Y']].map(([period, code]) => productOpKey(env, code!, addonProductName(
+      { code: 'learning_storage_5gb', name: { ar: 'مساحة تعلّم إضافية 5 جيجابايت', en: 'Extra learning storage 5 GB' } }, period as 'month' | 'year'), period as 'month' | 'year'));
+    const packName = (await platformDb().execute(sql`select name from addons where code = 'learning_storage_5gb'`)).rows[0] as { name: { ar: string; en: string } };
+    expect(packName.name).toEqual({ ar: 'مساحة تعلّم إضافية 5 جيجابايت', en: 'Extra learning storage 5 GB' });
+    await platformDb().execute(sql`delete from billing_ops where op_key = any(${sql.param(packKeys)}::text[])`);
+    const unsynced = async () => Number((await call<SaasBillingReadiness>('GET', API.platform.billing.readiness)).body.items.find((i) => i.key === 'products_synced')!.detail ?? 0);
+    const before = await unsynced();
+    expect(before).toBeGreaterThanOrEqual(2);
+    await runInPlatformTx(async (tx) => {
+      for (const [period, code] of [['month', 'ECMS-STG5-M'], ['year', 'ECMS-STG5-Y']] as const) {
+        await ensureAddonProductOp(tx as unknown as PlatformConn, env, { code: 'learning_storage_5gb', name: packName.name }, { odooProductCode: code, period });
+      }
+    });
+    await platformDb().execute(sql`update billing_ops set state = 'done' where op_key = any(${sql.param(packKeys)}::text[])`);
+    expect(await unsynced()).toBe(before - 2);
     h.odoo.fake.env.lines = false;
     const v13 = await call<SaasBillingReadiness>('GET', API.platform.billing.readiness);
     expect(v13.body.items.find((i) => i.key === 'cart_lines')).toMatchObject({ ok: false, required: false });
