@@ -289,13 +289,13 @@ describe('product codes, add-ons, errors, and the lists left for the groups', ()
     expect([...LEARN_QUOTA_UPSELLS]).toEqual(['addon', 'upgrade', 'contact']);
   });
 
-  it('the Phase 10 lists extend the narrow ones, which stay unchanged at step 0', () => {
-    expect(SAAS_INVOICE_KINDS_P10).toEqual([...SAAS_INVOICE_KINDS, 'change']);
+  it('the Phase 10 lists: B1 widened the narrow ones in its merge (the authorized hunks)', () => {
+    expect([...SAAS_INVOICE_KINDS]).toEqual([...SAAS_INVOICE_KINDS_P10]);
     expect(SAAS_ORDER_KINDS_P10).toEqual(SAAS_INVOICE_KINDS_P10);
-    expect(SAAS_ORDER_CANCEL_REASONS_P10).toEqual([...SAAS_ORDER_CANCEL_REASONS, 'repriced']);
-    expect(SAAS_READINESS_KEYS_P10.some((k) => (SAAS_READINESS_KEYS as readonly string[]).includes(k))).toBe(false);
-    expect(SAAS_SUBSCRIPTION_OVERRIDES_P10.some((k) => (SUBSCRIPTION_OVERRIDES as readonly string[]).includes(k))).toBe(false);
-    expect(SAAS_INVOICE_KINDS).not.toContain('change');
+    expect([...SAAS_ORDER_CANCEL_REASONS]).toEqual([...SAAS_ORDER_CANCEL_REASONS_P10]);
+    expect(SAAS_READINESS_KEYS_P10.every((k) => (SAAS_READINESS_KEYS as readonly string[]).includes(k))).toBe(true);
+    expect(SAAS_SUBSCRIPTION_OVERRIDES_P10.every((k) => (SUBSCRIPTION_OVERRIDES as readonly string[]).includes(k))).toBe(true);
+    expect(SAAS_INVOICE_KINDS).toContain('change');
   });
 
   it('the add-on engine models are defined but not served before their hooks land (W2 registers them)', () => {
