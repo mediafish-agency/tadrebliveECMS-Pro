@@ -131,6 +131,17 @@ export const NOTIF_KINDS = {
   'subscription.cancelled': { category: 'account', severity: 'warning', icon: 'calendar-x' },
   /** cart payments (C0): a renewal order is open to pay (cart mode's invoice_issued) */
   'subscription.renewal_due': { category: 'account', severity: 'info', icon: 'shopping-cart' },
+  /*
+   * Phase 10 «باقتان ومساحة إضافية» (B1 sends them; C1's texts; mediafish templates `subscription_<kind>`). Params:
+   *   plan_upgraded          plan (the plan's name, bilingual)            — a paid mid-period change moved the plan
+   *   addons_added           quantity (the packs in force after)          — a paid change / period added packs
+   *   learning_grace_ending  date (the grace's last day)                  — 14 and 3 days before it, the renewal plan without «التعلّم»
+   *   downgrade_scheduled    date (the first day without «التعلّم»)       — the renewal plan has no «التعلّم» while the plan in force has
+   */
+  'subscription.plan_upgraded': { category: 'account', severity: 'success', icon: 'sparkles' },
+  'subscription.addons_added': { category: 'account', severity: 'success', icon: 'hard-drive' },
+  'subscription.learning_grace_ending': { category: 'account', severity: 'warning', icon: 'graduation-cap' },
+  'subscription.downgrade_scheduled': { category: 'account', severity: 'info', icon: 'calendar-arrow-down' },
   /* owner / admin announcement: `title` + `body` are the text, cannot be muted */
   announcement: { category: 'announcement', severity: 'info', icon: 'megaphone' },
 } as const satisfies Record<string, NotifKindDef>;
