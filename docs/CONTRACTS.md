@@ -8018,6 +8018,14 @@ Learning only; upgrades and packs mid-period at once for the prorated difference
 trials on the Learning plan; founding keeps «التعلّم»; a paying Basic center that has it keeps it until its paid period
 ends; nothing is ever deleted.
 
+**The owner's answers to step 0's open questions (2026-10-23, binding; the plan's §2 items 8–12, §9 closed):** /pricing
+highlights «باقة التعلّم»; **a trial that pays early keeps today's rule** — the paid period, the plan and the packs start
+when the trial ends (the pending choice), decision 4's «a new period starts at payment» applies to expired / lapsed
+centers only; **changes are refused while the next period is already paid** (`renewal_paid`) — accepted for v1, and the
+screen says from which day they become possible (the pending period's first day, `pendingFrom`); **at most 20 packs per
+center** (`addons.max_quantity` 20, SAAS_ADDON_LIMITS.maxQuantity); **founding centers 5 GB**, raisable per center in
+«الحدود».
+
 **What a release of Phase 10 changes at once, and what it does not.** At deploy (platform 0018 + the groups' code):
 - VISIBLE AT ONCE: the Basic rename (only while 0002's name), the second public plan on /pricing and in the checkout,
   trials on the Learning plan (new ones and the migration's), the grace rows, both plans sold as ONE-line orders against a
@@ -8342,14 +8350,18 @@ them, never alone.
   by row; a 60-min video's completion ≤ its reservation; a pack bought → the limit +5 GiB within the cache's bump.
 - **W1 (owner UI)** — read the plan §3.6 flows 1–10, the DTOs (`SaasCenterPlanState`, `SaasCheckoutPlanOption`,
   `SaasChangeQuote`, `SAAS_CHANGE_BLOCKS`, `SaasRenewalChoiceRequest`), DESIGN.md, ARABIC-STYLE.md. Build on mocks of
-  B1's answers, then B1's branch. The quote is shown with its lines and dates before «تأكيد»; a 409
+  B1's answers, then B1's branch. `renewal_paid` is explained with its date («يمكنك الترقية أو إضافة مساحة بدءًا من
+  {{date}}», `planState.pendingPlan.from` / the addons' `pendingFrom`) — the owner's answer, never a bare refusal. The quote is shown with its lines and dates before «تأكيد»; a 409
   `change_quote_changed` re-shows the new quote; the over-limit warning before a renewal choice; the upsell on the
   learning pages for the owner and «اطلب من مالك المركز» for others. e2e: AR + EN, 390 + 1440.
 - **W2 (console)** — read the plan §3.6 flow 12, the console's plans / centers / limits / billing pages. Register the
   add-on models (authorized hunk) in the same merge as B1's hooks (rebase on B1); the entitlements editor; «الإضافات»; the
   subscription panel's plan state + `learning-grace`; create-center Basic / Learning / founding; the `addon` source in
   «الحدود»; lines in order / invoice details; readiness labels; «حسب الباقة» in the learning settings with
-  `learning-availability.ts` by plan; MRR with packs (`commerce/metrics/**`).
+  `learning-availability.ts` by plan, and the «الفيديو المحمي» / «معالجة الفيديو» section's wording (`learning-video.ts`,
+  int 21708924: with byPlan on, «جميع مراكز التعلّم» means every center whose plan includes protected video; the section
+  already keeps stored fields it does not know — `{...v, …}` in its save — so `byPlan` survives its saves); MRR with packs
+  (`commerce/metrics/**`).
 - **C1 (copy)** — read the plan §3.8, D16, LEARNING.md §3 (claims), ARABIC-STYLE.md, docs/design/copy/pricing.md. Every
   «باقة واحدة / لا إضافات مدفوعة / سعر واحد» claim, the pricing page's two cards + the pack line + the FAQ, the help
   articles, the notification texts (key names agreed with B1), LEARNING.md's storage chapter; propose plan-text changes
