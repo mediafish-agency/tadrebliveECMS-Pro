@@ -85,6 +85,12 @@ export const LRN_TID = {
     },
     planLimits: { section: 'lrn-console-plan-limits', field: (key: string) => `lrn-console-plan-limit-${key}` },
     settings: { section: 'lrn-console-settings', all: 'lrn-console-settings-all', tenants: 'lrn-console-settings-tenants', add: 'lrn-console-settings-add' },
+    /** p9c: Settings → «التعلّم»'s «الفيديو المحمي» (off / all / some + the centers) and «معالجة الفيديو» (the worker) */
+    video: {
+      mode: (m: string) => `lrn-console-video-${m}`, tenants: 'lrn-console-video-tenants', add: 'lrn-console-video-add', noLearning: 'lrn-console-video-no-learning',
+      paused: 'lrn-console-worker-paused', from: 'lrn-console-worker-from', to: 'lrn-console-worker-to', duty: 'lrn-console-worker-duty',
+      queue: 'lrn-console-worker-queue',
+    },
   },
 } as const;
 
