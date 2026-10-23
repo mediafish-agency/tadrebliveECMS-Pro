@@ -1,10 +1,11 @@
-# ECMS ↔ Odoo billing channel: API contract v1.3
+# ECMS ↔ Odoo billing channel: API contract v1.4
 
 | | |
 |---|---|
 | Version | **v1.1**, wire `schema_version: "1.0"` (unchanged on purpose, §14 D1). **v1** (§1–§9: transport, authentication, envelope, errors, idempotency, environments, conventions, `ping`, `send_otp`) was frozen at Phase 1 step 0 (`p1-0`, 2026-10-08). **v1.1** (§10–§15, plus the paragraphs marked «v1.1» inside §3–§8) is frozen at Phase 2 step 0 (`p2-0`, branch `saas-p2-0`, 2026-10-10) |
 | v1.2 | **cart payments** (§16–§22; step 0 `C0`, branch `cart-api`, 2026-10-20): an Odoo ORDER paid through every Fawry method hosted in ECMS — no invoice before payment, the card entered in ECMS. Additive: v1 / v1.1 (§1–§15) are unchanged and frozen; wire `schema_version` stays `"1.0"` (§16.1). Source: `docs/CART-PAYMENTS-PLAN.md` §A–§B; ECMS types `@ecms/shared` **`saas-orders.ts`**; the Odoo side is the new addon `mf_ecms_billing_cart` (O2) and the hardening of `mf_ecms_billing_api` 19.0.1.4.0 (O1) |
 | v1.3 | **the card by Fawry's Web Client Card Tokenization plugin** (§23; owner decision 2026-10-20, branch `cart-plugin`): neither ECMS nor Odoo ever receives a card number, expiry or CVV — the card is typed on Fawry's plugin page, Odoo keeps Fawry's token, the last four digits and the brand, and a saved token is charged without a CVV (3DS on). New callname `start_card_tokenization`, Odoo's card return controller, `init_payment` card = `token_id` only (`400 card_data_not_accepted` otherwise), `get_config.cart.card_entry: "fawry_plugin"`. Additive on the wire; §23.0 lists the v1.2 paragraphs it supersedes. Odoo: `mf_ecms_billing_cart` 19.0.1.1.0 |
+| v1.4 | **order lines** (§24; step 0 `p10-0`, 2026-10-23; docs/PHASE10-PLANS-PLAN.md — two plans and storage add-ons): `create_order` takes `lines[]` (1–10 products, an integer quantity, a gross unit price VAT included) instead of one `product_code`; the order object and the invoice object gain `lines`; `get_config.cart.lines: true` announces it. Additive: a v1.3 request (one `product_code`) is valid and answered as before; `schema_version` stays `"1.0"`; no new callname, event or error code. Odoo: `mf_ecms_billing_api` **19.0.1.5.0** (the invoice's lines) + `mf_ecms_billing_cart` **19.0.1.2.0** (the order's lines). ECMS types `@ecms/shared` `saas-orders.ts` (`OdooOrderLineRequest`, `OdooCreateOrderLinesRequest`, `OdooOrderLine`, `OdooCartConfig.lines`) and `saas-billing.ts` (`OdooInvoiceLine`) |
 | Source | `docs/SAAS-DESIGN.md` §3 (decisions), the Odoo addon's `doc/API.md` v1.1 (its §14 lists every difference from the v1 draft; all of them are folded in here), this file (the wire contract) |
 | Owner | the step-0 lead (`p1-0`, then `p2-0`). **Read-only** for O1 / O2 (the Odoo addons `mf_ecms_billing_api` + `mf_ecms_billing_otp`), B1 (the ECMS client `apps/api/src/commerce/odoo/**`, the billing worker, the fake `apps/api/test/fakes/fake-odoo-server.ts`) and R1 (the money review) |
 | Frozen | everything. A change is a new version section (v1.2, v2…), never an in-place edit; additive response keys are allowed in a minor version and clients ignore unknown keys |
@@ -1586,3 +1587,216 @@ provider_error`, the attempt pending until `/__order_pay`) · `4000000000000069`
 field → `400 card_data_not_accepted` before anything else; the call log drops those keys); a running attempt does not
 prevent `start_card_tokenization`; the 3DS page (Approve / Decline → paid / `three_ds_failed`) is §22.5's. `/__card_seen` stays empty (no card ever reaches the fake Odoo); the
 fake Fawry's own page is the only place a test card number is typed.
+
+---
+
+# v1.4 — order lines (§24)
+
+> Step 0 `p10-0` of `docs/PHASE10-PLANS-PLAN.md` (owner decisions 2026-10-23: «الباقة الأساسية» and «باقة التعلّم», the
+> storage pack «مساحة تعلّم إضافية 5 جيجابايت», upgrades and packs mid-period prorated). Everything below is ADDITIVE:
+> §1–§23 are unchanged and frozen. Where §24 and the plan differ, this file wins; the addons' `doc/API.md` mirror it word
+> for word (O1).
+
+## 24. Order lines
+
+### 24.0 Scope, compatibility, detection
+
+- **Why.** From Phase 10 one payment may hold several products: a plan for a period AND storage packs for the same
+  period, or — mid-period — a plan's prorated difference and / or packs for the remaining days. ECMS sends them as lines
+  of ONE order (Odoo's rule «one open order per customer and environment», §18.1, is unchanged), and Odoo books them as
+  lines of ONE invoice at payment.
+- **What changes:** `create_order` accepts `lines[]` (§24.1) in place of `product_code`; the order object (§17) and the
+  invoice object (§10.5) gain `lines` (§24.3, §24.5); `get_config.cart` gains `lines` and `max_lines` (§24.4). Nothing
+  else: no callname, no event type, no error code, no change to payments, cancels, resets, polls, the card plugin, the
+  pay page, the crons or the reconciliation. `create_invoice` (invoice mode, §10.4) stays ONE line: Phase 10's packs and
+  mid-period changes are cart mode only (ECMS refuses them in invoice mode: `cart_required`).
+- **v1.3 callers keep working:** a `create_order` with `product_code` and no `lines` is exactly §18.1 (one line, quantity
+  1, `price_unit = price_gross`), and its order object carries one line in `lines`.
+- **Detection:** ECMS sends `lines` ONLY when the last `get_config` answered `cart.lines: true` (a v1.4 cart addon). It
+  then ALWAYS sends `lines` (also for a single plan line) and never `product_code`. Against a v1.3 Odoo ECMS sends a
+  plan-only order as v1.3 (`product_code`) and offers no packs and no mid-period change (`lines_unsupported`). A
+  request with `lines` that reaches a v1.3 Odoo is refused there (`400 invalid_field` `product_code`, its required
+  field): it can never be booked as one product at the total.
+- **Odoo:** `mf_ecms_billing_api` 19.0.1.5.0 (`_ecms_build_invoice` takes lines; the invoice object's `lines`) and
+  `mf_ecms_billing_cart` 19.0.1.2.0 (the model `mf.ecms.billing.order.line`, `create_order` with `lines`, the order
+  object's `lines`, the booking at payment with one invoice line per order line, `get_config.cart.lines`). Both are
+  installed by the owner (`docs/OPS.md` §2.8, `-u mf_ecms_billing_api,mf_ecms_billing_cart` + restart).
+
+### 24.1 `create_order` with `lines` (write; ECMS sends it through its outbox)
+
+Request `data` (`OdooCreateOrderLinesRequest`) — §18.1's fields WITHOUT `product_code`, plus `lines`:
+
+```json
+{"idempotency_key": "ecms-production-create_order-6f1c2a7e-9b10-4c38-9a51-2f7a1c0e5b11-1",
+ "ecms_order_ref": "6f1c2a7e-9b10-4c38-9a51-2f7a1c0e5b11", "ecms_invoice_ref": "0a9e5b11-3b0e-4c38-9a51-2f7a1c0e7d0f",
+ "order_name": "ORD-2026-000031", "customer_ref": "ecms:prod-1:production:42",
+ "description": {"ar": "اشتراك ECMS Pro من 2026-11-01 إلى 2026-11-30", "en": "ECMS Pro subscription 2026-11-01 to 2026-11-30"},
+ "lines": [
+   {"product_code": "ECMS-LRN-M", "quantity": 1, "price_unit_gross": 1640.0,
+    "description": {"ar": "باقة التعلّم — اشتراك شهري من 2026-11-01 إلى 2026-11-30", "en": "Learning plan — monthly subscription, 2026-11-01 to 2026-11-30"}},
+   {"product_code": "ECMS-STG5-M", "quantity": 2, "price_unit_gross": 150.0,
+    "description": {"ar": "مساحة تعلّم إضافية 5 جيجابايت × 2 — اشتراك شهري من 2026-11-01 إلى 2026-11-30", "en": "Extra learning storage 5 GB × 2 — monthly subscription, 2026-11-01 to 2026-11-30"}}
+ ],
+ "price_gross": 1940.0, "period": "month", "period_start": "2026-11-01", "period_end": "2026-11-30", "due_date": "2026-11-01",
+ "expires_at": "2027-01-30T21:59:59Z",
+ "return_url": "https://nour.ecms.tadreb.live/admin/subscription/result/6f1c2a7e-9b10-4c38-9a51-2f7a1c0e5b11", "lang": "ar"}
+```
+
+A mid-period change (ECMS's order kind `change`: the days charged are [today, the current period end]) — its lines are
+already prorated by ECMS (§24.6); Odoo never prorates:
+
+```json
+{"…": "§18.1's fields", "order_name": "ORD-2026-000032", "period": "month", "period_start": "2026-11-19", "period_end": "2026-11-30",
+ "due_date": "2026-11-19", "expires_at": "2026-11-21T21:59:59Z",
+ "lines": [
+   {"product_code": "ECMS-LRN-M", "quantity": 1, "price_unit_gross": 200.0,
+    "description": {"ar": "ترقية إلى باقة التعلّم — 12 يومًا من 2026-11-19 إلى 2026-11-30", "en": "Upgrade to the Learning plan — 12 days, 2026-11-19 to 2026-11-30"}},
+   {"product_code": "ECMS-STG5-M", "quantity": 2, "price_unit_gross": 60.0,
+    "description": {"ar": "مساحة تعلّم إضافية 5 جيجابايت × 2 — 12 يومًا من 2026-11-19 إلى 2026-11-30", "en": "Extra learning storage 5 GB × 2 — 12 days, 2026-11-19 to 2026-11-30"}}
+ ],
+ "price_gross": 320.0}
+```
+
+Response `data` (`OdooCreateOrderData`, unchanged): `{"order": <§17 + lines, state "open">, "created": true}`.
+
+Rules (in addition to §18.1, which all still apply):
+- **Exactly one of `product_code` and `lines`.** Both, or neither → `400 invalid_field` (field `lines`).
+- `lines`: a list of **1 to 10** objects (`max_lines`, §24.4) with exactly the keys `product_code`, `description`,
+  `quantity`, `price_unit_gross`, in the order they are to appear on the invoice. The same product may appear on two lines.
+  - `product_code`: `^[A-Z0-9-]{1,32}$`; a product of the environment's company (as §18.1: `ecms_product_code`), else
+    **`404 product_not_found`** with `data: {"product_code": "<the first unknown one>"}` (ECMS upserts it first, §10.3:
+    `retry`). Nothing is stored.
+  - `quantity`: an integer, 1–100.
+  - `price_unit_gross`: VAT included, positive, at most 2 decimals, ≤ 1,000,000,000.
+  - `description`: `{"ar": …, "en": …}`, each ≤ 512, at least one non-empty (the invoice line's name in the partner's
+    language, else the other).
+  - **The line total** = `price_unit_gross × quantity` rounded to the currency (2 decimals, half up — §24.6). **Σ line
+    totals must equal `price_gross` exactly** → else `400 invalid_field` (field `lines`, `the line totals must add up to
+    price_gross.`).
+- **Snapshot at create** (§18.1's): the environment's ECMS tax applied to EACH line, `compute_all(price_unit_gross,
+  quantity=quantity)` price included; **Σ `total_included` must equal `price_gross`**, else `503
+  environment_not_configured` (nothing stored, as v1.2). The order stores its lines with Odoo's split per line.
+- **Natural key** (§18.1): a repeat with ANOTHER key but the same ref, client, environment, customer, `price_gross`,
+  period AND the same lines (product, quantity, unit price, in order) answers the existing order with `created: false`;
+  different lines → `409 order_ref_conflict`. A replay (same key) answers the first reply.
+- `description` (the order's own, §18.1) stays required: the order's title in «ECMS Pro › الطلبات» and the invoice's
+  narration.
+- `invalid_field` messages (new): `lines must be a list of 1 to 10 lines with product_code, description, quantity and
+  price_unit_gross.`, `give either product_code or lines, not both.`, `lines[<i>].product_code must be 1 to 32
+  uppercase letters, digits or dashes.`, `lines[<i>].quantity must be an integer from 1 to 100.`,
+  `lines[<i>].price_unit_gross must be a positive number with at most 2 decimals.`, `lines[<i>].description must be
+  {"ar": …, "en": …} with a non-empty text of at most 512 characters.`, `the line totals must add up to price_gross.`
+  (`data.field` = `lines`, or `lines[<i>].<key>`).
+- **Dry run:** §18.1's fixture with `lines` echoed and each line's split computed locally (`amount_untaxed =
+  round(amount_gross / 1.14, 2)`, `amount_tax = amount_gross − amount_untaxed`); the order's amounts are the sums.
+
+### 24.2 The products (ECMS upserts them with §10.3, unchanged)
+
+| Code | Name (en / ar) | `period` | What |
+|---|---|---|---|
+| `ECMS-STD-M` / `ECMS-STD-Y` | ECMS Pro (Basic plan) monthly / yearly subscription — «اشتراك ECMS Pro (الباقة الأساسية) الشهري / السنوي» | month / year | «الباقة الأساسية» (the existing products; the name gains the plan from Phase 10: one new `upsert_product` op key, Odoo renames them) |
+| `ECMS-LRN-M` / `ECMS-LRN-Y` | ECMS Pro (Learning plan) monthly / yearly subscription — «اشتراك ECMS Pro (باقة التعلّم) الشهري / السنوي» | month / year | «باقة التعلّم» |
+| `ECMS-STG5-M` / `ECMS-STG5-Y` | Extra learning storage 5 GB — monthly / yearly — «مساحة تعلّم إضافية 5 جيجابايت — شهري / سنوي» | month / year | the storage pack (per pack) |
+
+- The codes come from the price rows (`plan_prices.odoo_product_code`, `addon_prices.odoo_product_code`); **every price
+  carries its own code from Phase 10** (an empty plan code still falls back to `ECMS-STD-*` for the Basic plan only;
+  ECMS refuses another plan's price without its own code, and two active prices sharing a code).
+- **A prorated line uses its item's own product** — the upgrade's line is the target plan's product, a pack bought
+  mid-period is the pack's product — with a description that names the days (§24.1's second example). There is no
+  separate "upgrade" product: revenue by product stays meaningful (the upgrade is Learning-plan revenue).
+- Odoo's product price stays 0 (the price travels with each line, §10.3); taxes are the environment's VAT 14 % included.
+
+### 24.3 The order object (§17) — `lines`
+
+From v1.4 every order object carries `lines` (an order created by a v1.3 request: one line of its product, quantity 1,
+at `price_gross`):
+
+```json
+"lines": [
+  {"product_code": "ECMS-LRN-M", "description": {"ar": "باقة التعلّم — اشتراك شهري من 2026-11-01 إلى 2026-11-30", "en": "Learning plan — monthly subscription, 2026-11-01 to 2026-11-30"},
+   "quantity": 1, "price_unit_gross": 1640.0, "amount_gross": 1640.0, "amount_untaxed": 1438.6, "amount_tax": 201.4},
+  {"product_code": "ECMS-STG5-M", "description": {"ar": "…", "en": "…"},
+   "quantity": 2, "price_unit_gross": 150.0, "amount_gross": 300.0, "amount_untaxed": 263.16, "amount_tax": 36.84}
+]
+```
+
+`amount_gross` = the line total (§24.1); `amount_untaxed` / `amount_tax` = Odoo's split of that line. The order's
+`amount_untaxed` / `amount_tax` are the sums of its lines' (so they may differ by 0.01 from `round(price_gross / 1.14,
+2)` — §24.6). Never card data, never a display (§17).
+
+### 24.4 `get_config.cart` (v1.4)
+
+```json
+"cart": {"available": true, "card_entry": "fawry_plugin", "saved_cards": true, "methods": ["card", "pay_at_fawry", "wallet", "myfawry"],
+         "reference_hours": 48, "card_mode": "server_side", "lines": true, "max_lines": 10}
+```
+
+`lines: true` = `create_order` takes `lines[]`; `max_lines` = the most lines one order takes (10). Absent (a v1.3 cart
+addon) = false. Dry run: `"lines": true, "max_lines": 10` (validation only). ECMS's readiness item `cart_lines`
+(informative) shows it; without it packs and mid-period changes are not offered.
+
+### 24.5 The invoice at payment and the invoice object (§10.5) — `lines`
+
+- **Booking** (§19.7 / §21.2 unchanged otherwise): the invoice Odoo creates at payment has ONE product line per order
+  line, in the order's sequence: the line's product, its description (`description[lang]`, else the other), its
+  `quantity`, `price_unit = price_unit_gross`, the environment's VAT 14 % included. `booking_error: amount_mismatch` when
+  the invoice's total ≠ `price_gross` (§17, unchanged).
+- **The invoice object** of `get_invoice(s)` gains `lines` (for every ECMS invoice — a v1.1 `create_invoice` one has one
+  line), the `display_type = 'product'` move lines in sequence order (`OdooInvoiceLine`):
+
+```json
+"lines": [{"product_code": "ECMS-LRN-M", "description": "باقة التعلّم — اشتراك شهري من 2026-11-01 إلى 2026-11-30", "quantity": 1,
+           "price_unit_gross": 1640.0, "amount_total": 1640.0, "amount_untaxed": 1438.6, "amount_tax": 201.4}]
+```
+
+  `product_code` is the product's `ecms_product_code` (empty string for a line an accountant added without one).
+- **ECMS's checks at payment** (`order-apply.ts`, B1): unchanged — the invoice total equals `expected_gross`, Σ payments ≥
+  total — PLUS, when `invoice.lines` is present, Σ `amount_total` per `product_code` equals Σ of the order's lines of that
+  product: else `billing_amount_mismatch` (`at: lines`), never applied (the money is mirrored for a human).
+
+### 24.6 Rounding (both sides)
+
+- Amounts are EGP with 2 decimals; every rounding is **half up to the piastre** (Odoo: `currency.round` with the EGP
+  rounding 0.01; ECMS: `@ecms/shared` `toPiastres` / `saasLineAmount`).
+- A line's total = round(`price_unit_gross` × `quantity`, 2); since `price_unit_gross` has at most 2 decimals and
+  `quantity` is an integer, this is exact.
+- VAT is included: per line, `amount_untaxed = round(amount_gross / 1.14, 2)`, `amount_tax = amount_gross −
+  amount_untaxed` (Odoo's default `round_per_line`; a company on `round_globally` may split a cent differently — totals
+  are never affected). ECMS asserts only gross totals and `amount_untaxed + amount_tax = amount_gross`, never the split.
+- **Proration is ECMS's** (`saasProrate`): per unit, round((full-period list delta) × days ÷ period days) half up to the
+  piastre, then × quantity. Odoo receives the prorated unit price as `price_unit_gross` and never recomputes it.
+
+### 24.7 The ECMS side (§22.2 continued)
+
+- Op keys unchanged: `create_order-<order ref>-1` (`params` = the exact data with `lines`, so an in-doubt resend matches);
+  `upsert_product` per product code before the create (one op per distinct code, §15).
+- `billing_lines` (platform migration 0018) holds the lines ECMS decided (the order's); the mirror invoice reads its
+  order's lines. Documents of earlier releases have none: read as one plan line (`saasLegacyPlanLine`).
+- A `change` order is valid for its Cairo day (its proration counts that day): `expires_at` = the end of the Cairo day
+  of `due_date` + 2 days (a Pay-at-Fawry reference may complete), and ECMS voids an unpaid one with no live attempt after
+  its day (`cancel_order`, reason `repriced`).
+
+### 24.8 The fake (`apps/api/test/fakes/fake-odoo-server.ts`, v1.4; T1)
+
+Every rule above, and:
+
+| Control | Effect |
+|---|---|
+| `/__env {lines: false}` | a v1.3 cart addon: `get_config.cart` without `lines` / `max_lines`; a `create_order` with `lines` answers `400 invalid_field` (field `product_code`) |
+| `/__env {linesDrift: {product_code, delta}}` | the invoice booked at payment books that product's line `delta` EGP off (the per-line mismatch; the total drifts too unless `compensate: true` moves the delta to another line) |
+| `GET /__orders` | also the lines of each order |
+
+`bookingDrift` (§22.5) keeps acting on the total. Spec: `apps/api/test/fakes/fake-odoo-cart.spec.ts` (+ a lines
+section).
+
+### 24.9 Odoo's side (O1: what the addons store)
+
+- `mf.ecms.billing.order.line` (`mf_ecms_billing_cart`): `order_id` (cascade), `sequence`, `product_id`, `description`
+  (the JSON of both texts, or two fields), `quantity`, `price_unit_gross`, `amount_gross`, `amount_untaxed`, `amount_tax`;
+  read-only in the UI, shown on the order's form. The order keeps `product_id` = its FIRST line's product (views and
+  reports of v1.3 keep working); an order created before 19.0.1.2.0 has no line rows: it reads as one line of its
+  `product_id` at `price_gross` (no data migration needed; a post-migration MAY create them).
+- The booking (`_ecms_book` → `mf_ecms_billing_api._ecms_build_invoice`) takes the lines (`[(product, description,
+  quantity, price_unit)]`); a v1.3 order passes its one line. The amount checks of §24.1 / §24.5 run on the sums.
+- The natural-key comparison of §24.1 includes the lines; the idempotency ledger stores the request as before (no card
+  data exists in it).
