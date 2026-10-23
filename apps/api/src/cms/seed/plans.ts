@@ -15,7 +15,10 @@
  * shipped value. Prices are never seeded by the CMS seed; 0018 inserts the Learning plan's and the pack's (1,640 / 16,400
  * and 150 / 1,500 EGP, VAT included) only while they have none — the Basic plan's prices stay the admin's.
  */
-import type { L, SaasPlanFeature } from '@ecms/shared';
+import {
+  DEFAULT_LIFECYCLE, DEFAULT_LRN_SETTINGS, SAAS_BASIC_PLAN, SAAS_LEARNING_PLAN, SAAS_LEARNING_PLAN_STORAGE_BYTES, SAAS_STORAGE_ADDON, SAAS_STORAGE_PACK_BYTES,
+  SAAS_VAT_RATE, saasStoragePackName, type L, type SaasPlanFeature,
+} from '@ecms/shared';
 import { l } from './kit.js';
 
 export const SEED_PLAN_CODE = 'standard';
@@ -80,3 +83,39 @@ export const STORAGE_PACK_DESCRIPTION: L = l(
   'تضيف 5 جيجابايت إلى مساحة ملفات التعلّم في باقة التعلّم، وتتجدد مع اشتراك المركز.',
   'Adds 5 GB to the learning files storage of the Learning plan, renewed with the center’s subscription.',
 );
+
+/* ------------------------------------------------------------------ the numbers the «التعلّم» copy states (P10 site) */
+
+/** «5 جيجابايت» / “5 GB” of a byte count, in GiB to one decimal (as saas-plans.ts names the pack: saasStoragePackName). */
+export const gbText = (bytes: number): L => {
+  const gb = Math.round((bytes / 1024 ** 3) * 10) / 10;
+  return l(`${gb} جيجابايت`, `${gb} GB`);
+};
+
+/**
+ * The numbers the site's «التعلّم» copy states, taken from the shared data (never typed in the copy): the Learning
+ * plan's included learning storage and the pack's size and name (saas-plans.ts, = migration 0018's limits), how long a
+ * video's original is kept for reprocessing by default (the learning settings' keepSourceDays), the trial's length
+ * (DEFAULT_LIFECYCLE) and the VAT rate.
+ */
+export const LEARNING_COPY_FACTS = {
+  storage: gbText(SAAS_LEARNING_PLAN_STORAGE_BYTES),
+  packSize: gbText(SAAS_STORAGE_PACK_BYTES),
+  packName: saasStoragePackName(SAAS_STORAGE_PACK_BYTES),
+  sourceKeptDays: DEFAULT_LRN_SETTINGS.keepSourceDays,
+  trialDays: DEFAULT_LIFECYCLE.trialDays,
+  vatPct: Math.round(SAAS_VAT_RATE * 100),
+} as const;
+
+/**
+ * The prices of the owner's Phase 10 decisions (2026-10-23; packages/shared/src/saas-plans.ts' header), VAT included,
+ * EGP: «الباقة الأساسية» (its prices in production's /admin/plans, unchanged by Phase 10: docs/CONTRACTS.md «Phase 10 —
+ * integration», production note 1), «باقة التعلّم» and the storage pack — what migration 0018 inserts
+ * (test/cms-seed/learning-copy.spec.ts pins them to its SQL). The live prices are the plans' rows (an admin may change them in /admin/plans): /pricing and every page read
+ * those and write no price; only the dated announcement post (content/blog.ts, «باقة التعلّم») states these.
+ */
+export const PHASE10_LAUNCH_PRICES: Readonly<Record<typeof SAAS_BASIC_PLAN | typeof SAAS_LEARNING_PLAN | typeof SAAS_STORAGE_ADDON, { month: number; year: number }>> = {
+  [SAAS_BASIC_PLAN]: { month: 1140, year: 11400 },
+  [SAAS_LEARNING_PLAN]: { month: 1640, year: 16400 },
+  [SAAS_STORAGE_ADDON]: { month: 150, year: 1500 },
+};

@@ -1,7 +1,7 @@
 # Ad landing pages (`/p/*`)
 
-The destinations of the Phase 7 campaigns (docs/PHASE7-PLAN.md §E, §F): four pages of kind `landing`, each focused on one
-benefit, **noindex** (an ad's destination, never a search result), with site-kit's bare header (the brand, the language
+The destinations of the Phase 7 campaigns (docs/PHASE7-PLAN.md §E, §F) and Phase 10's Meta campaign for «التعلّم»
+(`/p/learning-video`): five pages of kind `landing`, each focused on one benefit, **noindex** (an ad's destination, never a search result), with site-kit's bare header (the brand, the language
 switch, the trial CTA) and minimal footer. **The seed is the source of truth** (`apps/api/src/cms/seed/pages/landing.ts`);
 this file is printed from it. Each page: `hero` (`mockup`, the benefit's HTML mock screen — the LCP stays text and CSS),
 `stats` (`facts`: four proof points), the inline demo form (`lead-form` `demo`, `split`, anchor `#demo`: its aside carries
@@ -306,3 +306,56 @@ comes from the plan data.
 | lwebcta.whatsapp.label | أو تحدّث مع فريق المبيعات عبر واتساب. | Or talk to our sales team on WhatsApp. |
 | lwebcta.whatsapp.href | `https://wa.me/201125353363` | |
 
+## `/p/learning-video` — التعلّم الإلكتروني لطلاب مركزك / Online learning for your students
+
+Phase 10 (2026-10-23): «التعلّم» in «باقة التعلّم». No mock screen or real screen shows «التعلّم» yet, so the hero is
+`centered` and there is no screens section (the screenshots and `og.landing.learning-video` come with the campaign kit,
+a later task). Claims: the Learning plan's features, the approved P1 / P2 lines of `docs/design/copy/learning/claims.md`
+(verbatim for protection, with help 23's approved limit as the recording answer), help 21, /pricing's FAQ. The numbers
+(5 جيجابايت, 30 يومًا, 14 يومًا) are the seed's `LEARNING_COPY_FACTS` (shared data); no price (`/pricing`).
+
+| Key | AR | EN |
+|---|---|---|
+| title | التعلّم الإلكتروني لطلاب مركزك | Online learning for your students |
+| seo.title | مقررات واختبارات وفيديو محمي لطلاب مركزك | Courses, quizzes and protected video for students |
+| seo.description | مقررات ودروس واختبارات إلكترونية بتصحيح تلقائي في بوابة مركزك، وفيديوهات مشفّرة لا تعمل خارج حساب الطالب. في باقة التعلّم، جرّبها 14 يومًا مجانًا. | Courses, lessons and auto-graded quizzes in your center’s portal, and encrypted videos that do not play outside the student’s account. 14 days free. |
+| llrnhero.eyebrow | باقة التعلّم | The Learning plan |
+| llrnhero.title | مقررات واختبارات وفيديو محمي لطلاب مركزك | Courses, quizzes and protected video for your students |
+| llrnhero.subtitle | مقررات ودروس واختبارات إلكترونية يدرسها طلابك في بوابة المركز، وفيديوهات مشفّرة لا تعمل خارج حساب الطالب، وعلامة مائية متحركة تكشف من سرّب الفيديو. كلها في «باقة التعلّم». | Online courses, lessons and quizzes your students study in the center’s portal, encrypted videos that do not play outside the student’s account, and a moving watermark that reveals who leaked the video. All in the Learning plan. |
+| llrnhero.primary.label | ابدأ تجربتك المجانية | Start your free trial |
+| llrnhero.primary.href | `/signup` | |
+| llrnhero.secondary.label | احجز عرضًا توضيحيًا | Book a demo |
+| llrnhero.secondary.href | `#demo` | |
+| llrnhero.badges.0.text | 14 يومًا مجانًا بكل المزايا | 14 days free, every feature |
+| llrnhero.badges.1.text | دون بيانات دفع | No payment details |
+| llrnhero.badges.2.text | بالعربية والإنجليزية | Arabic and English |
+| llrnfacts.title | التعلّم الإلكتروني لطلاب مركزك | Online learning for your students |
+| llrnfacts.facts.0.title | اختبارات بتصحيح تلقائي | Auto-graded quizzes |
+| llrnfacts.facts.0.text | يُصحَّح الاختبار تلقائيًا عدا الأسئلة المقالية التي يصححها المدرس. | Quizzes are graded automatically, except essays, which the teacher grades. |
+| llrnfacts.facts.1.title | جهاز واحد في الوقت نفسه | One device at a time |
+| llrnfacts.facts.1.text | مشاهدة على جهاز واحد في الوقت نفسه، وحد لعدد الأجهزة. | One device at a time, and a limit on devices. |
+| llrnfacts.facts.2.title | يدخل الطالب بنفسه | Students sign in themselves |
+| llrnfacts.facts.2.text | برقم محموله أو بكوده ورقمه السري، ويتابع ولي الأمر تقدّمه ونتائجه. | With their own mobile number or their code and PIN; guardians follow their progress and results. |
+| llrnfacts.facts.3.title | 5 جيجابايت لملفات التعلّم | 5 GB for learning files |
+| llrnfacts.facts.3.text | ويمكن زيادتها بمساحة إضافية، ولا يُحذف شيء إذا امتلأت. | With extra storage when you need it; nothing is deleted if it fills up. |
+| llrndemo.title | شاهد «التعلّم» على مركز تجريبي | See “Learning” on a sample center |
+| llrndemo.text | احجز عرضًا توضيحيًا مجانيًا لمدة 30 دقيقة: نعرض عليك المقررات والاختبارات الإلكترونية على بيانات مركز تجريبي، ونساعدك على تجهيز مركزك. | Book a free 30-minute demo: we show you online courses and quizzes on a sample center, and help you set up your own. |
+| llrndemo.submitLabel | إرسال الطلب | Send request |
+| llrndemo.successText | سيتواصل معك فريق المبيعات على رقم {{phone}} لتحديد موعد العرض. | Our sales team will call {{phone}} to arrange your demo. |
+| llrnfaq.title | الأسئلة الشائعة | Frequently asked questions |
+| llrnfaq.items.0.q | هل «التعلّم» مشمول في الباقتين؟ | Is “Learning” in both plans? |
+| llrnfaq.items.0.a | لا. «التعلّم» مشمول في «باقة التعلّم» وفي التجربة المجانية، ولا تشمله «الباقة الأساسية». وينتقل مالك المركز من «الباقة الأساسية» إلى «باقة التعلّم» من صفحة «اشتراك المركز» في أي يوم من الفترة المدفوعة، ويدفع فرق السعر بين الباقتين عن الأيام المتبقية منها فقط. تجد الأسعار في صفحة [الأسعار](/pricing). | No. “Learning” is included in the Learning plan and in the free trial, not in the Basic plan. The center owner moves from the Basic plan to the Learning plan on the “Center subscription” page on any day of the paid period, and pays the price difference for the days left in it only. The prices are on the [pricing page](/pricing). |
+| llrnfaq.items.1.q | هل يستطيع الطالب تسجيل الفيديو؟ | Can a student record a video? |
+| llrnfaq.items.1.a | لا توجد وسيلة تمنع تسجيل الشاشة تمامًا في المتصفح، ويمكن دائمًا تصوير الشاشة بهاتف آخر، لكن العلامة المائية تكشف صاحب الحساب. | Nothing can fully stop screen recording in a browser, and a screen can always be filmed with another phone, but the watermark reveals the account holder. |
+| llrnfaq.items.2.q | ماذا يُحسب من مساحة ملفات التعلّم؟ | What counts toward the learning storage? |
+| llrnfaq.items.2.a | ملفات «التعلّم» كلها: ملفات PDF والصور والرسوم في الدروس، والفيديوهات التي ترفعها بعد تحويلها بكل جوداتها. ولا يُحسب الملف الأصلي للفيديو الذي يُحفظ 30 يومًا لإعادة المعالجة، ولا دروس الفيديو من YouTube والمنصات الأخرى لأنها تبقى على تلك المنصات، ولا صور موقع المركز. وإذا امتلأت المساحة لا يُحذف شيء: تبقى الدروس كما هي، ويتوقف رفع ملفات جديدة حتى تزيد المساحة. | Every file of “Learning”: the PDFs, pictures and diagrams in your lessons, and the videos you upload once they are converted, in all their qualities. A video’s original file, kept for 30 days for reprocessing, does not count, nor do video lessons from YouTube and other platforms, because they stay on those platforms, nor your center website’s pictures. If the space fills up, nothing is deleted: your lessons stay as they are, and new uploads stop until you add space. |
+| llrnfaq.items.3.q | كم تكلفة ECMS Pro؟ | How much does ECMS Pro cost? |
+| llrnfaq.items.3.a | باقتان بسعر ثابت لكل مركز شامل ضريبة القيمة المضافة: «الباقة الأساسية» لإدارة مركزك، و«باقة التعلّم» ومعها المقررات والاختبارات الإلكترونية، تدفعها شهريًا أو سنويًا عبر فوري. تجد الأسعار في صفحة [الأسعار](/pricing)، وتبدأ بتجربة مجانية لمدة 14 يومًا دون بيانات دفع. | Two plans at a flat price per center including VAT — the Basic plan to run your center, and the Learning plan with online courses and quizzes — paid monthly or yearly through Fawry. The prices are on the [pricing page](/pricing), and you start with a 14-day free trial with no payment details. |
+| llrncta.title | انشر أول مقرر لطلاب مركزك | Publish your first course for your students |
+| llrncta.text | تجربة مجانية لمدة 14 يومًا بكل المزايا، دون بيانات دفع. | A 14-day free trial with every feature, no payment details. |
+| llrncta.primary.label | ابدأ تجربتك المجانية | Start your free trial |
+| llrncta.primary.href | `/signup` | |
+| llrncta.secondary.label | احجز عرضًا توضيحيًا | Book a demo |
+| llrncta.secondary.href | `#demo` | |
+| llrncta.whatsapp.label | أو تحدّث مع فريق المبيعات عبر واتساب. | Or talk to our sales team on WhatsApp. |
+| llrncta.whatsapp.href | `https://wa.me/201125353363` | |
