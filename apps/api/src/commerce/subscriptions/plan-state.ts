@@ -166,11 +166,27 @@ async function storageFiguresOf(conn: PlatformConn, tenantId: number, today: str
 }
 
 /**
+ * Whether a center without «التعلّم» may still hold learning files (worth reading its storage): on the owner's own
+ * request the center's database is at hand (the read is cheap); elsewhere (the console) only when its last daily
+ * learning snapshot (learning_usage_daily) counted some — a Basic center that never used «التعلّم» is not opened.
+ */
+async function mayHaveLearningFiles(conn: PlatformConn, tenantId: number): Promise<boolean> {
+  const ctx = maybeCtx();
+  if (ctx?.kind === 'tenant' && ctx.tenant?.id === tenantId) return true;
+  try {
+    const r = await conn.execute(sql`select storage_bytes::float8 as b from learning_usage_daily where tenant_id = ${tenantId} order by day desc limit 1`);
+    return Number((r.rows[0] as { b?: number } | undefined)?.b ?? 0) > 0;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * The plan state of a subscription (SaasConsolePlanState; the owner's page adds `change`): the entitlements and the
  * learning storage from B2's resolver (core/limits: one fresh read — the plan in force or the pending one from its day,
  * the grace, the packs), the grace, the pending / next plan, the packs. `hideGrace` (the owner's view while
  * learning.byPlan is OFF — the lead's decision): the grace is not reported. learningStorage is null while the center
- * has no «التعلّم» entitlement, no pack and no learning files.
+ * has no «التعلّم» entitlement, no pack and no learning files (with files it is shown: a downgraded center sees its usage).
  */
 export async function planStateOf(
   conn: PlatformConn, s: SubscriptionRow, _tenantLimits: unknown, today: string = cairoToday(), opts: { hideGrace?: boolean } = {},
@@ -194,7 +210,13 @@ export async function planStateOf(
   const inForcePlan = pendingOn && pendingPlan ? pendingPlan : await planById(s.planId, conn);
   const packs = rows.some((r) => r.quantity > 0 || (r.pendingQuantity ?? 0) > 0);
   const hasLearning = entitlements.learning || readPlanEntitlements(inForcePlan?.entitlements).learning;
-  const figures = hasLearning || packs ? await storageFiguresOf(conn, s.tenantId, today) : null;
+  let figures = hasLearning || packs ? await storageFiguresOf(conn, s.tenantId, today) : null;
+  // without «التعلّم» now (a downgrade to Basic, a grace that ended) the center still sees what its learning files take —
+  // nothing is deleted, and an upgrade brings them back (B1 open issue 3): the figures when it HAS learning files
+  if (!figures && (await mayHaveLearningFiles(conn, s.tenantId))) {
+    const f = await storageFiguresOf(conn, s.tenantId, today);
+    figures = f.usedBytes > 0 ? f : null;
+  }
   return {
     entitlements,
     learningGraceUntil: opts.hideGrace ? null : (s.learningGraceUntil ?? null),

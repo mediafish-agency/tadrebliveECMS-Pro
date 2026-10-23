@@ -9,13 +9,13 @@ import { startBillingHarness } from '../harness.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
 import {
-  API, addDays, cairoToday, type SaasBillingReadiness, type SaasInvoiceAdminDetail, type SaasPlansResponse, type SaasSubscriptionDetail,
+  API, addDays, cairoToday, type CenterSubscriptionView, type SaasBillingReadiness, type SaasInvoiceAdminDetail, type SaasPlansResponse, type SaasSubscriptionDetail,
 } from '@ecms/shared';
 import { storedLines } from '../../../src/commerce/billing/lines.js';
 import { SaasInvoiceIssuerService } from '../../../src/commerce/billing/issuer.js';
 import { getHooks } from '../../../src/registry/hooks.js';
 import { runInPlatformTx } from '../../../src/core/tenancy/tenant-context.js';
-import { platformDb } from '../../../src/db/platform-db.js';
+import { platformDb, withClient } from '../../../src/db/platform-db.js';
 import type { PlatformConn } from '../../../src/db/types.js';
 
 const h = await startBillingHarness();
@@ -163,6 +163,22 @@ describe.skipIf(!h.up)('Phase 10: plans, packs and the console (integration)', (
     const back = await call<SaasSubscriptionDetail>('POST', API.platform.subscriptions.action(c.tenantId, 'set-founding'), { reason: 'انتهت الشراكة', founding: false });
     expect(back.body.subscription).toMatchObject({ plan: { code: 'learning' }, state: 'trialing', billingMode: 'invoice' });
   });
+
+  it('a center without «التعلّم» that holds learning files still sees their storage (the owner\'s page; the console once a daily snapshot counted some)', async () => {
+    const c = await h.provisionCenter('01022233301'); // the Basic plan: no «التعلّم» entitlement, no pack
+    const view = async () => (await h.call<CenterSubscriptionView>('GET', API.saas.subscription, { host: c.host, token: c.ownerToken })).body.planState!;
+    const consoleView = async () => (await call<SaasSubscriptionDetail>('GET', API.platform.subscriptions.get(c.tenantId))).body.subscription.planState!;
+    expect(await view()).toMatchObject({ entitlements: { learning: false }, learningStorage: null });
+    expect((await consoleView()).learningStorage).toBeNull();
+    // files kept from before a downgrade (nothing is ever deleted)
+    const [t] = (await platformDb().execute(sql`select db_name from tenants where id = ${c.tenantId}`)).rows as { db_name: string }[];
+    await withClient(t!.db_name, 'b1-test', (cl) => cl.query(`insert into lrn_media (kind, status, title, mime, sha256, stored_bytes) values ('image', 'ready', 'صورة', 'image/webp', $1, 123456)`, ['d'.repeat(64)]));
+    expect((await view()).learningStorage).toMatchObject({ usedBytes: 123456, limitBytes: 5 * 1024 ** 3, addonBytes: 0 });
+    // the console does not open a Basic center's database until its daily learning snapshot counted files
+    expect((await consoleView()).learningStorage).toBeNull();
+    await platformDb().execute(sql`insert into learning_usage_daily (tenant_id, day, storage_bytes) values (${c.tenantId}, ${addDays(today, -1)}, 123456)`);
+    expect((await consoleView()).learningStorage).toMatchObject({ usedBytes: 123456 });
+  }, 120_000);
 
   it('invoice mode: an invoice is ONE plan line (stored with it), create_invoice stays v1.1; the console detail shows the line', async () => {
     await h.enableBilling();
