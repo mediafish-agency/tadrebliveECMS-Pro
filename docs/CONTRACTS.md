@@ -7888,3 +7888,7 @@ notices v2 as written (2026-10-22).
   `deploy-caddy.sh --dry-run` then `deploy-caddy.sh` for the CSP and the SVG rule; `cms-sync --dry-run` / `--apply` (the
   plan above). The worker is not installed: `deploy.sh` and `ecms-backup.sh` find no `/run/ecms-transcode` and skip the
   pause (exit 3 / no flag — `deploy.spec`'s other cases run exactly that path).
+
+**Open (p9b-int, 2026-10-23; a follow-up, not in this release):** replacing the video of a PUBLISHED video lesson should
+keep the old video playing until the new one is processed; today the lesson's save with the new, still-processing media
+is refused (`media_not_ready`), so staff must wait for «جاهز» before saving the replacement.
