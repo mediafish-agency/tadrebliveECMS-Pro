@@ -20,14 +20,14 @@
  */
 import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
-import { cairoToday, learningVideoFor, type LearningPlatformSetting } from '@ecms/shared';
+import { LRN_FAILED_SOURCE_KEEP_DAYS, cairoToday, learningVideoFor, type LearningPlatformSetting } from '@ecms/shared';
 import { ENTITLEMENT_JOINS, resolveTenantLimit, videoOnSql } from '../../core/limits/limits.js';
 import { platformDb } from '../../db/platform-db.js';
 import type { TenantConn, TenantRecord } from '../../db/types.js';
 import { monthlyBillingJobEnabled } from '../../modules/billing/monthly-billing.job.js';
 import { pgArray } from '../../modules/billing/sql.js';
 import { availabilityOf, learningSetting } from '../learning-state.js';
-import { storageUsed } from '../media/storage-quota.js';
+import { FAILED_SRC_DELETE_AFTER_SQL, storageUsed } from '../media/storage-quota.js';
 import { registerLearningRetentionStep, type LearningRetentionStep } from '../retention/retention.js';
 import { centerRecord, onCenter } from './centers.js';
 import { insertJob, JOB_COLUMNS, liveJobs, monthSourceMinutes, type JobRow } from './jobs.js';
@@ -96,7 +96,11 @@ export async function storageSnapshot(conn: TenantConn, tenantId: number, now = 
 
 export const LRN_VIDEO_RETENTION = { batchSize: 50 } as const;
 
-/** R44, video: sources past keep_source_days and deleted videos' segments (one store call per row). */
+/**
+ * R44, video: sources past keep_source_days, the originals of FAILED videos past LRN_FAILED_SOURCE_KEEP_DAYS (review #2:
+ * src_delete_after, set when the video failed — a row of an earlier release without it: 7 days after its last change;
+ * the row stays `failed`, a retry is refused then) and deleted videos' segments (one store call per row).
+ */
 export const LRN_VIDEO_RETENTION_STEP: LearningRetentionStep = {
   name: 'lrnVideo',
   batchSize: LRN_VIDEO_RETENTION.batchSize,
@@ -106,12 +110,14 @@ export const LRN_VIDEO_RETENTION_STEP: LearningRetentionStep = {
     const at = sql`${now.toISOString()}::timestamptz`;
     const list = await all<{ id: number; status: string; srcKey: string | null; cdnPrefix: string | null }>(conn, sql`
       select id, status, src_key as "srcKey", cdn_prefix as "cdnPrefix" from lrn_media
-      where kind = 'video' and ((status = 'ready' and src_key is not null and src_delete_after <= ${at}) or (status = 'deleted' and cdn_prefix is not null))
+      where kind = 'video' and ((status = 'ready' and src_key is not null and src_delete_after <= ${at})
+        or (status = 'failed' and src_key is not null and coalesce(src_delete_after, updated_at + make_interval(days => ${LRN_FAILED_SOURCE_KEEP_DAYS})) <= ${at})
+        or (status = 'deleted' and cdn_prefix is not null))
       order by id limit ${batchSize}`);
     let done = 0;
     for (const r of list) {
       try {
-        if (r.status === 'ready' && r.srcKey) {
+        if ((r.status === 'ready' || r.status === 'failed') && r.srcKey) {
           await store.delete(r.srcKey);
           await exec(conn, sql`update lrn_media set stored_bytes = greatest(0, stored_bytes - coalesce(src_bytes, 0)), src_key = null, src_delete_after = null, updated_at = now()
             where id = ${r.id} and src_key = ${r.srcKey}`);
@@ -227,7 +233,7 @@ export class VideoJobs implements OnModuleInit, OnModuleDestroy {
       }
       if (m.status !== 'uploaded' && j?.status === 'failed') {
         const code = (j.lastError ?? '').split(':')[0] || 'encode';
-        await exec(db, sql`update lrn_media set status = 'failed', failure = ${code}, updated_at = now() where id = ${m.id} and status in ('queued','processing')
+        await exec(db, sql`update lrn_media set status = 'failed', failure = ${code}, src_delete_after = ${FAILED_SRC_DELETE_AFTER_SQL}, updated_at = now() where id = ${m.id} and status in ('queued','processing')
           and ${code} in ('not_video','no_video','unsupported','too_small','too_long','too_large','encode','resources','disk','upload','timeout','key_store')`);
         r.repaired++;
         continue;

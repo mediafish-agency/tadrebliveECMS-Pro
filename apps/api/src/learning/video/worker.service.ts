@@ -51,7 +51,7 @@ import type { PlatformConn, TenantConn, TenantRecord } from '../../db/types.js';
 import { notify } from '../../modules/notifications/bus.js';
 import { pgArray } from '../../modules/billing/sql.js';
 import { workerError } from '../learning-http.js';
-import { rereserveVideo, videoReservation } from '../media/storage-quota.js';
+import { FAILED_SRC_DELETE_AFTER_SQL, rereserveVideo, videoReservation } from '../media/storage-quota.js';
 import { learningSetting, LEARNING_SETTING_OFF } from '../learning-state.js';
 import { apiHealth } from './api-health.js';
 import { centerRecord, onCenter } from './centers.js';
@@ -328,8 +328,9 @@ export class WorkerService {
       return { ladder, keyGroups };
     });
     if (!answer) {
-      // the learning storage cannot hold the renditions: refused like a source the probe rejects (the worker cleans up)
-      await this.finishFailed(job, tenant, 'too_large', 'probe: the learning storage is full (quota)');
+      // the learning storage cannot hold the renditions: refused like a source the probe rejects (the worker cleans up);
+      // review #2: its original deleted at once — kept, it would count against the storage that was full
+      await this.finishFailed(job, tenant, 'too_large', 'probe: the learning storage is full (quota)', { purgeSource: true });
       throw apiError(422, 'worker_probe_rejected', { ar: 'لا يمكن معالجة هذا الفيديو.', en: 'This video cannot be processed.' }, { reject: 'too_large' });
     }
     return answer;
@@ -521,14 +522,17 @@ export class WorkerService {
   }
 
   /** The last failure (or a permanent one): the job failed, the media failed with its code, the staff told. */
-  async finishFailed(job: JobRow, tenant: TenantRecord, code: LrnMediaFailure, detail: string): Promise<void> {
+  async finishFailed(job: JobRow, tenant: TenantRecord, code: LrnMediaFailure, detail: string, o: { purgeSource?: boolean } = {}): Promise<void> {
     await exec(platformDb(), sql`update learning_jobs set status = 'failed', last_error = ${`${code}: ${detail}`.slice(0, 300)}, finished_at = now(),
       paused = false, pause_reason = null, updated_at = now() where id = ${job.id} and status = 'leased'`);
     const prefix = await onCenter(tenant, async (db) => {
       const m = await loadVideoMedia(db, job.mediaId);
       if (!m || m.status === 'deleted') return null;
-      // Phase 10 (D14): a failed video counts nothing — its reservation released
-      await exec(db, sql`update lrn_media set status = 'failed', failure = ${code}, manifest = null, reserved_bytes = 0, updated_at = now() where id = ${m.id}`);
+      // Phase 10 (D14): a failed video's reservation is released; review #2: its original counts while it is kept —
+      // LRN_FAILED_SOURCE_KEEP_DAYS for a retry (the retention sweep then deletes it), or deleted now (`purgeSource`)
+      await exec(db, sql`update lrn_media set status = 'failed', failure = ${code}, manifest = null, reserved_bytes = 0,
+        src_delete_after = ${FAILED_SRC_DELETE_AFTER_SQL}, updated_at = now() where id = ${m.id}`);
+      if (o.purgeSource && m.srcKey) await this.purgeSource(db, m.id, m.srcKey);
       await exec(db, sql`delete from lrn_media_keys where media_id = ${m.id}`);
       await notify({
         kind: 'learning.video_failed', params: { mediaId: m.id, title: m.title }, link: '/learning/media', ref: { mediaId: m.id, failure: code },
@@ -551,6 +555,20 @@ export class WorkerService {
       return m.status === 'ready' ? null : m.cdnPrefix;
     });
     if (prefix) void this.purgePrefix(`${prefix}/`);
+  }
+
+  /** A failed video's original deleted now (the row stays `failed`); the store failing leaves it to the sweep. */
+  private async purgeSource(db: TenantConn, mediaId: number, srcKey: string): Promise<void> {
+    const store = videoStore();
+    if (!store) return;
+    try {
+      await store.delete(srcKey);
+    } catch (e) {
+      this.log.warn(`video source not purged (the sweep retries): ${e instanceof Error ? e.message : String(e)}`);
+      return;
+    }
+    await exec(db, sql`update lrn_media set stored_bytes = greatest(0, stored_bytes - coalesce(src_bytes, 0)), src_key = null, src_delete_after = null, updated_at = now()
+      where id = ${mediaId} and src_key = ${srcKey}`);
   }
 
   private async purgePrefix(prefix: string): Promise<void> {

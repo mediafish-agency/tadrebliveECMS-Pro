@@ -19,9 +19,11 @@
  * (@ecms/shared lrnCountedBytes), in SQL here and used by every figure (the upload checks, «ملفات التعلّم»'s quotaBytes,
  * the staff overview, the daily snapshot → the console's «استهلاك التعلّم», the diagram SVGs' check, the owner's
  * planState):
- *   used      Σ max(0, stored − (a video whose original is still kept and that is past `uploading` ? src_bytes : 0)) —
- *             `stored_bytes` keeps its Phase 9 meaning (what the bucket holds), so rows of every release count right and
- *             no tenant migration is needed: a video's ORIGINAL upload never counts;
+ *   used      Σ max(0, stored − (a video whose original is still kept and free ? src_bytes : 0)) — `stored_bytes` keeps
+ *             its Phase 9 meaning (what the bucket holds), so rows of every release count right and no tenant migration
+ *             is needed: a video's ORIGINAL upload is free while `uploaded` / `queued` / `processing` and for 30 days
+ *             after it is `ready` (review #3: kept longer, it counts); a `failed` video's original counts while it is
+ *             stored (review #2: the sweep deletes it 7 days later — the row stays `failed` —, a quota failure at once);
  *   reserved  Σ reserved_bytes of the LIVE reservations: an upload still `uploading` past its expiry (24 h) and a `failed`
  *             file hold none.
  * A video reserves its renditions' UPPER BOUND (lrnVideoReserveBytes: the ladder's maxrate + audio × the duration the
@@ -33,7 +35,10 @@
  */
 import { Inject, Injectable, Optional, type HttpException } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
-import { cairoToday, lrnVideoReserveBytes, resolveLimitValue, type LearnQuotaExceededDetails, type LearnQuotaUpsell, type ResolvedLimit } from '@ecms/shared';
+import {
+  LRN_FAILED_SOURCE_KEEP_DAYS, LRN_SOURCE_UNCOUNTED_DAYS, cairoToday, lrnVideoDurationFloorSec, lrnVideoReserveBytes, resolveLimitValue,
+  type LearnQuotaExceededDetails, type LearnQuotaUpsell, type ResolvedLimit,
+} from '@ecms/shared';
 import { learnQuotaUpsell, resolveStoredLimit, storedLimits } from '../../core/limits/limits.js';
 import { currentTenant, maybeCtx } from '../../core/tenancy/tenant-context.js';
 import type { TenantConn } from '../../db/types.js';
@@ -50,10 +55,17 @@ export interface StorageUsage {
   addon?: number;
 }
 
-/** SQL: the bytes a live row counts besides its reservation (the original upload of a video excluded). */
+/**
+ * SQL: the bytes a live row counts besides its reservation (@ecms/shared lrnCountedBytes): a video's original excluded
+ * while it waits for / is in its transcode, and for LRN_SOURCE_UNCOUNTED_DAYS after it is ready (ready_at; a row
+ * without it: its creation); a failed video's original counts.
+ */
 export const COUNTED_STORED_SQL = sql.raw(
-  `greatest(0, stored_bytes - case when kind = 'video' and src_key is not null and status <> 'uploading' then coalesce(src_bytes, 0) else 0 end)`,
+  `greatest(0, stored_bytes - case when kind = 'video' and src_key is not null and (status in ('uploaded', 'queued', 'processing')
+    or (status = 'ready' and coalesce(ready_at, created_at) > now() - interval '${LRN_SOURCE_UNCOUNTED_DAYS} days')) then coalesce(src_bytes, 0) else 0 end)`,
 );
+/** SQL: when a video that just FAILED loses its kept original (the retention sweep; null without one). */
+export const FAILED_SRC_DELETE_AFTER_SQL = sql.raw(`case when src_key is not null then now() + interval '${LRN_FAILED_SOURCE_KEEP_DAYS} days' else null end`);
 /** SQL: does a row's reservation still hold (not an expired upload, not a failed file)? */
 export const LIVE_RESERVATION_SQL = sql.raw(`status <> 'failed' and (status <> 'uploading' or upload_expires_at is null or upload_expires_at > now())`);
 
@@ -95,9 +107,17 @@ export async function learnQuotaExceeded(d: { used: number; reserved: number; li
   return learnError('learn_quota_exceeded', details as unknown as Record<string, unknown>);
 }
 
-/** The reservation a video upload starts with (its renditions' upper bound; the source's size without a duration). */
+/** A video's reservation (its renditions' upper bound; the source's size without a duration). */
 export function videoReservation(srcBytes: number, durationSec: number | null | undefined, hd1080: boolean): number {
   return lrnVideoReserveBytes({ srcBytes, durationSec: durationSec ?? null, hd1080 });
+}
+
+/**
+ * The reservation a video upload STARTS with (review #2): the duration the browser read, never below the file's size
+ * read at a high source bitrate (lrnVideoDurationFloorSec) — the probe's duration replaces it (`rereserveVideo`).
+ */
+export function videoStartReservation(srcBytes: number, durationSec: number | null | undefined, hd1080: boolean): number {
+  return videoReservation(srcBytes, durationSec ? Math.max(durationSec, lrnVideoDurationFloorSec(srcBytes)) : null, hd1080);
 }
 
 @Injectable()

@@ -3,9 +3,11 @@
  * Rules 6; @ecms/shared lrnCountedBytes / lrnVideoReserveBytes), over HTTP with the real guards, the fake bucket + CDN and
  * the fake worker (the video specs' world):
  *   - the table of §3.4 row by row: a video uploading (its reservation), uploaded / queued / processing (the reservation
- *     kept, the source not counted), ready with its source kept (the renditions), ready with the source purged (the
- *     renditions), failed (0: the reservation released), a PDF / an image / an SVG (the file), an expired upload and a
- *     failed row's reservation (nothing) — in SQL (storageUsed), in the DTO (quotaBytes) and in TypeScript (lrnCountedBytes);
+ *     kept, the source not counted), ready with its source kept (the renditions — the source too once 30 days have passed
+ *     since it was ready: review #3), ready with the source purged (the renditions), failed (its source while it is
+ *     stored, the reservation released; purged 7 days later, at once on a quota failure: review #2), a PDF / an image /
+ *     an SVG (the file), an expired upload and a failed row's reservation (nothing) — in SQL (storageUsed), in the DTO
+ *     (quotaBytes) and in TypeScript (lrnCountedBytes);
  *   - the reservation: the renditions' upper bound from the start body's `durationSec` (+ 1080p with «جودة 1080p»), the
  *     source's size without it; the probe re-reserves with ffprobe's duration (up when it fits, down always) and refuses a
  *     video that no longer fits (422 reject too_large, the media failed, nothing counted);
@@ -23,7 +25,7 @@ import { insertTenantRows, startVideoApp, startVideoBucket, stopVideoBucket, typ
 import { randomBytes } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, type TestContext } from 'vitest';
-import { DEFAULT_PLATFORM_SETTINGS, LRN_LADDER, lrnCountedBytes, lrnVideoReserveBytes } from '@ecms/shared';
+import { DEFAULT_PLATFORM_SETTINGS, LRN_LADDER, lrnCountedBytes, lrnVideoDurationFloorSec, lrnVideoReserveBytes } from '@ecms/shared';
 import { putSetting } from '../../src/commerce/settings/platform-settings.js';
 import { bumpTenantLimits } from '../../src/core/limits/limits.js';
 import { platformDb } from '../../src/db/platform-db.js';
@@ -47,12 +49,18 @@ const MB = 1000 * 1000;
 
 const q = async <T = Record<string, unknown>>(query: ReturnType<typeof sql>): Promise<T[]> => (await world.db.execute(query)).rows as T[];
 const pq = async <T = Record<string, unknown>>(query: ReturnType<typeof sql>): Promise<T[]> => (await platformDb().execute(query)).rows as T[];
-type Row = { id: number; kind: string; status: string; failure: string | null; stored_bytes: number; reserved_bytes: number; src_bytes: number | null; src_key: string | null; upload_expires_at: Date | null };
-const row = async (id: number) => (await q<Row>(sql`select id, kind, status, failure, stored_bytes, reserved_bytes, src_bytes, src_key, upload_expires_at from lrn_media where id = ${id}`))[0]!;
+type Row = {
+  id: number; kind: string; status: string; failure: string | null; stored_bytes: number; reserved_bytes: number; src_bytes: number | null; src_key: string | null;
+  upload_expires_at: Date | null; ready_at: Date | null; created_at: Date; src_delete_after: Date | null;
+};
+const COLS = sql.raw('id, kind, status, failure, stored_bytes, reserved_bytes, src_bytes, src_key, upload_expires_at, ready_at, created_at, src_delete_after');
+const row = async (id: number) => (await q<Row>(sql`select ${COLS} from lrn_media where id = ${id}`))[0]!;
 const counted = (r: Row) => lrnCountedBytes({
   kind: r.kind, status: r.status, storedBytes: Number(r.stored_bytes), reservedBytes: Number(r.reserved_bytes), srcBytes: r.src_bytes === null ? null : Number(r.src_bytes),
   srcKept: !!r.src_key, reservationLive: r.status !== 'failed' && (r.status !== 'uploading' || !r.upload_expires_at || new Date(r.upload_expires_at).getTime() > Date.now()),
+  readyAt: r.ready_at ?? r.created_at,
 });
+const DAY = 86400_000;
 const usage = () => storageUsed(world.db);
 const dtoQuota = async (id: number) => (await h!.call('GET', `/api/learning/media/${id}`, { token: h!.staff(world.users.owner) })).body?.quotaBytes as number;
 
@@ -168,6 +176,15 @@ describe.skipIf(!world.up)('the accounting table (§3.4), row by row', () => {
     expect(await usage()).toEqual({ used: out, reserved: 0 });
     expect(await dtoQuota(id)).toBe(out);
     expect(out).toBeLessThanOrEqual(R);
+    // review #3: the original is free for 30 days after the video is ready — a center keeping its sources longer
+    // (keep_source_days up to 365) counts them from then on
+    await world.db.execute(sql`update lrn_media set ready_at = now() - interval '31 days' where id = ${id}`);
+    r = await row(id);
+    expect(counted(r)).toBe(S + out);
+    expect(await usage()).toEqual({ used: S + out, reserved: 0 });
+    expect(await dtoQuota(id)).toBe(S + out);
+    await world.db.execute(sql`update lrn_media set ready_at = now() - interval '29 days' where id = ${id}`);
+    expect(await usage()).toEqual({ used: out, reserved: 0 });
     // ready, the source purged (R44 after keep_source_days): still the renditions
     expect(await LRN_VIDEO_RETENTION_STEP.batch(world.db, world.tenant, new Date(Date.now() + 40 * 86400_000), 50)).toBe(1);
     r = await row(id);
@@ -176,16 +193,35 @@ describe.skipIf(!world.up)('the accounting table (§3.4), row by row', () => {
     expect(await usage()).toEqual({ used: out, reserved: 0 });
   });
 
-  it('a failed video counts nothing (its reservation released); a PDF / an image / an SVG count their file; an expired upload and a failed row\'s reservation count nothing', async (t) => {
+  it('review #2: a failed video counts its source while it is stored (its reservation released), purged 7 days later (the row stays failed; a retry is refused then); a PDF / an image / an SVG count their file; uploaded counts its reservation; an expired upload and a failed row\'s reservation count nothing', async (t) => {
     need(t);
     const id = await uploadVideo(4096, { durationSec: 30 });
     const claimed = await claimOne();
     expect((await fw.fail(claimed, 'not_video', false)).status).toBe(204);
-    const f = await row(id);
+    let f = await row(id);
     expect(f).toMatchObject({ status: 'failed', failure: 'not_video', stored_bytes: 4096, reserved_bytes: 0 });
-    expect(counted(f)).toBe(0);
+    expect(f.src_key).not.toBeNull();
+    // 7 calendar days in Cairo (an hour more or less across a clock change)
+    expect(Math.abs(new Date(f.src_delete_after!).getTime() - (Date.now() + 7 * DAY))).toBeLessThan(3600_000 + 60_000);
+    expect(counted(f)).toBe(4096);
+    expect(await usage()).toEqual({ used: 4096, reserved: 0 });
+    expect(await dtoQuota(id)).toBe(4096);
+    // the daily sweep: kept for 7 days, then the source deleted — the row stays failed, nothing counts
+    expect(await LRN_VIDEO_RETENTION_STEP.batch(world.db, world.tenant, new Date(Date.now() + 6 * DAY), 50)).toBe(0);
+    expect(await LRN_VIDEO_RETENTION_STEP.batch(world.db, world.tenant, new Date(Date.now() + 8 * DAY), 50)).toBe(1);
+    f = await row(id);
+    expect(f).toMatchObject({ status: 'failed', failure: 'not_video', stored_bytes: 0, src_key: null, src_delete_after: null });
     expect(await usage()).toEqual({ used: 0, reserved: 0 });
-    expect(await dtoQuota(id)).toBe(0);
+    // its source gone: «إعادة المحاولة» is refused
+    const retry = await h!.call('POST', `/api/learning/media/${id}/retry`, { token: h!.staff(world.users.owner) });
+    expect(retry.body).toMatchObject({ code: 'learn_file_invalid' });
+    // a failed row of an earlier release (no src_delete_after): purged once 7 days have passed since its last change
+    await world.db.execute(sql`insert into lrn_media (kind, status, title, src_key, src_bytes, stored_bytes, failure, updated_at)
+      values ('video', 'failed', 'old', 'src/t1/old', 3000, 3000, 'encode', now() - interval '8 days')`);
+    expect(await usage()).toEqual({ used: 3000, reserved: 0 });
+    expect(await LRN_VIDEO_RETENTION_STEP.batch(world.db, world.tenant, new Date(), 50)).toBe(1);
+    expect(await usage()).toEqual({ used: 0, reserved: 0 });
+    await world.db.execute(sql`delete from lrn_media`);
     // a PDF: the file
     const pdf = await pdfStart(2000);
     expect(pdf.status).toBe(200);
@@ -196,16 +232,20 @@ describe.skipIf(!world.up)('the accounting table (§3.4), row by row', () => {
     await world.db.execute(sql`insert into lrn_media (kind, status, title, mime, sha256, stored_bytes) values
       ('image', 'ready', 'صورة', 'image/webp', ${'a'.repeat(64)}, 700), ('image', 'ready', 'مخطط', 'image/svg+xml', ${'b'.repeat(64)}, 300)`);
     expect(await usage()).toEqual({ used: 3000, reserved: 0 });
-    // a failed row that kept its reservation (the console's cancel), an upload past its 24 h: no reservation counts
+    // a failed row that kept its reservation (the console's cancel): its source counts, its reservation does not; an
+    // upload past its 24 h: nothing
     await world.db.execute(sql`insert into lrn_media (kind, status, title, src_key, src_bytes, stored_bytes, reserved_bytes, failure) values ('video', 'failed', 'x', 'src/t1/x', 5000, 5000, 999999, 'encode')`);
     await world.db.execute(sql`insert into lrn_media (kind, status, title, src_key, src_bytes, reserved_bytes, upload_expires_at) values ('pdf', 'uploading', 'y', 'doc/t1/y.pdf', 777, 777, now() - interval '1 minute')`);
-    expect(await usage()).toEqual({ used: 3000, reserved: 0 });
+    expect(await usage()).toEqual({ used: 8000, reserved: 0 });
+    // an uploaded video (waiting for its job): the reservation, never its source
+    await world.db.execute(sql`insert into lrn_media (kind, status, title, src_key, src_bytes, stored_bytes, reserved_bytes) values ('video', 'uploaded', 'w', 'src/t1/w', 6000, 6000, 1234)`);
+    expect(await usage()).toEqual({ used: 8000, reserved: 1234 });
     // a live upload's reservation counts
     await world.db.execute(sql`insert into lrn_media (kind, status, title, src_key, src_bytes, reserved_bytes, upload_expires_at) values ('pdf', 'uploading', 'z', 'doc/t1/z.pdf', 555, 555, now() + interval '1 hour')`);
-    expect(await usage()).toEqual({ used: 3000, reserved: 555 });
+    expect(await usage()).toEqual({ used: 8000, reserved: 1789 });
     // the TypeScript rule agrees with the SQL row by row
-    const all = await q<Row>(sql`select id, kind, status, failure, stored_bytes, reserved_bytes, src_bytes, src_key, upload_expires_at from lrn_media where deleted_at is null`);
-    expect(all.reduce((n, x) => n + counted(x), 0)).toBe(3555);
+    const all = await q<Row>(sql`select ${COLS} from lrn_media where deleted_at is null`);
+    expect(all.reduce((n, x) => n + counted(x), 0)).toBe(9789);
   });
 });
 
@@ -233,6 +273,19 @@ describe.skipIf(!world.up)('the reservation: the renditions\' bound, the probe\'
     expect(await row(id)).toMatchObject({ reserved_bytes: lrnVideoReserveBytes({ srcBytes: S, durationSec: 90 }) });
   });
 
+  it('review #2: until the probe, a duration too short for the file\'s size is raised to the floor — the file read at 50 Mbit/s, a high source bitrate — then the probe\'s duration decides', async (t) => {
+    need(t);
+    const S = 500 * MB;
+    const floor = lrnVideoDurationFloorSec(S);
+    expect(floor).toBe(80);
+    const a = await startVideo(S, { durationSec: 1 });
+    expect(a.status, JSON.stringify(a.body)).toBe(200);
+    expect(await row(a.body.mediaId)).toMatchObject({ reserved_bytes: lrnVideoReserveBytes({ srcBytes: S, durationSec: 80 }) });
+    // an honest longer duration stands
+    const b = await startVideo(S, { durationSec: 600 });
+    expect(await row(b.body.mediaId)).toMatchObject({ reserved_bytes: lrnVideoReserveBytes({ srcBytes: S, durationSec: 600 }) });
+  });
+
   it('a video that no longer fits at the probe: 422 reject too_large, the media failed too_large, nothing counted; a shorter one shrinks its reservation even over the limit', async (t) => {
     need(t);
     const S = 4096;
@@ -241,7 +294,8 @@ describe.skipIf(!world.up)('the reservation: the renditions\' bound, the probe\'
     const claimed = await claimOne();
     const r = await fw.probe(claimed, syntheticSource(125));
     expect(r).toMatchObject({ status: 422, body: { code: 'worker_probe_rejected', details: { reject: 'too_large' } } });
-    expect(await row(id)).toMatchObject({ status: 'failed', failure: 'too_large', reserved_bytes: 0 });
+    // review #2: a quota failure deletes the source at once (the row stays failed, nothing stored)
+    expect(await row(id)).toMatchObject({ status: 'failed', failure: 'too_large', reserved_bytes: 0, stored_bytes: 0, src_key: null });
     expect(await usage()).toEqual({ used: 0, reserved: 0 });
     const [j] = await pq<{ status: string; last_error: string }>(sql`select status, last_error from learning_jobs where media_id = ${id}`);
     expect(j).toMatchObject({ status: 'failed' });

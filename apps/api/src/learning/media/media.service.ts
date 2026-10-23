@@ -74,7 +74,7 @@ import { LIMITS_RESOLVER, type LearningStore, type LimitsResolver } from '../con
 import { learnError } from '../learning-http.js';
 import { authorScope, type AuthorScope } from '../authoring/scope.js';
 import { shareContentWith } from './doc-media.js';
-import { learnQuotaExceeded, LearningStorageQuota, lockQuota, storageUsed, videoReservation } from './storage-quota.js';
+import { learnQuotaExceeded, LearningStorageQuota, lockQuota, storageUsed, videoStartReservation } from './storage-quota.js';
 // Phase 9b (L-V1's hunk): protected video — a completed source is queued for the worker (it waits `uploaded` without
 // the bucket + CDN: video-store.ts), a deleted video's job / keys / segments go, and the DTO carries the queue's stage,
 // progress, place and ETA
@@ -188,9 +188,10 @@ const reservationLive = (row: Pick<MediaRow, 'status' | 'uploadExpiresAt'>, now 
   row.status !== 'failed' && (row.status !== 'uploading' || !row.uploadExpiresAt || new Date(row.uploadExpiresAt).getTime() > now);
 
 /** What a file counts against learningStorageBytes now (THE accounting rule, @ecms/shared lrnCountedBytes). */
-export const countedBytesOf = (row: Pick<MediaRow, 'kind' | 'status' | 'storedBytes' | 'reservedBytes' | 'srcBytes' | 'srcKey' | 'uploadExpiresAt'>): number => lrnCountedBytes({
+export const countedBytesOf = (row: Pick<MediaRow, 'kind' | 'status' | 'storedBytes' | 'reservedBytes' | 'srcBytes' | 'srcKey' | 'uploadExpiresAt'> & Partial<Pick<MediaRow, 'readyAt' | 'createdAt'>>): number => lrnCountedBytes({
   kind: row.kind, status: row.status, storedBytes: Number(row.storedBytes ?? 0), reservedBytes: Number(row.reservedBytes ?? 0),
   srcBytes: row.srcBytes === null || row.srcBytes === undefined ? null : Number(row.srcBytes), srcKept: !!row.srcKey, reservationLive: reservationLive(row),
+  readyAt: row.readyAt ?? row.createdAt ?? null,
 });
 
 /** The DTO of a file (never a key, a source URL or an upload id). */
@@ -325,7 +326,8 @@ export class LearningMediaService implements OnModuleDestroy {
     const mime = b.kind === 'pdf' ? LRN_PDF_MIME : b.mime;
     const owner = s.limited ? s.teacherId : null;
     // Phase 10 (D14): a video reserves its renditions' upper bound (the source's size without a duration), a PDF its size
-    const reserve = b.kind === 'video' ? videoReservation(b.bytes, b.durationSec, await this.video1080p()) : b.bytes;
+    // review #2: the duration never below the file's floor (a high source bitrate) until the probe knows it
+    const reserve = b.kind === 'video' ? videoStartReservation(b.bytes, b.durationSec, await this.video1080p()) : b.bytes;
 
     const { mediaId, key } = await runInTx(async (tx) => {
       await lockQuota(tx);

@@ -132,10 +132,19 @@ staff overview, the console's «استهلاك التعلّم», the daily snaps
 |---|---|---|
 | video uploading | 0 (reserved = the bound) | the reservation |
 | video uploaded / queued / processing | the source (reservation KEPT) | the reservation |
-| video ready, source kept (≤ 30 days) | source + renditions | renditions |
+| video ready, source kept, ≤ 30 days since `ready_at` | source + renditions | renditions |
+| video ready, source kept, > 30 days since `ready_at` (keep_source_days > 30; review #3) | source + renditions | source + renditions |
 | video ready, source purged | renditions | renditions |
-| video failed | the source | 0 (its reservation released) |
+| video failed, source kept (≤ 7 days: `src_delete_after`; review #2) | the source | the source (its reservation released) |
+| video failed, source purged (the sweep after 7 days; at once on a quota failure) | 0 | 0 |
 | PDF / image / diagram SVG / molecule SVG | the file | the file |
+
+Review #2 / #3 (integration): the original is free only while the video waits for / is in its transcode and for 30
+days after it is ready (decision 2's «kept 30 days»); a failed video's original counts until the R44 sweep deletes it
+(`src_delete_after` = failure + 7 days; a row of an earlier release: its last change + 7 days; a quota failure at the
+probe deletes it at once; the row stays `failed`, a retry is refused once it is gone); and until the probe the
+duration the browser sent is never taken below the file's size read at 50 Mbit/s (`lrnVideoDurationFloorSec`,
+LRN_SOURCE_MAX_KBPS — a phone's 4K recording; the probe's duration then decides).
 
 The video reservation is an upper bound — `lrnVideoReserveBytes`: Σ (maxrate + audio) of the ladder (720p 1,800 + 96,
 480p 900 + 64, 360p 500 + 64 kbit/s; + 1080p 3,500 + 128 when the center allows it) × the duration × 1.03, + every

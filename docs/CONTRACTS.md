@@ -8213,7 +8213,9 @@ billing_invoices, billing_orders ACCESS EXCLUSIVE + tenants, plan_prices SHARE R
    renewal plan allows.
 6. **Storage accounting (B2).** Usage = Σ over live `lrn_media` rows of `lrnCountedBytes` (SQL: `greatest(0, stored_bytes
    − case when kind = 'video' and src_key is not null and status <> 'uploading' then coalesce(src_bytes, 0) else 0 end) +
-   live reserved_bytes`), in every figure (the upload check, «ملفات التعلّم», the overview, the console's usage, the
+   live reserved_bytes` — the integration's review #2 / #3 narrowed the excluded source to `status in ('uploaded',
+   'queued', 'processing')` or `ready` within 30 days of `ready_at` (COUNTED_STORED_SQL): a failed video's source counts
+   until the sweep deletes it 7 days later, a source kept past 30 days counts), in every figure (the upload check, «ملفات التعلّم», the overview, the console's usage, the
    daily snapshot, the diagram SVGs' check). A video upload reserves `lrnVideoReserveBytes({srcBytes, durationSec (the
    start body's new optional field), hd1080: lrn_settings.video_1080p})`; its settle KEEPS the reservation (stored =
    the source, uncounted); the probe re-reserves with ffprobe's duration (a re-check); the completion sets stored = source

@@ -7,9 +7,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   LEARN_QUOTA_UPSELLS, NO_PLAN_ENTITLEMENTS, PLAN_ENTITLEMENT_KEYS, PLAN_ENTITLEMENT_LABELS, SAAS_ADDON_CODE_RE, SAAS_ADDON_LIMITS, SAAS_BASIC_PLAN,
-  SAAS_CHANGE_BLOCKS, SAAS_LEARNING_PLAN, SAAS_LEARNING_PLAN_STORAGE_BYTES, SAAS_PLAN_ENTITLEMENTS_0018, SAAS_PLAN_ERRORS, SAAS_PRODUCT_CODES,
+  LRN_FAILED_SOURCE_KEEP_DAYS, LRN_SOURCE_MAX_KBPS, LRN_SOURCE_UNCOUNTED_DAYS, SAAS_CHANGE_BLOCKS, SAAS_LEARNING_PLAN, SAAS_LEARNING_PLAN_STORAGE_BYTES, SAAS_PLAN_ENTITLEMENTS_0018, SAAS_PLAN_ERRORS, SAAS_PRODUCT_CODES,
   SAAS_PROTECTED_PLAN_CODES, SAAS_PRORATION_REFUSALS, SAAS_RENEWAL_BLOCKS, SAAS_STORAGE_ADDON, SAAS_STORAGE_PACK_BYTES, SAAS_SUBSCRIPTION_OVERRIDES_P10,
-  SAAS_TRIAL_PLAN, addonLimitValues, centerEntitlements, checkPlanEntitlements, fromPiastres, lrnCountedBytes, lrnVideoReserveBytes, lrnVideoReserveSlackBytes, readPlanEntitlements,
+  SAAS_TRIAL_PLAN, addonLimitValues, centerEntitlements, checkPlanEntitlements, fromPiastres, lrnCountedBytes, lrnVideoDurationFloorSec, lrnVideoReserveBytes, lrnVideoReserveSlackBytes, readPlanEntitlements,
   saasDaysInclusive, saasLegacyPlanLine, saasLineAmount, saasLineDescription, saasLinesTotal, saasProrate, saasRenewalAddonQuantities,
   saasStoragePackName, toPiastres, type SaasChangeTarget, type SaasPaidSegment,
 } from '../src/saas-plans.js';
@@ -248,10 +248,26 @@ describe('learning storage accounting (decision 2) and the video reservation bou
     expect(v({ status: 'queued', storedBytes: 1000, reservedBytes: 600 })).toBe(600);
     expect(v({ status: 'ready', storedBytes: 1000 + 450 })).toBe(450);
     expect(v({ status: 'ready', storedBytes: 450, srcKept: false })).toBe(450);
-    expect(v({ status: 'failed', storedBytes: 1000 })).toBe(0);
+    // review #2: a failed video's source counts while it is stored (purged 7 days later); its reservation never
+    expect(v({ status: 'failed', storedBytes: 1000, reservedBytes: 600, reservationLive: false })).toBe(1000);
+    expect(v({ status: 'failed', storedBytes: 0, srcKept: false })).toBe(0);
+    expect(v({ status: 'uploaded', storedBytes: 1000, reservedBytes: 600 })).toBe(600);
+    expect(v({ status: 'processing', storedBytes: 1000, reservedBytes: 600 })).toBe(600);
+    // review #3: a ready video's original is free for 30 days after it was ready, then it counts
+    const now = Date.parse('2026-11-30T12:00:00Z');
+    expect(v({ status: 'ready', storedBytes: 1450, readyAt: '2026-11-01T12:00:01Z', now })).toBe(450);
+    expect(v({ status: 'ready', storedBytes: 1450, readyAt: '2026-10-31T12:00:00Z', now })).toBe(1450);
     expect(v({ status: 'uploading', reservedBytes: 600, reservationLive: false })).toBe(0);
     expect(lrnCountedBytes({ kind: 'pdf', status: 'ready', storedBytes: 2000, reservedBytes: 0, srcBytes: 2000, srcKept: true })).toBe(2000);
     expect(lrnCountedBytes({ kind: 'image', status: 'ready', storedBytes: 300, reservedBytes: 0, srcBytes: null, srcKept: false })).toBe(300);
+  });
+
+  it('review #2: the duration floor before the probe — the file read at LRN_SOURCE_MAX_KBPS (50 Mbit/s)', () => {
+    expect(LRN_SOURCE_MAX_KBPS).toBe(50_000);
+    expect(lrnVideoDurationFloorSec(500_000_000)).toBe(80);
+    expect(lrnVideoDurationFloorSec(0)).toBe(0);
+    expect(LRN_SOURCE_UNCOUNTED_DAYS).toBe(30);
+    expect(LRN_FAILED_SOURCE_KEEP_DAYS).toBe(7);
   });
 
   it('bounds a video by the ladder\'s maxrate + audio × its seconds (+3 %) + every rendition\'s encoder buffer + 1 MiB, else its source size', () => {

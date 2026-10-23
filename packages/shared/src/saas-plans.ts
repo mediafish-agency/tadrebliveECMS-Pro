@@ -682,20 +682,47 @@ export interface LearnQuotaExceededDetails {
   owner?: boolean;
 }
 
+/** Decision 2: a ready video's ORIGINAL is free for this many days after it was ready (then it counts while kept). */
+export const LRN_SOURCE_UNCOUNTED_DAYS = 30;
+/** Review #2: a FAILED video's original is kept this many days (a retry), counted meanwhile, then deleted by the sweep. */
+export const LRN_FAILED_SOURCE_KEEP_DAYS = 7;
+/**
+ * Review #2: the highest source bitrate the API assumes before the worker's probe knows the duration — 50 Mbit/s, above
+ * a phone's 4K recording (≈ 40–50 Mbit/s; 1080p ≈ 16–20, a screen recording far less). The duration the browser sends
+ * is never taken below the file's size read at this rate (lrnVideoDurationFloorSec): a client cannot make a large file
+ * reserve almost nothing until its probe.
+ */
+export const LRN_SOURCE_MAX_KBPS = 50_000;
+/** The shortest duration (seconds) a source of `srcBytes` can have at LRN_SOURCE_MAX_KBPS. */
+export const lrnVideoDurationFloorSec = (srcBytes: number): number => Math.max(0, srcBytes) * 8 / (LRN_SOURCE_MAX_KBPS * 1000);
+
+/** The video statuses whose kept ORIGINAL never counts (waiting for, or in, its transcode). */
+const LRN_SOURCE_FREE_STATUSES: readonly string[] = ['uploaded', 'queued', 'processing'];
+
 /**
  * The learning storage a center's file counts (decision 2; B2 implements it in SQL — learning/media/storage-quota.ts —
  * and every usage figure uses it: the upload check, «ملفات التعلّم», the staff overview, the console's «استهلاك التعلّم»,
  * the daily snapshot): ALL learning files — a video's converted renditions in every quality, lesson PDFs, images and
- * diagram / molecule SVGs —, never a video's ORIGINAL upload (kept 30 days for re-processing), never website media or
- * receipts (other tables). `stored_bytes` keeps its Phase 9 meaning (what the bucket holds: a ready video = source +
- * renditions until the source is purged), so the formula works for rows of every release and no tenant migration is
- * needed:
- *   counted = max(0, stored − (video ∧ source still kept ∧ not uploading ? src_bytes : 0)) + live reserved
+ * diagram / molecule SVGs —, never website media or receipts (other tables). A video's ORIGINAL upload is free while it
+ * waits for / is in its transcode (`uploaded`, `queued`, `processing`) and for LRN_SOURCE_UNCOUNTED_DAYS (30) after the
+ * video is `ready` (`readyAt`; review #3: a center keeping its sources longer — keep_source_days up to 365 — counts them
+ * from then on); a `failed` video's original counts while it is stored (review #2: purged LRN_FAILED_SOURCE_KEEP_DAYS
+ * later, at once on a quota failure). `stored_bytes` keeps its Phase 9 meaning (what the bucket holds: a ready video =
+ * source + renditions until the source is purged), so the formula works for rows of every release and no tenant
+ * migration is needed:
+ *   counted = max(0, stored − (video ∧ source still kept ∧ source free ? src_bytes : 0)) + live reserved
  * A video's reservation (`reserved_bytes`) is its renditions' upper bound (lrnVideoReserveBytes) from the upload's start
  * until the transcode completes — the settle of a video upload KEEPS it (its stored bytes are the source, not counted).
+ * `readyAt` absent (a caller without it) = within the 30 days.
  */
-export function lrnCountedBytes(r: { kind: string; status: string; storedBytes: number; reservedBytes: number; srcBytes: number | null; srcKept: boolean; reservationLive?: boolean }): number {
-  const src = r.kind === 'video' && r.srcKept && r.status !== 'uploading' ? Math.max(0, r.srcBytes ?? 0) : 0;
+export function lrnCountedBytes(r: {
+  kind: string; status: string; storedBytes: number; reservedBytes: number; srcBytes: number | null; srcKept: boolean; reservationLive?: boolean;
+  readyAt?: string | Date | null; now?: number;
+}): number {
+  const ready = r.status === 'ready' && (r.readyAt === undefined || r.readyAt === null
+    || (r.now ?? Date.now()) - new Date(r.readyAt).getTime() < LRN_SOURCE_UNCOUNTED_DAYS * 86_400_000);
+  const free = r.kind === 'video' && r.srcKept && (LRN_SOURCE_FREE_STATUSES.includes(r.status) || ready);
+  const src = free ? Math.max(0, r.srcBytes ?? 0) : 0;
   return Math.max(0, r.storedBytes - src) + (r.reservationLive === false ? 0 : Math.max(0, r.reservedBytes));
 }
 
