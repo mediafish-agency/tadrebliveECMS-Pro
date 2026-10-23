@@ -113,8 +113,6 @@ type BillingResource = ReturnType<typeof settingResource<'billing'>>;
     .muted { color: var(--ecms-text-3); }
     .small { font: var(--ecms-font-caption); }
     .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ecms-space-3); }
-    /* Taiga's negative red on the secondary fill is 4.1:1: the theme's «bad» text colour keeps 4.5:1 (axe color-contrast) */
-    [tuiButton][data-appearance='secondary-destructive'] { color: var(--ecms-bad); }
   `,
 })
 export class BillingModeSwitch {

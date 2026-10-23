@@ -48,6 +48,3 @@
 .ro-label { color: var(--ecms-text-3); font-size: 12px; }
 @media (max-width: 959.98px) { .grid { grid-template-columns: minmax(0, 1fr); } }
 
-/* the danger actions («إيقاف المركز»): Taiga's negative red on the secondary fill is 4.1:1 — the theme's own «bad» text
-   colour keeps the 4.5:1 a 16px label needs (axe color-contrast), light and dark */
-.actions-list [tuiButton][data-appearance='secondary-destructive'] { color: var(--ecms-bad); }

@@ -88,6 +88,12 @@
   [tuiAppearance][data-appearance='flat'] {
     color: var(--tui-text-primary);
   }
+  // The destructive secondary action (delete, stop, cancel …), app-wide: Taiga's negative red on the secondary fill is
+  // 4.1:1 — the theme's «bad» text colour keeps the 4.5:1 a 14–16px label needs (axe color-contrast), light and dark.
+  // Taiga's theme (angular.json, loaded first) sets it with the same specificity, so this later rule wins.
+  [tuiAppearance][data-appearance='secondary-destructive'] {
+    color: var(--ecms-bad);
+  }
 
   // The OFF switch's track (every tuiSwitch, app-wide; Phase 9b item 3): Taiga paints it with neutral-2, almost white on
   // a card (1.1:1), so an off switch read as a disabled one. A mid grey keeps ≥ 3:1 against the card and against the
