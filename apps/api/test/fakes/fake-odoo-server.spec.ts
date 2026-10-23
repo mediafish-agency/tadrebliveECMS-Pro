@@ -136,7 +136,14 @@ describe('create_invoice (§10.4)', () => {
 
   it('refusals: unknown customer / product, a total that differs (nothing booked), an unanchored return URL, invalid fields claim no key', async () => {
     expect((await issue({ customer_ref: 'ecms:dev:test:777' })).reply).toMatchObject({ code: 404, error: 'customer_not_found' });
-    expect((await issue({ product_code: 'ECMS-NONE' })).reply).toMatchObject({ code: 404, error: 'product_not_found' });
+    // an unknown product: 404 only without an invoice product (§7A: with one, no code is looked up)
+    expect((await issue({ product_code: 'ECMS-NONE' })).reply).toMatchObject({ code: 200 });
+    fake.fake.env.invoiceProduct = false;
+    try {
+      expect((await issue({ product_code: 'ECMS-NONE' })).reply).toMatchObject({ code: 404, error: 'product_not_found' });
+    } finally {
+      fake.fake.env.invoiceProduct = true;
+    }
     fake.fake.env.amountDrift = 0.01;
     try {
       const x = await issue();
