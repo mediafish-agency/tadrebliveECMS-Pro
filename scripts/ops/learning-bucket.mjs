@@ -14,11 +14,11 @@
 //      learning layout (src/, doc/, lrn/, up/ — single uploads' staging keys —, ops-probe/): the learning bucket is
 //      DEDICATED (D8) — never the media's or the backups' bucket, whatever its name;
 //   2. the bucket's ACL private: listing it anonymously is refused (403), as «Restrict File Listing» does;
-//   3. CORS, two rules (the whole configuration is replaced by the same two every run): FIRST the playback rule —
-//      AllowedOrigin * for GET and HEAD, AllowedHeader *, ExposeHeader ETag / Content-Length / Content-Range,
-//      MaxAgeSeconds 86400: hls.js fetches the segments, playlists and posters from the learning CDN by XHR (p9b-int:
-//      without it no browser plays a protected video) —, then the upload rule of before (GET, HEAD and PUT, ExposeHeader
-//      ETag, MaxAgeSeconds 3000: the browser's presigned PUTs). Never credentials (S3 sends no Allow-Credentials with
+//   3. CORS, ONE rule (the whole configuration is replaced by it every run): AllowedOrigin * for GET, HEAD and PUT,
+//      AllowedHeader *, ExposeHeader ETag / Content-Length / Content-Range, MaxAgeSeconds 3000 — hls.js fetches the
+//      segments and posters from the learning CDN by XHR (without it no browser plays a protected video), and the
+//      browser's presigned PUTs upload. One rule because Spaces answers with the FIRST rule whose origin matches
+//      (2026-10-23: a GET/HEAD-only rule placed first refused every PUT preflight). Never credentials (S3 sends no Allow-Credentials with
 //      `*`). Safe because every write needs a presigned signature and every public object is an encrypted (AES-128),
 //      unguessable segment any non-browser client could read anyway; a constant `*` keeps the CDN's cached CORS answers
 //      the same for every origin (§5.2);
@@ -35,7 +35,7 @@
 //      says what each means) — the probes deleted;
 //   6. prints what goes into /etc/ecms/api.env and /etc/caddy/caddy.env (the values, never the key or the secret).
 // --check: steps 1, 5's read-only part (listing, CORS, lifecycle read back; no probe object) and 6; nothing written.
-// --cors-only (p9b-int; a bucket set up before the playback rule): steps 1 and 3 only, then the CORS probes (the rules
+// --cors-only (p9b-int; a bucket set up before the merged rule): steps 1 and 3 only, then the CORS probes (the rules
 // read back, one public probe object read with an Origin through the CDN and on the bucket, the PUT preflight, the CDN's
 // Origin behaviour on a second probe object; both deleted) — the ACL, the lifecycle, the listing and the other probes
 // untouched; idempotent like the rest. (--check writes nothing, so it cannot run the CDN probe: --cors-only does.)
@@ -61,15 +61,16 @@ const ok = (msg) => console.log(`✓ ${msg}`);
 
 /** The learning bucket's layout (§5.2): sources, PDFs, encrypted segments; the probes of this script. */
 const LEARNING_PREFIXES = ['src/', 'doc/', 'lrn/', 'up/', 'ops-probe/'];
-/** The playback rule (first: S3 answers with the first rule that matches) — hls.js's GETs from the CDN, any origin. */
-const CORS_PLAYBACK_RULE = '<CORSRule><AllowedOrigin>*</AllowedOrigin><AllowedMethod>GET</AllowedMethod><AllowedMethod>HEAD</AllowedMethod>'
+/**
+ * ONE rule for playback and uploads. DigitalOcean Spaces (Ceph RGW) answers a request with the FIRST rule whose ORIGIN
+ * matches and only then checks the method, so a GET/HEAD-only `*` rule placed before the upload rule refused every PUT
+ * preflight (403, production 2026-10-23). hls.js's GETs from the CDN and the browser's presigned PUTs share it.
+ */
+const CORS_RULE = '<CORSRule><AllowedOrigin>*</AllowedOrigin><AllowedMethod>GET</AllowedMethod><AllowedMethod>HEAD</AllowedMethod><AllowedMethod>PUT</AllowedMethod>'
   + '<AllowedHeader>*</AllowedHeader><ExposeHeader>ETag</ExposeHeader><ExposeHeader>Content-Length</ExposeHeader><ExposeHeader>Content-Range</ExposeHeader>'
-  + '<MaxAgeSeconds>86400</MaxAgeSeconds></CORSRule>';
-/** The upload rule of before, unchanged (the browser's presigned PUTs; GET / HEAD kept as they were). */
-const CORS_UPLOAD_RULE = '<CORSRule><AllowedOrigin>*</AllowedOrigin><AllowedMethod>GET</AllowedMethod><AllowedMethod>HEAD</AllowedMethod><AllowedMethod>PUT</AllowedMethod>'
-  + '<AllowedHeader>*</AllowedHeader><ExposeHeader>ETag</ExposeHeader><MaxAgeSeconds>3000</MaxAgeSeconds></CORSRule>';
+  + '<MaxAgeSeconds>3000</MaxAgeSeconds></CORSRule>';
 const CORS_XML = '<?xml version="1.0" encoding="UTF-8"?>\n<CORSConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/">'
-  + CORS_PLAYBACK_RULE + CORS_UPLOAD_RULE + '</CORSConfiguration>';
+  + CORS_RULE + '</CORSConfiguration>';
 /** What a browser page sends (any center's origin: the answer is the same `*`). */
 const PROBE_ORIGIN = 'https://demo.ecms.tadreb.live';
 
@@ -79,20 +80,20 @@ function corsRules(xml) {
     origins: [...r.matchAll(/<AllowedOrigin>\s*([^<]*?)\s*<\/AllowedOrigin>/g)].map((m) => m[1]),
     methods: [...r.matchAll(/<AllowedMethod>\s*([^<]*?)\s*<\/AllowedMethod>/g)].map((m) => m[1]),
     headers: [...r.matchAll(/<AllowedHeader>\s*([^<]*?)\s*<\/AllowedHeader>/g)].map((m) => m[1]),
+    expose: [...r.matchAll(/<ExposeHeader>\s*([^<]*?)\s*<\/ExposeHeader>/g)].map((m) => m[1].toLowerCase()),
     maxAge: Number(/<MaxAgeSeconds>\s*(\d+)\s*<\/MaxAgeSeconds>/.exec(r)?.[1] ?? NaN),
   }));
 }
-/** The CORS configuration's problems (none = both rules there, the playback one first). */
+/** The CORS configuration's problems (none = the one rule: GET, HEAD and PUT from any origin, every header). */
 function corsProblems(xml) {
   const rules = corsRules(xml);
-  const first = rules.find((r) => r.methods.includes('GET'));
+  const first = rules.find((r) => r.origins.includes('*'));
   const out = [];
-  if (!first || !first.origins.includes('*') || !first.methods.includes('HEAD') || first.methods.includes('PUT') || first.maxAge !== 86400 || !first.headers.includes('*')) {
-    out.push('the playback rule (GET and HEAD from any origin, every header, cached 86400 s) is not the first rule to answer a GET');
+  if (!first || !['GET', 'HEAD', 'PUT'].every((m) => first.methods.includes(m)) || !first.headers.includes('*')
+    || !['etag', 'content-length', 'content-range'].every((h) => first.expose.includes(h))) {
+    out.push('the first rule for any origin does not allow GET, HEAD and PUT with every header and expose ETag, Content-Length and Content-Range (Spaces answers with the first rule whose origin matches)');
   }
-  if (!rules.some((r) => r.origins.includes('*') && r.methods.includes('PUT') && r.headers.includes('*') && r.maxAge === 3000)) {
-    out.push('the upload rule (PUT from any origin, every header, cached 3000 s) is missing');
-  }
+  if (rules.length !== 1) out.push(`${rules.length} CORS rules: expected exactly one`);
   return out;
 }
 const LIFECYCLE_XML = '<?xml version="1.0" encoding="UTF-8"?>\n<LifecycleConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Rule>'
@@ -198,10 +199,10 @@ async function main() {
     ok('the bucket is private (no anonymous listing)');
   }
   if (!CHECK) {
-    // 3. CORS: the playback rule, then the upload rule (the same two every run)
+    // 3. CORS: the one rule (the same every run)
     const cors = await signed('PUT', '?cors', { body: CORS_XML, headers: { 'Content-Type': 'application/xml' } });
     if (cors.status !== 200) die(`setting CORS: HTTP ${cors.status} ${await s3Code(cors)}`);
-    ok('CORS: any origin may GET and HEAD (the players\' segments, cached 86400 s) and PUT (a presigned URL only, cached 3000 s); no credentials');
+    ok('CORS: any origin may GET and HEAD (the players\' segments) and PUT (a presigned URL only), one rule, cached 3000 s; no credentials');
   }
   if (!CHECK && !CORS_ONLY) {
     // 4. lifecycle

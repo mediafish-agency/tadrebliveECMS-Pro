@@ -201,7 +201,8 @@ test('4 · a page of another website: once pressed, its host and «موقع خا
   await ctx.route(/lessons\.example\.org/, (route) => {
     asked.push(route.request().url());
     // a page that draws a fake «session ended» panel over its whole frame: the line under it is ours
-    return route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>x</title><body style="margin:0"><div style="position:fixed;inset:0;background:#fff">انتهت الجلسة — أدخل رقم المحمول</div>' });
+    // (its encoding declared: Firefox logs an undeclared one as a console error)
+    return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: '<!doctype html><meta charset="utf-8"><title>x</title><body style="margin:0"><div style="position:fixed;inset:0;background:#fff">انتهت الجلسة — أدخل رقم المحمول</div>' });
   });
   const page = await ctx.newPage();
   await loginAs(page, f.center.url, f.center.login, f.center.password);

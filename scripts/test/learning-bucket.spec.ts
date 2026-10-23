@@ -11,9 +11,9 @@
  * O1 (p9-fix): the lifecycle's second rule (`up/` expired after 1 day), `up/` in the layout, and the signed-size probe —
  * presigned PUTs are checked as SigV4 by the API's fake S3 (test/fakes/fake-s3.ts verifyPresigned: the canonical request
  * from the headers RECEIVED); a stand-in that does not bind the signed size fails the run.
- * p9b-int (the players' CORS): the configuration is TWO rules — the playback rule first (GET / HEAD from any origin,
- * cached 86400 s: hls.js fetches the segments from the CDN by XHR), then the upload rule of before, unchanged —; the
- * stand-ins answer a request with an Origin by the first rule that matches (the CDN passes the bucket's answer on, or
+ * p9b-int (the players' CORS): the configuration is ONE rule — GET / HEAD / PUT from any origin, ETag, Content-Length and
+ * Content-Range exposed (hls.js fetches the segments from the CDN by XHR; the browser's presigned PUTs upload) —; the
+ * stand-ins answer a request with an Origin by the first rule whose ORIGIN matches, as Spaces does (the CDN passes the bucket's answer on, or
  * strips it when told to); the probes read a public object with an Origin through the CDN and on the bucket (`*`, no
  * credentials); `--check` names a configuration from before (the upload rule alone); `--cors-only` writes the CORS rules
  * and its probe only (no ACL, no lifecycle), idempotent, and prints the curl probe of OPS §15.2.
@@ -74,11 +74,13 @@ const rules = () => [...(state.cors ?? '').matchAll(/<CORSRule>([\s\S]*?)<\/CORS
   methods: [...r!.matchAll(/<AllowedMethod>([^<]*)<\/AllowedMethod>/g)].map((m) => m[1]),
   maxAge: /<MaxAgeSeconds>(\d+)<\/MaxAgeSeconds>/.exec(r!)?.[1] ?? '',
 }));
-/** S3's answer to a request with an Origin: the FIRST rule that matches the method (and `*`), else no CORS header. */
+/** Spaces' answer to a request with an Origin: the FIRST rule whose origin matches, if it allows the method; else no CORS header. */
 const corsFor = (origin: string | undefined, method: string): { origin: string; maxAge: string } | null => {
   if (!origin) return null;
-  const r = rules().find((x) => x.methods.includes(method) && (x.origins.includes('*') || x.origins.includes(origin)));
-  return r ? { origin: r.origins.includes('*') ? '*' : origin, maxAge: r.maxAge } : null;
+  // like DigitalOcean Spaces (Ceph RGW): the FIRST rule whose origin matches answers, and only then is the method checked
+  // (S3 would look further; Spaces does not — 2026-10-23, a GET/HEAD-only first rule refused every PUT preflight)
+  const r = rules().find((x) => x.origins.includes('*') || x.origins.includes(origin));
+  return r && r.methods.includes(method) ? { origin: r.origins.includes('*') ? '*' : origin, maxAge: r.maxAge } : null;
 };
 /** SigV4 in the query, verified exactly (the API's fake S3). */
 const presign = new FakeS3();
@@ -214,13 +216,12 @@ describe('scripts/ops/learning-bucket.mjs', () => {
     const r = await run(ANSWERS);
     expect(r.status, r.all).toBe(0);
     expect(state.bucketAcl).toBe('private');
-    // p9b-int: the playback rule FIRST (GET / HEAD from any origin, cached a day), then the upload rule of before, unchanged
-    expect(state.cors!.match(/<CORSRule>/g)).toHaveLength(2);
+    // ONE rule: Spaces answers with the first rule whose origin matches, so playback and uploads share it (2026-10-23)
+    expect(state.cors!.match(/<CORSRule>/g)).toHaveLength(1);
     expect(state.cors).toContain('<CORSConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><CORSRule><AllowedOrigin>*</AllowedOrigin>'
-      + '<AllowedMethod>GET</AllowedMethod><AllowedMethod>HEAD</AllowedMethod><AllowedHeader>*</AllowedHeader><ExposeHeader>ETag</ExposeHeader>'
-      + '<ExposeHeader>Content-Length</ExposeHeader><ExposeHeader>Content-Range</ExposeHeader><MaxAgeSeconds>86400</MaxAgeSeconds></CORSRule><CORSRule>');
-    expect(state.cors).toContain('<CORSRule><AllowedOrigin>*</AllowedOrigin><AllowedMethod>GET</AllowedMethod><AllowedMethod>HEAD</AllowedMethod><AllowedMethod>PUT</AllowedMethod>'
-      + '<AllowedHeader>*</AllowedHeader><ExposeHeader>ETag</ExposeHeader><MaxAgeSeconds>3000</MaxAgeSeconds></CORSRule></CORSConfiguration>');
+      + '<AllowedMethod>GET</AllowedMethod><AllowedMethod>HEAD</AllowedMethod><AllowedMethod>PUT</AllowedMethod><AllowedHeader>*</AllowedHeader>'
+      + '<ExposeHeader>ETag</ExposeHeader><ExposeHeader>Content-Length</ExposeHeader><ExposeHeader>Content-Range</ExposeHeader>'
+      + '<MaxAgeSeconds>3000</MaxAgeSeconds></CORSRule></CORSConfiguration>');
     expect(state.cors).not.toContain('Credentials');
     // the players' probes: a GET and a HEAD with an Origin through the CDN — before any read without one — and on the bucket
     const cdnProbe = state.cdnSeen.filter((c) => c.url.startsWith('/ops-probe/'));
@@ -337,7 +338,7 @@ describe('scripts/ops/learning-bucket.mjs', () => {
     expect(state.objects.size).toBe(0);
   });
 
-  it('p9b-int: --check names a configuration from before (the upload rule alone); --cors-only writes the two rules and its probe only — no ACL, no lifecycle —, again the same, and prints the curl probe', async () => {
+  it('p9b-int: --check names a configuration from before (the upload rule alone); --cors-only writes the one rule and its probe only — no ACL, no lifecycle —, again the same, and prints the curl probe', async () => {
     // the bucket as an earlier run of this script left it (the upload rule alone) — hls.js's GETs answered with max-age 3000
     expect((await run(ANSWERS)).status).toBe(0);
     const lifecycle = state.lifecycle;
@@ -347,7 +348,7 @@ describe('scripts/ops/learning-bucket.mjs', () => {
     state.seen = [];
     const check = await run(ANSWERS, ['--check']);
     expect(check.status).not.toBe(0);
-    expect(check.stdout).toContain('✗ CORS read back: the playback rule (GET and HEAD from any origin, every header, cached 86400 s) is not the first rule to answer a GET');
+    expect(check.stdout).toContain('✗ CORS read back: the first rule for any origin does not allow GET, HEAD and PUT with every header and expose ETag, Content-Length and Content-Range');
     expect(check.stdout).not.toContain('the upload rule');
     expect(writes()).toEqual([]);
     // --cors-only: only the CORS configuration and one public probe (deleted)
@@ -356,8 +357,8 @@ describe('scripts/ops/learning-bucket.mjs', () => {
     const r = await run(ANSWERS, ['--cors-only']);
     expect(r.status, r.all).toBe(0);
     expect(r.stdout).toContain('— CORS only');
-    expect(state.cors!.match(/<CORSRule>/g)).toHaveLength(2);
-    expect(state.cors).toContain('<MaxAgeSeconds>86400</MaxAgeSeconds>');
+    expect(state.cors!.match(/<CORSRule>/g)).toHaveLength(1);
+    expect(state.cors).toContain('<ExposeHeader>Content-Range</ExposeHeader>');
     expect(state.bucketAcl).toBe('public-read');
     expect(state.lifecycle).toBe(lifecycle);
     const w = writes().map((x) => `${x.method} ${x.url.replace(/[0-9a-f]{16}/, '<id>')}`);

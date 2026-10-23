@@ -1785,11 +1785,12 @@ again at any time):
 1. refuses a bucket that is not there or that the key cannot reach, and **a bucket holding anything outside the learning
    layout** (`src/`, `doc/`, `lrn/`, `up/`, `ops-probe/`) — the media's or the backups', whatever its name; nothing changed;
 2. the bucket's ACL private (no anonymous listing);
-3. CORS, two rules, the same two every run: **first the playback rule** — `AllowedOrigin *` for GET and HEAD,
-   `AllowedHeader *`, `ExposeHeader` ETag / Content-Length / Content-Range, `MaxAgeSeconds 86400` (Phase 9b: hls.js
-   fetches the playlists' segments, the keys aside, from the learning CDN by XHR — without it no browser plays a protected
-   video) —, then the upload rule of before (`AllowedOrigin *` for GET, HEAD and PUT, `AllowedHeader *`, `ExposeHeader
-   ETag`, `MaxAgeSeconds 3000`: the browser's presigned PUTs). No credentials (S3 sends no `Allow-Credentials` with `*`).
+3. CORS, **one rule**, the same every run: `AllowedOrigin *` for GET, HEAD and PUT, `AllowedHeader *`, `ExposeHeader`
+   ETag / Content-Length / Content-Range, `MaxAgeSeconds 3000` — hls.js fetches the segments from the learning CDN by
+   XHR (without it no browser plays a protected video) and the browser's presigned PUTs upload. **One rule, never two:**
+   Spaces (Ceph RGW) answers with the FIRST rule whose origin matches and only then checks the method — on 2026-10-23 a
+   GET/HEAD-only `*` rule placed before the upload rule refused every PUT preflight (403) for ~10 minutes in production
+   until this single rule replaced both. No credentials (S3 sends no `Allow-Credentials` with `*`).
    Safe because every write needs a presigned signature and every public object is an AES-128-encrypted, unguessable
    segment any non-browser client could read anyway; a constant `*` keeps the CDN's cached CORS answers the same for
    every origin;
@@ -1797,7 +1798,7 @@ again at any time):
 5. the probes (all must pass, else ✗ lines and exit 1): a public object through the CDN (fails while the CDN is off),
    **a GET and a HEAD with an `Origin` through the CDN and on the bucket answered `Access-Control-Allow-Origin: *`**
    (Phase 9b; asked first, before any read without an Origin), a private one refused by the CDN and anonymously,
-   anonymous listing refused, a browser's CORS preflight for a PUT answered, the settings read back (both CORS rules,
+   anonymous listing refused, a browser's CORS preflight for a PUT answered, the settings read back (the one CORS rule,
    the playback one first), and **a presigned PUT bound to its signed Content-Length** (a longer and a shorter
    body refused with 403, the exact one taken — every upload URL the API signs relies on it: docs/CONTRACTS.md «Phase 9
    — fixes», O1); the probe objects deleted. A bucket set up before p9-fix needs the script run once more (the `up/`
@@ -1809,7 +1810,7 @@ again at any time):
 `node scripts/ops/learning-bucket.mjs --check` reads the settings back and probes the listing without writing anything.
 
 **CORS for the players (Phase 9b — a production blocker of the P2 deploy; do it before the first protected video).**
-A bucket set up before Phase 9b (or never through this script) has no playback rule: hls.js then cannot read a single
+A bucket set up before Phase 9b (or never through this script) lacks the merged rule's exposed headers: hls.js may not read a
 segment from the CDN («تعذّر تشغيل الفيديو»), whatever the API says. From this machine (`npm ci` done: the script
 imports `aws4fetch`), or on the VPS with the script copied into `/srv/ecms/current/api` (the release's `node_modules`
 have `aws4fetch`; delete the copy afterwards), the five answers on standard input exactly as for the first run (the key
@@ -1983,11 +1984,15 @@ section) is the fallback only for a droplet that is not Ubuntu.
    printf 'ECMS_API_URL=https://admin.ecms.tadreb.live\nWORKER_ID=vps1\nLEARN_S3_ENDPOINT=%s\n' "$S3" > /etc/ecms/transcode.env
    chown root:root /etc/ecms/transcode.token /etc/ecms/transcode.env; chmod 0600 /etc/ecms/transcode.token /etc/ecms/transcode.env
    sed -i '/^LEARN_WORKER_TOKEN_SHA256=/d;/^LEARN_WORKER_ALLOWED_IPS=/d' /etc/ecms/api.env
-   printf 'LEARN_WORKER_TOKEN_SHA256=%s\nLEARN_WORKER_ALLOWED_IPS=162.243.84.124\n' "$(printf '%s' "$T" | sha256sum | cut -d' ' -f1)" >> /etc/ecms/api.env
+   printf 'LEARN_WORKER_TOKEN_SHA256=%s\nLEARN_WORKER_ALLOWED_IPS=162.243.84.124,2604:a880:0:202a:0:1:67fe:b000\n' "$(printf '%s' "$T" | sha256sum | cut -d' ' -f1)" >> /etc/ecms/api.env
    unset T
    systemctl restart ecms-api; sleep 3; curl -fsS http://127.0.0.1:3000/api/public/health >/dev/null && echo "api healthy"
    SH
    ```
+   **Both of the VPS's addresses** go in `LEARN_WORKER_ALLOWED_IPS`: the VPS resolves `admin.ecms.tadreb.live` to its own
+   IPv6 address and calls itself over IPv6, so the API sees `2604:a880:0:202a:0:1:67fe:b000`, not the IPv4 (2026-10-23:
+   with the IPv4 alone, `check` answered `GET config: 401`). Read them with `getent ahosts admin.ecms.tadreb.live` and
+   `ip -br addr` if the droplet ever changes.
    (No `LEARN_S3_ENDPOINT` in api.env yet = no bucket: the worker's URL check then allows the API's host only, and the
    API hands out no job — protected video needs the bucket and its CDN, §15.2.)
 4. **The code:** `bash scripts/deploy-transcode.sh --dry-run`, then `bash scripts/deploy-transcode.sh` (§16.5; without the
@@ -2015,6 +2020,14 @@ section) is the fallback only for a droplet that is not Ubuntu.
 two `LEARN_WORKER_*` lines out of api.env + `systemctl restart ecms-api`, `apt-get remove ffmpeg`, `userdel ecms-transcode`.
 
 ### 16.3 The unit (`deploy/systemd/ecms-transcode.service`)
+
+**The bucket's internal address (2026-10-23).** From the droplet, `nyc3.digitaloceanspaces.com` resolves to DigitalOcean's
+internal Spaces address (`10.100.15.254` today), inside the 10/8 the unit denies — the first real job's source download
+failed («source GET failed: fetch failed», retried) until `/etc/systemd/system/ecms-transcode.service.d/spaces.conf`
+allowed exactly that address. `scripts/deploy-transcode.sh` rewrites the drop-in from DNS on every deploy (then
+`daemon-reload`); after a manual change: `getent ahosts nyc3.digitaloceanspaces.com`, edit the drop-in,
+`systemctl daemon-reload && systemctl restart ecms-transcode`. `check` and `bench` run outside the unit's network rules,
+so they cannot catch this: the first real job (§16.2 step 7) is the test.
 
 **Who can read what (security review #8, before the worker's first install).** ffmpeg / ffprobe decode files a center
 uploaded, and they run as the worker's user, so the design assumes a decoder bug hands that user to an attacker:

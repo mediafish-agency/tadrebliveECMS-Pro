@@ -35,7 +35,8 @@ export interface ConfirmOptions {
   template: `
     <div class="head">
       <span class="ico" [class.danger]="o.danger"><tui-icon [icon]="'@tui.' + (o.icon ?? (o.danger ? 'triangle-alert' : 'circle-help'))" /></span>
-      <h2>{{ o.title }}</h2>
+      <!-- the modal is labelled by the context id (Taiga's own header is not rendered: the dialog opens without a label) -->
+      <h2 [id]="ctx.raw.id">{{ o.title }}</h2>
     </div>
     @if (o.message) { <p>{{ o.message }}</p> }
     @if (o.typeToConfirm) {

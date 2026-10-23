@@ -52,7 +52,9 @@ const ACCEPT = '.mp4,.mov,.m4v,.mkv,.webm,video/mp4,video/quicktime,video/x-m4v,
       </div>
     } @else if (shown(); as m) {
       <div class="file">
-        @if (m.thumbUrl && m.status === 'ready') { <img class="poster" [src]="m.thumbUrl" alt="" loading="lazy" /> } @else { <tui-icon icon="@tui.clapperboard" /> }
+        <!-- the poster in CORS mode, as the player's <video crossorigin> asks for it: one cached answer serves both (a
+             no-CORS copy in the browser's cache would be reused for the player's request and refused) -->
+        @if (m.thumbUrl && m.status === 'ready') { <img class="poster" [src]="m.thumbUrl" crossorigin="anonymous" alt="" loading="lazy" /> } @else { <tui-icon icon="@tui.clapperboard" /> }
         <span>
           <span class="name">{{ m.title }}</span>
           <span class="meta"> · {{ size(m.bytes) }}@if (m.durationSec) { · <bdi dir="ltr">{{ duration(m.durationSec) }}</bdi> }</span>
