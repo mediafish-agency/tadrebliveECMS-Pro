@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { platformPermsFor, type PlatformRole, type SaasConsolePlanState, type SaasSubscriptionDto } from '@ecms/shared';
+import { platformPermsFor, type PlatformRole, type SaasConsolePlanState, type SaasSubscriptionDto, type SubscriptionState } from '@ecms/shared';
 import {
   SYSTEM_NOTE_REASONS, actorOf, countdownTarget, daysLeft, eventIcon, eventReasonKey, forceStateTargets, graceStatus, overrideActions, overrideOfEvent, overridePerm,
   overrideRefusal, packRows, storageMeter,
@@ -136,7 +136,7 @@ describe('overrideRefusal', () => {
 });
 
 describe('eventReasonKey: the reasons the API writes itself read in the console\'s words', () => {
-  const ev = (kind: string, actor: string, reason: string | null, fromState: string | null = null) => ({ kind, actor, reason, fromState });
+  const ev = (kind: string, actor: string, reason: string | null, fromState: SubscriptionState | null = null) => ({ kind, actor, reason, fromState });
   it('the first event (whoever created the center), a lifecycle step and the 0002 founding backfill; anything else as written', () => {
     expect(eventReasonKey(ev('trial_started', 'admin:1', 'created'))).toBe('created');
     expect(eventReasonKey(ev('state_changed', 'system', 'created'))).toBe('created');
