@@ -87,7 +87,7 @@ export const BY_PLAN_TID = 'learning-console-by-plan';
               <button tuiIconButton type="button" size="xs" appearance="flat" iconStart="@tui.x" (click)="remove(t.id)">{{ 'common.remove' | transloco }}</button>
             }
           </span>
-        } @empty { <span class="muted">{{ 'platform.settings.learning.none' | transloco }}</span> }
+        } @empty { <span class="muted">{{ (allValue() ? (byPlanValue() ? 'platform.settings.learning.noneByPlan' : 'platform.settings.learning.noneAll') : 'platform.settings.learning.none') | transloco }}</span> }
       </div>
       @if (canEdit()) {
         <ecms-m2o-autocomplete class="adder" [formControl]="adder" model="tenant" [domain]="pickDomain()" [label]="'platform.settings.learning.add' | transloco"

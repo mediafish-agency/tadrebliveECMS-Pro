@@ -993,7 +993,9 @@
       "confirmByPlanOffMessage": "Learning will appear in every center, Basic plan centers included; students reach it only once the center owner accepts the learning data processing notice and turns it on.",
       "confirmByPlanOff": "Offer to every center",
       "confirmVideoByPlanCount": "Protected video uploads and playback stop at once in the centers whose plan includes Learning without protected video: {{n}}; live viewing sessions end within a minute. Uploaded videos are kept.",
-      "confirmVideoByPlanUnknown": "Protected video uploads and playback stop at once in the centers whose plan does not include protected video; live viewing sessions end within a minute. Uploaded videos are kept."
+      "confirmVideoByPlanUnknown": "Protected video uploads and playback stop at once in the centers whose plan does not include protected video; live viewing sessions end within a minute. Uploaded videos are kept.",
+      "noneAll": "No center chosen.",
+      "noneByPlan": "No center chosen: Learning follows the plans only."
     },
     "apps": {
       "availabilityTitle": "ECMS Pro app availability",
