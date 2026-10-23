@@ -345,12 +345,15 @@ orders of the old environment are cancelled locally (`env_switch`; Odoo and Fawr
 
 ### 10.7 Local development
 
-`e2e/helpers/billing-stack.sh up --cart` (the fake Odoo v1.3 with its own Fawry and Fawry's plugin page), or `… mode
-cart|invoice` on a running stack. A card is added on the fake plugin page (`<fake>/atfawry/plugin/card-token`, opened by
+`e2e/helpers/billing-stack.sh up --cart` (the fake Odoo **v1.4** with its own Fawry and Fawry's plugin page: order lines
+on — `create_order` takes `lines[]`, one invoice line per order line, `get_config.cart.lines` true; `up --cart --v13` or
+`… lines off` on a running stack makes it a v1.3 Odoo for the plan-only path, `… lines on` back; ping after a switch), or
+`… mode cart|invoice` on a running stack. A card is added on the fake plugin page (`<fake>/atfawry/plugin/card-token`, opened by
 «إضافة بطاقة جديدة»); its test cards: `4000000000000002` / `5123450000000008` added, their charge through the 3DS page
 (Approve / Decline) · `4111111111111111` added, frictionless · `4000000000000010` added, declined at the charge ·
 `4000000000000101` added, its charge answered without PAID (502, the attempt pending until `POST /__order_pay`) ·
 `4000000000000069` refused by the plugin · «Cancel» → cancelled. Control endpoints: `docs/ODOO-ECMS-API.md` §22.5,
-§23.7. After restarting the fake, `up --fresh`
+§23.7, §24.8 (`/__env {lines, maxLines, linesDrift, invoiceProduct}`, `GET /__orders` with each order's lines, `GET
+/__products`). After restarting the fake, `up --fresh`
 (it numbers its orders from 1 again). A cart-mode stack needs a ping in cart mode before the first checkout
 («اختبار الاتصال», or the e2e specs' `odooPing`): a direct `mode cart` in SQL does not re-ping.

@@ -8146,7 +8146,8 @@ billing_invoices, billing_orders ACCESS EXCLUSIVE + tenants, plan_prices SHARE R
   `saasBillingLines`; the kinds' `$type`s stay narrow).
 - `apps/api/src/cms/seed/plans.ts`: the Basic texts (BASIC_PLAN_NAME, SEED_PLAN_TAGLINE — the Basic tagline now —,
   PLAN_TAGLINE_P6, PLAN_NAME_0002, SEED_PLAN_FEATURES unchanged), the Learning plan's (LEARNING_PLAN_NAME / TAGLINE /
-  FEATURES, LEARNING_PLAN_VIDEO_FEATURE — NOT seeded: the claims rule), the pack's (STORAGE_PACK_*). C1 may propose
+  FEATURES, LEARNING_PLAN_VIDEO_FEATURE — NOT seeded at step 0: the claims rule; seeded since C1 eb90e0ee, protected
+  video being offered since 2026-10-23, rule 9), the pack's (STORAGE_PACK_*). C1 may propose
   better texts to the lead: the migration's literals and these constants change together.
 - Spec **`apps/api/test/platform/migration-0018.int.spec.ts`** (12): world A (production-like at 0017) and world B (an
   admin's edits, the setting's list, a live writer at the start): the rename / tagline / features / prices; the Learning
@@ -8228,8 +8229,12 @@ billing_invoices, billing_orders ACCESS EXCLUSIVE + tenants, plan_prices SHARE R
    `errors.<code>` keys for them in its own i18n files (W1 subscription, W2 platform). The plan names are «الباقة الأساسية»
    / «باقة التعلّم» / «باقة المراكز المؤسسة», the pack «مساحة تعلّم إضافية 5 جيجابايت» (a pack = «حزمة»), the grace
    «يستمر التعلّم حتى {{date}}» (never «فترة السماح»: that is the payment grace «مهلة السداد»).
-9. **Claims.** No public text says protected video is available before a center is listed for it (docs/LEARNING.md §3);
-   the Learning plan's features have no video-protection line until then (LEARNING_PLAN_VIDEO_FEATURE).
+9. **Claims.** No public text says protected video is available before a center is listed for it (docs/LEARNING.md §3).
+   **Since 2026-10-23 protected video IS offered** (the console's «الفيديو المحمي» = every learning center; the P2 copy
+   approved as written on 2026-10-22; the evidence rows of docs/LEARNING.md §6), so the Learning plan's features carry
+   LEARNING_PLAN_VIDEO_FEATURE — the approved P2 lines «فيديوهات مشفّرة لا تعمل خارج حساب الطالب، وعلامة مائية متحركة
+   تكشف من سرّب الفيديو» verbatim (`cms/seed/plans.ts` = 0018's insert, C1 eb90e0ee) — and the owner's «باقتك» / checkout
+   cards name it for a plan whose entitlements include `video`. Nothing else about protection (§3's forbidden list).
 
 ### API wiring (p10-0)
 None: no route, guard, module, env key or answer changes at step 0 (the route inventory and its snapshots are
@@ -8250,7 +8255,9 @@ untouched). The migration's data changes are the «Database» list.
 8. **The order kind `change` and the cancel reason `repriced`** (the brief: «order kinds for a mid-period change»).
 9. **No site epoch bump in the migration** (it would break the CMS seed's epoch spec; the release's cms-sync bumps and
    purges).
-10. **The Learning plan's public features carry no protected-video line** until a center is listed for it.
+10. **The Learning plan's public features carry the protected-video line** (the approved P2 wording) — step 0 held it
+    back until a center was listed for protected video; that happened on 2026-10-23 (every learning center), so C1
+    added it to `cms/seed/plans.ts` and 0018's insert before the release (integration, «Phase 10 — integration»).
 
 ### Gates (p10-0, 2026-10-23) — G0
 Code HEAD 3a538c94 (the docs commit after it changes no code). Ports 3480 (API) and 3580 (the previous release in the

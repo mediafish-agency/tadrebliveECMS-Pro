@@ -75,7 +75,7 @@ What the code had and lacked (verified on p9b-int):
 | D13 | **What a paid period buys applies on its first day**: a renewal / an initial paid before its start writes `subscriptions.pending_plan_id` + `pending_from` and `subscription_addons.pending_quantity`; the lifecycle tick rolls them over that day, and every resolver reads them as in force from that day. A trial paid before its end keeps the Learning trial until its end | decision 4 «at renewal» without losing paid days; no gap before the tick |
 | D14 | **Storage accounting** (`lrnCountedBytes`): counted = max(0, stored − (a video's source still kept ? src_bytes : 0)) + live reservations; a video's reservation is its renditions' UPPER BOUND (`lrnVideoReserveBytes`: the ladder's maxrate + audio × the duration the browser read, else the source size, re-reserved at the probe) and is kept until the transcode completes | decision 2 without a tenant migration (stored_bytes keeps its Phase 9 meaning, rows of every release count right) and the overshoot fixed |
 | D15 | **Packs and mid-period changes are cart mode only** (`cart_required` in invoice mode); a plan alone is one line and works with a v1.3 mediafish | production runs `cart`; `create_invoice` stays v1.1 |
-| D16 | **Learning plan texts** use only the claims allowed today (no protected-video line until a center is listed for it: the line is ready in `cms/seed/plans.ts` LEARNING_PLAN_VIDEO_FEATURE); the Learning plan is highlighted, the untouched Basic plan is not | docs/LEARNING.md §3's claims rule |
+| D16 | **Learning plan texts** use only the claims allowed (docs/LEARNING.md §3): protected video IS offered since 2026-10-23 (the console's «الفيديو المحمي» = every learning center), so the Learning plan's features carry LEARNING_PLAN_VIDEO_FEATURE — two approved P2 lines verbatim, «فيديوهات مشفّرة لا تعمل خارج حساب الطالب، وعلامة مائية متحركة تكشف من سرّب الفيديو» (`cms/seed/plans.ts` = 0018's insert; C1 eb90e0ee); the Learning plan is highlighted, the untouched Basic plan is not | docs/LEARNING.md §3's claims rule (its evidence rows: §6) |
 
 ## 3. Design
 
@@ -138,8 +138,9 @@ staff overview, the console's «استهلاك التعلّم», the daily snaps
 | PDF / image / diagram SVG / molecule SVG | the file | the file |
 
 The video reservation is an upper bound — `lrnVideoReserveBytes`: Σ (maxrate + audio) of the ladder (720p 1,800 + 96,
-480p 900 + 64, 360p 500 + 64 kbit/s; + 1080p 3,500 + 128 when the center allows it) × the duration × 1.03 — so a completed
-transcode never passes the limit. The upload start takes the duration the browser read from the file (`durationSec`,
+480p 900 + 64, 360p 500 + 64 kbit/s; + 1080p 3,500 + 128 when the center allows it) × the duration × 1.03, + every
+rendition's encoder buffer (`-bufsize`) + 1 MiB (`lrnVideoReserveSlackBytes`, integration: a clip of a few seconds is
+covered too) — so a completed transcode never passes the limit. The upload start takes the duration the browser read from the file (`durationSec`,
 optional; without it the source's size) and the worker's probe re-reserves with ffprobe's duration (a re-check: a video
 that no longer fits is refused there with the quota message — B2 chooses the failure path without a tenant migration).
 Over the limit (packs removed at a renewal, a lower override) nothing is deleted: playback continues, uploads are refused
@@ -269,8 +270,11 @@ Production order (the lead, with the owner where marked):
    with small real payments (as Phase 2's step 2c), and the accountant checks the invoice lines, the products and the VAT.
 6. **Switch «حسب الباقة» on (owner, console › الإعدادات › التعلّم):** `learning.byPlan = true`. Basic centers outside their
    grace lose «التعلّم» (none at first: new Basic payers only); the grace list ends on its dates.
-7. **When protected video is offered to a center** (later): add LEARNING_PLAN_VIDEO_FEATURE to the Learning plan's
-   features in `/admin/plans` after the claims audit.
+7. **Protected video is offered** (since 2026-10-23: the console's «الفيديو المحمي» = every learning center; the P2
+   copy approved as written on 2026-10-22; the evidence rows in docs/LEARNING.md §6): the Learning plan's P2 line is in
+   0018's insert, so a database migrated by this release gets it; a database where 0018 already ran (none in
+   production) keeps its row — add LEARNING_PLAN_VIDEO_FEATURE in `/admin/plans` there. If protected video stops being
+   offered, remove the line in `/admin/plans` (docs/LEARNING.md §8.3).
 
 ## 7. Rollback
 

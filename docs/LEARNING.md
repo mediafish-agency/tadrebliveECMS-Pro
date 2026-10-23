@@ -199,12 +199,20 @@ in P1 and stay true in P2: P2 needs no new version unless it changes a period or
 
 ## 6. «نتائج اختبارات الحماية» (protection test results)
 
-To be filled in at P2's R4 (the plan's §15.3), one row per test, with the OS, browser or app and their versions, the date
-and the result. Until a row is here, its claim is not allowed (§3).
+One row per test, with the OS, browser or app and their versions, the date and the result. Until a row is here, its
+claim is not allowed (§3). The P2 web rows below are what the claims of §3 rest on (recorded at the Phase 10 integration,
+2026-10-23, from the specs that pin each behaviour; the e2e engines: Playwright 1.63.0 — Chromium 153.0.8010.12, WebKit
+26.6 as the iPhone 13 profile, Firefox 155.0 — on Ubuntu 24.04.5; the converter: ffmpeg 8.0.1 as in production). P3's
+rows (the apps' capture blocking) come with P3.
 
-| Test | OS / browser / app (versions) | Date | Result |
-|---|---|---|---|
-| — | — | — | — |
+| Claim (§3) | Test (the spec that pins it) | OS / browser / app (versions) | Date | Result |
+|---|---|---|---|---|
+| «فيديوهات مشفّرة لا تعمل خارج حساب الطالب» — the segments are encrypted | `apps/transcode/test/media.spec.ts` «byte for byte the spike's: AES-128-CBC, PKCS#7, the group's key, IV = n» and «decrypts with the key and IV a player derives from the playlist»; `apps/transcode/test/job.spec.ts` «end to end: keys first, every segment encrypted and playable …» | Node 22.22.3, ffmpeg 8.0.1 | 2026-10-23 | pass (vitest, the full run of «Phase 10 — integration») |
+| … only a live session of the student's own account gets the keys | `apps/api/test/learning/video-play.int.spec.ts` «the key bytes are the video's (with the session's bearer too); another identity's bearer → 404», «every wrong ticket is 404 learn_not_found (no oracle); an expired session 410», «the position window …», «the daily budget …» | Node 22.22.3, PostgreSQL 18 | 2026-10-23 | pass (vitest, the same run) |
+| … in the browser: ticketed playlists and keys with the session's bearer, the CDN without it, no key outside the window | `e2e/portal-learn-video.spec.ts` tests 1 and 2, `e2e/portal-learn-video-api.spec.ts` tests 1 and 2 (`e2e/learn-player.config.ts`) | Chromium 153 (390 × 844, touch); WebKit 26.6 (iPhone 13); Firefox 155 (390 × 844) | 2026-10-23 | pass — Chromium at the Phase 10 integration; WebKit and Firefox 17/17 each at p9b-int's final round (same day, same player code) |
+| «علامة مائية متحركة تكشف من سرّب الفيديو» — the watermark carries the learner (first name, code, session code, time; never the phone) and moves | `video-play.int.spec.ts` «PlayStart: … the watermark (first name, code, session code, {time}; no phone) …»; `portal-learn-video.spec.ts` test 1 (the moving watermark), test 5 (a new session, a new watermark code), test 7 (fullscreen keeps it) | as above | 2026-10-23 | pass |
+| … and cannot be taken away: hiding or fading it stops the video (tamper → stop) | `portal-learn-video.spec.ts` test 6 «the watermark cannot be dragged away; hiding or fading it stops the video»; `portal-learn-video-api.spec.ts` test 6 «tamper → stop: the beat's tamper event ends the session on the API»; `video-play.int.spec.ts` «… tamper stops …» | as above | 2026-10-23 | pass |
+| «مشاهدة على جهاز واحد في الوقت نفسه، وحد لعدد الأجهزة» | `video-play.int.spec.ts` «a second device takes the first over (409 / stop taken_over); the third device is refused with the devices …»; `portal-learn-video.spec.ts` test 4, `portal-learn-video-api.spec.ts` tests 4 and 5 | as above | 2026-10-23 | pass |
 
 ## 7. Owner items
 
