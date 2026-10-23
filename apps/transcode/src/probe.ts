@@ -39,9 +39,10 @@ interface FfStream {
   avg_frame_rate?: string;
   r_frame_rate?: string;
   duration?: string;
+  nb_frames?: string;
   sample_aspect_ratio?: string;
   disposition?: { attached_pic?: number };
-  tags?: { rotate?: string };
+  tags?: { rotate?: string; DURATION?: string };
   side_data_list?: { side_data_type?: string; rotation?: number }[];
 }
 interface FfProbe { streams?: FfStream[]; format?: { format_name?: string; duration?: string } }
@@ -61,6 +62,32 @@ function rotationOf(v: FfStream): 0 | 90 | 180 | 270 {
   const n = ((Math.round(deg / 90) * 90) % 360 + 360) % 360;
   return n as 0 | 90 | 180 | 270;
 }
+
+/** A positive finite number of seconds, or null (ffprobe's `N/A`, absent, 0). */
+const secs = (s: string | undefined): number | null => {
+  const n = Number(s);
+  return s !== undefined && s !== '' && Number.isFinite(n) && n > 0 ? n : null;
+};
+
+/** Matroska's per-track `DURATION` tag (`HH:MM:SS.nnnnnnnnn`), in seconds, or null. */
+const tagSecs = (t: string | undefined): number | null => {
+  const m = /^(\d{1,4}):(\d{2}):(\d{2}(?:\.\d+)?)$/.exec(t?.trim() ?? '');
+  if (!m) return null;
+  const n = Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]);
+  return n > 0 ? n : null;
+};
+
+/**
+ * The durations' agreement (security review #2): the container's `format.duration` is one header field an upload
+ * can shrink (mvhd / mdhd / tkhd / elst in an MP4, Segment Info in a Matroska file) while the samples behind it run ten
+ * times longer. Every other measure of the same file must agree with it: the video stream's duration (or Matroska's
+ * DURATION tag), the video's sample count ÷ its frame rate (a sample table cannot hold fewer samples than the decoder
+ * reads), and an audio track — which may END EARLIER than the picture (a muted tail), never run later. They may differ
+ * by the API's own rendition tolerance, max(12 s, 5 %); more is a refusal (`unsupported`, permanent). A measure that
+ * is absent (a Matroska file has no sample count) is skipped; the encode's `-t` and its out_time watchdog (job.ts)
+ * hold such a file to its declared duration anyway.
+ */
+export const DURATION_TOLERANCE = { ratio: 0.05, minSec: 12 } as const;
 
 /** ffprobe's JSON → the probe, or why the source is refused (permanent). */
 export function parseProbe(json: string): { ok: true; probe: ProbeResult } | { ok: false; reject: ProbeReject; detail: string } {
@@ -82,11 +109,27 @@ export function parseProbe(json: string): { ok: true; probe: ProbeResult } | { o
   const aCodec = a?.codec_name ?? null;
   // an audio track in a codec the worker does not take is dropped, never a reason to refuse the lesson
   const hasAudio = !!aCodec && (AUDIO_CODECS as readonly string[]).includes(aCodec);
-  const durS = Number(p.format?.duration ?? v.duration ?? 0);
-  if (!Number.isFinite(durS) || durS <= 0) return { ok: false, reject: 'unsupported', detail: 'no duration' };
+  const declared = secs(p.format?.duration) ?? secs(v.duration) ?? tagSecs(v.tags?.DURATION);
+  if (declared === null) return { ok: false, reject: 'unsupported', detail: 'no duration' };
   let fps = rate(v.avg_frame_rate);
   if (!fps || fps > 240) fps = rate(v.r_frame_rate);
   if (!fps || fps > 240) fps = 30;
+  // every measure of the length (see DURATION_TOLERANCE): the declared one, the video's, its frames ÷ fps, the audio's
+  const frames = Number(v.nb_frames);
+  const measures: [string, number][] = [['format', declared]];
+  const vDur = secs(v.duration) ?? tagSecs(v.tags?.DURATION);
+  if (vDur !== null) measures.push(['video', vDur]);
+  if (Number.isInteger(frames) && frames > 0) measures.push(['frames', frames / fps]);
+  const aDur = a ? (secs(a.duration) ?? tagSecs(a.tags?.DURATION)) : null;
+  const longest = Math.max(...measures.map(([, s]) => s));
+  if (aDur !== null && aDur > longest) measures.push(['audio', aDur]);
+  const hi = Math.max(...measures.map(([, s]) => s));
+  const lo = Math.min(...measures.map(([, s]) => s));
+  if (hi - lo > Math.max(DURATION_TOLERANCE.minSec, DURATION_TOLERANCE.ratio * hi)) {
+    return { ok: false, reject: 'unsupported', detail: `durations disagree: ${measures.map(([k, s]) => `${k} ${s.toFixed(1)} s`).join(', ')}` };
+  }
+  // the longest agreeing measure: the API's too_long and the encode's -t see the most the file can hold
+  const durS = hi;
   const rotation = rotationOf(v);
   // non-square pixels: the display width is the coded one × the sample aspect ratio
   const [sn, sd] = (v.sample_aspect_ratio ?? '1:1').split(':').map(Number);

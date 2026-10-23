@@ -14,7 +14,7 @@
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { createDecipheriv, createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -62,7 +62,7 @@ const until = async (what: string, f: () => boolean, ms = 30_000): Promise<void>
 
 function env(over: Record<string, string> = {}): WorkerEnv {
   return readEnv({
-    ECMS_API_URL: api.url, WORKER_ID: 'test1', WORKER_TOKEN: TOKEN, TRANSCODE_WORK_DIR: work, TRANSCODE_RUN_DIR: run,
+    ECMS_API_URL: api.url, WORKER_ID: 'test1', WORKER_TOKEN: TOKEN, TRANSCODE_WORK_DIR: work, TRANSCODE_RUN_DIR: run, TRANSCODE_FLAG_DIR: run,
     TRANSCODE_MIN_FREE_DISK_GB: '1', FFMPEG_BIN: FFMPEG, FFPROBE_BIN: FFPROBE, TRANSCODE_PAUSE_UNITS: '', ...over,
   });
 }
@@ -74,7 +74,7 @@ function worker(over: Record<string, string> = {}): Worker {
     env: e, log: makeLogger((l) => lines.push(l)), ffmpegVersion: '6.1.1', cgroupDir: null, tickMs: 100, claimEveryMs: 200, configEveryMs: 1000, heartbeatMs: 500,
     readings: async (_pids, _full, now) => ({
       at: now, load1: 0.1, ownRunnable: 0, cpuSome10: 0, memSome10: 0, memAvailBytes: 8 * 1024 ** 3, freeDiskBytes: 50 * 1024 ** 3,
-      ...(await readFlags({ procRoot: '/proc', cgroupRoot: '/sys/fs/cgroup', workDir: e.workDir, runDir: e.runDir, pauseUnits: [], quotaCores: 1 }, now)),
+      ...(await readFlags({ procRoot: '/proc', cgroupRoot: '/sys/fs/cgroup', workDir: e.workDir, flagDir: e.flagDir, pauseUnits: [], quotaCores: 1 }, now)),
     }),
   });
 }
@@ -365,7 +365,7 @@ describe.skipIf(!FFMPEG || !FFPROBE)('the process (dist/main.js): signals and cr
 
   const start = () => spawn(process.execPath, ['--max-old-space-size=128', join(APP, 'dist/main.js')], {
     env: {
-      PATH: process.env['PATH'], ECMS_API_URL: api.url, WORKER_ID: 'proc1', WORKER_TOKEN: TOKEN, TRANSCODE_WORK_DIR: work, TRANSCODE_RUN_DIR: run,
+      PATH: process.env['PATH'], ECMS_API_URL: api.url, WORKER_ID: 'proc1', WORKER_TOKEN: TOKEN, TRANSCODE_WORK_DIR: work, TRANSCODE_RUN_DIR: run, TRANSCODE_FLAG_DIR: run,
       TRANSCODE_MIN_FREE_DISK_GB: '1', FFMPEG_BIN: FFMPEG, FFPROBE_BIN: FFPROBE, TRANSCODE_PAUSE_UNITS: '',
       // this machine is busy: guard thresholds out of reach, the off-peak window all day (from the fake config)
       TRANSCODE_LOAD_PAUSE: '64', TRANSCODE_LOAD_RESUME: '63', TRANSCODE_CPU_PSI_PAUSE: '100', TRANSCODE_CPU_PSI_RESUME: '99',
@@ -390,6 +390,67 @@ describe.skipIf(!FFMPEG || !FFPROBE)('the process (dist/main.js): signals and cr
     expect(JSON.parse(readFileSync(join(run, 'state.json'), 'utf8'))).toMatchObject({ state: 'stopped', job: null });
     expect(out).toContain('"shutting down"');
     expect(out).not.toContain(TOKEN);
+  });
+
+  it('security review #8c: the token from standard input (the unit\'s StandardInput=file:) — in neither environment; ffmpeg / ffprobe cannot open the worker\'s memory', async () => {
+    const evidence = join(tmp, 'evidence');
+    mkdirSync(evidence, { recursive: true });
+    // ffprobe as a decoder exploit would act: the worker's environment and memory, then the real probe
+    const spy = join(tmp, 'ffprobe-spy');
+    writeFileSync(spy, `#!/bin/sh
+case " $* " in *" -version "*) exec ${FFPROBE} "$@" ;; esac
+tr '\\0' '\\n' < /proc/$PPID/environ > ${evidence}/parent-environ 2>&1
+tr '\\0' '\\n' < /proc/$$/environ > ${evidence}/own-environ 2>&1
+if head -c 64 /proc/$PPID/mem > /dev/null 2> ${evidence}/mem-error; then echo read > ${evidence}/mem; else echo refused > ${evidence}/mem; fi
+exec ${FFPROBE} "$@"
+`);
+    chmodSync(spy, 0o755);
+    api.enqueue({ id: ++jobId, ladderPlan: ['360p'] });
+    const p = spawn(process.execPath, ['--max-old-space-size=128', join(APP, 'dist/main.js')], {
+      env: {
+        PATH: process.env['PATH'], ECMS_API_URL: api.url, WORKER_ID: 'stdin1', TRANSCODE_TOKEN_STDIN: '1', TRANSCODE_WORK_DIR: work, TRANSCODE_RUN_DIR: run, TRANSCODE_FLAG_DIR: run,
+        TRANSCODE_MIN_FREE_DISK_GB: '1', FFMPEG_BIN: FFMPEG, FFPROBE_BIN: spy, TRANSCODE_PAUSE_UNITS: '',
+        TRANSCODE_LOAD_PAUSE: '64', TRANSCODE_LOAD_RESUME: '63', TRANSCODE_CPU_PSI_PAUSE: '100', TRANSCODE_CPU_PSI_RESUME: '99',
+        TRANSCODE_MEM_AVAIL_PAUSE_MB: '16', TRANSCODE_MEM_AVAIL_RESUME_MB: '16', TRANSCODE_MEM_PSI_PAUSE: '100', TRANSCODE_MEM_PSI_RESUME: '99',
+      },
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    p.stdin!.end(`${TOKEN}\n`);
+    let out = '';
+    p.stdout.on('data', (c: Buffer) => (out += c.toString()));
+    p.stderr.on('data', (c: Buffer) => (out += c.toString()));
+    try {
+      await until('the probe ran', () => existsSync(join(evidence, 'mem')), 60_000);
+      await until('the encode', () => ffmpegs().some((pid) => readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes('libx264')), 60_000);
+      // the API took the token (the claim and the probe went through)
+      expect(api.probes.length, out).toBeGreaterThan(0);
+      // nowhere in an environment: the worker's (as the unit starts it) nor its child's
+      const worker = readFileSync(`/proc/${p.pid}/environ`, 'utf8');
+      expect(worker).toContain('TRANSCODE_TOKEN_STDIN=1');
+      expect(worker).not.toContain(TOKEN);
+      expect(readFileSync(join(evidence, 'parent-environ'), 'utf8')).toContain('TRANSCODE_TOKEN_STDIN=1'); // the child could read it…
+      expect(readFileSync(join(evidence, 'parent-environ'), 'utf8')).not.toContain(TOKEN); // …and found no token
+      expect(readFileSync(join(evidence, 'own-environ'), 'utf8')).not.toContain(TOKEN);
+      // the worker's memory (where the token lives) is closed to its child: kernel.yama.ptrace_scope ≥ 1 (this machine: 1)
+      const scope = Number(readFileSync('/proc/sys/kernel/yama/ptrace_scope', 'utf8'));
+      if (scope >= 1) expect(readFileSync(join(evidence, 'mem'), 'utf8').trim(), readFileSync(join(evidence, 'mem-error'), 'utf8')).toBe('refused');
+    } finally {
+      p.kill('SIGTERM');
+      await new Promise((ok) => p.on('close', ok));
+    }
+    expect(out).not.toContain(TOKEN);
+    // both ways at once is refused at the start, naming the key, never the value
+    const both = spawnSync(process.execPath, [join(APP, 'dist/main.js')], {
+      env: { PATH: process.env['PATH'], ECMS_API_URL: api.url, WORKER_ID: 'stdin2', TRANSCODE_TOKEN_STDIN: '1', WORKER_TOKEN: TOKEN }, input: `${TOKEN}\n`, encoding: 'utf8',
+    });
+    expect(both.status).toBe(2);
+    expect(both.stdout + both.stderr).toContain('WORKER_TOKEN must not be in the environment when TRANSCODE_TOKEN_STDIN=1');
+    expect(both.stdout + both.stderr).not.toContain(TOKEN);
+    const empty = spawnSync(process.execPath, [join(APP, 'dist/main.js')], {
+      env: { PATH: process.env['PATH'], ECMS_API_URL: api.url, WORKER_ID: 'stdin3', TRANSCODE_TOKEN_STDIN: '1' }, input: '', encoding: 'utf8',
+    });
+    expect(empty.status).toBe(2);
+    expect(empty.stdout + empty.stderr).toContain('standard input holds no token');
   });
 
   it('a crash (SIGKILL: no cleanup can run) leaves files; the next start removes them before anything else', async () => {

@@ -4,7 +4,9 @@
  * sudo, chown, systemctl and journalctl; the release a stub that writes state.json like the worker): the dry run, the
  * first deploy before the unit exists, a deploy that drains the worker and restarts it, a busy worker (wait, then give
  * up leaving the old release running), an unhealthy release rolled back, --rollback, the pre-flight refusals, 3 releases
- * kept — and the drain flag gone after every one of them.
+ * kept — and the drain flag gone after every one of them. Security review #8: the env file root:root 0600 without the
+ * token, the token file root:root 0600 handed over on standard input, kernel.yama.ptrace_scope ≥ 1, the flags in a
+ * root-owned directory (never the worker's own), state.json read as the worker, the unit's IP denylist.
  */
 import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -38,7 +40,10 @@ describe('deploy/systemd/ecms-transcode.service', () => {
     expect(values('ExecStart')).toEqual(['/usr/bin/node --max-old-space-size=128 dist/main.js']);
     expect(values('WorkingDirectory')).toEqual(['/srv/ecms-transcode/current']);
     expect(values('EnvironmentFile')).toEqual(['/etc/ecms/transcode.env']);
-    expect(values('ExecStartPre')).toEqual(['/usr/bin/install -d -m 0700 /var/lib/ecms-transcode/work', '/usr/bin/find /var/lib/ecms-transcode/work -mindepth 1 -delete']);
+    expect(values('ExecStartPre')).toEqual([
+      '+/usr/bin/install -d -o root -g root -m 0755 /run/ecms-transcode-flags',
+      '/usr/bin/install -d -m 0700 /var/lib/ecms-transcode/work', '/usr/bin/find /var/lib/ecms-transcode/work -mindepth 1 -delete',
+    ]);
     expect(values('ExecStopPost')).toEqual(['-/usr/bin/find /var/lib/ecms-transcode/work -mindepth 1 -delete']);
     expect(values('KillMode')).toEqual(['mixed']);
     expect(values('TimeoutStopSec')).toEqual(['30']);
@@ -48,11 +53,28 @@ describe('deploy/systemd/ecms-transcode.service', () => {
     expect(values('ConditionPathExists')).toEqual(['/srv/ecms-transcode/current/dist/main.js']);
   });
 
+  it('the token never in an environment: the root-only token file as standard input, the env file without it (security review #8a, #8c)', () => {
+    expect(values('StandardInput')).toEqual(['file:/etc/ecms/transcode.token']);
+    expect(values('Environment')).toEqual(['TRANSCODE_TOKEN_STDIN=1']);
+    expect(values('StandardOutput')).toEqual(['journal']);
+    expect(values('StandardError')).toEqual(['journal']);
+    expect(unit).not.toMatch(/^Environment=.*WORKER_TOKEN/m);
+    expect(unit).not.toMatch(/^(LoadCredential|SetCredential|PassEnvironment)=/m); // a credential file would be readable by ffmpeg (same user)
+  });
+
+  it('IP: never localhost (the API, ecms-site, Caddy\'s admin), link-local (the droplet\'s metadata), the VPC or a private range; the resolver stub only (security review #8d)', () => {
+    expect(values('IPAddressDeny')).toEqual(['localhost link-local multicast 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 fc00::/7']);
+    expect(values('IPAddressAllow')).toEqual(['127.0.0.53/32 127.0.0.54/32']);
+  });
+
   it('confined: no privileges, read-only system, its own directories only, IP and UNIX sockets only, the system-service syscalls', () => {
     for (const [k, v] of [['NoNewPrivileges', 'true'], ['ProtectSystem', 'strict'], ['ProtectHome', 'true'], ['PrivateTmp', 'true'], ['PrivateDevices', 'true'],
       ['CapabilityBoundingSet', ''], ['ReadWritePaths', '/var/lib/ecms-transcode'], ['RestrictAddressFamilies', 'AF_INET AF_INET6 AF_UNIX'],
       ['SystemCallFilter', '@system-service'], ['SystemCallErrorNumber', 'EPERM'], ['RestrictNamespaces', 'true'], ['ProtectProc', 'invisible'],
       ['ProtectControlGroups', 'true'], ['UMask', '0077']] as const) expect(values(k), k).toEqual([v]);
+    // root's flags are not in the worker's own runtime directory
+    expect(values('RuntimeDirectory')).toEqual(['ecms-transcode']);
+    expect(values('ReadWritePaths')).not.toContain('/run/ecms-transcode-flags');
   });
 
   it.skipIf(spawnSync('systemd-analyze', ['--version']).status !== 0)('systemd-analyze verify: clean', () => {
@@ -74,16 +96,24 @@ describe.skipIf(GROUP !== ME)('scripts/deploy-transcode.sh, rehearsed on a temp 
   let dir = '';
   let vps = '';
   let run = '';
+  let flags = '';
   let env = '';
+  let token = '';
+  let yama = '';
   let bin = '';
 
   beforeAll(() => {
     dir = mkdtempSync(join(tmpdir(), 'ecms-deploy-transcode-'));
     vps = join(dir, 'srv');
     run = join(dir, 'run');
+    flags = join(dir, 'flags');
     bin = join(dir, 'bin');
     env = join(dir, 'transcode.env');
+    token = join(dir, 'transcode.token');
+    yama = join(dir, 'ptrace_scope');
     for (const d of [vps, run, bin, join(dir, 'work')]) mkdirSync(d, { recursive: true });
+    mkdirSync(flags, { mode: 0o755 });
+    chmodSync(flags, 0o755);
     script(join(bin, 'ssh'), 'while [[ $1 == -* ]]; do shift 2; done\nshift\nexec bash -c "$*"\n');
     script(join(bin, 'rsync'), 'src=${@: -2:1}; dst=${@: -1}; dst=${dst#*:}; mkdir -p "$dst" && cp -a "$src/." "$dst/"\n');
     script(join(bin, 'sudo'), 'while [[ $1 == -* ]]; do shift 2; done\nexec "$@"\n');
@@ -101,7 +131,7 @@ case $1 in
   restart)
     if [ -f "$FAKE/pid" ]; then p=$(cat "$FAKE/pid"); kill "$p" 2>/dev/null; while kill -0 "$p" 2>/dev/null; do sleep 0.05; done; rm -f "$FAKE/pid"; fi
     cd "$FAKE/srv/current" || exit 1
-    FAKE_RUN="$FAKE/run" node dist/main.js </dev/null >>"$FAKE/worker.out" 2>&1 &
+    FAKE_RUN="$FAKE/run" FAKE_FLAGS="$FAKE/flags" node dist/main.js </dev/null >>"$FAKE/worker.out" 2>&1 &
     echo $! > "$FAKE/pid" ;;
   *) exit 1 ;;
 esac
@@ -113,13 +143,20 @@ esac
     rmSync(dir, { recursive: true, force: true });
   });
 
-  const writeEnv = (mode = 0o640, extra = '') => {
-    writeFileSync(env, `ECMS_API_URL=https://admin.ecms.tadreb.live\nWORKER_ID=vps1\nWORKER_TOKEN=${'x'.repeat(43)}\nFFMPEG_BIN=${join(bin, 'ffmpeg')}\nFFPROBE_BIN=${join(bin, 'ffprobe')}\n${extra}`);
+  const writeEnv = (mode = 0o600, extra = '') => {
+    writeFileSync(env, `ECMS_API_URL=https://admin.ecms.tadreb.live\nWORKER_ID=vps1\nFFMPEG_BIN=${join(bin, 'ffmpeg')}\nFFPROBE_BIN=${join(bin, 'ffprobe')}\n${extra}`);
     chmodSync(env, mode);
+  };
+  const writeToken = (mode = 0o600, text = `${'x'.repeat(43)}\n`) => {
+    writeFileSync(token, text);
+    chmodSync(token, mode);
   };
 
   beforeEach(() => {
     writeEnv();
+    writeToken();
+    writeFileSync(yama, '1\n');
+    chmodSync(flags, 0o755);
     rmSync(join(dir, 'systemctl.log'), { force: true });
     rmSync(join(dir, 'busy'), { force: true });
   });
@@ -132,7 +169,7 @@ esac
 if (process.argv[2] === '--version') { console.log('1.0.0'); process.exit(0); }
 ${o.broken ? "console.error('boom'); process.exit(1);" : ''}
 const run = process.env.FAKE_RUN;
-appendFileSync(run + '/../starts.log', '${o.tag ?? 'x'} drain=' + (existsSync(run + '/drain') ? 1 : 0) + '\\n');
+appendFileSync(run + '/../starts.log', '${o.tag ?? 'x'} drain=' + (existsSync(process.env.FAKE_FLAGS + '/drain') ? 1 : 0) + '\\n');
 // FAKE/busy: on job 7 (until the epoch ms it holds, when it holds one)
 const busy = () => { try { const until = Number(readFileSync(run + '/../busy', 'utf8') || Infinity); return Date.now() < until; } catch { return false; } };
 const tick = () => writeFileSync(run + '/state.json', JSON.stringify({ v: 1, pid: process.pid, version: '1.0.0', state: 'idle', job: busy() ? 7 : null }));
@@ -152,6 +189,7 @@ process.on('SIGTERM', () => process.exit(0));
       cwd: ROOT, encoding: 'utf8',
       env: {
         ...process.env, PATH: `${bin}:${process.env['PATH']}`, FAKE: dir, DEPLOY_HOST: 'test', TRANSCODE_HOME: vps, TRANSCODE_RUN: run, TRANSCODE_ENV: env,
+        TRANSCODE_FLAGS: flags, TRANSCODE_TOKEN: token, PTRACE_SCOPE_FILE: yama, ENV_GROUP: GROUP,
         TRANSCODE_USER: ME, ENV_OWNER: ME, TRANSCODE_WORK: join(dir, 'work'), NODE_BIN: process.execPath, HEALTH_WAIT: '8', IDLE_WAIT: '2', POLL: '1', ...extra,
       },
     });
@@ -161,7 +199,7 @@ process.on('SIGTERM', () => process.exit(0));
   const releases = () => (existsSync(join(vps, 'releases')) ? readdirSync(join(vps, 'releases')).filter((f) => /^\d{14}$/.test(f)).sort() : []);
   const current = () => (existsSync(join(vps, 'current')) ? realpathSync(join(vps, 'current')) : null);
   const newest = () => join(vps, 'releases', releases().at(-1)!);
-  const drained = () => existsSync(join(run, 'drain'));
+  const drained = () => existsSync(join(flags, 'drain'));
   const statePid = () => JSON.parse(readFileSync(join(run, 'state.json'), 'utf8')).pid as number;
 
   it('--dry-run: the pre-flight and the plan, nothing uploaded or switched', async () => {
@@ -169,7 +207,10 @@ process.on('SIGTERM', () => process.exit(0));
     expect(r.status, r.out).toBe(0);
     expect(r.out).toContain(`node ${process.version}`);
     expect(r.out).toContain('ffmpeg 6.1.1-3ubuntu5');
-    expect(r.out).toContain(`${env} ${ME}:${ME} 640`);
+    expect(r.out).toContain(`${env} ${ME}:${ME} 600`);
+    expect(r.out).toContain(`${token} ${ME}:${ME} 600`);
+    expect(r.out).toContain('kernel.yama.ptrace_scope 1');
+    expect(r.out).toContain(`flag directory ${flags} ${ME}:${ME} 755`);
     expect(r.out).toContain('unit ecms-transcode: not installed');
     expect(r.out).toContain('(dry run) would upload');
     expect(r.out).toContain('✓ dry run: nothing changed');
@@ -193,8 +234,12 @@ process.on('SIGTERM', () => process.exit(0));
     writeEnv(0o644);
     let r = await deploy(['--skip-build'], { DEPLOY_SRC: src() });
     expect(r.status).toBe(1);
-    expect(r.out).toContain(`REFUSED: ${env} is ${ME}:${ME} 644: it must be ${ME}:${ME} 640`);
-    writeEnv(0o640, `FFMPEG_BIN=${join(dir, 'none')}\n`);
+    expect(r.out).toContain(`REFUSED: ${env} is ${ME}:${ME} 644: it must be ${ME}:${ME} 600 (systemd reads it as root)`);
+    // the old layout (root:ecms-transcode 0640, readable by the worker's user and so by ffmpeg) is refused too
+    writeEnv(0o640);
+    r = await deploy(['--skip-build'], { DEPLOY_SRC: src() });
+    expect(r.out).toContain(`REFUSED: ${env} is ${ME}:${ME} 640: it must be ${ME}:${ME} 600`);
+    writeEnv(0o600, `FFMPEG_BIN=${join(dir, 'none')}\n`);
     r = await deploy(['--skip-build'], { DEPLOY_SRC: src() });
     expect(r.out).toContain('REFUSED: ffmpeg ≥ 6 is needed');
     writeEnv();
@@ -203,6 +248,45 @@ process.on('SIGTERM', () => process.exit(0));
     r = await deploy(['--skip-build'], { DEPLOY_SRC: src(), NODE_BIN: old });
     expect(r.out).toContain('REFUSED: node 22 is needed');
     expect(releases()).toEqual([]);
+  });
+
+  it('pre-flight refusals of security review #8: the token in the env file, the token file\'s mode or shape, ptrace_scope 0, the flag directory', async () => {
+    const refused = async (why: string, extra: Record<string, string> = {}) => {
+      const r = await deploy(['--skip-build'], { DEPLOY_SRC: src(), ...extra });
+      expect(r.status, r.out).toBe(1);
+      expect(r.out).toContain(why);
+      expect(r.out).not.toContain('x'.repeat(43)); // never a value
+    };
+    writeEnv(0o600, `WORKER_TOKEN=${'x'.repeat(43)}\n`);
+    await refused(`REFUSED: ${env} sets WORKER_TOKEN: the token belongs in ${token} only`);
+    writeEnv(0o600, `export WORKER_TOKEN=${'x'.repeat(43)}\n`);
+    await refused(`${env} sets WORKER_TOKEN`);
+    writeEnv();
+    writeToken(0o640);
+    await refused(`REFUSED: ${token} is ${ME}:${ME} 640: it must be ${ME}:${ME} 600`);
+    writeToken(0o600, 'short\n');
+    await refused(`REFUSED: ${token} must hold one line: the 43-character token`);
+    writeToken(0o600, `${'x'.repeat(43)}\n${'y'.repeat(43)}\n`);
+    await refused('must hold one line');
+    rmSync(token);
+    await refused(`REFUSED: no ${token}`);
+    writeToken();
+    writeFileSync(yama, '0\n');
+    await refused('REFUSED: kernel.yama.ptrace_scope is 0: 1 or more is needed');
+    writeFileSync(yama, '1\n');
+    chmodSync(flags, 0o777);
+    await refused(`REFUSED: ${flags} is ${ME}:${ME} 777: it must be a directory ${ME}:${ME} 755`);
+    chmodSync(flags, 0o755);
+    expect(releases()).toEqual([]);
+  });
+
+  it('state.json is read as the worker\'s user (sudo -u), never by root through what the worker may have put there', () => {
+    const sh = readFileSync(join(ROOT, 'scripts/deploy-transcode.sh'), 'utf8');
+    const reads = sh.split('\n').filter((l) => l.includes('state.json') && !l.trimStart().startsWith('#'));
+    expect(reads.length).toBeGreaterThan(0);
+    for (const l of reads) expect(l, l).toMatch(/sudo -u "\$USER_" cat "\$RUN\/state\.json"|^\s*(\[|until|while)?.*echo/);
+    // the flags: only in the root-owned directory, never the worker's runtime directory
+    expect(sh).not.toMatch(/(touch|rm -f) "\$RUN\//);
   });
 
   it('the first deploy, before the unit is installed: uploaded and switched, the unit left to be installed', async () => {

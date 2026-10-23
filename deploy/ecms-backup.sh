@@ -34,8 +34,9 @@
 #
 # Phase 9b (docs/OPS.md §16.5): the transcoding worker pauses while the dumps run (they use the box's CPU and network).
 # Run by its unit, the worker sees ecms-backup.service active (its cgroup) and pauses by itself for the whole run; when
-# this script may write the worker's runtime directory (TRANSCODE_RUN, as root by hand) it also drops the pause flag
-# around the dumps, removed after them and on every exit (a trap).
+# this script may write the worker's flag directory (TRANSCODE_FLAGS, /run/ecms-transcode-flags: ROOT's, as root by
+# hand — never the worker's own /run/ecms-transcode, security review #8b) it also drops the pause flag around the dumps,
+# removed after them and on every exit (a trap).
 set -uo pipefail
 export LC_ALL=C.UTF-8
 
@@ -77,11 +78,11 @@ umask 077
 mkdir -p "$DEST"
 
 FAIL=0
-# the transcoding worker's pause flag around the dumps (see the header)
-TRANSCODE_RUN=${TRANSCODE_RUN:-/run/ecms-transcode}
+# the transcoding worker's pause flag around the dumps (see the header): only in a real directory, never a symlink
+TRANSCODE_FLAGS=${TRANSCODE_FLAGS:-/run/ecms-transcode-flags}
 TRANSCODE_FLAG=
-if [ -d "$TRANSCODE_RUN" ] && [ -w "$TRANSCODE_RUN" ] && touch "$TRANSCODE_RUN/pause" 2>/dev/null; then
-  TRANSCODE_FLAG=$TRANSCODE_RUN/pause
+if [ -d "$TRANSCODE_FLAGS" ] && [ ! -L "$TRANSCODE_FLAGS" ] && [ -w "$TRANSCODE_FLAGS" ] && touch "$TRANSCODE_FLAGS/pause" 2>/dev/null; then
+  TRANSCODE_FLAG=$TRANSCODE_FLAGS/pause
   trap 'rm -f "$TRANSCODE_FLAG"' EXIT
   log "transcode: paused for the dumps"
 fi

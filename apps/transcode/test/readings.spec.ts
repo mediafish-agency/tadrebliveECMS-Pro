@@ -64,7 +64,7 @@ describe('readReadings over a fake tree', () => {
   mkdirSync(join(root, 'run'), { recursive: true });
   mkdirSync(join(root, 'work'), { recursive: true });
   const src = (units: string[], quotaCores = 1) => ({
-    procRoot: join(root, 'proc'), cgroupRoot: join(root, 'cg'), workDir: join(root, 'work'), runDir: join(root, 'run'), pauseUnits: units, quotaCores,
+    procRoot: join(root, 'proc'), cgroupRoot: join(root, 'cg'), workDir: join(root, 'work'), flagDir: join(root, 'run'), pauseUnits: units, quotaCores,
   });
 
   it('every field; the own runnable threads (R or D) capped at the quota', async () => {

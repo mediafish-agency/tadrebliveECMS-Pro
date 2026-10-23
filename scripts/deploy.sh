@@ -39,7 +39,7 @@
 # rehearsal only (scripts/test/deploy.spec.ts): CADDY_USER (caddy: who must read FILES_DIR), ECMS_HOME
 # (/srv/ecms), API_ENV (/etc/ecms/api.env), CADDY_ADMIN (http://127.0.0.1:2019), CADDY_CONFIG (/etc/caddy/Caddyfile),
 # API_HEALTH (http://127.0.0.1:3000/api/public/health), RUN_AS (ecms), HEALTH_WAIT (30), DEPLOY_SRC (.deploy),
-# TRANSCODE_RUN (/run/ecms-transcode).
+# TRANSCODE_RUN (/run/ecms-transcode: the worker's state.json), TRANSCODE_FLAGS (/run/ecms-transcode-flags: root's flags).
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd); cd "$ROOT"
 HOST=${DEPLOY_HOST:-root@162.243.84.124}
@@ -317,23 +317,26 @@ REMOTE
 
 # ── the transcoding worker's pause (Phase 9b, docs/OPS.md §16.5) ──
 TRANSCODE_RUN=${TRANSCODE_RUN:-/run/ecms-transcode}
-# $1 pause | resume, $2 the runtime directory; exit 3 = no worker on this box (nothing to do)
-TRANSCODE_SH='R=$2
-[ -d "$R" ] || exit 3
+TRANSCODE_FLAGS=${TRANSCODE_FLAGS:-/run/ecms-transcode-flags}
+# $1 pause | resume, $2 the worker's runtime directory (its state.json, only read), $3 root's flag directory (the unit
+# creates it root:root 0755: root never writes into a directory the worker owns, security review #8b); exit 3 = no
+# worker on this box (nothing to do)
+TRANSCODE_SH='R=$2 F=$3
+{ [ -d "$F" ] && [ ! -L "$F" ]; } || exit 3
 if [ "$1" = pause ]; then
-  touch "$R/pause"
-  for _ in $(seq 1 25); do grep -qs "\"state\":\"paused\"" "$R/state.json" && { echo "ecms-transcode paused"; exit 0; }; sleep 0.2; done
+  touch "$F/pause"
+  for _ in $(seq 1 25); do [ ! -L "$R/state.json" ] && grep -qs "\"state\":\"paused\"" "$R/state.json" && { echo "ecms-transcode paused"; exit 0; }; sleep 0.2; done
   echo "ecms-transcode: pause flag set (its state.json does not say paused: the worker is stopped or busy starting)"
 else
-  rm -f "$R/pause" && echo "ecms-transcode resumed"
+  rm -f "$F/pause" && echo "ecms-transcode resumed"
 fi'
 WORKER_PAUSED=0
-transcode() { local cmd; printf -v cmd '%q ' bash -c "$TRANSCODE_SH" transcode "$1" "$TRANSCODE_RUN"; "${SSH[@]}" "$cmd"; }
+transcode() { local cmd; printf -v cmd '%q ' bash -c "$TRANSCODE_SH" transcode "$1" "$TRANSCODE_RUN" "$TRANSCODE_FLAGS"; "${SSH[@]}" "$cmd"; }
 pause_worker() { if transcode pause; then WORKER_PAUSED=1; fi; }
 resume_worker() {
   [[ $WORKER_PAUSED == 1 ]] || return 0
   WORKER_PAUSED=0
-  transcode resume || echo "! WARN the transcoding worker's pause flag stayed: rm $TRANSCODE_RUN/pause on the VPS (the worker ignores it after 60 min)"
+  transcode resume || echo "! WARN the transcoding worker's pause flag stayed: rm $TRANSCODE_FLAGS/pause on the VPS (the worker ignores it after 60 min)"
 }
 trap resume_worker EXIT
 

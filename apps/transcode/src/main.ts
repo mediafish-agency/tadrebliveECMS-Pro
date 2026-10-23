@@ -8,7 +8,7 @@
 import { access, constants, mkdir } from 'node:fs/promises';
 import { Api, ApiDown, ProtocolMismatch, Unauthorized } from './api.js';
 import { bench, parseBenchArgs } from './bench.js';
-import { EnvError, readEnv, type WorkerEnv } from './config.js';
+import { EnvError, processEnv, type WorkerEnv } from './config.js';
 import { makeLogger } from './log.js';
 import { runChild } from './proc.js';
 import { PATHS, WORKER_VERSION, isWorkerConfig } from './protocol.js';
@@ -17,7 +17,7 @@ import { Worker } from './worker.js';
 
 const log = makeLogger();
 
-/** `ffmpeg -version`'s version word (6.1.1-3ubuntu5), null when it does not run. */
+/** `ffmpeg -version`'s version word (8.0.1-3ubuntu2 on the VPS's Ubuntu 26.04; 6.1.1-3ubuntu5 on 24.04), null when it does not run. */
 export async function binVersion(bin: string): Promise<string | null> {
   const c = runChild(bin, ['-hide_banner', '-version'], { collectStdout: true, timeoutMs: 10_000 });
   const r = await c.done;
@@ -27,7 +27,7 @@ export async function binVersion(bin: string): Promise<string | null> {
 
 function env(): WorkerEnv {
   try {
-    return readEnv(process.env);
+    return processEnv();
   } catch (e) {
     if (e instanceof EnvError) {
       log('error', `configuration: ${e.message}`);
@@ -53,6 +53,11 @@ async function check(): Promise<number> {
   line(w, `work directory writable: ${e.workDir}`);
   const r = await access(e.runDir, constants.W_OK).then(() => true, () => false);
   line(r, `runtime directory writable: ${e.runDir}`);
+  // root's flags: readable, never writable by the worker (security review #8b); missing until the unit has run once
+  const fr = await access(e.flagDir, constants.R_OK | constants.X_OK).then(() => true, () => false);
+  const fw = await access(e.flagDir, constants.W_OK).then(() => true, () => false);
+  line(fr && !fw, `flag directory ${fr ? (fw ? 'WRITABLE by the worker (must be root\'s, 0755)' : 'readable, root\'s') : 'missing'}: ${e.flagDir}`);
+  line(process.env['TRANSCODE_TOKEN_STDIN'] === '1', `worker token ${process.env['TRANSCODE_TOKEN_STDIN'] === '1' ? 'from standard input (not in the environment)' : 'IN THE ENVIRONMENT (development only; the unit hands it over on standard input)'}`);
   try {
     const a = await new Api(e).call('GET', PATHS.config);
     line(isWorkerConfig(a.body), `GET config: ${a.status}${isWorkerConfig(a.body) ? ` (paused ${a.body.paused}, off-peak ${a.body.offPeak.from}–${a.body.offPeak.to}, day duty ${a.body.dayDuty}, API p95 ${a.body.api.p95Ms} ms)` : ' malformed'}`);

@@ -74,8 +74,30 @@ export function eligible(displayW: number, displayH: number, with1080p: boolean)
   return ORDER.filter((r) => (r !== '1080p' || with1080p) && (r === '360p' || srcShort >= LADDER[r].minSource));
 }
 
+/**
+ * The output's length cap (security review #2): every ffmpeg the worker runs on a source writes at most the probed
+ * duration + 2 s (`-t` as an OUTPUT option: the output stops there and ffmpeg stops reading), so a source whose header
+ * understates its length is encoded only as far as it claims.
+ */
+export const OUTPUT_MARGIN_MS = 2000;
+/** The encode is killed when ffmpeg's `out_time_us` passes the probed duration + this (`-t` should stop it first). */
+export const OVERRUN_ABORT_MS = OUTPUT_MARGIN_MS + 10_000;
+export const outputCapArg = (durationMs: number): string => ((Math.max(0, durationMs) + OUTPUT_MARGIN_MS) / 1000).toFixed(3);
+
+/**
+ * The per-rendition watchdog (security review #2): one rendition's ffmpeg may RUN (its group not stopped — the day's
+ * duty cycle and every guard-rail pause are SIGSTOPs, not counted: proc.ts) at most max(20 min, duration × 3 × the
+ * rendition's weight). S4's slowest rendition per weight ran at 0.88 × real time (720p, weight 1, on the laptop);
+ * the VPS's core is ≤ 1.6 × slower — ≈ 1.4 × real time — so 3 × is about twice the worst expected. Past it the source
+ * costs more to decode than its duration explains (a frame-rate bomb, a decoder stall): failed `resources`, permanent.
+ */
+export const renditionLimitMs = (durationMs: number, r: Rendition): number =>
+  Math.max(20 * 60_000, Math.ceil(Math.max(0, durationMs) * 3 * LADDER[r].weight));
+
 export interface EncodeInput {
   src: string;
+  /** the probed duration (ms): the output is capped at it + OUTPUT_MARGIN_MS */
+  durationMs: number;
   /** the demuxer the probe found (`mov` | `matroska`): the input is forced to it */
   demuxer: string;
   rendition: Rendition;
@@ -108,17 +130,21 @@ export function encodeArgs(i: EncodeInput): string[] {
     '-g', g, '-keyint_min', g, '-sc_threshold', '0', '-force_key_frames', 'expr:gte(t,n_forced*2)',
     '-threads', String(i.threads), ...(i.lowMemory ? ['-rc-lookahead', '10'] : []),
     ...(i.hasAudio ? ['-c:a', 'aac', '-b:a', `${step.audioK}k`, '-ac', '2', '-ar', '48000'] : ['-an']),
+    '-t', outputCapArg(i.durationMs),
     '-f', 'hls', '-hls_time', '6', '-hls_playlist_type', 'vod', '-hls_segment_type', 'fmp4', '-start_number', '1',
     '-hls_fmp4_init_filename', 'init.mp4', '-hls_segment_filename', `${i.outDir}/%05d.m4s`, `${i.outDir}/clear.m3u8`,
   ];
 }
 
-/** The poster (§5.1 step 10): a JPEG at 10 % of the duration, 640 px wide (never upscaled). */
-export function posterArgs(src: string, demuxer: string, durationMs: number, out: string): string[] {
-  const at = Math.max(0, Math.floor(durationMs / 10) / 1000);
+/**
+ * The poster (§5.1 step 10): a JPEG at 10 % of the duration (at 0 s with `fromStart`), 640 px wide (never upscaled);
+ * one frame, and the output capped like every encode (`-t`).
+ */
+export function posterArgs(src: string, demuxer: string, durationMs: number, out: string, fromStart = false): string[] {
+  const at = fromStart ? 0 : Math.max(0, Math.floor(durationMs / 10) / 1000);
   return [
     '-nostdin', '-hide_banner', '-loglevel', 'error', '-protocol_whitelist', 'file', '-format_whitelist', FORMAT_WHITELIST,
     '-ss', at.toFixed(3), '-f', demuxer, '-i', src, '-map', '0:v:0', '-frames:v', '1',
-    '-vf', 'scale=w=min(640\\,iw):h=-2:flags=bicubic,setsar=1', '-q:v', '4', '-f', 'image2', '-update', '1', '-y', out,
+    '-vf', 'scale=w=min(640\\,iw):h=-2:flags=bicubic,setsar=1', '-q:v', '4', '-t', outputCapArg(durationMs), '-f', 'image2', '-update', '1', '-y', out,
   ];
 }

@@ -85,7 +85,7 @@ describe('the env (/etc/ecms/transcode.env)', () => {
   it('the production values, with every default', () => {
     const e = readEnv({ ...base, LEARN_S3_ENDPOINT: 'https://fra1.digitaloceanspaces.com' });
     expect(e).toMatchObject({
-      workerId: 'vps1', s3Host: 'fra1.digitaloceanspaces.com', workDir: '/var/lib/ecms-transcode/work', runDir: '/run/ecms-transcode',
+      workerId: 'vps1', s3Host: 'fra1.digitaloceanspaces.com', workDir: '/var/lib/ecms-transcode/work', runDir: '/run/ecms-transcode', flagDir: '/run/ecms-transcode-flags',
       ffmpeg: '/usr/bin/ffmpeg', ffprobe: '/usr/bin/ffprobe', threads: 1, quotaCores: 1, dayDutyMax: 0.5, minFreeDiskBytes: 8 * 1024 ** 3,
       offPeak: { from: '23:00', to: '08:00', tz: 'Africa/Cairo' }, pauseUnits: ['ecms-backup.service'], putsInFlight: 4, guards: DEFAULT_THRESHOLDS,
     });

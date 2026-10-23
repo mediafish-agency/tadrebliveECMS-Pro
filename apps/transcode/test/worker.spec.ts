@@ -33,10 +33,10 @@ beforeEach(() => {
 });
 
 function worker(): Worker {
-  const env = readEnv({ ECMS_API_URL: api.url, WORKER_ID: 'tick1', WORKER_TOKEN: TOKEN, TRANSCODE_WORK_DIR: tmp, TRANSCODE_RUN_DIR: tmp, TRANSCODE_MIN_FREE_DISK_GB: '1', TRANSCODE_PAUSE_UNITS: '' });
+  const env = readEnv({ ECMS_API_URL: api.url, WORKER_ID: 'tick1', WORKER_TOKEN: TOKEN, TRANSCODE_WORK_DIR: tmp, TRANSCODE_RUN_DIR: tmp, TRANSCODE_FLAG_DIR: tmp, TRANSCODE_MIN_FREE_DISK_GB: '1', TRANSCODE_PAUSE_UNITS: '' });
   return new Worker({
     env, log: makeLogger((l) => lines.push(l)), ffmpegVersion: '6.1.1', cgroupDir: null, configEveryMs: 60_000, claimEveryMs: 0,
-    readings: async (_p, _f, now) => ({ load1: 0.1, cpuSome10: 0, memSome10: 0, memAvailBytes: 4 * 1024 ** 3, freeDiskBytes: 50 * 1024 ** 3, ...(await readFlags({ procRoot: '/proc', cgroupRoot: '/sys/fs/cgroup', workDir: tmp, runDir: tmp, pauseUnits: [], quotaCores: 1 }, now)) }),
+    readings: async (_p, _f, now) => ({ load1: 0.1, cpuSome10: 0, memSome10: 0, memAvailBytes: 4 * 1024 ** 3, freeDiskBytes: 50 * 1024 ** 3, ...(await readFlags({ procRoot: '/proc', cgroupRoot: '/sys/fs/cgroup', workDir: tmp, flagDir: tmp, pauseUnits: [], quotaCores: 1 }, now)) }),
   });
 }
 

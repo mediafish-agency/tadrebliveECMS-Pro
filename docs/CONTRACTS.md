@@ -7368,7 +7368,9 @@ NOWAIT preamble. **Their `when` (tenant 1792667452508, platform 1792667425162) a
   the video (Safari requires it for MMS without an AirPlay source). (5) e2e harness: Playwright's `waitForFunction`
   closes the WebKit page while a video plays — WebKit specs poll with plain waits (`spike/s3/run-webkit.mjs`).
 - **S4 — the 60-minute benchmark under the unit's limits** (`systemd-run --user --scope -p CPUQuota=100% -p
-  MemoryMax=700M -p MemorySwapMax=0`; ffmpeg 6.1.1 (Ubuntu's, the version the VPS will install); the plan's §5.3
+  MemoryMax=700M -p MemorySwapMax=0`; ffmpeg 6.1.1 (Ubuntu 24.04's — the VPS turned out to run Ubuntu 26.04.1, whose
+  8.0.1-3ubuntu2 the worker was verified against on 2026-10-22: every spec passes, the ladder ≈ 8 % faster, peak RSS
+  ≈ +20 MB, no argument changed; docs/OPS.md §16.1); the plan's §5.3
   command per rendition, largest first, `-threads 2`; no real lecture was available, so a SYNTHETIC one,
   `spike/s4/gen-source.sh`: 60 min of 1920 × 1080, 30 fps, H.264 High at 7.2 Mbit/s like a phone recording — a dark board
   with changing text, a moving 480 × 720 "teacher" (testsrc2: more motion than a person), temporal camera noise over the
@@ -7725,6 +7727,55 @@ Wire changes and new rules (everything else keeps its shape):
   verified; a CDN answer other than 2xx / 304 → the plain uncached 404. No CDN: the 404 as before; an http CDN (the
   door's fake): the 302 as before. `deploy/Caddyfile` unchanged but a comment; `api.caddy` untouched.
 
+### Security review fixes — playback and worker (`p9b-fa`, 2026-10-22)
+What the Phase 9b security review's playback / worker findings changed on the wire (everything else kept its shape):
+- **#3 — the play start is limited per student** (a staff preview per member), never per address:
+  `LEARNING_PLAYBACK.throttles.startsPerWindow` (10) in `startsWindowSec` (600) → **429 `learn_play_starts`** (new in
+  `LEARNING_ERRORS`, Egyptian MSA; the player shows its sentence with «إعادة المحاولة»: every `LEARNING_ERRORS` code is
+  its own message there). The API keeps ONE parsed manifest per (center, media, attempt) for all its sessions (an LRU of
+  256), drops an ended session's manifest and request buffers once its end is mirrored, and caps the session map at
+  10,000 entries (the oldest ended first); a start that finds every entry live answers **503 `learn_play_busy`** (an
+  API-only code like `learn_native_off`: the player shows the API's sentence).
+- **#4 — «عدد مرات المشاهدة» counted on the server** (`learning/video/views.ts`): views = Σ over the student's sessions
+  of the lesson of max(`flags.play_sec`, `flags.view_sec`) ÷ the duration, where `view_sec` (new key in the session
+  row's `flags`, mirrored like `play_sec`) = the seconds of the distinct key groups the session was served, less a
+  resume credit (a session's first two groups, when the previous session of the lesson had them at its last position).
+  Rows mirrored before have no `view_sec` and count their `play_sec`, as before. The start gives the session the rest
+  of `max_views × duration` as its budget; once used up the session ends `limit` (flag `views`): beats answer
+  `{stop: 'limit'}`, keys **423 `learn_views_used`** (the player's existing `limit` stop and message), a new start 423.
+  `LearnLessonView.video.viewsUsed` is the same number.
+- **#6 — the key pace per (student or staff member, video, Cairo day), across sessions**: §6.3's «≤ 6 new groups a
+  minute», «≤ 2 × elapsed minutes + 10» (elapsed since the day's first session of the video) and `rip_suspect` (⌈90 %⌉ of
+  the video's groups first served within 0.6 × their real time, once a day) count the groups FIRST served that day, so
+  start → keys → end → start no longer resets them (a group served earlier that day is no new group: a rewatch is never
+  held back); the position window, the 20 keys a minute and `velocity` stay per session. **The restart signal:** a
+  student starting one video more than `LEARNING_PLAYBACK.restartsPerDayEvent` (20) times a Cairo day, or refused by the
+  start limit, records a `takeover` event (`detail.restarts`, once a student a day); its label became «إعادة تشغيل
+  متكررة أو من أجهزة مختلفة» / "Repeated restarts or playback from different devices" (no new kind: the DB's check
+  constraint lists the kinds).
+- **#14a — a live session does not survive a change of access**: the 60-s mirror tick (PlaySessions → PlayService.
+  `recheckAccess`) ends as `revoked` (flag `access`; the beat's `{stop: 'revoked'}`, the key's 410
+  `learn_play_revoked`) every live session of a center the platform unlisted from «التعلّم» or protected video (staff
+  previews too), and a student's when the center switched «التعلّم» off, the lesson is no longer a published video lesson
+  of a published course, its video is no longer ready, or COURSE_ACCESS no longer opens the lesson's unit to the
+  student. A failed read (the platform setting, the center's DB) ends nothing that tick.
+- **#7 — Caddy's access log**: `deploy/caddy/api.caddy` `(api)` (every host that imports it: centers in both states, the
+  console, the platform's SPA / site states) and the marketing state's own `/api/*` block in `platform.caddy`:
+  `@learnPlay path /api/portal/learn/play/* /api/learning/play/*` + `log_skip @learnPlay` — the session id and the
+  ticket never reach `/var/log/caddy/ecms.log` (the API's request log already scrubbed them). Pinned by
+  `caddy-learning.spec` (the snippets; a real Caddy's log on center / published center / marketing / console hosts with
+  ECMS_LEARNING unset and on, case and dot-segment spellings included; `caddy validate` of the production file in both
+  states); `caddy.spec` / `caddy-center-site.spec` compare it apart from Release 0.
+- **#8 — the worker's identity** (before its first install; docs/OPS.md §16.3): `/etc/ecms/transcode.env` root:root 0600
+  without the token; the token in `/etc/ecms/transcode.token` (root:root 0600), handed over by the unit as standard
+  input (`StandardInput=file:` + `TRANSCODE_TOKEN_STDIN=1`; `WORKER_TOKEN` in the env file or beside the switch is
+  refused) — in no environment, and the worker's memory closed to ffmpeg by `kernel.yama.ptrace_scope` ≥ 1 (the
+  pre-flight's); every stray process in the unit's cgroup killed after each ffmpeg; root's pause / drain flags in
+  `/run/ecms-transcode-flags` (root:root 0755; `TRANSCODE_FLAG_DIR` / `TRANSCODE_FLAGS`), never in the worker's
+  `/run/ecms-transcode`; `IPAddressDeny=` localhost (Caddy's admin, the API's internals), link-local (the metadata
+  service), the private ranges — no allowlist (Spaces has no stable published addresses). ffmpeg as a second user
+  without network: designed, not built (OPS §16.3 says why).
+
 ### Production readiness checklist (the lead; with the owner where marked)
 Everything runs with `scripts/deploy.sh` / `deploy-caddy.sh` only, a backup before each step, nothing built on the VPS,
 the DB server (159.89.183.70) never touched. **Order (R3 → R4 of the plan's §15.1, as Phase 9b changes them):**
@@ -7766,10 +7817,11 @@ the DB server (159.89.183.70) never touched. **Order (R3 → R4 of the plan's §
    CSP has the endpoint + CDN in `connect-src`, the portal's the CDN only. **Not set:** `LEARN_DRM_SYSTEMS` (stays unset),
    `LEARN_APP_MIN_VERSION` (app-only stays refused).
 6. **The worker** (owner present, off-peak, plan §5.8 as the worker group writes it into docs/OPS.md): backup;
-   `lsb_release -a`, `apt-cache policy ffmpeg` (Ubuntu 24.04: 6.1.1, the version benchmarked), `df -h /` (≥ 20 GB free),
+   `lsb_release -a`, `apt-cache policy ffmpeg` (Ubuntu 26.04.1: 7:8.0.1-3ubuntu2, the version verified — OPS §16.1), `df -h /` (≥ 20 GB free),
    `free -m` (the 4 GB); `apt-get install -y --no-install-recommends ffmpeg`; `useradd --system … ecms-transcode`; the
-   work dir 0700; `/etc/ecms/transcode.env` (root:ecms-transcode 0640: `ECMS_API_URL=https://admin.ecms.tadreb.live`,
-   `WORKER_ID=vps1`, `WORKER_TOKEN` generated ON THE SERVER, never printed) and its sha256 into `api.env`
+   work dir 0700; `/etc/ecms/transcode.env` (root:root 0600: `ECMS_API_URL=https://admin.ecms.tadreb.live`,
+   `WORKER_ID=vps1`, NO token) and `/etc/ecms/transcode.token` (root:root 0600: the token generated ON THE SERVER, never
+   printed, handed to the worker on standard input by the unit — security review #8, docs/OPS.md §16.3) and its sha256 into `api.env`
    `LEARN_WORKER_TOKEN_SHA256` (stdin pattern of docs/LMS.md) + `LEARN_WORKER_ALLOWED_IPS=162.243.84.124`; restart
    ecms-api; `scripts/deploy-transcode.sh`; the unit (`deploy/systemd/ecms-transcode.service`: CPUQuota=100%, Nice=19,
    IOSchedulingClass=idle, MemoryHigh=550M, MemoryMax=700M, MemorySwapMax=0, OOMScoreAdjust=900, the sandbox) →

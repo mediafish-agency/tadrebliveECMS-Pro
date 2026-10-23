@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { Api, ApiDown, ApiRefused, ProtocolMismatch, Unauthorized, apiBackoffMs, type FetchFn } from './api.js';
 import type { WorkerEnv } from './config.js';
 import { evaluateGuards, initialGuardState, type ApiHealth, type Decision, type EffectiveConfig, type GuardState } from './guards.js';
-import { JobAbort, JobRun } from './job.js';
+import { JobAbort, JobRun, type JobDeps } from './job.js';
 import type { Logger } from './log.js';
 import { PATHS, WORKER_VERSION, isClaimedJob, isWorkerConfig, type ClaimedJob, type WorkerConfig } from './protocol.js';
 import { readFlags, readReadings, type Readings, type ReadingSources } from './readings.js';
@@ -29,6 +29,8 @@ export interface WorkerDeps {
   claimEveryMs?: number;
   configEveryMs?: number;
   heartbeatMs?: number;
+  /** tests: the per-rendition watchdog (default ladder.ts renditionLimitMs) */
+  renditionLimitMs?: JobDeps['renditionLimitMs'];
 }
 
 const DEFAULT_MAX_SOURCE = 4 * 1024 ** 3;
@@ -67,7 +69,7 @@ export class Worker {
 
   private get sources(): ReadingSources {
     const e = this.d.env;
-    return { procRoot: e.procRoot, cgroupRoot: e.cgroupRoot, workDir: e.workDir, runDir: e.runDir, pauseUnits: e.pauseUnits, quotaCores: e.quotaCores };
+    return { procRoot: e.procRoot, cgroupRoot: e.cgroupRoot, workDir: e.workDir, flagDir: e.flagDir, pauseUnits: e.pauseUnits, quotaCores: e.quotaCores };
   }
 
   /** The console's settings as the guards use them (env defaults until GET config answers). */
@@ -170,7 +172,7 @@ export class Worker {
       this.lastReasons = key;
     }
     if (decision.staleFlag && !this.staleLogged) {
-      log('warn', 'a pause flag older than its maximum age is ignored (a deploy or backup that did not clean up?)', { file: join(env.runDir, 'pause') });
+      log('warn', 'a pause flag older than its maximum age is ignored (a deploy or backup that did not clean up?)', { file: join(env.flagDir, 'pause') });
       this.staleLogged = true;
     } else if (!decision.staleFlag) this.staleLogged = false;
     if (this.job) {
@@ -244,7 +246,7 @@ export class Worker {
     }
     const job = new JobRun(a.body, {
       env: this.d.env, api: this.api, log, fetchImpl: this.d.fetchImpl, cgroupDir: this.d.cgroupDir, heartbeatMs: this.d.heartbeatMs,
-      limits: () => this.effective(),
+      limits: () => this.effective(), renditionLimitMs: this.d.renditionLimitMs,
     });
     this.job = job;
     if (this.decision?.pause) job.setPause(this.decision.reason);

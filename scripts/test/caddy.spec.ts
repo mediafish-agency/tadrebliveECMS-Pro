@@ -518,6 +518,9 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
     // Phase 5: Meta's webhook out of the access log — a log rule only (a `vars` handler: log_skip) inside the /api/*
     // block, on a path Release 0 never had: present now, absent then, compared apart
     const waHook = '"path":["/api/public/wa/hook/*"]';
+    // Phase 9b (security review #7): protected playback's session paths out of the access log — a log rule only inside
+    // the /api/* block, on paths Release 0 never had: present now, absent then, compared apart
+    const learnPlay = '"path":["/api/portal/learn/play/*","/api/learning/play/*"]';
     // Phase 5: the SPA's CSP — a pair of `?` defaults, one per state of ECMS_MEDIA_ORIGIN — compared apart (caddy-harness.ts)
     // Phase 8 (P8-D): the desktop updater's /downloads/latest.json (no-cache; a 204 while none is published) — a path
     // Release 0 never had: present now, absent then, compared apart (desktop-downloads.spec.ts probes it)
@@ -525,7 +528,7 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
     // Phase 8 (P8-A4): the app's well-known files — a route on every host that imports (common), never matching while
     // ECMS_APP_LINKS_DIR is unset (here): present now, absent then, compared apart (its own tests below)
     const others = (lines: string[], also: string[] = []) =>
-      withoutRoutes(lines, [siteRule, asSent, tokenReferer, ...SPA_HEADER_MARKERS, ...portalRules, APP_LINKS_MARKER, ...also]).filter((l) => !l.includes(waHook) && !l.includes(latestJson));
+      withoutRoutes(lines, [siteRule, asSent, tokenReferer, ...SPA_HEADER_MARKERS, ...portalRules, APP_LINKS_MARKER, ...also]).filter((l) => !l.includes(waHook) && !l.includes(learnPlay) && !l.includes(latestJson));
     for (const host of [null, 'ecms.tadreb.live']) {
       expect(hostRoutes(now, host).filter((l) => l.includes(latestJson)), `${host}`).toHaveLength(2);
       expect(hostRoutes(r0, host).join('\n'), `${host}`).not.toContain(latestJson);
@@ -564,7 +567,9 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
       expect(hostRoutes(r0, host).join('\n'), `${host}`).not.toContain(waHook);
       if (host !== 'www.ecms.tadreb.live') {
         expect(hostRoutes(now, host).filter((l) => l.includes(waHook)), `${host}`).toEqual(['  {"match":[{"path":["/api/public/wa/hook/*"]}],"handle":[{"handler":"vars","log_skip":true}]}']);
+        expect(hostRoutes(now, host).filter((l) => l.includes(learnPlay)), `${host}`).toEqual([`  {"match":[{${learnPlay}}],"handle":[{"handler":"vars","log_skip":true}]}`]);
       }
+      expect(hostRoutes(r0, host).join('\n'), `${host}`).not.toContain(learnPlay);
     }
     expect(others(center, centerAdded)).toEqual(others(hostRoutes(r0, null)));
     const platform = nowRoutes('ecms.tadreb.live');

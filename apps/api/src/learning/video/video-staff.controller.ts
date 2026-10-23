@@ -30,7 +30,7 @@ import { authorScope } from '../authoring/scope.js';
 import { learnError } from '../learning-http.js';
 import { LearningMediaService } from '../media/media.service.js';
 import { PlayBeatSchema, PlayEndSchema, sendKey, sendPlaylist } from './play.controller.js';
-import { egressOf, type PlaySession } from './play-sessions.js';
+import { egressOf, groupCount, type PlaySession } from './play-sessions.js';
 import { PlayService, STAFF_PLAY_BASE } from './play.service.js';
 import { ticketOf } from './play-verifier.js';
 import { listSecurityEvents } from './security-events.js';
@@ -149,7 +149,7 @@ export class VideoStaffController {
     const rows: LrnPlaySessionRow[] = page.map((r) => {
       const mem = this.play.store.get(r.id);
       const live = !!mem && this.play.store.isLive(mem);
-      const groups = Math.max(Number(r.groups), mem?.groups.size ?? 0);
+      const groups = Math.max(Number(r.groups), mem ? groupCount(mem) : 0);
       const bytes = mem ? egressOf(mem) : Math.round(Math.min(Number(r.bytes), (groups * 60 * Number(r.maxBandwidth ?? 0)) / 8));
       return {
         id: r.id, student: r.studentId ? { id: r.studentId, code: r.code ?? '', name: r.name ?? '' } : null, staff: r.staffUserId ? (r.staff ?? '') : null,

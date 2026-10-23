@@ -115,7 +115,8 @@ export interface ReadingSources {
   procRoot: string;
   cgroupRoot: string;
   workDir: string;
-  runDir: string;
+  /** the pause / drain flags' directory (root's; WorkerEnv.flagDir) */
+  flagDir: string;
   pauseUnits: string[];
   quotaCores: number;
 }
@@ -129,8 +130,8 @@ export async function readReadings(src: ReadingSources, childPids: number[], now
     readText(join(src.procRoot, 'meminfo')),
     freeDisk(src.workDir),
     runnableThreads(src.procRoot, childPids),
-    flagAge(join(src.runDir, 'pause'), now),
-    flagAge(join(src.runDir, 'drain'), now),
+    flagAge(join(src.flagDir, 'pause'), now),
+    flagAge(join(src.flagDir, 'drain'), now),
   ]);
   const unitsActive: string[] = [];
   for (const u of src.pauseUnits) if (await unitPopulated(src.cgroupRoot, u)) unitsActive.push(u);
@@ -150,7 +151,7 @@ export async function readReadings(src: ReadingSources, childPids: number[], now
 
 /** Only the flags and the units (the 1-s tick between full readings: a deploy pauses the worker within 2 s). */
 export async function readFlags(src: ReadingSources, now = Date.now()): Promise<Pick<Readings, 'pauseFlagAgeMs' | 'drainFlagAgeMs' | 'unitsActive'>> {
-  const [pauseFlagAgeMs, drainFlagAgeMs] = await Promise.all([flagAge(join(src.runDir, 'pause'), now), flagAge(join(src.runDir, 'drain'), now)]);
+  const [pauseFlagAgeMs, drainFlagAgeMs] = await Promise.all([flagAge(join(src.flagDir, 'pause'), now), flagAge(join(src.flagDir, 'drain'), now)]);
   const unitsActive: string[] = [];
   for (const u of src.pauseUnits) if (await unitPopulated(src.cgroupRoot, u)) unitsActive.push(u);
   return { pauseFlagAgeMs, drainFlagAgeMs, unitsActive };

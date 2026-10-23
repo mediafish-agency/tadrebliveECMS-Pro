@@ -2,6 +2,7 @@
  * The worker's environment (`/etc/ecms/transcode.env`, docs/OPS.md §16): what it needs to reach the API, where it may
  * write, and the guard rails' numbers (docs/PHASE9-LMS-PLAN.md §5.6; every one env-tunable). Pure: `readEnv(process.env)`.
  */
+import { closeSync, readFileSync } from 'node:fs';
 import { isIP } from 'node:net';
 import { WORKER_ID_RE } from './protocol.js';
 
@@ -69,7 +70,13 @@ export interface WorkerEnv {
   /** LEARN_S3_ENDPOINT's host: the only host (with its subdomains, a virtual-hosted bucket) a presigned URL may name, beside the API's */
   s3Host: string | null;
   workDir: string;
+  /** state.json (the worker's own runtime directory) */
   runDir: string;
+  /**
+   * root's pause / drain flags (deploy.sh, ecms-backup.sh, deploy-transcode.sh): a ROOT-owned directory the worker only
+   * reads — root never writes into a directory the worker owns (security review #8b)
+   */
+  flagDir: string;
   ffmpeg: string;
   ffprobe: string;
   /** libx264 threads: 1 under CPUQuota=100% (S4); more only on a droplet whose quota is raised */
@@ -169,6 +176,7 @@ export function readEnv(env: Record<string, string | undefined>): WorkerEnv {
     s3Host,
     workDir: env['TRANSCODE_WORK_DIR']?.trim() || '/var/lib/ecms-transcode/work',
     runDir: env['TRANSCODE_RUN_DIR']?.trim() || '/run/ecms-transcode',
+    flagDir: env['TRANSCODE_FLAG_DIR']?.trim() || '/run/ecms-transcode-flags',
     ffmpeg: env['FFMPEG_BIN']?.trim() || '/usr/bin/ffmpeg',
     ffprobe: env['FFPROBE_BIN']?.trim() || '/usr/bin/ffprobe',
     threads: number(env, 'TRANSCODE_THREADS', 1, 1, 16),
@@ -185,3 +193,41 @@ export function readEnv(env: Record<string, string | undefined>): WorkerEnv {
 }
 
 export { isLoopback };
+
+let stdinText: string | null = null;
+/** Standard input, read once; the descriptor is then closed (nothing else of the worker reads it). */
+export function stdinOnce(): string {
+  if (stdinText === null) {
+    try {
+      stdinText = readFileSync(0, 'utf8');
+    } catch {
+      stdinText = '';
+    }
+    try {
+      closeSync(0);
+    } catch {
+      /* already closed */
+    }
+  }
+  return stdinText;
+}
+
+/**
+ * The env with the worker token (security review #8c). In production the token is NOT in the environment: the unit
+ * hands the root-only /etc/ecms/transcode.token over as standard input (`StandardInput=file:` — systemd opens it as
+ * root) and sets TRANSCODE_TOKEN_STDIN=1; the worker reads it once and closes the descriptor. So no file the worker's
+ * user may open and no /proc/<pid>/environ holds it, and ffmpeg / ffprobe (the worker's children, the same user) cannot
+ * get it: the parent's memory takes ptrace rights a child does not have under kernel.yama.ptrace_scope ≥ 1 (Ubuntu's
+ * default; scripts/deploy-transcode.sh refuses less). `check` and `bench --api` take it the same way (systemd-run …
+ * < /etc/ecms/transcode.token, docs/OPS.md §16). Development and the specs may still set WORKER_TOKEN.
+ */
+export function withToken(env: Record<string, string | undefined>, readStdin: () => string = stdinOnce): Record<string, string | undefined> {
+  if (env['TRANSCODE_TOKEN_STDIN']?.trim() !== '1') return env;
+  if (env['WORKER_TOKEN']) throw new EnvError('WORKER_TOKEN must not be in the environment when TRANSCODE_TOKEN_STDIN=1: the token comes from standard input');
+  const token = readStdin().trim();
+  if (!token) throw new EnvError('TRANSCODE_TOKEN_STDIN=1 but standard input holds no token (the unit\'s StandardInput=file:/etc/ecms/transcode.token)');
+  return { ...env, WORKER_TOKEN: token };
+}
+
+/** readEnv of the process: the environment, and the token from standard input when the unit hands it over so. */
+export const processEnv = (): WorkerEnv => readEnv(withToken(process.env));

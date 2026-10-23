@@ -155,9 +155,12 @@ test('1 · the press starts a protected session: hls.js light with the worker fi
   expect(cdn.log.length).toBe(0);
   await expect(page.getByTestId(P.views)).toContainText('مرات المشاهدة: 1 من 3');
   await expect(page.getByTestId(P.notice)).toContainText('هذا الفيديو محمي');
-  // the media element: our controls only, no PiP / remote playback / AirPlay
-  const attrs = await page.locator('[data-testid="learn-player"] video').evaluate((v) => ['controls', 'playsinline', 'disablepictureinpicture', 'disableremoteplayback', 'x-webkit-airplay'].map((a) => `${a}=${v.getAttribute(a)}`));
-  expect(attrs).toEqual(['controls=null', 'playsinline=', 'disablepictureinpicture=', 'disableremoteplayback=', 'x-webkit-airplay=deny']);
+  // the media element: our controls only, no PiP / remote playback / AirPlay; every fetch of it in CORS mode (the
+  // browser's own HLS fetches the CDN itself: an Origin on every segment — a CDN that does not vary by Origin never
+  // keeps a no-CORS answer)
+  const attrs = await page.locator('[data-testid="learn-player"] video').evaluate((v) => ['controls', 'playsinline', 'disablepictureinpicture', 'disableremoteplayback', 'x-webkit-airplay', 'crossorigin'].map((a) => `${a}=${v.getAttribute(a)}`));
+  expect(attrs).toEqual(['controls=null', 'playsinline=', 'disablepictureinpicture=', 'disableremoteplayback=', 'x-webkit-airplay=deny', 'crossorigin=anonymous']);
+  expect(await page.locator('[data-testid="learn-player"] video').evaluate((v) => (v as HTMLVideoElement).crossOrigin)).toBe('anonymous');
 
   await press(o);
   await expect(page.getByTestId(P.root)).toHaveAttribute('data-engine', 'hls');
@@ -171,6 +174,8 @@ test('1 · the press starts a protected session: hls.js light with the worker fi
   expect(fake.log.keys.every((k) => k.ticketOk && k.auth)).toBe(true);
   expect(cdn.log.length).toBeGreaterThan(0);
   expect(cdn.log.filter((c) => c.auth)).toEqual([]);
+  // every CDN fetch carried our Origin (CORS mode)
+  expect(cdn.log.filter((c) => c.origin !== new URL(f.center.url).origin)).toEqual([]);
   // every request: our origin, the CDN, nothing else
   const origins = new Set(o.requests.map((u) => new URL(u).origin));
   expect([...origins].filter((x) => x !== new URL(f.center.url).origin && x !== cdn.origin && !x.startsWith('data:') && x !== 'null')).toEqual([]);

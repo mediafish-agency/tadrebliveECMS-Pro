@@ -216,6 +216,8 @@ test('1 · the real session: ticketed playlists and keys with the bearer, the CD
   const o = await openOnA(browser);
   const { page } = o;
   await expect(page.getByTestId(P.views)).toContainText('مرات المشاهدة: 0 من 5');
+  // the media element fetches in CORS mode whatever the engine (the browser's own HLS included)
+  await expect(page.locator('[data-testid="learn-player"] video')).toHaveAttribute('crossorigin', 'anonymous');
   await press(o);
   const play = o.requests.filter((r) => /\/api\/portal\/learn\/play\//.test(r.url));
   expect(play.filter((r) => /master\.m3u8/.test(r.url)).length).toBeGreaterThan(0);
@@ -224,6 +226,8 @@ test('1 · the real session: ticketed playlists and keys with the bearer, the CD
   const segs = o.requests.filter((r) => r.url.startsWith(cdn.origin));
   expect(segs.length).toBeGreaterThan(0);
   expect(cdn.log.filter((c) => c.auth)).toEqual([]);
+  // every segment fetch carried an Origin (CORS mode: a CDN that does not vary by Origin never caches a no-CORS answer)
+  expect(cdn.log.filter((c) => !c.origin)).toEqual([]);
   // the API's lines: «<first name> · <code>», «<session code> · HH:MM» (the `{time}` filled)
   const text = (await page.getByTestId(P.watermark).textContent()) ?? '';
   expect(text).not.toContain('{time}');
