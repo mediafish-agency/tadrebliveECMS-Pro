@@ -7,22 +7,30 @@
  *     plan's video switch disabled; a new price proposes its own mediafish product code (ECMS-LRN-M / -Y), required;
  *  3. the add-on page: what a pack raises (5 GB, «التعلّم», fixed), its prices with their codes, the preview;
  *  4. the wizard: a Learning-plan trial by default, a Basic-plan trial chosen — the center is on `standard`;
- *  5. the center page: «الباقة وما تشمله» (planState: entitlements, «يستمر التعلّم حتى», a pending plan, the plan at the
- *     renewal, the packs, the storage meter), «استمرار التعلّم» sends `learningGraceUntil`, the limits' `addon`
- *     source — B1 / B2 answer these from their merge: here the API's answer is completed in the browser (page.route);
- *  6. an order and its mirror invoice with lines (a `change`: 200.00 + 2 packs 120.00 = 320.00) — the console's own
- *     endpoints answered in the browser the same way;
+ *  5. the center page on the REAL API (integration; W2 first ran it on browser-side stand-ins of B1 / B2's answers):
+ *     a paying Basic center — «استمرار التعلّم» through the dialog (its period's end), the plan chosen for the renewal;
+ *     the wizard's Basic trial that paid the Learning plan + 2 packs early (pending from the trial's end); a paying
+ *     Learning center with 2 packs, 6.5 GB of learning files and one pack fewer at the renewal — «الباقة وما تشمله»,
+ *     the packs, the storage meter and the limits' `addon` source (e2e/helpers/plans-world.ts builds them: the
+ *     owner's orders paid through the fake Fawry, a learning-storage filler);
+ *  6. an order and its mirror invoice with lines (a real `change`: Basic → Learning on the 19th day of 30 with 2 packs,
+ *     200.00 + 120.00 = 320.00, paid);
  *  7. Settings › «التعلّم» › «حسب الباقة»: on asks with the number of centers that lose «التعلّم», saves byPlan, the
  *     wording follows; off asks again; put back after.
  * Every page: axe 0 serious / critical at 1440 and 390 px, Arabic and English; no sideways scroll at 390; no console
- * error. Everything it changes is put back (the plan's entitlements, the learning setting).
+ * error. Everything it changes is put back (the plan's entitlements, the learning setting, billing).
+ * Runs on the billing stack (e2e/helpers/billing-stack.sh up --cart: payments need the fake mediafish's keys and
+ * callbacks, which the front door's stack.sh does not set up): E2E_ODOO_URL, E2E_PLATFORM_DB as plans-world.ts says.
  */
-import { expect, test, type BrowserContext, type Page, type Route } from '@playwright/test';
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import {
-  API, LEARNING_PLATFORM_PATHS, LRN_TID, SAAS_STORAGE_PACK_BYTES, TID, addDays, cairoToday, saasLineDescription,
-  type LearningPlatformSetting, type SaasConsolePlanState, type SaasLineDto, type SaasSubscriptionDetail, type TenantLimitsDto,
+  API, LRN_TID, SAAS_STORAGE_ADDON, TID,
+  type LearningPlatformSetting, type SaasChangeQuote, type SaasOrderView, type SaasSubscriptionDetail, type SearchResponse,
 } from '@ecms/shared';
+import { PlatformApi } from './helpers/access.js';
+import { centerUrl } from './helpers/env.js';
 import { freshPage, getPlatformSetting, ownerApi, setPlatformSetting, signIn, target, uniqueMobile, uniqueSlug, type Api, type Target, type Watch } from './helpers/door.js';
+import { GiB, OwnerApi, billingWorld, fillLearningStorage, paidCenter, worldReady, type WorldCenter } from './helpers/plans-world.js';
 import { switchLanguage } from './helpers/auth.js';
 import { axeCheck, expectNoSideScroll } from './learning-staff-setup.js';
 
@@ -56,7 +64,6 @@ const T = {
   byPlan: 'learning-console-by-plan',
 } as const;
 
-const GiB = 1024 ** 3;
 const SHOTS = process.env['E2E_SHOTS'];
 let t: Target;
 let api: Api;
@@ -65,7 +72,9 @@ let learningId = 0;
 let addonId = 0;
 let learningEntBefore: unknown = null;
 let settingBefore: LearningPlatformSetting | null = null;
-let center: { tenantId: number; slug: string; nameAr: string } | null = null;
+let center: { tenantId: number; slug: string; nameAr: string; owner: WorldCenter } | null = null;
+let world: PlatformApi | null = null;
+const stamp = Date.now().toString(36);
 let owner: { ctx: BrowserContext; page: Page; w: Watch };
 const watches: Watch[] = [];
 
@@ -116,7 +125,9 @@ test.beforeAll(async ({ browser }, info) => {
   owner = { ctx, page, w };
 });
 
+const restoreBilling: (() => Promise<void>)[] = [];
 test.afterAll(async () => {
+  for (const r of restoreBilling) await r().catch(() => undefined);
   if (api && learningId && learningEntBefore) await api.patch(API.record('saas-plan', learningId), { entitlements: learningEntBefore }).catch(() => undefined);
   if (api && settingBefore) await setPlatformSetting<LearningPlatformSetting>(api, 'learning', () => settingBefore!).catch(() => undefined);
   await owner?.ctx.close();
@@ -220,147 +231,140 @@ test('the wizard: a Learning-plan trial by default; a Basic-plan trial chosen pu
   await page.getByTestId(TID.platform.create).click();
   const res = await made;
   expect(JSON.parse(res.request().postData() ?? '{}').subscription).toEqual({ planCode: 'standard' });
-  const tenantId = ((await res.json()) as { tenantId: number }).tenantId;
+  const made2 = (await res.json()) as { tenantId: number; ownerLogin: string; ownerPassword: string };
+  const tenantId = made2.tenantId;
   await expect(page.getByTestId(T.tenantStart)).toContainText('فترة تجريبية على الباقة الأساسية', { timeout: 90_000 });
   const sub = await api.get<SaasSubscriptionDetail>(API.platform.subscriptions.get(tenantId));
   expect(sub.subscription.plan.code).toBe('standard');
   expect(sub.subscription.state).toBe('trialing');
-  center = { tenantId, slug, nameAr };
+  center = { tenantId, slug, nameAr, owner: { id: tenantId, slug, url: centerUrl(slug), phone: made2.ownerLogin, password: made2.ownerPassword } };
 });
 
-/** the plan state B1 answers (here added to the API's answer in the browser) */
-function planStateFixture(today: string): SaasConsolePlanState {
-  return {
-    entitlements: { learning: true, video: true, source: { learning: 'grace', video: 'grace' }, graceUntil: addDays(today, 20) },
-    learningGraceUntil: addDays(today, 20),
-    pendingPlan: { code: 'learning', name: { ar: 'باقة التعلّم', en: 'Learning plan' }, from: addDays(today, 21) },
-    nextPlan: { code: 'learning', name: { ar: 'باقة التعلّم', en: 'Learning plan' } },
-    addons: [{
-      code: 'learning_storage_5gb', name: { ar: 'مساحة تعلّم إضافية 5 جيجابايت', en: 'Extra learning storage 5 GB' }, limitKey: 'learningStorageBytes',
-      unitValue: SAAS_STORAGE_PACK_BYTES, quantity: 2, nextQuantity: 1, pendingQuantity: 1, pendingFrom: addDays(today, 21),
-    }],
-    learningStorage: { usedBytes: 6.5 * GiB, limitBytes: 15 * GiB, baseBytes: 5 * GiB, addonBytes: 10 * GiB },
-  };
+/** The console's API as plans-world.ts takes it, with billing in cart mode and the Basic plan's prices (put back after). */
+async function worldApi(): Promise<PlatformApi> {
+  if (world) return world;
+  world = new PlatformApi(api.ctx, api.origin, api.auth.accessToken);
+  restoreBilling.push(await billingWorld(world));
+  return world;
 }
 
-test('the center page: «الباقة وما تشمله», «استمرار التعلّم» and the limits\' packs', async () => {
+/** A center's billing test-list entry (the wizard's center was created outside plans-world). */
+async function listForBilling(p: PlatformApi, tenantId: number): Promise<void> {
+  const cur = await p.call<{ value: { testTenantIds: number[] }; version: number }>('GET', API.platform.settings('billing'));
+  await p.call('PUT', API.platform.settings('billing'), { value: { ...cur.value, testTenantIds: [...new Set([...cur.value.testTenantIds, tenantId])] }, version: cur.version });
+}
+
+test('the center page: «الباقة وما تشمله», «استمرار التعلّم» and the limits\' packs (the real API)', async () => {
+  test.setTimeout(8 * 60_000);
   test.skip(!center, 'the wizard\'s center');
+  test.skip(!worldReady(), 'E2E_ODOO_URL and E2E_PLATFORM_DB (the billing stack: the owners pay their orders)');
   const { page } = owner;
-  const c = center!;
-  const today = cairoToday();
-  const ps = planStateFixture(today);
-  // B1's answer: the subscription with its plan state, and an override that accepts the grace
-  await page.route(`**${API.platform.subscriptions.get(c.tenantId)}`, async (route: Route) => {
-    if (route.request().method() !== 'GET') return route.fallback();
-    const res = await route.fetch();
-    const body = (await res.json()) as SaasSubscriptionDetail;
-    body.subscription.planState = ps;
-    body.events = [
-      { id: 900001, at: new Date().toISOString(), kind: 'note', fromState: 'trialing', toState: 'trialing', actor: 'system', reason: 'learning_grace', shadow: false, details: { until: ps.learningGraceUntil, migration: '0018' } },
-      ...body.events,
-    ];
-    await route.fulfill({ response: res, json: body });
-  });
-  let graceBody: Record<string, unknown> | null = null;
-  await page.route(`**${API.platform.subscriptions.action(c.tenantId, 'learning-grace')}`, async (route: Route) => {
-    graceBody = JSON.parse(route.request().postData() ?? '{}') as Record<string, unknown>;
-    await route.fulfill({ json: { ok: true } });
-  });
-  // B2's answer: the learning storage raised by 2 packs over the plan's 5 GB
-  await page.route(`**${LEARNING_PLATFORM_PATHS.tenantLimits(c.tenantId)}`, async (route: Route) => {
-    if (route.request().method() !== 'GET') return route.fallback();
-    const res = await route.fetch();
-    const body = (await res.json()) as TenantLimitsDto;
-    (body.effective as Record<string, unknown>)['learningStorageBytes'] = { value: 15 * GiB, source: 'addon', base: { value: 5 * GiB, source: 'plan' }, addon: 10 * GiB };
-    await route.fulfill({ response: res, json: body });
+  const p = await worldApi();
+
+  await test.step('a paying Basic center: «استمرار التعلّم» until its period\'s end (the dialog), the Learning plan at the renewal', async () => {
+    const { c } = await paidCenter(p, api.ctx, `p10g-${stamp}`, { planCode: 'standard' });
+    await page.goto(`${t.consoleUrl}/m/tenant/${c.id}`);
+    const state = page.getByTestId(T.planState);
+    await expect(state.getByTestId(T.psEnt('learning'))).toHaveAttribute('data-source', 'none');
+    await page.getByTestId(TID.admin.override('learning-grace')).click();
+    await expect(page.getByTestId(T.graceDate)).toBeVisible();
+    expect(await axeCheck(page, 'the grace dialog')).toEqual([]);
+    await shot(page, 'grace-dialog');
+    await page.getByTestId(TID.admin.overrideReason).fill('مركز مدفوع يستكمل مقرراته قبل الترقية');
+    const sent = page.waitForRequest((r) => r.method() === 'POST' && new URL(r.url()).pathname === API.platform.subscriptions.action(c.id, 'learning-grace'));
+    await page.getByTestId(TID.admin.overrideSubmit).click();
+    const body = JSON.parse((await sent).postData() ?? '{}') as { reason: string; learningGraceUntil: string };
+    await expect(page.getByTestId(TID.admin.overrideSubmit)).toBeHidden();
+    const sub = (await p.call<SaasSubscriptionDetail>('GET', API.platform.subscriptions.get(c.id))).subscription;
+    expect(body).toEqual({ reason: 'مركز مدفوع يستكمل مقرراته قبل الترقية', learningGraceUntil: sub.currentPeriodEnd });
+    expect(sub.planState).toMatchObject({ learningGraceUntil: sub.currentPeriodEnd, entitlements: { learning: true, source: { learning: 'grace' } } });
+    // the Learning plan at the renewal (the console's set-plan for another plan)
+    await p.call('POST', API.platform.subscriptions.action(c.id, 'set-plan'), { planCode: 'learning', period: 'month', when: 'renewal', reason: 'e2e: الترقية عند التجديد' });
+    await page.reload();
+    await expect(state.getByTestId(T.psEnt('learning'))).toHaveAttribute('data-source', 'grace');
+    await expect(state.getByTestId(T.psEnt('learning'))).toContainText('يستمر حتى');
+    await expect(state.getByTestId(T.psGrace)).toHaveAttribute('data-grace', 'running');
+    await expect(state.getByTestId(T.psNext)).toContainText('باقة التعلّم');
+    // the override in the timeline: «استمرار التعلّم — يستمر التعلّم حتى …» with its reason
+    await expect(page.getByTestId(TID.admin.timeline)).toContainText('يستمر التعلّم حتى');
+    await expect(page.getByTestId(TID.admin.timeline)).toContainText('مركز مدفوع يستكمل مقرراته قبل الترقية');
+    await everyWay(page, 'center-grace', async () => { await expect(page.getByTestId(T.planState)).toBeVisible(); }, TID.admin.subscriptionPanel);
   });
 
-  await page.goto(`${t.consoleUrl}/m/tenant/${c.tenantId}`);
-  const state = page.getByTestId(T.planState);
-  await expect(state.getByTestId(T.psEnt('learning'))).toHaveAttribute('data-source', 'grace');
-  await expect(state.getByTestId(T.psEnt('learning'))).toContainText('يستمر حتى');
-  await expect(state.getByTestId(T.psGrace)).toHaveAttribute('data-grace', 'running');
-  await expect(state.getByTestId(T.psPending)).toContainText('باقة التعلّم');
-  await expect(state.getByTestId(T.psNext)).toContainText('باقة التعلّم');
-  await expect(state.getByTestId(T.psStorage)).toContainText('6.5');
-  await expect(state.getByTestId(T.psStorage)).toContainText('15');
-  const pack = state.getByTestId(T.psPack('learning_storage_5gb'));
-  await expect(pack).toHaveAttribute('data-quantity', '2');
-  await expect(pack).toContainText('عند التجديد');
-  await expect(page.getByTestId(TID.admin.timeline)).toContainText('يستمر التعلّم في هذا المركز حتى');
-  const row = page.getByTestId(LRN_TID.console.limits.row('learningStorageBytes'));
-  await expect(row).toHaveAttribute('data-source', 'addon');
-  await expect(row).toContainText('مع الحزم الإضافية');
-  await expect(row).toContainText('من الحزم الإضافية');
-  await everyWay(page, 'center-plan-state', async () => { await expect(page.getByTestId(T.planState)).toBeVisible(); }, TID.admin.subscriptionPanel);
+  await test.step('the wizard\'s Basic trial pays the Learning plan + 2 packs early: both pending from the trial\'s end', async () => {
+    const c = center!;
+    await listForBilling(p, c.tenantId);
+    const o = await OwnerApi.login(api.ctx, c.owner);
+    await o.details();
+    const v = await o.ok<SaasOrderView>('POST', API.saas.subscriptionOrders.create, { period: 'month', planCode: 'learning', addons: { [SAAS_STORAGE_ADDON]: 2 } });
+    expect(v.order).toMatchObject({ kind: 'initial', amountGross: 1940 });
+    await o.pay(v.order.ref);
+    await expect.poll(async () => (await o.view()).planState?.pendingPlan?.code, { timeout: 60_000 }).toBe('learning');
+    await page.goto(`${t.consoleUrl}/m/tenant/${c.tenantId}`);
+    const state = page.getByTestId(T.planState);
+    await expect(state.getByTestId(T.psPending)).toContainText('باقة التعلّم بدءًا من');
+    const pack = state.getByTestId(T.psPack('learning_storage_5gb'));
+    await expect(pack).toHaveAttribute('data-quantity', '0');
+    await expect(pack).toContainText('مدفوعة بدءًا من');
+    // the payment in the timeline («سداد», then «تمديد المدة» of the period it paid)
+    await expect(page.getByTestId(TID.admin.timeline)).toContainText('سداد');
+    await expect(page.getByTestId(TID.admin.timeline)).toContainText('تمديد المدة');
+  });
 
-  // «استمرار التعلّم»: a date today or later and a reason
-  await page.getByTestId(TID.admin.override('learning-grace')).click();
-  const date = page.getByTestId(T.graceDate);
-  await expect(date).toBeVisible();
-  expect(await axeCheck(page, 'the grace dialog')).toEqual([]);
-  await shot(page, 'grace-dialog');
-  await page.getByTestId(TID.admin.overrideReason).fill('مركز مدفوع يستكمل مقرراته قبل الترقية');
-  await page.getByTestId(TID.admin.overrideSubmit).click();
-  await expect(page.getByTestId(TID.admin.overrideSubmit)).toBeHidden();
-  expect(graceBody).toEqual({ reason: 'مركز مدفوع يستكمل مقرراته قبل الترقية', learningGraceUntil: ps.learningGraceUntil });
-  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await test.step('a paying Learning center with 2 packs and 6.5 GB of files, one pack fewer at the renewal: the packs, the meter, the limits\' `addon` source', async () => {
+    const { c, owner: o } = await paidCenter(p, api.ctx, `p10z-${stamp}`, { planCode: 'learning', packs: 2 });
+    fillLearningStorage(c.id, 6.5 * GiB);
+    await o.ok('PUT', API.saas.subscriptionBilling.renewal, { addons: { [SAAS_STORAGE_ADDON]: 1 } });
+    await page.goto(`${t.consoleUrl}/m/tenant/${c.id}`);
+    const state = page.getByTestId(T.planState);
+    await expect(state.getByTestId(T.psEnt('learning'))).toHaveAttribute('data-source', 'plan');
+    await expect(state.getByTestId(T.psStorage)).toContainText('6.5');
+    await expect(state.getByTestId(T.psStorage)).toContainText('15');
+    const pack = state.getByTestId(T.psPack('learning_storage_5gb'));
+    await expect(pack).toHaveAttribute('data-quantity', '2');
+    await expect(pack).toHaveAttribute('data-renewal', '1');
+    await expect(pack).toContainText('عند التجديد');
+    const row = page.getByTestId(LRN_TID.console.limits.row('learningStorageBytes'));
+    await expect(row).toHaveAttribute('data-source', 'addon');
+    await expect(row).toContainText('مع الحزم الإضافية');
+    await expect(row).toContainText('من الحزم الإضافية');
+    await everyWay(page, 'center-plan-state', async () => { await expect(page.getByTestId(T.planState)).toBeVisible(); }, TID.admin.subscriptionPanel);
+  });
 });
 
-/** a `change` order (the plan's §3.7: 12 of 30 days, + 2 packs) and its mirror invoice, as B1's console endpoints answer them */
-function orderFixtures(tenantId: number, slug: string, nameAr: string) {
-  const start = '2026-11-19';
-  const end = '2026-11-30';
-  const mk = (p: Omit<SaasLineDto, 'description'>): SaasLineDto => ({ ...p, description: saasLineDescription(p) });
-  const lines = [
-    mk({ lineNo: 1, kind: 'plan', code: 'learning', name: { ar: 'باقة التعلّم', en: 'Learning plan' }, productCode: 'ECMS-LRN-M', period: 'month', quantity: 1, unitGross: 200,
-      amountGross: 200, listGross: 500, prorated: true, periodStart: start, periodEnd: end, days: 12, periodDays: 30 }),
-    mk({ lineNo: 2, kind: 'addon', code: 'learning_storage_5gb', name: { ar: 'مساحة تعلّم إضافية 5 جيجابايت', en: 'Extra learning storage 5 GB' }, productCode: 'ECMS-STG5-M',
-      period: 'month', quantity: 2, unitGross: 60, amountGross: 120, listGross: 150, prorated: true, periodStart: start, periodEnd: end, days: 12, periodDays: 30 }),
-  ];
-  const at = '2026-11-19T10:00:00.000Z';
-  const invoice = {
-    id: 990002, ref: '00000000-0000-4000-8000-000000990002', number: 'SUB-2026-990002', odooName: 'ECMS/2026/99002', kind: 'change', state: 'paid', period: 'month',
-    periodStart: start, periodEnd: end, amountGross: 320, amountTotal: 320, amountResidual: 0, currency: 'EGP', invoiceDate: start, dueDate: start, paidAt: at,
-    pendingReference: null, cancelReason: null, createdAt: at, lines, tenantId, tenantSlug: slug, tenantName: nameAr, subscriptionId: 1, environment: 'test',
-    odooMoveId: 99002, odooState: 'posted', odooPaymentState: 'paid', amountUntaxed: 280.7, amountTax: 39.3, overpaidAmount: null, offeredAt: at, lastPulledAt: at,
-    reconcileStatus: 'ok', odooUrl: null, createdBy: 'owner:1', orderId: 990001, orderNumber: 'ORD-2026-990001',
-  };
-  const order = {
-    id: 990001, ref: '00000000-0000-4000-8000-000000990001', invoiceRef: invoice.ref, number: 'ORD-2026-990001', tenantId, tenantSlug: slug, tenantName: nameAr, subscriptionId: 1,
-    environment: 'test', kind: 'change', state: 'paid', period: 'month', periodStart: start, periodEnd: end, dueDate: start, amountGross: 320, currency: 'EGP',
-    cancelReason: null, method: 'card', attemptNo: 1, attempt: null, paymentInProgress: false, odooOrderId: 99001, odooState: 'sale', amountTotal: 320,
-    amountUntaxed: 280.7, amountTax: 39.3, invoiceId: invoice.id, invoiceNumber: invoice.number, expiresAt: null, offeredAt: at, payStartedAt: at, paidAt: at,
-    lastPulledAt: at, createdAt: at, updatedAt: at, paidAfterVoid: false, reconcileStatus: 'ok', createdBy: 'owner:1', odooUrl: null, lines, planCode: 'learning',
-  };
-  return {
-    order: { order, attempts: [], invoice, payments: [], events: [], ops: [], lateApplyBlockedBy: null },
-    invoice: { invoice, payments: [], events: [], ops: [] },
-  };
-}
-
-test('an order and its mirror invoice with lines: the plan\'s 200.00 and 2 packs 120.00 make 320.00', async () => {
-  test.skip(!center, 'the wizard\'s center');
+test('an order and its mirror invoice with lines: the plan\'s 200.00 and 2 packs 120.00 make 320.00 (a real change, paid)', async () => {
+  test.setTimeout(6 * 60_000);
+  test.skip(!worldReady(), 'E2E_ODOO_URL and E2E_PLATFORM_DB (the billing stack)');
   const { page } = owner;
-  const f = orderFixtures(center!.tenantId, center!.slug, center!.nameAr);
-  await page.route(`**${API.platform.billing.order(990001)}`, (route: Route) => route.fulfill({ json: f.order }));
-  await page.route(`**${API.platform.billing.invoice(990002)}`, (route: Route) => route.fulfill({ json: f.invoice }));
-  await page.route(`**${API.record('saas-order', 990001)}*`, (route: Route) => route.fulfill({ json: { id: 990001, number: 'ORD-2026-990001' } }));
-  await page.route(`**${API.record('saas-invoice', 990002)}*`, (route: Route) => route.fulfill({ json: { id: 990002, number: 'SUB-2026-990002' } }));
+  const p = await worldApi();
+  const { c, owner: o } = await paidCenter(p, api.ctx, `p10o-${stamp}`, { planCode: 'standard', midPeriod: true });
+  const quote = await o.ok<SaasChangeQuote>('POST', API.saas.subscriptionOrders.changeQuote, { planCode: 'learning', addons: { [SAAS_STORAGE_ADDON]: 2 } });
+  expect(quote).toMatchObject({ available: true, totalGross: 320 });
+  const v = await o.ok<SaasOrderView>('POST', API.saas.subscriptionOrders.change, { planCode: 'learning', addons: { [SAAS_STORAGE_ADDON]: 2 }, expectedGross: 320 });
+  await o.pay(v.order.ref);
+  const order = (await p.call<SearchResponse>('POST', API.search('saas-order'), { domain: ['number', '=', v.order.number], fields: ['id', 'invoiceId'], limit: 1 })).records[0]!;
+  const orderId = order.id as number;
+  // the mirror invoice the payment booked (the order's invoiceId)
+  let invoiceId = 0;
+  await expect.poll(async () => {
+    const r = await p.call<SearchResponse>('POST', API.search('saas-order'), { domain: ['id', '=', orderId], fields: ['invoiceId'], limit: 1 });
+    const inv = r.records[0]?.['invoiceId'] as { id: number } | number | null | undefined;
+    invoiceId = typeof inv === 'object' && inv ? inv.id : (inv ?? 0);
+    return invoiceId;
+  }, { timeout: 60_000 }).toBeGreaterThan(0);
 
-  for (const [path, label] of [[`/m/saas-order/990001`, 'order-lines'], [`/m/saas-invoice/990002`, 'invoice-lines']] as const) {
+  for (const [path, label] of [[`/m/saas-order/${orderId}`, 'order-lines'], [`/m/saas-invoice/${invoiceId}`, 'invoice-lines']] as const) {
     await page.goto(`${t.consoleUrl}${path}`);
     const lines = page.getByTestId(T.lines);
     await expect(lines.getByTestId(T.line(1))).toHaveAttribute('data-kind', 'plan');
     // numbers read left to right inside Arabic (LRI … PDI around them)
-    await expect(lines.getByTestId(T.line(1))).toContainText(/\u2066?12\u2069? من \u2066?30\u2069? يومًا/);
-    await expect(lines.getByTestId(T.line(2))).toContainText(/×\s*\u2066?2/);
+    await expect(lines.getByTestId(T.line(1))).toContainText(/⁦?12⁩? من ⁦?30⁩? يومًا/);
+    await expect(lines.getByTestId(T.line(2))).toContainText(/×\s*⁦?2/);
     await expect(lines.getByTestId(T.line(2))).toContainText('ECMS-STG5-M');
     await expect(lines.getByTestId(T.linesTotal)).toHaveAttribute('data-matches', 'true');
-    await expect(page.getByText('ترقية أو إضافة مساحة').first()).toBeVisible();
+    await expect(page.getByText('ترقية أو مساحة إضافية').first()).toBeVisible();
     await everyWay(page, label, async () => { await expect(page.getByTestId(T.lines)).toBeVisible(); }, T.lines);
   }
-  await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
 test('Settings › «التعلّم» › «حسب الباقة»: on asks with the centers that lose «التعلّم», saves byPlan, the wording follows; off asks again', async () => {
