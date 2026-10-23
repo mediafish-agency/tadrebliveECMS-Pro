@@ -10,12 +10,11 @@
  * answers «nothing to offer» for it.
  */
 import {
-  SAAS_BASIC_PLAN, SAAS_CHANGE_BLOCKS, SAAS_LEARNING_PLAN, SAAS_LEARNING_PLAN_STORAGE_BYTES, SAAS_RENEWAL_BLOCKS, SAAS_STORAGE_ADDON, addDays, fromPiastres,
+  SAAS_CHANGE_BLOCKS, SAAS_LEARNING_PLAN, SAAS_LEARNING_PLAN_STORAGE_BYTES, SAAS_RENEWAL_BLOCKS, SAAS_STORAGE_ADDON, addDays, fromPiastres,
   saasLineAmount, saasRenewalAddonQuantities, toPiastres,
   type CenterSubscriptionView, type L, type PlanEntitlementKey, type SaasCenterBillingView, type SaasCenterPlanState, type SaasChangeBlock, type SaasChangeQuote,
   type SaasChangeRequest, type SaasCheckoutAddonOption, type SaasCheckoutPlanOption, type SaasLineDto, type SaasPeriod, type SaasRenewalChoiceRequest,
 } from '@ecms/shared';
-import { daysUntil } from './subscription.view';
 
 /* ------------------------------------------------------------------ the checkout: plans, packs, the live total */
 
@@ -383,9 +382,3 @@ export function planErrorKey(err: unknown): string | null {
       return null;
   }
 }
-
-/** Plan codes with a name of their own in the page's words (others show the API's name). */
-export const KNOWN_PLANS = [SAAS_BASIC_PLAN, SAAS_LEARNING_PLAN] as const;
-
-/** Days left until a Cairo date, today counted (1 = today is the last day). */
-export const daysLeftUntil = (date: string, today: string): number => daysUntil(date, today) + 1;

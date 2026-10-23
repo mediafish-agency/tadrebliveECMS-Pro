@@ -147,7 +147,10 @@ export class ChangeDialog {
   }
 
   protected setPacks(n: number): void {
-    if (n !== this.draft().packs) this.draft.set({ ...this.draft(), packs: n });
+    if (n === this.draft().packs) return;
+    // another choice: a new quote, so «تغيّر المبلغ المستحق» no longer applies
+    this.changed.set(false);
+    this.draft.set({ ...this.draft(), packs: n });
   }
 
   protected requote(): void {
