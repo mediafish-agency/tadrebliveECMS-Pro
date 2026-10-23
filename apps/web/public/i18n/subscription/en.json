@@ -531,6 +531,7 @@
       "label": "The plan includes",
       "core": "The whole center: students, groups, attendance and payments",
       "learning": "Learning: online courses, lessons and quizzes",
+      "video": "Encrypted videos that do not play outside the student’s account; a moving watermark that reveals who leaked the video",
       "noLearning": "No Learning",
       "storage": "{{size}} of learning storage"
     },

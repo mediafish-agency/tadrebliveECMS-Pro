@@ -41,6 +41,9 @@ import { PLAN_TID } from './plans.tids';
               <li><tui-icon icon="@tui.check" class="yes" /><span>{{ 'subscription.plans.includes.core' | transloco }}</span></li>
               @if (learning(p)) {
                 <li><tui-icon icon="@tui.check" class="yes" /><span>{{ 'subscription.plans.includes.learning' | transloco }}</span></li>
+                @if (video(p)) {
+                  <li><tui-icon icon="@tui.check" class="yes" /><span>{{ 'subscription.plans.includes.video' | transloco }}</span></li>
+                }
                 @if (p.includedStorageBytes) {
                   <li><tui-icon icon="@tui.check" class="yes" /><span>{{ 'subscription.plans.includes.storage' | transloco: { size: (p.includedStorageBytes | storageSize) } }}</span></li>
                 }
@@ -96,6 +99,9 @@ export class PlanPicker {
   }
   protected learning(p: SaasCheckoutPlanOption): boolean {
     return planIncludes(p, 'learning');
+  }
+  protected video(p: SaasCheckoutPlanOption): boolean {
+    return planIncludes(p, 'video');
   }
 }
 

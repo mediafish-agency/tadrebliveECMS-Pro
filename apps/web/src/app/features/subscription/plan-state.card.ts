@@ -36,6 +36,11 @@ import { SubscriptionActions } from './subscription.actions';
         @if (ps.entitlements.learning) {
           <li [attr.data-testid]="PLAN_TID.include('learning')" [attr.data-source]="ps.entitlements.source.learning">
             <tui-icon icon="@tui.check" class="yes" />{{ 'subscription.plans.includes.learning' | transloco }}</li>
+          @if (ps.entitlements.video) {
+            <!-- protected video: the approved P2 wording (docs/design/copy/learning/claims.md; the Learning plan's feature line) -->
+            <li [attr.data-testid]="PLAN_TID.include('video')" [attr.data-source]="ps.entitlements.source.video">
+              <tui-icon icon="@tui.check" class="yes" />{{ 'subscription.plans.includes.video' | transloco }}</li>
+          }
         } @else {
           <li class="no" [attr.data-testid]="PLAN_TID.include('learning')" data-source="none"><tui-icon icon="@tui.minus" class="noi" />{{ 'subscription.plans.includes.noLearning' | transloco }}</li>
         }
