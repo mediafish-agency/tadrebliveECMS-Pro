@@ -1,11 +1,11 @@
 ﻿kind,lang,text,chars,limit,line1,line1_chars,line2,line2_chars,final_url_path
-sitelink,ar,الأسعار,7,25,باقة واحدة بكل المزايا,22,شاملة ضريبة القيمة المضافة,26,/pricing
+sitelink,ar,الأسعار,7,25,باقتان بسعر ثابت لكل مركز,25,شاملة الضريبة,13,/pricing
 sitelink,ar,رسائل واتساب,12,25,من رقم مركزك بضغطة واحدة,24,بحالة التسليم والقراءة,22,/p/whatsapp-messages
 sitelink,ar,الحضور والاستقبال,17,25,بمسح بطاقة الطالب,17,وجهاز حضور ذاتي عند الباب,25,/p/attendance-reception
 sitelink,ar,الرسوم والإيصالات,17,25,إيصال حراري برمز QR,19,الأقساط والمتأخرات لكل طالب,27,/p/fees-receipts
 sitelink,ar,موقع المركز,11,25,أربعة تصميمات جاهزة,19,مشمول في الباقة,15,/p/center-website
 sitelink,ar,احجز عرضًا توضيحيًا,19,25,اطلب عرضًا للنظام,17,ويتواصل معك فريقنا,18,/demo
-sitelink,en,Pricing,7,25,One plan with every feature,27,VAT included,12,/en/pricing
+sitelink,en,Pricing,7,25,"Two plans, flat prices",22,VAT included,12,/en/pricing
 sitelink,en,WhatsApp messages,17,25,From your center’s number,25,With delivered and read ticks,29,/en/p/whatsapp-messages
 sitelink,en,Attendance and reception,24,25,With a student card scan,24,And self check-in at the door,29,/en/p/attendance-reception
 sitelink,en,Book a demo,11,25,Ask for a walkthrough,21,Our team will contact you,25,/en/demo
@@ -32,6 +32,7 @@ snippet,ar,الدرجات والنتائج,16,25,Service catalog / كتالوج 
 snippet,ar,واتساب للأعمال,14,25,Service catalog / كتالوج الخدمات,32,,,
 snippet,ar,موقع المركز,11,25,Service catalog / كتالوج الخدمات,32,,,
 snippet,ar,بوابة أولياء الأمور,19,25,Service catalog / كتالوج الخدمات,32,,,
-price,ar,الباقة الاحترافية,17,25,"1,140 EGP / month",17,كل المزايا، شاملة الضريبة,25,/pricing
-price,ar,الاشتراك السنوي,15,25,"11,400 EGP / year",17,كل المزايا، شاملة الضريبة,25,/pricing
+price,ar,الباقة الأساسية,15,25,"1,140 EGP / month",17,شاملة الضريبة,13,/pricing
+price,ar,الأساسية سنويًا,15,25,"11,400 EGP / year",17,شاملة الضريبة,13,/pricing
+price,ar,باقة التعلّم,12,25,"1,640 EGP / month",17,ومعها التعلّم الإلكتروني,24,/pricing
 business name,ar,ECMS Pro,8,25,,,,,
