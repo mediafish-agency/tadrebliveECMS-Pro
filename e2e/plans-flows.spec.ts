@@ -25,7 +25,7 @@
  * 0 console errors on every page; no side scroll at 390.
  *
  * WHAT RUNS WHERE. The spec probes the stack: B1 (the billing view's `checkout.plans`), W1 (the plan choice on the
- * subscription page: TID.subscription.plans, else the ids proposed below). Without W1 the Phase 10 choice is made through
+ * subscription page: TID.subscription.plans). Without W1 the Phase 10 choice is made through
  * B1's API and the order is paid on the existing cart pages; with W1 it is made on the page. On a branch where a group has
  * not landed yet set E2E_P10_PARTIAL=1: what needs it is SKIPPED (named in the report); without it (p10-int) a missing
  * group FAILS the spec. Flow 0 runs on p10-0 already.
@@ -45,7 +45,7 @@ import {
   API, LEARNING_PATHS, LEARNING_PLATFORM_PATHS, SAAS_STORAGE_ADDON, TID, saasLineDescription,
   type AuthResponse, type BootResponse, type CenterSubscriptionView, type CreateTenantResponse, type LearnQuotaExceededDetails,
   type LrnCourseDto, type PlatformSettingDto, type ProvisionStatus, type SaasCenterBillingView, type SaasChangeQuote, type SaasLineDto,
-  type SaasOrderDto, type SaasOrderView, type SaasSubscriptionDto, type SearchResponse,
+  type SaasOrderDto, type SaasOrderView, type SaasSubscriptionDetail, type SearchResponse,
 } from '@ecms/shared';
 import { PlatformApi, watchAccess, type AccessWatch } from './helpers/access.js';
 import { switchLanguage } from './helpers/auth.js';
@@ -65,27 +65,8 @@ const BASIC = { code: 'standard', month: 1140, year: 11400, product: { month: 'E
 const LEARNING = { code: 'learning', month: 1640, year: 16400, product: { month: 'ECMS-LRN-M', year: 'ECMS-LRN-Y' } } as const;
 const STORAGE = { month: 150, year: 1500, product: { month: 'ECMS-STG5-M', year: 'ECMS-STG5-Y' } } as const;
 
-/**
- * W1's test ids for the plan choice, the change dialog and the renewal choices. The shared `TID.subscription.plans` wins
- * when the lead adds it (step 0 defined none); these are T1's proposal for it (the report names them).
- */
-const W1_PROPOSED = {
-  /** a plan card at checkout (a radio: aria-checked) */
-  option: (code: string) => `subscription-plan-option-${code}`,
-  /** the packs' quantity (a number input) */
-  addonQty: (code: string) => `subscription-addon-qty-${code}`,
-  /** «ترقية الباقة / إضافة مساحة» */
-  change: 'subscription-plan-change',
-  changeLine: (n: number) => `subscription-change-line-${n}`,
-  changeTotal: 'subscription-change-total',
-  changeConfirm: 'subscription-change-confirm',
-  /** why a change is not possible now (renewal_paid: the day it becomes possible) */
-  changeBlocked: 'subscription-change-blocked',
-  /** the grace banner «يستمر التعلّم في باقتك حتى …» */
-  grace: 'subscription-learning-grace',
-} as const;
-type W1Ids = typeof W1_PROPOSED;
-const W1: W1Ids = ((TID.subscription as Record<string, unknown>)['plans'] as W1Ids | undefined) ?? W1_PROPOSED;
+/** W1's test ids (TID.subscription.plans: the plan choice, the packs, the change and renewal dialogs, the lines, the grace). */
+const W1 = TID.subscription.plans;
 
 /* ------------------------------------------------------------------ the stack */
 
@@ -435,6 +416,11 @@ test.describe.serial('Phase 10: two plans and storage packs', () => {
     await expect(o.page.getByTestId(TID.subscription.page)).toBeVisible();
     caps.w1 = (await o.page.getByTestId(W1.option(LEARNING.code)).count()) > 0;
     test.info().annotations.push({ type: 'groups', description: `B1 ${caps.b1 ? 'on' : 'absent'} · W1 ${caps.w1 ? 'on' : 'absent'}` });
+    // on p10-int every group is in: the flows below take W1's page paths, never the API stand-ins
+    if (!PARTIAL) {
+      needs(caps.b1, 'B1 (the billing view\'s checkout.plans)');
+      needs(caps.w1, 'W1 (the plan choice on the subscription page: TID.subscription.plans)');
+    }
 
     // the Learning trial's price: 1,640 a month, VAT included
     expect(bv.checkout.periods).toEqual(expect.arrayContaining([expect.objectContaining({ period: 'month', amountGross: LEARNING.month })]));
@@ -511,6 +497,11 @@ test.describe.serial('Phase 10: two plans and storage packs', () => {
     expect(bv.checkout.addons).toEqual([expect.objectContaining({ code: PACK, quantity: 0 })]);
     const ref = await checkout(o, { planCode: LEARNING.code, period: 'month', packs: 2, lang: 'en' }, caps.w1);
     expect(bidiFree(await o.page.getByTestId(TID.subscription.cart.amount).textContent())).toContain('EGP 1,940');
+    if (caps.w1) {
+      // the order's lines on the method list (W1's subscription-line-<n>): the plan, then the packs × 2
+      await expect(o.page.getByTestId(W1.line(1))).toContainText('Learning plan');
+      await expect.poll(async () => bidiFree(await o.page.getByTestId(W1.line(2)).innerText())).toMatch(/Extra learning storage 5 GB ×\s*2/);
+    }
     await noSideScroll(o.page);
     const { ecms } = await expectLines(o, ref, [[LEARNING.product.month, 1, LEARNING.month], [STORAGE.product.month, 2, STORAGE.month]]);
     expect(ecms.map((l) => [l.kind, l.code, l.amountGross, l.prorated])).toEqual([['plan', LEARNING.code, 1640, false], ['addon', PACK, 300, false]]);
@@ -551,23 +542,29 @@ test.describe.serial('Phase 10: two plans and storage packs', () => {
     })]);
     expect(quote.lines[0]!.description.ar).toBe(`ترقية إلى باقة التعلّم — 12 يومًا من ${cairoDay()} إلى ${cairoDay(11)}`);
 
+    // a total the page showed before the day or a price moved: 409 with the fresh quote, nothing created
+    const stale = await o.call<{ code: string; details: { quote: SaasChangeQuote } }>('POST', API.saas.subscriptionOrders.change, { planCode: LEARNING.code, expectedGross: 199.99 });
+    expect(stale.status).toBe(409);
+    expect(stale.body.code).toBe('change_quote_changed');
+    expect(stale.body.details.quote.totalGross).toBe(200);
     let ref: string;
     if (caps.w1) {
       await o.page.goto(`${paying.url}/subscription`);
+      // «باقتك» on Basic: «ترقية إلى باقة التعلّم» (no «زيادة المساحة»: Basic sells no pack)
+      await expect(o.page.getByTestId(W1.addStorage)).toHaveCount(0);
       await o.page.getByTestId(W1.change).click();
+      await expect(o.page.getByTestId(W1.changeDialog)).toHaveAttribute('data-kind', 'upgrade');
       await expect(o.page.getByText('ترقية إلى باقة التعلّم').first()).toBeVisible();
       await expect(o.page.getByTestId(W1.changeLine(1))).toContainText('12 يومًا');
-      expect(bidiFree(await o.page.getByTestId(W1.changeTotal).textContent())).toContain('200');
+      await expect.poll(async () => bidiFree(await o.page.getByTestId(W1.changeTotal).textContent())).toContain('200');
       await noSideScroll(o.page);
       await o.page.getByTestId(W1.changeConfirm).click();
       await expect(o.page.getByTestId(TID.subscription.cart.checkout)).toBeVisible({ timeout: 45_000 });
       ref = /\/subscription\/checkout\/([0-9a-f-]{36})/.exec(o.page.url())![1]!;
+      // the order's prorated line on the method list (W1's lines: subscription-line-<n>)
+      await expect(o.page.getByTestId(W1.line(1))).toContainText('ترقية إلى باقة التعلّم');
+      await expect(o.page.getByTestId(W1.line(1))).toContainText('12 يومًا');
     } else {
-      // a total the page showed before the day or a price moved: 409 with the fresh quote, nothing created
-      const stale = await o.call<{ code: string; details: { quote: SaasChangeQuote } }>('POST', API.saas.subscriptionOrders.change, { planCode: LEARNING.code, expectedGross: 199.99 });
-      expect(stale.status).toBe(409);
-      expect(stale.body.code).toBe('change_quote_changed');
-      expect(stale.body.details.quote.totalGross).toBe(200);
       const v = await o.ok<SaasOrderView>('POST', API.saas.subscriptionOrders.change, { planCode: LEARNING.code, expectedGross: 200 });
       ref = v.order.ref;
       await o.page.goto(`${paying.url}/subscription/checkout/${ref}`);
@@ -624,9 +621,20 @@ test.describe.serial('Phase 10: two plans and storage packs', () => {
     let ref: string;
     if (caps.w1) {
       await o.page.goto(`${paying.url}/subscription`);
-      await o.page.getByTestId(W1.change).click();
+      // on the Learning plan the card offers «زيادة المساحة» (the dialog starts at one more pack); no upgrade left
+      await expect(o.page.getByTestId(W1.change)).toHaveCount(0);
+      await o.page.getByTestId(W1.addStorage).click();
+      await expect(o.page.getByTestId(W1.changeDialog)).toHaveAttribute('data-kind', 'storage');
+      await expect(o.page.getByTestId(W1.addonQty(PACK))).toHaveValue('1');
+      // the packs set back to those in force: nothing to buy — the dialog's own block (subscription-change-quote-blocked)
+      await o.page.getByTestId(W1.addonQty(PACK)).fill('0');
+      await o.page.getByTestId(W1.addonQty(PACK)).blur();
+      await expect(o.page.getByTestId(W1.quoteBlocked)).toHaveAttribute('data-why', 'nothing_to_change');
+      await expect(o.page.getByTestId(W1.changeConfirm)).toBeDisabled();
       await o.page.getByTestId(W1.addonQty(PACK)).fill('1');
-      expect(bidiFree(await o.page.getByTestId(W1.changeTotal).textContent())).toContain('60');
+      await o.page.getByTestId(W1.addonQty(PACK)).blur();
+      await expect.poll(async () => bidiFree(await o.page.getByTestId(W1.changeTotal).textContent())).toContain('60');
+      await expect(o.page.getByTestId(W1.changeLine(1))).toContainText('12 days');
       await o.page.getByTestId(W1.changeConfirm).click();
       await expect(o.page.getByTestId(TID.subscription.cart.checkout)).toBeVisible({ timeout: 45_000 });
       ref = /\/subscription\/checkout\/([0-9a-f-]{36})/.exec(o.page.url())![1]!;
@@ -646,10 +654,38 @@ test.describe.serial('Phase 10: two plans and storage packs', () => {
     test.setTimeout(6 * 60_000);
     needs(caps.b1 && !!paying, 'B1 (PUT renewal; flow C–D\'s center)');
     const o = await ownerOf(browser, paying);
-    const removed = await o.ok<CenterSubscriptionView>('PUT', API.saas.subscriptionBilling.renewal, { addons: { [PACK]: 0 } });
-    expect(removed.planState!.addons.find((a) => a.code === PACK)).toMatchObject({ quantity: 1, nextQuantity: 0 });
-    const downgraded = await o.ok<CenterSubscriptionView>('PUT', API.saas.subscriptionBilling.renewal, { planCode: BASIC.code });
+    if (caps.w1) {
+      // «تغيير الباقة عند التجديد» (W1's renewal dialog): first the pack removed, then the Basic plan — each saved
+      const p = o.page;
+      await p.goto(`${paying.url}/subscription`);
+      await p.getByTestId(W1.renewal).click();
+      await expect(p.getByTestId(W1.renewalDialog)).toBeVisible();
+      await expect(p.getByTestId(W1.renewalSave)).toBeDisabled();
+      await p.getByTestId(W1.addonQty(PACK)).fill('0');
+      await p.getByTestId(W1.addonQty(PACK)).blur();
+      await expect.poll(async () => bidiFree(await p.getByTestId(W1.renewalPrice).innerText())).toContain('1,640');
+      let put = p.waitForResponse((r) => r.request().method() === 'PUT' && pathIs(r.url(), API.saas.subscriptionBilling.renewal));
+      await p.getByTestId(W1.renewalSave).click();
+      expect((await put).status()).toBe(200);
+      await expect(p.getByTestId(W1.renewalDialog)).toHaveCount(0);
+      expect((await o.view()).planState!.addons.find((a) => a.code === PACK)).toMatchObject({ quantity: 1, nextQuantity: 0 });
+      await p.getByTestId(W1.renewal).click();
+      await p.getByTestId(W1.option(BASIC.code)).check();
+      await expect(p.getByTestId(W1.warnStops)).toContainText('يتوقف التعلّم للمدرسين والطلاب');
+      await expect.poll(async () => bidiFree(await p.getByTestId(W1.renewalPrice).innerText())).toContain('1,140');
+      put = p.waitForResponse((r) => r.request().method() === 'PUT' && pathIs(r.url(), API.saas.subscriptionBilling.renewal));
+      await p.getByTestId(W1.renewalSave).click();
+      expect((await put).status()).toBe(200);
+      await expect(p.getByTestId(W1.renewalDialog)).toHaveCount(0);
+      await noSideScroll(p);
+    } else {
+      const removed = await o.ok<CenterSubscriptionView>('PUT', API.saas.subscriptionBilling.renewal, { addons: { [PACK]: 0 } });
+      expect(removed.planState!.addons.find((a) => a.code === PACK)).toMatchObject({ quantity: 1, nextQuantity: 0 });
+      await o.ok<CenterSubscriptionView>('PUT', API.saas.subscriptionBilling.renewal, { planCode: BASIC.code });
+    }
+    const downgraded = await o.view();
     expect(downgraded.planState!.nextPlan).toMatchObject({ code: BASIC.code });
+    expect(downgraded.planState!.addons.find((a) => a.code === PACK)).toMatchObject({ quantity: 1, nextQuantity: 0 });
     expect(downgraded.plan.code).toBe(LEARNING.code); // in force until the renewal
     expect(downgraded.planState!.entitlements.learning).toBe(true);
     // a renewal with another plan's pack refused: Basic sells none
@@ -684,11 +720,17 @@ test.describe.serial('Phase 10: two plans and storage packs', () => {
     expect(refused.status).toBe(409);
     if (caps.w1) {
       await ar.page.goto(`${paying.url}/subscription`);
+      // the card's block names the day (data-why renewal_paid); neither change is offered
+      await expect(ar.page.getByTestId(W1.changeBlocked)).toHaveAttribute('data-why', 'renewal_paid');
       await expect(ar.page.getByTestId(W1.changeBlocked)).toContainText('يمكنك الترقية أو إضافة مساحة بدءًا من');
+      await expect(ar.page.getByTestId(W1.change)).toHaveCount(0);
+      await expect(ar.page.getByTestId(W1.addStorage)).toHaveCount(0);
       await noSideScroll(ar.page);
       const en = await ownerOf(browser, paying, { lang: 'en' });
       await en.page.goto(`${paying.url}/subscription`);
-      await expect(en.page.getByTestId(W1.changeBlocked)).toBeVisible();
+      await expect(en.page.getByTestId(W1.changeBlocked)).toHaveAttribute('data-why', 'renewal_paid');
+      const shown = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(`${cairoDay(12)}T12:00:00Z`));
+      await expect.poll(async () => bidiFree(await en.page.getByTestId(W1.changeBlocked).innerText())).toContain(`You can upgrade or add storage from ${shown}`);
       await en.close();
     }
     await ar.close();
@@ -719,8 +761,13 @@ test.describe.serial('Phase 10: two plans and storage packs', () => {
       const v = await o.view();
       expect(v.planState).toMatchObject({ learningGraceUntil: cairoDay(3), entitlements: { learning: true, source: { learning: 'grace' } } });
       if (caps.w1) {
+        // the shell's banner (data-kind learningGrace) on any page but the subscription page, then «باقتك»'s note
+        await o.page.goto(`${basic.url}/`);
+        const banner = o.page.getByTestId(TID.subscription.banner);
+        await expect(banner).toHaveAttribute('data-kind', 'learningGrace', { timeout: 30_000 });
+        await expect(banner).toContainText('يستمر التعلّم في باقتك حتى');
         await o.page.goto(`${basic.url}/subscription`);
-        await expect(o.page.getByTestId(W1.grace)).toContainText('يستمر التعلّم في باقتك حتى');
+        await expect(o.page.getByTestId(W1.learningGrace)).toContainText('يستمر التعلّم في باقتك حتى');
       }
       // the grace ends (its last day was yesterday): «التعلّم» off from today — nothing deleted
       psql(`update subscriptions set learning_grace_until = '${cairoDay(-1)}' where tenant_id = ${basic.id};`);
@@ -746,7 +793,8 @@ test.describe.serial('Phase 10: two plans and storage packs', () => {
     test.setTimeout(4 * 60_000);
     needs(caps.b1 && !!basic, 'B1 (set-plan at the renewal for another plan; flow G\'s Basic center)');
     await platform.call('POST', API.platform.subscriptions.action(basic.id, 'set-plan'), { planCode: LEARNING.code, period: 'month', when: 'renewal', reason: 'e2e: الترقية عند التجديد' });
-    const sub = await platform.call<SaasSubscriptionDto>('GET', API.platform.subscriptions.get(basic.id));
+    // the console's detail: {subscription, events}
+    const sub = (await platform.call<SaasSubscriptionDetail>('GET', API.platform.subscriptions.get(basic.id))).subscription;
     expect(sub.planState?.nextPlan).toMatchObject({ code: LEARNING.code });
     const o = await ownerOf(browser, basic);
     const v = await o.view();
