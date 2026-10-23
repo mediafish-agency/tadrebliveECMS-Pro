@@ -68,6 +68,7 @@ describe.skipIf(!h.up)('Phase 10 money flow: plans, packs and changes (integrati
     await t.reset();
     h.odoo.fake.env.lines = true;
     h.odoo.fake.env.linesDrift = null;
+    h.odoo.fake.env.linesMalformed = false;
     await h.app.get(OdooService).config(0);
   });
 
@@ -602,6 +603,25 @@ describe.skipIf(!h.up)('Phase 10 money flow: plans, packs and changes (integrati
     expect(await sub(c.subscriptionId)).toMatchObject({ planId: plans.standard });
     const alerts = await t.alerts('billing_amount_mismatch');
     expect(alerts.at(-1)).toMatchObject({ subject: o.number, details: { at: 'lines' } });
+  });
+
+  it('review #8: an invoice whose lines are sent but cannot be read is a per-product mismatch (at: lines) — never read as a v1.3 invoice without lines, never applied', async () => {
+    const c = await center({ plan: 'standard', state: 'active', start: today, end: monthEnd(today) });
+    const view = await t.pay.change(c.tenantId, 1, { planCode: 'learning', addons: { [PACK]: 1 }, expectedGross: 650 });
+    h.odoo.fake.env.linesMalformed = true;
+    try {
+      await t.pay.pay(c.tenantId, 1, view.order.ref, t.card(view.order.ref, CARDS.frictionless)).catch(() => undefined);
+      await t.settle();
+      const o = await t.order(view.order.ref);
+      expect(o.state).not.toBe('paid');
+      expect(o.reconcileStatus).toBe('mismatch');
+      expect(t.sinkCalls(o.id)).toBe(0);
+      expect(await sub(c.subscriptionId)).toMatchObject({ planId: plans.standard });
+      expect(await packs(c.subscriptionId)).toBeUndefined();
+      expect((await t.alerts('billing_amount_mismatch')).at(-1)).toMatchObject({ subject: o.number, details: { at: 'lines', malformed: true } });
+    } finally {
+      h.odoo.fake.env.linesMalformed = false;
+    }
   });
 
   it('the repriced sweep: an unpaid change order of yesterday is voided (`repriced`); the renewal it had voided is offered again', async () => {

@@ -217,6 +217,12 @@ const CreateInvoiceSchema = z.object({
   created: z.boolean(),
 }) satisfies z.ZodType<OdooCreateInvoiceData>;
 
+/** v1.4 (§24.5): an invoice's product lines (InvoiceSchema reads them; unreadable → `lines_malformed`). */
+const InvoiceLinesSchema = z.array(z.object({
+  product_code: z.string().max(64).nullish().transform((v) => v ?? ''), description: z.string().max(4096).nullish().transform((v) => v ?? ''),
+  quantity: money, price_unit_gross: money, amount_total: money, amount_untaxed: money, amount_tax: money,
+}));
+
 const InvoiceSchema = z.object({
   ecms_invoice_ref: invoiceRef,
   move_id: int,
@@ -238,11 +244,13 @@ const InvoiceSchema = z.object({
   pending_transactions: z.array(z.object({ method: methodSchema, reference: nul(z.string()), expires_at: nul(z.string()) })).default([]),
   credit_notes: z.array(z.object({ move_id: int, name: nul(z.string()), amount_total: money, state: z.enum(ODOO_MOVE_STATES) })).default([]),
   pdf_url: nul(z.string()),
-  // v1.4 (§24.5): the invoice's product lines (absent from a v1.3 Odoo; a malformed list reads as absent — the totals still decide)
-  lines: z.array(z.object({
-    product_code: z.string().max(64).nullish().transform((v) => v ?? ''), description: z.string().max(4096).nullish().transform((v) => v ?? ''),
-    quantity: money, price_unit_gross: money, amount_total: money, amount_untaxed: money, amount_tax: money,
-  })).nullish().catch(null).transform((v) => v ?? undefined),
+  // v1.4 (§24.5): the invoice's product lines — absent / null from a v1.3 Odoo; sent but unreadable → `lines_malformed`
+  // (review #8: B1's per-product check refuses it, the totals alone never decide an invoice that has lines)
+  lines: z.unknown().optional(),
+}).transform(({ lines, ...inv }) => {
+  if (lines === undefined || lines === null) return inv;
+  const r = InvoiceLinesSchema.safeParse(lines);
+  return r.success ? { ...inv, lines: r.data } : { ...inv, lines_malformed: true as const };
 }) satisfies z.ZodType<OdooInvoice>;
 
 const GetInvoicesSchema = z.object({ invoices: z.array(InvoiceSchema), missing: z.array(z.string()).default([]) }) satisfies z.ZodType<OdooGetInvoicesData>;

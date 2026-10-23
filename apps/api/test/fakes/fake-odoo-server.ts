@@ -234,6 +234,11 @@ export interface FakeOdooEnv {
    */
   linesDrift: FakeLinesDrift | null;
   /**
+   * review #8: get_invoice / get_order answer the invoice's `lines` in a shape ECMS cannot read (a line without its
+   * amounts) — ECMS must treat it as a per-product mismatch, never as a v1.3 invoice without lines
+   */
+  linesMalformed: boolean;
+  /**
    * the environment has an invoice product (api addon 19.0.1.3.0 §7A; production: ONE «Invoice Product» per environment,
    * the owner's choice — the default): upsert_product creates nothing, no code is looked up (no 404 product_not_found),
    * every line books on it keeping its ECMS code. false = the per-code products of upsert_product
@@ -646,7 +651,7 @@ export class FakeOdoo {
       templates: null, amountDrift: 0, hashLocked: false, foreignRefs: [], phase2: true,
       cart: true, cartMethods: null, cardMode: 'server_side', cardProviderState: null, referenceHours: 48, bookingDrift: 0,
       cardEntry: 'fawry_plugin', pluginUrl: null, pluginVerify: 'ok', pluginConfigured: true,
-      lines: true, maxLines: MAX_LINES, linesDrift: null, invoiceProduct: true,
+      lines: true, maxLines: MAX_LINES, linesDrift: null, linesMalformed: false, invoiceProduct: true,
     };
   }
 
@@ -972,7 +977,7 @@ export class FakeOdoo {
         throw e;
       }
       const inv = this.invoiceOf(String(d['ecms_invoice_ref']), environment);
-      return inv ? this.ok<OdooInvoice>(wire(inv, this.env.lines), environment) : this.fail(404, 'invoice_not_found', environment);
+      return inv ? this.ok<OdooInvoice>(wire(inv, this.env.lines, this.env.linesMalformed), environment) : this.fail(404, 'invoice_not_found', environment);
     },
     get_invoices: (d, environment) => {
       const refs = d['refs'];
@@ -983,7 +988,7 @@ export class FakeOdoo {
       const out: OdooGetInvoicesData = { invoices: [], missing: [] };
       for (const r of unique) {
         const inv = this.invoiceOf(r, environment);
-        if (inv) out.invoices.push(wire(inv, this.env.lines));
+        if (inv) out.invoices.push(wire(inv, this.env.lines, this.env.linesMalformed));
         else out.missing.push(r);
       }
       return this.ok(out, environment);
@@ -1425,7 +1430,7 @@ export class FakeOdoo {
       ecms_order_ref: o.ref, ecms_invoice_ref: o.invoiceRef, order_id: o.orderId, name: o.name, environment: o.environment, state: o.state, currency: 'EGP',
       price_gross: o.priceGross, amount_untaxed: o.amountUntaxed, amount_tax: o.amountTax, period: o.period, period_start: o.periodStart, period_end: o.periodEnd,
       due_date: o.dueDate, expires_at: o.expiresAt, method: t?.method ?? null, attempts: o.txs.length, attempt, paid_at: o.paidAt, paid_after_cancel: o.paidAfterCancel,
-      booking_error: o.bookingError, invoice: inv ? wire(inv, this.env.lines) : null,
+      booking_error: o.bookingError, invoice: inv ? wire(inv, this.env.lines, this.env.linesMalformed) : null,
       // v1.4 (§24.3): every order object carries its lines (a v1.3 order: one line); a v1.3 Odoo has no such key
       ...(this.env.lines ? { lines: o.lines.map((l) => ({ ...l, description: { ...l.description } })) } : {}),
     };
@@ -2158,15 +2163,18 @@ function checkLines(v: unknown, max: number): void {
 /** The Cairo calendar day of an instant (Egypt: UTC+2, or +3 in summer; the fake keeps +2). */
 const cairoDay = (ms: number): string => new Date(ms + 2 * 3600_000).toISOString().slice(0, 10);
 
-/** The invoice object of get_invoice (§10.5); v1.4 (§24.5) adds its product lines unless `lines` is false (a v1.3 Odoo). */
-function wire(i: FakeInvoice, lines: boolean): OdooInvoice {
+/**
+ * The invoice object of get_invoice (§10.5); v1.4 (§24.5) adds its product lines unless `lines` is false (a v1.3 Odoo) —
+ * `malformed` (/__env linesMalformed): lines ECMS cannot read (no amounts).
+ */
+function wire(i: FakeInvoice, lines: boolean, malformed = false): OdooInvoice {
   return {
     ecms_invoice_ref: i.ecms_invoice_ref, move_id: i.move_id, name: i.name, environment: i.environment, state: i.state, payment_state: i.payment_state, currency: i.currency,
     amount_total: i.amount_total, amount_untaxed: i.amount_untaxed, amount_tax: i.amount_tax, amount_residual: i.amount_residual, overpaid_amount: i.overpaid_amount,
     invoice_date: i.invoice_date, due_date: i.due_date, period_start: i.period_start, period_end: i.period_end,
     payments: i.payments.map((p) => ({ ...p })), pending_transactions: i.pending_transactions.map((p) => ({ ...p })), credit_notes: i.credit_notes.map((c) => ({ ...c })),
     pdf_url: i.pdf_url,
-    ...(lines ? { lines: i.bookedLines.map((l) => ({ ...l })) } : {}),
+    ...(lines ? { lines: malformed ? (i.bookedLines.map((l) => ({ product_code: l.product_code, quantity: String(l.quantity) })) as unknown as OdooInvoiceLine[]) : i.bookedLines.map((l) => ({ ...l })) } : {}),
   };
 }
 

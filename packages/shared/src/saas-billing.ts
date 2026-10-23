@@ -443,6 +443,11 @@ export interface OdooInvoice {
    * mirror with its order's lines (product, quantity, total per product) besides the total (B1)
    */
   lines?: OdooInvoiceLine[];
+  /**
+   * ECMS's reading of the answer (apps/api odoo-client.ts), never on the wire: `lines` was sent but could not be read —
+   * B1 treats it as a per-product mismatch (review #8), never as the lines of a v1.3 invoice (absent)
+   */
+  lines_malformed?: true;
 }
 
 /** v1.4: one product line of an ECMS invoice (the `display_type = 'product'` move lines, in sequence order). */

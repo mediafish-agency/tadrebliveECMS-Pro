@@ -267,6 +267,8 @@ export async function applyOrderPulled(tx: PlatformConn, o: OrderRow, odoo: Odoo
     }
     // an order of an earlier release (no lines of its own) booked on a product without its ECMS code (O1: `product_code`
     // "" — the environment's «Invoice Product» of an Odoo upgraded meanwhile) is checked on its total only
+    // review #8: lines sent but unreadable are never «no lines» (a v1.3 invoice): the products cannot be checked
+    if (inv.lines_malformed) return mismatch('lines', { invoiceTotal: inv.amount_total, malformed: true });
     const legacyBlank = inv.lines?.every((l) => l.product_code === '') && !(await storedLines(tx, { orderId: o.id })).length;
     if (inv.lines && !legacyBlank) {
       // v1.4: the money per ECMS product code (the invoice line's own `product_code`, never Odoo's product — production books
