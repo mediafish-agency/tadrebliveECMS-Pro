@@ -7960,7 +7960,7 @@ http://localhost/config/` reads the live config. Why it was left out:
   `caddy` user (a drop-in `RuntimeDirectory=caddy`, `RuntimeDirectoryMode=0750`) or the socket placed in caddy's own
   writable home, else Caddy cannot start its admin endpoint.
 - **What reads the admin API by TCP:** `scripts/deploy.sh` (`curl $CADDY_ADMIN/config/`, it would fall back to `caddy
-  adapt` of the file and stop reading the LIVE config), OPS §4.8's checks (`curl -s localhost:2019/config/ | grep …`),
+  adapt` of the file and stop reading the LIVE config), OPS §5's checks (`curl -s localhost:2019/config/ | grep …`),
   and the specs' harness (`scripts/test/fixtures/caddy-harness.ts` runs production's Caddyfile on a test admin port).
 The work: the drop-in + the global option + deploy.sh's `curl --unix-socket` (with its spec) + OPS's commands + the
 harness, then the one-time `--address localhost:2019` reload at a deploy, with the owner. Until then the exposure is
