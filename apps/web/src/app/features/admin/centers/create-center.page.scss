@@ -24,8 +24,8 @@
   bdi { min-inline-size: 0; overflow: clip visible; text-overflow: ellipsis; white-space: nowrap; }
 }
 
-/* «اشتراك المركز»: two radio cards (standard trial | founding) */
-.choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ecms-space-3); }
+/* «اشتراك المركز»: the radio cards (Learning trial | Basic trial | founding — Phase 10) */
+.choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: var(--ecms-space-3); }
 .choice {
   display: flex; align-items: flex-start; gap: var(--ecms-space-3); padding: var(--ecms-space-3) var(--ecms-space-4); cursor: pointer;
   border: 1px solid var(--ecms-border); border-radius: var(--ecms-radius-m); background: var(--ecms-surface);

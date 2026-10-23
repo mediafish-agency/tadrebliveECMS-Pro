@@ -106,13 +106,23 @@
               </div>
             </header>
             <div class="choices">
-              <label class="choice" [class.on]="startValue() === 'standard'">
-                <input tuiRadio type="radio" formControlName="start" value="standard" [attr.data-testid]="TID.trial" />
+              <label class="choice" [class.on]="startValue() === 'learning'">
+                <input tuiRadio type="radio" formControlName="start" value="learning" [attr.data-testid]="TID.trial" />
                 <span class="choice-text">
-                  <span class="choice-title">{{ 'platform.create.startTrial' | transloco: { days: trialDaysText() } }}</span>
+                  <span class="choice-title">{{ 'platform.create.startLearning' | transloco: { days: learningDaysText() } }}</span>
+                  <span class="choice-hint">
+                    @if (planName('learning'); as n) { <span class="plan-name">{{ n }}</span> · }
+                    {{ 'platform.create.startLearningHint' | transloco }}
+                  </span>
+                </span>
+              </label>
+              <label class="choice" [class.on]="startValue() === 'standard'">
+                <input tuiRadio type="radio" formControlName="start" value="standard" [attr.data-testid]="BASIC_TID" />
+                <span class="choice-text">
+                  <span class="choice-title">{{ 'platform.create.startBasic' | transloco: { days: basicDaysText() } }}</span>
                   <span class="choice-hint">
                     @if (planName('standard'); as n) { <span class="plan-name">{{ n }}</span> · }
-                    {{ 'platform.create.startTrialHint' | transloco }}
+                    {{ 'platform.create.startBasicHint' | transloco }}
                   </span>
                 </span>
               </label>
@@ -157,8 +167,8 @@
             </div>
             <div class="cred">
               <dt>{{ 'platform.create.start' | transloco }}</dt>
-              <dd data-testid="tenant-start">
-                {{ (startValue() === 'founding' ? 'platform.create.startFounding' : 'platform.create.startTrial') | transloco: { days: trialDaysText() } }}
+              <dd data-testid="tenant-start" [attr.data-plan]="startValue()">
+                {{ startDoneKey() | transloco: { days: trialDaysText() } }}
               </dd>
             </div>
             <div class="cred">
