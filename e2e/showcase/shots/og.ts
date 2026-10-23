@@ -3,7 +3,8 @@
  * media's `og` file is then the same picture at 1200 × 630. A default, one per feature page, one per help category and
  * one per landing page — each a different screen (the manifest refuses two items with the same picture).
  */
-import { A, OG_SIZE, OG_VIEW, scrollTo, tab, tid, type Shot } from '../lib/shot-kit.js';
+import { A, OG_SIZE, OG_VIEW, scrollMain, scrollTo, tab, tid, type Shot } from '../lib/shot-kit.js';
+import { playLecture } from './learning.js';
 import { posCard } from './features.js';
 
 const og = (key: string, s: Omit<Shot, 'key' | 'views' | 'viewport'>): Shot => ({ key, views: OG_VIEW, viewport: OG_SIZE, ...s });
@@ -40,6 +41,10 @@ export const OG_SHOTS: Shot[] = [
     alt: { ar: 'الطلاب: الاستيراد والتصدير بملفات إكسل', en: 'Students: import and export with Excel files' } }),
   og('og.feat.center-address', { role: 'owner', path: A('/settings/center/domain'), wait: 'main',
     alt: { ar: 'رابط المركز الخاص ونطاقه', en: 'The center’s own address and domain' } }),
+  // Phase 10: «التعلّم» — the course with its units and lessons (the staff side)
+  og('og.feat.learning', { role: 'owner', path: (k) => A(`/learning/courses/${k.facts.learning!.courses.physics}`), wait: '[data-testid^="lrn-course-unit"]',
+    prepare: async (k) => { await scrollMain(k, '[data-testid^="lrn-course-tab"]', 16); },
+    alt: { ar: 'التعلّم: مقرر بوحداته ودروسه في ECMS Pro', en: 'Learning: a course with its units and lessons in ECMS Pro' } }),
   og('og.feat.desktop', { role: 'reception', path: '/pos', wait: tid('pos-page'),
     alt: { ar: 'تطبيق الكمبيوتر وشاشة الاستقبال', en: 'The desktop app and the reception screen' } }),
 
@@ -75,6 +80,10 @@ export const OG_SHOTS: Shot[] = [
     alt: { ar: 'حصص اليوم وتسجيل الحضور', en: 'Today’s sessions and taking attendance' } }),
   og('og.landing.fees-receipts', { role: 'owner', path: A('/m/payment'), wait: tid('list-table'),
     alt: { ar: 'المدفوعات والإيصالات', en: 'Payments and receipts' } }),
+  // Phase 10: /p/learning-video — the student's protected lecture with its moving watermark
+  og('og.landing.learning-video', { role: 'learner', path: (k) => `/portal/learn/s/${k.facts.learning!.learners['learn.ar-desk']!.studentId}/l/${k.facts.learning!.lessons.lecture}`,
+    wait: tid('learn-player-start'), prepare: async (k) => { await playLecture(k, 12); await scrollMain(k, tid('learn-player'), 8); },
+    alt: { ar: 'محاضرة فيديو محمية في بوابة الطالب، وعليها علامة مائية متحركة', en: 'A protected video lecture in the student’s portal, with a moving watermark' } }),
   og('og.landing.center-website', { role: 'owner', path: (k) => A(`/settings/website/pages/${k.facts.site.pages.find((p) => p.kind === 'home')!.id}`), wait: tid('cms-outline'),
     alt: { ar: 'محرر موقع المركز', en: 'The center website editor' } }),
 ];

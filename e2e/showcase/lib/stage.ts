@@ -19,13 +19,14 @@ export const deviceOf = (v: View): 'desk' | 'phone' => (v.endsWith('desk') ? 'de
  * family of the feature shots), or `guardian` — a browser of its own for the portal's help steps, which meet the sign-in
  * page and the privacy notice before any portal session exists
  */
-export type Role = 'owner' | 'secretary' | 'reception' | 'teacher' | 'kiosk' | 'trial-owner' | 'fawry-owner' | 'public' | 'guardian';
-export type Host = 'center' | 'trial' | 'fawry' | 'platform';
+export type Role = 'owner' | 'secretary' | 'reception' | 'teacher' | 'kiosk' | 'trial-owner' | 'fawry-owner' | 'basic-owner' | 'public' | 'guardian' | 'learner';
+export type Host = 'center' | 'trial' | 'fawry' | 'basic' | 'platform';
 
 export function hostUrl(host: Host): string {
   if (host === 'platform') return PLATFORM_URL;
   if (host === 'trial') return twinUrl(TWINS.trial.slug);
   if (host === 'fawry') return twinUrl(TWINS.fawry.slug);
+  if (host === 'basic') return twinUrl(TWINS.basic.slug);
   return CENTER_URL;
 }
 
@@ -41,6 +42,7 @@ export function login(role: Role, facts: SeedFacts): { host: Host; login: string
     case 'kiosk': return { host: 'center', login: facts.users.kiosk.login, password: STAFF_PASSWORD };
     case 'trial-owner': return { host: 'trial', login: TWINS.trial.owner, password: STAFF_PASSWORD };
     case 'fawry-owner': return { host: 'fawry', login: TWINS.fawry.owner, password: STAFF_PASSWORD };
+    case 'basic-owner': return { host: 'basic', login: TWINS.basic.owner, password: STAFF_PASSWORD };
     default: return null;
   }
 }
@@ -91,6 +93,26 @@ export async function openStage(browser: Browser, info: TestInfo, facts: SeedFac
   page.on('requestfinished', done);
   page.on('requestfailed', done);
 
+  // a learner of «التعلّم» (Phase 10): the view's own student, signed in with the code and PIN the center gave them
+  // (the portal's «الدخول بكود الطالب»), then the portal's and the learning's privacy notices accepted on first entry
+  if (role === 'learner') {
+    const me = facts.learning?.learners[`learn.${view}`];
+    if (!me) throw new Error(`no learner for ${view}: seed.json has no learning.learners['learn.${view}']`);
+    await signInSlot(CENTER_URL);
+    await page.goto(`${CENTER_URL}/portal/login?code=${encodeURIComponent(me.code)}`);
+    await page.getByTestId('learn-pin').fill(me.pin);
+    await page.getByTestId('learn-code-submit').click();
+    const portalNotice = page.getByTestId('portal-notice-accept');
+    const learnNotice = page.getByTestId('learn-notice-accept');
+    const home = page.getByTestId('learn-courses');
+    await portalNotice.or(learnNotice).or(home).first().waitFor({ timeout: 30_000 });
+    if (await portalNotice.isVisible()) await portalNotice.click();
+    await learnNotice.or(home).first().waitFor({ timeout: 30_000 });
+    if (await learnNotice.isVisible()) await learnNotice.click();
+    await home.waitFor({ timeout: 30_000 });
+    await settle(stage);
+    return stage;
+  }
   const who = login(role, facts);
   if (who) {
     const base = hostUrl(who.host);
