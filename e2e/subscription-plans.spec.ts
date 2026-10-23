@@ -2,14 +2,15 @@
  * Phase 10 «باقتان ومساحة إضافية» — the center owner's UI (W1; docs/PHASE10-PLANS-PLAN.md §3.6 flows 1–10) on the REAL
  * API (integration: B1's endpoints answer; until B1 landed W1 ran this on a Playwright stand-in). Each flow builds its
  * center the way production gets there (e2e/helpers/plans-world.ts: the console's create / «فرض حالة» / overrides, the
- * owner's own orders paid through the fake Fawry, a paid period moved to its 19th day of 30, a learning-storage filler):
+ * owner's own orders paid through the fake Fawry, a paid period moved to the 19th day of its month, a learning-storage filler):
  *   A. (AR, 1440 → EN, 390) a trial chooses its plan and packs: both plans with what they include, the Learning plan
  *      preselected, +2 packs → the live total and its lines, yearly, Basic warns that «التعلّم» stops at the trial's
  *      end; «الاستمرار إلى الدفع» sends {period, planCode, addons} and the method list shows the order's lines;
- *   B. (AR, 1440 → EN, 390) Basic → Learning mid-period: «Upgrade to the Learning plan» → the prorated quote (12 days of
- *      30 = EGP 200), +2 packs (EGP 320), the day moves (the period one day further: 409 change_quote_changed → the new
- *      quote shown) → confirm → the `change` order's method list;
- *   C. (AR, 1440) «زيادة المساحة» on the Learning plan: one more pack quoted (60 ج.م), confirmed; the storage near full;
+ *   B. (AR, 1440 → EN, 390) Basic → Learning mid-period: «Upgrade to the Learning plan» → the prorated quote (500 × the
+ *      days left ÷ the month's days: EGP 200 for 12 of 30), +2 packs (EGP 320 for 12 of 30), the day moves (the period one
+ *      day further: 409 change_quote_changed → the new quote shown) → confirm → the `change` order's method list; the
+ *      period is a calendar month (review #4), so the figures follow today's date (e2e/helpers/period-math.ts);
+ *   C. (AR, 1440) «زيادة المساحة» on the Learning plan: one more pack quoted (60 ج.م for 12 of 30), confirmed; the storage near full;
  *      the paid invoice's lines;
  *   D. (AR, 390) «تغيير الباقة عند التجديد»: one pack fewer warns that the files exceed the renewal's storage, saved →
  *      «المساحة الإضافية من التجديد في …: حزمة واحدة»; then Basic warns «يتوقف التعلّم…», saved → the note;
@@ -27,7 +28,7 @@
  */
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import {
-  API, LEARNING_PATHS, LRN_TID, SAAS_STORAGE_ADDON, TID,
+  API, LEARNING_PATHS, LRN_TID, SAAS_STORAGE_ADDON, TID, addDays,
   type AuthResponse, type LrnCourseDto, type LrnLessonDto, type LrnUnitDto, type PlatformSettingDto, type SaasOrderView,
 } from '@ecms/shared';
 import type { PlatformApi } from './helpers/access.js';
@@ -35,8 +36,9 @@ import { ApiSession } from './helpers/api.js';
 import { switchLanguage } from './helpers/auth.js';
 import { ENV } from './helpers/env.js';
 import {
-  GiB, OwnerApi, billingWorld, cairoDay, fillLearningStorage, midPeriod, paidCenter, worldCenter, worldReady, type WorldCenter,
+  GiB, OwnerApi, billingWorld, cairoDay, fillLearningStorage, midPeriod, midSegment, paidCenter, worldCenter, worldReady, type WorldCenter,
 } from './helpers/plans-world.js';
+import { daysAr, daysEn, egp, prorate, sumEgp } from './helpers/period-math.js';
 import { bidiFree, pathIs } from './helpers/ui.js';
 import { axeCheck, expectNoSideScroll, platformApi, watchErrors } from './learning-staff-setup.js';
 
@@ -222,13 +224,17 @@ test('A. a trial chooses its plan and packs: the live total, then the order with
 test('B. Basic → Learning mid-period: the prorated quote, the day moves, confirmed → the change order', async ({ browser }) => {
   test.setTimeout(6 * 60_000);
   const { c } = await paidCenter(platform, consoleCtx.request, `p10b-${stamp}`, { planCode: 'standard', midPeriod: true });
+  // the month's figures: the upgrade (1,640 − 1,140) and 2 packs (150 each) over the days left
+  const seg = midSegment();
+  const up = prorate(500, seg);
+  const withPacks = sumEgp(up, prorate(150, seg), prorate(150, seg));
   const { page, close } = await ownerPage(browser, c, { lang: 'ar', width: 1440 });
   await openSubscription(page, c);
 
   await test.step('axe: the upgrade dialog in Arabic at 1440', async () => {
     await expect(page.getByTestId(PLAN_TID.include('learning'))).toContainText('لا تشمل التعلّم');
     await page.getByTestId(PLAN_TID.change).click();
-    await expect.poll(() => text(page, PLAN_TID.changeTotal)).toBe('200 ج.م');
+    await expect.poll(() => text(page, PLAN_TID.changeTotal)).toBe(egp(up, 'ar'));
     await expect(page.getByTestId(PLAN_TID.changeLine(1))).toContainText('ترقية إلى باقة التعلّم');
     await axeAll(page, 'upgrade dialog ar 1440');
     await page.keyboard.press('Escape');
@@ -239,34 +245,38 @@ test('B. Basic → Learning mid-period: the prorated quote, the day moves, confi
   await switchLanguage(page, 'en');
   await expect(page.getByTestId(PLAN_TID.include('learning'))).toContainText('No Learning');
 
-  await test.step('the quote: 12 days of 30 = EGP 200, its line and days, then +2 packs = EGP 320', async () => {
+  await test.step('the quote: the days left of the month (EGP 200 for 12 of 30), its line and days, then +2 packs (EGP 320)', async () => {
     await page.getByTestId(PLAN_TID.change).click();
     await expect(page.getByTestId(PLAN_TID.changeDialog)).toBeVisible();
-    await expect.poll(() => text(page, PLAN_TID.changeTotal)).toBe('EGP 200');
+    await expect.poll(() => text(page, PLAN_TID.changeTotal)).toBe(egp(up, 'en'));
     await expect(page.getByTestId(PLAN_TID.changeLine(1))).toContainText('Upgrade to the Learning plan');
-    await expectText(page, PLAN_TID.changeLine(1), '12 days');
+    await expectText(page, PLAN_TID.changeLine(1), daysEn(seg.days));
     await expectText(page, PLAN_TID.quoteAfter, '5 GB');
     const body = await bodyOf(page, 'POST', API.saas.subscriptionOrders.changeQuote, async () => {
       await page.getByTestId(PLAN_TID.addonQty(SAAS_STORAGE_ADDON)).fill('2');
       await page.getByTestId(PLAN_TID.addonQty(SAAS_STORAGE_ADDON)).blur();
     });
     expect(body).toEqual({ planCode: 'learning', addons: { [SAAS_STORAGE_ADDON]: 2 } });
-    await expect.poll(() => text(page, PLAN_TID.changeTotal)).toBe('EGP 320');
+    await expect.poll(() => text(page, PLAN_TID.changeTotal)).toBe(egp(withPacks, 'en'));
     await expectText(page, PLAN_TID.quoteAfter, '15 GB');
     await axeAll(page, 'upgrade dialog en 390');
   });
 
   await test.step('the day moved: 409 change_quote_changed shows the new quote; confirmed again → the method list', async () => {
-    // the period one day further on (today is its 20th day of 30): 11 days left — (500 + 2 × 150) × 11 ÷ 30 = 293.33
-    await midPeriod(c.id, -19, 10);
+    // the period one day further on (today its 20th day; 11 days of 30 left: (500 + 2 × 150) × 11 ÷ 30 = 293.33) — two days
+    // when the month end clamps so that one day changes nothing (a period started on 30 and 31 January ends alike)
+    const total = (s: typeof seg) => sumEgp(prorate(500, s), prorate(150, s), prorate(150, s));
+    let moved = await midPeriod(c.id, -19);
+    if (total(moved) === withPacks) moved = await midPeriod(c.id, -20);
+    const now = total(moved);
     await page.getByTestId(PLAN_TID.changeConfirm).click();
     await expect(page.getByTestId(PLAN_TID.quoteChanged)).toContainText('The amount due has changed');
-    await expect.poll(() => text(page, PLAN_TID.changeTotal)).toBe('EGP 293.33');
+    await expect.poll(() => text(page, PLAN_TID.changeTotal)).toBe(egp(now, 'en'));
     const body = await bodyOf(page, 'POST', API.saas.subscriptionOrders.change, () => page.getByTestId(PLAN_TID.changeConfirm).click());
-    expect(body).toEqual({ planCode: 'learning', addons: { [SAAS_STORAGE_ADDON]: 2 }, expectedGross: 293.33 });
+    expect(body).toEqual({ planCode: 'learning', addons: { [SAAS_STORAGE_ADDON]: 2 }, expectedGross: now });
     await expect(page.getByTestId(TID.subscription.cart.checkout)).toBeVisible({ timeout: 45_000 });
-    await expect.poll(() => text(page, TID.subscription.cart.amount)).toBe('EGP 293.33');
-    await expectText(page, PLAN_TID.line(1), '11 days');
+    await expect.poll(() => text(page, TID.subscription.cart.amount)).toBe(egp(now, 'en'));
+    await expectText(page, PLAN_TID.line(1), daysEn(moved.days));
     await axeAll(page, 'change order method list en 390');
   });
   await close();
@@ -275,6 +285,8 @@ test('B. Basic → Learning mid-period: the prorated quote, the day moves, confi
 test('C. «زيادة المساحة» on the Learning plan: one more pack quoted and ordered', async ({ browser }) => {
   test.setTimeout(6 * 60_000);
   const { c } = await paidCenter(platform, consoleCtx.request, `p10c-${stamp}`, { planCode: 'learning', packs: 1, midPeriod: true });
+  const seg = midSegment();
+  const pack = prorate(150, seg);
   fillLearningStorage(c.id, 9.6 * GiB);
   storageCenter = c;
   const { page, close } = await ownerPage(browser, c, { lang: 'ar', width: 1440 });
@@ -286,11 +298,11 @@ test('C. «زيادة المساحة» on the Learning plan: one more pack quote
   await axeAll(page, 'Learning plan, storage near full ar 1440');
   await page.getByTestId(PLAN_TID.addStorage).click();
   await expect(page.getByTestId(PLAN_TID.changeDialog)).toHaveAttribute('data-kind', 'storage');
-  await expect.poll(() => text(page, PLAN_TID.changeTotal)).toBe('60 ج.م');
-  await expectText(page, PLAN_TID.changeLine(1), '12 يومًا');
+  await expect.poll(() => text(page, PLAN_TID.changeTotal)).toBe(egp(pack, 'ar'));
+  await expectText(page, PLAN_TID.changeLine(1), daysAr(seg.days));
   await axeAll(page, 'add storage dialog ar 1440');
   const body = await bodyOf(page, 'POST', API.saas.subscriptionOrders.change, () => page.getByTestId(PLAN_TID.changeConfirm).click());
-  expect(body).toEqual({ planCode: 'learning', addons: { [SAAS_STORAGE_ADDON]: 2 }, expectedGross: 60 });
+  expect(body).toEqual({ planCode: 'learning', addons: { [SAAS_STORAGE_ADDON]: 2 }, expectedGross: pack });
   await expect(page.getByTestId(TID.subscription.cart.checkout)).toBeVisible({ timeout: 45_000 });
   await close();
 });
@@ -345,9 +357,8 @@ test('D. «تغيير الباقة عند التجديد»: fewer packs warn ove
 test('E. a renewal paid early: the day upgrades become possible, no change offered', async ({ browser }) => {
   test.setTimeout(6 * 60_000);
   const { c, owner } = await paidCenter(platform, consoleCtx.request, `p10e-${stamp}`, { planCode: 'learning', packs: 1 });
-  // the period's last days ([today − 25, today + 4]): the renewal is ordered and paid before its first day (today + 5)
-  await midPeriod(c.id, -25, 4);
-  const from = cairoDay(5);
+  // the period's last days (it started 25 days ago): the renewal is ordered and paid before its first day
+  const from = addDays((await midPeriod(c.id, -25)).end, 1);
   const v = await owner.ok<SaasOrderView>('POST', API.saas.subscriptionOrders.create, { period: 'month' });
   expect(v.order).toMatchObject({ kind: 'renewal', periodStart: from });
   await owner.pay(v.order.ref);

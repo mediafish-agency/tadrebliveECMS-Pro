@@ -3,7 +3,7 @@
  * console's Phase 10 screens need, reached the way production reaches them — the console's create / «فرض حالة» /
  * overrides, the owner's own orders (POST orders, change, PUT renewal) paid through the fake Fawry of the fake mediafish
  * v1.4 — plus two things no API offers: time travel on the stack's platform DB (a paid period moved so that today is its
- * 19th day of 30, as T1's plans-flows does) and a filler row in a center's `lrn_media` (a learning storage of 9.6 GB
+ * 19th day — a calendar month, as T1's plans-flows does) and a filler row in a center's `lrn_media` (a learning storage of 9.6 GB
  * without uploading 9.6 GB).
  *
  * The stack: e2e/helpers/billing-stack.sh up --cart (the API, `ng serve`, the fake mediafish with its callbacks wired and
@@ -20,6 +20,7 @@ import {
 } from '@ecms/shared';
 import type { PlatformApi } from './access.js';
 import { centerUrl } from './env.js';
+import { segmentOf, type Segment } from './period-math.js';
 
 export const ODOO = (process.env['E2E_ODOO_URL'] ?? '').replace(/\/+$/, '');
 export const PLATFORM_DB = process.env['E2E_PLATFORM_DB']?.trim() ?? '';
@@ -138,7 +139,7 @@ export class OwnerApi {
 /**
  * A center with a RUNNING paid period of `planCode` (+ `packs` storage packs in force): created on the plan, locked by the
  * console, then its reactivation ordered and paid by the owner — a new period from today with the plan and the packs at
- * once (decision 4) — and, with `midPeriod`, moved so that today is its 19th day of 30 ([today − 18, today + 11]).
+ * once (decision 4) — and, with `midPeriod`, moved so that today is its 19th day (midPeriod: a calendar month).
  */
 export async function paidCenter(platform: PlatformApi, request: APIRequestContext, slug: string, o: { planCode: 'standard' | 'learning'; packs?: number; midPeriod?: boolean }): Promise<{ c: WorldCenter; owner: OwnerApi }> {
   const c = await worldCenter(platform, slug, o.planCode);
@@ -155,9 +156,18 @@ export async function paidCenter(platform: PlatformApi, request: APIRequestConte
   return { c, owner };
 }
 
-/** The subscription's paid period moved so that today is its 19th day of 30 ([today − 18, today + 11]). */
-export async function midPeriod(tenantId: number, startDays = -18, endDays = 11): Promise<void> {
-  platformSql(`update subscriptions set current_period_start = '${cairoDay(startDays)}', current_period_end = '${cairoDay(endDays)}' where tenant_id = ${tenantId};`);
+/** The paid month that starts `startDays` from today (today its 19th day by default) — see midPeriod. */
+export const midSegment = (startDays = -18): Segment => segmentOf(cairoDay(startDays), cairoDay());
+
+/**
+ * The subscription's paid period moved so that it started `startDays` from today (today its 19th day by default) and
+ * ends with that calendar month (review #4: a paid segment is one period of its price — the API refuses a change on
+ * any other); answers the segment (its end, the days a change charges, the month's length).
+ */
+export async function midPeriod(tenantId: number, startDays = -18): Promise<Segment> {
+  const seg = midSegment(startDays);
+  platformSql(`update subscriptions set current_period_start = '${seg.start}', current_period_end = '${seg.end}' where tenant_id = ${tenantId};`);
+  return seg;
 }
 
 /** The center's learning files take `bytes` (one ready image row: the storage the screens read; no file behind it). */

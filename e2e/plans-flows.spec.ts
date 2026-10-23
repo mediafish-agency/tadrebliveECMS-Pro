@@ -9,10 +9,12 @@
  *      trial → Basic is PENDING from the trial's end (D13), «التعلّم» kept until then
  *   B. (EN, 390) a trial → the Learning plan + 2 packs: LRN-M 1,640 + STG5-M 2 × 150 = 1,940 (EGP 1,940 on the page); the
  *      invoice booked in English; the packs pending from the trial's end
- *   C. (AR, 390) Basic → Learning mid-period (the 19th day of 30): the quote 500 × 12 ÷ 30 = 200.00 with its dates, a stale
+ *   C. (AR, 390) Basic → Learning mid-period (the 19th day of its month): the quote 500 × days left ÷ the month's days
+ *      (200.00 for 12 of 30; review #4: the period is a calendar month, so the figure follows today's date) with its dates, a stale
  *      total → 409 change_quote_changed with the fresh quote, the `change` order (its prorated line, due today, valid to
  *      its Cairo day + 2), paid → Learning AT ONCE, the period not extended
- *   D. (EN, 1440) + a pack mid-period: 150 × 12 ÷ 30 = 60.00; the limit 5 + 5 GiB; a downgrade is a renewal choice
+ *   D. (EN, 1440) + a pack mid-period: 150 × days left ÷ the month's days (60.00 for 12 of 30); the limit 5 + 5 GiB; a
+ *      downgrade is a renewal choice
  *   E. (AR, 1440) at the renewal: the pack removed, then Basic chosen (next plan, next quantities); the renewal paid early
  *      bills Basic alone (one line 1,140) and becomes PENDING from its first day
  *   F. (AR 390, EN 1440) the next period paid: changes refused `renewal_paid`; the page names the day they become possible
@@ -42,7 +44,7 @@ import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import {
-  API, LEARNING_PATHS, LEARNING_PLATFORM_PATHS, SAAS_STORAGE_ADDON, TID, saasLineDescription,
+  API, LEARNING_PATHS, LEARNING_PLATFORM_PATHS, SAAS_STORAGE_ADDON, TID, addDays, saasLineDescription,
   type AuthResponse, type BootResponse, type CenterSubscriptionView, type CreateTenantResponse, type LearnQuotaExceededDetails,
   type LrnCourseDto, type PlatformSettingDto, type ProvisionStatus, type SaasCenterBillingView, type SaasChangeQuote, type SaasLineDto,
   type SaasOrderDto, type SaasOrderView, type SaasSubscriptionDetail, type SearchResponse,
@@ -50,6 +52,7 @@ import {
 import { PlatformApi, watchAccess, type AccessWatch } from './helpers/access.js';
 import { switchLanguage } from './helpers/auth.js';
 import { ENV, centerUrl } from './helpers/env.js';
+import { daysAr, daysEn, egp, prorate, segmentOf } from './helpers/period-math.js';
 import { bidiFree, pathIs, watchNetwork } from './helpers/ui.js';
 
 const ODOO = (process.env['E2E_ODOO_URL'] ?? '').replace(/\/+$/, '');
@@ -108,6 +111,14 @@ function cairoDay(days = 0): string {
   const [y, m, d] = today.split('-').map(Number) as [number, number, number];
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }
+
+/** Flows C–F's paid month (midPeriod: today its 19th day) — its end, the days a change charges, the month's length. */
+const SEG = segmentOf(cairoDay(-18), cairoDay());
+/** The first day of the next period (the renewal paid in flow E). */
+const NEXT = addDays(SEG.end, 1);
+/** The flows' prorated figures over SEG: the upgrade Basic → Learning (1,640 − 1,140) and one storage pack (150). */
+const UPGRADE = prorate(LEARNING.month - BASIC.month, SEG);
+const PACK_PART = prorate(STORAGE.month, SEG);
 
 /** A group that has not landed: skipped on a partial branch (E2E_P10_PARTIAL=1), a failure on p10-int. */
 function needs(ok: boolean, what: string): void {
@@ -361,9 +372,12 @@ test.describe.serial('Phase 10: two plans and storage packs', () => {
     return c;
   }
 
-  /** The subscription's period moved so that today is its 19th day of 30 ([today − 18, today + 11]): §3.7's first example. */
+  /**
+   * The subscription's period moved so that today is its 19th day: [today − 18, the end of that calendar month] (§3.7's
+   * first example is 12 days of 30; review #4: a paid segment is one period of its price, so its length is the month's).
+   */
   function midPeriod(c: Center): void {
-    psql(`update subscriptions set current_period_start = '${cairoDay(-18)}', current_period_end = '${cairoDay(11)}' where tenant_id = ${c.id};`);
+    psql(`update subscriptions set current_period_start = '${SEG.start}', current_period_end = '${SEG.end}' where tenant_id = ${c.id};`);
   }
 
   test.beforeAll(async ({ browser }) => {
@@ -448,13 +462,13 @@ test.describe.serial('Phase 10: two plans and storage packs', () => {
     await platform.call('POST', API.platform.integrations.odooPing, {});
     await o.close();
 
-    // a locked Basic center pays its reactivation (one line, ECMS-STD-M) and its period is moved to its 19th day of 30:
+    // a locked Basic center pays its reactivation (one line, ECMS-STD-M) and its period is moved to the 19th day of its month:
     // flow C's center
     paying = await payingCenter(browser, BASIC.code);
     midPeriod(paying);
     const p = await ownerOf(browser, paying);
-    await expect.poll(async () => (await p.view()).currentPeriodEnd, { timeout: 75_000 }).toBe(cairoDay(11));
-    expect(await p.view()).toMatchObject({ state: 'active', plan: { code: BASIC.code }, currentPeriodStart: cairoDay(-18) });
+    await expect.poll(async () => (await p.view()).currentPeriodEnd, { timeout: 75_000 }).toBe(SEG.end);
+    expect(await p.view()).toMatchObject({ state: 'active', plan: { code: BASIC.code }, currentPeriodStart: SEG.start });
     await p.close();
   });
 
@@ -525,31 +539,31 @@ test.describe.serial('Phase 10: two plans and storage packs', () => {
     await o.close();
   });
 
-  test('C. (AR, 390) Basic → Learning on the 19th day of 30: the quote 200.00, a stale total refused, the change order paid → Learning at once', async ({ browser }) => {
+  test('C. (AR, 390) Basic → Learning on the 19th day of its month: the prorated quote, a stale total refused, the change order paid → Learning at once', async ({ browser }) => {
     test.setTimeout(8 * 60_000);
     needs(caps.b1 && !!paying, 'B1 (change/quote, change)');
     const o = await ownerOf(browser, paying, { width: 390 });
     const before = await o.view();
-    expect(before).toMatchObject({ state: 'active', plan: { code: BASIC.code }, currentPeriodEnd: cairoDay(11) });
+    expect(before).toMatchObject({ state: 'active', plan: { code: BASIC.code }, currentPeriodEnd: SEG.end });
     expect(before.planState!.change).toEqual({ available: true, blockedBy: null });
-    // the quote: (1,640 − 1,140) × 12 ÷ 30 = 200.00 for [today, the period end]
+    // the quote: (1,640 − 1,140) × days left ÷ the month's days (200.00 for 12 of 30) for [today, the period end]
     let quote!: SaasChangeQuote;
     await expect.poll(async () => {
       quote = await o.ok<SaasChangeQuote>('POST', API.saas.subscriptionOrders.changeQuote, { planCode: LEARNING.code });
       return quote.periodEnd;
-    }, { timeout: 75_000 }).toBe(cairoDay(11));
-    expect(quote).toMatchObject({ available: true, blockedBy: null, periodStart: cairoDay(), totalGross: 200, after: { planCode: LEARNING.code } });
+    }, { timeout: 75_000 }).toBe(SEG.end);
+    expect(quote).toMatchObject({ available: true, blockedBy: null, periodStart: cairoDay(), totalGross: UPGRADE, after: { planCode: LEARNING.code } });
     expect(quote.lines).toEqual([expect.objectContaining({
-      kind: 'plan', code: LEARNING.code, productCode: LEARNING.product.month, quantity: 1, unitGross: 200, amountGross: 200, prorated: true,
-      periodStart: cairoDay(), periodEnd: cairoDay(11), days: 12, periodDays: 30,
+      kind: 'plan', code: LEARNING.code, productCode: LEARNING.product.month, quantity: 1, unitGross: UPGRADE, amountGross: UPGRADE, prorated: true,
+      periodStart: cairoDay(), periodEnd: SEG.end, days: SEG.days, periodDays: SEG.periodDays,
     })]);
-    expect(quote.lines[0]!.description.ar).toBe(`ترقية إلى باقة التعلّم — 12 يومًا من ${cairoDay()} إلى ${cairoDay(11)}`);
+    expect(quote.lines[0]!.description.ar).toBe(`ترقية إلى باقة التعلّم — ${daysAr(SEG.days)} من ${cairoDay()} إلى ${SEG.end}`);
 
     // a total the page showed before the day or a price moved: 409 with the fresh quote, nothing created
-    const stale = await o.call<{ code: string; details: { quote: SaasChangeQuote } }>('POST', API.saas.subscriptionOrders.change, { planCode: LEARNING.code, expectedGross: 199.99 });
+    const stale = await o.call<{ code: string; details: { quote: SaasChangeQuote } }>('POST', API.saas.subscriptionOrders.change, { planCode: LEARNING.code, expectedGross: Math.round(UPGRADE * 100 - 1) / 100 });
     expect(stale.status).toBe(409);
     expect(stale.body.code).toBe('change_quote_changed');
-    expect(stale.body.details.quote.totalGross).toBe(200);
+    expect(stale.body.details.quote.totalGross).toBe(UPGRADE);
     let ref: string;
     if (caps.w1) {
       await o.page.goto(`${paying.url}/subscription`);
@@ -558,35 +572,35 @@ test.describe.serial('Phase 10: two plans and storage packs', () => {
       await o.page.getByTestId(W1.change).click();
       await expect(o.page.getByTestId(W1.changeDialog)).toHaveAttribute('data-kind', 'upgrade');
       await expect(o.page.getByText('ترقية إلى باقة التعلّم').first()).toBeVisible();
-      await expect(o.page.getByTestId(W1.changeLine(1))).toContainText('12 يومًا');
-      await expect.poll(async () => bidiFree(await o.page.getByTestId(W1.changeTotal).textContent())).toContain('200');
+      await expect(o.page.getByTestId(W1.changeLine(1))).toContainText(daysAr(SEG.days));
+      await expect.poll(async () => bidiFree(await o.page.getByTestId(W1.changeTotal).textContent())).toContain(egp(UPGRADE, 'ar'));
       await noSideScroll(o.page);
       await o.page.getByTestId(W1.changeConfirm).click();
       await expect(o.page.getByTestId(TID.subscription.cart.checkout)).toBeVisible({ timeout: 45_000 });
       ref = /\/subscription\/checkout\/([0-9a-f-]{36})/.exec(o.page.url())![1]!;
       // the order's prorated line on the method list (W1's lines: subscription-line-<n>)
       await expect(o.page.getByTestId(W1.line(1))).toContainText('ترقية إلى باقة التعلّم');
-      await expect(o.page.getByTestId(W1.line(1))).toContainText('12 يومًا');
+      await expect(o.page.getByTestId(W1.line(1))).toContainText(daysAr(SEG.days));
     } else {
-      const v = await o.ok<SaasOrderView>('POST', API.saas.subscriptionOrders.change, { planCode: LEARNING.code, expectedGross: 200 });
+      const v = await o.ok<SaasOrderView>('POST', API.saas.subscriptionOrders.change, { planCode: LEARNING.code, expectedGross: UPGRADE });
       ref = v.order.ref;
       await o.page.goto(`${paying.url}/subscription/checkout/${ref}`);
       await expect(o.page.getByTestId(TID.subscription.cart.checkout)).toBeVisible({ timeout: 45_000 });
     }
     const order = await orderOf(o, ref);
-    expect(order).toMatchObject({ kind: 'change', amountGross: 200, periodStart: cairoDay(), periodEnd: cairoDay(11), dueDate: cairoDay() });
-    const { fake: f } = await expectLines(o, ref, [[LEARNING.product.month, 1, 200]]);
-    expect(f).toMatchObject({ period_start: cairoDay(), period_end: cairoDay(11), due_date: cairoDay() });
+    expect(order).toMatchObject({ kind: 'change', amountGross: UPGRADE, periodStart: cairoDay(), periodEnd: SEG.end, dueDate: cairoDay() });
+    const { fake: f } = await expectLines(o, ref, [[LEARNING.product.month, 1, UPGRADE]]);
+    expect(f).toMatchObject({ period_start: cairoDay(), period_end: SEG.end, due_date: cairoDay() });
     expect(f.expires_at.slice(0, 10)).toBe(cairoDay(2)); // valid to the end of its Cairo day + 2 (§24.7)
-    expect(bidiFree(await o.page.getByTestId(TID.subscription.cart.amount).textContent())).toContain('200 ج.م');
+    expect(bidiFree(await o.page.getByTestId(TID.subscription.cart.amount).textContent())).toContain(egp(UPGRADE, 'ar'));
     await payReference(o, ref);
     // at payment: the Learning plan at once, the period NOT extended, «التعلّم» by plan
     await expect.poll(async () => (await o.view()).plan.code, { timeout: 60_000 }).toBe(LEARNING.code);
     const after = await o.view();
-    expect(after).toMatchObject({ state: 'active', currentPeriodEnd: cairoDay(11) });
+    expect(after).toMatchObject({ state: 'active', currentPeriodEnd: SEG.end });
     expect(after.planState!.entitlements).toMatchObject({ learning: true, source: { learning: 'plan' } });
     expect(after.planState!.nextPlan).toBeNull();
-    expect((await fakeOrder(ref)).invoice?.lines).toEqual([expect.objectContaining({ product_code: LEARNING.product.month, quantity: 1, price_unit_gross: 200, amount_total: 200 })]);
+    expect((await fakeOrder(ref)).invoice?.lines).toEqual([expect.objectContaining({ product_code: LEARNING.product.month, quantity: 1, price_unit_gross: UPGRADE, amount_total: UPGRADE })]);
     await noSideScroll(o.page);
     await o.close();
   });
@@ -612,15 +626,15 @@ test.describe.serial('Phase 10: two plans and storage packs', () => {
     await o.close();
   });
 
-  test('D. (EN, 1440) a pack mid-period: 60.00 for 12 days; the limit 5 + 5 GiB; a downgrade is a renewal choice', async ({ browser }) => {
+  test('D. (EN, 1440) a pack mid-period, prorated over the days left; the limit 5 + 5 GiB; a downgrade is a renewal choice', async ({ browser }) => {
     test.setTimeout(6 * 60_000);
     needs(caps.b1 && !!paying, 'B1 (flow C\'s center)');
     const o = await ownerOf(browser, paying, { lang: 'en' });
     // fewer / cheaper is refused now: a renewal choice
     expect(whyBlocked(await o.call('POST', API.saas.subscriptionOrders.changeQuote, { planCode: BASIC.code }))).toBe('downgrade');
     const quote = await o.ok<SaasChangeQuote>('POST', API.saas.subscriptionOrders.changeQuote, { addons: { [PACK]: 1 } });
-    expect(quote).toMatchObject({ available: true, totalGross: 60, periodStart: cairoDay(), periodEnd: cairoDay(11), after: { planCode: LEARNING.code, addons: { [PACK]: 1 }, learningStorageBytes: 10 * GiB } });
-    expect(quote.lines).toEqual([expect.objectContaining({ kind: 'addon', code: PACK, productCode: STORAGE.product.month, quantity: 1, unitGross: 60, amountGross: 60, days: 12, periodDays: 30, prorated: true })]);
+    expect(quote).toMatchObject({ available: true, totalGross: PACK_PART, periodStart: cairoDay(), periodEnd: SEG.end, after: { planCode: LEARNING.code, addons: { [PACK]: 1 }, learningStorageBytes: 10 * GiB } });
+    expect(quote.lines).toEqual([expect.objectContaining({ kind: 'addon', code: PACK, productCode: STORAGE.product.month, quantity: 1, unitGross: PACK_PART, amountGross: PACK_PART, days: SEG.days, periodDays: SEG.periodDays, prorated: true })]);
     let ref: string;
     if (caps.w1) {
       await o.page.goto(`${paying.url}/subscription`);
@@ -636,19 +650,19 @@ test.describe.serial('Phase 10: two plans and storage packs', () => {
       await expect(o.page.getByTestId(W1.changeConfirm)).toBeDisabled();
       await o.page.getByTestId(W1.addonQty(PACK)).fill('1');
       await o.page.getByTestId(W1.addonQty(PACK)).blur();
-      await expect.poll(async () => bidiFree(await o.page.getByTestId(W1.changeTotal).textContent())).toContain('60');
-      await expect(o.page.getByTestId(W1.changeLine(1))).toContainText('12 days');
+      await expect.poll(async () => bidiFree(await o.page.getByTestId(W1.changeTotal).textContent())).toContain(egp(PACK_PART, 'en'));
+      await expect(o.page.getByTestId(W1.changeLine(1))).toContainText(daysEn(SEG.days));
       await o.page.getByTestId(W1.changeConfirm).click();
       await expect(o.page.getByTestId(TID.subscription.cart.checkout)).toBeVisible({ timeout: 45_000 });
       ref = /\/subscription\/checkout\/([0-9a-f-]{36})/.exec(o.page.url())![1]!;
     } else {
-      ref = (await o.ok<SaasOrderView>('POST', API.saas.subscriptionOrders.change, { addons: { [PACK]: 1 }, expectedGross: 60 })).order.ref;
+      ref = (await o.ok<SaasOrderView>('POST', API.saas.subscriptionOrders.change, { addons: { [PACK]: 1 }, expectedGross: PACK_PART })).order.ref;
     }
-    await expectLines(o, ref, [[STORAGE.product.month, 1, 60]]);
+    await expectLines(o, ref, [[STORAGE.product.month, 1, PACK_PART]]);
     await payMyfawry(o, ref);
     await expect.poll(async () => (await o.view()).planState?.addons.find((a) => a.code === PACK)?.quantity, { timeout: 60_000 }).toBe(1);
     const v = await o.view();
-    expect(v.currentPeriodEnd).toBe(cairoDay(11));
+    expect(v.currentPeriodEnd).toBe(SEG.end);
     expect(v.planState!.learningStorage).toMatchObject({ limitBytes: 10 * GiB, baseBytes: 5 * GiB, addonBytes: 5 * GiB });
     await o.close();
   });
@@ -703,13 +717,13 @@ test.describe.serial('Phase 10: two plans and storage packs', () => {
       ? bv.openOrder.ref
       : (await o.ok<SaasOrderView>('POST', API.saas.subscriptionOrders.create, { period: 'month', planCode: BASIC.code })).order.ref;
     const order = await orderOf(o, ref);
-    expect(order).toMatchObject({ kind: 'renewal', amountGross: BASIC.month, periodStart: cairoDay(12) });
+    expect(order).toMatchObject({ kind: 'renewal', amountGross: BASIC.month, periodStart: NEXT });
     await expectLines(o, ref, [[BASIC.product.month, 1, BASIC.month]]);
     await payReference(o, ref);
     await expect.poll(async () => (await o.view()).planState?.pendingPlan?.code, { timeout: 60_000 }).toBe(BASIC.code);
     const v = await o.view();
-    expect(v.planState!.pendingPlan).toMatchObject({ code: BASIC.code, from: cairoDay(12) });
-    expect(v.planState!.addons.find((a) => a.code === PACK)).toMatchObject({ quantity: 1, pendingQuantity: 0, pendingFrom: cairoDay(12) });
+    expect(v.planState!.pendingPlan).toMatchObject({ code: BASIC.code, from: NEXT });
+    expect(v.planState!.addons.find((a) => a.code === PACK)).toMatchObject({ quantity: 1, pendingQuantity: 0, pendingFrom: NEXT });
     expect(v.plan.code).toBe(LEARNING.code);
     await o.close();
   });
@@ -733,7 +747,7 @@ test.describe.serial('Phase 10: two plans and storage packs', () => {
       const en = await ownerOf(browser, paying, { lang: 'en' });
       await en.page.goto(`${paying.url}/subscription`);
       await expect(en.page.getByTestId(W1.changeBlocked)).toHaveAttribute('data-why', 'renewal_paid');
-      const shown = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(`${cairoDay(12)}T12:00:00Z`));
+      const shown = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(`${NEXT}T12:00:00Z`));
       await expect.poll(async () => bidiFree(await en.page.getByTestId(W1.changeBlocked).innerText())).toContain(`You can upgrade or add storage from ${shown}`);
       await en.close();
     }

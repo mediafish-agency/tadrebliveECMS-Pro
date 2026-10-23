@@ -13,8 +13,8 @@
  *     Learning center with 2 packs, 6.5 GB of learning files and one pack fewer at the renewal — «الباقة وما تشمله»,
  *     the packs, the storage meter and the limits' `addon` source (e2e/helpers/plans-world.ts builds them: the
  *     owner's orders paid through the fake Fawry, a learning-storage filler);
- *  6. an order and its mirror invoice with lines (a real `change`: Basic → Learning on the 19th day of 30 with 2 packs,
- *     200.00 + 120.00 = 320.00, paid);
+ *  6. an order and its mirror invoice with lines (a real `change`: Basic → Learning on the 19th day of its month with 2
+ *     packs, prorated over the days left — 200.00 + 120.00 = 320.00 for 12 of 30 — paid);
  *  7. Settings › «التعلّم» › «حسب الباقة»: on asks with the number of centers that lose «التعلّم», saves byPlan, the
  *     wording follows; off asks again; put back after.
  * Every page: axe 0 serious / critical at 1440 and 390 px, Arabic and English; no sideways scroll at 390; no console
@@ -30,7 +30,8 @@ import {
 import { PlatformApi } from './helpers/access.js';
 import { centerUrl } from './helpers/env.js';
 import { freshPage, getPlatformSetting, ownerApi, setPlatformSetting, signIn, target, uniqueMobile, uniqueSlug, type Api, type Target, type Watch } from './helpers/door.js';
-import { GiB, OwnerApi, billingWorld, fillLearningStorage, paidCenter, worldReady, type WorldCenter } from './helpers/plans-world.js';
+import { GiB, OwnerApi, billingWorld, fillLearningStorage, midSegment, paidCenter, worldReady, type WorldCenter } from './helpers/plans-world.js';
+import { prorate, sumEgp } from './helpers/period-math.js';
 import { switchLanguage } from './helpers/auth.js';
 import { axeCheck, expectNoSideScroll } from './learning-staff-setup.js';
 
@@ -332,15 +333,17 @@ test('the center page: «الباقة وما تشمله», «استمرار ال
   });
 });
 
-test('an order and its mirror invoice with lines: the plan\'s 200.00 and 2 packs 120.00 make 320.00 (a real change, paid)', async () => {
+test('an order and its mirror invoice with lines: the plan\'s prorated difference and 2 packs (a real change, paid)', async () => {
   test.setTimeout(6 * 60_000);
   test.skip(!worldReady(), 'E2E_ODOO_URL and E2E_PLATFORM_DB (the billing stack)');
   const { page } = owner;
   const p = await worldApi();
   const { c, owner: o } = await paidCenter(p, api.ctx, `p10o-${stamp}`, { planCode: 'standard', midPeriod: true });
+  const seg = midSegment();
+  const total = sumEgp(prorate(500, seg), prorate(150, seg), prorate(150, seg));
   const quote = await o.ok<SaasChangeQuote>('POST', API.saas.subscriptionOrders.changeQuote, { planCode: 'learning', addons: { [SAAS_STORAGE_ADDON]: 2 } });
-  expect(quote).toMatchObject({ available: true, totalGross: 320 });
-  const v = await o.ok<SaasOrderView>('POST', API.saas.subscriptionOrders.change, { planCode: 'learning', addons: { [SAAS_STORAGE_ADDON]: 2 }, expectedGross: 320 });
+  expect(quote).toMatchObject({ available: true, totalGross: total });
+  const v = await o.ok<SaasOrderView>('POST', API.saas.subscriptionOrders.change, { planCode: 'learning', addons: { [SAAS_STORAGE_ADDON]: 2 }, expectedGross: total });
   await o.pay(v.order.ref);
   const order = (await p.call<SearchResponse>('POST', API.search('saas-order'), { domain: ['number', '=', v.order.number], fields: ['id', 'invoiceId'], limit: 1 })).records[0]!;
   const orderId = order.id as number;
@@ -358,7 +361,7 @@ test('an order and its mirror invoice with lines: the plan\'s 200.00 and 2 packs
     const lines = page.getByTestId(T.lines);
     await expect(lines.getByTestId(T.line(1))).toHaveAttribute('data-kind', 'plan');
     // numbers read left to right inside Arabic (LRI … PDI around them)
-    await expect(lines.getByTestId(T.line(1))).toContainText(/⁦?12⁩? من ⁦?30⁩? يومًا/);
+    await expect(lines.getByTestId(T.line(1))).toContainText(new RegExp(`⁦?${seg.days}⁩? من ⁦?${seg.periodDays}⁩? يومًا`));
     await expect(lines.getByTestId(T.line(2))).toContainText(/×\s*⁦?2/);
     await expect(lines.getByTestId(T.line(2))).toContainText('ECMS-STG5-M');
     await expect(lines.getByTestId(T.linesTotal)).toHaveAttribute('data-matches', 'true');
