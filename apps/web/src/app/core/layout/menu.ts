@@ -156,6 +156,8 @@ export const PLATFORM_MENU: readonly MenuSection[] = [
       { key: 'new-center', label: 'nav.newCenter', icon: 'house-plus', link: '/centers/new', perms: ['tenant:provision'], testId: TID.platform.newCenter },
       { key: 'subscriptions', label: 'nav.subscriptions', icon: 'calendar-sync', link: '/subscriptions', perms: read('saas-subscription') },
       { key: 'plans', label: 'nav.plans', icon: 'badge-percent', link: '/plans', perms: read('saas-plan') },
+      // Phase 10 «الإضافات» (the storage pack): the engine list; an add-on opens AddonEditPage (features/views.ts)
+      { key: 'addons', label: 'nav.addons', icon: 'database', link: '/m/saas-addon', perms: read('saas-addon') },
       // «التعلّم» protected video (Phase 9b C2): the worker's queue and the usage per center (empty until a center is listed for video)
       { key: 'learning-video', label: 'nav.learningVideo', icon: 'clapperboard', link: '/learning/video', perms: read('tenant') },
       { key: 'learning-usage', label: 'nav.learningUsage', icon: 'chart-no-axes-column', link: '/learning/usage', perms: read('tenant') },

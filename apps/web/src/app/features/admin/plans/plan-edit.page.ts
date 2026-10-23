@@ -9,6 +9,7 @@ import { PlanPreview } from './plan-preview';
 import { PlanPrices } from './plan-prices';
 import { PlanPricesStore } from './plan-prices.store';
 import { PlanLimits } from './plan-limits';
+import { PlanEntitlementsEditor } from './plan-entitlements';
 
 /**
  * Inside the plan's form shell: tells the page which plan id the record has (the prices load for it), and after a new
@@ -35,13 +36,14 @@ export class PlanFormBridge {
 /**
  * /admin/plans/:id «الباقة» (docs/SAAS-DESIGN.md §5.6): the engine form of `saas-plan` (bilingual name and tagline,
  * the plan-features widget, trial days, public / highlighted / billable), a live preview of the /pricing card beside
- * it, the plan's limits «حدود الباقة» (PlanLimits, Phase 9), and the plan's prices with their history (PlanPrices). `new`
- * creates a plan. The code of an existing plan is
- * read-only here: `standard` and `founding` are referenced by code (commerce.ts).
+ * it, what the plan includes «ما تشمله الباقة» (PlanEntitlementsEditor, Phase 10: «التعلّم», protected video), the
+ * plan's limits «حدود الباقة» (PlanLimits, Phase 9), and the plan's prices with their history (PlanPrices). `new`
+ * creates a plan. The code of an existing plan is read-only here: `founding`, `standard` (the Basic plan) and `learning`
+ * are referenced by code (SAAS_PROTECTED_PLAN_CODES).
  */
 @Component({
   selector: 'ecms-plan-edit-page',
-  imports: [TranslocoPipe, FormShell, FieldWidget, PlanFormBridge, PlanPreview, PlanPrices, PlanLimits],
+  imports: [TranslocoPipe, FormShell, FieldWidget, PlanFormBridge, PlanPreview, PlanPrices, PlanLimits, PlanEntitlementsEditor],
   providers: [PLATFORM_SCOPE, PlanPricesStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -65,6 +67,8 @@ export class PlanFormBridge {
           <section class="section">
             <ecms-field name="features" />
           </section>
+          <!-- Phase 10: «ما تشمله الباقة» (plans.entitlements) -->
+          <section class="section"><ecms-plan-entitlements /></section>
           <!-- Phase 9 (L-C1): «حدود الباقة» -->
           <section class="section"><ecms-plan-limits /></section>
           @if (planId()) { <ecms-plan-prices /> }
