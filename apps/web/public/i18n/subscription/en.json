@@ -527,7 +527,6 @@
   "plans": {
     "title": "Your plan",
     "hint": "What your center's plan and learning storage include, and what changes at the renewal.",
-    "foundingName": "Founding centers plan",
     "includes": {
       "label": "The plan includes",
       "core": "The whole center: students, groups, attendance and payments",
@@ -542,7 +541,6 @@
       "used": "Used: {{used}} of {{limit}}",
       "split": "{{base}} with the plan + {{extra}} extra storage",
       "splitBase": "{{base}} with the plan",
-      "override": "{{base}}, your center's own limit",
       "hint": "Every learning file counts: processed videos in every quality, PDFs, images and diagrams. Original video uploads do not count.",
       "packsLabel": "Extra storage"
     },
@@ -642,7 +640,6 @@
       "confirm": "Confirm and pay",
       "back": "Back",
       "retry": "Calculate again",
-      "paid": "Paid. The change is applied to your plan.",
       "applied": "The change is applied to your plan."
     },
     "renewal": {
