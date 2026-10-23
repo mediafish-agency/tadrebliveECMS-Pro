@@ -59,6 +59,16 @@ images/trial/trial_en_1080x1350.png,image,trial,en,1080x1350,,meta,Meta feed 4:5
 images/trial/trial_en_1080x1920.png,image,trial,en,1080x1920,,meta tiktok,"Stories and Reels 9:16 (Meta), TikTok image ads",/en
 images/trial/trial_en_1200x628.png,image,trial,en,1200x628,,google meta,Google Search image assets and display 1.91:1; Meta link ads in the right column,/en
 images/trial/trial_en_1200x1200.png,image,trial,en,1200x1200,,google,Google Search image assets and display 1:1,/en
+images/learning/learning_ar_1080x1080.png,image,learning,ar,1080x1080,,meta,"Meta feed (Facebook, Instagram) 1:1",/p/learning-video
+images/learning/learning_ar_1080x1350.png,image,learning,ar,1080x1350,,meta,Meta feed 4:5 (the default feed asset),/p/learning-video
+images/learning/learning_ar_1080x1920.png,image,learning,ar,1080x1920,,meta tiktok,"Stories and Reels 9:16 (Meta), TikTok image ads",/p/learning-video
+images/learning/learning_ar_1200x628.png,image,learning,ar,1200x628,,google meta,Google Search image assets and display 1.91:1; Meta link ads in the right column,/p/learning-video
+images/learning/learning_ar_1200x1200.png,image,learning,ar,1200x1200,,google,Google Search image assets and display 1:1,/p/learning-video
+images/learning/learning_en_1080x1080.png,image,learning,en,1080x1080,,meta,"Meta feed (Facebook, Instagram) 1:1",/en/p/learning-video
+images/learning/learning_en_1080x1350.png,image,learning,en,1080x1350,,meta,Meta feed 4:5 (the default feed asset),/en/p/learning-video
+images/learning/learning_en_1080x1920.png,image,learning,en,1080x1920,,meta tiktok,"Stories and Reels 9:16 (Meta), TikTok image ads",/en/p/learning-video
+images/learning/learning_en_1200x628.png,image,learning,en,1200x628,,google meta,Google Search image assets and display 1.91:1; Meta link ads in the right column,/en/p/learning-video
+images/learning/learning_en_1200x1200.png,image,learning,en,1200x1200,,google,Google Search image assets and display 1:1,/en/p/learning-video
 videos/whatsapp/whatsapp_ar_1080x1920_15s.mp4,video,whatsapp,ar,1080x1920,15,meta tiktok,"Reels and Stories (Meta), TikTok in-feed; YouTube Shorts later",/p/whatsapp-messages
 videos/whatsapp/whatsapp_ar_1080x1920_30s.mp4,video,whatsapp,ar,1080x1920,30,tiktok meta,"TikTok in-feed, Reels (the longer cut); YouTube Shorts later",/p/whatsapp-messages
 videos/whatsapp/whatsapp_ar_1080x1080_15s.mp4,video,whatsapp,ar,1080x1080,15,meta,Meta feed video 1:1; Google Demand Gen later,/p/whatsapp-messages
@@ -79,6 +89,10 @@ videos/trial/trial_ar_1080x1920_15s.mp4,video,trial,ar,1080x1920,15,meta tiktok,
 videos/trial/trial_ar_1080x1920_30s.mp4,video,trial,ar,1080x1920,30,tiktok meta,"TikTok in-feed, Reels (the longer cut); YouTube Shorts later",/
 videos/trial/trial_ar_1080x1080_15s.mp4,video,trial,ar,1080x1080,15,meta,Meta feed video 1:1; Google Demand Gen later,/
 videos/trial/trial_ar_1920x1080_30s.mp4,video,trial,ar,1920x1080,30,google meta,YouTube in-stream / Demand Gen later (upload to YouTube); Meta in-stream,/
+videos/learning/learning_ar_1080x1920_15s.mp4,video,learning,ar,1080x1920,15,meta tiktok,"Reels and Stories (Meta), TikTok in-feed; YouTube Shorts later",/p/learning-video
+videos/learning/learning_ar_1080x1920_30s.mp4,video,learning,ar,1080x1920,30,tiktok meta,"TikTok in-feed, Reels (the longer cut); YouTube Shorts later",/p/learning-video
+videos/learning/learning_ar_1080x1080_15s.mp4,video,learning,ar,1080x1080,15,meta,Meta feed video 1:1; Google Demand Gen later,/p/learning-video
+videos/learning/learning_ar_1920x1080_30s.mp4,video,learning,ar,1920x1080,30,google meta,YouTube in-stream / Demand Gen later (upload to YouTube); Meta in-stream,/p/learning-video
 videos/whatsapp/whatsapp_en_1080x1920_15s.mp4,video,whatsapp,en,1080x1920,15,meta tiktok,"Reels and Stories (Meta), TikTok in-feed; YouTube Shorts later",/en/p/whatsapp-messages
 videos/whatsapp/whatsapp_en_1080x1920_30s.mp4,video,whatsapp,en,1080x1920,30,tiktok meta,"TikTok in-feed, Reels (the longer cut); YouTube Shorts later",/en/p/whatsapp-messages
 videos/whatsapp/whatsapp_en_1080x1080_15s.mp4,video,whatsapp,en,1080x1080,15,meta,Meta feed video 1:1; Google Demand Gen later,/en/p/whatsapp-messages

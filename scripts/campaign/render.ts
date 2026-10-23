@@ -25,7 +25,7 @@ import { extname, join, resolve, sep } from 'node:path';
 import { chromium, type Browser, type Page } from 'playwright';
 import {
   COMMON, CONCEPTS, CUTS, EN_VIDEO_CONCEPTS, FPS, KIT, LANGS, ROOT, SAFE, STATIC_FORMATS, VIDEO_FORMATS, WORK, X264,
-  conceptOf, cutFor, showcaseDir, staticName, videoConcepts, videoName,
+  conceptOf, cutFor, showcaseDirs, showcaseFile, staticName, videoConcepts, videoName,
   type Concept, type Cut, type Lang, type Platform, type StaticFormat, type VideoFormat,
 } from './kit.js';
 
@@ -41,8 +41,8 @@ const doStatics = flag('--statics') || !flag('--videos');
 const doVideos = flag('--videos') || !flag('--statics');
 const pick = (name: string) => !ONLY || name.includes(ONLY);
 
-const SHOWCASE = showcaseDir();
-const CLIPS_SRC = resolve(SHOWCASE, 'clips');
+const SHOWCASE_DIRS = showcaseDirs();
+const shown = (rel: string) => showcaseFile(rel, SHOWCASE_DIRS);
 const CLIP_FRAMES = resolve(WORK, 'clips');
 const SAMPLE_DIR = resolve(WORK, 'samples');
 
@@ -73,7 +73,6 @@ export interface ManifestRow {
 const MOUNTS: [string, string][] = [
   ['/compose/', resolve(ROOT, 'scripts/campaign/compose')],
   ['/fontsource/', resolve(ROOT, 'node_modules/@fontsource-variable/rubik')],
-  ['/shots/', resolve(SHOWCASE, 'shots')],
   ['/clips/', CLIP_FRAMES],
 ];
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.woff2': 'font/woff2', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml' };
@@ -81,6 +80,15 @@ const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.c
 function serve(): Promise<{ server: Server; origin: string }> {
   const server = createServer((req, res) => {
     const path = decodeURIComponent((req.url ?? '/').split('?')[0]!);
+    // the showcase's pictures: this run's first, then the base generation's (showcaseFile)
+    if (path.startsWith('/shots/')) {
+      const rel = path.slice(1);
+      const file = /^shots\/[a-z-]+\/[A-Za-z0-9.-]+\.png$/.test(rel) ? shown(rel) : null;
+      if (!file) { res.writeHead(404).end(); return; }
+      res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'max-age=3600' });
+      createReadStream(file).pipe(res);
+      return;
+    }
     const mount = MOUNTS.find(([p]) => path.startsWith(p));
     if (!mount) { res.writeHead(404).end(); return; }
     const file = resolve(mount[1], path.slice(mount[0].length));
@@ -95,11 +103,11 @@ function serve(): Promise<{ server: Server; origin: string }> {
 
 function checkInputs(): void {
   const missing: string[] = [];
-  const need = (p: string) => { if (!existsSync(p)) missing.push(p.replace(SHOWCASE + '/', '')); };
+  const need = (rel: string) => { if (!shown(rel)) missing.push(rel); };
   const pics = [...CONCEPTS.flatMap((c) => [c.main, c.second]), ...CUTS.flatMap((c) => c.scenes.flatMap((s) => (s.kind === 'pic' ? [s.pic] : [])))];
   for (const p of pics) {
-    if (p.src.startsWith('clip:')) need(resolve(CLIPS_SRC, `${p.src.slice(5)}.mp4`));
-    else for (const l of LANGS) need(resolve(SHOWCASE, 'shots', `${l}-${p.view}`, `${(l === 'en' && p.en?.src) || p.src}.png`));
+    if (p.src.startsWith('clip:')) need(`clips/${p.src.slice(5)}.mp4`);
+    else for (const l of LANGS) need(`shots/${l}-${p.view}/${(l === 'en' && p.en?.src) || p.src}.png`);
   }
   if (missing.length) throw new Error(`missing showcase media:\n  ${[...new Set(missing)].join('\n  ')}`);
 }
@@ -109,7 +117,7 @@ function extractClips(): Record<string, number> {
   const names = new Set(CUTS.flatMap((c) => c.scenes.flatMap((s) => (s.kind === 'pic' && s.pic.src.startsWith('clip:') ? [s.pic.src.slice(5)] : []))));
   const counts: Record<string, number> = {};
   for (const name of names) {
-    const src = resolve(CLIPS_SRC, `${name}.mp4`);
+    const src = shown(`clips/${name}.mp4`)!;
     const dir = resolve(CLIP_FRAMES, name);
     const stamp = resolve(dir, '.stamp');
     const want = `${statSync(src).size}:${statSync(src).mtimeMs}`;

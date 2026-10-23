@@ -15,6 +15,7 @@ import { crc32, deflateRawSync } from 'node:zlib';
 import { csvFiles, parseCsv } from './docs.js';
 import { BUDGET, MONTH, WA_SALES } from './copy.js';
 import { KIT, OUT, ROOT, SAFE } from './kit.js';
+import { PACK, PRICE } from './prices.js';
 
 interface Entry { name: string; data: Buffer; compress: boolean }
 
@@ -140,11 +141,14 @@ Names and links
 ---------------
 Campaigns: p7_<objective>_<audience>_<yyyymm> (this kit: ${MONTH}); ads: the utm_content of plan/utm-urls.csv.
 Landing pages: https://ecms.tadreb.live/p/whatsapp-messages, /p/attendance-reception, /p/fees-receipts,
-/p/center-website, /, /pricing. Sales WhatsApp: ${WA_SALES.display}.
+/p/center-website, /p/learning-video, /, /pricing. Sales WhatsApp: ${WA_SALES.display}.
 
-Claims: only what the product does (14-day trial without payment details; «الباقة الأساسية» 1,140 EGP a month or
-11,400 EGP a year and «باقة التعلّم» 1,640 EGP a month, VAT included; WhatsApp from the center's own number with ticks; ...). No testimonials, no customer
-counts, no rankings, no invented numbers. Every Arabic text is Egyptian MSA.
+Claims: only what the product does (14-day trial without payment details; «الباقة الأساسية» ${PRICE.basic.month} EGP a month or
+${PRICE.basic.year} EGP a year and «باقة التعلّم» ${PRICE.learning.month} EGP a month or ${PRICE.learning.year} a year, VAT included; extra learning
+storage ${PACK.size.en} for ${PRICE.pack.month} EGP a month; WhatsApp from the center's own number with ticks; ...). Protected video only in the
+owner's approved words (encrypted videos that do not play outside the student's account; one device at a time and a limit
+on devices; a moving watermark that reveals who leaked the video): never DRM, never "cannot be recorded". No
+testimonials, no customer counts, no rankings, no invented numbers. Every Arabic text is Egyptian MSA.
 
 ${total} files.
 `;

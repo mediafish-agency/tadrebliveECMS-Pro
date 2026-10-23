@@ -7,8 +7,13 @@
  */
 import { describe, expect, it } from 'vitest';
 import { AD_GROUPS, CAMPAIGN_RE, CONTENT_RE, RSA_LIMITS, campaignName, nextMonth } from '../campaign/copy';
-import { budgetProblems, csvProblems, keywordProblems, languageProblems, lengthProblems, textProblems, utmProblems } from '../campaign/check';
+import { budgetProblems, claimsFile, csvProblems, keywordProblems, languageProblems, lengthProblems, textProblems, utmProblems } from '../campaign/check';
+import { COMMON, LEARN_PRICE } from '../campaign/kit';
+import { PRICE } from '../campaign/prices';
+import { PHASE10_LAUNCH_PRICES } from '../../apps/api/src/cms/seed/plans';
 import { parseCsv, toCsv } from '../campaign/docs';
+
+const t2 = (text: string) => textProblems({ where: 't', lang: 'ar', text });
 
 describe('campaign copy', () => {
   it('every RSA has 15 headlines ≤ 30 and 4 descriptions ≤ 90, counted in code points', () => {
@@ -34,6 +39,32 @@ describe('campaign copy', () => {
     expect(t('١٤ يومًا مجانًا')).not.toEqual([]);
     expect(t('Trusted by thousands of centers', 'en')).not.toEqual([]);
     expect(t('اضافة طالب')).not.toEqual([]);
+  });
+
+  // Phase 10 (S7): «التعلّم»'s protection only in the owner's approved P2 words (claims.md), never DRM or «cannot be recorded»
+  it('the protection guard takes only the approved P2 lines, and they are claims.md\'s', () => {
+    const t = (text: string, lang: 'ar' | 'en' = 'ar') => textProblems({ where: 't', lang, text });
+    expect(claimsFile()).toEqual([]);
+    expect(t('فيديوهات مشفّرة لا تعمل خارج حساب الطالب، وعلامة مائية متحركة تكشف من سرّب الفيديو.')).toEqual([]);
+    expect(t('ومشاهدة على جهاز واحد في الوقت نفسه، وحد لعدد الأجهزة')).toEqual([]);
+    expect(t('Encrypted videos that do not play outside the student’s account, one device at a time and a limit on devices', 'en')).toEqual([]);
+    expect(t('فيديوهات مشفّرة تمامًا')).not.toEqual([]);
+    expect(t('علامة مائية باسم الطالب')).not.toEqual([]);
+    expect(t('حماية DRM لفيديوهاتك')).not.toEqual([]);
+    expect(t('لا يمكن تسجيل الفيديو')).not.toEqual([]);
+    expect(t('Videos cannot be recorded', 'en')).not.toEqual([]);
+  });
+
+  it('the prices are the shared data\'s (PHASE10_LAUNCH_PRICES), never typed', () => {
+    const egp = (n: number) => n.toLocaleString('en-US');
+    expect(PRICE.basic.month).toBe(egp(PHASE10_LAUNCH_PRICES.standard.month));
+    expect(PRICE.learning.month).toBe(egp(PHASE10_LAUNCH_PRICES.learning.month));
+    expect(PRICE.pack.month).toBe(egp(PHASE10_LAUNCH_PRICES.learning_storage_5gb.month));
+    expect(COMMON.price.ar).toContain(`${PRICE.basic.month} ج.م`);
+    expect(LEARN_PRICE.chip.ar).toContain(`${PRICE.learning.month} ج.م`);
+    expect(LEARN_PRICE.end.ar).toContain(`${PRICE.pack.month} ج.م`);
+    // a number that is no price of the shared data is refused
+    expect(t2('باقة التعلّم 1,690 ج.م شهريًا')).not.toEqual([]);
   });
 
   it('every ready URL follows the UTM convention', () => {
