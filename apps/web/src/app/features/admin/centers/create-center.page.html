@@ -6,7 +6,8 @@
   } @else if (!access.can('tenant:provision')) {
     <div class="notice warn"><tui-icon icon="@tui.ban" /><span>{{ 'common.notAllowed' | transloco }}</span></div>
   } @else {
-    <tui-stepper class="wizard-steps" [activeItemIndex]="stepIndex()" aria-hidden="true">
+    <!-- decorative (the headings say where the wizard is): inert, so its step buttons are never focusable inside aria-hidden -->
+    <tui-stepper class="wizard-steps" [activeItemIndex]="stepIndex()" aria-hidden="true" inert>
       <button tuiStep type="button" tabindex="-1" [stepState]="stepIndex() > 0 ? 'pass' : 'normal'"><span class="step-label">{{ 'platform.create.stepDetails' | transloco }}</span></button>
       <button tuiStep type="button" tabindex="-1" [stepState]="phase() === 'failed' ? 'error' : stepIndex() > 1 ? 'pass' : 'normal'">
         <span class="step-label">{{ 'platform.create.stepProvision' | transloco }}</span>
