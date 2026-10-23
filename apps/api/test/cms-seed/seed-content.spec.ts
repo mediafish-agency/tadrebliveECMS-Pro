@@ -139,7 +139,8 @@ describe('CMS seed: pages', () => {
     expect(all).not.toMatch(/ج\.م|EGP/);
     const pricing = SEED_PAGES.flatMap((p) => p.doc.sections).filter((s) => s.type === 'pricing') as SiteSection<'pricing'>[];
     expect(pricing.map((s) => s.variant)).toEqual(['teaser', 'cards', 'payments']);
-    for (const s of pricing) expect(s.data.planCodes).toEqual([]); // every public plan
+    // every public plan, but the home teaser: its one card is the Learning plan (Phase 10: the highlighted plan the trial runs on)
+    expect(pricing.map((s) => s.data.planCodes)).toEqual([['learning'], [], []]);
   });
 
   it('keeps unproven or not-yet-true content off the live site, and shows what is live', () => {

@@ -34,7 +34,7 @@ beliefs, a `rich-text` «How we work», `cta-band`.
 | h2 | نبنيه مع المراكز التي تستخدمه | Built with the centers that use it |
 | text | يعمل ECMS Pro اليوم في مراكز تعليمية في مصر، ومعظم ما فيه جاء من طلباتها: شاشة الاستقبال، والحضور الذاتي، والدرجات ورسائلها، والاسترداد. ونواصل إضافة ما يجعل يوم المركز أسهل. | ECMS Pro already runs in education centers in Egypt, and most of what is in it came from their requests: the reception screen, self check-in, marks and their messages, refunds. We keep adding what makes a center’s day easier. |
 | tadreb | ECMS Pro من tadreb.live، ويرتبط بالمنصات التعليمية على tadreb.live، فيشترك الطالب في دورة الشهر تلقائيًا عند سداده. | ECMS Pro is part of tadreb.live and connects to learning sites on tadreb.live, so a student is enrolled in the month’s course automatically once it is paid. |
-| new | وأضفنا مؤخرًا واتساب للأعمال من رقم المركز، ومحادثات واتساب، وموقعًا لكل مركز، وبوابة لأولياء الأمور، وكلها مشمولة في الباقة نفسها. | We recently added WhatsApp Business from the center’s own number, WhatsApp chats, a website for every center and a portal for parents, all included in the same plan. |
+| new | وأضفنا مؤخرًا واتساب للأعمال من رقم المركز، ومحادثات واتساب، وموقعًا لكل مركز، وبوابة لأولياء الأمور، وكلها مشمولة في الباقتين. | We recently added WhatsApp Business from the center’s own number, WhatsApp chats, a website for every center and a portal for parents, all included in both plans. |
 
 ## Company facts (fill in; not seeded until the owner provides them)
 

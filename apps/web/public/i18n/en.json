@@ -505,6 +505,22 @@
         "renewal_due": {
           "title": "Center subscription renewal due",
           "body": "Renewal order {{orderNo}} of {{amount}} is due on {{dueDate}}."
+        },
+        "plan_upgraded": {
+          "title": "Your center’s plan was upgraded",
+          "body": "Your center is now on the {{plan}}; the renewal date is unchanged."
+        },
+        "addons_added": {
+          "title": "Extra learning storage added",
+          "body": "Extra storage packs on your center now: {{quantity}}, renewed with the center’s subscription."
+        },
+        "learning_grace_ending": {
+          "title": "Learning continues on your plan until {{date}}",
+          "body": "Choose the Learning plan at renewal to keep Learning without a break."
+        },
+        "downgrade_scheduled": {
+          "title": "Your center will renew on the Basic plan",
+          "body": "Learning stops on {{date}}; courses and files are kept and come back when you upgrade."
         }
       },
       "announcement": {

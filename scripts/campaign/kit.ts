@@ -4,7 +4,8 @@
  * one frames, and the video storyboards cut from the real clips of the showcase (docs/SHOWCASE.md).
  *
  * Every claim here is one of the owner's list (docs/PHASE7-PLAN.md «Owner decisions», docs/design/copy/*): the 14-day
- * trial without payment details, «الباقة الاحترافية» at 1,140 EGP a month / 11,400 a year VAT included, WhatsApp from the
+ * trial without payment details, «الباقة الأساسية» at 1,140 EGP a month / 11,400 a year VAT included (Phase 10: the Basic
+ * plan of two — the pictures sell its features; «باقة التعلّم» is 1,640 / 16,400), WhatsApp from the
  * center's own number with delivered / read ticks, the WhatsApp inbox, center websites, the guardian portal, attendance
  * with cards and the self check-in device, the reception screen with thermal receipts, payments and installments, marks
  * and the results link. No testimonial, no customer count, no «#1», no invented figure.
@@ -136,7 +137,7 @@ export const COMMON = {
   url: 'ecms.tadreb.live',
   endTitle: { ar: 'جرّب ECMS Pro مجانًا 14 يومًا', en: 'Try ECMS Pro free for 14 days' },
   endSub: { ar: 'دون بيانات دفع · بالعربية والإنجليزية', en: 'No payment details · Arabic and English' },
-  price: { ar: 'الباقة الاحترافية: 1,140 ج.م شهريًا، شاملة الضريبة', en: 'Professional plan: EGP 1,140 a month, VAT included' },
+  price: { ar: 'الباقة الأساسية: 1,140 ج.م شهريًا، شاملة الضريبة', en: 'Basic plan: EGP 1,140 a month, VAT included' },
   tagline: { ar: 'إدارة المراكز التعليمية', en: 'Education center management' },
 } satisfies Record<string, Bi | string>;
 

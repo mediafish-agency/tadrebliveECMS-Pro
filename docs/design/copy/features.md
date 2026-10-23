@@ -17,7 +17,7 @@ below are printed from the seed, so they stay in step).
 | Key | AR | EN |
 |---|---|---|
 | h1 | كل مزايا ECMS Pro | Every ECMS Pro feature |
-| lead | كل ما يحتاجه المركز التعليمي من الحضور حتى رسالة ولي الأمر وموقع المركز، في باقة واحدة ودون إضافات مدفوعة. | Everything an education center needs, from attendance to the parent’s message and the center’s website, in one plan with no paid add-ons. |
+| lead | كل ما يحتاجه المركز التعليمي من الحضور حتى رسالة ولي الأمر وموقع المركز، في كلتا الباقتين ودون رسوم على عدد الطلاب. | Everything an education center needs, from attendance to the parent’s message and the center’s website, in both plans and with no per-student fees. |
 | group.new | الجديد | New |
 | group.daily | العمل اليومي | Day to day |
 | group.families | الطلاب وأولياء الأمور | Students and parents |

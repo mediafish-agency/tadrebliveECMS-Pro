@@ -7,8 +7,9 @@
  *    list below (seed.ts fills them only while the row's are still `[]`: production's row was filled on 2026-10-10).
  *  - «باقة التعلّم» / "Learning plan" — the `learning` plan INSERTED by 0018 with these texts (the migration's literals
  *    equal LEARNING_PLAN_* below: test/platform/migration-0018.int.spec.ts pins it). Its feature lines use only the
- *    claims allowed today (docs/LEARNING.md §3): no protected-video line until a center is listed for it
- *    (`learning.video`) — the line to add then in /admin/plans is LEARNING_PLAN_VIDEO_FEATURE.
+ *    claims allowed (docs/LEARNING.md §3): protected video is offered to every learning center since 2026-10-23
+ *    (`learning.video` = «جميع مراكز التعلّم»; the owner approved the P2 copy as written on 2026-10-22), so the list
+ *    carries LEARNING_PLAN_VIDEO_FEATURE — two approved P2 lines of docs/design/copy/learning/claims.md, verbatim.
  *  - the add-on «مساحة تعلّم إضافية 5 جيجابايت» (STORAGE_PACK_*), inserted by 0018 too.
  * An admin's edits in /admin/plans are never overwritten: the seed and the migration only fill what is still the
  * shipped value. Prices are never seeded by the CMS seed; 0018 inserts the Learning plan's and the pack's (1,640 / 16,400
@@ -50,22 +51,26 @@ export const SEED_PLAN_FEATURES: SaasPlanFeature[] = [
 export const LEARNING_PLAN_CODE = 'learning';
 export const LEARNING_PLAN_NAME: L = l('باقة التعلّم', 'Learning plan');
 export const LEARNING_PLAN_TAGLINE: L = l('كل ما في الباقة الأساسية، ومعها التعلّم الإلكتروني لطلاب مركزك', 'Everything in the Basic plan, plus online learning for your students');
+/**
+ * The protected-video line (P2, docs/design/copy/learning/claims.md: «فيديوهات مشفّرة لا تعمل خارج حساب الطالب» and
+ * «علامة مائية متحركة تكشف من سرّب الفيديو», each verbatim; ≤ 120 characters per language, PLAN_FEATURES_LIMITS). In the
+ * Learning plan's features since protected video is offered (2026-10-23); take it out in /admin/plans if it ever stops.
+ */
+export const LEARNING_PLAN_VIDEO_FEATURE: SaasPlanFeature = {
+  icon: 'shield-check',
+  text: l('فيديوهات مشفّرة لا تعمل خارج حساب الطالب، وعلامة مائية متحركة تكشف من سرّب الفيديو', 'Encrypted videos that do not play outside the student’s account; a moving watermark that reveals who leaked the video'),
+};
+
 export const LEARNING_PLAN_FEATURES: SaasPlanFeature[] = [
   { icon: 'layers', text: l('كل ما في الباقة الأساسية', 'Everything in the Basic plan') },
   { icon: 'book-open', text: l('مقررات ودروس واختبارات إلكترونية في بوابة المركز', 'Online courses, lessons and quizzes in the center’s portal') },
   { icon: 'calculator', text: l('دروس نصية بمعادلات رياضية ورموز كيميائية', 'Text lessons with math equations and chemistry notation') },
   { icon: 'video', text: l('ملفات PDF، ودروس فيديو من YouTube وVimeo وGoogle Drive وFacebook ومنصات أخرى', 'PDF files, and video lessons from YouTube, Vimeo, Google Drive, Facebook and other platforms') },
+  LEARNING_PLAN_VIDEO_FEATURE,
   { icon: 'check-check', text: l('اختبارات بتصحيح تلقائي', 'Auto-graded quizzes') },
   { icon: 'key-round', text: l('يدخل الطالب برقم محموله أو بكوده ورقمه السري', 'Students sign in with their own mobile number or their code and PIN') },
   { icon: 'database', text: l('5 جيجابايت لملفات التعلّم، ويمكن زيادتها بمساحة إضافية', '5 GB for learning files, with extra storage when you need it') },
 ];
-/**
- * The protected-video line, NOT in the migration: allowed only once a center is listed for protected video
- * (docs/LEARNING.md §3 claims; the CMS seed's `video` gate). Added then in /admin/plans (the owner) after the claims audit.
- */
-export const LEARNING_PLAN_VIDEO_FEATURE: SaasPlanFeature = {
-  icon: 'shield-check', text: l('فيديوهات مشفّرة لا تعمل خارج حساب الطالب، وعلامة مائية متحركة', 'Encrypted videos that play only in the student’s account, with a moving watermark'),
-};
 
 /* ------------------------------------------------------------------ the storage pack (migration 0018's row) */
 

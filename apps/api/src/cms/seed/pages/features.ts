@@ -547,8 +547,8 @@ const overview: SeedPage = {
     sections: [
       section('featureshero', 'hero', 'centered', pageHero(
         l('كل مزايا ECMS Pro', 'Every ECMS Pro feature'),
-        l('كل ما يحتاجه المركز التعليمي من الحضور حتى رسالة ولي الأمر وموقع المركز، في باقة واحدة ودون إضافات مدفوعة.',
-          'Everything an education center needs, from attendance to the parent’s message and the center’s website, in one plan with no paid add-ons.'),
+        l('كل ما يحتاجه المركز التعليمي من الحضور حتى رسالة ولي الأمر وموقع المركز، في كلتا الباقتين ودون رسوم على عدد الطلاب.',
+          'Everything an education center needs, from attendance to the parent’s message and the center’s website, in both plans and with no per-student fees.'),
         START_TRIAL(), BOOK_DEMO(),
       ), { band: 'paper' }),
       group('featuresnew', l('الجديد', 'New'), [
@@ -586,9 +586,9 @@ const overview: SeedPage = {
     ],
     seo: seo(
       'مزايا نظام إدارة المراكز التعليمية',
-      'حضور وغياب الطلاب بالبطاقة، والتحصيل والإيصالات، ورسائل واتساب لأولياء الأمور من رقم مركزك، وموقع المركز وبوابة أولياء الأمور، في باقة واحدة.',
+      'حضور وغياب الطلاب بالبطاقة، والتحصيل والإيصالات، ورسائل واتساب لأولياء الأمور من رقم مركزك، وموقع المركز وبوابة أولياء الأمور، في كلتا الباقتين.',
       'Features for running an education center',
-      'Card attendance, payments and receipts, WhatsApp messages to parents from your own number, a center website and a parent portal, all in one plan.',
+      'Card attendance, payments and receipts, WhatsApp messages to parents from your own number, a center website and a parent portal, in both plans.',
     ),
   },
 };

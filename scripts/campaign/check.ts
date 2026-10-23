@@ -4,7 +4,7 @@
  *    distinct, no «!»), Meta headline ≤ 40 / description ≤ 30, TikTok ad text ≤ 100, Google assets' limits;
  *  - language and claims: no colloquial word or «Avoid» term of docs/ARABIC-STYLE.md in any visible Arabic text
  *    (the keywords may be colloquial), Western digits only, no superlative / testimonial / customer-count wording, and
- *    every number one of the owner's (14 days, 1,140 / 11,400 EGP, 10 months, 80 mm, A4);
+ *    every number one of the owner's (14 days, 1,140 / 11,400 / 1,640 EGP, 10 months, 80 mm, A4);
  *  - UTM: every ready URL on ecms.tadreb.live, an allowed landing, the convention's source / medium / campaign /
  *    content / term; Meta ad names = utm_content;
  *  - keywords: no duplicate, every ad group with keywords, no negative that blocks a keyword;
@@ -66,8 +66,8 @@ const bare = (w: string) => new RegExp(`(?<![${AR}])${w}(?![${AR}])`, 'u');
 /** Wording the owner forbids: superlatives, rankings, testimonials, customer counts, guarantees. */
 const FORBIDDEN = [/#\s?1\b/i, /رقم\s?1/, /الأفضل/, /أفضل/, /الأول في/, /\bbest\b/i, /\bleading\b/i, /number one/i, /\bno\.?\s?1\b/i, /آلاف/, /مئات/, /\bthousands\b/i, /\bhundreds\b/i, /عملاؤنا|عملائنا/, /\bour customers\b/i, /يثق بنا|موثوق من/, /trusted by/i, /مضمون|نضمن/, /guarantee/i, /\bfree forever\b/i, /مجاني مدى الحياة/];
 
-/** The only numbers a visible text may carry (the owner's facts). */
-const NUMBERS = new Set(['14', '1,140', '11,400', '10', '80', '4']);
+/** The only numbers a visible text may carry (the owner's facts; Phase 10: the Learning plan's 1,640 a month). */
+const NUMBERS = new Set(['14', '1,140', '11,400', '1,640', '10', '80', '4']);
 
 export function languageProblems(): string[] {
   return visibleTexts().flatMap(textProblems);
