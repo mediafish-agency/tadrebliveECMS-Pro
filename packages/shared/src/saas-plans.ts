@@ -559,6 +559,13 @@ export interface SaasChangeQuote {
   totalGross: number;
   /** an unpaid renewal order is live: the change voids it (`plan_change`) and it is offered again with the new choice */
   renewalReoffered: boolean;
+  /**
+   * review #11: the renewal's period the owner chose (next_price_id: `year`, say) has no active price on the target plan —
+   * the renewal keeps the current period, named here (`month` / `year`); absent / null otherwise. A chosen period the
+   * new plan sells follows it (the new plan's price of that period); the packs the change does not touch keep their
+   * renewal quantities.
+   */
+  renewalPeriodKept?: SaasPeriod | null;
   /** what is in force after the payment */
   after: { planCode: string; addons: Record<string, number>; learningStorageBytes: number | null };
 }
@@ -635,6 +642,14 @@ export const SAAS_PLAN_ERRORS = {
   plan_change_blocked: { status: 409, message: { ar: 'لا يمكن تنفيذ هذا التغيير الآن.', en: 'This change cannot be made now.' } },
   /** details {quote: SaasChangeQuote} */
   change_quote_changed: { status: 409, message: { ar: 'تغيّر المبلغ المستحق. راجع المبلغ الجديد ثم أكّد الطلب.', en: 'The amount due has changed. Review the new amount, then confirm.' } },
+  /**
+   * review #6: a payment (pay / pay/card/add) of a `change` order after its Cairo due day — its proration counted that day:
+   * the owner asks for the change again (a new quote); the repriced sweep voids the old order
+   */
+  change_order_stale: {
+    status: 409,
+    message: { ar: 'انتهت صلاحية طلب التغيير لأن مبلغه محسوب ليوم إصداره. اطلب الترقية أو المساحة من جديد لحساب المبلغ الحالي.', en: 'This change order has expired: its amount was worked out for the day it was made. Ask for the upgrade or storage again to get the current amount.' },
+  },
   /** details {why: SaasRenewalBlock} */
   renewal_choice_blocked: { status: 409, message: { ar: 'تعذّر حفظ اختيارك للتجديد الآن.', en: 'Your renewal choice cannot be saved now.' } },
   /** an unknown, archived or non-public plan code in a checkout / change / renewal choice */

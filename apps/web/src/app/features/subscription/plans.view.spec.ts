@@ -289,6 +289,7 @@ describe('the refusals of the Phase 10 endpoints in the page\'s words', () => {
     expect(planErrorKey(err('plan_change_blocked', { why: 'nonsense' }))).toBe('subscription.errors.plan_change_blocked');
     expect(planErrorKey(err('renewal_choice_blocked', { why: 'payment_in_progress' }))).toBe('subscription.plans.renewalBlocked.payment_in_progress');
     expect(planErrorKey(err('lines_unsupported'))).toBe('subscription.errors.lines_unsupported');
+    expect(planErrorKey(err('change_order_stale'))).toBe('subscription.errors.change_order_stale');
     expect(planErrorKey(err('owner_only'))).toBeNull();
     expect(billingErrorText(err('plan_change_blocked', { why: 'payment_in_progress' }))).toEqual({ key: 'subscription.plans.blocked.payment_in_progress', reload: true });
     expect(billingErrorText(err('addon_quantity_invalid', { max: 20 }))).toEqual({ key: 'subscription.errors.addon_quantity_invalid', reload: false });

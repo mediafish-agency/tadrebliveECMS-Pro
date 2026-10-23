@@ -79,6 +79,11 @@ const QUOTE_DEBOUNCE_MS = 250;
             @if (q.renewalReoffered) {
               <p class="q-line" [attr.data-testid]="PLAN_TID.reoffered"><tui-icon icon="@tui.repeat" />{{ 'subscription.plans.change.renewalReoffered' | transloco }}</p>
             }
+            @if (q.renewalPeriodKept) {
+              <!-- the new plan is not sold for the period chosen for the renewal: it renews for the current one -->
+              <p class="q-line" [attr.data-testid]="PLAN_TID.renewalKept"><tui-icon icon="@tui.calendar-sync" />{{
+                (q.renewalPeriodKept === 'year' ? 'subscription.plans.change.renewalKeptYear' : 'subscription.plans.change.renewalKeptMonth') | transloco }}</p>
+            }
           } @else if (zeroTotal()) {
             <!-- B1 refuses a change that costs nothing for the days left (nothing_to_change): the renewal is the way -->
             <div class="notice" role="status" [attr.data-testid]="PLAN_TID.quoteBlocked" data-why="zero_total">

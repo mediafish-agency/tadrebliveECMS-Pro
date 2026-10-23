@@ -137,9 +137,10 @@ export type PaidOutcome =
   /**
    * Phase 10 (the review): paid, recorded, NOT applied — the sink raises billing_refund_manual with `why`:
    * `renewal_paid` a period after the one already paid and pending (review #1: it would overwrite that pending plan and
-   * packs).
+   * packs); a `change` that no longer fits (review #6) — `change_stale` (the period it prorated is not the one in force,
+   * or the plan / packs changed since the order was made), `change_in_force` (its upgrade is already in force: paid twice).
    */
-  | { kind: 'not_applied'; tenantId: number; why: 'renewal_paid' };
+  | { kind: 'not_applied'; tenantId: number; why: 'renewal_paid' | 'change_stale' | 'change_in_force' };
 
 const CLEARED_TIMERS = { graceEndsAt: null, readOnlyEndsAt: null, lockedEndsAt: null } as const;
 
@@ -560,7 +561,7 @@ export class SubscriptionsService {
     const [price] = await tx.select({ planId: saasPlanPrices.planId }).from(saasPlanPrices).where(eq(saasPlanPrices.id, f.priceId)).limit(1);
     const paidPlanId = planLine?.planId ?? price?.planId ?? s.planId;
     const packs = addonQuantitiesOf(lines);
-    if (f.kind === 'change') return this.applyChange(tx, s, f, paid, paidPlanId, packs, entBefore, today);
+    if (f.kind === 'change') return this.applyChange(tx, s, f, paid, paidPlanId, packs, entBefore, today, !!planLine);
     // review #1: a period after the next period already paid never overwrites its pending plan / packs (v1 sells one
     // period ahead: the issuers refuse such a document; one paid anyway is recorded and refunded by hand)
     if (s.pendingFrom && f.periodStart > s.pendingFrom) {
@@ -636,20 +637,30 @@ export class SubscriptionsService {
   /**
    * A paid `change` (an upgrade and / or packs bought mid-period; rule 4): the plan after the change and its price at
    * once, the packs ADDED to those in force, next_price_id re-pointed to the new plan's price of the scheduled period
-   * (or cleared), the next pack choices cleared — and the period NEVER extended (it covered days already paid).
+   * (none: the renewal keeps the current period — `renewalPeriodKept` on the event), the renewal quantities of the packs
+   * it bought cleared (the others kept: review #11) — and the period NEVER extended (it covered days already paid).
+   * Review #6: applied only while it still fits what it was quoted against (changeMisfit) — else recorded, not applied.
    */
   private async applyChange(
     tx: PlatformConn, s: SubscriptionRow, f: PaidInvoiceFacts, paid: Record<string, unknown>, planId: number, added: Record<string, number>,
-    entBefore: { learning: boolean }, today: string,
+    entBefore: { learning: boolean }, today: string, upgrade: boolean,
   ): Promise<PaidOutcome> {
+    const misfit = await changeMisfit(tx, s, f, planId, upgrade);
+    if (misfit) {
+      await writeEvent(tx, s, { kind: 'paid', from: s.state, to: s.state, actor: 'odoo', reason: 'change', details: { ...paid, applied: false, why: misfit } });
+      return { kind: 'not_applied', tenantId: s.tenantId, why: misfit };
+    }
     const rows = await addonStates(tx, s.id);
     const catalog = Object.keys(added).length ? await addonCatalog(tx) : null;
     const planChanged = planId !== s.planId;
     const patch: Patch = { planId, priceId: f.priceId };
+    let renewalPeriodKept: SaasPeriod | null = null;
     if (planChanged && s.nextPriceId) {
       const [np] = await tx.select({ period: saasPlanPrices.period }).from(saasPlanPrices).where(eq(saasPlanPrices.id, s.nextPriceId)).limit(1);
       const repl = np ? await activePrice(planId, np.period, tx) : null;
       patch.nextPriceId = repl && repl.id !== f.priceId ? repl.id : null;
+      // the new plan is not sold for the period chosen for the renewal: it renews for the current one (f.period)
+      if (np && !repl) renewalPeriodKept = f.period;
     }
     await this.write(tx, s, patch);
     const changes: Record<string, [number, number]> = {};
@@ -662,8 +673,16 @@ export class SubscriptionsService {
       changes[code] = [row?.quantity ?? 0, after];
       await upsertAddonRow(tx, s, addonId, { quantity: after });
     }
-    await tx.execute(sql`update subscription_addons set next_quantity = null, updated_at = now() where subscription_id = ${s.id} and next_quantity is not null`);
-    await writeEvent(tx, s, { kind: 'paid', from: s.state, to: s.state, actor: 'odoo', reason: 'change', details: { ...paid, applied: true, reactivated: false, added } });
+    // review #11: only the packs bought here drop their renewal choice (the renewal bills them as now in force)
+    const bought = Object.entries(added).filter(([, q]) => q > 0).map(([code]) => rows.find((r) => r.code === code)?.addonId ?? catalog?.get(code)?.addon.id).filter((id): id is number => !!id);
+    if (bought.length) {
+      await tx.execute(sql`update subscription_addons set next_quantity = null, updated_at = now() where subscription_id = ${s.id} and next_quantity is not null
+        and addon_id = any(${sql.param(bought)}::int[])`);
+    }
+    await writeEvent(tx, s, {
+      kind: 'paid', from: s.state, to: s.state, actor: 'odoo', reason: 'change',
+      details: { ...paid, applied: true, reactivated: false, added, ...(renewalPeriodKept ? { renewalPeriodKept } : {}) },
+    });
     if (planChanged) {
       const [a, b] = await Promise.all([planById(s.planId, tx), planById(planId, tx)]);
       await writeEvent(tx, s, { kind: 'note', from: s.state, to: s.state, actor: 'odoo', reason: 'plan_changed', details: { from: a?.code ?? null, to: b?.code ?? null, invoiceId: f.invoiceId, source: 'change' } });
@@ -878,4 +897,24 @@ function forcedTimers(s: SubscriptionRow, to: SubscriptionState, today: string, 
     case 'locked': return { lockedEndsAt: addDays(today, lc.lockedDays) };
     case 'ended': return {};
   }
+}
+
+/**
+ * Review #6: why a paid `change` no longer fits the subscription (null = it does) — the money is then recorded and
+ * refunded by hand, never applied: `change_stale` — the period it prorated is not the one in force (a renewal began, the
+ * period moved), or the plan / packs changed since the order was made (another change applied, a rollover, the
+ * console's set-plan); `change_in_force` — its upgrade is the plan already in force (the same upgrade paid twice).
+ */
+async function changeMisfit(tx: PlatformConn, s: SubscriptionRow, f: PaidInvoiceFacts, planId: number, upgrade: boolean): Promise<'change_stale' | 'change_in_force' | null> {
+  if (!s.currentPeriodStart || !s.currentPeriodEnd || f.periodEnd !== s.currentPeriodEnd || f.periodStart < s.currentPeriodStart) return 'change_stale';
+  if (upgrade && planId === s.planId) return 'change_in_force';
+  if (f.orderId) {
+    const moved = await tx.execute(sql`
+      select 1 from subscription_events e join billing_orders o on o.id = ${f.orderId}
+       where e.subscription_id = ${s.id} and e.at > o.created_at
+         and ((e.kind = 'note' and e.reason in ('plan_changed', 'addons_changed')) or (e.kind = 'admin_override' and e.details->>'action' in ('set-plan', 'set-founding')))
+       limit 1`);
+    if (moved.rows.length) return 'change_stale';
+  }
+  return null;
 }

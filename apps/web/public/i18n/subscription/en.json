@@ -328,7 +328,8 @@
     "addon_not_found": "This add-on is not available.",
     "addon_needs_learning_plan": "Extra storage is available with the Learning plan only.",
     "addon_quantity_invalid": "The number of packs is not valid.",
-    "lines_unsupported": "This is not available right now. Try again later or contact us."
+    "lines_unsupported": "This is not available right now. Try again later or contact us.",
+    "change_order_stale": "This change order has expired: its amount was worked out for the day it was made. Ask for the upgrade or storage again to get the current amount."
   },
   "cart": {
     "continue": "Continue to payment",
@@ -641,6 +642,8 @@
       "quoteFailed": "The amount could not be calculated. Try again.",
       "after": "After payment — plan: {{plan}}, learning storage: {{size}}",
       "renewalReoffered": "The unpaid renewal order is cancelled and issued again with your new choice after you pay.",
+      "renewalKeptMonth": "The new plan is not sold for the period you chose for the renewal, so the subscription renews monthly, as it does now.",
+      "renewalKeptYear": "The new plan is not sold for the period you chose for the renewal, so the subscription renews yearly, as it does now.",
       "quoteChanged": "The amount due has changed. Review the new amount, then confirm.",
       "zeroTotal": "There is nothing left to charge for in the current period; make the change at the renewal instead.",
       "confirm": "Confirm",

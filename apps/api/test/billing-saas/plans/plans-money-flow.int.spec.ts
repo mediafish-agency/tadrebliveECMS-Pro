@@ -291,6 +291,92 @@ describe.skipIf(!h.up)('Phase 10 money flow: plans, packs and changes (integrati
     }
   });
 
+  it('review #6: a paid change must still fit — the pay routes refuse a change order after its Cairo day (re-quoted); one paid after the period moved, or for what is already in force, is recorded and alerted, never applied', async () => {
+    const end = monthEnd(today);
+    const c = await center({ plan: 'standard', state: 'active', start: today, end });
+    const view = await t.pay.change(c.tenantId, 1, { planCode: 'learning', expectedGross: 500 });
+    expect(view.order).toMatchObject({ kind: 'change', dueDate: today });
+    // the next Cairo day: its proration counted today — no payment starts, the owner asks for a new quote
+    const tomorrow = at(addDays(today, 1));
+    await expect(t.pay.pay(c.tenantId, 1, view.order.ref, t.card(view.order.ref, CARDS.frictionless), tomorrow))
+      .rejects.toMatchObject({ response: { code: 'change_order_stale' } });
+    await expect(t.pay.addCard(c.tenantId, 1, view.order.ref, 'ar', tomorrow)).rejects.toMatchObject({ response: { code: 'change_order_stale' } });
+    expect((await t.order(view.order.ref)).attemptNo).toBe(0);
+
+    // the period moved before the money came in (a reference paid at an outlet after the renewal started): the change
+    // prorated days of a period no longer in force — recorded, alerted, the plan untouched
+    const next = addDays(end, 1);
+    await platformDb().execute(sql`update subscriptions set current_period_start = ${next}::date, current_period_end = ${monthEnd(next)}::date where id = ${c.subscriptionId}`);
+    await payCard(c.tenantId, view.order.ref);
+    const o = await t.order(view.order.ref);
+    expect(o.state).toBe('paid');
+    expect(t.sinkCalls(o.id)).toBe(1);
+    expect(await sub(c.subscriptionId)).toMatchObject({ planId: plans.standard, priceId: prices.std.month, currentPeriodEnd: monthEnd(next) });
+    const stale = (await platformDb().execute(sql`select details from subscription_events where subscription_id = ${c.subscriptionId} and kind = 'paid'
+      and details->>'orderId' = ${String(o.id)}`)).rows.map((r) => (r as { details: Record<string, unknown> }).details);
+    expect(stale).toEqual([expect.objectContaining({ applied: false, why: 'change_stale' })]);
+    const [mirror] = await t.mirrors(o.id);
+    expect((await t.alerts('billing_refund_manual')).at(-1)).toMatchObject({ subject: mirror!.number, details: { why: 'change_stale', kind: 'change' } });
+
+    // a double-paid upgrade: the same change's lines paid a second time — Learning is already in force
+    const d = await center({ plan: 'standard', state: 'active', start: today, end });
+    const first = await t.pay.change(d.tenantId, 1, { planCode: 'learning', expectedGross: 500 });
+    await payCard(d.tenantId, first.order.ref);
+    const a = await exactlyOnce(first.order.ref, d.subscriptionId);
+    expect(await sub(d.subscriptionId)).toMatchObject({ planId: plans.learning });
+    const again: PaidInvoiceFacts = {
+      invoiceId: 990_000_101, ref: randomUUID(), tenantId: d.tenantId, subscriptionId: d.subscriptionId, kind: 'change', environment: 'test', priceId: a.priceId,
+      period: 'month', periodStart: today, periodEnd: end, amountTotal: 500, paidAt: new Date(), lines: await storedLines(platformDb(), { orderId: a.id }),
+    };
+    await runInPlatformTx((tx) => h.app.get(LifecyclePaymentSink).onInvoicePaid(again, tx));
+    expect(await sub(d.subscriptionId)).toMatchObject({ planId: plans.learning, priceId: prices.lrn.month });
+    expect((await t.alerts('billing_refund_manual')).at(-1)).toMatchObject({ subject: 'invoice:990000101', details: { why: 'change_in_force' } });
+    expect(await notes(d.subscriptionId, 'plan_changed')).toHaveLength(1);
+  });
+
+  it('review #11: a paid change keeps the owner\'s renewal choices — packs it did not touch keep their next quantity; the renewal\'s period maps to the new plan\'s price, or is kept (named in the quote and the event) when the new plan has none', async () => {
+    const plus = Number(((await platformDb().execute(sql`insert into plans (code, name, billable, is_public, entitlements)
+      values ('p10_plus', '{"ar":"باقة أكبر","en":"Plus"}'::jsonb, true, true, '{"learning":true,"video":true}'::jsonb) returning id`)).rows[0] as { id: number }).id);
+    await platformDb().execute(sql`insert into plan_prices (plan_id, period, amount_gross, odoo_product_code) values (${plus}, 'month', 2500, 'ECMS-PLS-M')`);
+    const choose = async (subscriptionId: number, nextPack: number) => {
+      await platformDb().execute(sql`update subscriptions set next_price_id = ${prices.lrn.year} where id = ${subscriptionId}`);
+      await platformDb().execute(sql`update subscription_addons set next_quantity = ${nextPack} where subscription_id = ${subscriptionId}`);
+    };
+    try {
+      // Learning + 2 packs, the renewal chosen yearly with 1 pack; the upgrade to a plan sold monthly only
+      const c = await center({ plan: 'learning', state: 'active', start: today, end: monthEnd(today), packs: 2 });
+      await choose(c.subscriptionId, 1);
+      const q = await t.pay.quote(c.tenantId, { planCode: 'p10_plus' });
+      expect(q).toMatchObject({ available: true, totalGross: 860, renewalPeriodKept: 'month' });
+      const view = await t.pay.change(c.tenantId, 1, { planCode: 'p10_plus', expectedGross: 860 });
+      await payCard(c.tenantId, view.order.ref);
+      const o = await exactlyOnce(view.order.ref, c.subscriptionId);
+      expect(await sub(c.subscriptionId)).toMatchObject({ planId: plus, nextPriceId: null });
+      expect(await packs(c.subscriptionId)).toEqual({ quantity: 2, next: 1, pending: null });
+      const ev = (await platformDb().execute(sql`select details from subscription_events where subscription_id = ${c.subscriptionId} and kind = 'paid'
+        and details->>'orderId' = ${String(o.id)}`)).rows[0] as { details: Record<string, unknown> };
+      expect(ev.details).toMatchObject({ applied: true, renewalPeriodKept: 'month' });
+
+      // the new plan sold yearly too: the yearly choice follows it; the pack the change adds drops its next choice
+      const plusYear = Number(((await platformDb().execute(sql`insert into plan_prices (plan_id, period, amount_gross, odoo_product_code)
+        values (${plus}, 'year', 25000, 'ECMS-PLS-Y') returning id`)).rows[0] as { id: number }).id);
+      const d = await center({ plan: 'learning', state: 'active', start: today, end: monthEnd(today), packs: 2 });
+      await choose(d.subscriptionId, 1);
+      const q2 = await t.pay.quote(d.tenantId, { planCode: 'p10_plus', addons: { [PACK]: 3 } });
+      expect(q2).toMatchObject({ available: true, totalGross: 1010 });
+      expect(q2.renewalPeriodKept ?? null).toBeNull();
+      const v2 = await t.pay.change(d.tenantId, 1, { planCode: 'p10_plus', addons: { [PACK]: 3 }, expectedGross: 1010 });
+      await payCard(d.tenantId, v2.order.ref);
+      await exactlyOnce(v2.order.ref, d.subscriptionId);
+      expect(await sub(d.subscriptionId)).toMatchObject({ planId: plus, nextPriceId: plusYear });
+      expect(await packs(d.subscriptionId)).toEqual({ quantity: 3, next: null, pending: null });
+    } finally {
+      // centers stay on it: the plan and its prices are withdrawn, not deleted
+      await platformDb().execute(sql`update plan_prices set active = false where plan_id = ${plus}`);
+      await platformDb().execute(sql`update plans set active = false, is_public = false where id = ${plus}`);
+    }
+  });
+
   it('packs alone on the first day of a month period: 150 × days ÷ days × 2 = 300.00; the Basic plan cannot hold packs', async () => {
     const c = await center({ plan: 'learning', state: 'active', start: today, end: monthEnd(today) });
     const q = await t.pay.quote(c.tenantId, { addons: { [PACK]: 2 } });

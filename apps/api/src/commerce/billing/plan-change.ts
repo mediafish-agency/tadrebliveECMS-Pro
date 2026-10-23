@@ -181,8 +181,17 @@ export async function computeQuote(conn: PlatformConn, s: SubscriptionRow, req: 
   const drafts = changeLines(r.items, plan, planPrice, catalog);
   if (drafts.length > SAAS_ADDON_LIMITS.maxLines) return { quote: blocked('addon_max', after(), reoffered), lines: [], plan: null, planPrice: null, voids: null };
   const lines: SaasLineDto[] = drafts.map(({ planId: _p, priceId: _pr, addonId: _a, addonPriceId: _ap, ...l }, i) => ({ ...l, lineNo: i + 1 }));
+  // review #11: the renewal's chosen period the new plan does not sell — the renewal keeps the current one (said here)
+  let kept: SaasPeriod | null = null;
+  if (plan.id !== current.id && s.nextPriceId) {
+    const [np] = await conn.select({ period: saasPlanPrices.period }).from(saasPlanPrices).where(eq(saasPlanPrices.id, s.nextPriceId)).limit(1);
+    if (np && !(await activePrice(plan.id, np.period, conn))) kept = period;
+  }
   return {
-    quote: { available: true, blockedBy: null, periodStart: r.start, periodEnd: r.end, lines, totalGross: r.totalGross, renewalReoffered: reoffered, after: after() },
+    quote: {
+      available: true, blockedBy: null, periodStart: r.start, periodEnd: r.end, lines, totalGross: r.totalGross, renewalReoffered: reoffered, after: after(),
+      ...(kept ? { renewalPeriodKept: kept } : {}),
+    },
     lines: drafts, plan, planPrice, voids: live && voidableForChange(live, now) ? live : null,
   };
 }

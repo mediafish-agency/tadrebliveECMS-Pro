@@ -407,7 +407,7 @@ export class OrderPaymentService {
     const c = await this.center.cartContext(tenantId);
     // the kill switch, billing off, the test allowlist: no payment starts (polls, resets and pulls go on)
     if (!c.usable) throw saasError('billing_unavailable');
-    o = await this.assertPayable(o);
+    o = await this.assertPayable(o, now);
     if (input.method === 'card') await this.cardLimits(tenantId, now);
     const environment = o.environment as OdooEnvironment;
 
@@ -461,9 +461,11 @@ export class OrderPaymentService {
   }
 
   /** Paid / void / mismatched → refused; a draft is created first; a stale `starting` attempt is settled by a pull. */
-  private async assertPayable(o: OrderRow): Promise<OrderRow> {
+  private async assertPayable(o: OrderRow, now: Date): Promise<OrderRow> {
     if (o.state === 'paid') throw billingError('order_state_conflict');
     if (o.state === 'cancelled' || o.state === 'expired' || o.state === 'failed' || o.reconcileStatus === 'mismatch') throw billingError('order_not_payable');
+    // review #6: a change's proration counted its Cairo day — after it, no payment starts (a new quote; repricedSweep voids it)
+    if (o.kind === 'change' && cairoToday(now) > o.dueDate) throw tableError(SAAS_PLAN_ERRORS, 'change_order_stale');
     if (o.state === 'draft') o = await this.ensureCreated(o);
     if (attemptLive(o.attempt) && attemptStale(o.attempt)) o = await this.pullNow(o);
     if (attemptLive(o.attempt)) throw billingError('payment_in_progress');
@@ -614,7 +616,7 @@ export class OrderPaymentService {
     let o = await this.ownOrder(tenantId, ref);
     const c = await this.center.cartContext(tenantId);
     if (!c.usable) throw saasError('billing_unavailable');
-    o = await this.assertPayable(o);
+    o = await this.assertPayable(o, now);
     if (!(await this.methods(o)).some((m) => m.code === 'card')) throw billingError('method_unavailable');
     const [t] = await platformDb().select({ slug: tenants.slug }).from(tenants).where(eq(tenants.id, tenantId)).limit(1);
     const client = await this.odoo.client();

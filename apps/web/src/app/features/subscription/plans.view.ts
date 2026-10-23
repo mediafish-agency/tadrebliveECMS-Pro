@@ -387,7 +387,7 @@ export function planErrorKey(err: unknown): string | null {
     case 'plan_change_blocked': return isChangeBlock(why) ? `subscription.plans.blocked.${why}` : 'subscription.errors.plan_change_blocked';
     case 'renewal_choice_blocked': return isRenewalBlock(why) ? `subscription.plans.renewalBlocked.${why}` : 'subscription.errors.renewal_choice_blocked';
     case 'change_quote_changed': case 'plan_not_available': case 'addon_not_found': case 'addon_needs_learning_plan': case 'addon_quantity_invalid':
-    case 'lines_unsupported':
+    case 'lines_unsupported': case 'change_order_stale':
       return `subscription.errors.${code}`;
     default:
       return null;
