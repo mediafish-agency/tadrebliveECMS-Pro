@@ -8517,6 +8517,12 @@ included, trial, faq, cta; seo), `update about` (aboutwork body), `update p/what
 `blog/front-desk-without-queues` (bodies), `update help/subscription-and-payment` (excerpt, bodies, seo), `update
 help/learning` (bodies), `update help/protected-video` (bodies), `held help/kiosk-tablet: app not offered`; `totals: 0
 create, 0 revive, 13 update, 451 unchanged, 0 skipped, 0 missing, 0 removed-from-seed, 1 held; 0 to archive` — C1's 13 + 1.
+**After the merge round** (p10-learn-page; production's CMS rebuilt by 5cf60a7b's own `cms-sync --apply`, its
+`learning.video` offered to every center as in production, then 0018 and this branch's dry run): `create
+features/learning`, `create p/learning-video`, `create blog/learning-plan`; the same 13 updates (`home` now with the
+bento's «التعلّم» tile, `features` with its families card) and `update footer` (8 → 9 links) — `totals: 3 create, 0
+revive, 14 update, 450 unchanged, 0 skipped, 0 missing, 0 removed-from-seed, 1 held; 0 to archive` (held:
+help/kiosk-tablet).
 Plans are not synced (billing data): a database migrated by this release gets the Learning plan's 8 features from 0018.
 
 **Production notes, in order** (the lead, with the owner where marked):
@@ -8538,7 +8544,9 @@ Plans are not synced (billing data): a database migrated by this release gets th
 5. **`cms-sync --dry-run` then `--apply`** right AFTER step 3–4 (C1's rule: the new copy — /pricing's FAQ, help 16 / 21 /
    23 — promises mid-period upgrades and packs, which are offered only with mediafish v1.4); keep steps 2–5 in one session:
    between the deploy and the sync /pricing shows the two plan cards (the block reads the plans) under the old one-plan
-   copy. Expect exactly the plan above (13 update, 1 held). It bumps the site epoch and purges.
+   copy. Expect exactly the plan above (3 create, 14 update, 1 held). **Before `--apply`:** /admin/plans shows Basic
+   1,140 / 11,400, which the blog post /blog/learning-plan states (its dated prices are pinned to 0018's inserts, not
+   read from the plans). It bumps the site epoch and purges.
 6. **One real check (owner + lead):** the internal test center buys the Learning plan + a pack, then upgrades / adds a
    pack mid-period with small real payments; the accountant checks the invoice lines, the products and the VAT per line.
 7. **«حسب الباقة» on (owner, console › الإعدادات › التعلّم):** the confirmation names how many centers lose «التعلّم» —
@@ -8593,17 +8601,36 @@ failed on the code first, then its fix:
   deletes the failed ones' originals last changed more than 7 days ago (a retry is refused after that): tell the owner
   the list first; (b) a center over its storage after the deploy is refused new uploads only (nothing deleted).
 
+**The merge round (2026-10-23, after the review round):** `--no-ff`, in order — p10-learn-page 3884d92f → b51d2fc3 (the
+website's «التعلّم» pages: /features/learning, its home tile, the /features card, the footer link, /p/learning-video,
+the post /blog/learning-plan, LEARNING §8.3; git merged LEARNING.md beside this round's §8.2 / §8.4 lines) · ui-polish-3
+29104f7f → db843a35 (the portal student tab strip fades only the edge that hides tabs; the console's tab bars are
+tablists; the engine list search's dropdown state on its combobox input, `DropdownHost` — every list page; with int's
+docs-only commits up to 89c1e7ce, AI_PROGRESS.md taken from int's side). Then 475f43ef: the console subscription
+timeline reads every reason the API writes itself in words (EVENT_REASONS + AR / EN; a reminder's kind as its
+notification's title; a staff member's override or note as written) — its spec reads every `writeEvent` of
+apps/api/src, so a new kind or reason fails until it has its words. Gates of the merged result (no API code beyond the
+seed: no full vitest): cms-seed + cms specs 23 files / 292 passed (with CMS_SEED_MEDIA_DIR); web unit specs 161 files /
+1,818 passed, 6 skipped; the typechecks clean (client: its 4); the production build's initial 1,013.44 kB raw / 247.30
+kB transfer; Arabic lint + no-Odoo 2 files / 6 passed; cms-sync dry run from production's state 3 create / 14 update /
+450 unchanged / 1 held (above); e2e in Chromium + WebKit — the list pages (navigation: students, groups, favorites;
+read-only-browse; admin-console) 14 passed, 4 skipped (door-only), a search-bar probe (the console's blog / help /
+centers, a center's students / groups; AR / EN × 390 / 1280, closed and open) 2 / 2 with 0 serious / critical in 80 axe
+runs, portal-learn 14 / 14, plans-flows 22 / 22; admin-plans (Chromium) 7 / 7 — 0 console errors throughout. Seen
+meanwhile: admin-console's «plans and prices» test leaves the Basic monthly price at a random figure on a shared stack
+(plans-flows then reads 639 for 1,140 — a fresh stack, or plans-flows first); in WebKit a viewport resized right after
+the language switch can catch the topbar's visually hidden «العربية» label mid-layout (axe color-contrast), not when
+the width is set before the page loads.
+
 **Open (p10-int, 2026-10-23):**
 - **R** ran on fb15b9dc: its 12 findings are fixed or documented above (the review round).
 - The kicks race (1ff3cad8) is production's too: a paid / reactivated reminder's WhatsApp copy may have been lost since
   cart payments (`subscription_events` kind `reminder_sent` with `details.whatsapp = false` after a payment); the in-app
   notice was always recorded. A read-only look at production's events tells whether any was.
-- Pre-existing, cosmetic: the console's subscription timeline shows some reasons as their codes (`paid`, `initial`,
-  `payment_started`, `order_offered`, `subscription.paid`).
 - W2's `admin-plans` stays in the `chromium` project (the billing stack): the front door's `stack.sh` stores no mediafish
   keys and wires no callbacks, so the owners' payments it needs cannot complete there — adding billing-stack's credential
   step to `stack.sh` would let it run at the door too.
 - LEARNING §6's WebKit / Firefox player rows cite p9b-int's final round (2026-10-23, the same player code); Chromium ran
   again here.
 - From the groups: B2's dedicated quota failure label (the probe's refusal reuses `too_large`); C1's terms §5 clause
-  (owner / lawyer); a `/features/learning` page; the campaign kit's re-render (old price sticker); new help screenshots.
+  (owner / lawyer); the campaign kit's re-render (old price sticker); new help screenshots.
