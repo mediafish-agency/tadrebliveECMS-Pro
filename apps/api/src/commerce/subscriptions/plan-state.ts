@@ -21,7 +21,8 @@ import { bumpTenantLimits } from '../../core/limits/limits.js';
 import { maybeCtx, queueAfterCommit, tdb } from '../../core/tenancy/tenant-context.js';
 import { saasPlans, saasSubscriptionAddons, saasSubscriptions } from '../../db/platform.schema.js';
 import type { PlatformConn, TenantConn } from '../../db/types.js';
-import { storageUsed } from '../../learning/media/storage-quota.js';
+import { learningStorageFigures } from '../../learning/media/storage-quota.js';
+import { entitlementsOf as limitsEntitlementsOf, readStoredLimits, resolveStoredLimit } from '../../core/limits/limits.js';
 import { centerRecord, onCenter } from '../../learning/video/centers.js';
 import { learningSetting } from '../../learning/learning-state.js';
 import { planById, type PlanRow } from '../plans/plans.service.js';
@@ -145,34 +146,37 @@ export async function rolloverPending(
 
 /* ------------------------------------------------------------------ the DTOs */
 
-/** The learning storage of a center: Σ counted bytes (incl. live reservations) of its learning files; 0 when unreadable. */
-async function learningUsedBytes(tenantId: number): Promise<number> {
+/**
+ * The learning storage figures of a center — B2's learningStorageFigures (the counted bytes + live reservations, the
+ * effective limit with its base and the packs' part) on the center's database: the request's own, else a lease
+ * (onCenter). Unreadable (no database yet, a test center) → the limit figures from the stored values (B2's resolver)
+ * and 0 used.
+ */
+async function storageFiguresOf(conn: PlatformConn, tenantId: number, today: string): Promise<{ usedBytes: number; limitBytes: number; baseBytes: number; addonBytes: number }> {
   try {
-    const read = async (db: TenantConn) => {
-      const u = await storageUsed(db);
-      return Math.max(0, u.used) + Math.max(0, u.reserved);
-    };
     const ctx = maybeCtx();
-    if (ctx?.kind === 'tenant' && ctx.tenant?.id === tenantId) return await read(tdb());
+    if (ctx?.kind === 'tenant' && ctx.tenant?.id === tenantId) return await learningStorageFigures(tdb(), tenantId);
     const t = await centerRecord(tenantId);
-    if (!t || t.status !== 'active') return 0;
-    return await onCenter(t, read);
+    if (t && t.status === 'active') return await onCenter(t, (db: TenantConn) => learningStorageFigures(db, tenantId));
   } catch {
-    return 0;
+    /* the limit figures only */
   }
+  const lim = resolveStoredLimit(await readStoredLimits(tenantId, conn), 'learningStorageBytes', undefined, today);
+  return { usedBytes: 0, limitBytes: lim.value, baseBytes: lim.base?.value ?? lim.value, addonBytes: lim.addon ?? 0 };
 }
 
 /**
- * The plan state of a subscription (SaasConsolePlanState; the owner's page adds `change`): entitlements, the grace,
- * the pending / next plan, the packs, the learning storage (null while the center has no «التعلّم» entitlement, no
- * pack and no learning files).
+ * The plan state of a subscription (SaasConsolePlanState; the owner's page adds `change`): the entitlements and the
+ * learning storage from B2's resolver (core/limits: one fresh read — the plan in force or the pending one from its day,
+ * the grace, the packs), the grace, the pending / next plan, the packs. `hideGrace` (the owner's view while
+ * learning.byPlan is OFF — the lead's decision): the grace is not reported. learningStorage is null while the center
+ * has no «التعلّم» entitlement, no pack and no learning files.
  */
 export async function planStateOf(
-  conn: PlatformConn, s: SubscriptionRow, tenantLimits: unknown, today: string = cairoToday(), opts: { hideGrace?: boolean } = {},
+  conn: PlatformConn, s: SubscriptionRow, _tenantLimits: unknown, today: string = cairoToday(), opts: { hideGrace?: boolean } = {},
 ): Promise<SaasConsolePlanState> {
-  // the lead's decision (2026-10-23): with learning.byPlan OFF a grace changes nothing for the owner — not reported
-  const shown = opts.hideGrace ? { ...s, learningGraceUntil: null } : s;
-  const entitlements = await entitlementsOf(conn, shown, today);
+  const stored = await readStoredLimits(s.tenantId, conn);
+  const entitlements = limitsEntitlementsOf(opts.hideGrace && stored.subscription ? { ...stored, subscription: { ...stored.subscription, learningGraceUntil: null } } : stored, today);
   const rows = await addonStates(conn, s.id);
   const pendingOn = !!s.pendingFrom && s.pendingFrom <= today;
   const pendingPlan = s.pendingPlanId && s.pendingFrom ? await planById(s.pendingPlanId, conn) : null;
@@ -188,19 +192,16 @@ export async function planStateOf(
     pendingFrom: r.pendingQuantity !== null ? s.pendingFrom : null,
   }));
   const inForcePlan = pendingOn && pendingPlan ? pendingPlan : await planById(s.planId, conn);
-  const extra = addonLimitValues(rows, pendingOn)['learningStorageBytes'] ?? 0;
-  const base = resolveLimitValue('learningStorageBytes', tenantLimits, inForcePlan?.limits ?? null);
+  const packs = rows.some((r) => r.quantity > 0 || (r.pendingQuantity ?? 0) > 0);
   const hasLearning = entitlements.learning || readPlanEntitlements(inForcePlan?.entitlements).learning;
-  const used = hasLearning || extra > 0 ? await learningUsedBytes(s.tenantId) : 0;
+  const figures = hasLearning || packs ? await storageFiguresOf(conn, s.tenantId, today) : null;
   return {
     entitlements,
-    learningGraceUntil: shown.learningGraceUntil ?? null,
+    learningGraceUntil: opts.hideGrace ? null : (s.learningGraceUntil ?? null),
     pendingPlan: pendingPlan && s.pendingFrom && !pendingOn ? { code: pendingPlan.code, name: pendingPlan.name, from: s.pendingFrom } : null,
     nextPlan: nextPlan ? { code: nextPlan.code, name: nextPlan.name } : null,
     addons,
-    learningStorage: hasLearning || extra > 0 || used > 0
-      ? { usedBytes: used, limitBytes: Math.min(Number.MAX_SAFE_INTEGER, base.value + extra), baseBytes: base.value, addonBytes: extra }
-      : null,
+    learningStorage: figures,
   };
 }
 
