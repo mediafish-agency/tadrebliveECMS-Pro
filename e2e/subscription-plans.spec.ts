@@ -14,8 +14,8 @@
  *      «المساحة الإضافية من التجديد في …: حزمة واحدة»; then Basic warns «يتوقف التعلّم…», saved → the note;
  *   E. (EN, 1440) a renewal paid early: «You can upgrade or add storage from {{date}}», no change offered;
  *   F. (AR, 1440) the grace: the shell's banner «يستمر التعلّم في باقتك حتى …» → «اختيار الباقة» opens the renewal choice;
- *   G. (AR, 1440 → EN, 390) «التعلّم»: the overview's meter with the packs and «زيادة المساحة» → the change dialog; a PDF
- *      upload refused (409 learn_quota_exceeded) → the toast's «زيادة المساحة»;
+ *   G. (AR, 1440 → EN, 390) «التعلّم»: the overview's meter with the packs and «زيادة المساحة» → the change dialog, the
+ *      media page's warning; a PDF upload refused (409 learn_quota_exceeded) → the toast's «زيادة المساحة»;
  *   H. (AR + EN, 390 + 1440) /signup?plan=standard: the Basic plan summarized, the trial «بكل مزايا باقة التعلّم».
  * axe: 0 serious / critical on every screen at 390 and 1440, Arabic and English; no horizontal scroll at 390; 0 console
  * errors. Run against e2e/helpers/billing-stack.sh (API + ng serve):
@@ -410,6 +410,14 @@ test('G. «التعلّم»: the meter with the packs and «زيادة المس�
     await page.getByTestId('lrn-storage-more').click();
     await expect(page.getByTestId(PLAN_TID.changeDialog)).toHaveAttribute('data-kind', 'storage');
     await page.keyboard.press('Escape');
+  });
+
+  await test.step('«ملفات التعلّم»: the same warning from 90 % with «زيادة المساحة»', async () => {
+    await page.goto(`${center.url}/learning/media`);
+    await expect(page.getByTestId(LRN_TID.media.page)).toBeVisible();
+    await expect(page.getByTestId('lrn-storage-level')).toHaveAttribute('data-level', 'warn');
+    await expect(page.getByTestId('lrn-storage-more')).toHaveAttribute('href', /\/subscription\?change=storage$/);
+    await axeAll(page, 'learning media en 390');
   });
 
   await test.step('a PDF upload refused with 409 learn_quota_exceeded: the toast offers «زيادة المساحة»', async () => {

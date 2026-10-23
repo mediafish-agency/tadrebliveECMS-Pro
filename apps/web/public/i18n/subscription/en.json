@@ -637,7 +637,7 @@
       "after": "After payment — plan: {{plan}}, learning storage: {{size}}",
       "renewalReoffered": "The unpaid renewal order is cancelled and issued again with your new choice after you pay.",
       "quoteChanged": "The amount due has changed. Review the new amount, then confirm.",
-      "confirm": "Confirm and pay",
+      "confirm": "Confirm",
       "back": "Back",
       "retry": "Calculate again",
       "applied": "The change is applied to your plan."
