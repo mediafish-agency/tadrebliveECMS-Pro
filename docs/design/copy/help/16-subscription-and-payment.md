@@ -61,10 +61,10 @@ excerpt_en: From choosing a plan to the invoice: the two plans, the billing peri
 - افتح الفاتورة في صفحة «اشتراك المركز» واضغط «الدفع الآن».
 - لتغيير دورة الدفع، اضغط «تغيير دورة الدفع إلى …» على الفاتورة المستحقة، فتُلغى وتصدر فاتورة جديدة للدورة التي اخترتها.
 
-### ترقية الباقة وزيادة المساحة في منتصف الفترة
+### الترقية إلى باقة التعلّم وزيادة المساحة في منتصف الفترة
 
 خلال الفترة المدفوعة ينتقل مالك المركز من «الباقة الأساسية» إلى «باقة التعلّم»، أو يضيف إلى «باقة التعلّم» حزمًا من «مساحة تعلّم إضافية 5 جيجابايت»، من صفحة «اشتراك المركز»:
-1. اضغط «ترقية الباقة» أو «زيادة المساحة»، واختر ما تريده.
+1. في «باقتك» اضغط «ترقية إلى باقة التعلّم» أو «زيادة المساحة»، واختر عدد الحزم إن أردت.
 2. راجع المبلغ قبل التأكيد: تدفع فرق السعر عن الأيام المتبقية من الفترة الحالية فقط، ويظهر كل بند بأيامه وتاريخي بدايته ونهايته.
 3. اضغط «تأكيد»، ثم ادفع بأي طريقة من طرق الدفع. تعمل الباقة أو المساحة الجديدة فور تأكيد الدفع، ولا تتغير نهاية الفترة.
 
@@ -75,11 +75,11 @@ excerpt_en: From choosing a plan to the invoice: the two plans, the billing peri
 
 ### تغيير الباقة أو المساحة عند التجديد
 
-قبل دفع التجديد تختار من صفحة «اشتراك المركز» ما يتجدد عليه اشتراك مركزك: «الباقة الأساسية» بدل «باقة التعلّم»، أو عددًا أقل من حزم المساحة الإضافية، أو دورة دفع أخرى. يسري اختيارك من أول يوم في الفترة الجديدة، وتبقى باقتك ومساحتك الحالية حتى نهاية الفترة المدفوعة.
+قبل دفع التجديد اضغط «تغيير الباقة عند التجديد» في «باقتك»، واختر ما يتجدد عليه اشتراك مركزك: «الباقة الأساسية» بدل «باقة التعلّم»، أو عددًا أقل من حزم المساحة الإضافية، أو دورة دفع أخرى، ثم اضغط «حفظ الاختيار». يسري اختيارك من أول يوم في الفترة الجديدة، وتبقى باقتك ومساحتك الحالية حتى نهاية الفترة المدفوعة.
 
 بعد الانتقال إلى «الباقة الأساسية» يتوقف «التعلّم» لفريقك وطلابك دون أن يُحذف شيء: تبقى المقررات والاختبارات والملفات ونتائج الطلاب محفوظة، وتعود كما هي عند الترقية إلى «باقة التعلّم». وإذا زادت ملفات التعلّم على المساحة بعد إزالة حزم، تبقى الدروس كما هي، ويتوقف رفع ملفات جديدة حتى تزيد المساحة.
 
-> **«يستمر التعلّم في باقتك حتى …»** تظهر هذه الرسالة في مركز على «الباقة الأساسية» كان «التعلّم» يعمل فيه قبل إطلاق الباقتين: يستمر «التعلّم» حتى نهاية فترته المدفوعة، فاختر «باقة التعلّم» للتجديد ليستمر دون انقطاع.
+> **«يستمر التعلّم في باقتك حتى …»** تظهر هذه الرسالة في مركز على «الباقة الأساسية» كان «التعلّم» يعمل فيه قبل إطلاق الباقتين: يستمر «التعلّم» حتى نهاية فترته المدفوعة، فاضغط «اختيار الباقة» فيها واختر «باقة التعلّم» للتجديد ليستمر دون انقطاع.
 
 ### مساحة ملفات التعلّم
 
@@ -151,25 +151,25 @@ The reference number shows on the “Center subscription” page with its “Val
 - Open the invoice on the “Center subscription” page and press “Pay now”.
 - To change the billing period, press “Change the billing period to …” on the open invoice: it is cancelled and a new invoice is issued for the period you chose.
 
-### Upgrading or adding storage mid-period
+### Upgrading to the Learning plan or adding storage mid-period
 
 During a paid period, the center’s owner can move from the Basic plan to the Learning plan, or add packs of “Extra learning storage 5 GB” to the Learning plan, on the “Center subscription” page:
-1. Choose to upgrade the plan or to add storage, and pick what you want.
+1. Under “Your plan”, press “Upgrade to the Learning plan” or “Add storage”, and choose the number of packs if you want.
 2. Check the amount before you confirm: you pay the price difference for the days left in the current period only, and each line shows its days and its first and last dates.
-3. Confirm, then pay by any payment method. The new plan or storage works as soon as the payment is confirmed, and the period’s end does not change.
+3. Press “Confirm”, then pay by any payment method. The new plan or storage works as soon as the payment is confirmed, and the period’s end does not change.
 
 Example: if you upgrade on day 19 of a 30-day month, you pay the monthly price difference between the plans for 12 of the 30 days, because the day you upgrade counts.
 
-- If the next renewal is already paid, the page says from which day you can upgrade or add storage: the first day of the new period.
+- If the next renewal is already paid, the page shows “You can upgrade or add storage from …”: the first day of the new period.
 - If a renewal was issued and is not paid yet, it is cancelled when you upgrade and issued again with the new plan.
 
 ### Changing the plan or the storage at renewal
 
-Before you pay the renewal, choose on the “Center subscription” page what your center’s subscription renews on: the Basic plan instead of the Learning plan, fewer extra storage packs, or another billing period. Your choice applies from the first day of the new period, and your current plan and storage stay until the end of the paid period.
+Before you pay the renewal, press “Change at the renewal” under “Your plan” and choose what your center’s subscription renews on: the Basic plan instead of the Learning plan, fewer extra storage packs, or another billing period, then press “Save the choice”. Your choice applies from the first day of the new period, and your current plan and storage stay until the end of the paid period.
 
 After moving to the Basic plan, “Learning” stops for your staff and students, but nothing is deleted: courses, quizzes, files and students’ results are kept, and come back as they were when you upgrade to the Learning plan. If your learning files are over the storage after packs are removed, lessons stay as they are, and new uploads stop until you add space.
 
-> **“Learning continues on your plan until …”** This message shows in a center on the Basic plan that had “Learning” before the two plans were launched: “Learning” continues until the end of its paid period, so choose the Learning plan for the renewal to keep it without a break.
+> **“Learning continues on your plan until …”** This message shows in a center on the Basic plan that had “Learning” before the two plans were launched: “Learning” continues until the end of its paid period, so press “Choose a plan” in it and choose the Learning plan for the renewal to keep it without a break.
 
 ### Learning storage
 
