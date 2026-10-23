@@ -17,8 +17,8 @@
 import { Injectable } from '@nestjs/common';
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import {
-  DEFAULT_PLATFORM_SETTINGS, SAAS_CURRENCY, SAAS_VAT_RATE, emptySeo, newSection, parsePageDoc, parsePlatformSetting, previewPath, siteSeoSchema,
-  type CmsGlobalKey, type CmsPostKind, type L, type Lang, type PlatformSettingKey, type PlatformSettings, type SaasPlansResponse, type SaasPublicPlan,
+  DEFAULT_PLATFORM_SETTINGS, SAAS_CURRENCY, SAAS_VAT_RATE, emptySeo, newSection, parsePageDoc, parsePlatformSetting, previewPath, readPlanEntitlements, siteSeoSchema,
+  type CmsGlobalKey, type CmsPostKind, type L, type Lang, type PlatformSettingKey, type PlatformSettings, type SaasPlansResponse, type SaasPublicAddon, type SaasPublicPlan,
   type SitePageDoc, type SiteSection,
 } from '@ecms/shared';
 import { draftMeta } from '../cms/pages.service.js';
@@ -27,7 +27,7 @@ import { CMS_GLOBAL_SCHEMAS } from '../cms/globals-schema.js';
 import { cmsPagePath, cmsPostPath, localizedPath } from '../cms/paths.js';
 import { consoleOrigin, siteOrigin } from '../core/tenancy/console-host.js';
 import type { PlatformConn } from '../db/types.js';
-import { cmsCategories, cmsGlobals, cmsMedia, cmsPages, cmsPosts, platformSettings, saasPlanPrices, saasPlans } from '../db/platform.schema.js';
+import { cmsCategories, cmsGlobals, cmsMedia, cmsPages, cmsPosts, platformSettings, saasAddonPrices, saasAddons, saasPlanPrices, saasPlans } from '../db/platform.schema.js';
 import type { PreviewRenderInput, SiteGlobalsView, SiteMediaView, SitePageView, SitePostsView, SiteSettingsView } from '../site-kit/api.js';
 import { CATEGORIES_SQL, POSTS_SQL } from '../site/db.js';
 import { sitePostsView, type RawCategory, type RawPost } from '../site/store.js';
@@ -58,18 +58,37 @@ export function referencedMediaIds(value: unknown, out = new Set<number>()): Set
   return out;
 }
 
-/** The public plans with their active prices (GET API.saas.plans), in plan order. */
+/**
+ * The public plans with their active prices (GET API.saas.plans), in plan order; Phase 10: with each plan's entitlements
+ * and included learning storage, and the public add-ons with their active prices (the storage pack's line on /pricing),
+ * as ecms-site's snapshot reads them (site/store.ts plansOf).
+ */
 export async function loadPublicPlans(conn: PlatformConn): Promise<SaasPlansResponse> {
   const plans = await conn.select().from(saasPlans).where(and(eq(saasPlans.isPublic, true), eq(saasPlans.active, true))).orderBy(asc(saasPlans.sort), asc(saasPlans.id));
   const prices = plans.length
     ? await conn.select().from(saasPlanPrices).where(and(inArray(saasPlanPrices.planId, plans.map((p) => p.id)), eq(saasPlanPrices.active, true)))
     : [];
-  const out: SaasPublicPlan[] = plans.map((p) => ({
-    code: p.code, name: p.name, tagline: p.tagline, features: p.features, highlight: p.highlight, trialDays: p.trialDays,
-    prices: prices.filter((x) => x.planId === p.id).sort((a, b) => a.period.localeCompare(b.period))
+  const out: SaasPublicPlan[] = plans.map((p) => {
+    const entitlements = readPlanEntitlements(p.entitlements);
+    const bytes = Number(p.limits['learningStorageBytes']);
+    return {
+      code: p.code, name: p.name, tagline: p.tagline, features: p.features, highlight: p.highlight, trialDays: p.trialDays,
+      prices: prices.filter((x) => x.planId === p.id).sort((a, b) => a.period.localeCompare(b.period))
+        .map((x) => ({ period: x.period, amountGross: x.amountGross, currency: x.currency })),
+      entitlements, includedStorageBytes: entitlements.learning && Number.isSafeInteger(bytes) && bytes > 0 ? bytes : null,
+    };
+  });
+  const addons = await conn.select().from(saasAddons).where(and(eq(saasAddons.isPublic, true), eq(saasAddons.active, true))).orderBy(asc(saasAddons.sort), asc(saasAddons.id));
+  const addonPrices = addons.length
+    ? await conn.select().from(saasAddonPrices).where(and(inArray(saasAddonPrices.addonId, addons.map((a) => a.id)), eq(saasAddonPrices.active, true)))
+    : [];
+  const publicAddons: SaasPublicAddon[] = addons.map((a) => ({
+    code: a.code, name: a.name, description: a.description, limitKey: a.limitKey, unitValue: a.unitValue, requires: a.requiresEntitlement ?? null,
+    maxQuantity: a.maxQuantity,
+    prices: addonPrices.filter((x) => x.addonId === a.id).sort((x, y) => x.period.localeCompare(y.period))
       .map((x) => ({ period: x.period, amountGross: x.amountGross, currency: x.currency })),
-  }));
-  return { plans: out, vatRate: SAAS_VAT_RATE, currency: SAAS_CURRENCY };
+  })).filter((a) => a.prices.length > 0);
+  return { plans: out, vatRate: SAAS_VAT_RATE, currency: SAAS_CURRENCY, ...(publicAddons.length ? { addons: publicAddons } : {}) };
 }
 
 /** The settings a site page reads (defaults for rows not written yet). */

@@ -219,7 +219,7 @@ export const SUBSCRIPTION_UI: L = {
       <div class="m-topbar"><div class="m-title"><span class="m-chev"></span>اشتراك المركز</div><span class="m-muted sb-sub">الباقة وحالة الاشتراك ومواعيده</span></div>
       <div class="sb-grid">
         <div class="m-card sb-plan">
-          <div class="sb-ph"><div><span class="k">الباقة</span><b>الباقة الاحترافية</b></div><span class="m-chip ok"><span class="m-dot"></span>ساري</span></div>
+          <div class="sb-ph"><div><span class="k">الباقة</span><b>الباقة الأساسية</b></div><span class="m-chip ok"><span class="m-dot"></span>ساري</span></div>
           <dl class="sb-dl">
             <div><dt>دورة الدفع</dt><dd>شهري</dd></div>
             <div><dt>بداية الفترة الحالية</dt><dd class="m-ltr">01/10/2026</dd></div>
@@ -245,7 +245,7 @@ export const SUBSCRIPTION_UI: L = {
       <div class="m-topbar"><div class="m-title"><span class="m-chev"></span>Center subscription</div><span class="m-muted sb-sub">Plan, status and dates</span></div>
       <div class="sb-grid">
         <div class="m-card sb-plan">
-          <div class="sb-ph"><div><span class="k">Plan</span><b>Professional plan</b></div><span class="m-chip ok"><span class="m-dot"></span>Active</span></div>
+          <div class="sb-ph"><div><span class="k">Plan</span><b>Basic plan</b></div><span class="m-chip ok"><span class="m-dot"></span>Active</span></div>
           <dl class="sb-dl">
             <div><dt>Billing period</dt><dd>Monthly</dd></div>
             <div><dt>Current period started on</dt><dd class="m-ltr">01/10/2026</dd></div>

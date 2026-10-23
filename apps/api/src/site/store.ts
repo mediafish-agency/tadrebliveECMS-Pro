@@ -11,8 +11,9 @@
  * without it no page of this process ever names a vendor, whatever the settings say.
  */
 import {
-  DEFAULT_PLATFORM_SETTINGS, SITE_DOC_LIMITS, cmsRedirectFrom, emptySeo, isCmsRedirectCode, isSafeRedirectTo, parsePageDoc, parsePlatformSetting,
-  siteSeoSchema, type CmsNavLink, type CmsPageKind, type L, type Lang, type SaasPlansResponse, type SiteSeo,
+  DEFAULT_PLATFORM_SETTINGS, LIMIT_KEYS as LIMIT_KEYS_LIST, PLAN_ENTITLEMENT_KEYS, SITE_DOC_LIMITS, cmsRedirectFrom, emptySeo, isCmsRedirectCode,
+  isSafeRedirectTo, parsePageDoc, parsePlatformSetting, readPlanEntitlements, siteSeoSchema,
+  type CmsNavLink, type CmsPageKind, type L, type Lang, type LimitKey, type PlanEntitlementKey, type SaasPlansResponse, type SaasPublicAddon, type SiteSeo,
 } from '@ecms/shared';
 import type {
   SiteCategoryView, SiteGlobalsView, SiteMediaView, SitePageView, SitePostView, SitePostsView, SiteSettingsView,
@@ -37,6 +38,13 @@ export interface RawMedia {
 export interface RawPlanRow {
   code: string; name: unknown; tagline: unknown; features: unknown; highlight: boolean; trialDays: number;
   period: string | null; amountGross: number | string | null; currency: string | null;
+  /** Phase 10 (platform 0018): `plans.entitlements` and `limits.learningStorageBytes`; absent in older sources */
+  entitlements?: unknown; learningStorageBytes?: unknown;
+}
+/** Phase 10: a public add-on × one of its active prices (db.ts ADDONS_SQL). */
+export interface RawAddonRow {
+  code: string; name: unknown; description: unknown; limitKey: string; unitValue: number | string; requires: string | null; maxQuantity: number;
+  period: string | null; amountGross: number | string | null;
 }
 
 export interface SiteData {
@@ -49,6 +57,8 @@ export interface SiteData {
   media: RawMedia[];
   plans: RawPlanRow[];
   settings: { key: string; value: unknown }[];
+  /** Phase 10: the public add-ons (absent in older sources and test doubles = none) */
+  addons?: RawAddonRow[];
 }
 
 /** Where the data comes from: the platform DB (db.ts) or a test double. */
@@ -154,7 +164,7 @@ function mediaView(r: RawMedia): SiteMediaView | null {
   return { id: r.id, mime: r.mime as SiteMediaView['mime'], width: r.width, height: r.height, variants, ogVariant: og, alt: asL(r.alt), focal, ...extra };
 }
 
-function plansOf(rows: RawPlanRow[]): SaasPlansResponse {
+function plansOf(rows: RawPlanRow[], addonRows: readonly RawAddonRow[] = []): SaasPlansResponse {
   const byCode = new Map<string, SaasPlansResponse['plans'][number]>();
   for (const r of rows) {
     let plan = byCode.get(r.code);
@@ -165,12 +175,45 @@ function plansOf(rows: RawPlanRow[]): SaasPlansResponse {
         features: features.map((f) => ({ icon: typeof (f as { icon?: unknown }).icon === 'string' ? (f as { icon: string }).icon : 'check', text: asL((f as { text: unknown }).text) })),
         prices: [],
       };
+      // Phase 10: what the plan includes (a source without the column says nothing: no add-on line, as before)
+      if (r.entitlements !== undefined) {
+        const entitlements = readPlanEntitlements(r.entitlements);
+        const bytes = Number(r.learningStorageBytes);
+        plan.entitlements = entitlements;
+        plan.includedStorageBytes = entitlements.learning && Number.isSafeInteger(bytes) && bytes > 0 ? bytes : null;
+      }
       byCode.set(r.code, plan);
     }
     const amount = r.amountGross === null ? NaN : Number(r.amountGross);
     if ((r.period === 'month' || r.period === 'year') && Number.isFinite(amount) && amount > 0) plan.prices.push({ period: r.period, amountGross: amount, currency: 'EGP' });
   }
-  return { plans: [...byCode.values()], vatRate: 0.14, currency: 'EGP' };
+  const out: SaasPlansResponse = { plans: [...byCode.values()], vatRate: 0.14, currency: 'EGP' };
+  const addons = addonsOf(addonRows);
+  if (addons.length) out.addons = addons;
+  return out;
+}
+
+const ENTITLEMENT_KEYS = new Set<string>(PLAN_ENTITLEMENT_KEYS);
+const LIMIT_KEYS = new Set<string>(LIMIT_KEYS_LIST);
+
+/** Phase 10: the public add-ons from their rows (one per active price), well-formed rows only, in the rows' order. */
+function addonsOf(rows: readonly RawAddonRow[]): SaasPublicAddon[] {
+  const byCode = new Map<string, SaasPublicAddon>();
+  for (const r of rows) {
+    const unit = Number(r.unitValue);
+    if (!LIMIT_KEYS.has(r.limitKey) || !Number.isSafeInteger(unit) || unit <= 0 || (r.requires !== null && !ENTITLEMENT_KEYS.has(r.requires))) continue;
+    let addon = byCode.get(r.code);
+    if (!addon) {
+      addon = {
+        code: r.code, name: asL(r.name), description: asL(r.description), limitKey: r.limitKey as LimitKey, unitValue: unit,
+        requires: r.requires as PlanEntitlementKey | null, maxQuantity: r.maxQuantity, prices: [],
+      };
+      byCode.set(r.code, addon);
+    }
+    const amount = r.amountGross === null ? NaN : Number(r.amountGross);
+    if ((r.period === 'month' || r.period === 'year') && Number.isFinite(amount) && amount > 0) addon.prices.push({ period: r.period, amountGross: amount, currency: 'EGP' });
+  }
+  return [...byCode.values()].filter((a) => a.prices.length > 0);
 }
 
 /** Options of the snapshot (main.ts). */
@@ -290,7 +333,7 @@ export function buildSnapshot(d: SiteData, now = Date.now(), opts: SnapshotOptio
   return {
     epoch: d.epoch, loadedAt: now, pagesByPath, pages,
     system404: pages.find((p) => p.kind === 'system_404') ?? null, system500: pages.find((p) => p.kind === 'system_500') ?? null,
-    globals, plans: plansOf(d.plans), settings: settingsOf(d.settings, opts), media,
+    globals, plans: plansOf(d.plans, d.addons ?? []), settings: settingsOf(d.settings, opts), media,
     posts: { blog, help, categories }, blogBySlug: new Map(blog.map((p) => [p.slug, p])), helpByPath, categoriesBySlug,
     postsById: new Map(posts.map((p) => [p.id, p])), redirects, bytes: Buffer.byteLength(JSON.stringify(d)),
   };
