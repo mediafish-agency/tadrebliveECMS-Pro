@@ -1,9 +1,10 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiIcon } from '@taiga-ui/core';
 import { TuiBadge, TuiStatus } from '@taiga-ui/kit';
 import { TID, type SaasInvoiceDto } from '@ecms/shared';
-import { I18N_PIPES } from '../../core/i18n/pipes';
+import { I18nService } from '@ecms/client/i18n/i18n.service';
+import { I18N_PIPES, ltrNumber } from '../../core/i18n/pipes';
 import { SaasMoneyPipe } from './billing-money';
 import { INVOICE_STATE_TONE } from './billing.view';
 
@@ -11,6 +12,8 @@ import { INVOICE_STATE_TONE } from './billing.view';
  * «الفواتير» of «اشتراك المركز» (the newest 24 of SaasCenterBillingView.invoices): number, kind, period, amount VAT
  * included, the state chip (with its word), the paid / due date, the PDF (Odoo's portal link, opened in a new tab).
  * A table on wide screens; on a phone every row stacks into a small card (the cells carry their own labels).
+ * Phase 10: an invoice of more than its plan's one line names its lines under the kind («باقة التعلّم · مساحة تعلّم
+ * إضافية 5 جيجابايت × 2»).
  */
 @Component({
   selector: 'ecms-invoices-list',
@@ -40,6 +43,7 @@ import { INVOICE_STATE_TONE } from './billing.view';
                 <td class="no" [attr.data-label]="'subscription.invoices.number' | transloco">
                   <bdi dir="ltr" class="num">{{ inv.number }}</bdi>
                   <span class="kind">{{ 'subscription.kinds.' + inv.kind | transloco }}</span>
+                  @if (linesText(inv); as t) { <span class="kind lines">{{ t }}</span> }
                 </td>
                 <td [attr.data-label]="'subscription.invoices.period' | transloco">
                   <bdi>{{ 'subscription.invoice.range' | transloco: { from: (inv.periodStart | appDate), to: (inv.periodEnd | appDate) } }}</bdi>
@@ -75,6 +79,7 @@ import { INVOICE_STATE_TONE } from './billing.view';
     .num { font-variant-numeric: tabular-nums; font-weight: 500; }
     .no { white-space: nowrap; }
     .kind { display: block; color: var(--ecms-text-3); font: var(--ecms-font-caption); }
+    .kind.lines { white-space: normal; max-inline-size: 22rem; }
     .amt { font-variant-numeric: tabular-nums; white-space: nowrap; }
     .date { color: var(--ecms-text-2); white-space: nowrap; }
     .pdf { text-align: end; }
@@ -110,4 +115,12 @@ export class InvoicesList {
   protected readonly TID = TID;
   protected readonly tone = INVOICE_STATE_TONE;
   readonly invoices = input.required<readonly SaasInvoiceDto[]>();
+  private readonly i18n = inject(I18nService);
+
+  /** the lines' names when the invoice is more than its plan's one line */
+  protected linesText(inv: SaasInvoiceDto): string | null {
+    const lines = inv.lines ?? [];
+    if (lines.length < 2 && !lines.some((l) => l.prorated)) return null;
+    return lines.map((l) => (l.quantity > 1 ? this.i18n.t('subscription.plans.lines.qty', { name: this.i18n.l(l.name), n: ltrNumber(String(l.quantity)) }) : this.i18n.l(l.name))).join(' · ');
+  }
 }

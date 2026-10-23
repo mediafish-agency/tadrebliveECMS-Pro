@@ -4,13 +4,20 @@ import { firstValueFrom } from 'rxjs';
 import {
   API,
   type CenterSubscriptionView, type SaasBillingDetails, type SaasBillingDetailsRequest, type SaasCancelReferenceResponse, type SaasCancelSubscriptionRequest,
-  type SaasCenterBillingView, type SaasCheckoutResponse, type SaasInvoiceDto, type SaasInvoiceRefreshResponse, type SaasOrderView, type SaasPayResponse,
-  type SaasPeriod,
+  type SaasCenterBillingView, type SaasChangeQuote, type SaasChangeRequest, type SaasCheckoutRequest, type SaasCheckoutResponse, type SaasCreateOrderRequest,
+  type SaasInvoiceDto, type SaasInvoiceRefreshResponse, type SaasOrderView, type SaasPayResponse, type SaasPeriod, type SaasRenewalChoiceRequest,
 } from '@ecms/shared';
 
 export type BillingLoad = 'idle' | 'loading' | 'ready' | 'failed';
 /** One billing action runs at a time on the page (no double submit: a second press while one runs is ignored). */
-export type BillingAction = 'details' | 'checkout' | 'pay' | 'refresh' | 'cancelReference' | 'cancel' | 'keep' | 'reset';
+export type BillingAction = 'details' | 'checkout' | 'pay' | 'refresh' | 'cancelReference' | 'cancel' | 'keep' | 'reset' | 'change' | 'renewal';
+
+/** Phase 10: what the checkout chose besides the period (absent = the plan in force, no packs — Phase 9's request). */
+export interface CheckoutChoice {
+  planCode?: string;
+  /** the WHOLE pack quantities (cart mode with order lines only) */
+  addons?: Record<string, number>;
+}
 
 /**
  * The billing part of «اشتراك المركز» (API.saas.subscriptionBilling.*, center host, the owner; every route
@@ -66,8 +73,10 @@ export class CenterBillingStore {
     });
   }
 
-  checkout(period: SaasPeriod): Promise<SaasCheckoutResponse> {
-    return firstValueFrom(this.http.post<SaasCheckoutResponse>(API.saas.subscriptionBilling.checkout, { period })).then((r) => {
+  /** Invoice mode «الاشتراك الآن» (Phase 10: with the chosen plan; packs are cart mode only). */
+  checkout(period: SaasPeriod, choice: Pick<CheckoutChoice, 'planCode'> = {}): Promise<SaasCheckoutResponse> {
+    const body: SaasCheckoutRequest = { period, ...(choice.planCode ? { planCode: choice.planCode } : {}) };
+    return firstValueFrom(this.http.post<SaasCheckoutResponse>(API.saas.subscriptionBilling.checkout, body)).then((r) => {
       this.patchInvoice(r.invoice);
       return r;
     });
@@ -77,8 +86,9 @@ export class CenterBillingStore {
    * Cart mode «الاستمرار إلى الدفع» (POST API.saas.subscriptionOrders.create): the order for the period (offer +
    * create_order, run now); the page then opens its method list. The view's open order follows at once.
    */
-  createOrder(period: SaasPeriod): Promise<SaasOrderView> {
-    return firstValueFrom(this.http.post<SaasOrderView>(API.saas.subscriptionOrders.create, { period })).then((r) => {
+  createOrder(period: SaasPeriod, choice: CheckoutChoice = {}): Promise<SaasOrderView> {
+    const body: SaasCreateOrderRequest = { period, ...(choice.planCode ? { planCode: choice.planCode } : {}), ...(choice.addons ? { addons: choice.addons } : {}) };
+    return firstValueFrom(this.http.post<SaasOrderView>(API.saas.subscriptionOrders.create, body)).then((r) => {
       const v = this.view();
       if (v) this.view.set({ ...v, openOrder: r.order });
       return r;
@@ -110,6 +120,28 @@ export class CenterBillingStore {
       this.patchInvoice(r.invoice);
       return r;
     });
+  }
+
+  /** Phase 10 «ترقية الباقة / زيادة المساحة»: the prorated price of a change now (stores nothing). */
+  quoteChange(req: SaasChangeRequest): Promise<SaasChangeQuote> {
+    return firstValueFrom(this.http.post<SaasChangeQuote>(API.saas.subscriptionOrders.changeQuote, req));
+  }
+
+  /**
+   * Phase 10: the `change` order of the quote the owner saw (`expectedGross`; 409 change_quote_changed with the fresh
+   * quote otherwise). The view's open order follows at once (a voided renewal comes back after the payment).
+   */
+  change(req: SaasChangeRequest): Promise<SaasOrderView> {
+    return firstValueFrom(this.http.post<SaasOrderView>(API.saas.subscriptionOrders.change, req)).then((r) => {
+      const v = this.view();
+      if (v && r?.order) this.view.set({ ...v, openOrder: r.order });
+      return r;
+    });
+  }
+
+  /** Phase 10 «تغيير الباقة عند التجديد»: the plan, period and packs of the next renewal (answers the subscription view). */
+  saveRenewal(req: SaasRenewalChoiceRequest): Promise<CenterSubscriptionView> {
+    return firstValueFrom(this.http.put<CenterSubscriptionView>(API.saas.subscriptionBilling.renewal, req));
   }
 
   /** «إلغاء الاشتراك» at the period end / «الإبقاء على الاشتراك» (B3; answers the subscription view). */
