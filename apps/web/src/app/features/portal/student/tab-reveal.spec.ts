@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { tabRevealDelta } from './tab-reveal';
+import { tabEdges, tabRevealDelta } from './tab-reveal';
 
 /** A 390-px phone: the strip spans 16…374; tabs are ~110 px wide. */
 const STRIP = { left: 16, right: 374 };
@@ -27,5 +27,26 @@ describe('the portal tab strip reveals the open tab (item 1)', () => {
     expect(tabRevealDelta(STRIP, { left: 100, right: 600 })).toBe(84);
     expect(tabRevealDelta({ left: 0, right: 0 }, { left: 10, right: 20 })).toBe(0);
     expect(tabRevealDelta(STRIP, { left: 50, right: 50 })).toBe(0);
+  });
+});
+
+describe('the strip fades only an edge that hides tabs', () => {
+  it('a strip that fits: no fade', () => {
+    expect(tabEdges({ scrollLeft: 0, scrollWidth: 358, clientWidth: 358 })).toEqual({ start: false, end: false });
+    expect(tabEdges({ scrollLeft: 0, scrollWidth: 359, clientWidth: 358 })).toEqual({ start: false, end: false });
+  });
+
+  it('at the start: only the end fades (RTL and LTR)', () => {
+    expect(tabEdges({ scrollLeft: 0, scrollWidth: 820, clientWidth: 358 })).toEqual({ start: false, end: true });
+  });
+
+  it('in the middle: both edges fade', () => {
+    expect(tabEdges({ scrollLeft: -200, scrollWidth: 820, clientWidth: 358 })).toEqual({ start: true, end: true });
+    expect(tabEdges({ scrollLeft: 200, scrollWidth: 820, clientWidth: 358 })).toEqual({ start: true, end: true });
+  });
+
+  it('at the end («التعلّم» revealed): only the start fades, the open tab is clear', () => {
+    expect(tabEdges({ scrollLeft: -462, scrollWidth: 820, clientWidth: 358 })).toEqual({ start: true, end: false });
+    expect(tabEdges({ scrollLeft: 652.5, scrollWidth: 1011, clientWidth: 358 })).toEqual({ start: true, end: false });
   });
 });

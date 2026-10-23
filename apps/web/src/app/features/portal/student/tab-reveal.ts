@@ -2,7 +2,8 @@
  * OWNER: player-embeds (Phase 9b, item 1). The portal student page's tab strip scrolls on a phone (three or four tabs at
  * a time), so an open tab past its edge — «التعلّم» is the last one, opened from `?tab=learning` — is brought into the
  * strip's view. Only the strip scrolls (never the page: no scrollIntoView), by the physical distance between the two
- * rectangles, which reads the same in RTL and LTR (scrollBy's `left` is physical in every engine).
+ * rectangles, which reads the same in RTL and LTR (scrollBy's `left` is physical in every engine). An edge fades only while
+ * it hides tabs (`tabEdges`), so a revealed tab at the strip's very end is never under a fade.
  */
 
 export interface RectX {
@@ -27,4 +28,22 @@ export function revealTab(strip: HTMLElement | null | undefined, tab: HTMLElemen
   if (!dx) return;
   const still = first || (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
   strip.scrollBy({ left: dx, behavior: still ? 'instant' : 'smooth' });
+}
+
+export interface ScrollX {
+  scrollLeft: number;
+  scrollWidth: number;
+  clientWidth: number;
+}
+
+/**
+ * Which edges of the strip hide tabs — the fade goes there (`start` / `end` in reading order). scrollLeft is 0 at the
+ * start and grows toward the end in LTR, falls below 0 in RTL (every current engine): its size is the distance from the
+ * start either way. A strip that fits hides nothing.
+ */
+export function tabEdges(s: ScrollX): { start: boolean; end: boolean } {
+  const room = s.scrollWidth - s.clientWidth;
+  if (room <= 1) return { start: false, end: false };
+  const at = Math.abs(s.scrollLeft);
+  return { start: at > 1, end: at < room - 1 };
 }

@@ -56,7 +56,7 @@ const FIXED_SLUG_KINDS: ReadonlySet<string> = new Set<CmsPageKind>(['home', 'sys
         @if (!b) {
           <div class="notice bad" role="alert"><tui-icon icon="@tui.circle-alert" /><span>{{ 'cms.inspector.unknownBlock' | transloco: { type: s.type } }}</span></div>
         } @else {
-          <tui-tabs class="tabs" [activeItemIndex]="sectionTabs.indexOf(tab())" (activeItemIndexChange)="tab.set(sectionTabs[$event]!)">
+          <tui-tabs class="tabs" role="tablist" [activeItemIndex]="sectionTabs.indexOf(tab())" (activeItemIndexChange)="tab.set(sectionTabs[$event]!)">
             @for (t of sectionTabs; track t) {
               <button tuiTab type="button" role="tab" [attr.aria-selected]="tab() === t" [id]="'insp-tab-' + t" aria-controls="insp-panel">{{ ('cms.inspector.tab.' + t) | transloco }}</button>
             }
@@ -126,7 +126,7 @@ const FIXED_SLUG_KINDS: ReadonlySet<string> = new Set<CmsPageKind>(['home', 'sys
           <span class="ico" aria-hidden="true"><tui-icon icon="@tui.file-text" /></span>
           <div class="ttl"><h2>{{ 'cms.inspector.pageTitle' | transloco }}</h2><span class="sub">{{ 'cms.inspector.pageHint' | transloco }}</span></div>
         </header>
-        <tui-tabs class="tabs" [activeItemIndex]="pageTabs.indexOf(pageTab())" (activeItemIndexChange)="pageTab.set(pageTabs[$event]!)">
+        <tui-tabs class="tabs" role="tablist" [activeItemIndex]="pageTabs.indexOf(pageTab())" (activeItemIndexChange)="pageTab.set(pageTabs[$event]!)">
           @for (t of pageTabs; track t) {
             <button tuiTab type="button" role="tab" [attr.aria-selected]="pageTab() === t" [id]="'insp-ptab-' + t" aria-controls="insp-ppanel">{{ ('cms.inspector.tab.' + t) | transloco }}</button>
           }

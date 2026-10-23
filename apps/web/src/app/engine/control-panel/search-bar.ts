@@ -1,5 +1,5 @@
-import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
-import { TuiButton, TuiDropdown, TuiIcon, TuiLoader } from '@taiga-ui/core';
+import { ChangeDetectionStrategy, Component, Directive, ElementRef, computed, effect, inject, input, signal, viewChild } from '@angular/core';
+import { TUI_DROPDOWN_HOST, TuiButton, TuiDropdown, TuiDropdownDirective, TuiIcon, TuiLoader } from '@taiga-ui/core';
 import { TuiChip } from '@taiga-ui/kit';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
@@ -23,10 +23,28 @@ const SEARCH_HINTS = new Set([
   'subject', 'grade', 'room', 'payment-plan', 'role', 'platform-admin',
 ]);
 
+/**
+ * Taiga's dropdown writes its ARIA state (aria-expanded, aria-controls, aria-haspopup) on TUI_DROPDOWN_HOST — by default
+ * the element carrying [tuiDropdown], here the field's wrapper: a plain div, where those attributes are not allowed (axe
+ * aria-allowed-attr). TuiDropdownOpen points the host at the focusable control inside; a manual dropdown does not, so
+ * this does the same for it: `[ecmsDropdownHost]="input"` next to [tuiDropdown] puts the state on that input.
+ */
+@Directive({
+  selector: '[tuiDropdown][ecmsDropdownHost]',
+  providers: [{ provide: TUI_DROPDOWN_HOST, useFactory: () => inject(DropdownHost) }],
+})
+export class DropdownHost {
+  private readonly el = inject<ElementRef<HTMLElement>>(ElementRef);
+  readonly ecmsDropdownHost = input<HTMLElement | null>(null);
+  get nativeElement(): HTMLElement {
+    return this.ecmsDropdownHost() ?? this.el.nativeElement;
+  }
+}
+
 /** Search box with facet chips (Taiga chips) and «البحث في <field> عن: …» suggestions in a Taiga dropdown (Odoo-like). */
 @Component({
   selector: 'ecms-search-bar',
-  imports: [TuiButton, TuiChip, TuiDropdown, TuiIcon, TuiLoader, TranslocoDirective],
+  imports: [TuiButton, TuiChip, TuiDropdown, TuiIcon, TuiLoader, TranslocoDirective, DropdownHost],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './search-bar.scss',
   templateUrl: './search-bar.html',
@@ -49,7 +67,18 @@ export class SearchBar {
   protected readonly active = signal(0);
   /** many2one field expanded to its top name_search matches */
   protected readonly expanded = signal<{ field: string; term: string; options: M2O[] | null } | null>(null);
+  /** the options' id prefix (aria-activedescendant) */
   protected readonly listboxId = `cp-suggest-${Math.random().toString(36).slice(2, 8)}`;
+  private readonly dropdown = viewChild(TuiDropdownDirective);
+
+  constructor() {
+    // Taiga's dropdown is the suggestions' listbox (TuiDropdownA11y gives it the role and the id the input controls); a
+    // listbox needs a name (axe aria-input-field-name)
+    effect(() => {
+      const el: HTMLElement | undefined = this.dropdown()?.ref()?.location.nativeElement;
+      el?.setAttribute('aria-label', this.copy.t('engine.cp.suggestions'));
+    });
+  }
 
   protected readonly chips = computed(() => {
     const m = this.store.meta();
