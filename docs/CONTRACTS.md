@@ -8556,8 +8556,45 @@ plan «now» on the console from each `pending_from`; (2) bills renewals without
 applied `paid` event after the rollback without `details.addons`) and let the owner bill them or leave them to the
 renewal. No change on the previous release (no safe one-liner there).
 
+**Review round (R: security + money, read-only on fb15b9dc; fixed on p10-int, 2026-10-23).** Each finding got a spec that
+failed on the code first, then its fix:
+- **#1 (high)** 09f5ebf8 — one period ahead at most: while `pending_from` is set the issuers refuse any document of a later
+  period (`renewal_paid`: SAAS_CHECKOUT_BLOCKS + the owner's checkout / cart, the console's issue, renew() skips it and
+  renewalCandidates leaves it out); applyPaid never overwrites a pending plan / packs (`paid` applied: false, why
+  renewal_paid, `billing_refund_manual`).
+- **#2 / #3 (high / medium)** 3fa9f7db — the original is free only while `uploaded` / `queued` / `processing` and for 30
+  days after `ready_at`; a failed video's original counts until the R44 sweep deletes it 7 days later (at once on the
+  probe's quota failure); the start reservation's duration floor (the file at 50 Mbit/s). The D14 table has its
+  `uploaded` and `failed` rows.
+- **#4 (medium)** 6605c667, 7ecb4984 — `period_mismatch` when current_period_end ≠ saasPeriodEnd(start, price.period); the
+  console's set-plan «now» refuses another period (`period_at_renewal`). The int and e2e synthetic periods are calendar
+  months now (e2e/helpers/period-math.ts; the prorated figures follow the date).
+- **#5** 58cd2fe1, **#9** 09e7f196 (the plan / add-on hooks).
+- **#6 / #11 (low)** 902a67f1 — `change_order_stale` on the pay routes after a change's Cairo day; applyChange
+  `change_stale` / `change_in_force` (recorded, alerted, not applied); the renewal choices a change did not touch are
+  kept, the renewal's period follows the new plan or is kept (`renewalPeriodKept`, one line in the change dialog).
+- **#7 (low)** 368f2f03 — `entitlement_loss`; a pack kept must be one the target plan holds (`addon_needs_plan`).
+- **#8 (low)** c24c1215 — unreadable invoice lines are `lines_malformed` → billing_amount_mismatch (at: lines).
+- **#10 (low)** 01e745d7 — step 0b per row (ops alert `lifecycle_failed`), no grace look-back window (the event is the
+  done-mark; 0018 unchanged, no rehearsal rerun).
+- **#12** 7e5f9c75 — the two rollback gaps above (documented; no change on the previous release).
+  Spec worlds that paid an order and then made another for the same center now start after the pending period
+  (card-plugin, bd3305d0 PCI card-data). Gates of the round: vitest on fresh DBs (`--maxWorkers=2`) 646 files — 643
+  passed, 2 skipped, 1 failed (the PCI world above, then 3 files / 15 passed) — 6,802 tests passed, 27 skipped; the OFF
+  set 11 files / 146 passed (Arabic lint, no-Odoo); the typechecks clean (client: its 4 known errors); the production
+  build's initial 1,013.43 kB raw / 247.30 kB transfer (from 1,009.01 / 246.66); e2e plans-flows + subscription-plans
+  in Chromium and WebKit 38 / 38, admin-plans 7 / 7, learning-video-staff 5 / 5, learn-player 17 / 17 — axe 0 serious /
+  critical, 0 console errors. 0018 unchanged: no rehearsal rerun.
+- **Production notes from the round:** (a) before the deploy (read-only, each center database): the failed videos that
+  still hold their original (`select id, title, failure, src_bytes, updated_at from lrn_media where kind = 'video' and
+  status = 'failed' and src_key is not null and deleted_at is null`) and the ready ones kept past 30 days
+  (`status = 'ready' and src_key is not null and ready_at < now() - interval '30 days'`, only with
+  `lrn_settings.keep_source_days > 30`) — from the deploy they count against the storage, and the first daily R44 sweep
+  deletes the failed ones' originals last changed more than 7 days ago (a retry is refused after that): tell the owner
+  the list first; (b) a center over its storage after the deploy is refused new uploads only (nothing deleted).
+
 **Open (p10-int, 2026-10-23):**
-- **R** (the security + money review) has not run on p10-int yet — the plan's next step before the deploy.
+- **R** ran on fb15b9dc: its 12 findings are fixed or documented above (the review round).
 - The kicks race (1ff3cad8) is production's too: a paid / reactivated reminder's WhatsApp copy may have been lost since
   cart payments (`subscription_events` kind `reminder_sent` with `details.whatsapp = false` after a payment); the in-app
   notice was always recorded. A read-only look at production's events tells whether any was.
