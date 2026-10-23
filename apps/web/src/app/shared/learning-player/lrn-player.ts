@@ -46,7 +46,13 @@ const HIDE_CONTROLS_MS = 3000;
          [class.quiet]="quiet()" [attr.data-testid]="TID.root" [attr.data-status]="s().status" [attr.data-stop]="s().stop" [attr.data-engine]="s().engine"
          [attr.data-session]="s().sessionCode" [attr.data-nudges]="s().nudges" (pointermove)="wake()" (pointerdown)="wake()" (keydown)="onKey($event)">
       <video #video crossorigin="anonymous" playsinline webkit-playsinline disablepictureinpicture disableremoteplayback x-webkit-airplay="deny" preload="none"
-             [attr.poster]="posterUrl() || null" (click)="tapVideo()"></video>
+             (click)="tapVideo()"></video>
+      <!-- the poster as an image in CORS mode, never the <video poster> attribute: a poster is fetched without CORS by
+           Firefox (the HTML standard) and with it by Chromium, and a CDN that does not vary by Origin would keep one
+           answer for both (p9b-int); shown until the first play -->
+      @if (posterUrl() && showPoster()) {
+        <img class="poster" crossorigin="anonymous" [src]="posterUrl()" alt="" aria-hidden="true" data-testid="learn-player-poster" />
+      }
       <div #wm class="lrn-wm" data-lrn-watermark aria-hidden="true" [attr.data-testid]="TID.watermark"></div>
 
       @if (s().status === 'idle' || (s().status === 'ready' && s().needsPress)) {
@@ -128,6 +134,7 @@ const HIDE_CONTROLS_MS = 3000;
        which can be larger than what is shown (the controls would fall off its bottom) */
     .lrn-player.pseudo-fs { position: fixed; inset: 0; z-index: 2000; aspect-ratio: auto; inline-size: auto; block-size: auto; border-radius: 0; }
     video { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: contain; background: #000; }
+    .poster { position: absolute; inset: 0; z-index: 1; inline-size: 100%; block-size: 100%; object-fit: contain; background: #000; pointer-events: none; }
     /* the watermark: placed by the core (left / top / opacity / font size only); nothing else may move or hide it */
     .lrn-wm { position: absolute; left: 0; top: 0; z-index: 3; pointer-events: none; color: #fff; font-weight: 600; line-height: 1.3; white-space: nowrap;
       font-family: var(--ecms-font, system-ui, sans-serif); opacity: 0.18;
@@ -192,6 +199,8 @@ export class LrnPlayer {
   protected readonly menu = signal<'speed' | 'quality' | null>(null);
   protected readonly scrub = signal<number | null>(null);
   protected readonly quiet = signal(false);
+  /** the poster until the first play (never again after it: a pause shows the picture) */
+  protected readonly showPoster = computed(() => !this.s().playing && this.s().time === 0 && !this.s().ended);
   protected readonly max = computed(() => Math.max(1, Math.floor(this.s().duration || this.durationSec() || 0)));
   protected readonly qualityLabel = computed(() => {
     const s = this.s();
