@@ -57,7 +57,8 @@ const KINDS: (LrnMediaKind | 'all')[] = ['all', 'pdf', 'image', 'video'];
         @for (m of items(); track m.id) {
           <li class="card" [attr.data-testid]="TID.media.row">
             <span class="thumb" aria-hidden="true">
-              @if (m.thumbUrl) { <img [src]="m.thumbUrl" alt="" loading="lazy" /> } @else { <tui-icon [icon]="m.kind === 'pdf' ? '@tui.file-type' : m.kind === 'video' ? '@tui.clapperboard' : '@tui.image'" /> }
+              <!-- a video's poster (the learning CDN) in CORS mode, as the player asks for it; pictures as before -->
+              @if (m.thumbUrl) { <img [src]="m.thumbUrl" [attr.crossorigin]="m.kind === 'video' ? 'anonymous' : null" alt="" loading="lazy" /> } @else { <tui-icon [icon]="m.kind === 'pdf' ? '@tui.file-type' : m.kind === 'video' ? '@tui.clapperboard' : '@tui.image'" /> }
             </span>
             <span class="info">
               <span class="name">{{ m.title }}</span>
