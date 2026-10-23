@@ -15,7 +15,7 @@ p7_leads_intent_202611,software,ar,/,headline,13,قاعدة بيانات مست�
 p7_leads_intent_202611,software,ar,/,headline,14,المدرس لا يرى المبالغ,21,30
 p7_leads_intent_202611,software,ar,/,headline,15,استورد طلابك من ملف إكسل,24,30
 p7_leads_intent_202611,software,ar,/,description,1,سجّل الحضور بمسح البطاقة، وحصّل الرسوم واطبع الإيصال، وأرسل الغياب لأولياء الأمور.,82,90
-p7_leads_intent_202611,software,ar,/,description,2,"باقة واحدة بكل المزايا: 1,140 ج.م شهريًا أو 11,400 ج.م سنويًا، شاملة الضريبة.",77,90
+p7_leads_intent_202611,software,ar,/,description,2,"الباقة الأساسية: 1,140 ج.م شهريًا أو 11,400 ج.م سنويًا، شاملة الضريبة.",70,90
 p7_leads_intent_202611,software,ar,/,description,3,تجربة مجانية 14 يومًا بكل المزايا، دون بيانات دفع. يعمل في المتصفح دون تثبيت.,77,90
 p7_leads_intent_202611,software,ar,/,description,4,رسائل واتساب من رقم مركزك، وموقع للمركز، وبوابة لأولياء الأمور، كلها في الباقة.,79,90
 p7_leads_intent_202611,software,ar,/,path1,1,إدارة-المراكز,13,15
@@ -105,7 +105,7 @@ p7_leads_intent_202611,website,ar,/p/center-website,description,4,الموقع �
 p7_leads_intent_202611,website,ar,/p/center-website,path1,1,موقع-المركز,11,15
 p7_leads_intent_202611,website,ar,/p/center-website,path2,2,تصميمات,7,15
 p7_leads_intent_202611,pricing,ar,/pricing,headline,1,أسعار برنامج إدارة المراكز,26,30
-p7_leads_intent_202611,pricing,ar,/pricing,headline,2,باقة واحدة بكل المزايا,22,30
+p7_leads_intent_202611,pricing,ar,/pricing,headline,2,باقتان بسعر ثابت لكل مركز,25,30
 p7_leads_intent_202611,pricing,ar,/pricing,headline,3,"1,140 ج.م شهريًا",16,30
 p7_leads_intent_202611,pricing,ar,/pricing,headline,4,"11,400 ج.م سنويًا",17,30
 p7_leads_intent_202611,pricing,ar,/pricing,headline,5,الأسعار شاملة الضريبة,21,30
@@ -118,9 +118,9 @@ p7_leads_intent_202611,pricing,ar,/pricing,headline,11,فاتورة بكل دف�
 p7_leads_intent_202611,pricing,ar,/pricing,headline,12,لا نخصم أي مبلغ تلقائيًا,24,30
 p7_leads_intent_202611,pricing,ar,/pricing,headline,13,الحضور والتحصيل وواتساب,23,30
 p7_leads_intent_202611,pricing,ar,/pricing,headline,14,موقع وبوابة لأولياء الأمور,26,30
-p7_leads_intent_202611,pricing,ar,/pricing,headline,15,الباقة الاحترافية,17,30
-p7_leads_intent_202611,pricing,ar,/pricing,description,1,"الباقة الاحترافية بكل المزايا: 1,140 ج.م شهريًا أو 11,400 ج.م سنويًا، شاملة الضريبة.",84,90
-p7_leads_intent_202611,pricing,ar,/pricing,description,2,لا رسوم على عدد الطلاب، ولا إضافات مدفوعة. واتساب للأعمال والموقع والبوابة مشمولة.,82,90
+p7_leads_intent_202611,pricing,ar,/pricing,headline,15,"باقة التعلّم 1,640 ج.م شهريًا",29,30
+p7_leads_intent_202611,pricing,ar,/pricing,description,1,"الباقة الأساسية 1,140 ج.م شهريًا، وباقة التعلّم 1,640 ج.م شهريًا، شاملتان الضريبة.",82,90
+p7_leads_intent_202611,pricing,ar,/pricing,description,2,لا رسوم على عدد الطلاب. واتساب للأعمال والموقع والبوابة مشمولة في الباقتين.,75,90
 p7_leads_intent_202611,pricing,ar,/pricing,description,3,ادفع بالبطاقة البنكية أو المحفظة الإلكترونية أو في منافذ فوري، وتصلك فاتورة بكل دفعة.,85,90
 p7_leads_intent_202611,pricing,ar,/pricing,description,4,ابدأ بتجربة مجانية 14 يومًا بكل المزايا، دون بيانات دفع.,56,90
 p7_leads_intent_202611,pricing,ar,/pricing,path1,1,الأسعار,7,15
@@ -133,7 +133,7 @@ p7_leads_brand_202611,brand,ar,/,headline,5,دون بيانات دفع للبد�
 p7_leads_brand_202611,brand,ar,/,headline,6,الحضور والتحصيل والدرجات,24,30
 p7_leads_brand_202611,brand,ar,/,headline,7,رسائل واتساب من رقم مركزك,25,30
 p7_leads_brand_202611,brand,ar,/,headline,8,بوابة لأولياء الأمور,20,30
-p7_leads_brand_202611,brand,ar,/,headline,9,باقة واحدة بكل المزايا,22,30
+p7_leads_brand_202611,brand,ar,/,headline,9,باقتان بسعر ثابت لكل مركز,25,30
 p7_leads_brand_202611,brand,ar,/,headline,10,"1,140 ج.م شهريًا شاملة الضريبة",30,30
 p7_leads_brand_202611,brand,ar,/,headline,11,بالعربية والإنجليزية,20,30
 p7_leads_brand_202611,brand,ar,/,headline,12,يعمل على الكمبيوتر والهاتف,26,30
@@ -141,7 +141,7 @@ p7_leads_brand_202611,brand,ar,/,headline,13,قاعدة بيانات مستقل�
 p7_leads_brand_202611,brand,ar,/,headline,14,احجز عرضًا توضيحيًا,19,30
 p7_leads_brand_202611,brand,ar,/,headline,15,موقع لمركزك مشمول في الباقة,27,30
 p7_leads_brand_202611,brand,ar,/,description,1,ECMS Pro: الحضور بمسح البطاقة، والتحصيل وطباعة الإيصال، ورسائل واتساب من رقم مركزك.,83,90
-p7_leads_brand_202611,brand,ar,/,description,2,"باقة واحدة بكل المزايا: 1,140 ج.م شهريًا أو 11,400 ج.م سنويًا، شاملة الضريبة.",77,90
+p7_leads_brand_202611,brand,ar,/,description,2,"الباقة الأساسية: 1,140 ج.م شهريًا أو 11,400 ج.م سنويًا، شاملة الضريبة.",70,90
 p7_leads_brand_202611,brand,ar,/,description,3,تجربة مجانية 14 يومًا بكل المزايا، دون بيانات دفع. يعمل في المتصفح دون تثبيت.,77,90
 p7_leads_brand_202611,brand,ar,/,description,4,موقع للمركز وبوابة لأولياء الأمور ومحادثات واتساب، كلها مشمولة في الباقة.,73,90
 p7_leads_brand_202611,brand,ar,/,path1,1,ECMS-Pro,8,15
@@ -158,11 +158,11 @@ p7_leads_intent_202611,en-software,en,/en,headline,9,A Website for Your Center,2
 p7_leads_intent_202611,en-software,en,/en,headline,10,"EGP 1,140 a Month, VAT Incl.",28,30
 p7_leads_intent_202611,en-software,en,/en,headline,11,Arabic and English,18,30
 p7_leads_intent_202611,en-software,en,/en,headline,12,Runs in Your Browser,20,30
-p7_leads_intent_202611,en-software,en,/en,headline,13,"One Plan, Every Feature",23,30
+p7_leads_intent_202611,en-software,en,/en,headline,13,"Two Plans, Flat Prices",22,30
 p7_leads_intent_202611,en-software,en,/en,headline,14,Teachers Never See the Money,28,30
 p7_leads_intent_202611,en-software,en,/en,headline,15,Import Students From Excel,26,30
 p7_leads_intent_202611,en-software,en,/en,description,1,"Take attendance with a card scan, collect fees, print receipts and message parents.",83,90
-p7_leads_intent_202611,en-software,en,/en,description,2,"One plan with every feature: EGP 1,140 a month or EGP 11,400 a year, VAT included.",82,90
+p7_leads_intent_202611,en-software,en,/en,description,2,"The Basic plan: EGP 1,140 a month or EGP 11,400 a year, VAT included.",69,90
 p7_leads_intent_202611,en-software,en,/en,description,3,Start a 14-day free trial with every feature and no payment details. Nothing to install.,88,90
 p7_leads_intent_202611,en-software,en,/en,description,4,"WhatsApp from your center’s number, a center website and a parent portal, all included.",87,90
 p7_leads_intent_202611,en-software,en,/en,path1,1,center-software,15,15

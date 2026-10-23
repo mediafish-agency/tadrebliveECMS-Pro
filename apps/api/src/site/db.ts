@@ -6,7 +6,7 @@
  */
 import { env } from '../config/env.js';
 import { baseConn, pg } from '../db/pg.js';
-import type { RawCategory, RawMedia, RawPage, RawPlanRow, RawPost, RawRedirect, SiteData, SiteSource } from './store.js';
+import type { RawAddonRow, RawCategory, RawMedia, RawPage, RawPlanRow, RawPost, RawRedirect, SiteData, SiteSource } from './store.js';
 
 export const SITE_POOL_MAX = 2;
 
@@ -67,10 +67,22 @@ export const CATEGORIES_SQL = `SELECT id, kind, slug, name, description, icon, s
 const REDIRECTS_SQL = `SELECT from_path AS "fromPath", to_path AS "toPath", code FROM cms_redirects`;
 const MEDIA_SQL = `SELECT id, mime, width, height, variants, og_variant AS "ogVariant", alt, focal, kind, duration_ms AS "durationMs", poster_media_id AS "posterMediaId" FROM cms_media WHERE deleted_at IS NULL`;
 const PLANS_SQL = `
-  SELECT p.code, p.name, p.tagline, p.features, p.highlight, p.trial_days AS "trialDays", pr.period, pr.amount_gross AS "amountGross", pr.currency
+  SELECT p.code, p.name, p.tagline, p.features, p.highlight, p.trial_days AS "trialDays", pr.period, pr.amount_gross AS "amountGross", pr.currency,
+         p.entitlements, p.limits->'learningStorageBytes' AS "learningStorageBytes"
     FROM plans p LEFT JOIN plan_prices pr ON pr.plan_id = p.id AND pr.active
    WHERE p.active AND p.is_public
    ORDER BY p.sort, p.id, pr.period`;
+/**
+ * Phase 10 (platform 0018, which grants ecms_site_ro SELECT on both tables): the public add-ons with their active prices
+ * per unit — the storage pack's line under the Learning plan's card. Read under a savepoint: a database without the
+ * tables or the grant serves the pages without the line, never a failed snapshot.
+ */
+const ADDONS_SQL = `
+  SELECT a.code, a.name, a.description, a.limit_key AS "limitKey", a.unit_value AS "unitValue", a.requires_entitlement AS "requires",
+         a.max_quantity AS "maxQuantity", pr.period, pr.amount_gross AS "amountGross"
+    FROM addons a LEFT JOIN addon_prices pr ON pr.addon_id = a.id AND pr.active
+   WHERE a.active AND a.is_public
+   ORDER BY a.sort, a.id, pr.period`;
 const SETTINGS_SQL = `SELECT key, value FROM platform_settings WHERE key IN ('brand', 'signup', 'lifecycle', 'analytics')`;
 const EPOCH_SQL = `SELECT epoch FROM site_state WHERE scope_key = 'platform'`;
 
@@ -95,8 +107,13 @@ export class PgSiteSource implements SiteSource {
         await q<RawCategory>(CATEGORIES_SQL), await q<RawRedirect>(REDIRECTS_SQL), await q<RawMedia>(MEDIA_SQL), await q<RawPlanRow>(PLANS_SQL),
         await q<{ key: string; value: unknown }>(SETTINGS_SQL),
       ];
+      await c.query('SAVEPOINT site_addons');
+      const addons = await q<RawAddonRow>(ADDONS_SQL).then(
+        async (rows) => { await c.query('RELEASE SAVEPOINT site_addons'); return rows; },
+        async () => { await c.query('ROLLBACK TO SAVEPOINT site_addons'); return [] as RawAddonRow[]; },
+      );
       await c.query('COMMIT');
-      return { epoch: Number(epochRows[0]?.epoch ?? 0), pages, globals, posts, categories, redirects, media, plans, settings };
+      return { epoch: Number(epochRows[0]?.epoch ?? 0), pages, globals, posts, categories, redirects, media, plans, settings, addons };
     } catch (e) {
       failed = e instanceof Error ? e : new Error(String(e));
       await c.query('ROLLBACK').catch(() => undefined);

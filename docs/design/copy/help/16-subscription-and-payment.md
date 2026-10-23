@@ -3,8 +3,8 @@ slug: subscription-and-payment
 category: subscription
 title_ar: اشتراك المركز والدفع عبر فوري
 title_en: Your center’s subscription and paying with Fawry
-excerpt_ar: من «الاشتراك الآن» إلى الفاتورة: دورة الدفع، وبيانات الفاتورة، والدفع ببطاقة أو في منافذ فوري أو بالمحفظة أو من تطبيق myFawry، والتجديد والإلغاء.
-excerpt_en: From “Subscribe now” to the invoice: the billing period, billing details, paying by card, at Fawry, by wallet or with myFawry, renewals and cancelling.
+excerpt_ar: من اختيار الباقة إلى الفاتورة: الباقتان ودورة الدفع وبيانات الفاتورة، والدفع عبر فوري، والترقية وزيادة المساحة، والتجديد والإلغاء.
+excerpt_en: From choosing a plan to the invoice: the two plans, the billing period and details, paying through Fawry, upgrades and extra storage, renewals and cancelling.
 ---
 
 ## العربية
@@ -17,11 +17,11 @@ excerpt_en: From “Subscribe now” to the invoice: the billing period, billing
 
 الباقة، وحالة اشتراك المركز («فترة تجريبية»، أو «ساري»، أو «متأخر في السداد»، أو «للقراءة فقط»، أو «مغلق»)، ومواعيده: آخر يوم في الفترة التجريبية أو في الفترة الحالية، والأيام المتبقية.
 
-### 1. اختر دورة الدفع
+### 1. اختر الباقة ودورة الدفع
 
-في صفحة «اشتراك المركز» اختر «دورة الدفع»: «شهري» أو «سنوي». يظهر بجوار السنوي «التوفير» مقارنة بالدفع الشهري، والإجمالي شامل ضريبة القيمة المضافة 14%.
+في صفحة «اشتراك المركز» اختر الباقة: «الباقة الأساسية» أو «باقة التعلّم»، وأضف إلى «باقة التعلّم» ما تحتاجه من «مساحة تعلّم إضافية 5 جيجابايت» إن أردت. ثم اختر «دورة الدفع»: «شهري» أو «سنوي». يظهر بجوار السنوي «التوفير» مقارنة بالدفع الشهري، والإجمالي شامل ضريبة القيمة المضافة 14%.
 
-إذا اشتركت أثناء الفترة التجريبية، تبدأ الفترة المدفوعة بعد انتهاء الفترة التجريبية، فلا تخسر أي يوم منها.
+تعمل الفترة التجريبية على «باقة التعلّم». وإذا اشتركت أثناءها، تبدأ الفترة المدفوعة بالباقة والمساحة التي اخترتها بعد انتهاء الفترة التجريبية، فلا تخسر أي يوم منها.
 
 ![«اشتراك المركز» أثناء الفترة التجريبية: الباقة والأيام المتبقية وآخر يوم فيها، ثم «دورة الدفع» بين «شهري» و«سنوي» والأسعار شاملة الضريبة](media:help.subscription-and-payment.step1.desk.ar "browser: الخطوة 1: شهري أو سنوي")
 
@@ -61,6 +61,30 @@ excerpt_en: From “Subscribe now” to the invoice: the billing period, billing
 - افتح الفاتورة في صفحة «اشتراك المركز» واضغط «الدفع الآن».
 - لتغيير دورة الدفع، اضغط «تغيير دورة الدفع إلى …» على الفاتورة المستحقة، فتُلغى وتصدر فاتورة جديدة للدورة التي اخترتها.
 
+### الترقية إلى باقة التعلّم وزيادة المساحة في منتصف الفترة
+
+خلال الفترة المدفوعة ينتقل مالك المركز من «الباقة الأساسية» إلى «باقة التعلّم»، أو يضيف إلى «باقة التعلّم» حزمًا من «مساحة تعلّم إضافية 5 جيجابايت»، من صفحة «اشتراك المركز»:
+1. في «باقتك» اضغط «ترقية إلى باقة التعلّم» أو «زيادة المساحة»، واختر عدد الحزم إن أردت.
+2. راجع المبلغ قبل التأكيد: تدفع فرق السعر عن الأيام المتبقية من الفترة الحالية فقط، ويظهر كل بند بأيامه وتاريخي بدايته ونهايته.
+3. اضغط «تأكيد»، ثم ادفع بأي طريقة من طرق الدفع. تعمل الباقة أو المساحة الجديدة فور تأكيد الدفع، ولا تتغير نهاية الفترة.
+
+مثال: إذا رقّيت الباقة يوم 19 من شهر مدته 30 يومًا، تدفع فرق السعر الشهري بين الباقتين عن 12 يومًا من 30، فاليوم الذي ترقّي فيه محسوب منها.
+
+- إذا كان التجديد التالي مدفوعًا مقدمًا، تظهر في الصفحة «يمكنك الترقية أو إضافة مساحة بدءًا من …»: من أول يوم في الفترة الجديدة.
+- إذا صدر التجديد ولم يُدفع بعد، يُلغى عند الترقية ويصدر من جديد بالباقة الجديدة.
+
+### تغيير الباقة أو المساحة عند التجديد
+
+قبل دفع التجديد اضغط «تغيير الباقة عند التجديد» في «باقتك»، واختر ما يتجدد عليه اشتراك مركزك: «الباقة الأساسية» بدل «باقة التعلّم»، أو عددًا أقل من حزم المساحة الإضافية، أو دورة دفع أخرى، ثم اضغط «حفظ الاختيار». يسري اختيارك من أول يوم في الفترة الجديدة، وتبقى باقتك ومساحتك الحالية حتى نهاية الفترة المدفوعة.
+
+بعد الانتقال إلى «الباقة الأساسية» يتوقف «التعلّم» لفريقك وطلابك دون أن يُحذف شيء: تبقى المقررات والاختبارات والملفات ونتائج الطلاب محفوظة، وتعود كما هي عند الترقية إلى «باقة التعلّم». وإذا زادت ملفات التعلّم على المساحة بعد إزالة حزم، تبقى الدروس كما هي، ويتوقف رفع ملفات جديدة حتى تزيد المساحة.
+
+> **«يستمر التعلّم في باقتك حتى …»** تظهر هذه الرسالة في مركز على «الباقة الأساسية» كان «التعلّم» يعمل فيه قبل إطلاق الباقتين: يستمر «التعلّم» حتى نهاية فترته المدفوعة، فاضغط «اختيار الباقة» فيها واختر «باقة التعلّم» للتجديد ليستمر دون انقطاع.
+
+### مساحة ملفات التعلّم
+
+تشمل «باقة التعلّم» 5 جيجابايت لملفات التعلّم، وتضيف كل حزمة من «مساحة تعلّم إضافية 5 جيجابايت» 5 جيجابايت. تُحسب منها ملفات PDF والصور والرسوم في الدروس، والفيديوهات التي ترفعها بعد تحويلها بكل جوداتها؛ ولا يُحسب الملف الأصلي للفيديو الذي يُحفظ 30 يومًا لإعادة المعالجة. والتفاصيل في [التعلّم: المقررات والاختبارات الإلكترونية](/help/portal/learning).
+
 ### إذا تأخر الدفع
 
 يعمل مركزك بكل مزاياه خلال «مهلة السداد»: سبعة أيام بعد نهاية الفترة المدفوعة، وثلاثة أيام بعد نهاية الفترة التجريبية. بعدها يصبح المركز «للقراءة فقط» سبعة أيام: تعرض البيانات وتصدّرها دون تعديلها. ثم يُغلق المركز، ويبقى بإمكان مالك المركز الدخول إلى صفحة «اشتراك المركز» والدفع في أي وقت، فيعود كل شيء كما كان. وتبقى قاعدة بيانات مركزك محفوظة، فلا تُحذف تلقائيًا.
@@ -83,11 +107,11 @@ You pay your center’s ECMS Pro subscription from the “Center subscription”
 
 The plan, the subscription’s status (“Trial”, “Active”, “Payment overdue”, “Read-only” or “Locked”) and its dates: the last day of the trial or of the current period, and the days left.
 
-### 1. Choose the billing period
+### 1. Choose the plan and the billing period
 
-On the “Center subscription” page, choose the “Billing period”: “Monthly” or “Yearly”. The saving compared with monthly shows next to yearly, and the total includes 14% VAT.
+On the “Center subscription” page, choose the plan — the Basic plan or the Learning plan — and add to the Learning plan as much “Extra learning storage 5 GB” as you need, if you want. Then choose the “Billing period”: “Monthly” or “Yearly”. The saving compared with monthly shows next to yearly, and the total includes 14% VAT.
 
-If you subscribe during the trial, the paid period starts when the trial ends, so you lose none of it.
+The trial runs on the Learning plan. If you subscribe during it, the paid period starts with the plan and the storage you chose when the trial ends, so you lose none of it.
 
 ![The center’s subscription during the trial: the plan, the days left and the last day, then the billing period, monthly or yearly, with prices including VAT](media:help.subscription-and-payment.step1.desk.en "browser: Step 1: monthly or yearly")
 
@@ -126,6 +150,30 @@ The reference number shows on the “Center subscription” page with its “Val
 - The renewal invoice is issued automatically before the period ends: seven days before for monthly payment, fourteen days before for yearly, and you get a notification about it.
 - Open the invoice on the “Center subscription” page and press “Pay now”.
 - To change the billing period, press “Change the billing period to …” on the open invoice: it is cancelled and a new invoice is issued for the period you chose.
+
+### Upgrading to the Learning plan or adding storage mid-period
+
+During a paid period, the center’s owner can move from the Basic plan to the Learning plan, or add packs of “Extra learning storage 5 GB” to the Learning plan, on the “Center subscription” page:
+1. Under “Your plan”, press “Upgrade to the Learning plan” or “Add storage”, and choose the number of packs if you want.
+2. Check the amount before you confirm: you pay the price difference for the days left in the current period only, and each line shows its days and its first and last dates.
+3. Press “Confirm”, then pay by any payment method. The new plan or storage works as soon as the payment is confirmed, and the period’s end does not change.
+
+Example: if you upgrade on day 19 of a 30-day month, you pay the monthly price difference between the plans for 12 of the 30 days, because the day you upgrade counts.
+
+- If the next renewal is already paid, the page shows “You can upgrade or add storage from …”: the first day of the new period.
+- If a renewal was issued and is not paid yet, it is cancelled when you upgrade and issued again with the new plan.
+
+### Changing the plan or the storage at renewal
+
+Before you pay the renewal, press “Change at the renewal” under “Your plan” and choose what your center’s subscription renews on: the Basic plan instead of the Learning plan, fewer extra storage packs, or another billing period, then press “Save the choice”. Your choice applies from the first day of the new period, and your current plan and storage stay until the end of the paid period.
+
+After moving to the Basic plan, “Learning” stops for your staff and students, but nothing is deleted: courses, quizzes, files and students’ results are kept, and come back as they were when you upgrade to the Learning plan. If your learning files are over the storage after packs are removed, lessons stay as they are, and new uploads stop until you add space.
+
+> **“Learning continues on your plan until …”** This message shows in a center on the Basic plan that had “Learning” before the two plans were launched: “Learning” continues until the end of its paid period, so press “Choose a plan” in it and choose the Learning plan for the renewal to keep it without a break.
+
+### Learning storage
+
+The Learning plan includes 5 GB for learning files, and each “Extra learning storage 5 GB” pack adds 5 GB. The PDFs, pictures and diagrams in your lessons count, and so do the videos you upload, once converted, in all their qualities; a video’s original file, kept for 30 days for reprocessing, does not. The details are in [Learning: online courses and quizzes](/help/portal/learning).
 
 ### If a payment is late
 

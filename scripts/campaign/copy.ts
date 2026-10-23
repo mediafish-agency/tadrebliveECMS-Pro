@@ -4,8 +4,9 @@
  * and the ready URL of every ad, the budget plan under 15,000 EGP a month. `docs.ts` writes it to docs/campaigns/*.csv
  * and the generated blocks of docs/CAMPAIGNS.md; `check.ts` (and scripts/test/campaign.spec.ts) verifies it.
  *
- * Claims (owner): only what the product does today — the 14-day trial without payment details, one plan
- * «الباقة الاحترافية» at 1,140 EGP a month or 11,400 a year VAT included, WhatsApp from the center's own number with
+ * Claims (owner): only what the product does today — the 14-day trial without payment details, two plans (Phase 10):
+ * «الباقة الأساسية» at 1,140 EGP a month or 11,400 a year and «باقة التعلّم» (with «التعلّم») at 1,640 / 16,400, VAT
+ * included — the ads sell the Basic plan's features, so their price is the Basic plan's —, WhatsApp from the center's own number with
  * delivered / read ticks, the WhatsApp inbox, center websites, the guardian portal, attendance with cards and the self
  * check-in device, the reception screen with thermal receipts, payments and installments, marks and the results link.
  * No testimonial, no customer count, no «#1», no invented figure. Keywords may be colloquial («سنتر», «سيستم»); every
@@ -147,12 +148,12 @@ export const META_COPY: Record<ConceptId | 'retarget', Record<Lang, MetaCopy>> =
   },
   trial: {
     ar: {
-      primary: 'الحضور والتحصيل والدرجات ورسائل واتساب وموقع المركز وبوابة أولياء الأمور في نظام واحد، يعمل في المتصفح على الكمبيوتر والهاتف دون تثبيت. باقة واحدة بكل المزايا: 1,140 ج.م شهريًا أو 11,400 ج.م سنويًا، شاملة ضريبة القيمة المضافة. ابدأ تجربتك المجانية لمدة 14 يومًا، دون بيانات دفع.',
+      primary: 'الحضور والتحصيل والدرجات ورسائل واتساب وموقع المركز وبوابة أولياء الأمور في نظام واحد، يعمل في المتصفح على الكمبيوتر والهاتف دون تثبيت. الباقة الأساسية: 1,140 ج.م شهريًا أو 11,400 ج.م سنويًا، شاملة ضريبة القيمة المضافة. ابدأ تجربتك المجانية لمدة 14 يومًا، دون بيانات دفع.',
       headline: 'مركزك التعليمي في نظام واحد',
       description: 'تجربة مجانية 14 يومًا',
     },
     en: {
-      primary: 'Attendance, fees, marks, WhatsApp messages, a center website and a parent portal in one system that runs in the browser on a computer or a phone, with nothing to install. One plan with every feature: EGP 1,140 a month or EGP 11,400 a year, VAT included. Start your 14-day free trial, no payment details.',
+      primary: 'Attendance, fees, marks, WhatsApp messages, a center website and a parent portal in one system that runs in the browser on a computer or a phone, with nothing to install. The Basic plan: EGP 1,140 a month or EGP 11,400 a year, VAT included. Start your 14-day free trial, no payment details.',
       headline: 'Your whole center in one system',
       description: '14-day free trial',
     },
@@ -285,7 +286,7 @@ export const AD_GROUPS: AdGroup[] = [
     ],
     descriptions: [
       'سجّل الحضور بمسح البطاقة، وحصّل الرسوم واطبع الإيصال، وأرسل الغياب لأولياء الأمور.',
-      'باقة واحدة بكل المزايا: 1,140 ج.م شهريًا أو 11,400 ج.م سنويًا، شاملة الضريبة.',
+      'الباقة الأساسية: 1,140 ج.م شهريًا أو 11,400 ج.م سنويًا، شاملة الضريبة.',
       'تجربة مجانية 14 يومًا بكل المزايا، دون بيانات دفع. يعمل في المتصفح دون تثبيت.',
       'رسائل واتساب من رقم مركزك، وموقع للمركز، وبوابة لأولياء الأمور، كلها في الباقة.',
     ],
@@ -349,13 +350,13 @@ export const AD_GROUPS: AdGroup[] = [
   {
     id: 'pricing', lang: 'ar', intent: 'price of center software', path: '/pricing', paths: ['الأسعار', 'الباقة'],
     headlines: [
-      'أسعار برنامج إدارة المراكز', 'باقة واحدة بكل المزايا', '1,140 ج.م شهريًا', '11,400 ج.م سنويًا', 'الأسعار شاملة الضريبة',
+      'أسعار برنامج إدارة المراكز', 'باقتان بسعر ثابت لكل مركز', '1,140 ج.م شهريًا', '11,400 ج.م سنويًا', 'الأسعار شاملة الضريبة',
       'الاشتراك السنوي بسعر 10 أشهر', 'لا رسوم على عدد الطلاب', 'تجربة مجانية 14 يومًا', 'دون بيانات دفع للبدء', 'ادفع بالبطاقة أو في فوري',
-      'فاتورة بكل دفعة', 'لا نخصم أي مبلغ تلقائيًا', 'الحضور والتحصيل وواتساب', 'موقع وبوابة لأولياء الأمور', 'الباقة الاحترافية',
+      'فاتورة بكل دفعة', 'لا نخصم أي مبلغ تلقائيًا', 'الحضور والتحصيل وواتساب', 'موقع وبوابة لأولياء الأمور', 'باقة التعلّم 1,640 ج.م شهريًا',
     ],
     descriptions: [
-      'الباقة الاحترافية بكل المزايا: 1,140 ج.م شهريًا أو 11,400 ج.م سنويًا، شاملة الضريبة.',
-      'لا رسوم على عدد الطلاب، ولا إضافات مدفوعة. واتساب للأعمال والموقع والبوابة مشمولة.',
+      'الباقة الأساسية 1,140 ج.م شهريًا، وباقة التعلّم 1,640 ج.م شهريًا، شاملتان الضريبة.',
+      'لا رسوم على عدد الطلاب. واتساب للأعمال والموقع والبوابة مشمولة في الباقتين.',
       'ادفع بالبطاقة البنكية أو المحفظة الإلكترونية أو في منافذ فوري، وتصلك فاتورة بكل دفعة.',
       'ابدأ بتجربة مجانية 14 يومًا بكل المزايا، دون بيانات دفع.',
     ],
@@ -364,12 +365,12 @@ export const AD_GROUPS: AdGroup[] = [
     id: 'brand', lang: 'ar', intent: 'brand searches', path: '/', paths: ['ECMS-Pro', ''],
     headlines: [
       'ECMS Pro', 'ECMS Pro لإدارة المراكز', 'نظام إدارة المراكز التعليمية', 'جرّب ECMS Pro مجانًا 14 يومًا', 'دون بيانات دفع للبدء',
-      'الحضور والتحصيل والدرجات', 'رسائل واتساب من رقم مركزك', 'بوابة لأولياء الأمور', 'باقة واحدة بكل المزايا', '1,140 ج.م شهريًا شاملة الضريبة',
+      'الحضور والتحصيل والدرجات', 'رسائل واتساب من رقم مركزك', 'بوابة لأولياء الأمور', 'باقتان بسعر ثابت لكل مركز', '1,140 ج.م شهريًا شاملة الضريبة',
       'بالعربية والإنجليزية', 'يعمل على الكمبيوتر والهاتف', 'قاعدة بيانات مستقلة لكل مركز', 'احجز عرضًا توضيحيًا', 'موقع لمركزك مشمول في الباقة',
     ],
     descriptions: [
       'ECMS Pro: الحضور بمسح البطاقة، والتحصيل وطباعة الإيصال، ورسائل واتساب من رقم مركزك.',
-      'باقة واحدة بكل المزايا: 1,140 ج.م شهريًا أو 11,400 ج.م سنويًا، شاملة الضريبة.',
+      'الباقة الأساسية: 1,140 ج.م شهريًا أو 11,400 ج.م سنويًا، شاملة الضريبة.',
       'تجربة مجانية 14 يومًا بكل المزايا، دون بيانات دفع. يعمل في المتصفح دون تثبيت.',
       'موقع للمركز وبوابة لأولياء الأمور ومحادثات واتساب، كلها مشمولة في الباقة.',
     ],
@@ -379,11 +380,11 @@ export const AD_GROUPS: AdGroup[] = [
     headlines: [
       'Education Center Software', 'Tuition Center Management', 'Try ECMS Pro Free for 14 Days', 'No Payment Details to Start', 'Attendance With a Card Scan',
       'Thermal Receipts With QR', 'WhatsApp From Your Own Number', 'A Portal for Parents', 'A Website for Your Center', 'EGP 1,140 a Month, VAT Incl.',
-      'Arabic and English', 'Runs in Your Browser', 'One Plan, Every Feature', 'Teachers Never See the Money', 'Import Students From Excel',
+      'Arabic and English', 'Runs in Your Browser', 'Two Plans, Flat Prices', 'Teachers Never See the Money', 'Import Students From Excel',
     ],
     descriptions: [
       'Take attendance with a card scan, collect fees, print receipts and message parents.',
-      'One plan with every feature: EGP 1,140 a month or EGP 11,400 a year, VAT included.',
+      'The Basic plan: EGP 1,140 a month or EGP 11,400 a year, VAT included.',
       'Start a 14-day free trial with every feature and no payment details. Nothing to install.',
       'WhatsApp from your center’s number, a center website and a parent portal, all included.',
     ],
@@ -392,13 +393,13 @@ export const AD_GROUPS: AdGroup[] = [
 
 /** Account-level assets for the Search campaign (sitelinks ≤ 25 + 2 × 35; callouts ≤ 25; snippet values ≤ 25). */
 export const GOOGLE_ASSETS: { kind: 'sitelink' | 'callout' | 'snippet' | 'price' | 'business name'; lang: Lang; text: string; line1?: string; line2?: string; path?: string; limit: number }[] = [
-  { kind: 'sitelink', lang: 'ar', text: 'الأسعار', line1: 'باقة واحدة بكل المزايا', line2: 'شاملة ضريبة القيمة المضافة', path: '/pricing', limit: 25 },
+  { kind: 'sitelink', lang: 'ar', text: 'الأسعار', line1: 'باقتان بسعر ثابت لكل مركز', line2: 'شاملة الضريبة', path: '/pricing', limit: 25 },
   { kind: 'sitelink', lang: 'ar', text: 'رسائل واتساب', line1: 'من رقم مركزك بضغطة واحدة', line2: 'بحالة التسليم والقراءة', path: '/p/whatsapp-messages', limit: 25 },
   { kind: 'sitelink', lang: 'ar', text: 'الحضور والاستقبال', line1: 'بمسح بطاقة الطالب', line2: 'وجهاز حضور ذاتي عند الباب', path: '/p/attendance-reception', limit: 25 },
   { kind: 'sitelink', lang: 'ar', text: 'الرسوم والإيصالات', line1: 'إيصال حراري برمز QR', line2: 'الأقساط والمتأخرات لكل طالب', path: '/p/fees-receipts', limit: 25 },
   { kind: 'sitelink', lang: 'ar', text: 'موقع المركز', line1: 'أربعة تصميمات جاهزة', line2: 'مشمول في الباقة', path: '/p/center-website', limit: 25 },
   { kind: 'sitelink', lang: 'ar', text: 'احجز عرضًا توضيحيًا', line1: 'اطلب عرضًا للنظام', line2: 'ويتواصل معك فريقنا', path: '/demo', limit: 25 },
-  { kind: 'sitelink', lang: 'en', text: 'Pricing', line1: 'One plan with every feature', line2: 'VAT included', path: '/en/pricing', limit: 25 },
+  { kind: 'sitelink', lang: 'en', text: 'Pricing', line1: 'Two plans, flat prices', line2: 'VAT included', path: '/en/pricing', limit: 25 },
   { kind: 'sitelink', lang: 'en', text: 'WhatsApp messages', line1: 'From your center’s number', line2: 'With delivered and read ticks', path: '/en/p/whatsapp-messages', limit: 25 },
   { kind: 'sitelink', lang: 'en', text: 'Attendance and reception', line1: 'With a student card scan', line2: 'And self check-in at the door', path: '/en/p/attendance-reception', limit: 25 },
   { kind: 'sitelink', lang: 'en', text: 'Book a demo', line1: 'Ask for a walkthrough', line2: 'Our team will contact you', path: '/en/demo', limit: 25 },
@@ -408,8 +409,9 @@ export const GOOGLE_ASSETS: { kind: 'sitelink' | 'callout' | 'snippet' | 'price'
     .map((text) => ({ kind: 'callout' as const, lang: 'en' as const, text, limit: 25 })),
   ...['الحضور والحضور الذاتي', 'شاشة الاستقبال', 'المدفوعات والأقساط', 'الدرجات والنتائج', 'واتساب للأعمال', 'موقع المركز', 'بوابة أولياء الأمور']
     .map((text) => ({ kind: 'snippet' as const, lang: 'ar' as const, text, line1: 'Service catalog / كتالوج الخدمات', limit: 25 })),
-  { kind: 'price', lang: 'ar', text: 'الباقة الاحترافية', line1: '1,140 EGP / month', line2: 'كل المزايا، شاملة الضريبة', path: '/pricing', limit: 25 },
-  { kind: 'price', lang: 'ar', text: 'الاشتراك السنوي', line1: '11,400 EGP / year', line2: 'كل المزايا، شاملة الضريبة', path: '/pricing', limit: 25 },
+  { kind: 'price', lang: 'ar', text: 'الباقة الأساسية', line1: '1,140 EGP / month', line2: 'شاملة الضريبة', path: '/pricing', limit: 25 },
+  { kind: 'price', lang: 'ar', text: 'الأساسية سنويًا', line1: '11,400 EGP / year', line2: 'شاملة الضريبة', path: '/pricing', limit: 25 },
+  { kind: 'price', lang: 'ar', text: 'باقة التعلّم', line1: '1,640 EGP / month', line2: 'ومعها التعلّم الإلكتروني', path: '/pricing', limit: 25 },
   { kind: 'business name', lang: 'ar', text: 'ECMS Pro', limit: 25 },
 ];
 

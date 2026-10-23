@@ -17,6 +17,7 @@ import { saasPeriodEnd } from '../../../src/commerce/billing/period.js';
 import { OdooService } from '../../../src/commerce/odoo/odoo.service.js';
 import { runInPlatformTx } from '../../../src/core/tenancy/tenant-context.js';
 import { platformDb } from '../../../src/db/platform-db.js';
+import { sql } from 'drizzle-orm';
 import { PLATFORM } from '../harness.js';
 
 const t = await startCartHarness();
@@ -31,6 +32,9 @@ describe.skipIf(!h.up)('«إضافة بطاقة جديدة»: pay/card/add (inte
   /** ECMS keeps an order's methods a minute (list_payment_methods): forgotten after a test flips Odoo's setup */
   const forgetMethods = () => (t.pay as unknown as { methodsCache: Map<string, unknown> }).methodsCache.clear();
   const fresh = async () => {
+    // a test before paid the center's order (its next period pending): that period has started — Phase 10 review #1
+    // refuses a period after a pending one (checkout_blocked renewal_paid)
+    await platformDb().execute(sql`update subscriptions set pending_plan_id = null, pending_from = null where tenant_id = ${center.tenantId}`);
     const r = await h.call<SaasOrderView>('POST', API.saas.subscriptionOrders.create, { ...as(), body: { period: 'month' } });
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     ref = r.body.order.ref;

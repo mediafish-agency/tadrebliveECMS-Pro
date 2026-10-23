@@ -131,8 +131,10 @@ describe.skipIf(!up)('CMS seed (integration, throw-away platform DB)', () => {
     const db = platformDb();
     const [plan] = await db.select().from(saasPlans).where(eq(saasPlans.code, 'standard'));
     expect(plan!.features).toEqual(SEED_PLAN_FEATURES);
+    // Phase 10: platform migration 0018 re-tagged the row (0002's tagline) before the seed ran; the seed's is the same text
     expect(plan!.tagline).toEqual(SEED_PLAN_TAGLINE);
-    const prices = await db.execute(sql`select count(*)::int as n from plan_prices`);
+    // the seed never writes a price: the standard plan has none (0018 inserts the Learning plan's and the pack's)
+    const prices = await db.execute(sql`select count(*)::int as n from plan_prices pp join plans p on p.id = pp.plan_id where p.code = 'standard'`);
     expect((prices.rows[0] as { n: number }).n).toBe(0);
   });
 

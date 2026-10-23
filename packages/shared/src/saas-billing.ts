@@ -22,6 +22,7 @@ import type { L, Lang } from './i18n.js';
 import type { CenterSubscriptionView, OdooEnvironment, SaasPeriod, SubscriptionState } from './commerce.js';
 import type { OdooCartConfig, OdooOrderEventType, SaasBillingMode, SaasCartView, SaasOrderDto, SaasOrderState } from './saas-orders.js';
 import type { SaasOrderReconcileFinding } from './saas-orders-admin.js';
+import type { SaasCheckoutAddonOption, SaasCheckoutPlanOption, SaasLineDto } from './saas-plans.js';
 
 /* ================================================================== 1. ECMS vocabulary (platform DB, migration 0005) */
 
@@ -47,8 +48,18 @@ export const isSaasInvoiceState = (s: unknown): s is SaasInvoiceState => (SAAS_I
  * T-7 monthly / T-14 yearly for the next period), reactivation (a locked / ended center pays to come back; the period
  * starts on the issue date), manual (issued by an admin, e.g. founding → paid).
  */
-export const SAAS_INVOICE_KINDS = ['initial', 'renewal', 'reactivation', 'manual'] as const;
+/**
+ * Phase 10 (B1's merge; migration 0018 widened the CHECK): + `change` — a mid-period upgrade / packs bought now (cart mode:
+ * the order kind; its mirror invoice). Invoice mode never issues one.
+ */
+export const SAAS_INVOICE_KINDS = ['initial', 'renewal', 'reactivation', 'manual', 'change'] as const;
 export type SaasInvoiceKind = (typeof SAAS_INVOICE_KINDS)[number];
+/**
+ * Phase 10 (migration 0018 widens billing_invoices_kind_chk): + `change` — the MIRROR invoice of a paid `change` order
+ * (saas-orders.ts SAAS_ORDER_KINDS_P10). Invoice mode never issues one. B1 widens SAAS_INVOICE_KINDS in its merge.
+ */
+export const SAAS_INVOICE_KINDS_P10 = ['initial', 'renewal', 'reactivation', 'manual', 'change'] as const;
+export type SaasAnyInvoiceKind = (typeof SAAS_INVOICE_KINDS_P10)[number];
 
 /**
  * `billing_invoices.cancel_reason` (set with `cancelled` / `credited`):
@@ -427,6 +438,28 @@ export interface OdooInvoice {
   credit_notes: OdooCreditNoteRef[];
   /** secret-bearing (access_token) */
   pdf_url: string | null;
+  /**
+   * v1.4 (docs/ODOO-ECMS-API.md §24.5): the invoice's product lines (absent from a v1.3 Odoo). ECMS compares an order's
+   * mirror with its order's lines (product, quantity, total per product) besides the total (B1)
+   */
+  lines?: OdooInvoiceLine[];
+  /**
+   * ECMS's reading of the answer (apps/api odoo-client.ts), never on the wire: `lines` was sent but could not be read —
+   * B1 treats it as a per-product mismatch (review #8), never as the lines of a v1.3 invoice (absent)
+   */
+  lines_malformed?: true;
+}
+
+/** v1.4: one product line of an ECMS invoice (the `display_type = 'product'` move lines, in sequence order). */
+export interface OdooInvoiceLine {
+  product_code: string;
+  description: string;
+  quantity: number;
+  price_unit_gross: number;
+  /** the line's total VAT included, and Odoo's split */
+  amount_total: number;
+  amount_untaxed: number;
+  amount_tax: number;
 }
 
 export interface OdooGetInvoicesRequest {
@@ -615,12 +648,19 @@ export interface SaasInvoiceDto {
   pdfUrl: string | null;
   /** ISO timestamp */
   createdAt: string;
+  /** Phase 10: its lines (a mirror: its order's; an invoice of an earlier release: its one plan line) */
+  lines?: SaasLineDto[];
 }
 
-/** Why «الاشتراك الآن» / «الدفع الآن» is not offered (the page shows «التواصل معنا» or the matching hint). */
+/**
+ * Why «الاشتراك الآن» / «الدفع الآن» is not offered (the page shows «التواصل معنا» or the matching hint). Phase 10
+ * review #1: `renewal_paid` — the next period is already paid (subscriptions.pending_from set, D12): no document of a
+ * period after it is offered or issued until that period has started (v1; the owner's checkout, the console's issue
+ * and the lifecycle's renewal alike).
+ */
 export const SAAS_CHECKOUT_BLOCKS = [
   'billing_disabled', 'kill_switch', 'billing_not_ready', 'test_tenant_only', 'founding', 'plan_not_billable', 'price_not_set',
-  'details_required', 'invoice_open', 'order_open',
+  'details_required', 'invoice_open', 'order_open', 'renewal_paid',
 ] as const;
 export type SaasCheckoutBlock = (typeof SAAS_CHECKOUT_BLOCKS)[number];
 
@@ -640,6 +680,15 @@ export interface SaasCenterBillingView {
      * for an active subscription, the issue date after a lock (§4.1); null when no checkout applies
      */
     periodStart: string | null;
+    /** Phase 10: the plans the owner may choose (public, billable, priced) — the plan in force marked `current` */
+    plans?: SaasCheckoutPlanOption[];
+    /** Phase 10: the add-ons for sale with a plan that has their entitlement (the storage pack: the Learning plan) */
+    addons?: SaasCheckoutAddonOption[];
+    /**
+     * Phase 10: mediafish takes order lines (get_config.cart.lines; cart mode): packs and mid-period changes are offered
+     * only then — a plan alone is one line and works with a v1.3 mediafish too
+     */
+    linesSupported?: boolean;
   };
   /** null = never entered (the form starts from the center's names and the owner's phone) */
   details: SaasBillingDetails | null;
@@ -657,9 +706,13 @@ export interface SaasCenterBillingView {
   cart: SaasCartView | null;
 }
 
-/** POST API.saas.subscriptionBilling.checkout — «الاشتراك الآن» / a period change before payment. */
+/**
+ * POST API.saas.subscriptionBilling.checkout — «الاشتراك الآن» / a period change before payment (invoice mode). Phase 10:
+ * `planCode` (absent = the plan in force); packs are cart mode only (SaasCreateOrderRequest.addons).
+ */
 export interface SaasCheckoutRequest {
   period: SaasPeriod;
+  planCode?: string;
 }
 export interface SaasCheckoutResponse {
   invoice: SaasInvoiceDto;
@@ -922,8 +975,19 @@ export const SAAS_READINESS_KEYS = [
   'providers_enabled', 'prices_set', 'products_synced', 'totp_enrolled', 'clock_skew', 'callback_seen',
   // cart payments (C0): get_config.cart answers available; at least one cart method (production: enabled + server_side)
   'cart_api', 'cart_methods',
+  // Phase 10 (B1's merge): SAAS_READINESS_KEYS_P10
+  'product_codes', 'addon_prices_set', 'cart_lines',
 ] as const;
 export type SaasReadinessKey = (typeof SAAS_READINESS_KEYS)[number];
+/**
+ * Phase 10's readiness items (B1 appends them to SAAS_READINESS_KEYS in its merge, with the console's labels — W2):
+ *  - product_codes      every active plan / add-on price has its OWN mediafish product code, unique across all of them
+ *                       (required: an empty code falls back to ECMS-STD-*, the Basic plan's product);
+ *  - addon_prices_set   every active public add-on has an active price for each period its plans sell (required);
+ *  - cart_lines         get_config.cart.lines (v1.4) — informative: without it packs and changes are not offered.
+ */
+export const SAAS_READINESS_KEYS_P10 = ['product_codes', 'addon_prices_set', 'cart_lines'] as const;
+export type SaasReadinessKeyP10 = (typeof SAAS_READINESS_KEYS_P10)[number];
 export interface SaasBillingReadiness {
   environment: OdooEnvironment;
   /** every required item is ok */

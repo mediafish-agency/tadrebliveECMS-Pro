@@ -127,6 +127,13 @@
       "when": 1792667425162,
       "tag": "0017_learning_workers",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1792757281233,
+      "tag": "0018_plans_addons",
+      "breakpoints": true
     }
   ]
 }

@@ -36,6 +36,12 @@
  * DELETE soft-deletes (status `deleted`: its bytes stop counting at once; the files are purged by L-A1's retention).
  * GET …/file: a PDF's 5-minute presigned GET (inline). The DTO never carries a key, a source URL or an upload id.
  *
+ * Phase 10 (B2; docs/PHASE10-PLANS-PLAN.md §3.4, D14; CONTRACTS «Phase 10 — step 0» Rules 6): the storage accounting of
+ * storage-quota.ts — a VIDEO's start reserves its renditions' upper bound (lrnVideoReserveBytes with the start body's
+ * optional `durationSec`, the duration the browser read, and «جودة 1080p»; without a duration, the source's size), its
+ * completion KEEPS that reservation (the stored source never counts); the DTO's `quotaBytes` is what the file counts
+ * (lrnCountedBytes); every 409 learn_quota_exceeded carries `upsell` and `owner` (learnQuotaExceeded).
+ *
  * O1 (p9-fix, the security review's open item): a presigned URL cannot be revoked, so a single PUT's URL outlived the
  * completion and could replace the checked object (or, its size unsigned, park a bigger one, uncounted). Now its size
  * and type are signed, it lives 15 minutes, and it names the STAGING key only: a late PUT rewrites `up/<key>` — never
@@ -49,7 +55,7 @@ import { Inject, Injectable, Logger, Optional, type OnModuleDestroy } from '@nes
 import { and, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
-  LRN_PDF_MIME, LRN_UPLOAD_LIMITS, LRN_VIDEO_EXTENSIONS, LRN_VIDEO_MIMES, MEDIA_STORAGE_ERRORS, resolveLimitValue,
+  LRN_PDF_MIME, LRN_UPLOAD_LIMITS, LRN_VIDEO_EXTENSIONS, LRN_VIDEO_MIMES, MEDIA_STORAGE_ERRORS, lrnCountedBytes, resolveLimitValue,
   type LrnFileLink, type LrnMediaDto, type LrnMediaFailure, type LrnMediaKind, type LrnMediaListResponse, type LrnMediaStatus,
   type LrnUploadPartsResponse, type LrnUploadStartResponse,
 } from '@ecms/shared';
@@ -68,7 +74,7 @@ import { LIMITS_RESOLVER, type LearningStore, type LimitsResolver } from '../con
 import { learnError } from '../learning-http.js';
 import { authorScope, type AuthorScope } from '../authoring/scope.js';
 import { shareContentWith } from './doc-media.js';
-import { LearningStorageQuota, lockQuota, storageUsed } from './storage-quota.js';
+import { learnQuotaExceeded, LearningStorageQuota, lockQuota, storageUsed, videoStartReservation } from './storage-quota.js';
 // Phase 9b (L-V1's hunk): protected video — a completed source is queued for the worker (it waits `uploaded` without
 // the bucket + CDN: video-store.ts), a deleted video's job / keys / segments go, and the DTO carries the queue's stage,
 // progress, place and ETA
@@ -93,6 +99,8 @@ export const UploadStartSchema = z.strictObject({
   name: z.string().trim().min(1).max(200),
   bytes: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
   mime: z.string().trim().toLowerCase().max(100),
+  /** Phase 10 (B2): a video's duration as the browser read it (seconds; optional) — its reservation's bound */
+  durationSec: z.number().positive().max(7 * 24 * 3600).nullable().optional(),
 });
 export const UploadPartsSchema = z.strictObject({ from: z.number().int().min(1).max(10_000), count: z.number().int().min(1).max(U.morePartsMax) });
 export const UploadCompleteSchema = z.strictObject({
@@ -175,13 +183,24 @@ export async function mediaUsage(conn: TenantConn, ids: readonly number[]): Prom
   return new Map((r.rows as { id: number; n: number }[]).map((x) => [Number(x.id), Number(x.n)]));
 }
 
+/** Does a row's reservation still hold (storage-quota.ts LIVE_RESERVATION_SQL)? */
+const reservationLive = (row: Pick<MediaRow, 'status' | 'uploadExpiresAt'>, now = Date.now()): boolean =>
+  row.status !== 'failed' && (row.status !== 'uploading' || !row.uploadExpiresAt || new Date(row.uploadExpiresAt).getTime() > now);
+
+/** What a file counts against learningStorageBytes now (THE accounting rule, @ecms/shared lrnCountedBytes). */
+export const countedBytesOf = (row: Pick<MediaRow, 'kind' | 'status' | 'storedBytes' | 'reservedBytes' | 'srcBytes' | 'srcKey' | 'uploadExpiresAt'> & Partial<Pick<MediaRow, 'readyAt' | 'createdAt'>>): number => lrnCountedBytes({
+  kind: row.kind, status: row.status, storedBytes: Number(row.storedBytes ?? 0), reservedBytes: Number(row.reservedBytes ?? 0),
+  srcBytes: row.srcBytes === null || row.srcBytes === undefined ? null : Number(row.srcBytes), srcKept: !!row.srcKey, reservationLive: reservationLive(row),
+  readyAt: row.readyAt ?? row.createdAt ?? null,
+});
+
 /** The DTO of a file (never a key, a source URL or an upload id). */
 export function toLrnMediaDto(row: MediaRow, usedBy: number, owner: { id: number; name: string } | null): LrnMediaDto {
   const variants = row.kind === 'image' ? [...(row.variants ?? [])].sort((a, b) => a.w - b.w).map((v) => ({ w: v.w, path: v.path })) : null;
   return {
     id: row.id, kind: row.kind, status: row.status, title: row.title, mime: row.mime ?? null,
     bytes: row.kind === 'image' ? row.storedBytes : (row.srcBytes ?? 0),
-    quotaBytes: row.storedBytes + row.reservedBytes,
+    quotaBytes: countedBytesOf(row),
     durationSec: row.durationMs === null || row.durationMs === undefined ? null : Math.round(row.durationMs / 1000),
     width: row.width ?? null, height: row.height ?? null,
     progress: null, stage: null, queuePosition: null, etaSec: null,
@@ -225,6 +244,13 @@ export class LearningMediaService implements OnModuleDestroy {
     // L-A1's LimitsModule (always injected in the app since p9-int); the fallback below is for a graph without it
     @Optional() @Inject(LIMITS_RESOLVER) private readonly limits?: LimitsResolver,
   ) {}
+
+  /** «جودة 1080p» of the center (the request's lrn_settings row when the gate read it). */
+  private async video1080p(): Promise<boolean> {
+    const row = ctx().learning?.settings;
+    if (row) return row.video1080p === true;
+    return (await one<{ v: boolean }>(tdb(), sql`select video_1080p as v from lrn_settings where id = 1`))?.v === true;
+  }
 
   private async maxSourceBytes(): Promise<number> {
     const t = currentTenant();
@@ -299,6 +325,9 @@ export class LearningMediaService implements OnModuleDestroy {
     this.rate(t.id, s.userId);
     const mime = b.kind === 'pdf' ? LRN_PDF_MIME : b.mime;
     const owner = s.limited ? s.teacherId : null;
+    // Phase 10 (D14): a video reserves its renditions' upper bound (the source's size without a duration), a PDF its size
+    // review #2: the duration never below the file's floor (a high source bitrate) until the probe knows it
+    const reserve = b.kind === 'video' ? videoStartReservation(b.bytes, b.durationSec, await this.video1080p()) : b.bytes;
 
     const { mediaId, key } = await runInTx(async (tx) => {
       await lockQuota(tx);
@@ -312,8 +341,8 @@ export class LearningMediaService implements OnModuleDestroy {
       const id = row!.id;
       const k = b.kind === 'pdf' ? `doc/t${t.id}/${id}/${randomUUID()}.pdf` : `src/t${t.id}/${id}/${randomUUID()}`;
       await tx.update(lrnMedia).set({ srcKey: k }).where(eq(lrnMedia.id, id));
-      const r = await this.quota.reserve(tx, id, b.bytes);
-      if (!r.ok) throw learnError('learn_quota_exceeded', { used: r.used, reserved: r.reserved, limit: r.limit });
+      const r = await this.quota.reserve(tx, id, reserve);
+      if (!r.ok) throw await learnQuotaExceeded(r);
       return { mediaId: id, key: k };
     });
 
@@ -433,7 +462,9 @@ export class LearningMediaService implements OnModuleDestroy {
       throw learnError('learn_file_invalid');
     }
     await runInTx(async (tx) => {
-      await this.quota.settle(tx, id, declared);
+      // Phase 10 (D14): a video's reservation (its renditions' bound) is KEPT until the transcode completes
+      if (kind === 'video') await this.quota.settleKeep(tx, id, declared);
+      else await this.quota.settle(tx, id, declared);
       await tx.update(lrnMedia).set({
         status: kind === 'pdf' ? 'ready' : 'uploaded', uploadId: null, uploadExpiresAt: null, failure: null,
         readyAt: kind === 'pdf' ? (sql`now()` as unknown as Date) : null, updatedAt: sql`now()` as unknown as Date, updatedBy: s.userId,
@@ -514,7 +545,7 @@ export class LearningMediaService implements OnModuleDestroy {
     }
     const { value: limit } = await this.quota.limit();
     const before = await storageUsed(tdb());
-    if (before.used + before.reserved + total > limit) throw learnError('learn_quota_exceeded', { used: before.used, reserved: before.reserved, limit });
+    if (before.used + before.reserved + total > limit) throw await learnQuotaExceeded({ ...before, limit });
     for (const f of files) await putPublicMediaFile(f.rel, f.bytes);
 
     const save = () => runInTx(async (tx) => {
@@ -525,7 +556,7 @@ export class LearningMediaService implements OnModuleDestroy {
         return again.id;
       }
       const q = await storageUsed(tx);
-      if (q.used + q.reserved + total > limit) throw learnError('learn_quota_exceeded', { used: q.used, reserved: q.reserved, limit });
+      if (q.used + q.reserved + total > limit) throw await learnQuotaExceeded({ ...q, limit });
       const [row] = await tx.insert(lrnMedia).values({
         kind: 'image', status: 'ready', title: meta.data.name || sha.slice(0, 12), mime: 'image/webp', ownerTeacherId: s.limited && s.teacherId! > 0 ? s.teacherId : null,
         sha256: sha, variants, width: top.w, height: top.h, storedBytes: total, readyAt: sql`now()` as unknown as Date, createdBy: s.userId, updatedBy: s.userId,

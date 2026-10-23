@@ -17,6 +17,12 @@
  * idempotent; C0): billing_orders (an Odoo order and its current payment attempt; no invoice exists before payment) and
  * the `order_id` / `order_ref` columns that tie the mirror invoice, its payments, the ops and the events to it.
  *
+ * Phase 10 two plans and add-ons (docs/PHASE10-PLANS-PLAN.md; @ecms/shared saas-plans.ts; migration
+ * drizzle/platform/0018_plans_addons.sql, hand-edited to be idempotent; p10-0): `plans.entitlements`, the `addons` catalog
+ * and its `addon_prices`, `subscription_addons` (a subscription's packs: in force, for the next renewal, paid ahead),
+ * `billing_lines` (an order's / an invoice-mode invoice's lines; rows of earlier releases have none), the subscription's
+ * grace and pending plan, the kind `change` and the cancel reason `repriced`.
+ *
  * Phase 3 center websites (docs/SAAS-DESIGN.md §2.3; migration drizzle/platform/0007_site_publications.sql, hand-edited
  * to be idempotent; p3-0): site_publications (one published snapshot per center, the previous one kept for a one-step
  * rollback; ecms_site_ro reads its live columns only) and site_refresh_queue (durable dirty marks for the data
@@ -31,6 +37,7 @@ import type {
   SaasInvoiceState, SaasPaymentMethod, SaasPeriod, SaasPlanFeature, SaasReconcileStatus, SaasUtm, SignupStatus, SitePageDoc, SiteSeo, StudentsRange,
   SubscriptionBillingMode, SubscriptionState, TenantSource, SaasFirstTouch, TrackingAdContext,
   OdooOrderState, SaasCartMethod, SaasOrderAttempt, SaasOrderCancelReason, SaasOrderState, LearningJobKind, LearningJobStatus,
+  LimitKey, PlanEntitlementKey, PlanEntitlements, SaasLineKind,
 } from '@ecms/shared';
 
 const ts = () => timestamp({ withTimezone: true });
@@ -166,15 +173,18 @@ export const saasPlans = pgTable('plans', {
   isPublic: boolean().notNull().default(false),
   trialDays: smallint().notNull().default(14),
   highlight: boolean().notNull().default(false),
-  /** stored, never enforced (non-goal) */
+  /** enforced since Phase 9 (core/limits: the center's override ?? the plan's ?? LIMIT_DEFAULTS; + add-ons, Phase 10) */
   limits: jsonb().$type<Record<string, number>>().notNull().default({}),
   sort: integer().notNull().default(0),
   active: boolean().notNull().default(true),
   createdAt: ts().notNull().defaultNow(),
   updatedAt: ts().notNull().defaultNow(),
+  /** Phase 10 (0018): what the plan includes ({learning, video}; saas-plans.ts readPlanEntitlements — a missing key = false) */
+  entitlements: jsonb().$type<Partial<PlanEntitlements>>().notNull().default({}),
 }, (t) => [
   check('plans_code_chk', sql`${t.code} ~ '^[a-z][a-z0-9_]{1,30}$'`),
   check('plans_trial_days_chk', sql`${t.trialDays} >= 0 and ${t.trialDays} <= 90`),
+  check('plans_entitlements_chk', sql`jsonb_typeof(${t.entitlements}) = 'object' and octet_length(${t.entitlements}::text) <= 1024`),
 ]);
 
 /** VAT-included prices; immutable once referenced (a change inserts a new row). One active price per plan and period. */
@@ -220,7 +230,21 @@ export const saasSubscriptions = pgTable('subscriptions', {
   version: integer().notNull().default(1),
   createdAt: ts().notNull().defaultNow(),
   updatedAt: ts().notNull().defaultNow(),
+  /**
+   * Phase 10 (0018): a paying Basic center that had «التعلّم» on 2026-10-23 keeps the Learning plan's entitlements
+   * through this day (inclusive; the end of its paid period then — set by the migration, changed only by the console's
+   * `learning-grace` override)
+   */
+  learningGraceUntil: day(),
+  /**
+   * Phase 10: a paid period of `pending_plan_id` starts on `pending_from` (a renewal paid before its first day, a trial
+   * paid before its end): the plan in force until then stays `plan_id`; the lifecycle tick rolls it over that day (and
+   * every resolver reads it as in force from that day). Both set or both null.
+   */
+  pendingPlanId: integer().references((): AnyPgColumn => saasPlans.id),
+  pendingFrom: day(),
 }, (t) => [
+  check('subscriptions_pending_chk', sql`(${t.pendingPlanId} is null) = (${t.pendingFrom} is null)`),
   check('subscriptions_billing_mode_chk', sql`${t.billingMode} in ('free','invoice')`),
   check('subscriptions_period_chk', sql`${t.period} is null or ${t.period} in ('month','year')`),
   check('subscriptions_state_chk', sql`${t.state} in ('trialing','active','past_due','read_only','locked','cancelled','ended')`),
@@ -704,7 +728,8 @@ export const saasInvoices = pgTable('billing_invoices', {
    */
   orderId: integer().references((): AnyPgColumn => saasOrders.id),
 }, (t) => [
-  check('billing_invoices_kind_chk', sql`${t.kind} in ('initial','renewal','reactivation','manual')`),
+  // 0018: + change (the mirror of a paid mid-period change order)
+  check('billing_invoices_kind_chk', sql`${t.kind} in ('initial','renewal','reactivation','manual','change')`),
   check('billing_invoices_state_chk', sql`${t.state} in ('pending','open','paid','cancelled','credited','failed')`),
   // 0013: + missing_in_odoo («إغلاق محليًا»: closed in ECMS only, Odoo no longer has the invoice)
   check('billing_invoices_cancel_reason_chk', sql`${t.cancelReason} is null or ${t.cancelReason} in ('lock','plan_change','env_switch','admin','owner','odoo','mode_switch','missing_in_odoo')`),
@@ -936,9 +961,11 @@ export const saasOrders = pgTable('billing_orders', {
   createdAt: ts().notNull().defaultNow(),
   updatedAt: ts().notNull().defaultNow(),
 }, (t) => [
-  check('billing_orders_kind_chk', sql`${t.kind} in ('initial','renewal','reactivation','manual')`),
+  // 0018: + change (an upgrade / packs bought mid-period: [today, period end], prorated lines, never extends the period)
+  check('billing_orders_kind_chk', sql`${t.kind} in ('initial','renewal','reactivation','manual','change')`),
   check('billing_orders_state_chk', sql`${t.state} in ('draft','awaiting_payment','pending','paid','failed','cancelled','expired')`),
-  check('billing_orders_cancel_reason_chk', sql`${t.cancelReason} is null or ${t.cancelReason} in ('lock','plan_change','env_switch','admin','owner','odoo','mode_switch','expired')`),
+  // 0018: + repriced (an unpaid change order whose day is over)
+  check('billing_orders_cancel_reason_chk', sql`${t.cancelReason} is null or ${t.cancelReason} in ('lock','plan_change','env_switch','admin','owner','odoo','mode_switch','expired','repriced')`),
   check('billing_orders_method_chk', sql`${t.method} is null or ${t.method} in ('card','pay_at_fawry','wallet','myfawry')`),
   check('billing_orders_environment_chk', sql`${t.environment} in ('test','production')`),
   check('billing_orders_period_chk', sql`${t.period} in ('month','year')`),
@@ -951,11 +978,126 @@ export const saasOrders = pgTable('billing_orders', {
   check('billing_orders_attempt_no_chk', sql`${t.attemptNo} >= 0`),
   check('billing_orders_attempt_chk', sql`${t.attempt} is null or (jsonb_typeof(${t.attempt}) = 'object' and not (${t.attempt} ?| array[${sql.raw(ATTEMPT_FORBIDDEN)}]))`),
   uniqueIndex('billing_orders_one_live_uq').on(t.environment, t.subscriptionId).where(sql`${t.state} in ('draft','awaiting_payment','pending')`),
-  uniqueIndex('billing_orders_live_period_uq').on(t.environment, t.subscriptionId, t.periodStart).where(sql`${t.state} not in ('cancelled','expired','failed')`),
+  // 0018: change orders are left out (several may start on one day: a pack today after a reactivation today)
+  uniqueIndex('billing_orders_live_period_uq').on(t.environment, t.subscriptionId, t.periodStart).where(sql`${t.state} not in ('cancelled','expired','failed') and ${t.kind} <> 'change'`),
   uniqueIndex('billing_orders_odoo_uq').on(t.environment, t.odooOrderId).where(sql`${t.odooOrderId} > 0`),
   index('billing_orders_tenant_idx').on(t.tenantId, sql`${t.createdAt} desc`),
   index('billing_orders_subscription_idx').on(t.subscriptionId),
   index('billing_orders_open_idx').on(t.environment, t.dueDate).where(sql`${t.state} in ('draft','awaiting_payment','pending')`),
+]);
+
+/* ------------------------------------------------------------------ Phase 10: add-ons and lines (0018, p10-0) */
+
+/**
+ * The add-on catalog «الإضافات» (saas-plans.ts): what a pack raises (`limit_key` by `unit_value` per unit: the storage
+ * pack = learningStorageBytes + 5 GiB), the plan entitlement it needs (`requires_entitlement`: the storage pack needs
+ * `learning` — the Learning plan), the most a center may hold. The renderer role reads it (the pricing page's pack line).
+ */
+export const saasAddons = pgTable('addons', {
+  id: integer().primaryKey().generatedByDefaultAsIdentity(),
+  code: text().notNull().unique(),
+  name: lText().notNull(),
+  description: lText().notNull().default(emptyL),
+  limitKey: text().$type<LimitKey>().notNull(),
+  unitValue: bigint({ mode: 'number' }).notNull(),
+  requiresEntitlement: text().$type<PlanEntitlementKey>(),
+  maxQuantity: smallint().notNull().default(20),
+  isPublic: boolean().notNull().default(true),
+  sort: integer().notNull().default(0),
+  active: boolean().notNull().default(true),
+  createdAt: ts().notNull().defaultNow(),
+  updatedAt: ts().notNull().defaultNow(),
+}, (t) => [
+  check('addons_code_chk', sql`${t.code} ~ '^[a-z][a-z0-9_]{1,30}$'`),
+  check('addons_limit_key_chk', sql`${t.limitKey} in ('siteMediaBytes','siteMediaCount','learningStorageBytes','learningBandwidthBytes','learningMaxSourceBytes','learningMaxVideoMinutes','learningTranscodeMinutes')`),
+  check('addons_unit_chk', sql`${t.unitValue} > 0`),
+  check('addons_requires_chk', sql`${t.requiresEntitlement} is null or ${t.requiresEntitlement} in ('learning','video')`),
+  check('addons_max_quantity_chk', sql`${t.maxQuantity} between 1 and 100`),
+]);
+
+/** An add-on's price per unit (VAT included); its OWN mediafish product code (no fallback); immutable once referenced. */
+export const saasAddonPrices = pgTable('addon_prices', {
+  id: integer().primaryKey().generatedByDefaultAsIdentity(),
+  addonId: integer().notNull().references(() => saasAddons.id),
+  period: text().$type<SaasPeriod>().notNull(),
+  amountGross: money().notNull(),
+  currency: text().$type<'EGP'>().notNull().default('EGP'),
+  active: boolean().notNull().default(true),
+  validFrom: day().notNull().default(sql`current_date`),
+  odooProductCode: text().notNull(),
+  createdAt: ts().notNull().defaultNow(),
+}, (t) => [
+  check('addon_prices_period_chk', sql`${t.period} in ('month','year')`),
+  check('addon_prices_amount_chk', sql`${t.amountGross} > 0`),
+  check('addon_prices_currency_chk', sql`${t.currency} = 'EGP'`),
+  check('addon_prices_product_code_chk', sql`${t.odooProductCode} ~ '^[A-Z0-9-]{1,32}$'`),
+  uniqueIndex('addon_prices_active_uq').on(t.addonId, t.period).where(sql`${t.active}`),
+]);
+
+/**
+ * A subscription's packs (one row per subscription and add-on): `quantity` in force (the limits resolver adds
+ * quantity × unit_value), `next_quantity` the owner's choice for the next renewal (null = keep), `pending_quantity`
+ * paid for the period starting on subscriptions.pending_from (null = none pending). Written only by the subscription
+ * service (B1), under the subscription's row lock; every change is a subscription_events row.
+ */
+export const saasSubscriptionAddons = pgTable('subscription_addons', {
+  id: integer().primaryKey().generatedByDefaultAsIdentity(),
+  subscriptionId: integer().notNull().references(() => saasSubscriptions.id, { onDelete: 'cascade' }),
+  tenantId: integer().notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+  addonId: integer().notNull().references(() => saasAddons.id),
+  quantity: integer().notNull().default(0),
+  nextQuantity: integer(),
+  pendingQuantity: integer(),
+  createdAt: ts().notNull().defaultNow(),
+  updatedAt: ts().notNull().defaultNow(),
+}, (t) => [
+  check('subscription_addons_quantity_chk', sql`${t.quantity} between 0 and 100 and (${t.nextQuantity} is null or ${t.nextQuantity} between 0 and 100) and (${t.pendingQuantity} is null or ${t.pendingQuantity} between 0 and 100)`),
+  uniqueIndex('subscription_addons_uq').on(t.subscriptionId, t.addonId),
+  index('subscription_addons_tenant_idx').on(t.tenantId),
+]);
+
+/**
+ * The lines of a Phase 10 order (cart mode) or of an invoice-mode invoice: 1–10 per document, written once with it
+ * (never updated). A mirror invoice has none of its own (its order's are read). Σ amount_gross of a document's lines =
+ * its expected_gross (the issuer's invariant; Odoo checks it again, docs/ODOO-ECMS-API.md v1.4). Documents of earlier
+ * releases have no lines (saasLegacyPlanLine). Never granted to ecms_site_ro.
+ */
+export const saasBillingLines = pgTable('billing_lines', {
+  id: bigint({ mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+  orderId: integer().references((): AnyPgColumn => saasOrders.id),
+  invoiceId: integer().references((): AnyPgColumn => saasInvoices.id),
+  lineNo: smallint().notNull(),
+  kind: text().$type<SaasLineKind>().notNull(),
+  planId: integer().references(() => saasPlans.id),
+  priceId: integer().references(() => saasPlanPrices.id),
+  addonId: integer().references(() => saasAddons.id),
+  addonPriceId: integer().references(() => saasAddonPrices.id),
+  productCode: text().notNull(),
+  period: text().$type<SaasPeriod>().notNull(),
+  quantity: integer().notNull(),
+  unitGross: money().notNull(),
+  amountGross: money().notNull(),
+  /** the full-period list price per unit the line was computed from (= unit_gross unless prorated) */
+  listGross: money().notNull(),
+  prorated: boolean().notNull().default(false),
+  periodStart: day().notNull(),
+  periodEnd: day().notNull(),
+  days: integer(),
+  periodDays: integer(),
+  description: lText().notNull(),
+  createdAt: ts().notNull().defaultNow(),
+}, (t) => [
+  check('billing_lines_owner_chk', sql`num_nonnulls(${t.orderId}, ${t.invoiceId}) = 1`),
+  check('billing_lines_line_no_chk', sql`${t.lineNo} between 1 and 10`),
+  check('billing_lines_kind_chk', sql`(${t.kind} = 'plan' and ${t.planId} is not null and ${t.priceId} is not null and ${t.addonId} is null and ${t.addonPriceId} is null) or (${t.kind} = 'addon' and ${t.addonId} is not null and ${t.addonPriceId} is not null and ${t.planId} is null and ${t.priceId} is null)`),
+  check('billing_lines_product_code_chk', sql`${t.productCode} ~ '^[A-Z0-9-]{1,32}$'`),
+  check('billing_lines_period_chk', sql`${t.period} in ('month','year')`),
+  check('billing_lines_quantity_chk', sql`${t.quantity} between 1 and 100`),
+  check('billing_lines_amount_chk', sql`${t.unitGross} > 0 and ${t.listGross} > 0 and ${t.amountGross} = round(${t.unitGross} * ${t.quantity}, 2)`),
+  check('billing_lines_dates_chk', sql`${t.periodEnd} >= ${t.periodStart} and (not ${t.prorated} or (${t.days} between 1 and ${t.periodDays}))`),
+  check('billing_lines_description_chk', sql`char_length(coalesce(${t.description}->>'ar', '')) between 1 and 512 and char_length(coalesce(${t.description}->>'en', '')) <= 512`),
+  uniqueIndex('billing_lines_order_uq').on(t.orderId, t.lineNo).where(sql`${t.orderId} is not null`),
+  uniqueIndex('billing_lines_invoice_uq').on(t.invoiceId, t.lineNo).where(sql`${t.invoiceId} is not null`),
 ]);
 
 /* ------------------------------------------------------------------ center websites (Phase 3, 0007) */

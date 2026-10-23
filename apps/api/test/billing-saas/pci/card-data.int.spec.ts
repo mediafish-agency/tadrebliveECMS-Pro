@@ -23,6 +23,7 @@ import { CenterBillingService } from '../../../src/commerce/billing/center-billi
 import { CARD_PATH_RE } from '../../../src/commerce/billing/orders/pci.js';
 import { OdooService } from '../../../src/commerce/odoo/odoo.service.js';
 import { platformDb } from '../../../src/db/platform-db.js';
+import { sql } from 'drizzle-orm';
 import type { Res } from '../harness.js';
 
 /** what the card / wallet routes saw after the body parsers (the spy runs before the routes) */
@@ -72,6 +73,9 @@ describe.skipIf(!h.up)('PCI: no card data reaches ECMS, and none stays (integrat
   };
   /** a fresh order of the center (the previous one paid / reset away): its ref */
   const freshOrder = async (period: 'month' | 'year' = 'month') => {
+    // the order before was paid (its next period pending): that period has started — Phase 10 review #1 refuses a period
+    // after a pending one (checkout_blocked renewal_paid)
+    await platformDb().execute(sql`update subscriptions set pending_plan_id = null, pending_from = null where tenant_id = ${center.tenantId}`);
     const r = await call<SaasOrderView>('POST', API.saas.subscriptionOrders.create, { body: { period } });
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     return r.body.order.ref;

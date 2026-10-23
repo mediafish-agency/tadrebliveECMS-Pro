@@ -1,27 +1,28 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { HttpClient } from '@angular/common/http';
+import { NonNullableFormBuilder, ReactiveFormsModule, Validators, type AbstractControl, type ValidationErrors } from '@angular/forms';
 import { TuiButton, TuiCalendar, TuiDataList, TuiDropdown, TuiError, TuiIcon, TuiInput, TuiLabel, TuiTextfield } from '@taiga-ui/core';
 import { TuiButtonLoading, TuiChevron, TuiInputDate, TuiInputNumber, TuiSegmented, TuiSelect, TuiTextarea } from '@taiga-ui/kit';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
 import {
-  SAAS_PERIOD_OPTIONS, SUBSCRIPTION_STATE_OPTIONS,
-  type L, type SaasPeriod, type SaasSubscriptionDto, type SubscriptionOverride, type SubscriptionOverrideRequest, type SubscriptionState,
+  API, SAAS_PERIOD_OPTIONS, SUBSCRIPTION_STATE_OPTIONS, cairoToday,
+  type ApiError, type L, type SaasPeriod, type SaasSubscriptionDto, type SubscriptionOverrideRequest, type SubscriptionState,
 } from '@ecms/shared';
 import { Toast } from '../../../core/feedback/toast.service';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { LabelPipe } from '../../../core/i18n/pipes';
 import { dialogContext } from '../../../core/ui/dialogs';
-import { AdminApi, isMissingEndpoint } from '../admin-api';
+import { isMissingEndpoint } from '../admin-api';
 import { ADMIN_TID } from '../admin-tid';
-import { forceStateTargets, overrideRefusal, type OverrideRefusal } from './subscription-view';
+import { forceStateTargets, overrideRefusal, type ConsoleOverride, type OverrideRefusal } from './subscription-view';
 import { PLATFORM_SCOPE } from '../platform-api';
 import { LabelFor } from '../../../engine/form/label-for';
 
 export interface OverrideDialogData {
   tenantId: number;
   centerName: string;
-  action: SubscriptionOverride;
+  action: ConsoleOverride;
   subscription: SaasSubscriptionDto;
   /** billable plans for «تغيير الباقة» */
   plans: { code: string; name: L }[];
@@ -29,10 +30,18 @@ export interface OverrideDialogData {
 
 export const OVERRIDE_REASON_MAX = 500;
 
+/** Test ids of «استمرار التعلّم» (e2e/admin-plans.spec.ts). */
+export const GRACE_TID = { mode: (m: 'set' | 'clear') => `grace-mode-${m}`, date: 'grace-until' } as const;
+
+/** A Cairo date today or later (the grace's last day: B1 answers 422 learning_grace_invalid otherwise). */
+const notPast = (c: AbstractControl): ValidationErrors | null => (typeof c.value === 'string' && c.value && c.value < cairoToday() ? { past: true } : null);
+
 /**
  * One subscription override (POST API.platform.subscriptions.action, SubscriptionOverrideRequest): the fields of that
  * action and the required reason (shown in the timeline and platform_audit). Sends the request itself (busy while it
  * runs) and closes with true once the API accepted it; a refusal stays in the dialog as a toast.
+ * Phase 10: «استمرار التعلّم» (`learning-grace`, B1): the last day a center keeps «التعلّم» whatever its plan (a date
+ * today or later), or no grace; «تغيير الباقة أو المدة» at the renewal may name another plan (the renewal bills it).
  */
 @Component({
   selector: 'ecms-override-dialog',
@@ -97,7 +106,43 @@ export const OVERRIDE_REASON_MAX = 500;
               <label><input type="radio" formControlName="when" value="renewal" />{{ 'platform.subscription.fields.whenRenewal' | transloco }}</label>
               <label><input type="radio" formControlName="when" value="now" />{{ 'platform.subscription.fields.whenNow' | transloco }}</label>
             </tui-segmented>
+            @if (form.controls.when.value === 'renewal' && form.controls.planCode.value && form.controls.planCode.value !== d.subscription.plan.code) {
+              <small class="field-hint">{{ 'platform.subscription.fields.renewalOtherPlan' | transloco }}</small>
+            } @else if (form.controls.when.value === 'now' && d.subscription.state === 'active') {
+              <small class="field-hint">{{ 'platform.subscription.fields.nowNoProration' | transloco }}</small>
+            }
           </div>
+        }
+        @case ('learning-grace') {
+          <div class="notice"><tui-icon icon="@tui.book-open-check" /><span>{{ 'platform.subscription.fields.graceExplain' | transloco }}</span></div>
+          @if (planIncludesLearning) {
+            <div class="notice muted"><tui-icon icon="@tui.info" /><span>{{ 'platform.subscription.fields.gracePlanIncludes' | transloco }}</span></div>
+          }
+          @if (hasGrace) {
+            <div class="field">
+              <span class="field-label" id="grace-mode-label">{{ 'platform.subscription.fields.graceMode' | transloco }}</span>
+              <tui-segmented class="segmented" role="radiogroup" aria-labelledby="grace-mode-label">
+                <label><input type="radio" formControlName="graceMode" value="set" [attr.data-testid]="GTID.mode('set')" />{{ 'platform.subscription.fields.graceSet' | transloco }}</label>
+                <label><input type="radio" formControlName="graceMode" value="clear" [attr.data-testid]="GTID.mode('clear')" />{{ 'platform.subscription.fields.graceClear' | transloco }}</label>
+              </tui-segmented>
+            </div>
+          }
+          @if (form.controls.graceMode.value === 'set') {
+            <div class="field">
+              <tui-textfield>
+                <label tuiLabel>{{ 'platform.subscription.fields.graceUntil' | transloco }}</label>
+                <input tuiInputDate formControlName="graceUntil" [attr.data-testid]="GTID.date" />
+                <tui-calendar *tuiDropdown />
+              </tui-textfield>
+              @if (form.controls.graceUntil.touched && form.controls.graceUntil.invalid) {
+                <tui-error [error]="(form.controls.graceUntil.hasError('past') ? 'platform.subscription.fields.gracePast' : 'errors.required') | transloco" />
+              } @else {
+                <small class="field-hint">{{ 'platform.subscription.fields.graceHint' | transloco }}</small>
+              }
+            </div>
+          } @else {
+            <div class="notice warn"><tui-icon icon="@tui.triangle-alert" /><span>{{ 'platform.subscription.fields.graceClearWarning' | transloco }}</span></div>
+          }
         }
         @case ('force-state') {
           <div class="notice warn"><tui-icon icon="@tui.triangle-alert" /><span>{{ 'platform.subscription.fields.forceWarning' | transloco }}</span></div>
@@ -144,9 +189,10 @@ export const OVERRIDE_REASON_MAX = 500;
 })
 export class OverrideDialog {
   protected readonly TID = ADMIN_TID;
+  protected readonly GTID = GRACE_TID;
   protected readonly ctx = dialogContext<OverrideDialogData, boolean>();
   protected readonly d = this.ctx.data;
-  private api = inject(AdminApi);
+  private http = inject(HttpClient);
   private toast = inject(Toast);
   private i18n = inject(I18nService);
   protected readonly reasonMax = OVERRIDE_REASON_MAX;
@@ -156,7 +202,11 @@ export class OverrideDialog {
   protected readonly founding = this.d.subscription.billingMode !== 'free';
   protected readonly busy = signal(false);
   /** A1's explained refusal of the last attempt (shown in the dialog; cleared on the next attempt) */
-  protected readonly refused = signal<OverrideRefusal | null>(null);
+  protected readonly refused = signal<OverrideRefusal | 'learning_grace_invalid' | null>(null);
+  /** «استمرار التعلّم»: the grace now, and whether the plan in force already includes «التعلّم» (the date then only matters after a move to Basic) */
+  private readonly ps = this.d.subscription.planState ?? null;
+  protected readonly hasGrace = !!this.ps?.learningGraceUntil;
+  protected readonly planIncludesLearning = this.ps?.entitlements.source.learning === 'plan' || this.ps?.entitlements.source.learning === 'pending';
 
   readonly form = inject(NonNullableFormBuilder).group({
     reason: ['', [Validators.required, Validators.minLength(3), Validators.maxLength(OVERRIDE_REASON_MAX)]],
@@ -168,6 +218,8 @@ export class OverrideDialog {
     // changes at its next renewal unless «الآن» is picked
     when: [(this.d.subscription.state === 'trialing' || this.d.subscription.billingMode === 'free' ? 'now' : 'renewal') as 'now' | 'renewal'],
     state: [null as SubscriptionState | null, this.d.action === 'force-state' ? [Validators.required] : []],
+    graceMode: ['set' as 'set' | 'clear'],
+    graceUntil: [(this.ps?.learningGraceUntil ?? this.d.subscription.currentPeriodEnd ?? null) as string | null, this.d.action === 'learning-grace' ? [Validators.required, notPast] : []],
   });
 
   protected readonly planLabel = (code: unknown): string => this.i18n.l(this.d.plans.find((p) => p.code === code)?.name) || String(code ?? '');
@@ -183,12 +235,17 @@ export class OverrideDialog {
       case 'set-founding': return { reason, founding: this.founding };
       case 'set-plan': return { reason, planCode: v.planCode ?? undefined, period: v.period, when: v.when };
       case 'force-state': return { reason, state: v.state ?? undefined };
+      case 'learning-grace': return { reason, learningGraceUntil: v.graceMode === 'clear' ? null : v.graceUntil };
       default: return { reason };
     }
   }
 
   async submit(): Promise<void> {
     if (this.busy()) return;
+    // clearing the grace needs no date
+    const grace = this.form.controls.graceUntil;
+    if (this.d.action === 'learning-grace' && this.form.controls.graceMode.value === 'clear') grace.disable({ emitEvent: false });
+    else grace.enable({ emitEvent: false });
     if (this.form.invalid || !this.form.controls.reason.value.trim()) {
       this.form.markAllAsTouched();
       return;
@@ -197,12 +254,14 @@ export class OverrideDialog {
     this.ctx.busy(true);
     this.refused.set(null);
     try {
-      await firstValueFrom(this.api.override(this.d.tenantId, this.d.action, this.body()));
+      await firstValueFrom(this.http.post(API.platform.subscriptions.action(this.d.tenantId, this.d.action), this.body()));
       this.ctx.busy(false);
       this.ctx.close(true);
     } catch (e) {
       const why = overrideRefusal(e);
+      const code = (e as { error?: Partial<ApiError> } | null)?.error?.code;
       if (why) this.refused.set(why);
+      else if (code === 'learning_grace_invalid') this.refused.set('learning_grace_invalid');
       else if (isMissingEndpoint(e)) this.toast.info(this.i18n.t('platform.notAvailable'));
       else this.toast.error(e);
     } finally {

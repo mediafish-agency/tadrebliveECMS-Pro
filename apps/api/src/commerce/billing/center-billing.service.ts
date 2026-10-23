@@ -26,6 +26,12 @@
  * invoice-mode invoice still open and `order_open` for a renewal order or a payment in progress; get_config.cart's
  * methods). In invoice mode those are `'invoice'`, null, null and NOTHING else changes (no order is even read).
  * cartContext() is what the order endpoints (orders/order-payment.service.ts) check against.
+ *
+ * Phase 10: the view adds the plans the owner may choose (`checkout.plans`: public, active, billable, priced — the plan in
+ * force `current`, the signup's choice `preferred`), the add-ons for sale (`checkout.addons`, with the quantity in force)
+ * and `checkout.linesSupported` (cart mode and mediafish takes lines: packs and changes are offered only then); every
+ * invoice / order DTO carries its lines (lines.ts; a document of an earlier release: its one plan line). The invoice-mode
+ * checkout takes `planCode` (packs are cart mode only).
  */
 import { Injectable } from '@nestjs/common';
 import {
@@ -59,6 +65,20 @@ import { cancelReferenceOpKey } from './keys.js';
 import { ensureOp } from './ops.js';
 import { checkoutPlan, dueDateFor, saasPeriodEnd } from './period.js';
 import { productCodeOf } from './products.js';
+import { addonCatalog, documentLines, documentsLines, invoiceLineDoc, orderLineDoc } from './lines.js';
+import { addonStates, includedStorageBytes } from '../subscriptions/plan-state.js';
+import {
+  SAAS_PLAN_ERRORS, readPlanEntitlements, type SaasCheckoutAddonOption, type SaasCheckoutPlanOption,
+} from '@ecms/shared';
+import { tableError } from '../../core/http/errors.js';
+import { activePrice, planByCode } from '../plans/plans.service.js';
+import { saasPlans, signups, tenants } from '../../db/platform.schema.js';
+
+/** A plan's code by id (the order DTO's planCode). */
+async function planCodeOf(planId: number): Promise<string | undefined> {
+  const [p] = await platformDb().select({ code: saasPlans.code }).from(saasPlans).where(eq(saasPlans.id, planId)).limit(1);
+  return p?.code;
+}
 
 /** How long a request waits for its ops (customer, product, invoice) before answering billing_unavailable. */
 const RUN_NOW_MS = 25_000;
@@ -105,16 +125,18 @@ export class CenterBillingService {
     const details = (await customerOf(platformDb(), tenantId, env)) ?? (await customerOf(platformDb(), tenantId, env === 'test' ? 'production' : 'test'));
     const invoices = await invoicesWhere(platformDb(), sql`tenant_id = ${tenantId} and environment = ${env}`, INVOICES_SHOWN, sql`created_at desc, id desc`);
     const free = c.sub.billingMode === 'free' || !c.plan.billable;
+    const lines = await documentsLines(platformDb(), invoices.map(invoiceLineDoc));
     return {
       environment: env,
       checkout: {
         available: c.blockedBy === null, blockedBy: c.blockedBy,
         periods: c.prices.map((p) => ({ period: p.period, amountGross: p.amountGross, currency: 'EGP' as const })),
         periodStart: free ? null : checkoutPlan(c.sub, cairoToday(now)).periodStart,
+        ...(await this.planOptions(c)),
       },
       details: details ? detailsDto(details) : null,
-      openInvoice: c.open ? invoiceDto(c.open, c.usable) : null,
-      invoices: invoices.map((i) => invoiceDto(i, c.usable)),
+      openInvoice: c.open ? { ...invoiceDto(c.open, c.usable), lines: await documentLines(platformDb(), invoiceLineDoc(c.open)) } : null,
+      invoices: invoices.map((i, k) => ({ ...invoiceDto(i, c.usable), lines: lines[k] })),
       payMethods: this.payMethods(),
       // cart payments: invoice mode answers exactly what it did, plus these three
       ...(c.mode === 'cart' ? await this.cartPart(tenantId, now) : { mode: 'invoice' as const, openOrder: null, cart: null }),
@@ -133,9 +155,38 @@ export class CenterBillingService {
     const methods = cartCfg?.methods ?? [];
     return {
       mode: 'cart',
-      openOrder: c.live ? orderDto(c.live, c.usable, null, now.getTime()) : null,
+      openOrder: c.live ? { ...orderDto(c.live, c.usable, null, now.getTime()), lines: await documentLines(platformDb(), orderLineDoc(c.live)), planCode: await planCodeOf(c.live.planId) } : null,
       cart: { available: c.cartBlockedBy === null, blockedBy: c.cartBlockedBy, methods, cardEntry: cartCfg?.card_entry ?? null },
     };
+  }
+
+  /**
+   * Phase 10: the plans the owner may choose (public, active, billable, with an active price; the plan in force too when
+   * it is billable), the add-ons for sale (public, active, priced) with the quantity in force, and whether mediafish takes
+   * lines (cart mode; the cached get_config — no call on a page view).
+   */
+  private async planOptions(c: Context): Promise<Pick<SaasCenterBillingView['checkout'], 'plans' | 'addons' | 'linesSupported'>> {
+    const conn = platformDb();
+    const rows = await conn.select().from(saasPlans).where(sql`${saasPlans.active} and ${saasPlans.billable} and (${saasPlans.isPublic} or ${saasPlans.id} = ${c.sub.planId})`)
+      .orderBy(saasPlans.sort, saasPlans.id);
+    const prices = await conn.select().from(saasPlanPrices).where(eq(saasPlanPrices.active, true));
+    const [pref] = await conn.select({ code: signups.planCode }).from(tenants).innerJoin(signups, eq(signups.id, tenants.signupId)).where(eq(tenants.id, c.sub.tenantId)).limit(1);
+    const preferred = pref?.code && rows.some((p) => p.code === pref.code && p.isPublic) ? pref.code : c.plan.code;
+    const order = { month: 0, year: 1 } as const;
+    const plans: SaasCheckoutPlanOption[] = rows.map((p) => ({
+      code: p.code, name: p.name, tagline: p.tagline, entitlements: readPlanEntitlements(p.entitlements), includedStorageBytes: includedStorageBytes(p),
+      prices: prices.filter((x) => x.planId === p.id).sort((a, b) => order[a.period] - order[b.period]).map((x) => ({ period: x.period, amountGross: x.amountGross })),
+      current: p.id === c.sub.planId, preferred: p.code === preferred,
+    })).filter((p) => p.prices.length > 0);
+    const inForce = Object.fromEntries((await addonStates(conn, c.sub.id)).map((r) => [r.code, r.quantity]));
+    const addons: SaasCheckoutAddonOption[] = [...(await addonCatalog(conn)).values()]
+      .filter((e) => e.addon.active && e.addon.isPublic && e.prices.length > 0)
+      .map((e) => ({
+        code: e.addon.code, name: e.addon.name, description: e.addon.description, limitKey: e.addon.limitKey, unitValue: e.addon.unitValue,
+        requires: (e.addon.requiresEntitlement as SaasCheckoutAddonOption['requires']) ?? null, maxQuantity: e.addon.maxQuantity,
+        prices: e.prices.map((p) => ({ period: p.period, amountGross: p.amountGross, currency: 'EGP' as const })), quantity: inForce[e.addon.code] ?? 0,
+      }));
+    return { plans, addons, linesSupported: c.mode === 'cart' && this.odoo.cachedLinesSupported() };
   }
 
   /** The center's cart context (see CartContext): the order endpoints check against it. */
@@ -180,6 +231,8 @@ export class CenterBillingService {
       ['plan_not_billable', !plan.billable],
       ['price_not_set', !prices.length],
       ['details_required', !hasDetails],
+      // Phase 10 review #1: the next period is paid — nothing more until it starts (the issuers refuse it too)
+      ['renewal_paid', !!sub.pendingFrom],
       ['invoice_open', !!open && (open.kind === 'renewal' || open.state === 'pending' || !!activePending(open))],
     ];
     const blockedBy = checks.find(([, b]) => b)?.[0] ?? null;
@@ -199,13 +252,19 @@ export class CenterBillingService {
 
   /* ------------------------------------------------------------------ «الاشتراك الآن» */
 
-  async checkout(tenantId: number, userId: number, period: SaasPeriod, now: Date = new Date()): Promise<SaasCheckoutResponse> {
+  async checkout(tenantId: number, userId: number, period: SaasPeriod, now: Date = new Date(), planCode?: string): Promise<SaasCheckoutResponse> {
     const actor = `owner:${userId}`;
     let c = await this.context(tenantId);
     // cart mode: the owner pays through an order (POST API.saas.subscriptionOrders.create), never a new invoice
     if (c.mode === 'cart') throw billingError('checkout_blocked', { mode: 'cart' });
     if (c.blockedBy && c.blockedBy !== 'invoice_open') throw billingError(c.blockedBy === 'details_required' ? 'details_required' : 'checkout_blocked', { blockedBy: c.blockedBy });
-    const price = c.prices.find((p) => p.period === period);
+    // Phase 10: another public plan may be chosen (the invoice is its one plan line)
+    let price = c.prices.find((p) => p.period === period) ?? null;
+    if (planCode && planCode !== c.plan.code) {
+      const p = await planByCode(planCode, platformDb());
+      if (!p || !p.active || !p.isPublic || !p.billable) throw tableError(SAAS_PLAN_ERRORS, 'plan_not_available', { planCode });
+      price = await activePrice(p.id, period, platformDb());
+    }
     if (!price) throw billingError('checkout_blocked', { blockedBy: 'price_not_set' });
 
     if (c.open) {
@@ -245,7 +304,7 @@ export class CenterBillingService {
         throw billingError('checkout_blocked', { blockedBy: 'invoice_open' });
       }
       const blockedBy: SaasCheckoutBlock = r.reason === 'free_plan' ? 'founding' : r.reason === 'billing_disabled' ? 'billing_disabled'
-        : r.reason === 'not_test_tenant' ? 'test_tenant_only' : 'price_not_set';
+        : r.reason === 'not_test_tenant' ? 'test_tenant_only' : r.reason === 'renewal_paid' ? 'renewal_paid' : 'price_not_set';
       throw billingError('checkout_blocked', { blockedBy });
     }
     return this.finish((await invoiceById(platformDb(), r.invoiceId))!, now);

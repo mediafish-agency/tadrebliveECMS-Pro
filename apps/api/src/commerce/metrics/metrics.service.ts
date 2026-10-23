@@ -31,9 +31,18 @@ export class MetricsService {
 
   /** The metrics of one Cairo day (state counts as of now: the job runs through the day). */
   async computeDay(day: string, conn: PlatformConn = platformDb()): Promise<Record<string, number>> {
+    // Phase 10: the packs in force at the add-on's active price for the subscription's period (one grouped pass)
     const subs = await conn.execute(sql`
-      select s.state, s.billing_mode as "billingMode", coalesce(p.period, s.period) as period, p.amount_gross::float8 as "amountGross"
+      with packs as (
+        select sa.subscription_id, sum(sa.quantity)::int as packs, ap.period, sum(sa.quantity * ap.amount_gross)::float8 as gross
+          from subscription_addons sa join addon_prices ap on ap.addon_id = sa.addon_id and ap.active
+         where sa.quantity > 0
+         group by sa.subscription_id, ap.period
+      )
+      select s.state, s.billing_mode as "billingMode", coalesce(p.period, s.period) as period, p.amount_gross::float8 as "amountGross",
+             coalesce(k.gross, 0)::float8 as "addonsGross", coalesce(k.packs, 0)::int as packs
       from subscriptions s join tenants t on t.id = s.tenant_id left join plan_prices p on p.id = s.price_id
+      left join packs k on k.subscription_id = s.id and k.period = coalesce(p.period, s.period)
       where t.status <> 'archived'`);
     const act = await conn.execute(sql`
       select

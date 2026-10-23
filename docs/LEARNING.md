@@ -17,12 +17,14 @@ phone or a computer. The staff author them under «التعلّم» in the cente
 |---|---|---|
 | **P1** | Courses and units; lessons of four kinds: text (with math, physics and chemistry formulas), PDF, YouTube, quiz; free preview lessons; who studies what (access rules: all students, a group, the teacher's groups of a subject and grade, a grade, a paid month, the full course paid, a manual grant); the question bank (single and multiple choice, true or false), quizzes with pools, time limits and review modes, linked to «الاختبارات»; students signing in themselves by their own mobile number or by student code + PIN; the guardian's view (progress and results); the public catalog «التعلّم الإلكتروني» on the center's website (`/learn`) | This release, **OFF** for every center until the platform lists it |
 | **Phase 9b: lessons from other platforms** «فيديو من منصة أخرى» | A lesson from any video platform, not YouTube only: Vimeo, Google Drive, Google Slides, Facebook, Dailymotion, Loom, Wistia, Bunny Stream, Cloudflare Stream, Microsoft Stream (SharePoint / OneDrive), TikTok, Twitch, Streamable, Internet Archive, SoundCloud, Spotify, or any other `https` page that can be embedded (§1.1) | With the player-embeds merge, still **OFF** for every center until the platform lists it |
-| **P2** | Protected video: encrypted segments, short-lived keys per viewing session, one playback at a time, a device limit, a moving watermark, protection alerts; anti-cheat flags on quizzes; item analysis | Built in Phase 9b (the processing, the playback API, the player: §1.2), **OFF**: no center is listed for protected video (the console's `learning.video`) until the §6 tests are written down (the owner approved the protection copy as written on 2026-10-22, §3). Nothing about it may be said as available before a center is listed |
+| **P2** | Protected video: encrypted segments, short-lived keys per viewing session, one playback at a time, a device limit, a moving watermark, protection alerts; anti-cheat flags on quizzes; item analysis | Built in Phase 9b (the processing, the playback API, the player: §1.2); the owner approved the protection copy as written on 2026-10-22 (§3). **Offered since 2026-10-23 ~16:00**: the console's «الفيديو المحمي» = «جميع مراكز التعلّم» (`learning.video`), so help article 23 is live and the approved P2 lines may be said (§8.3). §6's table is still empty: [owner] record the protection tests there |
 | **P3** | App-only lessons «في التطبيق فقط» through the Phase 8 apps; drawing and molecule editors; fill-in-the-blank | Not built |
 
 **Turning it on, in this order** (each step is enforced by the code):
-1. The platform lists the center in the console's setting «التعلّم» (the default lists none). Before that, nothing of
-   «التعلّم» exists for the center: no menu entry, no screen, every route 404.
+1. The platform lists the center in the console's setting «التعلّم» (the default lists none), or gives it to every
+   center (`allCenters`, production since Phase 9b) — and, from Phase 10 with «حسب الباقة» on, only to the centers whose
+   plan includes it (§8). Before that, nothing of «التعلّم» exists for the center: no menu entry, no screen, every route
+   404.
 2. The center's portal is open (`docs/PORTAL.md`): learners reach «التعلّم» through it.
 3. The center's **owner** accepts «إشعار معالجة بيانات التعلّم» (`LEARNING_PROCESSOR_NOTICE`, §4). The database refuses
    to turn «التعلّم» on without it.
@@ -111,8 +113,8 @@ only once P3's capture tests pass (§6).
 
 **Approved (2026-10-22):** the owner approved, as written, the P2 lines below, the staff-side help (without its P3 last
 sentence), the learner's notice under the player, and help article 23 «دروس الفيديو المحمي»'s «حدود الحماية», «ما يراه
-الطالب» and privacy sentences. They are still said only once protected video is offered to a center (the article is held
-by the CMS seed's gate `video` until then, docs/OPS.md §14.2).
+الطالب» and privacy sentences. They are said only while protected video is offered to a center (the article is held
+by the CMS seed's gate `video` otherwise, docs/OPS.md §14.2) — the case since 2026-10-23 (§1, §8.3).
 
 The claims audit (Phase 7's process: every public text checked against the code before it ships) checks every text
 that mentions protection — the site, sales messages, the help center, the app, the portal, WhatsApp templates.
@@ -197,12 +199,20 @@ in P1 and stay true in P2: P2 needs no new version unless it changes a period or
 
 ## 6. «نتائج اختبارات الحماية» (protection test results)
 
-To be filled in at P2's R4 (the plan's §15.3), one row per test, with the OS, browser or app and their versions, the date
-and the result. Until a row is here, its claim is not allowed (§3).
+One row per test, with the OS, browser or app and their versions, the date and the result. Until a row is here, its
+claim is not allowed (§3). The P2 web rows below are what the claims of §3 rest on (recorded at the Phase 10 integration,
+2026-10-23, from the specs that pin each behaviour; the e2e engines: Playwright 1.63.0 — Chromium 153.0.8010.12, WebKit
+26.6 as the iPhone 13 profile, Firefox 155.0 — on Ubuntu 24.04.5; the converter: ffmpeg 8.0.1 as in production). P3's
+rows (the apps' capture blocking) come with P3.
 
-| Test | OS / browser / app (versions) | Date | Result |
-|---|---|---|---|
-| — | — | — | — |
+| Claim (§3) | Test (the spec that pins it) | OS / browser / app (versions) | Date | Result |
+|---|---|---|---|---|
+| «فيديوهات مشفّرة لا تعمل خارج حساب الطالب» — the segments are encrypted | `apps/transcode/test/media.spec.ts` «byte for byte the spike's: AES-128-CBC, PKCS#7, the group's key, IV = n» and «decrypts with the key and IV a player derives from the playlist»; `apps/transcode/test/job.spec.ts` «end to end: keys first, every segment encrypted and playable …» | Node 22.22.3, ffmpeg 8.0.1 | 2026-10-23 | pass (vitest, the full run of «Phase 10 — integration») |
+| … only a live session of the student's own account gets the keys | `apps/api/test/learning/video-play.int.spec.ts` «the key bytes are the video's (with the session's bearer too); another identity's bearer → 404», «every wrong ticket is 404 learn_not_found (no oracle); an expired session 410», «the position window …», «the daily budget …» | Node 22.22.3, PostgreSQL 18 | 2026-10-23 | pass (vitest, the same run) |
+| … in the browser: ticketed playlists and keys with the session's bearer, the CDN without it, no key outside the window | `e2e/portal-learn-video.spec.ts` tests 1 and 2, `e2e/portal-learn-video-api.spec.ts` tests 1 and 2 (`e2e/learn-player.config.ts`) | Chromium 153 (390 × 844, touch); WebKit 26.6 (iPhone 13); Firefox 155 (390 × 844) | 2026-10-23 | pass — Chromium at the Phase 10 integration; WebKit and Firefox 17/17 each at p9b-int's final round (same day, same player code) |
+| «علامة مائية متحركة تكشف من سرّب الفيديو» — the watermark carries the learner (first name, code, session code, time; never the phone) and moves | `video-play.int.spec.ts` «PlayStart: … the watermark (first name, code, session code, {time}; no phone) …»; `portal-learn-video.spec.ts` test 1 (the moving watermark), test 5 (a new session, a new watermark code), test 7 (fullscreen keeps it) | as above | 2026-10-23 | pass |
+| … and cannot be taken away: hiding or fading it stops the video (tamper → stop) | `portal-learn-video.spec.ts` test 6 «the watermark cannot be dragged away; hiding or fading it stops the video»; `portal-learn-video-api.spec.ts` test 6 «tamper → stop: the beat's tamper event ends the session on the API»; `video-play.int.spec.ts` «… tamper stops …» | as above | 2026-10-23 | pass |
+| «مشاهدة على جهاز واحد في الوقت نفسه، وحد لعدد الأجهزة» | `video-play.int.spec.ts` «a second device takes the first over (409 / stop taken_over); the third device is refused with the devices …»; `portal-learn-video.spec.ts` test 4, `portal-learn-video-api.spec.ts` tests 4 and 5 | as above | 2026-10-23 | pass |
 
 ## 7. Owner items
 
@@ -217,3 +227,90 @@ and the result. Until a row is here, its claim is not allowed (§3).
    P1: until it is, support erases on the center's written instruction, and a student with quiz attempts cannot be
    deleted (as with attendance, payments and enrollments). Decide when it is built.
 5. **The learning bucket** (`docs/OPS.md` §15.2) before the first center that uses PDFs.
+
+## 8. The plans and the learning storage (Phase 10, 2026-10-23)
+
+Source: `docs/PHASE10-PLANS-PLAN.md` (the owner's decisions 1–12, D1–D16) and `docs/CONTRACTS.md` «Phase 10 — step 0».
+This chapter is what the site, the help center and support **say**; the code's rules are there.
+
+### 8.1 Who has «التعلّم»
+
+| Plan (`plans.code`) | «التعلّم» | Protected video (offered since 2026-10-23) | Learning storage |
+|---|---|---|---|
+| «الباقة الأساسية» (`standard`, 1,140 / 11,400 ج.م) | ✗ | ✗ | — |
+| «باقة التعلّم» (`learning`, 1,640 / 16,400 ج.م) | ✓ | ✓ | 5 GB + packs |
+| «باقة المراكز المؤسسة» (`founding`, free, never invoiced) | ✓ | ✓ | 5 GB, raisable per center in the console's «الحدود» (no packs) |
+| a trial (always on the Learning plan; decision 5) | ✓ | ✓ | 5 GB |
+
+- **The switch «حسب الباقة»** (`learning.byPlan`, the console › الإعدادات › التعلّم). OFF (the default, and the state the
+  Phase 10 release deploys in): Phase 9's rule unchanged — every center the setting gives «التعلّم» has it, whatever its
+  plan. ON: the setting's `allCenters` means «every center whose plan, or its grace, includes it»; the centers it lists
+  by name keep it whatever their plan (the exceptions: the demo pilot). The setting stays the kill switch.
+- **The grace** «يستمر التعلّم في باقتك حتى {{date}}»: a paying Basic center that had «التعلّم» on 2026-10-23 keeps it
+  until the end of the paid period it was in (inclusive); reminders at 14 and 3 days before; choosing the Learning plan
+  for the renewal keeps it without a gap. Never call it «فترة السماح» (that is the payment grace, «مهلة السداد»).
+- **Turning it off never deletes** (decision 7): after a downgrade, a grace's end or the kill switch, «التعلّم» leaves the
+  staff menu, the settings and the portal (Phase 9's «platform off»), the `/learn` catalog leaves the center's site at
+  its next refresh, and every course, lesson, file, quiz, attempt and result is kept: an upgrade restores it as it was.
+
+### 8.2 The learning storage and the packs
+
+- **The pack** «مساحة تعلّم إضافية 5 جيجابايت» (`learning_storage_5gb`; one unit = «حزمة»): +5 GiB of the center's
+  learning storage, 150 ج.م a month or 1,500 a year, renewed with the subscription and billed on its period; Learning plan
+  only; at most 20 per center. Bought mid-period it costs the days left only (150 × days left ÷ the period's days, per
+  pack) and applies as soon as it is paid; removing packs applies from the next renewal.
+- **What counts** (D14; `lrnCountedBytes`, the same figure everywhere: the upload check, «ملفات التعلّم», «نظرة عامة»,
+  the console's usage): every file of «التعلّم» — lesson PDFs, pictures, diagram and molecule SVGs, and (protected video)
+  each converted video in every quality. **Not counted:** a video's original upload during its conversion and for 30
+  days after it (a center that keeps originals longer — «مدة الاحتفاظ بالملف الأصلي» above 30 — counts them from the
+  31st day; a video whose processing failed counts its original until it is deleted 7 days later, at once when the
+  storage was full), the center website's media, anything outside «التعلّم». A video being uploaded or processed holds a
+  reservation of its converted size's upper bound (the quality ladder × its duration), released when the conversion
+  completes — so a finished conversion never passes the limit.
+- **Over the limit** (packs removed, a lower override): nothing is deleted and playback continues; a new upload is
+  refused (409 `learn_quota_exceeded`, «امتلأت مساحة التعلّم»), with «زيادة المساحة» for the owner and «اطلب من مالك
+  المركز» for the staff.
+
+### 8.3 What the public texts may say (the claims rule, §3, D16)
+
+- /pricing, the landing pages and the help center say: two plans; «التعلّم» only in «باقة التعلّم» and the trial; the
+  storage pack and its price (bound to the add-on's row, never typed in a page); upgrades and packs mid-period for the
+  days left; downgrades and removals at the renewal; nothing deleted.
+- **Protected video is offered (2026-10-23, every learning center; the P2 copy approved as written on 2026-10-22).**
+  So: the Learning plan's features carry LEARNING_PLAN_VIDEO_FEATURE — two approved P2 lines verbatim, «فيديوهات مشفّرة
+  لا تعمل خارج حساب الطالب، وعلامة مائية متحركة تكشف من سرّب الفيديو» (`cms/seed/plans.ts` = migration 0018's insert);
+  /pricing's «ما الفرق بين الباقتين؟» names «فيديوهات مشفّرة لا تعمل خارج حساب الطالب»; and what counts in the storage
+  is said **with the videos** — «ملفات PDF والصور والرسوم في الدروس، والفيديوهات التي ترفعها بعد تحويلها بكل جوداتها»,
+  never the original (kept 30 days for reprocessing); YouTube and other platforms' lessons do not count. Help article 23
+  «دروس الفيديو المحمي» (the seed gate `video`, open) says the reservation. Nothing else about protection: §3's
+  forbidden list stands (no «لا يمكن تسجيل الفيديو», no DRM, nothing about filming or iPhone).
+- **The site's «التعلّم» pages (Phase 10, 2026-10-23):** `/features/learning` (linked from the footer, the `/features`
+  overview and the home bento, where it took the tadreb.live connection's tile), the ad landing page `/p/learning-video`
+  and the blog post «باقة التعلّم» (`/blog/learning-plan`). Their claims are this file's: §3's approved P1 / 9b lines,
+  the P2 lines verbatim (backed by §6's rows), help 21 / 23 and /pricing's FAQ; the recording question is answered with
+  help 23's approved limit («لا توجد وسيلة تمنع تسجيل الشاشة تمامًا في المتصفح…», §2 items 1 and 3), never a promise.
+  Their numbers come from the shared data (the seed's `LEARNING_COPY_FACTS`: 5 GB, the pack, 30 days, the trial); only
+  the dated post states prices (`PHASE10_LAUNCH_PRICES`, pinned to 0018's inserts). They link no help article 23 (its
+  gate). Not said there: anything of §2 items 2 and 4, the device limit's number, the 720p / 1080p qualities, P3.
+- **If protected video stops being offered** (the console's «الفيديو المحمي» back to off): remove the line in
+  `/admin/plans`, and the video clauses of the pricing FAQ and help 16 / 21, `/features/learning` (its lead, the «دروس
+  الفيديو المحمي» row, the recording question, its SEO description, the `/features` card), `/p/learning-video` (its
+  title, lead, the device fact, the recording question, its SEO) and the post's title, excerpt and video line (a seed
+  change + `cms-sync`); the gate holds article 23 by itself.
+- Never: «باقة واحدة»، «سعر واحد»، «لا توجد إضافات مدفوعة»، «الباقة الاحترافية» (the Basic plan's name before Phase 10), a
+  pack called «باقة إضافية» (a pack is not a plan).
+
+### 8.4 Support's short answers (plans)
+
+- **«I am on the Basic plan: where is «التعلّم»?»** In the Learning plan. The owner upgrades on «اشتراك المركز» any day
+  of the paid period and pays the difference for the days left only; it works as soon as it is paid. If the next
+  renewal is already paid, the upgrade is possible from the new period's first day (the page names it).
+- **«Will I lose my courses if I go back to Basic?»** No. «التعلّم» stops at the renewal; everything is kept and comes
+  back with the Learning plan.
+- **«My storage jumped when I uploaded a video.»** The video holds a reservation of its converted size's upper bound
+  until its conversion completes; then only the converted video counts (its original does not for 30 days; a center
+  keeping originals longer counts them after that). A video that failed counts its original until it is deleted, 7
+  days later.
+- **«Uploads are refused after I removed packs.»** The files are over the new limit: nothing is deleted; add a pack
+  again, or delete files you no longer need.
+

@@ -10,6 +10,7 @@ import {
   type SaasOrderDto, type SaasPeriod,
 } from '@ecms/shared';
 import { canSubscribe, cairoDateOf, daysUntil, trialEnded, windowLastDay } from './subscription.view';
+import { planErrorKey } from './plans.view';
 
 /**
  * The action area of the page:
@@ -244,9 +245,13 @@ export function billingErrorText(err: unknown): BillingErrorText | null {
     case 'details_required': case 'details_invalid': case 'billing_unavailable': case 'owner_only': case 'subscription_not_found':
     case 'subscription_conflict': case 'subscription_read_only': case 'subscription_billing_only':
       return { key: `subscription.errors.${code}`, reload };
-    default:
+    default: {
+      // Phase 10 (SAAS_PLAN_ERRORS): a change / renewal / plan refusal reloads the page's data (the plan state moved)
+      const plan = planErrorKey(err);
+      if (plan) return { key: plan, reload: code !== 'addon_quantity_invalid' };
       if (e?.status === 0) return { key: 'subscription.errors.network', reload: false };
       if (e?.status === 429) return { key: 'subscription.errors.rate_limited', reload: false };
       return null;
+    }
   }
 }

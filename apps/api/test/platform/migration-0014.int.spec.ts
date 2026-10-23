@@ -61,15 +61,20 @@ describe.skipIf(!up)('platform migration 0014_owner_password_reset (integration)
     (await q<{ def: string }>(`select pg_get_constraintdef(oid) as def from pg_constraint where conname = 'otp_challenges_purpose_chk'`))[0]?.def ?? '';
   // the objects of LATER migrations are left out: `migrateDb` applies them too — 0015_learning (Phase 9): its tables;
   // 0016_mobile_apps (Phase 8, p8-0): app_directory, otp_challenges.device_hash and its index, the widened platform_secrets_key_chk;
-  // 0017_learning_workers (Phase 9b, p9b-0): learning_workers (and learning_jobs' columns: that table is left out already)
-  const LATER = `'learning_jobs', 'learning_usage_daily', 'app_directory', 'learning_workers'`;
+  // 0017_learning_workers (Phase 9b, p9b-0): learning_workers (and learning_jobs' columns: that table is left out already);
+  // 0018_plans_addons (Phase 10, p10-0): its four tables, plans.entitlements, the subscriptions' grace / pending columns
+  // and their constraints, the widened kind / cancel-reason checks and the redefined billing_orders_live_period_uq
+  const LATER = `'learning_jobs', 'learning_usage_daily', 'app_directory', 'learning_workers', 'addons', 'addon_prices', 'subscription_addons', 'billing_lines'`;
+  const LATER_CONS = `'platform_secrets_key_chk', 'plans_entitlements_chk', 'plans_entitlements_not_null', 'subscriptions_pending_chk', 'subscriptions_pending_plan_id_plans_id_fk',
+    'billing_invoices_kind_chk', 'billing_orders_kind_chk', 'billing_orders_cancel_reason_chk'`;
+  const LATER_COLS = `('plans', 'entitlements'), ('subscriptions', 'learning_grace_until'), ('subscriptions', 'pending_plan_id'), ('subscriptions', 'pending_from'), ('otp_challenges', 'device_hash')`;
   const shape = async () => ({
     cons: await q(`select conrelid::regclass::text as t, conname, pg_get_constraintdef(oid) as def from pg_constraint
-      where connamespace = 'public'::regnamespace and conrelid::regclass::text not in (${LATER}) and conname <> 'platform_secrets_key_chk' order by 1, 2`),
+      where connamespace = 'public'::regnamespace and conrelid::regclass::text not in (${LATER}) and conname not in (${LATER_CONS}) order by 1, 2`),
     idx: await q(`select tablename, indexname, indexdef from pg_indexes where schemaname = 'public' and tablename not in (${LATER})
-      and indexname <> 'otp_challenges_device_idx' order by 1, 2`),
+      and indexname not in ('otp_challenges_device_idx', 'billing_orders_live_period_uq') order by 1, 2`),
     cols: await q(`select table_name, column_name, data_type, is_nullable, column_default from information_schema.columns
-      where table_schema = 'public' and table_name not in (${LATER}) and not (table_name = 'otp_challenges' and column_name = 'device_hash') order by 1, 2`),
+      where table_schema = 'public' and table_name not in (${LATER}) and (table_name, column_name) not in (${LATER_COLS}) order by 1, 2`),
   });
   const challenge = (purpose: string, tenantId: number | null) =>
     q(`insert into otp_challenges (purpose, tenant_id, phone_hash, code_hmac, expires_at, send_count) values ($1, $2, 'ph', 'hm', now() + interval '5 minutes', 1)`, [purpose, tenantId]);

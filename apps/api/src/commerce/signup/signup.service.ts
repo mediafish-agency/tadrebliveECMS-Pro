@@ -20,7 +20,7 @@
 import { randomUUID } from 'node:crypto';
 import { HttpException, Injectable, Logger } from '@nestjs/common';
 import {
-  HANDOFF_FRAGMENT, HANDOFF_TTL_SEC, SAAS_STANDARD_PLAN, SIGNUP_LIMITS, SIGNUP_OPEN_STATUSES, e164ToLocal, type FoundCenter, type Lang,
+  HANDOFF_FRAGMENT, HANDOFF_TTL_SEC, SAAS_TRIAL_PLAN, SIGNUP_LIMITS, SIGNUP_OPEN_STATUSES, e164ToLocal, type FoundCenter, type Lang,
   type ProvisionStatus, type SaasConsents, type SaasPeriod, type SignupCompleteRequest, type SignupMode, type SignupSlugCheck, type SignupStartResponse,
   type SignupStatus, type SignupStatusResponse, type SignupVerifyResponse,
 } from '@ecms/shared';
@@ -113,8 +113,10 @@ export class SignupService {
     // before: its hash unchanged) — as the portal's since p9-fix (O2) and the app's find-center (P8-Q)
     const ih = limitIpHash(ip, now);
 
+    // Phase 10: `?plan=` is kept as the owner's PREFERENCE (the checkout selects it first); the trial itself is always the
+    // Learning plan (SAAS_TRIAL_PLAN, decision 5). An unknown / private / free code is no preference.
     const plan = i.planCode ? await planByCode(i.planCode) : null;
-    const planCode = plan && plan.active && plan.isPublic && plan.billable ? plan.code : SAAS_STANDARD_PLAN;
+    const planCode = plan && plan.active && plan.isPublic && plan.billable ? plan.code : null;
     const counts = await this.startCounts(i.phoneE164, ih, now);
     if (counts.perIp >= SIGNUP_START_LIMITS.perIpPerHour || counts.perPhone >= SIGNUP_START_LIMITS.perPhonePerDay) throw saasError('signup_rate_limited');
 
@@ -237,7 +239,7 @@ export class SignupService {
     try {
       const created = await this.tenantsService.create({
         slug: body.slug, nameAr: body.centerNameAr, nameEn: body.centerNameEn ?? null, ownerName: s.ownerName ?? body.centerNameAr, ownerPhone: s.phoneE164,
-        ownerPassword: body.password, subscription: { planCode: s.planCode ?? SAAS_STANDARD_PLAN }, plan: undefined,
+        ownerPassword: body.password, subscription: { planCode: SAAS_TRIAL_PLAN }, plan: undefined,
       }, {
         source: 'signup', signupId: s.id, periodPref: s.periodPref, actor: 'system', ownerLang: body.lang ?? s.lang,
         onProvisioned: (t) => this.markDone(s.id, t),
@@ -358,7 +360,7 @@ export class SignupService {
     try {
       const created = await this.tenantsService.create({
         slug: s.slug, nameAr: s.centerNameAr, nameEn: s.centerNameEn, ownerName: s.ownerName ?? s.centerNameAr, ownerPhone: s.phoneE164, ownerPassword: null,
-        subscription: { planCode: s.planCode ?? SAAS_STANDARD_PLAN }, plan: undefined,
+        subscription: { planCode: SAAS_TRIAL_PLAN }, plan: undefined,
       }, {
         source: 'signup', signupId: s.id, ownerPasswordHash: s.ownerPasswordHash, periodPref: s.periodPref, actor: `admin:${adminId}`, ownerLang: s.lang,
         onProvisioned: (t) => this.markDone(s.id, t),

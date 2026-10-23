@@ -12,9 +12,19 @@
  * void() — an unpaid order: a draft whose create_order was never sent is cancelled locally (the op withdrawn); a live
  * attempt still starting, or with an unexpired reference → `payment_pending` (the void sweep tries again); otherwise a
  * cancel_order op (Odoo cancels at Fawry first; the local state follows its reply / a pull). `paid` → apply it instead.
+ *
+ * Phase 10 (docs/ODOO-ECMS-API.md v1.4 §24; lines.ts): every order offered has its LINES (billing_lines, stored with the
+ * order in the same savepoint): the plan line of `priceId` — ANY billable plan's price (the issuer no longer refuses
+ * another plan's: a renewal bills its next price's plan, a checkout the chosen plan) — plus the add-ons of `addons`, or
+ * the prorated `lines` of a `change`; expected_gross = Σ lines. A `change` order is outside the per-period uniqueness
+ * (several may start on one day) but never beside another live order. ensureCreateOp() sends create_order WITH `lines`
+ * (always, also for one line) when mediafish takes them (get_config.cart.lines), else the v1.3 one-product request —
+ * possible only for an order of one full-period plan line (else IssueError `lines_unsupported`); one upsert_product per
+ * distinct product of the lines.
  */
 import { Injectable } from '@nestjs/common';
 import { SAAS_ORDER_LIMITS, addDays, cairoToday, saasOrderNumber, type OdooEnvironment, type SaasOrderCancelReason } from '@ecms/shared';
+import { OdooService } from '../../odoo/odoo.service.js';
 import { eq, sql } from 'drizzle-orm';
 import { env, isProd } from '../../../config/env.js';
 import { findPgError } from '../../../core/http/error-mapping.js';
@@ -23,6 +33,7 @@ import { saasPlanPrices, saasSubscriptions, tenants } from '../../../db/platform
 import type { PlatformConn } from '../../../db/types.js';
 import { afterCommit } from '../../../modules/notifications/bus.js';
 import { planById } from '../../plans/plans.service.js';
+import { addonCatalog, documentLines, insertLines, linesTotal, periodLines, storedLines, type LineDraft, type StoredLine } from '../lines.js';
 import { billingEnabled, writeEvent } from '../../subscriptions/subscriptions.service.js';
 import { recordEvent } from '../apply.js';
 import { BillingWorker } from '../billing-worker.js';
@@ -32,7 +43,7 @@ import { currentBillingEnv, tenantAllowedIn } from '../deployment.js';
 import { IssueError, actorOf, invoiceDescription } from '../issuer.js';
 import { ensureOp, requeueOp } from '../ops.js';
 import { yearOf } from '../period.js';
-import { ensureProductOp } from '../products.js';
+import { ensureAddonProductOp, ensureProductOp } from '../products.js';
 import { SinkResolver } from '../sink.js';
 import { applyOrderVoided } from './order-apply.js';
 import { cancelOrderOpKey, createOrderOpKey } from './order-keys.js';
@@ -72,6 +83,7 @@ export class SaasOrderIssuerService implements SaasOrderIssuer {
   constructor(
     private readonly worker: BillingWorker,
     private readonly sinks: SinkResolver,
+    private readonly odoo: OdooService,
   ) {}
 
   async offer(r: OfferOrderRequest, tx: PlatformConn): Promise<OfferOrderResult> {
@@ -79,29 +91,53 @@ export class SaasOrderIssuerService implements SaasOrderIssuer {
     const environment = currentBillingEnv();
     const [sub] = await tx.select().from(saasSubscriptions).where(eq(saasSubscriptions.id, r.subscriptionId)).for('update');
     if (!sub) throw new IssueError('subscription_not_found');
-    const plan = await planById(sub.planId, tx);
+    const current = await planById(sub.planId, tx);
     // a free (founding) subscription is never offered a payment, whatever asked
-    if (!plan || sub.billingMode === 'free' || !plan.billable) return { ok: false, reason: 'free_plan' };
+    if (!current || sub.billingMode === 'free') return { ok: false, reason: 'free_plan' };
     if (!(await billingEnabled(tx))) return { ok: false, reason: 'billing_disabled' };
     if (!(await tenantAllowedIn(environment, sub.tenantId, tx))) return { ok: false, reason: 'not_test_tenant' };
+    // Phase 10 review #1: the next period is already paid (pending from its first day) — no period after it until then
+    if (r.kind !== 'change' && sub.pendingFrom && r.periodStart > sub.pendingFrom) return { ok: false, reason: 'renewal_paid' };
     const [price] = await tx.select().from(saasPlanPrices).where(eq(saasPlanPrices.id, r.priceId)).limit(1);
-    if (!price || price.planId !== sub.planId || !(price.amountGross > 0)) return { ok: false, reason: 'no_price' };
+    // Phase 10: the price's plan is the order's plan (a renewal's next price, the checkout's choice) — any billable one
+    const plan = price ? (price.planId === current.id ? current : await planById(price.planId, tx)) : null;
+    if (!plan || !plan.billable) return { ok: false, reason: price ? 'free_plan' : 'no_price' };
+    if (!price || !(price.amountGross > 0)) return { ok: false, reason: 'no_price' };
+    const change = r.kind === 'change';
+    if (change !== !!r.lines) throw new Error('offer: a change order takes its prorated lines (and only it does)');
 
     // the live order of the subscription, a non-void one for that period, or an invoice-mode invoice open / paid for it
+    // (a `change` covers days of the paid period: only another live order holds it)
     const ex = await tx.execute(sql`
       select id from billing_orders
        where environment = ${environment} and subscription_id = ${sub.id}
-         and (state in ('draft', 'awaiting_payment', 'pending') or (period_start = ${r.periodStart}::date and state not in ('cancelled', 'expired', 'failed')))
+         and (state in ('draft', 'awaiting_payment', 'pending')
+           or (${!change} and kind <> 'change' and period_start = ${r.periodStart}::date and state not in ('cancelled', 'expired', 'failed')))
        order by id limit 1`);
     const existing = (ex.rows[0] as { id?: number } | undefined)?.id;
     if (existing) return { ok: false, reason: 'exists', orderId: Number(existing) };
     const inv = await tx.execute(sql`
       select id from billing_invoices
        where environment = ${environment} and subscription_id = ${sub.id} and order_id is null
-         and (state in ('pending', 'open') or (period_start = ${r.periodStart}::date and state = 'paid'))
+         and (state in ('pending', 'open') or (${!change} and period_start = ${r.periodStart}::date and state = 'paid'))
        order by id limit 1`);
     const invoiceId = (inv.rows[0] as { id?: number } | undefined)?.id;
     if (invoiceId) return { ok: false, reason: 'exists', invoiceId: Number(invoiceId) };
+
+    // the lines: the plan line + the add-ons of the period, or the change's prorated lines
+    let lines: readonly LineDraft[];
+    if (r.lines) lines = r.lines;
+    else {
+      const built = periodLines(await addonCatalog(tx), plan, price, r.addons ?? {}, r.periodStart, r.periodEnd);
+      if (!Array.isArray(built)) {
+        if (built.refused === 'price_not_set') return { ok: false, reason: 'no_price' };
+        return { ok: false, reason: 'addon_refused', why: built.refused, addon: built.code };
+      }
+      lines = built;
+    }
+    if (!lines.length) throw new Error('offer: an order has at least one line');
+    const expectedGross = linesTotal(lines);
+    if (!(expectedGross > 0)) return { ok: false, reason: 'no_price' };
 
     // the customer must be usable before anything is offered (its upsert is queued with the create, not now)
     const customer = await customerForIssue(tx, sub.tenantId, environment);
@@ -117,13 +153,17 @@ export class SaasOrderIssuerService implements SaasOrderIssuer {
           insert into billing_orders (number, tenant_id, subscription_id, environment, kind, plan_id, price_id, period, period_start, period_end, due_date,
             expected_gross, currency, state, expires_at, created_by)
           values (${number}, ${sub.tenantId}, ${sub.id}, ${environment}, ${r.kind}, ${plan.id}, ${price.id}, ${price.period}, ${r.periodStart}::date,
-            ${r.periodEnd}::date, ${r.dueDate}::date, ${price.amountGross}, 'EGP', 'draft', ${orderExpiresAt(r.dueDate)}, ${r.actor.slice(0, 64)})
+            ${r.periodEnd}::date, ${r.dueDate}::date, ${expectedGross}, 'EGP', 'draft', ${r.expiresAt ?? orderExpiresAt(r.dueDate)}, ${r.actor.slice(0, 64)})
           returning id, ref::text as ref`);
         const row = ins.rows[0] as { id: number; ref: string };
+        await insertLines(sp as unknown as PlatformConn, { orderId: Number(row.id) }, lines);
         await recordEvent(sp as unknown as PlatformConn, { source: 'admin', type: 'offer', environment, invoiceRef: null, orderRef: row.ref, outcome: `${r.kind}:${r.actor.split(':')[0]}` });
         await writeEvent(sp as unknown as PlatformConn, sub, {
           kind: 'note', from: sub.state, to: sub.state, actor: actorOf(r.actor), reason: 'order_offered',
-          details: { orderId: Number(row.id), number, kind: r.kind, period: price.period, periodStart: r.periodStart, periodEnd: r.periodEnd, amountGross: price.amountGross, environment },
+          details: {
+            orderId: Number(row.id), number, kind: r.kind, plan: plan.code, period: price.period, periodStart: r.periodStart, periodEnd: r.periodEnd, amountGross: expectedGross,
+            lines: lines.map((l) => ({ kind: l.kind, code: l.code, quantity: l.quantity, amountGross: l.amountGross })), environment,
+          },
         });
         return { id: Number(row.id), ref: row.ref };
       });
@@ -141,21 +181,44 @@ export class SaasOrderIssuerService implements SaasOrderIssuer {
 
   /**
    * Queue the create_order of a draft (and the customer / product upserts it needs) — idempotent: the same key every
-   * time (`create_order-<ref>-1`). Returns the op ids in the order they must run (customer, product, create).
+   * time (`create_order-<ref>-1`; an existing op keeps its first params, so an in-doubt resend matches). Returns the op
+   * ids in the order they must run (customer, products, create). `linesOk`: mediafish takes `lines[]` (the caller read
+   * OdooService.linesSupported() BEFORE its transaction; default: the cached get_config).
    */
-  async ensureCreateOp(tx: PlatformConn, o: OrderRow): Promise<number[]> {
+  async ensureCreateOp(tx: PlatformConn, o: OrderRow, opts: { linesOk?: boolean } = {}): Promise<number[]> {
     const environment = o.environment as OdooEnvironment;
     const customer = await customerForIssue(tx, o.tenantId, environment);
     if (!customer) throw new IssueError('details_required');
-    const plan = (await planById(o.planId, tx))!;
-    const [price] = await tx.select().from(saasPlanPrices).where(eq(saasPlanPrices.id, o.priceId)).limit(1);
-    const productCode = await ensureProductOp(tx, environment, plan, price!);
-    const [tenant] = await tx.select({ slug: tenants.slug }).from(tenants).where(eq(tenants.id, o.tenantId)).limit(1);
     const key = createOrderOpKey(environment, o.ref);
+    const prior = await tx.execute(sql`select params from billing_ops where op_key = ${key} limit 1`);
+    const priorParams = (prior.rows[0] as { params?: Record<string, unknown> } | undefined)?.params ?? null;
+    // the shape is decided once: a create already queued keeps its own (its key's data never changes)
+    const linesOk = priorParams ? Array.isArray(priorParams['lines']) : (opts.linesOk ?? this.odoo.cachedLinesSupported());
+    const stored = await storedLines(tx, { orderId: o.id });
+    const lines: StoredLine[] = stored.length ? stored : (await documentLines(tx, { orderId: o.id, planId: o.planId, priceId: o.priceId, period: o.period, periodStart: o.periodStart, periodEnd: o.periodEnd, expectedGross: o.expectedGross })).map((l) => ({ ...l, planId: o.planId, priceId: o.priceId, addonId: null, addonPriceId: null }));
+    const onePlanLine = lines.length === 1 && lines[0]!.kind === 'plan' && !lines[0]!.prorated;
+    if (!linesOk && !onePlanLine) throw new IssueError('lines_unsupported');
+    // one upsert_product per distinct product of the lines (a plan price's, an add-on price's)
+    const codes: string[] = [];
+    for (const l of lines) {
+      if (codes.includes(l.productCode)) continue;
+      if (l.kind === 'plan') {
+        const plan = (await planById(l.planId ?? o.planId, tx))!;
+        const [price] = await tx.select().from(saasPlanPrices).where(eq(saasPlanPrices.id, l.priceId ?? o.priceId)).limit(1);
+        codes.push(await ensureProductOp(tx, environment, plan, price!));
+      } else {
+        const a = await tx.execute(sql`select a.code, a.name, ap.odoo_product_code as "odooProductCode", ap.period from addons a join addon_prices ap on ap.addon_id = a.id
+          where ap.id = ${l.addonPriceId}`);
+        const x = a.rows[0] as { code: string; name: { ar: string; en: string }; odooProductCode: string; period: 'month' | 'year' };
+        codes.push(await ensureAddonProductOp(tx, environment, x, x));
+      }
+    }
+    const [tenant] = await tx.select({ slug: tenants.slug }).from(tenants).where(eq(tenants.id, o.tenantId)).limit(1);
+    const wireLines = linesOk ? { lines: lines.map((l) => ({ product_code: l.productCode, description: l.description, quantity: l.quantity, price_unit_gross: l.unitGross })) } : { product_code: codes[0]! };
     const { row } = await ensureOp(tx, {
       kind: 'create_order', environment, subjectRef: o.ref, opKey: key, tenantId: o.tenantId, orderId: o.id,
       params: {
-        idempotency_key: key, ecms_order_ref: o.ref, ecms_invoice_ref: o.invoiceRef, order_name: o.number, customer_ref: customer.ecmsRef, product_code: productCode,
+        idempotency_key: key, ecms_order_ref: o.ref, ecms_invoice_ref: o.invoiceRef, order_name: o.number, customer_ref: customer.ecmsRef, ...wireLines,
         description: invoiceDescription(o.periodStart, o.periodEnd), price_gross: o.expectedGross, period: o.period, period_start: o.periodStart,
         period_end: o.periodEnd, due_date: o.dueDate, expires_at: o.expiresAt ? o.expiresAt.toISOString().replace(/\.\d{3}Z$/, 'Z') : orderExpiresAt(o.dueDate),
         return_url: orderReturnUrlFor(tenant!.slug, o.ref), lang: customer.lang,
@@ -163,7 +226,7 @@ export class SaasOrderIssuerService implements SaasOrderIssuer {
     });
     const deps = await tx.execute(sql`
       select id from billing_ops where environment = ${environment} and state in ('pending', 'in_flight', 'in_doubt')
-        and ((kind = 'upsert_customer' and tenant_id = ${o.tenantId}) or (kind = 'upsert_product' and subject_ref = ${productCode}))
+        and ((kind = 'upsert_customer' and tenant_id = ${o.tenantId}) or (kind = 'upsert_product' and subject_ref = any(${sql.param(codes)}::text[])))
       order by case kind when 'upsert_customer' then 0 else 1 end, id`);
     afterCommit(() => this.worker.wake());
     return [...(deps.rows as { id: number }[]).map((x) => Number(x.id)), row.id];

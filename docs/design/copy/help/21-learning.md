@@ -11,7 +11,7 @@ excerpt_en: Courses, lessons and online quizzes in your center’s portal: turni
 
 «التعلّم» قسم في نظام مركزك وفي بوابة الطلاب وأولياء الأمور: تُعدّ فيه مقرراتك بوحداتها ودروسها، واختباراتك الإلكترونية من بنك أسئلة، ويدرسها طلابك من البوابة على الهاتف أو الكمبيوتر، ويتابع أولياء الأمور تقدّم أبنائهم ونتائجهم.
 
-> **قبل أن تبدأ:** «التعلّم» غير متاح في أي مركز حتى تتيحه له المنصة. لطلب إتاحته لمركزك [تواصل معنا](/contact). وبعد الإتاحة يظهر «التعلّم» في القائمة لمن لديه إحدى صلاحياته: «إدارة التعلّم»، أو «إعداد المقررات والاختبارات الإلكترونية»، أو «تصحيح الاختبارات الإلكترونية». ويدرس الطلاب من بوابة الطلاب وأولياء الأمور، فيجب أن تكون البوابة مفعّلة.
+> **قبل أن تبدأ:** «التعلّم» مشمول في «باقة التعلّم» وفي الفترة التجريبية، ولا تشمله «الباقة الأساسية»؛ ويرقّي مالك المركز الباقة بـ«ترقية إلى باقة التعلّم» في صفحة «اشتراك المركز» (انظر [اشتراك المركز والدفع عبر فوري](/help/subscription/subscription-and-payment)). وإذا لم يظهر «التعلّم» في مركز باقته «باقة التعلّم»، [تواصل معنا](/contact). ويظهر «التعلّم» في القائمة لمن لديه إحدى صلاحياته: «إدارة التعلّم»، أو «إعداد المقررات والاختبارات الإلكترونية»، أو «تصحيح الاختبارات الإلكترونية». ويدرس الطلاب من بوابة الطلاب وأولياء الأمور، فيجب أن تكون البوابة مفعّلة.
 
 ### 1. اقبل إشعار معالجة بيانات التعلّم
 
@@ -53,6 +53,12 @@ excerpt_en: Courses, lessons and online quizzes in your center’s portal: turni
 - يمكن دائمًا حفظ ملف PDF بعد فتحه، وخيار «السماح بالتنزيل» يتحكم في زر التنزيل فقط.
 - دروس YouTube والمنصات الأخرى تبقى على تلك المنصات، ويمكن مشاركة الفيديو غير المدرج برابطه هناك؛ فلا تضع فيها محتوى تريد قصره على طلابك.
 
+### مساحة ملفات التعلّم
+
+تشمل «باقة التعلّم» 5 جيجابايت للملفات التي ترفعها إلى «التعلّم»: ملفات PDF والصور والرسوم في الدروس، والفيديوهات بعد تحويلها بكل جوداتها. ولا يُحسب الملف الأصلي للفيديو الذي يُحفظ 30 يومًا لإعادة المعالجة، ولا دروس الفيديو من YouTube والمنصات الأخرى لأنها تبقى على تلك المنصات، ولا صور موقع المركز. ترى المستخدم منها في «نظرة عامة» ← «مساحة التخزين».
+
+إذا امتلأت المساحة لا يُحذف شيء: تبقى الدروس كما هي، ويُرفض رفع ملف جديد حتى تزيد المساحة. ويزيدها مالك المركز بـ«زيادة المساحة» في صفحة «اشتراك المركز»: حزم من «مساحة تعلّم إضافية 5 جيجابايت»، تضيف كل حزمة 5 جيجابايت.
+
 ### الخصوصية
 
 المركز هو المسؤول عن بيانات طلابه في «التعلّم»، والمنصة تعالجها نيابةً عنه. يرى الطالب تقدّمه ونتائجه، ويرى ولي الأمر تقدّم أبنائه ونتائجهم، ويرى المدرس طلاب مقرراته فقط. ويُحذف تقدّم الطالب وإجاباته ونتائجه بعد 3 سنوات من آخر نشاط له في «التعلّم».
@@ -61,7 +67,7 @@ excerpt_en: Courses, lessons and online quizzes in your center’s portal: turni
 
 “Learning” is a part of your center’s system and of the student and guardian portal: you build your courses with their units and lessons, and your online quizzes from a question bank; your students study them in the portal on a phone or a computer, and guardians follow their children’s progress and results.
 
-> **Before you start:** “Learning” is not available in any center until the platform makes it available to it. To ask for it for your center, [contact us](/contact). Once it is available, “Learning” appears in the menu for anyone with one of its permissions: “Manage learning”, “Author courses and online quizzes” or “Grade online quizzes”. Students study in the student and guardian portal, so the portal must be on.
+> **Before you start:** “Learning” is included in the Learning plan and in the trial, not in the Basic plan; the center’s owner upgrades with “Upgrade to the Learning plan” on the “Center subscription” page (see [Your center’s subscription and paying with Fawry](/help/subscription/subscription-and-payment)). If “Learning” does not show in a center on the Learning plan, [contact us](/contact). It appears in the menu for anyone with one of its permissions: “Manage learning”, “Author courses and online quizzes” or “Grade online quizzes”. Students study in the student and guardian portal, so the portal must be on.
 
 ### 1. Accept the learning data processing notice
 
@@ -102,6 +108,12 @@ If you chose sign-in by code, issue each student a PIN from the student’s page
 
 - A PDF can always be saved once it is opened; “Allow download” controls only the download button.
 - Lessons from YouTube and other platforms stay on those platforms, and an unlisted video can be shared by its link there: do not put content there that must stay with your students.
+
+### Learning storage
+
+The Learning plan includes 5 GB for the files you upload to “Learning”: the PDFs, pictures and diagrams in your lessons, and videos once converted, in all their qualities. A video’s original file, kept for 30 days for reprocessing, does not count, nor do video lessons from YouTube and other platforms, because they stay on those platforms, nor your center website’s pictures. You see what is used under “Overview” → “Storage”.
+
+If the space fills up, nothing is deleted: lessons stay as they are, and a new upload is refused until there is more space. The center’s owner adds space with “Add storage” on the “Center subscription” page: packs of “Extra learning storage 5 GB”, each adding 5 GB.
 
 ### Privacy
 

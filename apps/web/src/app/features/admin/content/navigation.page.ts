@@ -36,7 +36,7 @@ type NavTab = 'header' | 'footer' | 'contact' | 'social';
         <h1 class="signal-title">{{ 'cms.navigation.title' | transloco }}</h1>
         <p>{{ 'cms.navigation.subtitle' | transloco }}</p>
       </header>
-      <tui-tabs class="tabs" [activeItemIndex]="tabs.indexOf(tab())" (activeItemIndexChange)="tab.set(tabs[$event]!)">
+      <tui-tabs class="tabs" role="tablist" [activeItemIndex]="tabs.indexOf(tab())" (activeItemIndexChange)="tab.set(tabs[$event]!)">
         @for (t of tabs; track t) {
           <button tuiTab type="button" role="tab" [attr.aria-selected]="tab() === t" [id]="'nav-tab-' + t" aria-controls="nav-panel">{{ ('cms.navigation.tab.' + t) | transloco }}</button>
         }

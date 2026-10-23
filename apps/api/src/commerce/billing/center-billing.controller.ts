@@ -8,7 +8,7 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Put } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import {
-  SAAS_INVOICE_REF_RE, SAAS_PERIODS, isValidNationalId,
+  SAAS_INVOICE_REF_RE, SAAS_PERIODS, SAAS_PLAN_CODE_RE, isValidNationalId,
   type SaasBillingDetails, type SaasCancelReferenceResponse, type SaasCenterBillingView, type SaasCheckoutResponse, type SaasInvoiceRefreshResponse,
   type SaasPayResponse,
 } from '@ecms/shared';
@@ -36,7 +36,7 @@ export const BillingDetailsSchema = z.object({
   address: z.object({ governorate: opt(128), city: opt(128), street: opt(128) }).nullish().transform((v) => (v && (v.governorate || v.city || v.street) ? v : null)),
   lang: z.enum(['ar', 'en']),
 });
-const CheckoutSchema = z.object({ period: z.enum(SAAS_PERIODS) });
+const CheckoutSchema = z.object({ period: z.enum(SAAS_PERIODS), planCode: z.string().regex(SAAS_PLAN_CODE_RE).optional() });
 
 const refOf = (ref: string): string => {
   if (!SAAS_INVOICE_REF_RE.test(ref)) throw billingError('invoice_not_found');
@@ -75,7 +75,7 @@ export class CenterBillingController {
   @HttpCode(200)
   checkout(@Body(new ZodPipe(CheckoutSchema)) b: z.infer<typeof CheckoutSchema>): Promise<SaasCheckoutResponse> {
     const o = owner();
-    return this.billing.checkout(o.tenantId, o.userId, b.period);
+    return this.billing.checkout(o.tenantId, o.userId, b.period, new Date(), b.planCode);
   }
 
   @BillingAccess()

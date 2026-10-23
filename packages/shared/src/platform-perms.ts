@@ -58,17 +58,17 @@ const all = (...models: string[]) => models.map((m) => `${m}:*`);
 export const PLATFORM_ROLE_PERMS: Record<PlatformRole, readonly string[]> = {
   owner: ['*'],
   sales: [
-    'dashboard:read', ...all('lead', 'lead-activity'), ...read('signup', 'tenant', 'tenant-domain', 'saas-subscription', 'saas-plan', 'saas-plan-price', 'platform-admin'),
+    'dashboard:read', ...all('lead', 'lead-activity'), ...read('signup', 'tenant', 'tenant-domain', 'saas-subscription', 'saas-plan', 'saas-plan-price', 'saas-addon', 'saas-addon-price', 'platform-admin'),
     'signup:approve',
   ],
   support: [
     // Phase 2: support also reads the invoices and payments of the center-detail panel (payment questions); no actions
-    'dashboard:read', ...read('tenant', 'saas-subscription', 'saas-plan', 'saas-plan-price', 'signup', 'ops-alert', 'platform-admin', 'saas-invoice', 'saas-payment', 'saas-order'),
+    'dashboard:read', ...read('tenant', 'saas-subscription', 'saas-plan', 'saas-plan-price', 'saas-addon', 'saas-addon-price', 'signup', 'ops-alert', 'platform-admin', 'saas-invoice', 'saas-payment', 'saas-order'),
     'tenant:update',
     ...all('tenant-domain'), 'tenant:provision', 'subscription:extend_trial',
   ],
   accounting: [
-    'dashboard:read', ...all('saas-subscription', 'saas-plan', 'saas-plan-price', 'saas-invoice', 'saas-payment', 'saas-order'), ...read('tenant', 'tenant-domain', 'ops-alert', 'platform-audit', 'platform-admin'),
+    'dashboard:read', ...all('saas-subscription', 'saas-plan', 'saas-plan-price', 'saas-addon', 'saas-addon-price', 'saas-invoice', 'saas-payment', 'saas-order'), ...read('tenant', 'tenant-domain', 'ops-alert', 'platform-audit', 'platform-admin'),
     'subscription:override', 'subscription:extend_trial', 'ops-alert:ack', 'integrations:test',
   ],
   content: ['dashboard:read', ...all('cms-post', 'cms-category', 'cms-redirect'), 'cms:edit', 'cms:publish', 'media:manage', ...read('lead', 'platform-admin')],

@@ -268,6 +268,16 @@ test('5 · the guardian\'s «التعلّم» tab: the addendum, the progress, t
     const [s, t] = await Promise.all([page.locator('.tabbar').boundingBox(), page.getByTestId(TID.portal.tab('learning')).boundingBox()]);
     return !!s && !!t && t.x >= s.x - 1 && t.x + t.width <= s.x + s.width + 1;
   }, { message: 'the open tab inside the strip' }).toBe(true);
+  // …and clear of the 20-px edge fades: an edge fades only while it hides tabs, so at the strip's end the tab is crisp
+  const clear = await page.locator('.tabbar').evaluate((s) => {
+    const r = s.getBoundingClientRect();
+    const t = s.querySelector('[aria-selected="true"]')!.getBoundingClientRect();
+    const rtl = getComputedStyle(s).direction === 'rtl';
+    const left = s.classList.contains(rtl ? 'fade-end' : 'fade-start') ? 20 : 0;
+    const right = s.classList.contains(rtl ? 'fade-start' : 'fade-end') ? 20 : 0;
+    return t.left >= r.left + left - 1 && t.right <= r.right - right + 1;
+  });
+  expect(clear, 'the open tab clear of the edge fades').toBe(true);
   await expectNoSideScroll(page, 'the guardian tab');
   await shot(page, 'ar-guardian');
   const v = await axeCheck(page, 'guardian tab', []);

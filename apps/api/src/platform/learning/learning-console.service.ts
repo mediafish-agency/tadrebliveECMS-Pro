@@ -29,6 +29,7 @@ import { apiHealth } from '../../learning/video/api-health.js';
 import { centerRecord, onCenter } from '../../learning/video/centers.js';
 import { JOB_COLUMNS, queueView, type JobRow } from '../../learning/video/jobs.js';
 import { all, exec, first } from '../../learning/video/sql-util.js';
+import { FAILED_SRC_DELETE_AFTER_SQL } from '../../learning/media/storage-quota.js';
 import { WorkerService } from '../../learning/video/worker.service.js';
 
 const notFound = () => apiError(404, 'not_found', { ar: 'هذه المهمة غير موجودة.', en: 'This job does not exist.' });
@@ -113,7 +114,7 @@ export class LearningConsoleService {
       if (job.status !== 'queued' && job.status !== 'leased') throw conflict();
       await this.worker.cancelJob(job, tenant, 'console');
       if (tenant) {
-        await onCenter(tenant, (db) => exec(db, sql`update lrn_media set status = 'failed', failure = 'encode', updated_at = now()
+        await onCenter(tenant, (db) => exec(db, sql`update lrn_media set status = 'failed', failure = 'encode', src_delete_after = ${FAILED_SRC_DELETE_AFTER_SQL}, updated_at = now()
           where id = ${job.mediaId} and status in ('uploaded','queued','processing')`));
       }
       await runInPlatformTx((tx) => consoleAudit(tx, 'learning.job.cancel', { jobId: id, mediaId: job.mediaId }, job.tenantId));
@@ -123,7 +124,7 @@ export class LearningConsoleService {
       const ok = await onCenter(tenant, async (db) => {
         const m = await first<{ status: string; srcKey: string | null }>(db, sql`select status, src_key as "srcKey" from lrn_media where id = ${job.mediaId} and deleted_at is null`);
         if (!m || !m.srcKey || !['failed', 'uploaded', 'queued'].includes(m.status)) return false;
-        await exec(db, sql`update lrn_media set status = 'queued', failure = null, updated_at = now() where id = ${job.mediaId}`);
+        await exec(db, sql`update lrn_media set status = 'queued', failure = null, src_delete_after = null, updated_at = now() where id = ${job.mediaId}`);
         return true;
       });
       if (!ok) throw conflict();

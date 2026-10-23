@@ -3,7 +3,7 @@ import { TuiButton, TuiIcon } from '@taiga-ui/core';
 import { TuiBadge } from '@taiga-ui/kit';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
-import { LIMIT_LABELS, LRN_TID, type LimitKey, type LimitSource, type TenantLimitsDto } from '@ecms/shared';
+import { LIMIT_LABELS, LRN_TID, type LimitKey, type LimitSource, type ResolvedLimit, type TenantLimitsDto } from '@ecms/shared';
 import { Toast } from '../../../core/feedback/toast.service';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { LabelPipe } from '../../../core/i18n/pipes';
@@ -13,13 +13,14 @@ import { PLATFORM_SCOPE } from '../platform-api';
 import { PlatformAccess } from '../platform-access';
 import { LimitsApi } from './limits-api';
 import { LimitsDialog, type LimitsDialogData } from './limits.dialog';
-import { LIMIT_GROUPS, formatLimit, sourceKey } from './limits.model';
+import { LIMIT_GROUPS, addonSplit, formatLimit, sourceKey } from './limits.model';
 
 /**
  * L-C1 — the center page's «الحدود» card (docs/PHASE9-LMS-PLAN.md §9.4): every limit's effective value and where it
  * comes from («حد خاص بالمركز» / «حسب الباقة» / «القيمة الافتراضية»), in two groups (the website's, «التعلّم»'s).
  * «تعديل الحدود» (subscription:override) opens LimitsDialog; reading needs tenant:read. Hidden when the endpoint is not
- * served (an older API).
+ * served (an older API). Phase 10: a value the center's packs raise reads «مع الحزم الإضافية» with its base and the
+ * packs' part under it (ResolvedLimit `base` / `addon`, B2).
  */
 @Component({
   selector: 'ecms-limits-panel',
@@ -49,6 +50,11 @@ import { LIMIT_GROUPS, formatLimit, sourceKey } from './limits.model';
                 <dd class="value" [attr.data-testid]="TID.row(k)" [attr.data-source]="l.effective[k].source">
                   <span class="num">{{ format(k, l.effective[k].value) }}</span>
                   <span tuiBadge size="s" [appearance]="appearance(l.effective[k].source)">{{ sourceKey(l.effective[k].source) | transloco }}</span>
+                  @if (split(l, k); as sp) {
+                    <small class="split" [attr.data-testid]="TID.row(k) + '-split'">
+                      {{ 'platform.limits.addonSplit' | transloco: { base: format(k, sp.base), source: (sourceKey(sp.baseSource) | transloco), packs: format(k, sp.packs) } }}
+                    </small>
+                  }
                 </dd>
               }
             </dl>
@@ -64,6 +70,7 @@ import { LIMIT_GROUPS, formatLimit, sourceKey } from './limits.model';
   styles: `
     .group { margin: var(--ecms-space-4) 0 var(--ecms-space-3); font: var(--ecms-font-subheading); &:first-of-type { margin-block-start: 0; } }
     .value { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+    .split { flex-basis: 100%; color: var(--ecms-text-2); font: var(--ecms-font-caption); }
     .muted { color: var(--ecms-text-2); margin: 0; }
     .sk { display: block; block-size: 120px; }
   `,
@@ -108,7 +115,12 @@ export class LimitsPanel {
   }
 
   protected appearance(s: LimitSource): string {
-    return s === 'center' ? 'primary' : s === 'plan' ? 'info' : 'neutral';
+    return s === 'center' ? 'primary' : s === 'plan' ? 'info' : s === 'addon' ? 'positive' : 'neutral';
+  }
+
+  /** Phase 10: a value the packs raise — its base and the packs' part («5 جيجابايت حسب الباقة + 10 جيجابايت من الحزم») */
+  protected split(l: TenantLimitsDto, k: LimitKey) {
+    return addonSplit(l.effective[k] as ResolvedLimit);
   }
 
   protected async edit(): Promise<void> {

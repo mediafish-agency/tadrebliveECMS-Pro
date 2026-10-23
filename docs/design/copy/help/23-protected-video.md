@@ -21,7 +21,7 @@ excerpt_en: Upload a lesson video that students watch encrypted in the portal: p
 3. اضغط «اختر ملف الفيديو أو اسحبه إلى هنا»، واختر الملف. تُقبل ملفات MP4 وMOV وM4V وMKV وWebM.
 4. اترك الصفحة مفتوحة حتى يكتمل الرفع. إذا انقطع الرفع، فاختر الملف نفسه مرة أخرى من تبويب المتصفح نفسه، فيُستكمل من حيث توقف.
 
-لكل مركز حد لحجم ملف الفيديو ومدته، ويُخصم حجم الفيديو من «مساحة التخزين» الظاهرة في «نظرة عامة».
+لكل مركز حد لحجم ملف الفيديو ومدته. ويُحسب الفيديو من «مساحة التخزين» الظاهرة في «نظرة عامة» بعد تحويله، بكل جوداته، ولا يُحسب ملفه الأصلي الذي يُحفظ 30 يومًا لإعادة المعالجة. وحتى تكتمل المعالجة يُحجز له تقدير لحجمه بعد التحويل، فإذا لم تتسع له المساحة يُرفض رفعه.
 
 ### 2. تابع المعالجة
 
@@ -136,7 +136,7 @@ A “Video lesson” is a lesson whose file you upload yourself: it is processed
 3. Press “Choose the video file or drag it here” and pick the file. MP4, MOV, M4V, MKV and WebM files are accepted.
 4. Keep the page open until the upload finishes. If the upload is cut off, choose the same file again in the same browser tab, and it resumes where it stopped.
 
-Each center has a limit on a video file’s size and length, and the video counts against the “Storage” shown in “Overview”.
+Each center has a limit on a video file’s size and length. A video counts against the “Storage” shown in “Overview” once it is converted, in all its qualities; its original file, kept for 30 days for reprocessing, does not count. Until the processing is complete, an estimate of its converted size is set aside, so a video that does not fit is refused.
 
 ### 2. Follow the processing
 

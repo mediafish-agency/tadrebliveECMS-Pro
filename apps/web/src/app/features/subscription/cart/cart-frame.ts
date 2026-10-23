@@ -10,6 +10,7 @@ import { PageHeader } from '../../../core/ui/page-header';
 import { EmptyState } from '../../../shared/ui/empty-state';
 import { SAAS_VAT_PCT, SaasMoneyPipe } from '../billing-money';
 import type { CartTarget } from './cart.view';
+import { LinesList } from '../lines.list';
 import type { OrderLoad } from './order-session';
 
 /**
@@ -20,7 +21,7 @@ import type { OrderLoad } from './order-session';
  */
 @Component({
   selector: 'ecms-cart-frame',
-  imports: [RouterLink, TranslocoPipe, TuiBadge, TuiButton, TuiIcon, TuiSkeleton, PageHeader, EmptyState, SaasMoneyPipe, ...I18N_PIPES],
+  imports: [RouterLink, TranslocoPipe, TuiBadge, TuiButton, TuiIcon, TuiSkeleton, PageHeader, EmptyState, LinesList, SaasMoneyPipe, ...I18N_PIPES],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="page narrow enter cart" [attr.data-testid]="testId()">
@@ -45,6 +46,7 @@ import type { OrderLoad } from './order-session';
                   <dd><bdi>{{ 'subscription.invoice.range' | transloco: { from: (o.periodStart | appDate), to: (o.periodEnd | appDate) } }}</bdi> · {{ 'subscription.periods.' + o.period | transloco }}</dd>
                 </div>
               </dl>
+              @if (multiLine(o.lines)) { <ecms-lines-list class="lines" [lines]="o.lines!" /> }
               @if (testEnvironment()) {
                 <span tuiBadge appearance="info" size="m" class="env" [attr.data-testid]="TID.subscription.testEnvironment">
                   <tui-icon icon="@tui.flask-conical" />{{ 'subscription.testEnvironment' | transloco }}
@@ -98,6 +100,7 @@ import type { OrderLoad } from './order-session';
     .meta dd { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
     .num { font-variant-numeric: tabular-nums; }
     .env { gap: 4px; tui-icon { font-size: 14px; } }
+    .lines { flex: 1 1 100%; }
     .skeleton { display: flex; flex-direction: column; gap: var(--ecms-space-3); }
     .sk { display: block; border-radius: var(--ecms-radius-s); }
     .sk-title { block-size: 28px; inline-size: 40%; }
@@ -123,4 +126,8 @@ export class CartFrame {
   readonly retry = output<void>();
 
   protected readonly backLabel = computed(() => this.i18n.t(this.backLabelKey()));
+  /** Phase 10: the order's lines are listed when it is more than its plan's one line (packs, a prorated change) */
+  protected multiLine(lines: SaasOrderDto['lines']): boolean {
+    return !!lines && (lines.length > 1 || lines.some((l) => l.prorated));
+  }
 }

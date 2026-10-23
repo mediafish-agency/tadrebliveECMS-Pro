@@ -117,6 +117,31 @@ const NOT_SEEDED: Record<string, string[]> = {
     // («تغيير دورة الدفع إلى …», open-invoice.card.ts), not «في أي وقت»
     'نعم، في أي وقت. يسري التغيير من التجديد التالي، دون حساب فروق عن المدة الحالية.',
   ],
+  // Phase 10 (platform migration 0018, docs/PHASE10-PLANS-PLAN.md): the public plan is «الباقة الأساسية» now, without
+  // «التعلّم», so its tagline no longer promises every feature (cms/seed/plans.ts SEED_PLAN_TAGLINE)
+  phase10: [
+    'كل مزايا ECMS Pro لمركزك',
+    // C1 (§3.8): two plans — no «سعر واحد / باقة واحدة / لا توجد إضافات مدفوعة»; the feature grid is what BOTH plans
+    // include; the trial is the Learning plan's; the trial's end and the renewal choose the plan as well as the period
+    'سعر واحد واضح لكل مركز',
+    'كل مزايا ECMS Pro في باقة واحدة، شهريًا أو سنويًا. لا رسوم على عدد الطلاب، ولا مزايا مخفية في باقات أعلى.',
+    'كل شيء مشمول', 'لا توجد إضافات مدفوعة. كل ما تراه هنا متاح لمركزك من أول يوم في التجربة.',
+    'كل المزايا لمدة 14 يومًا، دون بيانات دفع.',
+    'قبل انتهاء التجربة بسبعة أيام ثم بثلاثة ثم بيوم واحد، فتختار الدفع الشهري أو السنوي.',
+    'المزايا واحدة. يُدفع السنوي مرة واحدة كل عام بسعر أقل من مجموع اثني عشر شهرًا، والتوفير ظاهر بجوار زر «سنوي».',
+    'لا. السعر ثابت لكل مركز، مهما كان عدد طلابه.',
+    '14 يومًا بكل المزايا. لا تحتاج إلى بيانات دفع للبدء.',
+    // the home teaser: two plans (its card is the first one, «الباقة الأساسية»), and the trial's end chooses the plan
+    'باقة واحدة بكل المزايا', 'One plan with every feature',
+    'سعر ثابت لكل مركز، شهريًا أو سنويًا، شامل ضريبة القيمة المضافة 14%. لا رسوم على عدد الطلاب ولا مزايا مخفية في باقات أعلى.',
+    'A flat price per center, monthly or yearly, including 14% VAT. No per-student fees and no features held back for a higher tier.',
+    'لا. تبدأ التجربة دون أي بيانات دفع، وتستمر 14 يومًا بكل المزايا. وعند انتهائها تختار الدفع الشهري أو السنوي.',
+    'No. The trial starts without any payment details and lasts 14 days with every feature. When it ends, you choose to pay monthly or yearly.',
+    // the built-in «التعلّم» (/features/learning) took the tadreb.live connection's bento tile (twelve tiles at most; two
+    // learning tiles would read as one feature); /features/lms stays on /features and in the footer
+    'إن كان لمركزك موقع تعليمي على tadreb.live، يشترك الطالب في دورة الشهر تلقائيًا عند سداده.',
+    'If your center has a learning site on tadreb.live, a paid month subscribes the student to that month’s course automatically.',
+  ],
 };
 const EXCEPTIONS = new Set(Object.values(NOT_SEEDED).flat());
 

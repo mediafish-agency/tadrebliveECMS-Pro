@@ -12,12 +12,17 @@
  * data (`card_data_not_accepted`, nothing logged), the body is wiped at once, and any failure that is not one of the
  * fixed answers becomes a PaymentPathError (only the error's class is logged — never its message, which might quote an
  * input).
+ *
+ * Phase 10 (docs/CONTRACTS.md «Phase 10 — step 0» rules 3–4): `orders` takes the plan and the packs of the new period
+ * (SaasCreateOrderRequest.planCode / addons); `change/quote` answers the prorated SaasChangeQuote of an upgrade / packs
+ * added now (nothing stored, 30/min) and `change` creates the `change` order for it (10/min; 409 change_quote_changed when
+ * `expectedGross` differs from the server's total, 409 plan_change_blocked {why}).
  */
 import { Body, Controller, Delete, Get, HttpCode, HttpException, Logger, Param, Post, Query, Req } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import {
-  SAAS_INVOICE_REF_RE, SAAS_PERIODS,
-  type Lang, type SaasCardAddResponse, type SaasOrderView, type SaasPayStep, type SaasSavedCardsResponse,
+  SAAS_ADDON_CODE_RE, SAAS_INVOICE_REF_RE, SAAS_PERIODS, SAAS_PLAN_CODE_RE,
+  type Lang, type SaasCardAddResponse, type SaasChangeQuote, type SaasChangeRequest, type SaasOrderView, type SaasPayStep, type SaasSavedCardsResponse,
 } from '@ecms/shared';
 import type { Request } from 'express';
 import { z } from 'zod';
@@ -30,7 +35,18 @@ import { parseCardAdd, parseCardPay, parseWalletPay, wipeBody } from './card-inp
 import { OrderPaymentService, type PayInput } from './order-payment.service.js';
 import { PaymentPathError } from './pci.js';
 
-const CreateSchema = z.object({ period: z.enum(SAAS_PERIODS) }).strict();
+/** The WHOLE pack quantities (code → 0–100; the add-on's own max is checked by the service). */
+const AddonsSchema = z.record(z.string().regex(SAAS_ADDON_CODE_RE), z.number().int().min(0).max(100)).refine((o) => Object.keys(o).length <= 10, { error: 'too_many' });
+const CreateSchema = z.object({
+  period: z.enum(SAAS_PERIODS),
+  planCode: z.string().regex(SAAS_PLAN_CODE_RE).optional(),
+  addons: AddonsSchema.optional(),
+}).strict();
+const ChangeSchema = z.object({
+  planCode: z.string().regex(SAAS_PLAN_CODE_RE).optional(),
+  addons: AddonsSchema.optional(),
+  expectedGross: z.number().finite().min(0).max(1_000_000_000).optional(),
+}).strict() satisfies z.ZodType<SaasChangeRequest>;
 
 const refOf = (ref: string): string => {
   if (!SAAS_INVOICE_REF_RE.test(ref)) throw billingError('order_not_found');
@@ -56,7 +72,26 @@ export class CenterOrdersController {
   @HttpCode(200)
   create(@Body(new ZodPipe(CreateSchema)) b: z.infer<typeof CreateSchema>): Promise<SaasOrderView> {
     const o = owner();
-    return this.pay.create(o.tenantId, o.userId, b.period);
+    return this.pay.create(o.tenantId, o.userId, b.period, new Date(), { planCode: b.planCode, addons: b.addons });
+  }
+
+  /** Phase 10: «ترقية الباقة / زيادة المساحة» — the prorated price (nothing stored). */
+  @BillingAccess()
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @Post('change/quote')
+  @HttpCode(200)
+  changeQuote(@Body(new ZodPipe(ChangeSchema)) b: SaasChangeRequest): Promise<SaasChangeQuote> {
+    return this.pay.quote(owner().tenantId, b);
+  }
+
+  /** Phase 10: the `change` order of the confirmed quote (then the usual pay routes). */
+  @BillingAccess()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('change')
+  @HttpCode(200)
+  change(@Body(new ZodPipe(ChangeSchema)) b: SaasChangeRequest): Promise<SaasOrderView> {
+    const o = owner();
+    return this.pay.change(o.tenantId, o.userId, b);
   }
 
   @BillingAccess()

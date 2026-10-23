@@ -173,6 +173,20 @@ export class OdooService {
     return out;
   }
 
+  /**
+   * v1.4 (docs/ODOO-ECMS-API.md §24.4): mediafish takes create_order `lines[]` — get_config.cart.lines, read within
+   * `maxAgeMs` (a call when older; never inside a transaction). False while unknown or unreachable (fail closed: packs and
+   * mid-period changes are then not offered, a plan alone is one v1.3 product).
+   */
+  async linesSupported(maxAgeMs = 10 * 60_000): Promise<boolean> {
+    return (await this.config(maxAgeMs)).data?.cart?.lines === true;
+  }
+
+  /** The same from the cache only (no call; refreshed in the background when old; false while unknown). */
+  cachedLinesSupported(): boolean {
+    return this.cachedConfig()?.cart?.lines === true;
+  }
+
   /** The cached get_config answer without calling Odoo (null when none yet); refreshed in the background when old. */
   cachedConfig(): OdooPhase2Data<'get_config'> | null {
     const c = this.configCache;

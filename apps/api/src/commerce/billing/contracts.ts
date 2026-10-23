@@ -49,6 +49,13 @@ export interface PaidInvoiceFacts {
   orderId?: number | null;
   /** cart payments: the order's uuid ecms_order_ref */
   orderRef?: string | null;
+  /**
+   * Phase 10: the document's lines as stored (billing_lines of the order, or of the invoice-mode invoice). Absent → the
+   * sink reads them itself (commerce/billing/lines.ts storedLines); none stored (a document of an earlier release) →
+   * one plan line of `priceId`, no add-on. `kind: 'change'` (a paid mid-period change) applies the plan / packs at
+   * once and never extends the period.
+   */
+  lines?: readonly import('./lines.js').StoredLine[];
 }
 
 /**
@@ -106,9 +113,10 @@ export type IssueInvoiceResult =
   /**
    * not issued: `exists` — an invoice for that period start, or another pending / open one, is already there (the unique
    * indexes; `invoiceId` names it); `free_plan`; `not_test_tenant` (ODOO_ENV=test in a production deployment outside
-   * billing.testTenantIds); `billing_disabled` (billing off or the kill switch); `no_price`
+   * billing.testTenantIds); `billing_disabled` (billing off or the kill switch); `no_price`; `renewal_paid` (Phase 10
+   * review #1: the next period is already paid — pending_from set — and this one starts after it)
    */
-  | { ok: false; reason: 'exists' | 'free_plan' | 'not_test_tenant' | 'billing_disabled' | 'no_price'; invoiceId?: number };
+  | { ok: false; reason: 'exists' | 'free_plan' | 'not_test_tenant' | 'billing_disabled' | 'no_price' | 'renewal_paid'; invoiceId?: number };
 
 export type VoidInvoiceResult = 'queued' | 'already_void' | 'paid' | 'payment_pending';
 
@@ -158,6 +166,18 @@ export interface OfferOrderRequest {
   dueDate: string;
   /** `system` | `owner:<userId>` | `admin:<id>` (billing_orders.created_by) */
   actor: string;
+  /**
+   * Phase 10: the WHOLE add-on quantities billed for the period (code → packs; a missing code / 0 = none) — each an
+   * add-on line at its active price for the price's period type. Not with `lines`.
+   */
+  addons?: Readonly<Record<string, number>>;
+  /**
+   * Phase 10, kind `change`: the prorated lines (lines.ts changeLines); `priceId` is the plan's price AFTER the change
+   * (the order's plan_id / price_id), expected_gross = Σ lines.
+   */
+  lines?: readonly import('./lines.js').LineDraft[];
+  /** Phase 10: the instant Odoo expires the order at (a change: the end of the Cairo day of its due date + 2 days) */
+  expiresAt?: string;
 }
 
 export type OfferOrderResult =
@@ -165,9 +185,11 @@ export type OfferOrderResult =
   /**
    * not offered — the refusals of SaasInvoiceIssuer.issue(): `exists` (another live order of the subscription, a
    * non-void one for that period start, or an open invoice-mode invoice of the subscription: `orderId` / `invoiceId` name
-   * it), `free_plan`, `not_test_tenant`, `billing_disabled` (billing off or the kill switch), `no_price`
+   * it), `free_plan`, `not_test_tenant`, `billing_disabled` (billing off or the kill switch), `no_price`, `renewal_paid`
    */
-  | { ok: false; reason: 'exists' | 'free_plan' | 'not_test_tenant' | 'billing_disabled' | 'no_price'; orderId?: number; invoiceId?: number };
+  | { ok: false; reason: 'exists' | 'free_plan' | 'not_test_tenant' | 'billing_disabled' | 'no_price' | 'renewal_paid'; orderId?: number; invoiceId?: number }
+  /** Phase 10: an add-on of `addons` cannot be billed with this plan (lines.ts LinesRefusal: unknown, needs the plan's entitlement, above its max) */
+  | { ok: false; reason: 'addon_refused'; why: 'addon_not_found' | 'addon_needs_plan' | 'addon_max'; addon: string; orderId?: undefined; invoiceId?: undefined };
 
 /** `queued`: voided locally (a draft) or a cancel_order op queued (Odoo cancels at Fawry first; the reply decides). */
 export type VoidOrderResult = 'queued' | 'already_void' | 'paid' | 'payment_pending';

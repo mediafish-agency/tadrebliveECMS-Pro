@@ -16,12 +16,15 @@ import { PlatformAccess } from '../platform-access';
 import { PriceDialog, type PriceDialogData } from './price.dialog';
 import { livePrice, type PriceRow } from './plan-pricing';
 import { PlanPricesStore } from './plan-prices.store';
+import { productCodeRequired, type PriceOwner } from './plan-catalog';
 
 /**
  * «الأسعار» of a plan: the live price per period and the full price history (archived rows included). «إضافة سعر»
  * adds a row (PriceDialog): the API makes it the period's live price and archives the previous one (A1's hook keeps
  * one active price per period). A price is never edited in place (§4.4: subscriptions keep their price until an admin
  * migrates them); an archived price can be made live again («إعادة التفعيل», which archives the current one).
+ * Phase 10: the same panel lists an add-on's prices per pack (PlanPricesStore.source); every price row of a plan but the
+ * Basic one, and of every add-on, carries its own mediafish product code — a live row without one is marked.
  */
 @Component({
   selector: 'ecms-plan-prices',
@@ -32,8 +35,8 @@ import { PlanPricesStore } from './plan-prices.store';
       <header class="section-header">
         <span class="section-icon"><tui-icon icon="@tui.tag" /></span>
         <div>
-          <h2>{{ 'platform.plans.prices' | transloco }}</h2>
-          <div class="hint">{{ 'platform.plans.pricesHint' | transloco }}</div>
+          <h2>{{ (isAddon() ? 'platform.addons.prices' : 'platform.plans.prices') | transloco }}</h2>
+          <div class="hint">{{ (isAddon() ? 'platform.addons.pricesHint' : 'platform.plans.pricesHint') | transloco }}</div>
         </div>
         @if (canWrite()) {
           <div class="actions">
@@ -86,7 +89,11 @@ import { PlanPricesStore } from './plan-prices.store';
                     @if (isLive(r)) { <span tuiBadge tuiStatus appearance="positive" size="s">{{ 'platform.plans.live' | transloco }}</span> }
                     @else { <span tuiBadge tuiStatus appearance="neutral" size="s">{{ 'platform.plans.archived' | transloco }}</span> }
                   </td>
-                  <td class="c-odoo"><bdi dir="ltr" class="mono">{{ r.odooProductCode || '—' }}</bdi></td>
+                  <td class="c-odoo"><bdi dir="ltr" class="mono">{{ r.odooProductCode || '—' }}</bdi>
+                    @if (!r.odooProductCode && r.active && codeRequired()) {
+                      <span class="code-missing" role="note">{{ 'platform.plans.codeMissing' | transloco }}</span>
+                    }
+                  </td>
                   @if (canWrite()) {
                     <td class="actions c-actions">
                       <button tuiIconButton type="button" size="s" appearance="flat" [iconStart]="r.active ? '@tui.archive' : '@tui.archive-restore'"
@@ -117,6 +124,7 @@ import { PlanPricesStore } from './plan-prices.store';
     .muted { color: var(--ecms-text-3); }
     p.muted { margin: 0; }
     tr.archived td { color: var(--ecms-text-3); }
+    .code-missing { display: block; color: var(--ecms-bad); font: var(--ecms-font-caption); }
     .sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     /* the visually hidden header text is positioned inside the scrolling table, never beside it (a phone would scroll sideways) */
     .table-wrap { position: relative; }
@@ -164,7 +172,11 @@ export class PlanPrices {
   private destroyRef = inject(DestroyRef);
   protected readonly periods: readonly SaasPeriod[] = ['month', 'year'];
   protected readonly busy = signal<number | null>(null);
-  protected readonly canWrite = computed(() => this.access.can('saas-plan-price:create'));
+  protected readonly canWrite = computed(() => this.access.can(`${this.store.source().model}:create`));
+  protected readonly isAddon = computed(() => this.store.source().kind === 'addon');
+  /** the plan's or add-on's code (the form's), for the product code a new price proposes */
+  protected readonly owner = computed<PriceOwner>(() => ({ kind: this.store.source().kind, code: String(this.form?.values()['code'] ?? '') }));
+  protected readonly codeRequired = computed(() => productCodeRequired(this.owner()));
 
   protected live(p: SaasPeriod): PriceRow | null {
     return livePrice(this.store.prices(), p);
@@ -180,8 +192,8 @@ export class PlanPrices {
     const planId = this.store.planId();
     if (!planId) return;
     const created = await this.dialogs.open<PriceRow | null, PriceDialogData>(PriceDialog, {
-      label: this.i18n.t('platform.plans.newPrice'), size: 's', destroyRef: this.destroyRef,
-      data: { planId, planName: this.planName(), period: 'month' },
+      label: this.i18n.t(this.isAddon() ? 'platform.addons.newPrice' : 'platform.plans.newPrice'), size: 's', destroyRef: this.destroyRef,
+      data: { planId, planName: this.planName(), period: 'month', source: this.store.source(), owner: this.owner() },
     });
     if (!created) return;
     this.toast.success(this.i18n.t('platform.plans.priceAdded'));
@@ -198,7 +210,7 @@ export class PlanPrices {
     if (!ok) return;
     this.busy.set(r.id);
     try {
-      await firstValueFrom(this.models.bulk('saas-plan-price', { ids: [r.id], action: active ? 'unarchive' : 'archive' }));
+      await firstValueFrom(this.models.bulk(this.store.source().model, { ids: [r.id], action: active ? 'unarchive' : 'archive' }));
       this.toast.success(this.i18n.t(active ? 'platform.plans.priceRestored' : 'platform.plans.priceArchived'));
       await this.store.load();
     } catch (e) {

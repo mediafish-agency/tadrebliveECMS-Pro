@@ -60,6 +60,8 @@ export function seedGlobals(pageIds: ReadonlyMap<string, number> = new Map(), me
           links: [
             nav('المزايا', 'Features', '/features', 'features'),
             nav('الأسعار', 'Pricing', '/pricing', 'pricing'),
+            // Phase 10: «التعلّم» of «باقة التعلّم» (the tadreb.live connection keeps its own link below)
+            nav('التعلّم الإلكتروني', 'Online learning', '/features/learning', 'features/learning'),
             nav('واتساب للأعمال', 'WhatsApp Business', '/features/whatsapp-business', 'features/whatsapp-business'),
             nav('موقع المركز', 'Center website', '/features/center-website', 'features/center-website'),
             nav('بوابة أولياء الأمور', 'Parent portal', '/features/portal', 'features/portal'),

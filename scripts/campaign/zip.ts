@@ -142,8 +142,8 @@ Campaigns: p7_<objective>_<audience>_<yyyymm> (this kit: ${MONTH}); ads: the utm
 Landing pages: https://ecms.tadreb.live/p/whatsapp-messages, /p/attendance-reception, /p/fees-receipts,
 /p/center-website, /, /pricing. Sales WhatsApp: ${WA_SALES.display}.
 
-Claims: only what the product does (14-day trial without payment details; «الباقة الاحترافية» 1,140 EGP a month or
-11,400 EGP a year, VAT included; WhatsApp from the center's own number with ticks; ...). No testimonials, no customer
+Claims: only what the product does (14-day trial without payment details; «الباقة الأساسية» 1,140 EGP a month or
+11,400 EGP a year and «باقة التعلّم» 1,640 EGP a month, VAT included; WhatsApp from the center's own number with ticks; ...). No testimonials, no customer
 counts, no rankings, no invented numbers. Every Arabic text is Egyptian MSA.
 
 ${total} files.

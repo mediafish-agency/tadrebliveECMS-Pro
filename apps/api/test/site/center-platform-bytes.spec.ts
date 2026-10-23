@@ -20,7 +20,9 @@ import { platformFingerprints } from './center-platform-renders.js';
  * `og:locale:alternate` on every page offered in both languages and the help article's Article JSON-LD — removing
  * exactly those two from the merged renders reproduces every P7-A hash (all 34), so only C's renderer changes moved them
  * (the 404 / 500 views never moved; the fixtures hold no seed content); then P7-Q's integration of the two (B's consent
- * defaults put back to version 1 AND C's two additions stripped reproduce all 34 P7-A hashes). Re-record with
+ * defaults put back to version 1 AND C's two additions stripped reproduce all 34 P7-A hashes); then Phase 10 (C1): the
+ * «اشتراك المركز» mock screen names the Basic plan («الباقة الأساسية» / "Basic plan", site-kit/mocks/screens-p6.ts) —
+ * page 2 and its preview only (with the mock's old name these renders give the previous hashes). Re-record with
  * the branch's own site-kit whenever the platform's output changes deliberately; the center renderer must never move
  * these.
  */
@@ -33,10 +35,10 @@ const BASE: Readonly<Record<string, string>> = {
   'preview-1-ar': '5da988ae0742aa31',
   'page-1-en': '65c7ed3ae8d02bb9',
   'preview-1-en': 'df0f8a57aaa0ce09',
-  'page-2-ar': '823ad24748173285',
-  'preview-2-ar': 'df1e2f80e291914b',
-  'page-2-en': '2b89ed9249eb9092',
-  'preview-2-en': 'a3608e4bf738c640',
+  'page-2-ar': 'e5073a28a97e2f05',
+  'preview-2-ar': '62e0d299eaa34299',
+  'page-2-en': '470f9195aa917841',
+  'preview-2-en': '5f49b94c4f29cf0e',
   'view-blog-index-ar': 'ad8709376c6268d3',
   'view-blog-index-en': 'b778eaf7f2e1752a',
   'view-blog-tag-ar': 'd1ade2b741d3445a',

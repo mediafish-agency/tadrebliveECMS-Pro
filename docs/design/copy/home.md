@@ -95,8 +95,9 @@ number and the website designs; both stay true and are told on the reminders and
 
 ## Feature bento
 
-Twelve tiles (the catalog's limit), rows of 7 + 5, 5 + 7, 4 + 4 + 4 twice, 7 + 5. The four new features are small
-icon tiles with the «جديد» badge; the desktop app («قريبًا») and the center address stay on `/features`.
+Twelve tiles (the catalog's limit), rows of 7 + 5, 5 + 7, 4 + 4 + 4 twice, 7 + 5. The four new features and Phase 10's
+«التعلّم» (`/features/learning`) are small icon tiles with the «جديد» badge; the desktop app («قريبًا»), the center address
+and (Phase 10: «التعلّم» took its tile) the tadreb.live connection `/features/lms` stay on `/features`.
 
 | Key | AR | EN |
 |---|---|---|
@@ -121,8 +122,8 @@ icon tiles with the «جديد» badge; the desktop app («قريبًا») and t
 | portal.text | الحضور والدرجات والنتائج والمواعيد على هاتف ولي الأمر. | Attendance, marks, results and the schedule on the parent’s phone. |
 | reminders.title | رسائل التذكير والإشعارات | Reminders and notifications |
 | reminders.text | رسائل جاهزة للغياب والمستحقات، وإشعارات بالتحصيل والغياب والمتأخرات. | Ready messages for absences and dues, and notifications for payments, absences and overdue amounts. |
-| lms.title | المنصة التعليمية | Learning platform |
-| lms.text | إن كان لمركزك موقع تعليمي على tadreb.live، يشترك الطالب في دورة الشهر تلقائيًا عند سداده. | If your center has a learning site on tadreb.live, a paid month subscribes the student to that month’s course automatically. |
+| learning.title «جديد» | التعلّم الإلكتروني | Online learning |
+| learning.text | في باقة التعلّم: مقررات ودروس واختبارات إلكترونية يدرسها طلابك في بوابة المركز. | In the Learning plan: online courses, lessons and quizzes your students study in the center’s portal. |
 | roles.title | الأدوار والصلاحيات | Roles and permissions |
 | roles.text | لكل مستخدم دوره. المدرس يرى مجموعاته ودرجات طلابه فقط، دون المبالغ. | Every user gets a role. Teachers see their own groups and their students’ marks, never the money. |
 | import.title | الاستيراد والتصدير | Import and export |
@@ -136,7 +137,7 @@ up to four checks and a link to the feature page.
 | Key | AR | EN |
 |---|---|---|
 | h2 | الجديد في ECMS Pro | New in ECMS Pro |
-| lead | واتساب للأعمال من رقم مركزك، ومحادثات واتساب، وموقع لكل مركز، وبوابة لأولياء الأمور. كلها مشمولة في الباقة، دون رسوم إضافية. | WhatsApp Business from your center’s number, WhatsApp chats, a website for every center and a portal for parents. All included in the plan, with no extra fee. |
+| lead | واتساب للأعمال من رقم مركزك، ومحادثات واتساب، وموقع لكل مركز، وبوابة لأولياء الأمور. كلها مشمولة في الباقتين، دون رسوم إضافية. | WhatsApp Business from your center’s number, WhatsApp chats, a website for every center and a portal for parents. All included in both plans, with no extra fee. |
 | 1.title | رسائل المركز من رقمه على واتساب للأعمال | The center’s messages from its own WhatsApp Business number |
 | 1.text | اربط رقم مركزك، فتُرسل رسائل الغياب والمستحقات والدرجات ونتائج الاختبارات بضغطة من رقم المركز، دون فتح واتساب على أي جهاز. | Connect your center’s number, and absence, dues, marks and exam-result messages go out in one tap from the center’s number, without opening WhatsApp on any device. |
 | 1.points | حالة كل رسالة: تم الإرسال، ثم تم التسليم، ثم تمت القراءة. / إرسال تلقائي اختياري بعد حفظ الكشف أو الدرجات أو نشر النتائج. / رموز الدخول إلى البوابة من رقم المركز نفسه. / حسابك لدى Meta باسم مركزك، ولا يضيف ECMS Pro أي رسوم على الرسائل. | Every message’s status: sent, then delivered, then read. / Optional automatic sends once the register or the marks are saved, or results published. / Portal sign-in codes from the center’s own number. / Your Meta account in your center’s name; ECMS Pro adds no fee for messages. |
@@ -263,12 +264,15 @@ and permissions (teachers never see money or chats), the nightly backups and the
 
 ## Pricing teaser
 
+Phase 10: two plans. The card is «باقة التعلّم» (`planCodes: ['learning']`: the highlighted plan the trial runs on); the
+list is what both plans include; «تفاصيل الأسعار» leads to both plans on /pricing.
+
 | Key | AR | EN |
 |---|---|---|
-| h2 | باقة واحدة بكل المزايا | One plan with every feature |
-| lead | سعر ثابت لكل مركز، شهريًا أو سنويًا، شامل ضريبة القيمة المضافة 14%. لا رسوم على عدد الطلاب ولا مزايا مخفية في باقات أعلى. | A flat price per center, monthly or yearly, including 14% VAT. No per-student fees and no features held back for a higher tier. |
+| h2 | باقتان بسعر ثابت لكل مركز | Two plans, a flat price per center |
+| lead | كل ما تراه هنا في الباقتين، وتضيف باقة التعلّم إليه المقررات والاختبارات الإلكترونية لطلابك. شهريًا أو سنويًا، شاملة ضريبة القيمة المضافة 14%، ودون رسوم على عدد الطلاب. | Everything listed here is in both plans, and the Learning plan adds online courses and quizzes for your students. Monthly or yearly, including 14% VAT, with no per-student fees. |
 | list | الحضور والحضور الذاتي / شاشة الاستقبال والإيصالات / المدفوعات والأقساط والاسترداد / الدرجات والاختبارات والنتائج / واتساب للأعمال ومحادثات واتساب / موقع المركز وبوابة أولياء الأمور / رسائل التذكير والإشعارات / الأدوار والصلاحيات | Attendance and self check-in / Reception screen and receipts / Payments, installments and refunds / Marks, exams and results / WhatsApp Business and WhatsApp chats / The center website and the parent portal / Reminders and notifications / Roles and permissions |
-| plan.name | الباقة الاحترافية | Professional plan |
+| plan.name | باقة التعلّم | Learning plan |
 | plan.trialTag | تجربة {{days}} مجانًا | {{n}}-day free trial |
 | {{days}} of plan.trialTag (rule 10 forms) | يوم واحد · يومين · {{n}} أيام (3–10) · {{n}} يومًا (11–99): «تجربة 14 يومًا مجانًا» | — |
 | price (no price yet) | تواصل معنا | Contact us |
@@ -281,12 +285,12 @@ and permissions (teachers never see money or chats), the nightly backups and the
 
 | # | AR question | AR answer | EN question | EN answer |
 |---|---|---|---|---|
-| 1 | هل أحتاج إلى بطاقة دفع لبدء التجربة؟ | لا. تبدأ التجربة دون أي بيانات دفع، وتستمر 14 يومًا بكل المزايا. وعند انتهائها تختار الدفع الشهري أو السنوي. | Do I need a payment card to start the trial? | No. The trial starts without any payment details and lasts 14 days with every feature. When it ends, you choose to pay monthly or yearly. |
+| 1 | هل أحتاج إلى بطاقة دفع لبدء التجربة؟ | لا. تبدأ التجربة دون أي بيانات دفع، وتستمر 14 يومًا بكل المزايا. وعند انتهائها تختار الباقة، والدفع الشهري أو السنوي. | Do I need a payment card to start the trial? | No. The trial starts without any payment details and lasts 14 days with every feature. When it ends, you choose your plan, and to pay monthly or yearly. |
 | 2 | ماذا يحدث لبياناتي بعد انتهاء التجربة؟ | تبقى بياناتك كما هي. اشترك قبل انتهاء مهلة السداد لتكمل العمل دون انقطاع، أو بعدها في أي وقت ليعود كل شيء كما كان. ولا تُحذف قاعدة بيانات أي مركز تلقائيًا. | What happens to my data after the trial? | It stays as it is. Subscribe before the grace period ends to carry on without interruption, or at any time after that to get everything back. A center’s database is never deleted automatically. |
 | 3 | كيف تصل الرسائل إلى أولياء الأمور؟ | من رقم مركزك على واتساب للأعمال إذا ربطته: تُرسل الرسالة بضغطة أو تلقائيًا، وتظهر حالة التسليم والقراءة. وإن لم تربطه، يفتح النظام محادثة واتساب من جهاز الموظف والرسالة مكتوبة. وفي الحالتين يُسجَّل كل ما أُرسل حتى لا يتكرر. | How do messages reach parents? | From your center’s WhatsApp Business number once you connect it: a message goes out in one tap or automatically, with delivered and read ticks. Until then, the system opens a WhatsApp chat on the staff member’s device with the message written. Either way, every message is logged so it isn’t sent twice. |
-| 4 | هل تتقاضون رسومًا على رسائل واتساب؟ | لا يضيف ECMS Pro أي رسوم على الرسائل، وواتساب للأعمال مشمول في الباقة. تحاسب Meta مركزك مباشرةً على رسائل القوالب حسب أسعارها، لأن الرقم وحسابه لدى Meta باسم مركزك. | Do you charge for WhatsApp messages? | ECMS Pro adds no fee for messages, and WhatsApp Business is included in the plan. Meta charges your center directly for template messages at its own prices, because the number and its Meta account are in your center’s name. |
+| 4 | هل تتقاضون رسومًا على رسائل واتساب؟ | لا يضيف ECMS Pro أي رسوم على الرسائل، وواتساب للأعمال مشمول في الباقتين. تحاسب Meta مركزك مباشرةً على رسائل القوالب حسب أسعارها، لأن الرقم وحسابه لدى Meta باسم مركزك. | Do you charge for WhatsApp messages? | ECMS Pro adds no fee for messages, and WhatsApp Business is included in both plans. Meta charges your center directly for template messages at its own prices, because the number and its Meta account are in your center’s name. |
 | 5 | هل يعمل النظام على الهاتف؟ | نعم. يعمل في متصفح الهاتف والكمبيوتر دون تثبيت. وتعمل شاشة الاستقبال وجهاز الحضور الذاتي على كمبيوتر بوضع ملء الشاشة. | Does it work on a phone? | Yes. It runs in the browser on phones and computers with nothing to install. The reception screen and the self check-in device run full screen on a computer. |
-| 6 | هل يمكن أن يكون لمركزي موقع إلكتروني؟ | نعم، وهو مشمول في الباقة. تنشئه من بيانات مركزك بأربعة تصاميم جاهزة، وتنشر عليه المجموعات ومواعيدها والمدرسين ونموذج تسجيل، على رابط مركزك أو نطاقك الخاص. | Can my center have its own website? | Yes, and it is included in the plan. You build it from your center’s data in one of four ready designs, with your courses and their schedules, your teachers and a sign-up form, on your center’s address or your own domain. |
+| 6 | هل يمكن أن يكون لمركزي موقع إلكتروني؟ | نعم، وهو مشمول في الباقتين. تنشئه من بيانات مركزك بأربعة تصاميم جاهزة، وتنشر عليه المجموعات ومواعيدها والمدرسين ونموذج تسجيل، على رابط مركزك أو نطاقك الخاص. | Can my center have its own website? | Yes, and it is included in both plans. You build it from your center’s data in one of four ready designs, with your courses and their schedules, your teachers and a sign-up form, on your center’s address or your own domain. |
 | 7 | هل يمكنني نقل بيانات طلابي من إكسل؟ | نعم. ارفع ملف إكسل أو CSV، واربط أعمدته بحقول النظام، وراجع البيانات قبل الاستيراد. ويتوفر نموذج جاهز بالعربية. | Can I bring my students over from Excel? | Yes. Upload an Excel or CSV file, match its columns to the system’s fields and review the data before importing. A ready-made Arabic template is included. |
 | 8 | كيف يتابع ولي الأمر ابنه؟ | برسالة واتساب بعد الحصة، ورابط نتائج خاص لكل طالب، وبوابة الطلاب وأولياء الأمور: يدخلها برقم محموله فيرى الحضور والدرجات والنتائج المنشورة والمواعيد. | How do parents follow their child? | With a WhatsApp message after the session, a private results link for every student, and the student and guardian portal: they sign in with their mobile number to see attendance, marks, published results and the schedule. |
 | 9 | هل بيانات مركزي منفصلة عن المراكز الأخرى؟ | نعم. لكل مركز قاعدة بيانات مستقلة ورابط خاص، ولا يستطيع أي مركز الوصول إلى بيانات غيره. | Is my center’s data separate from other centers? | Yes. Every center has its own database and its own address, and no center can reach another center’s data. |
@@ -315,7 +319,7 @@ and permissions (teachers never see money or chats), the nightly backups and the
 |---|---|---|
 | about | نظام عربي لإدارة المراكز التعليمية في مصر: الحضور والتحصيل والدرجات ورسائل أولياء الأمور. | The Arabic-first system for education centers in Egypt: attendance, payments, marks and messages to parents. |
 | col.product | المنتج | Product |
-| product links | المزايا، الأسعار، واتساب للأعمال، موقع المركز، بوابة أولياء الأمور، شاشة الاستقبال، الحضور الذاتي، المنصة التعليمية | Features, Pricing, WhatsApp Business, Center website, Parent portal, Reception screen, Self check-in, Learning platform |
+| product links | المزايا، الأسعار، التعلّم الإلكتروني، واتساب للأعمال، موقع المركز، بوابة أولياء الأمور، شاشة الاستقبال، الحضور الذاتي، المنصة التعليمية | Features, Pricing, Online learning, WhatsApp Business, Center website, Parent portal, Reception screen, Self check-in, Learning platform |
 | col.company | الشركة | Company |
 | company links | من نحن، المدونة، تواصل معنا، احجز عرضًا توضيحيًا | About us, Blog, Contact us, Book a demo |
 | col.help | المساعدة | Help |

@@ -108,8 +108,9 @@ const tile = (t: Tile) => ({
 
 /**
  * Rows of 7 + 5 and 5 + 7, then 4 + 4 + 4 twice, then 7 + 5 (docs/DESIGN.md §9.7): twelve tiles, the catalog's limit.
- * The four new features are small icon tiles with the «جديد» badge (BENTO_VISUALS has no picture for them; the showcase
- * rows below draw them). The desktop app («قريبًا») and the center address stay on /features.
+ * The four new features and Phase 10's «التعلّم» are small icon tiles with the «جديد» badge (BENTO_VISUALS has no picture
+ * for them; the showcase rows below draw the four). The desktop app («قريبًا»), the center address and the tadreb.live
+ * connection stay on /features.
  */
 const bento = section('homebento', 'feature-bento', 'default', {
   title: l('كل ما يحتاجه المركز في يومه', 'Everything a center needs in a day'),
@@ -168,11 +169,13 @@ const bento = section('homebento', 'feature-bento', 'default', {
       title: ['رسائل التذكير والإشعارات', 'Reminders and notifications'],
       text: ['رسائل جاهزة للغياب والمستحقات، وإشعارات بالتحصيل والغياب والمتأخرات.', 'Ready messages for absences and dues, and notifications for payments, absences and overdue amounts.'],
     }),
+    // Phase 10: the built-in «التعلّم» of «باقة التعلّم» takes the tadreb.live connection's tile (twelve is the limit, and
+    // two learning tiles side by side would read as one feature); /features/lms stays on /features and in the footer
     tile({
-      icon: 'book-open', size: 's', visual: 'lms', href: '/features/lms',
-      title: ['المنصة التعليمية', 'Learning platform'],
-      text: ['إن كان لمركزك موقع تعليمي على tadreb.live، يشترك الطالب في دورة الشهر تلقائيًا عند سداده.',
-        'If your center has a learning site on tadreb.live, a paid month subscribes the student to that month’s course automatically.'],
+      icon: 'presentation', size: 's', visual: null, isNew: true, href: '/features/learning',
+      title: ['التعلّم الإلكتروني', 'Online learning'],
+      text: ['في باقة التعلّم: مقررات ودروس واختبارات إلكترونية يدرسها طلابك في بوابة المركز.',
+        'In the Learning plan: online courses, lessons and quizzes your students study in the center’s portal.'],
     }),
     tile({
       icon: 'shield-check', size: 'l', visual: 'roles', href: '/features/roles',
@@ -198,8 +201,8 @@ const row = (r: Row) => ({
 const showcase = section('homenew', 'feature-rows', 'alternate', {
   title: l('الجديد في ECMS Pro', 'New in ECMS Pro'),
   subtitle: l(
-    'واتساب للأعمال من رقم مركزك، ومحادثات واتساب، وموقع لكل مركز، وبوابة لأولياء الأمور. كلها مشمولة في الباقة، دون رسوم إضافية.',
-    'WhatsApp Business from your center’s number, WhatsApp chats, a website for every center and a portal for parents. All included in the plan, with no extra fee.',
+    'واتساب للأعمال من رقم مركزك، ومحادثات واتساب، وموقع لكل مركز، وبوابة لأولياء الأمور. كلها مشمولة في الباقتين، دون رسوم إضافية.',
+    'WhatsApp Business from your center’s number, WhatsApp chats, a website for every center and a portal for parents. All included in both plans, with no extra fee.',
   ),
   items: [
     row({
@@ -488,16 +491,20 @@ const quotes = section('homequotes', 'testimonials', 'cards', {
   ],
 }, { band: 'white', hidden: HIDDEN });
 
-/** The teaser: the plan card is data-bound (its name, price or «تواصل معنا», trial line); `bullets` sit beside it. */
+/**
+ * The teaser: the plan card is data-bound (`planCodes: ['learning']` — «باقة التعلّم», the highlighted plan the trial
+ * runs on: its name, price or «تواصل معنا», trial line, «تفاصيل الأسعار»); `bullets` sit beside it: what BOTH plans
+ * include (Phase 10: the two plans side by side on /pricing). A Learning plan made non-public leaves the card out.
+ */
 const teaser = section('homepricing', 'pricing', 'teaser', {
-  title: l('باقة واحدة بكل المزايا', 'One plan with every feature'),
+  title: l('باقتان بسعر ثابت لكل مركز', 'Two plans, a flat price per center'),
   subtitle: l(
-    'سعر ثابت لكل مركز، شهريًا أو سنويًا، شامل ضريبة القيمة المضافة 14%. لا رسوم على عدد الطلاب ولا مزايا مخفية في باقات أعلى.',
-    'A flat price per center, monthly or yearly, including 14% VAT. No per-student fees and no features held back for a higher tier.',
+    'كل ما تراه هنا في الباقتين، وتضيف باقة التعلّم إليه المقررات والاختبارات الإلكترونية لطلابك. شهريًا أو سنويًا، شاملة ضريبة القيمة المضافة 14%، ودون رسوم على عدد الطلاب.',
+    'Everything listed here is in both plans, and the Learning plan adds online courses and quizzes for your students. Monthly or yearly, including 14% VAT, with no per-student fees.',
   ),
   showToggle: false,
   defaultPeriod: 'month',
-  planCodes: [],
+  planCodes: ['learning'],
   note: l('الأسعار شاملة ضريبة القيمة المضافة 14%', 'Prices include 14% VAT'),
   bullets: [
     l('الحضور والحضور الذاتي', 'Attendance and self check-in'),
@@ -515,8 +522,8 @@ const teaser = section('homepricing', 'pricing', 'teaser', {
 const faq = section('homefaq', 'faq', 'two-columns', {
   title: l('الأسئلة الشائعة', 'Frequently asked questions'),
   items: [
-    qa('هل أحتاج إلى بطاقة دفع لبدء التجربة؟', 'لا. تبدأ التجربة دون أي بيانات دفع، وتستمر 14 يومًا بكل المزايا. وعند انتهائها تختار الدفع الشهري أو السنوي.',
-      'Do I need a payment card to start the trial?', 'No. The trial starts without any payment details and lasts 14 days with every feature. When it ends, you choose to pay monthly or yearly.'),
+    qa('هل أحتاج إلى بطاقة دفع لبدء التجربة؟', 'لا. تبدأ التجربة دون أي بيانات دفع، وتستمر 14 يومًا بكل المزايا. وعند انتهائها تختار الباقة، والدفع الشهري أو السنوي.',
+      'Do I need a payment card to start the trial?', 'No. The trial starts without any payment details and lasts 14 days with every feature. When it ends, you choose your plan, and to pay monthly or yearly.'),
     qa('ماذا يحدث لبياناتي بعد انتهاء التجربة؟', 'تبقى بياناتك كما هي. اشترك قبل انتهاء مهلة السداد لتكمل العمل دون انقطاع، أو بعدها في أي وقت ليعود كل شيء كما كان. ولا تُحذف قاعدة بيانات أي مركز تلقائيًا.',
       'What happens to my data after the trial?', 'It stays as it is. Subscribe before the grace period ends to carry on without interruption, or at any time after that to get everything back. A center’s database is never deleted automatically.'),
     qa('كيف تصل الرسائل إلى أولياء الأمور؟',
@@ -524,15 +531,15 @@ const faq = section('homefaq', 'faq', 'two-columns', {
       'How do messages reach parents?',
       'From your center’s WhatsApp Business number once you connect it: a message goes out in one tap or automatically, with delivered and read ticks. Until then, the system opens a WhatsApp chat on the staff member’s device with the message written. Either way, every message is logged so it isn’t sent twice.'),
     qa('هل تتقاضون رسومًا على رسائل واتساب؟',
-      'لا يضيف ECMS Pro أي رسوم على الرسائل، وواتساب للأعمال مشمول في الباقة. تحاسب Meta مركزك مباشرةً على رسائل القوالب حسب أسعارها، لأن الرقم وحسابه لدى Meta باسم مركزك.',
+      'لا يضيف ECMS Pro أي رسوم على الرسائل، وواتساب للأعمال مشمول في الباقتين. تحاسب Meta مركزك مباشرةً على رسائل القوالب حسب أسعارها، لأن الرقم وحسابه لدى Meta باسم مركزك.',
       'Do you charge for WhatsApp messages?',
-      'ECMS Pro adds no fee for messages, and WhatsApp Business is included in the plan. Meta charges your center directly for template messages at its own prices, because the number and its Meta account are in your center’s name.'),
+      'ECMS Pro adds no fee for messages, and WhatsApp Business is included in both plans. Meta charges your center directly for template messages at its own prices, because the number and its Meta account are in your center’s name.'),
     qa('هل يعمل النظام على الهاتف؟', 'نعم. يعمل في متصفح الهاتف والكمبيوتر دون تثبيت. وتعمل شاشة الاستقبال وجهاز الحضور الذاتي على كمبيوتر بوضع ملء الشاشة.',
       'Does it work on a phone?', 'Yes. It runs in the browser on phones and computers with nothing to install. The reception screen and the self check-in device run full screen on a computer.'),
     qa('هل يمكن أن يكون لمركزي موقع إلكتروني؟',
-      'نعم، وهو مشمول في الباقة. تنشئه من بيانات مركزك بأربعة تصاميم جاهزة، وتنشر عليه المجموعات ومواعيدها والمدرسين ونموذج تسجيل، على رابط مركزك أو نطاقك الخاص.',
+      'نعم، وهو مشمول في الباقتين. تنشئه من بيانات مركزك بأربعة تصاميم جاهزة، وتنشر عليه المجموعات ومواعيدها والمدرسين ونموذج تسجيل، على رابط مركزك أو نطاقك الخاص.',
       'Can my center have its own website?',
-      'Yes, and it is included in the plan. You build it from your center’s data in one of four ready designs, with your courses and their schedules, your teachers and a sign-up form, on your center’s address or your own domain.'),
+      'Yes, and it is included in both plans. You build it from your center’s data in one of four ready designs, with your courses and their schedules, your teachers and a sign-up form, on your center’s address or your own domain.'),
     qa('هل يمكنني نقل بيانات طلابي من إكسل؟', 'نعم. ارفع ملف إكسل أو CSV، واربط أعمدته بحقول النظام، وراجع البيانات قبل الاستيراد. ويتوفر نموذج جاهز بالعربية.',
       'Can I bring my students over from Excel?', 'Yes. Upload an Excel or CSV file, match its columns to the system’s fields and review the data before importing. A ready-made Arabic template is included.'),
     qa('كيف يتابع ولي الأمر ابنه؟',

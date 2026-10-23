@@ -21,6 +21,7 @@ import { PLATFORM_SCOPE } from '../platform-api';
 import { PlatformAccess } from '../platform-access';
 import { BillingApi } from './billing-api';
 import { eventOutcomeText, invoiceActions, type InvoiceActionOption } from './billing-view';
+import { BillingLines } from './billing-lines';
 import { InvoiceActionDialog, type InvoiceActionData } from './invoice-action.dialog';
 
 type Load = 'loading' | 'ready' | 'missing' | 'error';
@@ -37,11 +38,13 @@ const OP_TONE: Record<string, string> = { pending: 'info', in_flight: 'info', in
  * longer has it), each with a required reason (InvoiceActionDialog). OWNER: W4.
  * Cart payments (W2): a MIRROR invoice (written paid for an order) links to its order and offers no refresh-link /
  * cancel-reference (billing-view.ts invoiceActions).
+ * Phase 10 (W2): the invoice's lines (BillingLines; a mirror invoice reads its order's) and the kind «ترقية أو إضافة مساحة».
  */
 @Component({
   selector: 'ecms-invoice-detail-page',
   imports: [
-    RouterLink, TranslocoPipe, TuiBadge, TuiButton, TuiHint, TuiIcon, TuiLoader, TuiStatus, PageHeader, EmptyState, StatusBadge, SaasMoneyPipe, ...I18N_PIPES,
+    RouterLink, TranslocoPipe, TuiBadge, TuiButton, TuiHint, TuiIcon, TuiLoader, TuiStatus, PageHeader, EmptyState, StatusBadge, SaasMoneyPipe, BillingLines,
+    ...I18N_PIPES,
   ],
   providers: [PLATFORM_SCOPE],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -96,6 +99,8 @@ const OP_TONE: Record<string, string> = { pending: 'info', in_flight: 'info', in
                     <div class="big"><span class="b-label">{{ 'platform.billing.detail.residual' | transloco }}</span><span class="b-value" [class.due]="inv.amountResidual > 0">{{ inv.amountResidual | saasMoney }}</span></div>
                   }
                 </div>
+                <!-- Phase 10: the invoice's lines (a mirror invoice: its order's) -->
+                <ecms-billing-lines [lines]="inv.lines" [amountGross]="inv.amountGross" />
                 <dl class="kv">
                   <dt>{{ 'platform.billing.detail.center' | transloco }}</dt>
                   <dd><a class="link" [routerLink]="['/m/tenant', inv.tenantId]"><bdi>{{ inv.tenantName }}</bdi></a> · <bdi dir="ltr" class="mono">{{ inv.tenantSlug }}</bdi></dd>
@@ -140,7 +145,7 @@ const OP_TONE: Record<string, string> = { pending: 'info', in_flight: 'info', in
               <section class="card flush">
                 <header class="section-header pad"><span class="section-icon"><tui-icon icon="@tui.banknote" /></span><h2>{{ 'platform.billing.detail.payments' | transloco }}</h2></header>
                 @if (det.payments.length) {
-                  <div class="table-wrap">
+                  <div class="table-wrap" tabindex="0" role="region" [attr.aria-label]="'platform.billing.detail.payments' | transloco">
                     <table class="simple">
                       <thead><tr>
                         <th scope="col">{{ 'platform.billing.cols.date' | transloco }}</th><th scope="col">{{ 'platform.billing.cols.amount' | transloco }}</th>
@@ -160,7 +165,7 @@ const OP_TONE: Record<string, string> = { pending: 'info', in_flight: 'info', in
               <section class="card">
                 <header class="section-header"><span class="section-icon"><tui-icon icon="@tui.activity" /></span><h2>{{ 'platform.billing.detail.events' | transloco }}</h2></header>
                 @if (det.events.length) {
-                  <ol class="events">
+                  <ol class="events" tabindex="0" [attr.aria-label]="'platform.billing.detail.events' | transloco">
                     @for (e of det.events; track e.id) {
                       <li [attr.data-source]="e.source">
                         <span class="ev-src">{{ 'platform.billing.sources.' + e.source | transloco }}</span>
@@ -182,7 +187,7 @@ const OP_TONE: Record<string, string> = { pending: 'info', in_flight: 'info', in
                 <header class="section-header pad"><span class="section-icon"><tui-icon icon="@tui.server-cog" /></span>
                   <div><h2>{{ 'platform.billing.detail.ops' | transloco }}</h2><div class="hint">{{ 'platform.billing.detail.opsHint' | transloco }}</div></div></header>
                 @if (det.ops.length) {
-                  <div class="table-wrap">
+                  <div class="table-wrap" tabindex="0" role="region" [attr.aria-label]="'platform.billing.detail.ops' | transloco">
                     <table class="simple">
                       <thead><tr>
                         <th scope="col">{{ 'platform.billing.cols.op' | transloco }}</th><th scope="col">{{ 'platform.billing.cols.state' | transloco }}</th>

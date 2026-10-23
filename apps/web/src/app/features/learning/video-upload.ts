@@ -26,12 +26,47 @@ function writeResume(f: File, r: Resume | null): void {
   }
 }
 
+/** How long the browser may take to read a video's duration before the upload starts without it. */
+const DURATION_READ_MS = 8000;
+
+/**
+ * The video's duration as the browser reads it from the file's metadata (seconds; null when it cannot: an unknown codec,
+ * a file it cannot parse, no answer within DURATION_READ_MS). Phase 10 (B2's contract `LrnUploadStart.durationSec`): the
+ * API reserves the renditions' upper bound for that duration instead of the source's size, so the storage figure is
+ * right from the start; without it the worker's probe re-reserves with ffprobe's duration.
+ */
+export function videoDurationSec(file: Blob, timeoutMs = DURATION_READ_MS): Promise<number | null> {
+  if (typeof document === 'undefined' || typeof URL.createObjectURL !== 'function') return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const el = document.createElement('video');
+    const url = URL.createObjectURL(file);
+    let settled = false;
+    const done = (v: number | null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      el.removeAttribute('src');
+      el.load();
+      URL.revokeObjectURL(url);
+      resolve(v);
+    };
+    const timer = setTimeout(() => done(null), timeoutMs);
+    el.preload = 'metadata';
+    el.muted = true;
+    // the API takes up to a week (anything longer is a broken header: the worker's probe decides then)
+    el.onloadedmetadata = () => done(Number.isFinite(el.duration) && el.duration > 0 && el.duration <= 7 * 24 * 3600 ? Math.round(el.duration * 1000) / 1000 : null);
+    el.onerror = () => done(null);
+    el.src = url;
+  });
+}
+
 /** The API's error code of a failed call. */
 const codeOf = (e: unknown): string | null => ((e as { error?: { code?: unknown } })?.error?.code as string | undefined) ?? null;
 
 /**
  * OWNER: video-core (Phase 9b; docs/PHASE9-LMS-PLAN.md §5.1 step 1, §4.3). A video straight from the browser to the
- * learning bucket: POST LEARNING_PATHS.uploads (the size reserved against the center's storage; 409 learn_video_off /
+ * learning bucket: POST LEARNING_PATHS.uploads (with the duration the browser read — Phase 10: the reservation is the
+ * renditions' bound for it — the size reserved against the center's storage; 409 learn_video_off /
  * learn_quota_exceeded, 413, 429) → one presigned PUT (≤ 64 MiB) or a MULTIPART upload in 16 MiB parts, 3 in flight,
  * each part retried 3 times, more part URLs fetched 50 at a time (each URL lives an hour), progress over the whole file →
  * POST …/complete (the API checks with ListParts: a 422 learn_upload_incomplete {missing, wrongSize} sends those parts
@@ -58,7 +93,10 @@ export class LrnVideoUploader {
     let partSize: number = U.partBytes;
     let partCount = 1;
     if (!resume) {
-      const start = await this.api.startUpload({ kind: 'video', name: file.name.slice(0, 200), bytes: file.size, mime: file.type || 'video/mp4' });
+      const durationSec = await videoDurationSec(file);
+      const start = await this.api.startUpload({
+        kind: 'video', name: file.name.slice(0, 200), bytes: file.size, mime: file.type || 'video/mp4', ...(durationSec ? { durationSec } : {}),
+      });
       mediaId = start.mediaId;
       if (start.mode === 'single') {
         try {

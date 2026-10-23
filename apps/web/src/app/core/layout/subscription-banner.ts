@@ -26,6 +26,8 @@ function readDismissed(): string | null {
 }
 
 const ICONS: Record<SubscriptionBannerModel['tone'], string> = { info: '@tui.calendar-clock', warn: '@tui.triangle-alert', bad: '@tui.lock' };
+/** Phase 10: the grace notice's own icon («التعلّم») */
+const KIND_ICONS: Partial<Record<SubscriptionBannerModel['kind'], string>> = { locked: '@tui.lock-keyhole', learningGrace: '@tui.graduation-cap' };
 
 /**
  * OWNER: W3, then W4 (Phase 2). The shell's «اشتراك المركز» banner (docs/SAAS-DESIGN.md §4.2 rule 6, §4.3, §4.5),
@@ -45,7 +47,7 @@ const ICONS: Record<SubscriptionBannerModel['tone'], string> = { info: '@tui.cal
     @if (model(); as b) {
       <div class="bar" role="region" [attr.data-tone]="b.tone" [attr.data-kind]="b.kind" [attr.aria-label]="'subscription.banner.label' | transloco"
            [attr.data-testid]="TID.subscription.banner">
-        <tui-icon class="ico" [icon]="b.kind === 'locked' ? '@tui.lock-keyhole' : icons[b.tone]" />
+        <tui-icon class="ico" [icon]="kindIcons[b.kind] ?? icons[b.tone]" />
         <span class="text">{{ 'subscription.banner.' + b.text | transloco: { n: (b.days | num), date: (b.date | appDate), number: b.order?.number, amount: (b.order?.amountGross | money) } }}</span>
         @switch (b.action?.kind) {
           @case ('route') {
@@ -54,8 +56,8 @@ const ICONS: Record<SubscriptionBannerModel['tone'], string> = { info: '@tui.cal
               <button tuiButton type="button" size="s" appearance="secondary" class="act" [loading]="resolving()" (click)="pay()"
                       [attr.data-testid]="TID.subscription.bannerAction" data-action="pay">{{ 'subscription.banner.pay' | transloco }}</button>
             } @else {
-              <a tuiButton size="s" appearance="secondary" class="act" routerLink="/subscription" [attr.data-testid]="TID.subscription.bannerAction"
-                 [attr.data-action]="routeLabel(b)">{{ 'subscription.banner.' + (routeLabel(b) ?? 'open') | transloco }}</a>
+              <a tuiButton size="s" appearance="secondary" class="act" routerLink="/subscription" [queryParams]="routeLabel(b) === 'plan' ? { change: 'renewal' } : null"
+                 [attr.data-testid]="TID.subscription.bannerAction" [attr.data-action]="routeLabel(b)">{{ 'subscription.banner.' + (routeLabel(b) ?? 'open') | transloco }}</a>
             }
           }
           @case ('whatsapp') {
@@ -94,6 +96,7 @@ const ICONS: Record<SubscriptionBannerModel['tone'], string> = { info: '@tui.cal
 export class SubscriptionBanner {
   protected readonly TID = TID;
   protected readonly icons = ICONS;
+  protected readonly kindIcons = KIND_ICONS;
   private ctx = inject(AppContext);
   private auth = inject(AuthService);
   private i18n = inject(I18nService);

@@ -116,8 +116,8 @@ describe.skipIf(!up)('platform migration 0005_odoo_billing (integration)', () =>
     expect(await q(`select 1 from information_schema.tables where table_name like 'billing_%'`)).toHaveLength(0);
     await migrateDb(DB, 'platform');
     const first = await schema();
-    // the later migrations run too: 0012 (cart payments) adds billing_orders
-    expect(first.tables.map((r) => r['table_name']).filter((t) => t !== 'billing_orders')).toEqual([...TABLES].sort());
+    // the later migrations run too: 0012 (cart payments) adds billing_orders, 0018 (Phase 10) billing_lines
+    expect(first.tables.map((r) => r['table_name']).filter((t) => t !== 'billing_orders' && t !== 'billing_lines')).toEqual([...TABLES].sort());
     expect(first.cursor).toHaveLength(1);
     expect(first.cursor[0]).toMatchObject({ id: 1, environment: null, list_events_cursor: null });
     expect(first.constraints.every((c) => c['convalidated'] === true)).toBe(true);

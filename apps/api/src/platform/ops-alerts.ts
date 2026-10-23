@@ -32,6 +32,9 @@ export const OPS_ALERT_KINDS = [
   // Phase 5 (M1): a WhatsApp webhook delivery with a missing / bad signature on a center's hook (subject `tenant:<id>`;
   // the first, then every 10th — wa_routes.forged_count keeps the total)
   'whatsapp_webhook_forged',
+  // Phase 10 (review #10): one subscription the lifecycle tick could not move — a pending period's rollover or a grace's
+  // end (subject `rollover:<subscription id>` / `grace:<subscription id>`); the others went on, it is tried next tick
+  'lifecycle_failed',
 ] as const;
 export type OpsAlertKind = (typeof OPS_ALERT_KINDS)[number] | (string & {});
 export type OpsAlertSeverity = 'info' | 'warning' | 'critical';

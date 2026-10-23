@@ -1,7 +1,8 @@
 /**
- * The four ad landing pages (Phase 7, P7-E, docs/PHASE7-PLAN.md §E): the destinations of the campaigns, each focused on
- * one benefit — `/p/whatsapp-messages`, `/p/attendance-reception`, `/p/fees-receipts`, `/p/center-website` — with the
- * copy of docs/design/copy/landing.md (which mirrors this file).
+ * The ad landing pages (Phase 7, P7-E, docs/PHASE7-PLAN.md §E): the destinations of the campaigns, each focused on
+ * one benefit — `/p/whatsapp-messages`, `/p/attendance-reception`, `/p/fees-receipts`, `/p/center-website`, and Phase
+ * 10's `/p/learning-video` («التعلّم» in «باقة التعلّم») — with the copy of docs/design/copy/landing.md (which mirrors
+ * this file).
  *
  * Page kind `landing` (site-kit's bare header: the brand, the language switch and the trial CTA; the minimal footer)
  * and NOINDEX, like every new landing page: an ad's destination, never a search result (the feature pages are).
@@ -16,6 +17,7 @@ import type { SiteSection } from '@ecms/shared';
 import { NEW_BADGE, START_TRIAL, ctaBand, l, link, noText, pageHero, qa, section, seo } from '../kit.js';
 import { withMedia } from '../media/resolve.js';
 import type { SeedMedia } from '../media/types.js';
+import { LEARNING_COPY_FACTS } from '../plans.js';
 import type { SeedPage } from '../types.js';
 import type { ShotRow } from './feature-shots.js';
 
@@ -30,7 +32,8 @@ interface LandingCopy {
   eyebrow: Pair;
   title: Pair;
   lead: Pair;
-  mock: 'wa-status' | 'attendance' | 'student-account' | 'center-site';
+  /** the benefit's HTML mock screen; null (Phase 10's learning page: no mock shows «التعلّم» yet) = a `centered` hero */
+  mock: 'wa-status' | 'attendance' | 'student-account' | 'center-site' | null;
   facts: [string, string, string, string][];
   shotsTitle: Pair;
   rows: ShotRow[];
@@ -44,11 +47,12 @@ interface LandingCopy {
 /** «احجز عرضًا توضيحيًا» to the page's own form */
 const DEMO_HERE = () => link('احجز عرضًا توضيحيًا', 'Book a demo', '#demo');
 
+/** Phase 10: two plans (docs/PHASE10-PLANS-PLAN.md §3.8) — the prices stay on /pricing. */
 const PRICE_QA: Quad = [
   'كم تكلفة ECMS Pro؟',
-  'باقة واحدة بكل المزايا بسعر ثابت شامل ضريبة القيمة المضافة، ادفعها شهريًا أو سنويًا عبر فوري. تجد السعر في صفحة [الأسعار](/pricing)، وتبدأ بتجربة مجانية لمدة 14 يومًا دون بيانات دفع.',
+  'باقتان بسعر ثابت لكل مركز شامل ضريبة القيمة المضافة: «الباقة الأساسية» لإدارة مركزك، و«باقة التعلّم» ومعها المقررات والاختبارات الإلكترونية، تدفعها شهريًا أو سنويًا عبر فوري. تجد الأسعار في صفحة [الأسعار](/pricing)، وتبدأ بتجربة مجانية لمدة 14 يومًا دون بيانات دفع.',
   'How much does ECMS Pro cost?',
-  'One plan with every feature at a flat price including VAT, paid monthly or yearly through Fawry. The price is on the [pricing page](/pricing), and you start with a 14-day free trial with no payment details.',
+  'Two plans at a flat price per center including VAT — the Basic plan to run your center, and the Learning plan with online courses and quizzes — paid monthly or yearly through Fawry. The prices are on the [pricing page](/pricing), and you start with a 14-day free trial with no payment details.',
 ];
 
 const LANDINGS: LandingCopy[] = [
@@ -267,6 +271,44 @@ const LANDINGS: LandingCopy[] = [
     seo: ['موقع لمركزك بمواعيد المجموعات ونموذج تسجيل', 'موقع عام لمركزك من بيانات النظام: المجموعات ومواعيدها والمدرسون ونموذج تسجيل، بأربعة تصاميم وبالعربية والإنجليزية، مشمول في الباقة.',
       'A website for your center, with sign-ups', 'A public site built from your data: courses and times, teachers and a sign-up form, in four designs, in Arabic and English, included in the plan.'],
   },
+  // Phase 10: the Meta campaign's destination for «التعلّم» in «باقة التعلّم» — the claims of /features/learning (the
+  // Learning plan's features, claims.md's approved P1 / P2 lines verbatim, help 21 / 23, /pricing's FAQ), its numbers
+  // from the shared data (LEARNING_COPY_FACTS), no price (PRICE_QA: /pricing). No mock screen or real screen shows
+  // «التعلّم» yet: a centered hero, no «من داخل النظام» section (the screenshots come with the campaign kit).
+  {
+    slug: 'learning-video', key: 'llrn', mock: null,
+    name: ['التعلّم الإلكتروني لطلاب مركزك', 'Online learning for your students'],
+    eyebrow: ['باقة التعلّم', 'The Learning plan'],
+    title: ['مقررات واختبارات وفيديو محمي لطلاب مركزك', 'Courses, quizzes and protected video for your students'],
+    lead: ['مقررات ودروس واختبارات إلكترونية يدرسها طلابك في بوابة المركز، وفيديوهات مشفّرة لا تعمل خارج حساب الطالب، وعلامة مائية متحركة تكشف من سرّب الفيديو. كلها في «باقة التعلّم».',
+      'Online courses, lessons and quizzes your students study in the center’s portal, encrypted videos that do not play outside the student’s account, and a moving watermark that reveals who leaked the video. All in the Learning plan.'],
+    facts: [
+      ['اختبارات بتصحيح تلقائي', 'يُصحَّح الاختبار تلقائيًا عدا الأسئلة المقالية التي يصححها المدرس.', 'Auto-graded quizzes', 'Quizzes are graded automatically, except essays, which the teacher grades.'],
+      ['جهاز واحد في الوقت نفسه', 'مشاهدة على جهاز واحد في الوقت نفسه، وحد لعدد الأجهزة.', 'One device at a time', 'One device at a time, and a limit on devices.'],
+      ['يدخل الطالب بنفسه', 'برقم محموله أو بكوده ورقمه السري، ويتابع ولي الأمر تقدّمه ونتائجه.', 'Students sign in themselves', 'With their own mobile number or their code and PIN; guardians follow their progress and results.'],
+      [`${LEARNING_COPY_FACTS.storage.ar} لملفات التعلّم`, 'ويمكن زيادتها بمساحة إضافية، ولا يُحذف شيء إذا امتلأت.',
+        `${LEARNING_COPY_FACTS.storage.en} for learning files`, 'With extra storage when you need it; nothing is deleted if it fills up.'],
+    ],
+    shotsTitle: ['من داخل «التعلّم»', 'Inside “Learning”'],
+    rows: [],
+    formTitle: ['شاهد «التعلّم» على مركز تجريبي', 'See “Learning” on a sample center'],
+    formText: ['احجز عرضًا توضيحيًا مجانيًا لمدة 30 دقيقة: نعرض عليك المقررات والاختبارات الإلكترونية على بيانات مركز تجريبي، ونساعدك على تجهيز مركزك.',
+      'Book a free 30-minute demo: we show you online courses and quizzes on a sample center, and help you set up your own.'],
+    faq: [
+      ['هل «التعلّم» مشمول في الباقتين؟', 'لا. «التعلّم» مشمول في «باقة التعلّم» وفي التجربة المجانية، ولا تشمله «الباقة الأساسية». وينتقل مالك المركز من «الباقة الأساسية» إلى «باقة التعلّم» من صفحة «اشتراك المركز» في أي يوم من الفترة المدفوعة، ويدفع فرق السعر بين الباقتين عن الأيام المتبقية منها فقط. تجد الأسعار في صفحة [الأسعار](/pricing).',
+        'Is “Learning” in both plans?', 'No. “Learning” is included in the Learning plan and in the free trial, not in the Basic plan. The center owner moves from the Basic plan to the Learning plan on the “Center subscription” page on any day of the paid period, and pays the price difference for the days left in it only. The prices are on the [pricing page](/pricing).'],
+      ['هل يستطيع الطالب تسجيل الفيديو؟', 'لا توجد وسيلة تمنع تسجيل الشاشة تمامًا في المتصفح، ويمكن دائمًا تصوير الشاشة بهاتف آخر، لكن العلامة المائية تكشف صاحب الحساب.',
+        'Can a student record a video?', 'Nothing can fully stop screen recording in a browser, and a screen can always be filmed with another phone, but the watermark reveals the account holder.'],
+      ['ماذا يُحسب من مساحة ملفات التعلّم؟',
+        `ملفات «التعلّم» كلها: ملفات PDF والصور والرسوم في الدروس، والفيديوهات التي ترفعها بعد تحويلها بكل جوداتها. ولا يُحسب الملف الأصلي للفيديو الذي يُحفظ ${LEARNING_COPY_FACTS.sourceKeptDays} يومًا لإعادة المعالجة، ولا دروس الفيديو من YouTube والمنصات الأخرى لأنها تبقى على تلك المنصات، ولا صور موقع المركز. وإذا امتلأت المساحة لا يُحذف شيء: تبقى الدروس كما هي، ويتوقف رفع ملفات جديدة حتى تزيد المساحة.`,
+        'What counts toward the learning storage?',
+        `Every file of “Learning”: the PDFs, pictures and diagrams in your lessons, and the videos you upload once they are converted, in all their qualities. A video’s original file, kept for ${LEARNING_COPY_FACTS.sourceKeptDays} days for reprocessing, does not count, nor do video lessons from YouTube and other platforms, because they stay on those platforms, nor your center website’s pictures. If the space fills up, nothing is deleted: your lessons stay as they are, and new uploads stop until you add space.`],
+      PRICE_QA,
+    ],
+    ctaTitle: ['انشر أول مقرر لطلاب مركزك', 'Publish your first course for your students'],
+    seo: ['مقررات واختبارات وفيديو محمي لطلاب مركزك', `مقررات ودروس واختبارات إلكترونية بتصحيح تلقائي في بوابة مركزك، وفيديوهات مشفّرة لا تعمل خارج حساب الطالب. في باقة التعلّم، جرّبها ${LEARNING_COPY_FACTS.trialDays} يومًا مجانًا.`,
+      'Courses, quizzes and protected video for students', `Courses, lessons and auto-graded quizzes in your center’s portal, and encrypted videos that do not play outside the student’s account. ${LEARNING_COPY_FACTS.trialDays} days free.`],
+  },
 ];
 
 const HIDDEN_IN: Record<'ar' | 'en', { ar: boolean; en: boolean }> = { ar: { ar: false, en: true }, en: { ar: true, en: false } };
@@ -293,7 +335,7 @@ function landingPage(c: LandingCopy): SeedPage {
   const build = (m: SeedMedia) => {
     const shots = shotsOf(c, m);
     const sections: SiteSection[] = [
-      section(id('hero'), 'hero', 'mockup', {
+      section(id('hero'), 'hero', c.mock ? 'mockup' : 'centered', {
         ...pageHero(l(...c.title), l(...c.lead), START_TRIAL(), DEMO_HERE(), c.slug === 'center-website' ? NEW_BADGE() : l(...c.eyebrow)),
         mock: c.mock,
         badges: [

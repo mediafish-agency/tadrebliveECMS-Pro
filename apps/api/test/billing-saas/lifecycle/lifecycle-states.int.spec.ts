@@ -325,7 +325,7 @@ describe.skipIf(!h.up)('B3 lifecycle with billing ON (integration, real sink)', 
     expect(await sub(c.subscriptionId)).toMatchObject({ state: 'active', cancelAtPeriodEnd: true, currentPeriodEnd: E });
   });
 
-  it('set-plan at the renewal changes the period of the SAME plan only (another plan would never renew: «now»)', async () => {
+  it('set-plan at the renewal may name another plan (Phase 10: the renewal bills the price\'s plan) or the same plan\'s other period', async () => {
     const c = await paidCenter(addDays(today, 20));
     const [pro] = await platformDb().execute(sql`insert into plans (code, name, billable, is_public) values ('b3pro', '{"ar":"احترافي","en":"Pro"}'::jsonb, true, false)
       on conflict (code) do update set active = true returning id`).then((x) => x.rows as { id: number }[]);
@@ -333,9 +333,9 @@ describe.skipIf(!h.up)('B3 lifecycle with billing ON (integration, real sink)', 
       where not exists (select 1 from plan_prices where plan_id = ${pro!.id} and period = 'year' and active)`);
     const admin = await h.adminToken();
     const hooks = lb.overrideHooks((why) => new Error(why));
-    await expect(subs.override(c.tenantId, 'set-plan', { reason: 'ترقية', planCode: 'b3pro', period: 'year', when: 'renewal' }, admin.id, hooks))
-      .rejects.toMatchObject({ response: { code: 'subscription_override_invalid', details: { why: 'renewal_same_plan' } } });
-    expect(await sub(c.subscriptionId)).toMatchObject({ nextPriceId: null });
+    await subs.override(c.tenantId, 'set-plan', { reason: 'ترقية', planCode: 'b3pro', period: 'year', when: 'renewal' }, admin.id, hooks);
+    const [proYear] = (await platformDb().execute(sql`select id from plan_prices where plan_id = ${pro!.id} and period = 'year' and active`)).rows as { id: number }[];
+    expect(await sub(c.subscriptionId)).toMatchObject({ nextPriceId: Number(proYear!.id), planId: (await sub(c.subscriptionId)).planId });
     await subs.override(c.tenantId, 'set-plan', { reason: 'سنوي', planCode: 'standard', period: 'year', when: 'renewal' }, admin.id, hooks);
     expect(await sub(c.subscriptionId)).toMatchObject({ nextPriceId: price.year });
   });

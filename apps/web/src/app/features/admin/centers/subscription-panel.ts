@@ -9,7 +9,7 @@ import {
 } from '@ecms/shared';
 import { ModelApi } from '../../../core/api/model-api.service';
 import { Toast } from '../../../core/feedback/toast.service';
-import { I18N_PIPES } from '../../../core/i18n/pipes';
+import { AppDatePipe, I18N_PIPES } from '../../../core/i18n/pipes';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { EcmsDialogs } from '../../../core/ui/dialogs';
 import { StatusBadge } from '../../../shared/ui/status-badge';
@@ -18,6 +18,7 @@ import { ADMIN_TID } from '../admin-tid';
 import { PlatformAccess } from '../platform-access';
 import { CenterInvoices } from '../billing/center-invoices';
 import { OverrideDialog, type OverrideDialogData } from './override.dialog';
+import { PlanStatePanel } from './plan-state';
 import {
   KNOWN_EVENT_KINDS, actorOf, countdownTarget, daysLeft, eventIcon, eventReasonKey, overrideActions, overrideOfEvent, type OverrideAction,
 } from './subscription-view';
@@ -48,10 +49,14 @@ interface SubscriptionRecord {
  * center's invoices and payments with «إصدار فاتورة» (Phase 2, W4: billing/center-invoices.ts) and the event timeline
  * (subscription_events, newest first). Data: GET API.platform.subscriptions.get (A1). While that
  * endpoint is missing the panel shows the engine's `saas-subscription` row without a timeline or overrides.
+ * Phase 10: «الباقة وما تشمله» (PlanStatePanel, SaasSubscriptionDto.planState from B1: entitlements, «يستمر التعلّم
+ * حتى», a paid plan starting later, the plan at the renewal, the packs, the learning storage) and the override
+ * «استمرار التعلّم» (`learning-grace`); the platform's own notes (the plans' migration, the grace) read in words.
  */
 @Component({
   selector: 'ecms-subscription-panel',
-  imports: [TranslocoPipe, TuiBadge, TuiButton, TuiHint, TuiIcon, TuiLoader, TuiStatus, StatusBadge, CenterInvoices, ...I18N_PIPES],
+  imports: [TranslocoPipe, TuiBadge, TuiButton, TuiHint, TuiIcon, TuiLoader, TuiStatus, StatusBadge, CenterInvoices, PlanStatePanel, ...I18N_PIPES],
+  providers: [AppDatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="card" [attr.data-testid]="TID.subscriptionPanel">
@@ -103,6 +108,9 @@ interface SubscriptionRecord {
               }
             </dl>
 
+            <!-- Phase 10: what the center has, the grace, what is scheduled, the packs and the learning storage -->
+            @if (s.planState; as ps) { <ecms-plan-state [state]="ps" /> }
+
             @if (readOnly()) {
               <div class="notice muted"><tui-icon icon="@tui.info" /><span>{{ 'platform.subscription.readOnly' | transloco }}</span></div>
             } @else if (actions().length) {
@@ -120,11 +128,12 @@ interface SubscriptionRecord {
             <ecms-center-invoices [tenantId]="tenantId()" [centerName]="centerName()" (issued)="load()" />
 
             @if (!readOnly()) {
-              <h3 class="tl-title">{{ 'platform.subscription.timeline' | transloco }}</h3>
+              <h3 class="tl-title" id="subscription-timeline-title">{{ 'platform.subscription.timeline' | transloco }}</h3>
               @if (!events().length) {
                 <p class="muted">{{ 'platform.subscription.noEvents' | transloco }}</p>
               } @else {
-                <ol class="timeline" [attr.data-testid]="TID.timeline">
+                <!-- a scrolling region (max 480px): focusable and named, so the keyboard can scroll it (axe scrollable-region-focusable) -->
+                <ol class="timeline" tabindex="0" aria-labelledby="subscription-timeline-title" [attr.data-testid]="TID.timeline">
                   @for (e of events(); track e.id) {
                     <li class="ev" [class.shadow]="e.shadow">
                       <span class="ev-ico"><tui-icon [icon]="'@tui.' + icon(e)" /></span>
@@ -157,9 +166,13 @@ interface SubscriptionRecord {
                                 @if (det['period']) { · {{ 'platform.subscription.period.' + det['period'] | transloco }} }
                                 @if (det['when'] === 'renewal') { · {{ 'platform.subscription.fields.whenRenewal' | transloco }} }</p>
                             }
+                            @case ('learning-grace') {
+                              <p class="ev-detail">@if (det['learningGraceUntil']) { {{ 'platform.subscription.detail.graceUntil' | transloco: { date: ($any(det['learningGraceUntil']) | appDate) } }} }
+                                @else { {{ 'platform.subscription.detail.graceCleared' | transloco }} }</p>
+                            }
                           }
                         }
-                        @if (reasonKey(e); as rk) { <p class="ev-detail">{{ 'platform.subscription.reasons.' + rk | transloco }}</p> }
+                        @if (reasonKey(e); as rk) { <p class="ev-detail">{{ rk | transloco: reasonParams(e) }}</p> }
                         @else if (e.reason) { <p class="ev-reason"><bdi>{{ e.reason }}</bdi></p> }
                         <div class="ev-meta">
                           <span>{{ e.at | appDate: 'datetime' }}</span>
@@ -220,6 +233,7 @@ export class SubscriptionPanel {
   private dialogs = inject(EcmsDialogs);
   private access = inject(PlatformAccess);
   private destroyRef = inject(DestroyRef);
+  private datePipe = inject(AppDatePipe);
 
   readonly state = signal<Load>('loading');
   readonly detail = signal<SaasSubscriptionDetail | null>(null);
@@ -272,7 +286,7 @@ export class SubscriptionPanel {
       this.readOnly.set(false);
       this.state.set('ready');
       void this.loadAdminNames();
-      if (this.events().some((e) => overrideOfEvent(e) === 'set-plan')) void this.billablePlans();
+      if (this.events().some((e) => overrideOfEvent(e) === 'set-plan' || e.kind === 'note')) void this.billablePlans();
     } catch (e) {
       const code = (e as { error?: ApiError })?.error?.code;
       if (code === 'subscription_not_found') {
@@ -340,6 +354,17 @@ export class SubscriptionPanel {
   }
   protected reasonKey(e: SaasSubscriptionEventDto): string | null {
     return eventReasonKey(e);
+  }
+
+  /** what a system note's text names (Phase 10: the grace's last day, the plans of a move) */
+  protected reasonParams(e: SaasSubscriptionEventDto): Record<string, string> {
+    const d = e.details ?? {};
+    const date = typeof d['until'] === 'string' ? d['until'] : typeof d['learningGraceUntil'] === 'string' ? d['learningGraceUntil'] : null;
+    return {
+      date: date ? this.datePipe.transform(date) : '',
+      from: typeof d['from'] === 'string' ? this.planName(d['from']) : '',
+      to: typeof d['to'] === 'string' ? this.planName(d['to']) : '',
+    };
   }
 
   /** a plan code of an event → its name when the plans are loaded (billable ones), else the code */

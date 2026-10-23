@@ -17,7 +17,7 @@ import type {
   AnyQuestionAnswer, AnyQuestionResponse, AnyQuestionType, AttemptStatus, QuestionScoring, QuestionStatus, QuizSettings, QuizStatus, ReviewMode,
 } from './quiz.js';
 import type { LearningJobKind, LearningJobStatus } from './worker-protocol.js';
-import type { LimitKey, LimitSource } from '../limits.js';
+import type { LimitKey, LimitSource, ResolvedLimit } from '../limits.js';
 
 /* ================================================================== settings (lrn_settings, singleton) */
 
@@ -1023,7 +1023,8 @@ export const LRN_PIN_RULES = { minDigits: 6, maxDigits: 8, failuresPerCodeHour: 
 /** GET/PUT LEARNING_PLATFORM_PATHS.tenantLimits(id) (centers:manage; audited). null = inherit (the plan's, else the default). */
 export interface TenantLimitsDto {
   values: Partial<Record<LimitKey, number | null>>;
-  effective: Record<LimitKey, { value: number; source: LimitSource }>;
+  /** Phase 10: with storage packs in force, source `addon` with `base` and `addon` beside the value (ResolvedLimit) */
+  effective: Record<LimitKey, ResolvedLimit>;
 }
 export interface TenantLimitsWrite {
   values: Partial<Record<LimitKey, number | null>>;

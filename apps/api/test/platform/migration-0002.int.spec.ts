@@ -118,11 +118,14 @@ describe.skipIf(!up)('platform migration 0002_sales_cms (integration)', () => {
       ['backfill_founding', 'active', 'system'],
       ['backfill_founding', 'active', 'system'],
     ]);
+    // after every migration: 0018 (Phase 10) renamed 0002's untouched standard plan «الباقة الأساسية» and added the
+    // Learning plan with its own prices (test/platform/migration-0018.int.spec.ts); 0002 itself seeds no price
     expect(s.plans).toEqual([
       { code: 'founding', name: { ar: 'باقة المراكز المؤسسة', en: 'Founding centers' }, billable: false, is_public: false, trial_days: 0 },
-      { code: 'standard', name: { ar: 'الباقة الاحترافية', en: 'Professional plan' }, billable: true, is_public: true, trial_days: 14 },
+      { code: 'learning', name: { ar: 'باقة التعلّم', en: 'Learning plan' }, billable: true, is_public: true, trial_days: 14 },
+      { code: 'standard', name: { ar: 'الباقة الأساسية', en: 'Basic plan' }, billable: true, is_public: true, trial_days: 14 },
     ]);
-    expect(await q(`select count(*)::int as n from plan_prices`)).toEqual([{ n: 0 }]); // /pricing shows «تواصل معنا»
+    expect(await q(`select count(*)::int as n from plan_prices pp join plans p on p.id = pp.plan_id where p.code <> 'learning'`)).toEqual([{ n: 0 }]); // /pricing shows «تواصل معنا» for the standard plan
     expect(s.state).toEqual([{ scope_key: 'platform', epoch: 0 }]);
     // the cutoff is a timestamp the settings schema accepts
     const [cutoff] = await q<{ value: string }>(`select value from platform_settings where key = 'founding_cutoff'`);

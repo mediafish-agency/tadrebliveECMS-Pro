@@ -294,7 +294,8 @@ export const API = {
     /** GET (SaasSubscriptionDetail) of one center; POST overrides (SubscriptionOverrideRequest) */
     subscriptions: {
       get: (tenantId: number) => `/api/platform/subscriptions/${tenantId}`,
-      action: (tenantId: number, action: 'extend-trial' | 'exempt' | 'set-founding' | 'set-plan' | 'force-state' | 'note') =>
+      /** Phase 10 adds `learning-grace` (saas-plans.ts SAAS_SUBSCRIPTION_OVERRIDES_P10; B1 serves it) */
+      action: (tenantId: number, action: 'extend-trial' | 'exempt' | 'set-founding' | 'set-plan' | 'force-state' | 'note' | 'learning-grace') =>
         `/api/platform/subscriptions/${tenantId}/${action}`,
     },
     /** POST SignupDecisionRequest: assisted-mode signups «اعتماد» / «رفض»; `id` = the engine id (signups.id), not public_id */
@@ -434,6 +435,11 @@ export const API = {
       cancelReference: (ref: string) => `/api/subscription/invoices/${ref}/cancel-reference`,
       /** POST SaasCancelSubscriptionRequest (CenterSubscriptionView): cancel at the period end, or undo it */
       cancel: '/api/subscription/cancel',
+      /**
+       * Phase 10 (B1): PUT SaasRenewalChoiceRequest (CenterSubscriptionView) — the plan, period and packs of the NEXT
+       * renewal (a downgrade, removing packs, monthly ↔ yearly); an unpaid renewal of other lines is voided and re-offered
+       */
+      renewal: '/api/subscription/renewal',
     },
     /**
      * Cart payments (docs/CART-PAYMENTS-PLAN.md §B.4, saas-orders.ts; B2): center host, the owner only, every route
@@ -463,6 +469,16 @@ export const API = {
       reset: (ref: string) => `/api/subscription/orders/${ref}/reset`,
       /** DELETE (204): «إزالة» a saved card (P2; archived in Odoo only) */
       deleteSavedCard: (tokenId: number) => `/api/subscription/saved-cards/${tokenId}`,
+      /**
+       * Phase 10 (B1): POST SaasChangeRequest (SaasChangeQuote) — the prorated price of an upgrade / packs added now;
+       * stores nothing (@ReadOnlySafe-like: it only reads)
+       */
+      changeQuote: '/api/subscription/change/quote',
+      /**
+       * Phase 10 (B1): POST SaasChangeRequest (SaasOrderView) — a `change` order for that quote (409 change_quote_changed
+       * when `expectedGross` differs), create_order run now; then the usual pay routes of the order
+       */
+      change: '/api/subscription/change',
     },
     /** POST HandoffRequest (AuthResponse): center host, X-ECMS + Origin (1b) */
     handoff: '/api/auth/handoff',

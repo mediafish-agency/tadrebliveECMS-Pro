@@ -216,7 +216,7 @@ export const KNOWN_ALERT_KINDS: ReadonlySet<string> = new Set([
   'shadow_transition', 'cms_publish_failed',
   'billing_paused', 'billing_amount_mismatch', 'billing_overpaid', 'billing_refund_manual', 'billing_callback_forged', 'billing_reconcile',
   'billing_env_switch', 'billing_op_dead', 'billing_invoice_failed', 'billing_card_abuse', 'billing_card_setup',
-  'site_payload_full', 'whatsapp_webhook_forged',
+  'site_payload_full', 'whatsapp_webhook_forged', 'lifecycle_failed',
 ]);
 /** kinds whose subject is a center's slug */
 const SLUG_SUBJECT_KINDS: ReadonlySet<string> = new Set(['provisioning_failed', 'reserved_slug_collision', 'tenant_without_subscription']);

@@ -26,9 +26,9 @@ tenant kiosk -: home,notifications,kiosk
 tenant kiosk chat: home,notifications,kiosk
 tenant kiosk learning: home,notifications,kiosk
 tenant kiosk both: home,notifications,kiosk
-platform owner: dashboard,tenant,new-center,subscriptions,plans,learning-video,learning-usage,billing-invoices,billing-orders,billing-payments,billing-revenue,billing-aging,billing-reconciliation,leads,leads-board,signups,content-pages,content-blog,content-help,content-media,content-navigation,content-signup-texts,platform-settings,staff,audit,health,me
-platform sales: dashboard,tenant,subscriptions,plans,learning-video,learning-usage,leads,leads-board,signups,me
-platform support: dashboard,tenant,new-center,subscriptions,plans,learning-video,learning-usage,billing-invoices,billing-orders,billing-payments,billing-revenue,billing-aging,billing-reconciliation,signups,health,me
-platform accounting: dashboard,tenant,subscriptions,plans,learning-video,learning-usage,billing-invoices,billing-orders,billing-payments,billing-revenue,billing-aging,billing-reconciliation,platform-settings,audit,health,me
+platform owner: dashboard,tenant,new-center,subscriptions,plans,addons,learning-video,learning-usage,billing-invoices,billing-orders,billing-payments,billing-revenue,billing-aging,billing-reconciliation,leads,leads-board,signups,content-pages,content-blog,content-help,content-media,content-navigation,content-signup-texts,platform-settings,staff,audit,health,me
+platform sales: dashboard,tenant,subscriptions,plans,addons,learning-video,learning-usage,leads,leads-board,signups,me
+platform support: dashboard,tenant,new-center,subscriptions,plans,addons,learning-video,learning-usage,billing-invoices,billing-orders,billing-payments,billing-revenue,billing-aging,billing-reconciliation,signups,health,me
+platform accounting: dashboard,tenant,subscriptions,plans,addons,learning-video,learning-usage,billing-invoices,billing-orders,billing-payments,billing-revenue,billing-aging,billing-reconciliation,platform-settings,audit,health,me
 platform content: dashboard,leads,leads-board,content-pages,content-blog,content-help,content-media,content-navigation,content-signup-texts,me
 platform none: me

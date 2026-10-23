@@ -54,7 +54,7 @@ export const ABOUT_PAGE: SeedPage = {
             '',
             'ECMS Pro من tadreb.live، ويرتبط بالمنصات التعليمية على tadreb.live، فيشترك الطالب في دورة الشهر تلقائيًا عند سداده.',
             '',
-            'وأضفنا مؤخرًا واتساب للأعمال من رقم المركز، ومحادثات واتساب، وموقعًا لكل مركز، وبوابة لأولياء الأمور، وكلها مشمولة في الباقة نفسها.',
+            'وأضفنا مؤخرًا واتساب للأعمال من رقم المركز، ومحادثات واتساب، وموقعًا لكل مركز، وبوابة لأولياء الأمور، وكلها مشمولة في الباقتين.',
           ),
           md(
             '## Built with the centers that use it',
@@ -63,7 +63,7 @@ export const ABOUT_PAGE: SeedPage = {
             '',
             'ECMS Pro is part of tadreb.live and connects to learning sites on tadreb.live, so a student is enrolled in the month’s course automatically once it is paid.',
             '',
-            'We recently added WhatsApp Business from the center’s own number, WhatsApp chats, a website for every center and a portal for parents, all included in the same plan.',
+            'We recently added WhatsApp Business from the center’s own number, WhatsApp chats, a website for every center and a portal for parents, all included in both plans.',
           ),
         ),
       }, { band: 'paper' }),

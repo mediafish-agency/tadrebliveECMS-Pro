@@ -94,9 +94,13 @@ async function createCenter(platform: PlatformApi, slug: string, phone: string):
 
 /** The standard plan's monthly and yearly prices (VAT included), created once per e2e database. */
 async function ensurePrices(platform: PlatformApi): Promise<void> {
-  const prices = await platform.call<SearchResponse>('POST', API.search('saas-plan-price'), { domain: ['active', '=', true], fields: ['period'], limit: 10 });
-  if (prices.total) return;
+  // the Basic (standard) plan's own prices: since platform 0018 the Learning plan and the storage pack have theirs, so
+  // «any active price» no longer means the Basic plan has one on a fresh stack
   const plan = (await platform.call<SearchResponse>('POST', API.search('saas-plan'), { domain: ['code', '=', 'standard'], fields: ['id'], limit: 1 })).records[0]!;
+  const prices = await platform.call<SearchResponse>('POST', API.search('saas-plan-price'), {
+    domain: { and: [['active', '=', true], ['planId', '=', plan.id]] }, fields: ['period'], limit: 10,
+  });
+  if (prices.total) return;
   await platform.call('POST', API.m('saas-plan-price'), { planId: plan.id, period: 'month', amountGross: MONTHLY, active: true });
   await platform.call('POST', API.m('saas-plan-price'), { planId: plan.id, period: 'year', amountGross: YEARLY, active: true });
 }
@@ -266,6 +270,9 @@ test('billing ON: checkout → pay page → paid; Pay-at-Fawry → card; read-on
     await expect(p.getByTestId(TID.subscription.openInvoice)).toHaveAttribute('data-ref', first.ecms_invoice_ref);
     await expect(p.getByTestId(TID.subscription.pay)).toBeVisible();
     await p.getByTestId(TID.subscription.changePeriod).click();
+    // Phase 10 (W1): with two plans for sale the form opens on the invoice's own period (the plan may be what changes):
+    // the owner picks the yearly period
+    await p.getByTestId(TID.subscription.period('year')).check();
     await expect(p.getByTestId(TID.subscription.period('year'))).toBeChecked();
     await p.getByTestId(TID.subscription.checkout).last().click();
     await p.getByTestId('confirm-ok').click();

@@ -29,6 +29,7 @@ import {
   canPreviewFree, changedFields, embedParse, hasEmbed, hasNotes, lessonForm, lessonPatch, titleMissing, type LessonForm,
 } from './lesson-model';
 import { LrnUploader, pdfRefusal } from './lrn-upload';
+import { LrnQuotaToast } from './lrn-storage-upsell';
 import { LrnVideoLesson } from './video-lesson';
 import { publishCheckText } from './publish-checks';
 import { LRN_FORM_STYLES } from './ui/lrn-styles';
@@ -320,6 +321,7 @@ export class LearningLessonPage implements LeavableLearningPage {
   protected readonly i18n = inject(I18nService);
   private readonly api = inject(LearningApi);
   private readonly uploader = inject(LrnUploader);
+  private readonly quotaToast = inject(LrnQuotaToast);
   private readonly toast = inject(Toast);
   private readonly confirm = inject(ConfirmService);
   private readonly router = inject(Router);
@@ -596,7 +598,8 @@ export class LearningLessonPage implements LeavableLearningPage {
       this.patch({ mediaId: m.id });
       if (!this.form().title.ar.trim()) this.patch({ title: { ...this.form().title, ar: m.title.replace(/\.pdf$/i, '') } });
     } catch (e) {
-      this.toast.error(e);
+      // Phase 10 (W1): a full learning storage offers «زيادة المساحة» (the owner) / «اطلب من مالك المركز»
+      if (!this.quotaToast.show(e)) this.toast.error(e);
     } finally {
       this.uploading.set(false);
     }

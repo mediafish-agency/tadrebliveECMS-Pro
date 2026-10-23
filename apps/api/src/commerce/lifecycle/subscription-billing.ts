@@ -35,10 +35,19 @@
  *  - forgetUnusableOffers() an offer never ages while the center cannot pay (R1-F9; the tick's first step).
  * Everything runs in the caller's runInPlatformTx() under the subscription's row lock (the lock order of every billing
  * path: subscription, then invoice / order); the issuers only store rows and ops, B1's worker calls Odoo after the commit.
+ *
+ * Phase 10 (docs/CONTRACTS.md «Phase 10 — step 0» rules 2–5):
+ *  - renew() bills the next price's PLAN (another plan's price allowed) and the packs of the renewal
+ *    (saasRenewalAddonQuantities: next ?? pending ?? in force) that plan allows — as order lines (cart mode); an
+ *    invoice-mode renewal is one plan line (packs never exist there: the mode switch refuses it);
+ *  - renewalHooks(): the owner's renewal choice voids a live renewal of other lines (`plan_change`, re-offered);
+ *  - changeState(): `planState.change` of the owner's page (billing/plan-change.ts changeBlock, the cached get_config);
+ *  - repricedSweep(): an unpaid `change` order whose Cairo day is over is voided (`repriced`; a live attempt waits).
  */
 import { Injectable, Logger } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import {
+  readPlanEntitlements, saasRenewalAddonQuantities, type SaasCenterPlanState,
   cairoToday, type LifecycleTimers, type SaasBillingMode, type SaasInvoiceCancelReason, type SaasOrderCancelReason, type SubscriptionActor,
   type SubscriptionState,
 } from '@ecms/shared';
@@ -57,9 +66,12 @@ import { ordersWhere, type OrderRow } from '../billing/orders/order-rows.js';
 import { dueDateFor, saasPeriodEnd } from '../billing/period.js';
 import { OdooService } from '../odoo/odoo.service.js';
 import { activePrice, planById } from '../plans/plans.service.js';
+import { planAllowsAddon, addonCatalog, addonQuantitiesOf, storedLines } from '../billing/lines.js';
+import { changeBlock, changeEnvOf, segmentPrice } from '../billing/plan-change.js';
+import { addonStates } from '../subscriptions/plan-state.js';
 import { getSetting } from '../settings/platform-settings.js';
 import {
-  billingEnabled, type CancelHooks, type DueStepHooks, type OverrideHooks, type SubscriptionRow,
+  billingEnabled, type CancelHooks, type DueStepHooks, type OverrideHooks, type RenewalHooks, type SubscriptionRow,
 } from '../subscriptions/subscriptions.service.js';
 import { invoiceOffer, offeredSince, orderOffer, payOffered, paymentInProgress, renewalStart, type OfferFacts } from './lifecycle.js';
 
@@ -291,6 +303,9 @@ export class SubscriptionBilling {
       if (!s) return { kind: 'skip', why: 'not_found' };
       const start = renewalStart(s, today, timers);
       if (!start) return { kind: 'skip', why: 'not_due' };
+      // Phase 10 review #1: the next period is paid already (pending from its first day): the one after it waits until
+      // that day (a 28-day lead reaches past a prepaid 28-day period; its payment would overwrite the pending period)
+      if (s.pendingFrom && start > s.pendingFrom) return { kind: 'skip', why: 'renewal_paid' };
       const env = currentBillingEnv();
       // anything for this period start that is live, paid, refused, or voided by a human blocks an automatic one —
       // invoices and orders alike (a mode switch may have left one of the other kind)
@@ -314,10 +329,20 @@ export class SubscriptionBilling {
       if (!price) return { kind: 'refused', why: 'no_price' };
       const periodEnd = saasPeriodEnd(start, price.period);
       const dueDate = dueDateFor('renewal', start, today);
+      // Phase 10: the renewal bills the price's plan and the packs of the renewal that plan allows (cart mode: lines)
+      const plan = await planById(price.planId, tx);
+      const addons: Record<string, number> = {};
+      if (orderIssuer && plan) {
+        const catalog = await addonCatalog(tx);
+        for (const [code, q] of Object.entries(saasRenewalAddonQuantities(await addonStates(tx, s.id)))) {
+          const e = catalog.get(code);
+          if (q > 0 && e && e.addon.active && planAllowsAddon(plan, e.addon)) addons[code] = q;
+        }
+      }
       let r: IssueInvoiceResult | OfferOrderResult;
       try {
         r = orderIssuer
-          ? await orderIssuer.offer({ subscriptionId: s.id, kind: 'renewal', priceId: price.id, periodStart: start, periodEnd, dueDate, actor: 'system' }, tx)
+          ? await orderIssuer.offer({ subscriptionId: s.id, kind: 'renewal', priceId: price.id, periodStart: start, periodEnd, dueDate, actor: 'system', addons }, tx)
           : await invoiceIssuer!.issue({
             subscriptionId: s.id, kind: 'renewal', priceId: price.id, periodStart: start, periodEnd, invoiceDate: today, dueDate, actor: 'system',
           }, tx);
@@ -327,7 +352,7 @@ export class SubscriptionBilling {
         if (!(e instanceof Error) || e.name !== 'IssueError') throw e;
         return { kind: 'refused', why };
       }
-      if (!r.ok) return r.reason === 'exists' ? { kind: 'skip', why: 'exists' } : { kind: 'refused', why: r.reason };
+      if (!r.ok) return r.reason === 'exists' ? { kind: 'skip', why: 'exists' } : { kind: 'refused', why: r.reason === 'addon_refused' ? `${r.reason}:${r.why}:${r.addon}` : r.reason };
       if ('orderId' in r) return { kind: 'offered', orderId: r.orderId, periodStart: start, periodEnd, priceId: price.id };
       return { kind: 'issued', invoiceId: r.invoiceId, periodStart: start, periodEnd, priceId: price.id };
     });
@@ -339,7 +364,7 @@ export class SubscriptionBilling {
     const r = await conn.execute(sql`
       select id from subscriptions
        where billing_mode = 'invoice' and state in ('active', 'past_due', 'read_only') and current_period_end is not null
-         and not cancel_at_period_end
+         and not cancel_at_period_end and pending_from is null
          and current_period_end <= ${today}::date + (case when period = 'year' then ${lc.renewalLeadDaysYearly} else ${lc.renewalLeadDaysMonthly} end)::int
          and not exists (select 1 from billing_invoices i where i.subscription_id = subscriptions.id and i.environment = ${env}
            and (i.state in ('pending', 'open', 'paid', 'failed') or i.cancel_reason in ('admin', 'odoo', 'missing_in_odoo'))
@@ -393,6 +418,90 @@ export class SubscriptionBilling {
       });
     }
     return out;
+  }
+
+  /**
+   * Phase 10: the owner's renewal choice's billing side (billing ON): packs are renewable in cart mode with mediafish
+   * taking lines (read now, before the choice's transaction), and a live renewal billing other lines is voided.
+   */
+  async renewalHooks(): Promise<RenewalHooks | undefined> {
+    if (!(await billingEnabled(platformDb()))) return { packsSellable: false, voidStaleRenewal: async () => null };
+    const mode = await billingModeOf(platformDb());
+    const packsSellable = mode === 'cart' && (await this.odoo.linesSupported());
+    return {
+      packsSellable,
+      voidStaleRenewal: async (tx, s, expected, actor) => {
+        const live = await this.liveOffer(tx, s.id, mode);
+        if (!live || live.kind !== 'renewal') return null;
+        const lines = await storedLines(tx, live.source === 'order' ? { orderId: live.id } : { invoiceId: live.id });
+        const have = addonQuantitiesOf(lines);
+        const same = live.priceId === expected.priceId
+          && [...new Set([...Object.keys(have), ...Object.keys(expected.addons)])].every((c) => (have[c] ?? 0) === (expected.addons[c] ?? 0));
+        if (same) return null;
+        if (paymentInProgress(live.facts, new Date())) throw Object.assign(new Error('payment_in_progress'), { why: 'payment_in_progress' });
+        const v = await this.voidLive(tx, s, 'plan_change', actor, ['renewal']);
+        if (v.some((x) => x.result === 'payment_pending')) throw Object.assign(new Error('payment_in_progress'), { why: 'payment_in_progress' });
+        return this.voidsDetails(v);
+      },
+    };
+  }
+
+  /** Phase 10: whether «ترقية الباقة / زيادة المساحة» may be offered on the owner's page now (no Odoo call). */
+  async changeState(conn: PlatformConn, s: SubscriptionRow, now: Date = new Date()): Promise<SaasCenterPlanState['change']> {
+    const e = await changeEnvOf(conn, this.odoo, this.odoo.cachedLinesSupported(), now);
+    const blockedBy = (await changeBlock(conn, s, e, cairoToday(now), now.getTime()))
+      ?? ((await segmentPrice(conn, s)).mismatch ? 'period_mismatch' : null) ?? (await this.nothingToBuy(conn, s));
+    return { available: blockedBy === null, blockedBy };
+  }
+
+  /**
+   * Nothing left to buy mid-period: no pricier public plan for the period AND every pack the plan allows at its maximum
+   * → `addon_max` (the 20-pack ceiling), else `nothing_to_change`; null while something can be bought.
+   */
+  private async nothingToBuy(conn: PlatformConn, s: SubscriptionRow): Promise<'addon_max' | 'nothing_to_change' | null> {
+    const [cur] = s.priceId ? await conn.select().from(saasPlanPrices).where(eq(saasPlanPrices.id, s.priceId)).limit(1) : [];
+    if (!cur) return null;
+    const plan = await planById(s.planId, conn);
+    if (!plan) return null;
+    // a pricier plan that keeps what this one includes (review #7: a change never takes an entitlement away)
+    const up = await conn.execute(sql`select p.entitlements from plan_prices pp join plans p on p.id = pp.plan_id
+      where pp.active and pp.period = ${cur.period} and pp.amount_gross > ${cur.amountGross} and p.active and p.is_public and p.billable and p.id <> ${s.planId}`);
+    const had = readPlanEntitlements(plan.entitlements);
+    if ((up.rows as { entitlements: unknown }[]).some((r) => {
+      const gets = readPlanEntitlements(r.entitlements);
+      return !(Object.keys(had) as (keyof typeof had)[]).some((k) => had[k] && !gets[k]);
+    })) return null;
+    const rows = await addonStates(conn, s.id);
+    let atMax = false;
+    for (const [code, e] of await addonCatalog(conn)) {
+      if (!e.addon.active || !planAllowsAddon(plan, e.addon) || !e.prices.some((p) => p.period === cur.period)) continue;
+      const q = rows.find((r) => r.code === code)?.quantity ?? 0;
+      if (q < e.addon.maxQuantity) return null;
+      atMax = true;
+    }
+    return atMax ? 'addon_max' : 'nothing_to_change';
+  }
+
+  /**
+   * Phase 10 (rule 4): an unpaid `change` order is valid for its Cairo day (its proration counted that day) — voided
+   * after it (`repriced`: cancel_order, mediafish first; a live attempt answers payment_pending and waits for the next
+   * sweep). Each in its own transaction under the subscription's lock.
+   */
+  async repricedSweep(now: Date = new Date()): Promise<number> {
+    const issuer = this.orderIssuer();
+    if (!issuer) return 0;
+    const today = cairoToday(now);
+    const r = await platformDb().execute(sql`select id, subscription_id from billing_orders where environment = ${currentBillingEnv()} and kind = 'change'
+      and state in ('draft', 'awaiting_payment', 'pending') and due_date < ${today}::date order by id limit 500`);
+    let queued = 0;
+    for (const row of r.rows as { id: number; subscription_id: number }[]) {
+      await runInPlatformTx(async (tx) => {
+        await tx.execute(sql`select id from subscriptions where id = ${Number(row.subscription_id)} for update`);
+        const v = await issuer.void(Number(row.id), 'repriced', 'system', tx);
+        if (v === 'queued') queued++;
+      });
+    }
+    return queued;
   }
 
   /** The owner's cancellation: the open renewal is voided (`owner`); a pending payment leaves it (paying it keeps the subscription). */

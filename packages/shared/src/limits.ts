@@ -6,18 +6,36 @@
  * integers; unknown keys are REFUSED on write (learn_limit_invalid) and IGNORED on read. A write bumps the tenant record
  * cache. The console edits both (L-C1; audited). Site media keep their behaviour (300 MiB / 300 by default), now through
  * the resolver.
+ *
+ * Phase 10 (saas-plans.ts): a center's add-ons in force ADD to the base value (the center's override, else the plan's,
+ * else the default) — `+ Σ quantity × unit_value` of its `subscription_addons` whose add-on raises that key (the
+ * storage pack: learningStorageBytes + 5 GiB each; addonLimitValues()). The source is then `addon` with the base and the
+ * packs' part beside it. A center override does not cancel what the center paid for.
  */
 import { z } from 'zod';
-import type { L } from './i18n.js';
 
-export const LIMIT_KEYS = [
-  'siteMediaBytes', 'siteMediaCount',
-  'learningStorageBytes', 'learningBandwidthBytes', 'learningMaxSourceBytes', 'learningMaxVideoMinutes', 'learningTranscodeMinutes',
-] as const;
-export type LimitKey = (typeof LIMIT_KEYS)[number];
+// the keys and their labels live in limit-keys.ts (no zod): the registry's add-on options read them without pulling this
+// module's schema — and zod with it — into the web app's initial bundle
+import { LIMIT_KEYS, LIMIT_LABELS, type LimitKey } from './limit-keys.js';
+export { LIMIT_KEYS, LIMIT_LABELS, type LimitKey };
 
-/** Where an effective value comes from (the console and «التعلّم» show it: «حسب الباقة» / «حد خاص بالمركز»). */
-export type LimitSource = 'center' | 'plan' | 'default';
+/**
+ * Where an effective value comes from (the console and «التعلّم» show it: «حسب الباقة» / «حد خاص بالمركز»; Phase 10:
+ * `addon` = the base plus the center's add-ons — «حسب الباقة + مساحة إضافية»).
+ */
+export type LimitSource = 'center' | 'plan' | 'default' | 'addon';
+/** The base sources (without add-ons). */
+export type LimitBaseSource = Exclude<LimitSource, 'addon'>;
+
+/** An effective value; with add-ons in force also its base and the add-ons' part (Phase 10). */
+export interface ResolvedLimit {
+  value: number;
+  source: LimitSource;
+  /** present when `source` is `addon`: the value without the add-ons and where it comes from */
+  base?: { value: number; source: LimitBaseSource };
+  /** present when `source` is `addon`: what the add-ons add (e.g. bytes) */
+  addon?: number;
+}
 
 const GiB = 1024 ** 3;
 const MiB = 1024 ** 2;
@@ -41,15 +59,6 @@ export const LIMIT_UNITS: Readonly<Record<LimitKey, 'bytes' | 'items' | 'minutes
   learningMaxSourceBytes: 'bytes', learningMaxVideoMinutes: 'minutes', learningTranscodeMinutes: 'minutes',
 };
 
-export const LIMIT_LABELS: Readonly<Record<LimitKey, L>> = {
-  siteMediaBytes: { ar: 'مساحة صور الموقع', en: 'Website media storage' },
-  siteMediaCount: { ar: 'عدد صور الموقع', en: 'Website media items' },
-  learningStorageBytes: { ar: 'مساحة تخزين التعلّم', en: 'Learning storage' },
-  learningBandwidthBytes: { ar: 'حجم المشاهدة الشهري', en: 'Monthly viewing bandwidth' },
-  learningMaxSourceBytes: { ar: 'أقصى حجم لملف الفيديو', en: 'Maximum video file size' },
-  learningMaxVideoMinutes: { ar: 'أقصى مدة للفيديو بالدقائق', en: 'Maximum video length (minutes)' },
-  learningTranscodeMinutes: { ar: 'دقائق معالجة الفيديو شهريًا', en: 'Monthly video processing minutes' },
-};
 
 /** A stored value: a positive safe integer. */
 const limitValue = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
@@ -70,8 +79,18 @@ export function readLimits(stored: unknown): Partial<Record<LimitKey, number>> {
   return out;
 }
 
-/** The effective value of one key and its source (pure; the API passes the two stored jsonb values). */
-export function resolveLimitValue(key: LimitKey, tenantLimits: unknown, planLimits: unknown): { value: number; source: LimitSource } {
+/**
+ * The effective value of one key and its source (pure; the API passes the two stored jsonb values, and from Phase 10
+ * the add-ons' part per key — addonLimitValues() of saas-plans.ts). Without add-ons the answer is Phase 9's exactly.
+ */
+export function resolveLimitValue(key: LimitKey, tenantLimits: unknown, planLimits: unknown, addons?: Partial<Record<LimitKey, number>> | null): ResolvedLimit {
+  const base = baseLimitValue(key, tenantLimits, planLimits);
+  const extra = addons?.[key];
+  if (!extra || !(extra > 0) || !Number.isFinite(extra)) return base;
+  return { value: Math.min(Number.MAX_SAFE_INTEGER, base.value + Math.floor(extra)), source: 'addon', base: { value: base.value, source: base.source as LimitBaseSource }, addon: Math.floor(extra) };
+}
+
+function baseLimitValue(key: LimitKey, tenantLimits: unknown, planLimits: unknown): { value: number; source: LimitSource } {
   const t = readLimits(tenantLimits)[key];
   if (t !== undefined) return { value: t, source: 'center' };
   const p = readLimits(planLimits)[key];
@@ -80,6 +99,6 @@ export function resolveLimitValue(key: LimitKey, tenantLimits: unknown, planLimi
 }
 
 /** Every key's effective value (the console's «الحدود», «التعلّم»'s meters). */
-export function resolveAllLimits(tenantLimits: unknown, planLimits: unknown): Record<LimitKey, { value: number; source: LimitSource }> {
-  return Object.fromEntries(LIMIT_KEYS.map((k) => [k, resolveLimitValue(k, tenantLimits, planLimits)])) as Record<LimitKey, { value: number; source: LimitSource }>;
+export function resolveAllLimits(tenantLimits: unknown, planLimits: unknown, addons?: Partial<Record<LimitKey, number>> | null): Record<LimitKey, ResolvedLimit> {
+  return Object.fromEntries(LIMIT_KEYS.map((k) => [k, resolveLimitValue(k, tenantLimits, planLimits, addons)])) as Record<LimitKey, ResolvedLimit>;
 }

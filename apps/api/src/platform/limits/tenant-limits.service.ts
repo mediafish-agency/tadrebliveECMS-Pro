@@ -13,11 +13,15 @@
  * [old, new]}, reason}; nothing written, nothing audited when nothing changes. After the commit LIMITS_RESOLVER.bump()
  * drops the center's cached values and its TenantResolver record, so the center's next request — the site-media quota,
  * an upload's reservation — uses the new values at once.
+ * Phase 10 (B2, the lead's hunk): `effective` is the resolver's answer (core/limits resolveStoredLimits, read fresh): the
+ * plan in force (a pending paid plan from its first day) and the storage packs in force — source `addon` with `base` and
+ * `addon` beside the value (D7: the center's override is the base, the packs add to it).
  */
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { LIMIT_KEYS, LimitsWriteSchema, readLimits, resolveAllLimits, type LimitKey, type TenantLimitsDto } from '@ecms/shared';
+import { LIMIT_KEYS, LimitsWriteSchema, readLimits, type LimitKey, type TenantLimitsDto } from '@ecms/shared';
 import { eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
+import { readStoredLimits, resolveStoredLimits, type StoredLimits } from '../../core/limits/limits.js';
 import { pconn, runInPlatformTx } from '../../core/tenancy/tenant-context.js';
 import { tenants } from '../../db/platform.schema.js';
 import type { PlatformConn } from '../../db/types.js';
@@ -41,7 +45,7 @@ export class TenantLimitsService {
   constructor(@Inject(LIMITS_RESOLVER) private readonly limits: LimitsResolver) {}
 
   /** The stored values of a center and its active plan (fresh), or null when there is no such center. */
-  private async stored(conn: PlatformConn, tenantId: number, lock = false): Promise<{ tenant: Record<string, unknown>; plan: unknown } | null> {
+  private async stored(conn: PlatformConn, tenantId: number, lock = false): Promise<{ tenant: Record<string, unknown>; plan: unknown; limits: StoredLimits } | null> {
     const r = await conn.execute(sql`
       select t.limits as tenant, p.limits as plan
       from tenants t left join subscriptions s on s.tenant_id = t.id left join plans p on p.id = s.plan_id
@@ -50,13 +54,13 @@ export class TenantLimitsService {
     const row = r.rows[0] as { tenant: unknown; plan: unknown } | undefined;
     if (!row) return null;
     const tenant = row.tenant && typeof row.tenant === 'object' && !Array.isArray(row.tenant) ? (row.tenant as Record<string, unknown>) : {};
-    return { tenant, plan: row.plan ?? null };
+    return { tenant, plan: row.plan ?? null, limits: await readStoredLimits(tenantId, conn) };
   }
 
-  private dto(s: { tenant: Record<string, unknown>; plan: unknown }): TenantLimitsDto {
+  private dto(s: { tenant: Record<string, unknown>; limits: StoredLimits }): TenantLimitsDto {
     const own = readLimits(s.tenant);
     const values = Object.fromEntries(LIMIT_KEYS.map((k) => [k, own[k] ?? null])) as Record<LimitKey, number | null>;
-    return { values, effective: resolveAllLimits(s.tenant, s.plan) };
+    return { values, effective: resolveStoredLimits(s.limits, s.tenant) };
   }
 
   async get(tenantId: number): Promise<TenantLimitsDto> {
@@ -86,7 +90,7 @@ export class TenantLimitsService {
       if (!Object.keys(changes).length) return { dto: this.dto(s), changed: false };
       await tx.update(tenants).set({ limits: next as Record<string, number>, updatedAt: sql`now()` }).where(eq(tenants.id, tenantId));
       await consoleAudit(tx, 'tenant.limits.updated', { changes, reason }, tenantId);
-      return { dto: this.dto({ tenant: next, plan: s.plan }), changed: true };
+      return { dto: this.dto({ tenant: next, limits: s.limits }), changed: true };
     });
     if (out.changed) this.limits.bump(tenantId);
     return out.dto;

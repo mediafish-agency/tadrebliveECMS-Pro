@@ -70,7 +70,8 @@ export class VideoStaffController {
     if (!ctx().learning?.video) throw learnError('learn_video_off');
     const m = await first<{ srcKey: string | null }>(tdb(), sql`select src_key as "srcKey" from lrn_media where id = ${id}`);
     if (!m?.srcKey) throw learnError('learn_file_invalid');
-    await exec(tdb(), sql`update lrn_media set status = 'uploaded', failure = null, updated_at = now(), updated_by = ${s.userId} where id = ${id} and status = 'failed'`);
+    // its original kept again (review #2: a failed video's is deleted after 7 days)
+    await exec(tdb(), sql`update lrn_media set status = 'uploaded', failure = null, src_delete_after = null, updated_at = now(), updated_by = ${s.userId} where id = ${id} and status = 'failed'`);
     await enqueueVideo(tdb(), currentTenant(), id);
     return this.media.get(id);
   }

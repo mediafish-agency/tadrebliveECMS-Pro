@@ -12,8 +12,8 @@
  *   journal · tax · outstanding_account · portal_payment   the ping checklist (§8)
  *   providers_enabled   ≥ 1 provider; in production every one `enabled` (§14 D4, odooBillingReady)
  *   prices_set          every active billable plan has an active price
- *   products_synced     each active price's Odoo product was upserted in this environment (informative: the issuer
- *                       queues it before the first invoice)
+ *   products_synced     each active plan price's and (Phase 10) each active add-on price's Odoo product was upserted in
+ *                       this environment (informative: the issuer queues it before the first invoice / order)
  *   totp_enrolled       every active console account of a TOTP_REQUIRED_ROLES role (owner, accounting) has TOTP on
  *                       (`platform_admins.totp_enabled`, A4); the detail counts who has not
  *   clock_skew          |Odoo's clock − ours| ≤ 120 s (callbacks are refused beyond ±300 s)
@@ -23,6 +23,12 @@
  *                       offers (Odoo leaves out express_checkout providers and, in production, providers not enabled);
  *                       v1.3: the card counts only when `card_entry` is `fawry_plugin` — else the detail says why
  *                       (`card: card_entry native` from a v1.2 cart addon, or `unknown`)
+ *   product_codes       Phase 10: every active plan / add-on price has its OWN mediafish product code (a plan other than
+ *                       `standard` never falls back to ECMS-STD-*), unique across all of them (required; the detail names
+ *                       the offending codes / plans)
+ *   addon_prices_set    Phase 10: every active public add-on has an active price for each period its plans sell (required)
+ *   cart_lines          Phase 10: get_config.cart.lines (v1.4) — informative: without it packs and mid-period changes are
+ *                       not offered, a plan alone is sold as one v1.3 product
  * In invoice mode (`billing.mode`) the two cart items are informative and `portal_payment` is required (Phase 2 as
  * before); in cart mode the cart items are required and `portal_payment` is informative (the owner never pays on
  * Odoo's portal page). B4's mode switch (invoice → cart) needs both cart items green.
@@ -36,7 +42,8 @@ import { getSetting } from '../settings/platform-settings.js';
 import { loadOdooCallbackSecret, loadOdooCredentials } from '../odoo/credentials.js';
 import { OdooService } from '../odoo/odoo.service.js';
 import { currentBillingEnv } from './deployment.js';
-import { productSynced } from './products.js';
+import { addonProductSynced, productCodeOf, productSynced } from './products.js';
+import { readPlanEntitlements, type PlanEntitlementKey } from '@ecms/shared';
 
 const MAX_SKEW_SEC = 120;
 
@@ -80,6 +87,12 @@ export class BillingReadinessService {
       if (!r.price_id || !r.period) continue;
       if (!(await productSynced(platformDb(), environment, { code: r.code, name: r.name }, { odooProductCode: r.odoo_product_code, period: r.period }))) unsynced++;
     }
+    // Phase 10: the add-ons' products too (each active price of an active add-on: its own code, ECMS-STG5-*)
+    const addonPrices = await platformDb().execute(sql`select a.code, a.name, ap.period, ap.odoo_product_code from addon_prices ap join addons a on a.id = ap.addon_id
+      where ap.active and a.active order by a.id, ap.period`);
+    for (const r of addonPrices.rows as { code: string; name: { ar: string; en: string }; period: 'month' | 'year'; odoo_product_code: string }[]) {
+      if (!(await addonProductSynced(platformDb(), environment, { code: r.code, name: r.name }, { odooProductCode: r.odoo_product_code, period: r.period }))) unsynced++;
+    }
     add('products_synced', unsynced === 0, unsynced ? `${unsynced}` : null, false);
 
     const totp = await platformDb().execute(sql`
@@ -101,7 +114,54 @@ export class BillingReadinessService {
     const listed = cartCfg?.methods.length ? cartCfg.methods.join(', ') : null;
     add('cart_methods', (cartCfg?.methods.length ?? 0) > 0, [listed, cardOff].filter(Boolean).join(' · ') || null, cart);
 
+    // Phase 10: own, unique product codes; the add-ons priced for every period their plans sell; mediafish's lines
+    const codes = await this.productCodes(rows);
+    add('product_codes', codes.length === 0, codes.length ? codes.join(', ') : null);
+    const missing = await this.addonPricesMissing(rows);
+    add('addon_prices_set', missing.length === 0, missing.length ? missing.join(', ') : null);
+    add('cart_lines', cartCfg?.lines === true, cartCfg?.lines ? `${cartCfg.max_lines ?? 10}` : null, false);
+
     return { environment, ready: items.every((i) => !i.required || i.ok), items, checkedAt: now.toISOString() };
+  }
+
+  /** The active prices whose product code is missing (a plan other than `standard`) or shared (`code:…` / `missing:<plan>`). */
+  private async productCodes(rows: { plan_id: number; code: string; price_id: number | null; period: 'month' | 'year' | null; odoo_product_code: string | null }[]): Promise<string[]> {
+    const out: string[] = [];
+    const seen = new Map<string, string>();
+    for (const r of rows) {
+      if (!r.price_id || !r.period) continue;
+      if (!r.odoo_product_code?.trim() && r.code !== 'standard') {
+        out.push(`missing:${r.code}`);
+        continue;
+      }
+      const code = productCodeOf({ odooProductCode: r.odoo_product_code, period: r.period });
+      const who = `${r.code}/${r.period}`;
+      if (seen.has(code) && seen.get(code) !== who) out.push(`duplicate:${code}`);
+      seen.set(code, who);
+    }
+    const a = await platformDb().execute(sql`select a.code, ap.period, ap.odoo_product_code as code2 from addon_prices ap join addons a on a.id = ap.addon_id
+      where ap.active and a.active order by a.id, ap.period`);
+    for (const r of a.rows as { code: string; period: string; code2: string }[]) {
+      const who = `${r.code}/${r.period}`;
+      if (seen.has(r.code2) && seen.get(r.code2) !== who) out.push(`duplicate:${r.code2}`);
+      seen.set(r.code2, who);
+    }
+    return [...new Set(out)];
+  }
+
+  /** `<add-on>/<period>` for each period a plan allowing the add-on sells and the add-on has no active price for. */
+  private async addonPricesMissing(rows: { plan_id: number; price_id: number | null; period: 'month' | 'year' | null }[]): Promise<string[]> {
+    const plans = await platformDb().execute(sql`select id, entitlements from plans where active and billable`);
+    const ents = new Map((plans.rows as { id: number; entitlements: unknown }[]).map((p) => [Number(p.id), readPlanEntitlements(p.entitlements)]));
+    const addons = await platformDb().execute(sql`select a.id, a.code, a.requires_entitlement as req,
+        coalesce(array_agg(ap.period) filter (where ap.id is not null), '{}') as periods
+      from addons a left join addon_prices ap on ap.addon_id = a.id and ap.active where a.active and a.is_public group by a.id order by a.id`);
+    const out: string[] = [];
+    for (const a of addons.rows as { code: string; req: PlanEntitlementKey | null; periods: string[] }[]) {
+      const sold = new Set(rows.filter((r) => r.price_id && r.period && (!a.req || ents.get(Number(r.plan_id))?.[a.req])).map((r) => r.period!));
+      for (const p of sold) if (!a.periods.includes(p)) out.push(`${a.code}/${p}`);
+    }
+    return out;
   }
 }
 

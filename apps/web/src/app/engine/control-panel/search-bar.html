@@ -1,4 +1,5 @@
-<div class="box" *transloco="let t" (focusout)="onFocusOut($event)"
+<!-- the dropdown is anchored to the whole field (its width); its ARIA state goes on the input, the combobox (ecmsDropdownHost) -->
+<div class="box" *transloco="let t" (focusout)="onFocusOut($event)" [ecmsDropdownHost]="box"
   [tuiDropdown]="suggest" [tuiDropdownManual]="open() && suggestions().length > 0" tuiDropdownLimitWidth="fixed" [tuiDropdownMaxHeight]="420">
   <tui-icon class="lead" icon="@tui.search" aria-hidden="true" />
   <div class="chips">
@@ -18,15 +19,16 @@
     }
     </span>
     }
+    <!-- aria-expanded / aria-controls / aria-haspopup: Taiga's dropdown keeps them (TuiDropdownA11y) -->
     <input #box type="search" class="input" role="combobox" autocomplete="off" enterkeyhint="search"
-      [attr.aria-expanded]="open() && suggestions().length > 0" [attr.aria-controls]="listboxId"
       [attr.aria-activedescendant]="open() && suggestions().length ? listboxId + '-' + active() : null"
       [attr.aria-label]="t('engine.cp.search')" [placeholder]="chips().length ? '' : t(placeholderKey())"
       [attr.data-testid]="tid.cp.search" (input)="onInput($event)" (keydown)="onKeydown($event)" (focus)="open.set(true)" />
   </div>
 
   <ng-template #suggest>
-    <ul class="ecms-suggest" role="listbox" [id]="listboxId" [attr.aria-label]="t('engine.cp.suggestions')">
+    <!-- Taiga's dropdown is the listbox (its role and id; its name below in search-bar.ts): the list only lays out the options -->
+    <ul class="ecms-suggest" role="none">
       @for (s of suggestions(); track $index; let i = $index) {
         <li role="option" class="opt" [id]="listboxId + '-' + i" [class.active]="i === active()" [class.child]="s.kind === 'm2o'"
           [attr.aria-selected]="i === active()" [attr.data-testid]="tid.cp.suggestion(i)"

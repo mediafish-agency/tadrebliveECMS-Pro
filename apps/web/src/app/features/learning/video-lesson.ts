@@ -15,6 +15,7 @@ import { LrnVideoPreview } from './video-preview';
 import { LrnVideoState } from './video-state';
 import { videoRefusal } from './video-model';
 import { LrnVideoUploader } from './video-upload';
+import { LrnQuotaToast } from './lrn-storage-upsell';
 
 /** How often a video still being processed is read again. */
 const POLL_MS = 10_000;
@@ -85,6 +86,7 @@ export class LrnVideoLesson {
   private readonly api = inject(LearningApi);
   private readonly video = inject(VideoApi);
   private readonly uploader = inject(LrnVideoUploader);
+  private readonly quotaToast = inject(LrnQuotaToast);
   private readonly toast = inject(Toast);
   private readonly i18n = inject(I18nService);
   protected readonly accept = ACCEPT;
@@ -151,7 +153,8 @@ export class LrnVideoLesson {
       this.replacing.set(false);
       this.mediaChange.emit(m);
     } catch (e) {
-      if ((e as { name?: string }).name !== 'AbortError') this.toast.error(e);
+      // Phase 10 (W1): a full learning storage offers «زيادة المساحة» (the owner) / «اطلب من مالك المركز»
+      if ((e as { name?: string }).name !== 'AbortError' && !this.quotaToast.show(e)) this.toast.error(e);
     } finally {
       this.uploading.set(false);
       this.abort = null;

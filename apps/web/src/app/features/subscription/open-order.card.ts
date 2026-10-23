@@ -12,6 +12,8 @@ import { checkoutOffer } from './billing.view';
 import { groupReference } from './open-invoice.card';
 import { SubscriptionActions } from './subscription.actions';
 import { attemptLive } from './cart/cart.view';
+import { LinesList } from './lines.list';
+import { checkoutPlans } from './plans.view';
 
 /**
  * Cart mode's open order on «اشتراك المركز» (SaasCenterBillingView.openOrder; docs/CART-PAYMENTS-PLAN.md §C): the
@@ -20,10 +22,12 @@ import { attemptLive } from './cart/cart.view';
  * attempt's page, the CVV of a saved card); «تغيير طريقة الدفع» asks first when an attempt is live, resets it (Fawry
  * cancels it first) and opens the method list; before any payment «تغيير دورة الدفع إلى …» opens the checkout for the
  * other period (the API cancels this order and creates the new one).
+ * Phase 10: the order's lines (the plan, the packs, a prorated `change`) under the amount when there is more than the
+ * plan's one line; with plans for sale the link reads «تغيير الباقة أو دورة الدفع».
  */
 @Component({
   selector: 'ecms-open-order-card',
-  imports: [TranslocoPipe, TuiBadge, TuiButton, TuiButtonLoading, TuiIcon, TuiStatus, CopyButton, SaasMoneyPipe, ...I18N_PIPES],
+  imports: [TranslocoPipe, TuiBadge, TuiButton, TuiButtonLoading, TuiIcon, TuiStatus, CopyButton, LinesList, SaasMoneyPipe, ...I18N_PIPES],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @let o = order();
@@ -58,6 +62,8 @@ import { attemptLive } from './cart/cart.view';
           }
         </dl>
       </div>
+
+      @if (showLines()) { <ecms-lines-list [lines]="order().lines!" /> }
 
       @if (billing().environment === 'test') {
         <div class="notice env" [attr.data-testid]="TID.subscription.testEnvironment">
@@ -101,7 +107,9 @@ import { attemptLive } from './cart/cart.view';
       @if (changeable()) {
         <div class="links">
           <button type="button" class="link" (click)="changePeriod.emit()" [disabled]="!!store.busy()" [attr.data-testid]="TID.subscription.changePeriod">
-            <tui-icon icon="@tui.repeat" />{{ 'subscription.change.link' | transloco: { period: ('subscription.periods.' + otherPeriod() | transloco) } }}
+            <tui-icon icon="@tui.repeat" />
+            @if (withPlans()) { {{ 'subscription.plans.checkout.changeLink' | transloco }} }
+            @else { {{ 'subscription.change.link' | transloco: { period: ('subscription.periods.' + otherPeriod() | transloco) } }} }
           </button>
         </div>
       }
@@ -171,8 +179,15 @@ export class OpenOrderCard {
   });
   protected readonly titleKey = computed(() => {
     if (this.live()) return 'subscription.cart.openOrder.inProgress';
-    return this.order().kind === 'renewal' ? 'subscription.cart.openOrder.titleRenewal' : 'subscription.cart.openOrder.title';
+    const kind: string = this.order().kind;
+    return kind === 'renewal' ? 'subscription.cart.openOrder.titleRenewal' : kind === 'change' ? 'subscription.plans.checkout.titleChangeOrder' : 'subscription.cart.openOrder.title';
   });
+  /** Phase 10: the lines, when the order is more than its plan's one line (packs, a prorated change) */
+  protected readonly showLines = computed(() => {
+    const l = this.order().lines ?? [];
+    return l.length > 1 || l.some((x) => x.prorated);
+  });
+  protected readonly withPlans = computed(() => checkoutPlans(this.billing()).length > 1);
   protected readonly grouped = groupReference;
   /**
    * The period may change before payment (the API cancels the order and creates one for the other period): a first or
@@ -183,7 +198,7 @@ export class OpenOrderCard {
     const b = this.billing();
     const offer = checkoutOffer(b);
     return (o.kind === 'initial' || o.kind === 'reactivation') && (o.state === 'draft' || o.state === 'awaiting_payment') && !o.paymentInProgress
-      && b.checkout.periods.length > 1 && (offer.available || offer.blockedBy === 'order_open');
+      && (b.checkout.periods.length > 1 || checkoutPlans(b).length > 1) && (offer.available || offer.blockedBy === 'order_open');
   });
   protected readonly otherPeriod = computed(() => (this.order().period === 'month' ? 'year' : 'month'));
 }

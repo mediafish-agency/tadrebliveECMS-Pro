@@ -175,7 +175,8 @@ describe('limits (§2.4)', () => {
 describe('the platform setting `learning` and availability (D25: OFF)', () => {
   it('defaults to no center, no video, the worker\'s §2.5 defaults; a minimal stored row parses with the defaults', () => {
     expect(DEFAULT_PLATFORM_SETTINGS.learning).toEqual({
-      allCenters: false, tenantIds: [], video: { allCenters: false, tenantIds: [] },
+      // Phase 10 (p10-0): byPlan false = Phase 9's rule (saas-plans.spec.ts covers byPlan on)
+      allCenters: false, tenantIds: [], byPlan: false, video: { allCenters: false, tenantIds: [] },
       worker: { paused: false, offPeak: { from: '23:00', to: '08:00' }, dayDuty: 0.5, maxQueuedPerCenter: 10 },
     });
     expect(LearningPlatformSettingsSchema.parse(DEFAULT_PLATFORM_SETTINGS.learning)).toEqual(DEFAULT_PLATFORM_SETTINGS.learning);

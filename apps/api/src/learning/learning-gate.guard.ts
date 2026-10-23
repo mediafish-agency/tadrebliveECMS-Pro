@@ -11,6 +11,10 @@
  *           `learn_notice_required`. PortalAuthGuard ran first (the portal session, the portal's own notice), so
  *           ctx().portal is set; the study / follow scope (learnerIds / studentIds) is each handler's check.
  * Both set ctx().learning (the state read here) for the handlers.
+ * Phase 10 (B2): «available» is THE availability rule (learning-state.ts availabilityOf, via learningState): with the
+ * platform setting's `byPlan` on, a center whose plan (or grace, or pending paid plan from its day) does not include
+ * «التعلّم» answers 404 learn_disabled here like an unlisted one — its data kept; with `byPlan` off nothing changes.
+ * Fail-closed as before: entitlements that cannot be read are none (a listed center keeps «التعلّم»).
  */
 import { type CanActivate, type ExecutionContext, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';

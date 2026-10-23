@@ -4,7 +4,7 @@ import { TuiButton, TuiError, TuiIcon, TuiLabel, TuiNumberFormat, TuiTextfield }
 import { TuiButtonLoading, TuiInputNumber, TuiTextarea } from '@taiga-ui/kit';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
-import { LIMIT_KEYS, LIMIT_LABELS, LEARNING_ERRORS, LRN_TID, type LimitKey, type TenantLimitsDto } from '@ecms/shared';
+import { LIMIT_KEYS, LIMIT_LABELS, LEARNING_ERRORS, LRN_TID, type LimitKey, type ResolvedLimit, type TenantLimitsDto } from '@ecms/shared';
 import { Toast } from '../../../core/feedback/toast.service';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { LabelPipe } from '../../../core/i18n/pipes';
@@ -12,7 +12,7 @@ import { dialogContext } from '../../../core/ui/dialogs';
 import { LabelFor } from '../../../engine/form/label-for';
 import { PLATFORM_SCOPE } from '../platform-api';
 import { LimitsApi } from './limits-api';
-import { LIMIT_DECIMALS, LIMIT_EDIT_UNIT, LIMIT_GROUPS, changedLimits, formatLimit, fromEditValue, limitUnitLabel, sourceKey, toEditValue } from './limits.model';
+import { LIMIT_DECIMALS, LIMIT_EDIT_UNIT, LIMIT_GROUPS, addonSplit, changedLimits, formatLimit, fromEditValue, inheritedBase, limitUnitLabel, sourceKey, toEditValue } from './limits.model';
 
 export interface LimitsDialogData {
   tenantId: number;
@@ -25,7 +25,9 @@ export const LIMITS_REASON_MAX = 200;
 /**
  * L-C1 — «تعديل الحدود» of one center: per key an override field (empty = «حسب الباقة»: the plan's value, else the
  * default, shown under it) in its unit, and the required reason (the audit row). Sends only what changed; closes with the
- * new TenantLimitsDto once the API accepted it.
+ * new TenantLimitsDto once the API accepted it. Phase 10: the field is the BASE — the packs the center bought add to it
+ * (D7: a center override never cancels what the center paid for), as the hint under the field says. A founding
+ * center's extra learning storage is raised here (packs are not sold to founding centers).
  */
 @Component({
   selector: 'ecms-limits-dialog',
@@ -101,14 +103,18 @@ export class LimitsDialog {
   protected decimals(k: LimitKey): number {
     return LIMIT_DECIMALS[LIMIT_EDIT_UNIT[k]];
   }
-  /** what an empty field means: the value the center gets without an override («حسب الباقة: 5 جيجابايت») */
+  /**
+   * what an empty field means: the value the center gets without an override («حسب الباقة: 5 جيجابايت»); Phase 10:
+   * the packs the center bought are added on top of whatever the field holds («+ 10 جيجابايت من الحزم الإضافية»)
+   */
   protected inheritHint(k: LimitKey): string {
-    const e = this.d.limits.effective[k];
+    const e = this.d.limits.effective[k] as ResolvedLimit;
     // the center's own value is shown in the field; what it would fall back to is the plan's or the default
-    const inherited = e.source === 'center' ? null : e;
+    const inherited = inheritedBase(e);
     const lang = this.i18n.lang();
-    if (!inherited) return this.i18n.t('platform.limits.emptyInherits');
-    return `${this.i18n.t(sourceKey(inherited.source))}: ${formatLimit(k, inherited.value, lang)}`;
+    const base = inherited ? `${this.i18n.t(sourceKey(inherited.source))}: ${formatLimit(k, inherited.value, lang)}` : this.i18n.t('platform.limits.emptyInherits');
+    const packs = addonSplit(e)?.packs;
+    return packs ? `${base} · ${this.i18n.t('platform.limits.packsOnTop', { packs: formatLimit(k, packs, lang) })}` : base;
   }
 
   /** The typed values as stored values (null = inherit), only the keys whose value changed. */

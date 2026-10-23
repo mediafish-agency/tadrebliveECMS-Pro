@@ -18,6 +18,8 @@ import { ConfirmingCard } from './confirming.card';
 import { InvoicesList } from './invoices.list';
 import { OpenInvoiceCard } from './open-invoice.card';
 import { OpenOrderCard } from './open-order.card';
+import { PlanStateCard } from './plan-state.card';
+import { pageIntent, planActions, type PageIntent } from './plans.view';
 import { CONFIRM_PATIENCE, PaymentConfirmation } from './payment-confirmation';
 import { SubscriptionActions } from './subscription.actions';
 import { CenterSubscriptionStore } from './subscription.store';
@@ -38,12 +40,16 @@ import { SUBSCRIPTION_STATE_TONE, type SubscriptionFacts, canSubscribe, subscrip
  *    order and opens its method list (`subscription/checkout/<ref>`, cart/*), the live order shows as «لديك عملية دفع
  *    قيد الانتظار» (open-order.card.ts). Invoice mode stays exactly as it was.
  * Every call is an @BillingAccess route (the paywall answers nothing else): no engine picker, no settings/me.
+ *  - Phase 10 (`planState`): «باقتك» under the summary — what the plan includes, the learning storage, what is scheduled,
+ *    «ترقية إلى باقة التعلّم» / «زيادة المساحة» (prorated, the change dialog) and «تغيير الباقة عند التجديد»; the checkout
+ *    offers the plans and packs. `?change=storage|upgrade|renewal` (the learning pages' «زيادة المساحة», the grace
+ *    banner) opens the matching dialog once the page knows it is possible.
  */
 @Component({
   selector: 'ecms-subscription-page',
   imports: [
     TranslocoPipe, TuiBadge, TuiButton, TuiButtonLoading, TuiIcon, TuiSkeleton, TuiStatus, PageHeader, EmptyState, BillingDetailsForm, CheckoutCard,
-    ConfirmingCard, InvoicesList, OpenInvoiceCard, OpenOrderCard, ...I18N_PIPES,
+    ConfirmingCard, InvoicesList, OpenInvoiceCard, OpenOrderCard, PlanStateCard, ...I18N_PIPES,
   ],
   providers: [provideTranslocoScope('subscription'), CenterBillingStore, SubscriptionActions],
   template: `
@@ -141,6 +147,8 @@ import { SUBSCRIPTION_STATE_TONE, type SubscriptionFacts, canSubscribe, subscrip
                 </div>
               }
             </div>
+
+            @if (v.planState) { <ecms-plan-state-card [view]="v" [billing]="billingOn() && billing.load() === 'ready' ? billing.view() : null" /> }
 
             @if (subscribable() && showContact()) {
               <div class="card contact enter" id="subscription-contact" role="region" [attr.aria-label]="'subscription.contactTitle' | transloco">
@@ -399,6 +407,24 @@ export class SubscriptionPage {
         if (ref === openRef) return;
         openRef = ref;
         this.changing.set(false);
+      });
+    });
+    // Phase 10: `?change=` opens the change / renewal dialog once the page knows it is possible (then the URL forgets it)
+    let intent: PageIntent | null = pageIntent(this.route.snapshot.queryParamMap.get('change'));
+    effect(() => {
+      const v = this.view();
+      const b = this.billing.view();
+      if (!intent || !v || !this.isOwner()) return;
+      if (this.billingOn() && this.billing.load() !== 'ready') return;
+      untracked(() => {
+        const want = intent;
+        intent = null;
+        void this.router.navigate([], { queryParams: { change: null }, queryParamsHandling: 'merge', replaceUrl: true });
+        const can = planActions(v, b, this.today);
+        if (!b) return;
+        if (want === 'renewal' && can.renewal) void this.actions.openRenewal(v, b);
+        else if (want === 'storage' && can.storage) void this.actions.openChange('storage', v, b);
+        else if (want === 'upgrade' && can.upgrade) void this.actions.openChange('upgrade', v, b);
       });
     });
     // the return page: Odoo sent the payer back to ?inv=<ref>

@@ -1,6 +1,7 @@
 import type { ModelDef, SelectionOption } from '../model.js';
 import { PLATFORM_ROLES, PLATFORM_ROLE_LABELS } from '../platform-perms.js';
 import { ACTIVE_FIELD, CREATED_AT, GOVERNORATE_OPTIONS, opt } from './common.js';
+import { LIMIT_KEYS, LIMIT_LABELS } from '../limit-keys.js';
 
 export const TENANT_STATUS = [
   opt('provisioning', 'جارٍ التجهيز', 'Provisioning', 'info'),
@@ -205,6 +206,9 @@ export const saasPlanModel: ModelDef = {
     highlight: { type: 'bool', label: { ar: 'مميزة', en: 'Highlighted' }, list: 'optional' },
     // enforced since Phase 9 (L-A1's LIMITS_RESOLVER: a center's own value, else its plan's, else the default)
     limits: { type: 'json', label: { ar: 'حدود الباقة', en: 'Plan limits' } },
+    // Phase 10 (saas-plans.ts PLAN_ENTITLEMENT_KEYS): {learning, video} — «التعلّم» and protected video by plan, edited on
+    // /admin/plans/:id beside the limits; checked by the plan hook (checkPlanEntitlements)
+    entitlements: { type: 'json', label: { ar: 'ما تشمله الباقة', en: 'Included' } },
     sort: { type: 'int', label: { ar: 'الترتيب', en: 'Order' }, sort: true, list: 'optional' },
     active: ACTIVE_FIELD,
     createdAt: CREATED_AT,
@@ -224,6 +228,58 @@ export const saasPlanPriceModel: ModelDef = {
     currency: { type: 'char', label: { ar: 'العملة', en: 'Currency' }, readonly: true, list: 'optional' },
     validFrom: { type: 'date', label: { ar: 'ساري من', en: 'Valid from' }, sort: true, list: true },
     odooProductCode: { type: 'char', label: { ar: 'رمز المنتج في mediafish', en: 'mediafish product code' }, list: 'optional' },
+    active: ACTIVE_FIELD,
+    createdAt: CREATED_AT,
+  },
+};
+
+/**
+ * Phase 10 (p10-0; NOT registered in PLATFORM_MODELS at step 0 — W2 registers both in its merge, with B1's engine hooks
+ * of `saas-addon` / `saas-addon-price` and the platform-perms hunk, so they never exist without their guards): «الإضافات»
+ * (the `addons` catalog: the storage pack). `limitKey`, `unitValue` and `code` of an add-on a subscription uses never
+ * change (B1's hook, as plans).
+ */
+/** The limits an add-on may raise (addons_limit_key_chk) and the entitlements it may need (addons_requires_chk), in words. */
+export const SAAS_ADDON_LIMIT_OPTIONS: SelectionOption[] = LIMIT_KEYS.map((k) => ({ value: k, label: LIMIT_LABELS[k] }));
+export const SAAS_ADDON_REQUIRES_OPTIONS: SelectionOption[] = [opt('learning', 'التعلّم', 'Learning'), opt('video', 'الفيديو المحمي', 'Protected video')];
+
+export const saasAddonModel: ModelDef = {
+  name: 'saas-addon', table: 'saasAddons', scope: 'platform', icon: 'database',
+  label: { one: { ar: 'إضافة', en: 'Add-on' }, many: { ar: 'الإضافات', en: 'Add-ons' } },
+  rec: 'nameAr', order: 'sort asc', archivable: true,
+  crud: { delete: false },
+  fields: {
+    code: { type: 'char', label: { ar: 'الرمز', en: 'Code' }, required: true, search: true, list: true, maxLen: 31 },
+    nameAr: { type: 'char', label: { ar: 'اسم الإضافة', en: 'Name (AR)' }, sql: lAr('name'), search: true, sort: true, list: true },
+    nameEn: { type: 'char', label: { ar: 'الاسم بالإنجليزية', en: 'Name (EN)' }, sql: lEn('name'), list: 'optional' },
+    name: { type: 'json', label: { ar: 'اسم الإضافة', en: 'Name' }, required: true, widget: 'bilingual', maxLen: 60 },
+    description: { type: 'json', label: { ar: 'الوصف', en: 'Description' }, widget: 'bilingual', maxLen: 160 },
+    // W2 [lead-diff]: the limit and the entitlement read in words in the engine's list («الإضافات» in the menu), not as keys
+    limitKey: { type: 'selection', label: { ar: 'الحد الذي تزيده', en: 'Limit raised' }, options: SAAS_ADDON_LIMIT_OPTIONS, required: true, list: true },
+    // bytes for the storage pack: the add-on page shows it in its unit (5 GB); the list leaves the raw number optional
+    unitValue: { type: 'int', label: { ar: 'الزيادة لكل وحدة', en: 'Increase per unit' }, required: true, min: 1, list: 'optional' },
+    requiresEntitlement: { type: 'selection', label: { ar: 'تتطلب في الباقة', en: 'Requires in the plan' }, options: SAAS_ADDON_REQUIRES_OPTIONS, list: true },
+    maxQuantity: { type: 'int', label: { ar: 'أقصى عدد للمركز', en: 'Maximum per center' }, min: 1, max: 100, list: true, default: 20 },
+    isPublic: { type: 'bool', label: { ar: 'تظهر في صفحة الأسعار', en: 'Public' }, filter: true, list: true, default: true },
+    sort: { type: 'int', label: { ar: 'الترتيب', en: 'Order' }, sort: true, list: 'optional' },
+    active: ACTIVE_FIELD,
+    createdAt: CREATED_AT,
+  },
+};
+
+/** An add-on's price per unit (VAT included; its OWN mediafish product code, required). Immutable once referenced. */
+export const saasAddonPriceModel: ModelDef = {
+  name: 'saas-addon-price', table: 'saasAddonPrices', scope: 'platform', icon: 'tag',
+  label: { one: { ar: 'سعر إضافة', en: 'Add-on price' }, many: { ar: 'أسعار الإضافات', en: 'Add-on prices' } },
+  rec: 'id', order: 'id desc', archivable: true,
+  crud: { delete: false },
+  fields: {
+    addonId: { type: 'many2one', label: { ar: 'الإضافة', en: 'Add-on' }, required: true, relation: { model: 'saas-addon', display: 'nameAr', importKeys: [] }, filter: true, groupBy: true, list: true },
+    period: { type: 'selection', label: { ar: 'الفترة', en: 'Period' }, options: SAAS_PERIOD_OPTIONS, required: true, filter: true, groupBy: true, list: true },
+    amountGross: { type: 'money', label: { ar: 'السعر شامل الضريبة', en: 'Price incl. VAT' }, required: true, min: 0.01, list: true },
+    currency: { type: 'char', label: { ar: 'العملة', en: 'Currency' }, readonly: true, list: 'optional' },
+    validFrom: { type: 'date', label: { ar: 'ساري من', en: 'Valid from' }, sort: true, list: true },
+    odooProductCode: { type: 'char', label: { ar: 'رمز المنتج في mediafish', en: 'mediafish product code' }, required: true, list: true },
     active: ACTIVE_FIELD,
     createdAt: CREATED_AT,
   },
@@ -249,6 +305,8 @@ export const saasSubscriptionModel: ModelDef = {
     lockedEndsAt: { type: 'date', label: { ar: 'نهاية الإغلاق', en: 'Lock ends' }, readonly: true, list: 'optional' },
     cancelAtPeriodEnd: { type: 'bool', label: { ar: 'الإلغاء في نهاية الفترة', en: 'Cancel at period end' }, readonly: true, filter: true },
     exemptUntil: { type: 'date', label: { ar: 'أيام مجانية حتى', en: 'Complimentary until' }, readonly: true, filter: true, list: 'optional' },
+    // Phase 10: a paying Basic center keeps «التعلّم» through this day (the override `learning-grace`)
+    learningGraceUntil: { type: 'date', label: { ar: 'يستمر التعلّم حتى', en: 'Learning kept until' }, readonly: true, filter: true, sort: true, list: 'optional', exp: true },
     payOfferedAt: { type: 'datetime', label: { ar: 'تاريخ عرض الدفع', en: 'Payment offered' }, readonly: true },
     createdAt: CREATED_AT,
   },
@@ -277,6 +335,7 @@ export const SAAS_INVOICE_KIND_OPTIONS: SelectionOption[] = [
   opt('renewal', 'تجديد', 'Renewal'),
   opt('reactivation', 'إعادة تفعيل', 'Reactivation'),
   opt('manual', 'يدوية', 'Manual'),
+  opt('change', 'ترقية أو مساحة إضافية', 'Upgrade or extra storage'),
 ];
 export const SAAS_INVOICE_CANCEL_REASON_OPTIONS: SelectionOption[] = [
   opt('lock', 'إغلاق المركز', 'Center locked'),
@@ -381,6 +440,7 @@ export const SAAS_ORDER_CANCEL_REASON_OPTIONS: SelectionOption[] = [
   opt('odoo', 'من mediafish', 'In mediafish'),
   opt('mode_switch', 'تغيير طريقة الدفع على المنصة', 'Payment mode switch'),
   opt('expired', 'انتهت صلاحيته', 'Expired'),
+  opt('repriced', 'انتهى يوم عرض السعر', 'Quote day ended'),
 ];
 export const SAAS_CART_METHOD_OPTIONS: SelectionOption[] = [
   opt('card', 'بطاقة بنكية', 'Card'),

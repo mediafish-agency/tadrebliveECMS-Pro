@@ -13,16 +13,21 @@
  *     `keep_source_days` after ready (lrn_media.src_delete_after; its bytes leave the quota), a deleted video's segments
  *     go (the whole `lrn/v/<hex>/` prefix) and its keys — L-A3's step deletes the row 7 days after the deletion.
  * The timers run in the API process only (never under the test runner: specs call the ticks).
+ * Phase 10 (B2): «protected video is on for the center» is THE availability rule (learning-state.ts availabilityOf; with
+ * the setting's `byPlan` on, the center's entitlements), and the repair sweep's list of centers is its SQL twin
+ * (core/limits videoOnSql — one statement, never a loop over every center); the daily storage snapshot counts what the
+ * quota counts (media/storage-quota.ts storageUsed: a video's original upload excluded, live reservations included).
  */
 import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
-import { cairoToday, learningVideoFor, type LearningPlatformSetting } from '@ecms/shared';
-import { resolveTenantLimit } from '../../core/limits/limits.js';
+import { LRN_FAILED_SOURCE_KEEP_DAYS, cairoToday, learningVideoFor, type LearningPlatformSetting } from '@ecms/shared';
+import { ENTITLEMENT_JOINS, resolveTenantLimit, videoOnSql } from '../../core/limits/limits.js';
 import { platformDb } from '../../db/platform-db.js';
 import type { TenantConn, TenantRecord } from '../../db/types.js';
 import { monthlyBillingJobEnabled } from '../../modules/billing/monthly-billing.job.js';
 import { pgArray } from '../../modules/billing/sql.js';
-import { learningSetting } from '../learning-state.js';
+import { availabilityOf, learningSetting } from '../learning-state.js';
+import { FAILED_SRC_DELETE_AFTER_SQL, storageUsed } from '../media/storage-quota.js';
 import { registerLearningRetentionStep, type LearningRetentionStep } from '../retention/retention.js';
 import { centerRecord, onCenter } from './centers.js';
 import { insertJob, JOB_COLUMNS, liveJobs, monthSourceMinutes, type JobRow } from './jobs.js';
@@ -35,7 +40,7 @@ export type EnqueueResult = 'queued' | 'budget' | 'full' | 'off';
 /** Why an `uploaded` video is not queued (null = it can be). */
 export async function videoWaitReason(tenantId: number, s?: LearningPlatformSetting): Promise<Exclude<EnqueueResult, 'queued'> | null> {
   const setting = s ?? (await learningSetting().catch(() => null));
-  if (!setting || !learningVideoFor(setting, tenantId) || !videoStore()) return 'off';
+  if (!setting || !(await availabilityOf(setting, tenantId)).video || !videoStore()) return 'off';
   const limit = (await resolveTenantLimit(tenantId, 'learningTranscodeMinutes')).value;
   if ((await monthSourceMinutes(platformDb(), tenantId)) >= limit) return 'budget';
   if ((await liveJobs(platformDb(), tenantId)) >= setting.worker.maxQueuedPerCenter) return 'full';
@@ -71,13 +76,14 @@ export async function videoDeleted(conn: TenantConn, tenant: Pick<TenantRecord, 
 }
 
 /**
- * The center's storage of the day (the daily center pass): learning_usage_daily.storage_bytes = Σ stored + reserved of its
- * live files — the console's «استهلاك التعلّم» shows the month's last snapshot. Written only for a center with files (or
- * with a row today already).
+ * The center's storage of the day (the daily center pass): learning_usage_daily.storage_bytes = what its learning files
+ * count (Phase 10, D14: storageUsed — renditions, documents and images, a video's original upload excluded, + the live
+ * reservations) — the console's «استهلاك التعلّم» shows the month's last snapshot. Written only for a center with files
+ * (or with a row today already).
  */
 export async function storageSnapshot(conn: TenantConn, tenantId: number, now = new Date()): Promise<number> {
-  const r = await first<{ b: number }>(conn, sql`select coalesce(sum(stored_bytes + reserved_bytes), 0)::float8 as b from lrn_media where deleted_at is null`);
-  const bytes = Math.round(Number(r?.b ?? 0));
+  const u = await storageUsed(conn);
+  const bytes = Math.round(u.used + u.reserved);
   const day = cairoToday(now);
   if (bytes > 0) {
     await exec(platformDb(), sql`insert into learning_usage_daily (tenant_id, day, storage_bytes) values (${tenantId}, ${day}::date, ${bytes})
@@ -90,7 +96,11 @@ export async function storageSnapshot(conn: TenantConn, tenantId: number, now = 
 
 export const LRN_VIDEO_RETENTION = { batchSize: 50 } as const;
 
-/** R44, video: sources past keep_source_days and deleted videos' segments (one store call per row). */
+/**
+ * R44, video: sources past keep_source_days, the originals of FAILED videos past LRN_FAILED_SOURCE_KEEP_DAYS (review #2:
+ * src_delete_after, set when the video failed — a row of an earlier release without it: 7 days after its last change;
+ * the row stays `failed`, a retry is refused then) and deleted videos' segments (one store call per row).
+ */
 export const LRN_VIDEO_RETENTION_STEP: LearningRetentionStep = {
   name: 'lrnVideo',
   batchSize: LRN_VIDEO_RETENTION.batchSize,
@@ -100,12 +110,14 @@ export const LRN_VIDEO_RETENTION_STEP: LearningRetentionStep = {
     const at = sql`${now.toISOString()}::timestamptz`;
     const list = await all<{ id: number; status: string; srcKey: string | null; cdnPrefix: string | null }>(conn, sql`
       select id, status, src_key as "srcKey", cdn_prefix as "cdnPrefix" from lrn_media
-      where kind = 'video' and ((status = 'ready' and src_key is not null and src_delete_after <= ${at}) or (status = 'deleted' and cdn_prefix is not null))
+      where kind = 'video' and ((status = 'ready' and src_key is not null and src_delete_after <= ${at})
+        or (status = 'failed' and src_key is not null and coalesce(src_delete_after, updated_at + make_interval(days => ${LRN_FAILED_SOURCE_KEEP_DAYS})) <= ${at})
+        or (status = 'deleted' and cdn_prefix is not null))
       order by id limit ${batchSize}`);
     let done = 0;
     for (const r of list) {
       try {
-        if (r.status === 'ready' && r.srcKey) {
+        if ((r.status === 'ready' || r.status === 'failed') && r.srcKey) {
           await store.delete(r.srcKey);
           await exec(conn, sql`update lrn_media set stored_bytes = greatest(0, stored_bytes - coalesce(src_bytes, 0)), src_key = null, src_delete_after = null, updated_at = now()
             where id = ${r.id} and src_key = ${r.srcKey}`);
@@ -169,9 +181,12 @@ export class VideoJobs implements OnModuleInit, OnModuleDestroy {
     this.running = true;
     try {
       const s = await learningSetting();
-      const ids = new Set<number>(s.video.allCenters
-        ? (await all<{ id: number }>(platformDb(), sql`select id from tenants where status = 'active'`)).map((r) => Number(r.id)).filter((id) => learningVideoFor(s, id))
-        : s.video.tenantIds.filter((id) => learningVideoFor(s, id)));
+      // Phase 10: with `byPlan` on, the centers protected video is on for by THE rule's SQL twin (one statement)
+      const ids = new Set<number>(s.byPlan
+        ? (await all<{ id: number }>(platformDb(), sql`select t.id from tenants t ${ENTITLEMENT_JOINS} where t.status = 'active' and ${videoOnSql(s, cairoToday())}`)).map((r) => Number(r.id))
+        : s.video.allCenters
+          ? (await all<{ id: number }>(platformDb(), sql`select id from tenants where status = 'active'`)).map((r) => Number(r.id)).filter((id) => learningVideoFor(s, id))
+          : s.video.tenantIds.filter((id) => learningVideoFor(s, id)));
       for (const r of await all<{ id: number }>(platformDb(), sql`select distinct tenant_id as id from learning_jobs where status in ('queued','leased')`)) ids.add(Number(r.id));
       for (const id of ids) {
         const tenant = await centerRecord(id);
@@ -218,7 +233,7 @@ export class VideoJobs implements OnModuleInit, OnModuleDestroy {
       }
       if (m.status !== 'uploaded' && j?.status === 'failed') {
         const code = (j.lastError ?? '').split(':')[0] || 'encode';
-        await exec(db, sql`update lrn_media set status = 'failed', failure = ${code}, updated_at = now() where id = ${m.id} and status in ('queued','processing')
+        await exec(db, sql`update lrn_media set status = 'failed', failure = ${code}, src_delete_after = ${FAILED_SRC_DELETE_AFTER_SQL}, updated_at = now() where id = ${m.id} and status in ('queued','processing')
           and ${code} in ('not_video','no_video','unsupported','too_small','too_long','too_large','encode','resources','disk','upload','timeout','key_store')`);
         r.repaired++;
         continue;

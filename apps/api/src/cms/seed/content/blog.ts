@@ -1,12 +1,19 @@
 /**
  * The blog posts (docs/SAAS-DESIGN.md §5.1 `/blog/:slug`), seeded as published `cms_posts` of kind `blog`: the three
- * launch posts and the three Phase 6 posts (WhatsApp Business, the center website, the guardian portal).
+ * launch posts and the three Phase 6 posts (WhatsApp Business, the center website, the guardian portal); Phase 7's search
+ * guides; Phase 10's «باقة التعلّم» announcement (its prices PHASE10_LAUNCH_PRICES and its numbers LEARNING_COPY_FACTS,
+ * plans.ts — never typed here; its claims the Learning plan's features, claims.md's approved lines and /pricing's FAQ).
  * Markdown (markdown-it, html:false), one source line per string so the Arabic lint reads every line. `tags` hold the
  * Arabic and the English tags; each language's pages show the tags written in its script.
  * docs/design/copy/blog/<file> mirrors each post: apps/api/test/cms-seed/deck-sync.spec.ts keeps them equal.
  */
+import { SAAS_BASIC_PLAN, SAAS_LEARNING_PLAN, SAAS_STORAGE_ADDON } from '@ecms/shared';
 import { l, md } from '../kit.js';
+import { LEARNING_COPY_FACTS as F, PHASE10_LAUNCH_PRICES } from '../plans.js';
 import type { SeedBlogPost } from '../types.js';
+
+/** A price of PHASE10_LAUNCH_PRICES as the site writes one: Western digits, thousands with a comma («1,640»). */
+const egp = (code: keyof typeof PHASE10_LAUNCH_PRICES, period: 'month' | 'year'): string => PHASE10_LAUNCH_PRICES[code][period].toLocaleString('en-US');
 
 export const BLOG_POSTS: readonly SeedBlogPost[] = [
   {
@@ -167,7 +174,7 @@ export const BLOG_POSTS: readonly SeedBlogPost[] = [
         '### كم يكلّف هذا؟',
         '',
         'كمبيوتر بنظام Windows لديك غالبًا بالفعل. ويبقى قارئ رموز وطابعة حرارية، وجهاز إضافي عند الباب إن أردت الحضور الذاتي.',
-        'وكل ما في النظام مشمول في الباقة نفسها دون إضافات.',
+        'وشاشة الاستقبال والحضور الذاتي مشمولان في الباقتين، دون إضافات.',
         '',
         'دليل التجهيز خطوة بخطوة في مركز المساعدة: «تجهيز شاشة الاستقبال والطابعة الحرارية وقارئ الرموز».',
       ),
@@ -218,7 +225,7 @@ export const BLOG_POSTS: readonly SeedBlogPost[] = [
         '### What does it cost?',
         '',
         'You probably already have a Windows computer. What remains is a scanner, a thermal printer and, for self check-in, one',
-        'more device at the door. Everything in the system is in the same plan, with no add-ons.',
+        'more device at the door. The reception screen and self check-in are in both plans, with no add-ons.',
         '',
         'The step-by-step setup guide is in the help center: “Set up the reception screen, thermal printer and scanner”.',
       ),
@@ -1147,7 +1154,7 @@ export const BLOG_POSTS: readonly SeedBlogPost[] = [
         '',
         '### 9. ما التكلفة الحقيقية؟',
         '',
-        'اسأل عن السعر الشامل: هل هناك رسوم إعداد؟ إضافات مدفوعة لكل ميزة؟ رسوم على كل رسالة؟ في ECMS Pro باقة واحدة تشمل كل المزايا، والأسعار معلنة في [صفحة الأسعار](/pricing) شاملة ضريبة القيمة المضافة. والرسائل من رقم مركزك تحاسبك عليها Meta مباشرة بأسعارها.',
+        'اسأل عن السعر الشامل: هل هناك رسوم إعداد؟ إضافات مدفوعة لكل ميزة؟ رسوم على كل رسالة؟ في ECMS Pro باقتان معلنتان في [صفحة الأسعار](/pricing) بأسعار ثابتة شاملة ضريبة القيمة المضافة، وكلتاهما تشمل كل مزايا إدارة المركز دون رسوم على عدد الطلاب. والرسائل من رقم مركزك تحاسبك عليها Meta مباشرة بأسعارها.',
         '',
         '### 10. هل تستطيع تجربته قبل الدفع؟',
         '',
@@ -1206,7 +1213,7 @@ export const BLOG_POSTS: readonly SeedBlogPost[] = [
         '',
         '### 9. What is the real cost?',
         '',
-        'Ask for the full price: is there a setup fee? Paid add-ons for each feature? A fee for each message? ECMS Pro has one plan with every feature, and the prices are published on [the pricing page](/pricing), including VAT. Messages from your center’s number are billed to you by Meta directly, at its own prices.',
+        'Ask for the full price: is there a setup fee? Paid add-ons for each feature? A fee for each message? ECMS Pro has two plans, published on [the pricing page](/pricing) at flat prices including VAT, and both include every center-management feature with no per-student fees. Messages from your center’s number are billed to you by Meta directly, at its own prices.',
         '',
         '### 10. Can you try it before paying?',
         '',
@@ -1217,6 +1224,85 @@ export const BLOG_POSTS: readonly SeedBlogPost[] = [
         '### Before you decide',
         '',
         'Write down the three problems that bother you most today, and test every system on exactly those: a rush day at the front desk, a large session register and the absence messages at the end of the day. If you want us to show you ECMS Pro on your center’s problems, [book a demo](/contact), or [start your free trial](/signup) now.',
+      ),
+    },
+  },
+  {
+    file: '12-learning-plan.md',
+    slug: 'learning-plan',
+    category: 'news',
+    // a tag the site shows is one word of letters and digits (site/store.ts; cms/schemas.ts refuses diacritics): «التعلم»
+    // without its shadda
+    tags: ['أخبار', 'news', 'التعلم', 'learning'],
+    author: l('فريق ECMS Pro', 'The ECMS Pro team'),
+    title: l('باقة التعلّم: مقررات واختبارات إلكترونية وفيديو محمي لطلاب مركزك', 'The Learning plan: online courses, quizzes and protected video for your students'),
+    seoTitle: l('باقة التعلّم: التعلّم الإلكتروني لطلاب مركزك', 'The Learning plan: online learning for students'),
+    excerpt: l('باقة جديدة في ECMS Pro: كل ما في الباقة الأساسية، ومعها مقررات ودروس واختبارات إلكترونية، وفيديوهات مشفّرة لا تعمل خارج حساب الطالب.',
+      'A new plan: everything in the Basic plan, plus online courses, lessons and quizzes, and encrypted videos that do not play outside the student’s account.'),
+    body: {
+      ar: md(
+        'أصبح في ECMS Pro باقتان: «الباقة الأساسية» لإدارة مركزك من الحضور حتى رسالة ولي الأمر، و«باقة التعلّم» التي تضيف إليها «التعلّم»: مقررات ودروس واختبارات إلكترونية يدرسها طلابك في بوابة المركز على الهاتف أو الكمبيوتر.',
+        '',
+        '### ما الذي تضيفه باقة التعلّم؟',
+        '',
+        '- **مقررات ودروس:** دروس نصية بمعادلات رياضية وفيزيائية ورموز كيميائية، وملفات PDF، ودروس فيديو من YouTube وVimeo وGoogle Drive وFacebook ومنصات أخرى.',
+        '- **اختبارات إلكترونية بتصحيح تلقائي:** من بنك أسئلة، ويُصحَّح الاختبار تلقائيًا عدا الأسئلة المقالية التي يصححها المدرس.',
+        '- **دروس الفيديو المحمي:** ترفع فيديو الدرس بنفسك، فيشاهده طلابك في بوابة المركز: فيديوهات مشفّرة لا تعمل خارج حساب الطالب، ومشاهدة على جهاز واحد في الوقت نفسه، وحد لعدد الأجهزة، وعلامة مائية متحركة تكشف من سرّب الفيديو.',
+        '- **دخول الطالب بنفسه:** برقم محموله أو بكوده ورقمه السري، ويتابع ولي الأمر تقدّم أبنائه ونتائجهم.',
+        `- **${F.storage.ar} لملفات التعلّم،** ويمكن زيادتها بمساحة إضافية.`,
+        '',
+        '### الأسعار',
+        '',
+        `الأسعار شاملة ضريبة القيمة المضافة ${F.vatPct}%، وسعر كل باقة ثابت لكل مركز، مهما كان عدد طلابه:`,
+        `- **الباقة الأساسية:** ${egp(SAAS_BASIC_PLAN, 'month')} ج.م شهريًا أو ${egp(SAAS_BASIC_PLAN, 'year')} ج.م سنويًا.`,
+        `- **باقة التعلّم:** ${egp(SAAS_LEARNING_PLAN, 'month')} ج.م شهريًا أو ${egp(SAAS_LEARNING_PLAN, 'year')} ج.م سنويًا.`,
+        `- **${F.packName.ar}:** ${egp(SAAS_STORAGE_ADDON, 'month')} ج.م شهريًا أو ${egp(SAAS_STORAGE_ADDON, 'year')} ج.م سنويًا لكل حزمة، تضيفها إلى «باقة التعلّم» وتتجدد مع اشتراك المركز.`,
+        '',
+        'تجد التفاصيل في صفحة [الأسعار](/pricing).',
+        '',
+        '### التجربة المجانية على باقة التعلّم',
+        '',
+        `تبدأ التجربة المجانية لكل مركز جديد على «باقة التعلّم» بكل مزاياها لمدة ${F.trialDays} يومًا، دون بيانات دفع. وعند اشتراك مركزك تختار «الباقة الأساسية» أو «باقة التعلّم»، شهريًا أو سنويًا.`,
+        '',
+        '### الترقية من الباقة الأساسية',
+        '',
+        'إذا كان مركزك على «الباقة الأساسية»، ينتقل مالك المركز إلى «باقة التعلّم» من صفحة «اشتراك المركز» في أي يوم من الفترة المدفوعة، ويدفع فرق السعر بين الباقتين عن الأيام المتبقية منها فقط، وتعمل الباقة الجديدة فور الدفع. وإذا كان التجديد التالي مدفوعًا مقدمًا، تصبح الترقية متاحة من أول يوم في الفترة الجديدة.',
+        '',
+        '### ابدأ',
+        '',
+        'اقرأ تفاصيل [التعلّم الإلكتروني](/features/learning)، أو [ابدأ تجربتك المجانية](/signup) لتجربه في مركزك.',
+      ),
+      en: md(
+        'ECMS Pro now has two plans: the Basic plan, which runs your center from attendance to the parent’s message, and the Learning plan, which adds “Learning”: online courses, lessons and quizzes your students study in the center’s portal on a phone or a computer.',
+        '',
+        '### What the Learning plan adds',
+        '',
+        '- **Courses and lessons:** text lessons with math, physics and chemistry formulas, PDF files, and video lessons from YouTube, Vimeo, Google Drive, Facebook and other platforms.',
+        '- **Auto-graded online quizzes:** from a question bank; a quiz is graded automatically, except essays, which the teacher grades.',
+        '- **Protected video lessons:** you upload a lesson video yourself, and your students watch it in the center’s portal, with encrypted videos that do not play outside the student’s account, one device at a time and a limit on devices, and a moving watermark that reveals who leaked the video.',
+        '- **Students sign in themselves:** with their own mobile number or their code and PIN, and guardians follow their children’s progress and results.',
+        `- **${F.storage.en} for learning files,** with extra storage when you need it.`,
+        '',
+        '### Prices',
+        '',
+        `Prices include ${F.vatPct}% VAT, and each plan has a flat price per center, whatever its size:`,
+        `- **The Basic plan:** EGP ${egp(SAAS_BASIC_PLAN, 'month')} a month or EGP ${egp(SAAS_BASIC_PLAN, 'year')} a year.`,
+        `- **The Learning plan:** EGP ${egp(SAAS_LEARNING_PLAN, 'month')} a month or EGP ${egp(SAAS_LEARNING_PLAN, 'year')} a year.`,
+        `- **${F.packName.en}:** EGP ${egp(SAAS_STORAGE_ADDON, 'month')} a month or EGP ${egp(SAAS_STORAGE_ADDON, 'year')} a year per pack, added to the Learning plan and renewed with the center’s subscription.`,
+        '',
+        'The details are on the [pricing page](/pricing).',
+        '',
+        '### The free trial runs on the Learning plan',
+        '',
+        `Every new center’s free trial runs on the Learning plan, with everything in it, for ${F.trialDays} days, with no payment details. When you subscribe, you choose the Basic or the Learning plan, monthly or yearly.`,
+        '',
+        '### Upgrading from the Basic plan',
+        '',
+        'If your center is on the Basic plan, the center owner moves to the Learning plan on the “Center subscription” page on any day of the paid period, and pays the price difference for the days left in it only; the new plan works as soon as it is paid. If the next renewal is already paid, the upgrade becomes available from the first day of the new period.',
+        '',
+        '### Get started',
+        '',
+        'Read more about [online learning](/features/learning), or [start your free trial](/signup) to try it at your center.',
       ),
     },
   },

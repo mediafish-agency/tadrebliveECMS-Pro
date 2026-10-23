@@ -68,9 +68,9 @@ describe('CMS seed: pages', () => {
       'home', 'features',
       'features/attendance', 'features/reception', 'features/payments', 'features/marks', 'features/reminders',
       'features/whatsapp-business', 'features/whatsapp-chat', 'features/center-website', 'features/portal',
-      'features/lms', 'features/roles', 'features/import-export', 'features/center-address', 'features/desktop',
+      'features/learning', 'features/lms', 'features/roles', 'features/import-export', 'features/center-address', 'features/desktop',
       'pricing', 'demo', 'contact', 'about', 'legal/terms', 'legal/privacy', 'legal/refund', 'legal/cookies',
-      'p/whatsapp-messages', 'p/attendance-reception', 'p/fees-receipts', 'p/center-website', '404', '500',
+      'p/whatsapp-messages', 'p/attendance-reception', 'p/fees-receipts', 'p/center-website', 'p/learning-video', '404', '500',
     ]);
     const kind = Object.fromEntries(SEED_PAGES.map((p) => [p.slug, p.kind]));
     expect(kind).toMatchObject({ home: 'home', features: 'features', 'features/portal': 'feature', pricing: 'pricing', demo: 'demo', contact: 'contact', about: 'about', 404: 'system_404', 500: 'system_500' });
@@ -139,7 +139,8 @@ describe('CMS seed: pages', () => {
     expect(all).not.toMatch(/ج\.م|EGP/);
     const pricing = SEED_PAGES.flatMap((p) => p.doc.sections).filter((s) => s.type === 'pricing') as SiteSection<'pricing'>[];
     expect(pricing.map((s) => s.variant)).toEqual(['teaser', 'cards', 'payments']);
-    for (const s of pricing) expect(s.data.planCodes).toEqual([]); // every public plan
+    // every public plan, but the home teaser: its one card is the Learning plan (Phase 10: the highlighted plan the trial runs on)
+    expect(pricing.map((s) => s.data.planCodes)).toEqual([['learning'], [], []]);
   });
 
   it('keeps unproven or not-yet-true content off the live site, and shows what is live', () => {
@@ -177,6 +178,14 @@ describe('CMS seed: pages', () => {
       expect(page.doc.sections.map((s) => s.type), slug).toEqual(['hero', 'feature-rows', 'faq', 'cta-band']);
       expect(bento.data.items.find((t) => t.link?.href === `/features/${slug}`)?.badge, slug).toEqual({ ar: 'جديد', en: 'New' });
     }
+    // Phase 10: «التعلّم» — no mock screen shows it yet (a centered hero), «جديد», badged on the bento in the tadreb.live
+    // connection's place (that page stays, on /features and in the footer)
+    const learning = SEED_PAGES.find((p) => p.slug === 'features/learning')!;
+    const lh = learning.doc.sections[0] as SiteSection<'hero'>;
+    expect([lh.variant, lh.data.mock, lh.data.eyebrow, lh.data.primary?.href]).toEqual(['centered', null, { ar: 'جديد', en: 'New' }, '/signup']);
+    expect(learning.doc.sections.map((s) => s.type)).toEqual(['hero', 'feature-rows', 'faq', 'cta-band']);
+    expect(bento.data.items.find((t) => t.link?.href === '/features/learning')?.badge).toEqual({ ar: 'جديد', en: 'New' });
+    expect(bento.data.items.some((t) => t.link?.href === '/features/lms')).toBe(false);
   });
 
   it('the home page follows the M1.1 mock as Phase 6 extended it, block by block', () => {
@@ -195,6 +204,7 @@ describe('CMS seed: pages', () => {
     // a tile without a picture is a badged new feature (BENTO_VISUALS has none for them: the showcase draws them)
     expect(bento.data.items.filter((t) => !t.visual).map((t) => [t.link?.href, t.badge?.ar])).toEqual([
       ['/features/whatsapp-business', 'جديد'], ['/features/whatsapp-chat', 'جديد'], ['/features/center-website', 'جديد'], ['/features/portal', 'جديد'],
+      ['/features/learning', 'جديد'],
     ]);
     expect(showcase.data.items.map((r) => r.mock)).toEqual(['wa-status', 'chat', 'center-site', 'portal']);
     expect(who.data.items.map((i) => i.title.en)).toEqual(['The center owner', 'The secretary and the front desk', 'The teacher', 'The parent']);
@@ -284,10 +294,18 @@ describe('CMS seed: the pages WITH the media (Phase 7, P7-E)', () => {
     }
   });
 
+  // Phase 10: /features/learning has no screenshots or share image yet (they come with the campaign kit, a later task):
+  // its page is the Phase 6 shape, with the site's default share image
+  const NO_SHOTS_YET = ['features/learning'];
+
   it('the 13 live feature pages show real screens in both languages, and every feature page has its share image', () => {
     const features = withMedia.filter(({ p }) => p.kind === 'feature');
-    expect(features.map(({ p }) => p.slug)).toHaveLength(14);
+    expect(features.map(({ p }) => p.slug)).toHaveLength(15);
     for (const { p, doc } of features) {
+      if (NO_SHOTS_YET.includes(p.slug)) {
+        expect([doc.seo.ogImageMediaId, doc.sections.map((x) => x.type)], p.slug).toEqual([null, ['hero', 'feature-rows', 'faq', 'cta-band']]);
+        continue;
+      }
       expect(keyOf.get(doc.seo.ogImageMediaId ?? -1), p.slug).toBe(`og.feat.${p.slug.slice('features/'.length)}`);
       if (p.slug === 'features/desktop') continue;
       for (const lang of ['ar', 'en'] as const) {
@@ -349,13 +367,14 @@ describe('CMS seed: globals', () => {
 });
 
 describe('CMS seed: posts, categories, plan', () => {
-  it('11 blog posts and 25 help articles, each in an existing category of its kind', () => {
-    expect(BLOG_POSTS).toHaveLength(11);
+  it('12 blog posts and 25 help articles, each in an existing category of its kind', () => {
+    // Phase 10: the 12th, «باقة التعلّم» (news, the newest and featured)
+    expect(BLOG_POSTS).toHaveLength(12);
     // Phase 9 (L-P): the 21st, «التعلّم: المقررات والاختبارات الإلكترونية»; Phase 8 (P8-R): the 22nd, «جهاز لوحي للحضور
     // الذاتي بتطبيق ECMS Pro»; Phase 9b: the 23rd to 25th, «دروس الفيديو المحمي», «الاختبارات الإلكترونية: أنواع الأسئلة
     // والتصحيح» and «أدوات كتابة الدروس: الإطارات والرسوم والصيغ»
     expect(HELP_ARTICLES).toHaveLength(25);
-    expect(SEED_POSTS).toHaveLength(36);
+    expect(SEED_POSTS).toHaveLength(37);
     const cats = new Set(SEED_CATEGORIES.map((c) => `${c.kind}:${c.slug}`));
     expect(cats.size).toBe(SEED_CATEGORIES.length);
     for (const p of SEED_POSTS) {

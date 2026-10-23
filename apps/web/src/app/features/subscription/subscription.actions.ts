@@ -1,18 +1,23 @@
 import { APP_BASE_HREF } from '@angular/common';
 import { DOCUMENT, DestroyRef, Injectable, Injector, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import type { ApiError, CenterSubscriptionView, SaasInvoiceDto, SaasInvoiceRefreshResponse, SaasOrderDto, SaasPeriod } from '@ecms/shared';
+import {
+  SAAS_STORAGE_ADDON,
+  type ApiError, type CenterSubscriptionView, type SaasCenterBillingView, type SaasInvoiceDto, type SaasInvoiceRefreshResponse, type SaasLineDto, type SaasOrderDto,
+  type SaasOrderView, type SaasPeriod,
+} from '@ecms/shared';
 import { AppContext } from '../../core/context/app-context';
 import { ConfirmService } from '../../core/feedback/confirm.dialog';
 import { Toast } from '../../core/feedback/toast.service';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { EcmsDialogs } from '../../core/ui/dialogs';
 import type { BillingDetailsForm } from './billing-details.form';
-import { CenterBillingStore } from './billing.store';
+import { CenterBillingStore, type CheckoutChoice } from './billing.store';
 import { billingErrorText, isPayUrl } from './billing.view';
 import { CancelSubscriptionDialog, type CancelSubscriptionData } from './cancel-subscription.dialog';
 import { CenterSubscriptionStore } from './subscription.store';
 import { attemptLive, checkoutTarget, resumeTarget, type CartTarget } from './cart/cart.view';
+import { orderPacks, type ChangeKind } from './plans.view';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -85,7 +90,7 @@ export class SubscriptionActions {
    * «الاشتراك الآن»: the details first when the form is open (one press saves them and checks out), then the checkout,
    * then the pay page. Another period than the open invoice's re-issues it (B1 voids the old one: `plan_change`).
    */
-  async subscribe(period: SaasPeriod, form: BillingDetailsForm | null, opts: { replaces?: SaasInvoiceDto | null } = {}): Promise<void> {
+  async subscribe(period: SaasPeriod, form: BillingDetailsForm | null, opts: { replaces?: SaasInvoiceDto | null; planCode?: string } = {}): Promise<void> {
     if (this.leaving()) return;
     const req = form?.needsSave() ? form.request() : null;
     if (form?.needsSave() && !req) return;
@@ -108,7 +113,7 @@ export class SubscriptionActions {
         }
       }
       try {
-        const r = await this.billing.checkout(period);
+        const r = await this.billing.checkout(period, { planCode: opts.planCode });
         if (r.payUrl) this.goToPay(r.payUrl);
         else {
           // a dry run, or create_invoice still in doubt: the invoice shows; «الدفع الآن» once Odoo answered
@@ -126,14 +131,23 @@ export class SubscriptionActions {
    * the period (POST orders, run now), then its method list `/subscription/checkout/<ref>` — inside ECMS, never Odoo.
    * Another period than the open order's (`replaces`) asks first: the API cancels that order and creates the new one.
    */
-  async continueToPayment(period: SaasPeriod, form: BillingDetailsForm | null, opts: { replaces?: Pick<SaasOrderDto, 'period'> | null } = {}): Promise<void> {
+  async continueToPayment(
+    period: SaasPeriod, form: BillingDetailsForm | null,
+    opts: { replaces?: (Pick<SaasOrderDto, 'period'> & { planCode?: string; lines?: SaasLineDto[] }) | null; choice?: CheckoutChoice } = {},
+  ): Promise<void> {
     const req = form?.needsSave() ? form.request() : null;
     if (form?.needsSave() && !req) return;
-    // another period than the open order's: the API cancels that order (plan_change) and creates a new one
-    if (opts.replaces && opts.replaces.period !== period) {
+    const choice = opts.choice ?? {};
+    // another period (Phase 10: or plan, or packs) than the open order's: the API cancels that order (plan_change) and creates a new one
+    const r0 = opts.replaces;
+    const otherChoice = !!r0 && ((!!choice.planCode && !!r0.planCode && choice.planCode !== r0.planCode)
+      || (!!choice.addons && orderPacks(r0.lines) !== null && (choice.addons[SAAS_STORAGE_ADDON] ?? 0) !== orderPacks(r0.lines)));
+    if (r0 && (r0.period !== period || otherChoice)) {
       const ok = await this.confirm.ask({
         title: this.i18n.t('subscription.change.title'),
-        message: this.i18n.t('subscription.cart.change.message', { period: this.i18n.t(`subscription.periods.${period}`) }),
+        message: r0.period === period
+          ? this.i18n.t('subscription.plans.checkout.replaceMessage')
+          : this.i18n.t('subscription.cart.change.message', { period: this.i18n.t(`subscription.periods.${period}`) }),
         confirmText: this.i18n.t('subscription.change.confirm'), icon: 'repeat',
       });
       if (!ok) return;
@@ -149,12 +163,53 @@ export class SubscriptionActions {
         }
       }
       try {
-        const r = await this.billing.createOrder(period);
+        const r = await this.billing.createOrder(period, choice);
         await this.go(r.order.state === 'draft' || r.order.state === 'awaiting_payment' ? checkoutTarget(r.order.ref) : resumeTarget(r.order));
       } catch (e) {
         this.failed(e);
       }
     });
+  }
+
+  /**
+   * Phase 10 «ترقية إلى باقة التعلّم» / «زيادة المساحة»: the change dialog (the prorated quote with its lines and dates,
+   * then «تأكيد والدفع» → the `change` order) and, once ordered, its method list — the usual cart pages pay it.
+   */
+  async openChange(kind: ChangeKind, view: CenterSubscriptionView, billing: SaasCenterBillingView): Promise<void> {
+    if (this.billing.busy()) return;
+    const { ChangeDialog } = await import('./change.dialog');
+    const res = await this.dialogs.open<SaasOrderView | { applied: true } | { renewal: true }, { view: CenterSubscriptionView; billing: SaasCenterBillingView; kind: ChangeKind }>(ChangeDialog, {
+      label: this.i18n.t(kind === 'upgrade' ? 'subscription.plans.change.titleUpgrade' : 'subscription.plans.change.titleStorage'),
+      size: 'm', data: { view, billing, kind }, injector: this.injector, destroyRef: this.destroyRef,
+    });
+    if (!res) return;
+    // nothing to charge for the days left: the renewal choice instead
+    if ('renewal' in res) {
+      await this.openRenewal(view, billing);
+      return;
+    }
+    if ('order' in res && res.order?.ref) {
+      await this.go(res.order.state === 'draft' || res.order.state === 'awaiting_payment' ? checkoutTarget(res.order.ref) : resumeTarget(res.order));
+      return;
+    }
+    // a zero total applies without an order (equal prices): the plan state follows
+    this.toast.success(this.i18n.t('subscription.plans.change.applied'));
+    void this.subscription.reload();
+    void this.billing.reload();
+  }
+
+  /** Phase 10 «تغيير الباقة عند التجديد»: the renewal's plan, period and packs (PUT renewal); the page follows the answer. */
+  async openRenewal(view: CenterSubscriptionView, billing: SaasCenterBillingView): Promise<void> {
+    if (this.billing.busy()) return;
+    const { RenewalDialog } = await import('./renewal.dialog');
+    const res = await this.dialogs.open<CenterSubscriptionView, { view: CenterSubscriptionView; billing: SaasCenterBillingView }>(RenewalDialog, {
+      label: this.i18n.t('subscription.plans.renewal.title'), size: 'm', data: { view, billing }, injector: this.injector, destroyRef: this.destroyRef,
+    });
+    if (!res) return;
+    this.subscription.set(res);
+    this.toast.success(this.i18n.t('subscription.plans.renewal.saved'));
+    // an unpaid renewal of other lines was voided and re-offered
+    void this.billing.reload();
   }
 
   /** «متابعة» on the open order: the page that picks it up where it stands. */

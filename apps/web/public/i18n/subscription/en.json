@@ -76,7 +76,9 @@
     "cancelledUntil": "The center's subscription was cancelled. You can view and export data until the end of {{date}}.",
     "locked": "The center is locked because its subscription is unpaid. Pay now to reopen it.",
     "pay": "Pay now",
-    "resubscribe": "Subscribe again"
+    "resubscribe": "Subscribe again",
+    "learningGraceUntil": "Learning stays on your plan until {{date}}. Choose the Learning plan at the renewal to keep it.",
+    "plan": "Choose a plan"
   },
   "settings": {
     "title": "Center subscription",
@@ -120,7 +122,8 @@
     "initial": "First period",
     "renewal": "Renewal",
     "reactivation": "Reactivation",
-    "manual": "Manual invoice"
+    "manual": "Manual invoice",
+    "change": "Upgrade or extra storage"
   },
   "invoiceStates": {
     "pending": "Issuing",
@@ -277,7 +280,8 @@
     "price_not_set": "The plan's prices are not set yet. Contact us to activate the center's subscription.",
     "details_required": "Please enter the billing details first.",
     "invoice_open": "An invoice of your center is being issued or paid. Refresh the page in a moment.",
-    "order_open": "Your center has an open payment order. Complete the payment or refresh the page in a moment."
+    "order_open": "Your center has an open payment order. Complete the payment or refresh the page in a moment.",
+    "renewal_paid": "The next period is already paid, so nothing is due now. You can pay for the period after it once it has started."
   },
   "errors": {
     "generic": "That did not work. Please try again.",
@@ -294,7 +298,8 @@
       "price_not_set": "The plan's prices are not set yet. Please contact us.",
       "details_required": "Please enter the billing details first.",
       "invoice_open": "Your center has an open invoice. The page was refreshed.",
-      "order_open": "Your center has an open payment order. The page was refreshed."
+      "order_open": "Your center has an open payment order. The page was refreshed.",
+      "renewal_paid": "The next period is already paid. The page was refreshed."
     },
     "invoice_not_found": "Invoice not found",
     "invoice_not_payable": "This invoice cannot be paid online right now.",
@@ -315,7 +320,16 @@
       "no_paid_period": "There is no running paid period to cancel.",
       "already_cancelled": "The paid period has ended, so the subscription cannot be kept now. Please subscribe again.",
       "free_plan": "The founding centers' subscription is free and is not cancelled here."
-    }
+    },
+    "plan_change_blocked": "This change cannot be made now.",
+    "change_quote_changed": "The amount due has changed. Review the new amount, then confirm.",
+    "renewal_choice_blocked": "Your renewal choice cannot be saved now.",
+    "plan_not_available": "This plan is not available.",
+    "addon_not_found": "This add-on is not available.",
+    "addon_needs_learning_plan": "Extra storage is available with the Learning plan only.",
+    "addon_quantity_invalid": "The number of packs is not valid.",
+    "lines_unsupported": "This is not available right now. Try again later or contact us.",
+    "change_order_stale": "This change order has expired: its amount was worked out for the day it was made. Ask for the upgrade or storage again to get the current amount."
   },
   "cart": {
     "continue": "Continue to payment",
@@ -511,6 +525,144 @@
     },
     "change": {
       "message": "The current payment order will be cancelled and a new one created for the “{{period}}” period. Do you want to continue?"
+    }
+  },
+  "plans": {
+    "title": "Your plan",
+    "hint": "What your center's plan and learning storage include, and what changes at the renewal.",
+    "includes": {
+      "label": "The plan includes",
+      "core": "The whole center: students, groups, attendance and payments",
+      "learning": "Learning: online courses, lessons and quizzes",
+      "video": "Encrypted videos that do not play outside the student’s account; a moving watermark that reveals who leaked the video",
+      "noLearning": "No Learning",
+      "storage": "{{size}} of learning storage"
+    },
+    "current": "Your current plan",
+    "trialPlan": "Trial plan",
+    "storage": {
+      "title": "Learning storage",
+      "used": "Used: {{used}} of {{limit}}",
+      "split": "{{base}} with the plan + {{extra}} extra storage",
+      "splitBase": "{{base}} with the plan",
+      "hint": "Every learning file counts: processed videos in every quality, PDFs, images and diagrams. Original video uploads do not count.",
+      "packsLabel": "Extra storage"
+    },
+    "packs": {
+      "none": "No extra storage",
+      "one": "1 pack",
+      "two": "2 packs",
+      "few": "{{n}} packs",
+      "many": "{{n}} packs",
+      "other": "{{n}} packs"
+    },
+    "days": {
+      "one": "1 day",
+      "two": "2 days",
+      "few": "{{n}} days",
+      "many": "{{n}} days",
+      "other": "{{n}} days"
+    },
+    "actions": {
+      "upgrade": "Upgrade to the Learning plan",
+      "storage": "Add storage",
+      "renewal": "Change at the renewal"
+    },
+    "blocked": {
+      "not_active": "Upgrades and extra storage are available during a running paid period.",
+      "trial": "Choose the plan and extra storage when you pay below; they start when the trial ends.",
+      "free_plan": "The founding centers plan includes Learning for free. To raise your learning storage, contact the ECMS Pro team.",
+      "renewal_paid": "The next period is already paid. You can upgrade or add storage from {{date}}.",
+      "cancel_scheduled": "The subscription ends at the end of the current period. Press “Keep the subscription” first to upgrade or add storage.",
+      "cart_required": "Upgrading and adding storage mid-period are not available right now. You can choose the plan for the renewal.",
+      "lines_unsupported": "Upgrading and adding storage mid-period are not available yet. You can choose the plan for the renewal or contact us.",
+      "billing_unavailable": "Payments are not available right now. Try again in a little while.",
+      "payment_in_progress": "A payment is in progress. Complete or cancel it first.",
+      "downgrade": "A lower plan or less storage takes effect at the renewal. Use “Change at the renewal”.",
+      "nothing_to_change": "Your choice is already in force; there is nothing to change.",
+      "addon_needs_plan": "Extra storage is available with the Learning plan only.",
+      "addon_max": "Your center has the most extra storage it can buy. Contact us if you need more.",
+      "price_not_set": "The plan or extra storage prices are not set yet. Contact us.",
+      "period_mismatch": "The current period does not match the billing period of the subscription's price, so the difference cannot be worked out now. Contact us, or choose the plan for the renewal.",
+      "entitlement_loss": "The chosen plan does not include everything your current plan includes, so you cannot move to it mid-period. You can choose it for the renewal."
+    },
+    "renewalBlocked": {
+      "not_renewing": "This subscription does not renew now, so a renewal choice cannot be saved.",
+      "free_plan": "The founding centers plan is free and does not renew.",
+      "addon_needs_plan": "Extra storage is available with the Learning plan only.",
+      "addon_max": "More packs than allowed.",
+      "price_not_set": "The chosen plan has no price yet. Contact us.",
+      "payment_in_progress": "The renewal is being paid. Wait until the payment completes."
+    },
+    "notes": {
+      "pendingTrial": "Your subscription is paid. Plan: {{plan}}, starting on {{date}} when the trial ends.",
+      "pending": "The next period is paid in advance. Plan from {{date}}: {{plan}}.",
+      "pendingPacks": "Extra storage from {{date}}: {{packs}}.",
+      "nextPlan": "Plan at the renewal on {{date}}: {{plan}}.",
+      "nextPlanStops": "Plan at the renewal on {{date}}: {{plan}}. Learning stops for staff and learners from that day; its data is kept and comes back with an upgrade.",
+      "packsLeaving": "Extra storage from the renewal on {{date}}: {{packs}}.",
+      "packsComing": "Extra storage from the renewal on {{date}}: {{packs}}.",
+      "grace": "Learning stays on your plan until {{date}}. Choose the Learning plan at the renewal to keep it.",
+      "graceChosen": "Learning stays on your plan until {{date}}, and you chose the Learning plan for the renewal, so it continues without a break.",
+      "graceEnded": "Learning ended on your plan at the end of {{date}}. Its data is kept and comes back when you upgrade to the Learning plan.",
+      "storageFull": "Learning storage is full. Nothing is deleted, but new files cannot be uploaded until you add storage or delete unused files."
+    },
+    "checkout": {
+      "title": "Choose a plan and subscribe",
+      "hint": "Choose the plan, the billing period and extra storage, complete the billing details, then pay.",
+      "planStep": "Plan",
+      "packsStep": "Extra learning storage",
+      "packsHint": "Each pack adds {{size}} for learning files for {{price}} {{per}} and renews with the subscription. You can reduce them at the renewal.",
+      "packsField": "Packs",
+      "packsMax": "At most {{n}}",
+      "changeLink": "Change the plan or the billing period",
+      "titleChangeOrder": "Upgrade or extra storage",
+      "replaceMessage": "The current payment order will be cancelled and a new one created with your choice. Do you want to continue?",
+      "summary": "Amount details",
+      "startsTrial": "The plan and extra storage start on {{date}} when the trial ends, so you lose none of it.",
+      "basicFromTrial": "The Basic plan has no Learning: it stops when the trial ends; its data is kept and comes back with an upgrade.",
+      "basicNoLearning": "The Basic plan has no Learning; its data is kept and comes back with an upgrade."
+    },
+    "lines": {
+      "title": "Order details",
+      "qty": "{{name}} × {{n}}",
+      "upgrade": "Upgrade to the {{plan}}",
+      "prorated": "{{days}}: {{from}} to {{to}}",
+      "full": "{{from}} to {{to}}"
+    },
+    "change": {
+      "titleUpgrade": "Upgrade to the Learning plan",
+      "titleStorage": "Add storage",
+      "leadUpgrade": "The upgrade applies as soon as you pay. You pay only the difference for the days left in the current period; then the subscription renews at the Learning plan's price.",
+      "leadStorage": "The storage is added as soon as you pay. You pay only for the days left in the current period; then the packs renew with the subscription.",
+      "packsCurrent": "Current extra storage: {{packs}}",
+      "due": "Due now",
+      "range": "For the days {{from}} to {{to}}",
+      "quoting": "Calculating the amount…",
+      "quoteFailed": "The amount could not be calculated. Try again.",
+      "after": "After payment — plan: {{plan}}, learning storage: {{size}}",
+      "renewalReoffered": "The unpaid renewal order is cancelled and issued again with your new choice after you pay.",
+      "renewalKeptMonth": "The new plan is not sold for the period you chose for the renewal, so the subscription renews monthly, as it does now.",
+      "renewalKeptYear": "The new plan is not sold for the period you chose for the renewal, so the subscription renews yearly, as it does now.",
+      "quoteChanged": "The amount due has changed. Review the new amount, then confirm.",
+      "zeroTotal": "There is nothing left to charge for in the current period; make the change at the renewal instead.",
+      "confirm": "Confirm",
+      "back": "Back",
+      "retry": "Calculate again",
+      "applied": "The change is applied to your plan."
+    },
+    "renewal": {
+      "title": "Change at the renewal",
+      "lead": "Your choice applies from the next period's first day ({{date}}). Nothing changes in the current period.",
+      "leadNoDate": "Your choice applies from the next period's first day. Nothing changes in the current period.",
+      "price": "Renewal price",
+      "warnStops": "The Basic plan has no Learning: it stops for staff and learners from {{date}}; courses and files are kept and come back with an upgrade.",
+      "warnOver": "Today's learning files ({{used}}) are more than the renewal's storage ({{limit}}). Nothing is deleted, but new files cannot be uploaded until they fit.",
+      "reoffer": "An unpaid renewal order, if any, is cancelled and issued again with your choice.",
+      "packsNoLearning": "Extra storage is available with the Learning plan only.",
+      "save": "Save the choice",
+      "cancel": "Back",
+      "saved": "Your renewal choice is saved."
     }
   }
 }

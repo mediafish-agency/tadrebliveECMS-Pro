@@ -34,13 +34,15 @@ Output (never committed; `.tmp/` is ignored):
 
 ## 2. Rules every word and picture follows
 
-- **Claims (owner):** only what the product does today: the 14-day free trial without payment details; one plan,
-  «الباقة الاحترافية», 1,140 EGP a month or 11,400 EGP a year, VAT included; WhatsApp messages from the center's own
+- **Claims (owner):** only what the product does today: the 14-day free trial without payment details; two plans (Phase
+  10, 2026-10-23) — «الباقة الأساسية», 1,140 EGP a month or 11,400 EGP a year, and «باقة التعلّم», 1,640 EGP a month or
+  16,400 EGP a year, VAT included (the ads sell the Basic plan's features, so the price they show is the Basic plan's;
+  never «باقة واحدة» or «لا إضافات مدفوعة»); WhatsApp messages from the center's own
   number with delivered and read ticks; the WhatsApp inbox; center websites; the guardian portal; attendance with
   student cards and the self check-in device; the reception screen with thermal receipts; payments and installments;
   marks and the results link. **No testimonial, no customer count, no «#1», no invented figure, no CPA or result
   promised.** `check.ts` refuses superlatives, rankings, testimonials, customer counts, guarantees, Arabic-Indic digits,
-  and any number that is not one of the owner's facts (14, 1,140, 11,400, 10 months, 80 mm, A4).
+  and any number that is not one of the owner's facts (14, 1,140, 11,400, 1,640, 10 months, 80 mm, A4).
 - **Language:** every visible text (images, captions, headlines, primary texts, descriptions, sitelinks) is Egyptian
   MSA per docs/ARABIC-STYLE.md (`check.ts` runs its colloquial words, «Avoid» terms and hamza errors over all of it),
   with Western digits. Marketing imperatives are allowed (rule 12): «ابدأ تجربتك المجانية». **Keywords may be
@@ -151,8 +153,8 @@ Click-to-WhatsApp.
 | A website for the center | EN | A website for your center, edited by you | Build a website for your center from its own data and edit it yourself: courses and their schedules, teachers, and a form that reaches you as an inquiry. Four ready designs, in Arabic and English, on your center’s address or your own domain, included in the plan. Try ECMS Pro free for 14 days. | Included in the plan | /en/p/center-website |
 | The student and guardian portal | AR | بوابة لأولياء الأمور على الهاتف | يدخل ولي الأمر برقم محموله ورمز تحقق يصله عبر واتساب، فيتابع الحضور والدرجات والنتائج المنشورة والمواعيد من هاتفه، دون مكالمات. ويختار مركزك ما يظهر في البوابة. جرّب ECMS Pro مجانًا 14 يومًا. | الحضور والدرجات والمواعيد | / |
 | The student and guardian portal | EN | A portal for parents, on their phone | Parents sign in with their mobile number and a verification code sent on WhatsApp, then follow attendance, marks, published results and the schedule from their phone, with no phone calls. Your center chooses what the portal shows. Try ECMS Pro free for 14 days. | Attendance, marks, schedule | /en |
-| All in one system, 14 days free | AR | مركزك التعليمي في نظام واحد | الحضور والتحصيل والدرجات ورسائل واتساب وموقع المركز وبوابة أولياء الأمور في نظام واحد، يعمل في المتصفح على الكمبيوتر والهاتف دون تثبيت. باقة واحدة بكل المزايا: 1,140 ج.م شهريًا أو 11,400 ج.م سنويًا، شاملة ضريبة القيمة المضافة. ابدأ تجربتك المجانية لمدة 14 يومًا، دون بيانات دفع. | تجربة مجانية 14 يومًا | / |
-| All in one system, 14 days free | EN | Your whole center in one system | Attendance, fees, marks, WhatsApp messages, a center website and a parent portal in one system that runs in the browser on a computer or a phone, with nothing to install. One plan with every feature: EGP 1,140 a month or EGP 11,400 a year, VAT included. Start your 14-day free trial, no payment details. | 14-day free trial | /en |
+| All in one system, 14 days free | AR | مركزك التعليمي في نظام واحد | الحضور والتحصيل والدرجات ورسائل واتساب وموقع المركز وبوابة أولياء الأمور في نظام واحد، يعمل في المتصفح على الكمبيوتر والهاتف دون تثبيت. الباقة الأساسية: 1,140 ج.م شهريًا أو 11,400 ج.م سنويًا، شاملة ضريبة القيمة المضافة. ابدأ تجربتك المجانية لمدة 14 يومًا، دون بيانات دفع. | تجربة مجانية 14 يومًا | / |
+| All in one system, 14 days free | EN | Your whole center in one system | Attendance, fees, marks, WhatsApp messages, a center website and a parent portal in one system that runs in the browser on a computer or a phone, with nothing to install. The Basic plan: EGP 1,140 a month or EGP 11,400 a year, VAT included. Start your 14-day free trial, no payment details. | 14-day free trial | /en |
 | Retargeting | AR | ابدأ تجربتك المجانية | هل لديك سؤال عن ECMS Pro؟ تحدّث مع فريق المبيعات عبر واتساب، أو ابدأ تجربتك المجانية لمدة 14 يومًا بكل المزايا، دون بيانات دفع. | دون بيانات دفع | /pricing |
 | Retargeting | EN | Start your free trial | Questions about ECMS Pro? Talk to our sales team on WhatsApp, or start your 14-day free trial with every feature, no payment details. | No payment details | /en/pricing |
 <!-- /gen:meta-copy -->
@@ -204,7 +206,7 @@ One RSA per ad group: 15 headlines ≤ 30, 4 descriptions ≤ 90, 2 display path
 | fees | ar | /p/fees-receipts | الرسوم / الإيصالات | 15 | 28 | 4 | 84 |
 | whatsapp | ar | /p/whatsapp-messages | رسائل-واتساب / أولياء-الأمور | 15 | 27 | 4 | 86 |
 | website | ar | /p/center-website | موقع-المركز / تصميمات | 15 | 27 | 4 | 79 |
-| pricing | ar | /pricing | الأسعار / الباقة | 15 | 28 | 4 | 85 |
+| pricing | ar | /pricing | الأسعار / الباقة | 15 | 29 | 4 | 85 |
 | brand | ar | / | ECMS-Pro | 15 | 30 | 4 | 83 |
 | en-software | en | /en | center-software / free-trial | 15 | 29 | 4 | 88 |
 <!-- /gen:rsa -->
@@ -235,7 +237,7 @@ The two broadest ad groups in full (every other one: `docs/campaigns/google-rsa.
 | # | Description | Chars |
 |---|---|---|
 | 1 | سجّل الحضور بمسح البطاقة، وحصّل الرسوم واطبع الإيصال، وأرسل الغياب لأولياء الأمور. | 82 |
-| 2 | باقة واحدة بكل المزايا: 1,140 ج.م شهريًا أو 11,400 ج.م سنويًا، شاملة الضريبة. | 77 |
+| 2 | الباقة الأساسية: 1,140 ج.م شهريًا أو 11,400 ج.م سنويًا، شاملة الضريبة. | 70 |
 | 3 | تجربة مجانية 14 يومًا بكل المزايا، دون بيانات دفع. يعمل في المتصفح دون تثبيت. | 77 |
 | 4 | رسائل واتساب من رقم مركزك، وموقع للمركز، وبوابة لأولياء الأمور، كلها في الباقة. | 79 |
 
@@ -255,21 +257,21 @@ The two broadest ad groups in full (every other one: `docs/campaigns/google-rsa.
 | 10 | EGP 1,140 a Month, VAT Incl. | 28 |
 | 11 | Arabic and English | 18 |
 | 12 | Runs in Your Browser | 20 |
-| 13 | One Plan, Every Feature | 23 |
+| 13 | Two Plans, Flat Prices | 22 |
 | 14 | Teachers Never See the Money | 28 |
 | 15 | Import Students From Excel | 26 |
 
 | # | Description | Chars |
 |---|---|---|
 | 1 | Take attendance with a card scan, collect fees, print receipts and message parents. | 83 |
-| 2 | One plan with every feature: EGP 1,140 a month or EGP 11,400 a year, VAT included. | 82 |
+| 2 | The Basic plan: EGP 1,140 a month or EGP 11,400 a year, VAT included. | 69 |
 | 3 | Start a 14-day free trial with every feature and no payment details. Nothing to install. | 88 |
 | 4 | WhatsApp from your center’s number, a center website and a parent portal, all included. | 87 |
 <!-- /gen:rsa-sample -->
 
 **Assets** (account level, `docs/campaigns/google-assets.csv`): 6 Arabic + 4 English sitelinks (text ≤ 25, two lines
-≤ 35), 8 + 8 callouts (≤ 25), a structured snippet «Service catalog» with the 7 features, two price assets
-(«الباقة الاحترافية» 1,140 EGP / month, «الاشتراك السنوي» 11,400 EGP / year), the business name «ECMS Pro», the logos
+≤ 35), 8 + 8 callouts (≤ 25), a structured snippet «Service catalog» with the 7 features, three price assets
+(«الباقة الأساسية» 1,140 EGP / month, «الأساسية سنويًا» 11,400 EGP / year, «باقة التعلّم» 1,640 EGP / month), the business name «ECMS Pro», the logos
 1:1 and 4:1 and the 1.91:1 / 1:1 images of the kit as image assets (business name, logo and images need the advertiser
 verification to show).
 
