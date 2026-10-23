@@ -178,11 +178,16 @@ export class SubscriptionActions {
   async openChange(kind: ChangeKind, view: CenterSubscriptionView, billing: SaasCenterBillingView): Promise<void> {
     if (this.billing.busy()) return;
     const { ChangeDialog } = await import('./change.dialog');
-    const res = await this.dialogs.open<SaasOrderView | { applied: true }, { view: CenterSubscriptionView; billing: SaasCenterBillingView; kind: ChangeKind }>(ChangeDialog, {
+    const res = await this.dialogs.open<SaasOrderView | { applied: true } | { renewal: true }, { view: CenterSubscriptionView; billing: SaasCenterBillingView; kind: ChangeKind }>(ChangeDialog, {
       label: this.i18n.t(kind === 'upgrade' ? 'subscription.plans.change.titleUpgrade' : 'subscription.plans.change.titleStorage'),
       size: 'm', data: { view, billing, kind }, injector: this.injector, destroyRef: this.destroyRef,
     });
     if (!res) return;
+    // nothing to charge for the days left: the renewal choice instead
+    if ('renewal' in res) {
+      await this.openRenewal(view, billing);
+      return;
+    }
     if ('order' in res && res.order?.ref) {
       await this.go(res.order.state === 'draft' || res.order.state === 'awaiting_payment' ? checkoutTarget(res.order.ref) : resumeTarget(res.order));
       return;

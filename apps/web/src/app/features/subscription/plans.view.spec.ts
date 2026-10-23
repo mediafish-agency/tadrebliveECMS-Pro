@@ -10,6 +10,7 @@ import { countedKey, storageText } from './plan-format';
 import {
   changeDraftOf, changeRequest, changedQuote, checkoutPlans, checkoutSummary, clampPacks, initialPlan, orderPacks, packsOffered, pageIntent, planActions, planErrorKey,
   planNotes, quotaUpsellTarget, renewalDraftOf, renewalPaidFrom, renewalRequest, renewalTotal, renewalWarnings, sameRenewal, storageFacts, storageUpsell, upsellQuery,
+  zeroTotalChange,
 } from './plans.view';
 import { subscriptionBanner } from './subscription.view';
 
@@ -201,6 +202,20 @@ describe('the change dialog (prorated, now) and the renewal choice', () => {
     expect(changeDraftOf(view({ plan: { code: 'learning', name: LEARNING.name }, planState: planState({ addons: [row(20)] }) }), 'storage', 20).packs).toBe(20);
     expect(changeRequest({ planCode: 'learning', packs: 2 })).toEqual({ planCode: 'learning', addons: { [SAAS_STORAGE_ADDON]: 2 } });
     expect(changeRequest({ planCode: 'learning', packs: 2 }, 320)).toEqual({ planCode: 'learning', addons: { [SAAS_STORAGE_ADDON]: 2 }, expectedGross: 320 });
+  });
+
+  it('a change that costs nothing for the days left (nothing_to_change on an asked change) offers the renewal; the packs in force set back do not', () => {
+    const none = { available: false, blockedBy: 'nothing_to_change' as const };
+    // Basic → Learning at an equal price, or a difference that rounds to 0.00
+    expect(zeroTotalChange(none, { planCode: 'learning', packs: 0 }, view())).toBe(true);
+    // one more pack on the Learning plan
+    expect(zeroTotalChange(none, { planCode: 'learning', packs: 2 }, learning)).toBe(true);
+    // the packs set back to those in force: «اختيارك مطبّق بالفعل»
+    expect(zeroTotalChange(none, { planCode: 'learning', packs: 1 }, learning)).toBe(false);
+    // any other refusal, an available quote, no quote yet
+    expect(zeroTotalChange({ available: false, blockedBy: 'renewal_paid' }, { planCode: 'learning', packs: 2 }, learning)).toBe(false);
+    expect(zeroTotalChange({ available: true, blockedBy: null }, { planCode: 'learning', packs: 2 }, learning)).toBe(false);
+    expect(zeroTotalChange(null, { planCode: 'learning', packs: 2 }, learning)).toBe(false);
   });
 
   it('409 change_quote_changed carries the fresh quote (anything else: none)', () => {

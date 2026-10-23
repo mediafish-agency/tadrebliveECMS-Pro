@@ -259,6 +259,17 @@ export function changeDraftOf(v: CenterSubscriptionView, kind: ChangeKind, max: 
   return kind === 'upgrade' ? { planCode: SAAS_LEARNING_PLAN, packs } : { planCode: v.plan.code, packs: clampPacks(packs + 1, max, packs) };
 }
 
+/**
+ * A change the owner asked for that costs nothing for the days left (B1 refuses it as `nothing_to_change`: a price
+ * difference that rounds to 0.00 for the remaining days, or equal prices) — the dialog then says so and offers
+ * «تغيير الباقة عند التجديد» instead. A quote that is `nothing_to_change` because the choice IS what is in force
+ * (the packs set back to those in force) is not one.
+ */
+export function zeroTotalChange(q: Pick<SaasChangeQuote, 'available' | 'blockedBy'> | null, d: ChangeDraft, v: Pick<CenterSubscriptionView, 'plan' | 'planState'>): boolean {
+  if (!q || q.available || q.blockedBy !== 'nothing_to_change') return false;
+  return d.planCode !== v.plan.code || d.packs > packsInForce(v.planState);
+}
+
 /** The request of change/quote and change: the plan and the WHOLE pack quantity (the contract's SaasChangeRequest). */
 export const changeRequest = (d: ChangeDraft, expectedGross?: number): SaasChangeRequest => ({
   planCode: d.planCode, addons: { [SAAS_STORAGE_ADDON]: d.packs }, ...(expectedGross === undefined ? {} : { expectedGross }),

@@ -391,6 +391,7 @@ export const TID = {
       total: 'subscription-plan-total', starts: 'subscription-plan-starts', basicWarning: 'subscription-plan-basic-warning',
       changeDialog: 'subscription-change-dialog', quote: 'subscription-change-quote', quoteRange: 'subscription-change-range', quoteAfter: 'subscription-change-after',
       quoteBlocked: 'subscription-change-quote-blocked', quoteChanged: 'subscription-change-quote-changed', reoffered: 'subscription-change-reoffered',
+      changeToRenewal: 'subscription-change-to-renewal',
       renewalDialog: 'subscription-renewal-dialog', renewalPeriod: (p: string) => `subscription-renewal-period-${p}`, renewalPrice: 'subscription-renewal-price',
       renewalSave: 'subscription-renewal-save', warnStops: 'subscription-renewal-warn-stops', warnOver: 'subscription-renewal-warn-over',
       lines: 'subscription-lines', line: (n: number) => `subscription-line-${n}`,

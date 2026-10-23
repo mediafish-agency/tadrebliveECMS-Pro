@@ -14,7 +14,7 @@ import { LinesList } from './lines.list';
 import { PLAN_PIPES } from './plan-format';
 import { PacksField } from './plan-picker';
 import {
-  changeDraftOf, changeRequest, changedQuote, checkoutPlans, packsInForce, renewalPaidFrom, storageAddon, type ChangeDraft, type ChangeKind,
+  changeDraftOf, changeRequest, changedQuote, checkoutPlans, packsInForce, renewalPaidFrom, storageAddon, zeroTotalChange, type ChangeDraft, type ChangeKind,
 } from './plans.view';
 import { PLAN_TID } from './plans.tids';
 
@@ -23,6 +23,9 @@ export interface ChangeDialogData {
   billing: SaasCenterBillingView;
   kind: ChangeKind;
 }
+
+/** The `change` order to pay, `{applied}` when nothing had to be paid, `{renewal}` to open «تغيير الباقة عند التجديد» instead. */
+export type ChangeDialogResult = SaasOrderView | { applied: true } | { renewal: true };
 
 /** How long the dialog waits after the last pack change before asking for a quote. */
 const QUOTE_DEBOUNCE_MS = 250;
@@ -34,7 +37,9 @@ const QUOTE_DEBOUNCE_MS = 250;
  * … إلى …», the packs × the days), the days charged, the total VAT included, what is in force after the payment and
  * whether an unpaid renewal order is re-issued. «تأكيد والدفع» sends the quoted total (`expectedGross`): a 409
  * `change_quote_changed` (the day or a price moved) shows the fresh quote and waits for another confirmation. Resolves
- * the `change` order (SaasOrderView; the page opens its method list), `{applied}` when nothing had to be paid, or null.
+ * the `change` order (SaasOrderView; the page opens its method list), `{applied}` when nothing had to be paid, `{renewal}`
+ * when the change costs nothing for the days left (B1's `nothing_to_change`: «لا يتبقى من المدة الحالية ما يُحاسب عليه»)
+ * and the owner chose «تغيير الباقة عند التجديد», or null.
  */
 @Component({
   selector: 'ecms-change-dialog',
@@ -74,6 +79,13 @@ const QUOTE_DEBOUNCE_MS = 250;
             @if (q.renewalReoffered) {
               <p class="q-line" [attr.data-testid]="PLAN_TID.reoffered"><tui-icon icon="@tui.repeat" />{{ 'subscription.plans.change.renewalReoffered' | transloco }}</p>
             }
+          } @else if (zeroTotal()) {
+            <!-- B1 refuses a change that costs nothing for the days left (nothing_to_change): the renewal is the way -->
+            <div class="notice" role="status" [attr.data-testid]="PLAN_TID.quoteBlocked" data-why="zero_total">
+              <tui-icon icon="@tui.info" /><span>{{ 'subscription.plans.change.zeroTotal' | transloco }}</span>
+            </div>
+            <button tuiButton type="button" appearance="secondary" size="s" iconStart="@tui.calendar-sync" class="retry" (click)="toRenewal()"
+                    [attr.data-testid]="PLAN_TID.changeToRenewal">{{ 'subscription.plans.actions.renewal' | transloco }}</button>
           } @else {
             <div class="notice" role="status" [attr.data-testid]="PLAN_TID.quoteBlocked" [attr.data-why]="q.blockedBy">
               <tui-icon icon="@tui.info" /><span>{{ 'subscription.plans.blocked.' + (q.blockedBy ?? 'nothing_to_change') | transloco: { date: (paidFrom() | appDate) } }}</span>
@@ -116,7 +128,7 @@ const QUOTE_DEBOUNCE_MS = 250;
 export class ChangeDialog {
   protected readonly PLAN_TID = PLAN_TID;
   protected readonly vatPct = SAAS_VAT_PCT;
-  protected readonly ctx = dialogContext<ChangeDialogData, SaasOrderView | { applied: true }>();
+  protected readonly ctx = dialogContext<ChangeDialogData, ChangeDialogResult>();
   private readonly store = inject(CenterBillingStore);
   private readonly toast = inject(Toast);
   private readonly i18n = inject(I18nService);
@@ -135,6 +147,8 @@ export class ChangeDialog {
   protected readonly changed = signal(false);
   protected readonly busy = computed(() => this.store.busy() === 'change');
   protected readonly confirmable = computed(() => !!this.quote()?.available && !this.quoting() && !this.busy() && !this.store.busy());
+  /** the asked change costs nothing for the days left (refused `nothing_to_change`): «تغيير الباقة عند التجديد» instead */
+  protected readonly zeroTotal = computed(() => !this.quoting() && zeroTotalChange(this.quote(), this.draft(), this.ctx.data.view));
   private seq = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
 
@@ -151,6 +165,11 @@ export class ChangeDialog {
     // another choice: a new quote, so «تغيّر المبلغ المستحق» no longer applies
     this.changed.set(false);
     this.draft.set({ ...this.draft(), packs: n });
+  }
+
+  /** closes the dialog for «تغيير الباقة عند التجديد» (SubscriptionActions opens it) */
+  protected toRenewal(): void {
+    this.ctx.close({ renewal: true });
   }
 
   protected requote(): void {
