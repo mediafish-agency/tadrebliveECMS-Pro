@@ -7,7 +7,9 @@
  *    invoice → cart   the readiness checklist must have `cart_api` and `cart_methods` green (BillingReadinessService:
  *                     get_config.cart — B2 computes them); an open invoice with a live Pay-at-Fawry reference refuses it;
  *    cart → invoice   an order with a live payment attempt (a reference not expired, a recent starting / pending attempt,
- *                     the money in and its booking pending) refuses it — unless `force`.
+ *                     the money in and its booking pending) refuses it — unless `force`; Phase 10: a subscription with
+ *                     packs in force, pending or chosen for its renewal refuses it ALWAYS (`addons`, with the count):
+ *                     invoice mode bills one plan line, so its renewal could not bill them.
  *  apply() — INSIDE the settings transaction (row-locked; it only stores rows and ops, the worker calls Odoo after the
  *  commit), every check again under the subscription → invoice / order locks:
  *    invoice → cart   every pending / open invoice of the current environment voided with `mode_switch`
@@ -52,7 +54,18 @@ const REFUSAL_TEXT: Record<SaasModeSwitchRefusal, { ar: string; en: string }> = 
     ar: 'توجد عمليات دفع قيد التحقق على طلبات قائمة. انتظر نتيجتها، أو أكّد التبديل مع إلغاء هذه العمليات.',
     en: 'Payments are being checked on live orders. Wait for their result, or confirm the switch and cancel them.',
   },
+  addons: {
+    ar: 'لا يمكن التبديل إلى «الدفع بالفاتورة» الآن: لدى بعض المراكز مساحة تعلّم إضافية سارية أو مختارة للتجديد، والفاتورة لا تشمل إلا الباقة.',
+    en: 'Switching to invoice payments is not possible now: some centers have extra learning storage in force or chosen for their renewal, and an invoice bills the plan only.',
+  },
 };
+
+/** Subscriptions with packs in force, pending or chosen for the next renewal (cart → invoice is refused while any). */
+async function subscriptionsWithPacks(conn: PlatformConn): Promise<number> {
+  const r = await conn.execute(sql`select count(distinct subscription_id)::int as n from subscription_addons
+    where quantity > 0 or coalesce(pending_quantity, 0) > 0 or coalesce(next_quantity, 0) > 0`);
+  return Number((r.rows[0] as { n: number }).n);
+}
 
 /** 422 mode_switch_refused with `details.why` (+ `failed` readiness items, or a `count`). */
 export const modeSwitchRefused = (why: SaasModeSwitchRefusal, extra: Record<string, unknown> = {}) =>
@@ -100,6 +113,8 @@ export class ModeSwitch implements OnModuleInit, OnModuleDestroy {
       if (refs) throw modeSwitchRefused('reference_live', { count: refs });
       return;
     }
+    const packs = await subscriptionsWithPacks(platformDb());
+    if (packs) throw modeSwitchRefused('addons', { count: packs });
     if (!o.force) {
       const live = await liveAttempts(platformDb(), now.getTime());
       if (live.length) throw modeSwitchRefused('attempt_live', { count: live.length });
@@ -121,6 +136,8 @@ export class ModeSwitch implements OnModuleInit, OnModuleDestroy {
         if (r === 'queued') summary.invoicesVoided++;
       }
     } else {
+      const packs = await subscriptionsWithPacks(tx);
+      if (packs) throw modeSwitchRefused('addons', { count: packs });
       const live = await tx.execute(sql`select id from billing_orders where environment = ${env} and state in ('draft', 'awaiting_payment', 'pending') order by subscription_id, id`);
       let refused = 0;
       for (const row of live.rows as { id: number }[]) {

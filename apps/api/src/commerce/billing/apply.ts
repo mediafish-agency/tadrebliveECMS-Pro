@@ -75,7 +75,7 @@ const invoiceCols = sql.raw(`id, ref, number, tenant_id as "tenantId", subscript
   amount_untaxed::float8 as "amountUntaxed", amount_tax::float8 as "amountTax", amount_residual::float8 as "amountResidual",
   overpaid_amount::float8 as "overpaidAmount", pay_url as "payUrl", pdf_url as "pdfUrl", pending_reference as "pendingReference",
   offered_at as "offeredAt", pay_clicked_at as "payClickedAt", paid_at as "paidAt", last_pulled_at as "lastPulledAt",
-  reconcile_status as "reconcileStatus", created_by as "createdBy", created_at as "createdAt", updated_at as "updatedAt"`);
+  reconcile_status as "reconcileStatus", created_by as "createdBy", created_at as "createdAt", updated_at as "updatedAt", order_id as "orderId"`);
 
 /** A raw billing_invoices row (snake_case select with the aliases above) as the drizzle row type. */
 function invoiceOf(raw: unknown): InvoiceRow {
@@ -90,7 +90,7 @@ function invoiceOf(raw: unknown): InvoiceRow {
     dueDate: day(r['dueDate']), expectedGross: Number(r['expectedGross']), odooMoveId: n(r['odooMoveId']), amountTotal: n(r['amountTotal']),
     amountUntaxed: n(r['amountUntaxed']), amountTax: n(r['amountTax']), amountResidual: n(r['amountResidual']), overpaidAmount: n(r['overpaidAmount']),
     offeredAt: d(r['offeredAt']), payClickedAt: d(r['payClickedAt']), paidAt: d(r['paidAt']), lastPulledAt: d(r['lastPulledAt']),
-    createdAt: d(r['createdAt'])!, updatedAt: d(r['updatedAt'])!,
+    createdAt: d(r['createdAt'])!, updatedAt: d(r['updatedAt'])!, orderId: n(r['orderId']),
   };
 }
 

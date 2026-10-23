@@ -13,11 +13,26 @@
  *           `limits`: limit_invalid otherwise; a null drops the key: the plan then gives no value and its centers fall
  *           back to LIMIT_DEFAULTS). Enforced since Phase 9 (core/limits: the center's override ?? the plan's ?? the
  *           default): after the commit of a change every center's cached values are dropped (bumpAllTenantLimits).
+ *
+ * Phase 10 (docs/CONTRACTS.md «Phase 10 — step 0» rule 7; saas-plans.ts):
+ *  - plan: `learning` is protected too (SAAS_PROTECTED_PLAN_CODES: code and billable fixed, never archived);
+ *           `entitlements` checked (checkPlanEntitlements: the whitelisted boolean keys, `video` only with `learning`);
+ *           a change of it is an entitlement edge for the plan's centers (limits bumped, their sites marked dirty);
+ *  - price: its OWN mediafish product code — required for every plan but `standard` (whose empty code falls back to
+ *           ECMS-STD-*), `^[A-Z0-9-]{1,32}$`, and not used by an active price of another plan / period or by an add-on
+ *           price (409 price_immutable {field: 'odooProductCode', why}); the code is part of a referenced price's
+ *           economic keys (an edit makes a new row);
+ *  - add-on `saas-addon` / `saas-addon-price` (the engine models W2 registers): the code / names / limit key / unit /
+ *           entitlement / max checked, a used add-on keeps its code; its prices follow the plan-price rules (one active
+ *           per add-on and period, immutable once a line references them, their own unique product code — required).
  */
 import { HttpException, Injectable, type OnModuleInit } from '@nestjs/common';
 import {
-  LimitsWriteSchema, SAAS_CURRENCY, SAAS_FOUNDING_PLAN, SAAS_PLAN_CODE_RE, SAAS_STANDARD_PLAN, cairoToday, checkBilingual, checkPlanFeatures, type SaasPeriod,
+  LIMIT_KEYS, LimitsWriteSchema, PLAN_ENTITLEMENT_KEYS, SAAS_ADDON_CODE_RE, SAAS_CURRENCY, SAAS_FOUNDING_PLAN, SAAS_ODOO_PRODUCT_CODE_RE, SAAS_PLAN_CODE_RE,
+  SAAS_PROTECTED_PLAN_CODES, SAAS_STANDARD_PLAN, cairoToday, checkBilingual, checkPlanEntitlements, checkPlanFeatures, type SaasPeriod,
 } from '@ecms/shared';
+import { markSiteDirtyAfterCommit } from '../../cms/center/dirty.js';
+import { saasAddonPrices, saasAddons } from '../../db/platform.schema.js';
 import { and, eq, ne, or, sql } from 'drizzle-orm';
 import { saasPlanPrices, saasPlans, saasSubscriptions } from '../../db/platform.schema.js';
 import type { PlatformConn } from '../../db/types.js';
@@ -27,7 +42,7 @@ import { registerHooks, type Values } from '../../registry/hooks.js';
 import { saasError } from '../common/messages.js';
 import { bumpSiteEpoch } from './site-epoch.js';
 
-const PROTECTED_CODES: readonly string[] = [SAAS_FOUNDING_PLAN, SAAS_STANDARD_PLAN];
+const PROTECTED_CODES: readonly string[] = SAAS_PROTECTED_PLAN_CODES;
 
 /** 422 like the engine's own field errors. */
 const fieldError = (path: string, code: string) => new HttpException({ statusCode: 422, code: 'validation', issues: [{ path, code }] }, 422);
@@ -52,7 +67,46 @@ export function checkPlanJson(values: Values, creating: boolean): Values {
   }
   if ('code' in values && (typeof values['code'] !== 'string' || !SAAS_PLAN_CODE_RE.test(values['code']))) throw fieldError('code', 'plan_code');
   if ('limits' in values) out['limits'] = checkPlanLimits(values['limits']);
+  if ('entitlements' in values) {
+    const r = checkPlanEntitlements(values['entitlements'] ?? {});
+    if (!r.ok) throw fieldError('entitlements', r.code);
+    out['entitlements'] = r.value;
+  }
   return out;
+}
+
+/** The centers on a plan (in force or pending): an entitlement edit is an edge for each (their sites refresh). */
+async function markPlanCentersDirty(tx: PlatformConn, planId: number): Promise<void> {
+  const r = await tx.execute(sql`select tenant_id from subscriptions where plan_id = ${planId} or pending_plan_id = ${planId}`);
+  for (const row of r.rows as { tenant_id: number }[]) markSiteDirtyAfterCommit(Number(row.tenant_id), 'learning');
+}
+
+/**
+ * A price's mediafish product code (Phase 10, rule 7): trimmed; required for every plan but `standard`; the pattern; not
+ * used by an active plan price of ANOTHER (plan, period) — the same slot's old price is retired by the new one — nor by
+ * an active add-on price (`exceptAddonPriceId` / `exceptPriceId`: the row being edited).
+ */
+export async function checkProductCode(
+  tx: PlatformConn, raw: unknown, o: { planId?: number; addonId?: number; period: SaasPeriod; exceptPriceId?: number; exceptAddonPriceId?: number; required: boolean },
+): Promise<string | null> {
+  const code = typeof raw === 'string' ? raw.trim() : raw === null || raw === undefined ? '' : null;
+  if (code === null) throw fieldError('odooProductCode', 'pattern');
+  if (!code) {
+    if (o.required) throw saasError('price_immutable', { field: 'odooProductCode', why: 'required' });
+    return null;
+  }
+  if (!SAAS_ODOO_PRODUCT_CODE_RE.test(code)) throw fieldError('odooProductCode', 'pattern');
+  const plan = await tx.execute(sql`select 1 from plan_prices where active and odoo_product_code = ${code}
+    and not (plan_id = ${o.planId ?? -1} and period = ${o.period}) and id <> ${o.exceptPriceId ?? -1} limit 1`);
+  const addon = await tx.execute(sql`select 1 from addon_prices where active and odoo_product_code = ${code}
+    and not (addon_id = ${o.addonId ?? -1} and period = ${o.period}) and id <> ${o.exceptAddonPriceId ?? -1} limit 1`);
+  if (plan.rows.length || addon.rows.length) throw saasError('price_immutable', { field: 'odooProductCode', why: 'duplicate' });
+  return code;
+}
+
+async function planCodeOf(tx: PlatformConn, planId: number): Promise<string | null> {
+  const [p] = await tx.select({ code: saasPlans.code }).from(saasPlans).where(eq(saasPlans.id, planId)).limit(1);
+  return p?.code ?? null;
 }
 
 /** A plan's `limits` (Phase 9): the whitelist, positive integers; nulls dropped (the plan gives no value for the key). */
@@ -72,11 +126,14 @@ async function planUsed(tx: PlatformConn, planId: number): Promise<boolean> {
   return r.length > 0;
 }
 
-/** A price a subscription points at (price_id or next_price_id; Phase 2 adds invoices). */
+/** A price a subscription points at (price_id or next_price_id), or a billing document / line bills (Phase 10). */
 export async function priceReferenced(tx: PlatformConn, priceId: number): Promise<boolean> {
   const r = await tx.select({ id: saasSubscriptions.id }).from(saasSubscriptions)
     .where(or(eq(saasSubscriptions.priceId, priceId), eq(saasSubscriptions.nextPriceId, priceId))).limit(1);
-  return r.length > 0;
+  if (r.length) return true;
+  const d = await tx.execute(sql`select 1 where exists (select 1 from billing_lines where price_id = ${priceId})
+    or exists (select 1 from billing_orders where price_id = ${priceId}) or exists (select 1 from billing_invoices where price_id = ${priceId})`);
+  return d.rows.length > 0;
 }
 
 /** Archive the active price of (plan, period) other than `exceptId` (a new active price replaces it). */
@@ -92,7 +149,7 @@ async function assertPlanExists(tx: PlatformConn, planId: unknown): Promise<numb
   return planId;
 }
 
-const ECONOMIC_KEYS = ['planId', 'period', 'amountGross'] as const;
+const ECONOMIC_KEYS = ['planId', 'period', 'amountGross', 'odooProductCode'] as const;
 
 export function registerPlanHooks(): void {
   registerHooks<PlatformConn>('saas-plan', {
@@ -115,9 +172,10 @@ export function registerPlanHooks(): void {
     async afterCreate(_row, tx) {
       await bumpSiteEpoch(tx);
     },
-    async afterUpdate(_row, changed, tx) {
+    async afterUpdate(row, changed, tx) {
       await bumpSiteEpoch(tx);
-      if ('limits' in changed) bumpLimitsAfterCommit();
+      if ('limits' in changed || 'entitlements' in changed) bumpLimitsAfterCommit();
+      if ('entitlements' in changed && typeof (row as { id?: unknown }).id === 'number') await markPlanCentersDirty(tx, (row as { id: number }).id);
     },
   });
 
@@ -126,6 +184,9 @@ export function registerPlanHooks(): void {
       const planId = await assertPlanExists(tx, values['planId']);
       const out: Values = { ...values, currency: SAAS_CURRENCY };
       if (typeof out['amountGross'] !== 'number' || !(out['amountGross'] > 0)) throw fieldError('amountGross', 'min');
+      out['odooProductCode'] = await checkProductCode(tx, values['odooProductCode'], {
+        planId, period: out['period'] as SaasPeriod, required: (await planCodeOf(tx, planId)) !== SAAS_STANDARD_PLAN,
+      });
       if (out['active'] !== false) await retireActive(tx, planId, out['period'] as SaasPeriod, null);
       return out;
     },
@@ -140,8 +201,16 @@ export function registerPlanHooks(): void {
         period: ('period' in out ? out['period'] : cur.period) as SaasPeriod,
         amountGross: ('amountGross' in out ? out['amountGross'] : cur.amountGross) as number,
         active: ('active' in out ? out['active'] : cur.active) as boolean,
+        odooProductCode: ('odooProductCode' in out ? out['odooProductCode'] : cur.odooProductCode) as string | null,
       };
       if (next.planId !== cur.planId) await assertPlanExists(tx, next.planId);
+      // Phase 10: every price carries its own unique product code (only an active price is checked: an archived one sells nothing)
+      if (next.active && ('odooProductCode' in out || 'planId' in out || 'period' in out || ('active' in out && !cur.active))) {
+        next.odooProductCode = await checkProductCode(tx, next.odooProductCode, {
+          planId: next.planId, period: next.period, exceptPriceId: id, required: (await planCodeOf(tx, next.planId)) !== SAAS_STANDARD_PLAN,
+        });
+        if ('odooProductCode' in out) out['odooProductCode'] = next.odooProductCode;
+      }
       const economic = ECONOMIC_KEYS.some((k) => next[k] !== cur[k]);
       if (economic && (await priceReferenced(tx, id))) {
         // immutable once referenced: the edited copy becomes a NEW row and this one is only archived (the engine
@@ -151,7 +220,7 @@ export function registerPlanHooks(): void {
         await tx.insert(saasPlanPrices).values({
           planId: next.planId, period: next.period, amountGross: next.amountGross, currency: SAAS_CURRENCY, active: next.active,
           validFrom: ('validFrom' in out ? (out['validFrom'] as string | null) : null) ?? cairoToday(),
-          odooProductCode: ('odooProductCode' in out ? (out['odooProductCode'] as string | null) : cur.odooProductCode) ?? null,
+          odooProductCode: next.odooProductCode ?? null,
         });
         await bumpSiteEpoch(tx);
         return { active: false };
@@ -168,11 +237,138 @@ export function registerPlanHooks(): void {
   });
 }
 
+/* ------------------------------------------------------------------ Phase 10: the add-on catalog */
+
+/** A price an order / invoice line references (immutable then). */
+async function addonPriceReferenced(tx: PlatformConn, id: number): Promise<boolean> {
+  const r = await tx.execute(sql`select 1 from billing_lines where addon_price_id = ${id} limit 1`);
+  return r.rows.length > 0;
+}
+
+/** An add-on some subscription holds (its code is fixed then). */
+async function addonUsed(tx: PlatformConn, id: number): Promise<boolean> {
+  const r = await tx.execute(sql`select 1 from subscription_addons where addon_id = ${id} limit 1`);
+  return r.rows.length > 0;
+}
+
+/** Re-check an add-on write (only the keys present). */
+export function checkAddonValues(values: Values, creating: boolean): Values {
+  const out = { ...values };
+  if (creating || 'code' in values) {
+    if (typeof values['code'] !== 'string' || !SAAS_ADDON_CODE_RE.test(values['code'])) throw fieldError('code', 'addon_code');
+  }
+  if (creating || 'name' in values) {
+    const r = checkBilingual(values['name'], { required: true, maxLen: 60 });
+    if (!r.ok) throw fieldError('name', r.code);
+    out['name'] = r.value;
+  }
+  if ('description' in values) {
+    const r = checkBilingual(values['description'], { maxLen: 160 });
+    if (!r.ok) throw fieldError('description', r.code);
+    out['description'] = r.value;
+  }
+  if ((creating || 'limitKey' in values) && !(LIMIT_KEYS as readonly unknown[]).includes(values['limitKey'])) throw fieldError('limitKey', 'limit_key');
+  if ((creating || 'unitValue' in values) && (typeof values['unitValue'] !== 'number' || !Number.isSafeInteger(values['unitValue']) || values['unitValue'] < 1)) throw fieldError('unitValue', 'min');
+  if ('requiresEntitlement' in values && values['requiresEntitlement'] !== null && !(PLAN_ENTITLEMENT_KEYS as readonly unknown[]).includes(values['requiresEntitlement'])) {
+    throw fieldError('requiresEntitlement', 'entitlement');
+  }
+  if ('maxQuantity' in values && (typeof values['maxQuantity'] !== 'number' || !Number.isInteger(values['maxQuantity']) || values['maxQuantity'] < 1 || values['maxQuantity'] > 100)) {
+    throw fieldError('maxQuantity', 'range');
+  }
+  return out;
+}
+
+async function retireActiveAddon(tx: PlatformConn, addonId: number, period: SaasPeriod, exceptId: number | null): Promise<void> {
+  const where = and(eq(saasAddonPrices.addonId, addonId), eq(saasAddonPrices.period, period), eq(saasAddonPrices.active, true));
+  await tx.update(saasAddonPrices).set({ active: false }).where(exceptId === null ? where : and(where, ne(saasAddonPrices.id, exceptId)));
+}
+
+async function assertAddonExists(tx: PlatformConn, addonId: unknown): Promise<number> {
+  if (typeof addonId !== 'number' || !Number.isInteger(addonId)) throw fieldError('addonId', 'required');
+  const r = await tx.select({ id: saasAddons.id }).from(saasAddons).where(eq(saasAddons.id, addonId)).limit(1);
+  if (!r.length) throw fieldError('addonId', 'not_found');
+  return addonId;
+}
+
+const ADDON_PRICE_ECONOMIC = ['addonId', 'period', 'amountGross', 'odooProductCode'] as const;
+
+export function registerAddonHooks(): void {
+  registerHooks<PlatformConn>('saas-addon', {
+    beforeCreate(values) {
+      return checkAddonValues(values, true);
+    },
+    async beforeUpdate(id, values, tx) {
+      const out = checkAddonValues(values, false);
+      const [cur] = await tx.select().from(saasAddons).where(eq(saasAddons.id, id)).limit(1);
+      if (!cur) return out;
+      if ('code' in out && out['code'] !== cur.code && (await addonUsed(tx, id))) throw saasError('price_immutable', { field: 'code' });
+      return out;
+    },
+    async afterCreate(_row, tx) {
+      await bumpSiteEpoch(tx);
+    },
+    async afterUpdate(_row, changed, tx) {
+      await bumpSiteEpoch(tx);
+      if ('unitValue' in changed || 'limitKey' in changed || 'active' in changed) bumpLimitsAfterCommit();
+    },
+  });
+
+  registerHooks<PlatformConn>('saas-addon-price', {
+    async beforeCreate(values, tx) {
+      const addonId = await assertAddonExists(tx, values['addonId']);
+      const out: Values = { ...values, currency: SAAS_CURRENCY };
+      if (typeof out['amountGross'] !== 'number' || !(out['amountGross'] > 0)) throw fieldError('amountGross', 'min');
+      out['odooProductCode'] = await checkProductCode(tx, values['odooProductCode'], { addonId, period: out['period'] as SaasPeriod, required: true });
+      if (out['active'] !== false) await retireActiveAddon(tx, addonId, out['period'] as SaasPeriod, null);
+      return out;
+    },
+    async beforeUpdate(id, values, tx) {
+      const [cur] = await tx.select().from(saasAddonPrices).where(eq(saasAddonPrices.id, id)).limit(1);
+      if (!cur) return values;
+      const out: Values = { ...values };
+      delete out['currency'];
+      if ('amountGross' in out && (typeof out['amountGross'] !== 'number' || !(out['amountGross'] > 0))) throw fieldError('amountGross', 'min');
+      const next = {
+        addonId: ('addonId' in out ? out['addonId'] : cur.addonId) as number,
+        period: ('period' in out ? out['period'] : cur.period) as SaasPeriod,
+        amountGross: ('amountGross' in out ? out['amountGross'] : cur.amountGross) as number,
+        active: ('active' in out ? out['active'] : cur.active) as boolean,
+        odooProductCode: ('odooProductCode' in out ? out['odooProductCode'] : cur.odooProductCode) as string,
+      };
+      if (next.addonId !== cur.addonId) await assertAddonExists(tx, next.addonId);
+      if (next.active && ('odooProductCode' in out || 'addonId' in out || 'period' in out || ('active' in out && !cur.active))) {
+        next.odooProductCode = (await checkProductCode(tx, next.odooProductCode, { addonId: next.addonId, period: next.period, exceptAddonPriceId: id, required: true }))!;
+        if ('odooProductCode' in out) out['odooProductCode'] = next.odooProductCode;
+      }
+      const economic = ADDON_PRICE_ECONOMIC.some((k) => next[k] !== cur[k]);
+      if (economic && (await addonPriceReferenced(tx, id))) {
+        await tx.update(saasAddonPrices).set({ active: false }).where(eq(saasAddonPrices.id, id));
+        if (next.active) await retireActiveAddon(tx, next.addonId, next.period, null);
+        await tx.insert(saasAddonPrices).values({
+          addonId: next.addonId, period: next.period, amountGross: next.amountGross, currency: SAAS_CURRENCY, active: next.active,
+          validFrom: ('validFrom' in out ? (out['validFrom'] as string | null) : null) ?? cairoToday(), odooProductCode: next.odooProductCode,
+        });
+        await bumpSiteEpoch(tx);
+        return { active: false };
+      }
+      if (next.active && (!cur.active || next.addonId !== cur.addonId || next.period !== cur.period)) await retireActiveAddon(tx, next.addonId, next.period, id);
+      return out;
+    },
+    async afterCreate(_row, tx) {
+      await bumpSiteEpoch(tx);
+    },
+    async afterUpdate(_row, _changed, tx) {
+      await bumpSiteEpoch(tx);
+    },
+  });
+}
+
 /** Registers the hooks at boot (CommerceModule). */
 @Injectable()
 export class PlanHooks implements OnModuleInit {
   onModuleInit(): void {
     registerPlanHooks();
+    registerAddonHooks();
   }
 }
 

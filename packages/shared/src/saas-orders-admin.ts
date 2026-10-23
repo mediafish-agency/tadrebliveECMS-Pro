@@ -158,7 +158,8 @@ export type SaasOrderReconcileFinding = (typeof SAAS_ORDER_RECONCILE_FINDINGS)[n
  *  - attempt_live     cart → invoice while an order's payment attempt is live (`details.count`) — unless `force`
  */
 export const SAAS_MODE_SWITCH_ERROR = 'mode_switch_refused';
-export const SAAS_MODE_SWITCH_REFUSALS = ['cart_not_ready', 'reference_live', 'attempt_live'] as const;
+/** Phase 10 (B1): + `addons` — cart → invoice while a subscription has packs in force, pending or chosen for its renewal (`count`). */
+export const SAAS_MODE_SWITCH_REFUSALS = ['cart_not_ready', 'reference_live', 'attempt_live', 'addons'] as const;
 export type SaasModeSwitchRefusal = (typeof SAAS_MODE_SWITCH_REFUSALS)[number];
 
 /**

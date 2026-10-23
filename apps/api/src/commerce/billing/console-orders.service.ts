@@ -39,6 +39,7 @@ import { BillingWorker } from './billing-worker.js';
 import type { PaidInvoiceFacts } from './contracts.js';
 import { currentBillingEnv } from './deployment.js';
 import { eventDto, invoiceAdminDto, opDto, paymentDto, type EventRowLike } from './dto.js';
+import { documentLines, orderLineDoc } from './lines.js';
 import { billingError } from './errors.js';
 import { IssueError } from './issuer.js';
 import { ensureOp, enqueueOrderPull, rowOf } from './ops.js';
@@ -174,10 +175,13 @@ export class ConsoleOrdersService {
       ...e, id: Number(e.id), receivedAt: new Date(e.receivedAt), processedAt: e.processedAt ? new Date(e.processedAt) : null,
     }));
     const ops = await conn.execute(sql`select * from billing_ops where order_id = ${o.id} order by id desc limit 100`);
+    // Phase 10: the order's lines (the mirror's are its order's)
+    const lines = await documentLines(conn, orderLineDoc(o));
+    const [pc] = (await conn.execute(sql`select code from plans where id = ${o.planId}`)).rows as { code: string }[];
     return {
-      order: orderAdminDto(o, tenant, mirror?.number ?? null),
+      order: { ...orderAdminDto(o, tenant, mirror?.number ?? null), lines, ...(pc ? { planCode: pc.code } : {}) },
       attempts: attemptEvents(events).slice(0, 100),
-      invoice: mirror ? invoiceAdminDto(mirror, tenant, { id: o.id, number: o.number }) : null,
+      invoice: mirror ? { ...invoiceAdminDto(mirror, tenant, { id: o.id, number: o.number }), lines } : null,
       payments: payments.map(paymentDto),
       events: events.slice(0, 100).map(eventDto),
       ops: ops.rows.map(rowOf).map(opDto),

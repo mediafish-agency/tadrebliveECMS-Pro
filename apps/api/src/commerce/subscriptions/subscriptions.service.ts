@@ -23,10 +23,22 @@
  *                          (billing ON) void what the new plan / state must not leave payable;
  *  - centerView() / detail()  GET /api/subscription (owner) and the console's subscription panel;
  *  - assertInvoiceable()   a free plan (founding) is never invoiced (§4.2 rule 5; Phase 2's checkout calls it).
+ *
+ * Phase 10 «باقتان ومساحة إضافية» (docs/CONTRACTS.md «Phase 10 — step 0» rules 2, 4, 5; plan-state.ts):
+ *  - a new trial is on SAAS_TRIAL_PLAN (the Learning plan); «إلغاء التأسيس» starts one too;
+ *  - applyPaid() reads the document's LINES: a period document applies the plan line's plan and the packs on its FIRST
+ *    DAY — at once when it starts today or earlier, else as the PENDING plan / packs (pending_plan_id / pending_from /
+ *    pending_quantity on every pack row; the tick rolls them over that day); a `change` applies its plan / packs at once,
+ *    re-points next_price_id to the new plan, clears the next pack choices and NEVER extends the period;
+ *  - rolloverDue() / graceEdge(): the tick's pending rollover and the grace's end (an entitlement edge);
+ *  - renewalChoice(): PUT API.saas.subscriptionBilling.renewal — the next renewal's plan, period and packs;
+ *  - the console: `learning-grace`, set-plan at the renewal for another plan, planState in detail();
+ *  - after every subscription change the center's limits cache is bumped and its site marked dirty on a «التعلّم» edge.
  */
 import { Injectable } from '@nestjs/common';
 import {
-  SAAS_FOUNDING_PLAN, SAAS_STANDARD_PLAN, accessFor, addDays, cairoToday, isAccessRestriction, nextSubscriptionState, type AccessMode,
+  SAAS_ADDON_LIMITS, SAAS_FOUNDING_PLAN, SAAS_PLAN_ERRORS, SAAS_TRIAL_PLAN, accessFor, addDays, cairoToday, isAccessRestriction, nextSubscriptionState,
+  saasRenewalAddonQuantities, type AccessMode, type SaasCenterPlanState, type SaasChangeBlock, type SaasRenewalChoiceRequest, type SaasRenewalBlock,
   type CenterSubscriptionView, type LifecycleTimers, type RestrictBlock, type SaasCancelSubscriptionRequest, type SaasPeriod, type SaasSubscriptionDetail,
   type SaasSubscriptionDto, type SaasSubscriptionEventDto, type SubscriptionActor, type SubscriptionEventKind, type SubscriptionOverride,
   type SubscriptionOverrideRequest, type SubscriptionState, type TenantSource, type TransitionResult,
@@ -36,6 +48,8 @@ import { env } from '../../config/env.js';
 import { runInPlatformTx } from '../../core/tenancy/tenant-context.js';
 import { TenantResolver } from '../../core/tenancy/tenant-resolver.service.js';
 import { saasPlanPrices, saasSubscriptions, subscriptionEvents, tenants } from '../../db/platform.schema.js';
+import { tableError } from '../../core/http/errors.js';
+import { addonCatalog, addonQuantitiesOf, planAllowsAddon, storedLines } from '../billing/lines.js';
 import type { PlatformConn } from '../../db/types.js';
 import type { PaidInvoiceFacts, VoidedInvoiceFacts } from '../billing/contracts.js';
 import { currentBillingEnv } from '../billing/deployment.js';
@@ -46,13 +60,14 @@ import { saasError } from '../common/messages.js';
 import { daysLeft, dueEvent, exemptOver, payOffered, timersOnMove } from '../lifecycle/lifecycle.js';
 import { activePrice, planByCode, planById, type PlanRow } from '../plans/plans.service.js';
 import { getSetting, getSettings, platformConn } from '../settings/platform-settings.js';
+import { addonStates, afterPlanChange, entitlementsOf, planStateOf, rolloverPending, upsertAddonRow, type AddonState } from './plan-state.js';
 
 export type SubscriptionRow = typeof saasSubscriptions.$inferSelect;
 type Patch = Partial<Omit<SubscriptionRow, 'id' | 'tenantId' | 'createdAt' | 'version'>>;
 
 export interface CreateSubscriptionInput {
   tenantId: number;
-  /** default `standard` (a center created without an explicit choice gets a standard trial) */
+  /** default SAAS_TRIAL_PLAN (Phase 10: a center created without an explicit choice gets a Learning-plan trial) */
   planCode?: string | null;
   /** the period the signup chose (kept on the trial; the price is picked at checkout) */
   periodPref?: SaasPeriod | null;
@@ -95,6 +110,20 @@ export interface OverrideHooks {
 export interface CancelHooks {
   voidRenewal(tx: PlatformConn, s: SubscriptionRow, actor: SubscriptionActor): Promise<Record<string, unknown> | null>;
 }
+
+/** The renewal choice's billing side (lifecycle/subscription-billing.ts renewalHooks; billing ON). */
+export interface RenewalHooks {
+  /** packs may be renewed: cart mode and mediafish takes lines (read BEFORE the transaction) */
+  packsSellable: boolean;
+  /**
+   * The live renewal (order / invoice) bills other lines than `expected`: voided (`plan_change`; re-offered once the
+   * void lands). Throws when a payment is under way on it (the caller maps it to `payment_in_progress`).
+   */
+  voidStaleRenewal(tx: PlatformConn, s: SubscriptionRow, expected: { priceId: number; addons: Record<string, number> }, actor: SubscriptionActor): Promise<Record<string, unknown> | null>;
+}
+
+/** 409 renewal_choice_blocked {why} (Phase 10's error table). */
+export const renewalBlocked = (why: SaasRenewalBlock) => tableError(SAAS_PLAN_ERRORS, 'renewal_choice_blocked', { why });
 
 /** The outcome of applyPaid() (the sink raises the alerts and sends the notifications after the commit). */
 export type PaidOutcome =
@@ -158,7 +187,7 @@ export async function setTenantAccess(tx: PlatformConn, tenantId: number, access
  * Throws 422 plan_not_found for an unknown or archived plan.
  */
 export async function createSubscription(tx: PlatformConn, i: CreateSubscriptionInput, resolver: Pick<TenantResolver, 'invalidateTenant'>, today: string = cairoToday()): Promise<SubscriptionRow> {
-  const code = i.planCode || SAAS_STANDARD_PLAN;
+  const code = i.planCode || SAAS_TRIAL_PLAN;
   const plan = await planByCode(code, tx);
   if (!plan || !plan.active) throw saasError('plan_not_found', { planCode: code });
   const free = !plan.billable;
@@ -176,6 +205,12 @@ export async function createSubscription(tx: PlatformConn, i: CreateSubscription
   });
   await setTenantAccess(tx, i.tenantId, accessFor(row.state), resolver);
   return row;
+}
+
+/** `tenants.limits` of a center (the planState's storage base). */
+async function tenantLimitsOf(conn: PlatformConn, tenantId: number): Promise<unknown> {
+  const [t] = await conn.select({ limits: tenants.limits }).from(tenants).where(eq(tenants.id, tenantId)).limit(1);
+  return t?.limits ?? null;
 }
 
 /** Billing is on: enabled in platform_settings and no BILLING_KILL_SWITCH (Phase 1 in production: off). */
@@ -271,7 +306,13 @@ export class SubscriptionsService {
    * owner's page view, billing ON): when it says a checkout is possible right now, a lapsed or running trial's `pay_offered_at` is set (a way to pay was offered, RESTRICT_OK).
    */
   async centerView(
-    tenantId: number, opts: { offerCheckout?: (s: SubscriptionRow) => Promise<boolean> } = {}, now: Date = new Date(),
+    tenantId: number,
+    opts: {
+      offerCheckout?: (s: SubscriptionRow) => Promise<boolean>;
+      /** Phase 10: whether «ترقية الباقة / إضافة مساحة» may be offered (lifecycle/subscription-billing.ts changeState) */
+      change?: (s: SubscriptionRow) => Promise<SaasCenterPlanState['change']>;
+    } = {},
+    now: Date = new Date(),
   ): Promise<CenterSubscriptionView> {
     let s = await this.byTenant(tenantId);
     if (!s) throw saasError('subscription_not_found');
@@ -309,6 +350,10 @@ export class SubscriptionsService {
       contactWhatsApp: brand.salesWhatsApp,
       currentPeriodStart: s.currentPeriodStart, nextPeriod, cancellable: cancellable(s, cairoToday(now)),
       mode: billing.mode, cartOrder,
+      planState: {
+        ...(await planStateOf(platformConn(), s, await tenantLimitsOf(platformConn(), tenantId), cairoToday(now))),
+        change: opts.change ? await opts.change(s) : { available: false, blockedBy: null },
+      },
     };
   }
 
@@ -320,7 +365,7 @@ export class SubscriptionsService {
     const events = await conn.select().from(subscriptionEvents).where(eq(subscriptionEvents.subscriptionId, s.id))
       .orderBy(desc(subscriptionEvents.at), desc(subscriptionEvents.id)).limit(200);
     return {
-      subscription: subscriptionDto(s, plan),
+      subscription: { ...subscriptionDto(s, plan), planState: await planStateOf(conn, s, await tenantLimitsOf(conn, tenantId)) },
       events: events.map((e): SaasSubscriptionEventDto => ({
         id: e.id, at: e.at.toISOString(), kind: e.kind, fromState: e.fromState, toState: e.toState, actor: e.actor, reason: e.reason, shadow: e.shadow,
         details: e.details,
@@ -345,6 +390,9 @@ export class SubscriptionsService {
       const lc = await getSetting('lifecycle', tx);
       let patch: Patch = {};
       const details: Record<string, unknown> = { action };
+      const entBefore = await entitlementsOf(tx, s, today);
+      /** pack rows written after the patch (set-plan at the renewal for a plan without their entitlement) */
+      let packsNext: { addonId: number; code: string }[] = [];
 
       const toFree = (plan: PlanRow): Patch => ({
         planId: plan.id, billingMode: 'free', state: 'active', period: null, priceId: null, nextPriceId: null, trialEndsAt: null, currentPeriodStart: null,
@@ -385,7 +433,8 @@ export class SubscriptionsService {
             patch = toFree(await plan(SAAS_FOUNDING_PLAN));
           } else {
             if (s.billingMode !== 'free') throw invalid('not_founding');
-            patch = toTrial(await plan(SAAS_STANDARD_PLAN), null);
+            // Phase 10: a new trial is on the Learning plan (decision 5)
+            patch = toTrial(await plan(SAAS_TRIAL_PLAN), null);
           }
           details['founding'] = body.founding;
           break;
@@ -402,10 +451,12 @@ export class SubscriptionsService {
             const price = period ? await activePrice(p.id, period, tx) : null;
             if (when === 'renewal') {
               if (s.billingMode !== 'invoice' || !period || !price) throw invalid('renewal_needs_price');
-              // at the renewal only the period (price) of the SAME plan changes: the renewal is issued for the subscription's
-              // plan (the issuer refuses another plan's price), so another plan would never renew — that change is «now»
-              if (p.id !== s.planId) throw invalid('renewal_same_plan');
+              // Phase 10: another plan's price is allowed — the renewal bills the price's plan; the packs that plan cannot
+              // hold are not renewed (next_quantity 0; nothing is taken from the period already paid)
               patch = { nextPriceId: price.id };
+              packsNext = (await addonStates(tx, s.id))
+                .filter((r) => (r.quantity > 0 || (r.pendingQuantity ?? 0) > 0 || (r.nextQuantity ?? 0) > 0) && !planAllowsAddon(p, { requiresEntitlement: r.requires }))
+                .map((r) => ({ addonId: r.addonId, code: r.code }));
             } else if (s.billingMode === 'free') {
               patch = toTrial(p, period);
             } else {
@@ -426,6 +477,16 @@ export class SubscriptionsService {
           details['state'] = to;
           break;
         }
+        case 'learning-grace': {
+          // Phase 10 (decision 6): the last day a Basic center keeps «التعلّم» (inclusive), or null to end it now
+          const until = body.learningGraceUntil;
+          if (until === undefined) throw invalid('learningGraceUntil');
+          if (until !== null && (!/^\d{4}-\d{2}-\d{2}$/.test(until) || until < today)) throw tableError(SAAS_PLAN_ERRORS, 'learning_grace_invalid');
+          if (s.billingMode === 'free') throw invalid('free_plan');
+          patch = { learningGraceUntil: until };
+          Object.assign(details, { learningGraceUntil: until, before: s.learningGraceUntil ?? null });
+          break;
+        }
         case 'note':
           break;
       }
@@ -435,6 +496,12 @@ export class SubscriptionsService {
       const billing = hooks && action !== 'note' && action !== 'exempt' ? await hooks.onOverride(tx, s, action, patch, actor) : null;
       if (billing) details['billing'] = billing;
       if (Object.keys(patch).length) await this.write(tx, s, patch);
+      for (const r of packsNext) await upsertAddonRow(tx, s, r.addonId, { nextQuantity: 0 });
+      if (packsNext.length) details['packsNotRenewed'] = packsNext.map((r) => r.code);
+      if (action !== 'note' && action !== 'exempt') {
+        const entAfter = await entitlementsOf(tx, { ...s, ...patch }, today);
+        afterPlanChange(s.tenantId, entBefore.learning !== entAfter.learning);
+      }
       const after = (patch.state ?? s.state) as SubscriptionState;
       await writeEvent(tx, s, {
         kind: action === 'note' ? 'note' : 'admin_override', from: before, to: after, actor, reason: body.reason, details,
@@ -459,10 +526,10 @@ export class SubscriptionsService {
    *  - events `paid` (+ `period_extended`, `state_changed`); tenants.access + the resolver invalidated after the commit.
    */
   async applyPaid(tx: PlatformConn, f: PaidInvoiceFacts, invoiceNo: string | null): Promise<PaidOutcome> {
-    const [s] = await tx.select().from(saasSubscriptions).where(eq(saasSubscriptions.id, f.subscriptionId)).for('update');
-    if (!s) throw new Error(`subscription ${f.subscriptionId} not found for paid invoice ${f.invoiceId}`);
-    if (s.tenantId !== f.tenantId) throw new Error(`paid invoice ${f.invoiceId}: tenant ${f.tenantId} does not own subscription ${s.id}`);
-    const seen = await tx.execute(sql`select 1 from subscription_events where tenant_id = ${s.tenantId} and subscription_id = ${s.id}
+    const [locked] = await tx.select().from(saasSubscriptions).where(eq(saasSubscriptions.id, f.subscriptionId)).for('update');
+    if (!locked) throw new Error(`subscription ${f.subscriptionId} not found for paid invoice ${f.invoiceId}`);
+    if (locked.tenantId !== f.tenantId) throw new Error(`paid invoice ${f.invoiceId}: tenant ${f.tenantId} does not own subscription ${locked.id}`);
+    const seen = await tx.execute(sql`select 1 from subscription_events where tenant_id = ${locked.tenantId} and subscription_id = ${locked.id}
       and kind = 'paid' and details->>'invoiceId' = ${String(f.invoiceId)} limit 1`);
     if (seen.rows.length) return { kind: 'duplicate' };
     // cart payments: the mirror invoice of a paid order is unique per order, so the dedupe stays on `invoiceId`; the order rides along
@@ -470,10 +537,22 @@ export class SubscriptionsService {
       invoiceId: f.invoiceId, number: invoiceNo, kind: f.kind, amount: f.amountTotal, environment: f.environment, period: f.period,
       periodStart: f.periodStart, periodEnd: f.periodEnd, ...(f.orderId ? { orderId: f.orderId } : {}),
     };
-    if (s.billingMode === 'free') {
-      await writeEvent(tx, s, { kind: 'paid', from: s.state, to: s.state, actor: 'odoo', reason: f.kind, details: { ...paid, applied: false, why: 'free_plan' } });
-      return { kind: 'free_plan', tenantId: s.tenantId };
+    if (locked.billingMode === 'free') {
+      await writeEvent(tx, locked, { kind: 'paid', from: locked.state, to: locked.state, actor: 'odoo', reason: f.kind, details: { ...paid, applied: false, why: 'free_plan' } });
+      return { kind: 'free_plan', tenantId: locked.tenantId };
     }
+    // Phase 10: a pending period whose first day has come is in force first (the tick may not have run yet)
+    const today = cairoToday();
+    const entBefore = await entitlementsOf(tx, { ...locked, pendingPlanId: null, pendingFrom: null }, today);
+    const s = (await this.rollover(tx, locked, today)).row;
+    // the document's lines: its plan line's plan, the packs it bills (a document of an earlier release: its price's plan, none)
+    const lines = f.lines ?? (await storedLines(tx, f.orderId ? { orderId: f.orderId } : { invoiceId: f.invoiceId }));
+    const planLine = lines.find((l) => l.kind === 'plan') ?? null;
+    const [price] = await tx.select({ planId: saasPlanPrices.planId }).from(saasPlanPrices).where(eq(saasPlanPrices.id, f.priceId)).limit(1);
+    const paidPlanId = planLine?.planId ?? price?.planId ?? s.planId;
+    const packs = addonQuantitiesOf(lines);
+    if (f.kind === 'change') return this.applyChange(tx, s, f, paid, paidPlanId, packs, entBefore, today);
+
     const extended = !s.currentPeriodEnd || f.periodEnd > s.currentPeriodEnd;
     if (!extended) {
       await writeEvent(tx, s, { kind: 'paid', from: s.state, to: s.state, actor: 'odoo', reason: f.kind, details: { ...paid, applied: false, why: 'no_extension' } });
@@ -482,19 +561,228 @@ export class SubscriptionsService {
     const r = nextSubscriptionState(s.state, 'paid', { billingMode: s.billingMode, enforcement: 'on', billingReady: true, payOffered: true, exemptOver: true });
     const to: SubscriptionState = r.kind === 'move' ? r.to : s.state;
     const reactivated = accessFor(s.state) !== 'full';
+    // what the period buys applies on its first day: now, or as the pending plan / packs (D13; a trial paid early keeps
+    // the Learning trial until its end, a renewal paid early the plan in force until the renewal's first day)
+    const startsNow = f.periodStart <= today;
     const patch: Patch = {
       priceId: f.priceId, period: f.period, cancelAtPeriodEnd: false, currentPeriodStart: f.periodStart, currentPeriodEnd: f.periodEnd,
       ...(s.nextPriceId === f.priceId ? { nextPriceId: null } : {}),
       ...(r.kind === 'move' ? { state: r.to, ...CLEARED_TIMERS } : {}),
+      ...(startsNow ? { planId: paidPlanId, pendingPlanId: null, pendingFrom: null } : { pendingPlanId: paidPlanId, pendingFrom: f.periodStart }),
     };
     await this.write(tx, s, patch);
-    await writeEvent(tx, s, { kind: 'paid', from: s.state, to, actor: 'odoo', reason: f.kind, details: { ...paid, applied: true, reactivated } });
+    const addons = await this.setPeriodPacks(tx, s, packs, startsNow);
+    await writeEvent(tx, s, { kind: 'paid', from: s.state, to, actor: 'odoo', reason: f.kind, details: { ...paid, applied: true, reactivated, ...(lines.length ? { addons: packs } : {}) } });
     await writeEvent(tx, s, {
       kind: 'period_extended', from: s.state, to, actor: 'odoo', reason: f.kind,
       details: { invoiceId: f.invoiceId, from: s.currentPeriodEnd, to: f.periodEnd, periodStart: f.periodStart, ...(f.orderId ? { orderId: f.orderId } : {}) },
     });
     if (r.kind === 'move') await writeEvent(tx, s, { kind: 'state_changed', from: s.state, to, actor: 'odoo', reason: 'paid', details: { invoiceId: f.invoiceId } });
+    if (startsNow && paidPlanId !== s.planId) {
+      const [a, b] = await Promise.all([planById(s.planId, tx), planById(paidPlanId, tx)]);
+      await writeEvent(tx, s, { kind: 'note', from: to, to, actor: 'odoo', reason: 'plan_changed', details: { from: a?.code ?? null, to: b?.code ?? null, invoiceId: f.invoiceId, source: f.kind } });
+    }
+    if (startsNow && Object.keys(addons).length) {
+      await writeEvent(tx, s, { kind: 'note', from: to, to, actor: 'odoo', reason: 'addons_changed', details: { addons, invoiceId: f.invoiceId, source: f.kind } });
+    }
+    const entAfter = await entitlementsOf(tx, { ...s, ...patch }, today);
+    afterPlanChange(s.tenantId, entBefore.learning !== entAfter.learning);
     return { kind: 'applied', tenantId: s.tenantId, from: s.state, to, extended, reactivated };
+  }
+
+  /**
+   * The packs a paid PERIOD document bills (`packs`: code → quantity; a pack row it does not name → 0): in force now
+   * (`quantity`), or pending from the period's first day (`pending_quantity` on EVERY row: one uniform rollover). The
+   * next-renewal choices it consumed are cleared. Returns the in-force changes (code → [before, after]).
+   */
+  private async setPeriodPacks(tx: PlatformConn, s: SubscriptionRow, packs: Record<string, number>, startsNow: boolean): Promise<Record<string, [number, number]>> {
+    const rows = await addonStates(tx, s.id);
+    const catalog = Object.keys(packs).some((c) => !rows.some((r) => r.code === c)) ? await addonCatalog(tx) : null;
+    const changes: Record<string, [number, number]> = {};
+    const targets: { addonId: number; code: string; row: AddonState | null }[] = rows.map((r) => ({ addonId: r.addonId, code: r.code, row: r }));
+    for (const code of Object.keys(packs)) {
+      if (targets.some((t) => t.code === code)) continue;
+      const e = catalog?.get(code);
+      if (e) targets.push({ addonId: e.addon.id, code, row: null });
+    }
+    for (const t of targets) {
+      const q = packs[t.code] ?? 0;
+      if (!t.row && q <= 0) continue;
+      if (startsNow) {
+        if ((t.row?.quantity ?? 0) !== q) changes[t.code] = [t.row?.quantity ?? 0, q];
+        await upsertAddonRow(tx, s, t.addonId, { quantity: q, pendingQuantity: null, nextQuantity: null });
+      } else {
+        await upsertAddonRow(tx, s, t.addonId, { pendingQuantity: q, nextQuantity: null });
+      }
+    }
+    return changes;
+  }
+
+  /**
+   * A paid `change` (an upgrade and / or packs bought mid-period; rule 4): the plan after the change and its price at
+   * once, the packs ADDED to those in force, next_price_id re-pointed to the new plan's price of the scheduled period
+   * (or cleared), the next pack choices cleared — and the period NEVER extended (it covered days already paid).
+   */
+  private async applyChange(
+    tx: PlatformConn, s: SubscriptionRow, f: PaidInvoiceFacts, paid: Record<string, unknown>, planId: number, added: Record<string, number>,
+    entBefore: { learning: boolean }, today: string,
+  ): Promise<PaidOutcome> {
+    const rows = await addonStates(tx, s.id);
+    const catalog = Object.keys(added).length ? await addonCatalog(tx) : null;
+    const planChanged = planId !== s.planId;
+    const patch: Patch = { planId, priceId: f.priceId };
+    if (planChanged && s.nextPriceId) {
+      const [np] = await tx.select({ period: saasPlanPrices.period }).from(saasPlanPrices).where(eq(saasPlanPrices.id, s.nextPriceId)).limit(1);
+      const repl = np ? await activePrice(planId, np.period, tx) : null;
+      patch.nextPriceId = repl && repl.id !== f.priceId ? repl.id : null;
+    }
+    await this.write(tx, s, patch);
+    const changes: Record<string, [number, number]> = {};
+    for (const [code, q] of Object.entries(added)) {
+      if (!(q > 0)) continue;
+      const row = rows.find((r) => r.code === code);
+      const addonId = row?.addonId ?? catalog?.get(code)?.addon.id;
+      if (!addonId) throw new Error(`paid change ${f.invoiceId}: unknown add-on ${code}`);
+      const after = Math.min(SAAS_ADDON_LIMITS.maxLineQuantity, (row?.quantity ?? 0) + q);
+      changes[code] = [row?.quantity ?? 0, after];
+      await upsertAddonRow(tx, s, addonId, { quantity: after });
+    }
+    await tx.execute(sql`update subscription_addons set next_quantity = null, updated_at = now() where subscription_id = ${s.id} and next_quantity is not null`);
+    await writeEvent(tx, s, { kind: 'paid', from: s.state, to: s.state, actor: 'odoo', reason: 'change', details: { ...paid, applied: true, reactivated: false, added } });
+    if (planChanged) {
+      const [a, b] = await Promise.all([planById(s.planId, tx), planById(planId, tx)]);
+      await writeEvent(tx, s, { kind: 'note', from: s.state, to: s.state, actor: 'odoo', reason: 'plan_changed', details: { from: a?.code ?? null, to: b?.code ?? null, invoiceId: f.invoiceId, source: 'change' } });
+    }
+    if (Object.keys(changes).length) {
+      await writeEvent(tx, s, { kind: 'note', from: s.state, to: s.state, actor: 'odoo', reason: 'addons_changed', details: { addons: changes, invoiceId: f.invoiceId, source: 'change' } });
+    }
+    const entAfter = await entitlementsOf(tx, { ...s, ...patch }, today);
+    afterPlanChange(s.tenantId, entBefore.learning !== entAfter.learning);
+    return { kind: 'applied', tenantId: s.tenantId, from: s.state, to: s.state, extended: false, reactivated: false };
+  }
+
+  /** The pending rollover of a locked row (plan-state.ts rolloverPending with this service's writer). */
+  private rollover(tx: PlatformConn, s: SubscriptionRow, today: string) {
+    return rolloverPending(tx, s, today, (p) => this.write(tx, s, p), (e) => writeEvent(tx, s, {
+      kind: 'note', from: s.state, to: s.state, actor: 'system', reason: e.reason, details: e.details,
+    }));
+  }
+
+  /**
+   * The lifecycle tick's rollover of one subscription whose pending period starts today or earlier (D13): its own
+   * transaction under the row lock; the limits bumped and the site marked dirty on a «التعلّم» edge. True when it rolled.
+   */
+  async rolloverDue(subscriptionId: number, now: Date = new Date()): Promise<boolean> {
+    const today = cairoToday(now);
+    return runInPlatformTx(async (tx) => {
+      const [s] = await tx.select().from(saasSubscriptions).where(eq(saasSubscriptions.id, subscriptionId)).for('update');
+      if (!s || !s.pendingFrom || s.pendingFrom > today) return false;
+      // the entitlements as they were before the pending period's first day (the edge is that day)
+      const before = await entitlementsOf(tx, { ...s, pendingPlanId: null, pendingFrom: null }, addDays(s.pendingFrom, -1));
+      const r = await this.rollover(tx, s, today);
+      if (!r.rolled) return false;
+      const after = await entitlementsOf(tx, r.row, today);
+      afterPlanChange(s.tenantId, before.learning !== after.learning);
+      return true;
+    });
+  }
+
+  /**
+   * The grace's end (decision 6): the day after `learning_grace_until` is an entitlement edge — recorded ONCE per grace
+   * (`note` learning_grace_ended {until}), the limits bumped and the site marked dirty when «التعلّم» stops. The tick
+   * calls it for the graces that ended in the last 7 days.
+   */
+  async graceEdge(subscriptionId: number, now: Date = new Date()): Promise<boolean> {
+    const today = cairoToday(now);
+    return runInPlatformTx(async (tx) => {
+      const [s] = await tx.select().from(saasSubscriptions).where(eq(saasSubscriptions.id, subscriptionId)).for('update');
+      const until = s?.learningGraceUntil ?? null;
+      if (!s || !until || until >= today) return false;
+      const seen = await tx.execute(sql`select 1 from subscription_events where subscription_id = ${s.id} and kind = 'note' and reason = 'learning_grace_ended'
+        and details->>'until' = ${until} limit 1`);
+      if (seen.rows.length) return false;
+      const before = await entitlementsOf(tx, s, until);
+      const after = await entitlementsOf(tx, s, today);
+      await writeEvent(tx, s, { kind: 'note', from: s.state, to: s.state, actor: 'system', reason: 'learning_grace_ended', details: { until, learning: after.learning } });
+      afterPlanChange(s.tenantId, before.learning !== after.learning);
+      return true;
+    });
+  }
+
+  /**
+   * PUT API.saas.subscriptionBilling.renewal (the owner; rule 5): the NEXT renewal's plan, period and packs —
+   * `next_price_id` (another plan's price allowed: the renewal bills the price's plan) and the packs' `next_quantity`
+   * (a plan without the pack's entitlement → 0). Refused (409 renewal_choice_blocked {why}) for a trial (it chooses at
+   * checkout), founding, a cancelled / cancelling / ended subscription or one without a paid period, a missing price,
+   * a payment in progress on the renewal; packs only in cart mode with mediafish taking lines (409 lines_unsupported).
+   * An unpaid renewal of other lines is voided (`plan_change`) and offered again.
+   */
+  async renewalChoice(tenantId: number, userId: number, req: SaasRenewalChoiceRequest, hooks?: RenewalHooks): Promise<void> {
+    const actor: SubscriptionActor = `owner:${userId}`;
+    const today = cairoToday();
+    await runInPlatformTx(async (tx) => {
+      const [locked] = await tx.select().from(saasSubscriptions).where(eq(saasSubscriptions.tenantId, tenantId)).for('update');
+      if (!locked) throw saasError('subscription_not_found');
+      if (locked.billingMode === 'free') throw renewalBlocked('free_plan');
+      const entBefore = await entitlementsOf(tx, { ...locked, pendingPlanId: null, pendingFrom: null }, today);
+      const rolled = await this.rollover(tx, locked, today);
+      const s = rolled.row;
+      if (rolled.rolled) afterPlanChange(s.tenantId, entBefore.learning !== (await entitlementsOf(tx, s, today)).learning);
+      if (s.state === 'trialing' || !s.currentPeriodEnd || s.cancelAtPeriodEnd || !['active', 'past_due', 'read_only'].includes(s.state)) throw renewalBlocked('not_renewing');
+      // the renewal's base: the plan and period it would bill now
+      const basePriceId = s.nextPriceId ?? s.priceId;
+      const [basePrice] = basePriceId ? await tx.select().from(saasPlanPrices).where(eq(saasPlanPrices.id, basePriceId)).limit(1) : [];
+      const basePlan = await planById(basePrice?.planId ?? s.pendingPlanId ?? s.planId, tx);
+      let plan = basePlan;
+      if (req.planCode && req.planCode !== basePlan?.code) {
+        const p = await planByCode(req.planCode, tx);
+        if (!p || !p.active || !p.isPublic || !p.billable) throw tableError(SAAS_PLAN_ERRORS, 'plan_not_available', { planCode: req.planCode });
+        plan = p;
+      }
+      if (!plan || !plan.billable) throw renewalBlocked('price_not_set');
+      const period: SaasPeriod = req.period ?? basePrice?.period ?? s.period ?? 'month';
+      const price = basePrice && basePrice.planId === plan.id && basePrice.period === period ? basePrice : await activePrice(plan.id, period, tx);
+      if (!price) throw renewalBlocked('price_not_set');
+      // the packs: the current renewal quantities, then the request's whole quantities
+      const rows = await addonStates(tx, s.id);
+      const catalog = await addonCatalog(tx);
+      const want: Record<string, number> = { ...saasRenewalAddonQuantities(rows) };
+      for (const [code, q] of Object.entries(req.addons ?? {})) {
+        const e = catalog.get(code);
+        if (!e || !e.addon.active) throw tableError(SAAS_PLAN_ERRORS, 'addon_not_found', { addon: code });
+        if (!Number.isInteger(q) || q < 0 || q > e.addon.maxQuantity) throw tableError(SAAS_PLAN_ERRORS, 'addon_quantity_invalid', { addon: code, max: e.addon.maxQuantity });
+        if (q > 0 && !planAllowsAddon(plan, e.addon)) throw tableError(SAAS_PLAN_ERRORS, 'addon_needs_learning_plan', { requires: e.addon.requiresEntitlement });
+        want[code] = q;
+      }
+      for (const [code, e] of catalog) {
+        if ((want[code] ?? 0) > 0 && !planAllowsAddon(plan, e.addon)) want[code] = 0;
+        if ((want[code] ?? 0) > 0 && !e.prices.some((p) => p.period === period)) throw renewalBlocked('price_not_set');
+      }
+      const packs = Object.fromEntries(Object.entries(want).filter(([, q]) => q > 0));
+      if (Object.keys(packs).length && !hooks?.packsSellable) throw tableError(SAAS_PLAN_ERRORS, 'lines_unsupported');
+      // a live renewal of other lines is voided (a payment under way refuses the choice)
+      let billing: Record<string, unknown> | null = null;
+      if (hooks) {
+        try {
+          billing = await hooks.voidStaleRenewal(tx, s, { priceId: price.id, addons: packs }, actor);
+        } catch (e) {
+          if ((e as { why?: string }).why === 'payment_in_progress') throw renewalBlocked('payment_in_progress');
+          throw e;
+        }
+      }
+      await this.write(tx, s, { nextPriceId: price.id === s.priceId ? null : price.id });
+      for (const [code, e] of catalog) {
+        const row = rows.find((r) => r.code === code);
+        const q = want[code] ?? 0;
+        const base = row ? (row.pendingQuantity ?? row.quantity) : 0;
+        if (!row && q <= 0) continue;
+        await upsertAddonRow(tx, s, e.addon.id, { nextQuantity: q === base ? null : q });
+      }
+      await writeEvent(tx, s, {
+        kind: 'note', from: s.state, to: s.state, actor, reason: 'renewal_choice',
+        details: { planCode: plan.code, period, priceId: price.id, addons: packs, ...(billing ? { billing } : {}) },
+      });
+    });
   }
 
   /**

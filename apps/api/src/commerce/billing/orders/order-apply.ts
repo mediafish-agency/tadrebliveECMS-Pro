@@ -24,9 +24,13 @@
  *  - applyOrderVoided()  a local void: a draft never sent, the ODOO_ENV switch, the mode switch.
  *  - markOrderFailed()   Odoo refused create_order for good.
  * Each records a billing_events row (order_ref + invoice_ref; no personal data). Alerts are raised with `tx`.
+ *
+ * Phase 10 (docs/ODOO-ECMS-API.md v1.4 §24.5): besides the totals, when Odoo's invoice carries `lines` the amount PER
+ * PRODUCT must equal the order's lines of that product (an order of an earlier release: its one plan line) — else
+ * `billing_amount_mismatch` (`at: lines`), never applied. The sink gets the order's stored lines (PaidInvoiceFacts.lines).
  */
 import {
-  ODOO_PAID_PAYMENT_STATES, SAAS_ORDER_LIMITS, round2, saasInvoiceNumber,
+  ODOO_PAID_PAYMENT_STATES, SAAS_ORDER_LIMITS, round2, saasInvoiceNumber, toPiastres,
   type OdooInvoice, type OdooOrder, type OdooOrderAttempt, type SaasBillingEventSource, type SaasOrderAttempt, type SaasOrderCancelReason,
   type SaasOrderState,
 } from '@ecms/shared';
@@ -36,6 +40,7 @@ import { raiseOpsAlert } from '../../../platform/ops-alerts.js';
 import { mirrorPayments, recordEvent, type ApplyDeps } from '../apply.js';
 import type { PaidInvoiceFacts, VoidedInvoiceFacts } from '../contracts.js';
 import { currentBillingEnv, tenantAllowedIn } from '../deployment.js';
+import { documentLines, storedLines, totalsByProduct } from '../lines.js';
 import { enqueueOrderPull } from '../ops.js';
 import { yearOf } from '../period.js';
 import { attemptNoOfKey, attemptStale, orderById, type OrderRow } from './order-rows.js';
@@ -260,6 +265,21 @@ export async function applyOrderPulled(tx: PlatformConn, o: OrderRow, odoo: Odoo
     if (odoo.booking_error === 'amount_mismatch' || !amountOk || !sameMoney(inv.amount_total, o.expectedGross)) {
       return mismatch('paid', { invoiceTotal: inv.amount_total, bookingError: odoo.booking_error });
     }
+    if (inv.lines) {
+      // v1.4: the money per product (an accountant's extra line, a drifted pack line…): never applied, a human decides
+      const want = totalsByProduct(await documentLines(tx, {
+        orderId: o.id, planId: o.planId, priceId: o.priceId, period: o.period, periodStart: o.periodStart, periodEnd: o.periodEnd, expectedGross: o.expectedGross,
+      }));
+      const got = new Map<string, number>();
+      for (const l of inv.lines) got.set(l.product_code, (got.get(l.product_code) ?? 0) + toPiastres(l.amount_total));
+      const same = want.size === got.size && [...want].every(([code, p]) => got.get(code) === p);
+      if (!same) {
+        return mismatch('lines', {
+          invoiceTotal: inv.amount_total,
+          products: [...new Set([...want.keys(), ...got.keys()])].map((code) => ({ code, expected: (want.get(code) ?? 0) / 100, invoiced: (got.get(code) ?? 0) / 100 })),
+        });
+      }
+    }
     const received = round2(inv.payments.reduce((sum, p) => sum + (Number.isFinite(p.amount) ? p.amount : 0), 0));
     if (received < round2(inv.amount_total)) {
       await tx.execute(sql`update billing_orders set reconcile_status = 'mismatch', updated_at = now() where id = ${o.id}`);
@@ -285,6 +305,7 @@ export async function applyOrderPulled(tx: PlatformConn, o: OrderRow, odoo: Odoo
     const facts: PaidInvoiceFacts = {
       invoiceId: m.id, ref: o.invoiceRef, tenantId: o.tenantId, subscriptionId: o.subscriptionId, kind: o.kind, environment: o.environment, priceId: o.priceId,
       period: o.period, periodStart: o.periodStart, periodEnd: o.periodEnd, amountTotal: inv.amount_total, paidAt: now, orderId: o.id, orderRef: o.ref,
+      lines: await storedLines(tx, { orderId: o.id }),
     };
     await sink.onInvoicePaid(facts, tx);
     return done('applied');

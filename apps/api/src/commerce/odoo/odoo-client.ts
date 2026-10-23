@@ -181,6 +181,9 @@ const CartConfigSchema = z.object({
   methods: z.array(z.string()).default([]).transform((l) => l.filter((m): m is (typeof SAAS_CART_METHODS)[number] => (SAAS_CART_METHODS as readonly string[]).includes(m))),
   reference_hours: z.number().default(48),
   card_mode: z.enum(['server_side', 'express_checkout']).nullish().catch(null).transform((v) => v ?? null),
+  // v1.4 (§24.4): create_order takes lines[] only when this is true (absent / malformed = a v1.3 cart addon: false)
+  lines: z.boolean().nullish().catch(null).transform((v) => v === true),
+  max_lines: z.number().int().min(1).max(100).nullish().catch(null).transform((v) => v ?? undefined),
 }).transform((c): OdooCartConfig => (cardEntryOffersCard(c.card_entry) ? c : { ...c, methods: c.methods.filter((m) => m !== 'card'), saved_cards: false })) satisfies z.ZodType<OdooCartConfig>;
 
 const GetConfigSchema = z.object({
@@ -235,6 +238,11 @@ const InvoiceSchema = z.object({
   pending_transactions: z.array(z.object({ method: methodSchema, reference: nul(z.string()), expires_at: nul(z.string()) })).default([]),
   credit_notes: z.array(z.object({ move_id: int, name: nul(z.string()), amount_total: money, state: z.enum(ODOO_MOVE_STATES) })).default([]),
   pdf_url: nul(z.string()),
+  // v1.4 (§24.5): the invoice's product lines (absent from a v1.3 Odoo; a malformed list reads as absent — the totals still decide)
+  lines: z.array(z.object({
+    product_code: z.string().max(64).nullish().transform((v) => v ?? ''), description: z.string().max(4096).nullish().transform((v) => v ?? ''),
+    quantity: money, price_unit_gross: money, amount_total: money, amount_untaxed: money, amount_tax: money,
+  })).nullish().catch(null).transform((v) => v ?? undefined),
 }) satisfies z.ZodType<OdooInvoice>;
 
 const GetInvoicesSchema = z.object({ invoices: z.array(InvoiceSchema), missing: z.array(z.string()).default([]) }) satisfies z.ZodType<OdooGetInvoicesData>;
@@ -315,6 +323,11 @@ const OrderSchema = z.object({
   // only amount_mismatch is defined: anything else is read as it (never applied, alerted)
   booking_error: z.enum(['amount_mismatch']).nullish().catch('amount_mismatch').transform((v) => v ?? null),
   invoice: nul(InvoiceSchema),
+  // v1.4 (§24.3): the order's lines (absent from a v1.3 Odoo: one line of its product at price_gross)
+  lines: z.array(z.object({
+    product_code: z.string().max(64), description: z.object({ ar: z.string().max(4096).default(''), en: z.string().max(4096).default('') }).catch({ ar: '', en: '' }),
+    quantity: money, price_unit_gross: money, amount_gross: money, amount_untaxed: money, amount_tax: money,
+  })).nullish().catch(null).transform((v) => v ?? undefined),
 }) satisfies z.ZodType<OdooOrder>;
 
 const OrderReplySchema = z.object({ order: OrderSchema }) satisfies z.ZodType<OdooGetOrderData>;

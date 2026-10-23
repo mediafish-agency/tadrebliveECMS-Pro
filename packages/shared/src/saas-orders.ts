@@ -79,7 +79,8 @@ export type SaasAnyOrderCancelReason = (typeof SAAS_ORDER_CANCEL_REASONS_P10)[nu
  * (billing.mode changed: cart → invoice cancels the live orders, Fawry first) and `expired` (Odoo expired it). Not the
  * invoice-only `missing_in_odoo` (the console's «إغلاق محليًا» of an invoice Odoo no longer has).
  */
-export const SAAS_ORDER_CANCEL_REASONS = ['lock', 'plan_change', 'env_switch', 'admin', 'owner', 'odoo', 'mode_switch', 'expired'] as const;
+/** Phase 10 (B1's merge): + `repriced` — an unpaid `change` order voided after its Cairo day (SAAS_ORDER_CANCEL_REASONS_P10). */
+export const SAAS_ORDER_CANCEL_REASONS = ['lock', 'plan_change', 'env_switch', 'admin', 'owner', 'odoo', 'mode_switch', 'expired', 'repriced'] as const;
 export type SaasOrderCancelReason = (typeof SAAS_ORDER_CANCEL_REASONS)[number];
 
 /** The four Fawry methods hosted in ECMS, in the order the checkout lists them (`billing_orders.method`). */

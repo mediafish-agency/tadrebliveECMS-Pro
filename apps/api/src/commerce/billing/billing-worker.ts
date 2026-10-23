@@ -359,7 +359,7 @@ export class BillingWorker implements OnModuleDestroy {
       const waiting = await platformDb().execute(sql`
         select 1 from billing_ops w where w.environment = ${op.environment} and w.state in ('pending', 'in_flight', 'in_doubt') and w.id <> ${op.id} and (
           (w.kind = 'upsert_customer' and w.tenant_id = ${op.tenantId})
-          or (w.kind = 'upsert_product' and w.subject_ref = ${String(op.params['product_code'] ?? '')}))
+          or (w.kind = 'upsert_product' and w.subject_ref = any(${sql.param(productCodesOf(op.params))}::text[])))
         limit 1`);
       return waiting.rows.length ? { defer: DEFER_SEC } : 'go';
     }
@@ -392,7 +392,7 @@ export class BillingWorker implements OnModuleDestroy {
       const waiting = await platformDb().execute(sql`
         select 1 from billing_ops w where w.environment = ${op.environment} and w.state in ('pending', 'in_flight', 'in_doubt') and w.id <> ${op.id} and (
           (w.kind = 'upsert_customer' and w.tenant_id = ${op.tenantId})
-          or (w.kind = 'upsert_product' and w.subject_ref = ${String(op.params['product_code'] ?? '')})
+          or (w.kind = 'upsert_product' and w.subject_ref = any(${sql.param(productCodesOf(op.params))}::text[]))
           or (w.kind = 'cancel_order' and w.order_id in (select id from billing_orders where subscription_id = ${row.subscription_id} and id <> ${op.orderId})))
         limit 1`);
       return waiting.rows.length ? { defer: DEFER_SEC } : 'go';
@@ -539,8 +539,14 @@ export class BillingWorker implements OnModuleDestroy {
     switch (op.kind) {
       case 'create_order':
         if (error === 'customer_not_found' || error === 'product_not_found') {
+          // v1.4: Odoo names the first unknown product of the lines (data.product_code); each one of them is re-upserted
+          const unknown = typeof outcome?.data['product_code'] === 'string' ? String(outcome.data['product_code']) : null;
           await this.retryLater(op, token, DEFER_SEC, error, {
-            countAttempt: true, extra: (tx) => requeueLatest(tx, op, error === 'customer_not_found' ? 'upsert_customer' : 'upsert_product'),
+            countAttempt: true,
+            extra: async (tx) => {
+              if (error === 'customer_not_found') return requeueLatest(tx, op, 'upsert_customer');
+              for (const code of unknown && productCodesOf(op.params).includes(unknown) ? [unknown] : productCodesOf(op.params)) await requeueLatest(tx, op, 'upsert_product', code);
+            },
           });
           return;
         }
@@ -796,8 +802,15 @@ async function voidRefusedAlert(tx: PlatformConn, op: OpRow): Promise<void> {
  * resend of the same key would only be replayed, so a RECOVERY op is queued with the same data under the key part
  * `<hash>r<n>`; pending / in flight → it is on its way.
  */
-async function requeueLatest(tx: PlatformConn, op: OpRow, kind: 'upsert_customer' | 'upsert_product'): Promise<void> {
-  const subject = kind === 'upsert_customer' ? sql`tenant_id = ${op.tenantId}` : sql`subject_ref = ${String(op.params['product_code'] ?? '')}`;
+/** The product codes a create_order / create_invoice names: v1.4 its lines' (in order, distinct), else its `product_code`. */
+export function productCodesOf(params: Record<string, unknown>): string[] {
+  const lines = params['lines'];
+  if (Array.isArray(lines)) return [...new Set(lines.map((l) => String((l as { product_code?: unknown }).product_code ?? '')).filter(Boolean))];
+  return params['product_code'] ? [String(params['product_code'])] : [];
+}
+
+async function requeueLatest(tx: PlatformConn, op: OpRow, kind: 'upsert_customer' | 'upsert_product', productCode?: string): Promise<void> {
+  const subject = kind === 'upsert_customer' ? sql`tenant_id = ${op.tenantId}` : sql`subject_ref = ${productCode ?? String(op.params['product_code'] ?? '')}`;
   const r = await tx.execute(sql`select * from billing_ops where kind = ${kind} and environment = ${op.environment} and ${subject} order by id desc limit 1 for update`);
   const latest = r.rows[0] ? rowOf(r.rows[0]) : null;
   if (latest && (latest.state === 'failed' || latest.state === 'dead')) {

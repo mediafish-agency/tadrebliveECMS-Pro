@@ -287,7 +287,8 @@ export type SubscriptionEventKind = (typeof SUBSCRIPTION_EVENT_KINDS)[number];
 export type SubscriptionActor = 'system' | 'odoo' | `admin:${number}` | `owner:${number}`;
 
 /** Admin overrides (§4.6; POST API.platform.subscriptions.action): `accounting` or `owner` role, a reason, audited. */
-export const SUBSCRIPTION_OVERRIDES = ['extend-trial', 'exempt', 'set-founding', 'set-plan', 'force-state', 'note'] as const;
+/** Phase 10 (B1's merge): + `learning-grace` (saas-plans.ts SAAS_SUBSCRIPTION_OVERRIDES_P10). */
+export const SUBSCRIPTION_OVERRIDES = ['extend-trial', 'exempt', 'set-founding', 'set-plan', 'force-state', 'note', 'learning-grace'] as const;
 export type SubscriptionOverride = (typeof SUBSCRIPTION_OVERRIDES)[number];
 
 export interface SubscriptionOverrideRequest {
