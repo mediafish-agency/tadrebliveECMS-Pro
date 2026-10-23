@@ -27,8 +27,8 @@ the «جديد» badge.
 
 | Key | AR | EN |
 |---|---|---|
-| name (editable) | الباقة الاحترافية | Professional plan |
-| tagline (editable) | كل مزايا ECMS Pro لمركزك | Every ECMS Pro feature for your center |
+| name (editable) | الباقة الأساسية | Basic plan |
+| tagline (editable) | كل ما يحتاجه مركزك لإدارة الطلاب والحضور والتحصيل والتواصل | Everything your center needs to run students, attendance, payments and messages |
 | price.month | {{amount}} ج.م · شهريًا | EGP {{amount}} · a month |
 | price.year | {{amount}} ج.م · سنويًا | EGP {{amount}} · a year |
 | note.month | يُجدَّد كل شهر، ويمكنك التحويل إلى السنوي عند التجديد. | Renews every month; switch to yearly at renewal. |

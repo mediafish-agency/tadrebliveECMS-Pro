@@ -39,4 +39,10 @@ BEGIN
 		REVOKE ALL ON "site_publications", "site_refresh_queue" FROM ecms_site_ro;
 		GRANT SELECT ("tenant_id", "version", "published", "payload", "published_at", "data_refreshed_at") ON "site_publications" TO ecms_site_ro;
 	END IF;
+	-- Phase 10 (platform migration 0018): the add-on catalog (the pricing page's pack line); nothing of a center's packs or
+	-- of the billing lines
+	IF to_regclass('public.addons') IS NOT NULL THEN
+		GRANT SELECT ON "addons", "addon_prices" TO ecms_site_ro;
+		REVOKE ALL ON "subscription_addons", "billing_lines" FROM ecms_site_ro;
+	END IF;
 END $$;

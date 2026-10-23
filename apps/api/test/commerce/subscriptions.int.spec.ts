@@ -284,7 +284,8 @@ describe.skipIf(!h.up)('plans, subscriptions and the lifecycle (integration)', (
     expect(pub.status).toBe(200);
     expect(pub.headers['cache-control']).toBe('public, max-age=60');
     expect(pub.body.vatRate).toBe(0.14);
-    expect(pub.body.plans.map((p) => p.code)).toEqual(['standard']); // founding is hidden
+    // founding is hidden; Phase 10's migration 0018 adds the public Learning plan after it in the order
+    expect(pub.body.plans.map((p) => p.code)).toEqual(['standard', 'learning']);
     expect(pub.body.plans[0]!.prices).toEqual([{ period: 'month', amountGross: 1250, currency: 'EGP' }, { period: 'year', amountGross: 11400, currency: 'EGP' }]);
     expect(JSON.stringify(pub.body)).not.toMatch(/"id"|planId|odoo/);
     expect((await h.call('GET', API.saas.plans, { host: centerHost(standardSlug) })).status).toBe(404);

@@ -117,6 +117,9 @@ const NOT_SEEDED: Record<string, string[]> = {
     // («تغيير دورة الدفع إلى …», open-invoice.card.ts), not «في أي وقت»
     'نعم، في أي وقت. يسري التغيير من التجديد التالي، دون حساب فروق عن المدة الحالية.',
   ],
+  // Phase 10 (platform migration 0018, docs/PHASE10-PLANS-PLAN.md): the public plan is «الباقة الأساسية» now, without
+  // «التعلّم», so its tagline no longer promises every feature (cms/seed/plans.ts SEED_PLAN_TAGLINE)
+  phase10: ['كل مزايا ECMS Pro لمركزك'],
 };
 const EXCEPTIONS = new Set(Object.values(NOT_SEEDED).flat());
 

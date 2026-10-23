@@ -62,12 +62,16 @@ describe.skipIf(!up)('platform migration 0013_invoice_close_missing (integration
   };
   const reasonCheck = async () =>
     (await q<{ def: string }>(`select pg_get_constraintdef(oid) as def from pg_constraint where conname = 'billing_invoices_cancel_reason_chk'`))[0]?.def ?? '';
+  // 0018_plans_addons (Phase 10, p10-0) runs too: billing_lines and the widened kind / cancel-reason checks of
+  // billing_invoices / billing_orders, the redefined billing_orders_live_period_uq — left out
   const shape = async () => ({
     cons: await q(`select conrelid::regclass::text as t, conname, pg_get_constraintdef(oid) as def from pg_constraint
-      where conrelid::regclass::text like 'billing_%' order by 1, 2`),
-    idx: await q(`select tablename, indexname, indexdef from pg_indexes where tablename like 'billing_%' order by 1, 2`),
+      where conrelid::regclass::text like 'billing_%' and conrelid::regclass::text <> 'billing_lines'
+        and conname not in ('billing_invoices_kind_chk', 'billing_orders_kind_chk', 'billing_orders_cancel_reason_chk') order by 1, 2`),
+    idx: await q(`select tablename, indexname, indexdef from pg_indexes where tablename like 'billing_%' and tablename <> 'billing_lines'
+      and indexname <> 'billing_orders_live_period_uq' order by 1, 2`),
     cols: await q(`select table_name, column_name, data_type, is_nullable, column_default from information_schema.columns
-      where table_name like 'billing_%' order by 1, 2`),
+      where table_name like 'billing_%' and table_name <> 'billing_lines' order by 1, 2`),
   });
   let n = 0;
   const invoice = (state: string, start: string, cancelReason: string | null = null) =>
