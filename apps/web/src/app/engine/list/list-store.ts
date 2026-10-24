@@ -389,6 +389,15 @@ export class ListStore {
     };
   }
 
+  /** «تعديل جماعي»: the same value for the bulk-editable fields of every selected record (engine bulk `update`). */
+  async bulkUpdate(values: Record<string, unknown>): Promise<number> {
+    const req: BulkRequest = { action: 'update', values, ...this.selectionTarget() };
+    const res = await firstValueFrom(this.api.bulk(this.modelName(), req));
+    this.clearSelection();
+    this.reload();
+    return res.affected;
+  }
+
   async bulk(action: BulkRequest['action']): Promise<number> {
     const req: BulkRequest = { action, ...this.selectionTarget() };
     const res = await firstValueFrom(this.api.bulk(this.modelName(), req));
