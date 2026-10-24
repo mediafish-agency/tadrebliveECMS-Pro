@@ -843,3 +843,64 @@ code where the vendor has one, and its setup checklist.
   against the CMS seed's live feature pages (`pages.ts`).
 - `render.ts`: every file's spec (§3) and the manifest; `tour.ts`: the tour's checks (§3.4).
 - Looked at: every static, and frames of every video (the samples of `.tmp/campaign/work/samples/`).
+
+## 13. Live build: Meta `p7_leads_owners_202611` (2026-10-24)
+
+The first campaign built from this kit straight into Ads Manager (Meta MCP, **draft mode**: everything below is
+staged in EGP-6 → Drafts, nothing serves or spends until it is published). Owner decisions: 20,000 EGP a month, private
+tutors («مدرسين الدروس الخصوصية») and education centers across Egypt, **site signups only** (the 14-day trial), instant
+signup cap unlimited. This is above §8's 15,000 EGP plan: one campaign, one broad ad set, so the learning phase gets
+all of it.
+
+| Object | ID | Settings |
+|---|---|---|
+| Ad account | `1321600021826195` (mediafish-EGP-6) | EGP |
+| Page | `441909706357219` (tadreb.live) | Instagram `17841451331555127` was attached to the ads by Meta |
+| Campaign | `120250302830300430` `p7_leads_owners_202611` | OUTCOME_LEADS, CBO **650 EGP/day**, **spend cap 20,000 EGP** (hard stop), lowest cost, no special category |
+| Ad set | `120250302831120430` `M-A1_eg_broad_signup` | Egypt (home / recent / frequently in), age 22+ (suggestion, Advantage+ audience on), Advantage+ placements, WEBSITE, OFFSITE_CONVERSIONS on pixel `1592197298774594` **COMPLETE_REGISTRATION**, billing impressions, default attribution |
+
+**The six ads** (Arabic; each a placement-customized creative: the 1:1 15 s video for feeds, the 9:16 15 s video for
+Stories and Reels; CTA SIGN_UP; display link `ecms.tadreb.live`; every link
+`?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_leads_owners_202611&utm_content=<ad>`):
+
+| Ad (`utm_content`) | Ad ID | Creative | Landing | Videos 1:1 / 9:16 | Copy |
+|---|---|---|---|---|---|
+| `all-v15_1x1_v1` | `120250302842340430` | `1835653857778092` | `/` | `1673651967510195` / `1389176656316920` | tutors (below) |
+| `attend-v15_1x1_v1` | `120250302842480430` | `2232409737333269` | `/p/attendance-reception` | `1870055860677913` / `2291716358290367` | `META_COPY` |
+| `wa-v15_1x1_v1` | `120250302842610430` | `1655431472773433` | `/p/whatsapp-messages` | `1130977022855630` / `1898966111480290` | `META_COPY` |
+| `fees-v15_1x1_v1` | `120250302842670430` | `1086679754191846` | `/p/fees-receipts` | `39939487559000517` / `975980785577177` | `META_COPY` |
+| `groups-v15_1x1_v1` | `120250302842730430` | `2380914466071156` | `/features/groups-schedules` | `1750842135986198` / `1957719675189480` | tutors (below) |
+| `learn-v15_1x1_v1` | `120250302842890430` | `1142947704875156` | `/p/learning-video` | `1623848686047103` / `1658327929305615` | `META_COPY` |
+
+Image hashes (the 1:1 statics, uploaded as thumbnails): allinone `df50d7dc8659f1fceae3a944163fa674`, attendance
+`296b6b6d9c73f26d402fe7d862796620`, whatsapp `e59e4f14b4644b942b98bcef58d4630d`, fees
+`f7a36d65d12920bb9a70dfcbf5642b6a`, groups `7d29f313f00edfe48004f657573805d5`, learning
+`cb64de58ce90ad1d1a10f6852a16debb`.
+
+**Tutor primary texts** (two ads; passed the MSA lint and the claims guard of `check.ts`; not in `META_COPY` yet):
+
+- allinone: «مدرس دروس خصوصية ولديك مجموعات؟ نظّم مجموعاتك ومواعيدها، وسجّل الحضور بمسح بطاقة الطالب، وحصّل الرسوم
+  الشهرية واطبع الإيصال، وأرسل الغياب والدرجات إلى أولياء الأمور على واتساب من رقمك، كل ذلك في نظام واحد يعمل في
+  المتصفح على الكمبيوتر والهاتف. الباقة الأساسية: 1,140 ج.م شهريًا، شاملة الضريبة. جرّب كل المزايا مجانًا 14 يومًا،
+  دون بيانات دفع.»
+- groups: «مدرس دروس خصوصية؟ أنشئ مجموعاتك بموادها وصفوفها ومواعيدها الأسبوعية، فتُنشأ حصصها تلقائيًا وتظهر في كشف
+  الحضور، وينبّهك النظام إن تداخل موعدان. وتابع حضور كل طالب ودرجاته ومدفوعاته من صفحة واحدة. جرّب ECMS Pro مجانًا
+  14 يومًا، دون بيانات دفع.»
+
+**How the media got to Meta:** the kit's files went to the Spaces bucket through the API's `SpacesStore` on the VPS
+(`campaign-upload/…`), Meta pulled them by URL (`ads_creative_upload_media`), then the bucket objects and the VPS
+temp dir were deleted.
+
+**Before publishing (owner):**
+1. Console `admin.ecms.tadreb.live` → «الإعدادات» → «التسجيل»: the instant-signup caps to **1,000 per hour and
+   10,000 per day** (today 5 / 25, which would turn paid clicks away within the first hour). The OTP SMS budget for
+   signups is 300 a day; raise it with the caps if signups pass that.
+2. Review the drafts in Ads Manager (EGP-6 → Drafts) and publish — or tell Claude to publish
+   (`ads_activate_entity` on the campaign). Publishing spends money.
+
+**After publishing** (§8.2–§8.3): no edits for 7 days; day 3 delivery, CTR, cost per landing-page view and
+CompleteRegistration arriving on the pixel; days 7 and 14 cost per signup, StartTrial and Purchase per ad (Ads Manager +
+the console's «حسب المصدر»); pause an ad at 2× the target cost with no signup; budget +20% at most every 3–4 days when
+the cost per signup is on target; month 2: site-visitor and video-viewer retargeting and a 1% lookalike of signups.
+Expectation stated to the owner: 1,000 *paying* subscriptions a month from 20,000 EGP (20 EGP each) is not what paid
+social in Egypt delivers; month 1 is about learning the real cost per signup and per paying center.
