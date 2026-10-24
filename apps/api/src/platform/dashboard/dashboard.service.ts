@@ -31,12 +31,15 @@
  * Sources «حسب المصدر — آخر 30 يومًا» (Phase 7, P7-B): per channel (ecms_utm_channel of the row's utm, migration
  * 0011_tracking) the form leads (demo / contact / pricing; signup-made leads are counted as signups) created in the
  * last 30 days, and the signups created in them → their centers created (done) → those that paid (a `paid` event).
+ * Activation «بدء العمل خلال 3 أيام» (sales.ts; `tenant:read`): the centers (active or suspended) created in the last 30
+ * days whose 72-hour window is over, and how many of them took their first attendance inside it (tenant_activity); the
+ * younger ones are `waiting`, outside the rate.
  */
 import { Injectable } from '@nestjs/common';
 import { sql, type SQL } from 'drizzle-orm';
 import {
-  LEAD_STATUSES, PLATFORM_FUNNEL_STEPS, PLATFORM_KPI_KEYS, UTM_CHANNELS, addDays, cairoToday, saasNetOf,
-  type LeadStatus, type OpsAlertSeverityLevel, type PlatformAlertItem, type PlatformBadges, type PlatformDashboardDto, type PlatformKpi,
+  ACTIVATION_WINDOW_HOURS, LEAD_STATUSES, PLATFORM_FUNNEL_STEPS, PLATFORM_KPI_KEYS, UTM_CHANNELS, addDays, cairoToday, saasNetOf,
+  type LeadStatus, type PlatformActivationSummary, type OpsAlertSeverityLevel, type PlatformAlertItem, type PlatformBadges, type PlatformDashboardDto, type PlatformKpi,
   type PlatformKpiKey, type PlatformKpiUnit, type PlatformMetricsDay, type PlatformSourceRow, type PlatformWebVitals, type UtmChannel,
 } from '@ecms/shared';
 import { billingKpis } from '../../commerce/metrics/metrics.service.js';
@@ -45,6 +48,7 @@ import { can, pdb } from '../../core/tenancy/tenant-context.js';
 import type { PlatformConn } from '../../db/types.js';
 
 const FUNNEL_DAYS = 30;
+const ACTIVATION_DAYS = 30;
 const SOURCES_DAYS = 30;
 const VITALS_DAYS = 28;
 const SERIES_DAYS = 90;
@@ -169,6 +173,7 @@ export class DashboardService {
     const showFunnel = can('signup:read');
     const showLeads = can('lead:read');
     const showAlerts = can('ops-alert:read');
+    const showActivation = can('tenant:read');
 
     return pdb().transaction(async (tx) => {
       const conn = tx as unknown as PlatformConn;
@@ -181,6 +186,7 @@ export class DashboardService {
       const series = money ? await this.series(conn, today) : [];
       const alerts = showAlerts ? await this.alerts(conn) : [];
       const sources = await this.sources(conn, showLeads, showFunnel);
+      const activation = showActivation ? await this.activation(conn) : null;
       const counts = new Map((leads ?? []).map((r) => [r.status, r.n]));
       return {
         kpis,
@@ -190,6 +196,7 @@ export class DashboardService {
         series,
         alerts,
         sources: { days: SOURCES_DAYS, rows: sources },
+        activation,
         computedAt: now.toISOString(),
       };
     }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
@@ -292,6 +299,20 @@ export class DashboardService {
         centers: signupsToo ? num(s?.centers) : null, paying: signupsToo ? num(s?.paying) : null,
       };
     });
+  }
+
+  /** «بدء العمل خلال 3 أيام» of the centers created in the last 30 days (see the file comment). */
+  private async activation(conn: PlatformConn): Promise<PlatformActivationSummary> {
+    const window = sql.raw(`interval '${ACTIVATION_WINDOW_HOURS} hours'`);
+    const [r] = await rows<{ centers: number; activated: number; waiting: number }>(conn, sql`
+      select count(*) filter (where t.created_at <= now() - ${window})::int as centers,
+             count(*) filter (where t.created_at <= now() - ${window} and a.first_attendance_at <= t.created_at + ${window})::int as activated,
+             count(*) filter (where t.created_at > now() - ${window})::int as waiting
+        from tenants t left join tenant_activity a on a.tenant_id = t.id
+       where t.status in ('active', 'suspended') and t.created_at >= now() - make_interval(days => ${ACTIVATION_DAYS})`);
+    const centers = num(r?.centers);
+    const activated = num(r?.activated);
+    return { days: ACTIVATION_DAYS, windowHours: ACTIVATION_WINDOW_HOURS, centers, activated, waiting: num(r?.waiting), rate: pct(activated, centers) };
   }
 
   private async alerts(conn: PlatformConn): Promise<PlatformAlertItem[]> {

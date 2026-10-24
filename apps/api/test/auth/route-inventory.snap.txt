@@ -252,6 +252,7 @@ POST    /api/platform/subscriptions/:tenantId/set-plan  platform  can=subscripti
 GET     /api/platform/tenants  platform  can=tenant:read  TenantsController.list
 POST    /api/platform/tenants  platform  can=tenant:provision  TenantsController.create
 POST    /api/platform/tenants/:id/activate  platform  can=tenant:provision  TenantsController.activate
+GET     /api/platform/tenants/:id/activity  platform  can=tenant:read  TenantsController.activity
 GET     /api/platform/tenants/:id/domains  platform  can=tenant-domain:read  TenantsController.listDomains
 POST    /api/platform/tenants/:id/domains  platform  can=tenant-domain:create  TenantsController.addDomain
 GET     /api/platform/tenants/:id/limits  platform  can=tenant:read  TenantLimitsController.get
