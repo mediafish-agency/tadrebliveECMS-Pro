@@ -278,7 +278,20 @@ describe('the learning pages\' upsell target and the page intent', () => {
     expect(storageUpsell(view({ planState: undefined }))).toBe('page');
     expect(storageUpsell(null)).toBe('page');
     expect(quotaUpsellTarget('addon', null)).toBe('storage');
-    expect(quotaUpsellTarget('upgrade', null)).toBe('upgrade');
+    // the second review (F2 item 6): from a refusal, the upgrade alone frees nothing (Basic's 5 GB = the Learning plan's)
+    expect(quotaUpsellTarget('upgrade', null)).toBe('upgradeStorage');
+    expect(quotaUpsellTarget('upgrade', view())).toBe('upgradeStorage');
+    expect(quotaUpsellTarget(undefined, view())).toBe('upgradeStorage');
+    expect(upsellQuery('upgradeStorage')).toEqual({ change: 'upgrade-storage' });
+    expect(pageIntent('upgrade-storage')).toBe('upgradeStorage');
+    expect(changeDraftOf(view(), 'upgrade', 20, { morePacks: true })).toEqual({ planCode: 'learning', packs: 1 });
+    expect(changeDraftOf(view(), 'upgrade', 0, { morePacks: true })).toEqual({ planCode: 'learning', packs: 0 }); // no pack sold
+    // out of standing (a lapsed never-paid trial, locked…): the checkout chooses the plan and the packs again
+    const lapsed = view({ state: 'past_due', currentPeriodEnd: null, currentPeriodStart: null, plan: { code: 'learning', name: LEARNING.name } });
+    expect(storageUpsell(lapsed)).toBe('checkout');
+    expect(quotaUpsellTarget('upgrade', lapsed)).toBe('checkout');
+    expect(storageUpsell(view({ state: 'locked' }))).toBe('checkout');
+    expect(storageUpsell(view({ state: 'past_due' }))).toBe('upgrade'); // the payment grace after a paid period
     expect(quotaUpsellTarget('contact', learning)).toBe('contact');
     expect(quotaUpsellTarget('addon', view({ state: 'trialing' }))).toBe('checkout');
     expect(quotaUpsellTarget(undefined, learning)).toBe('storage');
