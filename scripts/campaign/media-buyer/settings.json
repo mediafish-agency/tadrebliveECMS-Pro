@@ -13,6 +13,8 @@
       "mcp__claude_ai_meta__ads_get_ad_entities",
       "mcp__claude_ai_meta__ads_get_field_context",
       "mcp__claude_ai_meta__ads_get_ad_accounts",
+      "mcp__claude_ai_meta__ads_get_ad_account_pages",
+      "mcp__claude_ai_meta__ads_get_datasets",
       "mcp__claude_ai_meta__ads_get_dataset_stats",
       "mcp__claude_ai_meta__ads_get_dataset_quality",
       "mcp__claude_ai_meta__ads_get_dataset_details",
@@ -20,6 +22,9 @@
       "mcp__claude_ai_meta__ads_get_creatives",
       "mcp__claude_ai_meta__ads_get_errors",
       "mcp__claude_ai_meta__ads_get_opportunity_score",
+      "mcp__claude_ai_meta__ads_get_ad_account_custom_audiences",
+      "mcp__claude_ai_meta__ads_get_custom_audience",
+      "mcp__claude_ai_meta__ads_get_custom_audience_adsets",
       "mcp__claude_ai_meta__ads_account_get_activity_logs",
       "mcp__claude_ai_meta__ads_insights_performance_trend",
       "mcp__claude_ai_meta__ads_insights_anomaly_signal",
@@ -27,10 +32,13 @@
       "mcp__claude_ai_meta__ads_insights_auction_ranking_benchmarks",
       "mcp__claude_ai_meta__ads_insights_industry_benchmark",
       "mcp__claude_ai_meta__ads_get_help_article",
-      "mcp__claude_ai_meta__ads_update_entity"
+      "mcp__claude_ai_meta__ads_update_entity",
+      "mcp__claude_ai_meta__ads_activate_entity",
+      "mcp__claude_ai_meta__ads_create_ad_set",
+      "mcp__claude_ai_meta__ads_create_ad",
+      "mcp__claude_ai_meta__ads_create_custom_audience"
     ],
     "deny": [
-      "mcp__claude_ai_meta__ads_activate_entity",
       "Read(//etc/**)",
       "Read(//srv/**)"
     ]
@@ -38,7 +46,7 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "mcp__claude_ai_meta__ads_update_entity",
+        "matcher": "mcp__claude_ai_meta__ads_(update_entity|activate_entity|create_ad_set|create_ad|create_custom_audience)",
         "hooks": [{ "type": "command", "command": "/usr/bin/node /root/ecms-media-buyer/guard.mjs" }]
       }
     ]

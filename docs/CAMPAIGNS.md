@@ -1339,7 +1339,8 @@ to 250 EGP.
 - **Raise the budget** when the campaign's cost per `done` signup over the last 3 days is ≤ 150 EGP with ≥ 10 `done`
   signups. Each raise is +20% of the current lifetime budget, at most once every 3 days, up to a ceiling of 40,000 EGP
   for this campaign (the owner may change it). Above 250 EGP for 3 days: no raise; rotate in new creatives instead.
-  Budget edits are staged as drafts (the Meta tools run in draft mode), so **the owner publishes them in Ads Manager**.
+  The media buyer publishes its own changes; it doesn't wait for the owner (owner, 2026-10-24: «ok but i make changes
+  as media buyer don't wait my approveal»). It reports each change afterwards.
 - **Funnel first:** if more than half of the verified signups stop before `done`, the leak is the signup wizard, not
   the ads. Fix it before any raise.
 - **Month 2:** retargeting (M-R1–M-R4) and a 1% lookalike of `done` signups once ≥ 100 exist (§8.2–8.3).
@@ -1351,8 +1352,8 @@ it exits. The owner reads it and talks to it through Remote Control (the Claude 
 | Part | Where on the VPS | In this repo (`scripts/campaign/media-buyer/`) |
 |---|---|---|
 | Brief and rules (this section) | `/root/ecms-media-buyer/CLAUDE.md` | `CLAUDE.md` |
-| Permissions: the read-only Meta tools, `ads_update_entity` and one shell command; nothing else (`dontAsk`) | `/root/ecms-media-buyer/.claude/settings.json` | `settings.json` |
-| Hook on `ads_update_entity`: allows only pausing an ad, or the campaign's lifetime budget ≤ 40,000 EGP | `/root/ecms-media-buyer/guard.mjs` | `guard.mjs` |
+| Permissions (`dontAsk`, nothing else):<br>• read-only Meta tools<br>• update, publish (`ads_activate_entity`), new ad sets / ads / audiences<br>• one shell command | `/root/ecms-media-buyer/.claude/settings.json` | `settings.json` |
+| Hook on the Meta write tools; it allows only:<br>• pausing an ad or ad set (never the campaign)<br>• the campaign's lifetime budget, up to 40,000 EGP<br>• publishing within this campaign<br>• new ad sets in this campaign, with no budget of their own, Egypt only<br>• new ads using the 24 approved creatives<br>• website, engagement and lookalike audiences | `/root/ecms-media-buyer/guard.mjs` | `guard.mjs` |
 | Signup funnel: read-only JSON (`/etc/ecms/api.env`); per ad and per day, counts of started, verified, done and paid | `/usr/local/sbin/ecms-meta-funnel` → `/usr/local/lib/ecms-meta-funnel/funnel.mjs` | `ecms-meta-funnel`, `funnel.mjs` |
 | Service and loop | `/etc/systemd/system/ecms-media-buyer.service`, `/root/ecms-media-buyer/run.sh` | `ecms-media-buyer.service`, `run.sh` |
 | Daily log | `/root/ecms-media-buyer/log.md` | — |
