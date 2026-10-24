@@ -392,11 +392,11 @@ export const HELP_SHOTS_C: Shot[] = [
       const waiting = (await physicsToday(k)).filter((r) => r.status === null);
       await posOpen(k, waiting[VIEW_NO[k.view]! % waiting.length]!.studentId);
       await k.tid('pos-tab-attendance').click();
-      await k.page.getByRole('button', { name: k.t('حصة مجموعة أخرى', 'Another group’s session') }).first().click();
+      await k.page.getByRole('button', { name: k.t('حصة مجموعة أخرى', "Another group's session") }).first().click();
       await k.settle();
     },
     hide: ['article.tile span.phase'],
-    highlights: (k) => [{ target: `xpath=//button[normalize-space()="${k.t('حصة مجموعة أخرى', 'Another group’s session')}"]`, step: 2 }],
+    highlights: (k) => [{ target: `xpath=//button[normalize-space()="${k.t('حصة مجموعة أخرى', "Another group's session")}"]`, step: 2 }],
     alt: { ar: '«حصص اليوم في المجموعات الأخرى» لتسجيل حضور طالب في حصة مجموعة أخرى', en: 'Today’s sessions in other groups, to check a student in to another group’s session' },
   },
   {
