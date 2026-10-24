@@ -1,6 +1,6 @@
 ---
 slug: quiz-questions-and-grading
-category: portal
+category: learning
 title_ar: الاختبارات الإلكترونية: أنواع الأسئلة والتصحيح
 title_en: Online quizzes: question types and grading
 excerpt_ar: تسعة أنواع من الأسئلة وتصحيح كل منها، والتصحيح اليدوي، وإعادة التصحيح، وتحليل الأسئلة، ومؤشرات الغش، والاستيراد من Word وExcel، وورقة الإجابة.
@@ -9,7 +9,7 @@ excerpt_en: Nine question types and how each is scored, grading by hand, regradi
 
 ## العربية
 
-يشرح هذا المقال أنواع أسئلة «بنك الأسئلة» وطريقة تصحيح كل منها، ومتابعة الاختبار بعد حله. أما إنشاء الاختبار وإعداداته ففي مقال [التعلّم: المقررات والاختبارات الإلكترونية](/help/portal/learning).
+يشرح هذا المقال أنواع أسئلة «بنك الأسئلة» وطريقة تصحيح كل منها، ومتابعة الاختبار بعد حله. أما إنشاء الاختبار وإعداداته ففي مقال [التعلّم: المقررات والاختبارات الإلكترونية](/help/learning/learning).
 
 > **الصلاحيات:** يكتب الأسئلة ويبني الاختبارات من لديه صلاحية «إعداد المقررات والاختبارات الإلكترونية». ويصحح المحاولات، ويعيد تصحيحها، ويقرأ «تحليل الأسئلة» من لديه صلاحية «تصحيح الاختبارات الإلكترونية». ويعمل المدرس على اختباراته فقط.
 
@@ -127,7 +127,7 @@ excerpt_en: Nine question types and how each is scored, grading by hand, regradi
 
 ## English
 
-This article explains the question types of the “Question bank”, how each one is scored, and following up a quiz after it is taken. Creating a quiz and its settings are in [Learning: online courses and quizzes](/help/portal/learning).
+This article explains the question types of the “Question bank”, how each one is scored, and following up a quiz after it is taken. Creating a quiz and its settings are in [Learning: online courses and quizzes](/help/learning/learning).
 
 > **Permissions:** anyone with “Author courses and online quizzes” writes questions and builds quizzes. Anyone with “Grade online quizzes” grades attempts, regrades them and reads the “Item analysis”. A teacher works on their own quizzes only.
 

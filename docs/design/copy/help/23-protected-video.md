@@ -1,6 +1,6 @@
 ---
 slug: protected-video
-category: portal
+category: learning
 requires: video
 title_ar: دروس الفيديو المحمي
 title_en: Protected video lessons
@@ -12,7 +12,7 @@ excerpt_en: Upload a lesson video that students watch encrypted in the portal: p
 
 «درس فيديو» درس ترفع ملفه بنفسك، فيُعالَج على خوادم المنصة ويشاهده طلابك في بوابة المركز بمشغّل محمي: مقاطع الفيديو مشفّرة ولا تعمل خارج حساب الطالب، والمشاهدة على جهاز واحد في الوقت نفسه مع حد لعدد الأجهزة، وعلى الصورة علامة مائية متحركة تكشف من سرّب الفيديو.
 
-> **قبل أن تبدأ:** الفيديو المحمي غير متاح في أي مركز حتى تتيحه له المنصة، ولو كان «التعلّم» مفعّلًا فيه. لطلب إتاحته لمركزك [تواصل معنا](/contact). وبعد الإتاحة يظهر «درس فيديو» في «إضافة درس»، وقسم «الفيديو المحمي» في «إعدادات التعلّم»، وتبويب «تنبيهات الحماية». يرفع الفيديو من لديه صلاحية «إعداد المقررات والاختبارات الإلكترونية»، ويضبط الإعدادات ويتابع التنبيهات وأجهزة الطلاب من لديه صلاحية «إدارة التعلّم». وإعداد «التعلّم» نفسه في مقال [التعلّم: المقررات والاختبارات الإلكترونية](/help/portal/learning).
+> **قبل أن تبدأ:** الفيديو المحمي غير متاح في أي مركز حتى تتيحه له المنصة، ولو كان «التعلّم» مفعّلًا فيه. لطلب إتاحته لمركزك [تواصل معنا](/contact). وبعد الإتاحة يظهر «درس فيديو» في «إضافة درس»، وقسم «الفيديو المحمي» في «إعدادات التعلّم»، وتبويب «تنبيهات الحماية». يرفع الفيديو من لديه صلاحية «إعداد المقررات والاختبارات الإلكترونية»، ويضبط الإعدادات ويتابع التنبيهات وأجهزة الطلاب من لديه صلاحية «إدارة التعلّم». وإعداد «التعلّم» نفسه في مقال [التعلّم: المقررات والاختبارات الإلكترونية](/help/learning/learning).
 
 ### 1. أضف درس فيديو وارفع الملف
 
@@ -127,7 +127,7 @@ excerpt_en: Upload a lesson video that students watch encrypted in the portal: p
 
 A “Video lesson” is a lesson whose file you upload yourself: it is processed on the platform’s servers, and your students watch it in your center’s portal in a protected player. Its video segments are encrypted and do not play outside the student’s account, it plays on one device at a time with a limit on devices, and a moving watermark on the picture reveals who leaked the video.
 
-> **Before you start:** protected video is not available in any center until the platform makes it available to it, even when “Learning” is on there. To ask for it for your center, [contact us](/contact). Once it is available, “Video lesson” appears in “Add lesson”, the “Protected video” section in “Learning settings”, and the “Protection alerts” tab. Anyone with “Author courses and online quizzes” uploads videos; anyone with “Manage learning” sets the settings and follows the alerts and the students’ devices. Setting up “Learning” itself is in [Learning: online courses and quizzes](/help/portal/learning).
+> **Before you start:** protected video is not available in any center until the platform makes it available to it, even when “Learning” is on there. To ask for it for your center, [contact us](/contact). Once it is available, “Video lesson” appears in “Add lesson”, the “Protected video” section in “Learning settings”, and the “Protection alerts” tab. Anyone with “Author courses and online quizzes” uploads videos; anyone with “Manage learning” sets the settings and follows the alerts and the students’ devices. Setting up “Learning” itself is in [Learning: online courses and quizzes](/help/learning/learning).
 
 ### 1. Add a video lesson and upload the file
 

@@ -55,6 +55,9 @@ function data(epoch: number): SiteData {
     ],
     redirects: [
       { fromPath: '/old-pricing', toPath: '/pricing', code: 301 }, { fromPath: '/promo', toPath: '/p/spring', code: 302 },
+      // a moved help article (same category, another one gone) and blog post: the automatic 301s of cms/links.ts movePost
+      { fromPath: '/help/reception/old-receipt', toPath: '/help/reception/print-receipt', code: 301 },
+      { fromPath: '/en/help/gone-category/print-receipt', toPath: '/en/help/reception/print-receipt', code: 301 }, { fromPath: '/blog/old-post', toPath: '/blog/post-1', code: 301 },
       { fromPath: '/evil', toPath: '//evil.com', code: 301 }, { fromPath: '/js', toPath: 'javascript:alert(1)', code: 301 }, { fromPath: '/bad-code', toPath: '/x', code: 307 },
     ],
     media: [],
@@ -179,6 +182,14 @@ describe('ecms-site routes', () => {
     expect(await call('/old-pricing').then((r) => [r.status, r.headers['location']])).toEqual([301, '/pricing']);
     expect(await call('/promo').then((r) => [r.status, r.headers['location'], r.headers['cache-control']])).toEqual([302, '/p/spring', 'no-store']);
     for (const p of ['/evil', '/js', '/bad-code']) expect((await call(p)).status, p).toBe(404);
+  });
+
+  it('Phase 11: a moved help article or blog post answers its 301 at the old path (content first, then cms_redirects)', async () => {
+    expect(await call('/help/reception/old-receipt').then((r) => [r.status, r.headers['location']])).toEqual([301, '/help/reception/print-receipt']);
+    expect(await call('/en/help/gone-category/print-receipt').then((r) => [r.status, r.headers['location']])).toEqual([301, '/en/help/reception/print-receipt']);
+    expect(await call('/blog/old-post').then((r) => [r.status, r.headers['location']])).toEqual([301, '/blog/post-1']);
+    expect((await call('/help/reception/print-receipt')).status).toBe(200);
+    for (const p of ['/help/reception/nothing', '/help/gone-category/print-receipt', '/blog/nothing']) expect((await call(p)).status, p).toBe(404);
   });
 
   it('/signin redirects only to an existing center’s own sign-in page — never an open redirect', async () => {
@@ -477,7 +488,7 @@ describe('pieces behind the server', () => {
     d.plans.push({ ...d.plans[0]!, period: 'month', amountGross: '1140.00', currency: 'EGP' }, { ...d.plans[0]!, period: 'year', amountGross: 0, currency: 'EGP' });
     const s = buildSnapshot(d);
     expect(s.pages.map((p) => p.id)).toEqual([1, 2, 3, 4, 5, 6]);
-    expect([...s.redirects.keys()].sort()).toEqual(['/old-pricing', '/promo']);
+    expect([...s.redirects.keys()].sort()).toEqual(['/blog/old-post', '/en/help/gone-category/print-receipt', '/help/reception/old-receipt', '/old-pricing', '/promo']);
     expect(s.media.size).toBe(0);
     expect(s.plans.plans).toHaveLength(1);
     expect(s.plans.plans[0]!.prices).toEqual([{ period: 'month', amountGross: 1140, currency: 'EGP' }]);

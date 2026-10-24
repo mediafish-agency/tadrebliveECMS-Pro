@@ -1,6 +1,6 @@
 ---
 slug: learning
-category: portal
+category: learning
 title_ar: التعلّم: المقررات والاختبارات الإلكترونية
 title_en: Learning: online courses and quizzes
 excerpt_ar: مقررات بدروسها واختبارات إلكترونية يدرسها طلابك في بوابة المركز: الإتاحة، ودخول الطلاب، ومن يدرس كل مقرر، وحدود الحماية.
@@ -26,7 +26,7 @@ excerpt_en: Courses, lessons and online quizzes in your center’s portal: turni
 ### 3. أنشئ مقررًا وأضف دروسه
 
 المقرر وحدات، وكل وحدة دروس من خمسة أنواع:
-- **درس نصي:** فقرات وعناوين وجداول وصور، ومعادلات رياضية وفيزيائية ورموز كيميائية، وإطارات ملاحظة ورسوم توضيحية وصيغ بنائية (انظر [أدوات كتابة الدروس](/help/portal/lesson-content-tools)).
+- **درس نصي:** فقرات وعناوين وجداول وصور، ومعادلات رياضية وفيزيائية ورموز كيميائية، وإطارات ملاحظة ورسوم توضيحية وصيغ بنائية (انظر [أدوات كتابة الدروس](/help/learning/lesson-content-tools)).
 - **ملف PDF** يفتحه الطالب من الدرس.
 - **فيديو YouTube** برابطه.
 - **فيديو من منصة أخرى:** الصق رابط الفيديو أو كود التضمين من Vimeo أو Google Drive أو Facebook أو أي منصة أخرى، فيظهر اسم المنصة ومعاينة للفيديو.
@@ -44,7 +44,7 @@ excerpt_en: Courses, lessons and online quizzes in your center’s portal: turni
 
 ### 5. أعدّ الاختبارات الإلكترونية
 
-اكتب أسئلتك في بنك الأسئلة بتسعة أنواع، منها «اختيار من متعدد (إجابة واحدة)» و«صواب أو خطأ» و«إجابة رقمية» و«سؤال مقالي». ثم أنشئ الاختبار من أسئلة تختارها أو تُسحب عشوائيًا من البنك، وحدد مدته ومواعيده وما يراه الطالب بعد التسليم. يُصحَّح الاختبار تلقائيًا عدا الأسئلة المقالية التي يصححها المدرس، ويمكن ربطه باختبار في «الاختبارات» فتنتقل درجاته إليه. أنواع الأسئلة وتصحيحها في مقال [الاختبارات الإلكترونية: أنواع الأسئلة والتصحيح](/help/portal/quiz-questions-and-grading).
+اكتب أسئلتك في بنك الأسئلة بتسعة أنواع، منها «اختيار من متعدد (إجابة واحدة)» و«صواب أو خطأ» و«إجابة رقمية» و«سؤال مقالي». ثم أنشئ الاختبار من أسئلة تختارها أو تُسحب عشوائيًا من البنك، وحدد مدته ومواعيده وما يراه الطالب بعد التسليم. يُصحَّح الاختبار تلقائيًا عدا الأسئلة المقالية التي يصححها المدرس، ويمكن ربطه باختبار في «الاختبارات» فتنتقل درجاته إليه. أنواع الأسئلة وتصحيحها في مقال [الاختبارات الإلكترونية: أنواع الأسئلة والتصحيح](/help/learning/quiz-questions-and-grading).
 
 ![اختبار الوحدة الأولى: ثمانية أسئلة من بنك الأسئلة بأنواعها، و«إضافة أسئلة من البنك» و«إضافة مجموعة عشوائية»](media:feat.learning.quiz-builder.desk.ar "browser: أسئلة الاختبار من بنك الأسئلة")
 
@@ -88,7 +88,7 @@ At their first entry into “Learning”, every student or guardian reads the �
 ### 3. Create a course and add its lessons
 
 A course is made of units, and each unit of lessons of five kinds:
-- **Text lesson:** paragraphs, headings, tables and pictures, with math, physics and chemistry formulas, note boxes, diagrams and structural formulas (see [Lesson tools](/help/portal/lesson-content-tools)).
+- **Text lesson:** paragraphs, headings, tables and pictures, with math, physics and chemistry formulas, note boxes, diagrams and structural formulas (see [Lesson tools](/help/learning/lesson-content-tools)).
 - **PDF file**, which the student opens from the lesson.
 - **YouTube video**, by its link.
 - **Video from another platform:** paste the video’s link or its embed code from Vimeo, Google Drive, Facebook or any other platform; the platform’s name and a preview of the video appear.
@@ -106,7 +106,7 @@ You open a course with one or more rules: “All the center’s students”, “
 
 ### 5. Prepare the online quizzes
 
-Write your questions in the question bank, in nine types, among them “Multiple choice (one answer)”, “True or false”, “Numeric answer” and “Essay”. Then build the quiz from questions you pick or that are drawn at random from the bank, and set its duration, its dates and what the student sees after submitting. The quiz is graded automatically, except essays, which the teacher grades, and it can be linked to an exam in “Exams” so that its marks go there. The question types and their grading are in [Online quizzes: question types and grading](/help/portal/quiz-questions-and-grading).
+Write your questions in the question bank, in nine types, among them “Multiple choice (one answer)”, “True or false”, “Numeric answer” and “Essay”. Then build the quiz from questions you pick or that are drawn at random from the bank, and set its duration, its dates and what the student sees after submitting. The quiz is graded automatically, except essays, which the teacher grades, and it can be linked to an exam in “Exams” so that its marks go there. The question types and their grading are in [Online quizzes: question types and grading](/help/learning/quiz-questions-and-grading).
 
 ![The Unit 1 quiz: eight questions of several types from the question bank, with Add questions from the bank and Add a random set](media:feat.learning.quiz-builder.desk.en "browser: the quiz’s questions from the question bank")
 

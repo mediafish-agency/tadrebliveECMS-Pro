@@ -1,6 +1,6 @@
 ---
 slug: lesson-content-tools
-category: portal
+category: learning
 title_ar: أدوات كتابة الدروس: الإطارات والرسوم والصيغ
 title_en: Lesson tools: boxes, diagrams and formulas
 excerpt_ar: أضف إلى الدروس والأسئلة إطارات ملاحظة، ورسومًا توضيحية بأسهم ورموز كهربية، وصيغًا بنائية للمركبات، ومعادلات رياضية وكيميائية.

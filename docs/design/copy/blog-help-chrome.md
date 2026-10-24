@@ -95,16 +95,17 @@ Category leads (one line under the category name; the names and slugs are in `he
 
 | Category | AR | EN |
 |---|---|---|
-| `getting-started` | إنشاء حسابك، والصفحة الرئيسية، والمجموعات ومواعيدها، واستيراد الطلاب. | Creating your account, the home page, groups and their schedules, and importing students. |
+| `getting-started` | إنشاء حسابك، والصفحة الرئيسية، والبيانات الأساسية، والمجموعات ومواعيدها، وصفحة الطالب، واستيراد بياناتك. | Creating your account, the home page, master data, groups and their schedules, the student page, and importing your data. |
 | `attendance` | كشف الحصة، وجهاز الحضور الذاتي، وبطاقات الطلاب. | The session register, the self check-in device and student cards. |
-| `reception` | شاشة الاستقبال، والطابعة الحرارية، وقارئ الرموز، والإيصالات. | The reception screen, the thermal printer, the scanner and receipts. |
+| `reception` | شاشة الاستقبال وتبويباتها، والطابعة الحرارية، وقارئ الرموز، والإيصالات. | The reception screen and its tabs, the thermal printer, the scanner and receipts. |
 | `payments` | خطط الدفع، والمستحقات، والرصيد، والاسترداد. | Payment plans, dues, credit and refunds. |
 | `marks` | التسميع والواجب، والاختبارات، ورابط النتائج. | Recitation and homework, exams and the results link. |
 | `messages` | رسائل واتساب لأولياء الأمور، وربط رقم المركز على واتساب للأعمال، ومحادثات واتساب. | WhatsApp messages to parents, connecting the center’s WhatsApp Business number, and WhatsApp chats. |
-| `website` | إنشاء موقع المركز وتصميمه ونشره، وطلبات الالتحاق. | Building, designing and publishing your center’s website, and its inquiries. |
+| `website` | إنشاء موقع المركز وتصميمه ونشره، وطلبات الالتحاق، ورابط المركز ونطاقه الخاص. | Building, designing and publishing your center’s website, its inquiries, and the center’s address and custom domain. |
 | `portal` | تفعيل البوابة، ومن يدخلها، وما يظهر فيها، وروابط الدخول. | Turning the portal on, who signs in, what it shows and login links. |
+| `learning` | إعداد المقررات والدروس والاختبارات الإلكترونية وتصحيحها، وأدوات كتابة الدروس، ودليل الطلاب وأولياء الأمور. | Building courses, lessons and online quizzes and grading them, the lesson tools, and the guide for students and guardians. |
 | `subscription` | الدفع عبر فوري، والفواتير، والتجديد، والإلغاء. | Paying with Fawry, invoices, renewals and cancelling. |
-| `admin` | إعدادات المركز، والمستخدمون والأدوار، والإشعارات والإعلانات، وربط المنصة التعليمية. | Center settings, users and roles, notifications and announcements, and the learning platform. |
+| `admin` | إعدادات المركز، والمستخدمون والأدوار، والقوائم والتصدير، وإعداداتي وأجهزتي، والإشعارات والإعلانات، وربط المنصة التعليمية. | Center settings, users and roles, lists and exports, my settings and devices, notifications and announcements, and the learning platform. |
 
 ## Article page (`/help/:cat/:slug`)
 

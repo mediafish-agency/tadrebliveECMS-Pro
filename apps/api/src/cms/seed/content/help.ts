@@ -2161,7 +2161,7 @@ export const HELP_ARTICLES: readonly SeedArticle[] = [
         '',
         '### مساحة ملفات التعلّم',
         '',
-        'تشمل «باقة التعلّم» 5 جيجابايت لملفات التعلّم، وتضيف كل حزمة من «مساحة تعلّم إضافية 5 جيجابايت» 5 جيجابايت. تُحسب منها ملفات PDF والصور والرسوم في الدروس، والفيديوهات التي ترفعها بعد تحويلها بكل جوداتها؛ ولا يُحسب الملف الأصلي للفيديو الذي يُحفظ 30 يومًا لإعادة المعالجة. والتفاصيل في [التعلّم: المقررات والاختبارات الإلكترونية](/help/portal/learning).',
+        'تشمل «باقة التعلّم» 5 جيجابايت لملفات التعلّم، وتضيف كل حزمة من «مساحة تعلّم إضافية 5 جيجابايت» 5 جيجابايت. تُحسب منها ملفات PDF والصور والرسوم في الدروس، والفيديوهات التي ترفعها بعد تحويلها بكل جوداتها؛ ولا يُحسب الملف الأصلي للفيديو الذي يُحفظ 30 يومًا لإعادة المعالجة. والتفاصيل في [التعلّم: المقررات والاختبارات الإلكترونية](/help/learning/learning).',
         '',
         '![«باقتك»: ما تشمله باقة التعلّم، و«مساحة التعلّم» المستخدمة من 5 جيجابايت في الباقة و5 جيجابايت إضافية، وزرا «زيادة المساحة» و«تغيير الباقة عند التجديد»](media:feat.learning.storage.desk.ar "browser: مساحة التعلّم في «باقتك»")',
         '',
@@ -2256,7 +2256,7 @@ export const HELP_ARTICLES: readonly SeedArticle[] = [
         '',
         '### Learning storage',
         '',
-        'The Learning plan includes 5 GB for learning files, and each “Extra learning storage 5 GB” pack adds 5 GB. The PDFs, pictures and diagrams in your lessons count, and so do the videos you upload, once converted, in all their qualities; a video’s original file, kept for 30 days for reprocessing, does not. The details are in [Learning: online courses and quizzes](/help/portal/learning).',
+        'The Learning plan includes 5 GB for learning files, and each “Extra learning storage 5 GB” pack adds 5 GB. The PDFs, pictures and diagrams in your lessons count, and so do the videos you upload, once converted, in all their qualities; a video’s original file, kept for 30 days for reprocessing, does not. The details are in [Learning: online courses and quizzes](/help/learning/learning).',
         '',
         '![Your plan: what the Learning plan includes, the learning storage used of 5 GB in the plan and 5 GB extra, and the Add storage and Change at the renewal buttons](media:feat.learning.storage.desk.en "browser: the learning storage in Your plan")',
         '',
@@ -2655,7 +2655,7 @@ export const HELP_ARTICLES: readonly SeedArticle[] = [
   {
     file: '21-learning.md',
     slug: 'learning',
-    category: 'portal',
+    category: 'learning',
     title: l('التعلّم: المقررات والاختبارات الإلكترونية', 'Learning: online courses and quizzes'),
     excerpt: l('مقررات بدروسها واختبارات إلكترونية يدرسها طلابك في بوابة المركز: الإتاحة، ودخول الطلاب، ومن يدرس كل مقرر، وحدود الحماية.', 'Courses, lessons and online quizzes in your center’s portal: turning it on, student sign-in, who studies what, and the protection limits.'),
     body: {
@@ -2677,7 +2677,7 @@ export const HELP_ARTICLES: readonly SeedArticle[] = [
         '### 3. أنشئ مقررًا وأضف دروسه',
         '',
         'المقرر وحدات، وكل وحدة دروس من خمسة أنواع:',
-        '- **درس نصي:** فقرات وعناوين وجداول وصور، ومعادلات رياضية وفيزيائية ورموز كيميائية، وإطارات ملاحظة ورسوم توضيحية وصيغ بنائية (انظر [أدوات كتابة الدروس](/help/portal/lesson-content-tools)).',
+        '- **درس نصي:** فقرات وعناوين وجداول وصور، ومعادلات رياضية وفيزيائية ورموز كيميائية، وإطارات ملاحظة ورسوم توضيحية وصيغ بنائية (انظر [أدوات كتابة الدروس](/help/learning/lesson-content-tools)).',
         '- **ملف PDF** يفتحه الطالب من الدرس.',
         '- **فيديو YouTube** برابطه.',
         '- **فيديو من منصة أخرى:** الصق رابط الفيديو أو كود التضمين من Vimeo أو Google Drive أو Facebook أو أي منصة أخرى، فيظهر اسم المنصة ومعاينة للفيديو.',
@@ -2695,7 +2695,7 @@ export const HELP_ARTICLES: readonly SeedArticle[] = [
         '',
         '### 5. أعدّ الاختبارات الإلكترونية',
         '',
-        'اكتب أسئلتك في بنك الأسئلة بتسعة أنواع، منها «اختيار من متعدد (إجابة واحدة)» و«صواب أو خطأ» و«إجابة رقمية» و«سؤال مقالي». ثم أنشئ الاختبار من أسئلة تختارها أو تُسحب عشوائيًا من البنك، وحدد مدته ومواعيده وما يراه الطالب بعد التسليم. يُصحَّح الاختبار تلقائيًا عدا الأسئلة المقالية التي يصححها المدرس، ويمكن ربطه باختبار في «الاختبارات» فتنتقل درجاته إليه. أنواع الأسئلة وتصحيحها في مقال [الاختبارات الإلكترونية: أنواع الأسئلة والتصحيح](/help/portal/quiz-questions-and-grading).',
+        'اكتب أسئلتك في بنك الأسئلة بتسعة أنواع، منها «اختيار من متعدد (إجابة واحدة)» و«صواب أو خطأ» و«إجابة رقمية» و«سؤال مقالي». ثم أنشئ الاختبار من أسئلة تختارها أو تُسحب عشوائيًا من البنك، وحدد مدته ومواعيده وما يراه الطالب بعد التسليم. يُصحَّح الاختبار تلقائيًا عدا الأسئلة المقالية التي يصححها المدرس، ويمكن ربطه باختبار في «الاختبارات» فتنتقل درجاته إليه. أنواع الأسئلة وتصحيحها في مقال [الاختبارات الإلكترونية: أنواع الأسئلة والتصحيح](/help/learning/quiz-questions-and-grading).',
         '',
         '![اختبار الوحدة الأولى: ثمانية أسئلة من بنك الأسئلة بأنواعها، و«إضافة أسئلة من البنك» و«إضافة مجموعة عشوائية»](media:feat.learning.quiz-builder.desk.ar "browser: أسئلة الاختبار من بنك الأسئلة")',
         '',
@@ -2738,7 +2738,7 @@ export const HELP_ARTICLES: readonly SeedArticle[] = [
         '### 3. Create a course and add its lessons',
         '',
         'A course is made of units, and each unit of lessons of five kinds:',
-        '- **Text lesson:** paragraphs, headings, tables and pictures, with math, physics and chemistry formulas, note boxes, diagrams and structural formulas (see [Lesson tools](/help/portal/lesson-content-tools)).',
+        '- **Text lesson:** paragraphs, headings, tables and pictures, with math, physics and chemistry formulas, note boxes, diagrams and structural formulas (see [Lesson tools](/help/learning/lesson-content-tools)).',
         '- **PDF file**, which the student opens from the lesson.',
         '- **YouTube video**, by its link.',
         '- **Video from another platform:** paste the video’s link or its embed code from Vimeo, Google Drive, Facebook or any other platform; the platform’s name and a preview of the video appear.',
@@ -2756,7 +2756,7 @@ export const HELP_ARTICLES: readonly SeedArticle[] = [
         '',
         '### 5. Prepare the online quizzes',
         '',
-        'Write your questions in the question bank, in nine types, among them “Multiple choice (one answer)”, “True or false”, “Numeric answer” and “Essay”. Then build the quiz from questions you pick or that are drawn at random from the bank, and set its duration, its dates and what the student sees after submitting. The quiz is graded automatically, except essays, which the teacher grades, and it can be linked to an exam in “Exams” so that its marks go there. The question types and their grading are in [Online quizzes: question types and grading](/help/portal/quiz-questions-and-grading).',
+        'Write your questions in the question bank, in nine types, among them “Multiple choice (one answer)”, “True or false”, “Numeric answer” and “Essay”. Then build the quiz from questions you pick or that are drawn at random from the bank, and set its duration, its dates and what the student sees after submitting. The quiz is graded automatically, except essays, which the teacher grades, and it can be linked to an exam in “Exams” so that its marks go there. The question types and their grading are in [Online quizzes: question types and grading](/help/learning/quiz-questions-and-grading).',
         '',
         '![The Unit 1 quiz: eight questions of several types from the question bank, with Add questions from the bank and Add a random set](media:feat.learning.quiz-builder.desk.en "browser: the quiz’s questions from the question bank")',
         '',
@@ -2857,7 +2857,7 @@ export const HELP_ARTICLES: readonly SeedArticle[] = [
   {
     file: '23-protected-video.md',
     slug: 'protected-video',
-    category: 'portal',
+    category: 'learning',
     // protected video is offered to no center yet: held until it is (cms/seed/gates.ts `video`); no article links here
     requires: 'video',
     title: l('دروس الفيديو المحمي', 'Protected video lessons'),
@@ -2866,7 +2866,7 @@ export const HELP_ARTICLES: readonly SeedArticle[] = [
       ar: md(
         '«درس فيديو» درس ترفع ملفه بنفسك، فيُعالَج على خوادم المنصة ويشاهده طلابك في بوابة المركز بمشغّل محمي: مقاطع الفيديو مشفّرة ولا تعمل خارج حساب الطالب، والمشاهدة على جهاز واحد في الوقت نفسه مع حد لعدد الأجهزة، وعلى الصورة علامة مائية متحركة تكشف من سرّب الفيديو.',
         '',
-        '> **قبل أن تبدأ:** الفيديو المحمي غير متاح في أي مركز حتى تتيحه له المنصة، ولو كان «التعلّم» مفعّلًا فيه. لطلب إتاحته لمركزك [تواصل معنا](/contact). وبعد الإتاحة يظهر «درس فيديو» في «إضافة درس»، وقسم «الفيديو المحمي» في «إعدادات التعلّم»، وتبويب «تنبيهات الحماية». يرفع الفيديو من لديه صلاحية «إعداد المقررات والاختبارات الإلكترونية»، ويضبط الإعدادات ويتابع التنبيهات وأجهزة الطلاب من لديه صلاحية «إدارة التعلّم». وإعداد «التعلّم» نفسه في مقال [التعلّم: المقررات والاختبارات الإلكترونية](/help/portal/learning).',
+        '> **قبل أن تبدأ:** الفيديو المحمي غير متاح في أي مركز حتى تتيحه له المنصة، ولو كان «التعلّم» مفعّلًا فيه. لطلب إتاحته لمركزك [تواصل معنا](/contact). وبعد الإتاحة يظهر «درس فيديو» في «إضافة درس»، وقسم «الفيديو المحمي» في «إعدادات التعلّم»، وتبويب «تنبيهات الحماية». يرفع الفيديو من لديه صلاحية «إعداد المقررات والاختبارات الإلكترونية»، ويضبط الإعدادات ويتابع التنبيهات وأجهزة الطلاب من لديه صلاحية «إدارة التعلّم». وإعداد «التعلّم» نفسه في مقال [التعلّم: المقررات والاختبارات الإلكترونية](/help/learning/learning).',
         '',
         '### 1. أضف درس فيديو وارفع الملف',
         '',
@@ -2980,7 +2980,7 @@ export const HELP_ARTICLES: readonly SeedArticle[] = [
       en: md(
         'A “Video lesson” is a lesson whose file you upload yourself: it is processed on the platform’s servers, and your students watch it in your center’s portal in a protected player. Its video segments are encrypted and do not play outside the student’s account, it plays on one device at a time with a limit on devices, and a moving watermark on the picture reveals who leaked the video.',
         '',
-        '> **Before you start:** protected video is not available in any center until the platform makes it available to it, even when “Learning” is on there. To ask for it for your center, [contact us](/contact). Once it is available, “Video lesson” appears in “Add lesson”, the “Protected video” section in “Learning settings”, and the “Protection alerts” tab. Anyone with “Author courses and online quizzes” uploads videos; anyone with “Manage learning” sets the settings and follows the alerts and the students’ devices. Setting up “Learning” itself is in [Learning: online courses and quizzes](/help/portal/learning).',
+        '> **Before you start:** protected video is not available in any center until the platform makes it available to it, even when “Learning” is on there. To ask for it for your center, [contact us](/contact). Once it is available, “Video lesson” appears in “Add lesson”, the “Protected video” section in “Learning settings”, and the “Protection alerts” tab. Anyone with “Author courses and online quizzes” uploads videos; anyone with “Manage learning” sets the settings and follows the alerts and the students’ devices. Setting up “Learning” itself is in [Learning: online courses and quizzes](/help/learning/learning).',
         '',
         '### 1. Add a video lesson and upload the file',
         '',
@@ -3096,12 +3096,12 @@ export const HELP_ARTICLES: readonly SeedArticle[] = [
   {
     file: '24-quiz-questions-and-grading.md',
     slug: 'quiz-questions-and-grading',
-    category: 'portal',
+    category: 'learning',
     title: l('الاختبارات الإلكترونية: أنواع الأسئلة والتصحيح', 'Online quizzes: question types and grading'),
     excerpt: l('تسعة أنواع من الأسئلة وتصحيح كل منها، والتصحيح اليدوي، وإعادة التصحيح، وتحليل الأسئلة، ومؤشرات الغش، والاستيراد من Word وExcel، وورقة الإجابة.', 'Nine question types and how each is scored, grading by hand, regrading, item analysis, cheating signals, importing from Word and Excel, and the answer sheet.'),
     body: {
       ar: md(
-        'يشرح هذا المقال أنواع أسئلة «بنك الأسئلة» وطريقة تصحيح كل منها، ومتابعة الاختبار بعد حله. أما إنشاء الاختبار وإعداداته ففي مقال [التعلّم: المقررات والاختبارات الإلكترونية](/help/portal/learning).',
+        'يشرح هذا المقال أنواع أسئلة «بنك الأسئلة» وطريقة تصحيح كل منها، ومتابعة الاختبار بعد حله. أما إنشاء الاختبار وإعداداته ففي مقال [التعلّم: المقررات والاختبارات الإلكترونية](/help/learning/learning).',
         '',
         '> **الصلاحيات:** يكتب الأسئلة ويبني الاختبارات من لديه صلاحية «إعداد المقررات والاختبارات الإلكترونية». ويصحح المحاولات، ويعيد تصحيحها، ويقرأ «تحليل الأسئلة» من لديه صلاحية «تصحيح الاختبارات الإلكترونية». ويعمل المدرس على اختباراته فقط.',
         '',
@@ -3218,7 +3218,7 @@ export const HELP_ARTICLES: readonly SeedArticle[] = [
         '- **نشر اختبار مغلق مرة أخرى:** يستطيع الطلاب بدء محاولات جديدة، ومن رأى الإجابات الصحيحة في المراجعة بعد الإغلاق سيعرفها. لذلك يسألك النظام «إعادة نشر اختبار مغلق؟» قبل النشر. لإتاحة محاولة لطالب واحد استخدم «إتاحة محاولة إضافية» من «المحاولات والتصحيح»، أو أنشئ اختبارًا جديدًا بأسئلة مختلفة.',
       ),
       en: md(
-        'This article explains the question types of the “Question bank”, how each one is scored, and following up a quiz after it is taken. Creating a quiz and its settings are in [Learning: online courses and quizzes](/help/portal/learning).',
+        'This article explains the question types of the “Question bank”, how each one is scored, and following up a quiz after it is taken. Creating a quiz and its settings are in [Learning: online courses and quizzes](/help/learning/learning).',
         '',
         '> **Permissions:** anyone with “Author courses and online quizzes” writes questions and builds quizzes. Anyone with “Grade online quizzes” grades attempts, regrades them and reads the “Item analysis”. A teacher works on their own quizzes only.',
         '',
@@ -3339,7 +3339,7 @@ export const HELP_ARTICLES: readonly SeedArticle[] = [
   {
     file: '25-lesson-content-tools.md',
     slug: 'lesson-content-tools',
-    category: 'portal',
+    category: 'learning',
     title: l('أدوات كتابة الدروس: الإطارات والرسوم والصيغ', 'Lesson tools: boxes, diagrams and formulas'),
     excerpt: l('أضف إلى الدروس والأسئلة إطارات ملاحظة، ورسومًا توضيحية بأسهم ورموز كهربية، وصيغًا بنائية للمركبات، ومعادلات رياضية وكيميائية.', 'Add note boxes, diagrams with arrows and circuit symbols, structural formulas and math and chemistry equations to your lessons and questions.'),
     body: {

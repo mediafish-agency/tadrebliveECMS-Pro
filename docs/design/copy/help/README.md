@@ -14,6 +14,7 @@ own labels (`public/i18n/**`), quoted with «» in Arabic and “” in English.
 | `messages` | رسائل أولياء الأمور | Messages to parents | `message-circle` |
 | `website` | موقع المركز | Center website | `globe` |
 | `portal` | بوابة الطلاب وأولياء الأمور | Student and guardian portal | `smartphone` |
+| `learning` | التعلّم | Learning | `presentation` |
 | `subscription` | اشتراك المركز | Center subscription | `credit-card` |
 | `admin` | الإدارة | Administration | `shield-check` |
 
@@ -39,11 +40,11 @@ own labels (`public/i18n/**`), quoted with «» in Arabic and “” in English.
 | 18 | `18-notifications.md` | admin | الإشعارات والإعلانات | Notifications and announcements |
 | 19 | `19-dashboard.md` | getting-started | الصفحة الرئيسية ومؤشراتها | The home page and its figures |
 | 20 | `20-center-settings.md` | admin | إعدادات المركز: الهوية والشعار والإيصال | Center settings: identity, logo and receipt |
-| 21 | `21-learning.md` | portal | التعلّم: المقررات والاختبارات الإلكترونية | Learning: online courses and quizzes |
+| 21 | `21-learning.md` | learning | التعلّم: المقررات والاختبارات الإلكترونية | Learning: online courses and quizzes |
 | 22 | `22-kiosk-tablet.md` | attendance | جهاز لوحي للحضور الذاتي بتطبيق المحمول | A self check-in tablet with the mobile app |
-| 23 | `23-protected-video.md` | portal | دروس الفيديو المحمي | Protected video lessons |
-| 24 | `24-quiz-questions-and-grading.md` | portal | الاختبارات الإلكترونية: أنواع الأسئلة والتصحيح | Online quizzes: question types and grading |
-| 25 | `25-lesson-content-tools.md` | portal | أدوات كتابة الدروس: الإطارات والرسوم والصيغ | Lesson tools: boxes, diagrams and formulas |
+| 23 | `23-protected-video.md` | learning | دروس الفيديو المحمي | Protected video lessons |
+| 24 | `24-quiz-questions-and-grading.md` | learning | الاختبارات الإلكترونية: أنواع الأسئلة والتصحيح | Online quizzes: question types and grading |
+| 25 | `25-lesson-content-tools.md` | learning | أدوات كتابة الدروس: الإطارات والرسوم والصيغ | Lesson tools: boxes, diagrams and formulas |
 
 **Held until the app ships (R5, 2026-10-22):** article 22 describes the mobile app, which the owner paused. Its front
 matter says `requires: apps` (`cms/seed/content/help.ts`, `cms/seed/gates.ts`): the fresh seed leaves it out and
