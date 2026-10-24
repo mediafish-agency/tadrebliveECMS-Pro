@@ -3,7 +3,7 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TuiButton, TuiIcon, TuiLoader, TuiSlider } from '@taiga-ui/core';
-import { LEARNING_ERRORS, type L } from '@ecms/shared';
+import { LEARNING_ERRORS, localizeDeviceLabel, type L } from '@ecms/shared';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { LrnPlayerCore, type HlsStatic, type LrnPlayTransport, type LrnPlayerSnapshot } from '@ecms/client/learn/player-core';
 import { LRN_SPEEDS, clockOf } from '@ecms/client/learn/player-config';
@@ -216,7 +216,9 @@ export class LrnPlayer {
       const code = f?.error?.code ?? f?.code;
       // the API's own sentence for a code shared does not list (learn_native_off, too_many_requests…), else ours
       const text = code && code in LEARNING_ERRORS ? err(code as keyof typeof LEARNING_ERRORS) : typeof f?.error?.message === 'string' ? f.error.message : this.t(this.text.failed);
-      const devices = code === 'learn_device_limit' ? (f?.error?.details?.devices ?? []).map((d) => String(d.label ?? '')).filter(Boolean).slice(0, 5) : [];
+      // the devices' labels in the reader's language (Q1; the API answers in the request's, a language switch since follows)
+      const devices = code === 'learn_device_limit'
+        ? (f?.error?.details?.devices ?? []).map((d) => localizeDeviceLabel(String(d.label ?? ''), this.i18n.lang()) ?? '').filter(Boolean).slice(0, 5) : [];
       const final = code === 'learn_app_only' || code === 'learn_video_off' || code === 'learn_views_used' || code === 'learn_native_off' || code === 'learn_device_limit';
       return say(text, final ? null : { kind: 'restart', label: this.text.retry }, devices);
     }

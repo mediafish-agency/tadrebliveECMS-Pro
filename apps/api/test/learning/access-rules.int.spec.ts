@@ -226,6 +226,9 @@ describe.skipIf(!w.up)('the student tab', () => {
     expect(admin.status).toBe(200);
     expect(admin.body.courses.map((c) => [c.courseId, c.sources])).toEqual(expect.arrayContaining([[courseA, ['paid_month']], [courseB, ['all_students']]]));
     expect(admin.body.devices.map((d) => d.label).sort()).toEqual(['Chrome على Android', 'Safari']);
+    // Q1: the reader's language, whatever the label was stored in
+    const english = await w.call<LrnStudentTabDto>('GET', LEARNING_PATHS.student(st.paid), { token: await token('admin'), lang: 'en' });
+    expect(english.body.devices.map((d) => d.label).sort()).toEqual(['Chrome on Android', 'Safari']);
     expect(admin.body.credential).toEqual({ state: 'none', issuedAt: null, lastUsedAt: null });
     const teacher = await w.call<LrnStudentTabDto>('GET', LEARNING_PATHS.student(st.paid), { token: await token('teacherA') });
     expect(teacher.body.courses.map((c) => [c.courseId, c.sources])).toEqual([[courseA, ['allowed']]]);

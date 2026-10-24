@@ -4,7 +4,10 @@ import { PortalApi } from '@ecms/client/portal/portal-api';
 import { loadProblem, portalMessage, type LoadProblem, type PortalMessage } from '@ecms/client/portal/portal-errors';
 import { PortalSession } from '../portal-session';
 
-/** A device's icon from its label («Chrome على Android», «Safari على iPhone», «Edge على Windows»). */
+/**
+ * A device's icon from its label («Chrome على Android», «Safari على iPhone», "Edge on Windows"): the systems' names are
+ * the same in both languages, so the label as stored and as shown (Q1: localizeDeviceLabel) give the same icon.
+ */
 export function deviceIcon(label: string | null): string {
   return label && /windows|mac|linux|chrome ?os/i.test(label) && !/android|iphone|ipad/i.test(label) ? '@tui.monitor' : '@tui.smartphone';
 }

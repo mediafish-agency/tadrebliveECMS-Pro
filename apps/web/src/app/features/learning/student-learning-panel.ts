@@ -3,11 +3,11 @@ import { Router } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TuiButton, TuiIcon, TuiLoader } from '@taiga-ui/core';
 import { TuiBadge, TuiButtonLoading, TuiProgress } from '@taiga-ui/kit';
-import { LRN_ACCESS_KIND_LABELS, LRN_TID, type LrnCredentialIssued, type LrnLearnerSource, type LrnStudentTabDto } from '@ecms/shared';
+import { LRN_ACCESS_KIND_LABELS, LRN_TID, localizeDeviceLabel, type LrnCredentialIssued, type LrnLearnerSource, type LrnStudentTabDto } from '@ecms/shared';
 import { AuthService } from '../../core/auth/auth.service';
 import { Toast } from '../../core/feedback/toast.service';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
-import { AppDatePipe } from '../../core/i18n/pipes';
+import { AppDatePipe, DeviceLabelPipe } from '../../core/i18n/pipes';
 import { ConfirmService } from '../../shared/ui/confirm-dialog';
 import { StatusBadge } from '../../shared/ui/status-badge';
 import { LearningApi } from './learning-api';
@@ -26,7 +26,7 @@ import { LrnSlipStore, slipQr } from './lrn-slips';
  */
 @Component({
   selector: 'ecms-student-learning-panel',
-  imports: [TranslocoPipe, TuiBadge, TuiButton, TuiButtonLoading, TuiIcon, TuiLoader, TuiProgress, AppDatePipe, StatusBadge],
+  imports: [TranslocoPipe, TuiBadge, TuiButton, TuiButtonLoading, TuiIcon, TuiLoader, TuiProgress, AppDatePipe, DeviceLabelPipe, StatusBadge],
   providers: [LEARNING_SCOPE],
   styles: `
     :host { display: flex; flex-direction: column; gap: var(--ecms-space-4); }
@@ -118,7 +118,7 @@ import { LrnSlipStore, slipQr } from './lrn-slips';
             <ul>
               @for (d of tab()!.devices; track d.id) {
                 <!-- Phase 9b (video-core): a released device is shown as such; one device can be released alone -->
-                <li [class.muted]="d.released" data-testid="lrn-student-device"><tui-icon [icon]="d.kind === 'app' ? '@tui.smartphone' : '@tui.monitor'" /><span class="grow">{{ d.label ?? ('learning.studentTab.device' | transloco) }}</span>
+                <li [class.muted]="d.released" data-testid="lrn-student-device"><tui-icon [icon]="d.kind === 'app' ? '@tui.smartphone' : '@tui.monitor'" /><span class="grow">{{ (d.label | deviceLabel) ?? ('learning.studentTab.device' | transloco) }}</span>
                   <span class="muted">{{ d.lastSeen | appDate: 'datetime' }}</span>
                   @if (d.released) { <span class="muted">{{ 'learning.video.deviceReleased' | transloco }}</span> }
                   @else { <button tuiButton type="button" size="xs" appearance="flat" (click)="releaseDevice(d.id, d.label)">{{ 'learning.video.releaseDevice' | transloco }}</button> }
@@ -218,7 +218,7 @@ export class StudentLearningPanel {
   /** Phase 9b (video-core): «إلغاء الجهاز» — one device's slot freed (the student signs in there again to use it). */
   protected async releaseDevice(deviceId: number, label: string | null): Promise<void> {
     const id = this.recordId();
-    if (!id || !(await this.confirm.ask({ title: this.i18n.t('learning.video.releaseDevice'), message: label ?? '' }))) return;
+    if (!id || !(await this.confirm.ask({ title: this.i18n.t('learning.video.releaseDevice'), message: localizeDeviceLabel(label, this.i18n.lang()) ?? '' }))) return;
     try {
       await this.videoApi.releaseDevice(id, deviceId);
       await this.load(id);

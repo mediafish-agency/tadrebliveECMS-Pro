@@ -330,8 +330,9 @@ export class WorkerService {
       const estimate = lrnVideoEstimateBytes({ durationSec: b.durationMs / 1000, hd1080: hd });
       const fits = await db.transaction(async (tx) => (await fitVideoReservation(tx as unknown as TenantConn, m.id, { bound, estimate, limit: storageLimit })).ok);
       if (!fits) {
-        // the duration kept: a retry reserves for it (and is refused at once while there is no room)
-        await exec(db, sql`update lrn_media set duration_ms = ${b.durationMs}, updated_at = now() where id = ${m.id}`);
+        // the duration and (Q1) the displayed size kept: a retry reserves for them — its ladder without 1080p below a
+        // 1080p source — and is refused at once while there is no room
+        await exec(db, sql`update lrn_media set duration_ms = ${b.durationMs}, width = ${displayWidth}, height = ${displayHeight}, updated_at = now() where id = ${m.id}`);
         return null;
       }
       await exec(db, sql`update lrn_media set duration_ms = ${b.durationMs}, width = ${displayWidth}, height = ${displayHeight}, key_groups = ${keyGroups}, updated_at = now() where id = ${m.id}`);

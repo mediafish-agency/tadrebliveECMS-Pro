@@ -736,7 +736,9 @@ export type SaasPlanErrorCode = keyof typeof SAAS_PLAN_ERRORS;
  * What the upload refusal 409 `learn_quota_exceeded` (learning/errors.ts) offers from Phase 10 on, in its details next
  * to {used, reserved, limit}: `upsell` — `addon` (the Learning plan: buy a pack), `upgrade` (a Basic center in its
  * grace, or a trial: the Learning plan / a pack at checkout), `contact` (founding, or the owner cannot buy: ask the
- * platform), and `owner` (whether the requester is the center owner, who alone can buy).
+ * platform), and `owner` (whether the requester is the center owner, who alone can buy). Q1: `videoReserved`, the part
+ * of `reserved` that videos being uploaded or processed hold (one admitted video may hold all the room left until its
+ * conversion completes — lrnVideoFit): the page says «مساحة محجوزة لفيديوهات قيد المعالجة، وتُحرَّر عند اكتمالها».
  */
 export const LEARN_QUOTA_UPSELLS = ['addon', 'upgrade', 'contact'] as const;
 export type LearnQuotaUpsell = (typeof LEARN_QUOTA_UPSELLS)[number];
@@ -746,6 +748,8 @@ export interface LearnQuotaExceededDetails {
   limit: number;
   upsell?: LearnQuotaUpsell;
   owner?: boolean;
+  /** Q1: bytes of `reserved` held by videos being uploaded or processed (absent from an API before Q1) */
+  videoReserved?: number;
 }
 
 /** Decision 2: a ready video's ORIGINAL is free for this many days after it was ready (then it counts while kept). */

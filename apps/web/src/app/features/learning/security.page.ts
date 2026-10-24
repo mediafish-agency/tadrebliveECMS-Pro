@@ -8,7 +8,7 @@ import {
 } from '@ecms/shared';
 import { Toast } from '../../core/feedback/toast.service';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
-import { AppDatePipe } from '../../core/i18n/pipes';
+import { AppDatePipe, DeviceLabelPipe } from '../../core/i18n/pipes';
 import { ConfirmService } from '../../shared/ui/confirm-dialog';
 import { LearningApi } from './learning-api';
 import { LEARNING_SCOPE } from './learning.scope';
@@ -25,7 +25,7 @@ import { normalizeWmCode } from './video-model';
  */
 @Component({
   selector: 'ecms-learning-security-page',
-  imports: [FormsModule, RouterLink, TranslocoPipe, TuiButton, TuiIcon, TuiInput, TuiLabel, TuiLoader, TuiTextfield, AppDatePipe],
+  imports: [FormsModule, RouterLink, TranslocoPipe, TuiButton, TuiIcon, TuiInput, TuiLabel, TuiLoader, TuiTextfield, AppDatePipe, DeviceLabelPipe],
   providers: [LEARNING_SCOPE],
   styles: [LRN_FORM_STYLES, `
     :host { display: flex; flex-direction: column; gap: var(--ecms-space-4); }
@@ -69,7 +69,7 @@ import { normalizeWmCode } from './video-model';
                     @else { {{ 'learning.security.staffPreview' | transloco: { name: s.staff ?? '' } }} }
                   </span>
                   <span class="meta">@if (s.lesson) { {{ i18n.l(s.lesson.title) }} · }<bdi dir="ltr" class="code">{{ s.wmCode }}</bdi> · {{ s.startedAt | appDate: 'datetime' }}
-                    @if (s.device) { · {{ s.device.label }} }</span>
+                    @if (s.device) { · {{ s.device.label | deviceLabel }} }</span>
                   <span class="meta">{{ 'learning.security.groups' | transloco: { n: s.keyGroupsFetched } }}
                     @if (s.endReason) { · {{ 'learning.security.end.' + s.endReason | transloco }} }</span>
                 </span>

@@ -333,9 +333,12 @@ describe.skipIf(!w.up)('takeover, devices, concurrency', () => {
     expect((await beat(a.sessionId)).body).toEqual({ stop: 'taken_over' });
     expect((await fetchKey(keyPath(b.sessionId, 0))).status).toBe(200);
     const dev3 = await otherDevice(identityId, `dev3-${Date.now()}`);
-    const r = await start(dev3);
+    // the learner reads the portal in English: the devices' labels (stored «Chrome على Android») in English (Q1)
+    const r = await w.call<PlayStart & { code?: string; details?: Record<string, unknown> }>('POST', S().play(lessonId), { token: dev3, body: { client: 'mse' }, lang: 'en' });
     expect(r.status).toBe(409);
     expect(r.body).toMatchObject({ code: 'learn_device_limit', details: { limit: 2, devices: [{ label: expect.any(String), lastSeen: expect.any(String) }, { label: expect.any(String), lastSeen: expect.any(String) }] } });
+    expect((await q<{ label: string }>(sql`select label from lrn_devices order by id`)).map((d) => d.label)).toEqual(['Chrome على Android', 'Chrome على Android']);
+    expect((r.body.details!['devices'] as { label: string }[]).map((d) => d.label)).toEqual(['Chrome on Android', 'Chrome on Android']);
     clean(r.body);
     expect((await q(sql`select kind from lrn_security_events`)).map((e) => e.kind)).toEqual(['device_limit']);
     // the staff's «إعادة ضبط الأجهزة»

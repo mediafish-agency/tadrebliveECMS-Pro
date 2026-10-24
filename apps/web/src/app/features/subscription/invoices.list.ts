@@ -59,9 +59,10 @@ import { INVOICE_STATE_TONE } from './billing.view';
                 </td>
                 <td class="pdf">
                   @if (inv.pdfUrl) {
-                    <a class="pdf-link" [href]="inv.pdfUrl" target="_blank" rel="noopener noreferrer" [attr.data-testid]="TID.subscription.invoicePdf(inv.ref)"
-                       [attr.aria-label]="('subscription.invoice.pdf' | transloco) + ' ' + inv.number">
-                      <tui-icon icon="@tui.file-down" />PDF
+                    <!-- named by what it shows, then the invoice for a screen reader (WCAG 2.5.3, axe label-content-name-mismatch:
+                         axe 4.14 drops a name's parenthesized words, so an aria-label «الفاتورة (PDF) …» no longer contained «PDF») -->
+                    <a class="pdf-link" [href]="inv.pdfUrl" target="_blank" rel="noopener noreferrer" [attr.data-testid]="TID.subscription.invoicePdf(inv.ref)">
+                      <tui-icon icon="@tui.file-down" />PDF<span class="sr"> {{ 'subscription.invoice.pdfOf' | transloco: { number: inv.number } }}</span>
                     </a>
                   }
                 </td>

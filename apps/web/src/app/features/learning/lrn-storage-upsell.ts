@@ -10,7 +10,7 @@ import { I18nService } from '@ecms/client/i18n/i18n.service';
 import { AppDatePipe } from '../../core/i18n/pipes';
 import { CenterSubscriptionStore } from '../subscription/subscription.store';
 import { quotaUpsellTarget, storageUpsell } from '../subscription/plans.view';
-import { quotaRefusal, upsellAction, type UpsellAction } from './lrn-quota';
+import { quotaRefusal, reservedNote, upsellAction, type UpsellAction } from './lrn-quota';
 import { storageText } from '../subscription/plan-format';
 
 /**
@@ -22,8 +22,9 @@ import { storageText } from '../subscription/plan-format';
  *    «زيادة المساحة» (the change dialog, `/subscription?change=storage`), «ترقية إلى باقة التعلّم وزيادة المساحة»
  *    (`?change=upgrade-storage`: the upgrade with one more pack — the second review, F2 item 6: the upgrade alone frees no
  *    room), «اختيار الباقة والمساحة» (a trial: the checkout — and the sentence that packs bought now apply from the
- *    trial's end, D13), founding: «تواصل مع فريق ECMS Pro»; everyone else: «اطلب من مالك المركز زيادة المساحة». Any other
- *    error is left to the caller (false).
+ *    trial's end, D13), founding: «تواصل مع فريق ECMS Pro»; everyone else: «اطلب من مالك المركز زيادة المساحة». Q1: when
+ *    videos being processed hold part of the room, «مساحة محجوزة لفيديوهات قيد المعالجة: …، وتُحرَّر عند اكتمالها.»
+ *    (the 409's `videoReserved`). Any other error is left to the caller (false).
  *  - `<ecms-lrn-storage-upsell>`: under the storage meter (the overview, the media page) — the plan's part and the packs'
  *    (the owner's `planState`), «اقتربت مساحة التعلّم من الامتلاء» from 90 % / «امتلأت مساحة التعلّم» at 100 %, and the
  *    same way out.
@@ -80,7 +81,9 @@ export class LrnQuotaToast {
     const view = owner ? this.subscription.view() : null;
     const action = upsellAction(quotaUpsellTarget(r.upsell, view), owner, view?.state === 'trialing' ? view.trialEndsAt : null);
     const note = action.note ? ` ${this.i18n.t(action.note.key, { date: this.date.transform(action.note.date) })}` : '';
-    const data: QuotaToastData = { body: this.i18n.t('learning.storage.refused') + note, action, text: this.i18n.t(action.label) };
+    const held = reservedNote(r, this.i18n.lang(), this.i18n.numerals());
+    const reserved = held ? ` ${this.i18n.t(held.key, held.params)}` : '';
+    const data: QuotaToastData = { body: this.i18n.t('learning.storage.refused') + reserved + note, action, text: this.i18n.t(action.label) };
     this.notify
       .open(new PolymorpheusComponent(LrnQuotaToastBody), { label: this.i18n.t('learning.storage.fullTitle'), data, appearance: 'warning', icon: '@tui.hard-drive', autoClose: 12_000, closable: true } as never)
       .subscribe();

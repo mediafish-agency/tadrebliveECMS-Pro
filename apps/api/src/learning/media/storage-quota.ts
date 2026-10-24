@@ -36,13 +36,17 @@
  * reservation (`settleKeep`: the stored bytes are the source, not counted); the completion stores source + renditions
  * and drops the reservation — the real size counts: an overshoot completes, nothing is deleted, the ops alert
  * `learning_storage_overshoot` is raised and uploads are refused until space frees. Over the limit nothing is deleted:
- * playback goes on, new files are refused (409 learn_quota_exceeded {used, reserved, limit, upsell, owner}).
+ * playback goes on, new files are refused (409 learn_quota_exceeded {used, reserved, limit, upsell, owner, videoReserved}).
+ * Q1 (the second review's LOWs): a retry fits as the upload does — its original counted as it will be once the worker
+ * takes it (free: `processing`), however old the upload, and its estimate for the ladder its probe found (no 1080p
+ * rendition below a 1080p source); a refusal says how much of the reservations videos being uploaded or processed hold
+ * (`videoReserved`: one admitted video may hold all the room left until its conversion completes — the page explains it).
  */
 import { Inject, Injectable, Optional, type HttpException } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import {
   LRN_FAILED_SOURCE_KEEP_DAYS, LRN_SOURCE_DELETE_OVERDUE_DAYS, LRN_SOURCE_SCHEDULED_WINDOW_DAYS, LRN_SOURCE_UNCOUNTED_DAYS, LRN_SOURCE_WAIT_FREE_DAYS,
-  cairoToday, lrnVideoDurationFloorSec, lrnVideoEstimateBytes, lrnVideoFit, lrnVideoReserveBytes, resolveLimitValue,
+  LRN_LADDER, cairoToday, lrnVideoDurationFloorSec, lrnVideoEstimateBytes, lrnVideoFit, lrnVideoReserveBytes, resolveLimitValue,
   type LearnQuotaExceededDetails, type LearnQuotaUpsell, type ResolvedLimit,
 } from '@ecms/shared';
 import { learnQuotaUpsell, resolveStoredLimit, storedLimits } from '../../core/limits/limits.js';
@@ -76,6 +80,14 @@ export const COUNTED_STORED_SQL = sql.raw(
       or (src_delete_after <= coalesce(ready_at, created_at) + ${H(LRN_SOURCE_SCHEDULED_WINDOW_DAYS)} and src_delete_after > now() - ${H(LRN_SOURCE_DELETE_OVERDUE_DAYS)}))))
     then coalesce(src_bytes, 0) else 0 end)`,
 );
+/**
+ * SQL (Q1): the bytes a row will count once a worker takes it (`processing`: a video's kept original free) — a retry's
+ * fit counts its own row so, whatever the age of the upload (COUNTED_STORED_SQL counts an original still waiting 7 days
+ * after its upload, though it is free again as soon as the worker starts).
+ */
+const PROCESSING_COUNTED_SQL = sql.raw(`greatest(0, stored_bytes - case when kind = 'video' and src_key is not null then coalesce(src_bytes, 0) else 0 end)`);
+/** SQL (Q1): a live reservation of a video being uploaded or processed (`videoReserved` of a refusal). */
+const VIDEO_IN_PROGRESS_SQL = sql.raw(`kind = 'video' and status in ('uploading', 'uploaded', 'queued', 'processing')`);
 /** SQL: when a video that just FAILED loses its kept original (the retention sweep; null without one). */
 export const FAILED_SRC_DELETE_AFTER_SQL = sql.raw(`case when src_key is not null then now() + interval '${LRN_FAILED_SOURCE_KEEP_DAYS} days' else null end`);
 /** SQL: does a row's reservation still hold (not an expired upload, not a failed file)? */
@@ -99,14 +111,22 @@ export async function lockQuota(tx: TenantConn): Promise<void> {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext('lrn_media:quota'))`);
 }
 
+/** Q1: Σ the live reservations of the center's videos being uploaded or processed (the `reserved` part they hold). */
+export async function videoReservedBytes(conn: TenantConn): Promise<number> {
+  const r = await conn.execute(sql`select coalesce(sum(reserved_bytes), 0)::bigint as v from lrn_media
+    where deleted_at is null and ${VIDEO_IN_PROGRESS_SQL} and ${LIVE_RESERVATION_SQL}`);
+  return Number((r.rows[0] as { v: string | number }).v);
+}
+
 /**
  * The 409 learn_quota_exceeded of a center (Phase 10: + `upsell` and `owner`, LearnQuotaExceededDetails): what the page
  * offers — a pack (the Learning plan), the upgrade (a trial, a plan without «التعلّم», a center out of standing), or
- * «تواصل معنا» (founding, the packs at their maximum) — and whether the requester is the owner (who alone can buy).
- * The current request's center, or `o.tenantId` (the console's retry: a platform request, never the owner). Never throws
- * itself: a failed read offers `contact`.
+ * «تواصل معنا» (founding, the packs at their maximum) — and whether the requester is the owner (who alone can buy);
+ * Q1: `videoReserved`, what videos being uploaded or processed hold of `reserved` (read on `conn`, the center's — the
+ * caller's transaction, before it rolls back). The current request's center, or `o.tenantId` (the console's retry: a
+ * platform request, never the owner). Never throws itself: a failed read offers `contact` (and videoReserved 0).
  */
-export async function learnQuotaExceeded(d: { used: number; reserved: number; limit: number }, o: { tenantId?: number } = {}): Promise<HttpException> {
+export async function learnQuotaExceeded(conn: TenantConn, d: { used: number; reserved: number; limit: number }, o: { tenantId?: number } = {}): Promise<HttpException> {
   let upsell: LearnQuotaUpsell = 'contact';
   const tenantId = o.tenantId ?? maybeCtx()?.tenant?.id;
   if (tenantId) {
@@ -117,7 +137,13 @@ export async function learnQuotaExceeded(d: { used: number; reserved: number; li
     }
   }
   const owner = o.tenantId === undefined && maybeCtx()?.user?.isOwner === true;
-  const details: LearnQuotaExceededDetails = { used: d.used, reserved: d.reserved, limit: d.limit, upsell, owner };
+  let videoReserved = 0;
+  try {
+    videoReserved = Math.min(Math.max(0, d.reserved), await videoReservedBytes(conn));
+  } catch {
+    videoReserved = 0;
+  }
+  const details: LearnQuotaExceededDetails = { used: d.used, reserved: d.reserved, limit: d.limit, upsell, owner, videoReserved };
   return learnError('learn_quota_exceeded', details as unknown as Record<string, unknown>);
 }
 
@@ -158,11 +184,15 @@ export interface VideoFit {
  * caller's transaction of the center: a bound no larger than what it holds is simply set (it shrinks); else the row
  * holds lrnVideoFit({bound, estimate, room}) — min(bound, room) when the room holds the calibrated estimate — where the
  * room is the limit less everything else counted and reserved and the row's own counted bytes, never below what the row
- * already holds. Refused (ok false): nothing changes.
+ * already holds. Refused (ok false): nothing changes. `asProcessing` (Q1, a retry): the row's own bytes counted as once a
+ * worker takes it (its original free).
  */
-export async function fitVideoReservation(conn: TenantConn, mediaId: number, o: { bound: number; estimate: number; limit: number }): Promise<VideoFit> {
+export async function fitVideoReservation(
+  conn: TenantConn, mediaId: number, o: { bound: number; estimate: number; limit: number; asProcessing?: boolean },
+): Promise<VideoFit> {
   await lockQuota(conn);
-  const cur = await conn.execute(sql`select reserved_bytes::float8 as r, ${COUNTED_STORED_SQL}::float8 as c from lrn_media where id = ${mediaId}`);
+  const own = o.asProcessing ? PROCESSING_COUNTED_SQL : COUNTED_STORED_SQL;
+  const cur = await conn.execute(sql`select reserved_bytes::float8 as r, ${own}::float8 as c from lrn_media where id = ${mediaId}`);
   const row = cur.rows[0] as { r: number; c: number } | undefined;
   const held = Number(row?.r ?? 0);
   const others = await storageUsed(conn, mediaId);
@@ -176,19 +206,32 @@ export async function fitVideoReservation(conn: TenantConn, mediaId: number, o: 
 
 /**
  * F2 item 4 — a FAILED video sent back to the queue (the staff's «إعادة المحاولة», the console's retry), in the caller's
- * transaction of the center, AFTER the caller set its new status (its source counts by that status): the reservation
- * re-made from nothing — the start's bound and estimate of its source and the duration a probe measured, if any —
- * by fitVideoReservation. Refused (ok false): the caller rolls back and answers 409 learn_quota_exceeded.
+ * transaction of the center, after the caller set its new status: the reservation re-made from nothing — the start's
+ * bound and estimate of its source and the duration a probe measured, if any — by fitVideoReservation. Q1: as strict as
+ * the upload, no more — its original counted as once the worker takes it (free, `asProcessing`: an upload older than
+ * LRN_SOURCE_WAIT_FREE_DAYS no longer needs room for its original AND its renditions), and «جودة 1080p» (`hd1080`)
+ * adds 1080p only when the probed displayed height reaches it (retryHd1080; no height measured yet: the setting).
+ * Refused (ok false): the caller rolls back and answers 409 learn_quota_exceeded.
  */
 export async function retryVideoReservation(tx: TenantConn, mediaId: number, o: { limit: number; hd1080: boolean }): Promise<VideoFit> {
   await lockQuota(tx);
-  const r = await tx.execute(sql`select src_bytes::float8 as s, duration_ms as d from lrn_media where id = ${mediaId}`);
-  const m = r.rows[0] as { s: number | null; d: number | null } | undefined;
+  const r = await tx.execute(sql`select src_bytes::float8 as s, duration_ms as d, height as h from lrn_media where id = ${mediaId}`);
+  const m = r.rows[0] as { s: number | null; d: number | null; h: number | null } | undefined;
   const src = Number(m?.s ?? 0);
   const dur = m?.d ? Number(m.d) / 1000 : null;
+  const hd = retryHd1080(o.hd1080, m?.h ?? null);
   await tx.execute(sql`update lrn_media set reserved_bytes = 0 where id = ${mediaId}`);
-  return fitVideoReservation(tx, mediaId, { bound: videoStartReservation(src, dur, o.hd1080), estimate: videoStartEstimate(src, dur, o.hd1080), limit: o.limit });
+  return fitVideoReservation(tx, mediaId, {
+    bound: videoStartReservation(src, dur, hd), estimate: videoStartEstimate(src, dur, hd), limit: o.limit, asProcessing: true,
+  });
 }
+
+/**
+ * Q1: whether a retried video's ladder holds 1080p — «جودة 1080p» on AND its probed displayed height reaching 1080p's
+ * (the worker's ladderFor: no upscaling); before any probe (`height` null) the setting alone, as at the upload.
+ */
+export const retryHd1080 = (setting: boolean, height: number | null): boolean =>
+  setting && (height === null || height >= LRN_LADDER['1080p'].minSourceHeight);
 
 @Injectable()
 export class LearningStorageQuota implements StorageQuota {

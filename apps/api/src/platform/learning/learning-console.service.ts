@@ -134,7 +134,7 @@ export class LearningConsoleService {
         const hd = await first<{ v: boolean }>(tx, sql`select video_1080p as v from lrn_settings where id = 1`);
         await exec(tx, sql`update lrn_media set status = 'queued', failure = null, src_delete_after = null, updated_at = now() where id = ${job.mediaId}`);
         const fit = await retryVideoReservation(tx, job.mediaId, { limit, hd1080: hd?.v === true });
-        if (!fit.ok) throw await learnQuotaExceeded(fit, { tenantId: tenant.id });
+        if (!fit.ok) throw await learnQuotaExceeded(tx, fit, { tenantId: tenant.id });
         return true;
       }));
       if (!ok) throw conflict();

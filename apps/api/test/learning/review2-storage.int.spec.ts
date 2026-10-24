@@ -411,3 +411,107 @@ describe.skipIf(!world.up)('L1 / L3 (item 7): never-probed sources, older attemp
     expect(current).toBeGreaterThan(0);
   });
 });
+
+describe.skipIf(!world.up)('Q1 (the second review\'s LOWs): a retry fits like the upload; a refusal names the room the videos hold', () => {
+  it('(a) a video failed more than 7 days after its upload: the retry counts its original as processing will (free), not as a stale wait', async (t) => {
+    need(t);
+    const S = 4096;
+    const D = 30;
+    const X = 50 * MB;
+    await setLimit(100 * MB);
+    const id = await uploadVideo(S, { durationSec: D });
+    const c1 = await claimOne();
+    expect((await fw.probe(c1, syntheticSource(D, { height: 720 }))).status).toBe(200);
+    expect((await fw.fail(c1, 'encode', false)).status).toBe(204);
+    // a large original uploaded 8 days ago (the bytes as its row records them): failed, it counts
+    await world.db.execute(sql`update lrn_media set src_bytes = ${X}, stored_bytes = ${X}, created_at = now() - interval '8 days' where id = ${id}`);
+    expect(await usage()).toEqual({ used: X, reserved: 0 });
+    // room for the renditions once the original is free (as soon as the worker takes it) — not for both
+    const E = lrnVideoEstimateBytes({ durationSec: D });
+    await setLimit(E + 1000);
+    const ok = await retry(id);
+    expect(ok.status, JSON.stringify(ok.body)).toBe(200);
+    expect(await row(id)).toMatchObject({ status: 'queued', failure: null, reserved_bytes: E + 1000 });
+    // the worker takes it: the original free while it is processed, the reservation kept by the probe's fit
+    const c2 = await claimOne();
+    expect((await fw.probe(c2, syntheticSource(D, { height: 720 }))).status).toBe(200);
+    expect(await row(id)).toMatchObject({ status: 'processing', reserved_bytes: E + 1000 });
+    expect(await usage()).toEqual({ used: 0, reserved: E + 1000 });
+  });
+
+  it('(a) the console\'s retry the same: an old upload\'s original free in the fit, a 720p source without 1080p', async (t) => {
+    need(t);
+    const S = 4096;
+    const D = 30;
+    const X = 50 * MB;
+    await world.db.execute(sql`update lrn_settings set video_1080p = true`);
+    await setLimit(100 * MB);
+    const id = await uploadVideo(S, { durationSec: D });
+    const job = await jobOf(id);
+    expect((await fw.probe(await claimOne(), syntheticSource(D, { height: 720 }))).status).toBe(200);
+    const console_ = h!.app.get(LearningConsoleService);
+    await console_.action(Number(job.id), 'cancel').catch(() => undefined);
+    expect(await row(id)).toMatchObject({ status: 'failed', reserved_bytes: 0 });
+    await world.db.execute(sql`update lrn_media set src_bytes = ${X}, stored_bytes = ${X}, created_at = now() - interval '8 days' where id = ${id}`);
+    const E720 = lrnVideoEstimateBytes({ durationSec: D });
+    await setLimit(E720 + 1000);
+    await console_.action(Number(job.id), 'retry');
+    expect(await jobOf(id)).toMatchObject({ status: 'queued' });
+    expect(await row(id)).toMatchObject({ status: 'queued', reserved_bytes: E720 + 1000 });
+  });
+
+  it('(a) «جودة 1080p» on, a 720p source: the retry reserves for the ladder its probe found (no 1080p) — also after a storage_full probe, which now keeps the height', async (t) => {
+    need(t);
+    const S = 4096;
+    const D = 30;
+    await world.db.execute(sql`update lrn_settings set video_1080p = true`);
+    const E720 = lrnVideoEstimateBytes({ durationSec: D });
+    const E1080 = lrnVideoEstimateBytes({ durationSec: D, hd1080: true });
+    expect(E1080).toBeGreaterThan(E720 + 1000);
+    // probed (720p), then failed for good: room for the 720p ladder only
+    await setLimit(100 * MB);
+    const id = await uploadVideo(S, { durationSec: D });
+    const c1 = await claimOne();
+    expect((await fw.probe(c1, syntheticSource(D, { height: 720 }))).status).toBe(200);
+    expect((await fw.fail(c1, 'encode', false)).status).toBe(204);
+    await setLimit(E720 + 1000);
+    const ok = await retry(id);
+    expect(ok.status, JSON.stringify(ok.body)).toBe(200);
+    expect(await row(id)).toMatchObject({ status: 'queued', reserved_bytes: E720 + 1000 });
+    // a probe refused for storage (storage_full) keeps the source's height with its duration: the retry sizes by it
+    await world.db.execute(sql`delete from lrn_media`);
+    await platformDb().execute(sql`delete from learning_jobs`);
+    await setLimit(100 * MB);
+    const id2 = await uploadVideo(S); // no duration: the source's size held until the probe
+    await setLimit(S + 1000);
+    expect(await fw.probe(await claimOne(), syntheticSource(D, { height: 720 }))).toMatchObject({ status: 422, body: { details: { reject: 'storage_full' } } });
+    expect((await q<{ height: number | null; duration_ms: number | null }>(sql`select height, duration_ms from lrn_media where id = ${id2}`))[0])
+      .toEqual({ height: 720, duration_ms: D * 1000 });
+    await setLimit(E720 + 1000);
+    const again = await retry(id2);
+    expect(again.status, JSON.stringify(again.body)).toBe(200);
+    expect(await row(id2)).toMatchObject({ status: 'queued', reserved_bytes: E720 + 1000 });
+    // a 1080p source still reserves its 1080p rendition
+    await world.db.execute(sql`update lrn_media set status = 'failed', reserved_bytes = 0, height = 1080 where id = ${id2}`);
+    expect(await retry(id2)).toMatchObject({ status: 409, code: 'learn_quota_exceeded' });
+  });
+
+  it('(b) an upload refused while videos being processed hold the room: the 409 says how much they hold (videoReserved); none without them', async (t) => {
+    need(t);
+    await setLimit(5 * GiB);
+    await world.db.execute(sql`update lrn_settings set video_1080p = true`);
+    // a long lecture admitted with min(bound, room) (R-C): it holds all the room until its conversion completes
+    const v = await startVideo(1.2e9, { durationSec: 6000 });
+    expect(v.status, JSON.stringify(v.body)).toBe(200);
+    expect(await pdfStart(1000)).toMatchObject({
+      status: 409, code: 'learn_quota_exceeded', body: { details: { used: 0, reserved: 5 * GiB, limit: 5 * GiB, videoReserved: 5 * GiB } },
+    });
+    // a center full of files only: no room held by videos
+    await world.db.execute(sql`delete from lrn_media`);
+    await setLimit(3000);
+    const pdf = await pdfStart(3000);
+    expect(pdf.status).toBe(200);
+    await finishUpload(pdf, 3000, 'pdf');
+    expect(await pdfStart(1000)).toMatchObject({ status: 409, code: 'learn_quota_exceeded', body: { details: { used: 3000, reserved: 0, videoReserved: 0 } } });
+  });
+});
