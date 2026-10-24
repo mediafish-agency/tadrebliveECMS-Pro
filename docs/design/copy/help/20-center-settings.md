@@ -53,7 +53,16 @@ excerpt_en: The center’s name and logo, the contact details on the receipt, it
 
 ### أقسام أخرى في إعدادات المركز
 
-«الدرجات» (انظر «التسميع والواجب والاختبارات ورابط النتائج»)، و«رسائل واتساب» و«واتساب للأعمال»، و«المستخدمون» و«الأدوار والصلاحيات»، و«الإعلانات» (انظر «الإشعارات والإعلانات»)، و«النطاق»، و«المنصة التعليمية»، و«بوابة الطلاب وأولياء الأمور»، و«اشتراك المركز». ولكل منها دليله في مركز المساعدة.
+لكل قسم آخر دليله في مركز المساعدة:
+- «الدرجات»: [التسميع والواجب والاختبارات ورابط النتائج](/help/marks/marks-exams-results).
+- «رسائل واتساب»: [رسائل واتساب لأولياء الأمور](/help/messages/whatsapp-messages).
+- «واتساب للأعمال»: [ربط رقم المركز على واتساب للأعمال](/help/messages/whatsapp-business).
+- «المستخدمون» و«الأدوار والصلاحيات»: [المستخدمون والأدوار والصلاحيات](/help/admin/users-and-roles).
+- «الإعلانات»: [الإشعارات والإعلانات](/help/admin/notifications).
+- «النطاق»: [رابط المركز والنطاق الخاص](/help/website/center-domain).
+- «المنصة التعليمية»: [ربط المنصة التعليمية](/help/admin/learning-platform).
+- «بوابة الطلاب وأولياء الأمور»: [تفعيل بوابة الطلاب وأولياء الأمور](/help/portal/portal).
+- «اشتراك المركز»: [اشتراك المركز والدفع عبر فوري](/help/subscription/subscription-and-payment).
 
 ## English
 
@@ -101,4 +110,13 @@ Under “Academic”:
 
 ### Other sections of the center settings
 
-“Marks” (see “Recitation, homework, exams and the results link”), “WhatsApp messages” and “WhatsApp Business”, “Users” and “Roles & permissions”, “Announcements” (see “Notifications and announcements”), “Domain”, “LMS”, “Student & guardian portal” and “Center subscription”. Each has its own guide in the help center.
+Every other section has its own guide in the help center:
+- “Marks”: [Recitation, homework, exams and the results link](/help/marks/marks-exams-results).
+- “WhatsApp messages”: [WhatsApp messages to parents](/help/messages/whatsapp-messages).
+- “WhatsApp Business”: [Connect your center’s WhatsApp Business number](/help/messages/whatsapp-business).
+- “Users” and “Roles & permissions”: [Users, roles and permissions](/help/admin/users-and-roles).
+- “Announcements”: [Notifications and announcements](/help/admin/notifications).
+- “Domain”: [The center link and your own domain](/help/website/center-domain).
+- “LMS”: [Connecting your learning platform](/help/admin/learning-platform).
+- “Student & guardian portal”: [Turn on the student and guardian portal](/help/portal/portal).
+- “Center subscription”: [Your center’s subscription and paying with Fawry](/help/subscription/subscription-and-payment).
