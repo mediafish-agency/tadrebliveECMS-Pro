@@ -870,7 +870,9 @@ Stories and Reels; CTA SIGN_UP; display link `ecms.tadreb.live`; every link
 | `wa-v15_1x1_v1` | `120250302842610430` | `1655431472773433` | `/p/whatsapp-messages` | `1130977022855630` / `1898966111480290` | `META_COPY` |
 | `fees-v15_1x1_v1` | `120250302842670430` | `1086679754191846` | `/p/fees-receipts` | `39939487559000517` / `975980785577177` | `META_COPY` |
 | `groups-v15_1x1_v1` | `120250302842730430` | `2380914466071156` | `/features/groups-schedules` | `1750842135986198` / `1957719675189480` | tutors (below) |
-| `learn-v15_1x1_v1` | `120250302842890430` | `1142947704875156` | `/p/learning-video` | `1623848686047103` / `1658327929305615` | `META_COPY` |
+| `learn-v15_1x1_v1` | `120250303349890430` (ad name `learn-v15_1x1_v1b`; see below) | `1142947704875156` | `/p/learning-video` | `1623848686047103` / `1658327929305615` | `META_COPY` |
+
+**Publish (2026-10-24):** the owner published the campaign, the ad set and five ads in Ads Manager (in review). The sixth draft, `120250302842890430`, failed: its draft held an inline copy of the creative instead of `creative_id`, and Ads Manager now rejects the call to action's `link_title` / `link_description` («Creative Call To Action's Link Title and Link Description Are Deprecated», #1815589). It was replaced by ad `120250303349890430` `learn-v15_1x1_v1b` on the same creative (`{"creative_id": "1142947704875156"}`, like the other five); discard the old draft. Lesson: always attach an existing creative by `creative_id`, never inline.
 
 Image hashes (the 1:1 statics, uploaded as thumbnails): allinone `df50d7dc8659f1fceae3a944163fa674`, attendance
 `296b6b6d9c73f26d402fe7d862796620`, whatsapp `e59e4f14b4644b942b98bcef58d4630d`, fees
