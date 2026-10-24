@@ -43,7 +43,7 @@ import { PortalDevicesStore, deviceIcon } from './portal-devices.store';
               <li class="device" [attr.data-testid]="TID.portal.device(d.id)" [attr.data-current]="d.current || null">
                 <span class="dev-ico" aria-hidden="true"><tui-icon [icon]="iconOf(d)" /></span>
                 <div class="dev-main">
-                  <span class="dev-name">{{ d.deviceLabel || t('portal.devices.unknown') }}
+                  <span class="dev-name">{{ (d.deviceLabel | deviceLabel) || t('portal.devices.unknown') }}
                     @if (d.current) { <span class="current">{{ t('portal.devices.current') }}</span> }
                   </span>
                   <span class="dev-sub">{{ t('portal.devices.since') }} <bdi>{{ d.createdAt | appDate: 'datetime' }}</bdi></span>

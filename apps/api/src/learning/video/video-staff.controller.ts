@@ -22,7 +22,7 @@ import { sql } from 'drizzle-orm';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import {
-  canManageLearning, LRN_SECURITY_EVENT_KINDS, type LrnMediaDto, type LrnPlaySessionRow, type LrnPlaySessionsResponse, type LrnSecurityEventsResponse,
+  canManageLearning, localizeDeviceLabel, LRN_SECURITY_EVENT_KINDS, type LrnMediaDto, type LrnPlaySessionRow, type LrnPlaySessionsResponse, type LrnSecurityEventsResponse,
   type PlayBeatAnswer, type PlayStart,
 } from '@ecms/shared';
 import { Can, LearningStaff } from '../../auth/decorators.js';
@@ -158,7 +158,7 @@ export class VideoStaffController {
       return {
         id: r.id, student: r.studentId ? { id: r.studentId, code: r.code ?? '', name: r.name ?? '' } : null, staff: r.staffUserId ? (r.staff ?? '') : null,
         lesson: r.lessonId && r.lessonTitle ? { id: r.lessonId, title: { ar: r.lessonTitle.ar, en: r.lessonTitle.en ?? '' } } : null, client: r.client,
-        device: r.deviceId ? { id: r.deviceId, label: r.deviceLabel } : null, wmCode: r.wmCode,
+        device: r.deviceId ? { id: r.deviceId, label: localizeDeviceLabel(r.deviceLabel, ctx().lang) } : null, wmCode: r.wmCode,
         startedAt: new Date(r.startedAt).toISOString(), lastBeatAt: mem ? new Date(mem.lastBeat).toISOString() : r.lastBeatAt ? new Date(r.lastBeatAt).toISOString() : null,
         endedAt: mem?.endedAt ? new Date(mem.endedAt).toISOString() : r.endedAt ? new Date(r.endedAt).toISOString() : null,
         endReason: mem?.endReason ?? r.endReason, keyGroupsFetched: groups, bytes, flags: { ...(r.flags ?? {}), ...(mem?.flags ?? {}) }, live,

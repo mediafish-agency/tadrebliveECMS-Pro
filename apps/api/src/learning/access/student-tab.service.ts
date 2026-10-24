@@ -11,10 +11,10 @@
  *               never the PIN, never its hash.
  * A missing student is 404 learn_item_not_found. Releasing devices is audited `lrn-device` (ids and counts only).
  */
-import { canManagePortalAccess, type AttemptStatus, type L, type LrnDeviceDto, type LrnLearnerSource, type LrnStudentTabDto } from '@ecms/shared';
+import { canManagePortalAccess, localizeDeviceLabel, type AttemptStatus, type L, type LrnDeviceDto, type LrnLearnerSource, type LrnStudentTabDto } from '@ecms/shared';
 import { NotFoundException } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
-import { currentUser, runInTx } from '../../core/tenancy/tenant-context.js';
+import { ctx, currentUser, runInTx } from '../../core/tenancy/tenant-context.js';
 import type { TenantConn } from '../../db/types.js';
 import { one, pgArray, rows } from '../../modules/billing/sql.js';
 import type { CourseAccess } from '../contracts.js';
@@ -60,7 +60,8 @@ export async function studentTab(conn: TenantConn, studentId: number, access: Co
     ? (await rows<{ id: number; kind: 'web' | 'app'; label: string | null; firstSeen: Date | string; lastSeen: Date | string; releasedAt: Date | string | null }>(conn, sql`
         select id, kind, label, first_seen as "firstSeen", last_seen as "lastSeen", released_at as "releasedAt"
         from lrn_devices where student_id = ${studentId} order by (released_at is null) desc, last_seen desc limit 50`))
-      .map((d) => ({ id: d.id, kind: d.kind, label: d.label, firstSeen: iso(d.firstSeen) ?? '', lastSeen: iso(d.lastSeen) ?? '', released: d.releasedAt !== null }))
+      // Q1: the label in the reader's language (stored in Arabic: learning/video/devices.ts)
+      .map((d) => ({ id: d.id, kind: d.kind, label: localizeDeviceLabel(d.label, ctx().lang), firstSeen: iso(d.firstSeen) ?? '', lastSeen: iso(d.lastSeen) ?? '', released: d.releasedAt !== null }))
     : [];
   const credential = v.manage || canManagePortalAccess(currentUser()) ? await credentialState(conn, studentId) : null;
   return {
