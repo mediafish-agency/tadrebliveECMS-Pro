@@ -397,10 +397,14 @@ export const MEDIA_LIMITS = {
    * Phase 7 videos (core/media/video.ts checkMediaVideo): an MP4 with `moov` before `mdat`, one H.264 track (baseline /
    * main / high, level ≤ `maxLevel`, ≤ `maxEdgePx` on its longer side), an optional `mp4a` track, ≤ `maxDurationMs`
    * and ≤ `maxBytes`. A `loop` (silent autoplay while visible) is ≤ `loopMaxDurationMs` and has no audio track.
+   * Phase 11 (docs/PHASE11-PLAN.md «M1»): 4 minutes / 24 MiB, so a click-to-play video — the ~3-minute product tour,
+   * whose music plays once the visitor presses play — fits; loops keep their 20 s and their silence. The upload's
+   * multipart limit follows `maxBytes` (core/media/media.controller.ts) and Caddy lets 26 MB through on that one path
+   * (deploy/caddy/api.caddy `@cmsVideo`). Videos stay in the platform's library only (a center uploads images).
    */
   video: {
-    maxBytes: 10 * 1024 * 1024,
-    maxDurationMs: 120_000,
+    maxBytes: 24 * 1024 * 1024,
+    maxDurationMs: 240_000,
     loopMaxDurationMs: 20_000,
     maxEdgePx: 1920,
     /** level_idc: 42 = level 4.2 */

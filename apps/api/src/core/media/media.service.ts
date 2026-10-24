@@ -9,10 +9,11 @@
  * pages show it). YouTube posters (youtube.ts) are items of source `youtube_poster`.
  *
  * Phase 7 (docs/PHASE7-PLAN.md §C.2): MP4 videos (`kind` video, platform library only): one file checked by
- * video.ts checkMediaVideo (H.264, moov first, ≤ 10 MB / 120 s, metadata blanked), stored as `p/<aa>/<sha>-<w>.mp4`, its
- * duration and its poster (an image item the browser captured from a frame and uploaded first; the poster counts as a use
- * of that image). cli/cms-sync's media step brings the repo manifest's files in through the same checks
- * (prepareSeedImage / prepareSeedVideo) and importPrepared() inside its transaction (source `cms_sync`).
+ * video.ts checkMediaVideo (H.264, moov first, ≤ MEDIA_LIMITS.video — 24 MiB / 240 s since Phase 11 — metadata
+ * blanked), stored as `p/<aa>/<sha>-<w>.mp4`, its duration and its poster (an image item the browser captured from a
+ * frame and uploaded first; the poster counts as a use of that image). cli/cms-sync's media step brings the repo
+ * manifest's files in through the same checks (prepareSeedImage / prepareSeedVideo) and importPrepared() inside its
+ * transaction (source `cms_sync`).
  */
 import { createHash } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
