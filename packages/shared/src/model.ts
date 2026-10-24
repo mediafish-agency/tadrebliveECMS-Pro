@@ -84,6 +84,13 @@ export interface FieldDef {
    * old screen still loads); using it in a filter, a sort, a group-by or a sum is 403 `field_forbidden` (values leak).
    */
   balances?: true;
+  /**
+   * Offered by the list's «تعديل جماعي» (mass edit) and accepted by the generic engine's bulk `update` (POST
+   * /api/m/:model/bulk {action:'update'}). Opt-in per field: a bulk update of a field without it is refused with 422
+   * `bulk_field_not_allowed`, so a mass edit can never touch arbitrary fields. Only on writable fields whose hooks make
+   * a per-record change safe in bulk (e.g. enrollment.startDate: its hook re-plans the enrollment's dues).
+   */
+  bulkEdit?: boolean;
 }
 
 export interface FilterDef {
@@ -179,4 +186,8 @@ export function searchFields(m: ModelDef): string[] {
 }
 export function isWritable(f: FieldDef): boolean {
   return !f.readonly && !f.sql && !f.virtual;
+}
+/** Fields the list's «تعديل جماعي» (bulk update) may set: flagged `bulkEdit` and writable. */
+export function bulkEditFields(m: ModelDef): string[] {
+  return fieldEntries(m).filter(([, f]) => f.bulkEdit === true && isWritable(f)).map(([k]) => k);
 }
