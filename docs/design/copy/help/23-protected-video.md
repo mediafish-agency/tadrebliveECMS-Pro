@@ -21,7 +21,7 @@ excerpt_en: Upload a lesson video that students watch encrypted in the portal: p
 3. اضغط «اختر ملف الفيديو أو اسحبه إلى هنا»، واختر الملف. تُقبل ملفات MP4 وMOV وM4V وMKV وWebM.
 4. اترك الصفحة مفتوحة حتى يكتمل الرفع. إذا انقطع الرفع، فاختر الملف نفسه مرة أخرى من تبويب المتصفح نفسه، فيُستكمل من حيث توقف.
 
-لكل مركز حد لحجم ملف الفيديو ومدته. ويُحسب الفيديو من «مساحة التخزين» الظاهرة في «نظرة عامة» بعد تحويله، بكل جوداته، ولا يُحسب ملفه الأصلي الذي يُحفظ 30 يومًا لإعادة المعالجة. وحتى تكتمل المعالجة يُحجز له تقدير لحجمه بعد التحويل، فإذا لم تتسع له المساحة يُرفض رفعه.
+لكل مركز حد لحجم ملف الفيديو ومدته. ويُحسب الفيديو من «مساحة التخزين» الظاهرة في «نظرة عامة» بعد تحويله، بكل جوداته، ولا يُحسب ملفه الأصلي في الثلاثين يومًا التي يُحفظ فيها لإعادة المعالجة، إلا إذا لم تبدأ معالجته خلال 7 أيام من رفعه. وحتى تكتمل المعالجة تُحجز له مساحة بقدر حجمه المتوقع بعد التحويل، فإذا لم تتسع له يُرفض رفعه. وإذا لم تتسع المساحة له عند المعالجة تتوقف برسالة «امتلأت مساحة التعلّم»، ويُحفظ ملفه الأصلي 7 أيام لتعيد المحاولة بعد زيادة المساحة.
 
 ![«إضافة درس» في الوحدة الثانية: أنواع الدروس، ومنها «درس فيديو» و«فيديو YouTube» و«فيديو من منصة أخرى»](media:help.protected-video.step1.desk.ar "browser: الخطوة 1: «درس فيديو»")
 
@@ -150,7 +150,7 @@ A “Video lesson” is a lesson whose file you upload yourself: it is processed
 3. Press “Choose the video file or drag it here” and pick the file. MP4, MOV, M4V, MKV and WebM files are accepted.
 4. Keep the page open until the upload finishes. If the upload is cut off, choose the same file again in the same browser tab, and it resumes where it stopped.
 
-Each center has a limit on a video file’s size and length. A video counts against the “Storage” shown in “Overview” once it is converted, in all its qualities; its original file, kept for 30 days for reprocessing, does not count. Until the processing is complete, an estimate of its converted size is set aside, so a video that does not fit is refused.
+Each center has a limit on a video file’s size and length. A video counts against the “Storage” shown in “Overview” once it is converted, in all its qualities; its original file does not count during the 30 days it is kept for reprocessing, unless its processing has not started within 7 days of the upload. Until the processing is complete, space for its expected converted size is set aside, so a video that does not fit is refused. If it no longer fits when it is processed, the processing stops with “Learning storage is full” and its original file is kept for 7 days, so you can retry after adding storage.
 
 ![Add lesson in Unit 2: the lesson kinds, among them Video lesson, YouTube video and Video from another platform](media:help.protected-video.step1.desk.en "browser: Step 1: “Video lesson”")
 

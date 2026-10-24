@@ -79,9 +79,9 @@ excerpt_en: Courses, lessons and online quizzes in your center’s portal: turni
 
 ### مساحة ملفات التعلّم
 
-تشمل «باقة التعلّم» 5 جيجابايت للملفات التي ترفعها إلى «التعلّم»: ملفات PDF والصور والرسوم في الدروس، والفيديوهات بعد تحويلها بكل جوداتها. ولا يُحسب الملف الأصلي للفيديو الذي يُحفظ 30 يومًا لإعادة المعالجة، ولا دروس الفيديو من YouTube والمنصات الأخرى لأنها تبقى على تلك المنصات، ولا صور موقع المركز. ترى المستخدم منها في «نظرة عامة» ← «مساحة التخزين».
+تشمل «باقة التعلّم» 5 جيجابايت للملفات التي ترفعها إلى «التعلّم»: ملفات PDF والصور والرسوم في الدروس، والفيديوهات بعد تحويلها بكل جوداتها. ولا يُحسب الملف الأصلي للفيديو في الثلاثين يومًا التي يُحفظ فيها لإعادة المعالجة إلا إذا لم تبدأ معالجته خلال 7 أيام من رفعه، ولا دروس الفيديو من YouTube والمنصات الأخرى لأنها تبقى على تلك المنصات، ولا صور موقع المركز. ترى المستخدم منها في «نظرة عامة» ← «مساحة التخزين».
 
-إذا امتلأت المساحة لا يُحذف شيء: تبقى الدروس كما هي، ويُرفض رفع ملف جديد حتى تزيد المساحة. ويزيدها مالك المركز بـ«زيادة المساحة» في صفحة «اشتراك المركز»: حزم من «مساحة تعلّم إضافية 5 جيجابايت»، تضيف كل حزمة 5 جيجابايت.
+إذا امتلأت المساحة لا يُحذف شيء: تبقى الدروس كما هي، ويُرفض رفع ملف جديد حتى تزيد المساحة. ويزيدها مالك المركز بـ«زيادة المساحة» في صفحة «اشتراك المركز»: حزم من «مساحة تعلّم إضافية 5 جيجابايت»، تضيف كل حزمة 5 جيجابايت. وفي مركز على «الباقة الأساسية» يظهر «ترقية إلى باقة التعلّم وزيادة المساحة». والحزم التي تُشترى أثناء الفترة التجريبية تبدأ مع أول فترة مدفوعة.
 
 ![«باقتك» في صفحة «اشتراك المركز»: «مساحة التعلّم» المستخدمة من 5 جيجابايت في الباقة و5 جيجابايت إضافية، وزر «زيادة المساحة»](media:feat.learning.storage.desk.ar "browser: مساحة التعلّم و«زيادة المساحة»")
 
@@ -161,9 +161,9 @@ The students’ and guardians’ guide to using the slip, signing in and studyin
 
 ### Learning storage
 
-The Learning plan includes 5 GB for the files you upload to “Learning”: the PDFs, pictures and diagrams in your lessons, and videos once converted, in all their qualities. A video’s original file, kept for 30 days for reprocessing, does not count, nor do video lessons from YouTube and other platforms, because they stay on those platforms, nor your center website’s pictures. You see what is used under “Overview” → “Storage”.
+The Learning plan includes 5 GB for the files you upload to “Learning”: the PDFs, pictures and diagrams in your lessons, and videos once converted, in all their qualities. A video’s original file does not count during the 30 days it is kept for reprocessing, unless its processing has not started within 7 days of the upload, nor do video lessons from YouTube and other platforms, because they stay on those platforms, nor your center website’s pictures. You see what is used under “Overview” → “Storage”.
 
-If the space fills up, nothing is deleted: lessons stay as they are, and a new upload is refused until there is more space. The center’s owner adds space with “Add storage” on the “Center subscription” page: packs of “Extra learning storage 5 GB”, each adding 5 GB.
+If the space fills up, nothing is deleted: lessons stay as they are, and a new upload is refused until there is more space. The center’s owner adds space with “Add storage” on the “Center subscription” page: packs of “Extra learning storage 5 GB”, each adding 5 GB. In a center on the Basic plan the button is “Upgrade to the Learning plan and add storage”. Packs bought during the free trial start with the first paid period.
 
 ![Your plan on the Center subscription page: the learning storage used of 5 GB in the plan and 5 GB extra, and the Add storage button](media:feat.learning.storage.desk.en "browser: the learning storage and Add storage")
 
