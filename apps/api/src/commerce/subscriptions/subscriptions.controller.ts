@@ -13,12 +13,13 @@
  *  - GET API.platform.subscriptions.get(tenantId) (`saas-subscription:read`) and the overrides
  *    POST API.platform.subscriptions.action(tenantId, …): `extend-trial` needs `subscription:extend_trial`, the others
  *    `subscription:override` (platform-perms.ts; §4.6 reserves them to accounting and the owner). Every override needs
- *    a reason and is audited (platform_audit + subscription_events).
+ *    a reason and is audited (platform_audit + subscription_events). Review 2: support (no TOTP role) extends a running
+ *    trial only, up to SUPPORT_TRIAL_MAX_DAYS in all (`trial_cap` otherwise).
  */
 import { Body, Controller, Get, HttpCode, Param, ParseIntPipe, Post, Put } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import {
-  SAAS_ADDON_CODE_RE, SAAS_PERIODS, SAAS_PLAN_CODE_RE, SUBSCRIPTION_STATES,
+  SAAS_ADDON_CODE_RE, SAAS_PERIODS, SAAS_PLAN_CODE_RE, SUBSCRIPTION_STATES, TOTP_REQUIRED_ROLES,
   type CenterSubscriptionView, type SaasCancelSubscriptionRequest, type SaasRenewalChoiceRequest, type SaasSubscriptionDetail, type SubscriptionOverride,
 } from '@ecms/shared';
 import { z } from 'zod';
@@ -177,6 +178,9 @@ export class PlatformSubscriptionsController {
 
   private run(tenantId: number, action: SubscriptionOverride, b: OverrideBody): Promise<SaasSubscriptionDetail> {
     const hooks = this.billing.overrideHooks((why) => saasError('subscription_override_invalid', { action, why }));
-    return this.subscriptions.override(tenantId, action, b, currentUser().id, hooks);
+    const user = currentUser();
+    // review 2: a member without a TOTP role (support) extends trials within SUPPORT_TRIAL_MAX_DAYS only
+    const trialCap = !user.roles.some((r) => (TOTP_REQUIRED_ROLES as readonly string[]).includes(r));
+    return this.subscriptions.override(tenantId, action, b, user.id, hooks, { trialCap });
   }
 }
