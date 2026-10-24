@@ -261,10 +261,12 @@ export const STANDING_SQL: SQL = sql.raw(`(s.billing_mode = 'free' or s.state in
  * entitlements from `pending_from`, else the plan's; `video` only with `learning` (readPlanEntitlements); OR the grace
  * through its last day.
  */
-export function entitledSql(key: 'learning' | 'video', today: string): SQL {
+export function entitledSql(key: 'learning' | 'video', today: string, o: { grace?: boolean } = {}): SQL {
   const ent = sql`(case when s.pending_from is not null and s.pending_from <= ${today}::date then pp.entitlements else p.entitlements end)`;
   const want = key === 'learning' ? sql`'{"learning": true}'::jsonb` : sql`'{"learning": true, "video": true}'::jsonb`;
-  return sql`((coalesce(${ent} @> ${want}, false) and coalesce(${STANDING_SQL}, false)) or coalesce(s.learning_grace_until >= ${today}::date, false))`;
+  const byPlan = sql`(coalesce(${ent} @> ${want}, false) and coalesce(${STANDING_SQL}, false))`;
+  // `grace: false` — the plan alone (the «حسب الباقة» switch's notice weighs a center without its grace)
+  return o.grace === false ? byPlan : sql`(${byPlan} or coalesce(s.learning_grace_until >= ${today}::date, false))`;
 }
 
 /** The joins entitledSql needs, from `tenants t`. */
@@ -276,8 +278,8 @@ const intList = (ids: readonly number[]): SQL => (ids.length ? sql`array[${sql.j
  * SQL: is «التعلّم» available for `t.id` (learningAvailableFor with the center's entitlements)? Over `tenants t` and
  * ENTITLEMENT_JOINS. listed ∨ (allCenters ∧ (¬byPlan ∨ entitled)).
  */
-export function learningOnSql(s: Pick<LearningPlatformSetting, 'allCenters' | 'tenantIds' | 'byPlan'>, today: string): SQL {
-  const all = !s.allCenters ? sql`false` : s.byPlan ? entitledSql('learning', today) : sql`true`;
+export function learningOnSql(s: Pick<LearningPlatformSetting, 'allCenters' | 'tenantIds' | 'byPlan'>, today: string, o: { grace?: boolean } = {}): SQL {
+  const all = !s.allCenters ? sql`false` : s.byPlan ? entitledSql('learning', today, o) : sql`true`;
   return sql`(t.id = any(${intList(s.tenantIds)}) or ${all})`;
 }
 

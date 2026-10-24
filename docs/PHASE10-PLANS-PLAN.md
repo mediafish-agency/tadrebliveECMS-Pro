@@ -101,9 +101,11 @@ What the code had and lacked (verified on p9b-int):
 `video = available AND (listed in video.tenantIds OR (video.allCenters AND (NOT byPlan OR entitlements.video)))`.
 Entitlements = the plan in force (a pending paid plan from its first day) **while the subscription stands** OR the grace
 (the second review, F2: `saasPlanInStanding` — trialing / active, past_due / read_only after a paid period, founding;
-a lapsed never-paid trial, locked / cancelled / ended get nothing by plan, and their packs do not count).
+a lapsed never-paid trial, locked / ended get nothing by plan, and their packs do not count; cancelled with a paid
+period stands through its export window — the re-review's #4).
 **The switch gives notice (F2):** saving «حسب الباقة» on gives every center it would take «التعلّم» from (not ended, with a
-subscription) `learning_grace_until = max(its grace, its trial's end, the day + 14)` in the same transaction — audited,
+subscription; a running grace shorter than the notice is extended — the re-review's #1) `learning_grace_until = max(its
+grace, its trial's end, the day + 14)` in the same transaction — audited,
 on the timeline, the T-14 / T-3 reminders then go out (a trial's too); nobody is cut at the switch.
 
 | Center | byPlan off (deploy) | byPlan on |

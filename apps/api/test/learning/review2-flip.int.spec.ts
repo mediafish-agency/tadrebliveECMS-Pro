@@ -155,6 +155,28 @@ describe.skipIf(!up)('the «حسب الباقة» switch gives the centers it ta
     expect((await one<{ n: number }>(sql`select count(*)::int as n from subscription_events where reason = 'learning_grace_by_plan'`)).n).toBe(count);
   });
 
+  it('re-review #1: a running grace shorter than the notice is extended to 14 days by the switch; a save that changes nothing by plan extends nothing; taking a listed Basic center off the list gives it the notice', async () => {
+    await save(setting());
+    const short = await center({ plan: 'standard', periodEnd: addDays(today, 20), grace: addDays(today, 2) });
+    const shortTrial = await center({ plan: 'standard', state: 'trialing', trialEndsAt: addDays(today, 20), grace: addDays(today, 1) });
+    await save(setting({ byPlan: true }));
+    expect(await graceOf(short)).toBe(notice);
+    expect(await graceOf(shortTrial)).toBe(addDays(today, 20));
+    const [ev] = await q<{ details: Record<string, unknown> }>(sql`select e.details from subscription_events e join subscriptions s on s.id = e.subscription_id
+      where s.tenant_id = ${short} and e.reason = 'learning_grace_by_plan'`);
+    expect(ev!.details).toMatchObject({ until: notice, before: addDays(today, 2) });
+    // byPlan stays ON: another save (the worker's settings) never touches a short grace
+    const later = await center({ plan: 'standard', periodEnd: addDays(today, 20), grace: addDays(today, 3) });
+    await save(setting({ byPlan: true, worker: { ...setting().worker, dayDuty: 0.25 } }));
+    expect(await graceOf(later)).toBe(addDays(today, 3));
+    // a Basic center taken off the list while «حسب الباقة» is on: the notice (the console's dialog says so)
+    const listed = await center({ plan: 'standard', periodEnd: addDays(today, 20) });
+    await save(setting({ byPlan: true, tenantIds: [listed] }));
+    expect(await graceOf(listed)).toBeNull();
+    await save(setting({ byPlan: true, tenantIds: [] }));
+    expect(await graceOf(listed)).toBe(notice);
+  });
+
   it('the owner\'s page while the switch is OFF: a running grace is the day «التعلّم» stays AT LEAST until (no stop announced); an ended one is not reported', async () => {
     await save(setting());
     const running = await center({ plan: 'standard', periodEnd: addDays(today, 20), grace: addDays(today, 9) });
@@ -166,9 +188,9 @@ describe.skipIf(!up)('the «حسب الباقة» switch gives the centers it ta
     // the console (no byPlan): the stored facts
     expect(await planStateOf(platformDb(), await subOf(past), null, today)).toMatchObject({ learningGraceUntil: addDays(today, -1) });
     expect((await planStateOf(platformDb(), await subOf(past), null, today)).learningByPlan).toBeUndefined();
-    // switching on later: the running grace stands (it loses nothing today), the ended one gets the 14 days
+    // switching on later: both get the 14 days at least (re-review #1: a running grace of 9 days is extended too)
     await save(setting({ byPlan: true }));
-    expect(await graceOf(running)).toBe(addDays(today, 9));
+    expect(await graceOf(running)).toBe(notice);
     expect(await graceOf(past)).toBe(notice);
   });
 });

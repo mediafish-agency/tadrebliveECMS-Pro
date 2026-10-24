@@ -137,9 +137,10 @@ describe('the Phase 10 reminders (reminder-plan.ts)', () => {
   it('the grace ends: 14 and 3 days before its last day, only while the renewal has no «التعلّم»', () => {
     const g = base({ graceUntil: '2026-11-30' });
     expect(kinds(g, '2026-11-15')).toEqual([]);
-    expect(kinds(g, '2026-11-16')).toEqual([['learning_grace_ending:2026-11-30:14', 'subscription.learning_grace_ending', { date: '2026-11-30' }]]);
-    expect(kinds(g, '2026-11-27')).toEqual([['learning_grace_ending:2026-11-30:3', 'subscription.learning_grace_ending', { date: '2026-11-30' }]]);
-    expect(kinds(g, '2026-11-30')).toEqual([['learning_grace_ending:2026-11-30:3', 'subscription.learning_grace_ending', { date: '2026-11-30' }]]);
+    const renewal = { ar: 'عند التجديد', en: 'at the renewal' };
+    expect(kinds(g, '2026-11-16')).toEqual([['learning_grace_ending:2026-11-30:14', 'subscription.learning_grace_ending', { date: '2026-11-30', when: renewal }]]);
+    expect(kinds(g, '2026-11-27')).toEqual([['learning_grace_ending:2026-11-30:3', 'subscription.learning_grace_ending', { date: '2026-11-30', when: renewal }]]);
+    expect(kinds(g, '2026-11-30')).toEqual([['learning_grace_ending:2026-11-30:3', 'subscription.learning_grace_ending', { date: '2026-11-30', when: renewal }]]);
     expect(kinds(g, '2026-12-01')).toEqual([]);
     // the Learning plan chosen for the renewal: nothing to warn about
     expect(kinds(base({ graceUntil: '2026-11-30', renewalLearning: true, renewalPlan: 'learning' }), '2026-11-27')).toEqual([]);
@@ -149,8 +150,11 @@ describe('the Phase 10 reminders (reminder-plan.ts)', () => {
     // the second review (F2): a trial's grace too — the «حسب الباقة» switch gives one to a trial kept on the Basic plan
     const trial = base({ graceUntil: '2026-11-08', state: 'trialing', end: undefined });
     trial.sub = { ...trial.sub, trialEndsAt: '2026-11-01', currentPeriodEnd: null };
-    expect(kinds(trial, '2026-10-25').filter(([k]) => String(k).startsWith('learning_grace'))).toEqual([['learning_grace_ending:2026-11-08:14', 'subscription.learning_grace_ending', { date: '2026-11-08' }]]);
-    expect(kinds({ ...trial, sub: { ...trial.sub, state: 'past_due' } }, '2026-11-06').filter(([k]) => String(k).startsWith('learning_grace'))).toEqual([['learning_grace_ending:2026-11-08:3', 'subscription.learning_grace_ending', { date: '2026-11-08' }]]);
+    // re-review #2: no paid period — «عند الاشتراك» (`when`, bilingual; mediafish ignores the extra param)
+    const subscribe = { ar: 'عند الاشتراك', en: 'when you subscribe' };
+    expect(kinds(trial, '2026-10-25').filter(([k]) => String(k).startsWith('learning_grace'))).toEqual([['learning_grace_ending:2026-11-08:14', 'subscription.learning_grace_ending', { date: '2026-11-08', when: subscribe }]]);
+    expect(kinds({ ...trial, sub: { ...trial.sub, state: 'past_due' } }, '2026-11-06').filter(([k]) => String(k).startsWith('learning_grace'))).toEqual([['learning_grace_ending:2026-11-08:3', 'subscription.learning_grace_ending', { date: '2026-11-08', when: subscribe }]]);
+    expect(reminderWireParams(dueReminders(trial, '2026-10-25').find((r) => r.kind === 'subscription.learning_grace_ending')!, 'مركز النور', 'ar')).toEqual({ center: 'مركز النور', date: '2026-11-08', when: 'عند الاشتراك' });
     // an ended / locked center is told nothing about «التعلّم»
     expect(kinds({ ...trial, sub: { ...trial.sub, state: 'locked' } }, '2026-11-06').filter(([k]) => String(k).startsWith('learning_grace'))).toEqual([]);
   });

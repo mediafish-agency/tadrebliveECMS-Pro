@@ -135,7 +135,8 @@ export const NOTIF_KINDS = {
    * Phase 10 «باقتان ومساحة إضافية» (B1 sends them; C1's texts; mediafish templates `subscription_<kind>`). Params:
    *   plan_upgraded          plan (the plan's name, bilingual)            — a paid mid-period change moved the plan
    *   addons_added           quantity (the packs in force after)          — a paid change / period added packs
-   *   learning_grace_ending  date (the grace's last day)                  — 14 and 3 days before it, the renewal plan without «التعلّم»
+   *   learning_grace_ending  date (the grace's last day), when («عند التجديد» / «عند الاشتراك», bilingual) — 14 and 3 days
+   *                          before it, the renewal plan without «التعلّم»
    *   downgrade_scheduled    date (the first day without «التعلّم»)       — the renewal plan has no «التعلّم» while the plan in force has
    */
   'subscription.plan_upgraded': { category: 'account', severity: 'success', icon: 'sparkles' },

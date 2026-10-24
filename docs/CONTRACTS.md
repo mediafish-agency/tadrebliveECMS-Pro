@@ -8640,7 +8640,7 @@ the width is set before the page loads.
 From production's code (origin/main). What changed for every reader (the rules above are amended by these):
 - **Standing** (`@ecms/shared` `saasPlanInStanding`, `SaasPlanStanding`, `SAAS_STANDING_STATES` / `_PAID_STATES`): a
   plan's entitlements, a pending plan's and the packs apply only while the subscription is trialing / active, or
-  past_due / read_only WITH a paid period (`current_period_end` set); founding (`free`) always. `centerEntitlements`
+  past_due / read_only / cancelled (re-review #4) WITH a paid period (`current_period_end` set); founding (`free`) always. `centerEntitlements`
   takes `standing` (required); `addonLimitValues(rows, pendingOn, inStanding)`; core/limits reads `paidPeriod`, its SQL
   twin ANDs `STANDING_SQL` (learning/entitlements.int compares TS = SQL over every state); `learnQuotaUpsell` answers
   `upgrade` out of standing. The grace and the setting's lists are unaffected (Rule 1 amended).
@@ -8669,8 +8669,17 @@ From production's code (origin/main). What changed for every reader (the rules a
 - **`storage_full`** (`LRN_MEDIA_FAILURES` + its label; tenant migration **0020_learning_storage_full**, expand-only:
   `lrn_media_failure_chk` widened, NOWAIT preamble, idempotent; the worker's mirror list): the probe's quota refusal
   (422 reject `storage_full`) — the original kept 7 days, the probed duration stored for the retry.
-- **The daily upkeep** (`LRN_VIDEO_UPKEEP_STEP`, a retention step): `learning_video_stuck` {total, since} for sources never
-  probed 7 days after their upload; a ready video's older attempts purged again for 14 days.
+- **The daily upkeep** (`LRN_VIDEO_UPKEEP_STEP`, a retention step): `learning_video_stuck` {total, since, newest} for
+  sources never probed 7 days after their upload — only where protected video is on, only when they grew since the last
+  alert (re-review #5); a ready video's older attempts purged again for 14 days.
+- **Re-review follow-ups (after the deploy of 21333b09):** #1 the switch also extends a running grace that ends before
+  the notice's last day (the target: available before without its grace, available after read without `byPlan`, after
+  that by its grace at most, the grace < day + 14 — `learningOnSql(…, {grace: false})`; a save that changes nothing by
+  plan extends nothing); #2 `learning_grace_ending` carries `when` (bilingual: «عند التجديد», or «عند الاشتراك» without a
+  paid period; mediafish ignores the extra param), the owner's `graceAtLeastTrial`, the storage hint names when an
+  original counts; #3 taking a center off the list while «حسب الباقة» and «جميع المراكز» are on asks with
+  `confirmCloseSomeByPlan` (the notice, not «فورًا»); #4 `cancelled` with a paid period is in standing
+  (SAAS_STANDING_PAID_STATES, TS + STANDING_SQL).
 - **The web upsell**: `StorageUpsell` + `upgradeStorage` (`?change=upgrade-storage`: the upgrade dialog with one more pack,
   `changeDraftOf(…, {morePacks})`); out of standing → `checkout`; a trial's toast / meter carry `learning.storage.trialPacksLater`.
 - **Help texts that state a changed rule** (owned elsewhere this week, not edited here): see the F2 report.

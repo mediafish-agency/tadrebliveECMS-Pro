@@ -235,7 +235,9 @@ export function dueReminders(i: ReminderInput, today: string): ReminderSpec[] {
     if (pl.byPlan && G && (running || s.state === 'trialing') && today <= G && !pl.planLearning && !pl.renewalLearning) {
       const marks: [number, string, string][] = [[14, addDays(G, -14), addDays(G, -3)], [3, addDays(G, -3), addDays(G, 1)]];
       for (const [n, from, until] of marks) {
-        if (today >= from && today < until) out.push({ key: `learning_grace_ending:${G}:${n}`, kind: 'subscription.learning_grace_ending', params: { date: G }, offer: null, invoiceId: null });
+        if (today >= from && today < until) {
+          out.push({ key: `learning_grace_ending:${G}:${n}`, kind: 'subscription.learning_grace_ending', params: { date: G, when: s.currentPeriodEnd ? GRACE_WHEN.renewal : GRACE_WHEN.subscribe }, offer: null, invoiceId: null });
+        }
       }
     }
     if (pl.byPlan && running && pl.planLearning && !pl.renewalLearning && pl.renewalStart && pl.renewalPlan && today < pl.renewalStart) {
@@ -246,6 +248,16 @@ export function dueReminders(i: ReminderInput, today: string): ReminderSpec[] {
   }
   return out;
 }
+
+/**
+ * When the owner chooses the Learning plan to keep «التعلّم» (learning_grace_ending's `when`; the re-review's #2): at the
+ * renewal, or — no paid period yet (a trial, a lapsed one) — when subscribing. mediafish's template ignores the extra
+ * param (its own text says «عند التجديد»).
+ */
+const GRACE_WHEN = {
+  renewal: { ar: 'عند التجديد', en: 'at the renewal' },
+  subscribe: { ar: 'عند الاشتراك', en: 'when you subscribe' },
+} as const satisfies Record<string, L>;
 
 /** The «ECMS Notification Template» code of a kind in Odoo (send_notification, Phase 2b): `subscription_<kind>`. */
 export const reminderTemplateCode = (kind: SubscriptionNotifKind): string => kind.replace('.', '_');

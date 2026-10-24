@@ -31,6 +31,7 @@ import { putSetting } from '../../src/commerce/settings/platform-settings.js';
 import { bumpTenantLimits } from '../../src/core/limits/limits.js';
 import { platformDb } from '../../src/db/platform-db.js';
 import { LearningAuthoringModule } from '../../src/learning/authoring/learning-authoring.module.js';
+import { invalidateLearningSetting } from '../../src/learning/learning-state.js';
 import { LearningMediaService } from '../../src/learning/media/media.service.js';
 import { storageUsed } from '../../src/learning/media/storage-quota.js';
 import { setVideoCenterDbForTests } from '../../src/learning/video/centers.js';
@@ -337,7 +338,7 @@ describe.skipIf(!world.up)('R-C (item 5): the reservation bound no longer blocks
 });
 
 describe.skipIf(!world.up)('L1 / L3 (item 7): never-probed sources, older attempts', () => {
-  it('a source still uploaded / queued 7 days after its upload counts in full; the daily upkeep alerts ops (once a day per center, bumped)', async (t) => {
+  it('a source still uploaded / queued 7 days after its upload counts in full; the daily upkeep alerts ops — only when the stuck videos grow, only where protected video is on', async (t) => {
     need(t);
     await setLimit(100 * MB);
     const S = 6000;
@@ -355,9 +356,31 @@ describe.skipIf(!world.up)('L1 / L3 (item 7): never-probed sources, older attemp
     expect(await LRN_VIDEO_UPKEEP_STEP.batch(world.db, world.tenant, new Date(), 50)).toBe(0);
     const a = await alerts('learning_video_stuck');
     expect(a).toEqual([expect.objectContaining({ subject: 't:1', count: 1, details: expect.objectContaining({ total: 1 }) })]);
+    // re-review #5: the same stuck rows the next day — no bump, and once acknowledged no new alert
+    expect(await LRN_VIDEO_UPKEEP_STEP.batch(world.db, world.tenant, new Date(), 50)).toBe(0);
+    expect((await alerts('learning_video_stuck'))[0]).toMatchObject({ count: 1 });
+    await platformDb().execute(sql`update ops_alerts set acked_at = now() where kind = 'learning_video_stuck'`);
+    expect(await LRN_VIDEO_UPKEEP_STEP.batch(world.db, world.tenant, new Date(), 50)).toBe(0);
+    expect(await alerts('learning_video_stuck')).toEqual([]);
+    // a newer stuck video: it grew — a new alert
+    const id2 = await uploadVideo(S, { durationSec: 20 });
+    await world.db.execute(sql`update lrn_media set created_at = now() - interval '7 days 30 minutes' where id = ${id2}`);
+    expect(await LRN_VIDEO_UPKEEP_STEP.batch(world.db, world.tenant, new Date(), 50)).toBe(0);
+    expect(await alerts('learning_video_stuck')).toEqual([expect.objectContaining({ count: 1, details: expect.objectContaining({ total: 2 }) })]);
+    // protected video off for the center: its waiting videos are not the converter's — no alert
+    await platformDb().execute(sql`delete from ops_alerts`);
+    await putSetting('learning', { ...DEFAULT_PLATFORM_SETTINGS.learning, tenantIds: [1, 2], video: { allCenters: false, tenantIds: [2] } }, platformDb());
+    invalidateLearningSetting();
+    try {
+      expect(await LRN_VIDEO_UPKEEP_STEP.batch(world.db, world.tenant, new Date(), 50)).toBe(0);
+      expect(await alerts('learning_video_stuck')).toEqual([]);
+    } finally {
+      await putSetting('learning', { ...DEFAULT_PLATFORM_SETTINGS.learning, tenantIds: [1, 2], video: { allCenters: false, tenantIds: [1, 2] } }, platformDb());
+      invalidateLearningSetting();
+    }
     // processing (a worker on it): free again
-    await world.db.execute(sql`update lrn_media set status = 'processing' where id = ${id}`);
-    expect(await usage()).toEqual({ used: 0, reserved: R });
+    await world.db.execute(sql`update lrn_media set status = 'processing' where id in (${id}, ${id2})`);
+    expect(await usage()).toEqual({ used: 0, reserved: 2 * R });
   });
 
   it('the older attempts\' segments of a ready video are deleted again by the daily upkeep (a retry wrote under a new prefix; the purge at completion is best effort)', async (t) => {

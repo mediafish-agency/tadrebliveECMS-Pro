@@ -131,13 +131,16 @@ export interface SaasPlanStanding {
 }
 /** The states whose plan applies whatever was paid (a trial, a running period). */
 export const SAAS_STANDING_STATES = ['trialing', 'active'] as const;
-/** The states whose plan applies only after a paid period (the payment grace and the read-only days after it). */
-export const SAAS_STANDING_PAID_STATES = ['past_due', 'read_only'] as const;
+/**
+ * The states whose plan applies only after a paid period: the payment grace and the read-only days after it, and (the
+ * re-review's #4) a cancellation at the period's end — its read-only export window, like a non-payer's.
+ */
+export const SAAS_STANDING_PAID_STATES = ['past_due', 'read_only', 'cancelled'] as const;
 
 /**
  * Do the plan's entitlements and the packs apply? Founding (`free`) always; `trialing` / `active`; `past_due` /
- * `read_only` only WITH a paid period (a lapsed never-paid trial is Basic-equivalent: no «التعلّم» by plan, no packs);
- * `locked`, `cancelled`, `ended` never. The grace (learning_grace_until) and the platform's own lists are not plan
+ * `read_only` / `cancelled` only WITH a paid period (a lapsed never-paid trial is Basic-equivalent: no «التعلّم» by
+ * plan, no packs); `locked`, `ended` never. The grace (learning_grace_until) and the platform's own lists are not plan
  * entitlements: they keep working whatever the state. The SQL twin is core/limits standingSql (the API's spec compares).
  */
 export function saasPlanInStanding(s: SaasPlanStanding | null | undefined): boolean {

@@ -196,6 +196,9 @@ describe('«باقتك»: the statements', () => {
     expect(keys(off({ learningGraceUntil: '2026-11-10' }))).toEqual([]);
     expect(keys(off({ learningGraceUntil: null }))).toEqual([]);
     expect(keys(off({ learningGraceUntil: '2026-11-30', nextPlan: { code: 'learning', name: LEARNING.name } }))).toEqual(['nextPlan']);
+    // re-review #2: a trial (no paid period) chooses «عند الاشتراك», not «عند التجديد» — with the switch OFF too
+    expect(keys(view({ state: 'trialing', currentPeriodEnd: null, planState: planState({ learningByPlan: false, learningGraceUntil: '2026-11-30' }) }))).toEqual(['graceAtLeastTrial']);
+    expect(keys(view({ state: 'past_due', currentPeriodEnd: null, planState: planState({ entitlements: grace, learningGraceUntil: '2026-11-30' }) }))).toEqual(['graceTrial']);
   });
 
   it('a full storage: nothing deleted, uploads refused until it fits', () => {
@@ -422,6 +425,8 @@ describe('the words exist in both languages (subscription, learning, signup scop
       // learning_grace_invalid / learning_grace_too_far are the console's (W2, platform scope)
       ...Object.keys(SAAS_PLAN_ERRORS).filter((c) => c !== 'learning_grace_invalid' && c !== 'learning_grace_too_far').map((c) => `errors.${c}`), ...forms.map((f) => `plans.packs.${f}`), 'plans.packs.none', ...forms.map((f) => `plans.days.${f}`),
       'kinds.change', 'banner.learningGraceUntil', 'banner.plan',
+      // re-review #2: the storage hint names the cases where an original counts
+      'plans.storage.hint',
     ];
     const lrnFiles = readdirSync(new URL('../learning/', dir)).filter((f: string) => /^lrn-(quota|storage-upsell)\.ts$/.test(f));
     const lrn = new Set<string>(['overview.source.addon']);
@@ -438,6 +443,8 @@ describe('the words exist in both languages (subscription, learning, signup scop
       for (const k of signup) expect(get(g, k), `${lang}: signup.${k}`).toEqual(expect.any(String));
       // the owner's words (decision 10, the plan's §2): the day changes become possible
       if (lang === 'ar') expect(get(s, 'plans.blocked.renewal_paid')).toContain('يمكنك الترقية أو إضافة مساحة بدءًا من {{date}}');
+      // re-review #2: the original counts when its processing never started within 7 days, or failed (a full storage too)
+      expect(get(s, 'plans.storage.hint')).toContain(lang === 'ar' ? '7 أيام' : '7 days');
       // the grace is never «فترة السماح» (that is the payment grace «مهلة السداد»)
       if (lang === 'ar') expect(JSON.stringify(s.plans)).not.toContain('فترة السماح');
     }
