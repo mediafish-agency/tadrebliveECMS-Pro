@@ -1,8 +1,9 @@
 /**
  * Writes the kit's tables from copy.ts / kit.ts: docs/campaigns/*.csv (UTF-8 with a BOM, so Excel opens the Arabic
- * right; RFC 4180 quoting, LF rows) and the generated blocks of docs/CAMPAIGNS.md (between `<!-- gen:<name> -->` and
- * `<!-- /gen:<name> -->`). `--check` writes nothing and exits 1 when a file differs (scripts/test/campaign.spec.ts
- * runs the same comparison).
+ * right; RFC 4180 quoting, LF rows), the generated blocks of docs/CAMPAIGNS.md (between `<!-- gen:<name> -->` and
+ * `<!-- /gen:<name> -->`) and, Phase 11, the music's licence record scripts/campaign/music/LICENSES.md (from
+ * music/tracks.json). `--check` writes nothing and exits 1 when a file differs (scripts/test/campaign.spec.ts runs the
+ * same comparison).
  *
  *   npx tsx scripts/campaign/docs.ts [--check]
  */
@@ -12,7 +13,8 @@ import {
   AD_GROUPS, AUDIENCE_LIST, BUDGET, BUDGET_PLAN, GOOGLE_ASSETS, KEYWORDS, MACROS, META_ADS, META_COPY, MONTH, NEGATIVES, RSA_LIMITS, TIKTOK_ADS,
   campaignName, daily, landing, metaPath, urlTable,
 } from './copy.js';
-import { CONCEPTS, CUTS, ROOT, STATIC_FORMATS, VIDEO_FORMATS, EN_VIDEO_CONCEPTS, videoConcepts } from './kit.js';
+import { CONCEPTS, CUTS, ROOT, STATIC_FORMATS, VIDEO_FORMATS, videoConcepts } from './kit.js';
+import { AD_BEDS, MUSIC_SRC, licensesMd, musicRecord } from './music.js';
 
 export const len = (s: string) => [...s].length;
 
@@ -55,6 +57,7 @@ export function parseCsv(text: string): string[][] {
 
 const DIR = resolve(ROOT, 'docs/campaigns');
 const MD = resolve(ROOT, 'docs/CAMPAIGNS.md');
+const LICENSES = resolve(MUSIC_SRC, 'LICENSES.md');
 
 /* ------------------------------------------------------------------------------------------------ the CSVs */
 
@@ -121,7 +124,6 @@ export function csvFiles(): Map<string, string> {
     creatives.push([`images/${c.name}/${c.name}_${lang}_${f.id}.png`, 'image', c.name, lang, `${f.w}x${f.h}`, '', f.platforms.join(' '), f.use, landing(c.id, lang)]);
   }
   for (const lang of ['ar', 'en'] as const) for (const id of videoConcepts(lang)) {
-    if (lang === 'en' && !EN_VIDEO_CONCEPTS.includes(id)) continue;
     const c = CONCEPTS.find((x) => x.id === id)!;
     for (const f of VIDEO_FORMATS) creatives.push([`videos/${c.name}/${c.name}_${lang}_${f.id}.mp4`, 'video', c.name, lang, `${f.w}x${f.h}`, f.seconds, f.platforms.join(' '), f.use, landing(c.id, lang)]);
   }
@@ -174,6 +176,12 @@ export function mdBlocks(): Map<string, string> {
     ...STATIC_FORMATS.map((f) => [`image ${f.id}`, `${f.w} × ${f.h}`, f.ratio, f.platforms.join(', '), f.use]),
     ...VIDEO_FORMATS.map((f) => [`video ${f.id}`, `${f.w} × ${f.h}, ${f.seconds} s`, f.ratio, f.platforms.join(', '), f.use]),
   ]));
+  const rec = musicRecord();
+  b.set('music', table(['Role', 'Track', 'Artist', 'Library', 'Concepts (start offset, s)', 'Length', 'Downloaded'], rec.tracks.map((t) => [
+    t.role, `«${t.title}»`, t.artist, `${rec.library.name} #${t.id}`,
+    t.role === 'tour' ? 'the tour (docs/design/copy/tour.md)' : Object.entries(AD_BEDS).filter(([, x]) => x.role === t.role).map(([c, x]) => `${c} (${t.offsets[x.slot]})`).join(', '),
+    `${Math.floor(t.seconds / 60)}:${String(Math.round(t.seconds % 60)).padStart(2, '0')}`, t.downloaded,
+  ])));
   b.set('storyboards', table(['Concept', 'Lang', 'Cut', 'Scenes (seconds: what shows · caption)'], CUTS.flatMap((c) => c.langs.map((l) => [
     CONCEPTS.find((x) => x.id === c.concept)!.name, l, `${c.seconds} s`,
     c.scenes.map((s) => (s.kind === 'hook' ? `${s.dur}: «${s.title[l]}»` : s.kind === 'end' ? `${s.dur}: end card${s.price ? ' + price' : ''}` : `${s.dur}: ${s.pic.src.replace('clip:', 'clip ')} · ${s.caps.map((cp) => `«${cp.text[l]}»`).join(' ')}`)).join(' → '),
@@ -199,6 +207,7 @@ export function differences(): string[] {
     const p = resolve(DIR, name);
     if (!existsSync(p) || readFileSync(p, 'utf8') !== text) diffs.push(relative(ROOT, p));
   }
+  if (!existsSync(LICENSES) || readFileSync(LICENSES, 'utf8') !== licensesMd()) diffs.push(relative(ROOT, LICENSES));
   if (!existsSync(MD)) diffs.push('docs/CAMPAIGNS.md (missing)');
   else {
     const md = readFileSync(MD, 'utf8');
@@ -216,8 +225,9 @@ function main(): void {
   }
   mkdirSync(DIR, { recursive: true });
   for (const [name, text] of csvFiles()) writeFileSync(resolve(DIR, name), text);
+  writeFileSync(LICENSES, licensesMd());
   if (existsSync(MD)) writeFileSync(MD, renderMd(readFileSync(MD, 'utf8')));
-  console.log(`wrote ${csvFiles().size} CSVs in ${relative(ROOT, DIR)}${existsSync(MD) ? ' and the blocks of docs/CAMPAIGNS.md' : ''}`);
+  console.log(`wrote ${csvFiles().size} CSVs in ${relative(ROOT, DIR)}, ${relative(ROOT, LICENSES)}${existsSync(MD) ? ' and the blocks of docs/CAMPAIGNS.md' : ''}`);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(ROOT, 'scripts/campaign/docs.ts')) main();

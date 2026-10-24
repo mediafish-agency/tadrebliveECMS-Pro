@@ -1,7 +1,9 @@
 /**
  * The campaign kit's creative data (docs/CAMPAIGNS.md, docs/PHASE7-PLAN.md §F): the formats and their platform specs,
- * the six concepts with their on-image text (Egyptian MSA, docs/ARABIC-STYLE.md, + English), the real screenshots each
- * one frames, and the video storyboards cut from the real clips of the showcase (docs/SHOWCASE.md).
+ * the concepts with their on-image text (Egyptian MSA, docs/ARABIC-STYLE.md, + English), the real screenshots each
+ * one frames, and the video storyboards cut from the real clips and screenshots of the showcase (docs/SHOWCASE.md) —
+ * Phase 11 (docs/PHASE11-PLAN.md «K»): twelve concepts, every one with Arabic AND English videos, each video with its
+ * licensed music bed (music.ts; the owner's choice of 2026-10-24 replaced the silent videos).
  *
  * Every claim here is one of the owner's list (docs/PHASE7-PLAN.md «Owner decisions», docs/design/copy/*): the 14-day
  * trial without payment details, «الباقة الأساسية»'s price VAT included (Phase 10: the Basic plan of two — the pictures
@@ -20,6 +22,7 @@ import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { featureLanding } from './pages.js';
 import { PACK, PRICE } from './prices.js';
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -105,9 +108,13 @@ export const VIDEO_FORMATS: VideoFormat[] = [
   { id: '1920x1080_30s', w: 1920, h: 1080, ratio: '16x9', seconds: 30, stage: 'wide', platforms: ['google', 'meta'], use: 'YouTube in-stream / Demand Gen later (upload to YouTube); Meta in-stream', maxBytes: 4096 * MB, minS: 1, maxS: 241 * 60 },
 ];
 
-/** H.264 High, 30 fps, yuv420p, no audio track (owner: silent with burnt-in captions), faststart. */
+/**
+ * H.264 High, 30 fps, yuv420p, faststart. The sound: the owner's choice of 2026-10-24 replaced the silent videos (with
+ * burnt-in captions, PHASE7-PLAN.md:23) by a licensed music bed under the captions — ONE AAC track, 48 kHz stereo, mixed
+ * by music.ts (two-pass loudnorm to −14 LUFS, true peak ≤ −1.5 dBTP) and muxed as the second input (render.ts `AUDIO`).
+ */
 export const FPS = 30;
-export const X264 = ['-c:v', 'libx264', '-preset', 'slow', '-crf', '19', '-maxrate', '10M', '-bufsize', '20M', '-profile:v', 'high', '-level', '4.2', '-pix_fmt', 'yuv420p', '-g', '60', '-movflags', '+faststart', '-an', '-map_metadata', '-1', '-fflags', '+bitexact', '-flags:v', '+bitexact'];
+export const X264 = ['-c:v', 'libx264', '-preset', 'slow', '-crf', '19', '-maxrate', '10M', '-bufsize', '20M', '-profile:v', 'high', '-level', '4.2', '-pix_fmt', 'yuv420p', '-g', '60', '-movflags', '+faststart', '-map_metadata', '-1', '-fflags', '+bitexact', '-flags:v', '+bitexact'];
 
 /**
  * Safe zones of the 9:16 placements (the union of Meta Reels/Stories and TikTok's interface): no text, CTA or logo in
@@ -170,7 +177,7 @@ export const LEARN_PRICE = {
   },
 } satisfies Record<string, Bi>;
 
-export type ConceptId = 'wa' | 'attend' | 'fees' | 'site' | 'portal' | 'trial' | 'learn';
+export type ConceptId = 'wa' | 'attend' | 'fees' | 'site' | 'portal' | 'trial' | 'learn' | 'marks' | 'groups' | 'team' | 'chat' | 'allinone';
 
 export interface Concept {
   id: ConceptId;
@@ -218,7 +225,8 @@ export const CONCEPTS: Concept[] = [
     second: { src: 'feat.center-website.public', view: 'phone', device: 'phone' },
   },
   {
-    id: 'portal', name: 'portal', title: 'The student and guardian portal', landing: '/', theme: 'paper',
+    // Phase 11: the portal's own feature page (it landed on the home page before it had videos)
+    id: 'portal', name: 'portal', title: 'The student and guardian portal', landing: featureLanding('portal'), theme: 'paper',
     headline: { ar: 'بوابة لأولياء الأمور على الهاتف', en: 'A portal for parents, on their phone' },
     benefit: { ar: 'الحضور والدرجات والنتائج والمواعيد، يدخلها ولي الأمر برقم محموله.', en: 'Attendance, marks, results and the schedule, signed in with a mobile number.' },
     main: { src: 'feat.portal.student-phone', view: 'phone', device: 'phone' },
@@ -241,6 +249,48 @@ export const CONCEPTS: Concept[] = [
     chip: LEARN_PRICE.chip,
     main: { src: 'feat.learning.player', view: 'desk', device: 'browser', cam: { cx: 1440, cy: 960, z: 1.45 } },
     second: { src: 'feat.learning.quiz-take', view: 'phone', device: 'phone' },
+  },
+  /*
+   * Phase 11 (docs/PHASE11-PLAN.md «K»): five more concepts, each on its feature page (pages.ts reads the seed). Every
+   * claim is the feature page's own (apps/api/src/cms/seed/pages/features.ts) or help 17's (groups). SWAP (W1): the
+   * groups concept frames help 17's step shots and today's sessions until W1's `feat.groups-schedules.*` exist; the
+   * all-in-one and team concepts take `feat.dashboard.*` / `feat.students.*` once they do (docs/CAMPAIGNS.md §3.3).
+   */
+  {
+    id: 'marks', name: 'marks', title: 'Marks, exams and the results link', landing: featureLanding('marks'), theme: 'paper',
+    headline: { ar: 'الدرجات والنتائج تصل إلى ولي الأمر', en: 'Marks and results that reach parents' },
+    benefit: { ar: 'التسميع والواجب والاختبارات في كشف واحد، ورابط نتائج لكل طالب عبر واتساب.', en: 'Recitation, homework and exams in one register, and a results link for every student on WhatsApp.' },
+    main: { src: 'feat.marks.scores', view: 'desk', device: 'browser', cam: { cx: 1250, cy: 900, z: 1.15 } },
+    second: { src: 'feat.marks.results-phone', view: 'phone', device: 'phone' },
+  },
+  {
+    id: 'groups', name: 'groups', title: 'Groups, schedules and master data', landing: featureLanding('groups-schedules'), theme: 'ink',
+    headline: { ar: 'المجموعات ومواعيدها وحصصها', en: 'Groups, schedules and sessions' },
+    benefit: { ar: 'أضف مواعيد المجموعة الأسبوعية، فتُنشأ حصصها تلقائيًا وتظهر في كشف الحضور.', en: 'Add a group’s weekly schedule, and its sessions are created for you, ready on the register.' },
+    main: { src: 'help.groups-and-schedules.step3', view: 'desk', device: 'browser', cam: { cx: 1300, cy: 820, z: 1.2 } },
+    second: { src: 'feat.attendance.day', view: 'phone', device: 'phone' },
+  },
+  {
+    id: 'team', name: 'team', title: 'Roles, permissions, Excel import and the center address', landing: featureLanding('roles'), theme: 'paper',
+    headline: { ar: 'لكل مستخدم ما يحتاجه فقط', en: 'Every user gets just what they need' },
+    benefit: { ar: 'أدوار وصلاحيات لكل شاشة، واستيراد من إكسل، على رابط مركزك الخاص.', en: 'Roles and permissions for every screen, Excel import, on your center’s own address.' },
+    main: { src: 'feat.roles.roles', view: 'desk', device: 'browser', cam: { cx: 1150, cy: 900, z: 1.15 } },
+    second: { src: 'feat.import-export.students', view: 'phone', device: 'phone' },
+  },
+  {
+    id: 'chat', name: 'chat', title: 'WhatsApp chats: every reply in one inbox', landing: featureLanding('whatsapp-chat'), theme: 'ink',
+    headline: { ar: 'ردود أولياء الأمور في صندوق واحد', en: 'Parents’ replies in one inbox' },
+    benefit: { ar: 'يرد فريقك برقم المركز، دون هواتف شخصية، ولا تظهر المحادثات للمدرسين.', en: 'Your team answers with the center’s number, with no personal phones, and teachers never see the chats.' },
+    main: { src: 'feat.whatsapp-chat.inbox', view: 'desk', device: 'browser', cam: { cx: 1300, cy: 900, z: 1.1 } },
+    second: { src: 'feat.whatsapp-chat.list-phone', view: 'phone', device: 'phone' },
+  },
+  {
+    id: 'allinone', name: 'allinone', title: 'Every feature in one system, 14 days free', landing: '/', theme: 'ink',
+    headline: { ar: 'من الحضور حتى رسالة ولي الأمر', en: 'From attendance to the parent’s message' },
+    benefit: { ar: 'الحضور والتحصيل والدرجات وواتساب والموقع والبوابة، جرّبها كلها 14 يومًا مجانًا.', en: 'Attendance, fees, marks, WhatsApp, a website and a portal: try them all free for 14 days.' },
+    chip: COMMON.price,
+    main: { src: 'feat.attendance.day', view: 'desk', device: 'browser', cam: { cx: 1300, cy: 900, z: 1.05 } },
+    second: { src: 'feat.portal.home-phone', view: 'phone', device: 'phone' },
   },
 ];
 
@@ -282,7 +332,7 @@ const shot = (key: string, view: 'desk' | 'phone', device: Device = view === 'de
  * top bar and in the greeting's line. Both are hidden under the screen's own flat background (#f6f5f1): what remains
  * is the card prompt, the check mark and the name.
  */
-const KIOSK_MASKS: NonNullable<Pic['masks']> = [
+export const KIOSK_MASKS: NonNullable<Pic['masks']> = [
   { x: 0, y: 20, w: 330, h: 92, color: '#f6f5f1' },
   { x: 0, y: 598, w: 1280, h: 120, color: '#f6f5f1' },
 ];
@@ -655,10 +705,658 @@ export const CUTS: Cut[] = [
       { kind: 'end', dur: 4.5, price: LEARN_PRICE.end },
     ],
   },
+  /* ================================ Phase 11 (K): English for every concept, five new concepts, the portal's videos
+   * Arabic cuts keep the real clips where one exists (Arabic UI); English cuts, and the cuts both languages share
+   * (`langs: ['ar', 'en']`), move the camera over the real screenshots of each language (the clips are Arabic only). */
+  /* -------------------------------- Attendance (English) */
+  {
+    concept: 'attend', seconds: 15, langs: ['en'], scenes: [
+      { kind: 'hook', dur: 2.4, title: { ar: '', en: 'Attendance with a card scan' } },
+      {
+        kind: 'pic', dur: 4.6, pic: shot('feat.attendance.kiosk', 'desk'),
+        cam: [{ cx: 1440, cy: 820, z: 1.25 }, { cx: 1440, cy: 800, z: 1.5 }],
+        caps: [{ at: 0, text: { ar: '', en: 'Students scan their card at the door' } }],
+      },
+      {
+        kind: 'pic', dur: 4, pic: shot('feat.attendance.sheet', 'phone'),
+        cam: [{ cx: 585, cy: 1266, z: 1 }, { cx: 585, cy: 1266, z: 1.06 }],
+        caps: [{ at: 0, text: { ar: '', en: 'Four statuses on every register' } }],
+      },
+      { kind: 'end', dur: 4 },
+    ],
+  },
+  {
+    concept: 'attend', seconds: 30, langs: ['en'], scenes: [
+      { kind: 'hook', dur: 2.5, title: { ar: '', en: 'Attendance with a card scan' }, sub: { ar: '', en: 'At the door, and on every register' } },
+      {
+        kind: 'pic', dur: 7, pic: shot('feat.attendance.kiosk', 'desk'),
+        cam: [{ cx: 1440, cy: 820, z: 1.2 }, { cx: 1440, cy: 800, z: 1.5 }],
+        caps: [
+          { at: 0, to: 3.5, text: { ar: '', en: 'A self check-in device at the door' } },
+          { at: 3.5, text: { ar: '', en: 'Students scan their card to check in' } },
+        ],
+      },
+      {
+        kind: 'pic', dur: 5, pic: shot('feat.attendance.cards', 'desk'),
+        cam: [{ cx: 1440, cy: 900, z: 1.4 }, { cx: 1600, cy: 900, z: 2.0 }],
+        caps: [{ at: 0, text: { ar: '', en: 'Cards with your logo and a QR code' } }],
+      },
+      {
+        kind: 'pic', dur: 7, pic: shot('feat.attendance.day', 'desk'),
+        cam: [{ cx: 1300, cy: 800, z: 1.15 }, { cx: 900, cy: 650, z: 1.6 }],
+        caps: [
+          { at: 0, to: 3.5, text: { ar: '', en: 'Today’s sessions at a glance' } },
+          { at: 3.5, text: { ar: '', en: 'Present, late, excused, absent' } },
+        ],
+      },
+      {
+        kind: 'pic', dur: 4, pic: shot('feat.attendance.sheet', 'phone'),
+        cam: [{ cx: 585, cy: 1266, z: 1 }, { cx: 585, cy: 1266, z: 1.06 }],
+        caps: [{ at: 0, text: { ar: '', en: 'On a phone too' } }],
+      },
+      { kind: 'end', dur: 4.5 },
+    ],
+  },
+  /* -------------------------------- Fees and receipts (English) */
+  {
+    concept: 'fees', seconds: 15, langs: ['en'], scenes: [
+      { kind: 'hook', dur: 2.4, title: { ar: '', en: 'Collect fees and print the receipt' } },
+      {
+        kind: 'pic', dur: 4.6, pic: shot('feat.reception.card', 'desk'),
+        cam: [{ cx: 1440, cy: 900, z: 1.05 }, { cx: 1250, cy: 950, z: 1.35 }],
+        caps: [{ at: 0, text: { ar: '', en: 'Scan the card to see what is due' } }],
+      },
+      {
+        kind: 'pic', dur: 4, pic: shot('feat.reception.receipt', 'desk', 'paper', { cut: { x: 48, y: 45, w: 608, h: 1457 }, en: { cut: { x: 46, y: 45, w: 610, h: 1490 } } }),
+        caps: [{ at: 0, text: { ar: '', en: 'A numbered thermal receipt with a QR code' } }],
+      },
+      { kind: 'end', dur: 4 },
+    ],
+  },
+  {
+    concept: 'fees', seconds: 30, langs: ['en'], scenes: [
+      { kind: 'hook', dur: 2.5, title: { ar: '', en: 'Collect fees and print the receipt' }, sub: { ar: '', en: 'The reception screen of ECMS Pro' } },
+      {
+        kind: 'pic', dur: 7, pic: shot('feat.reception.card', 'desk'),
+        cam: [{ cx: 1440, cy: 900, z: 1.05 }, { cx: 1250, cy: 950, z: 1.4 }],
+        caps: [
+          { at: 0, to: 3.5, text: { ar: '', en: 'Scan the card to see what is due' } },
+          { at: 3.5, text: { ar: '', en: 'Then “Collect & print”' } },
+        ],
+      },
+      {
+        kind: 'pic', dur: 4.5, pic: shot('feat.reception.receipt', 'desk', 'paper', { cut: { x: 48, y: 45, w: 608, h: 1457 }, en: { cut: { x: 46, y: 45, w: 610, h: 1490 } } }),
+        caps: [{ at: 0, text: { ar: '', en: 'A numbered thermal receipt with a QR code' } }],
+      },
+      {
+        kind: 'pic', dur: 4.5, pic: shot('feat.payments.student', 'desk'),
+        cam: [{ cx: 1300, cy: 900, z: 1.25 }, { cx: 1250, cy: 1000, z: 1.6 }],
+        caps: [{ at: 0, text: { ar: '', en: 'A payment plan for every student' } }],
+      },
+      {
+        kind: 'pic', dur: 4, pic: shot('feat.payments.overdue', 'desk'),
+        cam: [{ cx: 1250, cy: 900, z: 1.25 }, { cx: 1250, cy: 850, z: 1.5 }],
+        caps: [{ at: 0, text: { ar: '', en: 'Overdue amounts always in view' } }],
+      },
+      {
+        kind: 'pic', dur: 3, pic: shot('feat.reception.summary', 'desk'),
+        cam: [{ cx: 1440, cy: 900, z: 1.1 }, { cx: 1440, cy: 900, z: 1.25 }],
+        caps: [{ at: 0, text: { ar: '', en: 'The day’s summary for every user' } }],
+      },
+      { kind: 'end', dur: 4.5 },
+    ],
+  },
+  /* -------------------------------- Website (English) */
+  {
+    concept: 'site', seconds: 15, langs: ['en'], scenes: [
+      { kind: 'hook', dur: 2.4, title: { ar: '', en: 'A website for your center, included' } },
+      {
+        kind: 'pic', dur: 4.6, pic: shot('feat.center-website.editor', 'desk'),
+        cam: [{ cx: 1440, cy: 900, z: 1.05 }, { cx: 1300, cy: 850, z: 1.3 }],
+        caps: [{ at: 0, text: { ar: '', en: 'Edit your website’s pages yourself' } }],
+      },
+      {
+        kind: 'pic', dur: 4, pic: shot('feat.center-website.public', 'phone'),
+        cam: [{ cx: 585, cy: 1266, z: 1 }, { cx: 585, cy: 1266, z: 1.06 }],
+        caps: [{ at: 0, text: { ar: '', en: 'Publish, and visitors see it at once' } }],
+      },
+      { kind: 'end', dur: 4 },
+    ],
+  },
+  {
+    concept: 'site', seconds: 30, langs: ['en'], scenes: [
+      { kind: 'hook', dur: 2.5, title: { ar: '', en: 'A website for your center, included' }, sub: { ar: '', en: 'In Arabic and English' } },
+      {
+        kind: 'pic', dur: 6, pic: shot('feat.center-website.editor', 'desk'),
+        cam: [{ cx: 1440, cy: 900, z: 1.05 }, { cx: 1300, cy: 850, z: 1.35 }],
+        caps: [
+          { at: 0, to: 3, text: { ar: '', en: 'Edit your website’s pages yourself' } },
+          { at: 3, text: { ar: '', en: 'Then publish: visitors see it at once' } },
+        ],
+      },
+      {
+        kind: 'pic', dur: 5, pic: shot('feat.center-website.public', 'desk'),
+        cam: [{ cx: 1440, cy: 900, z: 1.04 }, { cx: 1440, cy: 1100, z: 1.2 }],
+        caps: [{ at: 0, text: { ar: '', en: 'Groups, schedules and teachers' } }],
+      },
+      {
+        kind: 'pic', dur: 4, pic: shot('feat.center-website.public', 'phone'),
+        cam: [{ cx: 585, cy: 1266, z: 1 }, { cx: 585, cy: 1266, z: 1.06 }],
+        caps: [{ at: 0, text: { ar: '', en: 'And a sign-up form that reaches you' } }],
+      },
+      {
+        kind: 'pic', dur: 4, pic: shot('feat.center-website.theme', 'desk'),
+        cam: [{ cx: 1100, cy: 520, z: 1.7 }, { cx: 1000, cy: 520, z: 1.85 }],
+        caps: [{ at: 0, text: { ar: '', en: 'Four ready designs' } }],
+      },
+      {
+        kind: 'pic', dur: 4, pic: shot('feat.center-website.inquiries', 'desk'),
+        cam: [{ cx: 1300, cy: 900, z: 1.15 }, { cx: 1250, cy: 900, z: 1.35 }],
+        caps: [{ at: 0, text: { ar: '', en: 'Inquiries in one place' } }],
+      },
+      { kind: 'end', dur: 4.5 },
+    ],
+  },
+  /* -------------------------------- «التعلّم» (English): the P2 words only (claims.md) */
+  {
+    concept: 'learn', seconds: 15, langs: ['en'], scenes: [
+      { kind: 'hook', dur: 2.4, title: { ar: '', en: 'Protected video lessons for your students' } },
+      {
+        kind: 'pic', dur: 8.6, pic: shot('feat.learning.player', 'phone'),
+        cam: [{ cx: 585, cy: 1266, z: 1 }, { cx: 585, cy: 1000, z: 1.5 }],
+        caps: [
+          { at: 0, to: 4.3, text: { ar: '', en: 'Encrypted videos that do not play outside the student’s account' } },
+          { at: 4.3, text: { ar: '', en: 'A moving watermark that reveals who leaked the video' } },
+        ],
+      },
+      { kind: 'end', dur: 4, price: LEARN_PRICE.end },
+    ],
+  },
+  {
+    concept: 'learn', seconds: 30, langs: ['en'], scenes: [
+      { kind: 'hook', dur: 2.5, title: { ar: '', en: 'Courses, quizzes and protected video' }, sub: { ar: '', en: 'For your students, in your center’s portal' } },
+      {
+        kind: 'pic', dur: 6, pic: shot('feat.learning.course', 'desk'),
+        cam: [{ cx: 1300, cy: 900, z: 1.15 }, { cx: 1150, cy: 1000, z: 1.5 }],
+        caps: [
+          { at: 0, to: 3, text: { ar: '', en: 'A course with its units and lessons' } },
+          { at: 3, text: { ar: '', en: 'Text lessons with formulas, PDFs and quizzes' } },
+        ],
+      },
+      {
+        kind: 'pic', dur: 5, pic: shot('feat.learning.quiz-take', 'phone'),
+        cam: [{ cx: 585, cy: 1266, z: 1 }, { cx: 585, cy: 1266, z: 1.06 }],
+        caps: [{ at: 0, text: { ar: '', en: 'Online quizzes, graded automatically' } }],
+      },
+      {
+        kind: 'pic', dur: 9, pic: shot('feat.learning.player', 'phone'),
+        cam: [{ cx: 585, cy: 1266, z: 1 }, { cx: 585, cy: 1000, z: 1.5 }],
+        caps: [
+          { at: 0, to: 4.5, text: { ar: '', en: 'Encrypted videos that do not play outside the student’s account' } },
+          { at: 4.5, text: { ar: '', en: 'A moving watermark that reveals who leaked the video' } },
+        ],
+      },
+      {
+        kind: 'pic', dur: 3, pic: shot('feat.learning.portal', 'phone'),
+        cam: [{ cx: 585, cy: 1266, z: 1 }, { cx: 585, cy: 1266, z: 1.06 }],
+        caps: [{ at: 0, text: { ar: '', en: 'Students follow their progress in every course' } }],
+      },
+      { kind: 'end', dur: 4.5, price: LEARN_PRICE.end },
+    ],
+  },
+  /* -------------------------------- The portal (Phase 11: its videos) */
+  {
+    concept: 'portal', seconds: 15, langs: ['ar'], scenes: [
+      { kind: 'hook', dur: 2.4, title: { ar: 'بوابة لأولياء الأمور على الهاتف', en: '' } },
+      {
+        kind: 'pic', dur: 8.6, pic: clip('portal-signin', 'phone'), from: 0.6, rate: 1.3,
+        caps: [
+          { at: 0, to: 4.3, text: { ar: 'يدخل ولي الأمر برقم محموله', en: '' } },
+          { at: 4.3, text: { ar: 'ويتابع الحضور والدرجات والمواعيد', en: '' } },
+        ],
+      },
+      { kind: 'end', dur: 4 },
+    ],
+  },
+  {
+    concept: 'portal', seconds: 30, langs: ['ar'], scenes: [
+      { kind: 'hook', dur: 2.5, title: { ar: 'بوابة لأولياء الأمور على الهاتف', en: '' }, sub: { ar: 'برقم المحمول ورمز عبر واتساب', en: '' } },
+      {
+        kind: 'pic', dur: 10, pic: clip('portal-signin', 'phone'), from: 0.3, rate: 1.15,
+        caps: [
+          { at: 0, to: 3.4, text: { ar: 'يدخل ولي الأمر برقم محموله', en: '' } },
+          { at: 3.4, to: 6.8, text: { ar: 'ورمز تحقق يصله عبر واتساب', en: '' } },
+          { at: 6.8, text: { ar: 'فيرى أبناءه المرتبطين برقمه', en: '' } },
+        ],
+      },
+      {
+        kind: 'pic', dur: 5, pic: shot('feat.portal.student-phone', 'phone'),
+        cam: [{ cx: 585, cy: 1266, z: 1 }, { cx: 585, cy: 1266, z: 1.06 }],
+        caps: [{ at: 0, text: { ar: 'نسبة الحضور والحصة القادمة', en: '' } }],
+      },
+      {
+        kind: 'pic', dur: 4.5, pic: shot('feat.marks.results-phone', 'phone'),
+        cam: [{ cx: 585, cy: 1266, z: 1 }, { cx: 585, cy: 1266, z: 1.06 }],
+        caps: [{ at: 0, text: { ar: 'والدرجات والنتائج بعد نشرها', en: '' } }],
+      },
+      {
+        kind: 'pic', dur: 3.5, pic: shot('feat.portal.home-phone', 'phone'),
+        cam: [{ cx: 585, cy: 1266, z: 1 }, { cx: 585, cy: 1266, z: 1.06 }],
+        caps: [{ at: 0, text: { ar: 'ويختار المركز ما يظهر فيها', en: '' } }],
+      },
+      { kind: 'end', dur: 4.5 },
+    ],
+  },
+  {
+    concept: 'portal', seconds: 15, langs: ['en'], scenes: [
+      { kind: 'hook', dur: 2.4, title: { ar: '', en: 'A portal for parents, on their phone' } },
+      {
+        kind: 'pic', dur: 4.4, pic: shot('help.portal.step4', 'phone'),
+        cam: [{ cx: 585, cy: 1266, z: 1 }, { cx: 585, cy: 1266, z: 1.06 }],
+        caps: [{ at: 0, text: { ar: '', en: 'Parents sign in with their mobile number' } }],
+      },
+      {
+        kind: 'pic', dur: 4.2, pic: shot('feat.portal.student-phone', 'phone'),
+        cam: [{ cx: 585, cy: 1266, z: 1 }, { cx: 585, cy: 1266, z: 1.06 }],
+        caps: [{ at: 0, text: { ar: '', en: 'Attendance, marks and the schedule' } }],
+      },
+      { kind: 'end', dur: 4 },
+    ],
+  },
+  {
+    concept: 'portal', seconds: 30, langs: ['en'], scenes: [
+      { kind: 'hook', dur: 2.5, title: { ar: '', en: 'A portal for parents, on their phone' }, sub: { ar: '', en: 'A mobile number and a WhatsApp code' } },
+      {
+        kind: 'pic', dur: 6, pic: shot('help.portal.step4', 'phone'),
+        cam: [{ cx: 585, cy: 1266, z: 1 }, { cx: 585, cy: 1100, z: 1.2 }],
+        caps: [
+          { at: 0, to: 3, text: { ar: '', en: 'Parents sign in with their mobile number' } },
+          { at: 3, text: { ar: '', en: 'And a code sent on WhatsApp' } },
+        ],
+      },
+      {
+        kind: 'pic', dur: 6, pic: shot('feat.portal.home-phone', 'phone'),
+        cam: [{ cx: 585, cy: 1266, z: 1 }, { cx: 585, cy: 1266, z: 1.06 }],
+        caps: [{ at: 0, text: { ar: '', en: 'They see only their own children' } }],
+      },
+      {
+        kind: 'pic', dur: 5, pic: shot('feat.portal.student-phone', 'phone'),
+        cam: [{ cx: 585, cy: 1266, z: 1 }, { cx: 585, cy: 1266, z: 1.06 }],
+        caps: [{ at: 0, text: { ar: '', en: 'The attendance rate and the next session' } }],
+      },
+      {
+        kind: 'pic', dur: 6, pic: shot('feat.marks.results-phone', 'phone'),
+        cam: [{ cx: 585, cy: 1266, z: 1 }, { cx: 585, cy: 1266, z: 1.06 }],
+        caps: [
+          { at: 0, to: 3, text: { ar: '', en: 'Marks and results, once published' } },
+          { at: 3, text: { ar: '', en: 'Your center chooses what shows' } },
+        ],
+      },
+      { kind: 'end', dur: 4.5 },
+    ],
+  },
+  /* -------------------------------- Marks, exams and the results link */
+  {
+    concept: 'marks', seconds: 15, langs: ['ar'], scenes: [
+      { kind: 'hook', dur: 2.4, title: { ar: 'درجات طلابك تصل إلى ولي الأمر', en: '' } },
+      {
+        kind: 'pic', dur: 8.6, pic: clip('marks-results', 'phone'), from: 0, rate: 0.97,
+        caps: [
+          { at: 0, to: 4.3, text: { ar: 'سجّل التسميع والواجب في كشف الحصة', en: '' } },
+          { at: 4.3, text: { ar: 'ورابط نتائج لكل طالب على هاتف ولي الأمر', en: '' } },
+        ],
+      },
+      { kind: 'end', dur: 4 },
+    ],
+  },
+  {
+    concept: 'marks', seconds: 30, langs: ['ar'], scenes: [
+      { kind: 'hook', dur: 2.5, title: { ar: 'درجات طلابك تصل إلى ولي الأمر', en: '' }, sub: { ar: 'التسميع والواجب والاختبارات', en: '' } },
+      {
+        kind: 'pic', dur: 6, pic: shot('feat.marks.scores', 'desk'),
+        cam: [{ cx: 1250, cy: 900, z: 1.15 }, { cx: 1250, cy: 1000, z: 1.6 }],
+        caps: [
+          { at: 0, to: 3, text: { ar: 'التسميع والواجب في كشف الحضور', en: '' } },
+          { at: 3, text: { ar: 'وتقدير تلقائي لكل درجة', en: '' } },
+        ],
+      },
+      {
+        kind: 'pic', dur: 6, pic: shot('feat.marks.exam-sheet', 'desk'),
+        cam: [{ cx: 1250, cy: 900, z: 1.15 }, { cx: 1200, cy: 1000, z: 1.5 }],
+        caps: [
+          { at: 0, to: 3, text: { ar: 'اختبار واحد لمجموعات المدرس', en: '' } },
+          { at: 3, text: { ar: 'ولا تظهر النتائج حتى تنشرها', en: '' } },
+        ],
+      },
+      {
+        kind: 'pic', dur: 8, pic: clip('marks-results', 'phone'), from: 0.2,
+        caps: [
+          { at: 0, to: 4, text: { ar: 'ومن الهاتف: الكشف بدرجاته', en: '' } },
+          { at: 4, text: { ar: 'ورابط نتائج خاص لكل طالب', en: '' } },
+        ],
+      },
+      {
+        kind: 'pic', dur: 3, pic: shot('feat.marks.results-desk', 'desk'),
+        cam: [{ cx: 1440, cy: 900, z: 1.05 }, { cx: 1440, cy: 1000, z: 1.3 }],
+        caps: [{ at: 0, text: { ar: 'يصل إلى ولي الأمر عبر واتساب', en: '' } }],
+      },
+      { kind: 'end', dur: 4.5 },
+    ],
+  },
+  {
+    concept: 'marks', seconds: 15, langs: ['en'], scenes: [
+      { kind: 'hook', dur: 2.4, title: { ar: '', en: 'Marks that reach parents' } },
+      {
+        kind: 'pic', dur: 4.4, pic: shot('feat.marks.scores', 'desk'),
+        cam: [{ cx: 1250, cy: 900, z: 1.2 }, { cx: 1250, cy: 1000, z: 1.6 }],
+        caps: [{ at: 0, text: { ar: '', en: 'Recitation and homework on the register' } }],
+      },
+      {
+        kind: 'pic', dur: 4.2, pic: shot('feat.marks.results-phone', 'phone'),
+        cam: [{ cx: 585, cy: 1266, z: 1 }, { cx: 585, cy: 1266, z: 1.06 }],
+        caps: [{ at: 0, text: { ar: '', en: 'A results link for every student' } }],
+      },
+      { kind: 'end', dur: 4 },
+    ],
+  },
+  {
+    concept: 'marks', seconds: 30, langs: ['en'], scenes: [
+      { kind: 'hook', dur: 2.5, title: { ar: '', en: 'Marks that reach parents' }, sub: { ar: '', en: 'Recitation, homework and exams' } },
+      {
+        kind: 'pic', dur: 6, pic: shot('feat.marks.scores', 'desk'),
+        cam: [{ cx: 1250, cy: 900, z: 1.15 }, { cx: 1250, cy: 1000, z: 1.6 }],
+        caps: [
+          { at: 0, to: 3, text: { ar: '', en: 'Recitation and homework on the register' } },
+          { at: 3, text: { ar: '', en: 'With an automatic rating' } },
+        ],
+      },
+      {
+        kind: 'pic', dur: 6, pic: shot('feat.marks.exam-sheet', 'desk'),
+        cam: [{ cx: 1250, cy: 900, z: 1.15 }, { cx: 1200, cy: 1000, z: 1.5 }],
+        caps: [
+          { at: 0, to: 3, text: { ar: '', en: 'One exam for a teacher’s groups' } },
+          { at: 3, text: { ar: '', en: 'Results stay hidden until you publish' } },
+        ],
+      },
+      {
+        kind: 'pic', dur: 5, pic: shot('feat.marks.results-phone', 'phone'),
+        cam: [{ cx: 585, cy: 1266, z: 1 }, { cx: 585, cy: 1266, z: 1.06 }],
+        caps: [{ at: 0, text: { ar: '', en: 'A private results link for every student' } }],
+      },
+      {
+        kind: 'pic', dur: 6, pic: shot('feat.marks.results-desk', 'desk'),
+        cam: [{ cx: 1440, cy: 900, z: 1.05 }, { cx: 1440, cy: 1000, z: 1.3 }],
+        caps: [
+          { at: 0, to: 3, text: { ar: '', en: 'Attendance, recitation, homework and exams' } },
+          { at: 3, text: { ar: '', en: 'Sent to the parent on WhatsApp' } },
+        ],
+      },
+      { kind: 'end', dur: 4.5 },
+    ],
+  },
+  /* -------------------------------- Groups, schedules, master data (SWAP: W1's feat.groups-schedules.* when they exist) */
+  {
+    concept: 'groups', seconds: 15, langs: ['ar', 'en'], scenes: [
+      { kind: 'hook', dur: 2.4, title: { ar: 'المجموعات ومواعيدها وحصصها', en: 'Groups, schedules and sessions' } },
+      {
+        kind: 'pic', dur: 4.4, pic: shot('help.groups-and-schedules.step3', 'desk'),
+        cam: [{ cx: 1300, cy: 800, z: 1.2 }, { cx: 1250, cy: 1200, z: 1.55 }],
+        caps: [{ at: 0, text: { ar: 'مواعيد أسبوعية لكل مجموعة', en: 'A weekly schedule for every group' } }],
+      },
+      {
+        kind: 'pic', dur: 4.2, pic: shot('feat.attendance.day', 'desk'),
+        cam: [{ cx: 1200, cy: 700, z: 1.3 }, { cx: 900, cy: 620, z: 1.6 }],
+        caps: [{ at: 0, text: { ar: 'فتظهر حصص اليوم في كشف الحضور', en: 'Today’s sessions, ready for attendance' } }],
+      },
+      { kind: 'end', dur: 4 },
+    ],
+  },
+  {
+    concept: 'groups', seconds: 30, langs: ['ar', 'en'], scenes: [
+      { kind: 'hook', dur: 2.5, title: { ar: 'المجموعات ومواعيدها وحصصها', en: 'Groups, schedules and sessions' }, sub: { ar: 'من البيانات الأساسية حتى كشف الحضور', en: 'From master data to the register' } },
+      {
+        kind: 'pic', dur: 5.5, pic: shot('help.groups-and-schedules.step1', 'desk'),
+        cam: [{ cx: 1300, cy: 700, z: 1.2 }, { cx: 1150, cy: 650, z: 1.5 }],
+        caps: [{ at: 0, text: { ar: 'كل مجموعة بمادتها ومدرسها وصفها', en: 'Every group with its subject, teacher and grade' } }],
+      },
+      {
+        kind: 'pic', dur: 6, pic: shot('help.groups-and-schedules.step3', 'desk'),
+        cam: [{ cx: 1300, cy: 800, z: 1.2 }, { cx: 1250, cy: 1200, z: 1.55 }],
+        caps: [
+          { at: 0, to: 3, text: { ar: 'أضف المواعيد الأسبوعية', en: 'Add the weekly schedule' } },
+          { at: 3, text: { ar: 'فتُنشأ الحصص تلقائيًا', en: 'Its sessions are created for you' } },
+        ],
+      },
+      {
+        kind: 'pic', dur: 5, pic: shot('help.groups-and-schedules.step5', 'desk'),
+        cam: [{ cx: 1300, cy: 1100, z: 1.25 }, { cx: 1200, cy: 1250, z: 1.5 }],
+        caps: [{ at: 0, text: { ar: 'الحصص القادمة بتاريخها ووقتها', en: 'Upcoming sessions with their dates and times' } }],
+      },
+      {
+        kind: 'pic', dur: 6.5, pic: shot('feat.attendance.day', 'desk'),
+        cam: [{ cx: 1200, cy: 700, z: 1.3 }, { cx: 900, cy: 620, z: 1.6 }],
+        caps: [
+          { at: 0, to: 3.2, text: { ar: 'حصص اليوم في «تسجيل الحضور»', en: 'Today’s sessions under “Take attendance”' } },
+          { at: 3.2, text: { ar: 'والمدرسون والمواد والقاعات في «البيانات الأساسية»', en: 'Teachers, subjects and rooms in the master data' } },
+        ],
+      },
+      { kind: 'end', dur: 4.5 },
+    ],
+  },
+  /* -------------------------------- Roles, permissions, import, the center address */
+  {
+    concept: 'team', seconds: 15, langs: ['ar', 'en'], scenes: [
+      { kind: 'hook', dur: 2.4, title: { ar: 'لكل مستخدم ما يحتاجه فقط', en: 'Every user gets just what they need' } },
+      {
+        kind: 'pic', dur: 4.6, pic: shot('feat.roles.roles', 'desk'),
+        cam: [{ cx: 1150, cy: 900, z: 1.2 }, { cx: 800, cy: 1000, z: 1.75 }],
+        caps: [{ at: 0, text: { ar: 'أدوار وصلاحيات لكل شاشة', en: 'Roles and permissions for every screen' } }],
+      },
+      {
+        kind: 'pic', dur: 4, pic: shot('help.import-students.step2', 'desk'),
+        cam: [{ cx: 1300, cy: 950, z: 1.2 }, { cx: 1250, cy: 1050, z: 1.5 }],
+        caps: [{ at: 0, text: { ar: 'واستيراد طلابك من ملف إكسل', en: 'And your students imported from Excel' } }],
+      },
+      { kind: 'end', dur: 4 },
+    ],
+  },
+  {
+    concept: 'team', seconds: 30, langs: ['ar', 'en'], scenes: [
+      { kind: 'hook', dur: 2.5, title: { ar: 'لكل مستخدم ما يحتاجه فقط', en: 'Every user gets just what they need' }, sub: { ar: 'من المالك حتى جهاز الحضور الذاتي', en: 'From the owner to the self check-in device' } },
+      {
+        kind: 'pic', dur: 5, pic: shot('feat.roles.users', 'desk'),
+        cam: [{ cx: 1100, cy: 900, z: 1.2 }, { cx: 900, cy: 900, z: 1.55 }],
+        caps: [{ at: 0, text: { ar: 'حساب لكل موظف ولكل جهاز', en: 'An account for every user and device' } }],
+      },
+      {
+        kind: 'pic', dur: 5, pic: shot('feat.roles.roles', 'desk'),
+        cam: [{ cx: 1150, cy: 900, z: 1.2 }, { cx: 800, cy: 1000, z: 1.75 }],
+        caps: [{ at: 0, text: { ar: 'العرض والإضافة والتعديل والحذف لكل شاشة', en: 'View, add, edit and delete, screen by screen' } }],
+      },
+      {
+        kind: 'pic', dur: 4, pic: shot('feat.roles.teacher-view', 'desk'),
+        cam: [{ cx: 1440, cy: 700, z: 1.3 }, { cx: 1440, cy: 650, z: 1.5 }],
+        caps: [{ at: 0, text: { ar: 'والمدرس لا يرى المبالغ', en: 'Teachers never see the money' } }],
+      },
+      {
+        kind: 'pic', dur: 5, pic: shot('help.import-students.step2', 'desk'),
+        cam: [{ cx: 1300, cy: 950, z: 1.2 }, { cx: 1250, cy: 1050, z: 1.5 }],
+        caps: [{ at: 0, text: { ar: 'انقل بياناتك من إكسل وراجعها قبل الحفظ', en: 'Bring your data from Excel, review it first' } }],
+      },
+      {
+        kind: 'pic', dur: 4, pic: shot('feat.center-address.domain', 'desk'),
+        cam: [{ cx: 1300, cy: 800, z: 1.2 }, { cx: 1250, cy: 760, z: 1.5 }],
+        caps: [{ at: 0, text: { ar: 'على رابط مركزك أو نطاقك الخاص', en: 'On your center’s address or your own domain' } }],
+      },
+      { kind: 'end', dur: 4.5 },
+    ],
+  },
+  /* -------------------------------- WhatsApp chats */
+  {
+    concept: 'chat', seconds: 15, langs: ['ar'], scenes: [
+      { kind: 'hook', dur: 2.4, title: { ar: 'ردود أولياء الأمور في صندوق واحد', en: '' } },
+      {
+        kind: 'pic', dur: 8.6, pic: clip('chat-reply', 'desk'), from: 0.3,
+        cam: [{ cx: 640, cy: 420, z: 1.1 }, { cx: 470, cy: 470, z: 1.6 }],
+        caps: [
+          { at: 0, to: 4.3, text: { ar: 'تصل الردود على رقم مركزك', en: '' } },
+          { at: 4.3, text: { ar: 'ويرد فريقك برقم المركز', en: '' } },
+        ],
+      },
+      { kind: 'end', dur: 4 },
+    ],
+  },
+  {
+    concept: 'chat', seconds: 30, langs: ['ar'], scenes: [
+      { kind: 'hook', dur: 2.5, title: { ar: 'ردود أولياء الأمور في صندوق واحد', en: '' }, sub: { ar: '«محادثات واتساب» داخل النظام', en: '' } },
+      {
+        kind: 'pic', dur: 9, pic: clip('chat-reply', 'desk'), from: 0,
+        cam: [{ cx: 640, cy: 420, z: 1.1 }, { cx: 470, cy: 470, z: 1.6 }],
+        caps: [
+          { at: 0, to: 4.5, text: { ar: 'كل الردود في مكان واحد', en: '' } },
+          { at: 4.5, text: { ar: 'ويرد فريقك برقم المركز', en: '' } },
+        ],
+      },
+      {
+        kind: 'pic', dur: 5, pic: shot('feat.whatsapp-chat.absence-reply', 'desk'),
+        cam: [{ cx: 1300, cy: 900, z: 1.15 }, { cx: 1100, cy: 900, z: 1.5 }],
+        caps: [{ at: 0, text: { ar: 'ويظهر مع كل رقم الطالب المرتبط به', en: '' } }],
+      },
+      {
+        kind: 'pic', dur: 5, pic: shot('feat.whatsapp-chat.list-phone', 'phone'),
+        cam: [{ cx: 585, cy: 1266, z: 1 }, { cx: 585, cy: 1266, z: 1.06 }],
+        caps: [{ at: 0, text: { ar: 'أسند المحادثة إلى زميل ثم أغلقها', en: '' } }],
+      },
+      {
+        kind: 'pic', dur: 4, pic: shot('feat.whatsapp-chat.thread-phone', 'phone'),
+        cam: [{ cx: 585, cy: 1266, z: 1 }, { cx: 585, cy: 1266, z: 1.06 }],
+        caps: [{ at: 0, text: { ar: 'ولا تظهر المحادثات للمدرسين', en: '' } }],
+      },
+      { kind: 'end', dur: 4.5 },
+    ],
+  },
+  {
+    concept: 'chat', seconds: 15, langs: ['en'], scenes: [
+      { kind: 'hook', dur: 2.4, title: { ar: '', en: 'Parents’ replies in one inbox' } },
+      {
+        kind: 'pic', dur: 4.4, pic: shot('feat.whatsapp-chat.inbox', 'desk'),
+        cam: [{ cx: 1180, cy: 900, z: 1.25 }, { cx: 1000, cy: 900, z: 1.6 }],
+        caps: [{ at: 0, text: { ar: '', en: 'Replies to your center’s number, in one place' } }],
+      },
+      {
+        kind: 'pic', dur: 4.2, pic: shot('feat.whatsapp-chat.thread-phone', 'phone'),
+        cam: [{ cx: 585, cy: 1266, z: 1 }, { cx: 585, cy: 1266, z: 1.06 }],
+        caps: [{ at: 0, text: { ar: '', en: 'Your team answers with the center’s number' } }],
+      },
+      { kind: 'end', dur: 4 },
+    ],
+  },
+  {
+    concept: 'chat', seconds: 30, langs: ['en'], scenes: [
+      { kind: 'hook', dur: 2.5, title: { ar: '', en: 'Parents’ replies in one inbox' }, sub: { ar: '', en: 'WhatsApp chats inside the system' } },
+      {
+        kind: 'pic', dur: 6, pic: shot('feat.whatsapp-chat.inbox', 'desk'),
+        cam: [{ cx: 1180, cy: 900, z: 1.25 }, { cx: 1000, cy: 900, z: 1.6 }],
+        caps: [
+          { at: 0, to: 3, text: { ar: '', en: 'Every reply in one place' } },
+          { at: 3, text: { ar: '', en: 'Your team answers with the center’s number' } },
+        ],
+      },
+      {
+        kind: 'pic', dur: 6, pic: shot('feat.whatsapp-chat.absence-reply', 'desk'),
+        cam: [{ cx: 1300, cy: 900, z: 1.15 }, { cx: 1100, cy: 900, z: 1.5 }],
+        caps: [{ at: 0, text: { ar: '', en: 'With the student linked to each number' } }],
+      },
+      {
+        kind: 'pic', dur: 5, pic: shot('feat.whatsapp-chat.list-phone', 'phone'),
+        cam: [{ cx: 585, cy: 1266, z: 1 }, { cx: 585, cy: 1266, z: 1.06 }],
+        caps: [{ at: 0, text: { ar: '', en: 'Assign a chat to a colleague, then close it' } }],
+      },
+      {
+        kind: 'pic', dur: 6, pic: shot('feat.whatsapp-chat.thread-phone', 'phone'),
+        cam: [{ cx: 585, cy: 1266, z: 1 }, { cx: 585, cy: 1266, z: 1.06 }],
+        caps: [
+          { at: 0, to: 3, text: { ar: '', en: 'Photos, documents and voice messages' } },
+          { at: 3, text: { ar: '', en: 'Teachers never see the chats' } },
+        ],
+      },
+      { kind: 'end', dur: 4.5 },
+    ],
+  },
+  /* -------------------------------- Every feature, a montage (the Basic plan's price; «التعلّم» is not in it) */
+  {
+    concept: 'allinone', seconds: 15, langs: ['ar', 'en'], scenes: [
+      { kind: 'hook', dur: 2, title: { ar: 'من الحضور حتى رسالة ولي الأمر', en: 'From attendance to the parent’s message' } },
+      {
+        kind: 'pic', dur: 2.2, pic: shot('feat.attendance.cards', 'desk'),
+        cam: [{ cx: 1440, cy: 900, z: 1.3 }, { cx: 1550, cy: 900, z: 1.6 }],
+        caps: [{ at: 0, text: { ar: 'الحضور بالبطاقة', en: 'Card attendance' } }],
+      },
+      {
+        kind: 'pic', dur: 2.2, pic: shot('feat.reception.card', 'desk'),
+        cam: [{ cx: 1440, cy: 900, z: 1.05 }, { cx: 1300, cy: 950, z: 1.3 }],
+        caps: [{ at: 0, text: { ar: 'التحصيل والإيصال', en: 'Fees and receipts' } }],
+      },
+      {
+        kind: 'pic', dur: 2.2, pic: shot('feat.marks.results-phone', 'phone'),
+        cam: [{ cx: 585, cy: 1266, z: 1 }, { cx: 585, cy: 1266, z: 1.05 }],
+        caps: [{ at: 0, text: { ar: 'الدرجات والنتائج', en: 'Marks and results' } }],
+      },
+      {
+        kind: 'pic', dur: 2.2, pic: shot('feat.whatsapp-chat.inbox', 'desk'),
+        cam: [{ cx: 1180, cy: 900, z: 1.2 }, { cx: 1050, cy: 900, z: 1.45 }],
+        caps: [{ at: 0, text: { ar: 'واتساب من رقم مركزك', en: 'WhatsApp from your number' } }],
+      },
+      { kind: 'end', dur: 4.2, price: true },
+    ],
+  },
+  {
+    concept: 'allinone', seconds: 30, langs: ['ar', 'en'], scenes: [
+      { kind: 'hook', dur: 2.5, title: { ar: 'من الحضور حتى رسالة ولي الأمر', en: 'From attendance to the parent’s message' }, sub: { ar: 'كل المزايا 14 يومًا مجانًا', en: 'Every feature, 14 days free' } },
+      {
+        kind: 'pic', dur: 2.8, pic: shot('feat.attendance.cards', 'desk'),
+        cam: [{ cx: 1440, cy: 900, z: 1.3 }, { cx: 1550, cy: 900, z: 1.6 }],
+        caps: [{ at: 0, text: { ar: 'بطاقات الطلاب والحضور الذاتي', en: 'Student cards and self check-in' } }],
+      },
+      {
+        kind: 'pic', dur: 2.8, pic: shot('feat.reception.card', 'desk'),
+        cam: [{ cx: 1440, cy: 900, z: 1.05 }, { cx: 1300, cy: 950, z: 1.3 }],
+        caps: [{ at: 0, text: { ar: 'التحصيل وطباعة الإيصال', en: 'Collect and print the receipt' } }],
+      },
+      {
+        kind: 'pic', dur: 2.8, pic: shot('feat.payments.student', 'desk'),
+        cam: [{ cx: 1300, cy: 900, z: 1.2 }, { cx: 1250, cy: 1000, z: 1.45 }],
+        caps: [{ at: 0, text: { ar: 'خطط الدفع والأقساط', en: 'Payment plans and installments' } }],
+      },
+      {
+        kind: 'pic', dur: 2.8, pic: shot('feat.marks.scores', 'desk'),
+        cam: [{ cx: 1250, cy: 900, z: 1.15 }, { cx: 1250, cy: 1000, z: 1.4 }],
+        caps: [{ at: 0, text: { ar: 'التسميع والواجب والاختبارات', en: 'Recitation, homework and exams' } }],
+      },
+      {
+        kind: 'pic', dur: 2.8, pic: shot('feat.whatsapp-business.ticks', 'desk'),
+        cam: [{ cx: 1300, cy: 900, z: 1.1 }, { cx: 1300, cy: 900, z: 1.35 }],
+        caps: [{ at: 0, text: { ar: 'رسائل واتساب من رقم مركزك', en: 'WhatsApp from your center’s number' } }],
+      },
+      {
+        kind: 'pic', dur: 2.8, pic: shot('feat.center-website.public', 'desk'),
+        cam: [{ cx: 1440, cy: 900, z: 1.04 }, { cx: 1440, cy: 1000, z: 1.15 }],
+        caps: [{ at: 0, text: { ar: 'موقع لمركزك', en: 'A website for your center' } }],
+      },
+      {
+        kind: 'pic', dur: 2.8, pic: shot('feat.portal.student-phone', 'phone'),
+        cam: [{ cx: 585, cy: 1266, z: 1 }, { cx: 585, cy: 1266, z: 1.05 }],
+        caps: [{ at: 0, text: { ar: 'بوابة لأولياء الأمور', en: 'A portal for parents' } }],
+      },
+      {
+        kind: 'pic', dur: 2.8, pic: shot('feat.roles.roles', 'desk'),
+        cam: [{ cx: 1150, cy: 900, z: 1.2 }, { cx: 950, cy: 950, z: 1.5 }],
+        caps: [{ at: 0, text: { ar: 'الأدوار والصلاحيات', en: 'Roles and permissions' } }],
+      },
+      { kind: 'end', dur: 5.1, price: true },
+    ],
+  },
 ];
-
-/** The two concepts with English videos (owner: «EN for the top 2»). */
-export const EN_VIDEO_CONCEPTS: ConceptId[] = ['wa', 'trial'];
 
 export function cutFor(concept: ConceptId, seconds: 15 | 30, lang: Lang): Cut | undefined {
   return CUTS.find((c) => c.concept === concept && c.seconds === seconds && c.langs.includes(lang));
@@ -670,9 +1368,13 @@ export function conceptOf(id: ConceptId): Concept {
   return c;
 }
 
-/** The concepts that have videos: every concept a storyboard exists for. */
+/**
+ * The concepts that have videos in a language: every concept a storyboard exists for. Phase 11: every concept has its
+ * Arabic AND English videos (the owner's «EN for the top 2» of Phase 7 grew to all of them); check.ts
+ * `storyboardProblems` holds every concept to a 15 s and a 30 s cut in both languages.
+ */
 export function videoConcepts(lang: Lang): ConceptId[] {
-  return [...new Set(CUTS.filter((c) => c.langs.includes(lang)).map((c) => c.concept))];
+  return CONCEPTS.map((c) => c.id).filter((id) => CUTS.some((c) => c.concept === id && c.langs.includes(lang)));
 }
 
 /** File names: `<concept>_<lang>_<WxH>.png`, `<concept>_<lang>_<WxH>_<n>s.mp4`. */

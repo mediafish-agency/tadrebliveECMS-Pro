@@ -146,6 +146,69 @@ p7_leads_brand_202611,brand,ar,/,description,3,تجربة مجانية 14 يوم
 p7_leads_brand_202611,brand,ar,/,description,4,موقع للمركز وبوابة لأولياء الأمور ومحادثات واتساب، كلها مشمولة في الباقة.,73,90
 p7_leads_brand_202611,brand,ar,/,path1,1,ECMS-Pro,8,15
 p7_leads_brand_202611,brand,ar,/,path2,2,,0,15
+p7_leads_intent_202611,marks,ar,/features/marks,headline,1,برنامج درجات الطلاب,19,30
+p7_leads_intent_202611,marks,ar,/features/marks,headline,2,التسميع والواجب في الكشف,24,30
+p7_leads_intent_202611,marks,ar,/features/marks,headline,3,رابط نتائج لكل طالب,19,30
+p7_leads_intent_202611,marks,ar,/features/marks,headline,4,نتائج الاختبارات لولي الأمر,27,30
+p7_leads_intent_202611,marks,ar,/features/marks,headline,5,تنشر النتائج متى أردت,21,30
+p7_leads_intent_202611,marks,ar,/features/marks,headline,6,تقدير تلقائي لكل درجة,21,30
+p7_leads_intent_202611,marks,ar,/features/marks,headline,7,اختبار واحد لمجموعات المدرس,27,30
+p7_leads_intent_202611,marks,ar,/features/marks,headline,8,الدرجات عبر واتساب,18,30
+p7_leads_intent_202611,marks,ar,/features/marks,headline,9,من رقم مركزك على واتساب,23,30
+p7_leads_intent_202611,marks,ar,/features/marks,headline,10,الحضور والدرجات في كشف واحد,27,30
+p7_leads_intent_202611,marks,ar,/features/marks,headline,11,جرّب مجانًا 14 يومًا,20,30
+p7_leads_intent_202611,marks,ar,/features/marks,headline,12,دون بيانات دفع للبدء,20,30
+p7_leads_intent_202611,marks,ar,/features/marks,headline,13,يعمل على الكمبيوتر والهاتف,26,30
+p7_leads_intent_202611,marks,ar,/features/marks,headline,14,المساعد يرصد الدرجات,20,30
+p7_leads_intent_202611,marks,ar,/features/marks,headline,15,نظام إدارة مراكز تعليمية,24,30
+p7_leads_intent_202611,marks,ar,/features/marks,description,1,سجّل التسميع والواجب في كشف الحصة، بدرجة عظمى تحددها وتقدير تلقائي لكل طالب.,76,90
+p7_leads_intent_202611,marks,ar,/features/marks,description,2,أنشئ الاختبار مرة واحدة لمجموعات المدرس، وارصد درجاته، ثم انشر النتائج متى أردت.,80,90
+p7_leads_intent_202611,marks,ar,/features/marks,description,3,رابط نتائج خاص لكل طالب يصل إلى ولي الأمر عبر واتساب، ويفتح دون تسجيل دخول.,75,90
+p7_leads_intent_202611,marks,ar,/features/marks,description,4,جرّب ECMS Pro مجانًا 14 يومًا بكل المزايا، دون بيانات دفع.,58,90
+p7_leads_intent_202611,marks,ar,/features/marks,path1,1,الدرجات,7,15
+p7_leads_intent_202611,marks,ar,/features/marks,path2,2,النتائج,7,15
+p7_leads_intent_202611,groups,ar,/features,headline,1,برنامج مواعيد المجموعات,23,30
+p7_leads_intent_202611,groups,ar,/features,headline,2,جدول الحصص لمركزك,17,30
+p7_leads_intent_202611,groups,ar,/features,headline,3,مواعيد أسبوعية لكل مجموعة,25,30
+p7_leads_intent_202611,groups,ar,/features,headline,4,الحصص تُنشأ تلقائيًا,20,30
+p7_leads_intent_202611,groups,ar,/features,headline,5,تنبيه عند تداخل المواعيد,24,30
+p7_leads_intent_202611,groups,ar,/features,headline,6,المدرسون والمواد والقاعات,25,30
+p7_leads_intent_202611,groups,ar,/features,headline,7,تسجيل الطلاب في المجموعات,25,30
+p7_leads_intent_202611,groups,ar,/features,headline,8,قائمة انتظار عند الاكتمال,25,30
+p7_leads_intent_202611,groups,ar,/features,headline,9,حصص اليوم في كشف الحضور,23,30
+p7_leads_intent_202611,groups,ar,/features,headline,10,خطة دفع لكل مجموعة,18,30
+p7_leads_intent_202611,groups,ar,/features,headline,11,جرّب مجانًا 14 يومًا,20,30
+p7_leads_intent_202611,groups,ar,/features,headline,12,دون بيانات دفع للبدء,20,30
+p7_leads_intent_202611,groups,ar,/features,headline,13,يعمل على الكمبيوتر والهاتف,26,30
+p7_leads_intent_202611,groups,ar,/features,headline,14,بالعربية والإنجليزية,20,30
+p7_leads_intent_202611,groups,ar,/features,headline,15,نظام إدارة مراكز تعليمية,24,30
+p7_leads_intent_202611,groups,ar,/features,description,1,أنشئ المجموعة بمادتها ومدرسها وصفها، وأضف مواعيدها الأسبوعية، فتُنشأ حصصها تلقائيًا.,84,90
+p7_leads_intent_202611,groups,ar,/features,description,2,تظهر حصص اليوم في كشف الحضور وعلى الرئيسية، وينبّهك النظام إن تداخل موعدان.,75,90
+p7_leads_intent_202611,groups,ar,/features,description,3,المدرسون والمواد والصفوف والقاعات في البيانات الأساسية، وخطة دفع لكل مجموعة.,76,90
+p7_leads_intent_202611,groups,ar,/features,description,4,جرّب ECMS Pro مجانًا 14 يومًا بكل المزايا، دون بيانات دفع.,58,90
+p7_leads_intent_202611,groups,ar,/features,path1,1,المجموعات,9,15
+p7_leads_intent_202611,groups,ar,/features,path2,2,المواعيد,8,15
+p7_leads_intent_202611,chat,ar,/features/whatsapp-chat,headline,1,محادثات واتساب لفريق مركزك,26,30
+p7_leads_intent_202611,chat,ar,/features/whatsapp-chat,headline,2,كل الردود في صندوق واحد,23,30
+p7_leads_intent_202611,chat,ar,/features/whatsapp-chat,headline,3,يرد فريقك برقم المركز,21,30
+p7_leads_intent_202611,chat,ar,/features/whatsapp-chat,headline,4,دون هواتف شخصية,15,30
+p7_leads_intent_202611,chat,ar,/features/whatsapp-chat,headline,5,أسند المحادثة إلى زميل,22,30
+p7_leads_intent_202611,chat,ar,/features/whatsapp-chat,headline,6,الطالب المرتبط بكل رقم,22,30
+p7_leads_intent_202611,chat,ar,/features/whatsapp-chat,headline,7,صور ومستندات ورسائل صوتية,25,30
+p7_leads_intent_202611,chat,ar,/features/whatsapp-chat,headline,8,لا تظهر للمدرسين,16,30
+p7_leads_intent_202611,chat,ar,/features/whatsapp-chat,headline,9,واتساب للأعمال مشمول,20,30
+p7_leads_intent_202611,chat,ar,/features/whatsapp-chat,headline,10,المحادثات مشمولة في الباقة,26,30
+p7_leads_intent_202611,chat,ar,/features/whatsapp-chat,headline,11,جرّب مجانًا 14 يومًا,20,30
+p7_leads_intent_202611,chat,ar,/features/whatsapp-chat,headline,12,دون بيانات دفع للبدء,20,30
+p7_leads_intent_202611,chat,ar,/features/whatsapp-chat,headline,13,من رقم مركزك على واتساب,23,30
+p7_leads_intent_202611,chat,ar,/features/whatsapp-chat,headline,14,غير المقروءة والمسندة إليك,26,30
+p7_leads_intent_202611,chat,ar,/features/whatsapp-chat,headline,15,نظام إدارة مراكز تعليمية,24,30
+p7_leads_intent_202611,chat,ar,/features/whatsapp-chat,description,1,ردود أولياء الأمور والطلاب على رقم مركزك تصل إلى صندوق واحد داخل النظام.,72,90
+p7_leads_intent_202611,chat,ar,/features/whatsapp-chat,description,2,أسند المحادثة إلى زميل، وأغلقها بعد إنهائها، وتعرّف على الطالب المرتبط بكل رقم.,79,90
+p7_leads_intent_202611,chat,ar,/features/whatsapp-chat,description,3,تظهر المحادثات لمالك المركز ومدير المركز والسكرتير، ولا تظهر للمدرسين أبدًا.,76,90
+p7_leads_intent_202611,chat,ar,/features/whatsapp-chat,description,4,جرّب ECMS Pro مجانًا 14 يومًا بكل المزايا، دون بيانات دفع.,58,90
+p7_leads_intent_202611,chat,ar,/features/whatsapp-chat,path1,1,محادثات-واتساب,14,15
+p7_leads_intent_202611,chat,ar,/features/whatsapp-chat,path2,2,الفريق,6,15
 p7_leads_intent_202611,en-software,en,/en,headline,1,Education Center Software,25,30
 p7_leads_intent_202611,en-software,en,/en,headline,2,Tuition Center Management,25,30
 p7_leads_intent_202611,en-software,en,/en,headline,3,Try ECMS Pro Free for 14 Days,29,30

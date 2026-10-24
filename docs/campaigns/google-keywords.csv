@@ -63,3 +63,18 @@ p7_leads_intent_202611,en-software,en,learning center management system,phrase,"
 p7_leads_intent_202611,en-software,en,student attendance system qr code,phrase,"""student attendance system qr code""",no,/en
 p7_leads_intent_202611,en-software,en,student attendance app,phrase,"""student attendance app""",no,/en
 p7_leads_intent_202611,en-software,en,center management system egypt,phrase,"""center management system egypt""",no,/en
+p7_leads_intent_202611,marks,ar,برنامج درجات الطلاب,phrase,"""برنامج درجات الطلاب""",no,/features/marks
+p7_leads_intent_202611,marks,ar,برنامج رصد الدرجات,phrase,"""برنامج رصد الدرجات""",no,/features/marks
+p7_leads_intent_202611,marks,ar,برنامج رصد درجات الطلاب,phrase,"""برنامج رصد درجات الطلاب""",no,/features/marks
+p7_leads_intent_202611,marks,ar,برنامج نتائج الطلاب,phrase,"""برنامج نتائج الطلاب""",no,/features/marks
+p7_leads_intent_202611,marks,ar,برنامج متابعة درجات الطلاب,phrase,"""برنامج متابعة درجات الطلاب""",no,/features/marks
+p7_leads_intent_202611,marks,ar,ارسال نتائج الطلاب واتساب,phrase,"""ارسال نتائج الطلاب واتساب""",yes,/features/marks
+p7_leads_intent_202611,groups,ar,برنامج جدول الحصص,phrase,"""برنامج جدول الحصص""",no,/features
+p7_leads_intent_202611,groups,ar,برنامج مواعيد المجموعات,phrase,"""برنامج مواعيد المجموعات""",no,/features
+p7_leads_intent_202611,groups,ar,برنامج مواعيد الدروس الخصوصية,phrase,"""برنامج مواعيد الدروس الخصوصية""",no,/features
+p7_leads_intent_202611,groups,ar,برنامج تنظيم مجموعات الدروس,phrase,"""برنامج تنظيم مجموعات الدروس""",no,/features
+p7_leads_intent_202611,groups,ar,برنامج جدول مواعيد الحصص,phrase,"""برنامج جدول مواعيد الحصص""",no,/features
+p7_leads_intent_202611,chat,ar,واتساب بيزنس لاكثر من موظف,phrase,"""واتساب بيزنس لاكثر من موظف""",yes,/features/whatsapp-chat
+p7_leads_intent_202611,chat,ar,واتساب لاكثر من مستخدم,phrase,"""واتساب لاكثر من مستخدم""",yes,/features/whatsapp-chat
+p7_leads_intent_202611,chat,ar,واتساب بيزنس متعدد المستخدمين,phrase,"""واتساب بيزنس متعدد المستخدمين""",yes,/features/whatsapp-chat
+p7_leads_intent_202611,chat,ar,صندوق وارد واتساب,phrase,"""صندوق وارد واتساب""",no,/features/whatsapp-chat

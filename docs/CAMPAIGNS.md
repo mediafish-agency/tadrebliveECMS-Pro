@@ -1,7 +1,7 @@
 # ECMS Pro paid campaigns: the kit and the plan (Phase 7, WP P7-F)
 
-The owner's launch kit for Meta (Facebook and Instagram), Google Ads and TikTok: the creatives (images and silent
-videos with burnt-in captions), the ad copy, the Google Search keyword plan, the audiences, the UTM convention with a
+The owner's launch kit for Meta (Facebook and Instagram), Google Ads and TikTok: the creatives (images, and videos with
+burnt-in captions and licensed background music — the owner's choice of 2026-10-24, §3.1), the ad copy, the Google Search keyword plan, the audiences, the UTM convention with a
 ready URL for every ad, a lean plan under **15,000 EGP a month**, the measurement plan and the launch checklist.
 Design: docs/PHASE7-PLAN.md §F. Tracking: docs/PHASE7-PLAN.md §B and CONTRACTS «Phase 7 — P7-B». The pictures are
 the real product (docs/SHOWCASE.md) on the fictitious «مركز النور التعليمي» (`alnour`, phones `0100000xxxx`).
@@ -14,12 +14,15 @@ the real product (docs/SHOWCASE.md) on the fictitious «مركز النور ال
 ```bash
 export PATH=$HOME/.nvm/versions/node/v22.22.3/bin:$PATH
 npm ci                              # once
-scripts/campaign/run.sh             # [--only <name part>] [--workers 4] [--no-videos]
+export SHOWCASE_DIR=~/ecms-wt/s-p10-sm/.tmp/showcase   # the newest showcase run first (it falls back as below)
+scripts/campaign/run.sh             # [--only <name part>] [--workers 4] [--no-videos] [--tour]
 ```
 
-`run.sh` = the copy checks (`check.ts`) → the CSVs and the generated blocks are current (`docs.ts --check`) → the
-statics, logos and videos (`render.ts`) → the kit check (`check.ts --kit`) → the zip (`zip.ts`). About 15 minutes on
-this machine from a clean `.tmp/campaign` (the 72 pictures take seconds; the 32 videos the rest). It needs no database and no stack: only the showcase's output,
+`run.sh` = the music (`music.ts fetch`: the four licensed tracks into `.tmp/music/`, each checked against its sha256) →
+the copy checks (`check.ts`) → the CSVs, the generated blocks and `music/LICENSES.md` are current (`docs.ts --check`) →
+the statics, logos and videos (`render.ts`) → the kit check (`check.ts --kit`) → the zip (`zip.ts`); `--tour` then
+renders the tour (`tour.ts`, §3.4). About an hour on this machine from a clean `.tmp/campaign` with 4 workers (the 122
+pictures take a minute; the 96 videos the rest). It needs no database and no stack: only the showcase's output,
 each picture and clip looked up in `SHOWCASE_DIR`, then `.tmp/showcase/{shots,clips}` here, then
 `~/ecms-wt/s-p7d/.tmp/showcase` — the first that has it wins (Phase 10: a merge run of the showcase holds only the new and
 refreshed shots, the base generation the rest; `kit.ts showcaseFile`) —, Google Chrome
@@ -30,9 +33,11 @@ Output (never committed; `.tmp/` is ignored):
 | Path | What |
 |---|---|
 | `.tmp/campaign/kit/{images,videos,logos}/…` | every creative, by concept |
-| `.tmp/campaign/kit/manifest.csv` (+ `.json`) | every file: dimensions, duration, fps, codec, audio, bytes, the platform limit, the on-image text share, the platforms, the landing, the spec check |
-| `.tmp/campaign/ECMS-Pro-campaign-kit-<date>.zip` | the kit by platform (`meta/`, `google/`, `tiktok/`), the copy CSVs, this file, `README.txt` |
-| `.tmp/campaign/work/` | clip frames, per-video sample frames (`samples/`) for review |
+| `.tmp/campaign/kit/manifest.csv` (+ `.json`) | every file: dimensions, duration, fps, codec, audio (`aac`, the measured `lufs` and `truePeak`, the `music` track and its offset), bytes, the platform limit, the on-image text share, the platforms, the landing, the spec check |
+| `.tmp/campaign/ECMS-Pro-campaign-kit-<date>.zip` | the kit by platform (`meta/`, `google/`, `tiktok/`), the copy CSVs, this file, `README.txt`, `music/` (the licence record) |
+| `.tmp/campaign/tour/` | the tour (§3.4): the 1080p masters, `site/` (the site's copies and posters), the SRTs, the contact sheet, its zip |
+| `.tmp/campaign/work/` | clip frames, the music beds (`beds/`), per-video sample frames (`samples/`) for review |
+| `.tmp/music/` | the licensed tracks (never in git; `music.ts fetch`) |
 
 **The current kit (S7, 2026-10-23):** `ECMS-Pro-campaign-kit-2026-10-23.zip` (169 files, 224.6 MB; rendered in the
 `s-p10-sm` worktree): the Phase 10 prices from the shared data on every sticker, end card and ad («الباقة الأساسية»
@@ -71,13 +76,21 @@ Output (never committed; `.tmp/` is ignored):
   (no Customer Match / customer-list audience): the hashed data reaches Meta and TikTok only from the server, with the
   visitor's marketing consent (docs/PRIVACY.md).
 - **The sales WhatsApp number:** +20 11 25353363 (`https://wa.me/201125353363`).
+- **«التعلّم»** is named as part of «باقة التعلّم» (owner, Phase 11): a text that names it names the plan too
+  (`check.ts`); the ads never say it is «in both plans».
+- **Music (Phase 11, the owner's choice of 2026-10-24):** every video carries a licensed instrumental track (§3.1); the
+  licence record travels with the kit (`music/LICENSES.md`, `music/tracks.json`, the licence snapshot). **TikTok:**
+  upload the videos with their own music and never add a track from TikTok's library. Visible text never says
+  «Odoo» (the billing provider is «mediafish»), and nothing promotes the desktop app or the paused mobile app.
 
 ## 3. The creatives
 
-Seven concepts, each in Arabic and English, five image sizes; videos for six concepts in Arabic and the top two
-(WhatsApp, all-in-one) in English. Every picture is a real screenshot or clip of the app in a clean device frame (a
-browser window, a phone, the thermal receipt itself), with an MSA headline, one benefit line and the red CTA badge
-«ابدأ تجربتك المجانية» + «14 يومًا مجانًا · دون بيانات دفع»; the all-in-one concept adds the price.
+Twelve concepts (Phase 11 added the portal's videos and five concepts: marks, groups, team, chat, all-in-one), each
+in Arabic and English: five image sizes and four video formats (15 s and 30 s) in both languages — 120 pictures, 2
+logos and 96 videos. Every picture is a real screenshot or clip of the app in a clean device frame (a browser window, a
+phone, the thermal receipt itself), with an MSA headline, one benefit line and the red CTA badge «ابدأ تجربتك
+المجانية» + «14 يومًا مجانًا · دون بيانات دفع»; the all-in-one concepts add the price. A concept on a feature page
+lands there (`/features/<slug>`, read from the CMS seed by `scripts/campaign/pages.ts`).
 
 | Concept | File name | Landing | Pictures (static) |
 |---|---|---|---|
@@ -85,9 +98,14 @@ browser window, a phone, the thermal receipt itself), with an MSA headline, one 
 | Attendance and cards | `attendance_*` | `/p/attendance-reception` | the student cards (QR + barcode); the attendance register on a phone |
 | Fees and receipts | `fees_*` | `/p/fees-receipts` | the reception screen after a card scan; the 80 mm thermal receipt with its QR code |
 | Center website | `website_*` | `/p/center-website` | the center's public site on a computer and a phone |
-| Guardian portal | `portal_*` | `/` | the portal's student page and the results page, on phones |
+| Guardian portal | `portal_*` | `/features/portal` (Phase 11; `/` before) | the portal's student page and the results page, on phones; videos (Phase 11): the sign-in clip, the student page, the results |
 | All in one, 14 days free | `trial_*` | `/` | the home page with today's figures, on a computer and a phone; the price sticker («الباقة الأساسية») |
 | «التعلّم» (Phase 10) | `learning_*` | `/p/learning-video` | the student's protected lecture with its moving watermark (a computer) and a quiz on a phone; the sticker «باقة التعلّم»; the videos' end card adds the storage pack |
+| Marks and results (Phase 11) | `marks_*` | `/features/marks` | the scores register on a computer, the results page on a phone; the marks-results clip |
+| Groups and schedules (Phase 11) | `groups_*` | `/features/groups-schedules` (the overview `/features` until W1's page exists) | a group with its weekly schedule, today's sessions on a phone (help 17's shots until W1's, §3.3) |
+| Roles, import, the address (Phase 11) | `team_*` | `/features/roles` | the roles and permissions on a computer, the students list on a phone; the Excel import, the domain |
+| WhatsApp chats (Phase 11) | `chat_*` | `/features/whatsapp-chat` | the inbox on a computer, the chat list on a phone; the chat-reply clip |
+| Every feature (Phase 11) | `allinone_*` | `/` | today's sessions on a computer, the portal on a phone, the price sticker; the videos a montage of every feature but «التعلّم» (the price is the Basic plan's) |
 
 <!-- gen:creatives -->
 | Format | Size | Ratio | Platforms | Use |
@@ -103,6 +121,40 @@ browser window, a phone, the thermal receipt itself), with an MSA headline, one 
 | video 1920x1080_30s | 1920 × 1080, 30 s | 16x9 | google, meta | YouTube in-stream / Demand Gen later (upload to YouTube); Meta in-stream |
 <!-- /gen:creatives -->
 
+### 3.1 Music
+
+**The owner's choice of 2026-10-24:** background music on the videos, from a free-licence library (commercial use
+without credit), with a licence record beside the kit. It replaced the silent videos of Phase 7 (PHASE7-PLAN.md:23).
+
+- **The library: Mixkit** (Envato). Pixabay Music, the owner's example, refuses every scripted request (HTTP 403,
+  Cloudflare), so its files cannot be fetched and checked; Mixkit's «Stock Music Free License» is as clear: it lists
+  online marketing ads, social media video posts and YouTube videos as allowed, needs no attribution, and forbids
+  anyone to register its tracks on a rights-management service (Content ID). Its text as of 2026-10-24:
+  `scripts/campaign/music/licences/mixkit-2026-10-24.txt`; the record: `music/tracks.json`, `music/LICENSES.md`.
+- **Four instrumental tracks**, calm and upbeat: `tour` (≥ 3 min) and `ads-a`, `ads-b`, `ads-c`, each concept on one of
+  the ad tracks from its own start (`music.ts AD_BEDS`), so the ads never all open on the same bar.
+- **Never in git:** `music.ts fetch` downloads them into `.tmp/music/` and checks each sha256; a render refuses a file
+  that differs. `MUSIC_PLACEHOLDER=1` mixes a synthesized pad for offline work only — marked «PLACEHOLDER» in the
+  manifest, and `zip.ts` / `tour.ts` refuse to pack it.
+- **The mix:** the slice from its offset, 48 kHz stereo, a 0.5 s fade in and a 1.5 s fade out ending with the end card,
+  a two-pass loudnorm (measured, then applied with the measured values) to −14 LUFS for the ads and the tour's master,
+  −16 LUFS for the site's tour, true peak ≤ −1.5 dBTP; AAC 160 kb/s (the site's tour 128 kb/s). Each file is measured
+  again after encoding (EBU R128: ±1 LU, ≤ −1.5 dBTP) and the numbers go into the manifest.
+- **A claim** (YouTube's Content ID or another): forward it to team@mixkit.co, as the licence asks, and dispute it with
+  the record and the snapshot.
+- **TikTok:** the videos go up with their own (licensed) music; never add TikTok library music to an ad.
+
+<!-- gen:music -->
+| Role | Track | Artist | Library | Concepts (start offset, s) | Length | Downloaded |
+|---|---|---|---|---|---|---|
+| tour | «Your Breath» | Eugenio Mininni | Mixkit #634 | the tour (docs/design/copy/tour.md) | 3:56 | 2026-10-24 |
+| ads-a | «Pop Track 03» | Lily J | Mixkit #729 | wa (8), fees (20), marks (32), team (44) | 1:37 | 2026-10-24 |
+| ads-b | «Close Up» | Michael Ramir C. | Mixkit #1167 | attend (0), site (5), chat (10), groups (15) | 1:35 | 2026-10-24 |
+| ads-c | «Uplifting Bass» | Lily J | Mixkit #726 | portal (16), trial (26), learn (36), allinone (46) | 1:36 | 2026-10-24 |
+<!-- /gen:music -->
+
+### 3.2 Specs
+
 **Specs the renderer enforces** (`render.ts`, recorded in `manifest.csv`; any failure stops `run.sh`):
 
 - images: the exact pixel size, PNG, under the platform's limit (Google's 5 MB is the strictest); **on-image text ≤ 20%
@@ -112,8 +164,9 @@ browser window, a phone, the thermal receipt itself), with an MSA headline, one 
 - 9:16 safe zones (Reels, Stories and TikTok's interface together): **no text, CTA or logo in the top 270 px, the
   bottom 670 px, 64 px on the left and 140 px on the right** (TikTok's buttons, whatever the language); pictures may
   run under them. Square and wide stages keep 48 px;
-- videos: H.264 High, 1080 × 1920 / 1080 × 1080 / 1920 × 1080, **30 fps constant, exactly 15.0 or 30.0 s, no audio
-  track** (silent by the owner's decision; captions burnt in), yuv420p BT.709, faststart (moov before mdat), a few MB
+- videos: H.264 High, 1080 × 1920 / 1080 × 1080 / 1920 × 1080, **30 fps constant, exactly 15.0 or 30.0 s, exactly ONE
+  AAC track, 48 kHz stereo** (the concept's music bed, §3.1, at −14 LUFS ± 1 and ≤ −1.5 dBTP, measured in the file;
+  captions burnt in — the message never depends on the sound), yuv420p BT.709, faststart (moov before mdat), a few MB
   each (`manifest.csv`; Meta takes up to 4 GB, TikTok 500 MB);
 - the self check-in clip runs on the real clock (docs/SHOWCASE.md §4: the capture's late-evening hour): its clock and
   the greeting's time line are hidden under the screen's own flat background (`KIOSK_MASKS`); nothing is redrawn.
@@ -122,8 +175,39 @@ How the videos are made: the storyboard of `kit.ts` builds an HTML stage (`compo
 camera's eased pan and zoom over the real clip or screenshot, the red ring, the captions) and `render.ts` steps it in
 virtual time, 1/30 s at a time, grabbing each frame over CDP (`Page.captureScreenshot`), then ffmpeg encodes the frames.
 A live screencast (`Page.startScreencast`) drops and repeats frames while Chrome decodes pictures under load; stepping
-makes every frame exact. Arabic cuts use the real clips (Arabic UI); the English cuts use the real English
-screenshots, moved by the camera (the clips exist in Arabic only).
+makes every frame exact; ffmpeg encodes the frames with the concept's music bed as the second input (copied) and cuts
+to the exact length. Arabic cuts use the real clips (Arabic UI); the English cuts use the real English screenshots,
+moved by the camera (the clips exist in Arabic only); a cut of screenshots only serves both languages.
+
+### 3.3 Swap notes (W1's new shots)
+
+Phase 11's W1 package shoots `feat.groups-schedules.*`, `feat.students.*` and `feat.dashboard.*` in parallel. Until they
+are merged the kit and the tour use the closest existing shots; after the merge (and the combined `prepare --merge`),
+swap these and render again (`scripts/campaign/run.sh --tour`):
+
+| Where | Now | Swap to |
+|---|---|---|
+| `groups` concept (static + 15 s / 30 s) | `help.groups-and-schedules.step1`, `step3`, `step5`; `feat.attendance.day` | `feat.groups-schedules.*` (the groups list, a group's schedule, the sessions, the master data) |
+| `groups` landing, RSA ad group `groups`, Meta `groups-img` | `/features` (the overview) | `/features/groups-schedules` — automatic once the seed has it (`pages.ts`); run `npx tsx scripts/campaign/docs.ts` to regenerate the CSVs |
+| `team` concept (static second picture) | `feat.import-export.students` (phone) | `feat.students.*` (phone) |
+| `allinone`, `trial` statics | `feat.attendance.day`, `feat.dashboard.home` | `feat.dashboard.*` |
+| Tour chapter 1 | the `dashboard` clip / `feat.dashboard.home`, `help.create-your-center.step4` | `feat.dashboard.*` |
+| Tour chapter 2 | help 17's step shots | `feat.groups-schedules.*` (caption 3: a master-data picture) |
+| Tour chapter 3 | `help.groups-and-schedules.step4`, the `import` clip / `help.import-students.step2`, `feat.import-export.export` | `feat.students.*` |
+
+### 3.4 The tour (about 3 minutes)
+
+One video of every feature, Arabic with Arabic captions and English with English captions, with the `tour` track: the
+deck `docs/design/copy/tour.md` (16 chapters, 182 s, every caption through `check.ts`), the storyboard
+`scripts/campaign/tour.ts`, the stage `compose/tour.html` (kit.js's devices, camera and captions in a calm 16:9 layout).
+`npx tsx scripts/campaign/tour.ts [--lang ar|en] [--workers 4]` renders chapter by chapter (each chapter's frames
+deleted once its segment is encoded), joins the segments losslessly, then adds the music. Output in
+`.tmp/campaign/tour/`: `ECMS-Pro-tour-{ar,en}-1080p.mp4` (CRF 20, AAC 160k, −14 LUFS) for YouTube and Meta;
+`site/tour-{ar,en}.mp4` (1280 × 720, H.264 High ≤ 4.1, faststart, AAC 128k, −16 LUFS, ≤ 24 MB) and
+`site/tour-{ar,en}-poster.jpg` (≤ 120 KB) for the site (M1's `prepare.ts --tour`); `ECMS-Pro-tour-{ar,en}.srt`; a
+contact sheet (a frame per chapter); `ECMS-Pro-tour-<date>.zip`. Checked: 175–190 s, one AAC 48 kHz stereo track,
+±1 LU of the target, ≤ −1.5 dBTP, and the site files through the API's `checkMediaVideo` with M1's limits (240 s,
+24 MB).
 
 <!-- gen:storyboards -->
 | Concept | Lang | Cut | Scenes (seconds: what shows · caption) |
@@ -144,6 +228,38 @@ screenshots, moved by the camera (the clips exist in Arabic only).
 | trial | en | 30 s | 2.5: «Your whole center in one system» → 6: feat.dashboard.home · «Your center today at a glance» «Collected this month and overdue fees» → 5.5: feat.reception.card · «Scan a card, collect, print the receipt» → 5: feat.marks.results-phone · «Marks and results for parents» → 6: feat.portal.student-phone · «And a portal they sign in to with their mobile» → 5: end card + price |
 | learning | ar | 15 s | 2.4: «دروس فيديو محمية لطلاب مركزك» → 8.6: clip learn-player · «فيديوهات مشفّرة لا تعمل خارج حساب الطالب» «وعلامة مائية متحركة تكشف من سرّب الفيديو» → 4: end card + price |
 | learning | ar | 30 s | 2.5: «مقررات واختبارات وفيديو محمي» → 6: feat.learning.course · «مقرر بوحداته ودروسه» «دروس نصية بمعادلات، وملفات PDF، واختبارات» → 5: feat.learning.quiz-take · «اختبارات إلكترونية بتصحيح تلقائي» → 9: clip learn-player · «فيديوهات مشفّرة لا تعمل خارج حساب الطالب» «وعلامة مائية متحركة تكشف من سرّب الفيديو» → 3: feat.learning.portal · «ويتابع الطالب تقدّمه في كل مقرر» → 4.5: end card + price |
+| attendance | en | 15 s | 2.4: «Attendance with a card scan» → 4.6: feat.attendance.kiosk · «Students scan their card at the door» → 4: feat.attendance.sheet · «Four statuses on every register» → 4: end card |
+| attendance | en | 30 s | 2.5: «Attendance with a card scan» → 7: feat.attendance.kiosk · «A self check-in device at the door» «Students scan their card to check in» → 5: feat.attendance.cards · «Cards with your logo and a QR code» → 7: feat.attendance.day · «Today’s sessions at a glance» «Present, late, excused, absent» → 4: feat.attendance.sheet · «On a phone too» → 4.5: end card |
+| fees | en | 15 s | 2.4: «Collect fees and print the receipt» → 4.6: feat.reception.card · «Scan the card to see what is due» → 4: feat.reception.receipt · «A numbered thermal receipt with a QR code» → 4: end card |
+| fees | en | 30 s | 2.5: «Collect fees and print the receipt» → 7: feat.reception.card · «Scan the card to see what is due» «Then “Collect & print”» → 4.5: feat.reception.receipt · «A numbered thermal receipt with a QR code» → 4.5: feat.payments.student · «A payment plan for every student» → 4: feat.payments.overdue · «Overdue amounts always in view» → 3: feat.reception.summary · «The day’s summary for every user» → 4.5: end card |
+| website | en | 15 s | 2.4: «A website for your center, included» → 4.6: feat.center-website.editor · «Edit your website’s pages yourself» → 4: feat.center-website.public · «Publish, and visitors see it at once» → 4: end card |
+| website | en | 30 s | 2.5: «A website for your center, included» → 6: feat.center-website.editor · «Edit your website’s pages yourself» «Then publish: visitors see it at once» → 5: feat.center-website.public · «Groups, schedules and teachers» → 4: feat.center-website.public · «And a sign-up form that reaches you» → 4: feat.center-website.theme · «Four ready designs» → 4: feat.center-website.inquiries · «Inquiries in one place» → 4.5: end card |
+| learning | en | 15 s | 2.4: «Protected video lessons for your students» → 8.6: feat.learning.player · «Encrypted videos that do not play outside the student’s account» «A moving watermark that reveals who leaked the video» → 4: end card + price |
+| learning | en | 30 s | 2.5: «Courses, quizzes and protected video» → 6: feat.learning.course · «A course with its units and lessons» «Text lessons with formulas, PDFs and quizzes» → 5: feat.learning.quiz-take · «Online quizzes, graded automatically» → 9: feat.learning.player · «Encrypted videos that do not play outside the student’s account» «A moving watermark that reveals who leaked the video» → 3: feat.learning.portal · «Students follow their progress in every course» → 4.5: end card + price |
+| portal | ar | 15 s | 2.4: «بوابة لأولياء الأمور على الهاتف» → 8.6: clip portal-signin · «يدخل ولي الأمر برقم محموله» «ويتابع الحضور والدرجات والمواعيد» → 4: end card |
+| portal | ar | 30 s | 2.5: «بوابة لأولياء الأمور على الهاتف» → 10: clip portal-signin · «يدخل ولي الأمر برقم محموله» «ورمز تحقق يصله عبر واتساب» «فيرى أبناءه المرتبطين برقمه» → 5: feat.portal.student-phone · «نسبة الحضور والحصة القادمة» → 4.5: feat.marks.results-phone · «والدرجات والنتائج بعد نشرها» → 3.5: feat.portal.home-phone · «ويختار المركز ما يظهر فيها» → 4.5: end card |
+| portal | en | 15 s | 2.4: «A portal for parents, on their phone» → 4.4: help.portal.step4 · «Parents sign in with their mobile number» → 4.2: feat.portal.student-phone · «Attendance, marks and the schedule» → 4: end card |
+| portal | en | 30 s | 2.5: «A portal for parents, on their phone» → 6: help.portal.step4 · «Parents sign in with their mobile number» «And a code sent on WhatsApp» → 6: feat.portal.home-phone · «They see only their own children» → 5: feat.portal.student-phone · «The attendance rate and the next session» → 6: feat.marks.results-phone · «Marks and results, once published» «Your center chooses what shows» → 4.5: end card |
+| marks | ar | 15 s | 2.4: «درجات طلابك تصل إلى ولي الأمر» → 8.6: clip marks-results · «سجّل التسميع والواجب في كشف الحصة» «ورابط نتائج لكل طالب على هاتف ولي الأمر» → 4: end card |
+| marks | ar | 30 s | 2.5: «درجات طلابك تصل إلى ولي الأمر» → 6: feat.marks.scores · «التسميع والواجب في كشف الحضور» «وتقدير تلقائي لكل درجة» → 6: feat.marks.exam-sheet · «اختبار واحد لمجموعات المدرس» «ولا تظهر النتائج حتى تنشرها» → 8: clip marks-results · «ومن الهاتف: الكشف بدرجاته» «ورابط نتائج خاص لكل طالب» → 3: feat.marks.results-desk · «يصل إلى ولي الأمر عبر واتساب» → 4.5: end card |
+| marks | en | 15 s | 2.4: «Marks that reach parents» → 4.4: feat.marks.scores · «Recitation and homework on the register» → 4.2: feat.marks.results-phone · «A results link for every student» → 4: end card |
+| marks | en | 30 s | 2.5: «Marks that reach parents» → 6: feat.marks.scores · «Recitation and homework on the register» «With an automatic rating» → 6: feat.marks.exam-sheet · «One exam for a teacher’s groups» «Results stay hidden until you publish» → 5: feat.marks.results-phone · «A private results link for every student» → 6: feat.marks.results-desk · «Attendance, recitation, homework and exams» «Sent to the parent on WhatsApp» → 4.5: end card |
+| groups | ar | 15 s | 2.4: «المجموعات ومواعيدها وحصصها» → 4.4: help.groups-and-schedules.step3 · «مواعيد أسبوعية لكل مجموعة» → 4.2: feat.attendance.day · «فتظهر حصص اليوم في كشف الحضور» → 4: end card |
+| groups | en | 15 s | 2.4: «Groups, schedules and sessions» → 4.4: help.groups-and-schedules.step3 · «A weekly schedule for every group» → 4.2: feat.attendance.day · «Today’s sessions, ready for attendance» → 4: end card |
+| groups | ar | 30 s | 2.5: «المجموعات ومواعيدها وحصصها» → 5.5: help.groups-and-schedules.step1 · «كل مجموعة بمادتها ومدرسها وصفها» → 6: help.groups-and-schedules.step3 · «أضف المواعيد الأسبوعية» «فتُنشأ الحصص تلقائيًا» → 5: help.groups-and-schedules.step5 · «الحصص القادمة بتاريخها ووقتها» → 6.5: feat.attendance.day · «حصص اليوم في «تسجيل الحضور»» «والمدرسون والمواد والقاعات في «البيانات الأساسية»» → 4.5: end card |
+| groups | en | 30 s | 2.5: «Groups, schedules and sessions» → 5.5: help.groups-and-schedules.step1 · «Every group with its subject, teacher and grade» → 6: help.groups-and-schedules.step3 · «Add the weekly schedule» «Its sessions are created for you» → 5: help.groups-and-schedules.step5 · «Upcoming sessions with their dates and times» → 6.5: feat.attendance.day · «Today’s sessions under “Take attendance”» «Teachers, subjects and rooms in the master data» → 4.5: end card |
+| team | ar | 15 s | 2.4: «لكل مستخدم ما يحتاجه فقط» → 4.6: feat.roles.roles · «أدوار وصلاحيات لكل شاشة» → 4: help.import-students.step2 · «واستيراد طلابك من ملف إكسل» → 4: end card |
+| team | en | 15 s | 2.4: «Every user gets just what they need» → 4.6: feat.roles.roles · «Roles and permissions for every screen» → 4: help.import-students.step2 · «And your students imported from Excel» → 4: end card |
+| team | ar | 30 s | 2.5: «لكل مستخدم ما يحتاجه فقط» → 5: feat.roles.users · «حساب لكل موظف ولكل جهاز» → 5: feat.roles.roles · «العرض والإضافة والتعديل والحذف لكل شاشة» → 4: feat.roles.teacher-view · «والمدرس لا يرى المبالغ» → 5: help.import-students.step2 · «انقل بياناتك من إكسل وراجعها قبل الحفظ» → 4: feat.center-address.domain · «على رابط مركزك أو نطاقك الخاص» → 4.5: end card |
+| team | en | 30 s | 2.5: «Every user gets just what they need» → 5: feat.roles.users · «An account for every user and device» → 5: feat.roles.roles · «View, add, edit and delete, screen by screen» → 4: feat.roles.teacher-view · «Teachers never see the money» → 5: help.import-students.step2 · «Bring your data from Excel, review it first» → 4: feat.center-address.domain · «On your center’s address or your own domain» → 4.5: end card |
+| chat | ar | 15 s | 2.4: «ردود أولياء الأمور في صندوق واحد» → 8.6: clip chat-reply · «تصل الردود على رقم مركزك» «ويرد فريقك برقم المركز» → 4: end card |
+| chat | ar | 30 s | 2.5: «ردود أولياء الأمور في صندوق واحد» → 9: clip chat-reply · «كل الردود في مكان واحد» «ويرد فريقك برقم المركز» → 5: feat.whatsapp-chat.absence-reply · «ويظهر مع كل رقم الطالب المرتبط به» → 5: feat.whatsapp-chat.list-phone · «أسند المحادثة إلى زميل ثم أغلقها» → 4: feat.whatsapp-chat.thread-phone · «ولا تظهر المحادثات للمدرسين» → 4.5: end card |
+| chat | en | 15 s | 2.4: «Parents’ replies in one inbox» → 4.4: feat.whatsapp-chat.inbox · «Replies to your center’s number, in one place» → 4.2: feat.whatsapp-chat.thread-phone · «Your team answers with the center’s number» → 4: end card |
+| chat | en | 30 s | 2.5: «Parents’ replies in one inbox» → 6: feat.whatsapp-chat.inbox · «Every reply in one place» «Your team answers with the center’s number» → 6: feat.whatsapp-chat.absence-reply · «With the student linked to each number» → 5: feat.whatsapp-chat.list-phone · «Assign a chat to a colleague, then close it» → 6: feat.whatsapp-chat.thread-phone · «Photos, documents and voice messages» «Teachers never see the chats» → 4.5: end card |
+| allinone | ar | 15 s | 2: «من الحضور حتى رسالة ولي الأمر» → 2.2: feat.attendance.cards · «الحضور بالبطاقة» → 2.2: feat.reception.card · «التحصيل والإيصال» → 2.2: feat.marks.results-phone · «الدرجات والنتائج» → 2.2: feat.whatsapp-chat.inbox · «واتساب من رقم مركزك» → 4.2: end card + price |
+| allinone | en | 15 s | 2: «From attendance to the parent’s message» → 2.2: feat.attendance.cards · «Card attendance» → 2.2: feat.reception.card · «Fees and receipts» → 2.2: feat.marks.results-phone · «Marks and results» → 2.2: feat.whatsapp-chat.inbox · «WhatsApp from your number» → 4.2: end card + price |
+| allinone | ar | 30 s | 2.5: «من الحضور حتى رسالة ولي الأمر» → 2.8: feat.attendance.cards · «بطاقات الطلاب والحضور الذاتي» → 2.8: feat.reception.card · «التحصيل وطباعة الإيصال» → 2.8: feat.payments.student · «خطط الدفع والأقساط» → 2.8: feat.marks.scores · «التسميع والواجب والاختبارات» → 2.8: feat.whatsapp-business.ticks · «رسائل واتساب من رقم مركزك» → 2.8: feat.center-website.public · «موقع لمركزك» → 2.8: feat.portal.student-phone · «بوابة لأولياء الأمور» → 2.8: feat.roles.roles · «الأدوار والصلاحيات» → 5.1: end card + price |
+| allinone | en | 30 s | 2.5: «From attendance to the parent’s message» → 2.8: feat.attendance.cards · «Student cards and self check-in» → 2.8: feat.reception.card · «Collect and print the receipt» → 2.8: feat.payments.student · «Payment plans and installments» → 2.8: feat.marks.scores · «Recitation, homework and exams» → 2.8: feat.whatsapp-business.ticks · «WhatsApp from your center’s number» → 2.8: feat.center-website.public · «A website for your center» → 2.8: feat.portal.student-phone · «A portal for parents» → 2.8: feat.roles.roles · «Roles and permissions» → 5.1: end card + price |
 <!-- /gen:storyboards -->
 
 ## 4. Ad copy
@@ -170,12 +286,22 @@ Click-to-WhatsApp.
 | Fees, installments and thermal receipts | EN | Collect fees, print the receipt at once | At the reception screen, scan a student’s card to see what is due, then collect and print a numbered thermal receipt with a QR code. Monthly fees, installments and overdue amounts are tracked for every student, and teachers never see the money. Try ECMS Pro free for 14 days. | Installments and overdue fees | /en/p/fees-receipts |
 | A website for the center | AR | موقع لمركزك تحرره بنفسك | أنشئ موقعًا لمركزك من بياناته وحرره بنفسك: المجموعات ومواعيدها والمدرسون، ونموذج يصل إليك طلبَ التحاق. أربعة تصميمات جاهزة، بالعربية والإنجليزية، على رابط مركزك أو نطاقك الخاص، والموقع مشمول في الباقة. جرّب ECMS Pro مجانًا 14 يومًا. | مشمول في الباقة | /p/center-website |
 | A website for the center | EN | A website for your center, edited by you | Build a website for your center from its own data and edit it yourself: courses and their schedules, teachers, and a form that reaches you as an inquiry. Four ready designs, in Arabic and English, on your center’s address or your own domain, included in the plan. Try ECMS Pro free for 14 days. | Included in the plan | /en/p/center-website |
-| The student and guardian portal | AR | بوابة لأولياء الأمور على الهاتف | يدخل ولي الأمر برقم محموله ورمز تحقق يصله عبر واتساب، فيتابع الحضور والدرجات والنتائج المنشورة والمواعيد من هاتفه، دون مكالمات. ويختار مركزك ما يظهر في البوابة. جرّب ECMS Pro مجانًا 14 يومًا. | الحضور والدرجات والمواعيد | / |
-| The student and guardian portal | EN | A portal for parents, on their phone | Parents sign in with their mobile number and a verification code sent on WhatsApp, then follow attendance, marks, published results and the schedule from their phone, with no phone calls. Your center chooses what the portal shows. Try ECMS Pro free for 14 days. | Attendance, marks, schedule | /en |
+| The student and guardian portal | AR | بوابة لأولياء الأمور على الهاتف | يدخل ولي الأمر برقم محموله ورمز تحقق يصله عبر واتساب، فيتابع الحضور والدرجات والنتائج المنشورة والمواعيد من هاتفه، دون مكالمات. ويختار مركزك ما يظهر في البوابة. جرّب ECMS Pro مجانًا 14 يومًا. | الحضور والدرجات والمواعيد | /features/portal |
+| The student and guardian portal | EN | A portal for parents, on their phone | Parents sign in with their mobile number and a verification code sent on WhatsApp, then follow attendance, marks, published results and the schedule from their phone, with no phone calls. Your center chooses what the portal shows. Try ECMS Pro free for 14 days. | Attendance, marks, schedule | /en/features/portal |
 | All in one system, 14 days free | AR | مركزك التعليمي في نظام واحد | الحضور والتحصيل والدرجات ورسائل واتساب وموقع المركز وبوابة أولياء الأمور في نظام واحد، يعمل في المتصفح على الكمبيوتر والهاتف دون تثبيت. الباقة الأساسية: 1,140 ج.م شهريًا أو 11,400 ج.م سنويًا، شاملة ضريبة القيمة المضافة. ابدأ تجربتك المجانية لمدة 14 يومًا، دون بيانات دفع. | تجربة مجانية 14 يومًا | / |
 | All in one system, 14 days free | EN | Your whole center in one system | Attendance, fees, marks, WhatsApp messages, a center website and a parent portal in one system that runs in the browser on a computer or a phone, with nothing to install. The Basic plan: EGP 1,140 a month or EGP 11,400 a year, VAT included. Start your 14-day free trial, no payment details. | 14-day free trial | /en |
 | Courses, quizzes and protected video (the Learning plan) | AR | مقررات وفيديو محمي لطلاب مركزك | انشر لطلاب مركزك مقررات ودروسًا واختبارات إلكترونية بتصحيح تلقائي في بوابة المركز، ودروس فيديو محمية: فيديوهات مشفّرة لا تعمل خارج حساب الطالب، ومشاهدة على جهاز واحد في الوقت نفسه، وحد لعدد الأجهزة، وعلامة مائية متحركة تكشف من سرّب الفيديو. باقة التعلّم: 1,640 ج.م شهريًا، شاملة الضريبة، ومساحة تعلّم إضافية 5 جيجابايت بـ150 ج.م شهريًا. جرّب ECMS Pro مجانًا 14 يومًا. | باقة التعلّم 1,640 ج.م شهريًا | /p/learning-video |
 | Courses, quizzes and protected video (the Learning plan) | EN | Courses and protected video for students | Publish online courses, lessons and auto-graded quizzes for your students in your center’s portal, and protected video lessons: encrypted videos that do not play outside the student’s account, one device at a time and a limit on devices, and a moving watermark that reveals who leaked the video. The Learning plan: EGP 1,640 a month, VAT included; Extra learning storage 5 GB for EGP 150 a month. Try ECMS Pro free for 14 days. | Learning plan, EGP 1,640/month | /en/p/learning-video |
+| Marks, exams and the results link | AR | الدرجات والنتائج لولي الأمر | سجّل التسميع والواجب في كشف الحصة، وارصد درجات الاختبارات وانشر نتائجها متى أردت. ويصل إلى ولي الأمر رابط نتائج خاص بكل طالب عبر واتساب، فيتابع الحضور والدرجات من هاتفه. جرّب ECMS Pro مجانًا 14 يومًا، دون بيانات دفع. | رابط نتائج لكل طالب | /features/marks |
+| Marks, exams and the results link | EN | Marks and results for parents | Enter recitation and homework on the session register, record exam scores and publish the results when you choose. Every student gets a private results link that reaches the parent on WhatsApp, to follow attendance and marks from their phone. Try ECMS Pro free for 14 days, no payment details. | A results link per student | /en/features/marks |
+| Groups, schedules and master data | AR | المجموعات والمواعيد والحصص | أنشئ المجموعة بمادتها ومدرسها وصفها وقاعتها، وأضف مواعيدها الأسبوعية، فتُنشأ حصصها تلقائيًا وتظهر في كشف الحضور وعلى الصفحة الرئيسية، وينبّهك النظام إن تداخل موعدان. والمدرسون والمواد والصفوف والقاعات في «البيانات الأساسية». جرّب ECMS Pro مجانًا 14 يومًا، دون بيانات دفع. | حصص تُنشأ من المواعيد | /features |
+| Groups, schedules and master data | EN | Groups, schedules and sessions | Create a group with its subject, teacher, grade and room, add its weekly schedule, and its sessions are created for you, ready on the attendance register and the home page; the system warns you when two times overlap. Teachers, subjects, grades and rooms live in the master data. Try ECMS Pro free for 14 days, no payment details. | Sessions from your schedule | /en/features |
+| Roles, permissions, Excel import and the center address | AR | لكل مستخدم ما يحتاجه فقط | لكل مستخدم دوره، ولكل دور صلاحياته في كل شاشة: المالك ومدير المركز والسكرتير والمحاسب والمدرس والمساعد، والمدرس لا يرى المبالغ. انقل بيانات مركزك من ملفات إكسل وراجعها قبل الحفظ، وصدّر أي قائمة، على رابط مركزك الخاص. جرّب ECMS Pro مجانًا 14 يومًا. | الأدوار والاستيراد من إكسل | /features/roles |
+| Roles, permissions, Excel import and the center address | EN | Every user gets just what they need | Every user gets a role, and every role its permissions on each screen: owner, administrator, secretary, accountant, teacher and assistant, and teachers never see the money. Bring your center’s data over from Excel, review it before saving, and export any list, on your center’s own address. Try ECMS Pro free for 14 days. | Roles, Excel import, export | /en/features/roles |
+| WhatsApp chats: every reply in one inbox | AR | ردود أولياء الأمور في صندوق واحد | ردود أولياء الأمور والطلاب على رقم مركزك تصل إلى صندوق واحد داخل النظام: يرى فريقك الطالب المرتبط بكل رقم، ويسند المحادثة إلى زميل، ويرد برقم المركز دون هواتف شخصية. ولا تظهر المحادثات للمدرسين. جرّب ECMS Pro مجانًا 14 يومًا. | يرد فريقك برقم المركز | /features/whatsapp-chat |
+| WhatsApp chats: every reply in one inbox | EN | Parents’ replies in one inbox | Replies from parents and students to your center’s number reach one inbox inside the system: your team sees the student linked to each number, assigns the chat to a colleague and answers with the center’s number, with no personal phones. Teachers never see the chats. Try ECMS Pro free for 14 days. | One inbox for your team | /en/features/whatsapp-chat |
+| Every feature in one system, 14 days free | AR | من الحضور حتى رسالة ولي الأمر | الحضور بالبطاقة والحضور الذاتي، والتحصيل والإيصالات، والدرجات والنتائج، ورسائل واتساب والمحادثات، وموقع المركز وبوابة أولياء الأمور، والأدوار والاستيراد من إكسل: كلها في نظام واحد يعمل في المتصفح. الباقة الأساسية: 1,140 ج.م شهريًا، شاملة الضريبة. جرّب كل المزايا مجانًا 14 يومًا، دون بيانات دفع. | كل المزايا 14 يومًا مجانًا | / |
+| Every feature in one system, 14 days free | EN | From attendance to the parent’s message | Card attendance and self check-in, fees and receipts, marks and results, WhatsApp messages and chats, a center website and a parent portal, roles and Excel import: all in one system that runs in the browser. The Basic plan: EGP 1,140 a month, VAT included. Try every feature free for 14 days, no payment details. | Every feature, 14 days free | /en |
 | Retargeting | AR | ابدأ تجربتك المجانية | هل لديك سؤال عن ECMS Pro؟ تحدّث مع فريق المبيعات عبر واتساب، أو ابدأ تجربتك المجانية لمدة 14 يومًا بكل المزايا، دون بيانات دفع. | دون بيانات دفع | /pricing |
 | Retargeting | EN | Start your free trial | Questions about ECMS Pro? Talk to our sales team on WhatsApp, or start your 14-day free trial with every feature, no payment details. | No payment details | /en/pricing |
 <!-- /gen:meta-copy -->
@@ -194,7 +320,7 @@ Ads by campaign (the ad's name is its `utm_content`):
 | fees-img_4x5_v1 | p7_leads_owners_202611 | weeks 3-4 | fees (ar) | Sign up | fees_ar_1080x1350.png, fees_ar_1080x1920.png, fees_ar_1080x1080.png, fees_ar_1200x628.png | /p/fees-receipts |
 | trial-img_4x5_v1 | p7_leads_owners_202611 | weeks 3-4 | trial (ar) | Sign up | trial_ar_1080x1350.png, trial_ar_1080x1920.png, trial_ar_1080x1080.png, trial_ar_1200x628.png | / |
 | site-img_4x5_v1 | p7_leads_owners_202611 | weeks 3-4 | site (ar) | Sign up | website_ar_1080x1350.png, website_ar_1080x1920.png, website_ar_1080x1080.png, website_ar_1200x628.png | /p/center-website |
-| portal-img_4x5_v1 | p7_leads_owners_202611 | weeks 3-4 | portal (ar) | Sign up | portal_ar_1080x1350.png, portal_ar_1080x1920.png, portal_ar_1080x1080.png, portal_ar_1200x628.png | / |
+| portal-img_4x5_v1 | p7_leads_owners_202611 | weeks 3-4 | portal (ar) | Sign up | portal_ar_1080x1350.png, portal_ar_1080x1920.png, portal_ar_1080x1080.png, portal_ar_1200x628.png | /features/portal |
 | fees-v15_1x1_v1 | p7_leads_owners_202611 | weeks 3-4 | fees (ar) | Sign up | fees_ar_1080x1080_15s.mp4, fees_ar_1080x1920_15s.mp4 | /p/fees-receipts |
 | trial-img_4x5_v1 | p7_leads_retarget_202611 | weeks 3-4 | retarget (ar) | Sign up | trial_ar_1080x1350.png, trial_ar_1080x1920.png, trial_ar_1080x1080.png, trial_ar_1200x628.png | /pricing |
 | trial-v15_1x1_v1 | p7_leads_retarget_202611 | weeks 3-4 | retarget (ar) | Sign up | trial_ar_1080x1080_15s.mp4, trial_ar_1080x1920_15s.mp4 | /pricing |
@@ -203,13 +329,20 @@ Ads by campaign (the ad's name is its `utm_content`):
 | trial-img-en_4x5_v1 | p7_leads_owners-en_202612 | month 2 | trial (en) | Sign up | trial_en_1080x1350.png, trial_en_1080x1920.png, trial_en_1080x1080.png, trial_en_1200x628.png | /en |
 | fees-img-en_4x5_v1 | p7_leads_owners-en_202612 | month 2 | fees (en) | Sign up | fees_en_1080x1350.png, fees_en_1080x1920.png, fees_en_1080x1080.png, fees_en_1200x628.png | /en/p/fees-receipts |
 | attend-v15_1x1_v1 | p7_leads_teachers_202612 | month 2 | attend (ar) | Sign up | attendance_ar_1080x1080_15s.mp4, attendance_ar_1080x1920_15s.mp4 | /p/attendance-reception |
-| portal-img_4x5_v1 | p7_leads_teachers_202612 | month 2 | portal (ar) | Sign up | portal_ar_1080x1350.png, portal_ar_1080x1920.png, portal_ar_1080x1080.png, portal_ar_1200x628.png | / |
+| portal-img_4x5_v1 | p7_leads_teachers_202612 | month 2 | portal (ar) | Sign up | portal_ar_1080x1350.png, portal_ar_1080x1920.png, portal_ar_1080x1080.png, portal_ar_1200x628.png | /features/portal |
 | trial-v15_1x1_v1 | p7_leads_lookalike_202612 | month 2 | trial (ar) | Sign up | trial_ar_1080x1080_15s.mp4, trial_ar_1080x1920_15s.mp4 | / |
 | site-v15_1x1_v1 | p7_leads_lookalike_202612 | month 2 | site (ar) | Sign up | website_ar_1080x1080_15s.mp4, website_ar_1080x1920_15s.mp4 | /p/center-website |
 | trial-img-ctwa_4x5_v1 | p7_contact_retarget_202612 | month 2 | retarget (ar) | Send WhatsApp message | trial_ar_1080x1350.png, trial_ar_1080x1920.png, trial_ar_1080x1080.png, trial_ar_1200x628.png | WhatsApp +20 11 25353363 |
 | learn-img_4x5_v1 | p7_leads_owners_202611 | weeks 3-4 | learn (ar) | Sign up | learning_ar_1080x1350.png, learning_ar_1080x1920.png, learning_ar_1080x1080.png, learning_ar_1200x628.png | /p/learning-video |
 | learn-v15_1x1_v1 | p7_leads_owners_202612 | month 2 | learn (ar) | Sign up | learning_ar_1080x1080_15s.mp4, learning_ar_1080x1920_15s.mp4 | /p/learning-video |
 | learn-img-en_4x5_v1 | p7_leads_owners-en_202612 | month 2 | learn (en) | Sign up | learning_en_1080x1350.png, learning_en_1080x1920.png, learning_en_1080x1080.png, learning_en_1200x628.png | /en/p/learning-video |
+| portal-v15_1x1_v1 | p7_leads_owners_202612 | month 2 | portal (ar) | Sign up | portal_ar_1080x1080_15s.mp4, portal_ar_1080x1920_15s.mp4 | /features/portal |
+| marks-v15_1x1_v1 | p7_leads_owners_202612 | month 2 | marks (ar) | Sign up | marks_ar_1080x1080_15s.mp4, marks_ar_1080x1920_15s.mp4 | /features/marks |
+| chat-v15_1x1_v1 | p7_leads_owners_202612 | month 2 | chat (ar) | Sign up | chat_ar_1080x1080_15s.mp4, chat_ar_1080x1920_15s.mp4 | /features/whatsapp-chat |
+| all-v15_1x1_v1 | p7_leads_owners_202612 | month 2 | allinone (ar) | Sign up | allinone_ar_1080x1080_15s.mp4, allinone_ar_1080x1920_15s.mp4 | / |
+| groups-img_4x5_v1 | p7_leads_owners_202612 | month 2 | groups (ar) | Sign up | groups_ar_1080x1350.png, groups_ar_1080x1920.png, groups_ar_1080x1080.png, groups_ar_1200x628.png | /features |
+| team-img_4x5_v1 | p7_leads_owners_202612 | month 2 | team (ar) | Sign up | team_ar_1080x1350.png, team_ar_1080x1920.png, team_ar_1080x1080.png, team_ar_1200x628.png | /features/roles |
+| all-v15-en_1x1_v1 | p7_leads_owners-en_202612 | month 2 | allinone (en) | Sign up | allinone_en_1080x1080_15s.mp4, allinone_en_1080x1920_15s.mp4 | /en |
 <!-- /gen:meta-ads -->
 
 **Click-to-WhatsApp (optional, month 2, inside the retargeting share):** objective Engagement or Leads with the
@@ -232,6 +365,9 @@ One RSA per ad group: 15 headlines ≤ 30, 4 descriptions ≤ 90, 2 display path
 | website | ar | /p/center-website | موقع-المركز / تصميمات | 15 | 27 | 4 | 79 |
 | pricing | ar | /pricing | الأسعار / الباقة | 15 | 29 | 4 | 85 |
 | brand | ar | / | ECMS-Pro | 15 | 30 | 4 | 83 |
+| marks | ar | /features/marks | الدرجات / النتائج | 15 | 27 | 4 | 80 |
+| groups | ar | /features | المجموعات / المواعيد | 15 | 26 | 4 | 84 |
+| chat | ar | /features/whatsapp-chat | محادثات-واتساب / الفريق | 15 | 26 | 4 | 79 |
 | en-software | en | /en | center-software / free-trial | 15 | 29 | 4 | 88 |
 <!-- /gen:rsa -->
 
@@ -302,7 +438,8 @@ verification to show).
 ### 4.3 TikTok
 
 Ad text ≤ 100 characters, display name «ECMS Pro», the 9:16 videos (15 s for the test, 30 s in month 2), «Learn more».
-TikTok may offer music: leave the videos silent (owner decision) — the captions carry the message.
+The videos carry their own licensed music (§3.1, the owner's choice of 2026-10-24): upload them as they are and never
+add music from TikTok's library; the captions still carry the message for viewers with the sound off.
 
 <!-- gen:tiktok -->
 | Ad name | Campaign | Phase | Ad text (≤ 100) | Chars | Video |
@@ -315,6 +452,8 @@ TikTok may offer music: leave the videos silent (owner decision) — the caption
 | site-v30_9x16_v1 | p7_traffic_owners_202612 | month 2 | موقع لمركزك تحرره بنفسك، مشمول في الباقة. جرّب ECMS Pro مجانًا 14 يومًا. | 72 | website_ar_1080x1920_30s.mp4 |
 | trial-v30_9x16_v1 | p7_traffic_owners_202612 | month 2 | مركزك التعليمي في نظام واحد: الحضور والتحصيل والدرجات وواتساب. 14 يومًا مجانًا. | 79 | trial_ar_1080x1920_30s.mp4 |
 | learn-v30_9x16_v1 | p7_traffic_owners_202612 | month 2 | فيديوهات مشفّرة لا تعمل خارج حساب الطالب، ومقررات واختبارات في بوابة مركزك. جرّبها 14 يومًا مجانًا. | 99 | learning_ar_1080x1920_30s.mp4 |
+| all-v30_9x16_v1 | p7_traffic_owners_202612 | month 2 | الحضور والتحصيل والدرجات وواتساب والموقع والبوابة في نظام واحد. 14 يومًا مجانًا. | 80 | allinone_ar_1080x1920_30s.mp4 |
+| portal-v15_9x16_v1 | p7_traffic_owners_202612 | month 2 | بوابة لأولياء الأمور برقم المحمول: الحضور والدرجات والمواعيد. جرّبها 14 يومًا مجانًا. | 85 | portal_ar_1080x1920_15s.mp4 |
 | wa-v15-en_9x16_v1 | p7_traffic_owners-en_202612 | month 2 | Absence messages to parents from your center’s number, with read ticks. Free for 14 days. | 89 | whatsapp_en_1080x1920_15s.mp4 |
 | trial-v15-en_9x16_v1 | p7_traffic_owners-en_202612 | month 2 | Attendance, fees, marks and WhatsApp in one system. Try ECMS Pro free for 14 days. | 82 | trial_en_1080x1920_15s.mp4 |
 <!-- /gen:tiktok -->
@@ -340,6 +479,9 @@ month 2, in one ad group at a time). The full list with the editor format (`"phr
 | pricing | /pricing | 4 | 0 / 4 | 4 | "سعر برنامج سنتر", "اسعار برامج ادارة السناتر", "برنامج سنتر اشتراك شهري", "سعر سيستم سنتر" |
 | brand | / | 4 | 1 / 3 | 0 | [ecms pro], "ecms pro", "ecms tadreb", "ecms tadreb live" |
 | en-software | /en | 8 | 0 / 8 | 0 | "education center management software", "tuition center software", "tuition centre management system", "coaching center management software" |
+| marks | /features/marks | 6 | 0 / 6 | 1 | "برنامج درجات الطلاب", "برنامج رصد الدرجات", "برنامج رصد درجات الطلاب", "برنامج نتائج الطلاب" |
+| groups | /features | 5 | 0 / 5 | 0 | "برنامج جدول الحصص", "برنامج مواعيد المجموعات", "برنامج مواعيد الدروس الخصوصية", "برنامج تنظيم مجموعات الدروس" |
+| chat | /features/whatsapp-chat | 4 | 0 / 4 | 3 | "واتساب بيزنس لاكثر من موظف", "واتساب لاكثر من مستخدم", "واتساب بيزنس متعدد المستخدمين", "صندوق وارد واتساب" |
 <!-- /gen:keywords -->
 
 **Negative keywords** (campaign level, both campaigns, phrase match; `docs/campaigns/google-negatives.csv`). `check.ts`
@@ -421,7 +563,7 @@ The ready URL of every ad of the first month (the whole table, month 2 included:
 | meta | fees-img_4x5_v1 | https://ecms.tadreb.live/p/fees-receipts?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_leads_owners_202611&utm_content=fees-img_4x5_v1 |
 | meta | trial-img_4x5_v1 | https://ecms.tadreb.live/?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_leads_owners_202611&utm_content=trial-img_4x5_v1 |
 | meta | site-img_4x5_v1 | https://ecms.tadreb.live/p/center-website?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_leads_owners_202611&utm_content=site-img_4x5_v1 |
-| meta | portal-img_4x5_v1 | https://ecms.tadreb.live/?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_leads_owners_202611&utm_content=portal-img_4x5_v1 |
+| meta | portal-img_4x5_v1 | https://ecms.tadreb.live/features/portal?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_leads_owners_202611&utm_content=portal-img_4x5_v1 |
 | meta | fees-v15_1x1_v1 | https://ecms.tadreb.live/p/fees-receipts?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_leads_owners_202611&utm_content=fees-v15_1x1_v1 |
 | meta | trial-img_4x5_v1 | https://ecms.tadreb.live/pricing?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_leads_retarget_202611&utm_content=trial-img_4x5_v1 |
 | meta | trial-v15_1x1_v1 | https://ecms.tadreb.live/pricing?utm_source=facebook&utm_medium=paid_social&utm_campaign=p7_leads_retarget_202611&utm_content=trial-v15_1x1_v1 |
@@ -434,6 +576,9 @@ The ready URL of every ad of the first month (the whole table, month 2 included:
 | google | website | https://ecms.tadreb.live/p/center-website?utm_source=google&utm_medium=cpc&utm_campaign=p7_leads_intent_202611&utm_content=rsa-website_text_v1&utm_term={keyword} |
 | google | pricing | https://ecms.tadreb.live/pricing?utm_source=google&utm_medium=cpc&utm_campaign=p7_leads_intent_202611&utm_content=rsa-pricing_text_v1&utm_term={keyword} |
 | google | brand | https://ecms.tadreb.live/?utm_source=google&utm_medium=cpc&utm_campaign=p7_leads_brand_202611&utm_content=rsa-brand_text_v1&utm_term={keyword} |
+| google | marks | https://ecms.tadreb.live/features/marks?utm_source=google&utm_medium=cpc&utm_campaign=p7_leads_intent_202611&utm_content=rsa-marks_text_v1&utm_term={keyword} |
+| google | groups | https://ecms.tadreb.live/features?utm_source=google&utm_medium=cpc&utm_campaign=p7_leads_intent_202611&utm_content=rsa-groups_text_v1&utm_term={keyword} |
+| google | chat | https://ecms.tadreb.live/features/whatsapp-chat?utm_source=google&utm_medium=cpc&utm_campaign=p7_leads_intent_202611&utm_content=rsa-chat_text_v1&utm_term={keyword} |
 | google | en-software | https://ecms.tadreb.live/en?utm_source=google&utm_medium=cpc&utm_campaign=p7_leads_intent_202611&utm_content=rsa-en-software_text_v1&utm_term={keyword} |
 | tiktok | wa-v15_9x16_v1 | https://ecms.tadreb.live/p/whatsapp-messages?utm_source=tiktok&utm_medium=paid_video&utm_campaign=p7_traffic_owners_202611&utm_content=wa-v15_9x16_v1 |
 | tiktok | fees-v15_9x16_v1 | https://ecms.tadreb.live/p/fees-receipts?utm_source=tiktok&utm_medium=paid_video&utm_campaign=p7_traffic_owners_202611&utm_content=fees-v15_9x16_v1 |
@@ -679,5 +824,9 @@ code where the vendor has one, and its setup checklist.
   claims guard over every visible text, the UTM rules of every URL, the keywords against the negatives, the budget
   arithmetic, the CSVs (RFC 4180, headers, cells) equal to what `docs.ts` generates; `--kit`: every expected creative
   rendered and passing its spec. `scripts/test/campaign.spec.ts` runs the same checks (but the kit's) in vitest.
-- `render.ts`: every file's spec (§3) and the manifest.
+- `check.ts` also holds every concept to a 15 s and a 30 s storyboard in both languages, the music record
+  (`music/tracks.json`, the licence snapshot; `--kit`: the files' sha256 and a licensed bed on every video), the tour
+  deck (`docs/design/copy/tour.md`: its 16 chapters and every caption through the text rules), and the ads' landings
+  against the CMS seed's live feature pages (`pages.ts`).
+- `render.ts`: every file's spec (§3) and the manifest; `tour.ts`: the tour's checks (§3.4).
 - Looked at: every static, and frames of every video (the samples of `.tmp/campaign/work/samples/`).

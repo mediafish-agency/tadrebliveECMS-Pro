@@ -11,7 +11,7 @@ weeks 3-4,tiktok,p7_traffic_owners_202611,Traffic,Landing page view,10,1400,45,"
 weeks 3-4,reserve,—,—,—,10,1400,0,kept for scaling a winner by the scale rule
 month 2,google,p7_leads_intent_202612,"Search, Leads goal",Maximize conversions (or tCPA = the target CPL once stable),35,4900,160,keep the converting ad groups; the others paused
 month 2,google,p7_leads_brand_202612,"Search, Leads goal",Manual CPC,5,700,25,
-month 2,meta,p7_leads_owners_202612,Leads (website),Lead,25,3500,115,the 3 best ads + 1 new creative a week
+month 2,meta,p7_leads_owners_202612,Leads (website),Lead,25,3500,115,"the 3 best ads + 1 new creative a week (the pool: the portal, marks, chat, groups, team and all-in-one ads of Phase 11)"
 month 2,meta,p7_leads_retarget_202612,Leads (website),Lead,10,1400,45,+ optional p7_contact_retarget (Click-to-WhatsApp) inside this share
 month 2,meta,p7_leads_teachers_202612 / p7_leads_lookalike_202612 / p7_leads_owners-en_202612,Leads (website),Lead,5,700,25,"ONE test at a time, 14 days each: teachers first, then the lookalike (source ≥ 100), then English"
 month 2,tiktok,p7_traffic_owners_202612,Traffic,Landing page view,10,1400,45,only if week 3–4 brought leads at ≤ 2× the Meta CPL; else 0 and the share goes to Meta
