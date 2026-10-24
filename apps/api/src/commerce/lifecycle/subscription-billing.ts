@@ -379,7 +379,7 @@ export class SubscriptionBilling {
       and (last_at at time zone 'Africa/Cairo')::date = ${today}::date limit 1`);
     if (seen.rows.length) return;
     this.log.warn({ msg: 'renewal refused', subscriptionId: s.id, why });
-    await raiseOpsAlert({ kind: 'billing_renewal_refused', severity: 'critical', subject, details: { subscriptionId: s.id, why } }, tx);
+    await raiseOpsAlert({ kind: 'billing_renewal_refused', severity: 'critical', subject, details: { why } }, tx);
   }
 
   /** Subscriptions whose renewal may be due today (renew() decides; a cheap pre-filter for the tick). */

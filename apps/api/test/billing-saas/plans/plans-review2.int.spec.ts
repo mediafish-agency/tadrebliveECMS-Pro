@@ -323,7 +323,7 @@ describe.skipIf(!h.up)('Phase 10 review 2 (F1): money and billing security', () 
         subject: string; severity: string; count: number; details: Record<string, unknown>;
       }[];
       expect(alerts).toHaveLength(1);
-      expect(alerts[0]).toMatchObject({ severity: 'critical', count: 1, details: expect.objectContaining({ why: 'no_price', subscriptionId: c.subscriptionId }) });
+      expect(alerts[0]).toMatchObject({ severity: 'critical', count: 1, details: { why: 'no_price' } });
     } finally {
       await platformDb().execute(sql`update addon_prices set active = true where id = ${yearly}`);
     }
