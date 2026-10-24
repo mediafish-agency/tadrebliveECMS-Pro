@@ -25,6 +25,7 @@ below are printed from the seed, so they stay in step).
 | group.admin | الإدارة | Running the center |
 | group.soon | قريبًا | Coming soon |
 | badge (new cards) | جديد | New |
+| tour video (Phase 11, before the closing band; `home.md` «Tour video») | ECMS Pro في ثلاث دقائق | ECMS Pro in three minutes |
 
 | Group | Slug | AR card (title — one line) | EN card (title — one line) |
 |---|---|---|---|

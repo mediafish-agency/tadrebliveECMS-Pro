@@ -217,6 +217,16 @@ below do not change. The loops never play before the tour is on screen (preload 
 | 5.points | الطلاب المستمرون وحصص اليوم ونسبة الحضور. / المحصَّل هذا الشهر والمتأخرات، وأكثر الطلاب تأخرًا في السداد. / يرى كل مستخدم ما تسمح به صلاحياته فقط. | Active students, today’s sessions and the attendance rate. / Collected this month, overdue amounts and the students most behind on payments. / Every user sees only what their permissions allow. |
 | 5.link | تفاصيل لوحة المتابعة | More about the dashboard |
 
+## Tour video (Phase 11, under the product tour)
+
+The ~3-minute tour (`docs/design/copy/tour.md`; the media items `tour.ar` / `tour.en`): a click-to-play file video with
+its music, the Arabic tour on the Arabic page and the English one on the English page. Same section on `/features`,
+before the closing band.
+
+| Key | AR | EN |
+|---|---|---|
+| h2 | ECMS Pro في ثلاث دقائق | ECMS Pro in three minutes |
+
 ## Trust and security (`#trust`)
 
 Six cards (`feature-grid`, three columns). Only what runs today: one database per center (`docs/PRIVACY.md` §8), roles

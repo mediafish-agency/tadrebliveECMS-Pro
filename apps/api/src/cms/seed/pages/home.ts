@@ -14,6 +14,7 @@ import type { BentoVisual, MockScreen, SiteSection } from '@ecms/shared';
 import { withMedia } from '../media/resolve.js';
 import type { SeedMedia } from '../media/types.js';
 import type { SeedPage } from '../types.js';
+import { tourVideoSections } from './tour-video.js';
 
 const hero = section('homehero', 'hero', 'split', {
   eyebrow: l('نظام إدارة المراكز التعليمية في مصر', 'Education center management for Egypt'),
@@ -595,9 +596,10 @@ export const HOME_PAGE: SeedPage = {
   nav: { header: false, footer: false, order: 0 },
   langs: ['ar', 'en'],
   legalVersion: null,
-  // Phase 7 (P7-E): with the media library the tour shows the real screens (one tour per language), the rest is Phase 6's
+  // Phase 7 (P7-E): with the media library the tour shows the real screens (one tour per language), the rest is Phase 6's;
+  // Phase 11: the ~3-minute tour video under it (tour-video.ts)
   ...withMedia((m) => ({
-    sections: [hero, trust, pairs, bentoOf(m), showcase, who, ...tourSections(m), security, steps, quotes, teaser, faq, cta],
+    sections: [hero, trust, pairs, bentoOf(m), showcase, who, ...tourSections(m), ...tourVideoSections(m, 'hometourvideo', 'paper'), security, steps, quotes, teaser, faq, cta],
     seo: seo(
       'نظام إدارة المراكز التعليمية في مصر',
       'برنامج إدارة المراكز التعليمية: حضور الطلاب بالبطاقة، والتحصيل والإيصالات، ورسائل واتساب لأولياء الأمور من رقم مركزك، وموقع وبوابة. جرّبه 14 يومًا مجانًا.',

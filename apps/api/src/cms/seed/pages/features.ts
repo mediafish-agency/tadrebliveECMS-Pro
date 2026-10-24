@@ -15,6 +15,7 @@
 import type { L, MockScreen, SiteLink, SiteMediaRef, SiteSection } from '@ecms/shared';
 import { BOOK_DEMO, NEW_BADGE, NO_SHOT, START_TRIAL, ctaBand, l, link, noText, pageHero, qa, section, seo } from '../kit.js';
 import { withMedia } from '../media/resolve.js';
+import { tourVideoSections } from './tour-video.js';
 import type { SeedMedia } from '../media/types.js';
 import { LEARNING_COPY_FACTS } from '../plans.js';
 import type { SeedPage } from '../types.js';
@@ -729,7 +730,8 @@ const overview: SeedPage = {
   nav: { header: true, footer: true, order: 1 },
   langs: ['ar', 'en'],
   legalVersion: null,
-  doc: {
+  // Phase 11: the ~3-minute tour video before the closing band (tour-video.ts)
+  ...withMedia((m) => ({
     sections: [
       section('featureshero', 'hero', 'centered', pageHero(
         l('كل مزايا ECMS Pro', 'Every ECMS Pro feature'),
@@ -786,6 +788,7 @@ const overview: SeedPage = {
       group('featuressoon', l('قريبًا', 'Coming soon'), [
         card('monitor', 'desktop', ['تطبيق سطح المكتب', 'Desktop app'], ['نافذة مستقلة لنظامك على الكمبيوتر.', 'Your system in its own window on a computer.']),
       ], 'paper'),
+      ...tourVideoSections(m, 'featurestourvideo', 'white'),
       section('featurescta', 'cta-band', 'contrast', ctaBand(l('جرّب ECMS Pro في مركزك', 'Try ECMS Pro at your center'), FEATURE_CTA_LEAD())),
     ],
     seo: seo(
@@ -794,7 +797,7 @@ const overview: SeedPage = {
       'Features for running an education center',
       'Groups, card attendance, payments and receipts, WhatsApp messages to parents from your own number, a center website, a parent portal, and Learning in its plan.',
     ),
-  },
+  })),
 };
 
 export const FEATURE_PAGES: SeedPage[] = [overview, ...FEATURES.map(featurePage), ...SOON.map(soonPage)];
