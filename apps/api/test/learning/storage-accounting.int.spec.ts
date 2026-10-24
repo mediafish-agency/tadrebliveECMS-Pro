@@ -25,7 +25,7 @@ import { insertTenantRows, startVideoApp, startVideoBucket, stopVideoBucket, typ
 import { randomBytes } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, type TestContext } from 'vitest';
-import { DEFAULT_PLATFORM_SETTINGS, LRN_LADDER, lrnCountedBytes, lrnVideoDurationFloorSec, lrnVideoReserveBytes } from '@ecms/shared';
+import { DEFAULT_PLATFORM_SETTINGS, LRN_LADDER, lrnCountedBytes, lrnVideoDurationFloorSec, lrnVideoEstimateBytes, lrnVideoReserveBytes } from '@ecms/shared';
 import { putSetting } from '../../src/commerce/settings/platform-settings.js';
 import { bumpTenantLimits } from '../../src/core/limits/limits.js';
 import { platformDb } from '../../src/db/platform-db.js';
@@ -58,7 +58,7 @@ const row = async (id: number) => (await q<Row>(sql`select ${COLS} from lrn_medi
 const counted = (r: Row) => lrnCountedBytes({
   kind: r.kind, status: r.status, storedBytes: Number(r.stored_bytes), reservedBytes: Number(r.reserved_bytes), srcBytes: r.src_bytes === null ? null : Number(r.src_bytes),
   srcKept: !!r.src_key, reservationLive: r.status !== 'failed' && (r.status !== 'uploading' || !r.upload_expires_at || new Date(r.upload_expires_at).getTime() > Date.now()),
-  readyAt: r.ready_at ?? r.created_at,
+  readyAt: r.ready_at ?? r.created_at, createdAt: r.created_at, srcDeleteAfter: r.src_delete_after,
 });
 const DAY = 86400_000;
 const usage = () => storageUsed(world.db);
@@ -286,20 +286,22 @@ describe.skipIf(!world.up)('the reservation: the renditions\' bound, the probe\'
     expect(await row(b.body.mediaId)).toMatchObject({ reserved_bytes: lrnVideoReserveBytes({ srcBytes: S, durationSec: 600 }) });
   });
 
-  it('a video that no longer fits at the probe: 422 reject too_large, the media failed too_large, nothing counted; a shorter one shrinks its reservation even over the limit', async (t) => {
+  it('a video that no longer fits at the probe: 422 reject storage_full, the media failed storage_full, its original kept (counted) for a retry; a shorter one shrinks its reservation even over the limit', async (t) => {
     need(t);
     const S = 4096;
     await setLimit(S + 1000);
     const id = await uploadVideo(S); // the source's size fits
     const claimed = await claimOne();
     const r = await fw.probe(claimed, syntheticSource(125));
-    expect(r).toMatchObject({ status: 422, body: { code: 'worker_probe_rejected', details: { reject: 'too_large' } } });
-    // review #2: a quota failure deletes the source at once (the row stays failed, nothing stored)
-    expect(await row(id)).toMatchObject({ status: 'failed', failure: 'too_large', reserved_bytes: 0, stored_bytes: 0, src_key: null });
-    expect(await usage()).toEqual({ used: 0, reserved: 0 });
+    expect(r).toMatchObject({ status: 422, body: { code: 'worker_probe_rejected', details: { reject: 'storage_full' } } });
+    // the second review (F2 item 4): its own failure code; the original kept the usual 7 days (counted, as any failed
+    // video's) so a retry works once there is room — review #2 deleted it at once
+    expect(await row(id)).toMatchObject({ status: 'failed', failure: 'storage_full', reserved_bytes: 0, stored_bytes: S });
+    expect((await row(id)).src_key).not.toBeNull();
+    expect(await usage()).toEqual({ used: S, reserved: 0 });
     const [j] = await pq<{ status: string; last_error: string }>(sql`select status, last_error from learning_jobs where media_id = ${id}`);
     expect(j).toMatchObject({ status: 'failed' });
-    expect(j!.last_error).toMatch(/^too_large: .*quota/);
+    expect(j!.last_error).toMatch(/^storage_full: .*quota/);
     expect((await q<{ kind: string }>(sql`select kind from notifications where kind like 'learning.%'`)).map((n) => n.kind)).toEqual(['learning.video_failed']);
     // the bound of an hour admitted; the probe finds 60 s: the reservation shrinks — also once the center is over its limit
     await world.db.execute(sql`delete from lrn_media`);
@@ -314,16 +316,23 @@ describe.skipIf(!world.up)('the reservation: the renditions\' bound, the probe\'
 });
 
 describe.skipIf(!world.up)('the overshoot (Phase 9b) fixed', () => {
-  it('a video whose renditions could not fit is refused at its START, though its source alone would fit (Phase 9 admitted it)', async (t) => {
+  it('a video whose renditions could not fit is refused at its START, though its source alone would fit (Phase 9 admitted it) — below its calibrated estimate (F2 item 5: above it, it holds the room)', async (t) => {
     need(t);
     const S = 4096;
     const R = lrnVideoReserveBytes({ srcBytes: S, durationSec: 600 });
-    await setLimit(R - 1);
+    const E = lrnVideoEstimateBytes({ durationSec: 600 });
+    expect(E).toBeLessThan(R);
+    await setLimit(E - 1);
     const r = await startVideo(S, { durationSec: 600 });
-    expect(r).toMatchObject({ status: 409, code: 'learn_quota_exceeded', body: { details: { used: 0, reserved: 0, limit: R - 1 } } });
+    expect(r).toMatchObject({ status: 409, code: 'learn_quota_exceeded', body: { details: { used: 0, reserved: 0, limit: E - 1 } } });
     expect(await q(sql`select id from lrn_media`)).toEqual([]);
-    await setLimit(R);
-    expect((await startVideo(S, { durationSec: 600 })).status).toBe(200);
+    await setLimit(E);
+    const ok = await startVideo(S, { durationSec: 600 });
+    expect(ok.status).toBe(200);
+    expect(await row(ok.body.mediaId)).toMatchObject({ reserved_bytes: E });
+    await world.db.execute(sql`delete from lrn_media`);
+    await setLimit(R + 10);
+    expect(await row((await startVideo(S, { durationSec: 600 })).body.mediaId)).toMatchObject({ reserved_bytes: R });
   });
 
   it('a 60-minute video admitted completes within its reservation; the center never passes its limit; the reservation holds the space meanwhile', async (t) => {

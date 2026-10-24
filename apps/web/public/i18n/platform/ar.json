@@ -128,7 +128,9 @@
       "billing_card_setup": "تعذّر بدء الدفع بالبطاقة",
       "site_payload_full": "بيانات موقع المركز تجاوزت الحد",
       "whatsapp_webhook_forged": "طلبات استقبال واتساب بتوقيع غير صحيح",
-      "lifecycle_failed": "تعذّر تطبيق خطوة في دورة اشتراك مركز"
+      "lifecycle_failed": "تعذّر تطبيق خطوة في دورة اشتراك مركز",
+      "learning_storage_overshoot": "فيديو تجاوز حجمه المحجوز في مساحة التعلّم",
+      "learning_video_stuck": "فيديوهات لم تبدأ معالجتها منذ 7 أيام"
     },
     "center": "المركز رقم {{id}}",
     "purposes": {
@@ -237,7 +239,12 @@
       "forged": "الإجمالي غير الموثّق",
       "kind": "النوع",
       "periodStart": "بداية الفترة",
-      "periodEnd": "نهاية الفترة"
+      "periodEnd": "نهاية الفترة",
+      "mediaId": "رقم الملف",
+      "bytes": "الحجم (بايت)",
+      "reserved": "المحجوز (بايت)",
+      "limit": "الحد (بايت)",
+      "since": "منذ"
     }
   },
   "dashboard": {

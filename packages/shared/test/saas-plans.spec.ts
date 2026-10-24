@@ -9,7 +9,8 @@ import {
   LEARN_QUOTA_UPSELLS, NO_PLAN_ENTITLEMENTS, PLAN_ENTITLEMENT_KEYS, PLAN_ENTITLEMENT_LABELS, SAAS_ADDON_CODE_RE, SAAS_ADDON_LIMITS, SAAS_BASIC_PLAN,
   LRN_FAILED_SOURCE_KEEP_DAYS, LRN_SOURCE_MAX_KBPS, LRN_SOURCE_UNCOUNTED_DAYS, SAAS_CHANGE_BLOCKS, SAAS_LEARNING_PLAN, SAAS_LEARNING_PLAN_STORAGE_BYTES, SAAS_PLAN_ENTITLEMENTS_0018, SAAS_PLAN_ERRORS, SAAS_PRODUCT_CODES,
   SAAS_PROTECTED_PLAN_CODES, SAAS_PRORATION_REFUSALS, SAAS_RENEWAL_BLOCKS, SAAS_STORAGE_ADDON, SAAS_STORAGE_PACK_BYTES, SAAS_SUBSCRIPTION_OVERRIDES_P10,
-  SAAS_STANDING_PAID_STATES, SAAS_STANDING_STATES, SAAS_TRIAL_PLAN, addonLimitValues, centerEntitlements, saasPlanInStanding, checkPlanEntitlements, fromPiastres, lrnCountedBytes, lrnVideoDurationFloorSec, lrnVideoReserveBytes, lrnVideoReserveSlackBytes, readPlanEntitlements,
+  SAAS_STANDING_PAID_STATES, SAAS_STANDING_STATES, SAAS_TRIAL_PLAN, addonLimitValues, centerEntitlements, saasPlanInStanding, checkPlanEntitlements, fromPiastres, lrnCountedBytes, lrnVideoEstimateBytes, lrnVideoFit, LRN_LADDER_MEASURED_KBPS, LRN_VIDEO_ESTIMATE_SAFETY,
+  LRN_SOURCE_DELETE_OVERDUE_DAYS, LRN_SOURCE_SCHEDULED_WINDOW_DAYS, LRN_SOURCE_WAIT_FREE_DAYS, lrnVideoDurationFloorSec, lrnVideoReserveBytes, lrnVideoReserveSlackBytes, readPlanEntitlements,
   saasDaysInclusive, saasLegacyPlanLine, saasLineAmount, saasLineDescription, saasLinesTotal, saasProrate, saasRenewalAddonQuantities,
   saasStoragePackName, toPiastres, type SaasChangeTarget, type SaasPaidSegment,
 } from '../src/saas-plans.js';
@@ -285,6 +286,54 @@ describe('learning storage accounting (decision 2) and the video reservation bou
     expect(v({ status: 'uploading', reservedBytes: 600, reservationLive: false })).toBe(0);
     expect(lrnCountedBytes({ kind: 'pdf', status: 'ready', storedBytes: 2000, reservedBytes: 0, srcBytes: 2000, srcKept: true })).toBe(2000);
     expect(lrnCountedBytes({ kind: 'image', status: 'ready', storedBytes: 300, reservedBytes: 0, srcBytes: null, srcKept: false })).toBe(300);
+  });
+
+  it('the second review (F2): the original free until its scheduled deletion inside the window (not 2 days overdue); a source never probed 7 days after its upload counts; 24-hour days', () => {
+    const now = Date.parse('2026-11-30T12:00:00Z');
+    const H = 3600_000;
+    const D = 24 * H;
+    const ready = now - 30 * D - 2 * H;
+    // item 3: keep_source_days 30 — past its 30th day, before the daily pass: free (counted before F2)
+    expect(v({ status: 'ready', storedBytes: 1450, readyAt: new Date(ready), srcDeleteAfter: new Date(ready + 30 * D), now })).toBe(450);
+    // an hour more across a clock change (Cairo calendar days) is still inside the window
+    expect(v({ status: 'ready', storedBytes: 1450, readyAt: new Date(ready), srcDeleteAfter: new Date(ready + 30 * D + H), now })).toBe(450);
+    // the pass keeps failing: 2 days overdue, it counts
+    expect(v({ status: 'ready', storedBytes: 1450, readyAt: new Date(ready - 2 * D), srcDeleteAfter: new Date(ready - 2 * D + 30 * D), now })).toBe(1450);
+    // kept longer (keep_source_days 60): counted from day 31
+    expect(v({ status: 'ready', storedBytes: 1450, readyAt: new Date(ready), srcDeleteAfter: new Date(ready + 60 * D), now })).toBe(1450);
+    // L7: 24-hour days — 30 days minus a second free, plus a second counted
+    expect(v({ status: 'ready', storedBytes: 1450, readyAt: new Date(now - 30 * D + 1000), now })).toBe(450);
+    expect(v({ status: 'ready', storedBytes: 1450, readyAt: new Date(now - 30 * D - 1000), now })).toBe(1450);
+    // L1: uploaded / queued free for 7 days after the upload; processing always
+    for (const status of ['uploaded', 'queued']) {
+      expect(v({ status, storedBytes: 1000, reservedBytes: 600, createdAt: new Date(now - 7 * D + 1000), now })).toBe(600);
+      expect(v({ status, storedBytes: 1000, reservedBytes: 600, createdAt: new Date(now - 7 * D - 1000), now })).toBe(1600);
+    }
+    expect(v({ status: 'processing', storedBytes: 1000, reservedBytes: 600, createdAt: new Date(now - 30 * D), now })).toBe(600);
+    expect([LRN_SOURCE_SCHEDULED_WINDOW_DAYS, LRN_SOURCE_DELETE_OVERDUE_DAYS, LRN_SOURCE_WAIT_FREE_DAYS]).toEqual([31, 2, 7]);
+  });
+
+  it('the second review (F2 item 5): the calibrated estimate (OPS §16.7 × 1.5) and THE reservation rule min(bound, room) above it', () => {
+    expect(LRN_LADDER_MEASURED_KBPS).toEqual({ '1080p': 1550, '720p': 810, '480p': 380, '360p': 240 });
+    expect(LRN_VIDEO_ESTIMATE_SAFETY).toBe(1.5);
+    // 720p + 480p + 360p: 1,430 × 1.5 = 2,145 kbit/s ≈ 0.97 GB an hour (+1 MiB); with 1080p 2,980 × 1.5 = 4,470
+    expect(lrnVideoEstimateBytes({ durationSec: 3600 })).toBe(Math.ceil(268_125 * 3600) + 1_048_576);
+    expect(lrnVideoEstimateBytes({ durationSec: 3600, hd1080: true })).toBe(Math.ceil(558_750 * 3600) + 1_048_576);
+    // the measured output (S4: 644 MB an hour) sits under the estimate, the estimate under the bound
+    expect(644e6).toBeLessThan(lrnVideoEstimateBytes({ durationSec: 3600 }));
+    expect(lrnVideoEstimateBytes({ durationSec: 3600 })).toBeLessThan(lrnVideoReserveBytes({ srcBytes: 1, durationSec: 3600 }));
+    // the rule
+    expect(lrnVideoFit({ bound: 1000, estimate: 600, room: 5000 })).toBe(1000);
+    expect(lrnVideoFit({ bound: 1000, estimate: 600, room: 700 })).toBe(700);
+    expect(lrnVideoFit({ bound: 1000, estimate: 600, room: 600 })).toBe(600);
+    expect(lrnVideoFit({ bound: 1000, estimate: 600, room: 599 })).toBeNull();
+    // a tiny file: the estimate never asks more than the bound
+    expect(lrnVideoFit({ bound: 100, estimate: 1_048_576, room: 100 })).toBe(100);
+    expect(lrnVideoFit({ bound: 100, estimate: 1_048_576, room: 99 })).toBeNull();
+    // a 5 GiB center, empty: a 100-minute lecture with 1080p fits now (its bound alone did not)
+    const GiB5 = 5 * GiB;
+    expect(lrnVideoReserveBytes({ srcBytes: 1.2e9, durationSec: 6000, hd1080: true })).toBeGreaterThan(GiB5);
+    expect(lrnVideoFit({ bound: lrnVideoReserveBytes({ srcBytes: 1.2e9, durationSec: 6000, hd1080: true }), estimate: lrnVideoEstimateBytes({ durationSec: 6000, hd1080: true }), room: GiB5 })).toBe(GiB5);
   });
 
   it('review #2: the duration floor before the probe — the file read at LRN_SOURCE_MAX_KBPS (50 Mbit/s)', () => {

@@ -128,7 +128,9 @@
       "billing_card_setup": "The card payment could not start",
       "site_payload_full": "A center site's data is over its cap",
       "whatsapp_webhook_forged": "WhatsApp deliveries with a bad signature",
-      "lifecycle_failed": "A subscription step could not be applied"
+      "lifecycle_failed": "A subscription step could not be applied",
+      "learning_storage_overshoot": "A video larger than its learning storage reservation",
+      "learning_video_stuck": "Videos not processed 7 days after upload"
     },
     "center": "Center #{{id}}",
     "purposes": {
@@ -237,7 +239,12 @@
       "forged": "Forged in all",
       "kind": "Kind",
       "periodStart": "Period start",
-      "periodEnd": "Period end"
+      "periodEnd": "Period end",
+      "mediaId": "File ID",
+      "bytes": "Size (bytes)",
+      "reserved": "Reserved (bytes)",
+      "limit": "Limit (bytes)",
+      "since": "Since"
     }
   },
   "dashboard": {

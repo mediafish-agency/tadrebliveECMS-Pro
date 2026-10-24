@@ -737,6 +737,22 @@ export interface LearnQuotaExceededDetails {
 
 /** Decision 2: a ready video's ORIGINAL is free for this many days after it was ready (then it counts while kept). */
 export const LRN_SOURCE_UNCOUNTED_DAYS = 30;
+/**
+ * The second review (F2, item 3): a ready video's original whose deletion is already SCHEDULED inside the free window
+ * (src_delete_after ≤ ready + this many days — keep_source_days 30, with a day of slack) stays free until it is deleted:
+ * the daily R44 pass runs after Cairo midnight, so the original no longer counts for the hours between its 30th day and
+ * the pass.
+ */
+export const LRN_SOURCE_SCHEDULED_WINDOW_DAYS = 31;
+/** … unless the deletion is this many days overdue (the pass keeps failing): then the original counts again. */
+export const LRN_SOURCE_DELETE_OVERDUE_DAYS = 2;
+/**
+ * The second review (F2, item 7 L1): a video's original is free while it waits for its first probe (`uploaded` /
+ * `queued`) for this many days after its upload (created_at) — a source never probed then (the worker off, protected
+ * video turned off, the month's transcode budget spent) counts in full, and the daily upkeep alerts ops
+ * (`learning_video_stuck`). `processing` (a worker on it) stays free.
+ */
+export const LRN_SOURCE_WAIT_FREE_DAYS = 7;
 /** Review #2: a FAILED video's original is kept this many days (a retry), counted meanwhile, then deleted by the sweep. */
 export const LRN_FAILED_SOURCE_KEEP_DAYS = 7;
 /**
@@ -749,32 +765,47 @@ export const LRN_SOURCE_MAX_KBPS = 50_000;
 /** The shortest duration (seconds) a source of `srcBytes` can have at LRN_SOURCE_MAX_KBPS. */
 export const lrnVideoDurationFloorSec = (srcBytes: number): number => Math.max(0, srcBytes) * 8 / (LRN_SOURCE_MAX_KBPS * 1000);
 
-/** The video statuses whose kept ORIGINAL never counts (waiting for, or in, its transcode). */
-const LRN_SOURCE_FREE_STATUSES: readonly string[] = ['uploaded', 'queued', 'processing'];
+/** A day of the accounting rule: 24 hours exactly, in TypeScript and in SQL (`interval '<n × 24> hours'`) alike (L7). */
+const LRN_DAY_MS = 86_400_000;
+const ms = (v: string | Date | null | undefined): number | null => (v === null || v === undefined ? null : new Date(v).getTime());
 
 /**
- * The learning storage a center's file counts (decision 2; B2 implements it in SQL — learning/media/storage-quota.ts —
- * and every usage figure uses it: the upload check, «ملفات التعلّم», the staff overview, the console's «استهلاك التعلّم»,
- * the daily snapshot): ALL learning files — a video's converted renditions in every quality, lesson PDFs, images and
- * diagram / molecule SVGs —, never website media or receipts (other tables). A video's ORIGINAL upload is free while it
- * waits for / is in its transcode (`uploaded`, `queued`, `processing`) and for LRN_SOURCE_UNCOUNTED_DAYS (30) after the
- * video is `ready` (`readyAt`; review #3: a center keeping its sources longer — keep_source_days up to 365 — counts them
- * from then on); a `failed` video's original counts while it is stored (review #2: purged LRN_FAILED_SOURCE_KEEP_DAYS
- * later, at once on a quota failure). `stored_bytes` keeps its Phase 9 meaning (what the bucket holds: a ready video =
- * source + renditions until the source is purged), so the formula works for rows of every release and no tenant
- * migration is needed:
+ * The learning storage a center's file counts (decision 2; B2 implements it in SQL — learning/media/storage-quota.ts
+ * COUNTED_STORED_SQL — and every usage figure uses it: the upload check, «ملفات التعلّم», the staff overview, the
+ * console's «استهلاك التعلّم», the daily snapshot): ALL learning files — a video's converted renditions in every quality,
+ * lesson PDFs, images and diagram / molecule SVGs —, never website media or receipts (other tables). A video's ORIGINAL
+ * upload is free while
+ *  - it is `processing` (a worker on it), or `uploaded` / `queued` up to LRN_SOURCE_WAIT_FREE_DAYS (7) after its upload
+ *    (`createdAt`; F2 L1: a source never probed then counts in full);
+ *  - it is `ready`, for LRN_SOURCE_UNCOUNTED_DAYS (30) after `readyAt` (review #3: a center keeping its sources longer —
+ *    keep_source_days up to 365 — counts them from then on), or while its deletion is scheduled inside the free window
+ *    (`srcDeleteAfter` ≤ readyAt + 31 days; F2 item 3) and not LRN_SOURCE_DELETE_OVERDUE_DAYS (2) overdue;
+ * a `failed` video's original counts while it is stored (review #2: purged LRN_FAILED_SOURCE_KEEP_DAYS later).
+ * `stored_bytes` keeps its Phase 9 meaning (what the bucket holds: a ready video = source + renditions until the source
+ * is purged), so the formula works for rows of every release and no tenant migration is needed:
  *   counted = max(0, stored − (video ∧ source still kept ∧ source free ? src_bytes : 0)) + live reserved
- * A video's reservation (`reserved_bytes`) is its renditions' upper bound (lrnVideoReserveBytes) from the upload's start
- * until the transcode completes — the settle of a video upload KEEPS it (its stored bytes are the source, not counted).
- * `readyAt` absent (a caller without it) = within the 30 days.
+ * A video's reservation (`reserved_bytes`) holds its renditions' space (lrnVideoFit) from the upload's start until the
+ * transcode completes — the settle of a video upload KEEPS it (its stored bytes are the source, not counted).
+ * Days are 24 hours (the SQL's intervals are written in hours: the same answer in any session time zone). `readyAt` /
+ * `createdAt` absent (a caller without them) = within their window.
  */
 export function lrnCountedBytes(r: {
   kind: string; status: string; storedBytes: number; reservedBytes: number; srcBytes: number | null; srcKept: boolean; reservationLive?: boolean;
-  readyAt?: string | Date | null; now?: number;
+  readyAt?: string | Date | null; createdAt?: string | Date | null; srcDeleteAfter?: string | Date | null; now?: number;
 }): number {
-  const ready = r.status === 'ready' && (r.readyAt === undefined || r.readyAt === null
-    || (r.now ?? Date.now()) - new Date(r.readyAt).getTime() < LRN_SOURCE_UNCOUNTED_DAYS * 86_400_000);
-  const free = r.kind === 'video' && r.srcKept && (LRN_SOURCE_FREE_STATUSES.includes(r.status) || ready);
+  const now = r.now ?? Date.now();
+  const within = (at: number | null, days: number) => at === null || now - at < days * LRN_DAY_MS;
+  let free = false;
+  if (r.kind === 'video' && r.srcKept) {
+    if (r.status === 'processing') free = true;
+    else if (r.status === 'uploaded' || r.status === 'queued') free = within(ms(r.createdAt), LRN_SOURCE_WAIT_FREE_DAYS);
+    else if (r.status === 'ready') {
+      const ready = ms(r.readyAt);
+      const del = ms(r.srcDeleteAfter);
+      free = within(ready, LRN_SOURCE_UNCOUNTED_DAYS)
+        || (ready !== null && del !== null && del <= ready + LRN_SOURCE_SCHEDULED_WINDOW_DAYS * LRN_DAY_MS && now < del + LRN_SOURCE_DELETE_OVERDUE_DAYS * LRN_DAY_MS);
+    }
+  }
   const src = free ? Math.max(0, r.srcBytes ?? 0) : 0;
   return Math.max(0, r.storedBytes - src) + (r.reservationLive === false ? 0 : Math.max(0, r.reservedBytes));
 }
@@ -790,6 +821,42 @@ export const LRN_VIDEO_RESERVE_FIXED_BYTES = 1024 * 1024;
 export function lrnVideoReserveSlackBytes(hd1080 = false): number {
   const ladder: LrnRendition[] = hd1080 ? ['1080p', '720p', '480p', '360p'] : ['720p', '480p', '360p'];
   return ladder.reduce((s, r) => s + (LRN_LADDER[r].bufsizeK * 1000) / 8, 0) + LRN_VIDEO_RESERVE_FIXED_BYTES;
+}
+
+/**
+ * The measured average output of a lecture per rendition, kbit/s with its audio (docs/OPS.md §16.7; docs/CONTRACTS.md
+ * «Phase 9b» S4: a 60-minute 1080p30 lecture, 0.65 GB per lecture-hour for the ladder — 720p 364 MB ≈ 810, 480p 171 MB
+ * ≈ 380, 360p 109 MB ≈ 240 kbit/s). 1080p was never measured: 720p's measured share of its maxrate (810 / 1,896 ≈ 0.43)
+ * applied to 1080p's (3,500 + 128) ≈ 1,550. To be recalibrated with the owner's real lecture (§16.4).
+ */
+export const LRN_LADDER_MEASURED_KBPS: Readonly<Record<LrnRendition, number>> = { '1080p': 1550, '720p': 810, '480p': 380, '360p': 240 };
+/** The safety factor over the measured output (real camera footage can be busier than S4's synthetic lecture). */
+export const LRN_VIDEO_ESTIMATE_SAFETY = 1.5;
+
+/**
+ * The second review (F2, item 5): a video's CALIBRATED size — Σ the measured output of its ladder (LRN_LADDER_MEASURED_KBPS,
+ * + 1080p when the center allows it) × LRN_VIDEO_ESTIMATE_SAFETY × the seconds + LRN_VIDEO_RESERVE_FIXED_BYTES. 720p +
+ * 480p + 360p: 2,145 kbit/s ≈ 0.97 GB per lecture-hour (the bound: 3,527 kbit/s ≈ 1.59 GB); with 1080p 4,470 kbit/s ≈
+ * 2.0 GB (the bound 7,264 ≈ 3.27 GB). Upload refusals use it, never the bound (lrnVideoFit).
+ */
+export function lrnVideoEstimateBytes(o: { durationSec: number; hd1080?: boolean }): number {
+  const ladder: LrnRendition[] = o.hd1080 ? ['1080p', '720p', '480p', '360p'] : ['720p', '480p', '360p'];
+  const kbps = ladder.reduce((s, r) => s + LRN_LADDER_MEASURED_KBPS[r], 0) * LRN_VIDEO_ESTIMATE_SAFETY;
+  return Math.ceil(((kbps * 1000) / 8) * Math.max(0, o.durationSec)) + LRN_VIDEO_RESERVE_FIXED_BYTES;
+}
+
+/**
+ * The second review (F2, item 5) — THE reservation rule of a video (the upload's start, a retry, the probe): it holds
+ * min(its renditions' bound, the room left), provided the room holds at least the calibrated estimate (capped by the
+ * bound: a tiny file); below that it is refused (null). The bound (≈ 2.4 × the real output) no longer blocks a lecture
+ * that fits: the reservation shrinks to the room, and at the completion the real size counts — an overshoot still
+ * completes (nothing is deleted), raises the ops alert `learning_storage_overshoot`, and uploads are refused until
+ * space frees.
+ */
+export function lrnVideoFit(o: { bound: number; estimate: number; room: number }): number | null {
+  const bound = Math.max(0, Math.ceil(o.bound));
+  if (o.room < Math.min(Math.ceil(o.estimate), bound)) return null;
+  return Math.min(bound, Math.max(0, Math.floor(o.room)));
 }
 
 /**
