@@ -45,4 +45,8 @@ BEGIN
 		GRANT SELECT ON "addons", "addon_prices" TO ecms_site_ro;
 		REVOKE ALL ON "subscription_addons", "billing_lines" FROM ecms_site_ro;
 	END IF;
+	-- sales (platform migration 0019): nothing of a center's activity
+	IF to_regclass('public.tenant_activity') IS NOT NULL THEN
+		REVOKE ALL ON "tenant_activity" FROM ecms_site_ro;
+	END IF;
 END $$;

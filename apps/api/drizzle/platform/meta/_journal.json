@@ -134,6 +134,13 @@
       "when": 1792757281233,
       "tag": "0018_plans_addons",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1792866031094,
+      "tag": "0019_tenant_activity",
+      "breakpoints": true
     }
   ]
 }
