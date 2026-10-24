@@ -8813,3 +8813,44 @@ Gates of the round: billing-saas + commerce + fakes + the web subscription / con
 dashboard specs + Arabic lint / no-Odoo — 77 files, 883 tests passed; typechecks (API with specs, web app, e2e) clean
 (the re-reviewer's untracked `apps/api/test/_rerev_f1/` imports web code across the API's rootDir and fails the API
 typecheck while it is there — not committed); e2e Chromium `plans-flows` 11 / 11 + `subscription-plans` 8 / 8.
+
+## Q1 — cleanup (`q1-cleanup`, from origin/main e02ff41d = production bf4c6046 + docs; worktree `~/ecms-wt/s-q1`)
+
+Three small fixes, each with a spec that failed on production's code first. **No migration.**
+- **The invoices list's PDF link (a11y).** axe-core 4.14's `label-content-name-mismatch` drops a name's parenthesized
+  words, so the aria-label «الفاتورة (PDF) INV/…» no longer contained the visible «PDF» (serious: e2e
+  `subscription-plans` D failed and the serial suite stopped there — F1 / F2's "passed on the rerun" was this rule). The
+  link has no aria-label now: «PDF» + a visually hidden « للفاتورة {{number}}» / " of invoice {{number}}"
+  (`subscription.invoice.pdfOf`). Spec: `features/subscription/invoices.list.spec.ts` (axe 4.14's token rule over the
+  template, both languages).
+- **A device's label in the reader's language.** `@ecms/shared` `device-label.ts`: `DEVICE_BROWSERS`, `DEVICE_SYSTEMS`,
+  `DeviceLabelParts`, `deviceLabelParts(label)` (reads «X على Y» / "X on Y", the app's «تطبيق ECMS Pro على Y» / "ECMS Pro
+  app on Y", «متصفح» / "Browser", one part alone; any other text → null, shown as stored), `formatDeviceLabel(parts,
+  lang)`, `localizeDeviceLabel(label, lang)`. No column, no migration: the stored text (`portal_sessions.device_label` in
+  the sign-in's language, `lrn_devices.label` in Arabic) is read back, every row of every release. The writers
+  (`portal/auth/device.ts`, `appDeviceLabel`) use `formatDeviceLabel`. The API answers in the request's Accept-Language:
+  `GET /api/portal/sessions` (`sessionDtos(…, lang)`), the staff's `/api/portal-admin/sessions`, the learning student
+  tab's `devices`, the security page's play sessions (`device.label`), `learn_device_limit`'s `details.devices[].label`.
+  The web says it again at render time (a language switch without a reload): `{{ label | deviceLabel }}`
+  (`DeviceLabelPipe`, in `I18N_PIPES`) on the portal's «الأجهزة», the student page's «البوابة» sessions and «التعلّم»
+  devices (and its release confirmation), «الأمان والمشاهدة»; the player's device-limit list (`localizeDeviceLabel`).
+  `deviceIcon` unchanged (the systems' names are the same in both languages; specced both ways). Specs: shared
+  `device-label.spec.ts`; API `portal/auth/links-sessions.int` («Q1»), `learning/access-rules.int` (the tab in English),
+  `learning/video-play.int` (the 409's devices in English); web `core/i18n/device-label.spec.ts`,
+  `portal/devices/portal-devices.store.spec.ts`.
+- **Learning storage — the second review's two LOWs.** (a) A retry fits like the upload (`retryVideoReservation`, the
+  staff's and the console's): its row counted as `processing` will count it (`fitVideoReservation(…, {asProcessing:
+  true})`: the kept original free — an upload older than LRN_SOURCE_WAIT_FREE_DAYS no longer needs room for its original
+  AND its renditions), the bound and the estimate sized by `retryHd1080(setting, height)` (1080p only when the probed
+  displayed height reaches `LRN_LADDER['1080p'].minSourceHeight`; no height yet: the setting, as at the upload). The
+  probe's `storage_full` refusal now keeps `width` / `height` with `duration_ms`. The accounting rule is unchanged: after
+  such a retry the original counts again until the worker takes it (the queue's wait). (b) The reservation rule
+  (min(bound, room)) stays; `learn_quota_exceeded`'s details gain **`videoReserved`** (`LearnQuotaExceededDetails`,
+  optional on the wire: Σ the live reservations of videos `uploading` / `uploaded` / `queued` / `processing`, ≤ `reserved`,
+  0 without them); `learnQuotaExceeded(conn, d, o)` takes the center's connection (the caller's transaction). The web:
+  `quotaRefusal().videoReserved`, `reservedNote()`; the toast adds «مساحة محجوزة لفيديوهات قيد المعالجة: {{size}}،
+  وتُحرَّر عند اكتمالها.» / "Space reserved for videos being processed: {{size}}. It is released when they finish."
+  (`learning.storage.reservedForVideos`). Specs: `learning/review2-storage.int` «Q1» (4 tests: an old upload's retry, the
+  console's retry, a 720p source after a probe and after `storage_full`, `videoReserved` with and without videos),
+  `learning/storage-accounting.int` (the exact details + `videoReserved: 0`), web `features/learning/lrn-quota.spec.ts`.
+- Docs: LEARNING.md §8.2 / §8.4, OPS.md §16.7 / §16.8, PORTAL.md PT3.
