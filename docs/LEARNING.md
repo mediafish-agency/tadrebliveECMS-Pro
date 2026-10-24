@@ -291,8 +291,9 @@ This chapter is what the site, the help center and support **say**; the code's r
   the P2 lines verbatim (backed by §6's rows), help 21 / 23 and /pricing's FAQ; the recording question is answered with
   help 23's approved limit («لا توجد وسيلة تمنع تسجيل الشاشة تمامًا في المتصفح…», §2 items 1 and 3), never a promise.
   Their numbers come from the shared data (the seed's `LEARNING_COPY_FACTS`: 5 GB, the pack, 30 days, the trial); only
-  the dated post states prices (`PHASE10_LAUNCH_PRICES`, pinned to 0018's inserts). Since its gate is open,
-  `/features/learning` links help article 23 (at `/help/learning/protected-video`, Phase 11), and states the «جودة 1080p»
+  the dated post states prices (`PHASE10_LAUNCH_PRICES`, pinned to 0018's inserts). `/features/learning` links no help
+  article 23: a page is published whatever the gates, so its links must resolve with the gate `video` closed (the fresh
+  seed; `seed-publishable-media.int.spec.ts`); help 21 / 24 / 25 / 33 are linked instead. It states the «جودة 1080p»
   setting in a FAQ with the app's own hint (`learning.video` settings: for writing on the board; it doubles the storage
   and the processing time, and applies to the videos uploaded after it is turned on). Not said there: anything of §2
   items 2 and 4, the device limit's number, P3 (the apps' lessons).
