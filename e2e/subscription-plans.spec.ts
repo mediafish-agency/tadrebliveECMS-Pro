@@ -508,7 +508,7 @@ test('G2. the second review (F2 item 6): a Basic center refused for storage gets
     const trialEnds = (await (await OwnerApi.login(consoleCtx.request, c)).view()).trialEndsAt!;
     await refuse(page, c, auth, 'upgrade');
     await expect(page.getByTestId('lrn-quota-upsell')).toHaveText('اختيار الباقة والمساحة');
-    const toast = page.locator('tui-notification').filter({ has: page.getByTestId('lrn-quota-upsell') });
+    const toast = page.locator('ecms-lrn-quota-toast');
     await expect(toast).toContainText('تبدأ من');
     await expect(toast).toContainText('مع أول فترة مدفوعة');
     await axeAll(page, 'trial refused toast ar 390');
