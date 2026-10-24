@@ -14,6 +14,7 @@ const CAMPAIGN = 'p7_leads_owners_202611%';
 const COUNTS = `count(*)::int as started,
   count(*) filter (where s.status in ('verified','awaiting_approval','provisioning','done'))::int as verified,
   count(*) filter (where s.status = 'done')::int as done,
+  count(*) filter (where s.status = 'done' and s.ad_ctx->'consent'->>'m' = 'true')::int as done_consented,
   count(distinct s.tenant_id) filter (where exists (select 1 from billing_invoices i
     where i.tenant_id = s.tenant_id and i.state = 'paid' and i.environment = 'production'))::int as paid`;
 
@@ -34,7 +35,7 @@ try {
   await c.query('ROLLBACK');
   console.log(JSON.stringify({
     now: new Date().toLocaleString('sv-SE', { timeZone: 'Africa/Cairo' }), since: SINCE,
-    note: 'campaign signups by utm_content and by Cairo day; verified = past the OTP; done = center created; paid = a paid production invoice',
+    note: 'campaign signups by utm_content and by Cairo day; verified = past the OTP; done = center created; done_consented = done with marketing consent (only these reach Meta as CompleteRegistration); paid = a paid production invoice',
     byAd: byAd.rows, byDay: byDay.rows, allSignupsBySource: bySource.rows,
   }, null, 1));
 } finally {

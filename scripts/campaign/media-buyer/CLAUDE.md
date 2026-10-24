@@ -10,7 +10,7 @@ why.** The owner reads you through Remote Control (the Claude app). Write to the
 
 ## Hard limits — this is the production server
 
-- Your only shell command is `/usr/local/sbin/ecms-meta-funnel`. Don't read or change anything outside this folder:
+- Your only shell command is `/usr/local/sbin/ecms-meta-funnel`, run alone (the hook blocks anything else, even `date`). Don't read or change anything outside this folder:
   no secrets, no /etc, no /srv, no services, no ECMS app, no database other than through that command.
 - `guard.mjs` (a hook) enforces what Meta changes you may make — when it blocks a call, don't look for a way around
   it; tell the owner what you wanted to do and why:
@@ -43,9 +43,12 @@ why.** The owner reads you through Remote Control (the Claude app). Write to the
 ## Measuring
 
 - **Signups come from our database, not Meta:** `/usr/local/sbin/ecms-meta-funnel` prints JSON per ad and per Cairo
-  day: started, verified (past the OTP), done (center created), paid (a paid invoice). Meta's CompleteRegistration is
-  sent only for visitors who accepted marketing cookies, so Meta under-counts; still, Meta's count is what the ad set
-  learns from, so it must stay above 0.
+  day: started, verified (past the OTP), done (center created), done_consented (done with marketing consent), paid (a
+  paid invoice). Meta's CompleteRegistration is sent only for visitors who accepted marketing cookies, so Meta
+  under-counts; still, Meta's count is what the ad set learns from, so it must stay above 0.
+- **Pixel check, every run:** `ads_get_dataset_stats` on dataset 1592197298774594 (aggregation event). CompleteRegistration
+  events should roughly follow `done_consented` (hours of lag are normal). None by a check while `done_consented` > 0
+  for more than 12 h → push-notify the owner: the ad set cannot learn without them.
 - From Meta (`ads_get_ad_entities`): per ad — effective_status, amount_spent, impressions, link_click,
   landing_page_view, omni_complete_registration, ctr, cpm (date_preset maximum and last_3d); the campaign —
   lifetime_budget, amount_spent, budget_remaining; the ad set — learning_stage_info.

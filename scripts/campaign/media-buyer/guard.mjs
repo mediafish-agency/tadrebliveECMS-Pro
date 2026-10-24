@@ -1,5 +1,6 @@
-// PreToolUse hook on the media buyer's Meta write tools. The owner lets it act without approval («ok but i make
-// changes as media buyer don't wait my approveal»), inside these hard limits; anything else is blocked (exit 2):
+// PreToolUse hook on the media buyer's shell and Meta write tools. The owner lets it act without approval («ok but i
+// make changes as media buyer don't wait my approveal»), inside these hard limits; anything else is blocked (exit 2):
+//  - Bash: only `/usr/local/sbin/ecms-meta-funnel`, alone (this is the production server);
 //  - ads_update_entity: pause an ad or ad set (never the campaign), or set the campaign's lifetime budget ≤ CEILING;
 //  - ads_activate_entity: publish/activate inside account ACCOUNT; a campaign only if it is CAMPAIGN;
 //  - ads_create_ad_set: only under CAMPAIGN, no budget of its own (the campaign's budget is shared), Egypt only;
@@ -28,6 +29,10 @@ const json = (v) => {
 let raw = '';
 for await (const chunk of process.stdin) raw += chunk;
 const { tool_name: tool = '', tool_input: input = {} } = JSON.parse(raw);
+if (tool === 'Bash') {
+  if (String(input.command ?? '').trim() === '/usr/local/sbin/ecms-meta-funnel') allow();
+  deny('the only shell command is /usr/local/sbin/ecms-meta-funnel, alone; use the Read / Edit / Write tools for files');
+}
 const name = tool.replace(/^mcp__claude_ai_meta__/, '');
 if (String(input.ad_account_id) !== ACCOUNT) deny(`only ad account ${ACCOUNT}`);
 

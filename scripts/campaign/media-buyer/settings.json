@@ -46,7 +46,7 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "mcp__claude_ai_meta__ads_(update_entity|activate_entity|create_ad_set|create_ad|create_custom_audience)",
+        "matcher": "Bash|mcp__claude_ai_meta__ads_(update_entity|activate_entity|create_ad_set|create_ad|create_custom_audience)",
         "hooks": [{ "type": "command", "command": "/usr/bin/node /root/ecms-media-buyer/guard.mjs" }]
       }
     ]
