@@ -127,6 +127,11 @@
  *   /__env {lines, maxLines, linesDrift}  false = a v1.3 Odoo; the most lines one order takes (10); a product's line
  *                               booked `delta` EGP off at payment ({product_code, delta, compensate?}; null = none)
  *   /__env {invoiceProduct}     the environment's invoice product (default true = production): no code looked up
+ *   /__env {currency, linesEchoDrift}  the currency of get_config / ping / orders / invoices (EGP; another one = api
+ *                               19.0.1.5.1's «not configured»: every booking write 503 environment_not_configured,
+ *                               get_config.cart.available false); the order objects echo a product's line with another
+ *                               quantity / unit price ({product_code, quantity?, price_unit_gross?})
+ *   cart 19.0.1.2.1: the natural key of a v1.3 create_order compares its one line [(product_code, 1, price_gross)]
  *   GET  /__orders              also each order's stored lines (even with lines: false) and `viaLines`
  *   GET  /__products            the upserted products [{environment, code, productId, name, period}]
  */
@@ -244,6 +249,23 @@ export interface FakeOdooEnv {
    * every line books on it keeping its ECMS code. false = the per-code products of upsert_product
    */
   invoiceProduct: boolean;
+  /**
+   * the currency of get_config, ping, every order and invoice object (mediafish review: ECMS refuses anything but EGP —
+   * readiness `currency_egp`, never applied, never offered for payment)
+   */
+  currency: string;
+  /**
+   * create_order / get_order echo the order's lines with this drift (the line of `product_code`: another `quantity` /
+   * `price_unit_gross`): ECMS compares the echo with its own lines before offering the payment (mediafish review)
+   */
+  linesEchoDrift: FakeLinesEchoDrift | null;
+}
+
+/** `/__env {linesEchoDrift}`: the echoed line of a product with another quantity and / or unit price. */
+export interface FakeLinesEchoDrift {
+  product_code: string;
+  quantity?: number;
+  price_unit_gross?: number;
 }
 
 /** `/__env {linesDrift}` (§24.8). */
@@ -651,7 +673,7 @@ export class FakeOdoo {
       templates: null, amountDrift: 0, hashLocked: false, foreignRefs: [], phase2: true,
       cart: true, cartMethods: null, cardMode: 'server_side', cardProviderState: null, referenceHours: 48, bookingDrift: 0,
       cardEntry: 'fawry_plugin', pluginUrl: null, pluginVerify: 'ok', pluginConfigured: true,
-      lines: true, maxLines: MAX_LINES, linesDrift: null, linesMalformed: false, invoiceProduct: true,
+      lines: true, maxLines: MAX_LINES, linesDrift: null, linesMalformed: false, invoiceProduct: true, currency: 'EGP', linesEchoDrift: null,
     };
   }
 
@@ -1069,7 +1091,7 @@ export class FakeOdoo {
         providers: [{ code: 'demo', name: 'Demo', state: 'test' }], otp, schema_version: '1.0', server_time: isoSec(this.now()),
       }
       : {
-        environment, company: this.company(environment), currency: 'EGP',
+        environment, company: this.company(environment), currency: this.env.currency,
         journal_ok: this.env.journalOk, journal: this.env.journalOk ? { id: 31, name: 'اشتراكات ECMS', code: 'ECMS' } : null,
         tax: this.env.taxOk ? { id: 55, name: 'VAT 14% (incl.)', amount: 14.0, price_include: true } : null, tax_ok: this.env.taxOk,
         outstanding_account_ok: this.env.outstandingAccountOk, portal_payment_enabled: this.env.portalPaymentEnabled,
@@ -1115,7 +1137,7 @@ export class FakeOdoo {
     const data: OdooGetConfigData = {
       environment,
       company: dry ? { id: 0, name: 'ECMS Dry Run', vat: null } : this.company(environment),
-      currency: 'EGP',
+      currency: dry ? 'EGP' : this.env.currency,
       journal: dry || this.env.journalOk ? { id: dry ? 0 : 31, name: 'اشتراكات ECMS', code: 'ECMS' } : null,
       tax: dry || this.env.taxOk ? { id: dry ? 0 : 55, name: 'VAT 14% (incl.)', amount: 14.0, price_include: true } : null,
       pay_page_base_url: dry ? null : `${this.baseUrl}${this.env.portalFallback ? '/my/invoices/' : '/ecms/pay/'}`,
@@ -1132,8 +1154,12 @@ export class FakeOdoo {
     return this.env.invoiceProduct && !this.dry(environment) ? { configured: true, name: INVOICE_PRODUCT.name } : { configured: false, name: null };
   }
 
+  /**
+   * The environment can book (`_ecms_not_configured`): the journal (when asked), the tax — and, api 19.0.1.5.1 (the
+   * second Phase 10 review), the company keeping its books in EGP (`/__env {currency}`).
+   */
   private configured(environment: Env, journal = true): boolean {
-    return this.dry(environment) || ((!journal || this.env.journalOk) && this.env.taxOk);
+    return this.dry(environment) || (this.env.currency === 'EGP' && (!journal || this.env.journalOk) && this.env.taxOk);
   }
 
   private upsertCustomer(d: Record<string, unknown>, environment: Env): Envelope {
@@ -1352,7 +1378,8 @@ export class FakeOdoo {
     if (this.dry(environment)) return { available: false, card_entry: this.env.cardEntry as OdooCartConfig['card_entry'], saved_cards: false, methods: [], reference_hours: this.env.referenceHours, card_mode: null, ...lines };
     const methods = this.cartMethodsOf(environment);
     return {
-      available: methods.length > 0, card_entry: this.env.cardEntry as OdooCartConfig['card_entry'], saved_cards: methods.includes('card'), methods, reference_hours: this.env.referenceHours,
+      // cart 19.0.1.2.1: a company that does not keep its books in EGP is not configured — the cart is not available
+      available: methods.length > 0 && this.env.currency === 'EGP', card_entry: this.env.cardEntry as OdooCartConfig['card_entry'], saved_cards: methods.includes('card'), methods, reference_hours: this.env.referenceHours,
       card_mode: methods.includes('card') ? 'server_side' : (this.env.cartMethods ?? CART_METHODS).includes('card') && this.env.cardMode === 'express_checkout' ? 'express_checkout' : null,
       ...lines,
     };
@@ -1418,6 +1445,15 @@ export class FakeOdoo {
     return null;
   }
 
+  /** An order line as echoed (`/__env {linesEchoDrift}`: the product's line with another quantity / unit price). */
+  private echoLine(l: OdooOrderLine): OdooOrderLine {
+    const d = this.env.linesEchoDrift;
+    if (!d || d.product_code !== l.product_code) return l;
+    const quantity = d.quantity ?? l.quantity;
+    const unit = d.price_unit_gross ?? l.price_unit_gross;
+    return { ...l, quantity, price_unit_gross: unit, amount_gross: round2(quantity * unit) };
+  }
+
   /** The order object of §17 (never card data, a phone, a display or the 3DS URL). */
   orderWire(o: FakeOrder): OdooOrder {
     const t = this.currentTx(o);
@@ -1427,12 +1463,12 @@ export class FakeOdoo {
       token_id: t.tokenId, booked: t.booked, started_at: t.startedAt,
     } : null;
     return {
-      ecms_order_ref: o.ref, ecms_invoice_ref: o.invoiceRef, order_id: o.orderId, name: o.name, environment: o.environment, state: o.state, currency: 'EGP',
+      ecms_order_ref: o.ref, ecms_invoice_ref: o.invoiceRef, order_id: o.orderId, name: o.name, environment: o.environment, state: o.state, currency: this.env.currency,
       price_gross: o.priceGross, amount_untaxed: o.amountUntaxed, amount_tax: o.amountTax, period: o.period, period_start: o.periodStart, period_end: o.periodEnd,
       due_date: o.dueDate, expires_at: o.expiresAt, method: t?.method ?? null, attempts: o.txs.length, attempt, paid_at: o.paidAt, paid_after_cancel: o.paidAfterCancel,
-      booking_error: o.bookingError, invoice: inv ? wire(inv, this.env.lines, this.env.linesMalformed) : null,
+      booking_error: o.bookingError, invoice: inv ? { ...wire(inv, this.env.lines, this.env.linesMalformed), currency: this.env.currency } : null,
       // v1.4 (§24.3): every order object carries its lines (a v1.3 order: one line); a v1.3 Odoo has no such key
-      ...(this.env.lines ? { lines: o.lines.map((l) => ({ ...l, description: { ...l.description } })) } : {}),
+      ...(this.env.lines ? { lines: o.lines.map((l) => this.echoLine({ ...l, description: { ...l.description } })) } : {}),
     };
   }
 
@@ -1461,11 +1497,13 @@ export class FakeOdoo {
     if (this.env.foreignRefs.includes(ref)) return this.fail(409, 'order_ref_conflict', environment);
     const existing = this.orders.get(ref);
     if (existing) {
-      // the natural key: v1.3's fields, and for a request WITH lines the same lines (product, quantity, unit price, in
-      // order; never the descriptions — O1 item 16)
+      // the natural key: v1.3's fields and the same lines (product, quantity, unit price, in order; never the
+      // descriptions — O1 item 16). cart 19.0.1.2.1 (the second Phase 10 review): a v1.3 request (`product_code`)
+      // compares too, as its one line [(product_code, 1, price_gross)] — another product → order_ref_conflict; a v1.3
+      // Odoo (`lines: false`) never compared lines
       const same = existing.environment === environment && existing.customerRef === String(d['customer_ref']) && existing.priceGross === gross
         && existing.period === d['period'] && existing.periodStart === String(d['period_start']) && existing.periodEnd === String(d['period_end']) && existing.invoiceRef === invoiceRef
-        && (!viaLines || sameLines(existing.lines, lines));
+        && (!this.env.lines || sameLines(existing.lines, lines));
       return same ? this.ok<OdooCreateOrderData>({ order: this.orderWire(existing), created: false }, environment) : this.fail(409, 'order_ref_conflict', environment);
     }
     if (this.env.foreignRefs.includes(invoiceRef) || this.invoices.has(invoiceRef) || [...this.orders.values()].some((o) => o.invoiceRef === invoiceRef)) {
