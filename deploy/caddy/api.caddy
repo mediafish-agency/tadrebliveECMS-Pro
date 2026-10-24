@@ -4,6 +4,7 @@
 	# SSE: every event goes out as soon as the API writes it (more specific than /api/*, so it wins)
 	handle /api/notifications/stream {
 		reverse_proxy {args[0]} {
+			header_up X-Forwarded-For {client_ip}
 			flush_interval -1
 		}
 	}
@@ -49,7 +50,9 @@
 		request_body @apiBody {
 			max_size 12MB
 		}
-		reverse_proxy {args[0]}
+		reverse_proxy {args[0]} {
+			header_up X-Forwarded-For {client_ip}
+		}
 	}
 }
 
@@ -70,6 +73,8 @@
 	header @fonts Access-Control-Allow-Origin "*"
 
 	handle /__preview/* {
-		reverse_proxy {args[0]}
+		reverse_proxy {args[0]} {
+			header_up X-Forwarded-For {client_ip}
+		}
 	}
 }

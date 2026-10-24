@@ -43,6 +43,7 @@
 	handle {
 		vars ecms_upstream site
 		reverse_proxy {args[1]} {
+			header_up X-Forwarded-For {client_ip}
 			lb_try_duration 2s
 			transport http {
 				response_header_timeout 15s
@@ -159,7 +160,9 @@
 			request_body {
 				max_size 12MB
 			}
-			reverse_proxy {args[0]}
+			reverse_proxy {args[0]} {
+				header_up X-Forwarded-For {client_ip}
+			}
 		}
 		handle {
 			header Cache-Control "no-store"
@@ -200,6 +203,7 @@
 	handle {
 		vars ecms_upstream site
 		reverse_proxy {args[1]} {
+			header_up X-Forwarded-For {client_ip}
 			lb_try_duration 2s
 			transport http {
 				response_header_timeout 15s

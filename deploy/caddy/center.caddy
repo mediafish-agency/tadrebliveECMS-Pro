@@ -56,6 +56,7 @@
 		# its fallback answers (the SPA's index.html, no CSP of their own): the SPA's learning CSP, as (center_spa)
 		import learn_csp
 		reverse_proxy {args[1]} {
+			header_up X-Forwarded-For {client_ip}
 			lb_try_duration 2s
 			transport http {
 				response_header_timeout 5s

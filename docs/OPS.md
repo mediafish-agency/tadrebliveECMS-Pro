@@ -913,6 +913,34 @@ flag removed, the boots answer `site` / `console`, `revoke-sessions --before 202
 Browser: the home page, `/signup` and demo with 0 console errors. The whole way back from here is the paragraph above
 (`Caddyfile.bak-20261017220236` restores the set before R2).
 
+### 4.9 Cloudflare's proxy on `ecms.tadreb.live` (2026-10-24, owner-approved)
+
+The marketing host only: the site and the signup the ads land on. Cloudflare's free certificate covers `tadreb.live`
+and ONE level below it, so `*.ecms.tadreb.live` (the centers, `admin`) stays **DNS only** unless Advanced Certificate
+Manager is bought. Proxying a center or the console without it is a certificate error on every one of them.
+
+1. **Caddy first** (`scripts/deploy-caddy.sh`): the global `servers` block trusts `CF-Connecting-IP` only from
+   Cloudflare's published ranges, and every hop to the API or ecms-site sends `{client_ip}` as the one `X-Forwarded-For`
+   entry, which is the last entry the API and ecms-site read. Without it, every visitor of a proxied host looks like a few
+   Cloudflare addresses, and the per-address limits (OTP, sign-in, search) block real signups.
+   `scripts/test/caddy-client-ip.spec.ts` pins the list and the behaviour.
+2. **Cloudflare dashboard → DNS:** only the two `ecms.tadreb.live` records (A and AAAA) → Proxied. `*.ecms.tadreb.live`
+   (A and AAAA) stays DNS only. Cloudflare's «origin IP partially exposed» notice is expected: centers need it.
+3. **Cloudflare settings for the zone:**
+   - SSL/TLS: **Full (strict)**. Caddy keeps its own certificate.
+   - Leave «Always Use HTTPS» **off**. Caddy redirects itself, and its HTTP-01 renewals need port 80 to reach it.
+   - **Off:** Rocket Loader, Email Address Obfuscation, Web Analytics automatic setup (RUM), Bot Fight Mode. The first
+     three inject scripts the strict CSP blocks; the last challenges webhooks and the API.
+   - No «Cache Everything» rule. Cloudflare's defaults cache only static files; HTML and `/api/*` are never cached.
+4. **Check:**
+   - `curl -sI https://ecms.tadreb.live/` shows `server: cloudflare` and a `cf-ray`.
+   - The Caddy access log's `client_ip` is a visitor's address, not a 172.64/104.16/2606:4700… one.
+   - A test signup gets its OTP.
+   - The site, signup and console show 0 console errors.
+5. **Ranges change rarely:** compare https://www.cloudflare.com/ips-v4 and /ips-v6 with the Caddyfile and the spec, update
+   both, then deploy-caddy.
+6. **Rollback:** the orange cloud → grey. That takes effect at once; the Caddy change is harmless without the proxy.
+
 ## 5. Rollback order
 
 **Caddy first, then code.** Caddy routes to what the code serves (the `/admin` 308s need an `admin-base-capable`

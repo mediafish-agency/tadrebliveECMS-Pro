@@ -104,7 +104,7 @@ describe('center hosts, Phase 3: the routing contract (static)', () => {
     expect(matcherPaths(cs, 'centerSite')).toEqual([...SITE_PATHS]);
     expect(cs.match(/^\t@centerSite path /gm)).toHaveLength(1);
     // Phase 9: its fallback answers (the SPA's index.html) carry the SPA's learning CSP (caddy-learning.spec.ts)
-    expect(cs).toMatch(/handle @centerSite \{\n\t\tvars ecms_upstream center\n(\t\t#[^\n]*\n)*\t\timport learn_csp\n\t\treverse_proxy \{args\[1\]\} \{\n\t\t\tlb_try_duration 2s\n/);
+    expect(cs).toMatch(/handle @centerSite \{\n\t\tvars ecms_upstream center\n(\t\t#[^\n]*\n)*\t\timport learn_csp\n\t\treverse_proxy \{args\[1\]\} \{\n\t\t\theader_up X-Forwarded-For \{client_ip\}\n\t\t\tlb_try_duration 2s\n/);
     // ecms-site gives up on a slow center page itself (its fallback) after CENTER_ANSWER_TIMEOUT_MS: Caddy waits a little
     // longer, so a slow page is the seam's fallback and only a hung process is Caddy's
     const timeout = Number(/response_header_timeout (\d+)s/.exec(cs)![1]) * 1000;
@@ -125,7 +125,7 @@ describe('center hosts, Phase 3: the routing contract (static)', () => {
     expect(preview).toContain('@preview path /__preview/*');
     expect(preview).toContain('header @preview ?X-Robots-Tag "noindex, nofollow"');
     expect(preview).toContain('log_skip @preview');
-    expect(preview).toMatch(/handle \/__preview\/\* \{\n\t\treverse_proxy \{args\[0\]\}\n\t\}/);
+    expect(preview).toMatch(/handle \/__preview\/\* \{\n\t\treverse_proxy \{args\[0\]\} \{\n\t\t\theader_up X-Forwarded-For \{client_ip\}\n\t\t\}\n\t\}/);
   });
 
   it('center_site: a 5xx of ecms-site\'s own fails open, but its 503 page (HTML) passes through like its 404', () => {

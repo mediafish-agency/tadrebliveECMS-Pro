@@ -283,6 +283,23 @@ const server443 = (cfg: Adapted) => Object.values(cfg.apps.http.servers).find((s
  * meets. Group names and file_server's `hide` list (the config files' own paths) are left out: they differ by layout.
  * `errors`: the host's error routes (handle_errors) instead.
  */
+/**
+ * A reverse_proxy handler without the client-address header every hop to the API / ecms-site sets since Cloudflare's
+ * proxy (`header_up X-Forwarded-For {client_ip}`, caddy-client-ip.spec.ts pins it): the routes compare as before it.
+ */
+function withoutClientIpHeader<T extends { handler: string } & Record<string, unknown>>(h: T): T {
+  const headers = h.headers as { request?: { set?: Record<string, string[]> } } | undefined;
+  const set = headers?.request?.set;
+  if (h.handler !== 'reverse_proxy' || JSON.stringify(set?.['X-Forwarded-For']) !== '["{http.vars.client_ip}"]') return h;
+  const rest = Object.fromEntries(Object.entries(set!).filter(([k]) => k !== 'X-Forwarded-For'));
+  const request = { ...headers!.request, set: Object.keys(rest).length ? rest : undefined };
+  if (!request.set) delete request.set;
+  const out = { ...h, headers: { ...headers, request: Object.keys(request).length ? request : undefined } } as T & { headers: Record<string, unknown> };
+  if (!out.headers.request) delete out.headers.request;
+  if (!Object.keys(out.headers).length) delete (out as Record<string, unknown>).headers;
+  return out;
+}
+
 export function hostRoutes(cfg: Adapted, host: string | null, errors = false): string[] {
   const server = server443(cfg);
   const top = topRoute(errors ? server.errors?.routes ?? [] : server.routes, host);
@@ -292,7 +309,7 @@ export function hostRoutes(cfg: Adapted, host: string | null, errors = false): s
     for (const h of r.handle ?? []) {
       if (h.handler !== 'subroute') continue;
       for (const sub of h.routes ?? []) {
-        const own = { match: sub.match, handle: (sub.handle ?? []).filter((x) => x.handler !== 'subroute') };
+        const own = { match: sub.match, handle: (sub.handle ?? []).filter((x) => x.handler !== 'subroute').map(withoutClientIpHeader) };
         lines.push(depth + JSON.stringify(own, (k, v: unknown) => (k === 'group' || k === 'hide' ? undefined : v)));
         walk(sub, depth + '  ');
       }

@@ -590,8 +590,11 @@ describe.skipIf(!CADDY)('deploy/Caddyfile on a real Caddy', () => {
     expect(now.apps.tls).toEqual(r0.apps.tls);
     expect(now.logging).toEqual(r0.logging);
     // Phase 8: the app's well-known named route (invoked only while ECMS_APP_LINKS_DIR is set) is a server's too
-    const servers = (c: Adapted) => Object.values(c.apps.http.servers).map(({ routes: _r, named_routes: _n, ...rest }) => rest);
+    // Cloudflare's proxy (2026-10-24): the server trusts CF-Connecting-IP from Cloudflare's ranges — settings Release 0
+    // never had, compared apart (caddy-client-ip.spec.ts pins them)
+    const servers = (c: Adapted) => Object.values(c.apps.http.servers).map(({ routes: _r, named_routes: _n, trusted_proxies: _t, client_ip_headers: _h, ...rest }) => rest);
     expect(servers(now)).toEqual(servers(r0));
+    expect(Object.values(now.apps.http.servers).map((x) => x['client_ip_headers'])).toEqual([['CF-Connecting-IP']]);
     expect(Object.values(now.apps.http.servers).map((x) => Object.keys((x['named_routes'] ?? {}) as object))).toEqual([['app_links']]);
     expect(Object.values(r0.apps.http.servers).every((x) => !x['named_routes'])).toBe(true);
   });
