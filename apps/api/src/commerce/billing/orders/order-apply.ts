@@ -28,9 +28,13 @@
  * Phase 10 (docs/ODOO-ECMS-API.md v1.4 §24.5): besides the totals, when Odoo's invoice carries `lines` the amount PER
  * PRODUCT must equal the order's lines of that product (an order of an earlier release: its one plan line) — else
  * `billing_amount_mismatch` (`at: lines`), never applied. The sink gets the order's stored lines (PaidInvoiceFacts.lines).
+ * Review 2 (the mediafish review): the order's and the invoice's currency must be EGP (`at: currency`, never applied nor
+ * offered); create_order's echoed lines must be ECMS's (product, quantity, unit) before the payment is offered (`at:
+ * create`, the order marked and never payable); an order SENT with lines[] whose invoice comes back without lines is
+ * never applied (`at: lines`, `missing`).
  */
 import {
-  ODOO_PAID_PAYMENT_STATES, SAAS_ORDER_LIMITS, round2, saasInvoiceNumber, toPiastres,
+  ODOO_PAID_PAYMENT_STATES, SAAS_CURRENCY, SAAS_ORDER_LIMITS, round2, saasInvoiceNumber, toPiastres,
   type OdooInvoice, type OdooOrder, type OdooOrderAttempt, type SaasBillingEventSource, type SaasOrderAttempt, type SaasOrderCancelReason,
   type SaasOrderState,
 } from '@ecms/shared';
@@ -228,6 +232,10 @@ export async function applyOrderPulled(tx: PlatformConn, o: OrderRow, odoo: Odoo
       }
       return updated();
     }
+    // mediafish review: money booked in another currency than EGP is never applied, whatever the figures say
+    if (isLive(o.state) && (odoo.currency !== SAAS_CURRENCY || (inv && inv.currency !== SAAS_CURRENCY))) {
+      return mismatch('currency', { currency: inv && inv.currency !== SAAS_CURRENCY ? inv.currency : odoo.currency });
+    }
     // a booking whose total drifted (Odoo books it anyway, booking_error): never applied, whatever its payment state
     if (isLive(o.state) && (odoo.booking_error === 'amount_mismatch' || (inv && !sameMoney(inv.amount_total, o.expectedGross)))) {
       return mismatch('paid', { invoiceTotal: inv?.amount_total ?? null, bookingError: odoo.booking_error });
@@ -265,27 +273,8 @@ export async function applyOrderPulled(tx: PlatformConn, o: OrderRow, odoo: Odoo
     if (odoo.booking_error === 'amount_mismatch' || !amountOk || !sameMoney(inv.amount_total, o.expectedGross)) {
       return mismatch('paid', { invoiceTotal: inv.amount_total, bookingError: odoo.booking_error });
     }
-    // an order of an earlier release (no lines of its own) booked on a product without its ECMS code (O1: `product_code`
-    // "" — the environment's «Invoice Product» of an Odoo upgraded meanwhile) is checked on its total only
-    // review #8: lines sent but unreadable are never «no lines» (a v1.3 invoice): the products cannot be checked
-    if (inv.lines_malformed) return mismatch('lines', { invoiceTotal: inv.amount_total, malformed: true });
-    const legacyBlank = inv.lines?.every((l) => l.product_code === '') && !(await storedLines(tx, { orderId: o.id })).length;
-    if (inv.lines && !legacyBlank) {
-      // v1.4: the money per ECMS product code (the invoice line's own `product_code`, never Odoo's product — production books
-      // every line on the environment's one «Invoice Product»): an accountant's extra line, a drifted pack line… never applied
-      const want = totalsByProduct(await documentLines(tx, {
-        orderId: o.id, planId: o.planId, priceId: o.priceId, period: o.period, periodStart: o.periodStart, periodEnd: o.periodEnd, expectedGross: o.expectedGross,
-      }));
-      const got = new Map<string, number>();
-      for (const l of inv.lines) got.set(l.product_code, (got.get(l.product_code) ?? 0) + toPiastres(l.amount_total));
-      const same = want.size === got.size && [...want].every(([code, p]) => got.get(code) === p);
-      if (!same) {
-        return mismatch('lines', {
-          invoiceTotal: inv.amount_total,
-          products: [...new Set([...want.keys(), ...got.keys()])].map((code) => ({ code, expected: (want.get(code) ?? 0) / 100, invoiced: (got.get(code) ?? 0) / 100 })),
-        });
-      }
-    }
+    const lines = await invoiceLinesMismatch(tx, o, inv);
+    if (lines) return mismatch('lines', { invoiceTotal: inv.amount_total, ...lines });
     const received = round2(inv.payments.reduce((sum, p) => sum + (Number.isFinite(p.amount) ? p.amount : 0), 0));
     if (received < round2(inv.amount_total)) {
       await tx.execute(sql`update billing_orders set reconcile_status = 'mismatch', updated_at = now() where id = ${o.id}`);
@@ -351,15 +340,74 @@ export async function applyOrderPulled(tx: PlatformConn, o: OrderRow, odoo: Odoo
     await raiseOpsAlert({ kind: 'billing_reconcile', severity: 'warning', subject: `odoo_open_ecms_void:${o.number}`, details: { ecmsState: o.state, odooState: odoo.state } }, tx);
     return done('regressed');
   }
-  if (o.state === 'draft' && !amountOk) {
-    // created in Odoo with another total: never payable
-    await tx.execute(sql`update billing_orders set state = 'awaiting_payment', updated_at = now() where id = ${o.id} and state = 'draft'`);
-    return mismatch('create');
+  if (o.state === 'draft') {
+    // created in Odoo with another total, in another currency than EGP, or with other lines than ECMS sent (mediafish
+    // review: the echo of create_order is checked BEFORE the payment is offered): never payable — marked and alerted
+    const echo = amountOk && odoo.currency === SAAS_CURRENCY ? await echoedLinesMismatch(tx, o, odoo) : null;
+    if (!amountOk || odoo.currency !== SAAS_CURRENCY || echo) {
+      await tx.execute(sql`update billing_orders set state = 'awaiting_payment', updated_at = now() where id = ${o.id} and state = 'draft'`);
+      if (odoo.currency !== SAAS_CURRENCY) return mismatch('currency', { currency: odoo.currency });
+      return mismatch('create', echo ?? {});
+    }
   }
   const target: SaasOrderState = odoo.state === 'open' ? 'awaiting_payment' : 'pending';
   const moved = await tx.execute(sql`update billing_orders set state = ${target}, updated_at = now()
     where id = ${o.id} and state in ('draft', 'awaiting_payment', 'pending') and state <> ${target} returning id`);
   return moved.rowCount ? done('updated') : updated();
+}
+
+/** The order's create_order went out with `lines[]` (v1.4): its op's params say so (a v1.3 one carries `product_code`). */
+async function sentWithLines(tx: PlatformConn, orderId: number): Promise<boolean> {
+  const r = await tx.execute(sql`select 1 from billing_ops where order_id = ${orderId} and kind = 'create_order' and jsonb_typeof(params->'lines') = 'array' limit 1`);
+  return r.rows.length > 0;
+}
+
+/** The lines ECMS decided for an order (stored; an order of an earlier release: its one legacy plan line). */
+const ordersLines = (tx: PlatformConn, o: OrderRow) => documentLines(tx, {
+  orderId: o.id, planId: o.planId, priceId: o.priceId, period: o.period, periodStart: o.periodStart, periodEnd: o.periodEnd, expectedGross: o.expectedGross,
+});
+
+/**
+ * §24.5's per-product check of a paid order's invoice (null = it fits; else the details of `billing_amount_mismatch`
+ * at `lines`): the money per ECMS product code (the invoice line's own `product_code`, never Odoo's product — production
+ * books every line on the environment's one «Invoice Product») equals the order's lines of that product — an accountant's
+ * extra line, a drifted pack line… never applied. Review #8: lines sent but unreadable are never «no lines». Review 2: an
+ * order SENT with lines[] whose invoice comes back without lines cannot be checked → refused too (`missing`). An order of
+ * an earlier release (no lines of its own) booked on a product without its ECMS code (`product_code` "") is checked on
+ * its total only. Shared by the pull (applyOrderPulled) and the console's «تطبيق دفعة متأخرة».
+ */
+export async function invoiceLinesMismatch(tx: PlatformConn, o: OrderRow, inv: OdooInvoice): Promise<Record<string, unknown> | null> {
+  if (inv.lines_malformed) return { malformed: true };
+  if (!inv.lines) return (await sentWithLines(tx, o.id)) ? { missing: true } : null;
+  if (inv.lines.every((l) => l.product_code === '') && !(await storedLines(tx, { orderId: o.id })).length) return null;
+  const want = totalsByProduct(await ordersLines(tx, o));
+  const got = new Map<string, number>();
+  for (const l of inv.lines) got.set(l.product_code, (got.get(l.product_code) ?? 0) + toPiastres(l.amount_total));
+  const same = want.size === got.size && [...want].every(([code, p]) => got.get(code) === p);
+  if (same) return null;
+  return { products: [...new Set([...want.keys(), ...got.keys()])].map((code) => ({ code, expected: (want.get(code) ?? 0) / 100, invoiced: (got.get(code) ?? 0) / 100 })) };
+}
+
+/**
+ * mediafish review: the order's lines as create_order's answer echoes them (v1.4 §24.3) against ECMS's own — per
+ * product, the quantity and the unit price of each line (null = the same). An order sent with lines[] whose answer has
+ * none cannot be checked → a mismatch too; a v1.3 answer of a v1.3 request has none and is checked on its total only.
+ */
+async function echoedLinesMismatch(tx: PlatformConn, o: OrderRow, odoo: OdooOrder): Promise<Record<string, unknown> | null> {
+  if (!odoo.lines) return (await sentWithLines(tx, o.id)) ? { lines: 'missing' } : null;
+  const ours = await ordersLines(tx, o);
+  const key = (quantity: number, unit: number) => `${quantity}×${toPiastres(unit)}`;
+  const group = (rows: { code: string; quantity: number; unit: number }[]) => {
+    const m = new Map<string, string[]>();
+    for (const r of rows) m.set(r.code, [...(m.get(r.code) ?? []), key(r.quantity, r.unit)].sort());
+    return m;
+  };
+  const want = group(ours.map((l) => ({ code: l.productCode, quantity: l.quantity, unit: l.unitGross })));
+  const got = group(odoo.lines.map((l) => ({ code: l.product_code, quantity: l.quantity, unit: l.price_unit_gross })));
+  const codes = [...new Set([...want.keys(), ...got.keys()])];
+  const off = codes.filter((c) => (want.get(c) ?? []).join(',') !== (got.get(c) ?? []).join(','));
+  if (!off.length) return null;
+  return { lines: off.map((c) => ({ product_code: c, expected: want.get(c) ?? [], echoed: got.get(c) ?? [] })) };
 }
 
 export interface OrderVoidOptions {

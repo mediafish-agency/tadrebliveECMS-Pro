@@ -9,6 +9,8 @@
  *   callback_secret     the callback secret is stored (the doorbell answers 503 without it)
  *   ping_recent         a ping succeeded now
  *   billing_addon       get_config answers (an Odoo without the Phase 2 addon answers 404 / 501: §14 D1, D2)
+ *   currency_egp        Phase 10 review 2: get_config's currency is EGP (required; an order or a payment in another
+ *                       currency is never offered nor applied — order-apply.ts)
  *   journal · tax · outstanding_account · portal_payment   the ping checklist (§8)
  *   providers_enabled   ≥ 1 provider; in production every one `enabled` (§14 D4, odooBillingReady)
  *   prices_set          every active billable plan has an active price
@@ -34,7 +36,7 @@
  * Odoo's portal page). B4's mode switch (invoice → cart) needs both cart items green.
  */
 import { Injectable } from '@nestjs/common';
-import { TOTP_REQUIRED_ROLES, type OdooPingResult, type SaasBillingReadiness, type SaasReadinessKey } from '@ecms/shared';
+import { SAAS_CURRENCY, TOTP_REQUIRED_ROLES, type OdooPingResult, type SaasBillingReadiness, type SaasReadinessKey } from '@ecms/shared';
 import { sql } from 'drizzle-orm';
 import { env } from '../../config/env.js';
 import { platformDb } from '../../db/platform-db.js';
@@ -68,6 +70,8 @@ export class BillingReadinessService {
     // ping() read get_config right after a healthy ping (its cart part): reused here, no second call
     const cfg = ping.ok ? await this.odoo.config(60_000) : { data: null, error: ping.error };
     add('billing_addon', !!cfg.data, cfg.data ? null : cfg.error);
+    // mediafish review: every price, line and payment is EGP — another currency is never applied nor offered (required)
+    add('currency_egp', cfg.data?.currency === SAAS_CURRENCY, cfg.data && cfg.data.currency !== SAAS_CURRENCY ? cfg.data.currency : null);
     add('journal', ping.ok && ping.journalOk, ping.journal?.code ?? null);
     add('tax', ping.ok && ping.taxOk, ping.tax ? `${ping.tax.amount}%` : null);
     add('outstanding_account', ping.ok && ping.outstandingAccountOk);
