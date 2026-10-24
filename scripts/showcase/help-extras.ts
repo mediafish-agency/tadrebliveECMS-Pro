@@ -125,10 +125,11 @@ export async function seedHelpExtras(owner: Api, facts: SeedFacts): Promise<Help
     }
   }
 
-  /* a physics student of their own: a PIN, the lecture on two devices, refused on a third */
+  /* a physics student of their own: a PIN, the lecture on two devices, refused on a third — one already checked in today
+     (never a self check-in actor of the kiosk shots, who are the group's students not marked yet: seed.ts `runners`) */
   const reserved = new Set<number>([...Object.values(facts.students), ...Object.values(f.learners).map((x) => x.studentId), 30, 31, 32, 33]);
-  const sheet = await owner.get<{ rows: { studentId: number; guest: boolean }[] }>(API.attendance.sheet(facts.today['phys12']!));
-  const deviceStudent = sheet.rows.find((r) => !r.guest && !reserved.has(r.studentId))?.studentId;
+  const sheet = await owner.get<{ rows: { studentId: number; guest: boolean; status: string | null }[] }>(API.attendance.sheet(facts.today['phys12']!));
+  const deviceStudent = sheet.rows.filter((r) => !r.guest && (r.status === 'present' || r.status === 'late')).map((r) => r.studentId).reverse().find((id) => !reserved.has(id));
   if (!deviceStudent) throw new Error('help extras: no physics student left for the devices');
   const cred = await owner.post<LrnCredentialIssued>(LEARNING_PATHS.studentCredential(deviceStudent), {});
   for (const [n, ua] of [UA.android, UA.windows, UA.iphone].entries()) {
