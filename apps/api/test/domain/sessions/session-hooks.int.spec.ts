@@ -47,8 +47,9 @@ describe.skipIf(!up)('session hooks (generic engine)', () => {
 
       const patch = await failure(withTenant(db, () => engine.update('session', s.id, { groupId: gB, date: free }), teacherA));
       expect(patch).toMatchObject({ status: 409, code: 'session_group_locked' });
+      // a bulk update takes only `bulkEdit` fields: closed for these
       const bulk = await failure(withTenant(db, () => engine.bulk('session', { action: 'update', ids: [s.id], values: { groupId: gB, date: free } }), teacherA));
-      expect(bulk).toMatchObject({ status: 409, code: 'session_group_locked' });
+      expect(bulk).toMatchObject({ status: 422, code: 'bulk_field_not_allowed' });
       const admin = await failure(withTenant(db, () => engine.update('session', s.id, { groupId: gB })));
       expect(admin.code).toBe('session_group_locked');
 
@@ -63,8 +64,10 @@ describe.skipIf(!up)('session hooks (generic engine)', () => {
       const day = addDays(today, 2);
       const s = (await sessionOn(db, g, day))!;
       const teacherA = roleUser('teacher', 9001, tA);
-      const r = await failure(withTenant(db, () => engine.bulk('session', { action: 'update', ids: [s.id], values: { teacherId: tB } }), teacherA));
+      const r = await failure(withTenant(db, () => engine.update('session', s.id, { teacherId: tB }), teacherA));
       expect(r).toMatchObject({ status: 403, code: 'session_teacher_locked' });
+      const bulk = await failure(withTenant(db, () => engine.bulk('session', { action: 'update', ids: [s.id], values: { teacherId: tB } }), teacherA));
+      expect(bulk).toMatchObject({ status: 422, code: 'bulk_field_not_allowed' });
       expect((await sessionOn(db, g, day))!.teacherId).toBe(tA);
 
       await withTenant(db, () => engine.update('session', s.id, { teacherId: tC }));

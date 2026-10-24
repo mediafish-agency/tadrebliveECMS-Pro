@@ -68,14 +68,17 @@ describe.skipIf(!up)('attendance edits settle per-session charges', () => {
     expect(await lostAllocations(db, s)).toBe(0);
   });
 
-  it('#8/#11/#17: a bulk status edit settles every row', async () => {
+  it('#8/#11/#17: status edits settle every row (a bulk status edit is refused: not a bulkEdit field)', async () => {
     const { sessionId, students } = await perSessionClass(3, 2);
     await withTenant(db, () => runInTx((tx) => saveAttendance(tx, sessionId, students.map((studentId) => ({ studentId, status: 'absent' as const })), null, 1)));
     for (const s of students) expect(await sessionCharges(db, sessionId, s)).toEqual([]);
     const ids = await Promise.all(students.map((s) => attendanceId(sessionId, s)));
 
-    const r = await withTenant(db, () => engine.bulk('attendance', { action: 'update', ids, values: { status: 'present' } }), roleUser('secretary', 9020));
-    expect(r.affected).toBe(3);
+    const secretary = roleUser('secretary', 9020);
+    expect(await failure(withTenant(db, () => engine.bulk('attendance', { action: 'update', ids, values: { status: 'present' } }), secretary)))
+      .toMatchObject({ status: 422, code: 'bulk_field_not_allowed' });
+    for (const s of students) expect(await sessionCharges(db, sessionId, s)).toEqual([]);
+    for (const id of ids) await withTenant(db, () => engine.update('attendance', id, { status: 'present' }), secretary);
     for (const s of students) expect(await sessionCharges(db, sessionId, s)).toMatchObject([{ state: 'open', paidAmount: 0, residual: 80 }]);
 
     // a note-only edit does not touch money

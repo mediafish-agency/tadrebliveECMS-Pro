@@ -233,8 +233,9 @@ describe('findings 3/7: owner accounts through the generic engine', () => {
     for (const body of [{ login: `${TAG}-taken` }, { phone: uniqueMobile() }, { email: 'thief@example.com' }]) {
       expect(await failure(run(admin.actor, () => engine.update('user', owner.id, body)))).toEqual({ status: 403, code: 'owner_only' });
     }
+    // a bulk update takes only `bulkEdit` fields: user.phone is not one
     expect(await failure(run(admin.actor, () => engine.bulk('user', { action: 'update', ids: [owner.id], values: { phone: uniqueMobile() } }))))
-      .toEqual({ status: 403, code: 'owner_only' });
+      .toEqual({ status: 422, code: 'bulk_field_not_allowed' });
     expect(await userRow(owner.id)).toEqual(original);
 
     // unchanged identity values and non-identity fields are fine
