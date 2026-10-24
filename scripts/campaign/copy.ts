@@ -13,6 +13,7 @@
  * visible text stays MSA.
  */
 import { CONCEPTS, type ConceptId, type Lang } from './kit.js';
+import { featureLanding } from './pages.js';
 import { PACK, PRICE } from './prices.js';
 
 export const SITE = 'https://ecms.tadreb.live';
@@ -173,6 +174,68 @@ export const META_COPY: Record<ConceptId | 'retarget', Record<Lang, MetaCopy>> =
       description: `Learning plan, EGP ${PRICE.learning.month}/month`,
     },
   },
+  // Phase 11 (K): the five new concepts, each on its feature page; every sentence is that page's own claim
+  // (apps/api/src/cms/seed/pages/features.ts; groups: help 17)
+  marks: {
+    ar: {
+      primary: 'سجّل التسميع والواجب في كشف الحصة، وارصد درجات الاختبارات وانشر نتائجها متى أردت. ويصل إلى ولي الأمر رابط نتائج خاص بكل طالب عبر واتساب، فيتابع الحضور والدرجات من هاتفه. جرّب ECMS Pro مجانًا 14 يومًا، دون بيانات دفع.',
+      headline: 'الدرجات والنتائج لولي الأمر',
+      description: 'رابط نتائج لكل طالب',
+    },
+    en: {
+      primary: 'Enter recitation and homework on the session register, record exam scores and publish the results when you choose. Every student gets a private results link that reaches the parent on WhatsApp, to follow attendance and marks from their phone. Try ECMS Pro free for 14 days, no payment details.',
+      headline: 'Marks and results for parents',
+      description: 'A results link per student',
+    },
+  },
+  groups: {
+    ar: {
+      primary: 'أنشئ المجموعة بمادتها ومدرسها وصفها وقاعتها، وأضف مواعيدها الأسبوعية، فتُنشأ حصصها تلقائيًا وتظهر في كشف الحضور وعلى الصفحة الرئيسية، وينبّهك النظام إن تداخل موعدان. والمدرسون والمواد والصفوف والقاعات في «البيانات الأساسية». جرّب ECMS Pro مجانًا 14 يومًا، دون بيانات دفع.',
+      headline: 'المجموعات والمواعيد والحصص',
+      description: 'حصص تُنشأ من المواعيد',
+    },
+    en: {
+      primary: 'Create a group with its subject, teacher, grade and room, add its weekly schedule, and its sessions are created for you, ready on the attendance register and the home page; the system warns you when two times overlap. Teachers, subjects, grades and rooms live in the master data. Try ECMS Pro free for 14 days, no payment details.',
+      headline: 'Groups, schedules and sessions',
+      description: 'Sessions from your schedule',
+    },
+  },
+  team: {
+    ar: {
+      primary: 'لكل مستخدم دوره، ولكل دور صلاحياته في كل شاشة: المالك ومدير المركز والسكرتير والمحاسب والمدرس والمساعد، والمدرس لا يرى المبالغ. انقل بيانات مركزك من ملفات إكسل وراجعها قبل الحفظ، وصدّر أي قائمة، على رابط مركزك الخاص. جرّب ECMS Pro مجانًا 14 يومًا.',
+      headline: 'لكل مستخدم ما يحتاجه فقط',
+      description: 'الأدوار والاستيراد من إكسل',
+    },
+    en: {
+      primary: 'Every user gets a role, and every role its permissions on each screen: owner, administrator, secretary, accountant, teacher and assistant, and teachers never see the money. Bring your center’s data over from Excel, review it before saving, and export any list, on your center’s own address. Try ECMS Pro free for 14 days.',
+      headline: 'Every user gets just what they need',
+      description: 'Roles, Excel import, export',
+    },
+  },
+  chat: {
+    ar: {
+      primary: 'ردود أولياء الأمور والطلاب على رقم مركزك تصل إلى صندوق واحد داخل النظام: يرى فريقك الطالب المرتبط بكل رقم، ويسند المحادثة إلى زميل، ويرد برقم المركز دون هواتف شخصية. ولا تظهر المحادثات للمدرسين. جرّب ECMS Pro مجانًا 14 يومًا.',
+      headline: 'ردود أولياء الأمور في صندوق واحد',
+      description: 'يرد فريقك برقم المركز',
+    },
+    en: {
+      primary: 'Replies from parents and students to your center’s number reach one inbox inside the system: your team sees the student linked to each number, assigns the chat to a colleague and answers with the center’s number, with no personal phones. Teachers never see the chats. Try ECMS Pro free for 14 days.',
+      headline: 'Parents’ replies in one inbox',
+      description: 'One inbox for your team',
+    },
+  },
+  allinone: {
+    ar: {
+      primary: `الحضور بالبطاقة والحضور الذاتي، والتحصيل والإيصالات، والدرجات والنتائج، ورسائل واتساب والمحادثات، وموقع المركز وبوابة أولياء الأمور، والأدوار والاستيراد من إكسل: كلها في نظام واحد يعمل في المتصفح. الباقة الأساسية: ${PRICE.basic.month} ج.م شهريًا، شاملة الضريبة. جرّب كل المزايا مجانًا 14 يومًا، دون بيانات دفع.`,
+      headline: 'من الحضور حتى رسالة ولي الأمر',
+      description: 'كل المزايا 14 يومًا مجانًا',
+    },
+    en: {
+      primary: `Card attendance and self check-in, fees and receipts, marks and results, WhatsApp messages and chats, a center website and a parent portal, roles and Excel import: all in one system that runs in the browser. The Basic plan: EGP ${PRICE.basic.month} a month, VAT included. Try every feature free for 14 days, no payment details.`,
+      headline: 'From attendance to the parent’s message',
+      description: 'Every feature, 14 days free',
+    },
+  },
   retarget: {
     ar: {
       primary: 'هل لديك سؤال عن ECMS Pro؟ تحدّث مع فريق المبيعات عبر واتساب، أو ابدأ تجربتك المجانية لمدة 14 يومًا بكل المزايا، دون بيانات دفع.',
@@ -208,7 +271,7 @@ export interface MetaAd {
   source: Source;
 }
 
-const shortName: Record<ConceptId, string> = { wa: 'wa', attend: 'attend', fees: 'fees', site: 'site', portal: 'portal', trial: 'trial', learn: 'learn' };
+const shortName: Record<ConceptId, string> = { wa: 'wa', attend: 'attend', fees: 'fees', site: 'site', portal: 'portal', trial: 'trial', learn: 'learn', marks: 'marks', groups: 'groups', team: 'team', chat: 'chat', allinone: 'all' };
 const fileBase = (c: ConceptId) => CONCEPTS.find((x) => x.id === c)!.name;
 
 function metaAssets(c: ConceptId, lang: Lang, kind: Kind): string[] {
@@ -252,6 +315,11 @@ export const META_ADS: MetaAd[] = [
   metaAd(campaignName('leads', 'owners'), 'weeks 3-4', 'learn', 'ar', 'img', 'Sign up'),
   metaAd(campaignName('leads', 'owners', MONTH2), 'month 2', 'learn', 'ar', 'v15', 'Sign up'),
   metaAd(campaignName('leads', 'owners-en', MONTH2), 'month 2', 'learn', 'en', 'img', 'Sign up'),
+  // Phase 11 (K): the new creatives, the pool of month 2's «one new creative a week» (inside the same shares, no new
+  // budget line): the portal's and the new concepts' videos and pictures, each to its feature page; the montage to /
+  ...(['portal', 'marks', 'chat', 'allinone'] as const).map((c) => metaAd(campaignName('leads', 'owners', MONTH2), 'month 2', c, 'ar', 'v15', 'Sign up')),
+  ...(['groups', 'team'] as const).map((c) => metaAd(campaignName('leads', 'owners', MONTH2), 'month 2', c, 'ar', 'img', 'Sign up')),
+  metaAd(campaignName('leads', 'owners-en', MONTH2), 'month 2', 'allinone', 'en', 'v15', 'Sign up'),
 ];
 
 /* ------------------------------------------------------------------------------------------------ TikTok */
@@ -263,6 +331,13 @@ export const TIKTOK_TEXT: Partial<Record<ConceptId, Partial<Record<Lang, string>
   site: { ar: 'موقع لمركزك تحرره بنفسك، مشمول في الباقة. جرّب ECMS Pro مجانًا 14 يومًا.' },
   trial: { ar: 'مركزك التعليمي في نظام واحد: الحضور والتحصيل والدرجات وواتساب. 14 يومًا مجانًا.', en: 'Attendance, fees, marks and WhatsApp in one system. Try ECMS Pro free for 14 days.' },
   learn: { ar: 'فيديوهات مشفّرة لا تعمل خارج حساب الطالب، ومقررات واختبارات في بوابة مركزك. جرّبها 14 يومًا مجانًا.' },
+  // Phase 11 (K)
+  portal: { ar: 'بوابة لأولياء الأمور برقم المحمول: الحضور والدرجات والمواعيد. جرّبها 14 يومًا مجانًا.' },
+  marks: { ar: 'التسميع والواجب في كشف الحصة، ورابط نتائج لكل طالب عبر واتساب. جرّب ECMS Pro مجانًا 14 يومًا.' },
+  groups: { ar: 'مواعيد أسبوعية لكل مجموعة، فتُنشأ الحصص تلقائيًا. جرّب ECMS Pro مجانًا 14 يومًا.' },
+  team: { ar: 'أدوار وصلاحيات لكل شاشة، واستيراد طلابك من إكسل. جرّب ECMS Pro مجانًا 14 يومًا.' },
+  chat: { ar: 'ردود أولياء الأمور في صندوق واحد، ويرد فريقك برقم المركز. جرّب ECMS Pro مجانًا 14 يومًا.' },
+  allinone: { ar: 'الحضور والتحصيل والدرجات وواتساب والموقع والبوابة في نظام واحد. 14 يومًا مجانًا.', en: 'Attendance, fees, marks, WhatsApp, a website and a portal in one system. 14 days free.' },
 };
 
 export interface TikTokAd { name: string; campaign: string; phase: MetaAd['phase']; concept: ConceptId; lang: Lang; kind: Kind; text: string; cta: 'Learn more' | 'Sign up'; asset: string }
@@ -276,6 +351,15 @@ export const TIKTOK_ADS: TikTokAd[] = [
     name: adName(c, 'v30', 'ar'), campaign: campaignName('traffic', 'owners', MONTH2), phase: 'month 2', concept: c, lang: 'ar', kind: 'v30',
     text: TIKTOK_TEXT[c]!.ar!, cta: 'Learn more', asset: `${fileBase(c)}_ar_1080x1920_30s.mp4`,
   })),
+  // Phase 11 (K): the montage's 30 s cut and the portal's 15 s cut join month 2
+  {
+    name: adName('allinone', 'v30', 'ar'), campaign: campaignName('traffic', 'owners', MONTH2), phase: 'month 2', concept: 'allinone', lang: 'ar', kind: 'v30',
+    text: TIKTOK_TEXT.allinone!.ar!, cta: 'Learn more', asset: `${fileBase('allinone')}_ar_1080x1920_30s.mp4`,
+  },
+  {
+    name: adName('portal', 'v15', 'ar').replace('_1x1_', '_9x16_'), campaign: campaignName('traffic', 'owners', MONTH2), phase: 'month 2', concept: 'portal', lang: 'ar', kind: 'v15',
+    text: TIKTOK_TEXT.portal!.ar!, cta: 'Learn more', asset: `${fileBase('portal')}_ar_1080x1920_15s.mp4`,
+  },
   // the English pair, only if Meta's English test (month 2) brought leads
   ...(['wa', 'trial'] as const).map((c): TikTokAd => ({
     name: adName(c, 'v15', 'en').replace('_1x1_', '_9x16_'), campaign: campaignName('traffic', 'owners-en', MONTH2), phase: 'month 2', concept: c, lang: 'en', kind: 'v15',
@@ -396,6 +480,50 @@ export const AD_GROUPS: AdGroup[] = [
       'موقع للمركز وبوابة لأولياء الأمور ومحادثات واتساب، كلها مشمولة في الباقة.',
     ],
   },
+  // Phase 11 (K): three more intents, each to its feature page (pages.ts reads the seed: groups lands on the
+  // features overview until W1's /features/groups-schedules exists)
+  {
+    id: 'marks', lang: 'ar', intent: 'marks, exam results, results for parents', path: featureLanding('marks'), paths: ['الدرجات', 'النتائج'],
+    headlines: [
+      'برنامج درجات الطلاب', 'التسميع والواجب في الكشف', 'رابط نتائج لكل طالب', 'نتائج الاختبارات لولي الأمر', 'تنشر النتائج متى أردت',
+      'تقدير تلقائي لكل درجة', 'اختبار واحد لمجموعات المدرس', 'الدرجات عبر واتساب', 'من رقم مركزك على واتساب', 'الحضور والدرجات في كشف واحد',
+      'جرّب مجانًا 14 يومًا', 'دون بيانات دفع للبدء', 'يعمل على الكمبيوتر والهاتف', 'المساعد يرصد الدرجات', 'نظام إدارة مراكز تعليمية',
+    ],
+    descriptions: [
+      'سجّل التسميع والواجب في كشف الحصة، بدرجة عظمى تحددها وتقدير تلقائي لكل طالب.',
+      'أنشئ الاختبار مرة واحدة لمجموعات المدرس، وارصد درجاته، ثم انشر النتائج متى أردت.',
+      'رابط نتائج خاص لكل طالب يصل إلى ولي الأمر عبر واتساب، ويفتح دون تسجيل دخول.',
+      'جرّب ECMS Pro مجانًا 14 يومًا بكل المزايا، دون بيانات دفع.',
+    ],
+  },
+  {
+    id: 'groups', lang: 'ar', intent: 'group schedules, timetables, sessions', path: featureLanding('groups-schedules'), paths: ['المجموعات', 'المواعيد'],
+    headlines: [
+      'برنامج مواعيد المجموعات', 'جدول الحصص لمركزك', 'مواعيد أسبوعية لكل مجموعة', 'الحصص تُنشأ تلقائيًا', 'تنبيه عند تداخل المواعيد',
+      'المدرسون والمواد والقاعات', 'تسجيل الطلاب في المجموعات', 'قائمة انتظار عند الاكتمال', 'حصص اليوم في كشف الحضور', 'خطة دفع لكل مجموعة',
+      'جرّب مجانًا 14 يومًا', 'دون بيانات دفع للبدء', 'يعمل على الكمبيوتر والهاتف', 'بالعربية والإنجليزية', 'نظام إدارة مراكز تعليمية',
+    ],
+    descriptions: [
+      'أنشئ المجموعة بمادتها ومدرسها وصفها، وأضف مواعيدها الأسبوعية، فتُنشأ حصصها تلقائيًا.',
+      'تظهر حصص اليوم في كشف الحضور وعلى الرئيسية، وينبّهك النظام إن تداخل موعدان.',
+      'المدرسون والمواد والصفوف والقاعات في البيانات الأساسية، وخطة دفع لكل مجموعة.',
+      'جرّب ECMS Pro مجانًا 14 يومًا بكل المزايا، دون بيانات دفع.',
+    ],
+  },
+  {
+    id: 'chat', lang: 'ar', intent: 'a shared WhatsApp inbox for a team', path: featureLanding('whatsapp-chat'), paths: ['محادثات-واتساب', 'الفريق'],
+    headlines: [
+      'محادثات واتساب لفريق مركزك', 'كل الردود في صندوق واحد', 'يرد فريقك برقم المركز', 'دون هواتف شخصية', 'أسند المحادثة إلى زميل',
+      'الطالب المرتبط بكل رقم', 'صور ومستندات ورسائل صوتية', 'لا تظهر للمدرسين', 'واتساب للأعمال مشمول', 'المحادثات مشمولة في الباقة',
+      'جرّب مجانًا 14 يومًا', 'دون بيانات دفع للبدء', 'من رقم مركزك على واتساب', 'غير المقروءة والمسندة إليك', 'نظام إدارة مراكز تعليمية',
+    ],
+    descriptions: [
+      'ردود أولياء الأمور والطلاب على رقم مركزك تصل إلى صندوق واحد داخل النظام.',
+      'أسند المحادثة إلى زميل، وأغلقها بعد إنهائها، وتعرّف على الطالب المرتبط بكل رقم.',
+      'تظهر المحادثات لمالك المركز ومدير المركز والسكرتير، ولا تظهر للمدرسين أبدًا.',
+      'جرّب ECMS Pro مجانًا 14 يومًا بكل المزايا، دون بيانات دفع.',
+    ],
+  },
   {
     id: 'en-software', lang: 'en', intent: 'English searches for center software', path: '/en', paths: ['center-software', 'free-trial'],
     headlines: [
@@ -469,6 +597,12 @@ export const KEYWORDS: Keyword[] = [
   P('en-software', 'education center management software'), P('en-software', 'tuition center software'), P('en-software', 'tuition centre management system'),
   P('en-software', 'coaching center management software'), P('en-software', 'learning center management system'), P('en-software', 'student attendance system qr code'),
   P('en-software', 'student attendance app'), P('en-software', 'center management system egypt'),
+  // Phase 11 (K): marks, groups and schedules, the team's WhatsApp inbox
+  P('marks', 'برنامج درجات الطلاب'), P('marks', 'برنامج رصد الدرجات'), P('marks', 'برنامج رصد درجات الطلاب'), P('marks', 'برنامج نتائج الطلاب'),
+  P('marks', 'برنامج متابعة درجات الطلاب'), P('marks', 'ارسال نتائج الطلاب واتساب', true),
+  P('groups', 'برنامج جدول الحصص'), P('groups', 'برنامج مواعيد المجموعات'), P('groups', 'برنامج مواعيد الدروس الخصوصية'), P('groups', 'برنامج تنظيم مجموعات الدروس'),
+  P('groups', 'برنامج جدول مواعيد الحصص'),
+  P('chat', 'واتساب بيزنس لاكثر من موظف', true), P('chat', 'واتساب لاكثر من مستخدم', true), P('chat', 'واتساب بيزنس متعدد المستخدمين', true), P('chat', 'صندوق وارد واتساب'),
 ];
 
 /** Campaign-level negative keywords (phrase match): jobs, cracks, «free forever», government schools, courses, results, students looking for a center. */
@@ -523,7 +657,7 @@ export const BUDGET_PLAN: BudgetLine[] = [
   { phase: 'weeks 3-4', platform: 'reserve', campaign: '—', objective: '—', optimizes: '—', share: 0.1, notes: 'kept for scaling a winner by the scale rule' },
   { phase: 'month 2', platform: 'google', campaign: campaignName('leads', 'intent', MONTH2), objective: 'Search, Leads goal', optimizes: 'Maximize conversions (or tCPA = the target CPL once stable)', share: 0.35, notes: 'keep the converting ad groups; the others paused' },
   { phase: 'month 2', platform: 'google', campaign: campaignName('leads', 'brand', MONTH2), objective: 'Search, Leads goal', optimizes: 'Manual CPC', share: 0.05, notes: '' },
-  { phase: 'month 2', platform: 'meta', campaign: campaignName('leads', 'owners', MONTH2), objective: 'Leads (website)', optimizes: 'Lead', share: 0.25, notes: 'the 3 best ads + 1 new creative a week' },
+  { phase: 'month 2', platform: 'meta', campaign: campaignName('leads', 'owners', MONTH2), objective: 'Leads (website)', optimizes: 'Lead', share: 0.25, notes: 'the 3 best ads + 1 new creative a week (the pool: the portal, marks, chat, groups, team and all-in-one ads of Phase 11)' },
   { phase: 'month 2', platform: 'meta', campaign: campaignName('leads', 'retarget', MONTH2), objective: 'Leads (website)', optimizes: 'Lead', share: 0.1, notes: '+ optional p7_contact_retarget (Click-to-WhatsApp) inside this share' },
   { phase: 'month 2', platform: 'meta', campaign: `${campaignName('leads', 'teachers', MONTH2)} / ${campaignName('leads', 'lookalike', MONTH2)} / ${campaignName('leads', 'owners-en', MONTH2)}`, objective: 'Leads (website)', optimizes: 'Lead', share: 0.05, notes: 'ONE test at a time, 14 days each: teachers first, then the lookalike (source ≥ 100), then English' },
   { phase: 'month 2', platform: 'tiktok', campaign: campaignName('traffic', 'owners', MONTH2), objective: 'Traffic', optimizes: 'Landing page view', share: 0.1, notes: 'only if week 3–4 brought leads at ≤ 2× the Meta CPL; else 0 and the share goes to Meta' },

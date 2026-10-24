@@ -1,8 +1,10 @@
 /**
  * Packs the rendered kit for the owner (docs/CAMPAIGNS.md §1): `.tmp/campaign/ECMS-Pro-campaign-kit-<date>.zip`, one
  * folder per platform holding the files that platform takes (a file used by two platforms is in both folders), the
- * copy CSVs next to them, the plan's tables, this kit's manifest, docs/CAMPAIGNS.md and a README.txt. Only files of
- * the expected list (docs/campaigns/creatives.csv) whose spec check passed are packed; anything else fails the run.
+ * copy CSVs next to them, the plan's tables, this kit's manifest, docs/CAMPAIGNS.md, a README.txt and (Phase 11) the
+ * music's licence record (`music/LICENSES.md`, `music/tracks.json`, the licence snapshot). Only files of the expected
+ * list (docs/campaigns/creatives.csv) whose spec check passed are packed, and only videos whose bed is a licensed track
+ * whose download matches the record's sha256 (never the DEV-ONLY placeholder); anything else fails the run.
  *
  * A small ZIP writer (no dependency): PNG / MP4 stored (already compressed), text deflated, UTF-8 names, CRC-32 from
  * node:zlib, one fixed timestamp (the kit's date) so the archive's bytes depend only on its contents.
@@ -14,13 +16,14 @@ import { resolve } from 'node:path';
 import { crc32, deflateRawSync } from 'node:zlib';
 import { csvFiles, parseCsv } from './docs.js';
 import { BUDGET, MONTH, WA_SALES } from './copy.js';
-import { KIT, OUT, ROOT, SAFE } from './kit.js';
+import { CONCEPTS, KIT, OUT, ROOT, SAFE } from './kit.js';
+import { MUSIC_SRC, musicProblems, musicRecord } from './music.js';
 import { PACK, PRICE } from './prices.js';
 
-interface Entry { name: string; data: Buffer; compress: boolean }
+export interface Entry { name: string; data: Buffer; compress: boolean }
 
 /** Cairo's date (the kit's name and every entry's timestamp). */
-function today(): string {
+export function today(): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 }
 
@@ -95,8 +98,17 @@ const COPY_FOR: Record<string, string[]> = {
   plan: ['utm-urls.csv', 'budget-plan.csv', 'audiences.csv', 'creatives.csv'],
 };
 
+/** The music's licence record, packed with the kit and the tour (`music/…`). */
+export function musicEntries(root: string): Entry[] {
+  const rec = musicRecord();
+  const files = ['LICENSES.md', 'tracks.json', rec.licence.snapshot, ...rec.tracks.map((t) => t.snapshot)];
+  return [...new Set(files)].map((f) => ({ name: `${root}/music/${f}`, data: readFileSync(resolve(MUSIC_SRC, f)), compress: true }));
+}
+
 function readme(date: string, counts: Record<string, Record<string, number>>, total: number): string {
   const line = (p: string) => Object.entries(counts[p] ?? {}).map(([k, n]) => `${n} ${k}`).join(', ');
+  const rec = musicRecord();
+  const concepts = CONCEPTS.map((c) => `${c.name} (${c.title})`).join(';\n  ');
   return `ECMS Pro — campaign kit ${date}
 =====================================
 
@@ -121,27 +133,34 @@ tiktok/   TikTok (${line('tiktok')})
           videos 1080x1920 15 s and 30 s; images 1080x1920. tiktok-ads.csv: ad text ≤ 100, CTA, final URL.
 plan/     utm-urls.csv (the ready URL of every ad), budget-plan.csv (under ${BUDGET.ceiling.toLocaleString('en-US')} EGP a month),
           audiences.csv, creatives.csv (every creative and where it goes).
-manifest.csv  every file with its size, duration, fps, codec, bytes, the on-image text share and its spec check.
+manifest.csv  every file with its size, duration, fps, codec, audio (measured LUFS and true peak, the music track),
+          bytes, the on-image text share and its spec check.
+music/    the music's licence record: LICENSES.md (read it before uploading), tracks.json, the licence text as of
+          ${rec.licence.retrieved} (licences/). Keep it: it is the proof against a copyright claim.
 
 File names
 ----------
 <concept>_<ar|en>_<width>x<height>.png            e.g. whatsapp_ar_1080x1350.png
 <concept>_<ar|en>_<width>x<height>_<15|30>s.mp4   e.g. fees_ar_1080x1920_15s.mp4
-concepts: whatsapp (WhatsApp messages with ticks), attendance (cards and self check-in), fees (fees and receipts),
-website (the center website), portal (the guardian portal), trial (all in one, 14 days free).
+Every concept has images in both languages and four videos in Arabic AND English. The concepts:
+  ${concepts}.
 
 Specs (checked for every file, see manifest.csv)
 ------------------------------------------------
 - Images: PNG at the exact size; overlay text under 20% of the picture; under 5 MB (Google) / 30 MB (Meta).
-- Videos: H.264 High, 30 fps, exactly 15 or 30 s, NO audio track (silent by decision; captions are burnt in),
-  faststart. 9:16 texts stay inside the Reels / Stories / TikTok safe zone (top ${SAFE.tall.top} px, bottom ${SAFE.tall.bottom} px,
-  left ${SAFE.tall.left} px, right ${SAFE.tall.right} px free of text).
+- Videos: H.264 High, 30 fps, exactly 15 or 30 s, faststart, ONE AAC track (48 kHz stereo): licensed background music
+  (the owner's choice of 2026-10-24; ${rec.library.name}, ${rec.licence.name}, no credit needed) at -14 LUFS, true peak
+  at most -1.5 dBTP; the captions are burnt in, so the message holds with the sound off. 9:16 texts stay inside the
+  Reels / Stories / TikTok safe zone (top ${SAFE.tall.top} px, bottom ${SAFE.tall.bottom} px, left ${SAFE.tall.left} px, right ${SAFE.tall.right} px
+  free of text).
+- TikTok: upload the videos as they are, with their own music; never add music from TikTok's library to an ad.
 
 Names and links
 ---------------
 Campaigns: p7_<objective>_<audience>_<yyyymm> (this kit: ${MONTH}); ads: the utm_content of plan/utm-urls.csv.
 Landing pages: https://ecms.tadreb.live/p/whatsapp-messages, /p/attendance-reception, /p/fees-receipts,
-/p/center-website, /p/learning-video, /, /pricing. Sales WhatsApp: ${WA_SALES.display}.
+/p/center-website, /p/learning-video, /, /pricing, and the feature pages (/features/portal, /features/marks,
+/features/roles, /features/whatsapp-chat, /features/groups-schedules). Sales WhatsApp: ${WA_SALES.display}.
 
 Claims: only what the product does (14-day trial without payment details; «الباقة الأساسية» ${PRICE.basic.month} EGP a month or
 ${PRICE.basic.year} EGP a year and «باقة التعلّم» ${PRICE.learning.month} EGP a month or ${PRICE.learning.year} a year, VAT included; extra learning
@@ -159,11 +178,15 @@ function main(): void {
   const date = di >= 0 ? process.argv[di + 1]! : today();
   const manifestPath = resolve(KIT, 'manifest.json');
   if (!existsSync(manifestPath)) throw new Error('no manifest: run scripts/campaign/render.ts first');
-  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as { file: string; checks: string; platforms: string[]; kind: string }[];
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as { file: string; checks: string; platforms: string[]; kind: string; audio: string; music: string }[];
   const byFile = new Map(manifest.map((m) => [m.file, m]));
   const expected = parseCsv(csvFiles().get('creatives.csv')!).slice(1).map((r) => r[0]!);
   const missing = expected.filter((f) => byFile.get(f)?.checks !== 'ok' || !existsSync(resolve(KIT, f)));
   if (missing.length) throw new Error(`not packing a kit with missing or failing files:\n  ${missing.join('\n  ')}`);
+  // Phase 11: only licensed music — every video's bed a downloaded track with the record's sha256, never the placeholder
+  const unlicensed = expected.filter((f) => byFile.get(f)!.kind === 'video' && (byFile.get(f)!.audio !== 'aac' || !byFile.get(f)!.music || byFile.get(f)!.music.startsWith('PLACEHOLDER')));
+  const music = musicProblems(true);
+  if (unlicensed.length || music.length) throw new Error(`not packing a kit without its licensed music:\n  ${[...music, ...unlicensed.map((f) => `${f}: ${byFile.get(f)!.music || 'no music'}`)].join('\n  ')}`);
 
   const root = `ECMS-Pro-campaign-kit-${date}`;
   const entries: Entry[] = [];
@@ -183,6 +206,7 @@ function main(): void {
   for (const [folder, names] of Object.entries(COPY_FOR)) for (const n of names) entries.push({ name: `${root}/${folder}/${n}`, data: Buffer.from(csv.get(n)!, 'utf8'), compress: true });
   entries.push({ name: `${root}/manifest.csv`, data: readFileSync(resolve(KIT, 'manifest.csv')), compress: true });
   entries.push({ name: `${root}/CAMPAIGNS.md`, data: readFileSync(resolve(ROOT, 'docs/CAMPAIGNS.md')), compress: true });
+  entries.push(...musicEntries(root));
   const total = entries.length + 1;
   entries.unshift({ name: `${root}/README.txt`, data: Buffer.from(readme(date, counts, total), 'utf8'), compress: true });
   entries.sort((a, b) => (a.name.endsWith('README.txt') ? -1 : b.name.endsWith('README.txt') ? 1 : a.name.localeCompare(b.name)));

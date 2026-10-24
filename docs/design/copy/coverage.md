@@ -37,3 +37,29 @@ must say more), **—** (deliberately not covered; the reason is in the row).
 | 29 | Desktop app | `desktop` «قريبًا» have, unchanged | — | — (not released) | — | excluded |
 | 30 | Mobile app | — | 22 held (`apps` gate) | — (paused by the owner, 2026-10-22) | — | excluded |
 | 31 | Platform console | — | — | — (internal) | — | excluded |
+
+## K: the kit and tour columns (package K, 2026-10-24)
+
+Closed on `p11-k` (the integrator ticks the rows when the other columns close): every kit concept named above has its
+pictures (5 sizes) and its videos (4 formats, 15 s and 30 s) in Arabic AND English, with the licensed music
+(`scripts/campaign/music/tracks.json`), and every tour chapter is in `docs/design/copy/tour.md` and rendered by
+`scripts/campaign/tour.ts`.
+
+| Kit concept | Rows | Landing |
+|---|---|---|
+| `trial` | 1, 28 | `/` |
+| `allinone` **new** | 1, 2, 5 (a montage of every feature but «التعلّم»; the Basic plan's price) | `/` |
+| `groups` **new** | 3, 4 | `/features/groups-schedules` |
+| `team` **new** | 6, 7, 18, 24 | `/features/roles` |
+| `attendance` | 8, 9 | `/p/attendance-reception` |
+| `fees` | 10, 11, 12 | `/p/fees-receipts` |
+| `marks` **new** | 13 | `/features/marks` |
+| `whatsapp` | 14, 15 | `/p/whatsapp-messages` |
+| `chat` **new** | 15, 16 | `/features/whatsapp-chat` |
+| `website` | 17 | `/p/center-website` |
+| `portal` (videos **new**) | 19 | `/features/portal` |
+| `learning` | 20, 21, 22 | `/p/learning-video` |
+| price chips | 27 | — |
+
+Tour chapters 0–15 cover rows 1–22 and 24, 27, 28 as the «Tour ch.» column says (23, 25, 26 and 29–31 stay out by
+design). After the merge with `p11-int` the kit and the tour use W1's and W2's new shots (docs/CAMPAIGNS.md §3.3).
