@@ -13,8 +13,9 @@
  *  - The mix (`makeBed`): the track's slice from its offset, 48 kHz stereo, a 0.5 s fade in and a 1.5 s fade out ending
  *    with the video (over its end card), then a TWO-PASS loudnorm — measured first, then applied with the measured
  *    values (linear when the track allows it) — to −14 LUFS integrated for the ads and the tour's master, −16 LUFS for
- *    the site's tour, the limiter at −2 dBTP so the encoded AAC (160k, 128k for the site) measures ≤ −1.5 dBTP; then
- *    measured again (ebur128) and refused outside ±1 LU or above −1.5 dBTP.
+ *    the site's tour; a limiter at 4× the sample rate and ffmpeg's «fast» AAC coder (160k, 128k for the site) keep the
+ *    ENCODED true peak ≤ −1.5 dBTP (the ceiling and a make-up gain searched against the measured file); then measured
+ *    again (ebur128) and refused outside ±1 LU or above −1.5 dBTP.
  *  - Each concept plays one of the three ad tracks from its own offset (AD_BEDS), so the ads never all open on the
  *    same bar.
  *
