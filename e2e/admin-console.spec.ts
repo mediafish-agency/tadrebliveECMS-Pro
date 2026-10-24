@@ -11,14 +11,19 @@
  *  5. (door) the console's old paths answer 308 to /admin with the query kept;
  *  6. (door) the generic alerts list (/m/ops-alert) and an alert's record read like the dashboard card: the kind, the
  *     subject (a finding and its number, the card plugin's setup, the billing system's error) and the details as labelled
- *     rows — never their codes — on a desktop in Arabic and on a phone in English (small fixes 2026-10-21).
+ *     rows — never their codes — on a desktop in Arabic and on a phone in English (small fixes 2026-10-21);
+ *  7. sales (sales.ts): «تنبيه المبيعات» in «التسجيل الذاتي» (off, the owner's phone; on without a phone is refused
+ *     before anything is sent; saved in E.164), and a new center's activity — the centers list's column and badge, the
+ *     center's «النشاط» card, the dashboard's «بدء العمل خلال 3 أيام» — on a desktop in Arabic and on a phone in English.
  */
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { API, TID, cairoToday, type PlatformRole } from '@ecms/shared';
-import { consolePath, createStaff, freshPage, ownerApi, provisionCenter, runStamp, signIn, target, type Target, type Watch } from './helpers/door.js';
+import { API, TID, cairoToday, type PlatformRole, type PlatformSettings, type TenantActivityDto } from '@ecms/shared';
+import {
+  consolePath, createStaff, freshPage, getPlatformSetting, ownerApi, provisionCenter, runStamp, setPlatformSetting, signIn, target, type Target, type Watch,
+} from './helpers/door.js';
 import { switchLanguage } from './helpers/auth.js';
 import { ackOpsAlerts, seedOpsAlerts } from './helpers/ops-alerts.js';
-import { fillIn } from './helpers/ui.js';
+import { expectTextContains, fillIn } from './helpers/ui.js';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -264,6 +269,96 @@ test('the alerts list and an alert read in words: the kind, the subject, the det
     await phone.ctx.close();
   } finally {
     ackOpsAlerts(ids);
+  }
+});
+
+test('sales: the new-trial alert\'s switch, and a new center\'s activity in the list, on its page and on the dashboard', async ({ browser }) => {
+  test.setTimeout(3 * 60_000);
+  const { page } = owner;
+  const api = await ownerApi(t);
+  const before = await setPlatformSetting<PlatformSettings['sales']>(api, 'sales', () => ({ trialAlert: { enabled: false, phone: '+201125353363' } }));
+  try {
+    // «التسجيل الذاتي»: the second card, off, the owner's phone in its local form
+    await page.goto(`${t.consoleUrl}/settings/signup`);
+    const card = page.getByTestId(TID.admin.salesAlert);
+    await expect(card).toContainText('تنبيه المبيعات بكل مركز جديد');
+    await expect(card).toContainText('رقم محمول المبيعات');
+    await expect(card).toContainText('mediafish');
+    await expect(card).not.toContainText(/odoo/i);
+    const sw = page.getByTestId(TID.admin.salesAlertEnabled);
+    const phoneField = page.getByTestId(TID.admin.salesAlertPhone);
+    await expect(sw).not.toBeChecked();
+    await expect(phoneField).toHaveValue('01125353363');
+    // on without a phone: the field says why, nothing is sent
+    let sent = false;
+    const onRequest = (r: { url(): string; method(): string }) => { if (r.method() === 'PUT' && r.url().includes(API.platform.settings('sales'))) sent = true; };
+    page.on('request', onRequest);
+    await sw.click();
+    await expect(sw).toBeChecked();
+    await phoneField.fill('');
+    await page.getByTestId(TID.admin.salesAlertSave).click();
+    await expect(card.locator('tui-error')).toContainText('أدخل رقم المحمول لتشغيل التنبيه');
+    page.off('request', onRequest);
+    expect(sent, 'switching on without a phone is not sent').toBe(false);
+    // a phone typed with spaces: saved in E.164
+    await phoneField.fill('0100 123 4567');
+    const saved = page.waitForResponse((r) => new URL(r.url()).pathname === API.platform.settings('sales') && r.request().method() === 'PUT');
+    await page.getByTestId(TID.admin.salesAlertSave).click();
+    expect((await saved).status()).toBe(200);
+    await expect(phoneField).toHaveValue('01001234567');
+    expect(await getPlatformSetting(api, 'sales')).toEqual({ trialAlert: { enabled: true, phone: '+201001234567' } });
+  } finally {
+    await setPlatformSetting<PlatformSettings['sales']>(api, 'sales', () => before);
+  }
+
+  // a new center: its activity is read right after its provisioning
+  const center = await provisionCenter(api, { platform: t.platformUrl });
+  await expect.poll(async () => (await api.get<TenantActivityDto>(API.platform.tenantActivity(center.tenantId))).computedAt, {
+    message: 'the new center\'s activity is read', timeout: 30_000,
+  }).not.toBeNull();
+  // the centers list: the activity column in words and the badge
+  await page.goto(`${t.consoleUrl}/m/tenant`);
+  const row = page.getByTestId(TID.list.table).locator('tr', { hasText: center.slug });
+  await expect(row).toContainText('طلاب: 0 · مجموعات: 0 · حضور: 0');
+  await expect(row).toContainText('في أيامه الأولى');
+  // its page: the «النشاط» card
+  await page.goto(`${t.consoleUrl}/m/tenant/${center.tenantId}`);
+  const panel = page.getByTestId(TID.admin.activityPanel);
+  await expect(panel.getByTestId(TID.admin.activation)).toHaveAttribute('data-activation', 'waiting');
+  await expect(panel.getByTestId(TID.admin.activation)).toContainText('في أيامه الأولى');
+  await expectTextContains(panel.getByTestId(TID.admin.activityRow('students')), '0');
+  await expect(panel.getByTestId(TID.admin.activityRow('firstAttendanceAt'))).toContainText('لم يحدث بعد');
+  await expect(panel).toContainText('72 ساعة');
+  // the dashboard: the block under the signup funnel (this center is in its first days)
+  await page.goto(`${t.consoleUrl}/dashboard`);
+  await expect(page.getByTestId(TID.admin.funnel).getByTestId(TID.admin.activation)).toContainText('في أيامها الأولى');
+
+  // a phone, in English: the card, the list's cards, the settings card — nothing wider than the screen
+  const phone = await signedIn(browser, t.ownerEmail!, t.ownerPassword!);
+  await switchLanguage(phone.page, 'en');
+  try {
+    await phone.page.setViewportSize({ width: 390, height: 844 });
+    const noSideScroll = async (where: string) =>
+      expect(await phone.page.evaluate(() => document.documentElement.scrollWidth), `${where}: no horizontal scroll at 390 px`).toBeLessThanOrEqual(390);
+    await phone.page.goto(`${t.consoleUrl}/m/tenant/${center.tenantId}`);
+    const p = phone.page.getByTestId(TID.admin.activityPanel);
+    await expect(p).toContainText('Activity');
+    await expect(p.getByTestId(TID.admin.activation)).toContainText('In its first days');
+    await expect(p).toContainText('Sessions with attendance');
+    await noSideScroll('the center');
+    await phone.page.goto(`${t.consoleUrl}/m/tenant`);
+    const cards = phone.page.locator('ecms-mobile-cards');
+    // a phone's card: the name, the slug and the activation badge (its first list columns); the counts are on the center's card
+    await expect(cards.locator('button.card', { hasText: center.slug })).toContainText('In its first days');
+    await noSideScroll('the centers');
+    await phone.page.goto(`${t.consoleUrl}/settings/signup`);
+    await expect(phone.page.getByTestId(TID.admin.salesAlert)).toContainText('Alert sales about every new center');
+    await noSideScroll('the settings');
+  } finally {
+    // the owner's language back (a saved preference would follow the other tests' sessions)
+    await phone.page.setViewportSize({ width: 1440, height: 900 });
+    await switchLanguage(phone.page, 'ar');
+    await phone.ctx.close();
   }
 });
 

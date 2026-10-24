@@ -330,6 +330,13 @@
       "paying": "Paid",
       "empty": "No leads or signups in this period",
       "note": "The source comes from the visit link's campaign tags (utm) and click ids. «Centers created» and «Paid» count those signups."
+    },
+    "activation": {
+      "title": "Started within 3 days",
+      "value": "{{activated}} of {{centers}}",
+      "caption": "Of the centers created in the last {{days}} days whose first 72 hours are over: those that took their first attendance within them.",
+      "waiting": "Centers in their first days: {{n}}",
+      "empty": "No center past its first 3 days in this period"
     }
   },
   "subscription": {
@@ -1786,5 +1793,28 @@
       "learning": "Learning",
       "video": "Protected video"
     }
+  },
+  "activity": {
+    "title": "Activity",
+    "hint": "From the center's database, updated every hour",
+    "cell": "Students: {{students}} · Groups: {{groups}} · Attendance: {{sessions}}",
+    "counts": {
+      "students": "Students",
+      "groups": "Groups",
+      "sessionsTaken": "Sessions with attendance",
+      "attendanceMarks": "Attendance marks",
+      "payments": "Payments"
+    },
+    "firstsTitle": "First time",
+    "firsts": {
+      "firstStudentAt": "First student",
+      "firstGroupAt": "First group",
+      "firstAttendanceAt": "First attendance",
+      "firstPaymentAt": "First payment"
+    },
+    "notYet": "Not yet",
+    "window": "A center has started when it takes its first attendance within {{hours}} hours of its creation.",
+    "computedAt": "Updated {{at}}",
+    "notComputed": "This center has not been read yet. Active centers are read every hour."
   }
 }

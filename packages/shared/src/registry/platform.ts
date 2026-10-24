@@ -136,19 +136,20 @@ export const tenantModel: ModelDef = {
   fields: {
     slug: { type: 'char', label: { ar: 'المعرّف', en: 'Slug' }, readonly: true, search: true, sort: true, list: true, exp: true },
     nameAr: { type: 'char', label: { ar: 'اسم المركز', en: 'Name (AR)' }, required: true, search: true, sort: true, list: true, exp: true },
+    // the centers' activity (sales.ts; tenant_activity, read hourly from each center's database): the activation badge —
+    // right after the name, so a phone's card shows it too (its two secondary lines are the first list columns) — and
+    // «students · groups · sessions taken» (the console's display format puts their labels on them)
+    activation: { type: 'selection', label: { ar: 'بدء العمل', en: 'Activation' }, options: TENANT_ACTIVATION_OPTIONS, sql: ACTIVATION_SQL, filter: true, groupBy: true, list: true, exp: true },
+    activity: {
+      type: 'char', label: { ar: 'النشاط', en: 'Activity' }, list: true,
+      sql: "(select concat_ws(' · ', a.metrics ->> 'students', a.metrics ->> 'groups', a.metrics ->> 'sessionsTaken') from tenant_activity a where a.tenant_id = t.id)",
+    },
     nameEn: { type: 'char', label: { ar: 'الاسم بالإنجليزية', en: 'Name (EN)' }, search: true, list: 'optional', exp: true },
     primaryDomain: { type: 'char', label: { ar: 'النطاق', en: 'Domain' }, sql: '(select d.domain from tenant_domains d where d.tenant_id = t.id and d.is_primary limit 1)', list: true, exp: true },
     status: { type: 'selection', label: { ar: 'الحالة', en: 'Status' }, options: TENANT_STATUS, readonly: true, filter: true, groupBy: true, list: true, exp: true },
     // «اشتراك المركز» (the legacy `plan` column is no longer shown: every new row gets 'trial' and nothing reads it)
     subscriptionPlan: { type: 'char', label: { ar: 'الباقة', en: 'Plan' }, sql: "(select p.name ->> 'ar' from subscriptions s join plans p on p.id = s.plan_id where s.tenant_id = t.id)", filter: true, list: true, exp: true },
     subscriptionState: { type: 'selection', label: { ar: 'حالة الاشتراك', en: 'Subscription' }, options: SUBSCRIPTION_STATE_OPTIONS, sql: '(select s.state from subscriptions s where s.tenant_id = t.id)', filter: true, list: true, exp: true },
-    // the centers' activity (sales.ts; tenant_activity, read hourly from each center's database): «students · groups ·
-    // sessions taken» (the console's display format puts their labels on them) and the activation badge
-    activity: {
-      type: 'char', label: { ar: 'النشاط', en: 'Activity' }, list: true,
-      sql: "(select concat_ws(' · ', a.metrics ->> 'students', a.metrics ->> 'groups', a.metrics ->> 'sessionsTaken') from tenant_activity a where a.tenant_id = t.id)",
-    },
-    activation: { type: 'selection', label: { ar: 'بدء العمل', en: 'Activation' }, options: TENANT_ACTIVATION_OPTIONS, sql: ACTIVATION_SQL, filter: true, groupBy: true, list: true, exp: true },
     access: { type: 'selection', label: { ar: 'صلاحية الوصول', en: 'Access' }, options: ACCESS_MODE_OPTIONS, readonly: true, filter: true, groupBy: true, list: 'optional', exp: true },
     source: { type: 'selection', label: { ar: 'مصدر الإنشاء', en: 'Source' }, options: TENANT_SOURCE_OPTIONS, readonly: true, filter: true, groupBy: true, list: 'optional', exp: true },
     ownerName: { type: 'char', label: { ar: 'اسم المالك', en: 'Owner' }, search: true, list: 'optional', exp: true },

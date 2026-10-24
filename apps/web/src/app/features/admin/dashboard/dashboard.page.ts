@@ -21,7 +21,7 @@ import { PLATFORM_SCOPE } from '../platform-api';
 import { PlatformAccess } from '../platform-access';
 import { AlertsCard } from './alerts-card';
 import {
-  KPI_META, KPI_SECOND_LINE, SERIES_CHARTS, addDays, alertFromRecord, fallbackDashboard, funnelRows, kpiByKey, kpiDelta, kpiGroups, kpiTone,
+  KPI_META, KPI_SECOND_LINE, SERIES_CHARTS, activationFigure, addDays, alertFromRecord, fallbackDashboard, funnelRows, kpiByKey, kpiDelta, kpiGroups, kpiTone,
   leadStatusRows,
   seriesPoints, vitalRating, type VitalKey, type VitalRating,
 } from './dashboard-figures';
@@ -33,7 +33,8 @@ const VITAL_ICON: Record<VitalRating, string> = { good: 'circle-check', needs: '
 
 /**
  * /admin/dashboard «لوحة المتابعة» (docs/SAAS-DESIGN.md §5.6): the KPI tiles (shared kpi-card), «يحتاج إلى متابعة»
- * (open ops alerts with «إغلاق التنبيه»), the signup funnel, the 90-day small multiples from platform_metrics_daily,
+ * (open ops alerts with «إغلاق التنبيه»), the signup funnel with the new centers' activation under it («بدء العمل خلال 3
+ * أيام»), the 90-day small multiples from platform_metrics_daily,
  * leads by status, «حسب المصدر — آخر 30 يومًا» (Phase 7: leads and signups per ad channel, the centers created and the
  * ones that paid) and the public sites' Web Vitals (p75). Data: GET API.platform.dashboard (A3). While that endpoint is
  * missing, the page builds what the engine can answer (subscriptions by state, leads by status, open alerts) and says
@@ -85,6 +86,8 @@ export class AdminDashboardPage {
   private readonly kpiMap = computed(() => kpiByKey(this.data()?.kpis));
   protected readonly funnel = computed(() => funnelRows(this.data()?.funnel));
   protected readonly funnelEmpty = computed(() => this.funnel().every((r) => !r.count));
+  /** «بدء العمل خلال 3 أيام» under the funnel (sales.ts; tenant:read — null otherwise, or from an older API) */
+  protected readonly activation = computed(() => activationFigure(this.data()?.activation));
   protected readonly leads = computed(() => leadStatusRows(this.data()?.leadsByStatus));
   protected readonly leadsTotal = computed(() => this.leads().reduce((n, r) => n + r.count, 0));
   protected readonly series = computed(() => {

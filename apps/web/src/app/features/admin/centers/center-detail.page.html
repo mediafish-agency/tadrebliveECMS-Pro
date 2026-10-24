@@ -99,6 +99,9 @@
         </div>
 
         <div class="col">
+          <!-- sales: did the center start using ECMS Pro in its first days (its activity, read hourly) -->
+          <ecms-activity-panel [tenantId]="t.id" />
+
           @if (actions().length) {
             <section class="card">
               <header class="section-header">
