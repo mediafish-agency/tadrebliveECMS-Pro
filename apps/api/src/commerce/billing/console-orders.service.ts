@@ -379,7 +379,8 @@ export class ConsoleOrdersService {
     if (!r.res.ok) {
       const x = r.res;
       if (x.reason === 'exists') throw billingError('checkout_blocked', { blockedBy: x.invoiceId ? 'invoice_open' : 'order_open', orderId: x.orderId ?? null, invoiceId: x.invoiceId ?? null });
-      throw billingError('checkout_blocked', { blockedBy: x.reason === 'free_plan' ? 'founding' : x.reason === 'not_test_tenant' ? 'test_tenant_only' : x.reason });
+      // re-review N4: the issuer's reasons in the console's words (SAAS_CHECKOUT_BLOCKS; `addon_refused` has its own label)
+      throw billingError('checkout_blocked', { blockedBy: consoleBlock(x.reason) });
     }
     if (r.ops.length) await this.worker.runNow(r.ops, RUN_NOW_MS);
     return { ...(await this.detail(r.res.orderId)), queued: true };
@@ -418,6 +419,10 @@ export async function consoleIssueChoice(
   }
   return { plan, price, addons };
 }
+
+/** An issuer's refusal as the console's checkout block (its label: platform.billing.errors.blocked.<block>). */
+export const consoleBlock = (reason: string): string =>
+  ({ free_plan: 'founding', not_test_tenant: 'test_tenant_only', no_price: 'price_not_set' } as Record<string, string>)[reason] ?? reason;
 
 /** Unfinished ops of the current environment matching `where`. */
 async function opIds(where: SQL): Promise<number[]> {

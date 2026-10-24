@@ -4,7 +4,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { PLATFORM_ROLES, platformPermsFor, type SaasBillingReadiness, type SaasInvoiceAdminDto, type SaasOrderAdminDto } from '@ecms/shared';
 import { PLATFORM_MENU, platformNavCan, visibleMenu } from '../../../core/layout/menu';
 import {
-  AGING_TONE, MODE_SWITCH_REFUSALS, READINESS_KEYS, attemptStatusKey, barPct, billingAdminErrorKey, cartReadiness,
+  AGING_TONE, CONSOLE_CHECKOUT_BLOCKS, MODE_SWITCH_REFUSALS, READINESS_KEYS, attemptStatusKey, barPct, billingAdminErrorKey, cartReadiness,
   creditAmountError, creditCapped, creditCeiling, defaultRevenueRange, eventOutcomeText, invoiceActions, isReadinessKey, linesView, modeSwitchRefusal, orderActions,
   readinessBlockers, readinessFailed, readinessRows, shiftMonth,
 } from './billing-view';
@@ -194,13 +194,13 @@ describe('the console menu «الفواتير» (saas-invoice:read)', () => {
 describe('the console\'s words exist in both languages (platform scope)', () => {
   it('every readiness item, reconciliation finding, action and its hints, refusal, issue block', async () => {
     const {
-      SAAS_READINESS_KEYS, SAAS_RECONCILE_MISMATCHES, SAAS_ADMIN_INVOICE_ACTIONS, SAAS_CHECKOUT_BLOCKS, SAAS_AGING_BUCKETS, SAAS_BILLING_OP_STATES, SAAS_CLOSE_MISSING_REFUSALS,
+      SAAS_READINESS_KEYS, SAAS_RECONCILE_MISMATCHES, SAAS_ADMIN_INVOICE_ACTIONS, SAAS_AGING_BUCKETS, SAAS_BILLING_OP_STATES, SAAS_CLOSE_MISSING_REFUSALS,
     } = await import('@ecms/shared');
     const get = (o: unknown, path: string) => path.split('.').reduce<unknown>((x, k) => (x && typeof x === 'object' ? (x as Record<string, unknown>)[k] : undefined), o);
     const keys = [
       ...SAAS_READINESS_KEYS.map((k) => `billing.readiness.items.${k}`), ...SAAS_RECONCILE_MISMATCHES.map((k) => `billing.reconcile.kinds.${k}`),
       ...SAAS_ADMIN_INVOICE_ACTIONS.flatMap((a) => [`billing.actions.${a}`, `billing.actions.${a}Hint`, `billing.actions.${a}Short`]),
-      ...SAAS_CHECKOUT_BLOCKS.map((b) => `billing.errors.blocked.${b}`), ...SAAS_AGING_BUCKETS.map((b) => `billing.aging.buckets.${b}`),
+      ...CONSOLE_CHECKOUT_BLOCKS.map((b) => `billing.errors.blocked.${b}`), ...SAAS_AGING_BUCKETS.map((b) => `billing.aging.buckets.${b}`),
       ...SAAS_BILLING_OP_STATES.map((s) => `billing.opStates.${s}`),
       ...['notOpen', 'noReference', 'paid', 'void', 'paymentPending', 'notPosted'].map((w) => `billing.why.${w}`),
       // «إغلاق محليًا»: the dialog's note, the toast, every refusal
@@ -258,6 +258,10 @@ describe('cart payments: mirror invoices and the order actions', () => {
     expect(billingAdminErrorKey(err(409, 'payment_in_progress'))).toBe('platform.billing.errors.payment_in_progress');
     expect(billingAdminErrorKey(err(409, 'invoice_state_conflict', { why: 'order_mirror' }))).toBe('platform.billing.errors.order_mirror');
     expect(billingAdminErrorKey(err(409, 'checkout_blocked', { blockedBy: 'order_open' }))).toBe('platform.billing.errors.blocked.order_open');
+    // re-review N4: the issuer's addon_refused and the console's period_start have their words; anything else is the generic refusal
+    expect(billingAdminErrorKey(err(409, 'checkout_blocked', { blockedBy: 'addon_refused' }))).toBe('platform.billing.errors.blocked.addon_refused');
+    expect(billingAdminErrorKey(err(409, 'checkout_blocked', { blockedBy: 'period_start' }))).toBe('platform.billing.errors.blocked.period_start');
+    expect(billingAdminErrorKey(err(409, 'checkout_blocked', { blockedBy: 'no_price' }))).toBe('platform.billing.errors.checkout_blocked');
     const ready = (ok: boolean) => ({
       environment: 'test', ready: ok, checkedAt: '', items: [{ key: 'cart_api', ok, required: false, detail: null }, { key: 'cart_methods', ok: true, required: false, detail: 'card' }],
     }) as SaasBillingReadiness;
