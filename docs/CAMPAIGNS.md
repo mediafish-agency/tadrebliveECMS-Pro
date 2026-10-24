@@ -1142,3 +1142,28 @@ Headlines: «مقررات وفيديو محمي لطلاب مركزك» · «ف�
 Descriptions: «باقة التعلّم 1,640 ج.م شهريًا» · «تجربة مجانية 14 يومًا»
 
 </details>
+
+### 13.2 v3: rebuilt from scratch, image + video ads, lifetime budget (2026-10-24, owner: «again from scratch and i need images and video ads and liftime budgut»)
+
+The owner deleted v1/v2 (no campaign or draft left; nothing had spent). v3 is one campaign, one ad set, 12 ads, every ad on an existing
+creative id (never inline; §13 lesson):
+
+| Object | ID | Settings |
+|---|---|---|
+| Campaign | `120250303493740430` `p7_leads_owners_202611_lifetime` | OUTCOME_LEADS, CBO **lifetime 20,000 EGP**, ends 2026-11-23 23:59 Cairo, lowest cost |
+| Ad set | `120250303497180430` `M-A1_eg_broad_signup_img+vid` | Egypt (home/recent), 22+, Advantage+ audience and placements, CompleteRegistration on pixel `1592197298774594`, ends with the campaign |
+
+- **Video ads** (`*-vid15_v3`): placement-customized, the 1:1 15 s video in feeds and the 9:16 15 s video in Facebook/Instagram Stories and Reels; primary text = §13.1's text 1 (the owner/center angle), headline 1, description 1.
+- **Image ads** (`*-img_v3`): placement-customized, the **4:5** image in feeds and the **9:16** image in Stories and Reels (both uploaded 2026-10-24 via the bucket, then deleted from it); primary text = §13.1's text 2 (the tutor angle, or the center angle for groups), headline 2, description 2.
+- Links: `utm_campaign=p7_leads_owners_202611`, `utm_content=<ad name>`. CTA SIGN_UP, display link `ecms.tadreb.live`. Draft validation: 14/14 VALIDATED, 0 errors.
+
+| Concept | Landing | Video ad / creative | Image ad / creative |
+|---|---|---|---|
+| all | `/` | `120250303526830430` / `1375315437762878` | `120250303526980430` / `2511218266030419` |
+| attend | `/p/attendance-reception` | `120250303527030430` / `1540223721245340` | `120250303527170430` / `2004330623567068` |
+| wa | `/p/whatsapp-messages` | `120250303528770430` / `1405892604959008` | `120250303528880430` / `1868640254318719` |
+| fees | `/p/fees-receipts` | `120250303529140430` / `1383900743819401` | `120250303529500430` / `2292700064861476` |
+| groups | `/features/groups-schedules` | `120250303530960430` / `1100261912981705` | `120250303531030430` / `1720578329523475` |
+| learn | `/p/learning-video` | `120250303531170430` / `1669415361449187` | `120250303531510430` / `1809884720279008` |
+
+Image hashes 4:5 / 9:16: allinone `0283649b433f52e7f540320f1ffa4f65` / `5290c498d8b43f1f993738e15bbe47ac`, attendance `e8f9826d3217457fb5b55c4dd687728c` / `83694c44ceb4a6361fbbf7fe7e775570`, whatsapp `6189d4f0dba2e026bdbbb38384b7fa12` / `82e65525a81f358f3a66406b99ef27ee`, fees `75d88da40eba764f62563027b0c055a4` / `9bdfda94733fef21ea202166cd77429f`, groups `8c793b77acaabff20844ca6ae696c853` / `c5dd0135bfe30c895a1a75edccbffe63`, learning `6f22710115b5d0ffa8e9f00cf6baadd5` / `1eed267e157bda258325f8b08e710a9b`.
