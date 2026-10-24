@@ -1678,7 +1678,12 @@ Rules (in addition to §18.1, which all still apply):
   environment_not_configured` (nothing stored, as v1.2). The order stores its lines with Odoo's split per line.
 - **Natural key** (§18.1): a repeat with ANOTHER key but the same ref, client, environment, customer, `price_gross`,
   period AND the same lines (product, quantity, unit price, in order) answers the existing order with `created: false`;
-  different lines → `409 order_ref_conflict`. A replay (same key) answers the first reply.
+  different lines → `409 order_ref_conflict`. A replay (same key) answers the first reply. Since cart 19.0.1.2.1 (the
+  second Phase 10 review) a v1.3 request (`product_code`) compares the same way, as its one line `[(product_code, 1,
+  price_gross)]`: another product, or an order of several lines → `409 order_ref_conflict`.
+- **EGP only** (api 19.0.1.5.1): an environment whose company does not keep its books in EGP is not configured — every
+  booking write answers `503 environment_not_configured` and `get_config.cart.available` is false. ECMS refuses any
+  order / invoice whose `currency` is not `EGP` too (never offered, never applied; readiness `currency_egp`).
 - `description` (the order's own, §18.1) stays required: the order's title in «ECMS Pro › الطلبات» and the invoice's
   narration.
 - `invalid_field` messages (new): `lines must be a list of 1 to 10 lines with product_code, description, quantity and
@@ -1731,8 +1736,8 @@ at `price_gross`):
          "reference_hours": 48, "card_mode": "server_side", "lines": true, "max_lines": 10}
 ```
 
-`lines: true` = `create_order` takes `lines[]`; `max_lines` = the most lines one order takes (10). Absent (a v1.3 cart
-addon) = false. Dry run: `"lines": true, "max_lines": 10` (validation only). ECMS's readiness item `cart_lines`
+`lines: true` = `create_order` takes `lines[]`; `max_lines` = the most lines one order takes (10; ECMS never sends more
+than min(`max_lines`, 10) — the second Phase 10 review). Absent (a v1.3 cart addon) = false. Dry run: `"lines": true, "max_lines": 10` (validation only). ECMS's readiness item `cart_lines`
 (informative) shows it; without it packs and mid-period changes are not offered.
 
 ### 24.5 The invoice at payment and the invoice object (§10.5) — `lines`
@@ -1775,6 +1780,11 @@ addon) = false. Dry run: `"lines": true, "max_lines": 10` (validation only). ECM
 - A `change` order is valid for its Cairo day (its proration counts that day): `expires_at` = the end of the Cairo day
   of `due_date` + 2 days (a Pay-at-Fawry reference may complete), and ECMS voids an unpaid one with no live attempt after
   its day (`cancel_order`, reason `repriced`).
+- The second Phase 10 review: the answer to `create_order` is checked BEFORE the payment is offered — its `currency`
+  is `EGP` and its `lines` equal ECMS's per product (quantity × unit price; an order sent with `lines` whose answer has
+  none counts as different); otherwise the order is marked `mismatch` (never payable) and `billing_amount_mismatch`
+  `at: create` / `currency` is raised. At payment an order sent with `lines` whose invoice has no `lines` is never
+  applied (`at: lines`, `missing`), nor one whose order / invoice currency is not `EGP`.
 
 ### 24.8 The fake (`apps/api/test/fakes/fake-odoo-server.ts`, v1.4; T1)
 
@@ -1785,6 +1795,8 @@ Every rule above, and:
 | `/__env {lines: false}` | a v1.3 cart addon: `get_config.cart` without `lines` / `max_lines`; a `create_order` with `lines` answers `400 invalid_field` (field `product_code`) |
 | `/__env {linesDrift: {product_code, delta}}` | the invoice booked at payment books that product's line `delta` EGP off (the per-line mismatch; the total drifts too unless `compensate: true` moves the delta to another line) |
 | `GET /__orders` | also the lines of each order |
+| `/__env {currency}` | the currency of get_config / ping / every order and invoice (`EGP`); another one = not configured (§24.1 «EGP only») |
+| `/__env {linesEchoDrift: {product_code, quantity?, price_unit_gross?}}` | the order objects echo that product's line with another quantity / unit price (ECMS compares create_order's echo with its own lines before offering the payment) |
 
 `bookingDrift` (§22.5) keeps acting on the total. Spec: `apps/api/test/fakes/fake-odoo-cart.spec.ts` (+ a lines
 section).

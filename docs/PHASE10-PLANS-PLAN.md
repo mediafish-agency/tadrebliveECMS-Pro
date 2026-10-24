@@ -222,6 +222,28 @@ its own (the hooks refuse a non-Basic plan price without one, and duplicates).
   «هل أستطيع الترقية في منتصف الشهر؟»), the landing and features lines that say «باقة واحدة / لا إضافات مدفوعة», the help
   center (plans, packs, upgrade / downgrade, storage accounting), the terms if they name one plan.
 
+### 3.9 Review 2 fixes (F1, 2026-10-24: money and billing security; `docs/CONTRACTS.md` «Phase 10 — review 2, F1»)
+
+- **Renewal choices.** Any applied period document (initial, renewal, reactivation, manual) consumes the renewal choice:
+  `next_price_id` is cleared as the packs' `next_quantity` are (flow 8: a renewal paid with another plan than the one
+  chosen bills, at the following renewal, what was paid). Undoing a downgrade (flow 6) restores the packs held
+  (`next_quantity` null) when the chosen plan holds them again. The owner's renewal dialog defaults to the pending plan
+  during a period paid ahead; the checkout's preferred plan is the signup's choice only before the first paid period.
+- **The console (flow 12).** set-founding and set-plan «now» are refused while a period is paid ahead (`renewal_paid`);
+  a «now» move to Basic or founding takes the packs that plan cannot hold to 0 (`packsRemoved` on the event; any refund
+  by hand); the tick never rolls a pending period over on a free subscription; the console's issue (initial,
+  reactivation, manual) bills the renewal's plan and the packs held, and refuses a period overlapping a pending one;
+  support extends a running trial only, up to 44 days in all (`trial_cap`). A live `change` order is voided by the
+  overrides and by the lock / cancellation; one paid on a subscription no longer `active` is recorded, not applied
+  (`change_not_active`, `billing_refund_manual`).
+- **The catalog (§3.3).** An add-on, or the last active price of a period of it, is never archived while a center holds
+  its packs (`price_immutable` `addon_held`); a refused renewal raises `billing_renewal_refused`. A non-public add-on is
+  never sold to the owner by code (quote, checkout, renewal choice, the issuer's owner path); the packs held keep renewing.
+- **mediafish (§3.5).** EGP only (readiness `currency_egp`; an order or a payment in another currency is never offered nor
+  applied); create_order's echoed lines must be ECMS's before the payment is offered; an order sent with lines whose
+  invoice has none is never applied; «تطبيق دفعة متأخرة» runs the same checks on mediafish's current answer;
+  `get_config.cart.max_lines` (≤ 10) bounds an order. Every `/api/subscription*` answer is no-store.
+
 ## 4. Work packages and exclusive file ownership
 
 Everything not listed is read-only for every group; a needed change to a p10-0 file goes to the lead with the diff. Each
