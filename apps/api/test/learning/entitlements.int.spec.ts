@@ -155,6 +155,10 @@ describe.skipIf(!up)('the entitlements: plan, pending, grace', () => {
     expect((await resolveTenantLimit(paid, 'learningStorageBytes')).value).toBe(20 * GiB);
     expect((await tenantEntitlements(await center({ plan: 'learning', state: 'read_only', periodEnd: '2026-01-31' }))).learning).toBe(true);
     expect((await tenantEntitlements(await center({ plan: 'learning', state: 'locked', periodEnd: '2026-01-31' }))).learning).toBe(false);
+    // re-review #4: cancelled at its period's end (a paid period): the plan and its packs through the export window
+    const cancelled = await center({ plan: 'learning', state: 'cancelled', periodEnd: '2026-01-31', packs: 1 });
+    expect((await tenantEntitlements(cancelled)).learning).toBe(true);
+    expect((await resolveTenantLimit(cancelled, 'learningStorageBytes')).value).toBe(10 * GiB);
     // the trial itself, founding, and a grace whatever the state
     expect((await tenantEntitlements(await center({ plan: 'learning', state: 'trialing', packs: 1 }))).learning).toBe(true);
     expect((await tenantEntitlements(await center({ plan: 'founding' }))).learning).toBe(true);
