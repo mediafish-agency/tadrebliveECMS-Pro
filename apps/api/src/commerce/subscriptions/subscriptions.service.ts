@@ -308,6 +308,9 @@ export class SubscriptionsService {
         await this.write(tx, s, { state: r.to, ...timersOnMove(s, r.to, today, c.lifecycle) });
         const extra = hooks ? await hooks.afterMove(tx, s, r.from, r.to) : null;
         await writeEvent(tx, s, { kind: 'state_changed', from: r.from, to: r.to, actor: 'system', reason: event, details: { event, ...extra } });
+        // re-review N7: a state move may change the center's standing (what its entitlements and site show): the limits
+        // dropped and the site marked for a refresh, as after a plan change
+        afterPlanChange(s.tenantId, true);
       } else if (r.kind === 'shadow') {
         const seen = await tx.select({ id: subscriptionEvents.id }).from(subscriptionEvents).where(and(
           eq(subscriptionEvents.subscriptionId, s.id), eq(subscriptionEvents.kind, 'shadow_transition'), eq(subscriptionEvents.toState, r.to),
@@ -429,6 +432,8 @@ export class SubscriptionsService {
       const entBefore = await entitlementsOf(tx, s, today);
       /** pack rows written after the patch (set-plan at the renewal for a plan without their entitlement) */
       let packsNext: { addonId: number; code: string }[] = [];
+      /** pack rows whose forced 0 is undone (set-plan at the renewal back to a plan that holds them; re-review N1) */
+      let packsBack: { addonId: number; code: string }[] = [];
       /** the plan a «now» move puts in force (set-founding, set-plan «now»): the packs it cannot hold go to 0 (review 2) */
       let movedTo: PlanRow | null = null;
       // review 2: what a paid pending period buys is never overwritten by an override «now» (it would come back at its
@@ -510,8 +515,16 @@ export class SubscriptionsService {
               // Phase 10: another plan's price is allowed — the renewal bills the price's plan; the packs that plan cannot
               // hold are not renewed (next_quantity 0; nothing is taken from the period already paid)
               patch = { nextPriceId: price.id };
-              packsNext = (await addonStates(tx, s.id))
+              const rows = await addonStates(tx, s.id);
+              packsNext = rows
                 .filter((r) => (r.quantity > 0 || (r.pendingQuantity ?? 0) > 0 || (r.nextQuantity ?? 0) > 0) && !planAllowsAddon(p, { requiresEntitlement: r.requires }))
+                .map((r) => ({ addonId: r.addonId, code: r.code }));
+              // re-review N1: back to a plan that holds them, the packs a renewal plan without them FORCED to 0 renew again
+              // (next_quantity null: the packs held); a 0 the owner chose on a plan holding them is kept
+              const [bp] = s.nextPriceId ?? s.priceId ? await tx.select({ planId: saasPlanPrices.planId }).from(saasPlanPrices).where(eq(saasPlanPrices.id, (s.nextPriceId ?? s.priceId)!)).limit(1) : [];
+              const basePlan = await planById(bp?.planId ?? s.pendingPlanId ?? s.planId, tx);
+              packsBack = rows
+                .filter((r) => r.nextQuantity === 0 && basePlan && !planAllowsAddon(basePlan, { requiresEntitlement: r.requires }) && planAllowsAddon(p, { requiresEntitlement: r.requires }))
                 .map((r) => ({ addonId: r.addonId, code: r.code }));
             } else if (s.billingMode === 'free') {
               movedTo = p;
@@ -560,6 +573,8 @@ export class SubscriptionsService {
       if (Object.keys(patch).length) await this.write(tx, s, patch);
       for (const r of packsNext) await upsertAddonRow(tx, s, r.addonId, { nextQuantity: 0 });
       if (packsNext.length) details['packsNotRenewed'] = packsNext.map((r) => r.code);
+      for (const r of packsBack) await upsertAddonRow(tx, s, r.addonId, { nextQuantity: null });
+      if (packsBack.length) details['packsRenewedAgain'] = packsBack.map((r) => r.code);
       if (movedTo) {
         // review 2: the plan put in force «now» cannot hold these packs (they need its entitlement; founding has its fixed
         // storage, raised in «الحدود»): in force, paid ahead and chosen → 0. The days already paid for them are not
@@ -575,7 +590,8 @@ export class SubscriptionsService {
       }
       if (action !== 'note' && action !== 'exempt') {
         const entAfter = await entitlementsOf(tx, { ...s, ...patch }, today);
-        afterPlanChange(s.tenantId, entBefore.learning !== entAfter.learning);
+        // re-review N7: a state moved by the override (force-state, a revived trial, founding) is an edge too
+        afterPlanChange(s.tenantId, entBefore.learning !== entAfter.learning || (patch.state !== undefined && patch.state !== s.state));
       }
       const after = (patch.state ?? s.state) as SubscriptionState;
       await writeEvent(tx, s, {
@@ -667,7 +683,8 @@ export class SubscriptionsService {
       await writeEvent(tx, s, { kind: 'note', from: to, to, actor: 'odoo', reason: 'addons_changed', details: { addons, invoiceId: f.invoiceId, source: f.kind } });
     }
     const entAfter = await entitlementsOf(tx, { ...s, ...patch }, today);
-    afterPlanChange(s.tenantId, entBefore.learning !== entAfter.learning);
+    // re-review N7: a payment that moves the state (a trial or a lapsed center becoming active) is an edge too
+    afterPlanChange(s.tenantId, entBefore.learning !== entAfter.learning || to !== s.state);
     return { kind: 'applied', tenantId: s.tenantId, from: s.state, to, extended, reactivated };
   }
 
