@@ -314,7 +314,8 @@ export class LearningMediaService implements OnModuleDestroy {
    * checks the record rule and enqueues it after) — its original kept again and its reservation RE-MADE under the quota
    * lock by the start's rule (retryVideoReservation): 409 learn_quota_exceeded (with the upsell) when its renditions do not
    * fit, and then nothing changes (the row stays failed, its original's deletion day too). Phase 9b let a retry revive a
-   * stale reservation, or none, unchecked (the second review's P2 / R-E).
+   * stale reservation, or none, unchecked (the second review's P2 / R-E). Q1: no stricter than the upload — its original
+   * free as once the worker takes it, 1080p only when the probed height has it (retryVideoReservation).
    */
   async retryFailedVideo(id: number, userId: number): Promise<void> {
     const hd1080 = await this.video1080p();
@@ -325,7 +326,7 @@ export class LearningMediaService implements OnModuleDestroy {
         where id = ${id} and kind = 'video' and status = 'failed' and src_key is not null and deleted_at is null`);
       if (!r.rowCount) throw learnError('learn_file_invalid');
       const fit = await retryVideoReservation(tx, id, { limit, hd1080 });
-      if (!fit.ok) throw await learnQuotaExceeded(fit);
+      if (!fit.ok) throw await learnQuotaExceeded(tx, fit);
     });
   }
 
@@ -364,7 +365,7 @@ export class LearningMediaService implements OnModuleDestroy {
       const r = b.kind === 'video'
         ? await this.quota.reserveVideo(tx, id, videoStartReservation(b.bytes, b.durationSec, hd1080), videoStartEstimate(b.bytes, b.durationSec, hd1080))
         : await this.quota.reserve(tx, id, b.bytes);
-      if (!r.ok) throw await learnQuotaExceeded(r);
+      if (!r.ok) throw await learnQuotaExceeded(tx, r);
       return { mediaId: id, key: k };
     });
 
@@ -567,7 +568,7 @@ export class LearningMediaService implements OnModuleDestroy {
     }
     const { value: limit } = await this.quota.limit();
     const before = await storageUsed(tdb());
-    if (before.used + before.reserved + total > limit) throw await learnQuotaExceeded({ ...before, limit });
+    if (before.used + before.reserved + total > limit) throw await learnQuotaExceeded(tdb(), { ...before, limit });
     for (const f of files) await putPublicMediaFile(f.rel, f.bytes);
 
     const save = () => runInTx(async (tx) => {
@@ -578,7 +579,7 @@ export class LearningMediaService implements OnModuleDestroy {
         return again.id;
       }
       const q = await storageUsed(tx);
-      if (q.used + q.reserved + total > limit) throw await learnQuotaExceeded({ ...q, limit });
+      if (q.used + q.reserved + total > limit) throw await learnQuotaExceeded(tx, { ...q, limit });
       const [row] = await tx.insert(lrnMedia).values({
         kind: 'image', status: 'ready', title: meta.data.name || sha.slice(0, 12), mime: 'image/webp', ownerTeacherId: s.limited && s.teacherId! > 0 ? s.teacherId : null,
         sha256: sha, variants, width: top.w, height: top.h, storedBytes: total, readyAt: sql`now()` as unknown as Date, createdBy: s.userId, updatedBy: s.userId,

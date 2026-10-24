@@ -1,4 +1,5 @@
-import type { LearnQuotaExceededDetails } from '@ecms/shared';
+import type { LearnQuotaExceededDetails, Lang } from '@ecms/shared';
+import { storageText } from '../subscription/plan-format';
 import { upsellQuery, type StorageUpsell } from '../subscription/plans.view';
 
 /**
@@ -10,6 +11,8 @@ export interface QuotaRefusal {
   upsell: LearnQuotaExceededDetails['upsell'] | null;
   /** the API says the requester is the owner (else the signed-in user's own flag decides) */
   owner: boolean | null;
+  /** Q1: bytes of the reservations held by videos being uploaded or processed (0: none, or an API before Q1) */
+  videoReserved: number;
 }
 
 /** A 409 learn_quota_exceeded (any other error: null). */
@@ -17,7 +20,18 @@ export function quotaRefusal(err: unknown): QuotaRefusal | null {
   const e = err as { status?: number; error?: { code?: unknown; details?: Partial<LearnQuotaExceededDetails> | null } | null } | null;
   if (e?.error?.code !== 'learn_quota_exceeded') return null;
   const d = e.error.details ?? {};
-  return { upsell: d.upsell ?? null, owner: typeof d.owner === 'boolean' ? d.owner : null };
+  const held = typeof d.videoReserved === 'number' && Number.isFinite(d.videoReserved) ? Math.max(0, d.videoReserved) : 0;
+  return { upsell: d.upsell ?? null, owner: typeof d.owner === 'boolean' ? d.owner : null, videoReserved: held };
+}
+
+/**
+ * Q1: the refusal's sentence when videos being uploaded or processed hold part of the room — one admitted video may hold
+ * all of it until its conversion completes (the reservation rule, lrnVideoFit) — «مساحة محجوزة لفيديوهات قيد المعالجة:
+ * 5 جيجابايت، وتُحرَّر عند اكتمالها.»; null when they hold nothing.
+ */
+export function reservedNote(r: QuotaRefusal, lang: Lang, numerals: 'latn' | 'arab' = 'latn'): { key: string; params: { size: string } } | null {
+  if (!(r.videoReserved > 0)) return null;
+  return { key: 'learning.storage.reservedForVideos', params: { size: storageText(r.videoReserved, lang, numerals) } };
 }
 
 /** The action of the upsell: a link to the subscription page (with its `?change=`), a text for the others. */
