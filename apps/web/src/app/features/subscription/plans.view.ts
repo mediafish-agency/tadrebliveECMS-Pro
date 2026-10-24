@@ -300,6 +300,25 @@ export function renewalDraftOf(v: CenterSubscriptionView): RenewalDraft {
   return { planCode: v.planState?.nextPlan?.code ?? v.planState?.pendingPlan?.code ?? v.plan.code, period: v.nextPeriod ?? v.period ?? 'month', packs };
 }
 
+/**
+ * The draft after the owner picks `planCode` in «تغيير الباقة عند التجديد» (re-review N1). Back from a plan that cannot
+ * hold the storage packs (Basic) to one that can, a draft of 0 packs — the earlier plan's forced 0, never the owner's
+ * own count — proposes the packs the center holds (those of its latest paid period: pending ?? in force), so the
+ * request names them and the renewal bills them again. Any other switch keeps the draft's packs.
+ */
+export function renewalDraftForPlan(
+  v: CenterSubscriptionView, d: RenewalDraft, planCode: string, plans: readonly SaasCheckoutPlanOption[], addon: SaasCheckoutAddonOption | null,
+): RenewalDraft {
+  const next = { ...d, planCode };
+  if (!addon?.requires || d.packs > 0) return next;
+  const from = plans.find((p) => p.code === d.planCode);
+  const to = plans.find((p) => p.code === planCode);
+  if (planIncludes(from, addon.requires) || !planIncludes(to, addon.requires)) return next;
+  const row = v.planState?.addons.find((r) => r.code === addon.code);
+  const held = row ? (row.pendingQuantity ?? row.quantity) : 0;
+  return { ...next, packs: Math.max(0, Math.min(held, addon.maxQuantity)) };
+}
+
 /** The PUT renewal body: the plan, the period, the packs (0 on a plan without the pack's entitlement). */
 export function renewalRequest(d: RenewalDraft, plans: readonly SaasCheckoutPlanOption[], addon: SaasCheckoutAddonOption | null): SaasRenewalChoiceRequest {
   const plan = plans.find((p) => p.code === d.planCode);

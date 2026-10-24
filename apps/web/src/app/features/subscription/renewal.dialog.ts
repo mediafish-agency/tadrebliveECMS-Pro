@@ -14,7 +14,7 @@ import { billingErrorText } from './billing.view';
 import { PLAN_PIPES } from './plan-format';
 import { PacksField, PlanPicker } from './plan-picker';
 import {
-  checkoutPlans, planIncludes, renewalDraftOf, renewalRequest, renewalStart, renewalTotal, renewalWarnings, sameRenewal, storageAddon, type RenewalDraft,
+  checkoutPlans, planIncludes, renewalDraftForPlan, renewalDraftOf, renewalRequest, renewalStart, renewalTotal, renewalWarnings, sameRenewal, storageAddon, type RenewalDraft,
 } from './plans.view';
 import { PLAN_TID } from './plans.tids';
 
@@ -42,7 +42,7 @@ export interface RenewalDialogData {
 
       @if (plans.length) {
         <h3 class="step">{{ 'subscription.plans.checkout.planStep' | transloco }}</h3>
-        <ecms-plan-picker [plans]="plans" [period]="draft().period" [value]="draft().planCode" (valueChange)="patch({ planCode: $event ?? draft().planCode })"
+        <ecms-plan-picker [plans]="plans" [period]="draft().period" [value]="draft().planCode" (valueChange)="pickPlan($event)"
                           [disabled]="busy()" name="renewal-plan" />
       }
 
@@ -150,6 +150,12 @@ export class RenewalDialog {
 
   protected patch(p: Partial<RenewalDraft>): void {
     this.draft.set({ ...this.draft(), ...p });
+  }
+
+  /** A plan picked: back to a plan that holds the packs, the packs held are proposed again (re-review N1). */
+  protected pickPlan(code: string | null): void {
+    if (!code) return;
+    this.draft.set(renewalDraftForPlan(this.ctx.data.view, this.draft(), code, this.plans, this.addon()));
   }
 
   protected async save(): Promise<void> {
