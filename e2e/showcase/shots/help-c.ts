@@ -15,7 +15,7 @@
  * A shot that changes data acts on what is its view's own (a student of its own for a PIN, a domain added once, a pin
  * taken off again in `after`), so the four views never meet each other's changes.
  */
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import ExcelJS from 'exceljs';
 import { API, type AttendanceSheet } from '@ecms/shared';
@@ -23,6 +23,7 @@ import { ImportWizard } from '../../helpers/importer.js';
 import { A, DESK, OG_SIZE, OG_VIEW, PHONE, scrollMain, studentCode, tid, type Shot, type ShotKit } from '../lib/shot-kit.js';
 import { hostUrl } from '../lib/stage.js';
 import { OUT } from '../lib/world.js';
+import { HELP_EXTRAS_FILE, type HelpExtrasFacts } from '../../../scripts/showcase/help-extras.js';
 import { playLecture } from './learning.js';
 
 /* ------------------------------------------------------------------ helpers of these articles */
@@ -33,6 +34,33 @@ const L = (k: ShotKit) => {
   if (!f) throw new Error('seed.json has no learning facts: rerun the seed (scripts/showcase/seed.ts)');
   return f;
 };
+
+/** The help extras of the seed (scripts/showcase/help-extras.ts): the essay quiz, the student with devices. */
+const X = (): HelpExtrasFacts => {
+  try {
+    return JSON.parse(readFileSync(HELP_EXTRAS_FILE, 'utf8')) as HelpExtrasFacts;
+  } catch {
+    throw new Error('no .tmp/showcase/help-extras.json: rerun the seed (scripts/showcase/seed.ts) or scripts/showcase/help-extras.ts');
+  }
+};
+
+/** Opens a bank question by a phrase of its text (the question page). */
+async function bankQuestion(k: ShotKit, phrase: string): Promise<void> {
+  await k.go(A('/learning/bank'));
+  await k.tid('lrn-bank-row').first().waitFor();
+  await k.page.locator('[data-testid="lrn-bank-row"]').filter({ hasText: phrase }).first().locator('a').first().click();
+  await k.tid('lrn-question-save').waitFor({ timeout: 20_000 });
+  await k.settle();
+}
+
+/** A text lesson's editor with one of its tools' windows open. */
+async function editorTool(k: ShotKit, tool: string, shown: string): Promise<void> {
+  await k.go(A(`/learning/lessons/${L(k).lessons.series}`));
+  await k.page.locator('.lrn-editor').first().waitFor();
+  await k.page.locator('.lrn-editor .ProseMirror').first().click();
+  await k.page.keyboard.press('Control+End');
+  await open(k, tid(`lrn-editor-tool-${tool}`), shown);
+}
 
 /** Students of the views' own, never a learner of the seed nor a student another shot reserves (seed.json). */
 const OWN: Record<'pin21' | 'pin33', Record<string, number>> = {
@@ -572,6 +600,166 @@ export const HELP_SHOTS_C: Shot[] = [
     prepare: async (k) => { await printSlips(k, own(k, 'pin21')); },
     highlights: [{ target: tid('lrn-print-slips-print'), step: 7 }],
     alt: { ar: 'صفحة «بيانات دخول الطلاب إلى التعلّم»: ورقة الطالب جاهزة للطباعة، وزر «طباعة»', en: 'The learning sign-in slips page: the student’s slip ready to print, and Print' },
+  },
+
+  /* ================= 23 protected-video «دروس الفيديو المحمي» (Phase 11: pictures) */
+  {
+    key: 'help.protected-video.step1', role: 'owner', path: (k) => A(`/learning/courses/${L(k).courses.physics}`), views: DESK, wait: tid('lrn-course'),
+    prepare: async (k) => {
+      const add = k.tid('lrn-course-add-lesson').nth(1);
+      await add.scrollIntoViewIfNeeded();
+      await add.click();
+      await k.tid('lrn-course-lesson-kind-video').waitFor();
+      await k.settle();
+    },
+    highlights: [{ target: tid('lrn-course-lesson-kind-video'), step: 1 }],
+    alt: { ar: '«إضافة درس» في الوحدة الثانية: أنواع الدروس، ومنها «درس فيديو»', en: 'Add lesson in Unit 2: the lesson kinds, among them a video lesson' },
+  },
+  {
+    key: 'help.protected-video.step2', role: 'owner', path: (k) => A(`/learning/lessons/${L(k).lessons.lecture}`), views: DESK, wait: tid('lrn-lesson'),
+    prepare: async (k) => { await k.tid('lrn-video-status').first().waitFor(); await scrollMain(k, tid('lrn-video-status'), 120); },
+    highlights: [{ target: tid('lrn-video-status'), step: 4 }, { target: tid('lrn-lesson-max-views'), step: 5 }],
+    alt: { ar: 'درس الفيديو بعد المعالجة: حالة الفيديو ومعاينته، و«عدد مرات المشاهدة»', en: 'The video lesson once processed: the video’s state and preview, and the number of views' },
+  },
+  {
+    key: 'help.protected-video.step3', role: 'owner', path: A('/learning/settings'), views: DESK, wait: tid('lrn-video-settings'),
+    prepare: async (k) => { await scrollMain(k, tid('lrn-video-settings'), 24); },
+    highlights: [{ target: tid('lrn-video-devices'), step: 6 }, { target: tid('lrn-video-1080p'), step: 7 }],
+    alt: { ar: '«الفيديو المحمي» في «إعدادات التعلّم»: عدد الأجهزة، والعلامة المائية وشفافيتها، و«جودة 1080p»', en: 'Protected video in the learning settings: devices per student, the watermark and its opacity, and 1080p quality' },
+  },
+  {
+    key: 'help.protected-video.step4', role: 'owner', path: (k) => A(`/m/student/${X().deviceStudent}`), views: DESK, wait: tid('form-root'),
+    prepare: async (k) => { await k.tid('form-tab-learning').click(); await k.tid('lrn-student-device').first().waitFor(); await scrollMain(k, tid('lrn-student-device'), 160); },
+    highlights: (k) => [{ target: `xpath=//*[normalize-space()="${k.t('إعادة ضبط الأجهزة', 'Reset devices')}"]/ancestor-or-self::button[1]`, step: 9 }],
+    alt: { ar: 'تبويب «التعلّم» في صفحة الطالب: «الأجهزة» المسجّلة، و«إلغاء الجهاز» و«إعادة ضبط الأجهزة»', en: 'The student page’s Learning tab: the registered devices, Remove device and Reset devices' },
+  },
+  {
+    key: 'help.protected-video.step5', role: 'owner', path: A('/learning/security'), views: DESK, wait: tid('lrn-security-events'),
+    prepare: async (k) => { await k.tid('lrn-security-event').first().waitFor(); await k.settle(); },
+    highlights: [{ target: `${tid('lrn-security-event')} >> nth=0`, step: 10 }, { target: tid('lrn-security-code'), step: 11 }],
+    alt: { ar: '«تنبيهات الحماية»: تنبيه محاولة التشغيل على جهاز زائد عن الحد، والبحث برمز الجلسة', en: 'Protection alerts: an attempt to play on a device over the limit, and the search by session code' },
+  },
+
+  /* ================= 24 quiz-questions-and-grading «الاختبارات الإلكترونية: أنواع الأسئلة والتصحيح» (Phase 11: pictures) */
+  {
+    key: 'help.quiz-questions-and-grading.step1', role: 'owner', path: A('/learning/bank'), views: DESK, wait: tid('lrn-bank-row'),
+    highlights: [{ target: tid('lrn-bank-new-question'), step: 1 }],
+    alt: { ar: '«بنك الأسئلة»: أسئلة الفيزياء بأنواعها، و«سؤال جديد» و«استيراد من Word» و«استيراد من Excel»', en: 'The question bank: the physics questions and their types, with New question, Import from Word and Import from Excel' },
+  },
+  {
+    key: 'help.quiz-questions-and-grading.step2', role: 'owner', path: A('/learning/bank'), views: DESK, wait: tid('lrn-bank-row'),
+    prepare: async (k) => { await bankQuestion(k, k.t('احسب فرق الجهد', 'احسب فرق الجهد')); await scrollMain(k, tid('lrn-q2-num-value'), 200); },
+    highlights: [{ target: tid('lrn-q2-num-value'), step: 2 }],
+    alt: { ar: 'سؤال «إجابة رقمية»: القيمة الصحيحة ونوع السماح', en: 'A numeric answer question: the correct value and the tolerance' },
+  },
+  {
+    key: 'help.quiz-questions-and-grading.step3', role: 'owner', path: A('/learning/bank'), views: DESK, wait: tid('lrn-bank-row'),
+    prepare: async (k) => { await bankQuestion(k, 'رتّب خطوات'); await scrollMain(k, tid('lrn-q2-order-item'), 200); },
+    highlights: [{ target: `${tid('lrn-q2-order-item')} >> nth=0`, step: 4 }],
+    alt: { ar: 'سؤال «ترتيب»: العناصر بترتيبها الصحيح، وزرا «لأعلى» و«لأسفل»', en: 'An ordering question: the items in their right order, with Up and Down' },
+  },
+  {
+    key: 'help.quiz-questions-and-grading.step4', role: 'owner', path: A('/learning/bank'), views: DESK, wait: tid('lrn-bank-row'),
+    prepare: async (k) => { await bankQuestion(k, 'اشرح لماذا'); await scrollMain(k, tid('lrn-q2-guide'), 200); },
+    highlights: [{ target: tid('lrn-q2-guide'), step: 5 }],
+    alt: { ar: '«سؤال مقالي»: نص السؤال و«دليل التصحيح»', en: 'An essay question: its text and the grading guide' },
+  },
+  {
+    key: 'help.quiz-questions-and-grading.step5', role: 'owner', path: A('/learning/grading'), views: DESK, wait: tid('lrn-q2-grading-row'),
+    highlights: [{ target: `${tid('lrn-q2-grading-row')} >> nth=0`, step: 6 }],
+    alt: { ar: '«التصحيح»: محاولات اختبار الوحدة الثانية التي تنتظر تصحيح السؤال المقالي، الأقدم أولًا', en: 'Grading: the Unit 2 quiz attempts waiting for their essay to be graded, oldest first' },
+  },
+  {
+    key: 'help.quiz-questions-and-grading.step6', role: 'owner', path: A('/learning/grading'), views: DESK, wait: tid('lrn-q2-grading-row'),
+    prepare: async (k) => {
+      await k.tid('lrn-q2-grading-row').first().click();
+      await k.tid('lrn-q2-grade-score').first().waitFor({ timeout: 20_000 });
+      await scrollMain(k, tid('lrn-q2-grade-score'), 320);
+      await k.tid('lrn-q2-grade-score').first().locator('input').first().fill('3').catch(async () => k.tid('lrn-q2-grade-score').first().fill('3'));
+      await k.settle();
+    },
+    highlights: [{ target: `${tid('lrn-q2-grade-save')} >> nth=0`, step: 6 }],
+    alt: { ar: 'تصحيح سؤال مقالي: إجابة الطالب، ودليل التصحيح، والدرجة، و«حفظ الدرجة»', en: 'Grading an essay: the student’s answer, the grading guide, the score and Save score' },
+  },
+  {
+    key: 'help.quiz-questions-and-grading.step7', role: 'owner', path: (k) => A(`/learning/quizzes/${X().essayQuiz}/attempts`), views: DESK, wait: tid('lrn-quiz-attempts'),
+    prepare: async (k) => { await open(k, tid('lrn-q2-regrade'), tid('lrn-q2-regrade-dialog')); },
+    highlights: [{ target: tid('lrn-q2-regrade-run'), step: 7 }],
+    alt: { ar: 'نافذة «إعادة التصحيح»: اختيار السؤال، ثم «معاينة التغييرات»', en: 'The Regrade window: choosing the question, then Preview the changes' },
+  },
+  {
+    key: 'help.quiz-questions-and-grading.step8', role: 'owner', path: (k) => A(`/learning/quizzes/${X().essayQuiz}/analysis`), views: DESK, wait: tid('lrn-q2-analysis'),
+    prepare: async (k) => { await k.tid('lrn-q2-analysis-item').first().waitFor({ timeout: 20_000 }).catch(() => undefined); await k.settle(); },
+    highlights: [{ target: `${tid('lrn-q2-analysis-item')} >> nth=0`, step: 8 }],
+    alt: { ar: '«تحليل الأسئلة»: نسبة الإجابة الصحيحة ومعامل التمييز والارتباط بالدرجة لكل سؤال', en: 'Item analysis: each question’s percent correct, discrimination and correlation with the score' },
+  },
+  {
+    key: 'help.quiz-questions-and-grading.step9', role: 'owner', path: (k) => A(`/learning/quizzes/${L(k).quizzes.quick}/attempts`), views: DESK, wait: tid('lrn-quiz-attempts'),
+    highlights: [{ target: `${tid('lrn-q2-flags')} >> nth=0`, step: 9 }],
+    alt: { ar: '«المحاولات والتصحيح»: محاولات الاختبار القصير بدرجاتها وعدد مؤشرات كل محاولة', en: 'Attempts and grading: the short quiz’s attempts with their scores and each one’s flags' },
+  },
+  {
+    key: 'help.quiz-questions-and-grading.step10', role: 'owner', path: A('/learning/bank'), views: DESK, wait: tid('lrn-bank-row'),
+    prepare: async (k) => { await open(k, tid('lrn-q2-word-import'), tid('lrn-q2-word-dialog')); },
+    highlights: [{ target: `${tid('lrn-q2-word-dialog')} ecms-file-drop`, step: 10 }],
+    alt: { ar: 'نافذة «استيراد من Word»: اختيار ملف Word والقواعد التي يُقرأ بها', en: 'The Import from Word window: choosing the Word file, and the rules it is read by' },
+  },
+
+  /* ================= 25 lesson-content-tools «أدوات كتابة الدروس» (Phase 11: pictures) */
+  {
+    key: 'help.lesson-content-tools.step1', role: 'owner', path: (k) => A(`/learning/lessons/${L(k).lessons.series}`), views: DESK, wait: tid('lrn-lesson'),
+    prepare: async (k) => {
+      await k.page.locator('.lrn-editor .lrn-callout p').first().click();
+      await scrollMain(k, '.lrn-editor .lrn-callout', 260);
+    },
+    highlights: [{ target: tid('lrn-editor-tool-callout'), step: 1 }, { target: '.lrn-editor .lrn-callout >> nth=0' }],
+    alt: { ar: 'محرر الدرس: إطار «ملاحظة» في النص، وزر «إطار ملاحظة» وأدواته', en: 'The lesson editor: a Note box in the text, and the Callout box button and its tools' },
+  },
+  {
+    key: 'help.lesson-content-tools.step2', role: 'owner', path: (k) => A(`/learning/lessons/${L(k).lessons.series}`), views: DESK, wait: tid('lrn-lesson'),
+    prepare: async (k) => {
+      await editorTool(k, 'diagram', tid('lrn-editor-diagram'));
+      const canvas = k.tid('lrn-editor-diagram-canvas');
+      const box = (await canvas.boundingBox())!;
+      const at = (x: number, y: number) => ({ x: box.x + box.width * x, y: box.y + box.height * y });
+      const drag = async (tool: string, a: [number, number], b: [number, number]) => {
+        await k.tid(`lrn-editor-diagram-tool-${tool}`).click();
+        const p = at(...a);
+        const q = at(...b);
+        await k.page.mouse.move(p.x, p.y);
+        await k.page.mouse.down();
+        await k.page.mouse.move(q.x, q.y, { steps: 8 });
+        await k.page.mouse.up();
+      };
+      await drag('rect', [0.18, 0.3], [0.48, 0.62]);
+      await drag('ellipse', [0.58, 0.3], [0.82, 0.62]);
+      await drag('arrow', [0.49, 0.46], [0.57, 0.46]);
+      await k.settle();
+    },
+    highlights: [{ target: `${tid('lrn-editor-diagram-tool-select')} >> xpath=..`, step: 2 }],
+    alt: { ar: 'نافذة «رسم توضيحي»: الأدوات، ومستطيل وشكل بيضاوي وسهم على اللوحة', en: 'The Diagram window: the tools, and a rectangle, an ellipse and an arrow on the canvas' },
+  },
+  {
+    key: 'help.lesson-content-tools.step3', role: 'owner', path: (k) => A(`/learning/lessons/${L(k).lessons.series}`), views: DESK, wait: tid('lrn-lesson'),
+    prepare: async (k) => {
+      await editorTool(k, 'molecule', tid('lrn-editor-molecule'));
+      await k.tid('lrn-editor-molecule-smiles').locator('input').first().fill('CCO').catch(async () => k.tid('lrn-editor-molecule-smiles').fill('CCO'));
+      await k.tid('lrn-editor-molecule-render').click();
+      await k.tid('lrn-editor-molecule-preview').locator('img, svg').first().waitFor({ timeout: 30_000 });
+      await k.settle();
+    },
+    highlights: [{ target: tid('lrn-editor-molecule-render'), step: 3 }],
+    alt: { ar: 'نافذة «صيغة بنائية»: CCO بنظام SMILES، ومعاينة صيغة الإيثانول', en: 'The Structural formula window: CCO in SMILES, and the preview of ethanol' },
+  },
+  {
+    key: 'help.lesson-content-tools.step4', role: 'owner', path: (k) => A(`/learning/lessons/${L(k).lessons.series}`), views: DESK, wait: tid('lrn-lesson'),
+    prepare: async (k) => {
+      await editorTool(k, 'chem', tid('lrn-editor-math'));
+      await k.tid('lrn-editor-math-chem').locator('input').first().fill('2H2 + O2 -> 2H2O').catch(async () => k.tid('lrn-editor-math-chem').fill('2H2 + O2 -> 2H2O'));
+      await k.settle();
+    },
+    highlights: [{ target: tid('lrn-editor-math-save'), step: 4 }],
+    alt: { ar: 'نافذة «معادلة كيميائية»: 2H2 + O2 -> 2H2O ومعاينتها، و«إدراج»', en: 'The Chemical equation window: 2H2 + O2 -> 2H2O with its preview, and Insert' },
   },
 
   /* ================= the share image of the help category «التعلّم» */

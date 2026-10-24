@@ -23,6 +23,8 @@ excerpt_en: Upload a lesson video that students watch encrypted in the portal: p
 
 لكل مركز حد لحجم ملف الفيديو ومدته. ويُحسب الفيديو من «مساحة التخزين» الظاهرة في «نظرة عامة» بعد تحويله، بكل جوداته، ولا يُحسب ملفه الأصلي الذي يُحفظ 30 يومًا لإعادة المعالجة. وحتى تكتمل المعالجة يُحجز له تقدير لحجمه بعد التحويل، فإذا لم تتسع له المساحة يُرفض رفعه.
 
+![«إضافة درس» في الوحدة الثانية: أنواع الدروس، ومنها «درس فيديو» و«فيديو YouTube» و«فيديو من منصة أخرى»](media:help.protected-video.step1.desk.ar "browser: الخطوة 1: «درس فيديو»")
+
 ### 2. تابع المعالجة
 
 بعد اكتمال الرفع يُعالَج الفيديو وحده، ويمكنك إغلاق الصفحة. تظهر حالته في الدرس وفي «ملفات التعلّم»:
@@ -31,6 +33,8 @@ excerpt_en: Upload a lesson video that students watch encrypted in the portal: p
 - «الفيديو جاهز للنشر».
 
 قد ينتظر الفيديو لسبب يظهر معه، مثل بلوغ المركز حد معالجة الفيديو لهذا الشهر، أو امتلاء قائمة المعالجة للمركز. تبدأ المعالجة وحدها عندما يزول السبب.
+
+![درس فيديو بعد رفعه: الفيديو قيد المعالجة على خوادم المنصة، ومرحلة المعالجة ونسبة التقدم](media:feat.learning.video-processing.desk.ar "browser: الخطوة 2: الفيديو قيد المعالجة")
 
 ### 3. إذا تعذّرت المعالجة
 
@@ -57,6 +61,8 @@ excerpt_en: Upload a lesson video that students watch encrypted in the portal: p
 - عند استنفاد العدد يتوقف التشغيل، ويظهر للطالب «استنفدت عدد مرات المشاهدة المسموح بها لهذا الدرس».
 - لزيادة المشاهدات ارفع العدد في الدرس، فيسري على كل طلابه.
 
+![درس الفيديو بعد المعالجة: حالة الفيديو «جاهز» ومعاينته، و«عدد مرات المشاهدة»](media:help.protected-video.step2.desk.ar "browser: الخطوتان 4 و5: الفيديو الجاهز وعدد مرات المشاهدة")
+
 ### 6. اضبط إعدادات الحماية
 
 افتح «إعدادات التعلّم» ← «الفيديو المحمي»، ثم اضغط «حفظ» بعد التعديل:
@@ -74,6 +80,8 @@ excerpt_en: Upload a lesson video that students watch encrypted in the portal: p
 - لتوضيح الكتابة على السبورة فعّل «جودة 1080p». يضاعف ذلك مساحة التخزين ووقت المعالجة، ويسري على الفيديوهات التي تُرفع بعد تفعيله إذا كان الفيديو الأصلي بهذه الجودة.
 - لكل مركز حد شهري للمشاهدة. إذا تجاوزه المركز تنخفض الجودة إلى 480p، وإذا تجاوزه كثيرًا يتوقف التشغيل حتى بداية الشهر التالي. لرفع الحد [تواصل معنا](/contact).
 
+![«الفيديو المحمي» في «إعدادات التعلّم»: عدد الأجهزة لكل طالب، وما تعرضه العلامة المائية وشفافيتها، و«جودة 1080p»](media:help.protected-video.step3.desk.ar "browser: الخطوتان 6 و7: إعدادات الحماية والجودة")
+
 ### 8. ما يراه الطالب
 
 - لا يبدأ تحميل الفيديو قبل أن يضغط الطالب «تشغيل الفيديو».
@@ -85,12 +93,16 @@ excerpt_en: Upload a lesson video that students watch encrypted in the portal: p
 - لكل طالب حد يومي لمدة المشاهدة، ويعود التشغيل في اليوم التالي.
 - لا يوجد زر لتنزيل الفيديو، ولا عرض في نافذة عائمة، ولا إرسال إلى شاشة أخرى.
 
+![محاضرة فيديو محمية في بوابة الطالب، وعليها علامة مائية متحركة باسمه وكوده](media:feat.learning.player.desk.ar "browser: الخطوة 8: ما يراه الطالب")
+
 ### 9. أجهزة الطالب
 
 - يُسجَّل الجهاز عند أول تشغيل عليه، ولا يُفرغ تسجيل الخروج مكانه.
 - لا يُحسب جهاز لم يُستخدم 60 يومًا.
 - إذا وصل الطالب إلى الحد، يظهر له «وصلت إلى الحد الأقصى للأجهزة. اطلب من المركز إعادة ضبط الأجهزة.»
 - لإفراغ الأماكن افتح صفحة الطالب ← تبويب «التعلّم» ← «الأجهزة»، ثم اضغط «إلغاء الجهاز» بجوار جهاز واحد، أو «إعادة ضبط الأجهزة» لكل أجهزته.
+
+![تبويب «التعلّم» في صفحة الطالب: «الأجهزة» المسجّلة، و«إلغاء الجهاز» لكل جهاز، و«إعادة ضبط الأجهزة»](media:help.protected-video.step4.desk.ar "browser: الخطوة 9: أجهزة الطالب")
 
 ### 10. تابع «تنبيهات الحماية»
 
@@ -111,6 +123,8 @@ excerpt_en: Upload a lesson video that students watch encrypted in the portal: p
 3. تظهر الجلسة: الطالب والدرس والجهاز ووقت المشاهدة. ومعاينة فريق المركز تظهر باسم من فتحها.
 
 يمكن البحث خلال 90 يومًا من المشاهدة.
+
+![«تنبيهات الحماية»: «البحث برمز الجلسة»، والتصفية حسب النوع، وتنبيه محاولة التشغيل على جهاز إضافي](media:help.protected-video.step5.desk.ar "browser: الخطوتان 10 و11: التنبيهات والبحث برمز الجلسة")
 
 ### حدود الحماية
 
@@ -138,6 +152,8 @@ A “Video lesson” is a lesson whose file you upload yourself: it is processed
 
 Each center has a limit on a video file’s size and length. A video counts against the “Storage” shown in “Overview” once it is converted, in all its qualities; its original file, kept for 30 days for reprocessing, does not count. Until the processing is complete, an estimate of its converted size is set aside, so a video that does not fit is refused.
 
+![Add lesson in Unit 2: the lesson kinds, among them Video lesson, YouTube video and Video from another platform](media:help.protected-video.step1.desk.en "browser: Step 1: “Video lesson”")
+
 ### 2. Follow the processing
 
 Once the upload is complete, the video is processed on its own, and you can close the page. Its state shows in the lesson and in “Learning files”:
@@ -146,6 +162,8 @@ Once the upload is complete, the video is processed on its own, and you can clos
 - “The video is ready to publish”.
 
 A video may wait for a reason shown with it, such as the center reaching its video processing limit for this month, or the center’s processing queue being full. Processing starts on its own once the reason is gone.
+
+![A video lesson after its upload: the video being processed on the platform’s servers, with the stage and its progress](media:feat.learning.video-processing.desk.en "browser: Step 2: the video being processed")
 
 ### 3. If processing fails
 
@@ -172,6 +190,8 @@ On the lesson’s page, enter “Views allowed” from 1 to 50, or leave it empt
 - When they are used up, playback stops and the student sees “You have used all the views allowed for this lesson”.
 - To allow more views, raise the number in the lesson; it applies to all its students.
 
+![The video lesson once processed: the video Ready with its preview, and the number of views](media:help.protected-video.step2.desk.en "browser: Steps 4 and 5: the ready video and the view limit")
+
 ### 6. Set the protection settings
 
 Open “Learning settings” → “Protected video”, then press “Save” after a change:
@@ -189,6 +209,8 @@ Open “Learning settings” → “Protected video”, then press “Save” af
 - To make handwriting on a board clearer, turn on “1080p quality”. It doubles storage and processing time, and applies to videos uploaded after it is turned on, when the original video has that quality.
 - Each center has a monthly viewing limit. Past it, the quality drops to 480p; well past it, playback stops until the start of the next month. To raise the limit, [contact us](/contact).
 
+![Protected video in the learning settings: devices per student, what the watermark shows and its opacity, and 1080p quality](media:help.protected-video.step3.desk.en "browser: Steps 6 and 7: the protection and quality settings")
+
 ### 8. What the student sees
 
 - Nothing of the video loads before the student presses “Play the video”.
@@ -200,12 +222,16 @@ Open “Learning settings” → “Protected video”, then press “Save” af
 - Each student has a daily viewing limit; playback is back the next day.
 - There is no download button, no picture-in-picture and no casting to another screen.
 
+![A protected video lecture in the student’s portal, with a moving watermark of their name and code](media:feat.learning.player.desk.en "browser: Step 8: what the student sees")
+
 ### 9. The student’s devices
 
 - A device is registered the first time a video plays on it, and signing out does not free its place.
 - A device unused for 60 days no longer counts.
 - A student who reaches the limit sees “You have reached the device limit. Ask the center to reset your devices.”
 - To free places, open the student’s page → the “Learning” tab → “Devices”, then press “Release device” next to one device, or “Reset devices” for all of them.
+
+![The student page’s Learning tab: the registered devices, Remove device for each, and Reset devices](media:help.protected-video.step4.desk.en "browser: Step 9: the student’s devices")
 
 ### 10. Follow the “Protection alerts”
 
@@ -226,6 +252,8 @@ An alert is a sign worth following up, not a verdict on the student. Press “Sh
 3. The session shows: the student, the lesson, the device and the viewing time. A staff preview shows the name of whoever opened it.
 
 You can search up to 90 days after the viewing.
+
+![Protection alerts: the search by session code, the filter by kind, and an attempt to play on an extra device](media:help.protected-video.step5.desk.en "browser: Steps 10 and 11: the alerts and the session code search")
 
 ### Protection limits
 

@@ -28,6 +28,8 @@ excerpt_en: Nine question types and how each is scored, grading by hand, regradi
 
 تُصحَّح كل الأنواع تلقائيًا عند التسليم، عدا السؤال المقالي.
 
+![«بنك الأسئلة»: أسئلة الفيزياء بأنواعها وحالتها، و«سؤال جديد» و«استيراد من Word» و«استيراد من Excel»](media:help.quiz-questions-and-grading.step1.desk.ar "browser: الخطوة 1: «سؤال جديد»")
+
 ### 2. الإجابة الرقمية
 
 1. اكتب «القيمة الصحيحة».
@@ -36,6 +38,8 @@ excerpt_en: Nine question types and how each is scored, grading by hand, regradi
 4. إذا كانت الوحدة جزءًا من الإجابة، ففعّل «الوحدة مطلوبة»، واكتب الوحدات المقبولة مفصولة بفاصلة، مثل: م/ث، m/s.
 
 يكتب الطالب الرقم بالأرقام العربية أو الإنجليزية، والكسر العشري بالنقطة أو «٫» أو «,»، ويُقبل الكسر البسيط مثل 1/4. والفاصلة الواحدة فاصلة عشرية: 1,250 تُقرأ 1.25، فإذا قصدت 1250 فأضفها قيمة مقبولة أخرى. ويكتب الطالب الوحدة في خانة مستقلة، ولا تظهر له الوحدات المقبولة. والدرجة كاملة أو صفر.
+
+![سؤال «إجابة رقمية»: «القيمة الصحيحة» و«السماح (±)» و«فرق ثابت» أو «نسبة مئوية»، و«الوحدة مطلوبة»](media:help.quiz-questions-and-grading.step2.desk.ar "browser: الخطوة 2: القيمة الصحيحة والسماح")
 
 ### 3. الإجابة القصيرة وأكمل الفراغات
 
@@ -49,11 +53,15 @@ excerpt_en: Nine question types and how each is scored, grading by hand, regradi
 - **التوصيل:** اكتب عناصر «العمود الأول» (من 2 إلى 10)، ثم اختر لكل عنصر ما يناسبه من «العمود الثاني». ويمكنك «إضافة خيار» زائد للتمويه. يختار الطالب لكل عنصر حرف الاختيار المناسب. ومع «بالتناسب» تُحسب الدرجة من عدد التوصيلات الصحيحة.
 - **الترتيب:** اكتب العناصر بترتيبها الصحيح، من 3 إلى 10 عناصر. يراها كل طالب بترتيب عشوائي، ويحركها بزرّي «لأعلى» و«لأسفل». وقد يأتي الترتيب العشوائي صحيحًا بالمصادفة، فيضغط الطالب «اعتماد هذا الترتيب». ومع «بالتناسب» تُحسب الدرجة من العناصر المتجاورة التي جاءت بترتيبها الصحيح.
 
+![سؤال «ترتيب»: العناصر الأربعة بترتيبها الصحيح، ولكل عنصر زرا «لأعلى» و«لأسفل»](media:help.quiz-questions-and-grading.step3.desk.ar "browser: الخطوة 4: عناصر الترتيب")
+
 ### 5. السؤال المقالي
 
 - اكتب «دليل التصحيح (اختياري)»: النقاط المطلوبة وتوزيع الدرجة. يظهر للمصحح، وللطالب في المراجعة الكاملة فقط.
 - يكتب الطالب نصًا في أسطر، ومعادلات رياضية وكيميائية بين علامتي $. ولا تُقبل في الإجابة روابط أو عناوين أو جداول أو صور.
 - تبقى المحاولة «تنتظر التصحيح» حتى يصحح المدرس أسئلتها المقالية، ويرى الطالب «بعض الأسئلة بانتظار التصحيح.»
+
+![«سؤال مقالي»: «دليل التصحيح» بتوزيع الدرجة](media:help.quiz-questions-and-grading.step4.desk.ar "browser: الخطوة 5: دليل التصحيح")
 
 ### 6. صحّح الأسئلة المقالية
 
@@ -64,6 +72,10 @@ excerpt_en: Nine question types and how each is scored, grading by hand, regradi
 
 ويمكنك تغيير درجة أي سؤال آخر في المحاولة بـ«تعديل الدرجة»، والرجوع إلى التصحيح التلقائي بـ«إلغاء الدرجة اليدوية».
 
+![«التصحيح»: خمس محاولات لاختبار الوحدة الثانية تنتظر تصحيح سؤالها المقالي، الأقدم أولًا](media:help.quiz-questions-and-grading.step5.desk.ar "browser: الخطوة 6: المحاولات التي تنتظر التصحيح")
+
+![محاولة تنتظر التصحيح: إجابة الطالب عن السؤال المقالي، و«دليل التصحيح»، والدرجة، و«حفظ الدرجة»](media:help.quiz-questions-and-grading.step6.desk.ar "browser: الدرجة، ثم «حفظ الدرجة»")
+
 ### 7. أعد التصحيح بعد إصلاح سؤال
 
 1. صحّح المفتاح في «بنك الأسئلة»، واحفظ السؤال، فتُحفظ منه نسخة جديدة.
@@ -72,6 +84,8 @@ excerpt_en: Nine question types and how each is scored, grading by hand, regradi
 4. اضغط «تطبيق إعادة التصحيح».
 
 تبقى الدرجات التي وضعها المصحح يدويًا كما هي.
+
+![نافذة «إعادة التصحيح»: اختيار السؤال، و«معاينة التغييرات» و«تطبيق إعادة التصحيح»](media:help.quiz-questions-and-grading.step7.desk.ar "browser: الخطوة 7: «معاينة التغييرات»")
 
 ### 8. اقرأ «تحليل الأسئلة»
 
@@ -85,12 +99,16 @@ excerpt_en: Nine question types and how each is scored, grading by hand, regradi
 
 مع أقل من 30 محاولة مسلّمة تظهر «النتائج تقريبية لقلة عدد المحاولات»، فلا تحكم على سؤال من أرقامه وحدها.
 
+![«تحليل الأسئلة»: «النتائج تقريبية لقلة عدد المحاولات»، ومعامل الثبات، ولكل سؤال نسبة الإجابة الصحيحة ومعامل التمييز والارتباط بالدرجة وتوزيع الاختيارات](media:help.quiz-questions-and-grading.step8.desk.ar "browser: الخطوة 8: تحليل الأسئلة")
+
 ### 9. راجع مؤشرات الغش
 
 أثناء الحل تُسجَّل مؤشرات تستحق نظرة، منها: الخروج من صفحة الاختبار، والانتقال إلى نافذة أخرى، ومحاولات النسخ واللصق، وفتح المحاولة نفسها في تبويب آخر، وتغيّر الجهاز، والإجابات السريعة جدًا، ونمط إجابات مطابق لمحاولة طالب آخر. والنسخ واللصق غير متاحين للطالب أثناء الاختبار.
 - في «المحاولات والتصحيح» يظهر عدد المؤشرات على المحاولة، واختر «بها مؤشرات» لعرض هذه المحاولات وحدها.
 - المؤشرات ليست دليلًا على الغش، ولا تغيّر الدرجة، ولا تُسقط الطالب.
 - بعد المراجعة يمكنك «إلغاء المحاولة» مع كتابة السبب، أو «إتاحة محاولة إضافية».
+
+![«المحاولات والتصحيح»: التصفية بالحالة و«بها مؤشرات»، ومحاولات الاختبار القصير بدرجاتها وعدد التنبيهات](media:help.quiz-questions-and-grading.step9.desk.ar "browser: الخطوة 9: مؤشرات كل محاولة")
 
 ### 10. استورد الأسئلة من Word
 
@@ -104,6 +122,8 @@ excerpt_en: Nine question types and how each is scored, grading by hand, regradi
 - المعادلات المكتوبة بمحرر معادلات Word تُستورد معادلات. أما معادلات MathType فحوّلها إلى معادلات Office، ثم أعد الاستيراد.
 
 يستورد ملف Word أسئلة الاختيار من متعدد وصواب أو خطأ.
+
+![نافذة «استيراد من Word»: طريقة كتابة الأسئلة والإجابات، ومكان اختيار ملف Word](media:help.quiz-questions-and-grading.step10.desk.ar "browser: الخطوة 10: ملف Word")
 
 ### 11. الاستيراد والتصدير بملف Excel
 
@@ -146,6 +166,8 @@ Open “Question bank”, choose the bank, then press “New question” and cho
 
 Every type is graded automatically on submission, except the essay.
 
+![The question bank: the physics questions with their types and states, New question, Import from Word and Import from Excel](media:help.quiz-questions-and-grading.step1.desk.en "browser: Step 1: “New question”")
+
 ### 2. Numeric answers
 
 1. Enter the “Correct value”.
@@ -154,6 +176,8 @@ Every type is graded automatically on submission, except the essay.
 4. If the unit is part of the answer, turn on “The unit is required” and enter the accepted units separated by commas, such as: م/ث, m/s.
 
 The student types the number in Arabic or Western digits, with a point, «٫» or «,» as the decimal point; a simple fraction such as 1/4 is accepted. A single comma is a decimal point: 1,250 reads as 1.25, so if you mean 1250, add it as another accepted value. The student types the unit in its own box, and the accepted units are never shown. The score is full points or zero.
+
+![A numeric answer question: the correct value, the tolerance, fixed or percentage, and Unit required](media:help.quiz-questions-and-grading.step2.desk.en "browser: Step 2: the correct value and the tolerance")
 
 ### 3. Short answers and fill in the blanks
 
@@ -167,11 +191,15 @@ The student types the number in Arabic or Western digits, with a point, «٫» o
 - **Matching:** write the items of the “First column” (2 to 10), then pick the match of each one from the “Second column”. You can “Add an option” as a distractor. The student picks the matching option’s letter for each item. With “Proportional” the score follows the number of pairs right.
 - **Ordering:** write the items in the right order, 3 to 10 items. Each student sees them in a random order and moves them with the “Move up” and “Move down” buttons. The random order may happen to be right, and the student then presses “Use this order”. With “Proportional” the score follows the neighbouring items that came in the right order.
 
+![An ordering question: the four items in their right order, each with Up and Down](media:help.quiz-questions-and-grading.step3.desk.en "browser: Step 4: the items to order")
+
 ### 5. Essays
 
 - Write a “Grading guide (optional)”: the points expected and how the marks are shared. It is shown to the grader, and to the student only in the full review.
 - The student writes text in lines, with math and chemistry formulas between $ signs. Links, headings, tables and pictures are not accepted in an answer.
 - The attempt stays “Waiting for grading” until the teacher grades its essays, and the student sees “Some questions are waiting to be graded.”
+
+![An essay question: the grading guide with how the marks are shared](media:help.quiz-questions-and-grading.step4.desk.en "browser: Step 5: the grading guide")
 
 ### 6. Grade the essays
 
@@ -182,6 +210,10 @@ The student types the number in Arabic or Western digits, with a point, «٫» o
 
 You can also change the score of any other question of the attempt with “Change the score”, and go back to the automatic score with “Remove the manual score”.
 
+![Grading: five Unit 2 quiz attempts waiting for their essay to be graded, oldest first](media:help.quiz-questions-and-grading.step5.desk.en "browser: Step 6: the attempts waiting to be graded")
+
+![An attempt waiting to be graded: the student’s essay answer, the grading guide, the score and Save score](media:help.quiz-questions-and-grading.step6.desk.en "browser: the score, then “Save score”")
+
 ### 7. Regrade after fixing a question
 
 1. Fix the key in the “Question bank” and save the question; a new version of it is saved.
@@ -190,6 +222,8 @@ You can also change the score of any other question of the attempt with “Chang
 4. Press “Apply the regrade”.
 
 Scores a grader set by hand stay as they are.
+
+![The Regrade window: choosing the question, Preview the changes and Apply the regrade](media:help.quiz-questions-and-grading.step7.desk.en "browser: Step 7: “Preview the changes”")
 
 ### 8. Read the “Item analysis”
 
@@ -203,12 +237,16 @@ For the whole quiz, “Reliability (KR-20)”: how consistently its questions me
 
 With fewer than 30 submitted attempts, “The results are approximate” shows: do not judge a question from its numbers alone.
 
+![Item analysis: approximate results because of the few attempts, the reliability, and each question’s percent correct, discrimination, correlation and choice spread](media:help.quiz-questions-and-grading.step8.desk.en "browser: Step 8: the item analysis")
+
 ### 9. Review the cheating signals
 
 While a quiz is taken, signals worth a look are recorded, among them: leaving the quiz page, switching to another window, copy and paste attempts, opening the same attempt in another tab, a change of device, very fast answers, and an answer pattern identical to another student’s attempt. Copy and paste are not available to the student during the quiz.
 - In “Attempts and grading” each attempt shows its number of signals; choose “With signals” to list those attempts only.
 - Signals are not proof of cheating, never change a score, and never fail the student.
 - After your review you can “Void attempt” with a written reason, or “Allow one more attempt”.
+
+![Attempts and grading: the status filters and With flags, and the short quiz’s attempts with their scores and flags](media:help.quiz-questions-and-grading.step9.desk.en "browser: Step 9: each attempt’s flags")
 
 ### 10. Import questions from Word
 
@@ -222,6 +260,8 @@ The file is read on your device and never uploaded; only the questions’ pictur
 - Formulas written with Word’s equation editor are imported as formulas. Convert MathType equations to Office equations, then import again.
 
 A Word file imports multiple choice and true or false questions.
+
+![The Import from Word window: how to write the questions and answers, and where to choose the Word file](media:help.quiz-questions-and-grading.step10.desk.en "browser: Step 10: the Word file")
 
 ### 11. Import and export with Excel
 

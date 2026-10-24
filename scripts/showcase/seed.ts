@@ -29,6 +29,7 @@ import { CENTER, CENTER_URL, CONSOLE_URL, FAKES, OUT, PLATFORM_OWNER, ROOT, SLUG
 import { AREAS, FAMILY, FATHER_FIRST, FEMALE_FIRST, MALE_FIRST, SCHOOLS, STAFF, TOPICS } from './data/names.js';
 import { closeArt, homeworkPng, logoPng } from './lib/art.js';
 import { lockForReactivation, midPeriod, payOrder, pendingReference, platformPlans, seedLearning } from './learning.js';
+import { seedHelpExtras } from './help-extras.js';
 
 /* ------------------------------------------------------------------ arguments, randomness, dates */
 
@@ -651,6 +652,9 @@ async function main(): Promise<void> {
     owner: api, tenantId: made.tenantId, anchor: ANCHOR, teachers, subjects, grades: facts.grades!, groups: groupIds,
     learners: Object.fromEntries(learnRoles.map((role, n) => [role, { id: physLearners[n]!.id!, name: physLearners[n]!.nameAr }])),
   });
+  // Phase 11 (W2): the help pictures' extras — Phase 9b question types, a quiz with an essay the learners submit, a
+  // student's devices and a protection alert (scripts/showcase/help-extras.ts; .tmp/showcase/help-extras.json)
+  await seedHelpExtras(api, facts as SeedFacts);
 
   /* ---------------- the rest: cards printed, the onboarding, an announcement */
   step('the rest: student cards printed, an announcement to the staff');
