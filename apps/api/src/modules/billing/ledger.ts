@@ -3,7 +3,7 @@
  * Every function is batched (unnest arrays) so a whole attendance sheet costs a handful of round trips.
  */
 import { sql } from 'drizzle-orm';
-import type { StudentBalance } from '@ecms/shared';
+import { round2, type StudentBalance } from '@ecms/shared';
 import type { TenantConn } from '../../db/types.js';
 import { distributeCredit, type CreditAllocation, type OpenItem } from './billing.logic.js';
 import { one, pgArray, rows } from './sql.js';
@@ -106,6 +106,43 @@ export async function cancelCharges(tx: TenantConn, installmentIds: readonly num
     where id = any(${ids}::int[])
     returning student_id as "studentId"`);
   return [...new Set(r.map((x) => x.studentId))];
+}
+
+/**
+ * Lower a live charge's paid amount to `keep` (≥ 0): the money allocated beyond it goes back to its payments as credit,
+ * the latest payment's allocation first; the receipts never change. The charge's state is the caller's (it changes the
+ * amounts in the same step). The caller holds the student lock. Returns the amount released.
+ */
+export async function reducePaid(tx: TenantConn, installmentId: number, keep: number): Promise<number> {
+  const allocs = await rows<{ paymentId: number; amount: number }>(tx, sql`
+    select pa.payment_id as "paymentId", pa.amount::float8 as amount
+    from payment_allocations pa join payments p on p.id = pa.payment_id
+    where pa.installment_id = ${installmentId}
+    order by p.payment_date desc, p.id desc`);
+  let surplus = round2(allocs.reduce((s, a) => s + a.amount, 0) - Math.max(0, keep));
+  if (surplus <= 0) return 0;
+  const cuts: { paymentId: number; take: number; all: boolean }[] = [];
+  for (const a of allocs) {
+    if (surplus <= 0) break;
+    const take = round2(Math.min(a.amount, surplus));
+    cuts.push({ paymentId: a.paymentId, take, all: take >= a.amount });
+    surplus = round2(surplus - take);
+  }
+  const released = round2(cuts.reduce((s, c) => s + c.take, 0));
+  const full = cuts.filter((c) => c.all).map((c) => c.paymentId);
+  const part = cuts.filter((c) => !c.all);
+  if (full.length) {
+    await tx.execute(sql`delete from payment_allocations where installment_id = ${installmentId} and payment_id = any(${pgArray(full)}::int[])`);
+  }
+  for (const c of part) {
+    await tx.execute(sql`update payment_allocations set amount = amount - ${c.take} where installment_id = ${installmentId} and payment_id = ${c.paymentId}`);
+  }
+  await tx.execute(sql`
+    update payments p set unallocated_amount = p.unallocated_amount + v.take, updated_at = now()
+    from unnest(${pgArray(cuts.map((c) => c.paymentId))}::int[], ${pgArray(cuts.map((c) => c.take))}::numeric[]) as v(payment_id, take)
+    where p.id = v.payment_id and p.state = 'posted'`);
+  await tx.execute(sql`update installments set paid_amount = paid_amount - ${released} where id = ${installmentId}`);
+  return released;
 }
 
 /** Balance figures for one student (student_balances view + credit). Uses the DB's Cairo current_date. */

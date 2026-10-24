@@ -70,7 +70,8 @@ export const enrollmentModel: ModelDef = {
     groupId: { type: 'many2one', label: { ar: 'المجموعة', en: 'Group' }, required: true, relation: { model: 'group', display: 'name', importKeys: ['code', 'name'] }, filter: true, groupBy: true, search: true, list: true, imp: true, exp: true },
     teacherId: { type: 'many2one', label: { ar: 'المدرس', en: 'Teacher' }, sql: '(select g.teacher_id from groups g where g.id = t.group_id)', relation: { model: 'teacher', display: 'nameAr', importKeys: [] }, filter: true, groupBy: true, list: 'optional', exp: true },
     state: { type: 'selection', label: { ar: 'الحالة', en: 'Status' }, options: ENROLLMENT_STATES, required: true, default: 'active', filter: true, groupBy: true, list: true, imp: true, exp: true, aliases: ['State'] },
-    startDate: { type: 'date', label: { ar: 'من', en: 'From' }, required: true, filter: true, sort: true, list: true, imp: true, exp: true },
+    /** bulkEdit: «تعديل جماعي» — the enrollment's update hook re-plans an active enrollment's dues from the new start */
+    startDate: { type: 'date', label: { ar: 'من', en: 'From' }, required: true, filter: true, sort: true, list: true, imp: true, exp: true, bulkEdit: true },
     endDate: { type: 'date', label: { ar: 'إلى', en: 'To' }, filter: true, sort: true, list: 'optional', imp: true, exp: true },
     withdrawReason: { type: 'char', label: { ar: 'سبب الانسحاب', en: 'Withdraw reason' }, exp: true },
     notes: { type: 'text', label: { ar: 'ملاحظات', en: 'Notes' }, widget: 'textarea', imp: true, exp: true },

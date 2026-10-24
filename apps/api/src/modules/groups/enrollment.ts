@@ -11,6 +11,7 @@ import type { DiscountType } from '../billing/billing.logic.js';
 import { maxDate } from '../billing/dates.js';
 import { lockStudents } from '../billing/ledger.js';
 import { closeEnrollmentPlans, closeGeneralPlans, createStudentPlan, loadTemplate } from '../billing/plans.js';
+import { replanEnrollmentFromStart } from '../billing/replan.js';
 import { loadCenter, one, pgArray, rows } from '../billing/sql.js';
 import { noteCapacity } from '../notifications/events.js';
 import { trustedScope } from '../../registry/scope.js';
@@ -41,6 +42,8 @@ export const MSG = {
   studentNotFound: { ar: 'هذا الطالب غير موجود', en: 'Student not found' },
   gradeMismatch: { ar: 'الصف الدراسي للطالب يختلف عن الصف الدراسي للمجموعة', en: "Student's grade differs from the group's grade" },
   studentInactive: { ar: 'هذا الطالب غير مستمر (موقوف أو منسحب)', en: 'Student is not active' },
+  startAfterEnd: { ar: 'لا يمكن أن يكون تاريخ البداية بعد تاريخ نهاية الاشتراك', en: "The start date can't be after the enrollment's end date" },
+  startAfterGroupEnd: { ar: 'لا يمكن أن يكون تاريخ البداية بعد تاريخ نهاية المجموعة', en: "The start date can't be after the group's end date" },
 } satisfies Record<string, L>;
 
 /**
@@ -225,12 +228,36 @@ export async function ensureEnrollmentPlan(tx: TenantConn, enrollmentId: number,
  * Billing side of an enrollment update (the enrollment afterUpdate hook): billing runs only while the enrollment
  * is active. Becoming active creates the plan (ensureEnrollmentPlan); any other state — withdrawn, suspended,
  * completed, back to the waitlist — closes the plan and cancels the charges from today (or the day after the
- * enrollment's end date when earlier), moving prepaid amounts to credit (closeEnrollmentPlans).
+ * enrollment's end date when earlier), moving prepaid amounts to credit (closeEnrollmentPlans). A new start date of an
+ * active enrollment re-plans its dues from that date (replanEnrollmentFromStart: a form edit, an import and the
+ * list's «تعديل جماعي» alike); not active: the date only.
  */
 export async function syncEnrollmentBilling(tx: TenantConn, enrollmentId: number, changed: Record<string, unknown>, userId: number | null): Promise<void> {
   const state = changed['state'];
   if (state === 'active') await ensureEnrollmentPlan(tx, enrollmentId, userId);
   else if (typeof state === 'string') await closeEnrollmentPlans(tx, enrollmentId, cairoToday());
+  else if ('startDate' in changed) await replanEnrollmentFromStart(tx, enrollmentId, userId);
+}
+
+/**
+ * An enrollment's dates as an edit would leave them (enrollment beforeUpdate; the row is locked by the engine): the start
+ * never after the enrollment's end (422 start_after_end) nor, when the start changes, after the group's end (422
+ * start_after_group_end — a plan ignores an end before its start and would bill on). Only when a date changes, so an
+ * unrelated edit of an old record is never refused.
+ */
+export async function checkEnrollmentDates(tx: TenantConn, id: number, values: Record<string, unknown>): Promise<void> {
+  if (!('startDate' in values) && !('endDate' in values)) return;
+  const cur = await one<{ startDate: string; endDate: string | null; groupEndDate: string | null }>(tx, sql`
+    select e.start_date as "startDate", e.end_date as "endDate", g.end_date as "groupEndDate"
+    from enrollments e join groups g on g.id = e.group_id where e.id = ${id}`);
+  if (!cur) return;
+  const start = typeof values['startDate'] === 'string' ? values['startDate'] : cur.startDate;
+  const end = 'endDate' in values ? (typeof values['endDate'] === 'string' ? values['endDate'] : null) : cur.endDate;
+  if (start === cur.startDate && end === cur.endDate) return;
+  if (end && start > end) throw apiError(422, 'start_after_end', MSG.startAfterEnd, { id, startDate: start, endDate: end });
+  if (start !== cur.startDate && cur.groupEndDate && start > cur.groupEndDate) {
+    throw apiError(422, 'start_after_group_end', MSG.startAfterGroupEnd, { id, startDate: start, groupEndDate: cur.groupEndDate });
+  }
 }
 
 /* ------------------------------------------------------------------ withdraw from all groups (refunds) */

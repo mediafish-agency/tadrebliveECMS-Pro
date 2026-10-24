@@ -5,9 +5,12 @@
  *  - models without update hooks are written set-based (one UPDATE + one audit batch, not 2 round trips per row);
  *  - models with update hooks still see every record (update and archive/unarchive), and the audit is batched.
  * `room` has no hooks; this file registers recording hooks on `subject` (each spec file runs in its own worker).
+ * A bulk 'update' accepts only `bulkEdit` fields (start-date-replan.spec.ts): to keep these generic paths covered,
+ * this file flags room.notes and subject.nameEn in its own worker's registry.
  */
 import { afterAll, beforeAll, describe, expect, it, type TestContext } from 'vitest';
 import { drizzle } from 'drizzle-orm/node-postgres';
+import { MODELS } from '@ecms/shared';
 import { pg } from '../../src/db/pg.js';
 import * as tenantSchema from '../../src/db/tenant.schema.js';
 import type { TenantDb } from '../../src/db/types.js';
@@ -61,6 +64,8 @@ async function subjects(n: number, prefix: string): Promise<number[]> {
 const calls: { hook: 'before' | 'after'; id: number; values: Values }[] = [];
 
 beforeAll(async () => {
+  MODELS['room']!.fields['notes']!.bulkEdit = true;
+  MODELS['subject']!.fields['nameEn']!.bulkEdit = true;
   try {
     await pool.query('select 1 from rooms limit 1');
     ready = true;

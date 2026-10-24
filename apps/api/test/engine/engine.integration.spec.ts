@@ -176,7 +176,9 @@ describe(`generic engine on ecms_t_${DB_NAME}`, () => {
     expect(archived.records.map((x) => x.id)).toEqual([ids['c']]);
     expect((await run(() => engine.get('student', ids['c']!)))['active']).toBe(false);
     expect(await run(() => engine.bulk('student', { action: 'unarchive', ids: [ids['c']!] }))).toEqual({ affected: 1 });
-    expect(await run(() => engine.bulk('student', { action: 'update', domain: mine, values: { status: 'suspended' } }))).toEqual({ affected: 3 });
+    // a bulk update takes only `bulkEdit` fields (student.status is not one): refused as a whole, then edited one by one
+    expect(await failure(run(() => engine.bulk('student', { action: 'update', domain: mine, values: { status: 'suspended' } })))).toMatchObject({ status: 422, code: 'bulk_field_not_allowed' });
+    for (const k of ['a', 'b', 'c']) await run(() => engine.update('student', ids[k]!, { status: 'suspended' }));
     const suspended = await run(() => engine.readGroup('student', { groupBy: ['status'], domain: mine }));
     expect(suspended.groups.map((x) => [x.labels[0], x.count])).toEqual([['موقوف', 3]]);
   });

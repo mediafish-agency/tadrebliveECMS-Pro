@@ -5,14 +5,18 @@ import { TranslocoDirective } from '@jsverse/transloco';
 import { TID, type BulkRequest } from '@ecms/shared';
 import { Toast } from '../../core/feedback/toast.service';
 import { I18nService } from '@ecms/client/i18n/i18n.service';
-import { NumPipe } from '../../core/i18n/pipes';
+import { AppDatePipe, LabelPipe, NumPipe } from '../../core/i18n/pipes';
+import { EcmsDialogs } from '../../core/ui/dialogs';
 import { ConfirmService } from '../../shared/ui/confirm-dialog';
 import { ListStore } from './list-store';
+import { MASS_EDIT_MAX, massEditFields, massEditNote } from './mass-edit';
+import { MassEditDialog, type MassEditData, type MassEditResult } from './mass-edit.dialog';
 
-/** Selection banner: «تم اختيار 80 · اختيار الكل (230)» + bulk actions (archive/unarchive/delete/export). */
+/** Selection banner: «تم اختيار 80 · اختيار الكل (230)» + bulk actions (mass edit/archive/unarchive/delete/export). */
 @Component({
   selector: 'ecms-bulk-bar',
   imports: [TuiButton, TuiChevron, TuiDataList, TuiDropdown, TuiIcon, TuiLink, TranslocoDirective, NumPipe],
+  providers: [AppDatePipe, LabelPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     :host {
@@ -49,6 +53,9 @@ import { ListStore } from './list-store';
         </button>
         <ng-template #menu>
           <tui-data-list size="m">
+            @if (massFields().length) {
+              <button tuiOption type="button" iconStart="@tui.pencil-line" (click)="massEdit()" data-testid="list-mass-edit">{{ t('engine.list.massEdit') }}</button>
+            }
             @if (canArchive()) {
               <button tuiOption type="button" iconStart="@tui.archive" (click)="run('archive')">{{ t('common.archive') }}</button>
               <button tuiOption type="button" iconStart="@tui.archive-restore" (click)="run('unarchive')">{{ t('common.unarchive') }}</button>
@@ -77,7 +84,44 @@ export class BulkBar {
   protected readonly canArchive = computed(() => !!this.store.meta()?.archivable && this.store.can('update'));
   protected readonly canDelete = computed(() => this.store.can('delete'));
   protected readonly canExport = computed(() => this.store.can('export'));
-  protected readonly hasActions = computed(() => this.canArchive() || this.canDelete() || this.canExport());
+  /** the model's bulk-editable fields (date fields: the only kind the dialog edits so far) when the user may update */
+  protected readonly massFields = computed(() => massEditFields(this.store.meta(), this.store.can('update')));
+  protected readonly hasActions = computed(() => this.massFields().length > 0 || this.canArchive() || this.canDelete() || this.canExport());
+  private dialogs = inject(EcmsDialogs);
+  private appDate = inject(AppDatePipe);
+  private labelOf = inject(LabelPipe);
+
+  protected async massEdit(): Promise<void> {
+    this.menuOpen.set(false);
+    const meta = this.store.meta();
+    const n = this.store.selectedCount();
+    if (!meta) return;
+    if (n > MASS_EDIT_MAX) {
+      this.toast.error(this.i18n.t('engine.list.massEditTooMany', { max: MASS_EDIT_MAX }));
+      return;
+    }
+    const pick = await this.dialogs.open<MassEditResult, MassEditData>(MassEditDialog, {
+      data: { meta, fields: this.massFields(), count: n },
+      label: this.i18n.t('engine.list.massEditTitle', { n }),
+      size: 's',
+    });
+    if (!pick) return;
+    const field = this.labelOf.transform(meta.fields[pick.field]!.label);
+    const note = massEditNote(meta.name, pick.field);
+    const ok = await this.confirm.ask({
+      title: this.i18n.t('engine.list.massEditConfirm', { n, field, value: this.appDate.transform(pick.value) }),
+      message: note ? this.i18n.t(note) : undefined,
+      icon: 'pencil-line',
+      confirmText: this.i18n.t('engine.list.massEditApply'),
+    });
+    if (!ok) return;
+    try {
+      const affected = await this.store.bulkUpdate({ [pick.field]: pick.value });
+      this.toast.success(this.i18n.t('engine.list.done', { n: affected }));
+    } catch (err) {
+      this.toast.error(err);
+    }
+  }
 
   protected async run(action: BulkRequest['action']): Promise<void> {
     this.menuOpen.set(false);
