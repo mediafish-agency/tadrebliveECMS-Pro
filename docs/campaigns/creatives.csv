@@ -79,16 +79,16 @@ images/marks/marks_en_1080x1350.png,image,marks,en,1080x1350,,meta,Meta feed 4:5
 images/marks/marks_en_1080x1920.png,image,marks,en,1080x1920,,meta tiktok,"Stories and Reels 9:16 (Meta), TikTok image ads",/en/features/marks
 images/marks/marks_en_1200x628.png,image,marks,en,1200x628,,google meta,Google Search image assets and display 1.91:1; Meta link ads in the right column,/en/features/marks
 images/marks/marks_en_1200x1200.png,image,marks,en,1200x1200,,google,Google Search image assets and display 1:1,/en/features/marks
-images/groups/groups_ar_1080x1080.png,image,groups,ar,1080x1080,,meta,"Meta feed (Facebook, Instagram) 1:1",/features
-images/groups/groups_ar_1080x1350.png,image,groups,ar,1080x1350,,meta,Meta feed 4:5 (the default feed asset),/features
-images/groups/groups_ar_1080x1920.png,image,groups,ar,1080x1920,,meta tiktok,"Stories and Reels 9:16 (Meta), TikTok image ads",/features
-images/groups/groups_ar_1200x628.png,image,groups,ar,1200x628,,google meta,Google Search image assets and display 1.91:1; Meta link ads in the right column,/features
-images/groups/groups_ar_1200x1200.png,image,groups,ar,1200x1200,,google,Google Search image assets and display 1:1,/features
-images/groups/groups_en_1080x1080.png,image,groups,en,1080x1080,,meta,"Meta feed (Facebook, Instagram) 1:1",/en/features
-images/groups/groups_en_1080x1350.png,image,groups,en,1080x1350,,meta,Meta feed 4:5 (the default feed asset),/en/features
-images/groups/groups_en_1080x1920.png,image,groups,en,1080x1920,,meta tiktok,"Stories and Reels 9:16 (Meta), TikTok image ads",/en/features
-images/groups/groups_en_1200x628.png,image,groups,en,1200x628,,google meta,Google Search image assets and display 1.91:1; Meta link ads in the right column,/en/features
-images/groups/groups_en_1200x1200.png,image,groups,en,1200x1200,,google,Google Search image assets and display 1:1,/en/features
+images/groups/groups_ar_1080x1080.png,image,groups,ar,1080x1080,,meta,"Meta feed (Facebook, Instagram) 1:1",/features/groups-schedules
+images/groups/groups_ar_1080x1350.png,image,groups,ar,1080x1350,,meta,Meta feed 4:5 (the default feed asset),/features/groups-schedules
+images/groups/groups_ar_1080x1920.png,image,groups,ar,1080x1920,,meta tiktok,"Stories and Reels 9:16 (Meta), TikTok image ads",/features/groups-schedules
+images/groups/groups_ar_1200x628.png,image,groups,ar,1200x628,,google meta,Google Search image assets and display 1.91:1; Meta link ads in the right column,/features/groups-schedules
+images/groups/groups_ar_1200x1200.png,image,groups,ar,1200x1200,,google,Google Search image assets and display 1:1,/features/groups-schedules
+images/groups/groups_en_1080x1080.png,image,groups,en,1080x1080,,meta,"Meta feed (Facebook, Instagram) 1:1",/en/features/groups-schedules
+images/groups/groups_en_1080x1350.png,image,groups,en,1080x1350,,meta,Meta feed 4:5 (the default feed asset),/en/features/groups-schedules
+images/groups/groups_en_1080x1920.png,image,groups,en,1080x1920,,meta tiktok,"Stories and Reels 9:16 (Meta), TikTok image ads",/en/features/groups-schedules
+images/groups/groups_en_1200x628.png,image,groups,en,1200x628,,google meta,Google Search image assets and display 1.91:1; Meta link ads in the right column,/en/features/groups-schedules
+images/groups/groups_en_1200x1200.png,image,groups,en,1200x1200,,google,Google Search image assets and display 1:1,/en/features/groups-schedules
 images/team/team_ar_1080x1080.png,image,team,ar,1080x1080,,meta,"Meta feed (Facebook, Instagram) 1:1",/features/roles
 images/team/team_ar_1080x1350.png,image,team,ar,1080x1350,,meta,Meta feed 4:5 (the default feed asset),/features/roles
 images/team/team_ar_1080x1920.png,image,team,ar,1080x1920,,meta tiktok,"Stories and Reels 9:16 (Meta), TikTok image ads",/features/roles
@@ -151,10 +151,10 @@ videos/marks/marks_ar_1080x1920_15s.mp4,video,marks,ar,1080x1920,15,meta tiktok,
 videos/marks/marks_ar_1080x1920_30s.mp4,video,marks,ar,1080x1920,30,tiktok meta,"TikTok in-feed, Reels (the longer cut); YouTube Shorts later",/features/marks
 videos/marks/marks_ar_1080x1080_15s.mp4,video,marks,ar,1080x1080,15,meta,Meta feed video 1:1; Google Demand Gen later,/features/marks
 videos/marks/marks_ar_1920x1080_30s.mp4,video,marks,ar,1920x1080,30,google meta,YouTube in-stream / Demand Gen later (upload to YouTube); Meta in-stream,/features/marks
-videos/groups/groups_ar_1080x1920_15s.mp4,video,groups,ar,1080x1920,15,meta tiktok,"Reels and Stories (Meta), TikTok in-feed; YouTube Shorts later",/features
-videos/groups/groups_ar_1080x1920_30s.mp4,video,groups,ar,1080x1920,30,tiktok meta,"TikTok in-feed, Reels (the longer cut); YouTube Shorts later",/features
-videos/groups/groups_ar_1080x1080_15s.mp4,video,groups,ar,1080x1080,15,meta,Meta feed video 1:1; Google Demand Gen later,/features
-videos/groups/groups_ar_1920x1080_30s.mp4,video,groups,ar,1920x1080,30,google meta,YouTube in-stream / Demand Gen later (upload to YouTube); Meta in-stream,/features
+videos/groups/groups_ar_1080x1920_15s.mp4,video,groups,ar,1080x1920,15,meta tiktok,"Reels and Stories (Meta), TikTok in-feed; YouTube Shorts later",/features/groups-schedules
+videos/groups/groups_ar_1080x1920_30s.mp4,video,groups,ar,1080x1920,30,tiktok meta,"TikTok in-feed, Reels (the longer cut); YouTube Shorts later",/features/groups-schedules
+videos/groups/groups_ar_1080x1080_15s.mp4,video,groups,ar,1080x1080,15,meta,Meta feed video 1:1; Google Demand Gen later,/features/groups-schedules
+videos/groups/groups_ar_1920x1080_30s.mp4,video,groups,ar,1920x1080,30,google meta,YouTube in-stream / Demand Gen later (upload to YouTube); Meta in-stream,/features/groups-schedules
 videos/team/team_ar_1080x1920_15s.mp4,video,team,ar,1080x1920,15,meta tiktok,"Reels and Stories (Meta), TikTok in-feed; YouTube Shorts later",/features/roles
 videos/team/team_ar_1080x1920_30s.mp4,video,team,ar,1080x1920,30,tiktok meta,"TikTok in-feed, Reels (the longer cut); YouTube Shorts later",/features/roles
 videos/team/team_ar_1080x1080_15s.mp4,video,team,ar,1080x1080,15,meta,Meta feed video 1:1; Google Demand Gen later,/features/roles
@@ -199,10 +199,10 @@ videos/marks/marks_en_1080x1920_15s.mp4,video,marks,en,1080x1920,15,meta tiktok,
 videos/marks/marks_en_1080x1920_30s.mp4,video,marks,en,1080x1920,30,tiktok meta,"TikTok in-feed, Reels (the longer cut); YouTube Shorts later",/en/features/marks
 videos/marks/marks_en_1080x1080_15s.mp4,video,marks,en,1080x1080,15,meta,Meta feed video 1:1; Google Demand Gen later,/en/features/marks
 videos/marks/marks_en_1920x1080_30s.mp4,video,marks,en,1920x1080,30,google meta,YouTube in-stream / Demand Gen later (upload to YouTube); Meta in-stream,/en/features/marks
-videos/groups/groups_en_1080x1920_15s.mp4,video,groups,en,1080x1920,15,meta tiktok,"Reels and Stories (Meta), TikTok in-feed; YouTube Shorts later",/en/features
-videos/groups/groups_en_1080x1920_30s.mp4,video,groups,en,1080x1920,30,tiktok meta,"TikTok in-feed, Reels (the longer cut); YouTube Shorts later",/en/features
-videos/groups/groups_en_1080x1080_15s.mp4,video,groups,en,1080x1080,15,meta,Meta feed video 1:1; Google Demand Gen later,/en/features
-videos/groups/groups_en_1920x1080_30s.mp4,video,groups,en,1920x1080,30,google meta,YouTube in-stream / Demand Gen later (upload to YouTube); Meta in-stream,/en/features
+videos/groups/groups_en_1080x1920_15s.mp4,video,groups,en,1080x1920,15,meta tiktok,"Reels and Stories (Meta), TikTok in-feed; YouTube Shorts later",/en/features/groups-schedules
+videos/groups/groups_en_1080x1920_30s.mp4,video,groups,en,1080x1920,30,tiktok meta,"TikTok in-feed, Reels (the longer cut); YouTube Shorts later",/en/features/groups-schedules
+videos/groups/groups_en_1080x1080_15s.mp4,video,groups,en,1080x1080,15,meta,Meta feed video 1:1; Google Demand Gen later,/en/features/groups-schedules
+videos/groups/groups_en_1920x1080_30s.mp4,video,groups,en,1920x1080,30,google meta,YouTube in-stream / Demand Gen later (upload to YouTube); Meta in-stream,/en/features/groups-schedules
 videos/team/team_en_1080x1920_15s.mp4,video,team,en,1080x1920,15,meta tiktok,"Reels and Stories (Meta), TikTok in-feed; YouTube Shorts later",/en/features/roles
 videos/team/team_en_1080x1920_30s.mp4,video,team,en,1080x1920,30,tiktok meta,"TikTok in-feed, Reels (the longer cut); YouTube Shorts later",/en/features/roles
 videos/team/team_en_1080x1080_15s.mp4,video,team,en,1080x1080,15,meta,Meta feed video 1:1; Google Demand Gen later,/en/features/roles

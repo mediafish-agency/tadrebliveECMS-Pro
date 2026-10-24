@@ -43,7 +43,7 @@ Output (never committed; `.tmp/` is ignored):
 pictures, 2 logos and 96 videos — twelve concepts, Arabic and English — by platform, the copy CSVs and `music/`;
 rendered in the `s-p11-k` worktree from `SHOWCASE_DIR=~/ecms-wt/s-p10-sm/.tmp/showcase`, then `s-p7d`'s): every video
 with its licensed music bed (§3.1), −14 LUFS ± 0.5 and ≤ −1.6 dBTP measured in each file (`manifest.csv`). The tour
-(§3.4) of the same day: `.tmp/campaign/tour/`. Both are rendered again after W1's merge (the swap list, §3.3). It
+(§3.4) of the same day: `.tmp/campaign/tour/`. Both rendered after W1's and W2's merge with their new shots (§3.3). It
 replaces `ECMS-Pro-campaign-kit-2026-10-23.zip` (S7: the Phase 10 prices and the «التعلّم» concept; silent videos).
 
 ## 2. Rules every word and picture follows
@@ -181,21 +181,27 @@ makes every frame exact; ffmpeg encodes the frames with the concept's music bed 
 to the exact length. Arabic cuts use the real clips (Arabic UI); the English cuts use the real English screenshots,
 moved by the camera (the clips exist in Arabic only); a cut of screenshots only serves both languages.
 
-### 3.3 Swap notes (W1's new shots)
+### 3.3 W1's and W2's new shots (swapped after the merge, 2026-10-24)
 
-Phase 11's W1 package shoots `feat.groups-schedules.*`, `feat.students.*` and `feat.dashboard.*` in parallel. Until they
-are merged the kit and the tour use the closest existing shots; after the merge (and the combined `prepare --merge`),
-swap these and render again (`scripts/campaign/run.sh --tour`):
+Phase 11's W1 and W2 packages shot `feat.groups-schedules.*`, `feat.students.*`, `feat.dashboard.*` and more. After the
+merge (`p11-int`), the kit and the tour render from the combined showcase
+(`SHOWCASE_DIR=~/ecms-wt/s-p11-int/.tmp/showcase-kit`: s-p10-sm's shots and clips with W1's and W2's new pictures over
+them, then `s-p7d`'s), with these swaps:
 
-| Where | Now | Swap to |
+| Where | Before the merge | Now |
 |---|---|---|
-| `groups` concept (static + 15 s / 30 s) | `help.groups-and-schedules.step1`, `step3`, `step5`; `feat.attendance.day` | `feat.groups-schedules.*` (the groups list, a group's schedule, the sessions, the master data) |
-| `groups` landing, RSA ad group `groups`, Meta `groups-img` | `/features` (the overview) | `/features/groups-schedules` — automatic once the seed has it (`pages.ts`); run `npx tsx scripts/campaign/docs.ts` to regenerate the CSVs |
-| `team` concept (static second picture) | `feat.import-export.students` (phone) | `feat.students.*` (phone) |
-| `allinone`, `trial` statics | `feat.attendance.day`, `feat.dashboard.home` | `feat.dashboard.*` |
-| Tour chapter 1 | the `dashboard` clip / `feat.dashboard.home`, `help.create-your-center.step4` | `feat.dashboard.*` |
-| Tour chapter 2 | help 17's step shots | `feat.groups-schedules.*` (caption 3: a master-data picture) |
-| Tour chapter 3 | `help.groups-and-schedules.step4`, the `import` clip / `help.import-students.step2`, `feat.import-export.export` | `feat.students.*` |
+| `groups` concept (static + 15 s / 30 s) | help 17's step shots | `feat.groups-schedules.group`, `.list` (desk and phone), `.schedule`, `.sessions`, `.teachers`; `feat.attendance.day` |
+| `groups` landing, RSA ad group `groups`, Meta `groups-img` | `/features` (the overview) | `/features/groups-schedules` (read from the seed, `pages.ts`) |
+| `team` concept (static, phone) | `feat.import-export.students` | `feat.students.profile` |
+| `allinone` static | `feat.attendance.day` | `feat.dashboard.bell` (the home page and its notifications); `trial` keeps `feat.dashboard.home` |
+| Tour chapter 2 | help 17's step shots | `feat.groups-schedules.group`, `.sessions`, `.teachers` |
+| Tour chapter 3 | the enrolment, the import, the export | + `feat.students.profile` (a 4th caption), `feat.import-export.filters` |
+| Tour chapter 4 | the register, the cards, the kiosk | + `feat.attendance.log` («سجل الحضور», a 4th caption) |
+| Tour chapter 5 | the collection, the receipt, the summary | + `feat.reception.marks` (the screen's other tabs, a 4th caption) |
+| Tour chapters 8, 10, 12, 13 | `help.notifications.step1`, `feat.center-address.domain`, `feat.learning.quiz-builder`, `help.import-students.step4` | `feat.dashboard.bell`, `feat.center-address.dns`, `feat.learning.bank`, `feat.import-export.groups` |
+
+Chapter 1 keeps `feat.dashboard.home` and `help.create-your-center.step4` (no newer picture of the home page or of «ابدأ
+مركزك في خمس خطوات» was shot).
 
 ### 3.4 The tour (about 3 minutes)
 
@@ -250,10 +256,10 @@ accepted by `checkMediaVideo`; the posters 31 KB and 37 KB; `ECMS-Pro-tour-2026-
 | marks | ar | 30 s | 2.5: «درجات طلابك تصل إلى ولي الأمر» → 6: feat.marks.scores · «التسميع والواجب في كشف الحضور» «وتقدير تلقائي لكل درجة» → 6: feat.marks.exam-sheet · «اختبار واحد لمجموعات المدرس» «ولا تظهر النتائج حتى تنشرها» → 8: clip marks-results · «ومن الهاتف: الكشف بدرجاته» «ورابط نتائج خاص لكل طالب» → 3: feat.marks.results-desk · «يصل إلى ولي الأمر عبر واتساب» → 4.5: end card |
 | marks | en | 15 s | 2.4: «Marks that reach parents» → 4.4: feat.marks.scores · «Recitation and homework on the register» → 4.2: feat.marks.results-phone · «A results link for every student» → 4: end card |
 | marks | en | 30 s | 2.5: «Marks that reach parents» → 6: feat.marks.scores · «Recitation and homework on the register» «With an automatic rating» → 6: feat.marks.exam-sheet · «One exam for a teacher’s groups» «Results stay hidden until you publish» → 5: feat.marks.results-phone · «A private results link for every student» → 6: feat.marks.results-desk · «Attendance, recitation, homework and exams» «Sent to the parent on WhatsApp» → 4.5: end card |
-| groups | ar | 15 s | 2.4: «المجموعات ومواعيدها وحصصها» → 4.4: help.groups-and-schedules.step3 · «مواعيد أسبوعية لكل مجموعة» → 4.2: feat.attendance.day · «فتظهر حصص اليوم في كشف الحضور» → 4: end card |
-| groups | en | 15 s | 2.4: «Groups, schedules and sessions» → 4.4: help.groups-and-schedules.step3 · «A weekly schedule for every group» → 4.2: feat.attendance.day · «Today’s sessions, ready for attendance» → 4: end card |
-| groups | ar | 30 s | 2.5: «المجموعات ومواعيدها وحصصها» → 5.5: help.groups-and-schedules.step1 · «كل مجموعة بمادتها ومدرسها وصفها» → 6: help.groups-and-schedules.step3 · «أضف المواعيد الأسبوعية» «فتُنشأ الحصص تلقائيًا» → 5: help.groups-and-schedules.step5 · «الحصص القادمة بتاريخها ووقتها» → 6.5: feat.attendance.day · «حصص اليوم في «تسجيل الحضور»» «والمدرسون والمواد والقاعات في «البيانات الأساسية»» → 4.5: end card |
-| groups | en | 30 s | 2.5: «Groups, schedules and sessions» → 5.5: help.groups-and-schedules.step1 · «Every group with its subject, teacher and grade» → 6: help.groups-and-schedules.step3 · «Add the weekly schedule» «Its sessions are created for you» → 5: help.groups-and-schedules.step5 · «Upcoming sessions with their dates and times» → 6.5: feat.attendance.day · «Today’s sessions under “Take attendance”» «Teachers, subjects and rooms in the master data» → 4.5: end card |
+| groups | ar | 15 s | 2.4: «المجموعات ومواعيدها وحصصها» → 4.4: feat.groups-schedules.group · «مواعيد أسبوعية لكل مجموعة» → 4.2: feat.groups-schedules.sessions · «فتُنشأ حصصها تلقائيًا» → 4: end card |
+| groups | en | 15 s | 2.4: «Groups, schedules and sessions» → 4.4: feat.groups-schedules.group · «A weekly schedule for every group» → 4.2: feat.groups-schedules.sessions · «Its sessions are created for you» → 4: end card |
+| groups | ar | 30 s | 2.5: «المجموعات ومواعيدها وحصصها» → 5.5: feat.groups-schedules.list · «كل مجموعة بمادتها ومدرسها وصفها» → 6: feat.groups-schedules.schedule · «أضف المواعيد الأسبوعية» «فتُنشأ الحصص تلقائيًا» → 5: feat.groups-schedules.sessions · «الحصص بتاريخها ووقتها» → 3.5: feat.attendance.day · «حصص اليوم في «تسجيل الحضور»» → 3: feat.groups-schedules.teachers · «والمدرسون والمواد والصفوف في «البيانات الأساسية»» → 4.5: end card |
+| groups | en | 30 s | 2.5: «Groups, schedules and sessions» → 5.5: feat.groups-schedules.list · «Every group with its subject, teacher and grade» → 6: feat.groups-schedules.schedule · «Add the weekly schedule» «Its sessions are created for you» → 5: feat.groups-schedules.sessions · «Sessions with their dates and times» → 3.5: feat.attendance.day · «Today’s sessions under “Take attendance”» → 3: feat.groups-schedules.teachers · «Teachers, subjects and grades in the master data» → 4.5: end card |
 | team | ar | 15 s | 2.4: «لكل مستخدم ما يحتاجه فقط» → 4.6: feat.roles.roles · «أدوار وصلاحيات لكل شاشة» → 4: help.import-students.step2 · «واستيراد طلابك من ملف إكسل» → 4: end card |
 | team | en | 15 s | 2.4: «Every user gets just what they need» → 4.6: feat.roles.roles · «Roles and permissions for every screen» → 4: help.import-students.step2 · «And your students imported from Excel» → 4: end card |
 | team | ar | 30 s | 2.5: «لكل مستخدم ما يحتاجه فقط» → 5: feat.roles.users · «حساب لكل موظف ولكل جهاز» → 5: feat.roles.roles · «العرض والإضافة والتعديل والحذف لكل شاشة» → 4: feat.roles.teacher-view · «والمدرس لا يرى المبالغ» → 5: help.import-students.step2 · «انقل بياناتك من إكسل وراجعها قبل الحفظ» → 4: feat.center-address.domain · «على رابط مركزك أو نطاقك الخاص» → 4.5: end card |
@@ -300,8 +306,8 @@ Click-to-WhatsApp.
 | Courses, quizzes and protected video (the Learning plan) | EN | Courses and protected video for students | Publish online courses, lessons and auto-graded quizzes for your students in your center’s portal, and protected video lessons: encrypted videos that do not play outside the student’s account, one device at a time and a limit on devices, and a moving watermark that reveals who leaked the video. The Learning plan: EGP 1,640 a month, VAT included; Extra learning storage 5 GB for EGP 150 a month. Try ECMS Pro free for 14 days. | Learning plan, EGP 1,640/month | /en/p/learning-video |
 | Marks, exams and the results link | AR | الدرجات والنتائج لولي الأمر | سجّل التسميع والواجب في كشف الحصة، وارصد درجات الاختبارات وانشر نتائجها متى أردت. ويصل إلى ولي الأمر رابط نتائج خاص بكل طالب عبر واتساب، فيتابع الحضور والدرجات من هاتفه. جرّب ECMS Pro مجانًا 14 يومًا، دون بيانات دفع. | رابط نتائج لكل طالب | /features/marks |
 | Marks, exams and the results link | EN | Marks and results for parents | Enter recitation and homework on the session register, record exam scores and publish the results when you choose. Every student gets a private results link that reaches the parent on WhatsApp, to follow attendance and marks from their phone. Try ECMS Pro free for 14 days, no payment details. | A results link per student | /en/features/marks |
-| Groups, schedules and master data | AR | المجموعات والمواعيد والحصص | أنشئ المجموعة بمادتها ومدرسها وصفها وقاعتها، وأضف مواعيدها الأسبوعية، فتُنشأ حصصها تلقائيًا وتظهر في كشف الحضور وعلى الصفحة الرئيسية، وينبّهك النظام إن تداخل موعدان. والمدرسون والمواد والصفوف والقاعات في «البيانات الأساسية». جرّب ECMS Pro مجانًا 14 يومًا، دون بيانات دفع. | حصص تُنشأ من المواعيد | /features |
-| Groups, schedules and master data | EN | Groups, schedules and sessions | Create a group with its subject, teacher, grade and room, add its weekly schedule, and its sessions are created for you, ready on the attendance register and the home page; the system warns you when two times overlap. Teachers, subjects, grades and rooms live in the master data. Try ECMS Pro free for 14 days, no payment details. | Sessions from your schedule | /en/features |
+| Groups, schedules and master data | AR | المجموعات والمواعيد والحصص | أنشئ المجموعة بمادتها ومدرسها وصفها وقاعتها، وأضف مواعيدها الأسبوعية، فتُنشأ حصصها تلقائيًا وتظهر في كشف الحضور وعلى الصفحة الرئيسية، وينبّهك النظام إن تداخل موعدان. والمدرسون والمواد والصفوف والقاعات في «البيانات الأساسية». جرّب ECMS Pro مجانًا 14 يومًا، دون بيانات دفع. | حصص تُنشأ من المواعيد | /features/groups-schedules |
+| Groups, schedules and master data | EN | Groups, schedules and sessions | Create a group with its subject, teacher, grade and room, add its weekly schedule, and its sessions are created for you, ready on the attendance register and the home page; the system warns you when two times overlap. Teachers, subjects, grades and rooms live in the master data. Try ECMS Pro free for 14 days, no payment details. | Sessions from your schedule | /en/features/groups-schedules |
 | Roles, permissions, Excel import and the center address | AR | لكل مستخدم ما يحتاجه فقط | لكل مستخدم دوره، ولكل دور صلاحياته في كل شاشة: المالك ومدير المركز والسكرتير والمحاسب والمدرس والمساعد، والمدرس لا يرى المبالغ. انقل بيانات مركزك من ملفات إكسل وراجعها قبل الحفظ، وصدّر أي قائمة، على رابط مركزك الخاص. جرّب ECMS Pro مجانًا 14 يومًا. | الأدوار والاستيراد من إكسل | /features/roles |
 | Roles, permissions, Excel import and the center address | EN | Every user gets just what they need | Every user gets a role, and every role its permissions on each screen: owner, administrator, secretary, accountant, teacher and assistant, and teachers never see the money. Bring your center’s data over from Excel, review it before saving, and export any list, on your center’s own address. Try ECMS Pro free for 14 days. | Roles, Excel import, export | /en/features/roles |
 | WhatsApp chats: every reply in one inbox | AR | ردود أولياء الأمور في صندوق واحد | ردود أولياء الأمور والطلاب على رقم مركزك تصل إلى صندوق واحد داخل النظام: يرى فريقك الطالب المرتبط بكل رقم، ويسند المحادثة إلى زميل، ويرد برقم المركز دون هواتف شخصية. ولا تظهر المحادثات للمدرسين. جرّب ECMS Pro مجانًا 14 يومًا. | يرد فريقك برقم المركز | /features/whatsapp-chat |
@@ -346,7 +352,7 @@ Ads by campaign (the ad's name is its `utm_content`):
 | marks-v15_1x1_v1 | p7_leads_owners_202612 | month 2 | marks (ar) | Sign up | marks_ar_1080x1080_15s.mp4, marks_ar_1080x1920_15s.mp4 | /features/marks |
 | chat-v15_1x1_v1 | p7_leads_owners_202612 | month 2 | chat (ar) | Sign up | chat_ar_1080x1080_15s.mp4, chat_ar_1080x1920_15s.mp4 | /features/whatsapp-chat |
 | all-v15_1x1_v1 | p7_leads_owners_202612 | month 2 | allinone (ar) | Sign up | allinone_ar_1080x1080_15s.mp4, allinone_ar_1080x1920_15s.mp4 | / |
-| groups-img_4x5_v1 | p7_leads_owners_202612 | month 2 | groups (ar) | Sign up | groups_ar_1080x1350.png, groups_ar_1080x1920.png, groups_ar_1080x1080.png, groups_ar_1200x628.png | /features |
+| groups-img_4x5_v1 | p7_leads_owners_202612 | month 2 | groups (ar) | Sign up | groups_ar_1080x1350.png, groups_ar_1080x1920.png, groups_ar_1080x1080.png, groups_ar_1200x628.png | /features/groups-schedules |
 | team-img_4x5_v1 | p7_leads_owners_202612 | month 2 | team (ar) | Sign up | team_ar_1080x1350.png, team_ar_1080x1920.png, team_ar_1080x1080.png, team_ar_1200x628.png | /features/roles |
 | all-v15-en_1x1_v1 | p7_leads_owners-en_202612 | month 2 | allinone (en) | Sign up | allinone_en_1080x1080_15s.mp4, allinone_en_1080x1920_15s.mp4 | /en |
 <!-- /gen:meta-ads -->
@@ -372,7 +378,7 @@ One RSA per ad group: 15 headlines ≤ 30, 4 descriptions ≤ 90, 2 display path
 | pricing | ar | /pricing | الأسعار / الباقة | 15 | 29 | 4 | 85 |
 | brand | ar | / | ECMS-Pro | 15 | 30 | 4 | 83 |
 | marks | ar | /features/marks | الدرجات / النتائج | 15 | 27 | 4 | 80 |
-| groups | ar | /features | المجموعات / المواعيد | 15 | 26 | 4 | 84 |
+| groups | ar | /features/groups-schedules | المجموعات / المواعيد | 15 | 26 | 4 | 84 |
 | chat | ar | /features/whatsapp-chat | محادثات-واتساب / الفريق | 15 | 26 | 4 | 79 |
 | en-software | en | /en | center-software / free-trial | 15 | 29 | 4 | 88 |
 <!-- /gen:rsa -->
@@ -486,7 +492,7 @@ month 2, in one ad group at a time). The full list with the editor format (`"phr
 | brand | / | 4 | 1 / 3 | 0 | [ecms pro], "ecms pro", "ecms tadreb", "ecms tadreb live" |
 | en-software | /en | 8 | 0 / 8 | 0 | "education center management software", "tuition center software", "tuition centre management system", "coaching center management software" |
 | marks | /features/marks | 6 | 0 / 6 | 1 | "برنامج درجات الطلاب", "برنامج رصد الدرجات", "برنامج رصد درجات الطلاب", "برنامج نتائج الطلاب" |
-| groups | /features | 5 | 0 / 5 | 0 | "برنامج جدول الحصص", "برنامج مواعيد المجموعات", "برنامج مواعيد الدروس الخصوصية", "برنامج تنظيم مجموعات الدروس" |
+| groups | /features/groups-schedules | 5 | 0 / 5 | 0 | "برنامج جدول الحصص", "برنامج مواعيد المجموعات", "برنامج مواعيد الدروس الخصوصية", "برنامج تنظيم مجموعات الدروس" |
 | chat | /features/whatsapp-chat | 4 | 0 / 4 | 3 | "واتساب بيزنس لاكثر من موظف", "واتساب لاكثر من مستخدم", "واتساب بيزنس متعدد المستخدمين", "صندوق وارد واتساب" |
 <!-- /gen:keywords -->
 
@@ -583,7 +589,7 @@ The ready URL of every ad of the first month (the whole table, month 2 included:
 | google | pricing | https://ecms.tadreb.live/pricing?utm_source=google&utm_medium=cpc&utm_campaign=p7_leads_intent_202611&utm_content=rsa-pricing_text_v1&utm_term={keyword} |
 | google | brand | https://ecms.tadreb.live/?utm_source=google&utm_medium=cpc&utm_campaign=p7_leads_brand_202611&utm_content=rsa-brand_text_v1&utm_term={keyword} |
 | google | marks | https://ecms.tadreb.live/features/marks?utm_source=google&utm_medium=cpc&utm_campaign=p7_leads_intent_202611&utm_content=rsa-marks_text_v1&utm_term={keyword} |
-| google | groups | https://ecms.tadreb.live/features?utm_source=google&utm_medium=cpc&utm_campaign=p7_leads_intent_202611&utm_content=rsa-groups_text_v1&utm_term={keyword} |
+| google | groups | https://ecms.tadreb.live/features/groups-schedules?utm_source=google&utm_medium=cpc&utm_campaign=p7_leads_intent_202611&utm_content=rsa-groups_text_v1&utm_term={keyword} |
 | google | chat | https://ecms.tadreb.live/features/whatsapp-chat?utm_source=google&utm_medium=cpc&utm_campaign=p7_leads_intent_202611&utm_content=rsa-chat_text_v1&utm_term={keyword} |
 | google | en-software | https://ecms.tadreb.live/en?utm_source=google&utm_medium=cpc&utm_campaign=p7_leads_intent_202611&utm_content=rsa-en-software_text_v1&utm_term={keyword} |
 | tiktok | wa-v15_9x16_v1 | https://ecms.tadreb.live/p/whatsapp-messages?utm_source=tiktok&utm_medium=paid_video&utm_campaign=p7_traffic_owners_202611&utm_content=wa-v15_9x16_v1 |

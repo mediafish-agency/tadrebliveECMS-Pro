@@ -23,7 +23,7 @@ const shot = (key: string, view: 'desk' | 'phone' = 'desk', extra: Partial<Pic> 
 const PHONE: [Cam, Cam] = [{ cx: 585, cy: 1266, z: 1 }, { cx: 585, cy: 1266, z: 1.05 }];
 const c2 = (a: [number, number, number], b: [number, number, number]): [Cam, Cam] => [{ cx: a[0], cy: a[1], z: a[2] }, { cx: b[0], cy: b[1], z: b[2] }];
 
-/** SWAP (W1): chapters 1–3 take `feat.dashboard.*`, `feat.groups-schedules.*`, `feat.students.*` once they exist (docs/CAMPAIGNS.md §3.3). */
+/** Since W1's and W2's merge: their new screens in chapters 2–5, 8, 10, 12 and 13 (docs/CAMPAIGNS.md §3.3). */
 export const TOUR: TourChapter[] = [
   { n: 0, kind: 'intro', scenes: [{ dur: 6, pic: shot('feat.dashboard.home'), caps: [] }] },
   {
@@ -35,42 +35,45 @@ export const TOUR: TourChapter[] = [
   },
   {
     n: 2, kind: 'chapter', scenes: [
-      { dur: 4.5, pic: shot('help.groups-and-schedules.step1'), cam: c2([1300, 750, 1.1], [1150, 650, 1.5]), caps: [{ n: 1, at: 0.3 }] },
-      { dur: 4, pic: shot('help.groups-and-schedules.step3'), cam: c2([1300, 800, 1.2], [1250, 1200, 1.55]), caps: [{ n: 2, at: 0.2 }] },
-      { dur: 3.5, pic: shot('help.groups-and-schedules.step5'), cam: c2([1300, 1100, 1.25], [1200, 1250, 1.5]), caps: [{ n: 3, at: 0.2 }] },
+      { dur: 4.5, pic: shot('feat.groups-schedules.group'), cam: c2([1300, 800, 1.1], [1250, 1250, 1.5]), caps: [{ n: 1, at: 0.3 }] },
+      { dur: 4, pic: shot('feat.groups-schedules.sessions'), cam: c2([1300, 900, 1.15], [1250, 800, 1.45]), caps: [{ n: 2, at: 0.2 }] },
+      { dur: 3.5, pic: shot('feat.groups-schedules.teachers'), cam: c2([1300, 700, 1.15], [1250, 650, 1.4]), caps: [{ n: 3, at: 0.2 }] },
     ],
   },
   {
     n: 3, kind: 'chapter', scenes: [
-      { dur: 4, pic: shot('help.groups-and-schedules.step4'), cam: c2([1440, 800, 1.15], [1440, 700, 1.5]), caps: [{ n: 1, at: 0.3 }] },
+      { dur: 3.5, pic: shot('feat.students.profile'), cam: c2([1300, 800, 1.1], [1300, 750, 1.45]), caps: [{ n: 1, at: 0.3 }] },
+      { dur: 3, pic: shot('help.groups-and-schedules.step4'), cam: c2([1440, 800, 1.15], [1440, 700, 1.45]), caps: [{ n: 2, at: 0.2 }] },
       {
-        dur: 5, pic: clip('import', 'desk'), from: 0, rate: 1.6, cam: c2([640, 400, 1.0], [640, 380, 1.2]),
-        en: { pic: shot('help.import-students.step2'), cam: c2([1300, 950, 1.15], [1250, 1050, 1.5]) },
-        caps: [{ n: 2, at: 0.2 }],
+        dur: 3, pic: clip('import', 'desk'), from: 0.6, rate: 2.2, cam: c2([640, 400, 1.0], [640, 380, 1.2]),
+        en: { pic: shot('help.import-students.step2'), cam: c2([1300, 950, 1.15], [1250, 1050, 1.45]) },
+        caps: [{ n: 3, at: 0.2 }],
       },
-      { dur: 3, pic: shot('feat.import-export.export'), cam: c2([1440, 900, 1.1], [1440, 800, 1.4]), caps: [{ n: 3, at: 0.2 }] },
+      { dur: 2.5, pic: shot('feat.import-export.filters'), cam: c2([1300, 900, 1.1], [1350, 800, 1.35]), caps: [{ n: 4, at: 0.2 }] },
     ],
   },
   {
     n: 4, kind: 'chapter', scenes: [
-      { dur: 5, pic: shot('feat.attendance.sheet-done'), cam: c2([1300, 800, 1.1], [1150, 700, 1.5]), caps: [{ n: 1, at: 0.3 }] },
-      { dur: 4, pic: shot('feat.attendance.cards'), cam: c2([1440, 900, 1.3], [1600, 900, 1.8]), caps: [{ n: 2, at: 0.2 }] },
+      { dur: 4, pic: shot('feat.attendance.sheet-done'), cam: c2([1300, 800, 1.1], [1150, 700, 1.5]), caps: [{ n: 1, at: 0.3 }] },
+      { dur: 3.5, pic: shot('feat.attendance.log'), cam: c2([1300, 800, 1.1], [1250, 700, 1.45]), caps: [{ n: 2, at: 0.2 }] },
+      { dur: 3, pic: shot('feat.attendance.cards'), cam: c2([1440, 900, 1.3], [1600, 900, 1.8]), caps: [{ n: 3, at: 0.2 }] },
       {
-        dur: 5, pic: clip('kiosk-scan', 'desk', { masks: KIOSK_MASKS }), from: 0.2, cam: c2([640, 465, 1.6], [640, 465, 1.75]),
+        dur: 3.5, pic: clip('kiosk-scan', 'desk', { masks: KIOSK_MASKS }), from: 1.5, rate: 1.6, cam: c2([640, 465, 1.6], [640, 465, 1.75]),
         en: { pic: shot('feat.attendance.kiosk'), cam: c2([1440, 820, 1.2], [1440, 800, 1.45]) },
-        caps: [{ n: 3, at: 0.2 }],
+        caps: [{ n: 4, at: 0.2 }],
       },
     ],
   },
   {
     n: 5, kind: 'chapter', scenes: [
       {
-        dur: 5, pic: clip('reception-collect', 'desk'), from: 1.2, cam: c2([640, 400, 1.05], [560, 470, 1.5]),
+        dur: 4, pic: clip('reception-collect', 'desk'), from: 1.2, rate: 1.2, cam: c2([640, 400, 1.05], [560, 470, 1.5]),
         en: { pic: shot('feat.reception.card'), cam: c2([1440, 900, 1.05], [1250, 950, 1.4]) },
         caps: [{ n: 1, at: 0.3 }],
       },
-      { dur: 4, pic: shot('feat.reception.receipt', 'desk', { device: 'paper', cut: { x: 48, y: 45, w: 608, h: 1457 }, en: { cut: { x: 46, y: 45, w: 610, h: 1490 } } }), caps: [{ n: 2, at: 0.2 }] },
-      { dur: 3, pic: shot('feat.reception.summary'), cam: c2([1440, 900, 1.1], [1440, 900, 1.3]), caps: [{ n: 3, at: 0.2 }] },
+      { dur: 3, pic: shot('feat.reception.receipt', 'desk', { device: 'paper', cut: { x: 48, y: 45, w: 608, h: 1457 }, en: { cut: { x: 46, y: 45, w: 610, h: 1490 } } }), caps: [{ n: 2, at: 0.2 }] },
+      { dur: 2.5, pic: shot('feat.reception.marks'), cam: c2([1440, 600, 1.15], [1300, 500, 1.45]), caps: [{ n: 3, at: 0.2 }] },
+      { dur: 2.5, pic: shot('feat.reception.summary'), cam: c2([1440, 900, 1.1], [1440, 900, 1.3]), caps: [{ n: 4, at: 0.2 }] },
     ],
   },
   {
@@ -98,7 +101,7 @@ export const TOUR: TourChapter[] = [
         en: { pic: shot('feat.reminders.absences'), cam: c2([1500, 900, 1.25], [1060, 1000, 1.9]) },
         caps: [{ n: 1, at: 0.3, to: 3.4 }, { n: 2, at: 3.4 }],
       },
-      { dur: 5.5, pic: shot('help.notifications.step1'), cam: c2([1100, 800, 1.1], [850, 700, 1.6]), caps: [{ n: 3, at: 0.3 }] },
+      { dur: 5.5, pic: shot('feat.dashboard.bell'), cam: c2([1300, 800, 1.1], [1200, 700, 1.55]), caps: [{ n: 3, at: 0.3 }] },
     ],
   },
   {
@@ -120,7 +123,7 @@ export const TOUR: TourChapter[] = [
         caps: [{ n: 1, at: 0.3 }],
       },
       { dur: 4, pic: shot('feat.center-website.public'), cam: c2([1440, 900, 1.04], [1440, 1100, 1.2]), caps: [{ n: 2, at: 0.2 }] },
-      { dur: 3, pic: shot('feat.center-address.domain'), cam: c2([1300, 800, 1.2], [1250, 760, 1.5]), caps: [{ n: 3, at: 0.2 }] },
+      { dur: 3, pic: shot('feat.center-address.dns'), cam: c2([1300, 700, 1.15], [1200, 650, 1.45]), caps: [{ n: 3, at: 0.2 }] },
     ],
   },
   {
@@ -137,7 +140,7 @@ export const TOUR: TourChapter[] = [
   {
     n: 12, kind: 'chapter', scenes: [
       { dur: 4, pic: shot('feat.learning.course'), cam: c2([1300, 900, 1.15], [1150, 1000, 1.5]), caps: [{ n: 1, at: 0.3 }] },
-      { dur: 4, pic: shot('feat.learning.quiz-builder'), cam: c2([1300, 900, 1.15], [1200, 900, 1.5]), caps: [{ n: 2, at: 0.2 }] },
+      { dur: 4, pic: shot('feat.learning.bank'), cam: c2([1300, 900, 1.15], [1150, 850, 1.5]), caps: [{ n: 2, at: 0.2 }] },
       {
         dur: 8, pic: clip('learn-player', 'phone'), from: 0.6, cam: c2([296, 640, 1], [296, 500, 1.55]),
         en: { pic: shot('feat.learning.player', 'phone'), cam: c2([585, 1266, 1], [585, 1000, 1.5]) },
@@ -148,7 +151,7 @@ export const TOUR: TourChapter[] = [
   {
     n: 13, kind: 'chapter', scenes: [
       { dur: 5.5, pic: shot('feat.roles.roles'), cam: c2([1150, 900, 1.2], [800, 1000, 1.75]), caps: [{ n: 1, at: 0.3 }] },
-      { dur: 4.5, pic: shot('help.import-students.step4'), cam: c2([1300, 800, 1.15], [1200, 800, 1.45]), caps: [{ n: 2, at: 0.2 }] },
+      { dur: 4.5, pic: shot('feat.import-export.groups'), cam: c2([1300, 600, 1.15], [1250, 550, 1.45]), caps: [{ n: 2, at: 0.2 }] },
     ],
   },
   {

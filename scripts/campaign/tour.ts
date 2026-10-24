@@ -16,8 +16,8 @@
  *    ECMS-Pro-tour-{ar,en}.srt, contact-sheet-{ar,en}.jpg, ECMS-Pro-tour-<date>.zip (with the music's licence record).
  *  - Checks (exit 1 on any): 175–190 s; exactly one AAC 48 kHz stereo track; loudness within ±1 LU of its target and
  *    true peak ≤ −1.5 dBTP; captions inside the safe zone; the site files through the API's own checkMediaVideo with
- *    M1's limits (240 s, 24 MB — raised here while this branch's MEDIA_LIMITS still has 120 s / 10 MB), H.264 High at
- *    level ≤ 4.1, 1280 × 720, faststart; the posters 1280 × 720, ≤ 120 KB; a licensed track, never the placeholder.
+ *    M1's MEDIA_LIMITS.video (240 s, 24 MiB, a click-to-play video with its AAC track), H.264 High at level ≤ 4.1,
+ *    1280 × 720, faststart; the posters 1280 × 720, ≤ 120 KB; a licensed track, never the placeholder.
  *
  *   npx tsx scripts/campaign/tour.ts [--lang ar|en] [--workers 4] [--chapters 0,1,2] [--date YYYY-MM-DD]
  */
@@ -50,8 +50,8 @@ const W = 1920;
 const H = 1080;
 /** captions and titles keep clear of the edges (16:9: 64 px at the sides, 48 px top and bottom) */
 const SAFE_TOUR = { top: 48, bottom: 48, left: 64, right: 64 };
-/** the site's copy: M1's MEDIA_LIMITS.video for a click-to-play video (docs/PHASE11-PLAN.md «M1») */
-const SITE_LIMITS = { maxBytes: 24 * 1024 * 1024, maxDurationMs: 240_000, maxLevel: 41 };
+/** the site's copy: M1's MEDIA_LIMITS.video for a click-to-play video (docs/PHASE11-PLAN.md «M1»), at level ≤ 4.1 */
+const SITE_LIMITS = { maxBytes: MEDIA_LIMITS.video.maxBytes, maxDurationMs: MEDIA_LIMITS.video.maxDurationMs, maxLevel: 41 };
 const POSTER_MAX = 120 * 1024;
 
 /* ------------------------------------------------------------------------------------------------ rendering */
@@ -107,15 +107,6 @@ async function renderChapter(browser: Browser, origin: string, ch: TourChapter, 
   if (Math.abs(p.seconds - total) > 0.05) problems.push(`chapter ${ch.n}: segment lasts ${p.seconds} s, want ${total}`);
   console.log(`${problems.length ? 'FAIL' : 'ok  '} ${lang} chapter ${String(ch.n).padStart(2, '0')} «${copy.title[lang]}» ${total} s${problems.length ? `\n     ${problems.join('\n     ')}` : ''}`);
   return problems;
-}
-
-/** checkMediaVideo (the API's own) with M1's limits for a click-to-play video, also while this branch has the old ones. */
-function checkSiteVideo(buf: Buffer): ReturnType<typeof checkMediaVideo> {
-  const lim = MEDIA_LIMITS.video as { maxBytes: number; maxDurationMs: number };
-  const saved = { maxBytes: lim.maxBytes, maxDurationMs: lim.maxDurationMs };
-  lim.maxBytes = Math.max(lim.maxBytes, SITE_LIMITS.maxBytes);
-  lim.maxDurationMs = Math.max(lim.maxDurationMs, SITE_LIMITS.maxDurationMs);
-  try { return checkMediaVideo(buf); } finally { Object.assign(lim, saved); }
 }
 
 interface LangResult { lang: Lang; master: string; site: string; poster: string; srt: string; sheet: string; seconds: number; problems: string[]; numbers: Record<string, string | number> }
@@ -176,8 +167,8 @@ async function renderLang(browser: Browser, origin: string, lang: Lang, frames: 
     if (kind === 'site') {
       if (p.width !== 1280 || p.height !== 720) problems.push(`${w}: ${p.width}×${p.height}, want 1280×720`);
       if (p.level > SITE_LIMITS.maxLevel) problems.push(`${w}: level ${p.level / 10} > 4.1`);
-      if (bytes > SITE_LIMITS.maxBytes) problems.push(`${w}: ${bytes} bytes > 24 MB`);
-      const chk = checkSiteVideo(readFileSync(file));
+      if (bytes > SITE_LIMITS.maxBytes) problems.push(`${w}: ${bytes} bytes > ${SITE_LIMITS.maxBytes} (MEDIA_LIMITS.video.maxBytes)`);
+      const chk = checkMediaVideo(readFileSync(file));
       if (!chk.ok) problems.push(`${w}: checkMediaVideo refused it (${chk.reason})`);
       else if (!chk.video.audio || chk.video.durationMs > SITE_LIMITS.maxDurationMs) problems.push(`${w}: checkMediaVideo: audio ${chk.video.audio}, ${chk.video.durationMs} ms`);
       else numbers[`${kind}Codec`] = chk.video.codec;

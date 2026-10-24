@@ -252,9 +252,9 @@ export const CONCEPTS: Concept[] = [
   },
   /*
    * Phase 11 (docs/PHASE11-PLAN.md «K»): five more concepts, each on its feature page (pages.ts reads the seed). Every
-   * claim is the feature page's own (apps/api/src/cms/seed/pages/features.ts) or help 17's (groups). SWAP (W1): the
-   * groups concept frames help 17's step shots and today's sessions until W1's `feat.groups-schedules.*` exist; the
-   * all-in-one and team concepts take `feat.dashboard.*` / `feat.students.*` once they do (docs/CAMPAIGNS.md §3.3).
+   * claim is the feature page's own (apps/api/src/cms/seed/pages/features.ts) or help 17's (groups). After W1's merge
+   * (docs/CAMPAIGNS.md §3.3) the groups concept frames `feat.groups-schedules.*`, the all-in-one picture
+   * `feat.dashboard.bell`, the team's phone `feat.students.profile`.
    */
   {
     id: 'marks', name: 'marks', title: 'Marks, exams and the results link', landing: featureLanding('marks'), theme: 'paper',
@@ -267,15 +267,15 @@ export const CONCEPTS: Concept[] = [
     id: 'groups', name: 'groups', title: 'Groups, schedules and master data', landing: featureLanding('groups-schedules'), theme: 'ink',
     headline: { ar: 'المجموعات ومواعيدها وحصصها', en: 'Groups, schedules and sessions' },
     benefit: { ar: 'أضف مواعيد المجموعة الأسبوعية، فتُنشأ حصصها تلقائيًا وتظهر في كشف الحضور.', en: 'Add a group’s weekly schedule, and its sessions are created for you, ready on the register.' },
-    main: { src: 'help.groups-and-schedules.step3', view: 'desk', device: 'browser', cam: { cx: 1300, cy: 820, z: 1.2 } },
-    second: { src: 'feat.attendance.day', view: 'phone', device: 'phone' },
+    main: { src: 'feat.groups-schedules.group', view: 'desk', device: 'browser', cam: { cx: 1300, cy: 820, z: 1.2 } },
+    second: { src: 'feat.groups-schedules.list', view: 'phone', device: 'phone' },
   },
   {
     id: 'team', name: 'team', title: 'Roles, permissions, Excel import and the center address', landing: featureLanding('roles'), theme: 'paper',
     headline: { ar: 'لكل مستخدم ما يحتاجه فقط', en: 'Every user gets just what they need' },
     benefit: { ar: 'أدوار وصلاحيات لكل شاشة، واستيراد من إكسل، على رابط مركزك الخاص.', en: 'Roles and permissions for every screen, Excel import, on your center’s own address.' },
     main: { src: 'feat.roles.roles', view: 'desk', device: 'browser', cam: { cx: 1150, cy: 900, z: 1.15 } },
-    second: { src: 'feat.import-export.students', view: 'phone', device: 'phone' },
+    second: { src: 'feat.students.profile', view: 'phone', device: 'phone' },
   },
   {
     id: 'chat', name: 'chat', title: 'WhatsApp chats: every reply in one inbox', landing: featureLanding('whatsapp-chat'), theme: 'ink',
@@ -289,7 +289,7 @@ export const CONCEPTS: Concept[] = [
     headline: { ar: 'من الحضور حتى رسالة ولي الأمر', en: 'From attendance to the parent’s message' },
     benefit: { ar: 'الحضور والتحصيل والدرجات وواتساب والموقع والبوابة، جرّبها كلها 14 يومًا مجانًا.', en: 'Attendance, fees, marks, WhatsApp, a website and a portal: try them all free for 14 days.' },
     chip: COMMON.price,
-    main: { src: 'feat.attendance.day', view: 'desk', device: 'browser', cam: { cx: 1300, cy: 900, z: 1.05 } },
+    main: { src: 'feat.dashboard.bell', view: 'desk', device: 'browser', cam: { cx: 1440, cy: 900, z: 1.05 } },
     second: { src: 'feat.portal.home-phone', view: 'phone', device: 'phone' },
   },
 ];
@@ -1094,19 +1094,19 @@ export const CUTS: Cut[] = [
       { kind: 'end', dur: 4.5 },
     ],
   },
-  /* -------------------------------- Groups, schedules, master data (SWAP: W1's feat.groups-schedules.* when they exist) */
+  /* -------------------------------- Groups, schedules, master data (W1's feat.groups-schedules.*) */
   {
     concept: 'groups', seconds: 15, langs: ['ar', 'en'], scenes: [
       { kind: 'hook', dur: 2.4, title: { ar: 'المجموعات ومواعيدها وحصصها', en: 'Groups, schedules and sessions' } },
       {
-        kind: 'pic', dur: 4.4, pic: shot('help.groups-and-schedules.step3', 'desk'),
-        cam: [{ cx: 1300, cy: 800, z: 1.2 }, { cx: 1250, cy: 1200, z: 1.55 }],
+        kind: 'pic', dur: 4.4, pic: shot('feat.groups-schedules.group', 'desk'),
+        cam: [{ cx: 1300, cy: 800, z: 1.15 }, { cx: 1250, cy: 1250, z: 1.5 }],
         caps: [{ at: 0, text: { ar: 'مواعيد أسبوعية لكل مجموعة', en: 'A weekly schedule for every group' } }],
       },
       {
-        kind: 'pic', dur: 4.2, pic: shot('feat.attendance.day', 'desk'),
-        cam: [{ cx: 1200, cy: 700, z: 1.3 }, { cx: 900, cy: 620, z: 1.6 }],
-        caps: [{ at: 0, text: { ar: 'فتظهر حصص اليوم في كشف الحضور', en: 'Today’s sessions, ready for attendance' } }],
+        kind: 'pic', dur: 4.2, pic: shot('feat.groups-schedules.sessions', 'desk'),
+        cam: [{ cx: 1300, cy: 900, z: 1.15 }, { cx: 1250, cy: 800, z: 1.45 }],
+        caps: [{ at: 0, text: { ar: 'فتُنشأ حصصها تلقائيًا', en: 'Its sessions are created for you' } }],
       },
       { kind: 'end', dur: 4 },
     ],
@@ -1115,30 +1115,32 @@ export const CUTS: Cut[] = [
     concept: 'groups', seconds: 30, langs: ['ar', 'en'], scenes: [
       { kind: 'hook', dur: 2.5, title: { ar: 'المجموعات ومواعيدها وحصصها', en: 'Groups, schedules and sessions' }, sub: { ar: 'من البيانات الأساسية حتى كشف الحضور', en: 'From master data to the register' } },
       {
-        kind: 'pic', dur: 5.5, pic: shot('help.groups-and-schedules.step1', 'desk'),
-        cam: [{ cx: 1300, cy: 700, z: 1.2 }, { cx: 1150, cy: 650, z: 1.5 }],
+        kind: 'pic', dur: 5.5, pic: shot('feat.groups-schedules.list', 'desk'),
+        cam: [{ cx: 1300, cy: 700, z: 1.15 }, { cx: 1150, cy: 600, z: 1.5 }],
         caps: [{ at: 0, text: { ar: 'كل مجموعة بمادتها ومدرسها وصفها', en: 'Every group with its subject, teacher and grade' } }],
       },
       {
-        kind: 'pic', dur: 6, pic: shot('help.groups-and-schedules.step3', 'desk'),
-        cam: [{ cx: 1300, cy: 800, z: 1.2 }, { cx: 1250, cy: 1200, z: 1.55 }],
+        kind: 'pic', dur: 6, pic: shot('feat.groups-schedules.schedule', 'desk'),
+        cam: [{ cx: 1300, cy: 850, z: 1.3 }, { cx: 1250, cy: 850, z: 1.75 }],
         caps: [
           { at: 0, to: 3, text: { ar: 'أضف المواعيد الأسبوعية', en: 'Add the weekly schedule' } },
           { at: 3, text: { ar: 'فتُنشأ الحصص تلقائيًا', en: 'Its sessions are created for you' } },
         ],
       },
       {
-        kind: 'pic', dur: 5, pic: shot('help.groups-and-schedules.step5', 'desk'),
-        cam: [{ cx: 1300, cy: 1100, z: 1.25 }, { cx: 1200, cy: 1250, z: 1.5 }],
-        caps: [{ at: 0, text: { ar: 'الحصص القادمة بتاريخها ووقتها', en: 'Upcoming sessions with their dates and times' } }],
+        kind: 'pic', dur: 5, pic: shot('feat.groups-schedules.sessions', 'desk'),
+        cam: [{ cx: 1300, cy: 900, z: 1.15 }, { cx: 1250, cy: 800, z: 1.45 }],
+        caps: [{ at: 0, text: { ar: 'الحصص بتاريخها ووقتها', en: 'Sessions with their dates and times' } }],
       },
       {
-        kind: 'pic', dur: 6.5, pic: shot('feat.attendance.day', 'desk'),
+        kind: 'pic', dur: 3.5, pic: shot('feat.attendance.day', 'desk'),
         cam: [{ cx: 1200, cy: 700, z: 1.3 }, { cx: 900, cy: 620, z: 1.6 }],
-        caps: [
-          { at: 0, to: 3.2, text: { ar: 'حصص اليوم في «تسجيل الحضور»', en: 'Today’s sessions under “Take attendance”' } },
-          { at: 3.2, text: { ar: 'والمدرسون والمواد والقاعات في «البيانات الأساسية»', en: 'Teachers, subjects and rooms in the master data' } },
-        ],
+        caps: [{ at: 0, text: { ar: 'حصص اليوم في «تسجيل الحضور»', en: 'Today’s sessions under “Take attendance”' } }],
+      },
+      {
+        kind: 'pic', dur: 3, pic: shot('feat.groups-schedules.teachers', 'desk'),
+        cam: [{ cx: 1300, cy: 700, z: 1.2 }, { cx: 1250, cy: 650, z: 1.4 }],
+        caps: [{ at: 0, text: { ar: 'والمدرسون والمواد والصفوف في «البيانات الأساسية»', en: 'Teachers, subjects and grades in the master data' } }],
       },
       { kind: 'end', dur: 4.5 },
     ],

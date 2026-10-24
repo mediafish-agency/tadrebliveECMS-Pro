@@ -49,7 +49,7 @@ pictures (5 sizes) and its videos (4 formats, 15 s and 30 s) in Arabic AND Engli
 |---|---|---|
 | `trial` | 1, 28 | `/` |
 | `allinone` **new** | 1, 2, 5 (a montage of every feature but «التعلّم»; the Basic plan's price) | `/` |
-| `groups` **new** | 3, 4 | `/features/groups-schedules` (the overview `/features` until W1's page is in the seed) |
+| `groups` **new** | 3, 4 | `/features/groups-schedules` |
 | `team` **new** | 6, 7, 18, 24 | `/features/roles` |
 | `attendance` | 8, 9 | `/p/attendance-reception` |
 | `fees` | 10, 11, 12 | `/p/fees-receipts` |
@@ -62,5 +62,4 @@ pictures (5 sizes) and its videos (4 formats, 15 s and 30 s) in Arabic AND Engli
 | price chips | 27 | — |
 
 Tour chapters 0–15 cover rows 1–22 and 24, 27, 28 as the «Tour ch.» column says (23, 25, 26 and 29–31 stay out by
-design). Chapters 1–3 use the closest existing shots until W1's `feat.dashboard.*`, `feat.groups-schedules.*` and
-`feat.students.*` exist (docs/CAMPAIGNS.md §3.3).
+design). After the merge with `p11-int` the kit and the tour use W1's and W2's new shots (docs/CAMPAIGNS.md §3.3).

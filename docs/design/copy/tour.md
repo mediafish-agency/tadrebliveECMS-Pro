@@ -13,9 +13,9 @@ approved P2 lines (docs/design/copy/learning/claims.md), «التعلّم» only
 `{{basic.month}}` and `{{learning.month}}` are the shared data's (`scripts/campaign/prices.ts`).
 
 **Screens:** the showcase's real shots and clips (docs/SHOWCASE.md) on the fictitious «مركز النور التعليمي». The Arabic
-version uses the Arabic clips where one exists; the English version the English screenshots. Chapters 1–3 use the
-closest existing shots until W1's `feat.dashboard.*`, `feat.groups-schedules.*` and `feat.students.*` exist (the swap
-list: docs/CAMPAIGNS.md §3.4).
+version uses the Arabic clips where one exists; the English version the English screenshots. Since W1's and W2's merge
+the chapters show their new screens too (`feat.groups-schedules.*`, `feat.students.*`, `feat.dashboard.bell`, the
+reception's tabs, the attendance log, the question bank, the DNS records; docs/CAMPAIGNS.md §3.3).
 
 **Picture and sound:** 1920 × 1080, 30 fps, the kit's stage (device frames, the eased camera, the captions) in a
 calm layout: the chapter's number and title above its captions on the reading side, the screen beside them. Each
@@ -53,7 +53,6 @@ Screens: the title card (the brand, the promise, the tour's line).
 ## 1. The dashboard (12 s)
 
 Screens: `feat.dashboard.home`; then `help.create-your-center.step4` (the five steps).
-SWAP: W1's `feat.dashboard.*`.
 
 | # | AR | EN |
 |---|---|---|
@@ -64,8 +63,8 @@ SWAP: W1's `feat.dashboard.*`.
 
 ## 2. Groups and schedules (12 s)
 
-Screens: `help.groups-and-schedules.step1` (the groups), `step3` (a group and its schedule), `step5` (its sessions).
-SWAP: W1's `feat.groups-schedules.*` (and a master-data picture for caption 3).
+Screens: `feat.groups-schedules.group` (a group, its data and weekly schedule), `feat.groups-schedules.sessions` (the
+sessions), `feat.groups-schedules.teachers` (the master data's teachers).
 
 | # | AR | EN |
 |---|---|---|
@@ -76,38 +75,42 @@ SWAP: W1's `feat.groups-schedules.*` (and a master-data picture for caption 3).
 
 ## 3. Students (12 s)
 
-Screens: `help.groups-and-schedules.step4` (enrolling), AR the `import` clip, EN `help.import-students.step2`; then
-`feat.import-export.export`. SWAP: W1's `feat.students.*`.
+Screens: `feat.students.profile` (the student page and its tabs), `help.groups-and-schedules.step4` (enrolling), AR
+the `import` clip, EN `help.import-students.step2`; then `feat.import-export.filters`.
 
 | # | AR | EN |
 |---|---|---|
 | title | الطلاب | Students |
-| 1 | سجّل الطلاب في المجموعات بخطة دفع وخصم لكل طالب | Enroll students in groups, each with a payment plan and a discount |
-| 2 | أو استوردهم من ملف إكسل وراجعهم قبل الحفظ | or import them from an Excel file and review them before saving |
-| 3 | وكل قائمة تُصفّى وتُصدَّر كما تراها | and filter and export every list just as you see it |
+| 1 | صفحة لكل طالب: بياناته وولي أمره ومجموعاته | A page for every student: details, guardian and groups |
+| 2 | سجّل الطلاب في المجموعات بخطة دفع وخصم لكل طالب | Enroll students in groups, each with a payment plan and a discount |
+| 3 | أو استوردهم من ملف إكسل وراجعهم قبل الحفظ | or import them from an Excel file and review them before saving |
+| 4 | وكل قائمة تُصفّى وتُصدَّر كما تراها | and filter and export every list just as you see it |
 
 ## 4. Attendance (14 s)
 
-Screens: `feat.attendance.sheet-done` (the register), `feat.attendance.cards`, AR the `kiosk-scan` clip (its real-time
-clock masked), EN `feat.attendance.kiosk`.
+Screens: `feat.attendance.sheet-done` (the register), `feat.attendance.log`, `feat.attendance.cards`, AR the
+`kiosk-scan` clip (its real-time clock masked), EN `feat.attendance.kiosk`.
 
 | # | AR | EN |
 |---|---|---|
 | title | الحضور | Attendance |
 | 1 | كشف لكل حصة بأربع حالات: حاضر، متأخر، بعذر، غائب | A register for every session: present, late, excused, absent |
-| 2 | وبطاقات طلاب برمز QR ورمز شريطي | Student cards with a QR code and a barcode |
-| 3 | وجهاز حضور ذاتي عند الباب يمسح عليه الطالب بطاقته | and a self check-in device where students scan their card |
+| 2 | و«سجل الحضور» لكل الحصص | and the attendance log of every session |
+| 3 | وبطاقات طلاب برمز QR ورمز شريطي | Student cards with a QR code and a barcode |
+| 4 | وجهاز حضور ذاتي عند الباب يمسح عليه الطالب بطاقته | and a self check-in device where students scan their card |
 
 ## 5. The reception screen (12 s)
 
-Screens: AR the `reception-collect` clip, EN `feat.reception.card`; `feat.reception.receipt`; `feat.reception.summary`.
+Screens: AR the `reception-collect` clip, EN `feat.reception.card`; `feat.reception.receipt`; `feat.reception.marks`
+(the recitation and homework tab); `feat.reception.summary`.
 
 | # | AR | EN |
 |---|---|---|
 | title | شاشة الاستقبال والإيصالات | The reception screen and receipts |
 | 1 | امسح بطاقة الطالب فيظهر المستحق | Scan a student’s card to see what is due |
 | 2 | حصّل واطبع إيصالًا حراريًا مرقّمًا برمز QR | Collect and print a numbered thermal receipt with a QR code |
-| 3 | وملخص اليوم لكل موظف | and the day’s summary for every user |
+| 3 | ومن الشاشة نفسها: الحضور والتسميع والواجب والاختبارات | and from the same screen: attendance, recitation, homework and exams |
+| 4 | وملخص اليوم لكل موظف | and the day’s summary for every user |
 
 ## 6. Payments (12 s)
 
@@ -134,7 +137,7 @@ Screens: `feat.marks.scores`, `feat.marks.exam-sheet`, AR the `marks-results` cl
 
 ## 8. WhatsApp messages and notifications (12 s)
 
-Screens: AR the `absence-send` clip, EN `feat.reminders.absences`; then `help.notifications.step1`.
+Screens: AR the `absence-send` clip, EN `feat.reminders.absences`; then `feat.dashboard.bell` (the notifications).
 
 | # | AR | EN |
 |---|---|---|
@@ -158,7 +161,7 @@ Screens: `feat.whatsapp-business.settings`; AR the `chat-reply` clip, EN `feat.w
 ## 10. The center's website (12 s)
 
 Screens: AR the `website-publish` clip, EN `feat.center-website.editor`; `feat.center-website.public`;
-`feat.center-address.domain`.
+`feat.center-address.dns` (your own domain and its DNS records).
 
 | # | AR | EN |
 |---|---|---|
@@ -180,8 +183,8 @@ Screens: AR the `portal-signin` clip, EN `help.portal.step4`; `feat.portal.stude
 
 ## 12. The Learning plan (16 s)
 
-Screens: `feat.learning.course`, `feat.learning.quiz-builder`, AR the `learn-player` clip, EN `feat.learning.player`
-(a phone). Captioned «في باقة التعلّم»; captions 1–2 are claims.md's P1 lines, 3–4 its P2 lines, verbatim.
+Screens: `feat.learning.course`, `feat.learning.bank` (the question bank), AR the `learn-player` clip, EN
+`feat.learning.player` (a phone). Captioned «في باقة التعلّم»; captions 1–2 are claims.md's P1 lines, 3–4 its P2 lines, verbatim.
 
 | # | AR | EN |
 |---|---|---|
@@ -193,7 +196,7 @@ Screens: `feat.learning.course`, `feat.learning.quiz-builder`, AR the `learn-pla
 
 ## 13. Roles and import (10 s)
 
-Screens: `feat.roles.roles`, `help.import-students.step4`.
+Screens: `feat.roles.roles`, `feat.import-export.groups` (importing groups from Excel).
 
 | # | AR | EN |
 |---|---|---|

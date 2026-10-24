@@ -167,27 +167,27 @@ p7_leads_intent_202611,marks,ar,/features/marks,description,3,رابط نتائ�
 p7_leads_intent_202611,marks,ar,/features/marks,description,4,جرّب ECMS Pro مجانًا 14 يومًا بكل المزايا، دون بيانات دفع.,58,90
 p7_leads_intent_202611,marks,ar,/features/marks,path1,1,الدرجات,7,15
 p7_leads_intent_202611,marks,ar,/features/marks,path2,2,النتائج,7,15
-p7_leads_intent_202611,groups,ar,/features,headline,1,برنامج مواعيد المجموعات,23,30
-p7_leads_intent_202611,groups,ar,/features,headline,2,جدول الحصص لمركزك,17,30
-p7_leads_intent_202611,groups,ar,/features,headline,3,مواعيد أسبوعية لكل مجموعة,25,30
-p7_leads_intent_202611,groups,ar,/features,headline,4,الحصص تُنشأ تلقائيًا,20,30
-p7_leads_intent_202611,groups,ar,/features,headline,5,تنبيه عند تداخل المواعيد,24,30
-p7_leads_intent_202611,groups,ar,/features,headline,6,المدرسون والمواد والقاعات,25,30
-p7_leads_intent_202611,groups,ar,/features,headline,7,تسجيل الطلاب في المجموعات,25,30
-p7_leads_intent_202611,groups,ar,/features,headline,8,قائمة انتظار عند الاكتمال,25,30
-p7_leads_intent_202611,groups,ar,/features,headline,9,حصص اليوم في كشف الحضور,23,30
-p7_leads_intent_202611,groups,ar,/features,headline,10,خطة دفع لكل مجموعة,18,30
-p7_leads_intent_202611,groups,ar,/features,headline,11,جرّب مجانًا 14 يومًا,20,30
-p7_leads_intent_202611,groups,ar,/features,headline,12,دون بيانات دفع للبدء,20,30
-p7_leads_intent_202611,groups,ar,/features,headline,13,يعمل على الكمبيوتر والهاتف,26,30
-p7_leads_intent_202611,groups,ar,/features,headline,14,بالعربية والإنجليزية,20,30
-p7_leads_intent_202611,groups,ar,/features,headline,15,نظام إدارة مراكز تعليمية,24,30
-p7_leads_intent_202611,groups,ar,/features,description,1,أنشئ المجموعة بمادتها ومدرسها وصفها، وأضف مواعيدها الأسبوعية، فتُنشأ حصصها تلقائيًا.,84,90
-p7_leads_intent_202611,groups,ar,/features,description,2,تظهر حصص اليوم في كشف الحضور وعلى الرئيسية، وينبّهك النظام إن تداخل موعدان.,75,90
-p7_leads_intent_202611,groups,ar,/features,description,3,المدرسون والمواد والصفوف والقاعات في البيانات الأساسية، وخطة دفع لكل مجموعة.,76,90
-p7_leads_intent_202611,groups,ar,/features,description,4,جرّب ECMS Pro مجانًا 14 يومًا بكل المزايا، دون بيانات دفع.,58,90
-p7_leads_intent_202611,groups,ar,/features,path1,1,المجموعات,9,15
-p7_leads_intent_202611,groups,ar,/features,path2,2,المواعيد,8,15
+p7_leads_intent_202611,groups,ar,/features/groups-schedules,headline,1,برنامج مواعيد المجموعات,23,30
+p7_leads_intent_202611,groups,ar,/features/groups-schedules,headline,2,جدول الحصص لمركزك,17,30
+p7_leads_intent_202611,groups,ar,/features/groups-schedules,headline,3,مواعيد أسبوعية لكل مجموعة,25,30
+p7_leads_intent_202611,groups,ar,/features/groups-schedules,headline,4,الحصص تُنشأ تلقائيًا,20,30
+p7_leads_intent_202611,groups,ar,/features/groups-schedules,headline,5,تنبيه عند تداخل المواعيد,24,30
+p7_leads_intent_202611,groups,ar,/features/groups-schedules,headline,6,المدرسون والمواد والقاعات,25,30
+p7_leads_intent_202611,groups,ar,/features/groups-schedules,headline,7,تسجيل الطلاب في المجموعات,25,30
+p7_leads_intent_202611,groups,ar,/features/groups-schedules,headline,8,قائمة انتظار عند الاكتمال,25,30
+p7_leads_intent_202611,groups,ar,/features/groups-schedules,headline,9,حصص اليوم في كشف الحضور,23,30
+p7_leads_intent_202611,groups,ar,/features/groups-schedules,headline,10,خطة دفع لكل مجموعة,18,30
+p7_leads_intent_202611,groups,ar,/features/groups-schedules,headline,11,جرّب مجانًا 14 يومًا,20,30
+p7_leads_intent_202611,groups,ar,/features/groups-schedules,headline,12,دون بيانات دفع للبدء,20,30
+p7_leads_intent_202611,groups,ar,/features/groups-schedules,headline,13,يعمل على الكمبيوتر والهاتف,26,30
+p7_leads_intent_202611,groups,ar,/features/groups-schedules,headline,14,بالعربية والإنجليزية,20,30
+p7_leads_intent_202611,groups,ar,/features/groups-schedules,headline,15,نظام إدارة مراكز تعليمية,24,30
+p7_leads_intent_202611,groups,ar,/features/groups-schedules,description,1,أنشئ المجموعة بمادتها ومدرسها وصفها، وأضف مواعيدها الأسبوعية، فتُنشأ حصصها تلقائيًا.,84,90
+p7_leads_intent_202611,groups,ar,/features/groups-schedules,description,2,تظهر حصص اليوم في كشف الحضور وعلى الرئيسية، وينبّهك النظام إن تداخل موعدان.,75,90
+p7_leads_intent_202611,groups,ar,/features/groups-schedules,description,3,المدرسون والمواد والصفوف والقاعات في البيانات الأساسية، وخطة دفع لكل مجموعة.,76,90
+p7_leads_intent_202611,groups,ar,/features/groups-schedules,description,4,جرّب ECMS Pro مجانًا 14 يومًا بكل المزايا، دون بيانات دفع.,58,90
+p7_leads_intent_202611,groups,ar,/features/groups-schedules,path1,1,المجموعات,9,15
+p7_leads_intent_202611,groups,ar,/features/groups-schedules,path2,2,المواعيد,8,15
 p7_leads_intent_202611,chat,ar,/features/whatsapp-chat,headline,1,محادثات واتساب لفريق مركزك,26,30
 p7_leads_intent_202611,chat,ar,/features/whatsapp-chat,headline,2,كل الردود في صندوق واحد,23,30
 p7_leads_intent_202611,chat,ar,/features/whatsapp-chat,headline,3,يرد فريقك برقم المركز,21,30
