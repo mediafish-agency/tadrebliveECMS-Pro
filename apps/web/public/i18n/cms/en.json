@@ -309,7 +309,7 @@
       "too_large": "The image is too large. The limit is 30 MB.",
       "too_detailed": "The image could not be compressed below 2 MB. Try a smaller or less detailed image.",
       "video_type": "This file type is not supported. Use an MP4 video (H.264).",
-      "video_too_large": "The video is larger than 10 MB. Compress or shorten it, then upload it again.",
+      "video_too_large": "The video is larger than 24 MB. Compress or shorten it, then upload it again.",
       "video_unreadable": "This browser cannot read the video. Export it as an MP4 (H.264) and try again.",
       "video_refused": "The server did not accept the video: it must be an MP4 (H.264) with its index first, at most two minutes long and 1920 pixels wide."
     },
@@ -322,7 +322,7 @@
     "uploadedVideo": "Video uploaded",
     "pickVideo": "Choose a video",
     "pickVideoTitle": "Choose a video from the library",
-    "rulesVideo": "MP4 videos (H.264) up to 10 MB and two minutes are accepted too; their poster is captured from one of their frames when uploaded."
+    "rulesVideo": "MP4 videos (H.264) up to 24 MB and four minutes are accepted too; their poster is captured from one of their frames when uploaded."
   },
   "seo": {
     "title": "Title in search results",

@@ -8,9 +8,12 @@
  *   PATCH  /api/platform/cms/media/:id              (media:manage) CmsMediaUploadMeta → CmsMediaDto
  *   DELETE /api/platform/cms/media/:id              (media:manage) → 204; 409 cms_media_in_use
  *   POST   /api/platform/cms/media/youtube-poster   (cms:edit) {youtubeId} → CmsMediaDto (the captured poster)
- *   POST   /api/platform/cms/media/video            Phase 7, multipart (media:manage): `video` (an MP4, ≤ 10 MB) + `meta`
+ *   POST   /api/platform/cms/media/video            Phase 7, multipart (media:manage): `video` (an MP4, ≤
+ *                                                    MEDIA_LIMITS.video.maxBytes: 24 MiB since Phase 11) + `meta`
  *                                                    (JSON CmsMediaVideoUploadMeta: alt, posterMediaId) → CmsMediaDto
- *                                                    (kind video); 413 cms_media_too_large, 422 cms_media_invalid with
+ *                                                    (kind video); 413 cms_media_too_large (multer's file limit is
+ *                                                    that same maxBytes; Caddy lets 26 MB through on this one path:
+ *                                                    deploy/caddy/api.caddy `@cmsVideo`), 422 cms_media_invalid with
  *                                                    details.reason (video.ts: type / layout / codec / tracks /
  *                                                    dimensions / duration / malformed; meta.posterMediaId)
  *   GET    ?kind=image|video                       Phase 7: one kind only (the picker of a field's mediaKind)

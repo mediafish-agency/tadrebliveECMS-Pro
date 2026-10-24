@@ -18,7 +18,7 @@ import { join } from 'node:path';
 import { HttpException } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, type TestContext } from 'vitest';
-import { emptyPageDoc, newSection, type L } from '@ecms/shared';
+import { MEDIA_LIMITS, emptyPageDoc, newSection, type L } from '@ecms/shared';
 import { GlobalsService } from '../../src/cms/globals.service.js';
 import { registerCmsHooks } from '../../src/cms/hooks.js';
 import { PagesService } from '../../src/cms/pages.service.js';
@@ -200,14 +200,14 @@ describe('videos (Phase 7)', () => {
     expect((await mediaUsage(db, [p.id])).get(p.id) ?? 0).toBe(0);
   });
 
-  it('refuses what is not a usable video, a missing or wrong poster, and a file over 10 MB', async (t) => {
+  it('refuses what is not a usable video, a missing or wrong poster, and a file over MEDIA_LIMITS.video.maxBytes (24 MiB)', async (t) => {
     need(t);
     const p = await poster();
     const meta = JSON.stringify({ alt: L('x', 'x'), posterMediaId: p.id });
     expect(await apiErr(as(() => media.uploadVideo(parts({ video: fixture('video-tail.mp4') }), meta)))).toMatchObject({ status: 422, code: 'cms_media_invalid', details: { field: 'video', reason: 'layout' } });
     expect(await apiErr(as(() => media.uploadVideo(parts({ video: png(10, 10) }), meta)))).toMatchObject({ code: 'cms_media_invalid', details: { reason: 'type' } });
     expect(await apiErr(as(() => media.uploadVideo({}, meta)))).toMatchObject({ code: 'cms_media_invalid', details: { field: 'video', reason: 'required' } });
-    expect(await apiErr(as(() => media.uploadVideo(parts({ video: Buffer.concat([LOOP, Buffer.alloc(10 * 1024 * 1024)]) }), meta)))).toMatchObject({ status: 413, code: 'cms_media_too_large', details: { maxBytes: 10 * 1024 * 1024 } });
+    expect(await apiErr(as(() => media.uploadVideo(parts({ video: Buffer.concat([LOOP, Buffer.alloc(MEDIA_LIMITS.video.maxBytes)]) }), meta)))).toMatchObject({ status: 413, code: 'cms_media_too_large', details: { maxBytes: MEDIA_LIMITS.video.maxBytes } });
     expect(await apiErr(as(() => media.uploadVideo(parts({ video: LOOP }), JSON.stringify({ alt: L('x', 'x') }))))).toMatchObject({ code: 'cms_media_invalid', details: { field: 'meta' } });
     expect(await apiErr(as(() => media.uploadVideo(parts({ video: LOOP }), JSON.stringify({ alt: L('x', 'x'), posterMediaId: 999_999 }))))).toMatchObject({ code: 'cms_media_invalid', details: { reason: 'posterMediaId' } });
     const v = await as(() => media.uploadVideo(parts({ video: LOOP }), meta));
