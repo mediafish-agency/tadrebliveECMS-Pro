@@ -22,6 +22,7 @@
  */
 import type { Shot } from './lib/shot-kit.js';
 import { FEATURE_SHOTS } from './shots/features.js';
+import { FEATURE_SHOTS_B } from './shots/features-b.js';
 import { HELP_SHOTS_A } from './shots/help-a.js';
 import { HELP_SHOTS_B } from './shots/help-b.js';
 import { HELP_SHOTS_C } from './shots/help-c.js';
@@ -31,7 +32,7 @@ import { OG_SHOTS } from './shots/og.js';
 export type { Shot, ShotKit } from './lib/shot-kit.js';
 
 export const SHOTS: readonly Shot[] = [
-  ...FEATURE_SHOTS, ...LEARNING_SHOTS, ...HELP_SHOTS_A, ...HELP_SHOTS_B, ...HELP_SHOTS_C, ...OG_SHOTS,
+  ...FEATURE_SHOTS, ...FEATURE_SHOTS_B, ...LEARNING_SHOTS, ...HELP_SHOTS_A, ...HELP_SHOTS_B, ...HELP_SHOTS_C, ...OG_SHOTS,
 ];
 
 /** The manifest key of a shot in a view (§C.5): `<key>.<desk|phone>.<ar|en>`; an `og.*` shot keeps its key. */

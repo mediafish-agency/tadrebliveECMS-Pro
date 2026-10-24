@@ -68,7 +68,8 @@ describe('CMS seed: pages', () => {
       'home', 'features',
       'features/attendance', 'features/reception', 'features/payments', 'features/marks', 'features/reminders',
       'features/whatsapp-business', 'features/whatsapp-chat', 'features/center-website', 'features/portal',
-      'features/learning', 'features/lms', 'features/roles', 'features/import-export', 'features/center-address', 'features/desktop',
+      'features/learning', 'features/lms', 'features/roles', 'features/import-export', 'features/center-address',
+      'features/dashboard', 'features/groups-schedules', 'features/students', 'features/desktop',
       'pricing', 'demo', 'contact', 'about', 'legal/terms', 'legal/privacy', 'legal/refund', 'legal/cookies',
       'p/whatsapp-messages', 'p/attendance-reception', 'p/fees-receipts', 'p/center-website', 'p/learning-video', '404', '500',
     ]);
@@ -201,10 +202,11 @@ describe('CMS seed: pages', () => {
     // 7+5, 5+7, 4+4+4 twice, 7+5 (§9.7): the twelve tiles the catalog allows
     expect(bento.data.items.map((t) => t.size).join('')).toBe('lmmlsssssslm');
     expect(bento.data.items.every((t) => t.link)).toBe(true);
-    // a tile without a picture is a badged new feature (BENTO_VISUALS has none for them: the showcase draws them)
+    // a tile without a picture is a badged new feature (BENTO_VISUALS has none for them: the showcase draws them); Phase 11:
+    // the dashboard (its «kpis» mock screen) and the groups took the roles and import tiles' row, unbadged
     expect(bento.data.items.filter((t) => !t.visual).map((t) => [t.link?.href, t.badge?.ar])).toEqual([
       ['/features/whatsapp-business', 'جديد'], ['/features/whatsapp-chat', 'جديد'], ['/features/center-website', 'جديد'], ['/features/portal', 'جديد'],
-      ['/features/learning', 'جديد'],
+      ['/features/learning', 'جديد'], ['/features/dashboard', undefined], ['/features/groups-schedules', undefined],
     ]);
     expect(showcase.data.items.map((r) => r.mock)).toEqual(['wa-status', 'chat', 'center-site', 'portal']);
     expect(who.data.items.map((i) => i.title.en)).toEqual(['The center owner', 'The secretary and the front desk', 'The teacher', 'The parent']);
@@ -295,9 +297,9 @@ describe('CMS seed: the pages WITH the media (Phase 7, P7-E)', () => {
   });
 
   // Phase 10 (S6): /features/learning shows its real screens and has its share image like every live feature page
-  it('the 14 live feature pages show real screens in both languages, and every feature page has its share image', () => {
+  it('the 17 live feature pages show real screens in both languages, and every feature page has its share image', () => {
     const features = withMedia.filter(({ p }) => p.kind === 'feature');
-    expect(features.map(({ p }) => p.slug)).toHaveLength(15);
+    expect(features.map(({ p }) => p.slug)).toHaveLength(18);
     for (const { p, doc } of features) {
       expect(keyOf.get(doc.seo.ogImageMediaId ?? -1), p.slug).toBe(`og.feat.${p.slug.slice('features/'.length)}`);
       if (p.slug === 'features/desktop') continue;
