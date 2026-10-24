@@ -111,7 +111,15 @@
     "loadMore": "Load more ({{loaded}} of {{total}})",
     "whatsapp": "Message on WhatsApp",
     "none": "— None —",
-    "sortHint": "Click to sort, Shift+click to sort by several columns"
+    "sortHint": "Click to sort, Shift+click to sort by several columns",
+    "massEdit": "Mass edit",
+    "massEditTitle": "Mass edit ({{n}})",
+    "massEditLead": "Choose the new value; it applies to the selected records ({{n}}).",
+    "massEditValue": "{{field}}: new value",
+    "massEditApply": "Apply",
+    "massEditConfirm": "“{{field}}” will change to {{value}} in the selected records ({{n}}). Continue?",
+    "massEditDuesNote": "The unpaid dues of active enrollments are recalculated from the new date. Paid amounts are never lost; any surplus goes to the student’s credit.",
+    "massEditTooMany": "Select {{max}} records or fewer at a time."
   },
   "form": {
     "save": "Save",
